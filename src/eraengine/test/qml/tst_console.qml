@@ -218,6 +218,25 @@ TestCase {
                 "末行底边仍在画布底（几何是算出来的，不是缓存的）");
     }
 
+    // 起居室立绘的 TITLE（HOUSING_MAIN.ERB:171-183 经 画像セット_P）自带
+    // <br> 与 ERB 色标：`@C:16776960@i@C@@C:16711808@i@/C@`。C# 用 TextRenderer
+    // 画纯文本会原样吐出标记，所以呈现层必须收掉 —— 原始数据仍留在 blockData.tooltip。
+    function test_tooltipStripsErbAndHtmlMarkup() {
+        backend.stageInputRowReserved = true;
+        backend.stageMode = true;
+        backend.clearAll();
+        consoleFixture.printHtml(backend,
+            "<button value='7' title='【艾露】<br>@C:16776960@i@C@@C:16711808@i@/C@'>立绘</button>");
+        consoleFixture.request(backend, "INPUT");
+        backend.flush(); view.syncView(); wait(1);
+        const b = view.blockAt(backend.lineCount - 1, 0);
+        verify(b !== null, "区块发布到舞台");
+        compare(b.blockData.tooltip, "【艾露】<br>@C:16776960@i@C@@C:16711808@i@/C@",
+                "C++ 侧数据保持原文（不在这里改写）");
+        compare(b.tooltipText, "【艾露】\nii", "显示用的提示：<br> 转换行、标记全部去掉");
+        verify(b.clickable, "仍然是可点按钮");
+    }
+
     // C++ 传来的 tooltip 必须真的弹出来，而不只是躺在 blockData 里：
     // C# ButtonString.Title → WinForms ToolTip（InitialDelay/AutoPopDelay 由
     // TOOLTIP_SETDELAY/SETDURATION 控制）。这里钉住「悬停 → 弹出 → 文本一致」，

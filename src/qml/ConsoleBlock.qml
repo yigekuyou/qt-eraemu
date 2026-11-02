@@ -102,6 +102,21 @@ Item {
     // **输入裁决**。输入裁决的两个属性都只是 ConsoleBackend::buttonValueAccepted
     // 的取值（C# SelectedString 接受任意按钮、SelectedInteger 才拒字符串按钮），
     // QML 这里只做「按按钮形态挑一个」，不重算规则。
+    // C# 的 ToolTip 用 TextRenderer 画**纯文本**，Title 里夹带的 ERB 标记会原样
+    // 露出来。FL3.8 起居室的立绘就是这样：HOUSING_MAIN.ERB 把「【角色名】<br>
+    // 行动描述」直接塞进 画像セット_P 的 TITLE，而行动描述本身可能是给正文用的
+    // 着色串（如 `@C:16776960@i@C@@C:16711808@i@/C@`）。呈现层把这些标记收掉：
+    // <br> 转换行，HTML/ERB 标记删掉；清完为空就当作没有提示（也不开 hover）。
+    function plainTooltip(raw) {
+        if (!raw)
+            return "";
+        let t = String(raw);
+        t = t.replace(/<br\s*\/?>/gi, "\n");
+        t = t.replace(/<\/?[A-Za-z][^>]*>/g, "");
+        t = t.replace(/@\/?[A-Za-z][^@\n]*@/g, "");
+        return t.replace(/[ \t]+$/gm, "").trim();
+    }
+    readonly property string tooltipText: plainTooltip(blockData ? blockData.tooltip : "")
     readonly property bool clickable: blockData && backend
         ? blockData.clickable === true && blockData.generation === backend.clickableGeneration
           && (blockData.isInteger ? backend.acceptsIntegerButtons : backend.acceptsStringButtons)
@@ -475,7 +490,7 @@ Item {
         z: 1
         anchors.fill: parent
         // Only buttons and titled nonbutton spans need hover tracking.
-        hoverEnabled: block.clickable || (block.blockData && (block.blockData.tooltip || "") !== "")
+        hoverEnabled: block.clickable || block.tooltipText !== ""
         enabled: hoverEnabled
         acceptedButtons: block.clickable ? Qt.LeftButton : Qt.NoButton
         // Qt 文档（MouseArea::preventStealing）：MouseArea 位于 Flickable
@@ -496,13 +511,12 @@ Item {
         }
         // 按钮的 Title（C# ButtonString.Title）——以前挂在原生 Button 上，
         // 去掉按钮样式后改挂在命中区上，行为不变。
-        ToolTip.visible: mouse.containsMouse && block.blockData
-                         && (block.blockData.tooltip || "") !== ""
+        ToolTip.visible: mouse.containsMouse && block.tooltipText !== ""
         // 延迟/时长来自 TOOLTIP_SETDELAY / TOOLTIP_SETDURATION（C# WinForms
         // ToolTip 的 InitialDelay / AutoPopDelay，默认 500 / 5000ms）；
         // 附加属性的这两个值按**项**存储，所以每个按钮委托各绑一次。
         ToolTip.delay: block.backend ? block.backend.toolTipDelay : 500
         ToolTip.timeout: block.backend ? block.backend.toolTipDuration : 5000
-        ToolTip.text: block.blockData ? (block.blockData.tooltip || "") : ""
+        ToolTip.text: block.tooltipText
     }
 }

@@ -165,7 +165,7 @@ QString EraDBusDebug::dumpRow(int row) {
         const QVariantMap m = v.toMap();
         if (m.value(QStringLiteral("row")).toInt() != row) continue;
         ++n;
-        out << QStringLiteral(
+        QString line = QStringLiteral(
                    "  [%1] col=%2 px=%3 top=%4 cols=%5 rows=%6 kind=%7 color=%8 text=%9")
                    .arg(n)
                    .arg(m.value("col").toInt())
@@ -175,7 +175,15 @@ QString EraDBusDebug::dumpRow(int row) {
                    .arg(m.value("rows").toInt())
                    .arg(m.value("kind").toString())
                    .arg(m.value("color").toString())
-                   .arg(QString(m.value("text").toString()).left(60));
+                   .arg(QString(m.value("text").toString()).left(40));
+        // tooltip / 按钮值：C++ 传给 QML 的区块字段，排查「悬停没提示」「点了没反应」时
+        // 需要直接看到这两项（以前只能靠猜）。
+        const QString tip = m.value("tooltip").toString();
+        if (!tip.isEmpty())
+            line += QStringLiteral(" tip=") + tip.left(50);
+        if (m.value("clickable").toBool())
+            line += QStringLiteral(" btn=%1").arg(m.value("btnValue").toLongLong());
+        out << line;
     }
     out.prepend(QStringLiteral("row=%1 blocks=%2").arg(row).arg(n));
     return out.join(QLatin1Char('\n'));

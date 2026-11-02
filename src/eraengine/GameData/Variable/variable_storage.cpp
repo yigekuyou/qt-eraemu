@@ -1453,6 +1453,11 @@ void VariableStorage::resetForNewGame()
 		};
 		purgePrivate(m_intSlots);
 		purgePrivate(m_strSlots);
+		// `#DIM DYNAMIC` 的调用栈快照同样作废：QUIT/报错中断的调用不会走
+		// leaveDynamicPrivateScope，快照会挂在栈里；重开游戏后这些「上一层
+		// 调用的值」既不会再用到，也永远等不到配对的 leave —— 留着只是一份
+		// 按「中断次数 × 每次调用的 DYNAMIC 变量数」增长的死数据。
+		m_dynamicPrivateStack.clear();
 		for (auto it = m_geometries.begin(); it != m_geometries.end(); ) {
 			if (it.value().authoritative) ++it;
 			else it = m_geometries.erase(it);   // 外接几何随容器作废

@@ -501,10 +501,10 @@ EraEngine::EraEngine(QObject *parent)
 		// 会按错误的列数计算，宽度超过默认 80 列的图片/长行会被挤到左边
 		// （eraTW 标题图宽 130 列，正是被 80 列的网格压到 col 0 的）。
 		syncConsoleGrid();
-		// 显示网格（Console.qml 按窗口视口推导）才是实际排版宽度：列数一变，
-		// DRAWLINE 的铺满宽度与折行上限必须同步，否则长行会越出右边被裁掉。
-		// 配置变化时 syncConsoleGrid 先按配置重设，QML 收到 gridChanged 后再
-		// 按实际视口推回一次（见 Console.qml updateGrid）。
+		// 网格只有这一份来源（配置舞台 ÷ 单元格像素）：QML 读取 backend 的
+		// gridColumns 摊到舞台逻辑像素上，**不再按窗口视口反推**。列数一变，
+		// DRAWLINE 的铺满宽度与折行上限仍然必须同步，否则长行会越出右边被裁掉
+		// —— 所以这里订阅 gridChanged，把同一份列数交给 maxLineUnits。
 		connect(&m_console, &ConsoleBackend::gridChanged, this, [this]() {
 			m_executionEngine.setMaxLineUnits(qMax(1, m_console.gridColumns()));
 		});

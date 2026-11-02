@@ -185,6 +185,38 @@ TestCase {
                 "末行底边 = 画布底");
     }
 
+    // 舞台几何必须**随行高变化重算**（换游戏/改字号 → 配置行高变了）：
+    // 画布高、可见行数、贴底偏移都不能是启动时算一次就冻住的常量。
+    function test_stageGeometryFollowsLineHeight() {
+        backend.stageInputRowReserved = true;
+        backend.stageMode = true;
+        backend.clearAll();
+        view.stageHeight = 200;
+        view.height = 200;
+        view.lineHeight = 20;               // 画布 180，容纳 9 行
+        view.syncView();
+        compare(view.cellHeight, 20);
+        compare(view.stageCanvasHeight, 180);
+        compare(view.stageRowsFit, 9);
+        const five = 5;
+        for (let i = 0; i < five; ++i) {
+            backend.print("L" + i);
+            backend.newline();
+        }
+        backend.flush(); view.syncView(); wait(1);
+        compare(view.stageTopInset, 180 - five * 20, "5 行贴画布底");
+        // 行高改成 25（= 换一份配置）：画布 175、容纳 7 行、5 行时贴底 50
+        view.lineHeight = 25;
+        view.syncView(); wait(1);
+        compare(view.cellHeight, 25, "单元格高跟着行高走");
+        compare(view.stageCanvasHeight, 175, "画布高 = 舞台高 - 新行高");
+        compare(view.stageRowsFit, 7, "可见行数按新行高重算");
+        compare(view.stageTopInset, 175 - five * 25, "贴底偏移按新行高重算");
+        const last = view.lineItem(five - 1);
+        compare(last.mapToItem(view, 0, 0).y + view.cellHeight, 175,
+                "末行底边仍在画布底（几何是算出来的，不是缓存的）");
+    }
+
     // 图片层与正文行共用同一份纵向偏移：内容溢出画布时首行被推到画布外
     // （contentY = 内容高 - 画布高，不是行高的整数倍），图片必须跟着上移同样的
     // 像素，否则立絵会与它所在的行错开几个像素（C#：rect.Y = pointY + top）。

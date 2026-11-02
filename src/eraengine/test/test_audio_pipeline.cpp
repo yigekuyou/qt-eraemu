@@ -40,6 +40,10 @@
 #include <random>
 
 #include "audio_pipeline_pool.h"
+#include "extension_ast_adapter.h"
+#include "extension_catalog.h"
+#include "extension_context.h"
+#include "extension_dispatcher.h"
 #include "extension_registry.h"
 #include "ast/logical_line.h"
 #include "ast/ast_builder.h"
@@ -184,14 +188,17 @@ int main(int argc, char* argv[]) {
     qDebug() << "\n5) 扩展侧：登记数量 + 音频命令";
     {
         AudioPipelinePool pool;
-        ExtensionRegistry ext;
+        // 五个组件按生产顺序装配（等价于引擎构造）：Context -> Ast -> Registry -> Dispatcher
+        ExtensionContext ctx;
+        ExtensionAstAdapter ast;
+        ExtensionRegistry ext(ast);
+        ExtensionDispatcher dispatcher(ext, ctx);
+        ExtensionCatalog::install(ext, ast, ctx);
         VariableStorage storage;
         storage.setGlobalStr1DInCurrentFrame("F", 0, "bgm");
         ExpressionEvaluator evaluator;
-        ExtensionRegistry::Services services;
-        services.evaluateNode = [&](const ExpressionNode* ast) { return evaluator.evaluate(*ast, &storage); };
-        ext.setServices(services);
-        check(ext.audioPipelines() == 10u,
+        ctx.evaluateNode = [&](const ExpressionNode* node) { return evaluator.evaluate(*node, &storage); };
+        check(ctx.audio.soundPipelines == 10u,
               "扩展登记 SE 管线数 = 10（对齐 EE Sound[10]；核心不含此常量）");
         // 生产查询 = 解析期「这一行是不是指令」的唯一入口（AstBuilder 的扩展语句集合）。
         check(AstBuilder::isKnownInstructionName(QStringLiteral("PLAYBGM"))
@@ -201,53 +208,55 @@ int main(int argc, char* argv[]) {
                   && AstBuilder::isKnownInstructionName(QStringLiteral("SETBGMVOLUME"))
                   && AstBuilder::isKnownInstructionName(QStringLiteral("SETSOUNDVOLUME")),
               "音频命令在扩展注册类中可见（解析期认作指令）");
-        ext.setAudioPool(&pool);
-        pool.setSoundPipelines(ext.audioPipelines());
+        ctx.audio.pool = &pool;
+        pool.setSoundPipelines(ctx.audio.soundPipelines);
         pool.setSoundDirectory(tmp.path());
         check(pool.soundPipelines() == 10u && pool.totalPipelines() == 11u,
               "引擎按扩展数量装配播放池（1 BGM + 10 SE）");
 
-        check(ext.runStatement(QStringLiteral("PLAYBGM"),
+        check(dispatcher.runStatement(QStringLiteral("PLAYBGM"),
                                stmtLine(QStringLiteral("PLAYBGM"), QStringLiteral("\"bgm\"")))
                   && pool.bgmPlaying(), "PLAYBGM \"bgm\" -> 池开始播 BGM");
         pool.stopBgm();
-        check(ext.runStatement(QStringLiteral("PLAYBGM"),
+        check(dispatcher.runStatement(QStringLiteral("PLAYBGM"),
                                stmtLine(QStringLiteral("PLAYBGM"), QStringLiteral("F")))
                   && pool.bgmPlaying()
                   && pool.bgmSource().endsWith(QStringLiteral("bgm.ogg")),
               "PLAYBGM F（变量式，经求值服务）-> bgm.ogg");
-        ext.runStatement(QStringLiteral("PLAYSOUND"),
+        dispatcher.runStatement(QStringLiteral("PLAYSOUND"),
                          stmtLine(QStringLiteral("PLAYSOUND"), QStringLiteral("\"se1\", 2")));
         check(pool.activeChannels() == 2, "PLAYSOUND \"se1\", 2 -> 一条 SE 在响");
-        ext.runStatement(QStringLiteral("SETBGMVOLUME"),
+        dispatcher.runStatement(QStringLiteral("SETBGMVOLUME"),
                          stmtLine(QStringLiteral("SETBGMVOLUME"), QStringLiteral("30 + 12")));
         check(pool.bgmVolume() == 42, "SETBGMVOLUME 30 + 12（整数式经求值服务 -> 42）");
         auto poisoned = stmtLine("PLAYBGM", "F");
         poisoned.raw = "PLAYBGM invalid-source";
         poisoned.arguments.first().raw = "invalid-source";
-        ext.runStatement("PLAYBGM", poisoned);
+        dispatcher.runStatement("PLAYBGM", poisoned);
         check(pool.bgmSource().endsWith("bgm.ogg"), "PLAYBGM ignores poisoned raw");
         storage.setLocalInt(0, 2);
         auto repeat = stmtLine("PLAYSOUND", "\"se1\", LOCAL++");
         repeat.raw = "PLAYSOUND invalid,invalid";
-        ext.runStatement("PLAYSOUND", repeat);
+        dispatcher.runStatement("PLAYSOUND", repeat);
         check(storage.getLocalInt(0) == 3, "PLAYSOUND repeat AST evaluates once");
-        bool rejected = false;
+        QString missingAstError;
+        ctx.runtimeError = [&missingAstError](const QString& message) { missingAstError = message; };
         auto missing = stmtLine("PLAYBGM", "F");
         missing.arguments.first().ast.clear();
-        try { ext.runStatement("PLAYBGM", missing); } catch (const std::exception&) { rejected = true; }
-        check(rejected, "audio missing AST reports error");
+        check(dispatcher.runStatement("PLAYBGM", missing), "audio missing AST is consumed");
+        check(missingAstError.contains(QStringLiteral("load-time AST")),
+              "audio missing AST reports through runtimeError");
         check(stmtLine("PLAYSOUND", "1, \"bad\"").argument.hasError(), "audio schema rejects wrong types at load time");
-        ext.runStatement(QStringLiteral("STOPBGM"), stmtLine(QStringLiteral("STOPBGM"), {}));
-        ext.runStatement(QStringLiteral("STOPSOUND"), stmtLine(QStringLiteral("STOPSOUND"), {}));
+        dispatcher.runStatement(QStringLiteral("STOPBGM"), stmtLine(QStringLiteral("STOPBGM"), {}));
+        dispatcher.runStatement(QStringLiteral("STOPSOUND"), stmtLine(QStringLiteral("STOPSOUND"), {}));
         check(pool.activeChannels() == 0, "STOPBGM + STOPSOUND -> 全部停");
 
         QVariant out;
-        check(ext.runExpression(QStringLiteral("EXISTSOUND"),
+        check(dispatcher.runExpression(QStringLiteral("EXISTSOUND"),
                                 {QVariant(QStringLiteral("bgm"))}, {}, out)
                   && out.toLongLong() == 1, "式中 EXISTSOUND(\"bgm\") -> 1");
         out = QVariant();
-        check(ext.runExpression(QStringLiteral("EXISTSOUND"),
+        check(dispatcher.runExpression(QStringLiteral("EXISTSOUND"),
                                 {QVariant(QStringLiteral("nope"))}, {}, out)
                   && out.toLongLong() == 0, "式中 EXISTSOUND(\"nope\") -> 0");
     }

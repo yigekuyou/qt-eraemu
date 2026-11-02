@@ -132,8 +132,18 @@ GameProc/position_state.cpp
 GameProc/position_state.h
 GameProc/execution_engine.cpp
 GameProc/execution_engine.h
-GameProc/ee_extension.h
+# 扩展体系：五个单一职责组件 + 目录装配点
+GameProc/extension_context.h
 GameProc/extension_registry.h
+GameProc/extension_ast_adapter.h
+GameProc/extension_ast_adapter.cpp
+GameProc/extension_dispatcher.h
+GameProc/extension_dispatcher.cpp
+GameProc/extension_save_adapter.h
+GameProc/extension_save_adapter.cpp
+GameProc/extension_catalog.h
+GameProc/extension_catalog.cpp
+GameProc/ee_extension.h
 GameProc/ee_extension.cpp
 GameProc/fork_extension.h
 GameProc/fork_support.h

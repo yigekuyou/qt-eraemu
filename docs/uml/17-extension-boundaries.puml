@@ -1,0 +1,96 @@
+@startuml 17-extension-boundaries
+!pragma layout smetana
+allowmixing
+' 扩展体系责任边界：声明目录是进程级只追加事实，运行期实现按引擎实例装配。
+' 来源：GameProc/extension_catalog.h, extension_ast_adapter.h,
+'       extension_registry.h, extension_context.h, extension_dispatcher.h,
+'       extension_save_adapter.h
+
+title GameProc：扩展装配、声明、分派与恢复边界
+
+package "装配" {
+  class ExtensionCatalog {
+    + install(registry, ast, context)
+  }
+  class ExtensionRegistry {
+    + reg(name, statement)
+    + regExpr(name, type, min, max, function)
+    + regOpaque(name)
+    + findStatement(name)
+    + findExpression(name)
+  }
+  class ExtensionContext {
+    + storage
+    + evaluateNode
+    + runtimeError
+    + audio
+  }
+}
+
+package "解析期声明" {
+  class ExtensionAstAdapter {
+    + declareStatement(name)
+    + declareOpaque(name)
+    + declareExpression(name, type, min, max)
+    + declareVariable(name, type, size)
+    + declareNameTable(name, csv)
+    + widenCoreArgs(name, min, max)
+  }
+  database "Process declaration directory\nfirst-wins / append-only" as Directory
+  class AstBuilder
+  class "function_types / system_variables" as Facts
+}
+
+package "运行期" {
+  class ExtensionDispatcher {
+    + runStatement(name, line)
+    + runExpression(name, args, nodes)
+    - m_traced
+  }
+  class ExecutionEngine
+  class EraEngine
+}
+
+package "存档恢复" {
+  class ExtensionSaveAdapter {
+    + restore(extensions)
+  }
+  database "MAP / XML / DT stores" as Stores
+  class EraBinaryData
+}
+
+ExtensionCatalog --> ExtensionRegistry : runtime implementations
+ExtensionCatalog --> ExtensionAstAdapter : parser declarations
+ExtensionCatalog --> ExtensionContext : host capabilities
+ExtensionAstAdapter --> Directory : append declarations
+Directory --> AstBuilder : instruction / opaque / form facts
+Directory --> Facts : function / variable / name table facts
+ExecutionEngine *-- ExtensionRegistry
+ExecutionEngine *-- ExtensionContext
+ExecutionEngine *-- ExtensionDispatcher
+ExtensionDispatcher --> ExtensionRegistry : read-only lookup
+ExtensionDispatcher --> ExtensionContext : evaluate / error / result
+EraEngine --> ExtensionContext : inject host callbacks
+EraBinaryData --> ExtensionSaveAdapter : decoded extension payload
+ExtensionSaveAdapter --> Stores : restore by tag and key
+
+note right of Directory
+  The directory is process-wide because parser facts are consumed by
+  static AST and expression lookup APIs. Every registration is idempotent
+  and first-wins; repeated engine construction cannot overwrite facts.
+end note
+
+note bottom of ExtensionDispatcher
+  Statement operand evaluation and implementation invocation share one
+  exception boundary. Runtime errors go through context.runtimeError and
+  are consumed before returning to the Qt event loop.
+end note
+
+legend bottom
+  ExtensionRegistry stores names and callbacks.
+  ExtensionAstAdapter stores no implementations.
+  ExtensionContext stores no registration policy.
+  ExtensionDispatcher performs execution only.
+  ExtensionSaveAdapter performs tag dispatch only.
+endlegend
+@enduml

@@ -15,7 +15,7 @@
 | `example/ERB/35_DOC_SMOKE.ERB` | **自动生成**的文档语义冒烟组（由 `data/doc_smoke.tsv` 渲染，勿手改） |
 | `data/emuera_standard_cmds.txt` | Emuera 原版命令清单（导出自 C#） |
 | `data/emuera_standard_funcs.txt` | Emuera 原版式中函数清单（导出自 C#） |
-| `data/emuera_ee_cmds.txt` | EmueraEE 扩展命令清单（**命令/桩与式中函数都在扩展侧** `src/eraengine/GameProc/ee_extension.cpp` 经注册类 `ExtensionRegistry`（`reg`/`regForm`/`regExpr`）逐一登记；式中函数如 `EXISTFUNCTION`/`GETDOINGFUNCTION`/`GETDISPLAYLINE` 亦在此实现，声明由注册类注入运行期扩展函数表。**扩展系统变量**（`DAYNAME`/`TIMENAME`/`MONEYNAME` 及 `DAY`/`TIME`/`MONEY` 名表）亦在此经 `regVariable`/`regNameTable` 登记进运行期扩展变量表 `system_variables.h`。本文件仍为覆盖组名单来源） |
+| `data/emuera_ee_cmds.txt` | EmueraEE 扩展命令清单（**命令/桩与式中函数都在扩展侧** `src/eraengine/GameProc/ee_extension.cpp` 经 `ExtensionRegistry`（`reg`/`regExpr`）逐一登记，AST 声明经 `ExtensionAstAdapter` 注入；式中函数如 `EXISTFUNCTION`/`GETDOINGFUNCTION`/`GETDISPLAYLINE` 亦在此实现，声明由 `ExtensionAstAdapter` 注入运行期扩展函数表。**扩展系统变量**（`DAYNAME`/`TIMENAME`/`MONEYNAME` 及 `DAY`/`TIME`/`MONEY` 名表）亦在此经 `ast.declareVariable`/`ast.declareNameTable` 登记进运行期扩展变量表 `system_variables.h`。本文件仍为覆盖组名单来源） |
 | `data/coverage_report.txt` | 覆盖率报告（生成） |
 | `data/doc_smoke.tsv` | 文档语义冒烟的调用清单（经语义复核，`mode=skip` 的条目注明原因；第 6 列为注入输入） |
 | `run_example.sh` | 运行示例（唯一需要的入口） |
@@ -212,7 +212,7 @@ cmake --build build --target test_cli
 | 族 | 实现（`GameProc/fork_*.cpp`） | 依赖 |
 | --- | --- | --- |
 | `MAP_*`（12） | `QHash` + 插入有序键表；`MAP_TOXML` 按文档**逐字**拼 `<map><p><k>/<v></p></map>`（不转义） | 无 |
-| `ENUM*`（10） | 引擎名字表（`userFunctions()` / 变量表 / 宏表，经 `setForkServices` 注入）+ `QDirIterator`；匹配**不区分大小写**、输出保持原样、**不排序** | `Qt6::Core` |
+| `ENUM*`（10） | 引擎名字表（`userFunctions()` / 变量表 / 宏表，经 `ExtensionContext` 的 `enumFunctionNames`/`enumVariableNames`/`enumMacroNames` 注入）+ `QDirIterator`；匹配**不区分大小写**、输出保持原样、**不排序** | `Qt6::Core` |
 | `XML_*`（18） | 自建小 DOM（元素/文本/属性/注释/PI + 父指针）+ **自研 XPath 子集**（`/a/b`、`./k`、`//t`、`.`、`..`、`@attr`、`*`、`[n]`）；解析/序列化用 `QXmlStreamReader/Writer` | `Qt6::Core`（**不链 `Qt6::Xml`**） |
 | `DT_*`（21） | 内存类型化表（`id` long 主键、`int8/16/32/64/string`、`DBNull`、列默认值）+ **自研过滤/排序子集**（`= <> < > <= >= AND OR NOT LIKE IN IS [NOT] NULL`、`col [ASC\|DESC]`）；`DT_TOXML/FROMXML` 的 XML **形状自定**（只要求「命令调用成功 + 返回值/往返正确」，不与 .NET 的 `WriteXmlSchema/WriteXml` 逐位互换） | 无 |
 | `CALLSHARP`（1） | **保持桩（本移植不实现 —— 标记为「不可能实现」，非「待补全」）**：目标是 C# 托管 DLL（`Assembly.LoadFrom` + `IPluginMethod`），① 本移植是 qtcpp **跨平台**项目，装载本机共享库要平台相关代码（`LoadLibrary`/`dlopen`/APK 内 `.so`）；② 托管程序集任何 C/C++ 宿主都执行不了，照原样兼容不可达；③ .NET 侧自标「危险功能」、样例游戏零使用 | 无 |
@@ -275,7 +275,7 @@ EmueraEE·私家改造版 readme**，不参考本移植实现：
   （已去引号、无 AST），此前被当表达式求值成 0 → `SAVEDATA_TEXT` 落空。
 * **`DAY.csv` 名表（已移入扩展）**：`DAYNAME`（含 fork 一并实现的 `TIMENAME`/
   `MONEYNAME`）与 `DAY/TIME/MONEY → *.CSV` 名表映射由 **EmueraEE 扩展**登记
-  （`ee_extension.cpp` 经 `ExtensionRegistry::regVariable`/`regNameTable` →
+  （`ee_extension.cpp` 经 `ExtensionAstAdapter::declareVariable`/`declareNameTable` →
   运行期扩展变量表），不再写死进核心：`system_variables.h`（类型表）、
   `variable_config.cpp`（默认尺寸）、`constant_table.cpp`（名表映射）现只保留
   **原生**条目。另修 `RESETGLOBAL` 不再清空 `<VAR>NAME` 名表（组 9 的
@@ -515,7 +515,7 @@ public static Sound[] sound = new Sound[10];   // 10 条音效(SE)管线
 public static Sound bgm = new();               // 1 条独立 BGM 管线
 ```
 
-* **数量不硬编码**：`regAudioPipelines(quint32)` 由扩展声明 **SE 管线数**
+* **数量不硬编码**：`ExtensionContext::Audio::soundPipelines`（`quint32`）由扩展声明 **SE 管线数**
   （对齐 EE `Sound[10]` = 10，**4 字节无符号**；没有程序同时播 2^32-1 条 BGM）。
   核心只搬运这个 `quint32`，不含「10」这个常量。管线布局：**0 = BGM**，
   **1..N = SE**。
@@ -618,7 +618,7 @@ GCLEAR id, cARGB                 ; 全图清除（核心 2 参形态，行为不
 GCLEAR id, cARGB, x, y, w, h     ; 只清除该矩形（SetClip + Clear + ResetClip）
 ```
 
-实现：`ExtensionRegistry::regCoreArgRange(name, min, max)` 只**放宽核心命令的
+实现：`ExtensionAstAdapter::widenCoreArgs(name, min, max)` 只**放宽核心命令的
 实参个数区间**（核心命令不能被扩展覆盖 —— 注册类 fail-fast 拒绝；first-wins 同名
 拒绝），对齐 C# 给同一个方法补第二个实参形态；校验在
 `validateBuiltinCall` / `builtinFunctionArgRange` 与原生声明合并（只放大不缩小）；

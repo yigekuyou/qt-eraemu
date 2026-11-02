@@ -148,7 +148,7 @@ void VariableConfig::loadDefaults()
     variableSizes["TFLAGNAME"] = VariableSizeInfo{1000, QPair<int, int>(), QVector<int>(), false, false};
     variableSizes["STR"] = VariableSizeInfo{20000, QPair<int, int>(), QVector<int>(), false, false};
     // 注：DAYNAME/TIMENAME/MONEYNAME 等 fork（EE）专有 CSV 变量不在此原生默认表；
-    // 由扩展登记（ExtensionRegistry::regVariable -> getSize1D 兜底查扩展表）。
+    // 由扩展登记（ExtensionAstAdapter::declareVariable -> getSize1D 兜底查扩展表）。
 
     // 1D character variables
     variableSizes["BASE"] = VariableSizeInfo{100, QPair<int, int>(), QVector<int>(), false, false};

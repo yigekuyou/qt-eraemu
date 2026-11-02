@@ -22,8 +22,8 @@
 //   1. fail-fast：核心名（kBuiltinFunctions）拒绝注册 —— 扩展不得覆盖核心
 //   2. first-wins：同名重复注册拒绝（后注册者不生效）
 //   3. 桩：只登记名字 -> 「留痕一次 + 跳过」（对齐 EE 的容错语义）
-//   4. C++ 重载：reg(name) / reg(name, 实现) / regForm(name) 同名不同参数
-//   5. 注册类插入 AST：regForm 声明 -> AstBuilder 按格式串解析实参
+//   4. C++ 重载：reg(name) / reg(name, 实现) 同名不同参数
+//   5. AST 适配器插入 AST：declareFormArg 声明 -> AstBuilder 按格式串解析实参
 //      （PUTFORM 声明由注册类构造时登记；ast_builder 零函数名）
 //   6. 引擎集成：EE 扩展默认全启用（注册类构造时装入，EE 头只在注册类里
 //      被实现 —— 本测试不直接放置 ee_extension.h），扩展语句（普通语句形态）
@@ -51,6 +51,10 @@
 #include "era_parse_table.h"
 #include "variable_storage.h"
 #include "execution_engine.h"
+#include "extension_ast_adapter.h"
+#include "extension_catalog.h"
+#include "extension_context.h"
+#include "extension_dispatcher.h"
 #include "extension_registry.h"
 #include "print_template.h"
 
@@ -60,6 +64,21 @@ static void check(bool ok, const QString& what) {
     if (ok) qDebug() << "  [PASS]" << what;
     else { ++g_failed; qDebug() << "  [FAIL]" << what; }
 }
+
+// ---------------------------------------------------------------------------
+// 测试夹具：扩展体系的组件（生产顺序 = Context -> Ast -> Registry -> Dispatcher）
+//   installCatalog=true 等价于引擎装配（ExtensionCatalog::install）。
+//   裸构造 = 空注册表（不含任何内置扩展），用于 fail-fast / first-wins 单测。
+// ---------------------------------------------------------------------------
+struct ExtHost {
+    ExtensionContext ctx;
+    ExtensionAstAdapter ast;
+    ExtensionRegistry registry{ast};
+    ExtensionDispatcher dispatcher{registry, ctx};
+    explicit ExtHost(bool installCatalog = false) {
+        if (installCatalog) ExtensionCatalog::install(registry, ast, ctx);
+    }
+};
 
 // 表达式 -> AST（供 validateBuiltinCall 的参数构造）
 static QSharedPointer<ExpressionNode> parseExpr(const QString& text) {
@@ -86,62 +105,127 @@ int main(int argc, char* argv[]) {
     // 保护 —— 扩展不得覆盖。
     qDebug() << "\n1) fail-fast 拒绝核心名";
     {
-        ExtensionRegistry ext;
+        ExtHost host;
+        ExtensionRegistry& ext = host.registry;
         ext.reg(QStringLiteral("PUTFORM"));
-        check(!ext.runStatement(QStringLiteral("PUTFORM"), LogicalLine()),
+        check(!host.dispatcher.runStatement(QStringLiteral("PUTFORM"), LogicalLine()),
               "核心名 PUTFORM 不登记为扩展语句（否则会遮蔽核心实现）");
         ext.reg(QStringLiteral("FIND_CHARADATA"),
                 [](const LogicalLine&, const QList<Operand>&) { return true; });
-        check(!ext.runStatement(QStringLiteral("FIND_CHARADATA"), LogicalLine()),
+        check(!host.dispatcher.runStatement(QStringLiteral("FIND_CHARADATA"), LogicalLine()),
               "核心名 FIND_CHARADATA 不登记（带实现同样拒）");
     }
 
     // ---- 2) first-wins：同名重复注册拒绝 ----
     qDebug() << "\n2) first-wins";
     {
-        ExtensionRegistry ext;
+        ExtHost host;
+        ExtensionRegistry& ext = host.registry;
         int calls = 0;
         ext.reg(QStringLiteral("MYEXT"),
                 [&calls](const LogicalLine&, const QList<Operand>&) { ++calls; return true; });
         ext.reg(QStringLiteral("MYEXT"));   // 重复 -> 拒绝（first-wins）
         LogicalLine line;
         line.functionName = "MYEXT";
-        check(ext.runStatement("MYEXT", line), "runStatement 命中实现");
+        check(host.dispatcher.runStatement("MYEXT", line), "runStatement 命中实现");
         check(calls == 1, "重复注册不覆盖（calls == 1）");
-        check(!ext.runStatement("UNKNOWN", line), "未命中返回 false（调用方落通用路径）");
+        check(!host.dispatcher.runStatement("UNKNOWN", line), "未命中返回 false（调用方落通用路径）");
     }
 
-    // ---- 3) 桩：只登记名字 -> 留痕一次 + 跳过 ----
-    qDebug() << "\n3) 桩（reg 只登记名字）";
+    // ---- 3) 语句扩展异常：实现异常与缺失 AST 都必须回到 runtimeError ----
+    qDebug() << "\n3) 语句扩展异常边界";
     {
-        ExtensionRegistry ext;
+        ExtHost host;
+        QStringList errors;
+        host.ctx.runtimeError = [&errors](const QString& message) { errors.append(message); };
+        host.registry.reg(QStringLiteral("THROW_STMT"),
+            [](const LogicalLine&, const QList<Operand>&) -> bool {
+                throw std::runtime_error("statement failure");
+            });
+        LogicalLine line;
+        line.functionName = QStringLiteral("THROW_STMT");
+        check(host.dispatcher.runStatement(QStringLiteral("THROW_STMT"), line), "语句扩展异常被消费");
+        check(errors == QStringList{QStringLiteral("statement failure")},
+              "语句实现异常经 runtimeError 回传");
+
+        host.registry.regExpr(QStringLiteral("NEEDS_AST"), OperandType::Int, 1, 1,
+            [](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant&) -> bool {
+                return true;
+            });
+        LogicalLine missingAst;
+        missingAst.functionName = QStringLiteral("NEEDS_AST");
+        missingAst.arguments.append(Operand(QStringLiteral("1")));
+        check(host.dispatcher.runStatement(QStringLiteral("NEEDS_AST"), missingAst),
+              "缺失 AST 的扩展语句被消费");
+        check(errors.size() == 2 && errors.last().contains(QStringLiteral("load-time AST")),
+              "缺失 AST 经 runtimeError 回传");
+    }
+
+    // ---- 4) 桩：只登记名字 -> 留痕一次 + 跳过 ----
+    qDebug() << "\n4) 桩（reg 只登记名字）";
+    {
+        ExtHost host;
+        ExtensionRegistry& ext = host.registry;
         ext.reg(QStringLiteral("MYSTUB"));
         LogicalLine line;
         line.functionName = "MYSTUB";
         line.position = ScriptPosition("t.ERB", 1, 1);
-        check(ext.runStatement("MYSTUB", line), "桩：跳过并 return true");
-        check(ext.runStatement("MYSTUB", line), "桩：第二次同样跳过（留痕去重）");
+        check(host.dispatcher.runStatement("MYSTUB", line), "桩：跳过并 return true");
+        check(host.dispatcher.runStatement("MYSTUB", line), "桩：第二次同样跳过（留痕去重）");
     }
 
-    // ---- 4) C++ 重载：reg(name) / reg(name, fn) / regForm(name) ----
-    qDebug() << "\n4) 函数重载（同名不同参数）";
+    // ---- 5) 全局声明目录：重复装配只能幂等，不能覆盖 ----
+    qDebug() << "\n5) 全局声明目录 first-wins";
     {
-        ExtensionRegistry ext;
+        ExtHost first;
+        first.ast.declareVariable(QStringLiteral("LOCAL_EXT_VAR"), OperandType::Int, 7);
+        first.ast.declareNameTable(QStringLiteral("LOCAL_BASE"), QStringLiteral("FIRST.CSV"));
+        first.ast.widenCoreArgs(QStringLiteral("GCLEAR"), 2, 6);
+        first.registry.regExpr(QStringLiteral("LOCAL_EXT_FN"), OperandType::Int, 1, 1,
+            [](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant& out) {
+                out = QVariant::fromValue<qint64>(1); return true;
+            });
+
+        ExtHost second;
+        second.ast.declareVariable(QStringLiteral("LOCAL_EXT_VAR"), OperandType::Str, 99);
+        second.ast.declareNameTable(QStringLiteral("LOCAL_BASE"), QStringLiteral("SECOND.CSV"));
+        second.ast.widenCoreArgs(QStringLiteral("GCLEAR"), 2, 8);
+        second.registry.regExpr(QStringLiteral("LOCAL_EXT_FN"), OperandType::Str, 0, 0,
+            [](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant& out) {
+                out = QStringLiteral("overwritten"); return true;
+            });
+        check(sysvar::findExtensionSystemVariable("LOCAL_EXT_VAR")->type == OperandType::Int,
+              "扩展变量重复声明保持 first-wins");
+        check(sysvar::extensionNameTableCsvOf("LOCAL_BASE") == "FIRST.CSV",
+              "扩展名表重复声明保持 first-wins");
+        check(findExtensionFunction("LOCAL_EXT_FN")->ret == OperandType::Int,
+              "扩展函数签名重复声明保持 first-wins");
+        int minArgs = 2, maxArgs = 2;
+        mergeCoreArgWiden("GCLEAR", minArgs, maxArgs);
+        check(minArgs == 2 && maxArgs == 6,
+              "核心参数放宽重复声明保持 first-wins");
+    }
+
+    // ---- 6) C++ 重载：reg(name) / reg(name, fn) ----
+    qDebug() << "\n6) 函数重载（同名不同参数）";
+    {
+        ExtHost host;
+        ExtensionRegistry& ext = host.registry;
         ext.reg(QStringLiteral("OVL1"));
         ext.reg(QStringLiteral("OVL2"),
                 [](const LogicalLine&, const QList<Operand>&) { return true; });
         check(AstBuilder::isKnownInstructionName(QStringLiteral("OVL1"))
                   && AstBuilder::isKnownInstructionName(QStringLiteral("OVL2")),
               "reg(name) 与 reg(name, fn) 两个重载都能登记");
-        ext.regForm(QStringLiteral("OVLFORM"));
-        check(AstBuilder::isFormArgFunction("OVLFORM"), "regForm 插入 AST（isFormArgFunction）");
+        host.ast.declareFormArg(QStringLiteral("OVLFORM"));
+        check(AstBuilder::isFormArgFunction("OVLFORM"), "declareFormArg 插入 AST（isFormArgFunction）");
     }
 
     // ---- 5) 注册类插入 AST：PUTFORM 声明 + AstBuilder 按格式串解析 ----
-    qDebug() << "\n5) 注册类插入 AST（regForm 声明）";
+    qDebug() << "\n5) AST 适配器插入 AST（declareFormArg 声明）";
     {
         check(AstBuilder::isFormArgFunction("PUTFORM"),
-              "PUTFORM 的 StrForm 实参形态由注册类登记（构造时 regForm）");
+              "PUTFORM 的 StrForm 实参形态由核心表 kCoreFormArgFunctions 登记");
         ProcessState state;
         EraParseTable table(&state);
         VariableStorage storage;
@@ -159,9 +243,9 @@ int main(int argc, char* argv[]) {
     // ---- 6) 引擎集成：EE 扩展默认全启用 + 扩展语句真分发 ----
     qDebug() << "\n6) 引擎集成（默认全启用，无清单文件）";
     {
-        // EE 头只在注册类里被实现：构造 ExtensionRegistry 即装入 EE 扩展
+        // 目录装配（ExtensionCatalog）是唯一知道「有哪些扩展」的地方
         // （本测试不 include ee_extension.h —— 验证的正是这个性质）
-        ExtensionRegistry fresh;
+        ExtHost freshHost(true);   // 装配副作用：EE 名字进入解析期声明
         check(AstBuilder::isKnownInstructionName(QStringLiteral("CHKVARDATA"))
                   && AstBuilder::isKnownInstructionName(QStringLiteral("CHKGLOBALDATA"))
                   && AstBuilder::isKnownInstructionName(QStringLiteral("FIND_VARDATA")),
@@ -236,13 +320,14 @@ int main(int argc, char* argv[]) {
     // 对齐 EmueraEM+EE readme「DAY、TIME、MONEY に CSV を適用可能に … DAYNAME、
     // TIMENAME、MONEYNAME も実装」。这些变量原版 Emuera 没有，此前被写死进核心
     // （system_variables.h / variable_config.cpp / constant_table.cpp），现移到扩展。
-    qDebug() << "\n8) 扩展系统变量（regVariable / regNameTable）";
+    qDebug() << "\n8) 扩展系统变量（declareVariable / declareNameTable）";
     {
         // 原生表不再含 DAYNAME（解析期经 systemVariableTypeDyn 合并扩展表）。
         check(sysvar::systemVariableType("DAYNAME") == OperandType::Unknown,
               "原生系统变量表不含 DAYNAME（已移出核心）");
 
-        ExtensionRegistry ext;
+        ExtHost host(true);
+        ExtensionAstAdapter& ast = host.ast;
         check(sysvar::findExtensionSystemVariable("DAYNAME") != nullptr
                   && sysvar::findExtensionSystemVariable("TIMENAME") != nullptr
                   && sysvar::findExtensionSystemVariable("MONEYNAME") != nullptr,
@@ -274,14 +359,14 @@ int main(int argc, char* argv[]) {
               "原生尺寸不受影响（FLAG == 10000）");
 
         // fail-fast：原生系统变量 / 已映射名表拒绝注册。
-        ext.regVariable(QStringLiteral("FLAG"), OperandType::Int);
+        ast.declareVariable(QStringLiteral("FLAG"), OperandType::Int);
         check(sysvar::findExtensionSystemVariable("FLAG") == nullptr,
               "原生变量 FLAG 拒绝注册（fail-fast：不进扩展表）");
-        ext.regNameTable(QStringLiteral("CFLAG"), QStringLiteral("CFLAG.CSV"));
+        ast.declareNameTable(QStringLiteral("CFLAG"), QStringLiteral("CFLAG.CSV"));
         check(ConstantTable::csvForVariable(QStringLiteral("CFLAG")) == QStringLiteral("CFLAG.CSV"),
               "核心已映射名表拒绝注册（CFLAG 仍是核心映射）");
         // first-wins：同名扩展变量拒绝重复注册。
-        ext.regVariable(QStringLiteral("DAYNAME"), OperandType::Str, 1000);
+        ast.declareVariable(QStringLiteral("DAYNAME"), OperandType::Str, 1000);
         check(sysvar::findExtensionSystemVariable("DAYNAME") != nullptr,
               "DAYNAME 首次注册生效（first-wins 不覆盖）");
     }
@@ -289,8 +374,8 @@ int main(int argc, char* argv[]) {
     // =====================================================================
     qDebug() << "\n9) 放宽核心命令的实参个数（EM 私家版拡張：GCLEAR 2/6 参）";
     {
-        // 注册类构造时已登记 EE 的 GCLEAR 2/6 参（argumentTypeArrayEx 第二形态）。
-        ExtensionRegistry ext;
+        // 目录装配时已登记 EE 的 GCLEAR 2/6 参（argumentTypeArrayEx 第二形态）。
+        ExtHost host(true);
 
         const auto args2 = QList<QSharedPointer<ExpressionNode>>{
             parseExpr(QStringLiteral("1")), parseExpr(QStringLiteral("2"))};
@@ -308,11 +393,11 @@ int main(int argc, char* argv[]) {
         check(!validateBuiltinCall(builtinSpec("GCLEAR"), args7).isEmpty(), "GCLEAR(7) 参数过多");
 
         // fail-fast：非核心命令拒绝放宽（判据 = 不在核心函数表里）。
-        ext.regCoreArgRange(QStringLiteral("PLAYBGM"), 1, 2);
+        host.ast.widenCoreArgs(QStringLiteral("PLAYBGM"), 1, 2);
         check(findBuiltinFunction("PLAYBGM") == nullptr,
               "非核心命令 PLAYBGM 不在核心函数表（故拒绝放宽）");
         // first-wins：同名拒绝重复登记（区间不被改写）-> 7 参仍报「过多」。
-        ext.regCoreArgRange(QStringLiteral("GCLEAR"), 2, 8);
+        host.ast.widenCoreArgs(QStringLiteral("GCLEAR"), 2, 8);
         check(!validateBuiltinCall(builtinSpec("GCLEAR"), args7).isEmpty(),
               "GCLEAR 重复登记被拒（first-wins 不覆盖：7 参仍报过多）");
     }
@@ -327,12 +412,12 @@ int main(int argc, char* argv[]) {
         const auto execute = [&](const QString& text) { return engine.executeInstruction(load(text)); };
         QVariant extensionResult;
         const auto flatKey = toVariant(FlatStringValue(QStringLiteral("<b>opaque-table</b>")));
-        check(engine.extensions().runExpression("DT_CREATE", {flatKey}, {}, extensionResult)
+        check(engine.extensionDispatcher().runExpression("DT_CREATE", {flatKey}, {}, extensionResult)
               && extensionResult.toLongLong() == 1, "DT_CREATE accepts explicit flat text");
-        check(engine.extensions().runExpression("DT_EXIST", {flatKey}, {}, extensionResult)
+        check(engine.extensionDispatcher().runExpression("DT_EXIST", {flatKey}, {}, extensionResult)
               && extensionResult.toLongLong() == 1, "DT keys preserve opaque markup spelling");
         const auto flatName = toVariant(FlatStringValue(QStringLiteral("<i>column</i>")));
-        check(engine.extensions().runExpression("DT_COLUMN_ADD", {flatKey, flatName, QString("string")}, {}, extensionResult)
+        check(engine.extensionDispatcher().runExpression("DT_COLUMN_ADD", {flatKey, flatName, QString("string")}, {}, extensionResult)
               && extensionResult.toLongLong() == 1, "DT column names accept flat text without rendering");
         check(execute("DT_CREATE \"ast-table\""), "DT create through AST statement path");
         check(execute("DT_COLUMN_ADD \"ast-table\", \"value\", \"string\""), "DT string column");
@@ -343,7 +428,7 @@ int main(int argc, char* argv[]) {
         for (auto& operand : options.arguments) operand.raw = "invalid raw";
         check(engine.executeInstruction(options) && execute("DT_ROW_ADD \"ast-table\""), "DT options consume AST despite poisoned raw");
         evaluator.setExtensionFunctionInvoker([&](const QString& name, const QList<QVariant>& args, const QList<const ExpressionNode*>& nodes, QVariant& out) {
-            return engine.extensions().runExpression(name, args, nodes, out);
+            return engine.extensionDispatcher().runExpression(name, args, nodes, out);
         });
         const auto result = parseExpr("DT_CELL_GETS(\"ast-table\", 0, \"value\")");
         check(result && evaluator.evaluate(*result, &storage).toString() == "last,=value", "last repeated DEFAULT wins and punctuation stays string data");
@@ -353,12 +438,15 @@ int main(int argc, char* argv[]) {
               "DEFAULT nested comma expression compiles during loading");
         check(storage.getLocalInt(0) == 4 && execute("DT_ROW_ADD \"ast-table\""), "DEFAULT index-free expression side effect occurs once");
         QVariant numeric;
-        engine.extensions().runExpression("DT_CELL_GET", {QString("ast-table"), 1, QString("number")}, {}, numeric);
+        engine.extensionDispatcher().runExpression("DT_CELL_GET", {QString("ast-table"), 1, QString("number")}, {}, numeric);
         check(numeric.toLongLong() == 3, "ordered numeric DEFAULT value retained");
-        bool mismatch = false;
-        try { execute("DT_COLUMN_OPTIONS \"ast-table\", \"number\", DEFAULT = \"string\""); }
-        catch (const std::exception&) { mismatch = true; }
-        check(mismatch, "DEFAULT type mismatch raises execution error");
+        QString extensionError;
+        engine.extensionContext().runtimeError = [&extensionError](const QString& message) {
+            extensionError = message;
+        };
+        check(execute("DT_COLUMN_OPTIONS \"ast-table\", \"number\", DEFAULT = \"string\"")
+                  && extensionError.contains(QStringLiteral("type mismatch")),
+              "DEFAULT type mismatch reports execution error");
         for (const QString& text : QStringList{
             "DT_COLUMN_OPTIONS \"t\", \"c\", OTHER = 1",
             "DT_COLUMN_OPTIONS \"t\", \"c\", DEFAULT =",
@@ -367,11 +455,12 @@ int main(int argc, char* argv[]) {
             const auto bad = load(text);
             check(bad.isError || bad.argument.hasError(), "bad DEFAULT syntax diagnosed at load time: " + text);
         }
-        bool rejected = false;
+        extensionError.clear();
         auto missing = load("DT_COLUMN_OPTIONS \"ast-table\", \"value\", DEFAULT = 1");
         missing.mutableColumnDefaults()[0].clear();
-        try { engine.executeInstruction(missing); } catch (const std::exception&) { rejected = true; }
-        check(rejected, "missing DEFAULT AST is an error");
+        check(engine.executeInstruction(missing)
+                  && extensionError.contains(QStringLiteral("Missing DT_COLUMN_OPTIONS AST")),
+              "missing DEFAULT AST reports execution error");
 
 
     }
@@ -382,7 +471,7 @@ int main(int argc, char* argv[]) {
     // C# 里方法与函数同表，语句位置调用=调用并丢弃返回值。
     qDebug() << "\n8) EM/Emuera.NET fork 族（MAP/ENUM/XML/DT）";
     {
-        ExtensionRegistry fresh;
+        ExtHost freshHost(true);   // 装配副作用：.NET 族名字进入解析期声明
         for (const char* n : { "MAP_CREATE", "MAP_SET", "MAP_GET", "ENUMFUNCBEGINSWITH",
                                "ENUMFILES", "XML_DOCUMENT", "XML_GET", "DT_CREATE",
                                "DT_ROW_ADD", "DT_SELECT", "DT_COLUMN_OPTIONS", "CALLSHARP" }) {
@@ -399,20 +488,20 @@ int main(int argc, char* argv[]) {
         QVariant out;
         QList<QVariant> args{ QStringLiteral("m") };
         QList<const ExpressionNode*> nodes;
-        check(engine.extensions().runExpression(QStringLiteral("MAP_CREATE"), args, nodes, out)
+        check(engine.extensionDispatcher().runExpression(QStringLiteral("MAP_CREATE"), args, nodes, out)
                   && out.toLongLong() == 1,
               "MAP_CREATE 新建返回 1（表达式求值入口）");
-        check(engine.extensions().runExpression(QStringLiteral("MAP_EXIST"), args, nodes, out)
+        check(engine.extensionDispatcher().runExpression(QStringLiteral("MAP_EXIST"), args, nodes, out)
                   && out.toLongLong() == 1,
               "MAP_EXIST 存在返回 1");
         QList<QVariant> setArgs{ QStringLiteral("m"), QStringLiteral("k"), QStringLiteral("v") };
-        check(engine.extensions().runExpression(QStringLiteral("MAP_SET"), setArgs, nodes, out),
+        check(engine.extensionDispatcher().runExpression(QStringLiteral("MAP_SET"), setArgs, nodes, out),
               "MAP_SET 命中扩展实现");
         QList<QVariant> getArgs{ QStringLiteral("m"), QStringLiteral("k") };
-        check(engine.extensions().runExpression(QStringLiteral("MAP_GET"), getArgs, nodes, out)
+        check(engine.extensionDispatcher().runExpression(QStringLiteral("MAP_GET"), getArgs, nodes, out)
                   && out.toString() == QStringLiteral("v"),
               "MAP_GET 读回值 v（写读两路径一致）");
-        check(!engine.extensions().runExpression(QStringLiteral("NOT_A_FORK_FUNC"), args, nodes, out),
+        check(!engine.extensionDispatcher().runExpression(QStringLiteral("NOT_A_FORK_FUNC"), args, nodes, out),
               "未登记的名字返回 false（未命中）");
     }
 

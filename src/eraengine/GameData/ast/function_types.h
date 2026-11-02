@@ -407,10 +407,31 @@ inline constexpr BuiltinFunctionSpec kBuiltinFunctions[] = {
 inline constexpr std::size_t kBuiltinFunctionCount = std::size(kBuiltinFunctions);
 
 // ---------------------------------------------------------------------------
+// 核心函数里实参形态是 StrForm（C# argisform=true）的少数几个
+//
+// PUTFORM / STRLENFORM / STRLENFORMU 的实参是「格式串」（文本 + {…}/%…%），
+// 装载期必须按格式串解析、不能按普通表达式归约（`PUTFORM {DAY,3,RIGHT}日目`
+// 若按表达式归约会整行跳过、存档概要丢失）。
+//
+// 这是**核心函数自己的形态声明**，与扩展无关 —— 此前由 ExtensionRegistry
+// 的构造函数代劳（扩展注册表认识核心函数名），现回归核心表：
+// AstBuilder::isFormArgFunction 合并本表与扩展侧 declareFormArg 的声明。
+// ---------------------------------------------------------------------------
+inline constexpr std::string_view kCoreFormArgFunctions[] = {
+    "PUTFORM", "STRLENFORM", "STRLENFORMU",
+};
+
+[[nodiscard]] inline bool isCoreFormArgFunction(std::string_view upperName) {
+    for (const std::string_view name : kCoreFormArgFunctions)
+        if (name == upperName) return true;
+    return false;
+}
+
+// ---------------------------------------------------------------------------
 // 「核心命令的实参个数放宽」（EM 私家版拡張：GCLEAR 2/6 参等）
 //
-// 原生表 kBuiltinFunctions 保持 constexpr 不变；扩展（EM/EE）经注册类
-// （ExtensionRegistry::regCoreArgRange）注入本表 —— 只**放大**核心命令的
+// 原生表 kBuiltinFunctions 保持 constexpr 不变；扩展（EM/EE）经
+// ExtensionAstAdapter::widenCoreArgs 注入本表 —— 只**放大**核心命令的
 // 实参个数区间（对齐 C# `argumentTypeArrayEx` 给同一个方法补第二个形态），
 // 不改写核心的返回类型/求值行为。查表时与原生声明合并（取并集）。
 // ---------------------------------------------------------------------------
@@ -423,10 +444,11 @@ inline CoreArgWidenStore& coreArgWidenStore() {
     return store;
 }
 
-// 注册（覆盖式；名字规范为大写，min/max 与 EE 的 argumentTypeArrayEx 同义）
+// 注册（first-wins 且幂等；名字规范为大写，min/max 与 EE 的 argumentTypeArrayEx 同义）
 inline void registerCoreArgWidenSpec(const std::string& upperName, int minArgs, int maxArgs) {
-    coreArgWidenStore().ranges.insert_or_assign(upperName,
-                                                std::pair<int, int>{minArgs, maxArgs});
+    auto& ranges = coreArgWidenStore().ranges;
+    if (ranges.contains(upperName)) return;
+    ranges.emplace(upperName, std::pair<int, int>{minArgs, maxArgs});
 }
 
 // 便利重载（QString 名）。
@@ -497,9 +519,9 @@ inline void mergeCoreArgWiden(const std::string_view upperName, int& minArgs, in
 // 运行期「扩展式中函数」表
 //
 // **原生归原生、扩展归扩展**：原生函数表 kBuiltinFunctions 保持 constexpr 不变；
-// 扩展（EE 等）在启动时经注册类（ExtensionRegistry::regExpr ->
+// 扩展（EE 等）在启动时经 ExtensionRegistry::regExpr ->
 // AstBuilder::registerExtensionFunction）注入本表。表中函数的求值 opcode 统一为
-// BuiltinOp::Extension —— 具体求值由注册类持有的回调完成（见 ExpressionEvaluator
+// BuiltinOp::Extension —— 具体求值由 ExtensionDispatcher 持有的回调完成（见 ExpressionEvaluator
 // 的扩展函数回调）。这样解析期能像内置函数一样拿到返回类型/参数个数，
 // 但实现完全住在扩展侧（GameProc/ee_extension.cpp）。
 // ---------------------------------------------------------------------------
@@ -513,10 +535,11 @@ inline ExtensionFunctionStore& extensionFunctionStore() {
     return store;
 }
 
-// 注册（重复注册按后者覆盖；名字规范为大写）
+// 注册（first-wins 且幂等；名字规范为大写）。
 inline void registerExtensionFunctionSpec(const std::string& upperName, OperandType ret,
                                           int minArgs, int maxArgs) {
     ExtensionFunctionStore& store = extensionFunctionStore();
+    if (store.specs.contains(upperName)) return;
     store.names.push_back(upperName);
     BuiltinFunctionSpec spec{};
     spec.name = store.names.back();

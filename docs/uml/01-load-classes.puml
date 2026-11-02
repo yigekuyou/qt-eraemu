@@ -1,5 +1,6 @@
 @startuml 01-load-classes
 !pragma layout smetana
+allowmixing
 ' 装载期类型边界。具体步骤见 12-load-pipeline。
 ' 来源：Content/erb_loader.h, GameData/ast, GameProc/era_parse_table.h
 
@@ -36,6 +37,12 @@ package "GameProc" {
   }
   class LoadPass
   class ParseChecks
+  class ExtensionAstAdapter {
+    + declareStatement(name)
+    + declareExpression(name, type, min, max)
+    + declareVariable(name, type, size)
+  }
+  database "Process declaration directory" as ExtensionDirectory
 }
 
 ErbLoader --> SourceText : read / preprocess
@@ -52,6 +59,9 @@ AstBuilder --> VariableTable : resolve declarations
 LoadPass --> VariableTable : finalize types and scopes
 LoadPass --> ParseDiagnostics : pass-owned sink
 ParseChecks --> ParseDiagnostics : pass-owned sink
+ExtensionAstAdapter --> ExtensionDirectory : first-wins declarations
+ExtensionDirectory --> AstBuilder : instruction and function facts
+ExtensionDirectory --> VariableTable : extension variable facts
 
 note right of ErbLoader
   Content owns file decoding, preprocessing and directory traversal.

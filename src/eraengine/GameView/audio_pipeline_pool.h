@@ -34,7 +34,7 @@
 //     （+ 1 条 BGM 管线），监听本类信号真正开始/停止播放，音效播完
 //     （非循环时）回调 reportFinished(channel) 归还管线。
 //
-// 数量**不硬编码**：由扩展在注册时给出（`ExtensionRegistry::regAudioPipelines`）。
+// 数量**不硬编码**：由扩展在装配时声明（`ExtensionContext::Audio::soundPipelines`）。
 // 数值对齐 EE 源码（emuera.em）`Instraction.Child.cs`：
 //     public static Sound[] sound = new Sound[10];   // 10 条音效(SE)管线
 //     public static Sound bgm = new();               // 1 条独立 BGM 管线

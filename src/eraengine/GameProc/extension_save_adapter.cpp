@@ -1,0 +1,59 @@
+/*
+ * emuera —— Emuera（ERB 脚本引擎）的 Qt6 + QML/C++ 移植
+ * Copyright (C) 2026  yigekuyou
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+// ---------------------------------------------------------------------------
+// extension_save_adapter.cpp —— 读档恢复 EM 扩展段
+//
+// C# `VariableData.SaveEMDataToStreamBinary` 把 DataStringMaps / DataXmlDocument /
+// DataDataTables 三本字典按 [tag][key][payload] 写在变量表之后。本移植那三本
+// 字典的实现就是 fork_extension.cpp 的 mapStore、fork_xml 的 docStore、
+// fork_datatable 的 tableStore —— 所以读档就是按键写回去，不需要再做一次格式翻译。
+//
+// 三族各自提供 restore*（本文件只做 tag 分派），因此本类不需要认识任何 store。
+// ---------------------------------------------------------------------------
+#include "extension_save_adapter.h"
+
+// ---- 三族 store 的恢复入口（定义在各自 .cpp；签名在此集中声明）------------
+namespace forkmap {
+void restoreMap(const QString& key, const QList<QPair<QString, QString>>& pairs);
+}
+namespace forkxml {
+bool restoreDocument(const QString& id, const QString& outerXml);
+}
+namespace forkdt {
+bool restoreTable(const QString& key, const QString& schemaXml, const QString& dataXml);
+}
+
+bool ExtensionSaveAdapter::restore(const QList<EraBinaryData::Extension>& extensions)
+{
+    bool all = true;
+    for (const EraBinaryData::Extension& e : extensions) {
+        switch (e.emTag()) {
+        case EraSave1808::EmTag::Map:
+            forkmap::restoreMap(e.key, e.pairs);
+            break;
+        case EraSave1808::EmTag::Xml:
+            all = !e.strings.isEmpty() && forkxml::restoreDocument(e.key, e.strings.first()) && all;
+            break;
+        case EraSave1808::EmTag::DataTable:
+            all = e.strings.size() >= 2
+                  && forkdt::restoreTable(e.key, e.strings.at(0), e.strings.at(1)) && all;
+            break;
+        }
+    }
+    return all;
+}

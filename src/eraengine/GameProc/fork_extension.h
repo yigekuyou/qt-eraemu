@@ -21,10 +21,11 @@
 
 #include "GameData/era_binary_data.h"
 
-class ExtensionRegistry;   // 前置声明（完整定义在 extension_registry.h，打破循环）
+class ExtensionRegistry;     // 前置声明（运行期函数表）
+struct ExtensionContext;     // 前置声明（运行期能力，只读）
 
 // ---------------------------------------------------------------------------
-// EM / Emuera.NET fork 扩展（.NET 系命令）—— 与 EE 一样，只在注册类里装入。
+// EM / Emuera.NET fork 扩展（.NET 系命令）—— 与 EE 一样，只在 ExtensionCatalog 里装入。
 //
 // 覆盖：MAP_* / ENUM* / XML_* / DT_* / DT_COLUMN_OPTIONS（CALLSHARP 保持桩）。
 //
@@ -40,16 +41,16 @@ class ExtensionRegistry;   // 前置声明（完整定义在 extension_registry.
 // 以及本仓库 test/data/functions/*.md（逐条语义文档）。
 // ---------------------------------------------------------------------------
 
-// EM/Emuera.NET fork 扩展登记入口（定义在 fork_extension.cpp；只由注册类构造函数调用）
-void registerForkExtensions(ExtensionRegistry& ext);
+// EM/Emuera.NET fork 扩展登记入口（定义在 fork_extension.cpp；只由 ExtensionCatalog 调用）
+void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context);
 
 // ---------------------------------------------------------------------------
-// 读档：把存档里的 EM 扩展段写回 MAP_* / XML_* / DT_* 的运行期 store。
+// 读档：把存档里的 MAP 段写回 MAP_* 的运行期 store。
 //
-// 参数就是 EraBinaryData::Document::extensions（decode() 读出来的原始载荷），
-// 由执行引擎在**真正读档**时调用（存档一览/快照构建不调用 —— 那时不该改状态）。
-// 返回 false = 有某一项解析失败（该 store 保持原值），其余项仍然生效。
+// XML / DT 两族的恢复入口在各自模块里（forkxml::restoreDocument /
+// forkdt::restoreTable）；三者的**统一入口**是 ExtensionSaveAdapter::restore
+// （extension_save_adapter.h）—— 执行引擎只调用那一个。
 // ---------------------------------------------------------------------------
-namespace forksave {
-bool restoreEmExtensions(const QList<EraBinaryData::Extension>& extensions);
+namespace forkmap {
+void restoreMap(const QString& key, const QList<QPair<QString, QString>>& pairs);
 }

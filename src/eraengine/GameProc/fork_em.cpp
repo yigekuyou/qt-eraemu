@@ -33,8 +33,8 @@
 //
 // 这一族**不在核心表**（GameData/ast/function_types.h 只放 C# 原版方法）——
 // 它们是 fork 扩展，实参形态/求值全部经 ExtensionRegistry::regExpr 登记，
-// 需要的能力（解析变量名、变量存在性、写回变量、游戏目录、字号）由注册类的
-// Services 提供（见 extension_registry.h 的 Services 说明）。
+// 需要的能力（解析变量名、变量存在性、写回变量、游戏目录、字号）由
+// ExtensionContext 提供（见 extension_context.h 的分组说明）。
 //
 // 语义依据：emuera.em 的 Creator.Method.cs（实现）与 UI/Game/HtmlManager.cs
 // （HtmlSubString/HtmlLength/Unescape），逐条对照本仓库
@@ -60,6 +60,7 @@
 
 #include "fork_extension.h"
 #include "fork_support.h"
+#include "extension_context.h"
 #include "extension_registry.h"
 #include "expression_ast.h"
 #include "text_path.h"
@@ -266,7 +267,7 @@ namespace {
 // **必须返回共享指针**：运行期解析出来的节点不属于任何已装载的行，调用方是它
 // 唯一的所有者 —— 返回裸指针会在函数返回时把节点释放掉，随后求值就是对已析构
 // 对象做虚调用（实测 "pure virtual method called" 崩溃，见 FL3.8 的 GETVAR）。
-QSharedPointer<ExpressionNode> resolveVariableReference(const ExtensionRegistry::Services& sv,
+QSharedPointer<ExpressionNode> resolveVariableReference(const ExtensionContext& sv,
                                                         const QString& name) {
     if (!sv.parseVariableReference) {
         throw std::runtime_error(QStringLiteral("GETVAR/SETVAR 缺少变量名解析服务").toStdString());
@@ -286,22 +287,24 @@ QSharedPointer<ExpressionNode> resolveVariableReference(const ExtensionRegistry:
 // 归约下标时是按 `key`/`subKey` 分开查的（`"COUNT:1"` -> key="COUNT"），
 // 而字典键是裸名 —— 传整串会一律查不到（EXISTVAR 是**唯一**例外：
 // 它把名字整串当键用，`EXISTVAR("COUNT:1")` 在 C# 里就是 0）。
-int variableFlagsOf(const ExtensionRegistry::Services& sv, const QString& name) {
+int variableFlagsOf(const ExtensionContext& sv, const QString& name) {
     return sv.variableFlags ? sv.variableFlags(name) : -1;
 }
 
 } // namespace
 
-void registerEmExtensions(ExtensionRegistry& ext)
+void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 {
+    const ExtensionContext& ctx = context;
+
     // ---- GETVAR / GETVARS（Creator.cs:237/238 / Creator.Method.cs:265/294）----
     //   int  GETVAR(str 变量名)  —— 必须解析成**变量项**、且是整数/常量变量
     //   str  GETVARS(str 变量名) —— 同上，字符串侧
     // 读值走 evaluateNode（求值器的变量读取路径已覆盖常数表、系统变量、
     // 角色变量、私有变量、形参别名）——「名字文本 -> 值」只剩解析与类型检查两件事。
     ext.regExpr(QStringLiteral("GETVAR"), OperandType::Int, 1, 1,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const ExtensionRegistry::Services& sv = ext.services();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            const ExtensionContext& sv = ctx;
             const QString name = stringText(a.value(0));
             const QSharedPointer<ExpressionNode> ref = resolveVariableReference(sv, name);
             const int flags = variableFlagsOf(sv, static_cast<const VariableNode*>(ref.data())->name());
@@ -314,8 +317,8 @@ void registerEmExtensions(ExtensionRegistry& ext)
         });
 
     ext.regExpr(QStringLiteral("GETVARS"), OperandType::Str, 1, 1,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const ExtensionRegistry::Services& sv = ext.services();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            const ExtensionContext& sv = ctx;
             const QString name = stringText(a.value(0));
             const QSharedPointer<ExpressionNode> ref = resolveVariableReference(sv, name);
             const int flags = variableFlagsOf(sv, static_cast<const VariableNode*>(ref.data())->name());
@@ -333,8 +336,8 @@ void registerEmExtensions(ExtensionRegistry& ext)
     //     整数变量被赋字符串   -> IsNotStr（「…が文字列型ではありません」）
     //   这里如实照搬（见 test/data/functions/SETVAR.md 的备注）。
     ext.regExpr(QStringLiteral("SETVAR"), OperandType::Int, 2, 2,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const ExtensionRegistry::Services& sv = ext.services();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            const ExtensionContext& sv = ctx;
             const QString name = stringText(a.value(0));
             const QSharedPointer<ExpressionNode> ref = resolveVariableReference(sv, name);
             const int flags = variableFlagsOf(sv, static_cast<const VariableNode*>(ref.data())->name());
@@ -361,8 +364,8 @@ void registerEmExtensions(ExtensionRegistry& ext)
     // ---- EXISTVAR（Creator.cs:223 / Creator.Method.cs:322）----
     //   位掩码 1 整型 / 2 字符串 / 4 常量 / 8 二维 / 16 三维（0 = 不存在）。
     ext.regExpr(QStringLiteral("EXISTVAR"), OperandType::Int, 1, 1,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const int flags = variableFlagsOf(ext.services(), stringText(a.value(0)));
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            const int flags = variableFlagsOf(ctx, stringText(a.value(0)));
             out = QVariant::fromValue<qint64>(flags < 0 ? 0 : flags);
             return true;
         });
@@ -371,8 +374,8 @@ void registerEmExtensions(ExtensionRegistry& ext)
     // GetValidPath 路径（相对游戏目录、'/'→'\'、删 "..\["、绝对路径拒绝）+
     // File.Exists（**目录不算存在**：C# File.Exists 对目录返回 false）。
     ext.regExpr(QStringLiteral("EXISTFILE"), OperandType::Int, 1, 1,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const ExtensionRegistry::Services& sv = ext.services();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            const ExtensionContext& sv = ctx;
             const QString base = sv.exeDir ? sv.exeDir() : QString();
             const QString candidate = sv.resolveScriptPath
                 ? sv.resolveScriptPath(stringText(a.value(0)))
@@ -388,10 +391,10 @@ void registerEmExtensions(ExtensionRegistry& ext)
     // 宏这里同样按大小写不敏感的子集匹配（配置为「区分大小写」时可能多命中，
     // 属已知偏差，错误方向安全）。
     ext.regExpr(QStringLiteral("ISDEFINED"), OperandType::Int, 1, 1,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const QString name = stringText(a.value(0));
             qint64 found = 0;
-            const ExtensionRegistry::Services& sv = ext.services();
+            const ExtensionContext& sv = ctx;
             if (sv.enumMacroNames) {
                 for (const QString& macro : sv.enumMacroNames()) {
                     if (macro.compare(name, Qt::CaseInsensitive) == 0) { found = 1; break; }
@@ -407,7 +410,7 @@ void registerEmExtensions(ExtensionRegistry& ext)
     //（扩展函数的实参形态只声明返回类型 + 个数区间，逐位 ref 校验在下面按
     //  「实参节点是不是变量」做 —— 与 XML_GET/ENUM* 同一口径）
     ext.regExpr(QStringLiteral("REGEXPMATCH"), OperandType::Int, 2, 4,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
             const QString base = stringText(a.value(0));
             const QString pattern = stringText(a.value(1));
             bool ok = false;
@@ -426,7 +429,7 @@ void registerEmExtensions(ExtensionRegistry& ext)
                 while (probe.hasNext()) { probe.next(); ++count; }
             }
             const int groupCount = re.captureCount() + 1;        // 含第 0 组
-            VariableStorage* st = ext.services().storage;
+            VariableStorage* st = ctx.storage;
             if (a.size() == 3) {
                 if (a.value(2).toLongLong() != 0 && st) {
                     st->setSystemVariable(QStringLiteral("RESULT"), 1, groupCount);   // RESULT:1
@@ -478,14 +481,14 @@ void registerEmExtensions(ExtensionRegistry& ext)
     //   第 2 实参 == 0 -> 「半角字符宽」单位（C#：`2*len/FontSize`，进位）
     //   第 2 实参 != 0 -> **像素**（C#：`HtmlLength` 的返回值）
     ext.regExpr(QStringLiteral("HTML_STRINGLEN"), OperandType::Int, 2, 2,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const int units = htmlFirstLineWidth(stringText(a.value(0)));
             const qint64 mode = a.value(1).toLongLong();
             if (mode == 0) {
                 out = QVariant::fromValue<qint64>(units);
                 return true;
             }
-            const int font = (ext.services().fontSize ? ext.services().fontSize() : 14);
+            const int font = (ctx.fontSize ? ctx.fontSize() : 14);
             // 半角 = FontSize/2 像素、全角 = FontSize 像素（字符宽模型的一半就是字号）
             out = QVariant::fromValue<qint64>(static_cast<qint64>(units) * (font / 2));
             return true;
@@ -494,10 +497,10 @@ void registerEmExtensions(ExtensionRegistry& ext)
     // ---- HTML_SUBSTRING（Creator.cs:219 / Creator.Method.cs:647）----
     //   按行宽切出**第一行**：RESULTS:0 = 本行、RESULTS:1 = 剩余，返回本行。
     ext.regExpr(QStringLiteral("HTML_SUBSTRING"), OperandType::Str, 2, 2,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const HtmlLine parts = htmlSubString(stringText(a.value(0)),
                                                 static_cast<int>(a.value(1).toLongLong()));
-            VariableStorage* st = ext.services().storage;
+            VariableStorage* st = ctx.storage;
             if (st) {
                 const int cap = arrayCapacity(st, QStringLiteral("RESULTS"));
                 if (cap <= 0 || cap >= 1) writeStr(st, QStringLiteral("RESULTS"), 0, parts.line);

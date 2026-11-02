@@ -26,6 +26,7 @@
 
 #include "system_status_manager.h"
 #include "erb_loader.h"
+#include "system_variables.h"   // ENUMVAR* 的扩展变量表（sysvar::）
 #include "i18n.h"
 #include "GameView/dbus_debug.h"
 #include "GameView/graphics_store.h"
@@ -318,131 +319,128 @@ EraEngine::EraEngine(QObject *parent)
 		m_expressionEvaluator.setLineStrProvider([this](int lineNo) -> QString {
 			return m_console.lineText(lineNo);
 		});
-		// 扩展注册类（EE 等）的式中函数：实现住扩展侧（ee_extension.cpp）。
+		// 扩展运行期能力（ExtensionContext）：装配期逐字段填，运行期只读。
+		// 扩展实现只拿 const&，因此不可能在运行期登记新名字。
+		ExtensionContext& extCtx = m_executionEngine.extensionContext();
+		// 扩展（EE 等）的式中函数：实现住扩展侧（ee_extension.cpp）。
 		// 引擎只提供「服务」（函数存在性 / 当前函数名 / 显示行）与「求值回调」——
 		// 原生归原生、扩展归扩展，引擎不内联任何扩展名/实现。
-		m_executionEngine.extensions().setExpressionServices(
-			[this](const QString& name, bool caseInsensitive) -> int {
-				return m_parseTable.functionExistsKind(name, caseInsensitive);
-			},
-			[this]() -> QString {
-				// 当前执行中的函数名：调用帧栈顶的 callLabel（EE：__FUNCTION__ 同义）。
-				// 深度 0（入口函数直接执行）时回退到入口标签。
-				const Frame frame = m_parseTable.currentFrame();
-				if (!frame.callLabel.isEmpty()) return frame.callLabel;
-				return m_parseTable.getEntryPoint();
-			},
-			[this](int lineNo) -> QString {
-				return m_console.displayLineText(lineNo);
-			});
+		extCtx.functionExists = [this](const QString& name, bool caseInsensitive) -> int {
+			return m_parseTable.functionExistsKind(name, caseInsensitive);
+		};
+		extCtx.doingFunction = [this]() -> QString {
+			// 当前执行中的函数名：调用帧栈顶的 callLabel（EE：__FUNCTION__ 同义）。
+			// 深度 0（入口函数直接执行）时回退到入口标签。
+			const Frame frame = m_parseTable.currentFrame();
+			if (!frame.callLabel.isEmpty()) return frame.callLabel;
+			return m_parseTable.getEntryPoint();
+		};
+		extCtx.displayLine = [this](int lineNo) -> QString {
+			return m_console.displayLineText(lineNo);
+		};
 		// 宿主侧服务（控制台文本框 / 流程状态 / GameBase / 配置）：
 		// GETTEXTBOX・SETTEXTBOX・FLOWINPUT(S)・UPDATECHECK 的实现经这里访问。
-		m_executionEngine.extensions().setHostServices(
-			[this]() -> QString { return m_console.textboxText(); },
-			[this](const QString& text) { m_console.setTextboxText(text); },
-			[this](qint64 def, bool enable, bool canSkip, bool forceSkip) {
-				m_processState.setFlowInput(def, enable, canSkip, forceSkip);
-			},
-			[this](bool isString, const QString& defStr) {
-				m_processState.setFlowInputString(isString, defStr);
-			},
-			[this](const QString& key) -> QString { return m_gameBaseData.get(key); },
-			[this]() -> bool {
-				// 「UPDATECHECKを許可しない」（C# Config.ForbidUpdateCheck，bool，默认 false）
-				bool forbid = false;
-				for (const QString& k : {QStringLiteral("UPDATECHECKを許可しない"),
-				                          QStringLiteral("DisallowUPDATECHECK")}) {
-					if (m_configLoader.hasConfig(k)) {
+		extCtx.textboxText = [this]() -> QString { return m_console.textboxText(); };
+		extCtx.setTextbox = [this](const QString& text) { m_console.setTextboxText(text); };
+		extCtx.setFlowInput = [this](qint64 def, bool enable, bool canSkip, bool forceSkip) {
+			m_processState.setFlowInput(def, enable, canSkip, forceSkip);
+		};
+		extCtx.setFlowInputString = [this](bool isString, const QString& defStr) {
+			m_processState.setFlowInputString(isString, defStr);
+		};
+		extCtx.gameBaseValue = [this](const QString& key) -> QString { return m_gameBaseData.get(key); };
+		extCtx.forbidUpdateCheck = [this]() -> bool {
+			// 「UPDATECHECKを許可しない」（C# Config.ForbidUpdateCheck，bool，默认 false）
+			bool forbid = false;
+			for (const QString& k : {QStringLiteral("UPDATECHECKを許可しない"),
+			                          QStringLiteral("DisallowUPDATECHECK")}) {
+				if (m_configLoader.hasConfig(k)) {
                         forbid = m_configLoader.getBool(k, false);
-						break;
-					}
+					break;
 				}
-				return forbid;
-			});
+			}
+			return forbid;
+		};
 		// ---- EM/Emuera.NET fork 族（MAP_/ENUM*/XML_/DT_）服务 ----
 		// 这些 .NET 扩展要的是「引擎内省（名字表）/ 文件系统 / 游戏目录」，
 		// 引擎在这里一次性注入（惰性 provider，装载后才有内容）。
 		//（CALLSHARP 保持桩 —— 跨平台宿主不实现本机插件装载，见 fork_extension.cpp）
-		m_executionEngine.extensions().setForkServices(
-			[this]() -> QStringList {
-				// ENUMFUNC*：非事件函数名（保原样大小写）—— 对齐 C# NoneventKeys
-				QStringList out;
-				const auto& fns = m_parseTable.userFunctions();
-				out.reserve(fns.size());
-				for (auto it = fns.constBegin(); it != fns.constEnd(); ++it) {
-					if (it.value().isEvent) continue;
-					out.append(it.value().originalName.isEmpty() ? it.key()
-					                                             : it.value().originalName);
-				}
-				return out;
-			},
-			[this]() -> QStringList {
-				// ENUMVAR*：系统变量（原生 + 扩展）+ 用户广域变量（ERH 的 #DIM/#DIMS）
-				QStringList out;
-				for (const std::string_view n : sysvar::kIntegerNames)
-					out.append(QString::fromStdString(std::string(n)));
-				for (const std::string_view n : sysvar::kStringNames)
-					out.append(QString::fromStdString(std::string(n)));
-				for (const auto& kv : sysvar::extensionVariableStore().defs)
-					out.append(QString::fromStdString(kv.first));
-				for (const VariableDecl& d : m_parseTable.variableTable().declarations()) {
-					if (d.scope != VarScope::Global) continue;      // 函数私有变量不在其中
-					out.append(d.name);
-				}
-				return out;
-			},
-			[this]() -> QStringList {
-				// ENUMMACRO*：#DEFINE 宏名（预处理器的宏表）
-				return m_executionEngine.getErbLoader().preprocessor().macroTable().keys();
-			},
-			[this]() -> QString { return m_gameDirectory; },
-            [this](const QString& dir, const QString& pattern, bool recursive) -> QStringList {
-                const QStringList files = m_fileSystem.listFilesFromTreePath(
-                    dir, QStringList{pattern}, recursive);
+		extCtx.enumFunctionNames = [this]() -> QStringList {
+			// ENUMFUNC*：非事件函数名（保原样大小写）—— 对齐 C# NoneventKeys
+			QStringList out;
+			const auto& fns = m_parseTable.userFunctions();
+			out.reserve(fns.size());
+			for (auto it = fns.constBegin(); it != fns.constEnd(); ++it) {
+				if (it.value().isEvent) continue;
+				out.append(it.value().originalName.isEmpty() ? it.key()
+				                                             : it.value().originalName);
+			}
+			return out;
+		};
+		extCtx.enumVariableNames = [this]() -> QStringList {
+			// ENUMVAR*：系统变量（原生 + 扩展）+ 用户广域变量（ERH 的 #DIM/#DIMS）
+			QStringList out;
+			for (const std::string_view n : sysvar::kIntegerNames)
+				out.append(QString::fromStdString(std::string(n)));
+			for (const std::string_view n : sysvar::kStringNames)
+				out.append(QString::fromStdString(std::string(n)));
+			for (const auto& kv : sysvar::extensionVariableStore().defs)
+				out.append(QString::fromStdString(kv.first));
+			for (const VariableDecl& d : m_parseTable.variableTable().declarations()) {
+				if (d.scope != VarScope::Global) continue;      // 函数私有变量不在其中
+				out.append(d.name);
+			}
+			return out;
+		};
+		extCtx.enumMacroNames = [this]() -> QStringList {
+			// ENUMMACRO*：#DEFINE 宏名（预处理器的宏表）
+			return m_executionEngine.getErbLoader().preprocessor().macroTable().keys();
+		};
+		extCtx.exeDir = [this]() -> QString { return m_gameDirectory; };
+		extCtx.enumFiles = [this](const QString& dir, const QString& pattern, bool recursive) -> QStringList {
+			const QStringList files = m_fileSystem.listFilesFromTreePath(
+				dir, QStringList{pattern}, recursive);
 #ifdef Q_OS_ANDROID
-                if (GamePaths::isContent(m_gameDirectory)) return files;
+			if (GamePaths::isContent(m_gameDirectory)) return files;
 #endif
-                QDir root(m_gameDirectory);
-                QStringList relative;
-                for (const QString& file : files) relative.append(root.relativeFilePath(file));
-                return relative;
-            },
-            [this](const QString& path) {
-                const QString indexed = m_fileSystem.resolveFromTree(path);
-                if (!indexed.isEmpty()) return indexed;
+			QDir root(m_gameDirectory);
+			QStringList relative;
+			for (const QString& file : files) relative.append(root.relativeFilePath(file));
+			return relative;
+		};
+		extCtx.resolveScriptPath = [this](const QString& path) {
+			const QString indexed = m_fileSystem.resolveFromTree(path);
+			if (!indexed.isEmpty()) return indexed;
 #ifdef Q_OS_ANDROID
-                if (m_fileSystem.hasPreloadedTree() && GamePaths::isContent(m_gameDirectory)) return QString();
+			if (m_fileSystem.hasPreloadedTree() && GamePaths::isContent(m_gameDirectory)) return QString();
 #endif
-                return erapath::resolveUnderBase(m_gameDirectory, path);
-            });
+			return erapath::resolveUnderBase(m_gameDirectory, path);
+		};
 		// HTML_STRINGLEN 的像素形态（`HtmlLength`）用字号：半角 = FontSize/2 像素。
 		// 取值口径与 CLIENTWIDTH/CLIENTHEIGHT 的排版参数一致（GUI 侧的字号）。
-		m_executionEngine.extensions().setFontSizeProvider(
-			[this]() -> int { return m_guiManager.fontSize(); });
+		extCtx.fontSize = [this]() -> int { return m_guiManager.fontSize(); };
 		// EM 私family「变量名字符串化」（GETVAR/GETVARS/SETVAR/EXISTVAR）：
 		// 解析与存在性判定由解析表提供（变量表/常数表/作用域都在那边），
 		// 写入由求值器提供（与 ++/-- 的写回同一路径）。
-		m_executionEngine.extensions().setVariableNameServices(
-			[this](const QString& text) { return m_parseTable.runtimeVariableReference(text); },
-			[this](const QString& name) { return m_parseTable.variableFlags(name); },
-			[this](const ExpressionNode& target, const QVariant& value) {
-				return m_expressionEvaluator.assignNodeValue(target, &m_variableStorage, &m_gameBaseData,
-				                                             value, m_parseTable.executionScopeId());
-			});
+		extCtx.parseVariableReference = [this](const QString& text) { return m_parseTable.runtimeVariableReference(text); };
+		extCtx.variableFlags = [this](const QString& name) { return m_parseTable.variableFlags(name); };
+		extCtx.assignVariable = [this](const ExpressionNode& target, const QVariant& value) {
+			return m_expressionEvaluator.assignNodeValue(target, &m_variableStorage, &m_gameBaseData,
+			                                             value, m_parseTable.executionScopeId());
+		};
 		// 扩展实现抛出的语义错误 -> 置错误状态 + 报错（与 ASSERT 同口径）。
-		m_executionEngine.extensions().setRuntimeErrorReporter(
-			[this](const QString& message) { m_executionEngine.reportRuntimeError(message); });
+		extCtx.runtimeError = [this](const QString& message) { m_executionEngine.reportRuntimeError(message); };
 		// BuiltinOp::Extension 的节点按名字转回注册类的 runExpression。
 		m_expressionEvaluator.setExtensionFunctionInvoker(
 			[this](const QString& name, const QList<QVariant>& args,
 			       const QList<const ExpressionNode*>& argNodes, QVariant& out) -> bool {
-				return m_executionEngine.extensions().runExpression(name, args, argNodes, out);
+			return m_executionEngine.extensionDispatcher().runExpression(name, args, argNodes, out);
 			});
 		// ---- 音频播放（扩展能力；C# 原版没有）----
 		// 扩展登记「管线数量」（4 字节无符号，不硬编码在核心），引擎把播放池注入
 		// 扩展（C++ 控制端），QML 按 pool.capacity() 维护对应数量的播放器。
-		m_executionEngine.extensions().setAudioPool(&m_audio);
-		m_audio.setSoundPipelines(m_executionEngine.extensions().audioPipelines());
+		extCtx.audio.pool = &m_audio;
+		m_audio.setSoundPipelines(extCtx.audio.soundPipelines);
 		// 执行错误 -> 状态灯（QML 读 hasError）+ 控制台一行（见 reportExecutionError）
 		connect(&m_executionEngine, &ExecutionEngine::errorOccurred,
 		        this, &EraEngine::reportExecutionError);

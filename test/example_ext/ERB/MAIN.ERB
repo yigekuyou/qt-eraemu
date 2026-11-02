@@ -10,7 +10,7 @@
 ;   2. 扩展语句真正分发：普通语句形态在 executeInstruction 尾部查注册类，
 ;      真实现（EE 存档系）命中即执行；其余为「留痕跳过」桩；
 ;   3. 注册类可以插入 AST：PUTFORM 实参按 StrForm 解析
-;      （regForm 声明 -> AstBuilder 查表按格式串解析；ast_builder 零函数名）。
+;      （declareFormArg 声明 -> AstBuilder 查表按格式串解析；ast_builder 零函数名）。
 ;=============================================================
 @SYSTEM_TITLE
 #DIM I
@@ -25,7 +25,7 @@ CHKGLOBALDATA 0
 FIND_VARDATA
 PRINTL [1] 扩展语句 3 条执行完毕（RESULT/RESULTS 已写入，无报错）
 
-;---- 2) PUTFORM：实参按 StrForm 解析（注册类 regForm 声明 -> 插入 AST）----
+;---- 2) PUTFORM：实参按 StrForm 解析（核心表 kCoreFormArgFunctions -> 插入 AST）----
 PUTFORM {1 + 2}日目
 PRINTL [2] PUTFORM StrForm 展开完毕（SAVEDATA_TEXT = 3日目）
 

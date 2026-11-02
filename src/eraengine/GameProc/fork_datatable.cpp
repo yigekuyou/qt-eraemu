@@ -41,6 +41,7 @@
 #include <climits>
 
 #include "fork_support.h"
+#include "extension_context.h"
 #include "extension_registry.h"
 #include "expression_ast.h"
 #include "logical_line.h"
@@ -618,8 +619,9 @@ bool restoreTable(const QString& key, const QString& schemaXml, const QString& d
 // ---------------------------------------------------------------------------
 // 注册
 // ---------------------------------------------------------------------------
-void registerDataTableExtensions(ExtensionRegistry& ext)
+void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 {
+    const ExtensionContext& ctx = context;
     // ---- 生命周期（Creator.Method.cs:1270）----
     ext.regExpr(QStringLiteral("DT_CREATE"), OperandType::Int, 1, 1,
         [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
@@ -717,7 +719,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext)
         });
 
     ext.regExpr(QStringLiteral("DT_COLUMN_NAMES"), OperandType::Int, 1, 2,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
             auto& store = tableStore();
             const QString key = stringText(a.value(0));
@@ -726,7 +728,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext)
             const QString target = nodes.size() >= 2 ? refTargetName(nodes.at(1)) : QString();
             const QString outName = target.isEmpty() ? QStringLiteral("RESULTS") : target;
             for (int i = 0; i < t.columns.size(); ++i)
-                writeStr(ext.services().storage, outName, i, t.columns.at(i).name);
+                writeStr(ctx.storage, outName, i, t.columns.at(i).name);
             out = QVariant::fromValue<qint64>(t.columns.size());
             return true;
         });
@@ -749,7 +751,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext)
 
     // ---- 行（Creator.Method.cs:1393）----
     ext.regExpr(QStringLiteral("DT_ROW_ADD"), OperandType::Int, 1, 32,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
             auto& store = tableStore();
             const QString key = stringText(a.value(0));
@@ -764,7 +766,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext)
                 const QString namesVar = arrayNameOf(nodes, 1);
                 const QString valsVar = arrayNameOf(nodes, 2);
                 const int count = static_cast<int>(a.value(3).toLongLong());
-                VariableStorage* st = ext.services().storage;
+                VariableStorage* st = ctx.storage;
                 const int n = qMin(count, qMin(arrayCapacity(st, namesVar), arrayCapacity(st, valsVar)));
                 for (int i = 0; i < n; ++i) {
                     const int col = t.columnIndex(st->getGlobalStr1D(namesVar, i, forksupport::currentFrameScope(st)));
@@ -788,7 +790,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext)
         });
 
     ext.regExpr(QStringLiteral("DT_ROW_SET"), OperandType::Int, 2, 34,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
             auto& store = tableStore();
             const QString key = stringText(a.value(0));
@@ -804,7 +806,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext)
                 const QString namesVar = arrayNameOf(nodes, 2);
                 const QString valsVar = arrayNameOf(nodes, 3);
                 const int count = static_cast<int>(a.value(4).toLongLong());
-                VariableStorage* st = ext.services().storage;
+                VariableStorage* st = ctx.storage;
                 const int n = qMin(count, qMin(arrayCapacity(st, namesVar), arrayCapacity(st, valsVar)));
                 for (int i = 0; i < n; ++i)
                     applyCell(t, t.rows[rowIndex], t.columnIndex(st->getGlobalStr1D(namesVar, i, forksupport::currentFrameScope(st))),
@@ -818,7 +820,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext)
         });
 
     ext.regExpr(QStringLiteral("DT_ROW_REMOVE"), OperandType::Int, 2, 3,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
             auto& store = tableStore();
             const QString key = stringText(a.value(0));
@@ -827,7 +829,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext)
             QList<qint64> ids;
             if (a.size() == 3) {                       // 批量：id 数组 + 个数
                 const QString idsVar = arrayNameOf(nodes, 1);
-                VariableStorage* st = ext.services().storage;
+                VariableStorage* st = ctx.storage;
                 const int count = static_cast<int>(a.value(2).toLongLong());
                 const int n = qMin(count, arrayCapacity(st, idsVar));
                 for (int i = 0; i < n; ++i) ids.append(st->getGlobalInt1D(idsVar, i, forksupport::currentFrameScope(st)));
@@ -916,7 +918,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext)
 
     // ---- DT_SELECT（Creator.Method.cs:1679）----
     ext.regExpr(QStringLiteral("DT_SELECT"), OperandType::Int, 1, 4,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
             auto& store = tableStore();
             const QString key = stringText(a.value(0));
@@ -928,7 +930,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext)
             if (!selectRows(t, filter, sort, ids)) { out = QVariant::fromValue<qint64>(0); return true; }
 
             const bool toResult = a.size() != 4;
-            VariableStorage* st = ext.services().storage;
+            VariableStorage* st = ctx.storage;
             if (toResult) {
                 writeInt(st, QStringLiteral("RESULT"), 0, ids.size());
                 const int cap = arrayCapacity(st, QStringLiteral("RESULT"));
@@ -948,7 +950,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext)
 
     // ---- TOXML / FROMXML（Creator.Method.cs:1715/1745）----
     ext.regExpr(QStringLiteral("DT_TOXML"), OperandType::Str, 1, 2,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
             auto& store = tableStore();
             const QString key = stringText(a.value(0));
@@ -957,9 +959,9 @@ void registerDataTableExtensions(ExtensionRegistry& ext)
             const QString schema = tableSchemaXml(t);
             if (nodes.size() >= 2) {
                 const QString target = refTargetName(nodes.at(1));
-                if (!target.isEmpty()) writeStr(ext.services().storage, target, 0, schema);
+                if (!target.isEmpty()) writeStr(ctx.storage, target, 0, schema);
             } else {
-                writeStr(ext.services().storage, QStringLiteral("RESULTS"), 1, schema);
+                writeStr(ctx.storage, QStringLiteral("RESULTS"), 1, schema);
             }
             out = tableDataXml(t);
             return true;
@@ -980,8 +982,8 @@ void registerDataTableExtensions(ExtensionRegistry& ext)
 
     // Ordered DEFAULT nodes are compiled by AstBuilder during loading.
     ext.reg(QStringLiteral("DT_COLUMN_OPTIONS"),
-        [&ext](const LogicalLine& line, const QList<Operand>&) -> bool {
-            const auto& sv = ext.services();
+        [&ctx](const LogicalLine& line, const QList<Operand>&) -> bool {
+            const auto& sv = ctx;
             const auto evaluate = [&](const QSharedPointer<ExpressionNode>& ast) {
                 if (!ast || !sv.evaluateNode) throw std::runtime_error("Missing DT_COLUMN_OPTIONS AST");
                 const auto value = sv.evaluateNode(ast.data());

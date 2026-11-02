@@ -1018,12 +1018,13 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         && line.functionName != QLatin1String("SAVENOS")
         && line.functionName != QLatin1String("PRINTCPERLINE")) {
         const QString callText = trimmed.mid(first.text.length()).trimmed();
-        // 实参形态声明外置（注册类可以插入 AST）：ExtensionRegistry::regForm()
-        // 声明的函数（如 PUTFORM），实参是**格式化串**（文本 + {…}/%…%），
+        // 实参形态声明外置：核心的 PUTFORM/STRLENFORM* 由 function_types.h 的
+        // kCoreFormArgFunctions 声明，扩展的由 ExtensionAstAdapter::declareFormArg()
+        // 声明。这些函数的实参是**格式化串**（文本 + {…}/%…%），
         // 不是表达式 —— 按表达式归约会失败（eraTW @SAVEINFO 的
         // `PUTFORM {DAY,3,RIGHT}日目 %GET_MAPNAME(…)%` 被静默跳过、概要丢失）。
         // 对齐 C# FormArgument：整行按 StrForm 解析，语义在执行期由专用分支处理。
-        // 本文件零函数名 —— 声明由注册类注入（registerFormArgFunction）。
+        // 本文件零函数名 —— 声明由核心表或扩展适配器注入。
         if (!callText.isEmpty() && isFormArgFunction(line.functionName)) {
             Operand form(callText);
             if (resolve) form.ast = StrFormParser::parse(callText, resolve);

@@ -35,6 +35,9 @@
 #include "GameData/ast/parse_diagnostic.h"  // ParseDiagnostics / DiagCode
 #include "GameData/file_system_io.h"        // FileSystem::collectTree / listFilesFromTree（复用引擎文件 IO）
 #include "GameProc/era_parse_table.h"
+#include "GameProc/extension_ast_adapter.h"
+#include "GameProc/extension_catalog.h"
+#include "GameProc/extension_context.h"
 #include "GameProc/extension_registry.h"    // 扩展语句/函数表（解析期的「已知指令集」）
 
 namespace eproto {
@@ -62,6 +65,15 @@ QString specRange(int minArgs, int maxArgs) {
 
 namespace {
 
+// 解析工具只需要「扩展声明了什么」（语句名 / 函数签名），不需要运行期能力。
+// 目录装配会把这些声明注入 AstBuilder —— 与引擎侧 ExtensionCatalog::install 同源。
+struct AnalyzerExtensionTable {
+    ExtensionContext ctx;
+    ExtensionAstAdapter ast;
+    ExtensionRegistry registry{ast};
+    AnalyzerExtensionTable() { ExtensionCatalog::install(registry, ast, ctx); }
+};
+
 ErbDiagnostic exportDiagnostic(const ParseDiagnostic& pd) {
     ErbDiagnostic d;
     d.line = qMax(0, pd.line - 1);
@@ -78,7 +90,9 @@ QMap<QString, ErbDocument> analyzeSources(const QMap<QString, QString>& sources,
                                          bool complete,
                                          const ErbPreprocessor::RenameMap* rename,
                                          bool notCalledWarning = false) {
-    static const ExtensionRegistry extensions;
+    // 扩展体系只用于解析期的「已知指令集」：装一次目录即可（不需要运行期能力）。
+    static const AnalyzerExtensionTable extensions;
+    Q_UNUSED(extensions);
     EraParseTable table(nullptr);
     QMap<QString, ErbDocument> documents;
     ErbPreprocessor pre;

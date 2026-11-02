@@ -254,7 +254,7 @@ QString ConstantTable::coreCsvForVariable(const QString& variableName) {
         {QStringLiteral("GLOBALS"),   QStringLiteral("GLOBALS.CSV")},
         {QStringLiteral("TSTR"),      QStringLiteral("TSTR.CSV")},
         // 注：DAY/TIME/MONEY 的名表是 fork（EmueraEM+EE）专有，不在此原生表；
-        // 由扩展登记（ee_extension.cpp: regNameTable("DAY", "DAY.CSV")…）。
+        // 由扩展登记（ee_extension.cpp: ast.declareNameTable("DAY", "DAY.CSV")…）。
     };
     return map.value(variableName.toUpper());
 }

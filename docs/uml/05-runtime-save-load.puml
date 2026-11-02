@@ -41,6 +41,9 @@ package "GameProc" {
     + SAVEGLOBAL / LOADGLOBAL
     + SAVEDATA / LOADDATA
   }
+  class ExtensionSaveAdapter {
+    + restore(extensions) : bool
+  }
 
   enum SystemStateCode {
     SaveGame_Begin
@@ -94,6 +97,9 @@ EraEngine --> SystemStateMachine : provide input / run
 EraEngine --> ExecutionEngine : reloadSavedData
 ExecutionEngine --> VariableStorage : capture/apply
 ExecutionEngine --> Document : encode/decode
+ExecutionEngine --> ExtensionSaveAdapter : restore extension payloads
+ExtensionSaveAdapter --> Document : decoded extensions
+ExtensionSaveAdapter --> SaveMap : MAP / XML / DT stores
 VariableStorage --> SaveMap : entries and loci
 SaveMap --> VariableTable : SAVEDATA declarations
 Document --> SaveFile

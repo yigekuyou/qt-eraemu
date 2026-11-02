@@ -31,7 +31,7 @@
 #include "ast/logical_line.h"
 #include "ast/name_interner.h"
 #include "erb_loader.h"
-#include "extension_registry.h"
+#include "extension_dispatcher.h"   // 含 Registry（函数表）+ Context（运行期能力）
 #include "process_state.h"
 #include "game_base_data.h"
 
@@ -204,31 +204,34 @@ public:
     bool handleResetData();
     void clearForReload();
 
-    // ---- 扩展注册类（扩展函数唯一入口；复杂度由注册类承担）----
-    // 注册 API 在 ExtensionRegistry（不再挂引擎）：
-    //   · reg(name) / reg(name, 实现)（C++ 重载：参数不同 -> 不同重载）/
-    //     regForm(name)（实参形态 = StrForm，注册类插入 AST）/
-    //     regExpr(name, ret, minArgs, maxArgs, 实现)（式中函数）；
-    //   · 扩展只调注册类的函数就能实现扩展函数（EE 扩展 = ee_extension.h
-    //     单独一个头文件，只在注册类里被实现 —— 其他位置不得放置 EE 头文件，
-    //     注册类构造时一次登记，默认全启用）；
-    //   · fail-fast（核心名拒绝注册）/ first-wins（同名重复拒绝）/
-    //     统一「留痕跳过」桩 —— 全部由注册类内部承担；
-    //   · 分发优先级（固定，由结构决定）：① 核心专用分支（本类内联）->
-    //     ② 扩展注册类查表 -> ③ 通用路径（表达式求值 -> kBuiltinFunctions 表）。
+    // ---- 扩展体系（五个单一职责组件；见各自的头文件）----
+    //   ExtensionRegistry   —— 函数表（名字 / 签名 / 实现）+ 拒绝策略；
+    //   ExtensionContext    —— 运行期能力（只读；EraEngine 装配期逐字段填）；
+    //   ExtensionAstAdapter —— 解析期声明（本类持有，供 Registry 注入）；
+    //   ExtensionDispatcher —— 执行 / 桩留痕 / 异常桥接 / RESULT 回写；
+    //   ExtensionSaveAdapter—— 读档恢复（静态入口，见 execution_engine.cpp）。
+    // 分发优先级（固定，由结构决定）：① 核心专用分支（本类内联）->
+    // ② 扩展分派器查表 -> ③ 通用路径（表达式求值 -> kBuiltinFunctions 表）。
 
-    // 扩展注册类实例（EraEngine 装配期用它注入「式中函数」服务 + 挂求值回调；
-    // 分发时查表）。
+    // 函数表（只读查询；测试与 EraEngine 装配用）
     [[nodiscard]] ExtensionRegistry& extensions() { return m_extensions; }
+    // 运行期能力（EraEngine 装配期填；扩展侧只拿 const&）
+    [[nodiscard]] ExtensionContext& extensionContext() { return m_extensionContext; }
+    [[nodiscard]] const ExtensionContext& extensionContext() const { return m_extensionContext; }
+    // 执行侧（表达式回调 / 语句分派）
+    [[nodiscard]] ExtensionDispatcher& extensionDispatcher() { return m_extensionDispatcher; }
 
     // 运行期语义错误（扩展实现抛出的 CodeEE 等价物）：置错误状态 + 报错。
-    // 与 ASSERT 同一口径（C# 里这类错误中断脚本）。扩展经
-    // ExtensionRegistry::setRuntimeErrorReporter 间接调用（公开供引擎接线）。
+    // 与 ASSERT 同一口径（C# 里这类错误中断脚本）。扩展经 ctx.runtimeError
+    // 间接调用（EraEngine 装配期接到这里）。
     void reportRuntimeError(const QString& message);
 
 private:
-    // 扩展注册类实例（构造时由注册类装入 EE 扩展 + SPLIT 实现；分发时查表）
-    ExtensionRegistry m_extensions;
+    // 声明顺序即构造顺序：Context -> Ast -> Registry(依赖 Ast) -> Dispatcher(依赖前两者)
+    ExtensionContext m_extensionContext;
+    ExtensionAstAdapter m_extensionAst;
+    ExtensionRegistry m_extensions{m_extensionAst};
+    ExtensionDispatcher m_extensionDispatcher{m_extensions, m_extensionContext};
     // SPLIT：核心函数专用分支（对齐 C# FunctionCode.SPLIT / SpSplitArgument）
     bool handleSplit(const LogicalLine& line);
     // 存档系（C# 原版全量）：SAVEDATA/LOADDATA/DELDATA/CHKDATA 的实现

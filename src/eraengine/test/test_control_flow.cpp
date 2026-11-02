@@ -10,7 +10,7 @@
 #include "script_runner.h"
 #include "variable_storage.h"
 #include "ast/print_template.h"
-#include "fork_extension.h"   // forksave::restoreEmExtensions（读档恢复 EM 扩展段）
+#include "extension_save_adapter.h"   // ExtensionSaveAdapter::restore（读档恢复 EM 扩展段）
 
 [[maybe_unused]] static QString scopeKeyOfFunction(const VariableTable& vt, const QString& function) {
     for (const VariableDecl& d : vt.declarations()) {
@@ -427,7 +427,7 @@ static void htmlFlow() {
 // EM 私family「变量名字符串化」（GETVAR / GETVARS / SETVAR / EXISTVAR）与
 // REGEXPMATCH：**全部住扩展侧**（ExtensionRegistry::regExpr，见 GameProc/fork_em.cpp），
 // 因此端到端测试必须像引擎那样把三项服务接上：变量名解析 / 变量属性 / 变量写回
-// （见 extension_registry.h 的 Services 说明）。
+// （见 extension_context.h 的分组说明）。
 // 每个断言单独占一个 CHECK 槽（**不叠加**），失败时能一眼看出是哪一项。
 // ---------------------------------------------------------------------------
 static void emExtensionFunctions() {
@@ -444,15 +444,14 @@ static void emExtensionFunctions() {
     evaluator.setExtensionFunctionInvoker(
         [&engine](const QString& name, const QList<QVariant>& args,
                   const QList<const ExpressionNode*>& nodes, QVariant& out) {
-            return engine.extensions().runExpression(name, args, nodes, out);
+            return engine.extensionDispatcher().runExpression(name, args, nodes, out);
         });
     // GETVAR/GETVARS/SETVAR/EXISTVAR 的三项服务
-    engine.extensions().setVariableNameServices(
-        [&table](const QString& text) { return table.runtimeVariableReference(text); },
-        [&table](const QString& name) { return table.variableFlags(name); },
-        [&evaluator, &storage](const ExpressionNode& target, const QVariant& value) {
+    engine.extensionContext().parseVariableReference = [&table](const QString& text) { return table.runtimeVariableReference(text); };
+    engine.extensionContext().variableFlags = [&table](const QString& name) { return table.variableFlags(name); };
+    engine.extensionContext().assignVariable = [&evaluator, &storage](const ExpressionNode& target, const QVariant& value) {
             return evaluator.assignNodeValue(target, &storage, nullptr, value);
-        });
+        };;
     ScriptRunner runner(&table, &engine, &state, &storage);
     runner.setExpressionEvaluator(&evaluator);
     runner.setStepLimit(1000);
@@ -490,7 +489,7 @@ static void emExtensionFunctions() {
         // REGEXPMATCH 的**语句形态**：返回值按 C# METHOD_Instruction 写 RESULT
         "REGEXPMATCH \"a1 b2\", \"[a-z][0-9]\"",
         "CHECK:14 = RESULT",
-        // 读档恢复：EM 私家版存档扩展段（Map/Xml/DT）经 forksave::restoreEmExtensions
+        // 读档恢复：EM 私家版存档扩展段（Map/Xml/DT）经 ExtensionSaveAdapter::restore
         // 写回 MAP_*/XML_*/DT_* 的 store —— 下面几条断言看到的是**存档里**的对象。
         "CHECK:16 = DT_ROW_LENGTH(\"R\")",
         "CHECK:17 = DT_CELL_GET(\"R\", 0, \"v\")",
@@ -517,7 +516,7 @@ static void emExtensionFunctions() {
         xml.tag = quint8(EraSave1808::EmTag::Xml);
         xml.key = QStringLiteral("RX");
         xml.strings = {QStringLiteral("<root><x>1</x></root>")};
-        if (!forksave::restoreEmExtensions({dt, map, xml})) {
+        if (!ExtensionSaveAdapter::restore({dt, map, xml})) {
             qCritical() << "restoreEmExtensions 报告有项解析失败";
             ++failures;
         }
@@ -572,15 +571,16 @@ static void scriptPathFunctions() {
     evaluator.setExtensionFunctionInvoker(
         [&engine](const QString& name, const QList<QVariant>& args,
                   const QList<const ExpressionNode*>& nodes, QVariant& out) {
-            return engine.extensions().runExpression(name, args, nodes, out);
+            return engine.extensionDispatcher().runExpression(name, args, nodes, out);
         });
     // 引擎装配期注入：基准目录（= 游戏目录）+ 扩展名白名单（Config.ValidExtension）
     evaluator.setBaseDirectory(tmp.path());
     evaluator.setValidExtensionsProvider([] { return QStringList{QStringLiteral("txt"), QStringLiteral("xml")}; });
-    engine.extensions().setForkServices(
-        [] { return QStringList(); }, [] { return QStringList(); }, [] { return QStringList(); },
-        [&tmp] { return tmp.path(); });
-    engine.extensions().setFontSizeProvider([] { return 14; });
+    engine.extensionContext().enumFunctionNames = [] { return QStringList(); };
+    engine.extensionContext().enumVariableNames = [] { return QStringList(); };
+    engine.extensionContext().enumMacroNames = [] { return QStringList(); };
+    engine.extensionContext().exeDir = [&tmp] { return tmp.path(); };;
+    engine.extensionContext().fontSize = [] { return 14; };;
     ScriptRunner runner(&table, &engine, &state, &storage);
     runner.setExpressionEvaluator(&evaluator);
     runner.setStepLimit(1000);

@@ -30,13 +30,14 @@
 #include <algorithm>
 #include <cmath>
 #include "expression_evaluator.h"
-#include "fork_extension.h"   // forksave::restoreEmExtensions（读档恢复 EM 扩展段）
+#include "extension_save_adapter.h"   // ExtensionSaveAdapter::restore（读档恢复 EM 扩展段）
 #include "ast/expression_ast.h"
 #include "ast/name_interner.h"
 #include "ast/ast_builder.h"
 #include "ast/function_types.h"   // 函数语句（isBuiltinFunction / builtinFunctionReturnType）
 #include "ast/print_template.h"
 #include "era_parse_table.h"
+#include "extension_catalog.h"
 #include "extension_registry.h"
 #include "constant_table.h"
 #include "eraengine_log.h"
@@ -71,25 +72,25 @@ ExecutionEngine::ExecutionEngine(VariableStorage* storage, GameBaseData* gameBas
 
     // Initialize function system
 
-    // 扩展实现所需的服务（复杂度由注册类承担：引擎填入，扩展经 services() 取用）。
-    // 逐项赋值（不用聚合初始化）：Services 的字段会随扩展增加，按位置列举
-    // 极易漏项（-Wmissing-field-initializers 会报，但更该修的是这种脆弱写法）。
-    // 其余服务（functionExists / 宿主侧 / fork 名字表 / 字号 / 变量名服务 /
-    // 错误上报）由 EraEngine 装配后经各自的 set*Services 注入 —— 这里只放
-    // 「ExecutionEngine 自己就能提供」的两条。
-    ExtensionRegistry::Services services;
-    services.storage = m_storage;
+    // 扩展运行期能力（ExtensionContext）：本类只填「自己就能提供」的三项；
+    // 其余（内省 / 宿主 / 变量名 / 诊断）由 EraEngine 装配后逐字段注入。
+    // 逐字段赋值而非聚合初始化：字段会随扩展增加，按位置列举极易漏项。
+    m_extensionContext.storage = m_storage;
     // 存档目录用惰性 provider —— setGameDirectory 之后才可知。
-    services.savDirectory = [this] {
+    m_extensionContext.savDirectory = [this] {
         return m_gameDirectory.isEmpty()
             ? QString() : GamePaths::join(m_gameDirectory, QStringLiteral("sav"));
     };
     // 语句形实参（式中函数裸写）：AST 直接求值。
-    services.evaluateNode = [this](const ExpressionNode* node) -> QVariant {
+    m_extensionContext.evaluateNode = [this](const ExpressionNode* node) -> QVariant {
         if (node == nullptr) return QVariant();
         return getEvaluator().evaluate(*node, m_storage, m_gameBaseData, m_activeScope);
     };
-    m_extensions.setServices(std::move(services));
+
+    // 装配扩展目录（EE + EM/Emuera.NET fork 族）：唯一知道「装哪些扩展」的地方。
+    // 「默认全启用」= 这里无条件调用；注册表自身不再装任何扩展（无构造函数副作用，
+    // 也不再反向 include 扩展头文件）。
+    ExtensionCatalog::install(m_extensions, m_extensionAst, m_extensionContext);
 }
 
 ExecutionEngine::~ExecutionEngine() {
@@ -1689,11 +1690,11 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             : handleAssignment(target, args.at(1).raw, args.at(1).ast, {}, line.scopeKey);
     }
 
-    // ---- 扩展注册类（普通语句形态：扩展语句在这里分发）----
+    // ---- 扩展分派器（普通语句形态：扩展语句在这里分发）----
     // 语句形态的扩展函数（如 CHKVARDATA）不经过 executeFunctionCall ——
-    // 在「其它指令」之前查注册类，命中即执行（桩 = 留痕一次 + 跳过，
-    // 由注册类承担，对齐 EE 的容错语义）；未命中继续走「其它指令」。
-    if (m_extensions.runStatement(name, line)) {
+    // 在「其它指令」之前查分派器，命中即执行（桩 = 留痕一次 + 跳过，
+    // 由分派器承担，对齐 EE 的容错语义）；未命中继续走「其它指令」。
+    if (m_extensionDispatcher.runStatement(name, line)) {
         return true;
     }
 
@@ -1773,7 +1774,7 @@ bool ExecutionEngine::handleSplit(const LogicalLine& line)
 // ---------------------------------------------------------------------------
 // 扩展分发优先级（固定，由结构决定，不由注册顺序决定）：
 //   ① 核心专用分支（executeInstruction / executeFunctionCall 内联）——「0-127 核心段」
-//   ② 扩展注册类查表（ExtensionRegistry::runStatement）——「128-255 扩展段」
+//   ② 扩展分派器查表（ExtensionDispatcher::runStatement）——「128-255 扩展段」
 //   ③ 通用路径（表达式求值 → kBuiltinFunctions 表）
 //
 // 注册 API 在 ExtensionRegistry（复杂度由注册类承担：fail-fast / first-wins /
@@ -1874,7 +1875,7 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
     // ---- 扩展注册类（扩展函数专用：C# 原型没有的函数）----
     // 注册类命中即执行（桩的「留痕 + 跳过」由注册类承担），
     // 未命中返回 false 落到下面的通用路径。
-    if (m_extensions.runStatement(upper, line)) {
+    if (m_extensionDispatcher.runStatement(upper, line)) {
         return true;
     }
 
@@ -2344,7 +2345,7 @@ bool ExecutionEngine::loadSaveSnapshot(qint64 index) {
     m_storage->applyBinarySave(snapshot);
     // EM 私家版扩展段（MAP/XML/DT）：读档时写回运行期 store。只在这里与
     // handleLoadGlobal() 做 —— 构建存档一览时不解码进状态。
-    (void)forksave::restoreEmExtensions(snapshot.extensions);
+    (void)ExtensionSaveAdapter::restore(snapshot.extensions);
     m_storage->setSystemVariable(QStringLiteral("LASTLOAD_NO"),0,index);
     m_storage->setSystemVariable(QStringLiteral("LASTLOAD_VERSION"),0,snapshot.scriptVersion);
     m_storage->setGlobalStr1D(QStringLiteral("LASTLOAD_TEXT"),0,snapshot.description, eravar::kGlobalScope);
@@ -2374,7 +2375,7 @@ bool ExecutionEngine::handleLoadGlobal() {
     const bool ok=m_storage && m_globalSnapshotValid && (!m_gameBaseData || m_gameBaseData->acceptsSave(m_globalSnapshot.uniqueCode,m_globalSnapshot.scriptVersion));
     if(ok) {
         m_storage->applyBinarySave(m_globalSnapshot);
-        (void)forksave::restoreEmExtensions(m_globalSnapshot.extensions);
+        (void)ExtensionSaveAdapter::restore(m_globalSnapshot.extensions);
     }
     if(m_storage) m_storage->setSystemVariable(QStringLiteral("RESULT"),0,ok ? 1 : 0);
     return true;

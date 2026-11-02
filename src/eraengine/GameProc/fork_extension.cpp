@@ -39,17 +39,18 @@
 
 #include "fork_extension.h"
 #include "fork_support.h"
+#include "extension_context.h"
 #include "extension_registry.h"
 #include "expression_ast.h"
 #include "variable_storage.h"
 #include "GameData/era_binary_data.h"
 #include "../GameData/file_system_io.h"
 
-namespace forkxml { void registerXmlExtensions(ExtensionRegistry& ext);
+namespace forkxml { void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context);
                      bool restoreDocument(const QString& id, const QString& outerXml); }
-namespace forkdt  { void registerDataTableExtensions(ExtensionRegistry& ext);
+namespace forkdt  { void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& context);
                      bool restoreTable(const QString& key, const QString& schemaXml, const QString& dataXml); }
-namespace forkem  { void registerEmExtensions(ExtensionRegistry& ext); }
+namespace forkem  { void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context); }
 
 // ===========================================================================
 // 共享工具（fork_support.h 的实现）
@@ -214,7 +215,8 @@ qint64 enumNames(const QStringList& names, const QString& pattern, EnumAction ac
 }
 
 // 注册一族 ENUM（3 个动作 × 3 个名字集）
-void registerEnumFamily(ExtensionRegistry& ext, const QString& base,
+void registerEnumFamily(ExtensionRegistry& ext, const ExtensionContext& ctx,
+                        const QString& base,
                         std::function<QStringList()> namesProvider)
 {
     struct Entry { const char* suffix; EnumAction action; };
@@ -227,13 +229,13 @@ void registerEnumFamily(ExtensionRegistry& ext, const QString& base,
         const QString name = base + QLatin1String(e.suffix);
         const EnumAction action = e.action;
         ext.regExpr(name, OperandType::Int, 1, 2,
-            [&ext, namesProvider, action](const QList<QVariant>& a,
+            [&ctx, namesProvider, action](const QList<QVariant>& a,
                                           const QList<const ExpressionNode*>& nodes,
                                           QVariant& out) {
                 const QString pattern = stringText(a.value(0));
                 const QStringList names = namesProvider ? namesProvider() : QStringList();
                 const qint64 n = enumNames(names, pattern, action, nodes,
-                                           ext.services().storage);
+                                           ctx.storage);
                 out = QVariant::fromValue<qint64>(n);
                 return true;
             });
@@ -280,35 +282,21 @@ void registerEnumFamily(ExtensionRegistry& ext, const QString& base,
 // 在本次会话里可用，但再存档不会写回，下次读这份新档时它们仍是空的。
 // 这是写侧格式未变（用户约束）的直接后果，不是本函数可以掩盖的。
 // ===========================================================================
-namespace forksave {
-
-bool restoreEmExtensions(const QList<EraBinaryData::Extension>& extensions)
+namespace forkmap {
+// 读档：把一项 MAP 段按键写回 store（顺序即存档顺序，C# Dictionary 的实际表现）。
+// XML / DT 的恢复入口在各自模块；统一入口见 ExtensionSaveAdapter::restore。
+void restoreMap(const QString& key, const QList<QPair<QString, QString>>& pairs)
 {
-    bool all = true;
-    for (const EraBinaryData::Extension& e : extensions) {
-        switch (e.emTag()) {
-        case EraSave1808::EmTag::Map: {
-            OrderedMap m;                     // 顺序即存档顺序（C# Dictionary 的实际表现）
-            for (const auto& kv : e.pairs) m.set(kv.first, kv.second);
-            mapStore().insert(e.key, m);
-            break;
-        }
-        case EraSave1808::EmTag::Xml:
-            all = !e.strings.isEmpty() && forkxml::restoreDocument(e.key, e.strings.first()) && all;
-            break;
-        case EraSave1808::EmTag::DataTable:
-            all = e.strings.size() >= 2
-                  && forkdt::restoreTable(e.key, e.strings.at(0), e.strings.at(1)) && all;
-            break;
-        }
-    }
-    return all;
+    OrderedMap m;
+    for (const auto& kv : pairs) m.set(kv.first, kv.second);
+    mapStore().insert(key, m);
 }
+} // namespace forkmap
 
-} // namespace forksave
-
-void registerForkExtensions(ExtensionRegistry& ext)
+void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 {
+    const ExtensionContext& ctx = context;
+
     // ---------------- MAP_* （12 条，Creator.cs:265-278） ----------------
     ext.regExpr(QStringLiteral("MAP_CREATE"), OperandType::Int, 1, 1,
         [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
@@ -414,13 +402,13 @@ void registerForkExtensions(ExtensionRegistry& ext)
     //   2 参 -> 第 2 参非 0：键写 RESULTS、个数写 RESULT，返回 RESULTS:0
     //   3 参 -> 第 3 参非 0：键写第 2 参数组、个数写 RESULT，返回 ""
     ext.regExpr(QStringLiteral("MAP_GETKEYS"), OperandType::Str, 1, 3,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
             auto& store = mapStore();
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QString(); return true; }
             const OrderedMap& m = store[key];
-            VariableStorage* st = ext.services().storage;
+            VariableStorage* st = ctx.storage;
 
             if (a.size() == 1) {                       // 形式 1：逗号拼接
                 out = m.keys.join(QLatin1Char(','));
@@ -447,21 +435,21 @@ void registerForkExtensions(ExtensionRegistry& ext)
         });
 
     // ---------------- ENUM* （10 条，Creator.cs:226-235） ----------------
-    registerEnumFamily(ext, QStringLiteral("ENUMFUNC"),
-                       [&ext] { return ext.services().enumFunctionNames
-                                       ? ext.services().enumFunctionNames() : QStringList(); });
-    registerEnumFamily(ext, QStringLiteral("ENUMVAR"),
-                       [&ext] { return ext.services().enumVariableNames
-                                       ? ext.services().enumVariableNames() : QStringList(); });
-    registerEnumFamily(ext, QStringLiteral("ENUMMACRO"),
-                       [&ext] { return ext.services().enumMacroNames
-                                       ? ext.services().enumMacroNames() : QStringList(); });
+    registerEnumFamily(ext, ctx, QStringLiteral("ENUMFUNC"),
+                       [&ctx] { return ctx.enumFunctionNames
+                                       ? ctx.enumFunctionNames() : QStringList(); });
+    registerEnumFamily(ext, ctx, QStringLiteral("ENUMVAR"),
+                       [&ctx] { return ctx.enumVariableNames
+                                       ? ctx.enumVariableNames() : QStringList(); });
+    registerEnumFamily(ext, ctx, QStringLiteral("ENUMMACRO"),
+                       [&ctx] { return ctx.enumMacroNames
+                                       ? ctx.enumMacroNames() : QStringList(); });
 
     // ENUMFILES（Creator.Method.cs:223）：目录枚举，相对 exeDir 输出，失败 -1
     ext.regExpr(QStringLiteral("ENUMFILES"), OperandType::Int, 1, 4,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
-            const ExtensionRegistry::Services& sv = ext.services();
+            const ExtensionContext& sv = ctx;
             const QString base = sv.exeDir ? sv.exeDir() : QString();
             QString dir = stringText(a.value(0));
             // Utils.GetValidPath：绝对路径直接拒绝；'..' 段拒绝；'/' 归一为 '/'
@@ -504,9 +492,9 @@ void registerForkExtensions(ExtensionRegistry& ext)
 
     // ---------------- EM 私family「追加関数」：EXISTFILE / ISDEFINED /
     //                REGEXPMATCH / HTML_STRINGLEN / HTML_SUBSTRING / HTML_STRINGLINES
-    forkem::registerEmExtensions(ext);
+    forkem::registerEmExtensions(ext, context);
 
     // ---------------- 转交：XML_* / DT_* ----------------
-    forkxml::registerXmlExtensions(ext);
-    forkdt::registerDataTableExtensions(ext);
+    forkxml::registerXmlExtensions(ext, context);
+    forkdt::registerDataTableExtensions(ext, context);
 }

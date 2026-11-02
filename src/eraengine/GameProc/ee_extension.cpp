@@ -37,6 +37,8 @@
 #include <QEvent>
 
 #include "ee_extension.h"
+#include "extension_ast_adapter.h"
+#include "extension_context.h"
 #include "extension_registry.h"
 #include "eraengine_log.h"   // eraTrace（EE 留痕）
 #include "variable_storage.h"
@@ -112,8 +114,7 @@ void eeTrimHeap() {
 //   · URL 未配置 -> 3（C# url == null || url == "" 分支）；
 //   · URL 有配置 -> 本移植**未接入网络栈**，无法取版本文件，按 C# 的失败路径
 //     记 3（C# 里这对应 catch 块）——并把原因留痕，便于将来接网络后替换。
-int updateCheck(const ExtensionRegistry& ext) {
-    const ExtensionRegistry::Services& sv = ext.services();
+int updateCheck(const ExtensionContext& sv) {
     if (sv.forbidUpdateCheck && sv.forbidUpdateCheck()) return 4;
 
     const QString url = sv.gameBaseValue ? sv.gameBaseValue(QStringLiteral("バージョン情報URL"))
@@ -131,8 +132,7 @@ int updateCheck(const ExtensionRegistry& ext) {
 // CHKVARDATA "<文件名>"（对齐 C# CheckdataStrMethod: Var 型、字符串文件名版）：
 //   RESULT = EraDataState；RESULTS = 状态说明。
 bool chkVarData(const LogicalLine& line, const QList<Operand>& args,
-                const ExtensionRegistry& ext) {
-    const ExtensionRegistry::Services& sv = ext.services();
+                const ExtensionContext& sv) {
     const QString file = args.isEmpty() ? QString() : args.first().raw.trimmed();
     if (file.isEmpty()) return false;   // 参数不足：交给通用路径留痕
 
@@ -153,10 +153,9 @@ bool chkVarData(const LogicalLine& line, const QList<Operand>& args,
 // CHKGLOBALDATA <编号>（对齐 C# CheckdataMethod: Global 型、编号版）：
 //   全局存档文件（save_global.dat）存在性 -> RESULT / RESULTS。
 bool chkGlobalData(const LogicalLine& line, const QList<Operand>& args,
-                   const ExtensionRegistry& ext) {
+                   const ExtensionContext& sv) {
     Q_UNUSED(line);
     Q_UNUSED(args);   // C# Global 型只有一个全局存档文件；编号不参与探测
-    const ExtensionRegistry::Services& sv = ext.services();
     const QString dir = sv.savDirectory ? sv.savDirectory() : QString();
     const bool exists = !dir.isEmpty() && QFile::exists(dir + QStringLiteral("/save_global.dat"));
     if (sv.storage) {
@@ -173,9 +172,8 @@ bool chkGlobalData(const LogicalLine& line, const QList<Operand>& args,
 //   命中的文件路径逐个写入 RESULTS:0,1,2…（本移植数组动态增长，无需截断），
 //   段数写 RESULT:0。
 bool findVarData(const LogicalLine& line, const QList<Operand>& args,
-                 const ExtensionRegistry& ext) {
+                 const ExtensionContext& sv) {
     Q_UNUSED(line);
-    const ExtensionRegistry::Services& sv = ext.services();
     const QString dir = sv.savDirectory ? sv.savDirectory() : QString();
     if (dir.isEmpty()) return true;
     const QString pattern = args.isEmpty() ? QStringLiteral("*")
@@ -211,53 +209,52 @@ bool findVarData(const LogicalLine& line, const QList<Operand>& args,
 // ---------------------------------------------------------------------------
 constexpr quint32 kEeAudioPipelines = 10;   // 对齐 EE `Sound[10]`（4 字节无符号）
 
-QVariant audioOperand(const Operand& operand, const ExtensionRegistry& ext) {
-    const auto& services = ext.services();
-    if (!operand.ast || !services.evaluateNode)
+QVariant audioOperand(const Operand& operand, const ExtensionContext& ctx) {
+    if (!operand.ast || !ctx.evaluateNode)
         throw std::runtime_error("Audio operand has no load-time AST");
-    const QVariant value = services.evaluateNode(operand.ast.data());
+    const QVariant value = ctx.evaluateNode(operand.ast.data());
     if (!value.isValid()) throw std::runtime_error("Invalid audio operand");
     return value;
 }
 
-bool audioPlayBgm(const LogicalLine&, const QList<Operand>& args, const ExtensionRegistry& ext) {
+bool audioPlayBgm(const LogicalLine&, const QList<Operand>& args, const ExtensionContext& ctx) {
     if (args.isEmpty()) throw std::runtime_error("Missing PLAYBGM operand");
-    const auto source = audioOperand(args.first(), ext);
+    const auto source = audioOperand(args.first(), ctx);
     if (!isStringValue(source)) throw std::runtime_error("PLAYBGM needs a string");
-    if (auto* pool = ext.audioPool()) pool->playBgm(stringText(source));
+    if (auto* pool = ctx.audio.pool) pool->playBgm(stringText(source));
     return true;
 }
 
-bool audioPlaySound(const LogicalLine& line, const QList<Operand>&, const ExtensionRegistry& ext) {
+bool audioPlaySound(const LogicalLine& line, const QList<Operand>&, const ExtensionContext& ctx) {
     const auto& args = line.argument.operands;
     if (args.isEmpty()) throw std::runtime_error("Missing PLAYSOUND operand");
-    const auto source = audioOperand(args.first(), ext);
+    const auto source = audioOperand(args.first(), ctx);
     if (!isStringValue(source)) throw std::runtime_error("PLAYSOUND needs a string");
-    const auto repeat = args.size() > 1 ? audioOperand(args[1], ext) : QVariant::fromValue<qint64>(1);
+    const auto repeat = args.size() > 1 ? audioOperand(args[1], ctx) : QVariant::fromValue<qint64>(1);
     if (isStringValue(repeat)) throw std::runtime_error("PLAYSOUND repeat needs an integer");
-    if (auto* pool = ext.audioPool()) pool->playSound(stringText(source), int(repeat.toLongLong()));
+    if (auto* pool = ctx.audio.pool) pool->playSound(stringText(source), int(repeat.toLongLong()));
     return true;
 }
 
 // STOPBGM：停止 BGM。
-bool audioStopBgm(const LogicalLine&, const QList<Operand>&, const ExtensionRegistry& ext) {
-    AudioPipelinePool* pool = ext.audioPool();
+bool audioStopBgm(const LogicalLine&, const QList<Operand>&, const ExtensionContext& ctx) {
+    AudioPipelinePool* pool = ctx.audio.pool;
     if (pool) pool->stopBgm();
     return true;
 }
 
 // STOPSOUND：停掉全部音效（EE 语义；不带资源名）。
-bool audioStopSound(const LogicalLine&, const QList<Operand>&, const ExtensionRegistry& ext) {
-    AudioPipelinePool* pool = ext.audioPool();
+bool audioStopSound(const LogicalLine&, const QList<Operand>&, const ExtensionContext& ctx) {
+    AudioPipelinePool* pool = ctx.audio.pool;
     if (pool) pool->stopSounds();
     return true;
 }
 
 // SETBGMVOLUME / SETSOUNDVOLUME <整数式>：设置音量（EE Math.Clamp 在池内做）。
-bool audioSetVolume(const LogicalLine& line, const ExtensionRegistry& ext, bool bgm) {
-    AudioPipelinePool* pool = ext.audioPool();
+bool audioSetVolume(const LogicalLine& line, const ExtensionContext& ctx, bool bgm) {
+    AudioPipelinePool* pool = ctx.audio.pool;
     if (line.arguments.isEmpty()) throw std::runtime_error("Missing audio volume operand");
-    const QVariant v = audioOperand(line.arguments.first(), ext);
+    const QVariant v = audioOperand(line.arguments.first(), ctx);
     if (isStringValue(v)) throw std::runtime_error("Audio volume needs an integer");
     const int volume = int(v.toLongLong());
     if (!pool) return true;
@@ -267,31 +264,32 @@ bool audioSetVolume(const LogicalLine& line, const ExtensionRegistry& ext, bool 
 }
 
 // 音频扩展登记：声明维护数量（EE Sound[10]）+ 注册命令实现 + 式中函数 EXISTSOUND。
-void registerEeAudio(ExtensionRegistry& ext) {
-    ext.regAudioPipelines(kEeAudioPipelines);
+void registerEeAudio(ExtensionRegistry& ext, ExtensionContext& context) {
+    const ExtensionContext& ctx = context;
+    context.audio.soundPipelines = kEeAudioPipelines;
 
     ext.reg(QStringLiteral("PLAYBGM"),
-            [&ext](const LogicalLine& l, const QList<Operand>& a) { return audioPlayBgm(l, a, ext); });
+            [&ctx](const LogicalLine& l, const QList<Operand>& a) { return audioPlayBgm(l, a, ctx); });
     ext.reg(QStringLiteral("PLAYSOUND"),
-            [&ext](const LogicalLine& l, const QList<Operand>& a) { return audioPlaySound(l, a, ext); });
+            [&ctx](const LogicalLine& l, const QList<Operand>& a) { return audioPlaySound(l, a, ctx); });
     ext.reg(QStringLiteral("STOPBGM"),
-            [&ext](const LogicalLine& l, const QList<Operand>& a) { return audioStopBgm(l, a, ext); });
+            [&ctx](const LogicalLine& l, const QList<Operand>& a) { return audioStopBgm(l, a, ctx); });
     ext.reg(QStringLiteral("STOPSOUND"),
-            [&ext](const LogicalLine& l, const QList<Operand>& a) { return audioStopSound(l, a, ext); });
+            [&ctx](const LogicalLine& l, const QList<Operand>& a) { return audioStopSound(l, a, ctx); });
     ext.reg(QStringLiteral("SETBGMVOLUME"),
-            [&ext](const LogicalLine& l, const QList<Operand>&) {
-                return audioSetVolume(l, ext, true);
+            [&ctx](const LogicalLine& l, const QList<Operand>&) {
+                return audioSetVolume(l, ctx, true);
             });
     ext.reg(QStringLiteral("SETSOUNDVOLUME"),
-            [&ext](const LogicalLine& l, const QList<Operand>&) {
-                return audioSetVolume(l, ext, false);
+            [&ctx](const LogicalLine& l, const QList<Operand>&) {
+                return audioSetVolume(l, ctx, false);
             });
 
     // EXISTSOUND(<字符串式>)：sound 目录下是否存在该资源（0/1）。
     // 对齐 EE ExistSoundMethod（ReturnType=long，实参 string）。
     ext.regExpr(QStringLiteral("EXISTSOUND"), OperandType::Int, 1, 1,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            AudioPipelinePool* pool = ext.audioPool();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            AudioPipelinePool* pool = ctx.audio.pool;
             const QString name = a.isEmpty() ? QString() : stringText(a.at(0));
             out = QVariant::fromValue<qint64>(pool && pool->sourceExists(name) ? 1 : 0);
             return true;
@@ -308,11 +306,11 @@ void registerEeAudio(ExtensionRegistry& ext) {
 //     GCLEAR id, cARGB, x, y, w, h         -> 只清除该矩形（SetClip + Clear + ResetClip）
 //
 //   核心命令本身不能被扩展覆盖（注册类 fail-fast 拒绝），所以这里用
-//   regCoreArgRange 只**放宽核心命令的实参个数区间** —— 对齐 C# 给同一个
+//   ast.widenCoreArgs 只**放宽核心命令的实参个数区间** —— 对齐 C# 给同一个
 //   方法补第二个 argumentTypeArrayEx 形态；求值仍在核心的 GClear 分派处。
 // ---------------------------------------------------------------------------
-void registerEeGraphics(ExtensionRegistry& ext) {
-    ext.regCoreArgRange(QStringLiteral("GCLEAR"), 2, 6);
+void registerEeGraphics(ExtensionAstAdapter& ast) {
+    ast.widenCoreArgs(QStringLiteral("GCLEAR"), 2, 6);
 }
 
 }  // namespace
@@ -328,30 +326,27 @@ void registerEeGraphics(ExtensionRegistry& ext) {
 // 三者都经注册类 regExpr() 登记：声明（返回类型/参数个数）注入运行期扩展函数表，
 // 求值经 ExpressionEvaluator 的扩展回调转回 ExtensionRegistry::runExpression。
 // ---------------------------------------------------------------------------
-static void registerEeExpressionFunctions(ExtensionRegistry& ext)
+static void registerEeExpressionFunctions(ExtensionRegistry& ext, const ExtensionContext& ctx)
 {
     ext.regExpr(QStringLiteral("EXISTFUNCTION"), OperandType::Int, 1, 2,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const ExtensionRegistry::Services& sv = ext.services();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const QString name = a.isEmpty() ? QString() : stringText(a.at(0));
             const bool caseInsensitive = a.size() >= 2 && a.at(1).toLongLong() != 0;
-            const int kind = sv.functionExists ? sv.functionExists(name, caseInsensitive) : 0;
+            const int kind = ctx.functionExists ? ctx.functionExists(name, caseInsensitive) : 0;
             out = QVariant::fromValue<qint64>(kind);
             return true;
         });
 
     ext.regExpr(QStringLiteral("GETDOINGFUNCTION"), OperandType::Str, 0, 0,
-        [&ext](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant& out) {
-            const ExtensionRegistry::Services& sv = ext.services();
-            out = sv.doingFunction ? sv.doingFunction() : QString();
+        [&ctx](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant& out) {
+            out = ctx.doingFunction ? ctx.doingFunction() : QString();
             return true;
         });
 
     ext.regExpr(QStringLiteral("GETDISPLAYLINE"), OperandType::Str, 1, 1,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const ExtensionRegistry::Services& sv = ext.services();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const int lineNo = a.isEmpty() ? 0 : static_cast<int>(a.at(0).toLongLong());
-            out = sv.displayLine ? sv.displayLine(lineNo) : QString();
+            out = ctx.displayLine ? ctx.displayLine(lineNo) : QString();
             return true;
         });
 
@@ -381,17 +376,15 @@ static void registerEeExpressionFunctions(ExtensionRegistry& ext)
     // ---- EE 文本框族（C# Creator.Method.cs:7318/7331）------------------------------
     // GETTEXTBOX：输入框当前内容（执行时点读一次）。
     ext.regExpr(QStringLiteral("GETTEXTBOX"), OperandType::Str, 0, 0,
-        [&ext](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant& out) {
-            const ExtensionRegistry::Services& sv = ext.services();
-            out = sv.textboxText ? sv.textboxText() : QString();
+        [&ctx](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant& out) {
+            out = ctx.textboxText ? ctx.textboxText() : QString();
             return true;
         });
     // SETTEXTBOX(s)：整体替换输入框内容，**恒返回 1**（C# ChangeTextBoxMethod）。
     ext.regExpr(QStringLiteral("SETTEXTBOX"), OperandType::Int, 1, 1,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const ExtensionRegistry::Services& sv = ext.services();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const QString text = a.isEmpty() ? QString() : stringText(a.at(0));
-            if (sv.setTextbox) sv.setTextbox(text);
+            if (ctx.setTextbox) ctx.setTextbox(text);
             out = QVariant::fromValue<qint64>(1);   // C# 恒 1
             return true;
         });
@@ -401,22 +394,20 @@ static void registerEeExpressionFunctions(ExtensionRegistry& ext)
     // FLOWINPUTS(<是否字符串模式>{, "<缺省字符串>"})             -> 恒返回 0。
     // 选项写进 ProcessState 的 flowinput*（**不自动复位**），由系统层输入消费。
     ext.regExpr(QStringLiteral("FLOWINPUT"), OperandType::Int, 1, 4,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const ExtensionRegistry::Services& sv = ext.services();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const qint64 def = a.isEmpty() ? 0 : a.at(0).toLongLong();
             const bool enable  = a.size() > 1 && a.at(1).toLongLong() != 0;
             const bool canSkip = a.size() > 2 && a.at(2).toLongLong() != 0;
             const bool forceSkip = a.size() > 3 && a.at(3).toLongLong() != 0;
-            if (sv.setFlowInput) sv.setFlowInput(def, enable, canSkip, forceSkip);
+            if (ctx.setFlowInput) ctx.setFlowInput(def, enable, canSkip, forceSkip);
             out = QVariant::fromValue<qint64>(0);
             return true;
         });
     ext.regExpr(QStringLiteral("FLOWINPUTS"), OperandType::Int, 1, 2,
-        [&ext](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const ExtensionRegistry::Services& sv = ext.services();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const bool isString = !a.isEmpty() && a.at(0).toLongLong() != 0;
             const QString defStr = a.size() > 1 ? stringText(a.at(1)) : QString();
-            if (sv.setFlowInputString) sv.setFlowInputString(isString, defStr);
+            if (ctx.setFlowInputString) ctx.setFlowInputString(isString, defStr);
             out = QVariant::fromValue<qint64>(0);
             return true;
         });
@@ -430,56 +421,59 @@ static void registerEeExpressionFunctions(ExtensionRegistry& ext)
 // 原版 Emuera 无 DAY/TIME/MONEY 的名表，也無 DAYNAME/TIMENAME/MONEYNAME ——
 // 这些 CSV 变量专属于 fork（本移植此前把 DAYNAME / DAY→DAY.CSV 写死进核心：
 // system_variables.h / variable_config.cpp / constant_table.cpp）。现移到扩展：
-//   · regVariable  —— 登记变量本身（类型 + 默认一维长度）；
-//   · regNameTable —— 为原生基础变量补名表（`DAY:天気` -> DAY.CSV）。
+//   · declareVariable —— 登记变量本身（类型 + 默认一维长度）；
+//   · declareNameTable —— 为原生基础变量补名表（`DAY:天気` -> DAY.CSV）。
 // 解析期经 systemVariableTypeDyn、名表经 ConstantTable::csvForVariable、
 // 尺寸经 VariableConfig::getSize1D 分别兜底查这张扩展表。
 // ---------------------------------------------------------------------------
-static void registerEeVariables(ExtensionRegistry& ext)
+static void registerEeVariables(ExtensionAstAdapter& ast)
 {
     // DAY/TIME/MONEY 的 NAME 名表（EE readme；默认长度与 VariableSize.csv 惯例一致）。
-    ext.regVariable(QStringLiteral("DAYNAME"), OperandType::Str, 1000);
-    ext.regVariable(QStringLiteral("TIMENAME"), OperandType::Str, 1000);
-    ext.regVariable(QStringLiteral("MONEYNAME"), OperandType::Str, 1000);
+    ast.declareVariable(QStringLiteral("DAYNAME"), OperandType::Str, 1000);
+    ast.declareVariable(QStringLiteral("TIMENAME"), OperandType::Str, 1000);
+    ast.declareVariable(QStringLiteral("MONEYNAME"), OperandType::Str, 1000);
     // 基础变量补名表：`DAY:天気` / `TIME:…` / `MONEY:…` 的「名字 -> 下标」。
-    ext.regNameTable(QStringLiteral("DAY"), QStringLiteral("DAY.CSV"));
-    ext.regNameTable(QStringLiteral("TIME"), QStringLiteral("TIME.CSV"));
-    ext.regNameTable(QStringLiteral("MONEY"), QStringLiteral("MONEY.CSV"));
+    ast.declareNameTable(QStringLiteral("DAY"), QStringLiteral("DAY.CSV"));
+    ast.declareNameTable(QStringLiteral("TIME"), QStringLiteral("TIME.CSV"));
+    ast.declareNameTable(QStringLiteral("MONEY"), QStringLiteral("MONEY.CSV"));
 }
 
 // ---------------------------------------------------------------------------
 // EE 扩展登记（注册类构造时一次调用；默认全启用）
 // ---------------------------------------------------------------------------
-void registerEeExtensions(ExtensionRegistry& ext)
+void registerEeExtensions(ExtensionRegistry& ext, ExtensionAstAdapter& ast,
+                          ExtensionContext& context)
 {
+    // 运行期只读视图（lambda 只捕获这个 const 引用 —— 类型上禁止再登记）
+    const ExtensionContext& ctx = context;
+
     // fork 专有 CSV 系统变量（DAYNAME/TIMENAME/MONEYNAME + 基础变量名表）
-    registerEeVariables(ext);
+    registerEeVariables(ast);
 
     // 式中函数（实现住本文件；见上）
-    registerEeExpressionFunctions(ext);
+    registerEeExpressionFunctions(ext, ctx);
 
     // 音频（C# 原版没有；C++ 控制 + QML 维护播放，数量由扩展登记不硬编码）
-    registerEeAudio(ext);
+    registerEeAudio(ext, context);
 
     // EM 私家版拡張（GCLEAR 2/6 参：放宽核心命令的实参个数区间）
-    registerEeGraphics(ext);
+    registerEeGraphics(ast);
 
-    // ---- EE 存档系：真实现（reg 带实现的重载；经注册类 services() 取用）----
-    // 实现是三参函数（line, args, ext）——经 lambda 绑定注册类实例
-    // （注册类与 lambda 同生命周期：lambda 存在注册类自己的表里）。
+    // ---- EE 存档系：真实现（reg 带实现的重载；经 ExtensionContext 取用）----
+    // 实现是三参函数（line, args, ctx）——经 lambda 绑定只读上下文。
     ext.reg(QStringLiteral("CHKVARDATA"),
-            [&ext](const LogicalLine& l, const QList<Operand>& a) { return chkVarData(l, a, ext); });
+            [&ctx](const LogicalLine& l, const QList<Operand>& a) { return chkVarData(l, a, ctx); });
     ext.reg(QStringLiteral("CHKGLOBALDATA"),
-            [&ext](const LogicalLine& l, const QList<Operand>& a) { return chkGlobalData(l, a, ext); });
+            [&ctx](const LogicalLine& l, const QList<Operand>& a) { return chkGlobalData(l, a, ctx); });
     ext.reg(QStringLiteral("FIND_VARDATA"),
-            [&ext](const LogicalLine& l, const QList<Operand>& a) { return findVarData(l, a, ext); });
+            [&ctx](const LogicalLine& l, const QList<Operand>& a) { return findVarData(l, a, ctx); });
 
     // ---- UPDATECHECK：真实现（结果写 RESULT；见 updateCheck）----
     ext.reg(QStringLiteral("UPDATECHECK"),
-            [&ext](const LogicalLine&, const QList<Operand>&) -> bool {
-                const int result = updateCheck(ext);
-                if (ext.services().storage) {
-                    ext.services().storage->setSystemVariable(QStringLiteral("RESULT"), 0, result);
+            [&ctx](const LogicalLine&, const QList<Operand>&) -> bool {
+                const int result = updateCheck(ctx);
+                if (ctx.storage) {
+                    ctx.storage->setSystemVariable(QStringLiteral("RESULT"), 0, result);
                 }
                 return true;
             });

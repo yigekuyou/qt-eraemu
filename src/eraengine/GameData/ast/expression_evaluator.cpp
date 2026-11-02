@@ -2550,7 +2550,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         // GCLEAR 的两个形态（EM 私家版拡張；对齐 EE GraphicsClearMethod）：
         //   2 参：id, cARGB                    -> 全图清除
         //   6 参：id, cARGB, x, y, w, h        -> 只清除该矩形（SetClip+Clear+ResetClip）
-        // 6 参形态由扩展经 regCoreArgRange 放宽实参个数区间后到达这里。
+        // 6 参形态由扩展经 ast.widenCoreArgs 放宽实参个数区间后到达这里。
         if (node.arguments().size() >= 6) {
             out = QVariant::fromValue<qint64>(GraphicsStore::gFillRectangle(
                 I(0), QColor::fromRgba(static_cast<QRgb>(I(1))),
@@ -2757,7 +2757,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         return true;
     }
     case BuiltinOp::Extension: {
-        // 扩展式中函数（EE 等）：实参求值后交给注册类注入的回调。
+        // 扩展式中函数（EE 等）：实参求值后交给 ExtensionDispatcher 注入的回调。
         // 引擎不内联任何扩展名/实现（原生归原生、扩展归扩展）。
         if (!m_extensionFnInvoker) return false;
         QList<QVariant> args;

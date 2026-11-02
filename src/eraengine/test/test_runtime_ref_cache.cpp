@@ -73,14 +73,13 @@ struct Rig {
         evaluator.setExtensionFunctionInvoker(
             [this](const QString& name, const QList<QVariant>& args,
                    const QList<const ExpressionNode*>& nodes, QVariant& out) {
-                return engine.extensions().runExpression(name, args, nodes, out);
+                return engine.extensionDispatcher().runExpression(name, args, nodes, out);
             });
-        engine.extensions().setVariableNameServices(
-            [this](const QString& text) { return table.runtimeVariableReference(text); },
-            [this](const QString& name) { return table.variableFlags(name); },
-            [this](const ExpressionNode& target, const QVariant& value) {
+        engine.extensionContext().parseVariableReference = [this](const QString& text) { return table.runtimeVariableReference(text); };
+        engine.extensionContext().variableFlags = [this](const QString& name) { return table.variableFlags(name); };
+        engine.extensionContext().assignVariable = [this](const ExpressionNode& target, const QVariant& value) {
                 return evaluator.assignNodeValue(target, &storage, nullptr, value);
-            });
+            };;
     }
 
     void load(const QString& script, const QStringList& source, bool header = false) {
@@ -97,7 +96,7 @@ struct Rig {
     QVariant get(const QString& fn, const QString& text, QString* err = nullptr) {
         QVariant out;
         try {
-            if (!engine.extensions().runExpression(fn, {QVariant(text)}, {}, out)) return QVariant();
+            if (!engine.extensionDispatcher().runExpression(fn, {QVariant(text)}, {}, out)) return QVariant();
         } catch (const std::exception& e) {
             if (err) *err = QString::fromUtf8(e.what());
             return QVariant();
@@ -113,7 +112,7 @@ struct Rig {
     bool setvar(const QString& text, const QVariant& value) {
         QVariant out;
         try {
-            return engine.extensions().runExpression(QStringLiteral("SETVAR"),
+            return engine.extensionDispatcher().runExpression(QStringLiteral("SETVAR"),
                                                      {QVariant(text), value}, {}, out);
         } catch (const std::exception&) {
             return false;

@@ -106,7 +106,7 @@ public:
 
     // ExtensionRegistry::regExpr() 登记的扩展式中函数：注入运行期「扩展函数表」
     // （function_types.h），解析期即可拿到返回类型/参数个数；求值 opcode 统一
-    // BuiltinOp::Extension，实际求值住扩展侧（注册类持有的回调）。
+    // BuiltinOp::Extension，实际求值住扩展侧（ExtensionDispatcher 持有的回调）。
     static void registerExtensionFunction(const QString& upperName, OperandType ret,
                                           int minArgs, int maxArgs) {
         registerExtensionFunctionSpec(upperName.toStdString(), ret, minArgs, maxArgs);
@@ -178,20 +178,22 @@ public:
     // 对齐 C# LogicalLineParser：先查函数名表，命中即为命令文，否则按赋值解。
     static bool isKnownInstructionName(const QString& upperName);
 
-    // ---- 注册类插入点（注册类可以插入 AST）----
-    // ExtensionRegistry::regForm() 声明「该函数的实参是 StrForm（文本 +
-    // {…}/%…%）」。AstBuilder 自身零函数名 —— 实参形态声明全部由注册类
+    // ---- 扩展声明插入点（扩展适配器可以插入 AST）----
+    // ExtensionAstAdapter::declareFormArg() 声明「该函数的实参是 StrForm（文本 +
+    // {…}/%…%）」。AstBuilder 自身零函数名 —— 实参形态声明由扩展适配器
     // 经本插入点注入，装载期查表按格式串解析（不做表达式归约）。
     static void registerFormArgFunction(const QString& upperName) {
         s_formArgFunctions.insert(upperName);
     }
-    // 该函数的实参是否为 StrForm（注册类注入的声明；未注入按表达式归约）
+    // 该函数的实参是否为 StrForm（扩展声明 ∪ 核心表自己的声明）
     [[nodiscard]] static bool isFormArgFunction(const QString& upperName) {
-        return s_formArgFunctions.contains(upperName);
+        return s_formArgFunctions.contains(upperName)
+            || isCoreFormArgFunction(upperName.toStdString());
     }
 
 private:
-    // 实参形态 = StrForm 的函数名（ExtensionRegistry::regForm 注入；本文件零函数名）
+    // 实参形态 = StrForm 的**扩展**函数名（ExtensionAstAdapter::declareFormArg 注入）；
+    // 核心的 PUTFORM/STRLENFORM* 不走这里，见 function_types.h 的 kCoreFormArgFunctions。
     inline static QSet<QString> s_formArgFunctions;
     // 扩展语句名（ExtensionRegistry::reg 注入；解析期警告豁免用）
     inline static QSet<QString> s_extensionStatements;

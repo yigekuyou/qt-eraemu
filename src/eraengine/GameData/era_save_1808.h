@@ -33,7 +33,7 @@
 //   2) EM 私家版追加的扩展段 tag（Map/Xml/DT）—— 这三类在本移植里是**按名字存放
 //      的运行期对象**（MAP_* 的 mapStore、XML_* 的 docStore、DT_* 的 tableStore），
 //      所以载荷是要**读进去**的，不是丢弃：形状在这里定义，解码器按形状读进
-//      EraBinaryData::Document::extensions，读档时由 forksave::restoreEmExtensions
+//      EraBinaryData::Document::extensions，读档时由 ExtensionSaveAdapter::restore
 //      按键写回 store。
 //   3) 私有 savedata 条目名的两边形态：1808 = 裸名（C# UserDefinedVariableData.Name），
 //      1809 =「段身份 + 0x1F + 名字」。名字怎么落到哪一行不在这里判定，

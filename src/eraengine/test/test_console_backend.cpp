@@ -1381,6 +1381,46 @@ int main(int argc, char* argv[]) {
                       .arg(c.value("clickable").toBool()));
         }
 
+        // 10e3) 起居室命令栏的 tooltip 原文（FL3.8 USERCOM.ERB 第 177/196 行）
+        // `@B:5900$%TT_OPS_実行对象反転%@[実行⇔对象]@/B@` 经 TAG_PRINTH 展开成
+        // `<button value='5900' title='…'>`；另外四个 tab（交流・活動 等）与
+        // [対象重置]、[交流終了] 走的是两参 PRINTBUTTON，没有 title。
+        qDebug() << "\n10e3) 起居室命令栏 tooltip";
+        {
+            ConsoleBackend bar;
+            bar.setFontSize(14); bar.setLineHeight(14);
+            bar.setGridColumns(226); bar.setGridRows(60);
+            bar.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+                " <button value='5900' title='コマンドの実行者と对象者を入れ替えます'>[実行⇔对象]</button> ")));
+            bar.printButton(QStringLiteral(" [对象重置]"), 5901);
+            bar.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+                "<button value='5995' title='NPCによる動的なコマンド実行(リアクション、割込)の実行可否を指定します'>[NPC自动指令:許可]</button>")));
+            bar.flush();
+            QString reverseTip, resetTip, npcTip;
+            qint64 reverseValue = -1;
+            for (int r = 0; r < bar.rowCount(); ++r)
+                for (const QVariant& v : bar.lineBlocks(r)) {
+                    const auto m = v.toMap();
+                    const QString text = m.value("text").toString();
+                    const QString tip = m.value("tooltip").toString();
+                    if (text.contains(QStringLiteral("[実行⇔对象]"))) {
+                        reverseTip = tip; reverseValue = m.value("btnValue").toLongLong();
+                    } else if (text.contains(QLatin1String("对象重置"))) {
+                        resetTip = tip;
+                    } else if (text.contains(QStringLiteral("[NPC自动指令"))) {
+                        npcTip = tip;
+                    }
+                }
+            check(reverseTip == QStringLiteral("コマンドの実行者と对象者を入れ替えます"),
+                  QString("[実行⇔对象] 的提示（实得「%1」）").arg(reverseTip));
+            check(reverseValue == 5900, QString("按钮值 5900（实得 %1）").arg(reverseValue));
+            check(resetTip.isEmpty(),
+                  QString("[对象重置] 是两参 PRINTBUTTON，不该有提示（实得「%1」）").arg(resetTip));
+            check(npcTip == QStringLiteral(
+                      "NPCによる動的なコマンド実行(リアクション、割込)の実行可否を指定します"),
+                  QString("[NPC自动指令] 的提示（实得「%1」）").arg(npcTip));
+        }
+
         // 10e2) FL3.8 立絵：DRAW_PORTRAIT 生成的 div 用的是**等号/逗号两侧都带
         // 空格**的写法（`rect = '50, 0, 161px, 161px'`、`<img src = 'FACE_0'
         // width = '161px'>`）。这里按原样字符串回归：盒子必须铺满 161x161，

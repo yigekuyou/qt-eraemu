@@ -76,8 +76,9 @@ end note
 
 note over C,V
   gridRows 与 stageRows 的口径不同：
-  gridRows  = stageHeight / lineHeight（含输入行，脚本可见行数与 C# 一致）
-  stageRows = gridRows - 1（输入框是 QML 独立控件，不在舞台内）
+  gridRows  = floor(stageHeight / lineHeight)（含输入行，脚本可见行数与 C# 一致）
+  stageRows = max(1, floor((stageHeight - 1) / lineHeight))（输入框是 QML 独立控件，
+  画布高度是舞台高度减一行；stageCanvasRows 由 C++ 注入，行高变化时重新计算）
   QML 使用 C# 固定排版单位：cellWidth = floor(fontSize / 2)，cellHeight = lineHeight；
   舞台除不尽的右侧/底部余量保留为空白，不摊进每格。
   stageBackImageLayer 与 stageImageLayer 的子项位置按格子（col/row），尺寸使用
@@ -120,8 +121,8 @@ note over C,V
 end note
 
 legend bottom
-  generation is the backend's logical presentation version and button validity
-  token. QML owns view composition and delegates; ConsoleBackend owns model,
-  input state, and the handshake boundary.
+  generation is the backend's logical presentation version. clickableGeneration is
+  the independent button-validity token. QML owns view composition and delegates;
+  ConsoleBackend owns model, input state, and the handshake boundary.
 endlegend
 @enduml

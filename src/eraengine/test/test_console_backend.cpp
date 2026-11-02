@@ -1343,6 +1343,39 @@ int main(int argc, char* argv[]) {
         // 否则拠点地图的格子会整块涂成边框色（灰底实心块）。
         check(count == 1, QString("没有 color 就只有边框一块（实得 %1）").arg(count));
 
+        // 10e2) FL3.8 立絵：DRAW_PORTRAIT 生成的 div 用的是**等号/逗号两侧都带
+        // 空格**的写法（`rect = '50, 0, 161px, 161px'`、`<img src = 'FACE_0'
+        // width = '161px'>`）。这里按原样字符串回归：盒子必须铺满 161x161，
+        // 立絵块必须落在盒子内（否则立絵只剩光图、没有外框，框的位置也错）。
+        qDebug() << "\n10e2) 立絵 div（FL3.8 DRAW_PORTRAIT 原样字符串）";
+        {
+            ConsoleBackend face;
+            face.setFontSize(14); face.setLineHeight(14);
+            face.setGridColumns(226); face.setGridRows(60);
+            face.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(
+                QStringLiteral("<div rect = '50, 0, 161px, 161px' border = '1px' "
+                               "bcolor='#C0C0C0' depth='1' display='relative'>"
+                               "<img src = 'FACE_0' width = '161px' height = '161px'></div>")));
+            face.flush();
+            QVariantMap box, pic;
+            for (int r = 0; r < face.rowCount(); ++r)
+                for (const QVariant& v : face.lineBlocks(r)) {
+                    const auto m = v.toMap();
+                    if (m.value("kind").toString() == "box") box = m;
+                    if (m.value("kind").toString() == "image") pic = m;
+                }
+            check(!box.isEmpty(), "立絵 div 画出盒子（灰色 1px 外框）");
+            if (!box.isEmpty())
+                check(box.value("boxW").toInt() == 161 && box.value("boxH").toInt() == 161,
+                      QString("立絵盒子 = rect 的 161x161（实得 %1x%2）")
+                          .arg(box.value("boxW").toInt()).arg(box.value("boxH").toInt()));
+            check(!pic.isEmpty(), "立絵块存在");
+            if (!pic.isEmpty())
+                check(pic.value("pxWidth").toInt() == 161 && pic.value("pxHeight").toInt() == 161,
+                      QString("立絵像素尺寸 161x161（实得 %1x%2）")
+                          .arg(pic.value("pxWidth").toInt()).arg(pic.value("pxHeight").toInt()));
+        }
+
         // 10f) radius 圆角：外圈（边框色）带 per-corner 半径，内圈半径随边框宽收缩。
         qDebug() << "\n10f) radius 圆角（C# BoxBorder 的 radius 分支）";
         ConsoleBackend rad;

@@ -1343,6 +1343,44 @@ int main(int argc, char* argv[]) {
         // 否则拠点地图的格子会整块涂成边框色（灰底实心块）。
         check(count == 1, QString("没有 color 就只有边框一块（实得 %1）").arg(count));
 
+        // 10e1) tooltip 数据通路（C++ 区块 -> QML ToolTip）
+        // C# 的 ButtonString.Title 有两条来源：`<button title='…'>` 和
+        // `PRINT_BUTTON(…, title)`。二者都必须落到区块的 tooltip 字段上，
+        // 否则 QML 侧 ToolTip.text（ConsoleBlock.qml:506）永远是空串。
+        qDebug() << "\n10e1) tooltip 数据通路";
+        {
+            ConsoleBackend tip;
+            tip.setFontSize(14); tip.setLineHeight(14);
+            tip.setGridColumns(226); tip.setGridRows(60);
+            tip.printButton(QStringLiteral("A"), 7, QStringLiteral("来自 printButton"));
+            tip.newline();
+            tip.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(
+                QStringLiteral("<button value='8' title='来自 title 属性'>B</button>")));
+            tip.newline();
+            tip.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(
+                QStringLiteral("<nonbutton title='不可点的标题'>C</nonbutton>")));
+            tip.flush();
+            QVariantMap a, b, c;
+            for (int r = 0; r < tip.rowCount(); ++r)
+                for (const QVariant& v : tip.lineBlocks(r)) {
+                    const auto m = v.toMap();
+                    const QString text = m.value("text").toString();
+                    if (text == QLatin1String("A")) a = m;
+                    if (text == QLatin1String("B")) b = m;
+                    if (text == QLatin1String("C")) c = m;
+                }
+            check(a.value("tooltip").toString() == QStringLiteral("来自 printButton"),
+                  QString("PRINT_BUTTON 的 title 进区块（实得「%1」）")
+                      .arg(a.value("tooltip").toString()));
+            check(b.value("tooltip").toString() == QStringLiteral("来自 title 属性"),
+                  QString("<button title> 进区块（实得「%1」）")
+                      .arg(b.value("tooltip").toString()));
+            check(c.value("tooltip").toString() == QStringLiteral("不可点的标题")
+                      && !c.value("clickable").toBool(),
+                  QString("<nonbutton title> 有 tooltip 但不可点（clickable=%1）")
+                      .arg(c.value("clickable").toBool()));
+        }
+
         // 10e2) FL3.8 立絵：DRAW_PORTRAIT 生成的 div 用的是**等号/逗号两侧都带
         // 空格**的写法（`rect = '50, 0, 161px, 161px'`、`<img src = 'FACE_0'
         // width = '161px'>`）。这里按原样字符串回归：盒子必须铺满 161x161，

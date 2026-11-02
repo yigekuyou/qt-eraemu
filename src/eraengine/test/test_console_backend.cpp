@@ -1381,6 +1381,33 @@ int main(int argc, char* argv[]) {
                       .arg(c.value("clickable").toBool()));
         }
 
+        // 10e4) 起居室立绘：画像セット_P 生成的是
+        // `<button value='7' title='【名】<br>描述'><img src='FACE_0' …></button>`
+        // ——按钮里只包着一张图、没有文字。C++ 必须仍然把 tooltip 传给带图的区块，
+        // 否则悬停立绘什么都没有。
+        qDebug() << "\n10e4) 立绘按钮（button 包 img，无文字）的 tooltip";
+        {
+            ConsoleBackend c;
+            c.setFontSize(14); c.setLineHeight(14);
+            c.setGridColumns(226); c.setGridRows(60);
+            c.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+                "<button value='7' title='【艾露】<br>在走廊挑选着商品'>"
+                "<img src='FACE_0' width='161px' height='161px'></button>")));
+            c.flush();
+            bool sawImage = false, sawTip = false;
+            for (int r = 0; r < c.rowCount(); ++r)
+                for (const QVariant& v : c.lineBlocks(r)) {
+                    const auto m = v.toMap();
+                    if (m.value("kind").toString() != QLatin1String("image"))
+                        continue;
+                    sawImage = true;
+                    if (m.value("tooltip").toString().contains(QStringLiteral("艾露")))
+                        sawTip = true;
+                }
+            check(sawImage, "图标区块存在");
+            check(sawTip, "立绘区块带上了 tooltip（否则悬停无提示）");
+        }
+
         // 10e3) 起居室命令栏的 tooltip 原文（FL3.8 USERCOM.ERB 第 177/196 行）
         // `@B:5900$%TT_OPS_実行对象反転%@[実行⇔对象]@/B@` 经 TAG_PRINTH 展开成
         // `<button value='5900' title='…'>`；另外四个 tab（交流・活動 等）与

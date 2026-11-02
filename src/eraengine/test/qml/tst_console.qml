@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 import QtQuick
+import QtQuick.Controls
 import QtTest
 
 // QML 侧测试：只验证“接线/呈现”，逻辑在 C++（test_console_backend）已覆盖。
@@ -215,6 +216,27 @@ TestCase {
         const last = view.lineItem(five - 1);
         compare(last.mapToItem(view, 0, 0).y + view.cellHeight, 175,
                 "末行底边仍在画布底（几何是算出来的，不是缓存的）");
+    }
+
+    // C++ 传来的 tooltip 必须真的弹出来，而不只是躺在 blockData 里：
+    // C# ButtonString.Title → WinForms ToolTip（InitialDelay/AutoPopDelay 由
+    // TOOLTIP_SETDELAY/SETDURATION 控制）。这里钉住「悬停 → 弹出 → 文本一致」，
+    // 并确认不可点的 <nonbutton title> 也能出提示（C# 里 Title 与可点无关）。
+    function test_tooltipPopsUpForTitledSpan() {
+        backend.stageInputRowReserved = true;
+        backend.stageMode = true;
+        backend.clearAll();
+        consoleFixture.printHtml(backend, "<nonbutton title='这是提示'>T</nonbutton>");
+        consoleFixture.request(backend, "INPUT");
+        backend.flush(); view.syncView(); wait(1);
+        const b = view.blockAt(backend.lineCount - 1, 0);
+        verify(b !== null, "区块发布到舞台");
+        compare(b.blockData.tooltip, "这是提示", "C++ 的 tooltip 到达委托");
+        compare(b.clickable, false, "nonbutton 不可点");
+        mouseMove(b, b.width / 2, b.height / 2);
+        tryVerify(function() { return ToolTip.toolTip !== null && ToolTip.toolTip.visible; },
+                  3000, "悬停后 tooltip 弹出");
+        compare(ToolTip.toolTip.text, "这是提示", "弹出的文本 = C++ 传来的 title");
     }
 
     // 图片层与正文行共用同一份纵向偏移：内容溢出画布时首行被推到画布外

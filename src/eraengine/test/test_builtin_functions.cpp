@@ -44,6 +44,7 @@
 #include "process_state.h"
 #include "era_parse_table.h"
 #include "variable_storage.h"
+#include "era_binary_data.h"
 
 // ---- 编译期自检 ----
 static_assert(findBuiltinFunction("STRLENS") != nullptr);
@@ -380,6 +381,96 @@ int main(int argc, char* argv[]) {
         check(num("GETNUM(FLAG, \"未知\")") == -1, "GETNUM 未命中 -> -1");
     }
 
+    // =====================================================================
+    qDebug() << "\n6) 角色数据存档：FIND_CHARADATA / CHKCHARADATA";
+    {
+        // 语义来源：test/data/functions/FIND_CHARADATA.md（C# FindFilesMethod）
+        // 与 CHKCHARADATA.md（C# CheckdataStrMethod）。
+        //   FIND_CHARADATA(pattern="*") -> 返回 dat/chara_<pattern>.dat 的命中**个数**，
+        //     并把去掉 chara_ 前缀 / .dat 后缀的保存名写进 RESULTS:0..；
+        //   CHKCHARADATA(名) -> 0 可读 / 1 不存在 / 2 代码不同 / 3 版本不同 / 4 损坏，
+        //     RESULTS:0 = 存档注释串（不存在时 "----"）。
+        // eraFL 的自定角色一览靠这一对遍历 1000 个槽位；此前 FIND_CHARADATA 被当成
+        // 「检索 CHARADATA 变量」实现，脚本传字符串式时恒 -1（IF 判真），
+        // 于是 20 行按钮全打成 RESULTS 的残留值（实际显示成一片「眼鏡」）。
+        QTemporaryDir tmp;
+        QDir().mkpath(tmp.filePath(QStringLiteral("sav")));
+        QDir().mkpath(tmp.filePath(QStringLiteral("dat")));
+        const QDir datDir(tmp.filePath(QStringLiteral("dat")));
+        const auto writeCharData = [&datDir](const QString& name, const QString& mes) {
+            EraBinaryData::Document doc;
+            doc.type = EraBinaryData::FileType::Character;
+            doc.description = mes;
+            QByteArray bytes;
+            if (!EraBinaryData::encode(doc, bytes)) return false;
+            QFile f(datDir.absoluteFilePath(QStringLiteral("chara_") + name + QStringLiteral(".dat")));
+            return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+        };
+        check(writeCharData(QStringLiteral("0"), QString::fromUtf8("アリス")), "写入 dat/chara_0.dat");
+        check(writeCharData(QStringLiteral("-1"), QString::fromUtf8("モブ")), "写入 dat/chara_-1.dat");
+        {   // 解码不出角色数据的坏文件：CHKCHARADATA 应报 4，而不是「不存在」
+            QFile bad(datDir.absoluteFilePath(QStringLiteral("chara_broken.dat")));
+            if (bad.open(QIODevice::WriteOnly)) bad.write("not an era dat", 13);
+        }
+        {   // 1808 旧容器（C# Emuera 写的那种）：内容完整，只是头里的版本号是 1808。
+            // 现在可读 —— CHKCHARADATA 应报 0 并把注释串写进 RESULTS:0。
+            EraBinaryData::Document doc;
+            doc.type = EraBinaryData::FileType::Character;
+            doc.description = QString::fromUtf8("旧档");
+            QByteArray bytes;
+            if (EraBinaryData::encode(doc, bytes)) {
+                qToLittleEndian<quint32>(EraBinaryData::LegacyVersion1808, bytes.data() + 8);
+                QFile oldVer(datDir.absoluteFilePath(QStringLiteral("chara_old.dat")));
+                if (oldVer.open(QIODevice::WriteOnly)) oldVer.write(bytes);
+            }
+        }
+        {   // 不认识的容器版本（1808/1809 之外）：仍要报 3（版本不同），不是「损坏」。
+            // 夹具写成**完整**的档（只改头里的版本字段）：探针与 decode() 共用同一个
+            // 16 字节头读法，截断的文件本来就该算「损坏」，不是「版本不同」。
+            EraBinaryData::Document doc;
+            doc.type = EraBinaryData::FileType::Character;
+            doc.description = QString::fromUtf8("未来档");
+            QByteArray bytes;
+            if (EraBinaryData::encode(doc, bytes)) {
+                qToLittleEndian<quint32>(1810, bytes.data() + 8);
+                QFile future(datDir.absoluteFilePath(QStringLiteral("chara_future.dat")));
+                if (future.open(QIODevice::WriteOnly)) future.write(bytes);
+            }
+        }
+
+        VariableStorage st;
+        ExpressionEvaluator cev;
+        cev.setLanguageEncoding(TextEncoding::ShiftJis);
+        cev.setSaveDirectory(tmp.filePath(QStringLiteral("sav")));   // 角色数据目录 = <tmp>/dat
+        const auto cnum = [&](const QString& text) -> qint64 {
+            auto n = parse(text);
+            return n ? cev.evaluate(*n, &st).toLongLong() : -999999;
+        };
+        const auto results = [&st](int i) {
+            return st.getGlobalStr1D(QStringLiteral("RESULTS"), i, eravar::kGlobalScope);
+        };
+
+        check(cnum("FIND_CHARADATA()") == 5, "FIND_CHARADATA() == 5（含坏文件：C# 只按文件名计数）");
+        check(!results(0).contains(QLatin1String("chara_")) && !results(0).endsWith(QLatin1String(".dat")),
+              "RESULTS 是保存名，不带 chara_ 前缀 / .dat 后缀");
+
+        check(cnum("FIND_CHARADATA(\"0\")") == 1, "FIND_CHARADATA(0) == 1");
+        check(results(0) == QStringLiteral("0"), "FIND_CHARADATA(0) -> RESULTS:0 == 0");
+        check(cnum("FIND_CHARADATA(\"9\")") == 0, "FIND_CHARADATA(9) == 0（无此存档）");
+
+        check(cnum("CHKCHARADATA(\"0\")") == 0, "CHKCHARADATA(0) == 0（可读）");
+        check(results(0) == QString::fromUtf8("アリス"), "CHKCHARADATA 把注释串写进 RESULTS:0");
+        check(cnum("CHKCHARADATA(\"9\")") == 1 && results(0) == QStringLiteral("----"),
+              "CHKCHARADATA 不存在 -> 1 / ----");
+        check(cnum("CHKCHARADATA(\"broken\")") == 4, "CHKCHARADATA 坏文件 -> 4");
+        check(cnum("CHKCHARADATA(\"old\")") == 0 && results(0) == QString::fromUtf8("旧档"),
+              "CHKCHARADATA 1808 旧容器 -> 0 可读（读侧兼容，写侧仍是 1809）");
+        check(cnum("CHKCHARADATA(\"future\")") == 3 && results(0) == QString::fromUtf8("存档版本不同"),
+              "CHKCHARADATA 不认识的容器版本（1810）-> 3（不是「损坏」）");
+
+        // 回归点：FINDCHARA 仍是「检索角色变量」，不受上面改动影响
+        check(cnum("FINDCHARA(NAME, \"X\")") == -1, "FINDCHARA 仍按变量检索（无匹配 -> -1）");
+    }
     // =====================================================================
     qDebug() << "\n7) EraParseTable 集成：函数校验告警";
     {

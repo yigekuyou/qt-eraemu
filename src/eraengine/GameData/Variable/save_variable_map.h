@@ -44,8 +44,9 @@ class VariableTable;
 //     排序，键见 .cpp）—— 与任何 QHash 遍历序无关，同一变量状态在任何进程、
 //     任何 QT_HASH_SEED 下 encode 出的存档字节逐字节相同；
 // 读：按文件里的名字 findByName() 找到行，再按 key 落回存储层（按名还原，
-//     与写出顺序无关）。旧容器版本（1808，私有名还是「函数名\x1f名字」）在
-//     era_binary_data 的解码处整体判废，不进入这里。
+//     与写出顺序无关）。1808 容器（C# Emuera 写出的档）里私有 savedata 的
+//     条目名是**裸名**，精确查不到时用 findLegacyName() 按裸名回退 ——
+//     名字 -> 行 的解析**只**在这张表里做，解码器不碰名字。
 // 新增一类变量 = 表里加一行；只有「新的容器形态」才需要新增 Slot 值
 // （容器类型不同，取值/写值的实现必然要分开，那一处 switch 在
 //  variable_storage.cpp 的 readSaveEntry/writeSaveCell）。
@@ -83,6 +84,11 @@ public:
     // 读档：文件条目名 -> 行。私有条目使用段身份键，因此同名私有变量
     // 仍可按唯一的 (段身份, 名字) 恢复；全局/内建条目仍使用裸名。
     [[nodiscard]] const Entry* findByName(const QString& saveName) const;
+    // 1808 容器兼容读：旧档里私有 savedata 的条目名是裸名（没有段身份）。
+    // 只在 findByName() 精确命中失败时调用。同名多份声明（同名 @F 的两段、
+    // 或私有名与广域名撞名）在旧格式里本来就不可区分 —— 这里取**排序后第一条**
+    // （数据决定的全序，见 finalize），保证同档同结果。
+    [[nodiscard]] const Entry* findLegacyName(const QString& saveName) const;
     [[nodiscard]] const Entry* findByKey(const eravar::VariableKey& key) const;
 
 private:
@@ -94,6 +100,8 @@ private:
     QList<Entry> m_entries;
     QHash<QString, int> m_byName;
     QHash<quint64, int> m_byKey;
+    // 1808 兼容读：裸名（大写）-> 私有行。只在 finalize() 之后有效。
+    QHash<QString, int> m_byLegacyName;
 };
 
 // 数组元素数（最后一维连续）；越界/超限返回 0。

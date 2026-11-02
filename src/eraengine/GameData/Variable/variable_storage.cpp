@@ -2465,7 +2465,13 @@ void VariableStorage::applyBinarySave(const EraBinaryData::Document& document) {
         }
     };
     const auto applyList = [&](const QList<EraBinaryData::Variable>& list,const erasave::Map& map,int character) {
-        for(const auto& v:list) if(const erasave::Entry* e=map.findByName(v.name)) apply(v,*e,character);
+        // 1808 容器里私有 savedata 的条目名是裸名：精确名查不到时按裸名回退到
+        // 该段的行（同名多份取排序后第一条，见 Map::findLegacyName）。
+        for(const auto& v:list) {
+            const erasave::Entry* e=map.findByName(v.name);
+            if(!e && document.legacyPrivateNames()) e=map.findLegacyName(v.name);
+            if(e) apply(v,*e,character);
+        }
     };
     if(document.type==EraBinaryData::FileType::Normal || document.type==EraBinaryData::FileType::Character) {
         for(const auto& c:document.characters) {

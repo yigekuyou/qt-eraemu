@@ -17,6 +17,10 @@
  */
 #pragma once
 
+#include <QList>
+
+#include "GameData/era_binary_data.h"
+
 class ExtensionRegistry;   // 前置声明（完整定义在 extension_registry.h，打破循环）
 
 // ---------------------------------------------------------------------------
@@ -38,3 +42,14 @@ class ExtensionRegistry;   // 前置声明（完整定义在 extension_registry.
 
 // EM/Emuera.NET fork 扩展登记入口（定义在 fork_extension.cpp；只由注册类构造函数调用）
 void registerForkExtensions(ExtensionRegistry& ext);
+
+// ---------------------------------------------------------------------------
+// 读档：把存档里的 EM 扩展段写回 MAP_* / XML_* / DT_* 的运行期 store。
+//
+// 参数就是 EraBinaryData::Document::extensions（decode() 读出来的原始载荷），
+// 由执行引擎在**真正读档**时调用（存档一览/快照构建不调用 —— 那时不该改状态）。
+// 返回 false = 有某一项解析失败（该 store 保持原值），其余项仍然生效。
+// ---------------------------------------------------------------------------
+namespace forksave {
+bool restoreEmExtensions(const QList<EraBinaryData::Extension>& extensions);
+}

@@ -4,9 +4,9 @@
 //      global-new.txt，md5 见下）。本测试**不**固定 QHash 种子：种子的直接
 //      证据是 ctest 里的 test_save_variable_map_hashseed（QT_HASH_SEED=42）
 //      与手工的 QT_HASH_SEED=1/42 双跑；
-//   2) **旧档判废**：旧 golden（normal-old.bin / global-old.bin / global-old.txt，
-//      容器版本 1808）不再是兼容读 fixture —— 版本字段对不上，decode()/
-//      decodeText() 必须原子失败，诊断明确要求删除旧档；
+//   2) **1808 兼容读**：旧 golden（normal-old.bin / global-old.bin / global-old.txt，
+//      容器版本 1808）现在可以读进来（写侧仍是 1809）；不认识的容器版本仍然
+//     原子判废，诊断明确给出双方版本号并要求删除；
 //   3) 私有变量（函数内 #DIM SAVEDATA）经 save -> load 往返值不变，写盘名
 //      = 段身份文本 + 0x1F + 名字、可还原回 (脚本, 段起点行)，且 save -> load
 //      -> save 字节逐字节相同；同名 @F 的两段不互相覆盖（3b）；
@@ -31,6 +31,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QtEndian>
 #include "variable_storage.h"
 #include "save_variable_map.h"
 #include "ast/variable_table.h"
@@ -147,38 +148,47 @@ int main(int argc, char** argv)
     };
     const QString fixtures = QStringLiteral(ERA_TEST_SOURCE_DIR) + QStringLiteral("/fixtures/save-map");
 
-    // ---- 1) 旧档判废（容器版本 1808 -> 1809：不是兼容读，而是原子拒绝）----
+    // ---- 1) 1808 兼容读（写侧仍是 1809）----
     //
-    // 私有作用域身份由「函数名」改成「段身份 (脚本, 段起点行)」后，旧档里的私有
-    // 条目名（"FUNC\x1fNAME"）无法再还原到正确的变量；当前程序尚未稳定，旧档
-    // 整体判废（不做迁移、不加扩展计数）。下面的旧 golden 正是判废 fixture：
-    // 版本字段对不上 -> decode()/decodeText() 原子失败，目标 document 不变，
-    // 诊断必须明确要求删除旧档并给出双方版本号。
+    // 读侧唯一放行的旧容器 = 1808：C# Emuera 写出的档（也是本移植把私有作用域
+    // 身份改成「段身份」之前写出的档）。两个版本的主体编码逐字节相同，区别只在
+    // 私有 savedata 的条目名（1808 = 裸名）—— 那部分由 Map::findLegacyName 处理。
+    // 其它容器版本仍然原子判废（目标 document 不变，诊断给出双方版本号）。
     {
         EraBinaryData::Document doc;
-        doc.uniqueCode = 99; doc.description = QStringLiteral("untouched");
         QString error;
         const QByteArray oldBytes = readFile(fixtures + QStringLiteral("/normal-old.bin"));
         check(!oldBytes.isEmpty(), "旧 NORMAL golden 文件在");
-        check(!EraBinaryData::decode(oldBytes, doc, &error), "旧 NORMAL 存档（版本 1808）被拒绝");
-        check(doc.uniqueCode == 99 && doc.description == QStringLiteral("untouched"),
-              "旧 NORMAL 判废是原子的（目标 document 不变）");
-        check(error.contains(QStringLiteral("版本不兼容")) && error.contains(QStringLiteral("请删除"))
-              && error.contains(QString::number(EraBinaryData::Version)) && error.contains(QStringLiteral("1808")),
-              "旧 NORMAL 判废文案：版本不兼容 + 双方版本号 + 请删除");
+        check(EraBinaryData::decode(oldBytes, doc, &error), "旧 NORMAL 存档（1808）可读");
+        check(doc.containerVersion == EraBinaryData::LegacyVersion1808,
+              "旧 NORMAL 报告容器版本 1808");
+        check(!doc.characters.isEmpty(), "旧 NORMAL 读到角色数据");
 
+        // 不认识的版本（1810）仍然原子判废：不是兼容读，也不是「损坏」。
+        QByteArray future = oldBytes;
+        qToLittleEndian<quint32>(1810, future.data() + 8);
+        EraBinaryData::Document untouched;
+        untouched.uniqueCode = 99; untouched.description = QStringLiteral("untouched");
+        error.clear();
+        check(!EraBinaryData::decode(future, untouched, &error), "不认识的容器版本（1810）被拒绝");
+        check(untouched.uniqueCode == 99 && doc.description != QStringLiteral("untouched"),
+              "判废不写目标 document（读成功的那份也未被波及）");
+        check(error.contains(QStringLiteral("版本不兼容")) && error.contains(QStringLiteral("请删除"))
+              && error.contains(QStringLiteral("1810")),
+              "判废文案：版本不兼容 + 版本号 + 请删除");
+
+        EraBinaryData::Document globalDoc;
         const QByteArray oldGlobalBytes = readFile(fixtures + QStringLiteral("/global-old.bin"));
-        check(!oldGlobalBytes.isEmpty() && !EraBinaryData::decode(oldGlobalBytes, doc),
-              "旧 GLOBAL 存档被拒绝");
+        check(!oldGlobalBytes.isEmpty() && EraBinaryData::decode(oldGlobalBytes, globalDoc)
+              && globalDoc.containerVersion == EraBinaryData::LegacyVersion1808,
+              "旧 GLOBAL 存档可读");
 
         EraBinaryData::Document textSchema; textSchema.type = EraBinaryData::FileType::Global;
+        EraBinaryData::Document textDoc;
         const QByteArray oldTextBytes = readFile(fixtures + QStringLiteral("/global-old.txt"));
-        error.clear();
-        check(!oldTextBytes.isEmpty() && !EraBinaryData::decodeText(oldTextBytes, textSchema, doc, &error),
-              "旧 GLOBAL 文本档被拒绝");
-        check(error.contains(QStringLiteral("版本不兼容")) && error.contains(QStringLiteral("1808"))
-              && error.contains(QStringLiteral("请删除")),
-              "旧文本档判废文案与二进制同源");
+        check(!oldTextBytes.isEmpty() && EraBinaryData::decodeText(oldTextBytes, textSchema, textDoc)
+              && textDoc.containerVersion == EraBinaryData::LegacyVersion1808,
+              "旧 GLOBAL 文本档可读");
     }
 
     // ---- 2) 顺序确定：encode 与种子无关，== 新 golden ----
@@ -314,6 +324,65 @@ int main(int argc, char** argv)
         QByteArray again;
         check(EraBinaryData::encode(againDoc, again), "回读后再存成功");
         check(again == bytes, "私有条目：save -> load -> save 字节逐字节相同");
+    }
+
+    // ---- 3c) 1808 兼容读：私有 savedata 的裸名落回正确的段 ----
+    {
+        // 1808 容器里私有 savedata 的条目名是裸名（C# UserDefinedVariableData.Name），
+        // 没有段身份。读侧按 document.legacyPrivateNames() 走 Map::findLegacyName
+        // 回退，把裸名解析到该段那一行。
+        const QString funcScope = eravar::segmentKeyText(QStringLiteral("LEGACY.ERB"), 0);
+        VariableDecl priv;
+        priv.name = "OLDPRIV"; priv.scope = VarScope::Local; priv.function = "F";
+        priv.scopeKey = funcScope; priv.isPrivate = true; priv.isSavedata = true;
+        priv.lengths = {2};
+
+        VariableStorage storage; storage.initialize(10, 10);
+        VariableTable table; table.add(priv);
+        storage.setSaveVariableTable(&table);
+        storage.setPrivateScope(eravar::internName(funcScope), {QStringLiteral("OLDPRIV")});
+        storage.setGlobalInt1DInCurrentFrame("OLDPRIV", 0, 777);
+        storage.setLocalContext({});
+
+        // 照 1808 的样子写：条目名改回裸名 + 头里的容器版本字段改成 1808。
+        auto legacy = storage.captureBinarySave(EraBinaryData::FileType::Normal);
+        for (auto& v : legacy.variables) {
+            QString scopeText, bareName;
+            eravar::splitPrivateStorageKey(v.name, scopeText, bareName);
+            if (!scopeText.isEmpty()) v.name = bareName;
+        }
+        QByteArray bytes;
+        check(EraBinaryData::encode(legacy, bytes), "1808 样式存档编码成功");
+        qToLittleEndian<quint32>(EraBinaryData::LegacyVersion1808, bytes.data() + 8);
+
+        EraBinaryData::Document decoded;
+        check(EraBinaryData::decode(bytes, decoded), "1808 样式存档可解码");
+        check(decoded.legacyPrivateNames(), "解码结果标记为 1808（裸名）");
+        bool bareEntry = false;
+        for (const auto& v : decoded.variables) bareEntry |= v.name == QStringLiteral("OLDPRIV");
+        check(bareEntry, "存档里的私有条目就是裸名");
+
+        VariableStorage restored; restored.initialize(10, 10);
+        VariableTable restoredTable; restoredTable.add(priv);
+        restored.setSaveVariableTable(&restoredTable);
+        restored.applyBinarySave(decoded);
+        restored.setPrivateScope(eravar::internName(funcScope), {QStringLiteral("OLDPRIV")});
+        check(restored.getGlobalInt1DInCurrentFrame("OLDPRIV", 0) == 777,
+              "1808 裸名条目落回正确的段");
+        restored.setLocalContext({});
+
+        // 同一条目若装在 1809 容器里，**不**做裸名回退（写侧从不写裸名，出现裸名
+        // 只可能是旧格式 —— 回退开关只跟 containerVersion 绑定）。
+        EraBinaryData::Document modern = decoded;
+        modern.containerVersion = EraBinaryData::Version;
+        VariableStorage strict; strict.initialize(10, 10);
+        VariableTable strictTable; strictTable.add(priv);
+        strict.setSaveVariableTable(&strictTable);
+        strict.applyBinarySave(modern);
+        strict.setPrivateScope(eravar::internName(funcScope), {QStringLiteral("OLDPRIV")});
+        check(strict.getGlobalInt1DInCurrentFrame("OLDPRIV", 0) == 0,
+              "1809 容器里的裸名不被回退解析");
+        strict.setLocalContext({});
     }
 
     // ---- 3b) 同名 @F 的两段：同名私有变量互不覆盖（本次改造的核心收益）----

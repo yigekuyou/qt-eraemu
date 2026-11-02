@@ -10,6 +10,7 @@
 #include "script_runner.h"
 #include "variable_storage.h"
 #include "ast/print_template.h"
+#include "fork_extension.h"   // forksave::restoreEmExtensions（读档恢复 EM 扩展段）
 
 [[maybe_unused]] static QString scopeKeyOfFunction(const VariableTable& vt, const QString& function) {
     for (const VariableDecl& d : vt.declarations()) {
@@ -489,7 +490,38 @@ static void emExtensionFunctions() {
         // REGEXPMATCH 的**语句形态**：返回值按 C# METHOD_Instruction 写 RESULT
         "REGEXPMATCH \"a1 b2\", \"[a-z][0-9]\"",
         "CHECK:14 = RESULT",
+        // 读档恢复：EM 私家版存档扩展段（Map/Xml/DT）经 forksave::restoreEmExtensions
+        // 写回 MAP_*/XML_*/DT_* 的 store —— 下面几条断言看到的是**存档里**的对象。
+        "CHECK:16 = DT_ROW_LENGTH(\"R\")",
+        "CHECK:17 = DT_CELL_GET(\"R\", 0, \"v\")",
+        "CHECK:18 = MAP_SIZE(\"RM\")",
+        "CHECK:19 = TOINT(MAP_GET(\"RM\", \"k\"))",
+        "CHECK:20 = XML_EXIST(\"RX\")",
         "RETURN"};
+    // 模拟「读一份带 EM 扩展段的老档」：decode() 交出的 Document::extensions 原样
+    // 交给读档恢复函数（DT 的载荷就是 .NET 的 架构 XML + 数据 XML 这一对）。
+    {
+        EraBinaryData::Extension dt;
+        dt.tag = quint8(EraSave1808::EmTag::DataTable);
+        dt.key = QStringLiteral("R");
+        dt.strings = {QStringLiteral("<xs:schema><xs:element name=\"R\"><xs:complexType><xs:sequence>"
+                                     "<xs:element name=\"id\" type=\"xs:long\"/>"
+                                     "<xs:element name=\"v\" type=\"xs:int\"/>"
+                                     "</xs:sequence></xs:complexType></xs:element></xs:schema>"),
+                      QStringLiteral("<DocumentElement><R><id>1</id><v>42</v></R></DocumentElement>")};
+        EraBinaryData::Extension map;
+        map.tag = quint8(EraSave1808::EmTag::Map);
+        map.key = QStringLiteral("RM");
+        map.pairs = {{QStringLiteral("k"), QStringLiteral("5")}, {QStringLiteral("j"), QStringLiteral("6")}};
+        EraBinaryData::Extension xml;
+        xml.tag = quint8(EraSave1808::EmTag::Xml);
+        xml.key = QStringLiteral("RX");
+        xml.strings = {QStringLiteral("<root><x>1</x></root>")};
+        if (!forksave::restoreEmExtensions({dt, map, xml})) {
+            qCritical() << "restoreEmExtensions 报告有项解析失败";
+            ++failures;
+        }
+    }
     QList<LogicalLine> lines;
     for (int i = 0; i < source.size(); ++i)
         lines.append(AstBuilder::build(source[i], ScriptPosition("em.ERB", i, 0),
@@ -499,7 +531,8 @@ static void emExtensionFunctions() {
     table.setEntryPoint("MAIN");
     runner.runToCompletion();
     // RESULTS:0 = 整个匹配 "2026-10"（7 字符：模式只覆盖到月）
-    const QList<qint64> expect = {5, 1, 2, 0, 3, 7, 2, 1, 9, 3, 1, 3, 7, 8, 2, 33};
+    const QList<qint64> expect = {5, 1, 2, 0, 3, 7, 2, 1, 9, 3, 1, 3, 7, 8, 2, 33,
+                                  1, 42, 2, 5, 1};
     bool ok = true;
     for (int i = 0; i < expect.size(); ++i) {
         const qint64 actual = storage.getGlobalInt1DInCurrentFrame("CHECK", i);

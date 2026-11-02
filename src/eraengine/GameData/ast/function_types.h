@@ -133,7 +133,7 @@ enum class BuiltinOp : quint16 {
     DumpRand, InitRand,
     // ---- 角色操作 / 检索（文档「角色操作·引用」组）----
     GetChara, GetSpChara, FindChara, FindCharaLast,
-    FindCharaData, FindCharaDataLast, ChkCharaData,
+    FindCharaData, ChkCharaData,
     CopyChara, AddCopyChara, SwapChara, PickupChara,
     LoadChara, SaveChara, ResetStain,
     // ---- 存档 / 文本（文档「游戏存档的操作」组）----

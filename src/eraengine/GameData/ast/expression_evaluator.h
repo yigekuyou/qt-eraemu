@@ -446,6 +446,7 @@ private:
     QString m_characterDirectory;
     QHash<QString, EraBinaryData::Document> m_characterSnapshots;
     QString characterFilePath(const QString& name) const;
+    QString characterDataPath(const QString& name) const;   // 同上但不建目录（只读检查用）
     std::function<QPair<int,int>()> m_printCProvider;        // PRINTCLENGTH/PERLINE
     std::function<qint64()> m_saveDataNosProvider;           // SAVENOS()
     Mt19937 m_rand;                       // MT19937（启动时随机种子）

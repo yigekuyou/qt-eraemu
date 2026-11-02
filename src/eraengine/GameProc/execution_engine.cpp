@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <cmath>
 #include "expression_evaluator.h"
+#include "fork_extension.h"   // forksave::restoreEmExtensions（读档恢复 EM 扩展段）
 #include "ast/expression_ast.h"
 #include "ast/name_interner.h"
 #include "ast/ast_builder.h"
@@ -2341,6 +2342,9 @@ bool ExecutionEngine::loadSaveSnapshot(qint64 index) {
     if(!m_storage || checkSaveSnapshot(index)!=0) return false;
     const auto& snapshot=m_saveSnapshots.value(index);
     m_storage->applyBinarySave(snapshot);
+    // EM 私家版扩展段（MAP/XML/DT）：读档时写回运行期 store。只在这里与
+    // handleLoadGlobal() 做 —— 构建存档一览时不解码进状态。
+    (void)forksave::restoreEmExtensions(snapshot.extensions);
     m_storage->setSystemVariable(QStringLiteral("LASTLOAD_NO"),0,index);
     m_storage->setSystemVariable(QStringLiteral("LASTLOAD_VERSION"),0,snapshot.scriptVersion);
     m_storage->setGlobalStr1D(QStringLiteral("LASTLOAD_TEXT"),0,snapshot.description, eravar::kGlobalScope);
@@ -2368,7 +2372,10 @@ bool ExecutionEngine::writeSaveSnapshot(qint64 index,const QString& description)
 
 bool ExecutionEngine::handleLoadGlobal() {
     const bool ok=m_storage && m_globalSnapshotValid && (!m_gameBaseData || m_gameBaseData->acceptsSave(m_globalSnapshot.uniqueCode,m_globalSnapshot.scriptVersion));
-    if(ok) m_storage->applyBinarySave(m_globalSnapshot);
+    if(ok) {
+        m_storage->applyBinarySave(m_globalSnapshot);
+        (void)forksave::restoreEmExtensions(m_globalSnapshot.extensions);
+    }
     if(m_storage) m_storage->setSystemVariable(QStringLiteral("RESULT"),0,ok ? 1 : 0);
     return true;
 }

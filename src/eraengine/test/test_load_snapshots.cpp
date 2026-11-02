@@ -2,9 +2,13 @@
 //
 // 2026-10-22 golden 口径变更（本文件不再保存版本字面量）：
 //   私有作用域身份由函数名改为段身份 (脚本, 段起点行) —— 夹具里的 #DIM SAVEDATA
-//   条目改按 eravar::segmentKeyText 建作用域；存档容器版本 1808 -> 1809，旧
+//   条目改按 eravar::segmentKeyText 建作用域；写出侧容器版本因此提到 1809，旧
 //   golden 不可比。头里的版本字段与文本起始标记里的版本号一律从
 //   EraBinaryData::Version 派生，避免第三份副本。
+//
+// 读侧例外（本文件不断言）：1808 容器仍可读，私有条目按裸名回退到段
+// （EraBinaryData::LegacyVersion1808 + erasave::Map::findLegacyName）；
+// 写侧只有 Version 一个版本 —— 读旧档不会让写出的档变旧。
 #include <QCoreApplication>
 #include <QTemporaryDir>
 #include <QFile>

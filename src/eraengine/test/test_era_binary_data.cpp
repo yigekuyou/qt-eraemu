@@ -1,4 +1,5 @@
 #include "era_binary_data.h"
+#include "era_save_1808.h"
 #include <QCoreApplication>
 #include <QDebug>
 #include <QFile>
@@ -6,19 +7,10 @@
 #include <QtEndian>
 #include <limits>
 using namespace EraBinaryData;
-// 真实 C# writer 产物的**主体字节**仍然逐字节可比；只有容器版本字段是旧的
-// （C# 写 1808，本移植的当前版本是 Version）。下面两个 helper 只改这一个
-// 字段/标记，用来验证「主体编码」而不是版本号本身 —— 版本号的契约由文件
-// 开头的独立 golden 与 test_save_variable_map 的旧档判废断言覆盖。
-static QByteArray withCurrentVersion(QByteArray bytes) {
-    if (bytes.size() < 12) return bytes;
-    qToLittleEndian<quint32>(EraBinaryData::Version, bytes.data() + 8);
-    return bytes;
-}
-static QByteArray withCurrentTextVersion(QByteArray bytes) {
-    return bytes.replace("__EMUERA_1808_STRAT__",
-                         "__EMUERA_" + QByteArray::number(EraBinaryData::Version) + "_STRAT__");
-}
+// 真实 C# writer 产物（容器版本 1808）**原样**解码：读侧兼容 1808，
+// 写侧仍只写 Version —— 下面两个断言分别钉住这两件事。
+// 其它版本的判废契约由文件开头的 golden 与 test_save_variable_map 的
+// 「不认识的版本被拒绝」断言覆盖。
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     int failures = 0;
@@ -71,7 +63,8 @@ int main(int argc, char** argv) {
     for(const auto& name:QStringList{"normal-plain.bin","global-plain.bin","charvar-plain.bin","normal-gzip.bin","global-gzip.bin","charvar-gzip.bin"}) {
         QFile file(fixtures+"/"+name); check(file.open(QIODevice::ReadOnly),"C# fixture opens");
         Document reference; QString error;
-        check(decode(withCurrentVersion(file.readAll()),reference,&error),"real C# writer body bytes decode (version field rewritten)");
+        check(decode(file.readAll(),reference,&error),"real C# 1808 container decodes as-is");
+        check(reference.containerVersion==EraBinaryData::LegacyVersion1808,"C# fixture reports container 1808");
         check(reference.uniqueCode==Q_INT64_C(0x0102030405060708) && reference.scriptVersion==1808,"C# fixture metadata");
         const auto variables=reference.type==FileType::Global ? reference.variables : reference.characters.value(0).userDefined;
         for(const auto& v:variables) {
@@ -80,14 +73,18 @@ int main(int argc, char** argv) {
             if(v.name=="S2") check(v.strings.value(1*7+2)==QString::fromUtf8("界😀"),"C# UTF16 array");
         }
         QByteArray output; check(encode(reference,output,nullptr,name.contains("gzip")),"reencode C# fixture plain and gzip");
+        check(output.size()>12 && qFromLittleEndian<quint32>(output.constData()+8)==EraBinaryData::Version,
+              "write side stays on the current container version");
         Document reread; check(decode(output,reread),"gzip writer output decodes");
+        check(reread.containerVersion==EraBinaryData::Version,"re-encoded output reports the current version");
         if(name.contains("gzip")) { Document unchanged; unchanged.uniqueCode=99; check(!decode(output.left(output.size()-4),unchanged) && unchanged.uniqueCode==99,"truncated gzip rejected atomically"); }
         if(argc>1) { QFile exported(QString::fromLocal8Bit(argv[1])+"/"+name);check(exported.open(QIODevice::WriteOnly) && exported.write(output)==output.size(),"export for original C# reader"); }
     }
     for(const auto& name:QStringList{"normal-text.sav","global-text.sav"}) {
         QFile file(fixtures+"/"+name);check(file.open(QIODevice::ReadOnly),"real C# text fixture opens");
         Document schema;schema.type=name.startsWith("global") ? FileType::Global : FileType::Normal;
-        Document native;check(decodeText(withCurrentTextVersion(file.readAll()),schema,native),"original C# EraDataWriter text decoded (version marker rewritten)");
+        Document native;check(decodeText(file.readAll(),schema,native),"original C# EraDataWriter text decoded as-is");
+        check(native.containerVersion==EraBinaryData::LegacyVersion1808,"text fixture reports container 1808");
         check(native.uniqueCode==42 && native.scriptVersion==1808,"text metadata");
         bool found=false;
         for(const auto& v:native.variables) {
@@ -98,6 +95,59 @@ int main(int argc, char** argv) {
         check(found,"native user matrix found");
         QByteArray text;check(encodeText(native,text),"native text encoder");
         Document reread;check(decodeText(text,schema,reread),"native text reencoded document loads");
+    }
+    {   // EM 私家版扩展段（Map/Xml/DT）：读进 Document::extensions，不是丢弃。
+        // 字节形状照 C# EraBinaryDataWriter.WriteWithKey（见 era_save_1808.h）：
+        // 变量表之后 [tag][key][payload]…，再以 0xFF 收尾。
+        Document base; base.type = FileType::Normal; base.uniqueCode = 7; base.scriptVersion = 1808;
+        Variable day; day.name = QStringLiteral("DAY"); day.integers = {3};
+        base.variables.append(day);
+        QByteArray bytes; check(encode(base, bytes), "EM fixture base encodes");
+        // 写侧在变量表 EOF 之后还写一个「无扩展段」的 EOF（Normal/Global）——
+        // EM 的 SaveEMDataToStreamBinary 正是插在这两个 EOF 之间。
+        check(bytes.endsWith(char(0xff)), "writer terminates the extension section");
+        bytes.chop(1);
+        const auto dotnetString = [](QByteArray& out, const QString& text) {
+            quint32 n = quint32(text.size() * 2);        // .NET 7bit 长度 = 字节数
+            while (n >= 128) { out.append(char(quint8(n | 128))); n >>= 7; }
+            out.append(char(quint8(n)));
+            for (QChar c : text) { char b[2]; qToLittleEndian<quint16>(c.unicode(), b); out.append(b, 2); }
+        };
+        bytes.append(char(quint8(EraSave1808::EmTag::Map)));
+        dotnetString(bytes, QStringLiteral("STOCK_MAP"));
+        char count[4]; qToLittleEndian<qint32>(2, count); bytes.append(count, 4);
+        dotnetString(bytes, QStringLiteral("a")); dotnetString(bytes, QStringLiteral("1"));
+        dotnetString(bytes, QStringLiteral("b")); dotnetString(bytes, QStringLiteral("2"));
+        bytes.append(char(quint8(EraSave1808::EmTag::Xml)));
+        dotnetString(bytes, QStringLiteral("DOC")); dotnetString(bytes, QStringLiteral("<root><x>1</x></root>"));
+        bytes.append(char(quint8(EraSave1808::EmTag::DataTable)));
+        dotnetString(bytes, QStringLiteral("TBL"));
+        dotnetString(bytes, QStringLiteral("<xs:schema/>"));   // 架构 XML
+        dotnetString(bytes, QStringLiteral("<DocumentElement/>")); // 数据 XML
+        bytes.append(char(0xff));
+
+        Document em;
+        check(decode(bytes, em), "EM extension segment decodes");
+        check(em.extensions.size() == 3, "EM extension segment keeps all three entries");
+        if (em.extensions.size() == 3) {
+            const Extension& map = em.extensions.at(0);
+            check(map.emTag() == EraSave1808::EmTag::Map && map.key == QStringLiteral("STOCK_MAP")
+                  && map.pairs == QList<QPair<QString,QString>>{{QStringLiteral("a"), QStringLiteral("1")},
+                                                                {QStringLiteral("b"), QStringLiteral("2")}},
+                  "Map payload keeps key order and pairs");
+            const Extension& xml = em.extensions.at(1);
+            check(xml.emTag() == EraSave1808::EmTag::Xml && xml.key == QStringLiteral("DOC")
+                  && xml.strings == QStringList{QStringLiteral("<root><x>1</x></root>")},
+                  "Xml payload keeps OuterXml");
+            const Extension& dt = em.extensions.at(2);
+            check(dt.emTag() == EraSave1808::EmTag::DataTable && dt.key == QStringLiteral("TBL")
+                  && dt.strings == QStringList{QStringLiteral("<xs:schema/>"), QStringLiteral("<DocumentElement/>")},
+                  "DataTable payload keeps schema + data XML pair");
+        }
+        // 写侧不变：把读到的 document 再编码，扩展段不会被写出去。
+        QByteArray rewritten; check(encode(em, rewritten), "EM document re-encodes");
+        Document again; check(decode(rewritten, again) && again.extensions.isEmpty(),
+                              "write side does not emit the EM extension segment");
     }
     qInfo() << failures << "failures";
     return failures ? 1 : 0;

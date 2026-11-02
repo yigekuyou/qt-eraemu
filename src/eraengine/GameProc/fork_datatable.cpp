@@ -533,7 +533,87 @@ QString tableDataXml(const DTable& t) {
     return x;
 }
 
+// ---------------------------------------------------------------------------
+// 架构 XML + 数据 XML -> 表（.NET DataTable.WriteXmlSchema / WriteXml 的形状）
+//
+// 两个调用方共用这一份解析：
+//   · DT_FROMXML（ERB 脚本显式读回）；
+//   · restoreTable（读档：EM 私家版存档扩展段的 DT 载荷就是这一对 XML，
+//     见 GameData/era_save_1808.h 的 EmTag::DataTable）。
+// 形状自洽性由本仓库 test/data/functions/DT_*.md 与本文件表尾说明约束。
+// ---------------------------------------------------------------------------
+bool parseTableXml(const QString& key, const QString& schemaXml, const QString& dataXml, DTable& t)
+{
+    if (schemaXml.trimmed().isEmpty() || !schemaXml.contains(QLatin1String("<xs:schema"))) return false;
+    t = DTable{};
+    t.name = key;
+    // 架构：取 <xs:element name="..." type="..."/>（第一层）
+    QRegularExpression re(QStringLiteral("<xs:element\\s+name=\"([^\"]+)\"\\s+type=\"([^\"]+)\""));
+    auto it = re.globalMatch(schemaXml);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        DType type = DType::Str;
+        xsdToType(m.captured(2), type);
+        t.columns.append(DColumn{ m.captured(1), type,
+                                  m.captured(1) == QLatin1String("id") ? false : true,
+                                  QVariant() });
+    }
+    if (t.columns.isEmpty()) return false;
+
+    // 数据：<表元素名><列>值</列>…</表元素名>
+    // 表元素名以**数据 XML 为准**：根 <DocumentElement> 下第一个子元素就是行名
+    // （本实现的 DT_TOXML 与 .NET DataTable.WriteXml 都是这个根，但 .NET 的架构
+    // 里还有一个 <xs:element name="NewDataSet" …> 把「无 type 的 element」这条
+    // 启发式顶掉，所以不能只靠架构猜）。取不到再看 msdata:MainDataTable，最后回落 key。
+    QString rowTag;
+    {
+        QRegularExpression firstChild(QStringLiteral("<DocumentElement\\s*>[^<]*<([A-Za-z_][^\\s/>]*)"));
+        const auto m = firstChild.match(dataXml);
+        if (m.hasMatch()) rowTag = m.captured(1);
+    }
+    if (rowTag.isEmpty()) {
+        QRegularExpression mainTable(QStringLiteral("msdata:MainDataTable=\"([^\"]+)\""));
+        const auto m = mainTable.match(schemaXml);
+        if (m.hasMatch()) rowTag = m.captured(1);
+    }
+    if (rowTag.isEmpty()) rowTag = key;
+    QRegularExpression rowRe(QStringLiteral("<") + QRegularExpression::escape(rowTag)
+                             + QStringLiteral(">(.*?)</") + QRegularExpression::escape(rowTag)
+                             + QStringLiteral(">"),
+                             QRegularExpression::DotMatchesEverythingOption);
+    auto rows = rowRe.globalMatch(dataXml);
+    while (rows.hasNext()) {
+        const QString body = rows.next().captured(1);
+        bool ok = false;
+        QList<QVariant> row = newRow(t, ok);
+        for (int c = 0; c < t.columns.size(); ++c) {
+            QRegularExpression cellRe(QStringLiteral("<") + QRegularExpression::escape(t.columns.at(c).name)
+                                      + QStringLiteral(">(.*?)</") + QRegularExpression::escape(t.columns.at(c).name)
+                                      + QStringLiteral(">"),
+                                      QRegularExpression::DotMatchesEverythingOption);
+            const auto m = cellRe.match(body);
+            if (!m.hasMatch()) continue;
+            const QString raw = m.captured(1);
+            if (raw.isEmpty()) { row[c] = QVariant(); continue; }
+            if (t.columns.at(c).type == DType::Str) row[c] = raw;
+            else row[c] = clampInt(raw.toLongLong(), t.columns.at(c).type);
+        }
+        t.rows.append(row);
+    }
+    return true;
+}
+
 } // namespace
+
+// 读档用：把存档扩展段里的 DT（架构 XML + 数据 XML）写回表 store。
+// 名字即 ERB 里 DT_* 族的第一参数；解析失败时不动既有表（旧档内容不会半途覆盖）。
+bool restoreTable(const QString& key, const QString& schemaXml, const QString& dataXml)
+{
+    DTable t;
+    if (!parseTableXml(key, schemaXml, dataXml, t)) return false;
+    tableStore()[key] = std::move(t);
+    return true;
+}
 
 // ---------------------------------------------------------------------------
 // 注册
@@ -888,61 +968,12 @@ void registerDataTableExtensions(ExtensionRegistry& ext)
     ext.regExpr(QStringLiteral("DT_FROMXML"), OperandType::Int, 3, 3,
         [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const QString key = stringText(a.value(0));
-            const QString schemaXml = stringText(a.value(1));
-            const QString dataXml = stringText(a.value(2));
-            if (!schemaXml.contains(QLatin1String("<xs:schema")) || schemaXml.trimmed().isEmpty()) {
+            DTable t;
+            if (!parseTableXml(key, stringText(a.value(1)), stringText(a.value(2)), t)) {
                 out = QVariant::fromValue<qint64>(0);
                 return true;
             }
-            DTable t;
-            t.name = key;
-            // 架构：取 <xs:element name="..." type="..."/>（第一层）
-            QRegularExpression re(QStringLiteral("<xs:element\\s+name=\"([^\"]+)\"\\s+type=\"([^\"]+)\""));
-            auto it = re.globalMatch(schemaXml);
-            while (it.hasNext()) {
-                const auto m = it.next();
-                DType type = DType::Str;
-                xsdToType(m.captured(2), type);
-                t.columns.append(DColumn{ m.captured(1), type,
-                                          m.captured(1) == QLatin1String("id") ? false : true,
-                                          QVariant() });
-            }
-            if (t.columns.isEmpty()) { out = QVariant::fromValue<qint64>(0); return true; }
-
-            // 数据：<表元素名><列>值</列>…</表元素名>
-            // 表元素名取架构里「无 type 的那个 <xs:element name="X">」（.NET WriteXml 用表名），
-            // 没找到才回落到 key。
-            QString rowTag = key;
-            {
-                QRegularExpression rootRe(QStringLiteral("<xs:element\\s+name=\"([^\"]+)\"(?![^>]*type=)"));
-                const auto rm = rootRe.match(schemaXml);
-                if (rm.hasMatch()) rowTag = rm.captured(1);
-            }
-            QRegularExpression rowRe(QStringLiteral("<") + QRegularExpression::escape(rowTag)
-                                     + QStringLiteral(">(.*?)</") + QRegularExpression::escape(rowTag)
-                                     + QStringLiteral(">"),
-                                     QRegularExpression::DotMatchesEverythingOption);
-            auto rows = rowRe.globalMatch(dataXml);
-            while (rows.hasNext()) {
-                const QString body = rows.next().captured(1);
-                bool ok = false;
-                QList<QVariant> row = newRow(t, ok);
-                for (int c = 0; c < t.columns.size(); ++c) {
-                    QRegularExpression cellRe(QStringLiteral("<") + QRegularExpression::escape(t.columns.at(c).name)
-                                              + QStringLiteral(">(.*?)</") + QRegularExpression::escape(t.columns.at(c).name)
-                                              + QStringLiteral(">"),
-                                              QRegularExpression::DotMatchesEverythingOption);
-                    const auto m = cellRe.match(body);
-                    if (!m.hasMatch()) continue;
-                    const QString raw = m.captured(1);
-                    if (raw.isEmpty()) { row[c] = QVariant(); continue; }
-                    if (t.columns.at(c).type == DType::Str) row[c] = raw;
-                    else row[c] = clampInt(raw.toLongLong(), t.columns.at(c).type);
-                }
-                t.rows.append(row);
-            }
-            auto& store = tableStore();
-            store[key] = t;
+            tableStore()[key] = std::move(t);
             out = QVariant::fromValue<qint64>(1);
             return true;
         });

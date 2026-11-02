@@ -42,10 +42,13 @@
 #include "extension_registry.h"
 #include "expression_ast.h"
 #include "variable_storage.h"
+#include "GameData/era_binary_data.h"
 #include "../GameData/file_system_io.h"
 
-namespace forkxml { void registerXmlExtensions(ExtensionRegistry& ext); }
-namespace forkdt  { void registerDataTableExtensions(ExtensionRegistry& ext); }
+namespace forkxml { void registerXmlExtensions(ExtensionRegistry& ext);
+                     bool restoreDocument(const QString& id, const QString& outerXml); }
+namespace forkdt  { void registerDataTableExtensions(ExtensionRegistry& ext);
+                     bool restoreTable(const QString& key, const QString& schemaXml, const QString& dataXml); }
 namespace forkem  { void registerEmExtensions(ExtensionRegistry& ext); }
 
 // ===========================================================================
@@ -264,6 +267,46 @@ void registerEnumFamily(ExtensionRegistry& ext, const QString& base,
 // ---------------------------------------------------------------------------
 // 注册入口（只由 ExtensionRegistry 构造函数调用）
 // ---------------------------------------------------------------------------
+// ===========================================================================
+// 读档：EM 私家版存档扩展段 -> 运行期 store
+//
+// C# `VariableData.SaveEMDataToStreamBinary` 把 DataStringMaps / DataXmlDocument /
+// DataDataTables 三本字典按 [tag][key][payload] 写在变量表之后。本移植那三本
+// 字典的实现就是上面的 mapStore、forkxml 的 docStore、forkdt 的 tableStore ——
+// 所以读档就是按键写回去，不需要再做一次格式翻译。
+//
+// 与写侧的关系：写侧（EraBinaryData::encode）仍然只写 1809 的变量表、不产出这段
+// 扩展段，**本函数不会改变写出去的东西**。也就是说：从 EM 旧档读进来的 MAP/XML/DT
+// 在本次会话里可用，但再存档不会写回，下次读这份新档时它们仍是空的。
+// 这是写侧格式未变（用户约束）的直接后果，不是本函数可以掩盖的。
+// ===========================================================================
+namespace forksave {
+
+bool restoreEmExtensions(const QList<EraBinaryData::Extension>& extensions)
+{
+    bool all = true;
+    for (const EraBinaryData::Extension& e : extensions) {
+        switch (e.emTag()) {
+        case EraSave1808::EmTag::Map: {
+            OrderedMap m;                     // 顺序即存档顺序（C# Dictionary 的实际表现）
+            for (const auto& kv : e.pairs) m.set(kv.first, kv.second);
+            mapStore().insert(e.key, m);
+            break;
+        }
+        case EraSave1808::EmTag::Xml:
+            all = !e.strings.isEmpty() && forkxml::restoreDocument(e.key, e.strings.first()) && all;
+            break;
+        case EraSave1808::EmTag::DataTable:
+            all = e.strings.size() >= 2
+                  && forkdt::restoreTable(e.key, e.strings.at(0), e.strings.at(1)) && all;
+            break;
+        }
+    }
+    return all;
+}
+
+} // namespace forksave
+
 void registerForkExtensions(ExtensionRegistry& ext)
 {
     // ---------------- MAP_* （12 条，Creator.cs:265-278） ----------------

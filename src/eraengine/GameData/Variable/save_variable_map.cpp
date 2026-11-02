@@ -77,6 +77,13 @@ const Entry* Map::findByName(const QString& saveName) const
     return it == m_byName.constEnd() ? nullptr : &m_entries.at(it.value());
 }
 
+const Entry* Map::findLegacyName(const QString& saveName) const
+{
+    // 只按裸名比：1808 的私有条目名没有段身份，建表时已剥掉。
+    const auto it = m_byLegacyName.constFind(saveName.toUpper());
+    return it == m_byLegacyName.constEnd() ? nullptr : &m_entries.at(it.value());
+}
+
 const Entry* Map::findByKey(const eravar::VariableKey& key) const
 {
     const auto it = m_byKey.constFind(key.packed());
@@ -138,6 +145,17 @@ void Map::finalize()
     m_byKey.clear();
     for (auto it = byKey.constBegin(); it != byKey.constEnd(); ++it)
         m_byKey.insert(it.key(), inverse.at(it.value()));
+    // 1808 兼容读的裸名索引：只能**建成后**按排序顺序扫一遍（先到先得），
+    // 不能复用 append() 期的插入顺序 —— 那受 QHash 遍历序影响。
+    m_byLegacyName.clear();
+    for (int i = 0; i < n; ++i) {
+        const Entry& e = m_entries.at(i);
+        if (!e.key.isPrivate()) continue;   // 非私有行的 name 本来就是裸名，精确查已覆盖
+        QString scopeText, bareName;
+        eravar::splitPrivateStorageKey(e.name, scopeText, bareName);
+        if (bareName.isEmpty()) continue;
+        if (!m_byLegacyName.contains(bareName)) m_byLegacyName.insert(bareName, i);
+    }
 }
 
 Map Map::build(const VariableConfig& config, const VariableTable* table, EraBinaryData::FileType type)

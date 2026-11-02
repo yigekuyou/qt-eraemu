@@ -2830,11 +2830,8 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         return true;
     }
     case BuiltinOp::FindChara:
-    case BuiltinOp::FindCharaLast:
-    case BuiltinOp::FindCharaData:
-    case BuiltinOp::FindCharaDataLast: {
-        // FINDCHARA <角色变量>, <式>{, <開始>, <終了>}（FINDLASTCHARA 从末尾找；
-        // FIND_CHARADATA 系检索用户 CHARADATA 变量，检索方式相同）
+    case BuiltinOp::FindCharaLast: {
+        // FINDCHARA <角色变量>, <式>{, <開始>, <終了>}（FINDLASTCHARA 从末尾找）
         const VariableNode* var = argVar(node, 0);
         if (!var || !storage) { out = QVariant::fromValue<qint64>(-1); return true; }
         const QString varName = var->name();
@@ -2843,7 +2840,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         qint64 element = 0;
         if (!var->indices().isEmpty())
             element = evaluateNode(*var->indices().first(), storage, gameBaseData, scope).toLongLong();
-        const bool last = (op == BuiltinOp::FindCharaLast || op == BuiltinOp::FindCharaDataLast);
+        const bool last = (op == BuiltinOp::FindCharaLast);
         const int count = charaCount(storage);
         // C#：開始缺省 0、終了缺省 CHARANUM（FINDCHARA(V, X) 是合法的省略形式）
         const int start = qBound(0,
@@ -2868,9 +2865,100 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         out = QVariant::fromValue<qint64>(-1);
         return true;
     }
+    // ---------------- 角色数据存档（chara_*.dat）----------------
+    //
+    // 权威语义：C# `FindFilesMethod`（Creator.Method.cs:2488）与
+    // `CheckdataStrMethod`（Creator.Method.cs:2465），本仓库的逐句抄本在
+    // test/data/functions/FIND_CHARADATA.md、CHKCHARADATA.md。
+    //
+    // 这两个名字此前被并进 FINDCHARA 分支，按「检索用户 CHARADATA **变量**」实现：
+    //   · FIND_CHARADATA 取 argVar(0)，而脚本传的是字符串式（eraFL 的
+    //     `FIND_CHARADATA(TOSTR(LOCAL))`）→ 恒 -1；IF 里 -1 为真，于是自定角色一览
+    //     把全部 1000 个空槽位都当成「已有存档」，且 RESULTS 从没被填过，
+    //     20 行按钮全打印同一份残留值（eraFL 实际显示成一片「眼鏡」）。
+    //   · CHKCHARADATA 原来判「是不是已注册的 CHARADATA 变量名」→ 恒 0。
+    // 二者都是**文件**操作，与角色变量无关。
+    case BuiltinOp::FindCharaData: {
+        // FIND_CHARADATA <pattern = "*">：枚举角色数据目录下 `chara_<pattern>.dat`，
+        // 把**去掉 chara_ 前缀与 .dat 后缀**的名字写进 RESULTS:0..（C# 用保存名，
+        // 不是完整路径），返回命中个数（超出 RESULTS 长度的部分只截断数组，计数照旧）。
+        // C# `FindFilesMethod` 没有「从末尾找」的版本（FINDLAST_CHARADATA 在
+        // BuiltInFunctionCode 里不存在），所以这里只有这一个枚举值：
+        // 不保留一个注册不到任何名字的 BuiltinOp::FindCharaDataLast。
+        const QString pattern =
+            (node.arguments().isEmpty() || node.isArgOmitted(0)) ? QStringLiteral("*") : S(0);
+        QStringList names;
+        if (!m_characterDirectory.isEmpty()) {
+            const QDir dir(m_characterDirectory);
+            const QFileInfoList files = dir.entryInfoList(
+                QStringList{QStringLiteral("chara_") + pattern + QStringLiteral(".dat")},
+                QDir::Files, QDir::Name);
+            for (const QFileInfo& file : files) {
+                // completeBaseName: `chara_0.dat` -> `chara_0`；C# GetDatFiles 同样要求
+                // 扩展名是 .dat 且剥掉前缀后非空，否则跳过。
+                const QString base = file.completeBaseName();
+                if (!base.startsWith(QLatin1String("chara_"), Qt::CaseInsensitive)) continue;
+                const QString name = base.mid(6);
+                if (name.isEmpty()) continue;
+                names.append(name);
+            }
+        }
+        if (storage) {
+            int cap = storage->arraySize(QStringLiteral("RESULTS"), eravar::kGlobalScope);
+            if (cap <= 0) cap = names.size();
+            const int written = qMin(names.size(), cap);
+            for (int i = 0; i < written; ++i)
+                storage->setGlobalStr1D(QStringLiteral("RESULTS"), i, names.at(i), eravar::kGlobalScope);
+        }
+        out = QVariant::fromValue<qint64>(names.size());
+        return true;
+    }
     case BuiltinOp::ChkCharaData: {
-        // CHKCHARADATA <变量名> -> 是否为已登记的角色数据变量
-        out = QVariant::fromValue<qint64>(storage && storage->isCharaDataVariable(S(0)) ? 1 : 0);
+        // CHKCHARADATA <文件名>：检查该角色数据存档是否可读。
+        //   RESULT / 返回值 = 状态：0 可读 / 1 不存在 / 2 游戏代码不同 / 3 版本不同 / 4 数据损坏
+        //   RESULTS:0      = 存档写入时保存的注释串；不存在时 "----"；其余为错误说明
+        // 与 CHKDATA 的差别：参数是文件名（字符串）而不是存档编号，也不写 RESULT:1。
+        const QString path = QDir::cleanPath(characterDataPath(S(0)));
+        qint64 state = 1;
+        QString message = QStringLiteral("----");
+        const auto found = m_characterSnapshots.constFind(path);
+        if (found != m_characterSnapshots.constEnd()) {
+            if (gameBaseData && found->uniqueCode != 0
+                && found->uniqueCode != gameBaseData->scriptUniqueCode()) {
+                state = 2;
+                message = QStringLiteral("游戏不同的存档");
+            } else if (gameBaseData && !gameBaseData->acceptsSave(found->uniqueCode, found->scriptVersion)) {
+                state = 3;
+                message = QStringLiteral("存档版本不同");
+            } else {
+                state = 0;
+                message = found->description;
+            }
+        } else if (QFile::exists(path)) {
+            // 文件在、但没进快照 = 解码失败（能解码的档在 reloadCharacterSnapshots
+            // 里已经收进来了；1808 容器现在也能解码）。区分两种失败原因 ——
+            // 这正是 C# 的 State 3 与 4：
+            //   · 头部 magic 命中但容器版本不是 1808/1809 -> 3（不认识的版本）；
+            //   · 其余（字节损坏 / 不是存档文件 / 1808 但内容截断）-> 4。
+            // 读满整个 16 字节固定头：headerVersion() 与 decode() 共用同一份头部
+            // 读法（EraSave1808::readHeader），少读一个字节它就只能答「不知道」。
+            quint32 version = 0;
+            if (QFile file(path); file.open(QIODevice::ReadOnly))
+                version = EraBinaryData::headerVersion(file.read(16));
+            if (version != 0 && version != EraBinaryData::Version
+                && version != EraBinaryData::LegacyVersion1808) {
+                state = 3;
+                message = QStringLiteral("存档版本不同");
+            } else {
+                state = 4;
+                message = QStringLiteral("存档数据损坏");
+            }
+        }
+        if (storage) {
+            storage->setSystemVariable(QStringLiteral("RESULT"), 0, state);
+            storage->setGlobalStr1D(QStringLiteral("RESULTS"), 0, message, eravar::kGlobalScope);
+        }
+        out = QVariant::fromValue<qint64>(state);
         return true;
     }
     case BuiltinOp::SwapChara: {
@@ -3465,4 +3553,10 @@ QString ExpressionEvaluator::characterFilePath(const QString& name) const {
     const QString directory=m_characterDirectory;
     QDir().mkpath(directory);
     return GamePaths::join(directory,QStringLiteral("chara_")+name+QStringLiteral(".dat"));
+}
+
+// 与 characterFilePath 同名同布局，但**不建目录**：CHKCHARADATA 只做只读检查，
+// 不该因为「查一个不存在的存档」就在磁盘上造出 dat/。
+QString ExpressionEvaluator::characterDataPath(const QString& name) const {
+    return GamePaths::join(m_characterDirectory,QStringLiteral("chara_")+name+QStringLiteral(".dat"));
 }

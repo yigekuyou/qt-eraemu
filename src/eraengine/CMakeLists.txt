@@ -61,6 +61,8 @@ Content/erb_preprocessor.h
 
 GameData/era_binary_data.cpp
 GameData/era_binary_data.h
+GameData/era_save_1808.cpp
+GameData/era_save_1808.h
 GameData/game_paths.cpp
 GameData/game_paths.h
 GameData/file_system_io.cpp

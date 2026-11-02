@@ -1,4 +1,5 @@
 #include "era_binary_data.h"
+#include "era_save_1808.h"
 #include <QtEndian>
 #include <limits>
 #include <stdexcept>
@@ -6,8 +7,10 @@
 
 namespace EraBinaryData {
 namespace {
-constexpr quint64 Magic = Q_UINT64_C(0x0a1a0a0d41524589);
-constexpr quint64 ZipMagic = Q_UINT64_C(0x0a50495a41524589);
+// 头 magic 的**唯一定义**在 era_save_1808.h（1808/1809 共用）；这里只取别名，
+// 让写侧读起来仍是「本格式的 magic」，不出现第二份字面量。
+constexpr quint64 Magic = EraSave1808::HeaderMagic;
+constexpr quint64 ZipMagic = EraSave1808::ZipHeaderMagic;
 constexpr qsizetype MaxPayload = 256 * 1024 * 1024;
 constexpr quint8 End = 0xff, Row = 0xe0, Plane = 0xe1;
 constexpr quint8 Zero = 0xf0, ZeroRow = 0xf1, ZeroPlane = 0xf2;
@@ -209,18 +212,38 @@ bool encode(const Document& d, QByteArray& bytes, QString* error, bool gzip) {
         return true;
     } catch (const std::exception& e) { if (error) *error = QString::fromUtf8(e.what()); return false; }
 }
+// 头部版本探针（见 era_binary_data.h）：magic 不命中 -> 0，否则返回版本字段。
+// 字节规则与 decode() 完全同一份（EraSave1808::readHeader），探针只做「读 16
+// 字节的头」，不校验版本、不解析正文 —— 它绝不改变 decode() 的判废策略。
+quint32 headerVersion(const QByteArray& bytes) {
+    qsizetype pos = 0;
+    EraSave1808::Header header;
+    if (!EraSave1808::readHeader(bytes, pos, header) || !header.magicKnown()) return 0;
+    return header.version;
+}
+
 bool decode(const QByteArray& bytes, Document& document, QString* error) {
     try {
         QByteArray decodedBytes = bytes;
-        Reader r{decodedBytes};
-        const quint64 magic = r.fixed<quint64>();
-        if (magic != Magic && magic != ZipMagic) fail("Unsupported save format");
-        if (const quint32 version = r.fixed<quint32>(); version != Version) failOldVersion(version);
+        // 固定头（magic / 容器版本 / 扩展计数）走唯一的读法，见 era_save_1808.h。
+        qsizetype pos = 0;
+        EraSave1808::Header header;
+        if (!EraSave1808::readHeader(decodedBytes, pos, header)) fail("Truncated stream");
+        if (!header.magicKnown()) fail("Unsupported save format");
+        // 只有两个版本能读：当前版本与 1808（见 era_binary_data.h）。主体编码
+        // 逐字节相同，差别只在私有 savedata 条目的名字（1808 = 裸名），那部分
+        // 由读档映射层按 containerVersion 处理，解码器本身不分叉。
+        const quint32 version = header.version;
+        if (version != Version && version != LegacyVersion1808) failOldVersion(version);
         // 头部保留的扩展计数字段：本格式没有扩展段（写侧恒 0）。非 0 = 不是本程序
-        // 写出的档；不实现「跳过 N 个 u32」——旧档一律判废，复杂度回数据。
-        if (r.fixed<quint32>() != 0) fail("Unsupported save format");
-        if (magic == ZipMagic) decodedBytes = decodedBytes.left(r.pos) + gzipPayload(decodedBytes.mid(r.pos), false);
-        Document d; quint8 type = r.byte(); if (type > 3) fail("Invalid file type");
+        // 写出的档；不实现「跳过 N 个 u32」——认不出的档一律判废，复杂度回数据。
+        if (header.extensionCount != 0) fail("Unsupported save format");
+        Reader r{decodedBytes};
+        r.pos = pos;
+        if (header.gzipped()) decodedBytes = decodedBytes.left(r.pos) + gzipPayload(decodedBytes.mid(r.pos), false);
+        Document d; quint8 type = r.byte();
+        if (!EraSave1808::isKnownFileType(type)) fail("Invalid file type");
+        d.containerVersion = version;
         d.type = FileType(type); d.uniqueCode = r.fixed<qint64>(); d.scriptVersion = r.fixed<qint64>(); d.description = r.string();
         if (d.type == FileType::Normal || d.type == FileType::Character) {
             qint64 n = r.fixed<qint64>();
@@ -241,10 +264,33 @@ bool decode(const QByteArray& bytes, Document& document, QString* error) {
             if (d.type == FileType::Character) fail("Variables after character list");
             d.variables.append(r.variable(tag));
         }
-        // EM writes a second EOF for its optional extension segment.
-        // Map/XML/DT payloads are not modelled yet; reject them atomically.
-        if((d.type==FileType::Normal || d.type==FileType::Global) && r.pos<decodedBytes.size()) {
-            if(r.byte()!=End) fail("Unsupported EM extension variables");
+        // EM 私家版的存档扩展段（C# `VariableData.SaveEMDataToStreamBinary`）：
+        // 变量表之后再跟一段 [tag][key][payload]，tag = Map(0x20) / Xml(0x21) /
+        // DT(0x22)，形状见 era_save_1808.h。这些值在运行期有**按名字存放的对象**
+        // （MAP_* / XML_* / DT_* 族），所以如实读进 Document::extensions，由读档侧
+        // 写回对应 store；解码器本身不碰运行期状态。
+        // 没有扩展段的档（C# 原生 / 本移植）这里第一个字节就是 EOF。
+        if ((d.type == FileType::Normal || d.type == FileType::Global) && r.pos < decodedBytes.size()) {
+            for (;;) {
+                const quint8 raw = r.byte();
+                if (raw == EraSave1808::Eof) break;
+                if (!EraSave1808::isEmTag(raw)) fail("Unsupported EM extension variables");
+                const auto tag = EraSave1808::EmTag(raw);
+                Extension e; e.tag = raw; e.key = r.string();
+                if (tag == EraSave1808::EmTag::Map) {   // int32 条数 + (key, value)*
+                    const qint32 pairs = r.fixed<qint32>();
+                    if (pairs < 0 || qsizetype(pairs) > decodedBytes.size() - r.pos)
+                        fail("Invalid map size");
+                    e.pairs.reserve(pairs);
+                    for (qint32 i = 0; i < pairs; ++i) {
+                        const QString k = r.string();
+                        e.pairs.append({k, r.string()});
+                    }
+                } else {
+                    for (int i = 0; i < EraSave1808::emPayloadStringCount(tag); ++i) e.strings.append(r.string());
+                }
+                d.extensions.append(std::move(e));
+            }
         }
         if (r.pos != decodedBytes.size()) fail("Trailing save bytes");
         document = std::move(d); return true;
@@ -253,7 +299,10 @@ bool decode(const QByteArray& bytes, Document& document, QString* error) {
 namespace {
 // 文本起始标记由版本常量派生（**唯一副本**）：不再出现第二处 "1808"。
 const QString Fin = QStringLiteral("__FINISHED"), Sep = QStringLiteral("__EMU_SEPARATOR__"),
-              Start = QStringLiteral("__EMUERA_") + QString::number(Version) + QStringLiteral("_STRAT__");
+              Start = QStringLiteral("__EMUERA_") + QString::number(Version) + QStringLiteral("_STRAT__"),
+              // 唯一被接受的旧起始标记（1808）：正文布局与当前版本相同，只差标记里的数字
+              // 与私有条目的裸名（后者由读档映射层处理）。
+              LegacyStart = QStringLiteral("__EMUERA_") + QString::number(LegacyVersion1808) + QStringLiteral("_STRAT__");
 QStringList names(const char* s) { return QString::fromLatin1(s).split(' ',Qt::SkipEmptyParts); }
 QStringList baseInts(bool chara) {
     if (chara) return names("BASE MAXBASE ABL TALENT EXP MARK PALAM SOURCE EX CFLAG JUEL RELATION EQUIP TEQUIP STAIN GOTJUEL NOWEX");
@@ -415,9 +464,9 @@ bool decodeText(const QByteArray& bytes,const Document& schema,Document& documen
             r.baseRead(d.variables,false);
         }
         const QString marker = r.take();
-        if (marker != Start) {
-            // 旧文本档的标记里带着它自己的版本号（__EMUERA_1808_STRAT__）：取得到
-            // 就按「版本不兼容」报（要求删除旧档），取不到才退回原有的容器错误。
+        if (marker != Start && marker != LegacyStart) {
+            // 只认「当前版本」与 1808 两个标记（见 era_binary_data.h）。其它标记
+            // 若能解析出版本号就按版本不兼容报（要求删除旧档），否则退回容器错误。
             bool versionOk = false;
             quint32 actual = 0;
             if (marker.startsWith(QLatin1String("__EMUERA_")) && marker.endsWith(QLatin1String("_STRAT__")))
@@ -425,6 +474,7 @@ bool decodeText(const QByteArray& bytes,const Document& schema,Document& documen
             if (versionOk) failOldVersion(actual);
             fail("Unsupported text save version");
         }
+        d.containerVersion = marker == LegacyStart ? LegacyVersion1808 : Version;
         if(d.type==FileType::Global)r.sectionsRead(d.variables,false,true);
         else { for(auto& c:d.characters)r.sectionsRead(c.builtins,true);r.sectionsRead(d.variables,false); }
         if(r.pos!=r.lines.size())fail("Trailing text save lines");

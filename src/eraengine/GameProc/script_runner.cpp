@@ -155,12 +155,18 @@ ExecState ScriptRunner::runSlice(int instructionBudget, int timeBudgetMs) {
     m_running = true;
     m_printed = false;
     if (!m_continuingSlice) m_steps = 0;
+    // 非正预算表示本周期不执行任何指令；调用方可在下一次调度时提供预算。
+    if (instructionBudget <= 0 || timeBudgetMs <= 0) {
+        m_continuingSlice = true;
+        m_running = false;
+        return m_state->getExecState();
+    }
     QElapsedTimer elapsed;
     elapsed.start();
     // 打印只标记本周期有输出；不能把每条 PRINT 当作一次执行暂停，
     // 否则大量菜单文本会把泵浦速度降到一条指令/帧。
-    for (int i = 0; i < qMax(1, instructionBudget); ++i) {
-        if (!stepOnce() || elapsed.elapsed() >= qMax(1, timeBudgetMs)) break;
+    for (int i = 0; i < instructionBudget; ++i) {
+        if (!stepOnce() || elapsed.elapsed() >= timeBudgetMs) break;
     }
     m_continuingSlice = m_state->isRunning();
     m_running = false;

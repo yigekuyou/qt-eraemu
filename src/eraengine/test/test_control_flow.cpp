@@ -638,6 +638,42 @@ static void scriptPathFunctions() {
 
 
 
+static void nonPositiveSliceBudgetsDoNotExecute() {
+    const auto checkBudget = [](int instructionBudget, int timeBudgetMs, const QString& name) {
+        VariableStorage storage;
+        ProcessState state;
+        EraParseTable table(&state);
+        ExecutionEngine engine(&storage, nullptr);
+        ExpressionEvaluator evaluator;
+        engine.setParseTable(&table);
+        engine.setExpressionEvaluator(&evaluator);
+        table.setExpressionEvaluator(&evaluator);
+        table.setVariableStorage(&storage);
+        ScriptRunner runner(&table, &engine, &state, &storage);
+        runner.setExpressionEvaluator(&evaluator);
+        const auto built = table.buildScriptAst("budget", {"@MAIN", "CHECK = 1", "RETURN"},
+                                                "budget.ERB");
+        table.loadScript("budget", built);
+        table.markLoadComplete();
+        table.setEntryPoint("MAIN");
+        int executed = 0;
+        QObject::connect(&runner, &ScriptRunner::instructionExecuted,
+                         [&executed](const QString&, int) { ++executed; });
+        const ExecState result = runner.runSlice(instructionBudget, timeBudgetMs);
+        if (result != ExecState::Continue || executed != 0
+            || storage.getGlobalInt1DInCurrentFrame("CHECK", 0) != 0) {
+            qCritical() << name << "must return without executing" << "state" << int(result)
+                        << "executed" << executed;
+            ++failures;
+        } else {
+            qInfo() << "PASS" << name;
+        }
+    };
+    checkBudget(0, 100, "zero instruction budget");
+    checkBudget(-1, 100, "negative instruction budget");
+    checkBudget(10, 0, "zero time budget");
+    checkBudget(10, -1, "negative time budget");
+}
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
@@ -647,6 +683,7 @@ int main(int argc, char** argv) {
     constArrayIntrospection();
     callStackReportsRealFrames();
     inputsSecondArgumentIsMouseFlag();
+    nonPositiveSliceBudgetsDoNotExecute();
     globalConstShadowedByPrivate();
     emExtensionFunctions();
     scriptPathFunctions();

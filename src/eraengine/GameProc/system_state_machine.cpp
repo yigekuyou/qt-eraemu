@@ -180,6 +180,7 @@ void SystemStateMachine::initialize() {
 
         {SystemStateCode::AutoSave_CallSaveInfo,     [this] { endAutoSaveCallSaveInfo(); }},
         {SystemStateCode::AutoSave_CallUniqueAutosave, [this] { endAutoSave(); }},
+        {SystemStateCode::AutoSave_Skipped,          [this] { endAutoSaveCallSaveInfo(); }},
 
         {SystemStateCode::LoadData_DataLoaded,       [this] { beginDataLoaded(); }},
         {SystemStateCode::LoadData_CallSystemLoad,   [this] { endSystemLoad(); }},

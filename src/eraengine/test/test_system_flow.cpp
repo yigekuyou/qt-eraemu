@@ -118,6 +118,11 @@ int main(int argc, char* argv[]) {
     table.markLoadComplete();
     machine.initialize();
 
+    // AutoSave_Skipped is a reachable system state when autosave is disabled;
+    // it must still have a handler so the shop flow cannot enter an error state.
+    check(machine.hasHandler(SystemStateCode::AutoSave_Skipped),
+          "可达状态 AutoSave_Skipped 已注册处理器");
+
     qDebug() << "\n1) 从 Title_Begin 起步 → 调用 @SYSTEM_TITLE → 等待输入";
     state.setSystemState(SystemStateCode::Title_Begin);
     ExecState st = machine.run();

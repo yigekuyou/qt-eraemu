@@ -242,8 +242,19 @@ int main(int argc, char* argv[]) {
 
         // host：捕获「无效的值」提示
         QStringList temporaries;
+        ConsoleBackend console;
+        int inputNotifications = 0;
+        QObject::connect(&console, &ConsoleBackend::inputRequested,
+                         [&inputNotifications](const QString&) { ++inputNotifications; });
         SystemHost host;
         host.printTemporaryLine = [&temporaries](const QString& t) { temporaries.append(t); };
+        // 旧 wiring 同时从 host.waitInput 和 inputKindRequested 通知控制台，
+        // 同一个系统等待会被 UI 看成两次请求。
+        host.waitInput = [&console]() { console.notifyInputRequested(QStringLiteral("INPUT")); };
+        QObject::connect(&machine, &SystemStateMachine::inputKindRequested,
+                         [&console](const QString& kind, const QVariant& def) {
+            console.notifyInputRequested(kind, def);
+        });
         machine.setHost(host);
 
         // 只有 EVENTFIRST / SHOW_SHOP（没有 @SYSTEM_TITLE → 走标准标题画面）
@@ -261,6 +272,7 @@ int main(int argc, char* argv[]) {
         ExecState st = machine.run();
         check(st == ExecState::WaitSystemInput, "标准标题画面挂起（WaitSystemInput）");
         check(state.getExecState() == ExecState::WaitSystemInput, "中心状态 = WaitSystemInput");
+        check(inputNotifications == 1, "一个系统等待只通知控制台一次");
         check(state.getSystemState() == SystemStateCode::Openning, "状态 = Openning");
 
         // 非法值 → 重画标题，仍等待输入

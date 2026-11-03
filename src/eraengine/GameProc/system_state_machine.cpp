@@ -290,7 +290,6 @@ void SystemStateMachine::setWaitInput() {
         m_inputDeliveredImmediately = true;
         return;                       // 不请求 UI 输入、不挂起
     }
-    if (m_host.waitInput) m_host.waitInput();
     emit inputRequested(m_state->getSystemState());
     if (m_state->flowInput()) {
         // 缺省值随请求交给 UI：空回车交缺省（对齐 InputRequest.HasDefValue）

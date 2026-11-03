@@ -90,8 +90,10 @@ ScriptRunner::ScriptRunner(EraParseTable* table,
         // **唯一副本**：LOADDATA 指令（executeLine）与系统菜单读档（LOADGAME）都经
         // loadSaveSnapshot -> gameStateLoaded 走到这里，调用点不再各清一遍。
         connect(m_engine, &ExecutionEngine::gameStateLoaded, this, [this] {
-            m_loops.clear(); m_callContexts.clear(); m_functionLocals.clear();
-            m_eventChain.active=false; m_lastScopeKey.clear(); m_currentScopeId = eravar::kGlobalScope;
+            m_loops.clear();
+            unwindCallContexts();
+            m_functionLocals.clear();
+            m_eventChain.active=false;
         });
         connect(m_engine, &ExecutionEngine::consolePrint, this, [this] { m_printed = true; });
         connect(m_engine, &ExecutionEngine::consolePrintDefaultColor, this, [this] { m_printed = true; });
@@ -100,10 +102,8 @@ ScriptRunner::ScriptRunner(EraParseTable* table,
         connect(m_engine, &ExecutionEngine::consolePrintTemplateBuffered, this, [this] { m_printed = true; });
     }
     if (m_table) connect(m_table, &EraParseTable::entryPointReached, this, [this](const QString&) {
-        while (!m_callContexts.isEmpty())
-            m_storage->setLocalContext(m_callContexts.takeLast().locals);
+        unwindCallContexts();
         m_loops.clear();
-        m_lastScopeKey.clear(); m_currentScopeId = eravar::kGlobalScope;   // 上下文被恢复 -> 强制下一步重算私有作用域
         m_lastReturnValue = QVariant::fromValue<qint64>(0);
     });
 }
@@ -190,12 +190,27 @@ void ScriptRunner::onSystemStateChanged(SystemStateCode state) {
     // 系统状态变化由控制器决定是否恢复；此处保留挂钩。
 }
 
+bool ScriptRunner::restoreLastCallContext() {
+    if (m_callContexts.isEmpty()) return false;
+    const CallContext context = m_callContexts.takeLast();
+    if (context.dynamicScope)
+        m_storage->leaveDynamicPrivateScope(context.scope);
+    m_storage->setLocalContext(context.locals);
+    m_lastScopeKey.clear();
+    m_currentScopeId = eravar::kGlobalScope;
+    return true;
+}
+
+void ScriptRunner::unwindCallContexts() {
+    while (restoreLastCallContext()) {}
+}
+
 void ScriptRunner::clearForReload() {
     onHaltRequested();
     m_eventChain = {};
     m_loops.clear();
+    unwindCallContexts();
     m_functionLocals.clear();
-    m_callContexts.clear();
     m_lastScopeKey.clear(); m_currentScopeId = eravar::kGlobalScope;
     m_waitKind.clear();
     m_waitDefault = {};
@@ -2193,7 +2208,7 @@ bool ScriptRunner::advanceEventChain()
     if (!m_table->callLabelAt(ref.script, ref.line,
                               m_eventChain.returnScript, m_eventChain.returnLine)) {
         m_eventChain.active = false;
-        if (!m_callContexts.isEmpty()) m_storage->setLocalContext(m_callContexts.takeLast().locals);
+        restoreLastCallContext();
         return false;
     }
     return true;
@@ -2375,7 +2390,7 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
         entered = m_table->callLabel(label);
     }
     if (!entered) {
-        if (!m_callContexts.isEmpty()) m_storage->setLocalContext(m_callContexts.takeLast().locals);
+        restoreLastCallContext();
         if (returnLine >= 0) {
             // TRY*LIST 候选（前面已确认 hasLabel，正常不会走到）：
             // 不能走 tryFail 的 advance() —— 那会顺序落入 FUNC 条目；回到 ENDFUNC 之后
@@ -2959,7 +2974,7 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
 
     // 以 savedPc 为返回地址压帧并进入函数体
     if (!m_table->callLabelWithReturn(info->name, savedPc)) {
-        m_storage->setLocalContext(m_callContexts.takeLast().locals);
+        restoreLastCallContext();
         return false;
     }
 
@@ -2979,7 +2994,10 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
     m_loops.resize(savedLoops);
     // 恢复别名快照（正常 RETURN 已弹出一层；这里兜底）
     while (m_callContexts.size() > savedContextDepth) {
-        m_storage->setLocalContext(m_callContexts.takeLast().locals);
+        const CallContext context = m_callContexts.takeLast();
+        if (context.dynamicScope)
+            m_storage->leaveDynamicPrivateScope(context.scope);
+        m_storage->setLocalContext(context.locals);
     }
 
     const bool completed = (m_table->depth() == savedDepth);

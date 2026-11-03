@@ -671,6 +671,41 @@ int main(int argc, char* argv[]) {
                   .arg(vars.getGlobalInt1DInCurrentFrame("KEEP_AT_END", 0)));
     }
 
+    // ---- 非正常退出也必须回收 DYNAMIC 调用帧快照 ----
+    // THROW 会停止执行而不经过 RETURN；随后重载/读档会清理调用栈。
+    // 若清理只丢弃 m_callContexts，动态槽会把被调帧的值泄漏到下一轮。
+    {
+        VariableStorage vars;
+        ProcessState ps;
+        EraParseTable pt(&ps);
+        ExecutionEngine ex(&vars, nullptr);
+        ExpressionEvaluator ev;
+        ex.setParseTable(&pt); ex.setExpressionEvaluator(&ev);
+        pt.setVariableStorage(&vars); pt.setExpressionEvaluator(&ev);
+        ScriptRunner run(&pt, &ex, &ps, &vars);
+        run.setExpressionEvaluator(&ev); run.setStepLimit(1000);
+        const QStringList program = {
+            QStringLiteral("@MAIN"),
+            QStringLiteral("CALL FAIL_DYNAMIC"),
+            QStringLiteral("RETURN"),
+            QStringLiteral("@FAIL_DYNAMIC"),
+            QStringLiteral("#DIM DYNAMIC LEAK"),
+            QStringLiteral("LEAK = 9"),
+            QStringLiteral("THROW \"abort\"")
+        };
+        check(pt.loadScript("dynamic-unwind", buildLines(pt, program)),
+              "load DYNAMIC unwind script");
+        pt.markLoadComplete();
+        pt.setEntryPoint("MAIN");
+        check(run.runToCompletion() == ExecState::Error,
+              "THROW leaves an unfinished dynamic call frame");
+        check(vars.getGlobalInt1DInCurrentFrame(QStringLiteral("LEAK"), 0) == 9,
+              "unfinished frame has modified DYNAMIC value before cleanup");
+        run.clearForReload();
+        check(vars.getGlobalInt1DInCurrentFrame(QStringLiteral("LEAK"), 0) == 0,
+              "clearForReload restores/removes unfinished DYNAMIC frame");
+    }
+
     qDebug() << "\n================================";
     if (g_failures == 0) {
         qDebug() << "[SUCCESS] user function tests passed";

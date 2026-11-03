@@ -159,6 +159,8 @@ private:
     // 报一条**具体**错误：推进 m_errorEpoch，让 stepOnce 不再补发泛化的
     // "execution error"（一次失败只留一条有用消息）。
     void reportError(const QString& message);
+    void unwindCallContexts();
+    bool restoreLastCallContext();
     bool returnFromCall();
     // scopeKey = 被调**段身份原文**（eravar::segmentKeyText(script, labelLine)，
     // 空串 = 广域）。私有名字表按这份原文查（大小写敏感）；存储用的 ScopeId 在

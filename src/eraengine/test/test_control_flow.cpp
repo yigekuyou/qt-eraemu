@@ -772,6 +772,15 @@ int main(int argc, char** argv) {
     run("FOR expression index", {"B = 2", "FOR A:B, 0, 3", "CHECK += A:2 + 1", "NEXT"}, 6);
     run("FOR descending/empty/zero step", {"FOR A, 3, 0, -1", "CHECK += A", "NEXT", "FOR A, 1, 1", "CHECK = 999", "NEXT",
         "FOR A, 0, 9, 0", "CHECK = 999", "NEXT", "WHILE 0", "CHECK = 999", "WEND"}, 6);
+    run("FOR overflow terminates instead of wrapping", {
+        "FOR A, 9223372036854775806, 9223372036854775807, 2",
+        "CHECK += 1", "NEXT", "CHECK += 10"}, 11);
+    run("FOR BREAK saturates at INT64_MAX", {
+        "FOR A, 9223372036854775806, 9223372036854775807, 2",
+        "BREAK", "CHECK = A"}, 9223372036854775807LL);
+    run("FOR INT64_MIN step preserves representable sum", {
+        "FOR A, 9223372036854775807, 0, -9223372036854775807 - 1",
+        "CHECK += (A == 9223372036854775807)", "NEXT"}, 1);
     // 调用族：以前只实现了 CALL，CALLFORM/TRYCALL/TRYCALLFORM 全被静默跳过
     // （eraTW `CALLFORM CUSTOM_%ARGS%_MENU(ARG)` 不执行 -> 菜单空白）。
     run("CALLFORM 格式化标签", {

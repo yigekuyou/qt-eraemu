@@ -50,6 +50,20 @@ QVariant evaluateLoadedOperand(ExpressionEvaluator& evaluator, const Operand& op
 // 实测（最小脚本 `TINPUT 300,1234,0,""`）：修复前 RESULT=0，应为 1234。
 // C# 没有这个问题：TINPUT 的参数是 SpTInputsArgument 的具名字段 Time/Def/Disp/Timeout。
 // 这里按位置取参前先把「纯逗号」操作数剔除。
+qint64 advanceLoopValue(qint64 value, qint64 step) {
+    if (step > 0 && value > std::numeric_limits<qint64>::max() - step)
+        return std::numeric_limits<qint64>::max();
+    if (step < 0) {
+        // INT_MIN is only an underflow when the current value is negative;
+        // for a non-negative value, value + INT_MIN is representable.
+        if (step == std::numeric_limits<qint64>::min())
+            return value < 0 ? std::numeric_limits<qint64>::min() : value + step;
+        if (value < std::numeric_limits<qint64>::min() - step)
+            return std::numeric_limits<qint64>::min();
+    }
+    return value + step;
+}
+
 QList<Operand> inputArgs(const LogicalLine& line) {
     QList<Operand> out;
     out.reserve(line.arguments.size());
@@ -888,14 +902,13 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
                 const auto& variable = static_cast<const VariableNode&>(*counter.ast);
                 const QList<int> counterIndices =
                     getEvaluator().resolveIndices(variable, m_storage, baseData(), m_currentScopeId);
-                f->value = std::bit_cast<qint64>(
-                    quint64(readIntVarAccess(variable, counterIndices)) + quint64(f->step));
+                f->value = advanceLoopValue(readIntVarAccess(variable, counterIndices), f->step);
                 writeIntVarAccess(variable, counterIndices, f->value);
             } else {
                 QString counterName;
                 QList<int> counterIndices;
                 extractVarRef(counter, counterName, counterIndices);
-                f->value = std::bit_cast<qint64>(quint64(readIntVar(counterName, counterIndices)) + quint64(f->step));
+                f->value = advanceLoopValue(readIntVar(counterName, counterIndices), f->step);
                 writeLoopCounter(f->counter, f->value);
             }
             const bool more = (f->step > 0 && f->value < f->end) || (f->step < 0 && f->value > f->end);
@@ -921,14 +934,14 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
                     const auto& variable = static_cast<const VariableNode&>(*counter.ast);
                     const QList<int> indices =
                         getEvaluator().resolveIndices(variable, m_storage, baseData(), m_currentScopeId);
-                    writeIntVarAccess(variable, indices, std::bit_cast<qint64>(
-                        quint64(readIntVarAccess(variable, indices)) + quint64(f.step)));
+                    writeIntVarAccess(variable, indices,
+                        advanceLoopValue(readIntVarAccess(variable, indices), f.step));
                 } else {
                     QString counterName;
                     QList<int> indices;
                     extractVarRef(counter, counterName, indices);
-                    writeIntVar(counterName, indices, std::bit_cast<qint64>(
-                        quint64(readIntVar(counterName, indices)) + quint64(f.step)));
+                    writeIntVar(counterName, indices,
+                        advanceLoopValue(readIntVar(counterName, indices), f.step));
                 }
             }
             gotoLine(f.endLine >= 0 ? f.endLine + 1 : pc + 1);

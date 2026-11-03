@@ -566,11 +566,18 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
         // 形参名表与函数表也必须**只剩新版本的那一份**。行是权威来源，换了就是
         // 换了：旧段身份键（脚本 + 旧行号）逐个删除 —— 如果新版本把标签挪了行，
         // 只覆盖同键的 insert 会留下一份永远不该再被查到的旧集合。
+        QSet<QString> oldScopes;
         for (int i = 0; i < old.lines.size(); ++i) {
             if (old.lines.at(i).kind != LineKind::FunctionLabel) continue;
-            m_paramNamesBySegment.remove(eravar::segmentKeyText(scriptName, i));
+            const QString scopeKey = eravar::segmentKeyText(scriptName, i);
+            oldScopes.insert(scopeKey);
+            m_paramNamesBySegment.remove(scopeKey);
             replacedFunctionNames.insert(old.lines.at(i).labelName.toUpper());
         }
+        // VariableTable 也按段身份保存私有声明；若只删索引/函数表，旧 #DIM
+        // 会以 first-wins 继续遮蔽新脚本同段的新声明（例如 Int 数组替换成 Str）。
+        for (const QString& scopeKey : oldScopes)
+            m_variables.removeLocalScope(scopeKey);
         // 函数声明贡献按脚本名整份删除（与上面的标签索引删除同点、同语义）。
         replacedFunctionNames.unite(dropScriptFunctionContribution(scriptName));
 

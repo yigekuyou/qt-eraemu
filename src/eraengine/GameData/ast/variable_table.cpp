@@ -503,6 +503,54 @@ QList<VariableDecl> VariableTable::localsOf(const QString& scopeKey) const {
     return out;
 }
 
+void VariableTable::rebuildLocalIndexes() {
+    m_localScopeByUpper.clear();
+    m_localNameCount.clear();
+    m_uniqueLocalType.clear();
+    for (auto it = m_locals.constBegin(); it != m_locals.constEnd(); ++it) {
+        m_localScopeByUpper.insert(it.key().toUpper(), it.key());
+        for (auto decl = it.value().constBegin(); decl != it.value().constEnd(); ++decl) {
+            const QString key = nk(decl.key());
+            const int count = m_localNameCount.value(key, 0) + 1;
+            m_localNameCount.insert(key, count);
+            if (count == 1) m_uniqueLocalType.insert(key, decl.value().type);
+            else m_uniqueLocalType.remove(key);
+        }
+    }
+}
+
+void VariableTable::rebuildCharaDataIndex() {
+    m_charaData.clear();
+    for (auto it = m_globals.constBegin(); it != m_globals.constEnd(); ++it) {
+        if (it.value().isCharaData) m_charaData.insert(it.key(), it.value());
+    }
+    for (auto scopes = m_locals.constBegin(); scopes != m_locals.constEnd(); ++scopes) {
+        for (auto it = scopes.value().constBegin(); it != scopes.value().constEnd(); ++it) {
+            if (it.value().isCharaData && !m_charaData.contains(it.key()))
+                m_charaData.insert(it.key(), it.value());
+        }
+    }
+}
+
+void VariableTable::removeLocalScope(const QString& scopeKey) {
+    if (scopeKey.isEmpty()) return;
+    const auto it = m_locals.find(scopeKey);
+    if (it == m_locals.end()) return;
+    m_locals.erase(it);
+    const QString owner = nk(scopeKey);
+    m_constInt.remove(owner);
+    m_constArray.remove(owner);
+    m_constStrArray.remove(owner);
+    m_constStr.remove(owner);
+    m_constExpr.remove(owner);
+    rebuildLocalIndexes();
+    rebuildCharaDataIndex();
+    m_localsRefCache.clear();
+    m_localNamesRefCache.clear();
+    m_declarationsCache.clear();
+    m_dimensionsResolved = false;
+}
+
 const QList<VariableDecl>& VariableTable::localsOfRef(const QString& scopeKey) const {
     static const QList<VariableDecl> kEmpty;
     const QString& key = scopeKey;

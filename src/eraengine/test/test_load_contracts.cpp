@@ -1102,6 +1102,44 @@ int main(int argc, char* argv[]) {
         check(goneTable.userFunction(QStringLiteral("OTHER")) != nullptr
                   && goneTable.userFunction(QStringLiteral("OTHER"))->labelLine == 1,
               "(c) 新版本的 @OTHER 正常登记（行 1）");
+
+        // ---- d) 替换脚本必须同时替换 VariableTable 的私有声明 ----
+        // 旧实现只删除标签/函数/形参索引；同一段的旧 #DIM 仍留在变量表，
+        // first-wins 会把新版本的同名 #DIMS 遮蔽成旧的 Int 数组。
+        ProcessState declState;
+        VariableStorage declStorage;
+        EraParseTable declTable(&declState);
+        declTable.setVariableStorage(&declStorage);
+        const QString declScope = eravar::segmentKeyText(QStringLiteral("DECL.ERB"), 0);
+        check(declTable.loadScript(QStringLiteral("DECL.ERB"),
+                                   buildLinesAs(declTable, QStringLiteral("DECL.ERB"),
+                                                {QStringLiteral("@F"),
+                                                 QStringLiteral("#DIM VALUE, 3"),
+                                                 QStringLiteral("RETURN VALUE")})),
+              "(d) 旧版带私有 #DIM 的脚本装载成功");
+        declTable.markLoadComplete();
+        const VariableDecl* oldDecl = declTable.variableTable().find(QStringLiteral("VALUE"), declScope);
+        check(oldDecl && oldDecl->type == OperandType::Int && oldDecl->lengths == QList<int>{3},
+              "(d) 替换前：VALUE 是 Int[3]");
+        check(declTable.beginIncrementalLoad(), "(d) 替换声明前 beginIncrementalLoad");
+        check(declTable.loadScript(QStringLiteral("DECL.ERB"),
+                                   buildLinesAs(declTable, QStringLiteral("DECL.ERB"),
+                                                {QStringLiteral("@F"),
+                                                 QStringLiteral("#DIMS VALUE, 2"),
+                                                 QStringLiteral("RETURN VALUE")})),
+              "(d) 新版带私有 #DIMS 的脚本装载成功");
+        const VariableDecl* newDecl = declTable.variableTable().find(QStringLiteral("VALUE"), declScope);
+        check(newDecl && newDecl->type == OperandType::Str && newDecl->lengths == QList<int>{2},
+              "(d) 替换后：旧 #DIM 不残留，新 VALUE 是 Str[2]");
+        check(declTable.variableTable().localsOf(declScope).size() == 1,
+              "(d) 替换后该段只有当前版本的一条声明");
+        declTable.markLoadComplete();
+        const ScriptData* declScript = declTable.script(QStringLiteral("DECL.ERB"));
+        const LogicalLine* declReturn = declScript && declScript->lines.size() > 2
+            ? &declScript->lines.at(2) : nullptr;
+        check(declReturn && !declReturn->isError && declReturn->arguments.first().ast
+                  && declReturn->arguments.first().ast->valueType() == OperandType::Str,
+              "(d) 收尾绑定使用当前版本的字符串声明");
     }
 
     // ------------------------------------------------------------------

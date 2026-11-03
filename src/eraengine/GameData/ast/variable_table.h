@@ -131,6 +131,9 @@ public:
     [[nodiscard]] const QList<VariableDecl>& declarationsRef() const;
     // 某段（段身份文本）的私有变量声明
     [[nodiscard]] QList<VariableDecl> localsOf(const QString& scopeKey) const;
+    // 删除一个被替换脚本贡献的私有段及其同作用域常量。
+    // 只在装载期替换旧 ScriptData 时调用；全局声明仍由整表生命周期管理。
+    void removeLocalScope(const QString& scopeKey);
     // perf：执行热路径（每条指令都要解析私有作用域）用 —— 装载完成后 m_locals
     // 不再变化，按函数缓存声明列表，返回引用免去每次调用逐个拷贝 VariableDecl。
     [[nodiscard]] const QList<VariableDecl>& localsOfRef(const QString& scopeKey) const;
@@ -274,6 +277,9 @@ private:
     QHash<QString, QString> m_localScopeByUpper;
     // CHARADATA 声明按名字索引（见 findCharaData）：名字级身份，与段无关。
     QHash<QString, VariableDecl> m_charaData;
+
+    void rebuildLocalIndexes();
+    void rebuildCharaDataIndex();
     // localsOfRef 的按函数缓存（装载后 m_locals 不变；执行单线程）
     mutable QHash<QString, QList<VariableDecl>> m_localsRefCache;
     // localNamesOfRef 的按函数缓存（同上）

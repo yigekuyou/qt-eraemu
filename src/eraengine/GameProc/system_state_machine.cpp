@@ -557,9 +557,11 @@ ExecState SystemStateMachine::run() {
 }
 
 ExecState SystemStateMachine::resume(qint64 value) {
-    // 出错后不再继续驱动（避免反复执行同一条出错指令）
-    if (m_state->getExecState() == ExecState::Error) {
-        return ExecState::Error;
+    // Halt/Error are terminal. Late UI/timer callbacks must not re-enter the
+    // system handler loop after script termination.
+    if (m_state->getExecState() == ExecState::Halt
+        || m_state->getExecState() == ExecState::Error) {
+        return m_state->getExecState();
     }
     ++m_waitGeneration;
     m_pendingTimedWait = PendingTimedWait{};
@@ -573,6 +575,10 @@ ExecState SystemStateMachine::resume(qint64 value) {
 }
 
 ExecState SystemStateMachine::resumeString(const QString& value) {
+    if (m_state->getExecState() == ExecState::Halt
+        || m_state->getExecState() == ExecState::Error) {
+        return m_state->getExecState();
+    }
     if (m_storage) {
         // [qdbug] 修复：RESULTS 全局（C# VariableData.cs:202，跨函数共享；
         //   INPUTS 写入的 RESULTS 在任何函数里都应读到）
@@ -592,11 +598,12 @@ ExecState SystemStateMachine::resumeString(const QString& value) {
 }
 
 ExecState SystemStateMachine::deliverInputValues(const QList<qint64>& values) {
+    if (m_state->getExecState() == ExecState::Halt
+        || m_state->getExecState() == ExecState::Error) {
+        return m_state->getExecState();
+    }
     ++m_waitGeneration;
     m_pendingTimedWait = PendingTimedWait{};
-    if (m_state->getExecState() == ExecState::Error) {
-        return ExecState::Error;
-    }
     if (m_storage) {
         for (int i = 0; i < values.size(); ++i) {
             m_storage->setSystemVariable(QStringLiteral("RESULT"), i, values.at(i));

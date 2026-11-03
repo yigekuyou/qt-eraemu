@@ -83,6 +83,11 @@ void ProcessState::requestHalt() {
 }
 
 void ProcessState::requestResume() {
+    // Halt/Error are terminal. Late input callbacks must not restart the
+    // execution chain or emit a continuation signal.
+    if (m_execState == ExecState::Halt || m_execState == ExecState::Error) {
+        return;
+    }
     setExecState(ExecState::Continue);
     // 信号与槽驱动：通知执行链继续
     emit continueExecution();

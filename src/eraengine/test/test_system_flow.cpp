@@ -155,6 +155,34 @@ int main(int argc, char* argv[]) {
         check(err.contains(QStringLiteral("BEGIN")), "错误消息说明是 BEGIN");
     }
 
+    // Terminal states must not be reanimated by late input callbacks. This
+    // covers both the controller entry point and the ProcessState signal path.
+    {
+        ProcessState terminalState;
+        EraParseTable terminalTable(&terminalState);
+        SystemStateMachine terminalMachine(&terminalState, &terminalTable);
+        int titleCalls = 0;
+        SystemHost terminalHost;
+        terminalHost.setDefaultTitleVisible = [&titleCalls](bool) { ++titleCalls; };
+        terminalMachine.setHost(terminalHost);
+        terminalState.requestHalt();
+
+        check(terminalMachine.resume(7) == ExecState::Halt,
+              "Halt 状态下 resume 保持 Halt");
+        check(terminalState.getExecState() == ExecState::Halt && titleCalls == 0,
+              "Halt 状态下 resume 不执行系统处理器");
+        terminalState.requestResume();
+        check(terminalState.getExecState() == ExecState::Halt,
+              "Halt 状态下 ProcessState::requestResume 不恢复");
+
+        terminalState.setErrorState();
+        check(terminalMachine.resume(8) == ExecState::Error,
+              "Error 状态下 resume 保持 Error");
+        terminalState.requestResume();
+        check(terminalState.getExecState() == ExecState::Error,
+              "Error 状态下 ProcessState::requestResume 不恢复");
+    }
+
     // C# force calls are fatal when their required entry is absent. Do not
     // continue into Normal and emit a second, unrelated script-end error.
     {

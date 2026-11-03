@@ -61,11 +61,11 @@ package "GameData/ast" {
 
   class AstBuilder {
     + build(source, position, resolve) : LogicalLine
-    + buildScriptAst(script, lines) : BuiltScript
   }
 
   class EraParseTable {
-    + buildScriptAst(script, lines)
+    + loadScript(name, lines, isHeader) : bool
+    + buildScriptAst(name, lines) : BuiltScript
     + lineAt(script, line) : LogicalLine*
   }
 }
@@ -95,6 +95,8 @@ note bottom of VariableKey
   is stored in scopeKey during loading and interned when a call
   frame becomes active. Storage key construction belongs to
   08-variable-storage and the save map.
+  The key is exactly (scopeId, nameId); privacy derives from scopeId,
+  so global and private same-name variables have distinct keys.
 end note
 
 legend bottom

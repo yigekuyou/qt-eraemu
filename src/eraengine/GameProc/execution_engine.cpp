@@ -2342,10 +2342,10 @@ int ExecutionEngine::checkSaveSnapshot(qint64 index) const {
 bool ExecutionEngine::loadSaveSnapshot(qint64 index) {
     if(!m_storage || checkSaveSnapshot(index)!=0) return false;
     const auto& snapshot=m_saveSnapshots.value(index);
+    // Restore extensions before committing variables: malformed extension payloads
+    // must not leave the game in a partially loaded state.
+    if (!ExtensionSaveAdapter::restore(snapshot.extensions)) return false;
     m_storage->applyBinarySave(snapshot);
-    // EM 私家版扩展段（MAP/XML/DT）：读档时写回运行期 store。只在这里与
-    // handleLoadGlobal() 做 —— 构建存档一览时不解码进状态。
-    (void)ExtensionSaveAdapter::restore(snapshot.extensions);
     m_storage->setSystemVariable(QStringLiteral("LASTLOAD_NO"),0,index);
     m_storage->setSystemVariable(QStringLiteral("LASTLOAD_VERSION"),0,snapshot.scriptVersion);
     m_storage->setGlobalStr1D(QStringLiteral("LASTLOAD_TEXT"),0,snapshot.description, eravar::kGlobalScope);
@@ -2373,11 +2373,9 @@ bool ExecutionEngine::writeSaveSnapshot(qint64 index,const QString& description)
 
 bool ExecutionEngine::handleLoadGlobal() {
     const bool ok=m_storage && m_globalSnapshotValid && (!m_gameBaseData || m_gameBaseData->acceptsSave(m_globalSnapshot.uniqueCode,m_globalSnapshot.scriptVersion));
-    if(ok) {
-        m_storage->applyBinarySave(m_globalSnapshot);
-        (void)ExtensionSaveAdapter::restore(m_globalSnapshot.extensions);
-    }
-    if(m_storage) m_storage->setSystemVariable(QStringLiteral("RESULT"),0,ok ? 1 : 0);
+    const bool restored = ok && ExtensionSaveAdapter::restore(m_globalSnapshot.extensions);
+    if(restored) m_storage->applyBinarySave(m_globalSnapshot);
+    if(m_storage) m_storage->setSystemVariable(QStringLiteral("RESULT"),0,restored ? 1 : 0);
     return true;
 }
 

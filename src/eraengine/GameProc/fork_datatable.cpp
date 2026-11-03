@@ -608,6 +608,12 @@ bool parseTableXml(const QString& key, const QString& schemaXml, const QString& 
 
 // 读档用：把存档扩展段里的 DT（架构 XML + 数据 XML）写回表 store。
 // 名字即 ERB 里 DT_* 族的第一参数；解析失败时不动既有表（旧档内容不会半途覆盖）。
+bool validateTable(const QString& key, const QString& schemaXml, const QString& dataXml)
+{
+    DTable t;
+    return parseTableXml(key, schemaXml, dataXml, t);
+}
+
 bool restoreTable(const QString& key, const QString& schemaXml, const QString& dataXml)
 {
     DTable t;

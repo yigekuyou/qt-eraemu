@@ -68,6 +68,7 @@ note right of ParseDiagnostics
   template, where the IR is the whole final string and the problem is a
   static fact. Dynamic values are reported at print time instead, because
   a fragment (a lone `</font>` appended by `+=`) is unbalanced by itself.
+  Reverse tracing records static definition facts; it is not runtime AST rebuilding.
 end note
 
 package "Runtime diagnostics" {

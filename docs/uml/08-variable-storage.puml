@@ -100,7 +100,8 @@ note right of SaveMap
 end note
 
 legend bottom
-  AST owns VariableKey; GameData/Variable owns storage and mapping.
+  AST owns VariableKey (scopeId, nameId); privacy derives from scopeId.
+  GameData/Variable owns storage and mapping.
   No diagram should duplicate the locus switch or private-key separator.
 endlegend
 note bottom

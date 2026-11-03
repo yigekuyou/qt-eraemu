@@ -66,6 +66,62 @@ int main(int argc,char** argv) {
     storage.setCharaInt("USER_C",0,1,55);
     check(engine.writeSaveSnapshot(0,"C# snapshot"),"binary save succeeds");
     const QByteArray original=read(first.filePath("sav/save00.sav"));
+    {
+        EraBinaryData::Document invalidExtension;
+        check(EraBinaryData::decode(original, invalidExtension), "snapshot decodes for extension failure case");
+        invalidExtension.variables.first().integers.first() = 4242;
+        EraBinaryData::Extension validXml;
+        validXml.tag = static_cast<quint8>(EraSave1808::EmTag::Xml);
+        validXml.key = QStringLiteral("atomic-load");
+        validXml.strings = {QStringLiteral("<valid />")};
+        invalidExtension.extensions.append(validXml);
+        EraBinaryData::Extension xml;
+        xml.tag = static_cast<quint8>(EraSave1808::EmTag::Xml);
+        xml.key = QStringLiteral("invalid-load");
+        xml.strings = {QStringLiteral("<broken>")};
+        invalidExtension.extensions.append(xml);
+        QByteArray invalidBytes;
+        check(EraBinaryData::encode(invalidExtension, invalidBytes), "invalid extension snapshot encodes");
+        // encode() intentionally omits EM extensions. Replace the normal final
+        // EOF with the extension wire payload and its terminating EOF.
+        auto appendString = [](QByteArray& out, const QString& value) {
+            quint32 n = quint32(value.size() * 2);
+            while (n >= 128) { out.append(char((n & 0x7f) | 0x80)); n >>= 7; }
+            out.append(char(n));
+            for (const QChar c : value) {
+                char raw[2]; qToLittleEndian<quint16>(c.unicode(), raw); out.append(raw, 2);
+            }
+        };
+        check(!invalidBytes.isEmpty() && quint8(invalidBytes.back()) == EraSave1808::Eof,
+              "snapshot has extension insertion point");
+        invalidBytes.chop(1);
+        invalidBytes.append(char(quint8(EraSave1808::EmTag::Xml)));
+        appendString(invalidBytes, validXml.key);
+        appendString(invalidBytes, validXml.strings.first());
+        invalidBytes.append(char(quint8(EraSave1808::EmTag::Xml)));
+        appendString(invalidBytes, xml.key);
+        appendString(invalidBytes, xml.strings.first());
+        invalidBytes.append(char(EraSave1808::Eof));
+        const QString savePath = first.filePath("sav/save01.sav");
+        QFile invalidFile(savePath);
+        check(invalidFile.open(QIODevice::WriteOnly), "open invalid extension snapshot");
+        check(invalidFile.write(invalidBytes) == invalidBytes.size(), "write invalid extension snapshot");
+        invalidFile.close();
+        engine.reloadSaveSnapshots();
+        check(engine.checkSaveSnapshot(1) == 0, "invalid extension snapshot is discovered");
+        storage.setGlobalInt2DInCurrentFrame("SAVED", 0, 0, 321);
+        storage.setSystemVariable("LASTLOAD_NO", 0, 77);
+        check(!engine.loadSaveSnapshot(1), "snapshot with invalid extension is rejected");
+        check(storage.getGlobalInt2DInCurrentFrame("SAVED", 0, 0) == 321
+                  && storage.getSystemVariable("LASTLOAD_NO", 0) == 77,
+              "failed extension restore leaves variables and load metadata unchanged");
+        check(evaluate("XML_EXIST(\"atomic-load\")") == 0,
+              "failed extension restore leaves earlier XML unchanged");
+        // The valid extension precedes the malformed one. The adapter's
+        // preflight pass must reject the batch before applying that prefix.
+        QFile::remove(savePath);
+        engine.reloadSaveSnapshots();
+    }
     check(original.startsWith(QByteArray::fromHex("894552410d0a1a0a")),"binary magic on engine output");
     {
         // 版本字段由 EraBinaryData::Version 派生（测试不再抄 1808/1809 字面量）。

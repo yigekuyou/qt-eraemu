@@ -56,6 +56,8 @@ package "GameView" {
     + oneInput : bool
     + framePacingAttached : bool
     + lineModel / historyModel / stageModel
+    + stageRows / gridRows / stageCanvasRows
+    + generation / clickableGeneration
     + notifyInputRequested(kind, defaultValue)
     + notifyInputCommitted()
     + submitInput(value)
@@ -72,6 +74,8 @@ package "GameView" {
     .. presentationRequested() ..
     .. framePresented() ..
     .. generationChanged() ..
+    .. spriteImagesChanged(names) ..
+    .. clickableGenerationChanged() ..
   }
 
   class InputHandler {
@@ -176,7 +180,8 @@ note top of ExecutionEngine
 end note
 
 note bottom of QmlConsole
-  generationChanged invalidates stale buttons and drives capture.
+  generationChanged reports presentation-version changes and drives capture.
+  Button validity is checked only against clickableGeneration.
   presentationRequested is a layout acknowledgement handshake:
   QML synchronizes models and stage geometry, then calls
   notifyFramePresented(). This signal does not establish that Qt Quick

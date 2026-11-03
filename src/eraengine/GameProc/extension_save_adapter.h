@@ -40,6 +40,6 @@
 // ---------------------------------------------------------------------------
 class ExtensionSaveAdapter {
 public:
-    // 返回 false = 有某一项解析失败（该 store 保持原值），其余项仍然生效。
+    // 返回 false = 任一项解析失败；失败时整个扩展批次不改动运行期 store。
     static bool restore(const QList<EraBinaryData::Extension>& extensions);
 };

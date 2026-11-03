@@ -11,6 +11,13 @@ rectangle "parsecheck::checkStaticValues" as Values
 rectangle "loadpass::finalizeBindings" as Bindings
 rectangle "ParseDiagnostics::replaceOrigin" as Sink
 
+note top
+  Pass order: Pass1 -> Pass2 (finalizeBindings) -> Pass3 -> Pass4
+  (resolveStaticTargets) -> Pass5 (checkStructures) -> Pass6
+  (checkStaticValues) -> Pass7. Pass1, Pass3 and Pass7 responsibilities
+  are not specified in this diagram; see 09 for pass ownership.
+end note
+
 Targets --> Sink : Pass4 / target diagnostics
 Structures --> Sink : Pass5 / structure diagnostics
 Values --> Sink : Pass6 / value diagnostics

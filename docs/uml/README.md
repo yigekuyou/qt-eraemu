@@ -40,7 +40,7 @@
 
 `13-runtime-control-loop.puml` 是控制驱动的唯一闭环图：`ProcessState` 持有 `SystemStateCode` 与 `ExecState`，`SystemStateMachine` 负责处理器调度和 pump 门控，`ScriptRunner` 拥有调用栈，`ExecutionEngine` 只提供指令语义。`pump` 的防重入和 `TimedWait` 的 pending 语义不能被简化成互相递归的同步调用；`WaitInput`、`WaitSystemInput`、`WaitEvent` 是 `ExecState` 的统一枚举值，帧确认只表示 QML 模型/舞台布局已处理，不表示 scene-graph swap 或像素已显示。
 
-`14-system-host-capabilities.puml` 将 `SystemHost` 按能力分组，但所有回调仍是可空注入；`ProcessState` 是控制闭环的必需状态依赖，具体 Console、存档、配置和标题提供者不是状态机所有者。`15-console-qml-handshake.puml` 约束 `generation` 为逻辑版本/按钮有效性令牌，销毁或未接线时必须存在 fallback。`16-variable-persistence-boundaries.puml` 明确解析、运行时值、条目映射和二进制编解码不可合并。
+`14-system-host-capabilities.puml` 将 `SystemHost` 按能力分组，但所有回调仍是可空注入；`ProcessState` 是控制闭环的必需状态依赖，具体 Console、存档、配置和标题提供者不是状态机所有者。`generation` 只表示呈现/帧版本；按钮有效性只比较 `clickableGeneration`。销毁或未接线时必须存在 fallback。`16-variable-persistence-boundaries.puml` 明确解析、运行时值、条目映射和二进制编解码不可合并。
 
 ## 关键口径
 
@@ -48,13 +48,13 @@
 
 存档分成两个边界。`08-variable-storage.puml` 描述 `erasave::Map` 如何把声明映射到条目和存储槽；`11-save-format.puml` 只描述 `EraBinaryData::Version`、编码/解码和不兼容文件的原子拒绝；`05-runtime-save-load.puml` 描述状态机和执行引擎怎样调用它们。私有写盘键由 `makePrivateStorageKey(segment, name)` 统一构造，图中不再声称文件只保存裸名。
 
-输入行不属于舞台正文。`EraEngine::syncConsoleGrid()` 的 `gridRows` 按**舞台高 / 行高**计算（含输入行，脚本看到的行数与 C# 一致）；输入框是 QML 独立控件（`ConsoleInput.qml`，位于 `Stage` 之外），画布高则是 C# 的 `MainPicBox.Height`（= 舞台高 − 一行），因此 `ConsoleBackend::stageRows()` 暴露的是**画布看得见的行数** `ceil(画布高 / 行高)`（本配置 `(852-1)/14 = 60`，首行只露出 12px，与 C# `OnPaint` 的 `pointY` 起点一致）。QML 使用 C# 的固定排版单位：`cellWidth = floor(fontSize / 2)`、`cellHeight = lineHeight`，不把舞台余量摊进每格；若除不尽，右侧和底部保留不足一格的空白。
+尺寸术语（本节唯一公式定义）：`stageHeight` 是 QML Stage 高度，包含独立输入栏占用的高度；`lineHeight` 是一行像素高；`inputRowHeight` 是输入栏高；`canvasHeight` 等于 C# `MainPicBox.Height`，不含输入栏。关系为 `canvasHeight = stageHeight - inputRowHeight`。`gridRows = floor(stageHeight / lineHeight)`；`stageRows = max(1, ceil(canvasHeight / lineHeight))`，表示画布相交的正文行数。生产路径保留输入行时 `stageCanvasRows = stageRows`；未保留输入行时 `stageRows` 回退到 `gridRows`。示例 `stageHeight=852, inputRowHeight=14, lineHeight=14` 得 `canvasHeight=838`、`gridRows=60`、`stageRows=60`；画布余量 `838 - 59×14 = 12px`，故末端对齐时首行可见 12px。输入框是 QML 独立控件（`ConsoleInput.qml`，位于 `Stage` 之外），`MainPicBox` 与输入行的布局关系以此尺寸定义为准。QML 使用 C# 固定排版单位：`cellWidth = floor(fontSize / 2)`、`cellHeight = lineHeight`；不足一格的右侧/底部余量不摊入每格。
 
-输入行由 QML 输入栏承载，但正文最底一行**仍属于舞台**。C# 的输入框（`MainWindow.richTextBox1`）位于 `MainPicBox` **之下**，`MainPicBox.Height` 已经不含它；`EmueraConsole.OnPaint` 的 `pointY` 从 `MainPicBox.Height - LineHeight` 起往上退，最后一条显示行就画在画布最底那一行。因此 `ConsoleBackend::updateStageModels()` 恒取正文最后 `stageRows()` 行（不摘行），QML 把整块正文贴到画布底：装得下时整体下移 `画布高 − 行数×行高`（`stageTopInset`），装不下时由 `positionViewAtEnd()` 把「画布高除不尽行高」的零头让给首行（本配置首行上移 2px、露出 12px）。
+输入行由 QML 输入栏承载，但正文最底一行仍属于画布。C# `OnPaint` 的 `pointY` 从 `MainPicBox.Height - LineHeight` 起往上退；`updateStageModels()` 恒取正文最后 `stageRows` 行。末端对齐时不足一行的余量落在首行可见区域，见上面的 852/14 示例。
 
 舞台打印图片层的坐标、缩放与叠放。子项的**位置**按格子（`col/row`），**尺寸**用 C++ 量出的目标矩形（`pxWidth/pxHeight`，= C# `ConsoleImagePart` 的 `Width/height`）；QML 使用 `Image.Stretch` 填满目标矩形，保持 C# `Graphics.DrawImage(bmp, destRect, …)` 的拉伸语义。外层图片层按 `cellHeight / lineHeight` 只套一次等比 `Scale`，画布列宽取「舞台真实列宽 ÷ 这个 scale」，缩放之后正好落回舞台的列，靠右的图不会被整体拉偏。`depth > 0` 的 div 图片进入正文之下的 `stageBackImageLayer`，普通 `<img>` 与 `depth <= 0` 的 div 图片进入正文之上的 `stageImageLayer`；C++ 先按全屏 depth 降序稳定排序，再把正文插入两层之间，同一 depth 保留打印顺序。div/图片的最终像素绘制范围与舞台相交时，C++ 保留其锚定行，即使锚点已滚到视口上方；范围计算只使用已经合并了 div `rect.y` 的最终 `top`，再按 `height` 折算行区间，避免重复加偏移。历史视图仍按行委托渲染，不用这层。
 
-按钮交互使用独立的 `clickableGeneration`。画面 `generation` 用于帧/状态变化，按钮区块保存的世代与 `clickableGeneration` 比较，并同时受输入类型和已提交状态限制；同一输入点原地重等可保留旧按钮，换输入点、BREAKBUTTON、清屏或打印新按钮时才推进按钮世代。
+按钮交互使用独立的 `clickableGeneration`。画面 `generation` 只表示呈现/帧版本；按钮区块保存的令牌只与 `clickableGeneration` 比较，并受输入类型和已提交状态限制。换输入点、BREAKBUTTON、清屏或打印新按钮时推进 `clickableGeneration`；同一输入点原地重等可保留旧按钮。普通帧刷新只推进 `generation`。
 
 左右对齐只平移整行，不改变图片之间的相对位置。C# `ConsoleDisplayLine.SetAlignment` 用行的**像素宽**（`Σ part.Width`，图片算 `ConsoleImagePart.Width`）求 `movetoX`：左对齐且是逻辑行时直接返回（不动），居中 `WindowX/2 - width/2`，右对齐 `WindowX - width`。eraTW 的 `@画像セット` 把立絵放进 `レイヤー階数 0`、画像枠放进 `最大レイヤー数`，两者是**两次 `HTML_PRINT`、两行**，但 `@画像表示単独HTML` 为它们算出的 `width/height` 是同一个值（都是 `默认角色画像横幅 × 拡大比率 / 字号`），两行行宽相同 → 平移量相同 → 左对齐和居中都让框贴着立絵走，切换对齐方式不会把框推开。本移植按**列**算平移（`pointOffset = maxCols()/2 - widthUnits()/2`，网格是整数列），同一行里的文字与图片共用这一个偏移，因此二者仍然同列。其他会改变两层相对位置的情况包括：行高 ≠ 字号时每上一层低 `(行高 − 字号)`（eraTW 的 `emuera.config` 是字号 16 / 一行の高さ 16，`100*(行高/字号)` 的整数除法正好抵消一整行；改成 20 就会出现 4px），以及某个角色的枠资源缺失（那一层少一张图，同层后续角色的框会整排左移）。
 

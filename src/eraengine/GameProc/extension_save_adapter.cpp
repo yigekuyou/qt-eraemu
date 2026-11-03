@@ -32,28 +32,44 @@ namespace forkmap {
 void restoreMap(const QString& key, const QList<QPair<QString, QString>>& pairs);
 }
 namespace forkxml {
+bool validateDocument(const QString& outerXml);
 bool restoreDocument(const QString& id, const QString& outerXml);
 }
 namespace forkdt {
+bool validateTable(const QString& key, const QString& schemaXml, const QString& dataXml);
 bool restoreTable(const QString& key, const QString& schemaXml, const QString& dataXml);
 }
 
 bool ExtensionSaveAdapter::restore(const QList<EraBinaryData::Extension>& extensions)
 {
-    bool all = true;
+    // Validate every payload before changing any store.  A later malformed item
+    // must not leave earlier items from the same save applied.
+    for (const EraBinaryData::Extension& e : extensions) {
+        switch (e.emTag()) {
+        case EraSave1808::EmTag::Map:
+            break;
+        case EraSave1808::EmTag::Xml:
+            if (e.strings.isEmpty() || !forkxml::validateDocument(e.strings.first())) return false;
+            break;
+        case EraSave1808::EmTag::DataTable:
+            if (e.strings.size() < 2
+                || !forkdt::validateTable(e.key, e.strings.at(0), e.strings.at(1))) return false;
+            break;
+        }
+    }
+
     for (const EraBinaryData::Extension& e : extensions) {
         switch (e.emTag()) {
         case EraSave1808::EmTag::Map:
             forkmap::restoreMap(e.key, e.pairs);
             break;
         case EraSave1808::EmTag::Xml:
-            all = !e.strings.isEmpty() && forkxml::restoreDocument(e.key, e.strings.first()) && all;
+            (void)forkxml::restoreDocument(e.key, e.strings.first());
             break;
         case EraSave1808::EmTag::DataTable:
-            all = e.strings.size() >= 2
-                  && forkdt::restoreTable(e.key, e.strings.at(0), e.strings.at(1)) && all;
+            (void)forkdt::restoreTable(e.key, e.strings.at(0), e.strings.at(1));
             break;
         }
     }
-    return all;
+    return true;
 }

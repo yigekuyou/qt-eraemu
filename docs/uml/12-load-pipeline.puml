@@ -17,9 +17,9 @@ participant "ParseDiagnostics" as Diagnostics
 User -> Loader : loadDirectory / loadAsync
 Loader -> Scan : scan declarations once
 Scan --> Loader : Scan + preprocessed content
-Loader -> Builder : buildScriptAst(lines, declarations)
-Builder --> Loader : BuiltScript{lines, scan}
-Loader -> Table : loadScript(script, builtScript)
+Table -> Builder : buildScriptAst(name, lines) (single AST entry)
+Builder --> Table : BuiltScript{lines, scan}
+Loader -> Table : loadScript(name, lines, isHeader)
 Table -> LoadPass : finalize declarations / bindings
 LoadPass -> Check : resolve targets / structures / static values
 Check -> Diagnostics : replaceOrigin(pass, sink)
@@ -27,8 +27,9 @@ Diagnostics --> User : load diagnostics
 
 note right of Builder
   Declarations are registered before AST construction.
-  The current implementation does not contain a later
-  function recompilation or assignment AST rebuild stage.
+  AstBuilder builds LogicalLine nodes; EraParseTable is the sole script-level
+  entry point and delegates to it. Reverse tracing may produce static
+  definition/trace facts, but does not rebuild runtime assignmentAsts.
 end note
 
 note right of Table

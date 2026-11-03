@@ -20,7 +20,7 @@ package "GameProc" {
     + saveGameWaitInput()
     + loadGameWaitInput()
     - m_prevStates : QList<SystemStateCode>
-    .. SaveGame_* / LoadGame_* states ..
+    .. 完整方法与状态定义见 03-runtime-system ..
   }
 
   struct SystemHost {
@@ -28,7 +28,6 @@ package "GameProc" {
     + checkData(index, message) : bool
     + saveTo(index, text) : bool
     + loadFrom(index) : bool
-    + saveData / loadData callbacks
   }
 
   class ExecutionEngine {
@@ -45,7 +44,7 @@ package "GameProc" {
     + restore(extensions) : bool
   }
 
-  enum SystemStateCode {
+  enum "SystemStateCode (subset; full definition in 03)" as SystemStateCode {
     SaveGame_Begin
     SaveGame_WaitInput
     SaveGame_WaitInputOverwrite
@@ -89,8 +88,8 @@ package "GameData" {
 }
 
 ScriptRunner --> SystemStateMachine : SAVEGAME / LOADGAME
-SystemStateMachine *-- SystemHost : injected callbacks
-SystemStateMachine --> EraEngine : host callbacks are assembled here
+SystemStateMachine o--> SystemHost : stores injected value
+EraEngine --> SystemStateMachine : assemble and inject SystemHost
 SystemStateMachine --> ExecutionEngine : save/load snapshot callback
 SystemStateMachine --> SystemStateCode : SaveGame_* / LoadGame_*
 EraEngine --> SystemStateMachine : provide input / run
@@ -105,6 +104,7 @@ SaveMap --> VariableTable : SAVEDATA declarations
 Document --> SaveFile
 
 note right of SystemStateMachine
+  Complete state/method definition is owned by 03-runtime-system.
   SAVEGAME / LOADGAME are system flows:
   requestSaveLoad() stores the return state,
   enters SaveGame_Begin or LoadGame_Begin,

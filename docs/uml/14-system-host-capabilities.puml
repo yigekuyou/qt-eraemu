@@ -27,7 +27,6 @@ class SystemHost <<struct>> {
   + save callbacks
   + config callbacks
   + title callbacks
-  + trainNames() : QStringList
 }
 
 package "output" {
@@ -62,6 +61,7 @@ package "save" {
     + loadFrom(index) : bool
     + checkData(index, message*) : bool
     + saveDataNos() : int
+    + saveData / loadData callbacks
   }
 }
 package "config" {

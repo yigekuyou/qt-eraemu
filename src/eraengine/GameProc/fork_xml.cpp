@@ -490,6 +490,13 @@ bool replaceNode(const XNodePtr& oldNode, const XNodePtr& newNode) {
 // 读档用：把存档扩展段里的 Xml（C# `doc.OuterXml`）写回文档字典。
 // 与 XML_DOCUMENT 的区别只在用途：那个是 ERB 显式建文档、同名算失败；
 // 这里是**恢复**存档里的同名文档（读档本来就要覆盖当前状态），解析失败不动既有项。
+bool validateDocument(const QString& outerXml)
+{
+    bool ok = false;
+    (void)parseXml(outerXml, ok);
+    return ok;
+}
+
 bool restoreDocument(const QString& id, const QString& outerXml)
 {
     bool ok = false;

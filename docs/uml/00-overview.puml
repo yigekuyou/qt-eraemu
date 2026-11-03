@@ -56,7 +56,8 @@ ExtensionDispatch --> Execution : instruction / expression bridge
 Runner --> Execution
 Runner --> System : frame-floor handoff
 Execution --> Storage
-System --> Storage : host callbacks
+Engine --> System : inject SystemHost callbacks
+Engine --> Storage : assemble storage dependency
 Storage --> SaveMap
 Storage --> Binary
 Execution ..> Console : output signals

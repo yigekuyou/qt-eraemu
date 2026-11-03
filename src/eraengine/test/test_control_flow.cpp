@@ -861,6 +861,47 @@ int main(int argc, char** argv) {
         "CHECK = 999",
         "THROW \"boom\"",
         "RETURN"}, 999, ExecState::Error);
+    // 终止于 Halt/Error 时调用帧保留给调试接口（与 test_user_functions 的
+    // “unfinished frame ... before cleanup” 契约一致）；重载/读档才是回收点，
+    // 且必须把 runner 上下文与解析表位置帧一起回收，否则 table.depth()
+    // 残留会让下一次装载被当成嵌套调用。
+    {
+        VariableStorage storage;
+        ProcessState state;
+        EraParseTable table(&state);
+        ExecutionEngine engine(&storage, nullptr);
+        ExpressionEvaluator evaluator;
+        engine.setParseTable(&table);
+        engine.setExpressionEvaluator(&evaluator);
+        table.setExpressionEvaluator(&evaluator);
+        table.setVariableStorage(&storage);
+        ScriptRunner runner(&table, &engine, &state, &storage);
+        runner.setExpressionEvaluator(&evaluator);
+        runner.setStepLimit(100);
+        const QStringList source = {"@MAIN", "CALL FAIL", "RETURN", "@FAIL",
+                                    "WHILE 1", "THROW \"boom\"", "WEND", "RETURN"};
+        const auto built = table.buildScriptAst("terminal-stack", source, "terminal-stack.ERB");
+        table.loadScript("terminal-stack", built);
+        table.markLoadComplete();
+        table.setEntryPoint("MAIN");
+        const ExecState stateAfterThrow = runner.runToCompletion();
+        const int depthAfterThrow = table.depth();
+        const int framesAfterThrow = runner.callStack().size();
+        runner.clearForReload();
+        if (stateAfterThrow != ExecState::Error || depthAfterThrow <= 0
+            || framesAfterThrow <= 0 || table.depth() != 0
+            || !runner.callStack().isEmpty()) {
+            qCritical() << "clearForReload must drain call and loop state"
+                        << "state" << int(stateAfterThrow)
+                        << "depthAfterThrow" << depthAfterThrow
+                        << "framesAfterThrow" << framesAfterThrow
+                        << "depthAfterReload" << table.depth()
+                        << "framesAfterReload" << runner.callStack().size();
+            ++failures;
+        } else {
+            qInfo() << "PASS clearForReload drains call and loop state";
+        }
+    }
     // CALLF：调用式中関数；对齐 C# CALLF_Instruction（mToken.GetValue(exm)），
     // **返回值被丢弃**，不写 RESULT —— 此前把返回值写进 RESULT / LOCALS:0，
     // LOCALS:0 会覆盖调用者的局部槽（eraTW 的 TEMP_RE_STR 因此恒返回空串）。

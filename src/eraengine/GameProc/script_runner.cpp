@@ -230,6 +230,11 @@ void ScriptRunner::clearForReload() {
     m_eventChain = {};
     m_loops.clear();
     unwindCallContexts();
+    // 终止于 Halt/Error 时 runner 上下文与解析表位置帧都保留给调试接口；
+    // 重载/读档才是回收点，两者必须一起清，否则 table.depth() 残留会让
+    // 下一次装载被当成嵌套调用。
+    while (m_table && m_table->depth() > 0)
+        m_table->returnFromCall();
     m_functionLocals.clear();
     m_lastScopeKey.clear(); m_currentScopeId = eravar::kGlobalScope;
     m_waitKind.clear();

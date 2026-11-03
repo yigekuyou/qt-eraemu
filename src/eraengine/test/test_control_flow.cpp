@@ -520,6 +520,26 @@ static void emExtensionFunctions() {
             qCritical() << "restoreEmExtensions 报告有项解析失败";
             ++failures;
         }
+
+        // 未知 tag 和重复身份都必须在批次应用前拒绝，不能覆盖已有 MAP。
+        QVariant beforeDuplicate;
+        engine.extensionDispatcher().runExpression(QStringLiteral("MAP_GET"),
+            {QStringLiteral("RM"), QStringLiteral("k")}, {}, beforeDuplicate);
+        EraBinaryData::Extension replacement = map;
+        replacement.pairs = {{QStringLiteral("k"), QStringLiteral("overwritten")}};
+        EraBinaryData::Extension unknown;
+        unknown.tag = 0x23;
+        unknown.key = QStringLiteral("unknown");
+        const bool rejectedUnknown = !ExtensionSaveAdapter::restore({replacement, unknown});
+        const bool rejectedDuplicate = !ExtensionSaveAdapter::restore({replacement, map});
+        QVariant afterDuplicate;
+        engine.extensionDispatcher().runExpression(QStringLiteral("MAP_GET"),
+            {QStringLiteral("RM"), QStringLiteral("k")}, {}, afterDuplicate);
+        if (!rejectedUnknown || !rejectedDuplicate || beforeDuplicate != afterDuplicate) {
+            qCritical() << "ExtensionSaveAdapter 未原子拒绝未知/重复条目"
+                        << rejectedUnknown << rejectedDuplicate << beforeDuplicate << afterDuplicate;
+            ++failures;
+        }
     }
     QList<LogicalLine> lines;
     for (int i = 0; i < source.size(); ++i)

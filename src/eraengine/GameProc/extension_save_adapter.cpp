@@ -27,6 +27,16 @@
 // ---------------------------------------------------------------------------
 #include "extension_save_adapter.h"
 
+#include <QSet>
+
+namespace {
+QString extensionIdentity(const EraBinaryData::Extension& extension)
+{
+    return QString::number(extension.tag) + QLatin1Char(':')
+        + QString::number(extension.key.size()) + QLatin1Char(':') + extension.key;
+}
+}
+
 // ---- 三族 store 的恢复入口（定义在各自 .cpp；签名在此集中声明）------------
 namespace forkmap {
 void restoreMap(const QString& key, const QList<QPair<QString, QString>>& pairs);
@@ -44,6 +54,7 @@ bool ExtensionSaveAdapter::restore(const QList<EraBinaryData::Extension>& extens
 {
     // Validate every payload before changing any store.  A later malformed item
     // must not leave earlier items from the same save applied.
+    QSet<QString> seen;
     for (const EraBinaryData::Extension& e : extensions) {
         switch (e.emTag()) {
         case EraSave1808::EmTag::Map:
@@ -55,7 +66,11 @@ bool ExtensionSaveAdapter::restore(const QList<EraBinaryData::Extension>& extens
             if (e.strings.size() < 2
                 || !forkdt::validateTable(e.key, e.strings.at(0), e.strings.at(1))) return false;
             break;
+        default:
+            return false;
         }
+        if (seen.contains(extensionIdentity(e))) return false;
+        seen.insert(extensionIdentity(e));
     }
 
     for (const EraBinaryData::Extension& e : extensions) {

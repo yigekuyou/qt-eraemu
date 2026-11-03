@@ -36,6 +36,36 @@
 static const qint64 kPalamLvDef[] = {0, 100, 500, 3000, 10000, 30000, 60000, 100000, 150000, 250000};
 static const qint64 kExpLvDef[] = {0, 1, 4, 20, 50, 200};
 
+namespace {
+
+bool checkedShapeProduct(const QList<int>& lengths, qint64& product)
+{
+    product = 1;
+    for (const int length : lengths) {
+        if (length <= 0 || product > erasave::kMaxVariableElements / length)
+            return false;
+        product *= length;
+    }
+    return true;
+}
+
+bool checkedShapeStrides(const QList<int>& lengths, QList<int>& strides)
+{
+    strides.fill(1, lengths.size());
+    qint64 acc = 1;
+    for (int d = lengths.size() - 1; d >= 0; --d) {
+        const int length = lengths.at(d);
+        if (length <= 0) return false;
+        if (acc > std::numeric_limits<int>::max()) return false;
+        strides[d] = int(acc);
+        if (acc > erasave::kMaxVariableElements / length) return false;
+        acc *= length;
+    }
+    return true;
+}
+
+} // namespace
+
 VariableStorage::VariableStorage(QObject *parent)
 		: QObject(parent)
 {
@@ -128,7 +158,8 @@ void VariableStorage::installGeometry(QHash<QString, SlotGeometry>& map,
     if (storageKey.isEmpty()) return;
     SlotGeometry geometry;
     geometry.lengths = lengths;
-    geometry.elementCount = elementCount > 0 ? elementCount : 1;   // 标量也占一格
+    geometry.elementCount = elementCount > 0 ? elementCount
+        : (authoritative && !lengths.isEmpty() ? 0 : 1);   // 标量也占一格；无效声明保持不可寻址
     geometry.allocated = allocated;
     geometry.authoritative = authoritative;
     if (strides.size() == lengths.size()) {
@@ -136,11 +167,7 @@ void VariableStorage::installGeometry(QHash<QString, SlotGeometry>& map,
     } else {
         // 兜底：调用方没给 strides 时按「最后一维连续」补一次。
         geometry.strides.resize(lengths.size());
-        qint64 acc = 1;
-        for (int i = lengths.size() - 1; i >= 0; --i) {
-            geometry.strides[i] = int(acc);
-            acc *= lengths.at(i);
-        }
+        if (!checkedShapeStrides(lengths, geometry.strides)) return;
     }
     map.insert(storageKey, geometry);
 }
@@ -252,7 +279,10 @@ qint64 VariableStorage::extendExtents(QHash<QString, SlotGeometry>& map,
     if (indices.size() < 2) return -1;
     for (int index : indices) if (index < 0) return -2;
     QList<int> lengths;
-    for (int index : indices) lengths.append(index + 1);
+    for (int index : indices) {
+        if (index == std::numeric_limits<int>::max()) return -1;
+        lengths.append(index + 1);
+    }
     const auto it = map.constFind(storageKey);
     const bool known = it != map.constEnd();
     if (known && it.value().authoritative) return -1;   // 权威几何：越界写忽略
@@ -269,10 +299,17 @@ qint64 VariableStorage::extendExtents(QHash<QString, SlotGeometry>& map,
     }
     // 元素总数必须在**合并完既有边界之后**算：边界只扩不缩（count 是几何事实）。
     qint64 count = 1;
-    for (int n : lengths) count *= n;
+    for (int n : lengths) {
+        if (n <= 0 || count > kMaxMultiDimElements / n) return -1;
+        count *= n;
+    }
     QList<int> strides(lengths.size(), 1);
     qint64 acc = 1;
-    for (int d = lengths.size() - 1; d >= 0; --d) { strides[d] = int(acc); acc *= lengths.at(d); }
+    for (int d = lengths.size() - 1; d >= 0; --d) {
+        if (acc > std::numeric_limits<int>::max()) return -1;
+        strides[d] = int(acc);
+        acc *= lengths.at(d);
+    }
     installGeometry(map, storageKey, lengths, strides, count, /*allocated=*/false,
                     /*authoritative=*/false);
     const SlotGeometry& after = *map.constFind(storageKey);
@@ -299,7 +336,12 @@ bool VariableStorage::writeIntSlot(const QString& storageKey, const QList<int>& 
                                  << "越界（忽略）: indices=" << indices;
         }
     }
-    if (offset < 0) return false;
+    if (offset < 0 || offset >= kMaxMultiDimElements) {
+        if (offset >= kMaxMultiDimElements)
+            qWarning().noquote() << "[var] 变量" << storageKey << operation
+                                 << "下标超过上限" << kMaxMultiDimElements << "，拒绝分配";
+        return false;
+    }
     auto& cells = m_intSlots[storageKey];
     if (offset >= cells.size()) cells.resize(qsizetype(offset) + 1);  // 唯一的懒扩容
     cells[qsizetype(offset)] = value;
@@ -324,7 +366,12 @@ bool VariableStorage::writeStrSlot(const QString& storageKey, const QList<int>& 
                                  << "越界（忽略）: indices=" << indices;
         }
     }
-    if (offset < 0) return false;
+    if (offset < 0 || offset >= kMaxMultiDimElements) {
+        if (offset >= kMaxMultiDimElements)
+            qWarning().noquote() << "[var] 变量" << storageKey << operation
+                                 << "下标超过上限" << kMaxMultiDimElements << "，拒绝分配";
+        return false;
+    }
     auto& cells = m_strSlots[storageKey];
     if (offset >= cells.size()) cells.resize(qsizetype(offset) + 1);
     cells[qsizetype(offset)] = value;
@@ -367,9 +414,14 @@ void VariableStorage::ensureCharaGeometry(const QString& storageKey)
     QList<int> lengths = shape.lengths;
     QList<int> strides(lengths.size(), 1);
     if (!lengths.isEmpty()) {
-        count = shape.elementCount > 0 ? shape.elementCount : 1;
-        qint64 acc = 1;
-        for (int d = lengths.size() - 1; d >= 0; --d) { strides[d] = int(acc); acc *= lengths.at(d); }
+        if (!checkedShapeProduct(lengths, count)
+            || (shape.elementCount > 0 && shape.elementCount != count)
+            || !checkedShapeStrides(lengths, strides)) {
+            installGeometry(m_charaGeometries, storageKey, lengths,
+                            QList<int>(lengths.size(), 0), 0,
+                            /*allocated=*/false, /*authoritative=*/true);
+            return;
+        }
     }
     installGeometry(m_charaGeometries, storageKey, lengths, strides, count,
                     /*allocated=*/false, /*authoritative=*/!lengths.isEmpty());
@@ -392,8 +444,8 @@ qint64 VariableStorage::charaWriteSlot(QHash<QString, CharaArena<Cell>>& map,
                                        qint64 elementOffset, const QList<int>& elements)
 {
     const SlotGeometry& geometry = charaGeometry(storageKey);
-    const qint64 elementCount = geometry.elementCount > 0 ? geometry.elementCount : 1;
-    if (elementCount > kMaxMultiDimElements) {
+    const qint64 elementCount = geometry.elementCount;
+    if (elementCount <= 0 || elementCount > kMaxMultiDimElements) {
         qWarning().noquote() << "[var] 角色变量" << storageKey << "元素数" << elementCount
                              << "超过上限" << kMaxMultiDimElements << "，拒绝分配";
         return -1;
@@ -448,6 +500,14 @@ void VariableStorage::writeCharaIntSlot(const QString& storageKey, int charaSlot
     ensureCharaGeometry(storageKey);
     qint64 offset = addressOf(&charaGeometry(storageKey), elements);
     if (offset < 0) {
+        const auto invalid = m_charaGeometries.constFind(storageKey);
+        if (invalid != m_charaGeometries.constEnd() && invalid.value().authoritative
+            && invalid.value().elementCount <= 0) {
+            qWarning().noquote() << "[var] 角色变量" << storageKey << "元素数"
+                                 << invalid.value().elementCount << "超过上限"
+                                 << kMaxMultiDimElements << "，拒绝分配";
+            return;
+        }
         // 无几何/运行期外接几何才扩边界（每角色 stride 随 elementCount 一起变）。
         const auto it = m_charaGeometries.constFind(storageKey);
         if (elements.size() >= 2 && (it == m_charaGeometries.constEnd() || !it.value().authoritative))
@@ -471,6 +531,14 @@ void VariableStorage::writeCharaStrSlot(const QString& storageKey, int charaSlot
     ensureCharaGeometry(storageKey);
     qint64 offset = addressOf(&charaGeometry(storageKey), elements);
     if (offset < 0) {
+        const auto invalid = m_charaGeometries.constFind(storageKey);
+        if (invalid != m_charaGeometries.constEnd() && invalid.value().authoritative
+            && invalid.value().elementCount <= 0) {
+            qWarning().noquote() << "[var] 角色变量" << storageKey << "元素数"
+                                 << invalid.value().elementCount << "超过上限"
+                                 << kMaxMultiDimElements << "，拒绝分配";
+            return;
+        }
         // 无几何/运行期外接几何才扩边界（每角色 stride 随 elementCount 一起变）。
         const auto it = m_charaGeometries.constFind(storageKey);
         if (elements.size() >= 2 && (it == m_charaGeometries.constEnd() || !it.value().authoritative))
@@ -493,14 +561,24 @@ void VariableStorage::ensureGeometry(const QString& storageKey) const
 {
     if (m_geometries.contains(storageKey)) return;
     const ArrayShape shape = declaredShapeOfKey(storageKey);
-    if (shape.dimension() < 2 || shape.elementCount <= 0) return;
-    QList<int> strides(shape.lengths.size(), 1);
-    qint64 acc = 1;
-    for (int d = shape.lengths.size() - 1; d >= 0; --d) {
-        strides[d] = int(acc);
-        acc *= shape.lengths.at(d);
+    if (shape.dimension() < 2) return;
+    if (shape.elementCount <= 0) {
+        installGeometry(m_geometries, storageKey, shape.lengths,
+                        QList<int>(shape.lengths.size(), 0), 0,
+                        /*allocated=*/false, /*authoritative=*/true);
+        return;
     }
-    installGeometry(m_geometries, storageKey, shape.lengths, strides, shape.elementCount,
+    QList<int> strides;
+    qint64 count = 0;
+    if (!checkedShapeProduct(shape.lengths, count)
+        || shape.elementCount != count
+        || !checkedShapeStrides(shape.lengths, strides)) {
+        installGeometry(m_geometries, storageKey, shape.lengths,
+                        QList<int>(shape.lengths.size(), 0), 0,
+                        /*allocated=*/false, /*authoritative=*/true);
+        return;
+    }
+    installGeometry(m_geometries, storageKey, shape.lengths, strides, count,
                     /*allocated=*/false, /*authoritative=*/true);
 }
 
@@ -527,7 +605,8 @@ void VariableStorage::installMultiDimArray(const QString& storageKey, const QLis
         // 不分配，但保留声明形状：越界判定/VARSIZE 仍与声明一致。
         qWarning().noquote() << "[var] 多维变量" << storageKey << "元素数" << count
                              << "超过上限" << kMaxMultiDimElements << "，拒绝分配";
-        installGeometry(m_geometries, storageKey, lengths, strides, count,
+        installGeometry(m_geometries, storageKey, lengths,
+                        QList<int>(lengths.size(), 0), 0,
                         /*allocated=*/false, /*authoritative=*/true);
         return;
     }
@@ -647,7 +726,10 @@ void VariableStorage::applyVariableSizes()
 {
 		const auto resize1D = [this](const QString& name, QList<qint64>& vec) {
 				const int n = m_variableConfig.getSize1D(name);
-				if (n > 0) vec.resize(n);
+				if (n > 0 && n <= kMaxMultiDimElements) vec.resize(n);
+				else if (n > kMaxMultiDimElements)
+					qWarning().noquote() << "[var] 变量" << name << "元素数" << n
+					                     << "超过上限" << kMaxMultiDimElements << "，拒绝分配";
 		};
 		resize1D(QStringLiteral("DAY"), m_day);
 		resize1D(QStringLiteral("MONEY"), m_money);
@@ -713,9 +795,19 @@ VariableStorage::ArrayShape VariableStorage::declaredShapeOfKey(const QString& s
                         shape.lengths = d->lengths;
                         shape.elementCount = d->elementCount;
                         if (shape.elementCount <= 0) {
-                                qint64 count = 1;
-                                for (int n : shape.lengths) count *= n;
+                                qint64 count = 0;
+                                if (!checkedShapeProduct(shape.lengths, count)) {
+                                        shape.elementCount = 0;
+                                        return shape;
+                                }
                                 shape.elementCount = count;
+                        } else {
+                                qint64 count = 0;
+                                if (!checkedShapeProduct(shape.lengths, count)
+                                    || shape.elementCount != count) {
+                                        shape.elementCount = 0;
+                                        return shape;
+                                }
                         }
                         return shape;
                 }
@@ -725,8 +817,8 @@ VariableStorage::ArrayShape VariableStorage::declaredShapeOfKey(const QString& s
         QString scratch;
         const QString& upper = eraUpperKey(storageKey, scratch);
         const auto product = [](const QList<int>& lengths) {
-                qint64 count = 1;
-                for (int n : lengths) count *= n;
+                qint64 count = 0;
+                checkedShapeProduct(lengths, count);
                 return count;
         };
         const QVector<int> sizes3 = m_variableConfig.getSize3D(upper);
@@ -786,7 +878,7 @@ int VariableStorage::allocatedSlots(const QString& key) const
         // 旧名 arraySizeRaw 会被误当成形状读者（VARSIZE 曾回落到这里），故改名。
         // 多维：仍按声明首维报（形状已由 shapeOf 回答；这里只服务无形状的名字）。
         if (const auto geometry = m_geometries.constFind(key); geometry != m_geometries.constEnd())
-            return geometry.value().lengths.value(0);
+            return geometry.value().elementCount > 0 ? geometry.value().lengths.value(0) : 0;
 
 		// 局部/实参槽不在 m_global* 容器里，单独报尺寸
 		if (key == QLatin1String("ITEMPRICE")) return m_itemprice.size();   // 常量容器（不在 m_global* 里）
@@ -827,7 +919,12 @@ void VariableStorage::ensureArraySizeInCurrentFrame(const QString& name, int siz
 void VariableStorage::ensureArraySize(const QString& name, int size, bool stringArray,
                                       eravar::ScopeId scope)
 {
-		if (size <= 0) return;
+		if (size <= 0 || size > kMaxMultiDimElements) {
+            if (size > kMaxMultiDimElements)
+                qWarning().noquote() << "[var] 变量" << name << "元素数" << size
+                                     << "超过上限" << kMaxMultiDimElements << "，拒绝分配";
+            return;
+        }
 		// 多维变量的容量由声明决定，不允许「第一次写时偷偷扩容」。
 		const QString key = storageName(name, scope);
 		if (isMultiDimArray(key)) return;
@@ -1377,14 +1474,19 @@ void VariableStorage::restoreDeclaredDefaults()
 	if (!m_saveVariableTable) return;
 	for (const VariableDecl& d : m_saveVariableTable->declarationsRef()) {
 		if (d.isConst || d.isReference || d.isCharaData || d.isGlobal || d.isArg) continue;
+		// Some callers attach declarations directly before resolveDimensions(). Keep
+		// those valid declarations usable while retaining the same bounded shape check.
+		qint64 declaredCount = d.elementCount;
+		const QList<int> dims = d.lengths.isEmpty() ? QList<int>{1} : d.lengths;
+		if (declaredCount <= 0) declaredCount = erasave::shapeCount(dims);
+		if (declaredCount <= 0 || declaredCount > kMaxMultiDimElements) continue;
 		// 与 setPrivateScope / computeVariableAccess 同一个构造点（分隔符只在那里出现）。
 		const QString key = d.scope == VarScope::Local
 			? eravar::makePrivateStorageKey(d.scopeKey, d.name)
 			: d.name.toUpper();
 		// key 已经是存储键（私有名 = FUNC\x1fNAME 复合键）：不再按当前帧解析。
 		const QString storageKey = resolvedStorageName(key, eravar::kGlobalScope);
-		const QList<int> dims = d.lengths.isEmpty() ? QList<int>{1} : d.lengths;
-		const int count = erasave::shapeCount(dims);
+		const int count = int(declaredCount);
 		const int defaultCount = d.type == OperandType::Str ? int(d.defaultStr.size())
 		                                                    : int(d.defaultInt.size());
 		// 声明过的变量（1D 与多维同一容器）：整条扁平序列 = dims 的乘积。
@@ -2565,7 +2667,12 @@ void VariableStorage::installDynamicPrivateVars(const QList<VariableDecl>& decls
         // sizes 就是声明的元素数（多维按扁平 elementCount 分配）。
         const qint64 elements = decl.elementCount > 0 ? decl.elementCount
                                                       : (decl.lengths.isEmpty() ? 1 : decl.lengths.first());
-        var.length = int(qMax<qint64>(1, elements));
+        if (elements <= 0 || elements > kMaxMultiDimElements) {
+            qWarning().noquote() << "[var] 动态变量" << decl.name << "元素数" << elements
+                                 << "超过上限" << kMaxMultiDimElements << "，拒绝分配";
+            continue;
+        }
+        var.length = int(elements);
         var.defaultInt = decl.defaultInt;
         var.defaultStr = decl.defaultStr;
         m_dynamicPrivateVars[eravar::internName(decl.scopeKey)].append(var);

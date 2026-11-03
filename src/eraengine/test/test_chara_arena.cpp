@@ -334,9 +334,11 @@ int main(int argc, char* argv[]) {
         VariableStorage vs;
         VariableTable table;
         addCharaDecl(table, QStringLiteral("CBIG"), {4'000'001});   // > kMaxMultiDimElements
+        addCharaDecl(table, QStringLiteral("CACC"), {2'500'001});   // two blocks exceed the shared arena cap
         addCharaDecl(table, QStringLiteral("C1"), {4});
         vs.setSaveVariableTable(&table);
         vs.registerCharaDataVariable(QStringLiteral("CBIG"), false, 1);
+        vs.registerCharaDataVariable(QStringLiteral("CACC"), false, 1);
         vs.registerCharaDataVariable(QStringLiteral("C1"), false, 1);
         vs.initialize(10, 10);
 
@@ -348,6 +350,21 @@ int main(int argc, char* argv[]) {
                   .arg(vs.allocatedSlots(QStringLiteral("CBIG"))));
         check(vs.getCharaInt(QStringLiteral("CBIG"), 11, 0) == 0,
               QStringLiteral("超上限的写没有落库"));
+
+        vs.setCharaIntRaw(QStringLiteral("CACC"), 0, 0, 21);
+        g_warnings.clear();
+        vs.setCharaIntRaw(QStringLiteral("CACC"), 1, 0, 22);
+        check(sawWarning(QStringLiteral("越界（忽略）"))
+                  && vs.getCharaInt(QStringLiteral("CACC"), 0, 0) == 21
+                  && vs.getCharaInt(QStringLiteral("CACC"), 1, 0) == 0,
+              QStringLiteral("CHARADATA 累计 arena 超上限拒绝第二角色块且保留既有块和值"));
+        g_warnings.clear();
+        vs.setCharaIntRaw(QStringLiteral("CACC"), INT_MAX, 0, 23);
+        vs.setCharaIntRaw(QStringLiteral("CACC"), INT_MIN, 0, 24);
+        check(vs.getCharaInt(QStringLiteral("CACC"), 0, 0) == 21
+                  && vs.getCharaInt(QStringLiteral("CACC"), INT_MAX, 0) == 0
+                  && vs.getCharaInt(QStringLiteral("CACC"), INT_MIN, 0) == 0,
+              QStringLiteral("CHARADATA INT_MIN/INT_MAX 角色槽不导致分配或覆盖"));
 
         // 越界写的诊断文本逐字（契约：与今天同形）。
         g_warnings.clear();

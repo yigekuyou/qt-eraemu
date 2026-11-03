@@ -152,6 +152,49 @@ int main(int argc, char* argv[]) {
     pt.markLoadComplete();
     const int warnings = pt.parseWarnings().size();
 
+    // Declaration and 1D materialization share the same allocation budget.
+    {
+        VariableTable dimensions;
+        VariableDecl huge1d;
+        huge1d.name = QStringLiteral("HUGE1D");
+        huge1d.lengths = {4'000'001};
+        dimensions.add(huge1d);
+        VariableDecl hugeProduct;
+        hugeProduct.name = QStringLiteral("HUGEPRODUCT");
+        hugeProduct.lengths = {2'000'001, 2};
+        hugeProduct.dimension = 2;
+        dimensions.add(hugeProduct);
+        dimensions.resolveDimensions();
+        const auto decls = dimensions.declarations();
+        check(decls.at(0).elementCount == 0,
+              QStringLiteral("超大 1D 声明在解析期拒绝，不产生元素计数"));
+        check(decls.at(1).elementCount == 0 && decls.at(1).strides.isEmpty(),
+              QStringLiteral("超上限多维乘积在乘法前拒绝，stride 不留半初始化状态"));
+
+        VariableStorage bounded;
+        bounded.ensureArraySize(QStringLiteral("HUGE1D"), 4'000'001, false, eravar::kGlobalScope);
+        bounded.ensureArraySize(QStringLiteral("HUGESTR"), 4'000'001, true, eravar::kGlobalScope);
+        check(bounded.allocatedSlots(QStringLiteral("HUGE1D")) == 0
+                  && bounded.allocatedSlots(QStringLiteral("HUGESTR")) == 0,
+              QStringLiteral("超大整型/字符串 1D 装载入口均拒绝分配"));
+
+        VariableTable fallbackTable;
+        VariableDecl overflowShape;
+        overflowShape.name = QStringLiteral("OVERFLOW_SHAPE");
+        overflowShape.lengths = {2'000'000'000, 2'000'000'000};
+        overflowShape.dimension = 2;
+        overflowShape.elementCount = 0;
+        fallbackTable.add(overflowShape);
+        bounded.setSaveVariableTable(&fallbackTable);
+        check(bounded.getGlobalInt2DRaw(QStringLiteral("OVERFLOW_SHAPE"), 0, 0) == 0
+                  && bounded.allocatedSlots(QStringLiteral("OVERFLOW_SHAPE")) == 0,
+              QStringLiteral("elementCount 缺失的超限声明 shape fallback 不回绕、不分配"));
+        bounded.setGlobalInt2DRaw(QStringLiteral("OVERFLOW_SHAPE"), 0, 0, 77);
+        check(bounded.allocatedSlots(QStringLiteral("OVERFLOW_SHAPE")) == 0
+                  && bounded.getGlobalInt2DRaw(QStringLiteral("OVERFLOW_SHAPE"), 0, 0) == 0,
+              QStringLiteral("无效 fallback 几何保持权威 safe no-op"));
+    }
+
     const QString privateScope = pt.lineAt("storageform", 0)->scopeKey;
     const eravar::ScopeId sid = eravar::internName(privateScope);
     check(!privateScope.isEmpty(), QStringLiteral("私有段身份非空（%1）").arg(privateScope));
@@ -465,6 +508,40 @@ int main(int argc, char* argv[]) {
               QStringLiteral("G3 登记为多维（几何来自声明）"));
         check(vs.multiDimLengths(QStringLiteral("G3")) == g3l,
               QStringLiteral("multiDimLengths(G3) == [%1,%2,%3]").arg(g3a).arg(g3b).arg(g3c));
+    }
+
+    // =====================================================================
+    qDebug() << "\\n10) 分配上限与超大下标：读不分配，写拒绝且不改容器";
+    {
+        VariableStorage bounded;
+        bounded.setGlobalInt1DInCurrentFrame(QStringLiteral("BOUND"), 0, 7);
+        const int before = bounded.allocatedSlots(QStringLiteral("BOUND"));
+        check(bounded.getGlobalInt1DInCurrentFrame(QStringLiteral("BOUND"), 999999999) == 0,
+              QStringLiteral("超大 1D 读返回 0"));
+        check(bounded.allocatedSlots(QStringLiteral("BOUND")) == before,
+              QStringLiteral("超大 1D 读不分配"));
+        check(bounded.getGlobalInt1DInCurrentFrame(QStringLiteral("BOUND"), INT_MIN) == 0
+                  && bounded.getGlobalInt1DInCurrentFrame(QStringLiteral("BOUND"), INT_MAX) == 0,
+              QStringLiteral("INT_MIN/INT_MAX 1D 读返回 0"));
+        bounded.setGlobalInt1DInCurrentFrame(QStringLiteral("BOUND"), INT_MIN, 9);
+        bounded.setGlobalInt1DInCurrentFrame(QStringLiteral("BOUND"), INT_MAX, 9);
+        check(bounded.allocatedSlots(QStringLiteral("BOUND")) == before
+                  && bounded.getGlobalInt1DInCurrentFrame(QStringLiteral("BOUND"), 0) == 7,
+              QStringLiteral("INT_MIN/INT_MAX 1D 写拒绝且数组不变"));
+        bounded.setGlobalInt1DInCurrentFrame(QStringLiteral("BOUND"), 4'000'000, 9);
+        check(bounded.allocatedSlots(QStringLiteral("BOUND")) == before
+                  && bounded.getGlobalInt1DInCurrentFrame(QStringLiteral("BOUND"), 0) == 7,
+              QStringLiteral("超过上限的 1D 写拒绝且保留原数组"));
+
+        const QString runtime = QStringLiteral("BOUND_2D");
+        bounded.setGlobalInt2DInCurrentFrame(runtime, 1'999'999, 1'999'999, 1);
+        check(bounded.shapeOf(runtime, eravar::kGlobalScope).isEmpty()
+                  && bounded.allocatedSlots(runtime) == 0,
+              QStringLiteral("乘积超过上限的运行期 2D 写拒绝且不分配"));
+        bounded.setGlobalStr1DInCurrentFrame(QStringLiteral("SBOUND"), 4'000'000,
+                                              QStringLiteral("x"));
+        check(bounded.allocatedSlots(QStringLiteral("SBOUND")) == 0,
+              QStringLiteral("超过上限的字符串 1D 写拒绝且不分配"));
     }
 
     // =====================================================================

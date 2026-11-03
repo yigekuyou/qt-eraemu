@@ -56,7 +56,8 @@ int shapeCount(const QList<int>& dimensions)
 {
     qint64 count = 1;
     for (int n : dimensions) {
-        if (n < 0 || n > 16 * 1024 * 1024 || (n && count > 16 * 1024 * 1024 / n)) return 0;
+        if (n < 0 || n > kMaxVariableElements
+            || (n && count > kMaxVariableElements / n)) return 0;
         count *= n;
     }
     return int(count);

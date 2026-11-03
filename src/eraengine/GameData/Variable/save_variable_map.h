@@ -53,6 +53,10 @@ class VariableTable;
 // ---------------------------------------------------------------------------
 namespace erasave {
 
+// One allocation budget shared by declarations, runtime growth, character blocks,
+// and save/load shape materialization.
+static constexpr int kMaxVariableElements = 4'000'000;
+
 enum class Slot : quint8 {
     SystemInt1D,   // 有独立存储槽的系统 1D 整型（DAY/FLAG/A…）
     GlobalInt1D, GlobalInt2D, GlobalInt3D,

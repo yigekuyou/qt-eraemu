@@ -23,6 +23,7 @@
 #include <QString>
 #include <QList>
 #include <QHash>
+#include <exception>
 #include <deque>
 #include <functional>
 #include <optional>
@@ -446,7 +447,7 @@ public:
         // 声明 > 1e6。4,000,000（int64 约 32 MB/变量）留 4 倍余量，仍能挡住
         // 「乘积写错一个零」的声明。超过上限：不分配、qWarning 一条装载期诊断，
         // 运行期读写按越界处理（读 0 / 写忽略）。
-        static constexpr qint64 kMaxMultiDimElements = 4'000'000;
+        static constexpr qint64 kMaxMultiDimElements = erasave::kMaxVariableElements;
         // 安装一个多维变量的几何并按需分配扁平槽位。重复安装（同键同形状）是
         // no-op；形状冲突时保留首次（与声明表 first-wins 同口径）。
         // allocate=false：只登记几何（CHARADATA 的元素在角色容器里，每个角色
@@ -746,12 +747,21 @@ private:
 			// 写路径唯一的分配点：未分配时在 arena 尾部追加一块并登记基址。
 			// 已分配 -> 返回既有基址（块长只由几何决定，不在这里改）。
 			qint64 ensureBlock(int charaSlot, qint64 elementCount) {
-				if (charaSlot < 0 || elementCount <= 0) return -1;
+				if (charaSlot < 0 || elementCount <= 0
+					|| elementCount > erasave::kMaxVariableElements)
+					return -1;
 				if (const auto it = bases.constFind(charaSlot); it != bases.constEnd())
 					return it.value();
 				const qint64 base = cells.size();
+				if (base > erasave::kMaxVariableElements - elementCount)
+					return -1;
+				const qsizetype newSize = qsizetype(base + elementCount);
+				try {
+					cells.resize(newSize);
+				} catch (const std::bad_alloc&) {
+					return -1;
+				}
 				bases.insert(charaSlot, base);
-				cells.resize(qsizetype(base + elementCount));
 				return base;
 			}
 		};

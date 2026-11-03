@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "variable_table.h"
+#include "save_variable_map.h"
 #include <limits>
 #include <atomic>
 #include "system_variables.h"
@@ -683,15 +684,23 @@ void VariableTable::resolveDimensions() {
         qint64 total = 1;
         for (int n : d.lengths) {
             if (n <= 0) return;             // 维数未定稿：不分配、不注册形状
+            // Check before multiplying: the declaration budget is shared by every
+            // storage entry point, and avoids qint64 wraparound.
+            if (total > erasave::kMaxVariableElements / n) return;
             total *= n;
-            if (total > qint64(std::numeric_limits<int>::max())) return;
         }
         d.elementCount = total;
         if (d.lengths.size() >= 2) {
             d.strides.resize(d.lengths.size());
-            int acc = 1;                    // 最后一维连续
+            qint64 acc = 1;                 // 最后一维连续
             for (int i = d.lengths.size() - 1; i >= 0; --i) {
-                d.strides[i] = acc;
+                if (acc > erasave::kMaxVariableElements / d.lengths.at(i)
+                    || acc > std::numeric_limits<int>::max()) {
+                    d.strides.clear();
+                    d.elementCount = 0;
+                    return;
+                }
+                d.strides[i] = int(acc);
                 acc *= d.lengths.at(i);
             }
         }

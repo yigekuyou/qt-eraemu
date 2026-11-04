@@ -74,6 +74,16 @@ EraEngine --> ExtensionContext : inject host callbacks
 EraBinaryData --> ExtensionSaveAdapter : decoded extension payload
 ExtensionSaveAdapter --> Stores : restore by tag and key
 
+note right of ExtensionDispatcher
+  Extension statements are split by top-level commas. A comma token is a
+  field boundary; an empty field becomes one invalid QVariant and one null
+  AST node. This preserves positions for calls such as
+  `DT_SELECT table, filter, , target`; a trailing comma is ignored.
+  Quoted commas are operands, and `:` is not an extension field boundary.
+  A bare expression function uses the same positional list and writes its
+  return value to RESULT or RESULTS.
+end note
+
 note right of Directory
   The directory is process-wide because parser facts are consumed by
   static AST and expression lookup APIs. Every registration is idempotent

@@ -453,6 +453,24 @@ int main(int argc, char* argv[]) {
         storage.setLocalInt(0, 0);
         check(execute("DT_SELECT \"ref-table\", , , LOCAL") && storage.getLocalInt(0) != 0,
               "首两个实参都省略（过滤/排序为空）仍写目标变量");
+        storage.setLocalInt(0, 0);
+        check(execute("DT_SELECT \"ref-table\", , \"key ASC\", LOCAL")
+                  && storage.getLocalInt(0) != 0,
+              "只省略过滤实参时排序和目标仍按原位置解析");
+        storage.setLocalInt(0, 0);
+        check(execute("DT_SELECT \"ref-table\", \"key = 7\",,LOCAL")
+                  && storage.getLocalInt(0) != 0,
+              "无空格连续逗号仍保留省略实参位置");
+        check(execute("DT_SELECT \"ref-table\", \"key = 7\",")
+                  && storage.getSystemVariable(QStringLiteral("RESULT"), 0) == 1,
+              "行尾多余逗号不制造额外省略实参");
+
+        check(execute("DT_CREATE \"comma,table\"")
+                  && execute("DT_COLUMN_ADD \"comma,table\", \"key\", \"int32\"")
+                  && execute("DT_ROW_ADD \"comma,table\", \"key\", 7")
+                  && execute("DT_SELECT \"comma,table\", , , LOCAL")
+                  && storage.getLocalInt(0) != 0,
+              "引号内逗号不被当作参数分隔符");
 
         storage.setLocalInt(0, 3);
         check(execute("DT_COLUMN_OPTIONS \"ast-table\", \"number\", DEFAULT = MAX(1, 2), DEFAULT = LOCAL++"),

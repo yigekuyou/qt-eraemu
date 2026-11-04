@@ -54,7 +54,7 @@
 
 舞台打印图片层的坐标、缩放与叠放。子项的**位置**按格子（`col/row`），**尺寸**用 C++ 量出的目标矩形（`pxWidth/pxHeight`，= C# `ConsoleImagePart` 的 `Width/height`）；QML 使用 `Image.Stretch` 填满目标矩形，保持 C# `Graphics.DrawImage(bmp, destRect, …)` 的拉伸语义。外层图片层按 `cellHeight / lineHeight` 只套一次等比 `Scale`，画布列宽取「舞台真实列宽 ÷ 这个 scale」，缩放之后正好落回舞台的列，靠右的图不会被整体拉偏。`depth > 0` 的 div 图片进入正文之下的 `stageBackImageLayer`，普通 `<img>` 与 `depth <= 0` 的 div 图片进入正文之上的 `stageImageLayer`；C++ 先按全屏 depth 降序稳定排序，再把正文插入两层之间，同一 depth 保留打印顺序。div/图片的最终像素绘制范围与舞台相交时，C++ 保留其锚定行，即使锚点已滚到视口上方；范围计算只使用已经合并了 div `rect.y` 的最终 `top`，再按 `height` 折算行区间，避免重复加偏移。历史视图仍按行委托渲染，不用这层。
 
-按钮交互使用独立的 `clickableGeneration`。画面 `generation` 只表示呈现/帧版本；按钮区块保存的令牌只与 `clickableGeneration` 比较，并受输入类型和已提交状态限制。换输入点、BREAKBUTTON、清屏或打印新按钮时推进 `clickableGeneration`；同一输入点原地重等可保留旧按钮。普通帧刷新只推进 `generation`。
+按钮交互使用独立的 `clickableGeneration`。画面 `generation` 只表示呈现/帧版本；按钮区块保存的令牌只与 `clickableGeneration` 比较，并受输入类型和已提交状态限制。换输入点、BREAKBUTTON、清屏或打印新按钮时推进 `clickableGeneration`；同一输入点原地重等可保留旧按钮。普通帧刷新只推进 `generation`。`newGeneration` 只处理 `NeedValue` 请求：`WAIT`/`WAITANYKEY`/`FORCEWAIT`/`ANYKEY`/`TWAIT` 与 `INPUTMOUSEKEY` 保持按钮令牌，`INPUTANY`（`AnyValue`）进入字符串分支。
 
 左右对齐只平移整行，不改变图片之间的相对位置。C# `ConsoleDisplayLine.SetAlignment` 用行的**像素宽**（`Σ part.Width`，图片算 `ConsoleImagePart.Width`）求 `movetoX`：左对齐且是逻辑行时直接返回（不动），居中 `WindowX/2 - width/2`，右对齐 `WindowX - width`。eraTW 的 `@画像セット` 把立絵放进 `レイヤー階数 0`、画像枠放进 `最大レイヤー数`，两者是**两次 `HTML_PRINT`、两行**，但 `@画像表示単独HTML` 为它们算出的 `width/height` 是同一个值（都是 `默认角色画像横幅 × 拡大比率 / 字号`），两行行宽相同 → 平移量相同 → 左对齐和居中都让框贴着立絵走，切换对齐方式不会把框推开。本移植按**列**算平移（`pointOffset = maxCols()/2 - widthUnits()/2`，网格是整数列），同一行里的文字与图片共用这一个偏移，因此二者仍然同列。其他会改变两层相对位置的情况包括：行高 ≠ 字号时每上一层低 `(行高 − 字号)`（eraTW 的 `emuera.config` 是字号 16 / 一行の高さ 16，`100*(行高/字号)` 的整数除法正好抵消一整行；改成 20 就会出现 4px），以及某个角色的枠资源缺失（那一层少一张图，同层后续角色的框会整排左移）。
 

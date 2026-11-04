@@ -312,21 +312,93 @@ int main(int argc, char* argv[]) {
         c.clearLines(2);
         check(c.lastLineIsEmpty(), "删除临时行和前行后末行状态为空");
     }
+    // INPUTMOUSEKEY（C# InputType.PrimitiveMouseKey）在 newGeneration() 里
+    // **两个分支都不进**：不 ++newButtonGeneration，也不翻 lastButtonIsInput。
+    // 所以它不作废屏上已有按钮。旧实现把它并进「整数分支」，一次鼠标等待就把
+    // 常驻菜单的世代推走 —— FL3.8 的界面随即「点不动」（QML 的 clickable 读
+    // 同一个判据，MouseArea 整片 disabled）。
     {
         ConsoleBackend c;
+        const QString key = QStringLiteral("SHOP/SHOP.ERB:179");
         c.printButton("old", 9);
         c.newline();
-        c.notifyInputRequested("INPUTMOUSEKEY");
+        c.notifyInputRequested("INPUTMOUSEKEY", QVariant(), false, key);
         c.notifyInputDone(); // a timer or direct engine input resumed execution
         c.printButton("new", 10);
         c.newline();
-        c.notifyInputRequested("INPUT");
+        c.notifyInputRequested("INPUT", QVariant(), false, key);
         int value = -1;
         QObject::connect(&c, &ConsoleBackend::inputSubmitted, [&](qint64 v) { value = v; });
-        c.clickAt(0, 0);
-        check(value == -1, "automatic input completion invalidates old buttons");
         c.clickAt(1, 0);
         check(value == 10, "new prompt remains clickable after automatic completion");
+        // 同句重等（lineChanged == false）：屏上 gen=1 的 old 按钮必须仍然可点。
+        // 旧实现让 INPUTMOUSEKEY 走整数分支，new 在这里已经被推到 2，于是一次
+        // 鼠标等待就把 old 判成过期 —— 界面上就是「整屏按钮点不动」。
+        value = -1;
+        c.notifyInputDone();
+        c.notifyInputRequested("INPUT", QVariant(), false, key);
+        c.clickAt(0, 0);
+        check(value == 9, "INPUTMOUSEKEY 不作废屏上旧按钮（C# 两支都不进）");
+    }
+    // WAIT/ANYKEY：C# newGeneration() 第一行 `if (!inputReq.NeedValue) return;`
+    // —— 世代簿记完全不动。回归「一次 WAIT 之后整屏按钮全死」：
+    // 字符串等待 -> WAIT（同一输入行）-> 再次字符串等待，按钮必须仍可点。
+    {
+        ConsoleBackend c;
+        const QString key = QStringLiteral("SHOP/SHOP.ERB:179");
+        c.printButton("[菜单]", 7);
+        c.newline();
+        c.notifyInputRequested("INPUTS", QVariant(), false, key);
+        check(c.hasEnabledButton(), "字符串等待：刚打印的按钮可点");
+        c.notifyInputDone();
+
+        c.notifyInputRequested("WAIT", QVariant(), false, key);
+        check(c.hasEnabledButton(), "WAIT 不作废屏上按钮（不翻 lastButtonIsInput）");
+        c.notifyInputDone();
+
+        c.notifyInputRequested("TWAIT", QVariant(), false, key);
+        check(c.hasEnabledButton(), "TWAIT（无值等待）不作废屏上按钮");
+        c.notifyInputDone();
+
+        c.notifyInputRequested("INPUTS", QVariant(), false, key);
+        check(c.hasEnabledButton(),
+              "WAIT 之后的同句重等：按钮仍可点（旧实现此处整屏按钮过期）");
+        check(c.clickableGeneration() == 1,
+              QString("WAIT 不推进可点击世代（实际 %1）").arg(c.clickableGeneration()));
+    }
+    // INPUTANY（C# InputType.AnyValue）两条都要成立，缺一条就退化：
+    //   1) NeedValue 为**真**（InputRequest.cs:36）-> 不能像 WAIT 那样直接返回；
+    //   2) 落**字符串**分支（EmueraConsole.cs:563-572 `case InputType.AnyValue:`
+    //      与 StrValue 同组，落 lastButtonIsInput = false）。
+    // 判据：与 INPUTS 结果一致、与 WAIT 不一致。
+    {
+        // print 按钮 -> 一次该类型等待 -> 同一输入行的整数等待。
+        // 字符串分支把 lastButtonIsInput 置假，随后的整数等待会作废旧按钮；
+        // WAIT 不碰标志，旧按钮保持可点。
+        auto probe = [](const QString& kind) {
+            ConsoleBackend c;
+            const QString key = QStringLiteral("SHOP/SHOP.ERB:179");
+            c.printButton("[old]", 7);
+            c.newline();
+            c.notifyInputRequested(kind, QVariant(), false, key);
+            c.notifyInputDone();
+            c.notifyInputRequested("INPUT", QVariant(), false, key);
+            return QPair<quint64, bool>(c.clickableGeneration(), c.hasEnabledButton());
+        };
+        const auto any = probe(QStringLiteral("INPUTANY"));
+        const auto str = probe(QStringLiteral("INPUTS"));
+        const auto wait = probe(QStringLiteral("WAIT"));
+        check(any == str,
+              QString("INPUTANY 与 INPUTS 世代结果一致（AnyValue 走字符串分支）"
+                      " any=%1/%2 str=%3/%4")
+                  .arg(any.first).arg(any.second).arg(str.first).arg(str.second));
+        check(any != wait,
+              QString("INPUTANY 需要取值，不像 WAIT 那样直接返回"
+                      " any=%1/%2 wait=%3/%4")
+                  .arg(any.first).arg(any.second).arg(wait.first).arg(wait.second));
+        check(!any.second && any.first == 2,
+              QString("INPUTANY 走字符串分支：旧按钮作废、世代推进到 2（实际 gen=%1 enabled=%2）")
+                  .arg(any.first).arg(any.second));
     }
 
     // ---- 提交收尾：正文只留「记账占位行」，不打印提交值 ----

@@ -139,6 +139,13 @@ note right of ConsoleBackend
   finish by ending the wait and emitting one submission signal.
   QML reads inputKind/waitingInput and never infers the kind
   from a SystemStateCode.
+
+  Button generation follows the input request category:
+  NeedValue=false (WAIT/WAITANYKEY/FORCEWAIT/ANYKEY/TWAIT)
+  leaves the button token unchanged; PrimitiveMouseKey also
+  leaves it unchanged; AnyValue uses the string branch. This
+  prevents a no-value or mouse wait from invalidating a menu
+  that the script did not redraw.
 end note
 
 note top of ExecutionEngine

@@ -81,6 +81,8 @@ note over C,V
   stageRows = max(1, ceil(canvasHeight / lineHeight)); canvasHeight 是 C# MainPicBox.Height。
   BREAKBUTTON、清屏、打印新按钮和换输入点推进 clickableGeneration；普通帧刷新
   只推进 generation。输入提交不改变按钮令牌，只由 submitted 状态使按钮不可重复提交。
+  newGeneration 只处理 NeedValue 请求：WAIT/WAITANYKEY/FORCEWAIT/ANYKEY/TWAIT
+  与 INPUTMOUSEKEY 都保持按钮令牌；INPUTANY（AnyValue）进入字符串分支。
   QML 使用 C# 固定排版单位：cellWidth = floor(fontSize / 2)，cellHeight = lineHeight；
   舞台除不尽的右侧/底部余量保留为空白，不摊进每格。
   stageBackImageLayer 与 stageImageLayer 的子项位置按格子（col/row），尺寸使用

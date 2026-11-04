@@ -73,6 +73,21 @@ bool inputExpectsAnyKey(const QString& kind) {
         || k == QLatin1String("TWAIT");   // TWAIT = 限时任意键（C# InputType.EnterKey + Timelimit）
 }
 
+// C# newGeneration() 只处理需要值的输入请求，并把请求分成两个世代分支：
+//   * StrValue / AnyValue / StrButton -> 字符串分支；
+//   * IntValue / IntButton            -> 整数分支。
+// EnterKey/Void（WAIT、WAITANYKEY、FORCEWAIT、ANYKEY、TWAIT）不需要值，
+// PrimitiveMouseKey（INPUTMOUSEKEY）虽然需要值，却不属于上述两个分支。
+enum class InputGenerationKind { NoValue, MouseKey, String, Integer };
+
+InputGenerationKind inputGenerationKind(const QString& kind) {
+    const QString k = kind.toUpper();
+    if (inputExpectsAnyKey(k)) return InputGenerationKind::NoValue;
+    if (k == QLatin1String("INPUTMOUSEKEY")) return InputGenerationKind::MouseKey;
+    if (inputExpectsString(k) || inputAcceptsAny(k)) return InputGenerationKind::String;
+    return InputGenerationKind::Integer;
+}
+
 // 区块的绘制范围折算成「相对所属显示行的行号区间」（含端点）：
 //   上端 = ceil(topPx / lineH)                 —— C# ConsoleEscapedParts.Add：
 //          `(int)Math.Ceiling((float)p.Top / Config.LineHeight) + lineNo`
@@ -1610,6 +1625,21 @@ bool ConsoleBackend::buttonValueAccepted(bool isIntegerButton) const {
 //     但本轮刚打印的按钮仍等于 last，保持可点。
 // 旧实现只有一个计数器并在每次提交时自增，于是「点错一次 -> 整屏按钮全死」。
 void ConsoleBackend::advanceGenerationForInput(const QString& kind, bool lineChanged) {
+    // C# newGeneration() 的首行闸门：不要求取值的等待直接返回。
+    // ★ 少了这道闸，一次 WAIT/ANYKEY 就会被当成「整数等待」把
+    //   m_lastButtonIsInput 置真；紧随其后的 INPUTS（同一句原地重等，
+    //   lineChanged == false）于是走 `m_lastGeneration = m_newGeneration`，
+    //   把屏幕上那一批**脚本没有重新打印**的菜单按钮整片判成过期。
+    //   QML 的 clickable 读的是同一个判据（blockData.generation ==
+    //   backend.clickableGeneration），于是每个按钮的 MouseArea 全部
+    //   enabled=false / currentButtons=NoButton —— 界面真的「点不动」，
+    //   而且不会自行恢复（FL3.8 的常驻命令菜单正是这种情况）。
+    const InputGenerationKind generationKind = inputGenerationKind(kind);
+    if (generationKind == InputGenerationKind::NoValue
+        || generationKind == InputGenerationKind::MouseKey) {
+        return;
+    }
+
     if (!m_updatedGeneration && lineChanged) {
         // ボタン無しで次の入力に来たなら強制で世代更新
         if (m_lastGeneration != m_newGeneration) {
@@ -1620,13 +1650,9 @@ void ConsoleBackend::advanceGenerationForInput(const QString& kind, bool lineCha
         m_updatedGeneration = false;
     }
 
-    const bool stringWait = inputExpectsString(kind);
-    // C# 的 switch 只列 IntValue/IntButton 与 StrValue/StrButton；ANYKEY /
-    // INPUTMOUSEKEY 等「不需要值」的等待走默认分支。移植侧把它们并入整数分支：
-    // 效果只是「本批按钮仍可点（last 不动），下一批拿到新世代（new++）」，不会
-    // 改变当前等待的可点集合，却能让自动交付后的新一批按钮淘汰上一批（回归测试
-    // 「automatic input completion invalidates old buttons」）。
-    if (stringWait) {
+    // 对齐 C#：AnyValue 与字符串输入共享字符串世代分支；
+    // PrimitiveMouseKey 在两个分支之外，已在上面的闸门直接返回。
+    if (generationKind == InputGenerationKind::String) {
         if (m_lastGeneration == m_newGeneration)
             ++m_newGeneration;
         else if (m_lastButtonIsInput) {

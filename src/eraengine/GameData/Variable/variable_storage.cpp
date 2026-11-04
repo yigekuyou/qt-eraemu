@@ -700,6 +700,7 @@ void VariableStorage::clearForReload()
     std::swap(m_charaList, defaults.m_charaList);
     std::swap(m_charaSp, defaults.m_charaSp);
     std::swap(m_existCsv, defaults.m_existCsv);
+    std::swap(m_charaTemplatesReady, defaults.m_charaTemplatesReady);
     std::swap(m_variableTypes, defaults.m_variableTypes);
     std::swap(m_variableIdentifiers, defaults.m_variableIdentifiers);
     std::swap(m_variableConfig, defaults.m_variableConfig);
@@ -1295,7 +1296,10 @@ QString VariableStorage::getCharaStr(const QString &name, int charaId, int index
 // 一个运行时角色（数据本身按模板号存放，见 resolveCharaIndex）。
 void VariableStorage::addChara(int csvNo)
 {
-		if (csvNo < 0) return;
+		// ADDCHARA takes a CharacterTemplate CSV 番号, not a dense template index.
+		// Once loading has established a non-empty template set, unknown numbers are rejected.
+		if (csvNo < 0 || (m_charaTemplatesReady && !m_existCsv.isEmpty()
+															&& !m_existCsv.contains(csvNo))) return;
 		m_charaList.append(csvNo);
 		const int index = m_charaList.size() - 1;
 		// NO:i = 该运行时角色所用的模板号（C# NO 系统变量）。
@@ -1316,7 +1320,8 @@ bool VariableStorage::delChara(int index)
 
 void VariableStorage::addSpChara(int csvNo)
 {
-		if (csvNo < 0) return;
+		if (csvNo < 0 || (m_charaTemplatesReady && !m_existCsv.isEmpty()
+															&& !m_existCsv.contains(csvNo))) return;
 		m_charaList.append(csvNo);
 		m_charaSp.insert(m_charaList.size() - 1);
 		qDebug() << "[chara] ADDSPCHARA" << csvNo << "-> index" << m_charaList.size() - 1;
@@ -1528,6 +1533,9 @@ void VariableStorage::resetForNewGame()
 		};
 		const auto keptInt = keep(m_intSlots);
 		const auto keptStr = keep(m_strSlots);
+		// m_existCsv describes the loaded CharacterTemplate set, which survives
+		// RESETDATA and is only cleared by clearForReload().
+		const QSet<int> loadedCsv = m_existCsv;
 		clearCharaList();
 		resetGlobals();   // 用户普通广域变量回默认；GLOBAL/GLOBALS 稍后恢复
 		const auto zero = [](QList<qint64>& list) { list.fill(0); };
@@ -1579,6 +1587,7 @@ void VariableStorage::resetForNewGame()
 		// NAME、组 28 ABL:技巧 的回归根因）。运行时 2D 角色数组（无 CSV 快照）仍清空。
 		m_charaIntSlots = m_csvIntSlots;
 		m_charaStrSlots = m_csvStrSlots;
+		m_existCsv = loadedCsv;
 		// 运行期才长出来的角色几何（无声明）随运行时数据一起作废；
 		// 声明/CSV 定形的几何保留（快照仍按同一几何解释）。
 		for (auto it = m_charaGeometries.begin(); it != m_charaGeometries.end(); ) {
@@ -1607,6 +1616,7 @@ void VariableStorage::snapshotCharaTemplates()
 		// 与运行时同布局的扁平快照（按模板号而不是运行时下标）。
 		m_csvIntSlots = m_charaIntSlots;
 		m_csvStrSlots = m_charaStrSlots;
+		m_charaTemplatesReady = true;
 		qDebug() << "[chara] CSV 模板快照：整型变量" << m_csvIntSlots.size()
 				 << "字符串" << m_csvStrSlots.size();
 }
@@ -2484,7 +2494,17 @@ EraBinaryData::Document VariableStorage::captureBinarySave(EraBinaryData::FileTy
         for(int index : indexes) {
             if(index<0 || index>=charaNum()) continue;
             EraBinaryData::Character c;
-            for(const auto& e:charaMap.entries()) (e.user ? c.userDefined : c.builtins).append(readSaveEntry(e,resolveCharaIndex(index)));
+            for(const auto& e:charaMap.entries()) {
+                auto& entries = e.user ? c.userDefined : c.builtins;
+                entries.append(readSaveEntry(e, resolveCharaIndex(index)));
+                // NO is the character-list metadata, not an ordinary template
+                // field.  Its persisted value must be the CSV number belonging
+                // to this runtime slot, even though the other fields are read
+                // from the sparse template-keyed character arena.
+                if (e.name.compare(QStringLiteral("NO"), Qt::CaseInsensitive) == 0
+                    && !entries.last().integers.isEmpty())
+                    entries.last().integers[0] = charaCsvNo(index);
+            }
             document.characters.append(c);
         }
     }
@@ -2577,8 +2597,21 @@ void VariableStorage::applyBinarySave(const EraBinaryData::Document& document) {
     };
     if(document.type==EraBinaryData::FileType::Normal || document.type==EraBinaryData::FileType::Character) {
         for(const auto& c:document.characters) {
-            // Runtime slots must be distinct even when NO is repeated or the original list was reordered.
-            int slot=0; for(int n:m_charaList) slot=qMax(slot,n+1);
+            // NO is the saved runtime slot's CSV/template number. Preserve it when
+            // rebuilding the sparse runtime list; using the next dense number here
+            // mixes storage keys with CSV numbers and breaks portrait dispatch.
+            int slot = -1;
+            for (const auto& v : c.builtins) {
+                if (v.name.compare(QStringLiteral("NO"), Qt::CaseInsensitive) == 0
+                    && !v.integers.isEmpty()) {
+                    slot = static_cast<int>(v.integers.first());
+                    break;
+                }
+            }
+            if (slot < 0) {
+                for (int n : m_charaList) slot = qMax(slot, n + 1);
+                if (slot < 0) slot = m_charaList.size();
+            }
             const int index=m_charaList.size(); m_charaList.append(slot);
             for(const auto& e:charaMap.entries()) {
                 EraBinaryData::Variable zero; zero.name=e.name; zero.string=e.string; zero.dimensions=e.dimensions;

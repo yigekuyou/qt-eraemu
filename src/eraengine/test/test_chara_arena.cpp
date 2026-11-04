@@ -285,6 +285,20 @@ int main(int argc, char* argv[]) {
         auto doc = vs.captureBinarySave(EraBinaryData::FileType::Normal);
         doc.description = QStringLiteral("chara-arena");
         doc.uniqueCode = 7;
+        check(doc.characters.size() == 3,
+              QStringLiteral("存档包含三个角色块"));
+        if (doc.characters.size() == 3) {
+            const auto savedNo = [](const EraBinaryData::Character& character) {
+                for (const auto& variable : character.builtins)
+                    if (variable.name.compare(QStringLiteral("NO"), Qt::CaseInsensitive) == 0)
+                        return variable.integers.value(0, -1);
+                return qint64(-1);
+            };
+            check(savedNo(doc.characters.at(0)) == 3
+                      && savedNo(doc.characters.at(1)) == 5000000
+                      && savedNo(doc.characters.at(2)) == 7,
+                  QStringLiteral("存档 NO 使用角色的 CSV 番号而非模板稠密下标"));
+        }
         QByteArray bytes;
         check(EraBinaryData::encode(doc, bytes) && !bytes.isEmpty(),
               QStringLiteral("存档编码成功（%1 字节）").arg(bytes.size()));
@@ -302,8 +316,10 @@ int main(int argc, char* argv[]) {
         check(EraBinaryData::decode(bytes, decoded), QStringLiteral("存档解码成功"));
         loaded.applyBinarySave(decoded);
 
-        // 读档后角色列表由 applyBinarySave 重建为**运行时下标 0..n-1**（存档只存值，
-        // 不存模板号），所以三个角色按存档顺序落在下标 0/1/2 上。
+        // 读档后角色列表按存档 NO 恢复 CSV 番号；运行时下标仍按存档顺序为 0/1/2。
+        check(loaded.charaCsvNo(0) == 3 && loaded.charaCsvNo(1) == 5000000
+                  && loaded.charaCsvNo(2) == 7,
+              QStringLiteral("读档恢复每个角色的 CSV 番号"));
         check(loaded.getCharaInt(QStringLiteral("C1"), 0, 0) == 301,
               QStringLiteral("角色 0（模板 3）C1:0 往返"));
         check(loaded.getCharaInt(QStringLiteral("C1"), 1, 2) == 5002,

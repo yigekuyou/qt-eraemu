@@ -983,6 +983,15 @@ bool ExpressionEvaluator::readCharaData(DynamicContext& ctx, QVariant& out)
             out = toVariant(storage->getStringSlot(ctx.varName, ids, ctx.scope));
             return true;
         }
+        // C# Emuera 的 NO 是运行时角色表本身（NO:runtimeIndex -> CSV 编号），
+        // 不能像普通 CHARADATA 一样先经 resolveCharaIndex，否则非连续角色
+        // （例如运行时槽 4 使用 CSV 7）会错误读成 CSV 14，动态 K{NO:...}
+        // 调用就会落入 COMMON 的 FACE_DUMMY 兜底。
+        if (ctx.varName.compare(QLatin1String("NO"), Qt::CaseInsensitive) == 0
+            && charaId >= 0 && charaId < storage->charaNum()) {
+            out = QVariant::fromValue<qint64>(storage->charaCsvNo(charaId));
+            return true;
+        }
         if (storage->charaDataDimension(ctx.varName) >= 2) {
             out = QVariant::fromValue<qint64>(
                 storage->getCharaInt3D(storage->resolvedStorageName(ctx.varName, ctx.scope), charaId, elems.value(0), elems.value(1)));

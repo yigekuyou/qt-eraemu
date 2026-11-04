@@ -42,6 +42,7 @@
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
+#include <cstdio>
 
 #include "eraengine.h"
 #include "variable_storage.h"
@@ -49,8 +50,8 @@
 static int g_failures = 0;
 
 static void check(bool cond, const QString& what) {
-    if (cond) qDebug().noquote() << "  [ok ]" << what;
-    else { qDebug().noquote() << "  [FAIL]" << what; ++g_failures; }
+    std::fprintf(stderr, "  [%s] %s\n", cond ? "ok " : "FAIL", qPrintable(what));
+    if (!cond) ++g_failures;
 }
 
 static bool writeText(const QString& path, const QString& text) {
@@ -72,10 +73,9 @@ static bool makeGame(const QString& dir, const QString& gameBaseExtra) {
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
 
-    qDebug() << "New game initial character test";
-    qDebug() << "==============================";
+    std::fprintf(stderr, "New game initial character test\n==============================\n");
 
-    qDebug() << "\n1) 默认：开局登记 0 号角色 -> CHARANUM == 1";
+    qInfo() << "\n1) 默认：开局登记 0 号角色 -> CHARANUM == 1";
     {
         QTemporaryDir tmp;
         const QString dir = tmp.filePath(QStringLiteral("game"));
@@ -98,7 +98,7 @@ int main(int argc, char* argv[]) {
                   .arg(engine.getVariableStorage()->charaCsvNo(0)));
     }
 
-    qDebug() << "\n2) GameBase.csv「最初からいるキャラ」> 0 -> 再登记一个";
+    qInfo() << "\n2) GameBase.csv「最初からいるキャラ」> 0 -> 再登记一个";
     {
         QTemporaryDir tmp;
         const QString dir = tmp.filePath(QStringLiteral("game"));
@@ -130,7 +130,7 @@ int main(int argc, char* argv[]) {
                + QString::fromUtf8("\n");
     };
 
-    qDebug() << "\n3) 角色 CSV 布局：顶层 CSV/Chara*.csv 与 CSV/Chara/*.csv（eraTW 式）";
+    qInfo() << "\n3) 角色 CSV 布局：顶层 CSV/Chara*.csv 与 CSV/Chara/*.csv（eraTW 式）";
     {
         // 顶层 Chara*.csv：无论是否检索子目录都应当装载
         QTemporaryDir tmp;
@@ -159,7 +159,7 @@ int main(int argc, char* argv[]) {
         check(engine.getVariableStorage()->existCsv(0), "CSV/Chara/ + 检索子目录 -> EXISTCSV(0) 为真");
     }
 
-    qDebug() << "\n4) 角色 CSV 布局：CSV/<种族>/<分类>/Chara*.csv（eraH 式）+ 中文键「检索子目录」";
+    qInfo() << "\n4) 角色 CSV 布局：CSV/<种族>/<分类>/Chara*.csv（eraH 式）+ 中文键「检索子目录」";
     {
         QTemporaryDir tmp;
         const QString dir = tmp.filePath(QStringLiteral("game"));
@@ -177,7 +177,7 @@ int main(int argc, char* argv[]) {
               "嵌套子目录 + 中文键 -> EXISTCSV(0) 为真");
     }
 
-    qDebug() << "\n5) 关掉子目录检索时应当只扫顶层（不误报）";
+    qInfo() << "\n5) 关掉子目录检索时应当只扫顶层（不误报）";
     {
         QTemporaryDir tmp;
         const QString dir = tmp.filePath(QStringLiteral("game"));
@@ -195,11 +195,73 @@ int main(int argc, char* argv[]) {
               "不检索子目录 -> 嵌套角色 CSV 不装载（与 C# 的 toponly 一致）");
     }
 
-    qDebug() << "\n==============================";
+    qInfo() << "\n6) 稀疏 CSV 番号：槽、NO 与动态函数名保持一致";
+    {
+        VariableStorage storage;
+        storage.markCsvExists(0);
+        storage.markCsvExists(7);
+        storage.setCharaStrRaw(QStringLiteral("NAME"), 0, 0, QStringLiteral("ZERO"));
+        storage.setCharaStrRaw(QStringLiteral("NAME"), 7, 0, QStringLiteral("SEVEN"));
+        storage.snapshotCharaTemplates();
+        storage.addChara(0);
+        storage.addChara(7);
+        const int beforeUnknown = storage.charaNum();
+        storage.addChara(2);
+        check(storage.charaNum() == beforeUnknown,
+              QStringLiteral("ADDCHARA 2（不存在番号）不增加角色（拒绝未知模板）"));
+        check(storage.charaNum() == 2, QStringLiteral("两个真实模板 -> CHARANUM == 2"));
+        check(storage.charaCsvNo(0) == 0 && storage.charaCsvNo(1) == 7,
+              QStringLiteral("槽 0/1 -> CSV 番号 0/7"));
+        check(storage.resolveCharaIndex(0) == 0 && storage.resolveCharaIndex(1) == 7,
+              QStringLiteral("槽 -> 稀疏模板数据键 0/7"));
+        check(storage.getCharaStr(QStringLiteral("NAME"), 1, 0) == QStringLiteral("SEVEN"),
+              QStringLiteral("槽 1 读取 CSV 7 的模板数据"));
+
+        ProcessState state;
+        EraParseTable table(&state);
+        ExecutionEngine execution(&storage, nullptr);
+        ExpressionEvaluator evaluator;
+        table.setVariableStorage(&storage);
+        table.setExpressionEvaluator(&evaluator);
+        execution.setParseTable(&table);
+        execution.setExpressionEvaluator(&evaluator);
+        ScriptRunner runner(&table, &execution, &state, &storage);
+        runner.setExpressionEvaluator(&evaluator);
+        const QStringList source = {
+            QStringLiteral("@MAIN"),
+            QStringLiteral("SEEN = NO:1"),
+            QStringLiteral("TRYCCALLFORM K{NO:1}_固有顔グラ管理"),
+            QStringLiteral("RETURN"),
+            QStringLiteral("@K0_固有顔グラ管理"),
+            QStringLiteral("HIT0 = 1"),
+            QStringLiteral("RETURN"),
+            QStringLiteral("@K7_固有顔グラ管理"),
+            QStringLiteral("HIT7 = 1"),
+            QStringLiteral("RETURN")
+        };
+        const auto built = table.buildScriptAst(QStringLiteral("sparse-chara"), source,
+                                                 QStringLiteral("sparse-chara.ERB"));
+        check(table.loadScript(QStringLiteral("sparse-chara"), built),
+              QStringLiteral("装载稀疏角色动态调用脚本"));
+        check(table.parseWarnings().isEmpty(),
+              QStringLiteral("稀疏角色动态调用脚本无装载告警（%1）")
+                  .arg(table.parseWarnings().join(QStringLiteral(" | "))));
+        table.markLoadComplete();
+        table.setEntryPoint(QStringLiteral("MAIN"));
+        check(runner.runToCompletion() == ExecState::Halt,
+              QStringLiteral("稀疏角色动态调用脚本正常结束"));
+        check(storage.getGlobalInt1DInCurrentFrame(QStringLiteral("SEEN"), 0) == 7,
+              QStringLiteral("NO:1 求值为 CSV 番号 7"));
+        check(storage.getGlobalInt1DInCurrentFrame(QStringLiteral("HIT7"), 0) == 1
+                  && storage.getGlobalInt1DInCurrentFrame(QStringLiteral("HIT0"), 0) == 0,
+              QStringLiteral("TRYCCALLFORM 命中 K7 而不是 K0"));
+    }
+
+    std::fprintf(stderr, "\n==============================\n");
     if (g_failures == 0) {
-        qDebug() << "[SUCCESS] new game tests passed";
+        std::fprintf(stderr, "[SUCCESS] new game tests passed\n");
         return 0;
     }
-    qDebug() << "[FAILURE]" << g_failures << "check(s) failed";
+    std::fprintf(stderr, "[FAILURE] %d check(s) failed\n", g_failures);
     return 1;
 }

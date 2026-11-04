@@ -150,9 +150,9 @@ public:
 		                     int &charaId, QList<int> &elements) const;
 
 		// ================= 角色列表（ADDCHARA / DELCHARA / CHARANUM）=================
-		// C# 里「已登记角色」是运行时列表，第 i 个角色的数据来自 CSV 模板 NO:i。
-		// 本移植把模板数据按**模板号**存放，故这里维护 运行时下标 -> 模板号 的映射，
-		// 角色数据访问统一经 resolveCharaIndex 翻译（列表为空时恒等，模板装载期安全）。
+		// C# 里「已登记角色」是运行时列表，第 i 个角色的数据来自 CSV 模板番号。
+		// m_charaList 是运行时槽 -> CSV 番号；模板 arena 的键也是 CSV 番号。
+		// 因而 resolveCharaIndex 做槽 -> 数据键翻译，而 charaCsvNo 只暴露槽 -> 番号。
 		void addChara(int csvNo);
 		bool delChara(int index);
 		// ADDVOIDCHARA（C#：何の設定のないキャラを作成）—— csvNo = -1 的空角色
@@ -194,6 +194,8 @@ public:
 		void appendCharaList(const QString& text);
 		[[nodiscard]] int charaNum() const { return m_charaList.size(); }
 		[[nodiscard]] int charaCsvNo(int index) const { return m_charaList.value(index, -1); }
+		// Runtime slot -> sparse CSV/template data key.  The fallback is only for
+		// pre-list template loading, where callers address the template directly.
 		[[nodiscard]] int resolveCharaIndex(int index) const { return m_charaList.value(index, index); }
 		void markCsvExists(int csvNo) { if (csvNo >= 0) m_existCsv.insert(csvNo); }
 		[[nodiscard]] bool existCsv(int csvNo) const { return m_existCsv.contains(csvNo); }
@@ -922,6 +924,9 @@ private:
 		QList<int> m_charaList;
 		QSet<int>  m_charaSp;   // SP 角色的运行时下标（ADDSPCHARA）
 		QSet<int>  m_existCsv;
+		// Once the CSV template snapshot is installed, ADDCHARA must reject
+		// numbers that are not present in the loaded template set.
+		bool m_charaTemplatesReady = false;
 
 		// Variable type information and identifiers
 		QHash<QString, VariableTypeInfo> m_variableTypes;

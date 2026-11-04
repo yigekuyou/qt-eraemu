@@ -448,7 +448,22 @@ bool ScriptRunner::stepOnce() {
         m_currentScopeId = scope;
     }
     const quint64 errorEpochBefore = m_errorEpoch;
-    ExecState r = executeLine(line);
+    ExecState r = ExecState::Continue;
+    try {
+        r = executeLine(line);
+    } catch (const std::exception& error) {
+        // 对齐 C# DoScript 的 CodeEE 出口：TRY 只捕获「目标不存在」，其余运行期
+        // 异常不能静默吞掉。这里补上脚本位置和原始异常，便于定位 REF/FORM 等
+        // 运行期契约破坏；此前异常直接越过执行循环，宿主只看到立绘停在 dummy。
+        m_state->setErrorState();
+        reportError(QStringLiteral("脚本执行异常：%1（%2）")
+                       .arg(QString::fromUtf8(error.what()), line.position.toString()));
+        r = ExecState::Error;
+    } catch (...) {
+        m_state->setErrorState();
+        reportError(QStringLiteral("脚本执行异常：未知异常（%1）").arg(line.position.toString()));
+        r = ExecState::Error;
+    }
     if (m_state->getExecState() == ExecState::Error) r = ExecState::Error;
 
     if (r == ExecState::Continue) {
@@ -2285,11 +2300,17 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
     const auto tryFail = [&]() -> ExecState {
         const QString sc = m_table->currentScript();
         const int catchLine = jumpmark::catchTarget(m_table->script(sc), m_table->currentLine());
+        const LogicalLine* current = m_table->lineAt(sc, m_table->currentLine());
+        const QString source = current
+            ? current->position.toString()
+            : QStringLiteral("%1:%2").arg(sc).arg(m_table->currentLine() + 1);
         if (catchLine >= 0) {
-            qCDebug(eraTrace) << "[call] TRYC 目标不存在 -> 进入 CATCH" << catchLine + 1 << label;
+            qWarning().noquote() << "[TRYC] 目标不存在，进入 CATCH：" << label
+                                 << "（" << source << "）";
             m_table->setPosition(sc, catchLine + 1, false);
         } else {
-            qCDebug(eraTrace) << "[call] TRY* 目标不存在，跳过：" << label;
+            qWarning().noquote() << "[TRYC] 目标不存在，跳过：" << label
+                                 << "（" << source << "）";
             m_table->advance();
         }
         return ExecState::Continue;

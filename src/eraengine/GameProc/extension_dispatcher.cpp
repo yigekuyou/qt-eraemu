@@ -92,16 +92,36 @@ bool ExtensionDispatcher::runStatement(const QString& upperName, const LogicalLi
         QList<const ExpressionNode*> nodes;
         args.reserve(line.arguments.size());
         nodes.reserve(line.arguments.size());
+        // 空实参要占位：`DT_SELECT "T", 过滤, , 目标`（FL3.8 战斗属性表全 0 的根因）。
+        // 逗号族切分只产出「,」标记，**连续两个「,」之间什么也没有** —— 若在这里
+        // 也把它们并掉，实参整体左移：4 参的 DT_SELECT 变成 3 参形态（写 RESULT
+        // 而不是写目标变量），IDX 永远是 0，随后的
+        // `DT_CELL_GET("CHARA_STATUS", IDX, …, 1)` 按 id=0 取不到行 → 全 0。
+        // 对齐 C# ExpressionParser.ReduceArguments：省略的实参是「null 项」，
+        // 参数量不变。这里用 nullptr 节点 + 无效 QVariant 表示，与式中函数
+        // FunctionNode::isArgOmitted 的表示口径一致（扩展实现按
+        // `a.value(i)` 无效 / `stringText` 为空串即可识别）。
+        bool argPending = true;   // 行首就是第 1 个实参位：行首逗号 = 首参省略
         for (const Operand& op : line.arguments) {
             // 逗号族切分把「,」本身也当一个操作数（见 ast_builder 的 Raw 切分）；
             // 语句形态要的是实参，故跳过未加引号的逗号/冒号标记。
-            if (!op.isString && (op.raw == QLatin1String(",") || op.raw == QLatin1String(":")))
+            if (!op.isString && (op.raw == QLatin1String(",") || op.raw == QLatin1String(":"))) {
+                // 只有「,」是实参分隔符：连续两个 = 中间有一项省略。
+                // 「:」是别的语法标记（如 FOR 的区间），既不是实参也不占位。
+                if (op.raw == QLatin1String(",") && argPending) {
+                    nodes.append(nullptr);
+                    args.append(QVariant());
+                } else if (op.raw == QLatin1String(",")) {
+                    argPending = true;
+                }
                 continue;
+            }
             nodes.append(op.ast.get());
             if (op.ast && m_context.evaluateNode)
                 args.append(m_context.evaluateNode(op.ast.get()));
             else
                 throw std::runtime_error("Extension operand has no load-time AST");
+            argPending = false;
         }
 
         QVariant value;

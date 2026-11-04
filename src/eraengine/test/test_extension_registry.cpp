@@ -433,6 +433,27 @@ int main(int argc, char* argv[]) {
         const auto result = parseExpr("DT_CELL_GETS(\"ast-table\", 0, \"value\")");
         check(result && evaluator.evaluate(*result, &storage).toString() == "last,=value", "last repeated DEFAULT wins and punctuation stays string data");
         check(execute("DT_COLUMN_ADD \"ast-table\", \"number\", \"int8\""), "DT numeric column");
+
+        // 省略实参必须**占位**（回归：FL3.8 战斗界面属性全 0）。
+        // 语句形态 `DT_SELECT "T", 过滤, , 目标` 是 4 参（写目标数组）形态；
+        // 拍平时连续逗号之间没有操作数，旧实现把这些空位并掉 → 变成 3 参形态
+        // （写 RESULT），目标变量恒为 0。FL3.8 的
+        // `DT_SELECT "CHARA_STATUS", @"CHARA_ID = {CHARA_ID}",, IDX` 因此让
+        // 随后的 `DT_CELL_GET("CHARA_STATUS", IDX, "ATTACK", 1)` 按 id=0 取到空行。
+        check(execute("DT_CREATE \"ref-table\""), "DT create for omitted-arg regression");
+        check(execute("DT_COLUMN_ADD \"ref-table\", \"key\", \"int32\""), "int column for omitted-arg regression");
+        check(execute("DT_ROW_ADD \"ref-table\", \"key\", 7"), "row for omitted-arg regression");
+        storage.setLocalInt(0, 0);
+        check(execute("DT_SELECT \"ref-table\", \"key = 7\", , LOCAL") && storage.getLocalInt(0) != 0,
+              "省略第 3 实参的语句形态仍按 4 参写目标变量（旧实现退化成写 RESULT）");
+        storage.setLocalInt(0, 0);
+        check(execute("DT_SELECT \"ref-table\", \"key = 7\", \"key ASC\", LOCAL")
+                  && storage.getLocalInt(0) != 0,
+              "显式排序串的语句形态写目标变量（对照）");
+        storage.setLocalInt(0, 0);
+        check(execute("DT_SELECT \"ref-table\", , , LOCAL") && storage.getLocalInt(0) != 0,
+              "首两个实参都省略（过滤/排序为空）仍写目标变量");
+
         storage.setLocalInt(0, 3);
         check(execute("DT_COLUMN_OPTIONS \"ast-table\", \"number\", DEFAULT = MAX(1, 2), DEFAULT = LOCAL++"),
               "DEFAULT nested comma expression compiles during loading");

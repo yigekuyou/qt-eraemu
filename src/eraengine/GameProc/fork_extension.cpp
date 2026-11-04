@@ -79,20 +79,18 @@ int arrayCapacity(VariableStorage* storage, const QString& name) {
 
 void writeInt(VariableStorage* storage, const QString& name, int index, qint64 value) {
     if (storage == nullptr || name.isEmpty() || index < 0) return;
-    if (storage->hasSystemVariable(name)) {
-        storage->setSystemVariable(name, index, value);
-        return;
-    }
-    storage->setGlobalInt1D(name, index, value, currentFrameScope(storage));
+    // 走「名字 + 下标 -> 整数存储」的**唯一原语**（resolveIntLocus 的判定只在
+    // 那里定义一次）：LOCAL/ARG 这类**系统数组**不是 setSystemVariable 的
+    // 一维系统变量（那张表里没有 LOCAL/ARG），旧写法会静默丢掉写入 ——
+    // `DT_SELECT "t", 过滤, , LOCAL` 的 LOCAL:0 永远是 0。
+    storage->writeIntByName(name, {index}, value, currentFrameScope(storage));
 }
 
 void writeStr(VariableStorage* storage, const QString& name, int index, const QString& value) {
     if (storage == nullptr || name.isEmpty() || index < 0) return;
-    if (storage->hasSystemVariable(name)) {
-        storage->setSystemStr(name, index, value);
-        return;
-    }
-    storage->setGlobalStr1D(name, index, value, currentFrameScope(storage));
+    // 同上：字符串侧的唯一施加点是 setStringSlot（LOCALS/ARGS/RESULTS/角色串
+    // 全在这条链上），不再按 hasSystemVariable 二分。
+    storage->setStringSlot(name, {index}, FlatStringValue(value), currentFrameScope(storage));
 }
 
 bool matchesPrefix(const QString& name, const QString& pattern) {

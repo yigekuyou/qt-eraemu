@@ -1384,7 +1384,7 @@ TestCase {
         backend.newline();
         backend.printButton("left", 4);
         backend.newline();
-        consoleFixture.request(backend, "TONEINPUT");
+        consoleFixture.request(backend, "TONEINPUT", "SHOP/SHOP.ERB:179");
         view.syncView();
         const field = findChild(inputBar, "consoleInputField");
         const stage = findChild(view, "consoleStageView");
@@ -1405,11 +1405,12 @@ TestCase {
         compare(field.visible, true);
         compare(stage.height, height);
         compare(stage.contentY, y);
-        consoleFixture.request(backend, "TONEINPUT");
+        consoleFixture.request(backend, "TONEINPUT", "SHOP/SHOP.ERB:179");
         wait(1);
-        compare(changed.count, 0, "next input request preserves unchanged drawing data");
+        // C# newGeneration() 对同一脚本行的同类输入保留当前按钮世代。
+        compare(changed.count, 0, "same input request keeps the stage snapshot unchanged");
         compare(view.blockAt(1, 0), button);
-        compare(button.clickable, false, "previous generation remains disabled");
+        compare(button.clickable, true, "on-screen button stays clickable for this input");
         // Reproduce CLEARLINE + full board redraw with only one text row changed.
         consoleFixture.finishInput(backend);
         backend.clearLines(2);
@@ -1417,7 +1418,7 @@ TestCase {
         backend.newline();
         backend.printButton("left", 4);
         backend.newline();
-        consoleFixture.request(backend, "TONEINPUT");
+        consoleFixture.request(backend, "TONEINPUT", "SHOP/SHOP.ERB:179");
         view.syncView();
         wait(1);
         compare(view.lineItem(1), line, "same stage row survives board replacement");

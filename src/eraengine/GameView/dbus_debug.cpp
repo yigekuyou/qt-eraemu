@@ -123,6 +123,11 @@ QString EraDBusDebug::consoleStats() {
         .arg(c->gridRows());
 }
 
+QString EraDBusDebug::genState() {
+    if (!m_engine || !m_engine->getConsole()) return QStringLiteral("no console");
+    return m_engine->getConsole()->generationDebug();
+}
+
 QString EraDBusDebug::perf() {
     if (!m_engine || !m_engine->getConsole()) return QStringLiteral("no console");
     return m_engine->getConsole()->perfReport();
@@ -183,6 +188,17 @@ QString EraDBusDebug::dumpRow(int row) {
             line += QStringLiteral(" tip=") + tip.left(50);
         if (m.value("clickable").toBool())
             line += QStringLiteral(" btn=%1").arg(m.value("btnValue").toLongLong());
+        // 按钮世代：QML 的 ConsoleBlock.clickable 要求
+        //   blockData.generation === backend.clickableGeneration
+        // 世代一旦对不上，MouseArea 直接 acceptedButtons=NoButton —— 点击被
+        // **整个吞掉**，连 onPressed 都不进，界面上完全没有任何反馈。排查
+        // 「点不动」时必须能看到每个区块的世代与当前可点击世代是否相等。
+        if (m.contains(QStringLiteral("generation"))) {
+            const qlonglong gen = m.value(QStringLiteral("generation")).toLongLong();
+            line += QStringLiteral(" gen=%1").arg(gen);
+            if (gen != static_cast<qlonglong>(c->clickableGeneration()))
+                line += QStringLiteral("(STALE)");
+        }
         out << line;
     }
     out.prepend(QStringLiteral("row=%1 blocks=%2").arg(row).arg(n));

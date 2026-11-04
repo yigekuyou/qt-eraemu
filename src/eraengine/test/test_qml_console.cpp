@@ -92,8 +92,10 @@ public:
         auto* item = qobject_cast<QQuickItem*>(object);
         QTest::keyClick(item->window(), Qt::Key_Left);
     }
-    Q_INVOKABLE void request(QObject* object, const QString& kind) {
-        static_cast<ConsoleBackend*>(object)->notifyInputRequested(kind);
+    Q_INVOKABLE void request(QObject* object, const QString& kind,
+                             const QString& lineKey = QString()) {
+        static_cast<ConsoleBackend*>(object)->notifyInputRequested(
+            kind, QVariant(), false, lineKey);
     }
     Q_INVOKABLE void printHtml(QObject* object, const QString& html) {
         qobject_cast<ConsoleBackend*>(object)->printTemplate(

@@ -31,15 +31,22 @@
 #include <QTextStream>
 
 namespace {
-// 制表符宽度（C# StringMeasure.GetDisplayLength 的 GRAPHICS 分支：`\t` -> 8 个空格；
-// GDI TextRenderer 的制表位同样是「平均字宽 × 8」，即 8 个半角格）。
+// 制表符宽度 = 1 个半角格。
 //
 // 为什么必须在这里落地：C# 用 GDI 自绘，**测量与绘制走同一个制表位**，所以哪怕
-// 宽度古怪也自洽；移植侧测量按「半角 1 / 全角 2」数格，QML 却用 QTextLayout 自己
-// 画制表符（实测约 2 格宽）——于是「测 1 格、画 2 格」，制表符之后的所有区块都
-// 压在一起。FL3.8 SHOW_STATUS 的「图像的大小: ☐ S ☐ M …」选项行就是重灾区。
-// 统一到确定的空格数后，测量/排版/QML 绘制三者用的是同一个宽度。
-constexpr int kTabColumns = 8;
+// 宽度古怪也自洽；移植侧测量按「半角 1 / 全角 2」数格（measureUnits 把 U+0009
+// 计为 1），QML 却用 QTextLayout 自己画制表符（实测约 2 格宽）——于是「测 1 格、
+// 画 2 格」，制表符之后的所有区块都压在一起。统一到确定的空格数后，测量/排版/
+// QML 绘制三者用的是同一个宽度。
+//
+// 宽度取 1 而不是 8：C# 只在 **GRAPHICS** 分支把 `\t` 换成 8 个空格
+// （StringMeasure.GetDisplayLength），TEXTRENDERER 分支把原串直接交给
+// TextRenderer.MeasureText/NoPadding|NoPrefix —— 没带 DT_EXPANDTABS，
+// 制表符就按一个普通字形前进，即一个半角格。FL3.8 的 emuera.config 正是
+// `描画インターフェース:TEXTRENDERER`。取 8 会让 FL3.8 SHOW_STATUS 的
+// 「[图像的大小: ☐ S ☐ M ☐ L ☐ V ☐ NONE]」行每个选项前各多出 25 格空白，
+// 整行撑到 440+ 列（网格只有 226 列），右侧选项与 `]` 直接跑出屏幕。
+constexpr int kTabColumns = 1;
 QString expandTabs(const QString& text) {
     if (!text.contains(QLatin1Char('\t'))) return text;
     QString out;
@@ -1616,6 +1623,23 @@ bool ConsoleBackend::buttonValueAccepted(bool isIntegerButton) const {
     if (inputAcceptsAny(m_inputKind)) return true;   // INPUTANY：两种按钮都收
     if (isIntegerButton) return true;                // 整数按钮：任何输入类型都收
     return inputExpectsString(m_inputKind);          // 字符串按钮：只有字符串输入收
+}
+
+// D-Bus 调试探针：一次看清世代两个计数器与两个粘滞标志。
+// 「点不动」= 区块的 generation 与 last 不等；这里能立刻回答是谁跑偏了。
+QString ConsoleBackend::generationDebug() const {
+    return QStringLiteral(
+               "lastGeneration=%1\nnewGeneration=%2\nlastButtonIsInput=%3\n"
+               "updatedGeneration=%4\nlastInputLine=%5\n"
+               "waitingInput=%6 inputSubmitted=%7 inputKind=%8")
+        .arg(m_lastGeneration)
+        .arg(m_newGeneration)
+        .arg(m_lastButtonIsInput ? 1 : 0)
+        .arg(m_updatedGeneration ? 1 : 0)
+        .arg(m_lastInputLine)
+        .arg(m_waitingInput ? 1 : 0)
+        .arg(m_inputSubmitted ? 1 : 0)
+        .arg(m_inputKind);
 }
 
 // C# EmueraConsole.newGeneration()（:538）的移植。两个细节决定了 ASK_YN 这类

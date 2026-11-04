@@ -304,6 +304,8 @@ public:
     [[nodiscard]] bool waitingInput() const { return m_waitingInput; }
     [[nodiscard]] quint64 generation() const { return m_generation; }
     [[nodiscard]] quint64 clickableGeneration() const { return m_lastGeneration; }
+    // 世代状态快照（D-Bus 调试用）：把 C# 的两个计数器与两个粘滞标志一次说清。
+    [[nodiscard]] QString generationDebug() const;
     [[nodiscard]] int gridColumns() const { return m_layout.gridColumns(); }
     [[nodiscard]] int gridRows() const { return m_layout.gridRows(); }
     // 舞台可见**行数**（不是网格行数）。C# EmueraConsole.OnPaint：

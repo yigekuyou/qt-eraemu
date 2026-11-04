@@ -936,6 +936,20 @@ int main(int argc, char* argv[]) {
         b.breakButtons();
         check(b.generation() == before + 1, "BREAKBUTTON 令世代号 +1");
         check(!b.hasEnabledButton(), "BREAKBUTTON 后旧按钮不再可点");
+
+        // 舞台发布不能从旧按钮反推 clickableGeneration。
+        // 否则 BREAKBUTTON 后的一次 flush 会让旧按钮重新可点。
+        ConsoleBackend staged;
+        staged.setStageMode(true);
+        staged.printButton(QStringLiteral("old"), 1);
+        staged.newline();
+        staged.notifyInputRequested(QStringLiteral("INPUT"), QVariant(), false,
+                                    QStringLiteral("SHOP/SHOP.ERB:179"));
+        staged.flush();
+        staged.breakButtons();
+        staged.flush();
+        check(!staged.hasEnabledButton(),
+              "舞台发布不会复活 BREAKBUTTON 作废的旧按钮");
     }
 
     // ---- 7. HTML_PRINT 的打印缓冲模式（C# PrintHtml(str, toPrintBuffer)）----
@@ -1639,31 +1653,35 @@ int main(int argc, char* argv[]) {
             }
     }
 
-        // 10g) 制表符：C# StringMeasure（GRAPHICS 分支）把 '\t' 当成 8 个空格，
-    // GDI 的制表位同样是「平均字宽 × 8」。移植侧测量按半角 1 格、QML 却用
-    // QTextLayout 自己画制表符（约 2 格），「测 1 画 2」会让制表符之后的区块
-    // 全部压在左边 —— FL3.8 SHOW_STATUS 的「图像的大小」选项行就是重灾区。
-    // 所以 span.text 里不再保留 '\t'，一律展开成 kTabColumns 个空格。
-    qDebug() << "\n10g) 制表符按 8 个半角格展开（测量/绘制同一口径）";
-    {
-        ConsoleBackend tabs;
-        tabs.setFontSize(14); tabs.setLineHeight(14);
-        tabs.setGridColumns(226); tabs.setGridRows(60);
-        // "A" + 2 个制表符 + "B" -> 1 + 16 + 1 = 18 格
-        tabs.print(QStringLiteral("A\t\tB"));
-        tabs.flush();
-        QString text;
-        int cols = -1;
-        for (int r = 0; r < tabs.rowCount(); ++r)
-            for (const QVariant& v : tabs.lineBlocks(r)) {
-                const auto m = v.toMap();
-                if (m.value("kind").toString() != "text") continue;
-                text = m.value("text").toString();
-                cols = m.value("cols").toInt();
-            }
-        check(!text.contains(QLatin1Char('\t')), "显示文本里不再有制表符（交给 QML 只画空格）");
-        check(cols == 18, QString("2 个制表符算 16 格（实得总格数 %1）").arg(cols));
-    }
+        // 10g) 制表符：C# 只在 **GRAPHICS** 分支（StringMeasure.GetDisplayLength）
+        // 把 '\t' 换成 8 个空格；TEXTRENDERER 分支把原串交给
+        // TextRenderer.MeasureText(NoPadding|NoPrefix)，没带 DT_EXPANDTABS，
+        // 制表符只按一个字形的宽度前进（一个半角格）。FL3.8 的 emuera.config
+        // 正是 `描画インターフェース:TEXTRENDERER`。
+        // 移植侧测量按半角 1 格、QML 却用 QTextLayout 自己画制表符（约 2 格），
+        // 「测 1 画 2」会让制表符之后的区块全部压在左边 —— FL3.8 SHOW_STATUS 的
+        // 「图像的大小」选项行就是重灾区。所以 span.text 里不再保留 '\t'，
+        // 一律展开成 kTabColumns（= 1）个空格，测量/排版/QML 绘制同一口径。
+        qDebug() << "\n10g) 制表符按 1 个半角格展开（测量/绘制同一口径）";
+        {
+            ConsoleBackend tabs;
+            tabs.setFontSize(14); tabs.setLineHeight(14);
+            tabs.setGridColumns(226); tabs.setGridRows(60);
+            // "A" + 2 个制表符 + "B" -> 1 + 2 + 1 = 4 格
+            tabs.print(QStringLiteral("A\t\tB"));
+            tabs.flush();
+            QString text;
+            int cols = -1;
+            for (int r = 0; r < tabs.rowCount(); ++r)
+                for (const QVariant& v : tabs.lineBlocks(r)) {
+                    const auto m = v.toMap();
+                    if (m.value("kind").toString() != "text") continue;
+                    text = m.value("text").toString();
+                    cols = m.value("cols").toInt();
+                }
+            check(!text.contains(QLatin1Char('\t')), "显示文本里不再有制表符（交给 QML 只画空格）");
+            check(cols == 4, QString("2 个制表符算 2 格（实得总格数 %1）").arg(cols));
+        }
 
     // 10h) 缓冲模式的 div：C# PrintHtml(str, toPrintBuffer=true) 仍然把 div 变成
     // ConsoleDivPart（HtmlManager 递归时 buttonsOutput 传 null），只是**不在 div

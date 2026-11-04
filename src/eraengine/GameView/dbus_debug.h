@@ -55,6 +55,7 @@ public Q_SLOTS:  // ---- 检查 ----
     // 最终一行，跨 CALL 的调用链靠这条。halted 状态下仍可读。
     QString stack();
     QString consoleStats();               // 行数/逻辑行/可见窗口/滚动
+    QString genState();                   // 按钮世代两个计数器 + 粘滞标志
     QString perf();                       // 区块构建计数与耗时（QML 卡顿定位）
     void resetPerf();                     // 清零性能计数器
     QString loadState();                  // 异步装载状态（loading / 脚本数 / 告警数）

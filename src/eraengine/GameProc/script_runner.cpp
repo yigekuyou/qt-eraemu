@@ -396,6 +396,10 @@ bool ScriptRunner::stepOnce() {
             m_lastReturnValue = QVariant(QString());
         else
             m_lastReturnValue = QVariant::fromValue<qint64>(0);
+        // C# Process.ScriptProc.cs:65-66: ordinary CALL frames clear only
+        // RESULT:0 on natural return; #FUNCTION/#FUNCTIONS preserve RESULT.
+        if (!finfo || !finfo->isMethod)
+            m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, 0);
         // 脚本结束：能返回就返回调用者，否则停止
         if (returnFromCall()) {
             return true;
@@ -418,8 +422,8 @@ bool ScriptRunner::stepOnce() {
     }
     // 函数体边界（C# FunctionLabelLine 终止上一个函数体）：
     // 落入的不是本帧入口的 @label = 上一函数已自然结束、无 RETURN/RETURNF。
-    // #FUNCTIONS 缺省返回**空字符串**（eraTW 依赖 STRLENS(GET_TALENTNAME(...))
-    // 过滤无值素質），其余缺省 0。同上：自然结束不写 RESULT（对齐 C#）。
+    // #FUNCTIONS 缺省返回空字符串，其余缺省 0；普通 CALL 清 RESULT:0，
+    // 方法函数保留 RESULT。
     if (line.kind == LineKind::FunctionLabel && m_table->depth() > 0
         && m_table->currentFrame().entryLine != pc) {
         const UserFunctionDecl* finfo = m_table->userFunction(m_table->currentFrame().callLabel);
@@ -427,6 +431,10 @@ bool ScriptRunner::stepOnce() {
             m_lastReturnValue = QVariant(QString());
         else
             m_lastReturnValue = QVariant::fromValue<qint64>(0);
+        // Same boundary as C# FunctionLabelLine natural return: write only
+        // RESULT:0 for ordinary CALL, leaving RESULT:1+ untouched.
+        if (!finfo || !finfo->isMethod)
+            m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, 0);
         if (returnFromCall()) {
             return true;
         }
@@ -607,15 +615,14 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
                 return ExecState::Continue;
             }
             m_lastReturnValue = QVariant::fromValue<qint64>(0);
-            // 自然结束不写 RESULT（对齐 C# Process.ScriptProc.cs:67 Return(0)）；
-            // #FUNCTIONS 缺省返回空串（其余同上）。此前在此清 RESULT 会把
-            // `SIF 用户函数(RESULT)` 之后的 `FLAG:地主 = RESULT` 清成 0。
-            {
-                const UserFunctionDecl* finfo =
-                    m_table->userFunction(m_table->currentFrame().callLabel);
-                if (finfo && finfo->isMethod && finfo->returnsString())
-                    m_lastReturnValue = QVariant(QString());
-            }
+            // #FUNCTIONS defaults to an empty string; ordinary CALL natural
+            // return clears only RESULT:0, while methods preserve RESULT.
+            const UserFunctionDecl* finfo =
+                m_table->userFunction(m_table->currentFrame().callLabel);
+            if (finfo && finfo->isMethod && finfo->returnsString())
+                m_lastReturnValue = QVariant(QString());
+            if (!finfo || !finfo->isMethod)
+                m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, 0);
             if (returnFromCall()) {
                 return ExecState::Continue;
             }

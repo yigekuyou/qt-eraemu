@@ -2052,7 +2052,7 @@ void ConsoleBackend::submitQtKey(int qtKey, int qtModifiers) {
 // WAIT/WAITANYKEY/FORCEWAIT/ANYKEY 系等待：点击任意处/回车即继续（C# PressEnterKey）。
 // 这类请求没有按钮可点 —— 之前的实现里点击控制台毫无响应，游戏看起来「一直等待」。
 void ConsoleBackend::submitAnyKey() {
-    if (!m_waitingInput || !inputExpectsAnyKey(m_inputKind)) {
+    if (!m_waitingInput || m_inputSubmitted || !inputExpectsAnyKey(m_inputKind)) {
         return;
     }
     qDebug() << "[input] 任意键/点击继续 kind" << m_inputKind;
@@ -2065,9 +2065,11 @@ void ConsoleBackend::submitAnyKey() {
 }
 
 void ConsoleBackend::submitInput(qint64 value) {
-    // 类型分支限制：整数提交只在等待整数型输入（INPUT/TINPUT/ONEINPUT…）时有效
-    if (!m_waitingInput || inputExpectsString(m_inputKind)) {
-        qWarning() << "[input] 整数提交被拒：kind" << m_inputKind << "等待中" << m_waitingInput;
+    // 类型分支限制：整数提交只在等待整数型输入（INPUT/TINPUT/ONEINPUT…）时有效。
+    // 同一等待只能交付一次；按钮命中和直接 QML/DBus 入口共享这一契约。
+    if (!m_waitingInput || m_inputSubmitted || inputExpectsString(m_inputKind)) {
+        qWarning() << "[input] 整数提交被拒：kind" << m_inputKind << "等待中" << m_waitingInput
+                   << "已提交" << m_inputSubmitted;
         return;
     }
     qDebug() << "[input] 提交整数" << value << "kind" << m_inputKind;
@@ -2139,10 +2141,11 @@ void ConsoleBackend::submitStringText(const QString& text) {
 void ConsoleBackend::submitInputString(const QString& value) {
     // 字符串提交在等待字符串型输入（INPUTS/SINPUTS/TONEINPUTS…）时有效；
     // EE INPUTANY（AnyValue）双通道，字符串提交同样有效（写 RESULTS）。
-    if (!m_waitingInput
+    // 同一等待只能交付一次；按钮命中和直接 QML/DBus 入口共享这一契约。
+    if (!m_waitingInput || m_inputSubmitted
         || !(inputExpectsString(m_inputKind) || inputAcceptsAny(m_inputKind))) {
         qWarning() << "[input] 字符串提交被拒：kind" << m_inputKind
-                   << "等待中" << m_waitingInput;
+                   << "等待中" << m_waitingInput << "已提交" << m_inputSubmitted;
         return;
     }
     qDebug() << "[input] 提交字符串" << value << "kind" << m_inputKind;

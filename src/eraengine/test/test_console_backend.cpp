@@ -298,6 +298,34 @@ int main(int argc, char* argv[]) {
         partial.notifyInputDone();
         check(changedRows == 0, "输入结束不替换绘制数据");
     }
+    // 直接暴露给 QML/DBus 的提交入口也必须遵守一次等待只交付一次；
+    // clickAt 通过 buttonValueAccepted 已有同等保护，但公开提交函数此前没有。
+    {
+        ConsoleBackend c;
+        int integerSignals = 0;
+        int stringSignals = 0;
+        QObject::connect(&c, &ConsoleBackend::inputSubmitted,
+                         [&integerSignals](qint64) { ++integerSignals; });
+        QObject::connect(&c, &ConsoleBackend::inputSubmittedString,
+                         [&stringSignals](const QString&) { ++stringSignals; });
+
+        c.notifyInputRequested(QStringLiteral("INPUT"));
+        c.submitInput(11);
+        c.submitInput(12);
+        check(integerSignals == 1, "同一整数等待重复 submitInput 只交付一次");
+
+        c.notifyInputDone();
+        c.notifyInputRequested(QStringLiteral("INPUTS"));
+        c.submitInputString(QStringLiteral("a"));
+        c.submitInputString(QStringLiteral("b"));
+        check(stringSignals == 1, "同一字符串等待重复 submitInputString 只交付一次");
+
+        c.notifyInputDone();
+        c.notifyInputRequested(QStringLiteral("WAIT"));
+        c.submitAnyKey();
+        c.submitAnyKey();
+        check(integerSignals == 2, "同一任意键等待重复 submitAnyKey 只交付一次");
+    }
     {
         ConsoleBackend c;
         check(c.lastLineIsEmpty(), "空控制台的末行视为空");

@@ -1,0 +1,28 @@
+;=============================================================
+; 组56 广域变量 —— 「点地图右侧的房间（房间）→ 入室事件」路径抽象
+;
+; 只放这条路径需要跨函数共享的量，不含任何业务语义：
+;   EDGE_EVT         事件表：EVT[行][列]，列序见下
+;   EDGE_EVTNUM      当前事件表有效行数
+;   EDGE_RAN_IDS     跑过的事件 ID（逗号串，尾逗号）
+;   EDGE_PARTY       成员名单（逗号串，尾逗号）
+;   EDGE_MASTER_ROOM / EDGE_MODE / EDGE_MOVE_COUNT / EDGE_EVENT_RAN
+;
+; 列：0 ROOM_IDX / 1 EVENT_TRIGGER / 2 EVENT_TYPE
+;     3 IS_EVENT_EXECUTED / 4 EVENT_STATE / 5 EVENT_ID
+;=============================================================
+
+#DIM CONST EDGE_HO_MAX_ROOMNUM = 16
+#DIM CONST EDGE_MODE_A = 1
+#DIM CONST EDGE_MODE_B = 7
+#DIM CONST EDGE_MODE_C = 8
+
+#DIMS EDGE_EVT, 300, 6
+#DIMS EDGE_RAN_IDS
+#DIMS EDGE_PARTY
+#DIM EDGE_EVTNUM
+#DIM EDGE_MASTER_ROOM
+#DIM EDGE_MODE
+#DIM EDGE_MOVE_COUNT
+#DIM EDGE_EVENT_RAN
+#DIM EDGE_MARK_AFTER_DEACTIVE

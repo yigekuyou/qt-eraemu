@@ -427,11 +427,11 @@ NONG += RESULT
 CALL ASSERT_EQ, DT_CELL_GET("g39c", 0, "lv"), 10, @"DT_FROMXML 单元格值（按 lv 列名读；第 0 行是 lv=10 的行）"
 NONG += RESULT
 
-; 省略实参占位（FL3.8 战斗属性全 0 的回归）：
+; 省略实参占位（FL3.8 回合属性全 0 的回归）：
 ;   语句形态 `DT_SELECT "表", 过滤, , 目标` 是 **4 参**（写目标数组）；
 ;   旧实现把拍平时被并掉的空实参也一并跳过 → 退化成 3 参形态（写 RESULT），
 ;   目标变量恒为 0。FL3.8 的 `DT_SELECT "CHARA_STATUS", @"CHARA_ID = {…}",, IDX`
-;   因此让随后的 `DT_CELL_GET(…, IDX, …)` 按 id=0 取到空行，战斗界面全 0。
+;   因此让随后的 `DT_CELL_GET(…, IDX, …)` 按 id=0 取到空行，回合界面全 0。
 CALL G39_DT_SELECT_OMITTED
 CALL ASSERT_EQ, RESULT, 1, @"省略实参的语句形态 DT_SELECT 仍写目标变量（FL3.8 战斗属性全 0 回归）"
 NONG += RESULT
@@ -462,7 +462,7 @@ DT_CREATE "g39o"
 DT_COLUMN_ADD "g39o", "key", "int32"
 DT_ROW_ADD "g39o", "key", 7
 
-; ① 过滤有值 + 排序省略（FL3.8 战斗属性表的实际写法）
+; ① 过滤有值 + 排序省略（FL3.8 回合属性表的实际写法）
 DT_SELECT "g39o", "key = 7", , IDX
 KEY = DT_CELL_GET("g39o", IDX, "key", 1)
 IF KEY != 7

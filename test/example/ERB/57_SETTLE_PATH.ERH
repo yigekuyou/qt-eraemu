@@ -1,0 +1,27 @@
+;=============================================================
+; 组57 的全局量（全局声明写在 .ERH；写在 .ERB 顶层不生效）
+;=============================================================
+
+; 结算结果：四档
+#DIM SETTLE_OUTCOME
+#DIM SETTLE_TARGET
+#DIM SETTLE_MODE
+#DIM SETTLE_MARK
+#DIM SETTLE_OPEN
+#DIM SETTLE_RUNS_A
+#DIM SETTLE_RUNS_B
+#DIM SETTLE_SEEN
+#DIM SETTLE_DONE, 8
+
+#DIM CONST SETTLE_NONE   = 0
+#DIM CONST SETTLE_FIRST  = 1
+#DIM CONST SETTLE_SECOND = 2
+#DIM CONST SETTLE_THIRD  = 3
+
+; 档位只有两档，编号用不透明的值
+#DIM CONST SETTLE_MODE_A = 10
+#DIM CONST SETTLE_MODE_B = 7
+
+; HANDLER_NO
+#DIM CONST SETTLE_TARGET_A = 4
+#DIM CONST SETTLE_TARGET_B = 5

@@ -1,0 +1,28 @@
+;=============================================================
+; 组56 广域变量 —— 「点地图右侧的房间（洞窟）→ 入室事件」路径抽象
+;
+; 只放这条路径需要跨函数共享的量，不含任何业务语义：
+;   P56_EVT         事件表：EVT[行][列]，列序见下
+;   P56_EVTNUM      当前事件表有效行数
+;   P56_RAN_IDS     跑过的事件 ID（逗号串，尾逗号）
+;   P56_PARTY       参与者名单（逗号串，尾逗号）
+;   P56_MASTER現在地 / P56_調教モード / P56_MOVE_COUNT / P56_EVENT_RAN
+;
+; 列：0 ROOM_IDX / 1 EVENT_TRIGGER / 2 EVENT_TYPE
+;     3 IS_EVENT_EXECUTED / 4 EVENT_STATE / 5 EVENT_ID
+;=============================================================
+
+#DIM CONST P56_HO_MAX_ROOMNUM = 16
+#DIM CONST P56_MODE_居住区 = 1
+#DIM CONST P56_MODE_任务 = 7
+#DIM CONST P56_MODE_慰安 = 8
+
+#DIMS P56_EVT, 300, 6
+#DIMS P56_RAN_IDS
+#DIMS P56_PARTY
+#DIM P56_EVTNUM
+#DIM P56_MASTER現在地
+#DIM P56_調教モード
+#DIM P56_MOVE_COUNT
+#DIM P56_EVENT_RAN
+#DIM P56_MARK_AFTER_DEACTIVE

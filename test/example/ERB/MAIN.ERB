@@ -65,6 +65,7 @@ PRINTL  [48] 用户函数语义（默认参数/REF/生命周期）
 PRINTL  [50] 路径抽象（点地图→菜单→任务→行动→事件：JUMP/局部/清零/名单）
 PRINTL  [54] 逐角色变量作用域（同模板多实例各存各的）
 PRINTL  [55] 逐角色实例旁证（CSV 种子/排序/SORTCHARA/跨模板）
+PRINTL  [56] 点房间入室路径（按钮门槛/移动/事件表三态/事件分派）
 PRINTL  [-1] 退出
 DRAWLINE
 PRINTL 请输入编号（自动化时输入 0）
@@ -318,6 +319,10 @@ SELECTCASE RESULT
 		QUIT
 	CASE 55
 		CALL TEST_CVAR_INSTANCE
+		CALL TEST_SUMMARY, RESULT
+		QUIT
+	CASE 56
+		CALL TEST_ROOM_ENTER_PATH
 		CALL TEST_SUMMARY, RESULT
 		QUIT
 	CASE -1

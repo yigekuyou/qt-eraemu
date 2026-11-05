@@ -56,6 +56,9 @@ end note
 
 note bottom of Storage
   Owns runtime values, loci and array geometry.
+  Character variables are independent per runtime character instance;
+  multiple instances from one CSV template do not share CFLAG/TALENT/CSTR.
+  CSV template values seed each new instance and are kept separately for CSV*.
   Reads do not allocate; writes may allocate blocks.
   It does not own source names or file bytes.
 end note

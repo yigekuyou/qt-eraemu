@@ -12,6 +12,7 @@
 | --- | --- |
 | `example/` | 可运行的 era 游戏（CSV + ERB），测试载体 |
 | `example/ERB/0N_*.ERB` | 手写测试组（语义断言） |
+| `example/CSV/CSTR.csv` | CSTR 的列名表（`自我介绍`）。缺它则 CSV 里的 `CSTR,自我介绍,…` 无处落名，按名字读 `CSTR:i:自我介绍` 取不到值 |
 | `example/CSV/Chara/Chara{0,1,2}.csv` | 三个角色模板。组 50 要求「三名角色来自三个不同模板」，否则会把「路径」问题和「逐角色变量按模板共享」的存储问题混在一起 |
 | `example/ERB/35_DOC_SMOKE.ERB` | **自动生成**的文档语义冒烟组（由 `data/doc_smoke.tsv` 渲染，勿手改） |
 | `data/emuera_standard_cmds.txt` | Emuera 原版命令清单（导出自 C#） |
@@ -71,6 +72,7 @@ cmake --build build --target test_cli
 | 39 | **EM / Emuera.NET fork 族（`MAP_*` / `ENUM*` / `XML_*` / `DT_*`；`CALLSHARP` 除外——它是桩）**（`39_FORK_NET.ERB`，手写断言；这些命令原版是 .NET 运行期能力的封装——Dictionary / XmlDocument+XPath / DataTable——本移植**仿照语义自研**，见下文「.NET 系 fork 扩展」） |
 | 50 | **路径抽象（点地图→右栏菜单→任务→行动开始→事件）**（`50_PATH_MIN.ERB`：只抽象「CALL 链深度 / JUMP 换帧 / 整列清零紧跟逐人写 / 名单库语义」三类要素，逐变体只改一个自由度；另含 FL 名单库 `LIST_COUNT=STRCOUNT(s,",")`、`LIST_GET` 的逐字移植，用来固定「带尾逗号」这条语义） |
 | 54 | **逐角色变量作用域**（`54_CVAR_SCOPE.ERB`：同一模板创建的多个角色必须各存各的 CFLAG/TALENT/CSTR，`DELALLCHARA` 后重建不得残留。**这条是「按名单逐人打标记」唯一的前提**，红即说明上位逻辑无论怎么写都读不回自己写的那一格） |
+| 55 | **逐角色实例旁证**（`55_CVAR_INSTANCE.ERB`：组 54 问的是「是不是各存各的」，本组补三件不做就发现不了的事——① CSV 模板必须仍是**种子**（NAME/ABL/CSTR 从 `CharaN.csv` 进到新实例）；② `SORTCHARA` 必须真的按值重排（旧实现全员同值，排序是空操作也看不出来；注意 MASTER 默认 0 被钉在原位，只有 1..n-1 参与排序）；③ 跨模板仍互不影响） |
 
 「全部自动运行」（`./test/run_example.sh` 无参数）依次执行：
 **1–10、14、16、17、23–28、30–33、38、39 + 汇总**。

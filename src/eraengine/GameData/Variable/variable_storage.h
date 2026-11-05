@@ -156,7 +156,7 @@ public:
 		void addChara(int csvNo);
 		bool delChara(int index);
 		// ADDVOIDCHARA（C#：何の設定のないキャラを作成）—— csvNo = -1 的空角色
-		void addVoidChara() { m_charaList.append(-1); }
+		void addVoidChara();
 		// ADDSPCHARA（C#：SP キャラとして追加）—— SP 角色不参与 GETCHARA 常规检索
 		void addSpChara(int csvNo);
 		[[nodiscard]] bool isSpChara(int index) const { return m_charaSp.contains(index); }
@@ -176,7 +176,7 @@ public:
 		//   連続実行机制）；若沿用容器初值 0，起床后会直接跳进 COM0。
 		void updateInBeginTrain();
 
-		void delAllChara() { m_charaList.clear(); m_charaSp.clear(); }
+		void delAllChara();
 		// SWAPCHARA / COPYCHARA / ADDCOPYCHARA / PICKUPCHARA（C# 同名命令）
 		void swapChara(int a, int b);
 		void copyChara(int dst, int src);
@@ -194,12 +194,12 @@ public:
 		void appendCharaList(const QString& text);
 		[[nodiscard]] int charaNum() const { return m_charaList.size(); }
 		[[nodiscard]] int charaCsvNo(int index) const { return m_charaList.value(index, -1); }
-		// Runtime slot -> sparse CSV/template data key.  The fallback is only for
-		// pre-list template loading, where callers address the template directly.
+		// Compatibility helper: expose the runtime slot's CSV number to callers that
+		// inspect character metadata. Runtime variable loci do not use this mapping.
 		[[nodiscard]] int resolveCharaIndex(int index) const { return m_charaList.value(index, index); }
 		void markCsvExists(int csvNo) { if (csvNo >= 0) m_existCsv.insert(csvNo); }
 		[[nodiscard]] bool existCsv(int csvNo) const { return m_existCsv.contains(csvNo); }
-		void clearCharaList() { m_charaList.clear(); m_charaSp.clear(); }
+		void clearCharaList();
 
 		// RESETGLOBAL（C#：全てのグローバル変数を初期化）
 		void resetGlobals();
@@ -729,13 +729,12 @@ private:
 		};
 		QHash<eravar::ScopeId, QList<DynamicPrivateVar>> m_dynamicPrivateVars;
 		QHash<eravar::ScopeId, QVector<DynamicPrivateSnapshot>> m_dynamicPrivateStack;
-		// CHARADATA：**碎片化角色号 → 连续 arena**。
-		// 每个存储键有自己的 arena（连续槽位）与基址表（角色号 → 该角色块的起址）。
-		// 只为**写过的**角色号追加一块（块长 = 该变量每角色元素数 = 几何 elementCount）；
-		// 未出现在基址表里的角色号 = 未分配 —— 读一律 0 / 空串，且**读路径不分配**
+		// CHARADATA：**运行时角色实例号 → 连续 arena**。
+		// 每个存储键有自己的 arena（连续槽位）与基址表（实例号 → 该实例块的起址）。
+		// CSV 模板值在 ADDCHARA 时复制到新实例；同一模板的不同实例绝不共享。
+		// 只为**写过的**实例号追加一块（块长 = 该变量每角色元素数 = 几何 elementCount）；
+		// 未出现在基址表里的实例号 = 未分配 —— 读一律 0 / 空串，且**读路径不分配**
 		// （读必须是纯的：同一状态读多少次，容器都一模一样）。
-		// 旧布局是「角色号 × 每角色元素数」直接当 stride，模板号稀疏时（eraMegaten
-		// 模板号到 9002、每角色 7505 个元素，有用叶 4.33M）会撑到 65M+ 槽。
 		template <typename Cell>
 		struct CharaArena {
 			QList<Cell> cells;          // 连续槽位（各角色的块首尾相接）
@@ -769,8 +768,7 @@ private:
 		};
 		QHash<QString, CharaArena<qint64>>         m_charaIntSlots;
 		QHash<QString, CharaArena<FlatStringValue>> m_charaStrSlots;
-		// CSV 模板快照（与运行时**同一布局**：装载期模板号就是角色号，快照连基址表
-		// 一起复制；此后两者各自独立生长）。
+		// CSV 模板快照：按 CSV 番号寻址；运行时实例 arena 不与它共享块。
 		QHash<QString, CharaArena<qint64>>         m_csvIntSlots;
 		QHash<QString, CharaArena<FlatStringValue>> m_csvStrSlots;
 
@@ -849,6 +847,22 @@ private:
 		                       const QList<int>& elements, qint64 value);
 		void writeCharaStrSlot(const QString& storageKey, int charaSlot,
 		                       const QList<int>& elements, const FlatStringValue& value);
+		template <typename Cell>
+		void seedCharaInstance(QHash<QString, CharaArena<Cell>>& runtime, const QHash<QString, CharaArena<Cell>>& csv,
+		                       int instance, int csvNo);
+		template <typename Cell>
+		void eraseCharaInstance(QHash<QString, CharaArena<Cell>>& runtime, int instance);
+		template <typename Cell>
+		void copyCharaInstance(QHash<QString, CharaArena<Cell>>& runtime, int dst, int src);
+		template <typename Cell>
+		void swapCharaInstances(QHash<QString, CharaArena<Cell>>& runtime, int a, int b);
+		template <typename Cell>
+		void remapCharaInstances(QHash<QString, CharaArena<Cell>>& runtime, const QList<int>& oldForNew);
+		template <typename Cell>
+		QHash<QString, CharaArena<Cell>> makeCsvSnapshot(const QHash<QString, CharaArena<Cell>>& runtime) const;
+		void seedCharaInstance(int instance, int csvNo);
+		void eraseCharaInstance(int instance);
+		void copyCharaInstance(int dst, int src);
 		// 形状查询的**前两步**（声明 -> VariableConfig）。shapeOf 用它，CHARADATA
 		// 的几何安装也用它 —— 同一个函数，没有第二份形状来源。
 		[[nodiscard]] ArrayShape declaredShapeOfKey(const QString& storageKey) const;

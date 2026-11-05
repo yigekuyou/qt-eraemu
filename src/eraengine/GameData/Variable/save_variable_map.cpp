@@ -271,6 +271,11 @@ Map Map::build(const VariableConfig& config, const VariableTable* table, EraBina
             e.name = d.name;
             e.key = globalKey(d.name);
             e.string = d.type == OperandType::Str;
+            // Character declarations carry their own resolved shape.  Unlike
+            // built-in CFLAG/CSTR sizes, user CHARADATA is not necessarily
+            // present in VariableSize.CSV (the arena tests intentionally use
+            // synthetic names), so falling back to config would create a
+            // zero-length save variable and discard the instance payload.
             e.dimensions = d.lengths.isEmpty() ? QList<int>{1} : d.lengths;
             e.slot = e.string ? strSlotFor(e.dimensions.size(), true)
                               : intSlotFor(e.dimensions.size(), true);

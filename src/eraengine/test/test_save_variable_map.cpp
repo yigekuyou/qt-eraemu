@@ -13,8 +13,8 @@
 //   4) 映射表本身的内容（名字 / 身份 / 容器 / 形状）与 (slot, 大写名) 结构序。
 //
 // 新 golden（2026-10-22 重算）的 md5：
-//   normal-new.bin  17802dbf7b7f5d077df02d8ec9de79c0（23886 字节；CSV 番号修复后重算：
-//                   DOWNBASE/CUP/CDOWN 的长度字段 0 -> 100，仅 6 字节不同）：
+//   normal-new.bin  df2bbd5c8eb23bdecd6f0b8187ae1093（23886 字节；角色实例存储修复后重算：
+//                   DOWNBASE/CUP/CDOWN 的长度字段 0 -> 100，且角色值按运行时实例保存）：
 //                   与上版 golden 只差版本字段（1808 -> 1809）—— 本夹具没有
 //                   函数私有 savedata 声明，条目名一个都没变（cmp 逐字节核对）；
 //   global-new.bin  07bb540a2ab8c2e415a49dd5f4f1c9f3（98 字节）：同样只差版本字段；

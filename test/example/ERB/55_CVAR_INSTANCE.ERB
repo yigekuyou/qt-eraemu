@@ -1,0 +1,80 @@
+;=============================================================
+; 组55 —— 逐角色实例存储的旁证（与组54 不同来源的量）
+; 组54 只问「同一模板多实例是否各存各的」；本组补三个不做就发现不了的面：
+;   1) CSV 模板仍必须是「种子」（NAME / ABL / CSTR 从 CharaN.csv 进到新实例）
+;   2) SORTCHARA 必须真的按值重排（旧实现全员同值 → 排序是空操作，永不被发现）
+;      注意 MASTER 默认 0 被钉在原位，只有 1..n-1 参与排序
+;   3) 跨模板互不影响仍然成立
+;=============================================================
+@TEST_CVAR_INSTANCE
+#DIM FAILS
+
+;--- 1) CSV 种子仍然进到每个新实例（NAME/ABL/CSTR 来自 Chara1.csv）---
+DELALLCHARA
+ADDCHARA 1
+CALL ASSERT_SEQ, NAME:0, "甲测试", "CSV 种子：NAME 来自模板"
+FAILS += RESULT
+CALL ASSERT_EQ, ABL:0:技巧, 2, "CSV 种子：ABL:技巧 来自模板"
+FAILS += RESULT
+CALL ASSERT_SEQ, CSTR:0:0, "第二个模板角色", "CSV 种子：CSTR 来自模板（无 CSTR.csv，用下标）"
+FAILS += RESULT
+
+;--- 2) 同模板两实例独立 ---
+DELALLCHARA
+ADDCHARA 1
+ADDCHARA 1
+CFLAG:0:1 = 30
+CFLAG:1:1 = 10
+CALL ASSERT_EQ, CFLAG:0:1, 30, "同模板：实例0 保持 30"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:1:1, 10, "同模板：实例1 保持 10"
+FAILS += RESULT
+CSTR:0:1 '= "甲"
+CSTR:1:1 '= "乙"
+CALL ASSERT_SEQ, CSTR:0:1, "甲", "同模板：CSTR 实例0 保持"
+FAILS += RESULT
+
+;--- 3) 排序真的按值排（旧实现全同值 → 排序是空操作）---
+DELALLCHARA
+ADDCHARA 1
+ADDCHARA 1
+ADDCHARA 1
+CFLAG:0:1 = 30
+CFLAG:1:1 = 20
+CFLAG:2:1 = 10
+SORTCHARA CFLAG:1, FORWARD
+CALL ASSERT_EQ, CFLAG:0:1, 30, "SORTCHARA：MASTER(0) 钉在原位"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:1:1, 10, "SORTCHARA 后次位=10"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:1, 20, "SORTCHARA 后末位=20"
+FAILS += RESULT
+
+;--- 4) DELALLCHARA 后重建不残留 ---
+DELALLCHARA
+ADDCHARA 1
+CFLAG:0:4 = 55
+DELALLCHARA
+ADDCHARA 1
+CALL ASSERT_EQ, CFLAG:0:4, 0, "DELALLCHARA 重建后归零"
+FAILS += RESULT
+
+;--- 5) 不同模板仍互不影响 ---
+DELALLCHARA
+ADDCHARA 0
+ADDCHARA 1
+CFLAG:0:1 = 11
+CFLAG:1:1 = 21
+CALL ASSERT_EQ, CFLAG:0:1, 11, "跨模板：模板0 保持 11"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:1:1, 21, "跨模板：模板1 保持 21"
+FAILS += RESULT
+
+DRAWLINE
+IF FAILS == 0
+	PRINTL ★ 复核全部通过 ★
+ELSE
+	PRINTFORML ★ 复核 {FAILS} 条失败 ★
+ENDIF
+DRAWLINE
+RETURN FAILS

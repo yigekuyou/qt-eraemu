@@ -63,6 +63,8 @@ PRINTL  [46] 表达式语义迁移（运算符/三元/赋值）
 PRINTL  [47] 表达式类型语义（FORM/字符串赋值/函数返回）
 PRINTL  [48] 用户函数语义（默认参数/REF/生命周期）
 PRINTL  [50] 路径抽象（点地图→菜单→任务→行动→事件：JUMP/局部/清零/名单）
+PRINTL  [54] 逐角色变量作用域（同模板多实例各存各的）
+PRINTL  [55] 逐角色实例旁证（CSV 种子/排序/SORTCHARA/跨模板）
 PRINTL  [-1] 退出
 DRAWLINE
 PRINTL 请输入编号（自动化时输入 0）
@@ -312,6 +314,10 @@ SELECTCASE RESULT
 		QUIT
 	CASE 54
 		CALL TEST_CVAR_SCOPE
+		CALL TEST_SUMMARY, RESULT
+		QUIT
+	CASE 55
+		CALL TEST_CVAR_INSTANCE
 		CALL TEST_SUMMARY, RESULT
 		QUIT
 	CASE -1

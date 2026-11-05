@@ -241,6 +241,21 @@ int main(int argc, char** argv) {
               "nested button styles restored (value tag nests inside the outer one)");
         check(row.segments.first().tooltip == "a > b", "quoted greater-than scanner");
     }
+
+    // CLOSE_COMBAT's title is a FORM with adjacent interpolations and a nested
+    // yen-at conditional.  Keep the exact shape here: the first string read
+    // must remain visible between the literal '<' and 'の攻撃', not be consumed
+    // by markup parsing or lost at a FORM boundary.
+    console.clearAll();
+    storage.setLocalStr(0, QStringLiteral("艾露"));
+    storage.setLocalInt(0, 0);
+    line = AstBuilder::build(QString::fromUtf8(
+        R"ERB(HTML_PRINT @"<%LOCALS%の\@LOCAL == 0 ? 攻撃 # @"追撃({LOCAL})"\@>")ERB"), {}, resolve);
+    engine.executeInstruction(line);
+    check(console.buffer().count() == 1
+          && console.buffer().at(0).plainText() == QString::fromUtf8("<艾露の攻撃>"),
+          "CLOSE_COMBAT title keeps the actor name across adjacent FORM interpolations");
+
     const auto printHtmlFixture = [&](const QString& text) {
         const auto compiled = PrintTemplateCompiler::compile(QSharedPointer<LiteralNode>::create(text));
         console.printTemplate(PrintTemplateCompiler::evaluateOccurrences(*compiled, [](const ExpressionNode&, int) { return QVariant(QString()); }));

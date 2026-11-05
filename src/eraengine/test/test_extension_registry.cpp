@@ -38,6 +38,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <algorithm>
+
 #include "ast/logical_line.h"
 #include "ast/expression_lexer.h"
 #include "ast/expression_parser.h"
@@ -57,6 +59,7 @@
 #include "extension_dispatcher.h"
 #include "extension_registry.h"
 #include "print_template.h"
+#include "console_backend.h"
 
 static int g_failed = 0;
 
@@ -430,6 +433,63 @@ int main(int argc, char* argv[]) {
         evaluator.setExtensionFunctionInvoker([&](const QString& name, const QList<QVariant>& args, const QList<const ExpressionNode*>& nodes, QVariant& out) {
             return engine.extensionDispatcher().runExpression(name, args, nodes, out);
         });
+
+        // CLOSE_COMBAT's CC_ACTOR row is the real boundary under investigation:
+        // C# DataTableRowSetMethod uses a variadic name/value form
+        // (emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1393-1408),
+        // while this row has 22 pairs = 45 evaluated arguments.  Prove that the
+        // complete row is accepted, then read CHARA_NAME by its generated id.
+        const QString actorTable = QStringLiteral("cc-actor-regression");
+        check(execute(QStringLiteral("DT_CREATE \"%1\"").arg(actorTable)),
+              "CC_ACTOR regression table created");
+        const QStringList actorColumns{
+            QStringLiteral("CHARA_NAME"), QStringLiteral("ENEMY_TYPE"), QStringLiteral("SIDE"),
+            QStringLiteral("MAX_HP"), QStringLiteral("HP"), QStringLiteral("STR"),
+            QStringLiteral("MAG"), QStringLiteral("FACTION"), QStringLiteral("ATTACK"),
+            QStringLiteral("DEFENCE"), QStringLiteral("ARMOR"), QStringLiteral("AGILITY"),
+            QStringLiteral("CRITICAL_RATE"), QStringLiteral("CRITICAL_DAMAGE_RATE"),
+            QStringLiteral("HATE_RATE"), QStringLiteral("TARGETING"), QStringLiteral("REGIST_POISON"),
+            QStringLiteral("REGIST_STUN"), QStringLiteral("REGIST_BURN"), QStringLiteral("REGIST_CHARM"),
+            QStringLiteral("REGIST_PANIC"), QStringLiteral("STATE")};
+        check(std::all_of(actorColumns.cbegin(), actorColumns.cend(), [&](const QString& column) {
+                  return execute(QStringLiteral("DT_COLUMN_ADD \"%1\", \"%2\", \"%3\"")
+                                      .arg(actorTable, column, column == QStringLiteral("CHARA_NAME")
+                                           ? QStringLiteral("string") : QStringLiteral("int32")));
+              }),
+              "CC_ACTOR regression columns created");
+        QString actorRow = QStringLiteral("DT_ROW_ADD \"%1\", \"CHARA_NAME\", \"艾露\"").arg(actorTable);
+        for (int i = 1; i < actorColumns.size(); ++i)
+            actorRow += QStringLiteral(", \"%1\", %2").arg(actorColumns.at(i)).arg(i);
+        check(execute(actorRow), "45-argument CC_ACTOR row accepted without truncation");
+        const qint64 attackerDid = storage.getSystemVariable(QStringLiteral("RESULT"), 0);
+        QVariant actorName;
+        check(attackerDid != 0
+                  && engine.extensionDispatcher().runExpression(
+                         QStringLiteral("DT_CELL_GETS"),
+                         {actorTable, attackerDid, QStringLiteral("CHARA_NAME"), 1}, {}, actorName)
+                  && actorName.toString() == QStringLiteral("艾露"),
+              "ATTACKER_DID resolves the CC_ACTOR CHARA_NAME by id");
+
+        ConsoleBackend actorConsole;
+        QObject::connect(&engine, &ExecutionEngine::consolePrintTemplate,
+                         &actorConsole, &ConsoleBackend::printTemplate);
+        ProcessState titleState;
+        EraParseTable titleTable(&titleState);
+        titleTable.setVariableStorage(&storage);
+        titleTable.setExpressionEvaluator(&evaluator);
+        const auto titleResolve = [&titleTable](const QString& expression) {
+            return titleTable.expressionAst(expression);
+        };
+        storage.setLocalInt(0, attackerDid);
+        storage.setLocalInt(1, 0);
+        const auto title = AstBuilder::build(QString::fromUtf8(
+            R"ERB(HTML_PRINT @"@S:1@<%DT_CELL_GETS("cc-actor-regression", LOCAL, "CHARA_NAME", 1)%の%LOCAL:1 ? "全体" # ""%%LOCAL:1 == 0 ? "攻撃" # @"追撃({LOCAL:1})"%>@/S@")ERB"),
+            {}, titleResolve);
+        check(!title.isError && engine.executeInstruction(title)
+                  && actorConsole.buffer().count() == 1
+                  && actorConsole.buffer().at(0).plainText() == QString::fromUtf8("@S:1@<艾露の攻撃>@/S@"),
+              "exact CLOSE_COMBAT title keeps actor name through HTML_PRINT");
+
         const auto result = parseExpr("DT_CELL_GETS(\"ast-table\", 0, \"value\")");
         check(result && evaluator.evaluate(*result, &storage).toString() == "last,=value", "last repeated DEFAULT wins and punctuation stays string data");
         check(execute("DT_COLUMN_ADD \"ast-table\", \"number\", \"int8\""), "DT numeric column");

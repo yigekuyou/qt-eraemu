@@ -756,7 +756,10 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
         });
 
     // ---- 行（Creator.Method.cs:1393）----
-    ext.regExpr(QStringLiteral("DT_ROW_ADD"), OperandType::Int, 1, 32,
+    // C# DataTableRowSetMethod (Creator.Method.cs:1393-1408) accepts an
+    // unbounded variadic string/any name-value form; FL3.8's CC_ACTOR row
+    // uses 22 pairs (45 evaluated arguments including the table name).
+    ext.regExpr(QStringLiteral("DT_ROW_ADD"), OperandType::Int, 1, -1,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
             auto& store = tableStore();

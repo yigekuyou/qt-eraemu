@@ -53,6 +53,7 @@
 #include "era_parse_table.h"
 #include "variable_storage.h"
 #include "execution_engine.h"
+#include "script_runner.h"
 #include "extension_ast_adapter.h"
 #include "extension_catalog.h"
 #include "extension_context.h"
@@ -435,9 +436,11 @@ int main(int argc, char* argv[]) {
         });
 
         // CLOSE_COMBAT's CC_ACTOR row is the real boundary under investigation:
-        // C# DataTableRowSetMethod uses a variadic name/value form
-        // (emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1393-1408),
-        // while this row has 22 pairs = 45 evaluated arguments.  Prove that the
+        // DT_* is a移植侧 extension and has no C# DataTableRowSetMethod counterpart
+        // (the C# Creator.Method.cs tree contains no DT_* implementation).  The
+        // C# parser/execution comparison is instead Process.ScriptProc.cs:38-43
+        // and Function/ArgumentParser.cs:14-58.  This row has 22 pairs = 45
+        // evaluated arguments.  Prove that the
         // complete row is accepted, then read CHARA_NAME by its generated id.
         const QString actorTable = QStringLiteral("cc-actor-regression");
         check(execute(QStringLiteral("DT_CREATE \"%1\"").arg(actorTable)),
@@ -470,25 +473,78 @@ int main(int argc, char* argv[]) {
                   && actorName.toString() == QStringLiteral("艾露"),
               "ATTACKER_DID resolves the CC_ACTOR CHARA_NAME by id");
 
-        ConsoleBackend actorConsole;
+        // Match CLOSE_COMBAT's production path: CALL CC_PRINT(TEXT) receives a FORM
+        // whose DT_CELL_GETS lookup supplies the actor name, then CC_PRINT sends TEXT
+        // through HTML_PRINT.  This must cross the user-function argument transporter,
+        // not only evaluate the same expression directly at the print instruction.
+        // C# CALL setup is Instraction.Child.cs:2237-2333; Process.State.cs:503-515
+        // invokes CalledFunction.SetTransporter (Process.CalledFunction.cs:32-55).
+        QList<PrintTemplate> actorPrinted;
         QObject::connect(&engine, &ExecutionEngine::consolePrintTemplate,
-                         &actorConsole, &ConsoleBackend::printTemplate);
+                         [&](const PrintTemplate& output) { actorPrinted.append(output); });
         ProcessState titleState;
         EraParseTable titleTable(&titleState);
         titleTable.setVariableStorage(&storage);
         titleTable.setExpressionEvaluator(&evaluator);
-        const auto titleResolve = [&titleTable](const QString& expression) {
-            return titleTable.expressionAst(expression);
-        };
-        storage.setLocalInt(0, attackerDid);
-        storage.setLocalInt(1, 0);
-        const auto title = AstBuilder::build(QString::fromUtf8(
-            R"ERB(HTML_PRINT @"@S:1@<%DT_CELL_GETS("cc-actor-regression", LOCAL, "CHARA_NAME", 1)%の%LOCAL:1 ? "全体" # ""%%LOCAL:1 == 0 ? "攻撃" # @"追撃({LOCAL:1})"%>@/S@")ERB"),
-            {}, titleResolve);
-        check(!title.isError && engine.executeInstruction(title)
-                  && actorConsole.buffer().count() == 1
-                  && actorConsole.buffer().at(0).plainText() == QString::fromUtf8("@S:1@<艾露の攻撃>@/S@"),
-              "exact CLOSE_COMBAT title keeps actor name through HTML_PRINT");
+        engine.setParseTable(&titleTable);
+        ScriptRunner titleRunner(&titleTable, &engine, &titleState, &storage);
+        titleRunner.setExpressionEvaluator(&evaluator);
+        titleRunner.setStepLimit(1000);
+        QStringList titleErrors;
+        QObject::connect(&titleRunner, &ScriptRunner::errorOccurred,
+                         [&](const QString& message) { titleErrors.append(message); });
+
+        const QStringList titleScript{
+            QStringLiteral("@MAIN"),
+            QStringLiteral("#DIM ATTACKER_DID"),
+            QStringLiteral("#DIM MODE"),
+            QStringLiteral("#DIMS ACTOR_TABLE"),
+            QStringLiteral("#DIMS ACTOR_COLUMN"),
+            QStringLiteral("#DIMS TITLE"),
+            QStringLiteral("#DIMS WHOLE"),
+            QStringLiteral("#DIMS EMPTY"),
+            QStringLiteral("#DIMS ATTACK"),
+            QStringLiteral("#DIMS FOLLOWUP"),
+            QStringLiteral("ATTACKER_DID = %1").arg(attackerDid),
+            QStringLiteral("MODE = 0"),
+            QStringLiteral("ACTOR_TABLE '= \"cc-actor-regression\""),
+            QStringLiteral("ACTOR_COLUMN '= \"CHARA_NAME\""),
+            QStringLiteral("WHOLE '= \"全体\""),
+            QStringLiteral("EMPTY '= \"\""),
+            QStringLiteral("ATTACK '= \"攻撃\""),
+            QStringLiteral("FOLLOWUP '= \"追撃\""),
+            QStringLiteral("TITLE '= @\"@S:1@<%DT_CELL_GETS(\"cc-actor-regression\", ATTACKER_DID, \"CHARA_NAME\", 1)%の%EMPTY%%ATTACK%>@/S@\""),
+            QStringLiteral("CALL CC_PRINT(TITLE)"),
+            QStringLiteral("RETURN"),
+            // Match CLOSE_COMBAT_MAIN.ERB exactly: CC_PRINT receives TEXT and
+            // immediately routes it through HTML_PRINT TEXT.
+            QStringLiteral("@CC_PRINT(TEXT)"),
+            QStringLiteral("#DIMS TEXT"),
+            QStringLiteral("#FUNCTIONS"),
+            QStringLiteral("HTML_PRINT TEXT"),
+            QStringLiteral("RETURN")};
+        const auto titleBuilt = titleTable.buildScriptAst("cc-title", titleScript, "cc-title.ERB");
+        titleTable.loadScript("cc-title", titleBuilt);
+        titleTable.markLoadComplete();
+        titleTable.setEntryPoint("MAIN");
+        const auto titleResult = titleRunner.runToCompletion();
+        QString actorText;
+        if (actorPrinted.size() == 1)
+            for (const auto& part : actorPrinted.at(0).parts)
+                if (part.kind == PrintTemplatePart::Kind::Text) actorText += part.text;
+        const bool titleOk = titleResult == ExecState::Halt
+                  && actorPrinted.size() == 1
+                  && actorText == QString::fromUtf8("@S:1@<艾露の攻撃>@/S@");
+        if (!titleOk) {
+            const LogicalLine* titleLine = titleTable.lineAt("cc-title", 18);
+            const LogicalLine* printLine = titleTable.lineAt("cc-title", 24);
+            qCritical() << "CC_PRINT title integration failed" << int(titleResult)
+                        << actorPrinted.size() << actorText
+                        << "errors=" << titleErrors
+                        << "title=" << (titleLine ? titleLine->errMes() : QStringLiteral("missing"))
+                        << "print=" << (printLine ? printLine->errMes() : QStringLiteral("missing"));
+        }
+        check(titleOk, "CC_PRINT user-function path keeps actor name through HTML_PRINT");
 
         const auto result = parseExpr("DT_CELL_GETS(\"ast-table\", 0, \"value\")");
         check(result && evaluator.evaluate(*result, &storage).toString() == "last,=value", "last repeated DEFAULT wins and punctuation stays string data");

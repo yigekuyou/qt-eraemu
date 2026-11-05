@@ -755,10 +755,12 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
             return true;
         });
 
-    // ---- 行（Creator.Method.cs:1393）----
-    // C# DataTableRowSetMethod (Creator.Method.cs:1393-1408) accepts an
-    // unbounded variadic string/any name-value form; FL3.8's CC_ACTOR row
-    // uses 22 pairs (45 evaluated arguments including the table name).
+    // ---- 行（移植侧 DT_* 扩展；C# 无对应原生方法）----
+    // DT_* is an Emuera extension absent from the C# reference tree (there is
+    // no DataTableRowSetMethod in Emuera/GameData/Function/Creator.Method.cs).
+    // Its argument list follows the engine's variadic extension dispatch; the
+    // FL3.8 CC_ACTOR row uses 22 pairs (45 evaluated arguments including the
+    // table name), so it must not inherit a fixed 32-argument cap.
     ext.regExpr(QStringLiteral("DT_ROW_ADD"), OperandType::Int, 1, -1,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {

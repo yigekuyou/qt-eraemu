@@ -2381,10 +2381,18 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
             evaluatedValues.append(QVariant());
             continue;
         }
-        const QVariant value = source.isString ? QVariant(source.raw)
-            : source.ast
-                ? getEvaluator().evaluate(*source.ast, m_storage, baseData(), m_currentScopeId)
-                : evaluateLoadedOperand(getEvaluator(), source, m_storage, baseData(), m_currentScopeId);
+        // C# Process.ScriptProc.cs:38-43 calls ArgumentParser.SetArgumentTo
+        // before execution; Function/ArgumentParser.cs:14-58 builds the typed
+        // expression argument, and Process.ScriptProc.cs:746-749 evaluates a
+        // selected FORM before consuming it.  The old source.isString fast path
+        // copied raw spelling instead, so CC_PRINT's @"..." argument lost its
+        // DT_CELL_GETS interpolation at the function boundary.
+        // Only an operand without an AST is already raw text; all parsed operands must
+        // take the evaluator path, including quoted literals and StrForm values.
+        const QVariant value = source.ast
+            ? getEvaluator().evaluate(*source.ast, m_storage, baseData(), m_currentScopeId)
+            : source.isString ? QVariant(source.raw)
+                              : evaluateLoadedOperand(getEvaluator(), source, m_storage, baseData(), m_currentScopeId);
         Operand arg(stringText(value));
         arg.isString = isStringValue(value);
         evaluated.append(arg);

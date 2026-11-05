@@ -963,6 +963,19 @@ int main(int argc, char** argv) {
         "#FUNCTIONS",
         "CHECK = STRLENS(ARGS)",
         "RETURNF ARGS"}, 7);
+    // C# Process.ScriptProc.cs:746-835 evaluates a quoted FORM before binding
+    // CALL arguments.  This is the same boundary used by FL3.8 CC_PRINT(TEXT):
+    // copying source.raw here preserves @"...%NAME%..." and loses the actor name.
+    run("CALL FORM argument is evaluated before user-function binding", {
+        "NAME '= \"艾露\"",
+        "CALL TAKE_FORM, @\"<%NAME%の攻撃>\"",
+        "RETURN",
+        "@TAKE_FORM(ARGS)",
+        "#FUNCTIONS",
+        "IF ARGS == \"<艾露の攻撃>\"",
+        "CHECK = 1",
+        "ENDIF",
+        "RETURN"}, 1);
     // 逗号形式 CALL 的前导省略实参：`CALL F, , 7` 是「第 1 实参省略、第 2 实参 = 7」，
     // 不能把首个逗号之后的空位吃掉导致实参整体左移（对齐 C# ReduceArguments 的 null 占位）。
     run("CALL 逗号形式 前导省略实参不左移", {

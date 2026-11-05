@@ -40,6 +40,7 @@
 //     :model          -> 显示模型：逐 span（文本/颜色/粗斜体/内联图/图形）逐按钮
 //     :check          -> 渲染自检：本应是按钮的 [n]、空行、对齐与几何
 //     x               -> 注入一次鼠标点击（INPUTMOUSEKEY）
+//     b               -> 点击当前屏幕上第一个可点击文本按钮（脚本回归）
 //     :branches       -> 打印当前输入的「合法分支」（引擎 AST 静态分析）
 //
 // 渲染诊断（「错误渲染」怎么测）：
@@ -720,6 +721,22 @@ int main(int argc, char* argv[]) {
             engine.provideMouseKey(1, 10, 10, 1, 0);
             return true;
         }
+        if (c == QLatin1String("b")) {
+            if (!console) return true;
+            const QVariantList blocks = console->screenBlocks();
+            for (auto it = blocks.crbegin(); it != blocks.crend(); ++it) {
+                const QVariantMap block = it->toMap();
+                if (!block.value(QStringLiteral("isButton")).toBool()
+                    || !block.value(QStringLiteral("clickable")).toBool()) {
+                    continue;
+                }
+                const int line = block.value(QStringLiteral("lineIndex")).toInt();
+                const int segment = block.value(QStringLiteral("segmentIndex")).toInt();
+                console->clickAt(line, segment, 1);
+                return true;
+            }
+            return true;
+        }
         if (c.startsWith(QLatin1String("k "))) {
             const QStringList f = c.mid(2).split(QLatin1Char(' '), Qt::SkipEmptyParts);
             engine.provideMouseKey(f.value(0).toInt(), f.value(1).toInt(), f.value(2).toInt(),
@@ -735,6 +752,9 @@ int main(int argc, char* argv[]) {
             return true;
         }
         if (c.startsWith(QLatin1Char(':'))) return true;   // : 命令在循环里处理
+        // Any numeric command reaching this path has consumed the initial title
+        // selection; do not reinterpret later INPUT/INPUTANY values as title input.
+        if (titleInputPending) titleInputPending = false;
         if (isStringInput(console ? console->inputKind() : QString())) {
             engine.provideInputString(c);
         } else {

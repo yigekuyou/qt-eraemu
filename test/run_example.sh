@@ -77,11 +77,9 @@ elif [ "$SELECTION" = "14" ]; then
     # PRINTDATAW 显示后等待一次按键。
     SCRIPT="14,0"
 elif [ "$SELECTION" = "15" ]; then
-    # 鼠标组：菜单选 15 + `k 1 10 10 1 0` 注入（type=1 左键）——
-    # 组15 的 INPUTMOUSEKEY(0) 吃注入，INPUTMOUSEKEY(50) 靠超时自动继续；
-    # 之后 EE 输入族：`1` 给第一个 INPUTANY（整数分支），
-    # `s 任意文本` 给第二个 INPUTANY（字符串分支）。
-    SCRIPT="15,k 1 10 10 1 0,1,s 任意文本"
+    # 鼠标组先用 b 点击文本按钮，再由 INPUTMOUSEKEY(0) 吃注入（type=1 左键）；
+    # 之后 EE 输入族依次消费整数 1 和字符串；最后 INPUTMOUSEKEY(50) 走超时。
+    SCRIPT="15,b,k 1 10 10 1 0,1,s 任意文本"
 elif [ "$SELECTION" = "20" ]; then
     # RESTART 菜单复刻组：菜单选 20，随后按 @CUSTOM_TERMINAL_REPLICA 的
     # INPUT/INPUTS 序列喂入（0 命中 CASE 0 TO 999 是本次回归的关键）：

@@ -68,6 +68,20 @@ TEXT '= TYPE_NAME(5) + "!"
 CALL ASSERT_SEQ, TEXT, "N5!", "字符串表达式函数可参与连接"
 FAILS += RESULT
 
+;---- 标识符边界：全角空格 U+3000 是分隔符 ----
+; C# LexicalAnalyzer.IsWhiteSpace 认 ' '、'\t'、'　'。全角空格若被吞进标识符，
+; `A　== 5` 就变成「未声明变量 A　」，条件恒假 —— 外部游戏里确实有这种行。
+A　= 5
+CALL ASSERT_EQ, A, 5, "赋值：全角空格分隔标识符与 ="
+N = 0
+SIF A　== 5
+	N = 1
+CALL ASSERT_EQ, N, 1, "条件：全角空格分隔标识符与 =="
+N = 0
+SIF A　!= 5
+	N = 9
+CALL ASSERT_EQ, N, 0, "条件取反：全角空格的比较结果正确"
+
 RETURN FAILS
 
 @TYPE_ADD(X, Y)

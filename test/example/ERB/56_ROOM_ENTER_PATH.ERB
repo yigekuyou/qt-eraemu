@@ -142,7 +142,41 @@ CALL ASSERT_SEQ, P56_EVT:0:3, "0", "E4 无此事件函数：已执行标志保�
 FAILS += RESULT
 
 ;-------------------------------------------------------------
-; 7) 端到端：点洞窟 → 移动 → 入室事件改模式 → 按名单打参加标志
+; 7) 真实事件表的缺键行：空单元格是缺键，不是理想化的完整记录
+;    C# 依据是：空字符串仍是合法字符串值，未知/未提供数据项按空值路径读取；
+;    事件字段的过滤与回写是本夹具的业务分派规格，本组同时钉住当前引擎实际结果。
+;-------------------------------------------------------------
+; P2-a：缺 IS_EVENT_EXECUTED。首次成功调用仍会回写固定表格的该单元，
+;        所以第二次进入不再运行（真实数据形状，不是理想语义）。
+CALL P56_RESET
+P56_EVT:0:3 '= ""
+P56_EVT:0:5 '= "101"
+CALL P56_EXEC_ENTER_EVENT, 3
+CALL P56_EXEC_ENTER_EVENT, 3
+CALL ASSERT_EQ, P56_EVENT_RAN, 1, "P2-a 缺 IS_EVENT_EXECUTED：第二次不再跑（实际行为）"
+FAILS += RESULT
+
+; P2-b：缺 EVENT_STATE。空值不等于 DEACTIVE，事件仍会运行。
+CALL P56_RESET
+P56_EVT:0:4 '= ""
+P56_EVT:0:5 '= "103"
+CALL P56_EXEC_ENTER_EVENT, 3
+CALL ASSERT_EQ, P56_EVENT_RAN, 1, "P2-b 缺 EVENT_STATE：不会当成 DEACTIVE"
+FAILS += RESULT
+CALL ASSERT_EQ, P56_MARK_AFTER_DEACTIVE, 1, "P2-b 缺 EVENT_STATE：事件确实继续执行"
+FAILS += RESULT
+
+; P2-c：缺 EVENT_TYPE。空值不等于 ONCE，即使已执行值为 1 仍会运行。
+CALL P56_RESET
+P56_EVT:0:2 '= ""
+P56_EVT:0:3 '= "1"
+P56_EVT:0:5 '= "103"
+CALL P56_EXEC_ENTER_EVENT, 3
+CALL ASSERT_EQ, P56_EVENT_RAN, 1, "P2-c 缺 EVENT_TYPE：不会当成 ONCE"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 8) 端到端：点洞窟 → 移动 → 入室事件改模式 → 按名单打参加标志
 ;-------------------------------------------------------------
 CALL P56_RESET
 DELALLCHARA

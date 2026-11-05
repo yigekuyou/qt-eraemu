@@ -80,6 +80,9 @@ struct LoadContext {
     bool& declarationsResolved;
     // 12) 「常量 provider 已安装」幂等 guard：pass 1 置位，必须可变。
     bool& constProvidersReady;
+    // Real ErbLoader input uses strict static identifier diagnostics; direct
+    // AST fixtures keep legacy implicit-slot compatibility.
+    bool strictLoadDiagnostics;
     // 注意：这里**没有**诊断容器，也没有「当前执行位置」。
     //   * 诊断是**每次 pass 运行**的产物：由调用方（驱动端）持有独立 sink，作为
     //     该 pass 函数的显式参数传入。若把它塞进视图，视图会被 installPrivateScopes

@@ -27,6 +27,17 @@
 | `merge_doc_smoke.py` | 合并语义复核查出的修正行，回写 `data/doc_smoke.tsv` |
 | `check_doc_smoke.py` | 组 35 的静态校验（块配平/未知语句头/未声明变量/清单一致，**不执行 ERB**） |
 
+## 加载期诊断
+
+ERB 加载阶段会报告并定位两类容易导致后续误报的源码问题：
+
+- 函数标签之前或函数体之间的 `.ERB` `#DIM/#DIMS`：按 C# `ErbLoader.cs:345-351` 的口径告警并忽略，不会归给下一个函数；诊断包含文件名、行号和变量名。函数标签之后的 `#DIM/#DIMS/#DIM CONST`、`.ERH` 文件级声明、系统变量和内建作用域名仍按原规则处理。
+- 表达式或赋值中无法在当前作用域、系统变量表、宏/内建运行时名称中解析的标识符：加载期报告文件名、行号和变量名，并使所在行失效；只有解析期确实标记为动态的变量名仍留给执行期解析，并按执行期路径限流。
+  两类位置**不报**（宁可少报，不能把能跑的行判成失效）：①`@"…{…}…"` 的格式化串内部——C# 在词法阶段就展开 `#DEFINE` 宏（`LexicalAnalyzer.Analyse` 的 `GetMacro`），我们的宏展开发生在预处理阶段，够不到这里；②变量的下标项——C# 在 `ConstantData.isDefined(varCode, idStr)` 成立时按名字归约（`ITEM:避孕套` 之类），名字是否合法取决于装载完成后的 CSV/常量表。
+- 全角空格 `U+3000` 是标识符分隔符（C# `LexicalAnalyzer.IsWhiteSpace` 认 `' '`/`'\t'`/`'　'`）：`IF 子音　== 1` 里的 `子音` 后接分隔符而不是变量名的一部分。外部游戏实测有这种写法，吞进标识符会变成「未声明变量」。
+
+C# 参考依据：`Emuera/GameProc/ErbLoader.cs:345-352`（函数标签后才接受 `#` 行）、`Emuera/GameProc/LogicalLineParser.cs:254-263`（函数内声明归属当前函数）、`Emuera/GameData/Expression/ExpressionParser.cs:255-270` 与 `Emuera/GameData/IdentifierDictionary.cs:609-645`（未知标识符抛错）。C++ 对应实现位于 `src/eraengine/GameProc/declaration_scan.cpp:118-190`（`#` 行归属）、`src/eraengine/GameProc/declaration_scan.cpp:377-412`（`declarationName`）、`src/eraengine/GameProc/era_parse_table.cpp:709-716`（函数外 `#` 行告警）和 `src/eraengine/GameProc/load_passes.cpp:1207-1281`（未声明标识符）；全角空格在 `src/eraengine/GameData/ast/expression_lexer.cpp:20-42`（`isIdentifierSpace`）。
+
 ## 快速开始
 
 ```bash

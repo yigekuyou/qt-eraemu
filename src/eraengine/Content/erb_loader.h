@@ -178,7 +178,7 @@ public:
     [[nodiscard]] const ErbPreprocessor& preprocessor() const { return m_preprocessor; }
 
     // Set parse table for AST cache + notifications
-    void setParseTable(EraParseTable* parseTable) { m_parseTable = parseTable; }
+    void setParseTable(EraParseTable* parseTable);
 
     // Access loaded AST lines
     QHash<QString, QList<LogicalLine>> getLoadedScripts() const;

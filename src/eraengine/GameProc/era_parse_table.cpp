@@ -709,8 +709,10 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
             if (scan->orphanSharpLines.contains(i)) {
                 m_diagnostics.add(DiagSeverity::Warning, DiagCode::kSharpLine,
                                   line.position.filename, line.position.lineNumber, line.position.column, 0,
-                                  QCoreApplication::translate("ParseDiagnostics", "函数声明之外使用了 # 行 (%1)")
-                                      .arg(line.raw.trimmed()));
+                                  QCoreApplication::translate("ParseDiagnostics",
+                                      "函数声明之外使用了 # 行 (%1)：变量 %2 的声明被忽略")
+                                      .arg(line.raw.trimmed())
+                                      .arg(declscan::declarationName(line.raw)));
             }
         } else if (line.kind == LineKind::Instruction && isScopedVariableLine(line.raw)) {
             // VARI / VARS：语句位置的私有变量声明（是否已登记由预扫描决定）。
@@ -1412,7 +1414,7 @@ loadpass::LoadContext EraParseTable::makeLoadContext() {
     return loadpass::LoadContext{
         m_scripts, m_variables, m_functions, m_constantTable, m_variableStorage,
         m_evaluator, m_gameBaseData, m_labelIndex, m_paramNamesBySegment,
-        m_declarationsResolved, m_constProvidersReady};
+        m_declarationsResolved, m_constProvidersReady, m_strictLoadDiagnostics};
 }
 
 parsecheck::ParseIrView EraParseTable::makeIrView() const {

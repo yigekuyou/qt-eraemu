@@ -414,6 +414,22 @@ int main(int argc, char* argv[]) {
     auto trailing = parse(parser, "TOSTR(1,)");
     check(trailing && static_cast<FunctionNode*>(trailing.data())->arguments().size() == 1, "trailing comma has no extra slot");
 
+    // C# LexicalAnalyzer.IsWhiteSpace 认 '　'（U+3000）：全角空格是分隔符，
+    // 不能吞进标识符（FL3.8 实测 `IF 子音　== 1` 被读成未声明变量 子音　）。
+    {
+        ExpressionLexer u3000Lexer;
+        const auto u3000 = u3000Lexer.tokenize(QString::fromUtf8("子音　== 1"));
+        check(u3000.size() >= 2 && u3000.at(0).type() == TokenType::IDENTIFIER
+                  && u3000.at(0).value() == QString::fromUtf8("子音"),
+              "U+3000 是分隔符：标识符止于全角空格");
+        check(u3000.size() >= 2 && u3000.at(1).type() == TokenType::EQUALS,
+              "U+3000 之后紧跟 == 运算符");
+        const auto joined = u3000Lexer.tokenize(QString::fromUtf8("A　B"));
+        check(joined.size() == 3 && joined.at(0).value() == QStringLiteral("A")
+                  && joined.at(1).value() == QStringLiteral("B"),
+              "U+3000 分隔两个标识符");
+    }
+
     qDebug() << "\n=====================";
     if (g_failures == 0) {
         qDebug() << "[SUCCESS] strong-typed AST tests passed";

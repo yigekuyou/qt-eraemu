@@ -246,6 +246,10 @@ public:
     enum class LoadPhase : quint8 { Empty, Loading, Bound, Finalized };
     [[nodiscard]] LoadPhase loadPhase() const { return m_phase; }
     [[nodiscard]] bool isFinalized() const { return m_phase == LoadPhase::Finalized; }
+    // Real ErbLoader input enables strict static-identifier diagnostics. Direct
+    // AST fixtures retain the legacy implicit-slot compatibility mode.
+    void setStrictLoadDiagnostics(bool enabled) { m_strictLoadDiagnostics = enabled; }
+    [[nodiscard]] bool strictLoadDiagnostics() const { return m_strictLoadDiagnostics; }
     [[nodiscard]] bool isBoundOrLater() const {
         return m_phase == LoadPhase::Bound || m_phase == LoadPhase::Finalized;
     }
@@ -771,6 +775,7 @@ private:
     LoadPhase m_phase = LoadPhase::Empty;
     // 未被调用的函数告警开关（对齐 C# Config.FunctionNotCalledWarning；默认 IGNORE）
     bool m_functionNotCalledWarning = false;
+    bool m_strictLoadDiagnostics = false;
     bool m_constProvidersReady = false;   // 常量/维数求值器是否已设置
     bool m_declarationsPreRegistered = false;   // 声明已由装载器预登记（loadScript 不再重复登记）
     // 「本表已登记过哪些脚本的声明」：buildScriptAst 的前置步骤登记后在这里留痕，

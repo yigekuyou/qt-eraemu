@@ -1205,9 +1205,88 @@ void finalizeBindings(LoadContext& ctx, ParseDiagnostics& diagnostics) {
 namespace {
 
 void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagnostics& sink) {
+    // C# IdentifierDictionary.ThrowException reports an unknown variable while the
+    // expression is reduced. Static unknown names reject the line at load time;
+    // names classified as genuinely dynamic remain on the runtime path.
+    const auto isBuiltinRuntimeName = [](const QString& name) {
+        const QString upper = name.toUpper();
+        // Command-specific enum words are tokenized as identifiers by the shared
+        // expression parser (C# ArgumentBuilder handles them before reduction).
+        return upper == QLatin1String("FORWARD")
+            || upper == QLatin1String("BACK")
+            || upper.startsWith(QLatin1String("EMUERA."))
+            || upper.startsWith(QLatin1String("EMUERA_"));
+    };
+    const auto reportUnknownIdentifiers = [&](LogicalLine& line,
+                                               const QSet<QString>* paramNames) {
+        QSet<QString> reportedOnLine;
+        // 只有脚本级构建（BuiltScript）带有稳定的 lineIndex；直接手工构造
+        // LogicalLine 的 C++ 单测属于 AST/运行期夹具，不代表 ERB 加载语义。
+        if (!ctx.strictLoadDiagnostics || line.kind != LineKind::Instruction || line.lineIndex < 0) return;
+        const bool rawTextArgs = line.argument.kind == ArgKind::Raw
+                              && line.assignOperator.isEmpty();
+        if (rawTextArgs) return;
+        const auto inspect = [&](const QSharedPointer<ExpressionNode>& ast) {
+            if (!ast) return;
+            // 两类位置不做未声明诊断（C# 侧它们都能静态解析，我们这里拿不到等价表）：
+            //  1) STRFORM 内嵌表达式：StrFormParser 自行切分 `{…}`/`%…%`，其中的
+            //     裸名常常是 #DEFINE 宏（C# 在词法阶段就展开，见 LexicalAnalyzer
+            //     .Analyse 的 GetMacro；我们的展开发生在预处理阶段，够不到这里）。
+            //     宁可少报，也不能把一条本来能跑的行判成失效。
+            //  2) 变量的下标项：C# ExpressionParser.reduceIdentifier 在
+            //     ConstantData.isDefined(varCode, idStr) 成立时按字符串名归约
+            //     （ITEM:避孕套 / TALENT:NAME 之类），名字是否合法取决于 CSV/常量
+            //     表在装载完成后的内容，静态诊断没有这张表。
+            QSet<const ExpressionNode*> exemptNodes;
+            walkExpression(*ast, [&](ExpressionNode& node) {
+                if (node.kind() == NodeKind::StrForm) {
+                    walkExpression(node, [&](ExpressionNode& inner) {
+                        exemptNodes.insert(&inner);
+                    });
+                    return;
+                }
+                if (node.kind() != NodeKind::Variable) return;
+                for (const auto& index : static_cast<const VariableNode&>(node).indices()) {
+                    if (!index) continue;
+                    walkExpression(*index, [&](ExpressionNode& indexNode) {
+                        exemptNodes.insert(&indexNode);
+                    });
+                }
+            });
+            walkExpression(*ast, [&](ExpressionNode& node) {
+                if (exemptNodes.contains(&node)
+                    || node.kind() != NodeKind::Variable) return;
+                const auto& var = static_cast<const VariableNode&>(node);
+                const QString name = var.name();
+                const QString key = name.toUpper();
+                if (var.accessKind == VariableNode::AccessKind::Dynamic
+                    || ctx.variables.typeOf(name, line.scopeKey) != OperandType::Unknown
+                    || ctx.variables.isPrivateOnlyName(name)
+                    || (paramNames && paramNames->contains(key))
+                    || isBuiltinRuntimeName(name)
+                    || reportedOnLine.contains(key)) return;
+                reportedOnLine.insert(key);
+                const QString message = QCoreApplication::translate("ParseDiagnostics",
+                    "变量 %1 未声明（加载期发现；该行已失效）").arg(name);
+                line.argument.typeOk = false;
+                line.argument.typeError = message;
+                line.isError = true;
+                line.mutableErrMes() = message;
+                sink.add(DiagSeverity::Error, DiagCode::kIdentifierUndefined,
+                         line.position.filename, line.position.lineNumber,
+                         line.position.column, 0, message, QString(), DiagEffect::RejectLine);
+            });
+        };
+        for (const auto& operand : line.arguments) inspect(operand.ast);
+        inspect(line.condition);
+        for (const auto& ast : line.assignmentAsts) inspect(ast);
+    };
     // 数字字面量去重键属于**本次运行**（这个脚本任务）：见 diagnoseIntegerLiterals。
     QSet<QString> reportedNumbers;
     for (auto& line : script.lines) {
+        const QSet<QString>* lineParams = nullptr;
+        if (!line.scopeKey.isEmpty()) lineParams = paramNamesOf(ctx.paramNames, line.scopeKey);
+        reportUnknownIdentifiers(line, lineParams);
         // 非指令行（空行/注释/# 预处理/@ 函数标签/$ 跳转标签/无法解析的行）在下面
         // **没有任何会命中的分支**：condition / columnDefaults 只在指令行有值，
         // functionName / assignOperator 只在指令行被赋值，标签行唯一的操作数是

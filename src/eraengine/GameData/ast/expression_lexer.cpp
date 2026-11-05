@@ -19,6 +19,28 @@
 #include "expression_ast.h"
 #include "strform_parser.h"   // findPercentEnd：@"…%"expr,width,align"…" 的跨度切分
 
+namespace {
+
+// C# LexicalAnalyzer.IsWhiteSpace 只认 ' '、'\t'、'　'（U+3000）。
+// 标识符扫描必须把这些字符排除在外：`IF 子音　== 1` 里的全角空格是分隔符，
+// 不是变量名的一部分（C# 侧同样如此）。判据刻意用「空白字符」，而不是
+// 「unicode > 127 一律算标识符」，后者会把 U+3000 吞进标识符。
+bool isIdentifierSpace(QChar ch) {
+    return ch == QLatin1Char(' ') || ch == QLatin1Char('\t') || ch.unicode() == 0x3000;
+}
+
+bool isIdentifierChar(QChar ch) {
+    if (isIdentifierSpace(ch)) return false;
+    return ch.isLetter() || ch.isDigit() || ch == QLatin1Char('_') || ch.unicode() > 127;
+}
+
+bool isIdentifierStart(QChar ch) {
+    if (isIdentifierSpace(ch)) return false;
+    return ch.isLetter() || ch == QLatin1Char('_') || ch.unicode() > 127;
+}
+
+}  // namespace
+
 ExpressionToken::ExpressionToken(TokenType type, const QString& value, int line, int column)
     : m_type(type), m_value(value), m_line(line), m_column(column) {
     if (type == TokenType::NUMBER) {
@@ -175,7 +197,7 @@ ExpressionToken ExpressionLexer::readNextToken() {
             // 仅 ASCII 数字才是数值字面量（C# LexicalAnalyzer.Analyse 的 case '0'..'9'）；
             // 全角数字（如 「１moreフラグ」）属于标识符。
             return readNumber();
-        } else if (ch.isLetter() || ch == '_' || ch.unicode() > 127) {
+        } else if (isIdentifierStart(ch)) {
             // 允许非 ASCII 标识符（日文/全角变量名，对齐 C# LexicalAnalyzer）
             return readIdentifier();
         } else {
@@ -274,9 +296,7 @@ ExpressionToken ExpressionLexer::readString() {
 
 ExpressionToken ExpressionLexer::readIdentifier() {
     int start = m_position;
-    while (m_position < m_input.length() &&
-            (m_input[m_position].isLetter() || m_input[m_position].isDigit() ||
-             m_input[m_position] == '_' || m_input[m_position].unicode() > 127)) {
+    while (m_position < m_input.length() && isIdentifierChar(m_input[m_position])) {
         m_position++;
         m_column++;
     }

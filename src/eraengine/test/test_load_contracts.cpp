@@ -256,7 +256,8 @@ struct ValidationFixture {
                                      /*constantTable=*/nullptr, /*storage=*/nullptr,
                                      /*evaluator=*/nullptr, /*gameBaseData=*/nullptr,
                                      labelIndex, paramNames,
-                                     declarationsResolved, constProvidersReady};
+                                     declarationsResolved, constProvidersReady,
+                                     /*strictLoadDiagnostics=*/false};
     }
 
     // 按给定顺序登记脚本。QHash 的遍历序与装载序无关 —— 归并键是**脚本名**。
@@ -1426,6 +1427,87 @@ int main(int argc, char* argv[]) {
         check(singleOk && table3.parseWarnings() == want,
               QStringLiteral("12) ③ 单文件 loadFile 的预处理告警逐条相同（%1 条）")
                   .arg(table3.parseWarnings().size()));
+    }
+
+    // ------------------------------------------------------------------
+    // 13) C# 对齐：函数外声明与未声明标识符在加载期都有位置诊断。
+    //     合法的 ERH/函数内声明、CONST 和系统变量不误报。
+    // ------------------------------------------------------------------
+    qDebug() << "\n13) 加载期声明/标识符诊断";
+    {
+        ProcessState st;
+        VariableStorage vars;
+        EraParseTable t(&st);
+        t.setVariableStorage(&vars);
+        t.setStrictLoadDiagnostics(true);
+        const QStringList source{
+            QStringLiteral("#DIMS ORPHAN, 4"),
+            QStringLiteral("@MAIN"),
+            QStringLiteral("$AFTER_FUNCTION"),
+            QStringLiteral("#DIM AFTER_GOTO, 2"),
+            QStringLiteral("MISSING_A = MISSING_B"),
+            QStringLiteral("IF MISSING_C"),
+            QStringLiteral("MISSING_A = MISSING_A"),
+            QStringLiteral("IF TA:0:0:0"),
+            QStringLiteral("RETURN"),
+        };
+        const auto diagnosticsBuilt = t.buildScriptAst(QStringLiteral("diagnostics.ERB"), source,
+                                                        QStringLiteral("diagnostics.ERB"));
+        check(t.loadScript(QStringLiteral("diagnostics.ERB"), diagnosticsBuilt, false,
+                           QStringLiteral("diagnostics.ERB")),
+              "13) 函数外 #DIMS 与未声明变量脚本可装载");
+        t.markLoadComplete();
+        const auto orphan = withCode(t.parseDiagnostics().all(), DiagCode::kSharpLine);
+        const auto unknown = withCode(t.parseDiagnostics().all(), DiagCode::kIdentifierUndefined);
+        check(orphan.size() == 2 && orphan.first().line == 1
+                  && orphan.first().message.contains(QStringLiteral("ORPHAN"))
+                  && orphan.at(1).line == 4
+                  && orphan.at(1).message.contains(QStringLiteral("AFTER_GOTO")),
+              "13) 函数外/$标签后声明：报告文件行与变量名，并明确忽略");
+        check(unknown.size() == 4,
+              QStringLiteral("13) 未声明 A/B/C 且重复行分别报告（得到 %1）").arg(unknown.size()));
+        check(unknown.size() == 4 && unknown.at(0).file == QStringLiteral("diagnostics.ERB")
+                  && unknown.at(0).line > 0
+                  && unknown.at(0).message.contains(QStringLiteral("MISSING")),
+              "13) 未声明诊断带文件名、行号和变量名");
+        // lineAt uses zero-based ScriptData indices; diagnostic positions are one-based.
+        const auto* missingAssign = t.lineAt(QStringLiteral("diagnostics.ERB"), 4);
+        const auto* missingCondition = t.lineAt(QStringLiteral("diagnostics.ERB"), 5);
+        const auto* repeatedAssign = t.lineAt(QStringLiteral("diagnostics.ERB"), 6);
+        check(missingAssign && missingAssign->isError && !missingAssign->argument.typeOk
+                  && missingCondition && missingCondition->isError
+                  && repeatedAssign && repeatedAssign->isError,
+              "13) 未声明变量所在赋值/条件行及重复行在加载期失效");
+        check(withCode(t.parseDiagnostics().all(), DiagCode::kIdentifierUndefined).size() == 4,
+              "13) 动态 TA 名称留给执行期，不产生静态未声明诊断");
+    }
+    {
+        ProcessState st;
+        VariableStorage vars;
+        EraParseTable t(&st);
+        t.setVariableStorage(&vars);
+        check(t.loadScript(QStringLiteral("legal.ERH"),
+                           buildLinesAs(t, QStringLiteral("legal.ERH"),
+                                        {QStringLiteral("#DIMS HEADER_NAME")}), true,
+                           QStringLiteral("legal.ERH")),
+              "13) .ERH 全局声明装载");
+        const QStringList source{
+            QStringLiteral("@MAIN"),
+            QStringLiteral("#DIMS LOCAL_NAME"),
+            QStringLiteral("#DIM SHARED"),
+            QStringLiteral("#DIM CONST LEGAL_CONST = 1"),
+            QStringLiteral("LOCAL_NAME '= \"ok\""),
+            QStringLiteral("SHARED = 1"),
+            QStringLiteral("RESULT = LEGAL_CONST + FLAG:0"),
+            QStringLiteral("RETURN"),
+        };
+        check(t.loadScript(QStringLiteral("legal.ERB"), buildLinesAs(t,
+                    QStringLiteral("legal.ERB"), source), false,
+                    QStringLiteral("legal.ERB")),
+              "13) 函数内 #DIMS/#DIM CONST 与系统变量装载");
+        t.markLoadComplete();
+        check(withCode(t.parseDiagnostics().all(), DiagCode::kIdentifierUndefined).isEmpty(),
+              "13) 合法 ERH/函数内声明、CONST、FLAG 不误报");
     }
 
     qDebug() << "\n================================";

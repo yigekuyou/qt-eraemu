@@ -150,6 +150,9 @@ void registerScannedDeclarations(VariableTable& variables, ParseDiagnostics& dia
 // 不是声明的行返回空串。
 [[nodiscard]] QString scopedVariableDeclText(const QString& rawLine);
 
+// Extract the declared identifier for diagnostics on an orphan #DIM/#DIMS line.
+[[nodiscard]] QString declarationName(const QString& rawLine);
+
 }  // namespace declscan
 
 #endif  // ERAENGINE_GAMEPROC_DECLARATION_SCAN_H

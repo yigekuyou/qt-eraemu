@@ -555,6 +555,7 @@ eraengine_add_test(dump_warnings)
 eraengine_add_test(test_dump_warnings_args)
 add_dependencies(test_dump_warnings_args dump_warnings)
 add_test(NAME test_dump_warnings_args COMMAND test_dump_warnings_args)
+set_tests_properties(test_dump_warnings_args PROPERTIES ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
 # 刀 56：异步装载的「零工作量」边界（只有 CSV / 空目录 / 空 ERB / 只有 .ERH /
 # 1 个 ERB / 文件全被跳过）×（同步 / 异步）—— 完成信号恰好一次且不在 loadAsync
 # 内同步发出，两条路径的输出与退出码逐字节一致。跑真二进制证明「返回了」。

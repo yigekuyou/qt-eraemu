@@ -17,6 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "erb_loader.h"
+#include "../GameProc/era_parse_table.h"
 
 #include "user_defined_variable_data.h"
 #include <QCoreApplication>
@@ -93,6 +94,11 @@ ErbLoader::ErbLoader(QObject* parent) : QObject(parent), m_parseTable(nullptr) {
 
 ErbLoader::~ErbLoader() {
     cancelAndWait();
+}
+
+void ErbLoader::setParseTable(EraParseTable* parseTable) {
+    m_parseTable = parseTable;
+    if (m_parseTable) m_parseTable->setStrictLoadDiagnostics(true);
 }
 
 QString ErbLoader::readFileContent(const QString& filePath) const {

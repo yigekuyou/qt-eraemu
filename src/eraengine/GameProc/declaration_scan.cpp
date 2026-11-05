@@ -163,8 +163,10 @@ Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
             continue;
         }
         if (t.startsWith(QLatin1Char('$'))) {
-            // GOTO 标签：不是段起点（段身份只由 @函数标签决定）。
+            // GOTO 标签：不是段起点（段身份只由 @函数标签决定），
+            // 但它也会结束“# 声明必须紧跟 @函数标签”的状态。
             out.segmentStartOfLine.append(segmentStart);
+            afterLabel = false;
             continue;
         }
         if (loadpass::isScopedVariableLine(t)) {
@@ -369,6 +371,44 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
                         position.filename, position.lineNumber, position.column, 0,
                           QCoreApplication::translate("ParseDiagnostics", "#%1 声明错误：%2 (%3)")
                               .arg(directive, QString::fromUtf8(e.what()), rest));
+    }
+}
+
+QString declarationName(const QString& rawLine) {
+    QString text = rawLine.trimmed();
+    if (!text.startsWith(QLatin1Char('#'))) return {};
+    text = text.mid(1).trimmed();
+    int headEnd = 0;
+    while (headEnd < text.size() && !text.at(headEnd).isSpace()) ++headEnd;
+    const QString directive = text.left(headEnd).toUpper();
+    if (directive != QLatin1String("DIM") && directive != QLatin1String("DIMS")
+        && directive != QLatin1String("GLOBAL") && directive != QLatin1String("GLOBALS")
+        && directive != QLatin1String("PRIVATE")) return {};
+    QString rest = loadpass::stripDirectiveComment(text.mid(headEnd)).trimmed();
+    const auto modifier = [](const QString& token) {
+        return token.compare(QLatin1String("DYNAMIC"), Qt::CaseInsensitive) == 0
+            || token.compare(QLatin1String("STATIC"), Qt::CaseInsensitive) == 0
+            || token.compare(QLatin1String("CONST"), Qt::CaseInsensitive) == 0
+            || token.compare(QLatin1String("GLOBAL"), Qt::CaseInsensitive) == 0
+            || token.compare(QLatin1String("SAVEDATA"), Qt::CaseInsensitive) == 0
+            || token.compare(QLatin1String("REF"), Qt::CaseInsensitive) == 0
+            || token.compare(QLatin1String("CHARADATA"), Qt::CaseInsensitive) == 0;
+    };
+    while (true) {
+        int wordEnd = 0;
+        while (wordEnd < rest.size() && !rest.at(wordEnd).isSpace()
+               && rest.at(wordEnd) != QLatin1Char(',')) ++wordEnd;
+        const QString word = rest.left(wordEnd);
+        if (!modifier(word)) {
+            int nameEnd = 0;
+            while (nameEnd < rest.size() && !rest.at(nameEnd).isSpace()
+                   && rest.at(nameEnd) != QLatin1Char(',')
+                   && rest.at(nameEnd) != QLatin1Char('=')) ++nameEnd;
+            return rest.left(nameEnd).trimmed();
+        }
+        rest = rest.mid(wordEnd).trimmed();
+        if (rest.startsWith(QLatin1Char(','))) rest = rest.mid(1).trimmed();
+        if (rest.isEmpty()) return {};
     }
 }
 

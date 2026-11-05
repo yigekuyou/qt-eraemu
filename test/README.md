@@ -12,6 +12,7 @@
 | --- | --- |
 | `example/` | 可运行的 era 游戏（CSV + ERB），测试载体 |
 | `example/ERB/0N_*.ERB` | 手写测试组（语义断言） |
+| `example/CSV/Chara/Chara{0,1,2}.csv` | 三个角色模板。组 50 要求「三名角色来自三个不同模板」，否则会把「路径」问题和「逐角色变量按模板共享」的存储问题混在一起 |
 | `example/ERB/35_DOC_SMOKE.ERB` | **自动生成**的文档语义冒烟组（由 `data/doc_smoke.tsv` 渲染，勿手改） |
 | `data/emuera_standard_cmds.txt` | Emuera 原版命令清单（导出自 C#） |
 | `data/emuera_standard_funcs.txt` | Emuera 原版式中函数清单（导出自 C#） |
@@ -68,6 +69,8 @@ cmake --build build --target test_cli
 | 35 | **文档语义冒烟**（`35_DOC_SMOKE.ERB`：由 `data/` 的 451 篇语义文档逐条生成调用——签名与参数取自文档，会写盘/结束程序/依赖音频 GUI 的条目留 `; SKIP` 注释并注明原因；需交互的条目在清单第 6 列给出要注入的输入。**单跑**：`./test/run_example.sh 35`） |
 | 38 | **EE 库 COLUMN_LIB（手写 CALL 用例）**（`38_COLUMN_LIB.ERB` + 夹具 `COLUMN_LIB.ERB/ERH`：`COLUMN*` 不是引擎命令而是 EmueraEE 附带的 ERB 库，组 35 的生成器只会写裸命令名（命中引擎名字容忍桩、什么都没跑），故这 11 条**手写**成 `CALL` 调用并断言文档语义——见下文「COLUMN 库」） |
 | 39 | **EM / Emuera.NET fork 族（`MAP_*` / `ENUM*` / `XML_*` / `DT_*`；`CALLSHARP` 除外——它是桩）**（`39_FORK_NET.ERB`，手写断言；这些命令原版是 .NET 运行期能力的封装——Dictionary / XmlDocument+XPath / DataTable——本移植**仿照语义自研**，见下文「.NET 系 fork 扩展」） |
+| 50 | **路径抽象（点地图→右栏菜单→任务→行动开始→事件）**（`50_PATH_MIN.ERB`：只抽象「CALL 链深度 / JUMP 换帧 / 整列清零紧跟逐人写 / 名单库语义」三类要素，逐变体只改一个自由度；另含 FL 名单库 `LIST_COUNT=STRCOUNT(s,",")`、`LIST_GET` 的逐字移植，用来固定「带尾逗号」这条语义） |
+| 54 | **逐角色变量作用域**（`54_CVAR_SCOPE.ERB`：同一模板创建的多个角色必须各存各的 CFLAG/TALENT/CSTR，`DELALLCHARA` 后重建不得残留。**这条是「按名单逐人打标记」唯一的前提**，红即说明上位逻辑无论怎么写都读不回自己写的那一格） |
 
 「全部自动运行」（`./test/run_example.sh` 无参数）依次执行：
 **1–10、14、16、17、23–28、30–33、38、39 + 汇总**。

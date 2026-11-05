@@ -1,0 +1,105 @@
+;=============================================================
+; 组54 —— 逐角色变量（CVAR）的作用域：必须是「每个角色各一份」
+;
+; 抽象来源：FL3.8「按名单逐人打标记」的写法
+;     FOR LOCAL, 0, LIST_COUNT(名单)
+;         角色号 = TOINT(LIST_GET(名单, LOCAL))
+;         CFLAG:角色号:某标志 = 1
+;     NEXT
+; 这条写法要成立，前提只有一个：**同一角色的写入只影响它自己**。
+; 该前提与模板无关、与路径无关、与字符串语义无关 —— 它是这条循环的
+; 唯一可满足性条件。
+;
+; 断言若失败，意味着「按名单逐人打标记」在任何调用路径下都不可能有意义：
+; 上位逻辑无论怎么写，读回的永远是最后一格的值。
+;=============================================================
+@TEST_CVAR_SCOPE
+#DIM FAILS
+#DIM DYNAMIC IDX
+
+;-------------------------------------------------------------
+; A 同一模板创建的两个角色：各写各的
+;-------------------------------------------------------------
+DELALLCHARA
+ADDCHARA 0
+ADDCHARA 0
+CFLAG:0:1 = 11
+CFLAG:1:1 = 21
+CALL ASSERT_EQ, CFLAG:0:1, 11, "同模板 角色0 的写入不被角色1覆盖"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:1:1, 21, "同模板 角色1 的写入不被角色0覆盖"
+FAILS += RESULT
+
+CFLAG:0:1 = 0
+CALL ASSERT_EQ, CFLAG:1:1, 21, "同模板 清角色0 不影响角色1"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; B 同一模板的三个角色：循环按角色号写入，读回必须各是各的
+;-------------------------------------------------------------
+DELALLCHARA
+ADDCHARA 0
+ADDCHARA 0
+ADDCHARA 0
+FOR LOCAL, 0, 3
+	CFLAG:LOCAL:2 = 100 + LOCAL
+NEXT
+CALL ASSERT_EQ, CFLAG:0:2, 100, "循环写 角色0=100"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:1:2, 101, "循环写 角色1=101"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:2, 102, "循环写 角色2=102"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; C 名单驱动的写法（与 FL 完全同形）：只给名单成员打标记
+;-------------------------------------------------------------
+DELALLCHARA
+ADDCHARA 0
+ADDCHARA 0
+ADDCHARA 0
+CVARSET CFLAG, 3, 0
+P50_PARTY = "0,2,"
+FOR LOCAL, 0, P50_LIST_COUNT(P50_PARTY)
+	IDX = TOINT(P50_LIST_GET(P50_PARTY, LOCAL))
+	CFLAG:IDX:3 = 1
+NEXT
+CALL ASSERT_EQ, CFLAG:0:3, 1, "名单成员0 打上标记"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:3, 1, "名单成员2 打上标记"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:1:3, 0, "名单外成员1 没有被标记"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; D 删除角色后重新建同名角色：旧值不能残留
+;-------------------------------------------------------------
+DELALLCHARA
+ADDCHARA 0
+CFLAG:0:4 = 55
+DELALLCHARA
+ADDCHARA 0
+CALL ASSERT_EQ, CFLAG:0:4, 0, "DELALLCHARA 后重建的角色变量归零"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; E 字符串类逐角色变量同样各存各的
+;-------------------------------------------------------------
+DELALLCHARA
+ADDCHARA 0
+ADDCHARA 0
+CSTR:0:1 '= "甲"
+CSTR:1:1 '= "乙"
+CALL ASSERT_SEQ, CSTR:0:1, "甲", "同模板 CSTR 角色0 不被角色1覆盖"
+FAILS += RESULT
+CALL ASSERT_SEQ, CSTR:1:1, "乙", "同模板 CSTR 角色1 不被角色0覆盖"
+FAILS += RESULT
+
+DRAWLINE
+IF FAILS == 0
+	PRINTL ★ 全部断言通过（ALL PASS）★
+ELSE
+	PRINTFORML ★ 有 {FAILS} 条断言失败（ALL PASS 未达成）★
+ENDIF
+DRAWLINE
+RETURN FAILS

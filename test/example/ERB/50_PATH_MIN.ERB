@@ -1,0 +1,385 @@
+;=============================================================
+; 组50 —— 「点地图 → 右栏菜单 → 任务 → 行动开始 → 事件」路径抽象
+;
+; 症状（FL3.8 实测，只取可观察部分）：
+;   整条路径走完后，按名单逐人写入的按角色标志读回全是 0；
+;   从而「依赖该标志的显示行」一行都没有；
+;   依赖该行内容拼出来的名字串是空的（战斗标题只剩 <の攻撃>）。
+;
+; 本组不含任何 FL 业务语义，只保留三类要素：
+;   1) 路径形状：CALL 链的层数，以及中途用 JUMP 换帧
+;      （原脚本此处上一行是被注释掉的 BEGIN —— 系统级切流程，不返回到调用方）
+;   2) IF/FOR 条件：名单用 LIST_COUNT 记数、循环变量当角色下标、
+;      「整列清零」紧跟「逐人写 1」
+;   3) 变量作用域：循环变量用 LOCAL / 用一个 #DIM 变量当角色号 /
+;      跨帧拼字符串
+; 每个变体只改一个自由度，其余与主场景完全相同，断言「正确语义」。
+; 哪个变体失败，就说明该自由度是错误表征的充分条件。
+;=============================================================
+;=============================================================
+; 名单库 —— 逐字取自 FL3.8/ERB/SYSTEM/LIBRARY/LIST/_List.ERB
+;   LIST_COUNT(_LIST) = STRCOUNT(_LIST, ",")
+;   LIST_GET(_LIST, i) = 第 i 与第 i+1 个逗号之间的子串；越界为空串
+; 说明：这两个不是引擎内建命令，是 ERB 库函数；抽象测试必须保留同样的
+;       语义（尤其「带尾逗号」这一条），否则复现的不是同一个东西。
+;=============================================================
+@P50_LIST_COUNT(_LIST)
+#FUNCTION
+#DIMS _LIST
+RETURNF STRCOUNT(_LIST, ",")
+
+@P50_LIST_GET(_LIST, _INDEX)
+#FUNCTIONS
+#DIMS _LIST
+#DIM _INDEX
+#DIM _LIST_INDEX_COMMA
+#DIM _LIST_INDEX_LEFT
+#DIM _LIST_INDEX_RIGHT
+#DIM _COUNT
+IF _INDEX < 0
+	RETURNF ""
+ENDIF
+_LIST_INDEX_COMMA = -1
+_LIST_INDEX_LEFT = -1
+_COUNT = 0
+WHILE 1
+	_LIST_INDEX_COMMA = STRFINDU(_LIST, ",", _LIST_INDEX_COMMA + 1)
+	IF _COUNT == _INDEX
+		_LIST_INDEX_RIGHT = _LIST_INDEX_COMMA
+		BREAK
+	ENDIF
+	IF _LIST_INDEX_COMMA < 0
+		RETURNF ""
+	ENDIF
+	_LIST_INDEX_LEFT = _LIST_INDEX_COMMA
+	_COUNT ++
+WEND
+RETURNF SUBSTRINGU(_LIST, _LIST_INDEX_LEFT + 1, _LIST_INDEX_RIGHT - _LIST_INDEX_LEFT - 1)
+
+@TEST_PATH_MIN
+#DIM FAILS
+#DIM I
+
+;-------------------------------------------------------------
+; 主场景：把整条路径走一遍
+;-------------------------------------------------------------
+CALL P50_SETUP
+CALL P50_SCENARIO
+CALL P50_ASSERT_MAIN
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 变体：只改一个自由度
+;-------------------------------------------------------------
+CALL P50_V_CALL_INSTEAD_OF_JUMP
+FAILS += RESULT
+CALL P50_V_NO_BULK_CLEAR
+FAILS += RESULT
+CALL P50_V_GLOBAL_LOOPVAR
+FAILS += RESULT
+CALL P50_V_HELPER_CLEARS
+FAILS += RESULT
+CALL P50_V_PARTY_NO_TAIL
+FAILS += RESULT
+CALL P50_V_LOCAL_INDEX_FORM
+FAILS += RESULT
+
+DRAWLINE
+IF FAILS == 0
+	PRINTL ★ 全部断言通过（ALL PASS）★
+ELSE
+	PRINTFORML ★ 有 {FAILS} 条断言失败（ALL PASS 未达成）★
+ENDIF
+DRAWLINE
+RETURN FAILS
+
+;=============================================================
+;  环境
+;=============================================================
+@P50_SETUP
+DELALLCHARA
+; 三名角色必须来自三个不同模板：本移植的逐角色变量按模板共享，
+; 同模板两人会读到同一格，会把「路径」问题与「存储」问题混在一起。
+ADDCHARA 0
+ADDCHARA 1
+ADDCHARA 2
+P50_PARTY = "0,2,"
+P50_PARTYNUM = 0
+P50_STATE = 0
+P50_DEPTH = 0
+P50_ROWS = 0
+P50_TITLE = ""
+VARSET CFLAG
+VARSET TFLAG
+RETURN
+
+;=============================================================
+;  主场景 —— 路径逐层对应：
+;    P50_SCENARIO   = EVENTBUY_LIFE        （地图点击后进的那一层）
+;    P50_MENU       = SHOP_LIFE_EVENTBUY_SUB14（SELECTCASE ARG:0 CASE 3）
+;    P50_QST_START  = QUEST_MODE_START     （记名单人数、写广域变量）
+;    P50_ACT_START  = START_TRAIN_COMMON   （末尾那一行：BEGIN 被注释，改 JUMP）
+;    P50_TRAIN      = FL_TRAIN             （自行实现的行动主循环）
+;    P50_USERCOM / P50_TRAIN_EXIT / P50_QST_TRAIN_EXIT
+;                                          （命令→结束→任务侧清理与逐人标记）
+;=============================================================
+@P50_SCENARIO
+P50_DEPTH += 1
+P50_STATE = 2
+CALL P50_MENU
+RETURN
+
+@P50_MENU
+P50_DEPTH += 1
+SELECTCASE 3
+	CASE 3
+		CALL P50_QST_START
+ENDSELECT
+RETURN
+
+@P50_QST_START
+#DIM CHARA_ID
+P50_DEPTH += 1
+P50_STATE = 3
+; 原脚本：FOR LOCAL, 0, CHARANUM 里按 LOCAL 写按角色数据（这一步是生效的）
+FOR LOCAL, 0, CHARANUM
+	CFLAG:LOCAL:6 = 1
+NEXT
+; 原脚本：QST_PARTYNUM = LIST_COUNT(_LIST_QST_PARTY)
+P50_PARTYNUM = P50_LIST_COUNT(P50_PARTY)
+CALL P50_ACT_START
+RETURN
+
+@P50_ACT_START
+P50_DEPTH += 1
+; 原脚本此处：;BEGIN TRAIN  /  JUMP FL_TRAIN
+JUMP P50_TRAIN
+
+;=============================================================
+;  行动主循环 + 结束链
+;=============================================================
+@P50_TRAIN
+P50_DEPTH += 1
+P50_STATE = 4
+WHILE 1
+	CALL P50_USERCOM
+	BREAK
+WEND
+RETURN
+
+@P50_USERCOM
+P50_DEPTH += 1
+CALL P50_TRAIN_EXIT
+RETURN
+
+@P50_TRAIN_EXIT
+P50_DEPTH += 1
+CALL P50_QST_TRAIN_EXIT
+RETURN
+
+@P50_QST_TRAIN_EXIT
+#DIM DYNAMIC CHARA_ID
+#DIM DYNAMIC IDX
+P50_DEPTH += 1
+; 原脚本：CVARSET CFLAG, GETNUM(CFLAG,"調教参加フラグ"), 0
+CVARSET CFLAG, 5, 0
+; 原脚本：FOR LOCAL, 0, LIST_COUNT(_LIST_QST_PARTY)
+FOR LOCAL, 0, P50_LIST_COUNT(P50_PARTY)
+	CHARA_ID = TOINT(P50_LIST_GET(P50_PARTY, LOCAL))
+	; 原脚本：CFLAG:CHARA_ID:調教参加フラグ = 1
+	CFLAG:CHARA_ID:5 = 1
+	; 原脚本：CALL HO_TRAIN_EXIT_CALC_SATISFACTION(CHARA_ID)
+	CALL P50_CALC, CHARA_ID
+NEXT
+; 原脚本：TFLAG:参加者数 = QST_PARTYNUM - 1
+TFLAG:0 = P50_PARTYNUM - 1
+RETURN
+
+; 循环体里被 CALL 的助手：只读不写（对照变体里换成会清列的实现）
+@P50_CALC(CHAR)
+#DIM CHAR
+#DIM RESULT2
+RESULT2 = CFLAG:CHAR:5
+RETURN RESULT2
+
+;=============================================================
+;  断言：主场景
+;=============================================================
+@P50_ASSERT_MAIN
+#DIM FAILS
+#DIM CNT
+
+; A1 名单计数：原脚本用 "0,4," 这种带尾逗号的串
+CALL ASSERT_EQ, P50_PARTYNUM, 2, "主 名单 0,2, 计数=2"
+FAILS += RESULT
+
+; A2/A3 逐人写 1 必须落地
+CALL ASSERT_EQ, CFLAG:0:5, 1, "主 名单成员0 标志读回1"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:5, 1, "主 名单成员2 标志读回1"
+FAILS += RESULT
+
+; A4 名单外的人不能被写上
+CALL ASSERT_EQ, CFLAG:1:5, 0, "主 名单外成员1 标志仍0"
+FAILS += RESULT
+
+; A5 由该标志决定的显示行（原脚本入选条件 CFLAG:i:調教参加フラグ）
+CNT = 0
+FOR LOCAL, 0, CHARANUM
+	SIF CFLAG:LOCAL:5
+		CNT += 1
+NEXT
+CALL ASSERT_EQ, CNT, 2, "主 参与者行数=2"
+FAILS += RESULT
+
+; A6 沿路径写下的广域变量仍可读（模拟 TFLAG:参加者数）
+CALL ASSERT_EQ, TFLAG:0, 1, "主 参加者数=名单数-1"
+FAILS += RESULT
+
+; A7 路径本身走完：进到行动界面时状态是 TRAIN(4) 而不是停在 SHOP(2)
+CALL ASSERT_EQ, P50_STATE, 4, "主 走到行动界面"
+FAILS += RESULT
+
+RETURN FAILS
+
+;=============================================================
+;  变体 1：把 JUMP 换成 CALL（JUMP 一定会换帧并不返回，CALL 会返回）
+;=============================================================
+@P50_V_CALL_INSTEAD_OF_JUMP
+#DIM FAILS
+CALL P50_SETUP
+CALL P50_SCENARIO_CALL
+CALL ASSERT_EQ, CFLAG:0:5, 1, "变体CALL 名单成员0 标志读回1"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:5, 1, "变体CALL 名单成员2 标志读回1"
+FAILS += RESULT
+RETURN FAILS
+
+@P50_SCENARIO_CALL
+CALL P50_MENU_CALL
+RETURN
+
+@P50_MENU_CALL
+CALL P50_QST_START_CALL
+RETURN
+
+@P50_QST_START_CALL
+P50_PARTYNUM = P50_LIST_COUNT(P50_PARTY)
+; 差别只有这一处：CALL 而不是 JUMP
+CALL P50_TRAIN
+RETURN
+
+;=============================================================
+;  变体 2：不做整列清零，只逐人写（隔离 CVARSET 的影响）
+;=============================================================
+@P50_V_NO_BULK_CLEAR
+#DIM FAILS
+CALL P50_SETUP
+CALL P50_MENU_NOCLEAR
+CALL ASSERT_EQ, CFLAG:0:5, 1, "变体无清零 名单成员0 标志读回1"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:5, 1, "变体无清零 名单成员2 标志读回1"
+FAILS += RESULT
+RETURN FAILS
+
+@P50_MENU_NOCLEAR
+P50_PARTYNUM = P50_LIST_COUNT(P50_PARTY)
+CALL P50_TRAIN_EXIT_NOCLEAR
+RETURN
+
+@P50_TRAIN_EXIT_NOCLEAR
+#DIM DYNAMIC CHARA_ID
+FOR LOCAL, 0, P50_LIST_COUNT(P50_PARTY)
+	CHARA_ID = TOINT(P50_LIST_GET(P50_PARTY, LOCAL))
+	CFLAG:CHARA_ID:5 = 1
+NEXT
+RETURN
+
+;=============================================================
+;  变体 3：循环变量不用 LOCAL，用一个广域变量
+;=============================================================
+@P50_V_GLOBAL_LOOPVAR
+#DIM FAILS
+CALL P50_SETUP
+P50_PARTYNUM = P50_LIST_COUNT(P50_PARTY)
+CALL P50_MENU_GLOOPVAR
+CALL ASSERT_EQ, CFLAG:0:5, 1, "变体广域循环变量 名单成员0 标志读回1"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:5, 1, "变体广域循环变量 名单成员2 标志读回1"
+FAILS += RESULT
+RETURN FAILS
+
+@P50_MENU_GLOOPVAR
+#DIM DYNAMIC CHARA_ID
+CVARSET CFLAG, 5, 0
+FOR P50_DEPTH, 0, P50_LIST_COUNT(P50_PARTY)
+	CHARA_ID = TOINT(P50_LIST_GET(P50_PARTY, P50_DEPTH))
+	CFLAG:CHARA_ID:5 = 1
+NEXT
+RETURN
+
+;=============================================================
+;  变体 4（诊断）：循环体里被 CALL 的助手清掉同一列
+;  断言的是「这种情况下必然全 0」——用来把现场症状
+;  （标记全 0 而后面的计数照常生效）与调用顺序对上号。
+;=============================================================
+@P50_V_HELPER_CLEARS
+#DIM FAILS
+CALL P50_SETUP
+P50_PARTYNUM = P50_LIST_COUNT(P50_PARTY)
+CALL P50_MENU_HELPERCLEAR
+CALL ASSERT_EQ, CFLAG:0:5, 0, "诊断 助手清列后 名单成员0 为0（与现场症状同形）"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:5, 0, "诊断 助手清列后 名单成员2 为0（与现场症状同形）"
+FAILS += RESULT
+RETURN FAILS
+
+@P50_MENU_HELPERCLEAR
+#DIM DYNAMIC CHARA_ID
+CVARSET CFLAG, 5, 0
+FOR LOCAL, 0, P50_LIST_COUNT(P50_PARTY)
+	CHARA_ID = TOINT(P50_LIST_GET(P50_PARTY, LOCAL))
+	CFLAG:CHARA_ID:5 = 1
+	CALL P50_CALC_CLEARS, CHARA_ID
+NEXT
+RETURN
+
+@P50_CALC_CLEARS(CHAR)
+#DIM CHAR
+CVARSET CFLAG, 5, 0
+RETURN 0
+
+;=============================================================
+;  变体 5：名单不带尾逗号（"0,2" vs "0,2," 的 LIST_COUNT 差异）
+;=============================================================
+@P50_V_PARTY_NO_TAIL
+#DIM FAILS
+CALL P50_SETUP
+P50_PARTY = "0,2"
+CALL ASSERT_EQ, P50_LIST_COUNT(P50_PARTY), 1, "变体无尾逗号 名单计数=1（库语义=逗号数，第二人不可见）"
+FAILS += RESULT
+P50_PARTYNUM = P50_LIST_COUNT(P50_PARTY)
+CALL P50_MENU_NOCLEAR
+CALL ASSERT_EQ, CFLAG:0:5, 1, "变体无尾逗号 名单成员0 标志读回1"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:5, 0, "变体无尾逗号 名单成员2 未被访问（尾逗号缺失的必然后果）"
+FAILS += RESULT
+RETURN FAILS
+
+;=============================================================
+;  变体 6：写标志用 CFLAG:LOCAL 形式（原脚本里生效的那一处用的是这个形式）
+;=============================================================
+@P50_V_LOCAL_INDEX_FORM
+#DIM FAILS
+CALL P50_SETUP
+P50_PARTYNUM = P50_LIST_COUNT(P50_PARTY)
+CVARSET CFLAG, 5, 0
+FOR LOCAL, 0, P50_LIST_COUNT(P50_PARTY)
+	; 注意：这里直接用 LOCAL 当角色号，与名单内容是否一致是两件事
+	CFLAG:LOCAL:5 = 1
+NEXT
+CALL ASSERT_EQ, CFLAG:0:5, 1, "变体LOCAL形式 角色0 标志读回1"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:5, 0, "变体LOCAL形式 角色2 未被写(=0，证明两种写法不等价)"
+FAILS += RESULT
+RETURN FAILS

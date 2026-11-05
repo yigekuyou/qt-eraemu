@@ -409,24 +409,22 @@ int main(int argc, char* argv[]) {
     }
 
     // =====================================================================
-    // 7) 真实 FL3.8 源文件端到端（存在才跑；CI 里没有 FL3.8 就跳过）
-    //    FL3.8/ERB/SYSTEM/LIBRARY/Function_TagSetText.ERB 是 TAG_PRINT 的实现，
-    //    颜色屏（ポートレイト制御.ERB:329）就是用它生成出口按钮的。
+    // 7) 外部游戏源文件端到端（可选，默认不做）
+    //    外部游戏是别人的成品，不属于本仓库：默认**不**去找它，也不假设它
+    //    在哪。只有显式设置 ERA_FL38_ROOT=<游戏目录> 时才跑这一段，
+    //    用来在真机脚本上做一次冒烟（路径相对该目录解析）。
     // =====================================================================
-    qDebug() << "\n7) 真实 FL3.8 Function_TagSetText.ERB";
-    QStringList candidates = {
-        QStringLiteral("FL3.8/ERB/SYSTEM/LIBRARY/Function_TagSetText.ERB"),
-        QStringLiteral("../FL3.8/ERB/SYSTEM/LIBRARY/Function_TagSetText.ERB"),
-    };
+    qDebug() << "\n7) 外部游戏源文件（可选：ERA_FL38_ROOT）";
+    QStringList candidates;
     const QByteArray rootEnv = qgetenv("ERA_FL38_ROOT");   // 持有临时对象，别取 constData()
     if (!rootEnv.isEmpty())
-        candidates.prepend(QString::fromLocal8Bit(rootEnv)
-                           + QStringLiteral("/ERB/SYSTEM/LIBRARY/Function_TagSetText.ERB"));
+        candidates.append(QString::fromLocal8Bit(rootEnv)
+                          + QStringLiteral("/ERB/SYSTEM/LIBRARY/Function_TagSetText.ERB"));
     QString realPath;
     for (const QString& c : candidates)
         if (QFile::exists(c)) { realPath = c; break; }
     if (realPath.isEmpty()) {
-        qDebug().noquote() << "  [skip] 未找到 FL3.8 源文件（设置 ERA_FL38_ROOT 可启用）";
+        qDebug().noquote() << "  [skip] 未设置 ERA_FL38_ROOT（外部游戏不在本仓库内，默认跳过）";
     } else {
         QFile file(realPath);
         check(file.open(QIODevice::ReadOnly), "打开 " + realPath);

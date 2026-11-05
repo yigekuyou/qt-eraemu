@@ -1,0 +1,88 @@
+;=============================================================
+; 组58：真值表 + 存读档往返
+;
+; 两件以前靠「跑一遍看日志」判断、随版本漂移就可能悄悄变样的事：
+;   ① 逻辑运算的真值（含短路形态书写顺序不同）—— `SIF` 单条件必须
+;      与 `IF` 给出同一结论；否则「结果未初始化」这类判断会静默走错分支。
+;   ② SAVECHARA / LOADCHARA 往返后，同一模板创建的多个角色仍各存各的
+;      CFLAG / CSTR（这是「读档后成员数据行还在不在」的单测替身）。
+;=============================================================
+@TEST_TRUTH_SAVE
+#DIM FAILS
+#DIM I
+#DIM A
+#DIM HIT
+
+;---- 一：逻辑运算真值 ----
+A = (0 && 0) || 1
+CALL ASSERT_EQ, A, 1, "B1 (0&&0)||1 = 1"
+FAILS += RESULT
+A = (0 && 0) || 0
+CALL ASSERT_EQ, A, 0, "B2 (0&&0)||0 = 0"
+FAILS += RESULT
+A = 0 || 1
+CALL ASSERT_EQ, A, 1, "B3 0||1 = 1"
+FAILS += RESULT
+A = 1 && 0
+CALL ASSERT_EQ, A, 0, "B4 1&&0 = 0"
+FAILS += RESULT
+A = (1 == 1) && (2 == 2)
+CALL ASSERT_EQ, A, 1, "B5 比较结果参与与运算"
+FAILS += RESULT
+A = ("甲" == "甲")
+CALL ASSERT_EQ, A, 1, "B6 字符串相等 = 1"
+FAILS += RESULT
+A = ("甲" == "乙")
+CALL ASSERT_EQ, A, 0, "B7 字符串不等 = 0"
+FAILS += RESULT
+A = 1 || (0 && 0)
+CALL ASSERT_EQ, A, 1, "B8 1||(0&&0) = 1（与 B1 书写顺序相反，结论相同）"
+FAILS += RESULT
+
+;---- 二：SIF 单条件与 IF 结论一致 ----
+HIT = 0
+SIF (0 && 0) || 1
+	HIT = HIT + 1
+CALL ASSERT_EQ, HIT, 1, "B9 SIF (0&&0)||1 命中"
+FAILS += RESULT
+HIT = 0
+SIF (0 && 0) || 0
+	HIT = HIT + 1
+CALL ASSERT_EQ, HIT, 0, "B10 SIF (0&&0)||0 不命中"
+FAILS += RESULT
+IF (0 && 0) || 1
+	HIT = HIT + 10
+ENDIF
+CALL ASSERT_EQ, HIT, 10, "B11 IF 与 SIF 同一条件同一结论"
+FAILS += RESULT
+
+;---- 三：存读档往返（逐角色各存各的）----
+DELALLCHARA
+ADDCHARA 0
+ADDCHARA 0
+CFLAG:0:0 = 111
+CFLAG:1:0 = 222
+CSTR:0:0 '= "甲"
+CSTR:1:0 '= "乙"
+SAVECHARA "truth_save", @"组58 往返"
+DELALLCHARA
+LOADCHARA "truth_save"
+CALL ASSERT_EQ, CHARANUM, 2, "S1 往返后角色数 = 2"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:0:0, 111, "S2 往返后成员0 的 CFLAG 仍在"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:1:0, 222, "S3 往返后成员1 的 CFLAG 仍在（没串格）"
+FAILS += RESULT
+CALL ASSERT_SEQ, CSTR:0:0, "甲", "S4 往返后成员0 的 CSTR 仍在"
+FAILS += RESULT
+CALL ASSERT_SEQ, CSTR:1:0, "乙", "S5 往返后成员1 的 CSTR 仍在（没串格）"
+FAILS += RESULT
+
+DRAWLINE
+IF FAILS == 0
+	PRINTL ★ 全部断言通过（ALL PASS）★
+ELSE
+	PRINTFORML ★ 有 {FAILS} 条断言失败（ALL PASS 未达成）★
+ENDIF
+DRAWLINE
+RETURN FAILS

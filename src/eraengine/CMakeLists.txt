@@ -463,6 +463,12 @@ add_test(NAME test_save_variable_map_hashseed COMMAND test_save_variable_map)
 set_tests_properties(test_save_variable_map_hashseed PROPERTIES ENVIRONMENT "QT_HASH_SEED=42")
 eraengine_add_test(test_load_contracts)
 add_test(NAME test_load_contracts COMMAND test_load_contracts)
+# 诊断的产量与出口：test/example 自己必须装载干净（非法 ERB 会让断言悄悄不跑）、
+# 加载期失效的行在运行期不许冒成看不懂的报错、TRYC 缺目标的告警必须限流。
+eraengine_add_test(test_diagnostic_limits)
+target_compile_definitions(test_diagnostic_limits PRIVATE
+    ERA_TEST_EXAMPLE_DIR="${CMAKE_SOURCE_DIR}/test/example")
+add_test(NAME test_diagnostic_limits COMMAND test_diagnostic_limits)
 eraengine_add_test(test_era_binary_data)
 target_compile_definitions(test_era_binary_data PRIVATE ERA_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test")
 add_test(NAME test_era_binary_data COMMAND test_era_binary_data)

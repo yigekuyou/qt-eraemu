@@ -67,6 +67,7 @@ PRINTL  [54] 逐角色变量作用域（同模板多实例各存各的）
 PRINTL  [55] 逐角色实例旁证（CSV 种子/排序/SORTCHARA/跨模板）
 PRINTL  [56] 点房间入室路径（按钮门槛/移动/事件表三态/事件分派）
 PRINTL  [57] 结算路径（结果四档/处理器映射/副作用只跑一次）
+PRINTL  [58] 真值表 + 存读档往返（逐角色各存各的）
 PRINTL  [-1] 退出
 DRAWLINE
 PRINTL 请输入编号（自动化时输入 0）
@@ -328,6 +329,10 @@ SELECTCASE RESULT
 		QUIT
 	CASE 57
 		CALL TEST_SETTLE_PATH
+		CALL TEST_SUMMARY, RESULT
+		QUIT
+	CASE 58
+		CALL TEST_TRUTH_SAVE
 		CALL TEST_SUMMARY, RESULT
 		QUIT
 	CASE -1

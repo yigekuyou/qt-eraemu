@@ -1,0 +1,123 @@
+;=============================================================
+; 组61 —— 「点地图上的相邻房间 → 移动 → 入室事件」整链的忠实转写
+;
+; 转写对象（FL3.8，只读外部工件）：
+;   HOUSING/HOUSING_INPUT.ERB:62-80   @HOUSING_TRAIN_INPUT 的地图按钮分支
+;   HOUSING/CHARA_ACT/HOUSING_CHARA_MOVE.ERB:97-181  @HO_MASTER 移动
+;   HOUSING/CHARA_ACT/HOUSING_CHARA_MOVE.ERB:196-277 @HO_GET_ROUTE（BFS）
+;   HOUSING/_FUNCTIONS/データ操作.ERB:4-32 / 34-60   @HO_GET_MAPDATA / @HO_SET_MAPDATA
+;   QUEST/QUEST_FUNC.ERB:17-31        @QST_CLEAR_FOG_OF_WAR
+;   QUEST/QUEST_FUNC.ERB:82-...       @QST_ADD_LIST_EXPLORED_ROOM
+;   QUEST/QUEST_FUNC.ERB:182-222      @QST_EXEC_ENTER_EVENT
+;   QUEST/QUEST_FUNC.ERB:286-319      @QST_SET_EVENT_LIST / @QST_GET_EVENT_LIST
+;   QUEST/任务数据/QUEST_0_*洞窟.ERB:193-231 @QST_QUEST_0_EVENT_1（入室事件本体）
+;
+; 数据取的是运行中的实际值（D-Bus /debug evalVar 读出）：
+;   現在地 = 7，调教模式 = 任务(10)，任务模式 = 1，时间 0:15
+;   地图 7 → "2,8,12,"，8 → "7,"，12 → "7,17,"，17 → "12,22,"，2 → "7,"
+;   事件表 idx2 = {ROOM 8, ENTER_ROOM, ONCE, 未执行, 状态空, ID 1}
+; 也就是「点 II 位置上那个房间右侧的洞窟（按钮 150008）」这一下。
+;
+; 词表按仓库规则中性化（档位/替身/房间），结构与顺序照原样，
+; 包括：SIF+RETURN 退整个函数、事件表用「字典串」而不是二维数组、
+; 路线用 BFS、事件函数名靠 TRYCCALLFORM 拼接。
+;=============================================================
+
+;---- 输入层常量（FL3.8 HOUSING/HOUSING.ERH 的原值）----
+#DIM CONST EN_CHARA_BTN_ID       = 100000
+#DIM CONST EN_CHARA_INFO_ACT_ID  = 110100
+#DIM CONST EN_PORTRAIT_SIZE_ID   = 120000
+#DIM CONST EN_SLIDE_ID           = 120100
+#DIM CONST EN_TOGGLE_MAP_ID      = 121000
+#DIM CONST EN_CLOTH_BTN_ID       = 2000000
+#DIM CONST EN_MAP_BTN_ID         = 150000
+#DIM CONST EN_MODULE_BTN_ID      = 151000
+#DIM CONST EN_TOP_BTN_ID         = 160000
+#DIM CONST EN_ATTR_BTN_ID        = 165000
+#DIM CONST EN_LOG_BTN_ID         = 170000
+
+;---- 规模常量 ----
+; 任务 ID（原脚本 QST_有効任务ID；本夹具固定任务 0 = 哥布林的洞窟）
+#DIM CONST EN_QUEST_ID = 0
+#DIM CONST EN_MAX_ROOMNUM = 25
+#DIM CONST EN_MAX_MAPNUM  = 10
+#DIM CONST EN_MAX_EVENTNUM = 300
+
+;---- 模式（FLAG:調教モード 的三个值）----
+#DIM CONST EN_MODE_COMFORT   = 7
+#DIM CONST EN_MODE_RESIDENCE = 8
+#DIM CONST EN_MODE_TASK      = 10
+
+;---- 时间 ----
+#DIM CONST EN_UNIT_TIME = 5
+#DIM CONST EN_NIGHT_LINE = 2700
+
+;---- 角色标志下标 ----
+; 原脚本写的是 CVARSET CFLAG, GETNUM(CFLAG,"参加标志"), 0；
+; 本夹具没有 CFLAG 名字表（test/example/CSV 只有数值），
+; 所以直接用同一个下标。名字→下标 的解析由 08_CSV_CHARA 覆盖。
+#DIM CONST EN_CFLAG_PARTICIPATE = 5
+; 衣装損壊判定用的两格（FL 用专用 CHARADATA 衣装損壊率/衣装状態，
+; 本夹具没有那份 CSV 列定义，用 CFLAG 同下标代替）
+#DIM CONST EN_CFLAG_CLOTH_RATE  = 20
+#DIM CONST EN_CFLAG_CLOTH_STATE = 21
+#DIM CONST EN_CLOTH_STATE_BROKEN = 1
+#DIM CONST EN_CLOTH_PART_NUM = 3
+; TCVAR 的两格：行动不能 / 失神
+#DIM CONST EN_TCVAR_DOWN  = 0
+#DIM CONST EN_TCVAR_FAINT = 1
+
+;---- 状态（对应 FL 的全局量）----
+#DIM EN_MODE              ; FLAG:調教モード
+#DIM EN_TASK_MODE         ; FLAG:任务モード
+#DIM EN_HOUSING_MODE      ; FLAG:ハウジングモード
+#DIM EN_MASTER_ROOM       ; HO_MASTER現在地
+#DIM EN_MOVE_LIMIT        ; FLAG:移動制限フラグ
+#DIM EN_TIME              ; HO_TIME
+#DIM EN_MASTER_COOLDOWN   ; HO_MASTERクールタイム
+#DIM EN_EVENT_FLAG_OF     ; QST_GET_EVENT_FLAG(派生 ID) 的返回值
+#DIM EN_SAVE_EXPLORED     ; QST_SAVE_EXPLORED
+#DIM EN_NOWEV             ; QST_NOWEV（正在跑的事件 ID）
+#DIM EN_NOWEV_LIST_IDX    ; QST_NOWEV_LIST_IDX
+#DIM EN_TURN_COUNT        ; TFLAG:調教ターン数
+#DIM EN_SKIP_OK           ; FLAG:調教スキップ可
+#DIM EN_CHARA_BEFORE
+#DIM EN_EXIT_COUNT        ; 夜深退出档位的次数（夹具的观察点）
+
+;---- 表（对应 FL 的三维字典串）----
+#DIMS EN_MAPDATA, 10, 25                            ; _DIC_HO_MAPDATA（FL 用 HO_MAX_MAPNUM × HO_MAX_ROOMNUM）
+#DIMS EN_EVENT_LIST, 10, 300                         ; _DIC_QST_EVENT_LIST（FL 用 10 × 300）
+#DIMS EN_COMPANION_DIC   ; _DIC_HO_CHARALIST 的替身：下标 → 行动串
+
+;---- 可观察量（夹具写、断言读）----
+#DIM EN_MOVE_COUNT
+#DIM EN_EVENT_RAN
+#DIMS EN_RAN_IDS
+#DIM EN_MARK_AFTER_STOP
+#DIM EN_FOG_CLEARED
+#DIMS EN_FOG_ROOMS
+#DIMS EN_EXPLORED
+#DIM EN_EQUIP_RELEASED
+#DIM EN_COMPANION_MOVED
+#DIM EN_TURN_TICKS
+#DIM EN_MODULE_STOPPED
+#DIMS EN_EXIT_QUEUE
+#DIM EN_TEMP_ADDED
+#DIM EN_VICTIM_ADDED
+#DIM EN_CLEARED_FLAGS
+#DIMS EN_ROUTE
+#DIM EN_ROUTE_DIST
+#DIMS EN_PATH_SEEN
+#DIMS EN_PARTY
+#DIMS EN_HOUSING_LOG
+#DIMS EN_LIST_PARTY        ; _LIST_QST_PARTY（队伍角色索引表）
+#DIM EN_DO_DUMMYCOM        ; FLAG:DO_DUMMYCOM
+#DIM EN_WIPE_FLAG          ; FLAG:QST_全滅フラグ
+#DIM EN_ARMOR_CHECKS       ; 衣装判定次数（观察点）
+#DIM EN_ARMOR_BREAKS       ; 破损件数（观察点）
+#DIM EN_KNOCKOUT_CHECKS    ; 全灭判定次数（观察点）
+#DIM EN_TURN_STARTS        ; HO_TURN_START_EVENT 调用次数
+#DIM EN_TURN_ENDS          ; HO_TURN_END_EVENT 调用次数
+#DIM EN_ACT_CONTROL        ; HO_CHARAACT_CONTROL_MAIN 调用次数
+#DIM EN_ACT_DESC           ; HO_CHARAACT_DESC 调用次数
+#DIM EN_MODULE_ROW_RESET   ; HO_DRAW_MAP_MODULE_WINDOW_ROW_IDX 复位次数

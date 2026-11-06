@@ -70,6 +70,7 @@ PRINTL  [57] 结算路径（结果四档/处理器映射/副作用只跑一次�
 PRINTL  [58] 真值表 + 存读档往返（逐角色各存各的）
 PRINTL  [59] 输入分派变量结构（深目录树：按钮/键号/修饰键/区段）
 PRINTL  [60] 输入交付契约（只观察 C#：六个槽/空白点击/修饰键守卫）
+PRINTL  [61] 入室整链（点相邻房间 → BFS 路线 → 移动 → 入室事件）
 PRINTL  [-1] 退出
 DRAWLINE
 PRINTL 请输入编号（自动化时输入 0）
@@ -343,6 +344,10 @@ SELECTCASE RESULT
 		QUIT
 	CASE 60
 		CALL TEST_INPUT_ORACLE
+		CALL TEST_SUMMARY, RESULT
+		QUIT
+	CASE 61
+		CALL TEST_ENTER_CHAIN
 		CALL TEST_SUMMARY, RESULT
 		QUIT
 	CASE -1

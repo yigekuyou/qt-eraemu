@@ -139,6 +139,7 @@ cmake --build build --target test_cli
 | 58 | `58_TRUTH_SAVE.ERB` | 真值表（`&&`/`||` 书写顺序两种、字符串比较、`SIF` 与 `IF` 同结论）+ `SAVECHARA`/`LOADCHARA` 往返后同一模板多角色各存各的 `CFLAG`/`CSTR` |
 | 59 | **输入分派的变量结构**（`FLOW/INPUT/TREE/`，深目录：`ROOT.ERB` → `ENTRY.ERB` → `DISPATCH.ERB` → `COMMAND/{ROLE,HOUSING}.ERB` → `COMMAND/HOUSING/PANEL.ERB`，共用 `COMMON.ERH`）。把 FL3.8 的 `@FL_USERCOM` / `@HOUSING_TRAIN_INPUT` 压成「一次 `INPUTS , 1` 后的变量流」：`RESULT:0`=按钮值、`RESULT:1`=`INPUT_OPTION`（鼠标键，脚本编号 1/2/3）、`RESULT:2`=`INPUT_OPTION2`（WinForms `Control.ModifierKeys` 位掩码，Shift=bit16、Ctrl=bit17）、`RESULTS`/`RESULTS:1`=提交串；`VARI MOUSE_BTN = INPUT_OPTION` 的调用期私有变量；`#DIM CONST` 的按钮号基址与半开/闭区间混用（`>= 4000 && < 4020` 对 `INRANGE` 含两端）、`GROUPMATCH` 模式门、`GETBIT(INPUT_OPTION2,16/17)` 的 Shift/Ctrl 分支、`SELECTCASE 值-基址` 的 `CASEELSE` 兜底。A 段直接调 `IN_DISPATCH` 打区间端点与分支顺序（不需要输入），B 段走真实 `PRINTBUTTON`+`INPUTS , 1` 并注入左/右/中键与修饰键——B 才是承重段：A 全绿时引擎仍可能一个修饰位都没送到。**目录故意做到 4 层**，浅目录加载器会直接少加载叶子文件 |
 | 60 | **输入交付契约（只观察 C#）**（`FLOW/INPUT/ORACLE/`：`PROBE.ERB` 四个探针 + `CHECK/ASSERT.ERB` 逐条断言，expected 值全部取自仓库内 C# 参考实现 `emuera.em/Emuera/UI/Framework/Forms/MainWindow.cs:635-693`、`UI/Game/EmueraConsole.cs:314/397-419`、`Runtime/Script/Statements/Instraction.Child.cs:862-905`，不取本移植的既有行为，也不取 FL 的写法）。钉住的六个槽与两个分支：点按钮（`str != null`）→ `RESULT:3`=0、`RESULT:2` **只在有修饰键时才写**（无修饰保留旧值）、`RESULT:1`=1/2/3、`RESULTS:1`=按钮串；点空白（`str == null`）→ `RESULT:1`/`RESULT:2` **无条件写**、`RESULTS:1` 不动、字符串等待交空串。另钉 `INPUTS` 是字符串等待所以 `RESULT:0` 不动，`INPUT` 是整数等待所以 `RESULTS:0` 不动。**单跑**：`./test/run_example.sh 60`（四条注入 = 四个探针） |
+| 61 | **入室整链（点相邻房间 → 移动 → 入室事件的忠实转写）**（`FLOW/ENTER/`：`LIB.ERB` 逐行照抄 FL 的 `LIST_*`/`DIC_*` 库，`ENTER.ERH` 状态与常量，`ENTER.ERB` 十四个场景）。转写对象是 FL3.8 的 `HOUSING_TRAIN_INPUT` 地图按钮分支 → `HO_MOVE_MASTER`（含 `HO_GET_ROUTE` 的 BFS 与逆序还原）→ `QST_EXEC_ENTER_EVENT`（事件表过滤 + `TRYCCALLFORM`）→ `QST_QUEST_0_EVENT_1` 初回分支 → `QST_EVENTEND`（衣装損壊判定 + 全灭判定）。钉住的实机形态：① 事件表里没有 `EVENT_ID==2` 的行，所以 `QST_GET_EVENT_FLAG(派生ID)` 恒 0，初回分支必然重跑；② 任务 0 没有 `QST_QUEST_0_SAVE_EXPLORED` 函数，`QST_SAVE_EXPLORED=0`，进房间不记已探索；③ 时间推进不是只加时间——每个单位时间要跑 `TURN_START → CHARAACT_CONTROL_MAIN → TURN_END → CHARAACT_DESC` 四拍；④ 初回加进来的人，`CSTR`/`CFLAG` 必须落在各自索引上。真实应用上的采证记录见 `docs/room-click-fl-trace.md`。**单跑**：`./test/run_example.sh 61` |
 
 **测试不得依赖外部游戏目录**（`FL3.8/` 等是别人的成品，属本仓库外部输入，已在
 `.gitignore` 排除）。需要什么就地在 `test/example` 里自建夹具；确实要在外部游戏上冒烟时，
@@ -165,6 +166,7 @@ cmake --build build --target test_cli
 | 37 | `FORCE_QUIT_AND_RESTART`：同上（不等待输入版） |
 | 59 | 输入分派的变量结构：需注入左/右/中键与 Shift/Ctrl（`run_example.sh 59` 的脚本序列与 `FLOW/INPUT/TREE/ROOT.ERB` 的 B1..B9 一一对应；A 段是纯 `CALL` 断言） |
 | 60 | 输入交付契约（只观察 C#）：需注入 `b`（按钮，含修饰键）与 `c`（空白处点击）；`run_example.sh 60` 的 4 条注入与 `FLOW/INPUT/ORACLE/PROBE.ERB` 的四个探针一一对应 |
+| 61 | 入室整链：无注入输入（点房间是直接 `CALL EN_INPUT(150008, 1)` 走脚本层，不经过鼠标交付） |
 
 注意：单跑组若未调用 `TEST_SUMMARY`（组 1–10 等子集）或本就**预期出错**
 （组 13/19），`run_example.sh` 的汇总行会显示「失败」——这是外壳判定

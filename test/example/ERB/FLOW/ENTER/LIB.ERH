@@ -1,0 +1,21 @@
+;=============================================================
+; 组61 库函数的临时变量
+; 照抄 FL3.8 的 SYSTEM/LIBRARY/LIST/_List.ERH 与 _Dictionary.ERH。
+; 这些变量是**全局**的，所以库函数不可重入 —— 这是原实现的特性，
+; 本夹具不修正它（测试要跑的是原样的写法）。
+;=============================================================
+
+#DIM CONST _LIST_MAX = 300
+#DIMS _LIST_LEFT
+#DIMS _LIST_RIGHT
+#DIM _LIST_INDEX_COMMA
+#DIM _LIST_INDEX_LEFT
+#DIM _LIST_INDEX_RIGHT
+#DIM _LIST_LENGTH
+#DIMS _LIST_ELEMENT,_LIST_MAX
+
+#DIM CONST _DIC_MAX = 1000
+#DIMS _DICTIONARY_LEFT
+#DIMS _DICTIONARY_RIGHT
+#DIM _DIC_INDEX_OPEN
+#DIM _DIC_INDEX_CLOSE

@@ -177,6 +177,31 @@ inline constexpr MouseKey toMouseKey(int qtKey, int qtModifiers)
     return MouseKey{ code, data };
 }
 
+// 一次鼠标点击时的修饰键位（C# MainWindow.mainPicBox_MouseDown：
+// `RESULT_ARRAY[2] = (long)Control.ModifierKeys`）。
+// 与 toMouseKey 的 keyData 用**同一组** WinForms 位：
+//   Shift = 0x10000，Control = 0x20000，Alt = 0x40000。
+// ERB 侧靠它区分「Shift+点击」「Ctrl+点击」等分支（FL3.8 用
+// GETBIT(RESULT:2, 17) 判 Ctrl）。没有修饰键时返回 0。
+inline int emuModifierBits(int qtModifiers) {
+    int bits = 0;
+    if (qtModifiers & Qt::ShiftModifier)   bits |= EmuShift;
+    if (qtModifiers & Qt::ControlModifier) bits |= EmuControl;
+    if (qtModifiers & Qt::AltModifier)     bits |= EmuAlt;
+    return bits;
+}
+
+// Qt 的 MouseEvent.button -> 脚本侧 RESULT:1 的 1/2/3。
+// **必须**换算：Qt 的 MiddleButton 是 4，而 FL3.8 用 `RESULT:1 == 3`
+// 判中键（QML 以前直接透传 mouse.button，中键分支永远不成立）。
+// 1/2/3 原样保留，方便 test_cli / D-Bus 直接按 Emuera 编号调用。
+inline int emuMouseButton(int qtButton) {
+    if (qtButton == Qt::LeftButton)   return 1;
+    if (qtButton == Qt::RightButton)  return 2;
+    if (qtButton == Qt::MiddleButton) return 3;
+    return (qtButton >= 1 && qtButton <= 3) ? qtButton : 0;
+}
+
 // ---------------------------------------------------------------------------
 // 编译期自检：表的对应关系在**编译期**就成立（写错一行即编译失败）。
 // 这是「cpp 在编译期对应上」的落点 —— 不是运行时构建，而是编译期断言。

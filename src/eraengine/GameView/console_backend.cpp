@@ -1970,7 +1970,8 @@ QVariantList ConsoleBackend::screenBlocks() const {
 }
 
 // 点击：segmentIndex 是**段**下标（C# ConsoleButtonString）
-void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton) {
+void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
+                             int qtModifiers) {
     const int n = rowCount();
     // 区块里的 lineIndex 是模型行号 —— 点击按行定位。
     if (lineIndex < 0 || lineIndex >= n) {
@@ -2008,10 +2009,18 @@ void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton) {
              << (seg.isInteger ? QStringLiteral("整数=") + QString::number(seg.intValue)
                                : QStringLiteral("字符串=") + seg.strValue);
     // C# MainWindow.mainPicBox_MouseDown 的 IsWaintingInputWithMouse 分支：
-    // 等待开了鼠标输入时，按键号先进 RESULT:1，再交付按钮值（FL3.8 的
-    // `INPUTS , 1` -> `MOUSE_BTN = RESULT:1` 就靠这一步区分左右键）。
-    if (m_mouseInput && mouseButton >= 1 && mouseButton <= 3)
-        emit mouseButtonClicked(mouseButton);
+    // 等待开了鼠标输入时，按键号先进 RESULT:1、修饰位进 RESULT:2、
+    // 按钮字符串进 RESULTS:1，再交付按钮值（FL3.8 的
+    // `INPUTS , 1` -> `MOUSE_BTN = RESULT:1` / `GETBIT(RESULT:2, 17)`
+    // 就靠这三步区分左右键与 Ctrl/Shift）。
+    // mouseButton 先换算成脚本编号：Qt 的中键是 4，脚本侧是 3。
+    const int emuButton = KeyMap::emuMouseButton(mouseButton);
+    if (m_mouseInput && emuButton >= 1 && emuButton <= 3) {
+        const QString buttonString = seg.isInteger ? QString::number(seg.intValue)
+                                                   : seg.strValue;
+        emit mouseButtonClicked(emuButton, KeyMap::emuModifierBits(qtModifiers),
+                                buttonString);
+    }
     submitButton(seg);
 }
 

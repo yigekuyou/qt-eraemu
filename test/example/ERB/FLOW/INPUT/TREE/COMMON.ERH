@@ -1,0 +1,79 @@
+;=============================================================
+; 组59 广域变量 —— 输入分派的「变量结构」
+;
+; 被抽象的对象：FL3.8 的输入层
+;   TRAIN/USERCOM_INPUT.ERB          @FL_USERCOM
+;   TRAIN/USERCOM_CHANGE_ROLE.ERB    @USERCOM_*
+;   HOUSING/HOUSING_INPUT.ERB        @HOUSING_TRAIN_INPUT
+;
+; 只保留与**分支判定**有关的量，不含任何业务语义：
+;   INPUT_VALUE / INPUT_OPTION / INPUT_OPTION2 / INPUT_VALUES
+;       输入函数的四个形参。`INPUTS , 1` 之后，引擎必须把
+;         RESULT:0 -> 按钮值
+;         RESULT:1 -> 鼠标键号（1=左 2=右 3=中）
+;         RESULT:2 -> 修饰键位（Shift=0x10000 Ctrl=0x20000 Alt=0x40000）
+;         RESULTS:0 -> 提交字符串
+;         RESULTS:1 -> 被点按钮的字符串
+;       都交到脚本可见的地方，否则下面这些分支永远不成立。
+;   MOUSE_BTN
+;       每个输入函数开头 `VARI MOUSE_BTN = INPUT_OPTION` 的私有副本。
+;
+; 区段常量照抄 FL3.8 的形状：数值本身就是分支条件的一部分
+; （相邻区段的边界差 1 就会把点击送进另一个叶子）。
+;=============================================================
+
+;---- 训练侧：数值按钮区段 ----
+#DIM CONST IN_BTN_PLAYER_TOGGLE = 4000
+#DIM CONST IN_BTN_PLAYER_CHANGE = 4020
+#DIM CONST IN_BTN_TARGET_TOGGLE = 4040
+#DIM CONST IN_BTN_TARGET_CHANGE = 4060
+#DIM CONST IN_BTN_INFO          = 4080
+#DIM CONST IN_BTN_INITIATIVE    = 4100
+#DIM CONST IN_BTN_INVERT        = 5900
+#DIM CONST IN_BTN_RESET         = 5901
+#DIM CONST IN_BTN_EQUIP_BASE    = 6000
+#DIM CONST IN_MAX_MEQUIP        = 2
+#DIM CONST IN_BTN_DEBUG         = 999999999
+
+;---- 居住区侧：按钮 ID 区段（都是 >= 角色按钮 ID 的数值）----
+#DIM CONST IN_CHARA_BTN_ID   = 100000
+#DIM CONST IN_CHARA_BTN_SPAN = 10000
+#DIM CONST IN_MAP_BTN_ID     = 150000
+#DIM CONST IN_MAP_BTN_MAX    = 25
+#DIM CONST IN_MODULE_BTN_ID  = 151000
+#DIM CONST IN_TOP_BTN_ID     = 160000
+#DIM CONST IN_TOP_BTN_MAX    = 7
+#DIM CONST IN_ATTR_BTN_ID    = 165000
+#DIM CONST IN_PORTRAIT_SIZE_ID = 170000
+#DIM CONST IN_SLIDE_ID       = 171000
+#DIM CONST IN_CLOTH_ID       = 200000
+#DIM CONST IN_TOGGLE_MAP_ID   = 149000
+#DIM CONST IN_TOGGLE_ACTOR_ID = 149001
+#DIM CONST IN_TOGGLE_CLOTH_ID = 149002
+#DIM CONST IN_TOGGLE_INFO_ID  = 149003
+
+;---- 模式（FL3.8 的 FLAG:調教モード 抽象）----
+#DIM CONST IN_MODE_MEET      = 1
+#DIM CONST IN_MODE_RESIDENCE = 2
+#DIM CONST IN_MODE_TASK      = 3
+
+;---- 测试可观察量（叶子写、断言读）----
+#DIM IN_LEAF             ; 本次落到的叶子编号
+#DIM IN_LAST_VALUE       ; 分派器最后收到的按钮值
+#DIM IN_MOUSE_BTN        ; 入口函数 VARI MOUSE_BTN 的值
+#DIM IN_OPTION1_SEEN     ; 叶子看到的 INPUT_OPTION
+#DIM IN_OPTION2_SEEN     ; 叶子看到的 INPUT_OPTION2
+#DIM IN_VALUE_SEEN       ; 叶子看到的 INPUT_VALUE
+#DIM IN_HOUSING_MOUSE    ; 居住区分派器看到的鼠标键号
+#DIM IN_HOUSING_OPT2     ; 居住区分派器看到的修饰位
+#DIM IN_HOUSING_VALUE    ; 居住区分派器看到的按钮值
+#DIMS IN_VALUES_SEEN     ; 叶子看到的 INPUT_VALUES
+#DIM IN_MODE             ; 当前模式（模拟 FLAG:調教モード）
+#DIM IN_PARTICIPANTS     ; 名单人数（模拟 TFLAG:参加者数）
+#DIM IN_CURRENT_ROOM     ; 当前房间号
+#DIM IN_MODULE_COUNT     ; 模块名单条数
+#DIM IN_DEMO_VALUE       ; 入口要打印的按钮值
+#DIM IN_DEMO_STEP
+#DIMS IN_RAW_RESULTS     ; 入口看到的 RESULTS:0
+#DIMS IN_RAW_RESULTS1    ; 入口看到的 RESULTS:1
+#DIMS IN_FAILLOG         ; 断言失败的名字（末尾一次性打印）

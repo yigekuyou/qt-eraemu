@@ -105,6 +105,7 @@ cmake --build build --target test_cli
 | 56 | **点房间入室路径**（`56_EDGE_PATH.ERB`：把「点地图右侧的房间」这条路径压成三类要素——① 按钮门槛：按钮号区间 + 当前模式 + 点自己所在房间早退；② 移动：指定的模式档位下，移动完才跑入室事件；③ 事件表读取（数字→`RESULT`／字符串→`RESULTS`／空与未知列→`-1`）与事件分派（房间匹配 → 触发条件 → ONCE/已执行/停用 → 拼名调用，调用失败要 `CATCH` 住且不置已执行）。特别钉住两件容易搞错的事：`SIF cond` + `RETURN` 退的是整个分派函数（不是跳过这一行）；事件函数不存在时已执行标志必须保持 0 |
 | 57 | **结算路径**（`57_SETTLE_PATH.ERB`：把「打一场→得到结果→派生处理」压成三类要素——① 结果是 0..3 的四档量 `NONE/FIRST/SECOND/THIRD`；② 结果→处理器编号的映射，未命中表示没有处理器；③ 处理器自身的副作用，且同一处理器只处理一次。钉住三件事：结果未初始化（`NONE`）时绝不能落到 `SECOND`；同一函数里同名的 `#DIM CONST HANDLER_NO` 必须各算各的；重复结算不重复跑处理器。`TRYCCALLFORM` 成功才置「已处理」，调用失败走 `CATCH` 且不置标志） |
 | 58 | `58_TRUTH_SAVE.ERB` | 真值表（`&&`/`||` 书写顺序两种、字符串比较、`SIF` 与 `IF` 同结论）+ `SAVECHARA`/`LOADCHARA` 往返后同一模板多角色各存各的 `CFLAG`/`CSTR` |
+| 59 | **输入分派的变量结构**（`FLOW/INPUT/TREE/`，深目录：`ROOT.ERB` → `ENTRY.ERB` → `DISPATCH.ERB` → `COMMAND/{ROLE,HOUSING}.ERB` → `COMMAND/HOUSING/PANEL.ERB`，共用 `COMMON.ERH`）。把 FL3.8 的 `@FL_USERCOM` / `@HOUSING_TRAIN_INPUT` 压成「一次 `INPUTS , 1` 后的变量流」：`RESULT:0`=按钮值、`RESULT:1`=`INPUT_OPTION`（鼠标键，脚本编号 1/2/3）、`RESULT:2`=`INPUT_OPTION2`（WinForms `Control.ModifierKeys` 位掩码，Shift=bit16、Ctrl=bit17）、`RESULTS`/`RESULTS:1`=提交串；`VARI MOUSE_BTN = INPUT_OPTION` 的调用期私有变量；`#DIM CONST` 的按钮号基址与半开/闭区间混用（`>= 4000 && < 4020` 对 `INRANGE` 含两端）、`GROUPMATCH` 模式门、`GETBIT(INPUT_OPTION2,16/17)` 的 Shift/Ctrl 分支、`SELECTCASE 值-基址` 的 `CASEELSE` 兜底。A 段直接调 `IN_DISPATCH` 打区间端点与分支顺序（不需要输入），B 段走真实 `PRINTBUTTON`+`INPUTS , 1` 并注入左/右/中键与修饰键——B 才是承重段：A 全绿时引擎仍可能一个修饰位都没送到。**目录故意做到 4 层**，浅目录加载器会直接少加载叶子文件 |
 
 **测试不得依赖外部游戏目录**（`FL3.8/` 等是别人的成品，属本仓库外部输入，已在
 `.gitignore` 排除）。需要什么就地在 `test/example` 里自建夹具；确实要在外部游戏上冒烟时，
@@ -129,6 +130,7 @@ cmake --build build --target test_cli
 | 29 | `BEGIN FIRST` 事件函数流（破坏性） |
 | 36 | `QUIT_AND_RESTART`：结束本局 + 请求宿主重启（结构性判据：`[restart]` 标记出现、标题重画、`★不应出现★` 未打印） |
 | 37 | `FORCE_QUIT_AND_RESTART`：同上（不等待输入版） |
+| 59 | 输入分派的变量结构：需注入左/右/中键与 Shift/Ctrl（`run_example.sh 59` 的脚本序列与 `FLOW/INPUT/TREE/ROOT.ERB` 的 B1..B9 一一对应；A 段是纯 `CALL` 断言） |
 
 注意：单跑组若未调用 `TEST_SUMMARY`（组 1–10 等子集）或本就**预期出错**
 （组 13/19），`run_example.sh` 的汇总行会显示「失败」——这是外壳判定

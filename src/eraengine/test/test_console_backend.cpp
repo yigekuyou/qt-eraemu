@@ -37,6 +37,7 @@
 #include "ast/print_template.h"
 #include "console_backend.h"
 #include "graphics_store.h"
+#include "key_map.h"
 #include "resource_image_provider.h"
 
 // 段 -> span 摊平（行结构是「行 -> 段 -> span」两层；断言按最小单位读）
@@ -297,6 +298,54 @@ int main(int argc, char* argv[]) {
         check(changedRows == 0, "输入请求不替换按钮行的 BlocksRole");
         partial.notifyInputDone();
         check(changedRows == 0, "输入结束不替换绘制数据");
+    }
+
+    // ---- 4b. 鼠标输入的三个槽：键号 / 修饰位 / 按钮字符串 ----
+    // 对齐 C# MainWindow.mainPicBox_MouseDown 的 IsWaintingInputWithMouse 分支：
+    //   RESULT[1] = 键号 1/2/3、RESULT[2] = Control.ModifierKeys、RESULTS[1] = 按钮串。
+    // 这里钉住两个易错点：Qt 的 MiddleButton 是 4（脚本侧要 3），
+    // 以及没开鼠标输入的等待**不该**产生这些槽。
+    {
+        ConsoleBackend console;
+        int gotButton = 0;
+        int gotMods = -1;
+        QString gotString;
+        int clicks = 0;
+        QObject::connect(&console, &ConsoleBackend::mouseButtonClicked,
+                         [&](int button, int mods, const QString& text) {
+            ++clicks;
+            gotButton = button;
+            gotMods = mods;
+            gotString = text;
+        });
+        console.clearAll();
+        console.notifyInputRequested("INPUTS", QVariant(), /*mouseInput=*/true);
+        console.printButton(QStringLiteral("角色"), 100005);
+        console.newline();
+        const int row = console.lineCount() - 1;
+
+        console.clickAt(row, 0, Qt::MiddleButton,
+                        Qt::ShiftModifier | Qt::ControlModifier);
+        check(gotButton == 3, "中键换算成脚本编号 3（Qt MiddleButton 是 4）");
+        check(gotMods == (KeyMap::EmuShift | KeyMap::EmuControl),
+              "修饰位 = Shift|Control（WinForms Keys 值）");
+        check(gotString == QStringLiteral("100005"),
+              "按钮字符串进 RESULTS:1 的载荷");
+
+        // 没开鼠标输入：同一个按钮被点击时不该发这个信号
+        ConsoleBackend plain;
+        int plainClicks = 0;
+        QObject::connect(&plain, &ConsoleBackend::mouseButtonClicked,
+                         [&](int, int, const QString&) { ++plainClicks; });
+        plain.clearAll();
+        plain.notifyInputRequested("INPUT");    // mouseInput 缺省 false
+        plain.printButton(QStringLiteral("普通"), 7);
+        plain.newline();
+        plain.clickAt(plain.lineCount() - 1, 0, Qt::RightButton, Qt::ShiftModifier);
+        check(plainClicks == 0, "未开鼠标输入时右键不发 mouseButtonClicked");
+
+        // 左键在开了鼠标输入的等待里同样要发（键号 1）
+        check(clicks == 1, "一次点击只发一次 mouseButtonClicked");
     }
     // 直接暴露给 QML/DBus 的提交入口也必须遵守一次等待只交付一次；
     // clickAt 通过 buttonValueAccepted 已有同等保护，但公开提交函数此前没有。

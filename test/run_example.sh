@@ -30,7 +30,10 @@
 #   ./test/run_example.sh 39       # EM/Emuera.NET fork 族（MAP_/ENUM*/XML_/DT_ 手写断言）
 #   ./test/run_example.sh 40       # LOADDATA 往返（清空调用栈，加载钩子中断言）
 #   ./test/run_example.sh 16       # CLEARLINE 逻辑行计数与边界回归
+#   ./test/run_example.sh 59       # 输入分派变量结构（深目录树；需注入 b 左右中键+修饰）
 #
+# 注意：组 59 的脚本序列与 FLOW/INPUT/TREE/ROOT.ERB 的 B1..B9 一一对应，
+#       改顺序必须两边同时改（每个 CALL IN_FLOW_USERCOM 消耗一条注入）。
 # 依赖：test_cli 可执行文件，按以下顺序解析
 #       $EMIERA_TEST_CLI / $ERA_TEST_CLI（直接指定文件）
 #       $ERA_BUILD_DIR/src/eraengine/test_cli（指定构建目录）
@@ -96,6 +99,11 @@ elif [ "$SELECTION" = "35" ]; then
 elif [ "$SELECTION" = "16" ]; then
     SCRIPT="16"
     FRAMES=0
+elif [ "$SELECTION" = "59" ]; then
+    # 输入分派组：9 条注入依次对应 ROOT.ERB 的 B1..B9
+    #   B1 左键 4000 / B2 右键 4000 / B3 中键+Ctrl / B4 中键
+    #   B5 中键+Shift / B6 左键+Shift / B7 键盘 151000 / B8 键盘 4000 / B9 背景 _
+    SCRIPT="59,b,b 2,b 3 ctrl,b 3,b 3 shift,b 1 shift,s 151000,s 4000,s _"
 elif [ "$SELECTION" = "22" ]; then
     # MAP 绘制复现组（eraTW DRAW_MAP 逐字符热路径）：无输入；
     # 帧预算放宽到 0（不限）保证 21 张图画完并出汇总。

@@ -151,6 +151,9 @@ class ConsoleBackend : public QAbstractListModel {
     Q_PROPERTY(bool acceptsIntegerButtons READ acceptsIntegerButtons NOTIFY waitingInputChanged)
     Q_PROPERTY(bool acceptsStringButtons READ acceptsStringButtons NOTIFY waitingInputChanged)
     Q_PROPERTY(bool waitingInput     READ waitingInput                         NOTIFY waitingInputChanged)
+    // 本次等待是否开了鼠标输入（INPUT/INPUTS 族第 2 实参）。
+    // QML 用它决定按钮是否接受右/中键 —— 没开鼠标输入时右中键不该选中按钮。
+    Q_PROPERTY(bool mouseInputEnabled READ mouseInputEnabled                   NOTIFY waitingInputChanged)
     // C# InputRequest.OneInput（ONEINPUT/ONEINPUTS/TONEINPUT/TONEINPUTS）：
     // 单字符即时提交 —— 收到第一个字符就结束等待，不需要回车。
     Q_PROPERTY(bool oneInput READ oneInput NOTIFY waitingInputChanged)
@@ -302,6 +305,7 @@ public:
     [[nodiscard]] bool acceptsIntegerButtons() const { return buttonValueAccepted(true); }
     [[nodiscard]] bool acceptsStringButtons() const { return buttonValueAccepted(false); }
     [[nodiscard]] bool waitingInput() const { return m_waitingInput; }
+    [[nodiscard]] bool mouseInputEnabled() const { return m_mouseInput; }
     [[nodiscard]] quint64 generation() const { return m_generation; }
     [[nodiscard]] quint64 clickableGeneration() const { return m_lastGeneration; }
     // 世代状态快照（D-Bus 调试用）：把 C# 的两个计数器与两个粘滞标志一次说清。
@@ -443,10 +447,13 @@ public:
     // DQPRINT 逐字动画靠它把整句动画在一行内完成。
     void notifyReuseLastLine(const QString& text);
     // ---- QML 调用 ----
-    // mouseButton：1=左 2=右 3=中（Qt MouseEvent.button）。只有本次等待开了
-    // 鼠标输入（见 notifyInputRequested）才会写进 RESULT:1 —— 对齐 C#
+    // mouseButton：1=左 2=右 3=中（Qt MouseEvent.button）。qtModifiers：同一次
+    // 事件的 Qt 修饰键（MouseEvent.modifiers），在 C++ 边界换算成 C#
+    // `Control.ModifierKeys` 的位。只有本次等待开了鼠标输入（见
+    // notifyInputRequested）才会写 RESULT:1 / RESULT:2 —— 对齐 C#
     // MainWindow.mainPicBox_MouseDown 的 IsWaintingInputWithMouse 分支。
-    Q_INVOKABLE void clickAt(int lineIndex, int segmentIndex, int mouseButton = 1);
+    Q_INVOKABLE void clickAt(int lineIndex, int segmentIndex, int mouseButton = 1,
+                             int qtModifiers = 0);
     // 按钮命中后的提交形态（clickAt 专用）：由**等待的输入类型**决定，
     // 不由按钮形态决定 —— 字符串型等待收到整数按钮时交十进制文本。
     void submitButton(const ConsoleSegment& button);
@@ -504,9 +511,12 @@ signals:
     void clickableGenerationChanged();
     void stageChanged();
     void inputRequested(const QString& kind);
-    // 一次**鼠标**点击命中了按钮：mouseButton 1=左 2=右 3=中。
-    // 引擎接它写 RESULT:1（C# GlobalStatic.Process.InputInteger(1, 1/2/3)）。
-    void mouseButtonClicked(int mouseButton);
+    // 一次**鼠标**点击命中了按钮：mouseButton 1=左 2=右 3=中；
+    // modifierBits 是 C# `Control.ModifierKeys` 的位（见 KeyMap::emuModifierBits）；
+    // buttonString 是这次点击会交付给脚本的按钮字符串（C# 的 SelectedString）。
+    // 引擎接它写 RESULT:1 / RESULT:2 / RESULTS:1（C# GlobalStatic.Process.
+    // InputInteger(1, 1/2/3) 与 MainWindow 的 RESULTS_ARRAY[1] = str）。
+    void mouseButtonClicked(int mouseButton, int modifierBits, const QString& buttonString);
     void waitingInputChanged();
     void mouseKeySubmitted(int type, int r1, int r2, int r3, int r4);
     void inputSubmitted(qint64 value);

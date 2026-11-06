@@ -68,6 +68,7 @@
 #include <QElapsedTimer>
 #include <unistd.h>   // STDIN_FILENO
 #include <QFile>
+#include <QRegularExpression>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QTcpServer>
@@ -721,8 +722,23 @@ int main(int argc, char* argv[]) {
             engine.provideMouseKey(1, 10, 10, 1, 0);
             return true;
         }
-        if (c == QLatin1String("b")) {
+        if (c == QLatin1String("b") || c.startsWith(QLatin1String("b "))
+            || c.startsWith(QLatin1String("b\t"))) {
             if (!console) return true;
+            // b [按键] [修饰键…]：按键 1=左 2=右 3=中（脚本侧编号；也接受
+            // Qt 的中键 4）；修饰键写 shift / ctrl / alt。缺省 = 左键无修饰。
+            int mouseButton = 1;
+            int mods = Qt::NoModifier;
+            const QStringList f = c.mid(1).split(QRegularExpression(QStringLiteral("\\s+")),
+                                                Qt::SkipEmptyParts);
+            if (!f.isEmpty()) mouseButton = f.value(0).toInt();
+            for (int i = 1; i < f.size(); ++i) {
+                const QString m = f.at(i).toLower();
+                if (m == QLatin1String("shift")) mods |= Qt::ShiftModifier;
+                else if (m == QLatin1String("ctrl") || m == QLatin1String("control"))
+                    mods |= Qt::ControlModifier;
+                else if (m == QLatin1String("alt")) mods |= Qt::AltModifier;
+            }
             const QVariantList blocks = console->screenBlocks();
             for (auto it = blocks.crbegin(); it != blocks.crend(); ++it) {
                 const QVariantMap block = it->toMap();
@@ -732,7 +748,7 @@ int main(int argc, char* argv[]) {
                 }
                 const int line = block.value(QStringLiteral("lineIndex")).toInt();
                 const int segment = block.value(QStringLiteral("segmentIndex")).toInt();
-                console->clickAt(line, segment, 1);
+                console->clickAt(line, segment, mouseButton, mods);
                 return true;
             }
             return true;

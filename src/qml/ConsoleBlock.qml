@@ -492,7 +492,14 @@ Item {
         // Only buttons and titled nonbutton spans need hover tracking.
         hoverEnabled: block.clickable || block.tooltipText !== ""
         enabled: hoverEnabled
-        acceptedButtons: block.clickable ? Qt.LeftButton : Qt.NoButton
+        // 只有「按钮」且本次等待开了鼠标输入时才接受右/中键：
+        // C# 的 IsWaintingInputWithMouse 分支就是右/中键进 RESULT:1 的前提。
+        // 左键始终接受（普通 INPUT 的按钮点击）。
+        acceptedButtons: block.clickable
+                         ? (block.backend && block.backend.mouseInputEnabled
+                            ? Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                            : Qt.LeftButton)
+                         : Qt.NoButton
         // Qt 文档（MouseArea::preventStealing）：MouseArea 位于 Flickable
         // （历史视图本身是 ListView）内部时，父项一旦识别出拖动手势就会把
         // 鼠标事件夺走，本区域收到 canceled 而不是 clicked。按钮按下即提交
@@ -504,10 +511,12 @@ Item {
         // 此时 MouseArea 不会再发 clicked，导致有效的按下被丢弃。
         onPressed: event => {
             if (block.backend && block.clickable && block.blockData)
-                // 第三个实参 = 按键号（Qt: 1=左 2=右 3=中，与 C# MouseButtons
-                // 的 1/2/3 顺序一致）。等待开了鼠标输入时 C++ 会写进 RESULT:1。
+                // 第三个实参 = Qt 的按键号（左 1 / 右 2 / 中 **4**），C++ 在
+                // key_map.h 换算成脚本侧 RESULT:1 的 1/2/3；第四个实参是同一次
+                // 事件的 Qt 修饰键，换算成 C# Control.ModifierKeys 的位后写
+                // RESULT:2（FL3.8 的 GETBIT(RESULT:2, 17) 判 Ctrl）。
                 block.backend.clickAt(block.blockData.lineIndex, block.blockData.segmentIndex,
-                                      mouse.button);
+                                      mouse.button, mouse.modifiers);
         }
         // 按钮的 Title（C# ButtonString.Title）——以前挂在原生 Button 上，
         // 去掉按钮样式后改挂在命中区上，行为不变。

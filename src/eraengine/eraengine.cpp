@@ -543,10 +543,15 @@ EraEngine::EraEngine(QObject *parent)
 		});
 		// ---- 显示层：执行引擎输出 -> ConsoleBackend ----
 		// C# GlobalStatic.Process.InputInteger(1, 1/2/3)：等待开了鼠标输入时，
-		// 点击命中按钮要把按键号先写进 RESULT:1（FL3.8 `MOUSE_BTN = RESULT:1`）。
+		// 点击命中按钮要把按键号写进 RESULT:1、修饰位写进 RESULT:2、按钮字符串
+		// 写进 RESULTS:1（FL3.8 `MOUSE_BTN = RESULT:1` / `GETBIT(RESULT:2, 17)`
+		// 的分支全靠这三个变量；少写一个，对应的分支就永远不成立）。
 		connect(&m_console, &ConsoleBackend::mouseButtonClicked, this,
-				[this](int mouseButton) {
+				[this](int mouseButton, int modifierBits, const QString& buttonString) {
 			m_variableStorage.setResult(1, mouseButton);
+			m_variableStorage.setResult(2, modifierBits);
+			m_variableStorage.setGlobalStr1D(QStringLiteral("RESULTS"), 1, buttonString,
+			                                 eravar::kGlobalScope);
 		});
 		connect(&m_executionEngine, &ExecutionEngine::consolePrint, this,
 				[this](const QString& text, bool newline) {

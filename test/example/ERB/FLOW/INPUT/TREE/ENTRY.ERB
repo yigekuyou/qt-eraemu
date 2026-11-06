@@ -1,0 +1,45 @@
+;=============================================================
+; 组59 入口 —— 抽象自 FL3.8 `@FL_USERCOM`（TRAIN/USERCOM_INPUT.ERB）
+;
+; 形状（逐句对应，命名中性化）：
+;   PRINTBUTTON  …… 原脚本这里是一整屏按钮，本组只留一个，值由测试给
+;   INPUTS , 1   …… 第 2 实参 = 允许鼠标；引擎必须写出 RESULT:1/2、RESULTS:1
+;   VARI MOUSE_BTN = RESULT:1
+;                   …… FL3.8 在每个输入函数开头把键号复制到私有变量
+;   ISNUMERIC(RESULTS) / RESULTS == "_"
+;                   …… 三条归一化分支：数字按钮 / 背景（_）/ 非按钮
+;   CALL IN_DISPATCH(RESULT:0, RESULT:1, RESULT:2, RESULTS)
+;                   …… 原脚本是同一函数里的长 IF 链；抽出成函数只为能直接喂值
+;
+; 注意 `RESULT = TOINT(RESULTS)` 是**只写 RESULT:0**：
+; 它不能把 RESULT:1 / RESULT:2 冲掉 —— 否则后面的鼠标分支立刻失去依据。
+;=============================================================
+@IN_FLOW_USERCOM
+#DIM FIRST_LINE
+VARI MOUSE_BTN
+
+PRINTBUTTON "[点击] 抽象按钮", IN_DEMO_VALUE
+INPUTS , 1
+
+; 引擎在「等待开了鼠标输入 + 点击命中按钮」时写的五个槽
+; （RESULTS:1 是按钮字符串；本组把它一起留痕，方便断言它在点击后非空）
+MOUSE_BTN = RESULT:1
+IN_MOUSE_BTN = MOUSE_BTN
+; 字符串右值必须用 '=（裸单词右值会被当字面量，这里要的是变量内容）
+IN_RAW_RESULTS '= RESULTS
+IN_RAW_RESULTS1 '= RESULTS:1
+
+IF ISNUMERIC(RESULTS)
+	RESULT = TOINT(RESULTS)
+	CLEARLINE 1
+ELSEIF RESULTS == "_"
+	; 点在窗口背景上（FL3.8 的「ウィンドウのボタン以外」）
+	RESULT = -1
+	CLEARLINE 1
+ELSE
+	; 非按钮文本
+	RESULT = -1
+ENDIF
+
+CALL IN_DISPATCH(RESULT:0, RESULT:1, RESULT:2, RESULTS)
+RETURN RESULT

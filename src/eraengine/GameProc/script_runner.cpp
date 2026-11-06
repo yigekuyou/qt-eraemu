@@ -29,6 +29,7 @@
 #include "ast/ast_builder.h"
 #include <QDebug>
 #include <QElapsedTimer>
+#include <QHash>
 #include <bit>
 #include "system_variables.h"
 
@@ -86,7 +87,49 @@ bool hasStringDefault(const UserParamDecl& p) {
     return p.hasDefault && p.type == OperandType::Str;
 }
 
+// TRY 缺目标在 C# 中静默跳过；这里保留可定位的有限观测，避免 O(n^2)
+// 初始化循环淹没日志。计数器是进程级的，因此多个 ScriptRunner 也共享 30 行上限。
+struct TryFailureDiagnostics {
+    QHash<QString, bool> reportedKeys;
+    qint64 attempts = 0;
+    int detailLines = 0;
+    bool summaryReported = false;
+};
+
+TryFailureDiagnostics& tryFailureDiagnostics() {
+    static TryFailureDiagnostics diagnostics;
+    return diagnostics;
+}
+
+void flushTryFailureSummary() {
+    auto& diagnostics = tryFailureDiagnostics();
+    if (diagnostics.attempts == 0 || diagnostics.summaryReported) return;
+    diagnostics.summaryReported = true;
+    qWarning().noquote() << QStringLiteral("[TRYC] 缺目标告警汇总：共 %1 次、%2 个不同目标")
+                                .arg(diagnostics.attempts)
+                                .arg(diagnostics.reportedKeys.size());
+}
+
+bool reportTryFailureOnce(const QString& key, const QString& label,
+                          const QString& source, bool entersCatch) {
+    auto& diagnostics = tryFailureDiagnostics();
+    ++diagnostics.attempts;
+    if (diagnostics.reportedKeys.contains(key)) return false;
+    diagnostics.reportedKeys.insert(key, true);
+    // Keep one slot for the aggregate line, so the process-wide cap is 30.
+    if (diagnostics.detailLines >= 29) return false;
+    ++diagnostics.detailLines;
+    qWarning().noquote() << (entersCatch ? QStringLiteral("[TRYC] 目标不存在，进入 CATCH：")
+                                         : QStringLiteral("[TRYC] 目标不存在，跳过："))
+                         << label << QStringLiteral("（") << source << QStringLiteral("）");
+    return true;
+}
+
 } // namespace
+
+ScriptRunner::~ScriptRunner() {
+    flushTryFailureSummary();
+}
 
 ScriptRunner::ScriptRunner(EraParseTable* table,
                            ExecutionEngine* engine,
@@ -153,6 +196,7 @@ void ScriptRunner::onContinueExecution() {
         }
     }
     m_running = false;
+    if (!m_state->isRunning()) flushTryFailureSummary();
 }
 
 // 求值器统一入口：注入的优先，否则惰性创建 fallback（只服务未接线的裸测环境）
@@ -2311,13 +2355,11 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
         const QString source = current
             ? current->position.toString()
             : QStringLiteral("%1:%2").arg(sc).arg(m_table->currentLine() + 1);
+        const QString key = sc.toUpper() + QLatin1Char('\x1f') + label.toUpper();
+        reportTryFailureOnce(key, label, source, catchLine >= 0);
         if (catchLine >= 0) {
-            qWarning().noquote() << "[TRYC] 目标不存在，进入 CATCH：" << label
-                                 << "（" << source << "）";
             m_table->setPosition(sc, catchLine + 1, false);
         } else {
-            qWarning().noquote() << "[TRYC] 目标不存在，跳过：" << label
-                                 << "（" << source << "）";
             m_table->advance();
         }
         return ExecState::Continue;

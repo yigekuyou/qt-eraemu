@@ -1217,12 +1217,28 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
             || upper.startsWith(QLatin1String("EMUERA."))
             || upper.startsWith(QLatin1String("EMUERA_"));
     };
+    // 命令把实参当「资源名/自由文本」用时，裸词是**字面量**而不是变量：
+    // 引擎侧对裸词就是按原文取（PRINT_IMG 见 execution_engine.cpp:1185-1199，
+    // SETBGIMAGE 族见 1133-1171 的 argText 回退）。静态诊断要是把这些裸词判成
+    // 「未声明变量」，行会在加载期失效 —— 引擎明明能跑，诊断却把行杀掉，
+    // 自相矛盾，而且外部游戏里 `SETBGIMAGE bg_room.png` 这种写法会整段失灵。
+    // C# 树里没有 SETBGIMAGE 族（移植侧扩展）；PRINT_IMG 在 C# 会报
+    // 「标识符未定义」，我们是**有意**改成按字面量的（同上注释），
+    // 所以这里必须与引擎口径一致，而不是与 C# 一致。
+    const auto isFreeTextArgCommand = [](const QString& cmd) {
+        const QString upper = cmd.toUpper();
+        return upper == QLatin1String("PRINT_IMG")
+            || upper == QLatin1String("SETBGIMAGE")
+            || upper == QLatin1String("REMOVEBGIMAGE")
+            || upper == QLatin1String("CLEARBGIMAGE");
+    };
     const auto reportUnknownIdentifiers = [&](LogicalLine& line,
                                                const QSet<QString>* paramNames) {
         QSet<QString> reportedOnLine;
         // 只有脚本级构建（BuiltScript）带有稳定的 lineIndex；直接手工构造
         // LogicalLine 的 C++ 单测属于 AST/运行期夹具，不代表 ERB 加载语义。
         if (!ctx.strictLoadDiagnostics || line.kind != LineKind::Instruction || line.lineIndex < 0) return;
+        if (isFreeTextArgCommand(line.functionName)) return;
         const bool rawTextArgs = line.argument.kind == ArgKind::Raw
                               && line.assignOperator.isEmpty();
         if (rawTextArgs) return;

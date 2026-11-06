@@ -61,6 +61,7 @@ public:
                  ProcessState* state,
                  VariableStorage* storage,
                  QObject* parent = nullptr);
+    ~ScriptRunner() override;
 
     // 供测试/无事件循环场景：直接同步跑到挂起或结束。
     ExecState runToCompletion();

@@ -1,6 +1,6 @@
 # name	kind	mode	snippet	note	input	expected
 ABS	func	call	CVTMP = ABS(-5)			int:5
-ALLSAMES	func	call	CVTMP = ALLSAMES(1, 1, 1)		
+ALLSAMES	func	call	CVTMP = ALLSAMES(1, 1, 1)	functions/ALLSAMES.md#语义		int:1
 ARRAYMSORT	func	call	FLAG:0 = 30\nFLAG:1 = 10\nFLAG:2 = 20\nSTR:0 '= "张三"\nSTR:1 '= "李四"\nSTR:2 '= "王五"\nCVTMP = ARRAYMSORT(FLAG, STR)
 ARRAYMSORTEX	func	skip		C#参考未启用，C++也未登记；当前不可执行
 BARSTR	func	call	CVTMP_S '= BARSTR(50, 100, 10)	functions/BARSTR.md#用法		str:[*****.....]
@@ -22,7 +22,7 @@ CHKGLOBALDATA	func	skip		接口仅供内部快照流程；不作为文档冒烟�
 CHKVARDATA	func	skip		接口仅供内部快照流程；不作为文档冒烟主动执行
 CLIENTHEIGHT	func	call	CVTMP = CLIENTHEIGHT()		
 CLIENTWIDTH	func	call	CVTMP = CLIENTWIDTH()		
-CMATCH	func	call	ADDCHARA 0\nCVTMP = CMATCH(CFLAG, 0)		
+CMATCH	func	call	ADDCHARA 0\nCFLAG:0 = 5\nCVTMP = CMATCH(CFLAG, 5, 0, 1)	functions/CMATCH.md#语义		int:1
 COLOR_FROMNAME	func	call	CVTMP = COLOR_FROMNAME("Red")		
 COLOR_FROMRGB	func	call	CVTMP = COLOR_FROMRGB(255, 0, 0)		
 CONVERT	func	call	CVTMP_S '= CONVERT(100, 16)			str:64
@@ -75,16 +75,16 @@ ENUMVARBEGINSWITH	func	call	CVTMP = ENUMVARBEGINSWITH("a", 1)
 ENUMVARENDSWITH	func	call	CVTMP = ENUMVARENDSWITH("a", 1)		
 ENUMVARWITH	func	call	CVTMP = ENUMVARWITH("a", 1)		
 ERDNAME	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-ESCAPE	func	call	CVTMP_S '= ESCAPE("a.b(c)")
+ESCAPE	func	call	CVTMP_S '= ESCAPE("a.b(c)")	functions/ESCAPE.md#语义		str:a\.b\(c\)
 EXISTCSV	func	call	CVTMP = EXISTCSV(0)		
 EXISTFILE	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
 EXISTMETH	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
 EXISTVAR	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
 EXPONENT	func	call	CVTMP = EXPONENT(5)	functions/EXPONENT.md#用法		int:148
 FINDCHARA	func	call	ADDCHARA 0\nCVTMP = FINDCHARA(NO, 0)		
-FINDELEMENT	func	call	FLAG:0 = 5\nFLAG:1 = 7\nCVTMP = FINDELEMENT(FLAG, 7, 0, 2)		
+FINDELEMENT	func	call	FLAG:0 = 5\nFLAG:1 = 7\nCVTMP = FINDELEMENT(FLAG, 7, 0, 2)	functions/FINDELEMENT.md#语义		int:1
 FINDLASTCHARA	func	call	ADDCHARA 0\nCVTMP = FINDLASTCHARA(NO, 0)		
-FINDLASTELEMENT	func	call	FLAG:0 = 5\nFLAG:1 = 7\nCVTMP = FINDLASTELEMENT(FLAG, 5, 0, 2)		
+FINDLASTELEMENT	func	call	FLAG:0 = 5\nFLAG:1 = 7\nCVTMP = FINDLASTELEMENT(FLAG, 5, 0, 2)	functions/FINDLASTELEMENT.md#语义		int:0
 FIND_CHARADATA	func	call	CVTMP = FIND_CHARADATA()		
 FIND_VARDATA	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
 FLOWINPUTS	func	call	CVTMP = FLOWINPUTS(1, "a")		
@@ -113,7 +113,7 @@ GETLINESTR	func	call	CVTMP_S '= GETLINESTR("─")
 GETMETH	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
 GETMETHS	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
 GETMILLISECOND	func	call	CVTMP = GETMILLISECOND()		
-GETNUM	func	call	CVTMP = GETNUM(ABL, "技巧")		
+GETNUM	func	call	CVTMP = GETNUM(ABL, "技巧")	functions/GETNUM.md#语义		int:2
 GETNUMB	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
 GETPALAMLV	func	call	PALAMLV:1 = 1000\nPALAMLV:2 = 2000\nCVTMP = GETPALAMLV(1500, 2)		
 GETSECOND	func	call	CVTMP = GETSECOND()		
@@ -130,7 +130,7 @@ GGETFONTSTYLE	func	skip		C++ 当前未实现或签名校验不完整；留给对
 GHEIGHT	func	call	CVTMP = GCREATE(402, 300, 200)\nCVTMP = GHEIGHT(402)		
 GLOAD	func	call	CVTMP = GLOAD(1, 1)		
 GROTATE	func	skip		C# 参考注册与实现已注释停用；替代为 GDRAWGWITHROTATE
-GROUPMATCH	func	call	CVTMP = GROUPMATCH(2, 1, 2, 3)		
+GROUPMATCH	func	call	CVTMP = GROUPMATCH(2, 1, 2, 3)	functions/GROUPMATCH.md#语义		int:1
 GSAVE	func	call	CVTMP = GSAVE(1, 1)		
 GSETBRUSH	func	call	CVTMP = GCREATE(403, 64, 64)\nCVTMP = GSETBRUSH(403, 4278190335)		
 GSETCOLOR	func	call	CVTMP = GCREATE(404, 8, 8)\nCVTMP = GSETCOLOR(404, 4294901760, 0, 0)		
@@ -139,16 +139,16 @@ GSETPEN	func	call	CVTMP = GCREATE(406, 64, 64)\nCVTMP = GSETPEN(406, 4294901760,
 GWIDTH	func	call	CVTMP = GCREATE(407, 300, 200)\nCVTMP = GWIDTH(407)		
 HOTKEY_STATE	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
 HOTKEY_STATE_INIT	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-HTML_ESCAPE	func	call	CVTMP_S '= HTML_ESCAPE("<a&b>")
+HTML_ESCAPE	func	call	CVTMP_S '= HTML_ESCAPE("<a&b>")	functions/HTML_ESCAPE.md#语义		str:&lt;a&amp;b&gt;
 HTML_GETPRINTEDSTR	func	call	PRINTL 冒烟：HTML_GETPRINTEDSTR 取已显示行\nCVTMP_S '= HTML_GETPRINTEDSTR(0)
 HTML_POPPRINTINGSTR	func	call	PRINTS "AB"\nCVTMP_S '= HTML_POPPRINTINGSTR()
 HTML_STRINGLEN	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
 HTML_STRINGLINES	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
 HTML_SUBSTRING	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-HTML_TOPLAINTEXT	func	call	CVTMP_S '= HTML_TOPLAINTEXT("<b>纯文本</b>")
+HTML_TOPLAINTEXT	func	call	CVTMP_S '= HTML_TOPLAINTEXT("<b>纯文本</b>")	functions/HTML_TOPLAINTEXT.md#语义		str:纯文本
 INRANGE	func	call	CVTMP = INRANGE(5, 1, 10)	functions/INRANGE.md#用法		int:1
-INRANGEARRAY	func	call	LOCAL:0 = 10\nLOCAL:1 = 15\nLOCAL:2 = 20\nCVTMP = INRANGEARRAY(LOCAL, 10, 20, 0, 3)		
-INRANGECARRAY	func	call	ADDCHARA 0\nCVTMP = INRANGECARRAY(CFLAG, 0, 100)		
+INRANGEARRAY	func	call	FLAG:0 = 10\nFLAG:1 = 15\nFLAG:2 = 20\nCVTMP = INRANGEARRAY(FLAG, 10, 20, 0, 3)	functions/INRANGEARRAY.md#语义		int:2
+INRANGECARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 50\nCVTMP = INRANGECARRAY(CFLAG:0, 0, 100, 0, 1)	functions/INRANGECARRAY.md#语义		int:1
 ISACTIVE	func	call	CVTMP = ISACTIVE()		
 ISDEFINED	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
 ISNUMERIC	func	call	CVTMP = ISNUMERIC("123")	functions/ISNUMERIC.md#语义		int:1
@@ -170,21 +170,21 @@ MAP_REMOVE	func	call	CVTMP = MAP_CREATE("smoke_remove")\nCVTMP = MAP_SET("smoke_
 MAP_SET	func	call	CVTMP = MAP_CREATE("smoke_set")\nCVTMP = MAP_SET("smoke_set", "Alice", "100")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；键不存在则新建、存在则覆盖，成功 1（map 不存在 -1，不会自动建）	
 MAP_SIZE	func	call	CVTMP = MAP_CREATE("smoke_size")\nCVTMP = MAP_SET("smoke_size", "Alice", "100")\nCVTMP = MAP_SIZE("smoke_size")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_SIZE 返回键值对个数（空 map 0 / map 不存在 -1）	
 MAP_TOXML	func	call	CVTMP = MAP_CREATE("smoke_toxml")\nCVTMP = MAP_SET("smoke_toxml", "药水", "50")\nCVTMP_S '= MAP_TOXML("smoke_toxml")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_TOXML 返回 str ⇒ 用 CVTMP_S（格式 <map><p><k>键</k><v>值</v></p></map>，键值不做 XML 转义）
-MATCH	func	call	LOCAL:0 = 7\nLOCAL:1 = 7\nCVTMP = MATCH(LOCAL, 7, 0, 4)		
+MATCH	func	call	FLAG:0 = 7\nFLAG:1 = 7\nCVTMP = MATCH(FLAG, 7, 0, 2)	functions/MATCH.md#语义		int:2
 MAX	func	call	CVTMP = MAX(3, 1, 4, 1, 5)			int:5
-MAXARRAY	func	call	LOCAL:0 = 3\nLOCAL:1 = 9\nLOCAL:2 = 5\nCVTMP = MAXARRAY(LOCAL, 0, 3)		
-MAXCARRAY	func	call	ADDCHARA 0\nCVTMP = MAXCARRAY(CFLAG)		
+MAXARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 9\nFLAG:2 = 5\nCVTMP = MAXARRAY(FLAG, 0, 3)	functions/MAXARRAY.md#语义		int:9
+MAXCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 9\nCVTMP = MAXCARRAY(CFLAG:0, 0, 1)	functions/MAXCARRAY.md#语义		int:9
 MESSKIP	func	call	CVTMP = MESSKIP()		
 MIN	func	call	CVTMP = MIN(3, 1, 4, 1, 5)			int:1
-MINARRAY	func	call	LOCAL:0 = 3\nLOCAL:1 = 9\nLOCAL:2 = 5\nCVTMP = MINARRAY(LOCAL, 0, 3)		
-MINCARRAY	func	call	ADDCHARA 0\nCVTMP = MINCARRAY(CFLAG)		
-MONEYSTR	func	call	CVTMP_S '= MONEYSTR(10000)
+MINARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 9\nFLAG:2 = 5\nCVTMP = MINARRAY(FLAG, 0, 3)	functions/MINARRAY.md#语义		int:3
+MINCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 9\nCFLAG:1 = 3\nCVTMP = MINCARRAY(CFLAG, 0, 1)	functions/MINCARRAY.md#语义		int:9
+MONEYSTR	func	call	CVTMP_S '= MONEYSTR(10000)	functions/MONEYSTR.md#语义：金钱单位受运行时配置影响		
 MOUSEB	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
 MOUSESKIP	func	call	CVTMP = MOUSESKIP()		
 MOUSEX	func	call	CVTMP = MOUSEX()		
 MOUSEY	func	call	CVTMP = MOUSEY()		
 MOVETEXTBOX	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-NOSAMES	func	call	CVTMP = NOSAMES(1, 2, 3)		
+NOSAMES	func	call	CVTMP = NOSAMES(1, 2, 3)	functions/NOSAMES.md#语义		int:1
 POWER	cmd	call	POWER CVTMP, 2, 10
 PRINTCLENGTH	func	call	CVTMP = PRINTCLENGTH()		
 PRINTCPERLINE	cmd	call	PRINTCPERLINE CVTMP
@@ -214,13 +214,13 @@ STRCOUNT	func	call	CVTMP = STRCOUNT("banana", "a")	functions/STRCOUNT.md#用法	
 STRFIND	func	call	CVTMP = STRFIND("abcabc", "abc", 1)	functions/STRFIND.md#用法		int:3
 STRFINDU	func	call	CVTMP = STRFINDU("あいう", "い")	functions/STRFINDU.md#用法		int:1
 STRFORM	func	call	CVTMP_S '= STRFORM("{1 + 2}")
-STRJOIN	func	skip		依赖局部字符串数组状态；组35当前数组声明不能保证该函数绑定到的数组值，待补可控数组场景
+STRJOIN	func	call	STR:0 '= "a"\nSTR:1 '= "b"\nSTR:2 '= "c"\nCVTMP_S '= STRJOIN(STR, "-", 0, 3)	functions/STRJOIN.md#语义		str:a-b-c
 STRLENS	func	call	CVTMP = STRLENS("AB漢字")	functions/STRLENS.md#用法		int:6
 STRLENSU	func	call	CVTMP = STRLENSU("AB漢字")		
 SUBSTRING	func	call	CVTMP_S '= SUBSTRING("ABCDEF", 1, 3)	functions/SUBSTRING.md#语义		str:BCD
 SUBSTRINGU	func	call	CVTMP_S '= SUBSTRINGU("ABCDEF", 2, 2)	functions/SUBSTRINGU.md#用法		str:CD
-SUMARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 5\nFLAG:2 = 7\nCVTMP = SUMARRAY(FLAG, 0, 3)		
-SUMCARRAY	func	call	ADDCHARA 0\nCVTMP = SUMCARRAY(CFLAG:0)		
+SUMARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 5\nFLAG:2 = 7\nCVTMP = SUMARRAY(FLAG, 0, 3)	functions/SUMARRAY.md#语义		int:15
+SUMCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 3\nCVTMP = SUMCARRAY(CFLAG:0, 0, 1)	functions/SUMCARRAY.md#语义		int:3
 TOFULL	func	skip		依赖 Config.Language 区域设置；跨区域环境的宽字符映射不可固定断言
 TOHALF	func	skip		依赖 Config.Language 区域设置；跨区域环境的窄字符映射不可固定断言
 TOINT	func	call	CVTMP = TOINT("42")	functions/TOINT.md#用法		int:42

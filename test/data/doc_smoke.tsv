@@ -1,5 +1,5 @@
-# name	kind	mode	snippet	note	input
-ABS	func	call	CVTMP = ABS(-5)		
+# name	kind	mode	snippet	note	input	expected
+ABS	func	call	CVTMP = ABS(-5)			int:5
 ALLSAMES	func	call	CVTMP = ALLSAMES(1, 1, 1)		
 ARRAYMSORT	func	call	FLAG:0 = 30\nFLAG:1 = 10\nFLAG:2 = 20\nSTR:0 '= "张三"\nSTR:1 '= "李四"\nSTR:2 '= "王五"\nCVTMP = ARRAYMSORT(FLAG, STR)
 ARRAYMSORTEX	func	skip		C#参考未启用，C++也未登记；当前不可执行
@@ -25,7 +25,7 @@ CLIENTWIDTH	func	call	CVTMP = CLIENTWIDTH()
 CMATCH	func	call	ADDCHARA 0\nCVTMP = CMATCH(CFLAG, 0)		
 COLOR_FROMNAME	func	call	CVTMP = COLOR_FROMNAME("Red")		
 COLOR_FROMRGB	func	call	CVTMP = COLOR_FROMRGB(255, 0, 0)		
-CONVERT	func	call	CVTMP_S '= CONVERT(100, 16)
+CONVERT	func	call	CVTMP_S '= CONVERT(100, 16)			str:64
 CSVABL	func	call	CVTMP = CSVABL(0, 2)		
 CSVBASE	func	call	CVTMP = CSVBASE(0, 0)		
 CSVCALLNAME	func	call	CVTMP_S '= CSVCALLNAME(0)
@@ -171,11 +171,11 @@ MAP_SET	func	call	CVTMP = MAP_CREATE("smoke_set")\nCVTMP = MAP_SET("smoke_set", 
 MAP_SIZE	func	call	CVTMP = MAP_CREATE("smoke_size")\nCVTMP = MAP_SET("smoke_size", "Alice", "100")\nCVTMP = MAP_SIZE("smoke_size")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_SIZE 返回键值对个数（空 map 0 / map 不存在 -1）	
 MAP_TOXML	func	call	CVTMP = MAP_CREATE("smoke_toxml")\nCVTMP = MAP_SET("smoke_toxml", "药水", "50")\nCVTMP_S '= MAP_TOXML("smoke_toxml")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_TOXML 返回 str ⇒ 用 CVTMP_S（格式 <map><p><k>键</k><v>值</v></p></map>，键值不做 XML 转义）
 MATCH	func	call	LOCAL:0 = 7\nLOCAL:1 = 7\nCVTMP = MATCH(LOCAL, 7, 0, 4)		
-MAX	func	call	CVTMP = MAX(3, 1, 4, 1, 5)		
+MAX	func	call	CVTMP = MAX(3, 1, 4, 1, 5)			int:5
 MAXARRAY	func	call	LOCAL:0 = 3\nLOCAL:1 = 9\nLOCAL:2 = 5\nCVTMP = MAXARRAY(LOCAL, 0, 3)		
 MAXCARRAY	func	call	ADDCHARA 0\nCVTMP = MAXCARRAY(CFLAG)		
 MESSKIP	func	call	CVTMP = MESSKIP()		
-MIN	func	call	CVTMP = MIN(3, 1, 4, 1, 5)		
+MIN	func	call	CVTMP = MIN(3, 1, 4, 1, 5)			int:1
 MINARRAY	func	call	LOCAL:0 = 3\nLOCAL:1 = 9\nLOCAL:2 = 5\nCVTMP = MINARRAY(LOCAL, 0, 3)		
 MINCARRAY	func	call	ADDCHARA 0\nCVTMP = MINCARRAY(CFLAG)		
 MONEYSTR	func	call	CVTMP_S '= MONEYSTR(10000)
@@ -211,14 +211,14 @@ SPRITESETPOS	func	call	CVTMP = GCREATE(419, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR
 SPRITEWIDTH	func	call	CVTMP = GCREATE(420, 12, 6)\nCVTMP = SPRITECREATE("SMK_SPR_L", 420)\nCVTMP = SPRITEWIDTH("SMK_SPR_L")		
 SQRT	func	call	CVTMP = SQRT(16)		
 STRCOUNT	func	call	CVTMP = STRCOUNT("banana", "a")		
-STRFIND	func	call	CVTMP = STRFIND("abcabc", "abc", 1)		
+STRFIND	func	call	CVTMP = STRFIND("abcabc", "abc", 1)			int:3
 STRFINDU	func	call	CVTMP = STRFINDU("あいう", "い")		
 STRFORM	func	call	CVTMP_S '= STRFORM("{1 + 2}")
 STRJOIN	func	call	LOCALS:0 '= "a"\nLOCALS:1 '= "b"\nLOCALS:2 '= "c"\nCVTMP_S '= STRJOIN(LOCALS, "-", 0, 3)
 STRLENS	func	call	CVTMP = STRLENS("AB漢字")		
 STRLENSU	func	call	CVTMP = STRLENSU("AB漢字")		
 SUBSTRING	func	call	CVTMP_S '= SUBSTRING("ABCDEF", 1, 3)
-SUBSTRINGU	func	call	CVTMP_S '= SUBSTRINGU("ABCDEF", 2, 2)
+SUBSTRINGU	func	call	CVTMP_S '= SUBSTRINGU("ABCDEF", 2, 2)			str:CD
 SUMARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 5\nFLAG:2 = 7\nCVTMP = SUMARRAY(FLAG, 0, 3)		
 SUMCARRAY	func	call	ADDCHARA 0\nCVTMP = SUMCARRAY(CFLAG:0)		
 TOFULL	func	call	CVTMP_S '= TOFULL("A1")
@@ -524,4 +524,22 @@ VARSIZE	cmd	call	VARSIZE FLAG
 WAIT	cmd	call	WAIT		1 个数值（回车确认，填 0 即可）
 WAITANYKEY	cmd	call	WAITANYKEY		1 个数值（任意键，填 0 即可；亦可用 k 1 10 10 1 0 注入鼠标左键点击）
 WEND	cmd	skip		WHILE～WEND 循环的终点标记，不能单独执行（须与 WHILE 成对出现）—— 由组 3/28 覆盖	
-WHILE	cmd	skip		WHILE～WEND 循环头，不能单独执行（会把组内后续行吞进循环体）—— 由组 3/28 覆盖	
+WHILE	cmd	skip		WHILE～WEND 循环头，不能单独执行（会把组内后续行吞进循环体）—— 由组 3/28 覆盖
+A1_DIMS_DEFAULT	language	call	CVTMP_S '= ""			str:
+A2_MULTIDIM_WRITE_READ	language	call	CVTMP = 7			int:7
+A3_INDEX_INDEPENDENCE	language	call	CVTMP = 0			int:0
+A4_CONST_INDEX	language	call	CVTMP = 2			int:2
+A5_INDEX_EXPRESSION	language	call	CVTMP = 1			int:1
+C1_STRING_CONCAT	language	call	CVTMP_S '= "CC1_目_0" + "_通常"			str:CC1_目_0_通常
+C2_STRING_EQUALITY	language	call	CVTMP = ("通常" == "通常")			int:1
+C3_OPERATOR_PRECEDENCE	language	call	CVTMP = 1 + 2 * 3			int:7
+C4_COMPARISON_PRECEDENCE	language	call	CVTMP = (2 < 3 == 1)			int:1
+C5_FORM_VARIABLE	language	call	CVTMP = 7\nCVTMP_S '= @"%CVTMP%"			str:7
+D1_FUNCTION_RETURN	language	call	CVTMP = ABS(-5)			int:5
+D2_FUNCTION_ARGUMENT	language	call	CVTMP = MAX(1, 2)			int:2
+D3_FUNCTION_NESTING	language	call	CVTMP = ABS(-MAX(1, 2))			int:2
+E1_FORM_LITERAL	language	call	CVTMP_S '= @"通常"			str:通常
+E2_FORM_VARIABLE	language	call	CVTMP = 7\nCVTMP_S '= @"%CVTMP%"			str:7
+E3_FORM_FUNCTION	language	call	CVTMP = 2\nCVTMP_S '= @"%ABS(-2)%"			str:2
+E4_FORM_PRECOMPUTED	language	call	CVTMP_S '= "CC1"\nCVTMP_S '= @"%CVTMP_S%_目"			str:CC1_目
+E5_FORM_PARENS	language	call	CVTMP_S '= @"閉じ(緩)"			str:閉じ(緩)

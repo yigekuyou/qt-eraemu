@@ -1,4 +1,4 @@
-# name	kind	mode	snippet	note	input
+# name	kind	mode	snippet	note	input	expected
 ABS	func	call	CVTMP = ABS(1)
 ALLSAMES	func	call	CVTMP = ALLSAMES(1, 1, 1)
 ARRAYMSORT	func	call	CVTMP = ARRAYMSORT(1, 1, 1, 1)
@@ -525,3 +525,18 @@ WAIT	cmd	skip		需要交互输入
 WAITANYKEY	cmd	skip		文档未给出可合成的调用
 WEND	cmd	skip		可能陷入无限循环
 WHILE	cmd	skip		可能陷入无限循环
+CSV文件	language	skip		文档未给出可合成的调用
+CSharp绘制机制	language	skip		文档未给出可合成的调用
+CSharp默认配置	language	skip		文档未给出可合成的调用
+ERB结构与函数	language	skip		文档未给出可合成的调用
+HTML显示	language	skip		文档未给出可合成的调用
+兼容性与版本	language	skip		文档未给出可合成的调用
+内置流程	language	skip		文档未给出可合成的调用
+变量	language	skip		文档未给出可合成的调用
+表达式	language	skip		文档未给出可合成的调用
+表达式解析边界	language	skip		文档未给出可合成的调用
+语句与复合语句	language	skip		文档未给出可合成的调用
+调试与错误	language	skip		文档未给出可合成的调用
+运算符	language	skip		文档未给出可合成的调用
+配置文件	language	skip		文档未给出可合成的调用
+预处理与定义	language	skip		文档未给出可合成的调用

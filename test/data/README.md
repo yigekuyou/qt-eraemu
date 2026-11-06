@@ -127,6 +127,10 @@
 | `TINPUTAWAIT` | 无此命令，来自「TINPUT 与 AWAIT 的挙動変更」一句 |
 | `TOOLTIP_EXTENSION` | 无此命令，是 EM 文档站的参考页名 |
 
+### doc_smoke.tsv 语义期望列
+
+清单列为 `name/kind/mode/snippet/note/input/expected`；旧六列行按空 `expected` 兼容，仍表示仅调用。`kind=language` 从 `language/*.md` 引用语言文档。生成器为每个 language 条目写稳定标记、来源注释及期望对应的 `ASSERT_EQ`/`ASSERT_SEQ`；checker 核对语言条目集合、状态、skip 注释与断言；覆盖报告列出 asserted/called/skip 三档。
+
 ### 未实现 / 受限的条目
 
 以下命令在文档/清单中存在，但本仓库（`emuera.em/Emuera`）中不可用或受配置限制，

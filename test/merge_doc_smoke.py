@@ -25,16 +25,16 @@ TSV = DATA / "doc_smoke.tsv"
 FORBIDDEN = re.compile(r"(?<![A-Za-z0-9_.])(src/|Emuera/|emuera\.em/|eraTW/|build/|build-debug/)")
 
 
-def load(path: pathlib.Path) -> list[tuple[str, str, str, str, str, str]]:
-    """6 列：name kind mode snippet note input（旧文件 5 列时 input 补空）。"""
+def load(path: pathlib.Path) -> list[tuple[str, ...]]:
+    """6 列旧格式兼容；第 7 列 expected 原样保留。"""
     rows = []
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip() or line.startswith("#"):
             continue
         cols = line.split("\t")
-        if len(cols) < 6:
-            cols += [""] * (6 - len(cols))
-        rows.append(tuple(cols[:6]))
+        if len(cols) < 7:
+            cols += [""] * (7 - len(cols))
+        rows.append(tuple(cols[:7]))
     return rows
 
 
@@ -70,7 +70,7 @@ def main() -> int:
                 problems.append(f"{p.name}: 草稿里没有 {row[0]}")
                 continue
             for k in hit:
-                merged[k] = (k[0], k[1], row[2], row[3], row[4], row[5])
+                merged[k] = (k[0], k[1], row[2], row[3], row[4], row[5], k[6])
 
     for key, row in merged.items():
         name, kind, mode, snip, note = row[:5]
@@ -97,7 +97,7 @@ def main() -> int:
 
     if "--write" in sys.argv:
         order = list(draft)                    # 保持草稿顺序：func 段在前、cmd 段在后
-        out = ["# name\tkind\tmode\tsnippet\tnote\tinput"]
+        out = ["# name\tkind\tmode\tsnippet\tnote\tinput\texpected"]
         out += ["\t".join(merged[k]) for k in order]
         TSV.write_text("\n".join(out) + "\n", encoding="utf-8")
         print(f"已写回 {TSV.relative_to(ROOT)}")

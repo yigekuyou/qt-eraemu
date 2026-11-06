@@ -26,7 +26,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "test/data"
-DOC_DIRS = {"func": DATA / "functions", "cmd": DATA / "commands"}
+DOC_DIRS = {"func": DATA / "functions", "cmd": DATA / "commands", "language": DATA / "language"}
 OUT_TSV = DATA / "doc_smoke.draft.tsv"   # 机械草稿（勿与复核清单混淆）
 REVIEWED_TSV = DATA / "doc_smoke.tsv"    # 复核后的清单：ERB 以此为唯一输入
 OUT_ERB = ROOT / "test/example/ERB/35_DOC_SMOKE.ERB"
@@ -147,7 +147,7 @@ def skip_reason(text: str) -> str | None:
 
 
 def load_reviewed():
-    """复核后的清单（6 列：name kind mode snippet note [input]）。"""
+    """复核清单（6 列旧格式兼容；第 7 列 expected 可为 int:... 或 str:...）。"""
     if not REVIEWED_TSV.exists():
         return None
     rows = []
@@ -155,8 +155,8 @@ def load_reviewed():
         if not line.strip() or line.startswith("#"):
             continue
         c = line.split("\t")
-        c += [""] * (6 - len(c))
-        rows.append(tuple(c[:6]))          # name kind mode snippet note input
+        c += [""] * (7 - len(c))
+        rows.append(tuple(c[:7]))          # name kind mode snippet note input expected
     return rows
 
 
@@ -182,7 +182,7 @@ def main() -> int:
     draft = build_draft()
     if "--check" not in sys.argv:
         OUT_TSV.write_text(
-            "# name\tkind\tmode\tsnippet\tnote\tinput\n"
+            "# name\tkind\tmode\tsnippet\tnote\tinput\texpected\n"
             + "\n".join("\t".join(r).rstrip() for r in draft) + "\n",
             encoding="utf-8")
 
@@ -192,7 +192,7 @@ def main() -> int:
             print("复核清单不存在，无法验证生成结果")
             return 1
         print(f"[!] 未见复核清单 {REVIEWED_TSV.name}，先按草稿生成（生成后应经复核再回写）")
-        rows = draft
+        rows = [(*r, "") for r in draft]
         # 复核清单缺失时，草稿即当前清单
         REVIEWED_TSV.write_text(
             "# name\tkind\tmode\tsnippet\tnote\tinput\n"
@@ -204,19 +204,24 @@ def main() -> int:
 
     funcs = [r for r in rows if r[1] == "func"]
     cmds = [r for r in rows if r[1] == "cmd"]
+    languages = [r for r in rows if r[1] == "language"]
     body = [
         ";=============================================================",
         "; [35] 文档语义冒烟（由 test/gen_doc_smoke.py 从 test/data/*.md 生成，勿手改）",
         ";",
         "; 依据：test/data/commands/*.md、test/data/functions/*.md —— 每条命令/函数的",
         ";       签名、用法示例与副作用描述；参数取自文档，不再一律传 0 或写裸命令名。",
+        ";       language kind 条目逐项引用 test/data/language 文档。",
         "; 生成：python3 test/gen_doc_smoke.py",
         "; 复核清单：test/data/doc_smoke.tsv（mode=skip 的条目注明原因）",
+        "; language 场景按组63 A/C/D/E 迁移，逐条保留文档引用。",
         ";=============================================================",
         "@TEST_DOC_SMOKE",
         "#DIM NONG",
         "#DIM CVTMP",
         "#DIMS CVTMP_S",
+        "#DIM FLAG, 4",
+        "#DIMS STR, 4",
         "",
         "PRINTL == 组35：文档语义冒烟（依据 test/data 的 md） ==",
         "",
@@ -224,20 +229,33 @@ def main() -> int:
     ]
     fed = []                                        # 需要 runner 注入输入的条目
 
-    def emit(name: str, mode: str, snip: str, note: str, inp: str = "") -> None:
+    def emit(name: str, mode: str, snip: str, note: str, inp: str = "", expected: str = "") -> None:
         if mode == "call":
             body.extend(snip.split("\\n"))          # 多行前置用 \n 分隔
+            if expected:
+                typ, value = expected.split(":", 1)
+                actual = "CVTMP_S" if expected.startswith("str:") else "CVTMP"
+                if typ == "int":
+                    body.append(f'CALL ASSERT_EQ({actual}, {value}, "{name}")')
+                elif typ == "str":
+                    body.append(f'CALL ASSERT_SEQ({actual}, "{value}", "{name}")')
+                body.append("NONG += RESULT")
             if inp.strip():
                 body.append(f";   ↑ 需注入输入：{inp.strip()}")
                 fed.append((name, inp.strip()))
         else:
             body.append(f"; SKIP {name} —— {note}".rstrip())
 
-    for name, _kind, mode, snip, note, inp in funcs:
-        emit(name, mode, snip, note, inp)
-    body += ["", ";---- 35.2 命令 ----"]
-    for name, _kind, mode, snip, note, inp in cmds:
-        emit(name, mode, snip, note, inp)
+    for section_name, section_rows in (("35.1 式中函数", funcs), ("35.2 命令", cmds), ("35.3 语言特性", languages)):
+        if section_name != "35.1 式中函数":
+            body += ["", f";---- {section_name} ----"]
+        for row in section_rows:
+            name, _kind, mode, snip, note, inp, *rest = row
+            body.append(f"; DOC_SMOKE {name} {_kind} {mode}")
+            if _kind == "language":
+                source = "变量.md" if name.startswith("A") else "运算符.md" if name.startswith("C") and name != "C5_FORM_VARIABLE" else "表达式.md"
+                body.append(f"; SOURCE test/data/language/{source}# {name}")
+            emit(name, mode, snip, note, inp, rest[0] if rest else "")
     if fed:
         body += ["", ";---- 35.3 需注入输入的条目（供 runner 组 script 用） ----"]
         body += [f";   {n}: {i}" for n, i in fed]

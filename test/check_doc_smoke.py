@@ -159,14 +159,79 @@ def main() -> int:
     for open_kw, expect, at in blocks:
         problems.append(f"第 {at} 行的 «{open_kw}» 未见 «{expect}» 闭合")
 
-    # 清单一致性
+    # 清单一致性：逐条比对生成标记，防止删除、重排遗漏或 skip 被渲染成调用。
     rows = [l.split("\t") for l in (DATA / "doc_smoke.tsv").read_text(encoding="utf-8").splitlines()
             if l.strip() and not l.startswith("#")]
-    n_call_manifest = sum(1 for r in rows if len(r) > 2 and r[2] == "call")
-    n_skip_manifest = sum(1 for r in rows if len(r) > 2 and r[2] == "skip")
+    # 历史 TSV 有 5 列，后续增加 input / expected；统一补齐可选列。
+    normalized = []
+    for row in rows:
+        if len(row) < 3:
+            problems.append(f"清单行列数不足（至少 3 列）: {row[0] if row else '<空行>'}")
+            continue
+        normalized.append(row + [""] * (7 - len(row)))
+    manifest = {}
+    for row in normalized:
+        manifest.setdefault((row[0], row[1]), []).append(row)
+    marker_rows = []
+    for i, line in enumerate(lines, 1):
+        m = re.fullmatch(r"; DOC_SMOKE (\S+) (\w+) (call|skip)", line.strip())
+        if m:
+            marker_rows.append((m.group(1), m.group(2), m.group(3), i))
+    from collections import Counter
+    marker_keys = [(name, kind) for name, kind, _, _ in marker_rows]
+    manifest_keys = Counter((r[0], r[1]) for r in normalized)
+    if Counter(marker_keys) != manifest_keys:
+        problems.append("生成物条目集合与完整清单不一致（缺失/多余条目）")
+    seen = Counter()
+    for marker_index, (name, kind, mode, at) in enumerate(marker_rows):
+        key = (name, kind)
+        index = seen[key]
+        seen[key] += 1
+        candidates = manifest.get(key, [])
+        row = candidates[index] if index < len(candidates) else None
+        next_marker_at = (marker_rows[marker_index + 1][3]
+                          if marker_index + 1 < len(marker_rows) else len(lines) + 1)
+        executable = [line.strip() for line in lines[at:next_marker_at - 1]
+                      if line.strip() and not line.strip().startswith((";", "//", "@", "#"))]
+        next_line = lines[at].strip() if at < len(lines) else ""
+        if mode == "call" and not executable:
+            problems.append(f"call 条目 «{name}/{kind}» 没有可执行 snippet")
+        if row and row[2] != mode:
+            problems.append(f"生成物条目 «{name}/{kind}» mode 与清单 {row[2]} 不一致")
+        if row and kind == "language" and (at >= len(lines) or not lines[at].strip().startswith("; SOURCE test/data/language/")):
+            problems.append(f"语言条目 «{name}» 缺文档来源标记")
+        if mode == "skip" and not next_line.startswith(f"; SKIP {name} ——"):
+            problems.append(f"skip 条目 «{name}» 未渲染为 SKIP 注释")
+        if mode == "call" and next_line.startswith(f"; SKIP {name} ——"):
+            problems.append(f"call 条目 «{name}» 被渲染为 SKIP")
+    n_call_manifest = sum(1 for r in normalized if r[2] == "call")
+    n_skip_manifest = sum(1 for r in normalized if r[2] == "skip")
+    expected_rows = {r[0]: r[6] for r in normalized if r[6]}
+    expected_calls = {}
+    for i, line in enumerate(lines, 1):
+        m = re.match(r'^CALL ASSERT_(EQ|SEQ)\([^,]+,\s*(.*?),\s*"([^"]+)"\)', line.strip())
+        if m:
+            expected_calls[m.group(3)] = (i, m.group(1), m.group(2))
+            if i >= len(lines) or lines[i].strip() != "NONG += RESULT":
+                problems.append(f"第 {i} 行语义断言后缺少失败计数累计")
+    if len(expected_calls) != len(expected_rows):
+        problems.append(f"生成物断言数 {len(expected_calls)} != 清单带期望行数 {len(expected_rows)}")
+    for name, value in expected_rows.items():
+        if name not in expected_calls:
+            problems.append(f"期望条目 «{name}» 缺少生成断言")
+        elif not re.fullmatch(r"(int|str):.*", value):
+            problems.append(f"期望格式非法 «{name}»: {value}")
+        else:
+            kind, want = value.split(":", 1)
+            _line, assertion, actual = expected_calls[name]
+            want_literal = want if kind == "int" else f'"{want}"'
+            if assertion != ("EQ" if kind == "int" else "SEQ") or actual != want_literal:
+                problems.append(f"期望条目 «{name}» 的生成断言与清单不一致")
+    if set(expected_calls) - set(expected_rows):
+        problems.append("生成物包含清单未声明的期望断言: " + ", ".join(sorted(set(expected_calls) - set(expected_rows))))
 
-    print(f"ERB 语句 {n_stmt} 条、SKIP 注释 {n_skip} 条")
-    print(f"清单 call {n_call_manifest} / skip {n_skip_manifest}")
+    print(f"ERB 语句 {n_stmt} 条、SKIP 注释 {n_skip} 条、语义断言 {len(expected_calls)} 条")
+    print(f"清单 call {n_call_manifest} / skip {n_skip_manifest} / 带期望 {len(expected_rows)}")
     if n_skip != n_skip_manifest:
         problems.append(f"SKIP 注释条数 {n_skip} != 清单 skip {n_skip_manifest}")
     if n_stmt < n_call_manifest:

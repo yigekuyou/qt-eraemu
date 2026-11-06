@@ -156,6 +156,11 @@ def main() -> int:
     ee_cmds = load(DATA / "emuera_ee_cmds.txt")
     covered = erb_mentioned()
     reasons = {**smoke_skip_reasons(), **EXCLUDE_REASON_EXTRA}
+    manifest_rows = [line.split("\t") for line in SMOKE_TSV.read_text(encoding="utf-8").splitlines()
+                     if line.strip() and not line.startswith("#")]
+    asserted = {r[0] for r in manifest_rows if len(r) > 6 and r[6]}
+    called = {r[0] for r in manifest_rows if len(r) > 2 and r[2] == "call"}
+    skipped_names = {r[0] for r in manifest_rows if len(r) > 2 and r[2] == "skip"}
 
     def report(title: str, names: list[str]) -> list[str]:
         lines = [f"## {title}（{len(names)} 条）"]
@@ -163,7 +168,16 @@ def main() -> int:
         hand = [n for n in names if n in covered]
         skipped = [n for n in names if n not in covered and n in reasons]
         rest = sorted(set(names) - set(hand) - set(skipped) - set(variant))
+        smoke_asserted = sorted(set(names) & asserted)
+        smoke_called = sorted((set(names) & called) - asserted)
+        smoke_skipped = sorted(set(names) & skipped_names)
         stubs = sorted(set(hand) & EE_STUB)
+        stubs = sorted(set(hand) & EE_STUB)
+        lines.append(f"  doc_smoke asserted/called/skip：{len(smoke_asserted)}/{len(smoke_called)}/{len(smoke_skipped)}")
+        for n in smoke_called:
+            lines.append(f"      · 仅调用 {n}")
+        for n in smoke_skipped:
+            lines.append(f"      · SKIP {n} —— {reasons.get(n, '清单标注跳过')}")
         lines.append(f"  已有用例执行      ：{len(hand)}")
         lines.append(f"  跳过（未执行）    ：{len(skipped)}")
         if stubs:
@@ -192,6 +206,14 @@ def main() -> int:
     rep += report("Emuera 原版命令", std_cmds)
     rep += report("Emuera 原版式中函数", std_funcs)
     rep += report("EmueraEE 扩展命令", ee_cmds)
+    language_rows = [r for r in manifest_rows if len(r) > 2 and r[1] == "language"]
+    language_asserted = [r[0] for r in language_rows if len(r) > 6 and r[6]]
+    language_called = [r[0] for r in language_rows if len(r) > 2 and r[2] == "call" and (len(r) <= 6 or not r[6])]
+    language_skipped = [r[0] for r in language_rows if r[2] == "skip"]
+    rep += ["## 语言特性（doc_smoke）", f"  asserted/called/skip：{len(language_asserted)}/{len(language_called)}/{len(language_skipped)}"]
+    rep += [f"  · asserted {n}" for n in language_asserted]
+    rep += [f"  · 仅调用 {n}" for n in language_called]
+    rep += [f"  · skip {n} —— {next((r[4] for r in language_rows if r[0] == n), '')}" for n in language_skipped]
     if not check_only:
         OUT_REPORT.write_text("\n".join(rep) + "\n", encoding="utf-8")
 

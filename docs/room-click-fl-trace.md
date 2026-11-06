@@ -122,11 +122,43 @@ idx3 = {ROOM 12, EVENT_SLOT, ONCE, EVENT_ID 4}
 `QST_GET_QST_SAVE_EXPLORED()` 用 `TRYCCALLFORM QST_QUEST_{ID}_SAVE_EXPLORED()` 查任务专属函数，
 查不到就置 0。任务 0（哥布林的洞窟）没有这个函数，所以进房间**不会**把房间记进已探索列表。
 
-### 3. 画面与数据的分叉
+### 3. 参与者数据行为空：是执行路径错了，不是「渲染层没画」
 
-调教画面的「◇这个区域的角色◇」只剩艾露，参与者数据表是空行；
-但 `CHARANUM = 27`、`TFLAG:調教ターン数 = 8`、`FLAG:調教モード = 7` 都对得上初回分支的结果。
-数据层跑完了、渲染层没显示——这不属于本条 ERB 链，本文只记录现象。
+调教画面的「◇这个区域的角色◇」只剩艾露、参与者数据表是空行，
+而 `CHARANUM = 27`、`TFLAG:調教ターン数 = 8`、`FLAG:調教モード = 7` 都对得上初回分支。
+**数据没显示的原因是执行到了另一份同名实现**，不是渲染层丢东西：
+
+引擎选同名 `@函数` 赢家的规则是**脚本名的字典序**
+（`src/eraengine/GameProc/era_parse_table.h:180-190` 的 `scriptLineLess`：
+`QString::compare` 脚本名 → 同脚本内行号），而不是 C# 的「装载序号」。
+
+```
+// C# 的原始规则是 (FileIndex, LineNo) —— FileIndex 是装载序号，first-wins。
+// 本移植并行装载、装载序不确定，所以用脚本名把同一语义确定化
+```
+
+把「装载序」换成「路径名字典序」后，**目录名排在文件名的前面时结论就反了**：
+深层文件 `A_DIR/X.ERB` 的路径排在浅层 `Z_FILE.ERB` 之前，
+于是深层的那份赢——这正是「tree 深的替换掉浅层」的机制。
+
+而 FL（ee 版）的装载序是 `emuera.em/Emuera/Runtime/Config/Config.cs:401-420`：
+**先本目录的 `*.ERB`，再递归子目录**；配合 `LabelDictionary` 的 append +
+`GetSameNameLabel` 返回 `[0]`（`.../Data/LabelDictionary.cs:41-52`）= first-wins
+⇒ **本目录（浅层）的那份生效**。
+
+FL3.8 里已确认的跨层重名（路径序与装载序**相反**，两边赢家不同）：
+
+| 函数 | 深层 | 浅层 |
+|---|---|---|
+| `@QST_QUEST_22_ABORT` | `QUEST/任务数据/QUEST_22_ノアレルム辺境の賊徒/QUEST_22_ノアレルム辺境の賊徒.ERB:130` | `QUEST/任务数据/QUEST_23_飛竜退治.ERB:125` |
+
+其余 21 组同名函数都落在同一目录（或同深度的兄弟目录），路径序与装载序一致，
+不表现为分歧。
+
+回归规格见 `test/example/ERB/62_LOAD_ORDER.ERB`（A 段）：构造
+`A_LOAD_DEEP/DEEP_LAYER.ERB`（路径在前、装载在后）与 `Z_LOAD_LAYER.ERB`
+（路径在后、装载在前），断言 ee 版语义「装载序在前的那份生效」。
+当前实测 `got=2 want=1`——引擎取了深层那份，与 FL 相反。
 
 ## 五、组 61（`test/example/ERB/FLOW/ENTER/`）如何对应
 

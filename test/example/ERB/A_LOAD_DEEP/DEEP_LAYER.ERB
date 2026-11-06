@@ -1,0 +1,10 @@
+; 组62 A 段的「深层」定义。
+; 路径序："A_LOAD_DEEP/DEEP_LAYER.ERB" < "Z_LOAD_LAYER.ERB" → 本文件在前
+; 装载序（ee 版 Config.getFiles：本目录文件先、子目录后）→ 本文件在后
+; 两者相反，所以这一组能区分「按路径名裁决」和「按装载序裁决」。
+@LAYER_WIN
+RETURN 2
+
+; 只有本文件定义：确认深层文件确实被加载（排除「没加载」这个解释）
+@DEEP_ONLY
+RETURN 42

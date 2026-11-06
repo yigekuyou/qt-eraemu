@@ -33,6 +33,7 @@
 #   ./test/run_example.sh 59       # 输入分派变量结构（深目录树；需注入 b 左右中键+修饰）
 #   ./test/run_example.sh 60       # 输入交付契约（只观察 C#；需注入 b/c：按钮/空白）
 #   ./test/run_example.sh 61       # 入室整链（点相邻房间 → 移动 → 入室事件；无注入输入）
+#   ./test/run_example.sh 62       # ERB 加载顺序（同名函数的赢家；当前为红规格：got=2 want=1）
 #
 # 注意：组 59 的脚本序列与 FLOW/INPUT/TREE/ROOT.ERB 的 B1..B9 一一对应，
 #       改顺序必须两边同时改（每个 CALL IN_FLOW_USERCOM 消耗一条注入）。

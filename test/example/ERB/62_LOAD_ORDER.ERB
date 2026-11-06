@@ -1,0 +1,64 @@
+;=============================================================
+; 组62 —— ERB 加载顺序与同名函数的赢家
+;
+; 依据（两棵树在这里**不一致**，必须写清是哪一棵）：
+;   emuera.em/Emuera/Runtime/Config/Config.cs:378-420  getFiles()
+;       ↳ 先本目录的 *.ERB，再递归子目录
+;     配合 LabelDictionary.AddLabel 的 append + GetSameNameLabel 返回 [0]
+;     （emuera.em/.../Data/LabelDictionary.cs:41-52）= **first-wins**
+;     ⇒ 本目录（浅层）的定义生效，子目录（深层）的只是陪跑
+;
+;   Emuera/Config/Config.cs 的 getFiles()
+;       ↳ 先递归子目录，再本目录的文件（dirList 循环在 filepaths 之前）
+;     ⇒ 深层生效
+;
+; FL3.8 的目标实现是**前者**（ee 版）。本组按 ee 版断言：
+;   同名函数 → 浅层那份赢。
+;
+; 实测 FL3.8 里确有跨层重名，例如
+;   QUEST/任务数据/QUEST_23_飛竜退治.ERB                    （浅）
+;   QUEST/任务数据/QUEST_22_ノアレルム辺境の賊徒/…22….ERB   （深）
+; 两份都定义 @QST_QUEST_22_ABORT —— 谁生效取决于上面那个顺序。
+;
+; 反面：同一个文件里同名定义出现两次时，两棵树都是 first-wins，
+; 与本组 A 段无关，B 段单独钉住。
+;=============================================================
+
+@TEST_LOAD_ORDER
+#DIM FAILS
+
+PRINTL [62] ERB 加载顺序与同名函数
+
+;-------------------------------------------------------------
+; A 段：跨层同名 —— 该由谁生效
+;   浅层 test/example/ERB/Z_LOAD_LAYER.ERB            @LAYER_WIN → 1
+;   深层 test/example/ERB/A_LOAD_DEEP/DEEP_LAYER.ERB @LAYER_WIN → 2
+;
+;   C# ee 版：装载序 = 本目录文件先、子目录后（Config.cs:401-420），
+;   同名取 (FileIndex, LineNo) 最小 → 浅层那份（1）。
+;   注意路径名字典序与装载序在这是**相反**的（"A_..." < "Z_..."），
+;   所以这一组能分辨两种裁决方式。
+;-------------------------------------------------------------
+CALL DEEP_ONLY()
+CALL ASSERT_EQ, RESULT, 42, "A0 深层文件确实被加载（只有它定义 DEEP_ONLY）"
+FAILS += RESULT
+CALL LAYER_WIN()
+CALL ASSERT_EQ, RESULT, 1, "A 跨层同名：装载序在前（本目录）的定义生效"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; B 段：同一个文件里定义两次 —— 先出现的赢
+;-------------------------------------------------------------
+CALL DUPINFILE()
+CALL ASSERT_EQ, RESULT, 11, "B 同文件重复定义：先出现的生效"
+FAILS += RESULT
+
+CALL TEST_SUMMARY(FAILS)
+RETURN
+
+; ---- B 段：同一个文件里再来一份 ----
+@DUPINFILE
+RETURN 11
+
+@DUPINFILE
+RETURN 99

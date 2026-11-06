@@ -1,0 +1,819 @@
+;--------------------------------------------------------------------
+;组63：表情切换 —— 照 FL3.8 原文转写的夹具
+;
+;FL 里"界面上换表情"的完整链路：
+;  调用方 DRAW_PORTRAIT(id, "[目:閉じ(緩)][眉:リラックス][OVL_表情:赤面]...")
+;    -> HO_SET_PORTRAIT_SPRITE -> HO_PORTRAIT_MANAGE_COMMON -> FACE_COMMON_CC1
+;  没有字典时 FACE_COMMON_CC1 用 TOSTR_EMOTION(id) 按情绪自动选部件
+;  字典里给了 [目:..] 等则由 DRAW_FACE_SET_FACEIMG 覆盖
+;本文件按这个顺序实现，函数名统一加 FC_ 前缀避免与其它组的夹具重名。
+;
+;逐行对应关系：
+;  FC_TOSTR_EMOTION <-> _FUNCTION.ERB:1374-1421
+;  FC_CC1          <-> FACE_COMMON.ERB:110-265
+;  FC_SET_FACEIMG  <-> ポートレイト関連.ERB:3-24
+;  FC_SET_FACEOVL  <-> ポートレイト関連.ERB:35-59
+;  FC_DEL_FACEOVL  <-> ポートレイト関連.ERB:61-80
+;  FC_APPLY_DIC    <-> ポートレイト関連.ERB:306-391
+;
+;与 FL 的差异（全部是替身，语义不变）：
+;  1. S_R 走 SPLIT_RAND 按条件随机 -> FC_SR_INDEX 指定第几项（默认首项）
+;  2. RAND:3 的两处 -> FC_RAND3（默认 1）
+;  3. TOSTR_EMOTION 读 PALAM:(id):怒主+怒外 -> FC_RAGE/FC_SORROW/FC_FEAR
+;  4. IS_LOVER/GET_PALAMLV/IS_SERVEAT/SUM_NOWEX/IS_MTAR/IS_MPLY/
+;     FLAG:ウフフフラグ/SELECTCOM -> FACE.ERH 里同名 FC_ 变量
+;  5. 没有图片资源：跳过 SPRITECREATED 校验；「目->瞳」联动改用
+;     REPLACE 前后是否变化代替「联动精灵是否已生成」
+;
+;未实现（不在"表情切换"范围内，另行建档）：
+;  HO_PORTRAIT_MANAGE_COMMON 的预设/CSV 立绘选择、DRAW_PORTRAIT 的排版
+;  （[サイズ:180px]/POS_X/AUTO_NEWLINE），FC_APPLY_DIC 的外装遍历
+;  （[帽子:..] 需要 DIC_KEYS + EXISTVAR + GETVAR）
+;--------------------------------------------------------------------
+
+;====================================================================
+;情绪分档，照 SYSTEM/FUNCTION/_FUNCTION.ERB:1374-1421
+;三通道（怒/哀/怖）先取最大，再按阀值分 12 档：
+;   < -5000 幸 / < -500 悦 / < -100 良 / < 100 平
+;   >= 100 时看哪个通道最大：怒 憤(<500)/怒(>=500)/恨(>=5000)
+;                            哀 憂/悲/鬱、怖 怯/恐/狂
+;催眠 > 崩壊 > 空虚 三个天赋状态优先于一切
+;====================================================================
+@FC_TOSTR_EMOTION(CHARA_ID)
+#FUNCTIONS
+#DIM CHARA_ID
+#DIM FC_E_RAGE
+#DIM FC_E_SORROW
+#DIM FC_E_FEAR
+#DIM FC_E_MAX
+
+FC_E_RAGE = FC_RAGE:CHARA_ID
+FC_E_SORROW = FC_SORROW:CHARA_ID
+FC_E_FEAR = FC_FEAR:CHARA_ID
+FC_E_MAX = MAX(FC_E_RAGE, MAX(FC_E_SORROW, FC_E_FEAR))
+
+IF FC_HYPNOSIS:CHARA_ID > 0
+	RETURNF "催"
+ELSEIF FC_COLLAPSE:CHARA_ID
+	RETURNF "壊"
+ELSEIF FC_EMPTINESS:CHARA_ID
+	RETURNF "虚"
+ELSEIF FC_E_MAX < 100
+	IF FC_E_MAX < -5000
+		RETURNF "幸"
+	ELSEIF FC_E_MAX < -500
+		RETURNF "悦"
+	ELSEIF FC_E_MAX < -100
+		RETURNF "良"
+	ELSE
+		RETURNF "平"
+	ENDIF
+ELSEIF FC_E_MAX == FC_E_RAGE
+	IF FC_E_MAX >= 5000
+		RETURNF "恨"
+	ELSEIF FC_E_MAX >= 500
+		RETURNF "怒"
+	ELSE
+		RETURNF "憤"
+	ENDIF
+ELSEIF FC_E_MAX == FC_E_SORROW
+	IF FC_E_MAX >= 5000
+		RETURNF "鬱"
+	ELSEIF FC_E_MAX >= 500
+		RETURNF "悲"
+	ELSE
+		RETURNF "憂"
+	ENDIF
+ELSE
+	IF FC_E_MAX >= 5000
+		RETURNF "狂"
+	ELSEIF FC_E_MAX >= 500
+		RETURNF "恐"
+	ELSE
+		RETURNF "怯"
+	ENDIF
+ENDIF
+
+;====================================================================
+;部件写入，照 SYSTEM/IMAGE/ポートレイト関連.ERB:3-24
+;差异：FL 有 SPRITECREATED 存在性校验，本夹具没有图片资源因此跳过；
+;「目 -> 瞳」联动保留，但用"REPLACE 后字符串是否变化"代替
+;「联动瞳精灵是否已生成」的判断。
+;====================================================================
+@FC_SET_FACEIMG(CHARA_ID, PARTS, SPRITE_NAME)
+#DIM CHARA_ID
+#DIM PARTS
+#DIMS SPRITE_NAME
+#DIMS FC_SF_PUPIL
+
+SIF SPRITE_NAME == ""
+	RETURN 0
+FC_LAYER:CHARA_ID:PARTS = %SPRITE_NAME%
+
+IF PARTS == FC_IMG_EYE && STRFINDU(SPRITE_NAME, "目") != -1
+	FC_SF_PUPIL = %REPLACE(SPRITE_NAME, "_目_", "_瞳_")%
+	IF FC_SF_PUPIL == SPRITE_NAME
+		FC_LAYER:CHARA_ID:FC_IMG_PUPIL '= ""
+	ELSE
+		FC_LAYER:CHARA_ID:FC_IMG_PUPIL = %FC_SF_PUPIL%
+	ENDIF
+ENDIF
+RETURN 1
+
+@FC_GET_FACEIMG(CHARA_ID, PARTS)
+#FUNCTIONS
+#DIM CHARA_ID
+#DIM PARTS
+RETURNF FC_LAYER:CHARA_ID:PARTS
+
+;====================================================================
+;叠加层写入，照 SYSTEM/IMAGE/ポートレイト関連.ERB:35-59
+;同名且不允许重复时不追加；否则找第一个空槽
+;====================================================================
+@FC_SET_FACEOVL(CHARA_ID, PARTS, SPRITE_NAME, ALLOW_DUP = 0)
+#DIM CHARA_ID
+#DIM PARTS
+#DIMS SPRITE_NAME
+#DIM ALLOW_DUP
+#DIM FC_OVL_I
+
+FOR FC_OVL_I, PARTS, PARTS + FC_OVL_KIND
+	IF FC_OVL:CHARA_ID:FC_OVL_I == SPRITE_NAME && !ALLOW_DUP
+		RETURN 0
+	ENDIF
+NEXT
+FOR FC_OVL_I, PARTS, PARTS + FC_OVL_KIND
+	IF FC_OVL:CHARA_ID:FC_OVL_I == ""
+		FC_OVL:CHARA_ID:FC_OVL_I = %SPRITE_NAME%
+		RETURN 1
+	ENDIF
+NEXT
+RETURN 0
+
+@FC_DEL_FACEOVL(CHARA_ID, PARTS = -1, SPRITE_NAME = "")
+#DIM CHARA_ID
+#DIM PARTS
+#DIMS SPRITE_NAME
+#DIM FC_OVL_I
+
+IF PARTS == -1
+	VARSET FC_OVL:CHARA_ID:0, ""
+	RETURN
+ENDIF
+FOR FC_OVL_I, PARTS, PARTS + FC_OVL_KIND
+	IF SPRITE_NAME == ""
+		FC_OVL:CHARA_ID:FC_OVL_I '= ""
+	ELSE
+		IF STRFINDU(FC_OVL:CHARA_ID:FC_OVL_I, SPRITE_NAME) != -1
+			FC_OVL:CHARA_ID:FC_OVL_I '= ""
+		ENDIF
+	ENDIF
+NEXT
+
+;====================================================================
+;S_R：从 "a/b/c" 里按条件取一项。
+;FL 走 SPLIT_RAND(ORIGSTR, CONDITION, ...)，按条件权重随机；
+;SPLIT_RAND 不在本引擎实现，夹具用 FC_SR_INDEX 指定取第几项（默认首项）。
+;====================================================================
+@FC_S_R(ORIG)
+#FUNCTIONS
+#DIMS ORIG
+#DIM FC_SR_POS
+#DIM FC_SR_I
+#DIMS FC_SR_REST
+
+FC_SR_REST = %ORIG%
+FC_SR_I = 0
+WHILE FC_SR_I < FC_SR_INDEX
+	FC_SR_POS = STRFINDU(FC_SR_REST, "/")
+	IF FC_SR_POS < 0
+		BREAK
+	ENDIF
+	FC_SR_REST '= SUBSTRINGU(FC_SR_REST, FC_SR_POS + 1, -1)
+	FC_SR_I ++
+WEND
+FC_SR_POS = STRFINDU(FC_SR_REST, "/")
+SIF FC_SR_POS < 0
+	RETURNF FC_SR_REST
+RETURNF SUBSTRINGU(FC_SR_REST, 0, FC_SR_POS)
+
+;====================================================================
+;情绪 -> 部件的主入口，逐行对应 SYSTEM/IMAGE/FACE_COMMON.ERB:110-265
+;原文用 @"..%S_R("a/b/c")%.." 把 S_R 内嵌在格式化串里；这里抽成 FC_SETP
+;（前缀 + S_R 池），语义相同、便于断言。
+;外部依赖已经替身化，见 FACE.ERH 的对照表。
+;====================================================================
+@FC_SETP(CHARA_ID, PARTS, PREFIX, POOL)
+#DIM CHARA_ID
+#DIM PARTS
+#DIMS PREFIX
+#DIMS POOL
+CALL FC_SET_FACEIMG(CHARA_ID, PARTS, @"%PREFIX%_%FC_S_R(POOL)%")
+
+@FC_CC1(CHARA_ID, CALL_FROM, DIC_OPTIONS)
+#DIM CHARA_ID
+#DIMS CALL_FROM
+#DIMS DIC_OPTIONS
+#DIMS FC_CC_EYE
+#DIMS FC_CC_BROW
+#DIMS FC_CC_MOUTH
+#DIMS FC_CC_EMO
+#DIM FC_CC_NOWEX
+
+CALL FC_DEL_FACEOVL(CHARA_ID)
+
+;予め基本の顔グラをセットしておく（目/眉/口の没定义 -> 0 番）
+FC_CC_EYE = %FC_PARTS:CHARA_ID:FC_IMG_EYE%
+SIF FC_CC_EYE == ""
+	FC_CC_EYE '= "CC1_目_0"
+FC_CC_BROW = %FC_PARTS:CHARA_ID:FC_IMG_BROW%
+SIF FC_CC_BROW == ""
+	FC_CC_BROW '= "CC1_眉_0"
+FC_CC_MOUTH = %FC_PARTS:CHARA_ID:FC_IMG_MOUTH%
+SIF FC_CC_MOUTH == ""
+	FC_CC_MOUTH '= "CC1_口_0"
+CALL FC_SET_FACEIMG(CHARA_ID, FC_IMG_EYE, @"%FC_CC_EYE%_通常")
+CALL FC_SET_FACEIMG(CHARA_ID, FC_IMG_BROW, @"%FC_CC_BROW%_通常")
+CALL FC_SET_FACEIMG(CHARA_ID, FC_IMG_MOUTH, @"%FC_CC_MOUTH%_通常")
+
+SIF CALL_FROM == "属性画面"
+	RETURN
+
+IF CALL_FROM == "PORTRAIT_EDIT"
+	CALL FC_APPLY_DIC(CHARA_ID, "CC1", DIC_OPTIONS)
+	RETURN
+ENDIF
+
+IF CALL_FROM != "DRAW_FACE"
+	FC_CC_EMO = %FC_TOSTR_EMOTION(CHARA_ID)%
+ELSE
+	FC_CC_EMO = %DIC_GET(DIC_OPTIONS, "感情")%
+ENDIF
+
+SELECTCASE FC_CC_EMO
+	CASE "幸"
+		CALL FC_SETP(CHARA_ID, FC_IMG_EYE, FC_CC_EYE, "細目/閉じ(緩)/閉じ(張)/閉じ(張)")
+		CALL FC_SETP(CHARA_ID, FC_IMG_BROW, FC_CC_BROW, "通常/リラックス/弛緩")
+		CALL FC_SETP(CHARA_ID, FC_IMG_MOUTH, FC_CC_MOUTH, "通常/笑い/笑い")
+	CASE "悦","良"
+		CALL FC_SETP(CHARA_ID, FC_IMG_EYE, FC_CC_EYE, "通常/通常/細目/閉じ(緩)")
+		CALL FC_SETP(CHARA_ID, FC_IMG_BROW, FC_CC_BROW, "通常/リラックス/弛緩")
+		CALL FC_SETP(CHARA_ID, FC_IMG_MOUTH, FC_CC_MOUTH, "通常/笑い/笑い")
+	CASE "平"
+		CALL FC_SETP(CHARA_ID, FC_IMG_EYE, FC_CC_EYE, "通常/通常/通常/細目")
+		CALL FC_SETP(CHARA_ID, FC_IMG_BROW, FC_CC_BROW, "通常/通常/リラックス")
+		CALL FC_SETP(CHARA_ID, FC_IMG_MOUTH, FC_CC_MOUTH, "通常/通常/笑い")
+	CASE "恨","怒","憤"
+		CALL FC_SETP(CHARA_ID, FC_IMG_EYE, FC_CC_EYE, "通常/細目/通常/閉じ(緩)")
+		CALL FC_SETP(CHARA_ID, FC_IMG_BROW, FC_CC_BROW, "怒り")
+		CALL FC_SETP(CHARA_ID, FC_IMG_MOUTH, FC_CC_MOUTH, "怒り/怒り/むす/叫び")
+	CASE "鬱","悲","憂"
+		CALL FC_SETP(CHARA_ID, FC_IMG_EYE, FC_CC_EYE, "通常/細目/閉じ(緩)/閉じ(緩)")
+		CALL FC_SETP(CHARA_ID, FC_IMG_BROW, FC_CC_BROW, "困り/困り/怒り")
+		CALL FC_SETP(CHARA_ID, FC_IMG_MOUTH, FC_CC_MOUTH, "むす/むす/叫び/あっ")
+	CASE "狂","恐","怯"
+		CALL FC_SETP(CHARA_ID, FC_IMG_EYE, FC_CC_EYE, "通常/閉じ(張_涙)/閉じ(緩)/閉じ(張_涙)")
+		CALL FC_SETP(CHARA_ID, FC_IMG_BROW, FC_CC_BROW, "困り/困り/しわよせ/しわよせ強")
+		CALL FC_SETP(CHARA_ID, FC_IMG_MOUTH, FC_CC_MOUTH, "むす/むす/叫び/あっ/くいしばり/くいしばり")
+		SIF FC_GET_FACEIMG(CHARA_ID, FC_IMG_EYE) != @"%FC_CC_EYE%_閉じ(張_涙)"
+			CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_EXPR, "CC1_OVL_表情_涙")
+	CASEELSE
+ENDSELECT
+
+IF CALL_FROM == "DRAW_FACE"
+	CALL FC_APPLY_DIC(CHARA_ID, "CC1", DIC_OPTIONS)
+	RETURN
+ENDIF
+
+;---- 幸 + 恋人 + 欲情 Lv > 3：発情目 + 赤面（ウフフフラグ时再加吐息）----
+IF FC_TOSTR_EMOTION(CHARA_ID) == "幸" && FC_IS_LOVER:CHARA_ID
+	IF FC_LUST_LV:CHARA_ID > 3
+		CALL FC_SETP(CHARA_ID, FC_IMG_EYE, FC_CC_EYE, "細目(発情)/細目(発情)/じと/細目")
+		CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_EXPR, "CC1_OVL_表情_赤面")
+		IF FC_UFUFU
+			SIF FC_RAND3
+				CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_EXPR, "CC1_OVL_表情_吐息")
+		ENDIF
+	ENDIF
+ENDIF
+
+IF CALL_FROM == "コマンド実行後"
+	;---- 口奉仕中 ----
+	IF FC_SERVE_AT:CHARA_ID
+		CALL FC_SETP(CHARA_ID, FC_IMG_EYE, FC_CC_EYE, "細目/閉じ(緩)/閉じ(張)/閉じ(張)")
+		CALL FC_SETP(CHARA_ID, FC_IMG_MOUTH, FC_CC_MOUTH, "通常/むす/舌出し小/あっ/舌出し大/舌出し(唾液)/舌出し(唾液)")
+		IF FC_SERVE_KISS:CHARA_ID
+			CALL FC_SETP(CHARA_ID, FC_IMG_MOUTH, FC_CC_MOUTH, "通常/むす/むす")
+			CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_EXPR, "CC1_OVL_表情_赤面")
+		ENDIF
+		IF FC_NOWEX:CHARA_ID > 0
+			CALL FC_SETP(CHARA_ID, FC_IMG_EYE, FC_CC_EYE, "細目(発情)/閉じ(張)/閉じ(張)")
+			CALL FC_SETP(CHARA_ID, FC_IMG_MOUTH, FC_CC_MOUTH, "むす/舌出し小/舌出し(唾液)/舌出し(唾液)/あっ")
+			CALL FC_SETP(CHARA_ID, FC_IMG_BROW, FC_CC_BROW, "困り/困り/しわよせ")
+			SIF FC_GET_FACEIMG(CHARA_ID, FC_IMG_EYE) != @"%FC_CC_EYE%_閉じ(張_涙)"
+				CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_EXPR, "CC1_OVL_表情_涙")
+			CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_EXPR, "CC1_OVL_表情_赤面")
+			CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_EXPR, "CC1_OVL_表情_吐息")
+			SIF FC_RAND3
+				CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_MARK2, "CC1_OVL_漫符_ハート")
+			SIF FC_RAND3
+				CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_MARK1, "CC1_OVL_漫符_高潮")
+		ENDIF
+		GOTO FC_SETSPRITE_COM_AFTER_END
+	ENDIF
+	;---- 待機/休息：顺从且情绪好 -> 柔和 ----
+	IF GROUPMATCH(FC_SELECTCOM, FC_COM_IDLE, FC_COM_REST) && (FC_MTAR:CHARA_ID || FC_MPLY:CHARA_ID)
+		IF GROUPMATCH(FC_TOSTR_EMOTION(CHARA_ID), "幸","悦","良")
+			CALL FC_SETP(CHARA_ID, FC_IMG_EYE, FC_CC_EYE, "通常/閉じ(緩)/閉じ(緩)")
+			CALL FC_SETP(CHARA_ID, FC_IMG_BROW, FC_CC_BROW, "通常/リラックス/弛緩")
+			CALL FC_SETP(CHARA_ID, FC_IMG_MOUTH, FC_CC_MOUTH, "通常")
+		ENDIF
+	ENDIF
+	;---- 摸頭/梳頭：顺从且情绪好 -> 闭眼笑 ----
+	IF GROUPMATCH(FC_SELECTCOM, FC_COM_HEADPAT, FC_COM_COMB1, FC_COM_COMB2) && (FC_MTAR:CHARA_ID || FC_MPLY:CHARA_ID)
+		IF GROUPMATCH(FC_TOSTR_EMOTION(CHARA_ID), "幸","悦","良")
+			CALL FC_SETP(CHARA_ID, FC_IMG_EYE, FC_CC_EYE, "閉じ(緩)/閉じ(緩)")
+			CALL FC_SETP(CHARA_ID, FC_IMG_BROW, FC_CC_BROW, "通常/リラックス/弛緩")
+			CALL FC_SETP(CHARA_ID, FC_IMG_MOUTH, FC_CC_MOUTH, "通常/笑い")
+		ENDIF
+	ENDIF
+	;---- 高潮 ----
+	SELECTCASE FC_NOWEX:CHARA_ID
+		CASE 1
+			CALL FC_SETP(CHARA_ID, FC_IMG_EYE, FC_CC_EYE, "通常/閉じ(張_涙)/細目/閉じ(張_涙)/閉じ(緩)/高潮")
+			CALL FC_SETP(CHARA_ID, FC_IMG_BROW, FC_CC_BROW, "困り/困り/しわよせ/弛緩")
+			CALL FC_SETP(CHARA_ID, FC_IMG_MOUTH, FC_CC_MOUTH, "むす/むす/叫び/あっ")
+			CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_EXPR, "CC1_OVL_表情_吐息")
+			CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_EXPR, "CC1_OVL_表情_赤面")
+		CASE IS >= 2
+			CALL FC_SETP(CHARA_ID, FC_IMG_EYE, FC_CC_EYE, "細目(発情)/細目(発情)/閉じ(張_涙)/閉じ(緩)/閉じ(緩)/高潮/高潮")
+			CALL FC_SETP(CHARA_ID, FC_IMG_BROW, FC_CC_BROW, "困り/困り/しわよせ/しわよせ強")
+			CALL FC_SETP(CHARA_ID, FC_IMG_MOUTH, FC_CC_MOUTH, "くいしばり/くいしばり/むす/舌出し大/舌出し(唾液)/舌出し(唾液)/叫び/あっ")
+			CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_EXPR, "CC1_OVL_表情_吐息")
+			CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_EXPR, "CC1_OVL_表情_赤面")
+		CASEELSE
+	ENDSELECT
+	;---- 漫符 ----
+	IF FC_NOWEX:CHARA_ID > 1
+		CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_MARK1, "CC1_OVL_漫符_高潮")
+		IF GROUPMATCH(FC_TOSTR_EMOTION(CHARA_ID), "幸","悦")
+			CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_MARK2, "CC1_OVL_漫符_ハート")
+		ENDIF
+	ENDIF
+	$FC_SETSPRITE_COM_AFTER_END
+ENDIF
+
+RETURN 1
+
+;====================================================================
+;字典覆盖，照 SYSTEM/IMAGE/ポートレイト関連.ERB:340-391
+;只实现 目/眉/口/OVL_表情/OVL_漫符 六项；外装遍历（[帽子:..] 之类）
+;依赖 DIC_KEYS + EXISTVAR + GETVAR，本夹具不涉及。
+;====================================================================
+@FC_APPLY_DIC(CHARA_ID, SID, DIC_OPTIONS)
+#DIM CHARA_ID
+#DIMS SID
+#DIMS DIC_OPTIONS
+#DIMS FC_AD_EYE
+#DIMS FC_AD_BROW
+#DIMS FC_AD_MOUTH
+#DIMS FC_AD_EXPR
+#DIMS FC_AD_EXPR2
+#DIMS FC_AD_EXPR3
+#DIMS FC_AD_MARK
+#DIMS FC_AD_MARK2
+#DIMS FC_AD_EYE_SET
+
+FC_AD_EYE_SET = %FC_PARTS:CHARA_ID:FC_IMG_EYE%
+IF FC_AD_EYE_SET == ""
+	IF STRFIND(SID, "CC") != -1
+		FC_AD_EYE_SET '= @"%SID%_目_0"
+	ELSE
+		FC_AD_EYE_SET '= @"%SID%_目"
+	ENDIF
+ENDIF
+
+FC_AD_EYE = %DIC_GET(DIC_OPTIONS, "目")%
+SIF FC_AD_EYE != ""
+	CALL FC_SET_FACEIMG(CHARA_ID, FC_IMG_EYE, @"%FC_AD_EYE_SET%_%FC_AD_EYE%")
+
+FC_AD_BROW = %DIC_GET(DIC_OPTIONS, "眉")%
+SIF FC_AD_BROW != ""
+	CALL FC_SET_FACEIMG(CHARA_ID, FC_IMG_BROW, @"CC1_眉_0_%FC_AD_BROW%")
+
+FC_AD_MOUTH = %DIC_GET(DIC_OPTIONS, "口")%
+SIF FC_AD_MOUTH != ""
+	CALL FC_SET_FACEIMG(CHARA_ID, FC_IMG_MOUTH, @"CC1_口_0_%FC_AD_MOUTH%")
+
+FC_AD_EXPR = %DIC_GET(DIC_OPTIONS, "OVL_表情")%
+SIF FC_AD_EXPR != ""
+	CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_EXPR, @"%SID%_OVL_表情_%FC_AD_EXPR%")
+
+FC_AD_EXPR2 = %DIC_GET(DIC_OPTIONS, "OVL_表情2")%
+SIF FC_AD_EXPR2 != ""
+	CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_EXPR, @"%SID%_OVL_表情_%FC_AD_EXPR2%")
+
+FC_AD_EXPR3 = %DIC_GET(DIC_OPTIONS, "OVL_表情3")%
+SIF FC_AD_EXPR3 != ""
+	CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_EXPR, @"%SID%_OVL_表情_%FC_AD_EXPR3%")
+
+FC_AD_MARK = %DIC_GET(DIC_OPTIONS, "OVL_漫符")%
+SIF FC_AD_MARK != ""
+	CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_MARK1, @"%SID%_OVL_漫符_%FC_AD_MARK%")
+
+FC_AD_MARK2 = %DIC_GET(DIC_OPTIONS, "OVL_漫符2")%
+SIF FC_AD_MARK2 != ""
+	CALL FC_SET_FACEOVL(CHARA_ID, FC_OVL_MARK1, @"%SID%_OVL_漫符_%FC_AD_MARK2%")
+
+RETURN 1
+
+;====================================================================
+;测试
+;====================================================================
+;字符串专用断言。MAIN.ERB 的 ASSERT_EQ 只给 SNAME 声明了 #DIMS，
+;GOT/WANT 未声明 -> 传字符串会被当 int 归零，0 == 0 恒 PASS。
+@FC_ASSERT_S(GOT, WANT, SNAME)
+#DIMS GOT
+#DIMS WANT
+#DIMS SNAME
+IF GOT == WANT
+	RETURN 0
+ENDIF
+PRINTFORML  [FAIL] %SNAME% : got={GOT} want={WANT}
+RETURN 1
+
+@FC_RESET
+#DIM FC_I
+#DIM FC_J
+
+FC_SR_INDEX = 0
+FC_UFUFU = 0
+FC_RAND3 = 1
+FC_SELECTCOM = 0
+FOR FC_I, 0, FC_MAXCHARA
+	FC_RAGE:FC_I = 0
+	FC_SORROW:FC_I = 0
+	FC_FEAR:FC_I = 0
+	FC_HYPNOSIS:FC_I = 0
+	FC_COLLAPSE:FC_I = 0
+	FC_EMPTINESS:FC_I = 0
+	FC_IS_LOVER:FC_I = 0
+	FC_LUST_LV:FC_I = 0
+	FC_SERVE_AT:FC_I = 0
+	FC_SERVE_KISS:FC_I = 0
+	FC_NOWEX:FC_I = 0
+	FC_MTAR:FC_I = 0
+	FC_MPLY:FC_I = 0
+	FOR FC_J, 0, FC_LAYERNUM
+		FC_PARTS:FC_I:FC_J '= ""
+		FC_LAYER:FC_I:FC_J '= ""
+	NEXT
+	FOR FC_J, 0, FC_OVL_SLOTS
+		FC_OVL:FC_I:FC_J '= ""
+	NEXT
+NEXT
+RETURN
+
+@FC_EMO_OF(MODEL)
+#FUNCTIONS
+#DIM MODEL
+
+FC_RAGE:1 = 0
+FC_SORROW:1 = 0
+FC_FEAR:1 = 0
+FC_HYPNOSIS:1 = 0
+FC_COLLAPSE:1 = 0
+FC_EMPTINESS:1 = 0
+SELECTCASE MODEL
+	CASE 0
+	CASE 1
+		FC_RAGE:1 = 200
+	CASE 2
+		FC_RAGE:1 = 600
+	CASE 3
+		FC_RAGE:1 = 6000
+	CASE 4
+		FC_SORROW:1 = 200
+	CASE 5
+		FC_SORROW:1 = 600
+	CASE 6
+		FC_SORROW:1 = 6000
+	CASE 7
+		FC_FEAR:1 = 200
+	CASE 8
+		FC_FEAR:1 = 600
+	CASE 9
+		FC_FEAR:1 = 6000
+	CASE 10
+		FC_RAGE:1 = -200
+		FC_SORROW:1 = -200
+		FC_FEAR:1 = -200
+	CASE 11
+		FC_RAGE:1 = -600
+		FC_SORROW:1 = -600
+		FC_FEAR:1 = -600
+	CASE 12
+		FC_RAGE:1 = -6000
+		FC_SORROW:1 = -6000
+		FC_FEAR:1 = -6000
+ENDSELECT
+RETURNF FC_TOSTR_EMOTION(1)
+
+@TEST_FACE_EMOTION
+#DIM FC_T
+#DIM FC_SLOT1
+#DIM FAILS
+
+FAILS = 0
+CALL FC_RESET
+
+;---- S1 情绪分档 ----
+CALL FC_ASSERT_S(FC_EMO_OF(0), "平", "S1 全 0 -> 平")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_EMO_OF(1), "憤", "S1 怒 200 -> 憤")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_EMO_OF(2), "怒", "S1 怒 600 -> 怒")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_EMO_OF(3), "恨", "S1 怒 6000 -> 恨")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_EMO_OF(4), "憂", "S1 哀 200 -> 憂")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_EMO_OF(5), "悲", "S1 哀 600 -> 悲")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_EMO_OF(6), "鬱", "S1 哀 6000 -> 鬱")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_EMO_OF(7), "怯", "S1 怖 200 -> 怯")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_EMO_OF(8), "恐", "S1 怖 600 -> 恐")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_EMO_OF(9), "狂", "S1 怖 6000 -> 狂")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_EMO_OF(10), "良", "S1 全 -200 -> 良")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_EMO_OF(11), "悦", "S1 全 -600 -> 悦")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_EMO_OF(12), "幸", "S1 全 -6000 -> 幸")
+FAILS += RESULT
+
+;三通道取最大：怒 200 + 哀 600 -> 走哀的分档
+CALL FC_RESET
+FC_RAGE:1 = 200
+FC_SORROW:1 = 600
+CALL FC_ASSERT_S(FC_TOSTR_EMOTION(1), "悲", "S1 三通道取最大（哀 600 压过怒 200）")
+FAILS += RESULT
+
+;天赋状态优先
+CALL FC_RESET
+FC_RAGE:1 = 6000
+FC_HYPNOSIS:1 = 1
+CALL FC_ASSERT_S(FC_TOSTR_EMOTION(1), "催", "S1 催眠优先于怒 6000")
+FAILS += RESULT
+CALL FC_RESET
+FC_RAGE:1 = 6000
+FC_COLLAPSE:1 = 1
+CALL FC_ASSERT_S(FC_TOSTR_EMOTION(1), "壊", "S1 崩壊优先于怒 6000")
+FAILS += RESULT
+CALL FC_RESET
+FC_RAGE:1 = 6000
+FC_EMPTINESS:1 = 1
+CALL FC_ASSERT_S(FC_TOSTR_EMOTION(1), "虚", "S1 空虚优先于怒 6000")
+FAILS += RESULT
+;催眠 > 崩壊 > 空虚
+CALL FC_RESET
+FC_HYPNOSIS:1 = 1
+FC_COLLAPSE:1 = 1
+FC_EMPTINESS:1 = 1
+CALL FC_ASSERT_S(FC_TOSTR_EMOTION(1), "催", "S1 三个天赋都在时取催眠")
+FAILS += RESULT
+
+;---- S2 无表情数据时铺 _通常 ----
+CALL FC_RESET
+CALL FC_CC1(1, "コマンド実行後", "")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_EYE), "CC1_目_0_通常", "S2 无数据 -> 目 0 号 _通常")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_BROW), "CC1_眉_0_通常", "S2 无数据 -> 眉 0 号 _通常")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_MOUTH), "CC1_口_0_通常", "S2 无数据 -> 口 0 号 _通常")
+FAILS += RESULT
+
+;---- S3 情绪 -> 部件（S_R 取首项）----
+CALL FC_RESET
+FC_RAGE:1 = 6000
+CALL FC_CC1(1, "コマンド実行後", "")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_EYE), "CC1_目_0_通常", "S3 恨 -> 目 通常")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_BROW), "CC1_眉_0_怒り", "S3 恨 -> 眉 怒り")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_MOUTH), "CC1_口_0_怒り", "S3 恨 -> 口 怒り")
+FAILS += RESULT
+
+CALL FC_RESET
+FC_RAGE:1 = -6000
+FC_SORROW:1 = -6000
+FC_FEAR:1 = -6000
+CALL FC_CC1(1, "コマンド実行後", "")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_EYE), "CC1_目_0_細目", "S3 幸 -> 目 細目")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_MOUTH), "CC1_口_0_通常", "S3 幸 -> 口 通常")
+FAILS += RESULT
+
+;---- S4 狂/恐/怯 的涙叠加 ----
+CALL FC_RESET
+FC_FEAR:1 = 6000
+CALL FC_CC1(1, "コマンド実行後", "")
+CALL FC_ASSERT_S(FC_OVL:1:FC_OVL_EXPR, "CC1_OVL_表情_涙", "S4 狂且目非閉じ(張_涙) -> 补涙")
+FAILS += RESULT
+;S_R 取到第 2 项（閉じ(張_涙)）时不再补涙
+CALL FC_RESET
+FC_FEAR:1 = 6000
+FC_SR_INDEX = 1
+CALL FC_CC1(1, "コマンド実行後", "")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_EYE), "CC1_目_0_閉じ(張_涙)", "S4 S_R 第 2 项 -> 目 閉じ(張_涙)")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_OVL:1:FC_OVL_EXPR, "", "S4 目已是 閉じ(張_涙) -> 不补涙")
+FAILS += RESULT
+
+;---- S5 属性画面只看 _通常 ----
+CALL FC_RESET
+FC_RAGE:1 = 6000
+CALL FC_CC1(1, "属性画面", "")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_BROW), "CC1_眉_0_通常", "S5 属性画面 -> 眉 仍 _通常")
+FAILS += RESULT
+
+;---- S6 字典覆盖 ----
+CALL FC_RESET
+CALL FC_APPLY_DIC(1, "CC1", "[目:閉じ(緩)][OVL_表情:赤面]")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_EYE), "CC1_目_0_閉じ(緩)", "S6 [目:閉じ(緩)] -> 目 被覆盖")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_OVL:1:FC_OVL_EXPR, "CC1_OVL_表情_赤面", "S6 [OVL_表情:赤面] -> 叠加层写入")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_MOUTH), "", "S6 未给的键不覆盖口")
+FAILS += RESULT
+
+;---- S7 叠加层去重 ----
+CALL FC_RESET
+CALL FC_SET_FACEOVL(1, FC_OVL_EXPR, "CC1_OVL_表情_赤面")
+CALL ASSERT_EQ(RESULT, 1, "S7 首次写叠加层成功")
+FAILS += RESULT
+CALL FC_SET_FACEOVL(1, FC_OVL_EXPR, "CC1_OVL_表情_赤面")
+CALL ASSERT_EQ(RESULT, 0, "S7 同名不重复写")
+FAILS += RESULT
+CALL FC_SET_FACEOVL(1, FC_OVL_EXPR, "CC1_OVL_表情_赤面", 1)
+CALL ASSERT_EQ(RESULT, 1, "S7 允许重复时能再写一层")
+FAILS += RESULT
+
+;---- S8 目 -> 瞳 联动 ----
+CALL FC_RESET
+CALL FC_SET_FACEIMG(1, FC_IMG_EYE, "CC1_目_0_通常")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_PUPIL), "CC1_瞳_0_通常", "S8 设目时联动设瞳")
+FAILS += RESULT
+CALL FC_RESET
+CALL FC_SET_FACEIMG(1, FC_IMG_EYE, "FACE_DUMMY")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_PUPIL), "", "S8 目名不含 _目_ 时不联动")
+FAILS += RESULT
+
+;---- S9 清叠加层 ----
+CALL FC_RESET
+CALL FC_SET_FACEOVL(1, FC_OVL_EXPR, "CC1_OVL_表情_赤面")
+CALL FC_SET_FACEOVL(1, FC_OVL_MARK1, "CC1_OVL_漫符_ハート")
+CALL FC_DEL_FACEOVL(1)
+CALL FC_ASSERT_S(FC_OVL:1:FC_OVL_EXPR, "", "S9 清叠加层：表情槽空")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_OVL:1:FC_OVL_MARK1, "", "S9 清叠加层：漫符槽空")
+FAILS += RESULT
+
+;---- S10 幸 + 恋人 + 欲情 Lv>3 -> 発情目 + 赤面 ----
+CALL FC_RESET
+FC_RAGE:1 = -6000
+FC_SORROW:1 = -6000
+FC_FEAR:1 = -6000
+FC_IS_LOVER:1 = 1
+FC_LUST_LV:1 = 4
+CALL FC_CC1(1, "コマンド実行後", "")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_EYE), "CC1_目_0_細目(発情)", "S10 幸+恋人+欲情4 -> 発情目")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_OVL:1:FC_OVL_EXPR, "CC1_OVL_表情_赤面", "S10 同上 -> 赤面")
+FAILS += RESULT
+
+;---- S11 再加ウフフフラグ -> 吐息 ----
+CALL FC_RESET
+FC_RAGE:1 = -6000
+FC_SORROW:1 = -6000
+FC_FEAR:1 = -6000
+FC_IS_LOVER:1 = 1
+FC_LUST_LV:1 = 4
+FC_UFUFU = 1
+CALL FC_CC1(1, "コマンド実行後", "")
+FC_SLOT1 = FC_OVL_EXPR + 1
+CALL FC_ASSERT_S(FC_OVL:1:FC_SLOT1, "CC1_OVL_表情_吐息", "S11 ウフフ -> 再叠吐息")
+FAILS += RESULT
+
+;---- S12 口奉仕中：目/口 ----
+CALL FC_RESET
+FC_SERVE_AT:1 = 1
+CALL FC_CC1(1, "コマンド実行後", "")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_EYE), "CC1_目_0_細目", "S12 口奉仕 -> 目 細目")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_MOUTH), "CC1_口_0_通常", "S12 口奉仕 -> 口 通常")
+FAILS += RESULT
+
+;---- S13 口奉仕 + 接吻 -> 口改むす + 赤面 ----
+CALL FC_RESET
+FC_SERVE_AT:1 = 1
+FC_SERVE_KISS:1 = 1
+CALL FC_CC1(1, "コマンド実行後", "")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_MOUTH), "CC1_口_0_通常", "S13 接吻 -> 口 通常（S_R 首项）")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_OVL:1:FC_OVL_EXPR, "CC1_OVL_表情_赤面", "S13 接吻 -> 赤面")
+FAILS += RESULT
+
+;---- S14 口奉仕 + NOWEX>0 -> 三叠 + 双漫符 ----
+CALL FC_RESET
+FC_SERVE_AT:1 = 1
+FC_NOWEX:1 = 1
+CALL FC_CC1(1, "コマンド実行後", "")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_BROW), "CC1_眉_0_困り", "S14 NOWEX>0 -> 眉 困り")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_OVL:1:FC_OVL_EXPR, "CC1_OVL_表情_涙", "S14 -> 涙")
+FAILS += RESULT
+FC_SLOT1 = FC_OVL_EXPR + 1
+CALL FC_ASSERT_S(FC_OVL:1:FC_SLOT1, "CC1_OVL_表情_赤面", "S14 -> 赤面")
+FAILS += RESULT
+FC_SLOT1 = FC_OVL_EXPR + 2
+CALL FC_ASSERT_S(FC_OVL:1:FC_SLOT1, "CC1_OVL_表情_吐息", "S14 -> 吐息")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_OVL:1:FC_OVL_MARK1, "CC1_OVL_漫符_高潮", "S14 漫符1 高潮")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_OVL:1:FC_OVL_MARK2, "CC1_OVL_漫符_ハート", "S14 漫符2 ハート")
+FAILS += RESULT
+
+;---- S15 待機 + MTAR + 幸 -> 柔和 ----
+CALL FC_RESET
+FC_RAGE:1 = -6000
+FC_SORROW:1 = -6000
+FC_FEAR:1 = -6000
+FC_MTAR:1 = 1
+FC_SELECTCOM = FC_COM_IDLE
+CALL FC_CC1(1, "コマンド実行後", "")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_EYE), "CC1_目_0_通常", "S15 待機+幸 -> 目 通常")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_MOUTH), "CC1_口_0_通常", "S15 待機+幸 -> 口 通常")
+FAILS += RESULT
+
+;---- S16 摸頭 + MTAR + 幸 -> 闭眼笑 ----
+CALL FC_RESET
+FC_RAGE:1 = -6000
+FC_SORROW:1 = -6000
+FC_FEAR:1 = -6000
+FC_MTAR:1 = 1
+FC_SELECTCOM = FC_COM_HEADPAT
+CALL FC_CC1(1, "コマンド実行後", "")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_EYE), "CC1_目_0_閉じ(緩)", "S16 摸頭+幸 -> 目 閉じ(緩)")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_MOUTH), "CC1_口_0_通常", "S16 摸頭+幸 -> 口 通常")
+FAILS += RESULT
+
+;---- S17 高潮 NOWEX=1 -> 吐息 + 赤面 ----
+CALL FC_RESET
+FC_NOWEX:1 = 1
+CALL FC_CC1(1, "コマンド実行後", "")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_EYE), "CC1_目_0_通常", "S17 高潮1 -> 目 通常")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_OVL:1:FC_OVL_EXPR, "CC1_OVL_表情_吐息", "S17 高潮1 -> 吐息")
+FAILS += RESULT
+FC_SLOT1 = FC_OVL_EXPR + 1
+CALL FC_ASSERT_S(FC_OVL:1:FC_SLOT1, "CC1_OVL_表情_赤面", "S17 高潮1 -> 赤面")
+FAILS += RESULT
+
+;---- S18 高潮 NOWEX=2 -> 漫符高潮；幸 -> 漫符ハート ----
+CALL FC_RESET
+FC_NOWEX:1 = 2
+CALL FC_CC1(1, "コマンド実行後", "")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_EYE), "CC1_目_0_細目(発情)", "S18 高潮2 -> 発情目")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_OVL:1:FC_OVL_MARK1, "CC1_OVL_漫符_高潮", "S18 -> 漫符1 高潮")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_OVL:1:FC_OVL_MARK2, "", "S18 情绪不是幸/悦 -> 无ハート")
+FAILS += RESULT
+
+;---- S19 DRAW_FACE：先按"感情"字典，再被字典覆盖 ----
+CALL FC_RESET
+CALL FC_CC1(1, "DRAW_FACE", "[感情:恨]")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_BROW), "CC1_眉_0_怒り", "S19 感情=恨 -> 眉 怒り")
+FAILS += RESULT
+CALL FC_RESET
+CALL FC_CC1(1, "DRAW_FACE", "[感情:恨][眉:リラックス]")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_BROW), "CC1_眉_0_リラックス", "S19 字典覆盖在情绪之后")
+FAILS += RESULT
+
+;---- S20 PORTRAIT_EDIT：直接字典，不套情绪 ----
+CALL FC_RESET
+FC_RAGE:1 = 6000
+CALL FC_CC1(1, "PORTRAIT_EDIT", "[目:閉じ(緩)]")
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_EYE), "CC1_目_0_閉じ(緩)", "S20 PORTRAIT_EDIT 用字典")
+FAILS += RESULT
+CALL FC_ASSERT_S(FC_GET_FACEIMG(1, FC_IMG_BROW), "CC1_眉_0_通常", "S20 不套情绪（怒 6000 也不变）")
+FAILS += RESULT
+
+
+RETURN FAILS

@@ -1144,7 +1144,53 @@ int main(int argc, char* argv[]) {
     }
 
     // ------------------------------------------------------------------
-    // 10) 装载入口的「脚本清单」= ScriptData 的投影（不是第二份副本）
+    // 10) 目录加载策略：深层优先（原版）与浅层优先（EE/FL3.8）
+    //     必须同时作用于串行/并行解析，并把最终函数裁决保持在同一顺序。
+    // ------------------------------------------------------------------
+    qDebug() << "\n10) 目录加载策略与函数优先级";
+    {
+        QTemporaryDir tmp;
+        const QString erbDir = tmp.filePath(QStringLiteral("ERB"));
+        const QString deepDir = QDir(erbDir).filePath(QStringLiteral("A_DEEP"));
+        check(tmp.isValid() && QDir().mkpath(deepDir), "建策略测试目录");
+        check(writeUtf8(QDir(erbDir).filePath(QStringLiteral("Z_SHALLOW.ERB")),
+                        QStringLiteral("@ORDER_WIN\nRETURN 1\n")),
+              "写浅层重复函数");
+        check(writeUtf8(QDir(deepDir).filePath(QStringLiteral("A_DEEP.ERB")),
+                        QStringLiteral("@ORDER_WIN\nRETURN 2\n")),
+              "写深层重复函数");
+
+        const auto winnerFor = [&](ErbLoader::DirectoryLoadOrder order, bool parallel) {
+            ProcessState state;
+            VariableStorage storage;
+            EraParseTable table(&state);
+            table.setVariableStorage(&storage);
+            ErbLoader loader;
+            loader.setParseTable(&table);
+            loader.setDirectoryLoadOrder(order);
+            loader.setParallelLoad(parallel);
+            const bool ok = loader.loadDirectory(erbDir);
+            table.markLoadComplete();
+            const UserFunctionInfo* winner = table.userFunction(QStringLiteral("ORDER_WIN"));
+            return qMakePair(ok && winner ? winner->script : QString(),
+                             ok && winner ? winner->returnType : OperandType::Unknown);
+        };
+        const auto deepSerial = winnerFor(ErbLoader::DirectoryLoadOrder::DeepFirst, false);
+        const auto deepParallel = winnerFor(ErbLoader::DirectoryLoadOrder::DeepFirst, true);
+        const auto shallowSerial = winnerFor(ErbLoader::DirectoryLoadOrder::ShallowFirst, false);
+        const auto shallowParallel = winnerFor(ErbLoader::DirectoryLoadOrder::ShallowFirst, true);
+        check(deepSerial.first.endsWith(QStringLiteral("A_DEEP.ERB"))
+                  && deepSerial.second == OperandType::Int,
+              "深层优先/串行：深层定义胜出");
+        check(deepParallel == deepSerial, "深层优先/并行：与串行裁决一致");
+        check(shallowSerial.first.endsWith(QStringLiteral("Z_SHALLOW.ERB"))
+                  && shallowSerial.second == OperandType::Int,
+              "浅层优先/串行：浅层定义胜出");
+        check(shallowParallel == shallowSerial, "浅层优先/并行：与串行裁决一致");
+    }
+
+    // ------------------------------------------------------------------
+    // 11) 装载入口的「脚本清单」= ScriptData 的投影（不是第二份副本）
     //
     // ErbLoader 曾经自己维护 m_scriptPaths / m_scriptLineCounts，并在调用
     // loadScript **之前**写入：loadScript 拒收（定型后 / 空脚本）时副本仍宣称
@@ -1266,7 +1312,7 @@ int main(int argc, char* argv[]) {
     }
 
     // ------------------------------------------------------------------
-    // 11) 形参名索引（m_paramNamesBySegment）与 UserFunctionDecl::params
+    // 12) 形参名索引（m_paramNamesBySegment）与 UserFunctionDecl::params
     //
     // 同一张形参表有三种物化，各自回答不同的问题，**谁都不是谁的可选副本**：
     //   * @label 行的 labelArgs()/labelDefaults()：权威（原文，含缺省值文本）；
@@ -1359,7 +1405,7 @@ int main(int argc, char* argv[]) {
     }
 
     // ------------------------------------------------------------------
-    // 12) 装载期预处理告警：同一份文本在一趟装载里只预处理一次 → 告警报告一次
+    // 13) 装载期预处理告警：同一份文本在一趟装载里只预处理一次 → 告警报告一次
     //
     // 串行装载（loadFile -> buildAst）曾经把同一份文本预处理两遍：一遍建 AST
     //（告警被丢掉），紧跟一遍**只为取告警**。现在 buildAst 把那一份告警随行
@@ -1430,7 +1476,7 @@ int main(int argc, char* argv[]) {
     }
 
     // ------------------------------------------------------------------
-    // 13) C# 对齐：函数外声明与未声明标识符在加载期都有位置诊断。
+    // 14) C# 对齐：函数外声明与未声明标识符在加载期都有位置诊断。
     //     合法的 ERH/函数内声明、CONST 和系统变量不误报。
     // ------------------------------------------------------------------
     qDebug() << "\n13) 加载期声明/标识符诊断";

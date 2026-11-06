@@ -164,6 +164,8 @@ struct LabelRef {
     bool    isPri = false;
     bool    isLater = false;
     bool    isOnly = false;
+    // 目录装载序号；-1 表示单元测试/工具直接装载，回退到脚本名序。
+    qint64  loadIndex = -1;
 
     bool operator==(const LabelRef& o) const {
         return script == o.script && line == o.line;
@@ -171,11 +173,11 @@ struct LabelRef {
 };
 Q_DECLARE_METATYPE(LabelRef)
 
-// 「(脚本名, 行号)」的全序 —— **唯一**的裁决点。
+// 「装载序号、脚本名、行号」的全序 —— **唯一**的裁决点。
 // 脚本名 QString::compare 升序，同脚本内行号升序。
 // C# 的原序是 FunctionLabelLine.CompareTo = (FileIndex, LineNo)，即「装载得早的
-// 那份赢」（first-wins）。本移植的装载是并行的，装载序本身不确定，所以用
-// 脚本名代替 FileIndex —— 这是同一语义的唯一确定化：排序规则只有本函数一处。
+// 那份赢」（first-wins）。目录装载显式保存 FileIndex；直接单元测试/工具装载
+// 没有该序号时，才回退到脚本名与行号。
 // 三个投影共用它：
 //   * labelRefLess         —— 标签索引（finalizeLabelIndex / labels）
 //   * functionDeclLess     —— 用户函数表（EraParseTable::refreshUserFunction）
@@ -186,15 +188,26 @@ inline bool scriptLineLess(const QString& aScript, int aLine,
     return aLine < bLine;
 }
 
-inline bool labelRefLess(const LabelRef& a, const LabelRef& b) {
-    return scriptLineLess(a.script, a.line, b.script, b.line);
+inline bool loadPositionLess(qint64 aIndex, const QString& aScript, int aLine,
+                             qint64 bIndex, const QString& bScript, int bLine) {
+    if (aIndex >= 0 && bIndex >= 0 && aIndex != bIndex) return aIndex < bIndex;
+    if (aIndex >= 0 && bIndex < 0) return true;
+    if (aIndex < 0 && bIndex >= 0) return false;
+    return scriptLineLess(aScript, aLine, bScript, bLine);
 }
 
-// 用户函数声明与标签同序：同一份 (脚本名, @label 行号)。
-// 表里每个 (脚本, 函数名) 只保留行号最小的那一份，跨脚本重名时脚本名最小者赢
+inline bool labelRefLess(const LabelRef& a, const LabelRef& b) {
+    return loadPositionLess(a.loadIndex, a.script, a.line,
+                            b.loadIndex, b.script, b.line);
+}
+
+// 用户函数声明与标签同序：同一份 (装载序号, 脚本名, @label 行号)。
+// 表里每个 (脚本, 函数名) 只保留行号最小的那一份；目录装载跨脚本重名时按
+// 实际装载序号裁决，直接装载则按脚本名回退。
 // —— 与 m_labelIndex 的 @ 标签第一条、position::firstLabel 完全同源。
 inline bool functionDeclLess(const UserFunctionInfo& a, const UserFunctionInfo& b) {
-    return scriptLineLess(a.script, a.labelLine, b.script, b.labelLine);
+    return loadPositionLess(a.loadIndex, a.script, a.labelLine,
+                            b.loadIndex, b.script, b.labelLine);
 }
 
 // ---------------------------------------------------------------------------
@@ -271,13 +284,14 @@ public:
     // （declscan::Scan::covers 自检）；生产路径把它随 ParsedErbFile 一起带下来。
     bool loadScript(const QString& scriptName, const QList<LogicalLine>& lines,
                     bool isHeaderFile = false, const QString& path = QString(),
-                    const declscan::Scan* declScan = nullptr);
+                    const declscan::Scan* declScan = nullptr,
+                    qint64 loadIndex = -1);
     // 便捷重载：buildScriptAst 的产物直接交给 loadScript —— 扫描随行数据一起走，
     // 同一个脚本只扫一次（「AST 一次构造成型」的传递单元，见 declscan::BuiltScript）。
     bool loadScript(const QString& scriptName, const declscan::BuiltScript& built,
                     bool isHeaderFile = false, const QString& path = QString()) {
         return loadScript(scriptName, built.lines, isHeaderFile, path,
-                          built.scan.isEmpty() ? nullptr : &built.scan);
+                          built.scan.isEmpty() ? nullptr : &built.scan, -1);
     }
 
     // ---- 一段源码 -> 一段 AST（**脚本级构建的唯一入口**）-------------------
@@ -800,7 +814,7 @@ private:
     // 每函数的私有初值调用计划（loadScript/clear 时失效：新脚本可能带来新私有声明）
     QHash<QString, QList<PrivateDefaultEntry>> m_privateDefaultPlans;
     // **唯一**的标签索引：裸标签名（大写）-> 全部声明（@ 与 $ 都收），
-    // 全序由 labelRefLess 定（脚本名 QString::compare -> 行号）。
+    // 全序由 labelRefLess 定（目录装载序号 -> 脚本名回退 -> 行号）。
     // 条目只在 loadScript 的标签登记处追加；顺序只在 finalizeLabelIndex 固化。
     // CALL/JUMP 解析、GOTO 解析、入口点挑选、hasLabel 全查这一张表。
     QHash<QString, QList<LabelRef>> m_labelIndex;

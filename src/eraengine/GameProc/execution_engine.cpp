@@ -91,6 +91,11 @@ ExecutionEngine::ExecutionEngine(VariableStorage* storage, GameBaseData* gameBas
     // 「默认全启用」= 这里无条件调用；注册表自身不再装任何扩展（无构造函数副作用，
     // 也不再反向 include 扩展头文件）。
     ExtensionCatalog::install(m_extensions, m_extensionAst, m_extensionContext);
+    // EE 扩展存在时采用 FL3.8 目标的浅层优先；没有 EE 扩展则保留原版深层优先。
+    m_erbLoader.setDirectoryLoadOrder(
+        m_extensionContext.eeExtensionsInstalled
+            ? ErbLoader::DirectoryLoadOrder::ShallowFirst
+            : ErbLoader::DirectoryLoadOrder::DeepFirst);
 }
 
 ExecutionEngine::~ExecutionEngine() {

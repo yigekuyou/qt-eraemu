@@ -222,8 +222,9 @@ QStringList ErbLoader::collectFiles(const QString& dirPath, int depth) const {
     // 子项），eraTW 有 ~200 个 ERB 子目录；心跳让这一段不再静默。
     bumpLoadStage(1);
 
-    // 顺序与排序都对齐 C# Config.getFiles：
-    //   · **先递归子目录，再本目录的文件**（C# 里 dirList 循环在 filepaths 之前）；
+    // 顺序与排序对齐 C# Config.getFiles；具体的目录/文件优先级由
+    // m_directoryLoadOrder 选择：原版是子目录先，EE/FL3.8 是本目录文件先。
+    //   · 递归目录与本目录文件都按 OrdinalIgnoreCase 排序；
     //   · 排序 = Array.Sort(..., OrdinalIgnoreCase)，即「大小写不敏感的码点序」，
     //     不用 QDir::Name 的本地化排序（会随 locale 变、与 Emuera 不一致）。
     // 这个顺序决定同名 @label / @EVENT* 谁生效：C# 的函数表是 first-wins
@@ -274,16 +275,25 @@ QStringList ErbLoader::collectFiles(const QString& dirPath, int depth) const {
               [&ordinalIgnoreCaseLess](const QFileInfo& x, const QFileInfo& y) {
                   return ordinalIgnoreCaseLess(x.fileName(), y.fileName());
               });
-    for (const QFileInfo& d : dirEntries) {
-        out.append(collectFiles(childPath(d), depth + 1));
-    }
-
     std::sort(files.begin(), files.end(),
               [&ordinalIgnoreCaseLess](const QFileInfo& x, const QFileInfo& y) {
                   return ordinalIgnoreCaseLess(x.fileName(), y.fileName());
               });
-    for (const QFileInfo& fi : files) {
-        out.append(childPath(fi));
+
+    const auto appendDirectories = [&] {
+        for (const QFileInfo& d : dirEntries)
+            out.append(collectFiles(childPath(d), depth + 1));
+    };
+    const auto appendFiles = [&] {
+        for (const QFileInfo& fi : files)
+            out.append(childPath(fi));
+    };
+    if (m_directoryLoadOrder == DirectoryLoadOrder::ShallowFirst) {
+        appendFiles();
+        appendDirectories();
+    } else {
+        appendDirectories();
+        appendFiles();
     }
     return out;
 }
@@ -507,7 +517,8 @@ ErbLoader::FunctionTypes ErbLoader::scanFunctionTypes(const QString& content) co
 // ---------------------------------------------------------------------------
 ParsedErbFile ErbLoader::parseOneFileReadOnly(const QString& filePath,
                                               const ParallelParseInputs& inputs,
-                                              const QString& root) const {
+                                              const QString& root,
+                                              qint64 loadIndex) const {
     // 线程契约（可观察）：并行解析时声明必须已预登记 —— 之后的查询只读不插。
     Q_ASSERT(inputs.types != nullptr);
     Q_ASSERT(!m_parseTable || m_parseTable->declarationsPreRegistered());
@@ -518,6 +529,7 @@ ParsedErbFile ErbLoader::parseOneFileReadOnly(const QString& filePath,
     ParsedErbFile pf;
     pf.path = filePath;
     pf.scriptName = scriptNameFor(root, filePath);
+    pf.loadIndex = loadIndex;
     // 预扫描的产物随行数据往后带（mergeParsedFile -> loadScript 直接消费它）：
     // 这份 Scan 是预扫描对**同一批行**扫出来的，不是对行的第二次扫描。
     if (inputs.scanned) {
@@ -632,7 +644,8 @@ bool ErbLoader::mergeParsedFile(ParsedErbFile&& pf) {
         const declscan::Scan* declScan = pf.declScan.isEmpty() ? nullptr : &pf.declScan;
         const bool loaded = m_parseTable->loadScript(
             pf.scriptName, pf.lines,
-            pf.path.endsWith(QLatin1String(".erh"), Qt::CaseInsensitive), pf.path, declScan);
+            pf.path.endsWith(QLatin1String(".erh"), Qt::CaseInsensitive), pf.path, declScan,
+            pf.loadIndex);
         if (!loaded) {
             pf.diagnostics.add(DiagSeverity::Error, DiagCode::kArgCheck, pf.path, 1, 1, 0,
                                QCoreApplication::translate("ParseDiagnostics", "脚本装载失败"));
@@ -658,7 +671,7 @@ bool ErbLoader::mergeParsedFile(ParsedErbFile&& pf) {
 // 装载入口
 // ---------------------------------------------------------------------------
 bool ErbLoader::loadFile(const QString& filePath, const QString& root,
-                         const ScannedFile* scanned) {
+                         const ScannedFile* scanned, qint64 loadIndex) {
     // 产物随数据走：目录装载的预扫描已经把这同一个文件「读一次、预处理一次」
     // 过，行 + 扫描 + 告警都放在调用方手里。传进来就**不再读盘、不再预处理**
     // —— 同一份文本不会有两份副本，也不会被处理第二遍。
@@ -673,6 +686,7 @@ bool ErbLoader::loadFile(const QString& filePath, const QString& root,
     ParsedErbFile pf;
     pf.scriptName = scriptNameFor(root, filePath);
     pf.path = filePath;
+    pf.loadIndex = loadIndex;
     // 串行路径：复用 parseTable 缓存。构建期用的那份 Scan 写回 pf.declScan，
     // 随后 mergeParsedFile 把它交给 loadScript（构建 + 装载 = 一次扫描）。
     // 预处理也只有一个来源：buildAst 交回的 warnings 就是它那一趟 prepareLines
@@ -749,10 +763,12 @@ bool ErbLoader::loadDirectory(const QString& dirPath, int depth) {
         preRegisterDeclarations(files, scanned);
 
         bool ok = true;
-        for (const QString& f : files) {
+        for (int i = 0; i < files.size(); ++i) {
+            const QString& f = files.at(i);
             // 直接把这一份产物交给 loadFile（不拷贝：它在本次调用期间只读）
             const auto it = scanned.constFind(f);
-            const bool fileOk = loadFile(f, dirPath, it == scanned.constEnd() ? nullptr : &it.value());
+            const bool fileOk = loadFile(f, dirPath, it == scanned.constEnd() ? nullptr : &it.value(),
+                                         i);
             if (!fileOk) ok = false;
             // 本文件已消费：立即释放它的预处理行与扫描（峰值内存不随文件数累积）。
             scanned.remove(f);
@@ -828,11 +844,11 @@ bool ErbLoader::loadDirectory(const QString& dirPath, int depth) {
         const QStringList slice = files.mid(base, chunk);
         QElapsedTimer pt; pt.start();
         QList<ParsedErbFile> parsed = QtConcurrent::blockingMapped(slice,
-            [this, &functionTypes, &varTypes, &scanned, dirPath](const QString& f) {
+            [this, &functionTypes, &varTypes, &scanned, dirPath, slice, base](const QString& f) {
                 // 本文件的预扫描产物（行 + 扫描 + 告警）：浅拷贝（隐式共享）
                 const ScannedFile prod = scanned.value(f);
                 const ParallelParseInputs inputs{&functionTypes, &varTypes, &prod};
-                return parseOneFileReadOnly(f, inputs, dirPath);
+                return parseOneFileReadOnly(f, inputs, dirPath, base + slice.indexOf(f));
             });
         tParse += pt.elapsed();
         QElapsedTimer mt; mt.start();
@@ -1327,7 +1343,8 @@ void ErbLoader::scheduleNextChunk() {
         [this, types, varTypes](const QString& f) {
             const ScannedFile prod = m_async.scanned.value(f);   // 浅拷贝（隐式共享）
             const ParallelParseInputs inputs{&types, &varTypes, &prod};
-            return parseOneFileReadOnly(f, inputs, m_async.dirPath);
+            return parseOneFileReadOnly(f, inputs, m_async.dirPath,
+                                        m_async.files.indexOf(f));
         });
     m_chunkWatcher->setFuture(m_chunkFuture);
 }

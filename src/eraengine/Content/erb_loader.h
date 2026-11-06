@@ -64,6 +64,8 @@ struct ScannedFile {
 struct ParsedErbFile {
     QString scriptName;
     QString path;
+    // 文件在本轮目录装载中的确定性序号；-1 表示单文件/工具路径。
+    qint64 loadIndex = -1;
     QList<LogicalLine> lines;
     // 这些行的声明扫描（**同一份源码的唯一一份**扫描结果）。
     // 由预扫描（ErbLoader::scanFileDeclarations）产出并随行数据一路传到
@@ -107,6 +109,11 @@ class ErbLoader : public QObject {
     Q_OBJECT
 
 public:
+    enum class DirectoryLoadOrder {
+        DeepFirst,
+        ShallowFirst,
+    };
+
     explicit ErbLoader(QObject* parent = nullptr);
     ~ErbLoader() override;
 
@@ -121,7 +128,7 @@ public:
     // 文件在整条流水线上「读盘一次、预处理一次」（见 ScannedFile）。传空 =
     // 调用方手里没有（单文件装载）：这里读一次、预处理一次。
     bool loadFile(const QString& filePath, const QString& root = QString(),
-                  const ScannedFile* scanned = nullptr);
+                  const ScannedFile* scanned = nullptr, qint64 loadIndex = -1);
     bool loadDirectory(const QString& dirPath, int depth = 0);
 
     // ---- 异步装载（分块：后台解析 -> 主线程合并，不阻塞 UI）----
@@ -162,6 +169,8 @@ public:
 
     // 并行装载开关（默认开启；线程数由 applyThreadLimit() 决定 —— 见 .cpp）
     void setParallelLoad(bool on) { m_parallel = on; }
+    void setDirectoryLoadOrder(DirectoryLoadOrder order) { m_directoryLoadOrder = order; }
+    [[nodiscard]] DirectoryLoadOrder directoryLoadOrder() const { return m_directoryLoadOrder; }
 
     // 文本读取编码（Auto = 逐文件嗅探；可强制 UTF-8 / Shift-JIS）
     void setReadEncoding(TextEncoding enc) { m_readEncoding = enc; }
@@ -356,7 +365,8 @@ private:
     };
     [[nodiscard]] ParsedErbFile parseOneFileReadOnly(const QString& filePath,
                                                      const ParallelParseInputs& inputs,
-                                                     const QString& root) const;
+                                                     const QString& root,
+                                                     qint64 loadIndex = -1) const;
 
     // 主线程合并（确定性顺序）
     bool mergeParsedFile(ParsedErbFile&& pf);
@@ -412,6 +422,7 @@ private:
     // 懒加载解析兜底。保持并行默认（性能收益），显式 setParallelLoad(false)
     // 可退回串行（dump_lines --serial 取非默认值，可复核一致性）。
     bool m_parallel = true;
+    DirectoryLoadOrder m_directoryLoadOrder = DirectoryLoadOrder::DeepFirst;
     // 后台解析块大小：解析在后台线程池，块大 → 调度轮次少、吞吐高
     // （eraTW 实测 64/块比 16/块总耗时少 ~2s）。
     static constexpr int kDefaultChunkSize = 64;

@@ -459,10 +459,10 @@ void EraParseTable::clear() {
 //
 // m_functionDeclsByScript = 每个脚本「当前 AST」贡献的函数声明；
 // m_functions            = 它的投影，每个名字取全序第一条。
-// 全序 = scriptLineLess（与 m_labelIndex / position::firstLabel 同一裁决）：
-//   脚本名 QString::compare 升序 -> 同脚本内行号升序。
+// 全序 = labelRefLess/functionDeclLess（装载序号优先，脚本名回退）：
+//   目录装载按实际 FileIndex -> 同一脚本内按行号；直接装载才按脚本名回退。
 // C# 的原始规则是 (FileIndex, LineNo) —— FileIndex 是装载序号，first-wins。
-// 本移植并行装载、装载序不确定，所以用脚本名把同一语义确定化；这是全表唯一的
+// 目录装载显式保存 FileIndex，因此并行解析也不会改变裁决；这是全表唯一的
 // 并列裁决，不存在「另一处按装载顺序先到先得」。
 // ---------------------------------------------------------------------------
 
@@ -527,7 +527,7 @@ void EraParseTable::syncFunctionContributionsFromWinners()
 
 bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLine>& lines,
                               bool isHeaderFile, const QString& path,
-                              const declscan::Scan* declScan) {
+                              const declscan::Scan* declScan, qint64 loadIndex) {
     // 增量装载协议（显式）：Finalized 之后必须先 beginIncrementalLoad()。
     // loadScript 不再兼职「重置状态机」—— 隐含的重开会让调用方以为装载一行
     // 就能继续用，实际是「只读区已经定型、新脚本还没被重绑」的半成品状态。
@@ -741,6 +741,7 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
             LabelRef ref;
             ref.script = scriptName;
             ref.line = i;
+            ref.loadIndex = loadIndex;
             ref.functionLine = currentFunctionLine;   // 段身份（同段所有标签共享）
             ref.isFunction = line.kind == LineKind::FunctionLabel;
 
@@ -750,6 +751,7 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
                 decl.name = line.labelName.toUpper();
                 decl.originalName = line.labelName;
                 decl.script = scriptName;
+                decl.loadIndex = loadIndex;
                 decl.labelLine = i;
 
                 // 形参表：把标签里写的名字归类为 ARG / ARGS / 私有变量
@@ -849,7 +851,7 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
                 // 同一个脚本内重复定义同名函数：真实游戏（eraTW 的各个「口上」）普遍
                 // 存在，C# 也是 first-wins（按 (FileIndex, LineNo) 排序后取第一条），
                 // 所以这里的局部表也留行号最小的一份、静默忽略后者。跨脚本的并列
-                // 在装载点统一重算，裁决谓词与标签索引同为 scriptLineLess —— 见
+                // 在装载点统一重算，裁决谓词与标签索引共用装载序号全序 —— 见
                 // refreshUserFunction()。
                 if (!scriptFunctions.contains(decl.name)) {
                     scriptFunctions.insert(decl.name, decl);

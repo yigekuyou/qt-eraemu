@@ -55,6 +55,7 @@
 #include "audio_pipeline_pool.h"
 
 class EraDBusDebug;
+class QEvent;
 
 class EraEngine : public QObject
 {
@@ -64,6 +65,9 @@ class EraEngine : public QObject
 public:
     explicit EraEngine(QObject *parent = nullptr);
     ~EraEngine() override;   // unique_ptr<EraDBusDebug> 需要完整类型，定义在 .cpp
+
+    // 全局键事件接线：输入栏持有焦点时仍记录鼠标等待期间的 KeyDown/KeyUp。
+    bool eventFilter(QObject* watched, QEvent* event) override;
     
     // QML-exposable properties
 		Q_PROPERTY(QString gameDirectory READ getGameDirectory WRITE setGameDirectory NOTIFY gameDirectoryChanged)

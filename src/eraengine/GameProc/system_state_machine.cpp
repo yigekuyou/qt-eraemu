@@ -670,6 +670,11 @@ void SystemStateMachine::armTimedWait(int ms, std::function<void()> callback) {
     m_timer(ms, std::move(callback));
 }
 
+void SystemStateMachine::cancelTimedWait() {
+    ++m_waitGeneration;
+    m_pendingTimedWait = PendingTimedWait{};
+}
+
 void SystemStateMachine::onFramePresented() {
     if (!m_pendingTimedWait.armed) return;
     PendingTimedWait pending = std::move(m_pendingTimedWait);

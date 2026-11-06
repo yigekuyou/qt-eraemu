@@ -21,6 +21,8 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QCoreApplication>
+#include <QEvent>
+#include <QKeyEvent>
 #include <QFileInfo>
 #include <QRegularExpression>
 
@@ -41,7 +43,25 @@
 #include <QtConcurrent/QtConcurrent>
 
 EraEngine::~EraEngine() {
+        if (auto *app = QCoreApplication::instance())
+                app->removeEventFilter(this);
         stopAsyncLoad();
+}
+
+bool EraEngine::eventFilter(QObject* watched, QEvent* event) {
+        Q_UNUSED(watched);
+        if (!event)
+                return false;
+        if (event->type() == QEvent::KeyPress) {
+                auto *key = static_cast<QKeyEvent*>(event);
+                if (!key->isAutoRepeat())
+                        m_console.notifyKeyDown(key->modifiers());
+        } else if (event->type() == QEvent::KeyRelease) {
+                auto *key = static_cast<QKeyEvent*>(event);
+                if (!key->isAutoRepeat())
+                        m_console.notifyKeyUp(key->modifiers());
+        }
+        return false;
 }
 
 void EraEngine::stopAsyncLoad() {
@@ -153,6 +173,11 @@ EraEngine::EraEngine(QObject *parent)
 		// Set ParseTable reference in ExecutionEngine for CALL/RETURN integration
 		m_executionEngine.setParseTable(&m_parseTable);
 
+		// 事件过滤器覆盖 Console.qml 与 ConsoleInput.qml 两个可能的焦点宿主；
+		// 只记录 ConsoleBackend 在鼠标输入等待期间接受的按键。
+		if (auto *app = QCoreApplication::instance())
+			app->installEventFilter(this);
+
 		// ---- D-Bus 调试/控制入口（appemuera 的 /debug 对象；test_cli 无总线时静默）----
 		m_dbusDebug = std::make_unique<EraDBusDebug>(this, this);
 		// /debug saveScreenshot -> QML（Item.grabToImage 保存渲染结果）
@@ -186,6 +211,8 @@ EraEngine::EraEngine(QObject *parent)
 			[this]() { return m_console.framePacingAttached(); });
 		connect(&m_console, &ConsoleBackend::framePresented,
 				&m_systemStateMachine, &SystemStateMachine::onFramePresented);
+        connect(&m_console, &ConsoleBackend::timedWaitCancelRequested,
+                &m_systemStateMachine, &SystemStateMachine::cancelTimedWait);
 		buildSystemHost();
 
 		// ---- 执行链：信号与槽，由程序状态控制器驱动 ----
@@ -565,7 +592,7 @@ EraEngine::EraEngine(QObject *parent)
 			} else {
 				// :664-694 分支（SelectedString == null，点在空白处）
 				//   RESULT:1 与 RESULT:2 无条件写；RESULTS:1 只在 str != null 时写；
-				//   :691 还要 `inputReq.Timelimit = 0` —— 我们还没做（已知偏差）。
+				//   :691 清掉当前限时等待（ConsoleBackend 已在发出本信号前处理）。
 				m_variableStorage.setResult(1, mouseButton);
 				m_variableStorage.setResult(2, modifierBits);
 			}

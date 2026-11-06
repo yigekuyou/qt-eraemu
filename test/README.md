@@ -58,7 +58,7 @@ C++ 侧的门（`ctest`）：`src/eraengine/test/test_diagnostic_limits.cpp`
   写 `RESULT:3 = GetMappedColor(...)`、`RESULT:2` 只在等待期间**按过修饰键**时写、
   `RESULT:1 = 1/2/3`（左/右/中）、`RESULTS:1 = 按钮串`；
 - 同文件 `:664-694`（点在空白处）无条件写 `RESULT:1/2`、`RESULTS:1` 只在有按钮串时写，
-  并 `inputReq.Timelimit = 0`（**我们还没实现这一条**：点空白不会清掉等待超时）；
+  并 `inputReq.Timelimit = 0`（本移植由 `SystemStateMachine::cancelTimedWait()` 使当前计时器失效）；
 - 原版 `Emuera/` 里**没有**这些分支：`RESULT:1..4` 只由 `EmueraConsole.InputMouseKey`
   （`:792`）写入，即只属于 `INPUTMOUSEKEY`。按原版抄会把 FL3.8 的鼠标交互抄没
   （FL3.8 里 `RESULT:1` 出现 304 次、`INPUTMOUSEKEY` 出现 **0** 次）。
@@ -66,12 +66,14 @@ C++ 侧的门（`ctest`）：`src/eraengine/test/test_diagnostic_limits.cpp`
 规则：**引用 C# 时必须写清是哪个树**。原版写 `Emuera/...`，私家版写 `emuera.em/...`；
 私家版不在版本库里，所以只写路径+行号，不复制代码。
 
-已知未修的偏差（`INPUT` 系鼠标交付）：
+已实现的输入偏差修正（`INPUT` 系鼠标交付）：
 
-- **H1** 点空白不清等待超时（fork `:691`）。影响限时 `INPUTMOUSEKEY`：我们仍会到点交
-  `(4,0,0,0,0)`，fork 会取消超时。FL3.8 不用 `INPUTMOUSEKEY`，暂无实际影响。
-- **H3** 修饰位来源：fork 用「等待期间按键事件」记录（`:1154-1167`，KeyDown 写、KeyUp 清），
-  我们用鼠标事件自带的修饰位。差别只在「等待开始前就按住 Ctrl」这种情形。
+- **H1** 空白点击按私家版 fork `emuera.em/.../MainWindow.cs:691` 清掉当前限时等待。
+  `SystemStateMachine` 递增等待世代并清空 pending timer；整数等待仍因空串解析失败而继续等待，
+  不会擅自自动提交。取消发生在空白点击信号之前，避免字符串提交同步开启的新等待被误取消。
+- **H3** 修饰位按私家版 fork `emuera.em/.../MainWindow.cs:1154-1167` 取等待期间的
+  KeyDown/KeyUp 状态，按钮点击不再读取鼠标事件自带 modifiers；等待前按住 Ctrl 不会污染本次等待。
+  详细规格见 `docs/input-delivery-h1-h3.md`。
 
 ## 加载期诊断
 

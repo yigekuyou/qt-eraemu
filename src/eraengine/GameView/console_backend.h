@@ -30,6 +30,7 @@
 #include <QSet>
 #include <QtQml/qqmlregistration.h>
 #include "console_types.h"
+#include "key_map.h"
 #include "GameData/ast/logical_line.h"
 #include "console_buffer.h"
 #include "console_layout.h"
@@ -453,13 +454,17 @@ public:
     // notifyInputRequested）才会交付 RESULT:1/2/3、RESULTS:1。
     // segmentIndex 传 -1（或指向非按钮段）= 点在空白处，走私家版 fork
     // `emuera.em/.../Forms/MainWindow.cs:664-694` 的分支（写 RESULT:1/2，
-    // 字符串等待提交空串，并清掉等待的超时 —— 后者尚未实现，见 README）。
+    // 字符串等待提交空串，并清掉等待的超时；整数等待仍因空串解析失败而继续等待）。
     Q_INVOKABLE void clickAt(int lineIndex, int segmentIndex, int mouseButton = 1,
                              int qtModifiers = 0);
     // 按钮命中后的提交形态（clickAt 专用）：由**等待的输入类型**决定，
     // 不由按钮形态决定 —— 字符串型等待收到整数按钮时交十进制文本。
     void submitButton(const ConsoleSegment& button);
     Q_INVOKABLE void submitMouseKey(int type, int r1, int r2, int r3, int r4);
+    // fork MainWindow.cs:1154-1167 的等待期间修饰键记录。KeyDown 只在
+    // 鼠标输入等待中生效；KeyUp 清空当前记录。
+    Q_INVOKABLE void notifyKeyDown(int qtModifiers);
+    Q_INVOKABLE void notifyKeyUp(int qtModifiers = 0);
     // QML 键盘入口：直接上报 Qt 键码与 Qt 修饰符（KeyEvent.key /
     // KeyEvent.modifiers），由 C++ 的键码模型（GameView/key_map.h）换算成
     // INPUTMOUSEKEY 期待的 Emuera 键码 —— QML 不再硬编码任何数字键码。
@@ -523,6 +528,8 @@ signals:
     //           RESULT:1、RESULT:2 无条件写，RESULTS:1 不动。
     void mouseButtonClicked(int mouseButton, int modifierBits, const QString& buttonString,
                             bool hitButton);
+    // H1：空白点击清除状态机的限时等待；不代表输入已经提交。
+    void timedWaitCancelRequested();
     void waitingInputChanged();
     void mouseKeySubmitted(int type, int r1, int r2, int r3, int r4);
     void inputSubmitted(qint64 value);
@@ -681,6 +688,10 @@ private:
     // 重新挂到输入点之前不可点。与 m_waitingInput 分开是因为提交收尾
     // notifyInputCommitted() 还要在「等待中」补一条记账行。
     bool    m_inputSubmitted = false;
+    // H3：只记录本次鼠标输入等待期间发生的 KeyDown。等待前按住的键
+    // 不会被带入按钮点击；下一次 notifyInputRequested 会重新清空状态。
+    bool    m_hasModifierState = false;
+    int     m_modifierState = 0;
     // 「一時行」标记不另设成员：它随行一起存在 ConsoleDisplayLine::isTemporary
     //（C# 的 LastLineIsTemporary 也是读 displayLineList 尾部那一行）——
     // 另立布尔值就会与「行被删/被顶掉」的时机脱钩，进而算错要删的行数。

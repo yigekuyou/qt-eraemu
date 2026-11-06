@@ -44,6 +44,7 @@
 #include "variable_storage.h"
 #include "system_state_machine.h"
 #include "console_backend.h"
+#include "key_map.h"
 static int g_failures = 0;
 
 static void check(bool cond, const QString& what) {
@@ -400,6 +401,87 @@ int main(int argc, char* argv[]) {
                   && storage.getSystemVariable("RESULT", 0) == 1
                   && storage.getSystemVariable("RESULT", 1) == 20,
               "answered mouse timeout cannot overwrite or resume next prompt");
+    }
+
+    // =====================================================================
+    qDebug() << "\nH1) 鼠标空白点击取消限时等待（只取消，不自动提交）";
+    {
+        ProcessState state;
+        EraParseTable table(&state);
+        VariableStorage storage;
+        SystemStateMachine machine(&state, &table);
+        machine.setVariableStorage(&storage);
+
+        struct Pending { int ms; std::function<void()> cb; };
+        QList<Pending> pending;
+        machine.setTimer([&pending](int ms, std::function<void()> cb) {
+            pending.append({ms, std::move(cb)});
+        });
+
+        ConsoleBackend console;
+        console.notifyInputRequested(QStringLiteral("INPUTMOUSEKEY"), QVariant(), true);
+        console.newline();
+        QObject::connect(&console, &ConsoleBackend::timedWaitCancelRequested,
+                         &machine, &SystemStateMachine::cancelTimedWait);
+        machine.waitMouseKey(100);
+        storage.setSystemVariable(QStringLiteral("RESULT"), 0, 77);
+        check(pending.size() == 1 && pending.first().ms == 100,
+              "H1：限时鼠标等待已登记计时器");
+
+        console.clickAt(0, -1, Qt::LeftButton, Qt::NoModifier);
+        check(state.getExecState() == ExecState::WaitInput,
+              "H1：空白点击后仍保持等待（不自动提交）");
+        auto stale = pending.takeFirst().cb;
+        stale();
+        check(state.getExecState() == ExecState::WaitInput
+                  && storage.getSystemVariable(QStringLiteral("RESULT"), 0) == 77,
+              "H1：触发旧 timer 回调不交付超时默认值");
+    }
+
+    // 字符串空白点击会在 mouseButtonClicked 的同步接收者中提交空串；
+    // 该接收者可能立即开启下一次限时等待，取消必须发生在信号之前。
+    {
+        ProcessState state;
+        EraParseTable table(&state);
+        VariableStorage storage;
+        SystemStateMachine machine(&state, &table);
+        machine.setVariableStorage(&storage);
+
+        struct Pending { int ms; std::function<void()> cb; };
+        QList<Pending> pending;
+        machine.setTimer([&pending](int ms, std::function<void()> cb) {
+            pending.append({ms, std::move(cb)});
+        });
+
+        ConsoleBackend console;
+        console.notifyInputRequested(QStringLiteral("INPUTS"), QVariant(), true);
+        console.newline();
+        QObject::connect(&console, &ConsoleBackend::timedWaitCancelRequested,
+                         &machine, &SystemStateMachine::cancelTimedWait);
+        QObject::connect(&console, &ConsoleBackend::mouseButtonClicked,
+                         [&machine](int, int, const QString&, bool hitButton) {
+            if (!hitButton)
+                machine.waitTimedInput(200, 8);
+        });
+        machine.waitTimedInput(100, 7);
+        check(pending.size() == 1 && pending.first().ms == 100,
+              "H1 顺序回归：字符串等待先登记旧 timer");
+
+        console.clickAt(0, -1, Qt::LeftButton, Qt::NoModifier);
+        check(pending.size() == 2 && pending.last().ms == 200,
+              "H1 顺序回归：空白提交后新限时等待仍登记 timer");
+        auto newTimer = pending.takeLast().cb;
+        auto oldTimer = pending.takeFirst().cb;
+        oldTimer();
+        check(state.getExecState() == ExecState::WaitInput
+                  && storage.getSystemVariable(QStringLiteral("RESULT"), 0) == 0,
+              "H1 顺序回归：旧 timer 不交付旧默认值");
+        // 关键：取消若发生在 mouseButtonClicked 之后，就会把同步接收者刚开的
+        // 新限时等待一并作废（它的 timer 还在，但世代已经对不上）—— 这一条
+        // 专门抓那个顺序，新 timer 必须仍然有效。
+        newTimer();
+        check(storage.getSystemVariable(QStringLiteral("RESULT"), 0) == 8,
+              "H1 顺序回归：新等待的超时仍然有效（没有被取消误伤）");
     }
 
     qDebug() << "\n限时输入超时交付缺省值（逗号是独立操作数，不能错位）";

@@ -329,6 +329,8 @@ int main(int argc, char* argv[]) {
         console.newline();
         const int row = console.lineCount() - 1;
 
+        // fork MainWindow.cs:1154-1167：修饰键必须先在等待期间按下才被记账。
+        console.notifyKeyDown(Qt::ShiftModifier | Qt::ControlModifier);
         console.clickAt(row, 0, Qt::MiddleButton,
                         Qt::ShiftModifier | Qt::ControlModifier);
         check(gotButton == 3, "中键换算成脚本编号 3（Qt MiddleButton 是 4）");
@@ -371,6 +373,36 @@ int main(int argc, char* argv[]) {
         plain.newline();
         plain.clickAt(plain.lineCount() - 1, 0, Qt::RightButton, Qt::ShiftModifier);
         check(plainClicks == 0, "未开鼠标输入时右键不发 mouseButtonClicked");
+
+        // H3：等待开始后按下 Ctrl 才能进入按钮分支的 RESULT:2。
+        ConsoleBackend afterWait;
+        int afterWaitMods = -1;
+        QObject::connect(&afterWait, &ConsoleBackend::mouseButtonClicked,
+                         [&](int, int mods, const QString&, bool hit) {
+            if (hit) afterWaitMods = mods;
+        });
+        afterWait.notifyInputRequested("INPUTS", QVariant(), true);
+        afterWait.printButton(QStringLiteral("after-wait"), 11);
+        afterWait.newline();
+        afterWait.notifyKeyDown(Qt::ControlModifier);
+        afterWait.clickAt(afterWait.lineCount() - 1, 0, Qt::LeftButton, Qt::NoModifier);
+        check(afterWaitMods == KeyMap::EmuControl,
+              "H3：等待后按下 Ctrl -> RESULT:2 含 Ctrl 位");
+
+        // H3：等待前按住 Ctrl 没有等待期间的 KeyDown，按下新等待后点击不应写修饰位。
+        ConsoleBackend beforeWait;
+        int beforeWaitMods = -1;
+        QObject::connect(&beforeWait, &ConsoleBackend::mouseButtonClicked,
+                         [&](int, int mods, const QString&, bool hit) {
+            if (hit) beforeWaitMods = mods;
+        });
+        beforeWait.notifyKeyDown(Qt::ControlModifier);
+        beforeWait.notifyInputRequested("INPUTS", QVariant(), true);
+        beforeWait.printButton(QStringLiteral("before-wait"), 12);
+        beforeWait.newline();
+        beforeWait.clickAt(beforeWait.lineCount() - 1, 0, Qt::LeftButton, Qt::ControlModifier);
+        check(beforeWaitMods == 0,
+              "H3：等待前按住 Ctrl -> RESULT:2 不写（旧值保持）");
     }
     // 直接暴露给 QML/DBus 的提交入口也必须遵守一次等待只交付一次；
     // clickAt 通过 buttonValueAccepted 已有同等保护，但公开提交函数此前没有。

@@ -1702,6 +1702,8 @@ void ConsoleBackend::notifyInputRequested(const QString& kind, const QVariant& d
     m_inputDefault = defaultValue;
     m_waitingInput = true;
     m_inputSubmitted = false;
+    m_hasModifierState = false;
+    m_modifierState = 0;
     // 先把未定型的 pending 串定型（PRINTTEXT 内联的 @B: 按钮世代在这一步登记），
     // 再推进世代：这一批按钮属于「输入前」的世代，C# 正是先创建按钮、后 newGeneration。
     sealSpan();
@@ -2006,7 +2008,11 @@ void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
 
     // mouseButton 先换算成脚本编号：Qt 的中键是 4，脚本侧是 3。
     const int emuButton = KeyMap::emuMouseButton(mouseButton);
-    const int modBits = KeyMap::emuModifierBits(qtModifiers);
+    // 按钮分支使用等待期间的 KeyDown；空白分支仍使用这次鼠标事件的
+    // Control.ModifierKeys（fork MainWindow.cs:684-690）。
+    const int buttonModBits = m_hasModifierState
+        ? KeyMap::emuModifierBits(m_modifierState) : 0;
+    const int blankModBits = KeyMap::emuModifierBits(qtModifiers);
 
     if (!hitButton) {
         // 依据：私家版 fork `emuera.em/Emuera/UI/Framework/Forms/MainWindow.cs:664-694`
@@ -2017,7 +2023,10 @@ void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
         // 之后 PressEnterKey 交空串：StrValue 等待拿到 RESULTS:0 = ""，
         // IntValue 等待 Int64.TryParse("") 失败 → 不提交，等待继续。
         if (m_mouseInput && m_waitingInput && emuButton >= 1 && emuButton <= 3) {
-            emit mouseButtonClicked(emuButton, modBits, QString(), false);
+            // 先取消旧等待：mouseButtonClicked 的同步接收者可能会提交空串，
+            // 让脚本立刻进入下一次限时等待；取消信号不能误伤那个新等待。
+            emit timedWaitCancelRequested();
+            emit mouseButtonClicked(emuButton, blankModBits, QString(), false);
             if (inputExpectsString(m_inputKind)) {
                 qDebug() << "[input] 点击空白（鼠标输入等待）行" << lineIndex
                          << "-> RESULTS:0 = 空串";
@@ -2040,13 +2049,24 @@ void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
     //   :646 InputString(1, str) -> RESULTS:1，:647/652/657 InputInteger(1, 3/2/1)
     // 注意：`modifiersWhileWaintingInputWithMouse` 由**等待期间的按键**记录
     // （同文件 :1154-1167：KeyDown 记录、KeyUp 清空），不是鼠标事件自带的修饰位。
-    // 我们目前用鼠标事件的修饰位（H3 已知偏差，见 test/README.md「参考树」一节）。
     if (m_mouseInput && emuButton >= 1 && emuButton <= 3) {
         const QString buttonString = seg->isInteger ? QString::number(seg->intValue)
                                                     : seg->strValue;
-        emit mouseButtonClicked(emuButton, modBits, buttonString, true);
+        emit mouseButtonClicked(emuButton, buttonModBits, buttonString, true);
     }
     submitButton(*seg);
+}
+
+void ConsoleBackend::notifyKeyDown(int qtModifiers) {
+    if (!m_waitingInput || !m_mouseInput) return;
+    m_hasModifierState = true;
+    m_modifierState = qtModifiers;
+}
+
+void ConsoleBackend::notifyKeyUp(int) {
+    if (!m_waitingInput || !m_mouseInput) return;
+    m_hasModifierState = false;
+    m_modifierState = 0;
 }
 
 // 按钮命中后的提交：形态由**等待的输入类型**决定（C# EmueraConsole.SelectedString）：

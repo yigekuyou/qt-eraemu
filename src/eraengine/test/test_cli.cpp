@@ -748,7 +748,13 @@ int main(int argc, char* argv[]) {
                 }
                 const int line = block.value(QStringLiteral("lineIndex")).toInt();
                 const int segment = block.value(QStringLiteral("segmentIndex")).toInt();
+                // CLI 的修饰键参数模拟一次等待期间的 KeyDown；clickAt 的按钮
+                // 分支按 fork MainWindow.cs:1154-1167 读取该状态，而非鼠标事件位。
+                if (mods != Qt::NoModifier)
+                    console->notifyKeyDown(mods);
                 console->clickAt(line, segment, mouseButton, mods);
+                if (mods != Qt::NoModifier)
+                    console->notifyKeyUp();
                 return true;
             }
             return true;

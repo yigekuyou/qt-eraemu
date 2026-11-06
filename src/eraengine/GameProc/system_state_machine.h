@@ -171,6 +171,9 @@ public:
     void setFramePacingProbe(std::function<bool()> probe) { m_framePacingProbe = std::move(probe); }
     // 由 ConsoleBackend::framePresented 驱动：启动等待中的限时计时器
     void onFramePresented();
+    // 空白鼠标点击会取消当前限时等待，但不自动交付输入。
+    // 已创建的 Qt/fake timer 无法强制撤销时，由 m_waitGeneration 使其回调失效。
+    void cancelTimedWait();
     // AWAIT n：挂起 n 毫秒后自动继续（n<=0 立即继续）
     void awaitDelay(int ms);
     // INPUTMOUSEKEY [time]：等待鼠标/键盘；time>0 超时按 [4,0,0,0,0] 返回

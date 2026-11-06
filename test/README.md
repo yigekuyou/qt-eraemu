@@ -37,6 +37,9 @@ C++ 侧的门（`ctest`）：`src/eraengine/test/test_diagnostic_limits.cpp`
   附正向对照：构造的坏脚本仍必须被报出来，防止靠关掉检查把门变绿。
 - **出口**：加载期已失效的行在运行期不许冒成「二元运算类型错误」「赋值左值必须为有效变量项」
   这类看不出病因的报错，提示必须带 `文件:行号`。
+- **报错探针**：`28_DOC_FLOW.ERB` 里故意留了一条 `CLEAR`（C# 只有 `CLEARLINE`，没有 `CLEAR`），
+  用来验证「未知指令会被报出来」。`test_diagnostic_limits` 断言这里**恰好** 1 条
+  `unknown-instruction` 且指向该行 —— 探针被误删、或检测坏掉都会红。**别改成 `CLEARLINE`**。
 - **限流**：`TRYC`/`TRYCALLFORM` 缺目标时，同一 `(脚本, 目标)` 只报首次，总量封顶，
   另有一行汇总（外部成品游戏实测曾刷出 79,026 行）。
 

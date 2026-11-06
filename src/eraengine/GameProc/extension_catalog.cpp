@@ -30,8 +30,5 @@ void ExtensionCatalog::install(ExtensionRegistry& registry, ExtensionAstAdapter&
                                ExtensionContext& context)
 {
     registerEeExtensions(registry, ast, context);
-    // EE/FL3.8 的文件装载兼容模式由调用方读取此事实；注册完成后再置位，
-    // 避免把声明装配前的半成品状态暴露给加载器。
-    context.eeExtensionsInstalled = true;
     registerForkExtensions(registry, context);
 }

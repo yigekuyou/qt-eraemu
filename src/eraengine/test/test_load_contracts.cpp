@@ -1189,6 +1189,51 @@ int main(int argc, char* argv[]) {
         check(shallowParallel == shallowSerial, "浅层优先/并行：与串行裁决一致");
     }
 
+    // ee 专有的 # 目录优先：仅浅层策略预加载路径含 # 的目录；深层策略
+    // 保持原版的普通目录优先，不受该 ee 扩展影响。
+    {
+        QTemporaryDir tmp;
+        const QString erbDir = tmp.filePath(QStringLiteral("ERB"));
+        const QString hashDir = QDir(erbDir).filePath(QStringLiteral("#MOD"));
+        const QString ordinaryDeepDir = QDir(erbDir).filePath(QStringLiteral("!NORMAL"));
+        check(tmp.isValid() && QDir().mkpath(hashDir)
+                  && QDir().mkpath(ordinaryDeepDir),
+              "建 # 目录策略测试目录");
+        check(writeUtf8(QDir(erbDir).filePath(QStringLiteral("X.ERB")),
+                        QStringLiteral("@HASH_ORDER_WIN\nRETURN 1\n")),
+              "写普通目录重复函数");
+        check(writeUtf8(QDir(hashDir).filePath(QStringLiteral("X.ERB")),
+                        QStringLiteral("@HASH_ORDER_WIN\nRETURN 2\n")),
+              "写 # 目录重复函数");
+        check(writeUtf8(QDir(ordinaryDeepDir).filePath(QStringLiteral("X.ERB")),
+                        QStringLiteral("@HASH_ORDER_WIN\nRETURN 3\n")),
+              "写普通深层目录重复函数");
+
+        const auto hashWinnerFor = [&](ErbLoader::DirectoryLoadOrder order) {
+            ProcessState state;
+            VariableStorage storage;
+            EraParseTable table(&state);
+            table.setVariableStorage(&storage);
+            ErbLoader loader;
+            loader.setParseTable(&table);
+            loader.setDirectoryLoadOrder(order);
+            loader.setParallelLoad(false);
+            const bool ok = loader.loadDirectory(erbDir);
+            table.markLoadComplete();
+            const UserFunctionInfo* winner = table.userFunction(QStringLiteral("HASH_ORDER_WIN"));
+            return qMakePair(ok && winner ? winner->script : QString(),
+                             ok && winner ? winner->returnType : OperandType::Unknown);
+        };
+        const auto hashDeep = hashWinnerFor(ErbLoader::DirectoryLoadOrder::DeepFirst);
+        const auto hashShallow = hashWinnerFor(ErbLoader::DirectoryLoadOrder::ShallowFirst);
+        check(hashShallow.first.endsWith(QStringLiteral("#MOD/X.ERB"))
+                  && hashShallow.second == OperandType::Int,
+              "浅层优先：# 目录函数胜出");
+        check(hashDeep.first.endsWith(QStringLiteral("!NORMAL/X.ERB"))
+                  && hashDeep.second == OperandType::Int,
+              "深层优先：不应用 # 目录扩展，普通深层顺序胜出");
+    }
+
     // ------------------------------------------------------------------
     // 11) 装载入口的「脚本清单」= ScriptData 的投影（不是第二份副本）
     //

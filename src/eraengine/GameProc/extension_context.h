@@ -43,9 +43,6 @@ class ExpressionNode;
 class VariableStorage;
 
 struct ExtensionContext {
-    // EE 扩展是否已由 ExtensionCatalog 装配；Content 层据此选择兼容加载序。
-    bool eeExtensionsInstalled = false;
-
     // ---- 值访问（扩展写 RESULT/RESULTS、读存档目录、求值语句实参）--------
     VariableStorage* storage = nullptr;
     std::function<QString()> savDirectory;                        // 存档目录（惰性 provider）

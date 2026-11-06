@@ -222,18 +222,20 @@ QStringList ErbLoader::collectFiles(const QString& dirPath, int depth) const {
     // 子项），eraTW 有 ~200 个 ERB 子目录；心跳让这一段不再静默。
     bumpLoadStage(1);
 
-    // 顺序与排序对齐 C# Config.getFiles；具体的目录/文件优先级由
-    // m_directoryLoadOrder 选择：原版是子目录先，EE/FL3.8 是本目录文件先。
-    //   · 递归目录与本目录文件都按 OrdinalIgnoreCase 排序；
-    //   · 排序 = Array.Sort(..., OrdinalIgnoreCase)，即「大小写不敏感的码点序」，
-    //     不用 QDir::Name 的本地化排序（会随 locale 变、与 Emuera 不一致）。
-    // 这个顺序决定同名 @label / @EVENT* 谁生效：C# 的函数表是 first-wins
-    // （LabelDictionary：labelAtDic[id][0] 生效），事件函数组也按注册序执行。
-    // 实测 eraTW 有 148 组同名函数的两份定义分别落在「目录」与其「子目录」
-    // （如 TWけね/ 与 TWけね/未動工/ 各有一份 M_KOJO_MESSAGE_COM_K67_*），
-    // 旧顺序（本目录文件先）与 Emuera 正好相反 -> winner 也不同。
+    // 顺序与 C# Config.getFiles 对齐：原版（Emuera/Config/Config.cs:349-379）
+    // 子目录先，ee 版（emuera.em/Emuera/Runtime/Config/Config.cs:401-420）本目录
+    // 文件先。两者的同名裁决都是 first-wins（ee 版 LabelDictionary.cs:41-52）。
+    // DeepFirst 保持原版的 OrdinalIgnoreCase；ShallowFirst 对齐 ee 版的
+    // Array.Sort(filepaths) 区分大小写序。C++ 取最小偏差的码点序：已知偏差：
+    // .NET 用 CultureInfo.CurrentCulture.CompareInfo，这里退化为码点序；文件名
+    // 基本是 ASCII/日文，实测无区分。SortWithFilename=NO 时 ee 版不排序；
+    // 本引擎尚未接线该配置，当前策略始终按对应兼容序排序。
+    // 这个顺序决定同名 @label / @EVENT* 谁生效。
     const auto ordinalIgnoreCaseLess = [](const QString& a, const QString& b) {
         return QString::compare(a, b, Qt::CaseInsensitive) < 0;
+    };
+    const auto codePointLess = [](const QString& a, const QString& b) {
+        return QString::compare(a, b, Qt::CaseSensitive) < 0;
     };
 
     // 一次 entryInfoList 取全（含隐藏/系统项），再在内存里分成「目录」与
@@ -271,13 +273,19 @@ QStringList ErbLoader::collectFiles(const QString& dirPath, int depth) const {
         }
     }
 
+    const auto nameLess = [&ordinalIgnoreCaseLess, &codePointLess, this](
+                              const QString& a, const QString& b) {
+        return m_directoryLoadOrder == DirectoryLoadOrder::ShallowFirst
+                   ? codePointLess(a, b)
+                   : ordinalIgnoreCaseLess(a, b);
+    };
     std::sort(dirEntries.begin(), dirEntries.end(),
-              [&ordinalIgnoreCaseLess](const QFileInfo& x, const QFileInfo& y) {
-                  return ordinalIgnoreCaseLess(x.fileName(), y.fileName());
+              [&nameLess](const QFileInfo& x, const QFileInfo& y) {
+                  return nameLess(x.fileName(), y.fileName());
               });
     std::sort(files.begin(), files.end(),
-              [&ordinalIgnoreCaseLess](const QFileInfo& x, const QFileInfo& y) {
-                  return ordinalIgnoreCaseLess(x.fileName(), y.fileName());
+              [&nameLess](const QFileInfo& x, const QFileInfo& y) {
+                  return nameLess(x.fileName(), y.fileName());
               });
 
     const auto appendDirectories = [&] {
@@ -289,8 +297,46 @@ QStringList ErbLoader::collectFiles(const QString& dirPath, int depth) const {
             out.append(childPath(fi));
     };
     if (m_directoryLoadOrder == DirectoryLoadOrder::ShallowFirst) {
+        // ee 的 ErbLoader（emuera.em/Emuera/Runtime/Script/Loader/ErbLoader.cs:50-89）
+        // 先装所有路径含 '#' 的目录，再走普通 GetFiles；该扩展仅受
+        // Config.SearchSubdirectory 控制（同文件第 51 行），本引擎的递归扫描
+        // 已开启且没有独立配置层，因此在根目录一次性实现该优先级。
+        if (depth == 0) {
+            const auto appendHashDirectories = [&](const QString& path, int scanDepth,
+                                                    const auto& self) -> void {
+                if (scanDepth > kMaxScanDepth) return;
+                QDir scanDir(path);
+                const QFileInfoList children = scanDir.entryInfoList(
+                    QDir::Dirs | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
+                    QDir::Name);
+                for (const QFileInfo& child : children) {
+                    const QString childDir = GamePaths::isContent(path)
+                                                 ? child.absoluteFilePath()
+                                                 : GamePaths::join(path, child.fileName());
+                    if (child.fileName().contains(QLatin1Char('#'))) {
+                        out.append(collectFiles(childDir, scanDepth + 1));
+                    } else {
+                        self(childDir, scanDepth + 1, self);
+                    }
+                }
+            };
+            appendHashDirectories(dirPath, depth, appendHashDirectories);
+        }
         appendFiles();
         appendDirectories();
+        if (depth == 0) {
+            // 普通递归也会遇到 # 目录；去重保留第一次出现的位置，等价于
+            // ee 版 loadedFiles.Contains(file)（ErbLoader.cs:84-89）。
+            QStringList unique;
+            QSet<QString> seen;
+            unique.reserve(out.size());
+            for (const QString& file : out) {
+                if (seen.contains(file)) continue;
+                seen.insert(file);
+                unique.append(file);
+            }
+            out = std::move(unique);
+        }
     } else {
         appendDirectories();
         appendFiles();

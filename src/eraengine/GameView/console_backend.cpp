@@ -2009,8 +2009,9 @@ void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
     const int modBits = KeyMap::emuModifierBits(qtModifiers);
 
     if (!hitButton) {
-        // C# MainWindow.cs:666-693（EE_INPUT第二引数修正）：鼠标输入等待期间，
-        // 点在**没有按钮**的位置（SelectedString == null）也要交付变量：
+        // 依据：私家版 fork `emuera.em/Emuera/UI/Framework/Forms/MainWindow.cs:664-694`
+        // （EE_INPUT第二引数修正）。鼠标输入等待期间，点在**没有按钮**的位置
+        // （SelectedString == null）也要交付变量：
         //   RESULT:1 = 1/2/3、RESULT:2 = 修饰位（无条件写，没有就是 0）；
         //   不写 RESULTS:1（C# 那句 `if (str != null)` 才写）。
         // 之后 PressEnterKey 交空串：StrValue 等待拿到 RESULTS:0 = ""，
@@ -2029,13 +2030,17 @@ void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
     qDebug() << "[input] 点击按钮 行" << lineIndex << "段" << segmentIndex
              << (seg->isInteger ? QStringLiteral("整数=") + QString::number(seg->intValue)
                                 : QStringLiteral("字符串=") + seg->strValue);
-    // C# MainWindow.cs:636-664（EM_私家版_INPUT系機能拡張 分支）：点了按钮，
-    // SelectedString != null。三个槽的顺序与条件都要照抄：
+    // 依据：私家版 fork `emuera.em/Emuera/UI/Framework/Forms/MainWindow.cs:633-663`
+    // （EM_私家版_INPUT系機能拡張 分支）：点了按钮，SelectedString != null。
+    // 三个槽的顺序与条件都要照抄：
     //   :640 InputInteger(3, GetMappedColor(...))  —— 没有色彩掩码时是 0
+    //            （色彩取自 ConsoleButtonString.cs:97 GetMappedColor）
     //   :641-644 if (modifiersWhileWaintingInputWithMouse != null) InputInteger(2, ...)
-    //            —— **没有修饰键就一个字都不写**（保留旧值，这是 C# 的实测语义）
-    //   :647/652/657 InputInteger(1, 3/2/1)
-    //   :646 InputString(1, str) -> RESULTS:1
+    //            —— 没有修饰键就一个字都不写（保留旧值）
+    //   :646 InputString(1, str) -> RESULTS:1，:647/652/657 InputInteger(1, 3/2/1)
+    // 注意：`modifiersWhileWaintingInputWithMouse` 由**等待期间的按键**记录
+    // （同文件 :1154-1167：KeyDown 记录、KeyUp 清空），不是鼠标事件自带的修饰位。
+    // 我们目前用鼠标事件的修饰位（H3 已知偏差，见 test/README.md「参考树」一节）。
     if (m_mouseInput && emuButton >= 1 && emuButton <= 3) {
         const QString buttonString = seg->isInteger ? QString::number(seg->intValue)
                                                     : seg->strValue;

@@ -542,13 +542,15 @@ EraEngine::EraEngine(QObject *parent)
 			m_console.notifyInputRequested(kind, def, m_scriptRunner.waitMouseInput(), lineKey);
 		});
 		// ---- 显示层：执行引擎输出 -> ConsoleBackend ----
-		// C# 一次点击的变量交付（emuera.em/Emuera/UI/Framework/Forms/MainWindow.cs）：
-		// 两个分支必须分开抄，条件不一样。
+		// 一次点击的变量交付：依据是**私家版 fork**
+		// `emuera.em/Emuera/UI/Framework/Forms/MainWindow.cs:633-694`
+		// （仓库里有两份 C# 树：`Emuera/` 是原版、已入库；`emuera.em/` 是
+		//  FL3.8 所针对的私家版，.gitignore:60，只读）。两个分支必须分开抄。
 		connect(&m_console, &ConsoleBackend::mouseButtonClicked, this,
 				[this](int mouseButton, int modifierBits, const QString& buttonString,
 				       bool hitButton) {
 			if (hitButton) {
-				// :636-664 分支（SelectedString != null）
+				// :633-663 分支（SelectedString != null）
 				//   :640 RESULT:3 = GetMappedColor(...)，没有色彩掩码时是 0
 				//   :641 if (modifiersWhileWaintingInputWithMouse != null) RESULT:2 = ...
 				//        —— 没有修饰键时**不写**（C# 保留旧值）
@@ -561,8 +563,9 @@ EraEngine::EraEngine(QObject *parent)
 				m_variableStorage.setGlobalStr1D(QStringLiteral("RESULTS"), 1, buttonString,
 				                                 eravar::kGlobalScope);
 			} else {
-				// :666-693 分支（SelectedString == null，点在空白处）
-				//   RESULT:1 与 RESULT:2 无条件写；RESULTS:1 只在 str != null 时写。
+				// :664-694 分支（SelectedString == null，点在空白处）
+				//   RESULT:1 与 RESULT:2 无条件写；RESULTS:1 只在 str != null 时写；
+				//   :691 还要 `inputReq.Timelimit = 0` —— 我们还没做（已知偏差）。
 				m_variableStorage.setResult(1, mouseButton);
 				m_variableStorage.setResult(2, modifierBits);
 			}

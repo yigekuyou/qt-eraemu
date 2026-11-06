@@ -301,9 +301,11 @@ int main(int argc, char* argv[]) {
     }
 
     // ---- 4b. 鼠标输入的交付槽：键号 / 修饰位 / 按钮串 / 空白点击 ----
-    // 只观察 C#（emuera.em/Emuera/UI/Framework/Forms/MainWindow.cs）：
-    //   :640 RESULT[3]、:641 RESULT[2]（有修饰才写）、:647/652/657 RESULT[1]、
-    //   :646 RESULTS[1]；:666-693 是「没点到按钮」的另一支。
+    // 依据是私家版 fork `emuera.em/Emuera/UI/Framework/Forms/MainWindow.cs`：
+    //   :640 RESULT[3]、:641 RESULT[2]（等待期间按过修饰键才写）、
+    //   :646 RESULTS[1]、:647/652/657 RESULT[1]；:664-694 是「没点到按钮」的另一支。
+    // 原版 `Emuera/` 树里没有这些分支（RESULT:1..4 只由 InputMouseKey 写），
+    // 引错树会把 FL3.8 的鼠标交互抄没 —— 见 test/README.md「参考树」一节。
     // 这里钉住两个易错点：Qt 的 MiddleButton 是 4（脚本侧要 3），
     // 以及没开鼠标输入的等待**不该**产生这些槽。
     {
@@ -342,6 +344,21 @@ int main(int argc, char* argv[]) {
         check(clicks == 2, "空白点击也发 mouseButtonClicked（C# 分支B）");
         check(!gotHit, "空白点击 -> hitButton = false");
         check(gotString.isEmpty(), "空白点击没有按钮串");
+
+        // H5：整数等待的空白点击不能把空串当成 0 提交，也不能推进按钮世代。
+        ConsoleBackend integerBlank;
+        int integerSubmits = 0;
+        QObject::connect(&integerBlank, &ConsoleBackend::inputSubmitted,
+                         [&](qint64) { ++integerSubmits; });
+        integerBlank.notifyInputRequested("INPUT", QVariant(), /*mouseInput=*/true);
+        integerBlank.printButton(QStringLiteral("整数按钮"), 9);
+        integerBlank.newline();
+        const quint64 integerGeneration = integerBlank.clickableGeneration();
+        integerBlank.clickAt(integerBlank.lineCount() - 1, -1, Qt::LeftButton, Qt::NoModifier);
+        check(integerSubmits == 0 && integerBlank.waitingInput(),
+              "整数等待点空白不提交空串（fork :664-694 交空串，Int64.TryParse 失败即不提交）");
+        check(integerBlank.clickableGeneration() == integerGeneration,
+              "整数等待点空白不推进按钮世代");
 
         // 没开鼠标输入：同一个按钮被点击时不该发这个信号
         ConsoleBackend plain;

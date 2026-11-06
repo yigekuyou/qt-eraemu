@@ -451,8 +451,9 @@ public:
     // 事件的 Qt 修饰键（MouseEvent.modifiers），在 C++ 边界换算成 C# 的修饰位。
     // 只有本次等待开了鼠标输入（C# InputRequest.MouseInput，见
     // notifyInputRequested）才会交付 RESULT:1/2/3、RESULTS:1。
-    // segmentIndex 传 -1（或指向非按钮段）= 点在空白处，走 C# 的
-    // MainWindow.cs:666-693 分支（写 RESULT:1/2，字符串等待提交空串）。
+    // segmentIndex 传 -1（或指向非按钮段）= 点在空白处，走私家版 fork
+    // `emuera.em/.../Forms/MainWindow.cs:664-694` 的分支（写 RESULT:1/2，
+    // 字符串等待提交空串，并清掉等待的超时 —— 后者尚未实现，见 README）。
     Q_INVOKABLE void clickAt(int lineIndex, int segmentIndex, int mouseButton = 1,
                              int qtModifiers = 0);
     // 按钮命中后的提交形态（clickAt 专用）：由**等待的输入类型**决定，
@@ -516,9 +517,9 @@ signals:
     // modifierBits 是 C# 的修饰位（见 KeyMap::emuModifierBits）；
     // buttonString 是这次点击的 SelectedString（没点到按钮时为空）；
     // hitButton 区分 C# 的两个分支：
-    //   true  = MainWindow.cs:636-664（str != null）：
+    //   true  = fork MainWindow.cs:633-663（str != null，点了按钮）：
     //           RESULT:3=0、RESULT:2 只在**有修饰**时写、RESULT:1、RESULTS:1；
-    //   false = MainWindow.cs:666-693（str == null，点在空白处）：
+    //   false = fork MainWindow.cs:664-694（str == null，点在空白处）：
     //           RESULT:1、RESULT:2 无条件写，RESULTS:1 不动。
     void mouseButtonClicked(int mouseButton, int modifierBits, const QString& buttonString,
                             bool hitButton);

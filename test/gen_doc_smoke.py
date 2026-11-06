@@ -30,6 +30,7 @@ DOC_DIRS = {"func": DATA / "functions", "cmd": DATA / "commands", "language": DA
 OUT_TSV = DATA / "doc_smoke.draft.tsv"   # 机械草稿（勿与复核清单混淆）
 REVIEWED_TSV = DATA / "doc_smoke.tsv"    # 复核后的清单：ERB 以此为唯一输入
 OUT_ERB = ROOT / "test/example/ERB/35_DOC_SMOKE.ERB"
+OUT_ERH = ROOT / "test/example/ERB/35_DOC_SMOKE.ERH"
 
 ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\ufeff"), None)
 
@@ -216,12 +217,43 @@ def main() -> int:
         "; 复核清单：test/data/doc_smoke.tsv（mode=skip 的条目注明原因）",
         "; language 场景按组63 A/C/D/E 迁移，逐条保留文档引用。",
         ";=============================================================",
+        "; 语言清单助手：由生成器产出，供 D2/D3/E3/E4/E5 复核 #FUNCTION(S)；数组场景变量在测试函数内声明。",
+        "@SMOKE_DEFAULTS(VALUE, EXTRA = 7)",
+        "#FUNCTION",
+        "#DIM VALUE",
+        "#DIM EXTRA",
+        "RETURNF VALUE + EXTRA",
+        "",
+        "@SMOKE_PICK(POOL, POS = 0)",
+        "#FUNCTIONS",
+        "#DIMS POOL",
+        "#DIM POS",
+        "#DIM SMOKE_POS",
+        "#DIM SMOKE_NEXT",
+        "#DIMS SMOKE_REST",
+        "SMOKE_REST '= POOL",
+        "SMOKE_POS = 0",
+        "WHILE SMOKE_POS < POS",
+        '    SMOKE_NEXT = STRFINDU(SMOKE_REST, "/")',
+        "    SIF SMOKE_NEXT < 0",
+        "        BREAK",
+        "    SMOKE_REST '= SUBSTRINGU(SMOKE_REST, SMOKE_NEXT + 1, -1)",
+        "    SMOKE_POS ++",
+        "WEND",
+        'SMOKE_NEXT = STRFINDU(SMOKE_REST, "/")',
+        "SIF SMOKE_NEXT < 0",
+        "    RETURNF SMOKE_REST",
+        "RETURNF SUBSTRINGU(SMOKE_REST, 0, SMOKE_NEXT)",
+        "",
         "@TEST_DOC_SMOKE",
         "#DIM NONG",
         "#DIM CVTMP",
         "#DIMS CVTMP_S",
         "#DIM FLAG, 4",
         "#DIMS STR, 4",
+        "#DIM SMOKE_IDX = 1",
+        "#DIMS SMOKE_S, 3, 3",
+        "#DIM SMOKE_I",
         "",
         "PRINTL == 组35：文档语义冒烟（依据 test/data 的 md） ==",
         "",
@@ -253,8 +285,15 @@ def main() -> int:
             name, _kind, mode, snip, note, inp, *rest = row
             body.append(f"; DOC_SMOKE {name} {_kind} {mode}")
             if _kind == "language":
-                source = "变量.md" if name.startswith("A") else "运算符.md" if name.startswith("C") and name != "C5_FORM_VARIABLE" else "表达式.md"
-                body.append(f"; SOURCE test/data/language/{source}# {name}")
+                if name.startswith("A"):
+                    source = "变量.md"
+                elif name.startswith(("C1_", "C2_", "C3_", "C4_")) or name.startswith("D2_") or name.startswith("D3_"):
+                    source = "运算符.md"
+                elif name.startswith("D1_"):
+                    source = "预处理与定义.md"
+                else:
+                    source = "表达式.md"
+                body.append(f"; SOURCE test/data/language/{source}# {note}")
             emit(name, mode, snip, note, inp, rest[0] if rest else "")
     if fed:
         body += ["", ";---- 35.3 需注入输入的条目（供 runner 组 script 用） ----"]
@@ -266,6 +305,10 @@ def main() -> int:
         "RETURN NONG",
         "",
     ]
+    OUT_ERH.write_text("\n".join([
+        "; 组35 语言层广域声明（由 test/gen_doc_smoke.py 生成，勿手改）",
+        "#DIMS SMOKE_RESULT",
+        ""]), encoding="utf-8")
     OUT_ERB.write_text("\n".join(body), encoding="utf-8")
     from collections import Counter
     c = Counter((r[1], r[2]) for r in rows)

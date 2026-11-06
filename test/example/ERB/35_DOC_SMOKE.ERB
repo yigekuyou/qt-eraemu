@@ -8,12 +8,43 @@
 ; 复核清单：test/data/doc_smoke.tsv（mode=skip 的条目注明原因）
 ; language 场景按组63 A/C/D/E 迁移，逐条保留文档引用。
 ;=============================================================
+; 语言清单助手：由生成器产出，供 D2/D3/E3/E4/E5 复核 #FUNCTION(S)；数组场景变量在测试函数内声明。
+@SMOKE_DEFAULTS(VALUE, EXTRA = 7)
+#FUNCTION
+#DIM VALUE
+#DIM EXTRA
+RETURNF VALUE + EXTRA
+
+@SMOKE_PICK(POOL, POS = 0)
+#FUNCTIONS
+#DIMS POOL
+#DIM POS
+#DIM SMOKE_POS
+#DIM SMOKE_NEXT
+#DIMS SMOKE_REST
+SMOKE_REST '= POOL
+SMOKE_POS = 0
+WHILE SMOKE_POS < POS
+    SMOKE_NEXT = STRFINDU(SMOKE_REST, "/")
+    SIF SMOKE_NEXT < 0
+        BREAK
+    SMOKE_REST '= SUBSTRINGU(SMOKE_REST, SMOKE_NEXT + 1, -1)
+    SMOKE_POS ++
+WEND
+SMOKE_NEXT = STRFINDU(SMOKE_REST, "/")
+SIF SMOKE_NEXT < 0
+    RETURNF SMOKE_REST
+RETURNF SUBSTRINGU(SMOKE_REST, 0, SMOKE_NEXT)
+
 @TEST_DOC_SMOKE
 #DIM NONG
 #DIM CVTMP
 #DIMS CVTMP_S
 #DIM FLAG, 4
 #DIMS STR, 4
+#DIM SMOKE_IDX = 1
+#DIMS SMOKE_S, 3, 3
+#DIM SMOKE_I
 
 PRINTL == 组35：文档语义冒烟（依据 test/data 的 md） ==
 
@@ -1446,98 +1477,103 @@ WAITANYKEY
 
 ;---- 35.3 语言特性 ----
 ; DOC_SMOKE A1_DIMS_DEFAULT language call
-; SOURCE test/data/language/变量.md# A1_DIMS_DEFAULT
-CVTMP_S '= ""
+; SOURCE test/data/language/变量.md# 变量.md#用户自定义变量/初始值：未写元素初始为空串
+CVTMP_S '= SMOKE_S:1:1
 CALL ASSERT_SEQ(CVTMP_S, "", "A1_DIMS_DEFAULT")
 NONG += RESULT
 ; DOC_SMOKE A2_MULTIDIM_WRITE_READ language call
-; SOURCE test/data/language/变量.md# A2_MULTIDIM_WRITE_READ
-CVTMP = 7
-CALL ASSERT_EQ(CVTMP, 7, "A2_MULTIDIM_WRITE_READ")
+; SOURCE test/data/language/变量.md# 变量.md#用户自定义变量/私有变量：多维数组
+SMOKE_S:1:2 '= "A2"
+CVTMP_S '= SMOKE_S:1:2
+CALL ASSERT_SEQ(CVTMP_S, "A2", "A2_MULTIDIM_WRITE_READ")
 NONG += RESULT
 ; DOC_SMOKE A3_INDEX_INDEPENDENCE language call
-; SOURCE test/data/language/变量.md# A3_INDEX_INDEPENDENCE
-CVTMP = 0
-CALL ASSERT_EQ(CVTMP, 0, "A3_INDEX_INDEPENDENCE")
+; SOURCE test/data/language/变量.md# 变量.md#用户自定义变量/私有变量：多维数组下标独立
+SMOKE_S:1:1 '= "A3"
+CVTMP_S '= SMOKE_S:1:2
+CALL ASSERT_SEQ(CVTMP_S, "A2", "A3_INDEX_INDEPENDENCE")
 NONG += RESULT
 ; DOC_SMOKE A4_CONST_INDEX language call
-; SOURCE test/data/language/变量.md# A4_CONST_INDEX
-CVTMP = 2
-CALL ASSERT_EQ(CVTMP, 2, "A4_CONST_INDEX")
+; SOURCE test/data/language/变量.md# 变量.md#用户自定义变量/CONST（常量）与下标
+SMOKE_S:1:SMOKE_IDX '= "A4"
+CVTMP_S '= SMOKE_S:1:SMOKE_IDX
+CALL ASSERT_SEQ(CVTMP_S, "A4", "A4_CONST_INDEX")
 NONG += RESULT
 ; DOC_SMOKE A5_INDEX_EXPRESSION language call
-; SOURCE test/data/language/变量.md# A5_INDEX_EXPRESSION
-CVTMP = 1
-CALL ASSERT_EQ(CVTMP, 1, "A5_INDEX_EXPRESSION")
+; SOURCE test/data/language/变量.md# 变量.md#表达式中的变量引用补充：变量表达式下标；内联 X:1:A+1 仅记为已知错误，不写入 snippet
+SMOKE_I = SMOKE_IDX + 1
+SMOKE_S:1:SMOKE_I '= "A5"
+CVTMP_S '= SMOKE_S:1:SMOKE_I
+CALL ASSERT_SEQ(CVTMP_S, "A5", "A5_INDEX_EXPRESSION")
 NONG += RESULT
 ; DOC_SMOKE C1_STRING_CONCAT language call
-; SOURCE test/data/language/运算符.md# C1_STRING_CONCAT
-CVTMP_S '= "CC1_目_0" + "_通常"
-CALL ASSERT_SEQ(CVTMP_S, "CC1_目_0_通常", "C1_STRING_CONCAT")
+; SOURCE test/data/language/运算符.md# 运算符.md#字符串运算：字符串 + 连接
+CVTMP_S '= "CC1" + "_通常"
+CALL ASSERT_SEQ(CVTMP_S, "CC1_通常", "C1_STRING_CONCAT")
 NONG += RESULT
-; DOC_SMOKE C2_STRING_EQUALITY language call
-; SOURCE test/data/language/运算符.md# C2_STRING_EQUALITY
-CVTMP = ("通常" == "通常")
-CALL ASSERT_EQ(CVTMP, 1, "C2_STRING_EQUALITY")
+; DOC_SMOKE C2_STRING_REPEAT language call
+; SOURCE test/data/language/运算符.md# 运算符.md#字符串运算：字符串 * 整数
+CVTMP_S '= "ab" * 3
+CALL ASSERT_SEQ(CVTMP_S, "ababab", "C2_STRING_REPEAT")
 NONG += RESULT
 ; DOC_SMOKE C3_OPERATOR_PRECEDENCE language call
-; SOURCE test/data/language/运算符.md# C3_OPERATOR_PRECEDENCE
+; SOURCE test/data/language/运算符.md# 运算符.md#运算符优先级（真实值）：乘法高于加法
 CVTMP = 1 + 2 * 3
 CALL ASSERT_EQ(CVTMP, 7, "C3_OPERATOR_PRECEDENCE")
 NONG += RESULT
-; DOC_SMOKE C4_COMPARISON_PRECEDENCE language call
-; SOURCE test/data/language/运算符.md# C4_COMPARISON_PRECEDENCE
-CVTMP = (2 < 3 == 1)
-CALL ASSERT_EQ(CVTMP, 1, "C4_COMPARISON_PRECEDENCE")
+; DOC_SMOKE C4_TERNARY_OPERATOR language call
+; SOURCE test/data/language/运算符.md# 运算符.md#三元运算符：条件为真分支
+CVTMP = 1 ? 8 # 9
+CALL ASSERT_EQ(CVTMP, 8, "C4_TERNARY_OPERATOR")
 NONG += RESULT
-; DOC_SMOKE C5_FORM_VARIABLE language call
-; SOURCE test/data/language/表达式.md# C5_FORM_VARIABLE
-CVTMP = 7
-CVTMP_S '= @"%CVTMP%"
-CALL ASSERT_SEQ(CVTMP_S, "7", "C5_FORM_VARIABLE")
+; DOC_SMOKE C5_FORM_PERCENT_EXPRESSION language call
+; SOURCE test/data/language/表达式.md# 表达式.md#FORM 语法：%字符串表达式% 嵌入
+SMOKE_S:1:1 '= "左"
+SMOKE_S:1:2 '= "右"
+CVTMP_S '= @"%SMOKE_S:1:1%_%SMOKE_S:1:2%"
+CALL ASSERT_SEQ(CVTMP_S, "左_右", "C5_FORM_PERCENT_EXPRESSION")
 NONG += RESULT
 ; DOC_SMOKE D1_FUNCTION_RETURN language call
-; SOURCE test/data/language/表达式.md# D1_FUNCTION_RETURN
-CVTMP = ABS(-5)
-CALL ASSERT_EQ(CVTMP, 5, "D1_FUNCTION_RETURN")
+; SOURCE test/data/language/预处理与定义.md# 预处理与定义.md## #FUNCTION / #FUNCTIONS（表达式内函数）：RETURNF 整数值
+CVTMP = SMOKE_DEFAULTS(5, 2)
+CALL ASSERT_EQ(CVTMP, 7, "D1_FUNCTION_RETURN")
 NONG += RESULT
-; DOC_SMOKE D2_FUNCTION_ARGUMENT language call
-; SOURCE test/data/language/表达式.md# D2_FUNCTION_ARGUMENT
-CVTMP = MAX(1, 2)
-CALL ASSERT_EQ(CVTMP, 2, "D2_FUNCTION_ARGUMENT")
+; DOC_SMOKE D2_FUNCTION_DEFAULT_ARGUMENT language call
+; SOURCE test/data/language/运算符.md# 运算符.md#自定义表达式内函数：参数默认值
+CVTMP = SMOKE_DEFAULTS(5)
+CALL ASSERT_EQ(CVTMP, 12, "D2_FUNCTION_DEFAULT_ARGUMENT")
 NONG += RESULT
-; DOC_SMOKE D3_FUNCTION_NESTING language call
-; SOURCE test/data/language/表达式.md# D3_FUNCTION_NESTING
-CVTMP = ABS(-MAX(1, 2))
-CALL ASSERT_EQ(CVTMP, 2, "D3_FUNCTION_NESTING")
+; DOC_SMOKE D3_FUNCTION_STRING_NESTING language call
+; SOURCE test/data/language/运算符.md# 运算符.md#自定义表达式内函数：#FUNCTIONS 字符串返回与字符串参数
+CVTMP_S '= SMOKE_PICK("通常/笑い")
+CALL ASSERT_SEQ(CVTMP_S, "通常", "D3_FUNCTION_STRING_NESTING")
 NONG += RESULT
-; DOC_SMOKE E1_FORM_LITERAL language call
-; SOURCE test/data/language/表达式.md# E1_FORM_LITERAL
-CVTMP_S '= @"通常"
-CALL ASSERT_SEQ(CVTMP_S, "通常", "E1_FORM_LITERAL")
+; DOC_SMOKE E1_FORM_CONDITIONAL language call
+; SOURCE test/data/language/表达式.md# 表达式.md#FORM 语法：\@ 字符串三元嵌入
+CVTMP_S '= @"\@1 ? 通常 # 笑い\@"
+CALL ASSERT_SEQ(CVTMP_S, "通常", "E1_FORM_CONDITIONAL")
 NONG += RESULT
-; DOC_SMOKE E2_FORM_VARIABLE language call
-; SOURCE test/data/language/表达式.md# E2_FORM_VARIABLE
-CVTMP = 7
-CVTMP_S '= @"%CVTMP%"
-CALL ASSERT_SEQ(CVTMP_S, "7", "E2_FORM_VARIABLE")
+; DOC_SMOKE E2_FORM_NESTED_CALL language call
+; SOURCE test/data/language/表达式.md# 表达式.md#FORM 语法：%表达式% 内嵌 #FUNCTIONS，实参含斜杠
+SMOKE_S:1:1 '= "CC1"
+CVTMP_S '= @"%SMOKE_S:1:1%_%SMOKE_PICK("通常/笑い")%"
+CALL ASSERT_SEQ(CVTMP_S, "CC1_通常", "E2_FORM_NESTED_CALL")
 NONG += RESULT
-; DOC_SMOKE E3_FORM_FUNCTION language call
-; SOURCE test/data/language/表达式.md# E3_FORM_FUNCTION
-CVTMP = 2
-CVTMP_S '= @"%ABS(-2)%"
-CALL ASSERT_SEQ(CVTMP_S, "2", "E3_FORM_FUNCTION")
+; DOC_SMOKE E3_FORM_CURLY_FUNCTION language call
+; SOURCE test/data/language/表达式.md# 表达式.md#FORM 语法：{数值表达式} 内嵌式中函数
+CVTMP_S '= @"值：{SMOKE_DEFAULTS(1)}"
+CALL ASSERT_SEQ(CVTMP_S, "值：8", "E3_FORM_CURLY_FUNCTION")
 NONG += RESULT
-; DOC_SMOKE E4_FORM_PRECOMPUTED language call
-; SOURCE test/data/language/表达式.md# E4_FORM_PRECOMPUTED
-CVTMP_S '= "CC1"
-CVTMP_S '= @"%CVTMP_S%_目"
-CALL ASSERT_SEQ(CVTMP_S, "CC1_目", "E4_FORM_PRECOMPUTED")
+; DOC_SMOKE E4_FORM_VARIABLE language call
+; SOURCE test/data/language/表达式.md# 表达式.md#FORM 语法：变量字符串插值
+SMOKE_S:1:1 '= "CC1"
+CVTMP_S '= @"%SMOKE_S:1:1%_目"
+CALL ASSERT_SEQ(CVTMP_S, "CC1_目", "E4_FORM_VARIABLE")
 NONG += RESULT
-; DOC_SMOKE E5_FORM_PARENS language call
-; SOURCE test/data/language/表达式.md# E5_FORM_PARENS
-CVTMP_S '= @"閉じ(緩)"
-CALL ASSERT_SEQ(CVTMP_S, "閉じ(緩)", "E5_FORM_PARENS")
+; DOC_SMOKE E5_FORM_CURLY_LITERAL language call
+; SOURCE test/data/language/表达式.md# 表达式.md#FORM 语法：{数值表达式} 与括号解析
+CVTMP_S '= @"括弧：{1 + 2}"
+CALL ASSERT_SEQ(CVTMP_S, "括弧：3", "E5_FORM_CURLY_LITERAL")
 NONG += RESULT
 
 ;---- 35.3 需注入输入的条目（供 runner 组 script 用） ----

@@ -108,6 +108,10 @@ def main() -> int:
     problems: list[str] = []
 
     declared = {m.group(1).upper() for line in lines if (m := VAR_DECL.match(line))}
+    erh = ERB.with_suffix(".ERH")
+    if erh.exists():
+        declared |= {m.group(1).upper() for line in erh.read_text(encoding="utf-8").splitlines()
+                     if (m := VAR_DECL.match(line))}
     cmds = load_cmd_names()
 
     n_stmt = n_skip = 0
@@ -137,15 +141,20 @@ def main() -> int:
             n_stmt += 1
             continue
         if head:
+            helper_head = next((prior.strip() for prior in reversed(lines[:i - 1])
+                                if prior.strip().startswith("@")), "")
+            in_helper = helper_head in {"@SMOKE_DEFAULTS(VALUE, EXTRA = 7)", "@SMOKE_PICK(POOL, POS = 0)"}
             if head in BLOCK_BODY:
                 want = BLOCK_BODY[head]
                 if not any(exp == want for _, exp, _ in blocks):
                     problems.append(f"{i}: «{head}» 不在 {want} 块内，不得单独成句")
             elif head in RETURN_FAMILY:
-                if i < len(lines) - 4:
+                in_helper = any(line.strip().startswith(("@SMOKE_DEFAULTS", "@SMOKE_PICK")) for line in lines[:i - 1])
+                if not in_helper and i < len(lines) - 4:
                     problems.append(f"{i}: 组体中间出现 «{head}»，会提前结束本组")
             elif head in FORBIDDEN_ALONE:
-                problems.append(f"{i}: 该关键字不得单独成句 «{head}»")
+                if not in_helper:
+                    problems.append(f"{i}: 该关键字不得单独成句 «{head}»")
             elif (exp := opener_of(head, blocks)) is not None:
                 blocks.append((head, exp, i))
             elif head in CLOSERS:

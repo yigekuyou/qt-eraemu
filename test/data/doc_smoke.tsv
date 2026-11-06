@@ -525,21 +525,21 @@ WAIT	cmd	call	WAIT		1 个数值（回车确认，填 0 即可）
 WAITANYKEY	cmd	call	WAITANYKEY		1 个数值（任意键，填 0 即可；亦可用 k 1 10 10 1 0 注入鼠标左键点击）
 WEND	cmd	skip		WHILE～WEND 循环的终点标记，不能单独执行（须与 WHILE 成对出现）—— 由组 3/28 覆盖	
 WHILE	cmd	skip		WHILE～WEND 循环头，不能单独执行（会把组内后续行吞进循环体）—— 由组 3/28 覆盖
-A1_DIMS_DEFAULT	language	call	CVTMP_S '= ""			str:
-A2_MULTIDIM_WRITE_READ	language	call	CVTMP = 7			int:7
-A3_INDEX_INDEPENDENCE	language	call	CVTMP = 0			int:0
-A4_CONST_INDEX	language	call	CVTMP = 2			int:2
-A5_INDEX_EXPRESSION	language	call	CVTMP = 1			int:1
-C1_STRING_CONCAT	language	call	CVTMP_S '= "CC1_目_0" + "_通常"			str:CC1_目_0_通常
-C2_STRING_EQUALITY	language	call	CVTMP = ("通常" == "通常")			int:1
-C3_OPERATOR_PRECEDENCE	language	call	CVTMP = 1 + 2 * 3			int:7
-C4_COMPARISON_PRECEDENCE	language	call	CVTMP = (2 < 3 == 1)			int:1
-C5_FORM_VARIABLE	language	call	CVTMP = 7\nCVTMP_S '= @"%CVTMP%"			str:7
-D1_FUNCTION_RETURN	language	call	CVTMP = ABS(-5)			int:5
-D2_FUNCTION_ARGUMENT	language	call	CVTMP = MAX(1, 2)			int:2
-D3_FUNCTION_NESTING	language	call	CVTMP = ABS(-MAX(1, 2))			int:2
-E1_FORM_LITERAL	language	call	CVTMP_S '= @"通常"			str:通常
-E2_FORM_VARIABLE	language	call	CVTMP = 7\nCVTMP_S '= @"%CVTMP%"			str:7
-E3_FORM_FUNCTION	language	call	CVTMP = 2\nCVTMP_S '= @"%ABS(-2)%"			str:2
-E4_FORM_PRECOMPUTED	language	call	CVTMP_S '= "CC1"\nCVTMP_S '= @"%CVTMP_S%_目"			str:CC1_目
-E5_FORM_PARENS	language	call	CVTMP_S '= @"閉じ(緩)"			str:閉じ(緩)
+A1_DIMS_DEFAULT	language	call	CVTMP_S '= SMOKE_S:1:1	变量.md#用户自定义变量/初始值：未写元素初始为空串		str:
+A2_MULTIDIM_WRITE_READ	language	call	SMOKE_S:1:2 '= "A2"\nCVTMP_S '= SMOKE_S:1:2	变量.md#用户自定义变量/私有变量：多维数组		str:A2
+A3_INDEX_INDEPENDENCE	language	call	SMOKE_S:1:1 '= "A3"\nCVTMP_S '= SMOKE_S:1:2	变量.md#用户自定义变量/私有变量：多维数组下标独立		str:A2
+A4_CONST_INDEX	language	call	SMOKE_S:1:SMOKE_IDX '= "A4"\nCVTMP_S '= SMOKE_S:1:SMOKE_IDX	变量.md#用户自定义变量/CONST（常量）与下标		str:A4
+A5_INDEX_EXPRESSION	language	call	SMOKE_I = SMOKE_IDX + 1\nSMOKE_S:1:SMOKE_I '= "A5"\nCVTMP_S '= SMOKE_S:1:SMOKE_I	变量.md#表达式中的变量引用补充：变量表达式下标；内联 X:1:A+1 仅记为已知错误，不写入 snippet		str:A5
+C1_STRING_CONCAT	language	call	CVTMP_S '= "CC1" + "_通常"	运算符.md#字符串运算：字符串 + 连接		str:CC1_通常
+C2_STRING_REPEAT	language	call	CVTMP_S '= "ab" * 3	运算符.md#字符串运算：字符串 * 整数		str:ababab
+C3_OPERATOR_PRECEDENCE	language	call	CVTMP = 1 + 2 * 3	运算符.md#运算符优先级（真实值）：乘法高于加法		int:7
+C4_TERNARY_OPERATOR	language	call	CVTMP = 1 ? 8 # 9	运算符.md#三元运算符：条件为真分支		int:8
+C5_FORM_PERCENT_EXPRESSION	language	call	SMOKE_S:1:1 '= "左"\nSMOKE_S:1:2 '= "右"\nCVTMP_S '= @"%SMOKE_S:1:1%_%SMOKE_S:1:2%"	表达式.md#FORM 语法：%字符串表达式% 嵌入		str:左_右
+D1_FUNCTION_RETURN	language	call	CVTMP = SMOKE_DEFAULTS(5, 2)	预处理与定义.md## #FUNCTION / #FUNCTIONS（表达式内函数）：RETURNF 整数值		int:7
+D2_FUNCTION_DEFAULT_ARGUMENT	language	call	CVTMP = SMOKE_DEFAULTS(5)	运算符.md#自定义表达式内函数：参数默认值		int:12
+D3_FUNCTION_STRING_NESTING	language	call	CVTMP_S '= SMOKE_PICK("通常/笑い")	运算符.md#自定义表达式内函数：#FUNCTIONS 字符串返回与字符串参数		str:通常
+E1_FORM_CONDITIONAL	language	call	CVTMP_S '= @"\@1 ? 通常 # 笑い\@"	表达式.md#FORM 语法：\@ 字符串三元嵌入		str:通常
+E2_FORM_NESTED_CALL	language	call	SMOKE_S:1:1 '= "CC1"\nCVTMP_S '= @"%SMOKE_S:1:1%_%SMOKE_PICK("通常/笑い")%"	表达式.md#FORM 语法：%表达式% 内嵌 #FUNCTIONS，实参含斜杠		str:CC1_通常
+E3_FORM_CURLY_FUNCTION	language	call	CVTMP_S '= @"值：{SMOKE_DEFAULTS(1)}"	表达式.md#FORM 语法：{数值表达式} 内嵌式中函数		str:值：8
+E4_FORM_VARIABLE	language	call	SMOKE_S:1:1 '= "CC1"\nCVTMP_S '= @"%SMOKE_S:1:1%_目"	表达式.md#FORM 语法：变量字符串插值		str:CC1_目
+E5_FORM_CURLY_LITERAL	language	call	CVTMP_S '= @"括弧：{1 + 2}"	表达式.md#FORM 语法：{数值表达式} 与括号解析		str:括弧：3

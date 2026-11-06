@@ -191,8 +191,11 @@ def main() -> int:
         row = candidates[index] if index < len(candidates) else None
         next_marker_at = (marker_rows[marker_index + 1][3]
                           if marker_index + 1 < len(marker_rows) else len(lines) + 1)
-        executable = [line.strip() for line in lines[at:next_marker_at - 1]
+        block = lines[at:next_marker_at - 1]
+        executable = [line.strip() for line in block
                       if line.strip() and not line.strip().startswith((";", "//", "@", "#"))]
+        if len(executable) >= 3 and executable[-3] == 'CALL ASSERT_TRUE, 1, @"组35 文档语义冒烟执行完毕（无异常中断）"' and executable[-2:] == ["NONG += RESULT", "RETURN NONG"]:
+            del executable[-3:]
         next_line = lines[at].strip() if at < len(lines) else ""
         if mode == "call" and not executable:
             problems.append(f"call 条目 «{name}/{kind}» 没有可执行 snippet")
@@ -200,8 +203,26 @@ def main() -> int:
             problems.append(f"生成物条目 «{name}/{kind}» mode 与清单 {row[2]} 不一致")
         if row and kind == "language" and (at >= len(lines) or not lines[at].strip().startswith("; SOURCE test/data/language/")):
             problems.append(f"语言条目 «{name}» 缺文档来源标记")
-        if mode == "skip" and not next_line.startswith(f"; SKIP {name} ——"):
-            problems.append(f"skip 条目 «{name}» 未渲染为 SKIP 注释")
+        if row and mode == "call":
+            expected = row[6]
+            expected_exec = [part.strip() for part in row[3].split("\\n") if part.strip()]
+            actual_exec = executable
+            if expected:
+                assertion_re = re.compile(rf'^CALL ASSERT_(?:EQ|SEQ)\(.+,\s*"{re.escape(name)}"\)$')
+                if len(actual_exec) < len(expected_exec) + 2:
+                    problems.append(f"call 条目 «{name}» 生成语句少于清单 snippet/断言")
+                else:
+                    tail = actual_exec[len(expected_exec):]
+                    if len(tail) != 2 or not assertion_re.fullmatch(tail[0]) or tail[1] != "NONG += RESULT":
+                        problems.append(f"call 条目 «{name}» snippet 后缺少对应断言与 NONG 累计")
+                    actual_exec = actual_exec[:len(expected_exec)]
+            if actual_exec != expected_exec:
+                problems.append(f"call 条目 «{name}» 生成 snippet 与清单不一致")
+        if row and mode == "skip":
+            skip_line = next((line.strip() for line in block if line.strip().startswith("; SKIP ")), "")
+            wanted_skip = f"; SKIP {name} —— {row[4]}".rstrip()
+            if skip_line != wanted_skip:
+                problems.append(f"skip 条目 «{name}» 的 SKIP 注释与清单 note 不一致")
         if mode == "call" and next_line.startswith(f"; SKIP {name} ——"):
             problems.append(f"call 条目 «{name}» 被渲染为 SKIP")
     n_call_manifest = sum(1 for r in normalized if r[2] == "call")

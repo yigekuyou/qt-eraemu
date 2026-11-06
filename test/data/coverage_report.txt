@@ -1,2 +1,570 @@
-覆盖记录已移至 ../change/coverage_report.txt（历史静态清单，非执行成功证明）。
-C# 参考语义见 README.md；C++ 实现与覆盖取舍见 ../change/tooling.md。
+# 覆盖率报告（依据 C# 权威命令表）
+#
+# 用例来源：test/example/ERB —— 手写组 + 组35（由 gen_doc_smoke.py 生成）。
+# 判定：代码行出现=已执行；doc_smoke.tsv mode=skip=跳过（附原因）；其余=未覆盖。
+
+## Emuera 原版命令（263 条）
+  doc_smoke asserted/called/skip：0/143/58
+      · 仅调用 ADDCHARA
+      · 仅调用 ADDCOPYCHARA
+      · 仅调用 ADDVOIDCHARA
+      · 仅调用 ALIGNMENT
+      · 仅调用 ARRAYCOPY
+      · 仅调用 ARRAYREMOVE
+      · 仅调用 ARRAYSHIFT
+      · 仅调用 ARRAYSORT
+      · 仅调用 ASSERT
+      · 仅调用 AWAIT
+      · 仅调用 BAR
+      · 仅调用 BARL
+      · 仅调用 CALL
+      · 仅调用 CALLEVENT
+      · 仅调用 CALLF
+      · 仅调用 CALLFORM
+      · 仅调用 CALLFORMF
+      · 仅调用 CLEARBIT
+      · 仅调用 COPYCHARA
+      · 仅调用 CUPCHECK
+      · 仅调用 CVARSET
+      · 仅调用 DEBUGCLEAR
+      · 仅调用 DEBUGPRINT
+      · 仅调用 DEBUGPRINTFORM
+      · 仅调用 DEBUGPRINTFORML
+      · 仅调用 DEBUGPRINTL
+      · 仅调用 DELALLCHARA
+      · 仅调用 DELCHARA
+      · 仅调用 DELDATA
+      · 仅调用 DUMPRAND
+      · 仅调用 ENCODETOUNI
+      · 仅调用 ENDNOSKIP
+      · 仅调用 FONTBOLD
+      · 仅调用 FONTITALIC
+      · 仅调用 FONTREGULAR
+      · 仅调用 FONTSTYLE
+      · 仅调用 FORCEKANA
+      · 仅调用 FORCEWAIT
+      · 仅调用 GETTIME
+      · 仅调用 HTML_PRINT
+      · 仅调用 HTML_TAGSPLIT
+      · 仅调用 INITRAND
+      · 仅调用 INPUT
+      · 仅调用 INPUTMOUSEKEY
+      · 仅调用 INPUTS
+      · 仅调用 INVERTBIT
+      · 仅调用 LOADCHARA
+      · 仅调用 LOADGLOBAL
+      · 仅调用 LOADVAR
+      · 仅调用 NOSKIP
+      · 仅调用 ONEINPUT
+      · 仅调用 ONEINPUTS
+      · 仅调用 PICKUPCHARA
+      · 仅调用 POWER
+      · 仅调用 PRINT
+      · 仅调用 PRINTBUTTON
+      · 仅调用 PRINTBUTTONC
+      · 仅调用 PRINTBUTTONLC
+      · 仅调用 PRINTCD
+      · 仅调用 PRINTCK
+      · 仅调用 PRINTCPERLINE
+      · 仅调用 PRINTDATA
+      · 仅调用 PRINTDATAD
+      · 仅调用 PRINTDATADL
+      · 仅调用 PRINTDATADW
+      · 仅调用 PRINTDATAK
+      · 仅调用 PRINTDATAKL
+      · 仅调用 PRINTDATAKW
+      · 仅调用 PRINTDATAL
+      · 仅调用 PRINTDATAW
+      · 仅调用 PRINTFORMCD
+      · 仅调用 PRINTFORMCK
+      · 仅调用 PRINTFORMLCD
+      · 仅调用 PRINTFORMLCK
+      · 仅调用 PRINTLCD
+      · 仅调用 PRINTLCK
+      · 仅调用 PRINTPLAIN
+      · 仅调用 PRINTPLAINFORM
+      · 仅调用 PRINTSINGLE
+      · 仅调用 PRINT_ABL
+      · 仅调用 PRINT_EXP
+      · 仅调用 PRINT_IMG
+      · 仅调用 PRINT_ITEM
+      · 仅调用 PRINT_MARK
+      · 仅调用 PRINT_PALAM
+      · 仅调用 PRINT_SHOPITEM
+      · 仅调用 PRINT_TALENT
+      · 仅调用 PUTFORM
+      · 仅调用 RANDOMIZE
+      · 仅调用 REDRAW
+      · 仅调用 RESETBGCOLOR
+      · 仅调用 RESETCOLOR
+      · 仅调用 RESET_STAIN
+      · 仅调用 SAVECHARA
+      · 仅调用 SAVEDATA
+      · 仅调用 SAVEGLOBAL
+      · 仅调用 SAVENOS
+      · 仅调用 SAVEVAR
+      · 仅调用 SETBGCOLOR
+      · 仅调用 SETBGCOLORBYNAME
+      · 仅调用 SETBIT
+      · 仅调用 SETCOLOR
+      · 仅调用 SETCOLORBYNAME
+      · 仅调用 SETFONT
+      · 仅调用 SKIPDISP
+      · 仅调用 SORTCHARA
+      · 仅调用 SPLIT
+      · 仅调用 STRDATA
+      · 仅调用 STRLEN
+      · 仅调用 STRLENFORM
+      · 仅调用 STRLENFORMU
+      · 仅调用 STRLENU
+      · 仅调用 SWAP
+      · 仅调用 SWAPCHARA
+      · 仅调用 TIMES
+      · 仅调用 TINPUT
+      · 仅调用 TINPUTS
+      · 仅调用 TONEINPUT
+      · 仅调用 TONEINPUTS
+      · 仅调用 TOOLTIP_SETCOLOR
+      · 仅调用 TOOLTIP_SETDELAY
+      · 仅调用 TOOLTIP_SETDURATION
+      · 仅调用 TRYCALL
+      · 仅调用 TRYCALLFORM
+      · 仅调用 TRYCALLLIST
+      · 仅调用 TRYCCALL
+      · 仅调用 TRYCCALLFORM
+      · 仅调用 TRYCGOTO
+      · 仅调用 TRYCGOTOFORM
+      · 仅调用 TRYCJUMP
+      · 仅调用 TRYCJUMPFORM
+      · 仅调用 TRYGOTO
+      · 仅调用 TRYGOTOFORM
+      · 仅调用 TRYGOTOLIST
+      · 仅调用 TRYJUMP
+      · 仅调用 TRYJUMPFORM
+      · 仅调用 TRYJUMPLIST
+      · 仅调用 TWAIT
+      · 仅调用 UPCHECK
+      · 仅调用 VARSET
+      · 仅调用 VARSIZE
+      · 仅调用 WAIT
+      · 仅调用 WAITANYKEY
+      · SKIP ADDDEFCHARA —— 文档明示只能在 @SYSTEM_TITLE 函数中使用，在其他位置调用会抛 CodeEE
+      · SKIP ADDSPCHARA —— 调用前提是兼容性选项「SPキャラを使用する / 使用 SP 角色」为 ON
+      · SKIP BEGIN —— 流程控制：按关键字切换系统状态并立即终止当前函数（相当于 RETURN 0），会改变全局流程
+      · SKIP BREAK —— 循环控制关键字：只能写在 REPEAT/FOR/WHILE/DO 循环体内（编译期校验所在循环），不能单独作为语句
+      · SKIP CALLTRAIN —— 流程接管：把 SELECTCOM:1..N 的命令队列交给系统 TRAIN 状态机执行（需 TRAIN.CSV、@EVENT…
+      · SKIP CASE —— SELECTCASE 分支关键字：须嵌在 SELECTCASE～CASEELSE～ENDSELECT 结构内，单独执行会跳到…
+      · SKIP CASEELSE —— SELECTCASE 的兜底分支关键字：须嵌在 SELECTCASE～ENDSELECT 结构内
+      · SKIP CATCH —— TRYC 系失败分支的配对入口：须嵌入 TRYC…CATCH…ENDCATCH 结构（解析期配对检查）
+      · SKIP CLEARLINE —— 破坏性：删除显示缓冲区行
+      · SKIP CLEARTEXTBOX —— 破坏性：清空输入框（破坏待输入状态）
+      · SKIP CONTINUE —— 循环控制关键字：只能写在 REPEAT/FOR/WHILE/DO 循环体内，无对应循环时抛 ExeEE
+      · SKIP CUSTOMDRAWLINE —— 默认 CUSTOMDRAWLINE 宽度超出 test_cli 字符平面
+      · SKIP DATA —— PRINTDATA/STRDATA 语法块的成员行（PARTIAL 指令）：只声明候选文本、本身不被执行，出现在块外会被解析…
+      · SKIP DATAFORM —— PRINTDATA/STRDATA 语法块的成员行（FORM 版，PARTIAL 指令）：选中时才做 FORM 展开，单独出…
+      · SKIP DATALIST —— PRINTDATA/STRDATA 内的多行候选组入口（PARTIAL 指令）：必须以 ENDLIST 收尾，不能独立出现
+      · SKIP DO —— DO～LOOP 循环的起始结构关键字，不能单独执行（会把组内后续行吞进循环体）
+      · SKIP DOTRAIN —— 只能在 @EVENTTRAIN/@SHOW_STATUS/@SHOW_USERCOM/@USERCOM/@EVENTCOME…
+      · SKIP DRAWLINE —— 默认舞台列宽会裁切 DRAWLINE 的末尾列
+      · SKIP DRAWLINEFORM —— 默认 DRAWLINEFORM 宽度超出 test_cli 字符平面
+      · SKIP ELSE —— IF～ENDIF 的分支关键字，不能单独作为语句执行（会吞掉后续行）
+      · SKIP ELSEIF —— IF～ENDIF 的分支关键字，不能单独作为语句执行
+      · SKIP ENDCATCH —— TRYC～CATCH～ENDCATCH 结构的终点标记，运行期空操作、须嵌入结构
+      · SKIP ENDDATA —— PRINTDATA/STRDATA 块的终点标记，只有装载期语义（PARTIAL），不能单独执行
+      · SKIP ENDFUNC —— TRYCALLLIST/TRYJUMPLIST/TRYGOTOLIST 块的终点标记，不能单独执行
+      · SKIP ENDIF —— IF 块的终点标记，运行期空操作、须与 IF 配对
+      · SKIP ENDLIST —— DATALIST 块的终点标记，只有装载期语义（PARTIAL），不能单独执行
+      · SKIP ENDSELECT —— SELECTCASE 块的终点标记，运行期空操作、须嵌入结构
+      · SKIP FOR —— FOR～NEXT 的循环头，须与 NEXT 配对，单独执行会把组内后续行吞进循环体
+      · SKIP FUNC —— 只能写在 TRYCALLLIST/TRYJUMPLIST/TRYGOTOLIST 与 ENDFUNC 之间作为候选列表项，不…
+      · SKIP GOTO —— 同函数内 $ 标签跳转且不返回：目标标签须存在于本函数，执行后组内后续行不再执行
+      · SKIP GOTOFORM —— FORM 版标签跳转（运行期求值标签名）且不返回，会中断冒烟组后续条目
+      · SKIP IF —— IF～ENDIF 复合语句头，须与 ENDIF 配对，单独执行会把组内后续行吞进分支
+      · SKIP JUMP —— 跳转到其它函数且不保留返回点（目标中 RETURN 等于本函数 RETURN），组内后续条目不再执行
+      · SKIP JUMPFORM —— FORM 版函数跳转且不返回，会中断冒烟组后续条目
+      · SKIP LOADDATA —— 会清空调用栈并进入游戏加载流程
+      · SKIP LOADGAME —— 破坏流程：呼出标准读档界面（LoadGame_* 状态机）并等待注入的槽位输入
+      · SKIP LOOP —— DO～LOOP 的循环判定行，须与 DO 配对（单独出现会按缺配对处理）
+      · SKIP NEXT —— FOR～NEXT 的循环终点，须与 FOR 配对
+      · SKIP OUTPUTLOG —— 会写盘：把控制台日志输出到 emuera.log（文档另载函数形式 OUTPUTLOG("文件名")，同样落盘）
+      · SKIP PRINT_RECT —— 单参数 PRINT_RECT 当前触发异常 shape 几何检查
+      · SKIP PRINT_SPACE —— 单参数 PRINT_SPACE 当前触发负数/异常几何渲染检查
+      · SKIP QUIT —— 会结束程序：把控制台置为退出状态，本组后续行不再执行
+      · SKIP REND —— REPEAT～REND 循环的结束关键字，不能单独使用（须与 REPEAT 成对）
+      · SKIP REPEAT —— 循环结构头（REPEAT～REND 必须成对，属结构关键字）
+      · SKIP RESETDATA —— 破坏性：删除全部已登录角色并把通常/局部变量清零（会破坏其它组共享状态）
+      · SKIP RESETGLOBAL —— 破坏性：把 GLOBAL 全清零、GLOBALS 清空（其它组依赖的全局状态随之丢失）
+      · SKIP RESTART —— 会改变控制流：跳回当前函数第一行（无退出路径时死循环）
+      · SKIP RETURN —— 函数返回指令：会立刻结束当前函数（冒烟组将提前终止）
+      · SKIP RETURNF —— #FUNCTION/#FUNCTIONS 专用返回指令，需嵌入被调用函数体执行
+      · SKIP RETURNFORM —— 返回指令（FORM 变体），在当前位置结束当前函数
+      · SKIP REUSELASTLINE —— 破坏性：改写上一已显示行（会破坏本组输出）
+      · SKIP SAVEGAME —— 破坏流程：呼出标准存档界面（SaveGame_* 状态机）并等待注入的槽位输入
+      · SKIP SELECTCASE —— 多路分支结构头（SELECTCASE～CASE～CASEELSE～ENDSELECT）
+      · SKIP SIF —— 单行条件结构头（SIF + 下一行语句），不能单独作为语句执行
+      · SKIP STOPCALLTRAIN —— 流程控制族（GUIDE 明列，与 CALLTRAIN 成对）：终止 CALLTRAIN 指令队列并回调 @CALLTRAIN…
+      · SKIP THROW —— 会强制抛运行时错误（CodeEE，错误信息取参数文本）并中断当前执行流，冒烟组将提前终止
+      · SKIP WEND —— WHILE～WEND 循环的终点标记，不能单独执行（须与 WHILE 成对出现）
+      · SKIP WHILE —— WHILE～WEND 循环头，不能单独执行（会把组内后续行吞进循环体）
+  已有用例执行      ：205
+  跳过（未执行）    ：4
+      · DRAWLINEFORM —— 默认 DRAWLINEFORM 宽度超出 test_cli 字符平面
+      · LOADGAME —— 破坏流程：呼出标准读档界面（LoadGame_* 状态机）并等待注入的槽位输入
+      · RETURNFORM —— 返回指令（FORM 变体），在当前位置结束当前函数
+      · SAVEGAME —— 破坏流程：呼出标准存档界面（SaveGame_* 状态机）并等待注入的槽位输入
+  PRINT 族后缀变体  ：72（由基名规则覆盖，不逐个列）
+  未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
+## Emuera 原版式中函数（269 条）
+  doc_smoke asserted/called/skip：47/158/64
+      · 仅调用 ARRAYMSORT
+      · 仅调用 CBGCLEAR
+      · 仅调用 CBGCLEARBUTTON
+      · 仅调用 CBGREMOVEBMAP
+      · 仅调用 CBGREMOVERANGE
+      · 仅调用 CBGSETBMAPG
+      · 仅调用 CBGSETBUTTONSPRITE
+      · 仅调用 CBGSETG
+      · 仅调用 CBGSETSPRITE
+      · 仅调用 CHKCHARADATA
+      · 仅调用 CHKDATA
+      · 仅调用 CHKFONT
+      · 仅调用 CLIENTHEIGHT
+      · 仅调用 CLIENTWIDTH
+      · 仅调用 COLOR_FROMNAME
+      · 仅调用 COLOR_FROMRGB
+      · 仅调用 CSVABL
+      · 仅调用 CSVBASE
+      · 仅调用 CSVCALLNAME
+      · 仅调用 CSVCFLAG
+      · 仅调用 CSVCSTR
+      · 仅调用 CSVEQUIP
+      · 仅调用 CSVEXP
+      · 仅调用 CSVJUEL
+      · 仅调用 CSVMARK
+      · 仅调用 CSVMASTERNAME
+      · 仅调用 CSVNAME
+      · 仅调用 CSVNICKNAME
+      · 仅调用 CSVRELATION
+      · 仅调用 CSVTALENT
+      · 仅调用 CURRENTALIGN
+      · 仅调用 CURRENTREDRAW
+      · 仅调用 ENCODETOUNI
+      · 仅调用 ENUMFILES
+      · 仅调用 ENUMFUNCBEGINSWITH
+      · 仅调用 ENUMFUNCENDSWITH
+      · 仅调用 ENUMFUNCWITH
+      · 仅调用 ENUMMACROBEGINSWITH
+      · 仅调用 ENUMMACROENDSWITH
+      · 仅调用 ENUMMACROWITH
+      · 仅调用 ENUMVARBEGINSWITH
+      · 仅调用 ENUMVARENDSWITH
+      · 仅调用 ENUMVARWITH
+      · 仅调用 EXISTCSV
+      · 仅调用 EXISTFUNCTION
+      · 仅调用 EXISTSOUND
+      · 仅调用 FINDCHARA
+      · 仅调用 FINDLASTCHARA
+      · 仅调用 FIND_CHARADATA
+      · 仅调用 FLOWINPUT
+      · 仅调用 FLOWINPUTS
+      · 仅调用 GCLEAR
+      · 仅调用 GCREATE
+      · 仅调用 GCREATED
+      · 仅调用 GCREATEFROMFILE
+      · 仅调用 GDISPOSE
+      · 仅调用 GDRAWG
+      · 仅调用 GDRAWGWITHMASK
+      · 仅调用 GDRAWSPRITE
+      · 仅调用 GETBGCOLOR
+      · 仅调用 GETCHARA
+      · 仅调用 GETCOLOR
+      · 仅调用 GETCONFIG
+      · 仅调用 GETCONFIGS
+      · 仅调用 GETDEFBGCOLOR
+      · 仅调用 GETDEFCOLOR
+      · 仅调用 GETDISPLAYLINE
+      · 仅调用 GETEXPLV
+      · 仅调用 GETFOCUSCOLOR
+      · 仅调用 GETFONT
+      · 仅调用 GETKEY
+      · 仅调用 GETKEYTRIGGERED
+      · 仅调用 GETLINESTR
+      · 仅调用 GETMEMORYUSAGE
+      · 仅调用 GETMILLISECOND
+      · 仅调用 GETPALAMLV
+      · 仅调用 GETSECOND
+      · 仅调用 GETSPCHARA
+      · 仅调用 GETSTYLE
+      · 仅调用 GETTEXTBOX
+      · 仅调用 GETTIME
+      · 仅调用 GETTIMES
+      · 仅调用 GFILLRECTANGLE
+      · 仅调用 GGETCOLOR
+      · 仅调用 GGETTEXTSIZE
+      · 仅调用 GHEIGHT
+      · 仅调用 GLOAD
+      · 仅调用 GSAVE
+      · 仅调用 GSETBRUSH
+      · 仅调用 GSETCOLOR
+      · 仅调用 GSETFONT
+      · 仅调用 GSETPEN
+      · 仅调用 GWIDTH
+      · 仅调用 HTML_GETPRINTEDSTR
+      · 仅调用 HTML_POPPRINTINGSTR
+      · 仅调用 ISACTIVE
+      · 仅调用 ISSKIP
+      · 仅调用 LINEISEMPTY
+      · 仅调用 LOADTEXT
+      · 仅调用 LOG10
+      · 仅调用 MAP_CLEAR
+      · 仅调用 MAP_CREATE
+      · 仅调用 MAP_EXIST
+      · 仅调用 MAP_FROMXML
+      · 仅调用 MAP_GET
+      · 仅调用 MAP_GETKEYS
+      · 仅调用 MAP_HAS
+      · 仅调用 MAP_RELEASE
+      · 仅调用 MAP_REMOVE
+      · 仅调用 MAP_SET
+      · 仅调用 MAP_SIZE
+      · 仅调用 MAP_TOXML
+      · 仅调用 MESSKIP
+      · 仅调用 MONEYSTR
+      · 仅调用 MOUSESKIP
+      · 仅调用 MOUSEX
+      · 仅调用 MOUSEY
+      · 仅调用 POWER
+      · 仅调用 PRINTCLENGTH
+      · 仅调用 PRINTCPERLINE
+      · 仅调用 RAND
+      · 仅调用 SAVENOS
+      · 仅调用 SAVETEXT
+      · 仅调用 SETANIMETIMER
+      · 仅调用 SPRITEANIMEADDFRAME
+      · 仅调用 SPRITEANIMECREATE
+      · 仅调用 SPRITECREATE
+      · 仅调用 SPRITECREATED
+      · 仅调用 SPRITEDISPOSE
+      · 仅调用 SPRITEGETCOLOR
+      · 仅调用 SPRITEHEIGHT
+      · 仅调用 SPRITEMOVE
+      · 仅调用 SPRITEPOSX
+      · 仅调用 SPRITEPOSY
+      · 仅调用 SPRITESETPOS
+      · 仅调用 SPRITEWIDTH
+      · 仅调用 STRFORM
+      · 仅调用 STRLENSU
+      · 仅调用 UNICODEBYTE
+      · 仅调用 VARSIZE
+      · 仅调用 XML_ADDATTRIBUTE
+      · 仅调用 XML_ADDATTRIBUTE_BYNAME
+      · 仅调用 XML_ADDNODE
+      · 仅调用 XML_ADDNODE_BYNAME
+      · 仅调用 XML_DOCUMENT
+      · 仅调用 XML_EXIST
+      · 仅调用 XML_GET
+      · 仅调用 XML_GET_BYNAME
+      · 仅调用 XML_RELEASE
+      · 仅调用 XML_REMOVEATTRIBUTE
+      · 仅调用 XML_REMOVEATTRIBUTE_BYNAME
+      · 仅调用 XML_REMOVENODE
+      · 仅调用 XML_REMOVENODE_BYNAME
+      · 仅调用 XML_REPLACE
+      · 仅调用 XML_REPLACE_BYNAME
+      · 仅调用 XML_SET
+      · 仅调用 XML_SET_BYNAME
+      · 仅调用 XML_TOSTR
+      · SKIP ARRAYMSORTEX —— C#参考未启用，C++也未登记
+      · SKIP BITMAP_CACHE_ENABLE —— C#参考未启用，C++也未登记
+      · SKIP CHKGLOBALDATA —— 接口仅供内部快照流程
+      · SKIP CHKVARDATA —— 接口仅供内部快照流程
+      · SKIP CLEARMEMORY —— 文档备注明示它实为式中函数（用法是 `{CLEARMEMORY()}`），不能作为独立语句写，而本清单按 EE 命令表把它注…
+      · SKIP DT_CELL_GET —— 需要预先创建并填充 DataTable
+      · SKIP DT_CELL_GETS —— 需要预先创建并填充 DataTable
+      · SKIP DT_CELL_ISNULL —— 需要预先创建并填充 DataTable
+      · SKIP DT_CELL_SET —— 需要预先创建并填充 DataTable
+      · SKIP DT_CLEAR —— 需要预先创建 DataTable
+      · SKIP DT_COLUMN_ADD —— 需要预先创建 DataTable
+      · SKIP DT_COLUMN_EXIST —— 需要预先创建 DataTable
+      · SKIP DT_COLUMN_LENGTH —— 需要预先创建 DataTable
+      · SKIP DT_COLUMN_NAMES —— 需要预先创建 DataTable
+      · SKIP DT_COLUMN_REMOVE —— 需要预先创建 DataTable
+      · SKIP DT_CREATE —— 会建立进程级 DataTable 状态
+      · SKIP DT_EXIST —— 依赖进程级 DataTable 状态
+      · SKIP DT_FROMXML —— 需要有效架构与数据XML
+      · SKIP DT_NOCASE —— 需要预先创建 DataTable
+      · SKIP DT_RELEASE —— 会释放进程级 DataTable 状态
+      · SKIP DT_ROW_ADD —— 需要预先创建 DataTable
+      · SKIP DT_ROW_LENGTH —— 需要预先创建 DataTable
+      · SKIP DT_ROW_REMOVE —— 需要预先创建 DataTable
+      · SKIP DT_ROW_SET —— 需要预先创建 DataTable
+      · SKIP DT_SELECT —— 需要预先创建 DataTable
+      · SKIP DT_TOXML —— 需要预先创建 DataTable
+      · SKIP ERDNAME —— C++ 当前未实现或签名校验不完整
+      · SKIP EXISTFILE —— C++ 当前未实现或签名校验不完整
+      · SKIP EXISTMETH —— C++ 当前未实现或签名校验不完整
+      · SKIP EXISTVAR —— C++ 当前未实现或签名校验不完整
+      · SKIP FIND_VARDATA —— C++ 当前未实现或签名校验不完整
+      · SKIP GDASHSTYLE —— C++ 当前未实现或签名校验不完整
+      · SKIP GDRAWGWITHROTATE —— C++ 当前未实现或签名校验不完整
+      · SKIP GDRAWLINE —— C++ 当前未实现或签名校验不完整
+      · SKIP GDRAWTEXT —— C++ 当前未实现或签名校验不完整
+      · SKIP GETDOINGFUNCTION —— 复核清单判为不宜自动执行
+      · SKIP GETMETH —— C++ 当前未实现或签名校验不完整
+      · SKIP GETMETHS —— C++ 当前未实现或签名校验不完整
+      · SKIP GETNUMB —— C++ 当前未实现或签名校验不完整
+      · SKIP GETVAR —— C++ 当前未实现或签名校验不完整
+      · SKIP GETVARS —— C++ 当前未实现或签名校验不完整
+      · SKIP GGETBRUSH —— C++ 当前未实现或签名校验不完整
+      · SKIP GGETFONT —— 复核清单判为不宜自动执行
+      · SKIP GGETFONTSIZE —— C++ 当前未实现或签名校验不完整
+      · SKIP GGETFONTSTYLE —— C++ 当前未实现或签名校验不完整
+      · SKIP GGETPEN —— C++ 当前未实现或签名校验不完整
+      · SKIP GGETPENWIDTH —— C++ 当前未实现或签名校验不完整
+      · SKIP HOTKEY_STATE —— C++ 当前未实现或签名校验不完整
+      · SKIP HOTKEY_STATE_INIT —— C++ 当前未实现或签名校验不完整
+      · SKIP HTML_STRINGLEN —— C++ 当前未实现或签名校验不完整
+      · SKIP HTML_STRINGLINES —— C++ 当前未实现或签名校验不完整
+      · SKIP HTML_SUBSTRING —— C++ 当前未实现或签名校验不完整
+      · SKIP ISDEFINED —— C++ 当前未实现或签名校验不完整
+      · SKIP MOUSEB —— C++ 当前未实现或签名校验不完整
+      · SKIP MOVETEXTBOX —— C++ 当前未实现或签名校验不完整
+      · SKIP OUTPUTLOG —— 会写盘：把控制台日志输出到 emuera.log（文档另载函数形式 OUTPUTLOG("文件名")，同样落盘）
+      · SKIP REGEXPMATCH —— C++ 当前未实现或签名校验不完整
+      · SKIP RESUMETEXTBOX —— C++ 当前未实现或签名校验不完整
+      · SKIP SETTEXTBOX —— 依赖 GUI 文本框控件（GUIDE 明列）：整体替换输入框内容，文档形态为式中函数 SETTEXTBOX("文字")
+      · SKIP SETVAR —— C++ 当前未实现或签名校验不完整
+      · SKIP SPRITEDISPOSEALL —— C++ 当前未实现或签名校验不完整
+      · SKIP TOFULL —— 依赖 Config.Language 区域设置
+      · SKIP TOHALF —— 依赖 Config.Language 区域设置
+      · SKIP VARSETEX —— C++ 当前未实现或签名校验不完整
+  已有用例执行      ：230
+  跳过（未执行）    ：39
+      · ARRAYMSORTEX —— C#参考未启用，C++也未登记
+      · BITMAP_CACHE_ENABLE —— C#参考未启用，C++也未登记
+      · CHKGLOBALDATA —— 接口仅供内部快照流程
+      · CHKVARDATA —— 接口仅供内部快照流程
+      · DT_NOCASE —— 需要预先创建 DataTable
+      · DT_ROW_SET —— 需要预先创建 DataTable
+      · ERDNAME —— C++ 当前未实现或签名校验不完整
+      · EXISTFILE —— C++ 当前未实现或签名校验不完整
+      · EXISTMETH —— C++ 当前未实现或签名校验不完整
+      · EXISTVAR —— C++ 当前未实现或签名校验不完整
+      · FIND_VARDATA —— C++ 当前未实现或签名校验不完整
+      · GDASHSTYLE —— C++ 当前未实现或签名校验不完整
+      · GDRAWGWITHROTATE —— C++ 当前未实现或签名校验不完整
+      · GDRAWLINE —— C++ 当前未实现或签名校验不完整
+      · GDRAWTEXT —— C++ 当前未实现或签名校验不完整
+      · GETMETH —— C++ 当前未实现或签名校验不完整
+      · GETMETHS —— C++ 当前未实现或签名校验不完整
+      · GETNUMB —— C++ 当前未实现或签名校验不完整
+      · GETVAR —— C++ 当前未实现或签名校验不完整
+      · GETVARS —— C++ 当前未实现或签名校验不完整
+      · GGETBRUSH —— C++ 当前未实现或签名校验不完整
+      · GGETFONT —— 复核清单判为不宜自动执行
+      · GGETFONTSIZE —— C++ 当前未实现或签名校验不完整
+      · GGETFONTSTYLE —— C++ 当前未实现或签名校验不完整
+      · GGETPEN —— C++ 当前未实现或签名校验不完整
+      · GGETPENWIDTH —— C++ 当前未实现或签名校验不完整
+      · HOTKEY_STATE —— C++ 当前未实现或签名校验不完整
+      · HOTKEY_STATE_INIT —— C++ 当前未实现或签名校验不完整
+      · HTML_STRINGLEN —— C++ 当前未实现或签名校验不完整
+      · HTML_STRINGLINES —— C++ 当前未实现或签名校验不完整
+      · HTML_SUBSTRING —— C++ 当前未实现或签名校验不完整
+      · ISDEFINED —— C++ 当前未实现或签名校验不完整
+      · MOUSEB —— C++ 当前未实现或签名校验不完整
+      · MOVETEXTBOX —— C++ 当前未实现或签名校验不完整
+      · REGEXPMATCH —— C++ 当前未实现或签名校验不完整
+      · RESUMETEXTBOX —— C++ 当前未实现或签名校验不完整
+      · SETVAR —— C++ 当前未实现或签名校验不完整
+      · SPRITEDISPOSEALL —— C++ 当前未实现或签名校验不完整
+      · VARSETEX —— C++ 当前未实现或签名校验不完整
+  PRINT 族后缀变体  ：0（由基名规则覆盖，不逐个列）
+  未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
+## EmueraEE 扩展命令（59 条）
+  doc_smoke asserted/called/skip：0/25/29
+      · 仅调用 BINPUT
+      · 仅调用 BINPUTS
+      · 仅调用 CLEARBGIMAGE
+      · 仅调用 EXISTFUNCTION
+      · 仅调用 EXISTSOUND
+      · 仅调用 FLOWINPUT
+      · 仅调用 GETMEMORYUSAGE
+      · 仅调用 GETTEXTSIZE
+      · 仅调用 HTML_PRINT_ISLAND_CLEAR
+      · 仅调用 INPUTANY
+      · 仅调用 LCSVISASSI
+      · 仅调用 ONEBINPUT
+      · 仅调用 ONEBINPUTS
+      · 仅调用 REMOVEBGIMAGE
+      · 仅调用 SETBGIMAGE
+      · 仅调用 SKIPLOG
+      · 仅调用 TOOLTIP_CUSTOM
+      · 仅调用 TOOLTIP_FORMAT
+      · 仅调用 TOOLTIP_IMG
+      · 仅调用 TOOLTIP_SETFONT
+      · 仅调用 TOOLTIP_SETFONTSIZE
+      · 仅调用 TRYCALLF
+      · 仅调用 TRYCALLFORMF
+      · 仅调用 VARI
+      · 仅调用 VARS
+      · SKIP BREAKBUTTON —— 破坏性：作废画面上全部已绘制按钮（影响同帧后续按钮交互）
+      · SKIP CALLSHARP —— EE 私有插件机制：目标为 C# 托管 DLL（Assembly.LoadFrom），本移植**不可能实现**
+      · SKIP CLEARMEMORY —— 文档备注明示它实为式中函数（用法是 `{CLEARMEMORY()}`），不能作为独立语句写，而本清单按 EE 命令表把它注…
+      · SKIP COLUMNBGCOLOR —— ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖
+      · SKIP COLUMNCLEAR —— ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖
+      · SKIP COLUMNCOLOR —— ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖
+      · SKIP COLUMNCREATE —— ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖
+      · SKIP COLUMNDIRECTION —— ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖
+      · SKIP COLUMNMOVE —— ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖
+      · SKIP COLUMNPRINT —— ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖
+      · SKIP COLUMNPRINTL —— ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖
+      · SKIP COLUMNPRINTW —— ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖
+      · SKIP COLUMNRESIZE —— ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖
+      · SKIP COLUMNWAIT —— ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖
+      · SKIP DT_COLUMN_OPTIONS —— 需要已创建的 DataTable
+      · SKIP FORCE_BEGIN —— 破坏流程：绕过 __CAN_BEGIN__ 检查强制切换系统流程且不返回
+      · SKIP FORCE_QUIT —— 不等待输入立即结束游戏并退出程序（文档「语义」）
+      · SKIP FORCE_QUIT_AND_RESTART —— 不等待输入立即结束游戏并重启程序（文档「语义」）
+      · SKIP GETDOINGFUNCTION —— 复核清单判为不宜自动执行
+      · SKIP HTML_PRINT_ISLAND —— HTML island 高度为 3 像素，test_cli 几何检查不应作为普通文本行
+      · SKIP OCLEARLINE —— 本仓库无实现：两套中文文档、EE readme/changelog、在线文档均未收录，无权威签名与语义（文档「备注」）
+      · SKIP PLAYBGM —— 依赖音频后端：循环播放 sound/ 下音频（example/sound/bgm01.wav 存在，会真实出声）
+      · SKIP PLAYSOUND —— 依赖音频后端：播放 sound/ 下音频（example/sound/se01.wav 存在，会真实出声）
+      · SKIP QUIT_AND_RESTART —— 会重启程序，且执行时先插入一次回车等待（交互 + 破坏流程）
+      · SKIP SETBGMVOLUME —— 依赖音频后端：设置 BGM 音量（WMP 播放器单例，无返回值）；冒烟无可验证行为
+      · SKIP SETSOUNDVOLUME —— 依赖音频后端：一次性设置 10 个音效声道音量（惰性创建 Sound）
+      · SKIP STOPBGM —— 依赖音频后端：停止 BGM 通道（WMP 单例）
+      · SKIP STOPSOUND —— 依赖音频后端：停止 10 个音效声道
+      · SKIP UPDATECHECK —— 依赖网络/外部资源：WebClient 同步访问 GameBase.csv 的「バージョン情報URL」做版本检查（无 URL…
+  已有用例执行      ：50
+  跳过（未执行）    ：4
+    其中引擎桩（仅登记名字·留痕跳过，真实现待补全）：2
+    其中 ERB 库（EE 附带 ERB 实现·引擎无需实现）：11 -> COLUMNBGCOLOR COLUMNCLEAR COLUMNCOLOR COLUMNCREATE COLUMNDIRECTION COLUMNMOVE COLUMNPRINT COLUMNPRINTL COLUMNPRINTW COLUMNRESIZE COLUMNWAIT
+      （COLUMN 族 = COLUMN_LIB：CALL 形态由手写组 38 覆盖）
+      · CALLSHARP —— EE 私有插件机制：目标为 C# 托管 DLL（Assembly.LoadFrom），本移植**不可能实现**
+      · FORCE_BEGIN —— 破坏流程：绕过 __CAN_BEGIN__ 检查强制切换系统流程且不返回
+      · HTML_PRINT_ISLAND —— HTML island 高度为 3 像素，test_cli 几何检查不应作为普通文本行
+      · OCLEARLINE —— 本仓库无实现：两套中文文档、EE readme/changelog、在线文档均未收录，无权威签名与语义（文档「备注」）
+  PRINT 族后缀变体  ：5（由基名规则覆盖，不逐个列）
+  未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
+## 语言特性（doc_smoke）
+  asserted/called/skip：18/0/0
+  · asserted A1_DIMS_DEFAULT
+  · asserted A2_MULTIDIM_WRITE_READ
+  · asserted A3_INDEX_INDEPENDENCE
+  · asserted A4_CONST_INDEX
+  · asserted A5_INDEX_EXPRESSION
+  · asserted C1_STRING_CONCAT
+  · asserted C2_STRING_REPEAT
+  · asserted C3_OPERATOR_PRECEDENCE
+  · asserted C4_TERNARY_OPERATOR
+  · asserted C5_FORM_PERCENT_EXPRESSION
+  · asserted D1_FUNCTION_RETURN
+  · asserted D2_FUNCTION_DEFAULT_ARGUMENT
+  · asserted D3_FUNCTION_STRING_NESTING
+  · asserted E1_FORM_CONDITIONAL
+  · asserted E2_FORM_NESTED_CALL
+  · asserted E3_FORM_CURLY_FUNCTION
+  · asserted E4_FORM_VARIABLE
+  · asserted E5_FORM_CURLY_LITERAL

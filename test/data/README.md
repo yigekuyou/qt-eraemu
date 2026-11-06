@@ -129,7 +129,7 @@
 
 ### doc_smoke.tsv 语义期望列
 
-清单列为 `name/kind/mode/snippet/note/input/expected`；旧六列行按空 `expected` 兼容，仍表示仅调用。`kind=language` 从 `language/*.md` 引用语言文档。生成器为每个 language 条目写稳定标记、来源注释及期望对应的 `ASSERT_EQ`/`ASSERT_SEQ`；checker 核对语言条目集合、状态、skip 注释与断言；覆盖报告列出 asserted/called/skip 三档。
+清单列为 `name/kind/mode/snippet/note/input/expected`；旧六列行按空 `expected` 兼容，仍表示仅调用。`kind=language` 从 `language/*.md` 引用语言文档。生成器为每个 language 条目写稳定标记、来源注释及期望对应的 `ASSERT_EQ`/`ASSERT_SEQ`；checker 核对语言条目集合、状态、skip 注释与断言；`coverage_report.txt` 由 `gen_coverage.py` 生成，列出 asserted/called/skip 三档与语言特性覆盖。
 
 ### 未实现 / 受限的条目
 

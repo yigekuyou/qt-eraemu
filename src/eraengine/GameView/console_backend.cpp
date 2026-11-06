@@ -1985,43 +1985,63 @@ void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
         submitAnyKey();
         return;
     }
-    if (segmentIndex < 0 || segmentIndex >= line.segments.size()) {
-        return;
+    const bool inRange = segmentIndex >= 0 && segmentIndex < line.segments.size();
+    const ConsoleSegment* seg = inRange ? &line.segments.at(segmentIndex) : nullptr;
+
+    // 这次点击能不能交付「按钮值」？判据与以前逐条一致（按钮 / 启用 / 世代 /
+    // 输入类型），只是结果变成一个布尔量 —— 因为 C# 对「没点到按钮」另有分支。
+    bool hitButton = false;
+    if (seg && seg->isButton) {
+        if (!seg->enabled) {
+            qDebug() << "[input] 点击忽略（按钮禁用）行" << lineIndex << "段" << segmentIndex;
+        } else if (seg->generation != m_lastGeneration) {
+            qDebug() << "[input] 点击忽略（世代过期）行" << lineIndex << "段" << segmentIndex;
+        } else if (!buttonValueAccepted(seg->isInteger)) {
+            qDebug() << "[input] 点击忽略（未等待输入或类型不符）kind" << m_inputKind
+                     << "等待中" << m_waitingInput << "段为整数" << seg->isInteger;
+        } else {
+            hitButton = true;
+        }
     }
-    const ConsoleSegment& seg = line.segments.at(segmentIndex);
-    if (!seg.isButton || !seg.enabled) {
-        return;
-    }
-    // 只有当前世代的段可点击（对齐 C# selectingButton.Generation != lastButtonGeneration）
-    if (seg.generation != m_lastGeneration) {
-        qDebug() << "[input] 点击忽略（世代过期）行" << lineIndex << "段" << segmentIndex;
-        return;
-    }
-    // 输入裁决（buttonValueAccepted 是唯一事实）：不接受的按钮静默忽略 ——
-    // 不推进世代（点击无效但按钮保持可重试），杜绝「点击杀死了按钮却没有
-    // 产生任何效果」的不确定响应。
-    if (!buttonValueAccepted(seg.isInteger)) {
-        qDebug() << "[input] 点击忽略（未等待输入或类型不符）kind" << m_inputKind
-                 << "等待中" << m_waitingInput << "段为整数" << seg.isInteger;
-        return;
-    }
-    qDebug() << "[input] 点击按钮 行" << lineIndex << "段" << segmentIndex
-             << (seg.isInteger ? QStringLiteral("整数=") + QString::number(seg.intValue)
-                               : QStringLiteral("字符串=") + seg.strValue);
-    // C# MainWindow.mainPicBox_MouseDown 的 IsWaintingInputWithMouse 分支：
-    // 等待开了鼠标输入时，按键号先进 RESULT:1、修饰位进 RESULT:2、
-    // 按钮字符串进 RESULTS:1，再交付按钮值（FL3.8 的
-    // `INPUTS , 1` -> `MOUSE_BTN = RESULT:1` / `GETBIT(RESULT:2, 17)`
-    // 就靠这三步区分左右键与 Ctrl/Shift）。
+
     // mouseButton 先换算成脚本编号：Qt 的中键是 4，脚本侧是 3。
     const int emuButton = KeyMap::emuMouseButton(mouseButton);
-    if (m_mouseInput && emuButton >= 1 && emuButton <= 3) {
-        const QString buttonString = seg.isInteger ? QString::number(seg.intValue)
-                                                   : seg.strValue;
-        emit mouseButtonClicked(emuButton, KeyMap::emuModifierBits(qtModifiers),
-                                buttonString);
+    const int modBits = KeyMap::emuModifierBits(qtModifiers);
+
+    if (!hitButton) {
+        // C# MainWindow.cs:666-693（EE_INPUT第二引数修正）：鼠标输入等待期间，
+        // 点在**没有按钮**的位置（SelectedString == null）也要交付变量：
+        //   RESULT:1 = 1/2/3、RESULT:2 = 修饰位（无条件写，没有就是 0）；
+        //   不写 RESULTS:1（C# 那句 `if (str != null)` 才写）。
+        // 之后 PressEnterKey 交空串：StrValue 等待拿到 RESULTS:0 = ""，
+        // IntValue 等待 Int64.TryParse("") 失败 → 不提交，等待继续。
+        if (m_mouseInput && m_waitingInput && emuButton >= 1 && emuButton <= 3) {
+            emit mouseButtonClicked(emuButton, modBits, QString(), false);
+            if (inputExpectsString(m_inputKind)) {
+                qDebug() << "[input] 点击空白（鼠标输入等待）行" << lineIndex
+                         << "-> RESULTS:0 = 空串";
+                submitInputString(QString());
+            }
+        }
+        return;
     }
-    submitButton(seg);
+
+    qDebug() << "[input] 点击按钮 行" << lineIndex << "段" << segmentIndex
+             << (seg->isInteger ? QStringLiteral("整数=") + QString::number(seg->intValue)
+                                : QStringLiteral("字符串=") + seg->strValue);
+    // C# MainWindow.cs:636-664（EM_私家版_INPUT系機能拡張 分支）：点了按钮，
+    // SelectedString != null。三个槽的顺序与条件都要照抄：
+    //   :640 InputInteger(3, GetMappedColor(...))  —— 没有色彩掩码时是 0
+    //   :641-644 if (modifiersWhileWaintingInputWithMouse != null) InputInteger(2, ...)
+    //            —— **没有修饰键就一个字都不写**（保留旧值，这是 C# 的实测语义）
+    //   :647/652/657 InputInteger(1, 3/2/1)
+    //   :646 InputString(1, str) -> RESULTS:1
+    if (m_mouseInput && emuButton >= 1 && emuButton <= 3) {
+        const QString buttonString = seg->isInteger ? QString::number(seg->intValue)
+                                                    : seg->strValue;
+        emit mouseButtonClicked(emuButton, modBits, buttonString, true);
+    }
+    submitButton(*seg);
 }
 
 // 按钮命中后的提交：形态由**等待的输入类型**决定（C# EmueraConsole.SelectedString）：

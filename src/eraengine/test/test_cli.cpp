@@ -753,6 +753,32 @@ int main(int argc, char* argv[]) {
             }
             return true;
         }
+        // c [按键] [修饰键…]：点在**非按钮**区域（C# SelectedString == null）。
+        // 对应 MainWindow.cs:666-693 分支：鼠标输入等待期间，空白点击也要把
+        // RESULT:1/RESULT:2 写下去，字符串等待还会提交空串。按钮是否被点中
+        // 用 segmentIndex = -1 表达，不需要猜坐标。
+        if (c == QLatin1String("c") || c.startsWith(QLatin1String("c "))
+            || c.startsWith(QLatin1String("c\t"))) {
+            if (!console) return true;
+            int mouseButton = 1;
+            int mods = Qt::NoModifier;
+            const QStringList f = c.mid(1).split(QRegularExpression(QStringLiteral("\\s+")),
+                                                Qt::SkipEmptyParts);
+            if (!f.isEmpty()) mouseButton = f.value(0).toInt();
+            for (int i = 1; i < f.size(); ++i) {
+                const QString m = f.at(i).toLower();
+                if (m == QLatin1String("shift")) mods |= Qt::ShiftModifier;
+                else if (m == QLatin1String("ctrl") || m == QLatin1String("control"))
+                    mods |= Qt::ControlModifier;
+                else if (m == QLatin1String("alt")) mods |= Qt::AltModifier;
+            }
+            const QVariantList blocks = console->screenBlocks();
+            int line = 0;
+            if (!blocks.isEmpty())
+                line = blocks.last().toMap().value(QStringLiteral("lineIndex")).toInt();
+            console->clickAt(line, -1, mouseButton, mods);
+            return true;
+        }
         if (c.startsWith(QLatin1String("k "))) {
             const QStringList f = c.mid(2).split(QLatin1Char(' '), Qt::SkipEmptyParts);
             engine.provideMouseKey(f.value(0).toInt(), f.value(1).toInt(), f.value(2).toInt(),

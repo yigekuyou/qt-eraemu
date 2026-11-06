@@ -448,10 +448,11 @@ public:
     void notifyReuseLastLine(const QString& text);
     // ---- QML 调用 ----
     // mouseButton：1=左 2=右 3=中（Qt MouseEvent.button）。qtModifiers：同一次
-    // 事件的 Qt 修饰键（MouseEvent.modifiers），在 C++ 边界换算成 C#
-    // `Control.ModifierKeys` 的位。只有本次等待开了鼠标输入（见
-    // notifyInputRequested）才会写 RESULT:1 / RESULT:2 —— 对齐 C#
-    // MainWindow.mainPicBox_MouseDown 的 IsWaintingInputWithMouse 分支。
+    // 事件的 Qt 修饰键（MouseEvent.modifiers），在 C++ 边界换算成 C# 的修饰位。
+    // 只有本次等待开了鼠标输入（C# InputRequest.MouseInput，见
+    // notifyInputRequested）才会交付 RESULT:1/2/3、RESULTS:1。
+    // segmentIndex 传 -1（或指向非按钮段）= 点在空白处，走 C# 的
+    // MainWindow.cs:666-693 分支（写 RESULT:1/2，字符串等待提交空串）。
     Q_INVOKABLE void clickAt(int lineIndex, int segmentIndex, int mouseButton = 1,
                              int qtModifiers = 0);
     // 按钮命中后的提交形态（clickAt 专用）：由**等待的输入类型**决定，
@@ -511,12 +512,16 @@ signals:
     void clickableGenerationChanged();
     void stageChanged();
     void inputRequested(const QString& kind);
-    // 一次**鼠标**点击命中了按钮：mouseButton 1=左 2=右 3=中；
-    // modifierBits 是 C# `Control.ModifierKeys` 的位（见 KeyMap::emuModifierBits）；
-    // buttonString 是这次点击会交付给脚本的按钮字符串（C# 的 SelectedString）。
-    // 引擎接它写 RESULT:1 / RESULT:2 / RESULTS:1（C# GlobalStatic.Process.
-    // InputInteger(1, 1/2/3) 与 MainWindow 的 RESULTS_ARRAY[1] = str）。
-    void mouseButtonClicked(int mouseButton, int modifierBits, const QString& buttonString);
+    // 一次**鼠标**点击的变量交付：mouseButton 1=左 2=右 3=中；
+    // modifierBits 是 C# 的修饰位（见 KeyMap::emuModifierBits）；
+    // buttonString 是这次点击的 SelectedString（没点到按钮时为空）；
+    // hitButton 区分 C# 的两个分支：
+    //   true  = MainWindow.cs:636-664（str != null）：
+    //           RESULT:3=0、RESULT:2 只在**有修饰**时写、RESULT:1、RESULTS:1；
+    //   false = MainWindow.cs:666-693（str == null，点在空白处）：
+    //           RESULT:1、RESULT:2 无条件写，RESULTS:1 不动。
+    void mouseButtonClicked(int mouseButton, int modifierBits, const QString& buttonString,
+                            bool hitButton);
     void waitingInputChanged();
     void mouseKeySubmitted(int type, int r1, int r2, int r3, int r4);
     void inputSubmitted(qint64 value);

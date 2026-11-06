@@ -1,0 +1,73 @@
+;=============================================================
+; 组60 广域变量 —— **只观察 C#** 的输入交付契约
+;
+; 本组不抽象 FL3.8 的业务，也不以本移植的既有行为为准。
+; 唯一的观察对象是 C# 参考实现（仓库内 emuera.em/Emuera）：
+;
+;   UI/Framework/Forms/MainWindow.cs
+;     :635-664  分支A（EM_私家版_INPUT系機能拡張）
+;               str != null（点到了按钮）时依次写：
+;                 :640 RESULT:3 = SelectingButton.GetMappedColor(x, y)
+;                 :641 if (modifiersWhileWaintingInputWithMouse != null)
+;                 :643     RESULT:2 = (long)modifiers
+;                 :646 RESULTS:1 = str
+;                 :647 / :652 / :657  RESULT:1 = 3 / 2 / 1
+;     :666-693  分支B（EE_INPUT第二引数修正）
+;               str == null（点在空白处）也要写：
+;                 :676 RESULTS:1 = str（仅 str != null，因此这里**不写**）
+;                 :678/680/682 RESULT:1 = 1 / 2 / 3
+;                 :684-690 RESULT:2 = Shift?2^16 : 0 + Ctrl?2^17 : 0 + Alt?2^18 : 0
+;                                           —— **无条件**写
+;                 :691 inputReq.Timelimit = 0
+;     :1154-1167 modifiersWhileWaintingInputWithMouse：按键事件记录器
+;               KeyDown 记、KeyUp 清空。分支A 只在「非 null」时写 RESULT:2，
+;               所以**没按修饰键的点击不碰 RESULT:2**（保留旧值）。
+;
+;   UI/Game/EmueraConsole.cs
+;     :314      IsWaintingInputWithMouse = (state == WaitInput && inputReq.MouseInput)
+;     :397-419 SelectedString：非等待恒为 null；StrValue 取 Inputs；IntValue
+;               遇到整数按钮取 Input.ToString()（十进制文本）。
+;
+;   Runtime/Script/Statements/Instraction.Child.cs
+;     :862-905 INPUTS -> InputType.StrValue，:898-901 MouseInput = 第2实参 != 0
+;     （第2实参缺省 = null -> MouseInput = false）
+;
+;   Runtime/Script/Process.cs（InputInteger / InputString 的落点）
+;     RESULT = i（RESULT:0）、RESULTS = s（RESULTS:0）；
+;     带下标的版本写 RESULT:1/2/3、RESULTS:1。
+;
+; 因此「一次点击」在脚本侧可观察到的完整变量结构是：
+;
+;   槽            点了按钮（分支A）        点在空白（分支B）
+;   ----------    ----------------------   -------------------------
+;   RESULT:0      不动（INPUTS 是字符串）  不动
+;   RESULT:1      1/2/3（左/右/中）        1/2/3（同左）
+;   RESULT:2      有修饰才写，无修饰不动   总是写（无修饰 = 0）
+;   RESULT:3      0（无色彩掩码时）        不动
+;   RESULTS:0     被点按钮的字符串         空串（StrValue 等待）
+;   RESULTS:1     被点按钮的字符串         不动
+;
+; 本文件只放探针读回来的量，一个变量对应 C# 的一个槽，
+; 断言写在 CHECK/ASSERT.ERB —— 那里每条断言都标了 C# 的行号。
+;=============================================================
+
+;---- 探针读回的六个槽（探针里立刻快照，避免后续语句改写）----
+#DIM OR_R0
+#DIM OR_R1
+#DIM OR_R2
+#DIM OR_R3
+#DIMS OR_S0
+#DIMS OR_S1
+
+;---- 探针的前置守卫值（用来区分「没写」与「写了 0」）----
+;    探针里的字符串守卫直接用字面量 "守卫0"/"守卫1"，这里只留数值守卫。
+#DIM CONST OR_SENTINEL = 424242
+
+;---- 探针点到的按钮值（C# 侧等价于 ConsoleButtonString.Input）----
+#DIM CONST OR_BTN_VALUE = 151000
+
+;---- 探针自己是否走到了「点完」之后（防止等待没有真的结束）----
+#DIM OR_AFTER_INPUT
+
+;---- 失败项汇总（控制台只保留屏内若干行，逐条 [FAIL] 会被顶掉）----
+#DIMS OR_FAILLOG

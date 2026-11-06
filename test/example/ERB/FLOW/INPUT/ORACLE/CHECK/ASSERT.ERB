@@ -1,0 +1,125 @@
+;=============================================================
+; 组60 断言 —— 一条断言 = 一行 C# 源码
+;
+; 这里的 expected 值**不是**从本移植跑出来的，也不是 FL3.8 的写法，
+; 而是从 emuera.em/Emuera 的源码逐行抄下来的。每条断言后面标了出处：
+;   MainWindow.cs:NNN  一次点击写哪个槽、什么条件下写
+;   EmueraConsole.cs:NNN  SelectedString（点没点到按钮）
+;   Instraction.Child.cs:NNN  INPUTS -> InputRequest.MouseInput
+;
+; 探针顺序与 test_cli 的注入序列严格对应（run_example.sh 组60）：
+;   探针1  b 3 ctrl     中键 + Ctrl 点按钮
+;   探针2  b 1          左键点按钮，不按修饰键
+;   探针3  c 1          左键点空白
+;   探针4  b 1          INPUT（整数等待）左键点按钮
+; 顺序错了会全部错位，所以第一组断言都先看 OR_AFTER_INPUT。
+;=============================================================
+@TEST_INPUT_ORACLE
+#DIM FAILS
+
+FAILS = 0
+OR_FAILLOG = ""
+
+;=============================================================
+; 探针1：INPUTS + 中键 + Ctrl 点按钮
+;=============================================================
+CALL OR_CLICK_BTN
+CALL OR_CHECK, OR_AFTER_INPUT, 1, "1.0 探针1 的 INPUTS 等待结束了"
+FAILS += RESULT
+CALL OR_CHECK, OR_R1, 3, "1.1 RESULT:1 = 3（中键；MainWindow.cs:657）"
+FAILS += RESULT
+CALL OR_CHECK, OR_R2, 131072, "1.2 RESULT:2 = 2^17（Ctrl；MainWindow.cs:643）"
+FAILS += RESULT
+CALL OR_CHECK, OR_R3, 0, "1.3 RESULT:3 = 0（无色彩掩码；MainWindow.cs:640）"
+FAILS += RESULT
+CALL OR_CHECK, OR_R0, 777, "1.4 RESULT:0 不动（INPUTS 是字符串等待）"
+FAILS += RESULT
+CALL ASSERT_SEQ, OR_S0, "151000", "1.5 RESULTS:0 = 被点按钮的字符串"
+FAILS += RESULT
+CALL ASSERT_SEQ, OR_S1, "151000", "1.6 RESULTS:1 = 被点按钮的字符串（MainWindow.cs:646）"
+FAILS += RESULT
+
+;=============================================================
+; 探针2：INPUTS + 左键 + **没有修饰键**
+;   C# 只在 modifiersWhileWaintingInputWithMouse != null 时写 RESULT:2，
+;   所以守卫值必须原样留下 —— 「一律写 0」的实现会在这里红。
+;=============================================================
+CALL OR_CLICK_BTN_NOMOD
+CALL OR_CHECK, OR_AFTER_INPUT, 1, "2.0 探针2 的等待结束了"
+FAILS += RESULT
+CALL OR_CHECK, OR_R1, 1, "2.1 RESULT:1 = 1（左键；MainWindow.cs:647）"
+FAILS += RESULT
+CALL OR_CHECK, OR_R2, OR_SENTINEL, "2.2 无修饰键 -> RESULT:2 保留旧值（MainWindow.cs:641 的条件）"
+FAILS += RESULT
+CALL OR_CHECK, OR_R3, 0, "2.3 RESULT:3 = 0"
+FAILS += RESULT
+CALL OR_CHECK, OR_R0, 777, "2.4 RESULT:0 不动"
+FAILS += RESULT
+CALL ASSERT_SEQ, OR_S0, "151000", "2.5 RESULTS:0 = 按钮串"
+FAILS += RESULT
+CALL ASSERT_SEQ, OR_S1, "151000", "2.6 RESULTS:1 = 按钮串"
+FAILS += RESULT
+
+;=============================================================
+; 探针3：INPUTS + 左键点**空白**（C# 分支B）
+;   注意与探针1/2 的差别：RESULT:2 无条件写（这里是 0），
+;   RESULTS:1 不写（保留守卫），RESULTS:0 交空串。
+;=============================================================
+CALL OR_CLICK_BLANK
+CALL OR_CHECK, OR_AFTER_INPUT, 1, "3.0 空白点击让 INPUTS 等待结束了"
+FAILS += RESULT
+CALL OR_CHECK, OR_R1, 1, "3.1 RESULT:1 = 1（空白点击也写；MainWindow.cs:678）"
+FAILS += RESULT
+CALL OR_CHECK, OR_R2, 0, "3.2 RESULT:2 = 0（分支B 无条件写；MainWindow.cs:684-690）"
+FAILS += RESULT
+CALL OR_CHECK, OR_R3, OR_SENTINEL, "3.3 分支B 不写 RESULT:3"
+FAILS += RESULT
+CALL OR_CHECK, OR_R0, 777, "3.4 RESULT:0 不动"
+FAILS += RESULT
+CALL ASSERT_SEQ, OR_S0, "", "3.5 RESULTS:0 = 空串（分支B 提交空串）"
+FAILS += RESULT
+CALL ASSERT_SEQ, OR_S1, "守卫1", "3.6 RESULTS:1 不动（MainWindow.cs:676 的 str != null 条件）"
+FAILS += RESULT
+
+;=============================================================
+; 探针4：INPUT（整数等待）+ 左键点按钮
+;   与探针1 对照：这一次 RESULT:0 才被写，RESULTS:0 反而不动。
+;=============================================================
+CALL OR_CLICK_INPUT_INT
+CALL OR_CHECK, OR_AFTER_INPUT, 1, "4.0 探针4 的 INPUT 等待结束了"
+FAILS += RESULT
+CALL OR_CHECK, OR_R0, 151000, "4.1 RESULT:0 = 151000（Int64.TryParse -> InputInteger）"
+FAILS += RESULT
+CALL OR_CHECK, OR_R1, 1, "4.2 RESULT:1 = 1（左键）"
+FAILS += RESULT
+CALL OR_CHECK, OR_R2, OR_SENTINEL, "4.3 无修饰键 -> RESULT:2 不动"
+FAILS += RESULT
+CALL OR_CHECK, OR_R3, 0, "4.4 RESULT:3 = 0"
+FAILS += RESULT
+CALL ASSERT_SEQ, OR_S0, "守卫0", "4.5 IntValue 分支不写 RESULTS:0"
+FAILS += RESULT
+CALL ASSERT_SEQ, OR_S1, "151000", "4.6 RESULTS:1 仍然写按钮串"
+FAILS += RESULT
+
+IF FAILS
+	; 只报条数：明细走 DEBUGPRINT（上面每条都写了），整串打出来会
+	; 超出 84 列逻辑网格，反倒触发渲染自检的「区块越界」可疑项。
+	PRINTFORML 组60 失败项数：{FAILS}（明细见 DEBUGPRINT [FAILMSG]）
+ENDIF
+RETURN FAILS
+
+;=============================================================
+; 断言包装：数值等价 + 失败登记
+;=============================================================
+@OR_CHECK(GOT, WANT, SNAME)
+#DIM GOT
+#DIM WANT
+#DIMS SNAME
+CALL ASSERT_EQ, GOT, WANT, SNAME
+IF RESULT
+	OR_FAILLOG += SNAME
+	OR_FAILLOG += " | "
+	; 逐条 [FAIL] 会被后续输出顶掉；同时写调试通道供 CI 抓全量。
+	DEBUGPRINTFORML [FAILMSG] %SNAME% got={GOT} want={WANT}
+ENDIF
+RETURN RESULT

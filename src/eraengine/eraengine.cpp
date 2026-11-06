@@ -542,16 +542,30 @@ EraEngine::EraEngine(QObject *parent)
 			m_console.notifyInputRequested(kind, def, m_scriptRunner.waitMouseInput(), lineKey);
 		});
 		// ---- 显示层：执行引擎输出 -> ConsoleBackend ----
-		// C# GlobalStatic.Process.InputInteger(1, 1/2/3)：等待开了鼠标输入时，
-		// 点击命中按钮要把按键号写进 RESULT:1、修饰位写进 RESULT:2、按钮字符串
-		// 写进 RESULTS:1（FL3.8 `MOUSE_BTN = RESULT:1` / `GETBIT(RESULT:2, 17)`
-		// 的分支全靠这三个变量；少写一个，对应的分支就永远不成立）。
+		// C# 一次点击的变量交付（emuera.em/Emuera/UI/Framework/Forms/MainWindow.cs）：
+		// 两个分支必须分开抄，条件不一样。
 		connect(&m_console, &ConsoleBackend::mouseButtonClicked, this,
-				[this](int mouseButton, int modifierBits, const QString& buttonString) {
-			m_variableStorage.setResult(1, mouseButton);
-			m_variableStorage.setResult(2, modifierBits);
-			m_variableStorage.setGlobalStr1D(QStringLiteral("RESULTS"), 1, buttonString,
-			                                 eravar::kGlobalScope);
+				[this](int mouseButton, int modifierBits, const QString& buttonString,
+				       bool hitButton) {
+			if (hitButton) {
+				// :636-664 分支（SelectedString != null）
+				//   :640 RESULT:3 = GetMappedColor(...)，没有色彩掩码时是 0
+				//   :641 if (modifiersWhileWaintingInputWithMouse != null) RESULT:2 = ...
+				//        —— 没有修饰键时**不写**（C# 保留旧值）
+				//   :647/652/657 RESULT:1 = 3/2/1，:646 RESULTS:1 = str
+				m_variableStorage.setResult(3, 0);
+				if (modifierBits != 0) {
+					m_variableStorage.setResult(2, modifierBits);
+				}
+				m_variableStorage.setResult(1, mouseButton);
+				m_variableStorage.setGlobalStr1D(QStringLiteral("RESULTS"), 1, buttonString,
+				                                 eravar::kGlobalScope);
+			} else {
+				// :666-693 分支（SelectedString == null，点在空白处）
+				//   RESULT:1 与 RESULT:2 无条件写；RESULTS:1 只在 str != null 时写。
+				m_variableStorage.setResult(1, mouseButton);
+				m_variableStorage.setResult(2, modifierBits);
+			}
 		});
 		connect(&m_executionEngine, &ExecutionEngine::consolePrint, this,
 				[this](const QString& text, bool newline) {

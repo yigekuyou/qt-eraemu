@@ -249,6 +249,7 @@ XML_REPLACE_BYNAME	func	call	CVTMP = XML_REPLACE_BYNAME("a", "a", "a", 1)
 XML_SET	func	call	CVTMP = XML_SET(1, "a", "a", 1, 1)
 XML_SET_BYNAME	func	call	CVTMP = XML_SET_BYNAME("a", "a", "a", 1, 1)
 XML_TOSTR	func	call	CVTMP_S '= XML_TOSTR(1)
+文档冒烟示例	func	skip		文档未给出可合成的调用
 ADDCHARA	cmd	call	ADDCHARA 10, 11
 ADDCOPYCHARA	cmd	call	ADDCOPYCHARA 0
 ADDDEFCHARA	cmd	skip		文档未给出可合成的调用

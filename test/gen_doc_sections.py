@@ -286,6 +286,56 @@ LOOP_HEADER = re.compile(r"^(?:for|foreach|while|do|using|lock)\b")
 LAMBDA_MARK = re.compile(r"=>|\bdelegate\b|^\s*(?:long|int|string|bool|void|double)\s+\w+\s*\(")
 
 
+def statement_head(text: str):
+    """Split at the first top-level ';' or block-closing '}'; report whether terminated."""
+    depth = 0
+    quote = None
+    escaped = False
+    for position, char in enumerate(text):
+        if quote:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+            continue
+        if char in "\"'":
+            quote = char
+        elif char in "([{":
+            depth += 1
+        elif char in ")]}":
+            if depth == 0:
+                return text[:position], True
+            depth -= 1
+        elif char == ";" and depth == 0:
+            return text[:position], True
+    return text, False
+
+
+def return_expression(lines: list[str], number: int, end: int) -> str | None:
+    """Return expression, joining continuation lines until the statement terminates."""
+    match = re.search(r"\breturn\s+(.*)$", lines[number].strip())
+    if not match:
+        return None
+    expression, complete = statement_head(match.group(1))
+    if not complete:
+        for following in range(number + 1, min(number + 12, end + 1)):
+            expression += " " + lines[following].strip()
+            expression, complete = statement_head(expression)
+            if complete:
+                break
+    expression = " ".join(expression.split())
+    if not complete:
+        expression += " …"
+    for marker in ("=>", "delegate"):
+        if marker in expression:
+            head = expression.split(marker, 1)[0].rstrip()
+            expression = f"{head} {marker} {{ … }})"
+            break
+    return expression[:160] + "…" if len(expression) > 160 else expression
+
+
 def flow_guards(lines: list[str], begin: int, end: int):
     """Map statement line index -> guard expression from if/else/catch/switch scopes."""
     guards: dict[int, str | None] = {}
@@ -313,7 +363,8 @@ def flow_guards(lines: list[str], begin: int, end: int):
             return "try", None
         if LOOP_HEADER.match(text):
             return "loop", None
-        if LAMBDA_MARK.search(text):
+        if LAMBDA_MARK.search(text) and not text.startswith("return "):
+            # return 后接 lambda 仍是本函数的返回语句，lambda 体在后续 { 处建帧
             return "lambda", None
         return None, None
 
@@ -343,10 +394,19 @@ def flow_guards(lines: list[str], begin: int, end: int):
             cases.append(label)
             case_guard = f'switch({switch_expr}) == "{label}"' if switch_expr else f'case "{label}"'
             continue
+        inline_case = re.match(r"^case\s+([^:]+):\s*(\S.*)$", text)
+        if inline_case:
+            # `case Operation.Check: { return ...; }` 单行 case 必须带自己的分支条件
+            label = inline_case.group(1).strip().strip('"')
+            cases.append(label)
+            case_guard = f'switch({switch_expr}) == "{label}"' if switch_expr else f'case "{label}"'
+            text = inline_case.group(2).strip()
         if text == "default:":
             case_guard = f"switch({switch_expr}) default" if switch_expr else "switch default"
             continue
-        if text.startswith("break"):
+        if text.startswith("break") or text.startswith("continue"):
+            # 无括号 if 的单语句分支到此结束，不能把条件带给后续语句
+            pending.clear()
             case_guard = None
             continue
         kind, condition = header(text)
@@ -386,7 +446,7 @@ def flow_guards(lines: list[str], begin: int, end: int):
                 if kind == "switch":
                     case_guard = None
             elif rest and not rest.startswith("{"):
-                guards[index] = None if any(nested(item) for item in stack) else compose(
+                guards[index] = "lambda" if any(nested(item) for item in stack) else compose(
                     [item["guard"] for item in stack if item.get("guard")] + ([case_guard] if case_guard else []))
                 if kind in ("if", "elseif"):
                     closed[depth] = chain
@@ -413,7 +473,7 @@ def flow_guards(lines: list[str], begin: int, end: int):
             pending.clear()
         else:
             frames = stack
-        guards[index] = None if any(nested(item) for item in frames) else compose(
+        guards[index] = "lambda" if any(nested(item) for item in frames) else compose(
             [item["guard"] for item in frames if item.get("guard")] + ([case_guard] if case_guard else []))
     return guards, cases
 
@@ -520,9 +580,9 @@ def generated(kind: str, name: str, text: str) -> str:
                             continue
                     if re.search(r"throw\s+new\s+CodeEE", code):
                         boundaries.append((path, number + 1, guard))
-                    returned = re.search(r"\breturn\s+(.+?);", code)
+                    returned = return_expression(lines, number, end)
                     if returned:
-                        returns.append((path, number + 1, " ".join(returned.group(1).split()), guard))
+                        returns.append((path, number + 1, returned, guard))
         if types:
             out.append(f"- 返回 C# 类型：`{', '.join(dict.fromkeys(types))}`（实现类 ReturnType）。")
         else:

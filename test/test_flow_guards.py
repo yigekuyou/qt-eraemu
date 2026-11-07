@@ -87,6 +87,45 @@ def nested_else():
     assert returns[8] is None, returns
 
 
+@case("多行 lambda 体内的 return 不属本函数")
+def multiline_lambda():
+    lines = ["if (flag)", "{", "    return items.Select(x =>", "    {",
+             "        return x + 1;", "    });", "}", "return 0;"]
+    returns, _ = guards_for(lines)
+    assert returns[5] == "lambda", returns
+    assert returns[8] is None, returns
+    outer = g.return_expression(lines, 2, len(lines) - 1)
+    assert outer == "items.Select(x => { … })", outer
+
+
+@case("无括号 if 后的 break 不污染后续条件")
+def break_ends_branch():
+    lines = ["if (stop)", "    break;", "if (bad)", "    return 0;", "return 1;"]
+    returns, _ = guards_for(lines)
+    assert returns[4] == "bad", returns
+    assert returns[5] is None, returns
+
+
+@case("单行 case 分支带自己的标签条件")
+def inline_case_label():
+    lines = ["switch (op)", "{", "    case Operation.Case:", "        return -1;",
+             "    case Operation.Check: { return contains ? 1 : 0; }",
+             "    default:", "        return 0;", "}"]
+    returns, _ = guards_for(lines)
+    assert returns[4] == 'switch(op) == "Operation.Case"', returns
+    assert returns[5] == 'switch(op) == "Operation.Check"', returns
+    assert returns[7] == 'switch(op) default', returns
+
+
+@case("return 语句在同一行块内遇到分号即结束")
+def return_stops_at_semicolon():
+    lines = ["catch { return \"\"; }", "return ret.Replace(\"\\r\", \"\");"]
+    first = g.return_expression(lines, 0, len(lines) - 1)
+    assert first == '""', first
+    second = g.return_expression(lines, 1, len(lines) - 1)
+    assert second == 'ret.Replace("\\r", "")', second
+
+
 def main() -> int:
     failed = 0
     for name, function in CASES:

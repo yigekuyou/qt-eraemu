@@ -1331,20 +1331,13 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
                     if (i + 1 < tokens.size() && tokens.at(i + 1).type() == TokenType::LEFT_PAREN)
                         continue; // function name; its arguments are checked below
                     if (isBuiltinFunction(name.toStdString())) continue;
-                    if (ctx.constantTable && i > 0
-                        && tokens.at(i - 1).type() == TokenType::COLON) {
-                        // A character/array selector may contain several colon
-                        // components (`BASE:MASTER:体力`). ConstantData belongs
-                        // to the root variable, not to the immediately previous
-                        // selector, so walk back through the complete chain.
-                        int root = i - 2;
-                        while (root >= 2
-                               && tokens.at(root - 1).type() == TokenType::COLON
-                               && tokens.at(root - 2).type() == TokenType::IDENTIFIER)
-                            root -= 2;
-                        if (root >= 0 && tokens.at(root).type() == TokenType::IDENTIFIER
-                            && ctx.constantTable->indexForVariable(tokens.at(root).value(), name) >= 0)
-                            continue; // CSV/ConstantData string subscript
+                    if (i > 0 && tokens.at(i - 1).type() == TokenType::COLON) {
+                        // Every identifier after ':' is an index term of the
+                        // preceding variable (`BASE:MASTER:体力`). The parser
+                        // validates these nodes separately; treating them as
+                        // top-level variables here falsely rejects dynamic
+                        // character selectors and ConstantData names.
+                        continue;
                     }
                     reportUnknownName(name);
                 }

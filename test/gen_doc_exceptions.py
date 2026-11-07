@@ -39,14 +39,15 @@ def classify(block: str) -> str:
 
 
 def scan():
-    """返回 [(doc, index, reason)]，只含非自包含块。"""
+    """返回 [(doc, index, reason, digest)]，只含非自包含块。"""
     rows = []
     for directory in g.DOC_DIRS:
         for path in sorted(directory.glob("*.md")):
             for index, block in enumerate(g.blocks(g.read(path)), 1):
                 if g.isolated_block(block):
                     continue
-                rows.append((path.relative_to(g.DATA).as_posix(), index, classify(block)))
+                rows.append((path.relative_to(g.DATA).as_posix(), index,
+                             classify(block), g.block_digest(block)))
     return rows
 
 
@@ -58,15 +59,17 @@ def main() -> int:
     if args.check:
         table = g.load_exceptions()
         errors = []
-        for doc, index, _reason in fresh:
+        for doc, index, _reason, digest in fresh:
             if (doc, index) not in table:
                 errors.append(f"未登记：{doc} 示例 {index}")
-        fresh_keys = {(d, i) for d, i, _ in fresh}
+            elif table[(doc, index)][1] != digest:
+                errors.append(f"内容已变更：{doc} 示例 {index}（登记 {table[(doc, index)][1] or '无摘要'}，当前 {digest}）")
+        fresh_keys = {(d, i) for d, i, _reason, _digest in fresh}
         for key in table:
             if key not in fresh_keys:
                 errors.append(f"过期登记：{key[0]} 示例 {key[1]}（该块已可执行或不存在）")
         for doc, index in table:
-            if not table[(doc, index)].strip():
+            if not table[(doc, index)][0].strip():
                 errors.append(f"原因为空：{doc} 示例 {index}")
         if errors:
             for line in errors[:40]:
@@ -77,8 +80,8 @@ def main() -> int:
         return 0
     g.EXC_CACHE = None
     g.EXCEPTIONS.write_text(
-        "# 文档示例豁免表：doc<TAB>块序号<TAB>原因（由 gen_doc_exceptions.py 生成）\n"
-        + "\n".join(f"{d}\t{i}\t{r}" for d, i, r in fresh) + "\n",
+        "# 文档示例豁免表：doc<TAB>块序号<TAB>原因<TAB>内容摘要（由 gen_doc_exceptions.py 生成）\n"
+        + "\n".join(f"{d}\t{i}\t{r}\t{h}" for d, i, r, h in fresh) + "\n",
         encoding="utf-8")
     print(f"[WRITE] {len(fresh)} 条登记 -> {g.EXCEPTIONS.relative_to(g.ROOT)}")
     return 0

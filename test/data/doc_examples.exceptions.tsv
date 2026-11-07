@@ -1,672 +1,672 @@
-# 文档示例豁免表：doc<TAB>块序号<TAB>原因（由 gen_doc_exceptions.py 生成）
-commands/ADDCHARA.md	1	含流程或输出语句，需上下文
-commands/ADDCOPYCHARA.md	1	含流程或输出语句，需上下文
-commands/ADDDEFCHARA.md	1	多语句需前文或含未声明变量
-commands/ADDSPCHARA.md	1	多语句需前文或含未声明变量
-commands/ADDVOIDCHARA.md	1	含流程或输出语句，需上下文
-commands/ALIGNMENT.md	1	含流程或输出语句，需上下文
-commands/ARRAYCOPY.md	1	多语句需前文或含未声明变量
-commands/ARRAYREMOVE.md	1	依赖游戏状态变量
-commands/ARRAYSHIFT.md	1	依赖游戏状态变量
-commands/ARRAYSORT.md	1	依赖游戏状态变量
-commands/ASSERT.md	1	多语句需前文或含未声明变量
-commands/AWAIT.md	1	含流程或输出语句，需上下文
-commands/BAR.md	1	含流程或输出语句，需上下文
-commands/BARL.md	1	含流程或输出语句，需上下文
-commands/BEGIN.md	1	含流程或输出语句，需上下文
-commands/BINPUT.md	1	含流程或输出语句，需上下文
-commands/BINPUT.md	2	多语句需前文或含未声明变量
-commands/BINPUTS.md	1	含流程或输出语句，需上下文
-commands/BINPUTS.md	2	多语句需前文或含未声明变量
-commands/BREAK.md	1	含流程或输出语句，需上下文
-commands/BREAKBUTTON.md	1	含流程或输出语句，需上下文
-commands/BREAKBUTTON.md	2	多语句需前文或含未声明变量
-commands/CALL.md	1	含流程或输出语句，需上下文
-commands/CALLEVENT.md	1	含流程或输出语句，需上下文
-commands/CALLF.md	1	含流程或输出语句，需上下文
-commands/CALLFORM.md	1	含流程或输出语句，需上下文
-commands/CALLFORMF.md	1	多语句需前文或含未声明变量
-commands/CALLSHARP.md	1	含流程或输出语句，需上下文
-commands/CALLTRAIN.md	1	含流程或输出语句，需上下文
-commands/CASE.md	1	含流程或输出语句，需上下文
-commands/CASEELSE.md	1	含流程或输出语句，需上下文
-commands/CATCH.md	1	多语句需前文或含未声明变量
-commands/CLEARBGIMAGE.md	1	含流程或输出语句，需上下文
-commands/CLEARBIT.md	1	多语句需前文或含未声明变量
-commands/CLEARLINE.md	1	含流程或输出语句，需上下文
-commands/CLEARMEMORY.md	1	含流程或输出语句，需上下文
-commands/CLEARTEXTBOX.md	1	含流程或输出语句，需上下文
-commands/COLUMNBGCOLOR.md	1	含流程或输出语句，需上下文
-commands/COLUMNCLEAR.md	1	含流程或输出语句，需上下文
-commands/COLUMNCOLOR.md	1	含流程或输出语句，需上下文
-commands/COLUMNCREATE.md	1	含流程或输出语句，需上下文
-commands/COLUMNDIRECTION.md	1	含流程或输出语句，需上下文
-commands/COLUMNMOVE.md	1	含流程或输出语句，需上下文
-commands/COLUMNPRINT.md	1	含流程或输出语句，需上下文
-commands/COLUMNPRINTL.md	1	含流程或输出语句，需上下文
-commands/COLUMNPRINTW.md	1	含流程或输出语句，需上下文
-commands/COLUMNRESIZE.md	1	含流程或输出语句，需上下文
-commands/COLUMNWAIT.md	1	含流程或输出语句，需上下文
-commands/CONTINUE.md	1	含流程或输出语句，需上下文
-commands/COPYCHARA.md	1	多语句需前文或含未声明变量
-commands/CUPCHECK.md	1	依赖游戏状态变量
-commands/CUSTOMDRAWLINE.md	1	多语句需前文或含未声明变量
-commands/CVARSET.md	1	依赖游戏状态变量
-commands/DATA.md	1	多语句需前文或含未声明变量
-commands/DATAFORM.md	1	含流程或输出语句，需上下文
-commands/DATALIST.md	1	多语句需前文或含未声明变量
-commands/DEBUGCLEAR.md	1	多语句需前文或含未声明变量
-commands/DEBUGPRINT.md	1	多语句需前文或含未声明变量
-commands/DEBUGPRINTFORM.md	1	多语句需前文或含未声明变量
-commands/DEBUGPRINTFORML.md	1	含流程或输出语句，需上下文
-commands/DEBUGPRINTL.md	1	多语句需前文或含未声明变量
-commands/DELALLCHARA.md	1	含流程或输出语句，需上下文
-commands/DELALLCHARA.md	2	多语句需前文或含未声明变量
-commands/DELCHARA.md	1	含流程或输出语句，需上下文
-commands/DELDATA.md	1	多语句需前文或含未声明变量
-commands/DO.md	1	含流程或输出语句，需上下文
-commands/DOTRAIN.md	1	含流程或输出语句，需上下文
-commands/DRAWLINE.md	1	含流程或输出语句，需上下文
-commands/DRAWLINEFORM.md	1	多语句需前文或含未声明变量
-commands/DT_COLUMN_OPTIONS.md	1	含流程或输出语句，需上下文
-commands/DT_COLUMN_OPTIONS.md	2	含流程或输出语句，需上下文
-commands/DUMPRAND.md	1	多语句需前文或含未声明变量
-commands/ELSE.md	1	含流程或输出语句，需上下文
-commands/ELSEIF.md	1	含流程或输出语句，需上下文
-commands/ENCODETOUNI.md	1	多语句需前文或含未声明变量
-commands/ENDCATCH.md	1	含流程或输出语句，需上下文
-commands/ENDDATA.md	1	依赖游戏状态变量
-commands/ENDFUNC.md	1	多语句需前文或含未声明变量
-commands/ENDIF.md	1	含流程或输出语句，需上下文
-commands/ENDLIST.md	1	多语句需前文或含未声明变量
-commands/ENDNOSKIP.md	1	含流程或输出语句，需上下文
-commands/ENDSELECT.md	1	含流程或输出语句，需上下文
-commands/EXISTFUNCTION.md	1	含流程或输出语句，需上下文
-commands/EXISTFUNCTION.md	2	多语句需前文或含未声明变量
-commands/EXISTSOUND.md	1	含流程或输出语句，需上下文
-commands/FLOWINPUT.md	1	多语句需前文或含未声明变量
-commands/FLOWINPUT.md	2	多语句需前文或含未声明变量
-commands/FONTBOLD.md	1	含流程或输出语句，需上下文
-commands/FONTITALIC.md	1	含流程或输出语句，需上下文
-commands/FONTREGULAR.md	1	含流程或输出语句，需上下文
-commands/FONTSTYLE.md	1	含流程或输出语句，需上下文
-commands/FOR.md	1	含流程或输出语句，需上下文
-commands/FORCEKANA.md	1	多语句需前文或含未声明变量
-commands/FORCEWAIT.md	1	含流程或输出语句，需上下文
-commands/FORCE_BEGIN.md	1	多语句需前文或含未声明变量
-commands/FORCE_QUIT.md	1	含流程或输出语句，需上下文
-commands/FORCE_QUIT_AND_RESTART.md	1	含流程或输出语句，需上下文
-commands/FSTRJOIN.md	1	含流程或输出语句，需上下文
-commands/FTOOLTIP_SETDURATION.md	1	多语句需前文或含未声明变量
-commands/FUNC.md	1	多语句需前文或含未声明变量
-commands/FUNC.md	2	多语句需前文或含未声明变量
-commands/GDASHSTYLE.md	1	多语句需前文或含未声明变量
-commands/GDRAWGWITHROTATE.md	1	多语句需前文或含未声明变量
-commands/GDRAWLINE.md	1	多语句需前文或含未声明变量
-commands/GDRAWTEXT.md	1	依赖游戏状态变量
-commands/GETDISPLAYLINE.md	1	含流程或输出语句，需上下文
-commands/GETDOINGFUNCTION.md	1	含流程或输出语句，需上下文
-commands/GETMEMORYUSAGE.md	1	含流程或输出语句，需上下文
-commands/GETTEXTBOX.md	1	含流程或输出语句，需上下文
-commands/GETTEXTSIZE.md	1	含流程或输出语句，需上下文
-commands/GETTIME.md	1	依赖游戏状态变量
-commands/GGETFONT.md	1	含流程或输出语句，需上下文
-commands/GGETFONTSIZE.md	1	含流程或输出语句，需上下文
-commands/GGETPEN.md	1	含流程或输出语句，需上下文
-commands/GGETPENWIDTH.md	1	含流程或输出语句，需上下文
-commands/GGETTEXTSIZE.md	1	含流程或输出语句，需上下文
-commands/GOTO.md	1	含流程或输出语句，需上下文
-commands/GOTOFORM.md	1	含流程或输出语句，需上下文
-commands/HTML_PRINT.md	1	多语句需前文或含未声明变量
-commands/HTML_PRINT_ISLAND.md	1	含流程或输出语句，需上下文
-commands/HTML_PRINT_ISLAND.md	2	多语句需前文或含未声明变量
-commands/HTML_PRINT_ISLAND_CLEAR.md	1	多语句需前文或含未声明变量
-commands/HTML_TAGSPLIT.md	1	多语句需前文或含未声明变量
-commands/IF.md	1	含流程或输出语句，需上下文
-commands/INITRAND.md	1	多语句需前文或含未声明变量
-commands/INPUT.md	1	含流程或输出语句，需上下文
-commands/INPUTANY.md	1	含流程或输出语句，需上下文
-commands/INPUTMOUSEKEY.md	1	含流程或输出语句，需上下文
-commands/INPUTS.md	1	含流程或输出语句，需上下文
-commands/INVERTBIT.md	1	多语句需前文或含未声明变量
-commands/INVERTBIT.md	2	多语句需前文或含未声明变量
-commands/JUMP.md	1	多语句需前文或含未声明变量
-commands/JUMPFORM.md	1	依赖游戏状态变量
-commands/LCSVISASSI.md	1	多语句需前文或含未声明变量
-commands/LOADCHARA.md	1	含流程或输出语句，需上下文
-commands/LOADDATA.md	1	含流程或输出语句，需上下文
-commands/LOADGAME.md	1	含流程或输出语句，需上下文
-commands/LOADGLOBAL.md	1	含流程或输出语句，需上下文
-commands/LOADVAR.md	1	多语句需前文或含未声明变量
-commands/LOOP.md	1	含流程或输出语句，需上下文
-commands/NEXT.md	1	含流程或输出语句，需上下文
-commands/NOSKIP.md	1	含流程或输出语句，需上下文
-commands/ONEBINPUT.md	1	含流程或输出语句，需上下文
-commands/ONEBINPUT.md	2	多语句需前文或含未声明变量
-commands/ONEBINPUTS.md	1	含流程或输出语句，需上下文
-commands/ONEBINPUTS.md	2	多语句需前文或含未声明变量
-commands/ONEINPUT.md	1	含流程或输出语句，需上下文
-commands/ONEINPUTS.md	1	含流程或输出语句，需上下文
-commands/OUTPUTLOG.md	1	多语句需前文或含未声明变量
-commands/OUTPUTLOG.md	2	含流程或输出语句，需上下文
-commands/PICKUPCHARA.md	1	依赖游戏状态变量
-commands/PLAYBGM.md	1	多语句需前文或含未声明变量
-commands/PLAYSOUND.md	1	多语句需前文或含未声明变量
-commands/PLAYSOUND.md	2	多语句需前文或含未声明变量
-commands/POWER.md	1	依赖游戏状态变量
-commands/PRINT.md	1	多语句需前文或含未声明变量
-commands/PRINT.md	2	含流程或输出语句，需上下文
-commands/PRINT.md	3	依赖游戏状态变量
-commands/PRINT.md	4	多语句需前文或含未声明变量
-commands/PRINT.md	5	含流程或输出语句，需上下文
-commands/PRINT.md	6	含流程或输出语句，需上下文
-commands/PRINT.md	7	含流程或输出语句，需上下文
-commands/PRINTBUTTON.md	1	含流程或输出语句，需上下文
-commands/PRINTBUTTONC.md	1	含流程或输出语句，需上下文
-commands/PRINTBUTTONLC.md	1	含流程或输出语句，需上下文
-commands/PRINTCD.md	1	多语句需前文或含未声明变量
-commands/PRINTCK.md	1	多语句需前文或含未声明变量
-commands/PRINTCPERLINE.md	1	含流程或输出语句，需上下文
-commands/PRINTCPERLINE.md	2	含流程或输出语句，需上下文
-commands/PRINTDATA.md	1	多语句需前文或含未声明变量
-commands/PRINTDATA.md	2	依赖游戏状态变量
-commands/PRINTDATAD.md	1	多语句需前文或含未声明变量
-commands/PRINTDATAD.md	2	依赖游戏状态变量
-commands/PRINTDATADL.md	1	多语句需前文或含未声明变量
-commands/PRINTDATADL.md	2	依赖游戏状态变量
-commands/PRINTDATADW.md	1	多语句需前文或含未声明变量
-commands/PRINTDATADW.md	2	依赖游戏状态变量
-commands/PRINTDATAK.md	1	多语句需前文或含未声明变量
-commands/PRINTDATAK.md	2	依赖游戏状态变量
-commands/PRINTDATAKL.md	1	多语句需前文或含未声明变量
-commands/PRINTDATAKL.md	2	依赖游戏状态变量
-commands/PRINTDATAKW.md	1	多语句需前文或含未声明变量
-commands/PRINTDATAKW.md	2	依赖游戏状态变量
-commands/PRINTDATAL.md	1	多语句需前文或含未声明变量
-commands/PRINTDATAL.md	2	依赖游戏状态变量
-commands/PRINTDATAW.md	1	多语句需前文或含未声明变量
-commands/PRINTDATAW.md	2	依赖游戏状态变量
-commands/PRINTFORMCD.md	1	含流程或输出语句，需上下文
-commands/PRINTFORMCK.md	1	含流程或输出语句，需上下文
-commands/PRINTFORMLCD.md	1	含流程或输出语句，需上下文
-commands/PRINTFORMLCK.md	1	含流程或输出语句，需上下文
-commands/PRINTLCD.md	1	含流程或输出语句，需上下文
-commands/PRINTLCK.md	1	含流程或输出语句，需上下文
-commands/PRINTPLAIN.md	1	含流程或输出语句，需上下文
-commands/PRINTPLAINFORM.md	1	含流程或输出语句，需上下文
-commands/PRINTSINGLE.md	1	依赖游戏状态变量
-commands/PRINTSINGLE.md	2	依赖游戏状态变量
-commands/PRINTSINGLE.md	3	依赖游戏状态变量
-commands/PRINTSINGLE.md	4	多语句需前文或含未声明变量
-commands/PRINT_ABL.md	1	多语句需前文或含未声明变量
-commands/PRINT_EXP.md	1	多语句需前文或含未声明变量
-commands/PRINT_IMG.md	1	多语句需前文或含未声明变量
-commands/PRINT_IMG.md	2	多语句需前文或含未声明变量
-commands/PRINT_ITEM.md	1	多语句需前文或含未声明变量
-commands/PRINT_MARK.md	1	多语句需前文或含未声明变量
-commands/PRINT_PALAM.md	1	多语句需前文或含未声明变量
-commands/PRINT_RECT.md	1	多语句需前文或含未声明变量
-commands/PRINT_RECT.md	2	多语句需前文或含未声明变量
-commands/PRINT_SHOPITEM.md	1	多语句需前文或含未声明变量
-commands/PRINT_SPACE.md	1	含流程或输出语句，需上下文
-commands/PRINT_TALENT.md	1	多语句需前文或含未声明变量
-commands/PUTFORM.md	1	依赖游戏状态变量
-commands/QUIT.md	1	含流程或输出语句，需上下文
-commands/QUIT_AND_RESTART.md	1	含流程或输出语句，需上下文
-commands/RANDOMIZE.md	1	多语句需前文或含未声明变量
-commands/REDRAW.md	1	多语句需前文或含未声明变量
-commands/REF.md	1	含流程或输出语句，需上下文
-commands/REF.md	2	含流程或输出语句，需上下文
-commands/REFBYNAME.md	1	多语句需前文或含未声明变量
-commands/REMOVEBGIMAGE.md	1	多语句需前文或含未声明变量
-commands/REND.md	1	含流程或输出语句，需上下文
-commands/REPEAT.md	1	含流程或输出语句，需上下文
-commands/RESETBGCOLOR.md	1	含流程或输出语句，需上下文
-commands/RESETCOLOR.md	1	含流程或输出语句，需上下文
-commands/RESETDATA.md	1	含流程或输出语句，需上下文
-commands/RESETGLOBAL.md	1	含流程或输出语句，需上下文
-commands/RESET_STAIN.md	1	多语句需前文或含未声明变量
-commands/RESTART.md	1	含流程或输出语句，需上下文
-commands/RESTART.md	2	含流程或输出语句，需上下文
-commands/RETURN.md	1	含流程或输出语句，需上下文
-commands/RETURN.md	2	含流程或输出语句，需上下文
-commands/RETURNF.md	1	含流程或输出语句，需上下文
-commands/RETURNF.md	2	依赖游戏状态变量
-commands/RETURNFORM.md	1	含流程或输出语句，需上下文
-commands/RETURNFORM.md	2	含流程或输出语句，需上下文
-commands/REUSELASTLINE.md	1	含流程或输出语句，需上下文
-commands/SAVECHARA.md	1	多语句需前文或含未声明变量
-commands/SAVEDATA.md	1	依赖游戏状态变量
-commands/SAVEGAME.md	1	多语句需前文或含未声明变量
-commands/SAVEGAME.md	2	依赖游戏状态变量
-commands/SAVEGLOBAL.md	1	依赖游戏状态变量
-commands/SAVENOS.md	1	含流程或输出语句，需上下文
-commands/SAVENOS.md	2	含流程或输出语句，需上下文
-commands/SAVEVAR.md	1	依赖游戏状态变量
-commands/SELECTCASE.md	1	含流程或输出语句，需上下文
-commands/SELECTCASE.md	2	含流程或输出语句，需上下文
-commands/SET.md	1	依赖游戏状态变量
-commands/SET.md	2	多语句需前文或含未声明变量
-commands/SET.md	3	依赖游戏状态变量
-commands/SETBGCOLOR.md	1	含流程或输出语句，需上下文
-commands/SETBGCOLOR.md	2	含流程或输出语句，需上下文
-commands/SETBGCOLORBYNAME.md	1	含流程或输出语句，需上下文
-commands/SETBGIMAGE.md	1	依赖游戏状态变量
-commands/SETBGMVOLUME.md	1	多语句需前文或含未声明变量
-commands/SETBIT.md	1	多语句需前文或含未声明变量
-commands/SETBIT.md	2	多语句需前文或含未声明变量
-commands/SETBIT.md	3	依赖游戏状态变量
-commands/SETCOLOR.md	1	含流程或输出语句，需上下文
-commands/SETCOLOR.md	2	含流程或输出语句，需上下文
-commands/SETCOLORBYNAME.md	1	含流程或输出语句，需上下文
-commands/SETFONT.md	1	含流程或输出语句，需上下文
-commands/SETSOUNDVOLUME.md	1	多语句需前文或含未声明变量
-commands/SETTEXTBOX.md	1	多语句需前文或含未声明变量
-commands/SIF.md	1	含流程或输出语句，需上下文
-commands/SIF.md	2	含流程或输出语句，需上下文
-commands/SIF.md	3	含流程或输出语句，需上下文
-commands/SKIPDISP.md	1	含流程或输出语句，需上下文
-commands/SKIPLOG.md	1	含流程或输出语句，需上下文
-commands/SORTCHARA.md	1	多语句需前文或含未声明变量
-commands/SORTCHARA.md	2	依赖游戏状态变量
-commands/SORTCHARA.md	3	多语句需前文或含未声明变量
-commands/SPLIT.md	1	依赖游戏状态变量
-commands/SPLIT.md	2	依赖游戏状态变量
-commands/SPRITEDISPOSEALL.md	1	含流程或输出语句，需上下文
-commands/STOPBGM.md	1	多语句需前文或含未声明变量
-commands/STOPCALLTRAIN.md	1	含流程或输出语句，需上下文
-commands/STOPSOUND.md	1	多语句需前文或含未声明变量
-commands/STRDATA.md	1	含流程或输出语句，需上下文
-commands/STRDATA.md	2	含流程或输出语句，需上下文
-commands/STRLENFORM.md	1	依赖游戏状态变量
-commands/STRLENFORMU.md	1	依赖游戏状态变量
-commands/SWAP.md	1	含流程或输出语句，需上下文
-commands/SWAPCHARA.md	1	含流程或输出语句，需上下文
-commands/THROW.md	1	含流程或输出语句，需上下文
-commands/TIMES.md	1	含流程或输出语句，需上下文
-commands/TINPUT.md	1	含流程或输出语句，需上下文
-commands/TINPUTS.md	1	含流程或输出语句，需上下文
-commands/TONEINPUT.md	1	含流程或输出语句，需上下文
-commands/TONEINPUTS.md	1	含流程或输出语句，需上下文
-commands/TOOLTIP_CUSTOM.md	1	多语句需前文或含未声明变量
-commands/TOOLTIP_FORMAT.md	1	多语句需前文或含未声明变量
-commands/TOOLTIP_IMG.md	1	多语句需前文或含未声明变量
-commands/TOOLTIP_SETCOLOR.md	1	多语句需前文或含未声明变量
-commands/TOOLTIP_SETDELAY.md	1	多语句需前文或含未声明变量
-commands/TOOLTIP_SETDURATION.md	1	多语句需前文或含未声明变量
-commands/TOOLTIP_SETFONT.md	1	多语句需前文或含未声明变量
-commands/TOOLTIP_SETFONTSIZE.md	1	多语句需前文或含未声明变量
-commands/TRYCALL.md	1	多语句需前文或含未声明变量
-commands/TRYCALLF.md	1	多语句需前文或含未声明变量
-commands/TRYCALLFORM.md	1	依赖游戏状态变量
-commands/TRYCALLFORM.md	2	多语句需前文或含未声明变量
-commands/TRYCALLFORMF.md	1	依赖游戏状态变量
-commands/TRYCALLLIST.md	1	多语句需前文或含未声明变量
-commands/TRYCALLLIST.md	2	多语句需前文或含未声明变量
-commands/TRYCALLLIST.md	3	含流程或输出语句，需上下文
-commands/TRYCCALL.md	1	多语句需前文或含未声明变量
-commands/TRYCCALL.md	2	含流程或输出语句，需上下文
-commands/TRYCCALLFORM.md	1	含流程或输出语句，需上下文
-commands/TRYCGOTO.md	1	含流程或输出语句，需上下文
-commands/TRYCGOTOFORM.md	1	含流程或输出语句，需上下文
-commands/TRYCJUMP.md	1	含流程或输出语句，需上下文
-commands/TRYCJUMPFORM.md	1	含流程或输出语句，需上下文
-commands/TRYGOTO.md	1	含流程或输出语句，需上下文
-commands/TRYGOTOFORM.md	1	含流程或输出语句，需上下文
-commands/TRYGOTOLIST.md	1	含流程或输出语句，需上下文
-commands/TRYJUMP.md	1	含流程或输出语句，需上下文
-commands/TRYJUMPFORM.md	1	含流程或输出语句，需上下文
-commands/TRYJUMPLIST.md	1	含流程或输出语句，需上下文
-commands/TWAIT.md	1	含流程或输出语句，需上下文
-commands/UPCHECK.md	1	多语句需前文或含未声明变量
-commands/UPDATECHECK.md	1	含流程或输出语句，需上下文
-commands/VARI.md	1	含流程或输出语句，需上下文
-commands/VARI.md	2	多语句需前文或含未声明变量
-commands/VARS.md	1	含流程或输出语句，需上下文
-commands/VARS.md	2	多语句需前文或含未声明变量
-commands/VARSET.md	1	依赖游戏状态变量
-commands/VARSIZE.md	1	含流程或输出语句，需上下文
-commands/VARSIZE.md	2	含流程或输出语句，需上下文
-commands/WAIT.md	1	含流程或输出语句，需上下文
-commands/WAITANYKEY.md	1	含流程或输出语句，需上下文
-commands/WEND.md	1	含流程或输出语句，需上下文
-commands/WHILE.md	1	含流程或输出语句，需上下文
-functions/ALLSAMES.md	1	含流程或输出语句，需上下文
-functions/ARRAYMSORT.md	1	多语句需前文或含未声明变量
-functions/ARRAYMSORTEX.md	1	含流程或输出语句，需上下文
-functions/ARRAYMSORTEX.md	2	含流程或输出语句，需上下文
-functions/BARSTR.md	1	含流程或输出语句，需上下文
-functions/BITMAP_CACHE_ENABLE.md	1	含流程或输出语句，需上下文
-functions/CBGCLEAR.md	1	多语句需前文或含未声明变量
-functions/CBGCLEARBUTTON.md	1	多语句需前文或含未声明变量
-functions/CBGREMOVEBMAP.md	1	多语句需前文或含未声明变量
-functions/CBGREMOVERANGE.md	1	多语句需前文或含未声明变量
-functions/CBGSETBMAPG.md	1	含流程或输出语句，需上下文
-functions/CBGSETBUTTONSPRITE.md	1	多语句需前文或含未声明变量
-functions/CBGSETG.md	1	含流程或输出语句，需上下文
-functions/CBGSETSPRITE.md	1	含流程或输出语句，需上下文
-functions/CBRT.md	1	含流程或输出语句，需上下文
-functions/CHARATU.md	1	含流程或输出语句，需上下文
-functions/CHKCHARADATA.md	1	含流程或输出语句，需上下文
-functions/CHKDATA.md	1	含流程或输出语句，需上下文
-functions/CHKFONT.md	1	含流程或输出语句，需上下文
-functions/CHKGLOBALDATA.md	1	多语句需前文或含未声明变量
-functions/CHKVARDATA.md	1	多语句需前文或含未声明变量
-functions/CLIENTHEIGHT.md	1	含流程或输出语句，需上下文
-functions/CLIENTWIDTH.md	1	含流程或输出语句，需上下文
-functions/CMATCH.md	1	含流程或输出语句，需上下文
-functions/COLOR_FROMNAME.md	1	含流程或输出语句，需上下文
-functions/COLOR_FROMRGB.md	1	含流程或输出语句，需上下文
-functions/CONVERT.md	1	含流程或输出语句，需上下文
-functions/CSVABL.md	1	含流程或输出语句，需上下文
-functions/CSVBASE.md	1	含流程或输出语句，需上下文
-functions/CSVCALLNAME.md	1	含流程或输出语句，需上下文
-functions/CSVCFLAG.md	1	含流程或输出语句，需上下文
-functions/CSVCSTR.md	1	含流程或输出语句，需上下文
-functions/CSVEQUIP.md	1	含流程或输出语句，需上下文
-functions/CSVEXP.md	1	含流程或输出语句，需上下文
-functions/CSVJUEL.md	1	含流程或输出语句，需上下文
-functions/CSVMARK.md	1	含流程或输出语句，需上下文
-functions/CSVMASTERNAME.md	1	含流程或输出语句，需上下文
-functions/CSVNAME.md	1	含流程或输出语句，需上下文
-functions/CSVNICKNAME.md	1	含流程或输出语句，需上下文
-functions/CSVRELATION.md	1	多语句需前文或含未声明变量
-functions/CSVTALENT.md	1	含流程或输出语句，需上下文
-functions/CURRENTALIGN.md	1	含流程或输出语句，需上下文
-functions/CURRENTREDRAW.md	1	多语句需前文或含未声明变量
-functions/DT_CELL_GET.md	1	含流程或输出语句，需上下文
-functions/DT_CELL_GETS.md	1	含流程或输出语句，需上下文
-functions/DT_CELL_ISNULL.md	1	含流程或输出语句，需上下文
-functions/DT_CELL_SET.md	1	含流程或输出语句，需上下文
-functions/DT_CELL_SET.md	2	含流程或输出语句，需上下文
-functions/DT_CLEAR.md	1	含流程或输出语句，需上下文
-functions/DT_COLUMN_ADD.md	1	含流程或输出语句，需上下文
-functions/DT_COLUMN_ADD.md	2	含流程或输出语句，需上下文
-functions/DT_COLUMN_EXIST.md	1	含流程或输出语句，需上下文
-functions/DT_COLUMN_LENGTH.md	1	含流程或输出语句，需上下文
-functions/DT_COLUMN_NAMES.md	1	含流程或输出语句，需上下文
-functions/DT_COLUMN_NAMES.md	2	含流程或输出语句，需上下文
-functions/DT_COLUMN_REMOVE.md	1	含流程或输出语句，需上下文
-functions/DT_CREATE.md	1	含流程或输出语句，需上下文
-functions/DT_EXIST.md	1	含流程或输出语句，需上下文
-functions/DT_FROMXML.md	1	含流程或输出语句，需上下文
-functions/DT_NOCASE.md	1	含流程或输出语句，需上下文
-functions/DT_RELEASE.md	1	含流程或输出语句，需上下文
-functions/DT_ROW_ADD.md	1	含流程或输出语句，需上下文
-functions/DT_ROW_ADD.md	2	含流程或输出语句，需上下文
-functions/DT_ROW_LENGTH.md	1	含流程或输出语句，需上下文
-functions/DT_ROW_REMOVE.md	1	含流程或输出语句，需上下文
-functions/DT_ROW_REMOVE.md	2	含流程或输出语句，需上下文
-functions/DT_ROW_SET.md	1	含流程或输出语句，需上下文
-functions/DT_ROW_SET.md	2	含流程或输出语句，需上下文
-functions/DT_SELECT.md	1	含流程或输出语句，需上下文
-functions/DT_SELECT.md	2	含流程或输出语句，需上下文
-functions/DT_TOXML.md	1	含流程或输出语句，需上下文
-functions/DT_TOXML.md	2	含流程或输出语句，需上下文
-functions/ENCODETOUNI.md	1	多语句需前文或含未声明变量
-functions/ENCODETOUNI.md	2	含流程或输出语句，需上下文
-functions/ENUMFILES.md	1	含流程或输出语句，需上下文
-functions/ENUMFILES.md	2	含流程或输出语句，需上下文
-functions/ENUMFUNCBEGINSWITH.md	1	含流程或输出语句，需上下文
-functions/ENUMFUNCBEGINSWITH.md	2	含流程或输出语句，需上下文
-functions/ENUMFUNCENDSWITH.md	1	含流程或输出语句，需上下文
-functions/ENUMFUNCENDSWITH.md	2	含流程或输出语句，需上下文
-functions/ENUMFUNCWITH.md	1	含流程或输出语句，需上下文
-functions/ENUMFUNCWITH.md	2	含流程或输出语句，需上下文
-functions/ENUMMACROBEGINSWITH.md	1	含流程或输出语句，需上下文
-functions/ENUMMACROBEGINSWITH.md	2	含流程或输出语句，需上下文
-functions/ENUMMACROENDSWITH.md	1	含流程或输出语句，需上下文
-functions/ENUMMACROENDSWITH.md	2	含流程或输出语句，需上下文
-functions/ENUMMACROWITH.md	1	含流程或输出语句，需上下文
-functions/ENUMMACROWITH.md	2	含流程或输出语句，需上下文
-functions/ENUMVARBEGINSWITH.md	1	含流程或输出语句，需上下文
-functions/ENUMVARBEGINSWITH.md	2	含流程或输出语句，需上下文
-functions/ENUMVARENDSWITH.md	1	含流程或输出语句，需上下文
-functions/ENUMVARENDSWITH.md	2	含流程或输出语句，需上下文
-functions/ENUMVARWITH.md	1	含流程或输出语句，需上下文
-functions/ENUMVARWITH.md	2	含流程或输出语句，需上下文
-functions/ERDNAME.md	1	含流程或输出语句，需上下文
-functions/ESCAPE.md	1	含流程或输出语句，需上下文
-functions/EXISTCSV.md	1	含流程或输出语句，需上下文
-functions/EXISTFILE.md	1	含流程或输出语句，需上下文
-functions/EXISTMETH.md	1	含流程或输出语句，需上下文
-functions/EXISTVAR.md	1	含流程或输出语句，需上下文
-functions/EXPONENT.md	1	多语句需前文或含未声明变量
-functions/FINDCHARA.md	1	含流程或输出语句，需上下文
-functions/FINDELEMENT.md	1	多语句需前文或含未声明变量
-functions/FINDLASTCHARA.md	1	含流程或输出语句，需上下文
-functions/FINDLASTELEMENT.md	1	依赖游戏状态变量
-functions/FINDLASTELEMENT.md	2	依赖游戏状态变量
-functions/FINDLASTELEMENT.md	3	依赖游戏状态变量
-functions/FIND_CHARADATA.md	1	含流程或输出语句，需上下文
-functions/FIND_VARDATA.md	1	多语句需前文或含未声明变量
-functions/FLOWINPUTS.md	1	多语句需前文或含未声明变量
-functions/GCLEAR.md	1	多语句需前文或含未声明变量
-functions/GCLEAR.md	2	多语句需前文或含未声明变量
-functions/GCREATE.md	1	含流程或输出语句，需上下文
-functions/GCREATED.md	1	含流程或输出语句，需上下文
-functions/GCREATEFROMFILE.md	1	含流程或输出语句，需上下文
-functions/GCREATEFROMFILE.md	2	多语句需前文或含未声明变量
-functions/GDISPOSE.md	1	含流程或输出语句，需上下文
-functions/GDRAWG.md	1	多语句需前文或含未声明变量
-functions/GDRAWG.md	2	含流程或输出语句，需上下文
-functions/GDRAWGWITHMASK.md	1	多语句需前文或含未声明变量
-functions/GDRAWSPRITE.md	1	多语句需前文或含未声明变量
-functions/GDRAWSPRITE.md	2	多语句需前文或含未声明变量
-functions/GDRAWSPRITE.md	3	多语句需前文或含未声明变量
-functions/GDRAWSPRITE.md	4	含流程或输出语句，需上下文
-functions/GETBGCOLOR.md	1	含流程或输出语句，需上下文
-functions/GETBIT.md	1	多语句需前文或含未声明变量
-functions/GETCHARA.md	1	含流程或输出语句，需上下文
-functions/GETCOLOR.md	1	含流程或输出语句，需上下文
-functions/GETCONFIG.md	1	含流程或输出语句，需上下文
-functions/GETCONFIGS.md	1	含流程或输出语句，需上下文
-functions/GETDEFBGCOLOR.md	1	含流程或输出语句，需上下文
-functions/GETDEFCOLOR.md	1	含流程或输出语句，需上下文
-functions/GETEXPLV.md	1	含流程或输出语句，需上下文
-functions/GETFOCUSCOLOR.md	1	含流程或输出语句，需上下文
-functions/GETFONT.md	1	含流程或输出语句，需上下文
-functions/GETKEY.md	1	含流程或输出语句，需上下文
-functions/GETKEYTRIGGERED.md	1	含流程或输出语句，需上下文
-functions/GETLINESTR.md	1	含流程或输出语句，需上下文
-functions/GETMETH.md	1	含流程或输出语句，需上下文
-functions/GETMETHS.md	1	含流程或输出语句，需上下文
-functions/GETMILLISECOND.md	1	含流程或输出语句，需上下文
-functions/GETNUM.md	1	含流程或输出语句，需上下文
-functions/GETNUM.md	2	多语句需前文或含未声明变量
-functions/GETNUMB.md	1	依赖游戏状态变量
-functions/GETPALAMLV.md	1	含流程或输出语句，需上下文
-functions/GETSECOND.md	1	含流程或输出语句，需上下文
-functions/GETSPCHARA.md	1	含流程或输出语句，需上下文
-functions/GETSTYLE.md	1	含流程或输出语句，需上下文
-functions/GETTIME.md	1	含流程或输出语句，需上下文
-functions/GETTIME.md	2	含流程或输出语句，需上下文
-functions/GETTIMES.md	1	含流程或输出语句，需上下文
-functions/GETVAR.md	1	含流程或输出语句，需上下文
-functions/GETVARS.md	1	含流程或输出语句，需上下文
-functions/GFILLRECTANGLE.md	1	多语句需前文或含未声明变量
-functions/GGETBRUSH.md	1	含流程或输出语句，需上下文
-functions/GGETCOLOR.md	1	含流程或输出语句，需上下文
-functions/GGETFONTSTYLE.md	1	含流程或输出语句，需上下文
-functions/GHEIGHT.md	1	多语句需前文或含未声明变量
-functions/GLOAD.md	1	含流程或输出语句，需上下文
-functions/GROTATE.md	1	多语句需前文或含未声明变量
-functions/GROTATE.md	2	多语句需前文或含未声明变量
-functions/GROUPMATCH.md	1	含流程或输出语句，需上下文
-functions/GSAVE.md	1	含流程或输出语句，需上下文
-functions/GSETBRUSH.md	1	多语句需前文或含未声明变量
-functions/GSETCOLOR.md	1	多语句需前文或含未声明变量
-functions/GSETFONT.md	1	多语句需前文或含未声明变量
-functions/GSETPEN.md	1	多语句需前文或含未声明变量
-functions/GWIDTH.md	1	多语句需前文或含未声明变量
-functions/HOTKEY_STATE.md	1	多语句需前文或含未声明变量
-functions/HOTKEY_STATE.md	2	含流程或输出语句，需上下文
-functions/HOTKEY_STATE_INIT.md	1	多语句需前文或含未声明变量
-functions/HTML_ESCAPE.md	1	多语句需前文或含未声明变量
-functions/HTML_GETPRINTEDSTR.md	1	含流程或输出语句，需上下文
-functions/HTML_POPPRINTINGSTR.md	1	含流程或输出语句，需上下文
-functions/HTML_STRINGLEN.md	1	含流程或输出语句，需上下文
-functions/HTML_STRINGLINES.md	1	含流程或输出语句，需上下文
-functions/HTML_SUBSTRING.md	1	依赖游戏状态变量
-functions/HTML_SUBSTRING.md	2	依赖游戏状态变量
-functions/INRANGE.md	1	含流程或输出语句，需上下文
-functions/INRANGEARRAY.md	1	多语句需前文或含未声明变量
-functions/INRANGECARRAY.md	1	依赖游戏状态变量
-functions/ISACTIVE.md	1	含流程或输出语句，需上下文
-functions/ISDEFINED.md	1	含流程或输出语句，需上下文
-functions/ISDEFINED.md	2	多语句需前文或含未声明变量
-functions/ISNUMERIC.md	1	含流程或输出语句，需上下文
-functions/ISSKIP.md	1	含流程或输出语句，需上下文
-functions/LIMIT.md	1	依赖游戏状态变量
-functions/LINEISEMPTY.md	1	含流程或输出语句，需上下文
-functions/LOADTEXT.md	1	多语句需前文或含未声明变量
-functions/LOADTEXT.md	2	多语句需前文或含未声明变量
-functions/MAP_CLEAR.md	1	含流程或输出语句，需上下文
-functions/MAP_CREATE.md	1	含流程或输出语句，需上下文
-functions/MAP_EXIST.md	1	含流程或输出语句，需上下文
-functions/MAP_EXIST.md	2	含流程或输出语句，需上下文
-functions/MAP_FROMXML.md	1	含流程或输出语句，需上下文
-functions/MAP_GET.md	1	含流程或输出语句，需上下文
-functions/MAP_GET.md	2	含流程或输出语句，需上下文
-functions/MAP_GETKEYS.md	1	含流程或输出语句，需上下文
-functions/MAP_GETKEYS.md	2	含流程或输出语句，需上下文
-functions/MAP_GETKEYS.md	3	含流程或输出语句，需上下文
-functions/MAP_HAS.md	1	含流程或输出语句，需上下文
-functions/MAP_HAS.md	2	含流程或输出语句，需上下文
-functions/MAP_RELEASE.md	1	含流程或输出语句，需上下文
-functions/MAP_REMOVE.md	1	含流程或输出语句，需上下文
-functions/MAP_REMOVE.md	2	含流程或输出语句，需上下文
-functions/MAP_SET.md	1	含流程或输出语句，需上下文
-functions/MAP_SET.md	2	多语句需前文或含未声明变量
-functions/MAP_SIZE.md	1	含流程或输出语句，需上下文
-functions/MAP_SIZE.md	2	含流程或输出语句，需上下文
-functions/MAP_TOXML.md	1	含流程或输出语句，需上下文
-functions/MAP_TOXML.md	2	多语句需前文或含未声明变量
-functions/MATCH.md	1	依赖游戏状态变量
-functions/MATCH.md	2	依赖游戏状态变量
-functions/MAX.md	1	多语句需前文或含未声明变量
-functions/MAX.md	2	多语句需前文或含未声明变量
-functions/MAXARRAY.md	1	依赖游戏状态变量
-functions/MAXARRAY.md	2	多语句需前文或含未声明变量
-functions/MAXARRAY.md	3	依赖游戏状态变量
-functions/MAXARRAY.md	4	依赖游戏状态变量
-functions/MAXCARRAY.md	1	依赖游戏状态变量
-functions/MAXCARRAY.md	2	依赖游戏状态变量
-functions/MESSKIP.md	1	含流程或输出语句，需上下文
-functions/MIN.md	1	多语句需前文或含未声明变量
-functions/MINARRAY.md	1	依赖游戏状态变量
-functions/MINCARRAY.md	1	依赖游戏状态变量
-functions/MONEYSTR.md	1	含流程或输出语句，需上下文
-functions/MOUSEB.md	1	含流程或输出语句，需上下文
-functions/MOUSEB.md	2	含流程或输出语句，需上下文
-functions/MOUSESKIP.md	1	含流程或输出语句，需上下文
-functions/MOUSEX.md	1	含流程或输出语句，需上下文
-functions/MOUSEY.md	1	含流程或输出语句，需上下文
-functions/MOVETEXTBOX.md	1	多语句需前文或含未声明变量
-functions/MOVETEXTBOX.md	2	含流程或输出语句，需上下文
-functions/NOSAMES.md	1	含流程或输出语句，需上下文
-functions/PRINTCLENGTH.md	1	含流程或输出语句，需上下文
-functions/PRINTCPERLINE.md	1	含流程或输出语句，需上下文
-functions/RAND.md	1	多语句需前文或含未声明变量
-functions/RAND.md	2	多语句需前文或含未声明变量
-functions/REGEXPMATCH.md	1	含流程或输出语句，需上下文
-functions/REGEXPMATCH.md	2	含流程或输出语句，需上下文
-functions/REPLACE.md	2	依赖游戏状态变量
-functions/RESUMETEXTBOX.md	1	含流程或输出语句，需上下文
-functions/SAVENOS.md	1	含流程或输出语句，需上下文
-functions/SAVETEXT.md	1	含流程或输出语句，需上下文
-functions/SAVETEXT.md	2	含流程或输出语句，需上下文
-functions/SETANIMETIMER.md	1	多语句需前文或含未声明变量
-functions/SETVAR.md	1	含流程或输出语句，需上下文
-functions/SETVAR.md	2	含流程或输出语句，需上下文
-functions/SPRITEANIMEADDFRAME.md	1	含流程或输出语句，需上下文
-functions/SPRITEANIMECREATE.md	1	含流程或输出语句，需上下文
-functions/SPRITECREATE.md	1	含流程或输出语句，需上下文
-functions/SPRITECREATE.md	2	多语句需前文或含未声明变量
-functions/SPRITECREATED.md	1	含流程或输出语句，需上下文
-functions/SPRITEDISPOSE.md	1	多语句需前文或含未声明变量
-functions/SPRITEGETCOLOR.md	1	含流程或输出语句，需上下文
-functions/SPRITEHEIGHT.md	1	含流程或输出语句，需上下文
-functions/SPRITEMOVE.md	1	多语句需前文或含未声明变量
-functions/SPRITEPOSX.md	1	含流程或输出语句，需上下文
-functions/SPRITEPOSY.md	1	含流程或输出语句，需上下文
-functions/SPRITESETPOS.md	1	多语句需前文或含未声明变量
-functions/SPRITEWIDTH.md	1	含流程或输出语句，需上下文
-functions/SQRT.md	1	含流程或输出语句，需上下文
-functions/STRFORM.md	1	含流程或输出语句，需上下文
-functions/STRJOIN.md	1	依赖游戏状态变量
-functions/STRLENS.md	1	含流程或输出语句，需上下文
-functions/SUBSTRING.md	1	依赖游戏状态变量
-functions/SUMARRAY.md	1	多语句需前文或含未声明变量
-functions/SUMCARRAY.md	1	依赖游戏状态变量
-functions/TOLOWER.md	1	含流程或输出语句，需上下文
-functions/TOSTR.md	1	含流程或输出语句，需上下文
-functions/TOUPPER.md	1	含流程或输出语句，需上下文
-functions/UNICODE.md	1	含流程或输出语句，需上下文
-functions/UNICODEBYTE.md	1	多语句需前文或含未声明变量
-functions/VARSETEX.md	1	含流程或输出语句，需上下文
-functions/VARSETEX.md	2	多语句需前文或含未声明变量
-functions/VARSIZE.md	1	依赖游戏状态变量
-functions/VARSIZE.md	2	含流程或输出语句，需上下文
-functions/XML_ADDATTRIBUTE.md	1	含流程或输出语句，需上下文
-functions/XML_ADDATTRIBUTE.md	2	含流程或输出语句，需上下文
-functions/XML_ADDATTRIBUTE_BYNAME.md	1	含流程或输出语句，需上下文
-functions/XML_ADDATTRIBUTE_BYNAME.md	2	含流程或输出语句，需上下文
-functions/XML_ADDNODE.md	1	含流程或输出语句，需上下文
-functions/XML_ADDNODE.md	2	含流程或输出语句，需上下文
-functions/XML_ADDNODE_BYNAME.md	1	含流程或输出语句，需上下文
-functions/XML_ADDNODE_BYNAME.md	2	含流程或输出语句，需上下文
-functions/XML_DOCUMENT.md	1	含流程或输出语句，需上下文
-functions/XML_DOCUMENT.md	2	含流程或输出语句，需上下文
-functions/XML_EXIST.md	1	含流程或输出语句，需上下文
-functions/XML_EXIST.md	2	含流程或输出语句，需上下文
-functions/XML_GET.md	1	含流程或输出语句，需上下文
-functions/XML_GET_BYNAME.md	1	含流程或输出语句，需上下文
-functions/XML_GET_BYNAME.md	2	含流程或输出语句，需上下文
-functions/XML_RELEASE.md	1	含流程或输出语句，需上下文
-functions/XML_RELEASE.md	2	含流程或输出语句，需上下文
-functions/XML_REMOVEATTRIBUTE.md	1	含流程或输出语句，需上下文
-functions/XML_REMOVEATTRIBUTE.md	2	含流程或输出语句，需上下文
-functions/XML_REMOVEATTRIBUTE_BYNAME.md	1	含流程或输出语句，需上下文
-functions/XML_REMOVENODE.md	1	含流程或输出语句，需上下文
-functions/XML_REMOVENODE.md	2	含流程或输出语句，需上下文
-functions/XML_REMOVENODE_BYNAME.md	1	含流程或输出语句，需上下文
-functions/XML_REPLACE.md	1	含流程或输出语句，需上下文
-functions/XML_REPLACE.md	2	含流程或输出语句，需上下文
-functions/XML_REPLACE.md	3	含流程或输出语句，需上下文
-functions/XML_REPLACE_BYNAME.md	1	含流程或输出语句，需上下文
-functions/XML_REPLACE_BYNAME.md	2	含流程或输出语句，需上下文
-functions/XML_SET.md	1	含流程或输出语句，需上下文
-functions/XML_SET.md	2	含流程或输出语句，需上下文
-functions/XML_SET_BYNAME.md	1	含流程或输出语句，需上下文
-functions/XML_SET_BYNAME.md	2	含流程或输出语句，需上下文
-functions/XML_TOSTR.md	1	含流程或输出语句，需上下文
-functions/XML_TOSTR.md	2	多语句需前文或含未声明变量
-language/ERB结构与函数.md	1	含流程或输出语句，需上下文
-language/HTML显示.md	1	多语句需前文或含未声明变量
-language/内置流程.md	1	多语句需前文或含未声明变量
-language/变量.md	1	多语句需前文或含未声明变量
-language/变量.md	2	依赖游戏状态变量
-language/变量.md	3	含流程或输出语句，需上下文
-language/变量.md	4	多语句需前文或含未声明变量
-language/变量.md	5	多语句需前文或含未声明变量
-language/表达式.md	1	依赖游戏状态变量
-language/表达式.md	2	含流程或输出语句，需上下文
-language/表达式.md	3	多语句需前文或含未声明变量
-language/表达式.md	4	含流程或输出语句，需上下文
-language/表达式解析边界.md	1	多语句需前文或含未声明变量
-language/语句与复合语句.md	1	依赖游戏状态变量
-language/语句与复合语句.md	2	含流程或输出语句，需上下文
-language/语句与复合语句.md	3	含流程或输出语句，需上下文
-language/语句与复合语句.md	4	含流程或输出语句，需上下文
-language/语句与复合语句.md	5	含流程或输出语句，需上下文
-language/语句与复合语句.md	6	多语句需前文或含未声明变量
-language/语句与复合语句.md	7	多语句需前文或含未声明变量
-language/语句与复合语句.md	8	多语句需前文或含未声明变量
-language/语句与复合语句.md	9	多语句需前文或含未声明变量
-language/调试与错误.md	1	非ERB片段（XML/配置/伪代码）
-language/调试与错误.md	2	依赖游戏状态变量
-language/运算符.md	1	含流程或输出语句，需上下文
-language/运算符.md	2	含流程或输出语句，需上下文
-language/运算符.md	3	依赖游戏状态变量
-language/预处理与定义.md	1	依赖游戏状态变量
+# 文档示例豁免表：doc<TAB>块序号<TAB>原因<TAB>内容摘要（由 gen_doc_exceptions.py 生成）
+commands/ADDCHARA.md	1	含流程或输出语句，需上下文	ba0006f2e448
+commands/ADDCOPYCHARA.md	1	含流程或输出语句，需上下文	776a5ef5460c
+commands/ADDDEFCHARA.md	1	多语句需前文或含未声明变量	3489f2d7d111
+commands/ADDSPCHARA.md	1	多语句需前文或含未声明变量	5bb4f93045bc
+commands/ADDVOIDCHARA.md	1	含流程或输出语句，需上下文	69848c272321
+commands/ALIGNMENT.md	1	含流程或输出语句，需上下文	6a3beaf35e28
+commands/ARRAYCOPY.md	1	多语句需前文或含未声明变量	6872b399d6e5
+commands/ARRAYREMOVE.md	1	依赖游戏状态变量	fcf43d1e9d2b
+commands/ARRAYSHIFT.md	1	依赖游戏状态变量	fef3095542e8
+commands/ARRAYSORT.md	1	依赖游戏状态变量	70e2f5f9e48b
+commands/ASSERT.md	1	多语句需前文或含未声明变量	a01f39bdd07e
+commands/AWAIT.md	1	含流程或输出语句，需上下文	1263a5a60a66
+commands/BAR.md	1	含流程或输出语句，需上下文	1bcbd03377d5
+commands/BARL.md	1	含流程或输出语句，需上下文	9ff135f6e4ce
+commands/BEGIN.md	1	含流程或输出语句，需上下文	6d568b4fa01a
+commands/BINPUT.md	1	含流程或输出语句，需上下文	83daf7a976ff
+commands/BINPUT.md	2	多语句需前文或含未声明变量	12197eb0a040
+commands/BINPUTS.md	1	含流程或输出语句，需上下文	7f71e1935c93
+commands/BINPUTS.md	2	多语句需前文或含未声明变量	4c50659d1311
+commands/BREAK.md	1	含流程或输出语句，需上下文	a05d2e56146a
+commands/BREAKBUTTON.md	1	含流程或输出语句，需上下文	30b5e6127a0d
+commands/BREAKBUTTON.md	2	多语句需前文或含未声明变量	1ffec01270ef
+commands/CALL.md	1	含流程或输出语句，需上下文	c9a76e84ec39
+commands/CALLEVENT.md	1	含流程或输出语句，需上下文	5f9aad42016f
+commands/CALLF.md	1	含流程或输出语句，需上下文	b2c086ef45a3
+commands/CALLFORM.md	1	含流程或输出语句，需上下文	d29ad14a80ee
+commands/CALLFORMF.md	1	多语句需前文或含未声明变量	4abd356c0f9c
+commands/CALLSHARP.md	1	含流程或输出语句，需上下文	7d4b4223d816
+commands/CALLTRAIN.md	1	含流程或输出语句，需上下文	2c07735de751
+commands/CASE.md	1	含流程或输出语句，需上下文	222521f0075e
+commands/CASEELSE.md	1	含流程或输出语句，需上下文	1a586e0c1a7e
+commands/CATCH.md	1	多语句需前文或含未声明变量	e1b718ac5e40
+commands/CLEARBGIMAGE.md	1	含流程或输出语句，需上下文	7505928c2994
+commands/CLEARBIT.md	1	多语句需前文或含未声明变量	f01a39d2e282
+commands/CLEARLINE.md	1	含流程或输出语句，需上下文	577bc1f9d9a0
+commands/CLEARMEMORY.md	1	含流程或输出语句，需上下文	224ace0b9424
+commands/CLEARTEXTBOX.md	1	含流程或输出语句，需上下文	93f08a534902
+commands/COLUMNBGCOLOR.md	1	含流程或输出语句，需上下文	83090d8b9295
+commands/COLUMNCLEAR.md	1	含流程或输出语句，需上下文	eef3d1040a3c
+commands/COLUMNCOLOR.md	1	含流程或输出语句，需上下文	7bc774c9a250
+commands/COLUMNCREATE.md	1	含流程或输出语句，需上下文	0fc76e81835a
+commands/COLUMNDIRECTION.md	1	含流程或输出语句，需上下文	de2d3be86c30
+commands/COLUMNMOVE.md	1	含流程或输出语句，需上下文	47b540ec09cc
+commands/COLUMNPRINT.md	1	含流程或输出语句，需上下文	9aa9953f2ca6
+commands/COLUMNPRINTL.md	1	含流程或输出语句，需上下文	b3bf2b3ef990
+commands/COLUMNPRINTW.md	1	含流程或输出语句，需上下文	4cddf4d4979e
+commands/COLUMNRESIZE.md	1	含流程或输出语句，需上下文	1205eba7f8c5
+commands/COLUMNWAIT.md	1	含流程或输出语句，需上下文	11dc9bf581ab
+commands/CONTINUE.md	1	含流程或输出语句，需上下文	fc93b1480edf
+commands/COPYCHARA.md	1	多语句需前文或含未声明变量	3ffb4a3afaba
+commands/CUPCHECK.md	1	依赖游戏状态变量	0dd50ea2d51d
+commands/CUSTOMDRAWLINE.md	1	多语句需前文或含未声明变量	10e376e0f4a8
+commands/CVARSET.md	1	依赖游戏状态变量	48fb94332a7f
+commands/DATA.md	1	多语句需前文或含未声明变量	972ad61d222f
+commands/DATAFORM.md	1	含流程或输出语句，需上下文	81d4ca29fc7d
+commands/DATALIST.md	1	多语句需前文或含未声明变量	22cb91a68816
+commands/DEBUGCLEAR.md	1	多语句需前文或含未声明变量	f4c3c5b11cd6
+commands/DEBUGPRINT.md	1	多语句需前文或含未声明变量	39111dff1798
+commands/DEBUGPRINTFORM.md	1	多语句需前文或含未声明变量	f007f6debd6a
+commands/DEBUGPRINTFORML.md	1	含流程或输出语句，需上下文	295f510e82de
+commands/DEBUGPRINTL.md	1	多语句需前文或含未声明变量	324c83041988
+commands/DELALLCHARA.md	1	含流程或输出语句，需上下文	1bcfff03ff66
+commands/DELALLCHARA.md	2	多语句需前文或含未声明变量	9206a9f94d35
+commands/DELCHARA.md	1	含流程或输出语句，需上下文	0d909e6d1f9d
+commands/DELDATA.md	1	多语句需前文或含未声明变量	08c32760367f
+commands/DO.md	1	含流程或输出语句，需上下文	c60f0b1990fd
+commands/DOTRAIN.md	1	含流程或输出语句，需上下文	7fd39de7bca2
+commands/DRAWLINE.md	1	含流程或输出语句，需上下文	c643acefcff8
+commands/DRAWLINEFORM.md	1	多语句需前文或含未声明变量	6144956bb9f4
+commands/DT_COLUMN_OPTIONS.md	1	含流程或输出语句，需上下文	9b448b100d36
+commands/DT_COLUMN_OPTIONS.md	2	含流程或输出语句，需上下文	0f129576af22
+commands/DUMPRAND.md	1	多语句需前文或含未声明变量	fd371d2e8b2c
+commands/ELSE.md	1	含流程或输出语句，需上下文	c9ed6001d196
+commands/ELSEIF.md	1	含流程或输出语句，需上下文	723d59156296
+commands/ENCODETOUNI.md	1	多语句需前文或含未声明变量	5d7ef0b4e542
+commands/ENDCATCH.md	1	含流程或输出语句，需上下文	3a9066c6641b
+commands/ENDDATA.md	1	依赖游戏状态变量	b27cc26707bc
+commands/ENDFUNC.md	1	多语句需前文或含未声明变量	c2b57bd8ce3c
+commands/ENDIF.md	1	含流程或输出语句，需上下文	a3e4a0ec7e4d
+commands/ENDLIST.md	1	多语句需前文或含未声明变量	eaba4e48f4ba
+commands/ENDNOSKIP.md	1	含流程或输出语句，需上下文	200e39d25f60
+commands/ENDSELECT.md	1	含流程或输出语句，需上下文	b14a6be3368f
+commands/EXISTFUNCTION.md	1	含流程或输出语句，需上下文	445bdacb8290
+commands/EXISTFUNCTION.md	2	多语句需前文或含未声明变量	344037ec1b33
+commands/EXISTSOUND.md	1	含流程或输出语句，需上下文	1d87a8e9122b
+commands/FLOWINPUT.md	1	多语句需前文或含未声明变量	f5d39211c687
+commands/FLOWINPUT.md	2	多语句需前文或含未声明变量	358095597d2a
+commands/FONTBOLD.md	1	含流程或输出语句，需上下文	c4b2ae99d9f5
+commands/FONTITALIC.md	1	含流程或输出语句，需上下文	6aa3f61c7fd6
+commands/FONTREGULAR.md	1	含流程或输出语句，需上下文	810d52f18116
+commands/FONTSTYLE.md	1	含流程或输出语句，需上下文	c5ffeb166a29
+commands/FOR.md	1	含流程或输出语句，需上下文	f1528129facb
+commands/FORCEKANA.md	1	多语句需前文或含未声明变量	ac63da5ec11a
+commands/FORCEWAIT.md	1	含流程或输出语句，需上下文	71ee6da63c18
+commands/FORCE_BEGIN.md	1	多语句需前文或含未声明变量	3cbf0655ade8
+commands/FORCE_QUIT.md	1	含流程或输出语句，需上下文	5102083804eb
+commands/FORCE_QUIT_AND_RESTART.md	1	含流程或输出语句，需上下文	48afd907bcc0
+commands/FSTRJOIN.md	1	含流程或输出语句，需上下文	322b70850b42
+commands/FTOOLTIP_SETDURATION.md	1	多语句需前文或含未声明变量	53b5e1cd8fd6
+commands/FUNC.md	1	多语句需前文或含未声明变量	c58aa2b9bbbf
+commands/FUNC.md	2	多语句需前文或含未声明变量	057edb15c68e
+commands/GDASHSTYLE.md	1	多语句需前文或含未声明变量	a33fa26919c7
+commands/GDRAWGWITHROTATE.md	1	多语句需前文或含未声明变量	397105ea50a2
+commands/GDRAWLINE.md	1	多语句需前文或含未声明变量	02387851a6fc
+commands/GDRAWTEXT.md	1	依赖游戏状态变量	eee8e1caa130
+commands/GETDISPLAYLINE.md	1	含流程或输出语句，需上下文	2402e93d4b45
+commands/GETDOINGFUNCTION.md	1	含流程或输出语句，需上下文	268c35468f92
+commands/GETMEMORYUSAGE.md	1	含流程或输出语句，需上下文	1b33df02ebb8
+commands/GETTEXTBOX.md	1	含流程或输出语句，需上下文	ed2676e71747
+commands/GETTEXTSIZE.md	1	含流程或输出语句，需上下文	3f10f843d427
+commands/GETTIME.md	1	依赖游戏状态变量	6b0d212820eb
+commands/GGETFONT.md	1	含流程或输出语句，需上下文	58eee89e173b
+commands/GGETFONTSIZE.md	1	含流程或输出语句，需上下文	d7b7f4216785
+commands/GGETPEN.md	1	含流程或输出语句，需上下文	5144c161787f
+commands/GGETPENWIDTH.md	1	含流程或输出语句，需上下文	5144c161787f
+commands/GGETTEXTSIZE.md	1	含流程或输出语句，需上下文	844e7e3d611b
+commands/GOTO.md	1	含流程或输出语句，需上下文	fab7ec70df0e
+commands/GOTOFORM.md	1	含流程或输出语句，需上下文	d2e1fddce4c1
+commands/HTML_PRINT.md	1	多语句需前文或含未声明变量	9c509afbcfe6
+commands/HTML_PRINT_ISLAND.md	1	含流程或输出语句，需上下文	72654f30cdb6
+commands/HTML_PRINT_ISLAND.md	2	多语句需前文或含未声明变量	28e839f394c6
+commands/HTML_PRINT_ISLAND_CLEAR.md	1	多语句需前文或含未声明变量	e66968b7aa68
+commands/HTML_TAGSPLIT.md	1	多语句需前文或含未声明变量	e90fb370821f
+commands/IF.md	1	含流程或输出语句，需上下文	02f751341b46
+commands/INITRAND.md	1	多语句需前文或含未声明变量	34934bcdffc5
+commands/INPUT.md	1	含流程或输出语句，需上下文	a2b7a811fafe
+commands/INPUTANY.md	1	含流程或输出语句，需上下文	e4ed62aca5a5
+commands/INPUTMOUSEKEY.md	1	含流程或输出语句，需上下文	fec1a5a8e672
+commands/INPUTS.md	1	含流程或输出语句，需上下文	a085eb72eab4
+commands/INVERTBIT.md	1	多语句需前文或含未声明变量	0b5a5112ce99
+commands/INVERTBIT.md	2	多语句需前文或含未声明变量	89e33dca9137
+commands/JUMP.md	1	多语句需前文或含未声明变量	076fa2505a21
+commands/JUMPFORM.md	1	依赖游戏状态变量	916cb20caf43
+commands/LCSVISASSI.md	1	多语句需前文或含未声明变量	55e4c3c69884
+commands/LOADCHARA.md	1	含流程或输出语句，需上下文	9fd3e03f36ff
+commands/LOADDATA.md	1	含流程或输出语句，需上下文	417ce451bb5b
+commands/LOADGAME.md	1	含流程或输出语句，需上下文	52240a46fa58
+commands/LOADGLOBAL.md	1	含流程或输出语句，需上下文	c19f69464a6f
+commands/LOADVAR.md	1	多语句需前文或含未声明变量	8f3fb0a7c4cb
+commands/LOOP.md	1	含流程或输出语句，需上下文	387054792379
+commands/NEXT.md	1	含流程或输出语句，需上下文	3a3543ae252e
+commands/NOSKIP.md	1	含流程或输出语句，需上下文	3ce8b71dcc6c
+commands/ONEBINPUT.md	1	含流程或输出语句，需上下文	a6d18190b1a8
+commands/ONEBINPUT.md	2	多语句需前文或含未声明变量	1f38f1aa68e6
+commands/ONEBINPUTS.md	1	含流程或输出语句，需上下文	cf824d4a7073
+commands/ONEBINPUTS.md	2	多语句需前文或含未声明变量	ab03929f392c
+commands/ONEINPUT.md	1	含流程或输出语句，需上下文	2ebabf4edf65
+commands/ONEINPUTS.md	1	含流程或输出语句，需上下文	5da9bce17991
+commands/OUTPUTLOG.md	1	多语句需前文或含未声明变量	4d006da48a2d
+commands/OUTPUTLOG.md	2	含流程或输出语句，需上下文	5ab8c4a5909e
+commands/PICKUPCHARA.md	1	依赖游戏状态变量	c11a749aabad
+commands/PLAYBGM.md	1	多语句需前文或含未声明变量	8539866f5ede
+commands/PLAYSOUND.md	1	多语句需前文或含未声明变量	b03fc4ea39f8
+commands/PLAYSOUND.md	2	多语句需前文或含未声明变量	a7f903efd229
+commands/POWER.md	1	依赖游戏状态变量	d320a54705da
+commands/PRINT.md	1	多语句需前文或含未声明变量	3098d8657fd3
+commands/PRINT.md	2	含流程或输出语句，需上下文	e90c32c48a00
+commands/PRINT.md	3	依赖游戏状态变量	d8e4d0009a79
+commands/PRINT.md	4	多语句需前文或含未声明变量	fe1d95fa78bf
+commands/PRINT.md	5	含流程或输出语句，需上下文	c0fe6da65b55
+commands/PRINT.md	6	含流程或输出语句，需上下文	c5f6fdf42265
+commands/PRINT.md	7	含流程或输出语句，需上下文	694e5d5766aa
+commands/PRINTBUTTON.md	1	含流程或输出语句，需上下文	9ca7598d4617
+commands/PRINTBUTTONC.md	1	含流程或输出语句，需上下文	3cfe94ab8212
+commands/PRINTBUTTONLC.md	1	含流程或输出语句，需上下文	2a50ae9de4f9
+commands/PRINTCD.md	1	多语句需前文或含未声明变量	9b14be2966e8
+commands/PRINTCK.md	1	多语句需前文或含未声明变量	b9587da0a5a9
+commands/PRINTCPERLINE.md	1	含流程或输出语句，需上下文	ddf399ecd003
+commands/PRINTCPERLINE.md	2	含流程或输出语句，需上下文	36ddcaff0400
+commands/PRINTDATA.md	1	多语句需前文或含未声明变量	72d02b795dc3
+commands/PRINTDATA.md	2	依赖游戏状态变量	844dcc91638b
+commands/PRINTDATAD.md	1	多语句需前文或含未声明变量	67347d7ae917
+commands/PRINTDATAD.md	2	依赖游戏状态变量	f5e5088bfdec
+commands/PRINTDATADL.md	1	多语句需前文或含未声明变量	ea142b188b26
+commands/PRINTDATADL.md	2	依赖游戏状态变量	668daddf14cf
+commands/PRINTDATADW.md	1	多语句需前文或含未声明变量	e1a8c7f30e3e
+commands/PRINTDATADW.md	2	依赖游戏状态变量	dff00c280947
+commands/PRINTDATAK.md	1	多语句需前文或含未声明变量	3267ad3d37c1
+commands/PRINTDATAK.md	2	依赖游戏状态变量	e43eeddf2480
+commands/PRINTDATAKL.md	1	多语句需前文或含未声明变量	27c030f7b1d9
+commands/PRINTDATAKL.md	2	依赖游戏状态变量	feacec569285
+commands/PRINTDATAKW.md	1	多语句需前文或含未声明变量	a599cbba40e0
+commands/PRINTDATAKW.md	2	依赖游戏状态变量	9862aa18ec5f
+commands/PRINTDATAL.md	1	多语句需前文或含未声明变量	85ad51886b71
+commands/PRINTDATAL.md	2	依赖游戏状态变量	4aa7f8e7ca4b
+commands/PRINTDATAW.md	1	多语句需前文或含未声明变量	ffa534a199d5
+commands/PRINTDATAW.md	2	依赖游戏状态变量	f779ef89438c
+commands/PRINTFORMCD.md	1	含流程或输出语句，需上下文	dc09fad24bd5
+commands/PRINTFORMCK.md	1	含流程或输出语句，需上下文	56ac13fa9f66
+commands/PRINTFORMLCD.md	1	含流程或输出语句，需上下文	ec595360a130
+commands/PRINTFORMLCK.md	1	含流程或输出语句，需上下文	5aa13e6d44ee
+commands/PRINTLCD.md	1	含流程或输出语句，需上下文	4125ae02dae9
+commands/PRINTLCK.md	1	含流程或输出语句，需上下文	2fdc487a25a7
+commands/PRINTPLAIN.md	1	含流程或输出语句，需上下文	745617187bfb
+commands/PRINTPLAINFORM.md	1	含流程或输出语句，需上下文	a654aed402ec
+commands/PRINTSINGLE.md	1	依赖游戏状态变量	6be832f277b3
+commands/PRINTSINGLE.md	2	依赖游戏状态变量	f2f0aeaab6fb
+commands/PRINTSINGLE.md	3	依赖游戏状态变量	e94d0dc50493
+commands/PRINTSINGLE.md	4	多语句需前文或含未声明变量	449926b9479b
+commands/PRINT_ABL.md	1	多语句需前文或含未声明变量	01949ef716a3
+commands/PRINT_EXP.md	1	多语句需前文或含未声明变量	bfa42f9eb864
+commands/PRINT_IMG.md	1	多语句需前文或含未声明变量	d783431e08e4
+commands/PRINT_IMG.md	2	多语句需前文或含未声明变量	3249b69d19f0
+commands/PRINT_ITEM.md	1	多语句需前文或含未声明变量	27e3998e2dcc
+commands/PRINT_MARK.md	1	多语句需前文或含未声明变量	528b9cb4ddf4
+commands/PRINT_PALAM.md	1	多语句需前文或含未声明变量	655d158a19a4
+commands/PRINT_RECT.md	1	多语句需前文或含未声明变量	f6b09f7f806a
+commands/PRINT_RECT.md	2	多语句需前文或含未声明变量	9a0a4b034bb6
+commands/PRINT_SHOPITEM.md	1	多语句需前文或含未声明变量	adce5e6e5149
+commands/PRINT_SPACE.md	1	含流程或输出语句，需上下文	a5e3787ca66f
+commands/PRINT_TALENT.md	1	多语句需前文或含未声明变量	63cd4e6ba9bc
+commands/PUTFORM.md	1	依赖游戏状态变量	ced84efb3771
+commands/QUIT.md	1	含流程或输出语句，需上下文	06cb50a7cd2c
+commands/QUIT_AND_RESTART.md	1	含流程或输出语句，需上下文	685c4e8a80ee
+commands/RANDOMIZE.md	1	多语句需前文或含未声明变量	c03889aa5a8c
+commands/REDRAW.md	1	多语句需前文或含未声明变量	2ad791d94870
+commands/REF.md	1	含流程或输出语句，需上下文	40ea12b2d55f
+commands/REF.md	2	含流程或输出语句，需上下文	2fae80174a26
+commands/REFBYNAME.md	1	多语句需前文或含未声明变量	bbd2d02d984d
+commands/REMOVEBGIMAGE.md	1	多语句需前文或含未声明变量	49e6f55fd4c2
+commands/REND.md	1	含流程或输出语句，需上下文	9781e2db7032
+commands/REPEAT.md	1	含流程或输出语句，需上下文	c548c9177e18
+commands/RESETBGCOLOR.md	1	含流程或输出语句，需上下文	d1a86bcd9961
+commands/RESETCOLOR.md	1	含流程或输出语句，需上下文	e795a9c3199c
+commands/RESETDATA.md	1	含流程或输出语句，需上下文	678c5ef1c43e
+commands/RESETGLOBAL.md	1	含流程或输出语句，需上下文	794ccf6402a3
+commands/RESET_STAIN.md	1	多语句需前文或含未声明变量	d22c0183ad1e
+commands/RESTART.md	1	含流程或输出语句，需上下文	61a54637138d
+commands/RESTART.md	2	含流程或输出语句，需上下文	d6a49b98a63d
+commands/RETURN.md	1	含流程或输出语句，需上下文	ccae543de2db
+commands/RETURN.md	2	含流程或输出语句，需上下文	66855b5fe44b
+commands/RETURNF.md	1	含流程或输出语句，需上下文	5f43c073f206
+commands/RETURNF.md	2	依赖游戏状态变量	78288720ad8e
+commands/RETURNFORM.md	1	含流程或输出语句，需上下文	94d1de92c96b
+commands/RETURNFORM.md	2	含流程或输出语句，需上下文	dedce0578d65
+commands/REUSELASTLINE.md	1	含流程或输出语句，需上下文	df0a087761fd
+commands/SAVECHARA.md	1	多语句需前文或含未声明变量	406e9736e55f
+commands/SAVEDATA.md	1	依赖游戏状态变量	31456ae75432
+commands/SAVEGAME.md	1	多语句需前文或含未声明变量	b21ebcb769bd
+commands/SAVEGAME.md	2	依赖游戏状态变量	90b9bd771d50
+commands/SAVEGLOBAL.md	1	依赖游戏状态变量	b7cb2ea01580
+commands/SAVENOS.md	1	含流程或输出语句，需上下文	e956e924c3eb
+commands/SAVENOS.md	2	含流程或输出语句，需上下文	3fca00ab96ff
+commands/SAVEVAR.md	1	依赖游戏状态变量	39015a2ccea7
+commands/SELECTCASE.md	1	含流程或输出语句，需上下文	edfd8458df7f
+commands/SELECTCASE.md	2	含流程或输出语句，需上下文	d450ce5fc29a
+commands/SET.md	1	依赖游戏状态变量	5cd6f2701fa7
+commands/SET.md	2	多语句需前文或含未声明变量	ebf9b8d4ea47
+commands/SET.md	3	依赖游戏状态变量	bf5fa7dafe5f
+commands/SETBGCOLOR.md	1	含流程或输出语句，需上下文	958fa4dddd69
+commands/SETBGCOLOR.md	2	含流程或输出语句，需上下文	df66ff86723d
+commands/SETBGCOLORBYNAME.md	1	含流程或输出语句，需上下文	28176243dcc6
+commands/SETBGIMAGE.md	1	依赖游戏状态变量	865e31819d29
+commands/SETBGMVOLUME.md	1	多语句需前文或含未声明变量	06b10a7e4a2e
+commands/SETBIT.md	1	多语句需前文或含未声明变量	7772f6af5b13
+commands/SETBIT.md	2	多语句需前文或含未声明变量	8892b5759dbe
+commands/SETBIT.md	3	依赖游戏状态变量	8b5d0b7ace84
+commands/SETCOLOR.md	1	含流程或输出语句，需上下文	19df0fa6c812
+commands/SETCOLOR.md	2	含流程或输出语句，需上下文	c1b2564fa2c5
+commands/SETCOLORBYNAME.md	1	含流程或输出语句，需上下文	862497cab604
+commands/SETFONT.md	1	含流程或输出语句，需上下文	dd6bc4708020
+commands/SETSOUNDVOLUME.md	1	多语句需前文或含未声明变量	aed7ef999d7d
+commands/SETTEXTBOX.md	1	多语句需前文或含未声明变量	2c918a97cf53
+commands/SIF.md	1	含流程或输出语句，需上下文	4d16fbe6011b
+commands/SIF.md	2	含流程或输出语句，需上下文	4b13e2c8df3b
+commands/SIF.md	3	含流程或输出语句，需上下文	0f94313e0c04
+commands/SKIPDISP.md	1	含流程或输出语句，需上下文	f80c8cf40c48
+commands/SKIPLOG.md	1	含流程或输出语句，需上下文	443fc81ec108
+commands/SORTCHARA.md	1	多语句需前文或含未声明变量	d478ae813124
+commands/SORTCHARA.md	2	依赖游戏状态变量	dbd01f9830f3
+commands/SORTCHARA.md	3	多语句需前文或含未声明变量	9ac2aaccece9
+commands/SPLIT.md	1	依赖游戏状态变量	d05b8f03d186
+commands/SPLIT.md	2	依赖游戏状态变量	9ca387dd2d40
+commands/SPRITEDISPOSEALL.md	1	含流程或输出语句，需上下文	eac22224a338
+commands/STOPBGM.md	1	多语句需前文或含未声明变量	4622c5ab3252
+commands/STOPCALLTRAIN.md	1	含流程或输出语句，需上下文	988b47fab5c7
+commands/STOPSOUND.md	1	多语句需前文或含未声明变量	991caa5606ed
+commands/STRDATA.md	1	含流程或输出语句，需上下文	290ade45d79b
+commands/STRDATA.md	2	含流程或输出语句，需上下文	e1b934d4635b
+commands/STRLENFORM.md	1	依赖游戏状态变量	309ca561c847
+commands/STRLENFORMU.md	1	依赖游戏状态变量	256c4091ea32
+commands/SWAP.md	1	含流程或输出语句，需上下文	45e1147008a0
+commands/SWAPCHARA.md	1	含流程或输出语句，需上下文	8483d330a7cf
+commands/THROW.md	1	含流程或输出语句，需上下文	6b71271856fd
+commands/TIMES.md	1	含流程或输出语句，需上下文	18bd66c63fe1
+commands/TINPUT.md	1	含流程或输出语句，需上下文	a853f33f30e5
+commands/TINPUTS.md	1	含流程或输出语句，需上下文	753485556cba
+commands/TONEINPUT.md	1	含流程或输出语句，需上下文	a0e9ba58b432
+commands/TONEINPUTS.md	1	含流程或输出语句，需上下文	d8ac154176c4
+commands/TOOLTIP_CUSTOM.md	1	多语句需前文或含未声明变量	91d0e04cbd8a
+commands/TOOLTIP_FORMAT.md	1	多语句需前文或含未声明变量	413a821b8a44
+commands/TOOLTIP_IMG.md	1	多语句需前文或含未声明变量	74206443b68f
+commands/TOOLTIP_SETCOLOR.md	1	多语句需前文或含未声明变量	2e4759f77885
+commands/TOOLTIP_SETDELAY.md	1	多语句需前文或含未声明变量	add50a31c43b
+commands/TOOLTIP_SETDURATION.md	1	多语句需前文或含未声明变量	53b5e1cd8fd6
+commands/TOOLTIP_SETFONT.md	1	多语句需前文或含未声明变量	c028fd5979ee
+commands/TOOLTIP_SETFONTSIZE.md	1	多语句需前文或含未声明变量	cb3bdb526d3e
+commands/TRYCALL.md	1	多语句需前文或含未声明变量	8fbd9cda6801
+commands/TRYCALLF.md	1	多语句需前文或含未声明变量	018a9962f053
+commands/TRYCALLFORM.md	1	依赖游戏状态变量	c531946fbf77
+commands/TRYCALLFORM.md	2	多语句需前文或含未声明变量	2904f1e9f1c6
+commands/TRYCALLFORMF.md	1	依赖游戏状态变量	07c95a31f35d
+commands/TRYCALLLIST.md	1	多语句需前文或含未声明变量	cc6f4b86308f
+commands/TRYCALLLIST.md	2	多语句需前文或含未声明变量	e38755c545c4
+commands/TRYCALLLIST.md	3	含流程或输出语句，需上下文	ee663306fd4e
+commands/TRYCCALL.md	1	多语句需前文或含未声明变量	008e25170c91
+commands/TRYCCALL.md	2	含流程或输出语句，需上下文	f0692359b032
+commands/TRYCCALLFORM.md	1	含流程或输出语句，需上下文	5967df8efd71
+commands/TRYCGOTO.md	1	含流程或输出语句，需上下文	fec01e45338d
+commands/TRYCGOTOFORM.md	1	含流程或输出语句，需上下文	18f268b105b7
+commands/TRYCJUMP.md	1	含流程或输出语句，需上下文	d8bce9634705
+commands/TRYCJUMPFORM.md	1	含流程或输出语句，需上下文	43a2ab0a65b7
+commands/TRYGOTO.md	1	含流程或输出语句，需上下文	93fc46cca195
+commands/TRYGOTOFORM.md	1	含流程或输出语句，需上下文	3262f607c37b
+commands/TRYGOTOLIST.md	1	含流程或输出语句，需上下文	4ed1a3557de7
+commands/TRYJUMP.md	1	含流程或输出语句，需上下文	c71edc3267af
+commands/TRYJUMPFORM.md	1	含流程或输出语句，需上下文	721181199564
+commands/TRYJUMPLIST.md	1	含流程或输出语句，需上下文	ab11d62063d3
+commands/TWAIT.md	1	含流程或输出语句，需上下文	a4ea75979483
+commands/UPCHECK.md	1	多语句需前文或含未声明变量	2a320077470c
+commands/UPDATECHECK.md	1	含流程或输出语句，需上下文	ab216bb0b500
+commands/VARI.md	1	含流程或输出语句，需上下文	aa3a8ced9262
+commands/VARI.md	2	多语句需前文或含未声明变量	3adfc644d8e7
+commands/VARS.md	1	含流程或输出语句，需上下文	2071838e8ec7
+commands/VARS.md	2	多语句需前文或含未声明变量	761ef139786e
+commands/VARSET.md	1	依赖游戏状态变量	634385ce8039
+commands/VARSIZE.md	1	含流程或输出语句，需上下文	2be7ace61ffc
+commands/VARSIZE.md	2	含流程或输出语句，需上下文	3d562f520b6b
+commands/WAIT.md	1	含流程或输出语句，需上下文	702a3b78bba1
+commands/WAITANYKEY.md	1	含流程或输出语句，需上下文	cfb48256983b
+commands/WEND.md	1	含流程或输出语句，需上下文	a20a924c581d
+commands/WHILE.md	1	含流程或输出语句，需上下文	993b6d94db09
+functions/ALLSAMES.md	1	含流程或输出语句，需上下文	afb6a309cc49
+functions/ARRAYMSORT.md	1	多语句需前文或含未声明变量	079e214fc2a0
+functions/ARRAYMSORTEX.md	1	含流程或输出语句，需上下文	86d14d1ed17f
+functions/ARRAYMSORTEX.md	2	含流程或输出语句，需上下文	a9c14db54b04
+functions/BARSTR.md	1	含流程或输出语句，需上下文	547d532ddc33
+functions/BITMAP_CACHE_ENABLE.md	1	含流程或输出语句，需上下文	4c99aeb69ba5
+functions/CBGCLEAR.md	1	多语句需前文或含未声明变量	525a4392c457
+functions/CBGCLEARBUTTON.md	1	多语句需前文或含未声明变量	ea950711a9e1
+functions/CBGREMOVEBMAP.md	1	多语句需前文或含未声明变量	b6c5a7264e81
+functions/CBGREMOVERANGE.md	1	多语句需前文或含未声明变量	75066c94d677
+functions/CBGSETBMAPG.md	1	含流程或输出语句，需上下文	5c1b2649b7b3
+functions/CBGSETBUTTONSPRITE.md	1	多语句需前文或含未声明变量	51092475dea8
+functions/CBGSETG.md	1	含流程或输出语句，需上下文	c5680d85a259
+functions/CBGSETSPRITE.md	1	含流程或输出语句，需上下文	35a0d2f1cf36
+functions/CBRT.md	1	含流程或输出语句，需上下文	ca0e5b1b8792
+functions/CHARATU.md	1	含流程或输出语句，需上下文	92592a526e40
+functions/CHKCHARADATA.md	1	含流程或输出语句，需上下文	897e27753832
+functions/CHKDATA.md	1	含流程或输出语句，需上下文	27e29edb0ad2
+functions/CHKFONT.md	1	含流程或输出语句，需上下文	08c063da0d8c
+functions/CHKGLOBALDATA.md	1	多语句需前文或含未声明变量	5fa9cb13a994
+functions/CHKVARDATA.md	1	多语句需前文或含未声明变量	142307280555
+functions/CLIENTHEIGHT.md	1	含流程或输出语句，需上下文	1484499db48e
+functions/CLIENTWIDTH.md	1	含流程或输出语句，需上下文	8841ae50e5bd
+functions/CMATCH.md	1	含流程或输出语句，需上下文	91d49731a5b4
+functions/COLOR_FROMNAME.md	1	含流程或输出语句，需上下文	b93dd11c3701
+functions/COLOR_FROMRGB.md	1	含流程或输出语句，需上下文	d02144b26b45
+functions/CONVERT.md	1	含流程或输出语句，需上下文	a6511c8ed7da
+functions/CSVABL.md	1	含流程或输出语句，需上下文	fb55f20fcf3c
+functions/CSVBASE.md	1	含流程或输出语句，需上下文	28d761d4316b
+functions/CSVCALLNAME.md	1	含流程或输出语句，需上下文	c4dcfdda709b
+functions/CSVCFLAG.md	1	含流程或输出语句，需上下文	100cc56471c9
+functions/CSVCSTR.md	1	含流程或输出语句，需上下文	221085efabdb
+functions/CSVEQUIP.md	1	含流程或输出语句，需上下文	6f7fe1e5e538
+functions/CSVEXP.md	1	含流程或输出语句，需上下文	508999237c77
+functions/CSVJUEL.md	1	含流程或输出语句，需上下文	b6b6a0dab88a
+functions/CSVMARK.md	1	含流程或输出语句，需上下文	a07742d1cc4c
+functions/CSVMASTERNAME.md	1	含流程或输出语句，需上下文	e53914fd87ab
+functions/CSVNAME.md	1	含流程或输出语句，需上下文	2089d118f63d
+functions/CSVNICKNAME.md	1	含流程或输出语句，需上下文	5cc64781cfe8
+functions/CSVRELATION.md	1	多语句需前文或含未声明变量	ccc1c80bda37
+functions/CSVTALENT.md	1	含流程或输出语句，需上下文	ca0921c2db31
+functions/CURRENTALIGN.md	1	含流程或输出语句，需上下文	8e233c7d9fb7
+functions/CURRENTREDRAW.md	1	多语句需前文或含未声明变量	232cf943cfa6
+functions/DT_CELL_GET.md	1	含流程或输出语句，需上下文	1d369dd35af2
+functions/DT_CELL_GETS.md	1	含流程或输出语句，需上下文	fea0287f69a5
+functions/DT_CELL_ISNULL.md	1	含流程或输出语句，需上下文	795db6defbe4
+functions/DT_CELL_SET.md	1	含流程或输出语句，需上下文	c72dbddd9eb5
+functions/DT_CELL_SET.md	2	含流程或输出语句，需上下文	652094797769
+functions/DT_CLEAR.md	1	含流程或输出语句，需上下文	427f9e75dda5
+functions/DT_COLUMN_ADD.md	1	含流程或输出语句，需上下文	e9cb781bc94f
+functions/DT_COLUMN_ADD.md	2	含流程或输出语句，需上下文	c9576956e60b
+functions/DT_COLUMN_EXIST.md	1	含流程或输出语句，需上下文	0f0f855ceaa9
+functions/DT_COLUMN_LENGTH.md	1	含流程或输出语句，需上下文	0c1d4a30129a
+functions/DT_COLUMN_NAMES.md	1	含流程或输出语句，需上下文	dcc5d79fd855
+functions/DT_COLUMN_NAMES.md	2	含流程或输出语句，需上下文	c251a26cee3b
+functions/DT_COLUMN_REMOVE.md	1	含流程或输出语句，需上下文	68a9ddb36c11
+functions/DT_CREATE.md	1	含流程或输出语句，需上下文	2b64e052db8d
+functions/DT_EXIST.md	1	含流程或输出语句，需上下文	20b758369694
+functions/DT_FROMXML.md	1	含流程或输出语句，需上下文	a445b50d537e
+functions/DT_NOCASE.md	1	含流程或输出语句，需上下文	1a93166ea3f5
+functions/DT_RELEASE.md	1	含流程或输出语句，需上下文	13ab0151dec4
+functions/DT_ROW_ADD.md	1	含流程或输出语句，需上下文	a4a4226a74cb
+functions/DT_ROW_ADD.md	2	含流程或输出语句，需上下文	32f5fdba755b
+functions/DT_ROW_LENGTH.md	1	含流程或输出语句，需上下文	94815450bfcf
+functions/DT_ROW_REMOVE.md	1	含流程或输出语句，需上下文	239c0aef7319
+functions/DT_ROW_REMOVE.md	2	含流程或输出语句，需上下文	09f93452f03f
+functions/DT_ROW_SET.md	1	含流程或输出语句，需上下文	d21c9b9ec17f
+functions/DT_ROW_SET.md	2	含流程或输出语句，需上下文	997334f023b9
+functions/DT_SELECT.md	1	含流程或输出语句，需上下文	d9c1678e2a53
+functions/DT_SELECT.md	2	含流程或输出语句，需上下文	650fbb82ecfb
+functions/DT_TOXML.md	1	含流程或输出语句，需上下文	945e1d893d69
+functions/DT_TOXML.md	2	含流程或输出语句，需上下文	ad1f3e5039d6
+functions/ENCODETOUNI.md	1	多语句需前文或含未声明变量	d9c7e6c072be
+functions/ENCODETOUNI.md	2	含流程或输出语句，需上下文	a7ef84ecc763
+functions/ENUMFILES.md	1	含流程或输出语句，需上下文	a8e9980f072a
+functions/ENUMFILES.md	2	含流程或输出语句，需上下文	44de83fa2e77
+functions/ENUMFUNCBEGINSWITH.md	1	含流程或输出语句，需上下文	f06637053d4d
+functions/ENUMFUNCBEGINSWITH.md	2	含流程或输出语句，需上下文	2d0086d9fbd1
+functions/ENUMFUNCENDSWITH.md	1	含流程或输出语句，需上下文	06ead71d16eb
+functions/ENUMFUNCENDSWITH.md	2	含流程或输出语句，需上下文	c2e2a097a335
+functions/ENUMFUNCWITH.md	1	含流程或输出语句，需上下文	db86f58ed5c0
+functions/ENUMFUNCWITH.md	2	含流程或输出语句，需上下文	6814e34c24fc
+functions/ENUMMACROBEGINSWITH.md	1	含流程或输出语句，需上下文	039167fb2219
+functions/ENUMMACROBEGINSWITH.md	2	含流程或输出语句，需上下文	eb60ebfc42ea
+functions/ENUMMACROENDSWITH.md	1	含流程或输出语句，需上下文	a0d9f6f14d35
+functions/ENUMMACROENDSWITH.md	2	含流程或输出语句，需上下文	5832aa631e24
+functions/ENUMMACROWITH.md	1	含流程或输出语句，需上下文	706dc54dd772
+functions/ENUMMACROWITH.md	2	含流程或输出语句，需上下文	f58b42fd9029
+functions/ENUMVARBEGINSWITH.md	1	含流程或输出语句，需上下文	81f64f50a91c
+functions/ENUMVARBEGINSWITH.md	2	含流程或输出语句，需上下文	efb4ca539374
+functions/ENUMVARENDSWITH.md	1	含流程或输出语句，需上下文	eda283552ff9
+functions/ENUMVARENDSWITH.md	2	含流程或输出语句，需上下文	64d4fcdbf998
+functions/ENUMVARWITH.md	1	含流程或输出语句，需上下文	06638588af3d
+functions/ENUMVARWITH.md	2	含流程或输出语句，需上下文	589dd92d6157
+functions/ERDNAME.md	1	含流程或输出语句，需上下文	1b7f97650cfc
+functions/ESCAPE.md	1	含流程或输出语句，需上下文	89761e31216c
+functions/EXISTCSV.md	1	含流程或输出语句，需上下文	09c736179630
+functions/EXISTFILE.md	1	含流程或输出语句，需上下文	a57a20ff305d
+functions/EXISTMETH.md	1	含流程或输出语句，需上下文	bb23f8f98c7b
+functions/EXISTVAR.md	1	含流程或输出语句，需上下文	ab5e1aaa7562
+functions/EXPONENT.md	1	多语句需前文或含未声明变量	faaacda0d4b3
+functions/FINDCHARA.md	1	含流程或输出语句，需上下文	d44a1113a887
+functions/FINDELEMENT.md	1	多语句需前文或含未声明变量	17d5d73865f8
+functions/FINDLASTCHARA.md	1	含流程或输出语句，需上下文	c482ade077ca
+functions/FINDLASTELEMENT.md	1	依赖游戏状态变量	1789766fc23e
+functions/FINDLASTELEMENT.md	2	依赖游戏状态变量	b22a2bd59b67
+functions/FINDLASTELEMENT.md	3	依赖游戏状态变量	3c634187802d
+functions/FIND_CHARADATA.md	1	含流程或输出语句，需上下文	0665c573844f
+functions/FIND_VARDATA.md	1	多语句需前文或含未声明变量	321ce3bea2cb
+functions/FLOWINPUTS.md	1	多语句需前文或含未声明变量	acce0d8c0698
+functions/GCLEAR.md	1	多语句需前文或含未声明变量	14572b3ebd98
+functions/GCLEAR.md	2	多语句需前文或含未声明变量	d1d50b6cc447
+functions/GCREATE.md	1	含流程或输出语句，需上下文	358365233a59
+functions/GCREATED.md	1	含流程或输出语句，需上下文	7ab77eb19016
+functions/GCREATEFROMFILE.md	1	含流程或输出语句，需上下文	85aaca820a24
+functions/GCREATEFROMFILE.md	2	多语句需前文或含未声明变量	0d18b8a6dd46
+functions/GDISPOSE.md	1	含流程或输出语句，需上下文	e4eb247ff67b
+functions/GDRAWG.md	1	多语句需前文或含未声明变量	a4502602c7dd
+functions/GDRAWG.md	2	含流程或输出语句，需上下文	36cecd3b88a8
+functions/GDRAWGWITHMASK.md	1	多语句需前文或含未声明变量	4204ede41b31
+functions/GDRAWSPRITE.md	1	多语句需前文或含未声明变量	b1b35ac7556a
+functions/GDRAWSPRITE.md	2	多语句需前文或含未声明变量	cddd94b11d90
+functions/GDRAWSPRITE.md	3	多语句需前文或含未声明变量	c34ef69d9438
+functions/GDRAWSPRITE.md	4	含流程或输出语句，需上下文	065c7964494a
+functions/GETBGCOLOR.md	1	含流程或输出语句，需上下文	89539fdec7a0
+functions/GETBIT.md	1	多语句需前文或含未声明变量	66b44e853bc1
+functions/GETCHARA.md	1	含流程或输出语句，需上下文	95f0d972ac68
+functions/GETCOLOR.md	1	含流程或输出语句，需上下文	e2fdfb15da32
+functions/GETCONFIG.md	1	含流程或输出语句，需上下文	602ca87ed5d5
+functions/GETCONFIGS.md	1	含流程或输出语句，需上下文	c2b335a200fa
+functions/GETDEFBGCOLOR.md	1	含流程或输出语句，需上下文	2a1b4584d163
+functions/GETDEFCOLOR.md	1	含流程或输出语句，需上下文	f44585f8baf2
+functions/GETEXPLV.md	1	含流程或输出语句，需上下文	1f2adf0a4d72
+functions/GETFOCUSCOLOR.md	1	含流程或输出语句，需上下文	e24f3f1f60c3
+functions/GETFONT.md	1	含流程或输出语句，需上下文	a4bcfea24515
+functions/GETKEY.md	1	含流程或输出语句，需上下文	db7ebee6fa87
+functions/GETKEYTRIGGERED.md	1	含流程或输出语句，需上下文	7f3e7c5c826f
+functions/GETLINESTR.md	1	含流程或输出语句，需上下文	59a7ee0cc8ec
+functions/GETMETH.md	1	含流程或输出语句，需上下文	62defb3cf589
+functions/GETMETHS.md	1	含流程或输出语句，需上下文	3a20097f1613
+functions/GETMILLISECOND.md	1	含流程或输出语句，需上下文	7818b72d86d6
+functions/GETNUM.md	1	含流程或输出语句，需上下文	ddd8c272cec6
+functions/GETNUM.md	2	多语句需前文或含未声明变量	de1e9587f619
+functions/GETNUMB.md	1	依赖游戏状态变量	c8c6f5a5d663
+functions/GETPALAMLV.md	1	含流程或输出语句，需上下文	25265a6ea4d7
+functions/GETSECOND.md	1	含流程或输出语句，需上下文	e298d72197b8
+functions/GETSPCHARA.md	1	含流程或输出语句，需上下文	79f012fe5e98
+functions/GETSTYLE.md	1	含流程或输出语句，需上下文	c3a814cf4df7
+functions/GETTIME.md	1	含流程或输出语句，需上下文	009bccfde908
+functions/GETTIME.md	2	含流程或输出语句，需上下文	556f1803ceec
+functions/GETTIMES.md	1	含流程或输出语句，需上下文	5a7edab62d80
+functions/GETVAR.md	1	含流程或输出语句，需上下文	29b8450c1c07
+functions/GETVARS.md	1	含流程或输出语句，需上下文	a7d168b693a0
+functions/GFILLRECTANGLE.md	1	多语句需前文或含未声明变量	f309911593e2
+functions/GGETBRUSH.md	1	含流程或输出语句，需上下文	87c59cb2f1d1
+functions/GGETCOLOR.md	1	含流程或输出语句，需上下文	57499a3a7b5a
+functions/GGETFONTSTYLE.md	1	含流程或输出语句，需上下文	f515e136b100
+functions/GHEIGHT.md	1	多语句需前文或含未声明变量	904fe54248a5
+functions/GLOAD.md	1	含流程或输出语句，需上下文	e86a3afa2397
+functions/GROTATE.md	1	多语句需前文或含未声明变量	ebeb6e412421
+functions/GROTATE.md	2	多语句需前文或含未声明变量	f29c8e1d6d6f
+functions/GROUPMATCH.md	1	含流程或输出语句，需上下文	a84aa9771393
+functions/GSAVE.md	1	含流程或输出语句，需上下文	66b3bf1ac17f
+functions/GSETBRUSH.md	1	多语句需前文或含未声明变量	a76830ac369a
+functions/GSETCOLOR.md	1	多语句需前文或含未声明变量	81b71d288348
+functions/GSETFONT.md	1	多语句需前文或含未声明变量	dde1da3fc5dd
+functions/GSETPEN.md	1	多语句需前文或含未声明变量	3cce7144297a
+functions/GWIDTH.md	1	多语句需前文或含未声明变量	e2b640321486
+functions/HOTKEY_STATE.md	1	多语句需前文或含未声明变量	54a3aee7773e
+functions/HOTKEY_STATE.md	2	含流程或输出语句，需上下文	7292ebd70818
+functions/HOTKEY_STATE_INIT.md	1	多语句需前文或含未声明变量	cac02a32cdea
+functions/HTML_ESCAPE.md	1	多语句需前文或含未声明变量	d9fdc69c45d8
+functions/HTML_GETPRINTEDSTR.md	1	含流程或输出语句，需上下文	4826649cfcaa
+functions/HTML_POPPRINTINGSTR.md	1	含流程或输出语句，需上下文	2ba93215bccb
+functions/HTML_STRINGLEN.md	1	含流程或输出语句，需上下文	9e5eb165afec
+functions/HTML_STRINGLINES.md	1	含流程或输出语句，需上下文	4990c9e2e3a6
+functions/HTML_SUBSTRING.md	1	依赖游戏状态变量	eddc6b6aeefb
+functions/HTML_SUBSTRING.md	2	依赖游戏状态变量	bf619e55e151
+functions/INRANGE.md	1	含流程或输出语句，需上下文	3ade3c069304
+functions/INRANGEARRAY.md	1	多语句需前文或含未声明变量	e11043779b36
+functions/INRANGECARRAY.md	1	依赖游戏状态变量	39e914d1a86b
+functions/ISACTIVE.md	1	含流程或输出语句，需上下文	3726e7e3c696
+functions/ISDEFINED.md	1	含流程或输出语句，需上下文	07f93974b932
+functions/ISDEFINED.md	2	多语句需前文或含未声明变量	838c9c23a3e8
+functions/ISNUMERIC.md	1	含流程或输出语句，需上下文	65f57007ae9b
+functions/ISSKIP.md	1	含流程或输出语句，需上下文	8ea51eaf1235
+functions/LIMIT.md	1	依赖游戏状态变量	1ba65a140e5a
+functions/LINEISEMPTY.md	1	含流程或输出语句，需上下文	2efdc3cc9e00
+functions/LOADTEXT.md	1	多语句需前文或含未声明变量	974331844115
+functions/LOADTEXT.md	2	多语句需前文或含未声明变量	dc0493bf4346
+functions/MAP_CLEAR.md	1	含流程或输出语句，需上下文	74d7bd0f92f2
+functions/MAP_CREATE.md	1	含流程或输出语句，需上下文	60e6344cfb92
+functions/MAP_EXIST.md	1	含流程或输出语句，需上下文	ea702a60a7b8
+functions/MAP_EXIST.md	2	含流程或输出语句，需上下文	ca38ccc2e459
+functions/MAP_FROMXML.md	1	含流程或输出语句，需上下文	a627c5e9deb9
+functions/MAP_GET.md	1	含流程或输出语句，需上下文	d4dc8f557817
+functions/MAP_GET.md	2	含流程或输出语句，需上下文	249bb1e9b136
+functions/MAP_GETKEYS.md	1	含流程或输出语句，需上下文	025f3acb188a
+functions/MAP_GETKEYS.md	2	含流程或输出语句，需上下文	d41da9b21755
+functions/MAP_GETKEYS.md	3	含流程或输出语句，需上下文	d7858f6ab711
+functions/MAP_HAS.md	1	含流程或输出语句，需上下文	22b529335b49
+functions/MAP_HAS.md	2	含流程或输出语句，需上下文	bf305a286eba
+functions/MAP_RELEASE.md	1	含流程或输出语句，需上下文	5bd9c5737910
+functions/MAP_REMOVE.md	1	含流程或输出语句，需上下文	2ff520406e88
+functions/MAP_REMOVE.md	2	含流程或输出语句，需上下文	f3c9ef706d2c
+functions/MAP_SET.md	1	含流程或输出语句，需上下文	654584349b68
+functions/MAP_SET.md	2	多语句需前文或含未声明变量	d13d7e1bd177
+functions/MAP_SIZE.md	1	含流程或输出语句，需上下文	bb2ac00fa6bb
+functions/MAP_SIZE.md	2	含流程或输出语句，需上下文	e9b332d62e1a
+functions/MAP_TOXML.md	1	含流程或输出语句，需上下文	92310f732eba
+functions/MAP_TOXML.md	2	多语句需前文或含未声明变量	f5640ff5b332
+functions/MATCH.md	1	依赖游戏状态变量	76f8054bbe1b
+functions/MATCH.md	2	依赖游戏状态变量	f433d3764b03
+functions/MAX.md	1	多语句需前文或含未声明变量	7454624c571f
+functions/MAX.md	2	多语句需前文或含未声明变量	fd91b88911f4
+functions/MAXARRAY.md	1	依赖游戏状态变量	c6abd771e873
+functions/MAXARRAY.md	2	多语句需前文或含未声明变量	0407bf4f68df
+functions/MAXARRAY.md	3	依赖游戏状态变量	0c5a51fe3c6a
+functions/MAXARRAY.md	4	依赖游戏状态变量	9e471e7248ab
+functions/MAXCARRAY.md	1	依赖游戏状态变量	71edd842d969
+functions/MAXCARRAY.md	2	依赖游戏状态变量	75203977b346
+functions/MESSKIP.md	1	含流程或输出语句，需上下文	39d1b2283e13
+functions/MIN.md	1	多语句需前文或含未声明变量	da74ae208936
+functions/MINARRAY.md	1	依赖游戏状态变量	202c215d625a
+functions/MINCARRAY.md	1	依赖游戏状态变量	5d5c729dfeb1
+functions/MONEYSTR.md	1	含流程或输出语句，需上下文	bb8b5578ec76
+functions/MOUSEB.md	1	含流程或输出语句，需上下文	275f1e77f422
+functions/MOUSEB.md	2	含流程或输出语句，需上下文	a74fbeb4984b
+functions/MOUSESKIP.md	1	含流程或输出语句，需上下文	dcc92a2f68c9
+functions/MOUSEX.md	1	含流程或输出语句，需上下文	77e59fba4d8c
+functions/MOUSEY.md	1	含流程或输出语句，需上下文	a2ca7665d63e
+functions/MOVETEXTBOX.md	1	多语句需前文或含未声明变量	b5036f29502b
+functions/MOVETEXTBOX.md	2	含流程或输出语句，需上下文	1e320852b819
+functions/NOSAMES.md	1	含流程或输出语句，需上下文	b66919879298
+functions/PRINTCLENGTH.md	1	含流程或输出语句，需上下文	30fb62ebb6f2
+functions/PRINTCPERLINE.md	1	含流程或输出语句，需上下文	d0d08aae901b
+functions/RAND.md	1	多语句需前文或含未声明变量	d91af6566f4c
+functions/RAND.md	2	多语句需前文或含未声明变量	229b523e9097
+functions/REGEXPMATCH.md	1	含流程或输出语句，需上下文	0b4e91501427
+functions/REGEXPMATCH.md	2	含流程或输出语句，需上下文	061afd4434ec
+functions/REPLACE.md	2	依赖游戏状态变量	322e6d140a3e
+functions/RESUMETEXTBOX.md	1	含流程或输出语句，需上下文	e0989807cdde
+functions/SAVENOS.md	1	含流程或输出语句，需上下文	1878d9f85fc3
+functions/SAVETEXT.md	1	含流程或输出语句，需上下文	420f7607e1e7
+functions/SAVETEXT.md	2	含流程或输出语句，需上下文	1860afeb5e08
+functions/SETANIMETIMER.md	1	多语句需前文或含未声明变量	1946b8f763ed
+functions/SETVAR.md	1	含流程或输出语句，需上下文	2d2108198a27
+functions/SETVAR.md	2	含流程或输出语句，需上下文	6df1d739c0f5
+functions/SPRITEANIMEADDFRAME.md	1	含流程或输出语句，需上下文	363ae5ddc33b
+functions/SPRITEANIMECREATE.md	1	含流程或输出语句，需上下文	dcc88bf6b59d
+functions/SPRITECREATE.md	1	含流程或输出语句，需上下文	e29b728c3d22
+functions/SPRITECREATE.md	2	多语句需前文或含未声明变量	ab42751bfb1e
+functions/SPRITECREATED.md	1	含流程或输出语句，需上下文	1f79e9187566
+functions/SPRITEDISPOSE.md	1	多语句需前文或含未声明变量	75bc17d5e197
+functions/SPRITEGETCOLOR.md	1	含流程或输出语句，需上下文	83bd581bbfd3
+functions/SPRITEHEIGHT.md	1	含流程或输出语句，需上下文	389826e5a0cd
+functions/SPRITEMOVE.md	1	多语句需前文或含未声明变量	885ed4ba292f
+functions/SPRITEPOSX.md	1	含流程或输出语句，需上下文	056fbd4510d6
+functions/SPRITEPOSY.md	1	含流程或输出语句，需上下文	056fbd4510d6
+functions/SPRITESETPOS.md	1	多语句需前文或含未声明变量	86b1e23fd927
+functions/SPRITEWIDTH.md	1	含流程或输出语句，需上下文	a6ecf020eb4c
+functions/SQRT.md	1	含流程或输出语句，需上下文	e4d7c259842d
+functions/STRFORM.md	1	含流程或输出语句，需上下文	951f8de1e9c6
+functions/STRJOIN.md	1	依赖游戏状态变量	5e1a2aca7f5e
+functions/STRLENS.md	1	含流程或输出语句，需上下文	d7500706442a
+functions/SUBSTRING.md	1	依赖游戏状态变量	6d3ae234f286
+functions/SUMARRAY.md	1	多语句需前文或含未声明变量	8084afc9756e
+functions/SUMCARRAY.md	1	依赖游戏状态变量	7928daa848b2
+functions/TOLOWER.md	1	含流程或输出语句，需上下文	edd910c548b7
+functions/TOSTR.md	1	含流程或输出语句，需上下文	894ce0b9a838
+functions/TOUPPER.md	1	含流程或输出语句，需上下文	c7a6cd3015ed
+functions/UNICODE.md	1	含流程或输出语句，需上下文	09c23f520ba7
+functions/UNICODEBYTE.md	1	多语句需前文或含未声明变量	31a4b2e7b323
+functions/VARSETEX.md	1	含流程或输出语句，需上下文	1b4cfc76be8c
+functions/VARSETEX.md	2	多语句需前文或含未声明变量	891a4a0c4ebb
+functions/VARSIZE.md	1	依赖游戏状态变量	3597474bccf0
+functions/VARSIZE.md	2	含流程或输出语句，需上下文	e335d06d242e
+functions/XML_ADDATTRIBUTE.md	1	含流程或输出语句，需上下文	335bd3f6f418
+functions/XML_ADDATTRIBUTE.md	2	含流程或输出语句，需上下文	ad296392e0ca
+functions/XML_ADDATTRIBUTE_BYNAME.md	1	含流程或输出语句，需上下文	700acbed830d
+functions/XML_ADDATTRIBUTE_BYNAME.md	2	含流程或输出语句，需上下文	9a8bffb84c13
+functions/XML_ADDNODE.md	1	含流程或输出语句，需上下文	78b2153034c8
+functions/XML_ADDNODE.md	2	含流程或输出语句，需上下文	36dbf0dacdb3
+functions/XML_ADDNODE_BYNAME.md	1	含流程或输出语句，需上下文	62f08c26417c
+functions/XML_ADDNODE_BYNAME.md	2	含流程或输出语句，需上下文	2557679a6500
+functions/XML_DOCUMENT.md	1	含流程或输出语句，需上下文	0dc35458e95d
+functions/XML_DOCUMENT.md	2	含流程或输出语句，需上下文	f181f82622f0
+functions/XML_EXIST.md	1	含流程或输出语句，需上下文	87f952ef32b0
+functions/XML_EXIST.md	2	含流程或输出语句，需上下文	3c464a181b86
+functions/XML_GET.md	1	含流程或输出语句，需上下文	14310ff10763
+functions/XML_GET_BYNAME.md	1	含流程或输出语句，需上下文	b234b4ddaacc
+functions/XML_GET_BYNAME.md	2	含流程或输出语句，需上下文	7baf0bde6e6f
+functions/XML_RELEASE.md	1	含流程或输出语句，需上下文	421488fe890e
+functions/XML_RELEASE.md	2	含流程或输出语句，需上下文	c94ac0ba89d3
+functions/XML_REMOVEATTRIBUTE.md	1	含流程或输出语句，需上下文	2978eb78e044
+functions/XML_REMOVEATTRIBUTE.md	2	含流程或输出语句，需上下文	47bb736ee608
+functions/XML_REMOVEATTRIBUTE_BYNAME.md	1	含流程或输出语句，需上下文	826bed89fbcd
+functions/XML_REMOVENODE.md	1	含流程或输出语句，需上下文	13dcdb1eb293
+functions/XML_REMOVENODE.md	2	含流程或输出语句，需上下文	2f99a3243d81
+functions/XML_REMOVENODE_BYNAME.md	1	含流程或输出语句，需上下文	cc99b4ff1348
+functions/XML_REPLACE.md	1	含流程或输出语句，需上下文	bd4b6ee19483
+functions/XML_REPLACE.md	2	含流程或输出语句，需上下文	3e5a7752c111
+functions/XML_REPLACE.md	3	含流程或输出语句，需上下文	57f08dce98e1
+functions/XML_REPLACE_BYNAME.md	1	含流程或输出语句，需上下文	1e1e6ed20080
+functions/XML_REPLACE_BYNAME.md	2	含流程或输出语句，需上下文	142f1bc32835
+functions/XML_SET.md	1	含流程或输出语句，需上下文	d78c70758222
+functions/XML_SET.md	2	含流程或输出语句，需上下文	fda3cad509ec
+functions/XML_SET_BYNAME.md	1	含流程或输出语句，需上下文	cb2d3c008f2a
+functions/XML_SET_BYNAME.md	2	含流程或输出语句，需上下文	9d1bef731427
+functions/XML_TOSTR.md	1	含流程或输出语句，需上下文	31cb34aa2c0b
+functions/XML_TOSTR.md	2	多语句需前文或含未声明变量	02913a1bb67d
+language/ERB结构与函数.md	1	含流程或输出语句，需上下文	1f7adf0537e4
+language/HTML显示.md	1	多语句需前文或含未声明变量	9350076dc086
+language/内置流程.md	1	多语句需前文或含未声明变量	9bedfdc3513c
+language/变量.md	1	多语句需前文或含未声明变量	c150cb396856
+language/变量.md	2	依赖游戏状态变量	56674de2810a
+language/变量.md	3	含流程或输出语句，需上下文	f14aabdb0a76
+language/变量.md	4	多语句需前文或含未声明变量	263384af8738
+language/变量.md	5	多语句需前文或含未声明变量	495216b1929c
+language/表达式.md	1	依赖游戏状态变量	3d338d9585b4
+language/表达式.md	2	含流程或输出语句，需上下文	5cfe8c293bc4
+language/表达式.md	3	多语句需前文或含未声明变量	dc6acd5c269f
+language/表达式.md	4	含流程或输出语句，需上下文	3e0e3861d070
+language/表达式解析边界.md	1	多语句需前文或含未声明变量	333fa58b5586
+language/语句与复合语句.md	1	依赖游戏状态变量	10fd795d975e
+language/语句与复合语句.md	2	含流程或输出语句，需上下文	6f5eb0e3aebe
+language/语句与复合语句.md	3	含流程或输出语句，需上下文	695ff74116dc
+language/语句与复合语句.md	4	含流程或输出语句，需上下文	f4bcd128451c
+language/语句与复合语句.md	5	含流程或输出语句，需上下文	22afd22753a9
+language/语句与复合语句.md	6	多语句需前文或含未声明变量	2242849c34e2
+language/语句与复合语句.md	7	多语句需前文或含未声明变量	247a331e2b65
+language/语句与复合语句.md	8	多语句需前文或含未声明变量	ed2adb0a6b15
+language/语句与复合语句.md	9	多语句需前文或含未声明变量	a71ac6c532db
+language/调试与错误.md	1	非ERB片段（XML/配置/伪代码）	fd21603e2613
+language/调试与错误.md	2	依赖游戏状态变量	378d6fb9b624
+language/运算符.md	1	含流程或输出语句，需上下文	00bfc72af7ab
+language/运算符.md	2	含流程或输出语句，需上下文	9cf9327b09ea
+language/运算符.md	3	依赖游戏状态变量	1f9e2e6a7363
+language/预处理与定义.md	1	依赖游戏状态变量	3c6cf266f16e

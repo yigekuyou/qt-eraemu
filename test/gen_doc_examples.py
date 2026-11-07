@@ -7,6 +7,7 @@ examples fail generation instead of silently becoming non-executable candidates.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import pathlib
 import re
 import subprocess
@@ -110,8 +111,14 @@ def isolated_block(block: str) -> bool:
 _EXC_CACHE = None
 
 
+def block_digest(block: str) -> str:
+    """Content digest so an exempted block cannot change unnoticed."""
+    normalized = "\n".join(line.rstrip() for line in block.strip("\n").splitlines())
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:12]
+
+
 def load_exceptions():
-    """Read the auditable exemption table: doc<TAB>block-index<TAB>reason."""
+    """Read the auditable exemption table: doc, index, reason, content digest."""
     global _EXC_CACHE
     if _EXC_CACHE is None:
         table = {}
@@ -121,7 +128,8 @@ def load_exceptions():
                     continue
                 cols = line.split("\t")
                 if len(cols) >= 3 and cols[1].strip().isdigit():
-                    table[(cols[0].strip(), int(cols[1]))] = cols[2].strip()
+                    table[(cols[0].strip(), int(cols[1]))] = (
+                        cols[2].strip(), cols[3].strip() if len(cols) > 3 else "")
         _EXC_CACHE = table
     return _EXC_CACHE
 
@@ -149,12 +157,21 @@ def parse(path: pathlib.Path):
             continue
         if not isolated_block(block):
             doc_key = path.relative_to(DATA).as_posix()
-            reason = load_exceptions().get((doc_key, index))
-            if not reason:
+            entry = load_exceptions().get((doc_key, index))
+            if not entry or not entry[0]:
                 raise ValueError(
                     f"{note}: 示例需要上下文，既未执行也未登记豁免；"
                     f"请让它可独立执行，或在 {EXCEPTIONS.relative_to(ROOT).as_posix()} 登记原因")
-            note += f"：豁免（{reason}）"
+            reason, digest = entry
+            actual = block_digest(block)
+            if not digest:
+                raise ValueError(
+                    f"{note}: 豁免登记缺少内容摘要；请重新运行 python3 test/gen_doc_exceptions.py")
+            if digest != actual:
+                raise ValueError(
+                    f"{note}: 豁免内容已变更（登记摘要 {digest}，当前 {actual}）；"
+                    f"请审核新内容后重新生成 {EXCEPTIONS.relative_to(ROOT).as_posix()}")
+            note += f"：豁免（{reason}；摘要 {digest}）"
             result.append((name, kind_for(path), "candidate", "", note, ""))
             continue
         snippet = normalize_block(block)
@@ -192,7 +209,7 @@ def measured_auto_text(rows, measured):
         lines.append(f"- {row[4]}：`{row[0]}`，文档期望 `{row[5]}`；实测：`{value}`。")
     for row in executable:
         if not row[5]:
-            lines.append(f"- {row[4]}：`{row[0]}`，已在组35执行（无期望标注）。")
+            lines.append(f"- {row[4]}：`{row[0]}`，仅执行，不校验结果。")
     lines.append(END)
     return "\n".join(lines)
 
@@ -280,6 +297,13 @@ def current_auto(text: str) -> str | None:
     return match.group(1) if match else None
 
 
+def canonical(block: str) -> str:
+    """Ignore measured values; they are verified at runtime by --verify."""
+    block = re.sub(r"；实测：`[^`]*`", "", block)
+    block = block.replace("已在组35执行（无期望标注）", "仅执行，不校验结果")
+    return block.strip()
+
+
 def same_example_set(block: str, rows) -> bool:
     """True when the recorded example names match the freshly parsed ones."""
     recorded = set(re.findall(r"`(DOC_EXAMPLE_[^`]+)`", block))
@@ -301,7 +325,9 @@ def main() -> int:
                 if not args.check and not args.verify:
                     original = read(path)
                     existing = current_auto(original)
-                    if existing is not None and "实测：" in existing and same_example_set(existing, rows):
+                    accepted = existing is not None and same_example_set(existing, rows) and (
+                        "实测：" in existing or existing.strip() == auto_text(rows).strip())
+                    if accepted:
                         pass  # 示例未变化，保留已验收的实测内容
                     else:
                         updated = replace_auto(original, auto_text(rows))
@@ -403,11 +429,7 @@ def main() -> int:
                 text = read(path)
                 block = re.search(re.escape(BEGIN) + r"([\s\S]*?)" + re.escape(END), text)
                 wanted = auto_text(rows)
-                local_measurements = {row[0]: measured[row[0]] for row in rows if row[0] in measured}
-                expected_block = measured_auto_text(rows, local_measurements) if all(
-                    not row[5] or row[0] in local_measurements for row in rows
-                ) else wanted
-                if not block or block.group(0).strip() != expected_block.strip():
+                if not block or canonical(block.group(0)) != canonical(wanted):
                     problems.append(f"{path.relative_to(ROOT).as_posix()}: AUTO ex 实测区块缺失/过期；请先 --verify")
         print(f"[CHECK] annotated={len(annotated)} candidates={len(all_rows) - len(annotated)}")
     else:

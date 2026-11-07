@@ -12,6 +12,8 @@
 
 `--verify` 检查文档/清单/生成 ERB 同步后运行组35，并把实测信息写入 AUTO ex 区块及候选 TSV。`--check` 同样运行组35，以引擎输出的 `[FAIL] DOC_EXAMPLE_... : got=... want=...` 阻止错误期望；只做静态一致性检查不算通过。`--check` 比对 AUTO ex 区块时忽略“实测：`...`”片段（实测值由运行器校验），默认生成与 `--verify` 的结果因此不会互相覆盖。
 
+`test/test_flow_guards.py` 是守卫扫描器的回归测试：无花括号 if/else、分支内循环、单行 lambda、`||` 与 `&&` 组合、switch case、嵌套 else 各有断言，改动扫描器后先跑它。
+
 `gen_doc_smoke.py` 以 `doc_smoke.tsv` 为唯一执行清单，生成 `test/example/ERB/35_DOC_SMOKE.ERB` 与 `.ERH`。每条文档示例使用 `DOC_EXAMPLE` marker，原有条目使用 `DOC_SMOKE` marker；`check_doc_smoke.py` 对两者使用同一套模式、变量、断言和失败计数校验。
 
 ## 真实覆盖口径
@@ -27,6 +29,7 @@
 ## 工作流
 
 ```bash
+python3 test/test_flow_guards.py
 python3 test/gen_doc_sections.py
 python3 test/gen_doc_examples.py
 python3 test/gen_doc_smoke.py

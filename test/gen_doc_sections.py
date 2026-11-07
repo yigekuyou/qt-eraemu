@@ -721,6 +721,7 @@ def generated(kind: str, name: str, text: str) -> str:
     listed = name.upper() in authoritative_names(kind)
     evidence = source_evidence(kind, name)
     details = []
+    dead_details = []
     if kind == "function":
         types, returns, boundaries, disabled = [], [], [], []
         parsed_methods, shared_note = [], []
@@ -839,10 +840,14 @@ def generated(kind: str, name: str, text: str) -> str:
             scanned = wanted_entry or "GetIntValue/GetStrValue"
             out.append(f"- 边界/异常：{scanned} 中未找到显式 CodeEE；依赖的被调函数异常未解析。")
     else:
-        evidence_text = []
-        result_types = []
-        result_one_int = []
-        result_one_str = []
+        zero_int = []
+        zero_str = []
+        zero_int_types = []
+        one_int = []
+        one_str = []
+        odd_index = []
+        dead = []
+        dead_at = []
         state_writes = []
         for path, line, _class_name in evidence:
             if not path.endswith(("Creator.Method.cs", "Instraction.Child.cs")):
@@ -850,53 +855,84 @@ def generated(kind: str, name: str, text: str) -> str:
             raw = (ROOT / path).read_text(encoding="utf-8", errors="replace").splitlines()
             lines = strip_comments(raw)
             depth = 0
-            started = False
+            opened = False
+            # 复用控制流守卫：只有不带任何条件的 throw 才算“无条件终止”
+            guards, _cases, _reports, _if_reports = flow_guards(lines, line - 1, brace_range(lines, line - 1))
+            terminators: dict[int, tuple] = {}
             for line_no, candidate in enumerate(lines[line - 1:], line):
-                depth += candidate.count("{") - candidate.count("}")
-                started = started or "{" in candidate
-                if not started:
-                    continue
                 code = candidate.strip()
+                depth += code.count("{") - code.count("}")
+                opened = opened or "{" in code
+                for key in [k for k in terminators if k > depth]:
+                    del terminators[key]
+                plain = "{" not in code and "}" not in code
+                if plain and re.match(r'throw\s+new\b', code) and code.endswith(";") \
+                        and guards.get(line_no - 1) is None:
+                    terminators[depth] = (path, line_no, code)   # 同层之后的语句不可达
                 # 权威实现里既有 RESULT / RESULTS，也有 RESULT_ARRAY[i] / RESULTS_ARRAY[i]
                 assignment = re.search(
                     r'\b(RESULT_ARRAY|RESULTS_ARRAY|RESULTS?|Results)\s*'
-                    r'(?:\[\s*(\d+)\s*\])?\s*=\s*(.+?);', code)
+                    r'(?:\[\s*([^\]]*?)\s*\])?\s*=\s*(.+?);', code)
                 setter = re.search(
-                    r'\b(?:RESULT_ARRAY|RESULTS_ARRAY|RESULTS?|Results)\s*'
-                    r'(?:\[\s*\d+\s*\])?\s*\.\s*SetValue\s*\(', code)
-                if assignment:
-                    target, index, expr = assignment.groups()
-                    record = (path, line_no, code)
+                    r'\b(RESULT_ARRAY|RESULTS_ARRAY|RESULTS?|Results)\s*'
+                    r'(?:\[\s*([^\]]*?)\s*\])?\s*\.\s*SetValue\s*\(', code)
+                matched = assignment or setter
+                if matched:
+                    target = matched.group(1)
+                    index = matched.group(2)
+                    expr = assignment.group(3) if assignment else ""
                     is_string = target.startswith("RESULTS")
-                    if index == '1':
-                        (result_one_str if is_string else result_one_int).append(record)
-                    elif index in (None, '0'):
-                        evidence_text.append(record)
+                    record = (path, line_no, code)
+                    spot = (index or "0").strip()
+                    # 外层已无条件抛错，本层写入同样不可达
+                    term = next((terminators[key] for key in sorted(terminators) if key <= depth), None)
+                    if term:
+                        dead.append(record)
+                        if term not in dead_at:
+                            dead_at.append(term)
+                    elif spot == "1":
+                        (one_str if is_string else one_int).append(record)
+                    elif spot == "0":
                         if is_string or re.search(r'GetStrValue\s*\(|^"', expr):
-                            result_types.append('str')
-                        elif re.search(r'GetIntValue\s*\(|^-?\d+\b', expr):
-                            result_types.append('int/long')
-                elif setter:
-                    evidence_text.append((path, line_no, code))
+                            zero_str.append(record)
+                        else:
+                            zero_int.append(record)
+                            zero_int_types.append('int/long' if re.search(r'GetIntValue\s*\(|^-?\d+\b', expr) else '未解析')
+                    else:
+                        odd_index.append(record)
                 if re.search(r'\bSetValue\s*\(', code) and not setter:
                     state_writes.append((path, line_no, code))
-                if depth == 0:
+                if opened and depth == 0:
                     break
-        if evidence_text:
-            types = '、'.join(dict.fromkeys(result_types)) or '未解析'
+        for path, line_no, code in dead_at:
+            out.append(f"- 执行入口：`{path}:{line_no}` 处无条件 `{code}`，其后的同块语句不可达。")
+        if zero_int:
+            types = '、'.join(dict.fromkeys(zero_int_types)) or '未解析'
             out.append(f"- RESULT:0 类型：{types}；写入表达式见下方实现证据（未推断表达式的业务含义）。")
         else:
             out.append("- RESULT:0：源码未显式写 RESULT；间接调用的行为未解析。")
-        out.append("- RESULT:1：" + ("发现显式写入，见下方实现证据。" if result_one_int else "未定位到明确写入；间接调用未知。"))
-        out.append("- RESULTS:1：" + ("发现显式写入，见下方实现证据。" if result_one_str else "未定位到明确写入；间接调用未知。"))
+        if zero_str:
+            out.append("- RESULTS:0 类型：str；写入表达式见下方实现证据（未推断表达式的业务含义）。")
+        else:
+            out.append("- RESULTS:0：源码未显式写 RESULTS；间接调用的行为未解析。")
+        out.append("- RESULT:1：" + ("发现显式写入，见下方实现证据。" if one_int else "未定位到明确写入；间接调用未知。"))
+        out.append("- RESULTS:1：" + ("发现显式写入，见下方实现证据。" if one_str else "未定位到明确写入；间接调用未知。"))
+        if odd_index:
+            out.append("- 其他下标：写入下标不是字面量 0/1，对应 RESULT 下标未推断；见下方实现证据。")
         out.append("- 角色/全局状态：" + ("存在 SetValue 调用，写入对象见下方证据；影响范围未解析。" if state_writes else "未发现 SetValue 调用；其他赋值及间接调用的影响未解析。"))
-        for path, line, detail in evidence_text + result_one_int + result_one_str + state_writes:
+        for path, line, detail in zero_int + zero_str + one_int + one_str + odd_index:
             details.append((path, line, detail))
+        for path, line, detail in state_writes:
+            details.append((path, line, detail))
+        for path, line, detail in dead:
+            dead_details.append((path, line, detail))
     if evidence:
         for path, line, _signals in evidence:
             out.append(f"- 权威源码定位：`{path}:{line}`。")
         for path, line, detail in details:
             out.append(f"- 实现证据：{detail}（`{path}:{line}`）。")
+        for path, line, detail in dead_details:
+            out.append(f"- 不可达证据（历史实现，勿当作当前行为）：{detail}（`{path}:{line}`）。")
     else:
         out.append("- 权威源码：" + ("名录无此条目。" if not listed else "未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。"))
     doc_refs = refs(text)

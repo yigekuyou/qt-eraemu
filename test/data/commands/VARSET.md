@@ -75,6 +75,7 @@ VARSET CSTR, ""               ;所有角色的 CSTR 置空串
 
 <!-- AUTO:BEGIN ret -->
 - RESULT:0：源码未显式写 RESULT；间接调用的行为未解析。
+- RESULTS:0：源码未显式写 RESULTS；间接调用的行为未解析。
 - RESULT:1：未定位到明确写入；间接调用未知。
 - RESULTS:1：未定位到明确写入；间接调用未知。
 - 角色/全局状态：未发现 SetValue 调用；其他赋值及间接调用的影响未解析。

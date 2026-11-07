@@ -151,16 +151,18 @@
 ## 结果输出
 
 <!-- AUTO:BEGIN ret -->
-- RESULT:0 类型：int/long；写入表达式见下方实现证据（未推断表达式的业务含义）。
+- 执行入口：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2048` 处无条件 `throw new NotImplCodeEE();`，其后的同块语句不可达。
+- RESULT:0：源码未显式写 RESULT；间接调用的行为未解析。
+- RESULTS:0：源码未显式写 RESULTS；间接调用的行为未解析。
 - RESULT:1：未定位到明确写入；间接调用未知。
 - RESULTS:1：未定位到明确写入；间接调用未知。
 - 角色/全局状态：未发现 SetValue 调用；其他赋值及间接调用的影响未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:384`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2032`。
-- 实现证据：exm.VEvaluator.RESULT = 0;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2079`）。
-- 实现证据：exm.VEvaluator.RESULT = 1;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2084`）。
-- 实现证据：exm.VEvaluator.RESULT = 0;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2102`）。
-- 实现证据：exm.VEvaluator.RESULT = 1;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2107`）。
+- 不可达证据（历史实现，勿当作当前行为）：exm.VEvaluator.RESULT = 0;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2079`）。
+- 不可达证据（历史实现，勿当作当前行为）：exm.VEvaluator.RESULT = 1;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2084`）。
+- 不可达证据（历史实现，勿当作当前行为）：exm.VEvaluator.RESULT = 0;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2102`）。
+- 不可达证据（历史实现，勿当作当前行为）：exm.VEvaluator.RESULT = 1;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2107`）。
 - 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:274`、`Runtime/Script/Statements/FunctionIdentifier.cs:384`、`Runtime/Script/Statements/Instraction.Child.cs:2048`、`Runtime/Utils/EvilMask/Lang.cs:1053`、`Runtime/Script/Statements/Variable/VariableToken.cs:422`、`Runtime/Script/Statements/Instraction.Child.cs:2032`、`Runtime/Script/Statements/ArgumentBuilder.cs:2198`、`Runtime/Script/Statements/Argument.cs:545`、`Runtime/Script/Statements/Instraction.Child.cs:1470`、`Runtime/Script/Statements/Expression/ExpressionParser.cs:127`、`Runtime/Script/Parser/LexicalAnalyzer.cs:927`、`Emuera/Properties/AssemblyInfo.cs:34`、`Runtime/Utils/EvilMask/Lang.cs:663`、`Runtime/Utils/EvilMask/Lang.cs:675`、`Runtime/Script/Data/IdentifierDictionary.cs:454`。
 <!-- AUTO:END ret -->
 

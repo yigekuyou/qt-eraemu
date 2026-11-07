@@ -82,6 +82,7 @@ SETBIT_Instruction(op):          // SETBIT: op=1, CLEARBIT: op=0, INVERTBIT: op=
 
 <!-- AUTO:BEGIN ret -->
 - RESULT:0：源码未显式写 RESULT；间接调用的行为未解析。
+- RESULTS:0：源码未显式写 RESULTS；间接调用的行为未解析。
 - RESULT:1：未定位到明确写入；间接调用未知。
 - RESULTS:1：未定位到明确写入；间接调用未知。
 - 角色/全局状态：存在 SetValue 调用，写入对象见下方证据；影响范围未解析。

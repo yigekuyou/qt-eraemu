@@ -211,6 +211,35 @@ def result_array_writes():
     assert "- RESULTS:1：未定位到明确写入" in input_block, input_block
 
 
+@case("下标0的结果写入按整数 RESULT 与字符串 RESULTS 分开（真实源码）")
+def result_zero_split():
+    inputs_block = g.generated("command", "INPUTS", "")
+    assert "- RESULTS:0 类型：str" in inputs_block, inputs_block
+    assert "RESULTS = arg.Def.GetStrValue(exm);" in inputs_block, inputs_block
+    assert "- RESULT:0 类型" not in inputs_block, inputs_block   # 字符串写入不能算成整型 RESULT:0
+
+    input_block = g.generated("command", "INPUT", "")
+    assert "- RESULT:0 类型：int/long" in input_block, input_block
+    assert "- RESULTS:0 类型" not in input_block, input_block
+
+
+@case("无条件 throw 之后的写入标注为不可达（真实源码）")
+def unreachable_after_throw():
+    ref_block = g.generated("command", "REF", "")
+    assert "执行入口" in ref_block and "Instraction.Child.cs:2048" in ref_block, ref_block
+    assert "throw new NotImplCodeEE();" in ref_block, ref_block
+    # 死代码不得并入当前结果契约
+    assert "- RESULT:0：源码未显式写 RESULT" in ref_block, ref_block
+    for line in ("2079", "2084", "2102", "2107"):
+        assert f"不可达证据（历史实现" in ref_block, ref_block
+        assert f"Instraction.Child.cs:{line}" in ref_block, ref_block
+
+    # 条件分支里的 throw 不算无条件终止
+    binput_block = g.generated("command", "BINPUT", "")
+    assert "执行入口" not in binput_block, binput_block
+    assert "- RESULT:0 类型：int/long" in binput_block, binput_block
+
+
 def main() -> int:
     failed = 0
     for name, function in CASES:

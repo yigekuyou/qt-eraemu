@@ -144,6 +144,16 @@ int main(int argc, char* argv[]) {
             {QStringLiteral("b.ERB"), QStringLiteral("@LATER\nRETURN\n")}});
         check(withCode(d, DiagCode::kLabelNotFound).isEmpty(), "跨文件定义的 CALL 目标不报");
     }
+    {
+        const ParseDiagnostics d = loadScripts({
+            {QStringLiteral("a.ERB"), QStringLiteral("@MAIN\nCALL GAMEOVER\nRETURN\n")}});
+        const auto hits = withCode(d, DiagCode::kLabelNotFound);
+        check(hits.size() == 1,
+              QString("缺失的宿主名 GAMEOVER 仍按普通 CALL 报告（得到 %1 条）").arg(hits.size()));
+        if (hits.size() == 1)
+            check(hits.first().message.contains(QStringLiteral("@GAMEOVER")),
+                  "GAMEOVER 缺失诊断含目标名");
+    }
 
     qDebug() << "\n3) TRY* 系：目标缺失静默（运行期跳过）";
     {

@@ -95,12 +95,6 @@ bool hasLabelInScripts(const QSet<QString>& allLabels, const QString& label) {
     return allLabels.contains(label.toUpper());
 }
 
-// 外部游戏可以把宿主提供的入口当作 CALL 目标。它们不在 ERB 标签表中，
-// 但也不应被装载期的静态用户函数检查误报；真正执行时仍由宿主/运行期处理。
-bool isHostCall(const QString& label) {
-    return label.compare(QLatin1String("GAMEOVER"), Qt::CaseInsensitive) == 0;
-}
-
 // ---------------------------------------------------------------------------
 // 三个收尾步骤共用的驱动：「遍历全部脚本」= 逐脚本函数 + 按名字序并行归并
 //
@@ -248,8 +242,6 @@ void resolveStaticTargetsInScript(const ParseIrView& view, const QString& script
         QString message;
         if (checkFunction) {
             // 函数一侧与段无关：CALL/JUMP 的目标是**全库**的 @标签名。
-            // GAMEOVER 是外部宿主入口，不会以 ERB 标签登记。
-            if (isHostCall(target)) continue;
             if (hasLabelInScripts(allLabels, target)) {
                 // 目标存在 -> 装载期就把实参校验掉（对齐 C# CALL_Instruction.SetJumpTo
                 // 里调用 ConvertArg；C# 只在「常量目标且能找到」时才做这一步）。

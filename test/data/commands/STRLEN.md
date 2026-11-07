@@ -72,6 +72,6 @@ LangManager.GetStrlenLang(str):
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 2 个可执行示例，其中 2 个带期望断言。
-- test/data/commands/STRLEN.md 示例 1：`DOC_EXAMPLE_STRLEN_1`，文档期望 `int:3`。
-- test/data/commands/STRLEN.md 示例 2：`DOC_EXAMPLE_STRLEN_2`，文档期望 `int:6`。
+- test/data/commands/STRLEN.md 示例 1：`DOC_EXAMPLE_STRLEN_1`，文档期望 `int:3`；实测：`int:3`。
+- test/data/commands/STRLEN.md 示例 2：`DOC_EXAMPLE_STRLEN_2`，文档期望 `int:6`；实测：`int:6`。
 <!-- AUTO:END ex -->

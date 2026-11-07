@@ -99,5 +99,5 @@ GetStrValue(exm, args):
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/REPLACE.md 示例 1：`DOC_EXAMPLE_REPLACE_1`，仅执行，不校验结果。
+- test/data/functions/REPLACE.md 示例 1：`DOC_EXAMPLE_REPLACE_1`，已在组35执行（无期望标注）。
 <!-- AUTO:END ex -->

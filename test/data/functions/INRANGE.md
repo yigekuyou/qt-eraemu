@@ -64,5 +64,5 @@ GetIntValue(exm, args):
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 1 个可执行示例，其中 1 个带期望断言。
-- test/data/functions/INRANGE.md 示例 2：`DOC_EXAMPLE_INRANGE_2`，文档期望 `int:1`。
+- test/data/functions/INRANGE.md 示例 2：`DOC_EXAMPLE_INRANGE_2`，文档期望 `int:1`；实测：`int:1`。
 <!-- AUTO:END ex -->

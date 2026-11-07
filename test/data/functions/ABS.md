@@ -62,6 +62,6 @@ GetIntValue(exm, args):
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 2 个可执行示例，其中 2 个带期望断言。
-- test/data/functions/ABS.md 示例 1：`DOC_EXAMPLE_ABS_1`，文档期望 `int:5`。
-- test/data/functions/ABS.md 示例 2：`DOC_EXAMPLE_ABS_2`，文档期望 `int:7`。
+- test/data/functions/ABS.md 示例 1：`DOC_EXAMPLE_ABS_1`，文档期望 `int:5`；实测：`int:5`。
+- test/data/functions/ABS.md 示例 2：`DOC_EXAMPLE_ABS_2`，文档期望 `int:7`；实测：`int:7`。
 <!-- AUTO:END ex -->

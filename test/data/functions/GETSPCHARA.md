@@ -75,5 +75,5 @@ GetChara_UseSp(charaNo, getSp):               # VariableEvaluator.cs:1336
 ## 可执行示例
 
 <!-- AUTO:BEGIN ex -->
-- 尚无可执行 erb 示例。
+- 已抽取 0 个可执行示例，其中 0 个带期望断言。
 <!-- AUTO:END ex -->

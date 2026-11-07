@@ -86,6 +86,6 @@ R = TOINT("-45") ; 源码支持符号 ; ==> int:-45
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 2 个可执行示例，其中 1 个带期望断言。
-- test/data/functions/TOINT.md 示例 2：`DOC_EXAMPLE_TOINT_2`，文档期望 `int:-45`。
-- test/data/functions/TOINT.md 示例 1：`DOC_EXAMPLE_TOINT_1`，仅执行，不校验结果。
+- test/data/functions/TOINT.md 示例 2：`DOC_EXAMPLE_TOINT_2`，文档期望 `int:-45`；实测：`int:-45`。
+- test/data/functions/TOINT.md 示例 1：`DOC_EXAMPLE_TOINT_1`，已在组35执行（无期望标注）。
 <!-- AUTO:END ex -->

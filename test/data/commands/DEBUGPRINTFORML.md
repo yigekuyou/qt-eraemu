@@ -65,5 +65,5 @@ DebugNewLine():    非调试模式直接 return，否则 dConsoleLog.Append(Envi
 ## 可执行示例
 
 <!-- AUTO:BEGIN ex -->
-- 尚无可执行 erb 示例。
+- 已抽取 0 个可执行示例，其中 0 个带期望断言。
 <!-- AUTO:END ex -->

@@ -68,5 +68,5 @@ GetIntValue(exm, args):
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 1 个可执行示例，其中 1 个带期望断言。
-- test/data/functions/GETBIT.md 示例 2：`DOC_EXAMPLE_GETBIT_2`，文档期望 `int:0`。
+- test/data/functions/GETBIT.md 示例 2：`DOC_EXAMPLE_GETBIT_2`，文档期望 `int:0`；实测：`int:0`。
 <!-- AUTO:END ex -->

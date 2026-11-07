@@ -322,6 +322,7 @@ def main() -> int:
     ]
     OUT_ERH.write_text("\n".join([
         "; 组35 语言层广域声明（由 test/gen_doc_smoke.py 生成，勿手改）",
+        "#DIM MEASURE_ON",
         "#DIMS SMOKE_RESULT",
         ""]), encoding="utf-8")
     OUT_ERB.write_text("\n".join(body), encoding="utf-8")

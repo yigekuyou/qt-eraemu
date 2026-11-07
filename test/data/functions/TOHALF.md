@@ -56,5 +56,5 @@ STR '= TOHALF("漢字！")          ; "漢字"无对应半角，保持原样；"
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/TOHALF.md 示例 1：`DOC_EXAMPLE_TOHALF_1`，仅执行，不校验结果。
+- test/data/functions/TOHALF.md 示例 1：`DOC_EXAMPLE_TOHALF_1`，已在组35执行（无期望标注）。
 <!-- AUTO:END ex -->

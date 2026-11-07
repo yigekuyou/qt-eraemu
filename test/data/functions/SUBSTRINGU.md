@@ -64,5 +64,5 @@ STR '= SUBSTRINGU("あいう", 5)          ; STR = ""（起点越界）
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/SUBSTRINGU.md 示例 1：`DOC_EXAMPLE_SUBSTRINGU_1`，仅执行，不校验结果。
+- test/data/functions/SUBSTRINGU.md 示例 1：`DOC_EXAMPLE_SUBSTRINGU_1`，已在组35执行（无期望标注）。
 <!-- AUTO:END ex -->

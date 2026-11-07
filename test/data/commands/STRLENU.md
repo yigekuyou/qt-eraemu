@@ -63,6 +63,6 @@ DoInstruction:
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 2 个可执行示例，其中 2 个带期望断言。
-- test/data/commands/STRLENU.md 示例 1：`DOC_EXAMPLE_STRLENU_1`，文档期望 `int:3`。
-- test/data/commands/STRLENU.md 示例 2：`DOC_EXAMPLE_STRLENU_2`，文档期望 `int:3`。
+- test/data/commands/STRLENU.md 示例 1：`DOC_EXAMPLE_STRLENU_1`，文档期望 `int:3`；实测：`int:3`。
+- test/data/commands/STRLENU.md 示例 2：`DOC_EXAMPLE_STRLENU_2`，文档期望 `int:3`；实测：`int:3`。
 <!-- AUTO:END ex -->

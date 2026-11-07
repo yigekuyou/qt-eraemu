@@ -75,5 +75,5 @@ function MAX/MIN(args, exm):        ; isMax 区分二者，同一实现类
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 1 个可执行示例，其中 1 个带期望断言。
-- test/data/functions/MAX.md 示例 3：`DOC_EXAMPLE_MAX_3`，文档期望 `int:5`。
+- test/data/functions/MAX.md 示例 3：`DOC_EXAMPLE_MAX_3`，文档期望 `int:5`；实测：`int:5`。
 <!-- AUTO:END ex -->

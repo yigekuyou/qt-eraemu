@@ -197,20 +197,36 @@ def write_manifest(rows):
 
 def run_engine() -> tuple[int, str]:
     runner = ROOT / "test/run_example.sh"
-    completed = subprocess.run(
-        [str(runner), "35"], cwd=ROOT, text=True,
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-    )
+    erb = ROOT / "test/example/ERB/35_DOC_SMOKE.ERB"
+    original = erb.read_bytes()
+    anchor = 'PRINTL == 组35'.encode('utf-8')
+    if original.count(anchor) != 1:
+        raise ValueError("generated group 35 body not found uniquely")
+    try:
+        erb.write_bytes(original.replace(anchor, b"MEASURE_ON = 1\n" + anchor, 1))
+        completed = subprocess.run(
+            [str(runner), "35"], cwd=ROOT, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+    finally:
+        erb.write_bytes(original)
     return completed.returncode, completed.stdout
 
 
 def runtime_results(output: str, examples: set[str]) -> tuple[dict[str, str], list[str]]:
     measured = {}
     failures = []
+    name_parts = []
     for line in output.splitlines():
-        match = re.search(r"\[MEASURE\]\s+(\S+)\s*:\s*got=(.*)$", line)
-        if match and match.group(1) in examples:
-            measured[match.group(1)] = match.group(2).strip()
+        if line.startswith("[MEASURE]"):
+            part = line[len("[MEASURE]"):]
+            if part.startswith("got="):
+                name = "".join(name_parts)
+                if name in examples:
+                    measured[name] = part[len("got="):].strip()
+                name_parts.clear()
+            else:
+                name_parts.append(part)
         if "[FAIL]" in line:
             failed = re.search(r"\[FAIL\]\s+(\S+)\s*:\s*got=.*?\s+want=.*$", line)
             if failed and failed.group(1) in examples:

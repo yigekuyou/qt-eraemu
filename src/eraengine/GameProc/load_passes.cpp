@@ -1241,26 +1241,47 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
         if (isFreeTextArgCommand(line.functionName)) return;
         const bool rawTextArgs = line.argument.kind == ArgKind::Raw
                               && line.assignOperator.isEmpty();
-        if (rawTextArgs) return;
+        const auto isStrForm = [](const QSharedPointer<ExpressionNode>& ast) {
+            bool found = false;
+            if (ast) {
+                walkExpression(*ast, [&](ExpressionNode& node) {
+                    if (node.kind() == NodeKind::StrForm) found = true;
+                });
+            }
+            return found;
+        };
+        const auto reportUnknownName = [&](const QString& name) {
+            const QString key = name.toUpper();
+            if (name.isEmpty() || ctx.variables.typeOf(name, line.scopeKey) != OperandType::Unknown
+                || ctx.variables.isPrivateOnlyName(name)
+                || (paramNames && paramNames->contains(key))
+                || isBuiltinRuntimeName(name) || reportedOnLine.contains(key)) return;
+            reportedOnLine.insert(key);
+            QString message = QCoreApplication::translate("ParseDiagnostics",
+                "变量 %1 未声明（加载期发现；该行已失效）").arg(name);
+            if (ctx.orphanDeclarationSites) {
+                const QString site = ctx.orphanDeclarationSites->value(key);
+                if (!site.isEmpty()) {
+                    message += QCoreApplication::translate("ParseDiagnostics",
+                        "；该名字曾在 %1 被顶层 #DIM 声明过，但按 C# 语义已忽略").arg(site);
+                }
+            }
+            line.argument.typeOk = false;
+            line.argument.typeError = message;
+            line.isError = true;
+            line.mutableErrMes() = message;
+            sink.add(DiagSeverity::Error, DiagCode::kIdentifierUndefined,
+                     line.position.filename, line.position.lineNumber,
+                     line.position.column, 0, message, QString(), DiagEffect::RejectLine);
+        };
         const auto inspect = [&](const QSharedPointer<ExpressionNode>& ast) {
-            if (!ast) return;
-            // 两类位置不做未声明诊断（C# 侧它们都能静态解析，我们这里拿不到等价表）：
-            //  1) STRFORM 内嵌表达式：StrFormParser 自行切分 `{…}`/`%…%`，其中的
-            //     裸名常常是 #DEFINE 宏（C# 在词法阶段就展开，见 LexicalAnalyzer
-            //     .Analyse 的 GetMacro；我们的展开发生在预处理阶段，够不到这里）。
-            //     宁可少报，也不能把一条本来能跑的行判成失效。
-            //  2) 变量的下标项：C# ExpressionParser.reduceIdentifier 在
-            //     ConstantData.isDefined(varCode, idStr) 成立时按字符串名归约
-            //     （ITEM:避孕套 / TALENT:NAME 之类），名字是否合法取决于 CSV/常量
-            //     表在装载完成后的内容，静态诊断没有这张表。
+            if (!ast || (rawTextArgs && !isStrForm(ast))) return;
+            // 只跳过变量的下标项：C# ExpressionParser.reduceIdentifier 在
+            // ConstantData.isDefined(varCode, idStr) 成立时按字符串名归约
+            //（ITEM:避孕套 / TALENT:NAME 之类），名字是否合法取决于 CSV/常量
+            // 表在装载完成后的内容，静态诊断没有这张表。
             QSet<const ExpressionNode*> exemptNodes;
             walkExpression(*ast, [&](ExpressionNode& node) {
-                if (node.kind() == NodeKind::StrForm) {
-                    walkExpression(node, [&](ExpressionNode& inner) {
-                        exemptNodes.insert(&inner);
-                    });
-                    return;
-                }
                 if (node.kind() != NodeKind::Variable) return;
                 for (const auto& index : static_cast<const VariableNode&>(node).indices()) {
                     if (!index) continue;
@@ -1270,32 +1291,112 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
                 }
             });
             walkExpression(*ast, [&](ExpressionNode& node) {
-                if (exemptNodes.contains(&node)
-                    || node.kind() != NodeKind::Variable) return;
+                if (exemptNodes.contains(&node) || node.kind() != NodeKind::Variable) return;
                 const auto& var = static_cast<const VariableNode&>(node);
-                const QString name = var.name();
-                const QString key = name.toUpper();
-                if (var.accessKind == VariableNode::AccessKind::Dynamic
-                    || ctx.variables.typeOf(name, line.scopeKey) != OperandType::Unknown
-                    || ctx.variables.isPrivateOnlyName(name)
-                    || (paramNames && paramNames->contains(key))
-                    || isBuiltinRuntimeName(name)
-                    || reportedOnLine.contains(key)) return;
-                reportedOnLine.insert(key);
-                const QString message = QCoreApplication::translate("ParseDiagnostics",
-                    "变量 %1 未声明（加载期发现；该行已失效）").arg(name);
-                line.argument.typeOk = false;
-                line.argument.typeError = message;
-                line.isError = true;
-                line.mutableErrMes() = message;
-                sink.add(DiagSeverity::Error, DiagCode::kIdentifierUndefined,
-                         line.position.filename, line.position.lineNumber,
-                         line.position.column, 0, message, QString(), DiagEffect::RejectLine);
+                if (var.accessKind == VariableNode::AccessKind::Dynamic) return;
+                reportUnknownName(var.name());
             });
         };
+        const auto inspectRawStrForm = [&](const QString& text) {
+            // The AST may be absent when an unknown name makes a formatted
+            // expression ill-typed. Recovery must still follow StrForm syntax:
+            // escaped delimiters are text, and `{value,width,alignment}` has only
+            // its first two fields as expressions. Scanning every identifier in
+            // the source turns prose and RIGHT into false variables.
+            ExpressionLexer lexer;
+            const auto splitFields = [](const QString& body) {
+                QList<QString> fields;
+                int begin = 0;
+                while (begin <= body.size()) {
+                    const int comma = StrFormParser::findTopLevel(body, QLatin1Char(','), begin, -1);
+                    if (comma < 0) { fields.append(body.mid(begin)); break; }
+                    fields.append(body.mid(begin, comma - begin));
+                    begin = comma + 1;
+                }
+                return fields;
+            };
+            const auto escapedAt = [](const QString& value, int index) {
+                int slashes = 0;
+                for (int i = index - 1; i >= 0 && value.at(i) == QLatin1Char('\\'); --i) ++slashes;
+                return (slashes % 2) != 0;
+            };
+            const auto inspectExpression = [&](const QString& source) {
+                const QString expression = source.trimmed();
+                if (expression.isEmpty()) return;
+                const QList<ExpressionToken> tokens = lexer.tokenize(expression, 1);
+                for (int i = 0; i < tokens.size(); ++i) {
+                    const ExpressionToken& token = tokens.at(i);
+                    if (token.type() != TokenType::IDENTIFIER) continue;
+                    const QString name = token.value();
+                    if (i + 1 < tokens.size() && tokens.at(i + 1).type() == TokenType::LEFT_PAREN)
+                        continue; // function name; its arguments are checked below
+                    if (isBuiltinFunction(name.toStdString())) continue;
+                    if (i > 0 && tokens.at(i - 1).type() == TokenType::COLON
+                        && i > 1 && ctx.constantTable
+                        && ctx.constantTable->indexForVariable(tokens.at(i - 2).value(), name) >= 0)
+                        continue; // CSV/ConstantData string subscript
+                    reportUnknownName(name);
+                }
+            };
+            const auto inspectBody = [&](const QString& body) {
+                const QList<QString> fields = splitFields(body);
+                // Alignment is metadata, not an expression. Width is the only
+                // optional expression after the value field.
+                inspectExpression(fields.value(0));
+                if (fields.size() > 1) inspectExpression(fields.at(1));
+            };
+            for (int i = 0; i < text.size(); ++i) {
+                const QChar ch = text.at(i);
+                if ((ch == QLatin1Char('%') || ch == QLatin1Char('{')) && !escapedAt(text, i)) {
+                    const QChar close = ch == QLatin1Char('%') ? QLatin1Char('%') : QLatin1Char('}');
+                    int end = -1;
+                    for (int j = i + 1; j < text.size(); ++j) {
+                        if (text.at(j) == close && !escapedAt(text, j)) { end = j; break; }
+                    }
+                    if (end > i) {
+                        inspectBody(text.mid(i + 1, end - i - 1));
+                        i = end;
+                    }
+                }
+            }
+        };
         for (const auto& operand : line.arguments) inspect(operand.ast);
+        for (const auto& ast : line.argument.exprs) inspect(ast);
+        for (const auto& operand : line.argument.cases) inspect(operand.ast);
+        if (line.printTemplate) {
+            for (const auto& part : line.printTemplate->parts) {
+                inspect(part.expression);
+                for (const auto& ast : part.attributes) inspect(ast);
+                for (const auto& ast : part.tagHoles) inspect(ast);
+            }
+            for (const auto& part : line.printTemplate->rawParts) {
+                inspect(part.expression);
+                inspect(part.width);
+            }
+        }
         inspect(line.condition);
         for (const auto& ast : line.assignmentAsts) inspect(ast);
+        // Some loader paths retain the original FORM operand after ArgumentParser
+        // rebuilds the typed argument list. Reparse that source with the final
+        // scope so strict diagnostics cannot depend on which IR cache won.
+        const bool formArgument = AstBuilder::printInfo(line.functionName).mode
+                                      == AstBuilder::PrintArgMode::FormStr
+                                  || line.argument.kind == ArgKind::FormStr;
+        if (formArgument) {
+            const auto resolveForm = [&ctx, &line](const QString& text) {
+                return expressionAstInScope(ctx, text, line.scopeKey, true);
+            };
+            QString rawForm;
+            if (!line.arguments.isEmpty()) {
+                rawForm = line.arguments.first().raw;
+            } else {
+                int commandEnd = 0;
+                while (commandEnd < line.raw.size() && !line.raw.at(commandEnd).isSpace()) ++commandEnd;
+                rawForm = commandEnd < line.raw.size() ? line.raw.mid(commandEnd).trimmed() : QString();
+            }
+            inspect(StrFormParser::parse(rawForm, resolveForm));
+            inspectRawStrForm(rawForm);
+        }
     };
     // 数字字面量去重键属于**本次运行**（这个脚本任务）：见 diagnoseIntegerLiterals。
     QSet<QString> reportedNumbers;
@@ -1346,6 +1447,10 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
         const bool rawTextArgs = argKind == ArgKind::Raw && line.assignOperator.isEmpty();
         const auto validate = [&](const QSharedPointer<ExpressionNode>& ast,
                                   bool requireIndices = true) {
+            // Keep the precise identifier diagnostic as the executable line error.
+            // The same malformed AST may also yield a generic type error; that
+            // secondary check must not overwrite the root cause.
+            if (line.argument.typeError.contains(QStringLiteral("未声明"))) return;
             if (!ast) return;
             ExpressionIssue issue = validateExpressionIssue(*ast, requireIndices);
             QString error = issue.message;

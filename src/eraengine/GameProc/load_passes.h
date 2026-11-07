@@ -83,6 +83,9 @@ struct LoadContext {
     // Real ErbLoader input uses strict static identifier diagnostics; direct
     // AST fixtures keep legacy implicit-slot compatibility.
     bool strictLoadDiagnostics;
+    // Unknown names can be explained when the same name appeared in an ignored
+    // top-level #DIM. The map is immutable while validation runs.
+    const QHash<QString, QString>* orphanDeclarationSites = nullptr;
     // 注意：这里**没有**诊断容器，也没有「当前执行位置」。
     //   * 诊断是**每次 pass 运行**的产物：由调用方（驱动端）持有独立 sink，作为
     //     该 pass 函数的显式参数传入。若把它塞进视图，视图会被 installPrivateScopes

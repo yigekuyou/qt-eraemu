@@ -1,530 +1,530 @@
 # name	kind	mode	snippet	note	input	expected
 ABS	func	call	CVTMP = ABS(-5)			int:5
 ALLSAMES	func	call	CVTMP = ALLSAMES(1, 1, 1)	functions/ALLSAMES.md#语义		int:1
-ARRAYMSORT	func	call	FLAG:0 = 30\nFLAG:1 = 10\nFLAG:2 = 20\nSTR:0 '= "张三"\nSTR:1 '= "李四"\nSTR:2 '= "王五"\nCVTMP = ARRAYMSORT(FLAG, STR)
-ARRAYMSORTEX	func	skip		C#参考未启用，C++也未登记；当前不可执行
+ARRAYMSORT	func	call	FLAG:0 = 30\nFLAG:1 = 10\nFLAG:2 = 20\nSTR:0 '= "张三"\nSTR:1 '= "李四"\nSTR:2 '= "王五"\nCVTMP = ARRAYMSORT(FLAG, STR)			
+ARRAYMSORTEX	func	skip		C#参考未启用，C++也未登记；当前不可执行		
 BARSTR	func	call	CVTMP_S '= BARSTR(50, 100, 10)	functions/BARSTR.md#用法		str:[*****.....]
-BITMAP_CACHE_ENABLE	func	skip		C#参考未启用，C++也未登记；当前不可执行
-CBGCLEAR	func	call	CVTMP = CBGCLEAR()		
-CBGCLEARBUTTON	func	call	CVTMP = CBGCLEARBUTTON()		
-CBGREMOVEBMAP	func	call	CVTMP = CBGREMOVEBMAP()		
-CBGREMOVERANGE	func	call	CVTMP = CBGREMOVERANGE(10, 20)		
-CBGSETBMAPG	func	call	CVTMP = GCREATE(4, 16, 16)\nCVTMP = CBGSETBMAPG(4)		
-CBGSETBUTTONSPRITE	func	call	CVTMP = CBGSETBUTTONSPRITE(7, "off_part", "off_base", 0, 0, 3)		
-CBGSETG	func	call	CVTMP = GCREATE(3, 16, 16)\nCVTMP = CBGSETG(3, 0, 0, 1)		
-CBGSETSPRITE	func	call	CVTMP = CBGSETSPRITE("off_part", 0, 0, 2)		
+BITMAP_CACHE_ENABLE	func	skip		C#参考未启用，C++也未登记；当前不可执行		
+CBGCLEAR	func	call	CVTMP = CBGCLEAR()			
+CBGCLEARBUTTON	func	call	CVTMP = CBGCLEARBUTTON()			
+CBGREMOVEBMAP	func	call	CVTMP = CBGREMOVEBMAP()			
+CBGREMOVERANGE	func	call	CVTMP = CBGREMOVERANGE(10, 20)			
+CBGSETBMAPG	func	call	CVTMP = GCREATE(4, 16, 16)\nCVTMP = CBGSETBMAPG(4)			
+CBGSETBUTTONSPRITE	func	call	CVTMP = CBGSETBUTTONSPRITE(7, "off_part", "off_base", 0, 0, 3)			
+CBGSETG	func	call	CVTMP = GCREATE(3, 16, 16)\nCVTMP = CBGSETG(3, 0, 0, 1)			
+CBGSETSPRITE	func	call	CVTMP = CBGSETSPRITE("off_part", 0, 0, 2)			
 CBRT	func	call	CVTMP = CBRT(27)	functions/CBRT.md#用法		int:3
 CHARATU	func	call	CVTMP_S '= CHARATU("abcあいう", 3)	functions/CHARATU.md#语义		str:あ
-CHKCHARADATA	func	call	CVTMP = CHKCHARADATA("chara.dat")		
-CHKDATA	func	call	CVTMP = CHKDATA(1)		
-CHKFONT	func	call	CVTMP = CHKFONT("ＭＳ ゴシック")		
-CHKGLOBALDATA	func	skip		接口仅供内部快照流程；不作为文档冒烟主动执行
-CHKVARDATA	func	skip		接口仅供内部快照流程；不作为文档冒烟主动执行
-CLIENTHEIGHT	func	call	CVTMP = CLIENTHEIGHT()		
-CLIENTWIDTH	func	call	CVTMP = CLIENTWIDTH()		
+CHKCHARADATA	func	call	CVTMP = CHKCHARADATA("chara.dat")			
+CHKDATA	func	call	CVTMP = CHKDATA(1)			
+CHKFONT	func	call	CVTMP = CHKFONT("ＭＳ ゴシック")			
+CHKGLOBALDATA	func	skip		接口仅供内部快照流程；不作为文档冒烟主动执行		
+CHKVARDATA	func	skip		接口仅供内部快照流程；不作为文档冒烟主动执行		
+CLIENTHEIGHT	func	call	CVTMP = CLIENTHEIGHT()			
+CLIENTWIDTH	func	call	CVTMP = CLIENTWIDTH()			
 CMATCH	func	call	ADDCHARA 0\nCFLAG:0 = 5\nCVTMP = CMATCH(CFLAG, 5, 0, 1)	functions/CMATCH.md#语义		int:1
-COLOR_FROMNAME	func	call	CVTMP = COLOR_FROMNAME("Red")		
-COLOR_FROMRGB	func	call	CVTMP = COLOR_FROMRGB(255, 0, 0)		
+COLOR_FROMNAME	func	call	CVTMP = COLOR_FROMNAME("Red")			
+COLOR_FROMRGB	func	call	CVTMP = COLOR_FROMRGB(255, 0, 0)			
 CONVERT	func	call	CVTMP_S '= CONVERT(100, 16)			str:64
-CSVABL	func	call	CVTMP = CSVABL(0, 2)		
-CSVBASE	func	call	CVTMP = CSVBASE(0, 0)		
-CSVCALLNAME	func	call	CVTMP_S '= CSVCALLNAME(0)
-CSVCFLAG	func	call	CVTMP = CSVCFLAG(1, 1, 1)		
-CSVCSTR	func	call	CVTMP_S '= CSVCSTR(0, 0)
-CSVEQUIP	func	call	CVTMP = CSVEQUIP(1, 1, 1)		
-CSVEXP	func	call	CVTMP = CSVEXP(1, 1, 1)		
-CSVJUEL	func	call	CVTMP = CSVJUEL(1, 1, 1)		
-CSVMARK	func	call	CVTMP = CSVMARK(1, 1, 1)		
-CSVMASTERNAME	func	call	CVTMP_S '= CSVMASTERNAME(0)
-CSVNAME	func	call	CVTMP_S '= CSVNAME(0)
-CSVNICKNAME	func	call	CVTMP_S '= CSVNICKNAME(0)
-CSVRELATION	func	call	CVTMP = CSVRELATION(1, 1, 1)		
-CSVTALENT	func	call	CVTMP = CSVTALENT(1, 1, 1)		
-CURRENTALIGN	func	call	CVTMP_S '= CURRENTALIGN()
-CURRENTREDRAW	func	call	CVTMP = CURRENTREDRAW()		
-DT_CELL_GET	func	skip		需要预先创建并填充 DataTable；由手写组39覆盖
-DT_CELL_GETS	func	skip		需要预先创建并填充 DataTable；由手写组39覆盖
-DT_CELL_ISNULL	func	skip		需要预先创建并填充 DataTable；由手写组39覆盖
-DT_CELL_SET	func	skip		需要预先创建并填充 DataTable；由手写组39覆盖
-DT_CLEAR	func	skip		需要预先创建 DataTable；由手写组39覆盖
-DT_COLUMN_ADD	func	skip		需要预先创建 DataTable；由手写组39覆盖
-DT_COLUMN_EXIST	func	skip		需要预先创建 DataTable；由手写组39覆盖
-DT_COLUMN_LENGTH	func	skip		需要预先创建 DataTable；由手写组39覆盖
-DT_COLUMN_NAMES	func	skip		需要预先创建 DataTable；由手写组39覆盖
-DT_COLUMN_REMOVE	func	skip		需要预先创建 DataTable；由手写组39覆盖
-DT_CREATE	func	skip		会建立进程级 DataTable 状态；由手写组39覆盖
-DT_EXIST	func	skip		依赖进程级 DataTable 状态；由手写组39覆盖
-DT_FROMXML	func	skip		需要有效架构与数据XML；由手写组39覆盖
-DT_NOCASE	func	skip		需要预先创建 DataTable；由手写组39覆盖
-DT_RELEASE	func	skip		会释放进程级 DataTable 状态；由手写组39覆盖
-DT_ROW_ADD	func	skip		需要预先创建 DataTable；由手写组39覆盖
-DT_ROW_LENGTH	func	skip		需要预先创建 DataTable；由手写组39覆盖
-DT_ROW_REMOVE	func	skip		需要预先创建 DataTable；由手写组39覆盖
-DT_ROW_SET	func	skip		需要预先创建 DataTable；由手写组39覆盖
-DT_SELECT	func	skip		需要预先创建 DataTable；由手写组39覆盖
-DT_TOXML	func	skip		需要预先创建 DataTable；由手写组39覆盖
-ENCODETOUNI	cmd	call	ENCODETOUNI あA
-ENUMFILES	func	call	CVTMP = ENUMFILES("a", "a", 1, 1)		
-ENUMFUNCBEGINSWITH	func	call	CVTMP = ENUMFUNCBEGINSWITH("a", 1)		
-ENUMFUNCENDSWITH	func	call	CVTMP = ENUMFUNCENDSWITH("a", 1)		
-ENUMFUNCWITH	func	call	CVTMP = ENUMFUNCWITH("a", 1)		
-ENUMMACROBEGINSWITH	func	call	CVTMP = ENUMMACROBEGINSWITH("a", 1)		
-ENUMMACROENDSWITH	func	call	CVTMP = ENUMMACROENDSWITH("a", 1)		
-ENUMMACROWITH	func	call	CVTMP = ENUMMACROWITH("a", 1)		
-ENUMVARBEGINSWITH	func	call	CVTMP = ENUMVARBEGINSWITH("a", 1)		
-ENUMVARENDSWITH	func	call	CVTMP = ENUMVARENDSWITH("a", 1)		
-ENUMVARWITH	func	call	CVTMP = ENUMVARWITH("a", 1)		
-ERDNAME	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
+CSVABL	func	call	CVTMP = CSVABL(0, 2)			
+CSVBASE	func	call	CVTMP = CSVBASE(0, 0)			
+CSVCALLNAME	func	call	CVTMP_S '= CSVCALLNAME(0)			
+CSVCFLAG	func	call	CVTMP = CSVCFLAG(1, 1, 1)			
+CSVCSTR	func	call	CVTMP_S '= CSVCSTR(0, 0)			
+CSVEQUIP	func	call	CVTMP = CSVEQUIP(1, 1, 1)			
+CSVEXP	func	call	CVTMP = CSVEXP(1, 1, 1)			
+CSVJUEL	func	call	CVTMP = CSVJUEL(1, 1, 1)			
+CSVMARK	func	call	CVTMP = CSVMARK(1, 1, 1)			
+CSVMASTERNAME	func	call	CVTMP_S '= CSVMASTERNAME(0)			
+CSVNAME	func	call	CVTMP_S '= CSVNAME(0)			
+CSVNICKNAME	func	call	CVTMP_S '= CSVNICKNAME(0)			
+CSVRELATION	func	call	CVTMP = CSVRELATION(1, 1, 1)			
+CSVTALENT	func	call	CVTMP = CSVTALENT(1, 1, 1)			
+CURRENTALIGN	func	call	CVTMP_S '= CURRENTALIGN()			
+CURRENTREDRAW	func	call	CVTMP = CURRENTREDRAW()			
+DT_CELL_GET	func	skip		需要预先创建并填充 DataTable；由手写组39覆盖		
+DT_CELL_GETS	func	skip		需要预先创建并填充 DataTable；由手写组39覆盖		
+DT_CELL_ISNULL	func	skip		需要预先创建并填充 DataTable；由手写组39覆盖		
+DT_CELL_SET	func	skip		需要预先创建并填充 DataTable；由手写组39覆盖		
+DT_CLEAR	func	skip		需要预先创建 DataTable；由手写组39覆盖		
+DT_COLUMN_ADD	func	skip		需要预先创建 DataTable；由手写组39覆盖		
+DT_COLUMN_EXIST	func	skip		需要预先创建 DataTable；由手写组39覆盖		
+DT_COLUMN_LENGTH	func	skip		需要预先创建 DataTable；由手写组39覆盖		
+DT_COLUMN_NAMES	func	skip		需要预先创建 DataTable；由手写组39覆盖		
+DT_COLUMN_REMOVE	func	skip		需要预先创建 DataTable；由手写组39覆盖		
+DT_CREATE	func	skip		会建立进程级 DataTable 状态；由手写组39覆盖		
+DT_EXIST	func	skip		依赖进程级 DataTable 状态；由手写组39覆盖		
+DT_FROMXML	func	skip		需要有效架构与数据XML；由手写组39覆盖		
+DT_NOCASE	func	skip		需要预先创建 DataTable；由手写组39覆盖		
+DT_RELEASE	func	skip		会释放进程级 DataTable 状态；由手写组39覆盖		
+DT_ROW_ADD	func	skip		需要预先创建 DataTable；由手写组39覆盖		
+DT_ROW_LENGTH	func	skip		需要预先创建 DataTable；由手写组39覆盖		
+DT_ROW_REMOVE	func	skip		需要预先创建 DataTable；由手写组39覆盖		
+DT_ROW_SET	func	skip		需要预先创建 DataTable；由手写组39覆盖		
+DT_SELECT	func	skip		需要预先创建 DataTable；由手写组39覆盖		
+DT_TOXML	func	skip		需要预先创建 DataTable；由手写组39覆盖		
+ENCODETOUNI	cmd	call	ENCODETOUNI あA			
+ENUMFILES	func	call	CVTMP = ENUMFILES("a", "a", 1, 1)			
+ENUMFUNCBEGINSWITH	func	call	CVTMP = ENUMFUNCBEGINSWITH("a", 1)			
+ENUMFUNCENDSWITH	func	call	CVTMP = ENUMFUNCENDSWITH("a", 1)			
+ENUMFUNCWITH	func	call	CVTMP = ENUMFUNCWITH("a", 1)			
+ENUMMACROBEGINSWITH	func	call	CVTMP = ENUMMACROBEGINSWITH("a", 1)			
+ENUMMACROENDSWITH	func	call	CVTMP = ENUMMACROENDSWITH("a", 1)			
+ENUMMACROWITH	func	call	CVTMP = ENUMMACROWITH("a", 1)			
+ENUMVARBEGINSWITH	func	call	CVTMP = ENUMVARBEGINSWITH("a", 1)			
+ENUMVARENDSWITH	func	call	CVTMP = ENUMVARENDSWITH("a", 1)			
+ENUMVARWITH	func	call	CVTMP = ENUMVARWITH("a", 1)			
+ERDNAME	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
 ESCAPE	func	call	CVTMP_S '= ESCAPE("a.b(c)")	functions/ESCAPE.md#语义		str:a\.b\(c\)
-EXISTCSV	func	call	CVTMP = EXISTCSV(0)		
-EXISTFILE	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-EXISTMETH	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-EXISTVAR	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
+EXISTCSV	func	call	CVTMP = EXISTCSV(0)			
+EXISTFILE	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+EXISTMETH	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+EXISTVAR	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
 EXPONENT	func	call	CVTMP = EXPONENT(5)	functions/EXPONENT.md#用法		int:148
-FINDCHARA	func	call	ADDCHARA 0\nCVTMP = FINDCHARA(NO, 0)		
+FINDCHARA	func	call	ADDCHARA 0\nCVTMP = FINDCHARA(NO, 0)			
 FINDELEMENT	func	call	FLAG:0 = 5\nFLAG:1 = 7\nCVTMP = FINDELEMENT(FLAG, 7, 0, 2)	functions/FINDELEMENT.md#语义		int:1
-FINDLASTCHARA	func	call	ADDCHARA 0\nCVTMP = FINDLASTCHARA(NO, 0)		
+FINDLASTCHARA	func	call	ADDCHARA 0\nCVTMP = FINDLASTCHARA(NO, 0)			
 FINDLASTELEMENT	func	call	FLAG:0 = 5\nFLAG:1 = 7\nCVTMP = FINDLASTELEMENT(FLAG, 5, 0, 2)	functions/FINDLASTELEMENT.md#语义		int:0
-FIND_CHARADATA	func	call	CVTMP = FIND_CHARADATA()		
-FIND_VARDATA	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-FLOWINPUTS	func	call	CVTMP = FLOWINPUTS(1, "a")		
-GCLEAR	func	call	CVTMP = GCREATE(0, 16, 16)\nCVTMP = GCLEAR(0, 0xFF000000)		
-GCREATE	func	call	CVTMP = GDISPOSE(0)\nCVTMP = GCREATE(0, 200, 100)		
-GCREATED	func	call	CVTMP = GCREATE(0, 16, 16)\nCVTMP = GCREATED(0)		
-GCREATEFROMFILE	func	call	CVTMP = GCREATEFROMFILE(9, "offset_atlas.png")		
-GDISPOSE	func	call	CVTMP = GCREATE(0, 16, 16)\nCVTMP = GDISPOSE(0)		
-GDRAWG	func	call	CVTMP = GCREATE(0, 16, 16)\nCVTMP = GCREATE(1, 16, 16)\nCVTMP = GDRAWG(0, 1, 0, 0, 16, 16, 0, 0, 16, 16)		
-GDRAWGWITHMASK	func	call	CVTMP = GCREATE(0, 16, 16)\nCVTMP = GCREATE(1, 16, 16)\nCVTMP = GCREATE(2, 16, 16)\nCVTMP = GDRAWGWITHMASK(0, 1, 2, 0, 0)		
-GDRAWSPRITE	func	call	CVTMP = GCREATE(0, 16, 16)\nCVTMP = GDRAWSPRITE(0, "off_part", 0, 0)		
-GETBGCOLOR	func	call	CVTMP = GETBGCOLOR()		
+FIND_CHARADATA	func	call	CVTMP = FIND_CHARADATA()			
+FIND_VARDATA	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+FLOWINPUTS	func	call	CVTMP = FLOWINPUTS(1, "a")			
+GCLEAR	func	call	CVTMP = GCREATE(0, 16, 16)\nCVTMP = GCLEAR(0, 0xFF000000)			
+GCREATE	func	call	CVTMP = GDISPOSE(0)\nCVTMP = GCREATE(0, 200, 100)			
+GCREATED	func	call	CVTMP = GCREATE(0, 16, 16)\nCVTMP = GCREATED(0)			
+GCREATEFROMFILE	func	call	CVTMP = GCREATEFROMFILE(9, "offset_atlas.png")			
+GDISPOSE	func	call	CVTMP = GCREATE(0, 16, 16)\nCVTMP = GDISPOSE(0)			
+GDRAWG	func	call	CVTMP = GCREATE(0, 16, 16)\nCVTMP = GCREATE(1, 16, 16)\nCVTMP = GDRAWG(0, 1, 0, 0, 16, 16, 0, 0, 16, 16)			
+GDRAWGWITHMASK	func	call	CVTMP = GCREATE(0, 16, 16)\nCVTMP = GCREATE(1, 16, 16)\nCVTMP = GCREATE(2, 16, 16)\nCVTMP = GDRAWGWITHMASK(0, 1, 2, 0, 0)			
+GDRAWSPRITE	func	call	CVTMP = GCREATE(0, 16, 16)\nCVTMP = GDRAWSPRITE(0, "off_part", 0, 0)			
+GETBGCOLOR	func	call	CVTMP = GETBGCOLOR()			
 GETBIT	func	call	CVTMP = GETBIT(10, 1)	functions/GETBIT.md#语义		int:1
-GETCHARA	func	call	ADDCHARA 0\nCVTMP = GETCHARA(0)		
-GETCOLOR	func	call	CVTMP = GETCOLOR()		
-GETCONFIG	func	call	CVTMP = GETCONFIG("フォントサイズ")		
-GETCONFIGS	func	call	CVTMP_S '= GETCONFIGS("フォント名")
-GETDEFBGCOLOR	func	call	CVTMP = GETDEFBGCOLOR()		
-GETDEFCOLOR	func	call	CVTMP = GETDEFCOLOR()		
-GETEXPLV	func	call	EXPLV:1 = 100\nEXPLV:2 = 200\nCVTMP = GETEXPLV(150, 2)		
-GETFOCUSCOLOR	func	call	CVTMP = GETFOCUSCOLOR()		
-GETFONT	func	call	CVTMP_S '= GETFONT()
-GETKEY	func	call	CVTMP = GETKEY(65)		
-GETKEYTRIGGERED	func	call	CVTMP = GETKEYTRIGGERED(65)		
-GETLINESTR	func	call	CVTMP_S '= GETLINESTR("─")
-GETMETH	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-GETMETHS	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-GETMILLISECOND	func	call	CVTMP = GETMILLISECOND()		
+GETCHARA	func	call	ADDCHARA 0\nCVTMP = GETCHARA(0)			
+GETCOLOR	func	call	CVTMP = GETCOLOR()			
+GETCONFIG	func	call	CVTMP = GETCONFIG("フォントサイズ")			
+GETCONFIGS	func	call	CVTMP_S '= GETCONFIGS("フォント名")			
+GETDEFBGCOLOR	func	call	CVTMP = GETDEFBGCOLOR()			
+GETDEFCOLOR	func	call	CVTMP = GETDEFCOLOR()			
+GETEXPLV	func	call	EXPLV:1 = 100\nEXPLV:2 = 200\nCVTMP = GETEXPLV(150, 2)			
+GETFOCUSCOLOR	func	call	CVTMP = GETFOCUSCOLOR()			
+GETFONT	func	call	CVTMP_S '= GETFONT()			
+GETKEY	func	call	CVTMP = GETKEY(65)			
+GETKEYTRIGGERED	func	call	CVTMP = GETKEYTRIGGERED(65)			
+GETLINESTR	func	call	CVTMP_S '= GETLINESTR("─")			
+GETMETH	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+GETMETHS	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+GETMILLISECOND	func	call	CVTMP = GETMILLISECOND()			
 GETNUM	func	call	CVTMP = GETNUM(ABL, "技巧")	functions/GETNUM.md#语义		int:2
-GETNUMB	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-GETPALAMLV	func	call	PALAMLV:1 = 1000\nPALAMLV:2 = 2000\nCVTMP = GETPALAMLV(1500, 2)		
-GETSECOND	func	call	CVTMP = GETSECOND()		
-GETSPCHARA	func	call	CVTMP = GETSPCHARA(1)		
-GETSTYLE	func	call	CVTMP = GETSTYLE()		
-GETTIME	cmd	call	GETTIME
-GETTIMES	func	call	CVTMP_S '= GETTIMES()
-GETVAR	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-GETVARS	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-GFILLRECTANGLE	func	call	CVTMP = GCREATE(400, 64, 64)\nCVTMP = GSETBRUSH(400, 4278190335)\nCVTMP = GFILLRECTANGLE(400, 0, 0, 8, 8)		
-GGETBRUSH	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-GGETCOLOR	func	call	CVTMP = GCREATE(401, 4, 4)\nCVTMP = GSETCOLOR(401, 4294901760, 0, 0)\nCVTMP = GGETCOLOR(401, 0, 0)		
-GGETFONTSTYLE	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-GHEIGHT	func	call	CVTMP = GCREATE(402, 300, 200)\nCVTMP = GHEIGHT(402)		
-GLOAD	func	call	CVTMP = GLOAD(1, 1)		
-GROTATE	func	skip		C# 参考注册与实现已注释停用；替代为 GDRAWGWITHROTATE
+GETNUMB	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+GETPALAMLV	func	call	PALAMLV:1 = 1000\nPALAMLV:2 = 2000\nCVTMP = GETPALAMLV(1500, 2)			
+GETSECOND	func	call	CVTMP = GETSECOND()			
+GETSPCHARA	func	call	CVTMP = GETSPCHARA(1)			
+GETSTYLE	func	call	CVTMP = GETSTYLE()			
+GETTIME	cmd	call	GETTIME			
+GETTIMES	func	call	CVTMP_S '= GETTIMES()			
+GETVAR	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+GETVARS	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+GFILLRECTANGLE	func	call	CVTMP = GCREATE(400, 64, 64)\nCVTMP = GSETBRUSH(400, 4278190335)\nCVTMP = GFILLRECTANGLE(400, 0, 0, 8, 8)			
+GGETBRUSH	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+GGETCOLOR	func	call	CVTMP = GCREATE(401, 4, 4)\nCVTMP = GSETCOLOR(401, 4294901760, 0, 0)\nCVTMP = GGETCOLOR(401, 0, 0)			
+GGETFONTSTYLE	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+GHEIGHT	func	call	CVTMP = GCREATE(402, 300, 200)\nCVTMP = GHEIGHT(402)			
+GLOAD	func	call	CVTMP = GLOAD(1, 1)			
+GROTATE	func	skip		C# 参考注册与实现已注释停用；替代为 GDRAWGWITHROTATE		
 GROUPMATCH	func	call	CVTMP = GROUPMATCH(2, 1, 2, 3)	functions/GROUPMATCH.md#语义		int:1
-GSAVE	func	call	CVTMP = GSAVE(1, 1)		
-GSETBRUSH	func	call	CVTMP = GCREATE(403, 64, 64)\nCVTMP = GSETBRUSH(403, 4278190335)		
-GSETCOLOR	func	call	CVTMP = GCREATE(404, 8, 8)\nCVTMP = GSETCOLOR(404, 4294901760, 0, 0)		
-GSETFONT	func	call	CVTMP = GCREATE(405, 64, 64)\nCVTMP = GSETFONT(405, "MS Gothic", 12)		
-GSETPEN	func	call	CVTMP = GCREATE(406, 64, 64)\nCVTMP = GSETPEN(406, 4294901760, 2)
-GWIDTH	func	call	CVTMP = GCREATE(407, 300, 200)\nCVTMP = GWIDTH(407)		
-HOTKEY_STATE	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-HOTKEY_STATE_INIT	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
+GSAVE	func	call	CVTMP = GSAVE(1, 1)			
+GSETBRUSH	func	call	CVTMP = GCREATE(403, 64, 64)\nCVTMP = GSETBRUSH(403, 4278190335)			
+GSETCOLOR	func	call	CVTMP = GCREATE(404, 8, 8)\nCVTMP = GSETCOLOR(404, 4294901760, 0, 0)			
+GSETFONT	func	call	CVTMP = GCREATE(405, 64, 64)\nCVTMP = GSETFONT(405, "MS Gothic", 12)			
+GSETPEN	func	call	CVTMP = GCREATE(406, 64, 64)\nCVTMP = GSETPEN(406, 4294901760, 2)			
+GWIDTH	func	call	CVTMP = GCREATE(407, 300, 200)\nCVTMP = GWIDTH(407)			
+HOTKEY_STATE	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+HOTKEY_STATE_INIT	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
 HTML_ESCAPE	func	call	CVTMP_S '= HTML_ESCAPE("<a&b>")	functions/HTML_ESCAPE.md#语义		str:&lt;a&amp;b&gt;
-HTML_GETPRINTEDSTR	func	call	PRINTL 冒烟：HTML_GETPRINTEDSTR 取已显示行\nCVTMP_S '= HTML_GETPRINTEDSTR(0)
-HTML_POPPRINTINGSTR	func	call	PRINTS "AB"\nCVTMP_S '= HTML_POPPRINTINGSTR()
-HTML_STRINGLEN	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-HTML_STRINGLINES	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-HTML_SUBSTRING	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
+HTML_GETPRINTEDSTR	func	call	PRINTL 冒烟：HTML_GETPRINTEDSTR 取已显示行\nCVTMP_S '= HTML_GETPRINTEDSTR(0)			
+HTML_POPPRINTINGSTR	func	call	PRINTS "AB"\nCVTMP_S '= HTML_POPPRINTINGSTR()			
+HTML_STRINGLEN	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+HTML_STRINGLINES	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+HTML_SUBSTRING	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
 HTML_TOPLAINTEXT	func	call	CVTMP_S '= HTML_TOPLAINTEXT("<b>纯文本</b>")	functions/HTML_TOPLAINTEXT.md#语义		str:纯文本
 INRANGE	func	call	CVTMP = INRANGE(5, 1, 10)	functions/INRANGE.md#用法		int:1
 INRANGEARRAY	func	call	FLAG:0 = 10\nFLAG:1 = 15\nFLAG:2 = 20\nCVTMP = INRANGEARRAY(FLAG, 10, 20, 0, 3)	functions/INRANGEARRAY.md#语义		int:2
 INRANGECARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 50\nCVTMP = INRANGECARRAY(CFLAG:0, 0, 100, 0, 1)	functions/INRANGECARRAY.md#语义		int:1
-ISACTIVE	func	call	CVTMP = ISACTIVE()		
-ISDEFINED	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
+ISACTIVE	func	call	CVTMP = ISACTIVE()			
+ISDEFINED	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
 ISNUMERIC	func	call	CVTMP = ISNUMERIC("123")	functions/ISNUMERIC.md#语义		int:1
-ISSKIP	func	call	CVTMP = ISSKIP()		
+ISSKIP	func	call	CVTMP = ISSKIP()			
 LIMIT	func	call	CVTMP = LIMIT(15, 0, 10)	functions/LIMIT.md#语义		int:10
-LINEISEMPTY	func	call	CVTMP = LINEISEMPTY()		
-LOADTEXT	func	call	CVTMP_S '= LOADTEXT(1)
+LINEISEMPTY	func	call	CVTMP = LINEISEMPTY()			
+LOADTEXT	func	call	CVTMP_S '= LOADTEXT(1)			
 LOG	func	call	CVTMP = LOG(10)	functions/LOG.md#用法		int:2
-LOG10	func	call	CVTMP = LOG10(100)		
-MAP_CLEAR	func	call	CVTMP = MAP_CREATE("smoke_clear")\nCVTMP = MAP_SET("smoke_clear", "a", "1")\nCVTMP = MAP_CLEAR("smoke_clear")	文档「用法」：清空全部键值对但保留 map 本身（成功 1；map 不存在 -1）	
-MAP_CREATE	func	call	CVTMP = MAP_CREATE("smoke_create")	文档「用法」：新建字符串关联数组，成功 1；同名已存在返回 0 且不清空原内容（全族的前置）	
-MAP_EXIST	func	call	CVTMP = MAP_CREATE("smoke_exist")\nCVTMP = MAP_EXIST("smoke_exist")	文档「用法」：先建再判存在 → 1（不存在 0；判「键」是否存在要用 MAP_HAS）	
-MAP_FROMXML	func	call	CVTMP = MAP_CREATE("smoke_fromxml")\nCVTMP = MAP_FROMXML("smoke_fromxml", "<map><p><k>y</k><v>2</v></p></map>")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_FROMXML 的 XML 必须是 <map><p><k>键</k><v>值</v></p></map> 形式，成功 1 / map 不存在 0（不是 -1）	
-MAP_GET	func	call	CVTMP = MAP_CREATE("smoke_get")\nCVTMP = MAP_SET("smoke_get", "药水", "50")\nCVTMP_S '= MAP_GET("smoke_get", "药水")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_GET 返回 str ⇒ 用 CVTMP_S（键或 map 不存在都返回空串，需区分请用 MAP_HAS）
-MAP_GETKEYS	func	call	CVTMP = MAP_CREATE("smoke_keys")\nCVTMP = MAP_SET("smoke_keys", "药水", "50")\nCVTMP_S '= MAP_GETKEYS("smoke_keys")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；形式 1（只给名称）返回逗号拼接的键串（str ⇒ CVTMP_S，不写 RESULTS/RESULT）
-MAP_HAS	func	call	CVTMP = MAP_CREATE("smoke_has")\nCVTMP = MAP_SET("smoke_has", "药水", "50")\nCVTMP = MAP_HAS("smoke_has", "药水")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_HAS 判键：含 1 / 不含 0 / map 不存在 -1	
-MAP_RELEASE	func	call	CVTMP = MAP_CREATE("smoke_release")\nCVTMP = MAP_RELEASE("smoke_release")	文档「用法」：整体删除 map（连同键值），返回值恒 1（不检查存在性）	
-MAP_REMOVE	func	call	CVTMP = MAP_CREATE("smoke_remove")\nCVTMP = MAP_SET("smoke_remove", "药水", "50")\nCVTMP = MAP_REMOVE("smoke_remove", "药水")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_REMOVE 删键：map 存在返回 1（键不存在也是 1），map 不存在 -1	
-MAP_SET	func	call	CVTMP = MAP_CREATE("smoke_set")\nCVTMP = MAP_SET("smoke_set", "Alice", "100")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；键不存在则新建、存在则覆盖，成功 1（map 不存在 -1，不会自动建）	
-MAP_SIZE	func	call	CVTMP = MAP_CREATE("smoke_size")\nCVTMP = MAP_SET("smoke_size", "Alice", "100")\nCVTMP = MAP_SIZE("smoke_size")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_SIZE 返回键值对个数（空 map 0 / map 不存在 -1）	
-MAP_TOXML	func	call	CVTMP = MAP_CREATE("smoke_toxml")\nCVTMP = MAP_SET("smoke_toxml", "药水", "50")\nCVTMP_S '= MAP_TOXML("smoke_toxml")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_TOXML 返回 str ⇒ 用 CVTMP_S（格式 <map><p><k>键</k><v>值</v></p></map>，键值不做 XML 转义）
+LOG10	func	call	CVTMP = LOG10(100)			
+MAP_CLEAR	func	call	CVTMP = MAP_CREATE("smoke_clear")\nCVTMP = MAP_SET("smoke_clear", "a", "1")\nCVTMP = MAP_CLEAR("smoke_clear")	文档「用法」：清空全部键值对但保留 map 本身（成功 1；map 不存在 -1）		
+MAP_CREATE	func	call	CVTMP = MAP_CREATE("smoke_create")	文档「用法」：新建字符串关联数组，成功 1；同名已存在返回 0 且不清空原内容（全族的前置）		
+MAP_EXIST	func	call	CVTMP = MAP_CREATE("smoke_exist")\nCVTMP = MAP_EXIST("smoke_exist")	文档「用法」：先建再判存在 → 1（不存在 0；判「键」是否存在要用 MAP_HAS）		
+MAP_FROMXML	func	call	CVTMP = MAP_CREATE("smoke_fromxml")\nCVTMP = MAP_FROMXML("smoke_fromxml", "<map><p><k>y</k><v>2</v></p></map>")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_FROMXML 的 XML 必须是 <map><p><k>键</k><v>值</v></p></map> 形式，成功 1 / map 不存在 0（不是 -1）		
+MAP_GET	func	call	CVTMP = MAP_CREATE("smoke_get")\nCVTMP = MAP_SET("smoke_get", "药水", "50")\nCVTMP_S '= MAP_GET("smoke_get", "药水")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_GET 返回 str ⇒ 用 CVTMP_S（键或 map 不存在都返回空串，需区分请用 MAP_HAS）		
+MAP_GETKEYS	func	call	CVTMP = MAP_CREATE("smoke_keys")\nCVTMP = MAP_SET("smoke_keys", "药水", "50")\nCVTMP_S '= MAP_GETKEYS("smoke_keys")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；形式 1（只给名称）返回逗号拼接的键串（str ⇒ CVTMP_S，不写 RESULTS/RESULT）		
+MAP_HAS	func	call	CVTMP = MAP_CREATE("smoke_has")\nCVTMP = MAP_SET("smoke_has", "药水", "50")\nCVTMP = MAP_HAS("smoke_has", "药水")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_HAS 判键：含 1 / 不含 0 / map 不存在 -1		
+MAP_RELEASE	func	call	CVTMP = MAP_CREATE("smoke_release")\nCVTMP = MAP_RELEASE("smoke_release")	文档「用法」：整体删除 map（连同键值），返回值恒 1（不检查存在性）		
+MAP_REMOVE	func	call	CVTMP = MAP_CREATE("smoke_remove")\nCVTMP = MAP_SET("smoke_remove", "药水", "50")\nCVTMP = MAP_REMOVE("smoke_remove", "药水")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_REMOVE 删键：map 存在返回 1（键不存在也是 1），map 不存在 -1		
+MAP_SET	func	call	CVTMP = MAP_CREATE("smoke_set")\nCVTMP = MAP_SET("smoke_set", "Alice", "100")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；键不存在则新建、存在则覆盖，成功 1（map 不存在 -1，不会自动建）		
+MAP_SIZE	func	call	CVTMP = MAP_CREATE("smoke_size")\nCVTMP = MAP_SET("smoke_size", "Alice", "100")\nCVTMP = MAP_SIZE("smoke_size")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_SIZE 返回键值对个数（空 map 0 / map 不存在 -1）		
+MAP_TOXML	func	call	CVTMP = MAP_CREATE("smoke_toxml")\nCVTMP = MAP_SET("smoke_toxml", "药水", "50")\nCVTMP_S '= MAP_TOXML("smoke_toxml")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_TOXML 返回 str ⇒ 用 CVTMP_S（格式 <map><p><k>键</k><v>值</v></p></map>，键值不做 XML 转义）		
 MATCH	func	call	FLAG:0 = 7\nFLAG:1 = 7\nCVTMP = MATCH(FLAG, 7, 0, 2)	functions/MATCH.md#语义		int:2
 MAX	func	call	CVTMP = MAX(3, 1, 4, 1, 5)			int:5
 MAXARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 9\nFLAG:2 = 5\nCVTMP = MAXARRAY(FLAG, 0, 3)	functions/MAXARRAY.md#语义		int:9
 MAXCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 9\nCVTMP = MAXCARRAY(CFLAG:0, 0, 1)	functions/MAXCARRAY.md#语义		int:9
-MESSKIP	func	call	CVTMP = MESSKIP()		
+MESSKIP	func	call	CVTMP = MESSKIP()			
 MIN	func	call	CVTMP = MIN(3, 1, 4, 1, 5)			int:1
 MINARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 9\nFLAG:2 = 5\nCVTMP = MINARRAY(FLAG, 0, 3)	functions/MINARRAY.md#语义		int:3
 MINCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 9\nCFLAG:1 = 3\nCVTMP = MINCARRAY(CFLAG, 0, 1)	functions/MINCARRAY.md#语义		int:9
 MONEYSTR	func	call	CVTMP_S '= MONEYSTR(10000)	functions/MONEYSTR.md#语义：金钱单位受运行时配置影响		
-MOUSEB	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-MOUSESKIP	func	call	CVTMP = MOUSESKIP()		
-MOUSEX	func	call	CVTMP = MOUSEX()		
-MOUSEY	func	call	CVTMP = MOUSEY()		
-MOVETEXTBOX	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
+MOUSEB	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+MOUSESKIP	func	call	CVTMP = MOUSESKIP()			
+MOUSEX	func	call	CVTMP = MOUSEX()			
+MOUSEY	func	call	CVTMP = MOUSEY()			
+MOVETEXTBOX	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
 NOSAMES	func	call	CVTMP = NOSAMES(1, 2, 3)	functions/NOSAMES.md#语义		int:1
-POWER	cmd	call	POWER CVTMP, 2, 10
-PRINTCLENGTH	func	call	CVTMP = PRINTCLENGTH()		
-PRINTCPERLINE	cmd	call	PRINTCPERLINE CVTMP
-RAND	func	call	CVTMP = RAND(1, 100)		
-REGEXPMATCH	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
+POWER	cmd	call	POWER CVTMP, 2, 10			
+PRINTCLENGTH	func	call	CVTMP = PRINTCLENGTH()			
+PRINTCPERLINE	cmd	call	PRINTCPERLINE CVTMP			
+RAND	func	call	CVTMP = RAND(1, 100)			
+REGEXPMATCH	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
 REPLACE	func	call	CVTMP_S '= REPLACE("Hello", "o", "0")	functions/REPLACE.md#用法		str:Hell0
-RESUMETEXTBOX	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-SAVENOS	cmd	call	SAVENOS CVTMP
-SAVETEXT	func	call	CVTMP = SAVETEXT("a", 1, 1, 1)		
-SETANIMETIMER	func	call	CVTMP = SETANIMETIMER(33)		
-SETVAR	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
+RESUMETEXTBOX	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+SAVENOS	cmd	call	SAVENOS CVTMP			
+SAVETEXT	func	call	CVTMP = SAVETEXT("a", 1, 1, 1)			
+SETANIMETIMER	func	call	CVTMP = SETANIMETIMER(33)			
+SETVAR	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
 SIGN	func	call	CVTMP = SIGN(-5)	functions/SIGN.md#用法		int:-1
-SPRITEANIMEADDFRAME	func	call	CVTMP = GCREATE(410, 8, 8)\nCVTMP = SPRITEANIMECREATE("SMK_ANIM_F", 8, 8)\nCVTMP = SPRITEANIMEADDFRAME("SMK_ANIM_F", 410, 0, 0, 8, 8, 0, 0, 250)		
-SPRITEANIMECREATE	func	call	CVTMP = SPRITEANIMECREATE("SMK_ANIM_C", 8, 8)		
-SPRITECREATE	func	call	CVTMP = GCREATE(411, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_C", 411)		
-SPRITECREATED	func	call	CVTMP = GCREATE(412, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_D", 412)\nCVTMP = SPRITECREATED("SMK_SPR_D")		
-SPRITEDISPOSE	func	call	CVTMP = GCREATE(413, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_E", 413)\nCVTMP = SPRITEDISPOSE("SMK_SPR_E")		
-SPRITEGETCOLOR	func	call	CVTMP = GCREATE(414, 4, 4)\nCVTMP = SPRITECREATE("SMK_SPR_F", 414)\nCVTMP = SPRITEGETCOLOR("SMK_SPR_F", 0, 0)		
-SPRITEHEIGHT	func	call	CVTMP = GCREATE(415, 12, 6)\nCVTMP = SPRITECREATE("SMK_SPR_G", 415)\nCVTMP = SPRITEHEIGHT("SMK_SPR_G")		
-SPRITEMOVE	func	call	CVTMP = GCREATE(416, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_H", 416)\nCVTMP = SPRITEMOVE("SMK_SPR_H", 10, -5)		
-SPRITEPOSX	func	call	CVTMP = GCREATE(417, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_I", 417)\nCVTMP = SPRITEPOSX("SMK_SPR_I")		
-SPRITEPOSY	func	call	CVTMP = GCREATE(418, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_J", 418)\nCVTMP = SPRITEPOSY("SMK_SPR_J")		
-SPRITESETPOS	func	call	CVTMP = GCREATE(419, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_K", 419)\nCVTMP = SPRITESETPOS("SMK_SPR_K", 100, 50)		
-SPRITEWIDTH	func	call	CVTMP = GCREATE(420, 12, 6)\nCVTMP = SPRITECREATE("SMK_SPR_L", 420)\nCVTMP = SPRITEWIDTH("SMK_SPR_L")		
+SPRITEANIMEADDFRAME	func	call	CVTMP = GCREATE(410, 8, 8)\nCVTMP = SPRITEANIMECREATE("SMK_ANIM_F", 8, 8)\nCVTMP = SPRITEANIMEADDFRAME("SMK_ANIM_F", 410, 0, 0, 8, 8, 0, 0, 250)			
+SPRITEANIMECREATE	func	call	CVTMP = SPRITEANIMECREATE("SMK_ANIM_C", 8, 8)			
+SPRITECREATE	func	call	CVTMP = GCREATE(411, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_C", 411)			
+SPRITECREATED	func	call	CVTMP = GCREATE(412, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_D", 412)\nCVTMP = SPRITECREATED("SMK_SPR_D")			
+SPRITEDISPOSE	func	call	CVTMP = GCREATE(413, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_E", 413)\nCVTMP = SPRITEDISPOSE("SMK_SPR_E")			
+SPRITEGETCOLOR	func	call	CVTMP = GCREATE(414, 4, 4)\nCVTMP = SPRITECREATE("SMK_SPR_F", 414)\nCVTMP = SPRITEGETCOLOR("SMK_SPR_F", 0, 0)			
+SPRITEHEIGHT	func	call	CVTMP = GCREATE(415, 12, 6)\nCVTMP = SPRITECREATE("SMK_SPR_G", 415)\nCVTMP = SPRITEHEIGHT("SMK_SPR_G")			
+SPRITEMOVE	func	call	CVTMP = GCREATE(416, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_H", 416)\nCVTMP = SPRITEMOVE("SMK_SPR_H", 10, -5)			
+SPRITEPOSX	func	call	CVTMP = GCREATE(417, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_I", 417)\nCVTMP = SPRITEPOSX("SMK_SPR_I")			
+SPRITEPOSY	func	call	CVTMP = GCREATE(418, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_J", 418)\nCVTMP = SPRITEPOSY("SMK_SPR_J")			
+SPRITESETPOS	func	call	CVTMP = GCREATE(419, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_K", 419)\nCVTMP = SPRITESETPOS("SMK_SPR_K", 100, 50)			
+SPRITEWIDTH	func	call	CVTMP = GCREATE(420, 12, 6)\nCVTMP = SPRITECREATE("SMK_SPR_L", 420)\nCVTMP = SPRITEWIDTH("SMK_SPR_L")			
 SQRT	func	call	CVTMP = SQRT(16)	functions/SQRT.md#用法		int:4
 STRCOUNT	func	call	CVTMP = STRCOUNT("banana", "a")	functions/STRCOUNT.md#用法		int:3
 STRFIND	func	call	CVTMP = STRFIND("abcabc", "abc", 1)	functions/STRFIND.md#用法		int:3
 STRFINDU	func	call	CVTMP = STRFINDU("あいう", "い")	functions/STRFINDU.md#用法		int:1
-STRFORM	func	call	CVTMP_S '= STRFORM("{1 + 2}")
+STRFORM	func	call	CVTMP_S '= STRFORM("{1 + 2}")			
 STRJOIN	func	call	STR:0 '= "a"\nSTR:1 '= "b"\nSTR:2 '= "c"\nCVTMP_S '= STRJOIN(STR, "-", 0, 3)	functions/STRJOIN.md#语义		str:a-b-c
 STRLENS	func	call	CVTMP = STRLENS("AB漢字")	functions/STRLENS.md#用法		int:6
-STRLENSU	func	call	CVTMP = STRLENSU("AB漢字")		
+STRLENSU	func	call	CVTMP = STRLENSU("AB漢字")			
 SUBSTRING	func	call	CVTMP_S '= SUBSTRING("ABCDEF", 1, 3)	functions/SUBSTRING.md#语义		str:BCD
 SUBSTRINGU	func	call	CVTMP_S '= SUBSTRINGU("ABCDEF", 2, 2)	functions/SUBSTRINGU.md#用法		str:CD
 SUMARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 5\nFLAG:2 = 7\nCVTMP = SUMARRAY(FLAG, 0, 3)	functions/SUMARRAY.md#语义		int:15
 SUMCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 3\nCVTMP = SUMCARRAY(CFLAG:0, 0, 1)	functions/SUMCARRAY.md#语义		int:3
-TOFULL	func	skip		依赖 Config.Language 区域设置；跨区域环境的宽字符映射不可固定断言
-TOHALF	func	skip		依赖 Config.Language 区域设置；跨区域环境的窄字符映射不可固定断言
+TOFULL	func	skip		依赖 Config.Language 区域设置；跨区域环境的宽字符映射不可固定断言		
+TOHALF	func	skip		依赖 Config.Language 区域设置；跨区域环境的窄字符映射不可固定断言		
 TOINT	func	call	CVTMP = TOINT("42")	functions/TOINT.md#用法		int:42
 TOLOWER	func	call	CVTMP_S '= TOLOWER("AbC")	functions/TOLOWER.md#用法		str:abc
 TOSTR	func	call	CVTMP_S '= TOSTR(123, "D5")	functions/TOSTR.md#用法		str:00123
 TOUPPER	func	call	CVTMP_S '= TOUPPER("aBc")	functions/TOUPPER.md#用法		str:ABC
 UNICODE	func	call	CVTMP_S '= UNICODE(0x2661)	functions/UNICODE.md#语义		str:♡
-UNICODEBYTE	func	call	CVTMP = UNICODEBYTE("A")		
-VARSETEX	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-VARSIZE	cmd	call	VARSIZE FLAG
-XML_ADDATTRIBUTE	func	call	CVTMP = XML_DOCUMENT(95, "<root><a>x</a></root>")\nCVTMP = XML_ADDATTRIBUTE(95, "//a", "id", "5")	文档「用法」：给 //a 追加属性 id（第 4 参数属性值可省），添加方式省略=追加到元素属性表末尾；返回匹配数 1	
-XML_ADDATTRIBUTE_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_addattr", "<root><a>x</a></root>")\nCVTMP = XML_ADDATTRIBUTE_BYNAME("smoke_addattr", "//a", "id", "5")	_BYNAME 变体：文档名 + xpath + 属性名（值可省），参数表 3~6 个	
-XML_ADDNODE	func	call	CVTMP = XML_DOCUMENT(94, "<root><a>1</a></root>")\nCVTMP = XML_ADDNODE(94, "//a", "<b>new</b>")	文档「用法」：第 3 参数须单根元素；添加方式省略=追加为选中元素的最后一个子节点；返回匹配数 1	
-XML_ADDNODE_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_addnode", "<root><a/></root>")\nCVTMP = XML_ADDNODE_BYNAME("smoke_addnode", "//a", "<b>1</b>")	_BYNAME 变体：第 1 参数是文档表名字（字符串），结果留在表中，用 XML_TOSTR 取回	
-XML_DOCUMENT	func	call	CVTMP = XML_DOCUMENT(90, "<root><a>x</a></root>")	文档「用法」：解析 XML 文本并以 ID 90（整数/字符串等价）存入文档表，成功返回 1；其余 XML_* 条目均以它作前置	
-XML_EXIST	func	call	CVTMP = XML_DOCUMENT(91, "<root/>")\nCVTMP = XML_EXIST(91)	文档「用法」：先建 91 号文档再查存在性 → 1（ID 不存在返回 0，是全族唯一的 0 而非 -1）	
-XML_GET	func	call	CVTMP = XML_DOCUMENT(92, "<root><a>aaa</a><a>bbb</a></root>")\nCVTMP = XML_GET(92, "//a", 1, 1)	文档「用法」：整数第 1 参数=文档表 ID；第 3 参数非 0 → 节点内容写 RESULTS，第 4 参数 1=InnerText；返回匹配数 2	
-XML_GET_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_get", "<chara><name>Alice</name><lv>3</lv></chara>")\nCVTMP = XML_GET_BYNAME("smoke_get", "//lv", 1, 1)	_BYNAME 变体与 XML_GET 同一实现，唯一差别是字符串第 1 参数被当作「文档表的名字」而非 XML 文本（文档「语义」）	
-XML_RELEASE	func	call	CVTMP = XML_DOCUMENT(100, "<root><a>x</a></root>")\nCVTMP = XML_RELEASE(100)	文档「用法」：删除文档表中 100 号文档（成功 1；该 ID 不存在返回 0——与 MAP_RELEASE 恒 1 不同）	
-XML_REMOVEATTRIBUTE	func	call	CVTMP = XML_DOCUMENT(97, "<root><a>x</a></root>")\nCVTMP = XML_ADDATTRIBUTE(97, "//a", "id", "5")\nCVTMP = XML_REMOVEATTRIBUTE(97, "//a/@id")	文档「用法」：XPath 必须选中属性节点；前置用同族 XML_ADDATTRIBUTE 造出属性（避免在 XML 文本里写转义引号）	
-XML_REMOVEATTRIBUTE_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_rmattr", "<root><a>x</a></root>")\nCVTMP = XML_ADDATTRIBUTE_BYNAME("smoke_rmattr", "//a", "id", "5")\nCVTMP = XML_REMOVEATTRIBUTE_BYNAME("smoke_rmattr", "//a/@id")	_BYNAME 变体：属性节点删除；单匹配删除返回 1，选中元素则返回 0	
-XML_REMOVENODE	func	call	CVTMP = XML_DOCUMENT(96, "<root><a>1</a><b>2</b></root>")\nCVTMP = XML_REMOVENODE(96, "//b")	文档「用法」：单匹配直接删（根节点删不掉返回 0）；多匹配需第 3 参数非 0 才删	
-XML_REMOVENODE_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_rmnode", "<root><keep/><drop/></root>")\nCVTMP = XML_REMOVENODE_BYNAME("smoke_rmnode", "//drop")	_BYNAME 变体：参数表 2~3 个，第 1 参数只能是文档名字符串（不是 XML 文本、不是整数 ID）	
-XML_REPLACE	func	call	CVTMP = XML_DOCUMENT(98, "<old><a>1</a></old>")\nCVTMP = XML_REPLACE(98, "<new><b>2</b></new>")	文档「用法」形式 1（2 个参数）=整篇替换：第 1 参数须为整数文档 ID，成功返回 1（不是匹配数）	
-XML_REPLACE_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_replace", "<root><a>1</a></root>")\nCVTMP = XML_REPLACE_BYNAME("smoke_replace", "//a", "<a>NEW</a>")	_BYNAME 变体只有形式 2（3~4 参数）：按 XPath 选节点替换，根节点不能替换（返回 0）	
-XML_SET	func	call	CVTMP = XML_DOCUMENT(93, "<root><a>old</a></root>")\nCVTMP = XML_SET(93, "//a", "new", 0, 1)	文档「用法」：单匹配恒写入（不理会第 4 参数），第 5 参数 1=设 InnerText；返回匹配数 1	
-XML_SET_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_set", "<root><name>old</name></root>")\nCVTMP = XML_SET_BYNAME("smoke_set", "//name", "Alice", 0, 1)	_BYNAME 变体：第 1 参数只能是文档名字符串，且不回写变量（改写留在文档表），参数表 3~5 个	
-XML_TOSTR	func	call	CVTMP = XML_DOCUMENT(99, "<root><a>x</a></root>")\nCVTMP_S '= XML_TOSTR(99)	文档「用法」：取回文档的 OuterXml；返回 str ⇒ 用 CVTMP_S（文档不存在返回空串）
-ADDCHARA	cmd	call	ADDCHARA 0		
-ADDCOPYCHARA	cmd	call	ADDCHARA 0\nADDCOPYCHARA 0		
-ADDDEFCHARA	cmd	skip		文档明示只能在 @SYSTEM_TITLE 函数中使用，在其他位置调用会抛 CodeEE；冒烟组不在 @SYSTEM_TITLE 上下文（组 14 已在受控流程中调用它）	
-ADDSPCHARA	cmd	skip		调用前提是兼容性选项「SPキャラを使用する / 使用 SP 角色」为 ON；该选项自 Emuera 1.816 起默认关闭、example 的 _default.config 未开启，按文档调用会抛 CodeEE（与已判 skip 的 GETSPCHARA 同因）	
-ADDVOIDCHARA	cmd	call	ADDVOIDCHARA		
-ALIGNMENT	cmd	call	ALIGNMENT RIGHT\nALIGNMENT LEFT		
-ARRAYCOPY	cmd	call	ARRAYCOPY "A", "B"		
-ARRAYREMOVE	cmd	call	ARRAYREMOVE FLAG, 5, 3		
-ARRAYSHIFT	cmd	call	ARRAYSHIFT FLAG, 1, 0		
-ARRAYSORT	cmd	call	ARRAYSORT FLAG		
-ASSERT	cmd	call	ASSERT 1 == 1		
-AWAIT	cmd	call	AWAIT 50	文档「语义/用法」：带 <时间> 参数即等待该毫秒数后继续，不等待输入（参数 0..10000，省略/为 0 才走控制台默认等待行为）；组 11 已按 AWAIT 50 形态自动跑通	无需注入：AWAIT 50 等满 50ms 自动继续；若移植仍把 AWAIT 当「等待键」实现，则备 1 个数值 0
-BAR	cmd	call	BAR 5, 10, 20		
-BARL	cmd	call	BARL 5, 10, 20		
-BEGIN	cmd	skip		流程控制：按关键字切换系统状态并立即终止当前函数（相当于 RETURN 0），会改变全局流程；由组 12/29 单跑覆盖	
-BINPUT	cmd	call	PRINTBUTTON "[0] 冒烟：BINPUT 确认", 0\nPRINTBUTTON "[1] 冒烟：BINPUT 取消", 1\nBINPUT 0	文档「用法」：先 PRINTBUTTON 把候选值按钮化，再 BINPUT（只接受已按钮化的值）；本行给默认值 0，画面无按钮时按 v31fix 不等待直接取默认	1 个数值：0（须命中画面已按钮化的 0/1 → RESULT=0；该命令会强制换行刷新后再扫按钮。移植若仍按 15_MOUSE.ERB 的「输入族桩」处理则不消费此值）
-BINPUTS	cmd	call	PRINTBUTTON "[A] 冒烟：BINPUTS 甲", "A"\nPRINTBUTTON "[B] 冒烟：BINPUTS 乙", "B"\nBINPUTS "A"	文档「用法」：字符串按钮版，第 1 参数为 FORM 字符串默认值（本行 "A"）；无按钮时不等待直接取默认	1 个字符串：s A（须命中已按钮化的字符串 "A"/"B" → RESULTS="A"；键盘输入也须与按钮值一致，否则被弹回重等）
-BREAK	cmd	skip		循环控制关键字：只能写在 REPEAT/FOR/WHILE/DO 循环体内（编译期校验所在循环），不能单独作为语句；由组 3/28 覆盖	
-BREAKBUTTON	cmd	skip		破坏性：作废画面上全部已绘制按钮（影响同帧后续按钮交互）——单独在隔离组 12c 跑，不进共享冒烟组	
-CALL	cmd	call	CALL ADDTEN, 5		
-CALLEVENT	cmd	call	CALLEVENT EVENTTURNEND		
-CALLF	cmd	call	CALLF GETTEN(4)		
-CALLFORM	cmd	call	CALLFORM ADDTEN_%TOSTR(7)%		
-CALLFORMF	cmd	call	CALLFORMF GETTEN(5)		
-CALLSHARP	cmd	skip		EE 私有插件机制：目标为 C# 托管 DLL（Assembly.LoadFrom），本移植**不可能实现** —— ① qtcpp 跨平台项目（Linux/Windows/macOS/Android），装载本机共享库需平台相关代码（LoadLibrary/dlopen/APK 内 .so），与一份源码多平台冲突；② 托管程序集任何 C/C++ 宿主都无法执行，照原样兼容不可达；③ .NET 侧自标「危险功能」，样例游戏零使用。见 test/data/commands/CALLSHARP.md 备注	
-CALLTRAIN	cmd	skip		流程接管：把 SELECTCOM:1..N 的命令队列交给系统 TRAIN 状态机执行（需 TRAIN.CSV、@EVENTCOM/@CALLTRAINEND 配套），属 GUIDE 禁则的变化全局流程命令（组 17 已做登记级调用）	
-CASE	cmd	skip		SELECTCASE 分支关键字：须嵌在 SELECTCASE～CASEELSE～ENDSELECT 结构内，单独执行会跳到下一锚点；由组 3/28 覆盖	
-CASEELSE	cmd	skip		SELECTCASE 的兜底分支关键字：须嵌在 SELECTCASE～ENDSELECT 结构内；由组 3/28 覆盖	
-CATCH	cmd	skip		TRYC 系失败分支的配对入口：须嵌入 TRYC…CATCH…ENDCATCH 结构（解析期配对检查）；由组 4/5 覆盖	
-CLEARBGIMAGE	cmd	call	CLEARBGIMAGE		
-CLEARBIT	cmd	call	CLEARBIT A, 0, 1		
-CLEARLINE	cmd	skip		破坏性：删除显示缓冲区行——单独在隔离组 16 跑；C# 语义还覆盖负数与超量请求
-CLEARMEMORY	cmd	skip		文档备注明示它实为式中函数（用法是 `{CLEARMEMORY()}`），不能作为独立语句写，而本清单按 EE 命令表把它注册为命令（组 12c 也只按命令名留痕桩）—— 命令形态与文档形态不一致，语义未确证	
-CLEARTEXTBOX	cmd	skip		破坏性：清空输入框（破坏待输入状态）——单独在隔离组 16 跑	
-COLUMNBGCOLOR	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义	
-COLUMNCLEAR	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义	
-COLUMNCOLOR	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义	
-COLUMNCREATE	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义	
-COLUMNDIRECTION	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义	
-COLUMNMOVE	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义	
-COLUMNPRINT	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义	
-COLUMNPRINTL	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义	
-COLUMNPRINTW	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义	
-COLUMNRESIZE	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义	
-COLUMNWAIT	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义	
-CONTINUE	cmd	skip		循环控制关键字：只能写在 REPEAT/FOR/WHILE/DO 循环体内，无对应循环时抛 ExeEE；由组 3/28 覆盖	
-COPYCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nCOPYCHARA 0, 1		
-CUPCHECK	cmd	call	ADDCHARA 0\nCUPCHECK 0		
-CUSTOMDRAWLINE	cmd	skip		默认 CUSTOMDRAWLINE 宽度超出 test_cli 字符平面；由布局单测覆盖
-CVARSET	cmd	call	ADDCHARA 0\nCVARSET CFLAG, 0, 123		
-DATA	cmd	skip		PRINTDATA/STRDATA 语法块的成员行（PARTIAL 指令）：只声明候选文本、本身不被执行，出现在块外会被解析期标记为错误行；由组 23 覆盖	
-DATAFORM	cmd	skip		PRINTDATA/STRDATA 语法块的成员行（FORM 版，PARTIAL 指令）：选中时才做 FORM 展开，单独出现即解析期错误行；由组 23 覆盖	
-DATALIST	cmd	skip		PRINTDATA/STRDATA 内的多行候选组入口（PARTIAL 指令）：必须以 ENDLIST 收尾，不能独立出现；由组 23 覆盖	
-DEBUGCLEAR	cmd	call	DEBUGCLEAR		
-DEBUGPRINT	cmd	call	DEBUGPRINT 冒烟：X=		
-DEBUGPRINTFORM	cmd	call	DEBUGPRINTFORM 冒烟值 = {1 + 1}		
-DEBUGPRINTFORML	cmd	call	DEBUGPRINTFORML 冒烟值 = {1 + 1}		
-DEBUGPRINTL	cmd	call	DEBUGPRINTL 冒烟：调试窗口输出		
-DELALLCHARA	cmd	call	DELALLCHARA\nADDCHARA 0		
-DELCHARA	cmd	call	ADDCHARA 0\nDELCHARA 0		
-DELDATA	cmd	call	SAVEDATA 41, "smoke"\nDELDATA 41		
-DO	cmd	skip		DO～LOOP 循环的起始结构关键字，不能单独执行（会把组内后续行吞进循环体）；由组 3/28 覆盖	
-DOTRAIN	cmd	skip		只能在 @EVENTTRAIN/@SHOW_STATUS/@SHOW_USERCOM/@USERCOM/@EVENTCOMEND 及其中调用的函数内使用，其它系统状态下执行抛 CodeEE（文档「语义」明示）；由组 19 覆盖	
-DRAWLINE	cmd	skip		默认舞台列宽会裁切 DRAWLINE 的末尾列；布局回归另测
-DRAWLINEFORM	cmd	skip		默认 DRAWLINEFORM 宽度超出 test_cli 字符平面；布局回归另测
-DT_COLUMN_OPTIONS	cmd	skip		需要已创建的 DataTable；由手写组39覆盖
-DUMPRAND	cmd	call	DUMPRAND		
-ELSE	cmd	skip		IF～ENDIF 的分支关键字，不能单独作为语句执行（会吞掉后续行）；由组 3/28 覆盖	
-ELSEIF	cmd	skip		IF～ENDIF 的分支关键字，不能单独作为语句执行；由组 3/28 覆盖	
-ENCODETOUNI	cmd	call	ENCODETOUNI あA		
-ENDCATCH	cmd	skip		TRYC～CATCH～ENDCATCH 结构的终点标记，运行期空操作、须嵌入结构；由组 5 覆盖	
-ENDDATA	cmd	skip		PRINTDATA/STRDATA 块的终点标记，只有装载期语义（PARTIAL），不能单独执行；由组 23 覆盖	
-ENDFUNC	cmd	skip		TRYCALLLIST/TRYJUMPLIST/TRYGOTOLIST 块的终点标记，不能单独执行；由组 5 覆盖	
-ENDIF	cmd	skip		IF 块的终点标记，运行期空操作、须与 IF 配对；由组 3/28 覆盖	
-ENDLIST	cmd	skip		DATALIST 块的终点标记，只有装载期语义（PARTIAL），不能单独执行；由组 23 覆盖	
-ENDNOSKIP	cmd	call	NOSKIP\nENDNOSKIP		
-ENDSELECT	cmd	skip		SELECTCASE 块的终点标记，运行期空操作、须嵌入结构；由组 3/28 覆盖	
-EXISTFUNCTION	cmd	call	CVTMP = EXISTFUNCTION("MY_CHECK_FUNC")		
-EXISTSOUND	cmd	call	CVTMP = EXISTSOUND("se01.wav")		
-FLOWINPUT	cmd	call	CVTMP = FLOWINPUT(0, 1, 1)	文档「签名/备注」：EE readme 为命令形态，本仓库实现为式中函数（有括号、恒返回 0），只置 Process.flowinput* 标志、本身不等待输入；标志不复位，故只能排在其它系统流程输入之后（组 35 在菜单 0 流程中恰为最后）	无需注入：调用即返回 0，不消费输入。若移植只登记了命令桩，可退化为 readme 形态 FLOWINPUT 0, 1, 1
-FONTBOLD	cmd	call	FONTBOLD		
-FONTITALIC	cmd	call	FONTITALIC		
-FONTREGULAR	cmd	call	FONTREGULAR		
-FONTSTYLE	cmd	call	FONTSTYLE 1 + 2		
-FOR	cmd	skip		FOR～NEXT 的循环头，须与 NEXT 配对，单独执行会把组内后续行吞进循环体；由组 3/28 覆盖	
-FORCEKANA	cmd	call	FORCEKANA 1		
-FORCEWAIT	cmd	call	FORCEWAIT	文档「语义」：等一次回车，且该等待不可被右键/快进跳过（执行时强制解除跳过 StopMesskip）；只认回车键、无参数——组 11 已用填充值跑通	1 个数值：0（当作一次回车确认）
-FORCE_BEGIN	cmd	skip		破坏流程：绕过 __CAN_BEGIN__ 检查强制切换系统流程且不返回；GUIDE 明列 FORCE_*；由组 18 覆盖	
-FORCE_QUIT	cmd	skip		不等待输入立即结束游戏并退出程序（文档「语义」）；GUIDE 明列 FORCE_*	
-FORCE_QUIT_AND_RESTART	cmd	skip		不等待输入立即结束游戏并重启程序（文档「语义」）；GUIDE 明列 FORCE_*	
-FSTRJOIN	cmd	skip		伪名：Shift-JIS 全角冒号「：」被误切成 F 而得到的名字，任何发行版都无此命令（文档「备注」）；真实命令为式中函数 STRJOIN	
-FTOOLTIP_SETDURATION	cmd	skip		伪名：Shift-JIS 全角冒号「：」被误切成 F 得到的名字，任何发行版都无此命令（文档「备注」）；真实命令为 TOOLTIP_SETDURATION，且工具提示依赖 GUI 控件	
-FUNC	cmd	skip		只能写在 TRYCALLLIST/TRYJUMPLIST/TRYGOTOLIST 与 ENDFUNC 之间作为候选列表项，不能单独执行；由组 5 覆盖	
-GDASHSTYLE	cmd	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-GDRAWGWITHROTATE	cmd	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-GDRAWLINE	cmd	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-GDRAWTEXT	cmd	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-GETDISPLAYLINE	cmd	call	PRINTL 行\nCVTMP_S '= GETDISPLAYLINE(0)
-GETDOINGFUNCTION	cmd	skip
-GETMEMORYUSAGE	cmd	call	CVTMP = GETMEMORYUSAGE()		
-GETTEXTBOX	cmd	call	CVTMP_S '= GETTEXTBOX()
-GETTEXTSIZE	cmd	call	GETTEXTSIZE		
-GETTIME	cmd	call	GETTIME		
-GGETFONT	cmd	skip
-GGETFONTSIZE	cmd	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-GGETPEN	cmd	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-GGETPENWIDTH	cmd	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-GGETTEXTSIZE	cmd	call	GGETTEXTSIZE "USA", "Arial", 150		
-GOTO	cmd	skip		同函数内 $ 标签跳转且不返回：目标标签须存在于本函数，执行后组内后续行不再执行；由组 3/21 覆盖	
-GOTOFORM	cmd	skip		FORM 版标签跳转（运行期求值标签名）且不返回，会中断冒烟组后续条目；由组 3 覆盖	
-HTML_PRINT	cmd	call	HTML_PRINT "<p align='right'><font color='red'>红色右对齐文本</font></p>"		
-HTML_PRINT_ISLAND	cmd	skip		HTML island 高度为 3 像素，test_cli 几何检查不应作为普通文本行；由图形布局测试覆盖
-HTML_PRINT_ISLAND_CLEAR	cmd	call	HTML_PRINT_ISLAND_CLEAR		
-HTML_TAGSPLIT	cmd	call	HTML_TAGSPLIT "<p align='right'>A<! --comment-->B<font color='red'>C</font></p>"		
-IF	cmd	skip		IF～ENDIF 复合语句头，须与 ENDIF 配对，单独执行会把组内后续行吞进分支；由组 3/28 覆盖	
-INITRAND	cmd	call	DUMPRAND\nINITRAND		
-INPUT	cmd	call	INPUT 0	文档「用法」：INPUT 0 —— 带默认值，空输入时采用 0（结果写入 RESULT）	1 个数值：7（输入值 → RESULT；若直接回车/空输入则取默认 0）
-INPUTANY	cmd	call	INPUTANY	文档「语义」：无参数、无默认值；整数输入 → RESULT、字符串输入 → RESULTS，另一者保持原值	1 个数值：7（可解析为整数 → RESULT；改喂 s 甲 则走字符串分支 → RESULTS，二者取一。不喂会一直等）
-INPUTMOUSEKEY	cmd	call	INPUTMOUSEKEY 0	文档「用法」：参数为限制毫秒数，0/负值/省略＝无时限（会一直等）；带时限时超时自动继续；不可被消息快进跳过	1 次鼠标注入：k 1 10 10 1 0（type=1 左键、坐标 10,10；与 run_example.sh 组 15 / 15_MOUSE.ERB 同形。本行参数 0 无时限，缺此注入会挂起）
-INPUTS	cmd	call	INPUTS "冒烟默认名"	文档「用法」：INPUTS 冒烟默认名 —— 第 1 参数为 FORM 字符串默认值，空输入时采用（结果写入 RESULTS）	1 个字符串：s 冒烟名字（→ RESULTS；若直接回车/空输入则取默认「冒烟默认名」）
-INVERTBIT	cmd	call	CVTMP = 0\nINVERTBIT CVTMP, 3		
-JUMP	cmd	skip		跳转到其它函数且不保留返回点（目标中 RETURN 等于本函数 RETURN），组内后续条目不再执行；由组 4 覆盖	
-JUMPFORM	cmd	skip		FORM 版函数跳转且不返回，会中断冒烟组后续条目；由组 4/14 覆盖	
-LCSVISASSI	cmd	call	LCSVISASSI		
-LOADCHARA	cmd	call	ADDCHARA 0\nSAVECHARA "doc_smoke_chara", "smoke"\nLOADCHARA "doc_smoke_chara"		
-LOADDATA	cmd	skip		会清空调用栈并进入游戏加载流程；由独立组40覆盖
-LOADGAME	cmd	skip		破坏流程：呼出标准读档界面（LoadGame_* 状态机）并等待注入的槽位输入；读档成功后从被存流程/事件重走（需示例含 @SHOW_SHOP 等）	
-LOADGLOBAL	cmd	call	SAVEGLOBAL\nLOADGLOBAL		
-LOADVAR	cmd	call	SAVEVAR GLOBAL, 0, "doc_smoke_var"\nLOADVAR "doc_smoke_var"		
-LOOP	cmd	skip		DO～LOOP 的循环判定行，须与 DO 配对（单独出现会按缺配对处理）；由组 3/28 覆盖	
-NEXT	cmd	skip		FOR～NEXT 的循环终点，须与 FOR 配对；由组 3/28 覆盖	
-NOSKIP	cmd	call	NOSKIP\nENDNOSKIP		
-OCLEARLINE	cmd	skip		本仓库无实现：两套中文文档、EE readme/changelog、在线文档均未收录，无权威签名与语义（文档「备注」）；GUIDE 明列；删除已显示行的行为由组 16 覆盖	
-ONEBINPUT	cmd	call	PRINTBUTTON "[0] 冒烟：ONEBINPUT 确认", 0\nPRINTBUTTON "[1] 冒烟：ONEBINPUT 取消", 1\nONEBINPUT 0	文档「语义/备注」：BINPUT 的单字符限定版（OneInput：只取首字符、按下即提交），参数与按钮扫描、默认值回退均同 BINPUT；两套中文文档与 EE readme 均未收录、语义据源码推定 —— 移植若未注册此名需回退 skip	1 个数值：0（单字符即自动提交，须命中已按钮化的 0/1 → RESULT=0；多字符只取首位）
-ONEBINPUTS	cmd	call	PRINTBUTTON "[A] 冒烟：ONEBINPUTS 甲", "A"\nONEBINPUTS "A"	文档「语义/备注」：BINPUTS 的单字符限定版（OneInput，字符串按钮版；只取首字符即提交），参数与按钮扫描同 BINPUTS；语义据源码推定 —— 移植若未注册此名需回退 skip	1 个字符串：s A（只取首字符且自动提交，须命中已按钮化字符串 "A" → RESULTS="A"）
-ONEINPUT	cmd	call	ONEINPUT	文档「用法」：ONEINPUT —— 仅接受一个字符、无需回车即自动进入下一步，结果代入 RESULT:0（粘贴多位只取第一位）	1 个数值：7（单字符自动提交 → RESULT:0）
-ONEINPUTS	cmd	call	ONEINPUTS		1 个字符串：s a（单字符输入即自动提交，结果代入 RESULTS:0）
-OUTPUTLOG	cmd	skip		会写盘：把控制台日志输出到 emuera.log（文档另载函数形式 OUTPUTLOG("文件名")，同样落盘）—— 组 9 覆盖	
-PICKUPCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nPICKUPCHARA 0, 1		
-PLAYBGM	cmd	skip		依赖音频后端：循环播放 sound/ 下音频（example/sound/bgm01.wav 存在，会真实出声）—— 由组 30 覆盖	
-PLAYSOUND	cmd	skip		依赖音频后端：播放 sound/ 下音频（example/sound/se01.wav 存在，会真实出声）—— 由组 30 覆盖	
-POWER	cmd	call	POWER CVTMP, 2, 10		
-PRINT	cmd	call	PRINT 冒烟\nPRINTL
-PRINTBUTTON	cmd	call	PRINTBUTTON "[0] 冒烟按钮", 0\nPRINTL		
-PRINTBUTTONC	cmd	call	PRINTBUTTONC "[0] 冒烟右对齐按钮", 0\nPRINTL		
-PRINTBUTTONLC	cmd	call	PRINTBUTTONLC "[0] 冒烟左对齐按钮", 0\nPRINTL		
-PRINTCD	cmd	call	PRINTCD "冒烟：默认色右对齐"\nPRINTL		
-PRINTCK	cmd	call	PRINTCK "冒烟：右对齐文本"\nPRINTL		
-PRINTCPERLINE	cmd	call	PRINTCPERLINE CVTMP		
-PRINTDATA	cmd	call	PRINTDATA\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA		
-PRINTDATAD	cmd	call	PRINTDATAD\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA		
-PRINTDATADL	cmd	call	PRINTDATADL\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA		
-PRINTDATADW	cmd	call	PRINTDATADW\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA		1 个数值（回车确认，填 0 即可；W＝显示后换行再等一次回车）
-PRINTDATAK	cmd	call	PRINTDATAK\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA		
-PRINTDATAKL	cmd	call	PRINTDATAKL\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA		
-PRINTDATAKW	cmd	call	PRINTDATAKW\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA		1 个数值（回车确认，填 0 即可；W＝显示后换行再等一次回车）
-PRINTDATAL	cmd	call	PRINTDATAL\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA		
-PRINTDATAW	cmd	call	PRINTDATAW\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA		1 个数值（回车确认，填 0 即可；W＝显示后换行再等一次回车）
-PRINTFORMCD	cmd	call	PRINTFORMCD 冒烟：{1 + 2} 默认色右对齐\nPRINTL		
-PRINTFORMCK	cmd	call	PRINTFORMCK 冒烟：{1 + 2} 右对齐\nPRINTL		
-PRINTFORMLCD	cmd	call	PRINTFORMLCD 冒烟：{1 + 2} 默认色左对齐\nPRINTL		
-PRINTFORMLCK	cmd	call	PRINTFORMLCK 冒烟：{1 + 2} 左对齐\nPRINTL		
-PRINTLCD	cmd	call	PRINTLCD "冒烟：默认色左对齐"\nPRINTL		
-PRINTLCK	cmd	call	PRINTLCK "冒烟：左对齐文本"\nPRINTL		
-PRINTPLAIN	cmd	call	PRINTPLAIN [0] 这里的方括号只是普通文字\nPRINTL		
-PRINTPLAINFORM	cmd	call	PRINTPLAINFORM 第{1 + 2}项 [0] 不是按钮\nPRINTL		
-PRINTSINGLE	cmd	call	PRINTSINGLE 冒烟：PRINTSINGLE 单行输出，超出宽度不折行		
-PRINT_ABL	cmd	call	ADDCHARA 0\nPRINT_ABL 0		
-PRINT_EXP	cmd	call	ADDCHARA 0\nPRINT_EXP 0		
-PRINT_IMG	cmd	call	PRINT_IMG "offset_atlas.png"\nPRINTL		
-PRINT_ITEM	cmd	call	PRINT_ITEM
-PRINT_MARK	cmd	call	ADDCHARA 0\nPRINT_MARK 0		
-PRINT_PALAM	cmd	call	ADDCHARA 0\nPRINT_PALAM 0		
-PRINT_RECT	cmd	skip		单参数 PRINT_RECT 当前触发异常 shape 几何检查；由专门 shape 回归验证
-PRINT_SHOPITEM	cmd	call	PRINT_SHOPITEM		
-PRINT_SPACE	cmd	skip		单参数 PRINT_SPACE 当前触发负数/异常几何渲染检查；留待渲染实现修复
-PRINT_TALENT	cmd	call	ADDCHARA 0\nPRINT_TALENT 0		
-PUTFORM	cmd	call	PUTFORM 冒烟：PUTFORM 追加文本 {1 + 2}		
-QUIT	cmd	skip		会结束程序：把控制台置为退出状态，本组后续行不再执行 —— 组 12 覆盖	
-QUIT_AND_RESTART	cmd	skip		会重启程序，且执行时先插入一次回车等待（交互 + 破坏流程）—— 组 12c 覆盖	
-RANDOMIZE	cmd	call	RANDOMIZE GETTIME()		
-REDRAW	cmd	call	REDRAW 0\nREDRAW 1		
-REF	cmd	skip		本仓库无实现（文档「语义」：ver1.815 起禁用，解析期即报「書式が間違っています」，执行体抛 NotImplCodeEE）	
-REFBYNAME	cmd	skip		本仓库无实现（与 REF 同批禁用；文档「语义」：任何写法都在参数解析阶段报「書式が間違っています」）	
-REMOVEBGIMAGE	cmd	call	REMOVEBGIMAGE "bg"		
-REND	cmd	skip		REPEAT～REND 循环的结束关键字，不能单独使用（须与 REPEAT 成对）—— 由组 3/28 覆盖	
-REPEAT	cmd	skip		循环结构头（REPEAT～REND 必须成对，属结构关键字）—— 由组 3/28 覆盖	
-RESETBGCOLOR	cmd	call	RESETBGCOLOR		
-RESETCOLOR	cmd	call	RESETCOLOR		
-RESETDATA	cmd	skip		破坏性：删除全部已登录角色并把通常/局部变量清零（会破坏其它组共享状态）—— 组 8 覆盖	
-RESETGLOBAL	cmd	skip		破坏性：把 GLOBAL 全清零、GLOBALS 清空（其它组依赖的全局状态随之丢失）—— 组 9 覆盖	
-RESET_STAIN	cmd	call	ADDCHARA 0\nRESET_STAIN 0		
-RESTART	cmd	skip		会改变控制流：跳回当前函数第一行（无退出路径时死循环）—— 组 12b 覆盖	
-RETURN	cmd	skip		函数返回指令：会立刻结束当前函数（冒烟组将提前终止）—— 组 4/28 覆盖	
-RETURNF	cmd	skip		#FUNCTION/#FUNCTIONS 专用返回指令，需嵌入被调用函数体执行 —— 组 4/27 覆盖	
-RETURNFORM	cmd	skip		返回指令（FORM 变体），在当前位置结束当前函数 —— 组 4 覆盖	
-REUSELASTLINE	cmd	skip		破坏性：改写上一已显示行（会破坏本组输出）——单独在隔离组 02 跑	
-SAVECHARA	cmd	call	ADDCHARA 0\nSAVECHARA "doc_smoke_chara", "smoke"		
-SAVEDATA	cmd	call	SAVEDATA 41, "smoke"\nCVTMP = CHKDATA(41)\nDELDATA 41		
-SAVEGAME	cmd	skip		破坏流程：呼出标准存档界面（SaveGame_* 状态机）并等待注入的槽位输入；本引擎保存后无法恢复调用脚本（loadPrevState 仅状态码快照）	
-SAVEGLOBAL	cmd	call	SAVEGLOBAL		
-SAVENOS	cmd	call	SAVENOS CVTMP		
-SAVEVAR	cmd	call	SAVEVAR GLOBAL, 0, "doc_smoke_var"		
-SELECTCASE	cmd	skip		多路分支结构头（SELECTCASE～CASE～CASEELSE～ENDSELECT）—— 由组 3/28 覆盖	
-SET	cmd	skip		不是可书写的命令：文档明示 funcDic 无 SET 键，写 SET 会被当普通赋值行、解析左值失败；赋值语义由组 1/28 覆盖	
-SETBGCOLOR	cmd	call	SETBGCOLOR 0, 0, 128\nRESETBGCOLOR		
-SETBGCOLORBYNAME	cmd	call	SETBGCOLORBYNAME "DarkBlue"\nRESETBGCOLOR		
-SETBGIMAGE	cmd	call	SETBGIMAGE off_norect		
-SETBGMVOLUME	cmd	skip		依赖音频后端：设置 BGM 音量（WMP 播放器单例，无返回值）；冒烟无可验证行为 —— example 组17 已覆盖	
-SETBIT	cmd	call	CVTMP = 0\nSETBIT CVTMP, 3		
-SETCOLOR	cmd	call	SETCOLOR 255, 128, 0\nRESETCOLOR		
-SETCOLORBYNAME	cmd	call	SETCOLORBYNAME "Orange"\nRESETCOLOR		
-SETFONT	cmd	call	SETFONT "ＭＳ ゴシック"		
-SETSOUNDVOLUME	cmd	skip		依赖音频后端：一次性设置 10 个音效声道音量（惰性创建 Sound） —— example 组17 已覆盖	
-SETTEXTBOX	cmd	skip		依赖 GUI 文本框控件（GUIDE 明列）：整体替换输入框内容，文档形态为式中函数 SETTEXTBOX("文字")；冒烟无可验证行为	
-SIF	cmd	skip		单行条件结构头（SIF + 下一行语句），不能单独作为语句执行——会吞掉组内后续行；由组 3/28 覆盖	
-SKIPDISP	cmd	call	SKIPDISP 1\nSKIPDISP 0		
-SKIPLOG	cmd	call	SKIPLOG 1\nSKIPLOG 0		
-SORTCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nSORTCHARA NO		
-SPLIT	cmd	call	SPLIT "あい,うえ,,お", ",", LOCALS		
-SPRITEDISPOSEALL	cmd	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试
-STOPBGM	cmd	skip		依赖音频后端：停止 BGM 通道（WMP 单例） —— example 组17 已覆盖	
-STOPCALLTRAIN	cmd	skip		流程控制族（GUIDE 明列，与 CALLTRAIN 成对）：终止 CALLTRAIN 指令队列并回调 @CALLTRAINEND，会打断当前指令流程 —— example 组17 作留痕桩	
-STOPSOUND	cmd	skip		依赖音频后端：停止 10 个音效声道 —— example 组17 已覆盖	
-STRDATA	cmd	call	STRDATA LOCALS\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA		
-STRJOIN1	cmd	skip		伪名：清单提取时「STRJOINの第1引数」被误粘连（EM 系 readme 文本），文档与发行版 exe 中均无此命令；真实功能为式中函数 STRJOIN	
-STRLEN	cmd	call	STRLEN "abc"
-STRLENFORM	cmd	call	STRLENFORM 名字是%CALLNAME:MASTER%\nSTRLENFORMU 名字是%CALLNAME:MASTER%
-STRLENFORMU	cmd	call	STRLENFORMU 名字是{1 + 2}字		
-STRLENU	cmd	call	STRLENU "あいう"
-SWAP	cmd	call	CVTMP = 1\nLOCAL:1 = 2\nSWAP CVTMP, LOCAL:1		
-SWAPCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nSWAPCHARA 0, 1		
-THROW	cmd	skip		会强制抛运行时错误（CodeEE，错误信息取参数文本）并中断当前执行流，冒烟组将提前终止 —— 由组 13 覆盖	
-TIMES	cmd	call	CVTMP = 500\nTIMES CVTMP, 1.25		
-TINPUT	cmd	call	TINPUT 5000, 100		1 个数值（限时 5 秒内输入，如 7；未喂入则超时取默认值 100）
-TINPUTAWAIT	cmd	skip		伪名：EM 系 readme「TINPUTとAWAITの挙動変更」一句被误粘连，无此命令；真实命令是 TINPUT 与 AWAIT 两条	
-TINPUTS	cmd	call	TINPUTS 5000, "无名氏"		1 个字符串：s abc（限时 5 秒内输入；未喂入则超时取默认值“无名氏”）
-TONEINPUT	cmd	call	TONEINPUT 3000, 0		1 个数值（单字符输入即自动提交，如 7；未喂入则 3 秒后超时取默认值 0）
-TONEINPUTS	cmd	call	TONEINPUTS 3000, "z"		1 个字符串：s q（单字符输入即自动提交；未喂入则 3 秒后超时取默认值 z）
-TOOLTIP_CUSTOM	cmd	call	TOOLTIP_CUSTOM 1		
-TOOLTIP_EXTENSION	cmd	skip		伪名：EM 文档站「工具提示功能扩展」的参考页名，不是命令；组内真实命令为 TOOLTIP_CUSTOM/TOOLTIP_SETCOLOR 等	
-TOOLTIP_FORMAT	cmd	call	TOOLTIP_FORMAT 0		
-TOOLTIP_IMG	cmd	call	TOOLTIP_IMG 0		
-TOOLTIP_SETCOLOR	cmd	call	TOOLTIP_SETCOLOR 0, 0		
-TOOLTIP_SETDELAY	cmd	call	TOOLTIP_SETDELAY 0		
-TOOLTIP_SETDURATION	cmd	call	TOOLTIP_SETDURATION 0		
-TOOLTIP_SETFONT	cmd	call	TOOLTIP_SETFONT "Arial"		
-TOOLTIP_SETFONTSIZE	cmd	call	TOOLTIP_SETFONTSIZE 12		
-TRYCALL	cmd	call	TRYCALL NO_SUCH_FUNC_SMOKE		
-TRYCALLF	cmd	call	TRYCALLF NO_SUCH_METHOD_SMOKE		
-TRYCALLFORM	cmd	call	TRYCALLFORM SHOW_DATA_{1 + 2}		
-TRYCALLFORMF	cmd	call	TRYCALLFORMF NO_SUCH_METHOD_{1 + 2}		
-TRYCALLLIST	cmd	call	TRYCALLLIST\nFUNC NO_SUCH_SMOKE_A\nFUNC NO_SUCH_SMOKE_B\nENDFUNC		
-TRYCCALL	cmd	call	TRYCCALL SHOW_DETAIL_SMOKE, 3\nCATCH\nPRINTL 冒烟：函数不存在，进入 CATCH\nENDCATCH		
-TRYCCALLFORM	cmd	call	TRYCCALLFORM KOJO_{1 + 2}_GREETING\nCATCH\nPRINTL 冒烟：展开后的函数名不存在，进入 CATCH\nENDCATCH		
-TRYCGOTO	cmd	call	TRYCGOTO SKIP_PART_SMOKE\nCATCH\nPRINTL 冒烟：标签不存在，进入 CATCH\nENDCATCH		
-TRYCGOTOFORM	cmd	call	TRYCGOTOFORM LABEL_{1 + 2}\nCATCH\nPRINTL 冒烟：展开后的标签不存在，进入 CATCH\nENDCATCH		
-TRYCJUMP	cmd	call	TRYCJUMP NO_SUCH_FUNC_SMOKE, CVTMP\nCATCH\nPRINTL 冒烟：函数不存在，进入 CATCH\nENDCATCH		
-TRYCJUMPFORM	cmd	call	TRYCJUMPFORM KOJO_{1 + 2}_EXTRA\nCATCH\nPRINTL 冒烟：展开后的函数名不存在，进入 CATCH\nENDCATCH		
-TRYGOTO	cmd	call	TRYGOTO NO_SUCH_LABEL_SMOKE		
-TRYGOTOFORM	cmd	call	TRYGOTOFORM NO_SUCH_LABEL_{1 + 2}		
-TRYGOTOLIST	cmd	call	TRYGOTOLIST\nFUNC $NO_SUCH_SMOKE_LABEL\nENDFUNC		
-TRYJUMP	cmd	call	TRYJUMP NO_SUCH_EXTRA_SCENE, CVTMP		
-TRYJUMPFORM	cmd	call	TRYJUMPFORM KOJO_{1 + 2}_EXTRA_SCENE		
-TRYJUMPLIST	cmd	call	TRYJUMPLIST\nFUNC NO_SUCH_SMOKE_A\nENDFUNC		
-TWAIT	cmd	call	TWAIT 3000, 0		2 个数值：先喂 0（实现里限时等待前先做一次无条件 ReadAnyKey 等按键，回车确认）；再喂 0（限时等待，输入接收标志=0，有输入即提前继续）
-UPCHECK	cmd	call	ADDCHARA 0\nTARGET = 0\nPALAM:0:0 = 0\nUP:0 = 30\nDOWN:0 = 10\nUPCHECK		
-UPDATECHECK	cmd	skip		依赖网络/外部资源：WebClient 同步访问 GameBase.csv 的「バージョン情報URL」做版本检查（无 URL 返回 3，有新版会弹对话框）；example 的 GameBase.csv 无该键，无可验证行为 —— example 组17 作留痕桩	
-VARI	cmd	call	VARI SMOKE_V		
-VARS	cmd	call	VARS SMOKE_S		
-VARSET	cmd	call	VARSET FLAG, 0		
-VARSIZE	cmd	call	VARSIZE FLAG		
-WAIT	cmd	call	WAIT		1 个数值（回车确认，填 0 即可）
-WAITANYKEY	cmd	call	WAITANYKEY		1 个数值（任意键，填 0 即可；亦可用 k 1 10 10 1 0 注入鼠标左键点击）
-WEND	cmd	skip		WHILE～WEND 循环的终点标记，不能单独执行（须与 WHILE 成对出现）—— 由组 3/28 覆盖	
-WHILE	cmd	skip		WHILE～WEND 循环头，不能单独执行（会把组内后续行吞进循环体）—— 由组 3/28 覆盖
+UNICODEBYTE	func	call	CVTMP = UNICODEBYTE("A")			
+VARSETEX	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+VARSIZE	cmd	call	VARSIZE FLAG			
+XML_ADDATTRIBUTE	func	call	CVTMP = XML_DOCUMENT(95, "<root><a>x</a></root>")\nCVTMP = XML_ADDATTRIBUTE(95, "//a", "id", "5")	文档「用法」：给 //a 追加属性 id（第 4 参数属性值可省），添加方式省略=追加到元素属性表末尾；返回匹配数 1		
+XML_ADDATTRIBUTE_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_addattr", "<root><a>x</a></root>")\nCVTMP = XML_ADDATTRIBUTE_BYNAME("smoke_addattr", "//a", "id", "5")	_BYNAME 变体：文档名 + xpath + 属性名（值可省），参数表 3~6 个		
+XML_ADDNODE	func	call	CVTMP = XML_DOCUMENT(94, "<root><a>1</a></root>")\nCVTMP = XML_ADDNODE(94, "//a", "<b>new</b>")	文档「用法」：第 3 参数须单根元素；添加方式省略=追加为选中元素的最后一个子节点；返回匹配数 1		
+XML_ADDNODE_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_addnode", "<root><a/></root>")\nCVTMP = XML_ADDNODE_BYNAME("smoke_addnode", "//a", "<b>1</b>")	_BYNAME 变体：第 1 参数是文档表名字（字符串），结果留在表中，用 XML_TOSTR 取回		
+XML_DOCUMENT	func	call	CVTMP = XML_DOCUMENT(90, "<root><a>x</a></root>")	文档「用法」：解析 XML 文本并以 ID 90（整数/字符串等价）存入文档表，成功返回 1；其余 XML_* 条目均以它作前置		
+XML_EXIST	func	call	CVTMP = XML_DOCUMENT(91, "<root/>")\nCVTMP = XML_EXIST(91)	文档「用法」：先建 91 号文档再查存在性 → 1（ID 不存在返回 0，是全族唯一的 0 而非 -1）		
+XML_GET	func	call	CVTMP = XML_DOCUMENT(92, "<root><a>aaa</a><a>bbb</a></root>")\nCVTMP = XML_GET(92, "//a", 1, 1)	文档「用法」：整数第 1 参数=文档表 ID；第 3 参数非 0 → 节点内容写 RESULTS，第 4 参数 1=InnerText；返回匹配数 2		
+XML_GET_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_get", "<chara><name>Alice</name><lv>3</lv></chara>")\nCVTMP = XML_GET_BYNAME("smoke_get", "//lv", 1, 1)	_BYNAME 变体与 XML_GET 同一实现，唯一差别是字符串第 1 参数被当作「文档表的名字」而非 XML 文本（文档「语义」）		
+XML_RELEASE	func	call	CVTMP = XML_DOCUMENT(100, "<root><a>x</a></root>")\nCVTMP = XML_RELEASE(100)	文档「用法」：删除文档表中 100 号文档（成功 1；该 ID 不存在返回 0——与 MAP_RELEASE 恒 1 不同）		
+XML_REMOVEATTRIBUTE	func	call	CVTMP = XML_DOCUMENT(97, "<root><a>x</a></root>")\nCVTMP = XML_ADDATTRIBUTE(97, "//a", "id", "5")\nCVTMP = XML_REMOVEATTRIBUTE(97, "//a/@id")	文档「用法」：XPath 必须选中属性节点；前置用同族 XML_ADDATTRIBUTE 造出属性（避免在 XML 文本里写转义引号）		
+XML_REMOVEATTRIBUTE_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_rmattr", "<root><a>x</a></root>")\nCVTMP = XML_ADDATTRIBUTE_BYNAME("smoke_rmattr", "//a", "id", "5")\nCVTMP = XML_REMOVEATTRIBUTE_BYNAME("smoke_rmattr", "//a/@id")	_BYNAME 变体：属性节点删除；单匹配删除返回 1，选中元素则返回 0		
+XML_REMOVENODE	func	call	CVTMP = XML_DOCUMENT(96, "<root><a>1</a><b>2</b></root>")\nCVTMP = XML_REMOVENODE(96, "//b")	文档「用法」：单匹配直接删（根节点删不掉返回 0）；多匹配需第 3 参数非 0 才删		
+XML_REMOVENODE_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_rmnode", "<root><keep/><drop/></root>")\nCVTMP = XML_REMOVENODE_BYNAME("smoke_rmnode", "//drop")	_BYNAME 变体：参数表 2~3 个，第 1 参数只能是文档名字符串（不是 XML 文本、不是整数 ID）		
+XML_REPLACE	func	call	CVTMP = XML_DOCUMENT(98, "<old><a>1</a></old>")\nCVTMP = XML_REPLACE(98, "<new><b>2</b></new>")	文档「用法」形式 1（2 个参数）=整篇替换：第 1 参数须为整数文档 ID，成功返回 1（不是匹配数）		
+XML_REPLACE_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_replace", "<root><a>1</a></root>")\nCVTMP = XML_REPLACE_BYNAME("smoke_replace", "//a", "<a>NEW</a>")	_BYNAME 变体只有形式 2（3~4 参数）：按 XPath 选节点替换，根节点不能替换（返回 0）		
+XML_SET	func	call	CVTMP = XML_DOCUMENT(93, "<root><a>old</a></root>")\nCVTMP = XML_SET(93, "//a", "new", 0, 1)	文档「用法」：单匹配恒写入（不理会第 4 参数），第 5 参数 1=设 InnerText；返回匹配数 1		
+XML_SET_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_set", "<root><name>old</name></root>")\nCVTMP = XML_SET_BYNAME("smoke_set", "//name", "Alice", 0, 1)	_BYNAME 变体：第 1 参数只能是文档名字符串，且不回写变量（改写留在文档表），参数表 3~5 个		
+XML_TOSTR	func	call	CVTMP = XML_DOCUMENT(99, "<root><a>x</a></root>")\nCVTMP_S '= XML_TOSTR(99)	文档「用法」：取回文档的 OuterXml；返回 str ⇒ 用 CVTMP_S（文档不存在返回空串）		
+ADDCHARA	cmd	call	ADDCHARA 0			
+ADDCOPYCHARA	cmd	call	ADDCHARA 0\nADDCOPYCHARA 0			
+ADDDEFCHARA	cmd	skip		文档明示只能在 @SYSTEM_TITLE 函数中使用，在其他位置调用会抛 CodeEE；冒烟组不在 @SYSTEM_TITLE 上下文（组 14 已在受控流程中调用它）		
+ADDSPCHARA	cmd	skip		调用前提是兼容性选项「SPキャラを使用する / 使用 SP 角色」为 ON；该选项自 Emuera 1.816 起默认关闭、example 的 _default.config 未开启，按文档调用会抛 CodeEE（与已判 skip 的 GETSPCHARA 同因）		
+ADDVOIDCHARA	cmd	call	ADDVOIDCHARA			
+ALIGNMENT	cmd	call	ALIGNMENT RIGHT\nALIGNMENT LEFT			
+ARRAYCOPY	cmd	call	ARRAYCOPY "A", "B"			
+ARRAYREMOVE	cmd	call	ARRAYREMOVE FLAG, 5, 3			
+ARRAYSHIFT	cmd	call	ARRAYSHIFT FLAG, 1, 0			
+ARRAYSORT	cmd	call	ARRAYSORT FLAG			
+ASSERT	cmd	call	ASSERT 1 == 1			
+AWAIT	cmd	call	AWAIT 50	文档「语义/用法」：带 <时间> 参数即等待该毫秒数后继续，不等待输入（参数 0..10000，省略/为 0 才走控制台默认等待行为）；组 11 已按 AWAIT 50 形态自动跑通	无需注入：AWAIT 50 等满 50ms 自动继续；若移植仍把 AWAIT 当「等待键」实现，则备 1 个数值 0	
+BAR	cmd	call	BAR 5, 10, 20			
+BARL	cmd	call	BARL 5, 10, 20			
+BEGIN	cmd	skip		流程控制：按关键字切换系统状态并立即终止当前函数（相当于 RETURN 0），会改变全局流程；由组 12/29 单跑覆盖		
+BINPUT	cmd	call	PRINTBUTTON "[0] 冒烟：BINPUT 确认", 0\nPRINTBUTTON "[1] 冒烟：BINPUT 取消", 1\nBINPUT 0	文档「用法」：先 PRINTBUTTON 把候选值按钮化，再 BINPUT（只接受已按钮化的值）；本行给默认值 0，画面无按钮时按 v31fix 不等待直接取默认	1 个数值：0（须命中画面已按钮化的 0/1 → RESULT=0；该命令会强制换行刷新后再扫按钮。移植若仍按 15_MOUSE.ERB 的「输入族桩」处理则不消费此值）	
+BINPUTS	cmd	call	PRINTBUTTON "[A] 冒烟：BINPUTS 甲", "A"\nPRINTBUTTON "[B] 冒烟：BINPUTS 乙", "B"\nBINPUTS "A"	文档「用法」：字符串按钮版，第 1 参数为 FORM 字符串默认值（本行 "A"）；无按钮时不等待直接取默认	1 个字符串：s A（须命中已按钮化的字符串 "A"/"B" → RESULTS="A"；键盘输入也须与按钮值一致，否则被弹回重等）	
+BREAK	cmd	skip		循环控制关键字：只能写在 REPEAT/FOR/WHILE/DO 循环体内（编译期校验所在循环），不能单独作为语句；由组 3/28 覆盖		
+BREAKBUTTON	cmd	skip		破坏性：作废画面上全部已绘制按钮（影响同帧后续按钮交互）——单独在隔离组 12c 跑，不进共享冒烟组		
+CALL	cmd	call	CALL ADDTEN, 5			
+CALLEVENT	cmd	call	CALLEVENT EVENTTURNEND			
+CALLF	cmd	call	CALLF GETTEN(4)			
+CALLFORM	cmd	call	CALLFORM ADDTEN_%TOSTR(7)%			
+CALLFORMF	cmd	call	CALLFORMF GETTEN(5)			
+CALLSHARP	cmd	skip		EE 私有插件机制：目标为 C# 托管 DLL（Assembly.LoadFrom），本移植**不可能实现** —— ① qtcpp 跨平台项目（Linux/Windows/macOS/Android），装载本机共享库需平台相关代码（LoadLibrary/dlopen/APK 内 .so），与一份源码多平台冲突；② 托管程序集任何 C/C++ 宿主都无法执行，照原样兼容不可达；③ .NET 侧自标「危险功能」，样例游戏零使用。见 test/data/commands/CALLSHARP.md 备注		
+CALLTRAIN	cmd	skip		流程接管：把 SELECTCOM:1..N 的命令队列交给系统 TRAIN 状态机执行（需 TRAIN.CSV、@EVENTCOM/@CALLTRAINEND 配套），属 GUIDE 禁则的变化全局流程命令（组 17 已做登记级调用）		
+CASE	cmd	skip		SELECTCASE 分支关键字：须嵌在 SELECTCASE～CASEELSE～ENDSELECT 结构内，单独执行会跳到下一锚点；由组 3/28 覆盖		
+CASEELSE	cmd	skip		SELECTCASE 的兜底分支关键字：须嵌在 SELECTCASE～ENDSELECT 结构内；由组 3/28 覆盖		
+CATCH	cmd	skip		TRYC 系失败分支的配对入口：须嵌入 TRYC…CATCH…ENDCATCH 结构（解析期配对检查）；由组 4/5 覆盖		
+CLEARBGIMAGE	cmd	call	CLEARBGIMAGE			
+CLEARBIT	cmd	call	CLEARBIT A, 0, 1			
+CLEARLINE	cmd	skip		破坏性：删除显示缓冲区行——单独在隔离组 16 跑；C# 语义还覆盖负数与超量请求		
+CLEARMEMORY	cmd	skip		文档备注明示它实为式中函数（用法是 `{CLEARMEMORY()}`），不能作为独立语句写，而本清单按 EE 命令表把它注册为命令（组 12c 也只按命令名留痕桩）—— 命令形态与文档形态不一致，语义未确证		
+CLEARTEXTBOX	cmd	skip		破坏性：清空输入框（破坏待输入状态）——单独在隔离组 16 跑		
+COLUMNBGCOLOR	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义		
+COLUMNCLEAR	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义		
+COLUMNCOLOR	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义		
+COLUMNCREATE	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义		
+COLUMNDIRECTION	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义		
+COLUMNMOVE	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义		
+COLUMNPRINT	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义		
+COLUMNPRINTL	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义		
+COLUMNPRINTW	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义		
+COLUMNRESIZE	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义		
+COLUMNWAIT	cmd	skip		ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖；组35 的裸写只命中引擎名字容忍桩，无执行语义		
+CONTINUE	cmd	skip		循环控制关键字：只能写在 REPEAT/FOR/WHILE/DO 循环体内，无对应循环时抛 ExeEE；由组 3/28 覆盖		
+COPYCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nCOPYCHARA 0, 1			
+CUPCHECK	cmd	call	ADDCHARA 0\nCUPCHECK 0			
+CUSTOMDRAWLINE	cmd	skip		默认 CUSTOMDRAWLINE 宽度超出 test_cli 字符平面；由布局单测覆盖		
+CVARSET	cmd	call	ADDCHARA 0\nCVARSET CFLAG, 0, 123			
+DATA	cmd	skip		PRINTDATA/STRDATA 语法块的成员行（PARTIAL 指令）：只声明候选文本、本身不被执行，出现在块外会被解析期标记为错误行；由组 23 覆盖		
+DATAFORM	cmd	skip		PRINTDATA/STRDATA 语法块的成员行（FORM 版，PARTIAL 指令）：选中时才做 FORM 展开，单独出现即解析期错误行；由组 23 覆盖		
+DATALIST	cmd	skip		PRINTDATA/STRDATA 内的多行候选组入口（PARTIAL 指令）：必须以 ENDLIST 收尾，不能独立出现；由组 23 覆盖		
+DEBUGCLEAR	cmd	call	DEBUGCLEAR			
+DEBUGPRINT	cmd	call	DEBUGPRINT 冒烟：X=			
+DEBUGPRINTFORM	cmd	call	DEBUGPRINTFORM 冒烟值 = {1 + 1}			
+DEBUGPRINTFORML	cmd	call	DEBUGPRINTFORML 冒烟值 = {1 + 1}			
+DEBUGPRINTL	cmd	call	DEBUGPRINTL 冒烟：调试窗口输出			
+DELALLCHARA	cmd	call	DELALLCHARA\nADDCHARA 0			
+DELCHARA	cmd	call	ADDCHARA 0\nDELCHARA 0			
+DELDATA	cmd	call	SAVEDATA 41, "smoke"\nDELDATA 41			
+DO	cmd	skip		DO～LOOP 循环的起始结构关键字，不能单独执行（会把组内后续行吞进循环体）；由组 3/28 覆盖		
+DOTRAIN	cmd	skip		只能在 @EVENTTRAIN/@SHOW_STATUS/@SHOW_USERCOM/@USERCOM/@EVENTCOMEND 及其中调用的函数内使用，其它系统状态下执行抛 CodeEE（文档「语义」明示）；由组 19 覆盖		
+DRAWLINE	cmd	skip		默认舞台列宽会裁切 DRAWLINE 的末尾列；布局回归另测		
+DRAWLINEFORM	cmd	skip		默认 DRAWLINEFORM 宽度超出 test_cli 字符平面；布局回归另测		
+DT_COLUMN_OPTIONS	cmd	skip		需要已创建的 DataTable；由手写组39覆盖		
+DUMPRAND	cmd	call	DUMPRAND			
+ELSE	cmd	skip		IF～ENDIF 的分支关键字，不能单独作为语句执行（会吞掉后续行）；由组 3/28 覆盖		
+ELSEIF	cmd	skip		IF～ENDIF 的分支关键字，不能单独作为语句执行；由组 3/28 覆盖		
+ENCODETOUNI	cmd	call	ENCODETOUNI あA			
+ENDCATCH	cmd	skip		TRYC～CATCH～ENDCATCH 结构的终点标记，运行期空操作、须嵌入结构；由组 5 覆盖		
+ENDDATA	cmd	skip		PRINTDATA/STRDATA 块的终点标记，只有装载期语义（PARTIAL），不能单独执行；由组 23 覆盖		
+ENDFUNC	cmd	skip		TRYCALLLIST/TRYJUMPLIST/TRYGOTOLIST 块的终点标记，不能单独执行；由组 5 覆盖		
+ENDIF	cmd	skip		IF 块的终点标记，运行期空操作、须与 IF 配对；由组 3/28 覆盖		
+ENDLIST	cmd	skip		DATALIST 块的终点标记，只有装载期语义（PARTIAL），不能单独执行；由组 23 覆盖		
+ENDNOSKIP	cmd	call	NOSKIP\nENDNOSKIP			
+ENDSELECT	cmd	skip		SELECTCASE 块的终点标记，运行期空操作、须嵌入结构；由组 3/28 覆盖		
+EXISTFUNCTION	cmd	call	CVTMP = EXISTFUNCTION("MY_CHECK_FUNC")			
+EXISTSOUND	cmd	call	CVTMP = EXISTSOUND("se01.wav")			
+FLOWINPUT	cmd	call	CVTMP = FLOWINPUT(0, 1, 1)	文档「签名/备注」：EE readme 为命令形态，本仓库实现为式中函数（有括号、恒返回 0），只置 Process.flowinput* 标志、本身不等待输入；标志不复位，故只能排在其它系统流程输入之后（组 35 在菜单 0 流程中恰为最后）	无需注入：调用即返回 0，不消费输入。若移植只登记了命令桩，可退化为 readme 形态 FLOWINPUT 0, 1, 1	
+FONTBOLD	cmd	call	FONTBOLD			
+FONTITALIC	cmd	call	FONTITALIC			
+FONTREGULAR	cmd	call	FONTREGULAR			
+FONTSTYLE	cmd	call	FONTSTYLE 1 + 2			
+FOR	cmd	skip		FOR～NEXT 的循环头，须与 NEXT 配对，单独执行会把组内后续行吞进循环体；由组 3/28 覆盖		
+FORCEKANA	cmd	call	FORCEKANA 1			
+FORCEWAIT	cmd	call	FORCEWAIT	文档「语义」：等一次回车，且该等待不可被右键/快进跳过（执行时强制解除跳过 StopMesskip）；只认回车键、无参数——组 11 已用填充值跑通	1 个数值：0（当作一次回车确认）	
+FORCE_BEGIN	cmd	skip		破坏流程：绕过 __CAN_BEGIN__ 检查强制切换系统流程且不返回；GUIDE 明列 FORCE_*；由组 18 覆盖		
+FORCE_QUIT	cmd	skip		不等待输入立即结束游戏并退出程序（文档「语义」）；GUIDE 明列 FORCE_*		
+FORCE_QUIT_AND_RESTART	cmd	skip		不等待输入立即结束游戏并重启程序（文档「语义」）；GUIDE 明列 FORCE_*		
+FSTRJOIN	cmd	skip		伪名：Shift-JIS 全角冒号「：」被误切成 F 而得到的名字，任何发行版都无此命令（文档「备注」）；真实命令为式中函数 STRJOIN		
+FTOOLTIP_SETDURATION	cmd	skip		伪名：Shift-JIS 全角冒号「：」被误切成 F 得到的名字，任何发行版都无此命令（文档「备注」）；真实命令为 TOOLTIP_SETDURATION，且工具提示依赖 GUI 控件		
+FUNC	cmd	skip		只能写在 TRYCALLLIST/TRYJUMPLIST/TRYGOTOLIST 与 ENDFUNC 之间作为候选列表项，不能单独执行；由组 5 覆盖		
+GDASHSTYLE	cmd	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+GDRAWGWITHROTATE	cmd	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+GDRAWLINE	cmd	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+GDRAWTEXT	cmd	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+GETDISPLAYLINE	cmd	call	PRINTL 行\nCVTMP_S '= GETDISPLAYLINE(0)			
+GETDOINGFUNCTION	cmd	skip				
+GETMEMORYUSAGE	cmd	call	CVTMP = GETMEMORYUSAGE()			
+GETTEXTBOX	cmd	call	CVTMP_S '= GETTEXTBOX()			
+GETTEXTSIZE	cmd	call	GETTEXTSIZE			
+GETTIME	cmd	call	GETTIME			
+GGETFONT	cmd	skip				
+GGETFONTSIZE	cmd	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+GGETPEN	cmd	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+GGETPENWIDTH	cmd	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+GGETTEXTSIZE	cmd	call	GGETTEXTSIZE "USA", "Arial", 150			
+GOTO	cmd	skip		同函数内 $ 标签跳转且不返回：目标标签须存在于本函数，执行后组内后续行不再执行；由组 3/21 覆盖		
+GOTOFORM	cmd	skip		FORM 版标签跳转（运行期求值标签名）且不返回，会中断冒烟组后续条目；由组 3 覆盖		
+HTML_PRINT	cmd	call	HTML_PRINT "<p align='right'><font color='red'>红色右对齐文本</font></p>"			
+HTML_PRINT_ISLAND	cmd	skip		HTML island 高度为 3 像素，test_cli 几何检查不应作为普通文本行；由图形布局测试覆盖		
+HTML_PRINT_ISLAND_CLEAR	cmd	call	HTML_PRINT_ISLAND_CLEAR			
+HTML_TAGSPLIT	cmd	call	HTML_TAGSPLIT "<p align='right'>A<! --comment-->B<font color='red'>C</font></p>"			
+IF	cmd	skip		IF～ENDIF 复合语句头，须与 ENDIF 配对，单独执行会把组内后续行吞进分支；由组 3/28 覆盖		
+INITRAND	cmd	call	DUMPRAND\nINITRAND			
+INPUT	cmd	call	INPUT 0	文档「用法」：INPUT 0 —— 带默认值，空输入时采用 0（结果写入 RESULT）	1 个数值：7（输入值 → RESULT；若直接回车/空输入则取默认 0）	
+INPUTANY	cmd	call	INPUTANY	文档「语义」：无参数、无默认值；整数输入 → RESULT、字符串输入 → RESULTS，另一者保持原值	1 个数值：7（可解析为整数 → RESULT；改喂 s 甲 则走字符串分支 → RESULTS，二者取一。不喂会一直等）	
+INPUTMOUSEKEY	cmd	call	INPUTMOUSEKEY 0	文档「用法」：参数为限制毫秒数，0/负值/省略＝无时限（会一直等）；带时限时超时自动继续；不可被消息快进跳过	1 次鼠标注入：k 1 10 10 1 0（type=1 左键、坐标 10,10；与 run_example.sh 组 15 / 15_MOUSE.ERB 同形。本行参数 0 无时限，缺此注入会挂起）	
+INPUTS	cmd	call	INPUTS "冒烟默认名"	文档「用法」：INPUTS 冒烟默认名 —— 第 1 参数为 FORM 字符串默认值，空输入时采用（结果写入 RESULTS）	1 个字符串：s 冒烟名字（→ RESULTS；若直接回车/空输入则取默认「冒烟默认名」）	
+INVERTBIT	cmd	call	CVTMP = 0\nINVERTBIT CVTMP, 3			
+JUMP	cmd	skip		跳转到其它函数且不保留返回点（目标中 RETURN 等于本函数 RETURN），组内后续条目不再执行；由组 4 覆盖		
+JUMPFORM	cmd	skip		FORM 版函数跳转且不返回，会中断冒烟组后续条目；由组 4/14 覆盖		
+LCSVISASSI	cmd	call	LCSVISASSI			
+LOADCHARA	cmd	call	ADDCHARA 0\nSAVECHARA "doc_smoke_chara", "smoke"\nLOADCHARA "doc_smoke_chara"			
+LOADDATA	cmd	skip		会清空调用栈并进入游戏加载流程；由独立组40覆盖		
+LOADGAME	cmd	skip		破坏流程：呼出标准读档界面（LoadGame_* 状态机）并等待注入的槽位输入；读档成功后从被存流程/事件重走（需示例含 @SHOW_SHOP 等）		
+LOADGLOBAL	cmd	call	SAVEGLOBAL\nLOADGLOBAL			
+LOADVAR	cmd	call	SAVEVAR GLOBAL, 0, "doc_smoke_var"\nLOADVAR "doc_smoke_var"			
+LOOP	cmd	skip		DO～LOOP 的循环判定行，须与 DO 配对（单独出现会按缺配对处理）；由组 3/28 覆盖		
+NEXT	cmd	skip		FOR～NEXT 的循环终点，须与 FOR 配对；由组 3/28 覆盖		
+NOSKIP	cmd	call	NOSKIP\nENDNOSKIP			
+OCLEARLINE	cmd	skip		本仓库无实现：两套中文文档、EE readme/changelog、在线文档均未收录，无权威签名与语义（文档「备注」）；GUIDE 明列；删除已显示行的行为由组 16 覆盖		
+ONEBINPUT	cmd	call	PRINTBUTTON "[0] 冒烟：ONEBINPUT 确认", 0\nPRINTBUTTON "[1] 冒烟：ONEBINPUT 取消", 1\nONEBINPUT 0	文档「语义/备注」：BINPUT 的单字符限定版（OneInput：只取首字符、按下即提交），参数与按钮扫描、默认值回退均同 BINPUT；两套中文文档与 EE readme 均未收录、语义据源码推定 —— 移植若未注册此名需回退 skip	1 个数值：0（单字符即自动提交，须命中已按钮化的 0/1 → RESULT=0；多字符只取首位）	
+ONEBINPUTS	cmd	call	PRINTBUTTON "[A] 冒烟：ONEBINPUTS 甲", "A"\nONEBINPUTS "A"	文档「语义/备注」：BINPUTS 的单字符限定版（OneInput，字符串按钮版；只取首字符即提交），参数与按钮扫描同 BINPUTS；语义据源码推定 —— 移植若未注册此名需回退 skip	1 个字符串：s A（只取首字符且自动提交，须命中已按钮化字符串 "A" → RESULTS="A"）	
+ONEINPUT	cmd	call	ONEINPUT	文档「用法」：ONEINPUT —— 仅接受一个字符、无需回车即自动进入下一步，结果代入 RESULT:0（粘贴多位只取第一位）	1 个数值：7（单字符自动提交 → RESULT:0）	
+ONEINPUTS	cmd	call	ONEINPUTS		1 个字符串：s a（单字符输入即自动提交，结果代入 RESULTS:0）	
+OUTPUTLOG	cmd	skip		会写盘：把控制台日志输出到 emuera.log（文档另载函数形式 OUTPUTLOG("文件名")，同样落盘）—— 组 9 覆盖		
+PICKUPCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nPICKUPCHARA 0, 1			
+PLAYBGM	cmd	skip		依赖音频后端：循环播放 sound/ 下音频（example/sound/bgm01.wav 存在，会真实出声）—— 由组 30 覆盖		
+PLAYSOUND	cmd	skip		依赖音频后端：播放 sound/ 下音频（example/sound/se01.wav 存在，会真实出声）—— 由组 30 覆盖		
+POWER	cmd	call	POWER CVTMP, 2, 10			
+PRINT	cmd	call	PRINT 冒烟\nPRINTL			
+PRINTBUTTON	cmd	call	PRINTBUTTON "[0] 冒烟按钮", 0\nPRINTL			
+PRINTBUTTONC	cmd	call	PRINTBUTTONC "[0] 冒烟右对齐按钮", 0\nPRINTL			
+PRINTBUTTONLC	cmd	call	PRINTBUTTONLC "[0] 冒烟左对齐按钮", 0\nPRINTL			
+PRINTCD	cmd	call	PRINTCD "冒烟：默认色右对齐"\nPRINTL			
+PRINTCK	cmd	call	PRINTCK "冒烟：右对齐文本"\nPRINTL			
+PRINTCPERLINE	cmd	call	PRINTCPERLINE CVTMP			
+PRINTDATA	cmd	call	PRINTDATA\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA			
+PRINTDATAD	cmd	call	PRINTDATAD\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA			
+PRINTDATADL	cmd	call	PRINTDATADL\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA			
+PRINTDATADW	cmd	call	PRINTDATADW\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA		1 个数值（回车确认，填 0 即可；W＝显示后换行再等一次回车）	
+PRINTDATAK	cmd	call	PRINTDATAK\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA			
+PRINTDATAKL	cmd	call	PRINTDATAKL\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA			
+PRINTDATAKW	cmd	call	PRINTDATAKW\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA		1 个数值（回车确认，填 0 即可；W＝显示后换行再等一次回车）	
+PRINTDATAL	cmd	call	PRINTDATAL\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA			
+PRINTDATAW	cmd	call	PRINTDATAW\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA		1 个数值（回车确认，填 0 即可；W＝显示后换行再等一次回车）	
+PRINTFORMCD	cmd	call	PRINTFORMCD 冒烟：{1 + 2} 默认色右对齐\nPRINTL			
+PRINTFORMCK	cmd	call	PRINTFORMCK 冒烟：{1 + 2} 右对齐\nPRINTL			
+PRINTFORMLCD	cmd	call	PRINTFORMLCD 冒烟：{1 + 2} 默认色左对齐\nPRINTL			
+PRINTFORMLCK	cmd	call	PRINTFORMLCK 冒烟：{1 + 2} 左对齐\nPRINTL			
+PRINTLCD	cmd	call	PRINTLCD "冒烟：默认色左对齐"\nPRINTL			
+PRINTLCK	cmd	call	PRINTLCK "冒烟：左对齐文本"\nPRINTL			
+PRINTPLAIN	cmd	call	PRINTPLAIN [0] 这里的方括号只是普通文字\nPRINTL			
+PRINTPLAINFORM	cmd	call	PRINTPLAINFORM 第{1 + 2}项 [0] 不是按钮\nPRINTL			
+PRINTSINGLE	cmd	call	PRINTSINGLE 冒烟：PRINTSINGLE 单行输出，超出宽度不折行			
+PRINT_ABL	cmd	call	ADDCHARA 0\nPRINT_ABL 0			
+PRINT_EXP	cmd	call	ADDCHARA 0\nPRINT_EXP 0			
+PRINT_IMG	cmd	call	PRINT_IMG "offset_atlas.png"\nPRINTL			
+PRINT_ITEM	cmd	call	PRINT_ITEM			
+PRINT_MARK	cmd	call	ADDCHARA 0\nPRINT_MARK 0			
+PRINT_PALAM	cmd	call	ADDCHARA 0\nPRINT_PALAM 0			
+PRINT_RECT	cmd	skip		单参数 PRINT_RECT 当前触发异常 shape 几何检查；由专门 shape 回归验证		
+PRINT_SHOPITEM	cmd	call	PRINT_SHOPITEM			
+PRINT_SPACE	cmd	skip		单参数 PRINT_SPACE 当前触发负数/异常几何渲染检查；留待渲染实现修复		
+PRINT_TALENT	cmd	call	ADDCHARA 0\nPRINT_TALENT 0			
+PUTFORM	cmd	call	PUTFORM 冒烟：PUTFORM 追加文本 {1 + 2}			
+QUIT	cmd	skip		会结束程序：把控制台置为退出状态，本组后续行不再执行 —— 组 12 覆盖		
+QUIT_AND_RESTART	cmd	skip		会重启程序，且执行时先插入一次回车等待（交互 + 破坏流程）—— 组 12c 覆盖		
+RANDOMIZE	cmd	call	RANDOMIZE GETTIME()			
+REDRAW	cmd	call	REDRAW 0\nREDRAW 1			
+REF	cmd	skip		本仓库无实现（文档「语义」：ver1.815 起禁用，解析期即报「書式が間違っています」，执行体抛 NotImplCodeEE）		
+REFBYNAME	cmd	skip		本仓库无实现（与 REF 同批禁用；文档「语义」：任何写法都在参数解析阶段报「書式が間違っています」）		
+REMOVEBGIMAGE	cmd	call	REMOVEBGIMAGE "bg"			
+REND	cmd	skip		REPEAT～REND 循环的结束关键字，不能单独使用（须与 REPEAT 成对）—— 由组 3/28 覆盖		
+REPEAT	cmd	skip		循环结构头（REPEAT～REND 必须成对，属结构关键字）—— 由组 3/28 覆盖		
+RESETBGCOLOR	cmd	call	RESETBGCOLOR			
+RESETCOLOR	cmd	call	RESETCOLOR			
+RESETDATA	cmd	skip		破坏性：删除全部已登录角色并把通常/局部变量清零（会破坏其它组共享状态）—— 组 8 覆盖		
+RESETGLOBAL	cmd	skip		破坏性：把 GLOBAL 全清零、GLOBALS 清空（其它组依赖的全局状态随之丢失）—— 组 9 覆盖		
+RESET_STAIN	cmd	call	ADDCHARA 0\nRESET_STAIN 0			
+RESTART	cmd	skip		会改变控制流：跳回当前函数第一行（无退出路径时死循环）—— 组 12b 覆盖		
+RETURN	cmd	skip		函数返回指令：会立刻结束当前函数（冒烟组将提前终止）—— 组 4/28 覆盖		
+RETURNF	cmd	skip		#FUNCTION/#FUNCTIONS 专用返回指令，需嵌入被调用函数体执行 —— 组 4/27 覆盖		
+RETURNFORM	cmd	skip		返回指令（FORM 变体），在当前位置结束当前函数 —— 组 4 覆盖		
+REUSELASTLINE	cmd	skip		破坏性：改写上一已显示行（会破坏本组输出）——单独在隔离组 02 跑		
+SAVECHARA	cmd	call	ADDCHARA 0\nSAVECHARA "doc_smoke_chara", "smoke"			
+SAVEDATA	cmd	call	SAVEDATA 41, "smoke"\nCVTMP = CHKDATA(41)\nDELDATA 41			
+SAVEGAME	cmd	skip		破坏流程：呼出标准存档界面（SaveGame_* 状态机）并等待注入的槽位输入；本引擎保存后无法恢复调用脚本（loadPrevState 仅状态码快照）		
+SAVEGLOBAL	cmd	call	SAVEGLOBAL			
+SAVENOS	cmd	call	SAVENOS CVTMP			
+SAVEVAR	cmd	call	SAVEVAR GLOBAL, 0, "doc_smoke_var"			
+SELECTCASE	cmd	skip		多路分支结构头（SELECTCASE～CASE～CASEELSE～ENDSELECT）—— 由组 3/28 覆盖		
+SET	cmd	skip		不是可书写的命令：文档明示 funcDic 无 SET 键，写 SET 会被当普通赋值行、解析左值失败；赋值语义由组 1/28 覆盖		
+SETBGCOLOR	cmd	call	SETBGCOLOR 0, 0, 128\nRESETBGCOLOR			
+SETBGCOLORBYNAME	cmd	call	SETBGCOLORBYNAME "DarkBlue"\nRESETBGCOLOR			
+SETBGIMAGE	cmd	call	SETBGIMAGE off_norect			
+SETBGMVOLUME	cmd	skip		依赖音频后端：设置 BGM 音量（WMP 播放器单例，无返回值）；冒烟无可验证行为 —— example 组17 已覆盖		
+SETBIT	cmd	call	CVTMP = 0\nSETBIT CVTMP, 3			
+SETCOLOR	cmd	call	SETCOLOR 255, 128, 0\nRESETCOLOR			
+SETCOLORBYNAME	cmd	call	SETCOLORBYNAME "Orange"\nRESETCOLOR			
+SETFONT	cmd	call	SETFONT "ＭＳ ゴシック"			
+SETSOUNDVOLUME	cmd	skip		依赖音频后端：一次性设置 10 个音效声道音量（惰性创建 Sound） —— example 组17 已覆盖		
+SETTEXTBOX	cmd	skip		依赖 GUI 文本框控件（GUIDE 明列）：整体替换输入框内容，文档形态为式中函数 SETTEXTBOX("文字")；冒烟无可验证行为		
+SIF	cmd	skip		单行条件结构头（SIF + 下一行语句），不能单独作为语句执行——会吞掉组内后续行；由组 3/28 覆盖		
+SKIPDISP	cmd	call	SKIPDISP 1\nSKIPDISP 0			
+SKIPLOG	cmd	call	SKIPLOG 1\nSKIPLOG 0			
+SORTCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nSORTCHARA NO			
+SPLIT	cmd	call	SPLIT "あい,うえ,,お", ",", LOCALS			
+SPRITEDISPOSEALL	cmd	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+STOPBGM	cmd	skip		依赖音频后端：停止 BGM 通道（WMP 单例） —— example 组17 已覆盖		
+STOPCALLTRAIN	cmd	skip		流程控制族（GUIDE 明列，与 CALLTRAIN 成对）：终止 CALLTRAIN 指令队列并回调 @CALLTRAINEND，会打断当前指令流程 —— example 组17 作留痕桩		
+STOPSOUND	cmd	skip		依赖音频后端：停止 10 个音效声道 —— example 组17 已覆盖		
+STRDATA	cmd	call	STRDATA LOCALS\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA			
+STRJOIN1	cmd	skip		伪名：清单提取时「STRJOINの第1引数」被误粘连（EM 系 readme 文本），文档与发行版 exe 中均无此命令；真实功能为式中函数 STRJOIN		
+STRLEN	cmd	call	STRLEN "abc"			
+STRLENFORM	cmd	call	STRLENFORM 名字是%CALLNAME:MASTER%\nSTRLENFORMU 名字是%CALLNAME:MASTER%			
+STRLENFORMU	cmd	call	STRLENFORMU 名字是{1 + 2}字			
+STRLENU	cmd	call	STRLENU "あいう"			
+SWAP	cmd	call	CVTMP = 1\nLOCAL:1 = 2\nSWAP CVTMP, LOCAL:1			
+SWAPCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nSWAPCHARA 0, 1			
+THROW	cmd	skip		会强制抛运行时错误（CodeEE，错误信息取参数文本）并中断当前执行流，冒烟组将提前终止 —— 由组 13 覆盖		
+TIMES	cmd	call	CVTMP = 500\nTIMES CVTMP, 1.25			
+TINPUT	cmd	call	TINPUT 5000, 100		1 个数值（限时 5 秒内输入，如 7；未喂入则超时取默认值 100）	
+TINPUTAWAIT	cmd	skip		伪名：EM 系 readme「TINPUTとAWAITの挙動変更」一句被误粘连，无此命令；真实命令是 TINPUT 与 AWAIT 两条		
+TINPUTS	cmd	call	TINPUTS 5000, "无名氏"		1 个字符串：s abc（限时 5 秒内输入；未喂入则超时取默认值“无名氏”）	
+TONEINPUT	cmd	call	TONEINPUT 3000, 0		1 个数值（单字符输入即自动提交，如 7；未喂入则 3 秒后超时取默认值 0）	
+TONEINPUTS	cmd	call	TONEINPUTS 3000, "z"		1 个字符串：s q（单字符输入即自动提交；未喂入则 3 秒后超时取默认值 z）	
+TOOLTIP_CUSTOM	cmd	call	TOOLTIP_CUSTOM 1			
+TOOLTIP_EXTENSION	cmd	skip		伪名：EM 文档站「工具提示功能扩展」的参考页名，不是命令；组内真实命令为 TOOLTIP_CUSTOM/TOOLTIP_SETCOLOR 等		
+TOOLTIP_FORMAT	cmd	call	TOOLTIP_FORMAT 0			
+TOOLTIP_IMG	cmd	call	TOOLTIP_IMG 0			
+TOOLTIP_SETCOLOR	cmd	call	TOOLTIP_SETCOLOR 0, 0			
+TOOLTIP_SETDELAY	cmd	call	TOOLTIP_SETDELAY 0			
+TOOLTIP_SETDURATION	cmd	call	TOOLTIP_SETDURATION 0			
+TOOLTIP_SETFONT	cmd	call	TOOLTIP_SETFONT "Arial"			
+TOOLTIP_SETFONTSIZE	cmd	call	TOOLTIP_SETFONTSIZE 12			
+TRYCALL	cmd	call	TRYCALL NO_SUCH_FUNC_SMOKE			
+TRYCALLF	cmd	call	TRYCALLF NO_SUCH_METHOD_SMOKE			
+TRYCALLFORM	cmd	call	TRYCALLFORM SHOW_DATA_{1 + 2}			
+TRYCALLFORMF	cmd	call	TRYCALLFORMF NO_SUCH_METHOD_{1 + 2}			
+TRYCALLLIST	cmd	call	TRYCALLLIST\nFUNC NO_SUCH_SMOKE_A\nFUNC NO_SUCH_SMOKE_B\nENDFUNC			
+TRYCCALL	cmd	call	TRYCCALL SHOW_DETAIL_SMOKE, 3\nCATCH\nPRINTL 冒烟：函数不存在，进入 CATCH\nENDCATCH			
+TRYCCALLFORM	cmd	call	TRYCCALLFORM KOJO_{1 + 2}_GREETING\nCATCH\nPRINTL 冒烟：展开后的函数名不存在，进入 CATCH\nENDCATCH			
+TRYCGOTO	cmd	call	TRYCGOTO SKIP_PART_SMOKE\nCATCH\nPRINTL 冒烟：标签不存在，进入 CATCH\nENDCATCH			
+TRYCGOTOFORM	cmd	call	TRYCGOTOFORM LABEL_{1 + 2}\nCATCH\nPRINTL 冒烟：展开后的标签不存在，进入 CATCH\nENDCATCH			
+TRYCJUMP	cmd	call	TRYCJUMP NO_SUCH_FUNC_SMOKE, CVTMP\nCATCH\nPRINTL 冒烟：函数不存在，进入 CATCH\nENDCATCH			
+TRYCJUMPFORM	cmd	call	TRYCJUMPFORM KOJO_{1 + 2}_EXTRA\nCATCH\nPRINTL 冒烟：展开后的函数名不存在，进入 CATCH\nENDCATCH			
+TRYGOTO	cmd	call	TRYGOTO NO_SUCH_LABEL_SMOKE			
+TRYGOTOFORM	cmd	call	TRYGOTOFORM NO_SUCH_LABEL_{1 + 2}			
+TRYGOTOLIST	cmd	call	TRYGOTOLIST\nFUNC $NO_SUCH_SMOKE_LABEL\nENDFUNC			
+TRYJUMP	cmd	call	TRYJUMP NO_SUCH_EXTRA_SCENE, CVTMP			
+TRYJUMPFORM	cmd	call	TRYJUMPFORM KOJO_{1 + 2}_EXTRA_SCENE			
+TRYJUMPLIST	cmd	call	TRYJUMPLIST\nFUNC NO_SUCH_SMOKE_A\nENDFUNC			
+TWAIT	cmd	call	TWAIT 3000, 0		2 个数值：先喂 0（实现里限时等待前先做一次无条件 ReadAnyKey 等按键，回车确认）；再喂 0（限时等待，输入接收标志=0，有输入即提前继续）	
+UPCHECK	cmd	call	ADDCHARA 0\nTARGET = 0\nPALAM:0:0 = 0\nUP:0 = 30\nDOWN:0 = 10\nUPCHECK			
+UPDATECHECK	cmd	skip		依赖网络/外部资源：WebClient 同步访问 GameBase.csv 的「バージョン情報URL」做版本检查（无 URL 返回 3，有新版会弹对话框）；example 的 GameBase.csv 无该键，无可验证行为 —— example 组17 作留痕桩		
+VARI	cmd	call	VARI SMOKE_V			
+VARS	cmd	call	VARS SMOKE_S			
+VARSET	cmd	call	VARSET FLAG, 0			
+VARSIZE	cmd	call	VARSIZE FLAG			
+WAIT	cmd	call	WAIT		1 个数值（回车确认，填 0 即可）	
+WAITANYKEY	cmd	call	WAITANYKEY		1 个数值（任意键，填 0 即可；亦可用 k 1 10 10 1 0 注入鼠标左键点击）	
+WEND	cmd	skip		WHILE～WEND 循环的终点标记，不能单独执行（须与 WHILE 成对出现）—— 由组 3/28 覆盖		
+WHILE	cmd	skip		WHILE～WEND 循环头，不能单独执行（会把组内后续行吞进循环体）—— 由组 3/28 覆盖		
 A1_DIMS_DEFAULT	language	call	CVTMP_S '= SMOKE_S:1:1	变量.md#用户自定义变量/初始值：未写元素初始为空串		str:
 A2_MULTIDIM_WRITE_READ	language	call	SMOKE_S:1:2 '= "A2"\nCVTMP_S '= SMOKE_S:1:2	变量.md#用户自定义变量/私有变量：多维数组		str:A2
 A3_INDEX_INDEPENDENCE	language	call	SMOKE_S:1:1 '= "A3"\nCVTMP_S '= SMOKE_S:1:2	变量.md#用户自定义变量/私有变量：多维数组下标独立		str:A2
@@ -538,8 +538,87 @@ C5_FORM_PERCENT_EXPRESSION	language	call	SMOKE_S:1:1 '= "左"\nSMOKE_S:1:2 '= "�
 D1_FUNCTION_RETURN	language	call	CVTMP = SMOKE_DEFAULTS(5, 2)	预处理与定义.md## #FUNCTION / #FUNCTIONS（表达式内函数）：RETURNF 整数值		int:7
 D2_FUNCTION_DEFAULT_ARGUMENT	language	call	CVTMP = SMOKE_DEFAULTS(5)	运算符.md#自定义表达式内函数：参数默认值		int:12
 D3_FUNCTION_STRING_NESTING	language	call	CVTMP_S '= SMOKE_PICK("通常/笑い")	运算符.md#自定义表达式内函数：#FUNCTIONS 字符串返回与字符串参数		str:通常
-E1_FORM_CONDITIONAL	language	call	CVTMP_S '= @"\@1 ? 通常 # 笑い\@"	表达式.md#FORM 语法：\@ 字符串三元嵌入		str:通常
+E1_FORM_CONDITIONAL	language	call	CVTMP_S '= @"\\@1 ? 通常 # 笑い\\@"	表达式.md#FORM 语法：\@ 字符串三元嵌入		str:通常
 E2_FORM_NESTED_CALL	language	call	SMOKE_S:1:1 '= "CC1"\nCVTMP_S '= @"%SMOKE_S:1:1%_%SMOKE_PICK("通常/笑い")%"	表达式.md#FORM 语法：%表达式% 内嵌 #FUNCTIONS，实参含斜杠		str:CC1_通常
 E3_FORM_CURLY_FUNCTION	language	call	CVTMP_S '= @"值：{SMOKE_DEFAULTS(1)}"	表达式.md#FORM 语法：{数值表达式} 内嵌式中函数		str:值：8
 E4_FORM_VARIABLE	language	call	SMOKE_S:1:1 '= "CC1"\nCVTMP_S '= @"%SMOKE_S:1:1%_目"	表达式.md#FORM 语法：变量字符串插值		str:CC1_目
 E5_FORM_CURLY_LITERAL	language	call	CVTMP_S '= @"括弧：{1 + 2}"	表达式.md#FORM 语法：{数值表达式} 与括号解析		str:括弧：3
+DOC_EXAMPLE_STRLEN_1	cmd	call	STRLEN "abc"	test/data/commands/STRLEN.md 示例 1		int:3
+DOC_EXAMPLE_STRLEN_2	cmd	call	STRLEN "あいう"	test/data/commands/STRLEN.md 示例 2		int:6
+DOC_EXAMPLE_STRLENU_1	cmd	call	STRLENU "あいう"	test/data/commands/STRLENU.md 示例 1		int:3
+DOC_EXAMPLE_STRLENU_2	cmd	call	STRLENU "abc"	test/data/commands/STRLENU.md 示例 2		int:3
+DOC_EXAMPLE_ABS_1	func	call	CVTMP = ABS(-5)	test/data/functions/ABS.md 示例 1		int:5
+DOC_EXAMPLE_ABS_2	func	call	CVTMP = ABS(7)	test/data/functions/ABS.md 示例 2		int:7
+DOC_EXAMPLE_ALLSAMES_2	func	call	CVTMP = ALLSAMES(1, 1, 1)	test/data/functions/ALLSAMES.md 示例 2		int:1
+DOC_EXAMPLE_GETBIT_2	func	call	CVTMP = GETBIT(10, 2)	test/data/functions/GETBIT.md 示例 2		int:0
+DOC_EXAMPLE_HTML_TOPLAINTEXT_1	func	call	S '= HTML_TOPLAINTEXT(HTML_ESCAPE("<b>粗体</b>"))  ; S = "<b>粗体</b>"（转义被还原）\nS '= HTML_TOPLAINTEXT("<p>abc</p>")                ; S = "abc"（标签被删除）	test/data/functions/HTML_TOPLAINTEXT.md 示例 1		
+DOC_EXAMPLE_INRANGE_2	func	call	CVTMP = INRANGE(5, 1, 9)	test/data/functions/INRANGE.md 示例 2		int:1
+DOC_EXAMPLE_LOG_1	func	call	A = LOG(10)    ; A = 2\nA = LOG(1)     ; A = 0\nA = LOG(0)     ; 抛出 CodeEE 错误	test/data/functions/LOG.md 示例 1		
+DOC_EXAMPLE_LOG10_1	func	call	A = LOG10(100)   ; A = 2\nA = LOG10(1000)  ; A = 3\nA = LOG10(-1)    ; 抛出 CodeEE 错误	test/data/functions/LOG10.md 示例 1		
+DOC_EXAMPLE_LOG10_2	func	call	CVTMP = LOG10(1000)	test/data/functions/LOG10.md 示例 2		int:3
+DOC_EXAMPLE_MAX_3	func	call	CVTMP = MAX(-2, 0, 5)	test/data/functions/MAX.md 示例 3		int:5
+DOC_EXAMPLE_MIN_2	func	call	CVTMP = MIN(-2, 0, 5)	test/data/functions/MIN.md 示例 2		int:-2
+DOC_EXAMPLE_POWER_1	func	call	A = POWER(2, 10) ; A = 1024\nA = POWER(3, 4)  ; A = 81	test/data/functions/POWER.md 示例 1		
+DOC_EXAMPLE_REPLACE_1	func	call	STR '= REPLACE("Hello, World", "o", "0") ; "Hell0, W0rld"\nSTR '= REPLACE("abc", @"a.c", "X")  ; "X"（正则匹配）	test/data/functions/REPLACE.md 示例 1		
+DOC_EXAMPLE_SIGN_1	func	call	A = SIGN(-5) ; A = -1\nA = SIGN(0) ; A = 0\nCVTMP = SIGN(123)	test/data/functions/SIGN.md 示例 1		int:1
+DOC_EXAMPLE_SIGN_2	func	call	CVTMP = SIGN(123)	test/data/functions/SIGN.md 示例 2		int:1
+DOC_EXAMPLE_STRCOUNT_1	func	call	;统计 "a" 出现次数（正则匹配，区分大小写）\nN = STRCOUNT("banana", "a")        ;N = 3\n;正则示例：统计连续数字串的个数\nM = STRCOUNT("ab12cd345ef", "[0-9]+")   ;M = 2	test/data/functions/STRCOUNT.md 示例 1		
+DOC_EXAMPLE_STRFIND_1	func	call	A = STRFIND("あいう", "い")        ; A = 2（"あ"占 2 字节）\nB = STRFIND("abcabc", "abc", 1)   ; B = 3（从字节位置 1 起找）\nC = STRFIND("abc", "xyz")         ; C = -1	test/data/functions/STRFIND.md 示例 1		
+DOC_EXAMPLE_STRFINDU_1	func	call	A = STRFINDU("あいう", "い")       ; A = 1（Unicode 计数）\nB = STRFINDU("abcabc", "abc", 1)  ; B = 3\nC = STRFINDU("あいう", "え")       ; C = -1	test/data/functions/STRFINDU.md 示例 1		
+DOC_EXAMPLE_STRLENSU_1	func	call	A = STRLENSU("abc")       ; A = 3\nB = STRLENSU("あいう")     ; B = 3（全角也算 1 个字符）	test/data/functions/STRLENSU.md 示例 1		
+DOC_EXAMPLE_SUBSTRINGU_1	func	call	STR '= SUBSTRINGU("あいうえお", 2, 2)   ; STR = "いう"\nSTR '= SUBSTRINGU("あいう", 1)          ; STR = "いう"（取到末尾）\nSTR '= SUBSTRINGU("あいう", 5)          ; STR = ""（起点越界）	test/data/functions/SUBSTRINGU.md 示例 1		
+DOC_EXAMPLE_TOFULL_1	func	call	STR '= TOFULL("ABC123")     ; STR = "ＡＢＣ１２３"\nSTR '= TOFULL("ｱｲｳ")         ; STR = "アイウ"\nSTR '= TOFULL("漢字!")      ; "漢字"无变化，"!" → "！"	test/data/functions/TOFULL.md 示例 1		
+DOC_EXAMPLE_TOHALF_1	func	call	STR '= TOHALF("ＡＢＣ１２３")   ; STR = "ABC123"\nSTR '= TOHALF("アイウ")          ; STR = "ｱｲｳ"\nSTR '= TOHALF("漢字！")          ; "漢字"无对应半角，保持原样；"！" → "!"	test/data/functions/TOHALF.md 示例 1		
+DOC_EXAMPLE_TOINT_1	func	call	A = TOINT("123")        ; A = 123\nB = TOINT("-45")        ; B = -45（源码支持符号）\nC = TOINT("0x10")       ; C = 16（源码支持十六进制前缀）\nD = TOINT("１２３")     ; D = 0（含全角字符）\nE = TOINT("12ab")       ; E = 0（尾部有非数字）\nF = TOINT("1.5")        ; F = 1（小数部分全为数字时舍去）	test/data/functions/TOINT.md 示例 1		
+DOC_EXAMPLE_TOINT_2	func	call	CVTMP = TOINT("-45")	test/data/functions/TOINT.md 示例 2		int:-45
+DOC_EXAMPLE_文档冒烟示例_1	func	call	CVTMP = ABS(-5)	test/data/functions/文档冒烟示例.md 示例 1		int:5
+DOC_EXAMPLE_文档冒烟示例_2	func	call	CVTMP = ABS(7)	test/data/functions/文档冒烟示例.md 示例 2		int:7
+DOC_EXAMPLE_文档冒烟示例_3	func	call	CVTMP = ALLSAMES(1, 1, 1)	test/data/functions/文档冒烟示例.md 示例 3		int:1
+DOC_EXAMPLE_文档冒烟示例_4	func	call	CVTMP = CBRT(27)	test/data/functions/文档冒烟示例.md 示例 4		int:3
+DOC_EXAMPLE_文档冒烟示例_5	func	call	CVTMP_S '= CONVERT(100, 16)	test/data/functions/文档冒烟示例.md 示例 5		str:64
+DOC_EXAMPLE_文档冒烟示例_6	func	call	CVTMP_S '= CONVERT(100, 2)	test/data/functions/文档冒烟示例.md 示例 6		str:1100100
+DOC_EXAMPLE_文档冒烟示例_7	func	call	CVTMP_S '= ESCAPE("a.b(c)")	test/data/functions/文档冒烟示例.md 示例 7		str:a\.b\(c\)
+DOC_EXAMPLE_文档冒烟示例_8	func	call	CVTMP = EXPONENT(5)	test/data/functions/文档冒烟示例.md 示例 8		int:148
+DOC_EXAMPLE_文档冒烟示例_9	func	call	CVTMP = GETBIT(10, 1)	test/data/functions/文档冒烟示例.md 示例 9		int:1
+DOC_EXAMPLE_文档冒烟示例_10	func	call	CVTMP = GETBIT(10, 2)	test/data/functions/文档冒烟示例.md 示例 10		int:0
+DOC_EXAMPLE_文档冒烟示例_11	func	call	CVTMP = GROUPMATCH(2, 1, 2, 3)	test/data/functions/文档冒烟示例.md 示例 11		int:1
+DOC_EXAMPLE_文档冒烟示例_12	func	call	CVTMP = INRANGE(5, 1, 10)	test/data/functions/文档冒烟示例.md 示例 12		int:1
+DOC_EXAMPLE_文档冒烟示例_13	func	call	CVTMP = INRANGE(0, 1, 10)	test/data/functions/文档冒烟示例.md 示例 13		int:0
+DOC_EXAMPLE_文档冒烟示例_14	func	call	CVTMP = ISNUMERIC("123")	test/data/functions/文档冒烟示例.md 示例 14		int:1
+DOC_EXAMPLE_文档冒烟示例_15	func	call	CVTMP = ISNUMERIC("abc")	test/data/functions/文档冒烟示例.md 示例 15		int:0
+DOC_EXAMPLE_文档冒烟示例_16	func	call	CVTMP = LIMIT(15, 0, 10)	test/data/functions/文档冒烟示例.md 示例 16		int:10
+DOC_EXAMPLE_文档冒烟示例_17	func	call	CVTMP = LIMIT(-1, 0, 10)	test/data/functions/文档冒烟示例.md 示例 17		int:0
+DOC_EXAMPLE_文档冒烟示例_18	func	call	CVTMP = LOG(10)	test/data/functions/文档冒烟示例.md 示例 18		int:2
+DOC_EXAMPLE_文档冒烟示例_19	func	call	CVTMP = LOG10(100)	test/data/functions/文档冒烟示例.md 示例 19		int:2
+DOC_EXAMPLE_文档冒烟示例_20	func	call	CVTMP = MAX(3, 1, 4, 1, 5)	test/data/functions/文档冒烟示例.md 示例 20		int:5
+DOC_EXAMPLE_文档冒烟示例_21	func	call	CVTMP = MIN(3, 1, 4, 1, 5)	test/data/functions/文档冒烟示例.md 示例 21		int:1
+DOC_EXAMPLE_文档冒烟示例_22	func	call	CVTMP = POWER(2, 3)	test/data/functions/文档冒烟示例.md 示例 22		int:8
+DOC_EXAMPLE_文档冒烟示例_23	func	call	CVTMP = SIGN(-5)	test/data/functions/文档冒烟示例.md 示例 23		int:-1
+DOC_EXAMPLE_文档冒烟示例_24	func	call	CVTMP = SIGN(0)	test/data/functions/文档冒烟示例.md 示例 24		int:0
+DOC_EXAMPLE_文档冒烟示例_25	func	call	CVTMP = SIGN(5)	test/data/functions/文档冒烟示例.md 示例 25		int:1
+DOC_EXAMPLE_文档冒烟示例_26	func	call	CVTMP = SQRT(9)	test/data/functions/文档冒烟示例.md 示例 26		int:3
+DOC_EXAMPLE_文档冒烟示例_27	func	call	CVTMP = STRCOUNT("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 27		int:2
+DOC_EXAMPLE_文档冒烟示例_28	func	call	CVTMP = STRFIND("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 28		int:1
+DOC_EXAMPLE_文档冒烟示例_29	func	call	CVTMP = STRFINDU("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 29		int:1
+DOC_EXAMPLE_文档冒烟示例_30	func	call	CVTMP = STRLENS("abc")	test/data/functions/文档冒烟示例.md 示例 30		int:3
+DOC_EXAMPLE_文档冒烟示例_31	func	call	CVTMP = STRLENS("あいう")	test/data/functions/文档冒烟示例.md 示例 31		int:6
+DOC_EXAMPLE_文档冒烟示例_32	func	call	CVTMP = STRLENSU("あいう")	test/data/functions/文档冒烟示例.md 示例 32		int:3
+DOC_EXAMPLE_文档冒烟示例_33	func	call	CVTMP_S '= SUBSTRING("abcdef", 1, 3)	test/data/functions/文档冒烟示例.md 示例 33		str:bcd
+DOC_EXAMPLE_文档冒烟示例_34	func	call	CVTMP_S '= SUBSTRINGU("abcdef", 1, 3)	test/data/functions/文档冒烟示例.md 示例 34		str:bcd
+DOC_EXAMPLE_文档冒烟示例_35	func	call	CVTMP_S '= TOFULL("abc")	test/data/functions/文档冒烟示例.md 示例 35		str:ａｂｃ
+DOC_EXAMPLE_文档冒烟示例_36	func	call	CVTMP_S '= TOHALF("ａｂｃ")	test/data/functions/文档冒烟示例.md 示例 36		str:abc
+DOC_EXAMPLE_文档冒烟示例_37	func	call	CVTMP = TOINT("123")	test/data/functions/文档冒烟示例.md 示例 37		int:123
+DOC_EXAMPLE_文档冒烟示例_38	func	call	CVTMP = TOINT("-45")	test/data/functions/文档冒烟示例.md 示例 38		int:-45
+DOC_EXAMPLE_文档冒烟示例_39	func	call	CVTMP_S '= TOLOWER("ABC")	test/data/functions/文档冒烟示例.md 示例 39		str:abc
+DOC_EXAMPLE_文档冒烟示例_40	func	call	CVTMP_S '= TOSTR(123)	test/data/functions/文档冒烟示例.md 示例 40		str:123
+DOC_EXAMPLE_文档冒烟示例_41	func	call	CVTMP_S '= TOSTR(255, "X")	test/data/functions/文档冒烟示例.md 示例 41		str:FF
+DOC_EXAMPLE_文档冒烟示例_42	func	call	CVTMP_S '= TOUPPER("abc")	test/data/functions/文档冒烟示例.md 示例 42		str:ABC
+DOC_EXAMPLE_文档冒烟示例_43	func	call	CVTMP_S '= UNICODE(65)	test/data/functions/文档冒烟示例.md 示例 43		str:A
+DOC_EXAMPLE_文档冒烟示例_44	func	call	CVTMP = UNICODEBYTE("A")	test/data/functions/文档冒烟示例.md 示例 44		int:65
+DOC_EXAMPLE_文档冒烟示例_45	func	call	CVTMP_S '= HTML_ESCAPE("<a&b>")	test/data/functions/文档冒烟示例.md 示例 45		str:&lt;a&amp;b&gt;
+DOC_EXAMPLE_文档冒烟示例_46	func	call	CVTMP_S '= HTML_TOPLAINTEXT("<b>纯文本</b>")	test/data/functions/文档冒烟示例.md 示例 46		str:纯文本
+DOC_EXAMPLE_文档冒烟示例_47	func	call	CVTMP_S '= CHARATU("abcあいう", 3)	test/data/functions/文档冒烟示例.md 示例 47		str:あ
+DOC_EXAMPLE_文档冒烟示例_48	func	call	CVTMP_S '= BARSTR(50, 100, 10)	test/data/functions/文档冒烟示例.md 示例 48		str:[*****.....]
+DOC_EXAMPLE_文档冒烟示例_49	func	call	CVTMP = NOSAMES(1, 2, 3)	test/data/functions/文档冒烟示例.md 示例 49		int:1
+DOC_EXAMPLE_文档冒烟示例_50	func	call	CVTMP = REGEXPMATCH("abc", "b")	test/data/functions/文档冒烟示例.md 示例 50		int:1
+DOC_EXAMPLE_文档冒烟示例_51	func	call	CVTMP_S '= REPLACE("abcabc", "a", "x")	test/data/functions/文档冒烟示例.md 示例 51		str:xbcxbc

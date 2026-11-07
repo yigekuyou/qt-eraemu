@@ -4,7 +4,7 @@
 # 判定：代码行出现=已执行；doc_smoke.tsv mode=skip=跳过（附原因）；其余=未覆盖。
 
 ## Emuera 原版命令（263 条）
-  doc_smoke asserted/called/skip：0/143/58
+  doc_smoke asserted/called/skip：2/141/58
       · 仅调用 ADDCHARA
       · 仅调用 ADDCOPYCHARA
       · 仅调用 ADDVOIDCHARA
@@ -113,10 +113,8 @@
       · 仅调用 SORTCHARA
       · 仅调用 SPLIT
       · 仅调用 STRDATA
-      · 仅调用 STRLEN
       · 仅调用 STRLENFORM
       · 仅调用 STRLENFORMU
-      · 仅调用 STRLENU
       · 仅调用 SWAP
       · 仅调用 SWAPCHARA
       · 仅调用 TIMES
@@ -438,8 +436,8 @@
       · SKIP TOFULL —— 依赖 Config.Language 区域设置
       · SKIP TOHALF —— 依赖 Config.Language 区域设置
       · SKIP VARSETEX —— C++ 当前未实现或签名校验不完整
-  已有用例执行      ：230
-  跳过（未执行）    ：39
+  已有用例执行      ：231
+  跳过（未执行）    ：38
       · ARRAYMSORTEX —— C#参考未启用，C++也未登记
       · BITMAP_CACHE_ENABLE —— C#参考未启用，C++也未登记
       · CHKGLOBALDATA —— 接口仅供内部快照流程
@@ -474,7 +472,6 @@
       · ISDEFINED —— C++ 当前未实现或签名校验不完整
       · MOUSEB —— C++ 当前未实现或签名校验不完整
       · MOVETEXTBOX —— C++ 当前未实现或签名校验不完整
-      · REGEXPMATCH —— C++ 当前未实现或签名校验不完整
       · RESUMETEXTBOX —— C++ 当前未实现或签名校验不完整
       · SETVAR —— C++ 当前未实现或签名校验不完整
       · SPRITEDISPOSEALL —— C++ 当前未实现或签名校验不完整

@@ -1897,6 +1897,36 @@ NONG += RESULT
 CVTMP_S '= @"括弧：{1 + 2}"
 CALL ASSERT_SEQ(CVTMP_S, "括弧：3", "E5_FORM_CURLY_LITERAL")
 NONG += RESULT
+; DOC_EXAMPLE DOC_EXAMPLE_表达式_5 language call
+; SOURCE test/data/language/表达式.md# test/data/language/表达式.md 示例 5
+CVTMP = ABS(-5)
+CALL ASSERT_EQ(CVTMP, 5, "DOC_EXAMPLE_表达式_5")
+NONG += RESULT
+; DOC_EXAMPLE DOC_EXAMPLE_表达式_6 language call
+; SOURCE test/data/language/表达式.md# test/data/language/表达式.md 示例 6
+CVTMP = MAX(1 + 2 * 3, 6)
+CALL ASSERT_EQ(CVTMP, 7, "DOC_EXAMPLE_表达式_6")
+NONG += RESULT
+; DOC_EXAMPLE DOC_EXAMPLE_表达式解析边界_2 language call
+; SOURCE test/data/language/表达式.md# test/data/language/表达式解析边界.md 示例 2
+CVTMP = ABS(-16)
+CALL ASSERT_EQ(CVTMP, 16, "DOC_EXAMPLE_表达式解析边界_2")
+NONG += RESULT
+; DOC_EXAMPLE DOC_EXAMPLE_表达式解析边界_3 language call
+; SOURCE test/data/language/表达式.md# test/data/language/表达式解析边界.md 示例 3
+CVTMP = LIMIT(-7, 0, 10)
+CALL ASSERT_EQ(CVTMP, 0, "DOC_EXAMPLE_表达式解析边界_3")
+NONG += RESULT
+; DOC_EXAMPLE DOC_EXAMPLE_运算符_4 language call
+; SOURCE test/data/language/表达式.md# test/data/language/运算符.md 示例 4
+CVTMP = MAX(1 + 2 * 3, 6)
+CALL ASSERT_EQ(CVTMP, 7, "DOC_EXAMPLE_运算符_4")
+NONG += RESULT
+; DOC_EXAMPLE DOC_EXAMPLE_运算符_5 language call
+; SOURCE test/data/language/表达式.md# test/data/language/运算符.md 示例 5
+CVTMP = MAX(7 / 2, 0)
+CALL ASSERT_EQ(CVTMP, 3, "DOC_EXAMPLE_运算符_5")
+NONG += RESULT
 
 ;---- 35.3 需注入输入的条目（供 runner 组 script 用） ----
 ;   AWAIT: 无需注入：AWAIT 50 等满 50ms 自动继续；若移植仍把 AWAIT 当「等待键」实现，则备 1 个数值 0

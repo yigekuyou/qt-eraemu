@@ -110,8 +110,8 @@ XmlRemoveNodeMethod（op = Attribute）:
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1091-1144`）。
-- 正常返回：当 `arguments[0].GetOperandType() == typeof(long) || (byName && arguments[0].GetOperandType() == typeof(string)) && !(node.ParentNode != null)` 时 `-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1103`）；当 `nodes.Count > 0 && !(nodes.Count != 1) && !Remove(nodes[0])` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1137`）；`nodes.Count`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1143`）。
-- 边界/异常：条件 `!(arguments[0].GetOperandType() == typeof(long) || (byName && arguments[0].GetOperandType() == typeof(string))) && 捕获 `XmlException e`` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1115`）；捕获 `System.Xml.XPath.XPathException e` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1127`）。
+- 正常返回：当 `arguments[0].GetOperandType() == typeof(long) || (byName && arguments[0].GetOperandType() == typeof(string))` 时 `-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1103`）；当 `nodes.Count > 0` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1137`）；`nodes.Count`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1143`）。
+- 边界/异常：条件 `!(arguments[0].GetOperandType() == typeof(long) || (byName && arguments[0].GetOperandType() == typeof(string))) && (捕获 `XmlException e`)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1115`）；捕获 `System.Xml.XPath.XPathException e` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1127`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:262`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1048`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:262`、`Runtime/Script/Statements/Function/Creator.Method.cs:1048`、`Runtime/Script/Statements/Variable/VariableData.cs:19`。

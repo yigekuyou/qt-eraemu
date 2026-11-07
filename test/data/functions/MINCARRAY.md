@@ -51,7 +51,7 @@ function MINCARRAY(args, exm):
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3671-3689`）。
 - 正常返回：`VariableEvaluator.GetMaxArrayChara(p, start, end, isMax)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3687`）。
-- 边界/异常：条件 `start >= charaNum || start < 0 || end > charaNum || end < 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3686`）。
+- 边界/异常：条件 `(start >= charaNum || start < 0 || end > charaNum || end < 0)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3686`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:98`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3598`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:98`、`Runtime/Script/Statements/Function/Creator.Method.cs:3598`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:478`。

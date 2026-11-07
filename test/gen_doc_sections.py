@@ -269,11 +269,21 @@ def negate(condition: str) -> str:
     return f"!({condition})"
 
 
-def guard_text(frames: list[dict], case_guard: str | None) -> str | None:
-    parts = [frame["guard"] for frame in frames if frame.get("guard")]
-    if case_guard:
-        parts.append(case_guard)
-    return " && ".join(parts) if parts else None
+ATOMIC_GUARD = re.compile(r"^!?[\w.]+$|^!?\(.*\)$")
+
+
+def compose(guards: list[str]) -> str | None:
+    """Join guards with &&, parenthesising anything that is not atomic."""
+    parts = [guard for guard in guards if guard]
+    if not parts:
+        return None
+    if len(parts) == 1:
+        return parts[0]
+    return " && ".join(part if ATOMIC_GUARD.match(part) else f"({part})" for part in parts)
+
+
+LOOP_HEADER = re.compile(r"^(?:for|foreach|while|do|using|lock)\b")
+LAMBDA_MARK = re.compile(r"=>|\bdelegate\b|^\s*(?:long|int|string|bool|void|double)\s+\w+\s*\(")
 
 
 def flow_guards(lines: list[str], begin: int, end: int):
@@ -287,7 +297,6 @@ def flow_guards(lines: list[str], begin: int, end: int):
     switch_expr: str | None = None
 
     def header(text: str):
-        """Return (kind, condition) for a control header, else (None, None)."""
         caught = re.match(r"catch\s*\(", text)
         if caught:
             return "catch", f"捕获 `{paren_condition(text) or '异常'}`"
@@ -302,7 +311,14 @@ def flow_guards(lines: list[str], begin: int, end: int):
             return "if", paren_condition(text)
         if re.match(r"try\b", text):
             return "try", None
+        if LOOP_HEADER.match(text):
+            return "loop", None
+        if LAMBDA_MARK.search(text):
+            return "lambda", None
         return None, None
+
+    def nested(frame: dict) -> bool:
+        return frame["kind"] == "lambda"
 
     for index in range(begin, end + 1):
         text = lines[index].strip()
@@ -330,7 +346,7 @@ def flow_guards(lines: list[str], begin: int, end: int):
         if text == "default:":
             case_guard = f"switch({switch_expr}) default" if switch_expr else "switch default"
             continue
-        if text.startswith("break;") or text.startswith("break ;"):
+        if text.startswith("break"):
             case_guard = None
             continue
         kind, condition = header(text)
@@ -338,48 +354,67 @@ def flow_guards(lines: list[str], begin: int, end: int):
             depth = len(stack)
             if kind == "if":
                 chain = [condition] if condition else []
-                guard = condition
+                guard = condition or "条件未解析"
             elif kind == "elseif":
-                previous = closed.get(depth, [])
+                previous = closed.pop(depth, [])
                 chain = previous + ([condition] if condition else [])
-                guard = " && ".join([negate(item) for item in previous] + ([condition] if condition else [])) or None
+                guard = compose([negate(item) for item in previous] + ([condition] if condition else []))
             elif kind == "else":
-                previous = closed.get(depth, [])
+                previous = closed.pop(depth, [])
                 chain = previous
-                guard = " && ".join(negate(item) for item in previous) or None
+                guard = compose([negate(item) for item in previous]) or "条件未解析"
             elif kind == "switch":
                 switch_expr = condition
-                chain = []
-                guard = None
+                chain, guard = [], None
             else:
                 chain, guard = [], condition
             frame = {"kind": kind, "guard": guard, "chain": chain}
             if kind == "switch":
                 frame["switch"] = condition
             rest = after_condition(text, {"if": "if", "elseif": "else if", "else": "else",
-                                          "catch": "catch", "switch": "switch", "try": "try"}[kind])
+                                          "catch": "catch", "switch": "switch", "try": "try",
+                                          "loop": text.split()[0], "lambda": "lambda"}[kind])
+            inline_balanced = text.count("{") == text.count("}") and "{" in text
+            if inline_balanced:
+                # 单行内闭合的块不是外层作用域；lambda 的 return 不属本函数
+                is_lambda = bool(re.search(r"=>|\bdelegate\b", text))
+                guards[index] = "lambda" if is_lambda else compose(
+                    [item["guard"] for item in stack if item.get("guard")] + ([case_guard] if case_guard else []))
+                continue
             if "{" in text:
                 stack.append(frame)
                 if kind == "switch":
-                    case_guard, cases = None, []
+                    case_guard = None
             elif rest and not rest.startswith("{"):
-                # 单语句分支：守卫作用于这一行的语句
-                guards[index] = guard_text(stack + [frame], case_guard)
+                guards[index] = None if any(nested(item) for item in stack) else compose(
+                    [item["guard"] for item in stack if item.get("guard")] + ([case_guard] if case_guard else []))
+                if kind in ("if", "elseif"):
+                    closed[depth] = chain
             else:
                 pending.append(frame)
             continue
         if text == "{":
-            for frame in pending:
-                stack.append(frame)
-                if frame["kind"] == "switch":
-                    switch_expr = frame.get("switch")
-            pending.clear()
+            if pending:
+                for frame in pending:
+                    stack.append(frame)
+                    if frame["kind"] == "switch":
+                        switch_expr = frame.get("switch")
+                pending.clear()
+            else:
+                previous = lines[index - 1].strip() if index > begin else ""
+                kind = "lambda" if re.search(r"=>|\bdelegate\b", previous) else "block"
+                stack.append({"kind": kind, "guard": None, "chain": []})
             continue
         if pending:
-            guards[index] = guard_text(stack + pending, case_guard)
+            frames = stack + pending
+            last = pending[-1]
+            if last["kind"] in ("if", "elseif"):
+                closed[len(stack)] = last["chain"]
             pending.clear()
         else:
-            guards[index] = guard_text(stack, case_guard)
+            frames = stack
+        guards[index] = None if any(nested(item) for item in frames) else compose(
+            [item["guard"] for item in frames if item.get("guard")] + ([case_guard] if case_guard else []))
     return guards, cases
 
 
@@ -469,6 +504,8 @@ def generated(kind: str, name: str, text: str) -> str:
                     if not code:
                         continue
                     guard = guards.get(number)
+                    if guard == "lambda":
+                        continue
                     if guard:
                         decision, guard = simplify_guard(guard, values)
                         if decision is False:

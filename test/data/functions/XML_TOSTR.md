@@ -65,7 +65,7 @@ XmlToStrMethod:
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
 - 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:885-891`）。
-- 正常返回：当 `!xmlDict.ContainsKey(idx)` 时 `string.Empty`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:889`）；`xmlDict[idx].OuterXml`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:890`）。
+- 正常返回：`string.Empty`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:889`）；`xmlDict[idx].OuterXml`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:890`）。
 - 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:253`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:875`。

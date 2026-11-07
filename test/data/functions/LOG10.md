@@ -60,7 +60,7 @@ GetIntValue(exm, args):
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3165-3189`）。
 - 正常返回：`(long)dret`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3188`）。
-- 边界/异常：条件 `ret <= 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170`）；条件 `double.IsNaN(dret)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3181`）；条件 `double.IsInfinity(dret)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3184`）；条件 `(dret >= long.MaxValue) || (dret <= long.MinValue)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3187`）。
+- 边界/异常：条件 `ret <= 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170`）；条件 `double.IsNaN(dret)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3181`）；条件 `!(double.IsNaN(dret)) && (double.IsInfinity(dret))` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3184`）；条件 `!(double.IsNaN(dret)) && !(double.IsInfinity(dret)) && (dret >= long.MaxValue) || (dret <= long.MinValue)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3187`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:82`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3148`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:82`、`Runtime/Script/Statements/Function/Creator.Method.cs:3148`。

@@ -94,7 +94,7 @@ ConsoleButtonString（:38-95 的构造函数）决定四个字段:
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
 - 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6838-6857`）。
-- 正常返回：当 `exm.Console.PointingSring != null && !exm.Console.PointingSring.IsButton` 时 `""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6851`）；当 `exm.Console.PointingSring != null && exm.Console.PointingSring.IsInteger` 时 `exm.Console.PointingSring.Input.ToString()`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6853`）；当 `exm.Console.PointingSring != null` 时 `exm.Console.PointingSring.Inputs`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6854`）；`""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6856`）。
+- 正常返回：当 `(exm.Console.PointingSring != null) && !exm.Console.PointingSring.IsButton` 时 `""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6851`）；当 `(exm.Console.PointingSring != null) && exm.Console.PointingSring.IsInteger` 时 `exm.Console.PointingSring.Input.ToString()`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6853`）；当 `exm.Console.PointingSring != null` 时 `exm.Console.PointingSring.Inputs`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6854`）；`""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6856`）。
 - 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:166`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6830`。

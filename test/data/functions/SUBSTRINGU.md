@@ -53,7 +53,7 @@ STR '= SUBSTRINGU("あいう", 5)          ; STR = ""（起点越界）
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
 - 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4334-4358`）。
-- 正常返回：当 `(start >= str.Length) || (length == 0)` 时 `""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4344`）；当 `start <= 0 && length == str.Length` 时 `str`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4350`）；`str.Substring(start, length)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4357`）。
+- 正常返回：当 `(start >= str.Length) || (length == 0)` 时 `""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4344`）；当 `(start <= 0) && (length == str.Length)` 时 `str`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4350`）；`str.Substring(start, length)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4357`）。
 - 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:116`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4303`。

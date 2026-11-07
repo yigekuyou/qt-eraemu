@@ -69,7 +69,7 @@ ENDIF
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2446-2459`）。
 - 正常返回：`(long)result.State`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2458`）。
-- 边界/异常：条件 `target < 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2451`）；条件 `target > int.MaxValue` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2454`）。
+- 边界/异常：条件 `target < 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2451`）；条件 `!(target < 0) && (target > int.MaxValue)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2454`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:39`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2435`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:39`、`Runtime/Script/Statements/Function/Creator.Method.cs:2435`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1856`。

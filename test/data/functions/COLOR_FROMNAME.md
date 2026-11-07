@@ -58,7 +58,7 @@ ENDIF
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2719-2735`）。
 - 正常返回：`i`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2734`）。
-- 边界/异常：条件 `colorName.Equals("transparent", StringComparison.OrdinalIgnoreCase)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2730`）。
+- 边界/异常：条件 `!(color.A > 0) && (colorName.Equals("transparent", StringComparison.OrdinalIgnoreCase))` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2730`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:53`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2711`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:53`、`Runtime/Script/Statements/Function/Creator.Method.cs:2711`。

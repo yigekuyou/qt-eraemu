@@ -59,7 +59,7 @@ GetIntValue(exm, args):
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3094-3109`）。
 - 正常返回：`(long)pow`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3108`）。
-- 边界/异常：条件 `double.IsNaN(pow)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3101`）；条件 `double.IsInfinity(pow)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3104`）；条件 `(pow >= long.MaxValue) || (pow <= long.MinValue)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3107`）。
+- 边界/异常：条件 `double.IsNaN(pow)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3101`）；条件 `!(double.IsNaN(pow)) && (double.IsInfinity(pow))` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3104`）；条件 `!(double.IsNaN(pow)) && !(double.IsInfinity(pow)) && (pow >= long.MaxValue) || (pow <= long.MinValue)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3107`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:78`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3086`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:78`、`Runtime/Script/Statements/Function/Creator.Method.cs:3086`。

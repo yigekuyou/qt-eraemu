@@ -54,7 +54,7 @@ GetIntValue(exm, args):
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3200-3215`）。
 - 正常返回：`(long)dret`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3214`）。
-- 边界/异常：条件 `double.IsNaN(dret)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3206`）；条件 `double.IsInfinity(dret)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3209`）；条件 `(dret >= long.MaxValue) || (dret <= long.MinValue)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3212`）。
+- 边界/异常：条件 `double.IsNaN(dret)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3206`）；条件 `!(double.IsNaN(dret)) && (double.IsInfinity(dret))` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3209`）；条件 `!(double.IsNaN(dret)) && !(double.IsInfinity(dret)) && (dret >= long.MaxValue) || (dret <= long.MinValue)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3212`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:83`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3192`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:83`、`Runtime/Script/Statements/Function/Creator.Method.cs:3192`。

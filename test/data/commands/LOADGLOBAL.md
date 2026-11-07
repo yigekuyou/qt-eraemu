@@ -73,9 +73,9 @@ LoadGlobal():
 ## 结果输出
 
 <!-- AUTO:BEGIN ret -->
-- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
-- RESULT:1：未定位到明确写入。
-- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- RESULT:0 类型：int/long；写入表达式见下方实现证据（未推断表达式的业务含义）。
+- RESULT:1：未定位到明确写入；间接调用未知。
+- 角色/全局状态：未发现 SetValue 调用；其他赋值及间接调用的影响未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:232`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1847`。
 - 实现证据：exm.VEvaluator.RESULT = 1;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1858`）。

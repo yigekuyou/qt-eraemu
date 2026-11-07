@@ -131,6 +131,9 @@ def generated(kind: str, name: str, text: str) -> str:
         out.append("- 边界/异常：" + ("；".join(f"{item}（`{path}:{line}`）" for path, line, item in details if item != f"ReturnType={types[0] if types else ''}") or "未从有限源码模式确定，行为未知。"))
     else:
         evidence_text = []
+        result_types = []
+        result_one = []
+        state_writes = []
         for path, line, _class_name in evidence:
             lines = (ROOT / path).read_text(encoding="utf-8", errors="replace").splitlines()
             if not path.endswith(("Creator.Method.cs", "Instraction.Child.cs")):
@@ -142,14 +145,36 @@ def generated(kind: str, name: str, text: str) -> str:
                 started = started or "{" in candidate
                 if not started:
                     continue
-                if re.search(r"(?:VEvaluator\.)?RESULTS?\s*(?:\[|=)", candidate):
-                    evidence_text.append((path, line_no, candidate.strip()[:100]))
+                code = candidate.strip()
+                if code.startswith('//'):
+                    continue
+                assignment = re.search(r'\b(RESULTS?|Results)\s*(?:\[\s*(\d+)\s*\])?\s*=\s*(.+?);', code)
+                setter = re.search(r'\b(?:RESULTS?|Results)\s*\.\s*SetValue\s*\(', code)
+                if assignment:
+                    target, index, expr = assignment.groups()
+                    record = (path, line_no, code)
+                    if index == '1':
+                        result_one.append(record)
+                    elif index in (None, '0'):
+                        evidence_text.append(record)
+                        if target == 'RESULTS' or re.search(r'GetStrValue\s*\(|^"', expr):
+                            result_types.append('str')
+                        elif target == 'RESULT' or re.search(r'GetIntValue\s*\(|^-?\d+\b', expr):
+                            result_types.append('int/long')
+                elif setter:
+                    evidence_text.append((path, line_no, code))
+                if re.search(r'\bSetValue\s*\(', code) and not setter:
+                    state_writes.append((path, line_no, code))
                 if depth == 0:
                     break
-        out.append("- RESULT:0 类型/含义：" + ("源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。" if evidence_text else "实现中未定位到 RESULT/SetValue 写入；结果未知。"))
-        out.append("- RESULT:1：" + ("源码存在 RESULT:1/数组写入线索；需人工核对。" if any(re.search(r"RESULT\s*\[\s*1\s*\]", item[2]) for item in evidence_text) else "未定位到明确写入。"))
-        out.append("- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。")
-        for path, line, detail in evidence_text:
+        if evidence_text:
+            types = '、'.join(dict.fromkeys(result_types)) or '未解析'
+            out.append(f"- RESULT:0 类型：{types}；写入表达式见下方实现证据（未推断表达式的业务含义）。")
+        else:
+            out.append("- RESULT:0：源码未显式写 RESULT；间接调用的行为未解析。")
+        out.append("- RESULT:1：" + ("发现显式写入，见下方实现证据。" if result_one else "未定位到明确写入；间接调用未知。"))
+        out.append("- 角色/全局状态：" + ("存在 SetValue 调用，写入对象见下方证据；影响范围未解析。" if state_writes else "未发现 SetValue 调用；其他赋值及间接调用的影响未解析。"))
+        for path, line, detail in evidence_text + result_one + state_writes:
             details.append((path, line, detail))
     if evidence:
         for path, line, _signals in evidence:

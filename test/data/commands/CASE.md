@@ -84,9 +84,9 @@ C# 的 IS 解析入口检查的是二元运算符，并非仅限比较符号；�
 ## 结果输出
 
 <!-- AUTO:BEGIN ret -->
-- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
-- RESULT:1：未定位到明确写入。
-- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- RESULT:0：源码未显式写 RESULT；间接调用的行为未解析。
+- RESULT:1：未定位到明确写入；间接调用未知。
+- 角色/全局状态：未发现 SetValue 调用；其他赋值及间接调用的影响未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:242`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3187`。
 - 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:242`、`Runtime/Script/Statements/Instraction.Child.cs:3187`、`Runtime/Script/Statements/CaseExpression.cs:12`、`Runtime/Script/Statements/Expression/ExpressionParser.cs:324-366`、`Runtime/Script/Statements/CaseExpression.cs:48-72`。

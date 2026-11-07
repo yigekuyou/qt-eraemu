@@ -62,9 +62,9 @@ CopyArray(var1, var2):
 ## 结果输出
 
 <!-- AUTO:BEGIN ret -->
-- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
-- RESULT:1：未定位到明确写入。
-- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- RESULT:0：源码未显式写 RESULT；间接调用的行为未解析。
+- RESULT:1：未定位到明确写入；间接调用未知。
+- 角色/全局状态：未发现 SetValue 调用；其他赋值及间接调用的影响未解析。
 - 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
 - 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:332`、`Runtime/Script/Process.ScriptProc.cs:687`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:782`。
 <!-- AUTO:END ret -->

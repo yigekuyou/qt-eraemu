@@ -115,11 +115,13 @@ CALLSHARP ERBExecutionExample()
 ## 结果输出
 
 <!-- AUTO:BEGIN ret -->
-- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
-- RESULT:1：未定位到明确写入。
-- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- RESULT:0：源码未显式写 RESULT；间接调用的行为未解析。
+- RESULT:1：未定位到明确写入；间接调用未知。
+- 角色/全局状态：存在 SetValue 调用，写入对象见下方证据；影响范围未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:354`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1212`。
+- 实现证据：varTerm.SetValue(pluginArgs[i].strValue, exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1272`）。
+- 实现证据：varTerm.SetValue(pluginArgs[i].intValue, exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1276`）。
 - 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:169`、`Runtime/Script/Statements/FunctionIdentifier.cs:354`、`Runtime/Script/Statements/Instraction.Child.cs:1212`、`Runtime/Script/Statements/ArgumentBuilder.cs:922`、`emuera.em/EmueraPluginExample/Plugin.cs:26`、`Runtime/Utils/EvilMask/Lang.cs:1328`、`GlobalStatic.cs:52`、`Runtime/Config/ConfigCode.cs:158`、`Runtime/Config/ConfigData.cs:136`、`Runtime/Script/Statements/Argument.cs:287`、`Runtime/Utils/PluginSystem/PluginManager.cs:20`、`Runtime/Utils/PluginSystem/PluginMethodParameter.cs:27`、`Emuera/Properties/AssemblyInfo.cs:34`、`Runtime/Script/Process.CalledFunction.cs:109`、`Runtime/Utils/EvilMask/Lang.cs:1204`。
 <!-- AUTO:END ret -->
 

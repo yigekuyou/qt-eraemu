@@ -62,9 +62,9 @@ CallFunction(...):
 ## 结果输出
 
 <!-- AUTO:BEGIN ret -->
-- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
-- RESULT:1：未定位到明确写入。
-- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- RESULT:0：源码未显式写 RESULT；间接调用的行为未解析。
+- RESULT:1：未定位到明确写入；间接调用未知。
+- 角色/全局状态：未发现 SetValue 调用；其他赋值及间接调用的影响未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:344`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3623`。
 - 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:344`、`Runtime/Script/Statements/Instraction.Child.cs:3623`。

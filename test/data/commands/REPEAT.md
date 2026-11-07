@@ -70,11 +70,12 @@ REND
 ## 结果输出
 
 <!-- AUTO:BEGIN ret -->
-- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
-- RESULT:1：未定位到明确写入。
-- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- RESULT:0：源码未显式写 RESULT；间接调用的行为未解析。
+- RESULT:1：未定位到明确写入；间接调用未知。
+- 角色/全局状态：存在 SetValue 调用，写入对象见下方证据；影响范围未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:246`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3098`。
+- 实现证据：func.LoopCounter.SetValue(forArg.Start.GetIntValue(exm), exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3118`）。
 - 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:246`、`Runtime/Script/Statements/Instraction.Child.cs:3098-3126`、`Runtime/Script/Statements/ArgumentBuilder.cs:1362-1376`、`Runtime/Script/Loader/ErbLoader.cs:1019-1038`。
 <!-- AUTO:END ret -->
 

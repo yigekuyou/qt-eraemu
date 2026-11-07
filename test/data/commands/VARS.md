@@ -106,11 +106,12 @@ PrivateStr1DVariableToken（VariableToken.cs:2275~2343）:
 ## 结果输出
 
 <!-- AUTO:BEGIN ret -->
-- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
-- RESULT:1：未定位到明确写入。
-- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- RESULT:0：源码未显式写 RESULT；间接调用的行为未解析。
+- RESULT:1：未定位到明确写入；间接调用未知。
+- 角色/全局状态：存在 SetValue 调用，写入对象见下方证据；影响范围未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:440`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:58`。
+- 实现证据：privateVar.SetValue(arg.Value, [0]);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:69`）。
 - 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:394`、`Runtime/Utils/EvilMask/Lang.cs:1200`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:122`、`Runtime/Script/Statements/FunctionIdentifier.cs:399`、`Runtime/Script/Statements/Variable/VariableToken.cs:2278`、`Runtime/Script/Statements/Instraction.Child.cs:58`、`Runtime/Script/Statements/Argument.cs:645`、`Runtime/Script/Statements/Variable/VariableToken.cs:2275`、`Runtime/Script/Statements/Variable/VariableData.cs:443`、`Runtime/Script/Loader/ErbLoader.cs:115`、`Runtime/Script/Statements/FunctionIdentifier.cs:440`、`Emuera/GameData/Variable/VariableCode.cs:277`。
 <!-- AUTO:END ret -->
 

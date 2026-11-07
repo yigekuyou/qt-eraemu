@@ -75,9 +75,9 @@ EmueraConsole.PrintHTMLIsland(html)（EmueraConsole.Print.cs:136）:
 ## 结果输出
 
 <!-- AUTO:BEGIN ret -->
-- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
-- RESULT:1：未定位到明确写入。
-- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- RESULT:0：源码未显式写 RESULT；间接调用的行为未解析。
+- RESULT:1：未定位到明确写入；间接调用未知。
+- 角色/全局状态：未发现 SetValue 调用；其他赋值及间接调用的影响未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:442`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:366`。
 - 文档源码引用：`UI/Game/EmueraConsole.Print.cs:135`、`UI/Game/HtmlManager.cs:460`、`UI/Game/EmueraConsole.cs:1775-1780`、`UI/Game/EmueraConsole.Print.cs:140-143`、`UI/Game/EmueraConsole.Print.cs:51`、`UI/Game/EmueraConsole.cs:459`、`Runtime/Script/Statements/Instraction.Child.cs:376`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:395`、`Runtime/Script/Statements/FunctionIdentifier.cs:442`、`Runtime/Script/Statements/Instraction.Child.cs:366`、`Runtime/Script/Statements/ArgumentBuilder.cs:355-399`、`Runtime/Script/Statements/Argument.cs:75`、`UI/Game/EmueraConsole.Print.cs:136-139`、`UI/Game/EmueraConsole.cs:1652`。

@@ -17,6 +17,7 @@ DATA = ROOT / "test/data"
 DOC_DIRS = (DATA / "commands", DATA / "functions", DATA / "language")
 MANIFEST = DATA / "doc_smoke.tsv"
 CANDIDATES = DATA / "doc_smoke.candidates.tsv"
+EXCEPTIONS = DATA / "doc_examples.exceptions.tsv"
 BEGIN = "<!-- AUTO:BEGIN ex -->"
 END = "<!-- AUTO:END ex -->"
 EXPECTED = re.compile(r";\s*==>\s*(int|str):(.*)\s*$")
@@ -106,6 +107,25 @@ def isolated_block(block: str) -> bool:
     return True
 
 
+_EXC_CACHE = None
+
+
+def load_exceptions():
+    """Read the auditable exemption table: doc<TAB>block-index<TAB>reason."""
+    global _EXC_CACHE
+    if _EXC_CACHE is None:
+        table = {}
+        if EXCEPTIONS.exists():
+            for line in EXCEPTIONS.read_text(encoding="utf-8").splitlines():
+                if not line.strip() or line.startswith("#"):
+                    continue
+                cols = line.split("\t")
+                if len(cols) >= 3 and cols[1].strip().isdigit():
+                    table[(cols[0].strip(), int(cols[1]))] = cols[2].strip()
+        _EXC_CACHE = table
+    return _EXC_CACHE
+
+
 def parse(path: pathlib.Path):
     result = []
     for index, block in enumerate(blocks(read(path)), 1):
@@ -128,7 +148,13 @@ def parse(path: pathlib.Path):
             result.append((name, kind_for(path), "call", snippet, note, expected))
             continue
         if not isolated_block(block):
-            note += "：需要上下文，尚未执行"
+            doc_key = path.relative_to(DATA).as_posix()
+            reason = load_exceptions().get((doc_key, index))
+            if not reason:
+                raise ValueError(
+                    f"{note}: 示例需要上下文，既未执行也未登记豁免；"
+                    f"请让它可独立执行，或在 {EXCEPTIONS.relative_to(ROOT).as_posix()} 登记原因")
+            note += f"：豁免（{reason}）"
             result.append((name, kind_for(path), "candidate", "", note, ""))
             continue
         snippet = normalize_block(block)
@@ -144,7 +170,7 @@ def auto_text(rows):
     executable = [row for row in rows if row[2] == "call"]
     asserted = [row for row in executable if row[5]]
     if not executable:
-        return BEGIN + "\n- 尚无可执行 erb 示例。\n" + END
+        return BEGIN + "\n- 已抽取 0 个可执行示例，其中 0 个带期望断言。\n" + END
     lines = [BEGIN, f"- 已抽取 {len(executable)} 个可执行示例，其中 {len(asserted)} 个带期望断言。"]
     for name, _kind, _mode, _snippet, note, expected in asserted:
         lines.append(f"- {note}：`{name}`，文档期望 `{expected}`。")
@@ -247,6 +273,20 @@ def measured_value(row, raw):
     return f"str:{actual}" if actual == wanted else None
 
 
+def current_auto(text: str) -> str | None:
+    """Return the existing AUTO ex block body, or None."""
+    pattern = re.compile(re.escape(BEGIN) + r"([\s\S]*?)" + re.escape(END))
+    match = pattern.search(text)
+    return match.group(1) if match else None
+
+
+def same_example_set(block: str, rows) -> bool:
+    """True when the recorded example names match the freshly parsed ones."""
+    recorded = set(re.findall(r"`(DOC_EXAMPLE_[^`]+)`", block))
+    fresh = {row[0] for row in rows if row[2] == "call"}
+    return recorded == fresh
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
@@ -260,9 +300,13 @@ def main() -> int:
                 all_rows.extend(rows)
                 if not args.check and not args.verify:
                     original = read(path)
-                    updated = replace_auto(original, auto_text(rows))
-                    if updated != original:
-                        path.write_text(updated, encoding="utf-8", newline="")
+                    existing = current_auto(original)
+                    if existing is not None and "实测：" in existing and same_example_set(existing, rows):
+                        pass  # 示例未变化，保留已验收的实测内容
+                    else:
+                        updated = replace_auto(original, auto_text(rows))
+                        if updated != original:
+                            path.write_text(updated, encoding="utf-8", newline="")
     except ValueError as error:
         print(f"[FAIL] {error}")
         return 1

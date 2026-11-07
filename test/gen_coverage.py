@@ -161,6 +161,13 @@ def main() -> int:
     asserted = {r[0] for r in manifest_rows if len(r) > 6 and r[6]}
     called = {r[0] for r in manifest_rows if len(r) > 2 and r[2] == "call"}
     skipped_names = {r[0] for r in manifest_rows if len(r) > 2 and r[2] == "skip"}
+    # A checked command example is named by document and ordinal; count its
+    # underlying command in command coverage, not the synthetic marker name.
+    for row in manifest_rows:
+        if len(row) > 6 and row[0].startswith("DOC_EXAMPLE_") and row[1] == "cmd":
+            source = re.search(r"test/data/commands/([A-Za-z0-9_]+)\.md", row[4])
+            if source:
+                (asserted if row[6] else called).add(source.group(1).upper())
 
     def report(title: str, names: list[str]) -> list[str]:
         lines = [f"## {title}（{len(names)} 条）"]
@@ -171,6 +178,11 @@ def main() -> int:
         smoke_asserted = sorted(set(names) & asserted)
         smoke_called = sorted((set(names) & called) - asserted)
         smoke_skipped = sorted(set(names) & skipped_names)
+        doc_asserted = sorted(n for n in smoke_asserted if n.startswith("DOC_EXAMPLE_"))
+        smoke_asserted = sorted((set(smoke_asserted) - set(doc_asserted)) |
+                                {re.search(r"test/data/commands/([A-Za-z0-9_]+)\.md", next(r[4] for r in manifest_rows if r[0] == n)).group(1).upper()
+                                 for n in doc_asserted
+                                 if re.search(r"test/data/commands/([A-Za-z0-9_]+)\.md", next(r[4] for r in manifest_rows if r[0] == n))})
         stubs = sorted(set(hand) & EE_STUB)
         stubs = sorted(set(hand) & EE_STUB)
         lines.append(f"  doc_smoke asserted/called/skip：{len(smoke_asserted)}/{len(smoke_called)}/{len(smoke_skipped)}")

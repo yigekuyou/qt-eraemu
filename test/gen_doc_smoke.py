@@ -34,6 +34,10 @@ OUT_ERH = ROOT / "test/example/ERB/35_DOC_SMOKE.ERH"
 
 ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\ufeff"), None)
 
+
+def decode_tsv_snippet(value: str) -> str:
+    return re.sub(r"\\\\|\\n", lambda match: "\\" if match.group(0) == "\\\\" else "\n", value)
+
 # 类型占位符 → 示例实参（尽量挑在 example 游戏环境里一定合法的东西）
 ARG_OF = {
     "数值表达式": "1", "数值": "1", "整数": "1",
@@ -152,12 +156,17 @@ def load_reviewed():
     if not REVIEWED_TSV.exists():
         return None
     rows = []
-    for line in REVIEWED_TSV.read_text(encoding="utf-8").splitlines():
+    for line_no, line in enumerate(REVIEWED_TSV.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
         c = line.split("\t")
+        if not 5 <= len(c) <= 7:
+            raise ValueError(f"{REVIEWED_TSV}:{line_no}: expected 5 to 7 columns, got {len(c)}")
+        c[3] = decode_tsv_snippet(c[3])
         c += [""] * (7 - len(c))
-        rows.append(tuple(c[:7]))          # name kind mode snippet note input expected
+        if c[6] and not c[6].startswith(("int:", "str:")):
+            raise ValueError(f"{REVIEWED_TSV}:{line_no}: invalid expected value {c[6]!r}")
+        rows.append(tuple(c))          # name kind mode snippet note input expected
     return rows
 
 
@@ -263,10 +272,10 @@ def main() -> int:
 
     def emit(name: str, mode: str, snip: str, note: str, inp: str = "", expected: str = "") -> None:
         if mode == "call":
-            body.extend(snip.split("\\n"))          # 多行前置用 \n 分隔
+            body.extend(snip.splitlines())              # TSV 字段中的真实换行表示多行 ERB
             if expected:
                 typ, value = expected.split(":", 1)
-                actual = "CVTMP_S" if expected.startswith("str:") else "CVTMP"
+                actual = "RESULT" if _kind == "cmd" else ("CVTMP_S" if expected.startswith("str:") else "CVTMP")
                 if typ == "int":
                     body.append(f'CALL ASSERT_EQ({actual}, {value}, "{name}")')
                 elif typ == "str":
@@ -282,8 +291,14 @@ def main() -> int:
         if section_name != "35.1 式中函数":
             body += ["", f";---- {section_name} ----"]
         for row in section_rows:
-            name, _kind, mode, snip, note, inp, *rest = row
-            body.append(f"; DOC_SMOKE {name} {_kind} {mode}")
+            row = tuple(row) + ("",) * (7 - len(row))
+            name, _kind, mode, snip, note, inp, expected = row[:7]
+            marker = "DOC_EXAMPLE" if name.startswith("DOC_EXAMPLE_") else "DOC_SMOKE"
+            if marker == "DOC_EXAMPLE" and _kind == "cmd" and expected:
+                body.append(f"; {marker} {name} {_kind} call")
+                body.append("; SOURCE " + note.split(" 示例 ", 1)[0])
+            else:
+                body.append(f"; {marker} {name} {_kind} {mode}")
             if _kind == "language":
                 if name.startswith("A"):
                     source = "变量.md"
@@ -294,7 +309,7 @@ def main() -> int:
                 else:
                     source = "表达式.md"
                 body.append(f"; SOURCE test/data/language/{source}# {note}")
-            emit(name, mode, snip, note, inp, rest[0] if rest else "")
+            emit(name, mode, snip, note, inp, expected)
     if fed:
         body += ["", ";---- 35.3 需注入输入的条目（供 runner 组 script 用） ----"]
         body += [f";   {n}: {i}" for n, i in fed]

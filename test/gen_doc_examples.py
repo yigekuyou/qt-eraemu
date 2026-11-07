@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""Turn ERB documentation examples into executable doc smoke manifest rows.
+
+Unannotated examples execute without an assertion. Unsupported annotated
+examples fail generation instead of silently becoming non-executable candidates.
+"""
+from __future__ import annotations
+
+import argparse
+import pathlib
+import re
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+DATA = ROOT / "test/data"
+DOC_DIRS = (DATA / "commands", DATA / "functions", DATA / "language")
+MANIFEST = DATA / "doc_smoke.tsv"
+CANDIDATES = DATA / "doc_smoke.candidates.tsv"
+BEGIN = "<!-- AUTO:BEGIN ex -->"
+END = "<!-- AUTO:END ex -->"
+EXPECTED = re.compile(r";\s*==>\s*(int|str):(.*)\s*$")
+ASSIGN = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:'=|=)\s*(.*?)\s*$")
+SAFE_EXPR = re.compile(r'''^(?:[-+]?\d+|"(?:[^"\\]|\\.)*"|[A-Z_][A-Z_0-9]*\s*\([^;]*\))$''')
+# Pure getter implementations: GROUPMATCH:3440, NOSAMES:3492, INRANGE:3969,
+# STRLENS:4228, STRLENSU:4243, ISNUMERIC:4754, HTML_TOPLAINTEXT:5127,
+# HTML_ESCAPE:5140, LOG/LOG10:3148, REGEXPMATCH:689 (two-argument form only;
+# output mutation requires optional output arguments).
+SAFE_FUNCTIONS = {"ABS", "ALLSAMES", "BARSTR", "CBRT", "CHARATU", "CONVERT", "ESCAPE", "EXPONENT", "GETBIT", "LIMIT", "MAX", "MIN", "POWER", "REPLACE", "SIGN", "SQRT", "STRCOUNT", "STRFIND", "STRFINDU", "STRLEN", "STRLENU", "SUBSTRING", "SUBSTRINGU", "TOFULL", "TOHALF", "TOINT", "TOLOWER", "TOSTR", "TOUPPER", "UNICODE", "UNICODEBYTE", "GROUPMATCH", "HTML_ESCAPE", "HTML_TOPLAINTEXT", "INRANGE", "ISNUMERIC", "LOG", "LOG10", "NOSAMES", "REGEXPMATCH", "STRLENS", "STRLENSU"}
+SAFE_COMMANDS = {"ENCODETOUNI", "STRLEN", "STRLENU"}
+COMMAND_LINE = re.compile(r"^([A-Z][A-Z_0-9]*)\s+(.+)$")
+
+
+def read(path: pathlib.Path) -> str:
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def kind_for(path: pathlib.Path) -> str:
+    return "cmd" if path.parent.name == "commands" else "func" if path.parent.name == "functions" else "language"
+
+
+def blocks(text: str):
+    return re.findall(r"```erb\s*\n(.*?)```", text, re.S)
+
+
+def normalize_block(block: str, typ: str | None = None) -> str:
+    """Keep the example's statements intact; redirect one asserted assignment."""
+    lines = block.splitlines()
+    normalized = []
+    for index, raw in enumerate(lines):
+        line = raw.strip().replace("\t", " ")
+        match = EXPECTED.search(line)
+        # Preserve every unannotated documentation line verbatim.
+        if not match:
+            normalized.append(line)
+            continue
+        if typ is None or match.group(1) != typ:
+            raise ValueError("期望标注类型不一致")
+        # Markers may follow explanatory comment text; only the code before
+        # the first comment delimiter is executable.
+        code = line.split(";", 1)[0].rstrip()
+        assignment = ASSIGN.match(code)
+        if assignment:
+            target = "CVTMP_S" if typ == "str" else "CVTMP"
+            operator = "'= " if "'=" in code else "= "
+            normalized.append(f"{target} {operator}{assignment.group(2).strip()}")
+        else:
+            command = COMMAND_LINE.fullmatch(code.strip())
+            if not command or command.group(1) not in SAFE_COMMANDS:
+                raise ValueError(f"第 {index + 1} 行期望标注必须位于支持的赋值或纯计算命令")
+            normalized.append(code.strip())
+    return "\n".join(line for line in normalized if line.strip())
+
+
+def tsv_field(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("\n", "\\n")
+
+
+def decode_snippet(value: str) -> str:
+    return re.sub(r"\\\\|\\n", lambda match: "\\" if match.group(0) == "\\\\" else "\n", value)
+
+
+def isolated_block(block: str) -> bool:
+    executable = [line.strip() for line in block.splitlines()
+                  if line.strip() and not line.strip().startswith(";")]
+    if not executable:
+        return False
+    for line in executable:
+        code = line.split(";", 1)[0].strip()
+        assignment = ASSIGN.fullmatch(code)
+        if not assignment:
+            command = COMMAND_LINE.fullmatch(code)
+            if not command or command.group(1) not in SAFE_COMMANDS or not re.fullmatch(r'"[^"\n]*"', command.group(2).strip()):
+                return False
+            continue
+        expression = assignment.group(2).strip()
+        if not SAFE_EXPR.fullmatch(expression):
+            return False
+        calls = re.findall(r"\b([A-Z_][A-Z_0-9]*)\s*\(", expression)
+        if not calls or any(name not in SAFE_FUNCTIONS for name in calls):
+            return False
+        residue = re.sub(r"\b[A-Z_][A-Z_0-9]*\s*\(", "(", expression)
+        residue = re.sub(r'"(?:[^"\\]|\\.)*"|[-+]?\d+', "", residue)
+        if re.search(r"[A-Za-z_]", residue):
+            return False
+    return True
+
+
+def parse(path: pathlib.Path):
+    result = []
+    for index, block in enumerate(blocks(read(path)), 1):
+        found = [(n, m.group(1), m.group(2).strip())
+                 for n, line in enumerate(block.splitlines(), 1)
+                 if (m := EXPECTED.search(line))]
+        name = f"DOC_EXAMPLE_{path.stem}_{index}"
+        note = f"{path.relative_to(ROOT).as_posix()} 示例 {index}"
+        if len(found) > 1:
+            raise ValueError(f"{note}: 每个代码块最多允许一条期望标注")
+        if found:
+            if not isolated_block(block):
+                raise ValueError(f"{note}: 带期望示例含不可安全独立执行的语句")
+            try:
+                _line, typ, value = found[0]
+                snippet = normalize_block(block, typ)
+            except ValueError as error:
+                raise ValueError(f"{note}: 带期望示例无法执行: {error}") from error
+            expected = f"{typ}:{value}"
+            result.append((name, kind_for(path), "call", snippet, note, expected))
+            continue
+        if not isolated_block(block):
+            note += "：需要上下文，尚未执行"
+            result.append((name, kind_for(path), "candidate", "", note, ""))
+            continue
+        snippet = normalize_block(block)
+        expected = ""
+        if not snippet or not any(line.strip() and not line.strip().startswith(";") for line in snippet.splitlines()):
+            result.append((name, kind_for(path), "candidate", "", note + "：仅注释示例，无可执行语句", ""))
+            continue
+        result.append((name, kind_for(path), "call", snippet, note, expected))
+    return result
+
+
+def auto_text(rows):
+    executable = [row for row in rows if row[2] == "call"]
+    asserted = [row for row in executable if row[5]]
+    if not executable:
+        return BEGIN + "\n- 尚无可执行 erb 示例。\n" + END
+    lines = [BEGIN, f"- 已抽取 {len(executable)} 个可执行示例，其中 {len(asserted)} 个带期望断言。"]
+    for name, _kind, _mode, _snippet, note, expected in asserted:
+        lines.append(f"- {note}：`{name}`，文档期望 `{expected}`。")
+    for name, _kind, _mode, _snippet, note, _expected in executable:
+        if not _expected:
+            lines.append(f"- {note}：`{name}`，仅执行，不校验结果。")
+    lines.append(END)
+    return "\n".join(lines)
+
+
+def measured_auto_text(rows, measured):
+    executable = [row for row in rows if row[2] == "call"]
+    asserted = [row for row in executable if row[5]]
+    lines = [BEGIN, f"- 已抽取 {len(executable)} 个可执行示例，其中 {len(asserted)} 个带期望断言。"]
+    for row in asserted:
+        value = measured.get(row[0])
+        if value is None:
+            raise ValueError(f"{row[0]}: 运行器没有提供可核验的实测值")
+        lines.append(f"- {row[4]}：`{row[0]}`，文档期望 `{row[5]}`；实测：`{value}`。")
+    for row in executable:
+        if not row[5]:
+            lines.append(f"- {row[4]}：`{row[0]}`，已在组35执行（无期望标注）。")
+    lines.append(END)
+    return "\n".join(lines)
+
+
+def replace_auto(text: str, block: str) -> str:
+    pattern = re.compile(re.escape(BEGIN) + r"[\s\S]*?" + re.escape(END))
+    if pattern.search(text):
+        return pattern.sub(block, text, count=1)
+    return text.rstrip() + "\n\n## 可执行示例\n\n" + block + "\n"
+
+
+def load_manifest():
+    rows = []
+    if MANIFEST.exists():
+        for line in MANIFEST.read_text(encoding="utf-8").splitlines():
+            if line.strip() and not line.startswith("#"):
+                cols = line.split("\t") + [""] * 7
+                cols[3] = decode_snippet(cols[3])
+                rows.append(cols[:7])
+    return rows
+
+
+def write_manifest(rows):
+    MANIFEST.write_text(
+        "# name\tkind\tmode\tsnippet\tnote\tinput\texpected\n" +
+        "\n".join("\t".join([row[0], row[1], row[2], tsv_field(row[3]), row[4], row[5], row[6]]) for row in rows) + "\n", encoding="utf-8")
+
+
+def run_engine() -> tuple[int, str]:
+    runner = ROOT / "test/run_example.sh"
+    completed = subprocess.run(
+        [str(runner), "35"], cwd=ROOT, text=True,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    )
+    return completed.returncode, completed.stdout
+
+
+def runtime_results(output: str, examples: set[str]) -> tuple[dict[str, str], list[str]]:
+    measured = {}
+    failures = []
+    for line in output.splitlines():
+        match = re.search(r"\[MEASURE\]\s+(\S+)\s*:\s*got=(.*)$", line)
+        if match and match.group(1) in examples:
+            measured[match.group(1)] = match.group(2).strip()
+        if "[FAIL]" in line:
+            failed = re.search(r"\[FAIL\]\s+(\S+)\s*:\s*got=.*?\s+want=.*$", line)
+            if failed and failed.group(1) in examples:
+                failures.append(line.strip())
+    return measured, failures
+
+
+def measured_value(row, raw):
+    typ, wanted = row[5].split(":", 1)
+    if typ == "int":
+        try:
+            actual = str(int(raw))
+            expected = str(int(wanted))
+        except ValueError:
+            return None
+        return f"int:{actual}" if actual == expected else None
+    actual = raw.strip('"')
+    return f"str:{actual}" if actual == wanted else None
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--verify", action="store_true")
+    args = parser.parse_args()
+    all_rows = []
+    try:
+        for directory in DOC_DIRS:
+            for path in sorted(directory.glob("*.md")):
+                rows = parse(path)
+                all_rows.extend(rows)
+                if not args.check and not args.verify:
+                    original = read(path)
+                    updated = replace_auto(original, auto_text(rows))
+                    if updated != original:
+                        path.write_text(updated, encoding="utf-8", newline="")
+    except ValueError as error:
+        print(f"[FAIL] {error}")
+        return 1
+    if not args.check:
+        CANDIDATES.write_text(
+            "# name\tkind\tstatus\tsnippet\tnote\texpected\n" +
+            "\n".join("\t".join([row[0], row[1], row[2], tsv_field(row[3]), row[4], row[5]]) for row in all_rows) + "\n", encoding="utf-8")
+    examples = [row for row in all_rows if row[2] == "call"]
+    annotated = [row for row in examples if row[5]]
+    invalid = [row for row in all_rows if row[2] == "invalid"]
+    measured = {}
+    if args.verify or args.check:
+        current = {row[0]: row for row in load_manifest() if row[0].startswith("DOC_EXAMPLE_")}
+        mismatched = []
+        for doc in examples:
+            row = current.get(doc[0])
+            expected_row = [doc[0], doc[1], "call", doc[3], doc[4], "", doc[5]]
+            if row != expected_row:
+                mismatched.append(doc[0])
+        if mismatched and args.verify:
+            for name in mismatched:
+                print(f"[FAIL] {name}: 文档期望与执行清单不一致")
+            return 1
+        static = subprocess.run(
+            [sys.executable, str(ROOT / "test/check_doc_smoke.py")], cwd=ROOT,
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+        if static.returncode:
+            print("[FAIL] 生成 ERB 与 manifest 未同步，拒绝运行时验收")
+            print(static.stdout[-4000:])
+            return 1
+        example_names = {row[0] for row in annotated}
+        status_code, output = run_engine()
+        raw_results, failures = runtime_results(output, example_names)
+        measured = {}
+        for row in annotated:
+            value = measured_value(row, raw_results.get(row[0], ""))
+            if value is None:
+                failures.append(f"[FAIL] {row[0]}: 缺少实测值或实测值与文档期望不符（got={raw_results.get(row[0], '<missing>')} want={row[5]}）")
+            else:
+                measured[row[0]] = value
+        runner_ok = status_code == 0 and "全部断言通过" in output and not failures
+        if failures:
+            for failure in failures:
+                print("[FAIL] runtime", failure)
+        elif not runner_ok:
+            print("[FAIL] 组35运行失败或缺少断言成功汇总")
+        print(f"[{'VERIFY' if args.verify else 'CHECK'}] runner=35 exit={status_code} annotated={len(annotated)} runtime={'pass' if runner_ok else 'fail'}")
+        if not runner_ok:
+            print(output[-4000:])
+            return 1
+        if args.verify:
+            for directory in DOC_DIRS:
+                for path in sorted(directory.glob("*.md")):
+                    parsed = parse(path)
+                    if not parsed:
+                        continue
+                    local = {row[0]: measured[row[0]] for row in parsed if row[0] in measured}
+                    if any(row[5] and row[0] not in local for row in parsed):
+                        continue
+                    updated = replace_auto(read(path), measured_auto_text(parsed, local))
+                    path.write_text(updated, encoding="utf-8", newline="")
+            return 0
+    if not args.check:
+        existing = [row for row in load_manifest() if not row[0].startswith("DOC_EXAMPLE_")]
+        for name, kind, mode, snippet, note, expected in examples:
+            if mode == "call":
+                existing.append([name, kind, "call", snippet, note, "", expected])
+        write_manifest(existing)
+    problems = []
+    if invalid:
+        problems.extend(f"{r[4]}: 期望行无法归一化" for r in invalid)
+    if args.check:
+        manifest = load_manifest()
+        manifest_examples = {r[0]: r for r in manifest if r[0].startswith("DOC_EXAMPLE_")}
+        actual_examples = {r[0]: r for r in examples}
+        missing = sorted(set(actual_examples) - set(manifest_examples))
+        stale = sorted(set(manifest_examples) - set(actual_examples))
+        if missing:
+            problems.append("manifest 缺少文档示例: " + ", ".join(missing))
+        if stale:
+            problems.append("manifest 含文档中已删除/未标注示例: " + ", ".join(stale))
+        for name in sorted(set(actual_examples) & set(manifest_examples)):
+            doc = actual_examples[name]
+            row = manifest_examples[name]
+            expected_row = [name, doc[1], "call", doc[3], doc[4], "", doc[5]]
+            if row != expected_row:
+                problems.append(f"{name}: 文档示例与清单行不一致")
+        for directory in DOC_DIRS:
+            for path in sorted(directory.glob("*.md")):
+                rows = parse(path)
+                if not rows:
+                    continue
+                text = read(path)
+                block = re.search(re.escape(BEGIN) + r"([\s\S]*?)" + re.escape(END), text)
+                wanted = auto_text(rows)
+                local_measurements = {row[0]: measured[row[0]] for row in rows if row[0] in measured}
+                expected_block = measured_auto_text(rows, local_measurements) if all(
+                    not row[5] or row[0] in local_measurements for row in rows
+                ) else wanted
+                if not block or block.group(0).strip() != expected_block.strip():
+                    problems.append(f"{path.relative_to(ROOT).as_posix()}: AUTO ex 实测区块缺失/过期；请先 --verify")
+        print(f"[CHECK] annotated={len(annotated)} candidates={len(all_rows) - len(annotated)}")
+    else:
+        print(f"[WRITE] annotated={len(annotated)} candidates={len(all_rows) - len(annotated)}")
+    if problems:
+        for problem in problems[:40]:
+            print("[FAIL]", problem)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

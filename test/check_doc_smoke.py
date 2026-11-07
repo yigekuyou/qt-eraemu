@@ -174,8 +174,8 @@ def main() -> int:
     # 历史 TSV 有 5 列，后续增加 input / expected；统一补齐可选列。
     normalized = []
     for row in rows:
-        if len(row) < 3:
-            problems.append(f"清单行列数不足（至少 3 列）: {row[0] if row else '<空行>'}")
+        if not 5 <= len(row) <= 7:
+            problems.append(f"清单行列数错误（应为 5 至 7 列，实际 {len(row)} 列）: {row[0] if row else '<空行>'}")
             continue
         normalized.append(row + [""] * (7 - len(row)))
     manifest = {}
@@ -183,7 +183,7 @@ def main() -> int:
         manifest.setdefault((row[0], row[1]), []).append(row)
     marker_rows = []
     for i, line in enumerate(lines, 1):
-        m = re.fullmatch(r"; DOC_SMOKE (\S+) (\w+) (call|skip)", line.strip())
+        m = re.fullmatch(r"; (?:DOC_SMOKE|DOC_EXAMPLE) (\S+) (\w+) (call|skip)", line.strip())
         if m:
             marker_rows.append((m.group(1), m.group(2), m.group(3), i))
     from collections import Counter
@@ -210,11 +210,16 @@ def main() -> int:
             problems.append(f"call 条目 «{name}/{kind}» 没有可执行 snippet")
         if row and row[2] != mode:
             problems.append(f"生成物条目 «{name}/{kind}» mode 与清单 {row[2]} 不一致")
-        if row and kind == "language" and (at >= len(lines) or not lines[at].strip().startswith("; SOURCE test/data/language/")):
+        if row and kind == "language" and name.startswith("DOC_EXAMPLE_"):
+            if at >= len(lines) or not lines[at].strip().startswith("; SOURCE test/data/"):
+                problems.append(f"文档示例 «{name}» 缺文档来源标记")
+        elif row and kind == "language" and (at >= len(lines) or not lines[at].strip().startswith("; SOURCE test/data/language/")):
             problems.append(f"语言条目 «{name}» 缺文档来源标记")
         if row and mode == "call":
             expected = row[6]
-            expected_exec = [part.strip() for part in row[3].split("\\n") if part.strip()]
+            decoded = re.sub(r"\\\\|\\n", lambda match: "\\" if match.group(0) == "\\\\" else "\n", row[3])
+            expected_exec = [part.strip() for part in decoded.splitlines()
+                             if part.strip() and not part.strip().startswith((";", "//"))]
             actual_exec = executable
             if expected:
                 assertion_re = re.compile(rf'^CALL ASSERT_(?:EQ|SEQ)\(.+,\s*"{re.escape(name)}"\)$')

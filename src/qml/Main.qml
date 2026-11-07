@@ -361,6 +361,9 @@ ApplicationWindow {
         if (eraEngine.debugMode())
             openLazyDialog("DebugDialog.qml", { "engine": eraEngine });
     }
+    function openDiagnostics(): void {
+        openLazyDialog("DebugDialog.qml", { "engine": eraEngine });
+    }
     Connections {
         target: eraEngine
         function onConsoleCommandRequested(command) {
@@ -838,13 +841,20 @@ ApplicationWindow {
                     detail: lit ? qsTr("播放中：%1 路").arg(statusStrip.audioChannels)
                                 : qsTr("静音")
                 }
-                // ⑤ 装载告警：解析期告警条数
+                // ⑤ 装载告警：解析期告警条数；点击可查看完整的文件/行/列文本
                 StatusLight {
+                    id: warningLight
                     litColor: "#e08a30"
                     lit: statusStrip.warningCount > 0
                     label: qsTr("装载告警")
                     detail: statusStrip.warningCount > 0
-                            ? qsTr("%1 条").arg(statusStrip.warningCount) : qsTr("无")
+                            ? qsTr("%1 条（点击查看）").arg(statusStrip.warningCount) : qsTr("无")
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: statusStrip.warningCount > 0
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: window.openDiagnostics()
+                    }
                 }
             }
         }

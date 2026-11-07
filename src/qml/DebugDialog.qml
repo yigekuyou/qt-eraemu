@@ -17,13 +17,25 @@ Dialog {
     ColumnLayout {
         anchors.fill: parent
         GroupBox {
-            title: qsTr("变量与运行状态")
+            title: qsTr("装载诊断")
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Label {
+            ScrollView {
                 anchors.fill: parent
-                text: qsTr("调试窗口已打开。变量和运行状态通过 EraEngine C++ 接口提供。\n当前目录：") + dlg.engine.gameDirectory
-                wrapMode: Text.WordWrap
+                clip: true
+                Column {
+                    width: parent.width
+                    spacing: 4
+                    Repeater {
+                        model: dlg.engine.parseDiagnosticTexts()
+                        delegate: Label {
+                            required property string modelData
+                            width: parent.width
+                            text: modelData
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                }
             }
         }
     }

@@ -1624,9 +1624,18 @@ void EraEngine::loadFinishedHook()
 		// 随机种子：启动时自动产生；`--seed` / setRandomSeed 固定后可整局复现
 		qDebug() << "[EraEngine] 随机种子:" << m_expressionEvaluator.randomSeed()
 		         << "（MT19937，可用 --seed 复现）";
-		for (int i = 0; i < qMin(12, m_parseTable.parseWarningCount()); ++i) {
-				qWarning() << "  [parse warn]" << m_parseTable.parseWarnings().at(i);
-		}
+        int shownWarnings = 0;
+        int shownErrors = 0;
+        for (const ParseDiagnostic& diagnostic : m_parseTable.parseDiagnostics().all()) {
+                if (diagnostic.severity == DiagSeverity::Warning && shownWarnings < 12) {
+                        qWarning().noquote() << "  [parse warn]" << diagnostic.toString();
+                        ++shownWarnings;
+                } else if (diagnostic.severity == DiagSeverity::Error && shownErrors < 12) {
+                        qWarning().noquote() << "  [parse error]" << diagnostic.toString();
+                        ++shownErrors;
+                }
+                if (shownWarnings >= 12 && shownErrors >= 12) break;
+        }
 }
 
 void EraEngine::reloadAsync()
@@ -1831,6 +1840,17 @@ QStringList EraEngine::parseWarnings() const
 {
         if (isLoadingScripts()) return {};
 		return m_parseTable.parseWarnings();
+}
+
+QStringList EraEngine::parseDiagnosticTexts() const
+{
+        if (isLoadingScripts()) return {};
+        QStringList result;
+        const auto& diagnostics = m_parseTable.parseDiagnostics().all();
+        result.reserve(diagnostics.size());
+        for (const ParseDiagnostic& diagnostic : diagnostics)
+                result.append(diagnostic.toString());
+        return result;
 }
 
 // 逻辑网格 = 脚本看到的列/行数（窗口像素只是呈现层的事，不能反过来影响换行）。

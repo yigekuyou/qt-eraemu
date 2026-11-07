@@ -799,6 +799,9 @@ private:
     // 声明已定稿（resolveGlobalDeclarations 的 resolveDimensions 跑过）：
     // 私有名表安装（installPrivateScopes）的前置条件。
     bool m_declarationsResolved = false;
+    // Top-level #DIM/#DIMS sites are intentionally ignored, but retained so an
+    // unknown use can explain the earlier root cause.
+    QHash<QString, QString> m_orphanDeclarationSites;
     QHash<QString, ScriptData> m_scripts;
     // 用户函数的**当前投影**（大写函数名 -> 获胜声明）：查询端唯一读的口径。
     // 内容完全由 m_functionDeclsByScript 派生，见 refreshUserFunction()。

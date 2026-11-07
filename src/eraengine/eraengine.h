@@ -217,6 +217,9 @@ public:
     Q_INVOKABLE void loadAsync(const QString& directory);
     [[nodiscard]] Q_INVOKABLE bool isLoadingScripts() const;
     [[nodiscard]] Q_INVOKABLE QStringList parseWarnings() const;
+    // Complete, user-facing diagnostic text. Unlike the capped startup log,
+    // this is the full structured diagnostic list for the GUI inspector.
+    [[nodiscard]] Q_INVOKABLE QStringList parseDiagnosticTexts() const;
     // CSV 常量名表（变量字符串下标 -> 整数下标）
     [[nodiscard]] const ConstantTable& constantTable() const { return m_constantTable; }
 

@@ -432,6 +432,7 @@ void EraParseTable::clear() {
     m_privateDefaultPlans.clear();   // 私有初值调用计划随函数表一起作废
     m_paramNamesBySegment.clear();  // 形参名集合随函数表一起作废
     m_diagnostics.clear();
+    m_orphanDeclarationSites.clear();
     m_variables.clear();
     m_entryPoint.clear();
     // 执行位置一并复位：脚本已不存在，任何残留帧/位置都悬空。
@@ -707,12 +708,18 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
             // 诊断：声明区之外的 # 行（.ERB 的 # 行必须紧跟函数标签，对齐 C# ErbLoader）。
             // 行序遍历保证诊断插入顺序与逐行判定时完全一致。
             if (scan->orphanSharpLines.contains(i)) {
+                const QString orphanName = declscan::declarationName(line.raw);
+                if (!orphanName.isEmpty()) {
+                    m_orphanDeclarationSites.insert(orphanName.toUpper(),
+                        line.position.filename + QLatin1Char(':')
+                        + QString::number(line.position.lineNumber));
+                }
                 m_diagnostics.add(DiagSeverity::Warning, DiagCode::kSharpLine,
                                   line.position.filename, line.position.lineNumber, line.position.column, 0,
                                   QCoreApplication::translate("ParseDiagnostics",
-                                      "函数声明之外使用了 # 行 (%1)：变量 %2 的声明被忽略")
+                                      "函数声明之外使用了 # 行 (%1)：变量 %2 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签")
                                       .arg(line.raw.trimmed())
-                                      .arg(declscan::declarationName(line.raw)));
+                                      .arg(orphanName));
             }
         } else if (line.kind == LineKind::Instruction && isScopedVariableLine(line.raw)) {
             // VARI / VARS：语句位置的私有变量声明（是否已登记由预扫描决定）。
@@ -1416,7 +1423,8 @@ loadpass::LoadContext EraParseTable::makeLoadContext() {
     return loadpass::LoadContext{
         m_scripts, m_variables, m_functions, m_constantTable, m_variableStorage,
         m_evaluator, m_gameBaseData, m_labelIndex, m_paramNamesBySegment,
-        m_declarationsResolved, m_constProvidersReady, m_strictLoadDiagnostics};
+        m_declarationsResolved, m_constProvidersReady, m_strictLoadDiagnostics,
+        &m_orphanDeclarationSites};
 }
 
 parsecheck::ParseIrView EraParseTable::makeIrView() const {

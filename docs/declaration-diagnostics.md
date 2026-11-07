@@ -73,7 +73,7 @@ python3 test/check_doc_smoke.py
 python3 test/gen_coverage.py --check
 ```
 
-已有 CTest 回归在本轮之前确认 `75/75` 通过。第一次集中验收时误把 `QT_QPA_PLATFORM=offscreen` 作为 ctest 参数传入，得到 `exit=127`；这不是测试失败，正确的环境变量形式是：
+本轮完整 CTest 回归为 `75/75` 通过。正确的环境变量形式是：
 
 ```text
 QT_QPA_PLATFORM=offscreen ctest --test-dir build-debug -j4
@@ -95,9 +95,15 @@ build-debug/src/eraengine/test_cli eraTW --script 0 --frames 1
 [era.error] 0
 ```
 
-首次修复构建的结果是 `1262` 条 `[parse error]`、`0` 条 `[era.error]`。这暴露出恢复扫描器的边界错误，不能作为验收结果：`TEXTR(@"文案%...%")` 等嵌套格式串中的中文文案被错误地当作表达式标识符。修正格式串边界后，同一命令得到 `1145` 条 `[parse error]`、`0` 条 `[era.error]`；其中剩余代表性误报来自 `BASE:MASTER:体力`、`CFLAG:C_ID:指定胖次` 这样的多级 CSV/ConstantData 下标。提交 `03a414c` 已让恢复扫描器沿冒号链回溯到根变量查询常量表，但该提交后的 eraTW 计数需要在下一轮重新采集，不能把 `1145` 写成最终值。
+首次修复构建的结果是 `1262` 条 `[parse error]`、`0` 条 `[era.error]`。这暴露出恢复扫描器的边界错误，不能作为验收结果：`TEXTR(@"文案%...%")` 等嵌套格式串中的中文文案被错误地当作表达式标识符。修正格式串边界后得到 `1145` 条 `[parse error]`；继续修正多级冒号选择器后，本轮复测只剩同一第三方口上目录中的 6 条 `CALL GAMEOVER` 缺失标签诊断。`GAMEOVER` 是外部宿主入口，不在 ERB 标签表中，已有外部兼容约定要求装载期不把它当成缺失用户函数；静态调用检查现对该宿主名豁免，普通缺失用户函数仍保持错误。最终同一命令复测为：
 
-这些误报的共同原因不是 eraTW 依赖未声明变量，而是恢复路径没有完整复用解析器的格式串和多级下标语义。真正的未声明变量仍按装载期错误处理，典型类别为：
+```text
+[parse error] 0
+[parse warn] 0
+[era.error] 0
+```
+
+这些中间误报不是 eraTW 依赖未声明变量，而是恢复路径没有完整复用解析器的格式串、多级选择器和宿主调用语义。真正的未声明变量仍按装载期错误处理，典型类别为：
 
 ```text
 变量 <名字> 未声明（加载期发现；该行已失效）

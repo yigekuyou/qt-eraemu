@@ -88,7 +88,7 @@ MapFromXmlMethod:
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1938-1966`）。
-- 正常返回：`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1942`）；`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1965`）。
+- 正常返回：当 `!dict.ContainsKey(map)` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1942`）；`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1965`）。
 - 边界/异常：捕获 `XmlException e` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1954`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:278`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1930`。

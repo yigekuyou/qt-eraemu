@@ -85,8 +85,8 @@ XmlDocumentMethod（op = Create）:
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:757-789`）。
-- 正常返回：当 `(op == Operation.Create) && (xmlDict.ContainsKey(idx))` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:766`）；当 `!(op == Operation.Create) && (xmlDict.ContainsKey(idx))` 时 `1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:783`）；当 `!(op == Operation.Create)` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786`）；`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:788`）。
-- 边界/异常：条件 `(op == Operation.Create) && (捕获 `XmlException e`)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:775`）。
+- 正常返回：当 `(xmlDict.ContainsKey(idx))` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:766`）；`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:788`）。
+- 边界/异常：条件 `(捕获 `XmlException e`)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:775`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:246`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:739`。
 - 文档源码引用：`Runtime/Script/Data/ConstantData.cs:1281`、`Runtime/Script/Statements/Function/Creator.cs:246`、`Runtime/Script/Statements/Function/Creator.Method.cs:739`、`Runtime/Script/Statements/Variable/VariableData.cs:19`、`Runtime/Script/Statements/Variable/VariableData.cs:1001-1035`。

@@ -85,7 +85,7 @@ GetStrValue(exm, args):
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
 - 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4631-4676`）。
-- 共享实现：共享实现按 `(arguments.Count` 分派，本注册名不在 case 列表中。
+- 共享实现：共享实现按 `switch(type)` 分派，本注册名不在 case 列表中。
 - 正常返回：当 `(arguments.Count == 4) && (switch(type) == "1")` 时 `reg.Replace(baseString, (Match match) => { … })`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4658`）；当 `(arguments.Count == 4) && (switch(type) == "2")` 时 `baseString.Replace(arguments[1].GetStrValue(exm), arguments[2].GetStrValue(exm))`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4670`）；`reg.Replace(baseString, arguments[2].GetStrValue(exm))`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4675`）。
 - 边界/异常：条件 `(type != 2) && (捕获 `ArgumentException e`)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4645`）；条件 `(arguments.Count == 4) && (!(arguments[2] is VariableTerm varTerm) || varTerm.Identifier.IsCalc || !varTerm.Identifier.IsArray1D || !varTerm.Identifier.IsString || varTerm.Identifier.IsConst) && (switch(type) == "1")` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4655`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:127`。

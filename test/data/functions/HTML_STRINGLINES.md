@@ -78,7 +78,7 @@ HtmlManager.HtmlSubString(str, length)（HtmlManager.cs:83，要点）:
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:675-687`）。
-- 正常返回：`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:678`）；`ret`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:686`）。
+- 正常返回：当 `string.IsNullOrEmpty(str)` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:678`）；`ret`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:686`）。
 - 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:220`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:666`。

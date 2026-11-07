@@ -200,6 +200,16 @@ def fold_boolean(expr: str, values: dict[str, str]):
     """Fold known booleans into an expression; None when undecidable."""
     folded = expr
     for name, value in values.items():
+        # 只折叠“注册实参确定的值 vs 枚举成员/布尔字面量”，
+        # 属性访问（exm.Console.Alignment）不在 values 里，绝不猜
+        def fold_compare(match, known=value):
+            operator, right = match.group(1), match.group(2)
+            if "." not in right and right not in ("true", "false"):
+                return match.group(0)
+            same = known == right
+            return "true" if (same if operator == "==" else not same) else "false"
+
+        folded = re.sub(rf"\b{re.escape(name)}\s*(==|!=)\s*([\w.]+)", fold_compare, folded)
         folded = re.sub(rf"\b{re.escape(name)}\b", value, folded)
     if re.search(r"[^truefals()!&| ]", folded):
         return None
@@ -344,7 +354,41 @@ def flow_guards(lines: list[str], begin: int, end: int):
     closed: dict[int, list[str]] = {}
     cases: list[str] = []
     case_guard: str | None = None
+    case_label: str | None = None
     switch_expr: str | None = None
+    # (switch 结束行, switch 表达式, 分支标签, 已证明必然返回的标签)
+    reports: list[tuple[int, str | None, list[str], set[str]]] = []
+    if_reports: list[tuple[int, str]] = []
+    terminals: dict[str, set[str]] = {}
+
+    def assign(number: int, value: str | None):
+        """Record a guard, noting switch branches that always return."""
+        guards[number] = value
+        if not value or value == "lambda":
+            return
+        text = lines[number].strip()
+        inline = re.match(r"^case\s+[^:]+:\s*(.*)$", text)
+        if inline:
+            text = inline.group(1).strip()
+        while text.startswith("{"):
+            text = text[1:].strip()
+        pieces = [piece.strip().strip("{}").strip() for piece in text.split(";")]
+        pieces = [piece for piece in pieces if piece]
+        tail = pieces[-1] if pieces else ""
+        if not re.match(r"(return|throw)\b", tail):
+            return
+        if case_label and case_guard and value == case_guard:
+            terminals.setdefault(switch_expr or "", set()).add(case_label)
+        context = compose([item["guard"] for item in stack if item.get("guard")]
+                          + ([case_guard] if case_guard else []))
+        if stack and value == context and stack[-1]["kind"] in ("if", "elseif", "else"):
+            # 该 if 块一进入就必然返回，块之后的语句对已知条件不可达
+            stack[-1]["terminal"] = True
+
+    def remember_label(label: str):
+        owner = next((item for item in reversed(stack) if item["kind"] == "switch"), None)
+        if owner is not None:
+            owner.setdefault("labels", []).append(label)
 
     def header(text: str):
         caught = re.match(r"catch\s*\(", text)
@@ -384,30 +428,39 @@ def flow_guards(lines: list[str], begin: int, end: int):
                 frame = stack.pop()
                 if frame["kind"] in ("if", "elseif", "else"):
                     closed[len(stack)] = frame["chain"]
+                    if frame.get("terminal") and frame.get("guard"):
+                        if_reports.append((index, frame["guard"]))
                 if frame["kind"] == "switch":
-                    switch_expr, case_guard = None, None
+                    reports.append((index, frame.get("switch"), list(frame.get("labels", [])),
+                                    set(terminals.get(frame.get("switch") or "", set()))))
+                    switch_expr, case_guard, case_label = None, None, None
             pending.clear()
         if not text:
             continue
         if text.startswith("case ") and text.endswith(":"):
             label = text[len("case "):-1].strip().strip('"')
             cases.append(label)
+            remember_label(label)
             case_guard = f'switch({switch_expr}) == "{label}"' if switch_expr else f'case "{label}"'
+            case_label = label
             continue
         inline_case = re.match(r"^case\s+([^:]+):\s*(\S.*)$", text)
         if inline_case:
             # `case Operation.Check: { return ...; }` 单行 case 必须带自己的分支条件
             label = inline_case.group(1).strip().strip('"')
             cases.append(label)
+            remember_label(label)
             case_guard = f'switch({switch_expr}) == "{label}"' if switch_expr else f'case "{label}"'
+            case_label = label
             text = inline_case.group(2).strip()
         if text == "default:":
             case_guard = f"switch({switch_expr}) default" if switch_expr else "switch default"
+            case_label = None
             continue
         if text.startswith("break") or text.startswith("continue"):
             # 无括号 if 的单语句分支到此结束，不能把条件带给后续语句
             pending.clear()
-            case_guard = None
+            case_guard, case_label = None, None
             continue
         kind, condition = header(text)
         if kind:
@@ -431,23 +484,31 @@ def flow_guards(lines: list[str], begin: int, end: int):
             frame = {"kind": kind, "guard": guard, "chain": chain}
             if kind == "switch":
                 frame["switch"] = condition
+                frame["labels"] = []
             rest = after_condition(text, {"if": "if", "elseif": "else if", "else": "else",
                                           "catch": "catch", "switch": "switch", "try": "try",
                                           "loop": text.split()[0], "lambda": "lambda"}[kind])
             inline_balanced = text.count("{") == text.count("}") and "{" in text
             if inline_balanced:
-                # 单行内闭合的块不是外层作用域；lambda 的 return 不属本函数
+                # 单行内闭合的块不是外层作用域；但本行的语句仍受这一行的 if/else 约束
                 is_lambda = bool(re.search(r"=>|\bdelegate\b", text))
-                guards[index] = "lambda" if is_lambda else compose(
-                    [item["guard"] for item in stack if item.get("guard")] + ([case_guard] if case_guard else []))
+                assign(index, "lambda" if is_lambda else compose(
+                    [item["guard"] for item in stack if item.get("guard")]
+                    + ([guard] if guard else [])
+                    + ([case_guard] if case_guard else [])))
+                if kind in ("if", "elseif"):
+                    closed[depth] = chain
                 continue
             if "{" in text:
                 stack.append(frame)
                 if kind == "switch":
-                    case_guard = None
-            elif rest and not rest.startswith("{"):
-                guards[index] = "lambda" if any(nested(item) for item in stack) else compose(
-                    [item["guard"] for item in stack if item.get("guard")] + ([case_guard] if case_guard else []))
+                    case_guard, case_label = None, None
+            elif rest and not rest.startswith(("{", "(")):
+                # switch/try 的 rest 只是括号里的表达式，语句体在后续行
+                assign(index, "lambda" if any(nested(item) for item in stack) else compose(
+                    [item["guard"] for item in stack if item.get("guard")]
+                    + ([guard] if guard else [])
+                    + ([case_guard] if case_guard else [])))
                 if kind in ("if", "elseif"):
                     closed[depth] = chain
             else:
@@ -473,9 +534,19 @@ def flow_guards(lines: list[str], begin: int, end: int):
             pending.clear()
         else:
             frames = stack
-        guards[index] = "lambda" if any(nested(item) for item in frames) else compose(
-            [item["guard"] for item in frames if item.get("guard")] + ([case_guard] if case_guard else []))
-    return guards, cases
+        assign(index, "lambda" if any(nested(item) for item in frames) else compose(
+            [item["guard"] for item in frames if item.get("guard")] + ([case_guard] if case_guard else [])))
+    return guards, cases, reports, if_reports
+
+
+def dead_region_end(lines: list[str], start: int, end: int) -> int:
+    """First line at/after `start` that closes the block enclosing `start`."""
+    level = 0
+    for number in range(start, end + 1):
+        level += lines[number].count("{") - lines[number].count("}")
+        if level < 0:
+            return number
+    return end
 
 
 def constructor_values(kind: str, name: str, evidence) -> dict[str, str]:
@@ -514,8 +585,13 @@ def constructor_values(kind: str, name: str, evidence) -> dict[str, str]:
         # 注册实参个数决定重载；构造参数名按该重载的位置对齐
         number, names = next((item for item in candidates if len(item[1]) == len(consumed)), candidates[-1])
         for position, argument in enumerate(consumed):
-            if position < len(names) and argument.lower() in ("true", "false"):
+            if position >= len(names):
+                continue
+            if argument.lower() in ("true", "false"):
                 values[names[position]] = argument.lower()
+            elif re.fullmatch(r"[\w.]+", argument):
+                # 枚举实参：new DataTableManagementMethod(DataTableManagementMethod.Operation.Create)
+                values[names[position]] = ".".join(argument.split(".")[-2:])
         body_end = brace_range(lines, number)
         for line_text in lines[number:body_end + 1]:
             assignment = re.match(r"\s*(\w+)\s*=\s*(\w+)\s*;", line_text)
@@ -555,13 +631,27 @@ def generated(kind: str, name: str, text: str) -> str:
                         r'typeof\(\s*(long|int|string|double|float|Int64|Int32|String|Double|Single)\s*\)',
                         constructor_line):
                     types.append(NORMALIZED_TYPES[type_match.group(1)])
-            guards, cases = flow_guards(lines, first, last)
+            guards, cases, reports, if_reports = flow_guards(lines, first, last)
             matched = name.upper() in {case.upper() for case in cases}
+            # 构造参数已确定枚举值时，命中“必然返回”分支之后的语句对该注册不可达
+            dead_lines: set[int] = set()
+            for end_index, switch_name, _labels, terminal_labels in reports:
+                known = values.get(switch_name) if switch_name else None
+                if known and known in terminal_labels:
+                    stop = dead_region_end(lines, end_index + 1, last)
+                    dead_lines |= set(range(end_index + 1, stop))
+            for end_index, condition in if_reports:
+                decision, _ = simplify_guard(condition, values)
+                if decision is True:
+                    stop = dead_region_end(lines, end_index + 1, last)
+                    dead_lines |= set(range(end_index + 1, stop))
             for method, begin, end in evaluation_methods(lines, first, last):
                 parsed_methods.append(f"{method}（`{path}:{begin + 1}-{end + 1}`）")
                 for number in range(begin, end + 1):
                     code = lines[number].strip()
                     if not code:
+                        continue
+                    if number in dead_lines:
                         continue
                     guard = guards.get(number)
                     if guard == "lambda":
@@ -572,12 +662,19 @@ def generated(kind: str, name: str, text: str) -> str:
                             continue
                         if decision is True:
                             guard = None
-                    if guard and re.search(r'switch\(\w+\) == "', guard) and cases and not matched:
-                        shared_note.append(f"共享实现按 `{guard.split('==')[0].strip()}` 分派，本注册名不在 case 列表中")
-                    if guard and re.search(r'switch\(\w+\) == "([^"]+)"', guard) and matched:
-                        label = re.search(r'switch\(\w+\) == "([^"]+)"', guard).group(1)
-                        if label.upper() != name.upper():
-                            continue
+                    switched = re.search(r'switch\((\w+)\) == "([^"]+)"', guard or "")
+                    if switched:
+                        switch_name, label = switched.group(1), switched.group(2)
+                        expected = values.get(switch_name)
+                        if expected is not None:
+                            # 注册实参已确定枚举值：只保留本注册操作自己的分支
+                            if expected != label:
+                                continue
+                        elif matched:
+                            if label.upper() != name.upper():
+                                continue
+                        elif cases:
+                            shared_note.append(f"共享实现按 `switch({switch_name})` 分派，本注册名不在 case 列表中")
                     if re.search(r"throw\s+new\s+CodeEE", code):
                         boundaries.append((path, number + 1, guard))
                     returned = return_expression(lines, number, end)

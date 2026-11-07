@@ -93,7 +93,7 @@ GetIntValue(exm, args)（Creator.Method.cs:1647-1677）:
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1647-1677`）。
-- 正常返回：`-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1651`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1656`）；当 `(row != null && dt.Columns.Contains(name)) && !(v == null)` 时 `-2`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1667`）；当 `row != null && dt.Columns.Contains(name)` 时 `1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1674`）；`-3`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1676`）。
+- 正常返回：当 `!dict.ContainsKey(key)` 时 `-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1651`）；当 `name.ToLower() == "id"` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1656`）；当 `(row != null && dt.Columns.Contains(name)) && !(v == null) && (v.GetOperandType() != (isString ? typeof(string) : typeof(long)))` 时 `-2`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1667`）；当 `row != null && dt.Columns.Contains(name)` 时 `1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1674`）；`-3`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1676`）。
 - 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:301`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1637`。

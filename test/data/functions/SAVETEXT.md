@@ -88,7 +88,7 @@ GetIntValue(exm, args):
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6928-7002`）。
-- 正常返回：当 `(arguments[1].GetOperandType() == typeof(long)) && (i64 < 0 || i64 > int.MaxValue)` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6963`）；当 `!(arguments[1].GetOperandType() == typeof(long))` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6972`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6999`）；`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7001`）。
+- 正常返回：当 `(arguments[1].GetOperandType() == typeof(long)) && (i64 < 0 || i64 > int.MaxValue)` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6963`）；当 `!(arguments[1].GetOperandType() == typeof(long)) && (filepath == null)` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6972`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6999`）；`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7001`）。
 - 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:169`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6898`。

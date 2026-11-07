@@ -25,7 +25,7 @@ def case(name):
 
 
 def guards_for(lines: list[str]):
-    guards, cases = g.flow_guards(lines, 0, len(lines) - 1)
+    guards, cases, _switch_reports, _if_reports = g.flow_guards(lines, 0, len(lines) - 1)
     returns = {number + 1: guards.get(number) for number, line in enumerate(lines) if "return " in line}
     return returns, cases
 
@@ -124,6 +124,51 @@ def return_stops_at_semicolon():
     assert first == '""', first
     second = g.return_expression(lines, 1, len(lines) - 1)
     assert second == 'ret.Replace("\\r", "")', second
+
+
+@case("同行 if/return 与 else 保留各自条件")
+def inline_if_return():
+    lines = ["if (dir == null || !Directory.Exists(dir)) return -1;", "return ret;",
+             "if (bad) { return 0; }", "else { return 1; }"]
+    guards, _cases, _switches, _ifs = g.flow_guards(lines, 0, len(lines) - 1)
+    assert guards[0] == "dir == null || !Directory.Exists(dir)", guards
+    assert guards[1] is None, guards
+    assert guards[2] == "bad", guards
+    assert guards[3] == "!(bad)", guards
+    # 同一行的块在 return 后不能被后续语句拼进来
+    assert g.return_expression(lines, 0, len(lines) - 1) == "-1"
+
+
+@case("枚举注册只展示本操作自己的返回（真实源码）")
+def enum_registration_isolation():
+    def returns_of(name):
+        block = g.generated("function", name, "")
+        line = next(item for item in block.splitlines() if item.startswith("- 正常返回："))
+        return line
+
+    create = returns_of("DT_CREATE")
+    assert "Operation." not in create, create          # Create 不在 switch 里，走 switch 之后的代码
+    assert "`1`" in create, create
+
+    exist = returns_of("DT_EXIST")
+    assert 'switch(op) == "Operation.Check"' in exist, exist
+    assert "Operation.Clear" not in exist and "Operation.Release" not in exist, exist
+
+    clear = returns_of("DT_CLEAR")
+    assert 'switch(op) == "Operation.Clear"' in clear, clear
+    assert "Operation.Check" not in clear, clear
+
+    names = returns_of("DT_COLUMN_NAMES")
+    assert "dt.Columns.Count" in names, names
+    assert "Operation.Remove" not in names and "contains" not in names, names
+
+
+@case("同行 if 的抛错条件不再丢失（真实源码）")
+def inline_throw_condition():
+    lines = ["if (Config.TextDrawingMode == TextDrawingMode.WINAPI)",
+             "    throw new CodeEE(\"x\");", "return 1;"]
+    guards, _cases, _switches, _ifs = g.flow_guards(lines, 0, len(lines) - 1)
+    assert guards[1] == "Config.TextDrawingMode == TextDrawingMode.WINAPI", guards
 
 
 def main() -> int:

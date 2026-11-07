@@ -64,9 +64,8 @@ GetIntValue(exm, args)（Creator.Method.cs:1345-1350, 1359-1372）:
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1345-1391`）。
-- 共享实现：共享实现按 `switch(op)` 分派，本注册名不在 case 列表中；共享实现按 `(contains && cName.ToLower() != "id") && (switch(op)` 分派，本注册名不在 case 列表中。
-- 正常返回：`-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1349`）；当 `op == Operation.Names` 时 `dt.Columns.Count`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1357`）；当 `switch(op) == "Operation.Check"` 时 `contains ? Utils.DataTable.TypeToInt(dt.Columns[cName].DataType) : 0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1363`）；当 `(contains && cName.ToLower() != "id") && (switch(op) == "Operation.Remove")` 时 `1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1369`）；当 `switch(op) == "Operation.Remove"` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1371`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1374`）；另有 1 处返回见实现。
-- 边界/异常：条件 `(arguments.Count >= 3) && (t == null)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1382`）。
+- 正常返回：当 `!dict.ContainsKey(key)` 时 `-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1349`）；当 `(contains && cName.ToLower() != "id") && (switch(op) == "Operation.Remove")` 时 `1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1369`）；当 `switch(op) == "Operation.Remove"` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1371`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:290`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1325`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:290`、`Runtime/Script/Statements/Function/Creator.Method.cs:1325`。

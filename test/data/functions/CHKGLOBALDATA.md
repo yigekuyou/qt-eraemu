@@ -51,7 +51,7 @@
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 注册状态：源码注册行被注释；当前运行时不可调用。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2446-2459`）。
 - 正常返回：`(long)result.State`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2458`）。

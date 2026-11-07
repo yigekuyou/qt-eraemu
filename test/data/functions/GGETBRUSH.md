@@ -64,7 +64,7 @@ GetIntValue(exm, args)（Creator.Method.cs:5313-5344）:
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5313-5344`）。
 - 正常返回：当 `!g.IsCreated` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5320`）；当 `switch(Name) == "GGETBRUSH"` 时 `b.Color.ToArgb() & 0xffffffffL`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5340`）。
 - 边界/异常：条件 `Config.TextDrawingMode == TextDrawingMode.WINAPI` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5317`）。

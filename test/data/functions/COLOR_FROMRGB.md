@@ -51,7 +51,7 @@ SETCOLOR COLOR_FROMRGB(R, 80, 80)
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2746-2761`）。
 - 正常返回：`(r << 16) + (g << 8) + b`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2760`）。
 - 边界/异常：条件 `r < 0 || r > 255` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2751`）；条件 `g < 0 || g > 255` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2755`）；条件 `b < 0 || b > 255` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2759`）。

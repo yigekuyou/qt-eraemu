@@ -52,7 +52,7 @@ PRINTFORML %UNICODE(0x41)%       ; 输出 A
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 返回 C# 类型：`string`（按注册实参推导）。
 - 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4688-4713`）。
 - 正常返回：当 `(i < 0x001F && i != 0x000A && i != 0x000D) || (i >= 0x007F && i <= 0x009F)` 时 `""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4708`）；`s`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4712`）。
 - 边界/异常：条件 `(i < 0) || (i > 0xFFFF)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4693`）。

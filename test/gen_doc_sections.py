@@ -539,6 +539,49 @@ def flow_guards(lines: list[str], begin: int, end: int):
     return guards, cases, reports, if_reports
 
 
+def simplify_expression(expression: str, values: dict[str, str]) -> str:
+    """Fold a ternary whose condition is decided by known registration values."""
+    text = expression.strip()
+    depth = 0
+    quote = None
+    escaped = False
+    question = None
+    colon = None
+    nested = 0
+    for position, char in enumerate(text):
+        if quote:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+            continue
+        if char in "\"'":
+            quote = char
+        elif char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+        elif char == "?" and depth == 0:
+            if question is None:
+                question = position
+            else:
+                nested += 1
+        elif char == ":" and depth == 0 and question is not None:
+            if nested == 0:
+                colon = position
+                break
+            nested -= 1
+    if question is None or colon is None:
+        return expression
+    decision = fold_boolean(text[:question].strip(), values)
+    if decision is None:
+        return expression
+    branch = text[question + 1:colon] if decision else text[colon + 1:]
+    return simplify_expression(branch.strip(), values)
+
+
 def dead_region_end(lines: list[str], start: int, end: int) -> int:
     """First line at/after `start` that closes the block enclosing `start`."""
     level = 0
@@ -549,20 +592,18 @@ def dead_region_end(lines: list[str], start: int, end: int) -> int:
     return end
 
 
-def constructor_values(kind: str, name: str, evidence) -> dict[str, str]:
-    """Fold constructor literals (e.g. new MatchMethod(true)) into field values."""
-    creator, _methods = ((FUNCTION_CREATOR, FUNCTION_METHODS) if kind == "function"
-                         else (COMMAND_CREATOR, COMMAND_METHODS))
+def constructor_location(kind: str, name: str, evidence):
+    """Locate the constructor this registration uses: (lines, class, start, end, params)."""
+    creator = FUNCTION_CREATOR if kind == "function" else COMMAND_CREATOR
     if not creator.exists():
-        return {}
+        return None
     creator_lines = creator.read_text(encoding="utf-8", errors="replace").splitlines()
     call = re.compile(rf'\["{re.escape(name)}"\]\s*=\s*new\s+(\w+)\s*\(([^)]*)\)')
     match = next((item for line in creator_lines if (item := call.search(line))), None)
     if not match:
-        return {}
+        return None
     class_name, argument_text = match.group(1), match.group(2)
     consumed = [item.strip() for item in argument_text.split(",")] if argument_text.strip() else []
-    values = {}
     for path, line, _signal in evidence:
         if not path.endswith("Creator.Method.cs"):
             continue
@@ -584,16 +625,40 @@ def constructor_values(kind: str, name: str, evidence) -> dict[str, str]:
             continue
         # 注册实参个数决定重载；构造参数名按该重载的位置对齐
         number, names = next((item for item in candidates if len(item[1]) == len(consumed)), candidates[-1])
-        for position, argument in enumerate(consumed):
-            if position >= len(names):
-                continue
-            if argument.lower() in ("true", "false"):
-                values[names[position]] = argument.lower()
-            elif re.fullmatch(r"[\w.]+", argument):
-                # 枚举实参：new DataTableManagementMethod(DataTableManagementMethod.Operation.Create)
-                values[names[position]] = ".".join(argument.split(".")[-2:])
-        body_end = brace_range(lines, number)
-        for line_text in lines[number:body_end + 1]:
+        # `XmlGetMethod(bool b) : this()` 这类委托构造：基构造里的 ReturnType 同样适用
+        chain = []
+        current = number
+        for _ in range(4):
+            chained = re.search(r"\)\s*:\s*this\s*\(([^)]*)\)", lines[current])
+            if not chained:
+                break
+            target_args = [item.strip() for item in chained.group(1).split(",") if item.strip()]
+            target = next((item for item in candidates if len(item[1]) == len(target_args)), None)
+            if not target or target[0] == current:
+                break
+            chain.insert(0, (target[0], brace_range(lines, target[0])))
+            current = target[0]
+        return lines, class_name, number, brace_range(lines, number), names, consumed, chain
+    return None
+
+
+def constructor_values(kind: str, name: str, evidence) -> dict[str, str]:
+    """Fold constructor literals (e.g. new MatchMethod(true)) into field values."""
+    located = constructor_location(kind, name, evidence)
+    if not located:
+        return {}
+    lines, _class_name, number, body_end, names, consumed, chain = located
+    values = {}
+    for position, argument in enumerate(consumed):
+        if position >= len(names):
+            continue
+        if argument.lower() in ("true", "false"):
+            values[names[position]] = argument.lower()
+        elif re.fullmatch(r"[\w.]+", argument):
+            # 枚举实参：new DataTableManagementMethod(DataTableManagementMethod.Operation.Create)
+            values[names[position]] = ".".join(argument.split(".")[-2:])
+    for area in chain + [(number, body_end)]:
+        for line_text in lines[area[0]:area[1] + 1]:
             assignment = re.match(r"\s*(\w+)\s*=\s*(\w+)\s*;", line_text)
             if not assignment:
                 continue
@@ -605,6 +670,52 @@ def constructor_values(kind: str, name: str, evidence) -> dict[str, str]:
     return values
 
 
+RETURN_TYPEOF = re.compile(r"typeof\(\s*(long|int|string|double|float|Int64|Int32|String|Double|Single)\s*\)")
+
+
+def evaluate_type(expression: str, values: dict[str, str]) -> str | None:
+    """Evaluate a ReturnType expression; None when it depends on unknown state."""
+    text = expression.strip()
+    ternary = re.match(r"^(.*?)\?(.*?):(.+)$", text)
+    if ternary:
+        decision = fold_boolean(ternary.group(1).strip(), values)
+        if decision is None:
+            return None
+        text = ternary.group(2) if decision else ternary.group(3)
+    found = RETURN_TYPEOF.search(text)
+    return NORMALIZED_TYPES[found.group(1)] if found else None
+
+
+def registered_return_type(kind: str, name: str, evidence, values: dict[str, str]):
+    """Return (type, status) for this registration; status says how sure we are."""
+    located = constructor_location(kind, name, evidence)
+    if not located:
+        return None, "未找到构造函数"
+    lines, _class_name, number, body_end, _names, _consumed, chain = located
+    seen = []
+    for start, finish in chain + [(number, body_end)]:
+        guards, _cases, _switches, _ifs = flow_guards(lines, start, finish)
+        for line_no in range(start, finish + 1):
+            match = re.search(r"\bReturnType\s*=\s*(.+?);", lines[line_no])
+            if not match:
+                continue
+            guard = guards.get(line_no)
+            decision = True if not guard else simplify_guard(guard, values)[0]
+            seen.append((decision, evaluate_type(match.group(1), values), match.group(1).strip()))
+    if not seen:
+        return None, "构造函数未给 ReturnType"
+    reachable = [(decision, kind_of, raw) for decision, kind_of, raw in seen if decision is not False]
+    if not reachable:
+        return None, "构造条件均为假，无法确定"
+    if len(reachable) == 1:
+        decision, kind_of, _raw = reachable[0]
+        return (kind_of, "按注册实参推导" if decision is True else "构造条件未能判定")
+    kinds = {kind_of for _decision, kind_of, _raw in reachable}
+    if len(kinds) == 1:
+        return kinds.pop(), "按注册实参推导"
+    return None, "构造条件无法判定（多个可能类型）"
+
+
 def generated(kind: str, name: str, text: str) -> str:
     out = [BEGIN]
     listed = name.upper() in authoritative_names(kind)
@@ -614,6 +725,9 @@ def generated(kind: str, name: str, text: str) -> str:
         types, returns, boundaries, disabled = [], [], [], []
         parsed_methods, shared_note = [], []
         values = constructor_values(kind, name, evidence)
+        return_type, return_type_status = registered_return_type(kind, name, evidence, values)
+        # 本注册的 ReturnType 决定唯一入口：string -> GetStrValue，其余整型 -> GetIntValue
+        wanted_entry = ("GetStrValue" if return_type == "string" else "GetIntValue") if return_type else None
         for path, line, _class_name in evidence:
             if not path.endswith("Creator.Method.cs"):
                 continue
@@ -646,6 +760,9 @@ def generated(kind: str, name: str, text: str) -> str:
                     stop = dead_region_end(lines, end_index + 1, last)
                     dead_lines |= set(range(end_index + 1, stop))
             for method, begin, end in evaluation_methods(lines, first, last):
+                if wanted_entry and method != wanted_entry:
+                    # 另一个入口在本注册下会被 ReturnType 拒绝，不能当作本函数的求值实现
+                    continue
                 parsed_methods.append(f"{method}（`{path}:{begin + 1}-{end + 1}`）")
                 for number in range(begin, end + 1):
                     code = lines[number].strip()
@@ -679,9 +796,13 @@ def generated(kind: str, name: str, text: str) -> str:
                         boundaries.append((path, number + 1, guard))
                     returned = return_expression(lines, number, end)
                     if returned:
-                        returns.append((path, number + 1, returned, guard))
-        if types:
-            out.append(f"- 返回 C# 类型：`{', '.join(dict.fromkeys(types))}`（实现类 ReturnType）。")
+                        returns.append((path, number + 1, simplify_expression(returned, values), guard))
+        if return_type:
+            out.append(f"- 返回 C# 类型：`{return_type}`（{return_type_status}）。")
+        elif types:
+            out.append("- 返回 C# 类型：未从注册实参确定（实现类中出现 "
+                       f"`{', '.join(dict.fromkeys(types))}`，{return_type_status}）；语义未知。")
+            out.append("- 语义状态：ReturnType 未确定，下列返回值可能混入多个求值入口，不可作为本函数的权威契约。")
         else:
             out.append("- 返回 C# 类型：未从可定位的注册实现中提取；语义未知。")
         if any("commented registration" in signal for _path, _line, signal in evidence):
@@ -715,7 +836,8 @@ def generated(kind: str, name: str, text: str) -> str:
             suffix = f"；另有 {len(unique) - 8} 处见实现" if len(unique) > 8 else ""
             out.append("- 边界/异常：" + "；".join(rendered) + suffix + "。")
         elif not disabled:
-            out.append("- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。")
+            scanned = wanted_entry or "GetIntValue/GetStrValue"
+            out.append(f"- 边界/异常：{scanned} 中未找到显式 CodeEE；依赖的被调函数异常未解析。")
     else:
         evidence_text = []
         result_types = []

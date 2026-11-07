@@ -69,10 +69,10 @@ MainWindow.ResetTextBoxPos()（MainWindow.cs:188）:
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1979-1987`）。
 - 正常返回：`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1986`）。
-- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
+- 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:309`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1969`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1969`、`UI/Framework/Forms/MainWindow.cs:188`、`Runtime/Script/Statements/Function/Creator.cs:309`、`Runtime/Script/Statements/Function/Creator.Method.cs:1981-1985`、`UI/Framework/Forms/MainWindow.cs:93-95`。

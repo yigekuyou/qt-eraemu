@@ -73,7 +73,7 @@ HtmlManager.DisplayLine2Html(lines, needPandN) 概要:
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 返回 C# 类型：`string`（按注册实参推导）。
 - 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5094-5106`）。
 - 正常返回：当 `dispLines == null` 时 `""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5104`）；`HtmlManager.DisplayLine2Html(dispLines, true)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5105`）。
 - 边界/异常：条件 `lineNo < 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5101`）。

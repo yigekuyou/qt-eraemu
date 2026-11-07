@@ -73,10 +73,10 @@ GetIntValue(exm, args):
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long, string`（实现类 ReturnType）。
-- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5046-5055`）、GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5056-5065`）。
-- 正常返回：`singleLongTerm.Int`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5054`）；`singleStrTerm.Str`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5064`）。
-- 边界/异常：条件 `term is not SingleLongTerm singleLongTerm` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5053`）；条件 `term is not SingleStrTerm singleStrTerm` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5063`）。
+- 返回 C# 类型：`long`（按注册实参推导）。
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5046-5055`）。
+- 正常返回：`singleLongTerm.Int`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5054`）。
+- 边界/异常：条件 `term is not SingleLongTerm singleLongTerm` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5053`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:139`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5015`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:139`、`Runtime/Script/Statements/Function/Creator.Method.cs:5015`、`Runtime/Config/ConfigData.cs:485`。

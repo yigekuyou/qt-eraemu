@@ -53,7 +53,7 @@ M = STRCOUNT("ab12cd345ef", "[0-9]+")   ;M = 2
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4433-4446`）。
 - 正常返回：`reg.Matches(arguments[0].GetStrValue(exm)).Count`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4445`）。
 - 边界/异常：捕获 `ArgumentException e` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4443`）。

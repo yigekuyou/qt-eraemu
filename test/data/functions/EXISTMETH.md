@@ -90,10 +90,10 @@ GetFunctionMethod 内部（IdentifierDictionary.cs:580-628，与本函数相关�
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7538-7562`）。
 - 正常返回：当 `捕获 `CodeEE`` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7548`）；当 `term == null` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7553`）；当 `!(term == null)` 时 `res`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7560`）。
-- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
+- 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:343`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7529`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:7544`、`Runtime/Script/Statements/Function/Creator.Method.cs:7542-7549`、`Runtime/Script/Process.CalledFunction.cs:178-186`、`Runtime/Script/Statements/Function/Creator.cs:314`、`Runtime/Script/Statements/Function/Creator.cs:343`、`Runtime/Script/Statements/Function/Creator.Method.cs:7529`、`Runtime/Script/Data/IdentifierDictionary.cs:580`、`Runtime/Script/Process.CalledFunction.cs:154`。

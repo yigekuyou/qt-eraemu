@@ -51,7 +51,7 @@ function MONEYSTR(args, exm):      ; 返回 string
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 返回 C# 类型：`string`（按注册实参推导）。
 - 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2821-2838`）。
 - 正常返回：当 `(arguments.Count < 2) || (arguments[1] == null)` 时 `Config.MoneyFirst ? Config.MoneyLabel + money.ToString() : money.ToString() + Config.MoneyLabel`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2825`）；`Config.MoneyFirst ? Config.MoneyLabel + ret : ret + Config.MoneyLabel`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2837`）。
 - 边界/异常：捕获 `FormatException` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2835`）。

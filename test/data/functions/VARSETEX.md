@@ -108,7 +108,7 @@ VarSetExMethod:
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:551-645`）。
 - 正常返回：当 `term is VariableTerm var` 时 `1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:641`）。
 - 边界/异常：条件 `(term is VariableTerm var) && (var.Identifier == null || var.Identifier.IsConst)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:560`）；条件 `(term is VariableTerm var) && var.IsString && (arguments.Count > 1 && arguments[1].GetOperandType() != typeof(string))` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:572`）；条件 `(term is VariableTerm var) && !(var.IsString) && (arguments.Count > 1 && arguments[1].GetOperandType() != typeof(long))` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:599`）；条件 `!(term is VariableTerm var)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:644`）。

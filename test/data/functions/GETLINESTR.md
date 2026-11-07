@@ -58,7 +58,7 @@ getStBar(barStr):                       # EmueraConsole.Print.cs:726
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 返回 C# 类型：`string`（按注册实参推导）。
 - 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4877-4884`）。
 - 正常返回：`exm.Console.getStBar(str)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4883`）。
 - 边界/异常：条件 `string.IsNullOrEmpty(str)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4882`）。

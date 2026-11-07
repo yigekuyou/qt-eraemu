@@ -96,7 +96,7 @@ VariableEvaluator.FindElement(p, target:Regex, start, end, isExact, isLast):
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3917-3949`）。
 - 正常返回：当 `arguments[0].GetOperandType() == typeof(long)` 时 `VariableEvaluator.FindElement(p, targetValue, start, end, isExact, isLast)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3933`）；当 `!(arguments[0].GetOperandType() == typeof(long))` 时 `VariableEvaluator.FindElement(p, targetString, start, end, isExact, isLast)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3947`）。
 - 边界/异常：条件 `!(arguments[0].GetOperandType() == typeof(long)) && (捕获 `ArgumentException e`)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3945`）。

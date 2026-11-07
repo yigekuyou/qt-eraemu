@@ -83,7 +83,7 @@ GetStrValue(exm, args):
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 返回 C# 类型：`string`（按注册实参推导）。
 - 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4631-4676`）。
 - 共享实现：共享实现按 `switch(type)` 分派，本注册名不在 case 列表中。
 - 正常返回：当 `(arguments.Count == 4) && (switch(type) == "1")` 时 `reg.Replace(baseString, (Match match) => { … })`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4658`）；当 `(arguments.Count == 4) && (switch(type) == "2")` 时 `baseString.Replace(arguments[1].GetStrValue(exm), arguments[2].GetStrValue(exm))`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4670`）；`reg.Replace(baseString, arguments[2].GetStrValue(exm))`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4675`）。

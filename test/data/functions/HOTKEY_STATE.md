@@ -82,10 +82,10 @@ HotkeyState.HotkeyStateSet(index, value)（HotkeyState.cs:55）:
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7600-7606`）。
 - 正常返回：`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7605`）。
-- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
+- 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:350`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7589`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:7589`、`UI/Game/HotkeyState.cs:1-38`、`UI/Game/HotkeyState.cs:17-38`、`Runtime/Script/Statements/Function/Creator.cs:350`、`UI/Game/HotkeyState.cs:55`、`UI/Game/HotkeyState.cs:44`。

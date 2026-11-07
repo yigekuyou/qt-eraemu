@@ -49,10 +49,10 @@ function Console.GetMousePosition():      ; EmueraConsole.cs:2197
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6819-6827`）。
 - 正常返回：当 `switch(Name) == "MOUSEY"` 时 `exm.Console.GetMousePosition().Y`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6824`）。
-- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
+- 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:164`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6811`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:164`、`Runtime/Script/Statements/Function/Creator.Method.cs:6811`、`UI/Game/EmueraConsole.cs:2197`。

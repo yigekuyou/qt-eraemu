@@ -63,7 +63,7 @@ GetCharacterIntfromCSVData(no, type, isSp, arg2):
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2200-2209`）。
 - 正常返回：`exm.VEvaluator.GetCharacterIntfromCSVData(x, charaInt, z != 0, y)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2208`）。
 - 边界/异常：条件 `!Config.CompatiSPChara && z != 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2207`）。

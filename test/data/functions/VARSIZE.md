@@ -79,7 +79,7 @@ PRINTFORML <TEST3> = {RESULT:0}   ; <TEST3> = 1000
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2370-2382`）。
 - 正常返回：`var.GetLength(dim)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2381`）。
 - 边界/异常：条件 `var == null` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2375`）。

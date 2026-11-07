@@ -85,7 +85,7 @@ VariableEvaluator.FindChara(varID, elem64, word, startIndex, lastIndex, isLast):
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2252-2289`）。
 - 正常返回：`ret`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2288`）。
 - 边界/异常：条件 `startindex < 0 || startindex >= exm.VEvaluator.CHARANUM` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2273`）；条件 `lastindex < 0 || lastindex > exm.VEvaluator.CHARANUM` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2276`）。

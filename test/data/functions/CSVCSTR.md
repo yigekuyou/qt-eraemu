@@ -67,7 +67,7 @@ GetCharacterStrfromCSVData(no, type, isSp, arg2):
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 返回 C# 类型：`string`（按注册实参推导）。
 - 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2145-2154`）。
 - 正常返回：`exm.VEvaluator.GetCharacterStrfromCSVData(x, CharacterStrData.CSTR, z != 0, y)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2153`）。
 - 边界/异常：条件 `!Config.CompatiSPChara && z != 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2152`）。

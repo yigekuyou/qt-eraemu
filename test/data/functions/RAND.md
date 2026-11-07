@@ -65,7 +65,7 @@ GetIntValue(exm, args):
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2985-3007`）。
 - 正常返回：`exm.VEvaluator.GetNextRand(max - min) + min`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3006`）。
 - 边界/异常：条件 `(max <= min) && (min == 0)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3001`）；条件 `(max <= min) && !(min == 0)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3004`）。

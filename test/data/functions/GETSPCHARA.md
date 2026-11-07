@@ -62,7 +62,7 @@ GetChara_UseSp(charaNo, getSp):               # VariableEvaluator.cs:1336
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2054-2061`）。
 - 正常返回：`exm.VEvaluator.GetChara_UseSp(integer, true)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2060`）。
 - 边界/异常：条件 `!Config.CompatiSPChara` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2058`）。

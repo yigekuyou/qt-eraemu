@@ -103,10 +103,10 @@ GetIntValue(exm, args)（Creator.Method.cs:380-495）:
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:380-495`）。
 - 正常返回：当 `fixedLength == 0` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:384`）；当 `varTerm.Identifier.IsInteger && (array[i] < long.MinValue || array[i] > long.MaxValue)` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:397`）；当 `!(varTerm.Identifier.IsInteger) && (fixedLength == -1 && string.IsNullOrEmpty(array[i]))` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:412`）；当 `term.Identifier.IsArray1D && term.IsInteger && (array.Length < sortedArray.Length)` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:430`）；当 `term.Identifier.IsArray1D && !(term.IsInteger) && (array.Length < sortedArray.Length)` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:439`）；当 `(!(term.Identifier.IsArray1D) && term.Identifier.IsArray2D) && term.IsInteger && (array.GetLength(0) < sortedArray.Length)` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:451`）；另有 4 处返回见实现。
-- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
+- 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:242`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:347`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:371-379`、`Runtime/Script/Statements/Function/Creator.Method.cs:382`、`Runtime/Script/Statements/Function/Creator.Method.cs:358-370`、`Runtime/Script/Statements/Function/Creator.cs:242`、`Runtime/Script/Statements/Function/Creator.Method.cs:347`、`Runtime/Script/Statements/Function/Creator.Method.cs:4068`。

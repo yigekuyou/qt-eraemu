@@ -52,10 +52,10 @@ GetIntValue(exm, args)（Creator.Method.cs:1284-1288, 1310）:
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1284-1323`）。
 - 正常返回：当 `switch(op) == "Operation.Release"` 时 `1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1310`）。
-- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
+- 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:282`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1270`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:282`、`Runtime/Script/Statements/Function/Creator.Method.cs:1270`、`Runtime/Script/Statements/Variable/VariableData.cs:21`、`Runtime/Script/Statements/Variable/VariableData.cs:1017-1019`。

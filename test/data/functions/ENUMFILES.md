@@ -84,10 +84,10 @@ GetIntValue(exm, args)（Creator.Method.cs:233-263）:
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:233-263`）。
 - 正常返回：当 `dir == null || !Directory.Exists(dir)` 时 `-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:236`）；`-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:253`）；`ret`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:262`）。
-- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
+- 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:235`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:223`。
 - 文档源码引用：`Runtime/Utils/EvilMask/Utils.cs:214-225`、`Runtime/Script/Statements/Function/Creator.Method.cs:247`、`Runtime/Script/Data/ConstantData.cs:189-190`、`Runtime/Script/Statements/Function/Creator.Method.cs:251-254`、`Runtime/Script/Statements/Function/Creator.cs:235`、`Runtime/Script/Statements/Function/Creator.Method.cs:223`、`Runtime/Utils/EvilMask/Utils.cs:214`。

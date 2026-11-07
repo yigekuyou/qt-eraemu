@@ -68,10 +68,10 @@ R = TOINT("-45") ; 源码支持符号 ; ==> int:-45
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4505-4535`）。
 - 正常返回：当 `str == null || string.IsNullOrEmpty(str)` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4509`）；当 `str.Length < LangManager.GetStrlenLang(str)` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4512`）；当 `!char.IsDigit(st.Current) && st.Current != '+' && st.Current != '-'` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4515`）；当 `!(!char.IsDigit(st.Current) && st.Current != '+' && st.Current != '-') && (st.Current == '+' || st.Current == '-') && !char.IsDigit(st.Next)` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4517`）；当 `!st.EOS && (st.Current == '.') && (!char.IsDigit(st.Current))` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4527`）；当 `!st.EOS && !(st.Current == '.')` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4532`）；另有 1 处返回见实现。
-- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
+- 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:121`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4496`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:121`、`Runtime/Script/Statements/Function/Creator.Method.cs:4496`、`Runtime/Script/Parser/LexicalAnalyzer.cs:138`、`Runtime/Script/Parser/LexicalAnalyzer.cs:138-326`。

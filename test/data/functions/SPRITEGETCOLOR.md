@@ -60,10 +60,10 @@ ENDIF
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5897-5913`）。
 - 正常返回：当 `img == null || !img.IsCreated` 时 `-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5903`）；当 `p.X < 0 || p.X >= img.DestBaseSize.Width` 时 `-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5906`）；当 `p.Y < 0 || p.Y >= img.DestBaseSize.Height` 时 `-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5908`）；`c.ToArgb() & 0xFFFFFFFFL`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5912`）。
-- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
+- 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:176`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5889`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:176`、`Runtime/Script/Statements/Function/Creator.Method.cs:5889`。

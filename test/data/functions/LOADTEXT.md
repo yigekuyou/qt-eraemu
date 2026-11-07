@@ -72,10 +72,10 @@ GetStrValue(exm, args):
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 返回 C# 类型：`string`（按注册实参推导）。
 - 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7037-7094`）。
 - 正常返回：当 `(arguments[0].GetOperandType() == typeof(long)) && (i64 < 0 || i64 > int.MaxValue)` 时 `""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7069`）；当 `!(arguments[0].GetOperandType() == typeof(long)) && (filepath == null)` 时 `string.Empty`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7078`）；当 `!(arguments[0].GetOperandType() == typeof(long)) && (!Config.ValidExtension.Contains(tmp))` 时 `""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7081`）；当 `!File.Exists(filepath)` 时 `""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7085`）；`""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7090`）；`ret.Replace("\r", "")`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7092`）。
-- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
+- 边界/异常：GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:170`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7007`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:170`、`Runtime/Script/Statements/Function/Creator.Method.cs:7007`、`Runtime/Utils/EvilMask/Utils.cs:214`。

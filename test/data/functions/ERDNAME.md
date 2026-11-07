@@ -79,10 +79,10 @@ UniqueRestructure（Creator.Method.cs:7373-7377）:
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 返回 C# 类型：`string`（按注册实参推导）。
 - 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7359-7372`）。
 - 正常返回：当 `exm.VEvaluator.Constant.TryIntegerToKeyword(out string ret, value, varname)` 时 `ret`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7369`）；当 `!(exm.VEvaluator.Constant.TryIntegerToKeyword(out string ret, value, varname))` 时 `""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7371`）。
-- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
+- 边界/异常：GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:329`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7347`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:7361`、`Runtime/Script/Data/ConstantData.cs:861`、`Runtime/Script/Statements/Function/Creator.Method.cs:7364`、`Runtime/Script/Loader/ErhLoader.cs:295-330`、`Runtime/Script/Statements/Function/Creator.Method.cs:7373-7377`、`Runtime/Script/Statements/Function/Creator.cs:329`、`Runtime/Script/Statements/Function/Creator.Method.cs:7347`、`Runtime/Script/Data/ConstantData.cs:858`、`Runtime/Script/Loader/ErhLoader.cs:45`、`Runtime/Script/Data/ConstantData.cs:1101-1102`。

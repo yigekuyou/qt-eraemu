@@ -171,6 +171,30 @@ def inline_throw_condition():
     assert guards[1] == "Config.TextDrawingMode == TextDrawingMode.WINAPI", guards
 
 
+@case("同类共享实现按注册实参选定 ReturnType 与求值入口（真实源码）")
+def registered_return_type_isolation():
+    expectations = {
+        "GETCONFIG": ("long", "GetIntValue", "GetStrValue"),
+        "GETCONFIGS": ("string", "GetStrValue", "GetIntValue"),
+        "DT_CELL_GET": ("long", "GetIntValue", "GetStrValue"),
+        "DT_CELL_GETS": ("string", "GetStrValue", "GetIntValue"),
+        "DT_CELL_ISNULL": ("long", "GetIntValue", "GetStrValue"),
+    }
+    for name, (expected_type, entry, sibling) in expectations.items():
+        block = g.generated("function", name, "")
+        lines = block.splitlines()
+        type_line = next(item for item in lines if item.startswith("- 返回 C# 类型"))
+        entry_line = next(item for item in lines if item.startswith("- 求值实现"))
+        returns = next(item for item in lines if item.startswith("- 正常返回"))
+        assert f"`{expected_type}`" in type_line, (name, type_line)
+        assert entry in entry_line, (name, entry_line)
+        assert sibling not in entry_line, (name, entry_line)
+        assert "另有" not in returns, (name, returns)
+    gets = g.generated("function", "DT_CELL_GETS", "")
+    returns = next(item for item in gets.splitlines() if item.startswith("- 正常返回"))
+    assert "Convert.ToInt64" not in returns and "(string)v" in returns, returns
+
+
 def main() -> int:
     failed = 0
     for name, function in CASES:

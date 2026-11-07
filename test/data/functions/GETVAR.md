@@ -68,7 +68,7 @@ GetIntValue(exm, args)（Creator.Method.cs:274-292）:
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:274-292`）。
 - 正常返回：当 `term is VariableTerm` 时 `var.GetIntValue(exm)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:288`）。
 - 边界/异常：条件 `(term is VariableTerm) && (var.Identifier == null)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:285`）；条件 `(term is VariableTerm) && !var.IsInteger` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:287`）；条件 `!(term is VariableTerm)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:291`）。

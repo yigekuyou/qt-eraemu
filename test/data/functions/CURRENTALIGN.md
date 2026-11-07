@@ -44,10 +44,10 @@ GetStrValue(exm, args):
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 返回 C# 类型：`string`（按注册实参推导）。
 - 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2686-2694`）。
 - 正常返回：当 `exm.Console.Alignment == DisplayLineAlignment.LEFT` 时 `"LEFT"`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2689`）；当 `!(exm.Console.Alignment == DisplayLineAlignment.LEFT) && (exm.Console.Alignment == DisplayLineAlignment.CENTER)` 时 `"CENTER"`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2691`）；当 `!(exm.Console.Alignment == DisplayLineAlignment.LEFT) && !(exm.Console.Alignment == DisplayLineAlignment.CENTER)` 时 `"RIGHT"`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2693`）。
-- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
+- 边界/异常：GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:51`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2678`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:51`、`Runtime/Script/Statements/Function/Creator.Method.cs:2678`。

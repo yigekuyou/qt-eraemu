@@ -65,11 +65,13 @@ case ONEINPUT:
 
 <!-- AUTO:BEGIN ret -->
 - RESULT:0 类型：int/long；写入表达式见下方实现证据（未推断表达式的业务含义）。
-- RESULT:1：未定位到明确写入；间接调用未知。
+- RESULT:1：发现显式写入，见下方实现证据。
+- RESULTS:1：未定位到明确写入；间接调用未知。
 - 角色/全局状态：未发现 SetValue 调用；其他赋值及间接调用的影响未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:203`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:918`。
 - 实现证据：GlobalStatic.VEvaluator.RESULT = arg.Def.GetIntValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:973`）。
+- 实现证据：GlobalStatic.VEvaluator.RESULT_ARRAY[1] = arg.Def.GetIntValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:975`）。
 - 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:203`、`Runtime/Script/Statements/Instraction.Child.cs:918`、`Runtime/Script/Statements/ArgumentBuilder.cs:2273`、`Runtime/Script/Statements/Instraction.Child.cs:928-949`。
 <!-- AUTO:END ret -->
 

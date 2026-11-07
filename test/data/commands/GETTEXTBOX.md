@@ -44,6 +44,7 @@ class GetTextBoxMethod : FunctionMethod
 <!-- AUTO:BEGIN ret -->
 - RESULT:0：源码未显式写 RESULT；间接调用的行为未解析。
 - RESULT:1：未定位到明确写入；间接调用未知。
+- RESULTS:1：未定位到明确写入；间接调用未知。
 - 角色/全局状态：未发现 SetValue 调用；其他赋值及间接调用的影响未解析。
 - 权威源码：名录无此条目。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:327`、`Runtime/Script/Statements/Function/Creator.Method.cs:7318`。

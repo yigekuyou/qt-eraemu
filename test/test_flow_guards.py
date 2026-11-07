@@ -195,6 +195,22 @@ def registered_return_type_isolation():
     assert "Convert.ToInt64" not in returns and "(string)v" in returns, returns
 
 
+@case("命令扫描覆盖 RESULT_ARRAY / RESULTS_ARRAY 显式下标（真实源码）")
+def result_array_writes():
+    input_block = g.generated("command", "INPUT", "")
+    assert "- RESULT:1：发现显式写入" in input_block, input_block
+    assert "RESULT_ARRAY[1] = arg.Def.GetIntValue(exm);" in input_block, input_block
+    assert "Instraction.Child.cs:855" in input_block, input_block
+
+    inputs_block = g.generated("command", "INPUTS", "")
+    assert "- RESULTS:1：发现显式写入" in inputs_block, inputs_block
+    assert "RESULTS_ARRAY[1] = arg.Def.GetStrValue(exm);" in inputs_block, inputs_block
+    assert "Instraction.Child.cs:910" in inputs_block, inputs_block
+    # 字符串写入不能算成整数 RESULT:1，反之亦然
+    assert "- RESULT:1：未定位到明确写入" in inputs_block, inputs_block
+    assert "- RESULTS:1：未定位到明确写入" in input_block, input_block
+
+
 def main() -> int:
     failed = 0
     for name, function in CASES:

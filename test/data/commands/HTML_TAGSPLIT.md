@@ -65,6 +65,7 @@ DoInstruction(exm, func, state):
 <!-- AUTO:BEGIN ret -->
 - RESULT:0：源码未显式写 RESULT；间接调用的行为未解析。
 - RESULT:1：未定位到明确写入；间接调用未知。
+- RESULTS:1：未定位到明确写入；间接调用未知。
 - 角色/全局状态：存在 SetValue 调用，写入对象见下方证据；影响范围未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:387`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:339`。

@@ -89,11 +89,13 @@ DoInstruction:
 <!-- AUTO:BEGIN ret -->
 - RESULT:0 类型：str；写入表达式见下方实现证据（未推断表达式的业务含义）。
 - RESULT:1：未定位到明确写入；间接调用未知。
+- RESULTS:1：发现显式写入，见下方实现证据。
 - 角色/全局状态：未发现 SetValue 调用；其他赋值及间接调用的影响未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:428`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2318`。
 - 实现证据：GlobalStatic.VEvaluator.RESULTS = arg.Def.GetStrValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2366`）。
 - 实现证据：GlobalStatic.VEvaluator.RESULTS = arg.Def.GetStrValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2414`）。
+- 实现证据：GlobalStatic.VEvaluator.RESULTS_ARRAY[1] = arg.Def.GetStrValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2368`）。
 - 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:382`、`Runtime/Script/Statements/FunctionIdentifier.cs:428`、`Runtime/Script/Statements/Instraction.Child.cs:2318`、`Runtime/Script/Statements/ArgumentBuilder.cs:1245`、`Runtime/Script/Statements/Argument.cs:12`、`Runtime/InputRequest.cs:13`。
 <!-- AUTO:END ret -->
 

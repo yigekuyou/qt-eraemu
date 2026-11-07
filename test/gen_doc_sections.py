@@ -841,7 +841,8 @@ def generated(kind: str, name: str, text: str) -> str:
     else:
         evidence_text = []
         result_types = []
-        result_one = []
+        result_one_int = []
+        result_one_str = []
         state_writes = []
         for path, line, _class_name in evidence:
             if not path.endswith(("Creator.Method.cs", "Instraction.Child.cs")):
@@ -856,18 +857,24 @@ def generated(kind: str, name: str, text: str) -> str:
                 if not started:
                     continue
                 code = candidate.strip()
-                assignment = re.search(r'\b(RESULTS?|Results)\s*(?:\[\s*(\d+)\s*\])?\s*=\s*(.+?);', code)
-                setter = re.search(r'\b(?:RESULTS?|Results)\s*\.\s*SetValue\s*\(', code)
+                # 权威实现里既有 RESULT / RESULTS，也有 RESULT_ARRAY[i] / RESULTS_ARRAY[i]
+                assignment = re.search(
+                    r'\b(RESULT_ARRAY|RESULTS_ARRAY|RESULTS?|Results)\s*'
+                    r'(?:\[\s*(\d+)\s*\])?\s*=\s*(.+?);', code)
+                setter = re.search(
+                    r'\b(?:RESULT_ARRAY|RESULTS_ARRAY|RESULTS?|Results)\s*'
+                    r'(?:\[\s*\d+\s*\])?\s*\.\s*SetValue\s*\(', code)
                 if assignment:
                     target, index, expr = assignment.groups()
                     record = (path, line_no, code)
+                    is_string = target.startswith("RESULTS")
                     if index == '1':
-                        result_one.append(record)
+                        (result_one_str if is_string else result_one_int).append(record)
                     elif index in (None, '0'):
                         evidence_text.append(record)
-                        if target == 'RESULTS' or re.search(r'GetStrValue\s*\(|^"', expr):
+                        if is_string or re.search(r'GetStrValue\s*\(|^"', expr):
                             result_types.append('str')
-                        elif target == 'RESULT' or re.search(r'GetIntValue\s*\(|^-?\d+\b', expr):
+                        elif re.search(r'GetIntValue\s*\(|^-?\d+\b', expr):
                             result_types.append('int/long')
                 elif setter:
                     evidence_text.append((path, line_no, code))
@@ -880,9 +887,10 @@ def generated(kind: str, name: str, text: str) -> str:
             out.append(f"- RESULT:0 类型：{types}；写入表达式见下方实现证据（未推断表达式的业务含义）。")
         else:
             out.append("- RESULT:0：源码未显式写 RESULT；间接调用的行为未解析。")
-        out.append("- RESULT:1：" + ("发现显式写入，见下方实现证据。" if result_one else "未定位到明确写入；间接调用未知。"))
+        out.append("- RESULT:1：" + ("发现显式写入，见下方实现证据。" if result_one_int else "未定位到明确写入；间接调用未知。"))
+        out.append("- RESULTS:1：" + ("发现显式写入，见下方实现证据。" if result_one_str else "未定位到明确写入；间接调用未知。"))
         out.append("- 角色/全局状态：" + ("存在 SetValue 调用，写入对象见下方证据；影响范围未解析。" if state_writes else "未发现 SetValue 调用；其他赋值及间接调用的影响未解析。"))
-        for path, line, detail in evidence_text + result_one + state_writes:
+        for path, line, detail in evidence_text + result_one_int + result_one_str + state_writes:
             details.append((path, line, detail))
     if evidence:
         for path, line, _signals in evidence:

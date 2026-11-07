@@ -97,11 +97,13 @@ DoInstruction（与 BINPUTS_Instruction 逐行相同，仅输入类型与 OneInp
 <!-- AUTO:BEGIN ret -->
 - RESULT:0 类型：str；写入表达式见下方实现证据（未推断表达式的业务含义）。
 - RESULT:1：未定位到明确写入；间接调用未知。
+- RESULTS:1：发现显式写入，见下方实现证据。
 - 角色/全局状态：未发现 SetValue 调用；其他赋值及间接调用的影响未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:430`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2514`。
 - 实现证据：GlobalStatic.VEvaluator.RESULTS = arg.Def.GetStrValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2563`）。
 - 实现证据：GlobalStatic.VEvaluator.RESULTS = arg.Def.GetStrValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2611`）。
+- 实现证据：GlobalStatic.VEvaluator.RESULTS_ARRAY[1] = arg.Def.GetStrValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2565`）。
 - 文档源码引用：`Runtime/Script/Statements/ArgumentBuilder.cs:1245`、`Runtime/Utils/EvilMask/Lang.cs:1192`、`UI/Game/EmueraConsole.cs:1268`、`UI/Framework/Forms/MainWindow.cs:1124-1152`、`UI/Framework/Forms/MainWindow.cs:698`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:384`、`Runtime/Script/Statements/FunctionIdentifier.cs:430`、`Runtime/Script/Statements/Instraction.Child.cs:2514`、`Runtime/Script/Statements/Argument.cs:12`、`Runtime/InputRequest.cs:15`、`Runtime/Script/Statements/Instraction.Child.cs:2608`。
 <!-- AUTO:END ret -->
 

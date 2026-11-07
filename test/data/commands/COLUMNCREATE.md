@@ -46,6 +46,7 @@ EE 发行版的预期行为：以指定 ID 创建列对象（内部基于 `GDRAW
 <!-- AUTO:BEGIN ret -->
 - RESULT:0：源码未显式写 RESULT；间接调用的行为未解析。
 - RESULT:1：未定位到明确写入；间接调用未知。
+- RESULTS:1：未定位到明确写入；间接调用未知。
 - 角色/全局状态：未发现 SetValue 调用；其他赋值及间接调用的影响未解析。
 - 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
 <!-- AUTO:END ret -->

@@ -546,7 +546,7 @@
   PRINT 族后缀变体  ：5（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## 语言特性（doc_smoke）
-  asserted/called/skip：18/0/0
+  asserted/called/skip：24/0/0
   · asserted A1_DIMS_DEFAULT
   · asserted A2_MULTIDIM_WRITE_READ
   · asserted A3_INDEX_INDEPENDENCE
@@ -565,3 +565,9 @@
   · asserted E3_FORM_CURLY_FUNCTION
   · asserted E4_FORM_VARIABLE
   · asserted E5_FORM_CURLY_LITERAL
+  · asserted DOC_EXAMPLE_表达式_5
+  · asserted DOC_EXAMPLE_表达式_6
+  · asserted DOC_EXAMPLE_表达式解析边界_2
+  · asserted DOC_EXAMPLE_表达式解析边界_3
+  · asserted DOC_EXAMPLE_运算符_4
+  · asserted DOC_EXAMPLE_运算符_5

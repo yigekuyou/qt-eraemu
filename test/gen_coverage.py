@@ -226,10 +226,18 @@ def main() -> int:
     rep += [f"  · asserted {n}" for n in language_asserted]
     rep += [f"  · 仅调用 {n}" for n in language_called]
     rep += [f"  · skip {n} —— {next((r[4] for r in language_rows if r[0] == n), '')}" for n in language_skipped]
-    if not check_only:
-        OUT_REPORT.write_text("\n".join(rep) + "\n", encoding="utf-8")
-
-    print("\n".join(rep))
+    body = "\n".join(rep) + "\n"
+    if check_only:
+        if not OUT_REPORT.exists():
+            print(f"[FAIL] 报告缺失：{OUT_REPORT.relative_to(ROOT)}（先运行 python3 test/gen_coverage.py）")
+            return 1
+        if OUT_REPORT.read_text(encoding="utf-8") != body:
+            print(f"[FAIL] 报告与重新计算不一致：{OUT_REPORT.relative_to(ROOT)}（先运行 python3 test/gen_coverage.py）")
+            return 1
+        print(f"[OK] 报告与计算一致：{OUT_REPORT.relative_to(ROOT)}")
+        return 0
+    OUT_REPORT.write_text(body, encoding="utf-8")
+    print(body.rstrip())
     return 0
 
 

@@ -55,20 +55,11 @@ GetIntValue(exm, args):
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3169`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3173`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3180`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3181`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3183`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3184`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3186`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3187`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3165-3189`）。
+- 正常返回：`(long)dret`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3188`）。
+- 边界/异常：条件 `ret <= 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170`）；条件 `double.IsNaN(dret)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3181`）；条件 `double.IsInfinity(dret)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3184`）；条件 `(dret >= long.MaxValue) || (dret <= long.MinValue)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3187`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:81`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3148`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3153`）。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3160`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3169`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3173`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3180`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3181`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3183`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3184`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3186`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3187`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:81`、`Runtime/Script/Statements/Function/Creator.Method.cs:3148`。
 <!-- AUTO:END ret -->
 
@@ -76,5 +67,5 @@ GetIntValue(exm, args):
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/LOG.md 示例 1：`DOC_EXAMPLE_LOG_1`，已在组35执行（无期望标注）。
+- test/data/functions/LOG.md 示例 1：`DOC_EXAMPLE_LOG_1`，仅执行，不校验结果。
 <!-- AUTO:END ex -->

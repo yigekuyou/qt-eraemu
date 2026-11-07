@@ -45,12 +45,11 @@ PRINTFORML CBRT(26) = {CBRT(26)}      ; → 2
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3142`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3143`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3138-3145`）。
+- 正常返回：`(long)Math.Pow(ret, 1.0 / 3.0)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3144`）。
+- 边界/异常：条件 `ret < 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3143`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:80`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3130`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3134`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3142`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3143`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:80`、`Runtime/Script/Statements/Function/Creator.Method.cs:3130`。
 <!-- AUTO:END ret -->
 

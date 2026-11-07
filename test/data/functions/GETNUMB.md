@@ -54,13 +54,12 @@ TryKeywordToInteger:                          # 与 GETNUM 相同，见 GETNUM.m
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：未从可定位的注册实现中提取；语义未知。
-- 边界/异常：边界分支 return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3800`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3807`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3816`）
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3803-3817`）。
+- 正常返回：`ret`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3814`）；`-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3816`）。
+- 边界/异常：条件 `var == null` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3807`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:108`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3778`。
-- 实现证据：边界分支 return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3800`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3807`）。
-- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3816`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:108`、`Runtime/Script/Statements/Function/Creator.Method.cs:3778`、`Runtime/Script/Data/ConstantData.cs:830`。
 <!-- AUTO:END ret -->
 

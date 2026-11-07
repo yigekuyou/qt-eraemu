@@ -74,19 +74,11 @@ GetIntValue(exm, args):
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long, string`（实现类 ReturnType）。
-- 边界/异常：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5027`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5037`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5038`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5042`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5043`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5052`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5053`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5062`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5063`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5046-5055`）、GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5056-5065`）。
+- 正常返回：`singleLongTerm.Int`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5054`）；`singleStrTerm.Str`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5064`）。
+- 边界/异常：条件 `term is not SingleLongTerm singleLongTerm` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5053`）；条件 `term is not SingleStrTerm singleStrTerm` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5063`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:139`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5015`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5022`）。
-- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5027`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5037`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5038`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5042`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5043`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5052`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5053`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5062`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5063`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:139`、`Runtime/Script/Statements/Function/Creator.Method.cs:5015`、`Runtime/Config/ConfigData.cs:485`。
 <!-- AUTO:END ret -->
 

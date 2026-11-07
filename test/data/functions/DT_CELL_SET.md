@@ -92,12 +92,11 @@ GetIntValue(exm, args)（Creator.Method.cs:1647-1677）:
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1651`）；边界分支 if (name.ToLower() == "id") return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1656`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1647-1677`）。
+- 正常返回：`-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1651`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1656`）；`-2`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1667`）；`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1674`）；`-3`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1676`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:301`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1637`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1641`）。
-- 实现证据：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1651`）。
-- 实现证据：边界分支 if (name.ToLower() == "id") return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1656`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1647-1677`、`Runtime/Utils/EvilMask/Utils.cs:323`、`Runtime/Script/Statements/Function/Creator.cs:301`、`Runtime/Script/Statements/Function/Creator.Method.cs:1637`。
 <!-- AUTO:END ret -->
 

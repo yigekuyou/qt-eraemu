@@ -104,17 +104,11 @@ XmlRemoveNodeMethod（op = Node）:
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1077`）；边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1086`）；边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1089`）；边界分支 else return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1103`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1115`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1127`）；边界分支 else if (!Remove(nodes[0])) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1137`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1091-1144`）。
+- 正常返回：`-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1103`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1137`）；`nodes.Count`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1143`）。
+- 边界/异常：捕获 `XmlException e` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1115`）；捕获 `System.Xml.XPath.XPathException e` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1127`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:256`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1048`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1053`）。
-- 实现证据：边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1077`）。
-- 实现证据：边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1086`）。
-- 实现证据：边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1089`）。
-- 实现证据：边界分支 else return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1103`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1115`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1127`）。
-- 实现证据：边界分支 else if (!Remove(nodes[0])) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1137`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:256`、`Runtime/Script/Statements/Function/Creator.Method.cs:1048`、`Runtime/Script/Statements/Variable/VariableData.cs:19`、`Runtime/Script/Statements/Function/Creator.Method.cs:1094`。
 <!-- AUTO:END ret -->
 

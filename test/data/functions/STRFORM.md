@@ -58,19 +58,11 @@ PRINTFORML %STRFORM("{A,3,RIGHT}")%           ; 与 PRINTFORM 相同的宽度/�
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
-- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4908`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4909`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4913`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4914`）；边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4923`）；边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4926`）；边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4933`）；边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4938`）；边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4940`）
+- 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4896-4917`）。
+- 正常返回：`destStr`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4916`）。
+- 边界/异常：捕获 `CodeEE e` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4909`）；捕获 `CodeEE e` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4914`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:136`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4887`。
-- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4891`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4908`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4909`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4913`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4914`）。
-- 实现证据：边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4923`）。
-- 实现证据：边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4926`）。
-- 实现证据：边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4933`）。
-- 实现证据：边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4938`）。
-- 实现证据：边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4940`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:136`、`Runtime/Script/Statements/Function/Creator.Method.cs:4887`。
 <!-- AUTO:END ret -->
 

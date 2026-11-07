@@ -66,13 +66,11 @@ GetStrValue(exm, args)（Creator.Method.cs:302-320）:
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
-- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:313`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:315`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:319`）
+- 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:302-320`）。
+- 正常返回：`var.GetStrValue(exm)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:316`）。
+- 边界/异常：条件 `var.Identifier == null` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:313`）；条件 `!var.IsString` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:315`）；条件 `!var.IsString` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:319`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:238`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:294`。
-- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:298`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:313`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:315`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:319`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:305-306`、`Runtime/Script/Statements/Function/Creator.Method.cs:503-511`、`Runtime/Script/Statements/Function/Creator.cs:238`、`Runtime/Script/Statements/Function/Creator.Method.cs:294`、`Runtime/Script/Statements/Function/Creator.Method.cs:265`、`Runtime/Script/Statements/Function/Creator.Method.cs:508-510`。
 <!-- AUTO:END ret -->
 

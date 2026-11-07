@@ -105,16 +105,11 @@ SetValue（Creator.Method.cs:1413-1450）:
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1416`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1418`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1430`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1441`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1448`）；边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1456`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1451-1510`）。
+- 正常返回：`-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1456`）；`-2`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1465`）；`(long)row[0]`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1507`）；`cCount`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1509`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:294`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1393`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1398`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1416`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1418`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1430`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1441`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1448`）。
-- 实现证据：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1456`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:294`、`Runtime/Script/Statements/Function/Creator.Method.cs:1393`。
 <!-- AUTO:END ret -->
 

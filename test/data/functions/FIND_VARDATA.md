@@ -51,12 +51,11 @@ FindFilesMethod(type = EraSaveFileType.Var).GetIntValue(exm, args):
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 注册状态：源码注册行被注释；当前运行时不可调用。
-- 边界/异常：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2508`）；边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2511`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2514-2526`）。
+- 正常返回：`filepathes.Count`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2525`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:60`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2488`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2492`）。
-- 实现证据：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2508`）。
-- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2511`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:60`、`Runtime/Script/Statements/Function/Creator.Method.cs:2488`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1800`。
 <!-- AUTO:END ret -->
 

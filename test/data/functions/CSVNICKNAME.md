@@ -61,15 +61,11 @@ GetCharacterStrfromCSVData(no, type, isSp, arg2):
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
-- 边界/异常：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2098`）；边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2101`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2108`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2109`）
+- 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2103-2111`）。
+- 正常返回：`exm.VEvaluator.GetCharacterStrfromCSVData(x, charaStr, y != 0, 0)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2110`）。
+- 边界/异常：条件 `!Config.CompatiSPChara && y != 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2109`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:20`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2064`。
-- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2069`）。
-- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2079`）。
-- 实现证据：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2098`）。
-- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2101`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2108`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2109`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:20`、`Runtime/Script/Statements/Function/Creator.Method.cs:2064`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1365`、`Runtime/Script/Data/ConstantData.cs:1206`。
 <!-- AUTO:END ret -->
 

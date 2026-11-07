@@ -59,14 +59,11 @@ GetIntValue(exm, args):
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5384`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5385`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5389`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5392`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5381-5396`）。
+- 正常返回：`-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5389`）；`-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5392`）；`c.ToArgb() & 0xFFFFFFFFL`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5395`）。
+- 边界/异常：条件 `Config.TextDrawingMode == TextDrawingMode.WINAPI` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5385`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:175`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5373`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5377`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5384`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5385`）。
-- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5389`）。
-- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5392`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:175`、`Runtime/Script/Statements/Function/Creator.Method.cs:5373`、`UI/Game/Image/GraphicsImage.cs:538`。
 <!-- AUTO:END ret -->
 

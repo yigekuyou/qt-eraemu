@@ -78,10 +78,11 @@ IdentifierDictionary.AddMacro(mac)（:440，宏的登记侧，供对照）:
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：未从有限源码模式确定，行为未知。
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:146-149`）。
+- 正常返回：`(GlobalStatic.IdentifierDictionary.GetMacro(arguments[0].GetStrValue(exm)) != null) ? 1 : 0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:148`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:224`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:137`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:141`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:224`、`Runtime/Script/Statements/Function/Creator.Method.cs:137`、`Runtime/Script/Data/IdentifierDictionary.cs:468`、`Runtime/Script/Data/IdentifierDictionary.cs:440`、`Runtime/Script/Data/IdentifierDictionary.cs:429`。
 <!-- AUTO:END ret -->
 

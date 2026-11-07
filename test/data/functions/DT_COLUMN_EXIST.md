@@ -73,14 +73,11 @@ GetIntValue(exm, args)（Creator.Method.cs:1345-1350, 1359-1363）:
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1349`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1371`）；边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1374`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1382`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1345-1391`）。
+- 正常返回：`-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1349`）；`dt.Columns.Count`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1357`）；`contains ? Utils.DataTable.TypeToInt(dt.Columns[cName].DataType) : 0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1363`）；`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1369`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1371`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1374`）；另有 1 处返回见实现。
+- 边界/异常：条件 `t == null` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1382`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:289`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1325`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1330`）。
-- 实现证据：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1349`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1371`）。
-- 实现证据：边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1374`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1382`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:289`、`Runtime/Script/Statements/Function/Creator.Method.cs:1325`、`Runtime/Utils/EvilMask/Utils.cs:299`。
 <!-- AUTO:END ret -->
 

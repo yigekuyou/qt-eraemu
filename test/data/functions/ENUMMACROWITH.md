@@ -66,10 +66,11 @@ GetIntValue(exm, args)（Creator.Method.cs:177-221）:
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：未从有限源码模式确定，行为未知。
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:177-221`）。
+- 正常返回：`outputlength`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:220`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:234`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:151`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:169`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:207`、`Runtime/Script/Data/IdentifierDictionary.cs:34`、`Runtime/Script/Statements/Function/Creator.cs:234`、`Runtime/Script/Statements/Function/Creator.Method.cs:151`。
 <!-- AUTO:END ret -->
 

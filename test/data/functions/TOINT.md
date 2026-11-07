@@ -69,16 +69,11 @@ R = TOINT("-45") ; 源码支持符号 ; ==> int:-45
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4509`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4512`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4515`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4517`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4527`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4532`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4505-4535`）。
+- 正常返回：`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4509`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4512`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4515`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4517`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4527`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4532`）；另有 1 处返回见实现。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:121`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4496`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4500`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4509`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4512`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4515`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4517`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4527`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4532`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:121`、`Runtime/Script/Statements/Function/Creator.Method.cs:4496`、`Runtime/Script/Parser/LexicalAnalyzer.cs:138`、`Runtime/Script/Parser/LexicalAnalyzer.cs:138-326`。
 <!-- AUTO:END ret -->
 
@@ -87,5 +82,5 @@ R = TOINT("-45") ; 源码支持符号 ; ==> int:-45
 <!-- AUTO:BEGIN ex -->
 - 已抽取 2 个可执行示例，其中 1 个带期望断言。
 - test/data/functions/TOINT.md 示例 2：`DOC_EXAMPLE_TOINT_2`，文档期望 `int:-45`；实测：`int:-45`。
-- test/data/functions/TOINT.md 示例 1：`DOC_EXAMPLE_TOINT_1`，已在组35执行（无期望标注）。
+- test/data/functions/TOINT.md 示例 1：`DOC_EXAMPLE_TOINT_1`，仅执行，不校验结果。
 <!-- AUTO:END ex -->

@@ -77,12 +77,12 @@ GetIntValue(exm, args)（Creator.Method.cs:7480-7497）:
 ## 返回值
 
 <!-- AUTO:BEGIN ret -->
-- 返回 C# 类型：未从可定位的注册实现中提取；语义未知。
-- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7489`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7494`）
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7480-7497`）。
+- 正常返回：`arguments[1].GetIntValue(exm)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7491`）；`term.GetIntValue(exm)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7496`）。
+- 边界/异常：条件 `arguments.Count < 2 || arguments[1] == null` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7489`）；条件 `!term.IsInteger` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7494`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:341`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7468`。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7489`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7494`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:7483`、`Runtime/Script/Statements/Function/Creator.Method.cs:7488-7491`、`Runtime/Script/Statements/Function/Creator.cs:341`、`Runtime/Script/Statements/Function/Creator.Method.cs:7468`、`Runtime/Script/Data/IdentifierDictionary.cs:580`。
 <!-- AUTO:END ret -->
 

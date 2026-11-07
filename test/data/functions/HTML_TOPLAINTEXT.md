@@ -46,10 +46,11 @@ Html2PlainText(str):
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
-- 边界/异常：未从有限源码模式确定，行为未知。
+- 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5135-5138`）。
+- 正常返回：`HtmlManager.Html2PlainText(arguments[0].GetStrValue(exm))`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5137`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:145`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5127`。
-- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5131`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:145`、`Runtime/Script/Statements/Function/Creator.Method.cs:5127`、`UI/Game/HtmlManager.cs:654`。
 <!-- AUTO:END ret -->
 
@@ -57,5 +58,5 @@ Html2PlainText(str):
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/HTML_TOPLAINTEXT.md 示例 1：`DOC_EXAMPLE_HTML_TOPLAINTEXT_1`，已在组35执行（无期望标注）。
+- test/data/functions/HTML_TOPLAINTEXT.md 示例 1：`DOC_EXAMPLE_HTML_TOPLAINTEXT_1`，仅执行，不校验结果。
 <!-- AUTO:END ex -->

@@ -65,13 +65,11 @@ GetIntValue(exm, args)（Creator.Method.cs:1284-1308）:
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1298`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1307`）；边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1312`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1284-1323`）。
+- 正常返回：`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1296`）；`-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1298`）；`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1305`）；`-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1307`）；`contains ? 1 : 0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309`）；`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1310`）；另有 2 处返回见实现。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:283`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1270`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1275`）。
-- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1298`）。
-- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1307`）。
-- 实现证据：边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1312`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1304`、`Runtime/Script/Statements/Function/Creator.cs:283`、`Runtime/Script/Statements/Function/Creator.Method.cs:1270`。
 <!-- AUTO:END ret -->
 

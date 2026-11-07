@@ -63,12 +63,11 @@ GetChara_UseSp(charaNo, getSp):               # VariableEvaluator.cs:1336
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2057`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2058`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2054-2061`）。
+- 正常返回：`exm.VEvaluator.GetChara_UseSp(integer, true)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2060`）。
+- 边界/异常：条件 `!Config.CompatiSPChara` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2058`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:17`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2046`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2050`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2057`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2058`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:17`、`Runtime/Script/Statements/Function/Creator.Method.cs:2046`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1336`。
 <!-- AUTO:END ret -->
 

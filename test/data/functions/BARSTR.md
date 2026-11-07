@@ -65,10 +65,11 @@ CreateBar(var, max, length):
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
-- 边界/异常：未从有限源码模式确定，行为未知。
+- 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2669-2675`）。
+- 正常返回：`ExpressionMediator.CreateBar(var, max, length)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2674`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:50`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2661`。
-- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2665`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:50`、`Runtime/Script/Statements/Function/Creator.Method.cs:2661`、`Runtime/Script/Statements/ExpressionMediator.cs:118`。
 <!-- AUTO:END ret -->
 

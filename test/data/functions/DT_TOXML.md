@@ -79,10 +79,11 @@ GetStrValue(exm, args)（Creator.Method.cs:1725-1743）:
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
-- 边界/异常：未从有限源码模式确定，行为未知。
+- 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1725-1743`）。
+- 正常返回：`string.Empty`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1729`）；`sb.ToString()`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1741`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:305`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1715`。
-- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1719`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1737-1741`、`Runtime/Script/Statements/Function/Creator.cs:305`、`Runtime/Script/Statements/Function/Creator.Method.cs:1715`。
 <!-- AUTO:END ret -->
 

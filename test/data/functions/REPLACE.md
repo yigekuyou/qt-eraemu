@@ -84,14 +84,11 @@ GetStrValue(exm, args):
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
-- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4629`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4644`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4645`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4655`）
+- 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4631-4676`）。
+- 正常返回：`items[idx++]`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4662`）；`string.Empty`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4664`）；`baseString.Replace(arguments[1].GetStrValue(exm), arguments[2].GetStrValue(exm))`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4670`）；`reg.Replace(baseString, arguments[2].GetStrValue(exm))`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4675`）。
+- 边界/异常：捕获 `ArgumentException e` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4645`）；条件 `!(arguments[2] is VariableTerm varTerm) || varTerm.Identifier.IsCalc || !varTerm.Identifier.IsArray1D || !varTerm.Identifier.IsString || varTerm.Identifier.IsConst` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4655`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:127`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4599`。
-- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4603`）。
-- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4629`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4644`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4645`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4655`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:127`、`Runtime/Script/Statements/Function/Creator.Method.cs:4599`。
 <!-- AUTO:END ret -->
 
@@ -99,5 +96,5 @@ GetStrValue(exm, args):
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/REPLACE.md 示例 1：`DOC_EXAMPLE_REPLACE_1`，已在组35执行（无期望标注）。
+- test/data/functions/REPLACE.md 示例 1：`DOC_EXAMPLE_REPLACE_1`，仅执行，不校验结果。
 <!-- AUTO:END ex -->

@@ -58,10 +58,11 @@ EmueraConsole.CBG_ClearRange(zmin, zmax):
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：未从有限源码模式确定，行为未知。
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6581-6591`）。
+- 正常返回：`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6590`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:200`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6573`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6577`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:200`、`Runtime/Script/Statements/Function/Creator.Method.cs:6573`、`UI/Game/EmueraConsole.cs:159`。
 <!-- AUTO:END ret -->
 

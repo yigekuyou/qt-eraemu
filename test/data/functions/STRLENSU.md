@@ -42,10 +42,11 @@ B = STRLENSU("あいう")     ; B = 3（全角也算 1 个字符）
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：未从有限源码模式确定，行为未知。
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4251-4255`）。
+- 正常返回：`str.Length`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4254`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:114`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4243`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4247`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:114`、`Runtime/Script/Statements/Function/Creator.Method.cs:4243`、`Runtime/Script/Statements/FunctionIdentifier.cs:263`。
 <!-- AUTO:END ret -->
 
@@ -53,5 +54,5 @@ B = STRLENSU("あいう")     ; B = 3（全角也算 1 个字符）
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/STRLENSU.md 示例 1：`DOC_EXAMPLE_STRLENSU_1`，已在组35执行（无期望标注）。
+- test/data/functions/STRLENSU.md 示例 1：`DOC_EXAMPLE_STRLENSU_1`，仅执行，不校验结果。
 <!-- AUTO:END ex -->

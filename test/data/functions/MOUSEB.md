@@ -93,10 +93,11 @@ ConsoleButtonString（:38-95 的构造函数）决定四个字段:
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
-- 边界/异常：未从有限源码模式确定，行为未知。
+- 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6838-6857`）。
+- 正常返回：`""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6851`）；`exm.Console.PointingSring.Input.ToString()`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6853`）；`exm.Console.PointingSring.Inputs`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6854`）；`""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6856`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:166`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6830`。
-- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6834`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:166`、`Runtime/Script/Statements/Function/Creator.Method.cs:6830`、`UI/Game/EmueraConsole.cs:599`、`UI/Game/EmueraConsole.cs:2219`、`UI/Game/ConsoleButtonString.cs:120-123`、`UI/Game/EmueraConsole.cs:2245-2250`。
 <!-- AUTO:END ret -->
 

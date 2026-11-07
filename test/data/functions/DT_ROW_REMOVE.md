@@ -86,14 +86,11 @@ GetIntValue(exm, args)（Creator.Method.cs:1542-1567）:
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1546`）；边界分支 if (count <= 0) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1554`）；边界分支 if (rows == null) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1560`）；边界分支 else return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1564`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1542-1567`）。
+- 正常返回：`-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1546`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1554`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1560`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1564`）；`rows.Length`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1566`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:295`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1531`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1535`）。
-- 实现证据：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1546`）。
-- 实现证据：边界分支 if (count <= 0) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1554`）。
-- 实现证据：边界分支 if (rows == null) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1560`）。
-- 实现证据：边界分支 else return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1564`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:295`、`Runtime/Script/Statements/Function/Creator.Method.cs:1531`、`Runtime/Script/Statements/Function/Creator.Method.cs:1556-1557`。
 <!-- AUTO:END ret -->
 

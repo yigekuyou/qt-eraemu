@@ -81,8 +81,10 @@ GraphicsImage.GRotate(a, x, y)（GraphicsImage.cs:421）:
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：未从可定位的注册实现中提取；语义未知。
-- 边界/异常：未从有限源码模式确定，行为未知。
+- 注册状态：源码注册行被注释；当前运行时不可调用。
+- 实现状态：`GraphicsRotateMethod`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5698`） 整段被注释；当前运行时不可调用，无返回值语义。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:315`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5698`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:315`、`Runtime/Script/Statements/Function/Creator.Method.cs:5698-5737`、`UI/Game/Image/GraphicsImage.cs:421`。
 <!-- AUTO:END ret -->
 

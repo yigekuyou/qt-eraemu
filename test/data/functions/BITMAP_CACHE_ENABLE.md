@@ -57,11 +57,11 @@ GetIntValue(exm, args)（Creator.Method.cs:7579-7584）:
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7583`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7579-7584`）。
+- 正常返回：`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7583`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:347`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7568`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7572`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7583`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:7582`、`UI/Game/EmueraConsole.Print.cs:216`、`UI/Game/EmueraConsole.cs:84`、`Runtime/Script/Statements/Function/Creator.cs:347`、`Runtime/Script/Statements/Function/Creator.Method.cs:7568`、`Runtime/Script/Statements/Instraction.Child.cs:579-598`、`Runtime/Script/Statements/FunctionIdentifier.cs:458`、`Runtime/Script/Statements/Instraction.Child.cs:584`、`Runtime/Script/Statements/Function/Creator.cs:350-351`。
 <!-- AUTO:END ret -->
 

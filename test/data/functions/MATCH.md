@@ -75,15 +75,11 @@ function MATCH / CMATCH(args, exm):
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3384`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3412`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3413`）；边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3436`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3387-3425`）。
+- 正常返回：`VariableEvaluator.GetMatch(p, targetValue, start, end)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3400`）；`VariableEvaluator.GetMatch(p, targetStr, start, end)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3405`）；`VariableEvaluator.GetMatchChara(p, targetValue, start, end)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3417`）；`VariableEvaluator.GetMatchChara(p, targetStr, start, end)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3422`）。
+- 边界/异常：条件 `start >= charaNum || start < 0 || end > charaNum || end < 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3413`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:90`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3333`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3338`）。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3349`）。
-- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3384`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3412`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3413`）。
-- 实现证据：边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3436`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:90`、`Runtime/Script/Statements/Function/Creator.Method.cs:3333`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:317`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:328-338`。
 <!-- AUTO:END ret -->
 

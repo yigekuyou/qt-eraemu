@@ -104,22 +104,11 @@ GetIntValue(exm, args)（Creator.Method.cs:380-495）:
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：边界分支 return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:369`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:377`）；边界分支 if (fixedLength == 0) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:384`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:397`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:412`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:430`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:439`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:451`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:461`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:474`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:485`）；边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:500`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:380-495`）。
+- 正常返回：`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:384`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:397`）；`(isAscending ? 1 : -1) * Math.Sign(a.Key - b.Key)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:401`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:412`）；`(isAscending ? 1 : -1) * a.Key.CompareTo(b.Key)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:415`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:430`）；另有 6 处返回见实现。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:242`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:347`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:351`）。
-- 实现证据：边界分支 return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:369`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:377`）。
-- 实现证据：边界分支 if (fixedLength == 0) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:384`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:397`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:412`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:430`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:439`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:451`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:461`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:474`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:485`）。
-- 实现证据：边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:500`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:371-379`、`Runtime/Script/Statements/Function/Creator.Method.cs:382`、`Runtime/Script/Statements/Function/Creator.Method.cs:358-370`、`Runtime/Script/Statements/Function/Creator.cs:242`、`Runtime/Script/Statements/Function/Creator.Method.cs:347`、`Runtime/Script/Statements/Function/Creator.Method.cs:4068`。
 <!-- AUTO:END ret -->
 

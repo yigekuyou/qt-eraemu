@@ -53,15 +53,11 @@
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 注册状态：源码注册行被注释；当前运行时不可调用。
-- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2450`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2451`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2453`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2454`）；调用 CheckData(target, type)，返回状态码并写 RESULTS 与 RESULT:1（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2455`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2446-2459`）。
+- 正常返回：`(long)result.State`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2458`）。
+- 边界/异常：条件 `target < 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2451`）；条件 `target > int.MaxValue` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2454`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:59`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2435`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2439`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2450`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2451`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2453`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2454`）。
-- 实现证据：调用 CheckData(target, type)，返回状态码并写 RESULTS 与 RESULT:1（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2455`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:59`、`Runtime/Script/Statements/Function/Creator.Method.cs:2435`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1856`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:269`。
 <!-- AUTO:END ret -->
 

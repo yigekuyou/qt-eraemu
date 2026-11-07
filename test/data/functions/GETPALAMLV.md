@@ -58,11 +58,11 @@ getPalamLv(pl, maxlv):                        # VariableEvaluator.cs:67
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3835`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3837-3843`）。
+- 正常返回：`exm.VEvaluator.getPalamLv(value, maxLv)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3842`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:101`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3820`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3824`）。
-- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3835`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:101`、`Runtime/Script/Statements/Function/Creator.Method.cs:3820`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:67`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:77`。
 <!-- AUTO:END ret -->
 

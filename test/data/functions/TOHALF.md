@@ -44,11 +44,11 @@ STR '= TOHALF("漢字！")          ; "漢字"无对应半角，保持原样；"
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
-- 边界/异常：未从有限源码模式确定，行为未知。
+- 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4564-4581`）。
+- 正常返回：`""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4568`）；`str.ToUpper()`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4572`）；`str.ToLower()`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4574`）；`Microsoft.VisualBasic.Strings.StrConv(str, Microsoft.VisualBasic.VbStrConv.Narrow, Config.Language)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4576`）；`Microsoft.VisualBasic.Strings.StrConv(str, Microsoft.VisualBasic.VbStrConv.Wide, Config.Language)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4578`）；`""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4580`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:124`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4547`。
-- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4552`）。
-- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4559`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:124`、`Runtime/Script/Statements/Function/Creator.Method.cs:4547`。
 <!-- AUTO:END ret -->
 
@@ -56,5 +56,5 @@ STR '= TOHALF("漢字！")          ; "漢字"无对应半角，保持原样；"
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/TOHALF.md 示例 1：`DOC_EXAMPLE_TOHALF_1`，已在组35执行（无期望标注）。
+- test/data/functions/TOHALF.md 示例 1：`DOC_EXAMPLE_TOHALF_1`，仅执行，不校验结果。
 <!-- AUTO:END ex -->

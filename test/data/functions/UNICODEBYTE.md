@@ -47,10 +47,11 @@ C = UNICODEBYTE(UNICODE(0x2661))  ; C = 0x2661（UNICODE 的逆操作）
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：未从有限源码模式确定，行为未知。
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4724-4733`）。
+- 正常返回：`i`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4732`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:129`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4716`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4720`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:129`、`Runtime/Script/Statements/Function/Creator.Method.cs:4716`。
 <!-- AUTO:END ret -->
 

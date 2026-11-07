@@ -52,11 +52,11 @@ STR '= SUBSTRINGU("あいう", 5)          ; STR = ""（起点越界）
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
-- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4332`）
+- 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4334-4358`）。
+- 正常返回：`""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4344`）；`str`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4350`）；`str.Substring(start, length)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4357`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:116`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4303`。
-- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4307`）。
-- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4332`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:116`、`Runtime/Script/Statements/Function/Creator.Method.cs:4303`。
 <!-- AUTO:END ret -->
 
@@ -64,5 +64,5 @@ STR '= SUBSTRINGU("あいう", 5)          ; STR = ""（起点越界）
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/SUBSTRINGU.md 示例 1：`DOC_EXAMPLE_SUBSTRINGU_1`，已在组35执行（无期望标注）。
+- test/data/functions/SUBSTRINGU.md 示例 1：`DOC_EXAMPLE_SUBSTRINGU_1`，仅执行，不校验结果。
 <!-- AUTO:END ex -->

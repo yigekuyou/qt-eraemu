@@ -88,14 +88,11 @@ SetVarMethod:
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:522`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:526`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:532`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:538`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:513-539`）。
+- 正常返回：`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:535`）。
+- 边界/异常：条件 `var.Identifier == null || var.Identifier.IsConst` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:522`）；条件 `arguments[1].GetOperandType() != typeof(string)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:526`）；条件 `arguments[1].GetOperandType() != typeof(long)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:532`）；条件 `arguments[1].GetOperandType() != typeof(long)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:538`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:239`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:503`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:507`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:522`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:526`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:532`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:538`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:237`、`Runtime/Script/Statements/Function/Creator.cs:239`、`Runtime/Script/Statements/Function/Creator.Method.cs:503`、`Runtime/Script/Statements/Expression/ExpressionParser.cs:143`、`Runtime/Script/Statements/Variable/VariableTerm.cs:82`、`Runtime/Script/Statements/Function/Creator.Method.cs:526`、`Runtime/Utils/EvilMask/Lang.cs:1144`。
 <!-- AUTO:END ret -->
 

@@ -56,11 +56,11 @@ GetIntValue(exm, args)（Creator.Method.cs:1263-1268）:
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
-- 边界/异常：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1267`）
+- 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1263-1268`）。
+- 正常返回：`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1266`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1267`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:222`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1255`。
-- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1259`）。
-- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1267`）。
 - 文档源码引用：`Runtime/Utils/EvilMask/Utils.cs:214-225`、`Runtime/Script/Statements/Function/Creator.Method.cs:1266`、`Runtime/Script/Statements/Function/Creator.cs:222`、`Runtime/Script/Statements/Function/Creator.Method.cs:1255`、`Runtime/Utils/EvilMask/Utils.cs:214`。
 <!-- AUTO:END ret -->
 

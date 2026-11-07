@@ -73,11 +73,11 @@ GetStrValue(exm, args):
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
-- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7035`）
+- 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7037-7094`）。
+- 正常返回：`""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7069`）；`string.Empty`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7078`）；`""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7081`）；`""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7085`）；`""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7090`）；`ret.Replace("\r", "")`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7092`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:170`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7007`。
-- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7011`）。
-- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7035`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:170`、`Runtime/Script/Statements/Function/Creator.Method.cs:7007`、`Runtime/Utils/EvilMask/Utils.cs:214`。
 <!-- AUTO:END ret -->
 

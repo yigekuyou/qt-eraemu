@@ -53,11 +53,11 @@ GetStrValue(exm, args):
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
-- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4749`）
+- 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4744-4751`）。
+- 正常返回：`Convert.ToString(arguments[0].GetIntValue(exm), (int)toBase)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4750`）。
+- 边界/异常：条件 `(toBase != 2) && (toBase != 8) && (toBase != 10) && (toBase != 16)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4749`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:130`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4736`。
-- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4740`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4749`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:130`、`Runtime/Script/Statements/Function/Creator.Method.cs:4736`。
 <!-- AUTO:END ret -->
 

@@ -59,12 +59,11 @@ getStBar(barStr):                       # EmueraConsole.Print.cs:726
 
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
-- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4881`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4882`）
+- 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4877-4884`）。
+- 正常返回：`exm.Console.getStBar(str)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4883`）。
+- 边界/异常：条件 `string.IsNullOrEmpty(str)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4882`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:135`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4869`。
-- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4873`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4881`）。
-- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4882`）。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:135`、`Runtime/Script/Statements/Function/Creator.Method.cs:4869`、`UI/Game/EmueraConsole.Print.cs:726`、`Runtime/Script/Statements/Instraction.Child.cs:523`。
 <!-- AUTO:END ret -->
 

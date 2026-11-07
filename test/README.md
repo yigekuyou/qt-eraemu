@@ -26,6 +26,10 @@
 | `gen_doc_smoke.py` | 从 `data/**/*.md` 的签名与用法合成调用 → 草稿 + 渲染 `35_DOC_SMOKE.ERB` |
 | `merge_doc_smoke.py` | 合并语义复核查出的修正行，回写 `data/doc_smoke.tsv` |
 | `check_doc_smoke.py` | 组 35 的静态校验（块配平/未知语句头/未声明变量/清单一致，**不执行 ERB**） |
+| `gen_doc_sections.py` | 从 C# Creator/注册/指令实现与文档语义维护 `AUTO:BEGIN/END ret` 章节，报告返回类型、RESULT 槽和源码证据 |
+| `gen_doc_examples.py` | 所有非空文档 `erb` 块进入组35；` ; ==> int:`/`str:` 赋值标注生成断言，无标注块只执行；`--check` 同步校验并运行组35 |
+
+文档示例是事实源：先运行 `gen_doc_sections.py` 与 `gen_doc_examples.py`，再运行 `gen_doc_smoke.py` 和 `check_doc_smoke.py`。完整约定见 [`../docs/doc-generation.md`](../docs/doc-generation.md)。
 
 
 ### 诊断的产量与出口（`test_diagnostic_limits`）

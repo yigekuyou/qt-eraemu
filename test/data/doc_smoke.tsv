@@ -543,6 +543,8 @@ E2_FORM_NESTED_CALL	language	call	SMOKE_S:1:1 '= "CC1"\nCVTMP_S '= @"%SMOKE_S:1:
 E3_FORM_CURLY_FUNCTION	language	call	CVTMP_S '= @"值：{SMOKE_DEFAULTS(1)}"	表达式.md#FORM 语法：{数值表达式} 内嵌式中函数		str:值：8
 E4_FORM_VARIABLE	language	call	SMOKE_S:1:1 '= "CC1"\nCVTMP_S '= @"%SMOKE_S:1:1%_目"	表达式.md#FORM 语法：变量字符串插值		str:CC1_目
 E5_FORM_CURLY_LITERAL	language	call	CVTMP_S '= @"括弧：{1 + 2}"	表达式.md#FORM 语法：{数值表达式} 与括号解析		str:括弧：3
+DOC_EXAMPLE_CLEARBIT_1	cmd	call	Y = 255\nCLEARBIT Y, 0, 1   ; 把 Y 的第 0、1 位清零 → Y = 252\nRESULT = Y\n;等价于 Y &= ~(1 << 0)；Y &= ~(1 << 1)	test/data/commands/CLEARBIT.md 示例 1		int:252
+DOC_EXAMPLE_INVERTBIT_1	cmd	call	X = 0\nINVERTBIT X, 3      ;X = 0b1000  （第 3 位 0→1）\nINVERTBIT X, 3      ;X = 0       （第 3 位 1→0）\nINVERTBIT X, 0, 2   ;第 0、2 位同时反转 → 0b101\nRESULT = X	test/data/commands/INVERTBIT.md 示例 1		int:5
 DOC_EXAMPLE_STRLEN_1	cmd	call	STRLEN "abc"	test/data/commands/STRLEN.md 示例 1		int:3
 DOC_EXAMPLE_STRLEN_2	cmd	call	STRLEN "あいう"	test/data/commands/STRLEN.md 示例 2		int:6
 DOC_EXAMPLE_STRLENU_1	cmd	call	STRLENU "あいう"	test/data/commands/STRLENU.md 示例 1		int:3

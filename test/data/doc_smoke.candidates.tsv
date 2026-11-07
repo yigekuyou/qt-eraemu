@@ -32,7 +32,7 @@ DOC_EXAMPLE_CASE_1	cmd	candidate		test/data/commands/CASE.md 示例 1：豁免�
 DOC_EXAMPLE_CASEELSE_1	cmd	candidate		test/data/commands/CASEELSE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 1a586e0c1a7e）	
 DOC_EXAMPLE_CATCH_1	cmd	candidate		test/data/commands/CATCH.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 e1b718ac5e40）	
 DOC_EXAMPLE_CLEARBGIMAGE_1	cmd	candidate		test/data/commands/CLEARBGIMAGE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 7505928c2994）	
-DOC_EXAMPLE_CLEARBIT_1	cmd	candidate		test/data/commands/CLEARBIT.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 f01a39d2e282）	
+DOC_EXAMPLE_CLEARBIT_1	cmd	call	Y = 255\nCLEARBIT Y, 0, 1   ; 把 Y 的第 0、1 位清零 → Y = 252\nRESULT = Y\n;等价于 Y &= ~(1 << 0)；Y &= ~(1 << 1)	test/data/commands/CLEARBIT.md 示例 1	int:252
 DOC_EXAMPLE_CLEARLINE_1	cmd	candidate		test/data/commands/CLEARLINE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 577bc1f9d9a0）	
 DOC_EXAMPLE_CLEARMEMORY_1	cmd	candidate		test/data/commands/CLEARMEMORY.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 224ace0b9424）	
 DOC_EXAMPLE_CLEARTEXTBOX_1	cmd	candidate		test/data/commands/CLEARTEXTBOX.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 93f08a534902）	
@@ -128,7 +128,7 @@ DOC_EXAMPLE_INPUT_1	cmd	candidate		test/data/commands/INPUT.md 示例 1：豁免
 DOC_EXAMPLE_INPUTANY_1	cmd	candidate		test/data/commands/INPUTANY.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 e4ed62aca5a5）	
 DOC_EXAMPLE_INPUTMOUSEKEY_1	cmd	candidate		test/data/commands/INPUTMOUSEKEY.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 fec1a5a8e672）	
 DOC_EXAMPLE_INPUTS_1	cmd	candidate		test/data/commands/INPUTS.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 a085eb72eab4）	
-DOC_EXAMPLE_INVERTBIT_1	cmd	candidate		test/data/commands/INVERTBIT.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 0b5a5112ce99）	
+DOC_EXAMPLE_INVERTBIT_1	cmd	call	X = 0\nINVERTBIT X, 3      ;X = 0b1000  （第 3 位 0→1）\nINVERTBIT X, 3      ;X = 0       （第 3 位 1→0）\nINVERTBIT X, 0, 2   ;第 0、2 位同时反转 → 0b101\nRESULT = X	test/data/commands/INVERTBIT.md 示例 1	int:5
 DOC_EXAMPLE_INVERTBIT_2	cmd	candidate		test/data/commands/INVERTBIT.md 示例 2：豁免（多语句需前文或含未声明变量；摘要 89e33dca9137）	
 DOC_EXAMPLE_JUMP_1	cmd	candidate		test/data/commands/JUMP.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 076fa2505a21）	
 DOC_EXAMPLE_JUMPFORM_1	cmd	candidate		test/data/commands/JUMPFORM.md 示例 1：豁免（依赖游戏状态变量；摘要 916cb20caf43）	

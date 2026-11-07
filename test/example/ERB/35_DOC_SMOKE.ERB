@@ -1776,6 +1776,23 @@ WAITANYKEY
 ; SKIP WEND —— WHILE～WEND 循环的终点标记，不能单独执行（须与 WHILE 成对出现）—— 由组 3/28 覆盖
 ; DOC_SMOKE WHILE cmd skip
 ; SKIP WHILE —— WHILE～WEND 循环头，不能单独执行（会把组内后续行吞进循环体）—— 由组 3/28 覆盖
+; DOC_EXAMPLE DOC_EXAMPLE_CLEARBIT_1 cmd call
+; SOURCE test/data/commands/CLEARBIT.md
+Y = 255
+CLEARBIT Y, 0, 1   ; 把 Y 的第 0、1 位清零 → Y = 252
+RESULT = Y
+;等价于 Y &= ~(1 << 0)；Y &= ~(1 << 1)
+CALL ASSERT_EQ(RESULT, 252, "DOC_EXAMPLE_CLEARBIT_1")
+NONG += RESULT
+; DOC_EXAMPLE DOC_EXAMPLE_INVERTBIT_1 cmd call
+; SOURCE test/data/commands/INVERTBIT.md
+X = 0
+INVERTBIT X, 3      ;X = 0b1000  （第 3 位 0→1）
+INVERTBIT X, 3      ;X = 0       （第 3 位 1→0）
+INVERTBIT X, 0, 2   ;第 0、2 位同时反转 → 0b101
+RESULT = X
+CALL ASSERT_EQ(RESULT, 5, "DOC_EXAMPLE_INVERTBIT_1")
+NONG += RESULT
 ; DOC_EXAMPLE DOC_EXAMPLE_STRLEN_1 cmd call
 ; SOURCE test/data/commands/STRLEN.md
 STRLEN "abc"

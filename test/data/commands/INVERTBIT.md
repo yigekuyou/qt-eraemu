@@ -20,7 +20,8 @@
 X = 0
 INVERTBIT X, 3      ;X = 0b1000  （第 3 位 0→1）
 INVERTBIT X, 3      ;X = 0       （第 3 位 1→0）
-INVERTBIT X, 0, 2   ;第 0、2 位同时反转
+INVERTBIT X, 0, 2   ;第 0、2 位同时反转 → 0b101
+CVTMP = X ; ==> int:5
 ```
 等价关系（文档示例）：
 ```erb
@@ -77,5 +78,6 @@ DoInstruction(exm, func, state):
 ## 可执行示例
 
 <!-- AUTO:BEGIN ex -->
-- 已抽取 0 个可执行示例，其中 0 个带期望断言。
+- 已抽取 1 个可执行示例，其中 1 个带期望断言。
+- test/data/commands/INVERTBIT.md 示例 1：`DOC_EXAMPLE_INVERTBIT_1`，文档期望 `int:5`；实测：`int:5`。
 <!-- AUTO:END ex -->

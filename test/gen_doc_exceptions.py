@@ -51,10 +51,52 @@ def scan():
     return rows
 
 
+def blocking_construct(block: str) -> str:
+    """First construct that prevents an exempted block from running in isolation."""
+    for line in block.splitlines():
+        code = line.strip().split(";", 1)[0].strip()
+        if not code:
+            continue
+        assignment = g.ASSIGN.fullmatch(code)
+        if not assignment:
+            head = code.split()[0] if code.split() else "空行"
+            return f"非赋值语句 {head}"
+        expression = assignment.group(2).strip()
+        calls = re.findall(r"\b([A-Z_][A-Z_0-9]*)\s*\(", expression)
+        if not calls:
+            return "赋值右侧无白名单函数"
+        outside = [name for name in calls if name not in g.SAFE_FUNCTIONS]
+        if outside:
+            return f"非白名单函数 {outside[0]}"
+        residue = re.sub(r"\b[A-Z_][A-Z_0-9]*\s*\(", "(", expression)
+        residue = re.sub(r'"(?:[^"\\]|\\.)*"|[-+]?\d+', "", residue)
+        if re.search(r"[A-Za-z_]", residue):
+            return "表达式引用未声明变量"
+    return "其他"
+
+
+def stats() -> int:
+    counts = {}
+    for directory in g.DOC_DIRS:
+        for path in sorted(directory.glob("*.md")):
+            for block in g.blocks(g.read(path)):
+                if g.isolated_block(block):
+                    continue
+                key = blocking_construct(block)
+                counts[key] = counts.get(key, 0) + 1
+    print(f"非自包含块 {sum(counts.values())} 个，首个阻塞结构分布：")
+    for key, value in sorted(counts.items(), key=lambda item: -item[1]):
+        print(f"  {value:4d}  {key}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--stats", action="store_true")
     args = parser.parse_args()
+    if args.stats:
+        return stats()
     fresh = scan()
     if args.check:
         table = g.load_exceptions()

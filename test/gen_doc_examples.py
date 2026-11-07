@@ -30,6 +30,9 @@ SAFE_EXPR = re.compile(r'''^(?:[-+]?\d+|"(?:[^"\\]|\\.)*"|[A-Z_][A-Z_0-9]*\s*\([
 # output mutation requires optional output arguments).
 SAFE_FUNCTIONS = {"ABS", "ALLSAMES", "BARSTR", "CBRT", "CHARATU", "CONVERT", "ESCAPE", "EXPONENT", "GETBIT", "LIMIT", "MAX", "MIN", "POWER", "REPLACE", "SIGN", "SQRT", "STRCOUNT", "STRFIND", "STRFINDU", "STRLEN", "STRLENU", "SUBSTRING", "SUBSTRINGU", "TOFULL", "TOHALF", "TOINT", "TOLOWER", "TOSTR", "TOUPPER", "UNICODE", "UNICODEBYTE", "GROUPMATCH", "HTML_ESCAPE", "HTML_TOPLAINTEXT", "INRANGE", "ISNUMERIC", "LOG", "LOG10", "NOSAMES", "REGEXPMATCH", "STRLENS", "STRLENSU"}
 SAFE_COMMANDS = {"ENCODETOUNI", "STRLEN", "STRLENU"}
+# 只改自身整型变量的位操作，参数限字面量与同块先前字面量赋值 → 可独立执行
+SCRATCH_COMMANDS = {"CLEARBIT", "SETBIT", "INVERTBIT"}
+INT_LITERAL = re.compile(r"^[-+]?\d+$")
 COMMAND_LINE = re.compile(r"^([A-Z][A-Z_0-9]*)\s+(.+)$")
 
 
@@ -45,7 +48,7 @@ def blocks(text: str):
     return re.findall(r"```erb\s*\n(.*?)```", text, re.S)
 
 
-def normalize_block(block: str, typ: str | None = None) -> str:
+def normalize_block(block: str, typ: str | None = None, target: str | None = None) -> str:
     """Keep the example's statements intact; redirect one asserted assignment."""
     lines = block.splitlines()
     normalized = []
@@ -63,9 +66,9 @@ def normalize_block(block: str, typ: str | None = None) -> str:
         code = line.split(";", 1)[0].rstrip()
         assignment = ASSIGN.match(code)
         if assignment:
-            target = "CVTMP_S" if typ == "str" else "CVTMP"
+            destination = target or ("CVTMP_S" if typ == "str" else "CVTMP")
             operator = "'= " if "'=" in code else "= "
-            normalized.append(f"{target} {operator}{assignment.group(2).strip()}")
+            normalized.append(f"{destination} {operator}{assignment.group(2).strip()}")
         else:
             command = COMMAND_LINE.fullmatch(code.strip())
             if not command or command.group(1) not in SAFE_COMMANDS:
@@ -87,15 +90,32 @@ def isolated_block(block: str) -> bool:
                   if line.strip() and not line.strip().startswith(";")]
     if not executable:
         return False
+    scratch = set()
     for line in executable:
         code = line.split(";", 1)[0].strip()
         assignment = ASSIGN.fullmatch(code)
         if not assignment:
             command = COMMAND_LINE.fullmatch(code)
-            if not command or command.group(1) not in SAFE_COMMANDS or not re.fullmatch(r'"[^"\n]*"', command.group(2).strip()):
+            if not command:
+                return False
+            if command.group(1) in SCRATCH_COMMANDS:
+                operands = [item.strip() for item in command.group(2).split(",")]
+                if not operands or not INT_LITERAL.fullmatch(operands[0]):
+                    if not operands or operands[0] not in scratch:
+                        return False
+                if not all(INT_LITERAL.fullmatch(item) for item in operands[1:]):
+                    return False
+                continue
+            if command.group(1) not in SAFE_COMMANDS or not re.fullmatch(r'"[^"\n]*"', command.group(2).strip()):
                 return False
             continue
         expression = assignment.group(2).strip()
+        if INT_LITERAL.fullmatch(expression):
+            scratch.add(assignment.group(1))
+            continue
+        if expression in scratch:
+            scratch.add(assignment.group(1))
+            continue
         if not SAFE_EXPR.fullmatch(expression):
             return False
         calls = re.findall(r"\b([A-Z_][A-Z_0-9]*)\s*\(", expression)
@@ -149,7 +169,9 @@ def parse(path: pathlib.Path):
                 raise ValueError(f"{note}: 带期望示例含不可安全独立执行的语句")
             try:
                 _line, typ, value = found[0]
-                snippet = normalize_block(block, typ)
+                if kind_for(path) == "cmd" and typ != "int":
+                    raise ValueError("命令示例只支持 int 期望（写成 RESULT 供组35断言）")
+                snippet = normalize_block(block, typ, target="RESULT" if kind_for(path) == "cmd" else None)
             except ValueError as error:
                 raise ValueError(f"{note}: 带期望示例无法执行: {error}") from error
             expected = f"{typ}:{value}"

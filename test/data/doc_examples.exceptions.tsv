@@ -32,7 +32,6 @@ commands/CASE.md	1	含流程或输出语句，需上下文	222521f0075e
 commands/CASEELSE.md	1	含流程或输出语句，需上下文	1a586e0c1a7e
 commands/CATCH.md	1	多语句需前文或含未声明变量	e1b718ac5e40
 commands/CLEARBGIMAGE.md	1	含流程或输出语句，需上下文	7505928c2994
-commands/CLEARBIT.md	1	多语句需前文或含未声明变量	f01a39d2e282
 commands/CLEARLINE.md	1	含流程或输出语句，需上下文	577bc1f9d9a0
 commands/CLEARMEMORY.md	1	含流程或输出语句，需上下文	224ace0b9424
 commands/CLEARTEXTBOX.md	1	含流程或输出语句，需上下文	93f08a534902
@@ -128,7 +127,6 @@ commands/INPUT.md	1	含流程或输出语句，需上下文	a2b7a811fafe
 commands/INPUTANY.md	1	含流程或输出语句，需上下文	e4ed62aca5a5
 commands/INPUTMOUSEKEY.md	1	含流程或输出语句，需上下文	fec1a5a8e672
 commands/INPUTS.md	1	含流程或输出语句，需上下文	a085eb72eab4
-commands/INVERTBIT.md	1	多语句需前文或含未声明变量	0b5a5112ce99
 commands/INVERTBIT.md	2	多语句需前文或含未声明变量	89e33dca9137
 commands/JUMP.md	1	多语句需前文或含未声明变量	076fa2505a21
 commands/JUMPFORM.md	1	依赖游戏状态变量	916cb20caf43

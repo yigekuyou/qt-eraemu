@@ -16,6 +16,7 @@
 ```erb
 Y = 255
 CLEARBIT Y, 0, 1   ; 把 Y 的第 0、1 位清零 → Y = 252
+CVTMP = Y ; ==> int:252
 ;等价于 Y &= ~(1 << 0)；Y &= ~(1 << 1)
 ```
 
@@ -65,5 +66,6 @@ DoInstruction(exm, func, state):
 ## 可执行示例
 
 <!-- AUTO:BEGIN ex -->
-- 已抽取 0 个可执行示例，其中 0 个带期望断言。
+- 已抽取 1 个可执行示例，其中 1 个带期望断言。
+- test/data/commands/CLEARBIT.md 示例 1：`DOC_EXAMPLE_CLEARBIT_1`，文档期望 `int:252`；实测：`int:252`。
 <!-- AUTO:END ex -->

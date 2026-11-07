@@ -4,7 +4,7 @@
 # 判定：代码行出现=已执行；doc_smoke.tsv mode=skip=跳过（附原因）；其余=未覆盖。
 
 ## Emuera 原版命令（263 条）
-  doc_smoke asserted/called/skip：2/141/58
+  doc_smoke asserted/called/skip：4/139/58
       · 仅调用 ADDCHARA
       · 仅调用 ADDCOPYCHARA
       · 仅调用 ADDVOIDCHARA
@@ -22,7 +22,6 @@
       · 仅调用 CALLF
       · 仅调用 CALLFORM
       · 仅调用 CALLFORMF
-      · 仅调用 CLEARBIT
       · 仅调用 COPYCHARA
       · 仅调用 CUPCHECK
       · 仅调用 CVARSET
@@ -50,7 +49,6 @@
       · 仅调用 INPUT
       · 仅调用 INPUTMOUSEKEY
       · 仅调用 INPUTS
-      · 仅调用 INVERTBIT
       · 仅调用 LOADCHARA
       · 仅调用 LOADGLOBAL
       · 仅调用 LOADVAR

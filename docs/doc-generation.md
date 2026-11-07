@@ -18,9 +18,9 @@
 
 文档里的 `erb` 块分三种状态，不能混为一谈：
 
-1. **可执行且带期望**：进入 `doc_smoke.tsv`，组35 逐条运行并断言值；当前 72 条。
+1. **可执行且带期望**：进入 `doc_smoke.tsv`，组35 逐条运行并断言值；当前 74 条。
 2. **可执行但无期望**：进入清单并运行，只证明“不报错”，不断言结果。
-3. **非自包含**：需要交互输入、画面、存档或前置状态的片段，登记在 `test/data/doc_examples.exceptions.tsv`，**不执行**。当前 671 条。
+3. **非自包含**：需要交互输入、画面、存档或前置状态的片段，登记在 `test/data/doc_examples.exceptions.tsv`，**不执行**。当前 669 条。
 
 第 3 类不是执行覆盖，只是可审计的豁免。为避免“登记后内容被悄悄改坏也没有人发现”，每条登记带内容摘要（第 4 列）：块内容变化时 `gen_doc_examples.py --check` 与 `gen_doc_exceptions.py --check` 都会失败并点名文档与块序号，必须重新审核后运行 `python3 test/gen_doc_exceptions.py` 更新登记。摘要只证明“内容没变”，不证明片段正确；要提升覆盖只能把片段改造成可独立执行，或把它做成组35 的真实场景。
 
@@ -49,7 +49,7 @@ A = ABS(-5) ; ==> int:5
 
 ## 命令覆盖口径
 
-命令类只断言不依赖画面/输入/存档的纯计算型命令（例如 `ENCODETOUNI`）；涉及副作用的命令不为提高断言数而执行断言。
+命令类只断言不依赖画面/输入/存档的纯计算型命令（例如 `ENCODETOUNI`、`CLEARBIT`、`INVERTBIT`）；涉及副作用的命令不为提高断言数而执行断言。
 
 `OCLEARLINE`、`STRJOIN1`、`TINPUTAWAIT`、`TOOLTIP_EXTENSION` 的可执行示例为 0，原因是这几个名字不是真实命令：`STRJOIN1` 是 `STRJOIN` 的误提取、`TINPUTAWAIT` 是 `TINPUT` 与 `AWAIT` 的误连写、`TOOLTIP_EXTENSION` 是文档页面名、`OCLEARLINE` 在本仓库无注册与实现。对应真实命令分别是 `CLEARLINE`、`STRJOIN`（函数）、`TINPUT` / `AWAIT`，工具提示扩展则是一组 `TOOLTIP_*` 命令；它们的文档页已指向这些替代条目，不伪造调用。
 

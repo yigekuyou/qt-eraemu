@@ -35,6 +35,7 @@
 #   ./test/run_example.sh 61       # 入室整链（点相邻房间 → 移动 → 入室事件；无注入输入）
 #   ./test/run_example.sh 62       # ERB 加载顺序（同名函数的赢家按装载序，不是路径名字典序）
 #   ./test/run_example.sh 63       # 表情切换（情绪分档 -> 部件选择 + 字典覆盖；无注入输入）
+#   ./test/run_example.sh 64       # 声明作用域 / StrForm 未声明名（含负向 loader 夹具）
 #
 # 注意：组 59 的脚本序列与 FLOW/INPUT/TREE/ROOT.ERB 的 B1..B9 一一对应，
 #       改顺序必须两边同时改（每个 CALL IN_FLOW_USERCOM 消耗一条注入）。
@@ -114,8 +115,11 @@ elif [ "$SELECTION" = "60" ]; then
     #   探针1 b 3 ctrl 中键+Ctrl 点按钮 / 探针2 b 1 左键点按钮（无修饰）
     #   探针3 c 1      左键点空白（C# 分支B）/ 探针4 b 1 INPUT 整数等待
     SCRIPT="60,b 3 ctrl,b 1,c 1,b 1"
+elif [ "$SELECTION" = "64" ]; then
+    # 正向声明断言；负向 loader 夹具由 C++ 合同测试锁定并在验收日志中实测。
+    SCRIPT="64"
 elif [ "$SELECTION" = "22" ]; then
-    # MAP 绘制复现组（eraTW DRAW_MAP 逐字符热路径）：无输入；
+    # MAP 绘制复现组（eraTW DRAW_MAP 逐字符热路径）：无输入;
     # 帧预算放宽到 0（不限）保证 21 张图画完并出汇总。
     # 计时：time ./test/run_example.sh 22（单张耗时突增即性能回归）
     SCRIPT="22"
@@ -129,6 +133,20 @@ FRAMES="${FRAMES:-400}"
 OUT="$("$CLI" "$GAME" --script "$SCRIPT" --check --frames "$FRAMES" 2>&1)"
 STATUS=$?
 printf '%s\n' "$OUT"
+
+# 组64的负向夹具真实走目录加载器，验证顶层声明提示和 StrForm 未声明错误。
+NEGATIVE_OK=1
+if [ "$SELECTION" = "64" ]; then
+    NEGATIVE_GAME="$(mktemp -d "${TMPDIR:-/tmp}/emuera-decl.XXXXXX")"
+    trap 'rm -rf "$NEGATIVE_GAME"' EXIT
+    mkdir -p "$NEGATIVE_GAME/CSV" "$NEGATIVE_GAME/ERB"
+    printf '; minimal CSV directory for declaration diagnostics\n' > "$NEGATIVE_GAME/CSV/_default.config"
+    printf '%s\n' '#DIMS ROOTSTR, 5' '@SYSTEM_TITLE' 'PRINTFORMW [%ROOTSTR + "x"%]' 'QUIT' > "$NEGATIVE_GAME/ERB/T.ERB"
+    NEGATIVE_OUT="$("$CLI" "$NEGATIVE_GAME" --script "0" --frames 1 2>&1)"
+    printf '%s\n' "$NEGATIVE_OUT"
+    if ! printf '%s' "$NEGATIVE_OUT" | grep -q 'T.ERB:1:1.*ROOTSTR.*\.ERH.*@函数'; then NEGATIVE_OK=0; fi
+    if ! printf '%s' "$NEGATIVE_OUT" | grep -q '\[parse error\].*T.ERB:3:1.*变量 ROOTSTR 未声明'; then NEGATIVE_OK=0; fi
+fi
 
 # 断言失败不会体现在退出码里（--check 只管渲染），这里显式检查汇总行
 if printf '%s' "$OUT" | grep -q "全部断言通过"; then
@@ -156,7 +174,7 @@ if [ "$SELECTION" = "36" ] || [ "$SELECTION" = "37" ]; then
 fi
 
 echo
-if [ $STATUS -eq 0 ] && [ "$ASSERT_OK" = "1" ]; then
+if [ $STATUS -eq 0 ] && [ "$ASSERT_OK" = "1" ] && [ "$NEGATIVE_OK" = "1" ]; then
     echo "== run_example：通过（渲染自检 + 全部断言）=="
     exit 0
 fi

@@ -1,0 +1,2 @@
+; 组64 的 .ERH 全局声明：顶层 ERB #DIM 不会错误地变成全局变量。
+#DIMS ROOTSTR64, 5

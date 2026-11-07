@@ -50,6 +50,8 @@
 
 #include "ast/ast_builder.h"
 #include "ast/expression_ast.h"
+#include "Content/constant_table.h"
+#include "Content/erb_preprocessor.h"
 #include "ast/expression_evaluator.h"
 #include "ast/name_interner.h"
 #include "ast/variable_table.h"
@@ -1538,7 +1540,7 @@ int main(int argc, char* argv[]) {
             QStringLiteral("#DIM AFTER_GOTO, 2"),
             QStringLiteral("MISSING_A = MISSING_B"),
             QStringLiteral("IF MISSING_C"),
-            QStringLiteral("MISSING_A = MISSING_A"),
+            QStringLiteral("ORPHAN:0 = 1"),
             QStringLiteral("IF TA:0:0:0"),
             QStringLiteral("RETURN"),
         };
@@ -1552,15 +1554,27 @@ int main(int argc, char* argv[]) {
         const auto unknown = withCode(t.parseDiagnostics().all(), DiagCode::kIdentifierUndefined);
         check(orphan.size() == 2 && orphan.first().line == 1
                   && orphan.first().message.contains(QStringLiteral("ORPHAN"))
+                  && orphan.first().message.contains(QStringLiteral(".ERH"))
+                  && orphan.first().message.contains(QStringLiteral("@函数"))
                   && orphan.at(1).line == 4
                   && orphan.at(1).message.contains(QStringLiteral("AFTER_GOTO")),
-              "13) 函数外/$标签后声明：报告文件行与变量名，并明确忽略");
+              "13) 函数外/$标签后声明：报告文件行、变量名、忽略原因和正确写法");
         check(unknown.size() == 4,
               QStringLiteral("13) 未声明 A/B/C 且重复行分别报告（得到 %1）").arg(unknown.size()));
         check(unknown.size() == 4 && unknown.at(0).file == QStringLiteral("diagnostics.ERB")
                   && unknown.at(0).line > 0
                   && unknown.at(0).message.contains(QStringLiteral("MISSING")),
               "13) 未声明诊断带文件名、行号和变量名");
+        bool orphanUseExplained = false;
+        for (const auto& diagnostic : unknown) {
+            if (diagnostic.message.contains(QStringLiteral("ORPHAN"))
+                && diagnostic.message.contains(QStringLiteral("diagnostics.ERB:1"))) {
+                orphanUseExplained = true;
+                break;
+            }
+        }
+        check(orphanUseExplained,
+              "13) 使用顶层声明过的名字提示其声明行和忽略原因");
         // lineAt uses zero-based ScriptData indices; diagnostic positions are one-based.
         const auto* missingAssign = t.lineAt(QStringLiteral("diagnostics.ERB"), 4);
         const auto* missingCondition = t.lineAt(QStringLiteral("diagnostics.ERB"), 5);
@@ -1577,6 +1591,50 @@ int main(int argc, char* argv[]) {
         VariableStorage vars;
         EraParseTable t(&st);
         t.setVariableStorage(&vars);
+        t.setStrictLoadDiagnostics(true);
+        const QStringList source{
+            QStringLiteral("@MAIN"),
+            QStringLiteral("PRINTFORMW [%FORM_MISSING%]"),
+            QStringLiteral("PRINTFORMW {FORM_MISSING + 1}"),
+            QStringLiteral("PRINTFORMW [%VARSIZE(FORM_MISSING)%]"),
+            QStringLiteral("RETURN"),
+        };
+        const auto built = t.buildScriptAst(QStringLiteral("strform.ERB"), source,
+                                             QStringLiteral("strform.ERB"));
+        check(t.loadScript(QStringLiteral("strform.ERB"), built, false,
+                           QStringLiteral("strform.ERB")),
+              "13) StrForm 未声明变量脚本可装载");
+        t.markLoadComplete();
+        const auto unknown = withCode(t.parseDiagnostics().all(), DiagCode::kIdentifierUndefined);
+        check(unknown.size() == 3
+                  && unknown.at(0).file == QStringLiteral("strform.ERB")
+                  && unknown.at(0).line == 2
+                  && unknown.at(0).message.contains(QStringLiteral("FORM_MISSING")),
+              "13) %/%、{} 和 VARSIZE 的 StrForm 未声明变量均带文件行号");
+        check(t.lineAt(QStringLiteral("strform.ERB"), 1)
+                  && t.lineAt(QStringLiteral("strform.ERB"), 1)->isError
+                  && t.lineAt(QStringLiteral("strform.ERB"), 2)
+                  && t.lineAt(QStringLiteral("strform.ERB"), 2)->isError
+                  && t.lineAt(QStringLiteral("strform.ERB"), 3)
+                  && t.lineAt(QStringLiteral("strform.ERB"), 3)->isError,
+              "13) StrForm 未声明变量所在行被标为失效");
+    }
+    {
+        ProcessState st;
+        VariableStorage vars;
+        ConstantTable constants;
+        QTemporaryDir csvDir;
+        check(csvDir.isValid()
+                  && writeUtf8(QDir(csvDir.path()).filePath(QStringLiteral("ITEM.csv")),
+                                QStringLiteral("0,避孕套\n"))
+                  && writeUtf8(QDir(csvDir.path()).filePath(QStringLiteral("TALENT.csv")),
+                                QStringLiteral("0,NAME\n"))
+                  && constants.loadCsvDirectory(csvDir.path(), false) == 2,
+              "13) CSV/ConstantData 名表夹具可用");
+        EraParseTable t(&st);
+        t.setVariableStorage(&vars);
+        t.setConstantTable(&constants);
+        t.setStrictLoadDiagnostics(true);
         check(t.loadScript(QStringLiteral("legal.ERH"),
                            buildLinesAs(t, QStringLiteral("legal.ERH"),
                                         {QStringLiteral("#DIMS HEADER_NAME")}), true,
@@ -1590,6 +1648,19 @@ int main(int argc, char* argv[]) {
             QStringLiteral("LOCAL_NAME '= \"ok\""),
             QStringLiteral("SHARED = 1"),
             QStringLiteral("RESULT = LEGAL_CONST + FLAG:0"),
+            QStringLiteral("RESULT = ITEM:避孕套 + TALENT:NAME"),
+            QStringLiteral("RESULT = VARS(\"ITEM\")"),
+            QStringLiteral("RESULT = VARI(\"ITEM\")"),
+            QStringLiteral("PRINT_IMG missing-image.png"),
+            QStringLiteral("SETBGIMAGE missing-background.png"),
+            QStringLiteral("PRINTFORMW [%EMUERA_VERSION%]"),
+            QStringLiteral("PRINTFORMW [%FORWARD%]"),
+            QStringLiteral("PRINTFORML 转义花括号 \\{与\\}百分号\\%"),
+            QStringLiteral("PRINTFORML {123,5,RIGHT}"),
+            QStringLiteral("PRINTFORML {LEGAL_CONST,5,LEFT}"),
+            QStringLiteral("PRINTFORMW [%TOSTR(LEGAL_CONST + 1)%]"),
+            QStringLiteral("PRINTFORMW [%LEGAL_CONST ? \"yes\" # \"no\"%]"),
+            QStringLiteral("PRINTFORMW [%\"a\" + \"b\"%]"),
             QStringLiteral("RETURN"),
         };
         check(t.loadScript(QStringLiteral("legal.ERB"), buildLinesAs(t,
@@ -1598,7 +1669,29 @@ int main(int argc, char* argv[]) {
               "13) 函数内 #DIMS/#DIM CONST 与系统变量装载");
         t.markLoadComplete();
         check(withCode(t.parseDiagnostics().all(), DiagCode::kIdentifierUndefined).isEmpty(),
-              "13) 合法 ERH/函数内声明、CONST、FLAG 不误报");
+              "13) 合法 ERH/函数内声明、CONST、CSV 下标、动态访问、系统名、自由文本和合法 StrForm 不误报");
+    }
+    {
+        ErbPreprocessor preprocessor;
+        const QString header = QStringLiteral("#DEFINE CONTRACT_MACRO 7\n");
+        preprocessor.setMacroTable(ErbPreprocessor::collectMacroTable(header));
+        const ErbPreprocessed expanded = preprocessor.process(
+            QStringLiteral("@MAIN\nRESULT = CONTRACT_MACRO + 1\nRETURN\n"),
+            nullptr, QStringLiteral("macro.ERB"));
+        QStringList lines;
+        for (int i = 0; i < expanded.size(); ++i) lines.append(expanded.textAt(i));
+        ProcessState st;
+        VariableStorage vars;
+        EraParseTable t(&st);
+        t.setVariableStorage(&vars);
+        const auto built = t.buildScriptAst(QStringLiteral("macro.ERB"), lines,
+                                             QStringLiteral("macro.ERB"));
+        check(t.loadScript(QStringLiteral("macro.ERB"), built, false,
+                           QStringLiteral("macro.ERB")),
+              "13) #DEFINE 展开后脚本可装载");
+        t.markLoadComplete();
+        check(withCode(t.parseDiagnostics().all(), DiagCode::kIdentifierUndefined).isEmpty(),
+              "13) #DEFINE 宏名不被误报为未声明变量");
     }
 
     qDebug() << "\n================================";

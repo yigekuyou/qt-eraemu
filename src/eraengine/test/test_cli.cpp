@@ -557,6 +557,13 @@ int main(int argc, char* argv[]) {
     EraEngine engine;
     std::cout << "== 装载 " << directory.toStdString() << " ==\n";
     engine.setGameDirectory(directory);   // 与 appemuera 相同：装载并停在等待输入
+    // CLI is also a user-facing loader: retain the full structured diagnostic
+    // text so root-cause warnings are visible without enabling debug logging.
+    for (const ParseDiagnostic& diagnostic : engine.getParseTable()->parseDiagnostics().all()) {
+        const char* prefix = diagnostic.severity == DiagSeverity::Error
+            ? "[parse error]" : "[parse warn]";
+        std::cout << prefix << " " << diagnostic.toString().toStdString() << "\n";
+    }
     if (engine.csvDir().isEmpty() || engine.erbDir().isEmpty()) {
         qWarning().noquote() << "装载失败：游戏目录必须直接包含 CSV 和 ERB:" << directory;
         return 2;

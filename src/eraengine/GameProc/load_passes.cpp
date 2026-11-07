@@ -1331,10 +1331,21 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
                     if (i + 1 < tokens.size() && tokens.at(i + 1).type() == TokenType::LEFT_PAREN)
                         continue; // function name; its arguments are checked below
                     if (isBuiltinFunction(name.toStdString())) continue;
-                    if (i > 0 && tokens.at(i - 1).type() == TokenType::COLON
-                        && i > 1 && ctx.constantTable
-                        && ctx.constantTable->indexForVariable(tokens.at(i - 2).value(), name) >= 0)
-                        continue; // CSV/ConstantData string subscript
+                    if (ctx.constantTable && i > 0
+                        && tokens.at(i - 1).type() == TokenType::COLON) {
+                        // A character/array selector may contain several colon
+                        // components (`BASE:MASTER:体力`). ConstantData belongs
+                        // to the root variable, not to the immediately previous
+                        // selector, so walk back through the complete chain.
+                        int root = i - 2;
+                        while (root >= 2
+                               && tokens.at(root - 1).type() == TokenType::COLON
+                               && tokens.at(root - 2).type() == TokenType::IDENTIFIER)
+                            root -= 2;
+                        if (root >= 0 && tokens.at(root).type() == TokenType::IDENTIFIER
+                            && ctx.constantTable->indexForVariable(tokens.at(root).value(), name) >= 0)
+                            continue; // CSV/ConstantData string subscript
+                    }
                     reportUnknownName(name);
                 }
             };
@@ -1349,11 +1360,10 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
                 const QChar ch = text.at(i);
                 if ((ch == QLatin1Char('%') || ch == QLatin1Char('{')) && !escapedAt(text, i)) {
                     const QChar close = ch == QLatin1Char('%') ? QLatin1Char('%') : QLatin1Char('}');
-                    int end = -1;
-                    for (int j = i + 1; j < text.size(); ++j) {
-                        if (text.at(j) == close && !escapedAt(text, j)) { end = j; break; }
-                    }
-                    if (end > i) {
+                    const int end = ch == QLatin1Char('%')
+                        ? StrFormParser::findPercentEnd(text, i + 1)
+                        : StrFormParser::findTopLevel(text, close, i + 1, -1);
+                    if (end > i && !escapedAt(text, end)) {
                         inspectBody(text.mid(i + 1, end - i - 1));
                         i = end;
                     }

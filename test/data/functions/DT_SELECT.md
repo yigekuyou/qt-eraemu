@@ -93,3 +93,22 @@ GetIntValue(exm, args)（Creator.Method.cs:1689-1713）:
 - 取的是`res[i][0]`，即表中**第 0 列**的值；`DT_CREATE` 建的表中第 0 列就是 `id`。若用 `DT_FROMXML` 导入的表不含 `id` 或第 0 列不是 id，本函数写出的就是那一列的值（推定）。
 - 返回值与写入量可能不一致（容量不足时），这是与 `ENUMFILES`/`ENUMFUNC*` 系列（返回写入量）不同的一点。
 - 过滤表达式里字符串用单引号是 .NET 约定；用双引号会被解析为**列名**而非字面量（.NET 语义，推定），写错通常报解析异常。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1693`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1712`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:303`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1679`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1683`）。
+- 实现证据：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1693`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1712`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1698-1700`、`Runtime/Script/Statements/Function/Creator.cs:303`、`Runtime/Script/Statements/Function/Creator.Method.cs:1679`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:2492`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

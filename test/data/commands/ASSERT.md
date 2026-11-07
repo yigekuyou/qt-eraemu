@@ -39,3 +39,19 @@ case ASSERT:
 - 文档说「DEBUG 系指令只在调试模式下动作，非调试模式下什么都不做」。源码 switch 分支本身无调试模式判断，该行为由注册时的 `DEBUG_FUNC` 标志在解析/执行层实现（非调试模式下此类指令不参与执行），与本仓库 `Runtime/Script/Statements/Instraction.Child.cs` 等处的 `DEBUG_FUNC` 旗标机制对应；如需确认屏蔽点，可跟进 `FunctionIdentifier`/解析器对该旗标的处理。
 - 报错形式是抛出 CodeEE（与其他运行错误一致，会输出错误信息并中止脚本），文档「输出错误并停止脚本执行」与此相符。
 - zh 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:377`、`Runtime/Script/Process.ScriptProc.cs:747`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

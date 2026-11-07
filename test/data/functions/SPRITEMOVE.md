@@ -51,3 +51,21 @@ SPRITEMOVE("MYSPRITE", 10, -5)   ;相对位置变为 (10, -5)
 - SPRITEMOVE 与 SPRITESETPOS 共用 `SpriteSetPosMethod` 类，按注册名分支：MOVE 是「偏移累加」，SETPOS 是「直接赋值」。
 - zh 的 Resource.md 中出现的「SPRITEPOS」指令在本仓库源码中不存在（未注册），实际可用的是 SPRITEPOSX/SPRITEPOSY（读取）与 SPRITESETPOS/SPRITEMOVE（设置）。
 - ecd 把它按指令形式记载，源码中为式中函数；文档与源码无其他冲突。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5874`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:153`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5861`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5865`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5874`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:153`、`Runtime/Script/Statements/Function/Creator.Method.cs:5861`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -60,3 +60,23 @@ GetIntValue(exm, args)（Creator.Method.cs:1284-1308）:
 - 无既有文档可对照；参数方向由源码 `== 0` 硬编码决定，容易被反向理解，应按 C# 的这一关系理解参数。
 - `CaseSensitive` 只影响字符串比较；`id` 列是整数，`Rows.Find(id)` 不受影响。
 - 与 `DT_COLUMN_OPTIONS`（命令形态的同族成员）无关：那是列选项（DEFAULT 值）命令，本函数只切换比较方式。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1298`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1307`）；边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1312`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:283`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1270`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1275`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1298`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1307`）。
+- 实现证据：边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1312`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1304`、`Runtime/Script/Statements/Function/Creator.cs:283`、`Runtime/Script/Statements/Function/Creator.Method.cs:1270`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

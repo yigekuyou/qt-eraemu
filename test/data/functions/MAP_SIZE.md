@@ -66,3 +66,21 @@ MapDataOperationMethod（op = Size）:
 - 语义据源码；EM readme 的「返回键值对个数、map 不存在返回 -1」与源码一致。
 - `Count` 是 32 位 `int`，返回时隐式转成 `long`，无溢出风险。
 - 与 `MAP_GETKEYS` 的关系：`MAP_GETKEYS` 也会把键的个数写入 `RESULT`（`RESULT:0`），因此若已经用 `MAP_GETKEYS` 取过键，可不必再调 `MAP_SIZE`（但 `MAP_GETKEYS` 的单参数形式**不**写 `RESULT`，见 `MAP_GETKEYS.md`）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (!dict.ContainsKey(map)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1830`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:271`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1806`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1811`）。
+- 实现证据：边界分支 if (!dict.ContainsKey(map)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1830`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:271`、`Runtime/Script/Statements/Function/Creator.Method.cs:1806`、`Runtime/Script/Statements/Variable/VariableData.cs:20`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

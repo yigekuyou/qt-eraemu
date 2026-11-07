@@ -55,3 +55,20 @@ ToolTip_Draw（绘制）:
 - readme 说「gIDが生成されてない、文字列が数値じゃない場合はそのまま文字列として表示」，与源码 `IsCreated`/`TryParse` 两个回退分支一致。
 - 文档只说「非0でオンになる」，源码为严格布尔化（`!= 0`）。
 - 本命令只设置全局开关，不指定具体 gID；gID 由按钮的提示文字本身给出。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:426`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3000`。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:379`、`Runtime/Script/Statements/FunctionIdentifier.cs:426`、`Runtime/Script/Statements/Instraction.Child.cs:3000`、`UI/Game/EmueraConsole.cs:1878`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

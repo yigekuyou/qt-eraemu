@@ -47,3 +47,20 @@ AddCharacter_UseSp(charaTmplNo, isSp):
 - 与 `ADDCHARA` 共用同一指令类，仅 `flagSp` 不同；先检查兼容选项再取参数值。
 - 源码细节：`AddCharacter_UseSp(no, isSp)` 把 `isSp` 交给 `ConstantData.GetCharacterTemplate_UseSp(index, sp)`，而该方法在本仓库里**忽略 `sp` 参数**（`Runtime/Script/Data/ConstantData.cs:1206-1214`，只按 `No` 做二分查找，且 `ExistCsv` 也照此调用），故开启兼容选项后 `ADDSPCHARA` 并不会像 Eramaker 那样「把 flag0 置 1 再创建」——两种命令取的是同一个模板、用同样的 `CharacterData` 初始化（`CFLAG:0` 直接来自模板 CSV），实际效果相同，差别只在 `ADDSPCHARA` 多一道配置检查。
 - zh 套件无专节；`Difference.md` 佐证了 ecd 的说法：1.816 起 SP 角色不再是标准功能，兼容选项仅用于让旧脚本工作。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:212`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1400`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:212`、`Runtime/Script/Statements/Instraction.Child.cs:1400`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1052`、`Runtime/Script/Data/ConstantData.cs:1206-1214`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

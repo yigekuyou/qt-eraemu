@@ -67,3 +67,20 @@ GetIntValue(exm, args)（Creator.Method.cs:177-221）:
 
 - 三个 FUNC 版（`ENUMFUNC*`）只差比较方式：`BEGINSWITH` 前缀 / `ENDSWITH` 后缀 / `WITH` 包含。
 - 「命中数 > 100（`RESULTS` 默认容量）」时只写前 100 个、返回值也是 100；EM readme 的「総数を返します」在此情形不成立（同族共同差异）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:228`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:151`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:169`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:207`、`Runtime/Script/Statements/Function/Creator.cs:228`、`Runtime/Script/Statements/Function/Creator.Method.cs:151`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

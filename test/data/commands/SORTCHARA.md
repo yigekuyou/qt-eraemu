@@ -86,3 +86,20 @@ VariableEvaluator.SortChara(sortkey, elem, sortorder, fixMaster):
 - ecd 文档说「`MASTER` 不参与排序」，与源码 `fixMaster=true` 的行为一致（MASTER 先移出、排序后插回原位）；`TARGET:0`/`ASSI:0` 自动追随也由实现末尾的赋值保证。
 - 枚举名 `SortOrder.DESENDING` 是源码中的拼写（应为 DESCENDING），实际语义为降序。
 - Era-Chinese-Documentation 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:283`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1509`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:283`、`Runtime/Script/Statements/Instraction.Child.cs:1509`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1205`、`Runtime/Script/Statements/ArgumentBuilder.cs:725`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -92,3 +92,23 @@ VariableEvaluator.FindElement(p, target:Regex, start, end, isExact, isLast):
 - 数值检索时 `isExact` 被完全忽略（数值只有相等一种判定），`flag` 只对字符串（正则）检索有意义。
 - 1823 版起（源码注释「1823 Nullなら空文字列として扱う」）字符串数组中的 null 元素按空字符串参与匹配。
 - 支持对角色变量（如 `CSTR` 的某角色行）检索：第 1 参数为角色变量时沿其第一维（即角色内的元素维）检索，见 `GetArrayChara(p.Index1)`。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3914`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3944`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3945`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:103`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3872`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3876`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3914`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3944`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3945`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:103`、`Runtime/Script/Statements/Function/Creator.Method.cs:3872`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:367`、`Runtime/Script/Statements/Variable/VariableToken.cs:288`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

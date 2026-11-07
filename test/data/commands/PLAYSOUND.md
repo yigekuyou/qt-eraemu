@@ -61,3 +61,20 @@ class PLAYSOUND_Instruction : AInstruction
 - EE readme 与在线文档只记载「播放一次」，未提第 2 参数；本仓库实现（EM 系合并代码）支持可选的重复次数参数，且下限为 1。这属于「实现比文档多」的差异，已在用法中如实记录。
 - 本仓库构建实际移除 WMP 后端、改用 NAudio（`Runtime/Utils/Sound.NAudio.cs`：wav/ogg/MediaFoundation，repeat>1 用 RepeatStream 实现）。对 ERB 语义一致，「依赖 WMP」的说明在本仓库构建下不成立。
 - 通道分配策略（空闲优先、全占用抢占 0 号）来自源码，文档未记载。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:408`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2692`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:408`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:361`、`Runtime/Script/Statements/Instraction.Child.cs:2692`、`Program.cs:341`、`Runtime/Script/Statements/Instraction.Child.cs:2695`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

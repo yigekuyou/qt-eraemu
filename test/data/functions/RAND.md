@@ -61,3 +61,26 @@ GetIntValue(exm, args):
 - ecd/Command.md 没有独立的 `RAND` 函数小节（只有 RANDOMIZE/DUMPRAND/INITRAND 涉及随机数状态）；`ecd/Expression.md` 给出签名与三种省略写法示例。
 - zh/Difference.md 记载了与 eramaker `RAND:X` 拟似变量的行为差异：eramaker 返回 0～32767 的随机数 % X（有偏且 X 为负也能工作），Emuera 返回 0～18446744073709551615 范围随机数 % X（此处指拟似变量实现 `Runtime/Script/Statements/Variable/VariableToken.cs:1283` 的经典路径），X 为 0 或负数时报错。本仓库源码中还支持 `UseNewRandom` 配置切换到新随机数生成器，文档均未提及。
 - RAND 既有式中函数形态又有拟似变量形态（`RAND:X`），两者语法与返回机制不同，本文档以式中函数形态为主。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2976`）；边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2983`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3000`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3001`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3003`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3004`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:74`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2951`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2955`）。
+- 实现证据：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2976`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2983`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3000`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3001`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3003`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3004`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:74`、`Runtime/Script/Statements/Function/Creator.Method.cs:2951`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:55`、`Runtime/Script/Statements/Variable/VariableToken.cs:1283`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

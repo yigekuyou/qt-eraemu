@@ -245,3 +245,9 @@ while line = ReadLine():
 7. **zh 套件笔误**：zh/CSV_File_Format.md 把被训练者称呼的占位符写作 `$$`（两个 `$`），ecd 版与 ecd/CSV_File.md 均为 `$$$`，以 ecd 为准。
 8. **销售物品数默认值**：ecd/Replace_CSV.md 未给默认值，源码为 `100`（`Runtime/Config/ConfigData.cs:189`）。
 9. **`CSTR` 行**：必须写满三栏（编号, 空串也算缺第三栏时仅警告），值按字符串原样保留（`Runtime/Script/Data/ConstantData.cs:1668-1675`）；重复赋值同编号会警告。
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

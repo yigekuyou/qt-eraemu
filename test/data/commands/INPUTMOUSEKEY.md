@@ -46,3 +46,20 @@ DoInstruction(exm, func, state):
 - **文档未收录**：ecd/zh 两套文档均无本命令的签名与语义小节，以上语义完全由源码（`INPUTMOUSEKEY_Instruction`）推导；「与 CBG 按钮映射联动」「配合 `MOUSE_X` 等变量使用」依据 ecd `Command.md:2606` 的旁述与同族指令的一般用法。
 - 源码中 `flag = IS_PRINT | IS_INPUT | EXTENDED` 被注释掉、只保留 `EXTENDED`（注释：スキップ不可），即本指令不参与打印缓冲刷新与普通输入标记流程，是与其他 INPUT 系指令的一个实现差异。
 - 本仓库为 Emuera1824 系（EE）实现；更早的私修版实现细节（返回值写入哪些变量）由控制层（`WaitInput` 的 `PrimitiveMouseKey` 处理）决定，不在本指令类内。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:396`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2182`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:396`、`Runtime/Script/Statements/Instraction.Child.cs:2182`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

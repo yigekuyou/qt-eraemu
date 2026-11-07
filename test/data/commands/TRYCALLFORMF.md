@@ -55,3 +55,20 @@ DoInstruction(exm, func, state):
 - 与 `TRYCALLF` 共享实现，仅参数形态不同（普通字符串名 vs FORM 格式串）；语义差异与 `CALLF`/`CALLFORMF` 的关系一致。
 - ecd 文档未收录本命令；`TRYCALLFORM`（普通函数版，本仓库有实现）在 ecd Command.md:1930 有小节，可作为形态参照。
 - 本仓库注册位置 `Runtime/Script/Statements/FunctionIdentifier.cs:415` 紧跟 `TRYCALLF`（:414），实现为同一类的两个实例。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:415`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1284`。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:368`、`Runtime/Script/Statements/FunctionIdentifier.cs:415`、`Runtime/Script/Statements/Instraction.Child.cs:1284-1339`、`Runtime/Script/Statements/ArgumentBuilder.cs:204`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

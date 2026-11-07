@@ -58,3 +58,21 @@ MapManagementMethod（op = Check）:
 - 语义据源码；EM readme 的「存在 1／不存在 0」与源码一致。
 - 与 `MAP_RELEASE` 的对照：`MAP_RELEASE` **恒返回 1**（无论是否真的删掉了），所以「删之前先确认存在」只能靠本函数。
 - map 的存在性与内容相互独立：`MAP_CLEAR` 之后 map 仍存在（本函数返回 1），`MAP_RELEASE` 之后才返回 0。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1801`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:266`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1780`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1785`）。
+- 实现证据：边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1801`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:266`、`Runtime/Script/Statements/Function/Creator.Method.cs:1780`、`Runtime/Script/Statements/Variable/VariableData.cs:20`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

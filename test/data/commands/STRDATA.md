@@ -86,3 +86,19 @@ case STRDATA:
 - ecd 文档把本命令放在「未整理项目」中，说明仅有简述；其签名未写明「参数可省略」，本仓库 `VAR_STR_ArgumentBuilder`（`minArg = 0`）支持省略并默认 `RESULTS:0`，已补记。
 - 本命令与 `PRINTDATA` 共用同一套 DATA/DATAFORM/DATALIST/ENDDATA 装载逻辑与 `dataList` 结构（`List<List<InstructionLine>>`）。
 - Era-Chinese-Documentation 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:309`、`Runtime/Script/Process.ScriptProc.cs:756`、`Runtime/Script/Statements/ArgumentBuilder.cs:1754`、`Runtime/Script/Loader/ErbLoader.cs:1298`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

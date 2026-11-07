@@ -48,3 +48,21 @@ GetIntValue(exm, args)（Creator.Method.cs:1523-1529）:
 
 - 无既有文档可对照。
 - 列数永远 ≥ 1（`id` 列无法删除，`DT_COLUMN_REMOVE` 对 `id` 返回 0），所以本函数不会返回 0（表存在时）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1527`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:291`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1512`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1517`）。
+- 实现证据：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1527`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:291`、`Runtime/Script/Statements/Function/Creator.Method.cs:1512`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

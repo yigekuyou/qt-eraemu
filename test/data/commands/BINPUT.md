@@ -91,3 +91,22 @@ DoInstruction:
 - README 中「ボタンが一つも無い状態で実行された場合は…エラーになる」对应源码 `trerror.NothingButtonBinput`（`Runtime/Script/Statements/Instraction.Child.cs:2308`）。
 - 变更史（EmueraEE_changelog.txt）：v31 追加 BINPUT/BINPUTS；v31fix「按钮一个都没有时返回默认值、无默认值才报错」「与 div 功能合用时失效的修复」；v35「PRINT 后不换行执行 BINPUT 时该行按钮不被识别的修复」「多余换行的修复」；v35fix「BINPUTS 不具合修正」。这些行为均已体现在当前源码中（换行处理、div 扫描、count==0 分支）。
 - 本仓库另有同族的 `ONEBINPUT`/`ONEBINPUTS`（单字符限定版，`Runtime/Script/Statements/Instraction.Child.cs:2424` 起），不在本批范围。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:427`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2228`。
+- 实现证据：GlobalStatic.VEvaluator.RESULT = arg.Def.GetIntValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2263`）。
+- 实现证据：GlobalStatic.VEvaluator.RESULT = arg.Def.GetIntValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2311`）。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:381`、`Runtime/Script/Statements/FunctionIdentifier.cs:427`、`Runtime/Script/Statements/Instraction.Child.cs:2228`、`Runtime/Script/Statements/ArgumentBuilder.cs:2273`、`Runtime/Script/Statements/Argument.cs:12`、`Runtime/InputRequest.cs:13`、`Runtime/Script/Statements/Instraction.Child.cs:2308`、`Runtime/Script/Statements/Instraction.Child.cs:2424`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

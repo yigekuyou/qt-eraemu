@@ -102,3 +102,20 @@ PrivateStr1DVariableToken（VariableToken.cs:2275~2343）:
 - 与 `SET` 写字符串变量的差异：`S = "x"` 走 `SP_SET` 构造器（支持 `'=`、`+=` 连接、`*=` 重复、多值数组赋值、FORM 解析与类型检查），而 `VARS S = "x"` 只是声明+单元素赋值；`VARS` 行里**不能**写复合赋值运算符，`=` 右侧也只按「首尾引号之间」取文本。
 - 字符串初值取的是「第一个引号之后、最后一个引号之前」的子串，因此 `VARS S = "a" + "b"` 得到的是 `a" + "b` 这样的字面内容——不是表达式求值结果（与 `SET` 完全不同）。
 - 与之配对的整数版见 `commands/VARI.md`。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:440`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:58`。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:394`、`Runtime/Utils/EvilMask/Lang.cs:1200`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:122`、`Runtime/Script/Statements/FunctionIdentifier.cs:399`、`Runtime/Script/Statements/Variable/VariableToken.cs:2278`、`Runtime/Script/Statements/Instraction.Child.cs:58`、`Runtime/Script/Statements/Argument.cs:645`、`Runtime/Script/Statements/Variable/VariableToken.cs:2275`、`Runtime/Script/Statements/Variable/VariableData.cs:443`、`Runtime/Script/Loader/ErbLoader.cs:115`、`Runtime/Script/Statements/FunctionIdentifier.cs:440`、`Emuera/GameData/Variable/VariableCode.cs:277`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

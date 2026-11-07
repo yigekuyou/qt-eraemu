@@ -84,3 +84,23 @@ VariableEvaluator.FindElement(p, target: Regex, ...):
 - Command.md 说「当检索字符串时……允许使用正则表达式」；源码证实字符串检索一律走 `RegexFactory.GetRegex`，数值检索走整数相等比较，`flag` 仅对字符串有意义。
 - 数组为一元（1D）限制在源码中以 `argumentTypeArrayEx` 的 `ArgType.RefAny1D` 实现（旧的手写类型检查代码已被注释）。
 - zh 套件未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3914`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3944`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3945`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:104`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3872`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3876`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3914`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3944`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3945`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:104`、`Runtime/Script/Statements/Function/Creator.Method.cs:3872`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:367`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

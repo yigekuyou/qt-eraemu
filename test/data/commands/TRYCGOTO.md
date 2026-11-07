@@ -63,3 +63,20 @@ $SKIP_PART
 - 与 TRYGOTO 相比仅多出 `IS_TRYC | PARTIAL` 标志与 `JumpToEndCatch` 失败跳转；跳转成功时成功路径中 `CATCH` 段由 `CATCH_Instruction`（`Runtime/Script/Statements/Instraction.Child.cs:3413`）跳过。
 - 文档与源码一致：本命令对"非法标签名"（IsError）仍抛 CodeEE，只有"标签不存在"才走 TRY/CATCH 逻辑。
 - zh 文档未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:360`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3746`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:360`、`Runtime/Script/Statements/Instraction.Child.cs:3746`、`Runtime/Script/Statements/Instraction.Child.cs:3413`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

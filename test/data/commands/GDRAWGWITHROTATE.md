@@ -68,3 +68,19 @@ GDrawGWithRotate(srcGra, a, x, y):
 - ecd 与 zh 两套文档均未收录；语义以 EmueraEE_readme.txt 为准，实现以本仓库 C# 源码为准，两者一致。
 - readme 对中心点错位的详细图示（200x100 转 90°/270° 时需改中心点）对应实现细节：旋转中心参数是「目标坐标系中的点」，而默认值取自源尺寸一半，源/目标尺寸不一致时贴图位置会偏移。
 - 源码中同类函数 `GraphicsRotateMethod`（`GROTATE`，Creator.cs:315）被注释停用，`GDRAWGWITHROTATE` 是其替代方案。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：名录无此条目。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:316`、`Runtime/Script/Statements/Function/Creator.Method.cs:5738`、`UI/Game/Image/GraphicsImage.cs:436`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

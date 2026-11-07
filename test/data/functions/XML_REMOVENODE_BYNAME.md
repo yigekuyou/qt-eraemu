@@ -76,3 +76,27 @@ XmlRemoveNodeMethod（op = Node, byname = true 的构造）:
 - 文档名区分大小写（`Dictionary` 默认 `Ordinal` 比较）。
 - 多节点 + `全部删除 = 0` 时返回匹配数但一个都不删；根节点匹配时返回 `0`。
 - 字符串形态无法用整数 ID（参数表固定 `String`），需要整数 ID 请用 `XML_REMOVENODE`。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1077`）；边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1086`）；边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1089`）；边界分支 else return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1103`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1115`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1127`）；边界分支 else if (!Remove(nodes[0])) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1137`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:257`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1048`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1053`）。
+- 实现证据：边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1077`）。
+- 实现证据：边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1086`）。
+- 实现证据：边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1089`）。
+- 实现证据：边界分支 else return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1103`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1115`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1127`）。
+- 实现证据：边界分支 else if (!Remove(nodes[0])) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1137`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1048`、`Runtime/Script/Statements/Function/Creator.cs:257`、`Runtime/Script/Statements/Variable/VariableData.cs:19`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

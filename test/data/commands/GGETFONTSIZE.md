@@ -53,3 +53,19 @@ class GraphicsStateMethod : FunctionMethod     # GCREATED/GWIDTH/GHEIGHT/GGETFON
 
 - 文档标注「命令/行内函数两种写法均有效」；本仓库仅以式中函数形式实现。
 - 无文档与源码冲突。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：名录无此条目。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:319`、`Runtime/Script/Statements/Function/Creator.Method.cs:5305`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

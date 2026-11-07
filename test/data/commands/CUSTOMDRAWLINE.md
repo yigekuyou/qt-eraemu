@@ -57,3 +57,20 @@ printCustomBar(barStr, isConst):
 - 参数在**解析期**就由 `getStBar` 展开成定长字符串并标记为常量，运行期只负责打印，因此画面宽度改变（如窗口缩放）后不会重新适配。
 - 文档没有写明 `CUSTOMDRAWLINE` 会换行；源码在打印后显式 `NewLine()`，即输出恰好一行。
 - 同类的 `DRAWLINEFORM`（支持 FORM 格式）走 `Runtime/Script/Process.ScriptProc.cs:163` 的 switch 分支，运行期才展开；`CUSTOMDRAWLINE` 不支持 FORM。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:286`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:507`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:286`、`Runtime/Script/Statements/Instraction.Child.cs:507`、`UI/Game/EmueraConsole.Print.cs:708`、`Runtime/Script/Process.ScriptProc.cs:162`、`Runtime/Script/Process.ScriptProc.cs:163`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

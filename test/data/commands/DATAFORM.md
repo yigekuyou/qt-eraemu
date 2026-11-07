@@ -48,3 +48,19 @@ NEXT
 - `DATA` 与 `DATAFORM` 在解析期唯一区别是 ArgBuilder（`STR_NULLABLE` vs `FORM_STR_NULLABLE`）；ecd 文档对两者语义的描述与此一致。
 - ecd 文档称"请在使用 PRINTDATA 前就已经确定要显示的文本"，但实现上 FORM 展开发生在显示时刻，FORM 版的值取决于显示时的变量状态；纯 `DATA` 行则确实是解析后固定的原始文本。
 - zh 文档套件仅在 PrintData 小节给出 `DataForm(Form文字列)` 的骨架，无详细语义。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:305`、`Runtime/Script/Loader/ErbLoader.cs:1345-1363`、`Runtime/Script/Statements/Instraction.Child.cs:263`、`Runtime/Script/Process.ScriptProc.cs:756`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

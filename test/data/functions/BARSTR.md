@@ -60,3 +60,20 @@ CreateBar(var, max, length):
 - ecd/Command.md 的小节描述的是命令形态（结果赋给 `RESULTS:0`）；Expression.md 收录函数形态 `str BARSTR(int value, int max, int length)`，两者共用同一算法。
 - 文档未说明 `length` 上限 100、`max` 必须为正等错误行为，这些来自源码。
 - `value*length` 在 unchecked 上下文中计算，极端大值会溢出环绕，文档未提及。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:50`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2661`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2665`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:50`、`Runtime/Script/Statements/Function/Creator.Method.cs:2661`、`Runtime/Script/Statements/ExpressionMediator.cs:118`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

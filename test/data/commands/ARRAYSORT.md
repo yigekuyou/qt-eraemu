@@ -66,3 +66,19 @@ SortArray(p, order, start, count):
 - 排序是对数组的「一段区间」做原地排序；数值数组按 long 比较，字符串数组按字符串比较。
 - 排序方式省略时（`UNDEF`）按升序处理，与文档一致。
 - zh 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:331`、`Runtime/Script/Process.ScriptProc.cs:664`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:728`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

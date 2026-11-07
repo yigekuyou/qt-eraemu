@@ -60,3 +60,20 @@ ENDCATCH
 
 - ecd 文档对 TRYCGOTOFORM 仅一句话"与 TRYGOTOFORM 对应的 TRYC 系版本"，行为细节需结合 TRYC 系总述与 TRYGOTOFORM 小节；示例为补写。
 - zh 文档未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:361`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3746`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:361`、`Runtime/Script/Statements/Instraction.Child.cs:3746`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

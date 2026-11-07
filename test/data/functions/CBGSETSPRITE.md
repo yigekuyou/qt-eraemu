@@ -66,3 +66,25 @@ EmueraConsole.CBG_SetImage(image, x, y, zdepth):
 - 注册键为 `CBGSETSPRITE`，实现类名与内部 XML 注释为 `CBGSETCIMG`（旧名 `CBG_SET_CIMG`），语义相同。
 - 与 `CBGSETG` 不同，本函数不检查 WINAPI 绘制方式（源码检查被注释掉）；绘制方式的实际限制由底层渲染决定。
 - 具名精灵（Name 非空）被 `CBGCLEAR` 等删除时不会 Dispose（只清理无名一次性图像）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6702`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6707`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6711`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6712`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6714`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:196`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6691`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6695`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6702`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6707`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6711`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6712`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6714`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:196`、`Runtime/Script/Statements/Function/Creator.Method.cs:6691`、`Runtime/Script/Statements/Function/Creator.Method.cs:5199`、`UI/Game/EmueraConsole.cs:207`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

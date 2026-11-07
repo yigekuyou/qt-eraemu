@@ -70,3 +70,20 @@ VARSET CSTR, ""               ;所有角色的 CSTR 置空串
 - 文档"对于多维数组变量，第 3、4 参数将被忽略"与源码相符：多维时 `end` 保持 0、`start` 默认 0，`Identifier.SetValueAll` 对多维变量填满全部元素。
 - 源码中有一处文档未记载的行为：第 3、4 参数写反（start > end）时会自动交换而不是报错。
 - `VARSET` 标记为 `METHOD_SAFE | EXTENDED`（EE 扩展命令）；字符串版对 `WINDOW_TITLE` 这类 CALC 型变量赋值会被静默忽略。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:317`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1664`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:317`、`Runtime/Script/Statements/Instraction.Child.cs:1664`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

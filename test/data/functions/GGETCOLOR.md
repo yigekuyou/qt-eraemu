@@ -54,3 +54,24 @@ GetIntValue(exm, args):
 - 失败返回 `-1`（其余 G 系多数返回 0）：文档与源码一致；全透明黑返回 0 的说明也来自文档（源码 `ToArgb() & 0xFFFFFFFF` 对透明黑恰为 0）。
 - 相对地，`GSETCOLOR` 为逐像素写入，文档提示与 GGETCOLOR 配合逐点改写整张大图无法在实用时间内完成。
 - zh 套件未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5384`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5385`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5389`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5392`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:175`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5373`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5377`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5384`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5385`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5389`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5392`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:175`、`Runtime/Script/Statements/Function/Creator.Method.cs:5373`、`UI/Game/Image/GraphicsImage.cs:538`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

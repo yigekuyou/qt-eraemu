@@ -52,3 +52,20 @@ ENDSELECT
 - 实现上 CASEELSE 按 `IfCaseList` 中的出现位置参与匹配循环：源码遍历到 CASEELSE 即选中（`break`），因此 CASEELSE 必须写在所有 CASE 之后——这与文档描述的语法位置一致；写在前面的 CASEELSE 会在检查它之后的 CASE 之前被选中（两套文档均未讨论这种病态写法）。
 - `CASEELSE` 与 `ELSE` 完全共用 `ELSEIF_Instruction(FunctionArgType.VOID)` 实例形式，语义差异只由外层是 `IF` 还是 `SELECTCASE` 的匹配循环决定。
 - zh 套件无本命令专节，无交叉核对来源。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:243`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3187`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:243`、`Runtime/Script/Statements/Instraction.Child.cs:3187`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -69,3 +69,22 @@ LoadGlobal():
 - 文档「`ERH` 文件中定义了带有 `GLOBAL` 和 `SAVEDATA` 标志的变量，也会一并保存/读取」对应二进制路径末尾的第二个 `LoadFromStreamBinary`（EM 扩展流）与开头的 `RemoveEMGlobalData`。
 - zh `Variable.md` 的说法「从 `Global.sav` 加载 `GLOBAL` 和 `GLOBAL(S)`」与 ecd 一致；zh 还补充推荐使用时机（`@EVENTFIRST`/`@EVENTLOAD`），ecd 该小节未写，属于 zh 的补充信息。
 - 本仓库实现保留了旧版文本格式（`EraDataReader`）的兼容读取分支，文档未提及。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:232`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1847`。
+- 实现证据：exm.VEvaluator.RESULT = 1;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1858`）。
+- 实现证据：exm.VEvaluator.RESULT = 0;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1860`）。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:232`、`Runtime/Script/Statements/Instraction.Child.cs:1847`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:2286`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

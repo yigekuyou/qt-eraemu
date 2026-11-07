@@ -54,3 +54,22 @@ getStBar(barStr):                       # EmueraConsole.Print.cs:726
 - `DRAWLINE`/`CUSTOMDRAWLINE` 指令（含 `Runtime/Script/Statements/Instraction.Child.cs:523`、`:1228` 处的 PRINT 系条线指令）与 GETLINESTR 共用同一个 `getStBar`，因此 GETLINESTR 可视为这些指令的函数形态。
 - 追加阶段每追加一个完整 `barStr` 测量一次；若 `s` 是多字符字符串，最后的删除阶段按单字符削减以对齐行宽。
 - 返回值的显示宽度不保证恰好等于 DrawableWidth（半角字符可能留有余量）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4881`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4882`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:135`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4869`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4873`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4881`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4882`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:135`、`Runtime/Script/Statements/Function/Creator.Method.cs:4869`、`UI/Game/EmueraConsole.Print.cs:726`、`Runtime/Script/Statements/Instraction.Child.cs:523`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

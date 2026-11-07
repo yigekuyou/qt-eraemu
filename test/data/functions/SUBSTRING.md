@@ -67,3 +67,21 @@ LangManager.GetSubStringLang(str, startindex, length):
 - 文档与源码一致：「起始位置超过长度返回空串」（`startindex >= totalByte`）、「长度为负或超过末尾时取到末尾」（`length < 0 → totalByte`）、「可能在边界多取 1 个字符」（实现为先追加后判断）。
 - 文档中的"起始位置或结束位置……被判断为向后偏移 1 个位置"对应实现中起点跳过整字符、终点多取一个字符的行为。
 - 本仓库中无同名命令注册；命令形态是式中函数的独立调用写法，结果进 `RESULTS:0`（与 `ecd/Command.md` 的描述吻合）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4287`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:115`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4258`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4262`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4287`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:115`、`Runtime/Script/Statements/Function/Creator.Method.cs:4258`、`Runtime/Utils/LangManager.cs:71`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

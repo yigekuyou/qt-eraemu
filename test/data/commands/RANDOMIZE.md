@@ -42,3 +42,20 @@ RANDOMIZE GETTIME()   ; 或 RANDOMIZE 12345 —— 相同种子将得到相同�
 - 源码差异：当配置启用 `UseNewRandom`（JSON 配置的新随机数模式）时，`RANDOMIZE` 不再起作用，只发出「被忽略」的警告——这是文档未反映的本仓库行为。
 - 注册处的参数类型为 `INT_EXPRESSION_NULLABLE`，即参数在语法上可省略（省略时相当于 0），文档签名仍写作必须给出 `<数值表达式>`。
 - `zh/Command.md` 未收录。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:294`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1762`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:294`、`Runtime/Script/Statements/Instraction.Child.cs:1762-1785`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:41-44`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

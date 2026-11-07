@@ -79,3 +79,19 @@ setWaitInput():
 - 文档与源码形态差异：readme 把 `FLOWINPUT` 描述为命令（无括号、无返回值），本仓库实现为式中函数（有括号、恒返回 0）。行为实质相同（设置系统输入选项），但书写形式不同，EE 发行版与本仓库需按各自形态书写。
 - readme 只记载 3 个参数；本仓库源码额外支持第 4 参数「强制跳过」（`flowinputForceSkip`），生效时连等待都省去，直接把默认值代入结果。
 - 源码中 `flowinput*` 标志一旦设置不会被复位（`Runtime/Script/Process.SystemProc.cs:108-113` 初始化后无清零逻辑），设置将持续影响其后所有系统流程输入，直到再次调用 `FLOWINPUT`/`FLOWINPUTS` 覆盖。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:335`、`Runtime/Script/Statements/Function/Creator.Method.cs:7423`、`Runtime/Script/Process.SystemProc.cs:108-149`、`Runtime/Script/Process.SystemProc.cs:108-113`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

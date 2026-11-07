@@ -56,3 +56,23 @@ ENDIF
 - 返回值语义：源码返回 `c.ToArgb() & 0xFFFFFFFFL`，即 alpha 在最高 8 位的无符号整数；透明黑为 0，与文档「失败返回 -1 而非 0」的提醒一致。
 - 越界检查基于 `DestBaseSize`（精灵输出尺寸，构造时取矩形宽高的绝对值）。
 - ecd 把它按指令形式记载，源码中为式中函数；文档与源码无其他冲突。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5903`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5906`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5908`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:176`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5889`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5893`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5903`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5906`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5908`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:176`、`Runtime/Script/Statements/Function/Creator.Method.cs:5889`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

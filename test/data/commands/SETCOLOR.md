@@ -65,3 +65,19 @@ EmueraConsole.SetStringStyle(color):   // EmueraConsole.Print.cs
 - 与 `SETBGCOLOR` 的实现差异：`SETCOLOR` 分支没有 `colorArg.IsConst`（常量）处理路径，`SETBGCOLOR` 有；两者对越界三分量的报错信息相同（都报 SETCOLOR 的文案 `SetcolorArgLessThan0` / `SetcolorArgOver255`，SETBGCOLOR 复用同一错误资源）。
 - 之后的 `PRINT` 系指令若带关键字 `D` 会忽略本指令设置的颜色（zh 文档在 PRINT 关键字说明中有提及）。
 - `Color.FromArgb` 按字节构造颜色，RGB 单值路径不做 0～255 之外的语义检查，负值或超 `0xFFFFFF` 的值经拆位后可能得到与预期不同的颜色——文档未说明此行为。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:271`、`Runtime/Script/Process.ScriptProc.cs:396`、`UI/Game/EmueraConsole.Print.cs:92`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

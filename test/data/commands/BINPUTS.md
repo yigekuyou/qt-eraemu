@@ -83,3 +83,22 @@ DoInstruction:
 - 与 BINPUT 的实现差异只有三点：`InputType` 为 `StrButton` 而非 `IntButton`；默认值为字符串（FORM 解析）；按钮扫描不要求 `button.IsInteger`。
 - ecd 与 zh 两套文档均未收录本命令。
 - 变更史：v31 追加；v35fix「BINPUTS の不具合を修正」（细节未记载）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:428`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2318`。
+- 实现证据：GlobalStatic.VEvaluator.RESULTS = arg.Def.GetStrValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2366`）。
+- 实现证据：GlobalStatic.VEvaluator.RESULTS = arg.Def.GetStrValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2414`）。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:382`、`Runtime/Script/Statements/FunctionIdentifier.cs:428`、`Runtime/Script/Statements/Instraction.Child.cs:2318`、`Runtime/Script/Statements/ArgumentBuilder.cs:1245`、`Runtime/Script/Statements/Argument.cs:12`、`Runtime/InputRequest.cs:13`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

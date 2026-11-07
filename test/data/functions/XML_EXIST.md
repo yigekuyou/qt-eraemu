@@ -63,3 +63,23 @@ XmlDocumentMethod（op = Check）:
 - ID 的字符串化规则：整数按十进制 `ToString()`，因此 `XML_EXIST(1)` 与 `XML_EXIST("1")` 结果一致；`XML_EXIST("01")` 与 `XML_EXIST(1)` 是**不同**的槽位。
 - 与 `MAP_EXIST` 类似，本函数是 XML 族里唯一以 `0` 表示「不存在」的检查函数；其余操作类函数的失败值是 `-1`。
 - 文档表的键比较是 `Dictionary` 的默认字符串比较（区分大小写）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:766`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:775`）；边界分支 else return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:252`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:739`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:745`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:766`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:775`）。
+- 实现证据：边界分支 else return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:252`、`Runtime/Script/Statements/Function/Creator.Method.cs:739`、`Runtime/Script/Statements/Variable/VariableData.cs:19`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

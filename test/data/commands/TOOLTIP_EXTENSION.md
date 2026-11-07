@@ -38,3 +38,19 @@
 
 - 结论：本文件作为「工具提示扩展功能组」的占位与索引，`TOOLTIP_EXTENSION` 应从 EE 扩展命令清单中剔除；组内各真实命令另有独立文档。
 - ecd Command.md 只收录了 TOOLTIP_SETCOLOR/SETDELAY/SETDURATION 三个；TOOLTIP_CUSTOM/SETFONT/SETFONTSIZE/FORMAT 的语义出自 EM 文档站 Reference/TOOLTIP_EXTENSION 页。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：名录无此条目。
+- 文档源码引用：`Runtime/Script/Statements/Instraction.Child.cs:2932`、`Runtime/Script/Statements/FunctionIdentifier.cs:424-426`、`UI/Game/EmueraConsole.cs:1875-1987`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

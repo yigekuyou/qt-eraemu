@@ -50,3 +50,19 @@ Process.ClearCommands():
 - **文档未提及的源码行为**：`STOPCALLTRAIN` 在 `CALLTRAIN` 有效时经由 `ClearCommands()` 会调用 `@CALLTRAINEND` 函数（与 `CALLTRAIN` 自然结束时的收尾路径相同）；同时会把 `skipPrint` 先置 true 再立即置回 false，净效果是关闭显示忽略。文档只说「结束 CALLTRAIN 的处理」，实现细节已如上补记。
 - 若不在 `CALLTRAIN` 期间调用（`isCTrain == false`），本命令除了结束当前指令行外不产生任何副作用（不会调用 `@CALLTRAINEND`）。
 - Era-Chinese-Documentation 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:301`、`Runtime/Script/Process.ScriptProc.cs:885`、`Runtime/Script/Process.cs:279`、`Runtime/Script/Process.ScriptProc.cs:878`、`Runtime/Script/Process.cs:264`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

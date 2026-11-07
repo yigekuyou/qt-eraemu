@@ -44,3 +44,19 @@ PRINTL
 
 - ecd 文档该节只有一句话（输出纯文本、不会转化成按钮），没有示例；示例为本文件按语义补写。
 - 与 `PRINTPLAINFORM` 的唯一差别在参数构造器：本命令是 `STR_NULLABLE`（普通字符串表达式），后者是 `FORM_STR_NULLABLE`（FORM 格式文本）；两者的执行分支完全相同。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:177`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:135`、`Runtime/Script/Process.ScriptProc.cs:145-153`、`UI/Game/EmueraConsole.Print.cs:621`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

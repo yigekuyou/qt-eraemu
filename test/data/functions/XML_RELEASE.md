@@ -65,3 +65,23 @@ XmlDocumentMethod（op = Release）:
 - 若该文档已由 `VarExt*.csv` 声明为随存档保存（`SAVE_XMLS`/`GLOBAL_XMLS`/`STATIC_XMLS`），删除后不再进入存档（保存时按集合逐个查找，找不到即跳过，`Runtime/Script/Statements/Variable/VariableData.cs:1001-1035`）。
 - ID 的字符串化规则：整数按十进制 `ToString()`，`XML_RELEASE(1)` 与 `XML_RELEASE("1")` 等价；`"01"` 与 `1` 是不同槽位。
 - 参数个数固定为 1；写两个参数会在解析期报错。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:766`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:775`）；边界分支 else return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:247`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:739`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:745`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:766`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:775`）。
+- 实现证据：边界分支 else return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:247`、`Runtime/Script/Statements/Function/Creator.Method.cs:739`、`Runtime/Script/Statements/Variable/VariableData.cs:19`、`Runtime/Script/Statements/Variable/VariableData.cs:1001-1035`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -53,3 +53,20 @@ TRYCALLFORM SHOW_DATA_{SELECTCOM}
 - ecd 文档的示例 `CALLFORM KOJO_{NO:TARGET}_{SELECTCOM}` 同样适用于 TRYCALLFORM，只需把指令名换掉。
 - 与 `TRYCCALLFORM` 的区别是 `isTryCatch`：本指令没有 `CATCH`～`ENDCATCH`。
 - 「函数名是 FORM」意味着编译期不做存在性检查与实参预检，全部在运行期进行；实参不匹配仍会抛 CodeEE，这一点与「函数不存在静默跳过」不同。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:346`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3623`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:346`、`Runtime/Script/Statements/Instraction.Child.cs:3623`、`Runtime/Script/Statements/Argument.cs:272`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

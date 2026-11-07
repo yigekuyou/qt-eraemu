@@ -50,3 +50,19 @@ GetIntValue(...):
 - ecd 文档说默认值为 3，与源码 `Runtime/Config/ConfigData.cs:64` 的默认值 3 一致。
 - 该设置实际生效位置：`Runtime/Script/Process.ScriptProc.cs:204/240` 与 `Runtime/Script/Loader/ErbLoader.cs:424` 中，每连续输出 `PrintCPerLine` 个 PRINTC 系指令后自动换行。
 - 命令形式与式中函数形式并存，二者读取同一配置项；命令形式只能写变量，式中函数形式用于表达式。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Config/ConfigData.cs:64`、`Runtime/Script/Statements/FunctionIdentifier.cs:402`、`Runtime/Script/Process.ScriptProc.cs:554`、`Runtime/Script/Statements/Function/Creator.cs:65`、`Runtime/Script/Process.ScriptProc.cs:554-559`、`Runtime/Script/Statements/Function/Creator.Method.cs:2841`、`Runtime/Script/Loader/ErbLoader.cs:424`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

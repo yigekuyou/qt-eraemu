@@ -53,3 +53,22 @@ GetIntValue(exm, args):
 - 命令文档说「以毫秒为单位指定重绘间隔」，与源码 `setRedrawTimer((int)i64)` 一致。
 - 相关：动画精灵的创建与加帧见 `SPRITEANIMECREATE` / `SPRITEANIMEADDFRAME`；资源文件一节（ecd/Resource.md）亦提到 SETANIMETIMER。
 - zh 套件仅在 Resource.md 提及该指令，无独立小节。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6888`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6889`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:211`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6876`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6880`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6888`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6889`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:211`、`Runtime/Script/Statements/Function/Creator.Method.cs:6876`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

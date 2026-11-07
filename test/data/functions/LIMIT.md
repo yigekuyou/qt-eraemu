@@ -50,3 +50,20 @@ GetIntValue(exm, args):
 - ecd/Command.md 给出的示例正是本函数的典型用途（把 `SIF` 判断压缩为两行）；函数形态与命令形态语义一致，仅结果去向不同（返回值 vs `RESULT:0`）。
 - 源码不校验 min ≤ max；min > max 时行为为"先比 min 再比 max"（此时任何 value 都会被夹成 min 或 max 之一），文档未提及该边界。
 - zh 套件未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:85`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3234`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3238`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:85`、`Runtime/Script/Statements/Function/Creator.Method.cs:3234`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

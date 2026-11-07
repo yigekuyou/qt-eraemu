@@ -99,3 +99,27 @@ XmlRemoveNodeMethod（op = Node）:
 - 第 1 参数为字符串变量时**回写整篇文档文本**（`doc.OuterXml`），格式会被规范化；文档 ID 形式则不回写、结果留在文档表内。
 - 多节点 + `全部删除 = 0` 时返回匹配数但一个都不删——这是最容易踩的坑；删多个元素必须显式给第 3 参数非 `0`。
 - 与 `XML_REMOVEATTRIBUTE` 是同一实现类（`Operation` 不同）：本函数删元素，后者删属性。用本函数去删属性（XPath `//@attr`）不会成功（`Remove` 只处理 `ParentNode`，属性节点的 `ParentNode` 为 null）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1077`）；边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1086`）；边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1089`）；边界分支 else return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1103`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1115`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1127`）；边界分支 else if (!Remove(nodes[0])) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1137`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:256`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1048`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1053`）。
+- 实现证据：边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1077`）。
+- 实现证据：边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1086`）。
+- 实现证据：边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1089`）。
+- 实现证据：边界分支 else return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1103`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1115`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1127`）。
+- 实现证据：边界分支 else if (!Remove(nodes[0])) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1137`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:256`、`Runtime/Script/Statements/Function/Creator.Method.cs:1048`、`Runtime/Script/Statements/Variable/VariableData.cs:19`、`Runtime/Script/Statements/Function/Creator.Method.cs:1094`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

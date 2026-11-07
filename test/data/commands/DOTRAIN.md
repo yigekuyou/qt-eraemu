@@ -72,3 +72,19 @@ ScriptProc 执行期 case FunctionCode.DOTRAIN:
 - 文档列举的可用上下文与源码的 `SystemStateCode` 白名单一一对应（`@USERCOM` 调用期间对应 `Train_CallEventComEnd` 状态，源码注释也注明了这一点）。
 - 错误时先 `PrintSystemLine(state.SystemState)` 再抛错——主控制台会多显示一行系统状态名，文档未提及。
 - zh 套件无独立小节，仅 `Difference.md` 附带提及。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:302`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:210`、`Runtime/Script/Process.ScriptProc.cs:894`、`Runtime/Script/Process.SystemProc.cs:35`、`Runtime/Script/Process.SystemProc.cs:474`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

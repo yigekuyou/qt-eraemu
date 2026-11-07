@@ -66,3 +66,24 @@ GetIntValue(exm, args):
 - 文档仅记载 2 参数形式；源码（EE 私家版扩展）另支持 6 参数的矩形区域清除，文档未收录，已如实补记。
 - 文档说「ID 或颜色指定不合适时会出错」：与源码一致——ID 越界、颜色超出 0～0xFFFFFFFF 时抛 CodeEE；但 Graphics 未创建时是返回 `0` 而不是报错。
 - 文档描述「用指定颜色替换全部区域」对应 `Graphics.Clear`，透明色（A=0）也可用于清空。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6198`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6203`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6204`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6208`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:181`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6172`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6177`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6198`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6203`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6204`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6208`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:181`、`Runtime/Script/Statements/Function/Creator.Method.cs:6172`、`UI/Game/Image/GraphicsImage.cs:106`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

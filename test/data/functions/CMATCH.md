@@ -63,3 +63,25 @@ PRINTFORML 前 5 人中 = {CMATCH(CFLAG, 100, 0, 5)} 人
 - `start`/`end` 校验与 `MATCH` 不同：`MATCH` 用 `IsArrayRangeValid`（报错把范围参数标为第 3、4 参数），`CMATCH` 手工校验并报「范围超出角色数组范围」。
 - 同族函数：`MATCH`（普通一维数组版）、`GROUPMATCH`（多值相等计数）、`FINDCHARA`/`FINDLASTCHARA`（返回首个/末个匹配的角色编号而非计数）。
 - 两套文档均未给出示例与详细说明，仅 ecd Expression.md 有签名一行；以上示例为按语义构造。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3384`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3412`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3413`）；边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3436`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:91`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3333`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3338`）。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3349`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3384`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3412`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3413`）。
+- 实现证据：边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3436`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:91`、`Runtime/Script/Statements/Function/Creator.Method.cs:3333`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

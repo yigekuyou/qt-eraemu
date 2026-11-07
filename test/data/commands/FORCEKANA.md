@@ -49,3 +49,19 @@ halftoFull    ← (flag == 3)     # 3: 半角也一并转换（半角片假名�
 - ecd 文档写"参数为数值，具体如下：0:无变化；1:平假名→片假名；2:片假名→平假名（只有全角）；3:片假名→平假名（全角半角都有）"，与源码语义一致；"只有全角/全角半角都有"对应源码的 `halftoFull` 标志。
 - 源码中参数越界会抛 `CodeEE`（trerror.OoRForcekanaArg），ecd 文档未提及该错误行为。
 - 其余无冲突。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:322`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:246`、`Runtime/Script/Process.ScriptProc.cs:566`、`Runtime/Script/Statements/ExpressionMediator.cs:33`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

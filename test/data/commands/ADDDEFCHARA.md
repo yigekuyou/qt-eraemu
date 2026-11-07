@@ -48,3 +48,19 @@ AddCharacterFromCsvNo(CsvNo):
 - 文档称「会添加 `chara0*.csv` 中定义的角色」，源码只调用两次 `AddCharacterFromCsvNo`（CSV 编号 0 与 gamebase 指定的默认角色）。已核实 `GetCharacterTemplateFromCsvNo` 的语义：它按 **CSV 文件编号**（`csvNo` 取自文件名 `charaNN.csv` 的 `NN`）在按角色番号排序的模板表中查找，并只返回第一个命中的模板，因此 `ADDDEFCHARA` 每次最多添加两个角色——`chara00.csv` 中番号最小的角色，以及 `chara{DefaultCharacter}.csv` 中番号最小的角色（`DefaultCharacter <= 0` 时只加前者），而不是「chara0*.csv 的全部角色」。文档与源码粒度存在差异，如实记录。
 - 本指令是 switch 分发型（走 `Runtime/Script/Process.ScriptProc.cs` 的 switch-case），不是独立指令类。
 - zh 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Data/GameBase.cs:126`、`Runtime/Script/Statements/FunctionIdentifier.cs:213`、`Runtime/Script/Process.ScriptProc.cs:279`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1061`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

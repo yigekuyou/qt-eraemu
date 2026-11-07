@@ -38,3 +38,20 @@ PRINTL 这是默认颜色文字。
 - ecd 文档把 RESETCOLOR 放在 SETCOLOR 小节内描述；实现上只是把控制台样式设回 `Config.ForeColor`，并不会清除 `SETCOLORBYNAME` 之外的特殊样式（如粗体斜体，那些由 `SETSTYLE` 控制）。
 - 与 `SETBGCOLOR` 相对应的背景色还原命令是 `RESETBGCOLOR`，两者互不影响。
 - Era-Chinese-Documentation 套件的 Command.md 仅覆盖 PRINT 系列，未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:273`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1534`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:273`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:173`、`Runtime/Script/Statements/Instraction.Child.cs:1534`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

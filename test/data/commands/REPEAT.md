@@ -66,3 +66,20 @@ REND
 - `zh/ERB_File_Format.md:911-915` 给出了与 ecd 相同的语义（COUNT 计数、不支持嵌套、CONTINUE/BREAK 行为）。
 - `zh/ERB_File_Format.md:913`「不支持嵌套」在源码中只是加载期**警告**而非编译错误；与文档略有出入。
 - REPEAT 与 FOR 共用 `REPEAT_Instruction`（构造参数 `fornext`：false 时为 REPEAT，true 时为 FOR，且 FOR 才带 `EXTENDED` 标志与 `SP_FOR_NEXT` 参数解析器），因此 REND 的实现保留了负步长分支。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:246`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3098`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:246`、`Runtime/Script/Statements/Instraction.Child.cs:3098-3126`、`Runtime/Script/Statements/ArgumentBuilder.cs:1362-1376`、`Runtime/Script/Loader/ErbLoader.cs:1019-1038`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

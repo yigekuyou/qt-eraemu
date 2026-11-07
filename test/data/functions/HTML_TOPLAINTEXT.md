@@ -41,3 +41,21 @@ Html2PlainText(str):
 - ecd 与 zh 两套 HTML_PRINT.md 内容一致。
 - 标签删除用的是正则 `\<[^<]*\>`：不处理嵌套的 `<`，`a<b<c>` 这类串的行为与浏览器解析不同，文档未提及此细节。
 - 与 `HTML_ESCAPE`（转义为字符参考）互为逆操作方向：`HTML_TOPLAINTEXT` 负责删除标签并还原转义。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:145`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5127`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5131`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:145`、`Runtime/Script/Statements/Function/Creator.Method.cs:5127`、`UI/Game/HtmlManager.cs:654`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 已抽取 1 个可执行示例，其中 0 个带期望断言。
+- test/data/functions/HTML_TOPLAINTEXT.md 示例 1：`DOC_EXAMPLE_HTML_TOPLAINTEXT_1`，仅执行，不校验结果。
+<!-- AUTO:END ex -->

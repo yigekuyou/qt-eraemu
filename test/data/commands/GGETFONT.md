@@ -52,3 +52,19 @@ class GraphicsStateStrMethod : FunctionMethod
 
 - 注意 EE readme 中还有一条同名 `・GGETFONT gID` 条目（第 89 行附近），描述为「返回 GSETFONT 指定的字体样式数值」，那实际是 `GGETFONTSTYLE` 的说明（changelog 中 GSETFONT 第 4 参数字体样式功能追加时的补充说明）；readme 排版将两条 GGETFONT 混排，文档与命令名存在此出入，语义以在线文档为准。
 - 文档标注「命令/行内函数两种写法均有效」；本仓库仅以式中函数形式实现。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：名录无此条目。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:318`、`Runtime/Script/Statements/Function/Creator.Method.cs:5347`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

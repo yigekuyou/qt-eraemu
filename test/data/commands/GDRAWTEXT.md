@@ -79,3 +79,19 @@ GDrawString(text, x, y):
 - readme「GSETFONT cARGB と組み合わせることで…」一句与源码对照后应理解为 `GSETBRUSH`（浓度+颜色由笔刷决定），readme 写作 GSETBRUSH 的姊妹描述存在笔误空间；源码中填充用 `brush`（GSETBRUSH），描边用 `pen`（GSETPEN）。
 - changelog EEv15 修正了「未用 GSETFONT 直接执行时异常崩溃」——对应源码中 `font == null` 时回退构造默认字体的分支；`GraphicsImage.GDrawString` 内同样有回退，但 `GSetFont` 为 null 时旧版会 NRE。
 - 尺寸测量用一个 16x16 临时位图的 `MeasureString` 完成，与实际描绘用的 GraphicsPath 路径度量略有差异，宽度/高度是近似值。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：名录无此条目。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:317`、`Runtime/Script/Statements/Function/Creator.Method.cs:5568`、`UI/Game/Image/GraphicsImage.cs:131`、`Runtime/Script/Statements/Function/Creator.Method.cs:5626-5629`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

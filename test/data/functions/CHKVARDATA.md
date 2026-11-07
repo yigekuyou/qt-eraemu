@@ -45,3 +45,21 @@
 - 三套文档均未收录；与 `CHKGLOBALDATA`、`FIND_VARDATA` 同属 `//TODO:1810` 注释块，官方「作ったけど保留」（做了但搁置，见 `Runtime/Script/Statements/Function/Creator.Method.cs` 中 `GetRefMethod` 处的同款注释）。
 - 与 `CHKCHARADATA` 使用同一个 `CheckdataStrMethod` 类，仅 `EraSaveFileType` 不同（Var / CharVar）；同样不写 `RESULT:1`（版本）。
 - 源码注释原文：「ファイル名をstringで指定する版・CHKVARDATAとCHKCHARADATAはこっちに分類」。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 注册状态：源码注册行被注释；当前运行时不可调用。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:57`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2465`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2469`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:57`、`Runtime/Script/Statements/Function/Creator.Method.cs:2465`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1839`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

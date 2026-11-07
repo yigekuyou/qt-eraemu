@@ -50,3 +50,21 @@ ENDSELECT
 
 - ecd 文档对 `TONEINPUT` 仅写「参数分别与 TINPUT 相同」；第 5/6 扩展参数文档未收录。
 - 实现中有一段被注释掉的 `EM_私家版` 代码（原本打算对默认值取绝对值/截取个位，以及 `GlobalStatic.Process.InputInteger(1, 0)`），现均未启用。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:198`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1046`。
+- 实现证据：GlobalStatic.VEvaluator.RESULT = tinputarg.Def.GetIntValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1093`）。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:198`、`Runtime/Script/Statements/Instraction.Child.cs:1046`、`Runtime/Script/Statements/ArgumentBuilder.cs:1559`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

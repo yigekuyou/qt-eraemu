@@ -63,3 +63,20 @@ DoInstruction(exm, func, state):
 - ecd 详解站把 IF 放在复合语句文档（`ERB_Compound_Statements.md`）而非 `Command.md`，`Command.md` 与 `ERB_Commands.md` 的命令表中均无 IF 条目；zh 套件无对应小节。
 - 源码中 ELSEIF/ELSE 也注册为 `ELSEIF_Instruction`（`Runtime/Script/Statements/FunctionIdentifier.cs:238-239`），真正的一次性分支选择逻辑集中在 `IF_Instruction`：它在遇到第一个真分支时一次性求值完毕，之后通过跳转让执行流转入该分支，从而保证后面的条件不再求值。
 - 若某 `ELSEIF` 的条件表达式求值抛错，错误会定位到该 `ELSEIF` 行（源码注释：1.730 修复 ELSEIF 的错误被算到 IF 头上的问题）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:237`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3216`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:237`、`Runtime/Script/Statements/Instraction.Child.cs:3216`、`Runtime/Script/Loader/ErbLoader.cs:1041-1042`、`Runtime/Script/Statements/FunctionIdentifier.cs:238-239`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

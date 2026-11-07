@@ -64,3 +64,21 @@ DoInstruction(exm, func, state):
 - ecd 文档只描述「默认字符串」参数；鼠标输入、快进取默认值为 EM/EE 扩展，文档未收录。
 - 源码疑点（与 `INPUT` 相同）：快进分支直接解引用 `arg.Mouse`，若只给了默认值与 CanSkip 而未给鼠标参数，理论上会空引用异常。
 - 第 2/3 参数的解析方式与 `INPUT`（全部按整数表达式 popTerms）不同：`INPUTS` 的第 1 参数经 `AnalyseFormattedString`（支持 FORM 语法），第 2 个之后才按整数表达式解析。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:195`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:862`。
+- 实现证据：GlobalStatic.VEvaluator.RESULTS = arg.Def.GetStrValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:908`）。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:195`、`Runtime/Script/Statements/Instraction.Child.cs:862`、`Runtime/Script/Statements/ArgumentBuilder.cs:1245`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

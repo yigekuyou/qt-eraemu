@@ -58,3 +58,19 @@ CopyArray(var1, var2):
 - 文档「类型必须相同、维数必须相同」在源码两条路径中均有检查；但字面量参数（`ARRAYCOPY "A", "B"`）走 else 路径时，源码只检查了类型一致性，维数检查依赖于两条路径共同后的 `CopyArray` 行为——若维数不同会在 `CopyArray` 中因维数分支不匹配出错，语义上仍是禁止的。
 - 「元素数不同时只复制能够复制的部分」对应 `CopyArray` 中各维取 min 的实现。
 - zh 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:332`、`Runtime/Script/Process.ScriptProc.cs:687`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:782`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

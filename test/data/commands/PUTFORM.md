@@ -41,3 +41,19 @@ str = term.GetStrValue(exm)      ; 已按 PRINTFORM 规则展开 {…} / %…%
 - 源码中 `PUTFORM` 的注册是 `METHOD_SAFE`，但**没有**限制「只能在 `@SAVEINFO` 中使用」的运行时检查——在任何函数里执行都会改写 `SAVEDATA_TEXT`，只是脱离保存流程时没有意义。文档（zh/ERB_File_Format.md）强调「只能与 @SAVEINFO 一起使用」是使用约定而非引擎强制，这一点文档与源码略有出入。
 - `zh/Command.md` 未收录。
 - 保存时（SystemProc.cs:694）`SAVEDATA_TEXT` 先被置为 `yyyy/MM/dd HH:mm:ss` 形式的当前时间加空格，`@SAVEINFO` 中的 PUTFORM 文字追加在其后。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:217`、`Runtime/Script/Process.ScriptProc.cs:289-298`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:2561-2565`、`Runtime/Script/Process.SystemProc.cs:694`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

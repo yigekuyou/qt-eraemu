@@ -54,3 +54,22 @@ GetIntValue(exm, args):
 - **文档与实现存在差异**：文档描述为"只在刚按下的瞬间返回 1"（即按下沿触发）；但实现判断的是 `GetKeyState` 返回值的低位（toggle 位，只有 NumLock/CapsLock 等切换键才会变化）与上次记录值是否不同，且该记录在键未按下时也会被更新。对于普通的非切换键，低位恒为 0，`keytoggle` 恒存 1，因此实际效果是：只有该键第一次被查询且正处于按下状态时返回 1，此后即使松开再按也返回 0（源码注释自述为「初回は true、2 回目以降は toggle 状態が前回と違う場合のみ 1」）。这与文档"每次新按下都触发"的语义不一致，疑似实现缺陷，使用时应以实现行为为准。
 - `GETKEY` 与本函数共用同一个类和同一个 `keytoggle` 状态数组：任何一方的调用都会刷新记录，混用会影响本函数的判定。
 - zh 套件（Era-Chinese-Documentation）未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6795`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6798`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:162`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6784`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6788`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6795`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6798`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:162`、`Runtime/Script/Statements/Function/Creator.Method.cs:6784`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

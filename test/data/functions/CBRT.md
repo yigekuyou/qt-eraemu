@@ -40,3 +40,22 @@ PRINTFORML CBRT(26) = {CBRT(26)}      ; → 2
 - 文档签名 `int CBRT(int value)` 与源码一致（内部按 long 计算，返回 long）。
 - 实现用 `Math.Pow(ret, 1/3)` 而非 `Math.Cbrt`，浮点误差可能导致如 CBRT(64) 得到 3.999…→3 的结果；对完全立方数通常无碍，边界值需注意。
 - zh 套件（Era-Chinese-Documentation）未收录该函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3142`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3143`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:80`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3130`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3134`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3142`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3143`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:80`、`Runtime/Script/Statements/Function/Creator.Method.cs:3130`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

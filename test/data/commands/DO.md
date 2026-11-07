@@ -69,3 +69,20 @@ ENDIF_Instruction.DoInstruction:      # DO 复用它
 - 文档与源码唯一的偏差点：索引/注册处写 `DO → new ENDIF_Instruction()`，看起来像 IF 语法，实际是复用「空操作」指令类实现「DO 行本身无事可做」；真正的循环语义全在 `LOOP` 与载入期的配对逻辑中。
 - `CONTINUE` 会**重新求值 LOOP 的条件**，这与文档「执行 CONTINUE 时如果 LOOP 的条件不满足，会直接退出 LOOP」一致；而 `WHILE` 循环的 `CONTINUE` 是重新求值 `WHILE` 的条件，方向相反。
 - zh 套件（Era-Chinese-Documentation）的 ERB 格式文档未介绍 DO～LOOP 语法。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:252`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3204`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:252`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:217`、`Runtime/Script/Statements/FunctionIdentifier.cs:492`、`Runtime/Script/Statements/Instraction.Child.cs:3564`、`Runtime/Script/Loader/ErbLoader.cs:1088`、`Runtime/Script/Statements/Instraction.Child.cs:3504`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -49,3 +49,19 @@ s = GetCharacterDataString(target, PRINT_TALENT):
 - `ecd/Command.md` 无独立小节；`[名字]` 的输出格式与「跳过 0 值/无名槽位」仅见于源码（`GetCharacterDataString` 的 PRINT_TALENT 分支）。
 - `zh/Command.md` 未收录；`zh/ERB_File_Format.md:1185` 仅一句「`PRINT_TALENT`：显示角色的素质」。
 - 注意 `TALENT` 的值可为负（eramaker 系 CSV 中负值表示「没有某素质」），源码只跳过恰好为 0 的槽位，负值槽位同样会以名字显示——文档未提及此行为。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:181`、`Runtime/Script/Process.ScriptProc.cs:176-188`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:906-990`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

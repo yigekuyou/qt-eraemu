@@ -49,3 +49,23 @@ M = STRCOUNT("ab12cd345ef", "[0-9]+")   ;M = 2
 - 与同名命令的关系：ERB 语句层面没有独立的 STRCOUNT 命令，它是纯式中函数；但 ecd Command.md 的小节沿用了「赋值给 RESULT:0」的旧命令式描述，与源码形态（函数返回值）存在表述差异，以源码为准。
 - 匹配基于 C# `Regex`（区分大小写、`RegexOptions.Compiled`，无 culture 设置），与旧文档「指定子串出现的次数」的字面描述不同：第 2 参数始终按正则解释，含正则元字符时需转义。
 - zh 套件未收录 STRCOUNT 条目。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4442`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4443`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:119`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4425`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4429`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4442`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4443`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:119`、`Runtime/Script/Statements/Function/Creator.Method.cs:4425`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 已抽取 1 个可执行示例，其中 0 个带期望断言。
+- test/data/functions/STRCOUNT.md 示例 1：`DOC_EXAMPLE_STRCOUNT_1`，仅执行，不校验结果。
+<!-- AUTO:END ex -->

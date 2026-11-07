@@ -91,3 +91,22 @@ DoInstruction（与 BINPUTS_Instruction 逐行相同，仅输入类型与 OneInp
 - 与 `ONEBINPUT` 的差异：`InputType` 为 `StrButton`（默认值/结果走字符串 `RESULTS`），按钮扫描不要求 `button.IsInteger`——与 `BINPUT`/`BINPUTS` 之间的差异一一对应。
 - 「ONE」前缀的含义以源码为准：**不是**「只接受一个按钮」，而是沿用 `ONEINPUT`/`ONEINPUTS` 一族的「单次/单字符输入」语义。与 `ONEBINPUT.md`、`BINPUTS.md`、`ONEINPUTS.md` 对照阅读。
 - 与 `BREAKBUTTON` 的关系：按钮扫描只认 `LastButtonGeneration` 一代，`BREAKBUTTON` 会使当前一代按钮全部作废，从而让本命令视为「无按钮」而走默认值/报错（见 `BREAKBUTTON.md`）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:430`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2514`。
+- 实现证据：GlobalStatic.VEvaluator.RESULTS = arg.Def.GetStrValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2563`）。
+- 实现证据：GlobalStatic.VEvaluator.RESULTS = arg.Def.GetStrValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2611`）。
+- 文档源码引用：`Runtime/Script/Statements/ArgumentBuilder.cs:1245`、`Runtime/Utils/EvilMask/Lang.cs:1192`、`UI/Game/EmueraConsole.cs:1268`、`UI/Framework/Forms/MainWindow.cs:1124-1152`、`UI/Framework/Forms/MainWindow.cs:698`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:384`、`Runtime/Script/Statements/FunctionIdentifier.cs:430`、`Runtime/Script/Statements/Instraction.Child.cs:2514`、`Runtime/Script/Statements/Argument.cs:12`、`Runtime/InputRequest.cs:15`、`Runtime/Script/Statements/Instraction.Child.cs:2608`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

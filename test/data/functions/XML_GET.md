@@ -118,3 +118,23 @@ XmlGetMethod（无 byname 的构造）:
 - 第 3 参数为数组时**忽略变量名中写的下标**（`Identifier.GetArray()` 取整个数组），也不清理数组剩余元素。
 - 第 1 参数为字符串时对应参数表要求的是 `RefString`（形式 1 的 `Any` 允许字面量，但那就必然被当作整数或 BYNAME 键；非 BYNAME 的字面量字符串无法通过「是整数」判断，会落到解析分支——不过形式 1 的第 1 参数是 `Any`，字面量字符串会走 `else` 分支被当 XML 解析，此时不可回写；`saveToArg0` 逻辑在 `XML_SET` 里，本函数无回写）。
 - 与 `XML_GET_BYNAME` 的关系：同一实现类，`byName = true` 时字符串第 1 参数被当作**文档表键**而不是 XML 文本。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 else return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:94`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:106`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:116`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:248`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:54`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:58`）。
+- 实现证据：边界分支 else return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:94`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:106`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:116`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:248`、`Runtime/Script/Statements/Function/Creator.Method.cs:54`、`Runtime/Script/Statements/Variable/VariableData.cs:19`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

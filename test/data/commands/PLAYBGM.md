@@ -56,3 +56,20 @@ class PLAYBGM_Instruction : AInstruction
 - 文档与源码语义一致。两点实现细节：文件不存在时只是不播放（无错误）；循环通过 WMP 的 loop 模式实现。
 - 本仓库构建（csproj `Compile Remove="Runtime/Utils/Sound.WMP.cs"`）实际改用 NAudio 后端（`Runtime/Utils/Sound.NAudio.cs`）：`play(filepath, -1)` 用 `LoopStream` 实现无限循环，支持 wav/ogg 及 MediaFoundation 可解的其他格式。对 ERB 而言语义不变，但「依赖 WMP」的文档说明在本仓库构建下不成立。
 - 与 PLAYSOUND 的 10 通道不同，BGM 只有 1 个通道，后播的 PLAYBGM 会替换当前 BGM。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:410`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2756`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:410`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:363`、`Runtime/Script/Statements/Instraction.Child.cs:2756`、`Program.cs:341`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

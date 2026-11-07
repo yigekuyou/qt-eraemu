@@ -56,3 +56,20 @@ PRINTL 目标函数不存在，继续到这里
 - 文档对 TRYJUMPFORM 的描述只说"TRYJUMP 的 FORM 版、失败不出错"；实现上与 TRYJUMP 完全共用 `CALL_Instruction`，仅构造参数 `form` 不同。
 - ecd 文档在 CALL·JUMP·GOTO 系各小节均未给出 TRYJUMPFORM 的独立示例，此处示例仿照 `JUMPFORM` 小节的 `CALLFORM KOJO_{NO:TARGET}_{SELECTCOM}` 风格。
 - zh 文档未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:345`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3623`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:345`、`Runtime/Script/Statements/Instraction.Child.cs:3623`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

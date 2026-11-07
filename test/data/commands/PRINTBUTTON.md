@@ -63,3 +63,19 @@ Console.PrintButton(str, p):
 - 「换行符会被忽略」在源码中是显式的 `Replace("\n", "")`，注释说明原因是「按钮处理会因此显示错乱，故 PRINTBUTTON 中省略换行码」。
 - 按钮被点击后送入的值与 `INPUT`/`INPUTS` 的联动（含按钮世代 `lastButtonGeneration` 机制）在 `UI/Game/EmueraConsole.cs` 的输入处理中实现，不在本命令的执行范围内。
 - zh 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:173`、`Runtime/Script/Process.ScriptProc.cs:111`、`UI/Game/EmueraConsole.Print.cs:596`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

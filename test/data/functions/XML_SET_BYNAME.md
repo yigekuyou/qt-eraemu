@@ -80,3 +80,23 @@ XmlSetMethod（byname = true 的构造）:
 - 文档名区分大小写（`Dictionary` 默认 `Ordinal` 比较）。
 - 风格 0（默认）= 设置 `XmlNode.Value`，对元素节点没有可写内容；写元素文本请用 `1`/`2`（据 .NET `XmlNode.Value` 语义推得，标注为推定）。
 - 多节点 + `全部设置 = 0` 时返回匹配数但一个都不改；无匹配时返回 `0`。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 else return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:829`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:841`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:853`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:251`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:791`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:795`）。
+- 实现证据：边界分支 else return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:829`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:841`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:853`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:791`、`Runtime/Script/Statements/Function/Creator.cs:251`、`Runtime/Script/Statements/Variable/VariableData.cs:19`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

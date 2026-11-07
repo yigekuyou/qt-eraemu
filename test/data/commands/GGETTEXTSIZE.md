@@ -65,3 +65,19 @@ class GraphicsGetTextSizeMethod : FunctionMethod
 - 文档（在线文档）称「预测 GDRAWTEXT 绘制时生成的 Width/Height，分别代入 RESULT:0/RESULT:1」，与实现一致：宽度为返回值、高度写 `RESULT:1`。
 - EE readme 提示「FONTBOLD 相当的样式尺寸会略微变大」，源于 GDI+ MeasureString 对粗体的度量差异，非实现 bug。
 - 实现中创建了 16x16 临时 Bitmap 且未显式释放（依赖 GC），属实现细节。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：名录无此条目。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:321`、`Runtime/Script/Statements/Function/Creator.Method.cs:5641`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

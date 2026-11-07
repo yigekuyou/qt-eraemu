@@ -37,3 +37,21 @@ B = STRLENSU("あいう")     ; B = 3（全角也算 1 个字符）
 
 - 文档（`ecd/Command.md`）称其为 `STRLENS` 的 Unicode 版、区别是全角字符算 1 个字符，与源码完全一致。
 - 本仓库中 `STRLENSU` 仅注册为式中函数；注册为命令的是 `STRLENU`（`Runtime/Script/Statements/FunctionIdentifier.cs:263`）。没有同名的独立命令实现。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:114`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4243`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4247`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:114`、`Runtime/Script/Statements/Function/Creator.Method.cs:4243`、`Runtime/Script/Statements/FunctionIdentifier.cs:263`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 已抽取 1 个可执行示例，其中 0 个带期望断言。
+- test/data/functions/STRLENSU.md 示例 1：`DOC_EXAMPLE_STRLENSU_1`，仅执行，不校验结果。
+<!-- AUTO:END ex -->

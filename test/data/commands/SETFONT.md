@@ -61,3 +61,19 @@ EmueraConsole.SetFont(fontname):     // EmueraConsole.Print.cs
 - 省略参数与传空串在实现上是同一条路径（`IsNullOrEmpty`），与文档「省略参数时或以空字符串为参数时」的表述一致。
 - 参数类型 `STR_EXPRESSION_NULLABLE` 允许省略；本指令与许多 STR 类指令（如 SETCOLORBYNAME 要求常量）不同，接受任意字符串表达式。
 - `zh/` 文档套件未收录本命令，无从交叉核对。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:290`、`Runtime/Script/Process.ScriptProc.cs:501`、`UI/Game/EmueraConsole.Print.cs:93`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -55,3 +55,20 @@ PRINTL            ; 不带参数的 PRINTL 用于换行
 - `zh/ERB_File_Format.md:913` 说「`REPEAT` 语句不支持嵌套」；Emuera 源码对嵌套只是加载期**警告**（非错误），外层 REPEAT 在内层 REND 退出后仍会继续循环——文档与源码在此有差异（ErbLoader.cs:1020-1025 仅 ParserMediator.Warn）。
 - ecd/Difference.md 明确记录了「退出时 COUNT +1（含 BREAK 退出）」的行为，与源码一致：REND 在判定是否继续之前就先增量。
 - REND 的步长判定保留了负步长分支，这是与 `FOR`/`NEXT` 共用实现（REPEAT_Instruction 带 `fornext` 参数）所致；REPEAT 自身步长固定为 1。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:247`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3521`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:247`、`Runtime/Script/Statements/Instraction.Child.cs:3521-3547`、`Runtime/Script/Loader/ErbLoader.cs:1225-1241`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

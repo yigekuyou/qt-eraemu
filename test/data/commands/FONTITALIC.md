@@ -46,3 +46,20 @@ DoInstruction(exm, func, state):
 - 与源码的差异：`FONTBOLD`、`FONTITALIC` 的实现在非 Windows 平台上会直接 `return`，什么都不做；而 `FONTSTYLE`／`FONTREGULAR` 没有这层平台判断。这意味着在本仓库于非 Windows 环境下 `FONTITALIC` 实际无效。
 - ecd 文档中 `FONTBOLD`/`FONTITALIC` 两个小节为空标题，说明文字统一放在 `FONTREGULAR` 小节下。
 - 无参数版无法单独取消倾斜，取消须用 `FONTREGULAR` 或 `FONTSTYLE`。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:281`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1633`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:281`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:181`、`Runtime/Script/Statements/Instraction.Child.cs:1633`、`UI/Game/EmueraConsole.Print.cs:91`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

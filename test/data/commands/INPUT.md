@@ -64,3 +64,21 @@ DoInstruction(exm, func, state):
 - 源码疑点：在 `CanSkip != null && MesSkip` 的快进分支里，代码直接使用 `arg.Mouse`，但该分支并未保证 `Mouse != null`（`INPUT 0,,1` 这类写法理论上会触发空引用异常）；正常写法（同时给默认值与鼠标参数）不受影响。文档自然也未描述此边界。
 - 快进分支把结果写入 `RESULT` 或 `RESULT_ARRAY[1]` 的二选一逻辑与正常路径（控制层写入）的保存位置需保持一致，这是 EE 扩展行为。
 - `INPUT` 的输入结果经控制层写入 `RESULT`，`DoInstruction` 本身不回写 `RESULT`（快进分支除外）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:194`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:806`。
+- 实现证据：GlobalStatic.VEvaluator.RESULT = arg.Def.GetIntValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:853`）。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:194`、`Runtime/Script/Statements/Instraction.Child.cs:806`、`Runtime/Script/Statements/ArgumentBuilder.cs:2273`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

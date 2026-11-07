@@ -88,3 +88,20 @@ SIF_Instruction:
 - 两套文档一致：SIF 只控制下一行。源码中「跳过」的实现是执行期 `ShiftNextLine()`，与「为真时顺序执行」结合，等价于单行 IF。
 - ecd `Difference.md` 与 zh `Difference.md` 都记载：SIF 的下一行是空行、注释行等的情况会出错或失去意义；源码对此是分级处理——完全无下一行/标签行/结构头是 warning 级（Severity 2）且不建立跳过目标，隔行（中间有空行/注释）只是最低级别（Severity 0）警告，跳转仍然建立。即「SIF 下隔空行接语句」实际可用但会警告。
 - SIF 的条件表达式在标志上含 `FORCE_SETARG`，即表达式求值可能写入 `RESULT`/`RESULTS`（与 IF 同机制）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:236`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3145`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:236`、`Runtime/Script/Statements/Instraction.Child.cs:3145`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

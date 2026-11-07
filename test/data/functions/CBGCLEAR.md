@@ -47,3 +47,21 @@ EmueraConsole.CBG_Clear():
 
 - 源码中被注释掉的一行表明原版曾限制绘制方式为 WINAPI 时报错，现版本 CBGCLEAR 在任何绘制方式下都可执行（CBGSETG/CBGSETBMAPG/CBGSETBUTTONSPRITE 仍保留该限制）。
 - 哑元条目（zdepth=0）不会被 `CBGREMOVERANGE` 删除，也不会绘制。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6564`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:197`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6553`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6557`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6564`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:197`、`Runtime/Script/Statements/Function/Creator.Method.cs:6553`、`UI/Game/EmueraConsole.cs:146`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -67,3 +67,19 @@ ENDDATA
 - zh 文档该节正文残缺，语义以 ecd 与源码为准。
 - `K` 的实现见 PRINTDATAK.md（`ConvertStringType`，`Runtime/Script/Statements/ExpressionMediator.cs:64`）；`W` = 换行 + `ReadAnyKey()` 等待。
 - ecd 引用的旧 Readme 称数值变量「根据变量值进入指定编号的 DATA」，与源码（随机后回写编号）不符，见 PRINTDATA.md 备注。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:167`、`Runtime/Script/Statements/FunctionIdentifier.cs:479`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:310`、`Runtime/Script/Statements/Instraction.Child.cs:225-310`、`Runtime/Script/Statements/ArgumentBuilder.cs:1733-1752`、`Runtime/Script/Loader/ErbLoader.cs:1269-1296`、`Runtime/Script/Statements/ExpressionMediator.cs:64`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

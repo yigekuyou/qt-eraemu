@@ -53,3 +53,25 @@ GetCharacterStrfromCSVData(no, type, isSp, arg2):
 - ecd/Command.md 的小节把 CSVNAME/CSVCALLNAME/CSVNICKNAME/CSVMASTERNAME 四者合并描述，且以命令口吻书写（「读取……」）；实际在 Emuera 中它们是式中函数，在表达式内返回字符串。Expression.md 给出的即函数签名，两处语义一致。
 - 本仓库 `ConstantData.GetCharacterTemplate_UseSp(index, sp)`（ConstantData.cs:1206）的实现中 `sp` 参数实际未参与查找（只按 `No` 二分查找模板列表），因此第 2 参数除触发 CompatiSPChara 检查外，在本仓库内不改变查找结果。文档未提及此实现细节。
 - 源码中同类函数还有 CSVNICKNAME（不在本批次），与本文档同构。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2098`）；边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2101`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2108`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2109`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:18`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2064`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2069`）。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2079`）。
+- 实现证据：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2098`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2101`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2108`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2109`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:18`、`Runtime/Script/Statements/Function/Creator.Method.cs:2064`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1365`、`Runtime/Script/Data/ConstantData.cs:1206`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

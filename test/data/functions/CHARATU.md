@@ -42,3 +42,20 @@ PRINTFORML CHARATU(STR:0, 99)  ; → （空字符串）
 - `.NET 的 str.Length` 按 UTF-16 码元计数，对 BMP 内字符与 Unicode 字符数一致；源码直接以 `str.Length` 做边界判断、`str[pos]` 取字符，日常全角/汉字场景等同按字符取。
 - 同类函数：`SUBSTRINGU`（按字符取子串）、`ENCODETOUNI`（取字符的 Unicode 码位）、`TOFULL/TOHALF`。
 - zh 套件未收录该函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:134`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4851`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4855`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:134`、`Runtime/Script/Statements/Function/Creator.Method.cs:4851`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -37,3 +37,20 @@ GetIntValue(exm, args):
 - ecd/Command.md 以「将设置指定的默认背景颜色返回到 `RESULT:0` 中」描述；实际注册形态是式中函数。
 - 与 `GETBGCOLOR`（注册于 `Runtime/Script/Statements/Function/Creator.cs:47`，`isDef = false`，取 `Console.bgColor`）共用 `GetBGColorMethod`。
 - zh 套件（Era-Chinese-Documentation）未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:47`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2604`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2608`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:47`、`Runtime/Script/Statements/Function/Creator.Method.cs:2604`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

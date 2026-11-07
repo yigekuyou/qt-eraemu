@@ -65,3 +65,19 @@ ENDDATA
 - zh 文档该节正文残缺，语义以 ecd 与源码为准。
 - `K` 的实现是执行期对显示字符串调用 `ExpressionMediator.ConvertStringType`：当设置了 `forceHiragana`/`forceKatakana`/`halftoFull`（由 `FORCEKANA` 指令设置）时进行假名转换，否则原样返回（`Runtime/Script/Statements/ExpressionMediator.cs:64`）。
 - ecd 引用的旧 Readme 称数值变量「根据变量值进入指定编号的 DATA」，与源码（随机后回写编号）不符，见 PRINTDATA.md 备注。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:165`、`Runtime/Script/Statements/FunctionIdentifier.cs:477`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:308`、`Runtime/Script/Statements/Instraction.Child.cs:225-310`、`Runtime/Script/Statements/ArgumentBuilder.cs:1733-1752`、`Runtime/Script/Loader/ErbLoader.cs:1269-1296`、`Runtime/Script/Statements/ExpressionMediator.cs:64`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

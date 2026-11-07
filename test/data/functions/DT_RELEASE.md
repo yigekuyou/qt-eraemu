@@ -48,3 +48,23 @@ GetIntValue(exm, args)（Creator.Method.cs:1284-1288, 1310）:
 - 「已存在但已释放」和「从未创建」两种情况返回值都是 1，调用方若需要区分，应先 `DT_EXIST`。
 - 对应 MAP 系的 `MAP_RELEASE`（`Emuera.EM_readme.txt:226`：「第一引数で指定した連想配列を削除します。1を返す」），两者语义一致（都不检查存在性、都返回 1），可互相参照。
 - 若该表在 `VarExt*.csv` 中登记为存档对象，`DT_RELEASE` 后存档时字典里已无此键，写档循环会跳过（`Runtime/Script/Statements/Variable/VariableData.cs:1017-1019`：`if (DataDataTables.ContainsKey(key))`）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1298`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1307`）；边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1312`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:282`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1270`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1275`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1298`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1307`）。
+- 实现证据：边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1312`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:282`、`Runtime/Script/Statements/Function/Creator.Method.cs:1270`、`Runtime/Script/Statements/Variable/VariableData.cs:21`、`Runtime/Script/Statements/Variable/VariableData.cs:1017-1019`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

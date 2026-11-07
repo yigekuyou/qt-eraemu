@@ -51,3 +51,20 @@ case InputType.AnyValue:
 
 - 文档与实现一致；注意与 `INPUTMOUSEKEY`（EE 对其另有按钮扩展）及 `BINPUT`（只接受按钮化数值）的区别：INPUTANY 是「数值或字符串都能收」的通用输入。
 - 实现中 flag 仅 `EXTENDED`（未带 `IS_PRINT|IS_INPUT`），与普通 INPUT 的标志不同，但对外语义（等待一次输入）一致。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:421`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2208`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:421`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:374`、`Runtime/Script/Statements/Instraction.Child.cs:2208`、`UI/Game/EmueraConsole.cs:1069`、`Runtime/InputRequest.cs:10`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

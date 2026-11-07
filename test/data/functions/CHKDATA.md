@@ -62,3 +62,25 @@ ENDIF
 - 文档差异：ecd 文档只说结果写入 `RESULT:0` 和 `RESULTS:0`；源码还把存档版本写入 `RESULT:1`（`RESULT_ARRAY[1] = result.Version`），文档未提及。
 - 文档把返回值描述为「赋值给 RESULT:0」，实际它是式中函数的返回值，可直接用在表达式里（如 `IF CHKDATA(3) == 0`），赋给 RESULT 只是惯用接收方式。
 - eramaker 旧格式存档也能检查；二进制格式会先校验文件类型必须为 Normal，不符按「其他错误(4)」处理。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2450`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2451`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2453`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2454`）；调用 CheckData(target, type)，返回状态码并写 RESULTS 与 RESULT:1（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2455`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:39`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2435`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2439`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2450`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2451`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2453`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2454`）。
+- 实现证据：调用 CheckData(target, type)，返回状态码并写 RESULTS 与 RESULT:1（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2455`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:39`、`Runtime/Script/Statements/Function/Creator.Method.cs:2435`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1856`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

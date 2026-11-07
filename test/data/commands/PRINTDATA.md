@@ -100,3 +100,19 @@ ENDDATA
 - `PRINTDATA~ENDDATA` 内没有任何 DATA 时程序直接继续执行下一步——文档与源码一致（`dataList.Count == 0` 时直接 JumpTo）。
 - 块内的 `DATA`/`DATAFORM` 行的求值发生在**执行期**（逐行取值），因此 `DATAFORM` 中的表达式取的是运行当时的值；文档提醒「请在使用 PRINTDATA 前就已经确定要显示的文本」与候选结构在加载期固定这一事实一致。
 - K/D/L/W 变体见 PRINTDATAK / PRINTDATAD / PRINTDATAL / PRINTDATAW 等各自文档；本文件对应无后缀的基础形式。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:162`、`Runtime/Script/Statements/FunctionIdentifier.cs:474`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:220`、`Runtime/Script/Statements/Instraction.Child.cs:225-310`、`Runtime/Script/Statements/ArgumentBuilder.cs:1733-1752`、`Runtime/Script/Statements/Argument.cs:339`、`Runtime/Script/Loader/ErbLoader.cs:1269-1296`、`Runtime/Script/Loader/ErbLoader.cs:1345-1378`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

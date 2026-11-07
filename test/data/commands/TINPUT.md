@@ -66,3 +66,21 @@ DoInstruction:
 - ecd 文档称「设置了第 4 参数时第 3 参数不能省略」，这是位置参数的自然结果；源码本身并不校验（第 3 参数为 null 时按 1 处理）。
 - 超时字符串默认值来自 `Config.TimeupLabel`（`replace.csv` 的 TIMEUP 配置项），与 zh 文档 `Replace_CSV.md` 的描述一致。
 - 与 `TONEINPUT` 共用同一实现类，仅 `isOne` 构造参数不同。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:196`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1046`。
+- 实现证据：GlobalStatic.VEvaluator.RESULT = tinputarg.Def.GetIntValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1093`）。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:196`、`Runtime/Script/Statements/Instraction.Child.cs:1046`、`Runtime/Script/Statements/ArgumentBuilder.cs:1559`、`Runtime/Script/Statements/Argument.cs:208`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

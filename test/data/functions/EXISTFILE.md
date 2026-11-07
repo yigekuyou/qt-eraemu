@@ -51,3 +51,21 @@ GetIntValue(exm, args)（Creator.Method.cs:1263-1268）:
 - readme 与源码一致（含「相对 Emuera.exe」「".." 无效」的说明），无冲突。
 - 与 `ENUMFILES`（同区新增）的关系：`ENUMFILES` 枚举目录内容、返回相对路径；本函数只判单个文件的存否。
 - 注意 `..\` 的删除发生在字符串层面（`Replace("..\\", "")`）：`"a..\\b"` 会被改成 `"ab"`（推定副作用，源码直接替换），路径安全是真但没有正规化。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1267`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:222`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1255`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1259`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1267`）。
+- 文档源码引用：`Runtime/Utils/EvilMask/Utils.cs:214-225`、`Runtime/Script/Statements/Function/Creator.Method.cs:1266`、`Runtime/Script/Statements/Function/Creator.cs:222`、`Runtime/Script/Statements/Function/Creator.Method.cs:1255`、`Runtime/Utils/EvilMask/Utils.cs:214`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

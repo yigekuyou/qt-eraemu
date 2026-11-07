@@ -49,3 +49,19 @@ case POWER:
 - 同名式中函数：`POWER(int x, int y)`（`Expression.md:293`；实现 `Runtime/Script/Statements/Function/Creator.Method.cs:3086` `PowerMethod`）在表达式中求 X 的 Y 次幂并返回；检查逻辑（NaN/无穷/溢出）与本命令相同，但错误消息不同（带函数名）。两套文档中 ecd 分别在命令篇与函数篇记载，使用时注意区分。
 - 结果以 `double` 计算，再截断为 64 位整数写入变量；由于先做了范围检查，不会发生溢出回绕。
 - zh 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:401`、`Runtime/Script/Process.ScriptProc.cs:341`、`Runtime/Script/Statements/Function/Creator.Method.cs:3086`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -68,3 +68,24 @@ GetIntValue(exm, args)（Creator.Method.cs:1345-1350, 1359-1363）:
 - 无既有文档可对照。
 - 与 `EXISTVAR`（同为 EM 私家版）的返回风格相似：都是「位/编号编码 + 0 表示不存在」，差别是 `EXISTVAR` 找不到变量返回 0 而不区分容器不存在。
 - 注意返回值 `1..5` 与「真(true)=1」不同：想知道「列是否存在」应写 `DT_COLUMN_EXIST(...) != 0`，且要先排除 `-1`（表不存在）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1349`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1371`）；边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1374`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1382`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:289`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1325`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1330`）。
+- 实现证据：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1349`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1371`）。
+- 实现证据：边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1374`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1382`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:289`、`Runtime/Script/Statements/Function/Creator.Method.cs:1325`、`Runtime/Utils/EvilMask/Utils.cs:299`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

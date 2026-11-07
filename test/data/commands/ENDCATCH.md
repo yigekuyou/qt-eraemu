@@ -50,3 +50,20 @@ PRINTL 两种情况之后都继续这里
 - `ENDCATCH` 复用 `ENDIF_Instruction`（与 `ENDIF`、`ENDSELECT`、`DO`、`ENDFUNC` 同类；类自身带 `FLOW_CONTROL | PARTIAL | FORCE_SETARG`，注册 `ENDCATCH` 时再附加 `METHOD_SAFE | EXTENDED`），`DoInstruction` 为空方法体，运行期为空操作——这与 ecd 文档「跳到 `ENDCATCH` 的下一行继续」的描述一致（落地行为由 `JumpTo` 的使用方决定，`ENDCATCH` 自己不跳转）。
 - 用 `GOTO` 直接跳入 TRYC～ENDCATCH 区间内时，会顺序执行到 `CATCH` 或 `ENDCATCH` 之前，然后跳到 `ENDCATCH` 下一行（因为 CATCH/ENDIF 类行的运行期动作即跳转），与 IF 系行为相同。
 - `TRYC` 系指令也把 `JumpToEndCatch` 设为 CATCH 行（ErbLoader.cs:1256），用于调用失败时进入 CATCH 分支。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:365`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3204`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:365`、`Runtime/Script/Statements/Instraction.Child.cs:3204`、`Runtime/Script/Loader/ErbLoader.cs:1242`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

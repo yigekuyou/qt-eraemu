@@ -45,3 +45,23 @@ FindFilesMethod(type = EraSaveFileType.Var).GetIntValue(exm, args):
 - **文档与源码的关键差异**：source_index.md 将本函数标注为「register: Creator.cs:60」，但该行实际是注释，函数未注册，调用必然失败。
 - 原版 Emuera 1.810 前后有 `//TODO:1810` 注释群，`CHKVARDATA`、`CHKGLOBALDATA` 的注册同样被注释，本函数属于同一批未启用功能。
 - 若需枚举变量存档，目前只能用 `FIND_CHARADATA` 无法替代；可直接用脚本层文件函数或等待上游恢复注册。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 注册状态：源码注册行被注释；当前运行时不可调用。
+- 边界/异常：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2508`）；边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2511`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:60`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2488`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2492`）。
+- 实现证据：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2508`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2511`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:60`、`Runtime/Script/Statements/Function/Creator.Method.cs:2488`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1800`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -43,3 +43,22 @@ DoInstruction:
 - 与 `STRLEN`、`STRLENU`、`STRLENFORMU` 共用类 `STRLEN_Instruction`，由 `(argisform, unicode)` 区分：本命令为 `(true, false)`。
 - 文档称「以 Shift-JIS 的字节数测量」；本仓库 `GetStrlenLang` 实为语言相关字节计数（见 STRLEN.md 备注），已并列记录。
 - Era-Chinese-Documentation 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:262`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:692`。
+- 实现证据：exm.VEvaluator.RESULT = str.Length;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:712`）。
+- 实现证据：exm.VEvaluator.RESULT = LangManager.GetStrlenLang(str);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:714`）。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:262`、`Runtime/Script/Statements/Instraction.Child.cs:692`、`Runtime/Utils/LangManager.cs:44`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

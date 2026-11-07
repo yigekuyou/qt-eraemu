@@ -44,3 +44,19 @@ case THROW:
 - 源码实现非常直接：等价于以参数字符串为 message 抛出 `CodeEE`（Emuera 的脚本运行时错误），上层错误处理会显示该字符串及行号等信息。
 - 文档与源码一致；参数可省略这一点来自 `FORM_STR_NULLABLE`（文档未明说，照实补记）。
 - Era-Chinese-Documentation 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:378`、`Runtime/Script/Process.ScriptProc.cs:751`、`Runtime/Script/Statements/ArgumentBuilder.cs:660`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -185,3 +185,9 @@ RETURN ret:
 4. ecd/ERB_Structure 说「函数从 `@` 行开始」，源码还要求函数外的语句行会警告 `LineBeforeFunc`（`Runtime/Script/Loader/ErbLoader.cs:461-462`）——即所有可执行行必须位于某个函数内部，文档未明说。
 5. zh 套件的 ERB_File_Format（Eramaker 篇）称「不支持行尾注释」「REPEAT 不支持嵌套」——这是 Eramaker 的限制；Emuera 支持行中注释（词法器处理 `;`），REPEAT 嵌套仅给出警告 `NestedRepeat`（`Runtime/Script/Loader/ErbLoader.cs:1019-1025`）而非禁止。zh/EraBasic_Structure 与 ecd/EraBasic_Structure 内容一致（同源翻译）。
 6. 文档（ecd/Flow）称同名 `@SYSTEM_TITLE` 多重定义时「调用第一次读取到的定义」；源码中非事件函数重名时 `SortLabels` 只保留 `labelList[0]`（读取顺序中的第一个），且默认配置会先发 `FuncIsAlreadyDefined` 警告（`Runtime/Script/Loader/ErbLoader.cs:413-422`），与文档一致但文档未提警告。
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

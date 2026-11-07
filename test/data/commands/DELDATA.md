@@ -53,3 +53,20 @@ DelData(dataIndex):                        # 静态方法
 - 文档说「文件不存在也不会出错」，与源码的 `File.Exists` 检查一致；但文档没有提到**只读文件会报错**，这是从源码补充的行为。
 - 编号检查由通用助手 `toUInt32inArg`（`Runtime/Script/Statements/Instraction.Child.cs:1893`）完成，负数与超int上限都会报错。
 - zh 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:230`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1996`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:230`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:140`、`Runtime/Script/Statements/Instraction.Child.cs:1996`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:2463`、`Runtime/Script/Statements/Instraction.Child.cs:1893`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

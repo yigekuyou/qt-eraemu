@@ -38,3 +38,22 @@ DoInstruction:
 - 与 `STRLEN`、`STRLENFORM`、`STRLENU` 共用类 `STRLEN_Instruction`，本命令为 `(true, true)` 组合。
 - 实现中的 `str.Length` 是 .NET 字符串长度（UTF-16 码元数）；对 BMP 内字符与「字符数」一致，含代理对（如某些 emoji）时一个字符会计 2。文档未涉及此细节，照实补记。
 - Era-Chinese-Documentation 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:264`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:692`。
+- 实现证据：exm.VEvaluator.RESULT = str.Length;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:712`）。
+- 实现证据：exm.VEvaluator.RESULT = LangManager.GetStrlenLang(str);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:714`）。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:264`、`Runtime/Script/Statements/Instraction.Child.cs:692`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

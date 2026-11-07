@@ -72,3 +72,21 @@ HtmlManager.HtmlSubString(str, length)（HtmlManager.cs:83，要点）:
 - 若某个字符因宽度限制完全放不下，`HtmlSubString` 返回 `["", 原串]`，此时循环因剩余串非空而继续，且剩余串不变 → **可能死循环**（例如行宽为 0 时传非空 html）。源码没有防护；调用方须保证宽度 ≥ 1（此风险点据源码分支推得，标注为推定，未实际运行验证）。
 - 行宽单位是半角字符宽，不是像素；像素宽度的测量请用 `HTML_STRINGLEN(html, 1)`。
 - 不计入终端右侧留白、行首缩进等实际布局因素，只反映「按该宽度折行需要几行」。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (string.IsNullOrEmpty(str)) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:678`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:220`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:666`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:670`）。
+- 实现证据：边界分支 if (string.IsNullOrEmpty(str)) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:678`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:666`、`UI/Game/HtmlManager.cs:83`、`Runtime/Script/Statements/Function/Creator.cs:220`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

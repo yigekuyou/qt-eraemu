@@ -75,3 +75,20 @@ UniqueRestructure（Creator.Method.cs:7373-7377）:
 - 第 1 参数传「非变量」时会在参数检查期报错（`RefAny` 要求变量）；传「未登记 ERD 的变量名」不报错，只是返回空串。
 - 第 3 参数只影响查表键的拼法（`名字@N`），不校验维度号范围；给 3 维变量传 `1`..`3`，给 1 维变量传第 3 参会查不到（因为一维的表键没有 `@N` 后缀）。
 - ERD 功能受配置开关 `Config.Config.UseERD` 控制（`Runtime/Script/Loader/ErhLoader.cs:45`、`Runtime/Script/Data/ConstantData.cs:1101-1102`）；开关关闭时没有 ERD 表，本函数一律返回空串（推定）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:329`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7347`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7351`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:7361`、`Runtime/Script/Data/ConstantData.cs:861`、`Runtime/Script/Statements/Function/Creator.Method.cs:7364`、`Runtime/Script/Loader/ErhLoader.cs:295-330`、`Runtime/Script/Statements/Function/Creator.Method.cs:7373-7377`、`Runtime/Script/Statements/Function/Creator.cs:329`、`Runtime/Script/Statements/Function/Creator.Method.cs:7347`、`Runtime/Script/Data/ConstantData.cs:858`、`Runtime/Script/Loader/ErhLoader.cs:45`、`Runtime/Script/Data/ConstantData.cs:1101-1102`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

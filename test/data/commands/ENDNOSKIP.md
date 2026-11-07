@@ -55,3 +55,19 @@ PRINTL 又回到忽略状态
 - ecd 文档说 NOSKIP 区间「不会影响 SKIPDISP 的状态」：实现上确实不动 `SKIPDISP` 设定本身，只在区间内临时把 `skipPrint` 置假、离开时按 `saveSkip` 恢复，语义一致。
 - 若 `SKIPDISP 1` 期间执行 `INPUT` 会直接警告出错（见 `### SKIPDISP`），因此需要输入的区间应使用 `NOSKIP`～`ENDNOSKIP` 包围（文档推荐前者而非临时 `SKIPDISP 0`）。
 - `ENDNOSKIP` 缺配对 NOSKIP 是运行期 CodeEE 错误（JumpTo 为 null 时抛出），不只是装载警告。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:327`、`Runtime/Script/Process.ScriptProc.cs:590`、`Runtime/Script/Loader/ErbLoader.cs:1436`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

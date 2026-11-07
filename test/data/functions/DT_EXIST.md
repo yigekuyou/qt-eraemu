@@ -47,3 +47,23 @@ GetIntValue(exm, args)（Creator.Method.cs:1284-1288, 1309）:
 - 无任何既有文档可对照（两套中文文档、EM readme、EE readme 均无 `DT_*`）。
 - 判定是**字典键是否命中**，不做格式校验；空字符串是合法键名（`DT_CREATE ""` 与 `DT_EXIST ""` 可成对使用）。
 - 与 `MAP_EXIST`（连想数组版，见 `Emuera.EM_readme.txt:222`）语义同型，互为 Map/DT 两套容器的对应函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1298`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1307`）；边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1312`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:281`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1270`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1275`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1298`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1307`）。
+- 实现证据：边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1312`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:281`、`Runtime/Script/Statements/Function/Creator.Method.cs:1270`、`Runtime/Script/Statements/Variable/VariableData.cs:21`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

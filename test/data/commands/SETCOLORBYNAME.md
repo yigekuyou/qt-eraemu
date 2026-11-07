@@ -42,3 +42,19 @@ case SETCOLORBYNAME:
 - 与 `SETBGCOLORBYNAME` 逐行同构，唯一差别是最终调用 `SetStringStyle`（文字色）而非 `SetBgColor`（背景色）。
 - 无效名称的判定依据是 `Color.FromName` 返回 `A == 0`；因此若某个合法名称本身 Alpha 为 0 也会被误判为无效，但 KnownColor 全集中不存在此类名称，实际无影响。
 - `zh/` 文档套件未收录本命令，无从交叉核对。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:272`、`Runtime/Script/Process.ScriptProc.cs:423`、`UI/Game/EmueraConsole.Print.cs:92`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

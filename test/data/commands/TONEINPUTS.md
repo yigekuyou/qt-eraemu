@@ -44,3 +44,21 @@ PRINTFORML 你按下了 %RESULTS%
 
 - ecd 文档对 `TONEINPUTS` 仅写「参数分别与 TINPUTS 相同」；第 5/6 扩展参数文档未收录。
 - 旧版对 OneInput 情形截取默认串首字符的代码（`strs.Remove(1)`）在本仓库中已被注释禁用。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:199`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1103`。
+- 实现证据：GlobalStatic.VEvaluator.RESULTS = tinputarg.Def.GetStrValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1143`）。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:199`、`Runtime/Script/Statements/Instraction.Child.cs:1103`、`Runtime/Script/Statements/ArgumentBuilder.cs:1585`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

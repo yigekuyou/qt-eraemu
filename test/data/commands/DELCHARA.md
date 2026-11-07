@@ -62,3 +62,20 @@ DelCharacter(charaNoList):                 # 多参数版
 - 与 `ADDCHARA`、`ADDSPCHARA` 共用一个指令类，靠构造参数 `isDel` 区分删除分支；本命令 `isDel=true, isSp=false`，因此不会走 SP 角色的配置检查分支。
 - 多参数版的越界错误消息中把整个 `charaNoList` 数组 `ToString()` 拼进了报错文本（源码 `Runtime/Script/Statements/Variable/VariableEvaluator.cs:1092` 的 `string.Format(trerror.OoRDelChara.Text, charaNoList.ToString())`），实际显示的是类型名（.NET 中为 `System.Int64[]`）而非越界编号——这是源码实现上的一个小瑕疵，文档未提及。单参数版（`:1081`）拼的是 `charaNo.ToString()`，编号正确。
 - 文档（ecd）只说「参数是登录编号，可一次删多个」，未提越界与重复删除的报错行为，此处以源码为准补充。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:215`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1400`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:215`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:75`、`Runtime/Script/Statements/Instraction.Child.cs:1400`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1078`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1092`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

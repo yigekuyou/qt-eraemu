@@ -73,3 +73,19 @@ GetIntValue(exm, args)（Creator.Method.cs:1582-1608，op == IsNull 分支）:
 - 无既有文档可对照。
 - 本函数是判断「单元格取不到值」的正确手段：`DT_CELL_GET` 把 NULL 与 0 混同、`DT_CELL_GETS` 把 NULL 与空串混同。
 - 列被 `DT_COLUMN_ADD` 追加到已有行上时，旧行在该列上都是 NULL（推定：.NET 行为），此时本函数返回 1。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：未从可定位的注册实现中提取；语义未知。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:299`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1569`。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1582-1608`、`Runtime/Script/Statements/Function/Creator.cs:299`、`Runtime/Script/Statements/Function/Creator.Method.cs:1569`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

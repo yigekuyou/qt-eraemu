@@ -8,7 +8,7 @@
 
 删除显示缓冲区末尾指定数量的逻辑显示行。行数的计算方法与 `LINECOUNT` 相同：凡引起换行的操作（如 `PRINTL`）计 1 行；自动折行产生的物理续行属于同一逻辑行，不重复计数。常与 `REUSELASTLINE` 配合处理用户无效输入：先 `CLEARLINE 1` 清掉输入行再重新提示。
 
-删除从最新的显示行开始向上进行。参数是整数表达式：参数小于等于 0 时不删除任何行；参数超过当前显示缓冲区的逻辑行数时，C# 仍按请求数量修正 `LINECOUNT`，因此计数可能暂时为负数，后续追加显示行会按正常规则递增。
+删除从最新的显示行开始向上进行。参数是整数表达式：参数小于等于 0 时不删除任何行；参数超过当前显示缓冲区的逻辑行数时，底层删除逻辑会按请求量调整内部逻辑行计数；可观察的 `LINECOUNT` 在缓冲区耗尽时会归零（见组 16 的超量请求断言）。
 
 ## 用法
 
@@ -50,3 +50,20 @@ deleteLine(argNum):                        // 语义摘要
 
 - ecd 文档强调"文本过长被自动换行，行数也会加 1"，与实现中 `IsLogicalLine` 才计数的语义一致。
 - EE 扩展（EE_Anchor 的 CB 功能、EM 私家版描画扩展）在标准 Emuera 基础上给 `deleteLine` 增加了剪贴板同步与 dummyline 回填行为，不影响基本语义。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:205`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:676`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:205`、`Runtime/Script/Statements/Instraction.Child.cs:676`、`UI/Game/EmueraConsole.Print.cs:253`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

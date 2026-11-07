@@ -57,3 +57,20 @@ LangManager.GetByteCountLang(str):
 - `ecd/Command.md` 将本函数以命令形式记载（「以 Shift-JIS 的字节数测量字符串表达式的长度并赋值给 `RESULT:0`」），而本仓库源码中它只注册为式中函数（`Runtime/Script/Statements/Function/Creator.cs`），命令形式是解析器对式中函数独立调用的通用支持；两种写法效果一致。
 - 同名命令家族中真正注册为命令的是 `STRLEN`/`STRLENFORM`/`STRLENU`/`STRLENFORMU`（`Runtime/Script/Statements/FunctionIdentifier.cs:261-264`），`STRLENS` 本身没有同名命令。
 - 无编码不可映射字符时回退用 CP932 计数，与文档「Shift-JIS 字节数」的说法在极端字符上可能有细微出入（文档未提及该回退）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:113`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4228`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4232`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:113`、`Runtime/Script/Statements/Function/Creator.Method.cs:4228`、`Runtime/Utils/LangManager.cs:44`、`Runtime/Script/Statements/FunctionIdentifier.cs:261-264`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

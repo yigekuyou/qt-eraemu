@@ -72,3 +72,20 @@ SAVELOADGAME_Instruction(isSave = true):
 - `SAVEGAME` 与 `LOADGAME` 共用 `SAVELOADGAME_Instruction`，仅以构造参数 `isSave` 区分。
 - `zh/Flow.md` 补充了流程语义：调用 `@SAVEINFO` 的时机是在实际写完存档之前。源码层面「原位置被注销」只发生在存档界面期间（当前状态换成函数栈为空的新副本），界面结束后 `loadPrevState()` 会恢复，脚本继续往下走。
 - ecd 的 `Command.md`（SAVEDATA 小节）明确二者区别：SAVEGAME 只能按系统流程呼出界面，SAVEDATA 可在脚本任意位置直接写指定槽位。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:226`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3074`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:226`、`Runtime/Script/Statements/Instraction.Child.cs:3074`、`Runtime/Script/Process.State.cs:242`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

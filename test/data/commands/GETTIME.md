@@ -43,3 +43,19 @@ case GETTIME:
 - `RESULT:0` 的 17 位数值格式两文档一致（源码注释"17桁。2京くらい。"）。
 - 同名式中函数：`GETTIME()` 注册于 `Runtime/Script/Statements/Function/Creator.cs:68`，实现为 `Runtime/Script/Statements/Function/Creator.Method.cs:2883` 的 `GettimeMethod`（无参、返回 long，计算方式与命令完全相同）；另有字符串版 `GETTIMES()`（`Runtime/Script/Statements/Function/Creator.Method.cs:2904`）。本文件只覆盖命令版。
 - 其余无冲突。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:400`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:141`、`Runtime/Script/Process.ScriptProc.cs:383`、`Runtime/Script/Statements/Function/Creator.cs:68`、`Runtime/Script/Statements/Function/Creator.Method.cs:2883`、`Runtime/Script/Statements/Function/Creator.Method.cs:2904`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

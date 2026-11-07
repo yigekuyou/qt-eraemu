@@ -81,3 +81,20 @@ EmueraConsole.BakeBackground()（EmueraConsole.cs:718~739）:
 - 与 ecd 记载的 `CBG*`（ClientBackground）**不是同一套机制**：`CBG*` 是 Emuera.NET 客户端/描画层的背景指令（ecd 有完整小节），在本仓库 C# 侧**只有式中函数形态**——`CBGSETG`/`CBGSETSPRITE`/`CBGCLEAR` 等注册于 `Runtime/Script/Statements/Function/Creator.cs:195~203`，`Runtime/Script/Statements/BuiltInFunctionCode.cs` 与 `Runtime/Script/Process.ScriptProc.cs` 里没有任何 `CBG*` 命令枚举（`grep -n CBGSETSPRITE BuiltInFunctionCode.cs` 零命中）；而 `SETBGIMAGE` 操作的是 `EmueraConsole.backgroundList`，两者互不影响。
 - 文档侧无法对照，但源码里有两条「文档若收录也未必会写」的行为：① 深度用 `>=` 比较的排序器不是稳定排序，同深度图片的相对顺序不保证；② `long.Parse` 失败抛 `FormatException`（未包成 CodeEE），运行期该异常不会走 CodeEE 分支，而是由 `Process.handleException` 的 `else` 分支按「予期せぬエラー」连堆栈一起打印（`Runtime/Script/Process.cs:494~502`）。
 - `bgDepth` 声明为 `long`，`AddBackgroundImage` 的形参也是 `long`，但列表用 `KeyValuePair<long, ConsoleBackground>` 保存后再烘焙——深度只影响顺序，不影响透明度/大小。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:275`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1562`。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:175`、`Runtime/Script/Statements/FunctionIdentifier.cs:275`、`Runtime/Script/Statements/Instraction.Child.cs:1562`、`UI/Game/EmueraConsole.cs:679`、`Runtime/Script/Statements/ArgumentBuilder.cs:559`、`Runtime/Script/Statements/FunctionArgType.cs:66`、`Emuera/Properties/AssemblyInfo.cs:34`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

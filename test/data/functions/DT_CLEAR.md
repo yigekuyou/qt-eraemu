@@ -54,3 +54,23 @@ GetIntValue(exm, args)（Creator.Method.cs:1284-1299）:
 - 无既有文档可对照。
 - 与 `MAP_CLEAR`（`Emuera.EM_readme.txt:252`）行为差异明显：`MAP_CLEAR` 清空键值对（等价于删全部元素）而 DT 保留列结构；返回码 -1（表不存在）两者一致。
 - `Clear()` 不会重置 `CaseSensitive`、列默认值（`DT_COLUMN_OPTIONS` 设定的 `DefaultValue`）等列属性。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1298`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1307`）；边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1312`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:285`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1270`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1275`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1298`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1307`）。
+- 实现证据：边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1312`）。
+- 文档源码引用：`Runtime/Script/Statements/Variable/VariableData.cs:1089-1160`、`Runtime/Script/Statements/Function/Creator.cs:285`、`Runtime/Script/Statements/Function/Creator.Method.cs:1270`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

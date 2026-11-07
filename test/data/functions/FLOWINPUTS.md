@@ -77,3 +77,21 @@ GetIntValue(exm, args)（Creator.Method.cs:7456-7463）:
 - 只设 `FLOWINPUTS 1` 时输入类型确实变字符串，但默认值不生效（需要同时 `FLOWINPUT` 打开默认值开关）——这是最容易踩的坑，源码结构决定的（推定）。
 - 返回值恒 0，别用它判断设置是否成功。
 - 作为**语句**调用（如示例）也合法：所有式中函数都被登记为 `METHOD_SAFE | EXTENDED` 的指令，语句形态下返回值写入 `RESULT`，见 `Runtime/Script/Statements/Instraction.Child.cs:579-598`（`METHOD_Instruction`）、`Runtime/Script/Statements/FunctionIdentifier.cs:458`（所有式中函数注册为 `methodInstruction`，其 flag 于 `Runtime/Script/Statements/Instraction.Child.cs:584` 为 `METHOD_SAFE | EXTENDED`）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7462`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:336`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7446`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7450`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7462`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:335`、`Runtime/Script/Process.SystemProc.cs:108-113`、`Runtime/Script/Process.SystemProc.cs:116-149`、`Runtime/Script/Process.SystemProc.cs:137-144`、`Runtime/Script/Statements/Function/Creator.cs:336`、`Runtime/Script/Statements/Function/Creator.Method.cs:7446`、`Runtime/Script/Statements/Function/Creator.Method.cs:7423`、`Runtime/Script/Statements/Instraction.Child.cs:579-598`、`Runtime/Script/Statements/FunctionIdentifier.cs:458`、`Runtime/Script/Statements/Instraction.Child.cs:584`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

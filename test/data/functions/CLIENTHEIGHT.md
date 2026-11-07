@@ -38,3 +38,20 @@ PRINTFORML 鼠标 Y（左上原点）= {MOUSEY() + CLIENTHEIGHT()}
 - `CanRestructure = false`：窗口大小可随时改变，结果不作为定值缓存，每次求值实时取得。
 - 与 `CLIENTWIDTH` 共用同一个实现类，靠函数名区分分支；这是源码中少见的按 `Name` 分派的写法。
 - 三套文档均无独立小节，语义（含鼠标坐标换算示例）来自 `ecd/Command.md` 的 MOUSEY 小节与源码。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:159`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5916`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5920`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:159`、`Runtime/Script/Statements/Function/Creator.Method.cs:5916`、`UI/Game/EmueraConsole.cs:255`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

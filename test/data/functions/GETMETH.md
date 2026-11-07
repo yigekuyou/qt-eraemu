@@ -73,3 +73,21 @@ GetIntValue(exm, args)（Creator.Method.cs:7480-7497）:
 - 名字解析用 `userDefinedOnly: true`：给内置函数名（如 `"RAND"`）会被当作「不存在」→ 返回默认值（而不是报「类型不符」），可作为特性使用（推定：源码路径即如此）。
 - 「函数不存在」被区分成「有默认值 → 静默返回」与「无默认值 → 报错」两条路，这在脚本里常用于「可选回调」的写法：`GETMETH("OPTIONAL_HOOK", 0, ARG)`。
 - 被调用函数若有引用型参数（`#DIM REF`），传入的也必须是变量——但经过字符串名字层无法表达引用意图（推定：按普通实参处理，引用参数会匹配失败报错）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：未从可定位的注册实现中提取；语义未知。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7489`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7494`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:341`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7468`。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7489`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7494`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:7483`、`Runtime/Script/Statements/Function/Creator.Method.cs:7488-7491`、`Runtime/Script/Statements/Function/Creator.cs:341`、`Runtime/Script/Statements/Function/Creator.Method.cs:7468`、`Runtime/Script/Data/IdentifierDictionary.cs:580`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

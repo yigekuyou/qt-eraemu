@@ -72,3 +72,20 @@ PRINT_IMG "chara.png", "b.png", "m.png", 64px, 64px, 0px
 - ecd 文档只记载了单参数用法（「相当于 HTML_PRINT 的 img 标签」）；多参数（b/m 图片名、高度/宽度/y 偏移、px 单位）是本仓库 EM 私家版扩展，见源码内 `EM_私家版_HTMLパラメータ拡張` 注释区，文档未记载。
 - 与 ecd 文档签名「字符串表达式」一致：第 1 参数支持表达式（如变量拼接的文件名），而非仅字面量。
 - 数值参数顺序注意：`Param` 数组按出现顺序为 [高度, 宽度, y 偏移]，与 `PrintImg(name, nameb, namem, height, width, ypos)` 的形参顺序对应。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:388`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:402`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:388`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:354`、`Runtime/Script/Statements/Instraction.Child.cs:402`、`Runtime/Script/Statements/ArgumentBuilder.cs:251`、`UI/Game/EmueraConsole.Print.cs:481`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

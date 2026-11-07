@@ -57,3 +57,19 @@ count = 0
 - `ecd/Command.md` 无独立小节。「显示所有 `ITEMSALES` 非 0 的 `ITEMNAME`（0～999）」中 999 的上限来自原版 eramaker 的数组大小；本仓库源码用三数组长度最小值动态决定范围，并额外用 `ITEMPRICE.Length` 截断——这是文档与源码的细微差异。
 - 文档（Replace_CSV.md）只描述了价格单位附加（`お金の単位`）与前置/后置（`単位の位置`），输出格式 `[编号] 名字(价格)` 仅见于源码。
 - `zh/Command.md` 未收录；`zh/Replace_CSV.md`、`zh/EraBasic_Structure.md` 有与 ecd 相同的描述。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:186`、`Runtime/Script/Process.ScriptProc.cs:218-247`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1711-1722`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

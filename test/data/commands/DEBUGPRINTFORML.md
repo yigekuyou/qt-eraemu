@@ -50,3 +50,20 @@ DebugNewLine():    非调试模式直接 return，否则 dConsoleLog.Append(Envi
 - 四个 DEBUGPRINT 变体共用一个类，本命令是 `form=true, newline=true` 的组合，即「FORM 格式 + 换行」。
 - 换行写入的是 `Environment.NewLine`（Windows 上为 CRLF），与主控制台换行相互独立。
 - zh 套件把四个变体合并成一句话描述，未单独列小节；名称写作 `DebugPrintFormL`，实际命令名为 `DEBUGPRINTFORML`。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:375`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:541`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:375`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:262`、`Runtime/Script/Statements/Instraction.Child.cs:541`、`UI/Game/EmueraConsole.cs:2056`、`UI/Game/EmueraConsole.cs:2068`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

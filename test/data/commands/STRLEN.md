@@ -20,8 +20,11 @@
 - 副作用：`RESULT:0` = 字节长度。
 
 ```erb
-STRLEN "abc"       ;RESULT:0 = 3
-STRLEN "あいう"    ;RESULT:0 = 6（全角按 2 字节计）
+STRLEN "abc"       ;RESULT:0 = 3 ; ==> int:3
+```
+
+```erb
+STRLEN "あいう"    ;RESULT:0 = 6（全角按 2 字节计） ; ==> int:6
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -51,3 +54,24 @@ LangManager.GetStrlenLang(str):
 - 文档称长度「以 Shift-JIS 的字节数为准」；本仓库实现改为「纯 ASCII 时取字符数，否则按当前语言编码逐字符计字节（该编码表示不了的字符回退 Shift-JIS 字节数）」，在日文环境下与 Shift-JIS 字节数等价，其他语言环境可能不同。已并列记录。
 - ecd 文档另列有 `STRLENS`／`STRLENSU` 两个命令后缀；本仓库中它们不是命令，而是式中函数（`Runtime/Script/Statements/Function/Creator.cs:113-114`，`StrlenMethod`／`StrlenuMethod`，返回值语义相同）。
 - Era-Chinese-Documentation 套件未收录本命令的语义小节。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:261`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:692`。
+- 实现证据：exm.VEvaluator.RESULT = str.Length;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:712`）。
+- 实现证据：exm.VEvaluator.RESULT = LangManager.GetStrlenLang(str);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:714`）。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:261`、`Runtime/Script/Statements/Instraction.Child.cs:692`、`Runtime/Utils/LangManager.cs:44`、`Runtime/Script/Statements/Function/Creator.cs:113-114`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 已抽取 2 个可执行示例，其中 2 个带期望断言。
+- test/data/commands/STRLEN.md 示例 1：`DOC_EXAMPLE_STRLEN_1`，文档期望 `int:3`。
+- test/data/commands/STRLEN.md 示例 2：`DOC_EXAMPLE_STRLEN_2`，文档期望 `int:6`。
+<!-- AUTO:END ex -->

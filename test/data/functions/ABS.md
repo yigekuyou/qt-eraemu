@@ -18,8 +18,11 @@
 - `n`：整数表达式，求其绝对值。
 - 返回值：`n` 的绝对值。
 ```erb
-A = ABS(-5)      ; A = 5
-A = ABS(A)       ; 常用于把变量变为非负值
+A = ABS(-5)      ; A = 5 ; ==> int:5
+```
+
+```erb
+R = ABS(7) ; ==> int:7
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -42,3 +45,23 @@ GetIntValue(exm, args):
 - ecd/Command.md 中的小节描述的是命令形态（结果赋给 `RESULT:0`）；ecd/Expression.md 只在签名列表中给出 `int ABS(int n)`。两者语义一致。
 - 源码对 `long.MinValue` 特判抛错，文档未提及该边界行为。
 - zh 套件（Era-Chinese-Documentation）未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3081`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:77`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3068`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3072`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3081`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:77`、`Runtime/Script/Statements/Function/Creator.Method.cs:3068`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 已抽取 2 个可执行示例，其中 2 个带期望断言。
+- test/data/functions/ABS.md 示例 1：`DOC_EXAMPLE_ABS_1`，文档期望 `int:5`。
+- test/data/functions/ABS.md 示例 2：`DOC_EXAMPLE_ABS_2`，文档期望 `int:7`。
+<!-- AUTO:END ex -->

@@ -75,3 +75,27 @@ GetIntValue(exm, args):
 - 源码第 3 参数（isRelative）与 webp 支持（`Utils.LoadImage`）是本仓库 EE 私家版扩展，文档未收录。
 - 文档说「以相对路径指定 resources 文件夹内的图像文件」：源码默认拼接 `Program.ContentDir`（resources 目录）；但传入绝对路径时按原样使用，文档未明说。
 - 与资源 CSV 声明的区别（不锁定文件句柄）文档有说明，实现上体现为 `bmp.Dispose()` 在 finally 中释放。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5988`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5989`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5992`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6011`）；边界分支 if (bmp == null) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6015`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6018`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6033`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:179`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5975`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5979`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5988`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5989`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5992`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6011`）。
+- 实现证据：边界分支 if (bmp == null) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6015`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6018`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6033`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:179`、`Runtime/Script/Statements/Function/Creator.Method.cs:5975`、`UI/Game/Image/GraphicsImage.cs:96`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

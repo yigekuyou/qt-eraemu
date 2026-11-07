@@ -79,3 +79,19 @@ GetIntValue(exm, arguments):
 - readme「システム関数やシステム組み込み式中関数は0を返す」与源码一致：系统函数不在 `LabelDictionary` 的非事件函数表中，`GetNonEventLabel` 返回 null → 0。
 - readme 未记载第 2 参数（大小写不敏感扫描开关），该参数仅见于本仓库源码，属于实现超前于文档的扩展。
 - 事件函数（`@EVENTxxx` 等）存于事件表而非 `NoneventKeys`，按此实现同样返回 0。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:314`、`Runtime/Script/Statements/Function/Creator.Method.cs:7218`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

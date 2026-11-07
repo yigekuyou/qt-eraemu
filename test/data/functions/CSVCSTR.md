@@ -63,3 +63,24 @@ GetCharacterStrfromCSVData(no, type, isSp, arg2):
 - ecd/Command.md 说「除了 CSVCSTR 的返回值为字符串返回到 RESULTS 中，其他指令返回值为数值返回到 RESULT 中」——这是命令式口吻；本函数实际为式中函数，字符串直接作为表达式的值返回。Expression.md 的函数签名与之语义一致。
 - 与数值型 CSV 系列不同，本函数越界（index 超范围）报错，但「模板存在而该键未登记」时返回空串而非报错；模板完全没有 CSTR 时任意索引都返回空串（源码中先判 `tmpl.CStr != null`）。
 - 本仓库 `GetCharacterTemplate_UseSp` 的 `sp` 参数未实际参与查找（见 CSVNAME.md 备注）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2140`）；边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2143`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2151`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2152`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:22`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2114`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2118`）。
+- 实现证据：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2140`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2143`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2151`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2152`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:22`、`Runtime/Script/Statements/Function/Creator.Method.cs:2114`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1365`、`Runtime/Script/Data/ConstantData.cs:1206`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

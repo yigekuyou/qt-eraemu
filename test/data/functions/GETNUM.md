@@ -76,3 +76,22 @@ TryKeywordToInteger(ret, code, key, index, varname):   # ConstantData.cs:830
 - 源码支持的第 3 参数（ERD 关键字索引）两套文档均未记载，属 EE 扩展。
 - 未定义时文档与源码一致返回 `-1`；源码另将空字符串键也按未定义处理（返回 `-1`），文档未提及。
 - zh 套件未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3749`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3769`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:100`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3725`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3729`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3749`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3769`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:100`、`Runtime/Script/Statements/Function/Creator.Method.cs:3725`、`Runtime/Script/Data/ConstantData.cs:830`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

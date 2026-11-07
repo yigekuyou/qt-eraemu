@@ -51,3 +51,19 @@ $标签A
 - ecd 文档对 TRYJUMPLIST/TRYGOTOLIST 的描述完全相同（都写"跳转到多个标签"），对 TRYGOTOLIST 而言与源码相符；TRYJUMPLIST 一侧的差异已在其文档备注中记录。
 - 源码中存在 `if (jumpto != null) break` 后统一 `JumpTo` 的写法，语义即"第一个存在的候选生效"。
 - zh 文档未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:368`、`Runtime/Script/Process.ScriptProc.cs:859-877`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

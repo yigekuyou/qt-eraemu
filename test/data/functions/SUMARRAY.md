@@ -57,3 +57,26 @@ GetArraySum(p, index1, index2):
 - `ecd/Expression.md` 只给出签名（`int SUMARRAY(var array, int start = 0, int end = ※)`，※ 意为「数组变量长度」），无正文详解；语义按源码确认：区间为半开区间 `[start, end)`。
 - 与 `SUMCARRAY` 共用同一实现类，仅构造参数 `isCharaRange` 不同；`SUMCARRAY` 的 `end` 默认是 `CHARANUM` 且有专门的越界检查，见其文档。
 - 逆向用法：`MINARRAY`/`MAXARRAY` 与本函数同族（本仓库中 MINARRAY 复用 `MaxArrayMethod`），但求和只有 SUMARRAY/SUMCARRAY 两个。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3301`）；边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3305`）；边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3308`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3326`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3327`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:88`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3260`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3265`）。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3275`）。
+- 实现证据：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3301`）。
+- 实现证据：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3305`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3308`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3326`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3327`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:88`、`Runtime/Script/Statements/Function/Creator.Method.cs:3260`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:225`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

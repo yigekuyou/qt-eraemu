@@ -58,3 +58,19 @@ UPCHECK
 - ecd 与 zh 两套文档均未给 UPCHECK 独立小节，本档语义由 `CUPCHECK` 小节、`ERB_File_Format.md`、`Flow.md`、`Variable.md` 的多处描述拼合；源码与这些描述一致（应用增减、打印报告、清零 UP/DOWN）。
 - 文档（zh/Flow.md）说"UP 和 DOWN 的值都被分配为 0"，与源码一致；且源码表明即使 `TARGET` 无效也会清零。
 - 源码细节文档未提及：变化量为 0 或负的元素不打印也不应用（`up[i] <= 0 && down[i] <= 0` 直接跳过）；溢出按 unchecked 处理不报错。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:209`、`Runtime/Script/Process.ScriptProc.cs:248`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1552`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

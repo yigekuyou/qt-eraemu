@@ -48,3 +48,21 @@ GetIntValue(exm, args):
 - 姊妹函数 `GETPALAMLV`（`Runtime/Script/Statements/Variable/VariableEvaluator.cs:70` 附近的 `getPalamLv`）逻辑完全相同，只是比较对象换成 `PALAMLV` 数组。
 - 实现直接读取 `EXPLV` 数组的原始存储，不受变量作用域包装影响；文档要求"请先设置好 EXPLV 的值再使用"。
 - zh 套件（Era-Chinese-Documentation）未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3861`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:102`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3846`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3850`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3861`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:102`、`Runtime/Script/Statements/Function/Creator.Method.cs:3846`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:77`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:70`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

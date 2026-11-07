@@ -36,3 +36,19 @@ ClearText():                                   // UI/Game/EmueraConsole.Print.cs
 - ecd 文档将其归入"未整理项目"，说明该命令的官方说明尚不完整；语义与源码一致（清空输入栏文本）。
 - 它是少数通过 `Runtime/Script/Process.ScriptProc.cs` 的 switch 分发（而非独立指令类）实现的 VOID 命令。
 - zh 文档套件未收录该命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:288`、`Runtime/Script/Process.ScriptProc.cs:753`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

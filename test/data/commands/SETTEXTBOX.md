@@ -45,3 +45,19 @@ MainWindow.ChangeTextBox(str):
 - **文档与源码的形态差异**：EE readme 把 SETTEXTBOX/GETTEXTBOX 描述为命令，本仓库（EM 合并版）把它实现为式中函数（methodList），需写成 `SETTEXTBOX("文字")` 的函数调用形式；EM+EE 发行版 exe 中两者兼有（关键字帮助按命令对待）。语义一致。
 - 源码恒返回 1，没有失败分支；参数个数/类型不符会在解析期报错。
 - 同类命令 `GETTEXTBOX`（读取输入框内容）也在 `Runtime/Script/Statements/Function/Creator.cs:328` 注册为式中函数。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：名录无此条目。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:328`、`Runtime/Script/Statements/Function/Creator.Method.cs:7331`、`UI/Framework/Forms/MainWindow.cs:215`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

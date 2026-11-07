@@ -147,3 +147,24 @@
 - 引用型函数（`REF` 的第一参数为函数）这条支路在本版**双重不可用**：一是 `REF` 执行即抛；二是它依赖的 `UserDefinedRefMethod` 只能由 ERH 顶层的 `#FUNCTION`/`#FUNCTIONS` 声明注册（`Runtime/Script/Loader/ErhLoader.cs:115~117` → `analyzeSharpFunction`，`Runtime/Script/Loader/ErhLoader.cs:385~391`），而该函数体内第一行就是 `throw new NotImplCodeEE();`，历史注册代码 `idDic.AddRefMethod(...)` 已被注释掉；`IdentifierDictionary.AddRefMethod`（`Runtime/Script/Data/IdentifierDictionary.cs:454`）在全仓没有任何调用点，`refmethodDic` 永远是空表。
 - 与 `REFBYNAME` 的关系：两者是**同一个类** `REF_Instruction` 的两个实例，差异仅在参数构造器（`SP_REF` 要求第 2 参数是标识符；`SP_REFBYNAME` 要求第 2 参数是字符串表达式）和死代码里 `str != null` 的取名字路径。执行体完全相同（同样第一天就抛）。详见 `commands/REFBYNAME.md`。
 - 本命令是标准枚举成员（`Runtime/Script/Statements/BuiltInFunctionCode.cs:274`、`Runtime/Script/Statements/FunctionIdentifier.cs:384` 都有正式登记），而非 EM/EE 私有扩展。但导出脚本按 `INTERNAL = {SET, REF, REFBYNAME}` 把它排除在 `emuera_standard_cmds.txt` 之外——它们是解析器内部使用的值，ERB 里不能作为独立语句书写（见「语义」一节）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:384`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2032`。
+- 实现证据：exm.VEvaluator.RESULT = 0;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2079`）。
+- 实现证据：exm.VEvaluator.RESULT = 1;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2084`）。
+- 实现证据：exm.VEvaluator.RESULT = 0;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2102`）。
+- 实现证据：exm.VEvaluator.RESULT = 1;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2107`）。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:274`、`Runtime/Script/Statements/FunctionIdentifier.cs:384`、`Runtime/Script/Statements/Instraction.Child.cs:2048`、`Runtime/Utils/EvilMask/Lang.cs:1053`、`Runtime/Script/Statements/Variable/VariableToken.cs:422`、`Runtime/Script/Statements/Instraction.Child.cs:2032`、`Runtime/Script/Statements/ArgumentBuilder.cs:2198`、`Runtime/Script/Statements/Argument.cs:545`、`Runtime/Script/Statements/Instraction.Child.cs:1470`、`Runtime/Script/Statements/Expression/ExpressionParser.cs:127`、`Runtime/Script/Parser/LexicalAnalyzer.cs:927`、`Emuera/Properties/AssemblyInfo.cs:34`、`Runtime/Utils/EvilMask/Lang.cs:663`、`Runtime/Utils/EvilMask/Lang.cs:675`、`Runtime/Script/Data/IdentifierDictionary.cs:454`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

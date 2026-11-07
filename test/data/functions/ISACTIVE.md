@@ -41,3 +41,20 @@ Console.IsActive:
 
 - ecd/Command.md 仅一句话描述，未说明判定细节；"窗口存在且 `Form.ActiveForm` 非空才算活动"是源码补充信息。
 - zh 套件未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:168`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6862`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6866`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:168`、`Runtime/Script/Statements/Function/Creator.Method.cs:6862`、`UI/Game/EmueraConsole.cs:297`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

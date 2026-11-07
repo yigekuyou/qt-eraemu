@@ -42,3 +42,18 @@ EE 发行版的预期行为：按 readme 条目描述为「取得执行时文本
 
 - 判定为文档笔误的证据链：EE changelog v21 只记载 GETTEXTBOX/SETTEXTBOX；readme 中 GETTEXTSIZE 条目的描述文字与 GETTEXTBOX 语义一字不差；EM+EE 在线文档无 GETTEXTSIZE 命令页。
 - 本仓库 C# 源码中 `grep GETTEXTSIZE`（排除 GGETTEXTSIZE）无任何命中。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

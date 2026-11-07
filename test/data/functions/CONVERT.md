@@ -48,3 +48,21 @@ GetStrValue(exm, args):
 
 - ecd 文档只给了签名 `str CONVERT(int value, ※)`，没有语义说明段落；`※` 表示第 2 参数取值受限，具体约束来自源码与 `ecd/Error_Index.md:429`（错误消息条目，出处标注为本文件所在源码）。
 - 负数在 2/8/16 进制下输出 64 位补码形式（如 `CONVERT(-1, 16)` 得到 64 个 `f`），文档未提及，来自 .NET 行为。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4749`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:130`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4736`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4740`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4749`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:130`、`Runtime/Script/Statements/Function/Creator.Method.cs:4736`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

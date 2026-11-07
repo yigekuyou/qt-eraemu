@@ -74,3 +74,21 @@ MapDataOperationMethod（op = Remove）:
 - 语义据源码；EM readme 的「删除并返回 1、map 不存在返回 -1」与源码一致。readme 未说明「键不存在时也返回 1」，此为源码细节（`Dictionary.Remove` 的 `bool` 结果未被使用），如实记录。
 - 键的比较是 `Dictionary` 默认的区分大小写比较（`Ordinal`），不受 `Config.IgnoreCase` 影响。
 - 与 `MAP_CLEAR`（清掉全部键值但保留 map）、`MAP_RELEASE`（连 map 一起删）的分工不同；三者都返回非 `-1` 的「成功」值，其中 `MAP_RELEASE` 恒返回 `1`。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (!dict.ContainsKey(map)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1830`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:274`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1806`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1811`）。
+- 实现证据：边界分支 if (!dict.ContainsKey(map)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1830`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:274`、`Runtime/Script/Statements/Function/Creator.Method.cs:1806`、`Runtime/Script/Statements/Variable/VariableData.cs:20`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

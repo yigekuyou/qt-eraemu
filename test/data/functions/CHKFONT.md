@@ -50,3 +50,20 @@ SETFONT
 - ecd 文档为旧版描述，未提及 EE 的「字体文件支持」（EE_フォントファイル対応）：除系统安装字体外，还会检查 Emuera 私有字体集合（`GlobalStatic.Pfc`，程序启动时/运行中通过字体文件加载的字体）。
 - `CanRestructure = true`（源码注释：起動中に変わることもそうそうないはず……），即编译期可能把结果作为定值缓存；若运行中动态加载字体，理论上可能取到旧值，但一般无影响。
 - 名称比较是精确字符串比较（区分大小写等，按 .NET 字符串 `==`），字体名需与系统内名称完全一致。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:38`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2399`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2403`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:38`、`Runtime/Script/Statements/Function/Creator.Method.cs:2399`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

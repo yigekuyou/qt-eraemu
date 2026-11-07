@@ -41,3 +41,20 @@ DoInstruction:
 - 源码把超过 32767 的值静默截断为 32767（不报错），与文档「参数为 0 以上的整数」的描述不冲突，但文档未提及该上限。
 - 注意 `duration = 0` 不会被截断或特殊处理，直接传给控制台，由控制台/底层把 0 解释为「使用默认行为」。
 - 与 `TOOLTIP_SETDELAY` 不同，本指令有显式的 `short.MaxValue` 截断。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:394`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2158`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:394`、`Runtime/Script/Statements/Instraction.Child.cs:2158`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

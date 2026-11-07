@@ -48,3 +48,20 @@ EmueraConsole.ClearBackgroundImage()（EmueraConsole.cs:693~697）:
 - 与 ecd 记载的 `CBGCLEAR` 名近而实异：`CBGCLEAR` 属于 `CBG*`（ClientBackground）体系，本仓库 C# 侧没有命令实现（只在 `Runtime/Script/Statements/Function/Creator.cs:197` 注册了 `CBGCLEAR` 式中函数名），二者操作的对象不同，不能互相替代。
 - 无参数：`VOID_ArgumentBuilder`（`Runtime/Script/Statements/ArgumentBuilder.cs:602` 起）在行尾后仍读到内容时给的是**警告**「不要参数」，不会让命令失败。
 - 该命令不清除 `SETBGCOLOR` 设定的背景色，也不清除用 `PRINT_IMG` 等打印到行里的图片；它只清空 `EmueraConsole.backgroundList`。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:278`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1604`。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:178`、`Runtime/Script/Statements/FunctionIdentifier.cs:278`、`Runtime/Script/Statements/Instraction.Child.cs:1604`、`UI/Game/EmueraConsole.cs:693`、`Runtime/Script/Statements/Function/Creator.cs:197`、`Runtime/Script/Statements/ArgumentBuilder.cs:602`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

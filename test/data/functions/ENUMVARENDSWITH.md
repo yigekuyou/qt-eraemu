@@ -62,3 +62,20 @@ GetIntValue(exm, args)（Creator.Method.cs:177-221）:
 
 - 与 `ENUMVARBEGINSWITH` 只差比较方向；「枚举某前缀的变量后逐个 `GETVAR`/`VARSETEX` 批量处理」是这类函数的典型用法（`VARSETEX` 见 `Emuera.EM_readme.txt:91`）。
 - 结果顺序不保证（`strs.Sort()` 被注释），若需要确定性顺序请自行排序。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:230`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:151`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:169`）。
+- 文档源码引用：`Runtime/Script/Data/IdentifierDictionary.cs:33`、`Runtime/Script/Loader/ErhLoader.cs:290`、`Runtime/Script/Statements/Function/Creator.Method.cs:204`、`Runtime/Script/Statements/Function/Creator.cs:230`、`Runtime/Script/Statements/Function/Creator.Method.cs:151`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

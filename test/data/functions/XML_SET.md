@@ -105,3 +105,23 @@ XmlSetMethod:
 - 多节点 + `setall = 0` 时返回匹配数但一个都不改，容易误以为失败；单节点时不受 `setall` 影响。
 - XPath 无匹配时返回 `0`，且**不写回变量**（`if (nodes.Count > 0)` 包住了回写）。
 - 与 `XML_ADDNODE`/`XML_REPLACE` 不同，本函数没有「插入失败返回 0」的分支，只有 `-1`（文档不存在）与匹配数两种返回。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 else return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:829`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:841`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:853`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:250`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:791`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:795`）。
+- 实现证据：边界分支 else return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:829`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:841`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:853`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:250`、`Runtime/Script/Statements/Function/Creator.Method.cs:791`、`Runtime/Script/Statements/Variable/VariableData.cs:19`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

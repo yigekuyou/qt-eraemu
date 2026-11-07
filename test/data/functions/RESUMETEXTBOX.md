@@ -65,3 +65,20 @@ MainWindow.ResetTextBoxPos()（MainWindow.cs:188）:
 - 与 `MOVETEXTBOX` 相同，位置变更走的是「登记 → 择机应用」两步（`TextBoxState.WatingToChange` / `ScrollBack` / `Changed`），`ResetTextBoxPos` 之后滚动条相关判定会认为「无变更」，从而不会再把待应用的 `nextTextBoxInfo` 提交上去。
 - 参数个数/类型不符（例如写成 `RESUMETEXTBOX` 或给它字符串）会在解析期报错，即使实现不使用它们。
 - 函数形态而非命令形态：注册在 `methodList`，须写成 `RESUMETEXTBOX(0, 0, 0)`。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:309`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1969`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1973`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1969`、`UI/Framework/Forms/MainWindow.cs:188`、`Runtime/Script/Statements/Function/Creator.cs:309`、`Runtime/Script/Statements/Function/Creator.Method.cs:1981-1985`、`UI/Framework/Forms/MainWindow.cs:93-95`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

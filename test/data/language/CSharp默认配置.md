@@ -123,3 +123,9 @@
 ## 命令行差异
 
 C# 参考实现的 `Program.cs` 使用 `-Debug` 及其别名。Qt/C++ Linux 移植统一采用 `--debug`，详见 [`test/change/language/命令行选项.md`](../../change/language/命令行选项.md)。
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -59,3 +59,20 @@ XmlToStrMethod:
 - 序列化会规范化格式：`<!DOCTYPE>`/XML 声明不会保留（`OuterXml` 不含声明）、属性值引号可能与原文不同、命名空间前缀按文档内部表示输出。原文与返回值不完全等价的情况属 .NET 序列化行为（据 .NET 语义推得，标注为推定，源码本身只做了一次 `OuterXml`）。
 - 与 `MAP_TOXML` 无关：本函数只读 XML 文档表；map 的 XML 化用 `MAP_TOXML`。
 - 参数个数固定为 1。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:253`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:875`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:879`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:253`、`Runtime/Script/Statements/Function/Creator.Method.cs:875`、`Runtime/Script/Statements/Variable/VariableData.cs:19`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

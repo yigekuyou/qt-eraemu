@@ -46,3 +46,20 @@ DebugClear():
 - 与 DEBUGPRINT 系不同，`DebugClear()` 本身没有再判 `Program.DebugMode`：非调试模式下本指令根本不会执行到 `DoInstruction`（解析期即被短路成空指令、执行期跳过），效果等同「什么都不做」。
 - ecd `Command.md` 的「DEBUG系」小节未收录本命令，需到 `ecd/Debug_Mode.md` 才能查到语义；zh 套件在 `Debug_Mode.md` 有对应描述，两者一致。
 - 文档称调试窗口可用 `Ctrl+R` 从主控制台刷新，`DEBUGCLEAR` 则清空全部字符——与源码仅操作 `dConsoleLog` 一致（不影响主控制台）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:376`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:566`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:376`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:263`、`Runtime/Script/Statements/Instraction.Child.cs:566`、`UI/Game/EmueraConsole.cs:2063`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

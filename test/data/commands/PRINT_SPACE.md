@@ -48,3 +48,20 @@ PRINT ぴよ
 - 源码中被注释掉的旧实现只接受单个整数参数（`INT_EXPRESSION`）；现行 EM 扩展实现使用与 PRINT_RECT 相同的 `SP_PRINT_SHAPE_ArgumentBuilder`，理论上 1 或 4 个参数都能通过解析（个数校验允许 1 或 4），但语义上只有第 1 个（宽度）有效。
 - 文档未提及 `px` 后缀；源码支持按像素指定，为 EM 私家版扩展，与文档存在差异。
 - `zh/Command.md` 未收录。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:390`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:474`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:390`、`Runtime/Script/Statements/Instraction.Child.cs:474-505`、`Runtime/Script/Statements/ArgumentBuilder.cs:239`、`UI/Game/EmueraConsole.Print.cs:490-495`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

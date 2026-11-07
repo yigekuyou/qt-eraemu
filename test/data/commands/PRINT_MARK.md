@@ -49,3 +49,19 @@ s = GetCharacterDataString(target, PRINT_MARK):
 - `ecd/Command.md` 中没有本命令的独立 `###` 小节，只能从 `ERB_File_Format.md` 的训练数据命令列表得到「显示角色的刻印、需指定角色编号」的语义；输出格式（`名LV值`、跳过 0 值、与 PRINT_ABL/PRINT_EXP 共用实现）以源码为准。
 - `zh/Command.md` 未收录；`zh/ERB_File_Format.md:1187` 仅有一句「`PRINT_MARK`：显示角色的刻印」。
 - 与 PRINT_ABL 的差异：ABL 输出 `名LV值 `，MARK 同样是 `名LV值 `（都带空格分隔）；TALENT 输出 `[名]`、EXP 输出 `名值 `，由同一函数按 FunctionCode 分支。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:182`、`Runtime/Script/Process.ScriptProc.cs:177-188`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:906-990`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

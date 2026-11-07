@@ -41,3 +41,20 @@ DoInstruction(exm, func, state):
 - 文档说参数「0～100 を指定できます」，但源码不做任何范围检查/钳制，直接透传给 WMP 的 `settings.volume`；越界值的行为取决于 WMP。
 - ecd 主文档完全没有收录声音系命令（PLAYSOUND/PLAYBGM/STOPBGM/STOPSOUND/SETSOUNDVOLUME/SETBGMVOLUME/EXISTSOUND），语义只能以 EE readme 为准。
 - 音量修改对「正在播放及之后播放」的 BGM 都生效（播放器对象是全局单例）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:413`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2818`。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:366`、`Runtime/Script/Statements/FunctionIdentifier.cs:413`、`Runtime/Script/Statements/Instraction.Child.cs:2818`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

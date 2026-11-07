@@ -44,3 +44,20 @@ DoInstruction(exm, func, state):
 - 与同系的 `FONTBOLD`/`FONTITALIC` 一样带非 Windows 平台短路判断；`FONTSTYLE` 没有该判断。
 - `FONTSTYLE 0` 与本命令效果相同（ecd 文档明示）。
 - 其余无特别差异。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:282`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1648`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:282`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:182`、`Runtime/Script/Statements/Instraction.Child.cs:1648`、`UI/Game/EmueraConsole.Print.cs:91`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

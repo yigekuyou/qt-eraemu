@@ -53,3 +53,19 @@ Console.PrintButtonC(str, p, isRight):
 - ecd 文档把三个变体合并在一个小节记载；「`LC` 为左对齐」由源码确认：`isRight` 仅在 `PRINTBUTTONC` 时为真，`PRINTBUTTONLC` 走 `CreateTypeCString` 的左对齐分支。
 - 与 `PRINTBUTTON` 的差异仅在对齐处理，按钮输入值机制完全相同。
 - zh 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:175`、`Runtime/Script/Process.ScriptProc.cs:128`、`UI/Game/EmueraConsole.Print.cs:614`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

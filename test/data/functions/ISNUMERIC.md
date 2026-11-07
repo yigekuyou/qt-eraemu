@@ -59,3 +59,25 @@ GetIntValue(exm, args):
 - ecd/Command.md 的描述（"能否用 TOINT 取出值"）与源码基本一致，但未提及源码还接受十六进制/二进制/指数等形式；这些形式 `TOINT` 能否同样解析需以 `TOINT` 实现为准，文档与源码在"接受形式"的范围上存在差异，两边都记录于此。
 - 小数形式（如 `"1.5"`）源码判为可解析（返回 1）；而 ecd 文档称 `TOINT` 只有半角数字组成的字符串才能数值化，两者对"能解析"的定义并不完全对齐。
 - zh 套件未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4768`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4771`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4773`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4784`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4789`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:131`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4754`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4758`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4768`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4771`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4773`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4784`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4789`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:131`、`Runtime/Script/Statements/Function/Creator.Method.cs:4754`、`Runtime/Script/Parser/LexicalAnalyzer.cs:275`、`Runtime/Script/Parser/LexicalAnalyzer.cs:138-326`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

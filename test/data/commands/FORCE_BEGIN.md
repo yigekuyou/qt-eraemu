@@ -65,3 +65,20 @@ SetBegin(type, force):
 - ecd 与 zh 两套文档均未收录；语义以 EmueraEE_readme.txt 为准，实现以本仓库 C# 源码为准，两者一致（readme 的「BEGINの制約を受けずに強制的にBEGINを実行する」对应 `Runtime/Script/Process.State.cs` 中 `if (force == true) break;` 跳过 `__CAN_BEGIN__` 检查）。
 - 与普通 `BEGIN_Instruction`（`Runtime/Script/Statements/Instraction.Child.cs:3037`）逐行相同，唯一差异是 `SetBegin(keyword, true)`；本仓库普通 `BEGIN` 也已改为调用带 force 参数的重载（传 `false`），行为与原版一致。
 - CHANGELOG 将其归类为「関数追加」，实际是指令（instruction）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:420`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3056`。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:373`、`Runtime/Script/Statements/FunctionIdentifier.cs:420`、`Runtime/Script/Statements/Instraction.Child.cs:3056`、`Runtime/Script/Process.State.cs:181`、`Runtime/Script/Statements/Instraction.Child.cs:3037`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

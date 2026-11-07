@@ -38,3 +38,19 @@ class GetTextBoxMethod : FunctionMethod
 - EE v21 加入。EE 日文 readme 第 160 行将本命令误标为 `GETTEXTSIZE`（描述文字「実行時点でテキストボックスに入力されている内容を取得する」实为本命令语义）；同文件 changelog v21 与 EM+EE 在线文档均作 `GETTEXTBOX`，应以 GETTEXTBOX 为准。
 - 与本命令同页的 `SETTEXTBOX`（替换输入框内容）在本仓库亦有实现（`ChangeTextBoxMethod`，同 region）。
 - 在线文档注明「命令/行内函数两种写法均有效」，本仓库仅实现式中函数形式。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：名录无此条目。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:327`、`Runtime/Script/Statements/Function/Creator.Method.cs:7318`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

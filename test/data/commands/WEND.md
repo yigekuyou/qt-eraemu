@@ -54,3 +54,20 @@ WEND
 - 文档说"读到 WEND 后会像通常一样回到 WHILE"；源码实现是 WEND 直接重新求值 WHILE 的条件表达式，为真时跳到 WHILE 行的下一行（循环体），为假时顺序继续——语义等价，但并非真的重新执行 WHILE 指令。
 - `WHILE`/`WEND` 均带 `FLOW_CONTROL | PARTIAL` 标志；`BREAK`/`CONTINUE`（`Runtime/Script/Loader/ErbLoader.cs:1091-1111`）会把最近的 `REPEAT`/`FOR`/`WHILE`/`DO` 作为配对目标。
 - ecd 文档还警告：条件恒真时成为无限循环，循环过长时 Emuera 会发出警告（对应运行期的 `checkInfiniteLoop` 机制）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:251`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3549`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:251`、`Runtime/Script/Statements/FunctionIdentifier.cs:465`、`Runtime/Script/Loader/ErbLoader.cs:1227-1241`、`Runtime/Script/Statements/Instraction.Child.cs:3549`、`Runtime/Script/Loader/ErbLoader.cs:1091-1111`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

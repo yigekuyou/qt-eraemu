@@ -63,3 +63,20 @@ PRINTL 函数不存在，或跳转返回后到达这里
 - 文档将 TRYJUMP 描述为"与 JUMP 相同但失败不出错"；实现上它与 CALL/JUMP 共用 `CALL_Instruction`，仅以 `(isJump, isTry)` 两个标志区分，语义一致。
 - `JumpToEndCatch` 字段只由解析器写到 TRYC 系块的块首行与 `CATCH` 行上（`Runtime/Script/Loader/ErbLoader.cs:1256`、`:1267`）。普通 `TRYJUMP` 不带 IS_TRYC 标志、也不是 TRYC 系块首行，所以该字段恒为 null，失败时总是直接返回、继续下一行；失败跳入 `CATCH` 只有 `TRYCJUMP` 等 TRYC 系指令才有（此时 `JumpToEndCatch` = 配对的 `CATCH` 行）。
 - zh 文档未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:341`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3623`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:341`、`Runtime/Script/Statements/Instraction.Child.cs:3623`、`Runtime/Script/Loader/ErbLoader.cs:1256`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

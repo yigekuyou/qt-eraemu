@@ -66,3 +66,22 @@ VariableEvaluator.GetDatFiles(charadat = true, pattern):
 - 姊妹函数 `FIND_VARDATA` 的注册行 `Runtime/Script/Statements/Function/Creator.cs:61` 被注释（`//methodList["FIND_VARDATA"] = new FindFilesMethod(EraSaveFileType.Var);`），在本仓库中未注册、不可调用；source_index.md 将其标注为 register，与实际不符，特此记录。
 - 原版 Emuera（1.8xx）中 FIND_CHARADATA/FIND_VARDATA 是先把文件名列表放入 RESULTS 再由脚本统计；本实现直接返回个数并填充 RESULTS，两者兼容。
 - 注意与 `CHKCHARADATA`（检查指定存档文件状态）区分：本函数是枚举，不是状态检查。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2508`）；边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2511`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:61`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2488`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2492`）。
+- 实现证据：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2508`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2511`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:61`、`Runtime/Script/Statements/Function/Creator.Method.cs:2488`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1800`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

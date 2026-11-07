@@ -46,3 +46,20 @@ ENDCATCH
 - `ENDCATCH` 本身注册为 `ENDIF_Instruction`（`Runtime/Script/Statements/FunctionIdentifier.cs:365`，与 `ENDIF`、`ENDSELECT`、`DO`、`ENDFUNC` 同类），运行时是空操作，仅作解析配对锚点。
 - `CATCH` 只能配 `TRYC` 系指令；配普通 `CALL`/`JUMP` 等会在解析期报错。
 - ecd 文档与源码一致；zh 文档套件未收录该命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:364`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3413`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:364`、`Runtime/Script/Statements/FunctionIdentifier.cs:472`、`Runtime/Script/Statements/Instraction.Child.cs:3413`、`Runtime/Script/Loader/ErbLoader.cs:1242-1269`、`Runtime/Script/Statements/FunctionIdentifier.cs:365`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

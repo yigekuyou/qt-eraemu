@@ -55,3 +55,20 @@ DoInstruction(exm, func, state):
 - 与 `CALLF` 的差异仅两点：函数不存在不报错；以及「调用目标必须是式中函数」的解析失败被容忍。返回值同样被丢弃。
 - ecd 文档没有 TRYCALLF/TRYCALLFORMF 的独立小节（它是 EM/EE 追加命令，不在原版 Emuera 文档内）；语义以 EE readme 为准，与源码一致。
 - readme 提到「TRYC～CATCH式に使う場合はEXISTFUNCTIONと併用してください」：源码中 `TRYCALLF_Instruction` 没有设置 TRYC 的 `FunctionoNotFoundName` 跳转目标，所以 `TRYCCALLF` 形态不存在/无效，需手动用 `EXISTFUNCTION` 分支。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:414`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1284`。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:367`、`Runtime/Script/Statements/FunctionIdentifier.cs:414`、`Runtime/Script/Statements/Instraction.Child.cs:1284-1339`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

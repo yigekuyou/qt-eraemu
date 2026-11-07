@@ -62,3 +62,21 @@ GetIntValue(exm, args):
 - ecd 文档只有 Expression.md 签名一览中的一行，没有详解小节与示例；以上语义完全由源码得出（整数/字符串双分支、相等计数）。
 - 源码中 `MATCH`/`CMATCH`（MatchMethod）是「统计数组元素中等于值的个数」的相关函数，GROUPMATCH 则是对「逐个列出的参数」计数，注意区分。
 - 参数为可变个数；实现要求后续参数与 key 类型一致（VariadicSameAsFirst），类型不一致属于解析期错误。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3465`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:92`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3440`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3444`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3465`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:92`、`Runtime/Script/Statements/Function/Creator.Method.cs:3440`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

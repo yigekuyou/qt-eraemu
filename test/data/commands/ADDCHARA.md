@@ -48,3 +48,20 @@ AddCharacter(charaTmplNo):
 - 同一个指令类通过构造参数复用：`ADDSPCHARA = ADDCHARA_Instruction(true, false)`、`DELCHARA = ADDCHARA_Instruction(false, true)`（见 source_index 中 DELCHARA 条目）。`ADDVOIDCHARA`（`ADDVOIDCHARA_Instruction`）、`SWAPCHARA`／`COPYCHARA`（`SWAPCHARA_Instruction`／`COPYCHARA_Instruction`）、`ADDCOPYCHARA`（`ADDCOPYCHARA_Instruction`）等**不共用**本类，各自是独立指令类。
 - 文档说「若 CSV 不存在会报错」与源码一致（`AddCharacter` 抛出 `AddedUndefinedChara`）；注意与 `ADDDEFCHARA` 不同，后者对未定义编号回退为空角色。
 - zh 套件无本命令专节，仅 `Difference.md` 提及 Eramaker 时代编号越界也能注册等兼容性历史。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:211`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1400`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:211`、`Runtime/Script/Statements/Instraction.Child.cs:1400`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1043`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

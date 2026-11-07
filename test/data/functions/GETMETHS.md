@@ -74,3 +74,22 @@ GetStrValue(exm, args)（Creator.Method.cs:7510-7527）:
 - readme 与中文文档均无记载；与 `GETMETH` 同区（daughter-patch），二者是同一实现思路的类型双胞胎。
 - 「默认值只在函数不存在时生效」；函数存在但签名不匹配（实参个数/类型错）会直接报错，**不会**退回默认值（源码分支结构使然）。
 - 被调用函数的返回值也会做类型匹配：`#FUNCTIONS` 用本函数、`#FUNCTION` 用 `GETMETH`，写反会报 `IsNotStr`/`IsNotInt`。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7519`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7524`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:342`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7499`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7503`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7519`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7524`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:7513`、`Runtime/Script/Statements/Function/Creator.cs:342`、`Runtime/Script/Statements/Function/Creator.Method.cs:7499`、`Runtime/Script/Data/IdentifierDictionary.cs:580`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

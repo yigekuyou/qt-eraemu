@@ -40,3 +40,22 @@ STR '= TOFULL("漢字!")      ; "漢字"无变化，"!" → "！"
 - 与 `TOUPPER`/`TOLOWER`/`TOHALF` 共用 `StrChangeStyleMethod` 类，仅 `StrFormType` 枚举不同（Upper=0, Lower=1, Half=2, Full=3）。
 - 文档说「没有对应全角字符的全角字符保持原样」——按文档上下文应为"没有对应全角字符的字符保持原样"，是文档措辞的小瑕疵；`StrConv` 的实际行为与之相符（无法宽字符化的字符原样保留）。
 - 转换结果依赖 `Config.Language` 区域设置，不同语言环境下个别字符的转换可能不同（文档未提及此点）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:125`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4547`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4552`）。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4559`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:125`、`Runtime/Script/Statements/Function/Creator.Method.cs:4547`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 已抽取 1 个可执行示例，其中 0 个带期望断言。
+- test/data/functions/TOFULL.md 示例 1：`DOC_EXAMPLE_TOFULL_1`，仅执行，不校验结果。
+<!-- AUTO:END ex -->

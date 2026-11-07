@@ -70,3 +70,21 @@ MapDataOperationMethod（op = Set）:
 - 值以字符串存储，无类型信息；要当数字用需自己 `TOI`/`TOINT`（或用 `MAP_GET` 取出后转换）。
 - 想「只在键不存在时写入」需要自己用 `MAP_HAS` 判断（没有 `MAP_SETDEFAULT` 之类）。
 - 写入不受 `VarExt*.csv` 声明影响（声明只管存档时是否保存，不影响内存中的可写性）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (!dict.ContainsKey(map)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1830`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:273`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1806`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1811`）。
+- 实现证据：边界分支 if (!dict.ContainsKey(map)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1830`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:273`、`Runtime/Script/Statements/Function/Creator.Method.cs:1806`、`Runtime/Script/Statements/Variable/VariableData.cs:20`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

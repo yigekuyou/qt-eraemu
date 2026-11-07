@@ -60,3 +60,21 @@ case ONEINPUT:
 - 「可跳过标志」是本仓库（EE）扩展：消息跳过（MesSkip）进行中且设置了该参数时，不等待输入而直接把默认值代入 `RESULT`（或 `RESULT:1`）。
 - 单字符输入的最终解释（按键过滤、粘贴截取等）在控制台的输入处理（`EmueraConsole.doInputToEmueraProgram`，`InputRequest.OneInput = true`）中完成。
 - zh 套件未收录本命令（仅 `Config_File.md` 提及 ONEINPUT 系命令的鼠标多字符输入配置项）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:203`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:918`。
+- 实现证据：GlobalStatic.VEvaluator.RESULT = arg.Def.GetIntValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:973`）。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:203`、`Runtime/Script/Statements/Instraction.Child.cs:918`、`Runtime/Script/Statements/ArgumentBuilder.cs:2273`、`Runtime/Script/Statements/Instraction.Child.cs:928-949`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

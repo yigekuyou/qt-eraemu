@@ -68,3 +68,20 @@ GetIntValue(exm, args)（Creator.Method.cs:177-221）:
 - 三个 VAR 版（`ENUMVARBEGINSWITH` / `ENUMVARENDSWITH` / `ENUMVARWITH`）只差比较方式；实测时注意结果里会包含**系统变量**（例如子串 `"RESULT"` 会命中 `RESULT` 和 `RESULTS`）。
 - 典型组合拳：`ENUMVARWITH` 找到一族变量名 → `GETVAR`/`GETVARS` 逐个读、`SETVAR`/`VARSETEX` 批量写（后两者的名字参数同样是字符串，见 `Emuera.EM_readme.txt:79-104`）。
 - 返回值受目标容量限制（`RESULTS` 默认 100），命中很多时建议显式传大数组。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:231`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:151`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:169`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:207`、`Runtime/Script/Data/IdentifierDictionary.cs:33`、`Runtime/Script/Statements/Variable/VariableData.cs:149-208`、`Runtime/Script/Data/IdentifierDictionary.cs:431-433`、`Runtime/Script/Loader/ErhLoader.cs:290`、`Runtime/Script/Statements/Function/Creator.cs:231`、`Runtime/Script/Statements/Function/Creator.Method.cs:151`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

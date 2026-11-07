@@ -89,3 +89,27 @@ XmlReplaceMethod（byname = true 的构造）:
 - 文档名区分大小写（`Dictionary` 默认 `Ordinal` 比较）。
 - 根节点不能替换（返回 `0`）；多匹配 + `全部替换 = 0` 时返回匹配数但一个都不换。
 - 替换内容必须是单根元素 XML（取 `DocumentElement`）；属性与内容会被复制，格式由 .NET 规范化（标注为推定）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1172`）；边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1174`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1187`）；边界分支 if (!dict.ContainsKey(idx)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1197`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1215`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1226`）；边界分支 else if (!Replace(nodes[0], child)) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1246`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:259`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1146`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1150`）。
+- 实现证据：边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1172`）。
+- 实现证据：边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1174`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1187`）。
+- 实现证据：边界分支 if (!dict.ContainsKey(idx)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1197`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1215`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1226`）。
+- 实现证据：边界分支 else if (!Replace(nodes[0], child)) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1246`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1146`、`Runtime/Script/Statements/Function/Creator.cs:259`、`Runtime/Script/Statements/Variable/VariableData.cs:19`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

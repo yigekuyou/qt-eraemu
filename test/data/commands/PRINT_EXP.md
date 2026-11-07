@@ -49,3 +49,19 @@ PRINT_EXP 0
 
 - ecd 命令详解（Command.md）未收录独立小节；zh 文档仅在 ERB_File_Format.md 中说明「显示角色的经验，需指定角色编号」。
 - 文档未写明、由源码确认的细节：值为 0 的经验不显示；数值直接跟在名称后，中间没有分隔符（也不带 LV）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:183`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:64`、`Runtime/Script/Process.ScriptProc.cs:176-186`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:906`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

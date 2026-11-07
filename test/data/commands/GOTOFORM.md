@@ -54,3 +54,20 @@ jumpto ← state.CurrentCalled.CallLabel(当前进程, label)
 - ecd 文档签名仅 `GOTOFORM <FORM格式文本>`，未提及参数；源码中 GOTO_Instruction 采用 `SP_CALLFORM` 参数构建器，技术上 FORM 串之外还可携带子名/实参语法（`SpCallArgment.SubNames/RowArgs`），但 DoInstruction 只使用 `FuncnameTerm`，多余部分被忽略；`TRYGOTOLIST` 的 FUNC 校验甚至禁止它们。本文按文档只列标签名一种用法。
 - 跳转目标限于当前函数：由 `CallLabel` 的查找范围保证，与 ecd 文档"与 GOTO 相同"一致。
 - 其余无冲突。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:358`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3746`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:358`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:148`、`Runtime/Script/Statements/Instraction.Child.cs:3746`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

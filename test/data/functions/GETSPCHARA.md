@@ -58,3 +58,22 @@ GetChara_UseSp(charaNo, getSp):               # VariableEvaluator.cs:1336
 - 兼容性选项名见 `ecd/Compatibility.md`：「SPキャラを使用する」，及表格「使用了 SP 角色」（Compatibility.md:214）、「存档|SP 角色」（:191）。
 - 对比同文件上方 `GetcharaMethod`（`Runtime/Script/Statements/Function/Creator.Method.cs` 约 :2033 起）：GETCHARA 调 `GetChara_UseSp(integer, false)`（或关闭兼容时按普通查找），GETSPCHARA 调 `GetChara_UseSp(integer, true)`。
 - zh 套件未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2057`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2058`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:17`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2046`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2050`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2057`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2058`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:17`、`Runtime/Script/Statements/Function/Creator.Method.cs:2046`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1336`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

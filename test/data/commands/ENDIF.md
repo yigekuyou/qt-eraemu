@@ -55,3 +55,20 @@ PRINTL 无论哪个分支都会执行到这里
 - `ENDIF` 与 `ENDSELECT`（`Runtime/Script/Statements/FunctionIdentifier.cs:244`）、`DO`（`:252`）、`ENDCATCH`（`:365`）、`ENDFUNC`（`:370`）共用 `ENDIF_Instruction`，该类的 `DoInstruction` 为空方法体，上述五者的运行期动作都是空操作；跳转全部由装载期配对写在别的行上。
 - ecd 文档描述：用 `GOTO`/`TRYGOTO` 直接跳入 IF 块内部时，会执行到下一个 `ELSEIF`/`ELSE`/`ENDIF` 之前，然后从 `ENDIF` 下一行继续——正是这些边界行的运行期动作决定的。
 - `IF` 未闭合（缺 `ENDIF`）或 `ENDIF` 无配对 `IF` 都只在装载期警告；警告级别不同（缺配对为错误级 2，`ELSE` 后再 `ELSEIF` 为警告级 1）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:240`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3204`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:240`、`Runtime/Script/Statements/Instraction.Child.cs:3204`、`Runtime/Script/Loader/ErbLoader.cs:1128`、`Runtime/Script/Statements/FunctionIdentifier.cs:244`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

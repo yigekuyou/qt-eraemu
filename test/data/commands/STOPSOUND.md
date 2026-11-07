@@ -42,3 +42,20 @@ DoInstruction(exm, func, state):
 - ecd 主文档未收录声音系命令；语义以 EE readme 为准。
 - 与 `STOPBGM` 相互独立：本命令不影响 BGM 通道，`STOPBGM` 也不影响音效通道。
 - 停止以 WMP 播放状态（`wmppsPlaying`/`wmppsBuffering` 等为「播放中」）为准，paused 状态不会被 stop。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:409`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2737`。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:362`、`Runtime/Script/Statements/FunctionIdentifier.cs:409`、`Runtime/Script/Statements/Instraction.Child.cs:2737`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

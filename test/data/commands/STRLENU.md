@@ -18,8 +18,11 @@
 - 副作用：`RESULT:0` = Unicode 字符数。
 
 ```erb
-STRLENU "あいう"   ;RESULT:0 = 3（全角也算 1）
-STRLENU "abc"      ;RESULT:0 = 3
+STRLENU "あいう"   ;RESULT:0 = 3（全角也算 1） ; ==> int:3
+```
+
+```erb
+STRLENU "abc"      ;RESULT:0 = 3 ; ==> int:3
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -42,3 +45,24 @@ DoInstruction:
 - 实现中的 `str.Length` 是 .NET 字符串长度（UTF-16 码元数）；含代理对字符时一个字符会计 2，文档未涉及此细节。
 - ecd 文档另列有 `STRLENSU`（字符串表达式版）；本仓库中它是式中函数（`Runtime/Script/Statements/Function/Creator.cs:114`，`StrlenuMethod`），不是命令。
 - Era-Chinese-Documentation 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:263`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:692`。
+- 实现证据：exm.VEvaluator.RESULT = str.Length;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:712`）。
+- 实现证据：exm.VEvaluator.RESULT = LangManager.GetStrlenLang(str);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:714`）。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:263`、`Runtime/Script/Statements/Instraction.Child.cs:692`、`Runtime/Script/Statements/Function/Creator.cs:114`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 已抽取 2 个可执行示例，其中 2 个带期望断言。
+- test/data/commands/STRLENU.md 示例 1：`DOC_EXAMPLE_STRLENU_1`，文档期望 `int:3`。
+- test/data/commands/STRLENU.md 示例 2：`DOC_EXAMPLE_STRLENU_2`，文档期望 `int:3`。
+<!-- AUTO:END ex -->

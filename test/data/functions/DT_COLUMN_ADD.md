@@ -81,3 +81,24 @@ GetIntValue(exm, args)（Creator.Method.cs:1345-1391）:
 - 名称分支的大小写敏感：`NameToType` 用精确匹配查 `"int8"/"int16"/"int32"/"int64"/"string"`（`Runtime/Utils/EvilMask/Utils.cs:291-297, 313-317`），写成 `"STRING"`、`"Int32"` 会**报错**而不是被接受（与 EraBasic 标识符本身忽略大小写的习惯不同，容易踩坑）。
 - 列顺序即添加顺序，`DT_CREATE` 建的 `id` 永远是第 0 列（`DT_COLUMN_NAMES` 可读出）。
 - 源码没有提供「修改列类型」的功能：改类型只能删列重加（`DT_COLUMN_REMOVE` 不允许删 `id`）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1349`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1371`）；边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1374`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1382`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:287`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1325`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1330`）。
+- 实现证据：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1349`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1371`）。
+- 实现证据：边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1374`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1382`）。
+- 文档源码引用：`Runtime/Utils/EvilMask/Utils.cs:282-314`、`Runtime/Script/Statements/Function/Creator.Method.cs:1382`、`Runtime/Script/Statements/Function/Creator.cs:287`、`Runtime/Script/Statements/Function/Creator.Method.cs:1325`、`Runtime/Utils/EvilMask/Utils.cs:282`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

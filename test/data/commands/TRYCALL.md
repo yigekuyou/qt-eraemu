@@ -58,3 +58,20 @@ TRYCALL UNKNOWN_FUNC, 1, 2   ;不存在 → 静默跳过
 - ecd 文档的签名写 `TRYCALL <字符串>`，源码实现同样接受表达式（非常量名走运行期查找），两者一致。
 - 「什么都不做」在源码中体现为：`call == null` 且 `isTry` 且 `func.JumpToEndCatch == null` 时直接 `return`（`JumpToEndCatch` 只会被解析器写到 TRYC 系块首行与 `CATCH` 行上）。
 - 与 `TRYCCALL`（本批另一条）的唯一区别是构造参数 `isTryCatch`：false 时没有 CATCH 块可用（本行的 `JumpToEndCatch` 恒为 null）；true 时解析器会把本行（TRYC 块首行）的失败跳转目标 `JumpToEndCatch` 设为配对的 `CATCH` 行，失败时从 `CATCH` 的下一行进入失败处理。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:342`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3623`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:342`、`Runtime/Script/Statements/Instraction.Child.cs:3623`、`Runtime/Script/Statements/Argument.cs:272`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

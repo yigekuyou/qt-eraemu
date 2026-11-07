@@ -67,3 +67,20 @@ EmueraConsole.CustomToolTip(b)（EmueraConsole.cs:1935）:
 - 注意 `OwnerDraw = b` 在函数末尾无条件执行：关闭时先退订再置 false，因此关闭后即使字段仍保留旧值，也不会再走自绘路径。
 - 与 `TOOLTIP_SETCOLOR.md`、`TOOLTIP_SETDELAY`/`TOOLTIP_SETDURATION`（有独立文档）配合：它们只写字段，都属于「开了扩展才有意义」的一组。
 - 命名中的 CUSTOM 指「自定义绘制」，不是「自定义提示内容」——提示文本来自按钮的 `title` 属性（`UI/Game/HtmlManager.cs:1310` 解析）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:424`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2965`。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:377`、`Runtime/Script/Statements/FunctionIdentifier.cs:424`、`Runtime/Script/Statements/Instraction.Child.cs:2965`、`Runtime/Script/Statements/ArgumentBuilder.cs:1328`、`UI/Game/EmueraConsole.cs:1935`、`UI/Game/HtmlManager.cs:1310`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

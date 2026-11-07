@@ -66,3 +66,20 @@ GetIntValue(exm, args)（Creator.Method.cs:177-221）:
 - 返回的名字是**变量名而非值**；取得值请用 `GETVAR`/`GETVARS`（按变量名表达式求值）。
 - 因为包含系统变量，前缀如 `"RESULT"` 会命中 `RESULT`、`RESULTS`（以及玩家自定义的同前缀变量）——按名字批量操作变量时要意识到系统变量也在集合里。
 - 与 `ENUMFUNC*`（函数名）、`ENUMMACRO*`（`#DEFINE` 宏名）同源实现。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:229`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:151`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:169`）。
+- 文档源码引用：`Runtime/Script/Data/IdentifierDictionary.cs:33`、`Runtime/Script/Statements/Variable/VariableData.cs:149-208`、`Runtime/Script/Data/IdentifierDictionary.cs:431-433`、`Runtime/Script/Loader/ErhLoader.cs:290`、`Runtime/Script/Statements/Function/Creator.Method.cs:211`、`Runtime/Script/Statements/Function/Creator.cs:229`、`Runtime/Script/Statements/Function/Creator.Method.cs:151`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

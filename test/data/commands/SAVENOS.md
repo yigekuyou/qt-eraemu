@@ -45,3 +45,19 @@ case SAVENOS:                    // Process.ScriptProc.cs
 - 与 `PRINTCPERLINE`（`Runtime/Script/Process.ScriptProc.cs:554`）实现完全同构，仅读取的配置项不同。
 - **无文件副作用**：两种形态都只读 `Config.SaveDataNos`（命令形态把它写入目标变量、式中函数形态把它当返回值），参考树 `emuera.em/Emuera/` 中没有任何 nos 相关落盘（全树无 `nos.dat` / `SaveNosToFile`）。配置值的读取与夹紧见 `Runtime/Config/Config.cs`（默认 20，范围 20～80）。
 - `zh/` 文档套件未收录本命令，无从交叉核对。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:403`、`Runtime/Script/Process.ScriptProc.cs:560`、`Runtime/Script/Statements/Function/Creator.cs:67`、`Runtime/Script/Statements/Function/Creator.Method.cs:2869`、`Runtime/Script/Process.ScriptProc.cs:554`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

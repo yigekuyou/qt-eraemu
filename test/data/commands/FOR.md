@@ -73,3 +73,20 @@ jumpTo ← func.JumpTo（对应的 FOR 行）
 - 文档与源码的差异：ecd 文档说"每次把步长加到变量上，直到超过终止值"，源码实际在计数值等于终止值时就结束循环（严格小于/大于比较），即终止值本身不会成为循环体中观察到的计数值（正步长时）。
 - 加载期检查（`Runtime/Script/Loader/ErbLoader.cs:1019-1080`，nestCheck 的 `case REPEAT` / `case FOR`）：嵌套 `REPEAT` 会告警；嵌套 `FOR` 若内层计数变量与外层同名、或写成 `COUNT:0`（与 REPEAT 的计数器冲突）也会告警。
 - 与 REPEAT 共用同一个指令类 `REPEAT_Instruction`，仅参数构建器不同。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:248`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3098`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:248`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:192`、`Runtime/Script/Statements/ArgumentBuilder.cs:1653`、`Runtime/Script/Statements/Instraction.Child.cs:3098`、`Runtime/Script/Statements/Instraction.Child.cs:3521`、`Runtime/Script/Loader/ErbLoader.cs:1019-1080`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

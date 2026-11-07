@@ -59,3 +59,20 @@ HtmlManager.Escape(str):
 - ecd/Command.md 的 HTML 系章节只收录了 `HTML_PRINT` 与 `HTML_TAGSPLIT` 两个命令，`HTML_ESCAPE` 等 HTML 相关函数未收录；其文档出处为 zh 套件 `HTML_PRINT.md` 的「相关函数」小节。
 - zh 文档说「将目标字符串转为 Html 格式（转换为字符参考）」，与源码的 5 个字符替换规则一致；zh 文档提及的 `HTML_TOPLAINTEXT` 在本仓库同样已注册（`Runtime/Script/Statements/Function/Creator.cs:146`）。
 - 源码注释显示官方本想用 `System.Web.HttpUtility.HtmlEncode`，因框架原因改为手写实现；`&apos;` 是其扩展用法（标准 HTML4 实体表中没有，但浏览器可识别）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:146`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5140`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5144`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:146`、`Runtime/Script/Statements/Function/Creator.Method.cs:5140`、`UI/Game/HtmlManager.cs:660`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

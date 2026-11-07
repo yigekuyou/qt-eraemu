@@ -112,3 +112,20 @@ PrivateInt1DVariableToken（VariableToken.cs:2076~2142）:
 - 执行期「空 else」意味着数组声明期初值恒为 0，与 ecd 文档描述的私有变量默认值一致（`#DIM` 私有变量同样默认 0/空串），但本命令**不支持**像 `#DIM X,10 = 1,2,3` 那样给数组写初值。
 - 变量是动态（`Static=false`）的：`LogicalLine.AddPrivateVariable` 会置 `hasPrivDynamicVar`，`Runtime/Script/Process.State.cs:411/487/506` 在进函数（含传参、事件函数切换）时调用 `ScopeIn()` 重置；因此 `VARI` 声明的变量不会像 `#DIM STATIC` 那样跨调用保留。
 - 与之配对的字符串版见 `commands/VARS.md`。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:439`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:34`。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:393`、`Runtime/Utils/EvilMask/Lang.cs:1200`、`Runtime/Script/Statements/FunctionIdentifier.cs:399`、`Runtime/Script/Statements/Variable/VariableToken.cs:2079`、`Runtime/Script/Statements/Instraction.Child.cs:34`、`Runtime/Script/Statements/Argument.cs:629`、`Runtime/Script/Statements/Variable/VariableToken.cs:2076`、`Runtime/Script/Statements/Variable/VariableData.cs:443`、`Runtime/Config/JSON/JSONConfig.cs:11`、`Runtime/Script/Statements/FunctionIdentifier.cs:439`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:392`、`Runtime/Script/Statements/FunctionIdentifier.cs:436`、`Runtime/Script/Statements/Instraction.Child.cs:33`、`Emuera/Properties/AssemblyInfo.cs:34`、`Emuera/GameData/Variable/VariableCode.cs:277`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

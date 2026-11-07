@@ -59,3 +59,20 @@ CreateBar(var, max, length):
 - `BARL` 是同一实现类的 `newline=true` 变体（`Runtime/Script/Statements/FunctionIdentifier.cs:189`）；`BARSTR` 则用同一算法把结果字符串存入 `RESULTS:0` 而不打印。
 - 文档（`ERB_File_Format.md`）把 `BAR` 写在「其他基本命令」中，且示例里实际用的是 `BARL`；`BAR` 本身不换行，常需紧跟 `PRINTL` 换行，这与源码 `newline=false` 一致。
 - 填充/空置字符来自 ERB 配置 `BAR` 项（`Replace_CSV.md`），对应 `Config.BarChar1/BarChar2`，文档与源码一致。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:189`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1341`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:189`、`Runtime/Script/Statements/Instraction.Child.cs:1341`、`Runtime/Script/Statements/ExpressionMediator.cs:118`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -34,3 +34,21 @@ PRINTFORML {TOLOWER("ABC")}     ; 输出 abc
 - 文档将结果描述为「赋值给 `RESULTS:0`」，那是同名指令形态；式中函数形态直接返回值，二者均存在。
 - `CanRestructure = true`：常量参数在解析期折叠。
 - ecd 文档未说明转换按何种区域文化进行；源码用 .NET 默认文化的 `ToLower()`。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:123`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4547`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4552`）。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4559`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:123`、`Runtime/Script/Statements/Function/Creator.Method.cs:4547`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -139,3 +139,9 @@ C# 的历史日志和当前画面共享 `displayLineList`。滚动条改变时�
 - WinForms 双缓冲是否减少了呈现开销。
 
 Qt/C++ 移植采用 QML 视图模型，需要额外处理模型信号、delegate 生命周期和历史日志与当前舞台之间的更新隔离。这些内容记录在 `test/change/language/QML绘制移植差异.md`。
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

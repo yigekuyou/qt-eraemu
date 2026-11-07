@@ -66,3 +66,19 @@ VariableEvaluator.SaveTo(saveIndex, saveText):    // 返回 bool
 - 文档与源码一致：`SAVEDATA` 不调用 `@SAVEINFO`、不做覆盖确认；错误处理上只有编号非法与注释含换行是运行时异常，其余保存失败仅打印错误（对应 `Error_Index.md` 中的「SAVEDATA 命令によるセーブ中に予期しないエラー…」）。
 - `SaveToStream`/`SaveToStreamBinary` 会序列化除局部变量外的全部游戏变量（含角色），是 `RESETDATA` 所初始化的那部分数据；与 `SAVECHARA` 的 `CharVar` 类型文件相区分。
 - Era-Chinese-Documentation 的 Command.md 未单列本命令；Flow.md 提到 `BEGIN` 指令处时说明 `SAVEDATA`（与 `LOADDATA`）和 `CALL` 一样在完成后返回原处。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:228`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:138`、`Runtime/Script/Statements/ArgumentBuilder.cs:1542`、`Runtime/Script/Process.ScriptProc.cs:323`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:2402`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

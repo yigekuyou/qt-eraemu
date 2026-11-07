@@ -44,3 +44,20 @@ GetStrValue(exm, args):
 - 文档说"若没有使用过 SETFONT 指令则返回设置中的默认字体"与实现一致：`SETFONT` 未指定时 `StringStyle.Fontname` 即配置中的字体名。
 - 返回类型为 string；当字体重置为默认时实现可能返回空串（与 `SETFONT` 无参调用恢复默认对应），文档未提及此细节。
 - zh 套件（Era-Chinese-Documentation）未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:49`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2647`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2651`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:49`、`Runtime/Script/Statements/Function/Creator.Method.cs:2647`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

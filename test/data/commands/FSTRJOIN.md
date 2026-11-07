@@ -55,3 +55,19 @@ GetStrValue(exm, arguments):
 - **索引差异**：`source_index.md` 将 `FSTRJOIN` 标为「ABSENT（EE 发行版独有，未移植）」，实际情况是该名字为编码伪名；其真实指向 `STRJOIN` 在本仓库不但存在而且属于标准 EM 函数（`Runtime/Script/Statements/Function/Creator.cs:137`）。
 - readme 补充：v7.1 修改了参数规范（增加起始位置／元素数），v7.2 修正数值数组作变量、分隔符处理的问题；分隔符省略时自动用 `","`，与其它语言同名处理一致。
 - 多维数组支持见 readme 后续条目（「多次元配列にも対応」时代并入）；角色变量（`Reflect` 类）传入可能出错，与 readme「キャラ変数を指定した場合エラーになるかも」一致（源码用 `RefAnyArray` 接受任意数组引用，角色变量的掩码元素拼接行为未做特别处理）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：名录无此条目。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:137`、`Runtime/Script/Statements/Function/Creator.Method.cs:4944`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

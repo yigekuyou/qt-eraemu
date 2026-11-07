@@ -71,3 +71,20 @@ ENDSELECT
 - `ENDSELECT` 与 `ENDIF`、`DO`、`ENDCATCH`、`ENDFUNC` 共用 `ENDIF_Instruction`，运行期为空操作。
 - ecd 文档「用 GOTO 直接跳入分支内部时，会执行到下一个 CASE、CASEELSE 或 ENDSELECT 为止，然后从 ENDSELECT 之后继续」：CASE/CASEELSE 行运行期是 `ELSEIF_Instruction`（无条件跳 ENDSELECT），ENDSELECT 为空操作，与文档一致。
 - `SELECTCASE` 未闭合（缺 ENDSELECT）或跨指令闭合都会在装载期警告；实现还额外处理了「一个 ENDSELECT 对应两个 SELECTCASE」的错误写法（ecd 文档未提及）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:244`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3204`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:244`、`Runtime/Script/Statements/Instraction.Child.cs:3204`、`Runtime/Script/Loader/ErbLoader.cs:1170`、`Runtime/Script/Statements/Instraction.Child.cs:3278`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

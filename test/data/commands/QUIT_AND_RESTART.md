@@ -47,3 +47,19 @@ Quit() 只把状态设为 Quit；脚本流结束后停在 Quit 状态等待一�
 - 文档「和 QUIT 一样，插入 WAIT 后重启 Emuera」与实现一致：重启延迟是通过「Quit 状态 + 一次回车」实现的，而非立即重启。
 - 注意与本仓库中已注释掉的老实现（`Program.cs` 内 `Application.Restart()` 注释块）不同，现行实现由 `window.Reboot()` 完成进程内重启。
 - FORCE_QUIT_AND_RESTART（本批之外的兄弟命令）才有防连续执行的确认对话框；QUIT_AND_RESTART 本身不弹对话框。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:417`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:370`、`Runtime/Script/Process.ScriptProc.cs:303`、`UI/Game/EmueraConsole.cs:490-495`、`GlobalStatic.cs:44`、`Program.cs:380`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

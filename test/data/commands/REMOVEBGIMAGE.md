@@ -56,3 +56,20 @@ EmueraConsole.RemoveBackground(key)（EmueraConsole.cs:699~703）:
 - 与 `SETBGIMAGE`、`CLEARBGIMAGE` 同族、同样无中文文档：改造版里 `grep -rln REMOVEBGIMAGE` 只命中 `Runtime/Script/Statements/BuiltInFunctionCode.cs`、`Runtime/Script/Statements/FunctionIdentifier.cs`、`Runtime/Script/Statements/Instraction.Child.cs`，且**未改造的原版 Emuera 1.824（仓库根 `Emuera/`）里没有这个名字**（`grep -rl "REMOVEBGIMAGE" Emuera/` 零命中）→ 属 emuera.em 新增的私有扩展。
 - 大小写陷阱是文档（若有）最容易写错的地方：同一名字在 `SETBGIMAGE` 里大小写均可，在 `REMOVEBGIMAGE` 里必须与注册名（大写）完全一致，否则报的是 .NET 异常而不是 Emuera 错误。此结论为读码推定（`List<T>.RemoveAt(-1)` 的语义 + 资源名 `ToUpper()` 的注册流程），未在两套文档中找到任何说明。
 - `FORM_STR_ANY` 允许写多个参数，但实现只取 `TermList[0]`，多余的参数被忽略；`SETBGIMAGE` 则把第 2、3 项用作深度与不透明度，两者签名形似而参数用途不同。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:279`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1588`。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:179`、`Runtime/Script/Statements/FunctionIdentifier.cs:279`、`Runtime/Script/Statements/Instraction.Child.cs:1588`、`UI/Game/EmueraConsole.cs:699`、`UI/Game/Image/AppContents.cs:224`、`Runtime/Script/Statements/ArgumentBuilder.cs:559`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

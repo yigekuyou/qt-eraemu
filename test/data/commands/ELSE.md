@@ -56,3 +56,20 @@ ENDIF
 - ecd 文档没有 ELSE 独立小节（仅 IF 小节缺省，分支语义在 SELECTCASE/TRYC 等小节中以「与 IF～ELSEIF～ELSE～ENDIF 一样」形式提及），主要语义参考了 zh 文档的 IF 小节。
 - 实现上 ELSE 与 ELSEIF、CASE、CASEELSE 共用同一个 `ELSEIF_Instruction` 类，仅构造参数（实参类型）不同；`ELSE` 与 `ENDIF` 之间的代码块本身没有运行时指令，全部由 IF 的跳转逻辑控制。
 - `SIF` 后面不能跟 `ELSE`（SIF 只控制一行，PARTIAL 类指令跟在 SIF 后会被警告）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:238`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3187`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:238`、`Runtime/Script/Statements/Instraction.Child.cs:3187`、`Runtime/Script/Loader/ErbLoader.cs:1113-1114`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

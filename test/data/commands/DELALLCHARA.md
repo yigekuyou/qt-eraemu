@@ -52,3 +52,19 @@ DelAllCharacter():
 - 本命令走 `Runtime/Script/Process.ScriptProc.cs` 的 switch 分发（无专用指令类），与 `DELCHARA`（复用 `ADDCHARA_Instruction`）的实现路径不同。
 - 源码不自动处理 `TARGET`、`ASSI`、`MASTER` 等引用变量，删除后这些指针可能指向已清空的列表（与 `PICKUPCHARA` 的自动追随不同），脚本侧需要自行置回 `-1`。
 - zh 套件（Era-Chinese-Documentation）未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:314`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:236`、`Runtime/Script/Process.ScriptProc.cs:258`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1103`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

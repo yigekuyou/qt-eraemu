@@ -51,3 +51,20 @@ INITRAND          ;恢复到 DUMPRAND 时的状态
 - 本仓库扩展点：若 EE 配置启用了 `UseNewRandom`（新随机数实现），`DUMPRAND` 不再保存状态，只发警告。ecd 文档未提及这一分支。
 - 文档强调「不要在 `DUMPRAND` 之前执行 `INITRAND`」：`RANDDATA` 内容不合适时 `RAND` 无法正常工作。实现上恢复状态时并无校验，文档描述与源码行为一致（无检查、后果自负）。
 - `RANDDATA` 是可保存变量，可在存档前 `DUMPRAND`、读档后 `INITRAND` 以延续随机序列。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:295`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1810`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:295`、`Runtime/Script/Statements/Instraction.Child.cs:1810`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:51`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

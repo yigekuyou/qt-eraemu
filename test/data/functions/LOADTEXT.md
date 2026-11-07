@@ -68,3 +68,21 @@ GetStrValue(exm, args):
 - ecd/Command.md、ecd/Expression.md、zh 套件均未收录本函数（同族的 `SAVETEXT` 也未收录）；签名来自实现类源码注释 `/// str LOADTEXT int fileNo{, int force_savdir, int force_UTF8}`。
 - 源码内保留了旧实现（注释掉）：旧实现第 3 参数 `force_UTF8` 非 0 时强制按 UTF-8 读取；现行实现改用编码自动检测，`forceUTF8` 变量虽计算但未被使用——文档（若有）与现行源码在此存在差异。
 - 本函数是读取文本；对应的写出函数为 `SAVETEXT`（`Runtime/Script/Statements/Function/Creator.cs:170` 注册）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7035`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:170`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7007`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7011`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7035`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:170`、`Runtime/Script/Statements/Function/Creator.Method.cs:7007`、`Runtime/Utils/EvilMask/Utils.cs:214`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

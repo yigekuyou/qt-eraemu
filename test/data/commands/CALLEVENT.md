@@ -72,3 +72,20 @@ CallEventFunction(parent, label, retAddress):
 - 本命令在两套文档中都没有语义小节，以上语义完全基于源码；`ecd ERB_Internal_Process.md` 只说明「`@CALLTRAINEND` 不是事件函数，不能多重定义；其余带 EVENT 前缀的多为事件函数，可以定义多个，全部都会被调用」，与 `CALLEVENT` 的批量执行行为吻合。
 - flag 为 `FLOW_CONTROL | EXTENDED`，不含 `METHOD_SAFE`；这一点与同样改变流程的 `CALL`（`FLOW_CONTROL | FORCE_SETARG`）一致，只有 `CALLF` 这类不改变流程的指令才带 `METHOD_SAFE`。
 - 与 `CALL` 的关键差异：`CALL` 对事件函数报错（`CallFunction` 中 `GetEventLabels != null` 抛 CodeEE，可用兼容选项 `CompatiCallEvent` 关闭该报错），`CALLEVENT` 则对普通函数报错、对不存在的名字静默通过——默认行为两者互斥。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:351`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3718`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:351`、`Runtime/Script/Statements/Instraction.Child.cs:3718`、`Runtime/Script/Process.CalledFunction.cs:83`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

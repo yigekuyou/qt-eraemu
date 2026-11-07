@@ -73,3 +73,20 @@ MapGetStrMethod（op = Get）:
 - 其余 map 函数在「map 不存在」时返回 `-1`，只有本函数返回空串——这是刻意设计（读取不报错），但会让「值是空串」与「键不存在」不可区分。`MAP_HAS` 是唯一的区分手段（`MAP_GETKEYS`/`MAP_TOXML` 在 map 不存在时也返回空串）。
 - 键的比较是 `Dictionary` 默认的区分大小写比较（`Ordinal`），不受 `Config.IgnoreCase` 影响。
 - 参数个数固定为 2，类型固定为两个字符串；`MAP_GET(MAP_NO)` 之类会在解析期报错。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:269`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1847`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1852`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:269`、`Runtime/Script/Statements/Function/Creator.Method.cs:1847`、`Runtime/Script/Statements/Variable/VariableData.cs:20`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

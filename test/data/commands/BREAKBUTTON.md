@@ -64,3 +64,20 @@ EmueraConsole.forceUpdateGeneration()（EmueraConsole.cs:535）:
 - 与 `CLEARLINE` 类命令的区别：本命令**不删除任何显示内容**，只作废按钮的「可操作性」；画面刷新由后续的绘制/输入命令触发（本命令不主动刷新画面——推定：源码无刷新调用）。
 - 与 `BINPUT.md:91` 提到的世代机制一致：`BINPUT` 系命令的按钮扫描依赖 `LastButtonGeneration`，因此 `BREAKBUTTON` 会让它们看不到旧按钮。
 - 名字可理解为「break（断开）button」，即断开旧按钮与当前输入流程的关联。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:431`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3018`。
+- 文档源码引用：`Runtime/Script/Statements/ArgumentBuilder.cs:1478`、`UI/Game/EmueraConsole.cs:535`、`UI/Game/EmueraConsole.cs:973`、`Runtime/Script/Statements/Instraction.Child.cs:2273`、`UI/Game/EmueraConsole.cs:538-576`、`Runtime/Script/Statements/FunctionIdentifier.cs:21`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:385`、`Runtime/Script/Statements/FunctionIdentifier.cs:431`、`Runtime/Script/Statements/Instraction.Child.cs:3018`、`UI/Game/ConsoleButtonString.cs:48-49`、`UI/Game/EmueraConsole.cs:527`、`UI/Game/EmueraConsole.cs:513`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

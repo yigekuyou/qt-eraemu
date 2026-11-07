@@ -53,3 +53,19 @@ PRINTL 全部候选都不存在时执行到这里
 - **文档与源码差异**：ecd 文档把 TRYJUMPLIST 描述为"按顺序尝试跳转到多个标签中的第一个存在的标签"，与 TRYGOTOLIST 的描述一字不差；但源码中 TRYJUMPLIST 与 TRYCALLLIST 共用分支，调用的是函数（`CalledFunction.CallFunction` + `IntoFunction`），且带 IS_JUMP 标志（JUMP 语义）。按实现应理解为"跳转到第一个存在的**函数**"，文档此处措辞不准确。
 - 实参转换失败（`ConvertArg` 返回 null）时直接抛 CodeEE，不会被 TRY 静默吞掉；"函数不存在"才会被跳过。
 - zh 文档未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:367`、`Runtime/Script/Process.ScriptProc.cs:830-858`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

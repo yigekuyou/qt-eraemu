@@ -111,3 +111,20 @@ CALLSHARP ERBExecutionExample()
 - 装载期 `SetJumpTo` 里 `if (!func.Argument.IsConst)` 的分支实际不可达（构造器恒置 `IsConst=true`），因此不存在「运行期才知道方法名」的路径；运行期不会出现 `GetMethod` 的 `KeyNotFoundException`，方法缺失一律在装载期变成错误行。
 - `MethodNotFound` 的文案写成 `"[0]"メソッドが見つかりません`（`Runtime/Utils/EvilMask/Lang.cs:1204`），占位符用了 `[0]` 而不是 .NET 的 `{0}`，`string.Format` 不会代入方法名——报告中该方法名只会原样打印（推定，语言 XML 若把该文本改写为 `{0}` 则可正常代入）。
 - 移植实现与覆盖取舍另见 [CALLSHARP 移植说明](../../change/commands.md#callsharp)。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:354`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1212`。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:169`、`Runtime/Script/Statements/FunctionIdentifier.cs:354`、`Runtime/Script/Statements/Instraction.Child.cs:1212`、`Runtime/Script/Statements/ArgumentBuilder.cs:922`、`emuera.em/EmueraPluginExample/Plugin.cs:26`、`Runtime/Utils/EvilMask/Lang.cs:1328`、`GlobalStatic.cs:52`、`Runtime/Config/ConfigCode.cs:158`、`Runtime/Config/ConfigData.cs:136`、`Runtime/Script/Statements/Argument.cs:287`、`Runtime/Utils/PluginSystem/PluginManager.cs:20`、`Runtime/Utils/PluginSystem/PluginMethodParameter.cs:27`、`Emuera/Properties/AssemblyInfo.cs:34`、`Runtime/Script/Process.CalledFunction.cs:109`、`Runtime/Utils/EvilMask/Lang.cs:1204`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

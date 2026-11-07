@@ -50,3 +50,22 @@ TryKeywordToInteger:                          # 与 GETNUM 相同，见 GETNUM.m
 - 源码中留有注释「GETNUMBは使ってないのでテストしていない」（GETNUMB 没被用到所以没测试），且 EE_ERD 分支由原 4 参 `TryKeywordToInteger` 改为带 varname 的 5 参版本。
 - 与 GETNUM 不同，第 1 参数错误时抛出运行期错误而非返回 `-1`；文档无从对照（未收录）。
 - 旧版（被注释的）`CheckArgumentType` 曾在解析期校验第 1 参数是否为变量名，现行为是求值期抛错。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：未从可定位的注册实现中提取；语义未知。
+- 边界/异常：边界分支 return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3800`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3807`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3816`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:108`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3778`。
+- 实现证据：边界分支 return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3800`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3807`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3816`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:108`、`Runtime/Script/Statements/Function/Creator.Method.cs:3778`、`Runtime/Script/Data/ConstantData.cs:830`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

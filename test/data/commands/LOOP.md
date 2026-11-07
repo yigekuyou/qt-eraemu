@@ -45,3 +45,20 @@ case LOOP:
 - 本仓库中 `DO` 本身注册为 `ENDIF_Instruction`（即「什么都不做」的空操作指令类，实现见 `Runtime/Script/Statements/Instraction.Child.cs:3204`；该类自身带 `FLOW_CONTROL | PARTIAL | FORCE_SETARG`，`DO` 注册时再附加 `METHOD_SAFE | EXTENDED`），循环的回跳完全由 `LOOP` 完成；这与文档「到达 LOOP 后回到 DO」的描述一致。
 - 解析期约束：`funcParent[FunctionCode.NEXT] = FunctionCode.FOR` 同类的父子配对在 `Runtime/Script/Statements/FunctionIdentifier.cs:489-492` 维护（REND→REPEAT、NEXT→FOR、WEND→WHILE、LOOP→DO），保证嵌套配对正确。
 - zh 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:253`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3564`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:253`、`Runtime/Script/Statements/Instraction.Child.cs:3564`、`Runtime/Script/Statements/Instraction.Child.cs:3510`、`Runtime/Script/Statements/Instraction.Child.cs:3204`、`Runtime/Script/Statements/FunctionIdentifier.cs:489-492`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

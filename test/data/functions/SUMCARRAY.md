@@ -52,3 +52,26 @@ GetArraySumChara(p, index1, index2):
 - `ecd/Expression.md` 只给出签名（`end = CHARANUM`），无正文详解；`ecd/Error_Index.md` 收录了其越界报错文案，与源码一致（源码已资源化为 `trerror.CharacterRangeInvalid`）。
 - 与 `SUMARRAY` 共用 `SumArrayMethod` 类：`SUMARRAY` 走 `IsArrayRangeValid + GetArraySum`（沿最后一维），`SUMCARRAY` 走角色范围检查 + `GetArraySumChara`（沿角色维），且第 1 参数类型要求为角色变量（`ArgType.CharacterData | RefIntArray`）。
 - 源码中 `GetArraySumChara` 的下标为 `[i, p.Index2]`，即角色编号在前、元素下标在后，与 EraBasic 角色变量的维度约定一致。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3301`）；边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3305`）；边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3308`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3326`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3327`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:89`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3260`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3265`）。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3275`）。
+- 实现证据：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3301`）。
+- 实现证据：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3305`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3308`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3326`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3327`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:89`、`Runtime/Script/Statements/Function/Creator.Method.cs:3260`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:264`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

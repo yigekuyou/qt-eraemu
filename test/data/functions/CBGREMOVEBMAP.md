@@ -43,3 +43,21 @@ EmueraConsole.CBG_ClearBMap():
 
 - 与 `CBGCLEARBUTTON` 不同：本函数不删除任何按钮精灵条目，仅解除按钮映射。
 - 源码中被注释掉的一行表明原版曾限制 WINAPI 绘制方式时报错，现版本不限制。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6626`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:201`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6615`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6619`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6626`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:201`、`Runtime/Script/Statements/Function/Creator.Method.cs:6615`、`UI/Game/EmueraConsole.cs:194`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

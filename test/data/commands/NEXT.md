@@ -54,3 +54,20 @@ case NEXT (REND_Instruction.DoInstruction):
 - 文档说明「除步长外，各值在循环内固定」：`LoopEnd`/`LoopStep` 在 `FOR` 首次执行时求值并缓存，循环体内改变相关变量不影响判断；循环变量本身则每轮被 `ChangeValue` 递增。
 - 步长为 0 时：`REND_Instruction` 的两个分支条件都不成立（步长既不大于 0 也不小于 0），首次 `FOR` 时循环体也不执行（`REPEAT_Instruction` 中两个「还有剩余」分支均不成立而直接跳到循环后）。
 - zh 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:249`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3521`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:249`、`Runtime/Script/Statements/Instraction.Child.cs:3521`、`Runtime/Script/Statements/Instraction.Child.cs:3098`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

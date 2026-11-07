@@ -58,3 +58,20 @@ CallFunction(...):
 - `CALL` 与 `CALLFORM` 是同一个 `CALL_Instruction` 类的两个构造变体，仅参数构造器（`SP_CALL` vs `SP_CALLFORM`）与 `EXTENDED` 标志不同；执行逻辑完全共用（见 `CALL.md` 的完整伪代码）。
 - ecd 文档的 CALLFORM 小节本身只有一句「与 CALL 相同，但可以用带格式的字符串指定函数名」，示例放在 `JUMPFORM` 小节；文档与源码一致。
 - zh 文档差异点：`Difference.md` 明确「Eramaker 中如果函数名称包含 `{}` 或 `%`，对 `CALLFORM` 的调用将不工作」，Emuera 已支持——即 CALLFORM 本身是 Emuera 对 Eramaker 的扩展（故标 `EXTENDED`）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:344`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3623`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:344`、`Runtime/Script/Statements/Instraction.Child.cs:3623`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

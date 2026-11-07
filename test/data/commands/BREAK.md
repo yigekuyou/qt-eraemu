@@ -47,3 +47,20 @@ REND
 - 源码注释说明了 1.723 的规格变更：BREAK 记住的跳转目标是 REPEAT/FOR/WHILE 这一行本身（`func.JumpTo`），真正的落点是它再指向的 REND/NEXT 等（`jumpTo.JumpTo`），因此 `WHILE`/`DO` 无计数器时「即ジャンプ」。
 - 「BREAK 时 COUNT 也会 +步长」并非只可从源码读出：副本文档 `zh/Difference.md`「COUNT是在REPEAT-REND的结尾处添加的」小节已记载该兼容性行为（「如果你用 `BREAK` 退出，计数也是 +1」「在 `FOR`-`NEXT` 语法中，循环变量也是 +1」），源码注释（`eramakerではBREAK時にCOUNTが回る`）与之对应：BREAK 后 `COUNT` 的值等于「当前轮次 + 1 × 步长」。
 - ecd 文档特别指出 `SELECTCASE` 中不能使用 `BREAK`（与 `switch` 的 fall-through 对比），这是分支语法而非循环的限制。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:255`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3440`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:255`、`Runtime/Script/Statements/Instraction.Child.cs:3440`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

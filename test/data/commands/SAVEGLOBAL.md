@@ -68,3 +68,20 @@ VariableEvaluator.SaveGlobal():
 - 源码保存顺序：普通 `GLOBAL`/`GLOBALS` 先写，ERH 中 `GLOBAL` + `SAVEDATA` 标志的 EM 扩展变量随后追加（有源码注释说明这是对「EM 的数据原本未被 SAVEGLOBAL 保存」的修正）。
 - 保存的文件头包含 `gamebase.csv` 的代码与版本；`LOADGLOBAL` 读取时会校验，不匹配则视为读取失败。
 - 保存格式由配置 `SystemSaveInBinary` 决定（二进制 / 旧文本 1808 兼容格式）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:231`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1833`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:231`、`Runtime/Script/Statements/Instraction.Child.cs:1833`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:2232`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

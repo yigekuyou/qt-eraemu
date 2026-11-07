@@ -62,3 +62,20 @@ RETURNF "你好，" + NAME:MASTER
 - 与 `RETURN` 的关键区别：`RETURNF` 直接把值作为函数调用的取值结果（可在表达式中调用 `#FUNCTION`），不写入 `RESULT`。
 - 参数可省略（EXPRESSION_NULLABLE），此时返回默认值；文档「不支持多个返回值」与源码单个参数构造一致。
 - Era-Chinese-Documentation 未收录本命令（其 Custom_Expression.md 有 `#FUNCTION` 相关内容但未列此指令）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:259`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3580`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:259`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:104`、`Runtime/Script/Statements/Instraction.Child.cs:3580`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

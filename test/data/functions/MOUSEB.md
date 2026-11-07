@@ -88,3 +88,20 @@ ConsoleButtonString（:38-95 的构造函数）决定四个字段:
 - 本函数在**非 Windows/Forms 前端**下没有意义（依赖 `Control.MousePosition` 与 `MainPicBox`）；源码未做平台判定。
 - 临时改写 `AlwaysRefresh` 是源码里唯一的副作用；它只影响本次调用的刷新行为，调用结束后恢复原值。
 - CBG 按钮贴图命中时 `MoveMouse` 会走 CBG 分支并清空 `pointingString`（`UI/Game/EmueraConsole.cs:2245-2250`），所以 `MOUSEB` 返回空串——即它只反映**文本按钮**的内容。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:166`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6830`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6834`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:166`、`Runtime/Script/Statements/Function/Creator.Method.cs:6830`、`UI/Game/EmueraConsole.cs:599`、`UI/Game/EmueraConsole.cs:2219`、`UI/Game/ConsoleButtonString.cs:120-123`、`UI/Game/EmueraConsole.cs:2245-2250`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

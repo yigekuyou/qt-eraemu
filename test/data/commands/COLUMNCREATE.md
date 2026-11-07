@@ -40,3 +40,18 @@ EE 发行版的预期行为：以指定 ID 创建列对象（内部基于 `GDRAW
 
 - source_index.md 标注「ABSENT from this repo's C# source（EE 发行版独有，未移植）」。
 - 注意与 EM 区的 `DT_COLUMN_OPTIONS`（`Runtime/Script/Statements/BuiltInFunctionCode.cs` `#region EM`）无关，那只是下拉列框选项的枚举，不是本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

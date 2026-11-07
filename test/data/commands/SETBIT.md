@@ -77,3 +77,20 @@ SETBIT_Instruction(op):          // SETBIT: op=1, CLEARBIT: op=0, INVERTBIT: op=
 - 实现细节：多位参数时逐位「读取→修改→写回」，前一位的结果对下一位可见，最终效果与一次性组合相同。
 - 源码运行期越界分支写作 `string.Format(trerror.ArgIsOoRBit.Text, "2")`：`ArgIsOoRBit` 文案含 `{0}`、`{1}` 两个占位符（如 zhs「第{0}参数({1})超出范围(0-63)」），这里只传入 1 个实参，因此实际抛出的是 `FormatException` 而非 `CodeEE`；且固定写死 `"2"`，对第 3 个及以后的位序号参数也不准确。（常量位序号在解析期就被 `BIT_ARG_ArgumentBuilder` 拦截：`warn(string.Format(..., i + 2, bit), ...)` 给出带正确参数序号的警告并中止本行解析，见 `Runtime/Script/Statements/ArgumentBuilder.cs:1806`；运行期分支只对非常量表达式生效。）
 - `zh/` 文档套件未收录本命令，无从交叉核对。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:311`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:718`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:311`、`Runtime/Script/Statements/Instraction.Child.cs:718`、`Runtime/Script/Statements/ArgumentBuilder.cs:1806`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

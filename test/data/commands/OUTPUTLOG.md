@@ -68,3 +68,19 @@ Console.OutputLog(filename, hideInfo):
 - 文档与源码的差异：文档把 `OUTPUTLOG` 记为无参数命令；本仓库已把该命令形式整体注释停用（`skipPrint` switch 中无此分支，脚本中写 `OUTPUTLOG` 会被当作未定义函数名处理），并提供了带文件名参数的式中函数形式。撰写 ERA 脚本时应按函数形式使用。
 - 函数形式的第 2 参数（`hideInfo`）与文件名白名单限制（仅 ExeDir 子目录、禁 `../`）均不见于 ecd 文档，为 EE 扩展行为。
 - zh 套件未收录本命令（仅 `Debug_Command.md` 提及调试命令 `@OUTPUT` 与 `OUTPUTLOG` 行为相同）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:220-221`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:79`、`Runtime/Script/Process.ScriptProc.cs:600-610`、`Runtime/Script/Statements/Function/Creator.cs:214`、`Runtime/Script/Statements/Function/Creator.Method.cs:7628`、`UI/Game/EmueraConsole.Print.cs:769`、`UI/Game/EmueraConsole.cs:925-929`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

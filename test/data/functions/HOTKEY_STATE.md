@@ -78,3 +78,20 @@ HotkeyState.HotkeyStateSet(index, value)（HotkeyState.cs:55）:
 - `HotkeyStateSet` 抛的是普通 `Exception` 而非 `CodeEE`，因此「忘了先 INIT」这类错误不会以 Emuera 的脚本错误形式显示，而是按未捕获异常处理。
 - 热键功能整体只在 Windows/Forms 前端有意义；`HOTKEY.ERB` 的解析器只支持 `KEY == KEYS:xxx`、`STATE:n == v`、`STATE:n`、数字与 `IF`/`SIF`/`ENDIF`/`RETURN`（`HotkeyState.ParseEval`/`Parse`）。
 - `HOTKEY_STATE` 与同名系列没有对应的读取函数；读取只能通过 `HOTKEY.ERB` 解释器或 `STATE:` 语法。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：未从可定位的注册实现中提取；语义未知。
+- 边界/异常：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7605`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:350`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7589`。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7605`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:7589`、`UI/Game/HotkeyState.cs:1-38`、`UI/Game/HotkeyState.cs:17-38`、`Runtime/Script/Statements/Function/Creator.cs:350`、`UI/Game/HotkeyState.cs:55`、`UI/Game/HotkeyState.cs:44`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -38,3 +38,18 @@ EE 发行版的预期行为：无任何文档与源码可考，语义不明。
 - 在全部提取材料（ecd、zh、EE readme/changelog、EM+EE 在线文档 sitemap、eraTW khp）中均检索不到 LCSVISASSI；在线检索（Web）亦无结果。
 - 本地测试条目的背景见 [测试推测记录](../../change/tooling.md#未确证名字的测试推测)，不构成 C# 语义依据。
 - 属「清单收录但完全无据可考」的条目，文档按「语义不明」如实记录。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

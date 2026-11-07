@@ -64,3 +64,20 @@ ENDIF
 - 三套文档（ecd、zh）均未收录本函数，属 EE 扩展；以上语义完全来自源码。
 - 与 `CHKDATA`（`CheckdataMethod`）共用同一套 `EraDataState` 状态码，但 `CheckdataStrMethod.GetIntValue` 只写 `RESULTS`，不写 `RESULT_ARRAY[1]`（版本号），这是与 `CHKDATA` 的实现差异。
 - 同族函数：`CHKVARDATA`（Var 类文件）、`CHKGLOBALDATA`（global.sav）在本仓库中被注释掉未注册（见各自文档）；本函数是三者中唯一实际注册可用的。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:58`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2465`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2469`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:58`、`Runtime/Script/Statements/Function/Creator.Method.cs:2465`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1839`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

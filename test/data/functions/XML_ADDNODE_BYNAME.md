@@ -87,3 +87,31 @@ XmlAddNodeMethod（op = Node, byname = true 的构造）:
 - 文档名区分大小写（`Dictionary` 默认 `Ordinal` 比较）。
 - 与 `XML_ADDNODE` 共享实现，因此注意项相同：第 3 参数必须单根；`setall` 只在参数个数正好 5 时读取；方式 `1`/`2` 用在根节点上会失败（单匹配返回 `0`）；多匹配共用同一个 `child` 实例，实际只需最后一次插入生效（据 .NET DOM 语义推得，标注为推定）。
 - 字符串形态不支持整数 ID，需要整数 ID 请用 `XML_ADDNODE`。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (node.ParentNode == null) return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:934`）；边界分支 if (node.ParentNode == null) return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:938`）；边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:942`）；边界分支 if (method > 0 && !(node is XmlAttribute)) return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:949`）；边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:957`）；边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:960`）；边界分支 else return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:975`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:987`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:999`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1016`）；边界分支 else if (!Insert(nodes[0], child, method) && method > 0) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1039`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:255`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:893`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:898`）。
+- 实现证据：边界分支 if (node.ParentNode == null) return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:934`）。
+- 实现证据：边界分支 if (node.ParentNode == null) return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:938`）。
+- 实现证据：边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:942`）。
+- 实现证据：边界分支 if (method > 0 && !(node is XmlAttribute)) return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:949`）。
+- 实现证据：边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:957`）。
+- 实现证据：边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:960`）。
+- 实现证据：边界分支 else return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:975`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:987`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:999`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1016`）。
+- 实现证据：边界分支 else if (!Insert(nodes[0], child, method) && method > 0) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1039`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:893`、`Runtime/Script/Statements/Function/Creator.cs:255`、`Runtime/Script/Statements/Variable/VariableData.cs:19`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

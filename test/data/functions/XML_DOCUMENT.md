@@ -79,3 +79,23 @@ XmlDocumentMethod（op = Create）:
 - 与 map、DataTable 各自独立：`XML_DOCUMENT("A", ...)` 与 `MAP_CREATE "A"` 互不影响。
 - 文档表是全局的、跨角色共享；`SAVEGAME` 时是否保存由 `VarExt*.csv` 的 `SAVE_XMLS`/`GLOBAL_XMLS`/`STATIC_XMLS` 声明（`Runtime/Script/Statements/Variable/VariableData.cs:1001-1035`）。
 - 配套函数：`XML_EXIST`（存在检查）、`XML_RELEASE`（删除）、`XML_TOSTR`（取回文本）、`XML_GET`/`XML_SET`/`XML_ADDNODE`/`XML_REMOVENODE`/`XML_REPLACE`/`XML_ADDATTRIBUTE`/`XML_REMOVEATTRIBUTE` 及其 `_BYNAME` 变体。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:766`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:775`）；边界分支 else return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:246`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:739`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:745`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:766`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:775`）。
+- 实现证据：边界分支 else return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786`）。
+- 文档源码引用：`Runtime/Script/Data/ConstantData.cs:1281`、`Runtime/Script/Statements/Function/Creator.cs:246`、`Runtime/Script/Statements/Function/Creator.Method.cs:739`、`Runtime/Script/Statements/Variable/VariableData.cs:19`、`Runtime/Script/Statements/Variable/VariableData.cs:1001-1035`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

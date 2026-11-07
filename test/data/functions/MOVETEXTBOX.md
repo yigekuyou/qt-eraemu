@@ -80,3 +80,20 @@ MainWindow.ApplyTextBoxChanges():
 - 返回值恒 `1`，没有失败分支；参数越界不会报错，只被 `Math.Min/Max` 夹取。
 - 高度无法通过本函数修改（`Size` 的高度恒取 `richTextBox1.Size.Height`）；参数个数/类型不符会在解析期报错。
 - 函数形态而非命令形态：EE readme/EM+EE 发行版可能把 `MOVETEXTBOX` 当命令收录（关键字帮助），本仓库的注册在 `methodList`，因此必须写成 `MOVETEXTBOX(20, 40, 600)` 这样的函数调用形式（与 `SETTEXTBOX` 的情况相同，参见 `test/data/commands/SETTEXTBOX.md` 备注）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:308`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1969`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1973`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1969`、`UI/Framework/Forms/MainWindow.cs:181`、`Runtime/Script/Statements/Function/Creator.cs:308`、`UI/Framework/Forms/MainWindow.cs:198`、`UI/Framework/Forms/MainWindow.cs:160`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

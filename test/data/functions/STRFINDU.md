@@ -42,3 +42,23 @@ C = STRFINDU("あいう", "え")       ; C = -1
 
 - 与 `STRFIND` 共用 `StrfindMethod` 类，仅构造参数 `unicode` 不同；`unicode=true` 时跳过 `LangManager.GetUFTIndex` 的入口换算和结果的字节索引回转。
 - 文档（`ecd/Command.md`）描述「返回值的字符位置与起始索引都以 Unicode 计数」，与源码一致，无差异。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4394`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4414`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:118`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4361`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4365`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4394`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4414`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:118`、`Runtime/Script/Statements/Function/Creator.Method.cs:4361`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 已抽取 1 个可执行示例，其中 0 个带期望断言。
+- test/data/functions/STRFINDU.md 示例 1：`DOC_EXAMPLE_STRFINDU_1`，仅执行，不校验结果。
+<!-- AUTO:END ex -->

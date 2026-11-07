@@ -82,3 +82,22 @@ MapFromXmlMethod:
 - `<p>` 内 `<k>`/`<v>` 多于或少于 1 个时该条被静默跳过，不报错、不计入结果。
 - 键不含 XML 转义处理：键/值若来自 `MAP_TOXML` 且含 `&`、`<`，`LoadXml` 阶段就会解析失败（readme 也未提示这一限制）。
 - 只做「读入 + 覆盖」，不会删除 map 中未被 XML 提及的旧键（即不是「整体替换」，而是「合并」）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (!dict.ContainsKey(map)) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1942`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1954`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:278`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1930`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1934`）。
+- 实现证据：边界分支 if (!dict.ContainsKey(map)) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1942`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1954`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:278`、`Runtime/Script/Statements/Function/Creator.Method.cs:1930`、`Runtime/Script/Statements/Variable/VariableData.cs:20`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

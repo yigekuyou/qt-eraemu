@@ -64,3 +64,24 @@ GetIntValue(exm, args)（Creator.Method.cs:1345-1358）:
 - 无既有文档可对照。
 - 与 `MAP_GETKEYS`（`Emuera.EM_readme.txt:256`）风格一致（都可写入指定字符串数组），但 `MAP_GETKEYS` 还有「往RESULTS写」与「返回逗号串」等 3 种形态；DT 版只有两种形态且返回值含义不同（本函数返回列数而非写入数）。
 - 第 2 参数省略时写 `RESULTS`，注意不要与 `RESULT`（整数数组）混淆；`RESULTS` 长度由系统决定，列数超过其容量时同样会越界抛异常。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1349`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1371`）；边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1374`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1382`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:288`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1325`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1330`）。
+- 实现证据：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1349`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1371`）。
+- 实现证据：边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1374`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1382`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1356`、`Runtime/Script/Statements/Function/Creator.cs:288`、`Runtime/Script/Statements/Function/Creator.Method.cs:1325`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

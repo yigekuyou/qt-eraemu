@@ -83,3 +83,24 @@ SetVarMethod:
 - 只能写**单个变量项**：`SETVAR "FOO + 1", 0` 解析结果不是 `VariableTerm`，抛「が変数ではありません」；`SETVAR "FOO:1+1", 0` 同理（下标必须是项的一部分，不能是任意表达式——下标允许是变量，如 `"FOO:IDX"` 可以，因为下标本身作为项被求值）。
 - 变量名大小写与普通引用一致，受 `Config.IgnoreCase` 影响（`ExpressionParser` 侧同名规则）。
 - 与 `VARSETEX` 的区别：`SETVAR` 写单个元素，`VARSETEX` 写一段范围/整个数组。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:522`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:526`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:532`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:538`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:239`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:503`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:507`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:522`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:526`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:532`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:538`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:237`、`Runtime/Script/Statements/Function/Creator.cs:239`、`Runtime/Script/Statements/Function/Creator.Method.cs:503`、`Runtime/Script/Statements/Expression/ExpressionParser.cs:143`、`Runtime/Script/Statements/Variable/VariableTerm.cs:82`、`Runtime/Script/Statements/Function/Creator.Method.cs:526`、`Runtime/Utils/EvilMask/Lang.cs:1144`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

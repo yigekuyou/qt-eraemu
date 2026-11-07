@@ -73,3 +73,20 @@ IdentifierDictionary.AddMacro(mac)（:440，宏的登记侧，供对照）:
 - 大小写：`Config.IgnoreCase` 开启时 `ISDEFINED("foo")` 能查到 `#DEFINE FOO`；关闭时不能。
 - `CanRestructure = true` 意味着参数为字面量时会退化为常量：宏的「定义与否」在解析期就已确定，运行时不再变化，这不影响正确性。
 - 与同族的对照：`EXISTVAR`（判断变量，返回按位标记，EM readme:32-62）与 `EXISTFUNCTION`（判断函数，EE 扩展）在本仓库均已注册；`ISDEFINED` 只覆盖宏。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:224`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:137`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:141`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:224`、`Runtime/Script/Statements/Function/Creator.Method.cs:137`、`Runtime/Script/Data/IdentifierDictionary.cs:468`、`Runtime/Script/Data/IdentifierDictionary.cs:440`、`Runtime/Script/Data/IdentifierDictionary.cs:429`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -75,3 +75,28 @@ PRINTFORML <TEST3> = {RESULT:0}   ; <TEST3> = 1000
 - **EE 扩展**：`Config.VarsizeDimConfig`（配置项「VARSIZEの次元指定をERD機能に合わせる / Imitate ERD to VARSIZE dimension specification」，默认关）开启后，函数形态的维号按 1 起计数（`dim > 0` 时减 1）。文档未记载。
 - **错误行为文档未记载**（由源码补）：变量名不存在抛 `CodeEE`；非数组变量、角色变量维号越界也抛 `CodeEE`（如 `GetSize0DVar`「配列変数でない…」、`GetSizeCharaVarWithoutDim` 等）。
 - `HasUniqueRestructure = true`：变量名与维号均为常量且变量非可变长引用时，整个调用在解析期折叠为常量（源码注释：1808beta009 引用型变量加入后需要排除可变长变量）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2363`）；边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2367`）；边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2368`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2374`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2375`）；边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2392`）；边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2393`）；边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2395`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:37`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2333`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2337`）。
+- 实现证据：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2363`）。
+- 实现证据：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2367`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2368`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2374`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2375`）。
+- 实现证据：边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2392`）。
+- 实现证据：边界分支 return true;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2393`）。
+- 实现证据：边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2395`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:37`、`Runtime/Script/Statements/Function/Creator.Method.cs:2333`、`Runtime/Script/Statements/FunctionIdentifier.cs:399`、`Runtime/Script/Process.ScriptProc.cs:316`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1691`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

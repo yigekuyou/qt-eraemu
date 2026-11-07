@@ -45,3 +45,19 @@ case FunctionCode.SKIPLOG:
 - SKIPLOG 置 1 后，下一次进入输入等待即表现为跳过；循环中每次 WAIT/INPUT 都会被自动放行，直到用 `SKIPLOG 0` 解除或玩家操作复位（`PressEnterKey` 会用实际的按键状态覆盖 `MesSkip`）。
 - 与 `MOUSESKIP()`/`MESSKIP()` 式中函数（读取 MesSkip 状态，`Runtime/Script/Statements/Function/Creator.cs:41-42`）对应，SKIPLOG 是其写入端。
 - ecd 文档未收录；语义以 EE readme 为准。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:380`、`Runtime/Script/Statements/FunctionIdentifier.cs:335`、`Runtime/Script/Process.ScriptProc.cs:783-790`、`Runtime/Script/Statements/Function/Creator.cs:41-42`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

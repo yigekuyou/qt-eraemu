@@ -87,3 +87,22 @@ DoInstruction(exm, func, state):
 - 与 `COLUMNCREATE.md:40` 的结论一致（本命令与 `COLUMNCREATE` 无关），但该处把 `DT_COLUMN_OPTIONS` 描述为「下拉列框选项的枚举」并不准确：据 `Runtime/Script/Statements/BuiltInFunctionCode.cs:389` 与 `Runtime/Script/Statements/Instraction.Child.cs:2620` 的指令类核实，它实际是 DataTable 的列选项**命令**（EM 区唯一成员），与 COLUMN 系的「下拉列框」是两回事。
 - 数值默认值会被裁剪而非报错（`ConvertInt` 用 `Math.Min/Max`），字符串/数值类型不符才报 `DTInvalidDataType`。
 - C# 缺陷提示：表/列不存在时缺少提前返回，`RESULT=-1/0` 不可依赖。移植处理建议见 [差异记录](../../change/commands.md#dt_column_options-返回状态)。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:434`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2620`。
+- 实现证据：if (!dict.ContainsKey(key)) exm.VEvaluator.RESULT = -1;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2636`）。
+- 实现证据：if (!dt.Columns.Contains(cName)) exm.VEvaluator.RESULT = 0;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2638`）。
+- 文档源码引用：`Runtime/Script/Statements/ArgumentBuilder.cs:402-496`、`Runtime/Utils/EvilMask/Lang.cs:1189`、`Runtime/Utils/EvilMask/Utils.cs:323-329`、`Runtime/Script/Process.cs:349-358`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:389`、`Runtime/Script/Statements/FunctionIdentifier.cs:434`、`Runtime/Script/Statements/Instraction.Child.cs:2620`、`Runtime/Script/Statements/Argument.cs:55`、`Runtime/Script/Statements/Function/Creator.cs:280-306`、`Runtime/Script/Statements/Variable/VariableData.cs:21`、`Runtime/Utils/EvilMask/Utils.cs:323`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:388-390`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

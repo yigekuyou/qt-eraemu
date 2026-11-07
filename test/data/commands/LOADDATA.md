@@ -62,3 +62,19 @@ case LOADDATA（doFlowControlFunction 内）:
 - zh `Flow.md` 描述「`LOADDATA` 指令与 `CALL` 指令一样返回原处」（即读档后流程回到调用处继续），与实现吻合：函数栈被清除，但系统状态机走完 `@SYSTEM_LOADEND`/`@EVENTLOAD` 后脚本从逻辑上继续（该文档同时指出读档执行时位置被丢弃、转入 `@LOADDATAEND` 流程的说法针对的是标准读档画面流程，两处语境不同，如实两记）。
 - 文档建议先用 `CHKDATA` 检查；源码中 `CheckData` 状态非 OK 时确实直接抛错终止，与文档一致。
 - `LOADDATA` 的第 1 参数在索引中被标为 `EXTENDED | FLOW_CONTROL`：它是流控制指令（会改变系统状态），这一点文档未明说，但「与 LOADGAME 不同……任何位置调用」暗示了它仍属存档/流程系指令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:229`、`Runtime/Script/Process.ScriptProc.cs:810`、`Runtime/Script/Process.SystemProc.cs:801`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

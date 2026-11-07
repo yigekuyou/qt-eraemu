@@ -56,3 +56,19 @@ ENDDATA
 - `ENDLIST` 与 `ENDDATA` 一样只有装载期语义（`PARTIAL` 标记），没有 `DoInstruction` 实现；这与 ecd 文档把它们描述为纯语法结构一致。
 - `STRDATA` 文档补充：`DATALIST` 中的 `DATA` 系内容用换行符连接后作为一个字符串返回——即 ENDLIST 打包的多行条目在 STRDATA 里是含换行的单条候选。
 - `ENDDATA` 处遇到未闭合的 `DATALIST` 会报 `DatalistNotClosed`（ErbLoader.cs:1385）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:308`、`Runtime/Script/Loader/ErbLoader.cs:1332`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

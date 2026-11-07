@@ -51,3 +51,20 @@ DebugPrint(str):
 - 与 `DEBUGPRINT` 唯一区别是构造参数 `form=true`（参数构造器换成 `FORM_STR_NULLABLE`）。
 - 「非调试模式不解析参数」由 `Runtime/Script/Statements/ArgumentParser.cs:17` 与 `Runtime/Script/Process.ScriptProc.cs:36` 两处对 `IsDebug()` 的检查保证，与 ecd、zh 两套文档的说法一致。
 - 参数为 NULLABLE，可无参调用。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:374`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:541`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:374`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:261`、`Runtime/Script/Statements/Instraction.Child.cs:541`、`UI/Game/EmueraConsole.cs:2056`、`Runtime/Script/Statements/ArgumentParser.cs:17`、`Runtime/Script/Process.ScriptProc.cs:36`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -44,3 +44,19 @@ class GetUsingMemoryMethod : FunctionMethod
 - EE v14（EE changelog：`関数追加：GETMEMORYUSAGE, CLEARMEMORY`）加入，EM+EE 发行版独有；本仓库已实现。
 - 文档明示「WorkingSet 的值，与任务管理器的数值有差异」；实现与之完全一致，无冲突。
 - 在线文档注明「命令/行内函数两种写法均有效」，实现上它只以式中函数（FunctionMethod）形式注册，命令形式依赖 EM+EE 对返回值可丢弃的放行；本仓库仅支持式中函数形式。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:325`、`Runtime/Script/Statements/Function/Creator.Method.cs:7277`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

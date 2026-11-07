@@ -64,3 +64,19 @@ PickUpChara(NoList):
 - 文档「`MASTER`、`TARGET`、`ASSI` 等设为目标而这些变量内容为负时不会出错」：源码检查条件是「该项不是 `VariableTerm` 或其变量代码不是 MASTER/ASSI/TARGET 才做范围检查」（`Runtime/Script/Process.ScriptProc.cs:272`），与文档一致。注意「等」实际上只覆盖这三个变量代码，其他角色变量（如 `CANDIDATE`）不在豁免之列。
 - 保留的角色会被物理移动到角色列表开头并按参数顺序排列（`SwapChara`），这一点文档未明说，但「`MASTER` 等自动追随」的行为由此实现。
 - zh 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:315`、`Runtime/Script/Process.ScriptProc.cs:263`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1112`、`Runtime/Script/Process.ScriptProc.cs:272`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -21,7 +21,11 @@
 ```erb
 X = 0b1010
 A = GETBIT(X, 1)   ; A = 1
-B = GETBIT(X, 2)   ; B = 0
+B = GETBIT(10, 2)   ; B = 0
+```
+
+```erb
+B = GETBIT(10, 2) ; ==> int:0
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -45,3 +49,24 @@ GetIntValue(exm, args):
 - ecd/Command.md 的小节以「赋值给 `RESULT:0`」的命令式口吻描述；实际注册形态是式中函数，在表达式中调用并返回值，两种描述语义一致。
 - 文档说第 2 参数超出 0～63 范围"会出错"，与源码抛出 CodeEE 一致。
 - zh 套件（Era-Chinese-Documentation）未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3711`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3718`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3719`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:99`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3692`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3696`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3711`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3718`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3719`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:99`、`Runtime/Script/Statements/Function/Creator.Method.cs:3692`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 已抽取 1 个可执行示例，其中 1 个带期望断言。
+- test/data/functions/GETBIT.md 示例 2：`DOC_EXAMPLE_GETBIT_2`，文档期望 `int:0`。
+<!-- AUTO:END ex -->

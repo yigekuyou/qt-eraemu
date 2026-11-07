@@ -46,3 +46,21 @@ SPRITEDISPOSE("TMP")   ;废弃后 SPRITECREATED("TMP") 变为 0
 
 - 文档与源码一致。注意本仓库另有 `SPRITEDISPOSEALL(int delCsvImage)`（式中函数，`Runtime/Script/Statements/Function/Creator.cs:330`，不在本批范围内），可一次性清除全部精灵，参数非 0 时连 resources CSV 声明的精灵也一并清除。
 - ecd 把它按指令形式记载，源码中为式中函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6148`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:193`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6135`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6139`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6148`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:193`、`Runtime/Script/Statements/Function/Creator.Method.cs:6135`、`UI/Game/Image/AppContents.cs:54`、`Runtime/Script/Statements/Function/Creator.cs:330`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

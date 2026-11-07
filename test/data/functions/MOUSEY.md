@@ -45,3 +45,20 @@ function Console.GetMousePosition():      ; EmueraConsole.cs:2197
 
 - 文档明确警告"光标在客户端区域内时 MOUSEY 返回负值"，源码 `pos.Y -= ClientHeight` 与之完全对应；窗口未创建时 `GetMousePosition` 返回 `(0,0)`（文档未提）。
 - 与 `MOUSEX` 共用 `MousePosMethod`（`Runtime/Script/Statements/Function/Creator.Method.cs:6811`），无参函数，`CanRestructure = false`。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:164`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6811`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6815`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:164`、`Runtime/Script/Statements/Function/Creator.Method.cs:6811`、`UI/Game/EmueraConsole.cs:2197`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -61,3 +61,24 @@ GetInRangeArray(p, min, max, start, end):
 - ecd/Command.md、ecd/Expression.md、zh 套件均未收录本函数，签名从源码参数表推定；`※` 默认值（数组长度）参照同族 `SUMARRAY` 的文档写法。
 - 文档缺失期间需特别注意：本函数区间为 `[min, max)` 半开区间，而 `INRANGE` 为闭区间；若与官方 wiki 记载不一致，以本仓库源码为准。
 - 角色变量版本为 `INRANGECARRAY`（同一个类，`isChara = true` 构造）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4039`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4061`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4062`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:106`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3986`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3990`）。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3999`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4039`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4061`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4062`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:106`、`Runtime/Script/Statements/Function/Creator.Method.cs:3986`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:503`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

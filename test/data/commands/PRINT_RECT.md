@@ -62,3 +62,20 @@ PRINT_RECT 0, 25, 400, 50    ; 高度为字号 50%、在行的上下居中的长
 - `ecd/Command.md` 给出的两节文档没有提到 EM 扩展的 `px` 后缀；源码（MixedNum.isPx 与 SP_PRINT_SHAPE_ArgumentBuilder）显示每个参数都可以 `100px` 形式按像素指定，这是 EM_私家版_HTMLパラメータ拡張 的一部分，文档（按原版 Emuera 编写）与源码在此存在差异。
 - `zh/Command.md` 未收录。
 - 与文档“宽度为字号参数百分之多少”的说法对应，1 参数形式等价于 4 参数形式的 `0, 0, 宽度, 100`（HTML_PRINT.md shape 节）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:389`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:441`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:389`、`Runtime/Script/Statements/Instraction.Child.cs:441-470`、`Runtime/Script/Statements/ArgumentBuilder.cs:238`、`UI/Game/EmueraConsole.Print.cs:490-495`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

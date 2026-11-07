@@ -76,3 +76,18 @@ GraphicsImage.GRotate(a, x, y)（GraphicsImage.cs:421）:
 - 注释实现里的参数个数约束与 `GDRAWGWITHROTATE` 一致（2 或 4 个），但 `GDRAWGWITHROTATE` 用 `ArgTypeList`（`OmitStart = 3`）表达为「3~5 个参数」，两者形式不同。
 - 注释版没有「源与目标尺寸不同」的错位问题（旋转的是自身、尺寸不变），这正是它被 `GDRAWGWITHROTATE` 取代的原因之一：`GDRAWGWITHROTATE` 在源/目标尺寸不同、中心点按源尺寸计算时会产生随角度变化的错位（EE readme 有专门说明）。
 - 旋转角度、中心点的取值合法性由 GDI+ 处理，源码不额外校验角度范围（超过 360 度可正常使用，与 `GDRAWGWITHROTATE` 的文档说明一致）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：未从可定位的注册实现中提取；语义未知。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:315`。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:315`、`Runtime/Script/Statements/Function/Creator.Method.cs:5698-5737`、`UI/Game/Image/GraphicsImage.cs:421`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

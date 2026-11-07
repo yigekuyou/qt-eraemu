@@ -38,3 +38,20 @@ GetIntValue(exm, args):
 - ecd 两份主文档（Expression.md、Command.md）均未收录 PRINTCLENGTH，本文档语义依据源码实现与配置项定义撰写。
 - PRINTCLENGTH 没有同名命令形态（不同于 PRINTCPERLINE，后者在 FunctionIdentifier.cs 另有命令式注册）。
 - zh 套件未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:66`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2855`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2859`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:66`、`Runtime/Script/Statements/Function/Creator.Method.cs:2855`、`Runtime/Config/ConfigData.cs:65`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

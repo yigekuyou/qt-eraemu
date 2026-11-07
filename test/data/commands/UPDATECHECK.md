@@ -80,3 +80,30 @@ DoInstruction(exm, func, state):
 - 源码里 URL 访问和后续处理各包一层 try/catch，任何 IO 异常都归并为 `RESULT = 3`，与 readme「何らかの理由で失敗した場合は3」一致。
 - GameBase.csv 的键名为 Shift-JIS 全角「バージョン名」「バージョン情報URL」；本地 emuera.config 中可见 `_default.config` 有「UPDATECHECKを許可しない:NO」默认项。
 - 该命令依赖网络与外部资源，且 `WebClient` 为同步访问——调用时会阻塞游戏直到请求完成。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:416`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2833`。
+- 实现证据：exm.VEvaluator.RESULT = 4;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2844`）。
+- 实现证据：exm.VEvaluator.RESULT = 5;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2850`）。
+- 实现证据：exm.VEvaluator.RESULT = 3;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2858`）。
+- 实现证据：exm.VEvaluator.RESULT = 3;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2871`）。
+- 实现证据：exm.VEvaluator.RESULT = 3;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2876`）。
+- 实现证据：exm.VEvaluator.RESULT = 2;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2889`）。
+- 实现证据：exm.VEvaluator.RESULT = 1;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2902`）。
+- 实现证据：exm.VEvaluator.RESULT = 0;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2910`）。
+- 实现证据：exm.VEvaluator.RESULT = 3;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2918`）。
+- 实现证据：exm.VEvaluator.RESULT = 3;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2926`）。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:369`、`Runtime/Script/Statements/FunctionIdentifier.cs:416`、`Runtime/Script/Statements/Instraction.Child.cs:2833`、`Runtime/Config/ConfigData.cs:122`、`Runtime/Script/Data/GameBase.cs:25-28`、`Runtime/Script/Data/GameBase.cs:163-167`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

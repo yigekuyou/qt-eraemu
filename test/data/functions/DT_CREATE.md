@@ -73,3 +73,23 @@ GetIntValue(exm, args)（Creator.Method.cs:1284-1322）:
 - `id` 列不能删除（`DT_COLUMN_REMOVE` 拒绝）也不能改（`DT_CELL_SET`/`DT_ROW_SET` 拒绝），只能随行自动生成。
 - 表体不会自动进入存档：EM 私家版用 `VarExt*.csv` 的 `SAVE_DTS` / `GLOBAL_DTS` 行登记要保存的表名（`Runtime/Script/Data/ConstantData.cs:1341-1354`），未登记的表读档后不存在——此点源码可证，属**实现**必须注意的行为。
 - 作为**语句**调用（如示例）也合法：所有式中函数都被登记为 `METHOD_SAFE | EXTENDED` 的指令，语句形态下返回值写入 `RESULT`，见 `Runtime/Script/Statements/Instraction.Child.cs:579-598`（`METHOD_Instruction`）、`Runtime/Script/Statements/FunctionIdentifier.cs:458`（所有式中函数注册为 `methodInstruction`，其 flag 于 `Runtime/Script/Statements/Instraction.Child.cs:584` 为 `METHOD_SAFE | EXTENDED`）。DT 族全套都可这样当语句写。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1298`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1307`）；边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1312`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:280`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1270`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1275`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1298`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1307`）。
+- 实现证据：边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1312`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:280-306`、`Runtime/Script/Statements/Function/Creator.Method.cs:1317-1321`、`Runtime/Script/Statements/Function/Creator.Method.cs:1315`、`Runtime/Script/Data/ConstantData.cs:1341-1354`、`Runtime/Script/Statements/Variable/VariableData.cs:1089-1160`、`Runtime/Script/Statements/Function/Creator.cs:280`、`Runtime/Script/Statements/Function/Creator.Method.cs:1270`、`Runtime/Script/Statements/Variable/VariableData.cs:21`、`Runtime/Script/Statements/Function/Creator.cs:217`、`Runtime/Script/Statements/Instraction.Child.cs:579-598`、`Runtime/Script/Statements/FunctionIdentifier.cs:458`、`Runtime/Script/Statements/Instraction.Child.cs:584`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

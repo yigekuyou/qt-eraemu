@@ -38,3 +38,20 @@ GetStrValue(exm, args):
 - ecd/Expression.md 只在签名列表给出 `str GETTIMES()`，无语义说明；语义依据源码（格式串 `yyyy/MM/dd HH:mm:ss`）。命令形态 `GETTIME` 写入 `RESULTS:0` 的字符串与之一致（见 GETTIME.md）。
 - 注意 GETTIMES（字符串）与 GETTIME（整数）是两个不同函数，名字仅差一个 s。
 - zh 套件未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:69`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2904`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2908`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:69`、`Runtime/Script/Statements/Function/Creator.Method.cs:2904`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

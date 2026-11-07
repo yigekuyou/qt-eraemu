@@ -61,3 +61,21 @@ MapManagementMethod（op = Release）:
 - 语义据源码；EM readme 只说「删除并返回 1」，与源码一致。readme 未说明「不存在时也返回 1」，这是读了源码才确定的细节（如实记录，不作为推定）。
 - 若该名称的 map 已由 `VarExt*.csv` 声明为随存档保存（`SAVE_MAPS`/`GLOBAL_MAPS`/`STATIC_MAPS`），删除后相应的存档项也会随之消失（保存时按 `ConstantData.SaveMaps` 等集合逐个查找 `DataStringMaps`，找不到就跳过，见 `Runtime/Script/Statements/Variable/VariableData.cs:1023-1035`）。
 - 与 `DT_RELEASE`／`XML_RELEASE` 的对照：`XML_RELEASE` 在对象不存在时返回 `0`（`Runtime/Script/Statements/Function/Creator.Method.cs:786`），而 `MAP_RELEASE` 恒返回 `1`——两者的失败返回约定不一致。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1801`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:267`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1780`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1785`）。
+- 实现证据：边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1801`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:267`、`Runtime/Script/Statements/Function/Creator.Method.cs:1780`、`Runtime/Script/Statements/Variable/VariableData.cs:20`、`Runtime/Script/Statements/Variable/VariableData.cs:1023-1035`、`Runtime/Script/Statements/Function/Creator.Method.cs:786`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

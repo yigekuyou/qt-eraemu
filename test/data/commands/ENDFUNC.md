@@ -53,3 +53,20 @@ ENDFUNC
 - ecd 文档指出 `TRY*LIST`～`ENDFUNC` 内不能书写 `FUNC` 以外的语法；实现上装载器还有对应检查（`InvalidInstructionInSyntax` 警告，ErbLoader.cs:1000-1004），且 `TRY*LIST` 不允许嵌套（`NestedTrycalllist`，ErbLoader.cs:1383-1390）。
 - `ENDFUNC` 与 `ENDIF`、`ENDSELECT`、`DO`、`ENDCATCH` 共用 `ENDIF_Instruction`，运行期为空操作；等价展开（TRYCCALL/CATCH 嵌套）见 ecd `### FUNC` 小节。
 - `ENDFUNC` 注册时带 `EXTENDED` 但不带 `METHOD_SAFE`，与 `ENDIF`（METHOD_SAFE）、`ENDCATCH`（METHOD_SAFE|EXTENDED）的标志组合略有差别。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:370`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3204`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:370`、`Runtime/Script/Statements/Instraction.Child.cs:3204`、`Runtime/Script/Loader/ErbLoader.cs:1427`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

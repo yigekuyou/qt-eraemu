@@ -47,3 +47,23 @@ GetIntValue(exm, args):
 - 文档「废弃成功时返回非 0；未创建（包括已废弃）时返回 0」与源码完全一致。
 - `GCreate` 内部第一步也调用 `GDispose`（防重复创建）；但 `GCREATE` 在已创建时直接返回 0，不会走到那里，二者不冲突。
 - `GClear`（矩形扩展）等操作会把 `drawImgList` 置空，废弃资源须显式调用本函数，脚本不调用不会自动回收（仅 tempLoadedGraphicsImages 列表持有引用）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6049`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6050`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6053`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:180`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6038`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6042`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6049`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6050`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6053`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:180`、`Runtime/Script/Statements/Function/Creator.Method.cs:6038`、`UI/Game/Image/GraphicsImage.cs:562`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

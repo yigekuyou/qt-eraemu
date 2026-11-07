@@ -77,3 +77,20 @@ CallFunction(parent, label, retAddress):
 - zh 文档与 ecd 在语义上一致：zh 称「使用 `CALL` 语句调用的函数执行到 `RETURN` 后返回，`RETURN` 的参数会被保存在 `RESULT` 变量中」。源码中 `RETURN` 的参数类型为 `INT_ANY`，只经 `SetResultX` 写入 `RESULT` 数组，没有把返回参数写入 `RESULTS` 的路径；要让调用方拿到字符串结果，需由被调函数自行给 `RESULTS` 赋值（字符串返回值本身属于 `#FUNCTION` + `RETURNF` 的范畴）。
 - 目标为事件函数的默认报错有兼容开关可关：开启「允许 CALL 事件函数」（`CompatiCallEvent`）后，`LabelDictionary` 会把事件函数的首个定义也登记进普通函数表，`CALL` 事件函数不再报错，且只执行最先定义的一个（忽略 `#PRI`/`#LATER`/`#SINGLE`）——对应 ecd `Compatibility.md`「事件函数可被 `CALL`」行的备注「可用兼容开关恢复」。
 - 差异提示：`zh/Difference.md` 指出 Eramaker 时代若函数名含 `{}`/`%`，`CALLFORM` 不工作；Emuera 正常支持。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:340`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3623`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:340`、`Runtime/Script/Statements/Instraction.Child.cs:3623`、`Runtime/Script/Process.CalledFunction.cs:109`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

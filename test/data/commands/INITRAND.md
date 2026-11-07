@@ -48,3 +48,20 @@ InitRanddata():
 - 文档说「`RANDDATA` 变量的内容不合适时，`RAND` 会无法正常工作」，源码 `SetRand` 不做有效性校验，语义一致。
 - 与文档（成文时）不同，本仓库为 EE 增加了 `UseNewRandom`（JSON 配置）模式：该模式下 `INITRAND` 仅输出警告、不执行任何恢复操作——文档未记录此行为，属于文档与源码的差异。`RANDOMIZE`/`DUMPRAND` 在该模式下同样被忽略并告警。
 - `INITRAND` 无参数，但与 `RANDOMIZE`（INT_EXPRESSION 参数）不同，注册时不经 switch-case，直接是独立指令类。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:296`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1788`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:296`、`Runtime/Script/Statements/Instraction.Child.cs:1788`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:46`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -60,3 +60,20 @@ ENDCATCH
 - ecd 文档对 TRYCCALLFORM 仅一句话"与 TRYCALLFORM 对应的 TRYC 系版本"；调用/返回语义按 TRYCALL（即 CALLFORM 的 TRY 版）理解，示例为补写。
 - 与其余 TRYC 系一致，失败跳转目标是解析期记录的 `JumpToEndCatch`（TRYC 块首行上 = 配对的 `CATCH` 行；`CATCH` 行自身的 `JumpToEndCatch` 才 = `ENDCATCH` 行，见 `Runtime/Script/Loader/ErbLoader.cs:1256`、`:1267`）。
 - zh 文档未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:350`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3623`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:350`、`Runtime/Script/Statements/Instraction.Child.cs:3623`、`Runtime/Script/Loader/ErbLoader.cs:1256`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

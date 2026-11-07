@@ -53,3 +53,20 @@ PRINTL 有输入则提前到这里
 - 源码中 flag ≠ 0 用 `InputType.Void` 实现"不接收输入"，与文档"输入接收标志 ≠ 0：不接收输入"一致。
 - 参数为 `SP_SWAP` 构造器，即两个普通整数表达式。
 - zh 文档未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:200`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:781`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:200`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:47`、`Runtime/Script/Statements/Instraction.Child.cs:781-804`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -112,3 +112,24 @@
 - `REFBYNAME` 依赖的两个基础设施在本版也都不完整：referenced-function（`UserDefinedRefMethod`）只能由 ERH 顶层 `#FUNCTION` 声明产生，而 `ErhLoader.analyzeSharpFunction` 已是 `throw new NotImplCodeEE()`（`Runtime/Script/Loader/ErhLoader.cs:385~391`，调用点 `Runtime/Script/Loader/ErhLoader.cs:115~117`），`IdentifierDictionary.AddRefMethod`（`Runtime/Script/Data/IdentifierDictionary.cs:454`）无任何调用者，`refmethodDic` 恒为空；所以即便 `REF` 系列解禁，引用型函数路径也仍然不能使用。
 - 与原版对照：未改造的原版 Emuera 1.824（仓库根 `Emuera/`，`Emuera/Properties/AssemblyInfo.cs:34` 为 `1.824.*`）里 `REFBYNAME` 同样注册、执行即抛 `NotImplCodeEE`（`Runtime/Script/Statements/Instraction.Child.cs:1470` 的同一个类），但它的参数构造器写法正确（先取词再 `ShiftNext`，`Emuera/GameProc/Function/ArgumentBuilder.cs:1726~1730`）；emuera.em 改造版重写后条件恒真，于是本版连参数解析都过不去（默认报 `REFBYNAME命令:書式が間違っています`）。详见 `commands/REF.md` 备注。
 - 参考文档：`commands/REF.md`（同族基名，含引用型变量定义、按引用传参替代方案与完整的死代码清单）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:385`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2032`。
+- 实现证据：exm.VEvaluator.RESULT = 0;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2079`）。
+- 实现证据：exm.VEvaluator.RESULT = 1;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2084`）。
+- 实现证据：exm.VEvaluator.RESULT = 0;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2102`）。
+- 实现证据：exm.VEvaluator.RESULT = 1;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2107`）。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:275`、`Runtime/Script/Statements/FunctionIdentifier.cs:385`、`Runtime/Script/Statements/Instraction.Child.cs:2048`、`Runtime/Utils/EvilMask/Lang.cs:1053`、`Runtime/Script/Statements/FunctionIdentifier.cs:384`、`Runtime/Script/Statements/Instraction.Child.cs:2032`、`Runtime/Script/Statements/ArgumentBuilder.cs:2198`、`Runtime/Script/Data/IdentifierDictionary.cs:454`、`Emuera/Properties/AssemblyInfo.cs:34`、`Runtime/Script/Statements/Instraction.Child.cs:1470`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

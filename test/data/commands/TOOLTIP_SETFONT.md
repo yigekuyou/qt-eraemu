@@ -60,3 +60,20 @@ DoInstruction(exm, func, state):
 - 与 `GSETFONT` 的分工：`GSETFONT` 设置 g 图文字（GDRAWTEXT）用字体，本命令设置 tooltip 用字体，两者共用同一套字体族解析（`Pfc` 优先）。
 - 与 `TOOLTIP_IMG` 的交互：图像分支命中时直接画图，本命令设置的字体不参与该次绘制。
 - 本命令只改字段、不刷新画面，且需 `TOOLTIP_CUSTOM 1`；详见 `TOOLTIP_CUSTOM.md`、`TOOLTIP_IMG.md`、`TOOLTIP_EXTENSION.md`。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:422`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2933`。
+- 文档源码引用：`GlobalStatic.cs:48`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:375`、`Runtime/Script/Statements/FunctionIdentifier.cs:422`、`Runtime/Script/Statements/Instraction.Child.cs:2933`、`Runtime/Script/Statements/ArgumentBuilder.cs:1451`、`UI/Game/EmueraConsole.cs:1971`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

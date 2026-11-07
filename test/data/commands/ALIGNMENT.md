@@ -47,3 +47,19 @@ case ALIGNMENT:
 - 源码把参数当作**字符串常量**（`ConstStr`，非运行时表达式），即 `ALIGNMENT` 后必须直接写 `LEFT/CENTER/RIGHT` 字面量；ecd 文档签名 `<LEFT or CENTER or RIGHT>` 与此一致。
 - 对齐设置作用于控制台行对象（`Console.Alignment`），影响当前行及后续行，直到再次修改；`CURRENTALIGN` 指令可读回当前值。
 - zh 套件无专节，仅 `HTML_PRINT.md` 提及 `HTML_PRINT` 绘图不受 `ALIGNMENT` 影响。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:285`、`Runtime/Script/Process.ScriptProc.cs:508`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

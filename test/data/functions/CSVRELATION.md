@@ -61,3 +61,25 @@ GetCharacterIntfromCSVData(no, type, isSp, arg2):
 - ecd/Command.md 中 CSVRELATION 的签名写作三参数不带括号省略记法（`<数值表达式>, <数值表达式>, <数值表达式>`），与同组其他函数的 `(, <数值表达式>)` 写法不一致；源码参数表 `OmitStart = 2` 表明第 3 参数可省略，Expression.md 的 `int CSVRELATION(int no, int index, int flag = 0)` 与源码一致。
 - ecd/Command.md 以命令口吻称「返回值为数值返回到 RESULT 中」，本函数实际为式中函数，数值直接作为表达式的值返回。
 - 本仓库 `GetCharacterTemplate_UseSp` 的 `sp` 参数未实际参与查找（见 CSVNICKNAME.md 备注）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2195`）；边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2198`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2206`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2207`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:27`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2157`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2162`）。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2172`）。
+- 实现证据：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2195`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2198`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2206`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2207`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:27`、`Runtime/Script/Statements/Function/Creator.Method.cs:2157`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1411`、`Runtime/Script/Data/ConstantData.cs:1206`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

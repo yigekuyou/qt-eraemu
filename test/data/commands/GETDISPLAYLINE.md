@@ -52,3 +52,19 @@ GetStrValue(exm, arguments):
 - readme「=GETDISPLAYLINE(LINECOUNT)は常に空文字」对应源码的越界保护：`LINECOUNT` 正好等于行数上限，命中 `num >= Count` 分支返回 `""`。
 - 源码注释表明曾经实现过「把参数当作从当前画面顶部起的行号（自动扣除已删除行数）」的语义，后因修正失败回退为直接对 `DisplayLineList` 下标取值；引用本函数的脚本应按「显示缓冲数组的绝对下标」理解。
 - 返回的字符串是 `ConsoleDisplayLine.ToString()`：普通行为纯文本，`HTML_PRINT` 行含 HTML 标签。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：名录无此条目。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:332`、`Runtime/Script/Statements/Function/Creator.Method.cs:7381`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

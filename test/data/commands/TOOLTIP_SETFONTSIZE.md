@@ -58,3 +58,20 @@ DoInstruction(exm, func, state):
 - readme 未单列本命令，字号语义出自 EM 文档站 Reference/TOOLTIP_EXTENSION 页（见 `TOOLTIP_EXTENSION.md` 的梳理）；「参数为单个数值表达式」据 `FunctionArgType.INT_EXPRESSION` 推定。
 - 与 `TOOLTIP_SETFONT` 成对使用：字体名与字号分别设置，默认值取自 CONFIG 的主字体设置。
 - 与 `TOOLTIP_IMG` 的交互：图像分支命中时字号不参与该次绘制；`TOOLTIP_IMG.md` 中 ToolTipSize 走图像宽高，文字度量被跳过。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:423`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2949`。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:376`、`Runtime/Script/Statements/FunctionIdentifier.cs:423`、`Runtime/Script/Statements/Instraction.Child.cs:2949`、`Runtime/Script/Statements/ArgumentBuilder.cs:1328`、`UI/Game/EmueraConsole.cs:1975`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

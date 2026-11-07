@@ -104,3 +104,24 @@ VarSetExMethod:
 - 与命令 `VARSET` 的差异：`VARSET` 的多维情况会忽略第 3、4 参数而填满全部元素（见 `test/data/commands/VARSET.md`），`VARSETEX` 反而支持「只填最低次元」并支持范围；`VARSETEX` 不做 `IsCalc`（只读计算变量）检查，而 `VARSET` 的 `SetValueAll` 会跳过 `IsCalc`。
 - 变量名里可以写变量作下标（如 `"A:IDX"`），下标在运行时求值；变量名解析结果必须是单个变量项，`"A + 1"` 之类会抛「が変数ではありません」。
 - 参数个数下限是 2（`OmitStart = 2`），所以 `VARSETEX "A"` 会在解析期报参数不足；不存在「只给变量名把数组清零」的写法（对比 `VARSET FLAG`）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:560`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:572`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:599`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:644`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:241`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:541`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:545`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:560`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:572`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:599`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:644`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:241`、`Runtime/Script/Statements/Function/Creator.Method.cs:541`、`Runtime/Script/Statements/Variable/VariableToken.cs:111`、`Runtime/Script/Statements/Function/Creator.Method.cs:566`、`Runtime/Script/Statements/Variable/VariableToken.cs:732`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

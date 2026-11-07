@@ -63,3 +63,20 @@ LoadChara(savename):
 - **文档未收录**：ecd/zh 两套文档均无本命令条目，语义完全由源码（`LOADCHARA_Instruction` + `VariableEvaluator.LoadChara`）推导；「与 SAVECHARA 配套」「追加读取」从实现（`CharacterList.AddRange`）可直接确认。
 - 与 `LOADGLOBAL` 不同（失败也静默、但用 `RESULT` 1/0 报告），`LOADCHARA` 所有失败路径都静默置 `RESULT = 0`，与 `CHKDATA` 系（LOADDATA/SAVEGAME 系）的显式错误码风格不同。
 - 与同组的 `SAVECHARA`（可指定角色编号列表、注释、有范围/重复校验并抛错）相比，`LOADCHARA` 只有一个文件名参数，且不做任何运行期参数校验。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:383`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1935`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:383`、`Runtime/Script/Statements/Instraction.Child.cs:1935`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:2053`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -48,3 +48,22 @@ PRINTFORML %UNICODE(0x41)%       ; 输出 A
 - 源码注释表示：控制字符本可作错误处理，现在降级为警告，且返回空字符串（此行为文档未记载）。
 - 文档示例以指令式书写（`UNICODE 0x2661` + `PRINTFORMW %RESULTS%`），那是同名指令形态（结果进 `RESULTS:0`）；式中函数形态直接返回值，二者均存在。
 - `CanRestructure = true`：常量参数在解析期折叠。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4692`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4693`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:128`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4680`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4684`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4692`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4693`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:128`、`Runtime/Script/Statements/Function/Creator.Method.cs:4680`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

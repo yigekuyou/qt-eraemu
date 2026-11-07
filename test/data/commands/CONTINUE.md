@@ -67,3 +67,20 @@ DoInstruction(exm, func, state):
 - `REPEAT`/`FOR` 分支里 `CONTINUE` 会先执行"循环变量加步长"，这一点与 `BREAK` 相同（BREAK 在 WHILE/DO 分支不加）；ecd 文档只笼统说"可用 CONTINUE 中断"，具体跳转语义需看源码。
 - `DO` 是唯一判定行位于 `CONTINUE` 之后的循环，因此源码特判了 `LOOP` 行错误的情况。
 - ecd 文档「DO」小节提到"执行 CONTINUE 时如果 LOOP 的条件不满足，会直接退出 LOOP"，与实现一致；zh 文档仅提及 `REPEAT～REND` 中的 `CONTINUE`。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:254`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3465`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:254`、`Runtime/Script/Statements/Instraction.Child.cs:3465`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

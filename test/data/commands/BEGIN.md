@@ -52,3 +52,20 @@ SetBegin(keyword, force):
 - 同文件中另有 EE 扩展 `FORCE_BEGIN`（`FORCE_BEGIN_Instruction`，`Runtime/Script/Statements/Instraction.Child.cs:3056`），同样调用 `SetBegin(keyword, true)`；EE 修订后普通 `BEGIN` 也传入 `force=true`（源码注释 `state.SetBegin(keyword, true)` 取代了旧的 `SetBegin(keyword)`），因此源码中「状态不允许 BEGIN」的检查路径对标准 BEGIN 实际不生效——这与早期文档描述的「部分状态下不能 BEGIN」存在实现层面的差异。
 - ecd 文档只列出新旧关键字的差异（`FIRST`/`TITLE` 为新增）；`zh/Flow.md` 详细描述了各 BEGIN 状态的流转（如 `@SYSTEM_TITLE` 中不执行 `BEGIN`/`LOADDATA` 而直接 RETURN 会报错终止），可与本命令互为补充。
 - 实际的状态切换发生在脚本结束之后（`Runtime/Script/Process.SystemProc.cs` 的 `beginTitle`/`beginFirst`/`beginTrain` 等），`BEGIN` 本身只记录目标状态并终止当前脚本。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:224`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3037`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:224`、`Runtime/Script/Statements/Instraction.Child.cs:3037`、`Runtime/Script/Process.State.cs:181`、`Runtime/Script/Statements/Instraction.Child.cs:3056`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

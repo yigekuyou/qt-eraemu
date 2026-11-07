@@ -70,3 +70,23 @@ GraphicsImage.Fontstyle（GraphicsImage.cs:612-628）:
 - 与既有文档的关系：`GSETFONT.md` 已写明「所设置的字体可被 `GGETFONT`/`GGETFONTSIZE`/`GGETFONTSTYLE` 读取」，其中的位含义（1/2/4/8）与本条目的源码分支完全一致；`GCREATED.md` 也记载了本名字与实现类的对应。`ecd/Command.md` 未单独列出本名字。
 - 返回 `0` 的两种情况：**未创建** 与 **Regular 样式**（既没有粗/斜/删/下划线）。要区分请先 `GCREATED(ID)`。
 - 样式位与 `GSETFONT` 第 4 参数同编码，可直接中转（`GSETFONT 0, "字体", 16, GGETFONTSTYLE(0)`）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5316`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5317`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5320`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:320`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5305`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5309`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5316`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5317`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5320`）。
+- 文档源码引用：`UI/Game/Image/GraphicsImage.cs:612-628`、`Runtime/Script/Statements/Function/Creator.Method.cs:5321-5342`、`Runtime/Script/Statements/Function/Creator.cs:320`、`Runtime/Script/Statements/Function/Creator.Method.cs:5305`、`UI/Game/Image/GraphicsImage.cs:612`、`Runtime/Script/Statements/Function/Creator.Method.cs:5447`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -57,3 +57,20 @@ DoInstruction:
 - 第 2 参数在解析期必须是字面常数（`ReadDouble`），不能写 `TIMES X, Y*2` 之类的表达式；文档未提及此限制。
 - 源码注释说明：decimal 运算会强制抛 OverflowException，因此溢出时改走 double 以「接近旧行为」。
 - 本仓库中 TIMES 是普通指令而非运算符；`.erb` 脚本中 `A = B TIMES 1.25` 的写法（zh 文档示例风格）以 `TIMES 目标变量 , 小数` 的语句形式为准。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:191`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1363`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:191`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:59`、`Runtime/Script/Statements/Instraction.Child.cs:1363`、`Runtime/Script/Statements/ArgumentBuilder.cs:520`、`Runtime/Script/Statements/Argument.cs:143`、`Runtime/Script/Statements/FunctionArgType.cs:22`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

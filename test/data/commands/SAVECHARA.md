@@ -82,3 +82,20 @@ VariableEvaluator.SaveChara(savename, savMes, charas):
 - 本命令在两套文档的 Command.md 中均未单列，语义只能从源码与错误索引（`ecd/Error_Index.md:463` 的「SAVECHARAの第…」错误）确认；上面签名一栏以源码 `Runtime/Script/Statements/FunctionArgType.cs:70` 与实现为准（注意该注释写的「<数値>, <文字列式>, <数値>...」顺序与实现不符，实现是先两个字符串参数再数值列表）。
 - 与 `SAVEDATA`（保存整个游戏变量）不同，`SAVECHARA` 只保存指定角色的变量，且文件类型标记为 `CharVar`。
 - Era-Chinese-Documentation 未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:382`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1903`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:382`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:270`、`Runtime/Script/Statements/ArgumentBuilder.cs:2157`、`Runtime/Script/Statements/FunctionArgType.cs:70`、`Runtime/Script/Statements/Instraction.Child.cs:1903`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:2014`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -52,3 +52,20 @@ EmueraConsole.ClearHTMLIsland()（EmueraConsole.Print.cs:140）:
 - 与 `HTML_PRINT_ISLAND.md` 成对：一个追加行、一个整体清空；HTML 标签解析与绘制位置说明见该文件。
 - 参数构建器 `VOID` 的告警级别为 1（非致命），所以误写参数不会让脚本解析失败（与 `HTML_PRINT_ISLAND` 的严格参数校验形成对比）。
 - 本命令等同于「清空独立层」，不会恢复被 `HTML_PRINT_ISLAND` 覆盖前的画面内容（岛层是叠加绘制，没有备份）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:443`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:388`。
+- 文档源码引用：`UI/Game/EmueraConsole.Print.cs:45-64`、`Runtime/Script/Statements/ArgumentBuilder.cs:608-609`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:396`、`Runtime/Script/Statements/FunctionIdentifier.cs:443`、`Runtime/Script/Statements/Instraction.Child.cs:388`、`Runtime/Script/Statements/ArgumentBuilder.cs:602-612`、`UI/Game/EmueraConsole.Print.cs:140-143`、`UI/Game/EmueraConsole.cs:459`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

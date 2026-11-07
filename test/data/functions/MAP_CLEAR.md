@@ -66,3 +66,21 @@ MapDataOperationMethod（op = Clear）:
 - 与 `MAP_RELEASE` 的对照：本函数保留 map 的「存在性」，`MAP_RELEASE` 销毁它。两者都会让 `MAP_SIZE` 变成「不存在」或 `0`，下游代码需区分这两种状态时用 `MAP_EXIST`。
 - 返回值 `-1` 是这一族函数表示「map 不存在」的通用约定（`MAP_GET` 例外——它返回空串），与 `XML_*` 族的 `-1` 约定相同。
 - 参数个数固定为 1（`[typeof(string)]`，无 `OmitStart`），多给参数会在解析期报错。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (!dict.ContainsKey(map)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1830`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:270`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1806`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1811`）。
+- 实现证据：边界分支 if (!dict.ContainsKey(map)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1830`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:270`、`Runtime/Script/Statements/Function/Creator.Method.cs:1806`、`Runtime/Script/Statements/Variable/VariableData.cs:20`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -53,3 +53,20 @@ EmueraConsole.CBG_ClearRange(zmin, zmax):
 
 - 文档未提及 `zmin > zmax` 时静默忽略、参数按 long→int 截断（unchecked）等源码行为。
 - 源码中被注释掉的一行表明原版曾限制 WINAPI 绘制方式时报错，现版本不限制。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:200`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6573`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6577`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:200`、`Runtime/Script/Statements/Function/Creator.Method.cs:6573`、`UI/Game/EmueraConsole.cs:159`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -148,3 +148,19 @@ VariableTerm.ChangeValue（VariableTerm.cs:154~169）:
 - 文档未记载的解析细节：`==` 被接受为赋值号但会有警告（`Runtime/Script/Parser/LogicalLineParser.cs:581~587`）；`++A`/`--A`（行首）与 `A++`/`A--`（裸双符号被 `ReadAssignmentOperator` 识别）两种写法都能成立且**不允许**再带右值，两者都按 `AddConst` 常量捷径执行（与表达式内部的 `A++` 求值语义不同：作为赋值行时整行只做一次就地累加）。
 - `AddConst` 常量捷径只对 `+=` / `-=` / `++` / `--` 生效；`*= /= %=` 一律走「解析期展开为二元表达式」路径，两者对 `RESULT`/副作用的影响相同，只是求值次数不同（捷径只求值一次）。
 - 越界赋值由 `VariableTerm.SetValue` 捕获 `IndexOutOfRangeException` / `ArgumentOutOfRangeException` / `OverflowException` 后调用 `Identifier.CheckElement`，转成 CodeEE 报错（`Runtime/Script/Statements/Variable/VariableTerm.cs:91~96`）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：名录无此条目。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:15`、`Runtime/Script/Statements/FunctionIdentifier.cs:82`、`Runtime/Script/Statements/FunctionIdentifier.cs:497`、`Runtime/Script/Statements/Instraction.Child.cs:603`、`Runtime/Script/Statements/ArgumentBuilder.cs:999`、`Runtime/Script/Statements/FunctionIdentifier.cs:83`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:18`、`Runtime/Script/Statements/Instraction.Child.cs:414`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

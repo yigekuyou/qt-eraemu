@@ -63,3 +63,19 @@ ENDDATA
 - DATALIST 组与普通单行 DATA 在随机选择时权重相同（都是 dataList 的一个元素），不会因组内行数多而更易被选中。
 - `DATALIST` 不能嵌套 `DATALIST`（块内白名单只允许 DATA/DATAFORM/ENDLIST，`Runtime/Script/Loader/ErbLoader.cs:992-996`）。
 - zh 文档套件仅在 PrintData 小节给出 `DataList ... EndList` 的骨架，无详细语义。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:307`、`Runtime/Script/Loader/ErbLoader.cs:1319-1344`、`Runtime/Script/Statements/Instraction.Child.cs:263`、`Runtime/Script/Process.ScriptProc.cs:756`、`Runtime/Script/Loader/ErbLoader.cs:992-996`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

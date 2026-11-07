@@ -57,3 +57,19 @@ IsWaitingEnterKey / IsWaitAnyKey:
 - ecd 与 zh 两套文档均未收录；语义以 EmueraEE_readme.txt 为准，实现以本仓库 C# 源码为准，两者一致。
 - 与 `QUIT_AND_RESTART`（`Runtime/Script/Process.ScriptProc.cs:303`，置 `rebootFlag` 后走普通 `Quit()`，有输入等待）的差异仅在是否等待输入；两者都通过 `Program.rebootFlag` 触发重启。
 - 「連続実行を防ぐ」的计数粒度是全局单标志位：只能识别「上一次强制退出后没有任何输入等待」的情况，无法区分是 `FORCE_QUIT` 还是 `FORCE_QUIT_AND_RESTART` 触发。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:372`、`Runtime/Script/Statements/FunctionIdentifier.cs:419`、`Runtime/Script/Process.ScriptProc.cs:310`、`UI/Game/EmueraConsole.cs:477`、`GlobalStatic.cs:44-46`、`Runtime/Script/Process.ScriptProc.cs:303`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

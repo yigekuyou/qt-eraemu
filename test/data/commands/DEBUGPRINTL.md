@@ -49,3 +49,20 @@ DebugNewLine():    非调试模式 return；否则 dConsoleLog.Append(Environmen
 - 与 `DEBUGPRINT` 的唯一区别是构造参数 `newline=true`（flag 加上 `PRINT_NEWLINE`，执行后追加换行）。
 - 参数为 NULLABLE，可无参调用（仅输出一个换行）。
 - zh 套件无独立小节，`Debug_Mode.md` 一句话带过，语义与 ecd 一致。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:373`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:541`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:373`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:260`、`Runtime/Script/Statements/Instraction.Child.cs:541`、`UI/Game/EmueraConsole.cs:2056`、`UI/Game/EmueraConsole.cs:2068`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

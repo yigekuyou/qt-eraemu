@@ -40,3 +40,19 @@ GetStrValue(exm, arguments):
 - ecd 与 zh 两套文档均未收录；语义以 EmueraEE_readme.txt 为准，实现以本仓库 C# 源码为准，两者一致（「デバッグモード使用時の__FUNCTION__と同義」）。
 - 返回的是函数的标签名（`@` 后的名字，不含参数部分）；通过事件调用链调用时同样返回实际执行中的函数。
 - `CanRestructure = true`：无参数且结果只取决于执行位置，表达式重构时常量折叠为调用当时的函数名——在结果被缓存的表达式上下文中语义可能与直觉不符，使用时留意。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:334`、`Runtime/Script/Statements/Function/Creator.Method.cs:7405`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

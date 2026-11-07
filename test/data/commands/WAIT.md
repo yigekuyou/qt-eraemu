@@ -53,3 +53,20 @@ INPUT
 - ecd 与 zh 均无 `WAIT` 独立小节：语义取自 `ecd/Difference.md`（Eramaker 差异）、`ecd/Command.md` 的 `FORCEWAIT` 小节（"无法跳过的 WAIT"）、`zh/ERB_File_Format.md`（"通过显示句子等待输入时使用"）。
 - zh 文档 `ERB_File_Format.md` 的示例中出现 `WAIT 0`，并标注为"错误"示例——与源码 `VOID` 参数（不接受参数）一致。
 - 源码细节文档未提及：WAIT 与 WAITANYKEY 均带 `IS_PRINT` 标志，在 skipPrint（如 `SKIPDISP` 造成的快速跳过）期间会被整体跳过。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:193`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:750`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:193`、`Runtime/Script/Statements/Instraction.Child.cs:750`、`UI/Game/EmueraConsole.cs:661`、`Runtime/Script/Process.ScriptProc.cs:46`、`Runtime/Script/Statements/FunctionIdentifier.cs:202`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

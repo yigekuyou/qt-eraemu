@@ -58,3 +58,19 @@ GDrawLine(fromX, fromY, forX, forY):
 
 - ecd 与 zh 两套文档均未收录；语义以 EmueraEE_readme.txt 为准，实现以本仓库 C# 源码为准，两者一致。
 - readme「線の色と太さはGSETPENで指定したものを使用」与源码的 pen 优先逻辑一致；未设置笔时的回退（配置前景色、默认粗细 1）是 readme 未提及的实现细节。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：名录无此条目。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:331`、`Runtime/Script/Statements/Function/Creator.Method.cs:5807`、`UI/Game/Image/GraphicsImage.cs:449`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

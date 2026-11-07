@@ -60,3 +60,20 @@ state.JumpTo(jumpto)                     # 执行跳转
 - `GOTO` 参数只能是常量标签或 FORM 字符串（`SP_CALL`/`SP_CALLFORM` 参数构建器），不支持运行期拼接普通字符串的变量标签——运行期求值分支只服务 GOTOFORM 家族（`SpCallArgment.FuncnameTerm`）。
 - 跳入循环/分支结构内部的特殊行为由行结构（PARTIAL 标记与 JumpTo 关系）保证，ecd「循环·分支语法」一节有逐结构描述（见 :1666、:1678、:1692、:1724 行附近），与实现相符。
 - 其余无冲突。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:356`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3746`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:356`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:97`、`Runtime/Script/Statements/Instraction.Child.cs:3746`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -48,3 +48,20 @@ function Console.GetMousePosition():   ; EmueraConsole.cs:2197
 - `MousePosMethod` 同时服务 `MOUSEX` 与 `MOUSEY`，运行时按函数名 `switch` 分流；若函数名异常抛出内部错误 `ExeEE`。
 - 注意 Y 轴方向：原点在客户端区域左下角、向下为正，因此光标在客户端区域内时 `MOUSEY()` 为负值（见 `MOUSEY.md`）；`MOUSEX` 无此符号问题。
 - `CanRestructure = false`：每次求值都实时读取光标位置。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:163`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6811`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6815`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:163`、`Runtime/Script/Statements/Function/Creator.Method.cs:6811`、`UI/Game/EmueraConsole.cs:2197`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

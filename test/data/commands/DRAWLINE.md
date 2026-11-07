@@ -56,3 +56,19 @@ getStBar(barStr):                    # 生成整行线条
 - `DRAWLINE`（本命令）与 `DRAWLINEFORM`、`CUSTOMDRAWLINE` 的区别：`DRAWLINE` 用固定的配置字符且在启动时预生成整行；`DRAWLINEFORM` 每次按 FORM 参数动态生成；`CUSTOMDRAWLINE` 用常量参数动态生成（与 `DRAWLINEFORM` 共用指令处理）。
 - 源码注释说明 `CompatiDRAWLINE` 兼容选项已废除（1806beta001），相关换行行为移交给 `CompatiLinefeedAs1739` 的 `PrintStringBuffer` 处理。
 - zh 套件的示例显示默认效果为一整行 `--…`；`_Replace.csv` 中 `DRAWLINE字符` 未设置时源码默认值同样是 `-`，两套文档与源码一致。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:188`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:56`、`Runtime/Script/Process.ScriptProc.cs:156`、`UI/Game/EmueraConsole.Print.cs:692`、`UI/Game/EmueraConsole.Print.cs:726`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

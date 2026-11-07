@@ -60,3 +60,23 @@ GetIntValue(exm, args)（Creator.Method.cs:5313-5344）:
 - 与既有文档的关系：`test/data/functions/GCREATED.md` 已说明该类同时服务 `GGETBRUSH` 等 8 个名字，但当时 `GGETBRUSH` 自身尚无条目（本批补上）；`ecd/Command.md` 的图像处理章节也未列本名字，故本条目为纯源码语义。
 - 返回 `0` 的两种情况要区分：**未创建**（合法 ID 但没 `GCREATE`）与「画刷颜色恰为 0x00000000」（全透明黑）。要区分可先用 `GCREATED`。
 - ARGB 的位序与 `GSETBRUSH`/`GSETCOLOR` 接受的颜色常量一致（`0xAARRGGBB`），可直接互相传递。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5316`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5317`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5320`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:322`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5305`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5309`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5316`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5317`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5320`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:5441`、`Runtime/Script/Statements/Function/Creator.Method.cs:5321-5342`、`Runtime/Script/Statements/Function/Creator.cs:322`、`Runtime/Script/Statements/Function/Creator.Method.cs:5305`、`Runtime/Script/Statements/Function/Creator.Method.cs:5424`、`Runtime/Script/Statements/Function/Creator.cs:188`、`UI/Game/Image/GraphicsImage.cs:631`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

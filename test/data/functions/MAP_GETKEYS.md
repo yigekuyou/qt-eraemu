@@ -110,3 +110,20 @@ MapGetStrMethod（op = GetKeys）:
 - 形式 3 的第 2 参数必须是**一维字符串数组变量**（`RefString1D`），传标量变量或字面量会在解析期报错；形式 2 的第 2 参数必须是整数。
 - 键的迭代顺序即 `Dictionary.Keys` 的顺序（源码不做排序）；`MAP_TOXML` 用的也是同一顺序。
 - 形式 1 在 map 存在但为空时返回空串（`StringBuilder` 为空），与「map 不存在」返回的空串不可区分（可用 `MAP_EXIST` 区分）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:275`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1847`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1852`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:275`、`Runtime/Script/Statements/Function/Creator.Method.cs:1847`、`Runtime/Script/Statements/Variable/VariableData.cs:20`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

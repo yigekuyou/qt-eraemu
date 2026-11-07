@@ -60,3 +60,21 @@ GetIntValue(exm, args):
 - 文档只描述了"存在返回位置、不存在返回 -1"的核心语义；第 2 参数的具体含义（SP 角色兼容开关下的查找行为）仅见于源码，文档未展开。
 - 源码中旧式的逐参数类型检查代码已被注释掉，改用 `argumentTypeArrayEx` 声明（1～2 个 int 参数，第 2 个可省略）。
 - zh 套件（Era-Chinese-Documentation）未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2019`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:16`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1992`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1996`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2019`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:16`、`Runtime/Script/Statements/Function/Creator.Method.cs:1992`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1325`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

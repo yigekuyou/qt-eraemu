@@ -65,3 +65,20 @@ JUMP FOO
 - `Difference.md` 中「试图用 JUMP 调用一个通过 CALL 调用的函数」是**Eramaker 的输出**（该节以「Eramaker 输出／Emuera 输出」对照的形式给出，Emuera 的输出是正常执行完并回到 `@FOOBAR`）。Emuera 源码中没有这条检查——`CALL_Instruction` 与 `IntoFunction`（`Runtime/Script/Process.State.cs:446`）都不校验"目标函数是否正被 CALL 调用"。
 - ecd `Command.md` 没有 JUMP 独立小节，只有 CALL·JUMP·GOTO 系选择器与 TRY 系变体说明；zh 的 `Command.md` 亦无，`zh/Difference.md` 与 ecd `Difference.md` 内容一致（JUMP 行为、`JUMP BAR` 示例）。
 - `JUMP` 与 `GOTO` 的区别：`JUMP` 跳函数（`FLOW_CONTROL`、可传参、丢弃当前函数上下文），`GOTO` 跳同一函数内的标签（`METHOD_SAFE`）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:339`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3623`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:339`、`Runtime/Script/Statements/Instraction.Child.cs:3623`、`Runtime/Script/Process.State.cs:446`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -45,3 +45,19 @@ PRINTL 这一行永远不会被执行
 - 相关但不同的 EE 扩展命令（同一 switch 区域，`Runtime/Script/Process.ScriptProc.cs:302-310`）：`QUIT_AND_RESTART`（置 `Program.rebootFlag = true` 后退出并重启）、`FORCE_QUIT`（`Console.ForceQuit()`，强制退出，可选重启确认框）。这些是本仓库 EE 版新增，文档均未收录。
 - `zh/Command.md` 未收录；zh/Debug_Command.md 仅提及调试命令 `@EXIT` 与 QUIT 等效。
 - 文档对 QUIT 只有「退出游戏」一句，其余语义均来自源码。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:218`、`Runtime/Script/Process.ScriptProc.cs:299-301`、`UI/Game/EmueraConsole.cs:475`、`Runtime/Script/Process.ScriptProc.cs:89-91`、`Runtime/Script/Process.ScriptProc.cs:302-310`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

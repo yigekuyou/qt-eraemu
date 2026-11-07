@@ -95,3 +95,21 @@ RegexpMatchMethod:
 - 两种形式都不写 `RESULT:0`（`RESULT` 本身）；形式 1 写 `RESULT:1`（注意是 `RESULT` 的**第 2 个元素**，不是 `RESULTS` 的第一个元素）。`RESULT:1` 若被 `VariableSize.CSV` 缩到只剩 1 个元素会越界——源码无检查。
 - `RegexFactory.GetRegex` 会缓存已编译的正则，反复用同一模式不会重复编译。
 - 形式 1 的输出上限是 `RESULTS` 数组长度（可在 `VariableSize.CSV` 调整）；超出部分被静默丢弃，返回值 `ret` 仍是完整匹配数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:722`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:244`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:689`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:693`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:722`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:244`、`Runtime/Script/Statements/Function/Creator.Method.cs:689`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

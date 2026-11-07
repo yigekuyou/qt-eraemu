@@ -56,3 +56,20 @@ CreateBar(var, max, length):
 
 - 与 `BAR` 共用 `BAR_Instruction`，仅构造参数 `newline` 不同（见 `BAR.md` 备注）。
 - 两套文档都没有 `BARL` 独立小节，仅以示例形式出现；zh 文档示例的输出（`[**********..........]` 等）与 `CreateBar` 的 `var*length/max` 截断算法一致。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:190`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1341`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:190`、`Runtime/Script/Statements/Instraction.Child.cs:1341`、`Runtime/Script/Statements/ExpressionMediator.cs:118`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

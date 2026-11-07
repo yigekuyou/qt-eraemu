@@ -35,3 +35,18 @@ EE 发行版的预期行为：刷新（重绘）包含各列的画面，使此�
 - source_index.md 标注「ABSENT from this repo's C# source（EE 发行版独有，未移植）」。
 - ecd 与 zh 两套文档均未收录本命令。
 - 与主画面的 `WAIT`（等待用户输入）无关，名字虽含 WAIT 但语义是「等待重绘时机/执行重绘」。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

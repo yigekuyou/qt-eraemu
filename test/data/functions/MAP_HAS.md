@@ -74,3 +74,21 @@ MapDataOperationMethod（op = Has）:
 - 语义据源码；EM readme 的「有 1 / 无 0 / map 不存在 -1」与源码一致，包括 readme 里那句「如需确认请用 MAP_HAS」的用意——本函数是唯一能区分「键不存在」与「map 不存在」的读取类函数（`MAP_GET` 两者都返回空串）。
 - 键的比较是 `Dictionary` 的默认字符串比较：区分大小写（`Ordinal`），不受 `Config.IgnoreCase` 影响。
 - 判断「值是否为空串」不能代替本函数：`MAP_SET "M","k",""` 之后 `MAP_GET` 与「键不存在」都返回 `""`，只有 `MAP_HAS` 能区分。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (!dict.ContainsKey(map)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1830`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:272`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1806`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1811`）。
+- 实现证据：边界分支 if (!dict.ContainsKey(map)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1830`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:272`、`Runtime/Script/Statements/Function/Creator.Method.cs:1806`、`Runtime/Script/Statements/Variable/VariableData.cs:20`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

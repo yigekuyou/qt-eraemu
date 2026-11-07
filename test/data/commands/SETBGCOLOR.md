@@ -75,3 +75,19 @@ EmueraConsole.SetBgColor(color):     // EmueraConsole.Print.cs
 - **文档与源码的差异**：ecd 文档称强制等待为「0.2 秒」；源码实际等待的是一帧时间 `msPerFrame = 1000 / Config.FPS`（默认 60FPS，约 16.7ms，`UI/Game/EmueraConsole.cs:1537`）。文档的 0.2 秒与实现不符（疑为旧版 Emuera 行为或文档笔误）。
 - 与 `SETCOLOR` 的实现差异：`SETBGCOLOR` 分支额外处理 `colorArg.IsConst`（常量参数直接取 `ConstInt` 按 RGB 单值拆位），`SETCOLOR` 分支没有该路径。
 - `zh/` 文档套件未收录本命令，无从交叉核对。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:274`、`Runtime/Script/Process.ScriptProc.cs:436`、`UI/Game/EmueraConsole.Print.cs:111`、`UI/Game/EmueraConsole.cs:1537`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

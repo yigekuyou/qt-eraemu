@@ -40,3 +40,20 @@ GetStrValue(exm, args):
 
 - ecd/Command.md 称结果「返回到 RESULTS:0 中」，本函数实际为式中函数，字符串直接作为表达式的值返回；Expression.md 的 `str CURRENTALIGN()` 与源码一致。
 - 源码中 `else` 分支把除 LEFT/CENTER 之外的一切对齐状态都归为 "RIGHT"（如未来枚举增加新值，也会被报告为 RIGHT）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:51`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2678`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2682`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:51`、`Runtime/Script/Statements/Function/Creator.Method.cs:2678`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

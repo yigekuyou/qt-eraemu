@@ -46,3 +46,19 @@ DoInstruction(exm, func, state):
 - **索引差异**：`source_index.md` 将 `FTOOLTIP_SETDURATION` 标为「ABSENT（EE 发行版独有，未移植）」，实际情况是该名字为编码伪名；其真实指向 `TOOLTIP_SETDURATION` 在本仓库存在且已实现（还有 ecd 主文档收录，见「工具提示系」分组）。
 - 私家改造版 readme 变更史：v3 追加本命令；v3.1 因 Windows 侧 short 上限把超过 32767 的参数改为按 32767 处理（对应源码中的 `short.MaxValue` 钳制）；v5.1 微调了设置了显示时长时工具提示的弹出位置（显示在鼠标光标稍下方）。
 - EE 版工具提示扩展（`TOOLTIP_EXTENSION`、`TOOLTIP_IMG` 等）另见 `https://evilmask.gitlab.io/emuera.em.doc/Reference/TOOLTIP_EXTENSION/`，与 `ecd/docs/translation/HTML_PRINT.md` 的工具提示设置说明。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：名录无此条目。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:352`、`Runtime/Script/Statements/FunctionIdentifier.cs:394`、`Runtime/Script/Statements/Instraction.Child.cs:2158`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

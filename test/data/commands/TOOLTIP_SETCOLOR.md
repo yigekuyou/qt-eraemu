@@ -48,3 +48,20 @@ DoInstruction:
 
 - 文档与源码一致。ecd 文档说明的「最大 0xFFFFFF」与源码的越界检查吻合；源码不校验 Alpha 分量，因为 `0xRRGGBB` 本身不超过 24 位。
 - 颜色拆分逻辑：R = 值 >> 16，G = (值 >> 8) & 0xFF，B = 值 & 0xFF。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:392`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2113`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:392`、`Runtime/Script/Statements/Instraction.Child.cs:2113`、`Runtime/Script/Statements/Argument.cs:166`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

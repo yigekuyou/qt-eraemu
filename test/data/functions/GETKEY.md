@@ -56,3 +56,22 @@ GetIntValue(exm, args):
 - 实现 Win32 `GetKeyState`：返回的 short 最高位（值为负）表示按下状态，与文档描述一致。
 - 副作用：每次调用（窗口活动且键码有效时）都会更新 `keytoggle` 静态数组；`GETKEY` 与 `GETKEYTRIGGERED` 共享这一状态，因此混用两者会影响 `GETKEYTRIGGERED` 的判定（详见 GETKEYTRIGGERED.md 备注）。
 - zh 套件（Era-Chinese-Documentation）未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6795`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6798`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:161`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6784`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6788`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6795`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6798`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:161`、`Runtime/Script/Statements/Function/Creator.Method.cs:6784`、`Runtime/Utils/WinInput.cs:6`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

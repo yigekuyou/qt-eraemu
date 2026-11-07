@@ -61,3 +61,23 @@ GetStrValue(exm, args)（Creator.Method.cs:302-320）:
 - readme 只给了 `GETVAR` 的示例（数值），字符串版仅有签名行；本条的示例与错误行为由源码推出。
 - 因为没有 `SETVARS`，字符串变量的「按名字赋值」要用 `SETVAR`（其第 2 参数为 `Any`，字符串值原样写入字符串变量；见 `SetVarMethod` 的参数表 `{ String, Any }`，`Runtime/Script/Statements/Function/Creator.Method.cs:508-510`）。
 - 与 `GETVAR` 一样每次调用都要解析字符串，且**解析失败即报错**（不像 `MAP_GET` 那样返回空串吞掉错误）——脚本里要容错应先 `EXISTVAR`。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:313`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:315`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:319`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:238`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:294`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:298`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:313`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:315`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:319`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:305-306`、`Runtime/Script/Statements/Function/Creator.Method.cs:503-511`、`Runtime/Script/Statements/Function/Creator.cs:238`、`Runtime/Script/Statements/Function/Creator.Method.cs:294`、`Runtime/Script/Statements/Function/Creator.Method.cs:265`、`Runtime/Script/Statements/Function/Creator.Method.cs:508-510`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

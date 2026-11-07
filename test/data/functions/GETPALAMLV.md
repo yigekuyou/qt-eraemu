@@ -53,3 +53,21 @@ getPalamLv(pl, maxlv):                        # VariableEvaluator.cs:67
 - 文档建议"先设置好 PALAMLV 的值再使用"；源码不做边界校验，`maxlv` 大于 PALAMLV 数组实际长度时会数组越界（运行期错误）。
 - 姊妹函数 `GETEXPLV`（对 `EXPLV` 做同样判定）实现完全同构，见 `Runtime/Script/Statements/Variable/VariableEvaluator.cs:77`。
 - zh 套件未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3835`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:101`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3820`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3824`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3835`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:101`、`Runtime/Script/Statements/Function/Creator.Method.cs:3820`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:67`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:77`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

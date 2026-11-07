@@ -49,3 +49,19 @@ CUpdateInUpcheck(window, target, skipPrint):
 - **文档与源码差异**：ecd 文档称"`UPCHECK` 会显示结果，而 `CUPCHECK` 不会显示结果"，但源码中 `CUpdateInUpcheck` 与 `UpdateInUpcheck`（`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1552`）的打印逻辑完全相同，只要未 `SKIPDISP` 就会显示结算过程。此处以源码为准，两者仅差别在操作的是"指定角色的 CUP/CDOWN"还是"全局 UP/DOWN + TARGET"。
 - 编号越界不抛错（与 `COPYCHARA` 等的严格检查不同），是静默无操作。
 - ecd 文档称"当然不会受 UP、DOWN 的影响"，与源码一致：`CUpdateInUpcheck` 完全不读 UP/DOWN 数组。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:210`、`Runtime/Script/Process.ScriptProc.cs:251`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1608`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1552`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

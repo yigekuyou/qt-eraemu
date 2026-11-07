@@ -57,3 +57,19 @@ AppContents.SpriteDisposeAll(delCsvImage):
 - 与 `SPRITEDISPOSE <精灵名>`（单个销毁）相对，本命令是批量版；参数语义与 readme 完全一致（0 = 仅 ERB 创建的，非 0 = 含 CSV 定义的），返回值为销毁数。
 - 文档说「命令」，本仓库实现为式中函数，需以 `SPRITEDISPOSEALL(0)` 形式使用（EM+EE 发行版 exe 中同样有此函数形态）。
 - 销毁后不再对已显示的按钮/图像做额外清理，通常在场景切换时调用。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：名录无此条目。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:330`、`Runtime/Script/Statements/Function/Creator.Method.cs:6154`、`UI/Game/Image/AppContents.cs:65`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

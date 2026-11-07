@@ -54,3 +54,24 @@ ExistCsv(charaNo, getSp):
 - ecd/Command.md 的签名写作两个必填参数（`<数值表达式>, <数值表达式>`），源码与 Expression.md 均允许省略第 2 参数。
 - ecd/Command.md 以命令口吻称结果「赋值给 RESULT:0」，本函数实际为式中函数，数值直接作为表达式的值返回。
 - 本仓库 `GetCharacterTemplate_UseSp` 的 `sp` 参数未实际参与查找（二分查找直接按 `No` 命中，见 CSVNICKNAME.md 备注），因此即使开启兼容选项，SP 标志也不会改变查找结果。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2314`）；边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2317`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2324`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2325`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:34`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2292`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2296`）。
+- 实现证据：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2314`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2317`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2324`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2325`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:34`、`Runtime/Script/Statements/Function/Creator.Method.cs:2292`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1355`、`Runtime/Script/Data/ConstantData.cs:1206`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

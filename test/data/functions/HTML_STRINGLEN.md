@@ -66,3 +66,20 @@ HtmlManager.HtmlLength(s)（HtmlManager.cs:47）:
 - 换算公式 `2*len/FontSize` 的含义是「一个半角字符宽 = FontSize/2 像素」；`len >= 0` 的取整为向上（不足半角按 1 个算），负分支是源码里不可达的死代码（`HtmlLength` 最差返回 0）。
 - `CanRestructure = true`：当两个参数都是常量时，编译器会在解析期就把结果算成常量；因此它不能用于依赖运行时字体大小以外的动态测量（字体尺寸变化后需重新求值）。
 - 宽度测量会真实解析标签（`Html2DisplayLine`），因此对格式错误的 HTML 可能抛出与 `HTML_PRINT` 相同的解析期/运行期错误。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:218`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:31`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:35`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:218`、`Runtime/Script/Statements/Function/Creator.Method.cs:31`、`UI/Game/HtmlManager.cs:47`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

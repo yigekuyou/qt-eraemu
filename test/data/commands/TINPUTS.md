@@ -65,3 +65,21 @@ DoInstruction:
 - ecd 文档只描述前 4 个参数，第 5/6 参数为本仓库扩展，文档未收录。
 - ecd 文档写「第 2 参数：`<字符串表达式>`」，宏表达式解析由表达式层完成，指令实现内不再截断（旧版被注释掉的代码曾对 OneInput 情形 `Remove(1)` 截取首字符，现已禁用）。
 - 与 `TONEINPUTS` 共用同一实现类，仅 `isOne` 不同。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:197`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1103`。
+- 实现证据：GlobalStatic.VEvaluator.RESULTS = tinputarg.Def.GetStrValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1143`）。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:197`、`Runtime/Script/Statements/Instraction.Child.cs:1103`、`Runtime/Script/Statements/ArgumentBuilder.cs:1585`、`Runtime/Script/Statements/Argument.cs:208`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

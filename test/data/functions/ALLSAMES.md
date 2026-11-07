@@ -30,6 +30,10 @@ IF ALLSAMES("甲", LOCALS:0, LOCALS:1)
 ENDIF
 ```
 
+```erb
+R = ALLSAMES(1, 1, 1) ; ==> int:1
+```
+
 ## 源码实现（emuera.em/Emuera）
 
 - 注册：`Runtime/Script/Statements/Function/Creator.cs:94`（`["ALLSAMES"] = new AllsamesMethod()`）
@@ -56,3 +60,22 @@ GetIntValue(exm, args):
 - 两套中文文档均未给出语义说明，仅 ecd/Expression.md 签名列表收录；以上语义直接由源码翻译得出。
 - 文档签名写作 `int ...`，实现返回类型为 `long`（EraBasic 整数统一为 64 位），无实质差异。
 - 不做常量折叠（CanRestructure = false）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3572`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:94`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3547`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3551`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3572`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:94`、`Runtime/Script/Statements/Function/Creator.Method.cs:3547`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 已抽取 1 个可执行示例，其中 1 个带期望断言。
+- test/data/functions/ALLSAMES.md 示例 2：`DOC_EXAMPLE_ALLSAMES_2`，文档期望 `int:1`。
+<!-- AUTO:END ex -->

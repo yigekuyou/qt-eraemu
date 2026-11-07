@@ -75,3 +75,20 @@ HtmlManager.HtmlSubString(str, length)（HtmlManager.cs:83，要点）:
 - 写入上限为 `min(2, RESULTS 数组长度)`：若 `RESULTS` 被 `VariableSize.CSV` 改得只剩 1 个元素，只写 `RESULTS:0`，返回仍是 `RESULTS:0`。
 - 当宽度太小导致 `last == 0` 时返回 `["", 原串]`：此时 `RESULTS:0` 为空串、`RESULTS:1` 为原串，`HTML_STRINGLINES` 在这种输入下会陷入不前进的循环（见 `HTML_STRINGLINES.md` 备注）。
 - `HtmlSubString` 是公开静态方法，`HTML_STRINGLEN`／`HTML_STRINGLINES`／本函数三者共用同一排版测量路径，故三者对同一输入的分行点一致。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:219`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:647`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:651`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:219`、`Runtime/Script/Statements/Function/Creator.Method.cs:647`、`UI/Game/HtmlManager.cs:83`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

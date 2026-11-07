@@ -54,3 +54,19 @@ ForceQuit():
 - ecd 与 zh 两套文档均未收录；语义以 EmueraEE_readme.txt 为准，实现以本仓库 C# 源码为准。
 - readme 说的是「入力待ちせずにQUITする命令」，与源码一致：`QUIT` 的实现（`Runtime/Script/Process.ScriptProc.cs:303`）只置 `ConsoleState.Quit`（之后仍有等待），`FORCE_QUIT` 则走 `Application.Exit()`。
 - 连续执行警告对话框逻辑为 `FORCE_QUIT` 与 `FORCE_QUIT_AND_RESTART` 共用（`ForceQuit()` 内），对应 readme 中「入力待ちを挟まず連続実行されるとダイアログボックスで警告が出る」一句。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:371`、`Runtime/Script/Statements/FunctionIdentifier.cs:418`、`Runtime/Script/Process.ScriptProc.cs:307`、`UI/Game/EmueraConsole.cs:477`、`GlobalStatic.cs:44-46`、`Runtime/Script/Process.ScriptProc.cs:303`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -55,3 +55,20 @@ WEND
 - 文档与源码一致：条件为假时跳出循环，为真时进入循环体；循环出口由 `WHILE.JumpTo`（指向 WEND 行）实现，配合主循环的 ShiftNextLine 实际从 WEND 下一行继续。
 - 文档提到"循环过长时 Emuera 会发出警告"，对应主循环每 10000 行调用一次的 `checkInfiniteLoop`（`Runtime/Script/Process.ScriptProc.cs:21` 附近，受 `Config.InfiniteLoopAlertTime` 控制）。
 - zh 文档未收录该命令，无从交叉核对；ecd 对 `GOTO` 跳入循环的行为说明与 WEND 的实现（总是重新判定条件）相符。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:250`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3129`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:250`、`Runtime/Script/Statements/FunctionIdentifier.cs:465`、`Runtime/Script/Loader/ErbLoader.cs:1081-1090`、`Runtime/Script/Statements/Instraction.Child.cs:3129`、`Runtime/Script/Process.ScriptProc.cs:21`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

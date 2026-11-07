@@ -48,3 +48,19 @@ case FONTSTYLE:
 - ecd 文档只列出 0/1/2/4/8 五种位；源码同样是按这四个位掩码处理，任何更高位（16 以上）会被忽略（不报错）。
 - 省略参数的行为（按 0 处理）来自源码 `INT_EXPRESSION_NULLABLE` 参数构建，ecd 文档未明说。
 - 其余无文档与源码冲突。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:284`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:184`、`Runtime/Script/Statements/ArgumentBuilder.cs:183`、`Runtime/Script/Statements/ArgumentBuilder.cs:1328`、`Runtime/Script/Process.ScriptProc.cs:483`、`UI/Game/EmueraConsole.Print.cs:91`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

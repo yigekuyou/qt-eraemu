@@ -70,3 +70,25 @@ function MATCH / CMATCH(args, exm):
 - 注意 `MATCH` 的范围是左闭右开；字符串匹配时若目标 `value` 为空串，`GetMatch` 会把元素也为空串（含未设置）的情况计入匹配（`Runtime/Script/Statements/Variable/VariableEvaluator.cs:328-338` 的 `targetIsNullOrEmpty` 分支）。
 - 解析期类型检查（`CheckArgumentType`）的旧代码在源码中被整体注释，现行版本改用 `argumentTypeArrayEx`（`ArgTypeList`，第 3、4 参数自第 2 项起可省略）。
 - `CanRestructure = false`，但实现了 `UniqueRestructure`（对第 1 变量参数做重整，避免该函数被误当作可常量折叠）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3384`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3412`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3413`）；边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3436`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:90`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3333`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3338`）。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3349`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3384`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3412`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3413`）。
+- 实现证据：边界分支 return false;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3436`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:90`、`Runtime/Script/Statements/Function/Creator.Method.cs:3333`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:317`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:328-338`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

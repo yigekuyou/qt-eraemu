@@ -44,3 +44,19 @@ REDRAW 1        ; 恢复自动绘制
 - 文档按 0～3 四档描述，源码实现为按位运算：bit0 决定是否自动绘制、bit1 决定是否强制刷新一次。对 0～3 两者语义一致；但源码对超出 0～3 的值（如 4、5）也会按位处理，文档未提及。
 - 文档说「CURRENTREDRAW 默认返回 1」；源码 `ConsoleRedraw redraw = ConsoleRedraw.Normal` 初始值与之相符。
 - `zh/Command.md` 未收录。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:298`、`Runtime/Script/Process.ScriptProc.cs:520-526`、`UI/Game/EmueraConsole.cs:1540-1547`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

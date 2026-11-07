@@ -58,3 +58,19 @@ count = 0
 - `ecd/Command.md` 没有本命令的独立小节；条形图档位（`-`/`=`/`>`/`*`，由 `PALAMLV:1..4` 决定边界）以及「只显示槽位 0～99」的限制仅见于源码。
 - `zh/Command.md` 未收录；`zh/ERB_File_Format.md:1191` 仅一句「`PRINT_PALAM`：显示角色训练中的参数」。
 - 源码注释明确说明「100 以降は否定の珠とかなので表示しない」（100 以后是否定之珠之类，故不显示）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:184`、`Runtime/Script/Process.ScriptProc.cs:189-210`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:991-1052`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

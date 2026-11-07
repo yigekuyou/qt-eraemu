@@ -62,3 +62,23 @@ EmueraConsole.CBG_SetButtonMap(gra):
 - 类 XML 注释写的是 `CBGSETBMAPG(int ID, int x, int y, int zdepth)`，实际只接受 1 个参数（`argumentTypeArray = [long]`），注释为过时残留。
 - 文档未提及「重复设置同一 Graphics 返回 0」的源码行为。
 - 参数范围校验（负 ID 等）不在文档中，来自源码。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6676`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6677`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6681`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:202`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6665`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6669`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6676`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6677`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6681`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:202`、`Runtime/Script/Statements/Function/Creator.Method.cs:6665`、`Runtime/Script/Statements/Function/Creator.Method.cs:5159`、`UI/Game/EmueraConsole.cs:224`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

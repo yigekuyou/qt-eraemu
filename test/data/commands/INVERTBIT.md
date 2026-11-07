@@ -61,3 +61,20 @@ DoInstruction(exm, func, state):
 - 源码按 `op == 1 / op == 0 / else` 三分支实现，`INVERTBIT` 走 else（XOR）分支——任何非 0/1 的 op 都是 XOR，但注册处只有 -1 这一种。
 - ecd 的位操作指令小节未提及位位置上限（`GETBIT` 函数小节记有「第 2 参数可指定 0～63」）；源码同为 0～63：常量位序号在解析期由 `BIT_ARG_ArgumentBuilder` 警告并中止本行解析（`Runtime/Script/Statements/ArgumentBuilder.cs:1799-1810`），非常量表达式留到运行期校验。
 - 每个位是独立“读-改-写”：前一个位修改的结果对后续位可见（同一行 `INVERTBIT X, 1, 2` 中第 2 位看到的是已反转第 1 位后的值，但由于是异或操作，各位互不干扰，结果与同时反转一致）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:313`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:718`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:313`、`Runtime/Script/Statements/Instraction.Child.cs:718`、`Runtime/Script/Statements/ArgumentBuilder.cs:1779`、`Runtime/Script/Statements/ArgumentBuilder.cs:1799-1810`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

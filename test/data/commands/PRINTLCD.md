@@ -57,3 +57,19 @@ PRINTL
 - 两套文档均无 PRINTLCD 独立条目，语义依据 ecd 文档中「PRINT(|FORM)(C|LC)(|K|D)」系列说明与源码推导。
 - 源码中 D 后缀的实际效果（`UseSetColorStyle = false`，见 `UI/Game/EmueraConsole.Print.cs:83-86`）：颜色用默认色，但字体名/字形仍取用户样式；这与文档「使用设置文件指定的默认颜色」一致。
 - PRINTLCD 并非 emuera.em 独有：本仓库另一棵 Emuera 本家源码树中也存在（`$R/Emuera/GameProc/Function/BuiltInFunctionCode.cs:332` 枚举、`$R/Emuera/GameProc/Function/FunctionIdentifier.cs:155` 注册；`$R` = 仓库根），并收录于 `test/data/emuera_standard_cmds.txt`（原版命令清单）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:159`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:333`、`Runtime/Script/Statements/Instraction.Child.cs:84`、`UI/Game/EmueraConsole.Print.cs:83-86`、`$R/Emuera/GameProc/Function/BuiltInFunctionCode.cs:332`、`$R/Emuera/GameProc/Function/FunctionIdentifier.cs:155`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

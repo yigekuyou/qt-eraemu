@@ -50,3 +50,20 @@ CALLFORMF INIT_{GROUP_NAME}
 - 与 `CALLF` 是同一个 `CALLF_Instruction` 类的两个构造变体，仅参数构造器不同（`SP_CALLF` vs `SP_CALLFORMF`），完整执行逻辑见 `CALLF.md` 的伪代码。
 - ecd 文档仅一句「`CALLF` 的带格式字符串版」，zh 文档仅在 `Custom_Expression.md` 并列提及；两者均未描述错误行为，错误语义以源码为准。
 - 由于函数名每次都需展开并查表（FORM 非常量时无法编译期缓存），性能上比 `CALLF` 常量名形式多一次字符串格式化与函数解析。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:353`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1153`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:353`、`Runtime/Script/Statements/Instraction.Child.cs:1153`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

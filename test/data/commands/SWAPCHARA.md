@@ -50,3 +50,20 @@ VariableEvaluator.SwapChara(x, y):
 
 - 文档示例与源码语义一致：交换的是「登录编号」（列表位置），`TARGET`/`ASSI` 等保存位置的变量在此处**不会**自动追随（与 SORTCHARA 不同），移动角色后需自行修正。
 - Era-Chinese-Documentation 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:266`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1460`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:266`、`Runtime/Script/Statements/Instraction.Child.cs:1460`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1196`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

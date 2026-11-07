@@ -81,3 +81,24 @@ GetIntValue(exm, args)（Creator.Method.cs:1542-1567）:
 - 批量形态返回的是**删除数**（`rows.Length`），单行形态返回 `1`/`0`，两者语义一致但含义不同：批量形态即便只删到 1 行也返回 1，不会返回 `-2` 之类的「不存在」码。
 - 「第一个数组元素」的处理有个小瑕疵：拼串时第 0 个元素直接 `array[0].ToString()`，其余加逗号前缀（`Runtime/Script/Statements/Function/Creator.Method.cs:1556-1557`），拼出的字符串语法正确，但**不做参数注入防护**——`id` 是整数数组，注入风险仅存在于整数范围（推定无实际风险）。
 - `dt.Select("id IN (...)")` 依赖 `id` 列名与主键定义，故只对 `DT_CREATE` 建立的表（或含 `id` 列的 `DT_FROMXML` 表）有效；表若被 `DT_COLUMN_REMOVE` 之外的手段改名则不能删除（`id` 本就不可删）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1546`）；边界分支 if (count <= 0) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1554`）；边界分支 if (rows == null) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1560`）；边界分支 else return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1564`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:295`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1531`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1535`）。
+- 实现证据：边界分支 if (!dict.ContainsKey(key)) return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1546`）。
+- 实现证据：边界分支 if (count <= 0) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1554`）。
+- 实现证据：边界分支 if (rows == null) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1560`）。
+- 实现证据：边界分支 else return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1564`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:295`、`Runtime/Script/Statements/Function/Creator.Method.cs:1531`、`Runtime/Script/Statements/Function/Creator.Method.cs:1556-1557`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

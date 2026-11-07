@@ -59,3 +59,21 @@ MapManagementMethod（op = Create）:
 - map 与 XML 文档（`XML_DOCUMENT`）、DataTable（`DT_CREATE`）三套容器共享同一套「名称 → 对象」的表，但各自独立：同名 map 与同名 XML 互不影响（分别存在 `DataStringMaps`、`DataXmlDocument` 中）。
 - 名称可以是任意字符串（含空串）；源码不做合法性校验。
 - 配套函数：`MAP_EXIST`（存在检查）、`MAP_RELEASE`（删除）、`MAP_CLEAR`（清空内容）、`MAP_SIZE`、`MAP_GET`/`MAP_SET`/`MAP_HAS`/`MAP_REMOVE`/`MAP_GETKEYS`/`MAP_TOXML`/`MAP_FROMXML`。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1801`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:265`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1780`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1785`）。
+- 实现证据：边界分支 if (contains) return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1801`）。
+- 文档源码引用：`Runtime/Script/Data/ConstantData.cs:1281`、`Runtime/Script/Statements/Function/Creator.cs:265`、`Runtime/Script/Statements/Function/Creator.Method.cs:1780`、`Runtime/Script/Statements/Variable/VariableData.cs:20`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

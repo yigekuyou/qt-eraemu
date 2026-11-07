@@ -86,3 +86,23 @@ XmlGetMethod（byname = true 的构造）:
 - 与 `XML_GET` 一样，第 1 参数为字符串时对应参数表的第 1 项是 `Any`，所以字面量（`XML_GET_BYNAME("doc", ...)`）合法；非 BYNAME 的 `XML_GET` 传字面量字符串则会被当 XML 文本解析并很可能抛解析错误。
 - 文档名区分大小写（`Dictionary` 默认 `Ordinal` 比较）；`XML_DOCUMENT("Doc",...)` 之后 `XML_GET_BYNAME("doc",...)` 返回 `-1`。
 - 其余注意事项（输出风格、`RESULTS` 截断、整数 `0` 崩溃、忽略数组下标）与 `XML_GET.md` 的备注完全相同，不再重复。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 else return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:94`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:106`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:116`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:249`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:54`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:58`）。
+- 实现证据：边界分支 else return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:94`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:106`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:116`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:54`、`Runtime/Script/Statements/Function/Creator.cs:249`、`Runtime/Script/Statements/Variable/VariableData.cs:19`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

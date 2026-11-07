@@ -74,3 +74,26 @@ case FunctionCode.ENCODETOUNI（命令形态）:
 - ecd/Command.md 说命令形态把「其字节作为数值返回」（RESULT:1 起为「各字节的数值」），但源码实际写入的是**Unicode 码位**（`char.ConvertToUtf32`，32 位码元值），并非 UTF-8/UTF-32 字节序列；文档措辞不准确。
 - ecd/Command.md 未收录式中函数形态（`int ENCODETOUNI(str, int = 0)`）；Expression.md 未收录命令形态。
 - 空字符串在式中函数形态下返回 -1，不会报错；命令形态下空串则 RESULT:0 = 0。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4833`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4839`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4842`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4843`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4845`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4846`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:133`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4809`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4813`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4833`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4839`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4842`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4843`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4845`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4846`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:133`、`Runtime/Script/Statements/Function/Creator.Method.cs:4809`、`Runtime/Script/Statements/FunctionIdentifier.cs:404`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:257`、`Runtime/Script/Process.ScriptProc.cs:727`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

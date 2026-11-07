@@ -78,3 +78,19 @@ case FUNC:
 - ecd 文档的 `### ENDFUNC` 小节说"结束由 TRYCALLLIST、TRYJUMPLIST、TRYGOTOLIST 开始的列表调用"，与源码一致（ENDFUNC 行被解析为容器的 JumpTo 目标）。
 - FUNC 行本身永远不会被顺序执行到（列表指令必然跳走），在非 DEBUG 构建下若通过 GOTO 等异常途径落到 FUNC 行，它没有执行体、等于空操作。
 - 其余无冲突。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:369`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:165`、`Runtime/Script/Loader/ErbLoader.cs:1396`、`Runtime/Script/Process.ScriptProc.cs:831`、`Runtime/Script/Loader/ErbLoader.cs:1000`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

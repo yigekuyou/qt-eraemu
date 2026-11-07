@@ -51,3 +51,20 @@ DebugPrint(str):
 - 源码中换行判断是 `func.Function.IsNewLine()`（读取 flag 中的 `PRINT_NEWLINE`，本命令族的 L 变体在注册时由构造参数 `newline=true` 置位），与文档「DEBUGPRINT 的换行版」一致。
 - 参数类型是 NULLABLE：`DEBUGPRINT` 不带参数也能通过解析（什么也不输出）。
 - zh 套件无独立小节，`Debug_Mode.md` 用一句话概括四个变体，与 ecd 一致；zh 文档中写的 `DebugPrintFormL` 名称拼写与实际命令名 `DEBUGPRINTFORML` 略有差异（L 的位置），以 ecd/源码为准。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:372`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:541`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:372`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:259`、`Runtime/Script/Statements/Instraction.Child.cs:541`、`UI/Game/EmueraConsole.cs:2056`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

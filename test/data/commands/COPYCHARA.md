@@ -40,3 +40,20 @@ VariableEvaluator.CopyChara(x, y):
 
 - 与 `ADDCOPYCHARA`（先 `AddPseudoCharacter()` 追加新角色再拷贝，见 `Runtime/Script/Statements/Variable/VariableEvaluator.cs:1188`）不同，`COPYCHARA` 不增减角色数，只做覆盖。
 - ecd 文档与源码一致；zh 文档套件未收录该命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:267`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1476`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:267`、`Runtime/Script/Statements/Instraction.Child.cs:1476`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1179`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1188`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

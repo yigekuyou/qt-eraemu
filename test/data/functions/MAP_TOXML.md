@@ -76,3 +76,20 @@ MapGetStrMethod（op = ToXml）:
 - 与 `MAP_FROMXML` 构成往返对：`MAP_TOXML` → `MAP_FROMXML` 能还原键值的**文本内容**；值的读取用 `InnerXml`（见 `MAP_FROMXML.md`）。
 - 与 `XML_*` 族无耦合：`MAP_TOXML` 只是生成一段字符串，不会在 XML 文档表里创建任何对象；要把它变成可 XPath 操作的文档，需自己 `XML_DOCUMENT id, MAP_TOXML(...)`。
 - 与 `MAP_GETKEYS` 共用迭代顺序（同一个 `sMap` 的枚举），所以两者的键序一致。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:277`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1847`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1852`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:277`、`Runtime/Script/Statements/Function/Creator.Method.cs:1847`、`Runtime/Script/Statements/Variable/VariableData.cs:20`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

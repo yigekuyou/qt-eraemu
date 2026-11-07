@@ -53,3 +53,23 @@ LangManager.GetUFTIndex(str, LangIndex):    ; 把字节索引换算成字符索�
 - 文档说返回"不区分全角/半角、按全角字符算 2 个字符、从 0 开始的索引"，即字节索引，与源码一致；源码细节：`start` 先被向上取整到字符边界（`GetUFTIndex`），结果索引由前缀字节计数得到。
 - 与 `STRFINDU` 共用同一个类，仅构造参数不同；真正的区别见 STRFINDU 文档。
 - `ecd/Command.md` 还提到 1.712 起才支持第 3 参数，与源码中 `OmitStart = 2`（第 3 参数可省略）相符。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4394`）；边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4414`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:117`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4361`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4365`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4394`）。
+- 实现证据：边界分支 return -1;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4414`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:117`、`Runtime/Script/Statements/Function/Creator.Method.cs:4361`、`Runtime/Utils/LangManager.cs:52`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 已抽取 1 个可执行示例，其中 0 个带期望断言。
+- test/data/functions/STRFIND.md 示例 1：`DOC_EXAMPLE_STRFIND_1`，仅执行，不校验结果。
+<!-- AUTO:END ex -->

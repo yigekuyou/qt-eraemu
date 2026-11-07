@@ -45,3 +45,21 @@ function MESSKIP(args):            ; MOUSESKIP 同类，仅构造参数 warn=tru
 
 - 文档（`MOUSESKIP` 小节）称"正在通过右键进入 WAIT 跳过状态时返回 1""宏处理时的跳过返回 0"。源码层面返回的是 `Console.MesSkip`，该标志同样会被按住回车的键跳过以及 `\e` 输入置位；宏跳过走 `KillMacro` 路径、不经 `PressEnterKey` 的 `keySkip`，与文档说法一致。即文档描述偏窄（只提右键），实际为"任何消息跳过状态"。
 - `MOUSESKIP` 是旧名，解析期会输出"建议改用 MESSKIP"的警告（`trerror.FuncDeprecated`）；两者返回值完全相同。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2563`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:42`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2544`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2548`）。
+- 实现证据：边界分支 return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2563`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:42`、`Runtime/Script/Statements/Function/Creator.Method.cs:2544`、`UI/Game/EmueraConsole.cs:1102`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

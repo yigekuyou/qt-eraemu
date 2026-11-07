@@ -40,3 +40,20 @@ DoInstruction:
 
 - **文档与源码存在差异**：ecd 文档称最大值为 32767，但本仓库源码只检查 `0 ≤ delay ≤ int.MaxValue`，并未在指令层截断到 32767（对比 `TOOLTIP_SETDURATION` 实现中有显式的 `short.MaxValue` 截断）。32767 的上限若存在，也是最终交给 WinForms `ToolTip.AutoPopDelay/InitialDelay` 等底层时的行为，与本指令实现无关。
 - 参数为 0～2147483647 之间任意整数都会被接受并转交给控制台。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:393`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2136`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:393`、`Runtime/Script/Statements/Instraction.Child.cs:2136`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

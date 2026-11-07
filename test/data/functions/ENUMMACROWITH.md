@@ -61,3 +61,20 @@ GetIntValue(exm, args)（Creator.Method.cs:177-221）:
 
 - 三个 MACRO 版（`ENUMMACRO*`）与 FUNC/VAR 版共享实现，只有枚举源不同；EM readme 也把它们列在同一小节（`:64-78`）。
 - 与 `ISDEFINED`（判断单个宏是否存在，`Emuera.EM_readme.txt:30-31`）互补：本函数用于「批量发现」，`ISDEFINED` 用于「精确确认」。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:234`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:151`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:169`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:207`、`Runtime/Script/Data/IdentifierDictionary.cs:34`、`Runtime/Script/Statements/Function/Creator.cs:234`、`Runtime/Script/Statements/Function/Creator.Method.cs:151`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

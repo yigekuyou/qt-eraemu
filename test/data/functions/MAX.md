@@ -18,7 +18,7 @@
 - `m...`：后续任意个数值表达式。
 
 ```erb
-M = MAX(A, B, C, E, D, F, G)   ; M = A~G 中的最大值
+M = MAX(3, 1, 4)   ; M = 最大值
 X = MAX(X, 0)                  ; 常用写法：下限截断
 ```
 
@@ -29,6 +29,10 @@ X = MAX(X, 0)                  ; 常用写法：下限截断
 ```erb
 N = MIN(A, B, 100)             ; N = A、B、100 中的最小值
 X = MIN(X, 100)                ; 常用写法：上限截断
+```
+
+```erb
+R = MAX(-2, 0, 5) ; 最大值 ; ==> int:5
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -53,3 +57,23 @@ function MAX/MIN(args, exm):        ; isMax 区分二者，同一实现类
 - ecd 文档把 `MAX`/`MIN` 记在「算术」命令表中（"把参数中的最大值赋值给 RESULT:0"），实现在函数注册表中，是典型的"既是命令形态又是式中函数"条目；式中调用不经过 `RESULT:0`。
 - `CanRestructure = true`：参数全为常量时可在解析期直接折叠为常量。
 - 参数至少 1 个；类型检查器要求全部为 `Int64`，传字符串会解析期报错。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3044`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:76`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3010`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3015`）。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3025`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3044`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:76`、`Runtime/Script/Statements/Function/Creator.Method.cs:3010`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 已抽取 1 个可执行示例，其中 1 个带期望断言。
+- test/data/functions/MAX.md 示例 3：`DOC_EXAMPLE_MAX_3`，文档期望 `int:5`。
+<!-- AUTO:END ex -->

@@ -77,3 +77,19 @@ PRINTFORML {VARSIZE("TA", 1)}         ;TA 第 2 维大小
 - 命令与式中函数是两套不同实现，行为不同：命令写入 `RESULT` 且按数组实际维数填多个结果；函数返回单一整数且第 2 参数受 `VarsizeDimConfig` 配置影响。
 - 命令版对"参数带索引/越界索引不报错"有明确文档；函数版没有此特性（参数是字符串变量名）。
 - 文档未提及但源码可见：函数版在变量名不是变量时抛 CodeEE；命令版 `SP_VAR` 特殊参数在解析期就确定了目标变量。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:399`、`Runtime/Script/Process.ScriptProc.cs:316`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1691`、`Runtime/Script/Statements/Function/Creator.cs:37`、`Runtime/Script/Statements/Function/Creator.Method.cs:2333`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -69,3 +69,24 @@ HtmlManager.DisplayLine2Html(lines, needPandN) 概要:
 - 本函数与 `HTML_POPPRINTINGSTR` 的差别：本函数从「已显示的行」中取指定行（`GetDisplayLines`，转换时带 p/nobr 对齐标签）；后者从「正在等待换行的输出缓冲区」取内容（`PopDisplayingLines`，转换时 needPandN = false，不带 p 标签）。
 - ecd/Command.md 的 HTML 系章节未收录此函数，仅有 zh 套件的简述；「对行的计数与 LINECOUNT 和 CLEARLINE 指令相同」与源码 `GetDisplayLines(lineNo)` 一致。
 - 源码中参数可省略（OmitStart = 0），省略等价于 lineNo = 0；zh 文档签名未体现这一点。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5089`）；边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5092`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5100`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5101`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:143`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5071`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5075`）。
+- 实现证据：边界分支 //		return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5089`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5092`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5100`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5101`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:143`、`Runtime/Script/Statements/Function/Creator.Method.cs:5071`、`UI/Game/HtmlManager.cs:308`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

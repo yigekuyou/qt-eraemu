@@ -58,3 +58,21 @@ RETURN 10, 20
 - 文档说「BEGIN 指令包含 RETURN 指令」（见 Era-Chinese-Documentation Flow.md：`BEGIN` 下面的语句从不执行，而 `LOADDATA`/`SAVEDATA` 与 `CALL` 一样返回原处），即 `BEGIN` 会隐式结束当前函数，等价于其后有 RETURN。
 - `RETURNFORM` 是其接受 FORM 格式字符串的变体；`RETURNF` 是 `#FUNCTION`/`#FUNCTIONS` 专用变体，三者的行为差异见各自文档。
 - Era-Chinese-Documentation 未单独收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:257`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3383`。
+- 实现证据：exm.VEvaluator.RESULT = 0;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3396`）。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:257`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:102`、`Runtime/Script/Statements/Instraction.Child.cs:3383`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

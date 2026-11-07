@@ -37,3 +37,20 @@ GetIntValue(exm, args):
 - ecd/Command.md 以「将设置指定的默认文字颜色返回到 `RESULT:0` 中」描述；实际注册形态是式中函数。
 - 与 `GETCOLOR` 共用 `GetColorMethod`，仅构造参数 `isDef` 不同：`isDef` 同时决定取值来源（`Config.ForeColor` vs 控制台当前色）以及 `CanRestructure`（默认色允许常量折叠，当前色不允许）。
 - zh 套件（Era-Chinese-Documentation）未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:44`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2572`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2576`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:44`、`Runtime/Script/Statements/Function/Creator.Method.cs:2572`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

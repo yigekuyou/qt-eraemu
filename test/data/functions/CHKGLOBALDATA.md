@@ -47,3 +47,26 @@
 - 三套文档均未收录；`Runtime/Script/Statements/BuiltInFunctionCode.cs:269` 中 `CHKVARDATA` 枚举同样被注释，可见该组函数整体处于「已实现、待启用」状态。
 - 与 `CHKDATA` 的差异仅在 `EraSaveFileType.Global`：检查对象固定为 global.sav，参数编号无效；且 `LOADGLOBAL` 读取失败并不报错，因此即便启用，其用途也主要是读取前确认注释/版本。
 - 注册行虽在索引中标为 `Runtime/Script/Statements/Function/Creator.cs:59 → CheckdataMethod`，但该行实为注释，文档生成时以实际源码为准。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 注册状态：源码注册行被注释；当前运行时不可调用。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2450`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2451`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2453`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2454`）；调用 CheckData(target, type)，返回状态码并写 RESULTS 与 RESULT:1（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2455`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:59`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2435`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2439`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2450`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2451`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2453`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2454`）。
+- 实现证据：调用 CheckData(target, type)，返回状态码并写 RESULTS 与 RESULT:1（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2455`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:59`、`Runtime/Script/Statements/Function/Creator.Method.cs:2435`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1856`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:269`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

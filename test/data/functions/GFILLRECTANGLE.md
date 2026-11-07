@@ -62,3 +62,23 @@ GetIntValue(exm, args):
 - 源码类上的 XML 注释写的是 `GFILLRECTANGLE(int ID, int cARGB, int x, y, w, h)`（6 参数、含颜色参数），与实际签名（5 参数、颜色来自画刷）不符，为过时注释。
 - 与 `GSETCOLOR`（逐像素设置）相比填充整个矩形；文档在 GSETCOLOR 小节提示该类操作速度不快。
 - zh 套件未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6232`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6233`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6236`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:182`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6221`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6225`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6232`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6233`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6236`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:182`、`Runtime/Script/Statements/Function/Creator.Method.cs:6221`、`Runtime/Script/Statements/Function/Creator.Method.cs:5159`、`UI/Game/Image/GraphicsImage.cs:215`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

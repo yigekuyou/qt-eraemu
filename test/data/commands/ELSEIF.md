@@ -60,3 +60,20 @@ ENDIF
 - 本命令与 `ELSE`（VOID）、`CASE`（CASE 参数类型）、`CASEELSE`（VOID，EXTENDED）共用同一个 `ELSEIF_Instruction` 类；`CASE`/`CASEELSE` 的条件匹配不走这里的数值求值，而由 `SELECTCASE_Instruction` 用 `CaseExpression.GetBool` 处理。
 - 文档（zh）说明 0 为假、非 0 为真，与实现 `value != 0` 一致。
 - ecd 文档提到：用 `TRYGOTO` 等直接跳入 IF 块内部时，会顺序执行到下一个 `ELSEIF`/`ELSE`/`ENDIF` 之前（这些行的运行期动作都是跳到 ENDIF），然后从 `ENDIF` 下一行继续——这正是 ELSEIF 运行期只是无条件跳转的原因。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:239`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3187`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:239`、`Runtime/Script/Statements/Instraction.Child.cs:3187`、`Runtime/Script/Loader/ErbLoader.cs:1113-1125`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

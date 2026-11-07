@@ -70,3 +70,20 @@ GetIntValue(exm, args)（Creator.Method.cs:177-221）:
 
 - 与 readme 的「総数を返します」表述存在与 `ENUMFUNCBEGINSWITH` 相同的差异（返回写入数而非命中总数）。
 - 后缀匹配按「最后一次出现的位置正好在末尾」实现，故模式里含通配符并不会被解释——它是纯字符串比较，不是通配匹配。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:227`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:151`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:169`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:204`、`Runtime/Script/Statements/Function/Creator.cs:227`、`Runtime/Script/Statements/Function/Creator.Method.cs:151`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

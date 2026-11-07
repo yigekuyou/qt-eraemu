@@ -51,3 +51,20 @@ EmueraConsole.PrintTemporaryLine(str):
 - 文档中「替换为用户输入内容」「复用最后一行」的行为由控制台 `PrintSingleLine(str, true)` 的临时行机制实现，指令层只是转调。
 - 与 `CLEARLINE` 不同：REUSELASTLINE 不删除已有行，而是先把光标行改写为给定文本，等待下一次输入时被替换。
 - Era-Chinese-Documentation 未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:206`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:661`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:206`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:40`、`Runtime/Script/Statements/Instraction.Child.cs:661`、`UI/Game/EmueraConsole.Print.cs:334`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -55,3 +55,20 @@ ENDDATA
 - `ENDDATA` 与 `ENDLIST` 都注册为 `PARTIAL` 标记（仅作语法结构、在装载期处理），`ENDDATA` 的实现类注释自述「事实是 ENDIF 的非流控制版」。
 - ecd 文档规定块内「不能使用上述以外的语法」，实现上装载器对块内出现 `DATA`/`DATAFORM`/`DATALIST`/`ENDLIST`/`ENDDATA` 以外的指令都会警告并忽略（ErbLoader.cs:985）；块内定义标签（`$`）也会被警告。
 - `PRINTDATA` 系与 `STRDATA` 互相嵌套、`PRINTDATA` 嵌套自身均被禁止（NestedPrintdata / StrdataInsidePrintdata 等警告）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:306`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2017`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:306`、`Runtime/Script/Statements/Instraction.Child.cs:2017`、`Runtime/Script/Loader/ErbLoader.cs:1377`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

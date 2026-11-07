@@ -54,3 +54,20 @@ HtmlManager.DisplayLine2Html(lines, needPandN) 概要:
 - zh 文档「因为 p 标签没有被附加，所以 ALIGNMENT 指令的对齐方式没有被反映出来」与源码 `DisplayLine2Html(..., false)` 一致。
 - zh 文档「检索当前在PRINT等待换行的Html格式的字符串缓冲区，并清空缓冲区」与源码 `PopDisplayingLines()` 的 pop 语义一致。
 - 相关函数：`HTML_GETPRINTEDSTR`（取已显示的指定行，带 p/nobr 标签）、`HTML_ESCAPE`（转义字符串）、`HTML_TOPLAINTEXT`（HTML 转纯文本）。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`string`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:144`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5109`。
+- 实现证据：ReturnType=string（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5113`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:144`、`Runtime/Script/Statements/Function/Creator.Method.cs:5109`、`UI/Game/HtmlManager.cs:308`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

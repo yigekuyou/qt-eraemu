@@ -44,3 +44,20 @@ PRINTL 已继续。
 
 - ecd 文档只说它是"WAIT 的 ONEINPUT 版"，未描述跳过行为；源码可见它与 WAIT 一样带 `IS_PRINT` 标志，系统文本跳过期间会被跳过（此时应改用 FORCEWAIT 系）。
 - 与 `ONEINPUT`/`TONEINPUT` 不同，WAITANYKEY 不读取输入内容到 `RESULT`/`RESULTS`，只是等待。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:201`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:768`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:201`、`Runtime/Script/Statements/Instraction.Child.cs:768`、`UI/Game/EmueraConsole.cs:661`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

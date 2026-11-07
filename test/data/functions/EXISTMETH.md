@@ -86,3 +86,21 @@ GetFunctionMethod 内部（IdentifierDictionary.cs:580-628，与本函数相关�
 - 与 `GETMETH`/`GETMETHS`（同区追加）配套：先用 `EXISTMETH` 判断再 `GETMETH` 调用；不过 `GETMETH` 自带「默认值」参数，能直接处理「未定义」的情况，因此实际脚本里 `EXISTMETH` 更多用于诊断或分支判断。
 - 关键陷阱：**带必填参数的函数返回 0**（本函数用空参数表试探）。若想判「是否存在」而非「可否零参调用」，本函数并不适用（源码语义如此，且带默认值的参数仍算可零参）。
 - 返回值 1/2 的编码与 `EXISTVAR`（1/2/4/8/16）风格一致：都是位/类型编码而非真假值。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：未从可定位的注册实现中提取；语义未知。
+- 边界/异常：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7548`）；边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7553`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:343`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7529`。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7548`）。
+- 实现证据：边界分支 return 0;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7553`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:7544`、`Runtime/Script/Statements/Function/Creator.Method.cs:7542-7549`、`Runtime/Script/Process.CalledFunction.cs:178-186`、`Runtime/Script/Statements/Function/Creator.cs:314`、`Runtime/Script/Statements/Function/Creator.cs:343`、`Runtime/Script/Statements/Function/Creator.Method.cs:7529`、`Runtime/Script/Data/IdentifierDictionary.cs:580`、`Runtime/Script/Process.CalledFunction.cs:154`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

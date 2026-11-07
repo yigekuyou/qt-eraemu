@@ -154,3 +154,19 @@ PRINTSINGLE:
 - **两套文档都没有逐个收录**这 15 个后缀变体名（只给出模板形式），权威清单 `emuera_standard_cmds.txt` 亦然——这是需要本基名文档的原因。
 - **实现细节**：`PRINTSINGLE` 在构造函数里被打了 `EXTENDED` 位（`Runtime/Script/Statements/Instraction.Child.cs:96-100`），但 ecd 与 zh 两套文档都把它当作标准命令收录，不属 EE 私有扩展。
 - **相关文档**：`PRINT.md`（PRINT 族 54 个成员与统一执行流程）、`PRINTPLAIN.md`、`PRINTBUTTON.md`、`PRINTDATA.md`、`PRINTCPERLINE.md`。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/ExpressionMediator.cs:47-51`、`UI/Game/EmueraConsole.Print.cs:441-453`、`Runtime/Script/Statements/Instraction.Child.cs:661-674`、`UI/Game/EmueraConsole.Print.cs:173`、`Runtime/Script/Statements/Instraction.Child.cs:182-183`、`UI/Game/PrintStringBuffer.cs:65-74`、`Runtime/Script/Statements/Instraction.Child.cs:168-171`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:125-129`、`Runtime/Script/Statements/FunctionIdentifier.cs:134-148`、`Runtime/Script/Statements/Instraction.Child.cs:84-223`、`UI/Game/PrintStringBuffer.cs:159-166`、`UI/Game/EmueraConsole.Print.cs:334-337`、`UI/Game/EmueraConsole.Print.cs:460-472`、`Runtime/Script/Statements/Instraction.Child.cs:96-100`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

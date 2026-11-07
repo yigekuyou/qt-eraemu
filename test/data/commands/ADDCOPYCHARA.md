@@ -41,3 +41,20 @@ AddCopyChara(x):
 - 虽然指令参数类型是 `INT_ANY`（可变数量的整数表达式），文档签名只给出单参数用法；实现上对参数列表逐个执行复制，即写成 `ADDCOPYCHARA 0, 1` 也会依次复制，但文档未提及此用法。
 - 相关命令：`COPYCHARA` 是把数据复制到已存在的角色上，不新增角色。
 - zh 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:268`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1493`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:268`、`Runtime/Script/Statements/Instraction.Child.cs:1493`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1188`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

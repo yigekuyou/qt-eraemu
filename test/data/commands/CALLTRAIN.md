@@ -86,3 +86,19 @@ ClearCommands():                        # Process.cs:279
 - 文档说「不显示 TRAIN 命令和 USERCOM」对应 `skipPrint=true` 及 `endCallComAbleXX`/`endCallShowUserCom` 中 `if (!isCTrain)` 才打印菜单的分支；`NOSKIP`～`ENDNOSKIP` 可控制该跳过行为。
 - `zh/Difference.md` 指出与 Eramaker 兼容的 `NEXTCOM` 会反复执行 COM0，若代码不打算在 Eramaker 运行，建议改用 `DOTRAIN` 或 `CALLTRAIN`；`zh/Function_and_Preprocessor.md` 记载 `@CALLTRAINEND` 在自动执行结束后由系统内部自动调用，且不能多重定义——与 `ClearCommands`/`endCallEventComEnd` 的 `callFunction("CALLTRAINEND")` 一致。
 - ecd 文档「在 CALLTRAIN 的处理途中执行 DOTRAIN 时，CALLTRAIN 的剩余部分会失效」对应 `DOTRAIN` 分支中 `coms.Clear(); isCTrain = false; count = 0`（Process.ScriptProc.cs:913）。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:300`、`Runtime/Script/Process.ScriptProc.cs:878`、`Runtime/Script/Process.cs:264`、`Runtime/Script/Process.SystemProc.cs:306`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

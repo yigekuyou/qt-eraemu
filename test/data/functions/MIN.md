@@ -17,8 +17,12 @@
 - `m...`：后续任意个数值表达式。
 
 ```erb
-N = MIN(A, B, C)      ; N = A、B、C 中的最小值
+N = MIN(3, 1, 4)      ; N = 最小值
 X = MIN(MAX(X, 0), 100)  ; 与 MAX 组合实现区间截断（等价于 LIMIT）
+```
+
+```erb
+R = MIN(-2, 0, 5) ; 最小值 ; ==> int:-2
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -40,3 +44,23 @@ function MIN(args, exm):
 - ecd 文档把 `MIN` 记在「算术」命令表中（"把参数中的最小值赋值给 RESULT:0"），实现在函数注册表中；式中调用直接返回值，不经过 `RESULT:0`。
 - `CanRestructure = true`：参数全为常量时解析期折叠。
 - 需要"把值夹在区间内"时也可用 `LIMIT` 函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3044`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:75`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3010`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3015`）。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3025`）。
+- 实现证据：边界分支 //	return null;（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3044`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:75`、`Runtime/Script/Statements/Function/Creator.Method.cs:3010`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 已抽取 1 个可执行示例，其中 1 个带期望断言。
+- test/data/functions/MIN.md 示例 2：`DOC_EXAMPLE_MIN_2`，文档期望 `int:-2`。
+<!-- AUTO:END ex -->

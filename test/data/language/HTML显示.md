@@ -255,3 +255,9 @@ HTML 解析失败抛的都是 `CodeEE`（脚本侧错误，中断当前脚本）
 4. 文档称字体回退为 `Microsoft Sans Serif`，这在当前 .NET（Core）代码中属历史说明，源码本身不做字体回退（交给 .NET/GDI 行为）。
 5. 错误索引表把 HTML 错误来源标为 `UI/Game/HtmlManager.cs`，本仓库实际路径为 `UI/Game/HtmlManager.cs`（目录重构导致，行文时注意）。
 6. 两套文档（ecd 与 zh）的 HTML_PRINT 页内容一致，仅版式/目录不同，无实质差异。
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

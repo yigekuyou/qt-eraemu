@@ -61,3 +61,20 @@ ENDCATCH
 - ecd 文档明确 TRYCCALL 与 TRYCALL 的区别仅在「可由 `CATCH`～`ENDCATCH` 捕获」，与源码构造参数差异（`isTryCatch` false→true）一致。
 - `TRYCCALL` 之后、`CATCH` 之前的语句仅在函数存在时执行；若直接省略这些语句，`TRYCCALL` 可紧接 `CATCH`。
 - 同系列还有 TRYCJUMP / TRYCCALLFORM / TRYCGOTO / TRYCJUMPFORM / TRYCGOTOFORM，均共用 `CALL_Instruction` 或 `GOTO_Instruction`，仅构造参数不同。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:348`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3623`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:348`、`Runtime/Script/Statements/Instraction.Child.cs:3623`、`Runtime/Script/Statements/FunctionIdentifier.cs:364`、`Runtime/Script/Loader/ErbLoader.cs:1256`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

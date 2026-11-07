@@ -71,3 +71,20 @@ EmueraConsole.PrintHTMLIsland(html)（EmueraConsole.Print.cs:136）:
 - 与 `PRINT`/`CLEARLINE` 的隔离是由「独立列表 + 独立绘制循环」实现的；`CLEARLINE` 系命令操作的正文行列表与 `_htmlElementList` 无关（`ClearDisplay` 才同时清空两者，见源码调用点）。
 - 参数构建器的报错级别为 2（致命），因此「第 1 参非字符串」「多余参数」都会导致解析错误，而不是静默忽略（与 `HTML_PRINT.md` 记载的同一构建器行为一致）。
 - 名字中的 ISLAND（孤岛）即「独立层」之意。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:442`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:366`。
+- 文档源码引用：`UI/Game/EmueraConsole.Print.cs:135`、`UI/Game/HtmlManager.cs:460`、`UI/Game/EmueraConsole.cs:1775-1780`、`UI/Game/EmueraConsole.Print.cs:140-143`、`UI/Game/EmueraConsole.Print.cs:51`、`UI/Game/EmueraConsole.cs:459`、`Runtime/Script/Statements/Instraction.Child.cs:376`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:395`、`Runtime/Script/Statements/FunctionIdentifier.cs:442`、`Runtime/Script/Statements/Instraction.Child.cs:366`、`Runtime/Script/Statements/ArgumentBuilder.cs:355-399`、`Runtime/Script/Statements/Argument.cs:75`、`UI/Game/EmueraConsole.Print.cs:136-139`、`UI/Game/EmueraConsole.cs:1652`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

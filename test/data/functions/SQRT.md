@@ -46,3 +46,22 @@ ENDIF
 - ecd Command.md 把 SQRT 写在按「命令」风格组织的章节里（描述为「把参数的平方根赋值给 RESULT:0」），这是旧版描述口吻；本仓库中它注册为式中函数，返回值直接参与表达式，并不写 RESULT。
 - 实现使用 `Math.Sqrt`（double 精度）。对极大整数（接近 long.MaxValue），double 平方根可能存在 ±1 的舍入边界误差，文档未提及此点。
 - zh 套件未收录 SQRT 条目。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3124`）；显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3125`）
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:79`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3112`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3116`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3124`）。
+- 实现证据：显式抛出 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3125`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:79`、`Runtime/Script/Statements/Function/Creator.Method.cs:3112`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

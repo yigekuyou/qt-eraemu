@@ -58,3 +58,21 @@ case ONEINPUTS:
 - 文档所述「空字符串参数无效、多位截断」的处理逻辑（`Runtime/Script/Statements/Instraction.Child.cs:993-1012`）在当前源码中已被注释掉，默认字符串原样传入输入请求，此点与文档存在差异。
 - 「可跳过标志」为本仓库（EE）扩展：消息跳过进行中且设置了该参数时，不等待输入而直接把默认字符串代入 `RESULTS`（或 `RESULTS:1`）。
 - zh 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：源码实现存在结果/赋值语句；语句位置如下，具体含义需结合上下文。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:204`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:983`。
+- 实现证据：GlobalStatic.VEvaluator.RESULTS = arg.Def.GetStrValue(exm);（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1036`）。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:204`、`Runtime/Script/Statements/Instraction.Child.cs:983`、`Runtime/Script/Statements/ArgumentBuilder.cs:1245`、`Runtime/Script/Statements/Instraction.Child.cs:993-1012`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

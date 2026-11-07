@@ -38,3 +38,20 @@ AddPseudoCharacter():
 
 - 与 `ADDDEFCHARA` 共用同一个「空角色」模板：`ADDDEFCHARA` 在对应 CSV 不存在时也回退到这个空角色模板（`AddCharacterFromCsvNo` 中 `tmpl == null` 时取 `GetPseudoChara()`，与 `AddPseudoCharacter` 取的是同一个模板）。
 - zh 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:214`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1446`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:214`、`Runtime/Script/Statements/Instraction.Child.cs:1446`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1071`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

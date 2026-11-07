@@ -21,7 +21,11 @@
 IF INRANGE(X, 0, 100)
   PRINTL X 在 0～100 之间
 ENDIF
-A = INRANGE(Y, 1, 9)   ; A = 0 或 1
+A = INRANGE(5, 1, 9)   ; A = 1
+```
+
+```erb
+A = INRANGE(5, 1, 9) ; ==> int:1
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -44,3 +48,21 @@ GetIntValue(exm, args):
 - ecd/Command.md 小节与源码一致（上界含于区间，即闭区间判断）。
 - 注意与数组版本 `INRANGEARRAY`/`INRANGECARRAY` 的区别：数组版本统计元素个数时使用的是**半开区间**（`min <= 值 < max`，见 VariableEvaluator.GetInRangeArray），与本函数的闭区间语义不同。
 - zh 套件未收录本函数。
+
+## 返回值
+
+<!-- AUTO:BEGIN ret -->
+- 返回 C# 类型：`long`（实现类 ReturnType）。
+- 边界/异常：未从有限源码模式确定，行为未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:105`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3969`。
+- 实现证据：ReturnType=long（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3973`）。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:105`、`Runtime/Script/Statements/Function/Creator.Method.cs:3969`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 已抽取 1 个可执行示例，其中 1 个带期望断言。
+- test/data/functions/INRANGE.md 示例 2：`DOC_EXAMPLE_INRANGE_2`，文档期望 `int:1`。
+<!-- AUTO:END ex -->

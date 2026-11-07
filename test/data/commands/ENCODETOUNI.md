@@ -14,7 +14,7 @@
 
 ### `ENCODETOUNI <对象字符串>`
 
-- `<对象字符串>`：FORM 格式字符串，要编码的文本。外层双引号是字面文本，不会被剥除；例如 `ENCODETOUNI "あA"` 会连同两个双引号一起编码，`RESULT:0` 为 4。
+- `<对象字符串>`：FORM 格式字符串，要编码的文本。外层双引号是字面文本，不会被剥除；例如 `ENCODETOUNI "あA"` 会连同两个双引号一起编码，`RESULT:0` 为 4。示例依赖 FORM 文本展开规则，不作独立断言。
 
 ```erb
 ENCODETOUNI あA
@@ -52,3 +52,19 @@ ENCODETOUNI あA
 
 - **文档与源码表述差异**：ecd 文档写「各**字节**的数值」，但实现存的是 `char.ConvertToUtf32` 得到的 Unicode **码点**（UTF-32 字符值，非 UTF-8/16 字节），且实现中被注释掉的代码正是早期按「字节」处理的 UTF32 编码版本。应以源码为准：存码点。
 - 本仓库另有**式中函数**版 `ENCODETOUNI(字符串[, 位置])`：返回指定位置单个字符的码点（位置省略为 0；空串返回 -1；位置为负或超出字符串长度抛错），注册在 `Runtime/Script/Statements/Function/Creator.cs:133`，实现在 `Runtime/Script/Statements/Function/Creator.Method.cs:4809`（`EncodeToUniMethod`），二者同名不同义。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:404`、`Runtime/Script/Process.ScriptProc.cs:727`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:1738`、`Runtime/Script/Statements/Function/Creator.cs:133`、`Runtime/Script/Statements/Function/Creator.Method.cs:4809`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

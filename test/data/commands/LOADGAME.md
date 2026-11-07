@@ -61,3 +61,20 @@ SaveLoadData(saveData = false):
 - zh `Flow.md`「当执行 `LOADGAME` 指令时……`LOAD` 被执行时就会忘记原来的位置并过渡到 `LOADDATAEND`」描述的是标准读档画面的流程语义；与 `LOADDATA`（脚本任意处可用、读后继续原流程）的差异在 `ecd/Command.md` LOADDATA 小节有对照说明。
 - 实现细节（源码注释）：`saveCurrentState(true)` 之后旧 `state` 对象进入备份，代码必须改用 `getCurrentState`——这是源码层面的实现要点，不影响 ERB 语义。
 - 与 `SAVEGAME` 共用 `SAVELOADGAME_Instruction`，仅 `isSave` 布尔不同。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:227`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:3074`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:227`、`Runtime/Script/Statements/Instraction.Child.cs:3074`、`Runtime/Script/Process.State.cs:242`、`Runtime/Script/Process.SystemProc.cs:835`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

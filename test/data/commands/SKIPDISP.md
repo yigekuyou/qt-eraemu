@@ -49,3 +49,19 @@ case SKIPDISP:
 - **文档与源码不一致**：ecd 文档称「执行 SKIPDISP 后，无论参数如何都会把 `RESULT:0` 重置为 0，这是规格」；但本仓库源码把 `RESULT` 写为 `skipPrint ? 1 : 0`，即忽略时为 1、不忽略时为 0。以本仓库实现为准，两者已如实并列。
 - `NOSKIP`／`ENDNOSKIP` 的实现（`Runtime/Script/Process.ScriptProc.cs:581` 起）依赖 `saveSkip`/`skipPrint` 字段：`NOSKIP` 保存并暂时关闭 `skipPrint`，`ENDNOSKIP` 恢复；两者缺失配对指令时抛 CodeEE。
 - Era-Chinese-Documentation 套件未收录本命令。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码：未找到任务指定 Creator/Method 文件内的注册/实现；行为未知。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:324`、`Runtime/Script/Process.ScriptProc.cs:573`、`Runtime/Script/Process.ScriptProc.cs:581`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

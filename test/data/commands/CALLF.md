@@ -65,3 +65,20 @@ RETURN 0
 - ecd 文档强调「请用普通函数的参数格式调用」，即实参不是式中函数的括号求值语法而是逗号分隔参数表——这与参数构造器 `SP_CALLF` 的解析方式一致。
 - 文档说「除非被调函数内部修改 RESULT/RESULTS，否则它们不变」：由于 `CALLF` 不经过 `IntoFunction`/`Return` 流程，`RESULT` 不会被隐式赋值，与文档一致。
 - zh 文档（`Custom_Expression.md`）仅概括 `CALLF`/`CALLFORMF` 为调用 `#FUNCTION(S)` 的专用指令，无错误行为描述；错误语义以源码为准。
+
+## 结果输出
+
+<!-- AUTO:BEGIN ret -->
+- RESULT:0 类型/含义：实现中未定位到 RESULT/SetValue 写入；结果未知。
+- RESULT:1：未定位到明确写入。
+- 角色/全局状态：仅凭 Creator 注册不能可靠判定；未知。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:352`。
+- 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1153`。
+- 文档源码引用：`Runtime/Script/Statements/FunctionIdentifier.cs:352`、`Runtime/Script/Statements/Instraction.Child.cs:1153`。
+<!-- AUTO:END ret -->
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 尚无可执行 erb 示例。
+<!-- AUTO:END ex -->

@@ -85,7 +85,7 @@ GetIntValue(exm, args)（Creator.Method.cs:331-345）:
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:331-345`）。
-- 正常返回：`res`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:342`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:344`）。
+- 正常返回：当 `token != null` 时 `res`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:342`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:344`）。
 - 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:223`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:322`。

@@ -92,7 +92,7 @@ EmueraConsole.CBG_SetButtonImage(buttonValue, imageN, imageB, x, y, zdepth, tool
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6754-6780`）。
-- 正常返回：`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6762`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6777`）；`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6778`）。
+- 正常返回：当 `b64 < 0 || b64 > 0xFFFFFF` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6762`）；当 `!exm.Console.CBG_SetButtonImage((int)b64, imgN, imgB, p.X, p.Y, (int)z64, tooltip)` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6777`）；`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6778`）。
 - 边界/异常：条件 `Config.TextDrawingMode == TextDrawingMode.WINAPI` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6758`）；条件 `z64 < int.MinValue || z64 > int.MaxValue || z64 == 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6772`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:203`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6723`。

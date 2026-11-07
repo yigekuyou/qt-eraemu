@@ -87,7 +87,7 @@ GetIntValue(exm, args)（Creator.Method.cs:1542-1567）:
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1542-1567`）。
-- 正常返回：`-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1546`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1554`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1560`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1564`）；`rows.Length`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1566`）。
+- 正常返回：当 `!dict.ContainsKey(key)` 时 `-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1546`）；当 `arguments.Count == 3 && count <= 0` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1554`）；当 `arguments.Count == 3 && rows == null` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1560`）；当 `!(arguments.Count == 3)` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1564`）；`rows.Length`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1566`）。
 - 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:295`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1531`。

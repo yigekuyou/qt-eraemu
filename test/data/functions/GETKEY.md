@@ -62,7 +62,7 @@ GetIntValue(exm, args):
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6792-6808`）。
-- 正常返回：`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6795`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6798`）；`(s < 0) ? 1 : 0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6804`）；`(s < 0) && (toggle != keytoggle[keycode]) ? 1 : 0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6805`）。
+- 正常返回：当 `!exm.Console.IsActive` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6795`）；当 `keycode < 0 || keycode > 255` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6798`）；`(s < 0) ? 1 : 0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6804`）；`(s < 0) && (toggle != keytoggle[keycode]) ? 1 : 0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6805`）。
 - 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:161`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6784`。

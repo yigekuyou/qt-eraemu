@@ -70,7 +70,7 @@ GetIntValue(exm, args):
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7113-7137`）。
-- 正常返回：`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7120`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7124`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7134`）；`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7136`）。
+- 正常返回：当 `!g.IsCreated` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7120`）；当 `i64 < 0 || i64 > int.MaxValue` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7124`）；`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7134`）；`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7136`）。
 - 边界/异常：条件 `Config.TextDrawingMode == TextDrawingMode.WINAPI` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7117`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:205`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7105`。

@@ -66,7 +66,7 @@ GetIntValue(exm, args):
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2021-2043`）。
-- 正常返回：`exm.VEvaluator.GetChara(integer)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2027`）；`chara`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2037`）；`exm.VEvaluator.GetChara_UseSp(integer, true)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2039`）；`exm.VEvaluator.GetChara_UseSp(integer, false)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2042`）。
+- 正常返回：当 `!Config.CompatiSPChara` 时 `exm.VEvaluator.GetChara(integer)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2027`）；当 `CheckSp && chara != -1` 时 `chara`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2037`）；当 `CheckSp` 时 `exm.VEvaluator.GetChara_UseSp(integer, true)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2039`）；当 `!(CheckSp)` 时 `exm.VEvaluator.GetChara_UseSp(integer, false)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2042`）。
 - 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:16`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1992`。

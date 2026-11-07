@@ -49,7 +49,7 @@ PRINTFORML %TOSTR(5, "D3")% ; 输出 005
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
 - 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4476-4493`）。
-- 正常返回：`i.ToString()`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4480`）；`ret`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4492`）。
+- 正常返回：当 `(arguments.Count < 2) || (arguments[1] == null)` 时 `i.ToString()`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4480`）；`ret`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4492`）。
 - 边界/异常：捕获 `FormatException` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4490`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:120`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4449`。

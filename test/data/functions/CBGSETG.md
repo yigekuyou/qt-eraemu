@@ -78,7 +78,7 @@ EmueraConsole.CBG_SetImage(image, x, y, zdepth):
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6642-6659`）。
-- 正常返回：`0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6650`）；`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6657`）。
+- 正常返回：当 `!g.IsCreated || g.Bitmap == null` 时 `0`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6650`）；`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6657`）。
 - 边界/异常：条件 `Config.TextDrawingMode == TextDrawingMode.WINAPI` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6646`）；条件 `z64 < int.MinValue || z64 > int.MaxValue || z64 == 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6655`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:195`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6634`。

@@ -46,7 +46,7 @@ ENDIF
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5924-5934`）。
-- 正常返回：`exm.Console.ClientWidth`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5929`）；`exm.Console.ClientHeight`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5931`）。
+- 正常返回：当 `switch(Name) == "CLIENTWIDTH"` 时 `exm.Console.ClientWidth`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5929`）。
 - 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:158`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5916`。

@@ -76,8 +76,8 @@ function MATCH / CMATCH(args, exm):
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3387-3425`）。
-- 正常返回：`VariableEvaluator.GetMatch(p, targetValue, start, end)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3400`）；`VariableEvaluator.GetMatch(p, targetStr, start, end)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3405`）；`VariableEvaluator.GetMatchChara(p, targetValue, start, end)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3417`）；`VariableEvaluator.GetMatchChara(p, targetStr, start, end)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3422`）。
-- 边界/异常：条件 `start >= charaNum || start < 0 || end > charaNum || end < 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3413`）。
+- 正常返回：当 `arguments[0].GetOperandType() == typeof(long)` 时 `VariableEvaluator.GetMatch(p, targetValue, start, end)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3400`）；当 `!(arguments[0].GetOperandType() == typeof(long))` 时 `VariableEvaluator.GetMatch(p, targetStr, start, end)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3405`）。
+- 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:90`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3333`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:90`、`Runtime/Script/Statements/Function/Creator.Method.cs:3333`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:317`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:328-338`。

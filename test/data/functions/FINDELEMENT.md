@@ -98,8 +98,8 @@ VariableEvaluator.FindElement(p, target:Regex, start, end, isExact, isLast):
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3917-3949`）。
-- 正常返回：`VariableEvaluator.FindElement(p, targetValue, start, end, isExact, isLast)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3933`）；`VariableEvaluator.FindElement(p, targetString, start, end, isExact, isLast)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3947`）。
-- 边界/异常：捕获 `ArgumentException e` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3945`）。
+- 正常返回：当 `arguments[0].GetOperandType() == typeof(long)` 时 `VariableEvaluator.FindElement(p, targetValue, start, end, isExact, isLast)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3933`）；当 `!(arguments[0].GetOperandType() == typeof(long))` 时 `VariableEvaluator.FindElement(p, targetString, start, end, isExact, isLast)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3947`）。
+- 边界/异常：条件 `!(arguments[0].GetOperandType() == typeof(long)) && 捕获 `ArgumentException e`` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3945`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:103`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3872`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:103`、`Runtime/Script/Statements/Function/Creator.Method.cs:3872`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:367`、`Runtime/Script/Statements/Variable/VariableToken.cs:288`。

@@ -58,7 +58,7 @@ GetArraySumChara(p, index1, index2):
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3310-3330`）。
-- 正常返回：`VariableEvaluator.GetArraySum(p, index1, index2)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3320`）；`VariableEvaluator.GetArraySumChara(p, index1, index2)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3328`）。
+- 正常返回：`VariableEvaluator.GetArraySumChara(p, index1, index2)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3328`）。
 - 边界/异常：条件 `index1 >= charaNum || index1 < 0 || index2 > charaNum || index2 < 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3327`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:89`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3260`。

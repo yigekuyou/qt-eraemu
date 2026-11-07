@@ -70,8 +70,8 @@ GetIntValue(exm, args)（Creator.Method.cs:274-292）:
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:274-292`）。
-- 正常返回：`var.GetIntValue(exm)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:288`）。
-- 边界/异常：条件 `var.Identifier == null` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:285`）；条件 `!var.IsInteger` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:287`）；条件 `!var.IsInteger` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:291`）。
+- 正常返回：当 `term is VariableTerm` 时 `var.GetIntValue(exm)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:288`）。
+- 边界/异常：条件 `term is VariableTerm && var.Identifier == null` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:285`）；条件 `term is VariableTerm && !var.IsInteger` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:287`）；条件 `!(term is VariableTerm)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:291`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:237`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:265`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:277-278`、`Runtime/Script/Statements/Function/Creator.cs:237`、`Runtime/Script/Statements/Function/Creator.Method.cs:265`、`Runtime/Script/Statements/Function/Creator.Method.cs:503`、`Runtime/Script/Statements/Function/Creator.cs:239`。

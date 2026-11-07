@@ -80,7 +80,7 @@ case FunctionCode.ENCODETOUNI（命令形态）:
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4835-4848`）。
-- 正常返回：`-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4839`）；`char.ConvertToUtf32(baseStr, (int)position)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4847`）。
+- 正常返回：当 `baseStr.Length == 0` 时 `-1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4839`）；`char.ConvertToUtf32(baseStr, (int)position)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4847`）。
 - 边界/异常：条件 `position < 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4843`）；条件 `position >= baseStr.Length` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4846`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:133`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4809`。

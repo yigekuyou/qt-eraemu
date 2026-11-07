@@ -68,7 +68,7 @@ GetIntValue(exm, args):
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2985-3007`）。
 - 正常返回：`exm.VEvaluator.GetNextRand(max - min) + min`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3006`）。
-- 边界/异常：条件 `min == 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3001`）；条件 `min == 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3004`）。
+- 边界/异常：条件 `max <= min && min == 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3001`）；条件 `max <= min` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3004`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:74`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2951`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:74`、`Runtime/Script/Statements/Function/Creator.Method.cs:2951`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:55`、`Runtime/Script/Statements/Variable/VariableToken.cs:1283`。

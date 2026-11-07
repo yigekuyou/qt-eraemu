@@ -196,6 +196,244 @@ def guard_of(lines: list[str], index: int, lower: int) -> str | None:
     return None
 
 
+def fold_boolean(expr: str, values: dict[str, str]):
+    """Fold known booleans into an expression; None when undecidable."""
+    folded = expr
+    for name, value in values.items():
+        folded = re.sub(rf"\b{re.escape(name)}\b", value, folded)
+    if re.search(r"[^truefals()!&| ]", folded):
+        return None
+    py = folded.replace("&&", " and ").replace("||", " or ").replace("!", " not ")
+    py = re.sub(r"\btrue\b", "True", py)
+    py = re.sub(r"\bfalse\b", "False", py)
+    try:
+        return bool(eval(py, {"__builtins__": {}}, {}))
+    except Exception:
+        return None
+
+
+def after_condition(text: str, keyword: str) -> str:
+    """Text after the balanced parenthesised condition, or after the keyword."""
+    start = text.find("(", len(keyword))
+    if start < 0:
+        return text[len(keyword):].strip()
+    depth = 0
+    for index in range(start, len(text)):
+        if text[index] == "(":
+            depth += 1
+        elif text[index] == ")":
+            depth -= 1
+            if depth == 0:
+                return text[index + 1:].strip()
+    return ""
+
+
+def split_top(expression: str, operator: str) -> list[str]:
+    """Split on an operator that sits outside parentheses/strings."""
+    parts, buffer, depth, in_string = [], [], 0, False
+    index = 0
+    while index < len(expression):
+        char = expression[index]
+        if char == '"':
+            in_string = not in_string
+        if not in_string:
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+            elif depth == 0 and expression.startswith(operator, index):
+                parts.append("".join(buffer).strip())
+                buffer = []
+                index += len(operator)
+                continue
+        buffer.append(char)
+        index += 1
+    parts.append("".join(buffer).strip())
+    return [part for part in parts if part]
+
+
+def simplify_guard(guard: str, values: dict[str, str]):
+    """Fold concrete conjuncts; False means unreachable, str means simplified guard."""
+    kept = []
+    for part in split_top(guard, "&&"):
+        folded = fold_boolean(part, values)
+        if folded is False:
+            return False, None
+        if folded is True:
+            continue
+        kept.append(part)
+    return (True, None) if not kept else (None, " && ".join(kept))
+
+
+def negate(condition: str) -> str:
+    return f"!({condition})"
+
+
+def guard_text(frames: list[dict], case_guard: str | None) -> str | None:
+    parts = [frame["guard"] for frame in frames if frame.get("guard")]
+    if case_guard:
+        parts.append(case_guard)
+    return " && ".join(parts) if parts else None
+
+
+def flow_guards(lines: list[str], begin: int, end: int):
+    """Map statement line index -> guard expression from if/else/catch/switch scopes."""
+    guards: dict[int, str | None] = {}
+    stack: list[dict] = []
+    pending: list[dict] = []
+    closed: dict[int, list[str]] = {}
+    cases: list[str] = []
+    case_guard: str | None = None
+    switch_expr: str | None = None
+
+    def header(text: str):
+        """Return (kind, condition) for a control header, else (None, None)."""
+        caught = re.match(r"catch\s*\(", text)
+        if caught:
+            return "catch", f"捕获 `{paren_condition(text) or '异常'}`"
+        switched = re.match(r"switch\s*\(", text)
+        if switched:
+            return "switch", paren_condition(text)
+        if re.match(r"else\s+if\s*\(", text):
+            return "elseif", paren_condition(text)
+        if re.match(r"else\b", text):
+            return "else", None
+        if re.match(r"if\s*\(", text):
+            return "if", paren_condition(text)
+        if re.match(r"try\b", text):
+            return "try", None
+        return None, None
+
+    for index in range(begin, end + 1):
+        text = lines[index].strip()
+        if not text:
+            continue
+        closes = 0
+        while text.startswith("}"):
+            closes += 1
+            text = text[1:].strip()
+        for _ in range(closes):
+            if stack:
+                frame = stack.pop()
+                if frame["kind"] in ("if", "elseif", "else"):
+                    closed[len(stack)] = frame["chain"]
+                if frame["kind"] == "switch":
+                    switch_expr, case_guard = None, None
+            pending.clear()
+        if not text:
+            continue
+        if text.startswith("case ") and text.endswith(":"):
+            label = text[len("case "):-1].strip().strip('"')
+            cases.append(label)
+            case_guard = f'switch({switch_expr}) == "{label}"' if switch_expr else f'case "{label}"'
+            continue
+        if text == "default:":
+            case_guard = f"switch({switch_expr}) default" if switch_expr else "switch default"
+            continue
+        if text.startswith("break;") or text.startswith("break ;"):
+            case_guard = None
+            continue
+        kind, condition = header(text)
+        if kind:
+            depth = len(stack)
+            if kind == "if":
+                chain = [condition] if condition else []
+                guard = condition
+            elif kind == "elseif":
+                previous = closed.get(depth, [])
+                chain = previous + ([condition] if condition else [])
+                guard = " && ".join([negate(item) for item in previous] + ([condition] if condition else [])) or None
+            elif kind == "else":
+                previous = closed.get(depth, [])
+                chain = previous
+                guard = " && ".join(negate(item) for item in previous) or None
+            elif kind == "switch":
+                switch_expr = condition
+                chain = []
+                guard = None
+            else:
+                chain, guard = [], condition
+            frame = {"kind": kind, "guard": guard, "chain": chain}
+            if kind == "switch":
+                frame["switch"] = condition
+            rest = after_condition(text, {"if": "if", "elseif": "else if", "else": "else",
+                                          "catch": "catch", "switch": "switch", "try": "try"}[kind])
+            if "{" in text:
+                stack.append(frame)
+                if kind == "switch":
+                    case_guard, cases = None, []
+            elif rest and not rest.startswith("{"):
+                # 单语句分支：守卫作用于这一行的语句
+                guards[index] = guard_text(stack + [frame], case_guard)
+            else:
+                pending.append(frame)
+            continue
+        if text == "{":
+            for frame in pending:
+                stack.append(frame)
+                if frame["kind"] == "switch":
+                    switch_expr = frame.get("switch")
+            pending.clear()
+            continue
+        if pending:
+            guards[index] = guard_text(stack + pending, case_guard)
+            pending.clear()
+        else:
+            guards[index] = guard_text(stack, case_guard)
+    return guards, cases
+
+
+def constructor_values(kind: str, name: str, evidence) -> dict[str, str]:
+    """Fold constructor literals (e.g. new MatchMethod(true)) into field values."""
+    creator, _methods = ((FUNCTION_CREATOR, FUNCTION_METHODS) if kind == "function"
+                         else (COMMAND_CREATOR, COMMAND_METHODS))
+    if not creator.exists():
+        return {}
+    creator_lines = creator.read_text(encoding="utf-8", errors="replace").splitlines()
+    call = re.compile(rf'\["{re.escape(name)}"\]\s*=\s*new\s+(\w+)\s*\(([^)]*)\)')
+    match = next((item for line in creator_lines if (item := call.search(line))), None)
+    if not match:
+        return {}
+    class_name, argument_text = match.group(1), match.group(2)
+    consumed = [item.strip() for item in argument_text.split(",")] if argument_text.strip() else []
+    values = {}
+    for path, line, _signal in evidence:
+        if not path.endswith("Creator.Method.cs"):
+            continue
+        raw = (ROOT / path).read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = strip_comments(raw)
+        first = line - 1
+        last = brace_range(lines, first)
+        candidates = []
+        for number in range(first, last + 1):
+            declaration = re.match(rf"\s*public\s+{re.escape(class_name)}\s*\(([^)]*)\)", lines[number])
+            if declaration:
+                names = []
+                for parameter in declaration.group(1).split(","):
+                    parts = parameter.split()
+                    if parts:
+                        names.append(parts[-1])
+                candidates.append((number, names))
+        if not candidates:
+            continue
+        # 注册实参个数决定重载；构造参数名按该重载的位置对齐
+        number, names = next((item for item in candidates if len(item[1]) == len(consumed)), candidates[-1])
+        for position, argument in enumerate(consumed):
+            if position < len(names) and argument.lower() in ("true", "false"):
+                values[names[position]] = argument.lower()
+        body_end = brace_range(lines, number)
+        for line_text in lines[number:body_end + 1]:
+            assignment = re.match(r"\s*(\w+)\s*=\s*(\w+)\s*;", line_text)
+            if not assignment:
+                continue
+            field, source = assignment.group(1), assignment.group(2)
+            if source.lower() in ("true", "false"):
+                values[field] = source.lower()
+            elif source in values:
+                values[field] = values[source]
+    return values
+
+
 def generated(kind: str, name: str, text: str) -> str:
     out = [BEGIN]
     listed = name.upper() in authoritative_names(kind)
@@ -203,7 +441,8 @@ def generated(kind: str, name: str, text: str) -> str:
     details = []
     if kind == "function":
         types, returns, boundaries, disabled = [], [], [], []
-        parsed_methods = []
+        parsed_methods, shared_note = [], []
+        values = constructor_values(kind, name, evidence)
         for path, line, _class_name in evidence:
             if not path.endswith("Creator.Method.cs"):
                 continue
@@ -221,22 +460,32 @@ def generated(kind: str, name: str, text: str) -> str:
                         r'typeof\(\s*(long|int|string|double|float|Int64|Int32|String|Double|Single)\s*\)',
                         constructor_line):
                     types.append(NORMALIZED_TYPES[type_match.group(1)])
+            guards, cases = flow_guards(lines, first, last)
+            matched = name.upper() in {case.upper() for case in cases}
             for method, begin, end in evaluation_methods(lines, first, last):
                 parsed_methods.append(f"{method}（`{path}:{begin + 1}-{end + 1}`）")
                 for number in range(begin, end + 1):
                     code = lines[number].strip()
                     if not code:
                         continue
+                    guard = guards.get(number)
+                    if guard:
+                        decision, guard = simplify_guard(guard, values)
+                        if decision is False:
+                            continue
+                        if decision is True:
+                            guard = None
+                    if guard and re.search(r'switch\(\w+\) == "', guard) and cases and not matched:
+                        shared_note.append(f"共享实现按 `{guard.split('==')[0].strip()}` 分派，本注册名不在 case 列表中")
+                    if guard and re.search(r'switch\(\w+\) == "([^"]+)"', guard) and matched:
+                        label = re.search(r'switch\(\w+\) == "([^"]+)"', guard).group(1)
+                        if label.upper() != name.upper():
+                            continue
                     if re.search(r"throw\s+new\s+CodeEE", code):
-                        guard = guard_of(lines, number, begin)
                         boundaries.append((path, number + 1, guard))
                     returned = re.search(r"\breturn\s+(.+?);", code)
-                    if not returned and re.match(r"^(?:public|private|protected|internal)?.*Get(?:Int|Str)Value", code):
-                        pass
-                    if not returned:
-                        body = re.search(r"Get(?:Int|Str)Value\s*\([^)]*\)\s*=>\s*(.+?);", code)
                     if returned:
-                        returns.append((path, number + 1, " ".join(returned.group(1).split())))
+                        returns.append((path, number + 1, " ".join(returned.group(1).split()), guard))
         if types:
             out.append(f"- 返回 C# 类型：`{', '.join(dict.fromkeys(types))}`（实现类 ReturnType）。")
         else:
@@ -247,17 +496,28 @@ def generated(kind: str, name: str, text: str) -> str:
             out.append("- 实现状态：" + "、".join(disabled) + " 整段被注释；当前运行时不可调用，无返回值语义。")
         if parsed_methods:
             out.append("- 求值实现：" + "、".join(parsed_methods) + "。")
+        if shared_note:
+            out.append("- 共享实现：" + "；".join(dict.fromkeys(shared_note)) + "。")
         if returns and not disabled:
             unique = list(dict.fromkeys(returns))
-            rendered = [f"`{expr}`（`{path}:{line}`）" for path, line, expr in unique[:6]]
+            rendered = []
+            for path, line, expr, guard in unique[:6]:
+                rendered.append(f"当 `{guard}` 时 `{expr}`（`{path}:{line}`）" if guard
+                                else f"`{expr}`（`{path}:{line}`）")
             suffix = f"；另有 {len(unique) - 6} 处返回见实现" if len(unique) > 6 else ""
             out.append("- 正常返回：" + "；".join(rendered) + suffix + "。")
         elif not disabled:
             out.append("- 正常返回：未在 GetIntValue/GetStrValue 中找到 return 语句；语义未知。")
         if boundaries and not disabled:
             unique = list(dict.fromkeys(boundaries))
-            rendered = [f"{guard} 时抛 CodeEE（`{path}:{line}`）" if guard
-                        else f"直接抛 CodeEE（`{path}:{line}`）" for path, line, guard in unique[:8]]
+            rendered = []
+            for path, line, guard in unique[:8]:
+                if not guard:
+                    rendered.append(f"直接抛 CodeEE（`{path}:{line}`）")
+                elif guard.startswith("捕获"):
+                    rendered.append(f"{guard} 时抛 CodeEE（`{path}:{line}`）")
+                else:
+                    rendered.append(f"条件 `{guard}` 时抛 CodeEE（`{path}:{line}`）")
             suffix = f"；另有 {len(unique) - 8} 处见实现" if len(unique) > 8 else ""
             out.append("- 边界/异常：" + "；".join(rendered) + suffix + "。")
         elif not disabled:

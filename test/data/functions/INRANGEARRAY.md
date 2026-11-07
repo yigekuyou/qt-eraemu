@@ -67,8 +67,8 @@ GetInRangeArray(p, min, max, start, end):
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4041-4065`）。
-- 正常返回：`VariableEvaluator.GetInRangeArray(p, min, max, start, end)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4055`）；`VariableEvaluator.GetInRangeArrayChara(p, min, max, start, end)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4063`）。
-- 边界/异常：条件 `start >= charaNum || start < 0 || end > charaNum || end < 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4062`）。
+- 正常返回：当 `!isCharaRange` 时 `VariableEvaluator.GetInRangeArray(p, min, max, start, end)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4055`）；当 `!(!isCharaRange)` 时 `VariableEvaluator.GetInRangeArrayChara(p, min, max, start, end)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4063`）。
+- 边界/异常：条件 `!(!isCharaRange) && start >= charaNum || start < 0 || end > charaNum || end < 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4062`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:106`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3986`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:106`、`Runtime/Script/Statements/Function/Creator.Method.cs:3986`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:503`。

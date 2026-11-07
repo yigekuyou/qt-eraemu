@@ -48,7 +48,7 @@ PRINTFORML CHARATU(STR:0, 99)  ; → （空字符串）
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`string`（实现类 ReturnType）。
 - 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4859-4866`）。
-- 正常返回：`""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4864`）；`str[(int)pos].ToString()`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4865`）。
+- 正常返回：当 `pos < 0 || pos >= str.Length` 时 `""`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4864`）；`str[(int)pos].ToString()`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4865`）。
 - 边界/异常：GetIntValue/GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:134`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4851`。

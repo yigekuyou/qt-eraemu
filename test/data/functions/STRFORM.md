@@ -60,7 +60,7 @@ PRINTFORML %STRFORM("{A,3,RIGHT}")%           ; 与 PRINTFORM 相同的宽度/�
 - 返回 C# 类型：`string`（实现类 ReturnType）。
 - 求值实现：GetStrValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4896-4917`）。
 - 正常返回：`destStr`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4916`）。
-- 边界/异常：捕获 `CodeEE e` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4909`）；捕获 `CodeEE e` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4914`）。
+- 边界/异常：捕获 `CodeEE e` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4909`）；直接抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4914`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:136`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4887`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:136`、`Runtime/Script/Statements/Function/Creator.Method.cs:4887`。

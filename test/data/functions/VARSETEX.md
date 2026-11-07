@@ -110,8 +110,8 @@ VarSetExMethod:
 <!-- AUTO:BEGIN ret -->
 - 返回 C# 类型：`long`（实现类 ReturnType）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:551-645`）。
-- 正常返回：`1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:641`）。
-- 边界/异常：条件 `var.Identifier == null || var.Identifier.IsConst` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:560`）；条件 `arguments.Count > 1 && arguments[1].GetOperandType() != typeof(string)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:572`）；条件 `arguments.Count > 1 && arguments[1].GetOperandType() != typeof(long)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:599`）；直接抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:644`）。
+- 正常返回：当 `term is VariableTerm var` 时 `1`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:641`）。
+- 边界/异常：条件 `term is VariableTerm var && var.Identifier == null || var.Identifier.IsConst` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:560`）；条件 `term is VariableTerm var && var.IsString && arguments.Count > 1 && arguments[1].GetOperandType() != typeof(string)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:572`）；条件 `term is VariableTerm var && !(var.IsString) && arguments.Count > 1 && arguments[1].GetOperandType() != typeof(long)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:599`）；条件 `!(term is VariableTerm var)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:644`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:241`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:541`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:241`、`Runtime/Script/Statements/Function/Creator.Method.cs:541`、`Runtime/Script/Statements/Variable/VariableToken.cs:111`、`Runtime/Script/Statements/Function/Creator.Method.cs:566`、`Runtime/Script/Statements/Variable/VariableToken.cs:732`。

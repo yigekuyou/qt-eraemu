@@ -52,3 +52,21 @@ QT_QPA_PLATFORM=offscreen ./build-debug/src/eraengine/test_cli "$d" --script "" 
 
 > 注：`test/data/known-defects.tsv` 的 11 条与本文一一对应；修掉一条必须同时删 xfail 与登记，
 > 否则 `gen_known_defects.py --check` 报「过期登记」。
+
+## 五、容器存储（DT / XML）的缺陷（E6–E9）
+
+三段式用例（建 → 写 → 读 → 还原 → 再读）一跑，容器层的缺口就现形了：
+
+| # | 用例 | 引擎实际 | C# 期望 | 性质 |
+|---|---|---|---|---|
+| E6 | `VST_DT_CELL_SET` / `VST_DT_CELL_GET` | `DT_CELL_SET` 返回 `-2`，`DT_CELL_GET` 恒为 0 | 成功返回 1；读回写入值（`Creator.Method.cs:1637` `DataTableCellSetMethod`，第 3 参是**列名字符串**） | 单元格 API 未实现（高） |
+| E7 | `VST_XML_SET` / `VST_XML_GET` | `XML_SET`/`XML_GET` 返回 `-1`，读不到文本 | 写成功返回 1；按 XPath 返回节点文本（`Creator.Method.cs:791` `XmlSetMethod`） | 节点读写未实现（高） |
+| E8 | `VST_XML_RT` / `VST_XML_RESTORE` | 写后读回为空字符串 | 读到新文本；写回原值后读到原文本 | 同上（派生） |
+| E9 | `VST_DT_COLUMN` | `DT_COLUMN_EXIST` 返回 `5`（列序号） | 返回布尔 1/0（`Creator.Method.cs:289`） | 返回值语义错（中） |
+
+**已验证可用**（三段式全绿，可作为其余容器用例的模板）：
+`DT_CREATE/DT_EXIST/DT_RELEASE`、`DT_CREATE` 幂等、`DT_ROW_ADD`+`DT_ROW_LENGTH`、
+`DT_COLUMN_ADD/DT_COLUMN_REMOVE`、`XML_DOCUMENT/XML_EXIST/XML_RELEASE`。
+
+> 说明：`MAP_*` / `DIC_*` 是游戏库函数（FL3.8 的 `_Dictionary.ERB`、`MAP_*.ERB`），
+> 不是引擎内置，因此不进组35 的存储矩阵；它们由组56 等外置游戏路径用例覆盖。

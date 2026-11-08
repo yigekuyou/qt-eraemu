@@ -355,6 +355,141 @@ VAR_HELPERS = [
 ]
 
 
+# ---------------------------------------------------------------- 容器存储矩阵
+# 与变量同构的三段式：建 → 写 → 读 → 还原（释放/写回） → 再读。
+# 期望一律按 C# 参考实现（Creator.Method.cs），引擎不一致就 xfail，不改期望迁就引擎。
+STORE_CASES = [
+    # (名字, 建+写+读 语句, 读回期望, 说明, 还原+再读 语句, 再读期望)
+    ("VAR_STORE_DT_CREATE", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_EXIST("VMTX_DT")',
+    ], "int:1", "数据表：创建后可查询到存在",
+     ['CVTMP = DT_RELEASE("VMTX_DT")', 'CVTMP = DT_EXIST("VMTX_DT")'], "int:0"),
+
+    ("VAR_STORE_DT_CREATE_AGAIN", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_CREATE("VMTX_DT")',
+    ], "int:0", "数据表：重复创建返回 0（幂等）",
+     ['CVTMP = DT_RELEASE("VMTX_DT")', 'CVTMP = DT_EXIST("VMTX_DT")'], "int:0"),
+
+    ("VAR_STORE_DT_ROW", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")',
+        'CVTMP = DT_ROW_ADD("VMTX_DT")',
+        'CVTMP = DT_ROW_LENGTH("VMTX_DT")',
+    ], "int:1", "数据表：加一行后行数为 1",
+     ['CVTMP = DT_RELEASE("VMTX_DT")', 'CVTMP = DT_EXIST("VMTX_DT")'], "int:0"),
+
+    ("VST_DT_COLUMN", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")',
+        'CVTMP = DT_COLUMN_EXIST("VMTX_DT", "c0")',
+    ], "int:1", "数据表：加列后该列存在（C# 返回 1）",
+     ['CVTMP = DT_RELEASE("VMTX_DT")', 'CVTMP = DT_EXIST("VMTX_DT")'], "int:0"),
+
+    ("VAR_STORE_DT_COLUMN_REMOVE", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")',
+        'CVTMP = DT_COLUMN_REMOVE("VMTX_DT", "c0")',
+        'CVTMP = DT_COLUMN_EXIST("VMTX_DT", "c0")',
+    ], "int:0", "数据表：删列后不存在",
+     ['CVTMP = DT_RELEASE("VMTX_DT")', 'CVTMP = DT_EXIST("VMTX_DT")'], "int:0"),
+
+    ("VST_DT_CELL_SET", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")',
+        'CVTMP = DT_ROW_ADD("VMTX_DT")',
+        'CVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 4242)',
+    ], "int:1", "数据表：写单元格成功返回 1",
+     ['CVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 0)',
+      'CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
+
+    ("VST_DT_CELL_GET", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")',
+        'CVTMP = DT_ROW_ADD("VMTX_DT")',
+        'CVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 4242)',
+        'CVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")',
+    ], "int:4242", "数据表：写后读回同一单元格",
+     ['CVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 0)',
+      'CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
+
+    ("VAR_STORE_DT_CELL_RESTORE", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")',
+        'CVTMP = DT_ROW_ADD("VMTX_DT")',
+        'CVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 4242)',
+        'CVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 0)',
+        'CVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")',
+    ], "int:0", "数据表：写回原值后读回 0（可还原）",
+     ['CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
+
+    ("VAR_STORE_XML_DOCUMENT", [
+        'CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>v0</a></root>")',
+        'CVTMP = XML_EXIST("VMTX_XML")',
+    ], "int:1", "XML：加载文档后可查询到存在",
+     ['CVTMP = XML_RELEASE("VMTX_XML")', 'CVTMP = XML_EXIST("VMTX_XML")'], "int:0"),
+
+    ("VST_XML_GET", [
+        'CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>v0</a></root>")',
+        "CVTMP_S '= XML_GET(0, \"/root/a\")",
+    ], "str:v0", "XML：按路径读回原文本",
+     ['CVTMP = XML_RELEASE("VMTX_XML")'], "int:1"),
+
+    ("VST_XML_SET", [
+        'CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>v0</a></root>")',
+        'CVTMP = XML_SET(0, "/root/a", "v1")',
+    ], "int:1", "XML：写节点成功返回 1",
+     ['CVTMP = XML_RELEASE("VMTX_XML")'], "int:1"),
+
+    ("VST_XML_RT", [
+        'CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>v0</a></root>")',
+        'CVTMP = XML_SET(0, "/root/a", "v1")',
+        "CVTMP_S '= XML_GET(0, \"/root/a\")",
+    ], "str:v1", "XML：写后读回新文本",
+     ['CVTMP = XML_RELEASE("VMTX_XML")'], "int:1"),
+
+    ("VST_XML_RESTORE", [
+        'CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>v0</a></root>")',
+        'CVTMP = XML_SET(0, "/root/a", "v1")',
+        'CVTMP = XML_SET(0, "/root/a", "v0")',
+        "CVTMP_S '= XML_GET(0, \"/root/a\")",
+    ], "str:v0", "XML：写回原文本后读回原值（可还原）",
+     ['CVTMP = XML_RELEASE("VMTX_XML")'], "int:1"),
+]
+
+
+# 容器存储的已知缺陷：期望按 C# 写，引擎不一致就 xfail（不许改期望迁就引擎）
+STORE_XFAIL = {
+    "VST_DT_COLUMN":
+        "DT_COLUMN_EXIST 返回 5（列序号/内部枚举），C# 返回 1/0 布尔",
+    "VST_DT_CELL_SET":
+        "DT_CELL_SET 返回 -2，C# 成功返回 1（单元格 API 未实现）",
+    "VST_DT_CELL_GET":
+        "DT_CELL_GET 恒返回 0，C# 返回写入值（单元格 API 未实现）",
+    "VST_XML_GET":
+        "XML_GET 返回 -1 且读不到文本，C# 按路径返回节点文本",
+    "VST_XML_SET":
+        "XML_SET 返回 -1，C# 成功返回 1（节点写入未实现）",
+    "VST_XML_RT":
+        "写后读回为空，C# 应读到新文本",
+    "VST_XML_RESTORE":
+        "写回原值后仍读不到，C# 应读到原文本",
+}
+
+
+def store_rows():
+    """容器（DT / XML）矩阵：建 → 写 → 读 → 还原 → 再读，还原段单独成行。"""
+    rows = []
+    for name, lines_, expected, note, restore, restore_expected in STORE_CASES:
+        rows.append((name, "var", "call", "\\n".join(lines_),
+                     f"自动生成：{note}", "", expected,
+                     f"xfail: {STORE_XFAIL[name]}" if name in STORE_XFAIL else ""))
+        rows.append((f"{name}_RELEASED", "var", "call", "\\n".join(restore),
+                     f"自动生成：{note}（释放后状态还原）", "", restore_expected))
+    return rows
+
+
 def var_rows():
     """变量矩阵行：kind=var，snippet 为「赋值 + 读回」，expected 断言读回值。"""
     rows = []
@@ -437,7 +572,8 @@ def build_draft():
             else:
                 mode = "call"
             rows.append((name, kind, mode, call or "", why or "", ""))
-    rows.extend(var_rows())          # 变量矩阵（声明与用例同源，见 VAR_DECLS/VAR_CASES）
+    rows.extend(var_rows())
+    rows.extend(store_rows())          # 变量矩阵（声明与用例同源，见 VAR_DECLS/VAR_CASES）
     return rows
 
 

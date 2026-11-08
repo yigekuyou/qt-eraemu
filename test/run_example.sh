@@ -266,14 +266,14 @@ if [ "$SELECTION" = "35" ]; then
         if [ "$kind" = error ] || [ "$kind" = warning ]; then
             if printf '%s\n' "${NEGATIVE_RESULTS:-}" | awk -v n="$name" 'index($0, "[PASS] " n) {p=index($0, "[PASS] " n); tail=substr($0, p+length("[PASS] " n)); if (tail == "" || tail ~ /^[^[:alnum:]_]/) found=1} END {exit !found}'; then
                 outcome=PASS
-            elif printf '%s\n' "${NEGATIVE_RESULTS:-}" | awk -v n="$name" '$0 ~ "^\\[(FAIL|DIFF)\\] " n "(:|$)" {found=1} END {exit !found}'; then
+            elif printf '%s\n' "${NEGATIVE_RESULTS:-}" | awk -v n="$name" '$0 ~ "^\\[(FAIL|DIFF)\\] " n "[[:space:]]*(:|$)" {found=1} END {exit !found}'; then
                 outcome=FAIL
             else
                 outcome=MISSING
             fi
         elif printf '%s\n' "$OUT" | awk -v n="$name" 'index($0, "[PASS] " n) {p=index($0, "[PASS] " n); tail=substr($0, p+length("[PASS] " n)); if (tail == "" || tail ~ /^[^[:alnum:]_]/) found=1} END {exit !found}'; then
             outcome=PASS
-        elif printf '%s\n' "$OUT" | awk -v n="$name" '$0 ~ "^\\[FAIL\\] " n "(:|$)" {found=1} END {exit !found}'; then
+        elif printf '%s\n' "$OUT" | awk -v n="$name" '$0 ~ "^\\[FAIL\\] " n "[[:space:]]*(:|$)" {found=1} END {exit !found}'; then
             outcome=FAIL
         else
             outcome=MISSING
@@ -282,7 +282,7 @@ if [ "$SELECTION" = "35" ]; then
             xfail:*)
                 if [ "$outcome" = FAIL ]; then
                     printf '[XFAIL] %s: %s\n' "$name" "${xfail#xfail: }"
-                    OUT="$(printf '%s\n' "$OUT" | sed "/^\[FAIL\] $name:/d")"
+                    OUT="$(printf '%s\n' "$OUT" | sed "/^\[FAIL\] $name[[:space:]]*:/d")"
                 elif [ "$outcome" = PASS ]; then
                     printf '[XPASS] %s: removing stale xfail\n' "$name"
                     if ! python3 "$ROOT/test/gen_known_defects.py" --remove "$name"; then

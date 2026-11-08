@@ -4,3 +4,10 @@ doc	UNDECLARED_EXPR_X	C++ 实际输出“变量未声明”，与 C# 未定义�
 doc	STR_TO_INT_ARG_X	当前引擎的参数类型诊断不符合 C# 消息要点	emuera.em/Emuera/Runtime/Script/Statements/Function/FunctionMethod.cs:264	./test/run_example.sh 35
 doc	ARRAYCOPY_CONST_TARGET_X	C++ ARRAYCOPY 的只读目标诊断与 C# 静态参数检查消息不同	emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2405	./test/run_example.sh 35
 doc	ARRAYCOPY_UNDEFINED_X	C++ ARRAYCOPY 未产生未知变量名诊断	emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2373	./test/run_example.sh 35
+doc	VST_DT_COLUMN	DT_COLUMN_EXIST 返回 5（列序号/内部枚举），C# 返回 1/0 布尔	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:289	./test/run_example.sh 35
+doc	VST_DT_CELL_SET	DT_CELL_SET 返回 -2，C# 成功返回 1（单元格 API 未实现）	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1637	./test/run_example.sh 35
+doc	VST_DT_CELL_GET	DT_CELL_GET 恒返回 0，C# 返回写入值（单元格 API 未实现）	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1637	./test/run_example.sh 35
+doc	VST_XML_GET	XML_GET 返回 -1 且读不到文本，C# 按路径返回节点文本	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:791	./test/run_example.sh 35
+doc	VST_XML_SET	XML_SET 返回 -1，C# 成功返回 1（节点写入未实现）	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:791	./test/run_example.sh 35
+doc	VST_XML_RT	写后读回为空，C# 应读到新文本	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:791	./test/run_example.sh 35
+doc	VST_XML_RESTORE	写回原值后仍读不到，C# 应读到原文本	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:791	./test/run_example.sh 35

@@ -396,7 +396,8 @@ def main() -> int:
                 failures.append(f"[FAIL] {row[0]}: 缺少实测值或实测值与文档期望不符（got={raw_results.get(row[0], '<missing>')} want={row[5]}）")
             else:
                 measured[row[0]] = value
-        runner_ok = status_code == 0 and "全部断言通过" in output and not failures
+        runner_ok = (status_code == 0 and not failures
+                 and ("全部断言通过" in output or "run_example：通过" in output))
         if failures:
             for failure in failures:
                 print("[FAIL] runtime", failure)

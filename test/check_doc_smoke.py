@@ -176,25 +176,27 @@ def main() -> int:
     # 历史 TSV 有 5 列，后续增加 input / expected；统一补齐可选列。
     normalized = []
     for row in rows:
-        if not 5 <= len(row) <= 7:
-            problems.append(f"清单行列数错误（应为 5 至 7 列，实际 {len(row)} 列）: {row[0] if row else '<空行>'}")
+        if not 5 <= len(row) <= 8:
+            problems.append(f"清单行列数错误（应为 5 至 8 列，实际 {len(row)} 列）: {row[0] if row else '<空行>'}")
             continue
-        normalized.append(row + [""] * (7 - len(row)))
+        normalized.append(row + [""] * (8 - len(row)))
+        if len(row) >= 8 and row[7] and (not row[7].startswith("xfail: ") or not row[7][7:].strip()):
+            problems.append(f"清单条目 «{row[0]}» 的 xfail 原因必须是非空的 'xfail: ...'")
     manifest = {}
     for row in normalized:
         manifest.setdefault((row[0], row[1]), []).append(row)
     marker_rows = []
     for i, line in enumerate(lines, 1):
-        m = re.fullmatch(r"; (?:DOC_SMOKE|DOC_EXAMPLE) (\S+) (\w+) (call|skip)", line.strip())
+        m = re.fullmatch(r"; (?:DOC_SMOKE|DOC_EXAMPLE) (\S+) (\w+) (call|skip)(?: xfail=(.+))?", line.strip())
         if m:
-            marker_rows.append((m.group(1), m.group(2), m.group(3), i))
+            marker_rows.append((m.group(1), m.group(2), m.group(3), i, m.group(4) or "") )
     from collections import Counter
-    marker_keys = [(name, kind) for name, kind, _, _ in marker_rows]
+    marker_keys = [(name, kind) for name, kind, _, _, _ in marker_rows]
     manifest_keys = Counter((r[0], r[1]) for r in normalized)
     if Counter(marker_keys) != manifest_keys:
         problems.append("生成物条目集合与完整清单不一致（缺失/多余条目）")
     seen = Counter()
-    for marker_index, (name, kind, mode, at) in enumerate(marker_rows):
+    for marker_index, (name, kind, mode, at, marker_xfail) in enumerate(marker_rows):
         key = (name, kind)
         index = seen[key]
         seen[key] += 1
@@ -208,16 +210,29 @@ def main() -> int:
         if len(executable) >= 3 and executable[-3] == 'CALL ASSERT_TRUE, 1, @"组35 文档语义冒烟执行完毕（无异常中断）"' and executable[-2:] == ["NONG += RESULT", "RETURN NONG"]:
             del executable[-3:]
         next_line = lines[at].strip() if at < len(lines) else ""
-        if mode == "call" and not executable:
+        if mode == "call" and kind not in ("error", "warning") and not executable:
             problems.append(f"call 条目 «{name}/{kind}» 没有可执行 snippet")
         if row and row[2] != mode:
             problems.append(f"生成物条目 «{name}/{kind}» mode 与清单 {row[2]} 不一致")
+        if row and marker_xfail != (row[7][7:] if row[7] else ""):
+            problems.append(f"生成物条目 «{name}/{kind}» xfail 与清单不一致")
         if row and kind == "language" and name.startswith("DOC_EXAMPLE_"):
             if at >= len(lines) or not lines[at].strip().startswith("; SOURCE test/data/"):
                 problems.append(f"文档示例 «{name}» 缺文档来源标记")
         elif row and kind == "language" and (at >= len(lines) or not lines[at].strip().startswith("; SOURCE test/data/language/")):
             problems.append(f"语言条目 «{name}» 缺文档来源标记")
-        if row and mode == "call":
+        if row and kind in ("error", "warning"):
+            expected = row[6]
+            prefix = "warn:" if kind == "warning" else "err:"
+            if mode != "call":
+                problems.append(f"负向条目 «{name}» 必须使用 call 隔离执行")
+            if not expected.startswith(prefix) or not expected[len(prefix):].strip():
+                problems.append(f"{kind} 条目 «{name}» 缺少 {prefix}<消息要点>")
+            if not any(line.strip() == f"; ISOLATED_FIXTURE {name} {expected}" for line in block):
+                problems.append(f"{kind} 条目 «{name}» 缺少隔离夹具标记")
+            elif not any(line.startswith(";   ") and line[4:].strip() for line in block):
+                problems.append(f"{kind} 条目 «{name}» 没有隔离执行语句")
+        if row and mode == "call" and kind not in ("error", "warning"):
             expected = row[6]
             decoded = re.sub(r"\\\\|\\n", lambda match: "\\" if match.group(0) == "\\\\" else "\n", row[3])
             expected_exec = [part.strip() for part in decoded.splitlines()
@@ -243,7 +258,7 @@ def main() -> int:
             problems.append(f"call 条目 «{name}» 被渲染为 SKIP")
     n_call_manifest = sum(1 for r in normalized if r[2] == "call")
     n_skip_manifest = sum(1 for r in normalized if r[2] == "skip")
-    expected_rows = {r[0]: r[6] for r in normalized if r[6]}
+    expected_rows = {r[0]: r[6] for r in normalized if r[6].startswith(("int:", "str:"))}
     expected_calls = {}
     for i, line in enumerate(lines, 1):
         m = re.match(r'^CALL ASSERT_(EQ|SEQ)\([^,]+,\s*(.*?),\s*"([^"]+)"\)', line.strip())

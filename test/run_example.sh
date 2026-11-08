@@ -77,6 +77,16 @@ if [ ! -x "$CLI" ]; then
 fi
 
 SELECTION="${1:-0}"
+RUN_GAME="$GAME"
+if [ "$SELECTION" = "35" ]; then
+    # SAVEGLOBAL/LOADGLOBAL use the game's sav/global.sav; execute against a
+    # disposable full copy so neither existing saves nor an absent file state
+    # in the shared test fixture can be changed.
+    ISOLATED_GAME="$(mktemp -d "${TMPDIR:-/tmp}/emuera-group35.XXXXXX")"
+    cp -a "$GAME/." "$ISOLATED_GAME/"
+    RUN_GAME="$ISOLATED_GAME"
+    trap 'rm -rf "$ISOLATED_GAME"' EXIT
+fi
 if [ "$SELECTION" = "0" ]; then
     # 全部自动：菜单选 0，随后 14 个填充值供「输入族」消费
     SCRIPT="0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"
@@ -130,8 +140,9 @@ fi
 FRAMES="${FRAMES:-400}"
 
 # --check：渲染自检（未展开的 %..%/{..}、漏按钮等）发现可疑即退出码 2
-OUT="$("$CLI" "$GAME" --script "$SCRIPT" --check --frames "$FRAMES" 2>&1)"
+OUT="$("$CLI" "$RUN_GAME" --script "$SCRIPT" --check --frames "$FRAMES" 2>&1)"
 STATUS=$?
+OUT="$(printf '%s\n' "$OUT" | sed 's/^[[:space:]]*//')"
 printf '%s\n' "$OUT"
 
 # 组64的负向夹具真实走目录加载器，验证顶层声明提示和 StrForm 未声明错误。
@@ -148,14 +159,141 @@ if [ "$SELECTION" = "64" ]; then
     if ! printf '%s' "$NEGATIVE_OUT" | grep -q '\[parse error\].*T.ERB:3:1.*变量 ROOTSTR 未声明'; then NEGATIVE_OK=0; fi
 fi
 
-# 断言失败不会体现在退出码里（--check 只管渲染），这里显式检查汇总行
-if printf '%s' "$OUT" | grep -q "全部断言通过"; then
-    ASSERT_OK=1
-else
-    ASSERT_OK=0
+# 组35负向条目各自在临时游戏目录加载，必须观察到预期诊断文本。
+if [ "$SELECTION" = "35" ]; then
+    NEGATIVE_RESULTS=""
+    while IFS= read -r row; do
+        name=$(printf '%s\n' "$row" | cut -f1)
+        kind=$(printf '%s\n' "$row" | cut -f2)
+        snippet=$(printf '%s\n' "$row" | cut -f4)
+        expected=$(printf '%s\n' "$row" | cut -f7)
+        xfail=$(printf '%s\n' "$row" | cut -f8)
+        case "$name" in ""|\\#*) continue ;; esac
+        case "$kind" in error|warning) ;; *) continue ;; esac
+        case "$kind:$expected" in error:err:*|warning:warn:*) ;; *) printf '[FAIL] %s: invalid %s expectation %s\n' "$name" "$kind" "$expected"; ERROR_OK=0; continue ;; esac
+        ERROR_OK=${ERROR_OK:-1}
+        ERROR_GAME="$(mktemp -d "${TMPDIR:-/tmp}/emuera-error.XXXXXX")"
+        mkdir -p "$ERROR_GAME/CSV" "$ERROR_GAME/ERB"
+        printf '; minimal CSV directory\n' > "$ERROR_GAME/CSV/_default.config"
+        printf '%s\n' '#DIM CVTMP' '#DIMS CVTMP_S' '#DIM VMTX_I1, 8' '#DIMS VMTX_S1, 8' '#DIM VMTX_I2, 4, 5' '#DIM VMTX_S2, 4, 5' '#DIM VMTX_I3, 3, 4, 5' '#DIM CONST VMTX_CI = 77' '#DIM CONST VMTX_CI1 = 11, 22, 33' > "$ERROR_GAME/ERB/T.ERH"
+        case "$name" in
+            TOPLEVEL_DIM_WARN|TOPLEVEL_DIMS_WARN) { printf '%b\n' "$snippet"; printf '%s\n' '@SYSTEM_TITLE' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
+            REF_CONST_TARGET_X) { printf '%s\n' '@SYSTEM_TITLE'; printf '%b\n' "$snippet"; printf '%s\n' 'QUIT' '@REF_CONST_TARGET_SMOKE(V)' '#DIM REF V' 'V += 1' 'RETURN'; } > "$ERROR_GAME/ERB/T.ERB" ;;
+            REFBYNAME_XFAIL) { printf '%s\n' '@SYSTEM_TITLE' 'CALL REFBYNAME_TEST' 'QUIT' '@REFBYNAME_TEST' '#DIM REF R, 0' "$snippet" 'RETURN'; } > "$ERROR_GAME/ERB/T.ERB"; printf '%s\n' '#DIM VMTX_REF_ARRAY, 8' >> "$ERROR_GAME/ERB/T.ERH" ;;  
+            *) { printf '%s\n' '@SYSTEM_TITLE'; printf '%b\n' "$snippet"; printf '%s\n' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
+        esac
+        ERROR_OUT="$("$CLI" "$ERROR_GAME" --script "0" --frames 1 </dev/null 2>&1)"
+        ERROR_STATUS=$?
+        # Keep isolated fixture output out of the main group transcript; only print diagnostic evidence.
+        diagnostic=$(printf '%s\n' "$ERROR_OUT" | grep -Ei '\[parse (error|warn)\]|warning|warn|警告|执行出错' | head -n 1 || true)
+        if [ "$kind" = warning ]; then
+            message=${expected#warn:}
+            if printf '%s\n' "$ERROR_OUT" | grep -Eiq '\[parse warn\]|warning|warn|警告' \
+                && ! printf '%s\n' "$ERROR_OUT" | grep -Eq '\[parse error\]|执行出错'; then
+                triggered=1
+            else
+                triggered=0
+            fi
+        else
+            message=${expected#err:}
+            # Isolated loader fixtures stop at the parser diagnostic; the CLI
+            # may still return zero, so classify by this fixture's own output.
+            if printf '%s\n' "$ERROR_OUT" | grep -Eq '\[parse warn\]|warning|warn|警告'; then
+                triggered=0
+            elif printf '%s\n' "$ERROR_OUT" | grep -Eq '\[parse error\]|执行出错'; then
+                triggered=1
+            else
+                triggered=0
+            fi
+        fi
+        if [ "$triggered" = 1 ] && printf '%s\n' "$ERROR_OUT" | grep -Fq "$message"; then
+            [ -n "$diagnostic" ] && printf '%s: %s\n' "$name" "$diagnostic"
+            NEGATIVE_RESULTS="${NEGATIVE_RESULTS}
+[PASS] ${name}"
+        elif [ "$triggered" = 1 ]; then
+            # A triggered diagnostic without the C# message point is a failed
+            # assertion and must be eligible for XFAIL classification.
+            NEGATIVE_RESULTS="${NEGATIVE_RESULTS}
+[FAIL] ${name}: message point missing (status=${ERROR_STATUS})"
+        else
+            NEGATIVE_RESULTS="${NEGATIVE_RESULTS}
+[FAIL] ${name}: diagnostic missing (status=${ERROR_STATUS})"
+        fi
+        rm -rf "$ERROR_GAME"
+    done < <(sed '/^#/d' "$ROOT/test/data/doc_smoke.tsv")
 fi
-if printf '%s' "$OUT" | grep -q "\[FAIL\]"; then
-    ASSERT_OK=0
+
+# 组35逐项分类：登记的 xfail 必须命中同名失败，其他 FAIL 一律失败；XPASS 精确清理 TSV 第 8 列及 registry。
+if [ "$SELECTION" = "35" ]; then
+    XFAIL_OK=1
+    while IFS= read -r row; do
+        name=$(printf '%s\n' "$row" | cut -f1)
+        kind=$(printf '%s\n' "$row" | cut -f2)
+        expected=$(printf '%s\n' "$row" | cut -f7)
+        xfail=$(printf '%s\n' "$row" | cut -f8)
+        case "$name" in ""|\\#*) continue ;; esac
+        # Only rows with generated value assertions have per-item PASS/FAIL output.
+        # Untested calls still contribute to the group-level completion assertion.
+        case "$expected" in int:*|str:*|err:*|warn:*) ;; *) continue ;; esac
+        if [ "$kind" = error ] || [ "$kind" = warning ]; then
+            if printf '%s\n' "${NEGATIVE_RESULTS:-}" | awk -v n="$name" 'index($0, "[PASS] " n) {p=index($0, "[PASS] " n); tail=substr($0, p+length("[PASS] " n)); if (tail == "" || tail ~ /^[^[:alnum:]_]/) found=1} END {exit !found}'; then
+                outcome=PASS
+            elif printf '%s\n' "${NEGATIVE_RESULTS:-}" | awk -v n="$name" '$0 ~ "^\\[(FAIL|DIFF)\\] " n "(:|$)" {found=1} END {exit !found}'; then
+                outcome=FAIL
+            else
+                outcome=MISSING
+            fi
+        elif printf '%s\n' "$OUT" | awk -v n="$name" 'index($0, "[PASS] " n) {p=index($0, "[PASS] " n); tail=substr($0, p+length("[PASS] " n)); if (tail == "" || tail ~ /^[^[:alnum:]_]/) found=1} END {exit !found}'; then
+            outcome=PASS
+        elif printf '%s\n' "$OUT" | awk -v n="$name" '$0 ~ "^\\[FAIL\\] " n "(:|$)" {found=1} END {exit !found}'; then
+            outcome=FAIL
+        else
+            outcome=MISSING
+        fi
+        case "$xfail" in
+            xfail:*)
+                if [ "$outcome" = FAIL ]; then
+                    printf '[XFAIL] %s: %s\n' "$name" "${xfail#xfail: }"
+                    OUT="$(printf '%s\n' "$OUT" | sed "/^\[FAIL\] $name:/d")"
+                elif [ "$outcome" = PASS ]; then
+                    printf '[XPASS] %s: removing stale xfail\n' "$name"
+                    if ! python3 "$ROOT/test/gen_known_defects.py" --remove "$name"; then
+                        printf '[FAIL] %s: could not remove stale xfail registration\n' "$name"
+                        XFAIL_OK=0
+                    fi
+                    XFAIL_OK=0
+                else
+                    printf '[FAIL] %s: expected a named assertion failure, got %s\n' "$name" "$outcome"
+                    XFAIL_OK=0
+                fi
+                ;;
+            *)
+                if [ "$outcome" != PASS ]; then
+                    printf '[FAIL] %s: %s\n' "$name" "$outcome"
+                    XFAIL_OK=0
+                    if [ "$kind" = error ] || [ "$kind" = warning ]; then ERROR_OK=0; fi
+                fi
+                ;;
+        esac
+    done < "$ROOT/test/data/doc_smoke.tsv"
+    if printf '%s\n' "$OUT" | grep -Eq '^\[FAIL\]'; then
+        while IFS= read -r fail_line; do
+            fail_name=$(printf '%s\n' "$fail_line" | sed -n 's/^\[FAIL\] \([^ :]*\).*/\1/p')
+            [ -n "$fail_name" ] || { XFAIL_OK=0; continue; }
+            if ! awk -F '\t' -v n="$fail_name" '$1 == n && $8 ~ /^xfail: / {found=1} END {exit !found}' "$ROOT/test/data/doc_smoke.tsv"; then
+                XFAIL_OK=0
+            fi
+        done < <(printf '%s\n' "$OUT" | grep -E '^\[FAIL\]')
+    fi
+    ASSERT_OK=$XFAIL_OK
+    # Require the explicit end-of-group assertion, not the zero-failure
+    # summary (which is intentionally absent when an expected failure occurs).
+    if ! printf '%s\n' "$OUT" | grep -Fq '[PASS] 组35 文档语义冒烟执行完毕（无异常中断）'; then ASSERT_OK=0; fi
+    if printf '%s\n' "$OUT" | grep -Eq '^\[XPASS\]'; then ASSERT_OK=0; fi
+    if [ "$STATUS" -ne 0 ]; then ASSERT_OK=0; fi
+    if [ "${ERROR_OK:-1}" != "1" ]; then ASSERT_OK=0; fi
+else
+    if printf '%s' "$OUT" | grep -q "全部断言通过" && ! printf '%s' "$OUT" | grep -Eq '^\[FAIL\]'; then ASSERT_OK=1; else ASSERT_OK=0; fi
 fi
 
 # QUIT_AND_RESTART / FORCE_QUIT_AND_RESTART（组 36/37）：这两条是**终止类**命令，

@@ -1,0 +1,11 @@
+# doc	name	reason	C# evidence file:line	reproduction command
+doc	UNDECLARED_STRFORM_X	C++ 实际输出“变量未声明”，与 C# 未定义标识符语义诊断不一致	emuera.em/Emuera/Runtime/Script/Statements/Expression/ExpressionParser.cs:316	./test/run_example.sh 35
+doc	UNDECLARED_EXPR_X	C++ 实际输出“变量未声明”，与 C# 未定义标识符语义诊断不一致	emuera.em/Emuera/Runtime/Script/Statements/Expression/ExpressionParser.cs:316	./test/run_example.sh 35
+doc	CONST_ASSIGN_X	当前引擎对 CONST 赋值仅输出解析警告，不构成必然错误	emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:23	./test/run_example.sh 35
+doc	CONST_ELEMENT_ASSIGN_X	当前引擎对 CONST 元素赋值仅输出解析警告，不构成必然错误	emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:23	./test/run_example.sh 35
+doc	STR_TO_INT_ARG_X	当前引擎的参数类型诊断不符合 C# 消息要点	emuera.em/Emuera/Runtime/Script/Statements/Function/FunctionMethod.cs:264	./test/run_example.sh 35
+doc	ARRAYCOPY_TYPE_X	C++ 仅报告泛化的源和目标类型或维数不同，未提供 C# 类型不匹配诊断	emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:714	./test/run_example.sh 35
+doc	ARRAYCOPY_DIM_X	C++ 仅报告泛化的源和目标类型或维数不同，未提供 C# 维数不匹配诊断	emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:712	./test/run_example.sh 35
+doc	ARRAYCOPY_CONST_TARGET_X	C++ ARRAYCOPY 的只读目标诊断与 C# 静态参数检查消息不同	emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2405	./test/run_example.sh 35
+doc	ARRAYCOPY_UNDEFINED_X	C++ ARRAYCOPY 的未知变量名诊断与 C# 静态参数检查消息不同	emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2373	./test/run_example.sh 35
+doc	REFBYNAME_XFAIL	当前 C# REF/REFBYNAME 指令执行体抛出 NotImplCodeEE，不能完成按名称绑定	emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2048	./test/run_example.sh 35

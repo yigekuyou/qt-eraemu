@@ -191,21 +191,31 @@ VAR_DECLS = [
     "#DIMS VMTX_S2, 4, 5",      # 2 维字符串
     "#DIM VMTX_I3, 3, 4, 5",    # 3 维整数
     "#DIMS VMTX_S3, 3, 4, 5",   # 3 维字符串
-    "#DIM GLOBAL VMTX_GI",      # GLOBAL 整数（跨存档共享）
-    "#DIMS GLOBAL VMTX_GS",     # GLOBAL 字符串
+    "#DIM GLOBAL SAVEDATA VMTX_GI",      # GLOBAL 整数（跨存档共享）
+    "#DIMS GLOBAL SAVEDATA VMTX_GS",     # GLOBAL 字符串
     "#DIM CONST VMTX_CI = 77",              # 常量标量
     "#DIM CONST VMTX_CI1 = 11, 22, 33",     # 常量 1 维
     '#DIMS CONST VMTX_CS = "甲", "乙"',      # 常量字符串 1 维
-    "#DIM DYNAMIC VMTX_DYN, 16",            # DYNAMIC 整数（可 VARSET 伸缩）
-    "#DIMS DYNAMIC VMTX_DYNS, 16",          # DYNAMIC 字符串
+    "#DIM DYNAMIC VMTX_DYN, 16",            # DYNAMIC 整数数组
+    "#DIMS DYNAMIC VMTX_DYNS, 16",          # DYNAMIC 字符串数组
+    "#DIM VMTX_COPY, 8",
+    "#DIMS VMTX_ARRAY_NAME",
+    "#DIM VMTX_I1_COPY, 8",
+    "#DIM VMTX_I2_COPY, 4, 5",
     "#DIM VMTX_CHARCOUNT",
+    "#DIM VMTX_OLD_TARGET",
     "#DIM VMTX_CHARID",
+    "#DIMS i",
 ]
 
 # (name, 赋值/读取语句, 期望, 说明)
 VAR_CASES = [
     ("VAR_MATRIX_INT_SCALAR", ["VMTX_I = 4242", "CVTMP = VMTX_I"], "int:4242",
      "整数标量：赋值后读回"),
+    ("VAR_MATRIX_REF_SCALAR_WRITEBACK", ["VMTX_I = 10", "CALL VMTX_REF_SCALAR, VMTX_I", "CVTMP = VMTX_I"], "int:15",
+     "REF 整数标量形参写回调用者变量"),
+    ("VAR_MATRIX_REF_ARRAY_WRITEBACK", ["VMTX_I1:2 = 10", "CALL VMTX_REF_ARRAY, VMTX_I1", "CVTMP = VMTX_I1:2"], "int:15",
+     "REF 一维数组形参写回调用者元素"),
     ("VAR_MATRIX_INT_SCALAR_NEGATIVE", ["VMTX_I = -7", "CVTMP = VMTX_I"], "int:-7",
      "整数标量：负值不被当成无符号"),
     ("VAR_MATRIX_INT_SCALAR_ARITH", ["VMTX_I = 3", "VMTX_I += 4", "VMTX_I *= 2",
@@ -238,6 +248,12 @@ VAR_CASES = [
      "GLOBAL 整数：赋值后读回"),
     ("VAR_MATRIX_GLOBAL_STR", ['VMTX_GS \'= "全局"', "CVTMP_S = VMTX_GS"], "str:全局",
      "GLOBAL 字符串：赋值后读回"),
+    ("VAR_MATRIX_SAVEGLOBAL_ROUNDTRIP", [
+        "VMTX_GI = 731", "VMTX_I = 41", "SAVEGLOBAL", "VMTX_GI = 0", "VMTX_I = 99", "LOADGLOBAL",
+        "CVTMP = (VMTX_GI == 731 && VMTX_I == 99)"
+    ], "int:1", "SAVEGLOBAL/LOADGLOBAL 恢复 GLOBAL，不恢复普通广域变量"),
+    ("DYN_SCOPE", ["CVTMP = VMTX_DYNAMIC_SCOPE_SMOKE()", "CVTMP += VMTX_DYNAMIC_SCOPE_SMOKE()"], "int:2",
+     "C# DYNAMIC 局部变量每次调用初始化为 0；返回值为 1 的两次调用累加为 2"),
     ("VAR_MATRIX_CONST_SCALAR_READ", ["CVTMP = VMTX_CI"], "int:77",
      "常量标量：读回声明值"),
     ("VAR_MATRIX_CONST_1D_READ", ["CVTMP = VMTX_CI1:2"], "int:33",
@@ -258,10 +274,38 @@ VAR_CASES = [
      "str:动态", "DYNAMIC 字符串数组：赋值后读回"),
     ("VAR_MATRIX_DYNAMIC_VARSIZE", ['CVTMP = VARSIZE("VMTX_DYN")'], "int:16",
      "DYNAMIC 数组：VARSIZE 反映声明尺寸"),
-    ("VAR_MATRIX_VARSIZE_EXPR_NAME", ['CVTMP = VARSIZE(VMTX_I1)'], "int:8",
+    ("VAR_MATRIX_DYNAMIC_SCOPE_RESET", [
+        "CVTMP = VMTX_DYNAMIC_SCOPE_SMOKE()", "CVTMP += VMTX_DYNAMIC_SCOPE_SMOKE()",
+        'CVTMP += (VARSIZE("VMTX_DYN") == 16)'
+    ], "int:3", "C# VariableToken ScopeIn/ScopeOut：DYNAMIC 函数局部数组每次进入重新初始化；声明尺寸固定，沒有 VARRESET/运行期缩放指令"),
+    ("VAR_MATRIX_DYNAMIC_VARSET_RANGE", [ 
+        "VMTX_DYN:5 = 4242", "VARSET VMTX_DYN, 7, 0, 4", 'CVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 4242 && VMTX_DYN:2 == 7)'
+    ], "int:1", "C# VARSET 只填充指定半开区间，不改变 DYNAMIC 数组长度，区间外旧值保留"),
+    ("VAR_MATRIX_DYNAMIC_VARSET_ALL", [
+        "VMTX_DYN:5 = 4242", "VARSET VMTX_DYN, 0", 'CVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 0)'
+    ], "int:1", "C# VARSET 全范围置零，不会调整 DYNAMIC 数组尺寸；VARRESET 未在 C# FunctionIdentifier 注册，DYNAMIC 声明尺寸固定，不能运行期缩容或扩容"),
+    ("VAR_MATRIX_DYNAMIC_FIXED_SIZE_READ", [
+        "VMTX_DYN:5 = 4242", "VARSET VMTX_DYN, 7, 0, 4",
+        'CVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 4242 && VMTX_DYN:2 == 7)'
+    ], "int:1", "C# UserDefinedVariableToken 尺寸来自声明 Lengths；VARSET 改值但不改尺寸，旧元素保留可读；没有 VARRESET 指令或运行期缩容操作"),
+    ("VAR_MATRIX_VARSIZE_EXPR_NAME",  ['CVTMP = VARSIZE(VMTX_I1)'], "int:8",
      "VARSIZE 以变量表达式作为名字实参"),
+    ("VAR_MATRIX_FORMATTED_NAME", ['i = 2', 'VMTX_I2:2:4 = 919', 'CVTMP = VARSIZE(@"VMTX_I%i%") + (VMTX_I2:2:4 == 919)'], "int:5",
+     "C# FormatPercent 用变量值替换 %i%，VARSIZE 查询 VMTX_I2 首维为 4，再加元素比较值 1"),
     ("VAR_MATRIX_VARSIZE_STRING_NAME", ['CVTMP = VARSIZE("VMTX_I1")'], "int:8",
      "VARSIZE 以字符串字面量作为名字实参"),
+    ("VAR_MATRIX_ARRAYCOPY_VAR_NAME", [
+        'VMTX_I1:3 = 731', 'VMTX_ARRAY_NAME \'= "VMTX_I1"',
+        'ARRAYCOPY VMTX_ARRAY_NAME, "VMTX_I1_COPY"', 'CVTMP = VMTX_I1_COPY:3'
+    ], "int:731", "C# ARRAYCOPY 接受字符串变量名表达式；变量实参动态解析源和目标数组名"),
+    ("VAR_MATRIX_ARRAYCOPY_EXPR_NAME", [
+        'VMTX_I1:3 = 732', 'ARRAYCOPY "VMTX_" + "I1", "VMTX_" + "I1_COPY"',
+        'CVTMP = VMTX_I1_COPY:3'
+    ], "int:732", "C# ARRAYCOPY 对字符串表达式求值并按结果查找源与目标数组名"),
+    ("VAR_MATRIX_ARRAYCOPY_FORMAT_NAME", [
+        'i = 2', 'VMTX_I2:2:4 = 733', 'ARRAYCOPY @"VMTX_I%i%", @"VMTX_I%i%_COPY"',
+        'CVTMP = VMTX_I2_COPY:2:4'
+    ], "int:733", "C# ARRAYCOPY 对格式化字符串执行 %i% 替换后查找源与目标数组名"),
     ("VAR_MATRIX_UNDERSCORE_DIGITS", ['VMTX_I2:2:4 = 918', 'CVTMP = VMTX_I2:2:4'], "int:918",
      "标识符下划线与数字组合及二维边界内访问"),
     ("VAR_MATRIX_VARSET_RANGE", ['VMTX_I1:2 = 91', 'VARSET VMTX_I1, 0, 0, 8', 'CVTMP = VMTX_I1:2'], "int:0",
@@ -271,11 +315,11 @@ VAR_CASES = [
         "ADDCHARA 0",
         "VMTX_CHARID = CHARANUM - 1",
         "TARGET = VMTX_CHARID",
-        "BASE:0 = 101", "MAXBASE:0 = 102", "ABL:0 = 103", "TALENT:0 = 104",
-        "EXP:0 = 105", "MARK:0 = 106", "PALAM:0 = 107", "CFLAG:0:1 = 108",
-        'CSTR:0:1 \'= "角色字符串"', 'NAME:0 \'= "角色名"', 'CALLNAME:0 \'= "呼び名"',
-        "CDFLAG:0:1 = 109",
-        "CVTMP = (BASE:0 == 101 && MAXBASE:0 == 102 && ABL:0 == 103 && TALENT:0 == 104 && EXP:0 == 105 && MARK:0 == 106 && PALAM:0 == 107 && CFLAG:0:1 == 108 && CDFLAG:0:1 == 109 && CSTR:0:1 == \"角色字符串\" && NAME:0 == \"角色名\" && CALLNAME:0 == \"呼び名\")",
+        "BASE = 101", "MAXBASE = 102", "ABL = 103", "TALENT = 104",
+        "EXP = 105", "MARK = 106", "PALAM = 107", "CFLAG:1 = 108",
+        'CSTR:1 \'= "角色字符串"', 'NAME \'= "角色名"', 'CALLNAME \'= "呼び名"',
+        "CDFLAG:VMTX_CHARID:0:0 = 109",
+        "CVTMP = (BASE == 101 && MAXBASE == 102 && ABL == 103 && TALENT == 104 && EXP == 105 && MARK == 106 && PALAM == 107 && CFLAG:1 == 108 && CDFLAG:VMTX_CHARID:0:0 == 109 && CSTR:1 == \"角色字符串\" && NAME == \"角色名\" && CALLNAME == \"呼び名\")",
         "DELCHARA VMTX_CHARID",
         "CVTMP += (CHARANUM == VMTX_CHARCOUNT)"
     ], "int:2", "角色变量全族与 CDFLAG 第二维；临时 ADDCHARA/DELCHARA 前后 CHARANUM 恢复；单下标使用 TARGET"),
@@ -284,6 +328,21 @@ VAR_CASES = [
 # 变量矩阵用到的辅助函数（形参/REF 只能写在函数体内，故单独成函数）
 VAR_HELPERS = [
     "",
+    "@VMTX_DYNAMIC_SCOPE_SMOKE",
+    "#FUNCTION",
+    "#DIM DYNAMIC VMTX_LOCAL",
+    "VMTX_LOCAL += 1",
+    "RETURNF VMTX_LOCAL",
+    "",
+    "@VMTX_REF_SCALAR(V)",
+    "#DIM REF V",
+    "V += 5",
+    "RETURN",
+    "",
+    "@VMTX_REF_ARRAY(V)",
+    "#DIM REF V, 0",
+    "V:2 += 5",
+    "RETURN",
 ]
 
 
@@ -385,6 +444,8 @@ def main() -> int:
         "    RETURNF SMOKE_REST",
         "RETURNF SUBSTRINGU(SMOKE_REST, 0, SMOKE_NEXT)",
         "",
+        *VAR_HELPERS[1:],
+        "",
         "@TEST_DOC_SMOKE",
         "#DIM NONG",
         "#DIM CVTMP",
@@ -452,7 +513,7 @@ def main() -> int:
         body += [f";   {n}: {i}" for n, i in fed]
     body += [
         "",
-        'CALL ASSERT_TRUE, 1, @"组35 文档语义冒烟执行完毕（无异常中断）"',
+        'CALL ASSERT_EQ, 1, 1, @"组35 文档语义冒烟执行完毕（无异常中断）"',
         "NONG += RESULT",
         "RETURN NONG",
     ] + [""]

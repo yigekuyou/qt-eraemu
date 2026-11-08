@@ -1,4 +1,20 @@
-# name	kind	mode	snippet	note	input	expected
+# name	kind	mode	snippet	note	input	expected	xfail
+UNDECLARED_STRFORM_X	error	call	PRINTFORMW [%NO_SUCH_SMOKE%]	ExpressionParser/IdentifierDictionary：strform 未定義の識別子		err:未定義	xfail: C++ 实际输出“变量未声明”，与 C# 未定义标识符语义诊断不一致
+UNDECLARED_EXPR_X	error	call	CVTMP = NO_SUCH_SMOKE + 1	ExpressionParser/IdentifierDictionary：表达式未定義の識別子		err:未定義	xfail: C++ 实际输出“变量未声明”，与 C# 未定义标识符语义诊断不一致
+TOPLEVEL_DIM_WARN	warning	call	#DIM TOP_SMOKE_DIM	ErbLoader：顶层 #DIM 警告并忽略		warn:声明被忽略
+TOPLEVEL_DIMS_WARN	warning	call	#DIMS TOP_SMOKE_DIMS	ErbLoader：顶层 #DIMS 警告并忽略		warn:忽略
+CONST_ASSIGN_X	error	call	VMTX_CI = 1	VariableData/VariableEvaluator：CONST 只读赋值；当前解析器仅警告而未触发必然错误，负向契约不满足		err:不能赋值const变量	xfail: 当前引擎对 CONST 赋值仅输出解析警告，不构成必然错误
+CONST_ELEMENT_ASSIGN_X	error	call	VMTX_CI1:0 = 1	VariableData/VariableEvaluator：CONST 元素只读赋值；当前解析器仅警告而未触发必然错误，负向契约不满足		err:不能赋值const变量	xfail: 当前引擎对 CONST 元素赋值仅输出解析警告，不构成必然错误
+ARRAY_INDEX_OOB_X	error	call	CVTMP = VMTX_I1:99	VariableEvaluator：数组下标越界		err:常量下标越界
+ARRAY_3D_INDEX_OOB_X	error	call	CVTMP = VMTX_I3:0:0:99	VariableEvaluator：三维数组第三维越界		err:常量下标越界
+ARRAY_3D_DIM2_OOB_X	error	call	CVTMP = VMTX_I3:0:4:0	VariableEvaluator：三维数组第二维越界（维度长度为 4）		err:常量下标越界
+STR_TO_INT_ARG_X	error	call	CVTMP = ABS("x")	FunctionMethod.CheckArgumentType：Str 实参传给 Int 形参		err:整型表达式	xfail: 当前引擎的参数类型诊断不符合 C# 消息要点
+REF_CONST_TARGET_X	error	call	CALL REF_CONST_TARGET_SMOKE, VMTX_CI	emuera.em/Emuera/Runtime/Script/Statements/Function/FunctionMethod.cs:201：REF 形参检查拒绝 CONST 实参		err:REF 实参需要	
+REFBYNAME_XFAIL	error	call	REF R, "VMTX_REF_ARRAY"	emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2048：REFBYNAME 执行体抛 NotImplCodeEE		err:执行出错	xfail: 当前 C# REF/REFBYNAME 指令执行体抛出 NotImplCodeEE，不能完成按名称绑定
+ARRAYCOPY_TYPE_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_S1"	ArgumentBuilder/ARRAYCOPY：异类型数组名参数应触发 C# 类型不匹配检查		err:类型不一致	xfail: C++ 仅报告泛化的源和目标类型或维数不同，未提供 C# 类型不匹配诊断
+ARRAYCOPY_DIM_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_I2"	ArgumentBuilder/ARRAYCOPY：一维与二维数组名参数应触发 C# 维数不匹配检查		err:维度不一致	xfail: C++ 仅报告泛化的源和目标类型或维数不同，未提供 C# 维数不匹配诊断
+ARRAYCOPY_CONST_TARGET_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_CI1"	Statements/ArgumentBuilder.cs:2405 静态参数只读检查（emuera-zhs.xml:513）		err:是一个只读变量	xfail: C++ ARRAYCOPY 的只读目标诊断与 C# 静态参数检查消息不同
+ARRAYCOPY_UNDEFINED_X	error	call	ARRAYCOPY "NO_ARRAY_SMOKE", "VMTX_I1"	Statements/ArgumentBuilder.cs:2373 静态名字查找（emuera-zhs.xml:510）		err:指定的变量名不存在	xfail: C++ ARRAYCOPY 的未知变量名诊断与 C# 静态参数检查消息不同
 ABS	func	call	CVTMP = ABS(-5)			int:5
 ALLSAMES	func	call	CVTMP = ALLSAMES(1, 1, 1)	functions/ALLSAMES.md#语义		int:1
 ARRAYMSORT	func	call	FLAG:0 = 30\nFLAG:1 = 10\nFLAG:2 = 20\nSTR:0 '= "张三"\nSTR:1 '= "李四"\nSTR:2 '= "王五"\nCVTMP = ARRAYMSORT(FLAG, STR)			
@@ -656,3 +672,15 @@ VAR_MATRIX_CASE_INSENSITIVE	var	call	vmtx_i = 4242\nCVTMP = VMTX_I	自动生成�
 VAR_MATRIX_DYNAMIC_INT	var	call	VMTX_DYN:5 = 4242\nCVTMP = VMTX_DYN:5	自动生成：DYNAMIC 整数数组：赋值后读回		int:4242
 VAR_MATRIX_DYNAMIC_STR	var	call	VMTX_DYNS:5 '= "动态"\nCVTMP_S '= VMTX_DYNS:5	自动生成：DYNAMIC 字符串数组：赋值后读回		str:动态
 VAR_MATRIX_DYNAMIC_VARSIZE	var	call	CVTMP = VARSIZE("VMTX_DYN")	自动生成：DYNAMIC 数组：VARSIZE 反映声明尺寸		int:16
+VAR_MATRIX_DYNAMIC_VARSET_RANGE	var	call	VMTX_DYN:5 = 4242\nVARSET VMTX_DYN, 7, 0, 4\nCVTMP = (VMTX_DYN:5 == 4242 && VMTX_DYN:2 == 7)	自动生成：C# VARSET 半开区间写入且区间外旧值保留		int:1
+VAR_MATRIX_DYNAMIC_VARSET_ALL	var	call	VMTX_DYN:5 = 4242\nVARSET VMTX_DYN, 0\nCVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 0)	自动生成：C# VARSET 全数组填充值且不改变数组尺寸；VARRESET 未在 C# FunctionIdentifier 注册，DYNAMIC 声明尺寸固定，不能运行期缩容或扩容		int:1
+VAR_MATRIX_DYNAMIC_FIXED_SIZE_READ	var	call	VMTX_DYN:5 = 4242\nVARSET VMTX_DYN, 7, 0, 4\nCVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 4242 && VMTX_DYN:2 == 7)	自动生成：C# UserDefinedVariableToken 尺寸来自声明 Lengths；VARSET 改值但不改尺寸，旧元素保留可读；没有 VARRESET 指令或运行期缩容操作		int:1
+VAR_MATRIX_ARRAYCOPY_VAR_NAME	var	call	VMTX_I1:3 = 731\nVMTX_ARRAY_NAME '= "VMTX_I1"\nARRAYCOPY VMTX_ARRAY_NAME, "VMTX_I1_COPY"\nCVTMP = VMTX_I1_COPY:3	自动生成：C# ARRAYCOPY 字符串变量作为数组名表达式		int:731
+VAR_MATRIX_ARRAYCOPY_EXPR_NAME	var	call	VMTX_I1:3 = 732\nARRAYCOPY "VMTX_" + "I1", "VMTX_" + "I1_COPY"\nCVTMP = VMTX_I1_COPY:3	自动生成：C# ARRAYCOPY 字符串表达式结果作为数组名		int:732
+VAR_MATRIX_ARRAYCOPY_FORMAT_NAME	var	call	i = 2\nVMTX_I2:2:4 = 733\nARRAYCOPY @"VMTX_I%i%", @"VMTX_I%i%_COPY"\nCVTMP = VMTX_I2_COPY:2:4	自动生成：C# ARRAYCOPY 格式化名字经过 %i% 替换		int:733
+DYN_SCOPE	var	call	CVTMP = VMTX_DYNAMIC_SCOPE_SMOKE()\nCVTMP += VMTX_DYNAMIC_SCOPE_SMOKE()	自动生成：C# DYNAMIC 局部变量每次函数调用均重新初始化为 0		int:2
+VAR_MATRIX_REF_SCALAR_WRITEBACK	var	call	VMTX_I = 10\nCALL VMTX_REF_SCALAR, VMTX_I\nCVTMP = VMTX_I	自动生成：REF 整数标量形参写回调用者变量		int:15
+VAR_MATRIX_REF_ARRAY_WRITEBACK	var	call	VMTX_I1:2 = 10\nCALL VMTX_REF_ARRAY, VMTX_I1\nCVTMP = VMTX_I1:2	自动生成：REF 一维数组形参写回调用者元素		int:15
+VAR_MATRIX_SAVEGLOBAL_ROUNDTRIP	var	call	VMTX_GI = 731\nVMTX_I = 41\nSAVEGLOBAL\nVMTX_GI = 0\nVMTX_I = 99\nLOADGLOBAL\nCVTMP = (VMTX_GI == 731 && VMTX_I == 99)	自动生成：SAVEGLOBAL/LOADGLOBAL 恢复 GLOBAL，不恢复普通广域变量		int:1
+VAR_MATRIX_FORMATTED_NAME	var	call	i = 2\nVMTX_I2:2:4 = 919\nCVTMP = VARSIZE(@"VMTX_I%i%") + (VMTX_I2:2:4 == 919)	C# FormatPercent 用变量值替换 %i%，VARSIZE 查询 VMTX_I2 首维为 4，再加元素比较值 1		int:5
+VAR_MATRIX_CHARACTER_FAMILY	var	call	VMTX_CHARCOUNT = CHARANUM\nVMTX_OLD_TARGET = TARGET\nADDCHARA 0\nVMTX_CHARID = CHARANUM - 1\nTARGET = VMTX_CHARID\nBASE = 101\nMAXBASE = 102\nABL = 103\nTALENT = 104\nEXP = 105\nMARK = 106\nPALAM = 107\nCFLAG:1 = 108\nCSTR:1 '= "角色字符串"\nNAME '= "角色名"\nCALLNAME '= "呼び名"\nCDFLAG:VMTX_CHARID:0:0 = 109\nCVTMP = (BASE == 101 && MAXBASE == 102 && ABL == 103 && TALENT == 104 && EXP == 105 && MARK == 106 && PALAM == 107 && CFLAG:1 == 108 && CDFLAG:VMTX_CHARID:0:0 == 109 && CSTR:1 == "角色字符串" && NAME == "角色名" && CALLNAME == "呼び名")\nDELCHARA VMTX_CHARID\nTARGET = VMTX_OLD_TARGET\nCVTMP += (CHARANUM == VMTX_CHARCOUNT)	自动生成：角色变量族与显式 TARGET 的 CDFLAG 二维索引；增删角色前后 CHARANUM 必须一致		int:2

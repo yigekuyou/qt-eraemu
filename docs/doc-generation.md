@@ -14,7 +14,9 @@
 
 `test/test_flow_guards.py` 是守卫扫描器的回归测试：无花括号 if/else、分支内循环、单行 lambda、`||` 与 `&&` 组合、switch case、嵌套 else 各有断言，改动扫描器后先跑它。
 
-`gen_doc_smoke.py` 以 `doc_smoke.tsv` 为唯一执行清单，生成 `test/example/ERB/35_DOC_SMOKE.ERB` 与 `.ERH`。每条文档示例使用 `DOC_EXAMPLE` marker，原有条目使用 `DOC_SMOKE` marker；`check_doc_smoke.py` 对两者使用同一套模式、变量、断言和失败计数校验。
+`gen_doc_smoke.py` 以 `doc_smoke.tsv` 为唯一执行清单，生成 `test/example/ERB/35_DOC_SMOKE.ERB` 与 `.ERH`。每条文档示例使用 `DOC_EXAMPLE` marker，原有条目使用 `DOC_SMOKE` marker；`check_doc_smoke.py` 对两者使用同一套模式、变量、断言和失败计数校验。清单第 8 列 `xfail` 为空表示正常断言，`xfail: <原因>` 表示预期失败；每项必须与 `test/data/known-defects.tsv` 中的 `(doc, name)` 和原因双向一致，由 `python3 test/gen_known_defects.py --check` 校验，证据列使用仓库相对的 C# `file:line`，并附复现命令。组35 的 `error` 条目使用 `err:<消息要点>` 期望，`warning` 条目使用 `warn:<消息要点>`；runner 为每条创建临时游戏目录，将语句置入 ERB 后加载。错误必须观察到 parse error/执行出错及消息要点，警告必须观察到 warning/警告及消息要点且不得出现错误，因此顶层 `#DIM/#DIMS` 的“警告并忽略”不会冒充错误通过。`xfail: <原因>` 表示该错误行为当前预期失败，XFAIL 允许、XPASS 会自动清理清单登记并使门禁失败。只有带 xfail 的缺陷登记才进入 `known-defects.tsv`；其证据必须指向 C# 参考实现的仓库相对 `file:line`，复现命令为 `./test/run_example.sh 35`。当前有 10 条 XFAIL（未声明标识符 2 条、CONST 赋值 2 条、参数类型诊断 1 条、ARRAYCOPY 4 条、REFBYNAME 不可用 1 条）；缺陷登记与 xfail 数由 `python3 test/gen_known_defects.py --check` 汇报，已知缺陷清单位于 `test/data/known-defects.tsv`。没有逐项期望值的正向调用不要求输出单项 PASS。
+
+负向 `error`/`warning` 条目独立统计，不计入正向覆盖率分子；它们必须通过隔离加载夹具观察到实际诊断类别及 C# 消息要点。三维下标负向用例分别覆盖第三维与第二维边界。DYNAMIC 正向用例覆盖声明长度由 C# `UserDefinedVariableData.Lengths` 固定、`VARSET` 修改值但不改变长度且区间外旧值保留；C# 未注册 `VARRESET` 指令，因此不存在该指令或运行期缩容/扩容可执行语义，不能以局部作用域用例替代。REF 传递 CONST 的负向项依据 `FunctionMethod.CheckArgumentType` 的只读实参检查。`ARRAYCOPY` 的字面量名字参数在 C# `Statements/ArgumentBuilder.cs` 静态检查并报告为加载诊断，不能用 `Process.ScriptProc.cs` 的动态变量名路径冒充证据。ARRAYCOPY 只读目标与未定义数组也使用 `kind=error`，即使当前 C++ 表现为解析警告，仍需命中 `xfail`；不得以 warning 通过冒充必然错误。
 
 ## 真实覆盖口径
 

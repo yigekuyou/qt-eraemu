@@ -175,8 +175,8 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     // 「Red/Blue 在本函数中未定义」的假阳性。运行期本就只读 args[0].raw。
     {"SETCOLORBYNAME", ArgKind::Raw,         1,  1},
     {"GETINT",       ArgKind::GetInt,        1,  1},
-    {"REF",          ArgKind::VarStr,        1,  1},
-    {"REFBYNAME",    ArgKind::VarStr,        1,  1},
+    {"REF",          ArgKind::VarStr,        2,  2},
+    {"REFBYNAME",    ArgKind::VarStr,        2,  2},
     {"HTML_TAGSPLIT", ArgKind::HtmlSplit,    1,  3},
     {"CALLF",        ArgKind::CallF,         1,  -1},
     {"CALLFORMF",    ArgKind::CallF,         1,  -1},

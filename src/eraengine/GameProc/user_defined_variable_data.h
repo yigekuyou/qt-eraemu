@@ -27,6 +27,7 @@ struct UserDefinedVariableData {
 		QString name;
 		bool typeIsStr = false;
 		bool reference = false;
+		bool referenceByName = false;
 		int dimension = 1;
 		QList<int> lengths;
 		QList<QString> lengthExprs;   // 维数的原始表达式（用于常数求值）

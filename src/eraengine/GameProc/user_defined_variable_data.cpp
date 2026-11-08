@@ -84,8 +84,9 @@ UserDefinedVariableData UserDefinedVariableData::create(QString streamContent, b
 				if (keyword == "CONST") {
 						if (data.reference || !data.isStatic) throw std::runtime_error("CONST与REF/DYNAMIC冲突");
 						data.isConst = true;
-				} else if (keyword == "REF") {
+				} else if (keyword == "REF" || keyword == "REFBYNAME") {
 						data.reference = true;
+						data.referenceByName = keyword == "REFBYNAME";
 						data.isStatic = false;
 				} else if (keyword == "DYNAMIC") {
 						if (!isPrivate) throw std::runtime_error("全局变量不能指定 DYNAMIC");

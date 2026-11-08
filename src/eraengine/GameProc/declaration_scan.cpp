@@ -336,6 +336,7 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
         decl.isConst = d.isConst;
         decl.isDynamic = d.isDynamic && decl.scope == VarScope::Local && !d.isConst;
         decl.isReference = d.reference;
+        decl.isReferenceByName = d.referenceByName;
         decl.isCharaData = d.charaData;
         // 随 SAVEGLOBAL/LOADGLOBAL 持久化到 save_global.dat 的用户变量：
         // `#DIM SAVEDATA GLOBAL X`（C# IsGlobal && IsSavedata）与 `#DIM GLOBAL X`
@@ -392,6 +393,7 @@ QString declarationName(const QString& rawLine) {
             || token.compare(QLatin1String("GLOBAL"), Qt::CaseInsensitive) == 0
             || token.compare(QLatin1String("SAVEDATA"), Qt::CaseInsensitive) == 0
             || token.compare(QLatin1String("REF"), Qt::CaseInsensitive) == 0
+            || token.compare(QLatin1String("REFBYNAME"), Qt::CaseInsensitive) == 0
             || token.compare(QLatin1String("CHARADATA"), Qt::CaseInsensitive) == 0;
     };
     while (true) {

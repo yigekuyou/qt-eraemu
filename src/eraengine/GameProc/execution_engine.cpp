@@ -599,6 +599,41 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
 
     // 只处理「非控制流」指令：控制流（IF/SIF/REPEAT/LOOP/WHILE/WEND/FOR/NEXT/
     // GOTO/CALL/RETURN/BEGIN/INPUT/…）已由 ScriptRunner 依据拍平 AST + 标记区执行。
+    if (name == QLatin1String("REF") || name == QLatin1String("REFBYNAME")) {
+        QList<const Operand*> operands;
+        for (const Operand& operand : args) {
+            if (!operand.isString && operand.raw == QLatin1String(",")) continue;
+            operands.append(&operand);
+        }
+        if (operands.size() != 2 || !operands.at(0)->ast || !operands.at(1)->ast
+            || operands.at(0)->ast->kind() != NodeKind::Variable) {
+            emit errorOccurred(QStringLiteral("%1 需要引用变量和变量名字符串").arg(name));
+            return true;
+        }
+        const auto& refNode = static_cast<const VariableNode&>(*operands.at(0)->ast);
+        const VariableDecl* refDecl = m_parseTable
+            ? m_parseTable->variableTable().find(refNode.name(), line.scopeKey) : nullptr;
+        if (!refDecl || (!refDecl->isReference && !refDecl->isReferenceByName)) {
+            emit errorOccurred(QStringLiteral("%1 第一个参数不是引用型变量").arg(name));
+            return true;
+        }
+        QString targetName;
+        if (!getEvaluator().evaluateStr(*operands.at(1)->ast, m_storage, targetName, m_activeScope)) {
+            m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, 0);
+            return true;
+        }
+        const VariableDecl* targetDecl = m_parseTable
+            ? m_parseTable->variableTable().find(targetName, line.scopeKey) : nullptr;
+        if (!targetDecl || targetDecl->isConst || targetDecl->isCharaData
+            || targetDecl->type != refDecl->type || targetDecl->dimension != refDecl->dimension) {
+            if (m_storage) m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, 0);
+            return true;
+        }
+        m_storage->setReference(refNode.name(),
+                                m_storage->resolvedStorageName(targetName, m_activeScope));
+        m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, 1);
+        return true;
+    }
     if (name == "RESETDATA") {
         return handleResetData();
     }

@@ -65,6 +65,7 @@ struct UserParamDecl {
     // 无法定类型，强行按 Int 校验会把真实游戏误报成错误。
     bool            typeKnown = false;
     bool            isReference = false;           // 引用型形参（#DIM REF）
+    bool            isReferenceByName = false;     // 引用型形参（#DIM REFBYNAME）
     bool            hasDefault = false;
     qint64          defaultInt = 0;
     QString         defaultStr;

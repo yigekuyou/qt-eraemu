@@ -1608,8 +1608,12 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
         }
         const auto& src = arrays[0];
         const auto& dest = arrays[1];
-        if (src.type != dest.type || src.shape.size() != dest.shape.size())
-            return failCopy(QStringLiteral("源和目标的类型或维数不同"));
+        if (src.type != dest.type)
+            return failCopy(QStringLiteral("源数组 %1 和目标数组 %2 的类型不一致")
+                                .arg(src.name, dest.name));
+        if (src.shape.size() != dest.shape.size())
+            return failCopy(QStringLiteral("源数组 %1 和目标数组 %2 的维度不一致")
+                                .arg(src.name, dest.name));
         const int rank = src.shape.size();
         QList<int> extent;
         for (int axis = 0; axis < rank; ++axis) extent.append(qMin(src.shape[axis], dest.shape[axis]));
@@ -2439,12 +2443,19 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
             continue;
         }
         if (param && param->isReference) {
-            if (!source.ast || source.ast->kind() != NodeKind::Variable)
-                throw std::runtime_error("Reference argument has no VariableNode");
-            const QString actualName = static_cast<const VariableNode&>(*source.ast).name();
-            if (!actualName.isEmpty()) {
+            QString actualName;
+            if (param->isReferenceByName) {
+                if (!source.ast
+                    || !getEvaluator().evaluateStr(*source.ast, m_storage, actualName, m_currentScopeId))
+                    throw std::runtime_error("REFBYNAME argument is not a string expression");
+            } else {
+                if (!source.ast || source.ast->kind() != NodeKind::Variable)
+                    throw std::runtime_error("Reference argument has no VariableNode");
+                actualName = static_cast<const VariableNode&>(*source.ast).name();
+            }
+            if (!actualName.trimmed().isEmpty()) {
                 references.insert(param->name.toUpper(),
-                                  m_storage->resolvedStorageName(actualName, m_currentScopeId));
+                                  m_storage->resolvedStorageName(actualName.trimmed(), m_currentScopeId));
             }
             evaluated.append(source);
             evaluatedValues.append(QVariant());
@@ -2933,6 +2944,15 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
     for (int i = 0; i < args.size() && i < info->params.size(); ++i) {
         const UserParamDecl& p = info->params.at(i);
         if (!p.isReference || p.target != UserParamTarget::LocalVar || !argNodes.value(i)) continue;
+        if (p.isReferenceByName) {
+            QString targetName;
+            if (getEvaluator().evaluateStr(*argNodes.at(i), m_storage, targetName, m_currentScopeId)
+                && !targetName.trimmed().isEmpty()) {
+                refTargets.insert(p.varName.toUpper(),
+                                  m_storage->resolvedStorageName(targetName.trimmed(), m_currentScopeId));
+            }
+            continue;
+        }
         const auto* v = dynamic_cast<const VariableNode*>(argNodes.at(i));
         if (v && v->indices().isEmpty())
             refTargets.insert(p.varName.toUpper(),
@@ -3007,14 +3027,18 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
         // 为 REF) 全靠这个把分配到的 G 编号写回调用者。
         if (param && param->isReference && param->target == UserParamTarget::LocalVar
             && !refTargets.contains(param->varName.toUpper()) && argNodes.value(i)) {
-            const auto* argVarNode = dynamic_cast<const VariableNode*>(argNodes.at(i));
-            if (argVarNode && argVarNode->indices().isEmpty()) {
-                const QString actualName = argVarNode->name();
-                if (!actualName.isEmpty()) {
-                    m_storage->setReference(param->varName,
-                                            m_storage->resolvedStorageName(actualName, m_currentScopeId));
-                    continue;
-                }
+            QString actualName;
+            if (param->isReferenceByName) {
+                actualName = isStr ? v.toString() : QString();
+            } else {
+                const auto* argVarNode = dynamic_cast<const VariableNode*>(argNodes.at(i));
+                if (argVarNode && argVarNode->indices().isEmpty())
+                    actualName = argVarNode->name();
+            }
+            if (!actualName.trimmed().isEmpty()) {
+                m_storage->setReference(param->varName,
+                                        m_storage->resolvedStorageName(actualName.trimmed(), m_currentScopeId));
+                continue;
             }
         }
         switch (param ? param->target : UserParamTarget::Unknown) {

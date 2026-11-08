@@ -66,6 +66,7 @@ struct VariableDecl {
     // 调用结束时的列号/行号带进下一次，缩略图整体错位（0,80,160 → 640,720,0…）。
     bool        isDynamic = false;
     bool        isReference = false;         // #DIM(S) REF：调用方数组的别名
+    bool        isReferenceByName = false;   // #DIM(S) REFBYNAME：按名字绑定
     bool        isCharaData = false;         // #DIM(S) CHARADATA：每角色一份
     bool        isSavedata = false;
     bool        isGlobal = false;

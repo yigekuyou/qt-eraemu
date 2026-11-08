@@ -482,7 +482,8 @@ void resolveUserFunctionTypes(LoadContext& ctx) {
                 if (isKnown(t)) {
                     p.type = t;
                     p.typeKnown = true;   // 私有变量由 #DIM/#DIMS 定类型
-                    p.isReference = variable && variable->isReference;
+                    p.isReference = variable && (variable->isReference || variable->isReferenceByName);
+                    p.isReferenceByName = variable && variable->isReferenceByName;
                 } else {
                     p.type = OperandType::Int;   // 绑定按整数槽处理，但不参与类型校验
                     p.typeKnown = false;
@@ -772,8 +773,18 @@ void resolveFunctionNodes(LoadContext& ctx) {
                 // REF 形参的声明同样按段身份查（decl.name 是函数名，不是作用域键）。
                 const auto* formal = ctx.variables.find(
                     param.varName, eravar::segmentKeyText(decl->script, decl->labelLine));
-                const auto* actual = i < fn.arguments().size() && fn.arguments()[i]
-                    ? dynamic_cast<const VariableNode*>(fn.arguments()[i].data()) : nullptr;
+                const auto actualAst = i < fn.arguments().size() ? fn.arguments()[i] : nullptr;
+                // REFBYNAME receives a string naming the target variable; only
+                // ordinary REF uses the lvalue array compatibility check.
+                if (param.isReferenceByName) {
+                    if (fn.isArgOmitted(i) || !actualAst || actualAst->valueType() != OperandType::Str)
+                        fn.setArityError(QCoreApplication::translate("ParseDiagnostics",
+                            "函数 %1 第 %2 个 REFBYNAME 实参需要变量名字符串")
+                            .arg(decl->name).arg(i + 1));
+                    continue;
+                }
+                const auto* actual = actualAst
+                    ? dynamic_cast<const VariableNode*>(actualAst.data()) : nullptr;
                 // C# CalledFunction.ConvertArg / ReferenceToken.MatchType：REF 必须
                 // 接收同类型、同维数的非角色数组，不能使用标量自动转换。
                 if (!actual || fn.isArgOmitted(i) || !formal || actual->characterData || actual->readOnly
@@ -1450,6 +1461,54 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
         // 赋值语句（`=` 族）也登记成 Raw，但左右值是真表达式：那两条路径
         // 单独调用 validate（左值 / assignmentAsts），不受此开关影响。
         const bool rawTextArgs = argKind == ArgKind::Raw && line.assignOperator.isEmpty();
+        const QString assignmentDest = line.arguments.size() == 2 ? line.arguments[0].raw : QString();
+        const auto* assignmentDecl = assignmentDest.isEmpty() ? nullptr
+            : ctx.variables.find(VariableTable::baseName(assignmentDest), line.scopeKey);
+        if (!line.assignOperator.isEmpty() && assignmentDecl && assignmentDecl->isConst) {
+            const QString message = QCoreApplication::translate("ParseDiagnostics", "不能赋值const变量");
+            line.argument.typeOk = false;
+            line.argument.typeError = message;
+            line.isError = true;
+            line.mutableErrMes() = message;
+            sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+                line.position.filename, line.position.lineNumber, line.position.column, 0, message);
+            continue;
+        }
+        if (line.functionName == QLatin1String("ARRAYCOPY") && line.arguments.size() >= 2) {
+            const auto literalName = [](const Operand& operand) -> QString {
+                if (!operand.ast || operand.ast->kind() != NodeKind::Literal
+                    || operand.ast->valueType() != OperandType::Str) return {};
+                return static_cast<const LiteralNode&>(*operand.ast).strValue().trimmed();
+            };
+            const QString sourceName = literalName(line.arguments.at(0));
+            const QString targetName = literalName(line.arguments.at(1));
+            const VariableDecl* sourceDecl = sourceName.isEmpty() ? nullptr
+                : ctx.variables.find(sourceName, line.scopeKey);
+            const VariableDecl* targetDecl = targetName.isEmpty() ? nullptr
+                : ctx.variables.find(targetName, line.scopeKey);
+            if (sourceDecl && targetDecl && sourceDecl->type != targetDecl->type) {
+                const QString message = QCoreApplication::translate("ParseDiagnostics",
+                    "ARRAYCOPY 源数组 %1 和目标数组 %2 的类型不一致").arg(sourceName, targetName);
+                line.argument.typeOk = false;
+                line.argument.typeError = message;
+                line.isError = true;
+                line.mutableErrMes() = message;
+                sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+                    line.position.filename, line.position.lineNumber, line.position.column, 0, message);
+                continue;
+            }
+            if (sourceDecl && targetDecl && sourceDecl->dimension != targetDecl->dimension) {
+                const QString message = QCoreApplication::translate("ParseDiagnostics",
+                    "ARRAYCOPY 源数组 %1 和目标数组 %2 的维度不一致").arg(sourceName, targetName);
+                line.argument.typeOk = false;
+                line.argument.typeError = message;
+                line.isError = true;
+                line.mutableErrMes() = message;
+                sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+                    line.position.filename, line.position.lineNumber, line.position.column, 0, message);
+                continue;
+            }
+        }
         const auto validate = [&](const QSharedPointer<ExpressionNode>& ast,
                                   bool requireIndices = true) {
             // Keep the precise identifier diagnostic as the executable line error.

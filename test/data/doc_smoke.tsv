@@ -645,42 +645,83 @@ DOC_EXAMPLE_表达式解析边界_2	language	call	CVTMP = ABS(-16)	test/data/lan
 DOC_EXAMPLE_表达式解析边界_3	language	call	CVTMP = LIMIT(-7, 0, 10)	test/data/language/表达式解析边界.md 示例 3		int:0
 DOC_EXAMPLE_运算符_4	language	call	CVTMP = MAX(1 + 2 * 3, 6)	test/data/language/运算符.md 示例 4		int:7
 DOC_EXAMPLE_运算符_5	language	call	CVTMP = MAX(7 / 2, 0)	test/data/language/运算符.md 示例 5		int:3
-VAR_MATRIX_INT_SCALAR	var	call	VMTX_I = 4242\nCVTMP = VMTX_I	自动生成：整数标量：赋值后读回		int:4242
-VAR_MATRIX_INT_SCALAR_NEGATIVE	var	call	VMTX_I = -7\nCVTMP = VMTX_I	自动生成：整数标量：负值不被当成无符号		int:-7
-VAR_MATRIX_INT_SCALAR_ARITH	var	call	VMTX_I = 3\nVMTX_I += 4\nVMTX_I *= 2\nCVTMP = VMTX_I	自动生成：整数标量：复合赋值序列		int:14
-VAR_MATRIX_STR_SCALAR	var	call	VMTX_S '= "字符赋值获取"\nCVTMP_S '= VMTX_S	自动生成：字符串标量：赋值后读回（'= 才是字符串赋值）		str:字符赋值获取
-VAR_MATRIX_STR_SCALAR_CONCAT	var	call	VMTX_S '= "甲"\nVMTX_S += "乙"\nCVTMP_S '= VMTX_S	自动生成：字符串标量：+= 拼接		str:甲乙
-VAR_MATRIX_INT_1D	var	call	VMTX_I1:3 = 4242\nCVTMP = VMTX_I1:3	自动生成：1 维整数：按下标读写		int:4242
-VAR_MATRIX_INT_1D_NEIGHBOR	var	call	VMTX_I1:3 = 4242\nCVTMP = VMTX_I1:4	自动生成：1 维整数：相邻下标不被污染		int:0
-VAR_MATRIX_STR_1D	var	call	VMTX_S1:3 '= "一维"\nCVTMP_S '= VMTX_S1:3	自动生成：1 维字符串：按下标读写		str:一维
-VAR_MATRIX_INT_2D	var	call	VMTX_I2:1:2 = 4242\nCVTMP = VMTX_I2:1:2	自动生成：2 维整数：按行列读写		int:4242
-VAR_MATRIX_INT_2D_TRANSPOSE	var	call	VMTX_I2:1:2 = 4242\nCVTMP = VMTX_I2:2:1	自动生成：2 维整数：行列不得互换（(1,2) 写入不应出现在 (2,1)）		int:0
-VAR_MATRIX_STR_2D	var	call	VMTX_S2:3:4 '= "二维"\nCVTMP_S '= VMTX_S2:3:4	自动生成：2 维字符串：按行列读写		str:二维
-VAR_MATRIX_INT_3D	var	call	VMTX_I3:1:2:3 = 4242\nCVTMP = VMTX_I3:1:2:3	自动生成：3 维整数：按三维下标读写		int:4242
-VAR_MATRIX_INT_3D_NEIGHBOR	var	call	VMTX_I3:1:2:3 = 4242\nCVTMP = VMTX_I3:1:3:2	自动生成：3 维整数：维度顺序不得错位		int:0
-VAR_MATRIX_STR_3D	var	call	VMTX_S3:1:2:3 '= "三维"\nCVTMP_S '= VMTX_S3:1:2:3	自动生成：3 维字符串：按三维下标读写		str:三维
-VAR_MATRIX_GLOBAL_INT	var	call	VMTX_GI = 4242\nCVTMP = VMTX_GI	自动生成：GLOBAL 整数：赋值后读回		int:4242
-VAR_MATRIX_GLOBAL_STR	var	call	VMTX_GS '= "全局"\nCVTMP_S '= VMTX_GS	自动生成：GLOBAL 字符串：赋值后读回		str:全局
+VAR_MATRIX_INT_SCALAR	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = 4242\nCVTMP = VMTX_I	自动生成：整数标量：赋值后读回		int:4242
+VAR_MATRIX_INT_SCALAR_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：整数标量：赋值后读回（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_REF_SCALAR_WRITEBACK	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = 10\nCALL VMTX_REF_SCALAR, VMTX_I\nCVTMP = VMTX_I	自动生成：REF 整数标量形参写回调用者变量		int:15
+VAR_MATRIX_REF_SCALAR_WRITEBACK_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：REF 整数标量形参写回调用者变量（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_REF_ARRAY_WRITEBACK	var	call	VMTX_SNAP_I = VMTX_I1:2\nVMTX_I1:2 = 10\nCALL VMTX_REF_ARRAY, VMTX_I1\nCVTMP = VMTX_I1:2	自动生成：REF 一维数组形参写回调用者元素		int:15
+VAR_MATRIX_REF_ARRAY_WRITEBACK_RESTORED	var	call	VMTX_I1:2 = VMTX_SNAP_I\nCVTMP = VMTX_I1:2	自动生成：REF 一维数组形参写回调用者元素（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_REFBYNAME_WRITEBACK	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = 10\nCALL VMTX_REF_BYNAME, "VMTX_I"\nCVTMP = VMTX_I	自动生成：REFBYNAME 按字符串变量名绑定并写回调用者变量		int:15
+VAR_MATRIX_REFBYNAME_WRITEBACK_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：REFBYNAME 按字符串变量名绑定并写回调用者变量（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_INT_SCALAR_NEGATIVE	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = -7\nCVTMP = VMTX_I	自动生成：整数标量：负值不被当成无符号		int:-7
+VAR_MATRIX_INT_SCALAR_NEGATIVE_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：整数标量：负值不被当成无符号（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_INT_SCALAR_ARITH	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = 3\nVMTX_I += 4\nVMTX_I *= 2\nCVTMP = VMTX_I	自动生成：整数标量：复合赋值序列		int:14
+VAR_MATRIX_INT_SCALAR_ARITH_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：整数标量：复合赋值序列（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_STR_SCALAR	var	call	VMTX_SNAP_S '= VMTX_S\nVMTX_S '= "字符赋值获取"\nCVTMP_S '= VMTX_S	自动生成：字符串标量：赋值后读回（'= 才是字符串赋值）		str:字符赋值获取
+VAR_MATRIX_STR_SCALAR_RESTORED	var	call	VMTX_S '= VMTX_SNAP_S\nCVTMP_S '= VMTX_S	自动生成：字符串标量：赋值后读回（'= 才是字符串赋值）（还原后读回原值）		same:VMTX_SNAP_S
+VAR_MATRIX_STR_SCALAR_CONCAT	var	call	VMTX_SNAP_S '= VMTX_S\nVMTX_S '= "甲"\nVMTX_S += "乙"\nCVTMP_S '= VMTX_S	自动生成：字符串标量：+= 拼接		str:甲乙
+VAR_MATRIX_STR_SCALAR_CONCAT_RESTORED	var	call	VMTX_S '= VMTX_SNAP_S\nCVTMP_S '= VMTX_S	自动生成：字符串标量：+= 拼接（还原后读回原值）		same:VMTX_SNAP_S
+VAR_MATRIX_INT_1D	var	call	VMTX_SNAP_I = VMTX_I1:3\nVMTX_I1:3 = 4242\nCVTMP = VMTX_I1:3	自动生成：1 维整数：按下标读写		int:4242
+VAR_MATRIX_INT_1D_RESTORED	var	call	VMTX_I1:3 = VMTX_SNAP_I\nCVTMP = VMTX_I1:3	自动生成：1 维整数：按下标读写（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_INT_1D_NEIGHBOR	var	call	VMTX_SNAP_I = VMTX_I1:3\nVMTX_I1:3 = 4242\nCVTMP = VMTX_I1:4	自动生成：1 维整数：相邻下标不被污染		int:0
+VAR_MATRIX_INT_1D_NEIGHBOR_RESTORED	var	call	VMTX_I1:3 = VMTX_SNAP_I\nCVTMP = VMTX_I1:3	自动生成：1 维整数：相邻下标不被污染（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_STR_1D	var	call	VMTX_SNAP_S '= VMTX_S1:3\nVMTX_S1:3 '= "一维"\nCVTMP_S '= VMTX_S1:3	自动生成：1 维字符串：按下标读写		str:一维
+VAR_MATRIX_STR_1D_RESTORED	var	call	VMTX_S1:3 '= VMTX_SNAP_S\nCVTMP_S '= VMTX_S1:3	自动生成：1 维字符串：按下标读写（还原后读回原值）		same:VMTX_SNAP_S
+VAR_MATRIX_INT_2D	var	call	VMTX_SNAP_I = VMTX_I2:1:2\nVMTX_I2:1:2 = 4242\nCVTMP = VMTX_I2:1:2	自动生成：2 维整数：按行列读写		int:4242
+VAR_MATRIX_INT_2D_RESTORED	var	call	VMTX_I2:1:2 = VMTX_SNAP_I\nCVTMP = VMTX_I2:1:2	自动生成：2 维整数：按行列读写（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_INT_2D_TRANSPOSE	var	call	VMTX_SNAP_I = VMTX_I2:1:2\nVMTX_I2:1:2 = 4242\nCVTMP = VMTX_I2:2:1	自动生成：2 维整数：行列不得互换（(1,2) 写入不应出现在 (2,1)）		int:0
+VAR_MATRIX_INT_2D_TRANSPOSE_RESTORED	var	call	VMTX_I2:1:2 = VMTX_SNAP_I\nCVTMP = VMTX_I2:1:2	自动生成：2 维整数：行列不得互换（(1,2) 写入不应出现在 (2,1)）（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_STR_2D	var	call	VMTX_SNAP_S '= VMTX_S2:3:4\nVMTX_S2:3:4 '= "二维"\nCVTMP_S '= VMTX_S2:3:4	自动生成：2 维字符串：按行列读写		str:二维
+VAR_MATRIX_STR_2D_RESTORED	var	call	VMTX_S2:3:4 '= VMTX_SNAP_S\nCVTMP_S '= VMTX_S2:3:4	自动生成：2 维字符串：按行列读写（还原后读回原值）		same:VMTX_SNAP_S
+VAR_MATRIX_INT_3D	var	call	VMTX_SNAP_I = VMTX_I3:1:2:3\nVMTX_I3:1:2:3 = 4242\nCVTMP = VMTX_I3:1:2:3	自动生成：3 维整数：按三维下标读写		int:4242
+VAR_MATRIX_INT_3D_RESTORED	var	call	VMTX_I3:1:2:3 = VMTX_SNAP_I\nCVTMP = VMTX_I3:1:2:3	自动生成：3 维整数：按三维下标读写（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_INT_3D_NEIGHBOR	var	call	VMTX_SNAP_I = VMTX_I3:1:2:3\nVMTX_I3:1:2:3 = 4242\nCVTMP = VMTX_I3:1:3:2	自动生成：3 维整数：维度顺序不得错位		int:0
+VAR_MATRIX_INT_3D_NEIGHBOR_RESTORED	var	call	VMTX_I3:1:2:3 = VMTX_SNAP_I\nCVTMP = VMTX_I3:1:2:3	自动生成：3 维整数：维度顺序不得错位（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_STR_3D	var	call	VMTX_SNAP_S '= VMTX_S3:1:2:3\nVMTX_S3:1:2:3 '= "三维"\nCVTMP_S '= VMTX_S3:1:2:3	自动生成：3 维字符串：按三维下标读写		str:三维
+VAR_MATRIX_STR_3D_RESTORED	var	call	VMTX_S3:1:2:3 '= VMTX_SNAP_S\nCVTMP_S '= VMTX_S3:1:2:3	自动生成：3 维字符串：按三维下标读写（还原后读回原值）		same:VMTX_SNAP_S
+VAR_MATRIX_GLOBAL_INT	var	call	VMTX_SNAP_I = VMTX_GI\nVMTX_GI = 4242\nCVTMP = VMTX_GI	自动生成：GLOBAL 整数：赋值后读回		int:4242
+VAR_MATRIX_GLOBAL_INT_RESTORED	var	call	VMTX_GI = VMTX_SNAP_I\nCVTMP = VMTX_GI	自动生成：GLOBAL 整数：赋值后读回（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_GLOBAL_STR	var	call	VMTX_SNAP_S '= VMTX_GS\nVMTX_GS '= "全局"\nCVTMP_S '= VMTX_GS	自动生成：GLOBAL 字符串：赋值后读回		str:全局
+VAR_MATRIX_GLOBAL_STR_RESTORED	var	call	VMTX_GS '= VMTX_SNAP_S\nCVTMP_S '= VMTX_GS	自动生成：GLOBAL 字符串：赋值后读回（还原后读回原值）		same:VMTX_SNAP_S
+VAR_MATRIX_SAVEGLOBAL_ROUNDTRIP	var	call	VMTX_SNAP_I = VMTX_GI\nVMTX_GI = 731\nVMTX_I = 41\nSAVEGLOBAL\nVMTX_GI = 0\nVMTX_I = 99\nLOADGLOBAL\nCVTMP = (VMTX_GI == 731 && VMTX_I == 99)	自动生成：SAVEGLOBAL/LOADGLOBAL 恢复 GLOBAL，不恢复普通广域变量		int:1
+VAR_MATRIX_SAVEGLOBAL_ROUNDTRIP_RESTORED	var	call	VMTX_GI = VMTX_SNAP_I\nCVTMP = VMTX_GI	自动生成：SAVEGLOBAL/LOADGLOBAL 恢复 GLOBAL，不恢复普通广域变量（还原后读回原值）		same:VMTX_SNAP_I
+DYN_SCOPE	var	call	VMTX_SNAP_I = CVTMP\nCVTMP = VMTX_DYNAMIC_SCOPE_SMOKE()\nCVTMP += VMTX_DYNAMIC_SCOPE_SMOKE()	自动生成：C# DYNAMIC 局部变量每次调用初始化为 0；返回值为 1 的两次调用累加为 2		int:2
+DYN_SCOPE_RESTORED	var	call	CVTMP = VMTX_SNAP_I\nCVTMP = CVTMP	自动生成：C# DYNAMIC 局部变量每次调用初始化为 0；返回值为 1 的两次调用累加为 2（还原后读回原值）		same:VMTX_SNAP_I
 VAR_MATRIX_CONST_SCALAR_READ	var	call	CVTMP = VMTX_CI	自动生成：常量标量：读回声明值		int:77
 VAR_MATRIX_CONST_1D_READ	var	call	CVTMP = VMTX_CI1:2	自动生成：常量 1 维：逐元素读回（:2 = 第三个字面量）		int:33
 VAR_MATRIX_CONST_STR_READ	var	call	CVTMP_S '= VMTX_CS:1	自动生成：常量字符串 1 维：逐元素读回		str:乙
 VAR_MATRIX_VARSIZE_1D	var	call	CVTMP = VARSIZE("VMTX_I1")	自动生成：VARSIZE：字面量名字取尺寸		int:8
 VAR_MATRIX_VARSIZE_2D	var	call	CVTMP = VARSIZE("VMTX_I2", 0)	自动生成：VARSIZE：二维数组按轴取尺寸		int:4
 VAR_MATRIX_UNWRITTEN_READ	var	call	CVTMP = VMTX_I1:7	自动生成：未被写过的下标读回 0（不是脏值）		int:0
-VAR_MATRIX_CASE_INSENSITIVE	var	call	vmtx_i = 4242\nCVTMP = VMTX_I	自动生成：标识符大小写不敏感：小写写入、大写读回		int:4242
-VAR_MATRIX_DYNAMIC_INT	var	call	VMTX_DYN:5 = 4242\nCVTMP = VMTX_DYN:5	自动生成：DYNAMIC 整数数组：赋值后读回		int:4242
-VAR_MATRIX_DYNAMIC_STR	var	call	VMTX_DYNS:5 '= "动态"\nCVTMP_S '= VMTX_DYNS:5	自动生成：DYNAMIC 字符串数组：赋值后读回		str:动态
-VAR_MATRIX_DYNAMIC_VARSIZE	var	call	CVTMP = VARSIZE("VMTX_DYN")	自动生成：DYNAMIC 数组：VARSIZE 反映声明尺寸		int:16
-VAR_MATRIX_DYNAMIC_VARSET_RANGE	var	call	VMTX_DYN:5 = 4242\nVARSET VMTX_DYN, 7, 0, 4\nCVTMP = (VMTX_DYN:5 == 4242 && VMTX_DYN:2 == 7)	自动生成：C# VARSET 半开区间写入且区间外旧值保留		int:1
-VAR_MATRIX_DYNAMIC_VARSET_ALL	var	call	VMTX_DYN:5 = 4242\nVARSET VMTX_DYN, 0\nCVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 0)	自动生成：C# VARSET 全数组填充值且不改变数组尺寸；VARRESET 未在 C# FunctionIdentifier 注册，DYNAMIC 声明尺寸固定，不能运行期缩容或扩容		int:1
-VAR_MATRIX_DYNAMIC_FIXED_SIZE_READ	var	call	VMTX_DYN:5 = 4242\nVARSET VMTX_DYN, 7, 0, 4\nCVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 4242 && VMTX_DYN:2 == 7)	自动生成：C# UserDefinedVariableToken 尺寸来自声明 Lengths；VARSET 改值但不改尺寸，旧元素保留可读；没有 VARRESET 指令或运行期缩容操作		int:1
-VAR_MATRIX_ARRAYCOPY_VAR_NAME	var	call	VMTX_I1:3 = 731\nVMTX_ARRAY_NAME '= "VMTX_I1"\nARRAYCOPY VMTX_ARRAY_NAME, "VMTX_I1_COPY"\nCVTMP = VMTX_I1_COPY:3	自动生成：C# ARRAYCOPY 字符串变量作为数组名表达式		int:731
-VAR_MATRIX_ARRAYCOPY_EXPR_NAME	var	call	VMTX_I1:3 = 732\nARRAYCOPY "VMTX_" + "I1", "VMTX_" + "I1_COPY"\nCVTMP = VMTX_I1_COPY:3	自动生成：C# ARRAYCOPY 字符串表达式结果作为数组名		int:732
-VAR_MATRIX_ARRAYCOPY_FORMAT_NAME	var	call	i = 2\nVMTX_I2:2:4 = 733\nARRAYCOPY @"VMTX_I%i%", @"VMTX_I%i%_COPY"\nCVTMP = VMTX_I2_COPY:2:4	自动生成：C# ARRAYCOPY 格式化名字经过 %i% 替换		int:733
-DYN_SCOPE	var	call	CVTMP = VMTX_DYNAMIC_SCOPE_SMOKE()\nCVTMP += VMTX_DYNAMIC_SCOPE_SMOKE()	自动生成：C# DYNAMIC 局部变量每次函数调用均重新初始化为 0		int:2
-VAR_MATRIX_REF_SCALAR_WRITEBACK	var	call	VMTX_I = 10\nCALL VMTX_REF_SCALAR, VMTX_I\nCVTMP = VMTX_I	自动生成：REF 整数标量形参写回调用者变量		int:15
-VAR_MATRIX_REF_ARRAY_WRITEBACK	var	call	VMTX_I1:2 = 10\nCALL VMTX_REF_ARRAY, VMTX_I1\nCVTMP = VMTX_I1:2	自动生成：REF 一维数组形参写回调用者元素		int:15
-VAR_MATRIX_REFBYNAME_WRITEBACK	var	call	VMTX_I = 10\nCALL VMTX_REF_BYNAME, "VMTX_I"\nCVTMP = VMTX_I	自动生成：REFBYNAME 按字符串变量名绑定并写回调用者变量		int:15
-VAR_MATRIX_SAVEGLOBAL_ROUNDTRIP	var	call	VMTX_GI = 731\nVMTX_I = 41\nSAVEGLOBAL\nVMTX_GI = 0\nVMTX_I = 99\nLOADGLOBAL\nCVTMP = (VMTX_GI == 731 && VMTX_I == 99)	自动生成：SAVEGLOBAL/LOADGLOBAL 恢复 GLOBAL，不恢复普通广域变量		int:1
-VAR_MATRIX_FORMATTED_NAME	var	call	i = 2\nVMTX_I2:2:4 = 919\nCVTMP = VARSIZE(@"VMTX_I%i%") + (VMTX_I2:2:4 == 919)	C# FormatPercent 用变量值替换 %i%，VARSIZE 查询 VMTX_I2 首维为 4，再加元素比较值 1		int:5
-VAR_MATRIX_CHARACTER_FAMILY	var	call	VMTX_CHARCOUNT = CHARANUM\nVMTX_OLD_TARGET = TARGET\nADDCHARA 0\nVMTX_CHARID = CHARANUM - 1\nTARGET = VMTX_CHARID\nBASE = 101\nMAXBASE = 102\nABL = 103\nTALENT = 104\nEXP = 105\nMARK = 106\nPALAM = 107\nCFLAG:1 = 108\nCSTR:1 '= "角色字符串"\nNAME '= "角色名"\nCALLNAME '= "呼び名"\nCDFLAG:VMTX_CHARID:0:0 = 109\nCVTMP = (BASE == 101 && MAXBASE == 102 && ABL == 103 && TALENT == 104 && EXP == 105 && MARK == 106 && PALAM == 107 && CFLAG:1 == 108 && CDFLAG:VMTX_CHARID:0:0 == 109 && CSTR:1 == "角色字符串" && NAME == "角色名" && CALLNAME == "呼び名")\nDELCHARA VMTX_CHARID\nTARGET = VMTX_OLD_TARGET\nCVTMP += (CHARANUM == VMTX_CHARCOUNT)	自动生成：角色变量族与显式 TARGET 的 CDFLAG 二维索引；增删角色前后 CHARANUM 必须一致		int:2
+VAR_MATRIX_CASE_INSENSITIVE	var	call	VMTX_SNAP_I = vmtx_i\nvmtx_i = 4242\nCVTMP = VMTX_I	自动生成：标识符大小写不敏感：小写写入、大写读回		int:4242
+VAR_MATRIX_CASE_INSENSITIVE_RESTORED	var	call	vmtx_i = VMTX_SNAP_I\nCVTMP = vmtx_i	自动生成：标识符大小写不敏感：小写写入、大写读回（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_DYNAMIC_INT	var	call	VMTX_SNAP_I = VMTX_DYN:5\nVMTX_DYN:5 = 4242\nCVTMP = VMTX_DYN:5	自动生成：DYNAMIC 整数数组：赋值后读回		int:4242
+VAR_MATRIX_DYNAMIC_INT_RESTORED	var	call	VMTX_DYN:5 = VMTX_SNAP_I\nCVTMP = VMTX_DYN:5	自动生成：DYNAMIC 整数数组：赋值后读回（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_DYNAMIC_STR	var	call	VMTX_SNAP_S '= VMTX_DYNS:5\nVMTX_DYNS:5 '= "动态"\nCVTMP_S '= VMTX_DYNS:5	自动生成：DYNAMIC 字符串数组：赋值后读回		str:动态
+VAR_MATRIX_DYNAMIC_STR_RESTORED	var	call	VMTX_DYNS:5 '= VMTX_SNAP_S\nCVTMP_S '= VMTX_DYNS:5	自动生成：DYNAMIC 字符串数组：赋值后读回（还原后读回原值）		same:VMTX_SNAP_S
+VAR_MATRIX_DYNAMIC_VARSIZE	var	call	VMTX_SNAP_I = CVTMP\nCVTMP = VARSIZE("VMTX_DYN")	自动生成：DYNAMIC 数组：VARSIZE 反映声明尺寸		int:16
+VAR_MATRIX_DYNAMIC_VARSIZE_RESTORED	var	call	CVTMP = VMTX_SNAP_I\nCVTMP = CVTMP	自动生成：DYNAMIC 数组：VARSIZE 反映声明尺寸（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_DYNAMIC_SCOPE_RESET	var	call	VMTX_SNAP_I = CVTMP\nCVTMP = VMTX_DYNAMIC_SCOPE_SMOKE()\nCVTMP += VMTX_DYNAMIC_SCOPE_SMOKE()\nCVTMP += (VARSIZE("VMTX_DYN") == 16)	自动生成：C# VariableToken ScopeIn/ScopeOut：DYNAMIC 函数局部数组每次进入重新初始化；声明尺寸固定，沒有 VARRESET/运行期缩放指令		int:3
+VAR_MATRIX_DYNAMIC_SCOPE_RESET_RESTORED	var	call	CVTMP = VMTX_SNAP_I\nCVTMP = CVTMP	自动生成：C# VariableToken ScopeIn/ScopeOut：DYNAMIC 函数局部数组每次进入重新初始化；声明尺寸固定，沒有 VARRESET/运行期缩放指令（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_DYNAMIC_VARSET_RANGE	var	call	VMTX_SNAP_I = VMTX_DYN:5\nVMTX_DYN:5 = 4242\nVARSET VMTX_DYN, 7, 0, 4\nCVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 4242 && VMTX_DYN:2 == 7)	自动生成：C# VARSET 只填充指定半开区间，不改变 DYNAMIC 数组长度，区间外旧值保留		int:1
+VAR_MATRIX_DYNAMIC_VARSET_RANGE_RESTORED	var	call	VMTX_DYN:5 = VMTX_SNAP_I\nCVTMP = VMTX_DYN:5	自动生成：C# VARSET 只填充指定半开区间，不改变 DYNAMIC 数组长度，区间外旧值保留（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_DYNAMIC_VARSET_ALL	var	call	VMTX_SNAP_I = VMTX_DYN:5\nVMTX_DYN:5 = 4242\nVARSET VMTX_DYN, 0\nCVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 0)	自动生成：C# VARSET 全范围置零，不会调整 DYNAMIC 数组尺寸；VARRESET 未在 C# FunctionIdentifier 注册，DYNAMIC 声明尺寸固定，不能运行期缩容或扩容		int:1
+VAR_MATRIX_DYNAMIC_VARSET_ALL_RESTORED	var	call	VMTX_DYN:5 = VMTX_SNAP_I\nCVTMP = VMTX_DYN:5	自动生成：C# VARSET 全范围置零，不会调整 DYNAMIC 数组尺寸；VARRESET 未在 C# FunctionIdentifier 注册，DYNAMIC 声明尺寸固定，不能运行期缩容或扩容（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_DYNAMIC_FIXED_SIZE_READ	var	call	VMTX_SNAP_I = VMTX_DYN:5\nVMTX_DYN:5 = 4242\nVARSET VMTX_DYN, 7, 0, 4\nCVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 4242 && VMTX_DYN:2 == 7)	自动生成：C# UserDefinedVariableToken 尺寸来自声明 Lengths；VARSET 改值但不改尺寸，旧元素保留可读；没有 VARRESET 指令或运行期缩容操作		int:1
+VAR_MATRIX_DYNAMIC_FIXED_SIZE_READ_RESTORED	var	call	VMTX_DYN:5 = VMTX_SNAP_I\nCVTMP = VMTX_DYN:5	自动生成：C# UserDefinedVariableToken 尺寸来自声明 Lengths；VARSET 改值但不改尺寸，旧元素保留可读；没有 VARRESET 指令或运行期缩容操作（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_VARSIZE_EXPR_NAME	var	call	CVTMP = VARSIZE(VMTX_I1)	自动生成：VARSIZE 以变量表达式作为名字实参		int:8
+VAR_MATRIX_FORMATTED_NAME	var	call	VMTX_SNAP_S '= i\ni = 2\nVMTX_I2:2:4 = 919\nCVTMP = VARSIZE(@"VMTX_I%i%") + (VMTX_I2:2:4 == 919)	自动生成：C# FormatPercent 用变量值替换 %i%，VARSIZE 查询 VMTX_I2 首维为 4，再加元素比较值 1		int:5
+VAR_MATRIX_FORMATTED_NAME_RESTORED	var	call	i '= VMTX_SNAP_S\nCVTMP_S '= i	自动生成：C# FormatPercent 用变量值替换 %i%，VARSIZE 查询 VMTX_I2 首维为 4，再加元素比较值 1（还原后读回原值）		same:VMTX_SNAP_S
+VAR_MATRIX_VARSIZE_STRING_NAME	var	call	CVTMP = VARSIZE("VMTX_I1")	自动生成：VARSIZE 以字符串字面量作为名字实参		int:8
+VAR_MATRIX_ARRAYCOPY_VAR_NAME	var	call	VMTX_SNAP_I = VMTX_I1:3\nVMTX_I1:3 = 731\nVMTX_ARRAY_NAME '= "VMTX_I1"\nARRAYCOPY VMTX_ARRAY_NAME, "VMTX_I1_COPY"\nCVTMP = VMTX_I1_COPY:3	自动生成：C# ARRAYCOPY 接受字符串变量名表达式；变量实参动态解析源和目标数组名		int:731
+VAR_MATRIX_ARRAYCOPY_VAR_NAME_RESTORED	var	call	VMTX_I1:3 = VMTX_SNAP_I\nCVTMP = VMTX_I1:3	自动生成：C# ARRAYCOPY 接受字符串变量名表达式；变量实参动态解析源和目标数组名（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_ARRAYCOPY_EXPR_NAME	var	call	VMTX_SNAP_I = VMTX_I1:3\nVMTX_I1:3 = 732\nARRAYCOPY "VMTX_" + "I1", "VMTX_" + "I1_COPY"\nCVTMP = VMTX_I1_COPY:3	自动生成：C# ARRAYCOPY 对字符串表达式求值并按结果查找源与目标数组名		int:732
+VAR_MATRIX_ARRAYCOPY_EXPR_NAME_RESTORED	var	call	VMTX_I1:3 = VMTX_SNAP_I\nCVTMP = VMTX_I1:3	自动生成：C# ARRAYCOPY 对字符串表达式求值并按结果查找源与目标数组名（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_ARRAYCOPY_FORMAT_NAME	var	call	VMTX_SNAP_S '= i\ni = 2\nVMTX_I2:2:4 = 733\nARRAYCOPY @"VMTX_I%i%", @"VMTX_I%i%_COPY"\nCVTMP = VMTX_I2_COPY:2:4	自动生成：C# ARRAYCOPY 对格式化字符串执行 %i% 替换后查找源与目标数组名		int:733
+VAR_MATRIX_ARRAYCOPY_FORMAT_NAME_RESTORED	var	call	i '= VMTX_SNAP_S\nCVTMP_S '= i	自动生成：C# ARRAYCOPY 对格式化字符串执行 %i% 替换后查找源与目标数组名（还原后读回原值）		same:VMTX_SNAP_S
+VAR_MATRIX_UNDERSCORE_DIGITS	var	call	VMTX_SNAP_I = VMTX_I2:2:4\nVMTX_I2:2:4 = 918\nCVTMP = VMTX_I2:2:4	自动生成：标识符下划线与数字组合及二维边界内访问		int:918
+VAR_MATRIX_UNDERSCORE_DIGITS_RESTORED	var	call	VMTX_I2:2:4 = VMTX_SNAP_I\nCVTMP = VMTX_I2:2:4	自动生成：标识符下划线与数字组合及二维边界内访问（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_VARSET_RANGE	var	call	VMTX_SNAP_I = VMTX_I1:2\nVMTX_I1:2 = 91\nVARSET VMTX_I1, 0, 0, 8\nCVTMP = VMTX_I1:2	自动生成：VARSET 指定全数组填零		int:0
+VAR_MATRIX_VARSET_RANGE_RESTORED	var	call	VMTX_I1:2 = VMTX_SNAP_I\nCVTMP = VMTX_I1:2	自动生成：VARSET 指定全数组填零（还原后读回原值）		same:VMTX_SNAP_I
+VAR_MATRIX_CHARACTER_FAMILY	var	call	VMTX_SNAP_I = VMTX_CHARCOUNT\nVMTX_CHARCOUNT = CHARANUM\nADDCHARA 0\nVMTX_CHARID = CHARANUM - 1\nTARGET = VMTX_CHARID\nBASE = 101\nMAXBASE = 102\nABL = 103\nTALENT = 104\nEXP = 105\nMARK = 106\nPALAM = 107\nCFLAG:1 = 108\nCSTR:1 '= "角色字符串"\nNAME '= "角色名"\nCALLNAME '= "呼び名"\nCDFLAG:VMTX_CHARID:0:0 = 109\nCVTMP = (BASE == 101 && MAXBASE == 102 && ABL == 103 && TALENT == 104 && EXP == 105 && MARK == 106 && PALAM == 107 && CFLAG:1 == 108 && CDFLAG:VMTX_CHARID:0:0 == 109 && CSTR:1 == "角色字符串" && NAME == "角色名" && CALLNAME == "呼び名")\nDELCHARA VMTX_CHARID\nCVTMP += (CHARANUM == VMTX_CHARCOUNT)	自动生成：角色变量全族与 CDFLAG 第二维；临时 ADDCHARA/DELCHARA 前后 CHARANUM 恢复；单下标使用 TARGET		int:2
+VAR_MATRIX_CHARACTER_FAMILY_RESTORED	var	call	VMTX_CHARCOUNT = VMTX_SNAP_I\nCVTMP = VMTX_CHARCOUNT	自动生成：角色变量全族与 CDFLAG 第二维；临时 ADDCHARA/DELCHARA 前后 CHARANUM 恢复；单下标使用 TARGET（还原后读回原值）		same:VMTX_SNAP_I

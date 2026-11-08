@@ -258,7 +258,7 @@ def main() -> int:
             problems.append(f"call 条目 «{name}» 被渲染为 SKIP")
     n_call_manifest = sum(1 for r in normalized if r[2] == "call")
     n_skip_manifest = sum(1 for r in normalized if r[2] == "skip")
-    expected_rows = {r[0]: r[6] for r in normalized if r[6].startswith(("int:", "str:"))}
+    expected_rows = {r[0]: r[6] for r in normalized if r[6].startswith(("int:", "str:", "same:"))}
     expected_calls = {}
     for i, line in enumerate(lines, 1):
         m = re.match(r'^CALL ASSERT_(EQ|SEQ)\([^,]+,\s*(.*?),\s*"([^"]+)"\)', line.strip())
@@ -271,13 +271,19 @@ def main() -> int:
     for name, value in expected_rows.items():
         if name not in expected_calls:
             problems.append(f"期望条目 «{name}» 缺少生成断言")
-        elif not re.fullmatch(r"(int|str):.*", value):
+        elif not re.fullmatch(r"(int|str|err|warn|same):.*", value):
             problems.append(f"期望格式非法 «{name}»: {value}")
         else:
             kind, want = value.split(":", 1)
             _line, assertion, actual = expected_calls[name]
-            want_literal = want if kind == "int" else f'"{want}"'
-            if assertion != ("EQ" if kind == "int" else "SEQ") or actual != want_literal:
+            if kind == "same":
+                # 还原断言：读回值必须等于快照变量（不依赖初始值绝对值）
+                if assertion not in ("EQ", "SEQ") or actual != want:
+                    problems.append(f"期望条目 «{name}» 的还原断言与清单不一致")
+                continue
+            want_literal = want if kind in ("int", "err", "warn") else f'"{want}"'
+            expect_assertion = "SEQ" if kind == "str" else "EQ"
+            if assertion != expect_assertion or actual != want_literal:
                 problems.append(f"期望条目 «{name}» 的生成断言与清单不一致")
     if set(expected_calls) - set(expected_rows):
         problems.append("生成物包含清单未声明的期望断言: " + ", ".join(sorted(set(expected_calls) - set(expected_rows))))

@@ -170,7 +170,7 @@ def load_reviewed():
         elif c[1] == "warning":
             if not c[6].startswith("warn:") or not c[6][5:].strip():
                 raise ValueError(f"{REVIEWED_TSV}:{line_no}: warning expected must be warn:<message substring>")
-        elif c[6] and not c[6].startswith(("int:", "str:")):
+        elif c[6] and not c[6].startswith(("int:", "str:", "same:")):
             raise ValueError(f"{REVIEWED_TSV}:{line_no}: invalid expected value {c[6]!r}")
         if c[7] and not c[7].startswith("xfail: "):
             raise ValueError(f"{REVIEWED_TSV}:{line_no}: xfail must be empty or start with 'xfail: '")
@@ -196,6 +196,8 @@ VAR_DECLS = [
     "#DIM CONST VMTX_CI = 77",              # 常量标量
     "#DIM CONST VMTX_CI1 = 11, 22, 33",     # 常量 1 维
     '#DIMS CONST VMTX_CS = "甲", "乙"',      # 常量字符串 1 维
+    "#DIM VMTX_SNAP_I",                     # 快照：整数（读→写→读→还原→再读）
+    "#DIMS VMTX_SNAP_S",                    # 快照：字符串
     "#DIM DYNAMIC VMTX_DYN, 16",            # DYNAMIC 整数数组
     "#DIMS DYNAMIC VMTX_DYNS, 16",          # DYNAMIC 字符串数组
     "#DIM VMTX_COPY, 8",
@@ -360,9 +362,65 @@ def var_rows():
         # 字符串左值必须用 '=：裸 `X = Y` 在 ERB 里是「原样文本赋值」，
         # 会把右值当字面量文本写进去（不是读变量）。
         lines_ = [re.sub(r"^CVTMP_S = ", "CVTMP_S '= ", line) for line in lines_]
+        snap = snapshot_of(name, lines_)
+        if snap:
+            # 三段式：先用快照读一次，再写、再读、再还原、再读。
+            # 还原段单独成行，断言目标 == 快照变量（不依赖初始值的绝对值）。
+            lines_ = [snap[0]] + lines_
         snippet = "\\n".join(lines_)
         rows.append((name, "var", "call", snippet, f"自动生成：{note}", "", expected))
+        if snap:
+            rows.append((f"{name}_RESTORED", "var", "call", "\\n".join(snap[1]),
+                         f"自动生成：{note}（还原后读回原值）", "", f"same:{snap[2]}"))
     return rows
+
+
+READ_ONLY_PREFIX = ("VAR_MATRIX_CONST", "VAR_MATRIX_VARSIZE", "VAR_MATRIX_UNWRITTEN_READ")
+
+
+def _string_vars() -> set:
+    """从 VAR_DECLS 抽出字符串变量名（#DIMS = 字符串，#DIM = 整数）。
+
+    只按赋值语句的字面量猜类型不可靠：`i = 2` 里的 i 可能是 #DIMS 声明的字符串，
+    此时 `VMTX_SNAP_I = i` 就是「拿字符串赋给整数」，必须按声明判定。
+    """
+    names = set()
+    for decl in VAR_DECLS:
+        match = re.match(r"^#DIMS\s+(?:(?:GLOBAL|SAVEDATA|CONST|REF|REFBYNAME|DYNAMIC)\s+)*([A-Za-z_]\w*)", decl)
+        if match:
+            names.add(match.group(1))
+    return names
+
+
+STRING_VARS = _string_vars()
+CONST_TARGETS = ("VMTX_CI", "VMTX_CS")
+
+
+def snapshot_of(name, lines_):
+    """可写用例返回 (快照语句, [还原语句, 读回语句], 快照变量)；只读用例返回 None。
+
+    这是「可修改、可还原」的确定性变量夹具：任何用例结束后变量回到进入时的值，
+    因此组35 连续跑两次结果一致，也不会给后续组留下脏值。
+    """
+    if name.startswith(READ_ONLY_PREFIX) or not lines_:
+        return None
+    first = lines_[0]
+    match = re.match(r"^([A-Za-z_][\w:]*)\s*'?=", first)
+    if not match:
+        return None
+    target = match.group(1)
+    if target.startswith(CONST_TARGETS):
+        return None
+    base = target.split(":", 1)[0]
+    is_str = "'=" in first or base in STRING_VARS
+    snap = "VMTX_SNAP_S" if is_str else "VMTX_SNAP_I"
+    if is_str:
+        return (f"{snap} '= {target}",
+                [f"{target} '= {snap}", f"CVTMP_S '= {target}"],
+                snap)
+    return (f"{snap} = {target}",
+            [f"{target} = {snap}", f"CVTMP = {target}"],
+            snap)
 
 def build_draft():
     rows = []
@@ -485,6 +543,11 @@ def main() -> int:
                     body.append(f'CALL ASSERT_EQ({actual}, {value}, "{name}")')
                 elif typ == "str":
                     body.append(f'CALL ASSERT_SEQ({actual}, "{value}", "{name}")')
+                elif typ == "same":
+                    # 还原断言：读回值必须等于快照变量（不写死绝对值）
+                    seq = "ASSERT_SEQ" if value.endswith("_S") else "ASSERT_EQ"
+                    target = "CVTMP_S" if value.endswith("_S") else "CVTMP"
+                    body.append(f'CALL {seq}({target}, {value}, "{name}")')
                 body.append("NONG += RESULT")
             if inp.strip():
                 body.append(f";   ↑ 需注入输入：{inp.strip()}")

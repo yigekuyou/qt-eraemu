@@ -1,0 +1,76 @@
+# 测试资产盘点（组35 自动化之后）
+
+数据取自 HEAD 工作区实测；重算命令在文末。
+
+## 1 清单 `test/data/doc_smoke.tsv`
+
+| 维度 | 数量 |
+|---|---|
+| 条目总数 | **685** |
+| 按 kind | 函数 319（call 267 / skip 52）、命令 288（call 183 / skip 105）、变量矩阵 39、语言特性 24、负向 error 13、warning 2 |
+| 按 mode | call 528 / skip 157 |
+| 带期望 | **193**（`int:` 125、`str:` 53、`err:` 13、`warn:` 2） |
+| 预期失败（xfail） | **5** |
+
+- kind 语义：`func`/`cmd` = 文档示例；`var` = 变量赋值与获取矩阵；`error`/`warning` = 负向用例（断言"必须报错 + 消息要点"）；`language` = 语言特性。
+- 期望值全部由生成器写成 `ASSERT_EQ`/`ASSERT_SEQ`，失败计入 `NONG`；负向用例进隔离夹具（独立目录 + 自带 ERH）。
+
+## 2 执行侧
+
+| 项目 | 数量 |
+|---|---|
+| 组35 生成断言 | 193 条（含 15 条负向/告警） |
+| 示例 ERB 手写断言（`CALL ASSERT_*`） | 1411 条 |
+| CTest 用例 | 76（`build-debug`，全绿） |
+| `run_example.sh` 可跑组 | 0–64（0 = 全量 + 渲染自检） |
+
+## 3 文档生成链
+
+| 项目 | 数量 |
+|---|---|
+| 含 `AUTO:BEGIN ret` 自动块的文档 | 526 篇 |
+| 其中函数文档（返回值/结果段） | 250 篇 |
+| 豁免表 `doc_examples.exceptions.tsv` | 669 条（带内容摘要，改动必须重新审核） |
+| 已知缺陷登记 `known-defects.tsv` | 5 条（与 xfail 双向一致） |
+
+## 4 覆盖率（`gen_coverage.py` 重算）
+
+| 层 | 已断言 / 仅调用 / 跳过 | 合计 |
+|---|---|---|
+| Emuera 原版命令 | 4 / 139 / 58 | 201（另有 62 条未覆盖） |
+| Emuera 原版式中函数 | 47 / 158 / 64 | 269（全覆盖） |
+| EmueraEE 扩展命令 | 0 / 25 / 29 | 54（另 5 条未覆盖） |
+| 语言特性 | 24 / 0 / 0 | 24 |
+
+口径提醒：「仅调用」只证明不报错，不代表语义正确；真正钉住语义的是 193 条带期望断言 + 76 个 CTest。
+
+## 5 测试钉住的引擎行为（本轮新增）
+
+| 面 | 钉住的内容 |
+|---|---|
+| 变量存储 | 全局/私有 × 普通/CONST/DYNAMIC × 标量/1D/2D/3D × 字面量/变量/格式化名字，共 39 条；含负值、复合赋值、行列不互换、维度不错位、未写入读 0、大小写不敏感 |
+| 角色变量 | BASE/MAXBASE/ABL/TALENT/EXP/MARK/PALAM/CFLAG/CSTR/NAME/CALLNAME + `CDFLAG:角色:第二维` |
+| 名字解析 | CONST 数组按名访问、`@"…%i%…"` 格式化名字、`VARSIZE(名字)` |
+| 诊断 | 未声明标识符、顶层 `#DIM`、CONST 赋值、下标越界、Str→Int 实参、ARRAYCOPY 类型/维数/只读目标/未定义名字（13 条 error + 2 条 warning） |
+| 已修（本轮） | REFBYNAME 按名绑定与写回；ARRAYCOPY 类型/维数诊断拆分；CONST 赋值只报一条 error |
+
+## 6 仍存在的 5 条 xfail
+
+| 用例 | 现状 | 结论 |
+|---|---|---|
+| `UNDECLARED_STRFORM_X` / `UNDECLARED_EXPR_X` | 引擎报 `变量 X 未声明（加载期发现）`，C# 是求值时 `未定義の識別符` | 语义等价（都中止），仅时机+文案差异 |
+| `STR_TO_INT_ARG_X` | `ABS 第 1 个参数需要整型表达式，实得 Str`，C# 是 `引数の型が違います` | 仅文案差异 |
+| `ARRAYCOPY_CONST_TARGET_X` | `不支持角色数组或只读目标：X`，C# 是 `…是一个只读变量` | 仅文案差异 |
+| `ARRAYCOPY_UNDEFINED_X` | 引擎自带诊断，C# 静态参数检查消息不同 | 仅文案差异 |
+
+即：**没有遗留的语义缺口**，剩下的都是消息文本。
+
+## 7 重算命令
+
+```bash
+python3 test/gen_doc_smoke.py && python3 test/check_doc_smoke.py
+python3 test/gen_known_defects.py --check
+python3 test/gen_coverage.py
+QT_QPA_PLATFORM=offscreen ctest --test-dir build-debug -j4
+./test/run_example.sh 0
+```

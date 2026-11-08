@@ -2074,6 +2074,60 @@ CVTMP = VARSIZE("VMTX_DYN")
 CALL ASSERT_EQ(CVTMP, 16, "VAR_MATRIX_DYNAMIC_VARSIZE")
 NONG += RESULT
 
+;---- 35.5 负向诊断 ----
+; DOC_SMOKE UNDECLARED_STRFORM_X error call xfail=C++ 实际输出“变量未声明”，与 C# 未定义标识符语义诊断不一致
+; NEGATIVE UNDECLARED_STRFORM_X: expected error containing 未定義
+; ISOLATED_FIXTURE UNDECLARED_STRFORM_X err:未定義
+;   PRINTFORMW [%NO_SUCH_SMOKE%]
+; DOC_SMOKE UNDECLARED_EXPR_X error call xfail=C++ 实际输出“变量未声明”，与 C# 未定义标识符语义诊断不一致
+; NEGATIVE UNDECLARED_EXPR_X: expected error containing 未定義
+; ISOLATED_FIXTURE UNDECLARED_EXPR_X err:未定義
+;   CVTMP = NO_SUCH_SMOKE + 1
+; DOC_SMOKE TOPLEVEL_DIM_WARN warning call
+; NEGATIVE TOPLEVEL_DIM_WARN: expected diagnostic containing 声明被忽略
+; ISOLATED_FIXTURE TOPLEVEL_DIM_WARN warn:声明被忽略
+;   #DIM TOP_SMOKE_DIM
+; DOC_SMOKE TOPLEVEL_DIMS_WARN warning call
+; NEGATIVE TOPLEVEL_DIMS_WARN: expected diagnostic containing 忽略
+; ISOLATED_FIXTURE TOPLEVEL_DIMS_WARN warn:忽略
+;   #DIMS TOP_SMOKE_DIMS
+; DOC_SMOKE CONST_ASSIGN_X error call
+; NEGATIVE CONST_ASSIGN_X: expected error containing 不能赋值const变量
+; ISOLATED_FIXTURE CONST_ASSIGN_X err:不能赋值const变量
+;   VMTX_CI = 1
+; DOC_SMOKE CONST_ELEMENT_ASSIGN_X error call
+; NEGATIVE CONST_ELEMENT_ASSIGN_X: expected error containing 不能赋值const变量
+; ISOLATED_FIXTURE CONST_ELEMENT_ASSIGN_X err:不能赋值const变量
+;   VMTX_CI1:0 = 1
+; DOC_SMOKE ARRAY_INDEX_OOB_X error call
+; NEGATIVE ARRAY_INDEX_OOB_X: expected error containing 常量下标越界
+; ISOLATED_FIXTURE ARRAY_INDEX_OOB_X err:常量下标越界
+;   CVTMP = VMTX_I1:99
+; DOC_SMOKE ARRAY_3D_INDEX_OOB_X error call
+; NEGATIVE ARRAY_3D_INDEX_OOB_X: expected error containing 常量下标越界
+; ISOLATED_FIXTURE ARRAY_3D_INDEX_OOB_X err:常量下标越界
+;   CVTMP = VMTX_I3:0:0:99
+; DOC_SMOKE STR_TO_INT_ARG_X error call
+; NEGATIVE STR_TO_INT_ARG_X: expected error containing 整型表达式
+; ISOLATED_FIXTURE STR_TO_INT_ARG_X err:整型表达式
+;   CVTMP = ABS("x")
+; DOC_SMOKE ARRAYCOPY_TYPE_X error call xfail=C++ 仅报告泛化的源和目标类型或维数不同，未提供 C# 类型不匹配诊断
+; NEGATIVE ARRAYCOPY_TYPE_X: expected error containing 类型不一致
+; ISOLATED_FIXTURE ARRAYCOPY_TYPE_X err:类型不一致
+;   ARRAYCOPY "VMTX_I1", "VMTX_S1"
+; DOC_SMOKE ARRAYCOPY_DIM_X error call xfail=C++ 仅报告泛化的源和目标类型或维数不同，未提供 C# 维数不匹配诊断
+; NEGATIVE ARRAYCOPY_DIM_X: expected error containing 维度不一致
+; ISOLATED_FIXTURE ARRAYCOPY_DIM_X err:维度不一致
+;   ARRAYCOPY "VMTX_I1", "VMTX_I2"
+; DOC_SMOKE ARRAYCOPY_CONST_TARGET_X error call xfail=C++ ARRAYCOPY 只报告泛化的只读目标错误，消息与 C# 指定的只读诊断不同
+; NEGATIVE ARRAYCOPY_CONST_TARGET_X: expected error containing 只读目标变量
+; ISOLATED_FIXTURE ARRAYCOPY_CONST_TARGET_X err:只读目标变量
+;   ARRAYCOPY "VMTX_I1", "VMTX_CI1"
+; DOC_SMOKE ARRAYCOPY_UNDEFINED_X error call xfail=C++ 报未定义数组，C# IdentifierDictionary 路径报告无效变量名
+; NEGATIVE ARRAYCOPY_UNDEFINED_X: expected error containing 变量名不存在
+; ISOLATED_FIXTURE ARRAYCOPY_UNDEFINED_X err:变量名不存在
+;   ARRAYCOPY "NO_ARRAY_SMOKE", "VMTX_I1"
+
 ;---- 35.3 需注入输入的条目（供 runner 组 script 用） ----
 ;   AWAIT: 无需注入：AWAIT 50 等满 50ms 自动继续；若移植仍把 AWAIT 当「等待键」实现，则备 1 个数值 0
 ;   BINPUT: 1 个数值：0（须命中画面已按钮化的 0/1 → RESULT=0；该命令会强制换行刷新后再扫按钮。移植若仍按 15_MOUSE.ERB 的「输入族桩」处理则不消费此值）

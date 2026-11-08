@@ -152,7 +152,7 @@ def skip_reason(text: str) -> str | None:
 
 
 def load_reviewed():
-    """复核清单（6 列旧格式兼容；第 7 列 expected 可为 int:... 或 str:...）。"""
+    """复核清单；第 7 列 expected，第 8 列 xfail。"""
     if not REVIEWED_TSV.exists():
         return None
     rows = []
@@ -160,13 +160,21 @@ def load_reviewed():
         if not line.strip() or line.startswith("#"):
             continue
         c = line.split("\t")
-        if not 5 <= len(c) <= 7:
-            raise ValueError(f"{REVIEWED_TSV}:{line_no}: expected 5 to 7 columns, got {len(c)}")
+        if not 5 <= len(c) <= 8:
+            raise ValueError(f"{REVIEWED_TSV}:{line_no}: expected 5 to 8 columns, got {len(c)}")
         c[3] = decode_tsv_snippet(c[3])
-        c += [""] * (7 - len(c))
-        if c[6] and not c[6].startswith(("int:", "str:")):
+        c += [""] * (8 - len(c))
+        if c[1] == "error":
+            if not c[6].startswith("err:") or not c[6][4:].strip():
+                raise ValueError(f"{REVIEWED_TSV}:{line_no}: error expected must be err:<message substring>")
+        elif c[1] == "warning":
+            if not c[6].startswith("warn:") or not c[6][5:].strip():
+                raise ValueError(f"{REVIEWED_TSV}:{line_no}: warning expected must be warn:<message substring>")
+        elif c[6] and not c[6].startswith(("int:", "str:")):
             raise ValueError(f"{REVIEWED_TSV}:{line_no}: invalid expected value {c[6]!r}")
-        rows.append(tuple(c))          # name kind mode snippet note input expected
+        if c[7] and not c[7].startswith("xfail: "):
+            raise ValueError(f"{REVIEWED_TSV}:{line_no}: xfail must be empty or start with 'xfail: '")
+        rows.append(tuple(c))          # name kind mode snippet note input expected xfail
     return rows
 
 
@@ -190,6 +198,8 @@ VAR_DECLS = [
     '#DIMS CONST VMTX_CS = "甲", "乙"',      # 常量字符串 1 维
     "#DIM DYNAMIC VMTX_DYN, 16",            # DYNAMIC 整数（可 VARSET 伸缩）
     "#DIMS DYNAMIC VMTX_DYNS, 16",          # DYNAMIC 字符串
+    "#DIM VMTX_CHARCOUNT",
+    "#DIM VMTX_CHARID",
 ]
 
 # (name, 赋值/读取语句, 期望, 说明)
@@ -248,6 +258,27 @@ VAR_CASES = [
      "str:动态", "DYNAMIC 字符串数组：赋值后读回"),
     ("VAR_MATRIX_DYNAMIC_VARSIZE", ['CVTMP = VARSIZE("VMTX_DYN")'], "int:16",
      "DYNAMIC 数组：VARSIZE 反映声明尺寸"),
+    ("VAR_MATRIX_VARSIZE_EXPR_NAME", ['CVTMP = VARSIZE(VMTX_I1)'], "int:8",
+     "VARSIZE 以变量表达式作为名字实参"),
+    ("VAR_MATRIX_VARSIZE_STRING_NAME", ['CVTMP = VARSIZE("VMTX_I1")'], "int:8",
+     "VARSIZE 以字符串字面量作为名字实参"),
+    ("VAR_MATRIX_UNDERSCORE_DIGITS", ['VMTX_I2:2:4 = 918', 'CVTMP = VMTX_I2:2:4'], "int:918",
+     "标识符下划线与数字组合及二维边界内访问"),
+    ("VAR_MATRIX_VARSET_RANGE", ['VMTX_I1:2 = 91', 'VARSET VMTX_I1, 0, 0, 8', 'CVTMP = VMTX_I1:2'], "int:0",
+     "VARSET 指定全数组填零"),
+    ("VAR_MATRIX_CHARACTER_FAMILY", [
+        "VMTX_CHARCOUNT = CHARANUM",
+        "ADDCHARA 0",
+        "VMTX_CHARID = CHARANUM - 1",
+        "TARGET = VMTX_CHARID",
+        "BASE:0 = 101", "MAXBASE:0 = 102", "ABL:0 = 103", "TALENT:0 = 104",
+        "EXP:0 = 105", "MARK:0 = 106", "PALAM:0 = 107", "CFLAG:0:1 = 108",
+        'CSTR:0:1 \'= "角色字符串"', 'NAME:0 \'= "角色名"', 'CALLNAME:0 \'= "呼び名"',
+        "CDFLAG:0:1 = 109",
+        "CVTMP = (BASE:0 == 101 && MAXBASE:0 == 102 && ABL:0 == 103 && TALENT:0 == 104 && EXP:0 == 105 && MARK:0 == 106 && PALAM:0 == 107 && CFLAG:0:1 == 108 && CDFLAG:0:1 == 109 && CSTR:0:1 == \"角色字符串\" && NAME:0 == \"角色名\" && CALLNAME:0 == \"呼び名\")",
+        "DELCHARA VMTX_CHARID",
+        "CVTMP += (CHARANUM == VMTX_CHARCOUNT)"
+    ], "int:2", "角色变量全族与 CDFLAG 第二维；临时 ADDCHARA/DELCHARA 前后 CHARANUM 恢复；单下标使用 TARGET"),
 ]
 
 # 变量矩阵用到的辅助函数（形参/REF 只能写在函数体内，故单独成函数）
@@ -290,7 +321,7 @@ def main() -> int:
     draft = build_draft()
     if "--check" not in sys.argv:
         OUT_TSV.write_text(
-            "# name\tkind\tmode\tsnippet\tnote\tinput\texpected\n"
+            "# name\tkind\tmode\tsnippet\tnote\tinput\texpected\txfail\n"
             + "\n".join("\t".join(r).rstrip() for r in draft) + "\n",
             encoding="utf-8")
 
@@ -314,6 +345,7 @@ def main() -> int:
     cmds = [r for r in rows if r[1] == "cmd"]
     languages = [r for r in rows if r[1] == "language"]
     variables = [r for r in rows if r[1] == "var"]
+    errors = [r for r in rows if r[1] in ("error", "warning")]
     body = [
         ";=============================================================",
         "; [35] 文档语义冒烟（由 test/gen_doc_smoke.py 从 test/data/*.md 生成，勿手改）",
@@ -371,7 +403,12 @@ def main() -> int:
     fed = []                                        # 需要 runner 注入输入的条目
 
     def emit(name: str, mode: str, snip: str, note: str, inp: str = "", expected: str = "") -> None:
-        if mode == "call":
+        if _kind in ("error", "warning"):
+            label = "diagnostic" if _kind == "warning" else "error"
+            body.append(f"; NEGATIVE {name}: expected {label} containing {expected.split(':', 1)[-1]}")
+            body.append(f"; ISOLATED_FIXTURE {name} {expected}")
+            body.extend(f";   {line}" for line in snip.splitlines())
+        elif mode == "call":
             body.extend(snip.splitlines())              # TSV 字段中的真实换行表示多行 ERB
             if expected:
                 typ, value = expected.split(":", 1)
@@ -387,18 +424,18 @@ def main() -> int:
         else:
             body.append(f"; SKIP {name} —— {note}".rstrip())
 
-    for section_name, section_rows in (("35.1 式中函数", funcs), ("35.2 命令", cmds), ("35.3 语言特性", languages), ("35.4 变量赋值与获取", variables)):
+    for section_name, section_rows in (("35.1 式中函数", funcs), ("35.2 命令", cmds), ("35.3 语言特性", languages), ("35.4 变量赋值与获取", variables), ("35.5 负向诊断", errors)):
         if section_name != "35.1 式中函数":
             body += ["", f";---- {section_name} ----"]
         for row in section_rows:
             row = tuple(row) + ("",) * (7 - len(row))
-            name, _kind, mode, snip, note, inp, expected = row[:7]
+            row = tuple(row) + ("",) * (8 - len(row))
+            name, _kind, mode, snip, note, inp, expected, xfail = row[:8]
             marker = "DOC_EXAMPLE" if name.startswith("DOC_EXAMPLE_") else "DOC_SMOKE"
+            xfail_marker = f" xfail={xfail[7:]}" if xfail else ""
+            body.append(f"; {marker} {name} {_kind} {mode}{xfail_marker}")
             if marker == "DOC_EXAMPLE" and _kind == "cmd" and expected:
-                body.append(f"; {marker} {name} {_kind} call")
                 body.append("; SOURCE " + note.split(" 示例 ", 1)[0])
-            else:
-                body.append(f"; {marker} {name} {_kind} {mode}")
             if _kind == "language":
                 if name.startswith("A"):
                     source = "变量.md"

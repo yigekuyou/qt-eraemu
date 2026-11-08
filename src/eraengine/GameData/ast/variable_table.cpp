@@ -135,14 +135,24 @@ void computeVariableAccess(VariableNode& var, const VariableTable& table,
     if (upper == QLatin1String("ARGS")) {
         var.accessKind = VariableNode::AccessKind::ArgStr; return;
     }
-    // 5) 角色数据变量 / 常数：类别已定（chara 槽位翻译、常数折叠仍走运行期链）
+    // 5) 声明表中的常量必须先绑定声明身份。walkApply 会把声明常量标成
+    // readOnly；若先走下面的通用只读分支，accessKey 会保持为空，运行期
+    // readConst 就无法在正确的私有/全局常量表中查值。
+    const auto* d = table.find(var.name(), function);
+    if (d && d->isConst) {
+        const bool functionLocal = d->scope == VarScope::Local && !d->scopeKey.isEmpty();
+        var.accessKey.name = eravar::internName(upper);
+        var.accessKey.scope = functionLocal ? eravar::internName(d->scopeKey) : 0;
+        var.accessKind = VariableNode::AccessKind::Const;
+        return;
+    }
+    // 6) 角色数据变量 / 内建常数：类别已定（chara 槽位翻译、常数折叠仍走运行期链）
     if (var.characterData) {
         var.accessKind = VariableNode::AccessKind::Chara; return;
     }
     if (var.readOnly) {
         var.accessKind = VariableNode::AccessKind::Const; return;
     }
-    const auto* d = table.find(var.name(), function);
     if (!d) {
         // 未声明名：无表项时才可能是「裸用户槽」。若带系统元数据（TA/TB/CDFLAG
         // 之类），旧路有系统特判 —— 类别/槽位都判不出来，留 Dynamic（唯一剩下的
@@ -153,10 +163,7 @@ void computeVariableAccess(VariableNode& var, const VariableTable& table,
         var.accessKey.name = eravar::internName(upper);
         return;
     }
-    // 6) 表项：常数 / 角色数据 / REF 形参 —— 各自的类别（REF 归 Param，不另立）
-    if (d->isConst) {
-        var.accessKind = VariableNode::AccessKind::Const; return;
-    }
+    // 7) 表项：角色数据 / REF 形参 —— 各自的类别（REF 归 Param，不另立）
     if (d->isCharaData) {
         var.accessKind = VariableNode::AccessKind::Chara; return;
     }
@@ -655,7 +662,9 @@ const T* VariableTable::findScopedConst(const QHash<QString, QHash<QString, T>>&
     const QString n = nk(name);
     // 1) 当前作用域的私有常量
     if (!scope.isEmpty()) {
-        const auto sit = store.constFind(nk(scope));
+        const auto canonical = m_localScopeByUpper.constFind(scope.toUpper());
+        const QString owner = canonical == m_localScopeByUpper.constEnd() ? scope : canonical.value();
+        const auto sit = store.constFind(nk(owner));
         if (sit != store.constEnd()) {
             const auto it = sit.value().constFind(n);
             if (it != sit.value().constEnd()) return &it.value();
@@ -834,6 +843,34 @@ int VariableTable::constStrArraySize(const QString& name, const QString& scope) 
 {
     const QStringList* vals = findScopedConst(m_constStrArray, name, scope);
     return vals ? vals->size() : 0;
+}
+
+bool VariableTable::resolveNamedElement(const QString& name, int index, OperandType type,
+                                         QVariant& out, const QString& scope) const
+{
+    const VariableDecl* decl = find(name, scope);
+    if (!decl || !decl->isConst) return false;
+    if (type == OperandType::Str) {
+        QString value;
+        if (!constStrArrayAt(name, index, value, scope)) return false;
+        out = value;
+        return true;
+    }
+    if (type == OperandType::Int) {
+        qint64 value = 0;
+        if (!constArrayAt(name, index, value, scope)) return false;
+        out = QVariant::fromValue(value);
+        return true;
+    }
+    return false;
+}
+
+int VariableTable::resolveNamedArraySize(const QString& name, const QString& scope) const
+{
+    const VariableDecl* decl = find(name, scope);
+    if (!decl || !decl->isConst) return 0;
+    const int intSize = constArraySize(name, scope);
+    return intSize > 0 ? intSize : constStrArraySize(name, scope);
 }
 
 int VariableTable::constCount() const {

@@ -61,6 +61,9 @@ static void run(const QString& name, const QStringList& source, qint64 expected,
     }
     const qint64 actual = storage.getGlobalInt1DInCurrentFrame("CHECK", 0);
     if (result != expectedState || actual != expected) {
+        std::fprintf(stderr, "FAIL %s: state %d expected state %d; actual %lld expected %lld\n",
+                     qPrintable(name), int(result), int(expectedState),
+                     static_cast<long long>(actual), static_cast<long long>(expected));
         qCritical() << name << "state" << int(result) << "actual" << actual << "expected" << expected;
         ++failures;
     } else qInfo() << "PASS" << name;
@@ -209,6 +212,316 @@ static void callStackReportsRealFrames() {
                     << "depth" << table.depth();
         ++failures;
     } else qInfo() << "PASS 栈深与 EraParseTable::depth 一致";
+}
+
+static void constArrayCopyMatrix() {
+    struct Case { const char* name; const char* declaration; const char* path; bool isConst; };
+    const Case cases[] = {
+        {"global const top", "#DIMS CONST CATS = \"a\", \"b\", \"c\"", "T.ERB", true},
+        {"global const nested", "#DIMS CONST CATS = \"a\", \"b\", \"c\"", "A/B/T.ERB", true},
+        {"global ordinary top", "#DIMS CATS = \"a\", \"b\", \"c\"", "T.ERB", false},
+        {"global ordinary nested", "#DIMS CATS = \"a\", \"b\", \"c\"", "A/B/T.ERB", false},
+    };
+    for (const auto& c : cases) {
+        VariableStorage storage;
+        ProcessState state;
+        EraParseTable table(&state);
+        ExecutionEngine engine(&storage, nullptr);
+        ExpressionEvaluator evaluator;
+        engine.setParseTable(&table);
+        engine.setExpressionEvaluator(&evaluator);
+        table.setExpressionEvaluator(&evaluator);
+        table.setVariableStorage(&storage);
+        ScriptRunner runner(&table, &engine, &state, &storage);
+        runner.setExpressionEvaluator(&evaluator);
+        runner.setStepLimit(1000);
+        const QStringList globals = {QString::fromUtf8(c.declaration),
+                                     "#DIMS CONST WORDS = \"x\", \"y\", \"z\"",
+                                     "#DIMS DST, 3", "#DIMS SDST, 3", "#DIMS FDST, 3", "#DIMS COPY_SOURCE_NAME",
+                                     "#DIMS CONST FMT = \"CATS\""};
+        table.loadScript("g", table.buildScriptAst("g", globals, "g.ERH", true), true);
+        QStringList source = {"@MAIN"};
+        if (!c.isConst) source.append("CATS:0 '= \"a\", \"b\", \"c\"");
+        source.append({"ARRAYCOPY \"CATS\", \"DST\"", "COPY_SOURCE_NAME '= \"CATS\"",
+                       "ARRAYCOPY COPY_SOURCE_NAME, \"SDST\"", "COPY_SOURCE_NAME '= FMT", "ARRAYCOPY COPY_SOURCE_NAME, \"FDST\"",
+                       "RETURN"});
+        table.loadScript("t", table.buildScriptAst("t", source, QString::fromUtf8(c.path)));
+        table.markLoadComplete();
+        QVariant resolved;
+        bool lookupOk = table.variableTable().resolveNamedArraySize(QStringLiteral("CATS")) == (c.isConst ? 3 : 0);
+        if (c.isConst) {
+            lookupOk = lookupOk
+                && table.variableTable().resolveNamedElement(QStringLiteral("CATS"), 1,
+                                                              OperandType::Str, resolved)
+                && resolved.toString() == QStringLiteral("b");
+        }
+        table.setEntryPoint("MAIN");
+        const auto result = runner.runToCompletion();
+        const QStringList actual = {storage.getGlobalStr1DInCurrentFrame("DST", 0),
+                                    storage.getGlobalStr1DInCurrentFrame("DST", 1),
+                                    storage.getGlobalStr1DInCurrentFrame("DST", 2)};
+        const QStringList stringActual = {storage.getGlobalStr1DInCurrentFrame("SDST", 0),
+                                          storage.getGlobalStr1DInCurrentFrame("SDST", 1),
+                                          storage.getGlobalStr1DInCurrentFrame("SDST", 2)};
+        const QStringList formattedActual = {storage.getGlobalStr1DInCurrentFrame("FDST", 0),
+                                             storage.getGlobalStr1DInCurrentFrame("FDST", 1),
+                                             storage.getGlobalStr1DInCurrentFrame("FDST", 2)};
+        if (!lookupOk || result != ExecState::Halt || actual != QStringList({"a", "b", "c"})
+            || stringActual != QStringList({"a", "b", "c"})
+            || formattedActual != QStringList({"a", "b", "c"})) {
+            qCritical() << "FAIL ARRAYCOPY matrix" << c.name << int(result) << actual << stringActual << formattedActual;
+            ++failures;
+        } else qInfo() << "PASS ARRAYCOPY matrix" << c.name << "(int+str)";
+    }
+}
+
+static void evalScopeConstShadowing() {
+    VariableStorage storage;
+    ProcessState state;
+    EraParseTable table(&state);
+    ExecutionEngine engine(&storage, nullptr);
+    ExpressionEvaluator evaluator;
+    engine.setParseTable(&table);
+    engine.setExpressionEvaluator(&evaluator);
+    table.setExpressionEvaluator(&evaluator);
+    table.setVariableStorage(&storage);
+    ScriptRunner runner(&table, &engine, &state, &storage);
+    runner.setExpressionEvaluator(&evaluator);
+
+    table.loadScript("g", table.buildScriptAst("g", {
+        "#DIMS CONST WORDS = \"global-0\", \"global-1\"",
+    }, "g.ERH", true), true);
+    table.loadScript("a", table.buildScriptAst("a", {
+        "@MAIN", "#DIMS CONST WORDS = \"local-0\", \"local-1\"",
+        "CHECK = WORDS:0 == \"local-0\"", "RETURN",
+    }, "A/T.ERB"));
+    table.markLoadComplete();
+    table.setEntryPoint("MAIN");
+    const auto result = runner.runToCompletion();
+    if (result != ExecState::Halt) {
+        qCritical() << "FAIL evalVar scope fixture did not execute" << int(result);
+        ++failures;
+        return;
+    }
+    const auto localAst = table.runtimeVariableReference(QStringLiteral("WORDS:0"));
+    const auto globalAst = table.runtimeVariableReference(QStringLiteral("WORDS:0"));
+    const QVariant local = evaluator.evaluate(*localAst, &storage, nullptr, table.executionScopeId());
+    const QVariant global = evaluator.evaluate(*globalAst, &storage, nullptr, eravar::kGlobalScope);
+    if (stringText(local) != QStringLiteral("local-0")
+        || stringText(global) != QStringLiteral("global-0")) {
+        qCritical() << "FAIL runtime variable evaluation scope" << stringText(local) << stringText(global);
+        ++failures;
+    } else qInfo() << "PASS evaluator resolves CONST by active scope and global scope";
+}
+
+static void namedStorageResolutionMatrix() {
+    struct Case {
+        QString name;
+        QString scope;
+        OperandType type;
+        int size;
+        QVariant expected;
+    };
+    VariableTable table;
+    VariableDecl globalStr;
+    globalStr.name = QStringLiteral("GLOBAL_WORDS");
+    globalStr.type = OperandType::Str;
+    globalStr.dimension = 3;
+    globalStr.lengths = {3};
+    globalStr.isConst = true;
+    table.add(globalStr);
+    table.setConstStrArray(globalStr.name, {QStringLiteral("通常"), QStringLiteral("じと"), QStringLiteral("笑")});
+
+    VariableDecl localStr = globalStr;
+    localStr.name = QStringLiteral("WORDS");
+    localStr.scope = VarScope::Local;
+    localStr.scopeKey = QStringLiteral("A");
+    localStr.function = QStringLiteral("A");
+    table.add(localStr);
+    table.setConstStrArray(localStr.name, {QStringLiteral("A0"), QStringLiteral("A1"), QStringLiteral("A2")}, QStringLiteral("A"));
+
+    VariableDecl otherStr = localStr;
+    otherStr.scopeKey = QStringLiteral("B");
+    otherStr.function = QStringLiteral("B");
+    table.add(otherStr);
+    table.setConstStrArray(otherStr.name, {QStringLiteral("B0"), QStringLiteral("B1"), QStringLiteral("B2")}, QStringLiteral("B"));
+
+    VariableDecl intConst;
+    intConst.name = QStringLiteral("NUMBERS");
+    intConst.type = OperandType::Int;
+    intConst.dimension = 1;
+    intConst.lengths = {3};
+    intConst.isConst = true;
+    table.add(intConst);
+    table.setConstArray(intConst.name, {10, 20, 30});
+
+    VariableDecl ordinary;
+    ordinary.name = QStringLiteral("ORDINARY");
+    ordinary.type = OperandType::Str;
+    ordinary.dimension = 1;
+    ordinary.lengths = {3};
+    table.add(ordinary);
+
+    VariableDecl dynamic = ordinary;
+    dynamic.name = QStringLiteral("DYNAMIC_WORDS");
+    dynamic.isDynamic = true;
+    table.add(dynamic);
+
+    const Case cases[] = {
+        {QStringLiteral("GLOBAL_WORDS"), {}, OperandType::Str, 3, QVariant(QStringLiteral("じと"))},
+        {QStringLiteral("WORDS"), QStringLiteral("A"), OperandType::Str, 3, QVariant(QStringLiteral("A1"))},
+        {QStringLiteral("WORDS"), QStringLiteral("B"), OperandType::Str, 3, QVariant(QStringLiteral("B1"))},
+        {QStringLiteral("NUMBERS"), {}, OperandType::Int, 3, QVariant::fromValue<qint64>(20)},
+    };
+    for (const Case& c : cases) {
+        QVariant actual;
+        const bool elementOk = c.expected.isValid()
+            ? table.resolveNamedElement(c.name, 1, c.type, actual, c.scope)
+                && (c.type == OperandType::Str ? actual.toString() == c.expected.toString()
+                                                : actual.toLongLong() == c.expected.toLongLong())
+            : !table.resolveNamedElement(c.name, 1, c.type, actual, c.scope);
+        const bool ok = table.resolveNamedArraySize(c.name, c.scope) == c.size && elementOk;
+        if (!ok) {
+            qCritical() << "FAIL named storage matrix" << c.name << c.scope
+                        << table.resolveNamedArraySize(c.name, c.scope) << actual;
+            ++failures;
+        }
+    }
+    QVariant mutableValue;
+    const bool mutableRejected = !table.resolveNamedElement(QStringLiteral("ORDINARY"), 0,
+                                                             OperandType::Str, mutableValue);
+    const bool dynamicRejected = !table.resolveNamedElement(QStringLiteral("DYNAMIC_WORDS"), 0,
+                                                             OperandType::Str, mutableValue);
+    if (!mutableRejected || !dynamicRejected) {
+        qCritical() << "FAIL named storage matrix mutable arrays must defer to runtime storage";
+        ++failures;
+    } else {
+        qInfo() << "PASS named storage matrix (scope/type/const/dynamic)";
+    }
+}
+
+static void scriptStorageResolutionAndDiagnostics() {
+    VariableStorage storage;
+    ProcessState state;
+    EraParseTable table(&state);
+    ExecutionEngine engine(&storage, nullptr);
+    ExpressionEvaluator evaluator;
+    engine.setParseTable(&table);
+    engine.setExpressionEvaluator(&evaluator);
+    table.setExpressionEvaluator(&evaluator);
+    table.setVariableStorage(&storage);
+    ScriptRunner runner(&table, &engine, &state, &storage);
+    runner.setExpressionEvaluator(&evaluator);
+    runner.setStepLimit(1000);
+    QObject::connect(&runner, &ScriptRunner::errorOccurred, [&state](const QString& message) {
+        std::fprintf(stderr, "storage matrix runtime error: %s\n", qPrintable(message));
+        state.setErrorState();
+    });
+
+    table.loadScript("globals", table.buildScriptAst("globals", {
+        "#DIMS CONST WORDS = \"global-0\", \"global-1\", \"global-2\"",
+        "#DIMS CONST IMG_EYE_PATTERN = \"normal\", \"squint\", \"smile\"",
+        "#DIMS NAME",
+        "#DIM CONST NUMBER = 42",
+        "#DIMS DST, 3", "#DIMS DST_NAME, 3", "#DIMS DST_FORMAT, 3", "#DIMS DST_CONST_FORMAT, 3",
+        "#DIMS NAME", "#DIM OBS, 8"
+    }, "GLOBAL.ERH", true), true);
+    const auto built = table.buildScriptAst("script", {
+        "@MAIN", "#DIMS CONST WORDS = \"local-0\", \"local-1\", \"local-2\"",
+        "#DIMS CONST NAMES = \"EYE\", \"EYE\", \"EYE\"",
+        "#DIMS PART", "PART '= \"EYE\"",
+        "ARRAYCOPY \"IMG_EYE_PATTERN\", \"DST\"",
+        "NAME '= \"IMG_EYE_PATTERN\"", "ARRAYCOPY NAME, \"DST_NAME\"",
+        "ARRAYCOPY @\"IMG_%PART%_PATTERN\", \"DST_FORMAT\"",
+        "ARRAYCOPY @\"IMG_%NAMES:0%_PATTERN\", \"DST_CONST_FORMAT\"",
+        "OBS:6 = NAME == \"IMG_EYE_PATTERN\"",
+        "OBS:0 = WORDS:0 == \"local-0\"",
+        "OBS:1 = VARSIZE(\"WORDS\")",
+        "OBS:2 = WORDS:1 == \"local-1\"",
+        "OBS:3 = NUMBER == 42",
+        "OBS:4 = NAMES:0 == \"EYE\"",
+        "OBS:5 = VARSIZE(\"NAMES\")",
+        "RETURN"
+    }, "A/B/C.ERB");
+    table.loadScript("script", built);
+    table.markLoadComplete();
+    storage.installPrivateScopeTable(table.variableTable().buildPrivateNameTable());
+    // Production load_passes installs these providers after declarations are complete.
+    // This hand-built fixture must expose private CONST arrays to expression evaluation too.
+    evaluator.setConstArrayChecker([&table](const QString& name, eravar::ScopeId scope) {
+        return table.variableTable().resolveNamedArraySize(name, eravar::nameOf(scope)) > 0;
+    });
+    evaluator.setConstArraySizeProvider([&table](const QString& name, eravar::ScopeId scope) {
+        return table.variableTable().resolveNamedArraySize(name, eravar::nameOf(scope));
+    });
+    evaluator.setConstArrayProvider([&table](const QString& name, int index, eravar::ScopeId scope,
+                                              QVariant& out) {
+        const QString owner = eravar::nameOf(scope);
+        return table.variableTable().resolveNamedElement(name, index,
+            table.variableTable().typeOf(name, owner), out, owner);
+    });
+    table.setEntryPoint("MAIN");
+    storage.setPrivateScope(eravar::internName(built.lines.value(0).scopeKey),
+                            table.variableTable().localNamesOfRef(built.lines.value(0).scopeKey));
+    const auto result = runner.runToCompletion();
+    const QStringList expected = {"normal", "squint", "smile"};
+    auto copied = [&](const QString& name) {
+        return QStringList{storage.getGlobalStr1DInCurrentFrame(name, 0),
+                           storage.getGlobalStr1DInCurrentFrame(name, 1),
+                           storage.getGlobalStr1DInCurrentFrame(name, 2)};
+    };
+    bool ok = result == ExecState::Halt && copied("DST") == expected
+        && copied("DST_NAME") == expected && copied("DST_FORMAT") == expected
+        && copied("DST_CONST_FORMAT") == expected;
+    for (int i = 0; i < 7; ++i)
+        ok &= storage.getGlobalInt1DInCurrentFrame("OBS", i)
+            == ((i == 1 || i == 5) ? 3 : 1);
+    if (!ok) {
+        QVariant privateConst;
+        const auto* namesDecl = table.variableTable().find(QStringLiteral("NAMES"), built.lines.value(1).scopeKey);
+        const bool privateConstFound = table.variableTable().resolveNamedElement(
+            QStringLiteral("NAMES"), 0, OperandType::Str, privateConst, built.lines.value(1).scopeKey);
+        QVariant canonicalConst;
+        const bool canonicalConstFound = table.variableTable().resolveNamedElement(
+            QStringLiteral("NAMES"), 0, OperandType::Str, canonicalConst,
+            eravar::nameOf(eravar::internName(built.lines.value(1).scopeKey)));
+        const QString scopeText = eravar::nameOf(eravar::internName(built.lines.value(1).scopeKey));
+        qCritical() << "FAIL script/runtime variable resolution" << int(result)
+                    << "scopeText" << scopeText
+                    << "size" << table.variableTable().constStrArraySize(QStringLiteral("NAMES"), scopeText)
+                    << "direct" << table.variableTable().find(QStringLiteral("NAMES"), scopeText)->scopeKey
+                    << copied("DST") << copied("DST_NAME") << copied("DST_FORMAT")
+                    << copied("DST_CONST_FORMAT") << "scope" << built.lines.value(1).scopeKey
+                    << "decl" << (namesDecl != nullptr) << "const" << privateConstFound << privateConst
+                    << "canonical" << canonicalConstFound << canonicalConst
+                    << "scopeId" << eravar::nameOf(eravar::internName(built.lines.value(1).scopeKey));
+        ++failures;
+    } else qInfo() << "PASS script/runtime CONST, dynamic names, scope, VARSIZE and direct indexing";
+
+    const auto rejected = [&](const QStringList& lines, const QString& path) {
+        ProcessState probeState;
+        EraParseTable probe(&probeState);
+        ExpressionEvaluator probeEvaluator;
+        probe.setExpressionEvaluator(&probeEvaluator);
+        const auto script = probe.buildScriptAst(QStringLiteral("probe"), lines, path, false);
+        probe.loadScript(QStringLiteral("probe"), script, false, path);
+        probe.markLoadComplete();
+        bool foundError = !probe.parseDiagnostics().all().isEmpty();
+        for (int i = 0; i < script.lines.size(); ++i) {
+            const auto* loaded = probe.lineAt(QStringLiteral("probe"), i);
+            if (loaded) foundError |= loaded->isError || !loaded->argument.typeOk;
+        }
+        return foundError;
+    };
+    if (!rejected({"@MAIN", "#DIM CONST FIXED = 7", "FIXED = 8", "RETURN"}, "const-write.ERB")) {
+        qCritical() << "FAIL CONST scalar write was not diagnosed";
+        ++failures;
+    } else qInfo() << "PASS CONST scalar write diagnosed";
+    if (!rejected({"@MAIN", "#DIMS VALUE", "CALL TAKE(VALUE)", "RETURN",
+                   "@TAKE(ARG)", "#DIM ARG", "RETURN"}, "str-int.ERB")) {
+        qCritical() << "FAIL Str-to-Int call argument was not diagnosed";
+        ++failures;
+    } else qInfo() << "PASS Str-to-Int call argument diagnosed";
 }
 
 static void constArrayIntrospection() {
@@ -700,6 +1013,10 @@ int main(int argc, char** argv) {
     chkDataCallForm();
     htmlFlow();
     tryListLoadTime();
+    constArrayCopyMatrix();
+    evalScopeConstShadowing();
+    namedStorageResolutionMatrix();
+    scriptStorageResolutionAndDiagnostics();
     constArrayIntrospection();
     callStackReportsRealFrames();
     inputsSecondArgumentIsMouseFlag();
@@ -808,6 +1125,7 @@ int main(int argc, char** argv) {
         "CALLFORM SUB_{A}(A)",
         "RETURN",
         "@SUB_7(NUM)",
+        "#DIM NUM",
         "CHECK = NUM * 10",
         "RETURN"}, 70);
     // 形参名必须按**段身份**的形参名表判定（paramNames 的唯一键是段身份文本）：

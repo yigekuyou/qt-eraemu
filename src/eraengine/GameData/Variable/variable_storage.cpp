@@ -2874,6 +2874,24 @@ FlatStringValue VariableStorage::getStringSlotRaw(const QString& storageKey, con
     return readStrLocus(locus, indices);
 }
 
+bool VariableStorage::setStringSlotRaw(const QString& storageKey, const QList<int>& indices,
+                                       const FlatStringValue& value) {
+    const StrLocus locus = resolveStrLocus(storageKey, indices, eravar::kGlobalScope,
+                                           StrKeyState::ResolvedKey);
+    switch (locus.kind) {
+    case StrLocusKind::NegativeIndex: return false;
+    case StrLocusKind::GlobalStr:
+        writeStrSlot(locus.key, indices, value, "写");
+        return true;
+    case StrLocusKind::LocalStr:
+    case StrLocusKind::ArgStr:
+    case StrLocusKind::SavedataText:
+    case StrLocusKind::CharaStr:
+        return setStringSlot(storageKey, indices, value, eravar::kGlobalScope);
+    }
+    return false;
+}
+
 bool VariableStorage::setStringSlotInCurrentFrame(const QString& name, const QList<int>& indices, const FlatStringValue& value) {
     return setStringSlot(name, indices, value, m_privateScopeId);
 }

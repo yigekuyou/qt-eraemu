@@ -1470,6 +1470,21 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         return finalized(std::move(line));
     }
 
+    // ARRAYCOPY 两个参数都是完整字符串表达式。FORM 名字可能含有空格，
+    // 因而不能像通用 Raw 参数那样再按空白切分。
+    if (line.functionName == QLatin1String("ARRAYCOPY")) {
+        for (const QString& item : splitTopLevelComma(remainder)) {
+            const QString text = item.trimmed();
+            if (text.isEmpty()) continue;
+            Operand operand(text);
+            if (isFormArgument(text)) parseFormOperand(operand, text, resolve);
+            else if (wholeQuoted(text)) parseQuotedOperand(operand, text);
+            else if (resolve) operand.ast = resolve(text);
+            line.arguments.append(operand);
+        }
+        return finalized(std::move(line));
+    }
+
     // 逗号族（CALL/ForNext/Case/Expressions）：仅按顶层逗号切分；Raw：空白+逗号
     const QStringList tokens = splitOperands(remainder, argKind == ArgKind::Raw);
     for (const QString& token : tokens) {

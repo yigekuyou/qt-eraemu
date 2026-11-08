@@ -565,6 +565,8 @@ public:
         [[nodiscard]] QString getGlobalStr1DRaw(const QString& storageKey, int x) const;
         // 键已解析的 getStringSlot：返回值**带 markup 分片**（HTML 累积/打印模板靠它）
         [[nodiscard]] FlatStringValue getStringSlotRaw(const QString& storageKey, const QList<int>& indices) const;
+        bool setStringSlotRaw(const QString& storageKey, const QList<int>& indices,
+                              const FlatStringValue& value);
         // Raw 访问族（装载期「变量分词」的运行期直取路径用）：键是收尾期算好的
         // 静态存储键（私有名 = FUNC\x1fNAME 复合键）。越界/缺槽返回 0/空串，
         // 写入侧按需扩容 —— 与按名访问的 get/setGlobal*D 语义一致，只是省掉

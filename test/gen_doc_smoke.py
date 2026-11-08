@@ -258,6 +258,7 @@ def main() -> int:
         "#DIM NONG",
         "#DIM CVTMP",
         "#DIMS CVTMP_S",
+        "#DIMS S",
         "#DIM FLAG, 4",
         "#DIMS STR, 4",
         "#DIM SMOKE_IDX = 1",

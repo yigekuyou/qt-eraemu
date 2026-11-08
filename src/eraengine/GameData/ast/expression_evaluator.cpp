@@ -1172,23 +1172,27 @@ bool ExpressionEvaluator::readConst(DynamicContext& ctx, QVariant& out)
     const VariableNode& node = *ctx.node;
     VariableStorage* storage = ctx.storage;
     GameBaseData* gameBaseData = ctx.gameBaseData;
+    // CONST identity is resolved from the active scope at evaluation time. The
+    // VariableTable applies private-over-global lookup and writable shadowing for
+    // direct reads, FORM interpolation, and dynamic-name expressions alike.
+    const eravar::ScopeId constScope = ctx.scope;
     // ---- #DIM CONST 常量（求值期查表；对齐 C# 常数）----
     //   标量常数：`#DIM CONST X = 5` -> X
     //   常数数组：`#DIM CONST X, 3 = 1, 2, 3` -> X:i（必须按下标取，不能一律返回首元素）
     if (node.isArray() && !node.indices().isEmpty() && m_constArrayProvider
-        && (!m_constArrayChecker || m_constArrayChecker(ctx.varName, ctx.scope))) {
+        && (!m_constArrayChecker || m_constArrayChecker(ctx.varName, constScope))) {
         // 注意：只有确认是常数数组才求值下标 —— 否则下标表达式里的
         // 副作用（如 `BAG:(I++)`）会被算两遍
         const int idx = static_cast<int>(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
         QVariant cv;
-        if (m_constArrayProvider(ctx.varName, idx, ctx.scope, cv) && cv.isValid()) {
+        if (m_constArrayProvider(ctx.varName, idx, constScope, cv) && cv.isValid()) {
             out = cv;
             return true;
         }
     }
     if (!node.isArray() && m_constProvider) {
         QVariant cv;
-        if (m_constProvider(ctx.varName, ctx.scope, cv) && cv.isValid()) {
+        if (m_constProvider(ctx.varName, constScope, cv) && cv.isValid()) {
             out = cv;
             return true;
         }
@@ -1403,8 +1407,6 @@ const QList<ExpressionEvaluator::Resolver>& ExpressionEvaluator::resolverTable()
         { kPseudo, false, &ExpressionEvaluator::readIntLimits, nullptr },
         // 旧 972-980：RANDDATA
         { kPseudo, false, &ExpressionEvaluator::readRandData, nullptr },
-        // 旧 985-1000：#DIM CONST（标量 / 常数数组）
-        { kAllNames, false, &ExpressionEvaluator::readConst, nullptr },
         // 旧 1004-1035：字符串变量（RESULTS / LASTLOAD_TEXT / SAVEDATA_TEXT / 其余）
         { kAllNames, false, &ExpressionEvaluator::readStringVariable, nullptr },
         // 旧 1037-1038：LASTLOAD_NO / LASTLOAD_VERSION
@@ -1458,6 +1460,11 @@ QVariant ExpressionEvaluator::evaluateVariable(const VariableNode &node, Variabl
     DynamicContext ctx = makeDynamicContext(node, storage, gameBaseData, access,
                                             /*withAlias=*/!VariableNode::usesKey(access), scope);
     QVariant out;
+    // Declaration lookup is authoritative even when this AST was parsed before
+    // declarations were finalized (notably FORM interpolation children). Try the
+    // shared scoped CONST resolver before storage dispatch; non-CONST names simply
+    // fall through and retain their classified fast path.
+    if (readConst(ctx, out)) return out;
     for (const Resolver& r : resolverTable()) {
         if (!(r.kinds & VariableNode::bit(access))) continue;
         if (r.read && (this->*r.read)(ctx, out)) return out;
@@ -2490,12 +2497,9 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         // GetLength(dim) 口径取第 dim 维（0 起、不含角色号位）。维号越界 = 0
         // （C# 抛 CodeEE；本移植对脚本错误一律宽容，见报告「分歧裁决」）。
         qint64 size = storage ? storage->shapeOf(name, scope).lengthOf(dim) : 0;
-        // `#DIM(S) CONST X, N = …`：长度只在常数表里（见 m_constArraySizeProvider
-        // 的说明）。缺了这一步 VARSIZE("FLPEDIA_MAIN_CATEGORY") 恒 0 —— FL3.8 的
-        // FLPEDIA 主菜单用它决定类别标签个数，于是整块标签渲染成空。
-        if (size <= 0 && dim == 0 && m_constArraySizeProvider) {
+        // CONST array values and their lengths share VariableTable's scoped name resolver.
+        if (size <= 0 && dim == 0 && m_constArraySizeProvider)
             size = m_constArraySizeProvider(name, scope);
-        }
         // LOCAL / LOCALS / ARG / ARGS 没有「声明形状」（尺寸来自 #LOCALSIZE /
         // 函数形参个数），C# 走 LocalVariableToken.GetLength() 报**当前帧的槽位数**
         // —— `@F ... #LOCALSIZE 40` 里 VARSIZE("LOCAL") 必须是 40，否则
@@ -3521,6 +3525,17 @@ bool ExpressionEvaluator::assignStringVariable(const VariableNode& node, Variabl
         return true;
     }
     const QList<int> ids = resolveIndices(node, storage, gameBaseData, scope);
+    // Keep string writes on the same key boundary as string reads.  A typed AST
+    // already carries the declaration's private/global key; sending that key
+    // through name resolution a second time can make a private string look up
+    // the caller's scope (the NAME used by ARRAYCOPY is the minimal example).
+    const auto kind = node.accessKind;
+    const bool keyed = kind == VariableNode::AccessKind::GlobalStr1
+                    || kind == VariableNode::AccessKind::GlobalStr2
+                    || kind == VariableNode::AccessKind::GlobalStr3;
+    if (keyed && node.accessKey.name != 0)
+        return storage->setStringSlotRaw(storage->storageKeyFor(node.accessKey), ids,
+                                         FlatStringValue(value));
     return storage->setStringSlot(name, ids, FlatStringValue(value), scope);
 }
 

@@ -250,7 +250,7 @@ QString EraDBusDebug::evalVar(const QString& text) {
         // —— 会把「常量=300」误报成 0，取证结论完全失效。
         ExpressionEvaluator* ev = m_engine->getExpressionEvaluator();
         if (!ev) return QStringLiteral("no evaluator");
-        const QVariant v = ev->evaluate(*ast, storage, m_engine->gameBaseData(), eravar::kGlobalScope);
+        const QVariant v = ev->evaluate(*ast, storage, m_engine->gameBaseData(), table->executionScopeId());
         // 字符串变量求值返回引擎内部的 FlatStringValue，不是 QString —— 只按
         // typeId 分派会把它报成 invalid/null，取证时会把「有值」误判成「空」。
         if (isFlatStringValue(v)) {

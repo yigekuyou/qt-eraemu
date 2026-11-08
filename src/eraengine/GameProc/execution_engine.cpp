@@ -1557,6 +1557,12 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 && (start < 0 || qint64(start)+values.size() > size))) {
                 emit errorOccurred(QStringLiteral("字符串数组赋值越界或const左值")); return false;
             }
+            if (values.size() == 1) {
+                // 单元素形式保留带类型的左值，否则重建 LhsRef 会丢掉私有键与 REF 别名
+                return getEvaluator().assignNodeValue(*args[0].ast, m_storage,
+                                                      m_gameBaseData, values.first(),
+                                                      eravar::internName(line.scopeKey));
+            }
             for (int i = 0; i < values.size(); ++i) {
                 QList<int> indices = ref.indices;
                 if (indices.isEmpty()) indices.append(0);
@@ -2015,10 +2021,12 @@ bool ExecutionEngine::handleStringAssignment(const ExpressionNode* lhs, const QS
     ExpressionEvaluator& evaluator = getEvaluator();
     Q_UNUSED(rhs);
     if (!ast) { emit errorOccurred(QStringLiteral("字符串赋值缺少装载期 AST")); return false; }
-    const QVariant result = evaluator.evaluate(*ast, m_storage, m_gameBaseData, m_activeScope);
+    const eravar::ScopeId scope = eravar::internName(scopeKey);
+    const QVariant result = evaluator.evaluate(*ast, m_storage, m_gameBaseData, scope);
     if (!result.isValid() || !isStringValue(result)) return false;
-    const QString value = stringText(result);
-    return writeStructuredValue(ref, result, scopeKey);
+    // Keep the typed LHS intact: rebuilding a LhsRef loses the AST's private
+    // storage key and REF alias.
+    return evaluator.assignNodeValue(*lhs, m_storage, m_gameBaseData, result, scope);
 }
 
 // 把**已求值**的字符串写入左值（从 handleStringAssignment 抽出，供 SPLIT 等

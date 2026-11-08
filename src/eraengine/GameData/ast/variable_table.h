@@ -188,6 +188,13 @@ public:
     [[nodiscard]] bool constStrArrayAt(const QString& name, int index, QString& out,
                                        const QString& scope = QString()) const;
     [[nodiscard]] int constStrArraySize(const QString& name, const QString& scope = QString()) const;
+    // Unified read boundary for a name-resolved element. The declaration lookup
+    // (including private-over-global shadowing) is shared by direct AST access,
+    // dynamic-name access and introspection. Mutable slots are read by the storage
+    // layer after this method returns false; constants are owned here.
+    [[nodiscard]] bool resolveNamedElement(const QString& name, int index, OperandType type,
+                                           QVariant& out, const QString& scope = QString()) const;
+    [[nodiscard]] int resolveNamedArraySize(const QString& name, const QString& scope = QString()) const;
     // `#DIM CONST NAME = <非常量字面量的表达式>`（如 `= 人物数量上限`）。
     // 声明顺序 / 跨文件顺序不可靠，所以**不在装载期**求值，而是把表达式留到
     // 求值期惰性计算（`#DIM CONST OBJ_ID_LAST = 人物数量上限` 曾因此恒为 0，

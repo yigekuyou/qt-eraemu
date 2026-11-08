@@ -1567,10 +1567,14 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
         };
         if (ops.size() != 2) return failCopy(QStringLiteral("需要两个字符串参数"));
         QStringList names;
+        const eravar::ScopeId expressionScope = eravar::internName(line.scopeKey);
         for (const Operand& operand : ops) {
             if (!operand.ast || operand.ast->valueType() != OperandType::Str)
                 return failCopy(QStringLiteral("数组名需要装载期字符串表达式 AST"));
-            names.append(stringText(getEvaluator().evaluate(*operand.ast, m_storage, baseData(), m_currentScopeId)).toUpper());
+            QString evaluatedName;
+            if (!getEvaluator().evaluateStr(*operand.ast, m_storage, evaluatedName, expressionScope))
+                return failCopy(QStringLiteral("数组名表达式求值失败：%1").arg(operand.raw));
+            names.append(evaluatedName.toUpper());
         }
         struct CopyArrayInfo {
             QString name;
@@ -1586,13 +1590,19 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
             const int rank = decl ? decl->dimension : meta.dimension;
             const auto type = decl ? decl->type : meta.type;
             if (type == OperandType::Unknown || rank < 1 || rank > 3)
-                return failCopy(QStringLiteral("未定义的数组：%1").arg(var));
+                return failCopy(QStringLiteral("未定义的数组：%1（源=%2，目标=%3）")
+                                    .arg(var, names.value(0), names.value(1)));
             if ((decl ? decl->isCharaData : meta.characterData)
                 || (i == 1 && (decl ? decl->isConst : meta.readOnly)))
                 return failCopy(QStringLiteral("不支持角色数组或只读目标：%1").arg(var));
             // 形状的唯一入口（声明 -> 装载期尺寸表 -> 多维容器几何）；REF 的键
             // 已在 storageName 里解析成目标数组，所以拿到的是目标的形状。
-            const auto shape = m_storage->shapeOf(var, arrayScope).lengths;
+            auto shape = m_storage->shapeOf(var, arrayScope).lengths;
+            if (shape.size() != rank && decl && decl->isConst) {
+                shape = decl->lengths;
+                if (rank == 1 && shape.value(0) <= 0)
+                    shape = {m_table->variableTable().resolveNamedArraySize(var, line.scopeKey)};
+            }
             if (shape.size() != rank) return failCopy(QStringLiteral("数组尺寸不可用：%1").arg(var));
             arrays.append({var, type, shape, !decl && m_storage->hasSystemVariable(var)});
         }
@@ -1603,7 +1613,15 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
         const int rank = src.shape.size();
         QList<int> extent;
         for (int axis = 0; axis < rank; ++axis) extent.append(qMin(src.shape[axis], dest.shape[axis]));
+        const auto flatIndex = [&](const CopyArrayInfo& array, int x, int y, int z) {
+            return rank == 1 ? x : (rank == 2 ? x * array.shape[1] + y
+                                                : (x * array.shape[1] + y) * array.shape[2] + z);
+        };
         const auto readInt = [&](const CopyArrayInfo& array, int x, int y, int z) {
+            QVariant constant;
+            if (m_table->variableTable().resolveNamedElement(array.name, flatIndex(array, x, y, z),
+                                                              OperandType::Int, constant, line.scopeKey))
+                return constant.toLongLong();
             if (rank == 3) return m_storage->getGlobalInt3D(array.name, x, y, z, arrayScope);
             if (rank == 2) return m_storage->getGlobalInt2D(array.name, x, y, arrayScope);
             if (array.system) {
@@ -1613,6 +1631,16 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
             }
             return m_storage->getGlobalInt1D(array.name, x, arrayScope);
         };
+        const auto readStr = [&](const CopyArrayInfo& array, int x, int y, int z) {
+            QVariant constant;
+            if (m_table->variableTable().resolveNamedElement(array.name, flatIndex(array, x, y, z),
+                                                              OperandType::Str, constant, line.scopeKey))
+                return constant.toString();
+            QList<int> indices{x};
+            if (rank >= 2) indices.append(y);
+            if (rank == 3) indices.append(z);
+            return m_storage->getStringSlot(array.name, indices, arrayScope).text;
+        };
         for (int x = 0; x < extent[0]; ++x)
             for (int y = 0; y < (rank >= 2 ? extent[1] : 1); ++y)
                 for (int z = 0; z < (rank == 3 ? extent[2] : 1); ++z) {
@@ -1621,8 +1649,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
                     if (rank == 3) indices.append(z);
                     if (src.type == OperandType::Str) {
                         m_storage->setStringSlot(dest.name, indices,
-                                                 m_storage->getStringSlot(src.name, indices, arrayScope),
-                                                 arrayScope);
+                                                 FlatStringValue(readStr(src, x, y, z)), arrayScope);
                     } else {
                         const qint64 value = readInt(src, x, y, z);
                         if (rank == 3) m_storage->setGlobalInt3D(dest.name, x, y, z, value, arrayScope);
@@ -2435,6 +2462,13 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
             ? getEvaluator().evaluate(*source.ast, m_storage, baseData(), m_currentScopeId)
             : source.isString ? QVariant(source.raw)
                               : evaluateLoadedOperand(getEvaluator(), source, m_storage, baseData(), m_currentScopeId);
+        if (param && param->typeKnown && param->type == OperandType::Int
+            && source.ast && source.ast->valueType() == OperandType::Str) {
+            m_state->setErrorState();
+            reportError(QStringLiteral("函数 @%1 的第 %2 个实参需要 Int，实得字符串（形参位置 %3:%4）")
+                            .arg(label).arg(i).arg(info->script).arg(info->labelLine + 1));
+            return ExecState::Error;
+        }
         Operand arg(stringText(value));
         arg.isString = isStringValue(value);
         evaluated.append(arg);

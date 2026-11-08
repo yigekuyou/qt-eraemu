@@ -176,7 +176,12 @@ QSharedPointer<ExpressionNode> parseScopedExpression(const LoadContext& ctx, con
 
     // 格式化串：@"..." / \@...#...\@
     parser.setFormProvider([ctx, scope](const QString& text, bool yenAt) -> QSharedPointer<ExpressionNode> {
-        const AstResolver resolve = [ctx, scope](const QString& e) { return parseScopedExpression(ctx, e, scope, false, true); };
+        const AstResolver resolve = [ctx, scope](const QString& e) {
+            // Keep interpolated variable references intact. Folding a private CONST array
+            // element here loses its scoped array identity; the runtime evaluator resolves
+            // the same reference through the scoped VariableTable provider.
+            return parseScopedExpression(ctx, e, scope, false, false);
+        };
         if (yenAt) return StrFormParser::parseYenAt(text, resolve, ctx.evaluator && ctx.evaluator->ignoreTripleSymbols());
         return QSharedPointer<ExpressionNode>(StrFormParser::parse(text, resolve, ctx.evaluator && ctx.evaluator->ignoreTripleSymbols()));
     });
@@ -926,22 +931,19 @@ void resolveGlobalDeclarations(LoadContext& ctx) {
         ctx.evaluator->setConstArrayChecker([vt](const QString& name,
                                                  eravar::ScopeId scope) -> bool {
             const QString& owner = eravar::nameOf(scope);
-            return vt->constArraySize(name, owner) > 0 || vt->constStrArraySize(name, owner) > 0;
+            return vt->resolveNamedArraySize(name, owner) > 0;
         });
         ctx.evaluator->setConstArraySizeProvider([vt](const QString& name,
                                                       eravar::ScopeId scope) -> int {
             const QString& owner = eravar::nameOf(scope);
-            const int n = vt->constArraySize(name, owner);
-            return n > 0 ? n : vt->constStrArraySize(name, owner);
+            return vt->resolveNamedArraySize(name, owner);
         });
         ctx.evaluator->setConstArrayProvider([vt, evalLazyConst](
                                                  const QString& name, int index,
                                                  eravar::ScopeId scope, QVariant& out) -> bool {
             const QString& owner = eravar::nameOf(scope);
-            QString sv;
-            if (vt->constStrArrayAt(name, index, sv, owner)) { out = QVariant(sv); return true; }
-            qint64 iv = 0;
-            if (vt->constArrayAt(name, index, iv, owner)) { out = QVariant::fromValue<qint64>(iv); return true; }
+            if (vt->resolveNamedElement(name, index, vt->typeOf(name, owner), out, owner))
+                return true;
             return evalLazyConst(name, owner, index, out);
         });
         ctx.variables.setDimEvaluator([ctx](const QString& expr, const QString& scope) -> qint64 {
@@ -1658,7 +1660,22 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
                         line.position.column + qMax(0, int(line.raw.indexOf(text))), sink,
                         reportedNumbers);
                     const auto& ast = line.assignmentAsts[valueIndex];
-                    if (ast) validate(ast);
+                    if (ast) {
+                        validate(ast);
+                        if (target && target->valueType() == OperandType::Int
+                            && ast->valueType() == OperandType::Str) {
+                            const QString message = QCoreApplication::translate("ParseDiagnostics",
+                                "赋值左值 %1 的类型为 Int，右值为字符串")
+                                .arg(dest);
+                            line.argument.typeOk = false;
+                            line.argument.typeError = message;
+                            line.isError = true;
+                            line.mutableErrMes() = message;
+                            sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+                                line.position.filename, line.position.lineNumber,
+                                line.position.column, 0, message);
+                        }
+                    }
                     else {
                         line.argument.typeOk = false;
                         line.argument.typeError = QCoreApplication::translate("ParseDiagnostics", "赋值右值无法解析或包含空项");

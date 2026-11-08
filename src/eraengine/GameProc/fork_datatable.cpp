@@ -58,17 +58,6 @@ using namespace forksupport;
 // ---------------------------------------------------------------------------
 enum class DType { Int8, Int16, Int32, Int64, Str };
 
-int typeToCode(DType t) {
-    switch (t) {
-    case DType::Int8:  return 1;
-    case DType::Int16: return 2;
-    case DType::Int32: return 3;
-    case DType::Int64: return 4;
-    case DType::Str:   return 5;
-    }
-    return 0;
-}
-
 bool codeToType(int code, DType& out) {
     switch (code) {
     case 1: out = DType::Int8;  return true;

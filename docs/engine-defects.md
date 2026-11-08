@@ -1,0 +1,54 @@
+# 组35 负向用例暴露的引擎缺陷清单
+
+来源：`test/example/ERB/35_DOC_SMOKE.ERB` 的 14 条 `ISOLATED_FIXTURE` 负向用例
+（`kind=error`，期望「必然报错 + 消息要点」），逐条用 `test_cli` 在独立目录复跑取证。
+判定基准是 **C# 参考实现**（`emuera.em/Emuera/**`），不是当前 C++ 行为。
+
+复跑方式（一条用例）：
+
+```bash
+d=/tmp/neg/<用例名>            # ERB/G.ERH = 35_DOC_SMOKE.ERH，ERB/T.ERB = @SYSTEM_TITLE + 用例语句
+QT_QPA_PLATFORM=offscreen ./build-debug/src/eraengine/test_cli "$d" --script "" --frames 1
+```
+
+## 一、引擎缺陷（确认：行为或语义与 C# 不同）
+
+| # | 用例 | 引擎实际 | C# 期望 | 性质 | 严重度 |
+|---|---|---|---|---|---|
+| E1 | `REFBYNAME_XFAIL` | `REF 参数过多（最多 1 个，实得 2）`，REFBYNAME 形态无法表达 | `#DIM REFBYNAME` 按名字绑定实参（`ArgumentBuilder.cs` REFBYNAME 分支） | 功能缺失 | 高 |
+| E2 | `ARRAYCOPY_TYPE_X` | `ARRAYCOPY: 源和目标的类型或维数不同` | 类型不一致与维数不一致**分开**报（`ArgumentBuilder.cs:2355` `SP_COPY_ARRAY_Arguments`） | 诊断合并，丢失定位信息 | 中 |
+| E3 | `ARRAYCOPY_DIM_X` | 同上，与类型错共用一句话 | 维数不一致单独报 | 同上 | 中 |
+| E4 | `CONST_ASSIGN_X` | 同一行给**两条互相矛盾**的诊断：`[parse warn] 不能赋值const变量` + `[parse error] 赋值左值必须为有效变量项` | 单条「const 代入不可」错误（`VariableEvaluator.cs:23`） | 诊断重复且自相矛盾 | 中 |
+| E5 | `UNDECLARED_STRFORM_X` / `UNDECLARED_EXPR_X` | `[parse error] 变量 X 未声明（加载期发现；该行已失效）` | `未定義の識別符`，且在**求值时**报（`ExpressionParser.cs:316` → `IdentifierDictionary.ThrowException`） | 时机差异（加载期 vs 运行期）+ 文案；都会中止执行 | 低 |
+
+## 二、仅措辞差异（C# 有固定消息，引擎自定义了中文）
+
+| 用例 | 引擎实际 | C# 消息要点 |
+|---|---|---|
+| `CONST_ELEMENT_ASSIGN_X` | `不能赋值const变量` (warn) | `不能赋值const变量`（要点一致，但级别是 warn 而非 error） |
+| `STR_TO_INT_ARG_X` | `ABS 第 1 个参数需要整型表达式，实得 Str` | `引数の型が違います`（`FunctionMethod.CheckArgumentTypeEx`） |
+| `ARRAYCOPY_CONST_TARGET_X` | `不支持角色数组或只读目标：VMTX_CI1` | `…是一个只读变量` |
+| `ARRAYCOPY_UNDEFINED_X` | 未产出该诊断（见 F3） | `指定的变量名不存在` |
+
+结论：这三条**不构成引擎缺陷**，只是消息文本不同。若要严格对齐 C#，改消息即可；不建议为此改动语义。
+
+## 三、夹具问题（红的原因在测试自身，不是引擎）
+
+| # | 用例 | 现象 | 后果 |
+|---|---|---|---|
+| F1 | `ARRAY_INDEX_OOB_X`、`ARRAY_3D_INDEX_OOB_X`、`ARRAY_3D_DIM2_OOB_X`、`STR_TO_INT_ARG_X`、`UNDECLARED_EXPR_X` | 独立复跑时报 `变量 CVTMP 未声明`——`CVTMP` 只声明在 `@TEST_DOC_SMOKE` 函数体内，隔离夹具里没有 | 夹具在测到目标行为前就先失败；`xfail` 掩盖了真实原因 |
+| F2 | `REF_CONST_TARGET_X` | `指定的函数名"@REF_CONST_TARGET_SMOKE"不存在` | REF 指向 CONST 的用例根本没执行到 REF 语义 |
+| F3 | `ARRAYCOPY_UNDEFINED_X` | 夹具把紧随其后的**注释行**当成了代码（`AWAIT …: 无需注入…`），`ARRAYCOPY` 语句本身没跑到 | 该条永远无法验证 |
+| F4 | 全部负向用例 | 隔离夹具没有自己的 ERH 声明集，而是复用组35 的 ERH | 新增负向用例容易因缺声明而"假红/假绿" |
+
+## 四、建议的修复顺序
+
+1. **F1–F4**（改夹具，成本最低）：给隔离夹具生成专用 ERH（含 `CVTMP`/`CVTMP_S` 与用到的手变量），
+   修 `@REF_CONST_TARGET_SMOKE` 缺失，修夹具注释被当代码的问题。修完再看哪些 xfail 真的变成红。
+2. **E1**（REFBYNAME）：按 C# `ArgumentBuilder` 的 REFBYNAME 分支补实现。
+3. **E4**（CONST 赋值双诊断）：同一行只保留一条 error，warn 不再叠加。
+4. **E2/E3**（ARRAYCOPY 类型/维数分开报）：`SP_COPY_ARRAY` 校验里把两个判据拆开。
+5. **E5**（未声明名字的时机与文案）：语义上等价（都中止），优先级最低。
+
+> 注：`test/data/known-defects.tsv` 的 11 条与本文一一对应；修掉一条必须同时删 xfail 与登记，
+> 否则 `gen_known_defects.py --check` 报「过期登记」。

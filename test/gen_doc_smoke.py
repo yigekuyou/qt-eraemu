@@ -170,6 +170,103 @@ def load_reviewed():
     return rows
 
 
+
+# ---- 变量矩阵（赋值与获取）----------------------------------------------
+# 由「声明 → 逐条赋值/读回」自动生成，声明写在 35_DOC_SMOKE.ERH 里：
+# #DIM/#DIMS 写在 .ERH 才是广域变量（写在 .ERB 顶层会被忽略）。
+VAR_DECLS = [
+    "#DIM VMTX_I",              # 整数标量
+    "#DIMS VMTX_S",             # 字符串标量
+    "#DIM VMTX_I1, 8",          # 1 维整数
+    "#DIMS VMTX_S1, 8",         # 1 维字符串
+    "#DIM VMTX_I2, 4, 5",       # 2 维整数
+    "#DIMS VMTX_S2, 4, 5",      # 2 维字符串
+    "#DIM VMTX_I3, 3, 4, 5",    # 3 维整数
+    "#DIMS VMTX_S3, 3, 4, 5",   # 3 维字符串
+    "#DIM GLOBAL VMTX_GI",      # GLOBAL 整数（跨存档共享）
+    "#DIMS GLOBAL VMTX_GS",     # GLOBAL 字符串
+    "#DIM CONST VMTX_CI = 77",              # 常量标量
+    "#DIM CONST VMTX_CI1 = 11, 22, 33",     # 常量 1 维
+    '#DIMS CONST VMTX_CS = "甲", "乙"',      # 常量字符串 1 维
+    "#DIM DYNAMIC VMTX_DYN, 16",            # DYNAMIC 整数（可 VARSET 伸缩）
+    "#DIMS DYNAMIC VMTX_DYNS, 16",          # DYNAMIC 字符串
+]
+
+# (name, 赋值/读取语句, 期望, 说明)
+VAR_CASES = [
+    ("VAR_MATRIX_INT_SCALAR", ["VMTX_I = 4242", "CVTMP = VMTX_I"], "int:4242",
+     "整数标量：赋值后读回"),
+    ("VAR_MATRIX_INT_SCALAR_NEGATIVE", ["VMTX_I = -7", "CVTMP = VMTX_I"], "int:-7",
+     "整数标量：负值不被当成无符号"),
+    ("VAR_MATRIX_INT_SCALAR_ARITH", ["VMTX_I = 3", "VMTX_I += 4", "VMTX_I *= 2",
+                                     "CVTMP = VMTX_I"], "int:14",
+     "整数标量：复合赋值序列"),
+    ("VAR_MATRIX_STR_SCALAR", ['VMTX_S \'= "字符赋值获取"', "CVTMP_S = VMTX_S"],
+     "str:字符赋值获取", "字符串标量：赋值后读回（'= 才是字符串赋值）"),
+    ("VAR_MATRIX_STR_SCALAR_CONCAT", ['VMTX_S \'= "甲"', 'VMTX_S += "乙"',
+                                      "CVTMP_S = VMTX_S"], "str:甲乙",
+     "字符串标量：+= 拼接"),
+    ("VAR_MATRIX_INT_1D", ["VMTX_I1:3 = 4242", "CVTMP = VMTX_I1:3"], "int:4242",
+     "1 维整数：按下标读写"),
+    ("VAR_MATRIX_INT_1D_NEIGHBOR", ["VMTX_I1:3 = 4242", "CVTMP = VMTX_I1:4"], "int:0",
+     "1 维整数：相邻下标不被污染"),
+    ("VAR_MATRIX_STR_1D", ['VMTX_S1:3 \'= "一维"', "CVTMP_S = VMTX_S1:3"], "str:一维",
+     "1 维字符串：按下标读写"),
+    ("VAR_MATRIX_INT_2D", ["VMTX_I2:1:2 = 4242", "CVTMP = VMTX_I2:1:2"], "int:4242",
+     "2 维整数：按行列读写"),
+    ("VAR_MATRIX_INT_2D_TRANSPOSE", ["VMTX_I2:1:2 = 4242", "CVTMP = VMTX_I2:2:1"], "int:0",
+     "2 维整数：行列不得互换（(1,2) 写入不应出现在 (2,1)）"),
+    ("VAR_MATRIX_STR_2D", ['VMTX_S2:3:4 \'= "二维"', "CVTMP_S = VMTX_S2:3:4"], "str:二维",
+     "2 维字符串：按行列读写"),
+    ("VAR_MATRIX_INT_3D", ["VMTX_I3:1:2:3 = 4242", "CVTMP = VMTX_I3:1:2:3"], "int:4242",
+     "3 维整数：按三维下标读写"),
+    ("VAR_MATRIX_INT_3D_NEIGHBOR", ["VMTX_I3:1:2:3 = 4242", "CVTMP = VMTX_I3:1:3:2"],
+     "int:0", "3 维整数：维度顺序不得错位"),
+    ("VAR_MATRIX_STR_3D", ['VMTX_S3:1:2:3 \'= "三维"', "CVTMP_S = VMTX_S3:1:2:3"],
+     "str:三维", "3 维字符串：按三维下标读写"),
+    ("VAR_MATRIX_GLOBAL_INT", ["VMTX_GI = 4242", "CVTMP = VMTX_GI"], "int:4242",
+     "GLOBAL 整数：赋值后读回"),
+    ("VAR_MATRIX_GLOBAL_STR", ['VMTX_GS \'= "全局"', "CVTMP_S = VMTX_GS"], "str:全局",
+     "GLOBAL 字符串：赋值后读回"),
+    ("VAR_MATRIX_CONST_SCALAR_READ", ["CVTMP = VMTX_CI"], "int:77",
+     "常量标量：读回声明值"),
+    ("VAR_MATRIX_CONST_1D_READ", ["CVTMP = VMTX_CI1:2"], "int:33",
+     "常量 1 维：逐元素读回（:2 = 第三个字面量）"),
+    ("VAR_MATRIX_CONST_STR_READ", ["CVTMP_S = VMTX_CS:1"], "str:乙",
+     "常量字符串 1 维：逐元素读回"),
+    ("VAR_MATRIX_VARSIZE_1D", ['CVTMP = VARSIZE("VMTX_I1")'], "int:8",
+     "VARSIZE：字面量名字取尺寸"),
+    ("VAR_MATRIX_VARSIZE_2D", ['CVTMP = VARSIZE("VMTX_I2", 0)'], "int:4",
+     "VARSIZE：二维数组按轴取尺寸"),
+    ("VAR_MATRIX_UNWRITTEN_READ", ["CVTMP = VMTX_I1:7"], "int:0",
+     "未被写过的下标读回 0（不是脏值）"),
+    ("VAR_MATRIX_CASE_INSENSITIVE", ["vmtx_i = 4242", "CVTMP = VMTX_I"], "int:4242",
+     "标识符大小写不敏感：小写写入、大写读回"),
+    ("VAR_MATRIX_DYNAMIC_INT", ["VMTX_DYN:5 = 4242", "CVTMP = VMTX_DYN:5"], "int:4242",
+     "DYNAMIC 整数数组：赋值后读回"),
+    ("VAR_MATRIX_DYNAMIC_STR", ['VMTX_DYNS:5 \'= "动态"', "CVTMP_S = VMTX_DYNS:5"],
+     "str:动态", "DYNAMIC 字符串数组：赋值后读回"),
+    ("VAR_MATRIX_DYNAMIC_VARSIZE", ['CVTMP = VARSIZE("VMTX_DYN")'], "int:16",
+     "DYNAMIC 数组：VARSIZE 反映声明尺寸"),
+]
+
+# 变量矩阵用到的辅助函数（形参/REF 只能写在函数体内，故单独成函数）
+VAR_HELPERS = [
+    "",
+]
+
+
+def var_rows():
+    """变量矩阵行：kind=var，snippet 为「赋值 + 读回」，expected 断言读回值。"""
+    rows = []
+    for name, lines_, expected, note in VAR_CASES:
+        # 字符串左值必须用 '=：裸 `X = Y` 在 ERB 里是「原样文本赋值」，
+        # 会把右值当字面量文本写进去（不是读变量）。
+        lines_ = [re.sub(r"^CVTMP_S = ", "CVTMP_S '= ", line) for line in lines_]
+        snippet = "\\n".join(lines_)
+        rows.append((name, "var", "call", snippet, f"自动生成：{note}", "", expected))
+    return rows
+
 def build_draft():
     rows = []
     for kind, d in DOC_DIRS.items():
@@ -185,6 +282,7 @@ def build_draft():
             else:
                 mode = "call"
             rows.append((name, kind, mode, call or "", why or "", ""))
+    rows.extend(var_rows())          # 变量矩阵（声明与用例同源，见 VAR_DECLS/VAR_CASES）
     return rows
 
 
@@ -215,6 +313,7 @@ def main() -> int:
     funcs = [r for r in rows if r[1] == "func"]
     cmds = [r for r in rows if r[1] == "cmd"]
     languages = [r for r in rows if r[1] == "language"]
+    variables = [r for r in rows if r[1] == "var"]
     body = [
         ";=============================================================",
         "; [35] 文档语义冒烟（由 test/gen_doc_smoke.py 从 test/data/*.md 生成，勿手改）",
@@ -288,7 +387,7 @@ def main() -> int:
         else:
             body.append(f"; SKIP {name} —— {note}".rstrip())
 
-    for section_name, section_rows in (("35.1 式中函数", funcs), ("35.2 命令", cmds), ("35.3 语言特性", languages)):
+    for section_name, section_rows in (("35.1 式中函数", funcs), ("35.2 命令", cmds), ("35.3 语言特性", languages), ("35.4 变量赋值与获取", variables)):
         if section_name != "35.1 式中函数":
             body += ["", f";---- {section_name} ----"]
         for row in section_rows:
@@ -319,14 +418,14 @@ def main() -> int:
         'CALL ASSERT_TRUE, 1, @"组35 文档语义冒烟执行完毕（无异常中断）"',
         "NONG += RESULT",
         "RETURN NONG",
-        "",
-    ]
-    OUT_ERH.write_text("\n".join([
-        "; 组35 语言层广域声明（由 test/gen_doc_smoke.py 生成，勿手改）",
-        "#DIM MEASURE_ON",
-        "#DIM DOC_VAR_A",
-        "#DIMS SMOKE_RESULT",
-        ""]), encoding="utf-8")
+    ] + [""]
+    OUT_ERH.write_text("\n".join(
+        ["; 组35 语言层广域声明（由 test/gen_doc_smoke.py 生成，勿手改）",
+         "#DIM MEASURE_ON",
+         "#DIM DOC_VAR_A",
+         "#DIMS SMOKE_RESULT",
+         ";---- 变量矩阵（组35.4 赋值与获取；声明与用例由 VAR_DECLS/VAR_CASES 同源生成）----"]
+        + VAR_DECLS + [""]), encoding="utf-8")
     OUT_ERB.write_text("\n".join(body), encoding="utf-8")
     from collections import Counter
     c = Counter((r[1], r[2]) for r in rows)

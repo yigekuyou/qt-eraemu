@@ -541,3 +541,29 @@ HTML显示	language	skip		文档未给出可合成的调用
 运算符	language	skip		文档未给出可合成的调用
 配置文件	language	skip		文档未给出可合成的调用
 预处理与定义	language	skip		文档未给出可合成的调用
+VAR_MATRIX_INT_SCALAR	var	call	VMTX_I = 4242\nCVTMP = VMTX_I	自动生成：整数标量：赋值后读回		int:4242
+VAR_MATRIX_INT_SCALAR_NEGATIVE	var	call	VMTX_I = -7\nCVTMP = VMTX_I	自动生成：整数标量：负值不被当成无符号		int:-7
+VAR_MATRIX_INT_SCALAR_ARITH	var	call	VMTX_I = 3\nVMTX_I += 4\nVMTX_I *= 2\nCVTMP = VMTX_I	自动生成：整数标量：复合赋值序列		int:14
+VAR_MATRIX_STR_SCALAR	var	call	VMTX_S '= "字符赋值获取"\nCVTMP_S '= VMTX_S	自动生成：字符串标量：赋值后读回（'= 才是字符串赋值）		str:字符赋值获取
+VAR_MATRIX_STR_SCALAR_CONCAT	var	call	VMTX_S '= "甲"\nVMTX_S += "乙"\nCVTMP_S '= VMTX_S	自动生成：字符串标量：+= 拼接		str:甲乙
+VAR_MATRIX_INT_1D	var	call	VMTX_I1:3 = 4242\nCVTMP = VMTX_I1:3	自动生成：1 维整数：按下标读写		int:4242
+VAR_MATRIX_INT_1D_NEIGHBOR	var	call	VMTX_I1:3 = 4242\nCVTMP = VMTX_I1:4	自动生成：1 维整数：相邻下标不被污染		int:0
+VAR_MATRIX_STR_1D	var	call	VMTX_S1:3 '= "一维"\nCVTMP_S '= VMTX_S1:3	自动生成：1 维字符串：按下标读写		str:一维
+VAR_MATRIX_INT_2D	var	call	VMTX_I2:1:2 = 4242\nCVTMP = VMTX_I2:1:2	自动生成：2 维整数：按行列读写		int:4242
+VAR_MATRIX_INT_2D_TRANSPOSE	var	call	VMTX_I2:1:2 = 4242\nCVTMP = VMTX_I2:2:1	自动生成：2 维整数：行列不得互换（(1,2) 写入不应出现在 (2,1)）		int:0
+VAR_MATRIX_STR_2D	var	call	VMTX_S2:3:4 '= "二维"\nCVTMP_S '= VMTX_S2:3:4	自动生成：2 维字符串：按行列读写		str:二维
+VAR_MATRIX_INT_3D	var	call	VMTX_I3:1:2:3 = 4242\nCVTMP = VMTX_I3:1:2:3	自动生成：3 维整数：按三维下标读写		int:4242
+VAR_MATRIX_INT_3D_NEIGHBOR	var	call	VMTX_I3:1:2:3 = 4242\nCVTMP = VMTX_I3:1:3:2	自动生成：3 维整数：维度顺序不得错位		int:0
+VAR_MATRIX_STR_3D	var	call	VMTX_S3:1:2:3 '= "三维"\nCVTMP_S '= VMTX_S3:1:2:3	自动生成：3 维字符串：按三维下标读写		str:三维
+VAR_MATRIX_GLOBAL_INT	var	call	VMTX_GI = 4242\nCVTMP = VMTX_GI	自动生成：GLOBAL 整数：赋值后读回		int:4242
+VAR_MATRIX_GLOBAL_STR	var	call	VMTX_GS '= "全局"\nCVTMP_S '= VMTX_GS	自动生成：GLOBAL 字符串：赋值后读回		str:全局
+VAR_MATRIX_CONST_SCALAR_READ	var	call	CVTMP = VMTX_CI	自动生成：常量标量：读回声明值		int:77
+VAR_MATRIX_CONST_1D_READ	var	call	CVTMP = VMTX_CI1:2	自动生成：常量 1 维：逐元素读回（:2 = 第三个字面量）		int:33
+VAR_MATRIX_CONST_STR_READ	var	call	CVTMP_S '= VMTX_CS:1	自动生成：常量字符串 1 维：逐元素读回		str:乙
+VAR_MATRIX_VARSIZE_1D	var	call	CVTMP = VARSIZE("VMTX_I1")	自动生成：VARSIZE：字面量名字取尺寸		int:8
+VAR_MATRIX_VARSIZE_2D	var	call	CVTMP = VARSIZE("VMTX_I2", 0)	自动生成：VARSIZE：二维数组按轴取尺寸		int:4
+VAR_MATRIX_UNWRITTEN_READ	var	call	CVTMP = VMTX_I1:7	自动生成：未被写过的下标读回 0（不是脏值）		int:0
+VAR_MATRIX_CASE_INSENSITIVE	var	call	vmtx_i = 4242\nCVTMP = VMTX_I	自动生成：标识符大小写不敏感：小写写入、大写读回		int:4242
+VAR_MATRIX_DYNAMIC_INT	var	call	VMTX_DYN:5 = 4242\nCVTMP = VMTX_DYN:5	自动生成：DYNAMIC 整数数组：赋值后读回		int:4242
+VAR_MATRIX_DYNAMIC_STR	var	call	VMTX_DYNS:5 '= "动态"\nCVTMP_S '= VMTX_DYNS:5	自动生成：DYNAMIC 字符串数组：赋值后读回		str:动态
+VAR_MATRIX_DYNAMIC_VARSIZE	var	call	CVTMP = VARSIZE("VMTX_DYN")	自动生成：DYNAMIC 数组：VARSIZE 反映声明尺寸		int:16

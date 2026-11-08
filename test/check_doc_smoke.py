@@ -76,7 +76,9 @@ BUILTIN = {
 }
 # 组内允许调用的“辅助”：断言与汇总（由其它组定义）
 HELPERS = {"ASSERT_TRUE", "ASSERT_TYPE_FREE", "ASSERT_EQUAL", "TEST_SUMMARY"}
-VAR_DECL = re.compile(r"^#DIMS?\s+([A-Za-z_][A-Za-z0-9_]*)")
+# 声明可带修饰符：#DIM(S) [GLOBAL|SAVEDATA] [CONST] [REF|REFBYNAME] [DYNAMIC] NAME
+VAR_DECL = re.compile(
+    r"^#DIMS?(?:\s+(?:GLOBAL|SAVEDATA|CONST|REF|REFBYNAME|DYNAMIC))*\s+([A-Za-z_][A-Za-z0-9_]*)")
 CALL_RE = re.compile(r"^([A-Z][A-Z_0-9]*)\b")
 
 

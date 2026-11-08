@@ -329,28 +329,20 @@ int main(int argc, char* argv[]) {
     //
     //   17：A 在、B（kLvalueOob + 原文后缀）被抑制 —— 同一条事实只报一次；
     //   26：复合赋值列表，只设 typeError、没有 A -> B 照常输出；
-    //   27：赋值 const，A 的文本是「左值不是变量项」（const 折叠成字面量，
-    //       不是变量项），与 B 的「不能赋值const变量」**不是同一事实** ->
-    //       两条都留下。若抑制条件被放宽成「本行只要有拒绝诊断就抑制 B」，
-    //       这一行的 B 会消失、这里立刻红。
+    //   27/28：赋值 const 由只读事实直接拒绝；不再追加通用左值/下标诊断。
     // ------------------------------------------------------------------
     check(lineEquals(diags, 26, {
               warn3(26, QStringLiteral("复合赋值不允许列表 (ARR += 1, 2)")),
           }), "26 复合赋值不允许列表：没有 A，B 照常输出");
     check(lineEquals(diags, 27, {
-              warn3(27, QStringLiteral("不能赋值const变量 (LIDX = 5)")),
-          }), "27 不能赋值 const：没有 A，B 照常输出");
+              expectRow(DiagOrigin::Pass3, DiagSeverity::Error, DiagEffect::RejectLine,
+                        DiagCode::kArgCheck, 27, QStringLiteral("不能赋值const变量")),
+          }), "27 不能赋值 const：只保留一条 error");
 
-    // 28：同一行上既有 A（拒绝事实，文本是「下标越界」）又有 B（const），
-    //     两条**不同事实**各自都留下。若抑制条件被放宽成「本行只要有拒绝
-    //     诊断就抑制 B」，这一行的 B 会消失 —— 这条就是那个变异的红点。
-    const QString kLvalueConstOob = QStringLiteral(
-        "赋值左值必须为有效变量项（LIDX:10：变量 LIDX 常量下标越界）");
     check(lineEquals(diags, 28, {
-              warn3(28, QStringLiteral("不能赋值const变量 (LIDX:10 = 5)")),
-              row3(28, QStringLiteral("变量 LIDX 常量下标越界")),
-              row3(28, kLvalueConstOob),
-          }), "28 const + 越界下标：B（const）与 A（越界）文本不同，两条事实都留下");
+              expectRow(DiagOrigin::Pass3, DiagSeverity::Error, DiagEffect::RejectLine,
+                        DiagCode::kArgCheck, 28, QStringLiteral("不能赋值const变量")),
+          }), "28 const + 越界下标：只保留 const error");
 
     // 判据本身是数据：拒绝事实 = (文件, 行, 消息)。查表直接断言，不靠文本猜测。
     check(diags.hasRejectFact(kFile, 17, kLvalueOob),
@@ -359,12 +351,10 @@ int main(int argc, char* argv[]) {
           "查表：17 行同时登记了「常量下标越界」这条拒绝事实（A/A 各一条都在）");
     check(!diags.hasRejectFact(kFile, 26, QStringLiteral("复合赋值不允许列表")),
           "查表：26 行没有拒绝事实（B 的文本未被登记）");
-    check(!diags.hasRejectFact(kFile, 27, QStringLiteral("不能赋值const变量")),
-          "查表：27 行没有登记 B 的文本");
-    check(diags.hasRejectFact(kFile, 28, QStringLiteral("变量 LIDX 常量下标越界")),
-          "查表：28 行登记了「下标越界」（A1）");
-    check(!diags.hasRejectFact(kFile, 28, QStringLiteral("不能赋值const变量")),
-          "查表：28 行的 B 文本未被登记 —— 同一行有拒绝诊断也不抑制不同事实");
+    check(diags.hasRejectFact(kFile, 27, QStringLiteral("不能赋值const变量")),
+          "查表：27 行登记了 const 拒绝事实");
+    check(diags.hasRejectFact(kFile, 28, QStringLiteral("不能赋值const变量")),
+          "查表：28 行登记了 const 拒绝事实");
     check(!diags.hasRejectFact(kFile, 4, kLvalueOob),
           "查表：键含行号 —— 4 行不命中 17 行的事实");
 
@@ -430,14 +420,14 @@ int main(int argc, char* argv[]) {
         row6(22, kNegArr).join(QLatin1Char('\t')),
         row3(23, kDivZero).join(QLatin1Char('\t')),
         row6(24, kItemSize).join(QLatin1Char('\t')),
-        // 抑制范围之外的两类：B 照常输出（28 行还带着两条文本不同的 A）。
+        // 复合赋值列表仍保留通用告警；CONST 行各只保留一条 error。
         warn3(26, QStringLiteral("复合赋值不允许列表 (ARR += 1, 2)")).join(QLatin1Char('\t')),
-        warn3(27, QStringLiteral("不能赋值const变量 (LIDX = 5)")).join(QLatin1Char('\t')),
-        warn3(28, QStringLiteral("不能赋值const变量 (LIDX:10 = 5)")).join(QLatin1Char('\t')),
-        row3(28, QStringLiteral("变量 LIDX 常量下标越界")).join(QLatin1Char('\t')),
-        row3(28, kLvalueConstOob).join(QLatin1Char('\t')),
+        expectRow(DiagOrigin::Pass3, DiagSeverity::Error, DiagEffect::RejectLine,
+                  DiagCode::kArgCheck, 27, QStringLiteral("不能赋值const变量")).join(QLatin1Char('\t')),
+        expectRow(DiagOrigin::Pass3, DiagSeverity::Error, DiagEffect::RejectLine,
+                  DiagCode::kArgCheck, 28, QStringLiteral("不能赋值const变量")).join(QLatin1Char('\t')),
     };
-    check(all.size() == 24, QString("最终列表 24 条（得到 %1）").arg(all.size()));
+    check(all.size() == 22, QString("最终列表 22 条（得到 %1）").arg(all.size()));
     check(all == expectedAll, "最终列表逐条（origin/severity/effect/code/line/message）且顺序一致");
     if (all != expectedAll) {
         qDebug().noquote() << "    expected:" << expectedAll.join(QStringLiteral(" | "));

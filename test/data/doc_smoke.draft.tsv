@@ -544,6 +544,7 @@ HTML显示	language	skip		文档未给出可合成的调用
 VAR_MATRIX_INT_SCALAR	var	call	VMTX_I = 4242\nCVTMP = VMTX_I	自动生成：整数标量：赋值后读回		int:4242
 VAR_MATRIX_REF_SCALAR_WRITEBACK	var	call	VMTX_I = 10\nCALL VMTX_REF_SCALAR, VMTX_I\nCVTMP = VMTX_I	自动生成：REF 整数标量形参写回调用者变量		int:15
 VAR_MATRIX_REF_ARRAY_WRITEBACK	var	call	VMTX_I1:2 = 10\nCALL VMTX_REF_ARRAY, VMTX_I1\nCVTMP = VMTX_I1:2	自动生成：REF 一维数组形参写回调用者元素		int:15
+VAR_MATRIX_REFBYNAME_WRITEBACK	var	call	VMTX_I = 10\nCALL VMTX_REF_BYNAME, "VMTX_I"\nCVTMP = VMTX_I	自动生成：REFBYNAME 按字符串变量名绑定并写回调用者变量		int:15
 VAR_MATRIX_INT_SCALAR_NEGATIVE	var	call	VMTX_I = -7\nCVTMP = VMTX_I	自动生成：整数标量：负值不被当成无符号		int:-7
 VAR_MATRIX_INT_SCALAR_ARITH	var	call	VMTX_I = 3\nVMTX_I += 4\nVMTX_I *= 2\nCVTMP = VMTX_I	自动生成：整数标量：复合赋值序列		int:14
 VAR_MATRIX_STR_SCALAR	var	call	VMTX_S '= "字符赋值获取"\nCVTMP_S '= VMTX_S	自动生成：字符串标量：赋值后读回（'= 才是字符串赋值）		str:字符赋值获取

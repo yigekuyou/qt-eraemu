@@ -175,17 +175,45 @@ if [ "$SELECTION" = "35" ]; then
         ERROR_GAME="$(mktemp -d "${TMPDIR:-/tmp}/emuera-error.XXXXXX")"
         mkdir -p "$ERROR_GAME/CSV" "$ERROR_GAME/ERB"
         printf '; minimal CSV directory\n' > "$ERROR_GAME/CSV/_default.config"
-        printf '%s\n' '#DIM CVTMP' '#DIMS CVTMP_S' '#DIM VMTX_I1, 8' '#DIMS VMTX_S1, 8' '#DIM VMTX_I2, 4, 5' '#DIM VMTX_S2, 4, 5' '#DIM VMTX_I3, 3, 4, 5' '#DIM CONST VMTX_CI = 77' '#DIM CONST VMTX_CI1 = 11, 22, 33' > "$ERROR_GAME/ERB/T.ERH"
+        : > "$ERROR_GAME/ERB/T.ERH"
+        # Per-fixture declarations are written below.
         case "$name" in
-            TOPLEVEL_DIM_WARN|TOPLEVEL_DIMS_WARN) { printf '%b\n' "$snippet"; printf '%s\n' '@SYSTEM_TITLE' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
-            REF_CONST_TARGET_X) { printf '%s\n' '@SYSTEM_TITLE'; printf '%b\n' "$snippet"; printf '%s\n' 'QUIT' '@REF_CONST_TARGET_SMOKE(V)' '#DIM REF V' 'V += 1' 'RETURN'; } > "$ERROR_GAME/ERB/T.ERB" ;;
-            REFBYNAME_XFAIL) { printf '%s\n' '@SYSTEM_TITLE' 'CALL REFBYNAME_TEST' 'QUIT' '@REFBYNAME_TEST' '#DIM REF R, 0' "$snippet" 'RETURN'; } > "$ERROR_GAME/ERB/T.ERB"; printf '%s\n' '#DIM VMTX_REF_ARRAY, 8' >> "$ERROR_GAME/ERB/T.ERH" ;;  
-            *) { printf '%s\n' '@SYSTEM_TITLE'; printf '%b\n' "$snippet"; printf '%s\n' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
+            TOPLEVEL_DIM_WARN|TOPLEVEL_DIMS_WARN)
+                { printf '%b\n' "$snippet"; printf '%s\n' '@SYSTEM_TITLE' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
+            REF_CONST_TARGET_X)
+                printf '%s\n' '#DIM CONST VMTX_CI = 77' > "$ERROR_GAME/ERB/T.ERH"
+                { printf '%s\n' '@SYSTEM_TITLE' 'CALL REF_CONST_TARGET_SMOKE, VMTX_CI' 'QUIT' '@REF_CONST_TARGET_SMOKE(V)' '#DIM REF V' 'V += 1' 'RETURN'; } > "$ERROR_GAME/ERB/T.ERB" ;;
+            CONST_ASSIGN_X)
+                printf '%s\n' '#DIM CONST VMTX_CI = 77' > "$ERROR_GAME/ERB/T.ERH"
+                { printf '%s\n' '@SYSTEM_TITLE'; printf '%b\n' "$snippet"; printf '%s\n' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
+            CONST_ELEMENT_ASSIGN_X)
+                printf '%s\n' '#DIM CONST VMTX_CI1 = 11, 22, 33' > "$ERROR_GAME/ERB/T.ERH"
+                { printf '%s\n' '@SYSTEM_TITLE'; printf '%b\n' "$snippet"; printf '%s\n' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
+            REFBYNAME_XFAIL)
+                printf '%s\n' '#DIM VMTX_REF_ARRAY, 8' > "$ERROR_GAME/ERB/T.ERH"
+                { printf '%s\n' '@SYSTEM_TITLE' 'CALL REFBYNAME_TEST' 'QUIT' '@REFBYNAME_TEST' '#DIM REFBYNAME R, 8'; printf '%b\n' "$snippet"; printf '%s\n' 'RETURN'; } > "$ERROR_GAME/ERB/T.ERB" ;;
+            ARRAYCOPY_TYPE_X)
+                printf '%s\n' '#DIM VMTX_I1, 8' '#DIMS VMTX_S1, 8' > "$ERROR_GAME/ERB/T.ERH"
+                { printf '%s\n' '@SYSTEM_TITLE' 'CALL ARRAYCOPY_SMOKE' 'QUIT' '@ARRAYCOPY_SMOKE' 'ARRAYCOPY "VMTX_I1", "VMTX_S1"' 'RETURN'; } > "$ERROR_GAME/ERB/T.ERB" ;;
+            ARRAYCOPY_DIM_X)
+                printf '%s\n' '#DIM VMTX_I1, 8' '#DIM VMTX_I2, 4, 5' > "$ERROR_GAME/ERB/T.ERH"
+                { printf '%s\n' '@SYSTEM_TITLE' 'CALL ARRAYCOPY_SMOKE' 'QUIT' '@ARRAYCOPY_SMOKE' 'ARRAYCOPY "VMTX_I1", "VMTX_I2"' 'RETURN'; } > "$ERROR_GAME/ERB/T.ERB" ;;
+            ARRAYCOPY_CONST_TARGET_X)
+                printf '%s\n' '#DIM VMTX_I1, 8' '#DIM CONST VMTX_CI1 = 11, 22, 33' > "$ERROR_GAME/ERB/T.ERH"
+                { printf '%s\n' '@SYSTEM_TITLE' 'ARRAYCOPY "VMTX_I1", "VMTX_CI1"' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
+            ARRAYCOPY_UNDEFINED_X)
+                printf '%s\n' '#DIM VMTX_I1, 8' > "$ERROR_GAME/ERB/T.ERH"
+                { printf '%s\n' '@SYSTEM_TITLE' 'ARRAYCOPY "NO_ARRAY_SMOKE", "VMTX_I1"' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
+            ARRAY_INDEX_OOB_X|ARRAY_3D_INDEX_OOB_X|ARRAY_3D_DIM2_OOB_X|STR_TO_INT_ARG_X|UNDECLARED_EXPR_X)
+                printf '%s\n' '#DIM CVTMP' '#DIMS CVTMP_S' '#DIM VMTX_I1, 8' '#DIM VMTX_I3, 3, 4, 5' > "$ERROR_GAME/ERB/T.ERH"
+                { printf '%s\n' '@SYSTEM_TITLE'; printf '%b\n' "$snippet"; printf '%s\n' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
+            *)
+                { printf '%s\n' '@SYSTEM_TITLE'; printf '%b\n' "$snippet"; printf '%s\n' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
         esac
         ERROR_OUT="$("$CLI" "$ERROR_GAME" --script "0" --frames 1 </dev/null 2>&1)"
         ERROR_STATUS=$?
         # Keep isolated fixture output out of the main group transcript; only print diagnostic evidence.
-        diagnostic=$(printf '%s\n' "$ERROR_OUT" | grep -Ei '\[parse (error|warn)\]|warning|warn|警告|执行出错' | head -n 1 || true)
+        diagnostic=$(printf '%s\n' "$ERROR_OUT" | grep -Ei '\[parse (error|warn)\]|\[era.error\]|warning|warn|警告|执行出错' | head -n 1 || true)
         if [ "$kind" = warning ]; then
             message=${expected#warn:}
             if printf '%s\n' "$ERROR_OUT" | grep -Eiq '\[parse warn\]|warning|warn|警告' \

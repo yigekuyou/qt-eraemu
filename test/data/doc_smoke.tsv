@@ -731,7 +731,7 @@ VAR_STORE_DT_CREATE_AGAIN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_CREA
 VAR_STORE_DT_CREATE_AGAIN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：重复创建返回 0（幂等）（释放后状态还原）		int:0
 VAR_STORE_DT_ROW	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_ROW_LENGTH("VMTX_DT")	自动生成：数据表：加一行后行数为 1		int:1
 VAR_STORE_DT_ROW_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：加一行后行数为 1（释放后状态还原）		int:0
-VST_DT_COLUMN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "c0")	自动生成：数据表：加列后该列存在（C# 返回 1）		int:1	xfail: DT_COLUMN_EXIST 返回 5（列序号/内部枚举），C# 返回 1/0 布尔
+VST_DT_COLUMN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "c0")	自动生成：数据表：加列后该列存在（C# 返回 1）		int:1
 VST_DT_COLUMN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：加列后该列存在（C# 返回 1）（释放后状态还原）		int:0
 VAR_STORE_DT_COLUMN_REMOVE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_COLUMN_REMOVE("VMTX_DT", "c0")\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "c0")	自动生成：数据表：删列后不存在		int:0
 VAR_STORE_DT_COLUMN_REMOVE_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：删列后不存在（释放后状态还原）		int:0

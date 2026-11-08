@@ -706,7 +706,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             const DTable& t = store[key];
             const int idx = t.columnIndex(stringText(a.value(1)));
-            out = QVariant::fromValue<qint64>(idx < 0 ? 0 : typeToCode(t.columns.at(idx).type));
+            out = QVariant::fromValue<qint64>(idx < 0 ? 0 : 1);
             return true;
         });
 

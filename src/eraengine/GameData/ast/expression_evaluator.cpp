@@ -1973,6 +1973,12 @@ QVariant ExpressionEvaluator::evaluateFunction(const FunctionNode &node, Variabl
                 args.append(QVariant());
                 continue;
             }
+            // REF binds the variable identity in ScriptRunner, not an array element.
+            const auto* variable = dynamic_cast<const VariableNode*>(argNode);
+            if (node.isReferenceArgument(i) && variable) {
+                args.append(QVariant::fromValue<qint64>(0));
+                continue;
+            }
             args.append(evaluateNode(*argNode, storage, gameBaseData, scope));
         }
         QVariant out;
@@ -2446,35 +2452,38 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     case BuiltinOp::GetMeth:
     case BuiltinOp::GetMethS: {
         const QString name = S(0).toUpper();
-        const auto* builtin = findBuiltinFunction(name.toStdString());
         const auto* method = m_userMethodLookup ? m_userMethodLookup(name) : nullptr;
-        const bool userMethod = method && method->isMethod;
-        const OperandType type = builtin ? builtin->ret
-            : userMethod ? method->returnType : OperandType::Unknown;
         if (op == BuiltinOp::ExistMeth) {
-            bool callable = type != OperandType::Unknown;
-            if (builtin && builtin->minArgs > 0) callable = false;
-            if (userMethod) for (const auto& parameter : method->params)
-                if (parameter.isReference) callable = false;
-            out = QVariant::fromValue<qint64>(!callable ? 0 : type == OperandType::Str ? 2 : 1);
+            const bool callable = method && method->isMethod
+                && checkUserCallArgs(*method, FunctionNode(name, {})).isEmpty();
+            out = QVariant::fromValue<qint64>(!callable ? 0 : method->returnType == OperandType::Str ? 2 : 1);
             return true;
         }
+        if (method && !method->isMethod)
+            throw std::runtime_error(QStringLiteral("%1不是行内函数").arg(name).toStdString());
+        const OperandType type = method ? method->returnType : OperandType::Unknown;
         if (type == OperandType::Unknown) {
             if (node.arguments().size() < 2 || node.isArgOmitted(1))
                 throw std::runtime_error(QStringLiteral("没有找到行内函数\"%1\"").arg(name).toStdString());
             out = evaluateNode(*node.arguments().at(1), storage, gameBaseData, scope);
             return true;
         }
+        const auto arguments = node.arguments().mid(2);
+        FunctionNode call(name, arguments);
+        for (int i = 0; i < arguments.size(); ++i)
+            if (node.isArgOmitted(i + 2)) call.markArgOmitted(i);
+        const QString error = checkUserCallArgs(*method, call);
+        if (!error.isEmpty()) throw std::runtime_error(error.toStdString());
         const OperandType expected = op == BuiltinOp::GetMethS ? OperandType::Str : OperandType::Int;
         if (type != expected)
             throw std::runtime_error(QStringLiteral("%1函数返回值的类型不正确").arg(name).toStdString());
-        const auto arguments = node.arguments().mid(2);
-        FunctionNode call(name, arguments);
-        if (builtin) {
-            const QString error = validateBuiltinCall(*builtin, arguments);
-            if (!error.isEmpty()) throw std::runtime_error(error.toStdString());
-            call.setBuiltinIndex(int(builtin - kBuiltinFunctions));
-        }
+        call.setUserFunction(true);
+        call.setValueType(type);
+        QList<bool> refs;
+        for (const auto& parameter : method->params) refs.append(parameter.isReference);
+        call.setReferenceArguments(refs);
+        const QString expressionError = validateExpression(call);
+        if (!expressionError.isEmpty()) throw std::runtime_error(expressionError.toStdString());
         out = evaluateFunction(call, storage, gameBaseData, scope);
         return true;
     }

@@ -21,6 +21,8 @@
 #include <QString>
 #include <QStringList>
 #include <QList>
+
+class FunctionNode;
 #include "operand_type.h"
 
 // ---------------------------------------------------------------------------
@@ -66,6 +68,8 @@ struct UserParamDecl {
     bool            typeKnown = false;
     bool            isReference = false;           // 引用型形参（#DIM REF）
     bool            isReferenceByName = false;     // 引用型形参（#DIM REFBYNAME）
+    int             referenceDimension = 0;
+    bool            hasImplicitDefault = false;
     bool            hasDefault = false;
     qint64          defaultInt = 0;
     QString         defaultStr;
@@ -114,5 +118,9 @@ struct UserFunctionDecl {
 //   "ARGS" / "ARGS:1" -> Args(0) / Args(1)
 //   其它 -> LocalVar（名字原样保留，类型由变量表回填）
 [[nodiscard]] UserParamDecl classifyUserParam(const QString& rawName);
+
+// Shared ConvertArg validation, before evaluating any actual argument.
+[[nodiscard]] QString checkUserCallArgs(const UserFunctionDecl& decl,
+    const FunctionNode& call, bool legacyCompatibility = false);
 
 #endif // AST_USER_FUNCTION_H

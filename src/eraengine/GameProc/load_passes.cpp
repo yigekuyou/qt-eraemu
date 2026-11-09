@@ -484,6 +484,8 @@ void resolveUserFunctionTypes(LoadContext& ctx) {
                     p.typeKnown = true;   // 私有变量由 #DIM/#DIMS 定类型
                     p.isReference = variable && (variable->isReference || variable->isReferenceByName);
                     p.isReferenceByName = variable && variable->isReferenceByName;
+                    p.referenceDimension = variable ? variable->dimension : 0;
+                    p.hasImplicitDefault = variable && variable->isPrivate;
                 } else {
                     p.type = OperandType::Int;   // 绑定按整数槽处理，但不参与类型校验
                     p.typeKnown = false;
@@ -497,38 +499,6 @@ void resolveUserFunctionTypes(LoadContext& ctx) {
             }
         }
     }
-}
-
-
-
-// 式中调用的强类型校验（复刻 C# Process.CalledFunction.ConvertArg）：
-//
-//   * 实参个数超过形参个数      -> 错误（C#「引数の数が…超えています」）
-//   * 字符串实参 -> 整型形参    -> 错误（C#「文字列型から整数型に変換できません」，
-//                                  任何配置下都不允许）
-//   * 整型实参 -> 字符串形参    -> 允许（C# CompatiFuncArgAutoConvert /
-//                                  「ユーザー関数の引数に自動的にTOSTRを補完する」；
-//                                  eraTW 等实际游戏普遍设为 YES）
-//
-//   仅当形参类型来自真实声明（typeKnown：ARG/ARGS，或私有变量有 #DIM/#DIMS）才判定。
-QString checkUserCallArgs(const UserFunctionDecl& decl,
-                          const QList<OperandType>& argTypes) {
-    const int want = decl.paramCount();
-    if (argTypes.size() > want) {
-        return QCoreApplication::translate("ParseDiagnostics", "函数 %1 的实参过多（形参 %2 个，实得 %3 个）")
-            .arg(decl.name).arg(want).arg(argTypes.size());
-    }
-    for (int i = 0; i < argTypes.size(); ++i) {
-        const UserParamDecl& p = decl.params.at(i);
-        const OperandType actual = argTypes.at(i);
-        if (!p.typeKnown || !isKnown(actual) || !isKnown(p.type)) continue;
-        if (actual == OperandType::Str && p.type == OperandType::Int) {
-            return QCoreApplication::translate("ParseDiagnostics", "函数 %1 第 %2 个实参需要%3，实得字符串（不能从字符串转换为整数）")
-                .arg(decl.name).arg(i + 1)
-                .arg(QString::fromUtf8(operandTypeName(p.type)));
-        }
-    }
-    return QString();
 }
 
 
@@ -731,12 +701,7 @@ void resolveFunctionNodes(LoadContext& ctx) {
             // 强类型：按声明的形参类型逐个校验实参（复刻 C# UserDefinedMethodTerm.Create）
             const UserFunctionDecl* decl = userFunction(ctx.functions, fn.name().toUpper());
             if (decl) {
-                QList<OperandType> argTypes;
-                argTypes.reserve(fn.arguments().size());
-                for (const auto& a : fn.arguments()) {
-                    argTypes.append(a ? a->valueType() : OperandType::Unknown);
-                }
-                fn.setArityError(checkUserCallArgs(*decl, argTypes));
+                fn.setArityError(checkUserCallArgs(*decl, fn, true));
             } else {
                 fn.setArityError(QString());
             }
@@ -752,12 +717,7 @@ void resolveFunctionNodes(LoadContext& ctx) {
             // （eraTW 大量如此使用，实际可运行），但仍按声明的形参类型做校验。
             fn.setUserFunction(true);
             fn.setValueType(isKnown(decl->returnType) ? decl->returnType : OperandType::Int);
-            QList<OperandType> argTypes;
-            argTypes.reserve(fn.arguments().size());
-            for (const auto& a : fn.arguments()) {
-                argTypes.append(a ? a->valueType() : OperandType::Unknown);
-            }
-            fn.setArityError(checkUserCallArgs(*decl, argTypes));
+            fn.setArityError(checkUserCallArgs(*decl, fn, true));
         } else {
             fn.setValueType(OperandType::Unknown);
             fn.setArityError(QCoreApplication::translate("ParseDiagnostics", "未定义的函数 %1").arg(fn.name()));
@@ -769,31 +729,6 @@ void resolveFunctionNodes(LoadContext& ctx) {
             for (int i = 0; i < decl->params.size(); ++i) {
                 const auto& param = decl->params[i];
                 refs.append(param.isReference);
-                if (!param.isReference || !fn.arityError().isEmpty()) continue;
-                // REF 形参的声明同样按段身份查（decl.name 是函数名，不是作用域键）。
-                const auto* formal = ctx.variables.find(
-                    param.varName, eravar::segmentKeyText(decl->script, decl->labelLine));
-                const auto actualAst = i < fn.arguments().size() ? fn.arguments()[i] : nullptr;
-                // REFBYNAME receives a string naming the target variable; only
-                // ordinary REF uses the lvalue array compatibility check.
-                if (param.isReferenceByName) {
-                    if (fn.isArgOmitted(i) || !actualAst || actualAst->valueType() != OperandType::Str)
-                        fn.setArityError(QCoreApplication::translate("ParseDiagnostics",
-                            "函数 %1 第 %2 个 REFBYNAME 实参需要变量名字符串")
-                            .arg(decl->name).arg(i + 1));
-                    continue;
-                }
-                const auto* actual = actualAst
-                    ? dynamic_cast<const VariableNode*>(actualAst.data()) : nullptr;
-                // C# CalledFunction.ConvertArg / ReferenceToken.MatchType：REF 必须
-                // 接收同类型、同维数的非角色数组，不能使用标量自动转换。
-                if (!actual || fn.isArgOmitted(i) || !formal || actual->characterData || actual->readOnly
-                    || actual->valueType() != formal->type
-                    || actual->dimension != formal->dimension || actual->dimension <= 0) {
-                    fn.setArityError(QCoreApplication::translate("ParseDiagnostics",
-                        "函数 %1 第 %2 个 REF 实参需要同类型、同维数的非角色数组变量")
-                        .arg(decl->name).arg(i + 1));
-                }
             }
             fn.setReferenceArguments(refs);
         }

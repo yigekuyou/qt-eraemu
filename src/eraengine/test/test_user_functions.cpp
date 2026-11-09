@@ -706,6 +706,122 @@ int main(int argc, char* argv[]) {
               "clearForReload restores/removes unfinished DYNAMIC frame");
     }
 
+    // Dynamic method lookup and ConvertArg, through real loader and execution chain.
+    // C#: IdentifierDictionary:580; CalledFunction:154; ErbLoader:634.
+    {
+        struct Case { QString expression; QVariant expected; QString error; bool shadow = false; };
+        const QList<Case> cases = {
+            {"EXISTMETH(\"GETSECOND\")", 0, {}},
+            {"GETMETH(\"ABS\", -9, -5)", -9, {}},
+            {"GETMETHS(\"TOUPPER\", \"fallback\", \"a\")", "fallback", {}},
+            {"GETMETH(\"ABS\", -9, -5)", 95, {}, true},
+            {"GETMETHS(\"TOUPPER\", \"fallback\", \"a\")", "user:a", {}, true},
+            {"EXISTMETH(\"ABS\")", 1, {}, true},
+            {"EXISTMETH(\"TOUPPER\")", 2, {}, true},
+            {"EXISTMETH(\"PLAIN\")", 0, {}},
+            {"GETMETH(\"PLAIN\", -9)", {}, "不是行内函数"},
+            {"GETMETHS(\"PLAIN\", \"fallback\")", {}, "不是行内函数"},
+            {"GETMETH(\"MISSING\")", {}, "没有找到行内函数"},
+            {"GETMETHS(\"MISSING\")", {}, "没有找到行内函数"},
+            {"GETMETH(\"F\", -9, 3)", 4, {}},
+            {"GETMETH(\"F\", -9, 3, 4)", {}, "实参过多"},
+            {"GETMETH(\"F\", -9, \"text\")", {}, "字符串"},
+            {"GETMETHS(\"S\", \"fallback\", \"a\", \"b\")", {}, "实参过多"},
+            {"GETMETHS(\"S\", \"fallback\", 3)", {}, "类型不正确"},
+            {"GETMETH(\"S\", -9)", {}, "返回值的类型"},
+            {"GETMETHS(\"F\", \"fallback\")", {}, "返回值的类型"},
+            {"GETMETH(\"F\", -9)", 1, {}},
+            {"GETMETHS(\"S\", \"fallback\")", "", {}},
+            {"EXISTMETH(\"F\")", 1, {}},
+            {"EXISTMETH(\"S\")", 2, {}},
+            {"GETMETH(\"DEFAULT_I\", -9)", 72, {}},
+            {"GETMETH(\"DEFAULT_I\", -9, , 3)", 73, {}},
+            {"GETMETHS(\"DEFAULT_S\", \"fallback\", , \"!\")", "default!", {}},
+            {"GETMETH(\"REQUIRED\", -9)", {}, "不能省略"},
+            {"GETMETHS(\"REQUIRED_S\", \"fallback\")", {}, "不能省略"},
+            {"EXISTMETH(\"REQUIRED\")", 0, {}},
+            {"EXISTMETH(\"REQUIRED_S\")", 0, {}},
+            {"EXISTMETH(\"RI\")", 0, {}},
+            {"EXISTMETH(\"RS\")", 0, {}},
+            {"GETMETH(\"RI\", -9)", {}, "REF"},
+            {"GETMETHS(\"RS\", \"fallback\")", {}, "REF"},
+            {"GETMETH(\"RI\", -9, , 1)", {}, "REF"},
+            {"GETMETHS(\"RS\", \"fallback\", , 1)", {}, "REF"},
+            {"GETMETH(\"RI\", -9, 3)", {}, "REF"},
+            {"GETMETHS(\"RS\", \"fallback\", \"text\")", {}, "REF"},
+            {"GETMETH(\"RI\", -9, TEXTS)", {}, "REF"},
+            {"GETMETHS(\"RS\", \"fallback\", NUMBERS)", {}, "REF"},
+            {"GETMETH(\"RI\", -9, MATRIX)", {}, "REF"},
+            {"GETMETH(\"RI\", -9, LIMITS)", {}, "REF"},
+            {"GETMETH(\"RI\", -9, ABL)", {}, "REF"},
+            {"GETMETHS(\"RS\", \"fallback\", TEXT_MATRIX)", {}, "REF"},
+            {"GETMETH(\"RI\", -9, NUMBERS)", 42, {}},
+            {"GETMETHS(\"RS\", \"fallback\", TEXTS)", "ref", {}},
+            {"GETMETH(\"R2\", -9, MATRIX)", 87, {}}
+        };
+        for (const auto& test : cases) {
+            VariableStorage vars;
+            ProcessState ps;
+            EraParseTable pt(&ps);
+            ExecutionEngine ex(&vars, nullptr);
+            ExpressionEvaluator ev;
+            ex.setParseTable(&pt); ex.setExpressionEvaluator(&ev);
+            pt.setVariableStorage(&vars); pt.setExpressionEvaluator(&ev);
+            ScriptRunner run(&pt, &ex, &ps, &vars);
+            run.setExpressionEvaluator(&ev); run.setStepLimit(1000);
+            QString error;
+            QObject::connect(&ev, &ExpressionEvaluator::evaluationError, &ev,
+                [&error](const QString&, const QString& message) { error += message; });
+            const bool text = test.expression.startsWith("GETMETHS");
+            QStringList program = {
+                "@MAIN", "#DIM NUMBERS, 2", "#DIMS TEXTS, 2", "#DIM CONST LIMITS, 2 = 1, 2",
+                "#DIM MATRIX, 2, 2", "#DIMS TEXT_MATRIX, 2, 2",
+                // buildLines has no declaration view for bare string FORM assignment.
+                // Use an explicit string expression and verify it before REF binding.
+                "NUMBERS:0 = 42", "TEXTS:0 '= \"ref\"", "MATRIX:0:0 = 87",
+                "FLAG:3 = TEXTS:0 == \"ref\"", "FLAG:0 = 0",
+                (text ? "SAVESTR:2 '= " : "FLAG:2 = ") + test.expression, "RETURN",
+                "@F(X)", "#FUNCTION", "#DIM X", "FLAG:0 = 1", "RETURNF X + 1",
+                "@S(X)", "#FUNCTIONS", "#DIMS X", "FLAG:0 = 1", "RETURNF X",
+                "@DEFAULT_I(X = 7, Y = 2)", "#FUNCTION", "#DIM X", "#DIM Y", "RETURNF X * 10 + Y",
+                "@DEFAULT_S(X = \"default\", Y = \"?\")", "#FUNCTIONS", "#DIMS X", "#DIMS Y", "RETURNF X + Y",
+                "@REQUIRED(FLAG:1)", "#FUNCTION", "FLAG:0 = 1", "RETURNF FLAG:1",
+                "@REQUIRED_S(SAVESTR:0)", "#FUNCTIONS", "FLAG:0 = 1", "RETURNF SAVESTR:0",
+                "@RI(X, ARG)", "#FUNCTION", "#DIM REF X, 0", "FLAG:0 = 1", "RETURNF X:0",
+                "@RS(X, ARG)", "#FUNCTIONS", "#DIMS REF X, 0", "FLAG:0 = 1", "RETURNF X:0",
+                "@R2(X)", "#FUNCTION", "#DIM REF X, 0, 0", "RETURNF X:0:0",
+                "@PLAIN", "FLAG:0 = 1", "RETURN"
+            };
+            if (test.shadow) program.append({
+                "@ABS(ARG)", "#FUNCTION", "RETURNF 100 + ARG",
+                "@TOUPPER(ARGS)", "#FUNCTIONS", "RETURNF \"user:\" + ARGS"
+            });
+            check(pt.loadScript("dynamic-method", buildLines(pt, program)), test.expression + " loads");
+            pt.markLoadComplete();
+            pt.setEntryPoint("MAIN");
+            const ExecState result = run.runToCompletion();
+            check(vars.getFlag(3) == 1, test.expression + " initializes caller string array");
+            if (!test.error.isEmpty()) {
+                check(result == ExecState::Error && error.contains(test.error),
+                      test.expression + " rejects: " + error);
+                check(vars.getFlag(0) == 0,
+                      test.expression + " does not execute method body");
+            } else {
+                check(result == ExecState::Halt && error.isEmpty(), test.expression + " completes: " + error);
+                const QVariant actual = text ? QVariant(vars.getGlobalStr1DInCurrentFrame("SAVESTR", 2))
+                    : QVariant::fromValue<qint64>(vars.getFlag(2));
+                check(actual.toString() == test.expected.toString(),
+                      test.expression + " returns " + actual.toString() + " expected " + test.expected.toString());
+                if (test.expression.startsWith("GETMETH(\"F\"")
+                    || test.expression.startsWith("GETMETHS(\"S\"")
+                    || test.expression.startsWith("GETMETH(\"RI\"")
+                    || test.expression.startsWith("GETMETHS(\"RS\""))
+                    check(vars.getFlag(0) == 1,
+                          test.expression + " executes method body (positive control)");
+            }
+        }
+    }
+
     qDebug() << "\n================================";
     if (g_failures == 0) {
         qDebug() << "[SUCCESS] user function tests passed";

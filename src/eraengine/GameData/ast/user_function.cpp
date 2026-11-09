@@ -18,6 +18,8 @@
 #include "user_function.h"
 
 #include <QStringView>
+#include <QCoreApplication>
+#include "expression_ast.h"
 
 namespace {
 
@@ -86,4 +88,46 @@ UserParamDecl classifyUserParam(const QString& rawName) {
     p.target = UserParamTarget::LocalVar;
     p.varName = p.name;
     return p;
+}
+
+QString checkUserCallArgs(const UserFunctionDecl& decl,
+                          const FunctionNode& call, bool legacyCompatibility) {
+    const auto& arguments = call.arguments();
+    if (arguments.size() > decl.paramCount())
+        return QCoreApplication::translate("ParseDiagnostics", "函数 %1 的实参过多（形参 %2 个，实得 %3 个）")
+            .arg(decl.name).arg(decl.paramCount()).arg(arguments.size());
+    for (int i = 0; i < decl.params.size(); ++i) {
+        const auto& formal = decl.params[i];
+        const auto actual = arguments.value(i);
+        const bool omitted = !actual || call.isArgOmitted(i);
+        if (formal.isReference) {
+            if (formal.isReferenceByName) {
+                if (omitted || actual->valueType() != OperandType::Str)
+                    return QCoreApplication::translate("ParseDiagnostics",
+                        "函数 %1 第 %2 个 REFBYNAME 实参需要变量名字符串")
+                        .arg(decl.name).arg(i + 1);
+                continue;
+            }
+            const auto* var = omitted ? nullptr : dynamic_cast<const VariableNode*>(actual.data());
+            if (!var || var->characterData || var->readOnly || var->dimension <= 0
+                || var->dimension != formal.referenceDimension || var->valueType() != formal.type)
+                return QCoreApplication::translate("ParseDiagnostics",
+                    "函数 %1 第 %2 个 REF 实参需要同类型、同维数的非角色数组变量，不能省略")
+                    .arg(decl.name).arg(i + 1);
+        } else if (omitted) {
+            if (!legacyCompatibility && !formal.hasDefault && !formal.hasImplicitDefault
+                && formal.target != UserParamTarget::Arg && formal.target != UserParamTarget::Args)
+                return QCoreApplication::translate("ParseDiagnostics", "函数 %1 第 %2 个实参不能省略")
+                    .arg(decl.name).arg(i + 1);
+        } else if (formal.typeKnown && isKnown(formal.type) && isKnown(actual->valueType())
+                   && formal.type != actual->valueType()
+                   && !(legacyCompatibility && formal.type == OperandType::Str)) {
+            if (actual->valueType() == OperandType::Str)
+                return QCoreApplication::translate("ParseDiagnostics", "函数 %1 第 %2 个实参需要%3，实得字符串（不能从字符串转换为整数）")
+                    .arg(decl.name).arg(i + 1).arg(QString::fromUtf8(operandTypeName(formal.type)));
+            return QCoreApplication::translate("ParseDiagnostics", "函数 %1 第 %2 个实参类型不正确，需要%3")
+                .arg(decl.name).arg(i + 1).arg(QString::fromUtf8(operandTypeName(formal.type)));
+        }
+    }
+    return {};
 }

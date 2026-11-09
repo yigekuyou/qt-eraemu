@@ -984,15 +984,6 @@ bool ExpressionEvaluator::readCharaData(DynamicContext& ctx, QVariant& out)
             out = toVariant(storage->getStringSlot(ctx.varName, ids, ctx.scope));
             return true;
         }
-        // C# Emuera 的 NO 是运行时角色表本身（NO:runtimeIndex -> CSV 编号），
-        // 不能像普通 CHARADATA 一样先经 resolveCharaIndex，否则非连续角色
-        // （例如运行时槽 4 使用 CSV 7）会错误读成 CSV 14，动态 K{NO:...}
-        // 调用就会落入 COMMON 的 FACE_DUMMY 兜底。
-        if (ctx.varName.compare(QLatin1String("NO"), Qt::CaseInsensitive) == 0
-            && charaId >= 0 && charaId < storage->charaNum()) {
-            out = QVariant::fromValue<qint64>(storage->charaCsvNo(charaId));
-            return true;
-        }
         if (storage->charaDataDimension(ctx.varName) >= 2) {
             out = QVariant::fromValue<qint64>(
                 storage->getCharaInt3D(storage->resolvedStorageName(ctx.varName, ctx.scope), charaId, elems.value(0), elems.value(1)));
@@ -1146,26 +1137,34 @@ bool ExpressionEvaluator::readIntLimits(DynamicContext& ctx, QVariant& out)
     return false;
 }
 
+void ExpressionEvaluator::dumpRandData(VariableStorage* storage)
+{
+    if (!storage) return;
+    const QList<qint64> state = m_rand.state();
+    for (int i = 0; i < state.size(); ++i)
+        storage->setGlobalInt1D(QStringLiteral("RANDDATA"), i, state.at(i), eravar::kGlobalScope);
+}
+
+void ExpressionEvaluator::initRandData(VariableStorage* storage)
+{
+    if (!storage) return;
+    QList<qint64> state;
+    state.reserve(Mt19937::StateLength);
+    for (int i = 0; i < Mt19937::StateLength; ++i)
+        state.append(storage->getGlobalInt1D(QStringLiteral("RANDDATA"), i, eravar::kGlobalScope));
+    m_rand.setState(state);
+}
+
 bool ExpressionEvaluator::readRandData(DynamicContext& ctx, QVariant& out)
 {
+    if (ctx.varName.compare(QLatin1String("RANDDATA"), Qt::CaseInsensitive) != 0)
+        return false;
     const VariableNode& node = *ctx.node;
-    VariableStorage* storage = ctx.storage;
-    GameBaseData* gameBaseData = ctx.gameBaseData;
-    // ---- RANDDATA：随机数状态（C# RANDDATA 系统变量，长度 625）----
-    if (ctx.varName.compare(QLatin1String("RANDDATA"), Qt::CaseInsensitive) == 0) {
-        const QList<qint64> st = m_rand.state();
-        int idx = 0;
-        if (node.isArray() && !node.indices().isEmpty()) {
-            idx = static_cast<int>(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
-        }
-        if (idx < 0 || idx >= st.size()) {
-            out = QVariant::fromValue<qint64>(0);
-            return true;
-        }
-        out = QVariant::fromValue<qint64>(st.at(idx));
-        return true;
-    }
-    return false;
+    const int index = node.isArray() && !node.indices().isEmpty()
+        ? static_cast<int>(resolveIndex(node, 0, ctx.storage, ctx.gameBaseData, ctx.scope)) : 0;
+    out = QVariant::fromValue<qint64>(ctx.storage && index >= 0 && index < Mt19937::StateLength
+        ? ctx.storage->getGlobalInt1D(QStringLiteral("RANDDATA"), index, eravar::kGlobalScope) : 0);
+    return true;
 }
 
 bool ExpressionEvaluator::readConst(DynamicContext& ctx, QVariant& out)
@@ -2862,20 +2861,12 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
 
     // ---------------- 随机数状态（C# DumpRanddata / InitRanddata）----------------
     case BuiltinOp::DumpRand: {
-        // DUMPRAND：MT 状态写入 RANDDATA 数组（C# rand.GetRand(RANDDATA)）
-        const QList<qint64> state = m_rand.state();
-        for (int i = 0; i < state.size(); ++i)
-            storage->setGlobalInt1D(QStringLiteral("RANDDATA"), i, state.at(i), eravar::kGlobalScope);
+        dumpRandData(storage);
         out = QVariant::fromValue<qint64>(0);
         return true;
     }
     case BuiltinOp::InitRand: {
-        // INITRAND：从 RANDDATA 数组恢复 MT 状态（C# rand.SetRand(RANDDATA)）
-        QList<qint64> state;
-        state.reserve(Mt19937::StateLength);
-        for (int i = 0; i < Mt19937::StateLength; ++i)
-            state.append(storage->getGlobalInt1D(QStringLiteral("RANDDATA"), i, eravar::kGlobalScope));
-        m_rand.setState(state);
+        initRandData(storage);
         out = QVariant::fromValue<qint64>(0);
         return true;
     }

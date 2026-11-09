@@ -402,7 +402,7 @@ DRAWLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环�
 DRAWLINEFORM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 DT_COLUMN_OPTIONS	cmd	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nDT_COLUMN_OPTIONS "DOC_B2_DT", "c0", DEFAULT = 23\nCVTMP = DT_ROW_ADD("DOC_B2_DT")\nCVTMP = DT_CELL_GET("DOC_B2_DT", 0, "c0")\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2653；数据表：列默认值用于新行		int:23	
 B2_DT_COLUMN_OPTIONS_RELEASED	cmd	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
-DUMPRAND	cmd	call	CALL DOC_RANDOM_CONTRACT, 0	期望来源：读写自证；C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:51；旧随机模式，保存/恢复状态后重放8个随机数；恢复进入前发生器状态并核对625项，另恢复原RANDDATA数组；独立进程执行，恢复缺陷不污染主组；隔离契约：仅值断言		int:1	xfail: C++的DUMPRAND语句只打印日志且RANDDATA读取实时状态，无法按C#保存快照并重放
+DUMPRAND	cmd	call	CALL DOC_RANDOM_CONTRACT, 0	期望来源：读写自证；C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:51；旧随机模式，保存/恢复状态后重放8个随机数；恢复进入前发生器状态并核对625项，另恢复原RANDDATA数组；独立进程执行，恢复缺陷不污染主组；隔离契约：仅值断言		int:1	
 ELSE	cmd	skip		跳过：控制流语句本身；由组3覆盖			
 ELSEIF	cmd	skip		跳过：控制流语句本身；由组3覆盖			
 ENCODETOUNI	cmd	call	ENCODETOUNI あA	期望来源：文档示例 commands/ENCODETOUNI.md；期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:727		int:2	

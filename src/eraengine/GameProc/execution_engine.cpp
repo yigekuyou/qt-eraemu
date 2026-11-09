@@ -1903,14 +1903,11 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
         return true;
     }
     if (upper == QLatin1String("INITRAND")) {
-        if (m_expressionEvaluator) m_expressionEvaluator->randomize();
-        qDebug() << "[var] INITRAND 随机重置" << "行" << line.position.toString();
+        getEvaluator().initRandData(m_storage);
         return true;
     }
     if (upper == QLatin1String("DUMPRAND")) {
-        if (m_expressionEvaluator)
-            qDebug() << "[var] DUMPRAND 状态" << m_expressionEvaluator->randomSeed()
-                     << "行" << line.position.toString();
+        getEvaluator().dumpRandData(m_storage);
         return true;
     }
     if (upper == QLatin1String("DEBUGCLEAR")) {

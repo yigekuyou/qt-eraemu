@@ -261,6 +261,8 @@ public:
     void setRandomSeed(quint32 seed) { m_rand.reseed(seed); }
     [[nodiscard]] quint32 randomSeed() const { return m_rand.seedUsed(); }
     void randomize() { m_rand.reseed(Mt19937::randomSeed()); }
+    void dumpRandData(VariableStorage* storage);
+    void initRandData(VariableStorage* storage);
 
 signals:
     void evaluationFinished(const QString &expression, const QVariant &result);

@@ -315,6 +315,21 @@ int main(int argc, char* argv[]) {
     check(num("EXPONENT(0)") == 1, "EXPONENT(0) == 1");
     check(num("GETBIT(5, 0)") == 1 && num("GETBIT(5, 1)") == 0 && num("GETBIT(5, 2)") == 1,
           "GETBIT(5,0/1/2)");
+    {
+        ev.setRandomSeed(12345);
+        ev.dumpRandData(&storage);
+        const qint64 savedIndex = num("RANDDATA:624");
+        const qint64 first = num("RAND:1000000");
+        check(num("RANDDATA:624") == savedIndex,
+              "RANDDATA is a stable snapshot while RAND advances");
+        ev.initRandData(&storage);
+        check(num("RAND:1000000") == first, "INITRAND replays the snapshot");
+        storage.addVoidChara();
+        storage.writeIntByName(QStringLiteral("NO"), {0}, 9731001);
+        check(num("NO:0") == 9731001 && num("GETCHARA(9731001)") == 0,
+              "NO expression and GETCHARA both use the writable character field");
+        storage.delAllChara();
+    }
     check(num("INRANGE(3, 1, 5)") == 1 && num("INRANGE(9, 1, 5)") == 0, "INRANGE");
 
     // =====================================================================

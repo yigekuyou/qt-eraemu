@@ -1268,7 +1268,7 @@ void VariableStorage::updateInBeginTrain()
 
 		// 全角色数值归零（C#：GOTJUEL/TEQUIP/EX/STAIN/PALAM/SOURCE/TCVAR）。
 		static const char* const kCharaKeys[] = {
-			"GOTJUEL", "TEQUIP", "EX", "PALAM", "SOURCE", "TCVAR",
+			"GOTJUEL", "TEQUIP", "EX", "PALAM", "SOURCE", "TCVAR", "STAIN",
 		};
 		for (const char* k : kCharaKeys)
 				zeroCharaSlots(m_charaIntSlots, storageName(QString::fromLatin1(k), eravar::kGlobalScope));

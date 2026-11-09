@@ -2988,7 +2988,9 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     //     20 行按钮全打印同一份残留值（eraFL 实际显示成一片「眼鏡」）。
     //   · CHKCHARADATA 原来判「是不是已注册的 CHARADATA 变量名」→ 恒 0。
     // 二者都是**文件**操作，与角色变量无关。
-    case BuiltinOp::FindCharaData: {
+    case BuiltinOp::FindCharaData:
+    case BuiltinOp::FindVarData: {
+        const QString prefix = op == BuiltinOp::FindVarData ? QStringLiteral("var_") : QStringLiteral("chara_");
         // FIND_CHARADATA <pattern = "*">：枚举角色数据目录下 `chara_<pattern>.dat`，
         // 把**去掉 chara_ 前缀与 .dat 后缀**的名字写进 RESULTS:0..（C# 用保存名，
         // 不是完整路径），返回命中个数（超出 RESULTS 长度的部分只截断数组，计数照旧）。
@@ -3001,14 +3003,14 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         if (!m_characterDirectory.isEmpty()) {
             const QDir dir(m_characterDirectory);
             const QFileInfoList files = dir.entryInfoList(
-                QStringList{QStringLiteral("chara_") + pattern + QStringLiteral(".dat")},
+                QStringList{prefix + pattern + QStringLiteral(".dat")},
                 QDir::Files, QDir::Name);
             for (const QFileInfo& file : files) {
                 // completeBaseName: `chara_0.dat` -> `chara_0`；C# GetDatFiles 同样要求
                 // 扩展名是 .dat 且剥掉前缀后非空，否则跳过。
                 const QString base = file.completeBaseName();
-                if (!base.startsWith(QLatin1String("chara_"), Qt::CaseInsensitive)) continue;
-                const QString name = base.mid(6);
+                if (!base.startsWith(prefix, Qt::CaseInsensitive)) continue;
+                const QString name = base.mid(prefix.size());
                 if (name.isEmpty()) continue;
                 names.append(name);
             }
@@ -3021,6 +3023,54 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
                 storage->setGlobalStr1D(QStringLiteral("RESULTS"), i, names.at(i), eravar::kGlobalScope);
         }
         out = QVariant::fromValue<qint64>(names.size());
+        return true;
+    }
+    case BuiltinOp::ChkVarData:
+    case BuiltinOp::ChkGlobalData: {
+        const bool global = op == BuiltinOp::ChkGlobalData;
+        if (global && (I(0) < 0 || I(0) > std::numeric_limits<int>::max()))
+            throw std::runtime_error("CHKGLOBALDATA参数超出范围");
+        const QString path = global ? GamePaths::join(m_saveDirectory, QStringLiteral("global.sav"))
+            : GamePaths::join(m_characterDirectory, QStringLiteral("var_") + S(0) + QStringLiteral(".dat"));
+        qint64 state = 1, version = 0;
+        QString message = QStringLiteral("----");
+        QFile file(path);
+        if (file.exists()) {
+            state = 4;
+            message = QStringLiteral("存档数据损坏");
+            if (file.open(QIODevice::ReadOnly)) {
+                const QByteArray bytes = file.readAll();
+                EraBinaryData::Document document;
+                EraBinaryData::Document schema;
+                schema.type = global ? EraBinaryData::FileType::Global : EraBinaryData::FileType::Var;
+                if (EraBinaryData::decode(bytes, document)
+                    || (global && EraBinaryData::decodeText(bytes, schema, document))) {
+                    if (document.type != schema.type) {
+                        state = 4;
+                    } else if (gameBaseData && document.uniqueCode != 0
+                               && document.uniqueCode != gameBaseData->scriptUniqueCode()) {
+                        state = 2;
+                        message = QStringLiteral("游戏不同的存档");
+                    } else if (gameBaseData && !gameBaseData->acceptsSave(document.uniqueCode, document.scriptVersion)) {
+                        state = 3;
+                        message = QStringLiteral("存档版本不同");
+                    } else {
+                        state = 0;
+                        version = document.scriptVersion;
+                        message = document.description;
+                    }
+                } else {
+                    const quint32 container = EraBinaryData::headerVersion(bytes);
+                    if (container && container != EraBinaryData::Version && container != EraBinaryData::LegacyVersion1808) {
+                        state = 3;
+                        message = QStringLiteral("存档版本不同");
+                    }
+                }
+            }
+        }
+        if (global) storage->setSystemVariable(QStringLiteral("RESULT"), 1, version);
+        storage->setGlobalStr1D(QStringLiteral("RESULTS"), 0, message, eravar::kGlobalScope);
+        out = QVariant::fromValue<qint64>(state);
         return true;
     }
     case BuiltinOp::ChkCharaData: {

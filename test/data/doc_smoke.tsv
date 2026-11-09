@@ -36,7 +36,7 @@ CHARATU	func	call	CVTMP_S '= CHARATU("abcあいう", 3)	期望来源：C# emuera
 CHKCHARADATA	func	call	CVTMP = CHKCHARADATA("doc_contract") == 1 && RESULTS:0 == "----"\nADDCHARA 0\nSAVECHARA "doc_contract", "角色契约", 0\nCVTMP = CVTMP && CHKCHARADATA("doc_contract") == 0 && RESULTS:0 == "角色契约"\nDELALLCHARA\nCVTMP = CVTMP && CHARANUM == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2476；初始缺失状态及占位文本，创建后状态为0且返回保存注释；删除角色后核对初始空列表；独立临时游戏退出删除文件恢复不存在状态；隔离契约：仅值断言		int:1	
 CHKDATA	func	call	SAVEDATA 47, "doc_state_chk"\nCVTMP = CHKDATA(47)\nDELDATA 47	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2455；临时游戏中创建并删除专用存档		int:0	
 CHKFONT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-CHKGLOBALDATA	func	call	CVTMP = CHKGLOBALDATA(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2447；独立空目录夹具，不存在存档返回FILENOTFOUND=1（EraDataStream.cs:12），空枚举返回0；参考树注册被注释，按保留实现的契约断言；隔离契约：未定义的函数 CHKGLOBALDATA		int:1	xfail: C++仅注册CHKGLOBALDATA语句形式，缺少C#保留实现的式中函数接口
+CHKGLOBALDATA	func	call	CVTMP = CHKGLOBALDATA(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2447；独立空目录夹具，不存在存档返回FILENOTFOUND=1（EraDataStream.cs:12），空枚举返回0；参考树注册被注释，按保留实现的契约断言；隔离契约：未定义的函数 CHKGLOBALDATA		int:1	
 CHKVARDATA	func	call	CVTMP = CHKVARDATA("doc_smoke_absent")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2478；独立空目录夹具，不存在存档返回FILENOTFOUND=1（EraDataStream.cs:12），空枚举返回0；参考树注册被注释，按保留实现的契约断言；隔离契约：未定义的函数 CHKVARDATA		int:1	xfail: C++仅注册CHKVARDATA语句形式，缺少C#保留实现的式中函数接口
 CLIENTHEIGHT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 CLIENTWIDTH	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			

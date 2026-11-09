@@ -133,7 +133,7 @@ enum class BuiltinOp : quint16 {
     DumpRand, InitRand,
     // ---- 角色操作 / 检索（文档「角色操作·引用」组）----
     GetChara, GetSpChara, FindChara, FindCharaLast,
-    FindCharaData, ChkCharaData,
+    FindCharaData, FindVarData, ChkCharaData, ChkVarData, ChkGlobalData,
     CopyChara, AddCopyChara, SwapChara, PickupChara,
     LoadChara, SaveChara, ResetStain,
     // ---- 存档 / 文本（文档「游戏存档的操作」组）----
@@ -253,6 +253,9 @@ inline constexpr BuiltinFunctionSpec kBuiltinFunctions[] = {
     {"EXISTMETH"           , OperandType::Int, 1, 1, "s", false, BuiltinOp::ExistMeth},
     {"GETMETH"             , OperandType::Int, 1, -1, "sia", false, BuiltinOp::GetMeth},
     {"GETMETHS"            , OperandType::Str, 1, -1, "ssa", false, BuiltinOp::GetMethS},
+    {"CHKVARDATA"          , OperandType::Int, 1, 1, "s", false, BuiltinOp::ChkVarData},
+    {"CHKGLOBALDATA"       , OperandType::Int, 1, 1, "i", false, BuiltinOp::ChkGlobalData},
+    {"FIND_VARDATA"        , OperandType::Int, 0, 1, "s", false, BuiltinOp::FindVarData},
     {"ERDNAME"             , OperandType::Str, 2, 3, "vii", false, BuiltinOp::ErdName},
     {"ARRAYMSORT"          , OperandType::Int, 2, -1, "v", false, BuiltinOp::ArrayMSort},
     // [qdbug] C# 原版全量：STRLEN/STRLENU 是基础版正式名（BuiltInFunctionCode.cs:111/114，

@@ -211,7 +211,7 @@
   PRINT 族后缀变体  ：72（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## Emuera 原版式中函数（269 条）
-  doc_smoke asserted/called/skip：47/158/64
+  doc_smoke asserted/called/skip：49/158/62
       · 仅调用 ARRAYMSORT
       · 仅调用 CBGCLEAR
       · 仅调用 CBGCLEARBUTTON
@@ -387,7 +387,6 @@
       · SKIP DT_COLUMN_REMOVE —— 需要预先创建 DataTable
       · SKIP DT_CREATE —— 会建立进程级 DataTable 状态
       · SKIP DT_EXIST —— 依赖进程级 DataTable 状态
-      · SKIP DT_FROMXML —— 需要有效架构与数据XML
       · SKIP DT_NOCASE —— 需要预先创建 DataTable
       · SKIP DT_RELEASE —— 会释放进程级 DataTable 状态
       · SKIP DT_ROW_ADD —— 需要预先创建 DataTable
@@ -395,7 +394,6 @@
       · SKIP DT_ROW_REMOVE —— 需要预先创建 DataTable
       · SKIP DT_ROW_SET —— 需要预先创建 DataTable
       · SKIP DT_SELECT —— 需要预先创建 DataTable
-      · SKIP DT_TOXML —— 需要预先创建 DataTable
       · SKIP ERDNAME —— C++ 当前未实现或签名校验不完整
       · SKIP EXISTFILE —— C++ 当前未实现或签名校验不完整
       · SKIP EXISTMETH —— C++ 当前未实现或签名校验不完整
@@ -434,14 +432,12 @@
       · SKIP TOFULL —— 依赖 Config.Language 区域设置
       · SKIP TOHALF —— 依赖 Config.Language 区域设置
       · SKIP VARSETEX —— C++ 当前未实现或签名校验不完整
-  已有用例执行      ：231
-  跳过（未执行）    ：38
+  已有用例执行      ：233
+  跳过（未执行）    ：36
       · ARRAYMSORTEX —— C#参考未启用，C++也未登记
       · BITMAP_CACHE_ENABLE —— C#参考未启用，C++也未登记
       · CHKGLOBALDATA —— 接口仅供内部快照流程
       · CHKVARDATA —— 接口仅供内部快照流程
-      · DT_NOCASE —— 需要预先创建 DataTable
-      · DT_ROW_SET —— 需要预先创建 DataTable
       · ERDNAME —— C++ 当前未实现或签名校验不完整
       · EXISTFILE —— C++ 当前未实现或签名校验不完整
       · EXISTMETH —— C++ 当前未实现或签名校验不完整

@@ -6,10 +6,10 @@
 
 | 维度 | 数量 |
 |---|---|
-| 条目总数 | **725** |
-| 按 kind | 函数 319（call 267 / skip 52）、命令 288（call 183 / skip 105）、变量矩阵 80（44 条读写 + 36 条还原）、语言特性 24、负向 error 13、warning 2 |
-| 按 mode | call 528 / skip 157 |
-| 带期望 | **193**（`int:` 125、`str:` 53、`err:` 13、`warn:` 2、`same:` 26） |
+| 条目总数 | **818** |
+| 按 kind | 函数 319（call 269 / skip 50）、命令 288（call 183 / skip 105）、变量及容器矩阵 172、语言特性 24、负向 error 13、warning 2 |
+| 按 mode | call 663 / skip 155 |
+| 带期望 | **328**（`int:` 208、`str:` 69、`same:` 36、`err:` 13、`warn:` 2；其中非诊断期望 313） |
 | 预期失败（xfail） | **5** |
 
 - kind 语义：`func`/`cmd` = 文档示例；`var` = 变量赋值与获取矩阵；`error`/`warning` = 负向用例（断言"必须报错 + 消息要点"）；`language` = 语言特性。
@@ -19,8 +19,8 @@
 
 | 项目 | 数量 |
 |---|---|
-| 组35 生成断言 | 219 条（含 15 条负向/告警、26 条还原断言） |
-| 示例 ERB 手写断言（`CALL ASSERT_*`） | 1411 条 |
+| 组35 ERB 中 `CALL ASSERT_*` 行 | 314 条（不含隔离负向夹具） |
+| 示例 ERB 中 `CALL ASSERT_*` 行 | 1546 条（含组35） |
 | CTest 用例 | 76（`build-debug`，全绿） |
 | `run_example.sh` 可跑组 | 0–64（0 = 全量 + 渲染自检） |
 
@@ -38,11 +38,11 @@
 | 层 | 已断言 / 仅调用 / 跳过 | 合计 |
 |---|---|---|
 | Emuera 原版命令 | 4 / 139 / 58 | 201（另有 62 条未覆盖） |
-| Emuera 原版式中函数 | 47 / 158 / 64 | 269（全覆盖） |
+| Emuera 原版式中函数 | 49 / 158 / 62 | 269（全覆盖） |
 | EmueraEE 扩展命令 | 0 / 25 / 29 | 54（另 5 条未覆盖） |
 | 语言特性 | 24 / 0 / 0 | 24 |
 
-口径提醒：「仅调用」只证明不报错，不代表语义正确；真正钉住语义的是 193 条带期望断言 + 76 个 CTest。
+口径提醒：「仅调用」只证明不报错，不代表语义正确；清单中另有 328 条带期望的用例及 76 个 CTest。
 
 ## 5 测试钉住的引擎行为（本轮新增）
 
@@ -100,18 +100,18 @@ CVTMP = VMTX_I1:3            ; ⑤ 再读 → ASSERT 等于快照变量
 
 | 项 | 数量 | 说明 |
 |---|---|---|
-| 引擎内置 `DT_*` | 22 | 与 C# 注册 21 条一一对应，另多出 `DT_COLUMN_OPTIONS`（引擎侧扩展） |
+| 引擎内置 `DT_*` | 22 | 与 C# 注册 21 条一一对应，另有 `DT_COLUMN_OPTIONS`：非 C# 标准函数，语义以引擎为准；它是语句，设置列默认值供后续新增行使用，矩阵断言读回 23 |
 | 引擎内置 `XML_*` | 18 | 与 C# 注册完全一致，**无缺失** |
-| 清单里 `DT_*` 的执行状态 | **22 条全是 skip** | 文档写了语义，但清单里一条都不执行 |
-| 清单里 `XML_*` 的执行状态 | 18 条全是「仅调用」 | 只证明不报错，不断言结果 |
-| 组35 存储矩阵实际驱动 | DT 11 条 / XML 5 条 | 见 `gen_doc_smoke.py` 的 `STORE_CASES`，每条都带还原段 |
+| 公共文档条目 `DT_*` 的执行状态 | 20 条 skip（19 函数、1 命令），2 条 call | `DT_FROMXML`、`DT_TOXML` 均断言 `int:37`；不包括下方 `VST_` 矩阵 |
+| 公共文档条目 `XML_*` 的执行状态 | 18 条全是「仅调用」 | 只证明不报错，不断言结果；不包括下方 `VST_` 矩阵 |
+| 组35 存储矩阵实际驱动 | DT 22 条 / XML 18 条 | 见 `gen_doc_smoke.py` 的 `STORE_CASES`，用例带释放清理 |
 
 ### 矩阵已驱动且通过（可作为模板）
 
 `DT_CREATE` `DT_EXIST` `DT_RELEASE` `DT_ROW_ADD` `DT_ROW_LENGTH`
 `DT_COLUMN_ADD` `DT_COLUMN_REMOVE` `XML_DOCUMENT` `XML_EXIST` `XML_RELEASE`
 
-### 矩阵已驱动但引擎不达标（xfail，见 engine-defects.md E6–E9）
+### 已更正的用例与已修行为（见 engine-defects.md E6–E9）
 
 | 函数 | 引擎实际 | C# 应然 |
 |---|---|---|
@@ -119,13 +119,6 @@ CVTMP = VMTX_I1:3            ; ⑤ 再读 → ASSERT 等于快照变量
 | `XML_SET` / `XML_GET` | **已通过**（文档用下标 `0`，文本走出参 `XML_GET(idx, xpath, refstr, 1)`） | 写返回 1、读回 `v0` |
 | `DT_COLUMN_EXIST` | 返回列序号 → **已修为布尔 1/0**（`311d947`） | 布尔 1/0 |
 
-### 完全没进矩阵的（下一批候选）
+### 完全没进矩阵的
 
-`DT_CELL_GETS` `DT_CELL_ISNULL` `DT_CLEAR` `DT_COLUMN_LENGTH` `DT_COLUMN_NAMES`
-`DT_COLUMN_OPTIONS` `DT_FROMXML` `DT_TOXML` `DT_NOCASE` `DT_ROW_REMOVE` `DT_ROW_SET` `DT_SELECT`
-`XML_ADDATTRIBUTE(_BYNAME)` `XML_ADDNODE(_BYNAME)` `XML_GET_BYNAME` `XML_REMOVEATTRIBUTE(_BYNAME)`
-`XML_REMOVENODE(_BYNAME)` `XML_REPLACE(_BYNAME)` `XML_SET_BYNAME` `XML_TOSTR`
-
-> 这些的语义都能用同一套三段式覆盖：先建一个已知表/文档，写、读、还原，再读。
-> 但它们多数**依赖更深的 API 才能验证**（如 `DT_SELECT` 需要先有行与列、`XML_TOSTR` 需要读回整棵树），
-> 建议在 E6/E7 修好后按依赖顺序批量补，避免用 xfail 掩盖「其实没测到」。
+无。本轮将清单中剩余 DT/XML 容器函数加入组35断言矩阵；覆盖项以 `VST_` 前缀隔离文档用例名称，避免与旧清单行冲突。

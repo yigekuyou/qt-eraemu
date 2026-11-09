@@ -2,7 +2,6 @@
 doc	UNDECLARED_STRFORM_X	C++ 实际输出“变量未声明”，与 C# 未定义标识符语义诊断不一致	emuera.em/Emuera/Runtime/Script/Statements/Expression/ExpressionParser.cs:316	./test/run_example.sh 35
 doc	UNDECLARED_EXPR_X	C++ 实际输出“变量未声明”，与 C# 未定义标识符语义诊断不一致	emuera.em/Emuera/Runtime/Script/Statements/Expression/ExpressionParser.cs:316	./test/run_example.sh 35
 doc	STR_TO_INT_ARG_X	当前引擎的参数类型诊断不符合 C# 消息要点	emuera.em/Emuera/Runtime/Script/Statements/Function/FunctionMethod.cs:264	./test/run_example.sh 35
-doc	ARRAYCOPY_CONST_TARGET_X	C++ ARRAYCOPY 的只读目标诊断与 C# 静态参数检查消息不同	emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2405	./test/run_example.sh 35
 doc	ARRAYCOPY_UNDEFINED_X	C++ ARRAYCOPY 未产生未知变量名诊断	emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2373	./test/run_example.sh 35
 doc	ARRAYMSORT	整数基准数组与字符串数组未按C#相同置换联动排序	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4103	./test/run_example.sh 35
 doc	EXISTMETH	C++未注册EXISTMETH，无法按C#查询用户方法返回类型	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7540	./test/run_example.sh 35

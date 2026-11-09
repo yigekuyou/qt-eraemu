@@ -18,3 +18,6 @@ doc	GETCHARA	C++按模板号而非可写NO查询角色，无法找到运行时�
 doc	ADDVOIDCHARA	C++空角色NO为-1且角色数据写入被忽略，C#空模板NO为0	emuera.em/Emuera/Runtime/Script/Data/ConstantData.cs:1229	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
 doc	GETTIME	C++ GETTIME命令仅写RESULT，未按C#同时更新RESULTS日期字符串	emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:393	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
 doc	GETTIME_CMD_FORMAT	C++ GETTIME命令仅写RESULT，未按C#同时更新RESULTS日期字符串	emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:393	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
+doc	ARRAYMSORTEX	C++未注册ARRAYMSORTEX，无法按C#按名字联动排序	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:380	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
+doc	GETSECOND	C++GETSECOND返回当天秒数，C#返回公元1年以来秒数	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2947	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
+doc	GETMILLISECOND	C++GETMILLISECOND使用Unix纪元，C#使用公元1年纪元	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2929	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35

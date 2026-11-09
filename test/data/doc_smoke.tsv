@@ -18,7 +18,7 @@ ABS_B1_1	func	call	CVTMP = ABS(7)	期望来源：C# emuera.em/Emuera/Runtime/Scr
 ABS	func	call	CVTMP = ABS(-5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3076；期望来源：文档示例 functions/ABS.md		int:5	
 ALLSAMES	func	call	CVTMP = ALLSAMES(1, 1, 1)	functions/ALLSAMES.md#语义		int:1	
 ARRAYMSORT	func	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nDOC_STATE_OLD_S:1 '= DOC_STATE_S:1\nDOC_STATE_OLD_S:2 '= DOC_STATE_S:2\nDOC_STATE_OLD_S:3 '= DOC_STATE_S:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nDOC_STATE_S:0 '= "张三"\nDOC_STATE_S:1 '= "李四"\nDOC_STATE_S:2 '= "王五"\nDOC_STATE_S:3 '= "尾"\nCVTMP = ARRAYMSORT(DOC_STATE_I, DOC_STATE_S)\nCVTMP = CVTMP == 1 && DOC_STATE_I:0 == 10 && DOC_STATE_I:1 == 20 && DOC_STATE_I:2 == 30 && DOC_STATE_I:3 == 0 && DOC_STATE_S:0 == "李四" && DOC_STATE_S:1 == "王五" && DOC_STATE_S:2 == "张三" && DOC_STATE_S:3 == "尾"\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nDOC_STATE_S:1 '= DOC_STATE_OLD_S:1\nDOC_STATE_S:2 '= DOC_STATE_OLD_S:2\nDOC_STATE_S:3 '= DOC_STATE_OLD_S:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3 && DOC_STATE_S:0 == DOC_STATE_OLD_S:0 && DOC_STATE_S:1 == DOC_STATE_OLD_S:1 && DOC_STATE_S:2 == DOC_STATE_OLD_S:2 && DOC_STATE_S:3 == DOC_STATE_OLD_S:3)	期望来源：文档示例；ARRAYMSORT.md；逐元素快照、还原并读回		int:1	xfail: 整数基准数组与字符串数组未按C#相同置换联动排序
-ARRAYMSORTEX	func	skip		C#参考未启用，C++也未登记；当前不可执行			
+ARRAYMSORTEX	func	call	CVTMP = DOC_ARRAYMSORTEX_CONTRACT()	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:380；独立函数局部数组：按名字升序联动排序，离开作用域释放；隔离契约：未定义的函数 ARRAYMSORTEX		int:1	xfail: C++未注册ARRAYMSORTEX，无法按C#按名字联动排序
 BARSTR	func	call	CVTMP_S '= BARSTR(50, 100, 10)	functions/BARSTR.md#用法		str:[*****.....]	
 BITMAP_CACHE_ENABLE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 CBGCLEAR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
@@ -154,11 +154,11 @@ GETKEYTRIGGERED	func	skip		跳过：需要玩家交互；无法在无交互环�
 GETLINESTR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETMETH	func	call	CVTMP = GETMETH("DOC_STATE_NUMBER", -1) == 731 && GETMETH("DOC_STATE_UNDEFINED_METHOD", -9) == -9	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7480；助手返回常量731，缺失方法返回指定默认值；隔离契约：未定义的函数 GETMETH		int:1	xfail: C++未注册GETMETH，无法按C#动态调用数值方法
 GETMETHS	func	call	CVTMP_S '= GETMETHS("DOC_STATE_TEXT", "缺失") + GETMETHS("DOC_STATE_UNDEFINED_METHOD", "默认")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7510；助手返回甲乙，缺失方法返回指定默认值；隔离契约：未定义的函数 GETMETHS		str:甲乙默认	xfail: C++未注册GETMETHS，无法按C#动态调用字符串方法
-GETMILLISECOND	func	call	CVTMP = GETMILLISECOND()				
+GETMILLISECOND	func	call	CVTMP = GETMILLISECOND()\nCVTMP = CVTMP >= 63082281600000 && CVTMP < 66238041600000	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2929；测试宿主日期在2000至2099年；按DateTime.Ticks的公元1年纪元检查范围		int:1	xfail: C++GETMILLISECOND使用Unix纪元，C#使用公元1年纪元
 GETNUM	func	call	CVTMP = GETNUM(ABL, "技巧")	functions/GETNUM.md#语义		int:2	
 GETNUMB	func	call	CVTMP = GETNUMB("ABL", "技巧")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3803；夹具CSV/ABL.csv的技巧映射到下标2；隔离契约：GETNUMB 第 1 个参数需要变量，实得表达式		int:2	xfail: C++将GETNUMB按GETNUM变量引用参数处理，不支持C#字符串变量名参数
 GETPALAMLV	func	call	DOC_STATE_OLD_I:0 = PALAMLV:1\nDOC_STATE_OLD_I:1 = PALAMLV:2\nPALAMLV:1 = 100\nPALAMLV:2 = 200\nCVTMP = GETPALAMLV(150, 2)\nPALAMLV:1 = DOC_STATE_OLD_I:0\nPALAMLV:2 = DOC_STATE_OLD_I:1\nCALL ASSERT_EQ, PALAMLV:1, DOC_STATE_OLD_I:0, "GETPALAMLV 还原阈值1"\nNONG += RESULT\nCALL ASSERT_EQ, PALAMLV:2, DOC_STATE_OLD_I:1, "GETPALAMLV 还原阈值2"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:67；两级阈值100/200，150返回1；快照并逐项还原		int:1	
-GETSECOND	func	call	CVTMP = GETSECOND()				
+GETSECOND	func	call	CVTMP = GETSECOND()\nCVTMP = CVTMP >= 63082281600 && CVTMP < 66238041600	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2947；测试宿主日期在2000至2099年；按DateTime.Ticks的公元1年纪元检查范围		int:1	xfail: C++GETSECOND返回当天秒数，C#返回公元1年以来秒数
 GETSPCHARA	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETSTYLE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETTIME_CMD_FORMAT	cmd	call	GETTIME\nRESULT = STRLENSU(RESULTS) == 19 && SUBSTRINGU(RESULTS, 4, 1) == "/" && SUBSTRINGU(RESULTS, 13, 1) == ":"	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:383；断言日期字符串格式，不固定当前时刻；原函数区误置的命令片段保留独立断言，函数契约另见GETTIME_FUNC		int:1	xfail: C++ GETTIME命令仅写RESULT，未按C#同时更新RESULTS日期字符串
@@ -226,7 +226,7 @@ MIN_B1_1	func	call	CVTMP = MIN(-2, 0, 5)	期望来源：C# emuera.em/Emuera/Runt
 MIN	func	call	CVTMP = MIN(3, 1, 4, 1, 5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3046；期望来源：文档示例 functions/MIN.md		int:1	
 MINARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 9\nFLAG:2 = 5\nCVTMP = MINARRAY(FLAG, 0, 3)	functions/MINARRAY.md#语义		int:3	
 MINCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 9\nCFLAG:1 = 3\nCVTMP = MINCARRAY(CFLAG, 0, 1)	functions/MINCARRAY.md#语义		int:9	
-MONEYSTR	func	call	CVTMP_S '= MONEYSTR(10000)	functions/MONEYSTR.md#语义：金钱单位受运行时配置影响			
+MONEYSTR	func	call	CVTMP_S '= MONEYSTR(10000)\nCVTMP = CVTMP_S == REPLACE(MONEYSTR(0), "0", "10000")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2822；用同一配置的0金额替换数字，保留单位及前后位置		int:1	
 MOUSEB	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
 MOUSESKIP	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
 MOUSEX	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
@@ -237,7 +237,7 @@ POWER_B1_1	cmd	call	POWER CVTMP, 3, 4\nRESULT = CVTMP	期望来源：文档示�
 POWER	cmd	call	POWER CVTMP, 2, 10\nRESULT = CVTMP	期望来源：文档示例 commands/POWER.md		int:1024	
 PRINTCLENGTH	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 PRINTCPERLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-RAND	func	call	CVTMP = RAND(1, 100)				
+RAND	func	call	CVTMP = RAND(1) == 0 && RAND(7, 8) == 7	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2986；两个单元素半开区间，不依赖随机采样值		int:1	
 REGEXPMATCH	func	call	CVTMP = REGEXPMATCH("a1 b2 c3", "[a-z][0-9]")	期望来源：文档示例；functions/REGEXPMATCH.md 只计数、不写RESULTS		int:3	
 REPLACE	func	call	CVTMP_S '= REPLACE("Hello", "o", "0")	functions/REPLACE.md#用法		str:Hell0	
 RESUMETEXTBOX	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
@@ -345,7 +345,7 @@ ARRAYCOPY	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_ST
 ARRAYREMOVE	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nARRAYREMOVE DOC_STATE_I, 1, 1\nCVTMP = DOC_STATE_I:0 == 30 && DOC_STATE_I:1 == 20 && DOC_STATE_I:2 == 0 && DOC_STATE_I:3 == 0\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:678；检查边界、逐元素还原并读回		int:1	
 ARRAYSHIFT	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nARRAYSHIFT DOC_STATE_I, 1, 7\nCVTMP = DOC_STATE_I:0 == 7 && DOC_STATE_I:1 == 30 && DOC_STATE_I:2 == 10 && DOC_STATE_I:3 == 20\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:533；检查边界、逐元素还原并读回		int:1	
 ARRAYSORT	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nARRAYSORT DOC_STATE_I, FORWARD, 0, 3\nCVTMP = DOC_STATE_I:0 == 10 && DOC_STATE_I:1 == 20 && DOC_STATE_I:2 == 30 && DOC_STATE_I:3 == 0\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:728；检查边界、逐元素还原并读回		int:1	
-ASSERT	cmd	call	ASSERT 1 == 1				
+ASSERT	cmd	call	RESULT = 731\nASSERT 1 == 1	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:747；真条件继续执行且RESULT不变		int:731	
 AWAIT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 BAR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 BARL	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
@@ -367,7 +367,7 @@ CATCH	cmd	skip		跳过：控制流语句本身；由组4覆盖
 CLEARBGIMAGE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 CLEARBIT	cmd	call	CVTMP = 255\nCLEARBIT CVTMP, 0, 1\nRESULT = CVTMP	期望来源：文档示例；commands/CLEARBIT.md，使用局部CVTMP避免修改共享变量		int:252	
 CLEARLINE	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
-CLEARMEMORY	cmd	skip		文档备注明示它实为式中函数（用法是 `{CLEARMEMORY()}`），不能作为独立语句写，而本清单按 EE 命令表把它注册为命令（组 12c 也只按命令名留痕桩）—— 命令形态与文档形态不一致，语义未确证			
+CLEARMEMORY	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定；C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7308 返回GC前后宿主工作集差，ERB无法控制GC及操作系统工作集			
 CLEARTEXTBOX	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 COLUMNBGCOLOR	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
 COLUMNCLEAR	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
@@ -395,7 +395,7 @@ DEBUGPRINTFORML	cmd	skip		跳过：需要图形/音频/宿主；无法在无交�
 DEBUGPRINTL	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 DELALLCHARA	cmd	call	DELALLCHARA\nADDCHARA 0				
 DELCHARA	cmd	call	SMOKE_I = DOC_STATE_I:0\nDOC_STATE_I:0 = CHARANUM\nADDVOIDCHARA\nDELCHARA DOC_STATE_I:0\nRESULT = CHARANUM == DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1078；只删除本行新增的临时角色		int:1	
-DELDATA	cmd	call	SAVEDATA 41, "smoke"\nDELDATA 41				
+DELDATA	cmd	call	SAVEDATA 41, "doc_delete"\nCVTMP = CHKDATA(41) == 0\nDELDATA 41\nRESULT = CVTMP && CHKDATA(41) == 1	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1996；Utils/EraDataStream.cs:12 的FILENOTFOUND=1；临时游戏中创建、确认存在、删除、确认不存在		int:1	
 DO	cmd	skip		跳过：控制流语句本身；由组3覆盖			
 DOTRAIN	cmd	skip		跳过：控制流语句本身；由组19覆盖			
 DRAWLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
@@ -534,7 +534,7 @@ RETURNF	cmd	skip		跳过：控制流语句本身；由组4覆盖
 RETURNFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖			
 REUSELASTLINE	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 SAVECHARA	cmd	call	ADDCHARA 0\nSAVECHARA "doc_smoke_chara", "smoke"				
-SAVEDATA	cmd	call	SAVEDATA 41, "smoke"\nCVTMP = CHKDATA(41)\nDELDATA 41				
+SAVEDATA	cmd	call	SAVEDATA 41, "smoke"\nCVTMP = CHKDATA(41)\nDELDATA 41\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2455；在runner临时游戏副本写入专用存档并删除		int:0	
 SAVEGAME	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 SAVEGLOBAL	cmd	call	SAVEGLOBAL				
 SAVENOS	cmd	call	SAVENOS CVTMP\nRESULT = CVTMP == SAVENOS()	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:560；与Creator.Method.cs:2877读取同一SaveDataNos配置		int:1	
@@ -560,7 +560,7 @@ SPRITEDISPOSEALL	cmd	skip		跳过：需要图形/音频/宿主；无法在无交
 STOPBGM	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖			
 STOPCALLTRAIN	cmd	skip		跳过：控制流语句本身；由组17覆盖			
 STOPSOUND	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖			
-STRDATA	cmd	call	STRDATA LOCALS\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA				
+STRDATA	cmd	call	STRDATA CVTMP_S\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA\nRESULT = CVTMP_S == "冒烟候选甲" || CVTMP_S == "冒烟候选乙"	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:756；候选集合成员断言，不固定随机选择		int:1	
 STRJOIN1	cmd	skip		伪名：清单提取时「STRJOINの第1引数」被误粘连（EM 系 readme 文本），文档与发行版 exe 中均无此命令；真实功能为式中函数 STRJOIN			
 STRLEN_B1_1	cmd	call	STRLEN "あいう"	期望来源：文档示例 commands/STRLEN.md		int:6	
 STRLEN	cmd	call	STRLEN "abc"	期望来源：文档示例 commands/STRLEN.md		int:3	
@@ -605,8 +605,8 @@ TRYJUMPLIST	cmd	skip		跳过：控制流语句本身；由组5覆盖
 TWAIT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 UPCHECK	cmd	call	ADDCHARA 0\nTARGET = 0\nPALAM:0:0 = 0\nUP:0 = 30\nDOWN:0 = 10\nUPCHECK				
 UPDATECHECK	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-VARI	cmd	call	VARI SMOKE_V				
-VARS	cmd	call	VARS SMOKE_S				
+VARI	cmd	call	VARI SMOKE_V = 731\nRESULT = SMOKE_V	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:45；函数私有动态变量声明初值		int:731	
+VARS	cmd	call	VARS DOC_PUBLIC_S = "声明初值"\nRESULT = DOC_PUBLIC_S == "声明初值"	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:69；函数私有动态字符串声明初值		int:1	
 VARSET	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nVARSET DOC_STATE_I, 7, 1, 3\nCVTMP = DOC_STATE_I:0 == 30 && DOC_STATE_I:1 == 7 && DOC_STATE_I:2 == 7 && DOC_STATE_I:3 == 0\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1672；检查边界、逐元素还原并读回		int:1	
 VARSIZE	cmd	call	VARSIZE DOC_STATE_I	期望来源：读写自证；ERH 显式声明 DOC_STATE_I, 4		int:4	
 WAIT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			

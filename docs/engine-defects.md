@@ -139,3 +139,18 @@ runner 执行，仅接受上述诊断，公共主路径继续运行后续断言�
 运行器按唯一名称分类，不会用同名失败或成功替代另一条结果。
 另加 `GETTIME_FUNC` 覆盖函数数值契约（`Creator.Method.cs:2893–2903`），
 不会将命令 RESULTS 缺失的差异扩展到函数形式。
+
+## 公共排序与时间纪元契约（第8轮）
+
+- `ARRAYMSORTEX` 已在当前 C# `Creator.cs:242` 注册；旧清单的“C#未启用”备注失效。
+  `Creator.Method.cs:380` 按基准数组生成置换，并重排名字表中的数组。
+  新用例在动态局部数组中写入键 `[30,10,20]` 和值 `[300,100,200]`，
+  期望分别读回 `[10,20,30]` 和 `[100,200,300]`，返回值为1。
+  C++ 未注册该函数，沿用隔离运行器，只接受“未定义的函数 ARRAYMSORTEX”诊断。
+- `GETSECOND` 与 `GETMILLISECOND` 的 C# 返回值分别是 `DateTime.Now.Ticks`
+  除以10000000与10000（`Creator.Method.cs:2947`、`:2929`），纪元为公元1年。
+  C++ `expression_evaluator.cpp:2206–2207` 分别使用Unix毫秒和当天秒数。
+  用例明确假定测试宿主日期在2000至2099年，按Python datetime计算的C#纪元范围
+  断言，保留 `int:1`，两个差异分别登记，未将引擎观测值作为期望。
+
+复现：`QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35`。

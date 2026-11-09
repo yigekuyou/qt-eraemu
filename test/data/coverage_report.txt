@@ -4,13 +4,11 @@
 # 判定：代码行出现=已执行；doc_smoke.tsv mode=skip=跳过（附原因）；其余=未覆盖。
 
 ## Emuera 原版命令（263 条）
-  doc_smoke asserted/called/skip：27/22/152
-      · 仅调用 ASSERT
+  doc_smoke asserted/called/skip：31/18/152
       · 仅调用 COPYCHARA
       · 仅调用 CUPCHECK
       · 仅调用 CVARSET
       · 仅调用 DELALLCHARA
-      · 仅调用 DELDATA
       · 仅调用 DUMPRAND
       · 仅调用 INITRAND
       · 仅调用 LOADCHARA
@@ -20,11 +18,9 @@
       · 仅调用 RANDOMIZE
       · 仅调用 RESET_STAIN
       · 仅调用 SAVECHARA
-      · 仅调用 SAVEDATA
       · 仅调用 SAVEGLOBAL
       · 仅调用 SAVEVAR
       · 仅调用 SORTCHARA
-      · 仅调用 STRDATA
       · 仅调用 SWAPCHARA
       · 仅调用 UPCHECK
       · SKIP ADDDEFCHARA —— 文档明示只能在 @SYSTEM_TITLE 函数中使用，在其他位置调用会抛 CodeEE
@@ -223,17 +219,12 @@
   PRINT 族后缀变体  ：72（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## Emuera 原版式中函数（269 条）
-  doc_smoke asserted/called/skip：162/9/98
+  doc_smoke asserted/called/skip：167/5/97
       · 仅调用 CHKCHARADATA
       · 仅调用 FIND_CHARADATA
       · 仅调用 GETMEMORYUSAGE
-      · 仅调用 GETMILLISECOND
-      · 仅调用 GETSECOND
       · 仅调用 LOADTEXT
-      · 仅调用 MONEYSTR
-      · 仅调用 RAND
       · 仅调用 SAVETEXT
-      · SKIP ARRAYMSORTEX —— C#参考未启用，C++也未登记
       · SKIP BITMAP_CACHE_ENABLE —— 跳过：需要图形/音频/宿主
       · SKIP CBGCLEAR —— 跳过：需要图形/音频/宿主
       · SKIP CBGCLEARBUTTON —— 跳过：需要图形/音频/宿主
@@ -246,7 +237,7 @@
       · SKIP CHKFONT —— 跳过：需要图形/音频/宿主
       · SKIP CHKGLOBALDATA —— 接口仅供内部快照流程
       · SKIP CHKVARDATA —— 接口仅供内部快照流程
-      · SKIP CLEARMEMORY —— 文档备注明示它实为式中函数（用法是 `{CLEARMEMORY()}`），不能作为独立语句写，而本清单按 EE 命令表把它注…
+      · SKIP CLEARMEMORY —— 跳过：需要图形/音频/宿主
       · SKIP CLIENTHEIGHT —— 跳过：需要图形/音频/宿主
       · SKIP CLIENTWIDTH —— 跳过：需要图形/音频/宿主
       · SKIP CURRENTALIGN —— 跳过：需要图形/音频/宿主
@@ -331,9 +322,8 @@
       · SKIP SPRITEPOSY —— 跳过：需要图形/音频/宿主
       · SKIP SPRITESETPOS —— 跳过：需要图形/音频/宿主
       · SKIP SPRITEWIDTH —— 跳过：需要图形/音频/宿主
-  已有用例执行      ：226
-  跳过（未执行）    ：43
-      · ARRAYMSORTEX —— C#参考未启用，C++也未登记
+  已有用例执行      ：227
+  跳过（未执行）    ：42
       · BITMAP_CACHE_ENABLE —— 跳过：需要图形/音频/宿主
       · CHKFONT —— 跳过：需要图形/音频/宿主
       · CHKGLOBALDATA —— 接口仅供内部快照流程
@@ -379,17 +369,15 @@
   PRINT 族后缀变体  ：0（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## EmueraEE 扩展命令（59 条）
-  doc_smoke asserted/called/skip：3/4/47
+  doc_smoke asserted/called/skip：5/2/47
       · 仅调用 GETMEMORYUSAGE
       · 仅调用 LCSVISASSI
-      · 仅调用 VARI
-      · 仅调用 VARS
       · SKIP BINPUT —— 跳过：需要玩家交互
       · SKIP BINPUTS —— 跳过：需要玩家交互
       · SKIP BREAKBUTTON —— 跳过：需要玩家交互
       · SKIP CALLSHARP —— 跳过：需要图形/音频/宿主
       · SKIP CLEARBGIMAGE —— 跳过：需要图形/音频/宿主
-      · SKIP CLEARMEMORY —— 文档备注明示它实为式中函数（用法是 `{CLEARMEMORY()}`），不能作为独立语句写，而本清单按 EE 命令表把它注…
+      · SKIP CLEARMEMORY —— 跳过：需要图形/音频/宿主
       · SKIP COLUMNBGCOLOR —— 跳过：需要图形/音频/宿主
       · SKIP COLUMNCLEAR —— 跳过：需要图形/音频/宿主
       · SKIP COLUMNCOLOR —— 跳过：需要图形/音频/宿主

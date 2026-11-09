@@ -299,6 +299,7 @@ public:
     [[nodiscard]] bool isArray() const { return !m_indices.isEmpty(); }
 
     void addIndex(QSharedPointer<ExpressionNode> index);
+    void setIndices(QList<QSharedPointer<ExpressionNode>> indices) { m_indices = std::move(indices); }
     [[nodiscard]] const QList<QSharedPointer<ExpressionNode>>& indices() const { return m_indices; }
 
 private:

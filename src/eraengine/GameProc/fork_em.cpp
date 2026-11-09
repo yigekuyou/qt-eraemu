@@ -63,6 +63,7 @@
 #include "extension_context.h"
 #include "extension_registry.h"
 #include "expression_ast.h"
+#include "array_operations.h"
 #include "text_path.h"
 #include "variable_storage.h"
 
@@ -291,6 +292,14 @@ int variableFlagsOf(const ExtensionContext& sv, const QString& name) {
     return sv.variableFlags ? sv.variableFlags(name) : -1;
 }
 
+// Built-in array shapes live in VariableConfig rather than the user declaration AST.
+VariableNode shapedArray(const ExtensionContext& ctx, const VariableNode& var) {
+    VariableNode result(var);
+    if (result.lengths.isEmpty() && ctx.storage)
+        result.lengths = ctx.storage->arrayLengthsInCurrentFrame(var.name());
+    return result;
+}
+
 } // namespace
 
 void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
@@ -358,6 +367,108 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
                     QStringLiteral("SETVAR 无法写入 \"%1\"").arg(name).toStdString());
             }
             out = QVariant::fromValue<qint64>(1);
+            return true;
+        });
+
+    // Creator.Method.cs:552: preserve the reference's asymmetric 2D/3D loops.
+    ext.regExpr(QStringLiteral("VARSETEX"), OperandType::Int, 2, 5,
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            const auto ref = resolveVariableReference(ctx, stringText(a[0]));
+            const auto var = shapedArray(ctx, static_cast<const VariableNode&>(*ref));
+            if (var.readOnly || variableFlagsOf(ctx, var.name()) == 0)
+                throw std::runtime_error("VARSETEX 目标不是可写变量");
+            if (var.isString() != isStringValue(a[1]))
+                throw std::runtime_error("VARSETEX 赋值类型不一致");
+            const int dims = var.lengths.size();
+            const int start = a.size() >= 4 ? int(a[3].toLongLong()) : 0;
+            // C# repeats IsArray2D in the third branch: 3D defaults to end=0.
+            const int end = a.size() == 5 ? int(a[4].toLongLong())
+                : (dims == 1 || dims == 2 ? var.lengths.last() : 0);
+            const bool all = a.size() < 3 || a[2].toLongLong() != 0;
+            QList<int> indices;
+            for (const auto& index : var.indices())
+                indices.append(int(ctx.evaluateNode(index.data()).toLongLong()));
+            while (indices.size() < dims) indices.append(0);
+            const auto put = [&](const QList<int>& ids) {
+                for (int d = 0; d < ids.size(); ++d)
+                    if (ids[d] < 0 || ids[d] >= var.lengths[d])
+                        throw std::runtime_error("VARSETEX 数组下标越界");
+                const auto target = eraarray::element(var, ids);
+                if (!ctx.assignVariable || !ctx.assignVariable(target, a[1]))
+                    throw std::runtime_error("VARSETEX 无法写入变量");
+            };
+            if (dims == 1) {
+                for (int i = start; i < end; ++i) put({i});
+            } else if (dims == 2) {
+                const int begin = qMax(start, indices[1]);
+                if (all && !var.isString()) {
+                    for (int row = 0; row < var.lengths[0]; ++row)
+                        for (int i = begin; i < end; ++i) put({row, i});
+                } else {
+                    for (int i = begin; i < end; ++i) put({indices[0], i});
+                }
+            } else if (dims == 3) {
+                const int begin = qMax(start, indices[2]);
+                if (all && !var.isString()) {
+                    for (int row = 0; row < var.lengths[0]; ++row)
+                        for (int col = 0; col < var.lengths[1]; ++col)
+                            for (int i = begin; i < end; ++i) put({row, col, i});
+                } else {
+                    for (int i = begin; i < end; ++i) put({indices[1], indices[0], i});
+                }
+            }
+            out = QVariant::fromValue<qint64>(1);
+            return true;
+        });
+
+    // Creator.Method.cs:380: resolve every target name before applying the permutation.
+    ext.regExpr(QStringLiteral("ARRAYMSORTEX"), OperandType::Int, 2, 4,
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+            const qint64 length = a.size() < 4 ? -1 : a[3].toLongLong();
+            if (length == 0) { out = QVariant::fromValue<qint64>(0); return true; }
+            QSharedPointer<ExpressionNode> owned;
+            const auto* base = nodes.value(0) && nodes[0]->kind() == NodeKind::Variable
+                ? static_cast<const VariableNode*>(nodes[0]) : nullptr;
+            if (!base) {
+                owned = resolveVariableReference(ctx, stringText(a[0]));
+                base = static_cast<const VariableNode*>(owned.data());
+            }
+            const auto shapedBase = shapedArray(ctx, *base);
+            base = &shapedBase;
+            const auto* names = nodes.value(1) && nodes[1]->kind() == NodeKind::Variable
+                ? static_cast<const VariableNode*>(nodes[1]) : nullptr;
+            if (!names || !names->isString())
+                throw std::runtime_error("ARRAYMSORTEX 第二参数需要字符串一维数组");
+            const auto shapedNames = shapedArray(ctx, *names);
+            names = &shapedNames;
+            if (names->lengths.size() != 1)
+                throw std::runtime_error("ARRAYMSORTEX 第二参数需要字符串一维数组");
+            eraarray::requireArray(*base, true);
+            // A missing string key aborts before even parsing the target names.
+            if (base->isString() && length == -1) {
+                for (int i = 0; i < base->lengths.first(); ++i) {
+                    const auto key = eraarray::element(*base, {i});
+                    if (stringText(ctx.evaluateNode(&key)).isEmpty()) {
+                        out = QVariant::fromValue<qint64>(0);
+                        return true;
+                    }
+                }
+            }
+            QList<VariableNode> targets;
+            for (int i = 0; i < names->lengths.first(); ++i) {
+                const auto item = eraarray::element(*names, {i});
+                const auto ref = resolveVariableReference(ctx, stringText(ctx.evaluateNode(&item)));
+                const auto target = shapedArray(ctx, static_cast<const VariableNode&>(*ref));
+                eraarray::requireArray(target);
+                targets.append(target);
+            }
+            out = QVariant::fromValue<qint64>(eraarray::multiSort(*base, targets,
+                a.size() < 3 || !a[2].isValid() || a[2].toLongLong() != 0, length, true,
+                [&](const VariableNode& var) { return ctx.evaluateNode(&var); },
+                [&](const VariableNode& var, const QVariant& value) {
+                    if (!ctx.assignVariable || !ctx.assignVariable(var, value))
+                        throw std::runtime_error("ARRAYMSORTEX 无法写入数组");
+                }));
             return true;
         });
 

@@ -330,3 +330,27 @@ C# `VariableEvaluator.CheckDataByFilename:1873–1953` 读取文件头及元数�
 该调用已修正为 `eravar::kGlobalScope`，但按本轮两次构建上限未再执行。
 组35、组0、CTest和七道静态门均未启动，表中修复状态仍待独立验证。
 日志：`.goose/ralph/logs/work4-build.log`、`work4-retry-build.log`。
+
+
+## 第5轮评审修正（验证前记录）
+
+修复存档夹具未检查 QFile::open 返回值导致的 -Werror 构建失败，
+并检查临时目录及完整写入。修正 REF/REFBYNAME 的拒绝严重度，
+同一函数参数错误在 AST 重复引用与告警收集阶段不再重复输出。
+C# 依据：Statements/ArgumentBuilder.cs:2212 SP_REF_ArgumentBuilder；
+Statements/Function/FunctionMethod.cs:285–289 CheckArgumentType。
+
+实现 ARRAYMSORT（Creator.Method.cs:4103）、ARRAYMSORTEX（:380）及
+VARSETEX（:552）。数组排序共享按首维置换的实现，涵盖整数/字符串和1–3维跟随数组；
+EX 只重排名字表中的数组，保留方向、固定长度、短数组返回0及字符串空键失败契约。
+VARSETEX 保留 C# 的字符串单切片、三维省略 end 无操作、单切片首两维互换行为。
+新增真实解析/扩展分发的契约测试，清单与登记同步移除这三项；最终实测以下方验收记录为准。
+
+更正：test_dump_warnings_args 中 CLEAR 的旧“未识别的指令”消息实为用例错误。
+C# Runtime/Script/Parser/LogicalLineParser.cs:553–555 对裸未知命令返回
+InvalidLine(CanNotInterpretedLine)；该消息已在上一轮对齐为“无法解析的行”。
+本轮只修正固定消息断言，保留两处输出检查及全部 CLI 参数断言。
+
+首次验收完整构建通过，组35/组0和七道门通过，登记0/xfail0；CTest74/76。
+失败为上述旧消息与新增数组测试误用声明折叠前行号（导致私有作用域丢失）。
+测试改用已有 lineOf 查找实际执行行，断言不变；补齐系统数组的声明形状读取。

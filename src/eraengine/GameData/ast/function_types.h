@@ -257,7 +257,7 @@ inline constexpr BuiltinFunctionSpec kBuiltinFunctions[] = {
     {"CHKGLOBALDATA"       , OperandType::Int, 1, 1, "i", false, BuiltinOp::ChkGlobalData},
     {"FIND_VARDATA"        , OperandType::Int, 0, 1, "s", false, BuiltinOp::FindVarData},
     {"ERDNAME"             , OperandType::Str, 2, 3, "vii", false, BuiltinOp::ErdName},
-    {"ARRAYMSORT"          , OperandType::Int, 2, -1, "v", false, BuiltinOp::ArrayMSort},
+    {"ARRAYMSORT"          , OperandType::Int, 1, -1, "v", false, BuiltinOp::ArrayMSort},
     // [qdbug] C# 原版全量：STRLEN/STRLENU 是基础版正式名（BuiltInFunctionCode.cs:111/114，
     //   STRLENS/STRLENSU 在 C# 基础版被注释、属 EE 扩展名 —— 两套名字都收，
     //   语义一致：STRLEN/STRLENS=字节数，STRLENU/STRLENSU=字符数）

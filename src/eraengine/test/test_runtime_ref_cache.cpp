@@ -38,6 +38,7 @@
 
 #include "ast/ast_builder.h"
 #include "ast/expression_evaluator.h"
+#include "ast/print_template.h"
 #include "era_parse_table.h"
 #include "execution_engine.h"
 #include "process_state.h"
@@ -354,6 +355,62 @@ int main(int argc, char* argv[]) {
         check(rig.setvar(QStringLiteral("V:1"), qint64(13)), QStringLiteral("6.4 SETVAR 写 V:1 = 13"));
         check(rig.getvar(QStringLiteral("V:1")) == 13,
               QStringLiteral("6.5 另一下标（另一条文本）也走真实存储"));
+    }
+
+    // Array operations use the real scoped parser, evaluator and extension dispatcher.
+    {
+        Rig rig;
+        rig.load("arrays.ERB", {"@MAIN", "#DIM KEYS, 4", "#DIM MATRIX, 4, 2",
+            "#DIMS CUBE, 4, 2, 2", "#DIMS NAMES, 2", "#DIM SHORT, 1",
+            "#DIM THREE, 2, 2, 3", "#DIMS TEXT, 2, 3", "RETURN"});
+        rig.table.markLoadComplete();
+        rig.table.setPosition("arrays.ERB", lineOf(rig.table, "arrays.ERB", "RETURN"), false);
+        const auto eval = [&](const QString& text) {
+            const auto ast = rig.table.runtimeVariableReference(text);
+            if (!ast) throw std::runtime_error("array fixture failed to parse");
+            return rig.evaluator.evaluate(*ast, &rig.storage);
+        };
+        const auto set = [&](const QString& name, const QVariant& value) {
+            check(rig.setvar(name, value), "array fixture writes " + name);
+        };
+        set("KEYS:0", qint64(30)); set("KEYS:1", qint64(10)); set("KEYS:2", qint64(20));
+        set("MATRIX:0:1", qint64(300)); set("MATRIX:1:1", qint64(100)); set("MATRIX:2:1", qint64(200));
+        set("CUBE:0:1:1", "c"); set("CUBE:1:1:1", "a"); set("CUBE:2:1:1", "b");
+        check(eval("ARRAYMSORT(KEYS,MATRIX,CUBE)").toLongLong() == 1
+            && rig.getvar("KEYS:0") == 10 && rig.getvar("MATRIX:2:1") == 300
+            && stringText(eval("CUBE:0:1:1")) == "a" && rig.getvar("KEYS:3") == 0,
+            "ARRAYMSORT permutes 1D/2D/3D with zero sentinel and string payload");
+        set("NAMES:0", "MATRIX"); set("NAMES:1", "CUBE");
+        check(eval("ARRAYMSORTEX(\"KEYS\",NAMES,0,3)").toLongLong() == 1
+            && rig.getvar("KEYS:0") == 10 && rig.getvar("MATRIX:0:1") == 300
+            && stringText(eval("CUBE:2:1:1")) == "a",
+            "EX descending only permutes named targets, not implicit base");
+        check(eval("ARRAYMSORT(KEYS)").toLongLong() == 1, "ARRAYMSORT allows only the base array");
+        check(eval("ARRAYMSORTEX(KEYS,NAMES,1,0)").toLongLong() == 0, "EX zero fixed length returns zero");
+        check(eval("ARRAYMSORT(KEYS,SHORT)").toLongLong() == 0, "short follower aborts with zero");
+        check(eval("VARSETEX(\"MATRIX:1:1\",7,1,0,2)").toLongLong() == 1
+            && rig.getvar("MATRIX:0:1") == 7 && rig.getvar("MATRIX:3:1") == 7
+            && rig.getvar("MATRIX:0:0") == 0, "VARSETEX fills all integer rows from last index");
+        check(eval("VARSETEX(\"TEXT:1:1\",\"x\",1,0,3)").toLongLong() == 1
+            && stringText(eval("TEXT:1:2")) == "x" && stringText(eval("TEXT:0:2")).isEmpty(),
+            "string VARSETEX only fills the addressed row even with all flag");
+        check(eval("VARSETEX(\"THREE\",9)").toLongLong() == 1
+            && rig.getvar("THREE:0:0:0") == 0, "C# 3D omitted end is a no-op");
+        check(eval("VARSETEX(\"THREE:0:1:1\",8,0,0,3)").toLongLong() == 1
+            && rig.getvar("THREE:1:0:1") == 8 && rig.getvar("THREE:0:1:1") == 0,
+            "C# 3D single slice swaps first two indices");
+        set("FLAG:0", qint64(2)); set("FLAG:1", qint64(1)); set("FLAG:2", qint64(0));
+        check(eval("ARRAYMSORT(FLAG)").toLongLong() == 1 && rig.getvar("FLAG:0") == 1,
+            "system array sorting uses configured shape");
+        check(eval("VARSETEX(\"FLAG\",4,1,0,2)").toLongLong() == 1
+            && rig.getvar("FLAG:0") == 4 && rig.getvar("FLAG:1") == 4,
+            "system array VARSETEX uses configured shape");
+        const auto cached = rig.table.runtimeVariableReference("MATRIX:1:1");
+        const auto& cachedVar = static_cast<const VariableNode&>(*cached);
+        check(cachedVar.indices().size() == 2
+            && rig.evaluator.evaluate(*cachedVar.indices()[0], &rig.storage).toLongLong() == 1
+            && rig.evaluator.evaluate(*cachedVar.indices()[1], &rig.storage).toLongLong() == 1,
+            "array writes leave cached reference indices intact");
     }
 
     qInfo().noquote() << QStringLiteral("---- %1 条断言，%2 条失败").arg(checks).arg(failures);

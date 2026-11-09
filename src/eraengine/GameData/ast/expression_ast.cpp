@@ -426,6 +426,25 @@ QString validateBuiltinCall(const BuiltinFunctionSpec& spec,
         return {};
     }
 
+    if (spec.name == "VARSETEX" || spec.name == "ARRAYMSORTEX") {
+        const bool sort = spec.name == "ARRAYMSORTEX";
+        for (int i = 0; i < n; ++i) {
+            if (sort && i == 2 && !args[i]) continue;
+            if (!args[i]) return QStringLiteral("%1 参数不可省略").arg(funcName);
+            const auto* var = dynamic_cast<const VariableNode*>(args[i].data());
+            if (sort && (i == 1 || (i == 0 && args[i]->valueType() != OperandType::Str))) {
+                if (!var || var->readOnly || var->characterData
+                    || (var->dimension >= 0 && var->dimension != 1)
+                    || (i == 1 && var->valueType() != OperandType::Str))
+                    return QStringLiteral("%1 第 %2 个参数需要一维数组变量").arg(funcName).arg(i + 1);
+            } else if ((i == 0 && args[i]->valueType() != OperandType::Str)
+                       || (i >= 2 && args[i]->valueType() != OperandType::Int)) {
+                return QStringLiteral("%1 第 %2 个参数类型不符").arg(funcName).arg(i + 1);
+            }
+        }
+        return {};
+    }
+
     const int patternLength = static_cast<int>(spec.argPattern.size());
     const int checked = (patternLength < n) ? patternLength : n;
     for (int i = 0; i < checked; ++i) {
@@ -678,6 +697,7 @@ ExpressionIssue validateExpressionIssue(const ExpressionNode& node, bool require
             if (f.isArgOmitted(i)) continue;
             const bool array = f.isReferenceArgument(i)
                 || (spec && spec->op == BuiltinOp::ArrayMSort)
+                || (spec && spec->name == "ARRAYMSORTEX" && i < 2)
                 || (spec && i < int(spec->argPattern.size())
                     && (spec->argPattern[i] == 'v' || spec->argPattern[i] == 'A' || spec->argPattern[i] == '1' || spec->argPattern[i] == 'c'));
             ExpressionIssue e = check(f.arguments()[i], !array);

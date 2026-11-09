@@ -20,6 +20,7 @@
  */
 #include "expression_evaluator.h"
 #include "script_time.h"
+#include "array_operations.h"
 #include "system_variables.h"
 #include "constant_table.h"
 #include "expression_ast.h"
@@ -3267,32 +3268,20 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
 
     // ---------------- 数组 / 阈值 ----------------
     case BuiltinOp::ArrayMSort: {
-        // ARRAYMSORT <角色变量>, <顺序>{, <開始>, <数>}：按变量值对角色多重排序
-        const VariableNode* var = argVar(node, 0);
-        if (!var) { out = QVariant::fromValue<qint64>(0); return true; }
-        const bool forward = (node.arguments().size() < 2 || I(1) == 0);
-        const int count = charaCount(storage);
-        QList<int> order;
-        order.reserve(count);
-        for (int i = 0; i < count; ++i) order.append(i);
-        const QString varName = var->name();
-        const QString varKey = storage->resolvedStorageName(varName, scope);
-        qint64 element = 0;
-        if (!var->indices().isEmpty())
-            element = evaluateNode(*var->indices().first(), storage, gameBaseData, scope).toLongLong();
-        const bool isStr = storage->isCharaDataString(varName);
-        std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
-            if (isStr) {
-                const QString va = storage->getCharaStr(varKey, a, int(element));
-                const QString vb = storage->getCharaStr(varKey, b, int(element));
-                return forward ? va < vb : va > vb;
-            }
-            const qint64 va = storage->getCharaInt(varKey, a, int(element));
-            const qint64 vb = storage->getCharaInt(varKey, b, int(element));
-            return forward ? va < vb : va > vb;
-        });
-        storage->pickupChara(order);
-        out = QVariant::fromValue<qint64>(0);
+        QList<VariableNode> arrays;
+        for (int i = 0; i < node.arguments().size(); ++i) {
+            const auto* var = argVar(node, i);
+            if (!var) throw std::runtime_error("ARRAYMSORT 需要数组变量");
+            arrays.append(*var);
+            if (arrays.last().lengths.isEmpty())
+                arrays.last().lengths = storage->arrayLengths(var->name(), scope);
+        }
+        out = QVariant::fromValue<qint64>(eraarray::multiSort(arrays.first(), arrays, true, -1, false,
+            [&](const VariableNode& var) { return evaluateNode(var, storage, gameBaseData, scope); },
+            [&](const VariableNode& var, const QVariant& value) {
+                if (!assignNodeValue(var, storage, gameBaseData, value, scope))
+                    throw std::runtime_error("ARRAYMSORT 无法写入数组");
+            }));
         return true;
     }
     case BuiltinOp::GetPalamLv:

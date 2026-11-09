@@ -160,6 +160,7 @@ private:
     // 报一条**具体**错误：推进 m_errorEpoch，让 stepOnce 不再补发泛化的
     // "execution error"（一次失败只留一条有用消息）。
     void reportError(const QString& message);
+    void reportEvaluationError(const QString& expression, const QString& message);
     void unwindCallContexts();
     bool restoreLastCallContext();
     bool returnFromCall();

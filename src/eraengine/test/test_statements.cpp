@@ -855,6 +855,31 @@ int main(int argc, char* argv[]) {
         check(loudCalled && !quietCalled, "非赋值行（IF 条件）仍走 loud resolver");
     }
 
+    // Math errors must reach the script host and halt before the next instruction.
+    {
+        ProcessState ps;
+        EraParseTable pt(&ps);
+        VariableStorage vs;
+        ExpressionEvaluator ev;
+        ExecutionEngine ex(&vs, nullptr);
+        ex.setParseTable(&pt); ex.setExpressionEvaluator(&ev);
+        pt.setVariableStorage(&vs); pt.setExpressionEvaluator(&ev);
+        ScriptRunner run(&pt, &ex, &ps, &vs);
+        run.setExpressionEvaluator(&ev);
+        run.setExpressionEvaluator(&ev); // Reconfiguration must not duplicate diagnostics.
+        QStringList errors;
+        QObject::connect(&run, &ScriptRunner::errorOccurred,
+                         [&errors](const QString& message) { errors.append(message); });
+        check(pt.loadScript("math-error", buildLines(pt, {
+            "@MAIN", "RESULT = LOG(0)", "FLAG:0 = 99", "RETURN"})), "load math error script");
+        pt.markLoadComplete();
+        pt.setEntryPoint("MAIN");
+        check(run.runToCompletion() == ExecState::Error, "math error halts script");
+        check(errors.size() == 1 && errors.first().contains("0或0以下的值"),
+              "math error reaches host exactly once with C# diagnostic");
+        check(vs.getSystemVariable("FLAG", 0) == 0, "math error skips subsequent instructions");
+    }
+
     // 10) eraMegaten 解析告警清零（第二批）——共同验收面 = parseWarningCount()==0
     qDebug() << "\n10) 解析告警清零（@\"%…%\" 跨度 / DEBUGPRINT 族 / VARSIZE 变量名 / 前缀 ++）";
     {

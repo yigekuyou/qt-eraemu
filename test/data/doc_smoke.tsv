@@ -641,8 +641,8 @@ ENCODETOUNI_B1_POSITION	func	call	CVTMP = ENCODETOUNI("AあB", 1)	期望来源�
 ENCODETOUNI_KANA	cmd	call	ENCODETOUNI あA\nRESULT = RESULT:1	期望来源：文档示例 commands/ENCODETOUNI.md		int:12354	
 ENCODETOUNI_ASCII	cmd	call	ENCODETOUNI あA\nRESULT = RESULT:2	期望来源：文档示例 commands/ENCODETOUNI.md		int:65	
 GETTIME_FUNC	func	call	CVTMP = STRLENSU(TOSTR(GETTIME())) == 17	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2893；当前四位年份的时间数值为17位，不固定运行时刻		int:1	
-LOG_NONPOSITIVE_X	error	call	RESULT = LOG(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；非法输入必须报错，消息按emuera-zhs.xml:914		err:0或0以下的值	xfail: C++对非正参数静默返回0，C#要求抛出参数不大于0的CodeEE
-LOG10_NONPOSITIVE_X	error	call	RESULT = LOG10(-1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；非法输入必须报错，消息按emuera-zhs.xml:914		err:0或0以下的值	xfail: C++对非正参数静默返回0，C#要求抛出参数不大于0的CodeEE
+LOG_NONPOSITIVE_X	error	call	RESULT = LOG(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；非法输入必须报错，消息按emuera-zhs.xml:914		err:0或0以下的值
+LOG10_NONPOSITIVE_X	error	call	RESULT = LOG10(-1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；非法输入必须报错，消息按emuera-zhs.xml:914		err:0或0以下的值
 DOC_EXAMPLE_CLEARBIT_1	cmd	call	Y = 255\nCLEARBIT Y, 0, 1   ; 把 Y 的第 0、1 位清零 → Y = 252\nRESULT = Y\n;等价于 Y &= ~(1 << 0)；Y &= ~(1 << 1)	test/data/commands/CLEARBIT.md 示例 1；期望来源：文档示例		int:252	
 DOC_EXAMPLE_INVERTBIT_1	cmd	call	X = 0\nINVERTBIT X, 3      ;X = 0b1000  （第 3 位 0→1）\nINVERTBIT X, 3      ;X = 0       （第 3 位 1→0）\nINVERTBIT X, 0, 2   ;第 0、2 位同时反转 → 0b101\nRESULT = X	test/data/commands/INVERTBIT.md 示例 1；期望来源：文档示例		int:5	
 DOC_EXAMPLE_STRLEN_1	cmd	call	STRLEN "abc"	test/data/commands/STRLEN.md 示例 1；期望来源：文档示例		int:3	

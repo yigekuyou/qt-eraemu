@@ -166,8 +166,13 @@ ScriptRunner::ScriptRunner(EraParseTable* table,
 }
 
 void ScriptRunner::setExpressionEvaluator(ExpressionEvaluator* evaluator) {
+    if (m_evaluator)
+        disconnect(m_evaluator, &ExpressionEvaluator::evaluationError,
+                   this, &ScriptRunner::reportEvaluationError);
     m_evaluator = evaluator;
     if (m_evaluator) {
+        connect(m_evaluator, &ExpressionEvaluator::evaluationError,
+                this, &ScriptRunner::reportEvaluationError, Qt::UniqueConnection);
         // 节点级整数分派（readIntNode/writeIntNode）需要存储：作用域守卫与
         // 名字级原语都在 VariableStorage 上（顺带注册维数 provider）。
         m_evaluator->setVariableStorage(m_storage);
@@ -201,8 +206,11 @@ void ScriptRunner::onContinueExecution() {
 
 // 求值器统一入口：注入的优先，否则惰性创建 fallback（只服务未接线的裸测环境）
 ExpressionEvaluator& ScriptRunner::getEvaluator() {
-    if (!m_evaluator && !m_fallbackEvaluator)
+    if (!m_evaluator && !m_fallbackEvaluator) {
         m_fallbackEvaluator = std::make_unique<ExpressionEvaluator>();
+        connect(m_fallbackEvaluator.get(), &ExpressionEvaluator::evaluationError,
+                this, &ScriptRunner::reportEvaluationError);
+    }
     ExpressionEvaluator& ev = m_evaluator ? *m_evaluator : *m_fallbackEvaluator;
     ev.setVariableStorage(m_storage);   // 幂等：供节点级整数分派使用
     return ev;
@@ -374,6 +382,11 @@ bool ScriptRunner::returnFromCall() {
         m_loops.resize(context.loops);
     }
     return true;
+}
+
+void ScriptRunner::reportEvaluationError(const QString& expression, const QString& message) {
+    if (m_state) m_state->setErrorState();
+    reportError(QStringLiteral("表达式 %1：%2").arg(expression, message));
 }
 
 void ScriptRunner::reportError(const QString& message) {

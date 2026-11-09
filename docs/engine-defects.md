@@ -216,10 +216,32 @@ C++ `variable_storage.cpp:1518` 的 `pickupChara` 逐项追加索引，未去重
 
 | 用例 | 状态 |
 |---|---|
-| GETSECOND | 已修复并通过验证，待提交后补提交号 |
-| GETMILLISECOND | 已修复并通过验证，待提交后补提交号 |
-| GETTIME | 已修复并通过验证，待提交后补提交号 |
-| GETTIME_CMD_FORMAT | 已修复并通过验证，待提交后补提交号 |
+| GETSECOND | 状态：已修复（5ea664b） |
+| GETMILLISECOND | 状态：已修复（5ea664b） |
+| GETTIME | 状态：已修复（5ea664b） |
+| GETTIME_CMD_FORMAT | 状态：已修复（5ea664b） |
 
 本批验证：`-Werror` 构建通过，组35通过（剩余33条 xfail），登记校验33/33，
 CTest 76/76通过（包含三个回归哨兵）。日志位于 `.goose/ralph/logs/*-a.log`。
+
+## 批次 B：数学边界修复
+
+`LOG_NONPOSITIVE_X`、`LOG10_NONPOSITIVE_X`：非正参数通过求值错误通道报告错误，
+不再返回有效的 0；保留原负向用例与消息期望，移除两条 xfail 和登记。
+证据：C# `Creator.Method.cs` 的 `LogMethod.GetIntValue:3170–3194`；
+中文资源 `Properties/lang/emuera-zhs.xml:914`。
+
+同步修复 `SqrtMethod.GetIntValue:3121–3127` 对应的负参数拒绝，以及
+`PowerMethod.GetIntValue:3094–3108` 对应的 NaN、无穷和 Int64 两端点拒绝，
+防止越界浮点数转整数；中文消息沿用同资源的 913、922–924 行。
+语句形式 POWER 已在 `execution_engine.cpp` 拒绝这些非法结果，本批无需改变其行为。
+新增直接求值断言覆盖零/负参数、幂溢出、端点、正常截断及实参只求值一次。
+首次组35验证暴露求值错误信号未接入执行链；补上 ScriptRunner 的诊断转发与错误状态，
+并以实际脚本验证错误只报告一次、后续语句不执行。
+
+批次 B 状态：已通过验证，修复提交号见下一次文档回填。
+
+本批验证：含 `-Werror` 的构建零警告，显式 `ERA_BUILD_DIR=build-debug`
+组35分类后无 FAIL/XPASS、31条 XFAIL，登记31/31，CTest 76/76通过，
+包括三个回归哨兵，`git diff --check` 发现两行末尾制表符，已清理（未重跑）。日志：`.goose/ralph/logs/*-b.log`。
+整体任务仍有 C–G 待完成，尚未执行最终组0及七道静态门。

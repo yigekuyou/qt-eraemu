@@ -10,7 +10,7 @@
 | 按 kind | 函数 419（call 342 / skip 77）、命令 290（call 77 / skip 213）、变量及容器矩阵 172、语言特性 24、负向 error 18、warning 2 |
 | 按 mode | call 635 / skip 290 |
 | 带期望 | **635**（`int:` 453、`str:` 126、`same:` 36、`err:` 18、`warn:` 2；其中非诊断期望 615） |
-| 预期失败（xfail） | **33**（批次 A 后组35实测通过） |
+| 预期失败（xfail） | **31**（批次 B 后组35实测通过） |
 
 - kind 语义：`func`/`cmd` = 文档示例；`var` = 变量赋值与获取矩阵；`error`/`warning` = 负向用例（断言"必须报错 + 消息要点"）；`language` = 语言特性。
 - 期望值全部由生成器写成 `ASSERT_EQ`/`ASSERT_SEQ`，失败计入 `NONG`；负向用例进隔离夹具（独立目录 + 自带 ERH）。
@@ -31,7 +31,7 @@
 | 含 `AUTO:BEGIN ret` 自动块的文档 | 526 篇 |
 | 其中函数文档（返回值/结果段） | 250 篇 |
 | 豁免表 `doc_examples.exceptions.tsv` | 669 条（带内容摘要，改动必须重新审核） |
-| 已知缺陷登记 `known-defects.tsv` | 33 条（与 xfail 双向一致） |
+| 已知缺陷登记 `known-defects.tsv` | 31 条（与 xfail 双向一致） |
 
 ## 4 覆盖率（`gen_coverage.py` 重算）
 
@@ -54,7 +54,7 @@
 | 诊断 | 未声明标识符、顶层 `#DIM`、CONST 赋值、下标越界、Str→Int 实参、ARRAYCOPY 类型/维数/只读目标/未定义名字（13 条 error + 2 条 warning） |
 | 已修（本轮） | REFBYNAME 按名绑定与写回；ARRAYCOPY 类型/维数诊断拆分；CONST 赋值只报一条 error |
 
-## 6 剩余 xfail（批次 A 后为 33 条）
+## 6 剩余 xfail（批次 B 后为 31 条）
 
 | 用例 | 现状 | 结论 |
 |---|---|---|

@@ -4535,11 +4535,11 @@ NONG += RESULT
 ; NEGATIVE REFBYNAME: expected error containing 格式错误
 ; ISOLATED_FIXTURE REFBYNAME err:格式错误
 ;   REFBYNAME DOC_REF, "DOC_SRC"
-; DOC_SMOKE LOG_NONPOSITIVE_X error call xfail=C++对非正参数静默返回0，C#要求抛出参数不大于0的CodeEE
+; DOC_SMOKE LOG_NONPOSITIVE_X error call
 ; NEGATIVE LOG_NONPOSITIVE_X: expected error containing 0或0以下的值
 ; ISOLATED_FIXTURE LOG_NONPOSITIVE_X err:0或0以下的值
 ;   RESULT = LOG(0)
-; DOC_SMOKE LOG10_NONPOSITIVE_X error call xfail=C++对非正参数静默返回0，C#要求抛出参数不大于0的CodeEE
+; DOC_SMOKE LOG10_NONPOSITIVE_X error call
 ; NEGATIVE LOG10_NONPOSITIVE_X: expected error containing 0或0以下的值
 ; ISOLATED_FIXTURE LOG10_NONPOSITIVE_X err:0或0以下的值
 ;   RESULT = LOG10(-1)

@@ -1996,13 +1996,36 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     }
     case BuiltinOp::Power: {
         const double r = std::pow(double(I(0)), double(I(1)));
-        out = QVariant::fromValue<qint64>(std::isfinite(r) ? static_cast<qint64>(r) : 0);
+        // C# PowerMethod.GetIntValue: reject before converting double to Int64.
+        if (std::isnan(r))
+            throw std::runtime_error("POWER函数: 计算结果不是数值");
+        if (std::isinf(r))
+            throw std::runtime_error("POWER函数: 计算结果为无限大");
+        // C# rejects both endpoints; double(long.MaxValue) rounds up to 2^63.
+        if (r >= 0x1p63 || r <= -0x1p63)
+            throw std::runtime_error(QStringLiteral("POWER函数: 计算结果(%1)超出64位带符号整数的范围")
+                                         .arg(r, 0, 'g', 17).toStdString());
+        out = QVariant::fromValue<qint64>(static_cast<qint64>(r));
         return true;
     }
-    case BuiltinOp::Sqrt:  { const qint64 v = I(0); out = QVariant::fromValue<qint64>(v < 0 ? 0 : static_cast<qint64>(std::sqrt(double(v)))); return true; }
+    case BuiltinOp::Sqrt: {
+        const qint64 v = I(0);
+        if (v < 0)
+            throw std::runtime_error(QStringLiteral("SQRT函数: 第1个参数被是负值(%1)").arg(v).toStdString());
+        out = QVariant::fromValue<qint64>(static_cast<qint64>(std::sqrt(double(v))));
+        return true;
+    }
     case BuiltinOp::Cbrt:  { out = QVariant::fromValue<qint64>(static_cast<qint64>(std::cbrt(double(I(0))))); return true; }
-    case BuiltinOp::Log:   { const qint64 v = I(0); out = QVariant::fromValue<qint64>(v <= 0 ? 0 : static_cast<qint64>(std::log(double(v)))); return true; }
-    case BuiltinOp::Log10: { const qint64 v = I(0); out = QVariant::fromValue<qint64>(v <= 0 ? 0 : static_cast<qint64>(std::log10(double(v)))); return true; }
+    case BuiltinOp::Log:
+    case BuiltinOp::Log10: {
+        const qint64 v = I(0);
+        if (v <= 0)
+            throw std::runtime_error(QStringLiteral("%1函数: 第1个参数被是0或0以下的值(%2)")
+                                         .arg(op == BuiltinOp::Log ? "LOG" : "LOG10").arg(v).toStdString());
+        const double r = op == BuiltinOp::Log ? std::log(double(v)) : std::log10(double(v));
+        out = QVariant::fromValue<qint64>(static_cast<qint64>(r));
+        return true;
+    }
     case BuiltinOp::Exponent: { const double r = std::exp(double(I(0))); out = QVariant::fromValue<qint64>(std::isfinite(r) ? static_cast<qint64>(r) : 0); return true; }
 
     // ---------------- 位 / 范围 ----------------

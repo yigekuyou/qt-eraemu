@@ -275,6 +275,43 @@ int main(int argc, char* argv[]) {
     check(num("SQRT(16)") == 4, "SQRT(16) == 4");
     check(num("CBRT(27)") == 3, "CBRT(27) == 3");
     check(num("LOG10(1000)") == 3, "LOG10(1000) == 3");
+    // C# Creator.Method.cs:3094-3108,3121-3127,3170-3190.
+    // Invalid math must emit a diagnostic and return no value, never numeric zero.
+    {
+        QStringList errors;
+        const auto connection = QObject::connect(&ev, &ExpressionEvaluator::evaluationError,
+            [&errors](const QString&, const QString& message) { errors.append(message); });
+        const auto rejects = [&](const QString& expression, const QString& message) {
+            errors.clear();
+            const auto ast = parse(expression);
+            const QVariant value = ast ? ev.evaluate(*ast, &storage) : QVariant();
+            check(ast && !value.isValid() && errors.size() == 1 && errors.first().contains(message),
+                  expression + " rejects with " + message);
+        };
+        rejects("LOG(0)", "LOG函数: 第1个参数被是0或0以下的值(0)");
+        rejects("LOG(-1)", "0或0以下的值(-1)");
+        rejects("LOG10(0)", "LOG10函数: 第1个参数被是0或0以下的值(0)");
+        rejects("LOG10(-1)", "0或0以下的值(-1)");
+        rejects("SQRT(-1)", "SQRT函数: 第1个参数被是负值(-1)");
+        rejects("POWER(0, -1)", "计算结果为无限大");
+        rejects("POWER(2, 1024)", "计算结果为无限大");
+        rejects("POWER(2, 63)", "超出64位带符号整数的范围");
+        rejects("POWER(-2, 63)", "超出64位带符号整数的范围");
+        // Largest Int64 rounds to 2^63 as double and is also rejected by C#.
+        rejects("POWER(9223372036854775807, 1)", "超出64位带符号整数的范围");
+        storage.setGlobalInt1DInCurrentFrame("SIDE", 0, 0);
+        rejects("LOG(SIDE++)", "0或0以下的值(0)");
+        check(storage.getGlobalInt1DInCurrentFrame("SIDE", 0) == 1, "LOG evaluates its argument once");
+        errors.clear();
+        check(num("SQRT(0)") == 0 && num("LOG(1)") == 0 && num("LOG10(1)") == 0,
+              "valid zero results are preserved");
+        check(num("POWER(2, -1)") == 0 && num("POWER(0, 0)") == 1
+                  && num("POWER(-2, 3)") == -8
+                  && num("POWER(2, 62)") == Q_INT64_C(4611686018427387904),
+              "POWER preserves truncation, zero exponent, sign and in-range large values");
+        check(errors.isEmpty(), "valid math produces no diagnostic");
+        QObject::disconnect(connection);
+    }
     check(num("EXPONENT(0)") == 1, "EXPONENT(0) == 1");
     check(num("GETBIT(5, 0)") == 1 && num("GETBIT(5, 1)") == 0 && num("GETBIT(5, 2)") == 1,
           "GETBIT(5,0/1/2)");

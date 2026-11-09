@@ -19,6 +19,7 @@
 #define CONSTANT_TABLE_H
 
 #include <QHash>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 #include <functional>
@@ -26,6 +27,7 @@
 #include "GameData/file_system_io.h"   // DirNode（树版 loadCsvDirectory）
 
 class CsvTextTable;
+class VariableTable;
 
 // ---------------------------------------------------------------------------
 // ConstantTable —— CSV 常量名表（对齐 C# GameData/ConstantData.cs 的子集）
@@ -38,7 +40,7 @@ class CsvTextTable;
 // 字符串下标经 ConstantData 查表得到索引。
 //
 // 本表只做「CSV 文件 → 第 0 列名字列表」，不涉及具体变量语义，
-// 因此装载入口只有一个：loadCsvDirectory()（只在 CSV 目录内检索，对齐 C# Program.CsvDir）。
+// CSV 由 loadCsvDirectory() 装载；ERD 使用独立字典，由 loadErdDirectory() 装载。
 // ---------------------------------------------------------------------------
 class ConstantTable {
 public:
@@ -84,6 +86,12 @@ public:
     [[nodiscard]] int nameCount() const { return m_nameCount; }
     [[nodiscard]] const QStringList& loadedFiles() const { return m_loadedFiles; }
 
+    // C# ErhLoader / ConstantData: ERD names belong to user declarations,
+    // independently of built-in CSV name tables. Reload replaces all ERD data.
+    bool loadErdDirectory(const QString& erbDir, const QString& csvDir,
+                          const VariableTable& variables, bool enabled = true);
+    [[nodiscard]] QString erdNameAt(const QString& variable, qint64 index) const;
+
     void clear();
 
 private:
@@ -100,6 +108,7 @@ private:
 
     // 表键：CSV 文件名（大写、不含扩展名）
     QHash<QString, QStringList> m_tables;
+    QHash<QString, QMap<int, QString>> m_erdNames;
     QStringList m_loadedFiles;
     int m_nameCount = 0;
 };

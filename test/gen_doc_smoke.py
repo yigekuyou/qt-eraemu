@@ -1180,6 +1180,7 @@ def main() -> int:
         ["; 组35 语言层广域声明（由 test/gen_doc_smoke.py 生成，勿手改）",
          "#DIM MEASURE_ON",
          "#DIM DOC_VAR_A",
+         "#DIM DOC_ERD, 3",
          "#DIMS SMOKE_RESULT",
          ";---- 变量矩阵（组35.4 赋值与获取；声明与用例由 VAR_DECLS/VAR_CASES 同源生成）----"]
         + VAR_DECLS + [""]), encoding="utf-8")

@@ -2502,8 +2502,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         QString name = var ? var->name() : QString();
         if (node.arguments().size() > 2) name += QLatin1Char('@') + QString::number(I(2));
         const qint64 index = I(1);
-        out = m_constantTable && index >= 0 && index <= std::numeric_limits<int>::max()
-            ? m_constantTable->nameAt(ConstantTable::csvForVariable(name), int(index)) : QString();
+        out = m_constantTable ? m_constantTable->erdNameAt(name, index) : QString();
         return true;
     }
     case BuiltinOp::ExistCsv: {

@@ -68,6 +68,9 @@ bool splitConfigLine(const QString& line, QString& key, QString& value) {
 // ---------------------------------------------------------------------------
 const QHash<QString, QString>& configKeyAliases() {
     static const QHash<QString, QString> m = {
+        // C# ConfigData.cs:125 UseERD (default true).
+        {QStringLiteral("Use ERD"), QStringLiteral("ERD機能を利用する")},
+        {QStringLiteral("使用ERD功能"), QStringLiteral("ERD機能を利用する")},
         // _fixed.config
         {QStringLiteral("忽略大小写"),        QStringLiteral("大文字小文字の違いを無視する")},
         {QStringLiteral("启用_Rename.csv"),   QStringLiteral("_Rename.csvを利用する")},

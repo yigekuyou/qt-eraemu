@@ -27,6 +27,9 @@
 // ---------------------------------------------------------------------------
 
 #include <QCoreApplication>
+#include <QEventLoop>
+#include <QTimer>
+#include "eraengine.h"
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -450,8 +453,76 @@ int main(int argc, char* argv[]) {
         check(num("GETNUM(FLAG, \"現在位置\")") == 2, "GETNUM(FLAG,\"現在位置\") == 2");
         check(num("GETNUM(FLAG, \"未知\")") == -1, "GETNUM 未命中 -> -1");
         check(num("GETNUMB(\"FLAG\", \"現在位置\")") == 2, "GETNUMB string variable name");
-        check(str("ERDNAME(FLAG, 2)") == QStringLiteral("現在位置"), "ERDNAME reverse lookup");
+        check(str("ERDNAME(FLAG, 2)").isEmpty(), "ERDNAME does not use built-in CSV tables");
         ev.setConstantTable(nullptr);
+    }
+
+    {
+        // Real disk -> header declarations -> ERD dictionaries -> expression execution.
+        // C# ErhLoader.cs:295-330, ConstantData.cs:721-756,858-874.
+        QTemporaryDir game;
+        QDir().mkpath(game.filePath("ERB/names"));
+        QDir().mkpath(game.filePath("CSV"));
+        const auto write = [&](const QString& path, const QByteArray& bytes) {
+            QFile file(game.filePath(path));
+            check(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size(), path);
+        };
+        write("CSV/GameBase.csv", "; ERD contract fixture\n");
+        write("CSV/ABL.csv", "2,Skill\n");
+        write("ERB/G.ERH", "#DIM FOO,3\n#DIM BAR,3,3\n#DIM CUBE,3,3,3\n#DIM MISSING,3\n");
+        write("ERB/MAIN.ERB", "@SYSTEM_TITLE\nPRINTL ERD fixture\nQUIT\n");
+        write("ERB/names/foo.erd", "0,Zero\n1,One\n2,Two\n3,Outside\n-1,Negative\n");
+        write("ERB/BAR@1.ERD", "0,Row0\n2,Row2\n");
+        write("ERB/BAR@2.ERD", "1,Column1\n");
+        write("ERB/CUBE@1.ERD", "1,Plane1\n");
+        write("ERB/CUBE@2.ERD", "1,Row1\n");
+        write("ERB/CUBE@3.ERD", "2,Depth2\n");
+        // A file alone cannot register a built-in variable as a user ERD table.
+        write("ERB/ABL.ERD", "2,NotRegistered\n");
+        const auto verify = [&](EraEngine& engine) {
+            const auto value = [&](const QString& expression) {
+                const auto ast = parse(expression);
+                check(bool(ast), expression + " parses");
+                return ast ? engine.getExpressionEvaluator()->evaluate(
+                    *ast, engine.getVariableStorage()).toString() : QStringLiteral("<null>");
+            };
+            check(value("ERDNAME(FOO,1)") == "One", "ERD 1D from nested lowercase filename");
+            check(value("ERDNAME(BAR,2,1)") == "Row2", "ERD 2D @1");
+            check(value("ERDNAME(BAR,1,2)") == "Column1", "ERD 2D @2");
+            check(value("ERDNAME(CUBE,1,1)") == "Plane1", "ERD 3D @1");
+            check(value("ERDNAME(CUBE,1,2)") == "Row1", "ERD 3D @2");
+            check(value("ERDNAME(CUBE,2,3)") == "Depth2", "ERD 3D @3");
+            for (const char* expression : {
+                     "ERDNAME(ABL,2)", "ERDNAME(MISSING,1)", "ERDNAME(FOO,-1)",
+                     "ERDNAME(FOO,3)", "ERDNAME(FOO,2147483648)", "ERDNAME(BAR,1,1)",
+                     "ERDNAME(BAR,2)", "ERDNAME(BAR,2,3)", "ERDNAME(FOO,1,1)"})
+                check(value(expression).isEmpty(), QString::fromLatin1(expression) + " -> empty");
+        };
+        EraEngine engine;
+        engine.setGameDirectory(game.path());
+        verify(engine);
+        // Reload must replace tables, including when UseERD is disabled.
+        write("emuera.config", QStringLiteral("ERD機能を利用する:NO\n").toUtf8());
+        engine.reload();
+        check(engine.constantTable().erdNameAt("FOO", 1).isEmpty(), "UseERD:NO clears ERD");
+        write("emuera.config", QStringLiteral("ERD機能を利用する:YES\n").toUtf8());
+        QEventLoop loop;
+        QTimer timeout;
+        timeout.setSingleShot(true);
+        bool loaded = false;
+        QObject::connect(&engine, &EraEngine::scriptsLoaded, &loop, [&](bool ok) {
+            loaded = ok;
+            loop.quit();
+        });
+        QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+        timeout.start(20000);
+        engine.reloadAsync();
+        loop.exec();
+        check(loaded, "async real ERD fixture loaded");
+        if (loaded) verify(engine);
+        QFile::remove(game.filePath("ERB/names/foo.erd"));
+        engine.reload();
+        check(engine.constantTable().erdNameAt("FOO", 1).isEmpty(), "reload removes stale ERD names");
     }
 
     // =====================================================================

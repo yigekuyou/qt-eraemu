@@ -111,10 +111,20 @@ QT_QPA_PLATFORM=offscreen ./build-debug/src/eraengine/test_cli "$d" --script "" 
 
 ## 公共名表反查契约（第5轮）
 
-`ERDNAME(ABL, 2)` 按 C# `Creator.Method.cs:7359` 调用名表反查，
-夹具 `CSV/ABL.csv` 第2项名称为 `技巧`，期望固定为 `str:技巧`。
-本轮组35执行报“未定义的函数 ERDNAME”并中断；已登记 xfail，
-沿用独立契约 runner 执行原片段，仅接受该运行诊断，未更改期望或引擎语义。
+**更正：ERDNAME 实为用例错误**。原 `ERDNAME(ABL, 2)=技巧` 和
+单元测试 `ERDNAME(FLAG, 2)=現在位置` 将内置 CSV 名表误当成 ERD 字典。
+C# `Runtime/Script/Statements/Function/Creator.Method.cs:7359–7371` 调用
+`Runtime/Script/Data/ConstantData.cs:858–874 TryIntegerToKeyword`，只查
+`erdNameToIntDics`。字典由 `ConstantData.cs:721–756 UserDefineLoadData` 和
+`Runtime/Script/Loader/ErhLoader.cs:295–330` 按用户声明及各维长度装载；
+`ErhLoader.cs:364–389` 搜索 ERB 子目录的 `.ERD`，也允许同名用户变量使用
+CSV 根目录文件，但不会给内置 ABL/FLAG 注册 ERD 字典。
+`Runtime/Config/ConfigData.cs:125` 的 UseERD 默认 true。
+
+第8轮修正为真实 `#DIM DOC_ERD,3` + `ERB/DOC_ERD.ERD` 夹具，保留
+`str:技巧` 断言；原 FLAG 断言改为空串。新增同步/异步真实文件装载测试，
+覆盖一维、二维 @1/@2、三维 @1/@2/@3、缺表、负数、缺索引、越界、
+未指定维度、嵌套小写文件名、UseERD 开关和重载清除。
 
 `GETNUMB("ABL", "技巧")` 按 C# `Creator.Method.cs:3803` 接受字符串变量名，
 查找夹具名表应返回2。C++ `function_types.h:252` 将其绑定到 `GetNum` 的
@@ -311,7 +321,7 @@ C# `VariableEvaluator.CheckDataByFilename:1873–1953` 读取文件头及元数�
 | UNDECLARED_EXPR_X | 状态：已修复（44bd435；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Data/IdentifierDictionary.cs:627 ThrowException |
 | STR_TO_INT_ARG_X | 状态：已修复（566b124；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/FunctionMethod.cs:285 CheckArgumentType；Creator.Method.cs:3068 AbsMethod |
 | GETNUMB | 状态：已修复（7053b54；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3803 GetnumBMethod；7359 ErdNameMethod；7480 GetMethMethod；7510 GetMethsMethod；7540 ExistMethMethod；Statements/Variable/CharacterData.cs:99、673 NO字段 |
-| ERDNAME | 状态：已修复（0fcecd3；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7359 ErdNameMethod |
+| ERDNAME | 原修复 0fcecd3 有误；第8轮按 ERD 专用字典修复（提交见文末） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7359 ErdNameMethod |
 | EXISTMETH | 状态：已修复（de4e87a；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7540 ExistMethMethod |
 | GETMETH | 状态：已修复（945762e；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7480 GetMethMethod |
 | GETMETHS | 状态：已修复（6a39440；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7510 GetMethsMethod |

@@ -16,6 +16,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "constant_table.h"
+#include "ast/variable_table.h"
+#include <limits>
+#include <QSet>
 #include "csv_text_table.h"           // 同一份 CSV 字节只读一次
 #include "GameData/game_paths.h"
 #include "GameData/file_system_io.h"   // FileSystem::collectTree
@@ -209,6 +212,7 @@ QStringList ConstantTable::tableNames() const {
 }
 
 void ConstantTable::clear() {
+    m_erdNames.clear();
     m_tables.clear();
     m_loadedFiles.clear();
     m_nameCount = 0;
@@ -302,4 +306,76 @@ int ConstantTable::indexForVariable(const QString& variableName, const QString& 
     }
     if (csv.isEmpty()) return -1;
     return indexOf(csv, name);
+}
+
+// C# ErhLoader.cs:295-330,364-389; ConstantData.cs:721-756,858-874.
+bool ConstantTable::loadErdDirectory(const QString& erbDir, const QString& csvDir,
+                                      const VariableTable& variables, bool enabled) {
+    m_erdNames.clear();
+    if (!enabled) return true;
+    QHash<QString, QStringList> files;
+    const auto collect = [&files](const auto& self, const DirNode& tree,
+                                  const QString& extension, bool recursive) -> void {
+        for (const auto& file : tree.files) {
+            if (file.name.endsWith(extension, Qt::CaseInsensitive))
+                files[QFileInfo(file.name).completeBaseName().toUpper()].append(file.path);
+        }
+        if (recursive)
+            for (const auto& child : tree.subdirs) self(self, child, extension, true);
+    };
+    collect(collect, FileSystem::collectTree(erbDir), QStringLiteral(".erd"), true);
+    // C# also considers top-level CSV files, but only for declared user variables.
+    collect(collect, FileSystem::collectTree(csvDir), QStringLiteral(".csv"), false);
+    CsvTextTable texts;
+    QHash<QString, QMap<int, QString>> tables;
+    for (const auto& decl : variables.declarationsRef()) {
+        if (decl.scope != VarScope::Global || decl.isReference || decl.isArg) continue;
+        for (int dim = 0; dim < decl.lengths.size(); ++dim) {
+            QString key = decl.name.toUpper();
+            if (decl.dimension > 1) key += QLatin1Char('@') + QString::number(dim + 1);
+            if (!files.contains(key)) continue;
+            QMap<int, QString> names;
+            QSet<QString> keywords;
+            for (const QString& path : files.value(key)) {
+                bool ok = false;
+                QString text = texts.get(path, &ok);
+                if (!ok) {
+                    qWarning() << "[load] 无法读取 ERD:" << path;
+                    return false;
+                }
+                if (text.startsWith(QChar(0xFEFF))) text.remove(0, 1);
+                QMap<int, QString> fileNames;
+                for (const QString& line : text.split(QLatin1Char('\n'))) {
+                    const QString trimmed = line.trimmed();
+                    if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char(';'))) continue;
+                    const QStringList cols = trimmed.split(QLatin1Char(','));
+                    if (cols.size() < 2) continue;
+                    bool indexOk = false;
+                    const int index = cols[0].toInt(&indexOk);
+                    if (!indexOk || index < 0 || index >= decl.lengths[dim]) continue;
+                    fileNames[index] = cols[1];
+                }
+                // Per-file slots are overwritten before constructing the keyword dictionary.
+                for (auto it = fileNames.cbegin(); it != fileNames.cend(); ++it) {
+                    if (it.value().isEmpty()) continue;
+                    if (keywords.contains(it.value())) {
+                        qWarning() << "[load] ERD关键字重复:" << key << it.value() << path;
+                        return false;
+                    }
+                    keywords.insert(it.value());
+                    // First keyword for an index wins across files, as in FirstOrDefault.
+                    if (!names.contains(it.key())) names.insert(it.key(), it.value());
+                }
+            }
+            tables.insert(key, names);
+        }
+    }
+    m_erdNames = std::move(tables);
+    return true;
+}
+
+QString ConstantTable::erdNameAt(const QString& variable, qint64 index) const {
+    if (index < 0 || index > std::numeric_limits<int>::max()) return {};
+    const auto it = m_erdNames.constFind(variable.toUpper());
+    return it == m_erdNames.cend() ? QString() : it->value(static_cast<int>(index));
 }

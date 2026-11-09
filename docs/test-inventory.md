@@ -93,3 +93,40 @@ CVTMP = VMTX_I1:3            ; ⑤ 再读 → ASSERT 等于快照变量
   所以用例对初始值不敏感；因为归还了原值，组35 连跑两次结果完全一致（已实测两次全绿）。
 - 字符串变量走 `'=` 形式（裸 `=` 是原样文本赋值），快照变量按声明判定整/串类型，
   不靠赋值语句猜类型。
+
+## 容器存储（DT / XML）的 API 表面与覆盖
+
+按 HEAD 实测统计（`src/eraengine` 内置注册 vs `test/data/doc_smoke.tsv` vs 组35 存储矩阵）：
+
+| 项 | 数量 | 说明 |
+|---|---|---|
+| 引擎内置 `DT_*` | 22 | 与 C# 注册 21 条一一对应，另多出 `DT_COLUMN_OPTIONS`（引擎侧扩展） |
+| 引擎内置 `XML_*` | 18 | 与 C# 注册完全一致，**无缺失** |
+| 清单里 `DT_*` 的执行状态 | **22 条全是 skip** | 文档写了语义，但清单里一条都不执行 |
+| 清单里 `XML_*` 的执行状态 | 18 条全是「仅调用」 | 只证明不报错，不断言结果 |
+| 组35 存储矩阵实际驱动 | DT 11 条 / XML 5 条 | 见 `gen_doc_smoke.py` 的 `STORE_CASES`，每条都带还原段 |
+
+### 矩阵已驱动且通过（可作为模板）
+
+`DT_CREATE` `DT_EXIST` `DT_RELEASE` `DT_ROW_ADD` `DT_ROW_LENGTH`
+`DT_COLUMN_ADD` `DT_COLUMN_REMOVE` `XML_DOCUMENT` `XML_EXIST` `XML_RELEASE`
+
+### 矩阵已驱动但引擎不达标（xfail，见 engine-defects.md E6–E9）
+
+| 函数 | 引擎实际 | C# 应然 |
+|---|---|---|
+| `DT_CELL_SET` | 返回 -2 | 成功返回 1（第 3 参是**列名**） |
+| `DT_CELL_GET` | 恒为 0 | 返回写入值 |
+| `XML_SET` / `XML_GET` | 返回 -1 | 返回 1 / 返回节点文本 |
+| `DT_COLUMN_EXIST` | 返回列序号 | 布尔 1/0（本轮已修，见 `311d947`） |
+
+### 完全没进矩阵的（下一批候选）
+
+`DT_CELL_GETS` `DT_CELL_ISNULL` `DT_CLEAR` `DT_COLUMN_LENGTH` `DT_COLUMN_NAMES`
+`DT_COLUMN_OPTIONS` `DT_FROMXML` `DT_TOXML` `DT_NOCASE` `DT_ROW_REMOVE` `DT_ROW_SET` `DT_SELECT`
+`XML_ADDATTRIBUTE(_BYNAME)` `XML_ADDNODE(_BYNAME)` `XML_GET_BYNAME` `XML_REMOVEATTRIBUTE(_BYNAME)`
+`XML_REMOVENODE(_BYNAME)` `XML_REPLACE(_BYNAME)` `XML_SET_BYNAME` `XML_TOSTR`
+
+> 这些的语义都能用同一套三段式覆盖：先建一个已知表/文档，写、读、还原，再读。
+> 但它们多数**依赖更深的 API 才能验证**（如 `DT_SELECT` 需要先有行与列、`XML_TOSTR` 需要读回整棵树），
+> 建议在 E6/E7 修好后按依赖顺序批量补，避免用 xfail 掩盖「其实没测到」。

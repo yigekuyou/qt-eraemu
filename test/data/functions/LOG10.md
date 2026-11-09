@@ -18,14 +18,18 @@
 - `value`：整数表达式，必须 > 0。
 - 返回值：log10(value) 截断取整。
 ```erb
-A = LOG10(100)   ; A = 2
-A = LOG10(1000)  ; A = 3
-A = LOG10(-1)    ; 抛出 CodeEE 错误
+A = LOG10(100) ; ==> int:2
 ```
 
 ```erb
 A = LOG10(1000) ; ==> int:3
 ```
+
+```erb
+A = LOG10(1000) ; ==> int:3
+```
+
+非法输入 `LOG10(-1)` 单独由组35的 `LOG10_NONPOSITIVE_X` 校验错误诊断（期望来源：C# `emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170`）。
 
 ## 源码实现（emuera.em/Emuera）
 
@@ -63,13 +67,16 @@ GetIntValue(exm, args):
 - 边界/异常：条件 `ret <= 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170`）；条件 `double.IsNaN(dret)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3181`）；条件 `!(double.IsNaN(dret)) && (double.IsInfinity(dret))` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3184`）；条件 `!(double.IsNaN(dret)) && !(double.IsInfinity(dret)) && (dret >= long.MaxValue) || (dret <= long.MinValue)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3187`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:82`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3148`。
-- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:82`、`Runtime/Script/Statements/Function/Creator.Method.cs:3148`。
+- 文档源码引用：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170`、`Runtime/Script/Statements/Function/Creator.cs:82`、`Runtime/Script/Statements/Function/Creator.Method.cs:3148`。
 <!-- AUTO:END ret -->
 
 ## 可执行示例
 
+## 可执行示例
+
 <!-- AUTO:BEGIN ex -->
-- 已抽取 2 个可执行示例，其中 1 个带期望断言。
-- test/data/functions/LOG10.md 示例 2：`DOC_EXAMPLE_LOG10_2`，文档期望 `int:3`；实测：`int:3`。
-- test/data/functions/LOG10.md 示例 1：`DOC_EXAMPLE_LOG10_1`，仅执行，不校验结果。
+- 已抽取 3 个可执行示例，其中 3 个带期望断言。
+- test/data/functions/LOG10.md 示例 1；期望来源：文档示例：`DOC_EXAMPLE_LOG10_1`，文档期望 `int:2`。
+- test/data/functions/LOG10.md 示例 2；期望来源：文档示例：`DOC_EXAMPLE_LOG10_2`，文档期望 `int:3`。
+- test/data/functions/LOG10.md 示例 3；期望来源：文档示例：`DOC_EXAMPLE_LOG10_3`，文档期望 `int:3`。
 <!-- AUTO:END ex -->

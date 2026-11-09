@@ -61,5 +61,5 @@ function MIN(args, exm):
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 1 个可执行示例，其中 1 个带期望断言。
-- test/data/functions/MIN.md 示例 2：`DOC_EXAMPLE_MIN_2`，文档期望 `int:-2`；实测：`int:-2`。
+- test/data/functions/MIN.md 示例 2；期望来源：文档示例：`DOC_EXAMPLE_MIN_2`，文档期望 `int:-2`。
 <!-- AUTO:END ex -->

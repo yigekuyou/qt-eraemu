@@ -24,8 +24,11 @@
 - `y`：指数，整数表达式。
 - 返回值：x 的 y 次幂（超出 Int64 范围 / NaN / 无穷大时报错）。
 ```erb
-	A = POWER(2, 10)	; A = 1024
-	A = POWER(3, 4)		; A = 81
+A = POWER(2, 10) ; ==> int:1024
+```
+
+```erb
+A = POWER(3, 4) ; ==> int:81
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -67,7 +70,10 @@ GetIntValue(exm, args):
 
 ## 可执行示例
 
+## 可执行示例
+
 <!-- AUTO:BEGIN ex -->
-- 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/POWER.md 示例 1：`DOC_EXAMPLE_POWER_1`，仅执行，不校验结果。
+- 已抽取 2 个可执行示例，其中 2 个带期望断言。
+- test/data/functions/POWER.md 示例 1；期望来源：文档示例：`DOC_EXAMPLE_POWER_1`，文档期望 `int:1024`。
+- test/data/functions/POWER.md 示例 2；期望来源：文档示例：`DOC_EXAMPLE_POWER_2`，文档期望 `int:81`。
 <!-- AUTO:END ex -->

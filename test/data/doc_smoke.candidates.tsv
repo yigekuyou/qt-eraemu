@@ -32,7 +32,7 @@ DOC_EXAMPLE_CASE_1	cmd	candidate		test/data/commands/CASE.md 示例 1：豁免�
 DOC_EXAMPLE_CASEELSE_1	cmd	candidate		test/data/commands/CASEELSE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 1a586e0c1a7e）	
 DOC_EXAMPLE_CATCH_1	cmd	candidate		test/data/commands/CATCH.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 e1b718ac5e40）	
 DOC_EXAMPLE_CLEARBGIMAGE_1	cmd	candidate		test/data/commands/CLEARBGIMAGE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 7505928c2994）	
-DOC_EXAMPLE_CLEARBIT_1	cmd	call	Y = 255\nCLEARBIT Y, 0, 1   ; 把 Y 的第 0、1 位清零 → Y = 252\nRESULT = Y\n;等价于 Y &= ~(1 << 0)；Y &= ~(1 << 1)	test/data/commands/CLEARBIT.md 示例 1	int:252
+DOC_EXAMPLE_CLEARBIT_1	cmd	call	Y = 255\nCLEARBIT Y, 0, 1   ; 把 Y 的第 0、1 位清零 → Y = 252\nRESULT = Y\n;等价于 Y &= ~(1 << 0)；Y &= ~(1 << 1)	test/data/commands/CLEARBIT.md 示例 1；期望来源：文档示例	int:252
 DOC_EXAMPLE_CLEARLINE_1	cmd	candidate		test/data/commands/CLEARLINE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 577bc1f9d9a0）	
 DOC_EXAMPLE_CLEARMEMORY_1	cmd	candidate		test/data/commands/CLEARMEMORY.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 224ace0b9424）	
 DOC_EXAMPLE_CLEARTEXTBOX_1	cmd	candidate		test/data/commands/CLEARTEXTBOX.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 93f08a534902）	
@@ -128,7 +128,7 @@ DOC_EXAMPLE_INPUT_1	cmd	candidate		test/data/commands/INPUT.md 示例 1：豁免
 DOC_EXAMPLE_INPUTANY_1	cmd	candidate		test/data/commands/INPUTANY.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 e4ed62aca5a5）	
 DOC_EXAMPLE_INPUTMOUSEKEY_1	cmd	candidate		test/data/commands/INPUTMOUSEKEY.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 fec1a5a8e672）	
 DOC_EXAMPLE_INPUTS_1	cmd	candidate		test/data/commands/INPUTS.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 a085eb72eab4）	
-DOC_EXAMPLE_INVERTBIT_1	cmd	call	X = 0\nINVERTBIT X, 3      ;X = 0b1000  （第 3 位 0→1）\nINVERTBIT X, 3      ;X = 0       （第 3 位 1→0）\nINVERTBIT X, 0, 2   ;第 0、2 位同时反转 → 0b101\nRESULT = X	test/data/commands/INVERTBIT.md 示例 1	int:5
+DOC_EXAMPLE_INVERTBIT_1	cmd	call	X = 0\nINVERTBIT X, 3      ;X = 0b1000  （第 3 位 0→1）\nINVERTBIT X, 3      ;X = 0       （第 3 位 1→0）\nINVERTBIT X, 0, 2   ;第 0、2 位同时反转 → 0b101\nRESULT = X	test/data/commands/INVERTBIT.md 示例 1；期望来源：文档示例	int:5
 DOC_EXAMPLE_INVERTBIT_2	cmd	candidate		test/data/commands/INVERTBIT.md 示例 2：豁免（多语句需前文或含未声明变量；摘要 89e33dca9137）	
 DOC_EXAMPLE_JUMP_1	cmd	candidate		test/data/commands/JUMP.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 076fa2505a21）	
 DOC_EXAMPLE_JUMPFORM_1	cmd	candidate		test/data/commands/JUMPFORM.md 示例 1：豁免（依赖游戏状态变量；摘要 916cb20caf43）	
@@ -278,12 +278,12 @@ DOC_EXAMPLE_STOPCALLTRAIN_1	cmd	candidate		test/data/commands/STOPCALLTRAIN.md �
 DOC_EXAMPLE_STOPSOUND_1	cmd	candidate		test/data/commands/STOPSOUND.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 991caa5606ed）	
 DOC_EXAMPLE_STRDATA_1	cmd	candidate		test/data/commands/STRDATA.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 290ade45d79b）	
 DOC_EXAMPLE_STRDATA_2	cmd	candidate		test/data/commands/STRDATA.md 示例 2：豁免（含流程或输出语句，需上下文；摘要 e1b934d4635b）	
-DOC_EXAMPLE_STRLEN_1	cmd	call	STRLEN "abc"	test/data/commands/STRLEN.md 示例 1	int:3
-DOC_EXAMPLE_STRLEN_2	cmd	call	STRLEN "あいう"	test/data/commands/STRLEN.md 示例 2	int:6
+DOC_EXAMPLE_STRLEN_1	cmd	call	STRLEN "abc"	test/data/commands/STRLEN.md 示例 1；期望来源：文档示例	int:3
+DOC_EXAMPLE_STRLEN_2	cmd	call	STRLEN "あいう"	test/data/commands/STRLEN.md 示例 2；期望来源：文档示例	int:6
 DOC_EXAMPLE_STRLENFORM_1	cmd	candidate		test/data/commands/STRLENFORM.md 示例 1：豁免（依赖游戏状态变量；摘要 309ca561c847）	
 DOC_EXAMPLE_STRLENFORMU_1	cmd	candidate		test/data/commands/STRLENFORMU.md 示例 1：豁免（依赖游戏状态变量；摘要 256c4091ea32）	
-DOC_EXAMPLE_STRLENU_1	cmd	call	STRLENU "あいう"	test/data/commands/STRLENU.md 示例 1	int:3
-DOC_EXAMPLE_STRLENU_2	cmd	call	STRLENU "abc"	test/data/commands/STRLENU.md 示例 2	int:3
+DOC_EXAMPLE_STRLENU_1	cmd	call	STRLENU "あいう"	test/data/commands/STRLENU.md 示例 1；期望来源：文档示例	int:3
+DOC_EXAMPLE_STRLENU_2	cmd	call	STRLENU "abc"	test/data/commands/STRLENU.md 示例 2；期望来源：文档示例	int:3
 DOC_EXAMPLE_SWAP_1	cmd	candidate		test/data/commands/SWAP.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 45e1147008a0）	
 DOC_EXAMPLE_SWAPCHARA_1	cmd	candidate		test/data/commands/SWAPCHARA.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 8483d330a7cf）	
 DOC_EXAMPLE_THROW_1	cmd	candidate		test/data/commands/THROW.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 6b71271856fd）	
@@ -335,10 +335,10 @@ DOC_EXAMPLE_WAIT_1	cmd	candidate		test/data/commands/WAIT.md 示例 1：豁免�
 DOC_EXAMPLE_WAITANYKEY_1	cmd	candidate		test/data/commands/WAITANYKEY.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 cfb48256983b）	
 DOC_EXAMPLE_WEND_1	cmd	candidate		test/data/commands/WEND.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 a20a924c581d）	
 DOC_EXAMPLE_WHILE_1	cmd	candidate		test/data/commands/WHILE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 993b6d94db09）	
-DOC_EXAMPLE_ABS_1	func	call	CVTMP = ABS(-5)	test/data/functions/ABS.md 示例 1	int:5
-DOC_EXAMPLE_ABS_2	func	call	CVTMP = ABS(7)	test/data/functions/ABS.md 示例 2	int:7
+DOC_EXAMPLE_ABS_1	func	call	CVTMP = ABS(-5)	test/data/functions/ABS.md 示例 1；期望来源：文档示例	int:5
+DOC_EXAMPLE_ABS_2	func	call	CVTMP = ABS(7)	test/data/functions/ABS.md 示例 2；期望来源：文档示例	int:7
 DOC_EXAMPLE_ALLSAMES_1	func	candidate		test/data/functions/ALLSAMES.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 afb6a309cc49）	
-DOC_EXAMPLE_ALLSAMES_2	func	call	CVTMP = ALLSAMES(1, 1, 1)	test/data/functions/ALLSAMES.md 示例 2	int:1
+DOC_EXAMPLE_ALLSAMES_2	func	call	CVTMP = ALLSAMES(1, 1, 1)	test/data/functions/ALLSAMES.md 示例 2；期望来源：文档示例	int:1
 DOC_EXAMPLE_ARRAYMSORT_1	func	candidate		test/data/functions/ARRAYMSORT.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 079e214fc2a0）	
 DOC_EXAMPLE_ARRAYMSORTEX_1	func	candidate		test/data/functions/ARRAYMSORTEX.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 86d14d1ed17f）	
 DOC_EXAMPLE_ARRAYMSORTEX_2	func	candidate		test/data/functions/ARRAYMSORTEX.md 示例 2：豁免（含流程或输出语句，需上下文；摘要 a9c14db54b04）	
@@ -464,7 +464,7 @@ DOC_EXAMPLE_GDRAWSPRITE_3	func	candidate		test/data/functions/GDRAWSPRITE.md 示
 DOC_EXAMPLE_GDRAWSPRITE_4	func	candidate		test/data/functions/GDRAWSPRITE.md 示例 4：豁免（含流程或输出语句，需上下文；摘要 065c7964494a）	
 DOC_EXAMPLE_GETBGCOLOR_1	func	candidate		test/data/functions/GETBGCOLOR.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 89539fdec7a0）	
 DOC_EXAMPLE_GETBIT_1	func	candidate		test/data/functions/GETBIT.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 66b44e853bc1）	
-DOC_EXAMPLE_GETBIT_2	func	call	CVTMP = GETBIT(10, 2)	test/data/functions/GETBIT.md 示例 2	int:0
+DOC_EXAMPLE_GETBIT_2	func	call	CVTMP = GETBIT(10, 2)	test/data/functions/GETBIT.md 示例 2；期望来源：文档示例	int:0
 DOC_EXAMPLE_GETCHARA_1	func	candidate		test/data/functions/GETCHARA.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 95f0d972ac68）	
 DOC_EXAMPLE_GETCOLOR_1	func	candidate		test/data/functions/GETCOLOR.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 e2fdfb15da32）	
 DOC_EXAMPLE_GETCONFIG_1	func	candidate		test/data/functions/GETCONFIG.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 602ca87ed5d5）	
@@ -517,9 +517,10 @@ DOC_EXAMPLE_HTML_STRINGLEN_1	func	candidate		test/data/functions/HTML_STRINGLEN.
 DOC_EXAMPLE_HTML_STRINGLINES_1	func	candidate		test/data/functions/HTML_STRINGLINES.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 4990c9e2e3a6）	
 DOC_EXAMPLE_HTML_SUBSTRING_1	func	candidate		test/data/functions/HTML_SUBSTRING.md 示例 1：豁免（依赖游戏状态变量；摘要 eddc6b6aeefb）	
 DOC_EXAMPLE_HTML_SUBSTRING_2	func	candidate		test/data/functions/HTML_SUBSTRING.md 示例 2：豁免（依赖游戏状态变量；摘要 bf619e55e151）	
-DOC_EXAMPLE_HTML_TOPLAINTEXT_1	func	call	S '= HTML_TOPLAINTEXT(HTML_ESCAPE("<b>粗体</b>"))  ; S = "<b>粗体</b>"（转义被还原）\nS '= HTML_TOPLAINTEXT("<p>abc</p>")                ; S = "abc"（标签被删除）	test/data/functions/HTML_TOPLAINTEXT.md 示例 1	
+DOC_EXAMPLE_HTML_TOPLAINTEXT_1	func	call	CVTMP_S '= HTML_TOPLAINTEXT(HTML_ESCAPE("<b>粗体</b>"))	test/data/functions/HTML_TOPLAINTEXT.md 示例 1；期望来源：文档示例	str:<b>粗体</b>
+DOC_EXAMPLE_HTML_TOPLAINTEXT_2	func	call	CVTMP_S '= HTML_TOPLAINTEXT("<p>abc</p>")	test/data/functions/HTML_TOPLAINTEXT.md 示例 2；期望来源：文档示例	str:abc
 DOC_EXAMPLE_INRANGE_1	func	candidate		test/data/functions/INRANGE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 3ade3c069304）	
-DOC_EXAMPLE_INRANGE_2	func	call	CVTMP = INRANGE(5, 1, 9)	test/data/functions/INRANGE.md 示例 2	int:1
+DOC_EXAMPLE_INRANGE_2	func	call	CVTMP = INRANGE(5, 1, 9)	test/data/functions/INRANGE.md 示例 2；期望来源：文档示例	int:1
 DOC_EXAMPLE_INRANGEARRAY_1	func	candidate		test/data/functions/INRANGEARRAY.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 e11043779b36）	
 DOC_EXAMPLE_INRANGECARRAY_1	func	candidate		test/data/functions/INRANGECARRAY.md 示例 1：豁免（依赖游戏状态变量；摘要 39e914d1a86b）	
 DOC_EXAMPLE_ISACTIVE_1	func	candidate		test/data/functions/ISACTIVE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 3726e7e3c696）	
@@ -531,9 +532,11 @@ DOC_EXAMPLE_LIMIT_1	func	candidate		test/data/functions/LIMIT.md 示例 1：豁�
 DOC_EXAMPLE_LINEISEMPTY_1	func	candidate		test/data/functions/LINEISEMPTY.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 2efdc3cc9e00）	
 DOC_EXAMPLE_LOADTEXT_1	func	candidate		test/data/functions/LOADTEXT.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 974331844115）	
 DOC_EXAMPLE_LOADTEXT_2	func	candidate		test/data/functions/LOADTEXT.md 示例 2：豁免（多语句需前文或含未声明变量；摘要 dc0493bf4346）	
-DOC_EXAMPLE_LOG_1	func	call	A = LOG(10)    ; A = 2\nA = LOG(1)     ; A = 0\nA = LOG(0)     ; 抛出 CodeEE 错误	test/data/functions/LOG.md 示例 1	
-DOC_EXAMPLE_LOG10_1	func	call	A = LOG10(100)   ; A = 2\nA = LOG10(1000)  ; A = 3\nA = LOG10(-1)    ; 抛出 CodeEE 错误	test/data/functions/LOG10.md 示例 1	
-DOC_EXAMPLE_LOG10_2	func	call	CVTMP = LOG10(1000)	test/data/functions/LOG10.md 示例 2	int:3
+DOC_EXAMPLE_LOG_1	func	call	CVTMP = LOG(10)	test/data/functions/LOG.md 示例 1；期望来源：文档示例	int:2
+DOC_EXAMPLE_LOG_2	func	call	CVTMP = LOG(1)	test/data/functions/LOG.md 示例 2；期望来源：文档示例	int:0
+DOC_EXAMPLE_LOG10_1	func	call	CVTMP = LOG10(100)	test/data/functions/LOG10.md 示例 1；期望来源：文档示例	int:2
+DOC_EXAMPLE_LOG10_2	func	call	CVTMP = LOG10(1000)	test/data/functions/LOG10.md 示例 2；期望来源：文档示例	int:3
+DOC_EXAMPLE_LOG10_3	func	call	CVTMP = LOG10(1000)	test/data/functions/LOG10.md 示例 3；期望来源：文档示例	int:3
 DOC_EXAMPLE_MAP_CLEAR_1	func	candidate		test/data/functions/MAP_CLEAR.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 74d7bd0f92f2）	
 DOC_EXAMPLE_MAP_CREATE_1	func	candidate		test/data/functions/MAP_CREATE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 60e6344cfb92）	
 DOC_EXAMPLE_MAP_EXIST_1	func	candidate		test/data/functions/MAP_EXIST.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 ea702a60a7b8）	
@@ -559,7 +562,7 @@ DOC_EXAMPLE_MATCH_1	func	candidate		test/data/functions/MATCH.md 示例 1：豁�
 DOC_EXAMPLE_MATCH_2	func	candidate		test/data/functions/MATCH.md 示例 2：豁免（依赖游戏状态变量；摘要 f433d3764b03）	
 DOC_EXAMPLE_MAX_1	func	candidate		test/data/functions/MAX.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 7454624c571f）	
 DOC_EXAMPLE_MAX_2	func	candidate		test/data/functions/MAX.md 示例 2：豁免（多语句需前文或含未声明变量；摘要 fd91b88911f4）	
-DOC_EXAMPLE_MAX_3	func	call	CVTMP = MAX(-2, 0, 5)	test/data/functions/MAX.md 示例 3	int:5
+DOC_EXAMPLE_MAX_3	func	call	CVTMP = MAX(-2, 0, 5)	test/data/functions/MAX.md 示例 3；期望来源：文档示例	int:5
 DOC_EXAMPLE_MAXARRAY_1	func	candidate		test/data/functions/MAXARRAY.md 示例 1：豁免（依赖游戏状态变量；摘要 c6abd771e873）	
 DOC_EXAMPLE_MAXARRAY_2	func	candidate		test/data/functions/MAXARRAY.md 示例 2：豁免（多语句需前文或含未声明变量；摘要 0407bf4f68df）	
 DOC_EXAMPLE_MAXARRAY_3	func	candidate		test/data/functions/MAXARRAY.md 示例 3：豁免（依赖游戏状态变量；摘要 0c5a51fe3c6a）	
@@ -568,7 +571,7 @@ DOC_EXAMPLE_MAXCARRAY_1	func	candidate		test/data/functions/MAXCARRAY.md 示例 
 DOC_EXAMPLE_MAXCARRAY_2	func	candidate		test/data/functions/MAXCARRAY.md 示例 2：豁免（依赖游戏状态变量；摘要 75203977b346）	
 DOC_EXAMPLE_MESSKIP_1	func	candidate		test/data/functions/MESSKIP.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 39d1b2283e13）	
 DOC_EXAMPLE_MIN_1	func	candidate		test/data/functions/MIN.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 da74ae208936）	
-DOC_EXAMPLE_MIN_2	func	call	CVTMP = MIN(-2, 0, 5)	test/data/functions/MIN.md 示例 2	int:-2
+DOC_EXAMPLE_MIN_2	func	call	CVTMP = MIN(-2, 0, 5)	test/data/functions/MIN.md 示例 2；期望来源：文档示例	int:-2
 DOC_EXAMPLE_MINARRAY_1	func	candidate		test/data/functions/MINARRAY.md 示例 1：豁免（依赖游戏状态变量；摘要 202c215d625a）	
 DOC_EXAMPLE_MINCARRAY_1	func	candidate		test/data/functions/MINCARRAY.md 示例 1：豁免（依赖游戏状态变量；摘要 5d5c729dfeb1）	
 DOC_EXAMPLE_MONEYSTR_1	func	candidate		test/data/functions/MONEYSTR.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 bb8b5578ec76）	
@@ -580,15 +583,17 @@ DOC_EXAMPLE_MOUSEY_1	func	candidate		test/data/functions/MOUSEY.md 示例 1：�
 DOC_EXAMPLE_MOVETEXTBOX_1	func	candidate		test/data/functions/MOVETEXTBOX.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 b5036f29502b）	
 DOC_EXAMPLE_MOVETEXTBOX_2	func	candidate		test/data/functions/MOVETEXTBOX.md 示例 2：豁免（含流程或输出语句，需上下文；摘要 1e320852b819）	
 DOC_EXAMPLE_NOSAMES_1	func	candidate		test/data/functions/NOSAMES.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 b66919879298）	
-DOC_EXAMPLE_POWER_1	func	call	A = POWER(2, 10) ; A = 1024\nA = POWER(3, 4)  ; A = 81	test/data/functions/POWER.md 示例 1	
+DOC_EXAMPLE_POWER_1	func	call	CVTMP = POWER(2, 10)	test/data/functions/POWER.md 示例 1；期望来源：文档示例	int:1024
+DOC_EXAMPLE_POWER_2	func	call	CVTMP = POWER(3, 4)	test/data/functions/POWER.md 示例 2；期望来源：文档示例	int:81
 DOC_EXAMPLE_PRINTCLENGTH_1	func	candidate		test/data/functions/PRINTCLENGTH.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 30fb62ebb6f2）	
 DOC_EXAMPLE_PRINTCPERLINE_1	func	candidate		test/data/functions/PRINTCPERLINE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 d0d08aae901b）	
 DOC_EXAMPLE_RAND_1	func	candidate		test/data/functions/RAND.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 d91af6566f4c）	
 DOC_EXAMPLE_RAND_2	func	candidate		test/data/functions/RAND.md 示例 2：豁免（多语句需前文或含未声明变量；摘要 229b523e9097）	
 DOC_EXAMPLE_REGEXPMATCH_1	func	candidate		test/data/functions/REGEXPMATCH.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 0b4e91501427）	
 DOC_EXAMPLE_REGEXPMATCH_2	func	candidate		test/data/functions/REGEXPMATCH.md 示例 2：豁免（含流程或输出语句，需上下文；摘要 061afd4434ec）	
-DOC_EXAMPLE_REPLACE_1	func	call	STR '= REPLACE("Hello, World", "o", "0") ; "Hell0, W0rld"\nSTR '= REPLACE("abc", @"a.c", "X")  ; "X"（正则匹配）	test/data/functions/REPLACE.md 示例 1	
+DOC_EXAMPLE_REPLACE_1	func	call	CVTMP_S '= REPLACE("Hello, World", "o", "0")	test/data/functions/REPLACE.md 示例 1；期望来源：文档示例	str:Hell0, W0rld
 DOC_EXAMPLE_REPLACE_2	func	candidate		test/data/functions/REPLACE.md 示例 2：豁免（依赖游戏状态变量；摘要 322e6d140a3e）	
+DOC_EXAMPLE_REPLACE_3	func	call	CVTMP_S '= REPLACE("abc", "a.c", "X")	test/data/functions/REPLACE.md 示例 3；期望来源：文档示例	str:X
 DOC_EXAMPLE_RESUMETEXTBOX_1	func	candidate		test/data/functions/RESUMETEXTBOX.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 e0989807cdde）	
 DOC_EXAMPLE_SAVENOS_1	func	candidate		test/data/functions/SAVENOS.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 1878d9f85fc3）	
 DOC_EXAMPLE_SAVETEXT_1	func	candidate		test/data/functions/SAVETEXT.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 420f7607e1e7）	
@@ -596,8 +601,8 @@ DOC_EXAMPLE_SAVETEXT_2	func	candidate		test/data/functions/SAVETEXT.md 示例 2�
 DOC_EXAMPLE_SETANIMETIMER_1	func	candidate		test/data/functions/SETANIMETIMER.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 1946b8f763ed）	
 DOC_EXAMPLE_SETVAR_1	func	candidate		test/data/functions/SETVAR.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 2d2108198a27）	
 DOC_EXAMPLE_SETVAR_2	func	candidate		test/data/functions/SETVAR.md 示例 2：豁免（含流程或输出语句，需上下文；摘要 6df1d739c0f5）	
-DOC_EXAMPLE_SIGN_1	func	call	A = SIGN(-5) ; A = -1\nA = SIGN(0) ; A = 0\nCVTMP = SIGN(123)	test/data/functions/SIGN.md 示例 1	int:1
-DOC_EXAMPLE_SIGN_2	func	call	CVTMP = SIGN(123)	test/data/functions/SIGN.md 示例 2	int:1
+DOC_EXAMPLE_SIGN_1	func	call	A = SIGN(-5) ; A = -1\nA = SIGN(0) ; A = 0\nCVTMP = SIGN(123)	test/data/functions/SIGN.md 示例 1；期望来源：文档示例	int:1
+DOC_EXAMPLE_SIGN_2	func	call	CVTMP = SIGN(123)	test/data/functions/SIGN.md 示例 2；期望来源：文档示例	int:1
 DOC_EXAMPLE_SPRITEANIMEADDFRAME_1	func	candidate		test/data/functions/SPRITEANIMEADDFRAME.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 363ae5ddc33b）	
 DOC_EXAMPLE_SPRITEANIMECREATE_1	func	candidate		test/data/functions/SPRITEANIMECREATE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 dcc88bf6b59d）	
 DOC_EXAMPLE_SPRITECREATE_1	func	candidate		test/data/functions/SPRITECREATE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 e29b728c3d22）	
@@ -612,21 +617,38 @@ DOC_EXAMPLE_SPRITEPOSY_1	func	candidate		test/data/functions/SPRITEPOSY.md 示�
 DOC_EXAMPLE_SPRITESETPOS_1	func	candidate		test/data/functions/SPRITESETPOS.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 86b1e23fd927）	
 DOC_EXAMPLE_SPRITEWIDTH_1	func	candidate		test/data/functions/SPRITEWIDTH.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 a6ecf020eb4c）	
 DOC_EXAMPLE_SQRT_1	func	candidate		test/data/functions/SQRT.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 e4d7c259842d）	
-DOC_EXAMPLE_STRCOUNT_1	func	call	;统计 "a" 出现次数（正则匹配，区分大小写）\nN = STRCOUNT("banana", "a")        ;N = 3\n;正则示例：统计连续数字串的个数\nM = STRCOUNT("ab12cd345ef", "[0-9]+")   ;M = 2	test/data/functions/STRCOUNT.md 示例 1	
-DOC_EXAMPLE_STRFIND_1	func	call	A = STRFIND("あいう", "い")        ; A = 2（"あ"占 2 字节）\nB = STRFIND("abcabc", "abc", 1)   ; B = 3（从字节位置 1 起找）\nC = STRFIND("abc", "xyz")         ; C = -1	test/data/functions/STRFIND.md 示例 1	
-DOC_EXAMPLE_STRFINDU_1	func	call	A = STRFINDU("あいう", "い")       ; A = 1（Unicode 计数）\nB = STRFINDU("abcabc", "abc", 1)  ; B = 3\nC = STRFINDU("あいう", "え")       ; C = -1	test/data/functions/STRFINDU.md 示例 1	
+DOC_EXAMPLE_STRCOUNT_1	func	call	CVTMP = STRCOUNT("banana", "a")	test/data/functions/STRCOUNT.md 示例 1；期望来源：文档示例	int:3
+DOC_EXAMPLE_STRCOUNT_2	func	call	CVTMP = STRCOUNT("ab12cd345ef", "[0-9]+")	test/data/functions/STRCOUNT.md 示例 2；期望来源：文档示例	int:2
+DOC_EXAMPLE_STRFIND_1	func	call	CVTMP = STRFIND("あいう", "い")	test/data/functions/STRFIND.md 示例 1；期望来源：文档示例	int:2
+DOC_EXAMPLE_STRFIND_2	func	call	CVTMP = STRFIND("abcabc", "abc", 1)	test/data/functions/STRFIND.md 示例 2；期望来源：文档示例	int:3
+DOC_EXAMPLE_STRFIND_3	func	call	CVTMP = STRFIND("abc", "xyz")	test/data/functions/STRFIND.md 示例 3；期望来源：文档示例	int:-1
+DOC_EXAMPLE_STRFINDU_1	func	call	CVTMP = STRFINDU("あいう", "い")	test/data/functions/STRFINDU.md 示例 1；期望来源：文档示例	int:1
+DOC_EXAMPLE_STRFINDU_2	func	call	CVTMP = STRFINDU("abcabc", "abc", 1)	test/data/functions/STRFINDU.md 示例 2；期望来源：文档示例	int:3
+DOC_EXAMPLE_STRFINDU_3	func	call	CVTMP = STRFINDU("あいう", "え")	test/data/functions/STRFINDU.md 示例 3；期望来源：文档示例	int:-1
 DOC_EXAMPLE_STRFORM_1	func	candidate		test/data/functions/STRFORM.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 951f8de1e9c6）	
 DOC_EXAMPLE_STRJOIN_1	func	candidate		test/data/functions/STRJOIN.md 示例 1：豁免（依赖游戏状态变量；摘要 5e1a2aca7f5e）	
 DOC_EXAMPLE_STRLENS_1	func	candidate		test/data/functions/STRLENS.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 d7500706442a）	
-DOC_EXAMPLE_STRLENSU_1	func	call	A = STRLENSU("abc")       ; A = 3\nB = STRLENSU("あいう")     ; B = 3（全角也算 1 个字符）	test/data/functions/STRLENSU.md 示例 1	
+DOC_EXAMPLE_STRLENSU_1	func	call	CVTMP = STRLENSU("abc")	test/data/functions/STRLENSU.md 示例 1；期望来源：文档示例	int:3
+DOC_EXAMPLE_STRLENSU_2	func	call	CVTMP = STRLENSU("あいう")	test/data/functions/STRLENSU.md 示例 2；期望来源：文档示例	int:3
 DOC_EXAMPLE_SUBSTRING_1	func	candidate		test/data/functions/SUBSTRING.md 示例 1：豁免（依赖游戏状态变量；摘要 6d3ae234f286）	
-DOC_EXAMPLE_SUBSTRINGU_1	func	call	STR '= SUBSTRINGU("あいうえお", 2, 2)   ; STR = "いう"\nSTR '= SUBSTRINGU("あいう", 1)          ; STR = "いう"（取到末尾）\nSTR '= SUBSTRINGU("あいう", 5)          ; STR = ""（起点越界）	test/data/functions/SUBSTRINGU.md 示例 1	
+DOC_EXAMPLE_SUBSTRINGU_1	func	call	CVTMP_S '= SUBSTRINGU("あいうえお", 2, 2)	test/data/functions/SUBSTRINGU.md 示例 1；期望来源：文档示例	str:うえ
+DOC_EXAMPLE_SUBSTRINGU_2	func	call	CVTMP_S '= SUBSTRINGU("あいう", 1)	test/data/functions/SUBSTRINGU.md 示例 2；期望来源：文档示例	str:いう
+DOC_EXAMPLE_SUBSTRINGU_3	func	call	CVTMP_S '= SUBSTRINGU("あいう", 5)	test/data/functions/SUBSTRINGU.md 示例 3；期望来源：文档示例	str:
 DOC_EXAMPLE_SUMARRAY_1	func	candidate		test/data/functions/SUMARRAY.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 8084afc9756e）	
 DOC_EXAMPLE_SUMCARRAY_1	func	candidate		test/data/functions/SUMCARRAY.md 示例 1：豁免（依赖游戏状态变量；摘要 7928daa848b2）	
-DOC_EXAMPLE_TOFULL_1	func	call	STR '= TOFULL("ABC123")     ; STR = "ＡＢＣ１２３"\nSTR '= TOFULL("ｱｲｳ")         ; STR = "アイウ"\nSTR '= TOFULL("漢字!")      ; "漢字"无变化，"!" → "！"	test/data/functions/TOFULL.md 示例 1	
-DOC_EXAMPLE_TOHALF_1	func	call	STR '= TOHALF("ＡＢＣ１２３")   ; STR = "ABC123"\nSTR '= TOHALF("アイウ")          ; STR = "ｱｲｳ"\nSTR '= TOHALF("漢字！")          ; "漢字"无对应半角，保持原样；"！" → "!"	test/data/functions/TOHALF.md 示例 1	
-DOC_EXAMPLE_TOINT_1	func	call	A = TOINT("123")        ; A = 123\nB = TOINT("-45")        ; B = -45（源码支持符号）\nC = TOINT("0x10")       ; C = 16（源码支持十六进制前缀）\nD = TOINT("１２３")     ; D = 0（含全角字符）\nE = TOINT("12ab")       ; E = 0（尾部有非数字）\nF = TOINT("1.5")        ; F = 1（小数部分全为数字时舍去）	test/data/functions/TOINT.md 示例 1	
-DOC_EXAMPLE_TOINT_2	func	call	CVTMP = TOINT("-45")	test/data/functions/TOINT.md 示例 2	int:-45
+DOC_EXAMPLE_TOFULL_1	func	call	CVTMP_S '= TOFULL("ABC123")	test/data/functions/TOFULL.md 示例 1；期望来源：文档示例	str:ＡＢＣ１２３
+DOC_EXAMPLE_TOFULL_2	func	call	CVTMP_S '= TOFULL("ｱｲｳ")	test/data/functions/TOFULL.md 示例 2；期望来源：文档示例	str:アイウ
+DOC_EXAMPLE_TOFULL_3	func	call	CVTMP_S '= TOFULL("漢字!")	test/data/functions/TOFULL.md 示例 3；期望来源：文档示例	str:漢字！
+DOC_EXAMPLE_TOHALF_1	func	call	CVTMP_S '= TOHALF("ＡＢＣ１２３")	test/data/functions/TOHALF.md 示例 1；期望来源：文档示例	str:ABC123
+DOC_EXAMPLE_TOHALF_2	func	call	CVTMP_S '= TOHALF("アイウ")	test/data/functions/TOHALF.md 示例 2；期望来源：文档示例	str:ｱｲｳ
+DOC_EXAMPLE_TOHALF_3	func	call	CVTMP_S '= TOHALF("漢字！")	test/data/functions/TOHALF.md 示例 3；期望来源：文档示例	str:漢字!
+DOC_EXAMPLE_TOINT_1	func	call	CVTMP = TOINT("123")	test/data/functions/TOINT.md 示例 1；期望来源：文档示例	int:123
+DOC_EXAMPLE_TOINT_2	func	call	CVTMP = TOINT("-45")	test/data/functions/TOINT.md 示例 2；期望来源：文档示例	int:-45
+DOC_EXAMPLE_TOINT_3	func	call	CVTMP = TOINT("-45")	test/data/functions/TOINT.md 示例 3；期望来源：文档示例	int:-45
+DOC_EXAMPLE_TOINT_4	func	call	CVTMP = TOINT("0x10")	test/data/functions/TOINT.md 示例 4；期望来源：文档示例	int:16
+DOC_EXAMPLE_TOINT_5	func	call	CVTMP = TOINT("１２３")	test/data/functions/TOINT.md 示例 5；期望来源：文档示例	int:0
+DOC_EXAMPLE_TOINT_6	func	call	CVTMP = TOINT("12ab")	test/data/functions/TOINT.md 示例 6；期望来源：文档示例	int:0
+DOC_EXAMPLE_TOINT_7	func	call	CVTMP = TOINT("1.5")	test/data/functions/TOINT.md 示例 7；期望来源：文档示例	int:1
 DOC_EXAMPLE_TOLOWER_1	func	candidate		test/data/functions/TOLOWER.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 edd910c548b7）	
 DOC_EXAMPLE_TOSTR_1	func	candidate		test/data/functions/TOSTR.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 894ce0b9a838）	
 DOC_EXAMPLE_TOUPPER_1	func	candidate		test/data/functions/TOUPPER.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 c7a6cd3015ed）	
@@ -670,57 +692,57 @@ DOC_EXAMPLE_XML_SET_BYNAME_1	func	candidate		test/data/functions/XML_SET_BYNAME.
 DOC_EXAMPLE_XML_SET_BYNAME_2	func	candidate		test/data/functions/XML_SET_BYNAME.md 示例 2：豁免（含流程或输出语句，需上下文；摘要 9d1bef731427）	
 DOC_EXAMPLE_XML_TOSTR_1	func	candidate		test/data/functions/XML_TOSTR.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 31cb34aa2c0b）	
 DOC_EXAMPLE_XML_TOSTR_2	func	candidate		test/data/functions/XML_TOSTR.md 示例 2：豁免（多语句需前文或含未声明变量；摘要 02913a1bb67d）	
-DOC_EXAMPLE_文档冒烟示例_1	func	call	CVTMP = ABS(-5)	test/data/functions/文档冒烟示例.md 示例 1	int:5
-DOC_EXAMPLE_文档冒烟示例_2	func	call	CVTMP = ABS(7)	test/data/functions/文档冒烟示例.md 示例 2	int:7
-DOC_EXAMPLE_文档冒烟示例_3	func	call	CVTMP = ALLSAMES(1, 1, 1)	test/data/functions/文档冒烟示例.md 示例 3	int:1
-DOC_EXAMPLE_文档冒烟示例_4	func	call	CVTMP = CBRT(27)	test/data/functions/文档冒烟示例.md 示例 4	int:3
-DOC_EXAMPLE_文档冒烟示例_5	func	call	CVTMP_S '= CONVERT(100, 16)	test/data/functions/文档冒烟示例.md 示例 5	str:64
-DOC_EXAMPLE_文档冒烟示例_6	func	call	CVTMP_S '= CONVERT(100, 2)	test/data/functions/文档冒烟示例.md 示例 6	str:1100100
-DOC_EXAMPLE_文档冒烟示例_7	func	call	CVTMP_S '= ESCAPE("a.b(c)")	test/data/functions/文档冒烟示例.md 示例 7	str:a\.b\(c\)
-DOC_EXAMPLE_文档冒烟示例_8	func	call	CVTMP = EXPONENT(5)	test/data/functions/文档冒烟示例.md 示例 8	int:148
-DOC_EXAMPLE_文档冒烟示例_9	func	call	CVTMP = GETBIT(10, 1)	test/data/functions/文档冒烟示例.md 示例 9	int:1
-DOC_EXAMPLE_文档冒烟示例_10	func	call	CVTMP = GETBIT(10, 2)	test/data/functions/文档冒烟示例.md 示例 10	int:0
-DOC_EXAMPLE_文档冒烟示例_11	func	call	CVTMP = GROUPMATCH(2, 1, 2, 3)	test/data/functions/文档冒烟示例.md 示例 11	int:1
-DOC_EXAMPLE_文档冒烟示例_12	func	call	CVTMP = INRANGE(5, 1, 10)	test/data/functions/文档冒烟示例.md 示例 12	int:1
-DOC_EXAMPLE_文档冒烟示例_13	func	call	CVTMP = INRANGE(0, 1, 10)	test/data/functions/文档冒烟示例.md 示例 13	int:0
-DOC_EXAMPLE_文档冒烟示例_14	func	call	CVTMP = ISNUMERIC("123")	test/data/functions/文档冒烟示例.md 示例 14	int:1
-DOC_EXAMPLE_文档冒烟示例_15	func	call	CVTMP = ISNUMERIC("abc")	test/data/functions/文档冒烟示例.md 示例 15	int:0
-DOC_EXAMPLE_文档冒烟示例_16	func	call	CVTMP = LIMIT(15, 0, 10)	test/data/functions/文档冒烟示例.md 示例 16	int:10
-DOC_EXAMPLE_文档冒烟示例_17	func	call	CVTMP = LIMIT(-1, 0, 10)	test/data/functions/文档冒烟示例.md 示例 17	int:0
-DOC_EXAMPLE_文档冒烟示例_18	func	call	CVTMP = LOG(10)	test/data/functions/文档冒烟示例.md 示例 18	int:2
-DOC_EXAMPLE_文档冒烟示例_19	func	call	CVTMP = LOG10(100)	test/data/functions/文档冒烟示例.md 示例 19	int:2
-DOC_EXAMPLE_文档冒烟示例_20	func	call	CVTMP = MAX(3, 1, 4, 1, 5)	test/data/functions/文档冒烟示例.md 示例 20	int:5
-DOC_EXAMPLE_文档冒烟示例_21	func	call	CVTMP = MIN(3, 1, 4, 1, 5)	test/data/functions/文档冒烟示例.md 示例 21	int:1
-DOC_EXAMPLE_文档冒烟示例_22	func	call	CVTMP = POWER(2, 3)	test/data/functions/文档冒烟示例.md 示例 22	int:8
-DOC_EXAMPLE_文档冒烟示例_23	func	call	CVTMP = SIGN(-5)	test/data/functions/文档冒烟示例.md 示例 23	int:-1
-DOC_EXAMPLE_文档冒烟示例_24	func	call	CVTMP = SIGN(0)	test/data/functions/文档冒烟示例.md 示例 24	int:0
-DOC_EXAMPLE_文档冒烟示例_25	func	call	CVTMP = SIGN(5)	test/data/functions/文档冒烟示例.md 示例 25	int:1
-DOC_EXAMPLE_文档冒烟示例_26	func	call	CVTMP = SQRT(9)	test/data/functions/文档冒烟示例.md 示例 26	int:3
-DOC_EXAMPLE_文档冒烟示例_27	func	call	CVTMP = STRCOUNT("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 27	int:2
-DOC_EXAMPLE_文档冒烟示例_28	func	call	CVTMP = STRFIND("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 28	int:1
-DOC_EXAMPLE_文档冒烟示例_29	func	call	CVTMP = STRFINDU("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 29	int:1
-DOC_EXAMPLE_文档冒烟示例_30	func	call	CVTMP = STRLENS("abc")	test/data/functions/文档冒烟示例.md 示例 30	int:3
-DOC_EXAMPLE_文档冒烟示例_31	func	call	CVTMP = STRLENS("あいう")	test/data/functions/文档冒烟示例.md 示例 31	int:6
-DOC_EXAMPLE_文档冒烟示例_32	func	call	CVTMP = STRLENSU("あいう")	test/data/functions/文档冒烟示例.md 示例 32	int:3
-DOC_EXAMPLE_文档冒烟示例_33	func	call	CVTMP_S '= SUBSTRING("abcdef", 1, 3)	test/data/functions/文档冒烟示例.md 示例 33	str:bcd
-DOC_EXAMPLE_文档冒烟示例_34	func	call	CVTMP_S '= SUBSTRINGU("abcdef", 1, 3)	test/data/functions/文档冒烟示例.md 示例 34	str:bcd
-DOC_EXAMPLE_文档冒烟示例_35	func	call	CVTMP_S '= TOFULL("abc")	test/data/functions/文档冒烟示例.md 示例 35	str:ａｂｃ
-DOC_EXAMPLE_文档冒烟示例_36	func	call	CVTMP_S '= TOHALF("ａｂｃ")	test/data/functions/文档冒烟示例.md 示例 36	str:abc
-DOC_EXAMPLE_文档冒烟示例_37	func	call	CVTMP = TOINT("123")	test/data/functions/文档冒烟示例.md 示例 37	int:123
-DOC_EXAMPLE_文档冒烟示例_38	func	call	CVTMP = TOINT("-45")	test/data/functions/文档冒烟示例.md 示例 38	int:-45
-DOC_EXAMPLE_文档冒烟示例_39	func	call	CVTMP_S '= TOLOWER("ABC")	test/data/functions/文档冒烟示例.md 示例 39	str:abc
-DOC_EXAMPLE_文档冒烟示例_40	func	call	CVTMP_S '= TOSTR(123)	test/data/functions/文档冒烟示例.md 示例 40	str:123
-DOC_EXAMPLE_文档冒烟示例_41	func	call	CVTMP_S '= TOSTR(255, "X")	test/data/functions/文档冒烟示例.md 示例 41	str:FF
-DOC_EXAMPLE_文档冒烟示例_42	func	call	CVTMP_S '= TOUPPER("abc")	test/data/functions/文档冒烟示例.md 示例 42	str:ABC
-DOC_EXAMPLE_文档冒烟示例_43	func	call	CVTMP_S '= UNICODE(65)	test/data/functions/文档冒烟示例.md 示例 43	str:A
-DOC_EXAMPLE_文档冒烟示例_44	func	call	CVTMP = UNICODEBYTE("A")	test/data/functions/文档冒烟示例.md 示例 44	int:65
-DOC_EXAMPLE_文档冒烟示例_45	func	call	CVTMP_S '= HTML_ESCAPE("<a&b>")	test/data/functions/文档冒烟示例.md 示例 45	str:&lt;a&amp;b&gt;
-DOC_EXAMPLE_文档冒烟示例_46	func	call	CVTMP_S '= HTML_TOPLAINTEXT("<b>纯文本</b>")	test/data/functions/文档冒烟示例.md 示例 46	str:纯文本
-DOC_EXAMPLE_文档冒烟示例_47	func	call	CVTMP_S '= CHARATU("abcあいう", 3)	test/data/functions/文档冒烟示例.md 示例 47	str:あ
-DOC_EXAMPLE_文档冒烟示例_48	func	call	CVTMP_S '= BARSTR(50, 100, 10)	test/data/functions/文档冒烟示例.md 示例 48	str:[*****.....]
-DOC_EXAMPLE_文档冒烟示例_49	func	call	CVTMP = NOSAMES(1, 2, 3)	test/data/functions/文档冒烟示例.md 示例 49	int:1
-DOC_EXAMPLE_文档冒烟示例_50	func	call	CVTMP = REGEXPMATCH("abc", "b")	test/data/functions/文档冒烟示例.md 示例 50	int:1
-DOC_EXAMPLE_文档冒烟示例_51	func	call	CVTMP_S '= REPLACE("abcabc", "a", "x")	test/data/functions/文档冒烟示例.md 示例 51	str:xbcxbc
+DOC_EXAMPLE_文档冒烟示例_1	func	call	CVTMP = ABS(-5)	test/data/functions/文档冒烟示例.md 示例 1；期望来源：文档示例	int:5
+DOC_EXAMPLE_文档冒烟示例_2	func	call	CVTMP = ABS(7)	test/data/functions/文档冒烟示例.md 示例 2；期望来源：文档示例	int:7
+DOC_EXAMPLE_文档冒烟示例_3	func	call	CVTMP = ALLSAMES(1, 1, 1)	test/data/functions/文档冒烟示例.md 示例 3；期望来源：文档示例	int:1
+DOC_EXAMPLE_文档冒烟示例_4	func	call	CVTMP = CBRT(27)	test/data/functions/文档冒烟示例.md 示例 4；期望来源：文档示例	int:3
+DOC_EXAMPLE_文档冒烟示例_5	func	call	CVTMP_S '= CONVERT(100, 16)	test/data/functions/文档冒烟示例.md 示例 5；期望来源：文档示例	str:64
+DOC_EXAMPLE_文档冒烟示例_6	func	call	CVTMP_S '= CONVERT(100, 2)	test/data/functions/文档冒烟示例.md 示例 6；期望来源：文档示例	str:1100100
+DOC_EXAMPLE_文档冒烟示例_7	func	call	CVTMP_S '= ESCAPE("a.b(c)")	test/data/functions/文档冒烟示例.md 示例 7；期望来源：文档示例	str:a\.b\(c\)
+DOC_EXAMPLE_文档冒烟示例_8	func	call	CVTMP = EXPONENT(5)	test/data/functions/文档冒烟示例.md 示例 8；期望来源：文档示例	int:148
+DOC_EXAMPLE_文档冒烟示例_9	func	call	CVTMP = GETBIT(10, 1)	test/data/functions/文档冒烟示例.md 示例 9；期望来源：文档示例	int:1
+DOC_EXAMPLE_文档冒烟示例_10	func	call	CVTMP = GETBIT(10, 2)	test/data/functions/文档冒烟示例.md 示例 10；期望来源：文档示例	int:0
+DOC_EXAMPLE_文档冒烟示例_11	func	call	CVTMP = GROUPMATCH(2, 1, 2, 3)	test/data/functions/文档冒烟示例.md 示例 11；期望来源：文档示例	int:1
+DOC_EXAMPLE_文档冒烟示例_12	func	call	CVTMP = INRANGE(5, 1, 10)	test/data/functions/文档冒烟示例.md 示例 12；期望来源：文档示例	int:1
+DOC_EXAMPLE_文档冒烟示例_13	func	call	CVTMP = INRANGE(0, 1, 10)	test/data/functions/文档冒烟示例.md 示例 13；期望来源：文档示例	int:0
+DOC_EXAMPLE_文档冒烟示例_14	func	call	CVTMP = ISNUMERIC("123")	test/data/functions/文档冒烟示例.md 示例 14；期望来源：文档示例	int:1
+DOC_EXAMPLE_文档冒烟示例_15	func	call	CVTMP = ISNUMERIC("abc")	test/data/functions/文档冒烟示例.md 示例 15；期望来源：文档示例	int:0
+DOC_EXAMPLE_文档冒烟示例_16	func	call	CVTMP = LIMIT(15, 0, 10)	test/data/functions/文档冒烟示例.md 示例 16；期望来源：文档示例	int:10
+DOC_EXAMPLE_文档冒烟示例_17	func	call	CVTMP = LIMIT(-1, 0, 10)	test/data/functions/文档冒烟示例.md 示例 17；期望来源：文档示例	int:0
+DOC_EXAMPLE_文档冒烟示例_18	func	call	CVTMP = LOG(10)	test/data/functions/文档冒烟示例.md 示例 18；期望来源：文档示例	int:2
+DOC_EXAMPLE_文档冒烟示例_19	func	call	CVTMP = LOG10(100)	test/data/functions/文档冒烟示例.md 示例 19；期望来源：文档示例	int:2
+DOC_EXAMPLE_文档冒烟示例_20	func	call	CVTMP = MAX(3, 1, 4, 1, 5)	test/data/functions/文档冒烟示例.md 示例 20；期望来源：文档示例	int:5
+DOC_EXAMPLE_文档冒烟示例_21	func	call	CVTMP = MIN(3, 1, 4, 1, 5)	test/data/functions/文档冒烟示例.md 示例 21；期望来源：文档示例	int:1
+DOC_EXAMPLE_文档冒烟示例_22	func	call	CVTMP = POWER(2, 3)	test/data/functions/文档冒烟示例.md 示例 22；期望来源：文档示例	int:8
+DOC_EXAMPLE_文档冒烟示例_23	func	call	CVTMP = SIGN(-5)	test/data/functions/文档冒烟示例.md 示例 23；期望来源：文档示例	int:-1
+DOC_EXAMPLE_文档冒烟示例_24	func	call	CVTMP = SIGN(0)	test/data/functions/文档冒烟示例.md 示例 24；期望来源：文档示例	int:0
+DOC_EXAMPLE_文档冒烟示例_25	func	call	CVTMP = SIGN(5)	test/data/functions/文档冒烟示例.md 示例 25；期望来源：文档示例	int:1
+DOC_EXAMPLE_文档冒烟示例_26	func	call	CVTMP = SQRT(9)	test/data/functions/文档冒烟示例.md 示例 26；期望来源：文档示例	int:3
+DOC_EXAMPLE_文档冒烟示例_27	func	call	CVTMP = STRCOUNT("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 27；期望来源：文档示例	int:2
+DOC_EXAMPLE_文档冒烟示例_28	func	call	CVTMP = STRFIND("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 28；期望来源：文档示例	int:1
+DOC_EXAMPLE_文档冒烟示例_29	func	call	CVTMP = STRFINDU("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 29；期望来源：文档示例	int:1
+DOC_EXAMPLE_文档冒烟示例_30	func	call	CVTMP = STRLENS("abc")	test/data/functions/文档冒烟示例.md 示例 30；期望来源：文档示例	int:3
+DOC_EXAMPLE_文档冒烟示例_31	func	call	CVTMP = STRLENS("あいう")	test/data/functions/文档冒烟示例.md 示例 31；期望来源：文档示例	int:6
+DOC_EXAMPLE_文档冒烟示例_32	func	call	CVTMP = STRLENSU("あいう")	test/data/functions/文档冒烟示例.md 示例 32；期望来源：文档示例	int:3
+DOC_EXAMPLE_文档冒烟示例_33	func	call	CVTMP_S '= SUBSTRING("abcdef", 1, 3)	test/data/functions/文档冒烟示例.md 示例 33；期望来源：文档示例	str:bcd
+DOC_EXAMPLE_文档冒烟示例_34	func	call	CVTMP_S '= SUBSTRINGU("abcdef", 1, 3)	test/data/functions/文档冒烟示例.md 示例 34；期望来源：文档示例	str:bcd
+DOC_EXAMPLE_文档冒烟示例_35	func	call	CVTMP_S '= TOFULL("abc")	test/data/functions/文档冒烟示例.md 示例 35；期望来源：文档示例	str:ａｂｃ
+DOC_EXAMPLE_文档冒烟示例_36	func	call	CVTMP_S '= TOHALF("ａｂｃ")	test/data/functions/文档冒烟示例.md 示例 36；期望来源：文档示例	str:abc
+DOC_EXAMPLE_文档冒烟示例_37	func	call	CVTMP = TOINT("123")	test/data/functions/文档冒烟示例.md 示例 37；期望来源：文档示例	int:123
+DOC_EXAMPLE_文档冒烟示例_38	func	call	CVTMP = TOINT("-45")	test/data/functions/文档冒烟示例.md 示例 38；期望来源：文档示例	int:-45
+DOC_EXAMPLE_文档冒烟示例_39	func	call	CVTMP_S '= TOLOWER("ABC")	test/data/functions/文档冒烟示例.md 示例 39；期望来源：文档示例	str:abc
+DOC_EXAMPLE_文档冒烟示例_40	func	call	CVTMP_S '= TOSTR(123)	test/data/functions/文档冒烟示例.md 示例 40；期望来源：文档示例	str:123
+DOC_EXAMPLE_文档冒烟示例_41	func	call	CVTMP_S '= TOSTR(255, "X")	test/data/functions/文档冒烟示例.md 示例 41；期望来源：文档示例	str:FF
+DOC_EXAMPLE_文档冒烟示例_42	func	call	CVTMP_S '= TOUPPER("abc")	test/data/functions/文档冒烟示例.md 示例 42；期望来源：文档示例	str:ABC
+DOC_EXAMPLE_文档冒烟示例_43	func	call	CVTMP_S '= UNICODE(65)	test/data/functions/文档冒烟示例.md 示例 43；期望来源：文档示例	str:A
+DOC_EXAMPLE_文档冒烟示例_44	func	call	CVTMP = UNICODEBYTE("A")	test/data/functions/文档冒烟示例.md 示例 44；期望来源：文档示例	int:65
+DOC_EXAMPLE_文档冒烟示例_45	func	call	CVTMP_S '= HTML_ESCAPE("<a&b>")	test/data/functions/文档冒烟示例.md 示例 45；期望来源：文档示例	str:&lt;a&amp;b&gt;
+DOC_EXAMPLE_文档冒烟示例_46	func	call	CVTMP_S '= HTML_TOPLAINTEXT("<b>纯文本</b>")	test/data/functions/文档冒烟示例.md 示例 46；期望来源：文档示例	str:纯文本
+DOC_EXAMPLE_文档冒烟示例_47	func	call	CVTMP_S '= CHARATU("abcあいう", 3)	test/data/functions/文档冒烟示例.md 示例 47；期望来源：文档示例	str:あ
+DOC_EXAMPLE_文档冒烟示例_48	func	call	CVTMP_S '= BARSTR(50, 100, 10)	test/data/functions/文档冒烟示例.md 示例 48；期望来源：文档示例	str:[*****.....]
+DOC_EXAMPLE_文档冒烟示例_49	func	call	CVTMP = NOSAMES(1, 2, 3)	test/data/functions/文档冒烟示例.md 示例 49；期望来源：文档示例	int:1
+DOC_EXAMPLE_文档冒烟示例_50	func	call	CVTMP = REGEXPMATCH("abc", "b")	test/data/functions/文档冒烟示例.md 示例 50；期望来源：文档示例	int:1
+DOC_EXAMPLE_文档冒烟示例_51	func	call	CVTMP_S '= REPLACE("abcabc", "a", "x")	test/data/functions/文档冒烟示例.md 示例 51；期望来源：文档示例	str:xbcxbc
 DOC_EXAMPLE_ERB结构与函数_1	language	candidate		test/data/language/ERB结构与函数.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 1f7adf0537e4）	
 DOC_EXAMPLE_HTML显示_1	language	candidate		test/data/language/HTML显示.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 9350076dc086）	
 DOC_EXAMPLE_内置流程_1	language	candidate		test/data/language/内置流程.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 9bedfdc3513c）	
@@ -733,11 +755,11 @@ DOC_EXAMPLE_表达式_1	language	candidate		test/data/language/表达式.md 示�
 DOC_EXAMPLE_表达式_2	language	candidate		test/data/language/表达式.md 示例 2：豁免（含流程或输出语句，需上下文；摘要 5cfe8c293bc4）	
 DOC_EXAMPLE_表达式_3	language	candidate		test/data/language/表达式.md 示例 3：豁免（多语句需前文或含未声明变量；摘要 dc6acd5c269f）	
 DOC_EXAMPLE_表达式_4	language	candidate		test/data/language/表达式.md 示例 4：豁免（含流程或输出语句，需上下文；摘要 3e0e3861d070）	
-DOC_EXAMPLE_表达式_5	language	call	CVTMP = ABS(-5)	test/data/language/表达式.md 示例 5	int:5
-DOC_EXAMPLE_表达式_6	language	call	CVTMP = MAX(1 + 2 * 3, 6)	test/data/language/表达式.md 示例 6	int:7
+DOC_EXAMPLE_表达式_5	language	call	CVTMP = ABS(-5)	test/data/language/表达式.md 示例 5；期望来源：文档示例	int:5
+DOC_EXAMPLE_表达式_6	language	call	CVTMP = MAX(1 + 2 * 3, 6)	test/data/language/表达式.md 示例 6；期望来源：文档示例	int:7
 DOC_EXAMPLE_表达式解析边界_1	language	candidate		test/data/language/表达式解析边界.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 333fa58b5586）	
-DOC_EXAMPLE_表达式解析边界_2	language	call	CVTMP = ABS(-16)	test/data/language/表达式解析边界.md 示例 2	int:16
-DOC_EXAMPLE_表达式解析边界_3	language	call	CVTMP = LIMIT(-7, 0, 10)	test/data/language/表达式解析边界.md 示例 3	int:0
+DOC_EXAMPLE_表达式解析边界_2	language	call	CVTMP = ABS(-16)	test/data/language/表达式解析边界.md 示例 2；期望来源：文档示例	int:16
+DOC_EXAMPLE_表达式解析边界_3	language	call	CVTMP = LIMIT(-7, 0, 10)	test/data/language/表达式解析边界.md 示例 3；期望来源：文档示例	int:0
 DOC_EXAMPLE_语句与复合语句_1	language	candidate		test/data/language/语句与复合语句.md 示例 1：豁免（依赖游戏状态变量；摘要 10fd795d975e）	
 DOC_EXAMPLE_语句与复合语句_2	language	candidate		test/data/language/语句与复合语句.md 示例 2：豁免（含流程或输出语句，需上下文；摘要 6f5eb0e3aebe）	
 DOC_EXAMPLE_语句与复合语句_3	language	candidate		test/data/language/语句与复合语句.md 示例 3：豁免（含流程或输出语句，需上下文；摘要 695ff74116dc）	
@@ -752,6 +774,6 @@ DOC_EXAMPLE_调试与错误_2	language	candidate		test/data/language/调试与�
 DOC_EXAMPLE_运算符_1	language	candidate		test/data/language/运算符.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 00bfc72af7ab）	
 DOC_EXAMPLE_运算符_2	language	candidate		test/data/language/运算符.md 示例 2：豁免（含流程或输出语句，需上下文；摘要 9cf9327b09ea）	
 DOC_EXAMPLE_运算符_3	language	candidate		test/data/language/运算符.md 示例 3：豁免（依赖游戏状态变量；摘要 1f9e2e6a7363）	
-DOC_EXAMPLE_运算符_4	language	call	CVTMP = MAX(1 + 2 * 3, 6)	test/data/language/运算符.md 示例 4	int:7
-DOC_EXAMPLE_运算符_5	language	call	CVTMP = MAX(7 / 2, 0)	test/data/language/运算符.md 示例 5	int:3
+DOC_EXAMPLE_运算符_4	language	call	CVTMP = MAX(1 + 2 * 3, 6)	test/data/language/运算符.md 示例 4；期望来源：文档示例	int:7
+DOC_EXAMPLE_运算符_5	language	call	CVTMP = MAX(7 / 2, 0)	test/data/language/运算符.md 示例 5；期望来源：文档示例	int:3
 DOC_EXAMPLE_预处理与定义_1	language	candidate		test/data/language/预处理与定义.md 示例 1：豁免（依赖游戏状态变量；摘要 3c6cf266f16e）	

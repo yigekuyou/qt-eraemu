@@ -631,93 +631,6 @@ E2_FORM_NESTED_CALL	language	call	SMOKE_S:1:1 '= "CC1"\nCVTMP_S '= @"%SMOKE_S:1:
 E3_FORM_CURLY_FUNCTION	language	call	CVTMP_S '= @"值：{SMOKE_DEFAULTS(1)}"	表达式.md#FORM 语法：{数值表达式} 内嵌式中函数		str:值：8
 E4_FORM_VARIABLE	language	call	SMOKE_S:1:1 '= "CC1"\nCVTMP_S '= @"%SMOKE_S:1:1%_目"	表达式.md#FORM 语法：变量字符串插值		str:CC1_目
 E5_FORM_CURLY_LITERAL	language	call	CVTMP_S '= @"括弧：{1 + 2}"	表达式.md#FORM 语法：{数值表达式} 与括号解析		str:括弧：3
-DOC_EXAMPLE_CLEARBIT_1	cmd	call	Y = 255\nCLEARBIT Y, 0, 1   ; 把 Y 的第 0、1 位清零 → Y = 252\nRESULT = Y\n;等价于 Y &= ~(1 << 0)；Y &= ~(1 << 1)	test/data/commands/CLEARBIT.md 示例 1		int:252	
-DOC_EXAMPLE_INVERTBIT_1	cmd	call	X = 0\nINVERTBIT X, 3      ;X = 0b1000  （第 3 位 0→1）\nINVERTBIT X, 3      ;X = 0       （第 3 位 1→0）\nINVERTBIT X, 0, 2   ;第 0、2 位同时反转 → 0b101\nRESULT = X	test/data/commands/INVERTBIT.md 示例 1		int:5	
-DOC_EXAMPLE_STRLEN_1	cmd	call	STRLEN "abc"	test/data/commands/STRLEN.md 示例 1		int:3	
-DOC_EXAMPLE_STRLEN_2	cmd	call	STRLEN "あいう"	test/data/commands/STRLEN.md 示例 2		int:6	
-DOC_EXAMPLE_STRLENU_1	cmd	call	STRLENU "あいう"	test/data/commands/STRLENU.md 示例 1		int:3	
-DOC_EXAMPLE_STRLENU_2	cmd	call	STRLENU "abc"	test/data/commands/STRLENU.md 示例 2		int:3	
-DOC_EXAMPLE_ABS_1	func	call	CVTMP = ABS(-5)	test/data/functions/ABS.md 示例 1		int:5	
-DOC_EXAMPLE_ABS_2	func	call	CVTMP = ABS(7)	test/data/functions/ABS.md 示例 2		int:7	
-DOC_EXAMPLE_ALLSAMES_2	func	call	CVTMP = ALLSAMES(1, 1, 1)	test/data/functions/ALLSAMES.md 示例 2		int:1	
-DOC_EXAMPLE_GETBIT_2	func	call	CVTMP = GETBIT(10, 2)	test/data/functions/GETBIT.md 示例 2		int:0	
-DOC_EXAMPLE_HTML_TOPLAINTEXT_1	func	call	S '= HTML_TOPLAINTEXT(HTML_ESCAPE("<b>粗体</b>"))  ; S = "<b>粗体</b>"（转义被还原）\nS '= HTML_TOPLAINTEXT("<p>abc</p>")                ; S = "abc"（标签被删除）	test/data/functions/HTML_TOPLAINTEXT.md 示例 1			
-DOC_EXAMPLE_INRANGE_2	func	call	CVTMP = INRANGE(5, 1, 9)	test/data/functions/INRANGE.md 示例 2		int:1	
-DOC_EXAMPLE_LOG_1	func	call	A = LOG(10)    ; A = 2\nA = LOG(1)     ; A = 0\nA = LOG(0)     ; 抛出 CodeEE 错误	test/data/functions/LOG.md 示例 1			
-DOC_EXAMPLE_LOG10_1	func	call	A = LOG10(100)   ; A = 2\nA = LOG10(1000)  ; A = 3\nA = LOG10(-1)    ; 抛出 CodeEE 错误	test/data/functions/LOG10.md 示例 1			
-DOC_EXAMPLE_LOG10_2	func	call	CVTMP = LOG10(1000)	test/data/functions/LOG10.md 示例 2		int:3	
-DOC_EXAMPLE_MAX_3	func	call	CVTMP = MAX(-2, 0, 5)	test/data/functions/MAX.md 示例 3		int:5	
-DOC_EXAMPLE_MIN_2	func	call	CVTMP = MIN(-2, 0, 5)	test/data/functions/MIN.md 示例 2		int:-2	
-DOC_EXAMPLE_POWER_1	func	call	A = POWER(2, 10) ; A = 1024\nA = POWER(3, 4)  ; A = 81	test/data/functions/POWER.md 示例 1			
-DOC_EXAMPLE_REPLACE_1	func	call	STR '= REPLACE("Hello, World", "o", "0") ; "Hell0, W0rld"\nSTR '= REPLACE("abc", @"a.c", "X")  ; "X"（正则匹配）	test/data/functions/REPLACE.md 示例 1			
-DOC_EXAMPLE_SIGN_1	func	call	A = SIGN(-5) ; A = -1\nA = SIGN(0) ; A = 0\nCVTMP = SIGN(123)	test/data/functions/SIGN.md 示例 1		int:1	
-DOC_EXAMPLE_SIGN_2	func	call	CVTMP = SIGN(123)	test/data/functions/SIGN.md 示例 2		int:1	
-DOC_EXAMPLE_STRCOUNT_1	func	call	;统计 "a" 出现次数（正则匹配，区分大小写）\nN = STRCOUNT("banana", "a")        ;N = 3\n;正则示例：统计连续数字串的个数\nM = STRCOUNT("ab12cd345ef", "[0-9]+")   ;M = 2	test/data/functions/STRCOUNT.md 示例 1			
-DOC_EXAMPLE_STRFIND_1	func	call	A = STRFIND("あいう", "い")        ; A = 2（"あ"占 2 字节）\nB = STRFIND("abcabc", "abc", 1)   ; B = 3（从字节位置 1 起找）\nC = STRFIND("abc", "xyz")         ; C = -1	test/data/functions/STRFIND.md 示例 1			
-DOC_EXAMPLE_STRFINDU_1	func	call	A = STRFINDU("あいう", "い")       ; A = 1（Unicode 计数）\nB = STRFINDU("abcabc", "abc", 1)  ; B = 3\nC = STRFINDU("あいう", "え")       ; C = -1	test/data/functions/STRFINDU.md 示例 1			
-DOC_EXAMPLE_STRLENSU_1	func	call	A = STRLENSU("abc")       ; A = 3\nB = STRLENSU("あいう")     ; B = 3（全角也算 1 个字符）	test/data/functions/STRLENSU.md 示例 1			
-DOC_EXAMPLE_SUBSTRINGU_1	func	call	STR '= SUBSTRINGU("あいうえお", 2, 2)   ; STR = "いう"\nSTR '= SUBSTRINGU("あいう", 1)          ; STR = "いう"（取到末尾）\nSTR '= SUBSTRINGU("あいう", 5)          ; STR = ""（起点越界）	test/data/functions/SUBSTRINGU.md 示例 1			
-DOC_EXAMPLE_TOFULL_1	func	call	STR '= TOFULL("ABC123")     ; STR = "ＡＢＣ１２３"\nSTR '= TOFULL("ｱｲｳ")         ; STR = "アイウ"\nSTR '= TOFULL("漢字!")      ; "漢字"无变化，"!" → "！"	test/data/functions/TOFULL.md 示例 1			
-DOC_EXAMPLE_TOHALF_1	func	call	STR '= TOHALF("ＡＢＣ１２３")   ; STR = "ABC123"\nSTR '= TOHALF("アイウ")          ; STR = "ｱｲｳ"\nSTR '= TOHALF("漢字！")          ; "漢字"无对应半角，保持原样；"！" → "!"	test/data/functions/TOHALF.md 示例 1			
-DOC_EXAMPLE_TOINT_1	func	call	A = TOINT("123")        ; A = 123\nB = TOINT("-45")        ; B = -45（源码支持符号）\nC = TOINT("0x10")       ; C = 16（源码支持十六进制前缀）\nD = TOINT("１２３")     ; D = 0（含全角字符）\nE = TOINT("12ab")       ; E = 0（尾部有非数字）\nF = TOINT("1.5")        ; F = 1（小数部分全为数字时舍去）	test/data/functions/TOINT.md 示例 1			
-DOC_EXAMPLE_TOINT_2	func	call	CVTMP = TOINT("-45")	test/data/functions/TOINT.md 示例 2		int:-45	
-DOC_EXAMPLE_文档冒烟示例_1	func	call	CVTMP = ABS(-5)	test/data/functions/文档冒烟示例.md 示例 1		int:5	
-DOC_EXAMPLE_文档冒烟示例_2	func	call	CVTMP = ABS(7)	test/data/functions/文档冒烟示例.md 示例 2		int:7	
-DOC_EXAMPLE_文档冒烟示例_3	func	call	CVTMP = ALLSAMES(1, 1, 1)	test/data/functions/文档冒烟示例.md 示例 3		int:1	
-DOC_EXAMPLE_文档冒烟示例_4	func	call	CVTMP = CBRT(27)	test/data/functions/文档冒烟示例.md 示例 4		int:3	
-DOC_EXAMPLE_文档冒烟示例_5	func	call	CVTMP_S '= CONVERT(100, 16)	test/data/functions/文档冒烟示例.md 示例 5		str:64	
-DOC_EXAMPLE_文档冒烟示例_6	func	call	CVTMP_S '= CONVERT(100, 2)	test/data/functions/文档冒烟示例.md 示例 6		str:1100100	
-DOC_EXAMPLE_文档冒烟示例_7	func	call	CVTMP_S '= ESCAPE("a.b(c)")	test/data/functions/文档冒烟示例.md 示例 7		str:a\.b\(c\)	
-DOC_EXAMPLE_文档冒烟示例_8	func	call	CVTMP = EXPONENT(5)	test/data/functions/文档冒烟示例.md 示例 8		int:148	
-DOC_EXAMPLE_文档冒烟示例_9	func	call	CVTMP = GETBIT(10, 1)	test/data/functions/文档冒烟示例.md 示例 9		int:1	
-DOC_EXAMPLE_文档冒烟示例_10	func	call	CVTMP = GETBIT(10, 2)	test/data/functions/文档冒烟示例.md 示例 10		int:0	
-DOC_EXAMPLE_文档冒烟示例_11	func	call	CVTMP = GROUPMATCH(2, 1, 2, 3)	test/data/functions/文档冒烟示例.md 示例 11		int:1	
-DOC_EXAMPLE_文档冒烟示例_12	func	call	CVTMP = INRANGE(5, 1, 10)	test/data/functions/文档冒烟示例.md 示例 12		int:1	
-DOC_EXAMPLE_文档冒烟示例_13	func	call	CVTMP = INRANGE(0, 1, 10)	test/data/functions/文档冒烟示例.md 示例 13		int:0	
-DOC_EXAMPLE_文档冒烟示例_14	func	call	CVTMP = ISNUMERIC("123")	test/data/functions/文档冒烟示例.md 示例 14		int:1	
-DOC_EXAMPLE_文档冒烟示例_15	func	call	CVTMP = ISNUMERIC("abc")	test/data/functions/文档冒烟示例.md 示例 15		int:0	
-DOC_EXAMPLE_文档冒烟示例_16	func	call	CVTMP = LIMIT(15, 0, 10)	test/data/functions/文档冒烟示例.md 示例 16		int:10	
-DOC_EXAMPLE_文档冒烟示例_17	func	call	CVTMP = LIMIT(-1, 0, 10)	test/data/functions/文档冒烟示例.md 示例 17		int:0	
-DOC_EXAMPLE_文档冒烟示例_18	func	call	CVTMP = LOG(10)	test/data/functions/文档冒烟示例.md 示例 18		int:2	
-DOC_EXAMPLE_文档冒烟示例_19	func	call	CVTMP = LOG10(100)	test/data/functions/文档冒烟示例.md 示例 19		int:2	
-DOC_EXAMPLE_文档冒烟示例_20	func	call	CVTMP = MAX(3, 1, 4, 1, 5)	test/data/functions/文档冒烟示例.md 示例 20		int:5	
-DOC_EXAMPLE_文档冒烟示例_21	func	call	CVTMP = MIN(3, 1, 4, 1, 5)	test/data/functions/文档冒烟示例.md 示例 21		int:1	
-DOC_EXAMPLE_文档冒烟示例_22	func	call	CVTMP = POWER(2, 3)	test/data/functions/文档冒烟示例.md 示例 22		int:8	
-DOC_EXAMPLE_文档冒烟示例_23	func	call	CVTMP = SIGN(-5)	test/data/functions/文档冒烟示例.md 示例 23		int:-1	
-DOC_EXAMPLE_文档冒烟示例_24	func	call	CVTMP = SIGN(0)	test/data/functions/文档冒烟示例.md 示例 24		int:0	
-DOC_EXAMPLE_文档冒烟示例_25	func	call	CVTMP = SIGN(5)	test/data/functions/文档冒烟示例.md 示例 25		int:1	
-DOC_EXAMPLE_文档冒烟示例_26	func	call	CVTMP = SQRT(9)	test/data/functions/文档冒烟示例.md 示例 26		int:3	
-DOC_EXAMPLE_文档冒烟示例_27	func	call	CVTMP = STRCOUNT("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 27		int:2	
-DOC_EXAMPLE_文档冒烟示例_28	func	call	CVTMP = STRFIND("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 28		int:1	
-DOC_EXAMPLE_文档冒烟示例_29	func	call	CVTMP = STRFINDU("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 29		int:1	
-DOC_EXAMPLE_文档冒烟示例_30	func	call	CVTMP = STRLENS("abc")	test/data/functions/文档冒烟示例.md 示例 30		int:3	
-DOC_EXAMPLE_文档冒烟示例_31	func	call	CVTMP = STRLENS("あいう")	test/data/functions/文档冒烟示例.md 示例 31		int:6	
-DOC_EXAMPLE_文档冒烟示例_32	func	call	CVTMP = STRLENSU("あいう")	test/data/functions/文档冒烟示例.md 示例 32		int:3	
-DOC_EXAMPLE_文档冒烟示例_33	func	call	CVTMP_S '= SUBSTRING("abcdef", 1, 3)	test/data/functions/文档冒烟示例.md 示例 33		str:bcd	
-DOC_EXAMPLE_文档冒烟示例_34	func	call	CVTMP_S '= SUBSTRINGU("abcdef", 1, 3)	test/data/functions/文档冒烟示例.md 示例 34		str:bcd	
-DOC_EXAMPLE_文档冒烟示例_35	func	call	CVTMP_S '= TOFULL("abc")	test/data/functions/文档冒烟示例.md 示例 35		str:ａｂｃ	
-DOC_EXAMPLE_文档冒烟示例_36	func	call	CVTMP_S '= TOHALF("ａｂｃ")	test/data/functions/文档冒烟示例.md 示例 36		str:abc	
-DOC_EXAMPLE_文档冒烟示例_37	func	call	CVTMP = TOINT("123")	test/data/functions/文档冒烟示例.md 示例 37		int:123	
-DOC_EXAMPLE_文档冒烟示例_38	func	call	CVTMP = TOINT("-45")	test/data/functions/文档冒烟示例.md 示例 38		int:-45	
-DOC_EXAMPLE_文档冒烟示例_39	func	call	CVTMP_S '= TOLOWER("ABC")	test/data/functions/文档冒烟示例.md 示例 39		str:abc	
-DOC_EXAMPLE_文档冒烟示例_40	func	call	CVTMP_S '= TOSTR(123)	test/data/functions/文档冒烟示例.md 示例 40		str:123	
-DOC_EXAMPLE_文档冒烟示例_41	func	call	CVTMP_S '= TOSTR(255, "X")	test/data/functions/文档冒烟示例.md 示例 41		str:FF	
-DOC_EXAMPLE_文档冒烟示例_42	func	call	CVTMP_S '= TOUPPER("abc")	test/data/functions/文档冒烟示例.md 示例 42		str:ABC	
-DOC_EXAMPLE_文档冒烟示例_43	func	call	CVTMP_S '= UNICODE(65)	test/data/functions/文档冒烟示例.md 示例 43		str:A	
-DOC_EXAMPLE_文档冒烟示例_44	func	call	CVTMP = UNICODEBYTE("A")	test/data/functions/文档冒烟示例.md 示例 44		int:65	
-DOC_EXAMPLE_文档冒烟示例_45	func	call	CVTMP_S '= HTML_ESCAPE("<a&b>")	test/data/functions/文档冒烟示例.md 示例 45		str:&lt;a&amp;b&gt;	
-DOC_EXAMPLE_文档冒烟示例_46	func	call	CVTMP_S '= HTML_TOPLAINTEXT("<b>纯文本</b>")	test/data/functions/文档冒烟示例.md 示例 46		str:纯文本	
-DOC_EXAMPLE_文档冒烟示例_47	func	call	CVTMP_S '= CHARATU("abcあいう", 3)	test/data/functions/文档冒烟示例.md 示例 47		str:あ	
-DOC_EXAMPLE_文档冒烟示例_48	func	call	CVTMP_S '= BARSTR(50, 100, 10)	test/data/functions/文档冒烟示例.md 示例 48		str:[*****.....]	
-DOC_EXAMPLE_文档冒烟示例_49	func	call	CVTMP = NOSAMES(1, 2, 3)	test/data/functions/文档冒烟示例.md 示例 49		int:1	
-DOC_EXAMPLE_文档冒烟示例_50	func	call	CVTMP = REGEXPMATCH("abc", "b")	test/data/functions/文档冒烟示例.md 示例 50		int:1	
-DOC_EXAMPLE_文档冒烟示例_51	func	call	CVTMP_S '= REPLACE("abcabc", "a", "x")	test/data/functions/文档冒烟示例.md 示例 51		str:xbcxbc	
-DOC_EXAMPLE_表达式_5	language	call	CVTMP = ABS(-5)	test/data/language/表达式.md 示例 5		int:5
-DOC_EXAMPLE_表达式_6	language	call	CVTMP = MAX(1 + 2 * 3, 6)	test/data/language/表达式.md 示例 6		int:7
-DOC_EXAMPLE_表达式解析边界_2	language	call	CVTMP = ABS(-16)	test/data/language/表达式解析边界.md 示例 2		int:16
-DOC_EXAMPLE_表达式解析边界_3	language	call	CVTMP = LIMIT(-7, 0, 10)	test/data/language/表达式解析边界.md 示例 3		int:0
-DOC_EXAMPLE_运算符_4	language	call	CVTMP = MAX(1 + 2 * 3, 6)	test/data/language/运算符.md 示例 4		int:7
-DOC_EXAMPLE_运算符_5	language	call	CVTMP = MAX(7 / 2, 0)	test/data/language/运算符.md 示例 5		int:3
 TOFULL_B1_ASCII	func	call	CVTMP_S '= TOFULL("漢字!")	期望来源：文档示例 functions/TOFULL.md		str:漢字！	
 TOHALF_B1_ASCII	func	call	CVTMP_S '= TOHALF("漢字！")	期望来源：文档示例 functions/TOHALF.md		str:漢字!	
 TOFULL_B1_EMPTY	func	call	CVTMP_S '= TOFULL("")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4568		str:	
@@ -728,6 +641,117 @@ ENCODETOUNI_B1_POSITION	func	call	CVTMP = ENCODETOUNI("AあB", 1)	期望来源�
 ENCODETOUNI_KANA	cmd	call	ENCODETOUNI あA\nRESULT = RESULT:1	期望来源：文档示例 commands/ENCODETOUNI.md		int:12354	
 ENCODETOUNI_ASCII	cmd	call	ENCODETOUNI あA\nRESULT = RESULT:2	期望来源：文档示例 commands/ENCODETOUNI.md		int:65	
 GETTIME_FUNC	func	call	CVTMP = STRLENSU(TOSTR(GETTIME())) == 17	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2893；当前四位年份的时间数值为17位，不固定运行时刻		int:1	
+LOG_NONPOSITIVE_X	error	call	RESULT = LOG(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；非法输入必须报错，消息按emuera-zhs.xml:914		err:0或0以下的值	xfail: C++对非正参数静默返回0，C#要求抛出参数不大于0的CodeEE
+LOG10_NONPOSITIVE_X	error	call	RESULT = LOG10(-1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；非法输入必须报错，消息按emuera-zhs.xml:914		err:0或0以下的值	xfail: C++对非正参数静默返回0，C#要求抛出参数不大于0的CodeEE
+DOC_EXAMPLE_CLEARBIT_1	cmd	call	Y = 255\nCLEARBIT Y, 0, 1   ; 把 Y 的第 0、1 位清零 → Y = 252\nRESULT = Y\n;等价于 Y &= ~(1 << 0)；Y &= ~(1 << 1)	test/data/commands/CLEARBIT.md 示例 1；期望来源：文档示例		int:252	
+DOC_EXAMPLE_INVERTBIT_1	cmd	call	X = 0\nINVERTBIT X, 3      ;X = 0b1000  （第 3 位 0→1）\nINVERTBIT X, 3      ;X = 0       （第 3 位 1→0）\nINVERTBIT X, 0, 2   ;第 0、2 位同时反转 → 0b101\nRESULT = X	test/data/commands/INVERTBIT.md 示例 1；期望来源：文档示例		int:5	
+DOC_EXAMPLE_STRLEN_1	cmd	call	STRLEN "abc"	test/data/commands/STRLEN.md 示例 1；期望来源：文档示例		int:3	
+DOC_EXAMPLE_STRLEN_2	cmd	call	STRLEN "あいう"	test/data/commands/STRLEN.md 示例 2；期望来源：文档示例		int:6	
+DOC_EXAMPLE_STRLENU_1	cmd	call	STRLENU "あいう"	test/data/commands/STRLENU.md 示例 1；期望来源：文档示例		int:3	
+DOC_EXAMPLE_STRLENU_2	cmd	call	STRLENU "abc"	test/data/commands/STRLENU.md 示例 2；期望来源：文档示例		int:3	
+DOC_EXAMPLE_ABS_1	func	call	CVTMP = ABS(-5)	test/data/functions/ABS.md 示例 1；期望来源：文档示例		int:5	
+DOC_EXAMPLE_ABS_2	func	call	CVTMP = ABS(7)	test/data/functions/ABS.md 示例 2；期望来源：文档示例		int:7	
+DOC_EXAMPLE_ALLSAMES_2	func	call	CVTMP = ALLSAMES(1, 1, 1)	test/data/functions/ALLSAMES.md 示例 2；期望来源：文档示例		int:1	
+DOC_EXAMPLE_GETBIT_2	func	call	CVTMP = GETBIT(10, 2)	test/data/functions/GETBIT.md 示例 2；期望来源：文档示例		int:0	
+DOC_EXAMPLE_HTML_TOPLAINTEXT_1	func	call	CVTMP_S '= HTML_TOPLAINTEXT(HTML_ESCAPE("<b>粗体</b>"))	test/data/functions/HTML_TOPLAINTEXT.md 示例 1；期望来源：文档示例		str:<b>粗体</b>	
+DOC_EXAMPLE_HTML_TOPLAINTEXT_2	func	call	CVTMP_S '= HTML_TOPLAINTEXT("<p>abc</p>")	test/data/functions/HTML_TOPLAINTEXT.md 示例 2；期望来源：文档示例		str:abc	
+DOC_EXAMPLE_INRANGE_2	func	call	CVTMP = INRANGE(5, 1, 9)	test/data/functions/INRANGE.md 示例 2；期望来源：文档示例		int:1	
+DOC_EXAMPLE_LOG_1	func	call	CVTMP = LOG(10)	test/data/functions/LOG.md 示例 1；期望来源：文档示例		int:2	
+DOC_EXAMPLE_LOG_2	func	call	CVTMP = LOG(1)	test/data/functions/LOG.md 示例 2；期望来源：文档示例		int:0	
+DOC_EXAMPLE_LOG10_1	func	call	CVTMP = LOG10(100)	test/data/functions/LOG10.md 示例 1；期望来源：文档示例		int:2	
+DOC_EXAMPLE_LOG10_2	func	call	CVTMP = LOG10(1000)	test/data/functions/LOG10.md 示例 2；期望来源：文档示例		int:3	
+DOC_EXAMPLE_LOG10_3	func	call	CVTMP = LOG10(1000)	test/data/functions/LOG10.md 示例 3；期望来源：文档示例		int:3	
+DOC_EXAMPLE_MAX_3	func	call	CVTMP = MAX(-2, 0, 5)	test/data/functions/MAX.md 示例 3；期望来源：文档示例		int:5	
+DOC_EXAMPLE_MIN_2	func	call	CVTMP = MIN(-2, 0, 5)	test/data/functions/MIN.md 示例 2；期望来源：文档示例		int:-2	
+DOC_EXAMPLE_POWER_1	func	call	CVTMP = POWER(2, 10)	test/data/functions/POWER.md 示例 1；期望来源：文档示例		int:1024	
+DOC_EXAMPLE_POWER_2	func	call	CVTMP = POWER(3, 4)	test/data/functions/POWER.md 示例 2；期望来源：文档示例		int:81	
+DOC_EXAMPLE_REPLACE_1	func	call	CVTMP_S '= REPLACE("Hello, World", "o", "0")	test/data/functions/REPLACE.md 示例 1；期望来源：文档示例		str:Hell0, W0rld	
+DOC_EXAMPLE_REPLACE_3	func	call	CVTMP_S '= REPLACE("abc", "a.c", "X")	test/data/functions/REPLACE.md 示例 3；期望来源：文档示例		str:X	
+DOC_EXAMPLE_SIGN_1	func	call	A = SIGN(-5) ; A = -1\nA = SIGN(0) ; A = 0\nCVTMP = SIGN(123)	test/data/functions/SIGN.md 示例 1；期望来源：文档示例		int:1	
+DOC_EXAMPLE_SIGN_2	func	call	CVTMP = SIGN(123)	test/data/functions/SIGN.md 示例 2；期望来源：文档示例		int:1	
+DOC_EXAMPLE_STRCOUNT_1	func	call	CVTMP = STRCOUNT("banana", "a")	test/data/functions/STRCOUNT.md 示例 1；期望来源：文档示例		int:3	
+DOC_EXAMPLE_STRCOUNT_2	func	call	CVTMP = STRCOUNT("ab12cd345ef", "[0-9]+")	test/data/functions/STRCOUNT.md 示例 2；期望来源：文档示例		int:2	
+DOC_EXAMPLE_STRFIND_1	func	call	CVTMP = STRFIND("あいう", "い")	test/data/functions/STRFIND.md 示例 1；期望来源：文档示例		int:2	
+DOC_EXAMPLE_STRFIND_2	func	call	CVTMP = STRFIND("abcabc", "abc", 1)	test/data/functions/STRFIND.md 示例 2；期望来源：文档示例		int:3	
+DOC_EXAMPLE_STRFIND_3	func	call	CVTMP = STRFIND("abc", "xyz")	test/data/functions/STRFIND.md 示例 3；期望来源：文档示例		int:-1	
+DOC_EXAMPLE_STRFINDU_1	func	call	CVTMP = STRFINDU("あいう", "い")	test/data/functions/STRFINDU.md 示例 1；期望来源：文档示例		int:1	
+DOC_EXAMPLE_STRFINDU_2	func	call	CVTMP = STRFINDU("abcabc", "abc", 1)	test/data/functions/STRFINDU.md 示例 2；期望来源：文档示例		int:3	
+DOC_EXAMPLE_STRFINDU_3	func	call	CVTMP = STRFINDU("あいう", "え")	test/data/functions/STRFINDU.md 示例 3；期望来源：文档示例		int:-1	
+DOC_EXAMPLE_STRLENSU_1	func	call	CVTMP = STRLENSU("abc")	test/data/functions/STRLENSU.md 示例 1；期望来源：文档示例		int:3	
+DOC_EXAMPLE_STRLENSU_2	func	call	CVTMP = STRLENSU("あいう")	test/data/functions/STRLENSU.md 示例 2；期望来源：文档示例		int:3	
+DOC_EXAMPLE_SUBSTRINGU_1	func	call	CVTMP_S '= SUBSTRINGU("あいうえお", 2, 2)	test/data/functions/SUBSTRINGU.md 示例 1；期望来源：文档示例		str:うえ	
+DOC_EXAMPLE_SUBSTRINGU_2	func	call	CVTMP_S '= SUBSTRINGU("あいう", 1)	test/data/functions/SUBSTRINGU.md 示例 2；期望来源：文档示例		str:いう	
+DOC_EXAMPLE_SUBSTRINGU_3	func	call	CVTMP_S '= SUBSTRINGU("あいう", 5)	test/data/functions/SUBSTRINGU.md 示例 3；期望来源：文档示例		str:	
+DOC_EXAMPLE_TOFULL_1	func	call	CVTMP_S '= TOFULL("ABC123")	test/data/functions/TOFULL.md 示例 1；期望来源：文档示例		str:ＡＢＣ１２３	
+DOC_EXAMPLE_TOFULL_2	func	call	CVTMP_S '= TOFULL("ｱｲｳ")	test/data/functions/TOFULL.md 示例 2；期望来源：文档示例		str:アイウ	xfail: C++宽窄转换仅处理ASCII，未按C# StrConv转换片假名
+DOC_EXAMPLE_TOFULL_3	func	call	CVTMP_S '= TOFULL("漢字!")	test/data/functions/TOFULL.md 示例 3；期望来源：文档示例		str:漢字！	
+DOC_EXAMPLE_TOHALF_1	func	call	CVTMP_S '= TOHALF("ＡＢＣ１２３")	test/data/functions/TOHALF.md 示例 1；期望来源：文档示例		str:ABC123	
+DOC_EXAMPLE_TOHALF_2	func	call	CVTMP_S '= TOHALF("アイウ")	test/data/functions/TOHALF.md 示例 2；期望来源：文档示例		str:ｱｲｳ	xfail: C++宽窄转换仅处理ASCII，未按C# StrConv转换片假名
+DOC_EXAMPLE_TOHALF_3	func	call	CVTMP_S '= TOHALF("漢字！")	test/data/functions/TOHALF.md 示例 3；期望来源：文档示例		str:漢字!	
+DOC_EXAMPLE_TOINT_1	func	call	CVTMP = TOINT("123")	test/data/functions/TOINT.md 示例 1；期望来源：文档示例		int:123	
+DOC_EXAMPLE_TOINT_2	func	call	CVTMP = TOINT("-45")	test/data/functions/TOINT.md 示例 2；期望来源：文档示例		int:-45	
+DOC_EXAMPLE_TOINT_3	func	call	CVTMP = TOINT("-45")	test/data/functions/TOINT.md 示例 3；期望来源：文档示例		int:-45	
+DOC_EXAMPLE_TOINT_4	func	call	CVTMP = TOINT("0x10")	test/data/functions/TOINT.md 示例 4；期望来源：文档示例		int:16	
+DOC_EXAMPLE_TOINT_5	func	call	CVTMP = TOINT("１２３")	test/data/functions/TOINT.md 示例 5；期望来源：文档示例		int:0	
+DOC_EXAMPLE_TOINT_6	func	call	CVTMP = TOINT("12ab")	test/data/functions/TOINT.md 示例 6；期望来源：文档示例		int:0	
+DOC_EXAMPLE_TOINT_7	func	call	CVTMP = TOINT("1.5")	test/data/functions/TOINT.md 示例 7；期望来源：文档示例		int:1	
+DOC_EXAMPLE_文档冒烟示例_1	func	call	CVTMP = ABS(-5)	test/data/functions/文档冒烟示例.md 示例 1；期望来源：文档示例		int:5	
+DOC_EXAMPLE_文档冒烟示例_2	func	call	CVTMP = ABS(7)	test/data/functions/文档冒烟示例.md 示例 2；期望来源：文档示例		int:7	
+DOC_EXAMPLE_文档冒烟示例_3	func	call	CVTMP = ALLSAMES(1, 1, 1)	test/data/functions/文档冒烟示例.md 示例 3；期望来源：文档示例		int:1	
+DOC_EXAMPLE_文档冒烟示例_4	func	call	CVTMP = CBRT(27)	test/data/functions/文档冒烟示例.md 示例 4；期望来源：文档示例		int:3	
+DOC_EXAMPLE_文档冒烟示例_5	func	call	CVTMP_S '= CONVERT(100, 16)	test/data/functions/文档冒烟示例.md 示例 5；期望来源：文档示例		str:64	
+DOC_EXAMPLE_文档冒烟示例_6	func	call	CVTMP_S '= CONVERT(100, 2)	test/data/functions/文档冒烟示例.md 示例 6；期望来源：文档示例		str:1100100	
+DOC_EXAMPLE_文档冒烟示例_7	func	call	CVTMP_S '= ESCAPE("a.b(c)")	test/data/functions/文档冒烟示例.md 示例 7；期望来源：文档示例		str:a\.b\(c\)	
+DOC_EXAMPLE_文档冒烟示例_8	func	call	CVTMP = EXPONENT(5)	test/data/functions/文档冒烟示例.md 示例 8；期望来源：文档示例		int:148	
+DOC_EXAMPLE_文档冒烟示例_9	func	call	CVTMP = GETBIT(10, 1)	test/data/functions/文档冒烟示例.md 示例 9；期望来源：文档示例		int:1	
+DOC_EXAMPLE_文档冒烟示例_10	func	call	CVTMP = GETBIT(10, 2)	test/data/functions/文档冒烟示例.md 示例 10；期望来源：文档示例		int:0	
+DOC_EXAMPLE_文档冒烟示例_11	func	call	CVTMP = GROUPMATCH(2, 1, 2, 3)	test/data/functions/文档冒烟示例.md 示例 11；期望来源：文档示例		int:1	
+DOC_EXAMPLE_文档冒烟示例_12	func	call	CVTMP = INRANGE(5, 1, 10)	test/data/functions/文档冒烟示例.md 示例 12；期望来源：文档示例		int:1	
+DOC_EXAMPLE_文档冒烟示例_13	func	call	CVTMP = INRANGE(0, 1, 10)	test/data/functions/文档冒烟示例.md 示例 13；期望来源：文档示例		int:0	
+DOC_EXAMPLE_文档冒烟示例_14	func	call	CVTMP = ISNUMERIC("123")	test/data/functions/文档冒烟示例.md 示例 14；期望来源：文档示例		int:1	
+DOC_EXAMPLE_文档冒烟示例_15	func	call	CVTMP = ISNUMERIC("abc")	test/data/functions/文档冒烟示例.md 示例 15；期望来源：文档示例		int:0	
+DOC_EXAMPLE_文档冒烟示例_16	func	call	CVTMP = LIMIT(15, 0, 10)	test/data/functions/文档冒烟示例.md 示例 16；期望来源：文档示例		int:10	
+DOC_EXAMPLE_文档冒烟示例_17	func	call	CVTMP = LIMIT(-1, 0, 10)	test/data/functions/文档冒烟示例.md 示例 17；期望来源：文档示例		int:0	
+DOC_EXAMPLE_文档冒烟示例_18	func	call	CVTMP = LOG(10)	test/data/functions/文档冒烟示例.md 示例 18；期望来源：文档示例		int:2	
+DOC_EXAMPLE_文档冒烟示例_19	func	call	CVTMP = LOG10(100)	test/data/functions/文档冒烟示例.md 示例 19；期望来源：文档示例		int:2	
+DOC_EXAMPLE_文档冒烟示例_20	func	call	CVTMP = MAX(3, 1, 4, 1, 5)	test/data/functions/文档冒烟示例.md 示例 20；期望来源：文档示例		int:5	
+DOC_EXAMPLE_文档冒烟示例_21	func	call	CVTMP = MIN(3, 1, 4, 1, 5)	test/data/functions/文档冒烟示例.md 示例 21；期望来源：文档示例		int:1	
+DOC_EXAMPLE_文档冒烟示例_22	func	call	CVTMP = POWER(2, 3)	test/data/functions/文档冒烟示例.md 示例 22；期望来源：文档示例		int:8	
+DOC_EXAMPLE_文档冒烟示例_23	func	call	CVTMP = SIGN(-5)	test/data/functions/文档冒烟示例.md 示例 23；期望来源：文档示例		int:-1	
+DOC_EXAMPLE_文档冒烟示例_24	func	call	CVTMP = SIGN(0)	test/data/functions/文档冒烟示例.md 示例 24；期望来源：文档示例		int:0	
+DOC_EXAMPLE_文档冒烟示例_25	func	call	CVTMP = SIGN(5)	test/data/functions/文档冒烟示例.md 示例 25；期望来源：文档示例		int:1	
+DOC_EXAMPLE_文档冒烟示例_26	func	call	CVTMP = SQRT(9)	test/data/functions/文档冒烟示例.md 示例 26；期望来源：文档示例		int:3	
+DOC_EXAMPLE_文档冒烟示例_27	func	call	CVTMP = STRCOUNT("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 27；期望来源：文档示例		int:2	
+DOC_EXAMPLE_文档冒烟示例_28	func	call	CVTMP = STRFIND("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 28；期望来源：文档示例		int:1	
+DOC_EXAMPLE_文档冒烟示例_29	func	call	CVTMP = STRFINDU("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 29；期望来源：文档示例		int:1	
+DOC_EXAMPLE_文档冒烟示例_30	func	call	CVTMP = STRLENS("abc")	test/data/functions/文档冒烟示例.md 示例 30；期望来源：文档示例		int:3	
+DOC_EXAMPLE_文档冒烟示例_31	func	call	CVTMP = STRLENS("あいう")	test/data/functions/文档冒烟示例.md 示例 31；期望来源：文档示例		int:6	
+DOC_EXAMPLE_文档冒烟示例_32	func	call	CVTMP = STRLENSU("あいう")	test/data/functions/文档冒烟示例.md 示例 32；期望来源：文档示例		int:3	
+DOC_EXAMPLE_文档冒烟示例_33	func	call	CVTMP_S '= SUBSTRING("abcdef", 1, 3)	test/data/functions/文档冒烟示例.md 示例 33；期望来源：文档示例		str:bcd	
+DOC_EXAMPLE_文档冒烟示例_34	func	call	CVTMP_S '= SUBSTRINGU("abcdef", 1, 3)	test/data/functions/文档冒烟示例.md 示例 34；期望来源：文档示例		str:bcd	
+DOC_EXAMPLE_文档冒烟示例_35	func	call	CVTMP_S '= TOFULL("abc")	test/data/functions/文档冒烟示例.md 示例 35；期望来源：文档示例		str:ａｂｃ	
+DOC_EXAMPLE_文档冒烟示例_36	func	call	CVTMP_S '= TOHALF("ａｂｃ")	test/data/functions/文档冒烟示例.md 示例 36；期望来源：文档示例		str:abc	
+DOC_EXAMPLE_文档冒烟示例_37	func	call	CVTMP = TOINT("123")	test/data/functions/文档冒烟示例.md 示例 37；期望来源：文档示例		int:123	
+DOC_EXAMPLE_文档冒烟示例_38	func	call	CVTMP = TOINT("-45")	test/data/functions/文档冒烟示例.md 示例 38；期望来源：文档示例		int:-45	
+DOC_EXAMPLE_文档冒烟示例_39	func	call	CVTMP_S '= TOLOWER("ABC")	test/data/functions/文档冒烟示例.md 示例 39；期望来源：文档示例		str:abc	
+DOC_EXAMPLE_文档冒烟示例_40	func	call	CVTMP_S '= TOSTR(123)	test/data/functions/文档冒烟示例.md 示例 40；期望来源：文档示例		str:123	
+DOC_EXAMPLE_文档冒烟示例_41	func	call	CVTMP_S '= TOSTR(255, "X")	test/data/functions/文档冒烟示例.md 示例 41；期望来源：文档示例		str:FF	
+DOC_EXAMPLE_文档冒烟示例_42	func	call	CVTMP_S '= TOUPPER("abc")	test/data/functions/文档冒烟示例.md 示例 42；期望来源：文档示例		str:ABC	
+DOC_EXAMPLE_文档冒烟示例_43	func	call	CVTMP_S '= UNICODE(65)	test/data/functions/文档冒烟示例.md 示例 43；期望来源：文档示例		str:A	
+DOC_EXAMPLE_文档冒烟示例_44	func	call	CVTMP = UNICODEBYTE("A")	test/data/functions/文档冒烟示例.md 示例 44；期望来源：文档示例		int:65	
+DOC_EXAMPLE_文档冒烟示例_45	func	call	CVTMP_S '= HTML_ESCAPE("<a&b>")	test/data/functions/文档冒烟示例.md 示例 45；期望来源：文档示例		str:&lt;a&amp;b&gt;	
+DOC_EXAMPLE_文档冒烟示例_46	func	call	CVTMP_S '= HTML_TOPLAINTEXT("<b>纯文本</b>")	test/data/functions/文档冒烟示例.md 示例 46；期望来源：文档示例		str:纯文本	
+DOC_EXAMPLE_文档冒烟示例_47	func	call	CVTMP_S '= CHARATU("abcあいう", 3)	test/data/functions/文档冒烟示例.md 示例 47；期望来源：文档示例		str:あ	
+DOC_EXAMPLE_文档冒烟示例_48	func	call	CVTMP_S '= BARSTR(50, 100, 10)	test/data/functions/文档冒烟示例.md 示例 48；期望来源：文档示例		str:[*****.....]	
+DOC_EXAMPLE_文档冒烟示例_49	func	call	CVTMP = NOSAMES(1, 2, 3)	test/data/functions/文档冒烟示例.md 示例 49；期望来源：文档示例		int:1	
+DOC_EXAMPLE_文档冒烟示例_50	func	call	CVTMP = REGEXPMATCH("abc", "b")	test/data/functions/文档冒烟示例.md 示例 50；期望来源：文档示例		int:1	
+DOC_EXAMPLE_文档冒烟示例_51	func	call	CVTMP_S '= REPLACE("abcabc", "a", "x")	test/data/functions/文档冒烟示例.md 示例 51；期望来源：文档示例		str:xbcxbc	
+DOC_EXAMPLE_表达式_5	language	call	CVTMP = ABS(-5)	test/data/language/表达式.md 示例 5；期望来源：文档示例		int:5	
+DOC_EXAMPLE_表达式_6	language	call	CVTMP = MAX(1 + 2 * 3, 6)	test/data/language/表达式.md 示例 6；期望来源：文档示例		int:7	
+DOC_EXAMPLE_表达式解析边界_2	language	call	CVTMP = ABS(-16)	test/data/language/表达式解析边界.md 示例 2；期望来源：文档示例		int:16	
+DOC_EXAMPLE_表达式解析边界_3	language	call	CVTMP = LIMIT(-7, 0, 10)	test/data/language/表达式解析边界.md 示例 3；期望来源：文档示例		int:0	
+DOC_EXAMPLE_运算符_4	language	call	CVTMP = MAX(1 + 2 * 3, 6)	test/data/language/运算符.md 示例 4；期望来源：文档示例		int:7	
+DOC_EXAMPLE_运算符_5	language	call	CVTMP = MAX(7 / 2, 0)	test/data/language/运算符.md 示例 5；期望来源：文档示例		int:3	
 VAR_MATRIX_INT_SCALAR	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = 4242\nCVTMP = VMTX_I	自动生成：整数标量：赋值后读回		int:4242
 VAR_MATRIX_INT_SCALAR_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：整数标量：赋值后读回（还原后读回原值）		same:VMTX_SNAP_I
 VAR_MATRIX_REF_SCALAR_WRITEBACK	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = 10\nCALL VMTX_REF_SCALAR, VMTX_I\nCVTMP = VMTX_I	自动生成：REF 整数标量形参写回调用者变量		int:15

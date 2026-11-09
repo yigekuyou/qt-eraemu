@@ -81,5 +81,5 @@ DoInstruction(exm, func, state):
 
 <!-- AUTO:BEGIN ex -->
 - 已抽取 1 个可执行示例，其中 1 个带期望断言。
-- test/data/commands/INVERTBIT.md 示例 1：`DOC_EXAMPLE_INVERTBIT_1`，文档期望 `int:5`；实测：`int:5`。
+- test/data/commands/INVERTBIT.md 示例 1；期望来源：文档示例：`DOC_EXAMPLE_INVERTBIT_1`，文档期望 `int:5`。
 <!-- AUTO:END ex -->

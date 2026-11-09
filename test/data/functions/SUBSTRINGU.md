@@ -19,10 +19,18 @@
 - `length`：要取的字符数；负值表示取到末尾，可省略，默认 -1。
 
 ```erb
-STR '= SUBSTRINGU("あいうえお", 2, 2)   ; STR = "いう"
-STR '= SUBSTRINGU("あいう", 1)          ; STR = "いう"（取到末尾）
-STR '= SUBSTRINGU("あいう", 5)          ; STR = ""（起点越界）
+STR '= SUBSTRINGU("あいうえお", 2, 2) ; ==> str:うえ
 ```
+
+```erb
+STR '= SUBSTRINGU("あいう", 1) ; ==> str:いう
+```
+
+```erb
+STR '= SUBSTRINGU("あいう", 5) ; ==> str:
+```
+
+起点 2 的期望按 C# `emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4357` 的 `str.Substring(start, length)` 修正文档原先的偏一注释；索引从 0 开始。
 
 ## 源码实现（emuera.em/Emuera）
 
@@ -57,12 +65,16 @@ STR '= SUBSTRINGU("あいう", 5)          ; STR = ""（起点越界）
 - 边界/异常：GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:116`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4303`。
-- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:116`、`Runtime/Script/Statements/Function/Creator.Method.cs:4303`。
+- 文档源码引用：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4357`、`Runtime/Script/Statements/Function/Creator.cs:116`、`Runtime/Script/Statements/Function/Creator.Method.cs:4303`。
 <!-- AUTO:END ret -->
 
 ## 可执行示例
 
+## 可执行示例
+
 <!-- AUTO:BEGIN ex -->
-- 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/SUBSTRINGU.md 示例 1：`DOC_EXAMPLE_SUBSTRINGU_1`，仅执行，不校验结果。
+- 已抽取 3 个可执行示例，其中 3 个带期望断言。
+- test/data/functions/SUBSTRINGU.md 示例 1；期望来源：文档示例：`DOC_EXAMPLE_SUBSTRINGU_1`，文档期望 `str:うえ`。
+- test/data/functions/SUBSTRINGU.md 示例 2；期望来源：文档示例：`DOC_EXAMPLE_SUBSTRINGU_2`，文档期望 `str:いう`。
+- test/data/functions/SUBSTRINGU.md 示例 3；期望来源：文档示例：`DOC_EXAMPLE_SUBSTRINGU_3`，文档期望 `str:`。
 <!-- AUTO:END ex -->

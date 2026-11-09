@@ -16,8 +16,11 @@
 - `value`：字符串表达式，待转换的 html 字符串。
 - 返回值：去掉 html 标签、扩展字符参考后的纯文本字符串。
 ```erb
-S '= HTML_TOPLAINTEXT(HTML_ESCAPE("<b>粗体</b>"))  ; S = "<b>粗体</b>"（转义被还原）
-S '= HTML_TOPLAINTEXT("<p>abc</p>")                ; S = "abc"（标签被删除）
+S '= HTML_TOPLAINTEXT(HTML_ESCAPE("<b>粗体</b>")) ; ==> str:<b>粗体</b>
+```
+
+```erb
+S '= HTML_TOPLAINTEXT("<p>abc</p>") ; ==> str:abc
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -56,7 +59,10 @@ Html2PlainText(str):
 
 ## 可执行示例
 
+## 可执行示例
+
 <!-- AUTO:BEGIN ex -->
-- 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/HTML_TOPLAINTEXT.md 示例 1：`DOC_EXAMPLE_HTML_TOPLAINTEXT_1`，仅执行，不校验结果。
+- 已抽取 2 个可执行示例，其中 2 个带期望断言。
+- test/data/functions/HTML_TOPLAINTEXT.md 示例 1；期望来源：文档示例：`DOC_EXAMPLE_HTML_TOPLAINTEXT_1`，文档期望 `str:<b>粗体</b>`。
+- test/data/functions/HTML_TOPLAINTEXT.md 示例 2；期望来源：文档示例：`DOC_EXAMPLE_HTML_TOPLAINTEXT_2`，文档期望 `str:abc`。
 <!-- AUTO:END ex -->

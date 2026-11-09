@@ -26,8 +26,7 @@
 - `newvalue`：替换文本（可用正则替换引用 `$1` 等）。
 - 返回值：替换后的字符串。
 ```erb
-	STR '= REPLACE("Hello, World", "o", "0")	; "Hell0, W0rld"
-	STR '= REPLACE("abc", @"a.c", "X")		; "X"（正则匹配）
+STR '= REPLACE("Hello, World", "o", "0") ; ==> str:Hell0, W0rld
 ```
 ### str REPLACE(str source, str match, str refArray, int type)
 - `source`：原始字符串。
@@ -38,6 +37,10 @@
 ```erb
 	STR '= REPLACE("a-b-c", "-", "/", 2)		; "a/b/c"（普通替换）
 	STR '= REPLACE("a,b,c", "b", LOCALS, 1)	; 用 LOCALS 的元素依次替换
+```
+
+```erb
+STR '= REPLACE("abc", "a.c", "X") ; ==> str:X
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -95,7 +98,10 @@ GetStrValue(exm, args):
 
 ## 可执行示例
 
+## 可执行示例
+
 <!-- AUTO:BEGIN ex -->
-- 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/REPLACE.md 示例 1：`DOC_EXAMPLE_REPLACE_1`，仅执行，不校验结果。
+- 已抽取 2 个可执行示例，其中 2 个带期望断言。
+- test/data/functions/REPLACE.md 示例 1；期望来源：文档示例：`DOC_EXAMPLE_REPLACE_1`，文档期望 `str:Hell0, W0rld`。
+- test/data/functions/REPLACE.md 示例 3；期望来源：文档示例：`DOC_EXAMPLE_REPLACE_3`，文档期望 `str:X`。
 <!-- AUTO:END ex -->

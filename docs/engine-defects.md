@@ -181,3 +181,11 @@ C++ `variable_storage.cpp:1518` 的 `pickupChara` 逐项追加索引，未去重
 也未更新三种角色引用。组35独立夹具实际报告值断言失败
 （`/tmp/emuera-work11/group35.log`），与源码差异一致。
 保留 `int:1` 契约并登记 xfail；独立进程回收状态，不改变引擎或其他用例期望。
+
+## 文档对数示例的非法输入契约
+
+`LOG_NONPOSITIVE_X` 与 `LOG10_NONPOSITIVE_X` 分别隔离执行 `LOG(0)` 和 `LOG10(-1)`；C# `Creator.Method.cs:3170` 必须抛出 CodeEE，中文消息来源为 `emuera-zhs.xml:914`。C++ `expression_evaluator.cpp:2003-2004` 对非正参数直接返回 0，故保留错误契约并登记 xfail。正常输入已拆成独立文档断言，不能用返回 0 代替异常期望。
+
+## 文档片假名宽窄转换契约
+
+`DOC_EXAMPLE_TOFULL_2` 保留 `TOFULL("ｱｲｳ") = "アイウ"`，`DOC_EXAMPLE_TOHALF_2` 保留反向转换。期望来自原有文档示例，C# `Creator.Method.cs:4576-4578` 调用 StrConv Narrow/Wide；C++ `expression_evaluator.cpp:1589-1613` 只转换ASCII范围，本批组35确认片假名原样返回。两项均登记xfail，不改契约值。

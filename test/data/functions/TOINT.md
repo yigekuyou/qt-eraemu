@@ -15,16 +15,31 @@
 
 ### `int TOINT(str value)`
 ```erb
-A = TOINT("123")        ; A = 123
-B = TOINT("-45")        ; B = -45（源码支持符号）
-C = TOINT("0x10")       ; C = 16（源码支持十六进制前缀）
-D = TOINT("１２３")     ; D = 0（含全角字符）
-E = TOINT("12ab")       ; E = 0（尾部有非数字）
-F = TOINT("1.5")        ; F = 1（小数部分全为数字时舍去）
+A = TOINT("123") ; ==> int:123
 ```
 
 ```erb
 R = TOINT("-45") ; 源码支持符号 ; ==> int:-45
+```
+
+```erb
+B = TOINT("-45") ; ==> int:-45
+```
+
+```erb
+C = TOINT("0x10") ; ==> int:16
+```
+
+```erb
+D = TOINT("１２３") ; ==> int:0
+```
+
+```erb
+E = TOINT("12ab") ; ==> int:0
+```
+
+```erb
+F = TOINT("1.5") ; ==> int:1
 ``` 
 
 ## 源码实现（emuera.em/Emuera）
@@ -79,8 +94,15 @@ R = TOINT("-45") ; 源码支持符号 ; ==> int:-45
 
 ## 可执行示例
 
+## 可执行示例
+
 <!-- AUTO:BEGIN ex -->
-- 已抽取 2 个可执行示例，其中 1 个带期望断言。
-- test/data/functions/TOINT.md 示例 2：`DOC_EXAMPLE_TOINT_2`，文档期望 `int:-45`；实测：`int:-45`。
-- test/data/functions/TOINT.md 示例 1：`DOC_EXAMPLE_TOINT_1`，仅执行，不校验结果。
+- 已抽取 7 个可执行示例，其中 7 个带期望断言。
+- test/data/functions/TOINT.md 示例 1；期望来源：文档示例：`DOC_EXAMPLE_TOINT_1`，文档期望 `int:123`。
+- test/data/functions/TOINT.md 示例 2；期望来源：文档示例：`DOC_EXAMPLE_TOINT_2`，文档期望 `int:-45`。
+- test/data/functions/TOINT.md 示例 3；期望来源：文档示例：`DOC_EXAMPLE_TOINT_3`，文档期望 `int:-45`。
+- test/data/functions/TOINT.md 示例 4；期望来源：文档示例：`DOC_EXAMPLE_TOINT_4`，文档期望 `int:16`。
+- test/data/functions/TOINT.md 示例 5；期望来源：文档示例：`DOC_EXAMPLE_TOINT_5`，文档期望 `int:0`。
+- test/data/functions/TOINT.md 示例 6；期望来源：文档示例：`DOC_EXAMPLE_TOINT_6`，文档期望 `int:0`。
+- test/data/functions/TOINT.md 示例 7；期望来源：文档示例：`DOC_EXAMPLE_TOINT_7`，文档期望 `int:1`。
 <!-- AUTO:END ex -->

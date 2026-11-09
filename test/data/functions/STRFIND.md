@@ -21,9 +21,15 @@
 - `start`：查找起始位置（字节索引，从 0 起），可省略，默认 0。
 
 ```erb
-A = STRFIND("あいう", "い")        ; A = 2（"あ"占 2 字节）
-B = STRFIND("abcabc", "abc", 1)   ; B = 3（从字节位置 1 起找）
-C = STRFIND("abc", "xyz")         ; C = -1
+A = STRFIND("あいう", "い") ; ==> int:2
+```
+
+```erb
+B = STRFIND("abcabc", "abc", 1) ; ==> int:3
+```
+
+```erb
+C = STRFIND("abc", "xyz") ; ==> int:-1
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -68,7 +74,11 @@ LangManager.GetUFTIndex(str, LangIndex):    ; 把字节索引换算成字符索�
 
 ## 可执行示例
 
+## 可执行示例
+
 <!-- AUTO:BEGIN ex -->
-- 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/STRFIND.md 示例 1：`DOC_EXAMPLE_STRFIND_1`，仅执行，不校验结果。
+- 已抽取 3 个可执行示例，其中 3 个带期望断言。
+- test/data/functions/STRFIND.md 示例 1；期望来源：文档示例：`DOC_EXAMPLE_STRFIND_1`，文档期望 `int:2`。
+- test/data/functions/STRFIND.md 示例 2；期望来源：文档示例：`DOC_EXAMPLE_STRFIND_2`，文档期望 `int:3`。
+- test/data/functions/STRFIND.md 示例 3；期望来源：文档示例：`DOC_EXAMPLE_STRFIND_3`，文档期望 `int:-1`。
 <!-- AUTO:END ex -->

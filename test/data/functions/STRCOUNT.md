@@ -21,10 +21,11 @@ ecd 的 Command.md 小节以旧式口吻描述为「获取字符串中指定子�
 - input：被检索的字符串表达式。
 - match：C# 正则表达式字符串。
 ```erb
-;统计 "a" 出现次数（正则匹配，区分大小写）
-N = STRCOUNT("banana", "a")        ;N = 3
-;正则示例：统计连续数字串的个数
-M = STRCOUNT("ab12cd345ef", "[0-9]+")   ;M = 2
+N = STRCOUNT("banana", "a") ; ==> int:3
+```
+
+```erb
+M = STRCOUNT("ab12cd345ef", "[0-9]+") ; ==> int:2
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -64,7 +65,10 @@ M = STRCOUNT("ab12cd345ef", "[0-9]+")   ;M = 2
 
 ## 可执行示例
 
+## 可执行示例
+
 <!-- AUTO:BEGIN ex -->
-- 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/STRCOUNT.md 示例 1：`DOC_EXAMPLE_STRCOUNT_1`，仅执行，不校验结果。
+- 已抽取 2 个可执行示例，其中 2 个带期望断言。
+- test/data/functions/STRCOUNT.md 示例 1；期望来源：文档示例：`DOC_EXAMPLE_STRCOUNT_1`，文档期望 `int:3`。
+- test/data/functions/STRCOUNT.md 示例 2；期望来源：文档示例：`DOC_EXAMPLE_STRCOUNT_2`，文档期望 `int:2`。
 <!-- AUTO:END ex -->

@@ -162,6 +162,8 @@ def parse(path: pathlib.Path):
                  if (m := EXPECTED.search(line))]
         name = f"DOC_EXAMPLE_{path.stem}_{index}"
         note = f"{path.relative_to(ROOT).as_posix()} 示例 {index}"
+        if found:
+            note += "；期望来源：文档示例"
         if len(found) > 1:
             raise ValueError(f"{note}: 每个代码块最多允许一条期望标注")
         if found:
@@ -243,21 +245,21 @@ def replace_auto(text: str, block: str) -> str:
     return text.rstrip() + "\n\n## 可执行示例\n\n" + block + "\n"
 
 
-def load_manifest():
+def load_manifest(*, include_xfail=False):
     rows = []
     if MANIFEST.exists():
         for line in MANIFEST.read_text(encoding="utf-8").splitlines():
             if line.strip() and not line.startswith("#"):
-                cols = line.split("\t") + [""] * 7
+                cols = line.split("\t") + [""] * 8
                 cols[3] = decode_snippet(cols[3])
-                rows.append(cols[:7])
+                rows.append(cols[:8] if include_xfail else cols[:7])
     return rows
 
 
 def write_manifest(rows):
     MANIFEST.write_text(
-        "# name\tkind\tmode\tsnippet\tnote\tinput\texpected\n" +
-        "\n".join("\t".join([row[0], row[1], row[2], tsv_field(row[3]), row[4], row[5], row[6]]) for row in rows) + "\n", encoding="utf-8")
+        "# name\tkind\tmode\tsnippet\tnote\tinput\texpected\txfail\n" +
+        "\n".join("\t".join([row[0], row[1], row[2], tsv_field(row[3]), row[4], row[5], row[6], row[7] if len(row) > 7 else ""]) for row in rows) + "\n", encoding="utf-8")
 
 
 def run_engine() -> tuple[int, str]:
@@ -386,11 +388,29 @@ def main() -> int:
             print("[FAIL] 生成 ERB 与 manifest 未同步，拒绝运行时验收")
             print(static.stdout[-4000:])
             return 1
+        # Only registered defects actually classified XFAIL by the runner may
+        # satisfy the defect gate; never record their output as a passing value.
+        registry = subprocess.run(
+            [sys.executable, str(ROOT / "test/gen_known_defects.py"), "--check"],
+            cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+        if registry.returncode:
+            print(registry.stdout)
+            return 1
+        expected_xfails = {row[0] for row in load_manifest(include_xfail=True)
+                           if row[7].startswith("xfail: ")}
         example_names = {row[0] for row in annotated}
         status_code, output = run_engine()
         raw_results, failures = runtime_results(output, example_names)
+        confirmed_xfails = set(re.findall(r"^\[XFAIL\] (\S+):", output, re.M))
+        accepted_xfails = expected_xfails & confirmed_xfails
+        failures = [line for line in failures
+                    if re.match(r"\[FAIL\]\s+(\S+)\s*:", line).group(1)
+                    not in accepted_xfails]
         measured = {}
         for row in annotated:
+            if row[0] in accepted_xfails:
+                continue
             value = measured_value(row, raw_results.get(row[0], ""))
             if value is None:
                 failures.append(f"[FAIL] {row[0]}: 缺少实测值或实测值与文档期望不符（got={raw_results.get(row[0], '<missing>')} want={row[5]}）")
@@ -420,10 +440,12 @@ def main() -> int:
                     path.write_text(updated, encoding="utf-8", newline="")
             return 0
     if not args.check:
-        existing = [row for row in load_manifest() if not row[0].startswith("DOC_EXAMPLE_")]
+        previous = {row[0]: row for row in load_manifest(include_xfail=True)}
+        existing = [row for row in previous.values() if not row[0].startswith("DOC_EXAMPLE_")]
         for name, kind, mode, snippet, note, expected in examples:
             if mode == "call":
-                existing.append([name, kind, "call", snippet, note, "", expected])
+                existing.append([name, kind, "call", snippet, note, "", expected,
+                                 previous[name][7] if name in previous else ""])
         write_manifest(existing)
     problems = []
     if invalid:

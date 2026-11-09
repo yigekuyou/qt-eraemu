@@ -17,9 +17,15 @@
 - `value`：要转换的字符串表达式。
 
 ```erb
-STR '= TOFULL("ABC123")     ; STR = "ＡＢＣ１２３"
-STR '= TOFULL("ｱｲｳ")         ; STR = "アイウ"
-STR '= TOFULL("漢字!")      ; "漢字"无变化，"!" → "！"
+STR '= TOFULL("ABC123") ; ==> str:ＡＢＣ１２３
+```
+
+```erb
+STR '= TOFULL("ｱｲｳ") ; ==> str:アイウ
+```
+
+```erb
+STR '= TOFULL("漢字!") ; ==> str:漢字！
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -55,7 +61,11 @@ STR '= TOFULL("漢字!")      ; "漢字"无变化，"!" → "！"
 
 ## 可执行示例
 
+## 可执行示例
+
 <!-- AUTO:BEGIN ex -->
-- 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/TOFULL.md 示例 1：`DOC_EXAMPLE_TOFULL_1`，仅执行，不校验结果。
+- 已抽取 3 个可执行示例，其中 3 个带期望断言。
+- test/data/functions/TOFULL.md 示例 1；期望来源：文档示例：`DOC_EXAMPLE_TOFULL_1`，文档期望 `str:ＡＢＣ１２３`。
+- test/data/functions/TOFULL.md 示例 2；期望来源：文档示例：`DOC_EXAMPLE_TOFULL_2`，文档期望 `str:アイウ`。
+- test/data/functions/TOFULL.md 示例 3；期望来源：文档示例：`DOC_EXAMPLE_TOFULL_3`，文档期望 `str:漢字！`。
 <!-- AUTO:END ex -->

@@ -19,9 +19,15 @@
 - `start`：查找起始字符索引（从 0 起），可省略，默认 0。
 
 ```erb
-A = STRFINDU("あいう", "い")       ; A = 1（Unicode 计数）
-B = STRFINDU("abcabc", "abc", 1)  ; B = 3
-C = STRFINDU("あいう", "え")       ; C = -1
+A = STRFINDU("あいう", "い") ; ==> int:1
+```
+
+```erb
+B = STRFINDU("abcabc", "abc", 1) ; ==> int:3
+```
+
+```erb
+C = STRFINDU("あいう", "え") ; ==> int:-1
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -57,7 +63,11 @@ C = STRFINDU("あいう", "え")       ; C = -1
 
 ## 可执行示例
 
+## 可执行示例
+
 <!-- AUTO:BEGIN ex -->
-- 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/STRFINDU.md 示例 1：`DOC_EXAMPLE_STRFINDU_1`，仅执行，不校验结果。
+- 已抽取 3 个可执行示例，其中 3 个带期望断言。
+- test/data/functions/STRFINDU.md 示例 1；期望来源：文档示例：`DOC_EXAMPLE_STRFINDU_1`，文档期望 `int:1`。
+- test/data/functions/STRFINDU.md 示例 2；期望来源：文档示例：`DOC_EXAMPLE_STRFINDU_2`，文档期望 `int:3`。
+- test/data/functions/STRFINDU.md 示例 3；期望来源：文档示例：`DOC_EXAMPLE_STRFINDU_3`，文档期望 `int:-1`。
 <!-- AUTO:END ex -->

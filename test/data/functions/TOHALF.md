@@ -17,9 +17,15 @@
 - `value`：要转换的字符串表达式。
 
 ```erb
-STR '= TOHALF("ＡＢＣ１２３")   ; STR = "ABC123"
-STR '= TOHALF("アイウ")          ; STR = "ｱｲｳ"
-STR '= TOHALF("漢字！")          ; "漢字"无对应半角，保持原样；"！" → "!"
+STR '= TOHALF("ＡＢＣ１２３") ; ==> str:ABC123
+```
+
+```erb
+STR '= TOHALF("アイウ") ; ==> str:ｱｲｳ
+```
+
+```erb
+STR '= TOHALF("漢字！") ; ==> str:漢字!
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -54,7 +60,11 @@ STR '= TOHALF("漢字！")          ; "漢字"无对应半角，保持原样；"
 
 ## 可执行示例
 
+## 可执行示例
+
 <!-- AUTO:BEGIN ex -->
-- 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/TOHALF.md 示例 1：`DOC_EXAMPLE_TOHALF_1`，仅执行，不校验结果。
+- 已抽取 3 个可执行示例，其中 3 个带期望断言。
+- test/data/functions/TOHALF.md 示例 1；期望来源：文档示例：`DOC_EXAMPLE_TOHALF_1`，文档期望 `str:ABC123`。
+- test/data/functions/TOHALF.md 示例 2；期望来源：文档示例：`DOC_EXAMPLE_TOHALF_2`，文档期望 `str:ｱｲｳ`。
+- test/data/functions/TOHALF.md 示例 3；期望来源：文档示例：`DOC_EXAMPLE_TOHALF_3`，文档期望 `str:漢字!`。
 <!-- AUTO:END ex -->

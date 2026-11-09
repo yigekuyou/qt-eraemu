@@ -19,8 +19,11 @@
 - `s`：要测量长度的字符串表达式。
 
 ```erb
-A = STRLENSU("abc")       ; A = 3
-B = STRLENSU("あいう")     ; B = 3（全角也算 1 个字符）
+A = STRLENSU("abc") ; ==> int:3
+```
+
+```erb
+B = STRLENSU("あいう") ; ==> int:3
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -52,7 +55,10 @@ B = STRLENSU("あいう")     ; B = 3（全角也算 1 个字符）
 
 ## 可执行示例
 
+## 可执行示例
+
 <!-- AUTO:BEGIN ex -->
-- 已抽取 1 个可执行示例，其中 0 个带期望断言。
-- test/data/functions/STRLENSU.md 示例 1：`DOC_EXAMPLE_STRLENSU_1`，仅执行，不校验结果。
+- 已抽取 2 个可执行示例，其中 2 个带期望断言。
+- test/data/functions/STRLENSU.md 示例 1；期望来源：文档示例：`DOC_EXAMPLE_STRLENSU_1`，文档期望 `int:3`。
+- test/data/functions/STRLENSU.md 示例 2；期望来源：文档示例：`DOC_EXAMPLE_STRLENSU_2`，文档期望 `int:3`。
 <!-- AUTO:END ex -->

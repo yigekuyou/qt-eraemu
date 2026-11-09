@@ -320,7 +320,7 @@ C# `VariableEvaluator.CheckDataByFilename:1873–1953` 读取文件头及元数�
 | UNDECLARED_STRFORM_X | 状态：已修复（ee6920a；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Data/IdentifierDictionary.cs:627 ThrowException；Properties/lang/emuera-zhs.xml:224 |
 | UNDECLARED_EXPR_X | 状态：已修复（44bd435；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Data/IdentifierDictionary.cs:627 ThrowException |
 | STR_TO_INT_ARG_X | 状态：已修复（566b124；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/FunctionMethod.cs:285 CheckArgumentType；Creator.Method.cs:3068 AbsMethod |
-| GETNUMB | 状态：已修复（7053b54；2ff9a67 补全 ERD 正向查询与跨文件别名；第9轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3803 GetnumBMethod；7359 ErdNameMethod；7480 GetMethMethod；7510 GetMethsMethod；7540 ExistMethMethod；Statements/Variable/CharacterData.cs:99、673 NO字段 |
+| GETNUMB | 状态：已修复（7053b54；2ff9a67 补全 ERD 正向查询与跨文件别名；第11轮 fdb6636 补全合法标量及按 NO 排序的角色别名，完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3803 GetnumBMethod；7359 ErdNameMethod；7480 GetMethMethod；7510 GetMethsMethod；7540 ExistMethMethod；Statements/Variable/CharacterData.cs:99、673 NO字段 |
 | ERDNAME | 状态：已修复（b72d956；第8轮真实 ERD 装载回归通过；原 0fcecd3 的 CSV 依据已更正） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7359 ErdNameMethod |
 | EXISTMETH | 状态：已修复（de4e87a；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7540 ExistMethMethod |
 | GETMETH | 状态：已修复（945762e；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7480 GetMethMethod |
@@ -445,3 +445,42 @@ C# `Runtime/Script/Statements/Function/Creator.Method.cs:3803–3818`
 正反向均无残留。状态及完整验收提交见本节末。
 
 状态：已修复（2ff9a67）。第9轮完整 -Werror 构建、组35、CTest 76/76（含三个回归哨兵）、组0及渲染自检、七道静态门全部通过；xfail/登记均为0。日志：`.goose/ralph/logs/work9-*`。
+
+## 第10轮：GETNUMB 合法标量与角色名反查
+
+评审复现 `PRINTVL GETNUMB("CHARANUM", "unknown")` 被错误拒绝。
+C# `Creator.Method.cs:3803–3818` 只检查 `GetVariableToken` 是否存在；
+`VariableData.cs:316` 注册 CHARANUM，不能以数组形状代替变量身份。
+现改为查询当前作用域声明与内置 token 注册表，未知名字和其他函数私有名字仍拒绝。
+
+C# `ConstantData.cs:702–713,1070–1080` 为 RELATION、NAME、CALLNAME 共享
+角色模板的 Name/Callname/Nickname/Mastername 反查表，同名别名按 NO 升序、每模板四字段顺序先出现者优先；
+`:830–854` 查不到关键字返回 false，GETNUMB 返回 -1。装载角色 CSV 时建立该表，
+重载和 clear 同步清除，运行时角色改名不改模板名表。
+
+真实 ERB 回归覆盖 PRINTVL 标量复现、CHARANUM/NO 无名表返回 -1、
+NAME/CALLNAME 四种角色别名与重名优先、未知/大小写不符关键字、
+当前私有声明、未知变量/越域私有变量报错，以及 CSV/ERD 正向与跨文件别名查询。
+同步和异步装载均执行同一脚本；第10轮仅构建和 CTest 通过，未提交，完整收尾由第11轮记录。
+
+
+## 第11轮：角色别名按 NO 排序与最终验收
+
+C# `Runtime/Script/Data/ConstantData.cs` 的 `loadCharacterDataFile:1459`
+先按模板 NO 排序，`LoadData:702–713` 再按每模板 NAME、CALLNAME、NICKNAME、
+MASTERNAME 的顺序建立 first-wins 字典，`GetKeywordDictionary:1070–1080`
+将 NAME/CALLNAME/RELATION 指向同一字典。此前逐文件登记使较早读取的大 NO
+错误占用重名别名；现完成角色装载后按 NO 排序统一登记。
+
+真实 ERB 夹具改为 Chara1.csv / NO 9 与 Chara2.csv / NO 7，文件名顺序与 NO
+顺序相反；三个变量查询 Ally 均断言为 7，另验证跨字段 Boss、Ali 重名仍归 NO 7。
+同一脚本在同步装载与异步重载执行，保留合法标量返回 -1、未知/越域变量拒绝、
+CSV 名表及 ERD 跨文件别名、禁用和重载清理回归。验收结果与修复提交号见下方记录。
+
+状态：已修复（fdb6636，包含第10轮未提交修改及第11轮排序修正）。
+第11轮实际验收：build-debug 在 -Werror 下构建成功；组35无 FAIL/XPASS/XFAIL；
+known-defects 登记与 xfail 均为 0；CTest 76/76（包含 test_builtin_functions
+同步/异步真实 ERB 回归及 test_tag_print_chain、test_variable_storage_matrix、
+test_control_flow 三个哨兵）；组0与渲染自检通过；七道静态门全部通过。
+日志：`.goose/ralph/logs/work11-*.log`；逐项退出码：`work11-results.txt`。
+本次结果替代第10轮未完成的验收记录，测试运行改写的已跟踪夹具已恢复。

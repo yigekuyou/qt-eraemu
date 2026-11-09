@@ -1,6 +1,6 @@
 # 测试资产盘点（组35 自动化之后）
 
-数据取自2026-11-09第9轮完整验收（build-debug）；ERDNAME 修复 b72d956，GETNUMB / GETNUM 正向 ERD 查询修复 2ff9a67；真实 ERD 文件覆盖跨文件别名、同步/异步装载、UseERD 与重载的双向清理；原清单数量及期望数不变，七道静态门重新确认通过，重算命令在文末。
+数据取自2026-11-09第11轮完整验收（build-debug，-Werror）；ERDNAME 修复 b72d956，GETNUMB / GETNUM 正向 ERD 查询修复 2ff9a67，合法标量与按 NO 排序的角色别名修复 fdb6636。真实 ERB 回归覆盖同步/异步装载、文件名与 NO 逆序重名、未知变量拒绝及 CSV/ERD 别名；组35无 FAIL/XPASS/XFAIL，known-defects/xfail 均为0，CTest 76/76（含三个哨兵）、组0及渲染自检、七道静态门全部通过；清单925条、带期望635条不变，重算命令在文末。
 
 ## 1 清单 `test/data/doc_smoke.tsv`
 

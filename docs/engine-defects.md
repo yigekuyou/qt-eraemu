@@ -282,3 +282,45 @@ C# `VariableEvaluator.AddPseudoCharacter`（1071–1075）构造正常 Character
 `Creator.Method.cs:3068–3074` 的 AbsMethod 使用旧 argumentTypeArray，
 `FunctionMethod.cs:285–289` 返回 ArgIsNotInt，中文资源 `emuera-zhs.xml:891`
 为“第{1}个参数不是整数”；不走 DifferentArgType。期望改为“不是整数”。
+
+更正：`test_extension_registry` 中“CHKVARDATA 空文件返回成功”实为用例错误。
+C# `VariableEvaluator.CheckDataByFilename:1873–1953` 读取文件头及元数据，
+损坏文件返回 ETC_ERROR=4；不存在返回1且说明为“----”。单测改为覆盖这些状态。
+存档查询从扩展语句迁入核心函数表，语句和表达式共享检查，避免重复注册。
+
+## 本轮 D–G 修复提交索引
+
+| 用例 | 状态 | C# 依据 |
+|---|---|---|
+| ADDVOIDCHARA | 状态：已修复（ef527d9；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Data/ConstantData.cs:1227 GetPseudoChara；Statements/Variable/VariableEvaluator.cs:1071 AddPseudoCharacter |
+| FINDCHARA | 状态：已修复（ff16c95；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1291 FindChara（正向检索1316） |
+| FINDLASTCHARA | 状态：已修复（b8c9624；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1291 FindChara（逆向检索1309） |
+| GETCHARA | 状态：已修复（4e7e7b6；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1325 GetChara；1336 GetChara_UseSp |
+| COPYCHARA | 状态：已修复（f5beab4；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1179 CopyChara |
+| PICKUPCHARA | 状态：已修复（dd733e6；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1112 PickUpChara |
+| RESET_STAIN | 状态：已修复（113424e；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1661 setDefaultStain；Runtime/Config/ConfigData.cs:196 |
+| DUMPRAND | 状态：已修复（12a0541；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:51 DumpRanddata；46 InitRanddata；1325 GetChara |
+| INITRAND | 状态：已修复（f581d32；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:46 InitRanddata |
+| COLOR_FROMNAME | 状态：已修复（6756599；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2711 ColorFromNameMethod；Statements/ArgumentBuilder.cs:2362 SP_COPY_ARRAY_Arguments、2212 SP_REF_ArgumentBuilder；Parser/LogicalLineParser.cs:553 |
+| ARRAYCOPY_CONST_TARGET_X | 状态：已修复（6d0c74d；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2405 SP_COPY_ARRAY_Arguments |
+| ARRAYCOPY_UNDEFINED_X | 状态：已修复（2034444；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2373 SP_COPY_ARRAY_Arguments |
+| REF | 状态：已修复（912d88f；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2212 SP_REF_ArgumentBuilder |
+| REFBYNAME | 状态：已修复（a9d7732；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2212 SP_REF_ArgumentBuilder |
+| LCSVISASSI | 状态：已修复（b320813；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Parser/LogicalLineParser.cs:553 ParseLine |
+| UNDECLARED_STRFORM_X | 状态：已修复（ee6920a；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Data/IdentifierDictionary.cs:627 ThrowException；Properties/lang/emuera-zhs.xml:224 |
+| UNDECLARED_EXPR_X | 状态：已修复（44bd435；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Data/IdentifierDictionary.cs:627 ThrowException |
+| STR_TO_INT_ARG_X | 状态：已修复（566b124；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Function/FunctionMethod.cs:285 CheckArgumentType；Creator.Method.cs:3068 AbsMethod |
+| GETNUMB | 状态：已修复（7053b54；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3803 GetnumBMethod；7359 ErdNameMethod；7480 GetMethMethod；7510 GetMethsMethod；7540 ExistMethMethod；Statements/Variable/CharacterData.cs:99、673 NO字段 |
+| ERDNAME | 状态：已修复（0fcecd3；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7359 ErdNameMethod |
+| EXISTMETH | 状态：已修复（de4e87a；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7540 ExistMethMethod |
+| GETMETH | 状态：已修复（945762e；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7480 GetMethMethod |
+| GETMETHS | 状态：已修复（6a39440；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7510 GetMethsMethod |
+| CHKGLOBALDATA | 状态：已修复（e5a4b6f；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2447 CheckdataMethod；2478 CheckdataStrMethod；2514 FindFilesMethod；Statements/Variable/VariableEvaluator.cs:1772、1800、1873 |
+| CHKVARDATA | 状态：已修复（4da5c2a；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2478 CheckdataStrMethod |
+| FIND_VARDATA | 状态：已修复（dcfb3d3；待本轮统一验证） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2514 FindFilesMethod |
+
+仍保留 VARSETEX、ARRAYMSORT、ARRAYMSORTEX 三条登记，未声称不可对齐；需要继续实现完整数组语义。
+
+未知裸命令现在按 C# 拒绝执行。组28保留 CLEAR 错误探针供加载诊断断言，
+用 GOTO 绕过该探针的执行，避免正向功能用例因这个故意写入的非法命令中断；
+没有删除探针或放宽 test_diagnostic_limits 的诊断数量断言。

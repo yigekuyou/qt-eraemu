@@ -3053,6 +3053,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
                         message = QStringLiteral("游戏不同的存档");
                     } else if (gameBaseData && !gameBaseData->acceptsSave(document.uniqueCode, document.scriptVersion)) {
                         state = 3;
+                        version = document.scriptVersion;
                         message = QStringLiteral("存档版本不同");
                     } else {
                         state = 0;

@@ -46,10 +46,6 @@
 
 namespace {
 
-// 对齐 C# EraDataState：0=OK / 1=FILENOTFOUND；RESULTS = 状态说明文本
-constexpr int kDataOk = 0;
-constexpr int kDataFileNotFound = 1;
-
 // ---- 内存用量 / 回收（EE GETMEMORYUSAGE / CLEARMEMORY）------------------------
 // C# 用 Process.WorkingSet64 与 GC.Collect()。Qt 侧核实（qt_documentation_search /
 // qcoreapplication.html，Qt 6.12）：
@@ -125,68 +121,6 @@ int updateCheck(const ExtensionContext& sv) {
     }
     qCDebug(eraTrace) << "[ee-ext] UPDATECHECK: 已配置 URL 但本移植未接入网络栈 -> RESULT=3（C# 的失败路径）";
     return 3;
-}
-
-// ---- 存档探测（注册类的服务桥接；实现不直接依赖引擎）-----------------------
-
-// CHKVARDATA "<文件名>"（对齐 C# CheckdataStrMethod: Var 型、字符串文件名版）：
-//   RESULT = EraDataState；RESULTS = 状态说明。
-bool chkVarData(const LogicalLine& line, const QList<Operand>& args,
-                const ExtensionContext& sv) {
-    const QString file = args.isEmpty() ? QString() : args.first().raw.trimmed();
-    if (file.isEmpty()) return false;   // 参数不足：交给通用路径留痕
-
-    const QString dir = sv.savDirectory ? sv.savDirectory() : QString();
-    const QString path = dir.isEmpty() ? file : dir + QLatin1Char('/') + file;
-    const bool exists = QFile::exists(path);
-    if (sv.storage) {
-        sv.storage->setSystemVariable(QStringLiteral("RESULT"), 0,
-                                      exists ? kDataOk : kDataFileNotFound);
-        sv.storage->setGlobalStr1D(QStringLiteral("RESULTS"), 0,
-            exists ? QStringLiteral("ＯＫ") : QStringLiteral("ファイルが存在しません"), eravar::kGlobalScope);
-    }
-    qDebug() << "[ee-ext] CHKVARDATA" << path << (exists ? "存在" : "不存在")
-             << "行" << line.position.toString();
-    return true;
-}
-
-// CHKGLOBALDATA <编号>（对齐 C# CheckdataMethod: Global 型、编号版）：
-//   全局存档文件（save_global.dat）存在性 -> RESULT / RESULTS。
-bool chkGlobalData(const LogicalLine& line, const QList<Operand>& args,
-                   const ExtensionContext& sv) {
-    Q_UNUSED(line);
-    Q_UNUSED(args);   // C# Global 型只有一个全局存档文件；编号不参与探测
-    const QString dir = sv.savDirectory ? sv.savDirectory() : QString();
-    const bool exists = !dir.isEmpty() && QFile::exists(dir + QStringLiteral("/save_global.dat"));
-    if (sv.storage) {
-        sv.storage->setSystemVariable(QStringLiteral("RESULT"), 0,
-                                      exists ? kDataOk : kDataFileNotFound);
-        sv.storage->setGlobalStr1D(QStringLiteral("RESULTS"), 0,
-            exists ? QStringLiteral("ＯＫ") : QStringLiteral("ファイルが存在しません"), eravar::kGlobalScope);
-    }
-    qDebug() << "[ee-ext] CHKGLOBALDATA" << (exists ? "存在" : "不存在");
-    return true;
-}
-
-// FIND_VARDATA ["<通配符>"]（对齐 C# FindFilesMethod: Var 型文件探索）：
-//   命中的文件路径逐个写入 RESULTS:0,1,2…（本移植数组动态增长，无需截断），
-//   段数写 RESULT:0。
-bool findVarData(const LogicalLine& line, const QList<Operand>& args,
-                 const ExtensionContext& sv) {
-    Q_UNUSED(line);
-    const QString dir = sv.savDirectory ? sv.savDirectory() : QString();
-    if (dir.isEmpty()) return true;
-    const QString pattern = args.isEmpty() ? QStringLiteral("*")
-                                           : args.first().raw.trimmed();
-    const QFileInfoList files = QDir(dir).entryInfoList(
-        QStringList{ pattern }, QDir::Files, QDir::Name);
-    if (sv.storage) {
-        for (int i = 0; i < files.size(); ++i)
-            sv.storage->setGlobalStr1D(QStringLiteral("RESULTS"), i, files.at(i).fileName(), eravar::kGlobalScope);
-        sv.storage->setSystemVariable(QStringLiteral("RESULT"), 0, files.size());
-    }
-    qDebug() << "[ee-ext] FIND_VARDATA" << pattern << "->" << files.size() << "个文件";
-    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -459,14 +393,7 @@ void registerEeExtensions(ExtensionRegistry& ext, ExtensionAstAdapter& ast,
     // EM 私家版拡張（GCLEAR 2/6 参：放宽核心命令的实参个数区间）
     registerEeGraphics(ast);
 
-    // ---- EE 存档系：真实现（reg 带实现的重载；经 ExtensionContext 取用）----
-    // 实现是三参函数（line, args, ctx）——经 lambda 绑定只读上下文。
-    ext.reg(QStringLiteral("CHKVARDATA"),
-            [&ctx](const LogicalLine& l, const QList<Operand>& a) { return chkVarData(l, a, ctx); });
-    ext.reg(QStringLiteral("CHKGLOBALDATA"),
-            [&ctx](const LogicalLine& l, const QList<Operand>& a) { return chkGlobalData(l, a, ctx); });
-    ext.reg(QStringLiteral("FIND_VARDATA"),
-            [&ctx](const LogicalLine& l, const QList<Operand>& a) { return findVarData(l, a, ctx); });
+    // 存档查询的语句/表达式形式统一由核心求值器处理。
 
     // ---- UPDATECHECK：真实现（结果写 RESULT；见 updateCheck）----
     ext.reg(QStringLiteral("UPDATECHECK"),

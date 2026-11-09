@@ -193,7 +193,9 @@ NONG += RESULT
 ;---- GETDISPLAYLINE（EE readme：0 起始保存，GETDISPLAYLINE(LINECOUNT) 恒为空）----
 ; `CLEAR` 不是合法指令（C# 只有 CLEARLINE）—— 这里**故意**留着当探针：
 ; 验证「未知指令会不会被报出来」。由 test_diagnostic_limits 断言，别改成 CLEARLINE。
+GOTO DOC_UNKNOWN_PROBE_END
 CLEAR
+$DOC_UNKNOWN_PROBE_END
 PRINTL 显示行甲27
 PRINTL 显示行乙27
 CNT27 = LINECOUNT()

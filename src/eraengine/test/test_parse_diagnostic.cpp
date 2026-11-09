@@ -93,6 +93,13 @@ void TestParseDiagnostic::astBuilderEmitsUnknownInstruction() {
     // 显式错误标记（行自带，供缓存/诊断复查）
     QCOMPARE(line.errMes(), QStringLiteral("未识别的指令: NOTACOMMAND"));
 
+    ParseDiagnostics bareDiagnostics;
+    const LogicalLine bare = AstBuilder::build(QStringLiteral("LCSVISASSI"), pos,
+                                               nullptr, {}, &bareDiagnostics);
+    QVERIFY(bare.isError);
+    QCOMPARE(bareDiagnostics.all().first().severity, DiagSeverity::Error);
+    QVERIFY(bare.errMes().contains(QStringLiteral("无法解析的行")));
+
     // 已知指令不产生诊断
     ParseDiagnostics ok;
     AstBuilder::build(QStringLiteral("PRINTL hello"), pos, nullptr, {}, &ok);

@@ -449,6 +449,9 @@ int main(int argc, char* argv[]) {
         ev.setConstantTable(&ct);
         check(num("GETNUM(FLAG, \"現在位置\")") == 2, "GETNUM(FLAG,\"現在位置\") == 2");
         check(num("GETNUM(FLAG, \"未知\")") == -1, "GETNUM 未命中 -> -1");
+        check(num("GETNUMB(\"FLAG\", \"現在位置\")") == 2, "GETNUMB string variable name");
+        check(str("ERDNAME(FLAG, 2)") == QStringLiteral("現在位置"), "ERDNAME reverse lookup");
+        ev.setConstantTable(nullptr);
     }
 
     // =====================================================================

@@ -885,6 +885,8 @@ def main() -> int:
         *VAR_HELPERS[1:],
         "",
         "@TEST_DOC_SMOKE",
+        "#DIMS B2_NAMES, 4",
+        "#DIM B2_IDS, 4",
         "#DIM NONG",
         "#DIM CVTMP",
         "#DIMS CVTMP_S",

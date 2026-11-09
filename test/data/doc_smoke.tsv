@@ -60,27 +60,48 @@ CSVRELATION	func	call	CVTMP = CSVRELATION(1, 1, 1)
 CSVTALENT	func	call	CVTMP = CSVTALENT(1, 1, 1)			
 CURRENTALIGN	func	call	CVTMP_S '= CURRENTALIGN()			
 CURRENTREDRAW	func	call	CVTMP = CURRENTREDRAW()			
-DT_CELL_GET	func	skip		需要预先创建并填充 DataTable；由手写组39覆盖		
-DT_CELL_GETS	func	skip		需要预先创建并填充 DataTable；由手写组39覆盖		
-DT_CELL_ISNULL	func	skip		需要预先创建并填充 DataTable；由手写组39覆盖		
-DT_CELL_SET	func	skip		需要预先创建并填充 DataTable；由手写组39覆盖		
-DT_CLEAR	func	skip		需要预先创建 DataTable；由手写组39覆盖		
-DT_COLUMN_ADD	func	skip		需要预先创建 DataTable；由手写组39覆盖		
-DT_COLUMN_EXIST	func	skip		需要预先创建 DataTable；由手写组39覆盖		
-DT_COLUMN_LENGTH	func	skip		需要预先创建 DataTable；由手写组39覆盖		
-DT_COLUMN_NAMES	func	skip		需要预先创建 DataTable；由手写组39覆盖		
-DT_COLUMN_REMOVE	func	skip		需要预先创建 DataTable；由手写组39覆盖		
-DT_CREATE	func	skip		会建立进程级 DataTable 状态；由手写组39覆盖		
-DT_EXIST	func	skip		依赖进程级 DataTable 状态；由手写组39覆盖		
-DT_FROMXML	func	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 37)\nCVTMP_S '= DT_TOXML("VMTX_DT", STR:0)\nCVTMP = DT_CLEAR("VMTX_DT")\nCVTMP = DT_FROMXML("VMTX_DT", STR:0, CVTMP_S)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	矩阵往返断言		int:37	
-DT_NOCASE	func	skip		需要预先创建 DataTable；由手写组39覆盖		
-DT_RELEASE	func	skip		会释放进程级 DataTable 状态；由手写组39覆盖		
-DT_ROW_ADD	func	skip		需要预先创建 DataTable；由手写组39覆盖		
-DT_ROW_LENGTH	func	skip		需要预先创建 DataTable；由手写组39覆盖		
-DT_ROW_REMOVE	func	skip		需要预先创建 DataTable；由手写组39覆盖		
-DT_ROW_SET	func	skip		需要预先创建 DataTable；由手写组39覆盖		
-DT_SELECT	func	skip		需要预先创建 DataTable；由手写组39覆盖		
-DT_TOXML	func	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 37)\nCVTMP_S '= DT_TOXML("VMTX_DT", STR:0)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	矩阵往返断言		int:37	
+DT_CELL_GET	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("DOC_B2_DT")\nCVTMP = DT_CELL_SET("DOC_B2_DT", 0, "c0", 4242)\nCVTMP = DT_CELL_GET("DOC_B2_DT", 0, "c0")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1602；数据表：写后读回同一单元格		int:4242	
+B2_DT_CELL_GET_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_CELL_GETS	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "string")\nCVTMP = DT_ROW_ADD("DOC_B2_DT", "c0", "hello")\nCVTMP_S '= DT_CELL_GETS("DOC_B2_DT", CVTMP, "c0", 1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1621；数据表：按行 id 读取字符串单元格		str:hello	
+B2_DT_CELL_GETS_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_CELL_ISNULL	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "string")\nCVTMP = DT_ROW_ADD("DOC_B2_DT")\nCVTMP = DT_CELL_ISNULL("DOC_B2_DT", 0, "c0")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1602；数据表：未写入单元格为 null		int:1	
+B2_DT_CELL_ISNULL_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_CELL_SET	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("DOC_B2_DT")\nCVTMP = DT_CELL_SET("DOC_B2_DT", 0, "c0", 4242)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1673；数据表：写单元格成功返回 1		int:1	
+B2_DT_CELL_SET_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_CLEAR	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("DOC_B2_DT", "c0", 17)\nCVTMP = DT_CLEAR("DOC_B2_DT")\nCVTMP = DT_ROW_LENGTH("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1296；数据表：清空后行数为 0		int:0	
+B2_DT_CLEAR_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_COLUMN_ADD	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1390；独立建表并释放		int:1	
+B2_DT_COLUMN_ADD_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_COLUMN_EXIST	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_COLUMN_REMOVE("DOC_B2_DT", "c0")\nCVTMP = DT_COLUMN_EXIST("DOC_B2_DT", "c0")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1363；独立建表并释放		int:0	
+B2_DT_COLUMN_EXIST_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_COLUMN_LENGTH	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_COLUMN_LENGTH("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1528；数据表：内置 id 列加自定义列共 2 列		int:2	
+B2_DT_COLUMN_LENGTH_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_COLUMN_NAMES	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_COLUMN_NAMES("DOC_B2_DT", B2_NAMES)\nCVTMP_S '= B2_NAMES:0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1356；数据表：列名 REF 数组首项为 id		str:id	
+B2_DT_COLUMN_NAMES_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_COLUMN_REMOVE	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_COLUMN_REMOVE("DOC_B2_DT", "c0")\nCVTMP = DT_COLUMN_EXIST("DOC_B2_DT", "c0")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1368；数据表：删列后不存在		int:0	
+B2_DT_COLUMN_REMOVE_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_CREATE	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1322；数据表：创建后可查询到存在		int:1	
+B2_DT_CREATE_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_EXIST	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；数据表：创建后可查询到存在		int:1	
+B2_DT_EXIST_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_FROMXML	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("DOC_B2_DT", "c0", 37)\nCVTMP_S '= DT_TOXML("DOC_B2_DT", B2_NAMES:0)\nCVTMP = DT_CLEAR("DOC_B2_DT")\nCVTMP = DT_FROMXML("DOC_B2_DT", B2_NAMES:0, CVTMP_S)\nCVTMP = DT_CELL_GET("DOC_B2_DT", 0, "c0")	期望来源：读写自证；导出 schema/XML、清空、导入后读回写入值 37		int:37	
+B2_DT_FROMXML_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_NOCASE	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_NOCASE("DOC_B2_DT", 1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1305；独立建表并释放		int:1	
+B2_DT_NOCASE_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_RELEASE	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_RELEASE("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1310；独立建表并释放		int:1	
+B2_DT_RELEASE_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_ROW_ADD	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("DOC_B2_DT")\nCVTMP = DT_ROW_LENGTH("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1506；数据表：加一行后行数为 1		int:1	
+B2_DT_ROW_ADD_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_ROW_LENGTH	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("DOC_B2_DT")\nCVTMP = DT_ROW_LENGTH("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1528；数据表：加一行后行数为 1		int:1	
+B2_DT_ROW_LENGTH_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_ROW_REMOVE	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("DOC_B2_DT", "c0", 17)\nCVTMP = DT_ROW_REMOVE("DOC_B2_DT", CVTMP)\nCVTMP = DT_ROW_LENGTH("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1565；数据表：按行 id 删除后行数为 0		int:0	
+B2_DT_ROW_REMOVE_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_ROW_SET	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("DOC_B2_DT", "c0", 17)\nCVTMP = DT_ROW_SET("DOC_B2_DT", CVTMP, "c0", 29)\nCVTMP = DT_CELL_GET("DOC_B2_DT", 0, "c0")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1502；数据表：按行 id 更新单元格后读回新值		int:29	
+B2_DT_ROW_SET_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_SELECT	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("DOC_B2_DT", "c0", 17)\nCVTMP = DT_ROW_ADD("DOC_B2_DT", "c0", 29)\nCVTMP = DT_SELECT("DOC_B2_DT", "c0 = 29", , B2_IDS)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1709；数据表：筛选返回匹配行数		int:1	
+B2_DT_SELECT_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
+DT_TOXML	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("DOC_B2_DT", "c0", 37)\nCVTMP_S '= DT_TOXML("DOC_B2_DT", B2_NAMES:0)\nCVTMP = DT_CLEAR("DOC_B2_DT")\nCVTMP = DT_FROMXML("DOC_B2_DT", B2_NAMES:0, CVTMP_S)\nCVTMP = DT_CELL_GET("DOC_B2_DT", 0, "c0")	期望来源：读写自证；导出 schema/XML、清空、导入后读回写入值 37		int:37	
+B2_DT_TOXML_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
 ENCODETOUNI	cmd	call	ENCODETOUNI あA			
 ENUMFILES	func	call	CVTMP = ENUMFILES("a", "a", 1, 1)			
 ENUMFUNCBEGINSWITH	func	call	CVTMP = ENUMFUNCBEGINSWITH("a", 1)			
@@ -278,24 +299,42 @@ UNICODE	func	call	CVTMP_S '= UNICODE(0x2661)	期望来源：C# emuera.em/Emuera/
 UNICODEBYTE	func	call	CVTMP = UNICODEBYTE("A")			
 VARSETEX	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
 VARSIZE	cmd	call	VARSIZE FLAG			
-XML_ADDATTRIBUTE	func	call	CVTMP = XML_DOCUMENT(95, "<root><a>x</a></root>")\nCVTMP = XML_ADDATTRIBUTE(95, "//a", "id", "5")	文档「用法」：给 //a 追加属性 id（第 4 参数属性值可省），添加方式省略=追加到元素属性表末尾；返回匹配数 1		
-XML_ADDATTRIBUTE_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_addattr", "<root><a>x</a></root>")\nCVTMP = XML_ADDATTRIBUTE_BYNAME("smoke_addattr", "//a", "id", "5")	_BYNAME 变体：文档名 + xpath + 属性名（值可省），参数表 3~6 个		
-XML_ADDNODE	func	call	CVTMP = XML_DOCUMENT(94, "<root><a>1</a></root>")\nCVTMP = XML_ADDNODE(94, "//a", "<b>new</b>")	文档「用法」：第 3 参数须单根元素；添加方式省略=追加为选中元素的最后一个子节点；返回匹配数 1		
-XML_ADDNODE_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_addnode", "<root><a/></root>")\nCVTMP = XML_ADDNODE_BYNAME("smoke_addnode", "//a", "<b>1</b>")	_BYNAME 变体：第 1 参数是文档表名字（字符串），结果留在表中，用 XML_TOSTR 取回		
-XML_DOCUMENT	func	call	CVTMP = XML_DOCUMENT(90, "<root><a>x</a></root>")	文档「用法」：解析 XML 文本并以 ID 90（整数/字符串等价）存入文档表，成功返回 1；其余 XML_* 条目均以它作前置		
-XML_EXIST	func	call	CVTMP = XML_DOCUMENT(91, "<root/>")\nCVTMP = XML_EXIST(91)	文档「用法」：先建 91 号文档再查存在性 → 1（ID 不存在返回 0，是全族唯一的 0 而非 -1）		
-XML_GET	func	call	CVTMP = XML_DOCUMENT(92, "<root><a>aaa</a><a>bbb</a></root>")\nCVTMP = XML_GET(92, "//a", 1, 1)	文档「用法」：整数第 1 参数=文档表 ID；第 3 参数非 0 → 节点内容写 RESULTS，第 4 参数 1=InnerText；返回匹配数 2		
-XML_GET_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_get", "<chara><name>Alice</name><lv>3</lv></chara>")\nCVTMP = XML_GET_BYNAME("smoke_get", "//lv", 1, 1)	_BYNAME 变体与 XML_GET 同一实现，唯一差别是字符串第 1 参数被当作「文档表的名字」而非 XML 文本（文档「语义」）		
-XML_RELEASE	func	call	CVTMP = XML_DOCUMENT(100, "<root><a>x</a></root>")\nCVTMP = XML_RELEASE(100)	文档「用法」：删除文档表中 100 号文档（成功 1；该 ID 不存在返回 0——与 MAP_RELEASE 恒 1 不同）		
-XML_REMOVEATTRIBUTE	func	call	CVTMP = XML_DOCUMENT(97, "<root><a>x</a></root>")\nCVTMP = XML_ADDATTRIBUTE(97, "//a", "id", "5")\nCVTMP = XML_REMOVEATTRIBUTE(97, "//a/@id")	文档「用法」：XPath 必须选中属性节点；前置用同族 XML_ADDATTRIBUTE 造出属性（避免在 XML 文本里写转义引号）		
-XML_REMOVEATTRIBUTE_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_rmattr", "<root><a>x</a></root>")\nCVTMP = XML_ADDATTRIBUTE_BYNAME("smoke_rmattr", "//a", "id", "5")\nCVTMP = XML_REMOVEATTRIBUTE_BYNAME("smoke_rmattr", "//a/@id")	_BYNAME 变体：属性节点删除；单匹配删除返回 1，选中元素则返回 0		
-XML_REMOVENODE	func	call	CVTMP = XML_DOCUMENT(96, "<root><a>1</a><b>2</b></root>")\nCVTMP = XML_REMOVENODE(96, "//b")	文档「用法」：单匹配直接删（根节点删不掉返回 0）；多匹配需第 3 参数非 0 才删		
-XML_REMOVENODE_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_rmnode", "<root><keep/><drop/></root>")\nCVTMP = XML_REMOVENODE_BYNAME("smoke_rmnode", "//drop")	_BYNAME 变体：参数表 2~3 个，第 1 参数只能是文档名字符串（不是 XML 文本、不是整数 ID）		
-XML_REPLACE	func	call	CVTMP = XML_DOCUMENT(98, "<old><a>1</a></old>")\nCVTMP = XML_REPLACE(98, "<new><b>2</b></new>")	文档「用法」形式 1（2 个参数）=整篇替换：第 1 参数须为整数文档 ID，成功返回 1（不是匹配数）		
-XML_REPLACE_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_replace", "<root><a>1</a></root>")\nCVTMP = XML_REPLACE_BYNAME("smoke_replace", "//a", "<a>NEW</a>")	_BYNAME 变体只有形式 2（3~4 参数）：按 XPath 选节点替换，根节点不能替换（返回 0）		
-XML_SET	func	call	CVTMP = XML_DOCUMENT(93, "<root><a>old</a></root>")\nCVTMP = XML_SET(93, "//a", "new", 0, 1)	文档「用法」：单匹配恒写入（不理会第 4 参数），第 5 参数 1=设 InnerText；返回匹配数 1		
-XML_SET_BYNAME	func	call	CVTMP = XML_DOCUMENT("smoke_set", "<root><name>old</name></root>")\nCVTMP = XML_SET_BYNAME("smoke_set", "//name", "Alice", 0, 1)	_BYNAME 变体：第 1 参数只能是文档名字符串，且不回写变量（改写留在文档表），参数表 3~5 个		
-XML_TOSTR	func	call	CVTMP = XML_DOCUMENT(99, "<root><a>x</a></root>")\nCVTMP_S '= XML_TOSTR(99)	文档「用法」：取回文档的 OuterXml；返回 str ⇒ 用 CVTMP_S（文档不存在返回空串）		
+XML_ADDATTRIBUTE	func	call	CVTMP = XML_DOCUMENT(9001, "<root><a>old</a></root>")\nCVTMP = XML_ADDATTRIBUTE(9001, "//a", "key", "value")\nCVTMP = XML_GET(9001, "/root/a/@key", CVTMP_S, 0)	期望来源：读写自证；XML：添加属性		str:value	
+B2_XML_ADDATTRIBUTE_RELEASED	func	call	CVTMP = XML_RELEASE(9001)\nCVTMP = XML_EXIST(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_ADDATTRIBUTE_BYNAME	func	call	CVTMP = XML_DOCUMENT("DOC_B2_XML", "<root><a>old</a></root>")\nCVTMP = XML_ADDATTRIBUTE_BYNAME("DOC_B2_XML", "//a", "key", "value")\nCVTMP = XML_GET_BYNAME("DOC_B2_XML", "/root/a/@key", CVTMP_S, 0)	期望来源：读写自证；XML：按文档名添加属性		str:value	
+B2_XML_ADDATTRIBUTE_BYNAME_RELEASED	func	call	CVTMP = XML_RELEASE("DOC_B2_XML")\nCVTMP = XML_EXIST("DOC_B2_XML")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_ADDNODE	func	call	CVTMP = XML_DOCUMENT(9001, "<root><a>old</a></root>")\nCVTMP = XML_ADDNODE(9001, "/root/a", "<b>new</b>")\nCVTMP = XML_GET(9001, "/root/a/b", CVTMP_S, 1)	期望来源：读写自证；XML：在目标节点后添加节点		str:new	
+B2_XML_ADDNODE_RELEASED	func	call	CVTMP = XML_RELEASE(9001)\nCVTMP = XML_EXIST(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_ADDNODE_BYNAME	func	call	CVTMP = XML_DOCUMENT("DOC_B2_XML", "<root><a>old</a></root>")\nCVTMP = XML_ADDNODE_BYNAME("DOC_B2_XML", "/root/a", "<b>new</b>")\nCVTMP = XML_GET_BYNAME("DOC_B2_XML", "/root/a/b", CVTMP_S, 1)	期望来源：读写自证；XML：按文档名添加节点		str:new	
+B2_XML_ADDNODE_BYNAME_RELEASED	func	call	CVTMP = XML_RELEASE("DOC_B2_XML")\nCVTMP = XML_EXIST("DOC_B2_XML")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_DOCUMENT	func	call	CVTMP = XML_DOCUMENT(9001, "<root><a>v0</a></root>")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:756；独立文档的创建、存在或释放契约		int:1	
+B2_XML_DOCUMENT_RELEASED	func	call	CVTMP = XML_RELEASE(9001)\nCVTMP = XML_EXIST(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_EXIST	func	call	CVTMP = XML_DOCUMENT(9001, "<root><a>v0</a></root>")\nCVTMP = XML_EXIST(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:756；独立文档的创建、存在或释放契约		int:1	
+B2_XML_EXIST_RELEASED	func	call	CVTMP = XML_RELEASE(9001)\nCVTMP = XML_EXIST(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_GET	func	call	CVTMP = XML_DOCUMENT(9001, "<root><a>v0</a></root>")\nCVTMP_S '= ""\nCVTMP = XML_GET(9001, "/root/a", CVTMP_S, 1)	期望来源：读写自证；XML：按路径读回原文本		str:v0	
+B2_XML_GET_RELEASED	func	call	CVTMP = XML_RELEASE(9001)\nCVTMP = XML_EXIST(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_GET_BYNAME	func	call	CVTMP = XML_DOCUMENT("DOC_B2_XML", "<root><a>named</a></root>")\nCVTMP = XML_GET_BYNAME("DOC_B2_XML", "/root/a", CVTMP_S, 1)	期望来源：读写自证；XML：按文档名读取节点文本		str:named	
+B2_XML_GET_BYNAME_RELEASED	func	call	CVTMP = XML_RELEASE("DOC_B2_XML")\nCVTMP = XML_EXIST("DOC_B2_XML")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_RELEASE	func	call	CVTMP = XML_DOCUMENT(9001, "<root><a>v0</a></root>")\nCVTMP = XML_RELEASE(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:756；独立文档的创建、存在或释放契约		int:1	
+B2_XML_RELEASE_RELEASED	func	call	CVTMP = XML_RELEASE(9001)\nCVTMP = XML_EXIST(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_REMOVEATTRIBUTE	func	call	CVTMP = XML_DOCUMENT(9001, "<root><a key='value'>old</a></root>")\nCVTMP = XML_REMOVEATTRIBUTE(9001, "//a/@key")\nCVTMP = XML_GET(9001, "/root/a/@key")	期望来源：读写自证；XML：移除属性		int:0	
+B2_XML_REMOVEATTRIBUTE_RELEASED	func	call	CVTMP = XML_RELEASE(9001)\nCVTMP = XML_EXIST(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_REMOVEATTRIBUTE_BYNAME	func	call	CVTMP = XML_DOCUMENT("DOC_B2_XML", "<root><a key='value'>old</a></root>")\nCVTMP = XML_REMOVEATTRIBUTE_BYNAME("DOC_B2_XML", "//a/@key")\nCVTMP = XML_GET_BYNAME("DOC_B2_XML", "/root/a/@key")	期望来源：读写自证；XML：按文档名移除属性		int:0	
+B2_XML_REMOVEATTRIBUTE_BYNAME_RELEASED	func	call	CVTMP = XML_RELEASE("DOC_B2_XML")\nCVTMP = XML_EXIST("DOC_B2_XML")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_REMOVENODE	func	call	CVTMP = XML_DOCUMENT(9001, "<root><a>old</a></root>")\nCVTMP = XML_REMOVENODE(9001, "//a")\nCVTMP = XML_GET(9001, "/root/a")	期望来源：读写自证；XML：移除节点		int:0	
+B2_XML_REMOVENODE_RELEASED	func	call	CVTMP = XML_RELEASE(9001)\nCVTMP = XML_EXIST(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_REMOVENODE_BYNAME	func	call	CVTMP = XML_DOCUMENT("DOC_B2_XML", "<root><a>old</a></root>")\nCVTMP = XML_REMOVENODE_BYNAME("DOC_B2_XML", "//a")\nCVTMP = XML_GET_BYNAME("DOC_B2_XML", "/root/a")	期望来源：读写自证；XML：按文档名移除节点		int:0	
+B2_XML_REMOVENODE_BYNAME_RELEASED	func	call	CVTMP = XML_RELEASE("DOC_B2_XML")\nCVTMP = XML_EXIST("DOC_B2_XML")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_REPLACE	func	call	CVTMP = XML_DOCUMENT(9001, "<root><a>old</a></root>")\nCVTMP = XML_REPLACE(9001, "/root/a", "<b>new</b>")\nCVTMP = XML_GET(9001, "/root/b", CVTMP_S, 1)	期望来源：读写自证；XML：替换目标节点		str:new	
+B2_XML_REPLACE_RELEASED	func	call	CVTMP = XML_RELEASE(9001)\nCVTMP = XML_EXIST(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_REPLACE_BYNAME	func	call	CVTMP = XML_DOCUMENT("DOC_B2_XML", "<root><a>old</a></root>")\nCVTMP = XML_REPLACE_BYNAME("DOC_B2_XML", "/root/a", "<b>new</b>")\nCVTMP = XML_GET_BYNAME("DOC_B2_XML", "/root/b", CVTMP_S, 1)	期望来源：读写自证；XML：按文档名替换目标节点		str:new	
+B2_XML_REPLACE_BYNAME_RELEASED	func	call	CVTMP = XML_RELEASE("DOC_B2_XML")\nCVTMP = XML_EXIST("DOC_B2_XML")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_SET	func	call	CVTMP = XML_DOCUMENT(9001, "<root><a>v0</a></root>")\nCVTMP = XML_SET(9001, "/root/a", "v1")\nCVTMP = XML_GET(9001, "/root/a", CVTMP_S, 1)	期望来源：读写自证；XML：写节点成功返回 1		str:v1	
+B2_XML_SET_RELEASED	func	call	CVTMP = XML_RELEASE(9001)\nCVTMP = XML_EXIST(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_SET_BYNAME	func	call	CVTMP = XML_DOCUMENT("DOC_B2_XML", "<root><a>old</a></root>")\nCVTMP = XML_SET_BYNAME("DOC_B2_XML", "/root/a", "new")\nCVTMP = XML_GET_BYNAME("DOC_B2_XML", "/root/a", CVTMP_S, 1)	期望来源：读写自证；XML：按文档名写节点文本		str:new	
+B2_XML_SET_BYNAME_RELEASED	func	call	CVTMP = XML_RELEASE("DOC_B2_XML")\nCVTMP = XML_EXIST("DOC_B2_XML")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
+XML_TOSTR	func	call	CVTMP = XML_DOCUMENT(9001, "<root><a>marker</a></root>")\nCVTMP_S '= XML_TOSTR(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:890；OuterXml 返回原完整元素文本		str:<root><a>marker</a></root>	
+B2_XML_TOSTR_RELEASED	func	call	CVTMP = XML_RELEASE(9001)\nCVTMP = XML_EXIST(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
 ADDCHARA	cmd	call	ADDCHARA 0			
 ADDCOPYCHARA	cmd	call	ADDCHARA 0\nADDCOPYCHARA 0			
 ADDDEFCHARA	cmd	skip		文档明示只能在 @SYSTEM_TITLE 函数中使用，在其他位置调用会抛 CodeEE；冒烟组不在 @SYSTEM_TITLE 上下文（组 14 已在受控流程中调用它）		
@@ -361,7 +400,8 @@ DO	cmd	skip		DO～LOOP 循环的起始结构关键字，不能单独执行（会
 DOTRAIN	cmd	skip		只能在 @EVENTTRAIN/@SHOW_STATUS/@SHOW_USERCOM/@USERCOM/@EVENTCOMEND 及其中调用的函数内使用，其它系统状态下执行抛 CodeEE（文档「语义」明示）；由组 19 覆盖		
 DRAWLINE	cmd	skip		默认舞台列宽会裁切 DRAWLINE 的末尾列；布局回归另测		
 DRAWLINEFORM	cmd	skip		默认 DRAWLINEFORM 宽度超出 test_cli 字符平面；布局回归另测		
-DT_COLUMN_OPTIONS	cmd	skip		需要已创建的 DataTable；由手写组39覆盖		
+DT_COLUMN_OPTIONS	cmd	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nDT_COLUMN_OPTIONS "DOC_B2_DT", "c0", DEFAULT = 23\nCVTMP = DT_ROW_ADD("DOC_B2_DT")\nCVTMP = DT_CELL_GET("DOC_B2_DT", 0, "c0")\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2653；数据表：列默认值用于新行		int:23	
+B2_DT_COLUMN_OPTIONS_RELEASED	cmd	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
 DUMPRAND	cmd	call	DUMPRAND			
 ELSE	cmd	skip		IF～ENDIF 的分支关键字，不能单独作为语句执行（会吞掉后续行）；由组 3/28 覆盖		
 ELSEIF	cmd	skip		IF～ENDIF 的分支关键字，不能单独作为语句执行；由组 3/28 覆盖		

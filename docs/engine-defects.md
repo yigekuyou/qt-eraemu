@@ -154,3 +154,18 @@ runner 执行，仅接受上述诊断，公共主路径继续运行后续断言�
   断言，保留 `int:1`，两个差异分别登记，未将引擎观测值作为期望。
 
 复现：`QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35`。
+
+## 公共角色与随机状态契约（第10轮）
+
+评审日志 `/tmp/emuera-review9/group35.log` 的失败经源码核对后保留契约期望 `int:1`，登记以下四条差异。
+
+| 公共行 | C# 契约 | C++ 差异 |
+|---|---|---|
+| COPYCHARA | `VariableEvaluator.cs:1179`：第一个角色复制到第二个角色 | `variable_storage.cpp:1500` 按 `(dst, src)` 接收参数，方向相反 |
+| RESET_STAIN | `VariableEvaluator.cs:1661` 从配置复制默认值；`ConfigData.cs:196` 默认 `[0,0,2,1,8]` | `expression_evaluator.cpp` 的 `ResetStain` 分支将所有元素置零 |
+| DUMPRAND | `VariableEvaluator.cs:51` 将发生器状态保存到 RANDDATA 数组 | `execution_engine.cpp:1901` 语句只写日志，`readRandData` 返回实时发生器状态，快照不可稳定重放 |
+| INITRAND | `VariableEvaluator.cs:46` 从 RANDDATA 恢复发生器 | `execution_engine.cpp:1896` 语句重新随机播种 |
+
+随机状态契约在独立临时游戏进程执行，退出后回收状态，避免恢复缺陷污染主组。DUMPRAND/INITRAND 的原始重放及625项恢复断言保留；任何非预期运行错误仍必须失败。
+
+RANDOMIZE 原夹具将 INITRAND 的恢复检查混入结果，不能据此认定 RANDOMIZE 有缺陷。改为独立进程内对两个种子分别断言8项重放相等，不登记 xfail，期望仍为 `int:1`。旧随机模式依据 `JSONConfigData.cs:12` 的布尔默认值 false；临时目录不携带用户配置。

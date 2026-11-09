@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run aborting positive contracts in disposable games, preserving their expectations.
+"""Run stateful or aborting contracts in disposable games, preserving their expectations.
 
 The main manifest/generated ERB remains complete. Only the runner's disposable
 copy excludes these blocks; each exact snippet executes in its own game below.
@@ -27,8 +27,8 @@ def main():
         if len(row) < 8 or '隔离契约：' not in row[4]:
             continue
         name, kind, mode, snippet, note, _, expected, xfail = row
-        if mode != 'call' or not expected.startswith(('int:', 'str:')) or not xfail.startswith('xfail: '):
-            raise ValueError(f'{name}: isolated contract requires call, value expectation and registered xfail')
+        if mode != 'call' or not expected.startswith(('int:', 'str:')):
+            raise ValueError(f'{name}: isolated contract requires call and value expectation')
         diagnostic = note.split('隔离契约：', 1)[1]
         pattern = rf'^; DOC_SMOKE {re.escape(name)} {kind} call[^\n]*\n.*?(?=^; (?:DOC_SMOKE|DOC_EXAMPLE) |\Z)'
         modified, count = re.subn(pattern, f'; isolated contract {name}: run_doc_isolated.py\n', modified, flags=re.M | re.S)
@@ -54,7 +54,7 @@ def main():
             assertion = re.search(rf'^\s*\[(PASS|FAIL)\] {re.escape(name)}(?:$|:.*$)', output, re.M)
             if assertion and result.returncode == 0 and '执行出错' not in output:
                 print(assertion.group(0).strip())
-            elif re.search(rf'^.+:\d+:\d+：{re.escape(diagnostic)}\s*$', output, re.M) and '执行出错' in output:
+            elif xfail.startswith('xfail: ') and diagnostic != '仅值断言' and re.search(rf'^.+:\d+:\d+：{re.escape(diagnostic)}\s*$', output, re.M) and '执行出错' in output:
                 print(f'[FAIL] {name}: {diagnostic}')
             else:
                 # Name deliberately differs: the main runner must reject this

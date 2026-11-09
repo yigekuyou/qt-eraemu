@@ -4,25 +4,16 @@
 # 判定：代码行出现=已执行；doc_smoke.tsv mode=skip=跳过（附原因）；其余=未覆盖。
 
 ## Emuera 原版命令（263 条）
-  doc_smoke asserted/called/skip：31/18/152
-      · 仅调用 COPYCHARA
-      · 仅调用 CUPCHECK
-      · 仅调用 CVARSET
+  doc_smoke asserted/called/skip：40/9/152
       · 仅调用 DELALLCHARA
-      · 仅调用 DUMPRAND
-      · 仅调用 INITRAND
       · 仅调用 LOADCHARA
       · 仅调用 LOADGLOBAL
       · 仅调用 LOADVAR
       · 仅调用 PICKUPCHARA
-      · 仅调用 RANDOMIZE
-      · 仅调用 RESET_STAIN
       · 仅调用 SAVECHARA
       · 仅调用 SAVEGLOBAL
       · 仅调用 SAVEVAR
       · 仅调用 SORTCHARA
-      · 仅调用 SWAPCHARA
-      · 仅调用 UPCHECK
       · SKIP ADDDEFCHARA —— 文档明示只能在 @SYSTEM_TITLE 函数中使用，在其他位置调用会抛 CodeEE
       · SKIP ADDSPCHARA —— 跳过：需要图形/音频/宿主
       · SKIP ALIGNMENT —— 跳过：需要图形/音频/宿主
@@ -219,12 +210,9 @@
   PRINT 族后缀变体  ：72（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## Emuera 原版式中函数（269 条）
-  doc_smoke asserted/called/skip：167/5/97
+  doc_smoke asserted/called/skip：169/2/98
       · 仅调用 CHKCHARADATA
       · 仅调用 FIND_CHARADATA
-      · 仅调用 GETMEMORYUSAGE
-      · 仅调用 LOADTEXT
-      · 仅调用 SAVETEXT
       · SKIP BITMAP_CACHE_ENABLE —— 跳过：需要图形/音频/宿主
       · SKIP CBGCLEAR —— 跳过：需要图形/音频/宿主
       · SKIP CBGCLEARBUTTON —— 跳过：需要图形/音频/宿主
@@ -268,6 +256,7 @@
       · SKIP GETKEY —— 跳过：需要玩家交互
       · SKIP GETKEYTRIGGERED —— 跳过：需要玩家交互
       · SKIP GETLINESTR —— 跳过：需要图形/音频/宿主
+      · SKIP GETMEMORYUSAGE —— 跳过：需要图形/音频/宿主
       · SKIP GETSPCHARA —— 跳过：需要图形/音频/宿主
       · SKIP GETSTYLE —— 跳过：需要图形/音频/宿主
       · SKIP GETTEXTBOX —— 跳过：需要图形/音频/宿主
@@ -369,8 +358,7 @@
   PRINT 族后缀变体  ：0（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## EmueraEE 扩展命令（59 条）
-  doc_smoke asserted/called/skip：5/2/47
-      · 仅调用 GETMEMORYUSAGE
+  doc_smoke asserted/called/skip：5/1/48
       · 仅调用 LCSVISASSI
       · SKIP BINPUT —— 跳过：需要玩家交互
       · SKIP BINPUTS —— 跳过：需要玩家交互
@@ -394,6 +382,7 @@
       · SKIP FORCE_BEGIN —— 跳过：控制流语句本身
       · SKIP FORCE_QUIT —— 跳过：控制流语句本身
       · SKIP FORCE_QUIT_AND_RESTART —— 跳过：控制流语句本身
+      · SKIP GETMEMORYUSAGE —— 跳过：需要图形/音频/宿主
       · SKIP GETTEXTSIZE —— 跳过：需要图形/音频/宿主
       · SKIP HTML_PRINT_ISLAND —— 跳过：需要图形/音频/宿主
       · SKIP HTML_PRINT_ISLAND_CLEAR —— 跳过：需要图形/音频/宿主

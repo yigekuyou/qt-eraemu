@@ -199,7 +199,7 @@ LIMIT_B1_1	func	call	CVTMP = LIMIT(-5, 0, 10)	期望来源：C# emuera.em/Emuera
 LIMIT_B1_2	func	call	CVTMP = LIMIT(5, 0, 10)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3242		int:5	
 LIMIT	func	call	CVTMP = LIMIT(15, 0, 10)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3242		int:10	
 LINEISEMPTY	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-LOADTEXT	func	call	CVTMP_S '= LOADTEXT(1)				
+LOADTEXT	func	call	RESULT = SAVETEXT("first", 731)\nCVTMP_S '= LOADTEXT(731)\nRESULT = SAVETEXT("second", 731)\nCVTMP_S '= CVTMP_S + ":" + LOADTEXT(731)	期望来源：读写自证；C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7037；独立临时游戏内创建731号文本文件，写入再覆盖并分别读回；进程结束删除整个临时目录还原文件不存在状态；隔离契约：仅值断言		str:first:second	
 LOG_B1_1	func	call	CVTMP = LOG(1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；期望来源：文档示例 functions/LOG.md		int:0	
 LOG	func	call	CVTMP = LOG(10)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；期望来源：文档示例 functions/LOG.md		int:2	
 LOG10_B1_1	func	call	CVTMP = LOG10(1000)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；期望来源：文档示例 functions/LOG10.md		int:3	
@@ -242,7 +242,7 @@ REGEXPMATCH	func	call	CVTMP = REGEXPMATCH("a1 b2 c3", "[a-z][0-9]")	期望来源
 REPLACE	func	call	CVTMP_S '= REPLACE("Hello", "o", "0")	functions/REPLACE.md#用法		str:Hell0	
 RESUMETEXTBOX	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
 SAVENOS	cmd	call	SAVENOS CVTMP\nRESULT = CVTMP == SAVENOS()	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:560；与Creator.Method.cs:2877读取同一SaveDataNos配置		int:1	
-SAVETEXT	func	call	CVTMP = SAVETEXT("a", 1, 1, 1)				
+SAVETEXT	func	call	CVTMP = SAVETEXT("first", 731)\nCVTMP = CVTMP == 1 && LOADTEXT(731) == "first"\nRESULT = SAVETEXT("second", 731)\nCVTMP = CVTMP && RESULT == 1 && LOADTEXT(731) == "second"	期望来源：读写自证；C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6928；独立临时游戏内创建731号文本文件，写入再覆盖并分别读回；进程结束删除整个临时目录还原文件不存在状态；隔离契约：仅值断言		int:1	
 SETANIMETIMER	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 SETVAR	func	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nDOC_STATE_OLD_S:1 '= DOC_STATE_S:1\nDOC_STATE_OLD_S:2 '= DOC_STATE_S:2\nDOC_STATE_OLD_S:3 '= DOC_STATE_S:3\nCVTMP = SETVAR("DOC_STATE_I:1", 731)\nCVTMP = CVTMP == 1 && DOC_STATE_I:1 == 731\nCVTMP = CVTMP && SETVAR("DOC_STATE_S:1", "甲乙") == 1\nCVTMP = CVTMP && DOC_STATE_S:1 == "甲乙"\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nDOC_STATE_S:1 '= DOC_STATE_OLD_S:1\nDOC_STATE_S:2 '= DOC_STATE_OLD_S:2\nDOC_STATE_S:3 '= DOC_STATE_OLD_S:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3 && DOC_STATE_S:0 == DOC_STATE_OLD_S:0 && DOC_STATE_S:1 == DOC_STATE_OLD_S:1 && DOC_STATE_S:2 == DOC_STATE_OLD_S:2 && DOC_STATE_S:3 == DOC_STATE_OLD_S:3)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:515；整数和字符串赋值后直接读回，最后还原		int:1	
 SIGN_B1_1	func	call	CVTMP = SIGN(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3227；期望来源：文档示例 functions/SIGN.md		int:0	
@@ -381,10 +381,10 @@ COLUMNPRINTW	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖
 COLUMNRESIZE	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
 COLUMNWAIT	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
 CONTINUE	cmd	skip		跳过：控制流语句本身；由组3覆盖			
-COPYCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nCOPYCHARA 0, 1				
-CUPCHECK	cmd	call	ADDCHARA 0\nCUPCHECK 0				
+COPYCHARA	cmd	call	CALL DOC_COPYCHARA_CONTRACT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1179；复制后修改目标，核对源角色保持独立；删除新增角色并核对CHARANUM恢复		int:1	xfail: C++按目标、源顺序复制角色，C#参数顺序为源、目标
+CUPCHECK	cmd	call	CALL DOC_CUPCHECK_CONTRACT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1608；验证角色增减量结算、清零及再次结算不重复应用；删除新增角色并核对CHARANUM恢复		int:1	
 CUSTOMDRAWLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-CVARSET	cmd	call	ADDCHARA 0\nCVARSET CFLAG, 0, 123				
+CVARSET	cmd	call	CALL DOC_CVARSET_CONTRACT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1706；限定临时角色范围，验证赋值及右开区间边界；删除新增角色并核对CHARANUM恢复		int:1	
 DATA	cmd	skip		跳过：控制流语句本身；由组23覆盖			
 DATAFORM	cmd	skip		跳过：控制流语句本身；由组23覆盖			
 DATALIST	cmd	skip		跳过：控制流语句本身；由组23覆盖			
@@ -402,7 +402,7 @@ DRAWLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环�
 DRAWLINEFORM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 DT_COLUMN_OPTIONS	cmd	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nDT_COLUMN_OPTIONS "DOC_B2_DT", "c0", DEFAULT = 23\nCVTMP = DT_ROW_ADD("DOC_B2_DT")\nCVTMP = DT_CELL_GET("DOC_B2_DT", 0, "c0")\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2653；数据表：列默认值用于新行		int:23	
 B2_DT_COLUMN_OPTIONS_RELEASED	cmd	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
-DUMPRAND	cmd	call	DUMPRAND				
+DUMPRAND	cmd	call	CALL DOC_RANDOM_CONTRACT, 0	期望来源：读写自证；C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:51；旧随机模式，保存/恢复状态后重放8个随机数；恢复进入前发生器状态并核对625项，另恢复原RANDDATA数组；独立进程执行，恢复缺陷不污染主组；隔离契约：仅值断言		int:1	xfail: C++的DUMPRAND语句只打印日志且RANDDATA读取实时状态，无法按C#保存快照并重放
 ELSE	cmd	skip		跳过：控制流语句本身；由组3覆盖			
 ELSEIF	cmd	skip		跳过：控制流语句本身；由组3覆盖			
 ENCODETOUNI	cmd	call	ENCODETOUNI あA	期望来源：文档示例 commands/ENCODETOUNI.md；期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:727		int:2	
@@ -435,7 +435,7 @@ GDRAWLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环�
 GDRAWTEXT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETDISPLAYLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETDOINGFUNCTION	cmd	call	CVTMP_S '= GETDOINGFUNCTION()\nRESULT = CVTMP_S == "TEST_DOC_SMOKE"	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7413；返回当前所属函数标签TEST_DOC_SMOKE；原清单命令名实际为式中字符串函数		int:1	
-GETMEMORYUSAGE	cmd	call	CVTMP = GETMEMORYUSAGE()				
+GETMEMORYUSAGE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定；C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7289 返回进程WorkingSet64，精确值依赖宿主内存管理，无法由ERB夹具设定			
 GETTEXTBOX	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETTEXTSIZE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETTIME	cmd	call	GETTIME\nRESULT = STRLENSU(RESULTS) == 19 && SUBSTRINGU(RESULTS, 4, 1) == "/" && SUBSTRINGU(RESULTS, 13, 1) == ":"	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:383；断言日期字符串格式，不固定当前时刻		int:1	xfail: C++ GETTIME命令仅写RESULT，未按C#同时更新RESULTS日期字符串
@@ -451,7 +451,7 @@ HTML_PRINT_ISLAND	cmd	skip		跳过：需要图形/音频/宿主；无法在无�
 HTML_PRINT_ISLAND_CLEAR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 HTML_TAGSPLIT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 IF	cmd	skip		跳过：控制流语句本身；由组3覆盖			
-INITRAND	cmd	call	DUMPRAND\nINITRAND				
+INITRAND	cmd	call	CALL DOC_RANDOM_CONTRACT, 0	期望来源：读写自证；C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:46；旧随机模式，保存/恢复状态后重放8个随机数；恢复进入前发生器状态并核对625项，另恢复原RANDDATA数组；独立进程执行，恢复缺陷不污染主组；隔离契约：仅值断言		int:1	xfail: C++的INITRAND语句重新随机播种，未按C#从RANDDATA恢复发生器状态
 INPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 INPUTANY	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 INPUTMOUSEKEY	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
@@ -516,7 +516,7 @@ PRINT_TALENT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互�
 PUTFORM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 QUIT	cmd	skip		跳过：控制流语句本身；由组12覆盖			
 QUIT_AND_RESTART	cmd	skip		跳过：控制流语句本身；由组12覆盖			
-RANDOMIZE	cmd	call	RANDOMIZE GETTIME()				
+RANDOMIZE	cmd	call	CALL DOC_RANDOMIZE_CONTRACT	期望来源：读写自证；C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:41；默认UseNewRandom=false，两个种子各重放8个随机数；独立进程退出回收随机状态，不依赖有缺陷的INITRAND恢复；隔离契约：仅值断言		int:1	
 REDRAW	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 REF	cmd	skip		本仓库无实现（文档「语义」：ver1.815 起禁用，解析期即报「書式が間違っています」，执行体抛 NotImplCodeEE）			
 REFBYNAME	cmd	skip		本仓库无实现（与 REF 同批禁用；文档「语义」：任何写法都在参数解析阶段报「書式が間違っています」）			
@@ -527,7 +527,7 @@ RESETBGCOLOR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互�
 RESETCOLOR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 RESETDATA	cmd	skip		破坏性：删除全部已登录角色并把通常/局部变量清零（会破坏其它组共享状态）—— 组 8 覆盖			
 RESETGLOBAL	cmd	skip		破坏性：把 GLOBAL 全清零、GLOBALS 清空（其它组依赖的全局状态随之丢失）—— 组 9 覆盖			
-RESET_STAIN	cmd	call	ADDCHARA 0\nRESET_STAIN 0				
+RESET_STAIN	cmd	call	CALL DOC_RESET_STAIN_CONTRACT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1661；默认值来自 Runtime/Config/ConfigData.cs:196（夹具无_replace覆盖），两次重置均恢复默认值；删除新增角色并核对CHARANUM恢复		int:1	xfail: C++将STAIN全部清零，未恢复C#默认污渍值0、0、2、1、8
 RESTART	cmd	skip		跳过：控制流语句本身；由组12覆盖			
 RETURN	cmd	skip		跳过：控制流语句本身；由组4覆盖			
 RETURNF	cmd	skip		跳过：控制流语句本身；由组4覆盖			
@@ -568,7 +568,7 @@ STRLENFORM	cmd	call	STRLENFORM abc	期望来源：C# emuera.em/Emuera/Runtime/Sc
 STRLENFORMU	cmd	call	STRLENFORMU あいう	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:712；固定三字符文本；无共享角色依赖		int:3	
 STRLENU	cmd	call	STRLENU "あいう"	期望来源：文档示例；commands/STRLENU.md		int:3	
 SWAP	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_I:0 = 17\nDOC_STATE_I:1 = 29\nSWAP DOC_STATE_I:0, DOC_STATE_I:1\nCVTMP = (DOC_STATE_I:0 == 29) && (DOC_STATE_I:1 == 17)\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0) && (DOC_STATE_I:1 == DOC_STATE_OLD_I:1)\nRESULT = CVTMP	期望来源：读写自证；写入17/29、交换检查双端、还原并逐项检查		int:1	
-SWAPCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nSWAPCHARA 0, 1				
+SWAPCHARA	cmd	call	CALL DOC_SWAPCHARA_CONTRACT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1196；交换两个临时角色后交换回来并核对；删除新增角色并核对CHARANUM恢复		int:1	
 THROW	cmd	skip		跳过：控制流语句本身；由组13覆盖			
 TIMES	cmd	call	CVTMP = 500\nTIMES CVTMP, 1.25\nRESULT = CVTMP	期望来源：文档示例；commands/TIMES.md，使用局部CVTMP		int:625	
 TINPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
@@ -603,7 +603,7 @@ TRYJUMP	cmd	skip		跳过：控制流语句本身；由组57覆盖
 TRYJUMPFORM	cmd	skip		跳过：控制流语句本身；由组57覆盖			
 TRYJUMPLIST	cmd	skip		跳过：控制流语句本身；由组5覆盖			
 TWAIT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
-UPCHECK	cmd	call	ADDCHARA 0\nTARGET = 0\nPALAM:0:0 = 0\nUP:0 = 30\nDOWN:0 = 10\nUPCHECK				
+UPCHECK	cmd	call	CALL DOC_UPCHECK_CONTRACT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1552；临时角色结算后再次结算，核对不重复应用；完整快照并恢复UP/DOWN及TARGET，删除角色并核对总数；夹具无VariableSize覆盖，快照容量为C#默认上限1000		int:1	
 UPDATECHECK	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 VARI	cmd	call	VARI SMOKE_V = 731\nRESULT = SMOKE_V	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:45；函数私有动态变量声明初值		int:731	
 VARS	cmd	call	VARS DOC_PUBLIC_S = "声明初值"\nRESULT = DOC_PUBLIC_S == "声明初值"	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:69；函数私有动态字符串声明初值		int:1	

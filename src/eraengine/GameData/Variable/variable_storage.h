@@ -170,11 +170,12 @@ public:
 		void updateAfterInputCom();
 		// UpdateInBeginTrain：BEGIN TRAIN 入口（@EVENTTRAIN 之前）的全量复位。
 		//   ASSIPLAY=0 / PREVCOM=-1 / NEXTCOM=-1 / TFLAG 全 0 / TSTR 全 "" +
-		//   全角色 GOTJUEL/TEQUIP/EX/STAIN/PALAM/SOURCE/TCVAR 归零。
+		//   全角色 GOTJUEL/TEQUIP/EX/PALAM/SOURCE/TCVAR 归零，STAIN 恢复默认值。
 		//   **NEXTCOM 必须复位成 -1**：系统层 endCallEventTrain 依据
 		//   「NEXTCOM >= 0」判定是否自动执行下一条调教指令（eramaker 的
 		//   連続実行机制）；若沿用容器初值 0，起床后会直接跳进 COM0。
 		void updateInBeginTrain();
+        void resetStain(int character);
 
 		void delAllChara();
 		// SWAPCHARA / COPYCHARA / ADDCOPYCHARA / PICKUPCHARA（C# 同名命令）

@@ -1268,12 +1268,22 @@ void VariableStorage::updateInBeginTrain()
 
 		// 全角色数值归零（C#：GOTJUEL/TEQUIP/EX/STAIN/PALAM/SOURCE/TCVAR）。
 		static const char* const kCharaKeys[] = {
-			"GOTJUEL", "TEQUIP", "EX", "PALAM", "SOURCE", "TCVAR", "STAIN",
+			"GOTJUEL", "TEQUIP", "EX", "PALAM", "SOURCE", "TCVAR",
 		};
 		for (const char* k : kCharaKeys)
 				zeroCharaSlots(m_charaIntSlots, storageName(QString::fromLatin1(k), eravar::kGlobalScope));
-		// STAIN 走 C# 的 setDefaultStain()：_REPLACE.CSV 初值未装载时按 0
-		// （与 RESET_STAIN 内建指令取同一语义）。
+        // The same defaults are used by RESET_STAIN and BEGIN TRAIN.
+        for (int character = 0; character < charaNum(); ++character)
+            resetStain(character);
+}
+
+void VariableStorage::resetStain(int character)
+{
+    // C# ConfigData.cs:196; setDefaultStain truncates to the configured size.
+    static constexpr qint64 defaults[] = {0, 0, 2, 1, 8};
+    const int size = m_variableConfig.getSize1D(QStringLiteral("STAIN"));
+    for (int i = 0; i < size; ++i)
+        setCharaInt(QStringLiteral("STAIN"), character, i, i < 5 ? defaults[i] : 0);
 }
 
 qint64 VariableStorage::getCharaInt(const QString &name, int charaId, int index) const

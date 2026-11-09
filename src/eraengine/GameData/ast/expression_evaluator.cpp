@@ -3082,13 +3082,8 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         return true;
     }
     case BuiltinOp::ResetStain: {
-        // RESET_STAIN <角色>：STAIN 数组恢复初始值（_REPLACE.CSV 初值未装载时按 0 处理）
-        // STAIN 是**角色**变量，arraySize 查不到 —— 尺寸从 VariableSize 配置取
-        const int target = int(I(0));
-        int n = storage->variableConfig().getSize1D(QStringLiteral("STAIN"));
-        if (n <= 0) n = 100;
-        for (int i = 0; i < n; ++i)
-            storage->setCharaInt(QStringLiteral("STAIN"), target, i, 0);
+        // C# VariableEvaluator.SetDefaultStain shares the training defaults.
+        storage->resetStain(int(I(0)));
         out = QVariant::fromValue<qint64>(0);
         return true;
     }

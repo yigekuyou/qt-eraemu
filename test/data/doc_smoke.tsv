@@ -527,7 +527,7 @@ RESETBGCOLOR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互�
 RESETCOLOR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 RESETDATA	cmd	call	GLOBAL:0 = 731\nGLOBALS:0 = 保留\nFLAG:0 = 91\nADDCHARA 0\nRESETDATA\nRESULT = CHARANUM == 0 && FLAG:0 == 0 && GLOBAL:0 == 731 && GLOBALS:0 == "保留"\nGLOBAL:0 = 0\nGLOBALS:0 =\nRESULT = RESULT && GLOBAL:0 == 0 && GLOBALS:0 == ""	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1149；验证角色及通常变量清零而全局数值和字符串保留；手动恢复全局零值并核对；独立临时游戏退出回收角色引用和所有文件；隔离契约：仅值断言		int:1	
 RESETGLOBAL	cmd	call	GLOBAL:0 = 731\nGLOBALS:0 = 清除\nFLAG:0 = 91\nRESETGLOBAL\nCVTMP = GLOBAL:0 == 0 && GLOBALS:0 == "" && FLAG:0 == 91\nFLAG:0 = 0\nRESULT = CVTMP && FLAG:0 == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1168；验证全局数值和字符串归零而通常变量不变；恢复FLAG后读回；独立临时游戏退出回收角色引用和所有文件；隔离契约：仅值断言		int:1	
-RESET_STAIN	cmd	call	CALL DOC_RESET_STAIN_CONTRACT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1661；默认值来自 Runtime/Config/ConfigData.cs:196（夹具无_replace覆盖），两次重置均恢复默认值；删除新增角色并核对CHARANUM恢复		int:1	xfail: C++将STAIN全部清零，未恢复C#默认污渍值0、0、2、1、8
+RESET_STAIN	cmd	call	CALL DOC_RESET_STAIN_CONTRACT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1661；默认值来自 Runtime/Config/ConfigData.cs:196（夹具无_replace覆盖），两次重置均恢复默认值；删除新增角色并核对CHARANUM恢复		int:1	
 RESTART	cmd	skip		跳过：控制流语句本身；由组12覆盖			
 RETURN	cmd	skip		跳过：控制流语句本身；由组4覆盖			
 RETURNF	cmd	skip		跳过：控制流语句本身；由组4覆盖			

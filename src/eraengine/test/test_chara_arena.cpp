@@ -446,6 +446,21 @@ int main(int argc, char* argv[]) {
               QStringLiteral("PICKUPCHARA 空选择清除角色与引用"));
     }
 
+    {
+        VariableStorage vs;
+        vs.addVoidChara();
+        for (int i = 0; i < 6; ++i) vs.setCharaInt(QStringLiteral("STAIN"), 0, i, 99);
+        vs.resetStain(0);
+        const qint64 expected[] = {0, 0, 2, 1, 8, 0};
+        for (int i = 0; i < 6; ++i)
+            check(vs.getCharaInt(QStringLiteral("STAIN"), 0, i) == expected[i],
+                  QStringLiteral("RESET_STAIN 恢复默认值与尾部零：%1").arg(i));
+        vs.setCharaInt(QStringLiteral("STAIN"), 0, 2, 99);
+        vs.updateInBeginTrain();
+        check(vs.getCharaInt(QStringLiteral("STAIN"), 0, 2) == 2,
+              QStringLiteral("BEGIN TRAIN 与 RESET_STAIN 共用默认值"));
+    }
+
     qInstallMessageHandler(g_prevHandler);
     qDebug().noquote() << "\n================================";
     qDebug().noquote() << "断言数:" << g_assertions;

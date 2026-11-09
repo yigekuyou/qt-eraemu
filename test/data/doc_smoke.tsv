@@ -1,6 +1,6 @@
 # name	kind	mode	snippet	note	input	expected	xfail
 UNDECLARED_STRFORM_X	error	call	PRINTFORMW [%NO_SUCH_SMOKE%]	C# IdentifierDictionary.ThrowException:667；emuera-zhs.xml:224 CanNotInterpreted		err:无法解析的标识符	
-UNDECLARED_EXPR_X	error	call	CVTMP = NO_SUCH_SMOKE + 1	C# IdentifierDictionary.ThrowException:667；emuera-zhs.xml:224 CanNotInterpreted		err:无法解析的标识符	xfail: C++ 实际输出“变量未声明”，与 C# 未定义标识符语义诊断不一致
+UNDECLARED_EXPR_X	error	call	CVTMP = NO_SUCH_SMOKE + 1	C# IdentifierDictionary.ThrowException:667；emuera-zhs.xml:224 CanNotInterpreted		err:无法解析的标识符	
 TOPLEVEL_DIM_WARN	warning	call	#DIM TOP_SMOKE_DIM	ErbLoader：顶层 #DIM 警告并忽略		warn:声明被忽略
 TOPLEVEL_DIMS_WARN	warning	call	#DIMS TOP_SMOKE_DIMS	ErbLoader：顶层 #DIMS 警告并忽略		warn:忽略
 CONST_ASSIGN_X	error	call	VMTX_CI = 1	VariableData/VariableEvaluator：CONST 只读赋值；当前解析器仅警告而未触发必然错误，负向契约不满足		err:不能赋值const变量

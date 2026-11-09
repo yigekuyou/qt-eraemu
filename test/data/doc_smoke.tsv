@@ -459,7 +459,7 @@ INPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定
 INVERTBIT	cmd	call	CVTMP = 0\nINVERTBIT CVTMP, 3\nINVERTBIT CVTMP, 3\nINVERTBIT CVTMP, 0, 2\nRESULT = CVTMP	期望来源：文档示例；commands/INVERTBIT.md，双次反转及多位反转		int:5	
 JUMP	cmd	skip		跳过：控制流语句本身；由组4覆盖			
 JUMPFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖			
-LCSVISASSI	error	call	LCSVISASSI	期望来源：C# emuera.em/Emuera/Runtime/Script/Parser/LogicalLineParser.cs:553；公共cmd转独立错误契约：commands/LCSVISASSI.md证实名字无注册、语义无据；裸未知标识符到达行尾必须拒绝，emuera-zhs.xml:676；不为未知功能编造数值		err:无法解析的行	xfail: C++将无权威来源的LCSVISASSI注册为空操作，未按C#未知命令契约拒绝
+LCSVISASSI	error	call	LCSVISASSI	期望来源：C# emuera.em/Emuera/Runtime/Script/Parser/LogicalLineParser.cs:553；公共cmd转独立错误契约：commands/LCSVISASSI.md证实名字无注册、语义无据；裸未知标识符到达行尾必须拒绝，emuera-zhs.xml:676；不为未知功能编造数值		err:无法解析的行	
 LOADCHARA	cmd	call	CVTMP = CHARANUM == 0\nADDCHARA 0\nCFLAG:0:0 = 731\nNAME:0 = 存档角色\nSAVECHARA "doc_contract", "角色契约", 0\nCFLAG:0:0 = 99\nNAME:0 = 当前角色\nLOADCHARA "doc_contract"\nCVTMP = CVTMP && RESULT == 1 && CHARANUM == 2 && CFLAG:0:0 == 99 && NAME:0 == "当前角色" && CFLAG:1:0 == 731 && NAME:1 == "存档角色"\nDELALLCHARA\nRESULT = CVTMP && CHARANUM == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:2053；读写自证：指定角色保存后改写当前角色，读回追加且现有角色不变；删除角色后核对初始空列表；独立临时游戏退出删除文件恢复不存在状态；隔离契约：仅值断言		int:1	
 LOADDATA	cmd	skip		跳过：控制流语句本身；由组40覆盖			
 LOADGAME	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			

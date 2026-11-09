@@ -325,7 +325,7 @@ int main(int argc, char* argv[]) {
         ev.initRandData(&storage);
         check(num("RAND:1000000") == first, "INITRAND replays the snapshot");
         storage.addVoidChara();
-        storage.writeIntByName(QStringLiteral("NO"), {0}, 9731001);
+        storage.writeIntByName(QStringLiteral("NO"), {0}, 9731001, eravar::kGlobalScope);
         check(num("NO:0") == 9731001 && num("GETCHARA(9731001)") == 0,
               "NO expression and GETCHARA both use the writable character field");
         storage.delAllChara();

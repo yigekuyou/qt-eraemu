@@ -399,13 +399,13 @@ int main(int argc, char* argv[]) {
         vs.setCharaInt(QStringLiteral("CFLAG"), 0, 1, 731);
         vs.setCharaStr(QStringLiteral("NAME"), 0, 0, QStringLiteral("template"));
         vs.addVoidChara();
-        check(vs.readIntByName(QStringLiteral("NO"), {1}) == 0,
+        check(vs.readIntByName(QStringLiteral("NO"), {1}, eravar::kGlobalScope) == 0,
               QStringLiteral("空角色 NO 初始为 0"));
         check(vs.getCharaInt(QStringLiteral("CFLAG"), 1, 1) == 0
                   && vs.getCharaStr(QStringLiteral("NAME"), 1, 0).isEmpty(),
               QStringLiteral("空角色不继承 CSV 0 或其它角色字段"));
-        vs.writeIntByName(QStringLiteral("NO"), {1}, 9731001);
-        check(vs.readIntByName(QStringLiteral("NO"), {1}) == 9731001,
+        vs.writeIntByName(QStringLiteral("NO"), {1}, 9731001, eravar::kGlobalScope);
+        check(vs.readIntByName(QStringLiteral("NO"), {1}, eravar::kGlobalScope) == 9731001,
               QStringLiteral("空角色 NO 可独立改写"));
     }
 

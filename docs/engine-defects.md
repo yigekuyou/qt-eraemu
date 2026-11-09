@@ -324,3 +324,9 @@ C# `VariableEvaluator.CheckDataByFilename:1873–1953` 读取文件头及元数�
 未知裸命令现在按 C# 拒绝执行。组28保留 CLEAR 错误探针供加载诊断断言，
 用 GOTO 绕过该探针的执行，避免正向功能用例因这个故意写入的非法命令中断；
 没有删除探针或放宽 test_diagnostic_limits 的诊断数量断言。
+
+本轮验证尚未完成：首次统一验证在构建过程中被工具60秒超时中断；
+唯一续跑编译通过核心库后，在新增测试因遗漏显式 scope 参数而失败。
+该调用已修正为 `eravar::kGlobalScope`，但按本轮两次构建上限未再执行。
+组35、组0、CTest和七道静态门均未启动，表中修复状态仍待独立验证。
+日志：`.goose/ralph/logs/work4-build.log`、`work4-retry-build.log`。

@@ -152,7 +152,7 @@ GETFONT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环�
 GETKEY	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
 GETKEYTRIGGERED	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
 GETLINESTR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-GETMETH	func	call	CVTMP = GETMETH("DOC_STATE_NUMBER", -1) == 731 && GETMETH("DOC_STATE_UNDEFINED_METHOD", -9) == -9	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7480；助手返回常量731，缺失方法返回指定默认值；隔离契约：未定义的函数 GETMETH		int:1	xfail: C++未注册GETMETH，无法按C#动态调用数值方法
+GETMETH	func	call	CVTMP = GETMETH("DOC_STATE_NUMBER", -1) == 731 && GETMETH("DOC_STATE_UNDEFINED_METHOD", -9) == -9	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7480；助手返回常量731，缺失方法返回指定默认值；隔离契约：未定义的函数 GETMETH		int:1	
 GETMETHS	func	call	CVTMP_S '= GETMETHS("DOC_STATE_TEXT", "缺失") + GETMETHS("DOC_STATE_UNDEFINED_METHOD", "默认")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7510；助手返回甲乙，缺失方法返回指定默认值；隔离契约：未定义的函数 GETMETHS		str:甲乙默认	xfail: C++未注册GETMETHS，无法按C#动态调用字符串方法
 GETMILLISECOND	func	call	CVTMP = GETMILLISECOND()\nCVTMP = CVTMP >= 63082281600000 && CVTMP < 66238041600000	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2929；测试宿主日期在2000至2099年；按DateTime.Ticks的公元1年纪元检查范围		int:1
 GETNUM	func	call	CVTMP = GETNUM(ABL, "技巧")	functions/GETNUM.md#语义		int:2	

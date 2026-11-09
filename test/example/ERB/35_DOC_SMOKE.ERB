@@ -983,7 +983,7 @@ NONG += RESULT
 ; SKIP GETKEYTRIGGERED —— 跳过：需要玩家交互；无法在无交互环境判定
 ; DOC_SMOKE GETLINESTR func skip
 ; SKIP GETLINESTR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
-; DOC_SMOKE GETMETH func call xfail=C++未注册GETMETH，无法按C#动态调用数值方法
+; DOC_SMOKE GETMETH func call
 CVTMP = GETMETH("DOC_STATE_NUMBER", -1) == 731 && GETMETH("DOC_STATE_UNDEFINED_METHOD", -9) == -9
 CALL ASSERT_EQ(CVTMP, 1, "GETMETH")
 NONG += RESULT

@@ -34,6 +34,8 @@
 #include <QFileInfo>
 #include <QDir>
 
+#include "ast/script_time.h"
+#include <QTimeZone>
 #include "ast/ast_builder.h"
 #include "ast/expression_evaluator.h"
 #include "ast/function_types.h"
@@ -575,8 +577,27 @@ int main(int argc, char* argv[]) {
         // --- 系统变量查询 ---
         execOne(QStringLiteral("CURRENTREDRAW"));
         check(storage.getSystemVariable("RESULT", 0) == 1, "CURRENTREDRAW -> RESULT == 1");
+        const QTimeZone east(9 * 60 * 60);
+        check(ScriptTime::milliseconds(QDateTime(QDate(1, 1, 1), QTime(0, 0), east)) == 0,
+              "C# epoch starts at local 0001-01-01, without UTC conversion");
+        check(ScriptTime::milliseconds(QDateTime(QDate(1970, 1, 1), QTime(0, 0), east))
+                  == Q_INT64_C(62135596800000), "C# epoch differs from Unix epoch");
+        const QDateTime leap(QDate(2000, 2, 29), QTime(12, 34, 56, 789), east);
+        check(ScriptTime::milliseconds(leap) == Q_INT64_C(63087424496789),
+              "C# ticks preserve leap days and local milliseconds");
+        check(ScriptTime::number(leap) == Q_INT64_C(20000229123456789),
+              "GETTIME numeric calendar encoding");
+        storage.setGlobalStr1DInCurrentFrame("RESULTS", 0, "stale");
+        storage.setGlobalStr1DInCurrentFrame("RESULTS", 1, "preserved");
         execOne(QStringLiteral("GETTIME"));
-        check(storage.getSystemVariable("RESULT", 0) > 0, "GETTIME -> RESULT > 0");
+        const QString stamp = QString::number(storage.getSystemVariable("RESULT", 0));
+        const QString formatted = storage.getGlobalStr1DInCurrentFrame("RESULTS", 0);
+        QString digits = formatted;
+        digits.remove('/').remove(' ').remove(':');
+        check(stamp.size() == 17 && formatted.size() == 19 && digits == stamp.left(14),
+              "GETTIME writes matching numeric and string timestamps");
+        check(storage.getGlobalStr1DInCurrentFrame("RESULTS", 1) == "preserved",
+              "GETTIME only writes RESULTS:0");
 
         // --- 带实参 + 字符串返回值写 RESULTS:0 ---
         // REPLACE 的第 2 引数是**正则**（C# ReplaceMethod 用 new Regex()）；

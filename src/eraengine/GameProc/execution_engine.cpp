@@ -34,6 +34,7 @@
 #include "ast/expression_ast.h"
 #include "ast/name_interner.h"
 #include "ast/ast_builder.h"
+#include "ast/script_time.h"
 #include "ast/function_types.h"   // 函数语句（isBuiltinFunction / builtinFunctionReturnType）
 #include "ast/print_template.h"
 #include "era_parse_table.h"
@@ -1645,6 +1646,14 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             const auto* lhs = args[0].ast.data();
             return handleCompoundAssignment(lhs, name + "=", args[1].raw, args[1].ast);
         }
+        return true;
+    }
+
+    // C# Process.ScriptProc GETTIME writes both results from the same local time.
+    if (name == QLatin1String("GETTIME")) {
+        const QDateTime now = QDateTime::currentDateTime();
+        m_storage->setSystemVariable("RESULT", 0, ScriptTime::number(now));
+        m_storage->setGlobalStr1DInCurrentFrame("RESULTS", 0, ScriptTime::text(now));
         return true;
     }
 

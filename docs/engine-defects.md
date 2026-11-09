@@ -202,3 +202,24 @@ C++ `variable_storage.cpp:1518` 的 `pickupChara` 逐项追加索引，未去重
 | `LCSVISASSI` | C++将无权威来源的LCSVISASSI注册为空操作，未按C#未知命令契约拒绝 | `emuera.em/Emuera/Runtime/Script/Parser/LogicalLineParser.cs:553` |
 | `REF` | C++的REF未按C#已禁用命令契约在参数解析阶段报告格式错误 | `emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2212` |
 | `REFBYNAME` | C++的REFBYNAME未按C#已禁用命令契约在参数解析阶段报告格式错误 | `emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2212` |
+
+## 批次 A：时间契约修复
+
+`GETSECOND`、`GETMILLISECOND` 改用本地日历从公元 1 年起累计的毫秒，
+不再分别使用当天秒数和 Unix 纪元；命令与函数共享 `script_time.h` 的转换。
+`GETTIME` 命令在一次时间采样中同时写入 17 位日期数值 RESULT 与
+`yyyy/MM/dd HH:mm:ss` 格式 RESULTS:0。
+
+任务说明勘误：C# `Process.ScriptProc.cs:383–394` 写的是日期数值及
+单个日期字符串，不是秒数和 RESULTS:0..6 分项；现有用例期望正确，无需更改。
+函数证据：`Creator.Method.cs:2893–2903`、`:2913–2915`、`:2926–2929`、`:2943–2947`。
+
+| 用例 | 状态 |
+|---|---|
+| GETSECOND | 已修复并通过验证，待提交后补提交号 |
+| GETMILLISECOND | 已修复并通过验证，待提交后补提交号 |
+| GETTIME | 已修复并通过验证，待提交后补提交号 |
+| GETTIME_CMD_FORMAT | 已修复并通过验证，待提交后补提交号 |
+
+本批验证：`-Werror` 构建通过，组35通过（剩余33条 xfail），登记校验33/33，
+CTest 76/76通过（包含三个回归哨兵）。日志位于 `.goose/ralph/logs/*-a.log`。

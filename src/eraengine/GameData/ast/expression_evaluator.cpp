@@ -18,6 +18,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "expression_evaluator.h"
+#include "script_time.h"
 #include "system_variables.h"
 #include "constant_table.h"
 #include "expression_ast.h"
@@ -2195,16 +2196,12 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     // GETTIME() -> YYYYMMDDhhmmssmmm（17 位，C# GettimeMethod）；GETTIMES 同 C# GettimesMethod
     case BuiltinOp::GetTime: {
         const QDateTime now = QDateTime::currentDateTime();
-        qint64 date = now.date().year();
-        date = (date * 100 + now.date().month()) * 100 + now.date().day();
-        date = (date * 100 + now.time().hour()) * 100 + now.time().minute();
-        date = (date * 100 + now.time().second()) * 1000 + now.time().msec();
-        out = QVariant::fromValue<qint64>(date);
+        out = QVariant::fromValue<qint64>(ScriptTime::number(now));
         return true;
     }
-    case BuiltinOp::GetTimes: out = QVariant(QDateTime::currentDateTime().toString(QStringLiteral("yyyy/MM/dd HH:mm:ss"))); return true;
-    case BuiltinOp::GetMillisecond: out = QVariant::fromValue<qint64>(QDateTime::currentMSecsSinceEpoch()); return true;
-    case BuiltinOp::GetSecond: out = QVariant::fromValue<qint64>(QTime::currentTime().msecsSinceStartOfDay() / 1000); return true;
+    case BuiltinOp::GetTimes: out = QVariant(ScriptTime::text(QDateTime::currentDateTime())); return true;
+    case BuiltinOp::GetMillisecond: out = QVariant::fromValue<qint64>(ScriptTime::milliseconds(QDateTime::currentDateTime())); return true;
+    case BuiltinOp::GetSecond: out = QVariant::fromValue<qint64>(ScriptTime::milliseconds(QDateTime::currentDateTime()) / 1000); return true;
     case BuiltinOp::MoneyStr: {
         const qint64 money = I(0);
         const QString amount = QString::number(money);

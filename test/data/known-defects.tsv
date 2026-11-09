@@ -4,7 +4,6 @@ doc	EXISTMETH	C++未注册EXISTMETH，无法按C#查询用户方法返回类型	
 doc	GETMETH	C++未注册GETMETH，无法按C#动态调用数值方法	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7480	./test/run_example.sh 35
 doc	GETMETHS	C++未注册GETMETHS，无法按C#动态调用字符串方法	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7510	./test/run_example.sh 35
 doc	VARSETEX	C++未注册VARSETEX，无法按C#字符串变量名批量赋值	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:552	./test/run_example.sh 35
-doc	ERDNAME	C++未注册ERDNAME，无法按C#从变量名表反查下标名称	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7359	./test/run_example.sh 35
 doc	ARRAYMSORTEX	C++未注册ARRAYMSORTEX，无法按C#按名字联动排序	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:380	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
 doc	CHKGLOBALDATA	C++仅注册CHKGLOBALDATA语句形式，缺少C#保留实现的式中函数接口	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2447	./test/run_example.sh 35
 doc	CHKVARDATA	C++仅注册CHKVARDATA语句形式，缺少C#保留实现的式中函数接口	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2478	./test/run_example.sh 35

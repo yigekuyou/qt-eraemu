@@ -459,6 +459,15 @@ STORE_CASES = [
     ], "int:1", "数据表：筛选返回匹配行数",
      ['CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
 
+    ("VST_DT_COLUMN_OPTIONS", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
+        'DT_COLUMN_OPTIONS "VMTX_DT", "c0", DEFAULT = 23',
+        'CVTMP = DT_ROW_ADD("VMTX_DT")',
+        'CVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")',
+    ], "int:23", "数据表：列默认值用于新行",
+     ['CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
+
     ("VST_DT_COLUMN", [
         'CVTMP = DT_CREATE("VMTX_DT")',
         'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")',

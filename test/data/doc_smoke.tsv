@@ -140,7 +140,7 @@ GDRAWSPRITE	func	skip		跳过：需要图形/音频/宿主；无法在无交互�
 GETBGCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETBIT_B1_1	func	call	CVTMP = GETBIT(10, 2)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3692；期望来源：文档示例 functions/GETBIT.md		int:0	
 GETBIT	func	call	CVTMP = GETBIT(10, 1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3692；期望来源：文档示例 functions/GETBIT.md		int:1	
-GETCHARA	func	call	SMOKE_I = DOC_STATE_I:0\nDOC_STATE_I:0 = CHARANUM\nADDVOIDCHARA\nNO:(DOC_STATE_I:0) = 9731001\nCVTMP = GETCHARA(9731001) == DOC_STATE_I:0\nDELCHARA DOC_STATE_I:0\nCVTMP = CVTMP && CHARANUM == DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2027；新增专用编号角色，查询后删除并核对总数		int:1	xfail: C++按模板号而非可写NO查询角色，无法找到运行时修改的编号
+GETCHARA	func	call	SMOKE_I = DOC_STATE_I:0\nDOC_STATE_I:0 = CHARANUM\nADDVOIDCHARA\nNO:(DOC_STATE_I:0) = 9731001\nCVTMP = GETCHARA(9731001) == DOC_STATE_I:0\nDELCHARA DOC_STATE_I:0\nCVTMP = CVTMP && CHARANUM == DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2027；新增专用编号角色，查询后删除并核对总数		int:1	
 GETCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETCONFIG	func	call	CVTMP = GETCONFIG("フォントサイズ")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5040；夹具CSV/_default.config显式设置字体大小18及字体名ＭＳ ゴシック		int:18	
 GETCONFIGS	func	call	CVTMP_S '= GETCONFIGS("フォント名")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5040；夹具CSV/_default.config显式设置字体大小18及字体名ＭＳ ゴシック		str:ＭＳ ゴシック	

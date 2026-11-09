@@ -2892,7 +2892,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         for (int i = 0; i < count; ++i) {
             const bool isSp = storage->isSpChara(i);
             if (wantSp != isSp) continue;
-            if (storage->charaCsvNo(i) == static_cast<int>(no)) {
+            if (storage->getCharaInt(QStringLiteral("NO"), i, 0) == no) {
                 out = QVariant::fromValue<qint64>(i);
                 return true;
             }

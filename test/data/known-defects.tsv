@@ -12,7 +12,6 @@ doc	GETMETHS	C++未注册GETMETHS，无法按C#动态调用字符串方法	emuer
 doc	VARSETEX	C++未注册VARSETEX，无法按C#字符串变量名批量赋值	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:552	./test/run_example.sh 35
 doc	ERDNAME	C++未注册ERDNAME，无法按C#从变量名表反查下标名称	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7359	./test/run_example.sh 35
 doc	GETNUMB	C++将GETNUMB按GETNUM变量引用参数处理，不支持C#字符串变量名参数	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3803	./test/run_example.sh 35
-doc	GETCHARA	C++按模板号而非可写NO查询角色，无法找到运行时修改的编号	emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1330	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
 doc	ARRAYMSORTEX	C++未注册ARRAYMSORTEX，无法按C#按名字联动排序	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:380	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
 doc	COPYCHARA	C++按目标、源顺序复制角色，C#参数顺序为源、目标	emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1179	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
 doc	RESET_STAIN	C++将STAIN全部清零，未恢复C#默认污渍值0、0、2、1、8	emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1661	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35

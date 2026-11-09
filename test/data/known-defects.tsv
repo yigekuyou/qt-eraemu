@@ -1,5 +1,4 @@
 # doc	name	reason	C# evidence file:line	reproduction command
-doc	STR_TO_INT_ARG_X	当前引擎的参数类型诊断不符合 C# 消息要点	emuera.em/Emuera/Runtime/Script/Statements/Function/FunctionMethod.cs:264	./test/run_example.sh 35
 doc	ARRAYMSORT	整数基准数组与字符串数组未按C#相同置换联动排序	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4103	./test/run_example.sh 35
 doc	EXISTMETH	C++未注册EXISTMETH，无法按C#查询用户方法返回类型	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7540	./test/run_example.sh 35
 doc	GETMETH	C++未注册GETMETH，无法按C#动态调用数值方法	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7480	./test/run_example.sh 35

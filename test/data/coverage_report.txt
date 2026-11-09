@@ -4,7 +4,7 @@
 # 判定：代码行出现=已执行；doc_smoke.tsv mode=skip=跳过（附原因）；其余=未覆盖。
 
 ## Emuera 原版命令（263 条）
-  doc_smoke asserted/called/skip：4/139/58
+  doc_smoke asserted/called/skip：6/137/58
       · 仅调用 ADDCHARA
       · 仅调用 ADDCOPYCHARA
       · 仅调用 ADDVOIDCHARA
@@ -34,7 +34,6 @@
       · 仅调用 DELCHARA
       · 仅调用 DELDATA
       · 仅调用 DUMPRAND
-      · 仅调用 ENCODETOUNI
       · 仅调用 ENDNOSKIP
       · 仅调用 FONTBOLD
       · 仅调用 FONTITALIC
@@ -56,7 +55,6 @@
       · 仅调用 ONEINPUT
       · 仅调用 ONEINPUTS
       · 仅调用 PICKUPCHARA
-      · 仅调用 POWER
       · 仅调用 PRINT
       · 仅调用 PRINTBUTTON
       · 仅调用 PRINTBUTTONC
@@ -211,7 +209,7 @@
   PRINT 族后缀变体  ：72（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## Emuera 原版式中函数（269 条）
-  doc_smoke asserted/called/skip：49/158/62
+  doc_smoke asserted/called/skip：96/132/41
       · 仅调用 ARRAYMSORT
       · 仅调用 CBGCLEAR
       · 仅调用 CBGCLEARBUTTON
@@ -226,8 +224,6 @@
       · 仅调用 CHKFONT
       · 仅调用 CLIENTHEIGHT
       · 仅调用 CLIENTWIDTH
-      · 仅调用 COLOR_FROMNAME
-      · 仅调用 COLOR_FROMRGB
       · 仅调用 CSVABL
       · 仅调用 CSVBASE
       · 仅调用 CSVCALLNAME
@@ -244,7 +240,6 @@
       · 仅调用 CSVTALENT
       · 仅调用 CURRENTALIGN
       · 仅调用 CURRENTREDRAW
-      · 仅调用 ENCODETOUNI
       · 仅调用 ENUMFILES
       · 仅调用 ENUMFUNCBEGINSWITH
       · 仅调用 ENUMFUNCENDSWITH
@@ -311,7 +306,6 @@
       · 仅调用 ISSKIP
       · 仅调用 LINEISEMPTY
       · 仅调用 LOADTEXT
-      · 仅调用 LOG10
       · 仅调用 MAP_CLEAR
       · 仅调用 MAP_CREATE
       · 仅调用 MAP_EXIST
@@ -329,7 +323,6 @@
       · 仅调用 MOUSESKIP
       · 仅调用 MOUSEX
       · 仅调用 MOUSEY
-      · 仅调用 POWER
       · 仅调用 PRINTCLENGTH
       · 仅调用 PRINTCPERLINE
       · 仅调用 RAND
@@ -348,52 +341,12 @@
       · 仅调用 SPRITEPOSY
       · 仅调用 SPRITESETPOS
       · 仅调用 SPRITEWIDTH
-      · 仅调用 STRFORM
-      · 仅调用 STRLENSU
-      · 仅调用 UNICODEBYTE
       · 仅调用 VARSIZE
-      · 仅调用 XML_ADDATTRIBUTE
-      · 仅调用 XML_ADDATTRIBUTE_BYNAME
-      · 仅调用 XML_ADDNODE
-      · 仅调用 XML_ADDNODE_BYNAME
-      · 仅调用 XML_DOCUMENT
-      · 仅调用 XML_EXIST
-      · 仅调用 XML_GET
-      · 仅调用 XML_GET_BYNAME
-      · 仅调用 XML_RELEASE
-      · 仅调用 XML_REMOVEATTRIBUTE
-      · 仅调用 XML_REMOVEATTRIBUTE_BYNAME
-      · 仅调用 XML_REMOVENODE
-      · 仅调用 XML_REMOVENODE_BYNAME
-      · 仅调用 XML_REPLACE
-      · 仅调用 XML_REPLACE_BYNAME
-      · 仅调用 XML_SET
-      · 仅调用 XML_SET_BYNAME
-      · 仅调用 XML_TOSTR
       · SKIP ARRAYMSORTEX —— C#参考未启用，C++也未登记
       · SKIP BITMAP_CACHE_ENABLE —— C#参考未启用，C++也未登记
       · SKIP CHKGLOBALDATA —— 接口仅供内部快照流程
       · SKIP CHKVARDATA —— 接口仅供内部快照流程
       · SKIP CLEARMEMORY —— 文档备注明示它实为式中函数（用法是 `{CLEARMEMORY()}`），不能作为独立语句写，而本清单按 EE 命令表把它注…
-      · SKIP DT_CELL_GET —— 需要预先创建并填充 DataTable
-      · SKIP DT_CELL_GETS —— 需要预先创建并填充 DataTable
-      · SKIP DT_CELL_ISNULL —— 需要预先创建并填充 DataTable
-      · SKIP DT_CELL_SET —— 需要预先创建并填充 DataTable
-      · SKIP DT_CLEAR —— 需要预先创建 DataTable
-      · SKIP DT_COLUMN_ADD —— 需要预先创建 DataTable
-      · SKIP DT_COLUMN_EXIST —— 需要预先创建 DataTable
-      · SKIP DT_COLUMN_LENGTH —— 需要预先创建 DataTable
-      · SKIP DT_COLUMN_NAMES —— 需要预先创建 DataTable
-      · SKIP DT_COLUMN_REMOVE —— 需要预先创建 DataTable
-      · SKIP DT_CREATE —— 会建立进程级 DataTable 状态
-      · SKIP DT_EXIST —— 依赖进程级 DataTable 状态
-      · SKIP DT_NOCASE —— 需要预先创建 DataTable
-      · SKIP DT_RELEASE —— 会释放进程级 DataTable 状态
-      · SKIP DT_ROW_ADD —— 需要预先创建 DataTable
-      · SKIP DT_ROW_LENGTH —— 需要预先创建 DataTable
-      · SKIP DT_ROW_REMOVE —— 需要预先创建 DataTable
-      · SKIP DT_ROW_SET —— 需要预先创建 DataTable
-      · SKIP DT_SELECT —— 需要预先创建 DataTable
       · SKIP ERDNAME —— C++ 当前未实现或签名校验不完整
       · SKIP EXISTFILE —— C++ 当前未实现或签名校验不完整
       · SKIP EXISTMETH —— C++ 当前未实现或签名校验不完整
@@ -429,8 +382,6 @@
       · SKIP SETTEXTBOX —— 依赖 GUI 文本框控件（GUIDE 明列）：整体替换输入框内容，文档形态为式中函数 SETTEXTBOX("文字")
       · SKIP SETVAR —— C++ 当前未实现或签名校验不完整
       · SKIP SPRITEDISPOSEALL —— C++ 当前未实现或签名校验不完整
-      · SKIP TOFULL —— 依赖 Config.Language 区域设置
-      · SKIP TOHALF —— 依赖 Config.Language 区域设置
       · SKIP VARSETEX —— C++ 当前未实现或签名校验不完整
   已有用例执行      ：233
   跳过（未执行）    ：36
@@ -473,7 +424,7 @@
   PRINT 族后缀变体  ：0（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## EmueraEE 扩展命令（59 条）
-  doc_smoke asserted/called/skip：0/25/29
+  doc_smoke asserted/called/skip：1/25/28
       · 仅调用 BINPUT
       · 仅调用 BINPUTS
       · 仅调用 CLEARBGIMAGE
@@ -513,7 +464,6 @@
       · SKIP COLUMNPRINTW —— ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖
       · SKIP COLUMNRESIZE —— ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖
       · SKIP COLUMNWAIT —— ERB 库函数（EmueraEE 附带 COLUMN_LIB，非引擎命令）：CALL 形态由手写组 38 覆盖
-      · SKIP DT_COLUMN_OPTIONS —— 需要已创建的 DataTable
       · SKIP FORCE_BEGIN —— 破坏流程：绕过 __CAN_BEGIN__ 检查强制切换系统流程且不返回
       · SKIP FORCE_QUIT —— 不等待输入立即结束游戏并退出程序（文档「语义」）
       · SKIP FORCE_QUIT_AND_RESTART —— 不等待输入立即结束游戏并重启程序（文档「语义」）

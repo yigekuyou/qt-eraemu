@@ -1,3 +1,4 @@
+#include "user_function.h"
 #include "print_template.h"
 #include "game_paths.h"
 /*
@@ -2440,12 +2441,59 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         out = QVariant::fromValue<qint64>(found);
         return true;
     }
-    case BuiltinOp::GetNum: {
-        // GETNUM(变量, "常量名") -> CSV 常量名对应的整数下标（对齐 C# ConstantData.TryKeywordToInteger）
+    case BuiltinOp::ExistMeth:
+    case BuiltinOp::GetMeth:
+    case BuiltinOp::GetMethS: {
+        const QString name = S(0).toUpper();
+        const auto* builtin = findBuiltinFunction(name.toStdString());
+        const auto* method = m_userMethodLookup ? m_userMethodLookup(name) : nullptr;
+        const bool userMethod = method && method->isMethod;
+        const OperandType type = builtin ? builtin->ret
+            : userMethod ? method->returnType : OperandType::Unknown;
+        if (op == BuiltinOp::ExistMeth) {
+            bool callable = type != OperandType::Unknown;
+            if (builtin && builtin->minArgs > 0) callable = false;
+            if (userMethod) for (const auto& parameter : method->params)
+                if (parameter.isReference) callable = false;
+            out = QVariant::fromValue<qint64>(!callable ? 0 : type == OperandType::Str ? 2 : 1);
+            return true;
+        }
+        if (type == OperandType::Unknown) {
+            if (node.arguments().size() < 2 || node.isArgOmitted(1))
+                throw std::runtime_error(QStringLiteral("没有找到行内函数\"%1\"").arg(name).toStdString());
+            out = evaluateNode(*node.arguments().at(1), storage, gameBaseData, scope);
+            return true;
+        }
+        const OperandType expected = op == BuiltinOp::GetMethS ? OperandType::Str : OperandType::Int;
+        if (type != expected)
+            throw std::runtime_error(QStringLiteral("%1函数返回值的类型不正确").arg(name).toStdString());
+        const auto arguments = node.arguments().mid(2);
+        FunctionNode call(name, arguments);
+        if (builtin) {
+            const QString error = validateBuiltinCall(*builtin, arguments);
+            if (!error.isEmpty()) throw std::runtime_error(error.toStdString());
+            call.setBuiltinIndex(int(builtin - kBuiltinFunctions));
+        }
+        out = evaluateFunction(call, storage, gameBaseData, scope);
+        return true;
+    }
+    case BuiltinOp::GetNum:
+    case BuiltinOp::GetNumB: {
         const VariableNode* var = argVar(node, 0);
-        if (!var || !m_constantTable) { out = QVariant::fromValue<qint64>(-1); return true; }
-        const int idx = m_constantTable->indexForVariable(var->name(), S(1));
-        out = QVariant::fromValue<qint64>(idx);
+        const QString variableName = op == BuiltinOp::GetNumB ? S(0) : (var ? var->name() : QString());
+        if (op == BuiltinOp::GetNumB && storage->shapeOf(variableName, scope).lengths.isEmpty())
+            throw std::runtime_error(QStringLiteral("GETNUMB的第1参数\"%1\"不是变量名").arg(variableName).toStdString());
+        const int index = m_constantTable ? m_constantTable->indexForVariable(variableName, S(1)) : -1;
+        out = QVariant::fromValue<qint64>(index);
+        return true;
+    }
+    case BuiltinOp::ErdName: {
+        const VariableNode* var = argVar(node, 0);
+        QString name = var ? var->name() : QString();
+        if (node.arguments().size() > 2) name += QLatin1Char('@') + QString::number(I(2));
+        const qint64 index = I(1);
+        out = m_constantTable && index >= 0 && index <= std::numeric_limits<int>::max()
+            ? m_constantTable->nameAt(ConstantTable::csvForVariable(name), int(index)) : QString();
         return true;
     }
     case BuiltinOp::ExistCsv: {

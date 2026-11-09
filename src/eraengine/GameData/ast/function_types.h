@@ -112,7 +112,7 @@ enum class BuiltinOp : quint16 {
     MoneyStr, BarStr, PrintCPerLine, PrintCLength, SumArray, SumCharaArray,
     MaxArray, MaxCharaArray, MinArray, MinCharaArray, InRangeArray, InRangeCharaArray,
     Match, CharaMatch, GroupMatch, Nosames, Allsames, FindElement,
-    FindLastElement, GetNum, VarSize, GetConfig, GetConfigs,
+    FindLastElement, GetNum, GetNumB, ErdName, ExistMeth, GetMeth, GetMethS, VarSize, GetConfig, GetConfigs,
     ExistCsv, CsvChara, GetColor, GetStyle,
     // ---- 显示状态查询（语句形式与式中形式都用；对齐 C# 的 Console 系函数）----
     GetDefColor, GetBgColor, GetDefBgColor, CurrentRedraw,
@@ -249,7 +249,11 @@ inline constexpr BuiltinFunctionSpec kBuiltinFunctions[] = {
     {"INRANGE"             , OperandType::Int, 3, 3, "iii", false, BuiltinOp::InRange},
     {"INRANGEARRAY"        , OperandType::Int, 3, 6, "niii", false, BuiltinOp::InRangeArray},
     {"INRANGECARRAY"       , OperandType::Int, 3, 6, "viii", false, BuiltinOp::InRangeCharaArray},
-    {"GETNUMB"             , OperandType::Int, 2, 2, "vs", false, BuiltinOp::GetNum},
+    {"GETNUMB"             , OperandType::Int, 2, 2, "ss", false, BuiltinOp::GetNumB},
+    {"EXISTMETH"           , OperandType::Int, 1, 1, "s", false, BuiltinOp::ExistMeth},
+    {"GETMETH"             , OperandType::Int, 1, -1, "sia", false, BuiltinOp::GetMeth},
+    {"GETMETHS"            , OperandType::Str, 1, -1, "ssa", false, BuiltinOp::GetMethS},
+    {"ERDNAME"             , OperandType::Str, 2, 3, "vii", false, BuiltinOp::ErdName},
     {"ARRAYMSORT"          , OperandType::Int, 2, -1, "v", false, BuiltinOp::ArrayMSort},
     // [qdbug] C# 原版全量：STRLEN/STRLENU 是基础版正式名（BuiltInFunctionCode.cs:111/114，
     //   STRLENS/STRLENSU 在 C# 基础版被注释、属 EE 扩展名 —— 两套名字都收，

@@ -1490,6 +1490,7 @@ void VariableStorage::addSpChara(int csvNo)
 		const int index = m_charaList.size();
 		m_charaList.append(csvNo);
 		seedCharaInstance(index, csvNo);
+        setCharaIntRaw(QStringLiteral("NO"), index, 0, csvNo);
 		m_charaSp.insert(index);
 		qDebug() << "[chara] ADDSPCHARA" << csvNo << "-> index" << index;
 }
@@ -1632,6 +1633,7 @@ void VariableStorage::appendCharacterSnapshot(const CharacterSnapshot& snapshot)
                     target.cells[qsizetype(base + i)] = it.value().cells.value(qsizetype(source.value() + i));
             }
         }
+        setCharaIntRaw(QStringLiteral("NO"), index, 0, entry.number);
         if (entry.special) m_charaSp.insert(index);
     }
 }
@@ -2742,13 +2744,7 @@ EraBinaryData::Document VariableStorage::captureBinarySave(EraBinaryData::FileTy
             for(const auto& e:charaMap.entries()) {
                 auto& entries = e.user ? c.userDefined : c.builtins;
                 entries.append(readSaveEntry(e, index));
-                // NO is the character-list metadata, not an ordinary template
-                // field.  Its persisted value must be the CSV number belonging
-                // to this runtime slot, even though the other fields are read
-                // from the sparse template-keyed character arena.
-                if (e.name.compare(QStringLiteral("NO"), Qt::CaseInsensitive) == 0
-                    && !entries.last().integers.isEmpty())
-                    entries.last().integers[0] = charaCsvNo(index);
+
             }
             document.characters.append(c);
         }

@@ -176,6 +176,9 @@ void ScriptRunner::setExpressionEvaluator(ExpressionEvaluator* evaluator) {
         // 节点级整数分派（readIntNode/writeIntNode）需要存储：作用域守卫与
         // 名字级原语都在 VariableStorage 上（顺带注册维数 provider）。
         m_evaluator->setVariableStorage(m_storage);
+        m_evaluator->setUserMethodLookup([this](const QString& name) {
+            return m_table->userFunction(name);
+        });
         // 表达式中的用户自定义函数经本执行链回调
         m_evaluator->setUserFunctionInvoker(
             [this](const QString& name, const QList<QVariant>& args,

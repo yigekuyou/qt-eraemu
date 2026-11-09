@@ -32,6 +32,7 @@
 #include "../mt19937.h"
 #include "text_encoding.h"
 
+struct UserFunctionDecl;
 class VariableStorage; // Forward declaration
 class ConstantTable;  // Forward declaration（CSV 常量名表）
 
@@ -79,6 +80,9 @@ public:
                                                    const QList<const ExpressionNode*> &argNodes,
                                                    QVariant &out)>;
     void setUserFunctionInvoker(UserFunctionInvoker invoker) { m_userInvoker = std::move(invoker); }
+
+    using UserMethodLookup = std::function<const UserFunctionDecl*(const QString&)>;
+    void setUserMethodLookup(UserMethodLookup lookup) { m_userMethodLookup = std::move(lookup); }
 
     // CSV 常量名表（把变量字符串下标解析为整数下标，对齐 C# VariableStrArgTerm）
     void setConstantTable(const ConstantTable* table) { m_constantTable = table; }
@@ -421,6 +425,7 @@ private:
 
     FormIgnoreProvider m_formIgnoreProvider;
     UserFunctionInvoker m_userInvoker;
+    UserMethodLookup m_userMethodLookup;
     IntegerConfigProvider m_integerConfigProvider;
     ConfigProvider m_configProvider;
     std::function<bool()> m_saveCompressionProvider;

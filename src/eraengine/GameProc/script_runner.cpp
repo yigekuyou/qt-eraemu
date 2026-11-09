@@ -1603,11 +1603,12 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
             const int rank = decl ? decl->dimension : meta.dimension;
             const auto type = decl ? decl->type : meta.type;
             if (type == OperandType::Unknown || rank < 1 || rank > 3)
-                return failCopy(QStringLiteral("未定义的数组：%1（源=%2，目标=%3）")
-                                    .arg(var, names.value(0), names.value(1)));
-            if ((decl ? decl->isCharaData : meta.characterData)
-                || (i == 1 && (decl ? decl->isConst : meta.readOnly)))
-                return failCopy(QStringLiteral("不支持角色数组或只读目标：%1").arg(var));
+                return failCopy(QStringLiteral("第%1参数\"%2\"指定的变量名不存在")
+                                    .arg(i + 1).arg(var));
+            if (decl ? decl->isCharaData : meta.characterData)
+                return failCopy(QStringLiteral("第%1参数\"%2\"是一个角色变量(不支持)").arg(i + 1).arg(var));
+            if (i == 1 && (decl ? decl->isConst : meta.readOnly))
+                return failCopy(QStringLiteral("第2参数\"%1\"是一个只读变量").arg(var));
             // 形状的唯一入口（声明 -> 装载期尺寸表 -> 多维容器几何）；REF 的键
             // 已在 storageName 里解析成目标数组，所以拿到的是目标的形状。
             auto shape = m_storage->shapeOf(var, arrayScope).lengths;

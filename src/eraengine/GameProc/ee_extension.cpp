@@ -550,7 +550,6 @@ void registerEeExtensions(ExtensionRegistry& ext, ExtensionAstAdapter& ast,
         //    不再登记桩（fail-fast 会拒绝核心名重复注册）。
         // 清单收录但**无据可考 / 疑似伪名**（文档已在 test/data/commands/ 记录）：
         QStringLiteral("GETTEXTSIZE"),          // EE readme 的笔误（实为 GETTEXTBOX）
-        QStringLiteral("LCSVISASSI"),           // 任何文档/源码均无记载
         QStringLiteral("OCLEARLINE"),           // 仅名字，语义无权威来源
         QStringLiteral("FSTRJOIN"),             // 「F+STRJOIN」伪名（分栏场景）
         QStringLiteral("STRJOIN1"),             // 同上

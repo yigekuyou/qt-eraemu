@@ -3231,7 +3231,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         if (ok) { out = QVariant::fromValue<qint64>(qint64(v & 0xFFFFFF)); return true; }
         if (name.startsWith(QStringLiteral("C_"), Qt::CaseInsensitive)) name.remove(0, 2);
         const QColor c(name.toLower());
-        out = QVariant::fromValue<qint64>(c.isValid() ? qint64(c.rgb() & 0xFFFFFF) : qint64(0xFFFFFF));
+        out = QVariant::fromValue<qint64>(c.isValid() ? qint64(c.rgb() & 0xFFFFFF) : qint64(-1));
         return true;
     }
     case BuiltinOp::ColorFromRgb: {

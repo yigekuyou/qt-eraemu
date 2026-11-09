@@ -63,6 +63,14 @@ void ArgumentParser::build(LogicalLine& line) {
     }
 
     const QString upper = line.functionName;
+    // C# SP_REF_ArgumentBuilder rejects REF/REFBYNAME during argument parsing.
+    // This does not affect #DIM REF/REFBYNAME parameter declarations.
+    if (upper == QLatin1String("REF") || upper == QLatin1String("REFBYNAME")) {
+        arg.kind = ArgKind::VarStr;
+        arg.typeOk = false;
+        arg.typeError = QCoreApplication::translate("ParseDiagnostics", "格式错误");
+        return;
+    }
     int mn = 0, mx = -1;
     arg.kind = classifyInstructionKind(upper.toStdString(), mn, mx);
     arg.minArgs = mn;

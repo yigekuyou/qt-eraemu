@@ -41,7 +41,7 @@ CHKVARDATA	func	call	CVTMP = CHKVARDATA("doc_smoke_absent")	期望来源：C# em
 CLIENTHEIGHT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 CLIENTWIDTH	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 CMATCH	func	call	ADDCHARA 0\nCFLAG:0 = 5\nCVTMP = CMATCH(CFLAG, 5, 0, 1)	functions/CMATCH.md#语义		int:1	
-COLOR_FROMNAME	func	call	CVTMP = COLOR_FROMNAME("NotAColor")	期望来源：文档示例 functions/COLOR_FROMNAME.md；期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2732		int:-1	xfail: 未知颜色名返回 16777215，C# ColorFromNameMethod 契约返回 -1
+COLOR_FROMNAME	func	call	CVTMP = COLOR_FROMNAME("NotAColor")	期望来源：文档示例 functions/COLOR_FROMNAME.md；期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2732		int:-1	
 COLOR_FROMRGB	func	call	CVTMP = COLOR_FROMRGB(255, 0, 0)	期望来源：文档示例 functions/COLOR_FROMRGB.md		int:16711680	
 CONVERT	func	call	CVTMP_S '= CONVERT(100, 16)			str:64	
 CSVABL	func	call	CVTMP = CSVABL(0, 2)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1411；夹具CSV/Chara/Chara0.csv：BASE:0=1000、ABL:2=3，其他所选字段未定义返回0		int:3	

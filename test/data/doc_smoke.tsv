@@ -519,7 +519,7 @@ QUIT_AND_RESTART	cmd	skip		跳过：控制流语句本身；由组12覆盖
 RANDOMIZE	cmd	call	CALL DOC_RANDOMIZE_CONTRACT	期望来源：读写自证；C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:41；默认UseNewRandom=false，两个种子各重放8个随机数；独立进程退出回收随机状态，不依赖有缺陷的INITRAND恢复；隔离契约：仅值断言		int:1	
 REDRAW	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 REF	error	call	REF DOC_REF, DOC_SRC	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2212；公共cmd转独立错误契约：SP_REF守卫使所有参数解析失败；emuera-zhs.xml:446；专用引用变量夹具随进程回收		err:格式错误	
-REFBYNAME	error	call	REFBYNAME DOC_REF, "DOC_SRC"	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2212；公共cmd转独立错误契约：SP_REF守卫使所有参数解析失败；emuera-zhs.xml:446；专用引用变量夹具随进程回收		err:格式错误	xfail: C++的REFBYNAME未按C#已禁用命令契约在参数解析阶段报告格式错误
+REFBYNAME	error	call	REFBYNAME DOC_REF, "DOC_SRC"	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2212；公共cmd转独立错误契约：SP_REF守卫使所有参数解析失败；emuera-zhs.xml:446；专用引用变量夹具随进程回收		err:格式错误	
 REMOVEBGIMAGE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 REND	cmd	skip		跳过：控制流语句本身；由组3覆盖			
 REPEAT	cmd	skip		跳过：控制流语句本身；由组3覆盖			

@@ -474,7 +474,7 @@ ONEBINPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判�
 ONEINPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 ONEINPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 OUTPUTLOG	cmd	call	PRINTL DOC_OUTPUTLOG_FIXTURE\nOUTPUTLOG\nRESULT = EXISTFILE("emuera.log")	期望来源：读写自证；输出日志后查询文件存在，文件由独立临时游戏退出回收；C#命令形式已停用，移植命令的日志写入性质；隔离契约：仅值断言		int:1	
-PICKUPCHARA	cmd	call	CVTMP = CHARANUM == 0\nADDCHARA 0\nADDCHARA 0\nADDCHARA 0\nCFLAG:0:0 = 31\nCFLAG:1:0 = 42\nCFLAG:2:0 = 53\nMASTER = -1\nTARGET = 2\nASSI = 1\nPICKUPCHARA 2, 1, 2\nCVTMP = CVTMP && CHARANUM == 2 && CFLAG:0:0 == 53 && CFLAG:1:0 == 42 && TARGET == 0 && ASSI == 1 && MASTER == -1\nDELALLCHARA\nRESULT = CVTMP && CHARANUM == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1113；写入不同标记后筛选、重排、去重并核对角色引用；删除夹具后核对空列表；独立临时游戏退出回收角色引用和所有文件；隔离契约：仅值断言		int:1	xfail: C++的PICKUPCHARA未去重且未重映射TARGET/ASSI/MASTER，无法按C#保留唯一角色并追随引用
+PICKUPCHARA	cmd	call	CVTMP = CHARANUM == 0\nADDCHARA 0\nADDCHARA 0\nADDCHARA 0\nCFLAG:0:0 = 31\nCFLAG:1:0 = 42\nCFLAG:2:0 = 53\nMASTER = -1\nTARGET = 2\nASSI = 1\nPICKUPCHARA 2, 1, 2\nCVTMP = CVTMP && CHARANUM == 2 && CFLAG:0:0 == 53 && CFLAG:1:0 == 42 && TARGET == 0 && ASSI == 1 && MASTER == -1\nDELALLCHARA\nRESULT = CVTMP && CHARANUM == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1113；写入不同标记后筛选、重排、去重并核对角色引用；删除夹具后核对空列表；独立临时游戏退出回收角色引用和所有文件；隔离契约：仅值断言		int:1	
 PLAYBGM	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖			
 PLAYSOUND	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖			
 POWER	cmd	call	POWER CVTMP, 2, 10\nRESULT = CVTMP	期望来源：文档示例 commands/POWER.md		int:1024	

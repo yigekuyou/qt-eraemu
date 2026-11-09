@@ -1518,20 +1518,30 @@ void VariableStorage::addCopyChara(int src)
 
 void VariableStorage::pickupChara(const QList<int>& indexes)
 {
-		QList<int> newList;
-		QSet<int> newSp;
-		newList.reserve(indexes.size());
-		for (int i : indexes) {
-			if (i < 0 || i >= m_charaList.size()) continue;
-			newList.append(m_charaList.at(i));
-			if (m_charaSp.contains(i)) newSp.insert(newList.size() - 1);
-		}
-		QList<int> oldForNew;
-		for (int i : indexes) if (i >= 0 && i < m_charaList.size()) oldForNew.append(i);
-		remapCharaInstances(m_charaIntSlots, oldForNew);
-		remapCharaInstances(m_charaStrSlots, oldForNew);
-		m_charaList = newList;
-		m_charaSp = newSp;
+        QList<int> oldForNew;
+        QSet<int> picked;
+        QList<int> newList;
+        QSet<int> newSp;
+        for (int i : indexes) {
+            if (i < 0 || i >= m_charaList.size() || picked.contains(i)) continue;
+            picked.insert(i);
+            oldForNew.append(i);
+            newList.append(m_charaList.at(i));
+            if (m_charaSp.contains(i)) newSp.insert(newList.size() - 1);
+        }
+        // References follow retained characters; removed characters become -1.
+        const auto remapReference = [&oldForNew](qint64 old) -> qint64 {
+            for (int i = 0; i < oldForNew.size(); ++i)
+                if (oldForNew.at(i) == old) return i;
+            return -1;
+        };
+        setTarget(0, remapReference(getTarget(0)));
+        setAssi(0, remapReference(getAssi(0)));
+        setMaster(0, remapReference(getMaster(0)));
+        remapCharaInstances(m_charaIntSlots, oldForNew);
+        remapCharaInstances(m_charaStrSlots, oldForNew);
+        m_charaList = newList;
+        m_charaSp = newSp;
 }
 
 VariableStorage::CharacterSnapshot VariableStorage::captureCharacterSnapshot(const QList<int>& indexes) const

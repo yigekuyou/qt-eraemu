@@ -426,6 +426,26 @@ int main(int argc, char* argv[]) {
               QStringLiteral("COPYCHARA 目标修改不影响源"));
     }
 
+    {
+        VariableStorage vs;
+        for (int i = 0; i < 3; ++i) {
+            vs.addVoidChara();
+            vs.setCharaInt(QStringLiteral("NO"), i, 0, 10 + i);
+        }
+        vs.setTarget(0, 2);
+        vs.setAssi(0, 1);
+        vs.setMaster(0, 0);
+        vs.pickupChara({2, -1, 1, 2});
+        check(vs.charaNum() == 2 && vs.getCharaInt(QStringLiteral("NO"), 0, 0) == 12
+                  && vs.getCharaInt(QStringLiteral("NO"), 1, 0) == 11,
+              QStringLiteral("PICKUPCHARA 按顺序去重且忽略负编号"));
+        check(vs.getTarget(0) == 0 && vs.getAssi(0) == 1 && vs.getMaster(0) == -1,
+              QStringLiteral("PICKUPCHARA 引用追随保留角色，移除引用设为 -1"));
+        vs.pickupChara({});
+        check(vs.charaNum() == 0 && vs.getTarget(0) == -1 && vs.getAssi(0) == -1,
+              QStringLiteral("PICKUPCHARA 空选择清除角色与引用"));
+    }
+
     qInstallMessageHandler(g_prevHandler);
     qDebug().noquote() << "\n================================";
     qDebug().noquote() << "断言数:" << g_assertions;

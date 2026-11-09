@@ -77,10 +77,12 @@ def main() -> int:
                 problems.append(f"{REGISTRY.name}:{line_no}: C# 证据行号非法: {evidence}")
 
     xfails = {}
+    name_counts = {}
     for line_no, line in enumerate(MANIFEST.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
         fields = line.split("\t")
+        name_counts[fields[0]] = name_counts.get(fields[0], 0) + 1
         if len(fields) > 7 and fields[7]:
             if not fields[7].startswith("xfail: ") or not fields[7][7:].strip():
                 problems.append(f"{MANIFEST.name}:{line_no}: xfail 原因为空或格式非法")
@@ -88,6 +90,11 @@ def main() -> int:
             if key in xfails:
                 problems.append(f"{MANIFEST.name}:{line_no}: 重复 xfail 登记 {key[0]}/{key[1]}")
             xfails[key] = fields[7][7:].strip()
+    # The runner classifies assertions by name, including unmarked rows.
+    # An xfail must not share its identity with any other manifest row.
+    for _, name in xfails:
+        if name_counts[name] != 1:
+            problems.append(f"{MANIFEST.name}: xfail 名称必须在全部条目中唯一: {name}")
     for key in sorted(set(xfails) - set(defects)):
         problems.append(f"xfail 未登记到 known-defects.tsv: {key[0]}/{key[1]}")
     for key in sorted(set(defects) - set(xfails)):

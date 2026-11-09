@@ -63,7 +63,7 @@ def opener_of(head: str, stack) -> str | None:
 # 内置变量 / 伪变量 / CSV 变量（允许直接出现）
 BUILTIN = {
     "RESULT", "RESULTS", "COUNT", "TARGET", "MASTER", "ASSI", "PLAYER", "ASSIPLAY",
-    "MONEY", "DAY", "TIME", "CHARANUM", "RAND", "LINECOUNT", "ISTIMEOUT",
+    "MONEY", "DAY", "TIME", "NO", "CHARANUM", "RAND", "LINECOUNT", "ISTIMEOUT",
     "SELECTCOM", "PREVCOM", "NEXTCOM", "LOSEBASE", "UP", "DOWN", "PALAMLV",
     "EXPLV", "EJAC", "FLAG", "TFLAG", "CFLAG", "CDFLAG", "CSTR", "CDOWN", "CUP",
     "DOWNBASE", "TCVAR", "TSTR", "TEQUIP", "TALENT", "EXP", "MARK", "RELATION",

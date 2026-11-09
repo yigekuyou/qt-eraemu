@@ -16,50 +16,50 @@ ARRAYCOPY_CONST_TARGET_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_CI1"	Statements/A
 ARRAYCOPY_UNDEFINED_X	error	call	ARRAYCOPY "NO_ARRAY_SMOKE", "VMTX_I1"	Statements/ArgumentBuilder.cs:2373 静态名字查找（emuera-zhs.xml:510）		err:指定的变量名不存在	xfail: C++ ARRAYCOPY 未产生未知变量名诊断
 ABS_B1_1	func	call	CVTMP = ABS(7)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3076；期望来源：文档示例 functions/ABS.md		int:7	
 ABS	func	call	CVTMP = ABS(-5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3076；期望来源：文档示例 functions/ABS.md		int:5	
-ALLSAMES	func	call	CVTMP = ALLSAMES(1, 1, 1)	functions/ALLSAMES.md#语义		int:1
+ALLSAMES	func	call	CVTMP = ALLSAMES(1, 1, 1)	functions/ALLSAMES.md#语义		int:1	
 ARRAYMSORT	func	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nDOC_STATE_OLD_S:1 '= DOC_STATE_S:1\nDOC_STATE_OLD_S:2 '= DOC_STATE_S:2\nDOC_STATE_OLD_S:3 '= DOC_STATE_S:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nDOC_STATE_S:0 '= "张三"\nDOC_STATE_S:1 '= "李四"\nDOC_STATE_S:2 '= "王五"\nDOC_STATE_S:3 '= "尾"\nCVTMP = ARRAYMSORT(DOC_STATE_I, DOC_STATE_S)\nCVTMP = CVTMP == 1 && DOC_STATE_I:0 == 10 && DOC_STATE_I:1 == 20 && DOC_STATE_I:2 == 30 && DOC_STATE_I:3 == 0 && DOC_STATE_S:0 == "李四" && DOC_STATE_S:1 == "王五" && DOC_STATE_S:2 == "张三" && DOC_STATE_S:3 == "尾"\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nDOC_STATE_S:1 '= DOC_STATE_OLD_S:1\nDOC_STATE_S:2 '= DOC_STATE_OLD_S:2\nDOC_STATE_S:3 '= DOC_STATE_OLD_S:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3 && DOC_STATE_S:0 == DOC_STATE_OLD_S:0 && DOC_STATE_S:1 == DOC_STATE_OLD_S:1 && DOC_STATE_S:2 == DOC_STATE_OLD_S:2 && DOC_STATE_S:3 == DOC_STATE_OLD_S:3)	期望来源：文档示例；ARRAYMSORT.md；逐元素快照、还原并读回		int:1	xfail: 整数基准数组与字符串数组未按C#相同置换联动排序
-ARRAYMSORTEX	func	skip		C#参考未启用，C++也未登记；当前不可执行		
-BARSTR	func	call	CVTMP_S '= BARSTR(50, 100, 10)	functions/BARSTR.md#用法		str:[*****.....]
-BITMAP_CACHE_ENABLE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CBGCLEAR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CBGCLEARBUTTON	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CBGREMOVEBMAP	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CBGREMOVERANGE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CBGSETBMAPG	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CBGSETBUTTONSPRITE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CBGSETG	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CBGSETSPRITE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CBRT	func	call	CVTMP = CBRT(27)	functions/CBRT.md#用法		int:3
+ARRAYMSORTEX	func	skip		C#参考未启用，C++也未登记；当前不可执行			
+BARSTR	func	call	CVTMP_S '= BARSTR(50, 100, 10)	functions/BARSTR.md#用法		str:[*****.....]	
+BITMAP_CACHE_ENABLE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CBGCLEAR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CBGCLEARBUTTON	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CBGREMOVEBMAP	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CBGREMOVERANGE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CBGSETBMAPG	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CBGSETBUTTONSPRITE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CBGSETG	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CBGSETSPRITE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CBRT	func	call	CVTMP = CBRT(27)	functions/CBRT.md#用法		int:3	
 CHARATU_B1_1	func	call	CVTMP_S '= CHARATU("abcあいう", 0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4860；期望来源：文档示例 functions/CHARATU.md		str:a	
 CHARATU_B1_2	func	call	CVTMP_S '= CHARATU("abcあいう", 99)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4860；期望来源：文档示例 functions/CHARATU.md		str:	
 CHARATU	func	call	CVTMP_S '= CHARATU("abcあいう", 3)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4860；期望来源：文档示例 functions/CHARATU.md		str:あ	
-CHKCHARADATA	func	call	CVTMP = CHKCHARADATA("chara.dat")			
-CHKDATA	func	call	CVTMP = CHKDATA(1)			
-CHKFONT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CHKGLOBALDATA	func	skip		接口仅供内部快照流程；不作为文档冒烟主动执行		
-CHKVARDATA	func	skip		接口仅供内部快照流程；不作为文档冒烟主动执行		
-CLIENTHEIGHT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CLIENTWIDTH	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CMATCH	func	call	ADDCHARA 0\nCFLAG:0 = 5\nCVTMP = CMATCH(CFLAG, 5, 0, 1)	functions/CMATCH.md#语义		int:1
+CHKCHARADATA	func	call	CVTMP = CHKCHARADATA("chara.dat")				
+CHKDATA	func	call	SAVEDATA 47, "doc_state_chk"\nCVTMP = CHKDATA(47)\nDELDATA 47	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2455；临时游戏中创建并删除专用存档		int:0	
+CHKFONT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CHKGLOBALDATA	func	skip		接口仅供内部快照流程；不作为文档冒烟主动执行			
+CHKVARDATA	func	skip		接口仅供内部快照流程；不作为文档冒烟主动执行			
+CLIENTHEIGHT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CLIENTWIDTH	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CMATCH	func	call	ADDCHARA 0\nCFLAG:0 = 5\nCVTMP = CMATCH(CFLAG, 5, 0, 1)	functions/CMATCH.md#语义		int:1	
 COLOR_FROMNAME	func	call	CVTMP = COLOR_FROMNAME("NotAColor")	期望来源：文档示例 functions/COLOR_FROMNAME.md；期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2732		int:-1	xfail: 未知颜色名返回 16777215，C# ColorFromNameMethod 契约返回 -1
-COLOR_FROMRGB	func	call	CVTMP = COLOR_FROMRGB(255, 0, 0)	期望来源：文档示例 functions/COLOR_FROMRGB.md		int:16711680
-CONVERT	func	call	CVTMP_S '= CONVERT(100, 16)			str:64
-CSVABL	func	call	CVTMP = CSVABL(0, 2)			
-CSVBASE	func	call	CVTMP = CSVBASE(0, 0)			
-CSVCALLNAME	func	call	CVTMP_S '= CSVCALLNAME(0)			
-CSVCFLAG	func	call	CVTMP = CSVCFLAG(1, 1, 1)			
-CSVCSTR	func	call	CVTMP_S '= CSVCSTR(0, 0)			
-CSVEQUIP	func	call	CVTMP = CSVEQUIP(1, 1, 1)			
-CSVEXP	func	call	CVTMP = CSVEXP(1, 1, 1)			
-CSVJUEL	func	call	CVTMP = CSVJUEL(1, 1, 1)			
-CSVMARK	func	call	CVTMP = CSVMARK(1, 1, 1)			
-CSVMASTERNAME	func	call	CVTMP_S '= CSVMASTERNAME(0)			
-CSVNAME	func	call	CVTMP_S '= CSVNAME(0)			
-CSVNICKNAME	func	call	CVTMP_S '= CSVNICKNAME(0)			
-CSVRELATION	func	call	CVTMP = CSVRELATION(1, 1, 1)			
-CSVTALENT	func	call	CVTMP = CSVTALENT(1, 1, 1)			
-CURRENTALIGN	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CURRENTREDRAW	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
+COLOR_FROMRGB	func	call	CVTMP = COLOR_FROMRGB(255, 0, 0)	期望来源：文档示例 functions/COLOR_FROMRGB.md		int:16711680	
+CONVERT	func	call	CVTMP_S '= CONVERT(100, 16)			str:64	
+CSVABL	func	call	CVTMP = CSVABL(0, 2)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1411；夹具CSV/Chara/Chara0.csv：BASE:0=1000、ABL:2=3，其他所选字段未定义返回0		int:3	
+CSVBASE	func	call	CVTMP = CSVBASE(0, 0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1411；夹具CSV/Chara/Chara0.csv：BASE:0=1000、ABL:2=3，其他所选字段未定义返回0		int:1000	
+CSVCALLNAME	func	call	CVTMP_S '= CSVCALLNAME(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1365；夹具CSV/Chara/Chara0.csv原始字段；缺省昵称/主人称呼为空		str:测试	
+CSVCFLAG	func	call	CVTMP = CSVCFLAG(0, 2)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1411；夹具CSV/Chara/Chara0.csv：BASE:0=1000、ABL:2=3，其他所选字段未定义返回0		int:0	
+CSVCSTR	func	call	CVTMP_S '= CSVCSTR(0, 0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1365；夹具CSV/Chara/Chara0.csv原始字段；缺省昵称/主人称呼为空		str:我是覆盖测试用的角色	
+CSVEQUIP	func	call	CVTMP = CSVEQUIP(0, 2)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1411；夹具CSV/Chara/Chara0.csv：BASE:0=1000、ABL:2=3，其他所选字段未定义返回0		int:0	
+CSVEXP	func	call	CVTMP = CSVEXP(0, 2)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1411；夹具CSV/Chara/Chara0.csv：BASE:0=1000、ABL:2=3，其他所选字段未定义返回0		int:0	
+CSVJUEL	func	call	CVTMP = CSVJUEL(0, 2)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1411；夹具CSV/Chara/Chara0.csv：BASE:0=1000、ABL:2=3，其他所选字段未定义返回0		int:0	
+CSVMARK	func	call	CVTMP = CSVMARK(0, 2)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1411；夹具CSV/Chara/Chara0.csv：BASE:0=1000、ABL:2=3，其他所选字段未定义返回0		int:0	
+CSVMASTERNAME	func	call	CVTMP_S '= CSVMASTERNAME(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1365；夹具CSV/Chara/Chara0.csv原始字段；缺省昵称/主人称呼为空		str:	
+CSVNAME	func	call	CVTMP_S '= CSVNAME(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1365；夹具CSV/Chara/Chara0.csv原始字段；缺省昵称/主人称呼为空		str:测试者	
+CSVNICKNAME	func	call	CVTMP_S '= CSVNICKNAME(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1365；夹具CSV/Chara/Chara0.csv原始字段；缺省昵称/主人称呼为空		str:	
+CSVRELATION	func	call	CVTMP = CSVRELATION(0, 2)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1411；夹具CSV/Chara/Chara0.csv：BASE:0=1000、ABL:2=3，其他所选字段未定义返回0		int:0	
+CSVTALENT	func	call	CVTMP = CSVTALENT(0, 2)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1411；夹具CSV/Chara/Chara0.csv：BASE:0=1000、ABL:2=3，其他所选字段未定义返回0		int:0	
+CURRENTALIGN	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CURRENTREDRAW	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 DT_CELL_GET	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("DOC_B2_DT")\nCVTMP = DT_CELL_SET("DOC_B2_DT", 0, "c0", 4242)\nCVTMP = DT_CELL_GET("DOC_B2_DT", 0, "c0")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1602；数据表：写后读回同一单元格		int:4242	
 B2_DT_CELL_GET_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
 DT_CELL_GETS	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "string")\nCVTMP = DT_ROW_ADD("DOC_B2_DT", "c0", "hello")\nCVTMP_S '= DT_CELL_GETS("DOC_B2_DT", CVTMP, "c0", 1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1621；数据表：按行 id 读取字符串单元格		str:hello	
@@ -102,164 +102,164 @@ DT_SELECT	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B
 B2_DT_SELECT_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
 DT_TOXML	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("DOC_B2_DT", "c0", 37)\nCVTMP_S '= DT_TOXML("DOC_B2_DT", B2_NAMES:0)\nCVTMP = DT_CLEAR("DOC_B2_DT")\nCVTMP = DT_FROMXML("DOC_B2_DT", B2_NAMES:0, CVTMP_S)\nCVTMP = DT_CELL_GET("DOC_B2_DT", 0, "c0")	期望来源：读写自证；导出 schema/XML、清空、导入后读回写入值 37		int:37	
 B2_DT_TOXML_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
-ENCODETOUNI	cmd	call	ENCODETOUNI あA	期望来源：文档示例 commands/ENCODETOUNI.md；期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:727		int:2
-ENUMFILES	func	call	CVTMP = ENUMFILES("a", "a", 1, 1)			
-ENUMFUNCBEGINSWITH	func	call	CVTMP = ENUMFUNCBEGINSWITH("a", 1)			
-ENUMFUNCENDSWITH	func	call	CVTMP = ENUMFUNCENDSWITH("a", 1)			
-ENUMFUNCWITH	func	call	CVTMP = ENUMFUNCWITH("a", 1)			
-ENUMMACROBEGINSWITH	func	call	CVTMP = ENUMMACROBEGINSWITH("a", 1)			
-ENUMMACROENDSWITH	func	call	CVTMP = ENUMMACROENDSWITH("a", 1)			
-ENUMMACROWITH	func	call	CVTMP = ENUMMACROWITH("a", 1)			
-ENUMVARBEGINSWITH	func	call	CVTMP = ENUMVARBEGINSWITH("a", 1)			
-ENUMVARENDSWITH	func	call	CVTMP = ENUMVARENDSWITH("a", 1)			
-ENUMVARWITH	func	call	CVTMP = ENUMVARWITH("a", 1)			
-ERDNAME	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
-ESCAPE	func	call	CVTMP_S '= ESCAPE("a.b(c)")	functions/ESCAPE.md#语义		str:a\.b\(c\)
-EXISTCSV	func	call	CVTMP = EXISTCSV(0)			
-EXISTFILE	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
+ENCODETOUNI	cmd	call	ENCODETOUNI あA	期望来源：文档示例 commands/ENCODETOUNI.md；期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:727		int:2	
+ENUMFILES	func	call	DOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nCVTMP = ENUMFILES("ERB", "MAIN.ERB", 0, DOC_STATE_S)\nCALL ASSERT_SEQ, DOC_STATE_S:0, "ERB/MAIN.ERB", "ENUMFILES 相对路径"\nNONG += RESULT\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nCALL ASSERT_SEQ, DOC_STATE_S:0, DOC_STATE_OLD_S:0, "ENUMFILES 还原"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:232；夹具ERB/MAIN.ERB唯一文件，输出到独立数组并还原		int:1	
+ENUMFUNCBEGINSWITH	func	call	DOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nCVTMP = ENUMFUNCBEGINSWITH("enum_probe_alpha", DOC_STATE_S)\nCALL ASSERT_SEQ, DOC_STATE_S:0, "ENUM_PROBE_ALPHA", "ENUMFUNCBEGINSWITH 名称输出"\nNONG += RESULT\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nCALL ASSERT_SEQ, DOC_STATE_S:0, DOC_STATE_OLD_S:0, "ENUMFUNCBEGINSWITH 还原"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:176；唯一已声明函数/变量/宏；小写匹配大写名称，输出到独立数组并还原		int:1	
+ENUMFUNCENDSWITH	func	call	DOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nCVTMP = ENUMFUNCENDSWITH("enum_probe_alpha", DOC_STATE_S)\nCALL ASSERT_SEQ, DOC_STATE_S:0, "ENUM_PROBE_ALPHA", "ENUMFUNCENDSWITH 名称输出"\nNONG += RESULT\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nCALL ASSERT_SEQ, DOC_STATE_S:0, DOC_STATE_OLD_S:0, "ENUMFUNCENDSWITH 还原"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:176；唯一已声明函数/变量/宏；小写匹配大写名称，输出到独立数组并还原		int:1	
+ENUMFUNCWITH	func	call	DOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nCVTMP = ENUMFUNCWITH("enum_probe_alpha", DOC_STATE_S)\nCALL ASSERT_SEQ, DOC_STATE_S:0, "ENUM_PROBE_ALPHA", "ENUMFUNCWITH 名称输出"\nNONG += RESULT\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nCALL ASSERT_SEQ, DOC_STATE_S:0, DOC_STATE_OLD_S:0, "ENUMFUNCWITH 还原"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:176；唯一已声明函数/变量/宏；小写匹配大写名称，输出到独立数组并还原		int:1	
+ENUMMACROBEGINSWITH	func	call	DOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nCVTMP = ENUMMACROBEGINSWITH("doc_state_macro", DOC_STATE_S)\nCALL ASSERT_SEQ, DOC_STATE_S:0, "DOC_STATE_MACRO", "ENUMMACROBEGINSWITH 名称输出"\nNONG += RESULT\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nCALL ASSERT_SEQ, DOC_STATE_S:0, DOC_STATE_OLD_S:0, "ENUMMACROBEGINSWITH 还原"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:176；唯一已声明函数/变量/宏；小写匹配大写名称，输出到独立数组并还原		int:1	
+ENUMMACROENDSWITH	func	call	DOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nCVTMP = ENUMMACROENDSWITH("doc_state_macro", DOC_STATE_S)\nCALL ASSERT_SEQ, DOC_STATE_S:0, "DOC_STATE_MACRO", "ENUMMACROENDSWITH 名称输出"\nNONG += RESULT\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nCALL ASSERT_SEQ, DOC_STATE_S:0, DOC_STATE_OLD_S:0, "ENUMMACROENDSWITH 还原"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:176；唯一已声明函数/变量/宏；小写匹配大写名称，输出到独立数组并还原		int:1	
+ENUMMACROWITH	func	call	DOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nCVTMP = ENUMMACROWITH("doc_state_macro", DOC_STATE_S)\nCALL ASSERT_SEQ, DOC_STATE_S:0, "DOC_STATE_MACRO", "ENUMMACROWITH 名称输出"\nNONG += RESULT\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nCALL ASSERT_SEQ, DOC_STATE_S:0, DOC_STATE_OLD_S:0, "ENUMMACROWITH 还原"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:176；唯一已声明函数/变量/宏；小写匹配大写名称，输出到独立数组并还原		int:1	
+ENUMVARBEGINSWITH	func	call	DOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nCVTMP = ENUMVARBEGINSWITH("doc_state_j", DOC_STATE_S)\nCALL ASSERT_SEQ, DOC_STATE_S:0, "DOC_STATE_J", "ENUMVARBEGINSWITH 名称输出"\nNONG += RESULT\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nCALL ASSERT_SEQ, DOC_STATE_S:0, DOC_STATE_OLD_S:0, "ENUMVARBEGINSWITH 还原"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:176；唯一已声明函数/变量/宏；小写匹配大写名称，输出到独立数组并还原		int:1	
+ENUMVARENDSWITH	func	call	DOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nCVTMP = ENUMVARENDSWITH("doc_state_j", DOC_STATE_S)\nCALL ASSERT_SEQ, DOC_STATE_S:0, "DOC_STATE_J", "ENUMVARENDSWITH 名称输出"\nNONG += RESULT\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nCALL ASSERT_SEQ, DOC_STATE_S:0, DOC_STATE_OLD_S:0, "ENUMVARENDSWITH 还原"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:176；唯一已声明函数/变量/宏；小写匹配大写名称，输出到独立数组并还原		int:1	
+ENUMVARWITH	func	call	DOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nCVTMP = ENUMVARWITH("doc_state_j", DOC_STATE_S)\nCALL ASSERT_SEQ, DOC_STATE_S:0, "DOC_STATE_J", "ENUMVARWITH 名称输出"\nNONG += RESULT\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nCALL ASSERT_SEQ, DOC_STATE_S:0, DOC_STATE_OLD_S:0, "ENUMVARWITH 还原"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:176；唯一已声明函数/变量/宏；小写匹配大写名称，输出到独立数组并还原		int:1	
+ERDNAME	func	call	CVTMP_S '= ERDNAME(ABL, 2)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7359；夹具CSV/ABL.csv下标2名称为技巧；隔离契约：未定义的函数 ERDNAME		str:技巧	xfail: C++未注册ERDNAME，无法按C#从变量名表反查下标名称
+ESCAPE	func	call	CVTMP_S '= ESCAPE("a.b(c)")	functions/ESCAPE.md#语义		str:a\.b\(c\)	
+EXISTCSV	func	call	CVTMP = EXISTCSV(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2319；夹具Chara0.csv定义编号0		int:1	
+EXISTFILE	func	call	CVTMP = EXISTFILE("ERB/MAIN.ERB")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1263；仓库夹具ERB/MAIN.ERB已存在		int:1	
 EXISTMETH	func	call	CVTMP = EXISTMETH("DOC_STATE_NUMBER") == 1 && EXISTMETH("DOC_STATE_TEXT") == 2 && EXISTMETH("DOC_STATE_UNDEFINED_METHOD") == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7540；两个无参数助手及不存在的函数；隔离契约：未定义的函数 EXISTMETH		int:1	xfail: C++未注册EXISTMETH，无法按C#查询用户方法返回类型
-EXISTVAR	func	call	CVTMP = EXISTVAR("DOC_STATE_I") == 1 && EXISTVAR("DOC_STATE_S") == 2 && EXISTVAR("DOC_STATE_UNDEFINED") == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:331；ERH 整数、字符串及不存在的变量		int:1
+EXISTVAR	func	call	CVTMP = EXISTVAR("DOC_STATE_I") == 1 && EXISTVAR("DOC_STATE_S") == 2 && EXISTVAR("DOC_STATE_UNDEFINED") == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:331；ERH 整数、字符串及不存在的变量		int:1	
 EXPONENT_B1_1	func	call	CVTMP = EXPONENT(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3201；期望来源：文档示例 functions/EXPONENT.md		int:1	
 EXPONENT_B1_2	func	call	CVTMP = EXPONENT(1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3201；期望来源：文档示例 functions/EXPONENT.md		int:2	
 EXPONENT	func	call	CVTMP = EXPONENT(5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3201；期望来源：文档示例 functions/EXPONENT.md		int:148	
-FINDCHARA	func	call	ADDCHARA 0\nCVTMP = FINDCHARA(NO, 0)			
-FINDELEMENT	func	call	FLAG:0 = 5\nFLAG:1 = 7\nCVTMP = FINDELEMENT(FLAG, 7, 0, 2)	functions/FINDELEMENT.md#语义		int:1
-FINDLASTCHARA	func	call	ADDCHARA 0\nCVTMP = FINDLASTCHARA(NO, 0)			
-FINDLASTELEMENT	func	call	FLAG:0 = 5\nFLAG:1 = 7\nCVTMP = FINDLASTELEMENT(FLAG, 5, 0, 2)	functions/FINDLASTELEMENT.md#语义		int:0
-FIND_CHARADATA	func	call	CVTMP = FIND_CHARADATA()			
-FIND_VARDATA	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
-FLOWINPUTS	func	skip		跳过：需要玩家交互；无法在无交互环境判定		
-GCLEAR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GCREATE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GCREATED	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GCREATEFROMFILE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GDISPOSE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GDRAWG	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GDRAWGWITHMASK	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GDRAWSPRITE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GETBGCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
+FINDCHARA	func	call	SMOKE_I = DOC_STATE_I:0\nDOC_STATE_I:0 = CHARANUM\nADDVOIDCHARA\nNO:(DOC_STATE_I:0) = 9731001\nCVTMP = FINDCHARA(NO, 9731001) == DOC_STATE_I:0\nDELCHARA DOC_STATE_I:0\nCVTMP = CVTMP && CHARANUM == DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2286；新增专用编号角色，查询后删除并核对总数		int:1	xfail: C++空角色模板号为-1导致NO写入无效，FINDCHARA无法检索写入的编号
+FINDELEMENT	func	call	FLAG:0 = 5\nFLAG:1 = 7\nCVTMP = FINDELEMENT(FLAG, 7, 0, 2)	functions/FINDELEMENT.md#语义		int:1	
+FINDLASTCHARA	func	call	SMOKE_I = DOC_STATE_I:0\nDOC_STATE_I:0 = CHARANUM\nADDVOIDCHARA\nNO:(DOC_STATE_I:0) = 9731001\nCVTMP = FINDLASTCHARA(NO, 9731001) == DOC_STATE_I:0\nDELCHARA DOC_STATE_I:0\nCVTMP = CVTMP && CHARANUM == DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2286；新增专用编号角色，查询后删除并核对总数		int:1	xfail: C++空角色模板号为-1导致NO写入无效，FINDLASTCHARA无法检索写入的编号
+FINDLASTELEMENT	func	call	FLAG:0 = 5\nFLAG:1 = 7\nCVTMP = FINDLASTELEMENT(FLAG, 5, 0, 2)	functions/FINDLASTELEMENT.md#语义		int:0	
+FIND_CHARADATA	func	call	CVTMP = FIND_CHARADATA()				
+FIND_VARDATA	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试			
+FLOWINPUTS	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
+GCLEAR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GCREATE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GCREATED	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GCREATEFROMFILE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GDISPOSE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GDRAWG	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GDRAWGWITHMASK	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GDRAWSPRITE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GETBGCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETBIT_B1_1	func	call	CVTMP = GETBIT(10, 2)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3692；期望来源：文档示例 functions/GETBIT.md		int:0	
 GETBIT	func	call	CVTMP = GETBIT(10, 1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3692；期望来源：文档示例 functions/GETBIT.md		int:1	
-GETCHARA	func	call	ADDCHARA 0\nCVTMP = GETCHARA(0)			
-GETCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GETCONFIG	func	call	CVTMP = GETCONFIG("フォントサイズ")			
-GETCONFIGS	func	call	CVTMP_S '= GETCONFIGS("フォント名")			
-GETDEFBGCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GETDEFCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GETEXPLV	func	call	EXPLV:1 = 100\nEXPLV:2 = 200\nCVTMP = GETEXPLV(150, 2)			
-GETFOCUSCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GETFONT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GETKEY	func	skip		跳过：需要玩家交互；无法在无交互环境判定		
-GETKEYTRIGGERED	func	skip		跳过：需要玩家交互；无法在无交互环境判定		
-GETLINESTR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
+GETCHARA	func	call	SMOKE_I = DOC_STATE_I:0\nDOC_STATE_I:0 = CHARANUM\nADDVOIDCHARA\nNO:(DOC_STATE_I:0) = 9731001\nCVTMP = GETCHARA(9731001) == DOC_STATE_I:0\nDELCHARA DOC_STATE_I:0\nCVTMP = CVTMP && CHARANUM == DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2027；新增专用编号角色，查询后删除并核对总数		int:1	xfail: C++按模板号而非可写NO查询角色，无法找到运行时修改的编号
+GETCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GETCONFIG	func	call	CVTMP = GETCONFIG("フォントサイズ")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5040；夹具CSV/_default.config显式设置字体大小18及字体名ＭＳ ゴシック		int:18	
+GETCONFIGS	func	call	CVTMP_S '= GETCONFIGS("フォント名")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5040；夹具CSV/_default.config显式设置字体大小18及字体名ＭＳ ゴシック		str:ＭＳ ゴシック	
+GETDEFBGCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GETDEFCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GETEXPLV	func	call	DOC_STATE_OLD_I:0 = EXPLV:1\nDOC_STATE_OLD_I:1 = EXPLV:2\nEXPLV:1 = 100\nEXPLV:2 = 200\nCVTMP = GETEXPLV(150, 2)\nEXPLV:1 = DOC_STATE_OLD_I:0\nEXPLV:2 = DOC_STATE_OLD_I:1\nCALL ASSERT_EQ, EXPLV:1, DOC_STATE_OLD_I:0, "GETEXPLV 还原阈值1"\nNONG += RESULT\nCALL ASSERT_EQ, EXPLV:2, DOC_STATE_OLD_I:1, "GETEXPLV 还原阈值2"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:77；两级阈值100/200，150返回1；快照并逐项还原		int:1	
+GETFOCUSCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GETFONT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GETKEY	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
+GETKEYTRIGGERED	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
+GETLINESTR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETMETH	func	call	CVTMP = GETMETH("DOC_STATE_NUMBER", -1) == 731 && GETMETH("DOC_STATE_UNDEFINED_METHOD", -9) == -9	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7480；助手返回常量731，缺失方法返回指定默认值；隔离契约：未定义的函数 GETMETH		int:1	xfail: C++未注册GETMETH，无法按C#动态调用数值方法
 GETMETHS	func	call	CVTMP_S '= GETMETHS("DOC_STATE_TEXT", "缺失") + GETMETHS("DOC_STATE_UNDEFINED_METHOD", "默认")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7510；助手返回甲乙，缺失方法返回指定默认值；隔离契约：未定义的函数 GETMETHS		str:甲乙默认	xfail: C++未注册GETMETHS，无法按C#动态调用字符串方法
-GETMILLISECOND	func	call	CVTMP = GETMILLISECOND()			
-GETNUM	func	call	CVTMP = GETNUM(ABL, "技巧")	functions/GETNUM.md#语义		int:2
-GETNUMB	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
-GETPALAMLV	func	call	PALAMLV:1 = 1000\nPALAMLV:2 = 2000\nCVTMP = GETPALAMLV(1500, 2)			
-GETSECOND	func	call	CVTMP = GETSECOND()			
-GETSPCHARA	func	call	CVTMP = GETSPCHARA(1)			
-GETSTYLE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GETTIME	cmd	call	GETTIME			
-GETTIMES	func	call	CVTMP_S '= GETTIMES()			
-GETVAR	func	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:1 = 731\nCVTMP = GETVAR("DOC_STATE_I:1") == 731\nDOC_STATE_I:1 = -9\nCVTMP = CVTMP && GETVAR("DOC_STATE_I:1") == -9\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)	期望来源：读写自证；两次赋值后按名字读回，最后还原		int:1
-GETVARS	func	call	DOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nDOC_STATE_OLD_S:1 '= DOC_STATE_S:1\nDOC_STATE_OLD_S:2 '= DOC_STATE_S:2\nDOC_STATE_OLD_S:3 '= DOC_STATE_S:3\nDOC_STATE_S:1 '= "甲乙"\nCVTMP = GETVARS("DOC_STATE_S:1") == "甲乙"\nDOC_STATE_S:1 '= ""\nCVTMP = CVTMP && GETVARS("DOC_STATE_S:1") == ""\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nDOC_STATE_S:1 '= DOC_STATE_OLD_S:1\nDOC_STATE_S:2 '= DOC_STATE_OLD_S:2\nDOC_STATE_S:3 '= DOC_STATE_OLD_S:3\nCVTMP = CVTMP && (DOC_STATE_S:0 == DOC_STATE_OLD_S:0 && DOC_STATE_S:1 == DOC_STATE_OLD_S:1 && DOC_STATE_S:2 == DOC_STATE_OLD_S:2 && DOC_STATE_S:3 == DOC_STATE_OLD_S:3)\nCVTMP_S '= TOSTR(CVTMP)	期望来源：读写自证；字符串及空串分别写入读回，最后还原		str:1
-GFILLRECTANGLE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GGETBRUSH	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GGETCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GGETFONTSTYLE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GHEIGHT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GLOAD	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GROTATE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GROUPMATCH	func	call	CVTMP = GROUPMATCH(2, 1, 2, 3)	functions/GROUPMATCH.md#语义		int:1
-GSAVE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GSETBRUSH	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GSETCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GSETFONT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GSETPEN	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GWIDTH	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-HOTKEY_STATE	func	skip		跳过：需要玩家交互；无法在无交互环境判定		
-HOTKEY_STATE_INIT	func	skip		跳过：需要玩家交互；无法在无交互环境判定		
-HTML_ESCAPE	func	call	CVTMP_S '= HTML_ESCAPE("<a&b>")	functions/HTML_ESCAPE.md#语义		str:&lt;a&amp;b&gt;
-HTML_GETPRINTEDSTR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-HTML_POPPRINTINGSTR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-HTML_STRINGLEN	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-HTML_STRINGLINES	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-HTML_SUBSTRING	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-HTML_TOPLAINTEXT	func	call	CVTMP_S '= HTML_TOPLAINTEXT("<b>纯文本</b>")	functions/HTML_TOPLAINTEXT.md#语义		str:纯文本
-INRANGE	func	call	CVTMP = INRANGE(5, 1, 10)	functions/INRANGE.md#用法		int:1
-INRANGEARRAY	func	call	FLAG:0 = 10\nFLAG:1 = 15\nFLAG:2 = 20\nCVTMP = INRANGEARRAY(FLAG, 10, 20, 0, 3)	functions/INRANGEARRAY.md#语义		int:2
-INRANGECARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 50\nCVTMP = INRANGECARRAY(CFLAG:0, 0, 100, 0, 1)	functions/INRANGECARRAY.md#语义		int:1
-ISACTIVE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-ISDEFINED	func	call	CVTMP = ISDEFINED("DOC_STATE_MACRO") == 1 && ISDEFINED("DOC_STATE_UNDEFINED_MACRO") == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:148；ERH 宏及不存在的宏		int:1
-ISNUMERIC	func	call	CVTMP = ISNUMERIC("123")	functions/ISNUMERIC.md#语义		int:1
-ISSKIP	func	call	CVTMP = ISSKIP()			
+GETMILLISECOND	func	call	CVTMP = GETMILLISECOND()				
+GETNUM	func	call	CVTMP = GETNUM(ABL, "技巧")	functions/GETNUM.md#语义		int:2	
+GETNUMB	func	call	CVTMP = GETNUMB("ABL", "技巧")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3803；夹具CSV/ABL.csv的技巧映射到下标2；隔离契约：GETNUMB 第 1 个参数需要变量，实得表达式		int:2	xfail: C++将GETNUMB按GETNUM变量引用参数处理，不支持C#字符串变量名参数
+GETPALAMLV	func	call	DOC_STATE_OLD_I:0 = PALAMLV:1\nDOC_STATE_OLD_I:1 = PALAMLV:2\nPALAMLV:1 = 100\nPALAMLV:2 = 200\nCVTMP = GETPALAMLV(150, 2)\nPALAMLV:1 = DOC_STATE_OLD_I:0\nPALAMLV:2 = DOC_STATE_OLD_I:1\nCALL ASSERT_EQ, PALAMLV:1, DOC_STATE_OLD_I:0, "GETPALAMLV 还原阈值1"\nNONG += RESULT\nCALL ASSERT_EQ, PALAMLV:2, DOC_STATE_OLD_I:1, "GETPALAMLV 还原阈值2"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:67；两级阈值100/200，150返回1；快照并逐项还原		int:1	
+GETSECOND	func	call	CVTMP = GETSECOND()				
+GETSPCHARA	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GETSTYLE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GETTIME_CMD_FORMAT	cmd	call	GETTIME\nRESULT = STRLENSU(RESULTS) == 19 && SUBSTRINGU(RESULTS, 4, 1) == "/" && SUBSTRINGU(RESULTS, 13, 1) == ":"	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:383；断言日期字符串格式，不固定当前时刻；原函数区误置的命令片段保留独立断言，函数契约另见GETTIME_FUNC		int:1	xfail: C++ GETTIME命令仅写RESULT，未按C#同时更新RESULTS日期字符串
+GETTIMES	func	call	CVTMP_S '= GETTIMES()\nCVTMP_S '= SUBSTRINGU(CVTMP_S, 4, 1) + SUBSTRINGU(CVTMP_S, 7, 1) + SUBSTRINGU(CVTMP_S, 10, 1) + SUBSTRINGU(CVTMP_S, 13, 1) + SUBSTRINGU(CVTMP_S, 16, 1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2913；只断言日期格式分隔符，不固定当前时刻		str:// ::	
+GETVAR	func	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:1 = 731\nCVTMP = GETVAR("DOC_STATE_I:1") == 731\nDOC_STATE_I:1 = -9\nCVTMP = CVTMP && GETVAR("DOC_STATE_I:1") == -9\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)	期望来源：读写自证；两次赋值后按名字读回，最后还原		int:1	
+GETVARS	func	call	DOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nDOC_STATE_OLD_S:1 '= DOC_STATE_S:1\nDOC_STATE_OLD_S:2 '= DOC_STATE_S:2\nDOC_STATE_OLD_S:3 '= DOC_STATE_S:3\nDOC_STATE_S:1 '= "甲乙"\nCVTMP = GETVARS("DOC_STATE_S:1") == "甲乙"\nDOC_STATE_S:1 '= ""\nCVTMP = CVTMP && GETVARS("DOC_STATE_S:1") == ""\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nDOC_STATE_S:1 '= DOC_STATE_OLD_S:1\nDOC_STATE_S:2 '= DOC_STATE_OLD_S:2\nDOC_STATE_S:3 '= DOC_STATE_OLD_S:3\nCVTMP = CVTMP && (DOC_STATE_S:0 == DOC_STATE_OLD_S:0 && DOC_STATE_S:1 == DOC_STATE_OLD_S:1 && DOC_STATE_S:2 == DOC_STATE_OLD_S:2 && DOC_STATE_S:3 == DOC_STATE_OLD_S:3)\nCVTMP_S '= TOSTR(CVTMP)	期望来源：读写自证；字符串及空串分别写入读回，最后还原		str:1	
+GFILLRECTANGLE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GGETBRUSH	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GGETCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GGETFONTSTYLE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GHEIGHT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GLOAD	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GROTATE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GROUPMATCH	func	call	CVTMP = GROUPMATCH(2, 1, 2, 3)	functions/GROUPMATCH.md#语义		int:1	
+GSAVE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GSETBRUSH	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GSETCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GSETFONT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GSETPEN	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GWIDTH	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+HOTKEY_STATE	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
+HOTKEY_STATE_INIT	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
+HTML_ESCAPE	func	call	CVTMP_S '= HTML_ESCAPE("<a&b>")	functions/HTML_ESCAPE.md#语义		str:&lt;a&amp;b&gt;	
+HTML_GETPRINTEDSTR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+HTML_POPPRINTINGSTR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+HTML_STRINGLEN	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+HTML_STRINGLINES	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+HTML_SUBSTRING	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+HTML_TOPLAINTEXT	func	call	CVTMP_S '= HTML_TOPLAINTEXT("<b>纯文本</b>")	functions/HTML_TOPLAINTEXT.md#语义		str:纯文本	
+INRANGE	func	call	CVTMP = INRANGE(5, 1, 10)	functions/INRANGE.md#用法		int:1	
+INRANGEARRAY	func	call	FLAG:0 = 10\nFLAG:1 = 15\nFLAG:2 = 20\nCVTMP = INRANGEARRAY(FLAG, 10, 20, 0, 3)	functions/INRANGEARRAY.md#语义		int:2	
+INRANGECARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 50\nCVTMP = INRANGECARRAY(CFLAG:0, 0, 100, 0, 1)	functions/INRANGECARRAY.md#语义		int:1	
+ISACTIVE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+ISDEFINED	func	call	CVTMP = ISDEFINED("DOC_STATE_MACRO") == 1 && ISDEFINED("DOC_STATE_UNDEFINED_MACRO") == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:148；ERH 宏及不存在的宏		int:1	
+ISNUMERIC	func	call	CVTMP = ISNUMERIC("123")	functions/ISNUMERIC.md#语义		int:1	
+ISSKIP	func	call	SMOKE_I = DOC_STATE_I:0\nCVTMP = ISSKIP()\nSKIPDISP 1\nDOC_STATE_I:0 = ISSKIP()\nSKIPDISP 0\nDOC_STATE_I:0 = DOC_STATE_I:0 == 1 && ISSKIP() == 0\nSKIPDISP CVTMP\nCVTMP = DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2540；切换显示开关后读回并恢复		int:1	
 LIMIT_B1_1	func	call	CVTMP = LIMIT(-5, 0, 10)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3242		int:0	
 LIMIT_B1_2	func	call	CVTMP = LIMIT(5, 0, 10)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3242		int:5	
 LIMIT	func	call	CVTMP = LIMIT(15, 0, 10)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3242		int:10	
-LINEISEMPTY	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-LOADTEXT	func	call	CVTMP_S '= LOADTEXT(1)			
+LINEISEMPTY	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+LOADTEXT	func	call	CVTMP_S '= LOADTEXT(1)				
 LOG_B1_1	func	call	CVTMP = LOG(1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；期望来源：文档示例 functions/LOG.md		int:0	
 LOG	func	call	CVTMP = LOG(10)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；期望来源：文档示例 functions/LOG.md		int:2	
 LOG10_B1_1	func	call	CVTMP = LOG10(1000)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；期望来源：文档示例 functions/LOG10.md		int:3	
 LOG10	func	call	CVTMP = LOG10(100)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；期望来源：文档示例 functions/LOG10.md		int:2	
-MAP_CLEAR	func	call	CVTMP = MAP_CREATE("smoke_clear")\nCVTMP = MAP_SET("smoke_clear", "a", "1")\nCVTMP = MAP_CLEAR("smoke_clear")	文档「用法」：清空全部键值对但保留 map 本身（成功 1；map 不存在 -1）		
-MAP_CREATE	func	call	CVTMP = MAP_CREATE("smoke_create")	文档「用法」：新建字符串关联数组，成功 1；同名已存在返回 0 且不清空原内容（全族的前置）		
-MAP_EXIST	func	call	CVTMP = MAP_CREATE("smoke_exist")\nCVTMP = MAP_EXIST("smoke_exist")	文档「用法」：先建再判存在 → 1（不存在 0；判「键」是否存在要用 MAP_HAS）		
-MAP_FROMXML	func	call	CVTMP = MAP_CREATE("smoke_fromxml")\nCVTMP = MAP_FROMXML("smoke_fromxml", "<map><p><k>y</k><v>2</v></p></map>")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_FROMXML 的 XML 必须是 <map><p><k>键</k><v>值</v></p></map> 形式，成功 1 / map 不存在 0（不是 -1）		
-MAP_GET	func	call	CVTMP = MAP_CREATE("smoke_get")\nCVTMP = MAP_SET("smoke_get", "药水", "50")\nCVTMP_S '= MAP_GET("smoke_get", "药水")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_GET 返回 str ⇒ 用 CVTMP_S（键或 map 不存在都返回空串，需区分请用 MAP_HAS）		
-MAP_GETKEYS	func	call	CVTMP = MAP_CREATE("smoke_keys")\nCVTMP = MAP_SET("smoke_keys", "药水", "50")\nCVTMP_S '= MAP_GETKEYS("smoke_keys")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；形式 1（只给名称）返回逗号拼接的键串（str ⇒ CVTMP_S，不写 RESULTS/RESULT）		
-MAP_HAS	func	call	CVTMP = MAP_CREATE("smoke_has")\nCVTMP = MAP_SET("smoke_has", "药水", "50")\nCVTMP = MAP_HAS("smoke_has", "药水")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_HAS 判键：含 1 / 不含 0 / map 不存在 -1		
-MAP_RELEASE	func	call	CVTMP = MAP_CREATE("smoke_release")\nCVTMP = MAP_RELEASE("smoke_release")	文档「用法」：整体删除 map（连同键值），返回值恒 1（不检查存在性）		
-MAP_REMOVE	func	call	CVTMP = MAP_CREATE("smoke_remove")\nCVTMP = MAP_SET("smoke_remove", "药水", "50")\nCVTMP = MAP_REMOVE("smoke_remove", "药水")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_REMOVE 删键：map 存在返回 1（键不存在也是 1），map 不存在 -1		
-MAP_SET	func	call	CVTMP = MAP_CREATE("smoke_set")\nCVTMP = MAP_SET("smoke_set", "Alice", "100")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；键不存在则新建、存在则覆盖，成功 1（map 不存在 -1，不会自动建）		
-MAP_SIZE	func	call	CVTMP = MAP_CREATE("smoke_size")\nCVTMP = MAP_SET("smoke_size", "Alice", "100")\nCVTMP = MAP_SIZE("smoke_size")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_SIZE 返回键值对个数（空 map 0 / map 不存在 -1）		
-MAP_TOXML	func	call	CVTMP = MAP_CREATE("smoke_toxml")\nCVTMP = MAP_SET("smoke_toxml", "药水", "50")\nCVTMP_S '= MAP_TOXML("smoke_toxml")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_TOXML 返回 str ⇒ 用 CVTMP_S（格式 <map><p><k>键</k><v>值</v></p></map>，键值不做 XML 转义）		
-MATCH	func	call	FLAG:0 = 7\nFLAG:1 = 7\nCVTMP = MATCH(FLAG, 7, 0, 2)	functions/MATCH.md#语义		int:2
+MAP_CLEAR	func	call	CVTMP = MAP_RELEASE("smoke_clear")\nCVTMP = MAP_CREATE("smoke_clear")\nCVTMP = MAP_SET("smoke_clear", "a", "1")\nCVTMP = MAP_CLEAR("smoke_clear")\nCALL ASSERT_EQ, MAP_SIZE("smoke_clear"), 0, "MAP_CLEAR 清空键"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_RELEASE("smoke_clear"), 1, "MAP_CLEAR 释放"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_EXIST("smoke_clear"), 0, "MAP_CLEAR 还原不存在"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1826；独占map先释放、创建、断言、释放并确认不存在		int:1	
+MAP_CREATE	func	call	CVTMP = MAP_RELEASE("smoke_create")\nCVTMP = MAP_CREATE("smoke_create")\nCALL ASSERT_EQ, MAP_RELEASE("smoke_create"), 1, "MAP_CREATE 释放"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_EXIST("smoke_create"), 0, "MAP_CREATE 还原不存在"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1791；独占map先释放、创建、断言、释放并确认不存在		int:1	
+MAP_EXIST	func	call	CVTMP = MAP_RELEASE("smoke_exist")\nCVTMP = MAP_CREATE("smoke_exist")\nCVTMP = MAP_EXIST("smoke_exist")\nCALL ASSERT_EQ, MAP_RELEASE("smoke_exist"), 1, "MAP_EXIST 释放"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_EXIST("smoke_exist"), 0, "MAP_EXIST 还原不存在"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1791；独占map先释放、创建、断言、释放并确认不存在		int:1	
+MAP_FROMXML	func	call	CVTMP = MAP_RELEASE("smoke_fromxml")\nCVTMP = MAP_CREATE("smoke_fromxml")\nCVTMP = MAP_FROMXML("smoke_fromxml", "<map><p><k>y</k><v>2</v></p></map>")\nCALL ASSERT_SEQ, MAP_GET("smoke_fromxml", "y"), "2", "MAP_FROMXML 导入值"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_RELEASE("smoke_fromxml"), 1, "MAP_FROMXML 释放"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_EXIST("smoke_fromxml"), 0, "MAP_FROMXML 还原不存在"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1938；独占map先释放、创建、断言、释放并确认不存在		int:1	
+MAP_GET	func	call	CVTMP = MAP_RELEASE("smoke_get")\nCVTMP = MAP_CREATE("smoke_get")\nCVTMP = MAP_SET("smoke_get", "药水", "50")\nCVTMP_S '= MAP_GET("smoke_get", "药水")\nCALL ASSERT_EQ, MAP_RELEASE("smoke_get"), 1, "MAP_GET 释放"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_EXIST("smoke_get"), 0, "MAP_GET 还原不存在"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1870；独占map先释放、创建、断言、释放并确认不存在		str:50	
+MAP_GETKEYS	func	call	CVTMP = MAP_RELEASE("smoke_keys")\nCVTMP = MAP_CREATE("smoke_keys")\nCVTMP = MAP_SET("smoke_keys", "药水", "50")\nCVTMP_S '= MAP_GETKEYS("smoke_keys")\nCALL ASSERT_EQ, MAP_RELEASE("smoke_keys"), 1, "MAP_GETKEYS 释放"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_EXIST("smoke_keys"), 0, "MAP_GETKEYS 还原不存在"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1870；独占map先释放、创建、断言、释放并确认不存在		str:药水	
+MAP_HAS	func	call	CVTMP = MAP_RELEASE("smoke_has")\nCVTMP = MAP_CREATE("smoke_has")\nCVTMP = MAP_SET("smoke_has", "药水", "50")\nCVTMP = MAP_HAS("smoke_has", "药水")\nCALL ASSERT_EQ, MAP_RELEASE("smoke_has"), 1, "MAP_HAS 释放"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_EXIST("smoke_has"), 0, "MAP_HAS 还原不存在"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1826；独占map先释放、创建、断言、释放并确认不存在		int:1	
+MAP_RELEASE	func	call	CVTMP = MAP_RELEASE("smoke_release")\nCVTMP = MAP_CREATE("smoke_release")\nCVTMP = MAP_RELEASE("smoke_release")\nCALL ASSERT_EQ, MAP_RELEASE("smoke_release"), 1, "MAP_RELEASE 释放"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_EXIST("smoke_release"), 0, "MAP_RELEASE 还原不存在"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1791；独占map先释放、创建、断言、释放并确认不存在		int:1	
+MAP_REMOVE	func	call	CVTMP = MAP_RELEASE("smoke_remove")\nCVTMP = MAP_CREATE("smoke_remove")\nCVTMP = MAP_SET("smoke_remove", "药水", "50")\nCVTMP = MAP_REMOVE("smoke_remove", "药水")\nCALL ASSERT_EQ, MAP_HAS("smoke_remove", "药水"), 0, "MAP_REMOVE 移除键"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_RELEASE("smoke_remove"), 1, "MAP_REMOVE 释放"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_EXIST("smoke_remove"), 0, "MAP_REMOVE 还原不存在"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1826；独占map先释放、创建、断言、释放并确认不存在		int:1	
+MAP_SET	func	call	CVTMP = MAP_RELEASE("smoke_set")\nCVTMP = MAP_CREATE("smoke_set")\nCVTMP = MAP_SET("smoke_set", "Alice", "100")\nCALL ASSERT_SEQ, MAP_GET("smoke_set", "Alice"), "100", "MAP_SET 写后读"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_RELEASE("smoke_set"), 1, "MAP_SET 释放"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_EXIST("smoke_set"), 0, "MAP_SET 还原不存在"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1826；独占map先释放、创建、断言、释放并确认不存在		int:1	
+MAP_SIZE	func	call	CVTMP = MAP_RELEASE("smoke_size")\nCVTMP = MAP_CREATE("smoke_size")\nCVTMP = MAP_SET("smoke_size", "Alice", "100")\nCVTMP = MAP_SIZE("smoke_size")\nCALL ASSERT_EQ, MAP_RELEASE("smoke_size"), 1, "MAP_SIZE 释放"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_EXIST("smoke_size"), 0, "MAP_SIZE 还原不存在"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1826；独占map先释放、创建、断言、释放并确认不存在		int:1	
+MAP_TOXML	func	call	CVTMP = MAP_RELEASE("smoke_toxml")\nCVTMP = MAP_CREATE("smoke_toxml")\nCVTMP = MAP_SET("smoke_toxml", "药水", "50")\nCVTMP_S '= MAP_TOXML("smoke_toxml")\nCALL ASSERT_EQ, MAP_RELEASE("smoke_toxml"), 1, "MAP_TOXML 释放"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_EXIST("smoke_toxml"), 0, "MAP_TOXML 还原不存在"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1870；独占map先释放、创建、断言、释放并确认不存在		str:<map><p><k>药水</k><v>50</v></p></map>	
+MATCH	func	call	FLAG:0 = 7\nFLAG:1 = 7\nCVTMP = MATCH(FLAG, 7, 0, 2)	functions/MATCH.md#语义		int:2	
 MAX_B1_1	func	call	CVTMP = MAX(-2, 0, 5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3046；期望来源：文档示例 functions/MAX.md		int:5	
 MAX	func	call	CVTMP = MAX(3, 1, 4, 1, 5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3046；期望来源：文档示例 functions/MAX.md		int:5	
-MAXARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 9\nFLAG:2 = 5\nCVTMP = MAXARRAY(FLAG, 0, 3)	functions/MAXARRAY.md#语义		int:9
-MAXCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 9\nCVTMP = MAXCARRAY(CFLAG:0, 0, 1)	functions/MAXCARRAY.md#语义		int:9
-MESSKIP	func	call	CVTMP = MESSKIP()			
+MAXARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 9\nFLAG:2 = 5\nCVTMP = MAXARRAY(FLAG, 0, 3)	functions/MAXARRAY.md#语义		int:9	
+MAXCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 9\nCVTMP = MAXCARRAY(CFLAG:0, 0, 1)	functions/MAXCARRAY.md#语义		int:9	
+MESSKIP	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
 MIN_B1_1	func	call	CVTMP = MIN(-2, 0, 5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3046；期望来源：文档示例 functions/MIN.md		int:-2	
 MIN	func	call	CVTMP = MIN(3, 1, 4, 1, 5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3046；期望来源：文档示例 functions/MIN.md		int:1	
-MINARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 9\nFLAG:2 = 5\nCVTMP = MINARRAY(FLAG, 0, 3)	functions/MINARRAY.md#语义		int:3
-MINCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 9\nCFLAG:1 = 3\nCVTMP = MINCARRAY(CFLAG, 0, 1)	functions/MINCARRAY.md#语义		int:9
-MONEYSTR	func	call	CVTMP_S '= MONEYSTR(10000)	functions/MONEYSTR.md#语义：金钱单位受运行时配置影响		
-MOUSEB	func	skip		跳过：需要玩家交互；无法在无交互环境判定		
-MOUSESKIP	func	skip		跳过：需要玩家交互；无法在无交互环境判定		
-MOUSEX	func	skip		跳过：需要玩家交互；无法在无交互环境判定		
-MOUSEY	func	skip		跳过：需要玩家交互；无法在无交互环境判定		
-MOVETEXTBOX	func	skip		跳过：需要玩家交互；无法在无交互环境判定		
-NOSAMES	func	call	CVTMP = NOSAMES(1, 2, 3)	functions/NOSAMES.md#语义		int:1
+MINARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 9\nFLAG:2 = 5\nCVTMP = MINARRAY(FLAG, 0, 3)	functions/MINARRAY.md#语义		int:3	
+MINCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 9\nCFLAG:1 = 3\nCVTMP = MINCARRAY(CFLAG, 0, 1)	functions/MINCARRAY.md#语义		int:9	
+MONEYSTR	func	call	CVTMP_S '= MONEYSTR(10000)	functions/MONEYSTR.md#语义：金钱单位受运行时配置影响			
+MOUSEB	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
+MOUSESKIP	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
+MOUSEX	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
+MOUSEY	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
+MOVETEXTBOX	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
+NOSAMES	func	call	CVTMP = NOSAMES(1, 2, 3)	functions/NOSAMES.md#语义		int:1	
 POWER_B1_1	cmd	call	POWER CVTMP, 3, 4\nRESULT = CVTMP	期望来源：文档示例 commands/POWER.md		int:81	
 POWER	cmd	call	POWER CVTMP, 2, 10\nRESULT = CVTMP	期望来源：文档示例 commands/POWER.md		int:1024	
-PRINTCLENGTH	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-PRINTCPERLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-RAND	func	call	CVTMP = RAND(1, 100)			
-REGEXPMATCH	func	call	CVTMP = REGEXPMATCH("a1 b2 c3", "[a-z][0-9]")	期望来源：文档示例；functions/REGEXPMATCH.md 只计数、不写RESULTS		int:3
-REPLACE	func	call	CVTMP_S '= REPLACE("Hello", "o", "0")	functions/REPLACE.md#用法		str:Hell0
-RESUMETEXTBOX	func	skip		跳过：需要玩家交互；无法在无交互环境判定		
-SAVENOS	cmd	call	SAVENOS CVTMP			
-SAVETEXT	func	call	CVTMP = SAVETEXT("a", 1, 1, 1)			
-SETANIMETIMER	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SETVAR	func	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nDOC_STATE_OLD_S:1 '= DOC_STATE_S:1\nDOC_STATE_OLD_S:2 '= DOC_STATE_S:2\nDOC_STATE_OLD_S:3 '= DOC_STATE_S:3\nCVTMP = SETVAR("DOC_STATE_I:1", 731)\nCVTMP = CVTMP == 1 && DOC_STATE_I:1 == 731\nCVTMP = CVTMP && SETVAR("DOC_STATE_S:1", "甲乙") == 1\nCVTMP = CVTMP && DOC_STATE_S:1 == "甲乙"\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nDOC_STATE_S:1 '= DOC_STATE_OLD_S:1\nDOC_STATE_S:2 '= DOC_STATE_OLD_S:2\nDOC_STATE_S:3 '= DOC_STATE_OLD_S:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3 && DOC_STATE_S:0 == DOC_STATE_OLD_S:0 && DOC_STATE_S:1 == DOC_STATE_OLD_S:1 && DOC_STATE_S:2 == DOC_STATE_OLD_S:2 && DOC_STATE_S:3 == DOC_STATE_OLD_S:3)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:515；整数和字符串赋值后直接读回，最后还原		int:1
+PRINTCLENGTH	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTCPERLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+RAND	func	call	CVTMP = RAND(1, 100)				
+REGEXPMATCH	func	call	CVTMP = REGEXPMATCH("a1 b2 c3", "[a-z][0-9]")	期望来源：文档示例；functions/REGEXPMATCH.md 只计数、不写RESULTS		int:3	
+REPLACE	func	call	CVTMP_S '= REPLACE("Hello", "o", "0")	functions/REPLACE.md#用法		str:Hell0	
+RESUMETEXTBOX	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
+SAVENOS	cmd	call	SAVENOS CVTMP\nRESULT = CVTMP == SAVENOS()	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:560；与Creator.Method.cs:2877读取同一SaveDataNos配置		int:1	
+SAVETEXT	func	call	CVTMP = SAVETEXT("a", 1, 1, 1)				
+SETANIMETIMER	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SETVAR	func	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nDOC_STATE_OLD_S:1 '= DOC_STATE_S:1\nDOC_STATE_OLD_S:2 '= DOC_STATE_S:2\nDOC_STATE_OLD_S:3 '= DOC_STATE_S:3\nCVTMP = SETVAR("DOC_STATE_I:1", 731)\nCVTMP = CVTMP == 1 && DOC_STATE_I:1 == 731\nCVTMP = CVTMP && SETVAR("DOC_STATE_S:1", "甲乙") == 1\nCVTMP = CVTMP && DOC_STATE_S:1 == "甲乙"\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nDOC_STATE_S:1 '= DOC_STATE_OLD_S:1\nDOC_STATE_S:2 '= DOC_STATE_OLD_S:2\nDOC_STATE_S:3 '= DOC_STATE_OLD_S:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3 && DOC_STATE_S:0 == DOC_STATE_OLD_S:0 && DOC_STATE_S:1 == DOC_STATE_OLD_S:1 && DOC_STATE_S:2 == DOC_STATE_OLD_S:2 && DOC_STATE_S:3 == DOC_STATE_OLD_S:3)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:515；整数和字符串赋值后直接读回，最后还原		int:1	
 SIGN_B1_1	func	call	CVTMP = SIGN(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3227；期望来源：文档示例 functions/SIGN.md		int:0	
 SIGN_B1_2	func	call	CVTMP = SIGN(123)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3227；期望来源：文档示例 functions/SIGN.md		int:1	
 SIGN	func	call	CVTMP = SIGN(-5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3227；期望来源：文档示例 functions/SIGN.md		int:-1	
-SPRITEANIMEADDFRAME	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SPRITEANIMECREATE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SPRITECREATE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SPRITECREATED	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SPRITEDISPOSE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SPRITEGETCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SPRITEHEIGHT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SPRITEMOVE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SPRITEPOSX	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SPRITEPOSY	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SPRITESETPOS	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SPRITEWIDTH	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
+SPRITEANIMEADDFRAME	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SPRITEANIMECREATE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SPRITECREATE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SPRITECREATED	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SPRITEDISPOSE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SPRITEGETCOLOR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SPRITEHEIGHT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SPRITEMOVE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SPRITEPOSX	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SPRITEPOSY	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SPRITESETPOS	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SPRITEWIDTH	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 SQRT_B1_1	func	call	CVTMP = SQRT(10)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3121；期望来源：文档示例 functions/SQRT.md		int:3	
 SQRT	func	call	CVTMP = SQRT(16)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3121；期望来源：文档示例 functions/SQRT.md		int:4	
 STRCOUNT_B1_1	func	call	CVTMP = STRCOUNT("ab12cd345ef", "[0-9]+")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4434；期望来源：文档示例 functions/STRCOUNT.md		int:2	
@@ -272,7 +272,7 @@ STRFINDU	func	call	CVTMP = STRFINDU("あいう", "い")	期望来源：C# emuera
 STRFORM_B1_1	func	call	CVTMP_S '= STRFORM("plain")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4896		str:plain	
 STRFORM_B1_2	func	call	CVTMP_S '= STRFORM("")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4896		str:	
 STRFORM	func	call	CVTMP_S '= STRFORM("{1 + 2}")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4896		str:3	
-STRJOIN	func	call	STR:0 '= "a"\nSTR:1 '= "b"\nSTR:2 '= "c"\nCVTMP_S '= STRJOIN(STR, "-", 0, 3)	functions/STRJOIN.md#语义		str:a-b-c
+STRJOIN	func	call	STR:0 '= "a"\nSTR:1 '= "b"\nSTR:2 '= "c"\nCVTMP_S '= STRJOIN(STR, "-", 0, 3)	functions/STRJOIN.md#语义		str:a-b-c	
 STRLENS_B1_1	func	call	CVTMP = STRLENS("abc")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4236；期望来源：文档示例 functions/STRLENS.md		int:3	
 STRLENS_B1_2	func	call	CVTMP = STRLENS("あいう")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4236；期望来源：文档示例 functions/STRLENS.md		int:6	
 STRLENS	func	call	CVTMP = STRLENS("AB漢字")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4236；期望来源：文档示例 functions/STRLENS.md		int:6	
@@ -284,21 +284,21 @@ SUBSTRING	func	call	CVTMP_S '= SUBSTRING("ABCDEF", 1, 3)	期望来源：C# emuer
 SUBSTRINGU_B1_1	func	call	CVTMP_S '= SUBSTRINGU("あいう", 1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4333；期望来源：文档示例 functions/SUBSTRINGU.md		str:いう	
 SUBSTRINGU_B1_2	func	call	CVTMP_S '= SUBSTRINGU("あいう", 5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4333；期望来源：文档示例 functions/SUBSTRINGU.md		str:	
 SUBSTRINGU	func	call	CVTMP_S '= SUBSTRINGU("ABCDEF", 2, 2)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4333；期望来源：文档示例 functions/SUBSTRINGU.md		str:CD	
-SUMARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 5\nFLAG:2 = 7\nCVTMP = SUMARRAY(FLAG, 0, 3)	functions/SUMARRAY.md#语义		int:15
-SUMCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 3\nCVTMP = SUMCARRAY(CFLAG:0, 0, 1)	functions/SUMCARRAY.md#语义		int:3
-TOFULL	func	call	CVTMP_S '= TOFULL("ABC123")	期望来源：文档示例 functions/TOFULL.md		str:ＡＢＣ１２３
-TOHALF	func	call	CVTMP_S '= TOHALF("ＡＢＣ１２３")	期望来源：文档示例 functions/TOHALF.md		str:ABC123
-TOINT	func	call	CVTMP = TOINT("42")	functions/TOINT.md#用法		int:42
+SUMARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 5\nFLAG:2 = 7\nCVTMP = SUMARRAY(FLAG, 0, 3)	functions/SUMARRAY.md#语义		int:15	
+SUMCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 3\nCVTMP = SUMCARRAY(CFLAG:0, 0, 1)	functions/SUMCARRAY.md#语义		int:3	
+TOFULL	func	call	CVTMP_S '= TOFULL("ABC123")	期望来源：文档示例 functions/TOFULL.md		str:ＡＢＣ１２３	
+TOHALF	func	call	CVTMP_S '= TOHALF("ＡＢＣ１２３")	期望来源：文档示例 functions/TOHALF.md		str:ABC123	
+TOINT	func	call	CVTMP = TOINT("42")	functions/TOINT.md#用法		int:42	
 TOLOWER_B1_1	func	call	CVTMP_S '= TOLOWER("ABC")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4564；期望来源：文档示例 functions/TOLOWER.md		str:abc	
 TOLOWER	func	call	CVTMP_S '= TOLOWER("AbC")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4564；期望来源：文档示例 functions/TOLOWER.md		str:abc	
-TOSTR	func	call	CVTMP_S '= TOSTR(123, "D5")	functions/TOSTR.md#用法		str:00123
+TOSTR	func	call	CVTMP_S '= TOSTR(123, "D5")	functions/TOSTR.md#用法		str:00123	
 TOUPPER_B1_1	func	call	CVTMP_S '= TOUPPER("abc")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4564；期望来源：文档示例 functions/TOUPPER.md		str:ABC	
 TOUPPER	func	call	CVTMP_S '= TOUPPER("aBc")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4564；期望来源：文档示例 functions/TOUPPER.md		str:ABC	
 UNICODE_B1_1	func	call	CVTMP_S '= UNICODE(65)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4688；期望来源：文档示例 functions/UNICODE.md		str:A	
 UNICODE	func	call	CVTMP_S '= UNICODE(0x2661)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4688；期望来源：文档示例 functions/UNICODE.md		str:♡	
-UNICODEBYTE	func	call	CVTMP = UNICODEBYTE("A")	期望来源：文档示例 functions/UNICODEBYTE.md		int:65
+UNICODEBYTE	func	call	CVTMP = UNICODEBYTE("A")	期望来源：文档示例 functions/UNICODEBYTE.md		int:65	
 VARSETEX	func	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nCVTMP = VARSETEX("DOC_STATE_I", 7, 1, 1, 3)\nCVTMP = CVTMP == 1 && DOC_STATE_I:0 == 30 && DOC_STATE_I:1 == 7 && DOC_STATE_I:2 == 7 && DOC_STATE_I:3 == 0\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:541；检查边界、逐元素还原并读回；隔离契约：未定义的函数 VARSETEX		int:1	xfail: C++未注册VARSETEX，无法按C#字符串变量名批量赋值
-VARSIZE	cmd	call	VARSIZE DOC_STATE_I	期望来源：读写自证；ERH 显式声明 DOC_STATE_I, 4		int:4
+VARSIZE	cmd	call	VARSIZE DOC_STATE_I	期望来源：读写自证；ERH 显式声明 DOC_STATE_I, 4		int:4	
 XML_ADDATTRIBUTE	func	call	CVTMP = XML_DOCUMENT(9001, "<root><a>old</a></root>")\nCVTMP = XML_ADDATTRIBUTE(9001, "//a", "key", "value")\nCVTMP = XML_GET(9001, "/root/a/@key", CVTMP_S, 0)	期望来源：读写自证；XML：添加属性		str:value	
 B2_XML_ADDATTRIBUTE_RELEASED	func	call	CVTMP = XML_RELEASE(9001)\nCVTMP = XML_EXIST(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
 XML_ADDATTRIBUTE_BYNAME	func	call	CVTMP = XML_DOCUMENT("DOC_B2_XML", "<root><a>old</a></root>")\nCVTMP = XML_ADDATTRIBUTE_BYNAME("DOC_B2_XML", "//a", "key", "value")\nCVTMP = XML_GET_BYNAME("DOC_B2_XML", "/root/a/@key", CVTMP_S, 0)	期望来源：读写自证；XML：按文档名添加属性		str:value	
@@ -335,284 +335,284 @@ XML_SET_BYNAME	func	call	CVTMP = XML_DOCUMENT("DOC_B2_XML", "<root><a>old</a></r
 B2_XML_SET_BYNAME_RELEASED	func	call	CVTMP = XML_RELEASE("DOC_B2_XML")\nCVTMP = XML_EXIST("DOC_B2_XML")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
 XML_TOSTR	func	call	CVTMP = XML_DOCUMENT(9001, "<root><a>marker</a></root>")\nCVTMP_S '= XML_TOSTR(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:890；OuterXml 返回原完整元素文本		str:<root><a>marker</a></root>	
 B2_XML_TOSTR_RELEASED	func	call	CVTMP = XML_RELEASE(9001)\nCVTMP = XML_EXIST(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
-ADDCHARA	cmd	call	ADDCHARA 0			
-ADDCOPYCHARA	cmd	call	ADDCHARA 0\nADDCOPYCHARA 0			
-ADDDEFCHARA	cmd	skip		文档明示只能在 @SYSTEM_TITLE 函数中使用，在其他位置调用会抛 CodeEE；冒烟组不在 @SYSTEM_TITLE 上下文（组 14 已在受控流程中调用它）		
-ADDSPCHARA	cmd	skip		调用前提是兼容性选项「SPキャラを使用する / 使用 SP 角色」为 ON；该选项自 Emuera 1.816 起默认关闭、example 的 _default.config 未开启，按文档调用会抛 CodeEE（与已判 skip 的 GETSPCHARA 同因）		
-ADDVOIDCHARA	cmd	call	ADDVOIDCHARA			
-ALIGNMENT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-ARRAYCOPY	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_OLD_J:0 = DOC_STATE_J:0\nDOC_STATE_OLD_J:1 = DOC_STATE_J:1\nDOC_STATE_OLD_J:2 = DOC_STATE_J:2\nDOC_STATE_OLD_J:3 = DOC_STATE_J:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nARRAYCOPY "DOC_STATE_I", "DOC_STATE_J"\nCVTMP = DOC_STATE_J:0 == 30 && DOC_STATE_J:1 == 10 && DOC_STATE_J:2 == 20 && DOC_STATE_J:3 == 0\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nDOC_STATE_J:0 = DOC_STATE_OLD_J:0\nDOC_STATE_J:1 = DOC_STATE_OLD_J:1\nDOC_STATE_J:2 = DOC_STATE_OLD_J:2\nDOC_STATE_J:3 = DOC_STATE_OLD_J:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3 && DOC_STATE_J:0 == DOC_STATE_OLD_J:0 && DOC_STATE_J:1 == DOC_STATE_OLD_J:1 && DOC_STATE_J:2 == DOC_STATE_OLD_J:2 && DOC_STATE_J:3 == DOC_STATE_OLD_J:3)\nRESULT = CVTMP	期望来源：读写自证；全数组复制后逐元素读回，源与目标均还原		int:1
-ARRAYREMOVE	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nARRAYREMOVE DOC_STATE_I, 1, 1\nCVTMP = DOC_STATE_I:0 == 30 && DOC_STATE_I:1 == 20 && DOC_STATE_I:2 == 0 && DOC_STATE_I:3 == 0\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:678；检查边界、逐元素还原并读回		int:1
-ARRAYSHIFT	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nARRAYSHIFT DOC_STATE_I, 1, 7\nCVTMP = DOC_STATE_I:0 == 7 && DOC_STATE_I:1 == 30 && DOC_STATE_I:2 == 10 && DOC_STATE_I:3 == 20\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:533；检查边界、逐元素还原并读回		int:1
-ARRAYSORT	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nARRAYSORT DOC_STATE_I, FORWARD, 0, 3\nCVTMP = DOC_STATE_I:0 == 10 && DOC_STATE_I:1 == 20 && DOC_STATE_I:2 == 30 && DOC_STATE_I:3 == 0\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:728；检查边界、逐元素还原并读回		int:1
-ASSERT	cmd	call	ASSERT 1 == 1			
-AWAIT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-BAR	cmd	call	BAR 5, 10, 20			
-BARL	cmd	call	BARL 5, 10, 20			
-BEGIN	cmd	skip		跳过：控制流语句本身；由组12覆盖		
-BINPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-BINPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-BREAK	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-BREAKBUTTON	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-CALL	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-CALLEVENT	cmd	call	CALLEVENT EVENTTURNEND			
-CALLF	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-CALLFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-CALLFORMF	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-CALLSHARP	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CALLTRAIN	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CASE	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-CASEELSE	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-CATCH	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-CLEARBGIMAGE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CLEARBIT	cmd	call	CLEARBIT A, 0, 1			
-CLEARLINE	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-CLEARMEMORY	cmd	skip		文档备注明示它实为式中函数（用法是 `{CLEARMEMORY()}`），不能作为独立语句写，而本清单按 EE 命令表把它注册为命令（组 12c 也只按命令名留痕桩）—— 命令形态与文档形态不一致，语义未确证		
-CLEARTEXTBOX	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-COLUMNBGCOLOR	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖		
-COLUMNCLEAR	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖		
-COLUMNCOLOR	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖		
-COLUMNCREATE	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖		
-COLUMNDIRECTION	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖		
-COLUMNMOVE	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖		
-COLUMNPRINT	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖		
-COLUMNPRINTL	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖		
-COLUMNPRINTW	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖		
-COLUMNRESIZE	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖		
-COLUMNWAIT	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖		
-CONTINUE	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-COPYCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nCOPYCHARA 0, 1			
-CUPCHECK	cmd	call	ADDCHARA 0\nCUPCHECK 0			
-CUSTOMDRAWLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-CVARSET	cmd	call	ADDCHARA 0\nCVARSET CFLAG, 0, 123			
-DATA	cmd	skip		跳过：控制流语句本身；由组23覆盖		
-DATAFORM	cmd	skip		跳过：控制流语句本身；由组23覆盖		
-DATALIST	cmd	skip		跳过：控制流语句本身；由组23覆盖		
-DEBUGCLEAR	cmd	call	DEBUGCLEAR			
-DEBUGPRINT	cmd	call	DEBUGPRINT 冒烟：X=			
-DEBUGPRINTFORM	cmd	call	DEBUGPRINTFORM 冒烟值 = {1 + 1}			
-DEBUGPRINTFORML	cmd	call	DEBUGPRINTFORML 冒烟值 = {1 + 1}			
-DEBUGPRINTL	cmd	call	DEBUGPRINTL 冒烟：调试窗口输出			
-DELALLCHARA	cmd	call	DELALLCHARA\nADDCHARA 0			
-DELCHARA	cmd	call	ADDCHARA 0\nDELCHARA 0			
-DELDATA	cmd	call	SAVEDATA 41, "smoke"\nDELDATA 41			
-DO	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-DOTRAIN	cmd	skip		只能在 @EVENTTRAIN/@SHOW_STATUS/@SHOW_USERCOM/@USERCOM/@EVENTCOMEND 及其中调用的函数内使用，其它系统状态下执行抛 CodeEE（文档「语义」明示）；由组 19 覆盖		
-DRAWLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-DRAWLINEFORM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
+ADDCHARA	cmd	call	SMOKE_I = DOC_STATE_I:0\nDOC_STATE_I:0 = CHARANUM\nADDCHARA 0\nCVTMP = CHARANUM == DOC_STATE_I:0 + 1 && NO:(DOC_STATE_I:0) == 0\nDELCHARA DOC_STATE_I:0\nRESULT = CVTMP && CHARANUM == DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1043；新增角色后校验模板编号并删除恢复		int:1	
+ADDCOPYCHARA	cmd	call	SMOKE_I = DOC_STATE_I:0\nDOC_STATE_I:0 = CHARANUM\nADDCHARA 0\nCFLAG:(DOC_STATE_I:0):1 = 731\nADDCOPYCHARA DOC_STATE_I:0\nCVTMP = CHARANUM == DOC_STATE_I:0 + 2 && CFLAG:(DOC_STATE_I:0 + 1):1 == 731\nDELCHARA DOC_STATE_I:0 + 1\nDELCHARA DOC_STATE_I:0\nRESULT = CVTMP && CHARANUM == DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1188；专用角色字段写入、复制、读回并删除两个临时角色		int:1	
+ADDDEFCHARA	cmd	skip		文档明示只能在 @SYSTEM_TITLE 函数中使用，在其他位置调用会抛 CodeEE；冒烟组不在 @SYSTEM_TITLE 上下文（组 14 已在受控流程中调用它）			
+ADDSPCHARA	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+ADDVOIDCHARA	cmd	call	SMOKE_I = DOC_STATE_I:0\nDOC_STATE_I:0 = CHARANUM\nADDVOIDCHARA\nCVTMP = CHARANUM == DOC_STATE_I:0 + 1 && NO:(DOC_STATE_I:0) == 0 && NAME:(DOC_STATE_I:0) == ""\nDELCHARA DOC_STATE_I:0\nRESULT = CVTMP && CHARANUM == DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1071；空模板角色追加后删除恢复		int:1	xfail: C++空角色NO为-1且角色数据写入被忽略，C#空模板NO为0
+ALIGNMENT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+ARRAYCOPY	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_OLD_J:0 = DOC_STATE_J:0\nDOC_STATE_OLD_J:1 = DOC_STATE_J:1\nDOC_STATE_OLD_J:2 = DOC_STATE_J:2\nDOC_STATE_OLD_J:3 = DOC_STATE_J:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nARRAYCOPY "DOC_STATE_I", "DOC_STATE_J"\nCVTMP = DOC_STATE_J:0 == 30 && DOC_STATE_J:1 == 10 && DOC_STATE_J:2 == 20 && DOC_STATE_J:3 == 0\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nDOC_STATE_J:0 = DOC_STATE_OLD_J:0\nDOC_STATE_J:1 = DOC_STATE_OLD_J:1\nDOC_STATE_J:2 = DOC_STATE_OLD_J:2\nDOC_STATE_J:3 = DOC_STATE_OLD_J:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3 && DOC_STATE_J:0 == DOC_STATE_OLD_J:0 && DOC_STATE_J:1 == DOC_STATE_OLD_J:1 && DOC_STATE_J:2 == DOC_STATE_OLD_J:2 && DOC_STATE_J:3 == DOC_STATE_OLD_J:3)\nRESULT = CVTMP	期望来源：读写自证；全数组复制后逐元素读回，源与目标均还原		int:1	
+ARRAYREMOVE	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nARRAYREMOVE DOC_STATE_I, 1, 1\nCVTMP = DOC_STATE_I:0 == 30 && DOC_STATE_I:1 == 20 && DOC_STATE_I:2 == 0 && DOC_STATE_I:3 == 0\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:678；检查边界、逐元素还原并读回		int:1	
+ARRAYSHIFT	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nARRAYSHIFT DOC_STATE_I, 1, 7\nCVTMP = DOC_STATE_I:0 == 7 && DOC_STATE_I:1 == 30 && DOC_STATE_I:2 == 10 && DOC_STATE_I:3 == 20\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:533；检查边界、逐元素还原并读回		int:1	
+ARRAYSORT	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nARRAYSORT DOC_STATE_I, FORWARD, 0, 3\nCVTMP = DOC_STATE_I:0 == 10 && DOC_STATE_I:1 == 20 && DOC_STATE_I:2 == 30 && DOC_STATE_I:3 == 0\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:728；检查边界、逐元素还原并读回		int:1	
+ASSERT	cmd	call	ASSERT 1 == 1				
+AWAIT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+BAR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+BARL	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+BEGIN	cmd	skip		跳过：控制流语句本身；由组12覆盖			
+BINPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+BINPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+BREAK	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+BREAKBUTTON	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+CALL	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+CALLEVENT	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+CALLF	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+CALLFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+CALLFORMF	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+CALLSHARP	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CALLTRAIN	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CASE	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+CASEELSE	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+CATCH	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+CLEARBGIMAGE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CLEARBIT	cmd	call	CVTMP = 255\nCLEARBIT CVTMP, 0, 1\nRESULT = CVTMP	期望来源：文档示例；commands/CLEARBIT.md，使用局部CVTMP避免修改共享变量		int:252	
+CLEARLINE	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+CLEARMEMORY	cmd	skip		文档备注明示它实为式中函数（用法是 `{CLEARMEMORY()}`），不能作为独立语句写，而本清单按 EE 命令表把它注册为命令（组 12c 也只按命令名留痕桩）—— 命令形态与文档形态不一致，语义未确证			
+CLEARTEXTBOX	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+COLUMNBGCOLOR	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
+COLUMNCLEAR	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
+COLUMNCOLOR	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
+COLUMNCREATE	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
+COLUMNDIRECTION	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
+COLUMNMOVE	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
+COLUMNPRINT	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
+COLUMNPRINTL	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
+COLUMNPRINTW	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
+COLUMNRESIZE	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
+COLUMNWAIT	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
+CONTINUE	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+COPYCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nCOPYCHARA 0, 1				
+CUPCHECK	cmd	call	ADDCHARA 0\nCUPCHECK 0				
+CUSTOMDRAWLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+CVARSET	cmd	call	ADDCHARA 0\nCVARSET CFLAG, 0, 123				
+DATA	cmd	skip		跳过：控制流语句本身；由组23覆盖			
+DATAFORM	cmd	skip		跳过：控制流语句本身；由组23覆盖			
+DATALIST	cmd	skip		跳过：控制流语句本身；由组23覆盖			
+DEBUGCLEAR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+DEBUGPRINT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+DEBUGPRINTFORM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+DEBUGPRINTFORML	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+DEBUGPRINTL	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+DELALLCHARA	cmd	call	DELALLCHARA\nADDCHARA 0				
+DELCHARA	cmd	call	SMOKE_I = DOC_STATE_I:0\nDOC_STATE_I:0 = CHARANUM\nADDVOIDCHARA\nDELCHARA DOC_STATE_I:0\nRESULT = CHARANUM == DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1078；只删除本行新增的临时角色		int:1	
+DELDATA	cmd	call	SAVEDATA 41, "smoke"\nDELDATA 41				
+DO	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+DOTRAIN	cmd	skip		跳过：控制流语句本身；由组19覆盖			
+DRAWLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+DRAWLINEFORM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 DT_COLUMN_OPTIONS	cmd	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nDT_COLUMN_OPTIONS "DOC_B2_DT", "c0", DEFAULT = 23\nCVTMP = DT_ROW_ADD("DOC_B2_DT")\nCVTMP = DT_CELL_GET("DOC_B2_DT", 0, "c0")\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2653；数据表：列默认值用于新行		int:23	
 B2_DT_COLUMN_OPTIONS_RELEASED	cmd	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
-DUMPRAND	cmd	call	DUMPRAND			
-ELSE	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-ELSEIF	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-ENCODETOUNI	cmd	call	ENCODETOUNI あA	期望来源：文档示例 commands/ENCODETOUNI.md；期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:727		int:2
-ENDCATCH	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-ENDDATA	cmd	skip		跳过：控制流语句本身；由组23覆盖		
-ENDFUNC	cmd	skip		跳过：控制流语句本身；由组5覆盖		
-ENDIF	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-ENDLIST	cmd	skip		跳过：控制流语句本身；由组23覆盖		
-ENDNOSKIP	cmd	call	NOSKIP\nENDNOSKIP			
-ENDSELECT	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-EXISTFUNCTION	cmd	call	CVTMP = EXISTFUNCTION("MY_CHECK_FUNC")			
-EXISTSOUND	cmd	call	CVTMP = EXISTSOUND("se01.wav")			
-FLOWINPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-FONTBOLD	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-FONTITALIC	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-FONTREGULAR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-FONTSTYLE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-FOR	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-FORCEKANA	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-FORCEWAIT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-FORCE_BEGIN	cmd	skip		破坏流程：绕过 __CAN_BEGIN__ 检查强制切换系统流程且不返回；GUIDE 明列 FORCE_*；由组 18 覆盖		
-FORCE_QUIT	cmd	skip		不等待输入立即结束游戏并退出程序（文档「语义」）；GUIDE 明列 FORCE_*		
-FORCE_QUIT_AND_RESTART	cmd	skip		不等待输入立即结束游戏并重启程序（文档「语义」）；GUIDE 明列 FORCE_*		
-FSTRJOIN	cmd	skip		伪名：Shift-JIS 全角冒号「：」被误切成 F 而得到的名字，任何发行版都无此命令（文档「备注」）；真实命令为式中函数 STRJOIN		
-FTOOLTIP_SETDURATION	cmd	skip		伪名：Shift-JIS 全角冒号「：」被误切成 F 得到的名字，任何发行版都无此命令（文档「备注」）；真实命令为 TOOLTIP_SETDURATION，且工具提示依赖 GUI 控件		
-FUNC	cmd	skip		跳过：控制流语句本身；由组5覆盖		
-GDASHSTYLE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GDRAWGWITHROTATE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GDRAWLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GDRAWTEXT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GETDISPLAYLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GETDOINGFUNCTION	cmd	skip				
-GETMEMORYUSAGE	cmd	call	CVTMP = GETMEMORYUSAGE()			
-GETTEXTBOX	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GETTEXTSIZE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GETTIME	cmd	call	GETTIME			
-GGETFONT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GGETFONTSIZE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GGETPEN	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GGETPENWIDTH	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GGETTEXTSIZE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-GOTO	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-GOTOFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-HTML_PRINT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-HTML_PRINT_ISLAND	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-HTML_PRINT_ISLAND_CLEAR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-HTML_TAGSPLIT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-IF	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-INITRAND	cmd	call	DUMPRAND\nINITRAND			
-INPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-INPUTANY	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-INPUTMOUSEKEY	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-INPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-INVERTBIT	cmd	call	CVTMP = 0\nINVERTBIT CVTMP, 3			
-JUMP	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-JUMPFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-LCSVISASSI	cmd	call	LCSVISASSI			
-LOADCHARA	cmd	call	ADDCHARA 0\nSAVECHARA "doc_smoke_chara", "smoke"\nLOADCHARA "doc_smoke_chara"			
-LOADDATA	cmd	skip		跳过：控制流语句本身；由组40覆盖		
-LOADGAME	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-LOADGLOBAL	cmd	call	SAVEGLOBAL\nLOADGLOBAL			
-LOADVAR	cmd	call	SAVEVAR GLOBAL, 0, "doc_smoke_var"\nLOADVAR "doc_smoke_var"			
-LOOP	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-NEXT	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-NOSKIP	cmd	call	NOSKIP\nENDNOSKIP			
-OCLEARLINE	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-ONEBINPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-ONEBINPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-ONEINPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-ONEINPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
+DUMPRAND	cmd	call	DUMPRAND				
+ELSE	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+ELSEIF	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+ENCODETOUNI	cmd	call	ENCODETOUNI あA	期望来源：文档示例 commands/ENCODETOUNI.md；期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:727		int:2	
+ENDCATCH	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+ENDDATA	cmd	skip		跳过：控制流语句本身；由组23覆盖			
+ENDFUNC	cmd	skip		跳过：控制流语句本身；由组5覆盖			
+ENDIF	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+ENDLIST	cmd	skip		跳过：控制流语句本身；由组23覆盖			
+ENDNOSKIP	cmd	call	SMOKE_I = DOC_STATE_I:0\nCVTMP = ISSKIP()\nSKIPDISP 1\nNOSKIP\nDOC_STATE_I:0 = ISSKIP() == 0\nENDNOSKIP\nDOC_STATE_I:0 = DOC_STATE_I:0 && ISSKIP() == 1\nSKIPDISP CVTMP\nRESULT = DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:581；区间内关闭跳过，区间后恢复，再恢复调用前状态		int:1	
+ENDSELECT	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+EXISTFUNCTION	cmd	call	RESULT = EXISTFUNCTION("TEST_DOC_SMOKE") == 1 && EXISTFUNCTION("DOC_STATE_NUMBER") == 2 && EXISTFUNCTION("DOC_STATE_TEXT") == 3 && EXISTFUNCTION("DOC_STATE_UNDEFINED_METHOD") == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7229；普通函数、数值方法、字符串方法及不存在方法		int:1	
+EXISTSOUND	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+FLOWINPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+FONTBOLD	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+FONTITALIC	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+FONTREGULAR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+FONTSTYLE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+FOR	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+FORCEKANA	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+FORCEWAIT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+FORCE_BEGIN	cmd	skip		跳过：控制流语句本身；由组18覆盖			
+FORCE_QUIT	cmd	skip		跳过：控制流语句本身；由组12覆盖			
+FORCE_QUIT_AND_RESTART	cmd	skip		跳过：控制流语句本身；由组12覆盖			
+FSTRJOIN	cmd	skip		伪名：Shift-JIS 全角冒号「：」被误切成 F 而得到的名字，任何发行版都无此命令（文档「备注」）；真实命令为式中函数 STRJOIN			
+FTOOLTIP_SETDURATION	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+FUNC	cmd	skip		跳过：控制流语句本身；由组5覆盖			
+GDASHSTYLE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GDRAWGWITHROTATE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GDRAWLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GDRAWTEXT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GETDISPLAYLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GETDOINGFUNCTION	cmd	call	CVTMP_S '= GETDOINGFUNCTION()\nRESULT = CVTMP_S == "TEST_DOC_SMOKE"	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7413；返回当前所属函数标签TEST_DOC_SMOKE；原清单命令名实际为式中字符串函数		int:1	
+GETMEMORYUSAGE	cmd	call	CVTMP = GETMEMORYUSAGE()				
+GETTEXTBOX	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GETTEXTSIZE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GETTIME	cmd	call	GETTIME\nRESULT = STRLENSU(RESULTS) == 19 && SUBSTRINGU(RESULTS, 4, 1) == "/" && SUBSTRINGU(RESULTS, 13, 1) == ":"	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:383；断言日期字符串格式，不固定当前时刻		int:1	xfail: C++ GETTIME命令仅写RESULT，未按C#同时更新RESULTS日期字符串
+GGETFONT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GGETFONTSIZE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GGETPEN	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GGETPENWIDTH	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GGETTEXTSIZE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+GOTO	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+GOTOFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+HTML_PRINT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+HTML_PRINT_ISLAND	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+HTML_PRINT_ISLAND_CLEAR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+HTML_TAGSPLIT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+IF	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+INITRAND	cmd	call	DUMPRAND\nINITRAND				
+INPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+INPUTANY	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+INPUTMOUSEKEY	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+INPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+INVERTBIT	cmd	call	CVTMP = 0\nINVERTBIT CVTMP, 3\nINVERTBIT CVTMP, 3\nINVERTBIT CVTMP, 0, 2\nRESULT = CVTMP	期望来源：文档示例；commands/INVERTBIT.md，双次反转及多位反转		int:5	
+JUMP	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+JUMPFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+LCSVISASSI	cmd	call	LCSVISASSI				
+LOADCHARA	cmd	call	ADDCHARA 0\nSAVECHARA "doc_smoke_chara", "smoke"\nLOADCHARA "doc_smoke_chara"				
+LOADDATA	cmd	skip		跳过：控制流语句本身；由组40覆盖			
+LOADGAME	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+LOADGLOBAL	cmd	call	SAVEGLOBAL\nLOADGLOBAL				
+LOADVAR	cmd	call	SAVEVAR GLOBAL, 0, "doc_smoke_var"\nLOADVAR "doc_smoke_var"				
+LOOP	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+NEXT	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+NOSKIP	cmd	call	SMOKE_I = DOC_STATE_I:0\nCVTMP = ISSKIP()\nSKIPDISP 1\nNOSKIP\nDOC_STATE_I:0 = ISSKIP() == 0\nENDNOSKIP\nDOC_STATE_I:0 = DOC_STATE_I:0 && ISSKIP() == 1\nSKIPDISP CVTMP\nRESULT = DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:581；区间内关闭跳过，区间后恢复，再恢复调用前状态		int:1	
+OCLEARLINE	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+ONEBINPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+ONEBINPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+ONEINPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+ONEINPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 OUTPUTLOG	cmd	skip		会写盘：把控制台日志输出到 emuera.log（文档另载函数形式 OUTPUTLOG("文件名")，同样落盘）—— 组 9 覆盖		
-PICKUPCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nPICKUPCHARA 0, 1			
-PLAYBGM	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖		
-PLAYSOUND	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖		
+PICKUPCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nPICKUPCHARA 0, 1				
+PLAYBGM	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖			
+PLAYSOUND	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖			
 POWER	cmd	call	POWER CVTMP, 2, 10\nRESULT = CVTMP	期望来源：文档示例 commands/POWER.md		int:1024	
-PRINT	cmd	call	PRINT 冒烟\nPRINTL			
-PRINTBUTTON	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-PRINTBUTTONC	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-PRINTBUTTONLC	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-PRINTCD	cmd	call	PRINTCD "冒烟：默认色右对齐"\nPRINTL			
-PRINTCK	cmd	call	PRINTCK "冒烟：右对齐文本"\nPRINTL			
-PRINTCPERLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-PRINTDATA	cmd	call	PRINTDATA\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA			
-PRINTDATAD	cmd	call	PRINTDATAD\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA			
-PRINTDATADL	cmd	call	PRINTDATADL\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA			
-PRINTDATADW	cmd	call	PRINTDATADW\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA		1 个数值（回车确认，填 0 即可；W＝显示后换行再等一次回车）	
-PRINTDATAK	cmd	call	PRINTDATAK\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA			
-PRINTDATAKL	cmd	call	PRINTDATAKL\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA			
-PRINTDATAKW	cmd	call	PRINTDATAKW\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA		1 个数值（回车确认，填 0 即可；W＝显示后换行再等一次回车）	
-PRINTDATAL	cmd	call	PRINTDATAL\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA			
-PRINTDATAW	cmd	call	PRINTDATAW\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA		1 个数值（回车确认，填 0 即可；W＝显示后换行再等一次回车）	
-PRINTFORMCD	cmd	call	PRINTFORMCD 冒烟：{1 + 2} 默认色右对齐\nPRINTL			
-PRINTFORMCK	cmd	call	PRINTFORMCK 冒烟：{1 + 2} 右对齐\nPRINTL			
-PRINTFORMLCD	cmd	call	PRINTFORMLCD 冒烟：{1 + 2} 默认色左对齐\nPRINTL			
-PRINTFORMLCK	cmd	call	PRINTFORMLCK 冒烟：{1 + 2} 左对齐\nPRINTL			
-PRINTLCD	cmd	call	PRINTLCD "冒烟：默认色左对齐"\nPRINTL			
-PRINTLCK	cmd	call	PRINTLCK "冒烟：左对齐文本"\nPRINTL			
-PRINTPLAIN	cmd	call	PRINTPLAIN [0] 这里的方括号只是普通文字\nPRINTL			
-PRINTPLAINFORM	cmd	call	PRINTPLAINFORM 第{1 + 2}项 [0] 不是按钮\nPRINTL			
-PRINTSINGLE	cmd	call	PRINTSINGLE 冒烟：PRINTSINGLE 单行输出，超出宽度不折行			
-PRINT_ABL	cmd	call	ADDCHARA 0\nPRINT_ABL 0			
-PRINT_EXP	cmd	call	ADDCHARA 0\nPRINT_EXP 0			
-PRINT_IMG	cmd	call	PRINT_IMG "offset_atlas.png"\nPRINTL			
-PRINT_ITEM	cmd	call	PRINT_ITEM			
-PRINT_MARK	cmd	call	ADDCHARA 0\nPRINT_MARK 0			
-PRINT_PALAM	cmd	call	ADDCHARA 0\nPRINT_PALAM 0			
-PRINT_RECT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-PRINT_SHOPITEM	cmd	call	PRINT_SHOPITEM			
-PRINT_SPACE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-PRINT_TALENT	cmd	call	ADDCHARA 0\nPRINT_TALENT 0			
-PUTFORM	cmd	call	PUTFORM 冒烟：PUTFORM 追加文本 {1 + 2}			
-QUIT	cmd	skip		会结束程序：把控制台置为退出状态，本组后续行不再执行 —— 组 12 覆盖		
-QUIT_AND_RESTART	cmd	skip		会重启程序，且执行时先插入一次回车等待（交互 + 破坏流程）—— 组 12c 覆盖		
-RANDOMIZE	cmd	call	RANDOMIZE GETTIME()			
-REDRAW	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-REF	cmd	skip		本仓库无实现（文档「语义」：ver1.815 起禁用，解析期即报「書式が間違っています」，执行体抛 NotImplCodeEE）		
-REFBYNAME	cmd	skip		本仓库无实现（与 REF 同批禁用；文档「语义」：任何写法都在参数解析阶段报「書式が間違っています」）		
-REMOVEBGIMAGE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-REND	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-REPEAT	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-RESETBGCOLOR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-RESETCOLOR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-RESETDATA	cmd	skip		破坏性：删除全部已登录角色并把通常/局部变量清零（会破坏其它组共享状态）—— 组 8 覆盖		
-RESETGLOBAL	cmd	skip		破坏性：把 GLOBAL 全清零、GLOBALS 清空（其它组依赖的全局状态随之丢失）—— 组 9 覆盖		
-RESET_STAIN	cmd	call	ADDCHARA 0\nRESET_STAIN 0			
-RESTART	cmd	skip		跳过：控制流语句本身；由组12覆盖		
-RETURN	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-RETURNF	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-RETURNFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-REUSELASTLINE	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-SAVECHARA	cmd	call	ADDCHARA 0\nSAVECHARA "doc_smoke_chara", "smoke"			
-SAVEDATA	cmd	call	SAVEDATA 41, "smoke"\nCVTMP = CHKDATA(41)\nDELDATA 41			
-SAVEGAME	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-SAVEGLOBAL	cmd	call	SAVEGLOBAL			
-SAVENOS	cmd	call	SAVENOS CVTMP			
-SAVEVAR	cmd	call	SAVEVAR GLOBAL, 0, "doc_smoke_var"			
-SELECTCASE	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-SET	cmd	skip		不是可书写的命令：文档明示 funcDic 无 SET 键，写 SET 会被当普通赋值行、解析左值失败；赋值语义由组 1/28 覆盖		
-SETBGCOLOR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SETBGCOLORBYNAME	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SETBGIMAGE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SETBGMVOLUME	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖		
-SETBIT	cmd	call	CVTMP = 0\nSETBIT CVTMP, 3			
-SETCOLOR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SETCOLORBYNAME	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SETFONT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SETSOUNDVOLUME	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖		
-SETTEXTBOX	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-SIF	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-SKIPDISP	cmd	call	SKIPDISP 1\nSKIPDISP 0			
-SKIPLOG	cmd	call	SKIPLOG 1\nSKIPLOG 0			
-SORTCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nSORTCHARA NO			
-SPLIT	cmd	call	SPLIT "あい,うえ,,お", ",", LOCALS			
-SPRITEDISPOSEALL	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-STOPBGM	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖		
-STOPCALLTRAIN	cmd	skip		流程控制族（GUIDE 明列，与 CALLTRAIN 成对）：终止 CALLTRAIN 指令队列并回调 @CALLTRAINEND，会打断当前指令流程 —— example 组17 作留痕桩		
-STOPSOUND	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖		
-STRDATA	cmd	call	STRDATA LOCALS\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA			
-STRJOIN1	cmd	skip		伪名：清单提取时「STRJOINの第1引数」被误粘连（EM 系 readme 文本），文档与发行版 exe 中均无此命令；真实功能为式中函数 STRJOIN		
+PRINT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTBUTTON	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTBUTTONC	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTBUTTONLC	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTCD	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTCK	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTCPERLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTDATA	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTDATAD	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTDATADL	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTDATADW	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定	1 个数值（回车确认，填 0 即可；W＝显示后换行再等一次回车）		
+PRINTDATAK	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTDATAKL	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTDATAKW	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定	1 个数值（回车确认，填 0 即可；W＝显示后换行再等一次回车）		
+PRINTDATAL	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTDATAW	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定	1 个数值（回车确认，填 0 即可；W＝显示后换行再等一次回车）		
+PRINTFORMCD	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTFORMCK	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTFORMLCD	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTFORMLCK	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTLCD	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTLCK	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTPLAIN	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTPLAINFORM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTSINGLE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINT_ABL	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINT_EXP	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINT_IMG	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINT_ITEM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINT_MARK	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINT_PALAM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINT_RECT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINT_SHOPITEM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINT_SPACE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINT_TALENT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PUTFORM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+QUIT	cmd	skip		跳过：控制流语句本身；由组12覆盖			
+QUIT_AND_RESTART	cmd	skip		跳过：控制流语句本身；由组12覆盖			
+RANDOMIZE	cmd	call	RANDOMIZE GETTIME()				
+REDRAW	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+REF	cmd	skip		本仓库无实现（文档「语义」：ver1.815 起禁用，解析期即报「書式が間違っています」，执行体抛 NotImplCodeEE）			
+REFBYNAME	cmd	skip		本仓库无实现（与 REF 同批禁用；文档「语义」：任何写法都在参数解析阶段报「書式が間違っています」）			
+REMOVEBGIMAGE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+REND	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+REPEAT	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+RESETBGCOLOR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+RESETCOLOR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+RESETDATA	cmd	skip		破坏性：删除全部已登录角色并把通常/局部变量清零（会破坏其它组共享状态）—— 组 8 覆盖			
+RESETGLOBAL	cmd	skip		破坏性：把 GLOBAL 全清零、GLOBALS 清空（其它组依赖的全局状态随之丢失）—— 组 9 覆盖			
+RESET_STAIN	cmd	call	ADDCHARA 0\nRESET_STAIN 0				
+RESTART	cmd	skip		跳过：控制流语句本身；由组12覆盖			
+RETURN	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+RETURNF	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+RETURNFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+REUSELASTLINE	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+SAVECHARA	cmd	call	ADDCHARA 0\nSAVECHARA "doc_smoke_chara", "smoke"				
+SAVEDATA	cmd	call	SAVEDATA 41, "smoke"\nCVTMP = CHKDATA(41)\nDELDATA 41				
+SAVEGAME	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+SAVEGLOBAL	cmd	call	SAVEGLOBAL				
+SAVENOS	cmd	call	SAVENOS CVTMP\nRESULT = CVTMP == SAVENOS()	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:560；与Creator.Method.cs:2877读取同一SaveDataNos配置		int:1	
+SAVEVAR	cmd	call	SAVEVAR GLOBAL, 0, "doc_smoke_var"				
+SELECTCASE	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+SET	cmd	skip		不是可书写的命令：文档明示 funcDic 无 SET 键，写 SET 会被当普通赋值行、解析左值失败；赋值语义由组 1/28 覆盖			
+SETBGCOLOR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SETBGCOLORBYNAME	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SETBGIMAGE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SETBGMVOLUME	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖			
+SETBIT	cmd	call	CVTMP = 0\nSETBIT CVTMP, 3\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:727；局部变量置位后读回		int:8	
+SETCOLOR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SETCOLORBYNAME	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SETFONT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SETSOUNDVOLUME	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖			
+SETTEXTBOX	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SIF	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+SKIPDISP	cmd	call	SMOKE_I = DOC_STATE_I:0\nCVTMP = ISSKIP()\nSKIPDISP 1\nDOC_STATE_I:0 = RESULT == 1 && ISSKIP() == 1\nSKIPDISP 0\nDOC_STATE_I:0 = DOC_STATE_I:0 && RESULT == 0 && ISSKIP() == 0\nSKIPDISP CVTMP\nRESULT = DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:573；断言两种开关状态及返回值后恢复		int:1	
+SKIPLOG	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+SORTCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nSORTCHARA NO				
+SPLIT	cmd	call	DOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nDOC_STATE_OLD_S:1 '= DOC_STATE_S:1\nDOC_STATE_OLD_S:2 '= DOC_STATE_S:2\nDOC_STATE_OLD_S:3 '= DOC_STATE_S:3\nSPLIT "あい,うえ,,お", ",", DOC_STATE_S\nRESULT = RESULT == 4 && DOC_STATE_S:0 == "あい" && DOC_STATE_S:1 == "うえ" && DOC_STATE_S:2 == "" && DOC_STATE_S:3 == "お"\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nDOC_STATE_S:1 '= DOC_STATE_OLD_S:1\nDOC_STATE_S:2 '= DOC_STATE_OLD_S:2\nDOC_STATE_S:3 '= DOC_STATE_OLD_S:3	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:537；与文档示例相同的四个字段，含空字段		int:1	
+SPRITEDISPOSEALL	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+STOPBGM	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖			
+STOPCALLTRAIN	cmd	skip		跳过：控制流语句本身；由组17覆盖			
+STOPSOUND	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖			
+STRDATA	cmd	call	STRDATA LOCALS\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA				
+STRJOIN1	cmd	skip		伪名：清单提取时「STRJOINの第1引数」被误粘连（EM 系 readme 文本），文档与发行版 exe 中均无此命令；真实功能为式中函数 STRJOIN			
 STRLEN_B1_1	cmd	call	STRLEN "あいう"	期望来源：文档示例 commands/STRLEN.md		int:6	
 STRLEN	cmd	call	STRLEN "abc"	期望来源：文档示例 commands/STRLEN.md		int:3	
-STRLENFORM	cmd	call	STRLENFORM 名字是%CALLNAME:MASTER%\nSTRLENFORMU 名字是%CALLNAME:MASTER%			
-STRLENFORMU	cmd	call	STRLENFORMU 名字是{1 + 2}字			
-STRLENU	cmd	call	STRLENU "あいう"			
-SWAP	cmd	call	CVTMP = 1\nLOCAL:1 = 2\nSWAP CVTMP, LOCAL:1			
-SWAPCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nSWAPCHARA 0, 1			
-THROW	cmd	skip		跳过：控制流语句本身；由组13覆盖		
-TIMES	cmd	call	CVTMP = 500\nTIMES CVTMP, 1.25			
-TINPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-TINPUTAWAIT	cmd	skip		伪名：EM 系 readme「TINPUTとAWAITの挙動変更」一句被误粘连，无此命令；真实命令是 TINPUT 与 AWAIT 两条		
-TINPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-TONEINPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-TONEINPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-TOOLTIP_CUSTOM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-TOOLTIP_EXTENSION	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-TOOLTIP_FORMAT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-TOOLTIP_IMG	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-TOOLTIP_SETCOLOR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-TOOLTIP_SETDELAY	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-TOOLTIP_SETDURATION	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-TOOLTIP_SETFONT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-TOOLTIP_SETFONTSIZE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-TRYCALL	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-TRYCALLF	cmd	call	TRYCALLF NO_SUCH_METHOD_SMOKE			
-TRYCALLFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-TRYCALLFORMF	cmd	call	TRYCALLFORMF NO_SUCH_METHOD_{1 + 2}			
-TRYCALLLIST	cmd	skip		跳过：控制流语句本身；由组5覆盖		
-TRYCCALL	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-TRYCCALLFORM	cmd	call	TRYCCALLFORM KOJO_{1 + 2}_GREETING\nCATCH\nPRINTL 冒烟：展开后的函数名不存在，进入 CATCH\nENDCATCH			
-TRYCGOTO	cmd	call	TRYCGOTO SKIP_PART_SMOKE\nCATCH\nPRINTL 冒烟：标签不存在，进入 CATCH\nENDCATCH			
-TRYCGOTOFORM	cmd	call	TRYCGOTOFORM LABEL_{1 + 2}\nCATCH\nPRINTL 冒烟：展开后的标签不存在，进入 CATCH\nENDCATCH			
-TRYCJUMP	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-TRYCJUMPFORM	cmd	call	TRYCJUMPFORM KOJO_{1 + 2}_EXTRA\nCATCH\nPRINTL 冒烟：展开后的函数名不存在，进入 CATCH\nENDCATCH			
-TRYGOTO	cmd	call	TRYGOTO NO_SUCH_LABEL_SMOKE			
-TRYGOTOFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖		
-TRYGOTOLIST	cmd	skip		跳过：控制流语句本身；由组5覆盖		
-TRYJUMP	cmd	call	TRYJUMP NO_SUCH_EXTRA_SCENE, CVTMP			
-TRYJUMPFORM	cmd	call	TRYJUMPFORM KOJO_{1 + 2}_EXTRA_SCENE			
-TRYJUMPLIST	cmd	skip		跳过：控制流语句本身；由组5覆盖		
-TWAIT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-UPCHECK	cmd	call	ADDCHARA 0\nTARGET = 0\nPALAM:0:0 = 0\nUP:0 = 30\nDOWN:0 = 10\nUPCHECK			
-UPDATECHECK	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定		
-VARI	cmd	call	VARI SMOKE_V			
-VARS	cmd	call	VARS SMOKE_S			
-VARSET	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nVARSET DOC_STATE_I, 7, 1, 3\nCVTMP = DOC_STATE_I:0 == 30 && DOC_STATE_I:1 == 7 && DOC_STATE_I:2 == 7 && DOC_STATE_I:3 == 0\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1672；检查边界、逐元素还原并读回		int:1
-VARSIZE	cmd	call	VARSIZE DOC_STATE_I	期望来源：读写自证；ERH 显式声明 DOC_STATE_I, 4		int:4
-WAIT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-WAITANYKEY	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定		
-WEND	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-WHILE	cmd	skip		跳过：控制流语句本身；由组3覆盖		
+STRLENFORM	cmd	call	STRLENFORM abc	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:714；固定三字符文本；无共享角色依赖		int:3	
+STRLENFORMU	cmd	call	STRLENFORMU あいう	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:712；固定三字符文本；无共享角色依赖		int:3	
+STRLENU	cmd	call	STRLENU "あいう"	期望来源：文档示例；commands/STRLENU.md		int:3	
+SWAP	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_I:0 = 17\nDOC_STATE_I:1 = 29\nSWAP DOC_STATE_I:0, DOC_STATE_I:1\nCVTMP = (DOC_STATE_I:0 == 29) && (DOC_STATE_I:1 == 17)\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0) && (DOC_STATE_I:1 == DOC_STATE_OLD_I:1)\nRESULT = CVTMP	期望来源：读写自证；写入17/29、交换检查双端、还原并逐项检查		int:1	
+SWAPCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nSWAPCHARA 0, 1				
+THROW	cmd	skip		跳过：控制流语句本身；由组13覆盖			
+TIMES	cmd	call	CVTMP = 500\nTIMES CVTMP, 1.25\nRESULT = CVTMP	期望来源：文档示例；commands/TIMES.md，使用局部CVTMP		int:625	
+TINPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+TINPUTAWAIT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+TINPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+TONEINPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+TONEINPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+TOOLTIP_CUSTOM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+TOOLTIP_EXTENSION	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+TOOLTIP_FORMAT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+TOOLTIP_IMG	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+TOOLTIP_SETCOLOR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+TOOLTIP_SETDELAY	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+TOOLTIP_SETDURATION	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+TOOLTIP_SETFONT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+TOOLTIP_SETFONTSIZE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+TRYCALL	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+TRYCALLF	cmd	skip		跳过：控制流语句本身；由组55覆盖			
+TRYCALLFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+TRYCALLFORMF	cmd	skip		跳过：控制流语句本身；由组55覆盖			
+TRYCALLLIST	cmd	skip		跳过：控制流语句本身；由组5覆盖			
+TRYCCALL	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+TRYCCALLFORM	cmd	skip		跳过：控制流语句本身；由组55覆盖			
+TRYCGOTO	cmd	skip		跳过：控制流语句本身；由组56覆盖			
+TRYCGOTOFORM	cmd	skip		跳过：控制流语句本身；由组56覆盖			
+TRYCJUMP	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+TRYCJUMPFORM	cmd	skip		跳过：控制流语句本身；由组57覆盖			
+TRYGOTO	cmd	skip		跳过：控制流语句本身；由组56覆盖			
+TRYGOTOFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖			
+TRYGOTOLIST	cmd	skip		跳过：控制流语句本身；由组5覆盖			
+TRYJUMP	cmd	skip		跳过：控制流语句本身；由组57覆盖			
+TRYJUMPFORM	cmd	skip		跳过：控制流语句本身；由组57覆盖			
+TRYJUMPLIST	cmd	skip		跳过：控制流语句本身；由组5覆盖			
+TWAIT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+UPCHECK	cmd	call	ADDCHARA 0\nTARGET = 0\nPALAM:0:0 = 0\nUP:0 = 30\nDOWN:0 = 10\nUPCHECK				
+UPDATECHECK	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+VARI	cmd	call	VARI SMOKE_V				
+VARS	cmd	call	VARS SMOKE_S				
+VARSET	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nVARSET DOC_STATE_I, 7, 1, 3\nCVTMP = DOC_STATE_I:0 == 30 && DOC_STATE_I:1 == 7 && DOC_STATE_I:2 == 7 && DOC_STATE_I:3 == 0\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1672；检查边界、逐元素还原并读回		int:1	
+VARSIZE	cmd	call	VARSIZE DOC_STATE_I	期望来源：读写自证；ERH 显式声明 DOC_STATE_I, 4		int:4	
+WAIT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+WAITANYKEY	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
+WEND	cmd	skip		跳过：控制流语句本身；由组3覆盖			
+WHILE	cmd	skip		跳过：控制流语句本身；由组3覆盖			
 A1_DIMS_DEFAULT	language	call	CVTMP_S '= SMOKE_S:1:1	变量.md#用户自定义变量/初始值：未写元素初始为空串		str:
 A2_MULTIDIM_WRITE_READ	language	call	SMOKE_S:1:2 '= "A2"\nCVTMP_S '= SMOKE_S:1:2	变量.md#用户自定义变量/私有变量：多维数组		str:A2
 A3_INDEX_INDEPENDENCE	language	call	SMOKE_S:1:1 '= "A3"\nCVTMP_S '= SMOKE_S:1:2	变量.md#用户自定义变量/私有变量：多维数组下标独立		str:A2
@@ -631,87 +631,87 @@ E2_FORM_NESTED_CALL	language	call	SMOKE_S:1:1 '= "CC1"\nCVTMP_S '= @"%SMOKE_S:1:
 E3_FORM_CURLY_FUNCTION	language	call	CVTMP_S '= @"值：{SMOKE_DEFAULTS(1)}"	表达式.md#FORM 语法：{数值表达式} 内嵌式中函数		str:值：8
 E4_FORM_VARIABLE	language	call	SMOKE_S:1:1 '= "CC1"\nCVTMP_S '= @"%SMOKE_S:1:1%_目"	表达式.md#FORM 语法：变量字符串插值		str:CC1_目
 E5_FORM_CURLY_LITERAL	language	call	CVTMP_S '= @"括弧：{1 + 2}"	表达式.md#FORM 语法：{数值表达式} 与括号解析		str:括弧：3
-DOC_EXAMPLE_CLEARBIT_1	cmd	call	Y = 255\nCLEARBIT Y, 0, 1   ; 把 Y 的第 0、1 位清零 → Y = 252\nRESULT = Y\n;等价于 Y &= ~(1 << 0)；Y &= ~(1 << 1)	test/data/commands/CLEARBIT.md 示例 1		int:252
-DOC_EXAMPLE_INVERTBIT_1	cmd	call	X = 0\nINVERTBIT X, 3      ;X = 0b1000  （第 3 位 0→1）\nINVERTBIT X, 3      ;X = 0       （第 3 位 1→0）\nINVERTBIT X, 0, 2   ;第 0、2 位同时反转 → 0b101\nRESULT = X	test/data/commands/INVERTBIT.md 示例 1		int:5
-DOC_EXAMPLE_STRLEN_1	cmd	call	STRLEN "abc"	test/data/commands/STRLEN.md 示例 1		int:3
-DOC_EXAMPLE_STRLEN_2	cmd	call	STRLEN "あいう"	test/data/commands/STRLEN.md 示例 2		int:6
-DOC_EXAMPLE_STRLENU_1	cmd	call	STRLENU "あいう"	test/data/commands/STRLENU.md 示例 1		int:3
-DOC_EXAMPLE_STRLENU_2	cmd	call	STRLENU "abc"	test/data/commands/STRLENU.md 示例 2		int:3
-DOC_EXAMPLE_ABS_1	func	call	CVTMP = ABS(-5)	test/data/functions/ABS.md 示例 1		int:5
-DOC_EXAMPLE_ABS_2	func	call	CVTMP = ABS(7)	test/data/functions/ABS.md 示例 2		int:7
-DOC_EXAMPLE_ALLSAMES_2	func	call	CVTMP = ALLSAMES(1, 1, 1)	test/data/functions/ALLSAMES.md 示例 2		int:1
-DOC_EXAMPLE_GETBIT_2	func	call	CVTMP = GETBIT(10, 2)	test/data/functions/GETBIT.md 示例 2		int:0
-DOC_EXAMPLE_HTML_TOPLAINTEXT_1	func	call	S '= HTML_TOPLAINTEXT(HTML_ESCAPE("<b>粗体</b>"))  ; S = "<b>粗体</b>"（转义被还原）\nS '= HTML_TOPLAINTEXT("<p>abc</p>")                ; S = "abc"（标签被删除）	test/data/functions/HTML_TOPLAINTEXT.md 示例 1		
-DOC_EXAMPLE_INRANGE_2	func	call	CVTMP = INRANGE(5, 1, 9)	test/data/functions/INRANGE.md 示例 2		int:1
-DOC_EXAMPLE_LOG_1	func	call	A = LOG(10)    ; A = 2\nA = LOG(1)     ; A = 0\nA = LOG(0)     ; 抛出 CodeEE 错误	test/data/functions/LOG.md 示例 1		
-DOC_EXAMPLE_LOG10_1	func	call	A = LOG10(100)   ; A = 2\nA = LOG10(1000)  ; A = 3\nA = LOG10(-1)    ; 抛出 CodeEE 错误	test/data/functions/LOG10.md 示例 1		
-DOC_EXAMPLE_LOG10_2	func	call	CVTMP = LOG10(1000)	test/data/functions/LOG10.md 示例 2		int:3
-DOC_EXAMPLE_MAX_3	func	call	CVTMP = MAX(-2, 0, 5)	test/data/functions/MAX.md 示例 3		int:5
-DOC_EXAMPLE_MIN_2	func	call	CVTMP = MIN(-2, 0, 5)	test/data/functions/MIN.md 示例 2		int:-2
-DOC_EXAMPLE_POWER_1	func	call	A = POWER(2, 10) ; A = 1024\nA = POWER(3, 4)  ; A = 81	test/data/functions/POWER.md 示例 1		
-DOC_EXAMPLE_REPLACE_1	func	call	STR '= REPLACE("Hello, World", "o", "0") ; "Hell0, W0rld"\nSTR '= REPLACE("abc", @"a.c", "X")  ; "X"（正则匹配）	test/data/functions/REPLACE.md 示例 1		
-DOC_EXAMPLE_SIGN_1	func	call	A = SIGN(-5) ; A = -1\nA = SIGN(0) ; A = 0\nCVTMP = SIGN(123)	test/data/functions/SIGN.md 示例 1		int:1
-DOC_EXAMPLE_SIGN_2	func	call	CVTMP = SIGN(123)	test/data/functions/SIGN.md 示例 2		int:1
-DOC_EXAMPLE_STRCOUNT_1	func	call	;统计 "a" 出现次数（正则匹配，区分大小写）\nN = STRCOUNT("banana", "a")        ;N = 3\n;正则示例：统计连续数字串的个数\nM = STRCOUNT("ab12cd345ef", "[0-9]+")   ;M = 2	test/data/functions/STRCOUNT.md 示例 1		
-DOC_EXAMPLE_STRFIND_1	func	call	A = STRFIND("あいう", "い")        ; A = 2（"あ"占 2 字节）\nB = STRFIND("abcabc", "abc", 1)   ; B = 3（从字节位置 1 起找）\nC = STRFIND("abc", "xyz")         ; C = -1	test/data/functions/STRFIND.md 示例 1		
-DOC_EXAMPLE_STRFINDU_1	func	call	A = STRFINDU("あいう", "い")       ; A = 1（Unicode 计数）\nB = STRFINDU("abcabc", "abc", 1)  ; B = 3\nC = STRFINDU("あいう", "え")       ; C = -1	test/data/functions/STRFINDU.md 示例 1		
-DOC_EXAMPLE_STRLENSU_1	func	call	A = STRLENSU("abc")       ; A = 3\nB = STRLENSU("あいう")     ; B = 3（全角也算 1 个字符）	test/data/functions/STRLENSU.md 示例 1		
-DOC_EXAMPLE_SUBSTRINGU_1	func	call	STR '= SUBSTRINGU("あいうえお", 2, 2)   ; STR = "いう"\nSTR '= SUBSTRINGU("あいう", 1)          ; STR = "いう"（取到末尾）\nSTR '= SUBSTRINGU("あいう", 5)          ; STR = ""（起点越界）	test/data/functions/SUBSTRINGU.md 示例 1		
-DOC_EXAMPLE_TOFULL_1	func	call	STR '= TOFULL("ABC123")     ; STR = "ＡＢＣ１２３"\nSTR '= TOFULL("ｱｲｳ")         ; STR = "アイウ"\nSTR '= TOFULL("漢字!")      ; "漢字"无变化，"!" → "！"	test/data/functions/TOFULL.md 示例 1		
-DOC_EXAMPLE_TOHALF_1	func	call	STR '= TOHALF("ＡＢＣ１２３")   ; STR = "ABC123"\nSTR '= TOHALF("アイウ")          ; STR = "ｱｲｳ"\nSTR '= TOHALF("漢字！")          ; "漢字"无对应半角，保持原样；"！" → "!"	test/data/functions/TOHALF.md 示例 1		
-DOC_EXAMPLE_TOINT_1	func	call	A = TOINT("123")        ; A = 123\nB = TOINT("-45")        ; B = -45（源码支持符号）\nC = TOINT("0x10")       ; C = 16（源码支持十六进制前缀）\nD = TOINT("１２３")     ; D = 0（含全角字符）\nE = TOINT("12ab")       ; E = 0（尾部有非数字）\nF = TOINT("1.5")        ; F = 1（小数部分全为数字时舍去）	test/data/functions/TOINT.md 示例 1		
-DOC_EXAMPLE_TOINT_2	func	call	CVTMP = TOINT("-45")	test/data/functions/TOINT.md 示例 2		int:-45
-DOC_EXAMPLE_文档冒烟示例_1	func	call	CVTMP = ABS(-5)	test/data/functions/文档冒烟示例.md 示例 1		int:5
-DOC_EXAMPLE_文档冒烟示例_2	func	call	CVTMP = ABS(7)	test/data/functions/文档冒烟示例.md 示例 2		int:7
-DOC_EXAMPLE_文档冒烟示例_3	func	call	CVTMP = ALLSAMES(1, 1, 1)	test/data/functions/文档冒烟示例.md 示例 3		int:1
-DOC_EXAMPLE_文档冒烟示例_4	func	call	CVTMP = CBRT(27)	test/data/functions/文档冒烟示例.md 示例 4		int:3
-DOC_EXAMPLE_文档冒烟示例_5	func	call	CVTMP_S '= CONVERT(100, 16)	test/data/functions/文档冒烟示例.md 示例 5		str:64
-DOC_EXAMPLE_文档冒烟示例_6	func	call	CVTMP_S '= CONVERT(100, 2)	test/data/functions/文档冒烟示例.md 示例 6		str:1100100
-DOC_EXAMPLE_文档冒烟示例_7	func	call	CVTMP_S '= ESCAPE("a.b(c)")	test/data/functions/文档冒烟示例.md 示例 7		str:a\.b\(c\)
-DOC_EXAMPLE_文档冒烟示例_8	func	call	CVTMP = EXPONENT(5)	test/data/functions/文档冒烟示例.md 示例 8		int:148
-DOC_EXAMPLE_文档冒烟示例_9	func	call	CVTMP = GETBIT(10, 1)	test/data/functions/文档冒烟示例.md 示例 9		int:1
-DOC_EXAMPLE_文档冒烟示例_10	func	call	CVTMP = GETBIT(10, 2)	test/data/functions/文档冒烟示例.md 示例 10		int:0
-DOC_EXAMPLE_文档冒烟示例_11	func	call	CVTMP = GROUPMATCH(2, 1, 2, 3)	test/data/functions/文档冒烟示例.md 示例 11		int:1
-DOC_EXAMPLE_文档冒烟示例_12	func	call	CVTMP = INRANGE(5, 1, 10)	test/data/functions/文档冒烟示例.md 示例 12		int:1
-DOC_EXAMPLE_文档冒烟示例_13	func	call	CVTMP = INRANGE(0, 1, 10)	test/data/functions/文档冒烟示例.md 示例 13		int:0
-DOC_EXAMPLE_文档冒烟示例_14	func	call	CVTMP = ISNUMERIC("123")	test/data/functions/文档冒烟示例.md 示例 14		int:1
-DOC_EXAMPLE_文档冒烟示例_15	func	call	CVTMP = ISNUMERIC("abc")	test/data/functions/文档冒烟示例.md 示例 15		int:0
-DOC_EXAMPLE_文档冒烟示例_16	func	call	CVTMP = LIMIT(15, 0, 10)	test/data/functions/文档冒烟示例.md 示例 16		int:10
-DOC_EXAMPLE_文档冒烟示例_17	func	call	CVTMP = LIMIT(-1, 0, 10)	test/data/functions/文档冒烟示例.md 示例 17		int:0
-DOC_EXAMPLE_文档冒烟示例_18	func	call	CVTMP = LOG(10)	test/data/functions/文档冒烟示例.md 示例 18		int:2
-DOC_EXAMPLE_文档冒烟示例_19	func	call	CVTMP = LOG10(100)	test/data/functions/文档冒烟示例.md 示例 19		int:2
-DOC_EXAMPLE_文档冒烟示例_20	func	call	CVTMP = MAX(3, 1, 4, 1, 5)	test/data/functions/文档冒烟示例.md 示例 20		int:5
-DOC_EXAMPLE_文档冒烟示例_21	func	call	CVTMP = MIN(3, 1, 4, 1, 5)	test/data/functions/文档冒烟示例.md 示例 21		int:1
-DOC_EXAMPLE_文档冒烟示例_22	func	call	CVTMP = POWER(2, 3)	test/data/functions/文档冒烟示例.md 示例 22		int:8
-DOC_EXAMPLE_文档冒烟示例_23	func	call	CVTMP = SIGN(-5)	test/data/functions/文档冒烟示例.md 示例 23		int:-1
-DOC_EXAMPLE_文档冒烟示例_24	func	call	CVTMP = SIGN(0)	test/data/functions/文档冒烟示例.md 示例 24		int:0
-DOC_EXAMPLE_文档冒烟示例_25	func	call	CVTMP = SIGN(5)	test/data/functions/文档冒烟示例.md 示例 25		int:1
-DOC_EXAMPLE_文档冒烟示例_26	func	call	CVTMP = SQRT(9)	test/data/functions/文档冒烟示例.md 示例 26		int:3
-DOC_EXAMPLE_文档冒烟示例_27	func	call	CVTMP = STRCOUNT("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 27		int:2
-DOC_EXAMPLE_文档冒烟示例_28	func	call	CVTMP = STRFIND("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 28		int:1
-DOC_EXAMPLE_文档冒烟示例_29	func	call	CVTMP = STRFINDU("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 29		int:1
-DOC_EXAMPLE_文档冒烟示例_30	func	call	CVTMP = STRLENS("abc")	test/data/functions/文档冒烟示例.md 示例 30		int:3
-DOC_EXAMPLE_文档冒烟示例_31	func	call	CVTMP = STRLENS("あいう")	test/data/functions/文档冒烟示例.md 示例 31		int:6
-DOC_EXAMPLE_文档冒烟示例_32	func	call	CVTMP = STRLENSU("あいう")	test/data/functions/文档冒烟示例.md 示例 32		int:3
-DOC_EXAMPLE_文档冒烟示例_33	func	call	CVTMP_S '= SUBSTRING("abcdef", 1, 3)	test/data/functions/文档冒烟示例.md 示例 33		str:bcd
-DOC_EXAMPLE_文档冒烟示例_34	func	call	CVTMP_S '= SUBSTRINGU("abcdef", 1, 3)	test/data/functions/文档冒烟示例.md 示例 34		str:bcd
-DOC_EXAMPLE_文档冒烟示例_35	func	call	CVTMP_S '= TOFULL("abc")	test/data/functions/文档冒烟示例.md 示例 35		str:ａｂｃ
-DOC_EXAMPLE_文档冒烟示例_36	func	call	CVTMP_S '= TOHALF("ａｂｃ")	test/data/functions/文档冒烟示例.md 示例 36		str:abc
-DOC_EXAMPLE_文档冒烟示例_37	func	call	CVTMP = TOINT("123")	test/data/functions/文档冒烟示例.md 示例 37		int:123
-DOC_EXAMPLE_文档冒烟示例_38	func	call	CVTMP = TOINT("-45")	test/data/functions/文档冒烟示例.md 示例 38		int:-45
-DOC_EXAMPLE_文档冒烟示例_39	func	call	CVTMP_S '= TOLOWER("ABC")	test/data/functions/文档冒烟示例.md 示例 39		str:abc
-DOC_EXAMPLE_文档冒烟示例_40	func	call	CVTMP_S '= TOSTR(123)	test/data/functions/文档冒烟示例.md 示例 40		str:123
-DOC_EXAMPLE_文档冒烟示例_41	func	call	CVTMP_S '= TOSTR(255, "X")	test/data/functions/文档冒烟示例.md 示例 41		str:FF
-DOC_EXAMPLE_文档冒烟示例_42	func	call	CVTMP_S '= TOUPPER("abc")	test/data/functions/文档冒烟示例.md 示例 42		str:ABC
-DOC_EXAMPLE_文档冒烟示例_43	func	call	CVTMP_S '= UNICODE(65)	test/data/functions/文档冒烟示例.md 示例 43		str:A
-DOC_EXAMPLE_文档冒烟示例_44	func	call	CVTMP = UNICODEBYTE("A")	test/data/functions/文档冒烟示例.md 示例 44		int:65
-DOC_EXAMPLE_文档冒烟示例_45	func	call	CVTMP_S '= HTML_ESCAPE("<a&b>")	test/data/functions/文档冒烟示例.md 示例 45		str:&lt;a&amp;b&gt;
-DOC_EXAMPLE_文档冒烟示例_46	func	call	CVTMP_S '= HTML_TOPLAINTEXT("<b>纯文本</b>")	test/data/functions/文档冒烟示例.md 示例 46		str:纯文本
-DOC_EXAMPLE_文档冒烟示例_47	func	call	CVTMP_S '= CHARATU("abcあいう", 3)	test/data/functions/文档冒烟示例.md 示例 47		str:あ
-DOC_EXAMPLE_文档冒烟示例_48	func	call	CVTMP_S '= BARSTR(50, 100, 10)	test/data/functions/文档冒烟示例.md 示例 48		str:[*****.....]
-DOC_EXAMPLE_文档冒烟示例_49	func	call	CVTMP = NOSAMES(1, 2, 3)	test/data/functions/文档冒烟示例.md 示例 49		int:1
-DOC_EXAMPLE_文档冒烟示例_50	func	call	CVTMP = REGEXPMATCH("abc", "b")	test/data/functions/文档冒烟示例.md 示例 50		int:1
-DOC_EXAMPLE_文档冒烟示例_51	func	call	CVTMP_S '= REPLACE("abcabc", "a", "x")	test/data/functions/文档冒烟示例.md 示例 51		str:xbcxbc
+DOC_EXAMPLE_CLEARBIT_1	cmd	call	Y = 255\nCLEARBIT Y, 0, 1   ; 把 Y 的第 0、1 位清零 → Y = 252\nRESULT = Y\n;等价于 Y &= ~(1 << 0)；Y &= ~(1 << 1)	test/data/commands/CLEARBIT.md 示例 1		int:252	
+DOC_EXAMPLE_INVERTBIT_1	cmd	call	X = 0\nINVERTBIT X, 3      ;X = 0b1000  （第 3 位 0→1）\nINVERTBIT X, 3      ;X = 0       （第 3 位 1→0）\nINVERTBIT X, 0, 2   ;第 0、2 位同时反转 → 0b101\nRESULT = X	test/data/commands/INVERTBIT.md 示例 1		int:5	
+DOC_EXAMPLE_STRLEN_1	cmd	call	STRLEN "abc"	test/data/commands/STRLEN.md 示例 1		int:3	
+DOC_EXAMPLE_STRLEN_2	cmd	call	STRLEN "あいう"	test/data/commands/STRLEN.md 示例 2		int:6	
+DOC_EXAMPLE_STRLENU_1	cmd	call	STRLENU "あいう"	test/data/commands/STRLENU.md 示例 1		int:3	
+DOC_EXAMPLE_STRLENU_2	cmd	call	STRLENU "abc"	test/data/commands/STRLENU.md 示例 2		int:3	
+DOC_EXAMPLE_ABS_1	func	call	CVTMP = ABS(-5)	test/data/functions/ABS.md 示例 1		int:5	
+DOC_EXAMPLE_ABS_2	func	call	CVTMP = ABS(7)	test/data/functions/ABS.md 示例 2		int:7	
+DOC_EXAMPLE_ALLSAMES_2	func	call	CVTMP = ALLSAMES(1, 1, 1)	test/data/functions/ALLSAMES.md 示例 2		int:1	
+DOC_EXAMPLE_GETBIT_2	func	call	CVTMP = GETBIT(10, 2)	test/data/functions/GETBIT.md 示例 2		int:0	
+DOC_EXAMPLE_HTML_TOPLAINTEXT_1	func	call	S '= HTML_TOPLAINTEXT(HTML_ESCAPE("<b>粗体</b>"))  ; S = "<b>粗体</b>"（转义被还原）\nS '= HTML_TOPLAINTEXT("<p>abc</p>")                ; S = "abc"（标签被删除）	test/data/functions/HTML_TOPLAINTEXT.md 示例 1			
+DOC_EXAMPLE_INRANGE_2	func	call	CVTMP = INRANGE(5, 1, 9)	test/data/functions/INRANGE.md 示例 2		int:1	
+DOC_EXAMPLE_LOG_1	func	call	A = LOG(10)    ; A = 2\nA = LOG(1)     ; A = 0\nA = LOG(0)     ; 抛出 CodeEE 错误	test/data/functions/LOG.md 示例 1			
+DOC_EXAMPLE_LOG10_1	func	call	A = LOG10(100)   ; A = 2\nA = LOG10(1000)  ; A = 3\nA = LOG10(-1)    ; 抛出 CodeEE 错误	test/data/functions/LOG10.md 示例 1			
+DOC_EXAMPLE_LOG10_2	func	call	CVTMP = LOG10(1000)	test/data/functions/LOG10.md 示例 2		int:3	
+DOC_EXAMPLE_MAX_3	func	call	CVTMP = MAX(-2, 0, 5)	test/data/functions/MAX.md 示例 3		int:5	
+DOC_EXAMPLE_MIN_2	func	call	CVTMP = MIN(-2, 0, 5)	test/data/functions/MIN.md 示例 2		int:-2	
+DOC_EXAMPLE_POWER_1	func	call	A = POWER(2, 10) ; A = 1024\nA = POWER(3, 4)  ; A = 81	test/data/functions/POWER.md 示例 1			
+DOC_EXAMPLE_REPLACE_1	func	call	STR '= REPLACE("Hello, World", "o", "0") ; "Hell0, W0rld"\nSTR '= REPLACE("abc", @"a.c", "X")  ; "X"（正则匹配）	test/data/functions/REPLACE.md 示例 1			
+DOC_EXAMPLE_SIGN_1	func	call	A = SIGN(-5) ; A = -1\nA = SIGN(0) ; A = 0\nCVTMP = SIGN(123)	test/data/functions/SIGN.md 示例 1		int:1	
+DOC_EXAMPLE_SIGN_2	func	call	CVTMP = SIGN(123)	test/data/functions/SIGN.md 示例 2		int:1	
+DOC_EXAMPLE_STRCOUNT_1	func	call	;统计 "a" 出现次数（正则匹配，区分大小写）\nN = STRCOUNT("banana", "a")        ;N = 3\n;正则示例：统计连续数字串的个数\nM = STRCOUNT("ab12cd345ef", "[0-9]+")   ;M = 2	test/data/functions/STRCOUNT.md 示例 1			
+DOC_EXAMPLE_STRFIND_1	func	call	A = STRFIND("あいう", "い")        ; A = 2（"あ"占 2 字节）\nB = STRFIND("abcabc", "abc", 1)   ; B = 3（从字节位置 1 起找）\nC = STRFIND("abc", "xyz")         ; C = -1	test/data/functions/STRFIND.md 示例 1			
+DOC_EXAMPLE_STRFINDU_1	func	call	A = STRFINDU("あいう", "い")       ; A = 1（Unicode 计数）\nB = STRFINDU("abcabc", "abc", 1)  ; B = 3\nC = STRFINDU("あいう", "え")       ; C = -1	test/data/functions/STRFINDU.md 示例 1			
+DOC_EXAMPLE_STRLENSU_1	func	call	A = STRLENSU("abc")       ; A = 3\nB = STRLENSU("あいう")     ; B = 3（全角也算 1 个字符）	test/data/functions/STRLENSU.md 示例 1			
+DOC_EXAMPLE_SUBSTRINGU_1	func	call	STR '= SUBSTRINGU("あいうえお", 2, 2)   ; STR = "いう"\nSTR '= SUBSTRINGU("あいう", 1)          ; STR = "いう"（取到末尾）\nSTR '= SUBSTRINGU("あいう", 5)          ; STR = ""（起点越界）	test/data/functions/SUBSTRINGU.md 示例 1			
+DOC_EXAMPLE_TOFULL_1	func	call	STR '= TOFULL("ABC123")     ; STR = "ＡＢＣ１２３"\nSTR '= TOFULL("ｱｲｳ")         ; STR = "アイウ"\nSTR '= TOFULL("漢字!")      ; "漢字"无变化，"!" → "！"	test/data/functions/TOFULL.md 示例 1			
+DOC_EXAMPLE_TOHALF_1	func	call	STR '= TOHALF("ＡＢＣ１２３")   ; STR = "ABC123"\nSTR '= TOHALF("アイウ")          ; STR = "ｱｲｳ"\nSTR '= TOHALF("漢字！")          ; "漢字"无对应半角，保持原样；"！" → "!"	test/data/functions/TOHALF.md 示例 1			
+DOC_EXAMPLE_TOINT_1	func	call	A = TOINT("123")        ; A = 123\nB = TOINT("-45")        ; B = -45（源码支持符号）\nC = TOINT("0x10")       ; C = 16（源码支持十六进制前缀）\nD = TOINT("１２３")     ; D = 0（含全角字符）\nE = TOINT("12ab")       ; E = 0（尾部有非数字）\nF = TOINT("1.5")        ; F = 1（小数部分全为数字时舍去）	test/data/functions/TOINT.md 示例 1			
+DOC_EXAMPLE_TOINT_2	func	call	CVTMP = TOINT("-45")	test/data/functions/TOINT.md 示例 2		int:-45	
+DOC_EXAMPLE_文档冒烟示例_1	func	call	CVTMP = ABS(-5)	test/data/functions/文档冒烟示例.md 示例 1		int:5	
+DOC_EXAMPLE_文档冒烟示例_2	func	call	CVTMP = ABS(7)	test/data/functions/文档冒烟示例.md 示例 2		int:7	
+DOC_EXAMPLE_文档冒烟示例_3	func	call	CVTMP = ALLSAMES(1, 1, 1)	test/data/functions/文档冒烟示例.md 示例 3		int:1	
+DOC_EXAMPLE_文档冒烟示例_4	func	call	CVTMP = CBRT(27)	test/data/functions/文档冒烟示例.md 示例 4		int:3	
+DOC_EXAMPLE_文档冒烟示例_5	func	call	CVTMP_S '= CONVERT(100, 16)	test/data/functions/文档冒烟示例.md 示例 5		str:64	
+DOC_EXAMPLE_文档冒烟示例_6	func	call	CVTMP_S '= CONVERT(100, 2)	test/data/functions/文档冒烟示例.md 示例 6		str:1100100	
+DOC_EXAMPLE_文档冒烟示例_7	func	call	CVTMP_S '= ESCAPE("a.b(c)")	test/data/functions/文档冒烟示例.md 示例 7		str:a\.b\(c\)	
+DOC_EXAMPLE_文档冒烟示例_8	func	call	CVTMP = EXPONENT(5)	test/data/functions/文档冒烟示例.md 示例 8		int:148	
+DOC_EXAMPLE_文档冒烟示例_9	func	call	CVTMP = GETBIT(10, 1)	test/data/functions/文档冒烟示例.md 示例 9		int:1	
+DOC_EXAMPLE_文档冒烟示例_10	func	call	CVTMP = GETBIT(10, 2)	test/data/functions/文档冒烟示例.md 示例 10		int:0	
+DOC_EXAMPLE_文档冒烟示例_11	func	call	CVTMP = GROUPMATCH(2, 1, 2, 3)	test/data/functions/文档冒烟示例.md 示例 11		int:1	
+DOC_EXAMPLE_文档冒烟示例_12	func	call	CVTMP = INRANGE(5, 1, 10)	test/data/functions/文档冒烟示例.md 示例 12		int:1	
+DOC_EXAMPLE_文档冒烟示例_13	func	call	CVTMP = INRANGE(0, 1, 10)	test/data/functions/文档冒烟示例.md 示例 13		int:0	
+DOC_EXAMPLE_文档冒烟示例_14	func	call	CVTMP = ISNUMERIC("123")	test/data/functions/文档冒烟示例.md 示例 14		int:1	
+DOC_EXAMPLE_文档冒烟示例_15	func	call	CVTMP = ISNUMERIC("abc")	test/data/functions/文档冒烟示例.md 示例 15		int:0	
+DOC_EXAMPLE_文档冒烟示例_16	func	call	CVTMP = LIMIT(15, 0, 10)	test/data/functions/文档冒烟示例.md 示例 16		int:10	
+DOC_EXAMPLE_文档冒烟示例_17	func	call	CVTMP = LIMIT(-1, 0, 10)	test/data/functions/文档冒烟示例.md 示例 17		int:0	
+DOC_EXAMPLE_文档冒烟示例_18	func	call	CVTMP = LOG(10)	test/data/functions/文档冒烟示例.md 示例 18		int:2	
+DOC_EXAMPLE_文档冒烟示例_19	func	call	CVTMP = LOG10(100)	test/data/functions/文档冒烟示例.md 示例 19		int:2	
+DOC_EXAMPLE_文档冒烟示例_20	func	call	CVTMP = MAX(3, 1, 4, 1, 5)	test/data/functions/文档冒烟示例.md 示例 20		int:5	
+DOC_EXAMPLE_文档冒烟示例_21	func	call	CVTMP = MIN(3, 1, 4, 1, 5)	test/data/functions/文档冒烟示例.md 示例 21		int:1	
+DOC_EXAMPLE_文档冒烟示例_22	func	call	CVTMP = POWER(2, 3)	test/data/functions/文档冒烟示例.md 示例 22		int:8	
+DOC_EXAMPLE_文档冒烟示例_23	func	call	CVTMP = SIGN(-5)	test/data/functions/文档冒烟示例.md 示例 23		int:-1	
+DOC_EXAMPLE_文档冒烟示例_24	func	call	CVTMP = SIGN(0)	test/data/functions/文档冒烟示例.md 示例 24		int:0	
+DOC_EXAMPLE_文档冒烟示例_25	func	call	CVTMP = SIGN(5)	test/data/functions/文档冒烟示例.md 示例 25		int:1	
+DOC_EXAMPLE_文档冒烟示例_26	func	call	CVTMP = SQRT(9)	test/data/functions/文档冒烟示例.md 示例 26		int:3	
+DOC_EXAMPLE_文档冒烟示例_27	func	call	CVTMP = STRCOUNT("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 27		int:2	
+DOC_EXAMPLE_文档冒烟示例_28	func	call	CVTMP = STRFIND("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 28		int:1	
+DOC_EXAMPLE_文档冒烟示例_29	func	call	CVTMP = STRFINDU("abcabc", "bc")	test/data/functions/文档冒烟示例.md 示例 29		int:1	
+DOC_EXAMPLE_文档冒烟示例_30	func	call	CVTMP = STRLENS("abc")	test/data/functions/文档冒烟示例.md 示例 30		int:3	
+DOC_EXAMPLE_文档冒烟示例_31	func	call	CVTMP = STRLENS("あいう")	test/data/functions/文档冒烟示例.md 示例 31		int:6	
+DOC_EXAMPLE_文档冒烟示例_32	func	call	CVTMP = STRLENSU("あいう")	test/data/functions/文档冒烟示例.md 示例 32		int:3	
+DOC_EXAMPLE_文档冒烟示例_33	func	call	CVTMP_S '= SUBSTRING("abcdef", 1, 3)	test/data/functions/文档冒烟示例.md 示例 33		str:bcd	
+DOC_EXAMPLE_文档冒烟示例_34	func	call	CVTMP_S '= SUBSTRINGU("abcdef", 1, 3)	test/data/functions/文档冒烟示例.md 示例 34		str:bcd	
+DOC_EXAMPLE_文档冒烟示例_35	func	call	CVTMP_S '= TOFULL("abc")	test/data/functions/文档冒烟示例.md 示例 35		str:ａｂｃ	
+DOC_EXAMPLE_文档冒烟示例_36	func	call	CVTMP_S '= TOHALF("ａｂｃ")	test/data/functions/文档冒烟示例.md 示例 36		str:abc	
+DOC_EXAMPLE_文档冒烟示例_37	func	call	CVTMP = TOINT("123")	test/data/functions/文档冒烟示例.md 示例 37		int:123	
+DOC_EXAMPLE_文档冒烟示例_38	func	call	CVTMP = TOINT("-45")	test/data/functions/文档冒烟示例.md 示例 38		int:-45	
+DOC_EXAMPLE_文档冒烟示例_39	func	call	CVTMP_S '= TOLOWER("ABC")	test/data/functions/文档冒烟示例.md 示例 39		str:abc	
+DOC_EXAMPLE_文档冒烟示例_40	func	call	CVTMP_S '= TOSTR(123)	test/data/functions/文档冒烟示例.md 示例 40		str:123	
+DOC_EXAMPLE_文档冒烟示例_41	func	call	CVTMP_S '= TOSTR(255, "X")	test/data/functions/文档冒烟示例.md 示例 41		str:FF	
+DOC_EXAMPLE_文档冒烟示例_42	func	call	CVTMP_S '= TOUPPER("abc")	test/data/functions/文档冒烟示例.md 示例 42		str:ABC	
+DOC_EXAMPLE_文档冒烟示例_43	func	call	CVTMP_S '= UNICODE(65)	test/data/functions/文档冒烟示例.md 示例 43		str:A	
+DOC_EXAMPLE_文档冒烟示例_44	func	call	CVTMP = UNICODEBYTE("A")	test/data/functions/文档冒烟示例.md 示例 44		int:65	
+DOC_EXAMPLE_文档冒烟示例_45	func	call	CVTMP_S '= HTML_ESCAPE("<a&b>")	test/data/functions/文档冒烟示例.md 示例 45		str:&lt;a&amp;b&gt;	
+DOC_EXAMPLE_文档冒烟示例_46	func	call	CVTMP_S '= HTML_TOPLAINTEXT("<b>纯文本</b>")	test/data/functions/文档冒烟示例.md 示例 46		str:纯文本	
+DOC_EXAMPLE_文档冒烟示例_47	func	call	CVTMP_S '= CHARATU("abcあいう", 3)	test/data/functions/文档冒烟示例.md 示例 47		str:あ	
+DOC_EXAMPLE_文档冒烟示例_48	func	call	CVTMP_S '= BARSTR(50, 100, 10)	test/data/functions/文档冒烟示例.md 示例 48		str:[*****.....]	
+DOC_EXAMPLE_文档冒烟示例_49	func	call	CVTMP = NOSAMES(1, 2, 3)	test/data/functions/文档冒烟示例.md 示例 49		int:1	
+DOC_EXAMPLE_文档冒烟示例_50	func	call	CVTMP = REGEXPMATCH("abc", "b")	test/data/functions/文档冒烟示例.md 示例 50		int:1	
+DOC_EXAMPLE_文档冒烟示例_51	func	call	CVTMP_S '= REPLACE("abcabc", "a", "x")	test/data/functions/文档冒烟示例.md 示例 51		str:xbcxbc	
 DOC_EXAMPLE_表达式_5	language	call	CVTMP = ABS(-5)	test/data/language/表达式.md 示例 5		int:5
 DOC_EXAMPLE_表达式_6	language	call	CVTMP = MAX(1 + 2 * 3, 6)	test/data/language/表达式.md 示例 6		int:7
 DOC_EXAMPLE_表达式解析边界_2	language	call	CVTMP = ABS(-16)	test/data/language/表达式解析边界.md 示例 2		int:16
@@ -727,6 +727,7 @@ ENCODETOUNI_B1_DEFAULT	func	call	CVTMP = ENCODETOUNI("あ")	期望来源：文�
 ENCODETOUNI_B1_POSITION	func	call	CVTMP = ENCODETOUNI("AあB", 1)	期望来源：文档示例 functions/ENCODETOUNI.md		int:12354	
 ENCODETOUNI_KANA	cmd	call	ENCODETOUNI あA\nRESULT = RESULT:1	期望来源：文档示例 commands/ENCODETOUNI.md		int:12354	
 ENCODETOUNI_ASCII	cmd	call	ENCODETOUNI あA\nRESULT = RESULT:2	期望来源：文档示例 commands/ENCODETOUNI.md		int:65	
+GETTIME_FUNC	func	call	CVTMP = STRLENSU(TOSTR(GETTIME())) == 17	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2893；当前四位年份的时间数值为17位，不固定运行时刻		int:1	
 VAR_MATRIX_INT_SCALAR	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = 4242\nCVTMP = VMTX_I	自动生成：整数标量：赋值后读回		int:4242
 VAR_MATRIX_INT_SCALAR_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：整数标量：赋值后读回（还原后读回原值）		same:VMTX_SNAP_I
 VAR_MATRIX_REF_SCALAR_WRITEBACK	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = 10\nCALL VMTX_REF_SCALAR, VMTX_I\nCVTMP = VMTX_I	自动生成：REF 整数标量形参写回调用者变量		int:15

@@ -50,7 +50,7 @@ QT_QPA_PLATFORM=offscreen ./build-debug/src/eraengine/test_cli "$d" --script "" 
 4. **E2/E3**（ARRAYCOPY 类型/维数分开报）：`SP_COPY_ARRAY` 校验里把两个判据拆开。
 5. **E5**（未声明名字的时机与文案）：语义上等价（都中止），优先级最低。
 
-> 注：`test/data/known-defects.tsv` 的 11 条与本文一一对应；修掉一条必须同时删 xfail 与登记，
+> 注：`test/data/known-defects.tsv` 的登记与本文一一对应；修掉一条必须同时删 xfail 与登记，
 > 否则 `gen_known_defects.py --check` 报「过期登记」。
 
 ## 五、容器存储（DT / XML）的缺陷（E6–E9）
@@ -68,8 +68,9 @@ QT_QPA_PLATFORM=offscreen ./build-debug/src/eraengine/test_cli "$d" --script "" 
 `DT_CREATE/DT_EXIST/DT_RELEASE`、`DT_CREATE` 幂等、`DT_ROW_ADD`+`DT_ROW_LENGTH`、
 `DT_COLUMN_ADD/DT_COLUMN_REMOVE`、`XML_DOCUMENT/XML_EXIST/XML_RELEASE`。
 
-> 说明：`MAP_*` / `DIC_*` 是游戏库函数（FL3.8 的 `_Dictionary.ERB`、`MAP_*.ERB`），
-> 不是引擎内置，因此不进组35 的存储矩阵；它们由组56 等外置游戏路径用例覆盖。
+> 更正：EM 的 `MAP_CREATE/SET/GET/...` 是引擎内置函数，C# 实现在
+> `Creator.Method.cs:1780–1974`；本轮为12条公共 MAP 行增加契约和释放断言。
+> 游戏目录中的同名前缀 ERB 库函数应与这些内置接口分别核对。
 
 ## 六、更正：E6–E8 实为「测试用法错误」，不是引擎缺陷
 
@@ -107,3 +108,34 @@ QT_QPA_PLATFORM=offscreen ./build-debug/src/eraengine/test_cli "$d" --script "" 
 | `GETMETH` | C++未注册GETMETH，无法按C#动态调用数值方法 | `Creator.Method.cs:7480` |
 | `GETMETHS` | C++未注册GETMETHS，无法按C#动态调用字符串方法 | `Creator.Method.cs:7510` |
 | `VARSETEX` | C++未注册VARSETEX，无法按C#字符串变量名批量赋值 | `Creator.Method.cs:552` |
+
+## 公共名表反查契约（第5轮）
+
+`ERDNAME(ABL, 2)` 按 C# `Creator.Method.cs:7359` 调用名表反查，
+夹具 `CSV/ABL.csv` 第2项名称为 `技巧`，期望固定为 `str:技巧`。
+本轮组35执行报“未定义的函数 ERDNAME”并中断；已登记 xfail，
+沿用独立契约 runner 执行原片段，仅接受该运行诊断，未更改期望或引擎语义。
+
+`GETNUMB("ABL", "技巧")` 按 C# `Creator.Method.cs:3803` 接受字符串变量名，
+查找夹具名表应返回2。C++ `function_types.h:252` 将其绑定到 `GetNum` 的
+变量引用签名，参数校验实际报“GETNUMB 第 1 个参数需要变量，实得表达式”
+并中断执行，未产生返回值。保留 `int:2` 并登记 xfail；原片段由独立契约
+runner 执行，仅接受上述诊断，公共主路径继续运行后续断言。
+
+## 公共角色与时间契约（第7轮）
+
+审查日志 `/tmp/emuera-ralph-review-group35.log` 中六个失败均保留原有
+`int:1` 断言与恢复步骤。期望来自下面的 C# 实现，不采用运行结果生成期望。
+
+| 用例 | C# 契约与引擎差异 | 证据 |
+|---|---|---|
+| `FINDCHARA`、`FINDLASTCHARA` | C# 遍历角色并读取可写 NO；C++ 空角色模板号 -1 使角色写入地址无效，查询无法找到夹具写入的编号 | `VariableEvaluator.cs:1291–1322`；C++ `variable_storage.cpp` 的 `resolveIntLocus` |
+| `GETCHARA` | C# 比较角色 NO；C++ 比较 `charaCsvNo`，无法反映运行时 NO 修改 | `VariableEvaluator.cs:1325–1336`；C++ `expression_evaluator.cpp` 的 `BuiltinOp::GetChara` |
+| `ADDVOIDCHARA` | C# `GetPseudoChara()` 构造编号 0 的模板；C++ `addVoidChara()` 追加 -1，NO 读出 -1 且角色数据写入被忽略 | `Data/ConstantData.cs:1227–1230`、`CharacterData.cs:99` |
+| `GETTIME`、`GETTIME_CMD_FORMAT` | C# 命令同时写 RESULT 和格式为 `yyyy/MM/dd HH:mm:ss` 的 RESULTS；C++ 走通用函数命令路径，仅写 RESULT | `Process.ScriptProc.cs:383–393` |
+
+两条原 GETTIME 命令片段全部保留：函数区误置的片段改名
+`GETTIME_CMD_FORMAT`，公共命令仍名为 `GETTIME`，分别登记 xfail。
+运行器按唯一名称分类，不会用同名失败或成功替代另一条结果。
+另加 `GETTIME_FUNC` 覆盖函数数值契约（`Creator.Method.cs:2893–2903`），
+不会将命令 RESULTS 缺失的差异扩展到函数形式。

@@ -10,3 +10,11 @@ doc	EXISTMETH	C++未注册EXISTMETH，无法按C#查询用户方法返回类型	
 doc	GETMETH	C++未注册GETMETH，无法按C#动态调用数值方法	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7480	./test/run_example.sh 35
 doc	GETMETHS	C++未注册GETMETHS，无法按C#动态调用字符串方法	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7510	./test/run_example.sh 35
 doc	VARSETEX	C++未注册VARSETEX，无法按C#字符串变量名批量赋值	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:552	./test/run_example.sh 35
+doc	ERDNAME	C++未注册ERDNAME，无法按C#从变量名表反查下标名称	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7359	./test/run_example.sh 35
+doc	GETNUMB	C++将GETNUMB按GETNUM变量引用参数处理，不支持C#字符串变量名参数	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3803	./test/run_example.sh 35
+doc	FINDCHARA	C++空角色模板号为-1导致NO写入无效，FINDCHARA无法检索写入的编号	emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1316	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
+doc	FINDLASTCHARA	C++空角色模板号为-1导致NO写入无效，FINDLASTCHARA无法检索写入的编号	emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1309	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
+doc	GETCHARA	C++按模板号而非可写NO查询角色，无法找到运行时修改的编号	emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1330	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
+doc	ADDVOIDCHARA	C++空角色NO为-1且角色数据写入被忽略，C#空模板NO为0	emuera.em/Emuera/Runtime/Script/Data/ConstantData.cs:1229	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
+doc	GETTIME	C++ GETTIME命令仅写RESULT，未按C#同时更新RESULTS日期字符串	emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:393	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
+doc	GETTIME_CMD_FORMAT	C++ GETTIME命令仅写RESULT，未按C#同时更新RESULTS日期字符串	emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:393	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35

@@ -54,7 +54,7 @@ def main():
             assertion = re.search(rf'^\s*\[(PASS|FAIL)\] {re.escape(name)}(?:$|:.*$)', output, re.M)
             if assertion and result.returncode == 0 and '执行出错' not in output:
                 print(assertion.group(0).strip())
-            elif diagnostic in output and '执行出错' in output:
+            elif re.search(rf'^.+:\d+:\d+：{re.escape(diagnostic)}\s*$', output, re.M) and '执行出错' in output:
                 print(f'[FAIL] {name}: {diagnostic}')
             else:
                 # Name deliberately differs: the main runner must reject this

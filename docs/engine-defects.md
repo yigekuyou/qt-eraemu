@@ -169,3 +169,15 @@ runner 执行，仅接受上述诊断，公共主路径继续运行后续断言�
 随机状态契约在独立临时游戏进程执行，退出后回收状态，避免恢复缺陷污染主组。DUMPRAND/INITRAND 的原始重放及625项恢复断言保留；任何非预期运行错误仍必须失败。
 
 RANDOMIZE 原夹具将 INITRAND 的恢复检查混入结果，不能据此认定 RANDOMIZE 有缺陷。改为独立进程内对两个种子分别断言8项重放相等，不登记 xfail，期望仍为 `int:1`。旧随机模式依据 `JSONConfigData.cs:12` 的布尔默认值 false；临时目录不携带用户配置。
+
+## 公共角色筛选契约（第11轮）
+
+`PICKUPCHARA 2, 1, 2` 的 C# 契约先去重再按参数顺序保留角色，
+并让 TARGET、ASSI、MASTER 追随原角色（`VariableEvaluator.cs:1113`）。
+夹具写入三个不同的 CFLAG 标记，期望留下两名角色，标记依次为53和42，
+TARGET从2变为0，ASSI仍为1，MASTER仍为-1；最后删除夹具并核对空列表。
+
+C++ `variable_storage.cpp:1518` 的 `pickupChara` 逐项追加索引，未去重，
+也未更新三种角色引用。组35独立夹具实际报告值断言失败
+（`/tmp/emuera-work11/group35.log`），与源码差异一致。
+保留 `int:1` 契约并登记 xfail；独立进程回收状态，不改变引擎或其他用例期望。

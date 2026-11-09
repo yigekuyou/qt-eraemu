@@ -4,17 +4,9 @@
 # 判定：代码行出现=已执行；doc_smoke.tsv mode=skip=跳过（附原因）；其余=未覆盖。
 
 ## Emuera 原版命令（263 条）
-  doc_smoke asserted/called/skip：40/9/152
-      · 仅调用 DELALLCHARA
-      · 仅调用 LOADCHARA
-      · 仅调用 LOADGLOBAL
+  doc_smoke asserted/called/skip：50/2/149
       · 仅调用 LOADVAR
-      · 仅调用 PICKUPCHARA
-      · 仅调用 SAVECHARA
-      · 仅调用 SAVEGLOBAL
       · 仅调用 SAVEVAR
-      · 仅调用 SORTCHARA
-      · SKIP ADDDEFCHARA —— 文档明示只能在 @SYSTEM_TITLE 函数中使用，在其他位置调用会抛 CodeEE
       · SKIP ADDSPCHARA —— 跳过：需要图形/音频/宿主
       · SKIP ALIGNMENT —— 跳过：需要图形/音频/宿主
       · SKIP AWAIT —— 跳过：需要玩家交互
@@ -122,8 +114,6 @@
       · SKIP REPEAT —— 跳过：控制流语句本身
       · SKIP RESETBGCOLOR —— 跳过：需要图形/音频/宿主
       · SKIP RESETCOLOR —— 跳过：需要图形/音频/宿主
-      · SKIP RESETDATA —— 破坏性：删除全部已登录角色并把通常/局部变量清零（会破坏其它组共享状态）
-      · SKIP RESETGLOBAL —— 破坏性：把 GLOBAL 全清零、GLOBALS 清空（其它组依赖的全局状态随之丢失）
       · SKIP RESTART —— 跳过：控制流语句本身
       · SKIP RETURN —— 跳过：控制流语句本身
       · SKIP RETURNF —— 跳过：控制流语句本身
@@ -210,9 +200,7 @@
   PRINT 族后缀变体  ：72（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## Emuera 原版式中函数（269 条）
-  doc_smoke asserted/called/skip：169/2/98
-      · 仅调用 CHKCHARADATA
-      · 仅调用 FIND_CHARADATA
+  doc_smoke asserted/called/skip：171/0/98
       · SKIP BITMAP_CACHE_ENABLE —— 跳过：需要图形/音频/宿主
       · SKIP CBGCLEAR —— 跳过：需要图形/音频/宿主
       · SKIP CBGCLEARBUTTON —— 跳过：需要图形/音频/宿主

@@ -179,7 +179,7 @@ public:
 		void delAllChara();
 		// SWAPCHARA / COPYCHARA / ADDCOPYCHARA / PICKUPCHARA（C# 同名命令）
 		void swapChara(int a, int b);
-		void copyChara(int dst, int src);
+		void copyChara(int src, int dst);
 		void addCopyChara(int src);
 		// PICKUPCHARA：角色列表重排为给定的运行时下标序列（可少于原数量）
 		void pickupChara(const QList<int>& indexes);

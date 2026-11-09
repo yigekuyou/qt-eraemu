@@ -1498,7 +1498,7 @@ void VariableStorage::swapChara(int a, int b)
 		}
 }
 
-void VariableStorage::copyChara(int dst, int src)
+void VariableStorage::copyChara(int src, int dst)
 {
 		if (dst < 0 || src < 0 || dst >= m_charaList.size() || src >= m_charaList.size()) return;
 		m_charaList[dst] = m_charaList[src];

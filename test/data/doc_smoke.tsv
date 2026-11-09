@@ -381,7 +381,7 @@ COLUMNPRINTW	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖
 COLUMNRESIZE	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
 COLUMNWAIT	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
 CONTINUE	cmd	skip		跳过：控制流语句本身；由组3覆盖			
-COPYCHARA	cmd	call	CALL DOC_COPYCHARA_CONTRACT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1179；复制后修改目标，核对源角色保持独立；删除新增角色并核对CHARANUM恢复		int:1	xfail: C++按目标、源顺序复制角色，C#参数顺序为源、目标
+COPYCHARA	cmd	call	CALL DOC_COPYCHARA_CONTRACT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1179；复制后修改目标，核对源角色保持独立；删除新增角色并核对CHARANUM恢复		int:1	
 CUPCHECK	cmd	call	CALL DOC_CUPCHECK_CONTRACT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1608；验证角色增减量结算、清零及再次结算不重复应用；删除新增角色并核对CHARANUM恢复		int:1	
 CUSTOMDRAWLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 CVARSET	cmd	call	CALL DOC_CVARSET_CONTRACT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1706；限定临时角色范围，验证赋值及右开区间边界；删除新增角色并核对CHARANUM恢复		int:1	

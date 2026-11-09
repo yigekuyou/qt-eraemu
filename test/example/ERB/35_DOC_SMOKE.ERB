@@ -2510,7 +2510,7 @@ NONG += RESULT
 ; SKIP COLUMNWAIT —— 跳过：需要图形/音频/宿主；由组38覆盖
 ; DOC_SMOKE CONTINUE cmd skip
 ; SKIP CONTINUE —— 跳过：控制流语句本身；由组3覆盖
-; DOC_SMOKE COPYCHARA cmd call xfail=C++按目标、源顺序复制角色，C#参数顺序为源、目标
+; DOC_SMOKE COPYCHARA cmd call
 CALL DOC_COPYCHARA_CONTRACT
 CALL ASSERT_EQ(RESULT, 1, "COPYCHARA")
 NONG += RESULT

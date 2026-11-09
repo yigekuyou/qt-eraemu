@@ -409,6 +409,23 @@ int main(int argc, char* argv[]) {
               QStringLiteral("空角色 NO 可独立改写"));
     }
 
+    {
+        VariableStorage vs;
+        vs.addVoidChara();
+        vs.addVoidChara();
+        vs.setCharaInt(QStringLiteral("NO"), 0, 0, 9731001);
+        vs.setCharaStr(QStringLiteral("NAME"), 0, 0, QStringLiteral("source"));
+        vs.copyChara(0, 1);
+        check(vs.getCharaInt(QStringLiteral("NO"), 1, 0) == 9731001
+                  && vs.getCharaStr(QStringLiteral("NAME"), 1, 0) == QStringLiteral("source"),
+              QStringLiteral("COPYCHARA 第一参数复制到第二参数，包含整数与字符串"));
+        vs.setCharaInt(QStringLiteral("NO"), 1, 0, 17);
+        vs.setCharaStr(QStringLiteral("NAME"), 1, 0, QStringLiteral("changed"));
+        check(vs.getCharaInt(QStringLiteral("NO"), 0, 0) == 9731001
+                  && vs.getCharaStr(QStringLiteral("NAME"), 0, 0) == QStringLiteral("source"),
+              QStringLiteral("COPYCHARA 目标修改不影响源"));
+    }
+
     qInstallMessageHandler(g_prevHandler);
     qDebug().noquote() << "\n================================";
     qDebug().noquote() << "断言数:" << g_assertions;

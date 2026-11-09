@@ -13,7 +13,7 @@ REF_CONST_TARGET_X	error	call	CALL REF_CONST_TARGET_SMOKE, VMTX_CI	emuera.em/Emu
 ARRAYCOPY_TYPE_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_S1"	ArgumentBuilder/ARRAYCOPY：异类型数组名参数应触发 C# 类型不匹配检查		err:类型不一致
 ARRAYCOPY_DIM_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_I2"	ArgumentBuilder/ARRAYCOPY：一维与二维数组名参数应触发 C# 维数不匹配检查		err:维度不一致
 ARRAYCOPY_CONST_TARGET_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_CI1"	Statements/ArgumentBuilder.cs:2405 静态参数只读检查（emuera-zhs.xml:513）		err:是一个只读变量	
-ARRAYCOPY_UNDEFINED_X	error	call	ARRAYCOPY "NO_ARRAY_SMOKE", "VMTX_I1"	Statements/ArgumentBuilder.cs:2373 静态名字查找（emuera-zhs.xml:510）		err:指定的变量名不存在	xfail: C++ ARRAYCOPY 未产生未知变量名诊断
+ARRAYCOPY_UNDEFINED_X	error	call	ARRAYCOPY "NO_ARRAY_SMOKE", "VMTX_I1"	Statements/ArgumentBuilder.cs:2373 静态名字查找（emuera-zhs.xml:510）		err:指定的变量名不存在	
 ABS_B1_1	func	call	CVTMP = ABS(7)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3076；期望来源：文档示例 functions/ABS.md		int:7	
 ABS	func	call	CVTMP = ABS(-5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3076；期望来源：文档示例 functions/ABS.md		int:5	
 ALLSAMES	func	call	CVTMP = ALLSAMES(1, 1, 1)	functions/ALLSAMES.md#语义		int:1	

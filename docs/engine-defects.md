@@ -320,7 +320,7 @@ C# `VariableEvaluator.CheckDataByFilename:1873–1953` 读取文件头及元数�
 | UNDECLARED_STRFORM_X | 状态：已修复（ee6920a；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Data/IdentifierDictionary.cs:627 ThrowException；Properties/lang/emuera-zhs.xml:224 |
 | UNDECLARED_EXPR_X | 状态：已修复（44bd435；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Data/IdentifierDictionary.cs:627 ThrowException |
 | STR_TO_INT_ARG_X | 状态：已修复（566b124；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/FunctionMethod.cs:285 CheckArgumentType；Creator.Method.cs:3068 AbsMethod |
-| GETNUMB | 状态：已修复（7053b54；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3803 GetnumBMethod；7359 ErdNameMethod；7480 GetMethMethod；7510 GetMethsMethod；7540 ExistMethMethod；Statements/Variable/CharacterData.cs:99、673 NO字段 |
+| GETNUMB | 状态：已修复（7053b54；2ff9a67 补全 ERD 正向查询与跨文件别名；第9轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3803 GetnumBMethod；7359 ErdNameMethod；7480 GetMethMethod；7510 GetMethsMethod；7540 ExistMethMethod；Statements/Variable/CharacterData.cs:99、673 NO字段 |
 | ERDNAME | 状态：已修复（b72d956；第8轮真实 ERD 装载回归通过；原 0fcecd3 的 CSV 依据已更正） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7359 ErdNameMethod |
 | EXISTMETH | 状态：已修复（de4e87a；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7540 ExistMethMethod |
 | GETMETH | 状态：已修复（945762e；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7480 GetMethMethod |
@@ -443,3 +443,5 @@ C# `Runtime/Script/Statements/Function/Creator.Method.cs:3803–3818`
 重载及 clear 同步清理两个方向。真实目录装载回归覆盖同步/异步、One→1、
 跨文件 Uno→1、未知/大小写不符/越界关键字→-1，以及 UseERD 和文件移除后
 正反向均无残留。状态及完整验收提交见本节末。
+
+状态：已修复（2ff9a67）。第9轮完整 -Werror 构建、组35、CTest 76/76（含三个回归哨兵）、组0及渲染自检、七道静态门全部通过；xfail/登记均为0。日志：`.goose/ralph/logs/work9-*`。

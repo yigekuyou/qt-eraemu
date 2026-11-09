@@ -321,7 +321,7 @@ C# `VariableEvaluator.CheckDataByFilename:1873–1953` 读取文件头及元数�
 | UNDECLARED_EXPR_X | 状态：已修复（44bd435；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Data/IdentifierDictionary.cs:627 ThrowException |
 | STR_TO_INT_ARG_X | 状态：已修复（566b124；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/FunctionMethod.cs:285 CheckArgumentType；Creator.Method.cs:3068 AbsMethod |
 | GETNUMB | 状态：已修复（7053b54；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3803 GetnumBMethod；7359 ErdNameMethod；7480 GetMethMethod；7510 GetMethsMethod；7540 ExistMethMethod；Statements/Variable/CharacterData.cs:99、673 NO字段 |
-| ERDNAME | 原修复 0fcecd3 有误；第8轮按 ERD 专用字典修复（提交见文末） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7359 ErdNameMethod |
+| ERDNAME | 状态：已修复（b72d956；第8轮真实 ERD 装载回归通过；原 0fcecd3 的 CSV 依据已更正） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7359 ErdNameMethod |
 | EXISTMETH | 状态：已修复（de4e87a；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7540 ExistMethMethod |
 | GETMETH | 状态：已修复（945762e；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7480 GetMethMethod |
 | GETMETHS | 状态：已修复（6a39440；第5轮完整验收通过） | emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7510 GetMethsMethod |
@@ -426,3 +426,5 @@ known-defects 登记0、xfail0；完整 CTest 76/76（包含 test_user_functions
 日志：.goose/ralph/logs/work7-*，退出码汇总 work7-results.txt。
 
 EXISTMETH / GETMETH / GETMETHS 动态调用契约与回归观测：状态：已修复（dea64c5）；第7轮完整验收通过。
+
+第8轮评审修复 `b72d956`：ERDNAME 使用专用 ERD 字典；构建（-Werror）、组35、CTest 76/76、组0及七道静态门全部通过；xfail/登记仍为0。

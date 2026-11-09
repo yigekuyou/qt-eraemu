@@ -4,3 +4,4 @@ doc	UNDECLARED_EXPR_X	C++ 实际输出“变量未声明”，与 C# 未定义�
 doc	STR_TO_INT_ARG_X	当前引擎的参数类型诊断不符合 C# 消息要点	emuera.em/Emuera/Runtime/Script/Statements/Function/FunctionMethod.cs:264	./test/run_example.sh 35
 doc	ARRAYCOPY_CONST_TARGET_X	C++ ARRAYCOPY 的只读目标诊断与 C# 静态参数检查消息不同	emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2405	./test/run_example.sh 35
 doc	ARRAYCOPY_UNDEFINED_X	C++ ARRAYCOPY 未产生未知变量名诊断	emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2373	./test/run_example.sh 35
+doc	COLOR_FROMNAME	未知颜色名返回 16777215，C# ColorFromNameMethod 契约返回 -1	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2732	./test/run_example.sh 35

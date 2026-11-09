@@ -86,3 +86,12 @@ QT_QPA_PLATFORM=offscreen ./build-debug/src/eraengine/test_cli "$d" --script "" 
 
 代价教训：**「引擎返回负数」不等于「引擎没实现」**，先对照 C# 的 `argumentTypeArrayEx`（参数个数、类型、是否 REF）
 再判定。E6/E7/E8 的 xfail 已删除；只有 E9（`DT_COLUMN_EXIST` 返回列序号而非布尔）是真缺陷，已修复。
+
+## 七、公共纯函数契约补测：未知颜色名
+
+`COLOR_FROMNAME("NotAColor")` 的 C# 契约为 `-1`：
+`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2732`
+在未知且非 transparent 的颜色名分支显式赋值 `i = -1`。组35 实测返回
+`16777215`，与该契约不同。公共行保留 `int:-1` 并标记 xfail，已登记到
+`test/data/known-defects.tsv`。复现：`QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35`。
+本批仅补测试和缺陷登记，未改引擎语义。

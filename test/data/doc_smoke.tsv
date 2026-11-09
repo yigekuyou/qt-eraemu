@@ -41,7 +41,7 @@ CHKVARDATA	func	skip		接口仅供内部快照流程；不作为文档冒烟主�
 CLIENTHEIGHT	func	call	CVTMP = CLIENTHEIGHT()			
 CLIENTWIDTH	func	call	CVTMP = CLIENTWIDTH()			
 CMATCH	func	call	ADDCHARA 0\nCFLAG:0 = 5\nCVTMP = CMATCH(CFLAG, 5, 0, 1)	functions/CMATCH.md#语义		int:1
-COLOR_FROMNAME	func	call	CVTMP = COLOR_FROMNAME("NotAColor")	期望来源：文档示例 functions/COLOR_FROMNAME.md		int:-1
+COLOR_FROMNAME	func	call	CVTMP = COLOR_FROMNAME("NotAColor")	期望来源：文档示例 functions/COLOR_FROMNAME.md；期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2732		int:-1	xfail: 未知颜色名返回 16777215，C# ColorFromNameMethod 契约返回 -1
 COLOR_FROMRGB	func	call	CVTMP = COLOR_FROMRGB(255, 0, 0)	期望来源：文档示例 functions/COLOR_FROMRGB.md		int:16711680
 CONVERT	func	call	CVTMP_S '= CONVERT(100, 16)			str:64
 CSVABL	func	call	CVTMP = CSVABL(0, 2)			
@@ -102,7 +102,7 @@ DT_SELECT	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B
 B2_DT_SELECT_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
 DT_TOXML	func	call	CVTMP = DT_CREATE("DOC_B2_DT")\nCVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("DOC_B2_DT", "c0", 37)\nCVTMP_S '= DT_TOXML("DOC_B2_DT", B2_NAMES:0)\nCVTMP = DT_CLEAR("DOC_B2_DT")\nCVTMP = DT_FROMXML("DOC_B2_DT", B2_NAMES:0, CVTMP_S)\nCVTMP = DT_CELL_GET("DOC_B2_DT", 0, "c0")	期望来源：读写自证；导出 schema/XML、清空、导入后读回写入值 37		int:37	
 B2_DT_TOXML_RELEASED	func	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = DT_EXIST("DOC_B2_DT")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1309；释放后数据表不存在		int:0	
-ENCODETOUNI	cmd	call	ENCODETOUNI あA\nCVTMP = RESULT:0\nCALL ASSERT_EQ(RESULT:1, 12354, "ENCODETOUNI_KANA")\nNONG += RESULT\nCALL ASSERT_EQ(RESULT:2, 65, "ENCODETOUNI_ASCII")\nNONG += RESULT\nRESULT = CVTMP	期望来源：文档示例 commands/ENCODETOUNI.md；期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:727		int:2
+ENCODETOUNI	cmd	call	ENCODETOUNI あA	期望来源：文档示例 commands/ENCODETOUNI.md；期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:727		int:2
 ENUMFILES	func	call	CVTMP = ENUMFILES("a", "a", 1, 1)			
 ENUMFUNCBEGINSWITH	func	call	CVTMP = ENUMFUNCBEGINSWITH("a", 1)			
 ENUMFUNCENDSWITH	func	call	CVTMP = ENUMFUNCENDSWITH("a", 1)			
@@ -405,7 +405,7 @@ B2_DT_COLUMN_OPTIONS_RELEASED	cmd	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = 
 DUMPRAND	cmd	call	DUMPRAND			
 ELSE	cmd	skip		跳过：控制流语句本身；由组3覆盖		
 ELSEIF	cmd	skip		跳过：控制流语句本身；由组3覆盖		
-ENCODETOUNI	cmd	call	ENCODETOUNI あA\nCVTMP = RESULT:0\nCALL ASSERT_EQ(RESULT:1, 12354, "ENCODETOUNI_KANA")\nNONG += RESULT\nCALL ASSERT_EQ(RESULT:2, 65, "ENCODETOUNI_ASCII")\nNONG += RESULT\nRESULT = CVTMP	期望来源：文档示例 commands/ENCODETOUNI.md；期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:727		int:2
+ENCODETOUNI	cmd	call	ENCODETOUNI あA	期望来源：文档示例 commands/ENCODETOUNI.md；期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:727		int:2
 ENDCATCH	cmd	skip		跳过：控制流语句本身；由组4覆盖		
 ENDDATA	cmd	skip		PRINTDATA/STRDATA 块的终点标记，只有装载期语义（PARTIAL），不能单独执行；由组 23 覆盖		
 ENDFUNC	cmd	skip		TRYCALLLIST/TRYJUMPLIST/TRYGOTOLIST 块的终点标记，不能单独执行；由组 5 覆盖		
@@ -897,3 +897,5 @@ VST_XML_REPLACE_BYNAME	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</
 VST_XML_REPLACE_BYNAME_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：按文档名替换目标节点（释放后状态还原）		int:0
 VST_XML_TOSTR	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>marker</a></root>")\nCVTMP_S '= XML_TOSTR(0)	自动生成：XML：整棵树序列化精确值		str:<root><a>marker</a></root>
 VST_XML_TOSTR_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：整棵树序列化精确值（释放后状态还原）		int:1
+ENCODETOUNI_KANA	cmd	call	ENCODETOUNI あA\nRESULT = RESULT:1	期望来源：文档示例 commands/ENCODETOUNI.md		int:12354	
+ENCODETOUNI_ASCII	cmd	call	ENCODETOUNI あA\nRESULT = RESULT:2	期望来源：文档示例 commands/ENCODETOUNI.md		int:65	

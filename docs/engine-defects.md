@@ -257,9 +257,9 @@ C++ 补齐 U+FF61–FF9F 日文标点和片假名映射，并处理浊音、半�
 仅对对应片假名做规范化，避免改变汉字、平假名、兼容字符和补充平面字符。
 新增完整基础字符表、浊音/半浊音、独立音标、组合音标、空串及无关 Unicode 回归。
 
-`DOC_EXAMPLE_TOFULL_2`：状态：已修复（本批提交待回填）。
+`DOC_EXAMPLE_TOFULL_2`：状态：已修复（4905a49）。
 
-`DOC_EXAMPLE_TOHALF_2`：状态：已修复（本批提交待回填）。
+`DOC_EXAMPLE_TOHALF_2`：状态：已修复（4905a49）。
 
 本批验证：`-Werror` 构建零警告，显式 `ERA_BUILD_DIR=build-debug` 的组35退出0，
 29条 XFAIL、0条 XPASS，分类后无未登记失败（原始日志仍含已登记缺陷的 FAIL）；

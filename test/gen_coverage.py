@@ -159,6 +159,7 @@ def main() -> int:
     manifest_rows = [line.split("\t") for line in SMOKE_TSV.read_text(encoding="utf-8").splitlines()
                      if line.strip() and not line.startswith("#")]
     asserted = {r[0] for r in manifest_rows if len(r) > 6 and r[6]}
+    diagnostics = {r[0] for r in manifest_rows if len(r) > 6 and r[1] in ("error", "warning") and r[6]}
     called = {r[0] for r in manifest_rows if len(r) > 2 and r[2] == "call"}
     skipped_names = {r[0] for r in manifest_rows if len(r) > 2 and r[2] == "skip"}
     # A checked command example is named by document and ordinal; count its
@@ -174,7 +175,7 @@ def main() -> int:
         variant = [n for n in names if PRINT_BASE.match(n)]
         hand = [n for n in names if n in covered]
         skipped = [n for n in names if n not in covered and n in reasons]
-        rest = sorted(set(names) - set(hand) - set(skipped) - set(variant))
+        rest = sorted(set(names) - set(hand) - set(skipped) - set(variant) - diagnostics)
         smoke_asserted = sorted(set(names) & asserted)
         smoke_called = sorted((set(names) & called) - asserted)
         smoke_skipped = sorted(set(names) & skipped_names)
@@ -190,6 +191,9 @@ def main() -> int:
             lines.append(f"      · 仅调用 {n}")
         for n in smoke_skipped:
             lines.append(f"      · SKIP {n} —— {reasons.get(n, '清单标注跳过')}")
+        diagnostic_names = sorted(set(names) & diagnostics)
+        if diagnostic_names:
+            lines.append("  独立诊断契约（含xfail，不计成功值断言）：" + " ".join(diagnostic_names))
         lines.append(f"  已有用例执行      ：{len(hand)}")
         lines.append(f"  跳过（未执行）    ：{len(skipped)}")
         if stubs:

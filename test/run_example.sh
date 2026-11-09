@@ -188,6 +188,9 @@ if [ "$SELECTION" = "35" ]; then
         case "$name" in
             TOPLEVEL_DIM_WARN|TOPLEVEL_DIMS_WARN)
                 { printf '%b\n' "$snippet"; printf '%s\n' '@SYSTEM_TITLE' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
+            REF|REFBYNAME)
+                printf '%s\n' '#DIM REF DOC_REF, 0' '#DIM DOC_SRC, 4' > "$ERROR_GAME/ERB/T.ERH"
+                { printf '%s\n' '@SYSTEM_TITLE'; printf '%b\n' "$snippet"; printf '%s\n' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
             REF_CONST_TARGET_X)
                 printf '%s\n' '#DIM CONST VMTX_CI = 77' > "$ERROR_GAME/ERB/T.ERH"
                 { printf '%s\n' '@SYSTEM_TITLE' 'CALL REF_CONST_TARGET_SMOKE, VMTX_CI' 'QUIT' '@REF_CONST_TARGET_SMOKE(V)' '#DIM REF V' 'V += 1' 'RETURN'; } > "$ERROR_GAME/ERB/T.ERB" ;;

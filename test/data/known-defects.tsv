@@ -30,3 +30,9 @@ doc	LOG_NONPOSITIVE_X	C++对非正参数静默返回0，C#要求抛出参数不�
 doc	LOG10_NONPOSITIVE_X	C++对非正参数静默返回0，C#要求抛出参数不大于0的CodeEE	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
 doc	DOC_EXAMPLE_TOFULL_2	C++宽窄转换仅处理ASCII，未按C# StrConv转换片假名	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4578	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
 doc	DOC_EXAMPLE_TOHALF_2	C++宽窄转换仅处理ASCII，未按C# StrConv转换片假名	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4576	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
+doc	CHKGLOBALDATA	C++仅注册CHKGLOBALDATA语句形式，缺少C#保留实现的式中函数接口	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2447	./test/run_example.sh 35
+doc	CHKVARDATA	C++仅注册CHKVARDATA语句形式，缺少C#保留实现的式中函数接口	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2478	./test/run_example.sh 35
+doc	FIND_VARDATA	C++仅注册FIND_VARDATA语句形式，缺少C#保留实现的式中函数接口	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2514	./test/run_example.sh 35
+doc	LCSVISASSI	C++将无权威来源的LCSVISASSI注册为空操作，未按C#未知命令契约拒绝	emuera.em/Emuera/Runtime/Script/Parser/LogicalLineParser.cs:553	./test/run_example.sh 35
+doc	REF	C++的REF未按C#已禁用命令契约在参数解析阶段报告格式错误	emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2212	./test/run_example.sh 35
+doc	REFBYNAME	C++的REFBYNAME未按C#已禁用命令契约在参数解析阶段报告格式错误	emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2212	./test/run_example.sh 35

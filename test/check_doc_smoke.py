@@ -256,6 +256,13 @@ def main() -> int:
                 problems.append(f"skip 条目 «{name}» 的 SKIP 注释与清单 note 不一致")
         if mode == "call" and next_line.startswith(f"; SKIP {name} ——"):
             problems.append(f"call 条目 «{name}» 被渲染为 SKIP")
+    for row in normalized:
+        name, kind, mode, _, note, _, expected, *_ = row
+        if kind in ("func", "cmd") and mode == "call" and not expected:
+            problems.append(f"公共条目 «{name}» 不得静默无期望")
+        if kind in ("func", "cmd") and mode == "skip" and not re.fullmatch(
+                r"跳过：(需要玩家交互|需要图形/音频/宿主|控制流语句本身)；(由组.+覆盖|无法在无交互环境判定)", note):
+            problems.append(f"公共 skip 条目 «{name}» 缺少规范类别及覆盖理由")
     n_call_manifest = sum(1 for r in normalized if r[2] == "call")
     n_skip_manifest = sum(1 for r in normalized if r[2] == "skip")
     expected_rows = {r[0]: r[6] for r in normalized if r[6].startswith(("int:", "str:", "same:"))}

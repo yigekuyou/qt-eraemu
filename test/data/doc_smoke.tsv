@@ -36,8 +36,8 @@ CHARATU	func	call	CVTMP_S '= CHARATU("abcあいう", 3)	期望来源：C# emuera
 CHKCHARADATA	func	call	CVTMP = CHKCHARADATA("doc_contract") == 1 && RESULTS:0 == "----"\nADDCHARA 0\nSAVECHARA "doc_contract", "角色契约", 0\nCVTMP = CVTMP && CHKCHARADATA("doc_contract") == 0 && RESULTS:0 == "角色契约"\nDELALLCHARA\nCVTMP = CVTMP && CHARANUM == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2476；初始缺失状态及占位文本，创建后状态为0且返回保存注释；删除角色后核对初始空列表；独立临时游戏退出删除文件恢复不存在状态；隔离契约：仅值断言		int:1	
 CHKDATA	func	call	SAVEDATA 47, "doc_state_chk"\nCVTMP = CHKDATA(47)\nDELDATA 47	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2455；临时游戏中创建并删除专用存档		int:0	
 CHKFONT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-CHKGLOBALDATA	func	skip		接口仅供内部快照流程；不作为文档冒烟主动执行			
-CHKVARDATA	func	skip		接口仅供内部快照流程；不作为文档冒烟主动执行			
+CHKGLOBALDATA	func	call	CVTMP = CHKGLOBALDATA(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2447；独立空目录夹具，不存在存档返回FILENOTFOUND=1（EraDataStream.cs:12），空枚举返回0；参考树注册被注释，按保留实现的契约断言；隔离契约：未定义的函数 CHKGLOBALDATA		int:1	xfail: C++仅注册CHKGLOBALDATA语句形式，缺少C#保留实现的式中函数接口
+CHKVARDATA	func	call	CVTMP = CHKVARDATA("doc_smoke_absent")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2478；独立空目录夹具，不存在存档返回FILENOTFOUND=1（EraDataStream.cs:12），空枚举返回0；参考树注册被注释，按保留实现的契约断言；隔离契约：未定义的函数 CHKVARDATA		int:1	xfail: C++仅注册CHKVARDATA语句形式，缺少C#保留实现的式中函数接口
 CLIENTHEIGHT	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 CLIENTWIDTH	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 CMATCH	func	call	ADDCHARA 0\nCFLAG:0 = 5\nCVTMP = CMATCH(CFLAG, 5, 0, 1)	functions/CMATCH.md#语义		int:1	
@@ -127,7 +127,7 @@ FINDELEMENT	func	call	FLAG:0 = 5\nFLAG:1 = 7\nCVTMP = FINDELEMENT(FLAG, 7, 0, 2)
 FINDLASTCHARA	func	call	SMOKE_I = DOC_STATE_I:0\nDOC_STATE_I:0 = CHARANUM\nADDVOIDCHARA\nNO:(DOC_STATE_I:0) = 9731001\nCVTMP = FINDLASTCHARA(NO, 9731001) == DOC_STATE_I:0\nDELCHARA DOC_STATE_I:0\nCVTMP = CVTMP && CHARANUM == DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2286；新增专用编号角色，查询后删除并核对总数		int:1	xfail: C++空角色模板号为-1导致NO写入无效，FINDLASTCHARA无法检索写入的编号
 FINDLASTELEMENT	func	call	FLAG:0 = 5\nFLAG:1 = 7\nCVTMP = FINDLASTELEMENT(FLAG, 5, 0, 2)	functions/FINDLASTELEMENT.md#语义		int:0	
 FIND_CHARADATA	func	call	CVTMP = FIND_CHARADATA("doc_contract*") == 0\nADDCHARA 0\nSAVECHARA "doc_contract", "角色契约", 0\nCVTMP = CVTMP && FIND_CHARADATA("doc_contract*") == 1 && RESULTS:0 == "doc_contract"\nCVTMP = CVTMP && FIND_CHARADATA("not_present*") == 0\nDELALLCHARA\nCVTMP = CVTMP && CHARANUM == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2514；已知空目录创建单个匹配文件，断言数量及去前后缀名称，另查不匹配模式；删除角色后核对初始空列表；独立临时游戏退出删除文件恢复不存在状态；隔离契约：仅值断言		int:1	
-FIND_VARDATA	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试			
+FIND_VARDATA	func	call	CVTMP = FIND_VARDATA("doc_smoke_absent*")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2514；独立空目录夹具，不存在存档返回FILENOTFOUND=1（EraDataStream.cs:12），空枚举返回0；参考树注册被注释，按保留实现的契约断言；隔离契约：未定义的函数 FIND_VARDATA		int:0	xfail: C++仅注册FIND_VARDATA语句形式，缺少C#保留实现的式中函数接口
 FLOWINPUTS	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
 GCLEAR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GCREATE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
@@ -367,7 +367,7 @@ CATCH	cmd	skip		跳过：控制流语句本身；由组4覆盖
 CLEARBGIMAGE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 CLEARBIT	cmd	call	CVTMP = 255\nCLEARBIT CVTMP, 0, 1\nRESULT = CVTMP	期望来源：文档示例；commands/CLEARBIT.md，使用局部CVTMP避免修改共享变量		int:252	
 CLEARLINE	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
-CLEARMEMORY	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定；C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7308 返回GC前后宿主工作集差，ERB无法控制GC及操作系统工作集			
+CLEARMEMORY	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 CLEARTEXTBOX	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 COLUMNBGCOLOR	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
 COLUMNCLEAR	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
@@ -426,7 +426,7 @@ FORCEWAIT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定
 FORCE_BEGIN	cmd	skip		跳过：控制流语句本身；由组18覆盖			
 FORCE_QUIT	cmd	skip		跳过：控制流语句本身；由组12覆盖			
 FORCE_QUIT_AND_RESTART	cmd	skip		跳过：控制流语句本身；由组12覆盖			
-FSTRJOIN	cmd	skip		伪名：Shift-JIS 全角冒号「：」被误切成 F 而得到的名字，任何发行版都无此命令（文档「备注」）；真实命令为式中函数 STRJOIN			
+FSTRJOIN	cmd	call	DOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nDOC_STATE_OLD_S:1 '= DOC_STATE_S:1\nDOC_STATE_S:0 '= "苹果"\nDOC_STATE_S:1 '= "香蕉"\nRESULT = STRJOIN(DOC_STATE_S, "、", 0, 2) == "苹果、香蕉"\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nDOC_STATE_S:1 '= DOC_STATE_OLD_S:1\nRESULT = RESULT && DOC_STATE_S:0 == DOC_STATE_OLD_S:0 && DOC_STATE_S:1 == DOC_STATE_OLD_S:1	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4983；伪名追溯：commands/FSTRJOIN.md及test/export_command_tables.py:144；此行测试实际STRJOIN，不执行不存在的名字；保存并恢复字符串数组		int:1	
 FTOOLTIP_SETDURATION	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 FUNC	cmd	skip		跳过：控制流语句本身；由组5覆盖			
 GDASHSTYLE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
@@ -435,7 +435,7 @@ GDRAWLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环�
 GDRAWTEXT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETDISPLAYLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETDOINGFUNCTION	cmd	call	CVTMP_S '= GETDOINGFUNCTION()\nRESULT = CVTMP_S == "TEST_DOC_SMOKE"	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7413；返回当前所属函数标签TEST_DOC_SMOKE；原清单命令名实际为式中字符串函数		int:1	
-GETMEMORYUSAGE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定；C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7289 返回进程WorkingSet64，精确值依赖宿主内存管理，无法由ERB夹具设定			
+GETMEMORYUSAGE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETTEXTBOX	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETTEXTSIZE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETTIME	cmd	call	GETTIME\nRESULT = STRLENSU(RESULTS) == 19 && SUBSTRINGU(RESULTS, 4, 1) == "/" && SUBSTRINGU(RESULTS, 13, 1) == ":"	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:383；断言日期字符串格式，不固定当前时刻		int:1	xfail: C++ GETTIME命令仅写RESULT，未按C#同时更新RESULTS日期字符串
@@ -459,12 +459,12 @@ INPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定
 INVERTBIT	cmd	call	CVTMP = 0\nINVERTBIT CVTMP, 3\nINVERTBIT CVTMP, 3\nINVERTBIT CVTMP, 0, 2\nRESULT = CVTMP	期望来源：文档示例；commands/INVERTBIT.md，双次反转及多位反转		int:5	
 JUMP	cmd	skip		跳过：控制流语句本身；由组4覆盖			
 JUMPFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖			
-LCSVISASSI	cmd	call	LCSVISASSI				
+LCSVISASSI	error	call	LCSVISASSI	期望来源：C# emuera.em/Emuera/Runtime/Script/Parser/LogicalLineParser.cs:553；公共cmd转独立错误契约：commands/LCSVISASSI.md证实名字无注册、语义无据；裸未知标识符到达行尾必须拒绝，emuera-zhs.xml:676；不为未知功能编造数值		err:无法解析的行	xfail: C++将无权威来源的LCSVISASSI注册为空操作，未按C#未知命令契约拒绝
 LOADCHARA	cmd	call	CVTMP = CHARANUM == 0\nADDCHARA 0\nCFLAG:0:0 = 731\nNAME:0 = 存档角色\nSAVECHARA "doc_contract", "角色契约", 0\nCFLAG:0:0 = 99\nNAME:0 = 当前角色\nLOADCHARA "doc_contract"\nCVTMP = CVTMP && RESULT == 1 && CHARANUM == 2 && CFLAG:0:0 == 99 && NAME:0 == "当前角色" && CFLAG:1:0 == 731 && NAME:1 == "存档角色"\nDELALLCHARA\nRESULT = CVTMP && CHARANUM == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:2053；读写自证：指定角色保存后改写当前角色，读回追加且现有角色不变；删除角色后核对初始空列表；独立临时游戏退出删除文件恢复不存在状态；隔离契约：仅值断言		int:1	
 LOADDATA	cmd	skip		跳过：控制流语句本身；由组40覆盖			
 LOADGAME	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 LOADGLOBAL	cmd	call	LOADGLOBAL\nCVTMP = RESULT == 0 && GLOBAL:0 == 0 && GLOBALS:0 == ""\nGLOBAL:0 = 731\nGLOBALS:0 = 存档\nFLAG:0 = 41\nSAVEGLOBAL\nGLOBAL:0 = 0\nGLOBALS:0 =\nFLAG:0 = 99\nLOADGLOBAL\nCVTMP = CVTMP && RESULT == 1 && GLOBAL:0 == 731 && GLOBALS:0 == "存档" && FLAG:0 == 99\nGLOBAL:0 = 0\nGLOBALS:0 =\nFLAG:0 = 0\nRESULT = CVTMP && GLOBAL:0 == 0 && GLOBALS:0 == "" && FLAG:0 == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1847；读写自证：初始无文件读取失败，保存数值及字符串后改写再读取；普通变量不回退；恢复内存并核对；独立临时游戏退出回收角色引用和所有文件；隔离契约：仅值断言		int:1	
-LOADVAR	cmd	call	SAVEVAR GLOBAL, 0, "doc_smoke_var"\nLOADVAR "doc_smoke_var"				
+LOADVAR	cmd	call	CVTMP = GLOBAL:0\nCVTMP_S '= GLOBALS:0\nGLOBAL:0 = 731\nGLOBALS:0 '= "变量存档"\nSAVEVAR "doc_smoke_var.dat", "读写自证", GLOBAL, GLOBALS\nGLOBAL:0 = -9\nGLOBALS:0 '= "改写"\nLOADVAR "doc_smoke_var.dat"\nRESULT = GLOBAL:0 == 731 && GLOBALS:0 == "变量存档"\nGLOBAL:0 = CVTMP\nGLOBALS:0 '= CVTMP_S\nRESULT = RESULT && GLOBAL:0 == CVTMP && GLOBALS:0 == CVTMP_S	期望来源：读写自证；指定数值及字符串数组保存、改写、读回并恢复原值；独立临时游戏退出回收存档文件；C#当前禁用，测试移植扩展的往返性质，不声称恢复历史实现；隔离契约：仅值断言		int:1	
 LOOP	cmd	skip		跳过：控制流语句本身；由组3覆盖			
 NEXT	cmd	skip		跳过：控制流语句本身；由组3覆盖			
 NOSKIP	cmd	call	SMOKE_I = DOC_STATE_I:0\nCVTMP = ISSKIP()\nSKIPDISP 1\nNOSKIP\nDOC_STATE_I:0 = ISSKIP() == 0\nENDNOSKIP\nDOC_STATE_I:0 = DOC_STATE_I:0 && ISSKIP() == 1\nSKIPDISP CVTMP\nRESULT = DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:581；区间内关闭跳过，区间后恢复，再恢复调用前状态		int:1	
@@ -473,7 +473,7 @@ ONEBINPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定
 ONEBINPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 ONEINPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 ONEINPUTS	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
-OUTPUTLOG	cmd	skip		会写盘：把控制台日志输出到 emuera.log（文档另载函数形式 OUTPUTLOG("文件名")，同样落盘）—— 组 9 覆盖		
+OUTPUTLOG	cmd	call	PRINTL DOC_OUTPUTLOG_FIXTURE\nOUTPUTLOG\nRESULT = EXISTFILE("emuera.log")	期望来源：读写自证；输出日志后查询文件存在，文件由独立临时游戏退出回收；C#命令形式已停用，移植命令的日志写入性质；隔离契约：仅值断言		int:1	
 PICKUPCHARA	cmd	call	CVTMP = CHARANUM == 0\nADDCHARA 0\nADDCHARA 0\nADDCHARA 0\nCFLAG:0:0 = 31\nCFLAG:1:0 = 42\nCFLAG:2:0 = 53\nMASTER = -1\nTARGET = 2\nASSI = 1\nPICKUPCHARA 2, 1, 2\nCVTMP = CVTMP && CHARANUM == 2 && CFLAG:0:0 == 53 && CFLAG:1:0 == 42 && TARGET == 0 && ASSI == 1 && MASTER == -1\nDELALLCHARA\nRESULT = CVTMP && CHARANUM == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1113；写入不同标记后筛选、重排、去重并核对角色引用；删除夹具后核对空列表；独立临时游戏退出回收角色引用和所有文件；隔离契约：仅值断言		int:1	xfail: C++的PICKUPCHARA未去重且未重映射TARGET/ASSI/MASTER，无法按C#保留唯一角色并追随引用
 PLAYBGM	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖			
 PLAYSOUND	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖			
@@ -518,8 +518,8 @@ QUIT	cmd	skip		跳过：控制流语句本身；由组12覆盖
 QUIT_AND_RESTART	cmd	skip		跳过：控制流语句本身；由组12覆盖			
 RANDOMIZE	cmd	call	CALL DOC_RANDOMIZE_CONTRACT	期望来源：读写自证；C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:41；默认UseNewRandom=false，两个种子各重放8个随机数；独立进程退出回收随机状态，不依赖有缺陷的INITRAND恢复；隔离契约：仅值断言		int:1	
 REDRAW	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-REF	cmd	skip		本仓库无实现（文档「语义」：ver1.815 起禁用，解析期即报「書式が間違っています」，执行体抛 NotImplCodeEE）			
-REFBYNAME	cmd	skip		本仓库无实现（与 REF 同批禁用；文档「语义」：任何写法都在参数解析阶段报「書式が間違っています」）			
+REF	error	call	REF DOC_REF, DOC_SRC	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2212；公共cmd转独立错误契约：SP_REF守卫使所有参数解析失败；emuera-zhs.xml:446；专用引用变量夹具随进程回收		err:格式错误	xfail: C++的REF未按C#已禁用命令契约在参数解析阶段报告格式错误
+REFBYNAME	error	call	REFBYNAME DOC_REF, "DOC_SRC"	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2212；公共cmd转独立错误契约：SP_REF守卫使所有参数解析失败；emuera-zhs.xml:446；专用引用变量夹具随进程回收		err:格式错误	xfail: C++的REFBYNAME未按C#已禁用命令契约在参数解析阶段报告格式错误
 REMOVEBGIMAGE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 REND	cmd	skip		跳过：控制流语句本身；由组3覆盖			
 REPEAT	cmd	skip		跳过：控制流语句本身；由组3覆盖			
@@ -538,9 +538,9 @@ SAVEDATA	cmd	call	SAVEDATA 41, "smoke"\nCVTMP = CHKDATA(41)\nDELDATA 41\nRESULT 
 SAVEGAME	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 SAVEGLOBAL	cmd	call	LOADGLOBAL\nCVTMP = RESULT == 0 && GLOBAL:0 == 0 && GLOBALS:0 == ""\nGLOBAL:0 = 731\nGLOBALS:0 = 存档\nFLAG:0 = 41\nSAVEGLOBAL\nGLOBAL:0 = 0\nGLOBALS:0 =\nFLAG:0 = 99\nLOADGLOBAL\nCVTMP = CVTMP && RESULT == 1 && GLOBAL:0 == 731 && GLOBALS:0 == "存档" && FLAG:0 == 99\nGLOBAL:0 = 0\nGLOBALS:0 =\nFLAG:0 = 0\nRESULT = CVTMP && GLOBAL:0 == 0 && GLOBALS:0 == "" && FLAG:0 == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1833；读写自证：初始无文件读取失败，保存数值及字符串后改写再读取；普通变量不回退；恢复内存并核对；独立临时游戏退出回收角色引用和所有文件；隔离契约：仅值断言		int:1	
 SAVENOS	cmd	call	SAVENOS CVTMP\nRESULT = CVTMP == SAVENOS()	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:560；与Creator.Method.cs:2877读取同一SaveDataNos配置		int:1	
-SAVEVAR	cmd	call	SAVEVAR GLOBAL, 0, "doc_smoke_var"				
+SAVEVAR	cmd	call	CVTMP = GLOBAL:0\nCVTMP_S '= GLOBALS:0\nGLOBAL:0 = 731\nGLOBALS:0 '= "变量存档"\nSAVEVAR "doc_smoke_var.dat", "读写自证", GLOBAL, GLOBALS\nGLOBAL:0 = -9\nGLOBALS:0 '= "改写"\nLOADVAR "doc_smoke_var.dat"\nRESULT = GLOBAL:0 == 731 && GLOBALS:0 == "变量存档"\nGLOBAL:0 = CVTMP\nGLOBALS:0 '= CVTMP_S\nRESULT = RESULT && GLOBAL:0 == CVTMP && GLOBALS:0 == CVTMP_S	期望来源：读写自证；指定数值及字符串数组保存、改写、读回并恢复原值；独立临时游戏退出回收存档文件；C#当前禁用，测试移植扩展的往返性质，不声称恢复历史实现；隔离契约：仅值断言		int:1	
 SELECTCASE	cmd	skip		跳过：控制流语句本身；由组3覆盖			
-SET	cmd	skip		不是可书写的命令：文档明示 funcDic 无 SET 键，写 SET 会被当普通赋值行、解析左值失败；赋值语义由组 1/28 覆盖			
+SET	cmd	call	CVTMP = DOC_STATE_I:0\nDOC_STATE_I:0 = 731\nRESULT = DOC_STATE_I:0 == 731\nDOC_STATE_I:0 = CVTMP\nRESULT = RESULT && DOC_STATE_I:0 == CVTMP	期望来源：读写自证；SET为赋值语句的内部名字，按commands/SET.md实际赋值语法写入、读回、还原		int:1	
 SETBGCOLOR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 SETBGCOLORBYNAME	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 SETBGIMAGE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
@@ -561,7 +561,7 @@ STOPBGM	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖
 STOPCALLTRAIN	cmd	skip		跳过：控制流语句本身；由组17覆盖			
 STOPSOUND	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖			
 STRDATA	cmd	call	STRDATA CVTMP_S\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA\nRESULT = CVTMP_S == "冒烟候选甲" || CVTMP_S == "冒烟候选乙"	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:756；候选集合成员断言，不固定随机选择		int:1	
-STRJOIN1	cmd	skip		伪名：清单提取时「STRJOINの第1引数」被误粘连（EM 系 readme 文本），文档与发行版 exe 中均无此命令；真实功能为式中函数 STRJOIN			
+STRJOIN1	cmd	call	DOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nDOC_STATE_OLD_S:1 '= DOC_STATE_S:1\nDOC_STATE_S:0 '= "苹果"\nDOC_STATE_S:1 '= "香蕉"\nRESULT = STRJOIN(DOC_STATE_S, "、", 0, 2) == "苹果、香蕉"\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nDOC_STATE_S:1 '= DOC_STATE_OLD_S:1\nRESULT = RESULT && DOC_STATE_S:0 == DOC_STATE_OLD_S:0 && DOC_STATE_S:1 == DOC_STATE_OLD_S:1	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4983；伪名追溯：commands/STRJOIN1.md及test/export_command_tables.py:144；此行测试实际STRJOIN，不执行不存在的名字；保存并恢复字符串数组		int:1	
 STRLEN_B1_1	cmd	call	STRLEN "あいう"	期望来源：文档示例 commands/STRLEN.md		int:6	
 STRLEN	cmd	call	STRLEN "abc"	期望来源：文档示例 commands/STRLEN.md		int:3	
 STRLENFORM	cmd	call	STRLENFORM abc	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:714；固定三字符文本；无共享角色依赖		int:3	

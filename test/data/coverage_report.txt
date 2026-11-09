@@ -4,9 +4,7 @@
 # 判定：代码行出现=已执行；doc_smoke.tsv mode=skip=跳过（附原因）；其余=未覆盖。
 
 ## Emuera 原版命令（263 条）
-  doc_smoke asserted/called/skip：50/2/149
-      · 仅调用 LOADVAR
-      · 仅调用 SAVEVAR
+  doc_smoke asserted/called/skip：53/0/148
       · SKIP ADDSPCHARA —— 跳过：需要图形/音频/宿主
       · SKIP ALIGNMENT —— 跳过：需要图形/音频/宿主
       · SKIP AWAIT —— 跳过：需要玩家交互
@@ -71,7 +69,6 @@
       · SKIP NEXT —— 跳过：控制流语句本身
       · SKIP ONEINPUT —— 跳过：需要玩家交互
       · SKIP ONEINPUTS —— 跳过：需要玩家交互
-      · SKIP OUTPUTLOG —— 会写盘：把控制台日志输出到 emuera.log（文档另载函数形式 OUTPUTLOG("文件名")，同样落盘）
       · SKIP PRINT —— 跳过：需要图形/音频/宿主
       · SKIP PRINTBUTTON —— 跳过：需要图形/音频/宿主
       · SKIP PRINTBUTTONC —— 跳过：需要图形/音频/宿主
@@ -200,7 +197,7 @@
   PRINT 族后缀变体  ：72（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## Emuera 原版式中函数（269 条）
-  doc_smoke asserted/called/skip：171/0/98
+  doc_smoke asserted/called/skip：175/0/94
       · SKIP BITMAP_CACHE_ENABLE —— 跳过：需要图形/音频/宿主
       · SKIP CBGCLEAR —— 跳过：需要图形/音频/宿主
       · SKIP CBGCLEARBUTTON —— 跳过：需要图形/音频/宿主
@@ -211,15 +208,12 @@
       · SKIP CBGSETG —— 跳过：需要图形/音频/宿主
       · SKIP CBGSETSPRITE —— 跳过：需要图形/音频/宿主
       · SKIP CHKFONT —— 跳过：需要图形/音频/宿主
-      · SKIP CHKGLOBALDATA —— 接口仅供内部快照流程
-      · SKIP CHKVARDATA —— 接口仅供内部快照流程
       · SKIP CLEARMEMORY —— 跳过：需要图形/音频/宿主
       · SKIP CLIENTHEIGHT —— 跳过：需要图形/音频/宿主
       · SKIP CLIENTWIDTH —— 跳过：需要图形/音频/宿主
       · SKIP CURRENTALIGN —— 跳过：需要图形/音频/宿主
       · SKIP CURRENTREDRAW —— 跳过：需要图形/音频/宿主
       · SKIP EXISTSOUND —— 跳过：需要图形/音频/宿主
-      · SKIP FIND_VARDATA —— C++ 当前未实现或签名校验不完整
       · SKIP FLOWINPUT —— 跳过：需要玩家交互
       · SKIP FLOWINPUTS —— 跳过：需要玩家交互
       · SKIP GCLEAR —— 跳过：需要图形/音频/宿主
@@ -280,7 +274,6 @@
       · SKIP MOUSEX —— 跳过：需要玩家交互
       · SKIP MOUSEY —— 跳过：需要玩家交互
       · SKIP MOVETEXTBOX —— 跳过：需要玩家交互
-      · SKIP OUTPUTLOG —— 会写盘：把控制台日志输出到 emuera.log（文档另载函数形式 OUTPUTLOG("文件名")，同样落盘）
       · SKIP PRINTCLENGTH —— 跳过：需要图形/音频/宿主
       · SKIP PRINTCPERLINE —— 跳过：需要图形/音频/宿主
       · SKIP RESUMETEXTBOX —— 跳过：需要玩家交互
@@ -299,15 +292,12 @@
       · SKIP SPRITEPOSY —— 跳过：需要图形/音频/宿主
       · SKIP SPRITESETPOS —— 跳过：需要图形/音频/宿主
       · SKIP SPRITEWIDTH —— 跳过：需要图形/音频/宿主
-  已有用例执行      ：227
-  跳过（未执行）    ：42
+  已有用例执行      ：230
+  跳过（未执行）    ：39
       · BITMAP_CACHE_ENABLE —— 跳过：需要图形/音频/宿主
       · CHKFONT —— 跳过：需要图形/音频/宿主
-      · CHKGLOBALDATA —— 接口仅供内部快照流程
-      · CHKVARDATA —— 接口仅供内部快照流程
       · CLIENTHEIGHT —— 跳过：需要图形/音频/宿主
       · CLIENTWIDTH —— 跳过：需要图形/音频/宿主
-      · FIND_VARDATA —— C++ 当前未实现或签名校验不完整
       · GDASHSTYLE —— 跳过：需要图形/音频/宿主
       · GDRAWGWITHROTATE —— 跳过：需要图形/音频/宿主
       · GDRAWLINE —— 跳过：需要图形/音频/宿主
@@ -346,8 +336,7 @@
   PRINT 族后缀变体  ：0（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## EmueraEE 扩展命令（59 条）
-  doc_smoke asserted/called/skip：5/1/48
-      · 仅调用 LCSVISASSI
+  doc_smoke asserted/called/skip：6/0/48
       · SKIP BINPUT —— 跳过：需要玩家交互
       · SKIP BINPUTS —— 跳过：需要玩家交互
       · SKIP BREAKBUTTON —— 跳过：需要玩家交互
@@ -396,9 +385,9 @@
       · SKIP TRYCALLF —— 跳过：控制流语句本身
       · SKIP TRYCALLFORMF —— 跳过：控制流语句本身
       · SKIP UPDATECHECK —— 跳过：需要图形/音频/宿主
-  已有用例执行      ：38
+  独立诊断契约（含xfail，不计成功值断言）：LCSVISASSI
+  已有用例执行      ：37
   跳过（未执行）    ：16
-    其中引擎桩（仅登记名字·留痕跳过，真实现待补全）：1
     其中 ERB 库（EE 附带 ERB 实现·引擎无需实现）：11 -> COLUMNBGCOLOR COLUMNCLEAR COLUMNCOLOR COLUMNCREATE COLUMNDIRECTION COLUMNMOVE COLUMNPRINT COLUMNPRINTL COLUMNPRINTW COLUMNRESIZE COLUMNWAIT
       （COLUMN 族 = COLUMN_LIB：CALL 形态由手写组 38 覆盖）
       · CALLSHARP —— 跳过：需要图形/音频/宿主

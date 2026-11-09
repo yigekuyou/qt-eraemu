@@ -189,3 +189,16 @@ C++ `variable_storage.cpp:1518` 的 `pickupChara` 逐项追加索引，未去重
 ## 文档片假名宽窄转换契约
 
 `DOC_EXAMPLE_TOFULL_2` 保留 `TOFULL("ｱｲｳ") = "アイウ"`，`DOC_EXAMPLE_TOHALF_2` 保留反向转换。期望来自原有文档示例，C# `Creator.Method.cs:4576-4578` 调用 StrConv Narrow/Wide；C++ `expression_evaluator.cpp:1589-1613` 只转换ASCII范围，本批组35确认片假名原样返回。两项均登记xfail，不改契约值。
+
+## 公共清单剩余接口契约（第13轮）
+
+三个存档查询按C#保留实现测试空目录契约，参考树注册本身已注释；这是明确记录的接口缺口。REF系列按当前有效的参数构造器拒绝行为测试，不把不可达的历史绑定代码当作当前契约。LCSVISASSI没有可证实功能，测试C#对未知裸命令的拒绝行为。
+
+| 名字 | 差异 | C#证据 |
+|---|---|---|
+| `CHKGLOBALDATA` | C++仅注册CHKGLOBALDATA语句形式，缺少C#保留实现的式中函数接口 | `emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2447` |
+| `CHKVARDATA` | C++仅注册CHKVARDATA语句形式，缺少C#保留实现的式中函数接口 | `emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2478` |
+| `FIND_VARDATA` | C++仅注册FIND_VARDATA语句形式，缺少C#保留实现的式中函数接口 | `emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2514` |
+| `LCSVISASSI` | C++将无权威来源的LCSVISASSI注册为空操作，未按C#未知命令契约拒绝 | `emuera.em/Emuera/Runtime/Script/Parser/LogicalLineParser.cs:553` |
+| `REF` | C++的REF未按C#已禁用命令契约在参数解析阶段报告格式错误 | `emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2212` |
+| `REFBYNAME` | C++的REFBYNAME未按C#已禁用命令契约在参数解析阶段报告格式错误 | `emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2212` |

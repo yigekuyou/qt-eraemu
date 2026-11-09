@@ -416,9 +416,20 @@ bool setStyleValue(const XNodePtr& n, const QString& val, qint64 style) {
         return true;
     }
     default:
-        if (n->kind == XNode::Attribute) { n->text = val; return true; }
-        if (n->kind == XNode::Text) { n->text = val; return true; }
-        return false;      // 元素无 Value（C# 会抛异常；容错实现按失败处理）
+        if (n->kind == XNode::Attribute || n->kind == XNode::Text) {
+            n->text = val;
+            return true;
+        }
+        if (n->kind == XNode::Element) {
+            n->children.clear();
+            XNodePtr text = std::make_shared<XNode>();
+            text->kind = XNode::Text;
+            text->text = val;
+            text->parent = n.get();
+            n->children.append(text);
+            return true;
+        }
+        return false;
     }
 }
 

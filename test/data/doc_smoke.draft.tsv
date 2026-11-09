@@ -627,23 +627,35 @@ VAR_STORE_DT_CREATE_AGAIN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_CREA
 VAR_STORE_DT_CREATE_AGAIN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：重复创建返回 0（幂等）（释放后状态还原）		int:0
 VAR_STORE_DT_ROW	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_ROW_LENGTH("VMTX_DT")	自动生成：数据表：加一行后行数为 1		int:1
 VAR_STORE_DT_ROW_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：加一行后行数为 1（释放后状态还原）		int:0
-VST_DT_COLUMN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "c0")	自动生成：数据表：加列后该列存在（C# 返回 1）		int:1	xfail: DT_COLUMN_EXIST 返回 5（列序号/内部枚举），C# 返回 1/0 布尔
+VST_DT_COLUMN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "c0")	自动生成：数据表：加列后该列存在（C# 返回 1）		int:1
 VST_DT_COLUMN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：加列后该列存在（C# 返回 1）（释放后状态还原）		int:0
 VAR_STORE_DT_COLUMN_REMOVE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_COLUMN_REMOVE("VMTX_DT", "c0")\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "c0")	自动生成：数据表：删列后不存在		int:0
 VAR_STORE_DT_COLUMN_REMOVE_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：删列后不存在（释放后状态还原）		int:0
-VST_DT_CELL_SET	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 4242)	自动生成：数据表：写单元格成功返回 1		int:1	xfail: DT_CELL_SET 返回 -2，C# 成功返回 1（单元格 API 未实现）
+VST_DT_CELL_SET	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 4242)	自动生成：数据表：写单元格成功返回 1		int:1
 VST_DT_CELL_SET_RELEASED	var	call	CVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 0)\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写单元格成功返回 1（释放后状态还原）		int:1
-VST_DT_CELL_GET	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 4242)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：写后读回同一单元格		int:4242	xfail: DT_CELL_GET 恒返回 0，C# 返回写入值（单元格 API 未实现）
+VST_DT_CELL_GET	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 4242)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：写后读回同一单元格		int:4242
 VST_DT_CELL_GET_RELEASED	var	call	CVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 0)\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写后读回同一单元格（释放后状态还原）		int:1
+VST_DT_CELL_SET_ID	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", CVTMP, "c0", 4242, 1)	自动生成：数据表：按行 id 写单元格		int:1
+VST_DT_CELL_SET_ID_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：按行 id 写单元格（释放后状态还原）		int:1
+VST_DT_CELL_GET_ID	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", CVTMP, "c0", 4242, 1)\nCVTMP = DT_CELL_GET("VMTX_DT", CVTMP, "c0", 1)	自动生成：数据表：按行 id 读单元格		int:4242
+VST_DT_CELL_GET_ID_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：按行 id 读单元格（释放后状态还原）		int:1
+VST_DT_CELL_SET_BAD_COLUMN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "missing", 4242)	自动生成：数据表：写入不存在的列返回 -3		int:-3
+VST_DT_CELL_SET_BAD_COLUMN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写入不存在的列返回 -3（释放后状态还原）		int:1
+VST_DT_CELL_SET_BAD_ROW	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_CELL_SET("VMTX_DT", 9, "c0", 4242)	自动生成：数据表：写入不存在的行返回 -3		int:-3
+VST_DT_CELL_SET_BAD_ROW_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写入不存在的行返回 -3（释放后状态还原）		int:1
+VST_DT_CELL_SET_ID_COLUMN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "id", 4242)	自动生成：数据表：id 列不可写，返回 0		int:0
+VST_DT_CELL_SET_ID_COLUMN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：id 列不可写，返回 0（释放后状态还原）		int:1
+VST_DT_CELL_SET_TYPE_MISMATCH	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", "wrong")	自动生成：数据表：值类型错误返回 -2		int:-2
+VST_DT_CELL_SET_TYPE_MISMATCH_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：值类型错误返回 -2（释放后状态还原）		int:1
 VAR_STORE_DT_CELL_RESTORE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 4242)\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 0)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：写回原值后读回 0（可还原）		int:0
 VAR_STORE_DT_CELL_RESTORE_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写回原值后读回 0（可还原）（释放后状态还原）		int:1
 VAR_STORE_XML_DOCUMENT	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>v0</a></root>")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：加载文档后可查询到存在		int:1
 VAR_STORE_XML_DOCUMENT_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：加载文档后可查询到存在（释放后状态还原）		int:0
-VST_XML_GET	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>v0</a></root>")\nCVTMP_S '= XML_GET(0, "/root/a")	自动生成：XML：按路径读回原文本		str:v0	xfail: XML_GET 返回 -1 且读不到文本，C# 按路径返回节点文本
-VST_XML_GET_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")	自动生成：XML：按路径读回原文本（释放后状态还原）		int:1
-VST_XML_SET	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>v0</a></root>")\nCVTMP = XML_SET(0, "/root/a", "v1")	自动生成：XML：写节点成功返回 1		int:1	xfail: XML_SET 返回 -1，C# 成功返回 1（节点写入未实现）
-VST_XML_SET_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")	自动生成：XML：写节点成功返回 1（释放后状态还原）		int:1
-VST_XML_RT	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>v0</a></root>")\nCVTMP = XML_SET(0, "/root/a", "v1")\nCVTMP_S '= XML_GET(0, "/root/a")	自动生成：XML：写后读回新文本		str:v1	xfail: 写后读回为空，C# 应读到新文本
-VST_XML_RT_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")	自动生成：XML：写后读回新文本（释放后状态还原）		int:1
-VST_XML_RESTORE	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>v0</a></root>")\nCVTMP = XML_SET(0, "/root/a", "v1")\nCVTMP = XML_SET(0, "/root/a", "v0")\nCVTMP_S '= XML_GET(0, "/root/a")	自动生成：XML：写回原文本后读回原值（可还原）		str:v0	xfail: 写回原值后仍读不到，C# 应读到原文本
-VST_XML_RESTORE_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")	自动生成：XML：写回原文本后读回原值（可还原）（释放后状态还原）		int:1
+VST_XML_GET	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")\nCVTMP_S '= ""\nCVTMP = XML_GET(0, "/root/a", CVTMP_S, 1)	自动生成：XML：按路径读回原文本		str:v0
+VST_XML_GET_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：按路径读回原文本（释放后状态还原）		int:1
+VST_XML_SET	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")\nCVTMP = XML_SET(0, "/root/a", "v1")	自动生成：XML：写节点成功返回 1		int:1
+VST_XML_SET_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：写节点成功返回 1（释放后状态还原）		int:1
+VST_XML_RT	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")\nCVTMP = XML_SET(0, "/root/a", "v1")\nCVTMP = XML_GET(0, "/root/a", 1, 1)\nCVTMP_S '= RESULTS:0	自动生成：XML：写后读回新文本		str:v1
+VST_XML_RT_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：写后读回新文本（释放后状态还原）		int:1
+VST_XML_RESTORE	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")\nCVTMP = XML_SET(0, "/root/a", "v1")\nCVTMP = XML_SET(0, "/root/a", "v0")\nCVTMP = XML_GET(0, "/root/a", 1, 1)\nCVTMP_S '= RESULTS:0	自动生成：XML：写回原文本后读回原值（可还原）		str:v0
+VST_XML_RESTORE_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：写回原文本后读回原值（可还原）（释放后状态还原）		int:1

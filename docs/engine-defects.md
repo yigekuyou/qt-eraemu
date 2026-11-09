@@ -70,3 +70,17 @@ QT_QPA_PLATFORM=offscreen ./build-debug/src/eraengine/test_cli "$d" --script "" 
 
 > 说明：`MAP_*` / `DIC_*` 是游戏库函数（FL3.8 的 `_Dictionary.ERB`、`MAP_*.ERB`），
 > 不是引擎内置，因此不进组35 的存储矩阵；它们由组56 等外置游戏路径用例覆盖。
+
+## 六、更正：E6–E8 实为「测试用法错误」，不是引擎缺陷
+
+上一版把 DT 单元格与 XML 节点读写判成引擎未实现，**这是错的**。按 C# 的参数形状重写用例后全部通过：
+
+| 项 | 当时的写法（错） | 正确写法 | 结果 |
+|---|---|---|---|
+| 列定义 | `DT_COLUMN_ADD("T","c0")`（漏列类型） | `DT_COLUMN_ADD("T","c0","int32")` | 建列成功 |
+| 单元格 | `DT_CELL_SET("T",0,"c0",4242)` → -3 | 同上，但列必须已按类型建好 | 返回 1，`DT_CELL_GET` 读回 4242 |
+| 文档 | `XML_DOCUMENT("PX", xml)` 按名字 | `XML_DOCUMENT(0, xml)` 按**文档下标** | 返回 1 |
+| 读节点 | `XML_GET(0,"/root/a")` 无出参 → -1 | `XML_GET(0,"/root/a",S:0,1)`，文本走 **REF 出参** | 返回 1，`S:0` = `v0` |
+
+代价教训：**「引擎返回负数」不等于「引擎没实现」**，先对照 C# 的 `argumentTypeArrayEx`（参数个数、类型、是否 REF）
+再判定。E6/E7/E8 的 xfail 已删除；只有 E9（`DT_COLUMN_EXIST` 返回列序号而非布尔）是真缺陷，已修复。

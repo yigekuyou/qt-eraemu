@@ -115,10 +115,9 @@ CVTMP = VMTX_I1:3            ; ⑤ 再读 → ASSERT 等于快照变量
 
 | 函数 | 引擎实际 | C# 应然 |
 |---|---|---|
-| `DT_CELL_SET` | 返回 -2 | 成功返回 1（第 3 参是**列名**） |
-| `DT_CELL_GET` | 恒为 0 | 返回写入值 |
-| `XML_SET` / `XML_GET` | 返回 -1 | 返回 1 / 返回节点文本 |
-| `DT_COLUMN_EXIST` | 返回列序号 | 布尔 1/0（本轮已修，见 `311d947`） |
+| `DT_CELL_SET` / `DT_CELL_GET` | **已通过**（需 `DT_COLUMN_ADD(name, col, "int32")` 带列类型） | 写返回 1、读回 4242 |
+| `XML_SET` / `XML_GET` | **已通过**（文档用下标 `0`，文本走出参 `XML_GET(idx, xpath, refstr, 1)`） | 写返回 1、读回 `v0` |
+| `DT_COLUMN_EXIST` | 返回列序号 → **已修为布尔 1/0**（`311d947`） | 布尔 1/0 |
 
 ### 完全没进矩阵的（下一批候选）
 

@@ -414,6 +414,53 @@ STORE_CASES = [
      ['CVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 0)',
       'CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
 
+    ("VST_DT_CELL_SET_ID", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
+        'CVTMP = DT_ROW_ADD("VMTX_DT")',
+        'CVTMP = DT_CELL_SET("VMTX_DT", CVTMP, "c0", 4242, 1)',
+    ], "int:1", "数据表：按行 id 写单元格",
+     ['CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
+
+    ("VST_DT_CELL_GET_ID", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
+        'CVTMP = DT_ROW_ADD("VMTX_DT")',
+        'CVTMP = DT_CELL_SET("VMTX_DT", CVTMP, "c0", 4242, 1)',
+        'CVTMP = DT_CELL_GET("VMTX_DT", CVTMP, "c0", 1)',
+    ], "int:4242", "数据表：按行 id 读单元格",
+     ['CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
+
+    ("VST_DT_CELL_SET_BAD_COLUMN", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
+        'CVTMP = DT_ROW_ADD("VMTX_DT")',
+        'CVTMP = DT_CELL_SET("VMTX_DT", 0, "missing", 4242)',
+    ], "int:-3", "数据表：写入不存在的列返回 -3",
+     ['CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
+
+    ("VST_DT_CELL_SET_BAD_ROW", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
+        'CVTMP = DT_CELL_SET("VMTX_DT", 9, "c0", 4242)',
+    ], "int:-3", "数据表：写入不存在的行返回 -3",
+     ['CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
+
+    ("VST_DT_CELL_SET_ID_COLUMN", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_ROW_ADD("VMTX_DT")',
+        'CVTMP = DT_CELL_SET("VMTX_DT", 0, "id", 4242)',
+    ], "int:0", "数据表：id 列不可写，返回 0",
+     ['CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
+
+    ("VST_DT_CELL_SET_TYPE_MISMATCH", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
+        'CVTMP = DT_ROW_ADD("VMTX_DT")',
+        'CVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", "wrong")',
+    ], "int:-2", "数据表：值类型错误返回 -2",
+     ['CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
+
     ("VAR_STORE_DT_CELL_RESTORE", [
         'CVTMP = DT_CREATE("VMTX_DT")',
         'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")',
@@ -431,51 +478,39 @@ STORE_CASES = [
      ['CVTMP = XML_RELEASE("VMTX_XML")', 'CVTMP = XML_EXIST("VMTX_XML")'], "int:0"),
 
     ("VST_XML_GET", [
-        'CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>v0</a></root>")',
-        "CVTMP_S '= XML_GET(0, \"/root/a\")",
+        'CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")',
+        "CVTMP_S '= \"\"",
+        'CVTMP = XML_GET(0, "/root/a", CVTMP_S, 1)',
     ], "str:v0", "XML：按路径读回原文本",
-     ['CVTMP = XML_RELEASE("VMTX_XML")'], "int:1"),
+     ['CVTMP = XML_RELEASE(0)'], "int:1"),
 
     ("VST_XML_SET", [
-        'CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>v0</a></root>")',
+        'CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")',
         'CVTMP = XML_SET(0, "/root/a", "v1")',
     ], "int:1", "XML：写节点成功返回 1",
-     ['CVTMP = XML_RELEASE("VMTX_XML")'], "int:1"),
+     ['CVTMP = XML_RELEASE(0)'], "int:1"),
 
     ("VST_XML_RT", [
-        'CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>v0</a></root>")',
+        'CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")',
         'CVTMP = XML_SET(0, "/root/a", "v1")',
-        "CVTMP_S '= XML_GET(0, \"/root/a\")",
+        'CVTMP = XML_GET(0, "/root/a", 1, 1)',
+        "CVTMP_S '= RESULTS:0",
     ], "str:v1", "XML：写后读回新文本",
-     ['CVTMP = XML_RELEASE("VMTX_XML")'], "int:1"),
+     ['CVTMP = XML_RELEASE(0)'], "int:1"),
 
     ("VST_XML_RESTORE", [
-        'CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>v0</a></root>")',
+        'CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")',
         'CVTMP = XML_SET(0, "/root/a", "v1")',
         'CVTMP = XML_SET(0, "/root/a", "v0")',
-        "CVTMP_S '= XML_GET(0, \"/root/a\")",
+        'CVTMP = XML_GET(0, "/root/a", 1, 1)',
+        "CVTMP_S '= RESULTS:0",
     ], "str:v0", "XML：写回原文本后读回原值（可还原）",
-     ['CVTMP = XML_RELEASE("VMTX_XML")'], "int:1"),
+     ['CVTMP = XML_RELEASE(0)'], "int:1"),
 ]
 
 
-# 容器存储的已知缺陷：期望按 C# 写，引擎不一致就 xfail（不许改期望迁就引擎）
-STORE_XFAIL = {
-    "VST_DT_COLUMN":
-        "DT_COLUMN_EXIST 返回 5（列序号/内部枚举），C# 返回 1/0 布尔",
-    "VST_DT_CELL_SET":
-        "DT_CELL_SET 返回 -2，C# 成功返回 1（单元格 API 未实现）",
-    "VST_DT_CELL_GET":
-        "DT_CELL_GET 恒返回 0，C# 返回写入值（单元格 API 未实现）",
-    "VST_XML_GET":
-        "XML_GET 返回 -1 且读不到文本，C# 按路径返回节点文本",
-    "VST_XML_SET":
-        "XML_SET 返回 -1，C# 成功返回 1（节点写入未实现）",
-    "VST_XML_RT":
-        "写后读回为空，C# 应读到新文本",
-    "VST_XML_RESTORE":
-        "写回原值后仍读不到，C# 应读到原文本",
-}
+# 容器存储期望按 C# 语义固定；已修复项不再登记 xfail。
+STORE_XFAIL = {}
 
 
 def store_rows():

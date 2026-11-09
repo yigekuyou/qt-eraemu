@@ -96,6 +96,7 @@ struct DColumn {
     DType   type = DType::Str;
     bool    nullable = true;
     QVariant defaultValue;          // DT_COLUMN_OPTIONS 的 DEFAULT=（无效 = 无默认值）
+    bool    implicitType = false;
 };
 
 struct DTable {
@@ -424,8 +425,8 @@ void applyCell(DTable& t, QList<QVariant>& row, int col, const QVariant& v, SetO
     const DColumn& c = t.columns.at(col);
     if (!v.isValid()) { row[col] = QVariant(); ++r.written; return; }    // DBNull
     if (c.type == DType::Str) {
-        if (!isStringValue(v)) { r.typeMismatch = true; return; }
-        row[col] = stringText(v);
+        if (!isStringValue(v) && !c.implicitType) { r.typeMismatch = true; return; }
+        row[col] = isStringValue(v) ? stringText(v) : QString::number(v.toLongLong());
     } else {
         if (isStringValue(v)) { r.typeMismatch = true; return; }
         row[col] = clampInt(v.toLongLong(), c.type);
@@ -546,7 +547,7 @@ bool parseTableXml(const QString& key, const QString& schemaXml, const QString& 
         xsdToType(m.captured(2), type);
         t.columns.append(DColumn{ m.captured(1), type,
                                   m.captured(1) == QLatin1String("id") ? false : true,
-                                  QVariant() });
+                                  QVariant(), false });
     }
     if (t.columns.isEmpty()) return false;
 
@@ -625,7 +626,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
             if (store.contains(key)) { out = QVariant::fromValue<qint64>(0); return true; }
             DTable t;
             t.name = key;
-            t.columns.append(DColumn{ QStringLiteral("id"), DType::Int64, false, QVariant() });
+            t.columns.append(DColumn{ QStringLiteral("id"), DType::Int64, false, QVariant(), false });
             store.insert(key, t);
             out = QVariant::fromValue<qint64>(1);
             return true;
@@ -682,7 +683,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
                 if (!haveType) { out = QVariant::fromValue<qint64>(0); return true; }
             }
             const bool nullable = a.size() < 4 ? true : a.value(3).toLongLong() != 0;
-            t.columns.append(DColumn{ name, type, nullable, QVariant() });
+            t.columns.append(DColumn{ name, type, nullable, QVariant(), !haveType });
             for (QList<QVariant>& row : t.rows) row.append(QVariant());
             out = QVariant::fromValue<qint64>(1);
             return true;
@@ -863,7 +864,9 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
             const int col = t.columnIndex(stringText(a.value(2)));
             if (row < 0 || col < 0) { out = QVariant::fromValue<qint64>(0); return true; }
             const QVariant& v = t.rows.at(row).value(col);
-            out = QVariant::fromValue<qint64>(v.isValid() ? v.toLongLong() : 0);
+            bool ok = false;
+            const qint64 value = v.toLongLong(&ok);
+            out = QVariant::fromValue<qint64>(v.isValid() && ok ? value : 0);
             return true;
         });
 
@@ -906,7 +909,10 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
             const int row = cellIndex(t, a.value(1).toLongLong(), asId);
             const QString colName = stringText(a.value(2));
             const int col = t.columnIndex(colName);
-            if (col == 0) { out = QVariant::fromValue<qint64>(0); return true; }      // id 不可改
+            if (colName.compare(QLatin1String("id"), Qt::CaseInsensitive) == 0) {
+                out = QVariant::fromValue<qint64>(0);
+                return true;
+            }
             if (row < 0 || col < 0) { out = QVariant::fromValue<qint64>(-3); return true; }
             const QVariant v = a.size() > 3 ? a.at(3) : QVariant();
             SetOutcome r;

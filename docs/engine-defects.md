@@ -370,3 +370,49 @@ CTest 76/76（含 test_tag_print_chain、test_variable_storage_matrix、test_con
 组0与渲染自检通过；七道 --check 全通过。
 最终日志为 `.goose/ralph/logs/work5-retry-*`，首次失败记录保留用于追溯。
 此前各轮“待验证”与历史全绿描述均以此最终结果为准。
+
+
+## 第6轮动态方法评审修正（待本轮验收）
+
+EXISTMETH / GETMETH / GETMETHS 只解析用户方法；内置函数不算存在，
+同名用户方法正常解析，普通标签被拒绝。动态调用在执行任何实参或函数体前
+复用用户方法 ConvertArg 校验；EXISTMETH 以相同入口检查零参可调用性。
+保留省略位置及默认值，REF 检查类型、维数、只读与角色数组，并按数组身份传递。
+静态式中调用保留现有整数转字符串及任意形参省略兼容行为，动态调用采用 C# 默认的严格类型契约。
+
+依据：Creator.Method.cs:7480–7560；IdentifierDictionary.cs:580–621；
+UserDefinedMethodTerm.cs:50–56；Process.CalledFunction.cs:154–230；
+Loader/ErbLoader.cs:634–659（私有/ARG/ARGS 隐式默认值）；
+VariableToken.cs:514–545（REF 类型匹配）；ConfigData.cs:113–114（兼容选项默认关闭）。
+新增 test_user_functions 的真实装载/执行回归，包含评审三个内置函数反例、
+同名方法、普通标签、实参个数/类型、显式和隐式默认值、非法省略、REF 的
+成功及拒绝分支；错误分支同时断言函数体未执行。
+
+第6轮首次验收：构建/组35/七道静态门通过，CTest75/76、组0失败。共享校验误收紧旧静态调用省略兼容已修复；新增夹具整型输出由 RESULT 改存 FLAG:2，避免被主函数 RETURN 清零，期望不变。
+
+第6轮最终重试失败：ctest；已达本轮测试上限，不标完成。详见 .goose/ralph/logs/work6-retry-*。
+
+
+## 第7轮评审修正与最终验收（2026-11-09）
+
+修正 test_user_functions 的系统变量观测：FLAG:0/2 改用 getFlag，
+保留全部返回值期望；F/S/RI/RS 成功调用增加 FLAG:0=1 正向对照，
+非法调用继续验证 FLAG:0=0，避免读取无关槽造成假通过。
+
+REF 字符串空值定位为夹具初始化错误：buildLines 直接构造 AST，
+没有生产加载入口的声明预扫描，TEXTS:0 = ref 被构造成普通表达式。
+改用 TEXTS:0 '= "ref"，并在调用前通过 FLAG:3 记录字符串数组读回断言；
+GETMETHS 的返回期望仍为 ref，未修改契约或放宽断言。
+C# 依据：Runtime/Script/Statements/ArgumentBuilder.cs:1140–1165
+（字符串 = 为 FORM，'= 为字符串表达式）；
+Creator.Method.cs:7480–7560、IdentifierDictionary.cs:580–621
+（动态用户方法查询及调用）。
+
+本轮最终验收：完整 -Werror 构建退出0；组35退出0，无 FAIL/XPASS/XFAIL；
+known-defects 登记0、xfail0；完整 CTest 76/76（包含 test_user_functions
+及 test_tag_print_chain、test_variable_storage_matrix、test_control_flow 三个哨兵）；
+组0与渲染自检退出0；七道静态门全部退出0。所有命令均取得完整退出状态，
+未使用被超时中止的结果作为通过证据。本记录覆盖第6轮失败和第5轮历史验收状态。
+日志：.goose/ralph/logs/work7-*，退出码汇总 work7-results.txt。
+
+EXISTMETH / GETMETH / GETMETHS 动态调用契约与回归观测：状态：已修复（dea64c5）；第7轮完整验收通过。

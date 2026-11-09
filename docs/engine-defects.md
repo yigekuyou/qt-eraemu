@@ -239,7 +239,9 @@ CTest 76/76通过（包含三个回归哨兵）。日志位于 `.goose/ralph/log
 首次组35验证暴露求值错误信号未接入执行链；补上 ScriptRunner 的诊断转发与错误状态，
 并以实际脚本验证错误只报告一次、后续语句不执行。
 
-批次 B 状态：已通过验证，修复提交号见下一次文档回填。
+`LOG_NONPOSITIVE_X`：状态：已修复（1c2fbdb）。
+
+`LOG10_NONPOSITIVE_X`：状态：已修复（1c2fbdb）。
 
 本批验证：含 `-Werror` 的构建零警告，显式 `ERA_BUILD_DIR=build-debug`
 组35分类后无 FAIL/XPASS、31条 XFAIL，登记31/31，CTest 76/76通过，

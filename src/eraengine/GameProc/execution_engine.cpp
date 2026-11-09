@@ -672,7 +672,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         || name == "DELALLCHARA") {
         if (!m_storage) return true;
         if (name == "ADDVOIDCHARA") {
-            m_storage->addVoidChara();          // 无任何设置的空角色（csvNo = -1）
+            m_storage->addVoidChara();          // 无任何设置的空角色（NO = 0）
         } else if (name == "DELALLCHARA") {
             m_storage->delAllChara();
         } else if (name == "ADDDEFCHARA") {

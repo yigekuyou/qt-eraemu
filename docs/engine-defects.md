@@ -265,3 +265,10 @@ C++ 补齐 U+FF61–FF9F 日文标点和片假名映射，并处理浊音、半�
 29条 XFAIL、0条 XPASS，分类后无未登记失败（原始日志仍含已登记缺陷的 FAIL）；
 登记校验29/29，CTest 76/76通过（含三个回归哨兵），`git diff --check`通过。
 日志位于 `.goose/ralph/logs/*-c.log`。整体仍待 D–G 及最终验收。
+
+## 批次 D：角色契约修复
+
+更正：`test_string_locus` 中“空角色不可写”实为用例错误。
+C# `VariableEvaluator.AddPseudoCharacter`（1071–1075）构造正常 CharacterData，
+`ConstantData.GetPseudoChara`（1227–1230）使用编号 0 的新模板；并无拒绝写入规则。
+该单元测试改为检查初始空串、写入成功及读回，公共清单的原契约期望保持不变。

@@ -155,7 +155,7 @@ public:
 		// 因而 resolveCharaIndex 做槽 -> 数据键翻译，而 charaCsvNo 只暴露槽 -> 番号。
 		void addChara(int csvNo);
 		bool delChara(int index);
-		// ADDVOIDCHARA（C#：何の設定のないキャラを作成）—— csvNo = -1 的空角色
+		// ADDVOIDCHARA（C#：何の設定のないキャラを作成）—— NO = 0 的空角色（不加载 CSV 模板）
 		void addVoidChara();
 		// ADDSPCHARA（C#：SP キャラとして追加）—— SP 角色不参与 GETCHARA 常规检索
 		void addSpChara(int csvNo);

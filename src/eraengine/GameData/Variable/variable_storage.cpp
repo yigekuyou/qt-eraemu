@@ -1032,11 +1032,8 @@ VariableStorage::IntLocus VariableStorage::resolveIntLocus(const QString &name,
 				reduceCharaArgs(name, indices, l.charaId, elems);
 				// CHARADATA is indexed by the runtime character slot, not by the
 				// currently materialized character list. Sparse/direct accesses are
-				// valid and the arena decides whether a slot is allocated. A listed
-				// VOID character is the one exception: its slot is intentionally
-				// unusable.
-				if (l.charaId < 0 || (l.charaId < m_charaList.size()
-					&& m_charaList.value(l.charaId) < 0)) l.charaId = -1;
+				// valid and the arena decides whether a slot is allocated.
+				if (l.charaId < 0) l.charaId = -1;
 				l.e0 = elems.value(0);
 				l.e1 = elems.value(1);
 				l.kind = charaDataDimension(name) >= 2 ? IntLocusKind::CharaInt2D
@@ -1439,7 +1436,11 @@ void VariableStorage::addChara(int csvNo)
 
 void VariableStorage::addVoidChara()
 {
-    m_charaList.append(-1);
+    // GetPseudoChara creates a fresh template with NO 0, not CSV template 0.
+    const int index = m_charaList.size();
+    eraseCharaInstance(index);
+    m_charaList.append(0);
+    setCharaIntRaw(QStringLiteral("NO"), index, 0, 0);
 }
 
 void VariableStorage::delAllChara()

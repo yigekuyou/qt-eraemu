@@ -296,13 +296,15 @@ int main(int argc, char* argv[]) {
                   && vs.getStringSlotInCurrentFrame(QStringLiteral("PLAIN"), {0}).text.isEmpty(),
               QStringLiteral("写: 负下标没有落到别的格子（没有发生）"));
 
-        // 角色号解析失败（void chara -> 模板号 -1）：两侧同样「没有发生」。
+        // C# AddPseudoCharacter 的空角色同样拥有可写的字符串字段。
         VariableStorage voids;
         voids.registerCharaDataVariable(QStringLiteral("XS"), true, 1);
         voids.addVoidChara();
         check(voids.getStringSlotInCurrentFrame(QStringLiteral("XS"), {0, 0}).text.isEmpty()
-                  && !voids.setStringSlotInCurrentFrame(QStringLiteral("XS"), {0, 0}, sv(QStringLiteral("x"))),
-              QStringLiteral("CHARADATA: 角色槽解析失败时读空 / 写 false（对称）"));
+                  && voids.setStringSlotInCurrentFrame(QStringLiteral("XS"), {0, 0}, sv(QStringLiteral("x"))),
+              QStringLiteral("CHARADATA: 空角色初始读空且允许写入"));
+        check(voids.getStringSlotInCurrentFrame(QStringLiteral("XS"), {0, 0}).text == QStringLiteral("x"),
+              QStringLiteral("CHARADATA: 空角色字符串写入可读回"));
     }
 
     // =====================================================================

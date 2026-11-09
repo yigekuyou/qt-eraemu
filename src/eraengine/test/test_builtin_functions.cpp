@@ -459,9 +459,11 @@ int main(int argc, char* argv[]) {
 
     {
         // Real disk -> header declarations -> ERD dictionaries -> expression execution.
-        // C# ErhLoader.cs:295-330, ConstantData.cs:721-756,858-874.
+        // C# ErhLoader.cs:295-330, ConstantData.cs:721-756,830-874;
+        // Creator.Method.cs:3803-3818 (GETNUMB uses the ERD keyword dictionary).
         QTemporaryDir game;
         QDir().mkpath(game.filePath("ERB/names"));
+        QDir().mkpath(game.filePath("ERB/z-aliases"));
         QDir().mkpath(game.filePath("CSV"));
         const auto write = [&](const QString& path, const QByteArray& bytes) {
             QFile file(game.filePath(path));
@@ -472,6 +474,8 @@ int main(int argc, char* argv[]) {
         write("ERB/G.ERH", "#DIM FOO,3\n#DIM BAR,3,3\n#DIM CUBE,3,3,3\n#DIM MISSING,3\n");
         write("ERB/MAIN.ERB", "@SYSTEM_TITLE\nPRINTL ERD fixture\nQUIT\n");
         write("ERB/names/foo.erd", "0,Zero\n1,One\n2,Two\n3,Outside\n-1,Negative\n");
+        // Same index, distinct keyword in a second file: both forward aliases survive.
+        write("ERB/z-aliases/FOO.ERD", "1,Uno\n2,Second\n");
         write("ERB/BAR@1.ERD", "0,Row0\n2,Row2\n");
         write("ERB/BAR@2.ERD", "1,Column1\n");
         write("ERB/CUBE@1.ERD", "1,Plane1\n");
@@ -487,6 +491,16 @@ int main(int argc, char* argv[]) {
                     *ast, engine.getVariableStorage()).toString() : QStringLiteral("<null>");
             };
             check(value("ERDNAME(FOO,1)") == "One", "ERD 1D from nested lowercase filename");
+            check(value("GETNUMB(\"FOO\",\"One\")") == "1", "GETNUMB real ERD keyword");
+            check(value("GETNUMB(\"FOO\",\"Uno\")") == "1", "GETNUMB cross-file ERD alias");
+            check(value("GETNUM(FOO,\"One\")") == "1", "GETNUM real ERD keyword");
+            check(value("GETNUM(FOO,\"Uno\")") == "1", "GETNUM cross-file ERD alias");
+            for (const char* keyword : {"Unknown", "one", "Outside", "Negative", ""}) {
+                check(value(QStringLiteral("GETNUMB(\"FOO\",\"%1\")").arg(keyword)) == "-1",
+                      QStringLiteral("GETNUMB missing/case-sensitive/out-of-bounds keyword: %1").arg(keyword));
+                check(value(QStringLiteral("GETNUM(FOO,\"%1\")").arg(keyword)) == "-1",
+                      QStringLiteral("GETNUM missing/case-sensitive/out-of-bounds keyword: %1").arg(keyword));
+            }
             check(value("ERDNAME(BAR,2,1)") == "Row2", "ERD 2D @1");
             check(value("ERDNAME(BAR,1,2)") == "Column1", "ERD 2D @2");
             check(value("ERDNAME(CUBE,1,1)") == "Plane1", "ERD 3D @1");
@@ -498,13 +512,24 @@ int main(int argc, char* argv[]) {
                      "ERDNAME(BAR,2)", "ERDNAME(BAR,2,3)", "ERDNAME(FOO,1,1)"})
                 check(value(expression).isEmpty(), QString::fromLatin1(expression) + " -> empty");
         };
+        const auto verifyCleared = [&](EraEngine& engine) {
+            check(engine.constantTable().erdNameAt("FOO", 1).isEmpty(), "stale reverse ERD entry cleared");
+            for (const char* expression : {"GETNUMB(\"FOO\",\"One\")", "GETNUMB(\"FOO\",\"Uno\")",
+                                          "GETNUM(FOO,\"One\")", "GETNUM(FOO,\"Uno\")"}) {
+                const auto ast = parse(QString::fromLatin1(expression));
+                check(bool(ast), QString::fromLatin1(expression) + " parses after reload");
+                check(ast && engine.getExpressionEvaluator()->evaluate(
+                          *ast, engine.getVariableStorage()).toLongLong() == -1,
+                      QString::fromLatin1(expression) + " stale forward ERD entry cleared");
+            }
+        };
         EraEngine engine;
         engine.setGameDirectory(game.path());
         verify(engine);
         // Reload must replace tables, including when UseERD is disabled.
         write("emuera.config", QStringLiteral("ERD機能を利用する:NO\n").toUtf8());
         engine.reload();
-        check(engine.constantTable().erdNameAt("FOO", 1).isEmpty(), "UseERD:NO clears ERD");
+        verifyCleared(engine);
         write("emuera.config", QStringLiteral("ERD機能を利用する:YES\n").toUtf8());
         QEventLoop loop;
         QTimer timeout;
@@ -520,9 +545,16 @@ int main(int argc, char* argv[]) {
         loop.exec();
         check(loaded, "async real ERD fixture loaded");
         if (loaded) verify(engine);
+        // clear() must discard both maps, independently of directory reload.
+        ConstantTable cleared = engine.constantTable();
+        cleared.clear();
+        check(cleared.erdNameAt("FOO", 1).isEmpty(), "clear removes reverse ERD names");
+        check(cleared.indexForVariable("FOO", "One") == -1 &&
+              cleared.indexForVariable("FOO", "Uno") == -1, "clear removes all forward ERD aliases");
         QFile::remove(game.filePath("ERB/names/foo.erd"));
+        QFile::remove(game.filePath("ERB/z-aliases/FOO.ERD"));
         engine.reload();
-        check(engine.constantTable().erdNameAt("FOO", 1).isEmpty(), "reload removes stale ERD names");
+        verifyCleared(engine);
     }
 
     // =====================================================================

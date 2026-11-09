@@ -18,7 +18,6 @@
 #include "constant_table.h"
 #include "ast/variable_table.h"
 #include <limits>
-#include <QSet>
 #include "csv_text_table.h"           // 同一份 CSV 字节只读一次
 #include "GameData/game_paths.h"
 #include "GameData/file_system_io.h"   // FileSystem::collectTree
@@ -213,6 +212,7 @@ QStringList ConstantTable::tableNames() const {
 
 void ConstantTable::clear() {
     m_erdNames.clear();
+    m_erdIndices.clear();
     m_tables.clear();
     m_loadedFiles.clear();
     m_nameCount = 0;
@@ -304,14 +304,19 @@ int ConstantTable::indexForVariable(const QString& variableName, const QString& 
             && m_tables.contains(userKey))
             csv = userKey;
     }
-    if (csv.isEmpty()) return -1;
-    return indexOf(csv, name);
+    if (name.isEmpty()) return -1;
+    const int csvIndex = csv.isEmpty() ? -1 : indexOf(csv, name);
+    if (csvIndex >= 0) return csvIndex;
+    // C# ConstantData.TryKeywordToInteger: CSV first, then all ERD aliases.
+    const auto erd = m_erdIndices.constFind(variableName.toUpper());
+    return erd == m_erdIndices.cend() ? -1 : erd->value(name, -1);
 }
 
 // C# ErhLoader.cs:295-330,364-389; ConstantData.cs:721-756,858-874.
 bool ConstantTable::loadErdDirectory(const QString& erbDir, const QString& csvDir,
                                       const VariableTable& variables, bool enabled) {
     m_erdNames.clear();
+    m_erdIndices.clear();
     if (!enabled) return true;
     QHash<QString, QStringList> files;
     const auto collect = [&files](const auto& self, const DirNode& tree,
@@ -328,6 +333,7 @@ bool ConstantTable::loadErdDirectory(const QString& erbDir, const QString& csvDi
     collect(collect, FileSystem::collectTree(csvDir), QStringLiteral(".csv"), false);
     CsvTextTable texts;
     QHash<QString, QMap<int, QString>> tables;
+    QHash<QString, QHash<QString, int>> indices;
     for (const auto& decl : variables.declarationsRef()) {
         if (decl.scope != VarScope::Global || decl.isReference || decl.isArg) continue;
         for (int dim = 0; dim < decl.lengths.size(); ++dim) {
@@ -335,7 +341,7 @@ bool ConstantTable::loadErdDirectory(const QString& erbDir, const QString& csvDi
             if (decl.dimension > 1) key += QLatin1Char('@') + QString::number(dim + 1);
             if (!files.contains(key)) continue;
             QMap<int, QString> names;
-            QSet<QString> keywords;
+            QHash<QString, int> keywords;
             for (const QString& path : files.value(key)) {
                 bool ok = false;
                 QString text = texts.get(path, &ok);
@@ -362,15 +368,17 @@ bool ConstantTable::loadErdDirectory(const QString& erbDir, const QString& csvDi
                         qWarning() << "[load] ERD关键字重复:" << key << it.value() << path;
                         return false;
                     }
-                    keywords.insert(it.value());
+                    keywords.insert(it.value(), it.key());
                     // First keyword for an index wins across files, as in FirstOrDefault.
                     if (!names.contains(it.key())) names.insert(it.key(), it.value());
                 }
             }
             tables.insert(key, names);
+            indices.insert(key, keywords);
         }
     }
     m_erdNames = std::move(tables);
+    m_erdIndices = std::move(indices);
     return true;
 }
 

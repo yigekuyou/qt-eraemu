@@ -428,3 +428,18 @@ known-defects 登记0、xfail0；完整 CTest 76/76（包含 test_user_functions
 EXISTMETH / GETMETH / GETMETHS 动态调用契约与回归观测：状态：已修复（dea64c5）；第7轮完整验收通过。
 
 第8轮评审修复 `b72d956`：ERDNAME 使用专用 ERD 字典；构建（-Werror）、组35、CTest 76/76、组0及七道静态门全部通过；xfail/登记仍为0。
+
+## 第9轮：GETNUMB / GETNUM 的 ERD 正向查询
+
+评审反例为真实 `#DIM FOO,3` + `ERB/FOO.ERD`（`1,One`）：
+`ERDNAME(FOO,1)` 已返回 `One`，但 `GETNUMB("FOO","One")` 错误返回 -1。
+C# `Runtime/Script/Statements/Function/Creator.Method.cs:3803–3818`
+调用 `ConstantData.TryKeywordToInteger`；`Runtime/Script/Data/ConstantData.cs:830–854`
+先查询内置表，再查询 ERD 字典。该文件 `721–756` 保留跨文件的全部关键字，
+允许多个不同关键字指向相同索引，不能从仅保留首个名字的反向表重建。
+
+修复保留独立的 ERD 关键字→索引字典，由 GETNUMB / GETNUM 共用
+`indexForVariable` 查询；保留已有 CSV 优先次序及期望，装载失败、禁用 ERD、
+重载及 clear 同步清理两个方向。真实目录装载回归覆盖同步/异步、One→1、
+跨文件 Uno→1、未知/大小写不符/越界关键字→-1，以及 UseERD 和文件移除后
+正反向均无残留。状态及完整验收提交见本节末。

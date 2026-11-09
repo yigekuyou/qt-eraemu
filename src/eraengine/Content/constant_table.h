@@ -109,6 +109,7 @@ private:
     // 表键：CSV 文件名（大写、不含扩展名）
     QHash<QString, QStringList> m_tables;
     QHash<QString, QMap<int, QString>> m_erdNames;
+    QHash<QString, QHash<QString, int>> m_erdIndices;
     QStringList m_loadedFiles;
     int m_nameCount = 0;
 };

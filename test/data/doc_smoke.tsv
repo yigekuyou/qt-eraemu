@@ -14,7 +14,8 @@ ARRAYCOPY_TYPE_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_S1"	ArgumentBuilder/ARRAY
 ARRAYCOPY_DIM_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_I2"	ArgumentBuilder/ARRAYCOPY：一维与二维数组名参数应触发 C# 维数不匹配检查		err:维度不一致
 ARRAYCOPY_CONST_TARGET_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_CI1"	Statements/ArgumentBuilder.cs:2405 静态参数只读检查（emuera-zhs.xml:513）		err:是一个只读变量	xfail: C++ ARRAYCOPY 的只读目标诊断与 C# 静态参数检查消息不同
 ARRAYCOPY_UNDEFINED_X	error	call	ARRAYCOPY "NO_ARRAY_SMOKE", "VMTX_I1"	Statements/ArgumentBuilder.cs:2373 静态名字查找（emuera-zhs.xml:510）		err:指定的变量名不存在	xfail: C++ ARRAYCOPY 未产生未知变量名诊断
-ABS	func	call	CVTMP = ABS(-5)			int:5
+ABS_B1_1	func	call	CVTMP = ABS(7)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3076；期望来源：文档示例 functions/ABS.md		int:7	
+ABS	func	call	CVTMP = ABS(-5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3076；期望来源：文档示例 functions/ABS.md		int:5	
 ALLSAMES	func	call	CVTMP = ALLSAMES(1, 1, 1)	functions/ALLSAMES.md#语义		int:1
 ARRAYMSORT	func	call	FLAG:0 = 30\nFLAG:1 = 10\nFLAG:2 = 20\nSTR:0 '= "张三"\nSTR:1 '= "李四"\nSTR:2 '= "王五"\nCVTMP = ARRAYMSORT(FLAG, STR)			
 ARRAYMSORTEX	func	skip		C#参考未启用，C++也未登记；当前不可执行		
@@ -29,7 +30,9 @@ CBGSETBUTTONSPRITE	func	call	CVTMP = CBGSETBUTTONSPRITE(7, "off_part", "off_base
 CBGSETG	func	call	CVTMP = GCREATE(3, 16, 16)\nCVTMP = CBGSETG(3, 0, 0, 1)			
 CBGSETSPRITE	func	call	CVTMP = CBGSETSPRITE("off_part", 0, 0, 2)			
 CBRT	func	call	CVTMP = CBRT(27)	functions/CBRT.md#用法		int:3
-CHARATU	func	call	CVTMP_S '= CHARATU("abcあいう", 3)	functions/CHARATU.md#语义		str:あ
+CHARATU_B1_1	func	call	CVTMP_S '= CHARATU("abcあいう", 0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4860；期望来源：文档示例 functions/CHARATU.md		str:a	
+CHARATU_B1_2	func	call	CVTMP_S '= CHARATU("abcあいう", 99)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4860；期望来源：文档示例 functions/CHARATU.md		str:	
+CHARATU	func	call	CVTMP_S '= CHARATU("abcあいう", 3)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4860；期望来源：文档示例 functions/CHARATU.md		str:あ	
 CHKCHARADATA	func	call	CVTMP = CHKCHARADATA("chara.dat")			
 CHKDATA	func	call	CVTMP = CHKDATA(1)			
 CHKFONT	func	call	CVTMP = CHKFONT("ＭＳ ゴシック")			
@@ -95,7 +98,9 @@ EXISTCSV	func	call	CVTMP = EXISTCSV(0)
 EXISTFILE	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
 EXISTMETH	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
 EXISTVAR	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
-EXPONENT	func	call	CVTMP = EXPONENT(5)	functions/EXPONENT.md#用法		int:148
+EXPONENT_B1_1	func	call	CVTMP = EXPONENT(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3201；期望来源：文档示例 functions/EXPONENT.md		int:1	
+EXPONENT_B1_2	func	call	CVTMP = EXPONENT(1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3201；期望来源：文档示例 functions/EXPONENT.md		int:2	
+EXPONENT	func	call	CVTMP = EXPONENT(5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3201；期望来源：文档示例 functions/EXPONENT.md		int:148	
 FINDCHARA	func	call	ADDCHARA 0\nCVTMP = FINDCHARA(NO, 0)			
 FINDELEMENT	func	call	FLAG:0 = 5\nFLAG:1 = 7\nCVTMP = FINDELEMENT(FLAG, 7, 0, 2)	functions/FINDELEMENT.md#语义		int:1
 FINDLASTCHARA	func	call	ADDCHARA 0\nCVTMP = FINDLASTCHARA(NO, 0)			
@@ -112,7 +117,8 @@ GDRAWG	func	call	CVTMP = GCREATE(0, 16, 16)\nCVTMP = GCREATE(1, 16, 16)\nCVTMP =
 GDRAWGWITHMASK	func	call	CVTMP = GCREATE(0, 16, 16)\nCVTMP = GCREATE(1, 16, 16)\nCVTMP = GCREATE(2, 16, 16)\nCVTMP = GDRAWGWITHMASK(0, 1, 2, 0, 0)			
 GDRAWSPRITE	func	call	CVTMP = GCREATE(0, 16, 16)\nCVTMP = GDRAWSPRITE(0, "off_part", 0, 0)			
 GETBGCOLOR	func	call	CVTMP = GETBGCOLOR()			
-GETBIT	func	call	CVTMP = GETBIT(10, 1)	functions/GETBIT.md#语义		int:1
+GETBIT_B1_1	func	call	CVTMP = GETBIT(10, 2)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3692；期望来源：文档示例 functions/GETBIT.md		int:0	
+GETBIT	func	call	CVTMP = GETBIT(10, 1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3692；期望来源：文档示例 functions/GETBIT.md		int:1	
 GETCHARA	func	call	ADDCHARA 0\nCVTMP = GETCHARA(0)			
 GETCOLOR	func	call	CVTMP = GETCOLOR()			
 GETCONFIG	func	call	CVTMP = GETCONFIG("フォントサイズ")			
@@ -168,11 +174,15 @@ ISACTIVE	func	call	CVTMP = ISACTIVE()
 ISDEFINED	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
 ISNUMERIC	func	call	CVTMP = ISNUMERIC("123")	functions/ISNUMERIC.md#语义		int:1
 ISSKIP	func	call	CVTMP = ISSKIP()			
-LIMIT	func	call	CVTMP = LIMIT(15, 0, 10)	functions/LIMIT.md#语义		int:10
+LIMIT_B1_1	func	call	CVTMP = LIMIT(-5, 0, 10)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3242		int:0	
+LIMIT_B1_2	func	call	CVTMP = LIMIT(5, 0, 10)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3242		int:5	
+LIMIT	func	call	CVTMP = LIMIT(15, 0, 10)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3242		int:10	
 LINEISEMPTY	func	call	CVTMP = LINEISEMPTY()			
 LOADTEXT	func	call	CVTMP_S '= LOADTEXT(1)			
-LOG	func	call	CVTMP = LOG(10)	functions/LOG.md#用法		int:2
-LOG10	func	call	CVTMP = LOG10(100)			
+LOG_B1_1	func	call	CVTMP = LOG(1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；期望来源：文档示例 functions/LOG.md		int:0	
+LOG	func	call	CVTMP = LOG(10)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；期望来源：文档示例 functions/LOG.md		int:2	
+LOG10_B1_1	func	call	CVTMP = LOG10(1000)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；期望来源：文档示例 functions/LOG10.md		int:3	
+LOG10	func	call	CVTMP = LOG10(100)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；期望来源：文档示例 functions/LOG10.md		int:2	
 MAP_CLEAR	func	call	CVTMP = MAP_CREATE("smoke_clear")\nCVTMP = MAP_SET("smoke_clear", "a", "1")\nCVTMP = MAP_CLEAR("smoke_clear")	文档「用法」：清空全部键值对但保留 map 本身（成功 1；map 不存在 -1）		
 MAP_CREATE	func	call	CVTMP = MAP_CREATE("smoke_create")	文档「用法」：新建字符串关联数组，成功 1；同名已存在返回 0 且不清空原内容（全族的前置）		
 MAP_EXIST	func	call	CVTMP = MAP_CREATE("smoke_exist")\nCVTMP = MAP_EXIST("smoke_exist")	文档「用法」：先建再判存在 → 1（不存在 0；判「键」是否存在要用 MAP_HAS）		
@@ -186,11 +196,13 @@ MAP_SET	func	call	CVTMP = MAP_CREATE("smoke_set")\nCVTMP = MAP_SET("smoke_set", 
 MAP_SIZE	func	call	CVTMP = MAP_CREATE("smoke_size")\nCVTMP = MAP_SET("smoke_size", "Alice", "100")\nCVTMP = MAP_SIZE("smoke_size")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_SIZE 返回键值对个数（空 map 0 / map 不存在 -1）		
 MAP_TOXML	func	call	CVTMP = MAP_CREATE("smoke_toxml")\nCVTMP = MAP_SET("smoke_toxml", "药水", "50")\nCVTMP_S '= MAP_TOXML("smoke_toxml")	文档「用法」前置：先 MAP_CREATE 建 map（签名 MAP_SET(str 名称, str 键, str 值)，键值都是字符串）；MAP_TOXML 返回 str ⇒ 用 CVTMP_S（格式 <map><p><k>键</k><v>值</v></p></map>，键值不做 XML 转义）		
 MATCH	func	call	FLAG:0 = 7\nFLAG:1 = 7\nCVTMP = MATCH(FLAG, 7, 0, 2)	functions/MATCH.md#语义		int:2
-MAX	func	call	CVTMP = MAX(3, 1, 4, 1, 5)			int:5
+MAX_B1_1	func	call	CVTMP = MAX(-2, 0, 5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3046；期望来源：文档示例 functions/MAX.md		int:5	
+MAX	func	call	CVTMP = MAX(3, 1, 4, 1, 5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3046；期望来源：文档示例 functions/MAX.md		int:5	
 MAXARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 9\nFLAG:2 = 5\nCVTMP = MAXARRAY(FLAG, 0, 3)	functions/MAXARRAY.md#语义		int:9
 MAXCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 9\nCVTMP = MAXCARRAY(CFLAG:0, 0, 1)	functions/MAXCARRAY.md#语义		int:9
 MESSKIP	func	call	CVTMP = MESSKIP()			
-MIN	func	call	CVTMP = MIN(3, 1, 4, 1, 5)			int:1
+MIN_B1_1	func	call	CVTMP = MIN(-2, 0, 5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3046；期望来源：文档示例 functions/MIN.md		int:-2	
+MIN	func	call	CVTMP = MIN(3, 1, 4, 1, 5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3046；期望来源：文档示例 functions/MIN.md		int:1	
 MINARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 9\nFLAG:2 = 5\nCVTMP = MINARRAY(FLAG, 0, 3)	functions/MINARRAY.md#语义		int:3
 MINCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 9\nCFLAG:1 = 3\nCVTMP = MINCARRAY(CFLAG, 0, 1)	functions/MINCARRAY.md#语义		int:9
 MONEYSTR	func	call	CVTMP_S '= MONEYSTR(10000)	functions/MONEYSTR.md#语义：金钱单位受运行时配置影响		
@@ -200,7 +212,8 @@ MOUSEX	func	call	CVTMP = MOUSEX()
 MOUSEY	func	call	CVTMP = MOUSEY()			
 MOVETEXTBOX	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
 NOSAMES	func	call	CVTMP = NOSAMES(1, 2, 3)	functions/NOSAMES.md#语义		int:1
-POWER	cmd	call	POWER CVTMP, 2, 10			
+POWER_B1_1	cmd	call	POWER CVTMP, 3, 4\nRESULT = CVTMP	期望来源：文档示例 commands/POWER.md		int:81	
+POWER	cmd	call	POWER CVTMP, 2, 10\nRESULT = CVTMP	期望来源：文档示例 commands/POWER.md		int:1024	
 PRINTCLENGTH	func	call	CVTMP = PRINTCLENGTH()			
 PRINTCPERLINE	cmd	call	PRINTCPERLINE CVTMP			
 RAND	func	call	CVTMP = RAND(1, 100)			
@@ -211,7 +224,9 @@ SAVENOS	cmd	call	SAVENOS CVTMP
 SAVETEXT	func	call	CVTMP = SAVETEXT("a", 1, 1, 1)			
 SETANIMETIMER	func	call	CVTMP = SETANIMETIMER(33)			
 SETVAR	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
-SIGN	func	call	CVTMP = SIGN(-5)	functions/SIGN.md#用法		int:-1
+SIGN_B1_1	func	call	CVTMP = SIGN(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3227；期望来源：文档示例 functions/SIGN.md		int:0	
+SIGN_B1_2	func	call	CVTMP = SIGN(123)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3227；期望来源：文档示例 functions/SIGN.md		int:1	
+SIGN	func	call	CVTMP = SIGN(-5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3227；期望来源：文档示例 functions/SIGN.md		int:-1	
 SPRITEANIMEADDFRAME	func	call	CVTMP = GCREATE(410, 8, 8)\nCVTMP = SPRITEANIMECREATE("SMK_ANIM_F", 8, 8)\nCVTMP = SPRITEANIMEADDFRAME("SMK_ANIM_F", 410, 0, 0, 8, 8, 0, 0, 250)			
 SPRITEANIMECREATE	func	call	CVTMP = SPRITEANIMECREATE("SMK_ANIM_C", 8, 8)			
 SPRITECREATE	func	call	CVTMP = GCREATE(411, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_C", 411)			
@@ -224,25 +239,42 @@ SPRITEPOSX	func	call	CVTMP = GCREATE(417, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_I
 SPRITEPOSY	func	call	CVTMP = GCREATE(418, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_J", 418)\nCVTMP = SPRITEPOSY("SMK_SPR_J")			
 SPRITESETPOS	func	call	CVTMP = GCREATE(419, 8, 8)\nCVTMP = SPRITECREATE("SMK_SPR_K", 419)\nCVTMP = SPRITESETPOS("SMK_SPR_K", 100, 50)			
 SPRITEWIDTH	func	call	CVTMP = GCREATE(420, 12, 6)\nCVTMP = SPRITECREATE("SMK_SPR_L", 420)\nCVTMP = SPRITEWIDTH("SMK_SPR_L")			
-SQRT	func	call	CVTMP = SQRT(16)	functions/SQRT.md#用法		int:4
-STRCOUNT	func	call	CVTMP = STRCOUNT("banana", "a")	functions/STRCOUNT.md#用法		int:3
-STRFIND	func	call	CVTMP = STRFIND("abcabc", "abc", 1)	functions/STRFIND.md#用法		int:3
-STRFINDU	func	call	CVTMP = STRFINDU("あいう", "い")	functions/STRFINDU.md#用法		int:1
-STRFORM	func	call	CVTMP_S '= STRFORM("{1 + 2}")			
+SQRT_B1_1	func	call	CVTMP = SQRT(10)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3121；期望来源：文档示例 functions/SQRT.md		int:3	
+SQRT	func	call	CVTMP = SQRT(16)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3121；期望来源：文档示例 functions/SQRT.md		int:4	
+STRCOUNT_B1_1	func	call	CVTMP = STRCOUNT("ab12cd345ef", "[0-9]+")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4434；期望来源：文档示例 functions/STRCOUNT.md		int:2	
+STRCOUNT	func	call	CVTMP = STRCOUNT("banana", "a")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4434；期望来源：文档示例 functions/STRCOUNT.md		int:3	
+STRFIND_B1_1	func	call	CVTMP = STRFIND("abc", "xyz")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4398；期望来源：文档示例 functions/STRFIND.md		int:-1	
+STRFIND	func	call	CVTMP = STRFIND("abcabc", "abc", 1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4398；期望来源：文档示例 functions/STRFIND.md		int:3	
+STRFINDU_B1_1	func	call	CVTMP = STRFINDU("abcabc", "abc", 1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4398；期望来源：文档示例 functions/STRFINDU.md		int:3	
+STRFINDU_B1_2	func	call	CVTMP = STRFINDU("あいう", "え")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4398；期望来源：文档示例 functions/STRFINDU.md		int:-1	
+STRFINDU	func	call	CVTMP = STRFINDU("あいう", "い")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4398；期望来源：文档示例 functions/STRFINDU.md		int:1	
+STRFORM_B1_1	func	call	CVTMP_S '= STRFORM("plain")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4896		str:plain	
+STRFORM_B1_2	func	call	CVTMP_S '= STRFORM("")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4896		str:	
+STRFORM	func	call	CVTMP_S '= STRFORM("{1 + 2}")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4896		str:3	
 STRJOIN	func	call	STR:0 '= "a"\nSTR:1 '= "b"\nSTR:2 '= "c"\nCVTMP_S '= STRJOIN(STR, "-", 0, 3)	functions/STRJOIN.md#语义		str:a-b-c
-STRLENS	func	call	CVTMP = STRLENS("AB漢字")	functions/STRLENS.md#用法		int:6
-STRLENSU	func	call	CVTMP = STRLENSU("AB漢字")			
-SUBSTRING	func	call	CVTMP_S '= SUBSTRING("ABCDEF", 1, 3)	functions/SUBSTRING.md#语义		str:BCD
-SUBSTRINGU	func	call	CVTMP_S '= SUBSTRINGU("ABCDEF", 2, 2)	functions/SUBSTRINGU.md#用法		str:CD
+STRLENS_B1_1	func	call	CVTMP = STRLENS("abc")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4236；期望来源：文档示例 functions/STRLENS.md		int:3	
+STRLENS_B1_2	func	call	CVTMP = STRLENS("あいう")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4236；期望来源：文档示例 functions/STRLENS.md		int:6	
+STRLENS	func	call	CVTMP = STRLENS("AB漢字")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4236；期望来源：文档示例 functions/STRLENS.md		int:6	
+STRLENSU_B1_1	func	call	CVTMP = STRLENSU("abc")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4251；期望来源：文档示例 functions/STRLENSU.md		int:3	
+STRLENSU_B1_2	func	call	CVTMP = STRLENSU("あいう")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4251；期望来源：文档示例 functions/STRLENSU.md		int:3	
+STRLENSU	func	call	CVTMP = STRLENSU("AB漢字")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4251；期望来源：文档示例 functions/STRLENSU.md		int:4	
+SUBSTRING_B1_1	func	call	CVTMP_S '= SUBSTRING("ABCDEF", 1, 0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4291		str:	
+SUBSTRING	func	call	CVTMP_S '= SUBSTRING("ABCDEF", 1, 3)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4291		str:BCD	
+SUBSTRINGU_B1_1	func	call	CVTMP_S '= SUBSTRINGU("あいう", 1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4333；期望来源：文档示例 functions/SUBSTRINGU.md		str:いう	
+SUBSTRINGU_B1_2	func	call	CVTMP_S '= SUBSTRINGU("あいう", 5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4333；期望来源：文档示例 functions/SUBSTRINGU.md		str:	
+SUBSTRINGU	func	call	CVTMP_S '= SUBSTRINGU("ABCDEF", 2, 2)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4333；期望来源：文档示例 functions/SUBSTRINGU.md		str:CD	
 SUMARRAY	func	call	FLAG:0 = 3\nFLAG:1 = 5\nFLAG:2 = 7\nCVTMP = SUMARRAY(FLAG, 0, 3)	functions/SUMARRAY.md#语义		int:15
 SUMCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 3\nCVTMP = SUMCARRAY(CFLAG:0, 0, 1)	functions/SUMCARRAY.md#语义		int:3
 TOFULL	func	skip		依赖 Config.Language 区域设置；跨区域环境的宽字符映射不可固定断言		
 TOHALF	func	skip		依赖 Config.Language 区域设置；跨区域环境的窄字符映射不可固定断言		
 TOINT	func	call	CVTMP = TOINT("42")	functions/TOINT.md#用法		int:42
-TOLOWER	func	call	CVTMP_S '= TOLOWER("AbC")	functions/TOLOWER.md#用法		str:abc
+TOLOWER_B1_1	func	call	CVTMP_S '= TOLOWER("ABC")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4564；期望来源：文档示例 functions/TOLOWER.md		str:abc	
+TOLOWER	func	call	CVTMP_S '= TOLOWER("AbC")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4564；期望来源：文档示例 functions/TOLOWER.md		str:abc	
 TOSTR	func	call	CVTMP_S '= TOSTR(123, "D5")	functions/TOSTR.md#用法		str:00123
-TOUPPER	func	call	CVTMP_S '= TOUPPER("aBc")	functions/TOUPPER.md#用法		str:ABC
-UNICODE	func	call	CVTMP_S '= UNICODE(0x2661)	functions/UNICODE.md#语义		str:♡
+TOUPPER_B1_1	func	call	CVTMP_S '= TOUPPER("abc")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4564；期望来源：文档示例 functions/TOUPPER.md		str:ABC	
+TOUPPER	func	call	CVTMP_S '= TOUPPER("aBc")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4564；期望来源：文档示例 functions/TOUPPER.md		str:ABC	
+UNICODE_B1_1	func	call	CVTMP_S '= UNICODE(65)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4688；期望来源：文档示例 functions/UNICODE.md		str:A	
+UNICODE	func	call	CVTMP_S '= UNICODE(0x2661)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4688；期望来源：文档示例 functions/UNICODE.md		str:♡	
 UNICODEBYTE	func	call	CVTMP = UNICODEBYTE("A")			
 VARSETEX	func	skip		C++ 当前未实现或签名校验不完整；留给对应的实现回归测试		
 VARSIZE	cmd	call	VARSIZE FLAG			
@@ -405,7 +437,7 @@ OUTPUTLOG	cmd	skip		会写盘：把控制台日志输出到 emuera.log（文档�
 PICKUPCHARA	cmd	call	ADDCHARA 0\nADDCHARA 0\nPICKUPCHARA 0, 1			
 PLAYBGM	cmd	skip		依赖音频后端：循环播放 sound/ 下音频（example/sound/bgm01.wav 存在，会真实出声）—— 由组 30 覆盖		
 PLAYSOUND	cmd	skip		依赖音频后端：播放 sound/ 下音频（example/sound/se01.wav 存在，会真实出声）—— 由组 30 覆盖		
-POWER	cmd	call	POWER CVTMP, 2, 10			
+POWER	cmd	call	POWER CVTMP, 2, 10\nRESULT = CVTMP	期望来源：文档示例 commands/POWER.md		int:1024	
 PRINT	cmd	call	PRINT 冒烟\nPRINTL			
 PRINTBUTTON	cmd	call	PRINTBUTTON "[0] 冒烟按钮", 0\nPRINTL			
 PRINTBUTTONC	cmd	call	PRINTBUTTONC "[0] 冒烟右对齐按钮", 0\nPRINTL			
@@ -490,7 +522,8 @@ STOPCALLTRAIN	cmd	skip		流程控制族（GUIDE 明列，与 CALLTRAIN 成对）
 STOPSOUND	cmd	skip		依赖音频后端：停止 10 个音效声道 —— example 组17 已覆盖		
 STRDATA	cmd	call	STRDATA LOCALS\nDATA 冒烟候选甲\nDATA 冒烟候选乙\nENDDATA			
 STRJOIN1	cmd	skip		伪名：清单提取时「STRJOINの第1引数」被误粘连（EM 系 readme 文本），文档与发行版 exe 中均无此命令；真实功能为式中函数 STRJOIN		
-STRLEN	cmd	call	STRLEN "abc"			
+STRLEN_B1_1	cmd	call	STRLEN "あいう"	期望来源：文档示例 commands/STRLEN.md		int:6	
+STRLEN	cmd	call	STRLEN "abc"	期望来源：文档示例 commands/STRLEN.md		int:3	
 STRLENFORM	cmd	call	STRLENFORM 名字是%CALLNAME:MASTER%\nSTRLENFORMU 名字是%CALLNAME:MASTER%			
 STRLENFORMU	cmd	call	STRLENFORMU 名字是{1 + 2}字			
 STRLENU	cmd	call	STRLENU "あいう"			

@@ -127,7 +127,7 @@ FINDELEMENT	func	call	FLAG:0 = 5\nFLAG:1 = 7\nCVTMP = FINDELEMENT(FLAG, 7, 0, 2)
 FINDLASTCHARA	func	call	SMOKE_I = DOC_STATE_I:0\nDOC_STATE_I:0 = CHARANUM\nADDVOIDCHARA\nNO:(DOC_STATE_I:0) = 9731001\nCVTMP = FINDLASTCHARA(NO, 9731001) == DOC_STATE_I:0\nDELCHARA DOC_STATE_I:0\nCVTMP = CVTMP && CHARANUM == DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2286；新增专用编号角色，查询后删除并核对总数		int:1	
 FINDLASTELEMENT	func	call	FLAG:0 = 5\nFLAG:1 = 7\nCVTMP = FINDLASTELEMENT(FLAG, 5, 0, 2)	functions/FINDLASTELEMENT.md#语义		int:0	
 FIND_CHARADATA	func	call	CVTMP = FIND_CHARADATA("doc_contract*") == 0\nADDCHARA 0\nSAVECHARA "doc_contract", "角色契约", 0\nCVTMP = CVTMP && FIND_CHARADATA("doc_contract*") == 1 && RESULTS:0 == "doc_contract"\nCVTMP = CVTMP && FIND_CHARADATA("not_present*") == 0\nDELALLCHARA\nCVTMP = CVTMP && CHARANUM == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2514；已知空目录创建单个匹配文件，断言数量及去前后缀名称，另查不匹配模式；删除角色后核对初始空列表；独立临时游戏退出删除文件恢复不存在状态；隔离契约：仅值断言		int:1	
-FIND_VARDATA	func	call	CVTMP = FIND_VARDATA("doc_smoke_absent*")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2514；独立空目录夹具，不存在存档返回FILENOTFOUND=1（EraDataStream.cs:12），空枚举返回0；参考树注册被注释，按保留实现的契约断言；隔离契约：未定义的函数 FIND_VARDATA		int:0	xfail: C++仅注册FIND_VARDATA语句形式，缺少C#保留实现的式中函数接口
+FIND_VARDATA	func	call	CVTMP = FIND_VARDATA("doc_smoke_absent*")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2514；独立空目录夹具，不存在存档返回FILENOTFOUND=1（EraDataStream.cs:12），空枚举返回0；参考树注册被注释，按保留实现的契约断言；隔离契约：未定义的函数 FIND_VARDATA		int:0	
 FLOWINPUTS	func	skip		跳过：需要玩家交互；无法在无交互环境判定			
 GCLEAR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GCREATE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			

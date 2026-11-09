@@ -2,4 +2,3 @@
 doc	ARRAYMSORT	整数基准数组与字符串数组未按C#相同置换联动排序	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4103	./test/run_example.sh 35
 doc	VARSETEX	C++未注册VARSETEX，无法按C#字符串变量名批量赋值	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:552	./test/run_example.sh 35
 doc	ARRAYMSORTEX	C++未注册ARRAYMSORTEX，无法按C#按名字联动排序	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:380	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
-doc	FIND_VARDATA	C++仅注册FIND_VARDATA语句形式，缺少C#保留实现的式中函数接口	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2514	./test/run_example.sh 35

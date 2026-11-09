@@ -1585,16 +1585,41 @@ QVariant ExpressionEvaluator::evaluateUnaryOp(const UnaryOpNode &node, VariableS
 // ===========================================================================
 namespace {
 
-// 半角 <-> 全角（对齐 C# Strings.StrConv(VbStrConv.Narrow/Wide) 的 ASCII 部分；
-// 假名半角/全角映射需要大表，此处保持原样）
+// C# StrChangeStyleMethod.GetStrValue (Creator.Method.cs:4576–4578).
+// U+FF61..U+FF9F in order, including punctuation and spacing voice marks.
+const QString& wideKana() {
+    static const QString table = QStringLiteral(
+        "。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソ"
+        "タチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン゛゜");
+    return table;
+}
+
 QString toHalfWidth(const QString& s) {
     QString out;
     out.reserve(s.size());
+    const auto& kana = wideKana();
     for (QChar c : s) {
         const ushort u = c.unicode();
         if (u >= 0xFF01 && u <= 0xFF5E) out.append(QChar(u - 0xFEE0));
-        else if (u == 0x3000) out.append(QStringLiteral(" "));
-        else out.append(c);
+        else if (u == 0x3000) out.append(QLatin1Char(' '));
+        else if (u == 0x3099 || u == 0x309A) out.append(QChar(u == 0x3099 ? 0xFF9E : 0xFF9F));
+        else {
+            const auto index = kana.indexOf(c);
+            if (index >= 0) {
+                out.append(QChar(static_cast<ushort>(0xFF61 + index)));
+                continue;
+            }
+            // Decompose voiced katakana only: normalizing the whole input would
+            // also change unrelated compatibility characters and hiragana.
+            const QString parts = (u >= 0x30A0 && u <= 0x30FF)
+                ? QString(c).normalized(QString::NormalizationForm_D) : QString(c);
+            const auto base = kana.indexOf(parts.at(0));
+            if (parts.size() == 2 && base >= 0
+                && (parts.at(1).unicode() == 0x3099 || parts.at(1).unicode() == 0x309A)) {
+                out.append(QChar(static_cast<ushort>(0xFF61 + base)));
+                out.append(QChar(parts.at(1).unicode() == 0x3099 ? 0xFF9E : 0xFF9F));
+            } else out.append(c);
+        }
     }
     return out;
 }
@@ -1602,11 +1627,24 @@ QString toHalfWidth(const QString& s) {
 QString toFullWidth(const QString& s) {
     QString out;
     out.reserve(s.size());
+    const auto& kana = wideKana();
     for (QChar c : s) {
         const ushort u = c.unicode();
         if (u >= 0x21 && u <= 0x7E) out.append(QChar(u + 0xFEE0));
         else if (u == 0x20) out.append(QChar(0x3000));
-        else out.append(c);
+        else if (u >= 0xFF61 && u <= 0xFF9F) {
+            if ((u == 0xFF9E || u == 0xFF9F) && !out.isEmpty()
+                && out.back().unicode() >= 0x30A0 && out.back().unicode() <= 0x30FF) {
+                const QString pair = QString(out.back()) + QChar(u == 0xFF9E ? 0x3099 : 0x309A);
+                const QString composed = pair.normalized(QString::NormalizationForm_C);
+                if (composed.size() == 1) {
+                    out.chop(1);
+                    out.append(composed);
+                    continue;
+                }
+            }
+            out.append(kana.at(u - 0xFF61));
+        } else out.append(c);
     }
     return out;
 }

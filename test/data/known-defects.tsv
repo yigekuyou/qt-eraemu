@@ -22,8 +22,6 @@ doc	RESET_STAIN	C++将STAIN全部清零，未恢复C#默认污渍值0、0、2、
 doc	DUMPRAND	C++的DUMPRAND语句只打印日志且RANDDATA读取实时状态，无法按C#保存快照并重放	emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:51	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
 doc	INITRAND	C++的INITRAND语句重新随机播种，未按C#从RANDDATA恢复发生器状态	emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:46	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
 doc	PICKUPCHARA	C++的PICKUPCHARA未去重且未重映射TARGET/ASSI/MASTER，无法按C#保留唯一角色并追随引用	emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1113	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
-doc	DOC_EXAMPLE_TOFULL_2	C++宽窄转换仅处理ASCII，未按C# StrConv转换片假名	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4578	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
-doc	DOC_EXAMPLE_TOHALF_2	C++宽窄转换仅处理ASCII，未按C# StrConv转换片假名	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4576	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
 doc	CHKGLOBALDATA	C++仅注册CHKGLOBALDATA语句形式，缺少C#保留实现的式中函数接口	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2447	./test/run_example.sh 35
 doc	CHKVARDATA	C++仅注册CHKVARDATA语句形式，缺少C#保留实现的式中函数接口	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2478	./test/run_example.sh 35
 doc	FIND_VARDATA	C++仅注册FIND_VARDATA语句形式，缺少C#保留实现的式中函数接口	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2514	./test/run_example.sh 35

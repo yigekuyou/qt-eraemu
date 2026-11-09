@@ -341,6 +341,24 @@ int main(int argc, char* argv[]) {
     check(str("TOLOWER(\"aB\")") == QStringLiteral("ab"), "TOLOWER");
     check(str("TOFULL(\"A1\")") == QString::fromUtf8("Ａ１"), "TOFULL（ASCII -> 全角）");
     check(str("TOHALF(\"Ａ１\")") == QStringLiteral("A1"), "TOHALF（全角 -> ASCII）");
+    check(str("TOFULL(\"｡｢｣､･ｦｧｨｩｪｫｬｭｮｯｰｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ\")")
+              == QStringLiteral("。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン"),
+          "TOFULL: complete halfwidth punctuation and kana repertoire");
+    check(str("TOHALF(\"。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン\")")
+              == QStringLiteral("｡｢｣､･ｦｧｨｩｪｫｬｭｮｯｰｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ"),
+          "TOHALF: complete fullwidth punctuation and kana repertoire");
+    check(str("TOFULL(\"ｶﾞｷﾞｸﾞｹﾞｺﾞｻﾞｼﾞｽﾞｾﾞｿﾞﾀﾞﾁﾞﾂﾞﾃﾞﾄﾞﾊﾞﾋﾞﾌﾞﾍﾞﾎﾞﾊﾟﾋﾟﾌﾟﾍﾟﾎﾟｳﾞ\")")
+              == QStringLiteral("ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポヴ"),
+          "TOFULL composes voiced and semi-voiced kana");
+    check(str("TOHALF(\"ガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポヴ\")")
+              == QStringLiteral("ｶﾞｷﾞｸﾞｹﾞｺﾞｻﾞｼﾞｽﾞｾﾞｿﾞﾀﾞﾁﾞﾂﾞﾃﾞﾄﾞﾊﾞﾋﾞﾌﾞﾍﾞﾎﾞﾊﾟﾋﾟﾌﾟﾍﾟﾎﾟｳﾞ"),
+          "TOHALF expands voiced and semi-voiced kana");
+    check(str("TOFULL(\"ﾞﾟｱﾞ 漢字が①😀\")") == QStringLiteral("゛゜ア゛　漢字が①😀"),
+          "TOFULL preserves uncomposable voice marks and unrelated Unicode");
+    check(str("TOHALF(\"゛゜ガパ　漢字が①😀\")") == QStringLiteral("ﾞﾟｶﾞﾊﾟ 漢字が①😀"),
+          "TOHALF handles combining marks without normalizing unrelated Unicode");
+    check(str("TOFULL(\"\")").isEmpty() && str("TOHALF(\"\")").isEmpty(),
+          "width conversion preserves empty strings");
     check(str("REPLACE(\"abcab\", \"ab\", \"X\")") == QStringLiteral("XcX"), "REPLACE");
     check(str("UNICODE(65)") == QStringLiteral("A"), "UNICODE(65) == A");
     check(num("ENCODETOUNI(\"A\")") == 65, "ENCODETOUNI(\"A\") == 65");

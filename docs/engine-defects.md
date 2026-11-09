@@ -247,3 +247,21 @@ CTest 76/76通过（包含三个回归哨兵）。日志位于 `.goose/ralph/log
 组35分类后无 FAIL/XPASS、31条 XFAIL，登记31/31，CTest 76/76通过，
 包括三个回归哨兵，`git diff --check` 发现两行末尾制表符，已清理（未重跑）。日志：`.goose/ralph/logs/*-b.log`。
 整体任务仍有 C–G 待完成，尚未执行最终组0及七道静态门。
+
+## 批次 C：片假名宽窄转换修复
+
+`DOC_EXAMPLE_TOFULL_2`、`DOC_EXAMPLE_TOHALF_2` 保留原有期望，移除 xfail 与登记。
+C# 证据：`Creator.Method.cs:4547–4581` 的 `StrChangeStyleMethod.GetStrValue`，
+其中 4576、4578 行调用 `StrConv(Narrow/Wide, Config.Language)`。
+C++ 补齐 U+FF61–FF9F 日文标点和片假名映射，并处理浊音、半浊音的组合与拆分；
+仅对对应片假名做规范化，避免改变汉字、平假名、兼容字符和补充平面字符。
+新增完整基础字符表、浊音/半浊音、独立音标、组合音标、空串及无关 Unicode 回归。
+
+`DOC_EXAMPLE_TOFULL_2`：状态：已修复（本批提交待回填）。
+
+`DOC_EXAMPLE_TOHALF_2`：状态：已修复（本批提交待回填）。
+
+本批验证：`-Werror` 构建零警告，显式 `ERA_BUILD_DIR=build-debug` 的组35退出0，
+29条 XFAIL、0条 XPASS，分类后无未登记失败（原始日志仍含已登记缺陷的 FAIL）；
+登记校验29/29，CTest 76/76通过（含三个回归哨兵），`git diff --check`通过。
+日志位于 `.goose/ralph/logs/*-c.log`。整体仍待 D–G 及最终验收。

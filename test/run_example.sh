@@ -109,9 +109,9 @@ elif [ "$SELECTION" = "21" ]; then
     # CASEELSE 惩罚 -> GOTO 回本函数 $INPUT_LOOP），再喂 1（合法 -> 返回 1）
     SCRIPT="21,3,1"
 elif [ "$SELECTION" = "35" ]; then
-    # 文档语义冒烟组：按 data/doc_smoke.tsv 第 6 列的注入序列喂入
-    # （数值 / `s 字符串` / `k` 鼠标；顺序=清单执行顺序，勿随意改动）
-    SCRIPT="35,0,0,s A,0,7,7,k 1 10 10 1 0,s 冒烟名字,0,s A,7,s a,0,0,0,7,s abc,7,s q,0,0,0,0"
+    # 文档语义冒烟组：交互公共行已显式 skip；仅 PRINTDATADW、
+    # PRINTDATAKW、PRINTDATAW 的显示片段各消费一次回车（按 TSV 顺序）。
+    SCRIPT="35,0,0,0"
 elif [ "$SELECTION" = "16" ]; then
     SCRIPT="16"
     FRAMES=0

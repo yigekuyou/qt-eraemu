@@ -82,5 +82,7 @@ QT_QPA_PLATFORM=offscreen ./build-debug/src/eraengine/test_cli "$d" --script "" 
 | 文档 | `XML_DOCUMENT("PX", xml)` 按名字 | `XML_DOCUMENT(0, xml)` 按**文档下标** | 返回 1 |
 | 读节点 | `XML_GET(0,"/root/a")` 无出参 → -1 | `XML_GET(0,"/root/a",S:0,1)`，文本走 **REF 出参** | 返回 1，`S:0` = `v0` |
 
+属性增删用例也属于测试用法错误：`XML_ADDATTRIBUTE(0, "//a", "key", "value")` 返回 1；读取属性值应使用 `XML_GET(0, "/root/a/@key", S, 0)`。`XML_REMOVEATTRIBUTE(0, "//a/@key")` 的 XPath 直接选中属性，不接受额外的属性名参数。删除操作返回 1，随后 `XML_GET(0, xpath)` 返回 0；零匹配不会清空原出参。独立 `test_cli` 探针验证了序列化、返回值和这两种读取方式。C# 依据：`Creator.Method.cs:54`、`:75`、`:121`、`:134`、`:893`、`:1048`、`:1070`。
+
 代价教训：**「引擎返回负数」不等于「引擎没实现」**，先对照 C# 的 `argumentTypeArrayEx`（参数个数、类型、是否 REF）
 再判定。E6/E7/E8 的 xfail 已删除；只有 E9（`DT_COLUMN_EXIST` 返回列序号而非布尔）是真缺陷，已修复。

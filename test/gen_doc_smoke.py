@@ -380,6 +380,85 @@ STORE_CASES = [
     ], "int:1", "数据表：加一行后行数为 1",
      ['CVTMP = DT_RELEASE("VMTX_DT")', 'CVTMP = DT_EXIST("VMTX_DT")'], "int:0"),
 
+    ("VST_CLEAR", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
+        'CVTMP = DT_ROW_ADD("VMTX_DT", "c0", 17)',
+        'CVTMP = DT_CLEAR("VMTX_DT")',
+        'CVTMP = DT_ROW_LENGTH("VMTX_DT")',
+    ], "int:0", "数据表：清空后行数为 0",
+     ['CVTMP = DT_RELEASE("VMTX_DT")', 'CVTMP = DT_EXIST("VMTX_DT")'], "int:0"),
+
+    ("VST_DT_COLUMN_LENGTH", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
+        'CVTMP = DT_COLUMN_LENGTH("VMTX_DT")',
+    ], "int:2", "数据表：内置 id 列加自定义列共 2 列",
+     ['CVTMP = DT_RELEASE("VMTX_DT")', 'CVTMP = DT_EXIST("VMTX_DT")'], "int:0"),
+
+    ("VST_DT_COLUMN_NAMES", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
+        'CVTMP = DT_COLUMN_NAMES("VMTX_DT", STR)',
+        "CVTMP_S '= STR:0",
+    ], "str:id", "数据表：列名 REF 数组首项为 id",
+     ['CVTMP = DT_COLUMN_NAMES("VMTX_DT", STR)',
+      "CVTMP_S '= STR:0",
+      'CVTMP = DT_RELEASE("VMTX_DT")'], "str:id"),
+
+    ("VST_DT_NOCASE", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "Name", "string")',
+        'CVTMP = DT_NOCASE("VMTX_DT", 1)',
+        'CVTMP = DT_COLUMN_EXIST("VMTX_DT", "NAME")',
+    ], "int:1", "数据表：NOCASE 后列名查找忽略大小写",
+     ['CVTMP = DT_NOCASE("VMTX_DT", 0)',
+      'CVTMP = DT_COLUMN_EXIST("VMTX_DT", "Name")',
+      'CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
+
+    ("VST_ROW_SET", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
+        'FLAG:0 = DT_ROW_ADD("VMTX_DT", "c0", 17)',
+        'CVTMP = DT_ROW_SET("VMTX_DT", FLAG:0, "c0", 29)',
+        'CVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")',
+    ], "int:29", "数据表：按行 id 更新单元格后读回新值",
+     ['CVTMP = DT_RELEASE("VMTX_DT")', 'CVTMP = DT_EXIST("VMTX_DT")'], "int:0"),
+
+    ("VST_ROW_REMOVE", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
+        'CVTMP = DT_ROW_ADD("VMTX_DT", "c0", 17)',
+        'CVTMP = DT_ROW_REMOVE("VMTX_DT", CVTMP)',
+        'CVTMP = DT_ROW_LENGTH("VMTX_DT")',
+    ], "int:0", "数据表：按行 id 删除后行数为 0",
+     ['CVTMP = DT_RELEASE("VMTX_DT")', 'CVTMP = DT_EXIST("VMTX_DT")'], "int:0"),
+
+    ("VST_DT_CELL_GETS", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "string")',
+        'FLAG:0 = DT_ROW_ADD("VMTX_DT", "c0", "hello")',
+        'CVTMP_S \'= DT_CELL_GETS("VMTX_DT", FLAG:0, "c0", 1)',
+    ], "str:hello", "数据表：按行 id 读取字符串单元格",
+     ['CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
+
+    ("VST_DT_CELL_ISNULL", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "string")',
+        'CVTMP = DT_ROW_ADD("VMTX_DT")',
+        'CVTMP = DT_CELL_ISNULL("VMTX_DT", 0, "c0")',
+    ], "int:1", "数据表：未写入单元格为 null",
+     ['CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
+
+    ("VST_DT_SELECT", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
+        'CVTMP = DT_ROW_ADD("VMTX_DT", "c0", 17)',
+        'CVTMP = DT_ROW_ADD("VMTX_DT", "c0", 29)',
+        'CVTMP = DT_SELECT("VMTX_DT", "c0 = 29", , LOCAL)',
+    ], "int:1", "数据表：筛选返回匹配行数",
+     ['CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
+
     ("VST_DT_COLUMN", [
         'CVTMP = DT_CREATE("VMTX_DT")',
         'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")',
@@ -425,9 +504,9 @@ STORE_CASES = [
     ("VST_DT_CELL_GET_ID", [
         'CVTMP = DT_CREATE("VMTX_DT")',
         'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
-        'CVTMP = DT_ROW_ADD("VMTX_DT")',
-        'CVTMP = DT_CELL_SET("VMTX_DT", CVTMP, "c0", 4242, 1)',
-        'CVTMP = DT_CELL_GET("VMTX_DT", CVTMP, "c0", 1)',
+        'FLAG:0 = DT_ROW_ADD("VMTX_DT")',
+        'CVTMP = DT_CELL_SET("VMTX_DT", FLAG:0, "c0", 4242, 1)',
+        'CVTMP = DT_CELL_GET("VMTX_DT", FLAG:0, "c0", 1)',
     ], "int:4242", "数据表：按行 id 读单元格",
      ['CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
 
@@ -506,6 +585,114 @@ STORE_CASES = [
         "CVTMP_S '= RESULTS:0",
     ], "str:v0", "XML：写回原文本后读回原值（可还原）",
      ['CVTMP = XML_RELEASE(0)'], "int:1"),
+
+    ("VST_DT_XML_ROUNDTRIP", [
+        'CVTMP = DT_CREATE("VMTX_DT")',
+        'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
+        'CVTMP = DT_ROW_ADD("VMTX_DT", "c0", 37)',
+        'CVTMP_S \'= DT_TOXML("VMTX_DT", STR:0)',
+        'CVTMP = DT_CLEAR("VMTX_DT")',
+        'CVTMP = DT_FROMXML("VMTX_DT", STR:0, CVTMP_S)',
+        'CVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")',
+    ], "int:37", "数据表：导出 XML、清空并导入后读回单元格",
+     ['CVTMP = DT_CLEAR("VMTX_DT")', 'CVTMP = DT_ROW_LENGTH("VMTX_DT")',
+      'CVTMP = DT_RELEASE("VMTX_DT")', 'CVTMP = DT_EXIST("VMTX_DT")'], "int:0"),
+
+    ("VST_XML_ADDNODE", [
+        'CVTMP = XML_DOCUMENT(0, "<root><a>old</a></root>")',
+        'CVTMP = XML_ADDNODE(0, "/root/a", "<b>new</b>")',
+        'CVTMP = XML_GET(0, "/root/a/b", CVTMP_S, 1)',
+    ], "str:new", "XML：在目标节点后添加节点",
+     ['CVTMP = XML_RELEASE(0)', 'CVTMP = XML_EXIST(0)'], "int:0"),
+
+    ("VST_XML_ADDNODE_BYNAME", [
+        'CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</a></root>")',
+        'CVTMP = XML_ADDNODE_BYNAME("VMTX_XML", "/root/a", "<b>new</b>")',
+        'CVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a/b", CVTMP_S, 1)',
+    ], "str:new", "XML：按文档名添加节点",
+     ['CVTMP = XML_RELEASE("VMTX_XML")', 'CVTMP = XML_EXIST("VMTX_XML")'], "int:0"),
+
+    ("VST_XML_ADDATTRIBUTE", [
+        'CVTMP = XML_DOCUMENT(0, "<root><a>old</a></root>")',
+        'CVTMP = XML_ADDATTRIBUTE(0, "//a", "key", "value")',
+        'CALL ASSERT_EQ(CVTMP, 1, "XML_ADDATTRIBUTE_RETURN")',
+        'CVTMP = XML_GET(0, "/root/a/@key", CVTMP_S, 0)',
+    ], "str:value", "XML：添加属性",
+     ['CVTMP = XML_RELEASE(0)', 'CVTMP = XML_EXIST(0)'], "int:0"),
+
+    ("VST_XML_ADDATTRIBUTE_BYNAME", [
+        'CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</a></root>")',
+        'CVTMP = XML_ADDATTRIBUTE_BYNAME("VMTX_XML", "//a", "key", "value")',
+        'CALL ASSERT_EQ(CVTMP, 1, "XML_ADDATTRIBUTE_BYNAME_RETURN")',
+        'CVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a/@key", CVTMP_S, 0)',
+    ], "str:value", "XML：按文档名添加属性",
+     ['CVTMP = XML_RELEASE("VMTX_XML")', 'CVTMP = XML_EXIST("VMTX_XML")'], "int:0"),
+
+    ("VST_XML_GET_BYNAME", [
+        'CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>named</a></root>")',
+        'CVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a", CVTMP_S, 1)',
+    ], "str:named", "XML：按文档名读取节点文本",
+     ['CVTMP = XML_RELEASE("VMTX_XML")'], "int:1"),
+
+    ("VST_XML_SET_BYNAME", [
+        'CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</a></root>")',
+        'CVTMP = XML_SET_BYNAME("VMTX_XML", "/root/a", "new")',
+        'CVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a", CVTMP_S, 1)',
+    ], "str:new", "XML：按文档名写节点文本",
+     ['CVTMP = XML_SET_BYNAME("VMTX_XML", "/root/a", "old")',
+      'CVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a", CVTMP_S, 1)', 'CVTMP = XML_RELEASE("VMTX_XML")'], "str:old"),
+
+    ("VST_XML_REMOVENODE", [
+        'CVTMP = XML_DOCUMENT(0, "<root><a>old</a></root>")',
+        'CVTMP = XML_REMOVENODE(0, "//a")',
+        'CALL ASSERT_EQ(CVTMP, 1, "XML_REMOVENODE_RETURN")',
+        'CVTMP = XML_GET(0, "/root/a")',
+    ], "int:0", "XML：移除节点",
+     ['CVTMP = XML_RELEASE(0)', 'CVTMP = XML_EXIST(0)'], "int:0"),
+
+    ("VST_XML_REMOVENODE_BYNAME", [
+        'CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</a></root>")',
+        'CVTMP = XML_REMOVENODE_BYNAME("VMTX_XML", "//a")',
+        'CALL ASSERT_EQ(CVTMP, 1, "XML_REMOVENODE_BYNAME_RETURN")',
+        'CVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a")',
+    ], "int:0", "XML：按文档名移除节点",
+     ['CVTMP = XML_RELEASE("VMTX_XML")', 'CVTMP = XML_EXIST("VMTX_XML")'], "int:0"),
+
+    ("VST_XML_REMOVEATTRIBUTE", [
+        'CVTMP = XML_DOCUMENT(0, "<root><a key=\'value\'>old</a></root>")',
+        'CVTMP = XML_REMOVEATTRIBUTE(0, "//a/@key")',
+        'CALL ASSERT_EQ(CVTMP, 1, "XML_REMOVEATTRIBUTE_RETURN")',
+        'CVTMP = XML_GET(0, "/root/a/@key")',
+    ], "int:0", "XML：移除属性",
+     ['CVTMP = XML_RELEASE(0)', 'CVTMP = XML_EXIST(0)'], "int:0"),
+
+    ("VST_XML_REMOVEATTRIBUTE_BYNAME", [
+        'CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a key=\'value\'>old</a></root>")',
+        'CVTMP = XML_REMOVEATTRIBUTE_BYNAME("VMTX_XML", "//a/@key")',
+        'CALL ASSERT_EQ(CVTMP, 1, "XML_REMOVEATTRIBUTE_BYNAME_RETURN")',
+        'CVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a/@key")',
+    ], "int:0", "XML：按文档名移除属性",
+     ['CVTMP = XML_RELEASE("VMTX_XML")', 'CVTMP = XML_EXIST("VMTX_XML")'], "int:0"),
+
+    ("VST_XML_REPLACE", [
+        'CVTMP = XML_DOCUMENT(0, "<root><a>old</a></root>")',
+        'CVTMP = XML_REPLACE(0, "/root/a", "<b>new</b>")',
+        'CVTMP = XML_GET(0, "/root/b", CVTMP_S, 1)',
+    ], "str:new", "XML：替换目标节点",
+     ['CVTMP = XML_RELEASE(0)', 'CVTMP = XML_EXIST(0)'], "int:0"),
+
+    ("VST_XML_REPLACE_BYNAME", [
+        'CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</a></root>")',
+        'CVTMP = XML_REPLACE_BYNAME("VMTX_XML", "/root/a", "<b>new</b>")',
+        'CVTMP = XML_GET_BYNAME("VMTX_XML", "/root/b", CVTMP_S, 1)',
+    ], "str:new", "XML：按文档名替换目标节点",
+     ['CVTMP = XML_RELEASE("VMTX_XML")', 'CVTMP = XML_EXIST("VMTX_XML")'], "int:0"),
+
+    ("VST_XML_TOSTR", [
+        'CVTMP = XML_DOCUMENT(0, "<root><a>marker</a></root>")',
+        'CVTMP_S \'= XML_TOSTR(0)',
+    ], "str:<root><a>marker</a></root>", "XML：整棵树序列化精确值",
+     ['CVTMP = XML_RELEASE(0)'], "int:1"),
 ]
 
 
@@ -517,6 +704,12 @@ def store_rows():
     """容器（DT / XML）矩阵：建 → 写 → 读 → 还原 → 再读，还原段单独成行。"""
     rows = []
     for name, lines_, expected, note, restore, restore_expected in STORE_CASES:
+        for index, line in enumerate(lines_):
+            if line.startswith('CALL ASSERT_EQ(CVTMP, 1, '):
+                rows.append((f"{name}_RETURN", "var", "call", "\\n".join(lines_[:index]),
+                             f"自动生成：{note}（返回值）", "", "int:1"))
+                lines_ = lines_[index + 1:]
+                break
         rows.append((name, "var", "call", "\\n".join(lines_),
                      f"自动生成：{note}", "", expected,
                      f"xfail: {STORE_XFAIL[name]}" if name in STORE_XFAIL else ""))

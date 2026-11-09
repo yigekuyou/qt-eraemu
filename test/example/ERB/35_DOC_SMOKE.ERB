@@ -2720,7 +2720,7 @@ NONG += RESULT
 ; SKIP HTML_TAGSPLIT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
 ; DOC_SMOKE IF cmd skip
 ; SKIP IF —— 跳过：控制流语句本身；由组3覆盖
-; DOC_SMOKE INITRAND cmd call xfail=C++的INITRAND语句重新随机播种，未按C#从RANDDATA恢复发生器状态
+; DOC_SMOKE INITRAND cmd call
 CALL DOC_RANDOM_CONTRACT, 0
 CALL ASSERT_EQ(RESULT, 1, "INITRAND")
 NONG += RESULT

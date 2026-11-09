@@ -13,7 +13,6 @@ doc	VARSETEX	C++未注册VARSETEX，无法按C#字符串变量名批量赋值	em
 doc	ERDNAME	C++未注册ERDNAME，无法按C#从变量名表反查下标名称	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7359	./test/run_example.sh 35
 doc	GETNUMB	C++将GETNUMB按GETNUM变量引用参数处理，不支持C#字符串变量名参数	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3803	./test/run_example.sh 35
 doc	ARRAYMSORTEX	C++未注册ARRAYMSORTEX，无法按C#按名字联动排序	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:380	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
-doc	INITRAND	C++的INITRAND语句重新随机播种，未按C#从RANDDATA恢复发生器状态	emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:46	QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35
 doc	CHKGLOBALDATA	C++仅注册CHKGLOBALDATA语句形式，缺少C#保留实现的式中函数接口	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2447	./test/run_example.sh 35
 doc	CHKVARDATA	C++仅注册CHKVARDATA语句形式，缺少C#保留实现的式中函数接口	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2478	./test/run_example.sh 35
 doc	FIND_VARDATA	C++仅注册FIND_VARDATA语句形式，缺少C#保留实现的式中函数接口	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2514	./test/run_example.sh 35

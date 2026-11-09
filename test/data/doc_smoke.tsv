@@ -451,7 +451,7 @@ HTML_PRINT_ISLAND	cmd	skip		跳过：需要图形/音频/宿主；无法在无�
 HTML_PRINT_ISLAND_CLEAR	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 HTML_TAGSPLIT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 IF	cmd	skip		跳过：控制流语句本身；由组3覆盖			
-INITRAND	cmd	call	CALL DOC_RANDOM_CONTRACT, 0	期望来源：读写自证；C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:46；旧随机模式，保存/恢复状态后重放8个随机数；恢复进入前发生器状态并核对625项，另恢复原RANDDATA数组；独立进程执行，恢复缺陷不污染主组；隔离契约：仅值断言		int:1	xfail: C++的INITRAND语句重新随机播种，未按C#从RANDDATA恢复发生器状态
+INITRAND	cmd	call	CALL DOC_RANDOM_CONTRACT, 0	期望来源：读写自证；C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:46；旧随机模式，保存/恢复状态后重放8个随机数；恢复进入前发生器状态并核对625项，另恢复原RANDDATA数组；独立进程执行，恢复缺陷不污染主组；隔离契约：仅值断言		int:1	
 INPUT	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 INPUTANY	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			
 INPUTMOUSEKEY	cmd	skip		跳过：需要玩家交互；无法在无交互环境判定			

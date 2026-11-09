@@ -140,8 +140,16 @@ fi
 FRAMES="${FRAMES:-400}"
 
 # --check：渲染自检（未展开的 %..%/{..}、漏按钮等）发现可疑即退出码 2
+ISOLATED_CONTRACT_RESULTS=""
+if [ "$SELECTION" = "35" ]; then
+    ISOLATED_CONTRACT_RESULTS="$(python3 "$ROOT/test/run_doc_isolated.py" "$CLI" "$RUN_GAME")" || exit 1
+fi
 OUT="$("$CLI" "$RUN_GAME" --script "$SCRIPT" --check --frames "$FRAMES" 2>&1)"
 STATUS=$?
+if [ -n "$ISOLATED_CONTRACT_RESULTS" ]; then
+    OUT="${OUT}
+${ISOLATED_CONTRACT_RESULTS}"
+fi
 OUT="$(printf '%s\n' "$OUT" | sed 's/^[[:space:]]*//')"
 printf '%s\n' "$OUT"
 

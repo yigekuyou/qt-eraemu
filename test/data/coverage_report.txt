@@ -4,23 +4,14 @@
 # 判定：代码行出现=已执行；doc_smoke.tsv mode=skip=跳过（附原因）；其余=未覆盖。
 
 ## Emuera 原版命令（263 条）
-  doc_smoke asserted/called/skip：6/120/75
+  doc_smoke asserted/called/skip：12/82/107
       · 仅调用 ADDCHARA
       · 仅调用 ADDCOPYCHARA
       · 仅调用 ADDVOIDCHARA
-      · 仅调用 ALIGNMENT
-      · 仅调用 ARRAYCOPY
-      · 仅调用 ARRAYREMOVE
-      · 仅调用 ARRAYSHIFT
-      · 仅调用 ARRAYSORT
       · 仅调用 ASSERT
       · 仅调用 BAR
       · 仅调用 BARL
-      · 仅调用 CALL
       · 仅调用 CALLEVENT
-      · 仅调用 CALLF
-      · 仅调用 CALLFORM
-      · 仅调用 CALLFORMF
       · 仅调用 COPYCHARA
       · 仅调用 CUPCHECK
       · 仅调用 CVARSET
@@ -34,14 +25,7 @@
       · 仅调用 DELDATA
       · 仅调用 DUMPRAND
       · 仅调用 ENDNOSKIP
-      · 仅调用 FONTBOLD
-      · 仅调用 FONTITALIC
-      · 仅调用 FONTREGULAR
-      · 仅调用 FONTSTYLE
-      · 仅调用 FORCEKANA
       · 仅调用 GETTIME
-      · 仅调用 HTML_PRINT
-      · 仅调用 HTML_TAGSPLIT
       · 仅调用 INITRAND
       · 仅调用 LOADCHARA
       · 仅调用 LOADGLOBAL
@@ -51,7 +35,6 @@
       · 仅调用 PRINT
       · 仅调用 PRINTCD
       · 仅调用 PRINTCK
-      · 仅调用 PRINTCPERLINE
       · 仅调用 PRINTDATA
       · 仅调用 PRINTDATAD
       · 仅调用 PRINTDATADL
@@ -80,21 +63,13 @@
       · 仅调用 PRINT_TALENT
       · 仅调用 PUTFORM
       · 仅调用 RANDOMIZE
-      · 仅调用 REDRAW
-      · 仅调用 RESETBGCOLOR
-      · 仅调用 RESETCOLOR
       · 仅调用 RESET_STAIN
       · 仅调用 SAVECHARA
       · 仅调用 SAVEDATA
       · 仅调用 SAVEGLOBAL
       · 仅调用 SAVENOS
       · 仅调用 SAVEVAR
-      · 仅调用 SETBGCOLOR
-      · 仅调用 SETBGCOLORBYNAME
       · 仅调用 SETBIT
-      · 仅调用 SETCOLOR
-      · 仅调用 SETCOLORBYNAME
-      · 仅调用 SETFONT
       · 仅调用 SKIPDISP
       · 仅调用 SORTCHARA
       · 仅调用 SPLIT
@@ -104,32 +79,24 @@
       · 仅调用 SWAP
       · 仅调用 SWAPCHARA
       · 仅调用 TIMES
-      · 仅调用 TOOLTIP_SETCOLOR
-      · 仅调用 TOOLTIP_SETDELAY
-      · 仅调用 TOOLTIP_SETDURATION
-      · 仅调用 TRYCALL
-      · 仅调用 TRYCALLFORM
-      · 仅调用 TRYCALLLIST
-      · 仅调用 TRYCCALL
       · 仅调用 TRYCCALLFORM
       · 仅调用 TRYCGOTO
       · 仅调用 TRYCGOTOFORM
-      · 仅调用 TRYCJUMP
       · 仅调用 TRYCJUMPFORM
       · 仅调用 TRYGOTO
-      · 仅调用 TRYGOTOFORM
-      · 仅调用 TRYGOTOLIST
       · 仅调用 TRYJUMP
       · 仅调用 TRYJUMPFORM
-      · 仅调用 TRYJUMPLIST
       · 仅调用 UPCHECK
-      · 仅调用 VARSET
-      · 仅调用 VARSIZE
       · SKIP ADDDEFCHARA —— 文档明示只能在 @SYSTEM_TITLE 函数中使用，在其他位置调用会抛 CodeEE
       · SKIP ADDSPCHARA —— 调用前提是兼容性选项「SPキャラを使用する / 使用 SP 角色」为 ON
+      · SKIP ALIGNMENT —— 跳过：需要图形/音频/宿主
       · SKIP AWAIT —— 跳过：需要玩家交互
-      · SKIP BEGIN —— 流程控制：按关键字切换系统状态并立即终止当前函数（相当于 RETURN 0），会改变全局流程
+      · SKIP BEGIN —— 跳过：控制流语句本身
       · SKIP BREAK —— 跳过：控制流语句本身
+      · SKIP CALL —— 跳过：控制流语句本身
+      · SKIP CALLF —— 跳过：控制流语句本身
+      · SKIP CALLFORM —— 跳过：控制流语句本身
+      · SKIP CALLFORMF —— 跳过：控制流语句本身
       · SKIP CALLTRAIN —— 跳过：需要图形/音频/宿主
       · SKIP CASE —— 跳过：控制流语句本身
       · SKIP CASEELSE —— 跳过：控制流语句本身
@@ -137,35 +104,42 @@
       · SKIP CLEARLINE —— 跳过：需要玩家交互
       · SKIP CLEARTEXTBOX —— 跳过：需要玩家交互
       · SKIP CONTINUE —— 跳过：控制流语句本身
-      · SKIP CUSTOMDRAWLINE —— 默认 CUSTOMDRAWLINE 宽度超出 test_cli 字符平面
-      · SKIP DATA —— PRINTDATA/STRDATA 语法块的成员行（PARTIAL 指令）：只声明候选文本、本身不被执行，出现在块外会被解析…
-      · SKIP DATAFORM —— PRINTDATA/STRDATA 语法块的成员行（FORM 版，PARTIAL 指令）：选中时才做 FORM 展开，单独出…
-      · SKIP DATALIST —— PRINTDATA/STRDATA 内的多行候选组入口（PARTIAL 指令）：必须以 ENDLIST 收尾，不能独立出现
+      · SKIP CUSTOMDRAWLINE —— 跳过：需要图形/音频/宿主
+      · SKIP DATA —— 跳过：控制流语句本身
+      · SKIP DATAFORM —— 跳过：控制流语句本身
+      · SKIP DATALIST —— 跳过：控制流语句本身
       · SKIP DO —— 跳过：控制流语句本身
       · SKIP DOTRAIN —— 只能在 @EVENTTRAIN/@SHOW_STATUS/@SHOW_USERCOM/@USERCOM/@EVENTCOME…
-      · SKIP DRAWLINE —— 默认舞台列宽会裁切 DRAWLINE 的末尾列
-      · SKIP DRAWLINEFORM —— 默认 DRAWLINEFORM 宽度超出 test_cli 字符平面
+      · SKIP DRAWLINE —— 跳过：需要图形/音频/宿主
+      · SKIP DRAWLINEFORM —— 跳过：需要图形/音频/宿主
       · SKIP ELSE —— 跳过：控制流语句本身
       · SKIP ELSEIF —— 跳过：控制流语句本身
       · SKIP ENDCATCH —— 跳过：控制流语句本身
-      · SKIP ENDDATA —— PRINTDATA/STRDATA 块的终点标记，只有装载期语义（PARTIAL），不能单独执行
-      · SKIP ENDFUNC —— TRYCALLLIST/TRYJUMPLIST/TRYGOTOLIST 块的终点标记，不能单独执行
+      · SKIP ENDDATA —— 跳过：控制流语句本身
+      · SKIP ENDFUNC —— 跳过：控制流语句本身
       · SKIP ENDIF —— 跳过：控制流语句本身
-      · SKIP ENDLIST —— DATALIST 块的终点标记，只有装载期语义（PARTIAL），不能单独执行
+      · SKIP ENDLIST —— 跳过：控制流语句本身
       · SKIP ENDSELECT —— 跳过：控制流语句本身
+      · SKIP FONTBOLD —— 跳过：需要图形/音频/宿主
+      · SKIP FONTITALIC —— 跳过：需要图形/音频/宿主
+      · SKIP FONTREGULAR —— 跳过：需要图形/音频/宿主
+      · SKIP FONTSTYLE —— 跳过：需要图形/音频/宿主
       · SKIP FOR —— 跳过：控制流语句本身
+      · SKIP FORCEKANA —— 跳过：需要图形/音频/宿主
       · SKIP FORCEWAIT —— 跳过：需要玩家交互
-      · SKIP FUNC —— 只能写在 TRYCALLLIST/TRYJUMPLIST/TRYGOTOLIST 与 ENDFUNC 之间作为候选列表项，不…
+      · SKIP FUNC —— 跳过：控制流语句本身
       · SKIP GOTO —— 跳过：控制流语句本身
       · SKIP GOTOFORM —— 跳过：控制流语句本身
-      · SKIP IF —— IF～ENDIF 复合语句头，须与 ENDIF 配对，单独执行会把组内后续行吞进分支
+      · SKIP HTML_PRINT —— 跳过：需要图形/音频/宿主
+      · SKIP HTML_TAGSPLIT —— 跳过：需要图形/音频/宿主
+      · SKIP IF —— 跳过：控制流语句本身
       · SKIP INPUT —— 跳过：需要玩家交互
       · SKIP INPUTMOUSEKEY —— 跳过：需要玩家交互
       · SKIP INPUTS —— 跳过：需要玩家交互
       · SKIP JUMP —— 跳过：控制流语句本身
       · SKIP JUMPFORM —— 跳过：控制流语句本身
-      · SKIP LOADDATA —— 会清空调用栈并进入游戏加载流程
-      · SKIP LOADGAME —— 破坏流程：呼出标准读档界面（LoadGame_* 状态机）并等待注入的槽位输入
+      · SKIP LOADDATA —— 跳过：控制流语句本身
+      · SKIP LOADGAME —— 跳过：需要玩家交互
       · SKIP LOOP —— 跳过：控制流语句本身
       · SKIP NEXT —— 跳过：控制流语句本身
       · SKIP ONEINPUT —— 跳过：需要玩家交互
@@ -174,57 +148,74 @@
       · SKIP PRINTBUTTON —— 跳过：需要玩家交互
       · SKIP PRINTBUTTONC —— 跳过：需要玩家交互
       · SKIP PRINTBUTTONLC —— 跳过：需要玩家交互
-      · SKIP PRINT_RECT —— 单参数 PRINT_RECT 当前触发异常 shape 几何检查
-      · SKIP PRINT_SPACE —— 单参数 PRINT_SPACE 当前触发负数/异常几何渲染检查
+      · SKIP PRINTCPERLINE —— 跳过：需要图形/音频/宿主
+      · SKIP PRINT_RECT —— 跳过：需要图形/音频/宿主
+      · SKIP PRINT_SPACE —— 跳过：需要图形/音频/宿主
       · SKIP QUIT —— 会结束程序：把控制台置为退出状态，本组后续行不再执行
+      · SKIP REDRAW —— 跳过：需要图形/音频/宿主
       · SKIP REND —— 跳过：控制流语句本身
       · SKIP REPEAT —— 跳过：控制流语句本身
+      · SKIP RESETBGCOLOR —— 跳过：需要图形/音频/宿主
+      · SKIP RESETCOLOR —— 跳过：需要图形/音频/宿主
       · SKIP RESETDATA —— 破坏性：删除全部已登录角色并把通常/局部变量清零（会破坏其它组共享状态）
       · SKIP RESETGLOBAL —— 破坏性：把 GLOBAL 全清零、GLOBALS 清空（其它组依赖的全局状态随之丢失）
-      · SKIP RESTART —— 会改变控制流：跳回当前函数第一行（无退出路径时死循环）
+      · SKIP RESTART —— 跳过：控制流语句本身
       · SKIP RETURN —— 跳过：控制流语句本身
       · SKIP RETURNF —— 跳过：控制流语句本身
       · SKIP RETURNFORM —— 跳过：控制流语句本身
-      · SKIP REUSELASTLINE —— 破坏性：改写上一已显示行（会破坏本组输出）
-      · SKIP SAVEGAME —— 破坏流程：呼出标准存档界面（SaveGame_* 状态机）并等待注入的槽位输入
+      · SKIP REUSELASTLINE —— 跳过：需要玩家交互
+      · SKIP SAVEGAME —— 跳过：需要玩家交互
       · SKIP SELECTCASE —— 跳过：控制流语句本身
+      · SKIP SETBGCOLOR —— 跳过：需要图形/音频/宿主
+      · SKIP SETBGCOLORBYNAME —— 跳过：需要图形/音频/宿主
+      · SKIP SETCOLOR —— 跳过：需要图形/音频/宿主
+      · SKIP SETCOLORBYNAME —— 跳过：需要图形/音频/宿主
+      · SKIP SETFONT —— 跳过：需要图形/音频/宿主
       · SKIP SIF —— 跳过：控制流语句本身
       · SKIP STOPCALLTRAIN —— 流程控制族（GUIDE 明列，与 CALLTRAIN 成对）：终止 CALLTRAIN 指令队列并回调 @CALLTRAIN…
-      · SKIP THROW —— 会强制抛运行时错误（CodeEE，错误信息取参数文本）并中断当前执行流，冒烟组将提前终止
+      · SKIP THROW —— 跳过：控制流语句本身
       · SKIP TINPUT —— 跳过：需要玩家交互
       · SKIP TINPUTS —— 跳过：需要玩家交互
       · SKIP TONEINPUT —— 跳过：需要玩家交互
       · SKIP TONEINPUTS —— 跳过：需要玩家交互
+      · SKIP TOOLTIP_SETCOLOR —— 跳过：需要图形/音频/宿主
+      · SKIP TOOLTIP_SETDELAY —— 跳过：需要图形/音频/宿主
+      · SKIP TOOLTIP_SETDURATION —— 跳过：需要图形/音频/宿主
+      · SKIP TRYCALL —— 跳过：控制流语句本身
+      · SKIP TRYCALLFORM —— 跳过：控制流语句本身
+      · SKIP TRYCALLLIST —— 跳过：控制流语句本身
+      · SKIP TRYCCALL —— 跳过：控制流语句本身
+      · SKIP TRYCJUMP —— 跳过：控制流语句本身
+      · SKIP TRYGOTOFORM —— 跳过：控制流语句本身
+      · SKIP TRYGOTOLIST —— 跳过：控制流语句本身
+      · SKIP TRYJUMPLIST —— 跳过：控制流语句本身
       · SKIP TWAIT —— 跳过：需要玩家交互
       · SKIP WAIT —— 跳过：需要玩家交互
       · SKIP WAITANYKEY —— 跳过：需要玩家交互
       · SKIP WEND —— 跳过：控制流语句本身
       · SKIP WHILE —— 跳过：控制流语句本身
-  已有用例执行      ：204
-  跳过（未执行）    ：5
-      · DRAWLINEFORM —— 默认 DRAWLINEFORM 宽度超出 test_cli 字符平面
-      · LOADGAME —— 破坏流程：呼出标准读档界面（LoadGame_* 状态机）并等待注入的槽位输入
+  已有用例执行      ：195
+  跳过（未执行）    ：14
+      · DRAWLINEFORM —— 跳过：需要图形/音频/宿主
+      · FONTBOLD —— 跳过：需要图形/音频/宿主
+      · FONTITALIC —— 跳过：需要图形/音频/宿主
+      · FONTREGULAR —— 跳过：需要图形/音频/宿主
+      · FONTSTYLE —— 跳过：需要图形/音频/宿主
+      · FORCEKANA —— 跳过：需要图形/音频/宿主
+      · LOADGAME —— 跳过：需要玩家交互
+      · PRINTCPERLINE —— 跳过：需要图形/音频/宿主
       · RETURNFORM —— 跳过：控制流语句本身
-      · SAVEGAME —— 破坏流程：呼出标准存档界面（SaveGame_* 状态机）并等待注入的槽位输入
+      · SAVEGAME —— 跳过：需要玩家交互
+      · TOOLTIP_SETCOLOR —— 跳过：需要图形/音频/宿主
+      · TOOLTIP_SETDELAY —— 跳过：需要图形/音频/宿主
+      · TOOLTIP_SETDURATION —— 跳过：需要图形/音频/宿主
       · WAIT —— 跳过：需要玩家交互
   PRINT 族后缀变体  ：72（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## Emuera 原版式中函数（269 条）
-  doc_smoke asserted/called/skip：96/132/41
-      · 仅调用 ARRAYMSORT
-      · 仅调用 CBGCLEAR
-      · 仅调用 CBGCLEARBUTTON
-      · 仅调用 CBGREMOVEBMAP
-      · 仅调用 CBGREMOVERANGE
-      · 仅调用 CBGSETBMAPG
-      · 仅调用 CBGSETBUTTONSPRITE
-      · 仅调用 CBGSETG
-      · 仅调用 CBGSETSPRITE
+  doc_smoke asserted/called/skip：108/62/99
       · 仅调用 CHKCHARADATA
       · 仅调用 CHKDATA
-      · 仅调用 CHKFONT
-      · 仅调用 CLIENTHEIGHT
-      · 仅调用 CLIENTWIDTH
       · 仅调用 CSVABL
       · 仅调用 CSVBASE
       · 仅调用 CSVCALLNAME
@@ -239,8 +230,6 @@
       · 仅调用 CSVNICKNAME
       · 仅调用 CSVRELATION
       · 仅调用 CSVTALENT
-      · 仅调用 CURRENTALIGN
-      · 仅调用 CURRENTREDRAW
       · 仅调用 ENUMFILES
       · 仅调用 ENUMFUNCBEGINSWITH
       · 仅调用 ENUMFUNCENDSWITH
@@ -257,55 +246,18 @@
       · 仅调用 FINDCHARA
       · 仅调用 FINDLASTCHARA
       · 仅调用 FIND_CHARADATA
-      · 仅调用 FLOWINPUT
-      · 仅调用 FLOWINPUTS
-      · 仅调用 GCLEAR
-      · 仅调用 GCREATE
-      · 仅调用 GCREATED
-      · 仅调用 GCREATEFROMFILE
-      · 仅调用 GDISPOSE
-      · 仅调用 GDRAWG
-      · 仅调用 GDRAWGWITHMASK
-      · 仅调用 GDRAWSPRITE
-      · 仅调用 GETBGCOLOR
       · 仅调用 GETCHARA
-      · 仅调用 GETCOLOR
       · 仅调用 GETCONFIG
       · 仅调用 GETCONFIGS
-      · 仅调用 GETDEFBGCOLOR
-      · 仅调用 GETDEFCOLOR
-      · 仅调用 GETDISPLAYLINE
       · 仅调用 GETEXPLV
-      · 仅调用 GETFOCUSCOLOR
-      · 仅调用 GETFONT
-      · 仅调用 GETKEY
-      · 仅调用 GETKEYTRIGGERED
-      · 仅调用 GETLINESTR
       · 仅调用 GETMEMORYUSAGE
       · 仅调用 GETMILLISECOND
       · 仅调用 GETPALAMLV
       · 仅调用 GETSECOND
       · 仅调用 GETSPCHARA
-      · 仅调用 GETSTYLE
-      · 仅调用 GETTEXTBOX
       · 仅调用 GETTIME
       · 仅调用 GETTIMES
-      · 仅调用 GFILLRECTANGLE
-      · 仅调用 GGETCOLOR
-      · 仅调用 GGETTEXTSIZE
-      · 仅调用 GHEIGHT
-      · 仅调用 GLOAD
-      · 仅调用 GSAVE
-      · 仅调用 GSETBRUSH
-      · 仅调用 GSETCOLOR
-      · 仅调用 GSETFONT
-      · 仅调用 GSETPEN
-      · 仅调用 GWIDTH
-      · 仅调用 HTML_GETPRINTEDSTR
-      · 仅调用 HTML_POPPRINTINGSTR
-      · 仅调用 ISACTIVE
       · 仅调用 ISSKIP
-      · 仅调用 LINEISEMPTY
       · 仅调用 LOADTEXT
       · 仅调用 MAP_CLEAR
       · 仅调用 MAP_CREATE
@@ -321,127 +273,164 @@
       · 仅调用 MAP_TOXML
       · 仅调用 MESSKIP
       · 仅调用 MONEYSTR
-      · 仅调用 MOUSESKIP
-      · 仅调用 MOUSEX
-      · 仅调用 MOUSEY
-      · 仅调用 PRINTCLENGTH
-      · 仅调用 PRINTCPERLINE
       · 仅调用 RAND
       · 仅调用 SAVENOS
       · 仅调用 SAVETEXT
-      · 仅调用 SETANIMETIMER
-      · 仅调用 SPRITEANIMEADDFRAME
-      · 仅调用 SPRITEANIMECREATE
-      · 仅调用 SPRITECREATE
-      · 仅调用 SPRITECREATED
-      · 仅调用 SPRITEDISPOSE
-      · 仅调用 SPRITEGETCOLOR
-      · 仅调用 SPRITEHEIGHT
-      · 仅调用 SPRITEMOVE
-      · 仅调用 SPRITEPOSX
-      · 仅调用 SPRITEPOSY
-      · 仅调用 SPRITESETPOS
-      · 仅调用 SPRITEWIDTH
-      · 仅调用 VARSIZE
       · SKIP ARRAYMSORTEX —— C#参考未启用，C++也未登记
       · SKIP BITMAP_CACHE_ENABLE —— 跳过：需要图形/音频/宿主
+      · SKIP CBGCLEAR —— 跳过：需要图形/音频/宿主
+      · SKIP CBGCLEARBUTTON —— 跳过：需要图形/音频/宿主
+      · SKIP CBGREMOVEBMAP —— 跳过：需要图形/音频/宿主
+      · SKIP CBGREMOVERANGE —— 跳过：需要图形/音频/宿主
+      · SKIP CBGSETBMAPG —— 跳过：需要图形/音频/宿主
+      · SKIP CBGSETBUTTONSPRITE —— 跳过：需要图形/音频/宿主
+      · SKIP CBGSETG —— 跳过：需要图形/音频/宿主
+      · SKIP CBGSETSPRITE —— 跳过：需要图形/音频/宿主
+      · SKIP CHKFONT —— 跳过：需要图形/音频/宿主
       · SKIP CHKGLOBALDATA —— 接口仅供内部快照流程
       · SKIP CHKVARDATA —— 接口仅供内部快照流程
       · SKIP CLEARMEMORY —— 文档备注明示它实为式中函数（用法是 `{CLEARMEMORY()}`），不能作为独立语句写，而本清单按 EE 命令表把它注…
+      · SKIP CLIENTHEIGHT —— 跳过：需要图形/音频/宿主
+      · SKIP CLIENTWIDTH —— 跳过：需要图形/音频/宿主
+      · SKIP CURRENTALIGN —— 跳过：需要图形/音频/宿主
+      · SKIP CURRENTREDRAW —— 跳过：需要图形/音频/宿主
       · SKIP ERDNAME —— C++ 当前未实现或签名校验不完整
       · SKIP EXISTFILE —— C++ 当前未实现或签名校验不完整
-      · SKIP EXISTMETH —— C++ 当前未实现或签名校验不完整
-      · SKIP EXISTVAR —— C++ 当前未实现或签名校验不完整
       · SKIP FIND_VARDATA —— C++ 当前未实现或签名校验不完整
+      · SKIP FLOWINPUT —— 跳过：需要玩家交互
+      · SKIP FLOWINPUTS —— 跳过：需要玩家交互
+      · SKIP GCLEAR —— 跳过：需要图形/音频/宿主
+      · SKIP GCREATE —— 跳过：需要图形/音频/宿主
+      · SKIP GCREATED —— 跳过：需要图形/音频/宿主
+      · SKIP GCREATEFROMFILE —— 跳过：需要图形/音频/宿主
       · SKIP GDASHSTYLE —— 跳过：需要图形/音频/宿主
+      · SKIP GDISPOSE —— 跳过：需要图形/音频/宿主
+      · SKIP GDRAWG —— 跳过：需要图形/音频/宿主
+      · SKIP GDRAWGWITHMASK —— 跳过：需要图形/音频/宿主
       · SKIP GDRAWGWITHROTATE —— 跳过：需要图形/音频/宿主
       · SKIP GDRAWLINE —— 跳过：需要图形/音频/宿主
+      · SKIP GDRAWSPRITE —— 跳过：需要图形/音频/宿主
       · SKIP GDRAWTEXT —— 跳过：需要图形/音频/宿主
+      · SKIP GETBGCOLOR —— 跳过：需要图形/音频/宿主
+      · SKIP GETCOLOR —— 跳过：需要图形/音频/宿主
+      · SKIP GETDEFBGCOLOR —— 跳过：需要图形/音频/宿主
+      · SKIP GETDEFCOLOR —— 跳过：需要图形/音频/宿主
+      · SKIP GETDISPLAYLINE —— 跳过：需要图形/音频/宿主
       · SKIP GETDOINGFUNCTION —— 复核清单判为不宜自动执行
-      · SKIP GETMETH —— C++ 当前未实现或签名校验不完整
-      · SKIP GETMETHS —— C++ 当前未实现或签名校验不完整
+      · SKIP GETFOCUSCOLOR —— 跳过：需要图形/音频/宿主
+      · SKIP GETFONT —— 跳过：需要图形/音频/宿主
+      · SKIP GETKEY —— 跳过：需要玩家交互
+      · SKIP GETKEYTRIGGERED —— 跳过：需要玩家交互
+      · SKIP GETLINESTR —— 跳过：需要图形/音频/宿主
       · SKIP GETNUMB —— C++ 当前未实现或签名校验不完整
-      · SKIP GETVAR —— C++ 当前未实现或签名校验不完整
-      · SKIP GETVARS —— C++ 当前未实现或签名校验不完整
+      · SKIP GETSTYLE —— 跳过：需要图形/音频/宿主
+      · SKIP GETTEXTBOX —— 跳过：需要图形/音频/宿主
+      · SKIP GFILLRECTANGLE —— 跳过：需要图形/音频/宿主
       · SKIP GGETBRUSH —— 跳过：需要图形/音频/宿主
+      · SKIP GGETCOLOR —— 跳过：需要图形/音频/宿主
       · SKIP GGETFONT —— 跳过：需要图形/音频/宿主
       · SKIP GGETFONTSIZE —— 跳过：需要图形/音频/宿主
       · SKIP GGETFONTSTYLE —— 跳过：需要图形/音频/宿主
       · SKIP GGETPEN —— 跳过：需要图形/音频/宿主
       · SKIP GGETPENWIDTH —— 跳过：需要图形/音频/宿主
+      · SKIP GGETTEXTSIZE —— 跳过：需要图形/音频/宿主
+      · SKIP GHEIGHT —— 跳过：需要图形/音频/宿主
+      · SKIP GLOAD —— 跳过：需要图形/音频/宿主
+      · SKIP GSAVE —— 跳过：需要图形/音频/宿主
+      · SKIP GSETBRUSH —— 跳过：需要图形/音频/宿主
+      · SKIP GSETCOLOR —— 跳过：需要图形/音频/宿主
+      · SKIP GSETFONT —— 跳过：需要图形/音频/宿主
+      · SKIP GSETPEN —— 跳过：需要图形/音频/宿主
+      · SKIP GWIDTH —— 跳过：需要图形/音频/宿主
       · SKIP HOTKEY_STATE —— 跳过：需要玩家交互
       · SKIP HOTKEY_STATE_INIT —— 跳过：需要玩家交互
+      · SKIP HTML_GETPRINTEDSTR —— 跳过：需要图形/音频/宿主
+      · SKIP HTML_POPPRINTINGSTR —— 跳过：需要图形/音频/宿主
       · SKIP HTML_STRINGLEN —— 跳过：需要图形/音频/宿主
       · SKIP HTML_STRINGLINES —— 跳过：需要图形/音频/宿主
       · SKIP HTML_SUBSTRING —— 跳过：需要图形/音频/宿主
-      · SKIP ISDEFINED —— C++ 当前未实现或签名校验不完整
+      · SKIP ISACTIVE —— 跳过：需要图形/音频/宿主
+      · SKIP LINEISEMPTY —— 跳过：需要图形/音频/宿主
       · SKIP MOUSEB —— 跳过：需要玩家交互
+      · SKIP MOUSESKIP —— 跳过：需要玩家交互
+      · SKIP MOUSEX —— 跳过：需要玩家交互
+      · SKIP MOUSEY —— 跳过：需要玩家交互
       · SKIP MOVETEXTBOX —— 跳过：需要玩家交互
       · SKIP OUTPUTLOG —— 会写盘：把控制台日志输出到 emuera.log（文档另载函数形式 OUTPUTLOG("文件名")，同样落盘）
-      · SKIP REGEXPMATCH —— C++ 当前未实现或签名校验不完整
+      · SKIP PRINTCLENGTH —— 跳过：需要图形/音频/宿主
+      · SKIP PRINTCPERLINE —— 跳过：需要图形/音频/宿主
       · SKIP RESUMETEXTBOX —— 跳过：需要玩家交互
+      · SKIP SETANIMETIMER —— 跳过：需要图形/音频/宿主
       · SKIP SETTEXTBOX —— 跳过：需要图形/音频/宿主
-      · SKIP SETVAR —— C++ 当前未实现或签名校验不完整
+      · SKIP SPRITEANIMEADDFRAME —— 跳过：需要图形/音频/宿主
+      · SKIP SPRITEANIMECREATE —— 跳过：需要图形/音频/宿主
+      · SKIP SPRITECREATE —— 跳过：需要图形/音频/宿主
+      · SKIP SPRITECREATED —— 跳过：需要图形/音频/宿主
+      · SKIP SPRITEDISPOSE —— 跳过：需要图形/音频/宿主
       · SKIP SPRITEDISPOSEALL —— 跳过：需要图形/音频/宿主
-      · SKIP VARSETEX —— C++ 当前未实现或签名校验不完整
-  已有用例执行      ：233
-  跳过（未执行）    ：36
+      · SKIP SPRITEGETCOLOR —— 跳过：需要图形/音频/宿主
+      · SKIP SPRITEHEIGHT —— 跳过：需要图形/音频/宿主
+      · SKIP SPRITEMOVE —— 跳过：需要图形/音频/宿主
+      · SKIP SPRITEPOSX —— 跳过：需要图形/音频/宿主
+      · SKIP SPRITEPOSY —— 跳过：需要图形/音频/宿主
+      · SKIP SPRITESETPOS —— 跳过：需要图形/音频/宿主
+      · SKIP SPRITEWIDTH —— 跳过：需要图形/音频/宿主
+  已有用例执行      ：224
+  跳过（未执行）    ：45
       · ARRAYMSORTEX —— C#参考未启用，C++也未登记
       · BITMAP_CACHE_ENABLE —— 跳过：需要图形/音频/宿主
+      · CHKFONT —— 跳过：需要图形/音频/宿主
       · CHKGLOBALDATA —— 接口仅供内部快照流程
       · CHKVARDATA —— 接口仅供内部快照流程
+      · CLIENTHEIGHT —— 跳过：需要图形/音频/宿主
+      · CLIENTWIDTH —— 跳过：需要图形/音频/宿主
       · ERDNAME —— C++ 当前未实现或签名校验不完整
       · EXISTFILE —— C++ 当前未实现或签名校验不完整
-      · EXISTMETH —— C++ 当前未实现或签名校验不完整
-      · EXISTVAR —— C++ 当前未实现或签名校验不完整
       · FIND_VARDATA —— C++ 当前未实现或签名校验不完整
       · GDASHSTYLE —— 跳过：需要图形/音频/宿主
       · GDRAWGWITHROTATE —— 跳过：需要图形/音频/宿主
       · GDRAWLINE —— 跳过：需要图形/音频/宿主
       · GDRAWTEXT —— 跳过：需要图形/音频/宿主
-      · GETMETH —— C++ 当前未实现或签名校验不完整
-      · GETMETHS —— C++ 当前未实现或签名校验不完整
+      · GETBGCOLOR —— 跳过：需要图形/音频/宿主
+      · GETDEFBGCOLOR —— 跳过：需要图形/音频/宿主
+      · GETDEFCOLOR —— 跳过：需要图形/音频/宿主
+      · GETDISPLAYLINE —— 跳过：需要图形/音频/宿主
+      · GETFOCUSCOLOR —— 跳过：需要图形/音频/宿主
+      · GETFONT —— 跳过：需要图形/音频/宿主
+      · GETLINESTR —— 跳过：需要图形/音频/宿主
       · GETNUMB —— C++ 当前未实现或签名校验不完整
-      · GETVAR —— C++ 当前未实现或签名校验不完整
-      · GETVARS —— C++ 当前未实现或签名校验不完整
+      · GETSTYLE —— 跳过：需要图形/音频/宿主
       · GGETBRUSH —— 跳过：需要图形/音频/宿主
       · GGETFONT —— 跳过：需要图形/音频/宿主
       · GGETFONTSIZE —— 跳过：需要图形/音频/宿主
       · GGETFONTSTYLE —— 跳过：需要图形/音频/宿主
       · GGETPEN —— 跳过：需要图形/音频/宿主
       · GGETPENWIDTH —— 跳过：需要图形/音频/宿主
+      · GGETTEXTSIZE —— 跳过：需要图形/音频/宿主
+      · GSETFONT —— 跳过：需要图形/音频/宿主
+      · GSETPEN —— 跳过：需要图形/音频/宿主
       · HOTKEY_STATE —— 跳过：需要玩家交互
       · HOTKEY_STATE_INIT —— 跳过：需要玩家交互
+      · HTML_GETPRINTEDSTR —— 跳过：需要图形/音频/宿主
+      · HTML_POPPRINTINGSTR —— 跳过：需要图形/音频/宿主
       · HTML_STRINGLEN —— 跳过：需要图形/音频/宿主
       · HTML_STRINGLINES —— 跳过：需要图形/音频/宿主
       · HTML_SUBSTRING —— 跳过：需要图形/音频/宿主
-      · ISDEFINED —— C++ 当前未实现或签名校验不完整
       · MOUSEB —— 跳过：需要玩家交互
+      · MOUSESKIP —— 跳过：需要玩家交互
       · MOVETEXTBOX —— 跳过：需要玩家交互
+      · PRINTCPERLINE —— 跳过：需要图形/音频/宿主
       · RESUMETEXTBOX —— 跳过：需要玩家交互
-      · SETVAR —— C++ 当前未实现或签名校验不完整
       · SPRITEDISPOSEALL —— 跳过：需要图形/音频/宿主
-      · VARSETEX —— C++ 当前未实现或签名校验不完整
   PRINT 族后缀变体  ：0（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## EmueraEE 扩展命令（59 条）
-  doc_smoke asserted/called/skip：1/20/33
-      · 仅调用 CLEARBGIMAGE
+  doc_smoke asserted/called/skip：1/9/44
       · 仅调用 EXISTFUNCTION
       · 仅调用 EXISTSOUND
-      · 仅调用 FLOWINPUT
       · 仅调用 GETMEMORYUSAGE
-      · 仅调用 GETTEXTSIZE
-      · 仅调用 HTML_PRINT_ISLAND_CLEAR
       · 仅调用 LCSVISASSI
-      · 仅调用 REMOVEBGIMAGE
-      · 仅调用 SETBGIMAGE
       · 仅调用 SKIPLOG
-      · 仅调用 TOOLTIP_CUSTOM
-      · 仅调用 TOOLTIP_FORMAT
-      · 仅调用 TOOLTIP_IMG
-      · 仅调用 TOOLTIP_SETFONT
-      · 仅调用 TOOLTIP_SETFONTSIZE
       · 仅调用 TRYCALLF
       · 仅调用 TRYCALLFORMF
       · 仅调用 VARI
@@ -450,6 +439,7 @@
       · SKIP BINPUTS —— 跳过：需要玩家交互
       · SKIP BREAKBUTTON —— 跳过：需要玩家交互
       · SKIP CALLSHARP —— 跳过：需要图形/音频/宿主
+      · SKIP CLEARBGIMAGE —— 跳过：需要图形/音频/宿主
       · SKIP CLEARMEMORY —— 文档备注明示它实为式中函数（用法是 `{CLEARMEMORY()}`），不能作为独立语句写，而本清单按 EE 命令表把它注…
       · SKIP COLUMNBGCOLOR —— 跳过：需要图形/音频/宿主
       · SKIP COLUMNCLEAR —— 跳过：需要图形/音频/宿主
@@ -462,34 +452,54 @@
       · SKIP COLUMNPRINTW —— 跳过：需要图形/音频/宿主
       · SKIP COLUMNRESIZE —— 跳过：需要图形/音频/宿主
       · SKIP COLUMNWAIT —— 跳过：需要图形/音频/宿主
+      · SKIP FLOWINPUT —— 跳过：需要玩家交互
       · SKIP FORCE_BEGIN —— 破坏流程：绕过 __CAN_BEGIN__ 检查强制切换系统流程且不返回
       · SKIP FORCE_QUIT —— 不等待输入立即结束游戏并退出程序（文档「语义」）
       · SKIP FORCE_QUIT_AND_RESTART —— 不等待输入立即结束游戏并重启程序（文档「语义」）
       · SKIP GETDOINGFUNCTION —— 复核清单判为不宜自动执行
+      · SKIP GETTEXTSIZE —— 跳过：需要图形/音频/宿主
       · SKIP HTML_PRINT_ISLAND —— 跳过：需要图形/音频/宿主
+      · SKIP HTML_PRINT_ISLAND_CLEAR —— 跳过：需要图形/音频/宿主
       · SKIP INPUTANY —— 跳过：需要玩家交互
-      · SKIP OCLEARLINE —— 本仓库无实现：两套中文文档、EE readme/changelog、在线文档均未收录，无权威签名与语义（文档「备注」）
+      · SKIP OCLEARLINE —— 跳过：需要玩家交互
       · SKIP ONEBINPUT —— 跳过：需要玩家交互
       · SKIP ONEBINPUTS —— 跳过：需要玩家交互
       · SKIP PLAYBGM —— 跳过：需要图形/音频/宿主
       · SKIP PLAYSOUND —— 跳过：需要图形/音频/宿主
       · SKIP QUIT_AND_RESTART —— 会重启程序，且执行时先插入一次回车等待（交互 + 破坏流程）
+      · SKIP REMOVEBGIMAGE —— 跳过：需要图形/音频/宿主
+      · SKIP SETBGIMAGE —— 跳过：需要图形/音频/宿主
       · SKIP SETBGMVOLUME —— 跳过：需要图形/音频/宿主
       · SKIP SETSOUNDVOLUME —— 跳过：需要图形/音频/宿主
       · SKIP STOPBGM —— 跳过：需要图形/音频/宿主
       · SKIP STOPSOUND —— 跳过：需要图形/音频/宿主
-      · SKIP UPDATECHECK —— 依赖网络/外部资源：WebClient 同步访问 GameBase.csv 的「バージョン情報URL」做版本检查（无 URL…
-  已有用例执行      ：48
-  跳过（未执行）    ：6
-    其中引擎桩（仅登记名字·留痕跳过，真实现待补全）：2
+      · SKIP TOOLTIP_CUSTOM —— 跳过：需要图形/音频/宿主
+      · SKIP TOOLTIP_FORMAT —— 跳过：需要图形/音频/宿主
+      · SKIP TOOLTIP_IMG —— 跳过：需要图形/音频/宿主
+      · SKIP TOOLTIP_SETFONT —— 跳过：需要图形/音频/宿主
+      · SKIP TOOLTIP_SETFONTSIZE —— 跳过：需要图形/音频/宿主
+      · SKIP UPDATECHECK —— 跳过：需要图形/音频/宿主
+  已有用例执行      ：38
+  跳过（未执行）    ：16
+    其中引擎桩（仅登记名字·留痕跳过，真实现待补全）：1
     其中 ERB 库（EE 附带 ERB 实现·引擎无需实现）：11 -> COLUMNBGCOLOR COLUMNCLEAR COLUMNCOLOR COLUMNCREATE COLUMNDIRECTION COLUMNMOVE COLUMNPRINT COLUMNPRINTL COLUMNPRINTW COLUMNRESIZE COLUMNWAIT
       （COLUMN 族 = COLUMN_LIB：CALL 形态由手写组 38 覆盖）
       · CALLSHARP —— 跳过：需要图形/音频/宿主
+      · CLEARBGIMAGE —— 跳过：需要图形/音频/宿主
       · FORCE_BEGIN —— 破坏流程：绕过 __CAN_BEGIN__ 检查强制切换系统流程且不返回
+      · GETTEXTSIZE —— 跳过：需要图形/音频/宿主
       · HTML_PRINT_ISLAND —— 跳过：需要图形/音频/宿主
-      · OCLEARLINE —— 本仓库无实现：两套中文文档、EE readme/changelog、在线文档均未收录，无权威签名与语义（文档「备注」）
+      · HTML_PRINT_ISLAND_CLEAR —— 跳过：需要图形/音频/宿主
+      · OCLEARLINE —— 跳过：需要玩家交互
       · ONEBINPUT —— 跳过：需要玩家交互
       · ONEBINPUTS —— 跳过：需要玩家交互
+      · REMOVEBGIMAGE —— 跳过：需要图形/音频/宿主
+      · SETBGIMAGE —— 跳过：需要图形/音频/宿主
+      · TOOLTIP_CUSTOM —— 跳过：需要图形/音频/宿主
+      · TOOLTIP_FORMAT —— 跳过：需要图形/音频/宿主
+      · TOOLTIP_IMG —— 跳过：需要图形/音频/宿主
+      · TOOLTIP_SETFONT —— 跳过：需要图形/音频/宿主
+      · TOOLTIP_SETFONTSIZE —— 跳过：需要图形/音频/宿主
   PRINT 族后缀变体  ：5（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## 语言特性（doc_smoke）

@@ -208,6 +208,14 @@ VAR_DECLS = [
     "#DIM VMTX_OLD_TARGET",
     "#DIM VMTX_CHARID",
     "#DIMS i",
+    # 公共 B3/B4 行独享夹具；逐元素快照/恢复，避免修改 FLAG/STR 和变量矩阵。
+    "#DIM DOC_STATE_I, 4",
+    "#DIM DOC_STATE_J, 4",
+    "#DIMS DOC_STATE_S, 4",
+    "#DIM DOC_STATE_OLD_I, 4",
+    "#DIM DOC_STATE_OLD_J, 4",
+    "#DIMS DOC_STATE_OLD_S, 4",
+    "#DEFINE DOC_STATE_MACRO 731",
 ]
 
 # (name, 赋值/读取语句, 期望, 说明)
@@ -331,6 +339,14 @@ VAR_CASES = [
 
 # 变量矩阵用到的辅助函数（形参/REF 只能写在函数体内，故单独成函数）
 VAR_HELPERS = [
+    "",
+    "@DOC_STATE_NUMBER",
+    "#FUNCTION",
+    "RETURNF 731",
+    "",
+    "@DOC_STATE_TEXT",
+    "#FUNCTIONS",
+    'RETURNF "甲乙"',
     "",
     "@VMTX_DYNAMIC_SCOPE_SMOKE",
     "#FUNCTION",

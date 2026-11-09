@@ -5,3 +5,8 @@ doc	STR_TO_INT_ARG_X	当前引擎的参数类型诊断不符合 C# 消息要点	
 doc	ARRAYCOPY_CONST_TARGET_X	C++ ARRAYCOPY 的只读目标诊断与 C# 静态参数检查消息不同	emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2405	./test/run_example.sh 35
 doc	ARRAYCOPY_UNDEFINED_X	C++ ARRAYCOPY 未产生未知变量名诊断	emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:2373	./test/run_example.sh 35
 doc	COLOR_FROMNAME	未知颜色名返回 16777215，C# ColorFromNameMethod 契约返回 -1	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2732	./test/run_example.sh 35
+doc	ARRAYMSORT	整数基准数组与字符串数组未按C#相同置换联动排序	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4103	./test/run_example.sh 35
+doc	EXISTMETH	C++未注册EXISTMETH，无法按C#查询用户方法返回类型	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7540	./test/run_example.sh 35
+doc	GETMETH	C++未注册GETMETH，无法按C#动态调用数值方法	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7480	./test/run_example.sh 35
+doc	GETMETHS	C++未注册GETMETHS，无法按C#动态调用字符串方法	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7510	./test/run_example.sh 35
+doc	VARSETEX	C++未注册VARSETEX，无法按C#字符串变量名批量赋值	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:552	./test/run_example.sh 35

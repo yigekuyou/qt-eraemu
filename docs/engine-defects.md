@@ -95,3 +95,15 @@ QT_QPA_PLATFORM=offscreen ./build-debug/src/eraengine/test_cli "$d" --script "" 
 `16777215`，与该契约不同。公共行保留 `int:-1` 并标记 xfail，已登记到
 `test/data/known-defects.tsv`。复现：`QT_QPA_PLATFORM=offscreen ./test/run_example.sh 35`。
 本批仅补测试和缺陷登记，未改引擎语义。
+
+## 公共变量与方法契约（第4轮）
+
+公共行仍为 `call` 并保留 C# 契约期望。未注册方法会中断执行，runner 在临时副本中将这些片段逐个隔离运行；只有登记的“未定义的函数 NAME”运行错误可以分类为 XFAIL，其余夹具错误必须失败。实现方法后值断言将产生 XPASS，要求删除过期登记。
+
+| 公共行 | 差异 | C#证据 |
+|---|---|---|
+| `ARRAYMSORT` | 整数基准数组与字符串数组未按C#相同置换联动排序 | `Creator.Method.cs:4103` |
+| `EXISTMETH` | C++未注册EXISTMETH，无法按C#查询用户方法返回类型 | `Creator.Method.cs:7540` |
+| `GETMETH` | C++未注册GETMETH，无法按C#动态调用数值方法 | `Creator.Method.cs:7480` |
+| `GETMETHS` | C++未注册GETMETHS，无法按C#动态调用字符串方法 | `Creator.Method.cs:7510` |
+| `VARSETEX` | C++未注册VARSETEX，无法按C#字符串变量名批量赋值 | `Creator.Method.cs:552` |

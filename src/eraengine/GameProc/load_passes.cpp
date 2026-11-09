@@ -1271,7 +1271,7 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
                 || isBuiltinRuntimeName(name) || reportedOnLine.contains(key)) return;
             reportedOnLine.insert(key);
             QString message = QCoreApplication::translate("ParseDiagnostics",
-                "变量 %1 未声明（加载期发现；该行已失效）").arg(name);
+                "无法解析的标识符\"%1\"（未定义标识符；该行已失效）").arg(name);
             if (ctx.orphanDeclarationSites) {
                 const QString site = ctx.orphanDeclarationSites->value(key);
                 if (!site.isEmpty()) {
@@ -1514,7 +1514,7 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
             // Keep the precise identifier diagnostic as the executable line error.
             // The same malformed AST may also yield a generic type error; that
             // secondary check must not overwrite the root cause.
-            if (line.argument.typeError.contains(QStringLiteral("未声明"))) return;
+            if (line.argument.typeError.contains(QStringLiteral("未定义标识符"))) return;
             if (!ast) return;
             ExpressionIssue issue = validateExpressionIssue(*ast, requireIndices);
             QString error = issue.message;

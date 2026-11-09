@@ -1,6 +1,6 @@
 # name	kind	mode	snippet	note	input	expected	xfail
-UNDECLARED_STRFORM_X	error	call	PRINTFORMW [%NO_SUCH_SMOKE%]	ExpressionParser/IdentifierDictionary：strform 未定義の識別子		err:未定義	xfail: C++ 实际输出“变量未声明”，与 C# 未定义标识符语义诊断不一致
-UNDECLARED_EXPR_X	error	call	CVTMP = NO_SUCH_SMOKE + 1	ExpressionParser/IdentifierDictionary：表达式未定義の識別子		err:未定義	xfail: C++ 实际输出“变量未声明”，与 C# 未定义标识符语义诊断不一致
+UNDECLARED_STRFORM_X	error	call	PRINTFORMW [%NO_SUCH_SMOKE%]	C# IdentifierDictionary.ThrowException:667；emuera-zhs.xml:224 CanNotInterpreted		err:无法解析的标识符	
+UNDECLARED_EXPR_X	error	call	CVTMP = NO_SUCH_SMOKE + 1	C# IdentifierDictionary.ThrowException:667；emuera-zhs.xml:224 CanNotInterpreted		err:无法解析的标识符	xfail: C++ 实际输出“变量未声明”，与 C# 未定义标识符语义诊断不一致
 TOPLEVEL_DIM_WARN	warning	call	#DIM TOP_SMOKE_DIM	ErbLoader：顶层 #DIM 警告并忽略		warn:声明被忽略
 TOPLEVEL_DIMS_WARN	warning	call	#DIMS TOP_SMOKE_DIMS	ErbLoader：顶层 #DIMS 警告并忽略		warn:忽略
 CONST_ASSIGN_X	error	call	VMTX_CI = 1	VariableData/VariableEvaluator：CONST 只读赋值；当前解析器仅警告而未触发必然错误，负向契约不满足		err:不能赋值const变量
@@ -8,7 +8,7 @@ CONST_ELEMENT_ASSIGN_X	error	call	VMTX_CI1:0 = 1	VariableData/VariableEvaluator�
 ARRAY_INDEX_OOB_X	error	call	CVTMP = VMTX_I1:99	VariableEvaluator：数组下标越界		err:常量下标越界
 ARRAY_3D_INDEX_OOB_X	error	call	CVTMP = VMTX_I3:0:0:99	VariableEvaluator：三维数组第三维越界		err:常量下标越界
 ARRAY_3D_DIM2_OOB_X	error	call	CVTMP = VMTX_I3:0:4:0	VariableEvaluator：三维数组第二维越界（维度长度为 4）		err:常量下标越界
-STR_TO_INT_ARG_X	error	call	CVTMP = ABS("x")	FunctionMethod.CheckArgumentType：Str 实参传给 Int 形参		err:整型表达式	xfail: 当前引擎的参数类型诊断不符合 C# 消息要点
+STR_TO_INT_ARG_X	error	call	CVTMP = ABS("x")	C# AbsMethod:3073 / FunctionMethod.CheckArgumentType:287–289；emuera-zhs.xml:891 ArgIsNotInt		err:不是整数	xfail: 当前引擎的参数类型诊断不符合 C# 消息要点
 REF_CONST_TARGET_X	error	call	CALL REF_CONST_TARGET_SMOKE, VMTX_CI	emuera.em/Emuera/Runtime/Script/Statements/Function/FunctionMethod.cs:201：REF 形参检查拒绝 CONST 实参		err:REF 实参需要	
 ARRAYCOPY_TYPE_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_S1"	ArgumentBuilder/ARRAYCOPY：异类型数组名参数应触发 C# 类型不匹配检查		err:类型不一致
 ARRAYCOPY_DIM_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_I2"	ArgumentBuilder/ARRAYCOPY：一维与二维数组名参数应触发 C# 维数不匹配检查		err:维度不一致

@@ -342,7 +342,7 @@ bool argMatches(BuiltinArg want, const QSharedPointer<ExpressionNode>& arg, QStr
         return true;
     case BuiltinArg::Int:
         if (isKnown(t) && t != OperandType::Int) {
-            why = QCoreApplication::translate("ParseDiagnostics", "需要整型表达式，实得 %1").arg(QString::fromLatin1(operandTypeName(t)));
+            why = QCoreApplication::translate("ParseDiagnostics", "参数不是整数（需要整型表达式，实得 %1）").arg(QString::fromLatin1(operandTypeName(t)));
             return false;
         }
         return true;

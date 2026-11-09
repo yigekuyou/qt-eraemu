@@ -4463,13 +4463,13 @@ CALL ASSERT_EQ(CVTMP, 1, "VST_XML_TOSTR_RELEASED")
 NONG += RESULT
 
 ;---- 35.5 负向诊断 ----
-; DOC_SMOKE UNDECLARED_STRFORM_X error call xfail=C++ 实际输出“变量未声明”，与 C# 未定义标识符语义诊断不一致
-; NEGATIVE UNDECLARED_STRFORM_X: expected error containing 未定義
-; ISOLATED_FIXTURE UNDECLARED_STRFORM_X err:未定義
+; DOC_SMOKE UNDECLARED_STRFORM_X error call
+; NEGATIVE UNDECLARED_STRFORM_X: expected error containing 无法解析的标识符
+; ISOLATED_FIXTURE UNDECLARED_STRFORM_X err:无法解析的标识符
 ;   PRINTFORMW [%NO_SUCH_SMOKE%]
 ; DOC_SMOKE UNDECLARED_EXPR_X error call xfail=C++ 实际输出“变量未声明”，与 C# 未定义标识符语义诊断不一致
-; NEGATIVE UNDECLARED_EXPR_X: expected error containing 未定義
-; ISOLATED_FIXTURE UNDECLARED_EXPR_X err:未定義
+; NEGATIVE UNDECLARED_EXPR_X: expected error containing 无法解析的标识符
+; ISOLATED_FIXTURE UNDECLARED_EXPR_X err:无法解析的标识符
 ;   CVTMP = NO_SUCH_SMOKE + 1
 ; DOC_SMOKE TOPLEVEL_DIM_WARN warning call
 ; NEGATIVE TOPLEVEL_DIM_WARN: expected diagnostic containing 声明被忽略
@@ -4500,8 +4500,8 @@ NONG += RESULT
 ; ISOLATED_FIXTURE ARRAY_3D_DIM2_OOB_X err:常量下标越界
 ;   CVTMP = VMTX_I3:0:4:0
 ; DOC_SMOKE STR_TO_INT_ARG_X error call xfail=当前引擎的参数类型诊断不符合 C# 消息要点
-; NEGATIVE STR_TO_INT_ARG_X: expected error containing 整型表达式
-; ISOLATED_FIXTURE STR_TO_INT_ARG_X err:整型表达式
+; NEGATIVE STR_TO_INT_ARG_X: expected error containing 不是整数
+; ISOLATED_FIXTURE STR_TO_INT_ARG_X err:不是整数
 ;   CVTMP = ABS("x")
 ; DOC_SMOKE REF_CONST_TARGET_X error call
 ; NEGATIVE REF_CONST_TARGET_X: expected error containing REF 实参需要

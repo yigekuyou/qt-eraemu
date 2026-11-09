@@ -272,3 +272,13 @@ C++ 补齐 U+FF61–FF9F 日文标点和片假名映射，并处理浊音、半�
 C# `VariableEvaluator.AddPseudoCharacter`（1071–1075）构造正常 CharacterData，
 `ConstantData.GetPseudoChara`（1227–1230）使用编号 0 的新模板；并无拒绝写入规则。
 该单元测试改为检查初始空串、写入成功及读回，公共清单的原契约期望保持不变。
+
+更正：UNDECLARED_STRFORM_X、UNDECLARED_EXPR_X 实为用例错误（消息期望）。
+当前 C# `Data/IdentifierDictionary.cs:667` 抛出 CanNotInterpreted，
+`emuera-zhs.xml:224` 的文案为“无法解析的标识符”，并非清单的日文“未定義”。
+期望改为该资源片段；引擎诊断同时明确“未定义标识符”，继续拒绝错误行。
+
+更正：STR_TO_INT_ARG_X 实为用例错误（消息期望）。
+`Creator.Method.cs:3068–3074` 的 AbsMethod 使用旧 argumentTypeArray，
+`FunctionMethod.cs:285–289` 返回 ArgIsNotInt，中文资源 `emuera-zhs.xml:891`
+为“第{1}个参数不是整数”；不走 DifferentArgType。期望改为“不是整数”。

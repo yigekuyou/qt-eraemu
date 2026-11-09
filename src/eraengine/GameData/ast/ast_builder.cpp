@@ -1518,11 +1518,12 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     // 扩展默认全启用，登记过的名字是已认识的扩展。
     if (!isKnownInstructionName(line.functionName)
         && !s_extensionStatements.contains(line.functionName)) {
-        qWarning() << "[parse] 未识别的指令:" << line.functionName
-                   << "原文:" << trimmed.left(80);
-        // 结构化诊断：Warning 级（按宽容语义继续执行 = no-op），带位置与原文，
-        // 供装载期按类汇总（见 parse_diagnostic.h / 调试与错误.md 的警告等级）。
-        line.mutableErrMes() = QCoreApplication::translate("ParseDiagnostics", "未识别的指令: %1").arg(line.functionName);
+        // C# LogicalLineParser rejects an unknown bare identifier at EOL.
+        const bool bareUnknown = remainder.trimmed().isEmpty();
+        line.isError = bareUnknown;
+        line.mutableErrMes() = bareUnknown
+            ? QCoreApplication::translate("ParseDiagnostics", "无法解析的行: %1").arg(line.functionName)
+            : QCoreApplication::translate("ParseDiagnostics", "未识别的指令: %1").arg(line.functionName);
         if (diagnostics) {
             // 结构化定位（LSP/MCP 直接可用）：LSP 要 0 基 (行, 列) + 长度，MCP 要数字。
             // AstBuilder 没有 token 列号（Word 只带类别+文本），但指令名就是本行的
@@ -1530,11 +1531,10 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             // 且无需为了一个列号去改词法模型。
             const int indent = raw.indexOf(trimmed);
             const int column1 = (indent >= 0 ? indent : 0) + 1;
-            diagnostics->add(DiagSeverity::Warning, DiagCode::kUnknownInstruction,
+            diagnostics->add(bareUnknown ? DiagSeverity::Error : DiagSeverity::Warning, DiagCode::kUnknownInstruction,
                              position.filename, position.lineNumber, column1,
                              line.functionName.size(),
-                             QCoreApplication::translate("ParseDiagnostics", "未识别的指令: %1").arg(line.functionName),
-                             trimmed.left(80));
+                             line.errMes(), trimmed.left(80));
         }
     }
 

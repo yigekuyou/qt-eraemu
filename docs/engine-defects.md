@@ -484,3 +484,44 @@ known-defects 登记与 xfail 均为 0；CTest 76/76（包含 test_builtin_funct
 test_control_flow 三个哨兵）；组0与渲染自检通过；七道静态门全部通过。
 日志：`.goose/ralph/logs/work11-*.log`；逐项退出码：`work11-results.txt`。
 本次结果替代第10轮未完成的验收记录，测试运行改写的已跟踪夹具已恢复。
+
+
+## 战斗回归：数据表列名与空标签按钮
+
+BATTLE-COLUMN-LOOKUP：`DTable::columnIndex` 先前用 `DT_NOCASE` 的单元格
+比较选项决定列名是否区分大小写。默认表只有小写 `id`，实际
+`CLOSE_COMBAT_SET_ORDER:384` 读取大写 `ID` 返回0，使行动字典中的主体编号
+丢失；后续名字成为“の攻撃”。修复前组35失败摘录见
+`battle-order-red-evidence.txt`，包含主键、技能筛选数量、标签及主体名失败。
+
+C# 依据：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs`
+的 `DataTableCellGetMethod:1595–1598` 使用 `dt.Columns.Contains(name)` 和
+`row[name]`。移植改为精确名优先，再查找唯一忽略大小写匹配，歧义拒绝。
+`DT_COLUMN_ADD` 同样先调用 Contains；已有 id 时添加 ID 返回0，不能为了
+允许游戏声明 ID 而另开例外。纠正 DT_COLUMN_ADD 文档原先的相反描述。
+`BATTLE_COLUMN_LOOKUP` 覆盖两种 NOCASE 状态、添加别名列、字符串列；
+从 XML 导入大小写不同的同名列后覆盖精确优先和歧义拒绝。
+
+BATTLE-EMPTY-MODEL：空文本按钮段没有 span，旧 `flattenLine` 不导出它，
+模型无法保留其显式值。现导出无布局宽度的按钮身份，保持值7和空文本，
+不生成占位文字或伪布局 span。`test_console_backend` 直接断言恰好一个
+按钮、值等于7、空文本、无布局 span、原有几何检查通过。
+C# HtmlManager 的按钮值来源同样独立于文本，但旧版对空 cssList 不输出
+显示段；保留空按钮模型是本任务明确要求的移植差异。
+
+三项最小夹具在旧引擎上均已通过，未虚报它们转红。
+`CONV_TAG2H` 是游戏 ERB 函数，会把 @B:7@ 转成 button value='7'，
+HTML 阶段应断言值和文本而非原始标记。修复的列名缺陷解释行动主体名为空；
+实际成员窗口直接使用 DT_SELECT 的行ID，另有下述独立 XML 缺陷；两条路径分别取证。
+
+BATTLE-XML-ATTRIBUTE：真实 GET_SKILL_NAME / GET_WPN_SKILL_NAME 使用
+`//defname[@parentname='…']/skillname`。旧 parseXPath 仅接受数字谓词，
+拒绝该路径并使 XML_GET 返回0，技能名为空。成员窗口红测中三列按钮各3个
+但名称计数全0，见 `battle-member-red-evidence.txt`。按 C# XmlGetMethod
+的 XmlDocument.SelectNodes 语义补属性等值谓词，保留大小写和单双引号语义。
+`BATTLE_MEMBER_WINDOW` 分别断言三列各三个按钮及三个完整名字；
+`BATTLE_XML_PREDICATE` 覆盖非匹配项、缺失/空属性、大小写、单双引号和
+引号内斜线/右方括号，包含 XML_GET_BYNAME 共用选择路径。
+这定位了真实技能名丢失路径；未声称夹具重现真机每个旧 RESULTS 中间状态。
+
+本轮 -Werror 构建、组35、组0、CTest 76/76及七项静态门全部通过；未登记为活动 xfail。

@@ -924,3 +924,17 @@ VST_XML_REPLACE_BYNAME	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</
 VST_XML_REPLACE_BYNAME_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：按文档名替换目标节点（释放后状态还原）		int:0
 VST_XML_TOSTR	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>marker</a></root>")\nCVTMP_S '= XML_TOSTR(0)	自动生成：XML：整棵树序列化精确值		str:<root><a>marker</a></root>
 VST_XML_TOSTR_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：整棵树序列化精确值（释放后状态还原）		int:1
+BATTLE_TAG_SHAPE	func	call	CVTMP_S '= TAG_PRINT_SHAPE(@"@C:{1}@@B:7@[3] 斬撃@/B@@/C@", 20, 1)\nCVTMP = CVTMP_S != "" && FuncTagSetText_GetPrintLength(CVTMP_S) == 20 && STRFINDU(CVTMP_S, "@B:7@") >= 0	FL3.8 Function_TagSetText/Function_String ERB 原样夹具；C# StrForm/RETURNF/ARRAYCOPY 语义		int:1
+BATTLE_TAG_HTML	func	call	CVTMP_S '= CONV_TAG2H(TAG_PRINT_SHAPE(@"@C:{1}@@B:7@[3] 斬撃@/B@@/C@", 20, 1))\nCVTMP = STRFINDU(CVTMP_S, "<button value='7'>[3] 斬撃</button>") >= 0	FL3.8 Function_TagSetText/Function_String ERB 原样夹具；C# StrForm/RETURNF/ARRAYCOPY 语义		int:1
+BATTLE_TAG_NESTED	func	call	CVTMP_S '= BATTLE_TAG_SHAPE()\nCVTMP = CVTMP_S != "" && FuncTagSetText_GetPrintLength(CVTMP_S) == 20 && STRFINDU(CVTMP_S, "[3] 斬撃") >= 0	FL3.8 Function_TagSetText/Function_String ERB 原样夹具；C# StrForm/RETURNF/ARRAYCOPY 语义		int:1
+BATTLE_DYNAMIC_NAME	var	call	CVTMP_S '= BATTLE_DYNAMIC_NAME()	FL3.8 Function_TagSetText/Function_String ERB 原样夹具；C# StrForm/RETURNF/ARRAYCOPY 语义		str:勇者の攻撃
+BATTLE_CALL_SCOPE	var	call	CALL BATTLE_DRAW_CALL()\nCVTMP_S '= RESULTS:1	普通 CALL 首实参调用用户函数后，次实参仍读取调用者私有 DYNAMIC 字符串		str:勇者の攻撃
+BATTLE_CALL_RESULTS	var	call	CALL BATTLE_DRAW_CALL()\nCVTMP = RESULTS:0 != "" && FuncTagSetText_GetPrintLength(RESULTS:0) == 20	嵌套 CALL 绘制链写回 RESULTS:0		int:1
+BATTLE_ACCUMULATE	var	call	CALL BATTLE_DRAW_ACCUMULATE()\nCVTMP = RESULTS:0 != "" && STRFINDU(RESULTS:0, "<button value='7'>[3] 斬撃</button>") >= 0 && RESULTS:1 == "勇者の攻撃"	战斗普通 CALL 后私有 DYNAMIC 累加用户函数返回值并写回 RESULTS		int:1
+BATTLE_TABLE_LABELS	func	call	CALL BATTLE_TABLE_DRAW()\nCVTMP = STRFINDU(RESULTS:0, "<button value='slot3'>[3] 突撃</button>") >= 0 && STRFINDU(RESULTS:0, "<button value='slot4'>[3] 斬撃</button>") >= 0 && STRFINDU(RESULTS:0, "除外") < 0 && RESULTS:2 == "描画完了"	战斗 DT_SELECT 私有数组、行ID传参、排序筛选与 RESULTS 写回		int:1
+BATTLE_TABLE_NAME	var	call	CALL BATTLE_TABLE_DRAW()\nCVTMP_S '= RESULTS:1	战斗 DT_CELL_GETS 按行ID读取私有 DYNAMIC 主体名后插值		str:勇者の攻撃
+BATTLE_ORDER_LABELS	func	call	CALL BATTLE_TABLE_DRAW(1)\nCVTMP = STRFINDU(RESULTS:0, "<button value='slot3'>[3] 突撃</button>") >= 0 && STRFINDU(RESULTS:0, "<button value='slot4'>[3] 斬撃</button>") >= 0 && RESULTS:2 == "描画完了"	实际 CLOSE_COMBAT_SET_ORDER 大写 ID 经 DIC_SET/GETINT 后传入绘制；C# DataColumnCollection 按精确名优先、唯一忽略大小写后备解析		int:1
+BATTLE_ORDER_NAME	var	call	CALL BATTLE_TABLE_DRAW(1)\nCVTMP_S '= RESULTS:1	实际行动列表大写 ID 读取后，DT_CELL_GETS 与私有 DYNAMIC 名字插值必须完整		str:勇者の攻撃
+BATTLE_COLUMN_LOOKUP	func	call	CALL BATTLE_COLUMN_LOOKUP()\nCVTMP = RESULT	C# DataColumnCollection 列名解析独立于 DT_NOCASE；大写 ID 读取主键，添加大小写别名列返回0，字符串列同样解析		int:1
+BATTLE_MEMBER_WINDOW	func	call	CALL BATTLE_MEMBER_WINDOW()\nCVTMP = RESULT	原样 CLOSE_COMBAT_DRAW_SKILL_BUTTON 与 XML 技能名称读取；窗口 DT_SELECT 直接传行ID并复制三个 RESULTS，九个按钮及完整标签		int:1
+BATTLE_XML_PREDICATE	func	call	CALL BATTLE_XML_PREDICATE()\nCVTMP = RESULT	C# SelectNodes 属性等值谓词：单双引号、空值与缺失属性、大小写、字面量内斜线和右括号；精确名称输出		int:1

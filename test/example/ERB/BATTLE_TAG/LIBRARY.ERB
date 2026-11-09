@@ -1,0 +1,601 @@
+; Read-only extracts from FL3.8 ERB library; function bodies unchanged.
+
+@FuncTagSetText_GetPrintLength( strText )
+#FUNCTION
+#DIMS strText
+
+#DIMS strSplitBuf, 500
+#DIM  nSplitCount
+#DIM  nLoop
+#DIM  nPrintTextLen
+
+VARSET strSplitBuf, ""
+nPrintTextLen = 0
+
+SPLIT strText, "@", strSplitBuf
+nSplitCount = RESULT
+
+FOR nLoop, 0, nSplitCount
+	IF nLoop % 2 == 0
+		nPrintTextLen += FuncString_GetLength( strSplitBuf:nLoop )
+	ELSE
+		; タグの内容は無視する
+	ENDIF
+NEXT
+
+RETURNF nPrintTextLen
+
+
+;================================================================
+; 指定したタグ指定テ接吻ト文字列の非タグ部分を取得する
+;--------------------------------
+;[引数]
+;	strText		: タグ指定を含んだ表示テ接吻ト
+;					※ @@で囲むことでタグ指定として扱う
+;--------------------------------
+;[戻り値など]
+;	指定したタグ指定テ接吻ト文字列の非タグ部分
+;================================================================
+
+@TAG_PRINT_SHAPE( strText, nShapeSize, nPadding, nAlign=0 )
+#FUNCTIONS
+#DIMS strText
+#DIM  nShapeSize
+#DIM  nPadding
+#DIM  nAlign
+
+#DIMS strShapeText, 200
+#DIM  nShapeTextCnt
+
+#DIMS arrTagInfo, 20
+#DIMS strSplitBuf, 500
+#DIM  nSplitCount
+#DIM  nLoop
+
+#DIMS strTextBuf
+#DIM  nCheckedTextLen
+
+#DIMS strAlign
+
+VARSET strShapeText, ""
+nShapeTextCnt = 0
+VARSET arrTagInfo, ""
+VARSET strSplitBuf, ""
+
+VARSET RESULT, 0
+VARSET RESULTS, ""
+
+; サイズが2未満の場合は、分割せず、指定されたサイズに整形した文字列を返す
+SELECTCASE nShapeSize
+	CASE IS <= 0
+		RESULTS:0 '= ""
+		RESULT = 1
+		RETURNF RESULTS:0
+	CASE 1
+		LOCALS '= SUBSTRINGU(strText, 0, 1)
+		RESULTS:0 '= (STRLENS(LOCALS) == 1 ? LOCALS # " ")
+		RESULT = 1
+		RETURNF RESULTS:0
+ENDSELECT
+
+SELECTCASE nAlign
+	CASE 1
+		strAlign '= "R"
+	CASE 2
+		strAlign '= "C"
+	CASEELSE
+		strAlign '= "L"
+ENDSELECT
+
+SPLIT strText, "@", strSplitBuf
+nSplitCount = RESULT
+
+nCheckedTextLen = 0
+FOR nLoop, 0, nSplitCount
+	IF nLoop % 2 == 0
+		strTextBuf '= strSplitBuf:nLoop
+		WHILE STRLENSU( strTextBuf ) > 0
+			nCheckedTextLen = FuncTagSetText_GetPrintLength( strShapeText:nShapeTextCnt )
+			LOCAL = FuncString_GetLength( strTextBuf )
+			IF nCheckedTextLen + LOCAL <= nShapeSize
+				strShapeText:nShapeTextCnt += strTextBuf
+				nCheckedTextLen += LOCAL
+				strTextBuf '= ""
+			ELSE
+				; 格納できる分だけ、格納領域へ格納する
+				WHILE 1
+					LOCALS '= SUBSTRINGU( strTextBuf, 0, 1 )
+					SIF nCheckedTextLen + FuncString_GetLength( LOCALS ) > nShapeSize
+						BREAK
+					strShapeText:nShapeTextCnt += LOCALS
+					nCheckedTextLen += FuncString_GetLength( LOCALS )
+					strTextBuf '= SUBSTRINGU( strTextBuf, 1, -1 )
+				WEND
+				; 格納し終わったので、タグを关闭
+				strShapeText:nShapeTextCnt += FuncTagSetText_TagInfoText_End( arrTagInfo )
+				IF nPadding == 1
+					IF nShapeSize - nCheckedTextLen > 0
+						LOCAL = FuncString_GetLength( strShapeText:nShapeTextCnt ) + nShapeSize - nCheckedTextLen
+						strShapeText:nShapeTextCnt '= FuncString_Padding( strShapeText:nShapeTextCnt, LOCAL, " ", strAlign )
+					ENDIF
+				ENDIF
+				; 次の格納領域へ
+				nShapeTextCnt += 1
+				strShapeText:nShapeTextCnt '= FuncTagSetText_TagInfoText_Start( arrTagInfo )
+				nCheckedTextLen = 0
+			ENDIF
+		WEND
+	ELSE
+		strShapeText:nShapeTextCnt += "@" + strSplitBuf:nLoop + "@"
+		CALLF FuncTagSetText_SetTagInfo( strSplitBuf:nLoop, arrTagInfo )
+	ENDIF
+NEXT
+
+; 格納し終わったので、タグを关闭
+strShapeText:nShapeTextCnt += FuncTagSetText_TagInfoText_End( arrTagInfo )
+IF nPadding == 1
+	IF nShapeSize - nCheckedTextLen > 0
+		LOCAL = FuncString_GetLength( strShapeText:nShapeTextCnt ) + nShapeSize - nCheckedTextLen
+		strShapeText:nShapeTextCnt '= FuncString_Padding( strShapeText:nShapeTextCnt, LOCAL, " ", strAlign )
+	ENDIF
+ENDIF
+
+VARSET RESULT, 0
+VARSET RESULTS, ""
+ARRAYCOPY "strShapeText", "RESULTS"
+
+RESULT:0 = nShapeTextCnt + 1
+RETURNF RESULTS:0
+
+
+;================================================================
+;【内部处理用】
+; タグ指定テ接吻トのタグ情報を设定する
+;--------------------------------
+;[引数]
+;	strText		: タグ指定文字列
+;	arrTagInfo	: 現在のタグ情報
+;					arrTagInfo:0	= 色指定情報
+;					arrTagInfo:1	= ボタン指定情報
+;					arrTagInfo:2	= フォント指定
+;					arrTagInfo:3	= 画像指定
+;					arrTagInfo:4	= フォントスタイル指定
+;--------------------------------
+;[戻り値など]
+;================================================================
+
+@FuncTagSetText_SetTagInfo( strText, arrTagInfo )
+#FUNCTION
+#DIMS strText
+#DIMS REF arrTagInfo, 0
+
+#DIMS strTagType
+#DIMS strTagValue
+
+IF SUBSTRINGU( strText, 0, 1 ) == "/"
+	; タグ解除
+	strTagType  '= SUBSTRINGU( strText, 1, -1 )
+	strTagValue '= ""
+ELSE
+	; タグ设定
+	VARSET LOCALS, ""
+	SPLIT strText, ":", LOCALS
+	strTagType  '= LOCALS:0
+	strTagValue '= LOCALS:1
+	IF RESULT > 1
+		FOR LOCAL ,2 ,RESULT
+			strTagValue += ":" + LOCALS:LOCAL
+		NEXT
+	ENDIF
+ENDIF
+
+SELECTCASE strTagType
+		; 色指定
+	CASE "C"
+		arrTagInfo:0 '= strTagValue
+		; ボタン指定
+	CASE "B"
+		arrTagInfo:1 '= strTagValue
+		; フォント指定
+	CASE "F"
+		arrTagInfo:2 '= strTagValue
+		; 画像指定
+	CASE "I"
+		arrTagInfo:3 '= strTagValue
+		; フォントスタイル指定
+	CASE "S"
+		arrTagInfo:4 '= strTagValue
+	CASE "T"
+		arrTagInfo:5 '= strTagValue
+ENDSELECT
+
+RETURNF 0
+
+
+;================================================================
+;【内部处理用】
+; タグ指定テ接吻トのタグ指定文字列を生成する
+;--------------------------------
+;[引数]
+;	arrTagInfo	: 現在のタグ情報
+;					arrTagInfo:0	= 色指定情報
+;					arrTagInfo:1	= ボタン指定情報
+;					arrTagInfo:2	= フォント指定
+;					arrTagInfo:3	= 画像指定
+;					arrTagInfo:4	= フォントスタイル指定
+;					arrTagInfo:4	= ボタン無ツールチップ
+;--------------------------------
+;[戻り値など]
+;	RESULTS:0	: タグ指定文字列
+;================================================================
+
+@FuncTagSetText_TagInfoText_Start( arrTagInfo )
+#FUNCTIONS
+#DIMS REF arrTagInfo, 0
+
+#DIMS strTagText
+#DIM  nLoop
+
+VARSET strTagText, "" 
+
+FOR nLoop, 0, 6
+	SIF STRLENS( arrTagInfo:nLoop ) <= 0
+		CONTINUE
+
+	SELECTCASE nLoop
+		CASE 0
+			strTagText '= strTagText + @"@C:%arrTagInfo:nLoop%@"
+		CASE 1
+			strTagText '= strTagText + @"@B:%arrTagInfo:nLoop%@"
+		CASE 2
+			strTagText '= strTagText + @"@F:%arrTagInfo:nLoop%@"
+		CASE 3
+			strTagText '= strTagText + @"@I:%arrTagInfo:nLoop%@"
+		CASE 4
+			strTagText '= strTagText + @"@S:%arrTagInfo:nLoop%@"
+		CASE 5
+			strTagText '= strTagText + @"@T:%arrTagInfo:nLoop%@"
+		CASEELSE
+			; 以降、未使用
+	ENDSELECT
+NEXT
+
+RESULTS:0 '= strTagText
+RETURNF strTagText
+
+
+;================================================================
+;【内部处理用】
+; タグ指定テ接吻トのタグクローズ用のタグ指定文字列を生成する
+;--------------------------------
+;[引数]
+;	arrTagInfo	: 現在のタグ情報
+;					arrTagInfo:0	= 色指定情報
+;					arrTagInfo:1	= ボタン指定情報
+;					arrTagInfo:2	= フォント指定
+;					arrTagInfo:3	= 画像指定
+;					arrTagInfo:4	= フォントスタイル指定
+;--------------------------------
+;[戻り値など]
+;	RESULTS:0	: タグ指定文字列
+;================================================================
+
+@FuncTagSetText_TagInfoText_End( arrTagInfo )
+#FUNCTIONS
+#DIMS REF arrTagInfo, 0
+
+#DIMS strTagText
+#DIM  nLoop
+
+VARSET strTagText, "" 
+
+FOR nLoop, 0, 5
+	SIF STRLENS( arrTagInfo:nLoop ) <= 0
+		CONTINUE
+
+	SELECTCASE nLoop
+		CASE 0
+			strTagText '= strTagText + "@/C@"
+		CASE 1
+			strTagText '= strTagText + "@/B@"
+		CASE 2
+			strTagText '= strTagText + "@/F@"
+		CASE 3
+			strTagText '= strTagText + "@/I@"
+		CASE 4
+			strTagText '= strTagText + "@/S@"
+		CASEELSE
+			; 以降、未使用
+	ENDSELECT
+NEXT
+
+RESULTS:0 '= strTagText
+RETURNF strTagText
+
+
+;/************************************************************************************/
+; HTMLでの出力用处理
+;/************************************************************************************/
+;================================================================
+; タグ指定テ接吻トの描画(HTML_PRINT版)
+;--------------------------------
+;[引数]
+;	strText		: タグ指定を含んだ表示テ接吻ト
+;					※ @@で囲むことでタグ指定として扱う
+;	nExFlag		: 特殊フラグ（ビット指定）
+;					0x01 : 描画後に改行を行う
+;					0x02 : タグを無視する
+;--------------------------------
+;[戻り値など]
+;================================================================
+
+@CONV_TAG2H(strText)
+#FUNCTIONS
+#DIMS strText
+RETURNF FuncTagSetText_ConvHtmlText( strText )
+
+@FuncTagSetText_ConvHtmlText( strText )
+#FUNCTIONS
+#DIMS strText
+
+#DIMS strHtmlTag
+#DIMS strHtmlText
+#DIMS strTagType
+
+#DIMS strSplitBuf, 1000
+#DIM  nSplitCount
+
+#DIM  nLoop
+
+SPLIT strText, "@", strSplitBuf
+nSplitCount = RESULT
+
+strTagType '= ""
+strHtmlText '= ""
+FOR nLoop, 0, nSplitCount
+	IF nLoop % 2 == 0
+		; 文字列处理
+		;MEMO : 画像表示で囲まれた文字は表示文字長の算出用なので、実際の出力文字からは除外する
+		IF strTagType != "I"
+			strHtmlText += HTML_ESCAPE(strSplitBuf:nLoop)
+			;strHtmlText += strSplitBuf:nLoop
+		ENDIF
+	ELSE
+		; タグ文字处理
+		strHtmlTag '= FuncTagSetText_ConvHtmlTag( strSplitBuf:nLoop )
+		strTagType '= RESULTS:0
+		strHtmlText += strHtmlTag
+	ENDIF
+NEXT
+
+;DEBUGPRINTFORML debug - TAGSET_TEXT_CONVERT_HTMLTEXT( %strText% ) → 『%strHtmlText%』
+RETURNF strHtmlText
+
+
+;================================================================
+;【内部处理用】
+; タグ指定テ接吻トのタグ情報をHTML形式のタグに変換する
+;--------------------------------
+;[引数]
+;	strTagInfoText	: タグ文字列（"@C:value@"など）
+;--------------------------------
+;[戻り値など]
+;	HTMLテ接吻ト
+;
+;	RESULTS:0		: タグ判別用文字（"C","B","F","I" etc）
+;================================================================
+
+@FuncTagSetText_ConvHtmlTag( strTagInfoText )
+#FUNCTIONS
+#DIMS strTagInfoText
+#DIMS strToolChip
+
+#DIMS strTagType
+#DIMS strTagValue
+#DIM  nTagClose
+
+#DIMS strHtmlTag
+
+IF SUBSTRINGU( strTagInfoText, 0, 1 ) == "/"
+	; タグ解除
+	strTagType  '= SUBSTRINGU( strTagInfoText, 1, 1 )
+	IF SUBSTRINGU( strTagInfoText, 2, 1 ) == ":"
+		strTagValue '= SUBSTRINGU( strTagInfoText, 3, -1 )
+	ELSE
+		strTagValue '= ""
+	ENDIF
+	nTagClose = 1
+ELSE
+	; タグ设定
+	strTagType  '= SUBSTRINGU( strTagInfoText, 0, 1 )
+	strTagValue '= SUBSTRINGU( strTagInfoText, 2, -1 )
+	IF strTagType == "B"
+		VARSET RESULTS
+		; ツールチップ識別子がある場合ツールチップを设定
+		SPLIT strTagValue, "$", RESULTS
+		strTagValue '= RESULTS:0
+		strToolChip '= RESULTS:1
+	ENDIF
+	nTagClose = 0
+ENDIF
+
+strHtmlTag '= ""
+SELECTCASE strTagType
+	CASE "C"
+		IF nTagClose == 0
+			strHtmlTag '= @"<font color='#" + TOSTR(TOINT(strTagValue), "X6") + "'>"
+		ELSE
+			strHtmlTag '= @"</font>"
+		ENDIF
+	CASE "B"
+		; <button value='～' title='～' pos='～'>テ接吻ト</button>    title,posは省略する
+		IF STRLENS(strTagValue) > 0
+			IF nTagClose == 0
+				IF strToolChip != ""
+					strHtmlTag '= @"<button value='%strTagValue%' title='%strToolChip%'>"
+					strToolChip '= ""
+				ELSE
+					strHtmlTag '= @"<button value='%strTagValue%'>"
+				ENDIF
+			ELSE
+				strHtmlTag '= @"</button>"
+			ENDIF
+		ELSE
+			IF nTagClose == 0
+				strHtmlTag '= @"<button>"
+			ELSE
+				strHtmlTag '= @"</button>"
+			ENDIF
+		ENDIF
+	CASE "F"
+		IF nTagClose == 0
+			strHtmlTag '= @"<font face='%strTagValue%'>"
+		ELSE
+			strHtmlTag '= @"</font>"
+		ENDIF
+	CASE "S"
+		; ; フォントスタイル指定はHtml版ではvalue値に关系なく太字として扱う
+		; IF nTagClose == 0
+		; 	strHtmlTag '= @"<b>"
+		; ELSE
+		; 	strHtmlTag '= @"</b>"
+		; ENDIF
+		SELECTCASE strTagValue
+			CASE "I"
+				IF nTagClose == 0
+					strHtmlTag '= @"<i>"
+				ELSE
+					strHtmlTag '= @"</i>"
+				ENDIF
+			CASE "U"
+				IF nTagClose == 0
+					strHtmlTag '= @"<u>"
+				ELSE
+					strHtmlTag '= @"</u>"
+				ENDIF
+			CASE "S"
+				IF nTagClose == 0
+					strHtmlTag '= @"<s>"
+				ELSE
+					strHtmlTag '= @"</s>"
+				ENDIF
+			CASEELSE
+				IF nTagClose == 0
+					strHtmlTag '= @"<b>"
+				ELSE
+					strHtmlTag '= @"</b>"
+				ENDIF
+		ENDSELECT
+	CASE "T"
+		IF nTagClose == 0
+			strHtmlTag '= @"<nonbutton title='%strTagValue%'>"
+		ELSE
+			strHtmlTag '= @"</nonbutton>"
+		ENDIF
+	CASE "I"
+		IF nTagClose == 0
+			VARSET LOCALS, ""
+			SPLIT strTagValue, ",", LOCALS
+			IF STRLENS(LOCALS) > 0
+				strHtmlTag '= @"<img src='%LOCALS:0%' %LOCALS:1% %LOCALS:2%>"
+			ELSE
+				strHtmlTag '= @""
+			ENDIF
+		ELSE
+			strHtmlTag '= @""
+		ENDIF
+ENDSELECT
+
+VARSET RESULTS, ""
+SIF nTagClose == 0
+	RESULTS:0 '= strTagType
+RETURNF strHtmlTag
+
+
+;/************************************************************************************/
+; PRINT系での出力用处理
+;/************************************************************************************/
+
+
+;================================================================
+; タグ指定テ接吻トの描画
+;--------------------------------
+;[引数]
+;	strText		: タグ指定を含んだ表示テ接吻ト
+;					※ @@で囲むことでタグ指定として扱う
+;	nExFlag		: 特殊フラグ（ビット指定）
+;					0x01 : 描画後に改行を行う
+;					0x02 : タグを無視する
+;					0x04 : ボタンを数値ボタンで处理する
+;--------------------------------
+;[戻り値など]
+;================================================================
+
+@FuncString_GetLength( strSrcText )
+#FUNCTION
+	#DIMS strSrcText
+
+	#DIM  nTextLen
+
+	nTextLen = STRLENS( strSrcText )
+	; 一部のユニコード文字が表示上は全角だが、半角と判断されているので、文字数を増やす
+	nTextLen += STRCOUNT(strSrcText, UNICODE(0x2610))
+	nTextLen += STRCOUNT(strSrcText, UNICODE(0x2611))
+	nTextLen += STRCOUNT(strSrcText, UNICODE(0x2612))
+	nTextLen += STRCOUNT(strSrcText, UNICODE(0x2764))
+
+	RETURNF nTextLen
+
+
+;================================================================
+; 渡された文字列をユニコードのバイト値文字列に変換する
+;--------------------------------
+;[引数]
+;	strSrcText		: 
+;--------------------------------
+;[戻り値など]
+;	変換した文字列
+;	例）"あいうえお" → "3042304430463048304A"
+;================================================================
+
+@FuncString_Padding( strText, nLength, strPadding, strAlign )
+#FUNCTIONS
+#LOCALSIZE 4
+#LOCALSSIZE 4
+	#DIMS strText
+	#DIM  nLength
+	#DIMS strPadding
+	#DIMS strAlign
+
+	#DIM  nPaddingLength
+
+	nPaddingLength = nLength - FuncString_GetLength( strText )
+	IF nPaddingLength > 0
+		SELECTCASE TOUPPER( strAlign )
+			CASE "L", "LEFT"
+				LOCALS '= strText + (strPadding * nPaddingLength)
+			CASE "R", "RIGHT"
+				LOCALS '= (strPadding * nPaddingLength) + strText
+			CASE "C", "CENTER"
+				LOCAL:1 = (nPaddingLength / 2) + (nPaddingLength % 2)
+				LOCAL:2 = nPaddingLength / 2
+				LOCALS '= (strPadding * LOCAL:1) + strText + (strPadding * LOCAL:2)
+			CASEELSE
+				LOCALS '= @"%strText, nLength%"
+		ENDSELECT
+	ELSE
+		LOCALS '= strText
+	ENDIF
+
+	RETURNF LOCALS
+
+
+;================================================================
+; 文字の前後に存在する半角スペースを削除する
+;--------------------------------
+;[引数]
+;	strText		: 文字列
+;--------------------------------
+;[戻り値など]
+;	変換した文字列
+;================================================================

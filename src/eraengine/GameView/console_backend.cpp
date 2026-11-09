@@ -491,6 +491,12 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
 
     const auto sealButton = [&] {
         if (!inButton) return;
+        // Preserve the button segment even when it has no drawable label.
+        // flattenLine exposes its identity without adding a layout span.
+        if (button.isButton && button.spans.isEmpty()) {
+            ensureLineOpen();
+            markDirty();
+        }
         assignButtonGeneration(button);
         captureLine(m_sealed).append(button);
         button = {};
@@ -1887,7 +1893,7 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
     int idx = 0;
     for (int si = 0; si < line.segments.size(); ++si) {
         const ConsoleSegment& seg = line.segments.at(si);
-        for (const ConsoleSpan& part : seg.spans) {
+        const auto appendBlock = [&](const ConsoleSpan& part, bool identityOnly) {
             QVariantMap m = part.toVariantMap();
             m.insert("layer", part.layer());           // text / image / shape
             // 行内叠放顺序（委托内兄弟 z）：图压住先打印的字，后打印的字盖住图。
@@ -1914,7 +1920,7 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
             // 绘制，排版推进不变 —— QML 用这两个值收窄区块自己的宽高。
             m.insert("clipWidth", part.clipWidthPx);
             m.insert("clipHeight", part.clipHeightPx);
-            const int spanCols = qMax(1, part.cols);
+            const int spanCols = identityOnly ? 0 : qMax(1, part.cols);
             // 区块占几行：文本/形状恒 1 行，**图片按资源尺寸跨多行**
             // （ConsoleLayout::measurePart 已按 `<img width/height>` 算好 rows）。
             const int spanRows = qMax(1, part.rows);
@@ -1954,6 +1960,12 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
                 m.insert("generation", QVariant::fromValue<qulonglong>(seg.generation));
             out.append(m);
             ++idx;
+        };
+        for (const ConsoleSpan& part : seg.spans) appendBlock(part, false);
+        if (seg.isButton && seg.spans.isEmpty()) {
+            // A value-only button has no glyphs or layout extent. Keep the
+            // segment addressable by model consumers without a fake text span.
+            appendBlock(ConsoleSpan{}, true);
         }
     }
     return out;

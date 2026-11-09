@@ -14,7 +14,7 @@
 - 类型省略时调用 `dt.Columns.Add(cName)` 而不指定类型，列类型取 .NET `DataColumn` 的默认值 **string**（推定：源码只是不传类型；`DT_COLUMN_EXIST` 反读时应得 5）。
 - 第 4 参数是「允许空值」：省略或非 0 → `AllowDBNull = true`（默认允许）；显式给 0 → `AllowDBNull = false`（推定：源码为 `nullable = args.Count == 4 ? args[3] != 0 : true`，实际只赋给 `DataColumn.AllowDBNull`）。
 - 类型关键字不认识、或编号不在 1..5 时抛 `CodeEE`（`trerror.UnsupportedType`，`Runtime/Script/Statements/Function/Creator.Method.cs:1382`），不是返回错误码。
-- 列名 `"id"` 已由 `DT_CREATE` 自动创建，再添加同名（同大小写）列会走「已存在 → 0」分支；表区分大小写时添加 `"ID"` 是另一列（可加、也可被 `DT_COLUMN_REMOVE` 删除）。
+- 列名 `"id"` 已由 `DT_CREATE` 自动创建；添加 `"id"` 或 `"ID"` 都先经过 `dt.Columns.Contains(cName)` 并返回 `0`。列名查询采用精确匹配优先、唯一忽略大小写匹配后备；`DT_NOCASE` 控制单元格值比较，不控制列名查询。
 - 不影响已有行：列被追加后，已有行在该列上是 NULL（若 `AllowDBNull = false`，`DT_ROW_SET` 想把它改为 NULL 之类操作会由 .NET 拒绝，属推定）。
 
 ## 用法

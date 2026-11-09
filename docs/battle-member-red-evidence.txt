@@ -1,0 +1,17 @@
+修复 XPath 属性谓词前：组35退出1。按钮3列均3个，技能名3列均0。完整日志 /tmp/ralph8-member-red.log。
+[BATTLE_ACTOR] did=17942429108720023 chara=0 list=slash,slash,slash, count=3
+[BATTLE_SKILLS] count=6
+[PASS] MEM_C3_BUTTON
+[MEASURE]MEM_C3_BUTTON
+[BATTLE_COLUMNS] 3=<font color='#FFFFFF'><button value='\[INPUT_FROM:SKILL_SLOT\]\[CHARA_DID:17942429108720023\]\[SKILL_SLOT_IDX:0\]'>[1] </button></font>                <font color='#FFFFFF'><button value='\[INPUT_FROM:SKILL_SLOT\]\[CHARA_DID:17942429108720023\]\[SKILL_SLOT_IDX:1\]'>[2] </button></font>                <font color='#FFFFFF'><button value='\[INPUT_FROM:SKILL_SLOT\]\[CHARA_DID:17942429108720023\]\[SKILL_SLOT_IDX:2\]'>[3] </button></font>                   [btn:1,2,3]
+[BATTLE_COLUMNS] 4=<font color='#FFFFFF'><button value='\[INPUT_FROM:SKILL_SLOT\]\[CHARA_DID:17942429108720023\]\[SKILL_SLOT_IDX:3\]'>[4] </button></font>                <font color='#FFFFFF'><button value='\[INPUT_FROM:SKILL_SLOT\]\[CHARA_DID:17942429108720023\]\[SKILL_SLOT_IDX:4\]'>[5] </button></font>                <font color='#FFFFFF'><button value='\[INPUT_FROM:SKILL_SLOT\]\[CHARA_DID:17942429108720023\]\[SKILL_SLOT_IDX:5\]'>[6] </button></font>                   [btn:4,5,6]
+[BATTLE_COLUMNS] 5=<font color='#FFFFFF'><button value='\[INPUT_FROM:SKILL_SLOT\]\[CHARA_DID:17942429108720023\]\[SKILL_SLOT_IDX:6\]'>[7] </button></font>                <font color='#FFFFFF'><button value='\[INPUT_FROM:SKILL_SLOT\]\[CHARA_DID:17942429108720023\]\[SKILL_SLOT_IDX:7\]'>[8] </button></font>                <font color='#FFFFFF'><button value='\[INPUT_FROM:SKILL_SLOT\]\[CHARA_DID:17942429108720023\]\[SKILL_SLOT_IDX:8\]'>[9] </button></font>                   [btn:7,8,9]
+[PASS] MEM_C4_BUTTON
+[MEASURE]MEM_C4_BUTTON
+[PASS] MEM_C5_BUTTON
+[MEASURE]MEM_C5_BUTTON
+[FAIL] MEM_C3_NAME : got=0 want=3
+[FAIL] MEM_C4_NAME : got=0 want=3
+[FAIL] MEM_C5_NAME : got=0 want=3
+[FAIL] BATTLE_MEMBER_WINDOW : got=0 want=1
+[FAIL] BATTLE_MEMBER_WINDOW : got=0 want=1

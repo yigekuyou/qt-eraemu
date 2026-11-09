@@ -112,6 +112,8 @@ XmlGetMethod（无 byname 的构造）:
 
 ## 备注
 
+- 移植侧战斗回归覆盖 `//defname[@parentname='slash']/skillname` 属性等值谓词；属性名及值区分大小写，值支持单双引号、空串和引号内的 `/`、`]`。与 C# `SelectNodes` 的该语法对齐；不表示移植侧已支持完整 XPath。
+
 - 语义据源码；EM readme 描述的第 1 参数「整数 → 用保存的文档，不存在返回 -1」「第 3 参数为字符串数组时结果写入该数组」「第 4 参数 1=InnerText, 2=InnerXml, 3=OuterXml, 其他=Value」与源码一致。readme 未记载风格值 `4`（`Name`）——那是源码额外支持的值（`OutPutNode` 的 `case 4`），如实记录。
 - **第 3 参数给整数 `0` 会崩溃**：源码判断「是整数且非 0」才写 `RESULTS`，否则一律强转 `arguments[2] as VariableTerm`；整数 `0` 的字面量强转得到 `null`，随后 `.Identifier` 抛 `NullReferenceException`。因此「想只看个数」必须**省略第 3 参数**，不能写 `0`（此结论据源码分支结构推得，未运行验证，标注为推定）。
 - 风格 `0`（默认）取的是 `XmlNode.Value`：对元素节点为 `null`（写入字符串数组后读到的是空串），只对属性/文本节点有意义。取元素内容请用 `1`/`2`/`3`（据 .NET `XmlNode.Value` 语义推得，标注为推定）。

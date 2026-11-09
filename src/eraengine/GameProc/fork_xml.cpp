@@ -23,7 +23,7 @@
 //   · 解析/序列化：Qt6::Core 的 QXmlStreamReader（已链接，零新依赖）
 //   · 文档模型  ：自建小 DOM（元素/文本/属性/注释/PI + 父指针，够增删改查）
 //   · 路径选择  ：**自研 XPath 子集**（Qt 6 已移除 XML Patterns，没有现成的）
-//      支持：`/a/b`、`./k`、`//t`、`.`、`..`、`@attr`、`*`、`[n]`（1 起算）
+//      支持：`/a/b`、`./k`、`//t`、`.`、`..`、`@attr`、`*`、`[n]`（1 起算）、`[@attr='value']`（单双引号）
 //      —— 覆盖 era 游戏与本文档用例里出现的全部写法（见 test/data/functions/XML_*.md）。
 //
 // 文档字典 = C# VariableData.DataXmlDocument（键 = 下标字符串）。
@@ -215,12 +215,14 @@ XNodePtr parseXml(const QString& xml, bool& ok) {
 // ---------------------------------------------------------------------------
 // XPath 子集
 //   path := ('/' | '//')? step ('/' | '//') step*
-//   step := '.' | '..' | '@' name | '*' | name   （可带 [n] 位置谓词）
+//   step := '.' | '..' | '@' name | '*' | name   （可带 [n] 位置谓词或 [@attr='value'] 属性等值谓词）
 // ---------------------------------------------------------------------------
 struct XStep {
     enum Type { Name, Wildcard, Self, Parent, Attr } type = Name;
     QString name;
     int index = -1;          // [n]，1 起算；-1 = 无谓词
+    QString attrName;
+    QString attrValue;
     bool descendant = false; // 该步前面是 '//'
 };
 
@@ -259,14 +261,49 @@ bool parseXPath(const QString& path, QList<XStep>& steps) {
         } else {
             return false;
         }
-        // 谓词 [n]
+        // XPath literals may contain '/' or ']'; only an unquoted ']' ends
+        // the predicate. Attribute names and values remain case-sensitive,
+        // as in XmlDocument.SelectNodes (Creator.Method.cs:112).
         if (i < n && path.at(i) == QLatin1Char('[')) {
-            const int close = path.indexOf(QLatin1Char(']'), i);
-            if (close < 0) return false;
-            bool okNum = false;
-            const int idx = path.mid(i + 1, close - i - 1).trimmed().toInt(&okNum);
-            if (!okNum || idx < 1) return false;   // 只支持 [数字]
-            s.index = idx;
+            int close = i + 1;
+            QChar quote;
+            for (; close < n; ++close) {
+                const QChar c = path.at(close);
+                if (!quote.isNull()) {
+                    if (c == quote) quote = QChar();
+                } else if (c == QLatin1Char('\'') || c == QLatin1Char('"')) {
+                    quote = c;
+                } else if (c == QLatin1Char(']')) {
+                    break;
+                }
+            }
+            if (close == n) return false;
+            const QString predicate = path.mid(i + 1, close - i - 1).trimmed();
+            if (predicate.startsWith(QLatin1Char('@'))) {
+                int pos = 1;
+                while (pos < predicate.size()) {
+                    const QChar c = predicate.at(pos);
+                    if (!c.isLetterOrNumber() && c != QLatin1Char('_')
+                        && c != QLatin1Char('-') && c != QLatin1Char('.')
+                        && c != QLatin1Char(':')) break;
+                    ++pos;
+                }
+                s.attrName = predicate.mid(1, pos - 1);
+                const QString tail = predicate.mid(pos).trimmed();
+                if (s.attrName.isEmpty() || !tail.startsWith(QLatin1Char('='))) return false;
+                const QString literal = tail.mid(1).trimmed();
+                if (literal.size() < 2) return false;
+                const QChar delimiter = literal.front();
+                if ((delimiter != QLatin1Char('\'') && delimiter != QLatin1Char('"'))
+                    || literal.back() != delimiter) return false;
+                s.attrValue = literal.mid(1, literal.size() - 2);
+                if (s.attrValue.contains(delimiter)) return false;
+            } else {
+                bool okNum = false;
+                const int idx = predicate.toInt(&okNum);
+                if (!okNum || idx < 1) return false;
+                s.index = idx;
+            }
             i = close + 1;
         }
         steps.append(s);
@@ -338,6 +375,13 @@ QList<XNodePtr> selectNodes(const XNodePtr& doc, const QString& path, bool& ok) 
     for (const XStep& s : steps) {
         QList<XNodePtr> next;
         selectStep(cur, s, next);
+        if (!s.attrName.isEmpty()) {
+            next.removeIf([&s](const XNodePtr& node) {
+                for (const auto& attr : node->attrs)
+                    if (attr.first == s.attrName && attr.second == s.attrValue) return false;
+                return true;
+            });
+        }
         if (s.index > 0) {
             if (next.size() < s.index) next.clear();
             else next = { next.at(s.index - 1) };

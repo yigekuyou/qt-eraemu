@@ -1,0 +1,13 @@
+; Minimal game dependencies for the original skill drawing body.
+#DIMS _LIST_ACTIVE_SKILL_SLOT, 1, 1
+#DIMS SKILL_DEF_LIST, 16
+#DIM XMLID_SKILL, 1
+#DIM XMLID_WPN_SKILL, 1
+#DIM _LIST_INDEX_COMMA
+#DIM _LIST_INDEX_LEFT
+#DIM _LIST_INDEX_RIGHT
+#DIM CONST 颜色_白 = 16777215
+#DIM CONST 颜色_選択中 = 65280
+#DIM CONST 颜色_選択不可 = 8421504
+#DIM CONST 颜色_注釈 = 8421504
+#DIM CONST 技能_ジャンル_战斗 = 0

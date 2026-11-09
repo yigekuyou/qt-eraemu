@@ -1,0 +1,219 @@
+; Private DYNAMIC interpolation used in combat damage messages.
+@BATTLE_DYNAMIC_NAME()
+#FUNCTIONS
+#DIMS DYNAMIC S
+S '= "勇者"
+LOCALS '= @"%S%の攻撃"
+RETURNF LOCALS
+
+; Exercise the exact nested formatted-string call used by skill drawing.
+@BATTLE_TAG_SHAPE()
+#FUNCTIONS
+#DIMS DYNAMIC SKILL_NAME
+SKILL_NAME '= "斬撃"
+LOCALS = %TAG_PRINT_SHAPE(@"@C:{1}@@B:7@[3] %SKILL_NAME%@/B@@/C@", 20, 1)%
+RETURNF LOCALS
+
+; Ordinary CALL must retain its caller scope after evaluating a method argument.
+; The second argument is the private name used by the combat message/skill.
+@BATTLE_DRAW_CALL()
+#DIMS DYNAMIC S
+S '= "勇者"
+CALL BATTLE_DRAW_RECEIVE(BATTLE_TAG_SHAPE(), @"%S%の攻撃")
+RETURN
+
+@BATTLE_DRAW_RECEIVE(ARGTEXT, NAME_TEXT)
+#DIMS ARGTEXT
+#DIMS NAME_TEXT
+LOCALS '= CONV_TAG2H("@B:7@@/B@")
+RESULTS:0 '= ARGTEXT
+RESULTS:1 '= NAME_TEXT
+RESULTS:2 '= LOCALS
+HTML_PRINT RESULTS:2
+RETURN
+
+; Combat retains private accumulators across CALL and expression methods.
+@BATTLE_DRAW_ACCUMULATE()
+#DIMS DYNAMIC S
+#DIMS DYNAMIC EQUIP_SKILL_STR1
+S '= "勇者"
+CALL BATTLE_CASTABLE()
+FOR LOCAL, 0, 2
+    LOCALS = %TAG_PRINT_SHAPE(@"@C:{1}@@B:7@[3] 斬撃@/B@@/C@", 20, 1)%
+    EQUIP_SKILL_STR1 += CONV_TAG2H(LOCALS)
+NEXT
+RESULTS:0 = %EQUIP_SKILL_STR1%
+RESULTS:1 = %S%の攻撃
+RETURN
+
+@BATTLE_CASTABLE()
+#DIMS DYNAMIC S
+S '= "敵"
+RETURN 1
+
+; Reduced CLOSE_COMBAT_DRAW_MEMBER_WINDOW -> DRAW_SKILL_BUTTON path.
+; Keep real DT row IDs, private output arrays, selected equipment slots,
+; nested CALL, DYNAMIC names, and RESULTS copy-out in the caller loop.
+@BATTLE_TABLE_DRAW(USE_ORDER = 0)
+#DIM USE_ORDER
+#DIM DYNAMIC ACTOR_DID
+#DIMS DYNAMIC ACTOR_LIST, 4
+#DIM DYNAMIC IDX, 4
+#DIMS DYNAMIC COLUMN, 4
+DT_CREATE "battle_actor"
+DT_COLUMN_ADD "battle_actor", "CHARA_ID", "int64"
+DT_COLUMN_ADD "battle_actor", "CHARA_NAME", "string"
+DT_ROW_ADD "battle_actor", "CHARA_ID", 3, "CHARA_NAME", "勇者"
+DT_CREATE "battle_skill"
+DT_COLUMN_ADD "battle_skill", "CHARA_ID", "int64"
+DT_COLUMN_ADD "battle_skill", "EQUIP_DID", "int64"
+DT_COLUMN_ADD "battle_skill", "SKILL_SLOT_IDX", "int64"
+DT_COLUMN_ADD "battle_skill", "SKILL_NAME", "string"
+DT_ROW_ADD "battle_skill", "CHARA_ID", 3, "EQUIP_DID", 8, "SKILL_SLOT_IDX", 4, "SKILL_NAME", "斬撃"
+DT_ROW_ADD "battle_skill", "CHARA_ID", 3, "EQUIP_DID", 8, "SKILL_SLOT_IDX", 3, "SKILL_NAME", "突撃"
+DT_ROW_ADD "battle_skill", "CHARA_ID", 3, "EQUIP_DID", 0, "SKILL_SLOT_IDX", 0, "SKILL_NAME", "除外"
+DT_SELECT "battle_actor", "CHARA_ID = 3", , IDX
+CALL ASSERT_EQ(RESULT, 1, "BATTLE_TABLE_ACTOR_COUNT")
+FOR LOCAL, 0, 1
+    RESULTS:1 = 目
+    RESULTS:2 = 口
+    IF USE_ORDER
+        ; CLOSE_COMBAT_SET_ORDER uses uppercase ID, then main reads the dictionary.
+        ACTOR_LIST:LOCAL = %DIC_SET(ACTOR_LIST:LOCAL, "ACTOR_DID", TOSTR(DT_CELL_GET("battle_actor", IDX:LOCAL, "ID", 1)))%
+        ACTOR_DID = DIC_GETINT(ACTOR_LIST:LOCAL, "ACTOR_DID")
+        CALL ASSERT_EQ(ACTOR_DID, IDX:LOCAL, "BATTLE_ORDER_ROW_ID")
+        CALL BATTLE_TABLE_SKILLS(ACTOR_DID)
+    ELSE
+        CALL BATTLE_TABLE_SKILLS(IDX:LOCAL)
+    ENDIF
+    COLUMN:0 = %RESULTS:0%
+    COLUMN:1 = %RESULTS:1%
+    COLUMN:2 = %RESULTS:2%
+NEXT
+DT_RELEASE "battle_actor"
+DT_RELEASE "battle_skill"
+RESULTS:0 = %COLUMN:0%
+RESULTS:1 = %COLUMN:1%
+RESULTS:2 = %COLUMN:2%
+RETURN
+
+@BATTLE_TABLE_SKILLS(CHARA_DID)
+#DIM CHARA_DID
+#DIM DYNAMIC CHARA_ID
+#DIM DYNAMIC SKILL_DID, 4
+#DIMS DYNAMIC SKILL_NAME
+#DIMS DYNAMIC BTN_ID
+#DIMS DYNAMIC ATK_CHARA_NAME
+#DIMS DYNAMIC EQUIP_SKILL_STR1
+CHARA_ID = DT_CELL_GET("battle_actor", CHARA_DID, "CHARA_ID", 1)
+SIF CHARA_ID == -1
+    RETURN
+ATK_CHARA_NAME = %DT_CELL_GETS("battle_actor", CHARA_DID, "CHARA_NAME", 1)%
+DT_SELECT "battle_skill", @"CHARA_ID = {CHARA_ID} AND NOT EQUIP_DID = 0", "SKILL_SLOT_IDX ASC", SKILL_DID
+CALL ASSERT_EQ(RESULT, 2, "BATTLE_TABLE_SKILL_COUNT")
+FOR LOCAL, 0, 2
+    BTN_ID '= @"slot{DT_CELL_GET("battle_skill", SKILL_DID:LOCAL, "SKILL_SLOT_IDX", 1)}"
+    SKILL_NAME = %DT_CELL_GETS("battle_skill", SKILL_DID:LOCAL, "SKILL_NAME", 1)%
+    CALL BATTLE_CASTABLE()
+    LOCALS = %TAG_PRINT_SHAPE(@"@C:{1}@@B:%BTN_ID%@[3] %SKILL_NAME%@/B@@/C@", 20, 1)%
+    EQUIP_SKILL_STR1 += CONV_TAG2H(LOCALS)
+NEXT
+RESULTS:0 = %EQUIP_SKILL_STR1%
+RESULTS:1 '= @"%ATK_CHARA_NAME%の攻撃"
+RESULTS:2 = 描画完了
+RETURN
+
+; FL3.8 SYSTEM/LIBRARY/LIST/_Dictionary.ERB:153, unchanged wrapper.
+@DIC_GETINT(_DICTIONARY, _KEY)
+#FUNCTION
+#DIMS _DICTIONARY
+#DIMS _KEY
+RETURNF TOINT(DIC_GET(_DICTIONARY, _KEY))
+
+; Column lookup is independent of cell-value case sensitivity.
+@BATTLE_COLUMN_LOOKUP()
+#DIM DYNAMIC ROW_ID
+#DIM DYNAMIC OK = 1
+#DIMS DYNAMIC SCHEMA
+#DIMS DYNAMIC TABLE_XML
+DT_CREATE "battle_columns"
+DT_ROW_ADD "battle_columns"
+ROW_ID = RESULT
+OK = OK && DT_CELL_GET("battle_columns", 0, "ID") == ROW_ID
+CALL ASSERT_EQ((DT_CELL_GET("battle_columns", 0, "ID") == ROW_ID), 1, "BATTLE_COLUMN_STEP_01")
+OK = OK && DT_CELL_GET("battle_columns", 0, "Id") == ROW_ID
+CALL ASSERT_EQ((DT_CELL_GET("battle_columns", 0, "Id") == ROW_ID), 1, "BATTLE_COLUMN_STEP_02")
+; C# checks Columns.Contains before Add: ID aliases the existing id column.
+DT_COLUMN_ADD "battle_columns", "ID", "int64"
+OK = OK && RESULT == 0
+CALL ASSERT_EQ((RESULT == 0), 1, "BATTLE_COLUMN_STEP_03")
+OK = OK && DT_COLUMN_LENGTH("battle_columns") == 1
+CALL ASSERT_EQ((DT_COLUMN_LENGTH("battle_columns") == 1), 1, "BATTLE_COLUMN_STEP_04")
+DT_NOCASE "battle_columns", 1
+OK = OK && DT_CELL_GET("battle_columns", 0, "ID") == ROW_ID
+CALL ASSERT_EQ((DT_CELL_GET("battle_columns", 0, "ID") == ROW_ID), 1, "BATTLE_COLUMN_STEP_05")
+DT_NOCASE "battle_columns", 0
+OK = OK && DT_CELL_GET("battle_columns", 0, "Id") == ROW_ID
+CALL ASSERT_EQ((DT_CELL_GET("battle_columns", 0, "Id") == ROW_ID), 1, "BATTLE_COLUMN_STEP_06")
+DT_COLUMN_ADD "battle_columns", "OnlyName", "string"
+DT_CELL_SET "battle_columns", ROW_ID, "onlyname", "保持", 1
+OK = OK && DT_CELL_GETS("battle_columns", 0, "ONLYNAME") == "保持"
+CALL ASSERT_EQ((DT_CELL_GETS("battle_columns", 0, "ONLYNAME") == "保持"), 1, "BATTLE_COLUMN_STEP_07")
+DT_NOCASE "battle_columns", 0
+OK = OK && DT_CELL_GETS("battle_columns", 0, "onlyname") == "保持"
+CALL ASSERT_EQ((DT_CELL_GETS("battle_columns", 0, "onlyname") == "保持"), 1, "BATTLE_COLUMN_STEP_08")
+DT_RELEASE "battle_columns"
+; XML can supply case-distinct columns even though DT_COLUMN_ADD rejects aliases.
+SCHEMA '= REPLACE("<xs:schema><xs:element name='id' type='xs:long'/><xs:element name='ID' type='xs:long'/></xs:schema>", "'", UNICODE(34))
+TABLE_XML '= "<DocumentElement><battle_columns><id>17</id><ID>731</ID></battle_columns></DocumentElement>"
+CALL ASSERT_EQ((STRFINDU(TABLE_XML, "<id>17</id><ID>731</ID>") >= 0), 1, "BATTLE_XML_INPUT")
+DT_FROMXML "battle_columns", SCHEMA, TABLE_XML
+OK = OK && RESULT == 1
+CALL ASSERT_EQ((RESULT == 1), 1, "BATTLE_COLUMN_STEP_09")
+OK = OK && DT_CELL_GET("battle_columns", 0, "id") == 17
+CALL ASSERT_EQ((DT_CELL_GET("battle_columns", 0, "id") == 17), 1, "BATTLE_COLUMN_STEP_10")
+OK = OK && DT_CELL_GET("battle_columns", 0, "ID") == 731
+CALL ASSERT_EQ((DT_CELL_GET("battle_columns", 0, "ID") == 731), 1, "BATTLE_COLUMN_STEP_11")
+OK = OK && DT_COLUMN_EXIST("battle_columns", "Id") == 0
+CALL ASSERT_EQ((DT_COLUMN_EXIST("battle_columns", "Id") == 0), 1, "BATTLE_COLUMN_STEP_12")
+OK = OK && DT_CELL_ISNULL("battle_columns", 0, "Id") == -2
+CALL ASSERT_EQ((DT_CELL_ISNULL("battle_columns", 0, "Id") == -2), 1, "BATTLE_COLUMN_STEP_13")
+DT_NOCASE "battle_columns", 1
+OK = OK && DT_CELL_GET("battle_columns", 0, "id") == 17
+CALL ASSERT_EQ((DT_CELL_GET("battle_columns", 0, "id") == 17), 1, "BATTLE_COLUMN_STEP_14")
+OK = OK && DT_CELL_GET("battle_columns", 0, "ID") == 731
+CALL ASSERT_EQ((DT_CELL_GET("battle_columns", 0, "ID") == 731), 1, "BATTLE_COLUMN_STEP_15")
+OK = OK && DT_COLUMN_EXIST("battle_columns", "Id") == 0
+CALL ASSERT_EQ((DT_COLUMN_EXIST("battle_columns", "Id") == 0), 1, "BATTLE_COLUMN_STEP_16")
+DT_RELEASE "battle_columns"
+RETURN OK
+
+; C# SelectNodes attribute equality: decoys, missing attributes, literal delimiters.
+@BATTLE_XML_PREDICATE()
+#DIM DYNAMIC OK = 1
+#DIMS DYNAMIC PATH_TEXT
+XML_DOCUMENT 9103, "<root><defname parentname='other'><skillname>除外</skillname></defname><defname parentname='slash'><skillname>斬撃</skillname></defname><defname><skillname>欠落</skillname></defname><defname parentname='a/]b'><skillname>特殊</skillname></defname><defname parentname=''><skillname>空属性</skillname></defname></root>"
+VARSET RESULTS
+XML_GET 9103, "//defname[@parentname='slash']/skillname", RESULTS, 1
+OK = OK && RESULT == 1 && RESULTS:0 == "斬撃"
+CALL ASSERT_EQ(OK, 1, "XML_ATTR_SINGLE")
+PATH_TEXT '= "//defname[@parentname = 'slash']/skillname"
+PATH_TEXT '= REPLACE(PATH_TEXT, "'", UNICODE(34))
+XML_GET_BYNAME "9103", PATH_TEXT, RESULTS, 1
+OK = OK && RESULT == 1 && RESULTS:0 == "斬撃"
+CALL ASSERT_EQ(OK, 1, "XML_ATTR_DOUBLE")
+XML_GET 9103, "//defname[@parentname='SLASH']/skillname", RESULTS, 1
+OK = OK && RESULT == 0
+XML_GET 9103, "//defname[@ParentName='slash']/skillname", RESULTS, 1
+OK = OK && RESULT == 0
+XML_GET 9103, "//defname[@parentname='absent']/skillname", RESULTS, 1
+OK = OK && RESULT == 0
+CALL ASSERT_EQ(OK, 1, "XML_ATTR_NO_MATCH")
+XML_GET 9103, "//defname[@parentname='a/]b']/skillname", RESULTS, 1
+OK = OK && RESULT == 1 && RESULTS:0 == "特殊"
+CALL ASSERT_EQ(OK, 1, "XML_ATTR_DELIMITERS")
+XML_GET 9103, "//defname[@parentname='']/skillname", RESULTS, 1
+OK = OK && RESULT == 1 && RESULTS:0 == "空属性"
+CALL ASSERT_EQ(OK, 1, "XML_ATTR_EMPTY")
+XML_RELEASE 9103
+RETURN OK

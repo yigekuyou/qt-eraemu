@@ -106,13 +106,25 @@ struct DTable {
     QList<DColumn> columns;
     QList<QList<QVariant>> rows;    // 无效 QVariant == DBNull
 
-    [[nodiscard]] int columnIndex(const QString& col) const {
+    [[nodiscard]] int exactColumnIndex(const QString& col) const {
         for (int i = 0; i < columns.size(); ++i) {
-            if (caseSensitive ? columns.at(i).name == col
-                              : columns.at(i).name.compare(col, Qt::CaseInsensitive) == 0)
-                return i;
+            if (columns.at(i).name == col) return i;
         }
         return -1;
+    }
+
+    [[nodiscard]] int columnIndex(const QString& col) const {
+        // DataColumnCollection resolves exact names before a unique folded name.
+        // DataTable.CaseSensitive controls cell comparisons, not column lookup.
+        const int exact = exactColumnIndex(col);
+        if (exact >= 0) return exact;
+        int match = -1;
+        for (int i = 0; i < columns.size(); ++i) {
+            if (columns.at(i).name.compare(col, Qt::CaseInsensitive) != 0) continue;
+            if (match >= 0) return -1; // Contains() rejects ambiguous names.
+            match = i;
+        }
+        return match;
     }
     [[nodiscard]] int idColumn() const { return columns.isEmpty() ? -1 : 0; }
 };

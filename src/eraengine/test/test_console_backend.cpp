@@ -36,6 +36,7 @@
 
 #include "ast/print_template.h"
 #include "console_backend.h"
+#include "console_plane.h"
 #include "graphics_store.h"
 #include "key_map.h"
 #include "resource_image_provider.h"
@@ -79,6 +80,31 @@ int main(int argc, char* argv[]) {
 
     qDebug() << "ConsoleBackend test";
     qDebug() << "===================";
+
+    // Empty combat labels must retain their explicit button value in the model.
+    {
+        ConsoleBackend console;
+        console.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(
+            QStringLiteral("<button value='7'></button>")));
+        console.flush();
+        int buttons = 0;
+        for (int row = 0; row < console.rowCount(); ++row) {
+            for (const QVariant& block : console.lineBlocks(row)) {
+                const QVariantMap item = block.toMap();
+                if (!item.value("isButton").toBool()) continue;
+                ++buttons;
+                check(item.value("btnValue").toString() == QStringLiteral("7"),
+                      "empty combat button model value is 7 (never _)");
+            }
+        }
+        check(buttons == 1, "empty combat label creates exactly one model button");
+        console.newline();
+        check(ConsolePlane::inspect(console.buffer(), console.layout()).isEmpty(),
+              "empty combat button has no invalid drawable span");
+        check(console.lineText(0).isEmpty(), "empty combat button adds no placeholder text");
+        check(flatSpansOf(console.buffer().at(0)).isEmpty(),
+              "value-only button does not add layout extent");
+    }
 
     // ---- 1. 输出写入 ----
     qDebug() << "\n1) 输出写入（print/newline）";

@@ -471,8 +471,46 @@ int main(int argc, char* argv[]) {
         };
         write("CSV/GameBase.csv", "; ERD contract fixture\n");
         write("CSV/ABL.csv", "2,Skill\n");
+        // File order is deliberately opposite to template NO order (review regression).
+        // ConstantData.loadCharacterDataFile:1459 / LoadData:702-713: NO 7 owns Ally.
+        write("CSV/Chara1.csv", "NO,9\nNAME,Bob\nCALLNAME,Ally\nNICKNAME,Boss\nMASTERNAME,Ali\n");
+        write("CSV/Chara2.csv", "NO,7\nNAME,Alice\nCALLNAME,Ally\nNICKNAME,Ali\nMASTERNAME,Boss\n");
         write("ERB/G.ERH", "#DIM FOO,3\n#DIM BAR,3,3\n#DIM CUBE,3,3,3\n#DIM MISSING,3\n");
-        write("ERB/MAIN.ERB", "@SYSTEM_TITLE\nPRINTL ERD fixture\nQUIT\n");
+        write("ERB/MAIN.ERB", R"ERB(@SYSTEM_TITLE
+PRINTL ERD fixture
+QUIT
+@GETNUMB_CONTRACT
+#DIM PRIVATE_NUMBER
+PRINTVL GETNUMB("CHARANUM", "unknown")
+A:0 = GETNUMB("CHARANUM", "unknown")
+A:1 = GETNUMB("NO", "unknown")
+A:2 = GETNUMB("NAME", "Alice")
+A:3 = GETNUMB("CALLNAME", "Ally")
+A:4 = GETNUMB("NAME", "Ally")
+A:5 = GETNUMB("CALLNAME", "Alice")
+A:6 = GETNUMB("NAME", "Ali")
+A:7 = GETNUMB("CALLNAME", "Boss")
+A:8 = GETNUMB("NAME", "unknown")
+A:9 = GETNUMB("CALLNAME", "alice")
+A:10 = GETNUMB("ABL", "Skill")
+A:11 = GETNUMB("FOO", "One")
+A:12 = GETNUMB("FOO", "Uno")
+A:13 = GETNUMB("PRIVATE_NUMBER", "unknown")
+A:14 = GETNUMB("NAME", "Bob")
+A:15 = GETNUMB("RELATION", "Ally")
+PRINTVL GETNUMB("NAME", "Ally")
+PRINTVL GETNUMB("CALLNAME", "Ally")
+PRINTVL GETNUMB("RELATION", "Ally")
+A:16 = GETNUMB("RELATION", "Boss")
+A:17 = GETNUMB("RELATION", "Ali")
+RETURN
+@GETNUMB_UNKNOWN
+A:0 = GETNUMB("NOT_A_VARIABLE", "unknown")
+RETURN
+@GETNUMB_OTHER_SCOPE
+A:0 = GETNUMB("PRIVATE_NUMBER", "unknown")
+RETURN
+)ERB");
         write("ERB/names/foo.erd", "0,Zero\n1,One\n2,Two\n3,Outside\n-1,Negative\n");
         // Same index, distinct keyword in a second file: both forward aliases survive.
         write("ERB/z-aliases/FOO.ERD", "1,Uno\n2,Second\n");
@@ -490,6 +528,24 @@ int main(int argc, char* argv[]) {
                 return ast ? engine.getExpressionEvaluator()->evaluate(
                     *ast, engine.getVariableStorage()).toString() : QStringLiteral("<null>");
             };
+            // Execute loaded ERB, including the review's PRINTVL scalar reproducer.
+            auto* runner = engine.getScriptRunner();
+            runner->setStepLimit(1000);
+            engine.getParseTable()->setEntryPoint("GETNUMB_CONTRACT");
+            check(runner->runToCompletion() == ExecState::Halt, "GETNUMB contract script halts normally");
+            const QList<qint64> expected = {-1, -1, 7, 7, 7, 7, 7, 7, -1, -1, 2, 1, 1, -1, 9, 7, 7, 7};
+            for (int i = 0; i < expected.size(); ++i)
+                check(engine.getVariableStorage()->getSystemVariable("A", i) == expected.at(i),
+                      QStringLiteral("GETNUMB script A:%1 == %2").arg(i).arg(expected.at(i)));
+            for (const QString& entry : {QStringLiteral("GETNUMB_UNKNOWN"), QStringLiteral("GETNUMB_OTHER_SCOPE")}) {
+                QString diagnostic;
+                const auto connection = QObject::connect(runner, &ScriptRunner::errorOccurred,
+                    [&](const QString& message) { diagnostic = message; });
+                engine.getParseTable()->setEntryPoint(entry);
+                check(runner->runToCompletion() == ExecState::Error, entry + " rejects unknown token");
+                check(diagnostic.contains(QStringLiteral("不是变量名")), entry + " variable-name diagnostic");
+                QObject::disconnect(connection);
+            }
             check(value("ERDNAME(FOO,1)") == "One", "ERD 1D from nested lowercase filename");
             check(value("GETNUMB(\"FOO\",\"One\")") == "1", "GETNUMB real ERD keyword");
             check(value("GETNUMB(\"FOO\",\"Uno\")") == "1", "GETNUMB cross-file ERD alias");

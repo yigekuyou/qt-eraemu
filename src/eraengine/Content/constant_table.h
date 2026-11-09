@@ -92,6 +92,12 @@ public:
                           const VariableTable& variables, bool enabled = true);
     [[nodiscard]] QString erdNameAt(const QString& variable, qint64 index) const;
 
+    // C# relationDic: caller supplies templates in NO order; first nonempty alias wins.
+    void clearCharacterNames() { m_characterNames.clear(); }
+    void addCharacterName(const QString& name, int number) {
+        if (!name.isEmpty() && !m_characterNames.contains(name)) m_characterNames.insert(name, number);
+    }
+
     void clear();
 
 private:
@@ -107,6 +113,7 @@ private:
     static QStringList parseCsvLine(const QString& line);
 
     // 表键：CSV 文件名（大写、不含扩展名）
+    QHash<QString, int> m_characterNames;
     QHash<QString, QStringList> m_tables;
     QHash<QString, QMap<int, QString>> m_erdNames;
     QHash<QString, QHash<QString, int>> m_erdIndices;

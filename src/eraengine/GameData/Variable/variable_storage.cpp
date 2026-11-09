@@ -764,6 +764,13 @@ void VariableStorage::applyVariableSizes()
 		resize1D(QStringLiteral("C"), m_c);
 }
 
+bool VariableStorage::isDeclaredVariable(const QString& name, eravar::ScopeId scope) const
+{
+        // C# GetVariableToken accepts scalars and arrays alike, including private declarations.
+        return (m_saveVariableTable && m_saveVariableTable->find(name, eravar::nameOf(scope)))
+            || sysvar::systemVariableTypeDyn(name.toStdString()) != OperandType::Unknown;
+}
+
 VariableStorage::ArrayShape VariableStorage::shapeOf(const QString& name,
                                                     eravar::ScopeId scope) const
 {

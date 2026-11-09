@@ -467,6 +467,8 @@ public:
         [[nodiscard]] bool isMultiDimArray(const QString& storageKey) const {
             return m_geometries.contains(storageKey);
         }
+        // Variable identity comes from declarations / built-in tokens, not array geometry.
+        [[nodiscard]] bool isDeclaredVariable(const QString& name, eravar::ScopeId scope) const;
         bool hasParameter(const QString& name) const { return m_parameters.contains(eraUpperKey(name)); }
         QVariant parameter(const QString& name) const { return m_parameters.value(eraUpperKey(name)); }
         void setParameter(const QString& name, const QVariant& value) { m_parameters.insert(eraUpperKey(name), value); }

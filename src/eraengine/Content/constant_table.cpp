@@ -211,6 +211,7 @@ QStringList ConstantTable::tableNames() const {
 }
 
 void ConstantTable::clear() {
+    m_characterNames.clear();
     m_erdNames.clear();
     m_erdIndices.clear();
     m_tables.clear();
@@ -286,6 +287,12 @@ QString ConstantTable::csvForVariable(const QString& variableName) {
 }
 
 int ConstantTable::indexForVariable(const QString& variableName, const QString& name) const {
+    const QString upper = variableName.toUpper();
+    if (upper == QLatin1String("NAME") || upper == QLatin1String("CALLNAME")
+        || upper == QLatin1String("RELATION")) {
+        const auto found = m_characterNames.constFind(name);
+        if (found != m_characterNames.cend()) return found.value();
+    }
     QString csv = csvForVariable(variableName);
     if (csv.isEmpty()) {
         // 用户变量兜底：CSV 文件名 == 变量名（大小写不敏感）。

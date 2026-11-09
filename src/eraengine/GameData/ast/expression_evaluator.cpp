@@ -2491,7 +2491,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     case BuiltinOp::GetNumB: {
         const VariableNode* var = argVar(node, 0);
         const QString variableName = op == BuiltinOp::GetNumB ? S(0) : (var ? var->name() : QString());
-        if (op == BuiltinOp::GetNumB && storage->shapeOf(variableName, scope).lengths.isEmpty())
+        if (op == BuiltinOp::GetNumB && !storage->isDeclaredVariable(variableName, scope))
             throw std::runtime_error(QStringLiteral("GETNUMB的第1参数\"%1\"不是变量名").arg(variableName).toStdString());
         const int index = m_constantTable ? m_constantTable->indexForVariable(variableName, S(1)) : -1;
         out = QVariant::fromValue<qint64>(index);

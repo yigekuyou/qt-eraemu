@@ -49,7 +49,7 @@ public:
     // 不是只找名为 Chara 的子目录。eraTW 把角色 CSV 放在 CSV/Chara/ 下，
     // eraH 则按种族分放在 CSV/人間/** 与 CSV/悪魔/** 下，两种布局都要能找到。）
     static int loadCharaDirectory(const QString& csvDir,
-                                  const ConstantTable* constants,
+                                  ConstantTable* constants,
                                   VariableStorage* storage,
                                   bool recursive = false);
 
@@ -66,7 +66,7 @@ public:
     // —— 常量名表已经读过同一批文件（Chara*.csv 也会被收录为 CHARAxx 名表），
     // **共用一次读取**；为空 = 自建临时表（每文件仍只读一次）。
     static int loadCharaDirectory(const DirNode& tree,
-                                  const ConstantTable* constants,
+                                  ConstantTable* constants,
                                   VariableStorage* storage,
                                   bool recursive = false,
                                   const std::function<void(int done, int total)>& onProgress = {},

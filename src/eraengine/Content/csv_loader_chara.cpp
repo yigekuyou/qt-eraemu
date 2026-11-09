@@ -45,6 +45,7 @@
 #include <QFileInfo>
 #include <QDebug>
 #include <QSet>
+#include <algorithm>
 #include <climits>
 #include <functional>
 
@@ -72,7 +73,7 @@ bool asIndex(const QString& cell, int& out) {
 } // namespace
 
 int CsvLoader::loadCharaDirectory(const QString& csvDir,
-                                  const ConstantTable* constants,
+                                  ConstantTable* constants,
                                   VariableStorage* storage,
                                   bool recursive) {
     // 薄壳：一次预扫描后查树装载（每目录只一次 provider 往返，见 collectTree）。
@@ -83,7 +84,7 @@ int CsvLoader::loadCharaDirectory(const QString& csvDir,
 }
 
 int CsvLoader::loadCharaDirectory(const DirNode& tree,
-                                  const ConstantTable* constants,
+                                  ConstantTable* constants,
                                   VariableStorage* storage,
                                   bool recursive,
                                   const std::function<void(int done, int total)>& onProgress,
@@ -135,7 +136,9 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
         };
     collect(tree, true);
 
+    if (constants) constants->clearCharacterNames();
     int loadedChars = 0;
+    QSet<int> loadedNumbers;
     QSet<QString> reportedUnknownTypes;   // 未知类型只留痕一次（同名去重）
     int fileIndex = 0;
     const int fileTotal = files.size();
@@ -235,8 +238,20 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
         }
         if (defined) {
             ++loadedChars;
+            loadedNumbers.insert(static_cast<int>(charaNo));
             // 登记「该番号的角色模板存在」（EXISTCSV 用）
             if (charaNo >= 0) storage->markCsvExists(static_cast<int>(charaNo));
+        }
+    }
+    // C# ConstantData.loadCharacterDataFile:1459 sorts by NO before
+    // LoadData:702-713 builds relationDic, so file order cannot pick alias owners.
+    if (constants) {
+        auto numbers = loadedNumbers.values();
+        std::sort(numbers.begin(), numbers.end());
+        for (const int number : numbers) {
+            for (const char* field : {"NAME", "CALLNAME", "NICKNAME", "MASTERNAME"})
+                constants->addCharacterName(storage->getCharaStr(QString::fromLatin1(field),
+                    number, 0), number);
         }
     }
     qDebug() << "[load] 角色 CSV" << tree.path << (recursive ? "(含子目录)" : "") << ":"

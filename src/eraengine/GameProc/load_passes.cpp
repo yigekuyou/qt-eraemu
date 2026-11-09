@@ -1035,9 +1035,10 @@ struct WarningCollector {
 // 同一位置的重复 AST 引用去重；其它行/文件保留各自的诊断。
 // 纯函数：只读 AST，结果写入 out —— 可在线程池上按脚本并行调用。
 void collectFunctionWarnings(const QSharedPointer<ExpressionNode>& ast,
-                             const ScriptPosition& position, WarningCollector& out) {
+                             const ScriptPosition& position, WarningCollector& out,
+                             const ParseDiagnostics& sink) {
     if (!ast) return;
-    walkExpression(*ast, [&out, &position](ExpressionNode& node) {
+    walkExpression(*ast, [&out, &position, &sink](ExpressionNode& node) {
         // 三元分支类型：对齐 C# OperatorMethodManager.ReduceTernaryTerm —— 只允许
         // (long,long,long) 与 (long,string,string)，其余抛 CodeEE
         //「三項演算子の使用法が不正です」（解析期 CodeEE 由 ParserMediator 收成告警）。
@@ -1064,7 +1065,7 @@ void collectFunctionWarnings(const QSharedPointer<ExpressionNode>& ast,
         if (node.kind() != NodeKind::Function) return;
         const auto& fn = static_cast<const FunctionNode&>(node);
         const QString& err = fn.arityError();
-        if (err.isEmpty()) return;
+        if (err.isEmpty() || sink.hasRejectFact(position.filename, position.lineNumber, err)) return;
         const QString key = position.toString() + QLatin1Char('\x1f') + fn.name().toUpper() + QLatin1Char('\x1f') + err;
         if (out.seen.contains(key)) return;
         out.seen.insert(key);
@@ -1102,6 +1103,15 @@ void validateArguments(const LoadContext& /*ctx*/, ScriptData& script, ParseDiag
             line.mutableErrMes() = semanticError;
         }
         if (line.argument.hasError()
+            && (line.functionName == QLatin1String("REF")
+                || line.functionName == QLatin1String("REFBYNAME"))) {
+            line.isError = true;
+            line.mutableErrMes() = line.argument.typeError;
+            sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+                line.position.filename, line.position.lineNumber, line.position.column, 0,
+                line.argument.typeError);
+        }
+        if (line.argument.hasError()
             // 同一行、同一事实只报一次：本行若已有一条 A 级拒绝诊断（RejectLine），
             // 且其文本与当前 typeError 逐字相同，这条结构告警就只是它的**镜像**
             // ——"%1 (%2)" 多带的只是原文后缀，事实（哪一行、为什么）完全一样，
@@ -1123,15 +1133,15 @@ void validateArguments(const LoadContext& /*ctx*/, ScriptData& script, ParseDiag
         // 强类型校验只发生在「式中调用」NAME(args) 处（见 resolveFunctionNodes）。
 
         // 函数调用（内部命令/内置函数）参数校验告警
-        collectFunctionWarnings(line.condition, pos, out);
+        collectFunctionWarnings(line.condition, pos, out, sink);
         for (const Operand& op : line.arguments) {
-            collectFunctionWarnings(op.ast, pos, out);
+            collectFunctionWarnings(op.ast, pos, out, sink);
         }
         for (const auto& e : line.argument.exprs) {
-            collectFunctionWarnings(e, pos, out);
+            collectFunctionWarnings(e, pos, out, sink);
         }
         for (const Operand& c : line.argument.cases) {
-            collectFunctionWarnings(c.ast, pos, out);
+            collectFunctionWarnings(c.ast, pos, out, sink);
         }
         for (qsizetype i = before; i < out.warnings.size(); ++i)
             out.positions.append(line.position);
@@ -1591,6 +1601,9 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
                     line.isError = true;
                     line.mutableErrMes() = error;
                 }
+                if (effect == DiagEffect::RejectLine
+                    && sink.hasRejectFact(line.position.filename, line.position.lineNumber, error))
+                    return;
                 sink.add(severity,
                     scopeError ? DiagCode::kIdentifierScope : DiagCode::kArgCheck,
                     line.position.filename, line.position.lineNumber, line.position.column, 0, error,

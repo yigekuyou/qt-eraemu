@@ -237,6 +237,27 @@ int main(int argc, char* argv[]) {
         check(table.parseWarnings().first().contains("t.ERB:1"), "首条告警含位置 t.ERB:1");
     }
 
+    // One rejecting error per malformed call, with no warning mirror.
+    for (const QString& statement : QStringList{
+             "RESULT = ABS(\"x\")", "REF RESULT, FLAG", "REFBYNAME RESULT, \"FLAG\""}) {
+        ProcessState badState;
+        EraParseTable badTable(&badState);
+        const AstResolver badResolve = [&badTable](const QString& e) { return badTable.expressionAst(e); };
+        QList<LogicalLine> lines;
+        lines << AstBuilder::build("@MAIN", ScriptPosition("bad.ERB", 1, 1), badResolve)
+              << AstBuilder::build(statement, ScriptPosition("bad.ERB", 2, 1), badResolve);
+        badTable.loadScript("bad", lines);
+        badTable.markLoadComplete();
+        int errors = 0, warnings = 0;
+        for (const auto& d : badTable.parseDiagnostics().all()) {
+            if (d.line != 2) continue;
+            if (d.severity == DiagSeverity::Error && d.effect == DiagEffect::RejectLine) ++errors;
+            if (d.severity == DiagSeverity::Warning) ++warnings;
+        }
+        check(errors == 1 && warnings == 0, statement + " reports one rejecting error and no warnings");
+        check(badTable.lineAt("bad", 1)->isError, statement + " is rejected during loading");
+    }
+
     qDebug() << "\n=============================";
     if (g_failures == 0) {
         qDebug() << "[SUCCESS] typed-argument tests passed";

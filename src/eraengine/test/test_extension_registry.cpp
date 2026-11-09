@@ -260,6 +260,7 @@ int main(int argc, char* argv[]) {
         ExecutionEngine engine(&storage, nullptr);   // 构造 -> 注册类装入 EE 扩展 + 填服务
         ExpressionEvaluator evaluator;
         QTemporaryDir saves;
+        check(saves.isValid(), "存档测试临时目录创建成功");
         evaluator.setCharacterDirectory(saves.path());
         evaluator.setSaveDirectory(saves.path());
         const auto checkSave = [&](const QString& expression) {
@@ -269,7 +270,13 @@ int main(int argc, char* argv[]) {
             return evaluator.evaluate(*call, &storage).toLongLong();
         };
         const QString path = saves.filePath(QStringLiteral("var_probe.dat"));
-        { QFile file(path); file.open(QIODevice::WriteOnly); file.write("corrupt"); }
+        {
+            QFile file(path);
+            const bool opened = file.open(QIODevice::WriteOnly);
+            check(opened, "损坏存档夹具打开成功");
+            if (opened)
+                check(file.write("corrupt") == 7, "损坏存档夹具完整写入");
+        }
         check(checkSave(QStringLiteral("CHKVARDATA(\"probe\")")) == 4,
               "CHKVARDATA 损坏文件返回 ETC_ERROR，不能仅凭存在返回成功");
         QFile::remove(path);

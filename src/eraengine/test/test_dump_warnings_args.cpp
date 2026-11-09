@@ -156,8 +156,8 @@ int main(int argc, char* argv[]) {
         script.close();
     }
 
-    const QByteArray kClearWarning = QByteArrayLiteral("\xE6\x9C\xAA\xE8\xAF\x86\xE5\x88\xAB"
-                                                       "\xE7\x9A\x84\xE6\x8C\x87\xE4\xBB\xA4: CLEAR");
+    // C# LogicalLineParser.cs:553 rejects a bare unknown instruction.
+    const QByteArray kClearWarning = QStringLiteral("无法解析的行: CLEAR").toUtf8();
 
     // =====================================================================
     qDebug() << "\n1) `dir --jumpcheck`：报错退出，且 cwd 里不产生任何文件";

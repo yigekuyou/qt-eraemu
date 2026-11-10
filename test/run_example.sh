@@ -37,6 +37,7 @@
 #   ./test/run_example.sh 63       # 表情切换（情绪分档 -> 部件选择 + 字典覆盖；无注入输入）
 #   ./test/run_example.sh 64       # 声明作用域 / StrForm 未声明名（含负向 loader 夹具）
 #   ./test/run_example.sh 65       # 字面量转义 / 地图数据切行（含孤立反斜杠 loader 夹具）
+#   ./test/run_example.sh 66       # 未声明名诊断 / 动态名字 / PRINTL 原文合同
 #
 # 注意：组 59 的脚本序列与 FLOW/INPUT/TREE/ROOT.ERB 的 B1..B9 一一对应，
 #       改顺序必须两边同时改（每个 CALL IN_FLOW_USERCOM 消耗一条注入）。
@@ -126,6 +127,8 @@ elif [ "$SELECTION" = "60" ]; then
     #   探针1 b 3 ctrl 中键+Ctrl 点按钮 / 探针2 b 1 左键点按钮（无修饰）
     #   探针3 c 1      左键点空白（C# 分支B）/ 探针4 b 1 INPUT 整数等待
     SCRIPT="60,b 3 ctrl,b 1,c 1,b 1"
+elif [ "$SELECTION" = "66" ]; then
+    SCRIPT="66"
 elif [ "$SELECTION" = "65" ]; then
     SCRIPT="65"
 elif [ "$SELECTION" = "64" ]; then
@@ -176,6 +179,64 @@ if [ "$SELECTION" = "64" ]; then
     printf '%s\n' "$NEGATIVE_OUT"
     if ! printf '%s' "$NEGATIVE_OUT" | grep -q 'T.ERB:1:1.*ROOTSTR.*\.ERH.*@函数'; then NEGATIVE_OK=0; fi
     if ! printf '%s' "$NEGATIVE_OUT" | grep -q '\[parse error\].*T.ERB:3:1.*变量 ROOTSTR 未声明'; then NEGATIVE_OK=0; fi
+fi
+
+# 组66：真正的未声明名；X/S 是 C# 系统变量，PRINTL 是原文。
+if [ "$SELECTION" = "66" ] || [ "$SELECTION" = "0" ]; then
+    NEGATIVE_GAME="$(mktemp -d "${TMPDIR:-/tmp}/emuera-undeclared.XXXXXX")"
+    mkdir -p "$NEGATIVE_GAME/CSV" "$NEGATIVE_GAME/ERB"
+    printf '; minimal CSV directory for undeclared diagnostics\n' > "$NEGATIVE_GAME/CSV/_default.config"
+    for UNDECL_KIND in INT STR INDEX TOPLEVEL SYSTEM_STR VARSIZE_LITERAL VARSIZE_DYNAMIC GETVAR GETVARS LITERAL; do
+        EXPECT_LINE=5
+        EXPECT_TEXT='未定义标识符'
+        EXPECT_PHASE='\[parse error\]'
+        case "$UNDECL_KIND" in
+            INT) UNDECL_LINE='UDECL66 = 1' ;;
+            STR) UNDECL_LINE='UDECL66 = "ab"' ;;
+            INDEX) UNDECL_LINE='PRINTV UDECL66:0' ;;
+            TOPLEVEL) UNDECL_LINE='UDECL66 = 1'; EXPECT_LINE=6 ;;
+            SYSTEM_STR) UNDECL_LINE='S = "ab"'; EXPECT_TEXT='类型为 Int' ;;
+            VARSIZE_LITERAL) UNDECL_LINE='PRINTV VARSIZE("UDECL66")'; EXPECT_TEXT='VARSIZE：未声明的变量名"UDECL66"'; EXPECT_PHASE='^表达式 ' ;;
+            VARSIZE_DYNAMIC) UNDECL_LINE='PRINTV VARSIZE("UDECL" + TOSTR(66))'; EXPECT_TEXT='VARSIZE：未声明的变量名"UDECL66"'; EXPECT_PHASE='^表达式 ' ;;
+            GETVAR) UNDECL_LINE='PRINTV GETVAR("UDECL66:0")'; EXPECT_TEXT='未声明的变量名"UDECL66"'; EXPECT_PHASE='^表达式 ' ;;
+            GETVARS) UNDECL_LINE='PRINTS GETVARS("UDECL66:0")'; EXPECT_TEXT='未声明的变量名"UDECL66"'; EXPECT_PHASE='^表达式 ' ;;
+            LITERAL) UNDECL_LINE='PRINTL VARSIZE("UDECL66")' ;;
+        esac
+        {
+            if [ "$UNDECL_KIND" = TOPLEVEL ]; then printf '%s\n' '#DIM UDECL66'; fi
+            printf '%s\n' '@SYSTEM_TITLE' 'CALL F66' 'QUIT' '@F66' "$UNDECL_LINE"
+            if [ "$UNDECL_KIND" = LITERAL ]; then
+                printf '%s\n' 'PRINTL UDECL66:0' 'X = 1' 'PRINTL X' 'PRINTV X' 'PRINTL'
+            fi
+            printf '%s\n' 'RETURN'
+        } > "$NEGATIVE_GAME/ERB/T.ERB"
+        NEGATIVE_OUT="$("$CLI" "$NEGATIVE_GAME" --script "0" --frames 1 2>&1)"
+        printf '%s\n' "$NEGATIVE_OUT"
+        UNDECL_OK=1
+        if [ "$UNDECL_KIND" = LITERAL ]; then
+            for LITERAL_TEXT in 'VARSIZE("UDECL66")' 'UDECL66:0' 'X' '1'; do
+                if ! printf '%s\n' "$NEGATIVE_OUT" | grep -Fxq "$LITERAL_TEXT"; then UNDECL_OK=0; fi
+            done
+            if printf '%s' "$NEGATIVE_OUT" | grep -Eq '\[parse error\]|^表达式 '; then UNDECL_OK=0; fi
+        else
+            if ! printf '%s' "$NEGATIVE_OUT" | grep -q "$EXPECT_PHASE.*$EXPECT_TEXT"; then UNDECL_OK=0; fi
+            if [ "$EXPECT_PHASE" = '\[parse error\]' ]; then
+                if ! printf '%s' "$NEGATIVE_OUT" | grep -q "\[parse error\].*T.ERB:$EXPECT_LINE:1.*$EXPECT_TEXT"; then UNDECL_OK=0; fi
+            else
+                if printf '%s' "$NEGATIVE_OUT" | grep -q '\[parse error\]'; then UNDECL_OK=0; fi
+                if ! printf '%s' "$NEGATIVE_OUT" | grep -q '执行出错（Error）'; then UNDECL_OK=0; fi
+            fi
+            if [ "$UNDECL_KIND" = INT ] || [ "$UNDECL_KIND" = STR ]; then
+                if printf '%s' "$NEGATIVE_OUT" | grep -q '类型为 Int'; then UNDECL_OK=0; fi
+            fi
+            if [ "$UNDECL_KIND" = TOPLEVEL ]; then
+                if ! printf '%s' "$NEGATIVE_OUT" | grep -q 'T.ERB:1:1.*UDECL66.*\.ERH.*@函数'; then UNDECL_OK=0; fi
+                if ! printf '%s' "$NEGATIVE_OUT" | grep -q '曾在.*:1.*顶层 #DIM'; then UNDECL_OK=0; fi
+            fi
+        fi
+        if [ "$UNDECL_OK" = 1 ]; then echo "[PASS] 66_${UNDECL_KIND}"; else echo "[FAIL] 66_${UNDECL_KIND}"; NEGATIVE_OK=0; fi
+    done
+    rm -rf "$NEGATIVE_GAME"
 fi
 
 # C# ReadString / AnalyseFormattedString 均将孤立反斜杠视为 load 期 CodeEE。

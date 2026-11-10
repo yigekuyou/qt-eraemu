@@ -1217,6 +1217,14 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
             reportedOnLine.insert(key);
             QString message = QCoreApplication::translate("ParseDiagnostics",
                 "无法解析的标识符\"%1\"（未定义标识符；该行已失效）").arg(name);
+            // Preserve the public FORM diagnostic wording used by group 64
+            // and the isolated documentation fixtures, alongside the precise
+            // identifier diagnostic and its declaration-site hint.
+            if (AstBuilder::printInfo(line.functionName).mode == AstBuilder::PrintArgMode::FormStr
+                || line.argument.kind == ArgKind::FormStr) {
+                message += QCoreApplication::translate("ParseDiagnostics",
+                    "；变量 %1 未声明").arg(name);
+            }
             if (ctx.orphanDeclarationSites) {
                 const QString site = ctx.orphanDeclarationSites->value(key);
                 if (!site.isEmpty()) {
@@ -1365,6 +1373,10 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
         const QSet<QString>* lineParams = nullptr;
         if (!line.scopeKey.isEmpty()) lineParams = paramNamesOf(ctx.paramNames, line.scopeKey);
         reportUnknownIdentifiers(line, lineParams);
+        // An undefined identifier is the root cause. Do not reinterpret its
+        // placeholder Int node as a declared lvalue and emit a type mismatch.
+        if (!line.assignOperator.isEmpty()
+            && line.argument.typeError.contains(QStringLiteral("未定义标识符"))) continue;
         // 非指令行（空行/注释/# 预处理/@ 函数标签/$ 跳转标签/无法解析的行）在下面
         // **没有任何会命中的分支**：condition / columnDefaults 只在指令行有值，
         // functionName / assignOperator 只在指令行被赋值，标签行唯一的操作数是

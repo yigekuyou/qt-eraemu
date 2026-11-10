@@ -73,6 +73,7 @@ PRINTL  [60] 输入交付契约（只观察 C#：六个槽/空白点击/修饰�
 PRINTL  [61] 入室整链（点相邻房间 → BFS 路线 → 移动 → 入室事件）
 PRINTL  [64] 声明作用域与 StrForm 未声明名（含负向 loader 夹具）
 PRINTL  [65] 字符串字面量转义与地图数据切行
+PRINTL  [66] 未声明名字诊断与合法动态访问
 PRINTL  [-1] 退出
 DRAWLINE
 PRINTL 请输入编号（自动化时输入 0）
@@ -245,6 +246,11 @@ SELECTCASE RESULT
 		CALL TEST_LITERAL_ESCAPE
 		IF RESULT != 0
 			PRINTFORML [GROUPFAIL] TEST_LITERAL_ESCAPE={RESULT}
+		ENDIF
+		NONG += RESULT
+		CALL TEST_UNDECLARED, 17
+		IF RESULT != 0
+			PRINTFORML [GROUPFAIL] TEST_UNDECLARED={RESULT}
 		ENDIF
 		NONG += RESULT
 		; 组35（文档语义冒烟）需注入字符串与鼠标输入，不进自动路径：./test/run_example.sh 35
@@ -476,6 +482,10 @@ SELECTCASE RESULT
 		QUIT
 	CASE 65
 		CALL TEST_LITERAL_ESCAPE
+		CALL TEST_SUMMARY, RESULT
+		QUIT
+	CASE 66
+		CALL TEST_UNDECLARED, 17
 		CALL TEST_SUMMARY, RESULT
 		QUIT
 	CASE -1

@@ -575,3 +575,54 @@ gen_doc_examples/gen_doc_exceptions/gen_coverage 全部通过。xfail 与 known-
 实际逐项输出与退出码见 `.goose/ralph/acceptance65-review/`；本轮结果替代
 此前“验收未完成/修正未复测”记录。测试生成的存档夹具恢复后完成中文提交，
 最终工作区检查为空。
+
+
+## UNDECLARED-SILENT-66：未声明名字与系统变量、原文 PRINT 的边界
+
+修复提交：本节所在中文提交「修复未声明名字退化为尺寸零及类型错误的兜底路径」。
+
+任务的四个原始复现必须先按 C# 分类：
+
+1. `@F` 中 `X = 1 / PRINTL X`：X 是内置整数数组，赋值合法，PRINTL 输出原文 X。
+2. `@G` 中 `S = "ab" / PRINTL S`：S 也是内置整数数组，赋值应报类型不符，不能改成未声明。
+3. `PRINTL VARSIZE("UDECL")`：整行参数是原文，应输出 `VARSIZE("UDECL")`。
+4. `PRINTL UDECL:0`：同样是原文，应输出 `UDECL:0`。冒号后是下标，UDECL 是静态名字。
+
+C# 证据：`emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableData.cs:175-200`
+注册 A..Z（S 在 193 行、X 在 198 行）；
+`Statements/Instraction.Child.cs:100-131` 按 PRINT 后缀选参数构建器，
+`Statements/ArgumentBuilder.cs:614-654` 的 STR_ArgumentBuilder 直接保存整段原文。
+这些行为不是引擎缺陷，不登记 xfail，也不修改 PRINTL 的合法文本语义。
+
+真正未声明名改用 UDECL66：函数内 `UDECL66 = 1`、`UDECL66 = "ab"` 与
+`PRINTV UDECL66:0` 应在装载期报未定义标识符并拒绝该行。
+既有严格装载诊断已识别这些名字，但赋值校验继续把占位 Int 节点当成有效变量，
+字符串右值再报类型不符，覆盖了根因。现在识别未定义标识符后停止该赋值行的后续类型校验，FORM 仍保留既有专用诊断。
+C# 证据：`Runtime/Script/Data/IdentifierDictionary.cs:627` ThrowException；
+`Runtime/Script/Statements/Variable/VariableEvaluator.cs:158/190` 是变量已解析后的类型检查。
+
+`PRINTV VARSIZE("UDECL66")` 才是真正的尺寸查询：此前查不到形状、常量尺寸、
+帧槽位后静默返回 0；现在查不到声明时抛运行期「VARSIZE：未声明的变量名」。
+即使名字是常量字符串，也保留 C# 的运行期时机：
+`Runtime/Script/Statements/Function/Creator.Method.cs:2370-2398`
+的 GetIntValue 查不到 token 抛 CodeEE，而 UniqueRestructure 在 var == null 时返回 false。
+字符串变量作为 VARSIZE 参数时按值求名，不能用字符串变量本身的数组尺寸；
+组42原有字符串数组尺寸查询改用 C# 接受的 `VARSIZE("S1")`，期望尺寸保持 9。
+GETVAR/GETVARS/SETVAR 的公共变量节点解析入口同样检查声明存在性，
+防止把未知名报成整数/字符串类型错误，报「未声明的变量名」。
+C# 证据：同文件 265-325（GETVAR/GETVARS 重新归约变量表达式）。
+
+组66的正常断言覆盖 VMTX_I1/VMTX_S1 的字符串尺寸、私有数组、ARG、运行期拼名尺寸、
+变量下标、GETVAR/GETVARS/SETVAR；组0也调用本组。
+`run_example.sh 66` 与组0的临时目录逐条检查整数/字符串赋值的加载期行号、
+静态冒号读取、顶层 #DIM 的告警及来源提示、系统 S 的正确类型错误、
+VARSIZE 的常量/表达式名字和 GETVAR/GETVARS 未知名的运行期错误，
+并钉住原始 PRINTL 三种文本及内置 X 的合法行为。
+
+本轮验收：修正后构建成功；组66、组0、组35退出0；CTest 76/76。
+组64正向断言通过，负向 FORM 诊断缺少既有「变量 ROOTSTR 未声明」字样而退出1；
+已在统一未定义名字诊断中补回 FORM 专用短语，同时保留未定义标识符及顶层来源提示。
+该最后文案修正尚未重建验证：本 iteration 两轮验收预算已用完，不能宣称最终全绿。
+七道门全部退出0；FL3.8 全量装载前后 parse error 均为1，且文件/行号/名字相同。
+详细日志在 `.goose/ralph/acceptance66-retry/`，最后文案修正需下轮复验组64及必要检查。
+不修改 FL3.8、C# 参考树和组35清单/ERB。

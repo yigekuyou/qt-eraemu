@@ -278,6 +278,11 @@ QSharedPointer<ExpressionNode> resolveVariableReference(const ExtensionContext& 
         // C# CodeEE(trerror.IsNotVar)：`"{0}"が変数ではありません`
         throw std::runtime_error(QStringLiteral("\"%1\"不是变量").arg(name).toStdString());
     }
+    const QString variableName = static_cast<const VariableNode&>(*node).name();
+    if (sv.variableFlags && sv.variableFlags(variableName) == 0) {
+        throw std::runtime_error(QStringLiteral("未声明的变量名\"%1\"")
+                                     .arg(variableName).toStdString());
+    }
     return node;
 }
 

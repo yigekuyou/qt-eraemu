@@ -2601,7 +2601,9 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         // 即便放过也会去求值变量（拿到元素值）而不是它的名字。
         QString name;
         const QSharedPointer<ExpressionNode>& a0 = node.arguments().value(0);
-        if (a0 && a0->kind() == NodeKind::Variable) {
+        if (a0 && a0->kind() == NodeKind::Variable && a0->valueType() != OperandType::Str) {
+            // Compatibility with the existing numeric array-identity spelling.
+            // A string variable is the normal C# name expression: evaluate it.
             name = static_cast<const VariableNode&>(*a0).name();
         } else {
             name = S(0);
@@ -2621,6 +2623,13 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         // （arraySize 的第二段就是 allocatedSlots）。
         if (size <= 0 && dim == 0 && storage) {
             size = storage->arraySize(name, scope);
+        }
+        // C# VarsizeMethod.GetIntValue checks GetVariableToken even when the
+        // name is a constant string. UniqueRestructure leaves unknown names
+        // unfolded, so this is a runtime error rather than a zero-sized array.
+        if (size <= 0 && storage && !storage->isDeclaredVariable(name, scope)) {
+            throw std::runtime_error(QStringLiteral("VARSIZE：未声明的变量名\"%1\"")
+                                         .arg(name).toStdString());
         }
         out = QVariant::fromValue<qint64>(size);
         return true;

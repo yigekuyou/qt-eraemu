@@ -150,7 +150,7 @@ public:
     void stopForReload();
     void setPacingEnabled(bool enabled) { m_pacingEnabled = enabled; }
     bool pacingEnabled() const { return m_pacingEnabled; }
-    // 用户交付整数输入后继续（写入 RESULT/systemResult）
+    // 交付整数输入时写 RESULT/systemResult；任意键/纯计时等待只恢复执行。
     ExecState resume(qint64 value);
     // 用户交付字符串输入后继续
     ExecState resumeString(const QString& value);
@@ -379,6 +379,7 @@ private:
     quint64 m_runGeneration = 0;
     quint64 m_waitGeneration = 0;
     void schedulePump();
+    bool m_waitPreservesResult = false; // ReadAnyKey / InputType.Void 不产生输入值
     bool m_atFloor = false;      // true = 函数栈回到帧底（系统层）
     // EE FLOWINPUT：setWaitInput 直接交付缺省值（未挂起）时置位 ——
     // pump 据此重跑本状态处理器（对齐 C#「缺省即返回」后系统层继续推进）

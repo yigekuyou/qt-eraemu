@@ -646,3 +646,60 @@ parse error 计数均为1，诊断逐字相同：
 本轮只按复审反馈完成交付文档，不重复运行已通过的功能验收；FL3.8、C# 参考树、
 组35清单和 ERB 均未修改，也未做 GUI 或图形后端检查。
 最终交付记录提交：本节所在中文提交「文档：完成未声明名字组66交付并明确装载验收边界」。
+
+
+## WAIT-RESULT-67：等待完成只恢复执行，保留 RESULT
+
+修复提交：本节所在的「修复等待恢复误清 RESULT 并同步 MOUSESKIP 语义」提交。
+
+C# 证据：`emuera.em/Emuera/UI/Game/EmueraConsole.cs:661` 的 `ReadAnyKey`
+只建立 `EnterKey` / `AnyKey` 请求，不写 `RESULT`；
+`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:750` 的
+`WAIT_Instruction`、`:768` 的 `WAITANYKEY_Instruction`、`:781` 的 `TWAIT_Instruction`
+和 `:2662` 的 `AWAIT_Instruction` 同样没有结果赋值。该文件 `:225` 的
+`PRINT_DATA_Instruction` 在 W 后缀处调用 `ReadAnyKey`，不会改写两个返回通道。
+
+根因在修复前 `src/eraengine/GameView/console_backend.cpp:2130`：
+`submitAnyKey()` 将恢复通知编码成 `inputSubmitted(0)`；
+`src/eraengine/GameProc/system_state_machine.cpp:568–571` 的 `resume()`
+无条件将这个占位值写入 `m_systemResult`、`setResult(0, value)` 和
+`setSystemVariable("RESULT", 0, value)`。`awaitDelay()` 与 `waitTimedAnyKey()`
+到点也调用 `resume(0)`，触发相同错误。
+
+状态机现在记录本次等待是否为不产值的 `ReadAnyKey` / `Void`，恢复时只推进执行，
+保留 `RESULT` 和 `systemResult`，并消费该标记，保证随后 `INPUT` 继续正常写结果。
+`TINPUTS` / `TONEINPUTS` 超时原先先写 `RESULTS` 再调用 `resume(0)`，
+现统一走 `resumeString(defaultValue)`，保留整数通道。既有 `PRINTDATA*W`
+字符串哨兵继续要求 `RESULTS` 保持 `DATA_SENTINEL`，无需修改 PRINTDATA 的写值行为。
+
+以下七条契约的期望值保持不变，从 `ASSERT_INTERACTION_XEQ` 转为严格的 `ASSERT_EQ`：
+
+| 组 | 契约 | RESULT 期望 |
+|---|---|---|
+| 11 | `WAIT_PRESERVES_2468` | 2468 |
+| 11 | `WAITANYKEY_PRESERVES_2468` | 2468 |
+| 11 | `FORCEWAIT_PRESERVES_2468` | 2468 |
+| 11 | `AWAIT_PRESERVES_2468` | 2468 |
+| 23 | `PRINTDATADW_PRESERVES_9753` | 9753 |
+| 23 | `PRINTDATAKW_PRESERVES_9753` | 9753 |
+| 23 | `PRINTDATAW_PRESERVES_9753` | 9753 |
+
+七条契约仍保留在 `interaction-contracts.tsv`，仅清空 xfail；登记门校验普通内联
+具名断言的唯一性、组号和存在性，继续拒绝未登记的活动 XFAIL。
+`test_input` 增加按键/超时两条恢复路径、RESULTS 通道、过期计时器以及下一次 INPUT 写值的回归断言。
+
+同批修复 `MOUSESKIP_SET_1`：C# `Creator.Method.cs:2567` 的实现返回
+`GlobalStatic.Console.MesSkip ? 1L : 0L`，C++ 的 skip provider 现让 MOUSESKIP
+与 MESSKIP 共读 `mesSkip()`，删除“GUI 专属，恒 0”的错误假设。
+上述八条活动缺陷登记删除；其余缺陷保持原有 C# 期望与 xfail。
+
+验收：Debug 构建通过；组 11/23/17/9/0/35 均退出 0，CTest 76/76。
+组35 的 ERB、ERH 与期望清单未改；683 条断言调用保持原样。
+登记从 14 个 xfail 降为 6 个，未新增 xfail。七道门
+`test_flow_guards --check`（17/17）、`gen_doc_sections --check`、
+`gen_doc_examples --check`（组35运行通过）、`gen_doc_exceptions --check`、
+`gen_doc_smoke --check`、`check_doc_smoke --check`、`gen_coverage --check`
+均退出 0；`gen_known_defects --check` 双向校验 6/6，登记门回归测试 11/11。
+完整日志在 `.goose/ralph/logs/`。首次 whitespace 检查发现普通隔离夹具的空尾列，
+已用显式无缺失 API 标记修正，最终定向重验隔离输入、登记与 whitespace 门禁全部通过。MOUSESKIP 普通隔离夹具的 missing API 列以 `-`
+表示无缺失 API，避免空列尾制表符触发 whitespace 门禁。

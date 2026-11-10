@@ -94,10 +94,15 @@ def main() -> int:
     # Enumerate actual calls independently of the manifests: deleting both TSV
     # rows must not make a still-active expected failure disappear from the gate.
     inline_calls = {}
+    value_calls = {}
     for path in sorted((ROOT / "test/example/ERB").rglob("*.ERB")):
         relative = path.relative_to(ROOT / "test/example/ERB")
         for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             code = line.split(";", 1)[0].strip()
+            value_call = re.fullmatch(r'CALL\s+ASSERT_EQ\s*,.+,.+,\s*@"([A-Z0-9_]+)"', code, re.I)
+            group_match = re.match(r"(\d+)(?:_|$)", relative.parts[0])
+            if value_call and group_match:
+                value_calls.setdefault(value_call.group(1), []).append(str(int(group_match.group(1))))
             if not re.match(r"CALL\s+ASSERT_INTERACTION_XEQ\b", code, re.I):
                 continue
             call = re.fullmatch(r'CALL\s+ASSERT_INTERACTION_XEQ\s*,.+,.+,\s*@"([A-Z0-9_]+)"', code, re.I)
@@ -133,9 +138,17 @@ def main() -> int:
         fixture = ROOT / f"test/interaction/{group}/{name}.ERB"
         if missing == "@inline":
             inline_rows[name] = group
-            found = inline_calls.get(name) == group
-            if not xfail:
-                problems.append(f"interaction-contracts.tsv:{line_no}: @inline 必须登记 xfail 原因")
+            if xfail:
+                found = inline_calls.get(name) == group
+            else:
+                calls = value_calls.get(name, [])
+                found = calls == [group]
+                if len(calls) > 1:
+                    problems.append(f"重复 inline 值断言 {name}")
+                if calls and group not in calls:
+                    problems.append(f"inline 值断言组号不符: {name}")
+                if name in inline_calls:
+                    problems.append(f"interaction-contracts.tsv:{line_no}: inline XFAIL 调用必须登记 xfail 原因")
         else:
             found = fixture.is_file() and f"[PASS] {name}" in fixture.read_text(encoding="utf-8")
         if not found:

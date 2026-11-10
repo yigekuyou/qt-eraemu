@@ -338,9 +338,9 @@ EraEngine::EraEngine(QObject *parent)
 			         qMax(1, m_guiManager.windowHeight() - lineH) };
 		});
 		m_expressionEvaluator.setSkipProvider([this](int kind) -> int {
-			// kind：0=ISSKIP（SKIPDISP） 1=MESSKIP 2=MOUSESKIP（GUI 专属，恒 0）
+			// kind：0=ISSKIP（SKIPDISP） 1=MESSKIP 2=MOUSESKIP（同 MESSKIP，C# MesSkip）
 			if (kind == 0) return m_executionEngine.skipDisp() ? 1 : 0;
-			if (kind == 1) return m_executionEngine.mesSkip() ? 1 : 0;   // SKIPLOG 置位
+			if (kind == 1 || kind == 2) return m_executionEngine.mesSkip() ? 1 : 0;   // SKIPLOG 置位
 			return 0;
 		});
 		m_expressionEvaluator.setLineStrProvider([this](int lineNo) -> QString {
@@ -2046,10 +2046,10 @@ void EraEngine::provideInput(qint64 value)
         if (isLoadingScripts()) return;
 		// 输入交付即离开标题：收起 QML 标准标题界面（无标题时是空操作）
 		setDefaultTitleVisible(false);
-		// C# 语义：任何输入都写 RESULT 并继续执行。不在这里拦「非分支值」：
+		// C# 语义：整数取值输入写 RESULT；任意键等待只恢复。不拦「非分支值」：
 		// SELECTCASE 落空后由脚本自己的流程兜底（RESTART / GOTO 重画菜单
 		// 再等输入）—— 引擎把 RESTART / GOTO 跑对即可。
-		// 用户操作交付：写入 RESULT/systemResult 并让状态机继续
+		// 用户操作交付：由状态机按等待类型决定是否写 RESULT/systemResult
 		qDebug() << "[input] provideInput" << value;
 		// 提交收尾：C# doInputToEmueraProgram 结尾的 PrintFlush(false) —— 正文留下
 		// 一条记账占位行（CLEARLINE 数行要用），提交值本身由 QML 输入栏显示，

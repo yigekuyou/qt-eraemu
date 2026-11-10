@@ -36,7 +36,7 @@ def main():
         output = result.stdout
         passed = re.search(rf'^\s*\[PASS\] {name}\s*$', output, re.M)
         mismatch = re.search(rf'^\s*\[FAIL\] {name}: value mismatch\s*$', output, re.M)
-        missing_names = missing.split('|') if missing else []
+        missing_names = missing.split('|') if missing and missing != "-" else []
         missing_api = any(f'未定义的函数 {api}' in output for api in missing_names)
         errors = '执行出错' in output or '[parse error]' in output
         all_required = all(marker in output for marker in (['[PASS] SAVEGAME_CANCEL_100_RESUMES', '[PASS] LOADGAME_CANCEL_100_RESUMES'] if name == 'SAVEGAME_LOADGAME_CANCEL_100' else []))

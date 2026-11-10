@@ -268,6 +268,7 @@ void SystemStateMachine::setState(SystemStateCode state) {
 }
 
 void SystemStateMachine::setWaitInput() {
+    m_waitPreservesResult = false;
     m_atFloor = true;
     // ---- EE FLOWINPUT / FLOWINPUTS（C# Process.SystemProc.cs:108 setWaitInput）----
     //   flowinput                    -> 本次（及之后每次）系统输入带缺省值
@@ -304,6 +305,7 @@ void SystemStateMachine::setWaitInput() {
 }
 
 void SystemStateMachine::setWait() {
+    m_waitPreservesResult = true;
     m_atFloor = true;
     if (m_host.readAnyKey) m_host.readAnyKey();
     emit inputRequested(m_state->getSystemState());
@@ -542,6 +544,7 @@ void SystemStateMachine::stopForReload() {
 }
 
 ExecState SystemStateMachine::run() {
+    m_waitPreservesResult = false;
     ++m_waitGeneration;
     ++m_runGeneration;
     m_pendingTimedWait = PendingTimedWait{};
@@ -565,10 +568,14 @@ ExecState SystemStateMachine::resume(qint64 value) {
     }
     ++m_waitGeneration;
     m_pendingTimedWait = PendingTimedWait{};
-    m_systemResult = value;
-    if (m_storage) {
-        m_storage->setResult(0, value);
-        m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, value);
+    // C# ReadAnyKey / InputType.Void 没有返回值。UI 与计时器仍可用 0
+    // 通知恢复，但不能把这个占位值写入 RESULT 或 systemResult。
+    if (!std::exchange(m_waitPreservesResult, false)) {
+        m_systemResult = value;
+        if (m_storage) {
+            m_storage->setResult(0, value);
+            m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, value);
+        }
     }
     m_state->setExecState(ExecState::Continue);
     return pump();
@@ -592,6 +599,7 @@ ExecState SystemStateMachine::resumeString(const QString& value) {
     }
     ++m_waitGeneration;
     m_pendingTimedWait = PendingTimedWait{};
+    m_waitPreservesResult = false;
     m_systemResult = 0;
     m_state->setExecState(ExecState::Continue);
     return pump();
@@ -604,6 +612,7 @@ ExecState SystemStateMachine::deliverInputValues(const QList<qint64>& values) {
     }
     ++m_waitGeneration;
     m_pendingTimedWait = PendingTimedWait{};
+    m_waitPreservesResult = false;
     if (m_storage) {
         for (int i = 0; i < values.size(); ++i) {
             m_storage->setSystemVariable(QStringLiteral("RESULT"), i, values.at(i));
@@ -626,6 +635,7 @@ void SystemStateMachine::awaitDelay(int ms) {
     if (ms <= 0) {
         return;   // 不挂起，继续执行
     }
+    m_waitPreservesResult = true;
     m_state->requestWaitSystemInput();   // 只挂起，不请求输入 UI（AWAIT 不是输入）
     if (!m_timer) {
         return;   // 未注入计时器：由外部负责恢复（引擎侧始终注入 QTimer）
@@ -635,6 +645,7 @@ void SystemStateMachine::awaitDelay(int ms) {
 }
 
 void SystemStateMachine::waitMouseKey(int timeoutMs) {
+    m_waitPreservesResult = false;
     const auto wait = ++m_waitGeneration;
     m_state->setExecState(ExecState::WaitInput);
     emit inputRequested(m_state->getSystemState());
@@ -649,6 +660,7 @@ void SystemStateMachine::waitMouseKey(int timeoutMs) {
 }
 
 void SystemStateMachine::waitAnyKey() {
+    m_waitPreservesResult = true;
     // C# Console.ReadAnyKey()：挂起等待「任意键」（Enter/点击），无超时
     m_state->setExecState(ExecState::WaitInput);
     emit inputRequested(m_state->getSystemState());
@@ -684,6 +696,7 @@ void SystemStateMachine::onFramePresented() {
 }
 
 void SystemStateMachine::waitTimedInput(int timeoutMs, qint64 defaultValue, bool oneInput) {
+    m_waitPreservesResult = false;
     const auto wait = ++m_waitGeneration;
     m_state->setExecState(ExecState::WaitInput);
     emit inputRequested(m_state->getSystemState());
@@ -701,6 +714,7 @@ void SystemStateMachine::waitTimedInput(int timeoutMs, qint64 defaultValue, bool
 // TWAIT 时间[, 0]：限时任意键等待（C# InputType.EnterKey + Timelimit）；
 //   到点自动继续；点击/回车可提前结束（skip!=0 的纯计时路径走 awaitDelay）
 void SystemStateMachine::waitTimedAnyKey(int timeoutMs) {
+    m_waitPreservesResult = true;
     const auto wait = ++m_waitGeneration;
     m_state->setExecState(ExecState::WaitInput);
     emit inputRequested(m_state->getSystemState());
@@ -716,6 +730,7 @@ void SystemStateMachine::waitTimedAnyKey(int timeoutMs) {
 //（RESULTS 全局，C# VariableData.cs:202）
 void SystemStateMachine::waitTimedStringInput(int timeoutMs, const QString& defaultValue,
                                              bool oneInput) {
+    m_waitPreservesResult = false;
     const auto wait = ++m_waitGeneration;
     m_state->setExecState(ExecState::WaitInput);
     emit inputRequested(m_state->getSystemState());
@@ -724,8 +739,7 @@ void SystemStateMachine::waitTimedStringInput(int timeoutMs, const QString& defa
     if (timeoutMs > 0) {
         armTimedWait(timeoutMs, [this, wait, defaultValue]() {
             if (wait != m_waitGeneration) return;
-            m_storage->setGlobalStr1D(QStringLiteral("RESULTS"), 0, defaultValue, eravar::kGlobalScope);
-            resume(0);
+            resumeString(defaultValue);
         });
     }
 }

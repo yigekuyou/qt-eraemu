@@ -574,6 +574,59 @@ int main(int argc, char* argv[]) {
               "stale AWAIT callback cannot consume mouse input");
     }
 
+    // ReadAnyKey / Void / StrValue 只恢复或写字符串；下一次整数输入必须仍写 RESULT。
+    for (const QString& instruction : {QStringLiteral("WAIT"), QStringLiteral("WAITANYKEY"),
+                                      QStringLiteral("FORCEWAIT"), QStringLiteral("PRINTW sentinel"),
+                                      QStringLiteral("AWAIT 100"), QStringLiteral("TWAIT 100, 1"),
+                                      QStringLiteral("TWAIT 100, 0"), QStringLiteral("TINPUTS 100, \"DEFAULT\"")}) {
+        for (const bool timeout : {false, true}) {
+            const bool pureTimer = instruction.startsWith("AWAIT") || instruction == "TWAIT 100, 1";
+            const bool hasTimer = pureTimer || instruction.startsWith("TWAIT") || instruction.startsWith("TINPUTS");
+            if ((pureTimer && !timeout) || (!hasTimer && timeout)) continue;
+            VariableStorage storage;
+            ProcessState state;
+            EraParseTable table(&state);
+            ExpressionEvaluator evaluator;
+            table.setExpressionEvaluator(&evaluator);
+            table.setVariableStorage(&storage);
+            ExecutionEngine engine(&storage, nullptr);
+            engine.setParseTable(&table);
+            engine.setExpressionEvaluator(&evaluator);
+            ScriptRunner runner(&table, &engine, &state, &storage);
+            runner.setExpressionEvaluator(&evaluator);
+            SystemStateMachine machine(&state, &table);
+            machine.setVariableStorage(&storage);
+            machine.setScriptRunner(&runner);
+            runner.setSystemStateMachine(&machine);
+            QList<std::function<void()>> callbacks;
+            machine.setTimer([&callbacks](int, std::function<void()> cb) { callbacks.append(cb); });
+            const QStringList src = {"@SYSTEM_TITLE", "RESULT = 2468", "RESULTS '= \"sentinel\"",
+                                     instruction, "FLAG:0 = RESULT", "SAVESTR:0 '= RESULTS", "INPUT",
+                                     "FLAG:1 = RESULT", "QUIT"};
+            check(table.loadScript("main", buildLines(table, src)), "load wait preservation " + instruction);
+            table.markLoadComplete();
+            machine.run();
+            if (timeout) {
+                check(!callbacks.isEmpty(), "wait has timer " + instruction);
+                if (!callbacks.isEmpty()) callbacks.first()();
+            } else if (instruction.startsWith("TINPUTS")) {
+                machine.resumeString("typed");
+            } else {
+                machine.resume(0);
+            }
+            check(storage.getSystemVariable("FLAG", 0) == 2468, "wait preserves RESULT " + instruction);
+            const QString expectedText = instruction.startsWith("TINPUTS")
+                ? (timeout ? QStringLiteral("DEFAULT") : QStringLiteral("typed")) : QStringLiteral("sentinel");
+            check(storage.getGlobalStr1D("SAVESTR", 0, eravar::kGlobalScope) == expectedText, "wait/string result channel " + instruction);
+            check(state.getExecState() == ExecState::WaitInput, "next INPUT waits " + instruction);
+            // Once the next INPUT is active, an old timer must not consume it.
+            if (!callbacks.isEmpty()) callbacks.first()();
+            check(state.getExecState() == ExecState::WaitInput, "old timer cannot resume next INPUT " + instruction);
+            machine.resume(42);
+            check(storage.getSystemVariable("FLAG", 1) == 42, "next INPUT writes RESULT " + instruction);
+        }
+    }
+
     // =====================================================================
     qDebug() << "\nF) 任意键等待：WAIT / TWAIT skip 语义";
     {

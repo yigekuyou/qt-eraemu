@@ -2127,7 +2127,7 @@ void ConsoleBackend::submitAnyKey() {
     sealSpan();
     ++m_generation;   // 与 submitInput 同源：提交后旧按钮失效
     emit generationChanged();
-    emit inputSubmitted(0);   // RESULT = 0（WAIT 系不使用输入值）
+    emit inputSubmitted(0);   // 仅通知恢复；状态机保留 WAIT 系的 RESULT
 }
 
 void ConsoleBackend::submitInput(qint64 value) {

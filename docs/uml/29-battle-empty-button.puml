@@ -1,56 +1,42 @@
 @startuml 29-battle-empty-button
 !pragma layout smetana
-' 战斗技能按钮退化为 "_"：根因与回归。含成员窗口红色复现、行动主体名为空两块旁证。
-' 取代 docs/battle-tag-investigation.md 与 docs/battle-*-evidence.txt 的正文。
-' 来源：GameView/console_backend.cpp（sealButton / flattenLine）,
-'       FL3.8/ERB/TRAIN/CLOSE_COMBAT/CLOSE_COMBAT_MAIN.ERB:735-765, CC_DAMAGE.ERB:289
-title 空标签按钮不得退化为 "_"
+' 按钮身份与 span 的生成/读取路径（战斗技能按钮就是这条链上的空标签按钮）。
+' 来源：GameView/console_backend.cpp（sealButton / flattenLine）, qml/ConsoleBlock.qml,
+'       FL3.8/ERB/TRAIN/CLOSE_COMBAT/CLOSE_COMBAT_MAIN.ERB:735-765
+title 按钮：从 HTML_PRINT 标签到可点击 span
 
-package "现象" {
-  [成员窗口整片红] as RedWin
-  [行动主体名为空：の攻撃] as NoName
-  [技能按钮全是 "_"] as Underscore
-}
+participant "ERB" as S
+participant "PRINTBUTTON / HTML_PRINT" as P
+participant "ConsoleBackend::appendSpan" as A
+participant "ConsoleBackend::sealButton" as Seal
+participant "ConsoleBackend::flattenLine" as Flat
+participant "QML 行 delegate" as Q
+participant "input 读取" as In
 
-package "先排除的三项" {
-  [按钮值链路正常：listButtons 值互不相同] as Vals
-  [图形后端正常] as Gfx
-  [FL 的 INPUT_VALUES 判定没写错] as Fl
-}
-RedWin ..> Vals : 先看值
-NoName ..> Gfx : 再看渲染
-Underscore ..> Fl : 最后看 ERB
-
-package "真根因（渲染层）" {
-  [ConsoleBackend::sealButton] as Seal
-  [ConsoleBackend::flattenLine] as Flat
-}
-Underscore --> Seal
-Seal --> Flat
-
+S -> P : 标签文本（可含 @C@ 颜色、@B@ 按钮边界）
+P -> A : 逐个 span（文本 / 图像 / 形状）
+A -> Seal : 遇到按钮结束标记
+Seal -> Seal : 分配按钮代号（buttonGeneration）
+Seal -> Flat : 封存该行
 note right of Seal
-  **修复前**：button.spans.isEmpty() → 连按钮身份一起丢掉。
-  **修复后**：保留身份，追加 identityOnly span（占 0 列但带 id）。
+  按钮身份与 span 是两件事：
+  · 有 span 的按钮 → 正常参与命中与列宽；
+  · **无 span 的按钮（空标签）→ 仍保留身份**，
+    追加一个 identityOnly span（占 0 列，但带按钮值）。
+end note
+Flat -> Q : 行模型（带每列的按钮代号）
+Q -> In : 点击 → 按钮值 → INPUT_VALUES
+In -> S : INPUTS / INPUT 的返回
+
+note over Flat
+  spanCols = identityOnly ? 0 : qMax(1, part.cols)：
+  空标签按钮不占列，所以列号与字符位置不会错位。
 end note
 
-note bottom of Flat
-  spanCols = identityOnly ? 0 : qMax(1, part.cols)
-end note
-
-note bottom of Underscore
-  退化后果链：
-  空标签按钮 → 身份丢失 → listButtons 全是 `_`
-  → CLOSE_COMBAT_INPUT 里
-     `IF INPUT_VALUES == "" || INPUT_VALUES == "_" → BREAK`
-  → 战斗直接退出，技能永远点不到。
-end note
-
-note bottom of Flat
-  **回归钉**：
-  · 空标签按钮必须保留身份，listButtons 中不再出现 `_`；
-  · 组 35 的战斗技能名 XPath 查询、行动列名、空按钮值三处断言（73f9cc4）；
-  · 技能文字由 TAG_PRINT_SHAPE + CONV_TAG2H 写入 RESULTS:0..2，
-    角色名必须非空（CC_DAMAGE.ERB:289 的 ATK_CHARA_NAME）。
+note over In
+  INPUT_VALUES 为空串或 "_" 表示「没有有效按钮」；
+  CLOSE_COMBAT_INPUT 用它判定是否退出输入循环，
+  因此空标签按钮必须携带真实按钮值。
 end note
 
 @enduml

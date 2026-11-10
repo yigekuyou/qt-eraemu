@@ -2,8 +2,7 @@
 !pragma layout smetana
 allowmixing
 ' 测试资产流水线：文档示例 → 清单 → 生成 ERB → 分组执行 → 门禁。
-' 取代 docs/test-inventory.md、docs/doc-generation.md、docs/doc-smoke-b2.md、
-'      docs/doc-smoke-language-migration.md、docs/doc-smoke-expectations.md 的正文。
+' 文档示例 → 清单 → 生成 → 执行 → 门禁，整条链各段的责任。
 ' 来源：test/gen_*.py, test/check_doc_smoke.py, test/run_example.sh, test/run_interaction_contracts.py
 title 文档示例 → 断言 → 门禁
 
@@ -34,11 +33,10 @@ Cov --> TSV
 Def --> TSV
 
 note right of TSV
-  HEAD 口径：
-  · 940 条（func 428 / cmd 290 / var 178 / language 24 / error 18 / warning 2）
-  · call 650 · skip 290（全带「跳过：」理由）
-  · 带期望 650（int 464 / str 130 / same 36 / err 18 / warn 2）
-  · xfail 0；known-defects 1 条（interaction）
+  每一行 8 列：name / kind / mode / snippet / note / input / expected[/xfail]。
+  expected 前缀：int: str: same: err: warn:；
+  same:X 表示「恢复后应与快照变量 X 相同」。
+  skip 必须带「跳过：<类别>；…」并在 note 里说明由哪组覆盖。
 end note
 
 note bottom of Run

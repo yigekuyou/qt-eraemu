@@ -64,10 +64,9 @@ note bottom of CHotkey
 end note
 
 note top of CMouseb
-  为什么不用 QCursor::pos()：
-  Qt 文档明确——注入的假鼠标移动不会反映在 QCursor::pos()，
-  offscreen 下读它会永远拿不到悬停；而 C# 本质读的是
-  「画布内部的所指 span」，与指针来源无关。
+  MOUSEB 读的是「画布内部的所指 span」，与指针来源无关：
+  QML 指针层把每次移动喂给 updatePointer()，
+  注入的指针与真实悬停走同一入口。
 end note
 
 @enduml

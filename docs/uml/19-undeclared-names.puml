@@ -1,56 +1,46 @@
 @startuml 19-undeclared-names
 !pragma layout smetana
 !pragma useVerticalIf on
-' 未声明名字的判定顺序：装载期报错 vs 运行期报错 vs 合法动态名。
-' 取代 docs/declaration-diagnostics.md 与 docs/variable-name-storage-resolution.md 的正文。
+' 名字解析的顺序与诊断时机：名字在哪一步被确认为变量、在哪一步报错。
 ' 来源：GameProc/load_passes.cpp, ast_builder.cpp, execution_engine.cpp, expression_evaluator.cpp
-'       C#：IdentifierDictionary.cs:627, VariableEvaluator.cs:158/190, Creator.Method.cs:265-325 / 2370-2398
-title 未声明名字：四类来源的判定树
+title 名字解析与诊断时机
 
 start
 :读到名字 N;
 
-if (N 是系统变量 A..Z / S?) then (是)
-  :合法：C# VariableData.cs:175-200
-  注册 Int1DVariableToken;
+if (N 命中系统变量表 A..Z / S?) then (是)
+  :直接解析为内置容器（A..Z 是 Int1D）;
   stop
 endif
 
-if (N 是关键字 / 局部 #DIM / ARG / 全局 .ERH 声明?) then (是)
-  :合法，按声明解析;
+if (N 在作用域表里（.ERH 全局 / 函数 #DIM / ARG / 常量）?) then (是)
+  :按声明解析：类型、维度、存储键;
   stop
 endif
 
-if (N 在字符串参数里，且该参数按原文消费?) then (是)
-  :合法：原样文本
-  （PRINTL X、PRINTL VARSIZE("X") 都打原文）;
+if (参数按原文消费（PRINTL、PRINTV 的格式串）?) then (否)
+  if (N 出现在赋值左值或普通表达式?) then (是)
+    :装载期诊断：无法解析的标识符
+    （该行标记失效，不再做后续类型校验）;
+    stop
+  endif
+  :运行期按字符串查表
+  （VARSIZE / GETVAR / SETVAR 的变量名参数）;
+  if (查得到?) then (否)
+    :运行期诊断：未声明的变量名;
+    stop
+  endif
+  :按查到的存储访问;
   stop
 endif
 
-if (名字出现在赋值左值 / 普通表达式?) then (是)
-  :**装载期**报错
-  「无法解析的标识符 "N"」
-  并停止该行后续类型校验
-  （否则会被误报成「左值类型为 Int」）;
-  stop
-endif
-
-if (名字来自运行期拼串 / 数据驱动的变量名参数?) then (是)
-  :**运行期**报错
-  VARSIZE →「VARSIZE：未声明的变量名 "N"」
-  GETVAR/GETVARS/SETVAR →「未声明的变量名 "N"」;
-  stop
-endif
-
-:不应到达;
+:整段当原文输出;
 stop
 
 legend right
-  **回归钉**：组 66（11 条正断言 + 10 类负向夹具）
-  · UNDECL_KIND = INT/STR/INDEX/TOPLEVEL/SYSTEM_STR/
-    VARSIZE_LITERAL/VARSIZE_DYNAMIC/GETVAR/GETVARS/LITERAL
-  · 顶层 #DIM 的告警 + 「曾在 :1 声明过」提示
-  · VARSIZE("VMTX_I1")==8、VARSIZE(NAME66)==4 必须保持绿
+  两条路径的分界：**装载期**能定名的（语法位置固定）在装载期报；
+  只能**运行期**定名的（变量名来自字符串/拼串）在运行期报。
+  顶层 #DIM 不产生作用域条目，因此既打告警也不参与解析。
 end legend
 
 @enduml

@@ -1,55 +1,48 @@
 @startuml 28-room-click-fl-trace
 !pragma layout smetana
-' 「点角色右侧洞窟」的实机采证与 FL 对照。组 61 的转写对象就是这条链。
-' 取代 docs/room-click-fl-trace.md 的正文。
+' 入室链路：按钮 → 移动 → 事件表过滤 → 事件脚本 → 画面切换。
+' 组 61 就是对这条链的逐行转写。
 ' 来源：FL3.8/ERB/HOUSING/HOUSING_TRAIN_INPUT.ERB, CHARA_MOVE.ERB,
 '       QUEST/QUEST_FUNC.ERB, test/example/ERB/FLOW/ENTER/
-title 点房间 → 入室事件：实机链路与三处必然现象
+title 入室：从按钮到画面切换
 
 actor 玩家
 participant "HOUSING_TRAIN_INPUT" as HI
 participant "HO_MOVE_MASTER\n(CHARA_MOVE.ERB:97)" as HM
 participant "QST_EXEC_ENTER_EVENT\n(QUEST_FUNC.ERB:182)" as QE
 participant "事件脚本" as EV
+participant "画面层" as View
 
 玩家 -> HI : 点按钮 150000 + 房间号
 note right of HI
-  仅当模式 ∈ {居住区, 任务} 才继续；
-  同一房间直接早退。
+  入口条件：模式 ∈ {居住区, 任务}；
+  目标房间与当前房间相同时直接早退。
 end note
-HI -> HM : 移动主角
-HM -> QE : 任务模式才进入
-QE -> QE : 事件表过滤 + TRYCCALLFORM
+HI -> HM : 解算路线并移动主角
+HM -> QE : 仅任务模式继续
+QE -> QE : 按事件表过滤（EVENT_ID / 派生 ID）
+QE -> EV : TRYCCALLFORM 调用事件函数
 note right of QE
-  失败必须被 CATCH 住，且**不置**「已执行」标志。
+  调用失败被 CATCH 住，且不置「已执行」标志，
+  所以下一次进入仍会重跑该事件。
 end note
-QE -> EV : 命中事件
-EV -> EV : 改 調教モード / 打参加标志
-EV --> 玩家 : 調教画面
+EV -> EV : 改 調教モード / 打参加标志 / 写参与者数据
+EV -> View : 切到調教画面
+View --> 玩家 : 参与者行由数据决定
 
-== 三处「看起来像 bug，其实是数据必然」 ==
-note over QE, EV
-  **①** 事件表里没有 EVENT_ID==2 的行 →
-  QST_GET_EVENT_FLAG(派生 ID) 恒 0 → 初回分支每次重跑。
-  **②** 任务 0 没有 QST_QUEST_0_SAVE_EXPLORED →
-  QST_SAVE_EXPLORED=0 → 进房间不记已探索。
-  **③** 参与者行数据为空是**执行路径**错了，
-  不是渲染层没画（曾按渲染问题排查，白花时间）。
-end note
-
-== 时间推进不是「只加时间」 ==
-note over EV
-  每个单位时间要跑四拍：
+== 时间推进的四拍 ==
+note over HM, EV
+  每个单位时间不是「只加时间」，而是：
   TURN_START → CHARAACT_CONTROL_MAIN → TURN_END → CHARAACT_DESC。
 end note
 
-== 组 61 如何对应 ==
+== 组 61 的转写范围 ==
 note over HI
   test/example/ERB/FLOW/ENTER/ 逐行照抄 FL 的 LIST_*/DIC_* 库：
   ENTER.ERH 放状态与常量，ENTER.ERB 十四个场景
   （BFS 与逆序还原、事件表过滤、TRYCCALLFORM 失败路径、
-   衣装損壊判定、全灭判定）。
-  初回加进来的人，CSTR/CFLAG 必须落在各自索引上。
+   衣装損壊判定、全灭判定）；
+  初回加入的角色，CSTR/CFLAG 落在各自索引上。
 end note
 
 @enduml

@@ -1,10 +1,9 @@
 @startuml 26-ast-save-migration
 !pragma layout smetana
-' 存档格式：类型化文档取代旧的 Qt 文本/JSON 协议。
-' 取代 docs/ast-save-migration.md 的正文。
+' 存档：写盘目标、编码选择、载入顺序。
 ' 来源：GameData/era_binary_data.h, GameData/Variable/save_variable_map.h,
 '       src/eraengine/test/fixtures/csharp-save, Config（SystemSaveInBinary / ZipSaveData）
-title 存档：路径、两种编码、载入语义
+title 存档：路径、编码与载入顺序
 
 package "写盘目标（相对游戏可写根）" {
   artifact "sav/save##.sav\n普通存档" as Normal

@@ -1,52 +1,41 @@
 @startuml 20-wait-result-contract
 !pragma layout smetana
-' 等待族与 RESULT 的保真契约，以及 H1/H3 两条输入投递规则。
-' 取代 docs/input-delivery-h1-h3.md 的正文。
+' 输入等待期间 RESULT/RESULTS 的写入责任划分。
 ' 来源：GameProc/system_state_machine.cpp, script_runner.cpp, GameView/console_backend.cpp
-'       C#：EmueraConsole.cs:661 ReadAnyKey（不写 RESULT）
-title 等待恢复不得改写 RESULT
+title 等待与输入的 RESULT 语义
 
 participant "ERB 脚本" as S
 participant "ExecutionEngine" as E
 participant "SystemStateMachine" as M
 participant "ConsoleBackend" as C
 
-== 任意键等待：RESULT 必须保留 ==
-S -> E : RESULT = 2468
-S -> E : WAIT
+== 取值类：等待结果写进 RESULT ==
+S -> E : INPUT / INPUTS / ONEINPUT(S) / TINPUT(S) / BINPUT(S)
+E -> M : 申请一行输入
+M -> C : requestInput()
+C --> M : 文本或按钮值
+M --> E : 输入值
+E -> E : RESULT ← 值；RESULTS/RESULTS:1 ← 原文
+E --> S : 继续执行
+
+== 任意键类：只等，不改 RESULT ==
+S -> E : WAIT / WAITANYKEY / FORCEWAIT / AWAIT
 E -> M : waitAnyKey()
 M -> C : readAnyKey()
 C --> M : 任意键
 M --> E : 返回
-E --> S : RESULT 仍是 2468
+E --> S : 继续执行（RESULT 保持进入前的值）
 note right of E
-  同类：WAIT / WAITANYKEY / FORCEWAIT / AWAIT
-        PRINTDATAW / PRINTDATADW / PRINTDATAKW
-  **禁止**在这些路径上清零 RESULT
+  PRINTDATAW / PRINTDATADW / PRINTDATAKW 的等待后缀同理：
+  它们只负责「显示到一半停住」，不参与取值。
 end note
 
-== 取值类输入：RESULT 必须写入 ==
-S -> E : INPUT
-E -> M : 等待一行文本
-M -> C : requestInput()
-C --> M : 文本
-M --> E : 文本
-E --> S : RESULT / RESULTS 写入输入值
-note right of E
-  同类：INPUTS / ONEINPUT(S) / TINPUT(S) / BINPUT(S)
-  这些**必须**写，测试用注入值断言（分组 11/15/23）
-end note
-
-== H1：空白点击只取消超时 ==
+== 输入投递的两条规则 ==
 note over M, C
-  空点击（无按钮、无文本）只取消本次超时，
-  **不产生**输入值，也不改写 RESULT。
-end note
-
-== H3：修饰键状态属于等待区间 ==
-note over M, C
-  RESULT:2 的修饰位（Ctrl/Shift）取自**等待期间**的键状态，
-  不是点击瞬间的瞬时值。
+  **H1**：空白点击（无按钮、无文本）只取消超时，
+  不产生输入值，也不碰 RESULT。
+  **H3**：RESULT:2 的修饰位（Ctrl/Shift）
+  取自整个等待区间内的键状态。
 end note
 
 @enduml

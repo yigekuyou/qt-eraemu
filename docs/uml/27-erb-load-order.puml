@@ -11,7 +11,7 @@ start
 note right
   **两棵参考树**：C# 原版 Emuera 树 / EE（eeExtensions）树。
   EE 独有的 `EE_ファイル読み込み順拡張` 只作用于 EE 树；
-  混用两棵树的规则是最常见的误判来源。
+  两棵树的规则不通用：同一目录内容可能得到不同装载顺序。
 end note
 
 if (eeExtensionsInstalled?) then (曾经是假开关)

@@ -209,9 +209,5 @@ legend bottom
   ConsoleBackend owns console state; QML owns view composition;
   EraEngine owns cross-layer signal wiring; SystemStatusManager owns status state.
 endlegend
-note as NQML
-  **版面已改（8d29c22 之后）**：历史与舞台不再是互斥页面，
-  合并为单一滚动文档；输入框是视口覆盖层。
-  版面细节见 22-stage-history-scroll，输入原语见 21-render-input-api。
-end note
+note "版面：历史与舞台同属一个滚动文档，输入框是视口覆盖层。细节见 22-stage-history-scroll；输入原语见 21-render-input-api。" as NQML
 @enduml

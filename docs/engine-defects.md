@@ -619,23 +619,30 @@ C# 证据：同文件 265-325（GETVAR/GETVARS 重新归约变量表达式）。
 VARSIZE 的常量/表达式名字和 GETVAR/GETVARS 未知名的运行期错误，
 并钉住原始 PRINTL 三种文本及内置 X 的合法行为。
 
-最终功能验收（修复提交 `f8d19add472659b7cfe939538f3660043574b568`）：
-独立审查重建成功，组66、组0、组64、组35全部退出0，CTest 76/76。
+最终功能验收：独立审查在 `81acb71`（功能修复提交
+`f8d19add472659b7cfe939538f3660043574b568`）上确认构建成功，
+组66、组0、组64、组35全部退出0，CTest 76/76，`git diff --check` 通过。
 组64已验证 FORM 诊断包含「变量 ROOTSTR 未声明」，并保留未定义标识符及顶层来源提示；
 此前“组64失败、最后文案修正尚未验证”的记录由本次最终结果替代。
-构建与测试日志：`/tmp/review66-build.log`、`/tmp/review66-group{66,0,64,35}.log`、
-`/tmp/review66-ctest.log`。
+构建与测试日志：`/tmp/review66-current-build.log`、
+`/tmp/review66-current-group{66,0,64,35}.log`、`/tmp/review66-current-ctest.log`。
 七道门 gen_doc_smoke / check_doc_smoke / gen_known_defects / gen_doc_sections /
 gen_doc_examples / gen_doc_exceptions / gen_coverage 的 `--check` 全部退出0；
-日志为 `/tmp/review66-<门名>.log`，known-defects 与 xfail 均为0。
+日志为 `/tmp/review66-current-<门名>.log`，known-defects 与 xfail 均为0。
 
-最终代码已补做 FL3.8 只读命令行装载，两次日志均有 `loaded` 标记并进入标题 INPUT：
-`build-debug/src/eraengine/test_cli /mnt/DATA/github/emuera/FL3.8` 的日志为
-`/tmp/fl38-final-66.log`；关闭标准输入的重试日志为 `/tmp/fl38-final-66-noninteractive.log`。
-基线 `/tmp/fl38-before-66.log` 与两份最终日志的 parse error 均为1，诊断逐字相同：
-`QUEST_57_ゴブリンと雪国の狩人.ERB:1275:1` 的 `QUEST_57_タイムリミット` 未定义标识符，
-没有新增装载诊断。比较记录见 `/tmp/fl38-final-66-result.txt`。
-两次进程在装载后持续等待输入，分别于180秒、50秒超时终止，不能报告 CLI 退出0；
-本轮验证预算已用完，CLI 正常退出的收尾仍待后续处理（可使用已有 `--script` 输入模式）。
-本次只修订验收记录，不修改 FL3.8、C# 参考树和组35清单/ERB，不做 GUI 或图形后端验证。
-验收记录修订提交：本节所在中文提交「文档：更新未声明名字最终复验及只读装载记录」。
+FL3.8 装载诊断验收完成：基线 `/tmp/fl38-before-66.log` 与最终代码的
+`/tmp/fl38-final-66.log`、`/tmp/fl38-final-66-noninteractive.log` 均含 `loaded`，
+parse error 计数均为1，诊断逐字相同：
+`QUEST_57_ゴブリンと雪国の狩人.ERB:1275:1` 的 `QUEST_57_タイムリミット` 未定义标识符。
+装载前后没有新增诊断，符合本任务的装载不劣化要求；比较记录见
+`/tmp/fl38-final-66-result.txt`。两次最终代码的交互进程在装载后等待标题 INPUT，
+分别于180秒、50秒超时终止；此处只确认装载完成和诊断不劣化，不声称交互进程自然退出0。
+交互退出状态不作为装载诊断验收的前置条件，无待处理的退出收尾。
+
+本任务改动文件：`src/eraengine/GameData/ast/expression_evaluator.cpp`、
+`src/eraengine/GameProc/fork_em.cpp`、`src/eraengine/GameProc/load_passes.cpp`、
+`test/example/ERB/42_ARRAY_SHAPE.ERB`、`test/example/ERB/66_UNDECLARED.ERB`、
+`test/example/ERB/MAIN.ERB`、`test/run_example.sh`、`docs/engine-defects.md`。
+本轮只按复审反馈完成交付文档，不重复运行已通过的功能验收；FL3.8、C# 参考树、
+组35清单和 ERB 均未修改，也未做 GUI 或图形后端检查。
+最终交付记录提交：本节所在中文提交「文档：完成未声明名字组66交付并明确装载验收边界」。

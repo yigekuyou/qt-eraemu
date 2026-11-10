@@ -40,7 +40,20 @@ def main():
         missing_api = any(f'未定义的函数 {api}' in output for api in missing_names)
         errors = '执行出错' in output or '[parse error]' in output
         all_required = all(marker in output for marker in (['[PASS] SAVEGAME_CANCEL_100_RESUMES', '[PASS] LOADGAME_CANCEL_100_RESUMES'] if name == 'SAVEGAME_LOADGAME_CANCEL_100' else []))
-        if result.returncode != 0:
+        # Setup failures are never eligible for a contract's expected failure.
+        setup_failure = any('[FAIL]' in line and not re.fullmatch(
+            rf'\s*\[FAIL\] {re.escape(name)}: value mismatch\s*', line)
+            for line in output.splitlines())
+        if name == 'MOUSEB_PRIMITIVE_NO_HOVER_EMPTY':
+            required = [f'[PASS] MOUSEB_INJECTED_SLOT{i}_{value}'
+                        for i, value in enumerate((1, 10, 10, 1, 0))]
+            setup_failure = setup_failure or not all(marker in {line.strip() for line in output.splitlines()}
+                                                    for marker in required)
+        if setup_failure:
+            failed = True
+            print(f'[FAIL] ISOLATION_{name}: injection/setup assertion failed')
+            print(output)
+        elif result.returncode != 0:
             failed = True
             print(f'[FAIL] ISOLATION_{name}: CLI status {result.returncode}')
             print(output)

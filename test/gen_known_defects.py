@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the known-defect registry against doc_smoke.tsv xfail entries."""
+"""Validate doc, isolated interaction and actual inline XFAIL registrations."""
 import argparse
 import pathlib
 import re
@@ -91,6 +91,29 @@ def main() -> int:
             if key in xfails:
                 problems.append(f"{MANIFEST.name}:{line_no}: 重复 xfail 登记 {key[0]}/{key[1]}")
             xfails[key] = fields[7][7:].strip()
+    # Enumerate actual calls independently of the manifests: deleting both TSV
+    # rows must not make a still-active expected failure disappear from the gate.
+    inline_calls = {}
+    for path in sorted((ROOT / "test/example/ERB").rglob("*.ERB")):
+        relative = path.relative_to(ROOT / "test/example/ERB")
+        for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            code = line.split(";", 1)[0].strip()
+            if not re.match(r"CALL\s+ASSERT_INTERACTION_XEQ\b", code, re.I):
+                continue
+            call = re.fullmatch(r'CALL\s+ASSERT_INTERACTION_XEQ\s*,.+,.+,\s*@"([A-Z0-9_]+)"', code, re.I)
+            group_match = re.match(r"(\d+)(?:_|$)", relative.parts[0])
+            location = f"{relative}:{line_no}"
+            if not call or not group_match:
+                problems.append(f"{location}: inline XFAIL 须有静态 ASCII 名称和所属组号")
+                continue
+            name = call.group(1)
+            group = str(int(group_match.group(1)))
+            if name in inline_calls:
+                problems.append(f"{location}: 重复 inline XFAIL 调用 {name}")
+            inline_calls[name] = group
+
+    inline_rows = {}
+    contract_names = set()
     # Group-owned isolated interaction contracts share the same registry.
     for line_no, line in enumerate((DATA / "interaction-contracts.tsv").read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip() or line.startswith("#"):
@@ -100,10 +123,19 @@ def main() -> int:
             problems.append(f"interaction-contracts.tsv:{line_no}: 应为6列")
             continue
         group, name, script, expected, xfail, missing = fields
+        if name in contract_names:
+            problems.append(f"interaction-contracts.tsv:{line_no}: 重复契约名称 {name}")
+        contract_names.add(name)
+        if not group.isdecimal():
+            problems.append(f"interaction-contracts.tsv:{line_no}: 组号非法 {group}")
+            continue
+        group = str(int(group))
         fixture = ROOT / f"test/interaction/{group}/{name}.ERB"
         if missing == "@inline":
-            files = list((ROOT / "test/example/ERB").glob(f"{int(group):02d}_*.ERB"))
-            found = any(re.search(rf'CALL ASSERT_INTERACTION_XEQ, .*, @"{re.escape(name)}"', p.read_text(encoding="utf-8")) for p in files)
+            inline_rows[name] = group
+            found = inline_calls.get(name) == group
+            if not xfail:
+                problems.append(f"interaction-contracts.tsv:{line_no}: @inline 必须登记 xfail 原因")
         else:
             found = fixture.is_file() and f"[PASS] {name}" in fixture.read_text(encoding="utf-8")
         if not found:
@@ -112,6 +144,11 @@ def main() -> int:
             if not xfail.startswith("xfail: ") or not xfail[7:].strip():
                 problems.append(f"interaction-contracts.tsv:{line_no}: xfail 原因格式非法")
             xfails[("interaction", name)] = xfail[7:].strip()
+    for name in sorted(set(inline_calls) - set(inline_rows)):
+        problems.append(f"inline XFAIL 未登记到 interaction-contracts.tsv @inline: 组{inline_calls[name]}/{name}")
+    for name in sorted(set(inline_rows) & set(inline_calls)):
+        if inline_rows[name] != inline_calls[name]:
+            problems.append(f"inline XFAIL 组号不符: {name}: 调用组{inline_calls[name]}，登记组{inline_rows[name]}")
     # The runner classifies assertions by name, including unmarked rows.
     # An xfail must not share its identity with any other manifest row.
     for doc, name in xfails:

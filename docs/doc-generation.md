@@ -69,4 +69,4 @@ A = ABS(-5) ; ==> int:5
 
 缺失函数等不能直接加入共享游戏导致全体加载失败，使用所属组的隔离夹具并在 `interaction-contracts.tsv` 登记输入序列、期望及 xfail；`gen_known_defects.py --check` 同时检查这些登记与 `known-defects.tsv` 的名字、原因双向一致，以及夹具内具名 PASS。`run_example.sh <组>` 执行夹具，要求真实值断言或精确匹配已登记缺失函数诊断；XPASS 与非预期设置错误都阻止通过。纯宿主位置、热键私有数组等没有 ERB getter 的行为只说明可观察范围，不伪造读回断言。
 
-组内等待契约的已知值缺陷使用 `ASSERT_INTERACTION_XEQ`：期望值不变，只有错误值0可发 XFAIL，其他错误值发 FAIL，正确值发 XPASS。其 `interaction-contracts.tsv` 行用 `@inline` 标识；双向登记门要求在所属组找到同名辅助断言，恢复正常后须同时移除登记并切回 `ASSERT_EQ`。
+组内等待契约的已知值缺陷使用 `ASSERT_INTERACTION_XEQ`：期望值不变，只有错误值0可发 XFAIL，其他错误值发 FAIL，正确值发 XPASS。其 `interaction-contracts.tsv` 行用 `@inline` 标识；双向登记门独立枚举全部组脚本的实际 `CALL ASSERT_INTERACTION_XEQ` 调用，要求与 `@inline` 登记的名称集合、组号严格对应，拒绝重复调用、重复契约及缺少 xfail 原因；即使同时删除两张 TSV 的登记，残留的调用也会阻止通过。恢复正常后须同时移除登记并切回 `ASSERT_EQ`。MOUSEB 隔离夹具没有菜单输入，唯一注入是 `k 1 10 10 1 0`；先快照并逐槽断言五个原始值，再读取 MOUSEB。runner 要求五条注入断言均通过，任何设置失败都不能归入 MOUSEB 的 XFAIL。

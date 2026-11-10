@@ -133,7 +133,7 @@ CVTMP = VMTX_I1:3            ; ⑤ 再读 → ASSERT 等于快照变量
 | HOTKEY_STATE | 新增（登记 XFAIL） | 11 | HOTKEY_SET_REINIT_RETURNS_0 | test/interaction/11/HOTKEY_SET_REINIT_RETURNS_0.ERB:9 |
 | HOTKEY_STATE_INIT | 新增（登记 XFAIL） | 11 | HOTKEY_INIT_RETURNS_0 | test/interaction/11/HOTKEY_INIT_RETURNS_0.ERB:7 |
 | MESSKIP | 已有强断言 | 17 | SKIPLOG 1 -> MESSKIP() = 1 | test/example/ERB/17_ENV.ERB:63 |
-| MOUSEB | 新增（登记 XFAIL） | 15 | MOUSEB_PRIMITIVE_NO_HOVER_EMPTY | test/interaction/15/MOUSEB_PRIMITIVE_NO_HOVER_EMPTY.ERB:8 |
+| MOUSEB | 新增（登记 XFAIL） | 15 | MOUSEB_PRIMITIVE_NO_HOVER_EMPTY | test/interaction/15/MOUSEB_PRIMITIVE_NO_HOVER_EMPTY.ERB:46 |
 | MOUSESKIP | 新增（登记 XFAIL） | 17 | MOUSESKIP_SET_1 | test/interaction/17/MOUSESKIP_SET_1.ERB:9 |
 | MOUSEX | 已有强断言 | 11 | MOUSEX_IDLE_0 | test/example/ERB/11_INPUT.ERB:115 |
 | MOUSEY | 已有强断言 | 11 | MOUSEY_IDLE_0 | test/example/ERB/11_INPUT.ERB:117 |
@@ -184,8 +184,12 @@ CVTMP = VMTX_I1:3            ; ⑤ 再读 → ASSERT 等于快照变量
 
 本轮首次实测新增发现：WAIT / WAITANYKEY / FORCEWAIT / AWAIT 恢复把 RESULT 清零；PRINTDATADW / PRINTDATAKW / PRINTDATAW 同样清零。组内 `ASSERT_INTERACTION_XEQ` 保留 C# 期望，只对实测错误值0发出 XFAIL，其他错误值发 FAIL，符合期望发 XPASS 并失败。7条与隔离夹具共用双向缺陷登记。CLEARTEXTBOX 是发送宿主输入控件清空请求；无头测试没有连接该控件，故改用 RESULT/RESULTS 哨兵契约，不把 GETTEXTBOX 缓存误当成 GUI 输入控件。
 
-### 本轮验收记录与剩余工作
+### 评审修正与验收记录
 
-首次验收：组15、17、59、60、35通过，CTest 76/76通过，控制流哨兵通过；组35 `CALL ASSERT_*` 行数维持683。修正后唯一复验：组11、16、23、0、9全部通过（包括具名 XFAIL 分类）；`gen_doc_sections --check`、`gen_doc_exceptions --check`、`gen_coverage --check`、`gen_known_defects --check` 通过。
+本轮修正 MOUSEB 隔离夹具的输入消费顺序：直接从 SYSTEM_TITLE 进入 INPUTMOUSEKEY，只注入 `k 1 10 10 1 0`。读 MOUSEB 前快照并断言五槽为 1、10、10、1、0；runner 要求五条 PASS 齐全，注入失败不能归入已知缺陷。
 
-`check_doc_smoke.py` 仍使用只允许理由以“覆盖”结尾的旧正则，拒绝41条新增“覆盖（断言名）”理由，连带阻止 `gen_doc_examples --check`。本轮已修正正则接受具名后缀；因 iteration 只允许一次修正后的复验，不再重跑。这两道门仍待下一轮验证，本轮不宣称七门全部通过、不写完成标记。首次日志为 `.goose/ralph/logs/b1-*`，复验为 `b2-*`。
+inline XFAIL 门禁独立扫描实际调用，与 @inline 登记严格核对名称和组号，拒绝重复及缺少原因。负向回归包含同时删除 WAIT_PRESERVES_2468 的两张 TSV 登记、错组、重复调用、重复登记，以及鼠标设置失败被已知缺陷掩盖的情形。
+
+2026-11-10 修正后统一验收全部通过：组11、15、16、17、23、59、60、0、35、9退出码均为0（含已登记XFAIL）；CTest：`100% tests passed out of 76`；组35保留683条 `CALL ASSERT_*`。七道门 `gen_doc_smoke --check`、`check_doc_smoke --check`、`gen_doc_sections --check`、`gen_doc_examples --check`、`gen_doc_exceptions --check`、`gen_coverage --check`、`gen_known_defects --check` 全通过；`git diff --check` 通过。日志位于 `.goose/ralph/logs/b3-*`。
+
+`python3 test/test_interaction_registry.py -v` 的9项负向回归通过：同时删除 WAIT 两张登记后，门禁因实际调用未登记返回1；错组、重复调用、重复契约、空xfail原因也均被拒绝。鼠标注入缺失、错误及其他设置失败均返回FAIL，只有五槽验证成功后的已知缺陷才允许XFAIL。组15的真实引擎运行通过该五槽前置门禁，随后 MOUSEB 缺失实现按登记分类为XFAIL。

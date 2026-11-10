@@ -86,3 +86,13 @@ atYEnd、mapToItem 后 y == stageTopInset，并增加行底 == stageCanvasHeight
 精确断言，验证清屏打印短页后的自动跟随与贴底行为。
 
 第4轮唯一重验仍未通过，不能标记完成。结果：`{"build": 0, "ctest": 8, "group11": 0, "group15": 0, "group16": 0, "group17": 0, "group63": 0, "group0": 0, "group35": 0, "gen_known_defects": 0, "test_flow_guards": 0, "gen_doc_sections": 0, "gen_doc_examples": 0, "gen_doc_exceptions": 0, "gen_doc_smoke": 0, "check_doc_smoke": 0, "gen_coverage": 0}`。日志：`/tmp/emuera-q-iteration4-retry/`；后续需检查日志中的精确失败断言。
+
+第5轮评审修复尝试未通过：扩大高度恢复条件后，QML仍为66通过/1失败；
+再尝试空文档保留一行视口并在count变化时唤醒跟随后，仍失败于
+`tst_console.qml:1534` 的首行委托创建。日志 `/tmp/emuera-q-iteration5-final/qml.log`。
+这两次结果不足以确认零高度是根因，已撤回本轮未奏效的生产代码改动。
+失败断言新增等待前的count、视口尺寸、topInset、contentHeight、contentY、
+originY、atYEnd、followPending及visible快照，保留原有等待时限、可见性及精确
+位置期望。该诊断增强尚未重跑；本轮两次测试额度已用尽。完整构建、CTest、
+示例组和静态门未启动，不能沿用上一轮通过记录宣称完成。
+下一轮应先取得新增诊断，核对ListView模型通知、布局范围与跟随请求的时序。

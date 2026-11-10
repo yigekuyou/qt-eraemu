@@ -1531,7 +1531,14 @@ TestCase {
         // 在下一次 polish 才完成委托创建，1ms 不保证经历过布局帧。
         // 等实际首行，不手动 syncView/定位，以覆盖生产的自动跟随路径。
         tryCompare(stage, "count", 1);
-        tryVerify(function() { return stage.itemAtIndex(0) !== null; });
+        tryVerify(function() { return stage.itemAtIndex(0) !== null; }, 5000,
+                "short-page layout before waiting: " + JSON.stringify({
+                    count: stage.count, height: stage.height, width: stage.width,
+                    topInset: stage.topInset, contentHeight: stage.contentHeight,
+                    contentY: stage.contentY, originY: stage.originY,
+                    atYEnd: stage.atYEnd, followPending: stage.followPending,
+                    visible: stage.visible
+                }));
         const shortLine = stage.itemAtIndex(0);
         verify(shortLine.visible, "short page first row is instantiated and visible");
         tryCompare(stage, "atYEnd", true);

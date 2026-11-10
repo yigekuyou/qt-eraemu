@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <QElapsedTimer>
 #include <QRegularExpression>
 #include <QFile>
@@ -1791,6 +1792,94 @@ void ConsoleBackend::setTextboxText(const QString& text) {
     emit textboxTextChanged(text);
 }
 
+// Geometry is in logical CLIENTWIDTH/CLIENTHEIGHT pixels, never window pixels.
+void ConsoleBackend::setTextboxViewport(int width, int height, int textboxHeight) {
+    m_clientSize = QSize(qMax(1, width), qMax(1, height));
+    m_defaultTextboxRect = QRect(0, height, width, qMax(1, textboxHeight));
+    if (!m_textboxOverride) {
+        m_pendingTextboxRect = m_defaultTextboxRect;
+        if (m_textboxRect != m_defaultTextboxRect) {
+            m_textboxRect = m_defaultTextboxRect;
+            emit textboxRectChanged();
+        }
+    }
+}
+
+void ConsoleBackend::moveTextbox(int x, int y, int width) {
+    const int w = m_clientSize.width();
+    const int h = m_clientSize.height();
+    const int boxHeight = qMax(1, m_textboxRect.height());
+    const int left = qMax(0, qMin(x, w - 50));
+    const int top = qMax(0, int(qMin<qint64>(qMax<qint64>(qint64(h) - y - boxHeight, 0), h - boxHeight)));
+    m_pendingTextboxRect = QRect(left, top, qMax(50, qMin(width, w - left)), boxHeight);
+    m_textboxOverride = true;
+    if (m_atDisplayEnd && m_textboxRect != m_pendingTextboxRect) {
+        m_textboxRect = m_pendingTextboxRect;
+        emit textboxRectChanged();
+    }
+}
+
+void ConsoleBackend::resumeTextbox() {
+    m_textboxOverride = false;
+    m_pendingTextboxRect = m_defaultTextboxRect;
+    if (m_textboxRect != m_defaultTextboxRect) {
+        m_textboxRect = m_defaultTextboxRect;
+        emit textboxRectChanged();
+    }
+}
+
+void ConsoleBackend::setAtDisplayEnd(bool atEnd) {
+    if (m_atDisplayEnd == atEnd) return;
+    m_atDisplayEnd = atEnd;
+    if (atEnd && m_textboxRect != m_pendingTextboxRect) {
+        m_textboxRect = m_pendingTextboxRect;
+        emit textboxRectChanged();
+    }
+    emit atDisplayEndChanged();
+}
+
+void ConsoleBackend::setPointerViewport(double firstRow) {
+    m_pointerFirstRow = firstRow;
+    m_pointerViewportAttached = true;
+}
+
+void ConsoleBackend::updateViewportPointer(double x, double y) {
+    // Outside the client rectangle C# retains PointingSring.
+    if (x < 0 || y < 0 || x >= m_clientSize.width() || y >= m_clientSize.height()) return;
+    const double first = m_pointerViewportAttached ? m_pointerFirstRow
+        : rowCount() - double(m_clientSize.height()) / qMax(1, m_lineHeight);
+    updatePointer(first + y / qMax(1, m_lineHeight), x / m_layout.columnWidthPx());
+}
+
+void ConsoleBackend::updatePointer(double row, double col) {
+    // Hit the same published blocks (lineIndex/segmentIndex) used by clickAt.
+    // Scanning the overhang range includes images anchored above/below this row.
+    m_pointingButton.clear();
+    const double x = col * m_layout.columnWidthPx();
+    const double y = row * m_lineHeight;
+    const int reach = qMax(1, maxSpanReach());
+    const int first = qMax(0, int(std::floor(row)) - reach);
+    const int last = qMin(rowCount() - 1, int(std::floor(row)) + reach);
+    int bestDepth = std::numeric_limits<int>::max();
+    for (int r = first; r <= last; ++r) {
+        for (const QVariant& value : lineBlocks(r)) {
+            const QVariantMap block = value.toMap();
+            const double left = block.value("pxLeft").toDouble() >= 0
+                ? block.value("pxLeft").toDouble() : block.value("col").toDouble() * m_layout.columnWidthPx();
+            const double top = r * m_lineHeight + block.value("pxTop").toDouble();
+            const bool image = block.value("kind").toString() == QLatin1String("image");
+            double width = block.value(image ? "pxWidth" : "width").toDouble();
+            double height = block.value(image ? "pxHeight" : "height").toDouble();
+            if (block.value("clipWidth").toInt() >= 0) width = qMin(width, block.value("clipWidth").toDouble());
+            if (block.value("clipHeight").toInt() >= 0) height = qMin(height, block.value("clipHeight").toDouble());
+            const int depth = block.value("divDepth").toInt();
+            if (x < left || x >= left + width || y < top || y >= top + height || depth > bestDepth) continue;
+            bestDepth = depth;
+            m_pointingButton = block.value("isButton").toBool() ? block.value("btnValue").toString() : QString();
+        }
+    }
+}
+
 // REUSELASTLINE（C# PrintTemporaryLine -> PrintSingleLine(str, temporary=true)）：
 // 先定型未定型缓冲（PrintFlush），再把文本作为一条「一時行」加入。
 // 空文本不产生任何输出（C# IsNullOrEmpty 早退）。
@@ -2096,6 +2185,8 @@ void ConsoleBackend::submitMouseKey(int type, int r1, int r2, int r3, int r4) {
         qWarning() << "[input] 鼠标键提交被拒：kind" << m_inputKind << "等待中" << m_waitingInput;
         return;
     }
+    if (type == 1 || type == 2)
+        updateViewportPointer(r2, r3 + m_clientSize.height());
     qDebug() << "[input] 提交鼠标键 type" << type << r1 << r2 << r3 << r4;
     m_inputSubmitted = true;
     emit clickableGenerationChanged();   // 「可点集合」变了：QML 立即刷新 clickable

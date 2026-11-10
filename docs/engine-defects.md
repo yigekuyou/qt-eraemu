@@ -711,7 +711,19 @@ C# 证据：`emuera.em/Emuera/UI/Game/EmueraConsole.cs:661` 的 `ReadAnyKey`
 MOUSEB_PRIMITIVE_NO_HOVER_EMPTY、MOVETEXTBOX_RETURNS_1_PRESERVES_2468、
 RESUMETEXTBOX_RETURNS_1_PRESERVES_2468。舞台还存在回看历史时整层被隐藏的结构缺陷。
 
-本批实现 HOTKEY_STATE_INIT 和 HOTKEY_STATE 的状态数组、返回值与错误检查，
-移除对应两条契约的 XFAIL 及 known-defects.tsv 登记。其余三条登记保留。
-舞台历史、滚动条和输入框覆盖仍待后续批次实现，渲染结构尚未更改。
+前批实现 HOTKEY_STATE_INIT 和 HOTKEY_STATE 的状态数组、返回值与错误检查。
+本批补齐 MOUSEB、MOVETEXTBOX、RESUMETEXTBOX 注册和求值，五条契约均改为普通
+PASS 契约，删除三条剩余 known-defects.tsv 登记（不改期望）。
+真实 hover 和原始鼠标注入共用命中状态；输入框已移入 Console 视口覆盖层，逻辑
+矩形及回看暂存/回底应用/恢复状态由 ConsoleBackend 管理。
+**任务仍未完成**：舞台历史互斥页、图片视口补偿和统一滚动条仍待后续批次实现。
+本批新增后端与 QML 覆盖/悬停回归断言，验收结果记录在 Ralph 工作摘要。
 HOTKEY.ERB 独立解释器未移植，证据和实测引用情况见 render-input-api-design.md。
+
+
+任务 Q 第2轮验收：Debug 构建通过；组11/15/16/17/63/0/35全部退出0，
+组0渲染自检和组63表情保持绿，组35的683断言夹具未改。
+五条原语契约均为PASS，双向登记余1/xfail1（独立的存读档取消缺陷）。
+七道静态门、test_flow_guards 与登记回归全部通过。首轮CTest75/76，唯一
+失败为新hover测试发现像素入口漏标Q_INVOKABLE，补标后构建及CTest76/76通过。
+日志 `/tmp/emuera-q-iteration2/`。本批不代表舞台滚动文档重构完成。

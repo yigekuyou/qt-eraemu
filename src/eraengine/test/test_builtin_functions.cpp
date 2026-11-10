@@ -703,6 +703,34 @@ RETURN
         // 回归点：FINDCHARA 仍是「检索角色变量」，不受上面改动影响
         check(cnum("FINDCHARA(NAME, \"X\")") == -1, "FINDCHARA 仍按变量检索（无匹配 -> -1）");
     }
+    // C# move/resume are functions, both require three integer arguments.
+    {
+        ExpressionEvaluator input;
+        bool resume = false;
+        int calls = 0;
+        QList<int> rect;
+        input.setMouseButtonProvider([] { return QStringLiteral("42"); });
+        input.setTextboxPositionHandler([&](bool restore, int x, int y, int width) {
+            resume = restore;
+            rect = {x, y, width};
+            ++calls;
+        });
+        const auto call = [&](const QString& text) {
+            auto ast = parse(text);
+            return ast ? input.evaluate(*ast, &storage) : QVariant();
+        };
+        check(call("MOUSEB()").toString() == "42", "MOUSEB reads backend pointing state");
+        check(call("MOVETEXTBOX(12, 34, 120)").toLongLong() == 1
+                  && !resume && rect == QList<int>({12, 34, 120}) && calls == 1,
+              "MOVETEXTBOX forwards all coordinates and returns 1");
+        check(call("RESUMETEXTBOX(1/0, 1/0, 1/0)").toLongLong() == 1 && resume && calls == 2,
+              "RESUMETEXTBOX ignores argument values including side effects/errors");
+        check(!call("MOVETEXTBOX(0, 0)").isValid(), "MOVETEXTBOX requires all three arguments");
+        check(!call("RESUMETEXTBOX(0, 0)").isValid(), "RESUMETEXTBOX requires all three arguments");
+        check(!call("MOVETEXTBOX(0, 0, \"120\")").isValid(), "MOVETEXTBOX requires integer width");
+        check(!call("MOUSEB(0)").isValid(), "MOUSEB takes no arguments");
+    }
+
     // C# HotkeyState.cs:46-61: initialization, bounds and independent state.
     {
         ExpressionEvaluator hotkeys;

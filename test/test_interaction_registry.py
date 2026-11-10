@@ -93,7 +93,11 @@ class MouseSetupTests(unittest.TestCase):
             shutil.copytree(ROOT / "test/interaction/15", root / "test/interaction/15")
             row = next(line for line in (ROOT / "test/data/interaction-contracts.tsv").read_text().splitlines()
                        if line.startswith("15\tMOUSEB_"))
-            (root / "test/data/interaction-contracts.tsv").write_text(row + "\n")
+            # Exercise the generic XFAIL guard with an explicitly historical fixture,
+            # independent of whether the real contract has since been fixed.
+            fields = row.split("\t")
+            fields[4] = "xfail: historical missing MOUSEB"
+            (root / "test/data/interaction-contracts.tsv").write_text("\t".join(fields) + "\n")
             main.__globals__["ROOT"] = root
             result = mock.Mock(returncode=0, stdout=output)
             captured = io.StringIO()

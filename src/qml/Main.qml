@@ -859,21 +859,7 @@ ApplicationWindow {
             }
         }
 
-        ConsoleInput {
-            objectName: "windowConsoleInput"
-            Layout.fillWidth: true
-            Layout.preferredHeight: implicitHeight
-            Layout.minimumHeight: implicitHeight
-            Layout.maximumHeight: implicitHeight
-            backend: eraEngine.console
-            engine: eraEngine
-            titleActive: eraEngine.defaultTitleVisible
-            fontName: eraEngine.gui.fontName
-            fontSize: eraEngine.gui.fontSize
-            lineHeight: eraEngine.gui.lineHeight
-            foreColor: String(eraEngine.gui.foreColor)
-            focusColor: String(eraEngine.gui.focusColor)
-        }
+
 
 
     } // ColumnLayout：状态条始终位于游戏视口下方

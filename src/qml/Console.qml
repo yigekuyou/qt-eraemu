@@ -175,7 +175,7 @@ FocusScope {
     // 不能从网格宽度扣除，否则 C++ 的 col=POS_X*fontSize/100/(fontSize/2)
     // 与 QML 的 x=col*cellWidth 会产生随列号增长的横向漂移。
     readonly property real gridWidthPx: Math.max(1, stageWidth)
-    // 输入栏位于 Main.qml 的 gameViewport 外部（呈现层），舞台坐标平面仍然是
+    // 输入栏位于 viewport 的覆盖层，舞台坐标平面仍然是
     // 完整的 stageHeight —— 只把正文视口的下边界压到画布底（见 stageCanvasHeight）。
     readonly property real gridHeightPx: Math.max(1, stageHeight)
 
@@ -186,7 +186,7 @@ FocusScope {
     //   CLIENTWIDTH  = Config.WindowX                     （像素）
     //   CLIENTHEIGHT = Config.WindowY - Config.LineHeight （像素）
     // 舞台（= 配置画布）比它高一行；这一行就是输入栏在舞台坐标系里的位置
-    // （本移植的输入控件画在舞台外，几何上仍对应舞台最底这一条带）。
+    // （本移植的输入控件在视口覆盖层，默认对应舞台最底这一条带）。
     readonly property real stageCanvasHeight: Math.max(0, stageHeight - Math.max(1, lineHeight))
 
     // ---- 正文**从画布底往上**排（C# OnPaint 的 pointY）----
@@ -224,6 +224,14 @@ FocusScope {
 
     // 当前舞台和历史是互斥页面；历史刷新不能覆盖用户的回看位置。
     property bool reviewingHistory: false
+    function syncPointerViewport(): void {
+        if (!backend) return;
+        const active = showingStage ? stageView : view;
+        const first = (active.contentY - active.originY - active.y) / cellHeight
+                    + (showingStage ? backend.stageStart : 0);
+        backend.setPointerViewport(first);
+        backend.atDisplayEnd = showingStage || active.atYEnd;
+    }
     readonly property bool stageActive: backend && backend.stageMode && stageView.count > 0
     function showCurrent(): void {
         reviewingHistory = false;
@@ -292,6 +300,8 @@ FocusScope {
         displayMarginEnd: displayMarginBeginning
         cacheBuffer: displayMarginBeginning
         delegate: LineDelegate {}
+        onContentYChanged: root.syncPointerViewport()
+        onAtYEndChanged: root.syncPointerViewport()
     }
 
     // ---- 测试/调试入口（委托按需实例化，可能为 null）----
@@ -353,7 +363,11 @@ FocusScope {
             return;
         backend.setFontSize(fontSize);
         backend.setLineHeight(lineHeight);
+        backend.setTextboxViewport(Math.round(stageWidth), Math.round(stageCanvasHeight), Math.max(1, lineHeight));
     }
+    onStageWidthChanged: syncLayout()
+    onStageHeightChanged: syncLayout()
+    onShowingStageChanged: syncPointerViewport()
     onFontSizeChanged: syncLayout()
     onLineHeightChanged: syncLayout()
 
@@ -392,6 +406,34 @@ FocusScope {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         focus: root.primitiveInput || (root.isMobile && root.anyKeyInput)
+
+        // Pointer tracking does not intercept button presses or clear on exit.
+        HoverHandler {
+            id: pointerHover
+            onPointChanged: {
+                if (!hovered || !root.backend) return;
+                root.syncPointerViewport();
+                root.backend.updateViewportPointer(point.position.x, point.position.y);
+            }
+        }
+
+        ConsoleInput {
+            id: inputOverlay
+            objectName: "consoleInputOverlay"
+            z: 30
+            backend: root.backend
+            engine: root.engine
+            titleActive: root.titleActive
+            fontName: root.fontName
+            fontSize: root.fontSize
+            lineHeight: root.lineHeight
+            foreColor: root.foreColor
+            focusColor: root.focusColor
+            x: root.backend ? root.backend.textboxRect.x : 0
+            y: root.backend ? root.backend.textboxRect.y : root.stageCanvasHeight
+            width: root.backend ? root.backend.textboxRect.width : root.stageWidth
+            height: root.backend ? root.backend.textboxRect.height : root.lineHeight
+        }
 
         // ---- HTML_PRINT_ISLAND：完全独立的 HTML 层（C# _htmlElementList）----
         // 不随正文滚动：从渲染区顶端 y=0 起按行高排列；C# 在普通文本/CBG 之后

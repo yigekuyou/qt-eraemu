@@ -337,6 +337,11 @@ EraEngine::EraEngine(QObject *parent)
 			return { qMax(1, m_guiManager.windowWidth()),
 			         qMax(1, m_guiManager.windowHeight() - lineH) };
 		});
+        m_expressionEvaluator.setMouseButtonProvider([this]() { return m_console.pointingButton(); });
+        m_expressionEvaluator.setTextboxPositionHandler([this](bool resume, int x, int y, int width) {
+            if (resume) m_console.resumeTextbox();
+            else m_console.moveTextbox(x, y, width);
+        });
 		m_expressionEvaluator.setSkipProvider([this](int kind) -> int {
 			// kind：0=ISSKIP（SKIPDISP） 1=MESSKIP 2=MOUSESKIP（同 MESSKIP，C# MesSkip）
 			if (kind == 0) return m_executionEngine.skipDisp() ? 1 : 0;
@@ -1881,6 +1886,8 @@ void EraEngine::syncConsoleGrid()
 		m_console.setGridColumns(columns);
 		m_console.setGridRows(rows);
 		m_console.setStageCanvasRows(canvasRows);
+        m_console.setTextboxViewport(qMax(1, m_guiManager.windowWidth()),
+                                     qMax(1, m_guiManager.windowHeight() - lineHeight), lineHeight);
 		qDebug() << "[render] 逻辑网格" << columns << "列 x" << rows << "行"
 				 << "(单元格" << columnPx << "x" << lineHeight << "px)";
 }
@@ -2081,6 +2088,9 @@ void EraEngine::provideInputValues(const QVariantList& values)
 
 void EraEngine::provideMouseKey(int type, int r1, int r2, int r3, int r4)
 {
+        // Mouse events carry x/y in slots 2/3; y is relative to the client bottom.
+        if (type == 1 || type == 2)
+            m_console.updateViewportPointer(r2, r3 + qMax(1, m_guiManager.windowHeight() - m_guiManager.lineHeight()));
 		// 对齐 C# InputResult5：RESULT:0..4
 		provideInputValues({type, r1, r2, r3, r4});
 }

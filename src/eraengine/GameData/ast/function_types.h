@@ -126,7 +126,7 @@ enum class BuiltinOp : quint16 {
     // ---- 显示状态 / 输入（文档「显示处理」「AWAIT 相关」组）----
     CurrentAlign, GetFocusColor, GetFont, ChkFont,
     ClientWidth, ClientHeight, Isskip, Messkip, MouseSkip,
-    HotkeyStateInit, HotkeyState,
+    HotkeyStateInit, HotkeyState, MouseButton, MoveTextbox, ResumeTextbox,
     GetLineStr, GetKey, GetKeyTriggered, MouseX, MouseY, IsActive,
     // ---- 扩展式中函数（EE 等；实现在注册类的扩展侧，求值经注入的回调）----
     Extension,
@@ -193,6 +193,9 @@ inline constexpr BuiltinFunctionSpec kBuiltinFunctions[] = {
     {"VARSIZE"             , OperandType::Int, 1, 2, "ai", true , BuiltinOp::VarSize},
     {"CHKFONT"             , OperandType::Int, 1, 1, "s", true , BuiltinOp::ChkFont},
     {"CHKDATA"             , OperandType::Int, 1, 1, "i", false, BuiltinOp::ChkData},
+    {"MOUSEB"              , OperandType::Str, 0, 0, "", false, BuiltinOp::MouseButton},
+    {"MOVETEXTBOX"         , OperandType::Int, 3, 3, "iii", false, BuiltinOp::MoveTextbox},
+    {"RESUMETEXTBOX"       , OperandType::Int, 3, 3, "iii", false, BuiltinOp::ResumeTextbox},
     {"HOTKEY_STATE_INIT"   , OperandType::Int, 1, 1, "i", false, BuiltinOp::HotkeyStateInit},
     {"HOTKEY_STATE"        , OperandType::Int, 2, 2, "ii", false, BuiltinOp::HotkeyState},
     {"ISSKIP"              , OperandType::Int, 0, 0, """", false, BuiltinOp::Isskip},

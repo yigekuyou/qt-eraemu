@@ -28,6 +28,7 @@
 #include <QVector>
 #include <QHash>
 #include <QSet>
+#include <QRect>
 #include <QtQml/qqmlregistration.h>
 #include "console_types.h"
 #include "key_map.h"
@@ -139,6 +140,8 @@ class ConsoleBackend : public QAbstractListModel {
     QML_NAMED_ELEMENT(ConsoleBackend)
     QML_UNCREATABLE("ConsoleBackend 由 EraEngine 提供")
 
+    Q_PROPERTY(QRect textboxRect READ textboxRect NOTIFY textboxRectChanged)
+    Q_PROPERTY(bool atDisplayEnd READ atDisplayEnd WRITE setAtDisplayEnd NOTIFY atDisplayEndChanged)
     Q_PROPERTY(int  lineCount        READ lineCount                            NOTIFY lineCountChanged)
     // 逻辑行数 = LINECOUNT（只增不减，除 CLEARLINE；C# MaxLog 裁剪不回退它）
     Q_PROPERTY(int  logicalLineCount READ logicalLineCount                     NOTIFY lineCountChanged)
@@ -442,6 +445,17 @@ public:
     // GETTEXTBOX 读回；QML 侧输入栏绑到本值（textboxTextChanged）。
     Q_INVOKABLE QString textboxText() const { return m_textboxText; }
     Q_INVOKABLE void setTextboxText(const QString& text);
+    [[nodiscard]] QRect textboxRect() const { return m_textboxRect; }
+    [[nodiscard]] bool atDisplayEnd() const { return m_atDisplayEnd; }
+    Q_INVOKABLE void setTextboxViewport(int clientWidth, int clientHeight, int textboxHeight);
+    Q_INVOKABLE void moveTextbox(int x, int y, int width);
+    Q_INVOKABLE void resumeTextbox();
+    void setAtDisplayEnd(bool atEnd);
+    // All pointer producers use document coordinates (fractional row/column).
+    Q_INVOKABLE void updatePointer(double row, double col);
+    Q_INVOKABLE QString pointingButton() const { return m_pointingButton; }
+    Q_INVOKABLE void setPointerViewport(double firstRow);
+    Q_INVOKABLE void updateViewportPointer(double x, double y);
 
     // REUSELASTLINE（C# PrintTemporaryLine）：单行输出并标记「一時行」——
     // 下一个显示行输出会**替换**它（C# addDisplayLine 的 LastLineIsTemporary）。
@@ -542,6 +556,8 @@ signals:
     // EE SETTEXTBOX：输入栏整体替换为指定文本（C# MainWindow.ChangeTextBox）
     // —— QML 侧输入栏据此更新显示（引擎侧状态见 textboxText()）
     void textboxTextChanged(const QString& text);
+    void textboxRectChanged();
+    void atDisplayEndChanged();
     // 滚动请求（D-Bus /debug、菜单栏；QML 视图消费 —— contentY 是视图的状态）
     void scrollRequested(int lines);
     void scrollToBottomRequested();
@@ -698,6 +714,15 @@ private:
 
     // EE 文本框内容（GETTEXTBOX / SETTEXTBOX；C# MainWindow 输入框文本）
     QString m_textboxText;
+    QRect m_textboxRect;
+    QRect m_defaultTextboxRect;
+    QRect m_pendingTextboxRect;
+    QSize m_clientSize;
+    bool m_textboxOverride = false;
+    bool m_atDisplayEnd = true;
+    QString m_pointingButton;
+    double m_pointerFirstRow = 0;
+    bool m_pointerViewportAttached = false;
 
     QTimer m_timer;
     bool m_framePacingAttached = false;

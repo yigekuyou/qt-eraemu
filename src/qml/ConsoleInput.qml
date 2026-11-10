@@ -19,7 +19,7 @@ import QtQuick
 import QtQuick.Controls
 import io.yigekuoyou.eraengine
 
-// 窗口底栏：与游戏舞台为兄弟节点，使用屏幕坐标，不继承舞台缩放。
+// 控制台视口覆盖层：逻辑客户区坐标，不随正文 contentY 移动。
 FocusScope {
     id: root
     property ConsoleBackend backend: null
@@ -43,7 +43,7 @@ FocusScope {
     property string lastInputed: ""
     // 上一刻的等待状态：用来识别「新一次等待开始」（等待的上升沿）。
     property bool waitingPrev: false
-    // 固定高度，placeholder、validator、waitingInput 均不能改变底栏尺寸。
+    // 默认一行；定位与高度由 ConsoleBackend.textboxRect 驱动。
     implicitHeight: Math.max(24, fontSize + 8)
     focus: true
 

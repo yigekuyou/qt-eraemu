@@ -2890,6 +2890,24 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         out = QVariant::fromValue<qint64>(op == BuiltinOp::ClientWidth ? size.first : size.second);
         return true;
     }
+    case BuiltinOp::MouseButton: {
+        out = m_mouseButtonProvider ? m_mouseButtonProvider() : QString();
+        return true;
+    }
+    case BuiltinOp::MoveTextbox: {
+        const int x = int(I(0));
+        const int y = int(I(1));
+        const int width = int(I(2));
+        if (m_textboxPositionHandler) m_textboxPositionHandler(false, x, y, width);
+        out = QVariant::fromValue<qint64>(1);
+        return true;
+    }
+    case BuiltinOp::ResumeTextbox: {
+        // C# ResetTextBoxPos ignores all three expressions, including side effects.
+        if (m_textboxPositionHandler) m_textboxPositionHandler(true, 0, 0, 0);
+        out = QVariant::fromValue<qint64>(1);
+        return true;
+    }
     case BuiltinOp::HotkeyStateInit: {
         const qint64 size = I(0);
         if (size < 0 || quint64(size) > m_hotkeyState.max_size())

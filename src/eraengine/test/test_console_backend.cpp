@@ -81,6 +81,57 @@ int main(int argc, char* argv[]) {
     qDebug() << "ConsoleBackend test";
     qDebug() << "===================";
 
+    // C# PointingSring: buttons, ordinary spans, blank space and client exit.
+    {
+        ConsoleBackend c;
+        c.setFontSize(20);
+        c.setLineHeight(20);
+        c.setTextboxViewport(320, 180, 20);
+        c.printButton("integer", -42);
+        c.newline();
+        c.printButtonStr("string", "choice");
+        c.newline();
+        c.print("plain");
+        c.flush();
+        c.updatePointer(0.5, 0.5);
+        check(c.pointingButton() == "-42", "MOUSEB integer button uses decimal text");
+        c.updatePointer(1.5, 0.5);
+        check(c.pointingButton() == "choice", "MOUSEB string button uses input text");
+        c.updatePointer(2.5, 0.5);
+        check(c.pointingButton().isEmpty(), "ordinary span clears pointer button");
+        c.updatePointer(0.5, 0.5);
+        c.setPointerViewport(0);
+        c.updateViewportPointer(-1, 10);
+        check(c.pointingButton() == "-42", "client exit retains previous pointer span");
+        c.updateViewportPointer(300, 10);
+        check(c.pointingButton().isEmpty(), "blank space clears pointer button");
+        c.notifyInputRequested("INPUTMOUSEKEY");
+        c.submitMouseKey(1, 10, 5, -170, 0);
+        check(c.pointingButton() == "-42", "primitive injection shares viewport hit test");
+    }
+    {
+        ConsoleBackend c;
+        c.setTextboxViewport(320, 180, 20);
+        const QRect initial(0, 180, 320, 20);
+        check(c.textboxRect() == initial, "textbox defaults to client bottom row");
+        c.moveTextbox(0, 0, 120);
+        check(c.textboxRect() == QRect(0, 160, 120, 20), "MOVETEXTBOX applies C# bottom offset");
+        c.setAtDisplayEnd(false);
+        c.moveTextbox(999, -999, 999);
+        check(c.textboxRect() == QRect(0, 160, 120, 20), "backlog keeps applied rectangle");
+        c.setAtDisplayEnd(true);
+        check(c.textboxRect() == QRect(270, 160, 50, 20), "tail applies clamped pending rectangle");
+        c.moveTextbox(-1, 999, -1);
+        check(c.textboxRect() == QRect(0, 0, 50, 20), "negative width clamps to minimum 50");
+        c.resumeTextbox();
+        check(c.textboxRect() == initial, "RESUMETEXTBOX restores original geometry");
+        c.setAtDisplayEnd(false);
+        c.moveTextbox(1, 1, 100);
+        c.resumeTextbox();
+        c.setAtDisplayEnd(true);
+        check(c.textboxRect() == initial, "RESUMETEXTBOX also clears deferred override");
+    }
+
     // Empty combat labels must retain their explicit button value in the model.
     {
         ConsoleBackend console;

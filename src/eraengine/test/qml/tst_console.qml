@@ -58,10 +58,9 @@ TestCase {
         backend.setGridRows(Math.floor(200 / Math.max(1, view.lineHeight)));
         // 画布行数 = (舞台高 - 1) / 行高（C#：画布 = 舞台高 - 一行，首行可只露一半）
         backend.stageCanvasRows = Math.floor((200 - 1) / Math.max(1, view.lineHeight));
-        const inputComp = Qt.createComponent("file://" + consoleQmlPath.replace("Console.qml", "ConsoleInput.qml"));
-        verify(inputComp.status === Component.Ready, inputComp.errorString());
-        inputBar = inputComp.createObject(host, { backend: backend, width: 320, height: 26, y: 250 });
+        inputBar = findChild(view, "consoleInputOverlay");
         verify(inputBar !== null);
+
 
     }
 
@@ -70,7 +69,9 @@ TestCase {
         consoleFixture.redraw(backend, 1);
         backend.stageMode = false;
         backend.stageInputRowReserved = false;
-        if (inputBar) { inputBar.destroy(); inputBar = null; }
+        backend.resumeTextbox();
+        backend.atDisplayEnd = true;
+        inputBar = null;
         if (view) { view.destroy(); view = null; }
         backend.clearAll();
     }
@@ -85,32 +86,44 @@ TestCase {
         backend.flush(); view.syncView();
     }
 
-    function test_inputOutsideScaledStageKeepsGeometry() {
+    function test_inputOverlayTracksLogicalClientAndIgnoresScroll() {
         const field = findChild(inputBar, "consoleInputField");
-        verify(findChild(view, "consoleInputField") === null);
-        compare(inputBar.parent, view.parent, "input and stage are siblings");
-        view.scale = 0.6;
-        const width = view.cellWidth;
-        const height = view.cellHeight;
-        const bounds = field.mapToItem(host, 0, 0);
-        const spy = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
-        spy.target = view;
-        spy.signalName = "cellHeightChanged";
-        for (let i = 0; i < 5; ++i) {
-            consoleFixture.request(backend, i % 2 === 0 ? "TONEINPUT" : "INPUTS");
-            wait(1);
-            consoleFixture.finishInput(backend);
-            wait(1);
-            compare(view.cellWidth, width);
-            compare(view.cellHeight, height);
-            compare(field.mapToItem(host, 0, 0), bounds);
-            compare(field.visible, true);
-            compare(field.enabled, true);
-        }
-        compare(spy.count, 0);
-        view.scale = 1.2;
-        compare(field.mapToItem(host, 0, 0), bounds, "input does not inherit stage scale");
-        spy.destroy();
+        const list = findChild(view, "consoleListView");
+        compare(inputBar.parent, list.parent, "overlay and document are viewport siblings");
+        verify(inputBar.z > list.z);
+        compare(backend.textboxRect, Qt.rect(0, 180, 320, 20));
+        printLines(40);
+        wait(1);
+        const position = inputBar.mapToItem(host, 0, 0);
+        list.contentY = list.originY;
+        wait(1);
+        compare(inputBar.mapToItem(host, 0, 0), position);
+        verify(field.visible && field.enabled);
+        backend.moveTextbox(0, 0, 120);
+        compare(inputBar.mapToItem(host, 0, 0), position, "backlog defers new rectangle");
+        backend.requestScrollToBottom();
+        wait(1);
+        compare(backend.textboxRect, Qt.rect(0, 160, 120, 20));
+        compare(inputBar.width, 120);
+        backend.resumeTextbox();
+        compare(backend.textboxRect, Qt.rect(0, 180, 320, 20));
+        compare(inputBar.mapToItem(host, 0, 0), position);
+    }
+
+    function test_hoverAndInjectionSharePointerState() {
+        backend.clearAll();
+        backend.printButton("target", 42);
+        backend.newline();
+        backend.print("plain");
+        backend.flush(); view.syncView();
+        const button = view.blockAt(0, 0);
+        verify(button !== null);
+        mouseMove(button, button.width / 2, button.height / 2);
+        wait(1);
+        compare(backend.pointingButton(), "42");
+        mouseMove(view.blockAt(1, 0), 2, 2);
+        wait(1);
+        compare(backend.pointingButton(), "");
     }
 
     // 正文**最底一行**属于舞台：C# 的 richTextBox1 在 MainPicBox 之下，

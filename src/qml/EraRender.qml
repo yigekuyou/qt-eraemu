@@ -52,17 +52,14 @@ Item {
         backend: eraRender.engine ? eraRender.engine.console : null
         // 当前舞台与历史日志使用独立模型；舞台快照在 C++ flush 帧边界发布。
         // stageMode 属于 ConsoleBackend，Console 通过 backend.stageMode 读取。
-        // era 原版输入框占据舞台底部一行；QML 输入框是独立控件，
-        // 但舞台快照仍必须为它保留这一行的逻辑空间。
+        // 输入框在 Console 视口覆盖层；正文画布仍预留底部一行。
         onBackendChanged: if (backend) {
-            // C++ 的 gridRows 含输入行（与 C# 的窗口高口径一致）；输入框是
-            // QML 独立控件、不在舞台内，因此舞台正文少用一行，由 QML 预留。
+            // C++ gridRows 含覆盖输入行，正文画布少用一行。
             backend.stageInputRowReserved = true;
             backend.stageMode = true;
         }
         Component.onCompleted: if (backend) {
-            // C++ 的 gridRows 含输入行（与 C# 的窗口高口径一致）；输入框是
-            // QML 独立控件、不在舞台内，因此舞台正文少用一行，由 QML 预留。
+            // C++ gridRows 含覆盖输入行，正文画布少用一行。
             backend.stageInputRowReserved = true;
             backend.stageMode = true;
         }

@@ -76,8 +76,13 @@ EraEngine.provideMouseKey、QML/D-Bus 注入通过 ConsoleBackend.submitMouseKey
 
 `HotkeyState.cs:29-35` 明确 HOTKEY.ERB 并非普通 ERB，只有 IF、ENDIF、SIF、RETURN 等有限指令，属于独立字节码解释器。本任务只移植状态数组和两个函数，不实现该 VM。本批使用 rg 检索 HOTKEY_STATE 与 HOTKEY.ERB，实测 FL3.8 全库引用 0 次（无匹配）。设置游戏基准目录时检查根目录 HOTKEY.ERB，存在时每个求值器实例只发一次 qWarning。状态数组归求值器实例所有，INIT 重新分配并清零；未 INIT、负长度或越界写入通过既有 evaluationError 通道报告运行期错误。
 
-## 本轮验收限制
+## 清屏短页布局
 
-统一文档及图层迁移已落地，完整任务尚未通过：长文档清屏后打印一行的 QML
-回归中 `itemAtIndex(0)` 为 null，最终 QML 66通过/1失败。渲染自检、表情、
-滚动条拖动、历史图片保留与像素位置断言均通过。后续须修复清屏定位并完整复验。
+长文档清屏先发布空模型，此时 stageTopInset 占满画布，ListView 高度为0。
+scrollToTail 在无行或无可用高度时保留 followPending，待插入/高度恢复后显式
+positionViewAtIndex(count - 1, ListView.End)，避免在空布局上消耗跟随请求。
+回归以有界等待实际首行创建替代 wait(1)，不手动同步或定位；保留首行可见、
+atYEnd、mapToItem 后 y == stageTopInset，并增加行底 == stageCanvasHeight 的
+精确断言，验证清屏打印短页后的自动跟随与贴底行为。
+
+第4轮唯一重验仍未通过，不能标记完成。结果：`{"build": 0, "ctest": 8, "group11": 0, "group15": 0, "group16": 0, "group17": 0, "group63": 0, "group0": 0, "group35": 0, "gen_known_defects": 0, "test_flow_guards": 0, "gen_doc_sections": 0, "gen_doc_examples": 0, "gen_doc_exceptions": 0, "gen_doc_smoke": 0, "check_doc_smoke": 0, "gen_coverage": 0}`。日志：`/tmp/emuera-q-iteration4-retry/`；后续需检查日志中的精确失败断言。

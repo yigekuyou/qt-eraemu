@@ -730,15 +730,8 @@ HOTKEY.ERB 独立解释器未移植，证据和实测引用情况见 render-inpu
 失败为新hover测试发现像素入口漏标Q_INVOKABLE，补标后构建及CTest76/76通过。
 日志 `/tmp/emuera-q-iteration2/`。本批不代表舞台滚动文档重构完成。
 
-任务 Q 第3轮：统一滚动文档结构已实现，但**仍未验收完成**。
-新 documentModel 保留帧边界与历史图片，Console 只保留一个 ListView；两层
-图片挂 contentItem，输入框覆盖视口，AsNeeded 滚动条与 atYEnd 底部状态已接线。
-新增统一文档/真实滚动/拖动滚动条/旧舞台图片保留断言通过，原像素回归亦通过。
-首轮完整构建通过；组11/15/16/17/63/0/35、七道静态门、flow guards、登记校验
-均退出0；组0渲染自检无可疑项，组63绿，组35夹具的683断言未改。
-首轮 CTest 75/76；修复旧双页断言与图片坐标断言后，唯一一次重验仍有
-`test_historyPositionSurvivesStagePublication` 失败：长文档清屏再打印短页后
-`itemAtIndex(0)` 返回 null，不能调用 mapToItem。QML 66通过/1失败。
-按 iteration 限制不再重跑，不能标记任务完成。日志：
-`/tmp/emuera-q-iteration3/` 与 `/tmp/emuera-q-iteration3-retry/`。
-后续需解决清屏后 origin/contentY/挂起布局的定位问题，并重新完整验收。
+任务Q第4轮：有界等待首行布局后仍复现失败，排除仅wait(1)不足的解释。
+清屏空模型令ListView高度暂时为0，scrollToTail此时保留followPending，等待
+插入/高度恢复后显式定位末行；短页回归保留首行存在/可见、atYEnd和精确
+mapToItem位置，并增加行底等于画布底的断言。
+唯一重验结果：`{"build": 0, "ctest": 8, "group11": 0, "group15": 0, "group16": 0, "group17": 0, "group63": 0, "group0": 0, "group35": 0, "gen_known_defects": 0, "test_flow_guards": 0, "gen_doc_sections": 0, "gen_doc_examples": 0, "gen_doc_exceptions": 0, "gen_doc_smoke": 0, "check_doc_smoke": 0, "gen_coverage": 0}`。仍未完成；日志：`/tmp/emuera-q-iteration4-retry/`。本轮不再测试，留待下一轮根据失败断言修复。

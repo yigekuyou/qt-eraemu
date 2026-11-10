@@ -579,7 +579,14 @@ FocusScope {
             // 再锚底才落到真正的末尾。
             function scrollToTail() {
                 forceLayout();
-                positionViewAtEnd();
+                // 清屏会先发布空模型，topInset 暂时占满画布，视图高度为 0。
+                // 此时尚无可定位的行，不能消耗跟随请求；下一次插入/高度恢复
+                // 必须继续定位，否则旧长文档的 contentY 会留在短页之外。
+                if (count === 0 || height <= 0) {
+                    followPending = true;
+                    return;
+                }
+                positionViewAtIndex(count - 1, ListView.End);
                 followPending = false;
                 root.syncPointerViewport();
             }

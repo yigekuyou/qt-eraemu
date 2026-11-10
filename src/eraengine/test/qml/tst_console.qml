@@ -1527,8 +1527,17 @@ TestCase {
         backend.print("short page");
         backend.newline();
         backend.flush();
-        wait(1);
-        compare(stage.itemAtIndex(0).mapToItem(view, 0, 0).y, view.stageTopInset);
+        // 删除长文档、插入短页和 topInset 改变在同一轮发生；ListView
+        // 在下一次 polish 才完成委托创建，1ms 不保证经历过布局帧。
+        // 等实际首行，不手动 syncView/定位，以覆盖生产的自动跟随路径。
+        tryCompare(stage, "count", 1);
+        tryVerify(function() { return stage.itemAtIndex(0) !== null; });
+        const shortLine = stage.itemAtIndex(0);
+        verify(shortLine.visible, "short page first row is instantiated and visible");
+        tryCompare(stage, "atYEnd", true);
+        compare(shortLine.mapToItem(view, 0, 0).y, view.stageTopInset);
+        compare(shortLine.mapToItem(view, 0, 0).y + shortLine.height,
+                view.stageCanvasHeight, "short page remains bottom aligned after clearing history");
         reset.destroy();
     }
 

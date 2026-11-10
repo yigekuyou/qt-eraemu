@@ -1,6 +1,4 @@
 # doc	name	reason	C# evidence file:line	reproduction command
-interaction	HOTKEY_INIT_RETURNS_0	HOTKEY_STATE_INIT 未注册	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7623	./test/run_example.sh 11
-interaction	HOTKEY_SET_REINIT_RETURNS_0	HOTKEY_STATE 未注册	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7604	./test/run_example.sh 11
 interaction	MOUSEB_PRIMITIVE_NO_HOVER_EMPTY	MOUSEB 未注册	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6838	./test/run_example.sh 15
 interaction	MOVETEXTBOX_RETURNS_1_PRESERVES_2468	MOVETEXTBOX 未注册	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1986	./test/run_example.sh 16
 interaction	RESUMETEXTBOX_RETURNS_1_PRESERVES_2468	RESUMETEXTBOX 未注册	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1986	./test/run_example.sh 16

@@ -703,3 +703,15 @@ C# 证据：`emuera.em/Emuera/UI/Game/EmueraConsole.cs:661` 的 `ReadAnyKey`
 完整日志在 `.goose/ralph/logs/`。首次 whitespace 检查发现普通隔离夹具的空尾列，
 已用显式无缺失 API 标记修正，最终定向重验隔离输入、登记与 whitespace 门禁全部通过。MOUSESKIP 普通隔离夹具的 missing API 列以 `-`
 表示无缺失 API，避免空列尾制表符触发 whitespace 门禁。
+
+
+## RENDER-API-68：舞台历史与输入原语（分批实现）
+
+原始五条交互契约为 HOTKEY_INIT_RETURNS_0、HOTKEY_SET_REINIT_RETURNS_0、
+MOUSEB_PRIMITIVE_NO_HOVER_EMPTY、MOVETEXTBOX_RETURNS_1_PRESERVES_2468、
+RESUMETEXTBOX_RETURNS_1_PRESERVES_2468。舞台还存在回看历史时整层被隐藏的结构缺陷。
+
+本批实现 HOTKEY_STATE_INIT 和 HOTKEY_STATE 的状态数组、返回值与错误检查，
+移除对应两条契约的 XFAIL 及 known-defects.tsv 登记。其余三条登记保留。
+舞台历史、滚动条和输入框覆盖仍待后续批次实现，渲染结构尚未更改。
+HOTKEY.ERB 独立解释器未移植，证据和实测引用情况见 render-input-api-design.md。

@@ -703,6 +703,49 @@ RETURN
         // 回归点：FINDCHARA 仍是「检索角色变量」，不受上面改动影响
         check(cnum("FINDCHARA(NAME, \"X\")") == -1, "FINDCHARA 仍按变量检索（无匹配 -> -1）");
     }
+    // C# HotkeyState.cs:46-61: initialization, bounds and independent state.
+    {
+        ExpressionEvaluator hotkeys;
+        QString error;
+        QObject::connect(&hotkeys, &ExpressionEvaluator::evaluationError,
+                         [&error](const QString&, const QString& message) { error = message; });
+        const auto call = [&](const QString& text) {
+            error.clear();
+            auto ast = parse(text);
+            return ast ? hotkeys.evaluate(*ast, &storage) : QVariant();
+        };
+        check(!call("HOTKEY_STATE(0, 1)").isValid()
+                  && error == QStringLiteral("use HOTKEY_STATE_INIT before using HOTKEY_STATE"),
+              "HOTKEY_STATE 未初始化时报告 C# 原文错误");
+        check(call("HOTKEY_STATE_INIT(3)").isValid() && error.isEmpty(),
+              "HOTKEY_STATE_INIT 成功分配数组");
+        check(call("HOTKEY_STATE(2, 9223372036854775807)").toLongLong() == 0 && error.isEmpty(),
+              "HOTKEY_STATE 接受末尾下标与 64 位值，返回 0");
+        check(!call("HOTKEY_STATE(3, 1)").isValid() && error.contains("index out of range"),
+              "HOTKEY_STATE 拒绝上界外写入");
+        check(!call("HOTKEY_STATE(-1, 1)").isValid() && error.contains("index out of range"),
+              "HOTKEY_STATE 拒绝负下标");
+        check(!call("HOTKEY_STATE_INIT(-1)").isValid() && error.contains("size out of range"),
+              "HOTKEY_STATE_INIT 拒绝负长度");
+        check(call("HOTKEY_STATE(2, 1)").isValid() && error.isEmpty(),
+              "失败的 INIT 保留原状态数组");
+        check(call("HOTKEY_STATE_INIT(1)").isValid() && error.isEmpty()
+                  && !call("HOTKEY_STATE(1, 1)").isValid(),
+              "重新 INIT 替换数组长度");
+        check(call("HOTKEY_STATE_INIT(0)").isValid() && error.isEmpty(),
+              "HOTKEY_STATE_INIT(0) 创建空数组");
+        check(!call("HOTKEY_STATE(0, 1)").isValid() && error.contains("index out of range"),
+              "空数组已初始化，写入报告越界而非未初始化");
+        ExpressionEvaluator independent;
+        auto ast = parse("HOTKEY_STATE(0, 1)");
+        check(ast && !independent.evaluate(*ast, &storage).isValid(),
+              "另一求值器不共享初始化状态");
+        check(!call("HOTKEY_STATE(0)").isValid() && !error.isEmpty(),
+              "HOTKEY_STATE 缺少值参数报错");
+        check(!call("HOTKEY_STATE_INIT(\"3\")").isValid() && !error.isEmpty(),
+              "HOTKEY_STATE_INIT 拒绝字符串参数");
+    }
+
     // =====================================================================
     qDebug() << "\n7) EraParseTable 集成：函数校验告警";
     {

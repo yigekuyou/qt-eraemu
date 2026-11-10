@@ -282,6 +282,17 @@ ExpressionEvaluator::ExpressionEvaluator(QObject *parent)
 {
 }
 
+void ExpressionEvaluator::setBaseDirectory(const QString& dir)
+{
+    m_baseDirectory = dir;
+    if (!m_hotkeyVmWarningEmitted && !dir.isEmpty()
+        && QFileInfo::exists(QDir(dir).filePath(QStringLiteral("HOTKEY.ERB")))) {
+        m_hotkeyVmWarningEmitted = true;
+        qWarning() << "HOTKEY.ERB: independent hotkey interpreter is not implemented;"
+                      " HOTKEY_STATE storage remains available";
+    }
+}
+
 // NEW: Direct AST evaluation entry points (for cached AST)
 QVariant ExpressionEvaluator::evaluate(const ExpressionNode &node, VariableStorage *storage,
                                        GameBaseData *gameBaseData, eravar::ScopeId scope)
@@ -2877,6 +2888,29 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         // CLIENTWIDTH / CLIENTHEIGHT -> 逻辑客户区列数/行数
         const QPair<int,int> size = m_clientSizeProvider ? m_clientSizeProvider() : qMakePair(0, 0);
         out = QVariant::fromValue<qint64>(op == BuiltinOp::ClientWidth ? size.first : size.second);
+        return true;
+    }
+    case BuiltinOp::HotkeyStateInit: {
+        const qint64 size = I(0);
+        if (size < 0 || quint64(size) > m_hotkeyState.max_size())
+            throw std::runtime_error("HOTKEY_STATE_INIT: array size out of range");
+        // Allocate before replacing: a failed INIT preserves the previous state.
+        std::vector<qint64> state(static_cast<std::size_t>(size), 0);
+        m_hotkeyState.swap(state);
+        m_hotkeyStateInitialized = true;
+        out = QVariant::fromValue<qint64>(0);
+        return true;
+    }
+    case BuiltinOp::HotkeyState: {
+        // Match C#: evaluate both arguments before checking initialization.
+        const qint64 index = I(0);
+        const qint64 value = I(1);
+        if (!m_hotkeyStateInitialized)
+            throw std::runtime_error("use HOTKEY_STATE_INIT before using HOTKEY_STATE");
+        if (index < 0 || quint64(index) >= m_hotkeyState.size())
+            throw std::runtime_error("HOTKEY_STATE: array index out of range");
+        m_hotkeyState[static_cast<std::size_t>(index)] = value;
+        out = QVariant::fromValue<qint64>(0);
         return true;
     }
     case BuiltinOp::Isskip:

@@ -24,6 +24,7 @@
 #include <QSet>
 #include <QList>
 #include <functional>
+#include <vector>
 
 #include "expression_ast.h"
 #include "print_template.h"
@@ -202,7 +203,7 @@ public:
     void setSaveDirectory(const QString& dir);
     // 游戏目录（对齐 C# `Program.ExeDir`）：LOADTEXT / SAVETEXT 的**路径形态**
     // 与 EXISTFILE 把脚本给的相对路径拼在它之下（`Utils.GetValidPath`）。
-    void setBaseDirectory(const QString& dir) { m_baseDirectory = dir; }
+    void setBaseDirectory(const QString& dir);
     void setScriptPathResolver(std::function<QString(const QString&)> resolver) {
         m_scriptPathResolver = std::move(resolver);
     }
@@ -456,6 +457,10 @@ private:
     QString characterDataPath(const QString& name) const;   // 同上但不建目录（只读检查用）
     std::function<QPair<int,int>()> m_printCProvider;        // PRINTCLENGTH/PERLINE
     std::function<qint64()> m_saveDataNosProvider;           // SAVENOS()
+    // C# HotkeyState: INIT(0) is initialized even though the array is empty.
+    bool m_hotkeyVmWarningEmitted = false;
+    bool m_hotkeyStateInitialized = false;
+    std::vector<qint64> m_hotkeyState;
     Mt19937 m_rand;                       // MT19937（启动时随机种子）
     VariableDimProvider m_variableDimProvider;
     VariableStorage* m_storage = nullptr;   // readIntNode/writeIntNode 的分派目标

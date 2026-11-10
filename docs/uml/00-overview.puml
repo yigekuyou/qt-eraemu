@@ -74,7 +74,7 @@ end note
 
 note bottom of Storage
   06-expression-ast：AST 结构。
-  07-variable-resolution：名字到 locus 的唯一解析顺序。
+  07-variable-resolution：按类型解析名字到 locus。
   08-variable-storage：容器、几何和 save map。
   11-save-format：文件格式和版本兼容。
 end note
@@ -85,7 +85,7 @@ legend bottom
 endlegend
 
 legend right
-  **图目录（docs/ 下已无 md，全部知识在这些图里）**
+  **运行机制图目录**
   · 装载：01 类型边界 / 12 流水线 / 27 加载顺序
   · 表达与变量：06 表达式 AST / 07 名字解析 / 08 存储 / 16 持久化边界
   · 运行时：02 步进 / 03 系统与输入等待 / 13 控制闭环 / 14 宿主能力

@@ -1,42 +1,55 @@
 @startuml 29-battle-empty-button
 !pragma layout smetana
-' 按钮身份与 span 的生成/读取路径（战斗技能按钮就是这条链上的空标签按钮）。
-' 来源：GameView/console_backend.cpp（sealButton / flattenLine）, qml/ConsoleBlock.qml,
-'       FL3.8/ERB/TRAIN/CLOSE_COMBAT/CLOSE_COMBAT_MAIN.ERB:735-765
-title 按钮：从 HTML_PRINT 标签到可点击 span
+' 来源：src/eraengine/GameView/console_backend.cpp, src/qml/ConsoleBlock.qml,
+'       src/eraengine/eraengine.cpp, GameProc/system_state_machine.cpp
+title 空标签按钮：保留身份、模型投影与输入提交
+participant "ERB / ExecutionEngine" as S
+participant ConsoleBackend as B
+participant "template processing\nlocal sealButton lambda" as Seal
+participant "flattenLine()" as Flat
+participant "QML ConsoleBlock" as Q
+participant EraEngine as E
+participant SystemStateMachine as M
 
-participant "ERB" as S
-participant "PRINTBUTTON / HTML_PRINT" as P
-participant "ConsoleBackend::appendSpan" as A
-participant "ConsoleBackend::sealButton" as Seal
-participant "ConsoleBackend::flattenLine" as Flat
-participant "QML 行 delegate" as Q
-participant "input 读取" as In
-
-S -> P : 标签文本（可含 @C@ 颜色、@B@ 按钮边界）
-P -> A : 逐个 span（文本 / 图像 / 形状）
-A -> Seal : 遇到按钮结束标记
-Seal -> Seal : 分配按钮代号（buttonGeneration）
-Seal -> Flat : 封存该行
-note right of Seal
-  按钮身份与 span 是两件事：
-  · 有 span 的按钮 → 正常参与命中与列宽；
-  · **无 span 的按钮（空标签）→ 仍保留身份**，
-    追加一个 identityOnly span（占 0 列，但带按钮值）。
-end note
-Flat -> Q : 行模型（带每列的按钮代号）
-Q -> In : 点击 → 按钮值 → INPUT_VALUES
-In -> S : INPUTS / INPUT 的返回
-
-note over Flat
-  spanCols = identityOnly ? 0 : qMax(1, part.cols)：
-  空标签按钮不占列，所以列号与字符位置不会错位。
+alt PRINTBUTTON / PRINTBUTTONS with empty text
+  S -> B : printButton / printButtonStr("", value)
+  B -> B : return without creating button
+else HTML template contains empty button label
+  S -> B : printTemplate / printTemplateBuffered(output)
+  B -> Seal : process button end / boundary
+  Seal -> Seal : if empty: ensureLineOpen(); markDirty()\nassignButtonGeneration(button)
+  Seal -> B : append ConsoleSegment to active capture or m_sealed\nreset local button state
+  B -> Flat : lineBlocks() -> flattenLine(line, row)
+  Flat -> Flat : empty button segment -> appendBlock(ConsoleSpan{}, true)
+  Flat -> Q : block with button value, generation,\nlineIndex / segmentIndex, cols=0
+end
+note over Seal,Flat
+  sealButton preserves the segment; flattenLine creates the identity-only block.
+  Nonempty spans use max(1,part.cols); identity-only projection uses 0 columns.
+  No fabricated glyph is added to the segment's layout spans.
+  QML gridCols falls back to 1 when cols<=0; C++ cols=0 alone
+  does not establish the delegate's hit width.
 end note
 
-note over In
-  INPUT_VALUES 为空串或 "_" 表示「没有有效按钮」；
-  CLOSE_COMBAT_INPUT 用它判定是否退出输入循环，
-  因此空标签按钮必须携带真实按钮值。
+== Click and result delivery ==
+Q -> B : clickAt(lineIndex, segmentIndex, mouseButton, modifiers)
+B -> B : validate enabled, clickableGeneration,\nwaiting kind and submitted state
+opt mouse-input wait and supported mouse button
+  B -> E : mouseButtonClicked(button, modifierBits, buttonString, true)
+  E -> E : RESULT:3=0; RESULT:1=button; RESULTS:1=buttonString\nRESULT:2 written only for nonzero modifierBits
+end
+B -> B : submitButton(segment)
+alt integer button + integer-family wait (including INPUTANY)
+  B -> E : inputSubmitted(intValue)
+  E -> M : resume(value) -> RESULT:0
+else string button, or integer button + string-family wait
+  B -> E : inputSubmittedString(text)\n(integer button converted to decimal text)
+  E -> M : resumeString(text) -> RESULTS:0
+end
+M -> M : Continue; pump()
+note over B,M
+  WAIT-family clicks are handled before button classification and resume only.
+  Primary result writes follow the wait contract; mouse extra slots are separate.
+  Script consumers receive actual button values, including value-only identities.
 end note
-
 @enduml

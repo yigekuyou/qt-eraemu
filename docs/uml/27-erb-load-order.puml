@@ -1,40 +1,39 @@
 @startuml 27-erb-load-order
 !pragma layout smetana
 !pragma useVerticalIf on
-' ERB 加载顺序：两棵 C# 树、三处对齐。
-' 取代 docs/erb-load-order-contract.md 的正文。
-' 来源：Content/erb_loader.cpp, Config, C# ErbLoader.cs / ee 分支
-title ERB 加载顺序契约
-
+' Sources: Content/erb_loader.{h,cpp}; GameProc/execution_engine.cpp:97;
+' GameProc/era_parse_table.cpp:337-350,459-512
+ title ERB / ERH：收集顺序与同名裁决
 start
-:收集目录下的 .ERB/.ERH;
+:选择 DirectoryLoadOrder;
 note right
-  **两棵参考树**：C# 原版 Emuera 树 / EE（eeExtensions）树。
-  EE 独有的 `EE_ファイル読み込み順拡張` 只作用于 EE 树；
-  两棵树的规则不通用：同一目录内容可能得到不同装载顺序。
+  ExecutionEngine 构造时显式设置 ShallowFirst。
+  单独构造的 ErbLoader 默认 DeepFirst。
+  策略是正式枚举，不依赖 eeExtensionsInstalled 开关。
 end note
-
-if (eeExtensionsInstalled?) then (曾经是假开关)
-  :**P1** 已删除该开关;
+if (ShallowFirst?) then (yes)
+  :根入口预扫描子目录\n目录名 contains('#') 就优先 collectFiles\n不含 # 的目录继续递归寻找;
+  :普通递归：本目录文件先，再子目录\n目录与文件名均按大小写敏感码点序排序;
+  :仅根入口按文件路径去重\n保留第一次出现的位置;
   note right
-    它从未真正生效，保留只会让人以为行为可切换。
+    # 可出现在目录名任意位置，不限前缀。
+    命中目录时整棵子树优先收集；普通递归仍会遇到它。
+    比较器是 QString CaseSensitive 码点序，
+    不声称等于 .NET 当前文化排序；当前总是执行排序。
   end note
+else (DeepFirst)
+  :递归子目录先，再本目录文件\n目录与文件名按 CaseInsensitive 比较排序;
 endif
-
-:P2 排序比较器按树分流;
-note right
-  同一份目录内容在两棵树下可能得到**不同**的装载顺序，
-  因此比较器不能共用一套规则。
-end note
-
-:P3 `#` 目录优先（EE 独有）;
-note right
-  EE 树里以 `#` 起头的目录先于其它目录装载；
-  原版树没有这条规则。
-end note
-
-:按 (目录顺序, 文件内行号) 建立函数索引;
-:函数重定义：后装载者覆盖，并记录诊断;
+:保留 ERB / ERH 收集位置作为 FileIndex\n读取、预处理与构建脚本 AST;
+:EraParseTable 建立标签索引与函数声明表;
+fork
+  :普通同名函数 / 标签择一\n按 (FileIndex, LineNo) 取第一条;
+  note right
+    无目录装载序号的直接装载按脚本名回退。
+    并行解析完成先后不改变裁决。
+  end note
+fork again
+  :事件查询保留同名的多个 @ 声明\n按标签顺序供事件分派处理;
+end fork
 stop
-
 @enduml

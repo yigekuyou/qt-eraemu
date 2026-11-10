@@ -1,48 +1,76 @@
 @startuml 28-room-click-fl-trace
 !pragma layout smetana
-' 入室链路：按钮 → 移动 → 事件表过滤 → 事件脚本 → 画面切换。
-' 组 61 就是对这条链的逐行转写。
-' 来源：FL3.8/ERB/HOUSING/HOUSING_TRAIN_INPUT.ERB, CHARA_MOVE.ERB,
-'       QUEST/QUEST_FUNC.ERB, test/example/ERB/FLOW/ENTER/
-title 入室：从按钮到画面切换
-
+' Source: test/example/ERB/FLOW/ENTER/{ENTER.ERB,ENTER.ERH}
+ title 入室链路：仓库 ENTER 夹具的执行机制
 actor 玩家
-participant "HOUSING_TRAIN_INPUT" as HI
-participant "HO_MOVE_MASTER\n(CHARA_MOVE.ERB:97)" as HM
-participant "QST_EXEC_ENTER_EVENT\n(QUEST_FUNC.ERB:182)" as QE
-participant "事件脚本" as EV
-participant "画面层" as View
+participant "EN_INPUT" as Input
+participant "EN_MOVE_MASTER" as Move
+participant "EN_TIME_PROGRESS" as Clock
+participant "EN_EXEC_ENTER_EVENT" as Dispatch
+participant "EN_EVENT_n" as Event
+participant "EN_CLEAR_FOG / EN_ADD_EXPLORED" as Explore
 
-玩家 -> HI : 点按钮 150000 + 房间号
-note right of HI
-  入口条件：模式 ∈ {居住区, 任务}；
-  目标房间与当前房间相同时直接早退。
+note over Input, Explore
+  以仓库 test/example/ERB/FLOW/ENTER/ 为可查来源。
+  EN_* 是夹具中的游戏链路模型；外部 HO_* / QST_* 名字仅作语义对应，
+  不据此断言某个外部游戏文件版本、行号或源码逐字一致。
 end note
-HI -> HM : 解算路线并移动主角
-HM -> QE : 仅任务模式继续
-QE -> QE : 按事件表过滤（EVENT_ID / 派生 ID）
-QE -> EV : TRYCCALLFORM 调用事件函数
-note right of QE
-  调用失败被 CATCH 住，且不置「已执行」标志，
-  所以下一次进入仍会重跑该事件。
+玩家 -> Input : 地图按钮 150000 + ROOM_IDX
+alt 模式不是居住区 / 任务，或命中其它按钮分支
+  Input -> Input : 按输入分支返回
+else 当前房间等于 ROOM_IDX
+  Input --> 玩家 : RETURN，结束整个输入函数
+else 进入地图移动分支
+  Input -> Move : EN_MOVE_MASTER(ROOM_IDX)
+  Move -> Move : 移动限制与路线检查；不允许则 RETURN -1
+  opt 路线允许
+    Move -> Move : 解除模块 / 角色装备处理 / 重置滚动\n写 EN_MASTER_ROOM
+    opt 未停止时间推进且 EN_HOUSING_MODE
+      Move -> Clock : EN_TIME_PROGRESS(DIST, 1)
+      loop 每个时间单位
+        Clock -> Clock : TURN_START_EVENT -> CHARAACT_CONTROL_MAIN\n-> TURN_END_EVENT -> CHARAACT_DESC
+      end
+    end
+    Move -> Move : 处理同行者移动
+    opt 任务模式
+      Move -> Dispatch : EN_EXEC_ENTER_EVENT(EN_MASTER_ROOM)
+      loop 按 EVENT_LIST_IDX 顺序扫描，直到结束或 RETURN
+        Dispatch -> Dispatch : ROOM_IDX 匹配，且触发为\nENTER_ROOM / COLIDE_PLAYER
+        alt 匹配行是 ONCE 且已执行，或 EVENT_STATE == DEACTIVE
+          break 退出 EN_EXEC_ENTER_EVENT（恢复 Move 的后续步骤）
+            Dispatch --> Move : SIF 控制 RETURN：立即退出整个分派函数
+          end
+          note right of Dispatch
+            不扫描后续行，也不调用末尾 EN_EVENTEND。
+            返回 Move 后仍继续开雾与记录探索。
+          end note
+        else 匹配且可执行
+          Dispatch -> Dispatch : 读取 EVENT_ID\n设置 EN_NOWEV_LIST_IDX / EN_NOWEV
+          alt TRYCCALLFORM 目标 EN_EVENT_n 存在
+            Dispatch -> Event : 调用 EN_EVENT_{EN_NOWEV}
+            Event -> Event : 事件自身读取派生 EVENT_FLAG\n更新模式、回合数与参加标志\nADDCHARA 后用 CHARANUM-1 写角色数据
+            Event --> Dispatch : 返回
+            Dispatch -> Dispatch : IS_EVENT_EXECUTED = 1
+          else 目标不存在
+            Dispatch -> Dispatch : CATCH：EN_NOWEV_LIST_IDX = -1\n不置 IS_EVENT_EXECUTED
+            note right of Dispatch : 此分支处理缺少调用目标，不是通用异常捕获。
+          end
+        else 房间 / 触发不匹配
+          Dispatch -> Dispatch : 检查下一行
+        end
+      end
+      opt 未通过 SIF RETURN 提前退出
+        Dispatch -> Dispatch : EN_EVENTEND()
+        Dispatch --> Move : 返回
+      end
+      Move -> Explore : 依次 EN_CLEAR_FOG / EN_ADD_EXPLORED
+    end
+  end
+  Move --> Input : 移动结果
+  Input -> Input : 居住区且超过夜间阈值时 EN_EXIT_TRAIN
+end
+note over Event, Explore
+  事件模式与参与者数据是后续界面的输入。
+  夹具提供状态与数据流程，不包含真实外部游戏画面的渲染实现。
 end note
-EV -> EV : 改 調教モード / 打参加标志 / 写参与者数据
-EV -> View : 切到調教画面
-View --> 玩家 : 参与者行由数据决定
-
-== 时间推进的四拍 ==
-note over HM, EV
-  每个单位时间不是「只加时间」，而是：
-  TURN_START → CHARAACT_CONTROL_MAIN → TURN_END → CHARAACT_DESC。
-end note
-
-== 组 61 的转写范围 ==
-note over HI
-  test/example/ERB/FLOW/ENTER/ 逐行照抄 FL 的 LIST_*/DIC_* 库：
-  ENTER.ERH 放状态与常量，ENTER.ERB 十四个场景
-  （BFS 与逆序还原、事件表过滤、TRYCCALLFORM 失败路径、
-   衣装損壊判定、全灭判定）；
-  初回加入的角色，CSTR/CFLAG 落在各自索引上。
-end note
-
 @enduml

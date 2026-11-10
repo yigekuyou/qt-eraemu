@@ -1,70 +1,63 @@
 @startuml 26-ast-save-migration
 !pragma layout smetana
-' 存档：写盘目标、编码选择、载入顺序。
-' 来源：GameData/era_binary_data.h, GameData/Variable/save_variable_map.h,
-'       src/eraengine/test/fixtures/csharp-save, Config（SystemSaveInBinary / ZipSaveData）
-title 存档：路径、编码与载入顺序
-
-package "写盘目标（相对游戏可写根）" {
-  artifact "sav/save##.sav\n普通存档" as Normal
-  artifact "sav/global.sav\nGLOBAL" as Global
-  artifact "dat/chara_<name>.dat\n角色" as Chara
-}
-note right of Normal
-  **普通存档不含 GLOBAL**；
-  GLOBAL 含内置 GLOBAL/GLOBALS 与同时带 GLOBAL+SAVEDATA 的声明；
-  用户变量要 SAVEDATA 才进普通存档。
-end note
-
-package "编码选择" {
-  [SystemSaveInBinary\n（セーブデータをバイナリ形式で保存する，默认 false）] as Binary
-  [ZipSaveData\n（セーブデータを圧縮して保存する）] as Zip
-  artifact "EraDataStream 1808 文本\nUTF-8 + BOM + CRLF" as Text
-  artifact "C# 1808 二进制\nUTF-16LE 字符串 + 带标签矩形数组" as Bin
-  artifact "EM ZIP 头 + gzip 载荷" as ZipForm
-}
-Binary --> Text : false
-Binary --> Bin : true
-Zip --> ZipForm : 二进制模式下追加
-Text ..> ZipForm : 不适用
-Bin --> ZipForm
-
-note bottom of Text
-  有序遗留字段、__FINISHED 数组、__EMUERA_1808_STRAT__、
-  类型化 __EMU_SEPARATOR__ 扩展段。
-  **不能**表达内嵌 CR/LF 或保留分隔行；
-  多维字符串 / 用户角色变量会被拒写（显式存档错误），
-  不做有损写出。读取支持 UTF-8；Shift-JIS/GBK 与 1808 前文本不在已验证范围。
-end note
-
-note bottom of Bin
-  读侧独立于写侧设置：纯二进制 / gzip / 原生文本三种都能识别。
-  SAVECHARA 与 SAVEVAR 扩展保持二进制容器，仅当二进制+压缩都开时 gzip。
-  zlib 是必需依赖。
-end note
-
-package "载入语义（按序）" {
-  [① 按列表顺序映射角色块\n（重复模板 NO 不共享运行期槽）] as L1
-  [② 数组按轴复制重叠区，省略的格子清零] as L2
-  [③ 重置 LOCAL/ARG/REF 与私有 STATIC\n（含字符串三维默认值）] as L3
-  [④ 脚本 LOADDATA / UI LOADGAME：清过期调用栈、\n循环、函数局部、事件上下文\n（早于 SYSTEM_LOADEND / EVENTLOAD）] as L4
-  [⑤ 更新 LASTLOAD_NO / LASTLOAD_VERSION / LASTLOAD_TEXT] as L5
-  L1 --> L2
-  L2 --> L3
-  L3 --> L4
-  L4 --> L5
-}
-note bottom of L5
-  Map/XML/DT 载荷原子拒绝；
-  用户角色三维与参考 CharacterData 一致地排除；
-  角色 special/SP 标志不是二进制字段。
-end note
-
-artifact "src/eraengine/test/fixtures/csharp-save" as Fix
-note bottom of Fix
-  原始 C# 写出器的 plain/gzip 输出 + 源哈希 + 清单；
-  键是合成覆盖用 schema，字节来自原始写出器 —— 属**协议测试**，不是完整玩法等价夹具。
-  兼容性以「C# 读我们的、我们读 C# 的」双向导出验证。
-end note
-
+!pragma useVerticalIf on
+' Sources: GameData/era_binary_data.{h,cpp};
+' GameData/Variable/{save_variable_map,variable_storage}.cpp;
+' GameProc/{execution_engine,script_runner,extension_save_adapter}.cpp
+ title 存档：1809 写出、1808 读取与普通载入顺序
+start
+if (写出?) then (yes)
+  :VariableStorage::captureBinarySave(FileType)\n按 erasave::Map 采集角色与变量;
+  note right
+    普通：sav/save##.sav，排除 GLOBAL；
+    GLOBAL：sav/global.sav，内置 GLOBAL/GLOBALS
+    与 GLOBAL+SAVEDATA 声明；普通用户变量需 SAVEDATA。
+    extensions 不从 MAP/XML/DT store 采集。
+  end note
+  if (普通 / GLOBAL 且 SystemSaveInBinary 为 false?) then (yes)
+    :encodeText：EraDataStream 文本\nUTF-8 BOM / CRLF\n起始标记版本来自 Version = 1809;
+    note right
+      文本不能表达的嵌入 CR/LF、分隔行、
+      多维字符串或用户角色变量会拒写。
+    end note
+  else (binary)
+    :encode：容器头 Version = 1809\nUTF-16LE 字符串 / 带标签数组;
+    if (SystemSaveInBinary 且 ZipSaveData?) then (yes)
+      :EM ZIP 头 + gzip 载荷;
+    endif
+  endif
+  :写出角色 / 变量表；不写 extensions;
+  stop
+else (read)
+  :decode 二进制 / gzip，或 decodeText 文本\n失败不替换目标 Document;
+  :仅接受容器 1809 与 LegacyVersion1808;
+  note right
+    1809 私有条目名：段身份 + 0x1F + 名字。
+    1808 私有条目名：裸名。
+    按 Map 精确名查找；仅旧容器在失败时
+    findLegacyName，重名取排序后的第一项。
+    LASTLOAD_VERSION 是 scriptVersion，并非容器版本。
+  end note
+  :loadSaveSnapshot：检查档位、游戏代码与脚本版本;
+  :ExtensionSaveAdapter::restore(extensions)\n先验证全批 tag / 身份重复 / XML / DT;
+  if (扩展验证成功?) then (yes)
+    :恢复 MAP / XML / DT store;
+  else (no)
+    :返回失败；扩展 store 与变量尚未修改;
+    stop
+  endif
+  :applyBinarySave(Normal)\n保留所有 GLOBAL（包括非 SAVEDATA 声明）;
+  :resetForNewGame / 清局部上下文\nrestoreDeclaredDefaults / 恢复 GLOBAL;
+  :按列表顺序重建运行期角色实例\n同模板 NO 的实例各有独立槽;
+  :应用角色与普通变量条目\n类型与维数匹配；逐轴复制重叠区\n已映射数组超出源形状的格子置 0 / 空串;
+  note right
+    整个缺失条目保留重置后的声明默认值。
+    extensions 可以读取恢复；再存不写回这些载荷。
+  end note
+  :更新 LASTLOAD_NO / LASTLOAD_VERSION / LASTLOAD_TEXT;
+  :emit gameStateLoaded();
+  :ScriptRunner 连接清循环、调用上下文、\n函数局部与活动事件链;
+  :成功返回调用方，继续其载入后流程;
+  stop
+endif
 @enduml

@@ -1,41 +1,79 @@
 @startuml 20-wait-result-contract
 !pragma layout smetana
-' 输入等待期间 RESULT/RESULTS 的写入责任划分。
-' 来源：GameProc/system_state_machine.cpp, script_runner.cpp, GameView/console_backend.cpp
-title 等待与输入的 RESULT 语义
+' 来源：src/eraengine/GameProc/{system_state_machine,script_runner}.cpp,
+'       src/eraengine/GameView/console_backend.cpp, src/eraengine/eraengine.cpp
+title 等待与输入：RESULT / RESULTS 写入责任
+participant "ERB / ScriptRunner" as R
+participant SystemStateMachine as M
+participant ConsoleBackend as C
+participant EraEngine as E
 
-participant "ERB 脚本" as S
-participant "ExecutionEngine" as E
-participant "SystemStateMachine" as M
-participant "ConsoleBackend" as C
+== 取值输入 ==
+R -> M : INPUT / INPUTS / ONEINPUT(S)\nTINPUT(S) / TONEINPUT(S) / BINPUT(S) / INPUTANY
+M -> E : inputKindRequested(kind, defaultValue)
+E -> C : notifyInputRequested(...)
+alt integer submission
+  C -> E : inputSubmitted(value)
+  E -> M : resume(value)
+  M -> M : RESULT:0 = value; systemResult = value\nRESULTS unchanged
+else string submission
+  C -> E : inputSubmittedString(text)
+  E -> M : resumeString(text)
+  M -> M : RESULTS:0 = text; systemResult = 0\nRESULT unchanged
+end
+M -> M : Continue; pump()
 
-== 取值类：等待结果写进 RESULT ==
-S -> E : INPUT / INPUTS / ONEINPUT(S) / TINPUT(S) / BINPUT(S)
-E -> M : 申请一行输入
-M -> C : requestInput()
-C --> M : 文本或按钮值
-M --> E : 输入值
-E -> E : RESULT ← 值；RESULTS/RESULTS:1 ← 原文
-E --> S : 继续执行
+== 无取值等待 ==
+R -> M : WAIT / WAITANYKEY / FORCEWAIT\n(or PRINTDATA*W wait suffix)
+M -> M : waitAnyKey(): preserve RESULT / systemResult
+M -> E : inputKindRequested(ANYKEY)
+E -> C : notifyInputRequested(...)
+C -> E : submitAnyKey() -> inputSubmitted(0)
+E -> M : resume(0): preserve results; pump()
 
-== 任意键类：只等，不改 RESULT ==
-S -> E : WAIT / WAITANYKEY / FORCEWAIT / AWAIT
-E -> M : waitAnyKey()
-M -> C : readAnyKey()
-C --> M : 任意键
-M --> E : 返回
-E --> S : 继续执行（RESULT 保持进入前的值）
-note right of E
-  PRINTDATAW / PRINTDATADW / PRINTDATAKW 的等待后缀同理：
-  它们只负责「显示到一半停住」，不参与取值。
+R -> M : AWAIT(ms) or TWAIT(ms, skip!=0), ms>0
+M -> M : awaitDelay(): injected timer; no input UI request
+M -> M : timeout -> resume(0), preserve results
+R -> M : TWAIT(ms, 0), ms>0
+M -> C : input request via EraEngine (TWAIT)
+M -> M : waitTimedAnyKey(): timer after presentation gate
+M -> M : key/click or timeout -> resume(0), preserve results
+note over R,M
+  Nonpositive AWAIT/TWAIT duration continues without a wait.
+  MESSKIP bypasses TWAIT skip=0; skip!=0 uses the delay path.
 end note
 
-== 输入投递的两条规则 ==
-note over M, C
-  **H1**：空白点击（无按钮、无文本）只取消超时，
-  不产生输入值，也不碰 RESULT。
-  **H3**：RESULT:2 的修饰位（Ctrl/Shift）
-  取自整个等待区间内的键状态。
+== INPUTMOUSEKEY ==
+R -> M : waitMouseKey(timeout)
+C -> E : mouseKeySubmitted(type, r1, r2, r3, r4)
+E -> M : deliverInputValues({type,r1,r2,r3,r4})
+M -> M : RESULT:0..4 = supplied slots; systemResult = type
+note right of M
+  type 1: mouse button; type 2: wheel;
+  type 3: key; timeout: {4,0,0,0,0}.
+  This path does not write RESULTS.
 end note
 
+== Mouse extras before primary submission ==
+C -> C : clickAt(): classify button hit
+alt accepted button during mouse-input wait
+  C -> E : mouseButtonClicked(button, modifierBits, text, true)
+  E -> E : RESULT:3=0; RESULT:1=button; RESULTS:1=text\nwrite RESULT:2 only if modifierBits!=0
+  C -> C : submitButton() -> primary integer/string submission above
+else no accepted button, mouse-input wait, button 1..3
+  C -> M : timedWaitCancelRequested -> cancelTimedWait()
+  C -> E : mouseButtonClicked(button, eventModifiers, "", false)
+  E -> E : RESULT:1=button; RESULT:2=eventModifiers\nRESULTS:1 unchanged
+  opt string-family wait
+    C -> E : submitInputString("") (default substitution may apply)
+    E -> M : resumeString(...)
+  end
+end
+note over C,E
+  Blank clicks outside this conditional mouse-wait branch do not take it.
+  Its integer wait remains waiting after cancellation and extra-slot writes.
+  Button modifiers use the last KeyDown modifiers; any KeyUp clears them.
+  They are not accumulated across the wait. Blank clicks use event modifiers.
+  WAIT-family click handling precedes button classification and just resumes.
+end note
 @enduml

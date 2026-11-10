@@ -1,72 +1,72 @@
 @startuml 21-render-input-api
 !pragma layout smetana
 allowmixing
-' 输入/渲染相关原语的 C# 语义与 Qt 落点。
-' 取代 docs/render-input-api-design.md 的正文。
-' 来源：GameView/console_backend.h/.cpp, qml/Console.qml
-'       C#：Creator.Method.cs:6838/1973-1986/7589-7623, MainWindow.cs:181-206, HotkeyState.cs:40-60
-title MOUSEB / MOVETEXTBOX / RESUMETEXTBOX / HOTKEY_STATE
-
+' 来源：src/eraengine/GameView/console_backend.*, src/eraengine/eraengine.cpp,
+'       GameData/ast/expression_evaluator.cpp, src/qml/{Console,ConsoleBlock}.qml
+title 指针查询、输入框定位与 HOTKEY_STATE
+class "ExpressionEvaluator" as Eval {
+  MOUSEB() : QString
+  MOVETEXTBOX(x, y, width) : 1
+  RESUMETEXTBOX(...) : 1
+  HOTKEY_STATE_INIT(size) : 0
+  HOTKEY_STATE(index, value) : 0
+}
+class EraEngine
 class ConsoleBackend {
-  + updatePointer(row : double, col : double)
-  + pointingButton() : QString
-  + inputRect : QRectF
-  ' 指针状态由 QML MouseArea/HoverHandler 喂入；
-  ' 注入的指针与真实悬停共用同一入口。
+  textboxRect : QRect
+  setPointerViewport(firstRow)
+  updateViewportPointer(x, y)
+  updatePointer(row, col)
+  pointingButton() : QString
+  moveTextbox(x, y, width)
+  resumeTextbox()
+  setAtDisplayEnd(atEnd)
 }
-
-class "QML 指针层" as QmlPointer {
-  MouseArea / HoverHandler
-  ' hovered + positionChanged → updatePointer()
-  ' 移出窗口：保留上次所指（对齐 C#）
+class "Console viewport" as VP {
+  HoverHandler.onPointChanged
 }
-
-class "QML 输入框覆盖层" as InputOverlay {
-  ' viewport 的兄弟节点，z = 30，不进滚动内容
-  ' 位置绑定 backend.inputRect
+class "ConsoleBlock" as Block {
+  hovered : local MouseArea state
+  showImageButton : src / srcb selection
 }
+class "ConsoleInput" as Input
+VP *-- Input : viewport child, sibling of ListView; z=30
+VP --> ConsoleBackend : syncPointerViewport()\nthen updateViewportPointer(x,y)
+Eval --> EraEngine : injected providers / handlers
+EraEngine --> ConsoleBackend : pointingButton / moveTextbox / resumeTextbox
+ConsoleBackend --> Input : textboxRect binding
+Block ..> ConsoleBackend : clickAt(lineIndex, segmentIndex, ...)
 
-QmlPointer --> ConsoleBackend : 每次移动都更新（含非按钮处）
-ConsoleBackend --> InputOverlay : inputRect
-
-class "C# MouseButtonMethod" as CMouseb {
-  ' Creator.Method.cs:6838
-  ' 所指 span 不是按钮 → ""
-  ' 整数按钮 → Input.ToString()；字符串按钮 → Inputs
-}
-class "C# MoveTextBoxMethod" as CTextbox {
-  ' Creator.Method.cs:1973-1986
-  ' argumentTypeArray = [long,long,long]，两者都返回 1
-}
-class "C# HotkeyState" as CHotkey {
-  ' HotkeyState.cs:40-60
-  ' INIT 分配 nint[size] → 0
-  ' SET 未 INIT 时抛异常 → CodeEE
-}
-
-CMouseb ..> ConsoleBackend : 语义对照
-CTextbox ..> InputOverlay : 语义对照
-CHotkey ..> ConsoleBackend : 语义对照
-
-note bottom of CTextbox
-  SetTextBoxPos 钳制（MainWindow.cs:181-206，高度不变）：
-  Left  = clamp(x, 0, W - 50)
-  Top   = clamp(H - y - h, 0, H - h)
-  Width = max(50, min(w, W - Left))
-  RESUMETEXTBOX 恢复上一次生效位置；回滚历史时不应用。
+note right of ConsoleBackend
+  firstRow = (contentY - originY - view.y) / cellHeight.
+  updateViewportPointer ignores points outside CLIENT rectangle;
+  otherwise row = firstRow + y / lineHeight,
+  col = x / columnWidthPx, then updatePointer(row,col).
+  updatePointer scans published line blocks (including overhang),
+  pixel bounds/clips and depth; nonbutton hit gives "".
+  Integer button value is decimal text; string button keeps its text.
+  MOUSEB returns this stored pointingButton value.
 end note
-
-note bottom of CHotkey
-  **已知缺口**：HOTKEY.ERB 的字节码解释器
-  （MainWindow.cs:1188 keyToNumberRunInterpreter）未移植。
-  实测 FL3.8 全库对 HOTKEY_STATE* 的引用为 0 次。
-  目录存在 HOTKEY.ERB 时只打一次 qWarning。
+note bottom of Block
+  Local hover styling / srcb uses this delegate's MouseArea.
+  MOUSEB uses the viewport-fed backend hit test.
 end note
-
-note top of CMouseb
-  MOUSEB 读的是「画布内部的所指 span」，与指针来源无关：
-  QML 指针层把每次移动喂给 updatePointer()，
-  注入的指针与真实悬停走同一入口。
+note bottom of Input
+  Coordinates are logical CLIENT pixels (W,H), not window pixels.
+  Default rectangle: (0,H,W,h); h is textbox height.
+  MOVETEXTBOX keeps h:
+    left = max(0, min(x, W-50))
+    top = max(0, min(max(H-y-h,0), H-h))
+    width = max(50, min(requestedWidth, W-left))
+  Stores pending rectangle; applies immediately only atDisplayEnd.
+  Returning to display end applies pending geometry.
+  RESUMETEXTBOX restores default immediately, clears override,
+  and ignores its argument expressions (including side effects).
 end note
-
+note bottom of Eval
+  HOTKEY_STATE_INIT allocates zero-filled qint64 storage.
+  HOTKEY_STATE evaluates index/value, requires INIT and valid index,
+  then stores value. Invalid size/index or missing INIT raises an error.
+  This storage belongs to ExpressionEvaluator, not ConsoleBackend.
+end note
 @enduml

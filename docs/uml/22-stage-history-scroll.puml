@@ -1,42 +1,57 @@
 @startuml 22-stage-history-scroll
 !pragma layout smetana
-' 版面结构：单一滚动文档、舞台随内容滚动、输入框为视口覆盖。
-' 来源：qml/Console.qml, qml/ConsoleBlock.qml, qml/ConsoleInput.qml, GameView/console_backend.h
-title 版面：单文档滚动 + 舞台入内容 + 输入框覆盖
-
-component "viewport" as VP {
-  component "ListView（正文行 delegate）" as LV
-  component "contentItem（滚动内容坐标系）" as CI {
-    component "stageBackImageLayer  z = -0.5" as Back
-    component "正文行 delegate" as Rows
-    component "stageImageLayer      z =  5" as Front
-    component "HTML_PRINT island     z = 10" as Island
+' 来源：src/qml/{Console,ConsoleInput,ConsoleBlock}.qml,
+'       src/eraengine/GameView/console_backend.*
+title 版面：滚动文档、图片内容层与视口覆盖层
+component "Console viewport" as VP {
+  component "ListView\nmodel: stageMode ? documentModel : lineModel" as LV {
+    component "contentItem (scroll coordinates)" as CI {
+      component "stageBackImageLayer\nz=-0.5" as Back
+      component "正文行 delegates" as Rows
+      component "stageImageLayer\nz=5" as Front
+    }
   }
-  component "ScrollBar.vertical" as SB
-  component "输入框覆盖层 z = 30" as Input
+  component "HTML_PRINT_ISLAND\ny=0, z=10" as Island
+  component "scrollBarSlot\nz=20" as SB
+  component "ConsoleInput\nz=30" as Input
 }
-LV --> CI
-SB --> LV : 位置判据
-Input ..> CI : 不进滚动内容
+component "ConsoleBackend" as B
+B --> LV : documentModel: full published document\nlineModel: backend live line model
+B --> Back : documentBackImageBlocks (divDepth>0)
+B --> Front : documentImageBlocks (others)
+B --> Island : htmlIsland
+B --> Input : textboxRect / textbox text / input state
+SB --> LV : scrolling
 
 note bottom of CI
-  图片项 y = (sourceRow + 行内偏移) * cellHeight，**内容坐标**，
-  随 contentY 自然滚动；不需要 originY - contentY 的补偿。
-  像素换算（unitRow / imageScale / unitCol / fixedWidth / fixedHeight）
-  是立绘、地图底图、标题切片的共同基准。
+  Both image layers parent to view.contentItem; layer.y = view.originY.
+  Image child y = sourceRow * unitRow + pxTop
+  (fallback: offsetRows * unitRow); unitRow = max(1,lineHeight).
+  layer.scale = cellHeight / unitRow; unitCol = max(1,cellWidth/scale).
+  Image dimensions use pxWidth / pxHeight; scrolling comes from contentItem.
+  stageModel is a separate tail snapshot; ListView uses the full document.
 end note
-
-note bottom of SB
-  「是否在底部」= atYEnd 或 value+size >= maximum；
-  滚轮走 requestScrollBy，滚到底走 scrollToBottomRequested。
-  输入框位置在回滚到历史时不应用，回到最新行才应用
-  （对齐 C# textBoxHandleScrollValueChanged）。
+note right of Island
+  Island is fixed to viewport top and does not scroll with content.
+  Input and scrollbar are also viewport children, siblings of ListView.
 end note
-
+note bottom of LV
+  stageCanvasHeight = max(0,stageHeight-max(1,lineHeight)).
+  stageRowsFit = max(1,ceil(stageCanvasHeight/cellHeight)).
+  stageShownRows = min(stageRowsFit, view.count).
+  stageTopInset = max(0,stageCanvasHeight-stageShownRows*cellHeight).
+  In stage mode topInset uses this value to bottom-align short content;
+  bottomInset reserves the input strip.
+  atYEnd alone sets backend.atDisplayEnd and the backlog state.
+  syncView(): forceLayout(); followOutput().
+  Stage mode follows pending tail requests; ordinary log mode follows output.
+  requestScrollBy -> scrollByLines; scrollToBottomRequested -> scrollToTail.
+end note
 note bottom of Input
-  显示/隐藏由 CLEARTEXTBOX / 输入等待驱动；
-  位置由 MOVETEXTBOX / RESUMETEXTBOX 驱动（见 21-render-input-api）；
-  z 高于正文与舞台，保证永远可点。
+  Geometry uses backend.textboxRect, independently of document scroll.
+  MOVETEXTBOX is deferred while viewing history; reaching atYEnd applies it.
+  RESUMETEXTBOX restores the default rectangle immediately.
+  CLEARTEXTBOX clears the text through clearTextBoxRequested;
+  it does not hide the input overlay.
 end note
-
 @enduml

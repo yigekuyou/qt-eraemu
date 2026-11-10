@@ -1,50 +1,43 @@
 @startuml 18-literal-decoding
 !pragma layout smetana
-' 字面量解码的唯一实现与两条消费路径。取代历史上口头的「表达式对、语句实参错」记录。
-' 来源：GameData/ast/string_literal.h, expression_lexer.cpp, ast_builder.cpp, GameProc/execution_engine.cpp
-title 字面量解码：一张表、两条路径
+' Sources: GameData/ast/{string_literal.h,expression_lexer.cpp,ast_builder.cpp,
+' strform_parser.cpp}; GameProc/execution_engine.cpp
+ title 字面量：装载期解码与运行期消费
 
-package "C# 契约（只读参考）" {
-  class LexicalAnalyzer {
-    +ScanStringLiteral()
-    ' LexicalAnalyzer.cs:505-512
-    ' \n \t \s \S \\ \" ; 反斜杠后无字符 → MissingCharacterAfterEscape
-  }
-}
+rectangle "源码中的带引号字面量\n去掉定界符后的内容" as Source
+rectangle "inline bool decodeStringLiteral(\nQStringView source, QString& value)\nstring_literal.h" as Decoder
+rectangle "ExpressionLexer\nreadString() -> 字符串 token\n表达式解析 -> LiteralNode" as Lexer
+rectangle "AstBuilder::parseQuotedOperand()\noperand.isString = true\noperand.raw = 解码值\noperand.ast = LiteralNode(operand.raw)" as Builder
+rectangle "运行期表达式求值\n返回 LiteralNode 的字符串值" as Eval
+rectangle "ExecutionEngine::handleSplit()\nhandleSaveData()\nisString -> 直接消费 operand.raw\n否则求值装载期 AST" as Runtime
+Source --> Lexer : 表达式路径
+Source --> Builder : 完整引号实参路径
+Lexer --> Decoder : 在词法阶段调用
+Builder --> Decoder : 在实参构建阶段调用
+Lexer --> Eval : 已解码字面量
+Builder --> Runtime : 已解码值 / AST
 
-package "本引擎" {
-  class StringLiteral <<singleton>> {
-    +decode(source) : QString
-    ' GameData/ast/string_literal.h —— 全工程唯一定义
-  }
-  class ExpressionLexer {
-    +readString() : Token
-  }
-  class AstBuilder {
-    +parseQuotedOperand() : LiteralNode
-  }
-  class ExecutionEngine {
-    +handleSplit()
-    +handleSaveTitle()
-  }
-}
-
-LexicalAnalyzer ..> StringLiteral : 语义对照
-ExpressionLexer --> StringLiteral : 表达式字面量
-AstBuilder --> StringLiteral : 语句实参字面量
-ExecutionEngine --> StringLiteral : 运行期再解码（SPLIT 分隔符等）
-
-note bottom of StringLiteral
-  **唯一事实源**。同一张表覆盖 \n \t \s \S \\ \" ；
-  反斜杠结尾在 FORM 层（PRINTS @"abc\）当场报
-  「字符逃逸缺失」，不再静默产出空 AST。
+note bottom of Decoder
+  同一 inline 函数共享转义规则，不是 singleton 对象。
+  每个字面量路径在装载期解码一次：
+  反斜杠 + n / t / s / S -> 换行 / Tab / 半角空格 / 全角空格；
+  反斜杠 + 实际换行 -> 跳过；其余转义保留反斜杠后的字符。
+  末尾孤立反斜杠返回 false，词法 / FORM 构建路径据此报告错误。
+  运行期值不再作为字面量源码重新解码。
 end note
 
-note right of AstBuilder
-  **两种取值**：
-  · 运行时值 = 解码后的字符串（LiteralNode / op.raw 消费方）
-  · 源码原文 = 供 FORM/PRINTV/不透明语句二次解析
-  二者必须同时保留，删任一个都会打坏一侧。
+rectangle "PRINTL 后的整行\nLiteral print mode\n保留引号、反斜杠、尾部空白" as Raw
+rectangle "PRINTV 各实参\n按顶层逗号分项、跳过项前空白\n表达式 / 双引号字面量 / 单引号文本项" as PrintV
+rectangle "PRINTFORM / FORM\n保留源码构建文本与插值 AST\nStrFormParser 处理字面文本转义" as Form
+Raw --> Runtime : 原文文本
+PrintV --> Lexer : 表达式中的双引号字面量
+PrintV --> Decoder : 单引号文本项至未转义逗号 / 行尾
+Form --> Decoder : 构建字面文本片段时
+note bottom of Raw
+  PRINTL 未声明名：原样输出文本。
+  PRINTV 未声明名：表达式名字检查；
+  PRINTV "未声明名"：字符串字面量。
+  raw 的语义由分支决定：原文分支保留源码，
+  parseQuotedOperand 分支保存已解码的运行期值。
 end note
-
 @enduml

@@ -1,85 +1,66 @@
 @startuml 16-variable-persistence-boundaries
 !pragma layout smetana
-' 变量解析、运行时存储、存档映射和二进制文档的边界。
-' 来源：GameData/ast/name_interner.h, variable_table.h,
-'       GameData/Variable/variable_storage.h, save_variable_map.h,
-'       era_binary_data.h
+' Sources: GameData/ast/{name_interner,variable_table}.h;
+' GameData/Variable/{variable_storage,save_variable_map}.cpp;
+' GameData/era_binary_data.h; GameProc/extension_save_adapter.cpp
+ title 变量：解析、存储、映射与持久化边界
 
-title 变量：解析、存储、映射与持久化边界
-
-package "NameResolution" {
-  component "VariableNode / VariableKey" as NameFacts
-  component "NameInterner" as Interner
-  component "VariableStorage resolver\nresolveIntLocus / resolveStrLocus" as Resolver
-
-  NameFacts --> Interner : intern scope/name identity
-  NameFacts --> Resolver : keyed or dynamic access
-  Interner --> Resolver : ScopeId / NameId
+package "名字与访问身份" {
+  component "VariableNode\naccessKind / accessKey" as Node
+  component "NameInterner\nScopeId / NameId" as Names
+  component "resolveIntLocus" as IntResolver
+  component "resolveStrLocus\nName / ResolvedKey" as StrResolver
+  Node --> Names : 装载期绑定身份
+  Node --> IntResolver : 整数按名回退
+  Node --> StrResolver : 字符串按名 / raw-key 入口
 }
-
-package "RuntimeStorage" {
-  component "VariableStorage" as Storage
-  component "IntLocus / StrLocus" as Loci
-  component "ArrayShape" as Shape
-
-  Storage --> Loci : read/write address
-  Storage --> Shape : geometry and allocation
+package "运行期存储" {
+  component "VariableStorage\nIntLocus / StrLocus\nArrayShape / runtime character slots" as Storage
+  component "MAP / XML / DT stores" as ExtStores
 }
+Node --> Storage : 键自足节点直接访问
+IntResolver --> Storage : 整数 locus
+StrResolver --> Storage : 字符串 locus
 
-package "SaveMapping" {
-  component "VariableTable\ndeclarations" as Declarations
-  component "erasave::Map" as SaveMap
-  component "Entry\nkey / slot / dimensions" as Entry
-
-  Declarations --> SaveMap : build persisted entries
-  SaveMap --> Entry : ordered mapping
+package "持久化条目映射" {
+  component "VariableTable declarations\nVariableConfig" as Declarations
+  component "erasave::Map\nEntry: key / slot / dimensions / name" as Map
+  Declarations --> Map : 按 FileType 建表
 }
-
-package "BinaryDocument" {
-  component "EraBinaryData::Document" as Document
-  component "sav/*.sav" as SaveFile
-
-  Document --> SaveFile : encode/decode bytes or text
+package "文档与编码" {
+  component "EraBinaryData::Document\ncharacters / variables / extensions" as Doc
+  component "EraBinaryData\nencode / decode / encodeText / decodeText" as Codec
+  artifact "sav/*.sav / character data" as Bytes
+  Doc --> Codec : 写入 characters / variables
+  Codec --> Doc : 解码含 extensions 的文档
+  Codec <--> Bytes : 二进制 / gzip / 文本
 }
+Map --> Storage : 定位读写条目
+Storage --> Doc : captureBinarySave：角色与变量
+Doc --> Storage : applyBinarySave：变量与角色
+component "ExtensionSaveAdapter::restore" as Adapter
+Doc --> Adapter : 真正载入时传入 extensions
+Adapter --> ExtStores : 全批校验后恢复
 
-Resolver --> Storage : one shared lookup boundary
-Storage --> SaveMap : capture selected entries
-Storage --> Document : capture/apply snapshot
-
-note right of Resolver
-  Lookup order is defined once:
-  parameter -> character -> ARG/LOCAL
-  -> ARGS/LOCALS/RESULTS -> system
-  -> declared multidimensional -> 1D.
-  A valid VariableKey avoids repeated lookup.
+note bottom of Map
+  Map 决定哪些声明持久化、条目身份与私有键拼写；不编码文件。
+  普通存档排除 GLOBAL；用户变量需要 SAVEDATA。
+  GLOBAL 存档含内置 GLOBAL/GLOBALS 与 GLOBAL+SAVEDATA 声明。
 end note
-
 note bottom of Storage
-  Owns runtime values, loci and array geometry.
-  Character variables are independent per runtime character instance;
-  multiple instances from one CSV template do not share CFLAG/TALENT/CSTR.
-  CSV template values seed each new instance and are kept separately for CSV*.
-  Reads do not allocate; writes may allocate blocks.
-  It does not own source names or file bytes.
+  每个运行期角色实例有独立变量；CSV 模板仅作为初值来源。
+  普通载入先保留所有 GLOBAL，再重置运行期与声明默认值，
+  恢复 GLOBAL，最后应用存档条目；缺失条目保留重置后的默认值。
 end note
-
-note bottom of SaveMap
-  Owns persisted-entry identity and private-key spelling.
-  It bridges declarations to storage slots; it is not a codec.
+note right of Doc
+  写版本 1809；读取接受 1809 与 1808。
+  1808 私有裸名由 Map 精确查找失败后按排序首项回退。
+  解码失败不替换目标文档。
+  extensions 是读入恢复边界：capture 不采集扩展 store，
+  encode / encodeText 不写回扩展载荷。
 end note
-
-note right of Document
-  Carries the decoded snapshot and participates in the atomic
-  decode result; EraBinaryData owns the format/version contract.
-  Unsupported or corrupt input is rejected before applying it
-  to RuntimeStorage.
+note right of Adapter
+  先检查 tag、重复身份、XML 与 DT 载荷；
+  失败时整批扩展不修改，变量应用尚未开始。
 end note
-
-legend bottom
-  NameResolution answers "which locus?";
-  RuntimeStorage answers "what value?";
-  SaveMapping answers "which persisted entry?";
-  BinaryDocument answers "how encoded?".
-  The four responsibilities must not collapse into one API.
-endlegend
 @enduml

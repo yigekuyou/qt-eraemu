@@ -1,66 +1,63 @@
 @startuml 23-test-pipeline
 !pragma layout smetana
-allowmixing
-' 测试资产流水线：文档示例 → 清单 → 生成 ERB → 分组执行 → 门禁。
-' 文档示例 → 清单 → 生成 → 执行 → 门禁，整条链各段的责任。
-' 来源：test/gen_*.py, test/check_doc_smoke.py, test/run_example.sh, test/run_interaction_contracts.py
-title 文档示例 → 断言 → 门禁
+' 来源：test/gen_doc_smoke.py, gen_doc_examples.py, gen_doc_sections.py,
+'       check_doc_smoke.py, run_example.sh, run_interaction_contracts.py
+ title 测试：来源、生成、执行与校验
+component "test/data/**/*.md\n命令语义与示例" as Docs
+component "C# 参考源码" as CS
+component "gen_doc_sections.py\n生成 AUTO ret" as Sections
+component "gen_doc_examples.py\n提取示例契约" as Examples
+component "doc_examples.exceptions.tsv\n上下文豁免与内容摘要" as Exceptions
+component "doc_smoke.tsv\n复核后的执行契约" as Manifest
+component "gen_doc_smoke.py" as Generate
+component "35_DOC_SMOKE.ERB/.ERH" as Generated
+component "其他分组 ERB" as Groups
+component "check_doc_smoke.py" as Check
+component "run_example.sh(selection)" as Runner
+component "interaction-contracts.tsv\n隔离契约清单" as Interactions
+component "run_interaction_contracts.py" as Isolated
+component "test/interaction/<group>/<name>.ERB" as Fixtures
+component "known-defects.tsv" as Defects
+component "gen_known_defects.py" as DefectCheck
+component "gen_coverage.py" as Coverage
+component "coverage_report.txt" as Report
 
-component "test/data/**/*.md\n（人写示例，事实源）" as Docs
-component "gen_doc_sections.py\nAUTO ret 块" as Sec
-component "gen_doc_examples.py\n示例 → 清单行" as Ex
-component "gen_doc_smoke.py\n清单 → 35_DOC_SMOKE.ERB/.ERH" as Gen
-component "test/data/doc_smoke.tsv\n单一事实源" as TSV
-component "check_doc_smoke.py\n静态门" as Chk
-component "run_example.sh\n分组执行器" as Run
-component "test/example/ERB/*.ERB\n分组脚本" as Groups
-component "doc_examples.exceptions.tsv\n668 条豁免 + 内容摘要" as Exc
-component "interaction-contracts.tsv\n14 条宿主契约" as Ctrl
-component "gen_coverage.py\n覆盖率重算" as Cov
-component "gen_known_defects.py\nxfail ↔ 登记 双向" as Def
+CS --> Sections
+Sections --> Docs : 更新返回值块
+Docs --> Examples
+Exceptions --> Examples : 标记非自包含示例
+Examples --> Manifest : 合成、复核与合并
+Manifest --> Generate : 读取
+Generate --> Generated : 生成
+Manifest --> Check
+Generated --> Check : 比对片段和断言
+Generated --> Runner
+Groups --> Runner : 按 selection 执行
+Runner --> Isolated : CLI / 临时游戏 / selection
+Interactions --> Isolated
+Fixtures --> Isolated : 复制到独立临时游戏
+Manifest --> DefectCheck : 文档契约 xfail
+Interactions --> DefectCheck : 交互契约 xfail
+Defects --> DefectCheck : 双向核对
+Manifest --> Coverage
+Docs --> Coverage
+Coverage --> Report
 
-Docs --> Sec
-Docs --> Ex
-Ex --> TSV
-Gen --> TSV
-Gen --> Groups : 生成组 35
-TSV --> Chk
-Chk --> Groups
-Groups --> Run
-Ctrl --> Run
-Exc --> Ex
-Cov --> TSV
-Def --> TSV
-
-note right of TSV
-  每一行 8 列：name / kind / mode / snippet / note / input / expected[/xfail]。
-  expected 前缀：int: str: same: err: warn:；
-  same:X 表示「恢复后应与快照变量 X 相同」。
-  skip 必须带「跳过：<类别>；…」并在 note 里说明由哪组覆盖。
+note right of Manifest
+  字段：name / kind / mode / snippet / note / input / expected / xfail。
+  expected: int: / str: / same: / err: / warn:。
+  same:X 比较恢复后结果与快照变量 X。
+  skip 注明理由；生成器把该项保留为注释。
 end note
-
-note bottom of Run
-  **执行口径**：
-  · 组 0 = 全量自动组 + 渲染自检
-  · 组 35 = 文档冒烟（683 断言）
-  · 组 61/63/64/65/66 = 点位入室 / 表情 / 声明诊断 / 字面量 / 未声明名
-  · 每个 selection 都跑 interaction-contracts（XFAIL/XPASS/夹具失败分开判）
-  · offscreen + ERA_BUILD_DIR，rc=0 且无 [FAIL]/[XPASS] 才算过
+note bottom of Isolated
+  当前按 selection == group 逐行筛选；@inline 行由分组 ERB 执行。
+  selection=0 不等于任何契约组号，因而不执行隔离契约。
+  非内联项复制 CSV 和单个 ERB 后独立运行 test_cli。
+  输出按 PASS / XFAIL / XPASS / 夹具错误判定。
 end note
-
-note bottom of Cov
-  四张覆盖表（HEAD）：
-  原版命令 263：断言 53 · 调用 0 · 跳过 148
-  原版式中函数 269：断言 175 · 跳过 94
-  EE 扩展命令 59：断言 6 · 跳过 48
-  语言特性 24：断言 24 · 跳过 0
+note bottom of DefectCheck
+  登记与 xfail 必须双向对应。
+  实际通过但仍声明 xfail 时，执行器报告 XPASS；
+  需更新契约与登记，再校验一致性。
 end note
-
-note top of Def
-  xfail 三条铁律：
-  ① 期望按 C# 写，引擎不符才 xfail；
-  ② 每条 xfail 必须有 known-defects 登记（C# 证据 + 行号）；
-  ③ XPASS 时必须自动删登记，否则整组判红。
-end note
-
 @enduml

@@ -1,46 +1,49 @@
 @startuml 19-undeclared-names
 !pragma layout smetana
 !pragma useVerticalIf on
-' 名字解析的顺序与诊断时机：名字在哪一步被确认为变量、在哪一步报错。
-' 来源：GameProc/load_passes.cpp, ast_builder.cpp, execution_engine.cpp, expression_evaluator.cpp
-title 名字解析与诊断时机
-
+' Sources: GameProc/load_passes.cpp; GameData/ast/ast_builder.cpp;
+' GameData/ast/variable_table.cpp; GameData/ast/expression_evaluator.cpp
+ title 名字解析：语法位置决定检查时机
 start
-:读到名字 N;
-
-if (N 命中系统变量表 A..Z / S?) then (是)
-  :直接解析为内置容器（A..Z 是 Int1D）;
+:构建语句与装载期 AST;
+if (PRINTL 等原文实参，且不是赋值 / StrForm?) then (yes)
+  :保留文本；裸名字不参与变量解析;
+  :PRINTL UNKNOWN -> 输出 UNKNOWN;
   stop
 endif
-
-if (N 在作用域表里（.ERH 全局 / 函数 #DIM / ARG / 常量）?) then (是)
-  :按声明解析：类型、维度、存储键;
+if (PRINT_IMG / SETBGIMAGE / REMOVEBGIMAGE / CLEARBGIMAGE?) then (yes)
+  :自由文本 / 资源名参数；跳过未知标识符检查;
   stop
 endif
-
-if (参数按原文消费（PRINTL、PRINTV 的格式串）?) then (否)
-  if (N 出现在赋值左值或普通表达式?) then (是)
-    :装载期诊断：无法解析的标识符
-    （该行标记失效，不再做后续类型校验）;
-    stop
+if (变量名来自运行期字符串?\n例如 VARSIZE / GETVAR / SETVAR) then (yes)
+  :先求值名字参数；带引号字面量只提供字符串;
+  :运行期按对应 API 查找变量名;
+  if (名字存在?) then (yes)
+    :按目标类型与存储访问;
+  else (no)
+    :由该 API 返回错误或报告名字无法解析;
   endif
-  :运行期按字符串查表
-  （VARSIZE / GETVAR / SETVAR 的变量名参数）;
-  if (查得到?) then (否)
-    :运行期诊断：未声明的变量名;
-    stop
-  endif
-  :按查到的存储访问;
   stop
 endif
-
-:整段当原文输出;
+:检查赋值左值 / 普通表达式 / PRINTV 实参\n以及 FORM 插值表达式中的变量节点;
+note right
+  PRINTV UNKNOWN 是表达式中的名字；
+  PRINTV "UNKNOWN" 是字符串字面量，不是变量节点。
+  原文参数内有 StrForm 时仍检查其插值表达式。
+end note
+if (名字被声明 / 内置 / 当前段形参识别?) then (yes)
+  :绑定类型、维度、存储键或对应访问种类;
+  :后续作用域、类型与参数检查;
+else (no)
+  :严格装载诊断：无法解析的标识符;
+  :标记该行失效（RejectLine），跳过后续类型校验;
+endif
 stop
-
 legend right
-  两条路径的分界：**装载期**能定名的（语法位置固定）在装载期报；
-  只能**运行期**定名的（变量名来自字符串/拼串）在运行期报。
-  顶层 #DIM 不产生作用域条目，因此既打告警也不参与解析。
-end legend
-
+  内置变量与声明表参与装载期识别；不存在统一的
+  “先把所有 A..Z / S 消费完，再检查所有其它名字”的语句流程。
+  私有名字的跨段引用由独立作用域检查处理。
+  变量下标中的 CSV 名称候选不在此作为未知变量报告。
+  ERB 函数外的顶层 #DIM 不登记为声明；使用时可提示声明位置。
+endlegend
 @enduml

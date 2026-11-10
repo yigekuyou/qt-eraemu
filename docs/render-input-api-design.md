@@ -1,6 +1,6 @@
 # 舞台、输入框与输入原语移植记录
 
-本任务分批实现。已实现五个函数的注册/求值、共享指针命中、输入框逻辑矩形与视口覆盖。舞台内容坐标与统一滚动条仍未完成，不能据此视作任务 Q 已验收。
+已实现五个函数的注册/求值、共享指针命中、输入框逻辑矩形与视口覆盖；本轮将舞台和历史合并为一个可滚动文档，验收结果见工作摘要。
 
 ## C# 证据
 
@@ -8,9 +8,9 @@
 - `Creator.cs:308-309` 将 `MOVETEXTBOX`、`RESUMETEXTBOX` 注册为函数；`Creator.Method.cs:1973-1986` 要求三个整数参数，恢复函数忽略其值，两者均返回 1。
 - `Creator.cs:350-351` 注册 `HOTKEY_STATE`、`HOTKEY_STATE_INIT`。`emuera.em/Emuera/UI/Game/HotkeyState.cs:46-61` 分配状态数组、检查初始化并写入。未初始化写入的错误原文是 `use HOTKEY_STATE_INIT before using HOTKEY_STATE`。
 
-## 渲染结构与剩余工作
+## 渲染结构
 
-舞台图片应与正文同处滚动内容坐标，保留背景图片 z=-0.5、前景图片 z=5 两层及原有像素换算；输入框应位于视口覆盖层，不随 contentY 移动。正文 ListView 应提供可拖动的竖向滚动条。
+舞台图片与正文同处滚动内容坐标，保留背景图片 z=-0.5、前景图片 z=5 两层及原有像素换算；输入框位于视口覆盖层，不随 contentY 移动。正文 ListView 提供 AsNeeded 竖向滚动条，宽度 max(10, fontSize × 0.6)，拖动及 value 均由 attached ScrollBar 驱动同一 contentY。
 
 `MOUSEB` 不应读取 `QCursor::pos()`：注入鼠标事件不保证改变系统光标位置。真实 hover 与注入必须更新同一后端命中状态，空白移动也必须清除按钮命中，离开客户区则保留上次状态。
 
@@ -34,23 +34,36 @@ MOVETEXTBOX 使用上面的目标公式，保存 pending 矩形；atDisplayEnd �
 pending 覆盖；三个整数参数仍必须存在，但表达式不求值，与 C# 分支一致。
 C# 几何与状态证据：`UI/Framework/Forms/MainWindow.cs:181-214`。
 
-当前实际结构（舞台层仍待迁移）：
+当前结构：
 
 ```text
 Stage（配置逻辑像素，统一缩放）
 └─ EraRender / Console / viewport
-   ├─ stageBackImageLayer (z=-0.5，仍为视口补偿坐标)
-   ├─ consoleListView / consoleStageView（仍互斥）
-   ├─ stageImageLayer (z=5，仍为视口补偿坐标)
+   ├─ consoleListView（一个发布文档：历史 + 当前舞台）
+   │  └─ contentItem（Qt 自然滚动；originY 处理头部裁剪）
+   │     ├─ stageBackImageLayer (z=-0.5，内容坐标)
+   │     ├─ 行委托 (z=0)
+   │     └─ stageImageLayer (z=5，内容坐标)
+   ├─ ScrollBar.vertical (AsNeeded，z=20)
    ├─ HoverHandler → updateViewportPointer → updatePointer(row,col)
    └─ consoleInputOverlay (z=30，textboxRect，不属于 contentItem)
 ```
 
 `Main.qml` 原来的外置 ConsoleInput 已移除。输入框默认落在舞台底部预留行，
 随舞台整体缩放；滚动只改变正文 contentY，不改变输入框的逻辑位置。
-后续必须让两层舞台图片进入统一滚动文档，并清除 reviewingHistory/stageView 的
-互斥页逻辑。当前 atDisplayEnd 接线兼容既有双页：当前舞台视作底部，历史读 atYEnd；
-完成单文档后需统一直接使用正文 atYEnd。
+ConsoleBackend.documentModel 在与 stageModel 相同的帧边界发布完整文档，保留
+REDRAW 0 的前帧。stageStart 与原 stageModel 仍保留当前舞台边界语义；独立
+文档图片列表包含历史图片，不随 stageStart 推进消失。两层图片 parent 均为
+ListView.contentItem，y = sourceRow × unitRow + pxTop，没有 contentY 补偿。
+unitRow/imageScale/unitCol/fixedWidth/fixedHeight 换算保持原样；图层 clip 到文档
+高度，ListView 只做一次窗口裁剪。短文档仍按原 stageTopInset 贴画布底，满屏
+按末行贴底保留不足一行的像素余量。
+
+删除 reviewingHistory、互斥页和 stageView。底部判据统一为 ListView.atYEnd，
+同步 backend.atDisplayEnd，供输入框 pending 状态及 ISSKIP/MESSKIP 使用。
+ISSKIP 仍读取 SKIPDISP、MESSKIP 仍读取 SKIPLOG，但回看期间均不跳过；本批
+没有修改 MOUSESKIP 或 WAIT 家族的 RESULT 链路。舞台模式回看时追加输出保持
+当前位置，底部时跟随；普通日志模式保留新增输出即回底的既有行为。
 
 真实 hover 由 viewport.HoverHandler 送入像素入口；CLI 注入通过
 EraEngine.provideMouseKey、QML/D-Bus 注入通过 ConsoleBackend.submitMouseKey，
@@ -62,3 +75,9 @@ EraEngine.provideMouseKey、QML/D-Bus 注入通过 ConsoleBackend.submitMouseKey
 ## HOTKEY.ERB 独立解释器缺口
 
 `HotkeyState.cs:29-35` 明确 HOTKEY.ERB 并非普通 ERB，只有 IF、ENDIF、SIF、RETURN 等有限指令，属于独立字节码解释器。本任务只移植状态数组和两个函数，不实现该 VM。本批使用 rg 检索 HOTKEY_STATE 与 HOTKEY.ERB，实测 FL3.8 全库引用 0 次（无匹配）。设置游戏基准目录时检查根目录 HOTKEY.ERB，存在时每个求值器实例只发一次 qWarning。状态数组归求值器实例所有，INIT 重新分配并清零；未 INIT、负长度或越界写入通过既有 evaluationError 通道报告运行期错误。
+
+## 本轮验收限制
+
+统一文档及图层迁移已落地，完整任务尚未通过：长文档清屏后打印一行的 QML
+回归中 `itemAtIndex(0)` 为 null，最终 QML 66通过/1失败。渲染自检、表情、
+滚动条拖动、历史图片保留与像素位置断言均通过。后续须修复清屏定位并完整复验。

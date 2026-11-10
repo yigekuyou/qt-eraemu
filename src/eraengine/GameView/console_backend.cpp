@@ -1548,9 +1548,13 @@ void ConsoleBackend::updateStageModels(bool force) {
     QVector<QHash<int, QVariant>> rows;
     QVariantList imageBlocks;
     QVariantList backImageBlocks;
+    QVector<QHash<int, QVariant>> documentRows;
+    QVariantList documentImages;
+    QVariantList documentBackImages;
     if (visible) {
         rows.reserve(total - start);
-        for (int row = start; row < total; ++row) {
+        documentRows.reserve(total);
+        for (int row = 0; row < total; ++row) {
             QHash<int, QVariant> item;
             const QVariantList blocks = lineBlocks(row);
             item.insert(BlocksRole, blocks);
@@ -1561,22 +1565,31 @@ void ConsoleBackend::updateStageModels(bool force) {
                 image.insert(QStringLiteral("sourceRow"), row);
                 // C# 绘制次序：depth > 0 的 div 内容在正文之前（下面），
                 // depth <= 0 的 div / 普通 <img> 在正文之后（上面）。
-                if (image.value(QStringLiteral("behindText")).toBool())
-                    backImageBlocks.append(image);
-                else
-                    imageBlocks.append(image);
+                if (image.value(QStringLiteral("behindText")).toBool()) {
+                    documentBackImages.append(image);
+                    if (row >= start) backImageBlocks.append(image);
+                } else {
+                    documentImages.append(image);
+                    if (row >= start) imageBlocks.append(image);
+                }
             }
             item.insert(LineIndexRole, row);
             item.insert(SpanRowsRole, lineSpanRows(displayLine(row)));
-            rows.append(item);
+            documentRows.append(item);
+            if (row >= start) rows.append(item);
         }
     }
     const bool boundaryChanged = m_stageStart != start || m_stageVisible != visible;
     const bool imagesChanged = m_stageImageBlocks != imageBlocks
-                               || m_stageBackImageBlocks != backImageBlocks;
+                               || m_stageBackImageBlocks != backImageBlocks
+                               || m_documentImageBlocks != documentImages
+                               || m_documentBackImageBlocks != documentBackImages;
     m_stageImageBlocks = imageBlocks;
     m_stageBackImageBlocks = backImageBlocks;
     m_stageSnapshot.setRows(rows);
+    m_documentSnapshot.setRows(documentRows);
+    m_documentImageBlocks = documentImages;
+    m_documentBackImageBlocks = documentBackImages;
     m_stageStart = start;
     m_stageVisible = visible;
     // 仅在过滤边界变化时更新历史代理和定位；普通行 dataChanged 不重置舞台位置。

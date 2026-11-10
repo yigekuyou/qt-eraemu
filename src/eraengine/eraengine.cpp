@@ -344,8 +344,9 @@ EraEngine::EraEngine(QObject *parent)
         });
 		m_expressionEvaluator.setSkipProvider([this](int kind) -> int {
 			// kind：0=ISSKIP（SKIPDISP） 1=MESSKIP 2=MOUSESKIP（同 MESSKIP，C# MesSkip）
-			if (kind == 0) return m_executionEngine.skipDisp() ? 1 : 0;
-			if (kind == 1 || kind == 2) return m_executionEngine.mesSkip() ? 1 : 0;   // SKIPLOG 置位
+			if (kind == 0) return m_console.atDisplayEnd() && m_executionEngine.skipDisp() ? 1 : 0;
+			if (kind == 1) return m_console.atDisplayEnd() && m_executionEngine.mesSkip() ? 1 : 0;
+			if (kind == 2) return m_executionEngine.mesSkip() ? 1 : 0;
 			return 0;
 		});
 		m_expressionEvaluator.setLineStrProvider([this](int lineNo) -> QString {

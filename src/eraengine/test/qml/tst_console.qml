@@ -153,10 +153,15 @@ TestCase {
         backend.print("＞");
         backend.flush();
         view.syncView();
-        compare(view.rowCount, cap, "溢出后舞台仍是 cap 行（内容不下移）");
-        compare(view.blockAt(0, 0).blockData.text, "E1", "首行上移一行（E0 滚出）");
-        compare(view.blockAt(cap - 1, 0).blockData.text, "＞",
+        compare(view.rowCount, cap + 1, "统一文档保留滚出视口的 E0");
+        compare(backend.stageModel.rowCount(), cap, "当前舞台快照仍是 cap 行");
+        const document = findChild(view, "consoleListView");
+        compare(document.indexAt(1, document.contentY + 1), 1, "可视首行上移到 E1");
+        compare(view.blockAt(1, 0).blockData.text, "E1");
+        compare(view.blockAt(cap, 0).blockData.text, "＞",
                 "最新一行（＞）占舞台最后一行，不搬进输入栏");
+        compare(view.lineItem(cap).mapToItem(view, 0, 0).y + view.cellHeight,
+                view.stageCanvasHeight, "最新行底边仍是画布底");
 
         // 输入栏贴舞台左边缘占满整行（回显层已随「摘行」一起去掉）
         compare(field.mapToItem(host, 0, 0).x, inputBar.mapToItem(host, 0, 0).x,
@@ -294,8 +299,10 @@ TestCase {
         const img = view.stageImageAt(0);
         verify(img !== null, "舞台有图片层委托");
         tryCompare(findChild(img, "blockImage"), "status", Image.Ready);
-        compare(img.y, rowY + img.blockData.pxTop,
-                "图片随首行一起上移同一像素（originY - contentY）");
+        compare(img.y, img.blockData.sourceRow * view.cellHeight + img.blockData.pxTop,
+                "图片使用内容坐标，不补偿 contentY");
+        compare(img.mapToItem(view, 0, 0).y, rowY + img.blockData.pxTop,
+                "渲染后的图片随首行一起上移同一像素");
     }
 
     function test_timedRedrawKeepsInputGeometryAndFocus() {
@@ -771,7 +778,7 @@ TestCase {
         }
         backend.flush(); view.syncView();
         compare(backend.stageStart, 0);
-        const stage = findChild(view, "consoleStageView");
+        const stage = findChild(view, "consoleListView");
         tryCompare(stage, "atYEnd", true);
         const block = view.blockAt(0, 0);
         verify(block !== null, "stage retains the overlapping image anchor");
@@ -824,7 +831,7 @@ TestCase {
                 map = b;
         }
         verify(map !== null, "锚定行的 div 内容仍在舞台快照里");
-        const stage = findChild(view, "consoleStageView");
+        const stage = findChild(view, "consoleListView");
         tryCompare(stage, "atYEnd", true);
         const point = map.mapToItem(stage, 0, 0);
         verify(point.y >= 0 && point.y < stage.height,
@@ -855,7 +862,7 @@ TestCase {
     function test_stageImageOverlayAlignmentAndHistory() {
         view.fontSize = view.lineHeight;
         backend.stageMode = true;
-        const stage = findChild(view, "consoleStageView");
+        const stage = findChild(view, "consoleListView");
         const overlay = findChild(view, "stageImageLayer");
         for (const align of ["left", "center"]) {
             backend.clearAll();
@@ -876,8 +883,8 @@ TestCase {
             verify(frame.z > face.z, "later printed image covers earlier image");
             // 图片层整层套了一个 Scale（消除逐条取整造成的接缝），因此断言
             // 必须取「渲染后的舞台坐标」，不能直接读未缩放子项的 y。
-            const faceTop = face.mapToItem(overlay.parent, 0, 0).y;
-            const frameTop = frame.mapToItem(overlay.parent, 0, 0).y;
+            const faceTop = face.mapToItem(view, 0, 0).y;
+            const frameTop = frame.mapToItem(view, 0, 0).y;
             verify(Math.abs(faceTop - frameTop) < 0.01, "negative ypos aligns frame with portrait");
             // 尺寸用图片**原始尺寸**（C++ 量出来的 pxWidth/pxHeight），
             // 不是「满格」：满格会把 180×180 的画像枠画成 184×176。
@@ -885,12 +892,12 @@ TestCase {
                    "宽度 = 图片原始尺寸（不是满格 cols×列宽）");
             verify(Math.abs(face.height - face.blockData.pxHeight) < 0.01,
                    "高度 = 图片原始尺寸（不是满格 rows×行高）");
-            const title = view.blockAt(0, 0).mapToItem(overlay.parent, 0, 0);
+            const title = view.blockAt(0, 0).mapToItem(view, 0, 0);
             verify(Math.abs(faceTop - title.y - view.cellHeight) < 0.01,
                    "portrait starts exactly one line below title for both alignments");
-            const oldTop = face.mapToItem(overlay.parent, 0, 0).y;
+            const oldTop = face.mapToItem(view, 0, 0).y;
             stage.contentY += view.cellHeight;
-            verify(Math.abs(face.mapToItem(overlay.parent, 0, 0).y - (oldTop - view.cellHeight)) < 0.01,
+            verify(Math.abs(face.mapToItem(view, 0, 0).y - (oldTop - view.cellHeight)) < 0.01,
                    "overlay follows the same viewport displacement");
             // 历史仍重建同一来源行和 ypos；切换不会丢掉图片。
             backend.stageMode = false; view.syncView();
@@ -969,7 +976,7 @@ TestCase {
         verify(face !== null && frame !== null);
         compare(backend.stageImageBlocks[1].pxTop, -16, "C++ 递交的是像素位移 -16");
         const scale = view.cellHeight / 20;
-        const gap = frame.mapToItem(overlay.parent, 0, 0).y - face.mapToItem(overlay.parent, 0, 0).y;
+        const gap = frame.mapToItem(view, 0, 0).y - face.mapToItem(view, 0, 0).y;
         verify(Math.abs(gap - (20 - 16) * scale) < 0.01,
                "位移按像素（4px × 整层缩放），而不是被当成负一格（应为 0）");
         verify(Math.abs(gap) > 0.5, "确实不是「正好一格」的对齐");
@@ -1016,8 +1023,8 @@ TestCase {
             const fx = face.mapToItem(overlay.parent, 0, 0).x;
             const gx = frame.mapToItem(overlay.parent, 0, 0).x;
             verify(Math.abs(fx - gx) < 0.01, align + "：框与立絵左边缘重合");
-            const fy = face.mapToItem(overlay.parent, 0, 0).y;
-            const gy = frame.mapToItem(overlay.parent, 0, 0).y;
+            const fy = face.mapToItem(view, 0, 0).y;
+            const gy = frame.mapToItem(view, 0, 0).y;
             verify(Math.abs(fy - gy) < 0.01,
                    align + "：行高 == 字号时 ypos 正好抵消一整行");
             left[align] = fx;
@@ -1044,14 +1051,14 @@ TestCase {
         }
         backend.printImage("offset_atlas", 200, 400); backend.newline();
         backend.flush(); view.syncView();
-        const stage = findChild(view, "consoleStageView");
+        const stage = findChild(view, "consoleListView");
         const overlay = findChild(view, "stageImageLayer");
         for (let i = 0; i < 8; ++i) {
             backend.print("after " + i); backend.newline(); backend.flush(); view.syncView();
             wait(1);
             const face = view.stageImageAt(0);
             verify(face !== null, "overlapping portrait survives trimming");
-            const index = face.blockData.sourceRow - backend.stageStart;
+            const index = face.blockData.sourceRow;
             const line = stage.itemAtIndex(index);
             verify(line !== null);
             const anchor = line.mapToItem(overlay, 0, 0);
@@ -1268,31 +1275,78 @@ TestCase {
         compare(backend.stageImageBlocks.length, published + 1, "forced frame publishes image and text together");
     }
 
-    function test_stageAndHistoryAreExclusiveAndShortStageStartsAtTop() {
+    function test_stageAndHistoryShareScrollingDocument() {
         backend.stageMode = true;
-        printLines(2);
-        const history = findChild(view, "consoleListView");
-        const stage = findChild(view, "consoleStageView");
-        tryCompare(stage, "visible", true);
-        compare(history.visible, false);
-        tryVerify(function() {
-            const first = stage.itemAtIndex(0);
-            return first !== null && Math.abs(first.y - stage.contentY) < 0.01;
-        });
-        backend.flush();
+        backend.clearAll();
+        for (let i = 0; i < 30; ++i) { backend.print("old " + i); backend.newline(); }
+        backend.printImage("offset_atlas", 200, 400); backend.newline();
+        for (let i = 0; i < 5; ++i) { backend.print("new " + i); backend.newline(); }
+        backend.flush(); view.syncView(); wait(1);
+        const document = findChild(view, "consoleListView");
+        const layer = findChild(view, "stageImageLayer");
+        const back = findChild(view, "stageBackImageLayer");
+        const image = view.stageImageAt(0);
+        compare(document.visible, true);
+        compare(layer.parent, document.contentItem);
+        compare(back.parent, document.contentItem);
+        compare(layer.z, 5);
+        compare(back.z, -0.5);
+        verify(image !== null && image.visible);
+        const y = image.mapToItem(view, 0, 0).y;
+        const contentY = document.contentY;
+        const overlayPosition = inputBar.mapToItem(host, 0, 0);
+        backend.requestScrollBy(3);
         wait(1);
-        compare(history.visible, false);
-        compare(stage.itemAtIndex(0).y - stage.contentY, 0);
-        view.height = 250;
+        verify(document.contentY < contentY);
+        compare(view.stageImageAt(0), image, "scroll retains the actual image item");
+        verify(layer.visible && image.visible, "backlog never hides stage images");
+        verify(Math.abs(image.mapToItem(view, 0, 0).y - y
+                        - (contentY - document.contentY)) < 0.01);
+        compare(inputBar.mapToItem(host, 0, 0), overlayPosition);
+        verify(inputBar.z > document.z);
+        verify(!backend.atDisplayEnd);
+
+        const bar = findChild(view, "consoleScrollBar");
+        verify(bar !== null && bar.visible);
+        compare(bar.policy, ScrollBar.AsNeeded);
+        verify(bar.maximum > 0);
+        const first = document.indexAt(1, document.contentY + 1);
+        bar.value = 0;
         wait(1);
-        compare(stage.itemAtIndex(0).y - stage.contentY, 0);
+        verify(document.indexAt(1, document.contentY + 1) < first,
+               "setting scrollbar value changes the visible first row");
+        // Drag the real thumb too, so writable diagnostic aliases cannot mask a broken control.
+        mouseDrag(bar, bar.width / 2, 3, 0, bar.height / 2,
+                  Qt.LeftButton, Qt.NoModifier, 100);
+        verify(document.contentY > document.originY);
+        backend.requestScrollToBottom();
+        tryCompare(document, "atYEnd", true);
+        compare(backend.atDisplayEnd, true);
+    }
+
+    function test_oldStageImagesRemainInHistoryDocument() {
+        backend.stageMode = true;
+        backend.clearAll();
+        backend.printImage("offset_atlas", 100, 100); backend.newline();
+        for (let i = 0; i < 60; ++i) { backend.print("later " + i); backend.newline(); }
+        backend.flush(); view.syncView(); wait(1);
+        verify(backend.stageStart > 0);
+        compare(backend.stageImageBlocks.length, 0, "current-stage snapshot keeps its boundary");
+        compare(backend.documentImageBlocks.length, 1, "history retains the older image");
+        const image = view.stageImageAt(0);
+        const document = findChild(view, "consoleListView");
+        document.positionViewAtBeginning();
+        wait(1);
+        verify(image.visible && image.parent.visible);
+        compare(image.blockData.sourceRow, 0);
+        compare(image.mapToItem(view, 0, 0).y, 0);
     }
 
     function test_frameUpdatesDoNotChangeGeometryOrPosition() {
         backend.stageMode = true;
         printLines(8);
         wait(1);
-        const stage = findChild(view, "consoleStageView");
+        const stage = findChild(view, "consoleListView");
         const width = view.cellWidth;
         const height = view.cellHeight;
         const changed = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
@@ -1400,7 +1454,7 @@ TestCase {
         consoleFixture.request(backend, "TONEINPUT", "SHOP/SHOP.ERB:179");
         view.syncView();
         const field = findChild(inputBar, "consoleInputField");
-        const stage = findChild(view, "consoleStageView");
+        const stage = findChild(view, "consoleListView");
         const line = view.lineItem(1);
         const button = view.blockAt(1, 0);
         const height = stage.height;
@@ -1445,10 +1499,10 @@ TestCase {
         backend.stageMode = true;
         printLines(80);
         const history = findChild(view, "consoleListView");
-        const stage = findChild(view, "consoleStageView");
+        const stage = findChild(view, "consoleListView");
         backend.requestScrollBy(10);
         tryCompare(history, "visible", true);
-        compare(stage.visible, false);
+        compare(stage, history, "one document serves stage and history");
         history.forceLayout();
         const y = history.contentY;
         const first = history.indexAt(1, y + 1);
@@ -1465,32 +1519,32 @@ TestCase {
         wait(1);
         compare(reset.count, 0, "moving stage boundary uses filter row updates");
         compare(history.indexAt(1, history.contentY + 1), first);
-        compare(stage.visible, false);
+        compare(stage.visible, true);
         backend.requestScrollToBottom();
-        tryCompare(stage, "visible", true);
-        compare(history.visible, false);
+        tryCompare(stage, "atYEnd", true);
+        compare(history.visible, true);
         backend.clearAll();
         backend.print("short page");
         backend.newline();
         backend.flush();
         wait(1);
-        compare(stage.itemAtIndex(0).y - stage.contentY, 0);
+        compare(stage.itemAtIndex(0).mapToItem(view, 0, 0).y, view.stageTopInset);
         reset.destroy();
     }
 
-    function test_wheelSwitchesBetweenStageAndHistory() {
+    function test_wheelScrollsUnifiedDocument() {
         backend.stageMode = true;
         printLines(80);
-        const history = findChild(view, "consoleListView");
-        const stage = findChild(view, "consoleStageView");
-        tryCompare(stage, "visible", true);
-        mouseWheel(stage, stage.width / 2, stage.height / 2, 0, 120);
-        tryCompare(history, "visible", true);
-        compare(stage.visible, false);
-        history.positionViewAtEnd();
-        mouseWheel(history, history.width / 2, history.height / 2, 0, -120);
-        tryCompare(stage, "visible", true);
-        compare(history.visible, false);
+        const document = findChild(view, "consoleListView");
+        tryCompare(document, "atYEnd", true);
+        const y = document.contentY;
+        mouseWheel(document, document.width / 2, document.height / 2, 0, 120);
+        tryVerify(function() { return document.contentY < y; });
+        verify(document.visible);
+        verify(!backend.atDisplayEnd);
+        backend.requestScrollToBottom();
+        tryCompare(document, "atYEnd", true);
+        verify(backend.atDisplayEnd);
     }
 
     // `<img srcb='…'>`：按钮选中/悬停态的替换图（C# ConsoleImagePart.cImageB，
@@ -1622,7 +1676,7 @@ TestCase {
     }
     // 舞台模式（eraTetris 的 PRINTBUTTON + TONEINPUT 循环）下按钮必须可点：
     // 游戏先打印 [←][↓][→] 等按钮，再进入限时输入；玩家看到的是**舞台**快照，
-    // 点击命中的也是舞台委托，历史视图此时完全不可见。
+    // 点击命中统一文档中的当前舞台行。
     function test_stageButtonsAreClickableDuringTimedInput() {
         const spy = Qt.createQmlObject('import QtTest 1.0; SignalSpy {}', tc);
         spy.target = backend;
@@ -1638,7 +1692,7 @@ TestCase {
         consoleFixture.request(backend, "TONEINPUT");
         backend.flush(); view.syncView();
 
-        const stage = findChild(view, "consoleStageView");
+        const stage = findChild(view, "consoleListView");
         compare(stage.visible, true, "舞台视图应可见");
         const item = view.blockAt(0, 0);
         verify(item !== null && item !== undefined, "舞台没有区块");

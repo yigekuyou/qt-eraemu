@@ -705,7 +705,7 @@ C# 证据：`emuera.em/Emuera/UI/Game/EmueraConsole.cs:661` 的 `ReadAnyKey`
 表示无缺失 API，避免空列尾制表符触发 whitespace 门禁。
 
 
-## RENDER-API-68：舞台历史与输入原语（分批实现）
+## RENDER-API-68：舞台历史与输入原语
 
 原始五条交互契约为 HOTKEY_INIT_RETURNS_0、HOTKEY_SET_REINIT_RETURNS_0、
 MOUSEB_PRIMITIVE_NO_HOVER_EMPTY、MOVETEXTBOX_RETURNS_1_PRESERVES_2468、
@@ -716,7 +716,9 @@ RESUMETEXTBOX_RETURNS_1_PRESERVES_2468。舞台还存在回看历史时整层被
 PASS 契约，删除三条剩余 known-defects.tsv 登记（不改期望）。
 真实 hover 和原始鼠标注入共用命中状态；输入框已移入 Console 视口覆盖层，逻辑
 矩形及回看暂存/回底应用/恢复状态由 ConsoleBackend 管理。
-**任务仍未完成**：舞台历史互斥页、图片视口补偿和统一滚动条仍待后续批次实现。
+第3轮将舞台与历史合为 documentModel 发布快照，图片两层挂到 contentItem，
+历史保留旧舞台图片；删除互斥页与 contentY 补偿。AsNeeded 滚动条拖动统一文档，
+atYEnd 驱动输入框暂存/回底应用和 ISSKIP/MESSKIP 的回看闸门。
 本批新增后端与 QML 覆盖/悬停回归断言，验收结果记录在 Ralph 工作摘要。
 HOTKEY.ERB 独立解释器未移植，证据和实测引用情况见 render-input-api-design.md。
 
@@ -727,3 +729,16 @@ HOTKEY.ERB 独立解释器未移植，证据和实测引用情况见 render-inpu
 七道静态门、test_flow_guards 与登记回归全部通过。首轮CTest75/76，唯一
 失败为新hover测试发现像素入口漏标Q_INVOKABLE，补标后构建及CTest76/76通过。
 日志 `/tmp/emuera-q-iteration2/`。本批不代表舞台滚动文档重构完成。
+
+任务 Q 第3轮：统一滚动文档结构已实现，但**仍未验收完成**。
+新 documentModel 保留帧边界与历史图片，Console 只保留一个 ListView；两层
+图片挂 contentItem，输入框覆盖视口，AsNeeded 滚动条与 atYEnd 底部状态已接线。
+新增统一文档/真实滚动/拖动滚动条/旧舞台图片保留断言通过，原像素回归亦通过。
+首轮完整构建通过；组11/15/16/17/63/0/35、七道静态门、flow guards、登记校验
+均退出0；组0渲染自检无可疑项，组63绿，组35夹具的683断言未改。
+首轮 CTest 75/76；修复旧双页断言与图片坐标断言后，唯一一次重验仍有
+`test_historyPositionSurvivesStagePublication` 失败：长文档清屏再打印短页后
+`itemAtIndex(0)` 返回 null，不能调用 mapToItem。QML 66通过/1失败。
+按 iteration 限制不再重跑，不能标记任务完成。日志：
+`/tmp/emuera-q-iteration3/` 与 `/tmp/emuera-q-iteration3-retry/`。
+后续需解决清屏后 origin/contentY/挂起布局的定位问题，并重新完整验收。

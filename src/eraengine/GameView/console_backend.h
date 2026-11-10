@@ -185,6 +185,9 @@ class ConsoleBackend : public QAbstractListModel {
     Q_PROPERTY(QAbstractListModel* lineModel READ lineModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel* historyModel READ historyModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel* stageModel READ stageModel CONSTANT)
+    Q_PROPERTY(QAbstractItemModel* documentModel READ documentModel CONSTANT)
+    Q_PROPERTY(QVariantList documentImageBlocks READ documentImageBlocks NOTIFY stageImageBlocksChanged)
+    Q_PROPERTY(QVariantList documentBackImageBlocks READ documentBackImageBlocks NOTIFY stageImageBlocksChanged)
     // 舞台打印图层：独立于 ListView 行委托，保存来源行及完整图片参数。
     // **画在正文之上**的那一半（普通 `<img>`、depth <= 0 的 div 图片）。
     Q_PROPERTY(QVariantList stageImageBlocks READ stageImageBlocks NOTIFY stageImageBlocksChanged)
@@ -228,6 +231,9 @@ public:
 
     [[nodiscard]] QAbstractItemModel* historyModel() { return &m_historyModel; }
     [[nodiscard]] QAbstractItemModel* stageModel() { return &m_stageSnapshot; }
+    [[nodiscard]] QAbstractItemModel* documentModel() { return &m_documentSnapshot; }
+    [[nodiscard]] QVariantList documentImageBlocks() const { return m_documentImageBlocks; }
+    [[nodiscard]] QVariantList documentBackImageBlocks() const { return m_documentBackImageBlocks; }
     [[nodiscard]] QVariantList stageImageBlocks() const { return m_stageImageBlocks; }
     [[nodiscard]] QVariantList stageBackImageBlocks() const { return m_stageBackImageBlocks; }
     [[nodiscard]] int stageStart() const { return m_stageStart; }
@@ -624,6 +630,11 @@ private:
     ConsoleLayout m_layout;
     ConsoleLineProxyModel m_historyModel{this};
     ConsoleStageSnapshotModel m_stageSnapshot{this};
+    // Whole published document: history and current stage share one scroll plane.
+    // Like the stage snapshot it changes only at REDRAW/input frame boundaries.
+    ConsoleStageSnapshotModel m_documentSnapshot{this};
+    QVariantList m_documentImageBlocks;
+    QVariantList m_documentBackImageBlocks;
     QVariantList m_stageImageBlocks;
     QVariantList m_stageBackImageBlocks;
     int m_stageStart = 0;

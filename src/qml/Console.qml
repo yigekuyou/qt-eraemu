@@ -78,8 +78,6 @@ FocusScope {
                 if (!root.backend)
                     return;
                 root.syncView();
-                if (root.showingStage)
-                    stageView.positionStage();   // id 不是属性：不能写 root.stageView
                 root.backend.notifyFramePresented(generation);
             });
         }
@@ -129,8 +127,7 @@ FocusScope {
         function onToolTipStyleChanged() { root.applyToolTipStyle() }
     }
     property EraEngine engine: null
-    readonly property var lineModel: backend ? backend.historyModel : null
-    readonly property var stageModel: backend ? backend.stageModel : null
+    readonly property var lineModel: backend ? (backend.stageMode ? backend.documentModel : backend.lineModel) : null
     // 标准标题画面（QML）是否显示：为真时隐藏底部输入行与原始输入层。
     property bool titleActive: false
     property int lineHeight: 19
@@ -161,7 +158,7 @@ FocusScope {
     // 默认取自身尺寸，只有独立实例化（QML 单测）才会走到。
     property real stageWidth: width
     property real stageHeight: height
-    readonly property real scrollBarWidth: 10
+    readonly property real scrollBarWidth: Math.max(10, fontSize * 0.6)
     // 网格来自 C++（舞台推导的唯一一份公式）；backend 尚未接上时给 1，
     // 此时没有任何模型/委托，不会画出错位内容。
     readonly property int gridColumns: backend && backend.gridColumns > 0 ? backend.gridColumns : 1
@@ -201,7 +198,7 @@ FocusScope {
     // 由 positionViewAtEnd 把「除不尽的零头」让给首行 —— 行、div、图片层共用
     // 同一份偏移，相对位置不变。
     readonly property int stageRowsFit: Math.max(1, Math.ceil(stageCanvasHeight / cellHeight))
-    readonly property int stageShownRows: Math.min(stageRowsFit, stageView.count)
+    readonly property int stageShownRows: Math.min(stageRowsFit, view.count)
     readonly property real stageTopInset: Math.max(0,
         stageCanvasHeight - stageShownRows * cellHeight)
     // 单元格 = C# 的排版单位，**不从舞台摊**：
@@ -222,34 +219,14 @@ FocusScope {
     readonly property real renderFontSize: Math.max(1, Math.min(fontSize,
                                                      Math.max(cellHeight, lineHeight)))
 
-    // 当前舞台和历史是互斥页面；历史刷新不能覆盖用户的回看位置。
-    property bool reviewingHistory: false
+    // One scroll document. atYEnd is also the input-box placement state.
     function syncPointerViewport(): void {
         if (!backend) return;
-        const active = showingStage ? stageView : view;
-        const first = (active.contentY - active.originY - active.y) / cellHeight
-                    + (showingStage ? backend.stageStart : 0);
-        backend.setPointerViewport(first);
-        backend.atDisplayEnd = showingStage || active.atYEnd;
+        backend.setPointerViewport((view.contentY - view.originY - view.y) / cellHeight);
+        backend.atDisplayEnd = view.atYEnd;
     }
-    readonly property bool stageActive: backend && backend.stageMode && stageView.count > 0
-    function showCurrent(): void {
-        reviewingHistory = false;
-        if (stageActive)
-            Qt.callLater(stageView.positionStage);
-        else
-            view.scrollToTail();
-    }
-    function scrollHistory(lines): void {
-        if (stageActive && !reviewingHistory) {
-            if (lines <= 0 || view.count === 0)
-                return;
-            reviewingHistory = true;
-            view.forceLayout();
-            view.positionViewAtEnd();
-        }
-        view.scrollByLines(lines);
-    }
+    function showCurrent(): void { view.scrollToTail(); }
+    function scrollHistory(lines): void { view.scrollByLines(lines); }
 
     // ---- 委托（一行 = 一个 delegate；行内区块用 Repeater 建出）----
     component LineDelegate: Item {
@@ -275,7 +252,7 @@ FocusScope {
                 foreColor: root.foreColor
                 focusColor: root.focusColor
                 logColor: root.logColor
-                isBacklog: root.reviewingHistory || (!root.showingStage && !view.atTail)    // 舞台始终是当前画面；历史视图按滚动位置回看
+                isBacklog: !view.atYEnd
                 stageLayer: root.showingStage
             }
         }
@@ -306,14 +283,15 @@ FocusScope {
 
     // ---- 测试/调试入口（委托按需实例化，可能为 null）----
     // 模型行数（ListView.count 的透传；根 Item 上没有 count）
-    readonly property bool showingStage: root.backend && root.backend.stageMode && stageView.visible
-    readonly property int rowCount: showingStage ? stageView.count : view.count
+    readonly property bool showingStage: root.backend && root.backend.stageMode
+    readonly property int rowCount: view.count
     // 立即完成 ListView 的挂起布局（同步建出模型变更对应的委托；测试用）
     function syncView() {
-        (showingStage ? stageView : view).forceLayout();
+        view.forceLayout();
+        view.followOutput();
     }
     function lineItem(row) {
-        return (showingStage ? stageView : view).itemAtIndex(row);
+        return view.itemAtIndex(row);
     }
     // 独立舞台图片层的诊断/测试入口，图片顺序就是打印顺序。
     // 正文之上的那一层（普通 <img>、depth <= 0 的 div 图片）。
@@ -326,7 +304,7 @@ FocusScope {
     }
     // 第 row 行的第 i 个区块对象（行内顺序 = C++ 打平顺序）
     function blockAt(row, i) {
-        const li = (showingStage ? stageView : view).itemAtIndex(row);
+        const li = view.itemAtIndex(row);
         if (!li)
             return null;
         let n = 0;
@@ -343,7 +321,7 @@ FocusScope {
     // 存活委托里所有区块（诊断用；与 C++ 的 screenBlocks 不同源 —— 只含已建出的）
     function aliveBlockCount() {
         let n = 0;
-        const activeView = showingStage ? stageView : view;
+        const activeView = view;
         for (let r = 0; r < activeView.count; ++r) {
             const li = activeView.itemAtIndex(r);
             if (!li)
@@ -488,19 +466,20 @@ FocusScope {
         //   stageBackImageLayer z = -0.5 正文之下、背景之上（depth > 0 的 div）
         component StageImageLayer: Item {
             id: layer
-            anchors.fill: parent
-            // 正文贴画布底：图片层与正文行共用同一份下移量（见 root.stageTopInset），
-            // 否则图与行会错开 stageTopInset 像素。
-            property real topInset: root.stageTopInset
-            anchors.topMargin: topInset
-            anchors.bottomMargin: Math.max(0, root.stageHeight - root.stageCanvasHeight)
+            // Both image planes belong to the ListView content item. Its transform
+            // supplies scrolling; only the model origin is needed after head trims.
+            parent: view.contentItem
+            x: 0
+            y: view.originY
+            width: view.width
+            height: view.contentHeight
             clip: true
             property var images: []
             // 测试/诊断入口：委托按需实例化（顺序 = C++ 发布顺序）
             property alias imagesRepeater: layerRepeater
-            // 不依赖 stageView.count：换帧/清屏期间 ListView 可能暂时为空，
+            // 不依赖 view.count：换帧/清屏期间 ListView 可能暂时为空，
             // 但 C++ 已经发布了图片快照。舞台模式本身才是显示条件。
-            visible: root.backend && root.backend.stageMode && !root.reviewingHistory
+            visible: root.backend && root.backend.stageMode
             // 图片层「全体缩放」：子项一律用**未缩放的配置像素坐标**摆放
             // （1 行 = root.lineHeight，1 列 = root.fontSize/2，与 C++
             // ConsoleLayout::columnWidthPx() 同一基准），整层只套一个 Scale。
@@ -537,18 +516,10 @@ FocusScope {
                     foreColor: root.foreColor
                     focusColor: root.focusColor
                     logColor: root.logColor
-                    // originY 可因模型删除/插入变化，不能假设 ListView 原点为零。
-                    // 它属于缩放后的空间，因此先除回未缩放空间。
-                    // 纵向 = 行首（行号 × 行高）+ ypos（**像素**位移）+ 视口补偿。
-                    // 对齐 C#：ConsoleImagePart.DrawTo 里 rect.Y = pointY + top，
-                    // top = raw_ypos * FontSize / 100。位移发生在格子上（行首之上
-                    // 加像素），不是「算出负几格再乘行高」—— 后者会把不足一格的
-                    // 偏移放大成整格，画像枠就会离开立絵一格。
-                    y: (modelData.sourceRow - root.backend.stageStart)
-                       * layer.unitRow
+                    // Absolute document row plus the original pixel ypos.
+                    y: modelData.sourceRow * layer.unitRow
                        + (modelData.pxTop !== undefined
                           ? modelData.pxTop : offsetRows * layer.unitRow)
-                       + (stageView.originY - stageView.contentY) / layer.imageScale
                 }
             }
         }
@@ -558,7 +529,7 @@ FocusScope {
             id: stageImageLayer
             objectName: "stageImageLayer"
             z: 5
-            images: root.backend ? root.backend.stageImageBlocks : []
+            images: root.backend ? root.backend.documentImageBlocks : []
         }
 
         // 正文之下：depth > 0 的 div 图片（拠点地图的底图 / 路径图）。
@@ -566,23 +537,23 @@ FocusScope {
             id: stageBackImageLayer
             objectName: "stageBackImageLayer"
             z: -0.5
-            images: root.backend ? root.backend.stageBackImageBlocks : []
+            images: root.backend ? root.backend.documentBackImageBlocks : []
         }
 
-        // 独立的滚动条槽位。两个 ListView 都让出这段宽度，滚动条不会
-        // 覆盖舞台最右列，也不会因为滚动条出现/消失而改变舞台网格宽度。
+        // Scrollbar overlays the right edge without changing the logical grid.
+        // Its thumb is a sibling above the document and below the input box.
         Item {
             id: scrollBarSlot
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             width: root.scrollBarWidth
+            z: 20
         }
 
         ConsoleView {
             id: view
             objectName: "consoleListView"
-            visible: !root.showingStage
             model: root.lineModel
             interactive: !root.primitiveInput
             boundsBehavior: Flickable.StopAtBounds
@@ -595,7 +566,10 @@ FocusScope {
 
             // 普通日志模式跟随新增输出；舞台模式下历史回看位置独立保存。
             // Qt ListView 删除头部行后 originY 可以改变，末尾判断必须减去它。
-            readonly property bool atTail: count === 0 || atYEnd || contentY - originY >= contentHeight - height - 1
+            readonly property bool atTail: atYEnd
+            topInset: root.showingStage ? root.stageTopInset : 0
+            property bool followPending: true
+            onModelChanged: followPending = true
 
             // 锚到末尾（= C# 把 ScrollBar.Value 设成 Maximum）。
             // Qt 文档（ListView::forceLayout）：ListView 对模型变更的响应按帧批处理
@@ -606,6 +580,8 @@ FocusScope {
             function scrollToTail() {
                 forceLayout();
                 positionViewAtEnd();
+                followPending = false;
+                root.syncPointerViewport();
             }
 
             function scrollByLines(lines) {
@@ -616,17 +592,21 @@ FocusScope {
             }
 
             function followOutput() {
-                if (!root.backend || !root.backend.stageMode)
+                if (!root.showingStage || followPending)
                     scrollToTail();
             }
 
-            onHeightChanged: if (atTail && !root.reviewingHistory)
-                Qt.callLater(followOutput)
+            onHeightChanged: if (atTail) {
+                followPending = true;
+                Qt.callLater(followOutput);
+            }
             Component.onCompleted: scrollToTail()
 
             // 合并模型通知，布局完成后仅为普通日志模式定位到末尾。
             Connections {
                 target: root.lineModel
+                function onRowsAboutToBeInserted() { view.followPending = view.followPending || view.atYEnd; }
+                function onRowsAboutToBeRemoved() { view.followPending = view.followPending || view.atYEnd; }
                 function onRowsInserted() {
                     Qt.callLater(view.followOutput);
                 }
@@ -644,23 +624,15 @@ FocusScope {
             // C++/D-Bus/菜单的滚动请求（滚动状态归本视图所有）
             Connections {
                 target: root.backend
+                function onCleared() {
+                    view.followPending = true;
+                    Qt.callLater(view.followOutput);
+                }
                 function onScrollRequested(lines) {
                     root.scrollHistory(lines);
                 }
                 function onScrollToBottomRequested() {
                     root.showCurrent();
-                }
-            }
-
-            WheelHandler {
-                enabled: root.reviewingHistory && view.atTail && !root.primitiveInput
-                target: null
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                onWheel: event => {
-                    if (event.angleDelta.y < 0 || event.pixelDelta.y < 0)
-                        root.showCurrent();
-                    else
-                        event.accepted = false;
                 }
             }
 
@@ -670,53 +642,24 @@ FocusScope {
                 // 放在独立槽位中；因此它不会盖住最后一列舞台内容。
                 parent: scrollBarSlot
                 anchors.fill: parent
-                visible: view.visible
+                policy: ScrollBar.AsNeeded
+                // Normalized Qt Quick range: maximum is the last thumb position.
+                readonly property real maximum: Math.max(0, 1 - size)
+                property real value: position
+                onValueChanged: if (Math.abs(position - value) > 0.00001) position = value
+                onPositionChanged: {
+                    if (Math.abs(value - position) > 0.00001) value = position;
+                }
             }
         }
 
-        // 当前舞台固定在视口，历史模型独立保留；同一源行的点击信息保留 source row。
-        ConsoleView {
-            id: stageView
-            objectName: "consoleStageView"
-            visible: root.stageActive && !root.reviewingHistory
-            model: root.stageModel
-            interactive: false
-            // C# OnPaint：最后一行贴画布底（见 root.stageTopInset），
-            // 视口止于画布底（输入条带不属于正文）。
-            topInset: root.stageTopInset
-            bottomInset: Math.max(0, root.stageHeight - root.stageCanvasHeight)
-            function positionStage() {
-                forceLayout();
-                // 内容装得下：贴画布底（顶部的空行留给上面）。
-                // 装不下：滚到末尾 —— contentY = contentHeight - height 会多出
-                // 「画布高除不尽行高」的零头（838 - 59×14 = 12px），首行因此
-                // 上移 2px 只露出 12px，与 C# 的 pointY 起点一致。
-                if (count * root.cellHeight <= root.stageCanvasHeight)
-                    positionViewAtBeginning();
-                else
-                    positionViewAtEnd();
-            }
-            // 仅结构或视口变化需要定位；普通行数据更新保持位置和缩放。
-            onCountChanged: Qt.callLater(positionStage)
-            onHeightChanged: Qt.callLater(positionStage)
-            Component.onCompleted: positionStage()
-            Connections {
-                target: root.backend
-                function onStageChanged() {
-                    Qt.callLater(stageView.positionStage);
-                }
-                function onCleared() {
-                    root.reviewingHistory = false;
-                }
-            }
-            WheelHandler {
-                enabled: root.showingStage && !root.primitiveInput
-                target: null
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                onWheel: event => {
-                    if (event.angleDelta.y > 0 || event.pixelDelta.y > 0)
-                        root.scrollHistory(3);
-                }
+        WheelHandler {
+            target: null
+            enabled: !root.primitiveInput
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: event => {
+                if (root.backend)
+                    root.backend.requestScrollBy(event.angleDelta.y > 0 || event.pixelDelta.y > 0 ? 3 : -3);
             }
         }
 
@@ -782,7 +725,7 @@ FocusScope {
                 root.scrollHistory(page);
                 e.accepted = true;
             } else if (e.key === Qt.Key_PageDown) {
-                if (root.reviewingHistory && view.atTail)
+                if (view.atYEnd)
                     root.showCurrent();
                 else
                     root.scrollHistory(-page);

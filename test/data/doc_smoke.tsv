@@ -938,4 +938,4 @@ BATTLE_ORDER_NAME	var	call	CALL BATTLE_TABLE_DRAW(1)\nCVTMP_S '= RESULTS:1	实�
 BATTLE_COLUMN_LOOKUP	func	call	CALL BATTLE_COLUMN_LOOKUP()\nCVTMP = RESULT	C# DataColumnCollection 列名解析独立于 DT_NOCASE；大写 ID 读取主键，添加大小写别名列返回0，字符串列同样解析		int:1
 BATTLE_MEMBER_WINDOW	func	call	CALL BATTLE_MEMBER_WINDOW()\nCVTMP = RESULT	原样 CLOSE_COMBAT_DRAW_SKILL_BUTTON 与 XML 技能名称读取；窗口 DT_SELECT 直接传行ID并复制三个 RESULTS，九个按钮及完整标签		int:1
 BATTLE_XML_PREDICATE	func	call	CALL BATTLE_XML_PREDICATE()\nCVTMP = RESULT	C# SelectNodes 属性等值谓词：单双引号、空值与缺失属性、大小写、字面量内斜线和右括号；精确名称输出		int:1
-LITERAL_WIDE_LEN	func	call	CVTMP = STRLEN("\S")	组65任务期望与C#编码字节长度冲突，保留原期望并显式登记		int:1	xfail: 任务65保留STRLEN全角空格等于1的期望；C# STRLEN按语言编码字节数返回2，字符长度应使用STRLENU
+LITERAL_WIDE_LEN	func	call	CVTMP = STRLEN("\S")	期望来源：C# LangManager.GetStrlenLang（Creator.Method.cs:4239）非ASCII走GetByteCountLang，全角空格按编码=2字节；字符长度为STRLENU		int:2	

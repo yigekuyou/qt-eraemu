@@ -345,6 +345,10 @@ int main(int argc, char* argv[]) {
             QStringLiteral("#DIMS R, 4"),
             QStringLiteral("SPLIT \"A\", \"\\"),
             QStringLiteral("PRINTS \"\\"),
+            QStringLiteral("PRINTS @\"abc\\"),
+            QStringLiteral("PRINTFORM abc\\"),
+            QStringLiteral("PRINTFORM abc\\\\"),
+            QStringLiteral("PRINTS @\"abc\\\\\""),
             QStringLiteral("RETURN"),
         };
         const auto built = t.buildScriptAst(QStringLiteral("escape.ERB"), source, QStringLiteral("escape.ERB"));
@@ -356,6 +360,16 @@ int main(int argc, char* argv[]) {
         check(split && split->isError && split->errMes().contains(QStringLiteral("字符逃逸缺失"))
                   && print && print->isError && print->errMes().contains(QStringLiteral("字符逃逸缺失")),
               "65) dangling statement and single-expression literals rejected at load time");
+        for (int index : {4, 5}) {
+            const auto* form = t.lineAt(QStringLiteral("escape.ERB"), index);
+            check(form && form->isError && form->errMes() == QStringLiteral("字符逃逸缺失"),
+                  QStringLiteral("65) FORM dangling escape rejected at load time: %1").arg(index));
+        }
+        for (int index : {6, 7}) {
+            const auto* form = t.lineAt(QStringLiteral("escape.ERB"), index);
+            check(form && !form->isError && !form->arguments.isEmpty() && form->arguments.first().ast,
+                  QStringLiteral("65) escaped FORM backslash remains valid: %1").arg(index));
+        }
     }
 
     // ------------------------------------------------------------------

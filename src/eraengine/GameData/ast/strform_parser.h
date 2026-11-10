@@ -35,14 +35,17 @@ class StrFormParser {
 public:
     using ExprResolver = std::function<QSharedPointer<ExpressionNode>(const QString&)>;
 
-    // 解析整段格式化串；无内嵌表达式时也可返回（普通文本）
+    // 解析整段格式化串；无内嵌表达式时也可返回（普通文本）。
+    // error 保留词法错误原因，调用方可将失败提升为装载期拒绝诊断。
     [[nodiscard]] static QSharedPointer<StrFormNode> parse(const QString& text,
-                                                           const ExprResolver& resolve, bool ignoreTripleSymbols = false);
+                                                           const ExprResolver& resolve, bool ignoreTripleSymbols = false,
+                                                           QString* error = nullptr);
 
     // \@ cond ? left # right \@ —— 传入不含 \@ 的内部文本，返回 If 节点
     // （C# LexicalAnalyzer.AnalyseYenAt / YenAtSubWord）
     [[nodiscard]] static QSharedPointer<ExpressionNode> parseYenAt(const QString& inner,
-                                                                  const ExprResolver& resolve, bool ignoreTripleSymbols = false);
+                                                                  const ExprResolver& resolve, bool ignoreTripleSymbols = false,
+                                                                  QString* error = nullptr);
 
     // 是否含有内嵌表达式（用于判断要不要走 StrForm）
     [[nodiscard]] static bool hasForm(const QString& text);

@@ -137,15 +137,15 @@ void parseQuotedOperand(Operand& operand, const QString& text) {
 // FORMS: compile statically known string content; variable/function reads remain
 // independent expression operations. Never reinterpret their result as source.
 QSharedPointer<ExpressionNode> compileFormsParts(const QSharedPointer<ExpressionNode>& node,
-                                               const AstResolver& resolve) {
+                                               const AstResolver& resolve, QString* error) {
     if (!node) return {};
     if (node->kind() == NodeKind::Literal && node->isString())
-        return StrFormParser::parse(static_cast<const LiteralNode&>(*node).strValue(), resolve);
+        return StrFormParser::parse(static_cast<const LiteralNode&>(*node).strValue(), resolve, false, error);
     if (node->kind() == NodeKind::BinaryOp) {
         const auto& binary = static_cast<const BinaryOpNode&>(*node);
         if (binary.op().type() == TokenType::PLUS && binary.valueType() == OperandType::Str) {
-            auto left = compileFormsParts(binary.left(), resolve);
-            auto right = compileFormsParts(binary.right(), resolve);
+            auto left = compileFormsParts(binary.left(), resolve, error);
+            auto right = compileFormsParts(binary.right(), resolve, error);
             if (!left || !right) return {};
             return QSharedPointer<StrFormNode>::create(QList<StrFormPart>{
                 StrFormPart::makeExpr(left), StrFormPart::makeExpr(right)});
@@ -753,6 +753,18 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     }) : AstResolver{};
 
 
+    // FORM parsing must retain lexical failures instead of silently falling
+    // back to raw text when no AST was produced (C# AnalyseFormattedString).
+    const auto parseForm = [&](const QString& text, const AstResolver& resolver) {
+        QString error;
+        auto ast = StrFormParser::parse(text, resolver, false, &error);
+        if (!error.isEmpty()) {
+            line.isError = true;
+            line.mutableErrMes() = error;
+        }
+        return ast;
+    };
+
     // 防御：调用方可能传入带行终止符的行（CRLF）。C# 的行永远不会带 CR。
     QString raw = rawLine;
     if (raw.endsWith(QLatin1Char('\r'))) raw.chop(1);
@@ -908,7 +920,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             // 就做完，因此不需要再在收尾重编译一次 FORM 来报这条诊断。
             const AstResolver& formResolver = resolve ? resolve : lookup;
             if (assignType == OperandType::Str)
-                value.ast = StrFormParser::parse(rhs, formResolver);   // 构建期即按 FORM 定型
+                value.ast = parseForm(rhs, formResolver);   // 构建期即按 FORM 定型
             // 否则（Int）就是普通表达式 —— 构建期已定型，收尾不再重解。
         }
         if (lookup && !(op == "=" && value.ast && value.ast->kind() == NodeKind::StrForm)) {
@@ -1034,7 +1046,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         // 本文件零函数名 —— 声明由核心表或扩展适配器注入。
         if (!callText.isEmpty() && isFormArgFunction(line.functionName)) {
             Operand form(callText);
-            if (resolve) form.ast = StrFormParser::parse(callText, resolve);
+            if (resolve) form.ast = parseForm(callText, resolve);
             line.arguments.append(form);
             line.isFunctionCall = true;
             return finalized(std::move(line), diagnostics);
@@ -1081,7 +1093,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     if (line.functionName == QLatin1String("ENCODETOUNI")) {
         const QString text = trimmed.mid(first.text.length()).trimmed();
         Operand form(text);
-        if (resolve) form.ast = StrFormParser::parse(text, resolve);
+        if (resolve) form.ast = parseForm(text, resolve);
         line.arguments.append(form);
         return finalized(std::move(line), diagnostics);
     }
@@ -1139,7 +1151,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         // name, is a FORM AST. The execution side only evaluates this AST.
         if ((line.functionName.contains(QLatin1String("FORM"))
              || line.functionName == QLatin1String("FUNC")) && resolve) {
-            target.ast = StrFormParser::parse(funcName, resolve);
+            target.ast = parseForm(funcName, resolve);
         }
         line.arguments.append(target);
         if (!args.trimmed().isEmpty()) {
@@ -1290,7 +1302,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         if (printInfo.mode == PrintArgMode::FormStr) {
             if (!expr.isEmpty()) {
                 Operand operand(expr);
-                if (resolve) operand.ast = StrFormParser::parse(expr, resolve);
+                if (resolve) operand.ast = parseForm(expr, resolve);
                 line.arguments.append(operand);
                 line.printTemplate = QSharedPointer<CompiledPrintTemplate>::create();
                 CompiledPrintTemplatePart part;
@@ -1309,7 +1321,14 @@ LogicalLine AstBuilder::build(const QString& rawLine,
                 // PRINTFORMS 在装载期拆成文本片段与独立表达式片段。
                 // 有 FORM 标记时生成 StrForm AST；裸字符串变量/表达式则作为
                 // 一个独立 AST 运算，不把运行期结果再次当作源码解析。
-                if (resolve) operand.ast = compileFormsParts(resolve(expr), resolve);
+                if (resolve) {
+                    QString error;
+                    operand.ast = compileFormsParts(resolve(expr), resolve, &error);
+                    if (!error.isEmpty()) {
+                        line.isError = true;
+                        line.mutableErrMes() = error;
+                    }
+                }
             } else if (isFormArgument(expr)) {
                 parseFormOperand(operand, expr, resolve);
             } else if (wholeQuoted(expr)) {
@@ -1384,7 +1403,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         if (!rest.isEmpty()) {
             Operand operand(rest);
             if (resolve) {
-                operand.ast = StrFormParser::parse(rest, resolve);
+                operand.ast = parseForm(rest, resolve);
             }
             line.arguments.append(operand);
         }
@@ -1452,7 +1471,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
                 // The command schema determines FORM parsing before inspecting
                 // leading syntax. A leading yen-at is only one part of the FORM,
                 // and following text/interpolations belong to the same node.
-                if (resolve) operand.ast = StrFormParser::parse(rest, resolve);
+                if (resolve) operand.ast = parseForm(rest, resolve);
             } else if (isFormArgument(rest)) {
                 parseFormOperand(operand, rest, resolve);
             } else if (wholeQuoted(rest)) {

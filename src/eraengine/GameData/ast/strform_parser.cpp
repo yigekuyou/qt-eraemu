@@ -132,7 +132,7 @@ struct PartBuilder {
 } // namespace
 
 QSharedPointer<ExpressionNode> StrFormParser::parseYenAt(const QString& inner,
-                                                         const ExprResolver& resolve, bool ignoreTripleSymbols) {
+                                                         const ExprResolver& resolve, bool ignoreTripleSymbols, QString* error) {
     // \@ cond ? left # right \@
     const int q = findTopLevel(inner, QLatin1Char('?'), 0, -1);
     if (q < 0) {
@@ -176,13 +176,13 @@ QSharedPointer<ExpressionNode> StrFormParser::parseYenAt(const QString& inner,
     if (!cond || (isKnown(cond->valueType()) && cond->valueType() != OperandType::Int)) return nullptr;
 
     // 空分支也要是「空字符串」而不是 nullptr（求值器会直接解引用分支）
-    const auto branch = [&resolve, ignoreTripleSymbols](const QString& t) -> QSharedPointer<ExpressionNode> {
+    const auto branch = [&resolve, ignoreTripleSymbols, error](const QString& t) -> QSharedPointer<ExpressionNode> {
         if (t.isEmpty()) {
             QList<StrFormPart> parts;
             parts.append(StrFormPart::makeText(QString()));
             return QSharedPointer<StrFormNode>::create(parts);
         }
-        return QSharedPointer<ExpressionNode>(parse(t, resolve, ignoreTripleSymbols));
+        return QSharedPointer<ExpressionNode>(parse(t, resolve, ignoreTripleSymbols, error));
     };
     QSharedPointer<ExpressionNode> left = branch(leftText);
     QSharedPointer<ExpressionNode> right = branch(rightText);
@@ -191,7 +191,7 @@ QSharedPointer<ExpressionNode> StrFormParser::parseYenAt(const QString& inner,
     return QSharedPointer<IfNode>::create(cond, left, right);
 }
 
-QSharedPointer<StrFormNode> StrFormParser::parse(const QString& text, const ExprResolver& resolve, bool ignoreTripleSymbols) {
+QSharedPointer<StrFormNode> StrFormParser::parse(const QString& text, const ExprResolver& resolve, bool ignoreTripleSymbols, QString* error) {
     PartBuilder b;
     const int n = text.length();
 
@@ -262,7 +262,7 @@ QSharedPointer<StrFormNode> StrFormParser::parse(const QString& text, const Expr
                 ++j;
             }
             if (end < 0) return nullptr;   // 未闭合 -> 普通文本
-            auto conditional = parseYenAt(text.mid(i + 2, end - i - 2), resolve, ignoreTripleSymbols);
+            auto conditional = parseYenAt(text.mid(i + 2, end - i - 2), resolve, ignoreTripleSymbols, error);
             if (!conditional) return nullptr;
             b.addExpr(conditional);
             i = end + 1;
@@ -308,7 +308,10 @@ QSharedPointer<StrFormNode> StrFormParser::parse(const QString& text, const Expr
 
         // 引号在格式串里**只是普通字符**（C# 仅在 @"…" 上下文才把 " 当终止符）；
         // 所以 `PRINTFORML "分数={S}"` 的 {} 照样展开，引号也照样输出。
-        if (ch == '\\') return nullptr;
+        if (ch == '\\') {
+            if (error) *error = QStringLiteral("字符逃逸缺失");
+            return nullptr;
+        }
         b.pending += ch;
     }
 

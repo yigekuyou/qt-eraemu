@@ -178,21 +178,28 @@ if [ "$SELECTION" = "64" ]; then
     if ! printf '%s' "$NEGATIVE_OUT" | grep -q '\[parse error\].*T.ERB:3:1.*变量 ROOTSTR 未声明'; then NEGATIVE_OK=0; fi
 fi
 
-# 孤立反斜杠在 C# ReadString 中是 load 期 CodeEE，不允许静默执行。
+# C# ReadString / AnalyseFormattedString 均将孤立反斜杠视为 load 期 CodeEE。
 if [ "$SELECTION" = "65" ] || [ "$SELECTION" = "0" ]; then
     NEGATIVE_GAME="$(mktemp -d "${TMPDIR:-/tmp}/emuera-escape.XXXXXX")"
     trap 'rm -rf "$NEGATIVE_GAME"' EXIT
     mkdir -p "$NEGATIVE_GAME/CSV" "$NEGATIVE_GAME/ERB"
     printf '; minimal CSV directory for literal escape diagnostics\n' > "$NEGATIVE_GAME/CSV/_default.config"
-    printf '%s\n' '@SYSTEM_TITLE' '#DIMS R, 4' 'SPLIT "A", "\' 'QUIT' > "$NEGATIVE_GAME/ERB/T.ERB"
-    NEGATIVE_OUT="$("$CLI" "$NEGATIVE_GAME" --script "0" --frames 1 2>&1)"
-    printf '%s\n' "$NEGATIVE_OUT"
-    if printf '%s' "$NEGATIVE_OUT" | grep -q '\[parse error\].*T.ERB:3:1.*字符逃逸缺失'; then
-        echo '[PASS] LITERAL_DANGLING_ESCAPE_LOAD_ERROR'
-    else
-        echo '[FAIL] LITERAL_DANGLING_ESCAPE_LOAD_ERROR'
-        NEGATIVE_OK=0
-    fi
+    for ESCAPE_KIND in LITERAL FORM_LITERAL PRINTFORM; do
+        case "$ESCAPE_KIND" in
+            LITERAL) ESCAPE_LINE='SPLIT "A", "\' ;;
+            FORM_LITERAL) ESCAPE_LINE='PRINTS @"abc\' ;;
+            PRINTFORM) ESCAPE_LINE='PRINTFORM abc\' ;;
+        esac
+        printf '%s\n' '@SYSTEM_TITLE' '#DIMS R, 4' "$ESCAPE_LINE" 'QUIT' > "$NEGATIVE_GAME/ERB/T.ERB"
+        NEGATIVE_OUT="$("$CLI" "$NEGATIVE_GAME" --script "0" --frames 1 2>&1)"
+        printf '%s\n' "$NEGATIVE_OUT"
+        if printf '%s' "$NEGATIVE_OUT" | grep -q '\[parse error\].*T.ERB:3:1.*字符逃逸缺失'; then
+            echo "[PASS] ${ESCAPE_KIND}_DANGLING_ESCAPE_LOAD_ERROR"
+        else
+            echo "[FAIL] ${ESCAPE_KIND}_DANGLING_ESCAPE_LOAD_ERROR"
+            NEGATIVE_OK=0
+        fi
+    done
 fi
 
 # 组35负向条目各自在临时游戏目录加载，必须观察到预期诊断文本。

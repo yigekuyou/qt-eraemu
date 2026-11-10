@@ -320,6 +320,11 @@ ExpressionToken ExpressionLexer::readStrFormAt() {
     const QString value = m_input.mid(start, after - start - (closed ? 1 : 0));
     m_column += after - m_position;
     m_position = after;
+    if (!closed) {
+        QString decoded;
+        if (!decodeStringLiteral(QStringView(value), decoded))
+            return ExpressionToken(TokenType::UNKNOWN, QStringLiteral("字符逃逸缺失"), m_line, m_column);
+    }
     return ExpressionToken(closed ? TokenType::STRFORM_AT : TokenType::UNKNOWN, value, m_line, m_column);
 }
 

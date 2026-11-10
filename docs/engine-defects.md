@@ -555,10 +555,22 @@ LangManager.GetStrlenLang（全角空格编码字节数为2）冲突。保留任
 组65显式标记 XFAIL，XPASS 仍失败；另用 STRLENU == 1 和 UNICODEBYTE == 12288
 验证真正的解码值，不改变 STRLEN 原语。其余用例不得豁免。
 
-本轮验收记录（未完成）：两次 build-debug -j8 均通过，CTest 均为76/76；
-第二批七道门结果依次为 0/1/0/0/1/0/0（doc smoke check、doc examples 失败）。
-组65与组0退出1，原因是 XFAIL 标记仅写 DEBUGPRINTL，CLI 未导出；
-已改 PRINTL。文档检查器未将期望转义为 ERB 源码，已与生成器同步修正。
-最后两项修正未复测（遵守本轮最多两次测试限制），不能宣称全部验收通过。
-尾反斜杠夹具第二批已观察到加载期 [parse error] 字符逃逸缺失并 PASS。
-下一轮只需重新执行任务验收批次；详见 `.goose/ralph/logs65-final/`。
+评审补充修复：FORM 字面量 `PRINTS @"abc\` 与 FORM 语句
+`PRINTFORM abc\` 原先返回未知 token/空 AST，没有传播加载期错误。
+现在 FORM 词法保留「字符逃逸缺失」，StrFormParser 用显式错误输出将原因
+传给 AST 构建层；所有 FORM 语句入口（含条件分支与静态 FORMS）统一
+设置行错误并登记 RejectLine。普通 PRINT 的原样文本不做 FORM 词法。
+C# 依据：`emuera.em/Emuera/Runtime/Script/Parser/LexicalAnalyzer.cs:1229-1230`。
+组65与组0均在独立游戏目录验证普通字面量、FORM 字面量、PRINTFORM
+三类加载期拒绝；C++ 装载合同另验证合法的双反斜杠仍可构建 AST。
+补充修复提交：本节所在中文提交「修复FORM层尾反斜杠诊断并以组65钉住加载拒绝」。
+
+本轮完整验收（全部退出0）：`cmake --build build-debug -j8` 成功；
+组65与组0均「通过（渲染自检 + 全部断言）」，普通字面量、FORM 字面量、
+PRINTFORM 三类负向 loader 均输出「字符逃逸缺失」及 PASS；CTest 76/76。
+七道门 gen_doc_smoke/check_doc_smoke/gen_known_defects/gen_doc_sections/
+gen_doc_examples/gen_doc_exceptions/gen_coverage 全部通过。
+仅保留上述 LITERAL_WIDE_LEN 已登记 XFAIL（1登记/1 xfail），无新增豁免。
+实际逐项输出与退出码见 `.goose/ralph/acceptance65-review/`；本轮结果替代
+此前“验收未完成/修正未复测”记录。测试生成的存档夹具恢复后完成中文提交，
+最终工作区检查为空。

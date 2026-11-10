@@ -78,21 +78,25 @@ EraEngine.provideMouseKey、QML/D-Bus 注入通过 ConsoleBackend.submitMouseKey
 
 ## 清屏短页布局
 
-长文档清屏先发布空模型，此时 stageTopInset 占满画布，ListView 高度为0。
-scrollToTail 在无行或无可用高度时保留 followPending，待插入/高度恢复后显式
-positionViewAtIndex(count - 1, ListView.End)，避免在空布局上消耗跟随请求。
-回归以有界等待实际首行创建替代 wait(1)，不手动同步或定位；保留首行可见、
-atYEnd、mapToItem 后 y == stageTopInset，并增加行底 == stageCanvasHeight 的
-精确断言，验证清屏打印短页后的自动跟随与贴底行为。
+清空已发布文档时，`ConsoleStageSnapshotModel::setRows({})` 使用
+`beginResetModel/endResetModel`，同时清空前后缓冲。非空快照继续使用行增删和
+`dataChanged`，不改变同页刷新保留委托、回看追加输出保持位置的行为。
+清屏与下一页插入可以发生在同一次 ListView 布局前；清空必须使旧文档的
+布局原点、委托及挂起删除整体失效，不能沿用旧长页布局。
 
-第4轮唯一重验仍未通过，不能标记完成。结果：`{"build": 0, "ctest": 8, "group11": 0, "group15": 0, "group16": 0, "group17": 0, "group63": 0, "group0": 0, "group35": 0, "gen_known_defects": 0, "test_flow_guards": 0, "gen_doc_sections": 0, "gen_doc_examples": 0, "gen_doc_exceptions": 0, "gen_doc_smoke": 0, "check_doc_smoke": 0, "gen_coverage": 0}`。日志：`/tmp/emuera-q-iteration4-retry/`；后续需检查日志中的精确失败断言。
+QML 的 `scrollToTail` 仍在布局可用后定位末行；空页时保留跟随请求。
+`test_historyPositionSurvivesStagePublication` 通过生产路径清屏并打印短页，
+保持原 5000ms 时限，不在等待中调用强制同步或定位；断言首行创建、可见、
+`atYEnd`、首行 y 等于 `stageTopInset`、行底等于 `stageCanvasHeight`。
+前轮试验中单独修改零高度或 count/高度跟随触发仍失败，不能将零高度
+单独认定为根因。本轮改为处理发布模型的清空通知，最终验收全部通过，详见下列记录。
 
-第5轮评审修复尝试未通过：扩大高度恢复条件后，QML仍为66通过/1失败；
-再尝试空文档保留一行视口并在count变化时唤醒跟随后，仍失败于
-`tst_console.qml:1534` 的首行委托创建。日志 `/tmp/emuera-q-iteration5-final/qml.log`。
-这两次结果不足以确认零高度是根因，已撤回本轮未奏效的生产代码改动。
-失败断言新增等待前的count、视口尺寸、topInset、contentHeight、contentY、
-originY、atYEnd、followPending及visible快照，保留原有等待时限、可见性及精确
-位置期望。该诊断增强尚未重跑；本轮两次测试额度已用尽。完整构建、CTest、
-示例组和静态门未启动，不能沿用上一轮通过记录宣称完成。
-下一轮应先取得新增诊断，核对ListView模型通知、布局范围与跟随请求的时序。
+第6轮最终验收（日志 `/tmp/emuera-q-iteration6/`）：
+
+- `cmake --build build-debug -j8` 通过；`ctest --test-dir build-debug -j4 --output-on-failure` 为 76/76，QML 用例通过，清屏短页首行创建、可见、atYEnd 与精确贴底断言全部保留。
+- 示例组 11/15/16/17/63/0/35 全部退出 0；组 0 渲染自检和组 63 表情自检均无可疑项。
+- 组 35 生成夹具仍有 683 条 ASSERT 调用，未修改夹具；主进程输出 699 个 PASS 标记（含被调用辅助用例），另有隔离错误契约的 27 个 PASS。
+- 五条契约 HOTKEY_INIT_RETURNS_0、HOTKEY_SET_REINIT_RETURNS_0、MOUSEB_PRIMITIVE_NO_HOVER_EMPTY、MOVETEXTBOX_RETURNS_1_PRESERVES_2468、RESUMETEXTBOX_RETURNS_1_PRESERVES_2468 均为 PASS；known-defects 双向校验通过（1 登记/1 xfail，为独立缺陷）。
+- 七道静态门 test_flow_guards、gen_doc_sections、gen_doc_examples、gen_doc_exceptions、gen_doc_smoke、check_doc_smoke、gen_coverage 全部通过；均使用 --check。gen_doc_examples 内部独立组 35 验收也通过。
+
+HOTKEY.ERB 独立解释器仍为明确记录的范围外缺口；本轮仅修改空快照通知与文档，未触及 WAIT 家族 RESULT 或 MOUSESKIP。

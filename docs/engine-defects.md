@@ -745,3 +745,19 @@ originY、atYEnd、followPending及visible快照，保留原有等待时限、�
 位置期望。该诊断增强尚未重跑；本轮两次测试额度已用尽。完整构建、CTest、
 示例组和静态门未启动，不能沿用上一轮通过记录宣称完成。
 下一轮应先取得新增诊断，核对ListView模型通知、布局范围与跟随请求的时序。
+
+任务Q第6轮清屏修复：空快照改用 modelReset，同时释放前后缓冲；非空快照仍为
+增量行/角色更新。清屏与短页重建同一布局周期内不再合并为 remove-all/insert，
+避免继续使用旧长文档布局。未修改 QML 断言、时限或引入测试专用同步。
+本轮构建通过，完整CTest中的 test_qml_console 已通过，原阻塞回归转绿；
+完整验收结果如下。
+
+第6轮最终验收（日志 `/tmp/emuera-q-iteration6/`）：
+
+- `cmake --build build-debug -j8` 通过；`ctest --test-dir build-debug -j4 --output-on-failure` 为 76/76，QML 用例通过，清屏短页首行创建、可见、atYEnd 与精确贴底断言全部保留。
+- 示例组 11/15/16/17/63/0/35 全部退出 0；组 0 渲染自检和组 63 表情自检均无可疑项。
+- 组 35 生成夹具仍有 683 条 ASSERT 调用，未修改夹具；主进程输出 699 个 PASS 标记（含被调用辅助用例），另有隔离错误契约的 27 个 PASS。
+- 五条契约 HOTKEY_INIT_RETURNS_0、HOTKEY_SET_REINIT_RETURNS_0、MOUSEB_PRIMITIVE_NO_HOVER_EMPTY、MOVETEXTBOX_RETURNS_1_PRESERVES_2468、RESUMETEXTBOX_RETURNS_1_PRESERVES_2468 均为 PASS；known-defects 双向校验通过（1 登记/1 xfail，为独立缺陷）。
+- 七道静态门 test_flow_guards、gen_doc_sections、gen_doc_examples、gen_doc_exceptions、gen_doc_smoke、check_doc_smoke、gen_coverage 全部通过；均使用 --check。gen_doc_examples 内部独立组 35 验收也通过。
+
+HOTKEY.ERB 独立解释器仍为明确记录的范围外缺口；本轮仅修改空快照通知与文档，未触及 WAIT 家族 RESULT 或 MOUSESKIP。

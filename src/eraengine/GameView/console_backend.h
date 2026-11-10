@@ -105,6 +105,17 @@ public:
     void setRows(const QVector<QHash<int, QVariant>>& rows) {
         if (m_frontRows == rows)
             return;
+        // A clear invalidates the whole published document, including the
+        // ListView's cached origin and pending delegate removals. Publish it as
+        // a reset rather than coalescing a remove-all with the next insertion:
+        // both can arrive before the view's next layout pass.
+        if (rows.isEmpty()) {
+            beginResetModel();
+            m_frontRows.clear();
+            m_backRows.clear();
+            endResetModel();
+            return;
+        }
         m_backRows = rows;
         const int oldSize = m_frontRows.size();
         const int newSize = m_backRows.size();

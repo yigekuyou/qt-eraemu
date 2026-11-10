@@ -549,11 +549,13 @@ C++ 装载合同同时覆盖表达式/语句拒绝和反斜杠接真实 LF 的�
 首轮构建与 CTest 76/76 通过。生成器原来直接把期望值当 ERB 源码输出，
 使 ESCAPE 的反斜杠期望被解码丢失；现生成时转义字面量，保持期望值本身不变。
 
-任务要求 STRLEN("\S") == 1，与 C# Creator.Method.cs:4239 使用
-LangManager.GetStrlenLang（全角空格编码字节数为2）冲突。保留任务期望1，
-以 LITERAL_WIDE_LEN 登记 doc_smoke.tsv / known-defects.tsv 的 xfail，
-组65显式标记 XFAIL，XPASS 仍失败；另用 STRLENU == 1 和 UNICODEBYTE == 12288
-验证真正的解码值，不改变 STRLEN 原语。其余用例不得豁免。
+STRLEN("\S") 的期望值不是缺陷：C# Creator.Method.cs:4239 走
+LangManager.GetStrlenLang（LangManager.cs:44）——ASCII 取字符数、非 ASCII 取
+GetByteCountLang，全角空格在游戏编码下是 **2 字节**；引擎实测同为 2。
+上一轮把「字符长度」当期望写成 1 并登记 xfail，等于把引擎的正确行为记成缺陷，
+已在 1a6299f 更正：doc_smoke.tsv 期望改 int:2、删除 known-defects 登记、
+组65 改为普通断言；真正的字符长度由 STRLENU("\S") == 1 与
+UNICODEBYTE("\S") == 12288 单独钉住。其余用例不得豁免。
 
 评审补充修复：FORM 字面量 `PRINTS @"abc\` 与 FORM 语句
 `PRINTFORM abc\` 原先返回未知 token/空 AST，没有传播加载期错误。
@@ -569,8 +571,7 @@ C# 依据：`emuera.em/Emuera/Runtime/Script/Parser/LexicalAnalyzer.cs:1229-1230
 组65与组0均「通过（渲染自检 + 全部断言）」，普通字面量、FORM 字面量、
 PRINTFORM 三类负向 loader 均输出「字符逃逸缺失」及 PASS；CTest 76/76。
 七道门 gen_doc_smoke/check_doc_smoke/gen_known_defects/gen_doc_sections/
-gen_doc_examples/gen_doc_exceptions/gen_coverage 全部通过。
-仅保留上述 LITERAL_WIDE_LEN 已登记 XFAIL（1登记/1 xfail），无新增豁免。
+gen_doc_examples/gen_doc_exceptions/gen_coverage 全部通过。xfail 与 known-defects 登记已清零（0/0），无新增豁免。
 实际逐项输出与退出码见 `.goose/ralph/acceptance65-review/`；本轮结果替代
 此前“验收未完成/修正未复测”记录。测试生成的存档夹具恢复后完成中文提交，
 最终工作区检查为空。

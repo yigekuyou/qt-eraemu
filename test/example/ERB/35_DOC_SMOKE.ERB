@@ -907,7 +907,7 @@ CVTMP = FIND_VARDATA("doc_smoke_absent*")
 CALL ASSERT_EQ(CVTMP, 0, "FIND_VARDATA")
 NONG += RESULT
 ; DOC_SMOKE FLOWINPUTS func skip
-; SKIP FLOWINPUTS —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP FLOWINPUTS —— 跳过：需要玩家交互；由组15覆盖（FLOWINPUTS(…) 恒返回 0）
 ; DOC_SMOKE GCLEAR func skip
 ; SKIP GCLEAR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
 ; DOC_SMOKE GCREATE func skip
@@ -978,9 +978,9 @@ NONG += RESULT
 ; DOC_SMOKE GETFONT func skip
 ; SKIP GETFONT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
 ; DOC_SMOKE GETKEY func skip
-; SKIP GETKEY —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP GETKEY —— 跳过：需要玩家交互；由组11覆盖（GETKEY_IDLE_0）
 ; DOC_SMOKE GETKEYTRIGGERED func skip
-; SKIP GETKEYTRIGGERED —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP GETKEYTRIGGERED —— 跳过：需要玩家交互；由组11覆盖（GETKEYTRIGGERED_IDLE_0）
 ; DOC_SMOKE GETLINESTR func skip
 ; SKIP GETLINESTR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
 ; DOC_SMOKE GETMETH func call
@@ -1096,9 +1096,9 @@ NONG += RESULT
 ; DOC_SMOKE GWIDTH func skip
 ; SKIP GWIDTH —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
 ; DOC_SMOKE HOTKEY_STATE func skip
-; SKIP HOTKEY_STATE —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP HOTKEY_STATE —— 跳过：需要玩家交互；由组11覆盖（HOTKEY_SET_REINIT_RETURNS_0）
 ; DOC_SMOKE HOTKEY_STATE_INIT func skip
-; SKIP HOTKEY_STATE_INIT —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP HOTKEY_STATE_INIT —— 跳过：需要玩家交互；由组11覆盖（HOTKEY_INIT_RETURNS_0）
 ; DOC_SMOKE HTML_ESCAPE func call
 CVTMP_S '= HTML_ESCAPE("<a&b>")
 CALL ASSERT_SEQ(CVTMP_S, "&lt;a&amp;b&gt;", "HTML_ESCAPE")
@@ -1355,7 +1355,7 @@ CVTMP = MAXCARRAY(CFLAG:0, 0, 1)
 CALL ASSERT_EQ(CVTMP, 9, "MAXCARRAY")
 NONG += RESULT
 ; DOC_SMOKE MESSKIP func skip
-; SKIP MESSKIP —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP MESSKIP —— 跳过：需要玩家交互；由组17覆盖（SKIPLOG 1 -> MESSKIP() = 1）
 ; DOC_SMOKE MIN_B1_1 func call
 CVTMP = MIN(-2, 0, 5)
 CALL ASSERT_EQ(CVTMP, -2, "MIN_B1_1")
@@ -1384,15 +1384,15 @@ CVTMP = CVTMP_S == REPLACE(MONEYSTR(0), "0", "10000")
 CALL ASSERT_EQ(CVTMP, 1, "MONEYSTR")
 NONG += RESULT
 ; DOC_SMOKE MOUSEB func skip
-; SKIP MOUSEB —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP MOUSEB —— 跳过：需要玩家交互；由组15覆盖（MOUSEB_PRIMITIVE_NO_HOVER_EMPTY）
 ; DOC_SMOKE MOUSESKIP func skip
-; SKIP MOUSESKIP —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP MOUSESKIP —— 跳过：需要玩家交互；由组17覆盖（MOUSESKIP_SET_1）
 ; DOC_SMOKE MOUSEX func skip
-; SKIP MOUSEX —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP MOUSEX —— 跳过：需要玩家交互；由组11覆盖（MOUSEX_IDLE_0）
 ; DOC_SMOKE MOUSEY func skip
-; SKIP MOUSEY —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP MOUSEY —— 跳过：需要玩家交互；由组11覆盖（MOUSEY_IDLE_0）
 ; DOC_SMOKE MOVETEXTBOX func skip
-; SKIP MOVETEXTBOX —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP MOVETEXTBOX —— 跳过：需要玩家交互；由组16覆盖（MOVETEXTBOX_RETURNS_1_PRESERVES_2468）
 ; DOC_SMOKE NOSAMES func call
 CVTMP = NOSAMES(1, 2, 3)
 CALL ASSERT_EQ(CVTMP, 1, "NOSAMES")
@@ -1412,7 +1412,7 @@ CVTMP_S '= REPLACE("Hello", "o", "0")
 CALL ASSERT_SEQ(CVTMP_S, "Hell0", "REPLACE")
 NONG += RESULT
 ; DOC_SMOKE RESUMETEXTBOX func skip
-; SKIP RESUMETEXTBOX —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP RESUMETEXTBOX —— 跳过：需要玩家交互；由组16覆盖（RESUMETEXTBOX_RETURNS_1_PRESERVES_2468）
 ; DOC_SMOKE SAVETEXT func call
 CVTMP = SAVETEXT("first", 731)
 CVTMP = CVTMP == 1 && LOADTEXT(731) == "first"
@@ -2481,7 +2481,7 @@ ASSERT 1 == 1
 CALL ASSERT_EQ(RESULT, 731, "ASSERT")
 NONG += RESULT
 ; DOC_SMOKE AWAIT cmd skip
-; SKIP AWAIT —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP AWAIT —— 跳过：需要玩家交互；由组11覆盖（AWAIT_PRESERVES_2468）
 ; DOC_SMOKE BAR cmd skip
 ; SKIP BAR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
 ; DOC_SMOKE BARL cmd skip
@@ -2489,13 +2489,13 @@ NONG += RESULT
 ; DOC_SMOKE BEGIN cmd skip
 ; SKIP BEGIN —— 跳过：控制流语句本身；由组12覆盖
 ; DOC_SMOKE BINPUT cmd skip
-; SKIP BINPUT —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP BINPUT —— 跳过：需要玩家交互；由组15覆盖（BINPUT 7：无按钮 -> RESULT = 缺省 7）
 ; DOC_SMOKE BINPUTS cmd skip
-; SKIP BINPUTS —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP BINPUTS —— 跳过：需要玩家交互；由组15覆盖（BINPUTS：无按钮 -> RESULTS = 缺省串）
 ; DOC_SMOKE BREAK cmd skip
 ; SKIP BREAK —— 跳过：控制流语句本身；由组3覆盖
 ; DOC_SMOKE BREAKBUTTON cmd skip
-; SKIP BREAKBUTTON —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP BREAKBUTTON —— 跳过：需要玩家交互；由组12覆盖（BREAKBUTTON_PRESERVES_8642）
 ; DOC_SMOKE CALL cmd skip
 ; SKIP CALL —— 跳过：控制流语句本身；由组4覆盖
 ; DOC_SMOKE CALLEVENT cmd skip
@@ -2525,11 +2525,11 @@ RESULT = CVTMP
 CALL ASSERT_EQ(RESULT, 252, "CLEARBIT")
 NONG += RESULT
 ; DOC_SMOKE CLEARLINE cmd skip
-; SKIP CLEARLINE —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP CLEARLINE —— 跳过：需要玩家交互；由组16覆盖（CLEARLINE 2 删掉 2 行）
 ; DOC_SMOKE CLEARMEMORY cmd skip
 ; SKIP CLEARMEMORY —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
 ; DOC_SMOKE CLEARTEXTBOX cmd skip
-; SKIP CLEARTEXTBOX —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP CLEARTEXTBOX —— 跳过：需要玩家交互；由组16覆盖（CLEARTEXTBOX_PRESERVES_1357）
 ; DOC_SMOKE COLUMNBGCOLOR cmd skip
 ; SKIP COLUMNBGCOLOR —— 跳过：需要图形/音频/宿主；由组38覆盖
 ; DOC_SMOKE COLUMNCLEAR cmd skip
@@ -2678,7 +2678,7 @@ NONG += RESULT
 ; DOC_SMOKE EXISTSOUND cmd skip
 ; SKIP EXISTSOUND —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
 ; DOC_SMOKE FLOWINPUT cmd skip
-; SKIP FLOWINPUT —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP FLOWINPUT —— 跳过：需要玩家交互；由组15覆盖（FLOWINPUT(…) 恒返回 0）
 ; DOC_SMOKE FONTBOLD cmd skip
 ; SKIP FONTBOLD —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
 ; DOC_SMOKE FONTITALIC cmd skip
@@ -2692,7 +2692,7 @@ NONG += RESULT
 ; DOC_SMOKE FORCEKANA cmd skip
 ; SKIP FORCEKANA —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
 ; DOC_SMOKE FORCEWAIT cmd skip
-; SKIP FORCEWAIT —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP FORCEWAIT —— 跳过：需要玩家交互；由组11覆盖（FORCEWAIT_PRESERVES_2468）
 ; DOC_SMOKE FORCE_BEGIN cmd skip
 ; SKIP FORCE_BEGIN —— 跳过：控制流语句本身；由组18覆盖
 ; DOC_SMOKE FORCE_QUIT cmd skip
@@ -2769,13 +2769,13 @@ CALL DOC_RANDOM_CONTRACT, 0
 CALL ASSERT_EQ(RESULT, 1, "INITRAND")
 NONG += RESULT
 ; DOC_SMOKE INPUT cmd skip
-; SKIP INPUT —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP INPUT —— 跳过：需要玩家交互；由组11覆盖（INPUT_INJECTED_42）
 ; DOC_SMOKE INPUTANY cmd skip
-; SKIP INPUTANY —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP INPUTANY —— 跳过：需要玩家交互；由组15覆盖（INPUTANY 整数分支 -> RESULT = 1）
 ; DOC_SMOKE INPUTMOUSEKEY cmd skip
-; SKIP INPUTMOUSEKEY —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP INPUTMOUSEKEY —— 跳过：需要玩家交互；由组15覆盖（INPUTMOUSEKEY 收到注入 RESULT:0=1）
 ; DOC_SMOKE INPUTS cmd skip
-; SKIP INPUTS —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP INPUTS —— 跳过：需要玩家交互；由组11覆盖（INPUTS_INJECTED_INPUT_TEXT）
 ; DOC_SMOKE INVERTBIT cmd call
 CVTMP = 0
 INVERTBIT CVTMP, 3
@@ -2805,7 +2805,7 @@ NONG += RESULT
 ; DOC_SMOKE LOADDATA cmd skip
 ; SKIP LOADDATA —— 跳过：控制流语句本身；由组40覆盖
 ; DOC_SMOKE LOADGAME cmd skip
-; SKIP LOADGAME —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP LOADGAME —— 跳过：需要玩家交互；由组9覆盖（LOADGAME_CANCEL_100_RESUMES）
 ; DOC_SMOKE LOADGLOBAL cmd call
 LOADGLOBAL
 CVTMP = RESULT == 0 && GLOBAL:0 == 0 && GLOBALS:0 == ""
@@ -2857,15 +2857,15 @@ DOC_STATE_I:0 = SMOKE_I
 CALL ASSERT_EQ(RESULT, 1, "NOSKIP")
 NONG += RESULT
 ; DOC_SMOKE OCLEARLINE cmd skip
-; SKIP OCLEARLINE —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP OCLEARLINE —— 跳过：非 C# 命令的伪名；无对应实现
 ; DOC_SMOKE ONEBINPUT cmd skip
-; SKIP ONEBINPUT —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP ONEBINPUT —— 跳过：需要玩家交互；由组15覆盖（ONEBINPUT_CLICKED_9）
 ; DOC_SMOKE ONEBINPUTS cmd skip
-; SKIP ONEBINPUTS —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP ONEBINPUTS —— 跳过：需要玩家交互；由组15覆盖（ONEBINPUTS_CLICKED_Z）
 ; DOC_SMOKE ONEINPUT cmd skip
-; SKIP ONEINPUT —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP ONEINPUT —— 跳过：需要玩家交互；由组11覆盖（ONEINPUT_INJECTED_7）
 ; DOC_SMOKE ONEINPUTS cmd skip
-; SKIP ONEINPUTS —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP ONEINPUTS —— 跳过：需要玩家交互；由组11覆盖（ONEINPUTS_INJECTED_A）
 ; DOC_SMOKE OUTPUTLOG cmd call
 PRINTL DOC_OUTPUTLOG_FIXTURE
 OUTPUTLOG
@@ -2919,17 +2919,17 @@ NONG += RESULT
 ; DOC_SMOKE PRINTDATADL cmd skip
 ; SKIP PRINTDATADL —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
 ; DOC_SMOKE PRINTDATADW cmd skip
-; SKIP PRINTDATADW —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP PRINTDATADW —— 跳过：需要玩家交互；由组23覆盖（PRINTDATADW_SINGLE_INDEX_0）
 ; DOC_SMOKE PRINTDATAK cmd skip
 ; SKIP PRINTDATAK —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
 ; DOC_SMOKE PRINTDATAKL cmd skip
 ; SKIP PRINTDATAKL —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
 ; DOC_SMOKE PRINTDATAKW cmd skip
-; SKIP PRINTDATAKW —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP PRINTDATAKW —— 跳过：需要玩家交互；由组23覆盖（PRINTDATAKW_SINGLE_INDEX_0）
 ; DOC_SMOKE PRINTDATAL cmd skip
 ; SKIP PRINTDATAL —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
 ; DOC_SMOKE PRINTDATAW cmd skip
-; SKIP PRINTDATAW —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP PRINTDATAW —— 跳过：需要玩家交互；由组23覆盖（PRINTDATAW_SINGLE_INDEX_0）
 ; DOC_SMOKE PRINTFORMCD cmd skip
 ; SKIP PRINTFORMCD —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
 ; DOC_SMOKE PRINTFORMCK cmd skip
@@ -3025,7 +3025,7 @@ NONG += RESULT
 ; DOC_SMOKE RETURNFORM cmd skip
 ; SKIP RETURNFORM —— 跳过：控制流语句本身；由组4覆盖
 ; DOC_SMOKE REUSELASTLINE cmd skip
-; SKIP REUSELASTLINE —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP REUSELASTLINE —— 跳过：需要玩家交互；由组2覆盖（REUSELASTLINE_PRESERVES_LINECOUNT）
 ; DOC_SMOKE SAVECHARA cmd call
 CVTMP = CHARANUM == 0
 ADDCHARA 0
@@ -3048,7 +3048,7 @@ RESULT = CVTMP
 CALL ASSERT_EQ(RESULT, 0, "SAVEDATA")
 NONG += RESULT
 ; DOC_SMOKE SAVEGAME cmd skip
-; SKIP SAVEGAME —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP SAVEGAME —— 跳过：需要玩家交互；由组9覆盖（SAVEGAME_CANCEL_100_RESUMES）
 ; DOC_SMOKE SAVEGLOBAL cmd call
 LOADGLOBAL
 CVTMP = RESULT == 0 && GLOBAL:0 == 0 && GLOBALS:0 == ""
@@ -3242,15 +3242,15 @@ RESULT = CVTMP
 CALL ASSERT_EQ(RESULT, 625, "TIMES")
 NONG += RESULT
 ; DOC_SMOKE TINPUT cmd skip
-; SKIP TINPUT —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP TINPUT —— 跳过：需要玩家交互；由组11覆盖（TINPUT_TIMEOUT_NEG1）
 ; DOC_SMOKE TINPUTAWAIT cmd skip
-; SKIP TINPUTAWAIT —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP TINPUTAWAIT —— 跳过：非 C# 命令的伪名；无对应实现
 ; DOC_SMOKE TINPUTS cmd skip
-; SKIP TINPUTS —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP TINPUTS —— 跳过：需要玩家交互；由组11覆盖（TINPUTS_TIMEOUT_DEFVAL）
 ; DOC_SMOKE TONEINPUT cmd skip
-; SKIP TONEINPUT —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP TONEINPUT —— 跳过：需要玩家交互；由组11覆盖（TONEINPUT_TIMEOUT_NEG1）
 ; DOC_SMOKE TONEINPUTS cmd skip
-; SKIP TONEINPUTS —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP TONEINPUTS —— 跳过：需要玩家交互；由组11覆盖（TONEINPUTS_TIMEOUT_D）
 ; DOC_SMOKE TOOLTIP_CUSTOM cmd skip
 ; SKIP TOOLTIP_CUSTOM —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
 ; DOC_SMOKE TOOLTIP_EXTENSION cmd skip
@@ -3304,7 +3304,7 @@ NONG += RESULT
 ; DOC_SMOKE TRYJUMPLIST cmd skip
 ; SKIP TRYJUMPLIST —— 跳过：控制流语句本身；由组5覆盖
 ; DOC_SMOKE TWAIT cmd skip
-; SKIP TWAIT —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP TWAIT —— 跳过：需要玩家交互；由组11覆盖（TWAIT_ZERO_PRESERVES_2468）
 ; DOC_SMOKE UPCHECK cmd call
 CALL DOC_UPCHECK_CONTRACT
 CALL ASSERT_EQ(RESULT, 1, "UPCHECK")
@@ -3345,9 +3345,9 @@ VARSIZE DOC_STATE_I
 CALL ASSERT_EQ(RESULT, 4, "VARSIZE")
 NONG += RESULT
 ; DOC_SMOKE WAIT cmd skip
-; SKIP WAIT —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP WAIT —— 跳过：需要玩家交互；由组11覆盖（WAIT_PRESERVES_2468）
 ; DOC_SMOKE WAITANYKEY cmd skip
-; SKIP WAITANYKEY —— 跳过：需要玩家交互；无法在无交互环境判定
+; SKIP WAITANYKEY —— 跳过：需要玩家交互；由组11覆盖（WAITANYKEY_PRESERVES_2468）
 ; DOC_SMOKE WEND cmd skip
 ; SKIP WEND —— 跳过：控制流语句本身；由组3覆盖
 ; DOC_SMOKE WHILE cmd skip

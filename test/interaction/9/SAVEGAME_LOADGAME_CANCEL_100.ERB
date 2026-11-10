@@ -1,0 +1,16 @@
+; C# SAVELOADGAME_Instruction and Process.SystemProc loadPrevState:
+; both menus accept 100 to restore the caller. Run in SHOP, where saving is legal.
+@SYSTEM_TITLE
+BEGIN SHOP
+@EVENTSHOP
+SAVEGAME
+PRINTL [PASS] SAVEGAME_CANCEL_100_RESUMES
+LOADGAME
+PRINTL [PASS] LOADGAME_CANCEL_100_RESUMES
+PRINTL [PASS] SAVEGAME_LOADGAME_CANCEL_100
+QUIT
+
+; Unexpected SHOP redraw means the saved caller stack was lost.
+@SHOW_SHOP
+PRINTL [FAIL] SAVEGAME_LOADGAME_CANCEL_100: value mismatch
+QUIT

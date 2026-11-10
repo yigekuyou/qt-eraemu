@@ -260,9 +260,28 @@ def main() -> int:
         name, kind, mode, _, note, _, expected, *_ = row
         if kind in ("func", "cmd") and mode == "call" and not expected:
             problems.append(f"公共条目 «{name}» 不得静默无期望")
-        if kind in ("func", "cmd") and mode == "skip" and not re.fullmatch(
-                r"跳过：(需要玩家交互|需要图形/音频/宿主|控制流语句本身)；(由组.+覆盖|无法在无交互环境判定)", note):
-            problems.append(f"公共 skip 条目 «{name}» 缺少规范类别及覆盖理由")
+        if kind in ("func", "cmd") and mode == "skip":
+            ordinary = re.fullmatch(
+                r"跳过：(需要玩家交互|需要图形/音频/宿主|控制流语句本身)；(由组.+覆盖(?:（.+）)?|无法在无交互环境判定)", note)
+            special = note in {"跳过：非 C# 命令的伪名；无对应实现", "跳过：宿主文本框；无法在无交互环境判定"}
+            if not ordinary and not special:
+                problems.append(f"公共 skip 条目 «{name}» 缺少规范类别及覆盖理由")
+            reference = re.search(r"由组(\d+)覆盖（(.+)）$", note)
+            if reference:
+                group, assertion = reference.groups()
+                files = list((ROOT / "test/example/ERB").glob(f"{int(group):02d}_*.ERB"))
+                files += list((ROOT / f"test/interaction/{int(group)}").glob("*.ERB"))
+                # Deep-directory groups are selected by MAIN and declare their
+                # group number in their root fixture (59/60 remain untouched).
+                if int(group) == 59:
+                    files += list((ROOT / "test/example/ERB/FLOW/INPUT/TREE").rglob("*.ERB"))
+                if int(group) == 60:
+                    files += list((ROOT / "test/example/ERB/FLOW/INPUT/ORACLE").rglob("*.ERB"))
+                found = any(any((f'"{assertion}"' in line and "CALL ASSERT_" in line or line.strip() == f"PRINTL [PASS] {assertion}")
+                                for line in path.read_text(encoding="utf-8").splitlines())
+                            for path in files)
+                if not found:
+                    problems.append(f"公共 skip 条目 «{name}» 引用组{group}但找不到具名断言 «{assertion}»")
     n_call_manifest = sum(1 for r in normalized if r[2] == "call")
     n_skip_manifest = sum(1 for r in normalized if r[2] == "skip")
     expected_rows = {r[0]: r[6] for r in normalized if r[6].startswith(("int:", "str:", "same:"))}

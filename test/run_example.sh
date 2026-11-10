@@ -80,7 +80,7 @@ fi
 
 SELECTION="${1:-0}"
 RUN_GAME="$GAME"
-if [ "$SELECTION" = "35" ]; then
+if [ "$SELECTION" = "35" ] || [ "$SELECTION" = "0" ] || [ "$SELECTION" = "9" ]; then
     # SAVEGLOBAL/LOADGLOBAL use the game's sav/global.sav; execute against a
     # disposable full copy so neither existing saves nor an absent file state
     # in the shared test fixture can be changed.
@@ -93,14 +93,19 @@ if [ "$SELECTION" = "0" ]; then
     # 全部自动：菜单选 0，随后 14 个填充值供「输入族」消费
     SCRIPT="0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"
 elif [ "$SELECTION" = "11" ]; then
-    SCRIPT="11,7,s 输入文本,1,s A,7,s B,1,s C,0,0,0,0"
+    # 11_INPUT.ERB：注入1 INPUT=42，2 INPUTS，3 ONEINPUT=7，4 ONEINPUTS=A；
+    # 5..8 四个限时输入的成功路径；9..11 WAIT/WAITANYKEY/FORCEWAIT。
+    # TWAIT 0立即返回、不消费注入；之后只有计时器。
+    # 最后 AWAIT 和四个超时用例没有任何排队输入。
+    SCRIPT="11,42,s INPUT_TEXT,7,s A,43,s TIMED_TEXT,8,s B,0,0,0"
 elif [ "$SELECTION" = "14" ]; then
     # PRINTDATAW 显示后等待一次按键。
     SCRIPT="14,0"
 elif [ "$SELECTION" = "15" ]; then
     # 鼠标组先用 b 点击文本按钮，再由 INPUTMOUSEKEY(0) 吃注入（type=1 左键）；
     # 之后 EE 输入族依次消费整数 1 和字符串；最后 INPUTMOUSEKEY(50) 走超时。
-    SCRIPT="15,b,k 1 10 10 1 0,1,s 任意文本"
+    # 15_MOUSE.ERB 注入1..4为原有路径，5/6点击 ONEBINPUT/9 与 ONEBINPUTS/Z。
+    SCRIPT="15,b,k 1 10 10 1 0,1,s 任意文本,b,b"
 elif [ "$SELECTION" = "20" ]; then
     # RESTART 菜单复刻组：菜单选 20，随后按 @CUSTOM_TERMINAL_REPLICA 的
     # INPUT/INPUTS 序列喂入（0 命中 CASE 0 TO 999 是本次回归的关键）：
@@ -114,6 +119,9 @@ elif [ "$SELECTION" = "35" ]; then
     # 文档语义冒烟组：交互公共行已显式 skip；仅 PRINTDATADW、
     # PRINTDATAKW、PRINTDATAW 的显示片段各消费一次回车（按 TSV 顺序）。
     SCRIPT="35,0,0,0"
+elif [ "$SELECTION" = "23" ]; then
+    # 23_PRINTDATA.ERB：注入1 PRINTDATADW，2 PRINTDATAKW，3 PRINTDATAW。
+    SCRIPT="23,0,0,0"
 elif [ "$SELECTION" = "16" ]; then
     SCRIPT="16"
     FRAMES=0
@@ -428,7 +436,12 @@ if [ "$SELECTION" = "35" ]; then
     if [ "$STATUS" -ne 0 ]; then ASSERT_OK=0; fi
     if [ "${ERROR_OK:-1}" != "1" ]; then ASSERT_OK=0; fi
 else
-    if printf '%s' "$OUT" | grep -q "全部断言通过" && ! printf '%s' "$OUT" | grep -Eq '^\[FAIL\]'; then ASSERT_OK=1; else ASSERT_OK=0; fi
+    if printf '%s' "$OUT" | grep -q "全部断言通过" && ! printf '%s' "$OUT" | grep -Eq '^\[(FAIL|XPASS)\]'; then ASSERT_OK=1; else ASSERT_OK=0; fi
+fi
+
+# C# 宿主/缺失 API 的组内隔离契约：严格区分 XFAIL、XPASS 和设置失败。
+if ! python3 "$ROOT/test/run_interaction_contracts.py" "$CLI" "$RUN_GAME" "$SELECTION"; then
+    ASSERT_OK=0
 fi
 
 # QUIT_AND_RESTART / FORCE_QUIT_AND_RESTART（组 36/37）：这两条是**终止类**命令，

@@ -153,8 +153,8 @@
       · SKIP WAITANYKEY —— 跳过：需要玩家交互
       · SKIP WEND —— 跳过：控制流语句本身
       · SKIP WHILE —— 跳过：控制流语句本身
-  已有用例执行      ：170
-  跳过（未执行）    ：39
+  已有用例执行      ：173
+  跳过（未执行）    ：36
       · BAR —— 跳过：需要图形/音频/宿主
       · BARL —— 跳过：需要图形/音频/宿主
       · DEBUGCLEAR —— 跳过：需要图形/音频/宿主
@@ -172,10 +172,8 @@
       · PRINTCPERLINE —— 跳过：需要图形/音频/宿主
       · PRINTDATAD —— 跳过：需要图形/音频/宿主
       · PRINTDATADL —— 跳过：需要图形/音频/宿主
-      · PRINTDATADW —— 跳过：需要玩家交互
       · PRINTDATAK —— 跳过：需要图形/音频/宿主
       · PRINTDATAKL —— 跳过：需要图形/音频/宿主
-      · PRINTDATAKW —— 跳过：需要玩家交互
       · PRINTFORMCD —— 跳过：需要图形/音频/宿主
       · PRINTFORMCK —— 跳过：需要图形/音频/宿主
       · PRINTFORMLCD —— 跳过：需要图形/音频/宿主
@@ -193,7 +191,6 @@
       · TOOLTIP_SETCOLOR —— 跳过：需要图形/音频/宿主
       · TOOLTIP_SETDELAY —— 跳过：需要图形/音频/宿主
       · TOOLTIP_SETDURATION —— 跳过：需要图形/音频/宿主
-      · WAIT —— 跳过：需要玩家交互
   PRINT 族后缀变体  ：72（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## Emuera 原版式中函数（269 条）
@@ -292,8 +289,8 @@
       · SKIP SPRITEPOSY —— 跳过：需要图形/音频/宿主
       · SKIP SPRITESETPOS —— 跳过：需要图形/音频/宿主
       · SKIP SPRITEWIDTH —— 跳过：需要图形/音频/宿主
-  已有用例执行      ：230
-  跳过（未执行）    ：39
+  已有用例执行      ：231
+  跳过（未执行）    ：38
       · BITMAP_CACHE_ENABLE —— 跳过：需要图形/音频/宿主
       · CHKFONT —— 跳过：需要图形/音频/宿主
       · CLIENTHEIGHT —— 跳过：需要图形/音频/宿主
@@ -328,7 +325,6 @@
       · HTML_STRINGLINES —— 跳过：需要图形/音频/宿主
       · HTML_SUBSTRING —— 跳过：需要图形/音频/宿主
       · MOUSEB —— 跳过：需要玩家交互
-      · MOUSESKIP —— 跳过：需要玩家交互
       · MOVETEXTBOX —— 跳过：需要玩家交互
       · PRINTCPERLINE —— 跳过：需要图形/音频/宿主
       · RESUMETEXTBOX —— 跳过：需要玩家交互
@@ -364,7 +360,7 @@
       · SKIP HTML_PRINT_ISLAND —— 跳过：需要图形/音频/宿主
       · SKIP HTML_PRINT_ISLAND_CLEAR —— 跳过：需要图形/音频/宿主
       · SKIP INPUTANY —— 跳过：需要玩家交互
-      · SKIP OCLEARLINE —— 跳过：需要玩家交互
+      · SKIP OCLEARLINE —— 跳过：非 C# 命令的伪名
       · SKIP ONEBINPUT —— 跳过：需要玩家交互
       · SKIP ONEBINPUTS —— 跳过：需要玩家交互
       · SKIP PLAYBGM —— 跳过：需要图形/音频/宿主
@@ -386,8 +382,9 @@
       · SKIP TRYCALLFORMF —— 跳过：控制流语句本身
       · SKIP UPDATECHECK —— 跳过：需要图形/音频/宿主
   独立诊断契约（含xfail，不计成功值断言）：LCSVISASSI
-  已有用例执行      ：37
-  跳过（未执行）    ：16
+  已有用例执行      ：40
+  跳过（未执行）    ：13
+    其中引擎桩（仅登记名字·留痕跳过，真实现待补全）：1
     其中 ERB 库（EE 附带 ERB 实现·引擎无需实现）：11 -> COLUMNBGCOLOR COLUMNCLEAR COLUMNCOLOR COLUMNCREATE COLUMNDIRECTION COLUMNMOVE COLUMNPRINT COLUMNPRINTL COLUMNPRINTW COLUMNRESIZE COLUMNWAIT
       （COLUMN 族 = COLUMN_LIB：CALL 形态由手写组 38 覆盖）
       · CALLSHARP —— 跳过：需要图形/音频/宿主
@@ -396,9 +393,6 @@
       · GETTEXTSIZE —— 跳过：需要图形/音频/宿主
       · HTML_PRINT_ISLAND —— 跳过：需要图形/音频/宿主
       · HTML_PRINT_ISLAND_CLEAR —— 跳过：需要图形/音频/宿主
-      · OCLEARLINE —— 跳过：需要玩家交互
-      · ONEBINPUT —— 跳过：需要玩家交互
-      · ONEBINPUTS —— 跳过：需要玩家交互
       · REMOVEBGIMAGE —— 跳过：需要图形/音频/宿主
       · SETBGIMAGE —— 跳过：需要图形/音频/宿主
       · TOOLTIP_CUSTOM —— 跳过：需要图形/音频/宿主

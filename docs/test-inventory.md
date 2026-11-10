@@ -1,15 +1,15 @@
 # 测试资产盘点（组35 自动化之后）
 
-数据取自2026-11-09第11轮完整验收（build-debug，-Werror）；ERDNAME 修复 b72d956，GETNUMB / GETNUM 正向 ERD 查询修复 2ff9a67，合法标量与按 NO 排序的角色别名修复 fdb6636。真实 ERB 回归覆盖同步/异步装载、文件名与 NO 逆序重名、未知变量拒绝及 CSV/ERD 别名；组35无 FAIL/XPASS/XFAIL，known-defects/xfail 均为0，CTest 76/76（含三个哨兵）、组0及渲染自检、七道静态门全部通过；清单925条、带期望635条不变，重算命令在文末。
+历史验收数据取自2026-11-09第11轮（build-debug，-Werror）；ERDNAME 修复 b72d956，GETNUMB / GETNUM 正向 ERD 查询修复 2ff9a67，合法标量与按 NO 排序的角色别名修复 fdb6636。真实 ERB 回归覆盖同步/异步装载、文件名与 NO 逆序重名、未知变量拒绝及 CSV/ERD 别名；组35无 FAIL/XPASS/XFAIL，当时known-defects/xfail 均为0（当前交互缺陷见文末），CTest 76/76（含三个哨兵）、组0及渲染自检、七道静态门全部通过；历史清单925条、带期望635条；任务B当前清单940条、带期望650条，重算命令在文末。
 
 ## 1 清单 `test/data/doc_smoke.tsv`
 
 | 维度 | 数量 |
 |---|---|
-| 条目总数 | **925** |
-| 按 kind | 函数 419（call 342 / skip 77）、命令 290（call 77 / skip 213）、变量及容器矩阵 172、语言特性 24、负向 error 18、warning 2 |
-| 按 mode | call 635 / skip 290 |
-| 带期望 | **635**（`int:` 453、`str:` 126、`same:` 36、`err:` 18、`warn:` 2；其中非诊断期望 615） |
+| 条目总数 | **940** |
+| 按 kind | 函数 428（call 351 / skip 77）、命令 290（call 77 / skip 213）、变量及容器矩阵 178、语言特性 24、负向 error 18、warning 2 |
+| 按 mode | call 650 / skip 290 |
+| 带期望 | **650**（`int:` 464、`str:` 130、`same:` 36、`err:` 18、`warn:` 2；其中非诊断期望 630） |
 | 预期失败（xfail） | **0**（组35实测无 FAIL / XPASS / XFAIL） |
 
 - kind 语义：`func`/`cmd` = 文档示例；`var` = 变量赋值与获取矩阵；`error`/`warning` = 负向用例（断言"必须报错 + 消息要点"）；`language` = 语言特性。
@@ -19,7 +19,7 @@
 
 | 项目 | 数量 |
 |---|---|
-| 组35 ERB 中 `CALL ASSERT_*` 行 | 668 条（不含隔离负向夹具） |
+| 组35 ERB 中 `CALL ASSERT_*` 行 | 683 条（不含隔离负向夹具） |
 | 示例 ERB 中 `CALL ASSERT_*` 行 | 1990 条（含组35） |
 | CTest 用例 | 76（`build-debug`，全绿） |
 | `run_example.sh` 可跑组 | 0–64（0 = 全量 + 渲染自检） |
@@ -31,7 +31,7 @@
 | 含 `AUTO:BEGIN ret` 自动块的文档 | 526 篇 |
 | 其中函数文档（返回值/结果段） | 250 篇 |
 | 豁免表 `doc_examples.exceptions.tsv` | 669 条（带内容摘要，改动必须重新审核） |
-| 已知缺陷登记 `known-defects.tsv` | 0 条（--check 实测与清单 xfail 一一对应） |
+| 已知缺陷登记 `known-defects.tsv` | 14 条交互契约；组35 xfail 仍为0（双向校验覆盖两个清单） |
 
 ## 4 覆盖率（`gen_coverage.py` 重算）
 
@@ -56,7 +56,7 @@
 
 ## 6 缺陷修复验收
 
-剩余 xfail 为0。VARSETEX、ARRAYMSORT、ARRAYMSORTEX 已按 C# 实现并转绿；
+历史组35剩余 xfail 为0；当前任务B交互契约新增14条登记，见文末。VARSETEX、ARRAYMSORT、ARRAYMSORTEX 已按 C# 实现并转绿；
 原37条登记全部移除，未替换为 skip。解析诊断严重度与重复错误也已修复。
 
 完整 -Werror 构建、组35、组0、CTest 76/76及七道静态门全部通过。
@@ -120,3 +120,72 @@ CVTMP = VMTX_I1:3            ; ⑤ 再读 → ASSERT 等于快照变量
 ### 完全没进矩阵的
 
 无。本轮将清单中剩余 DT/XML 容器函数加入组35断言矩阵；覆盖项以 `VST_` 前缀隔离文档用例名称，避免与旧清单行冲突。
+
+## 交互 skip 的 43 条去向（任务B）
+
+清单仍为 call 650 / skip 290：本次把交互场景放在所属手写组，未把 skip 改成组35内联调用，组35断言基线不得减少。原来没有覆盖依据的「需要玩家交互；无法在无交互环境判定」由43条降为0；其中41条改成具名组覆盖，2条明确为伪名。41条仍保留「需要玩家交互」分类，表示组35不内联执行，并不表示缺少自动化输入。14条契约暂登记 XFAIL（7条隔离契约、7条组内值断言）；缺失实现不冒充已通过。
+
+| 条目 | 去向类别 | 组 | 断言名 | 位置 |
+|---|---|---|---|---|
+| FLOWINPUTS | 已有强断言 | 15 | FLOWINPUTS(…) 恒返回 0 | test/example/ERB/15_MOUSE.ERB:83 |
+| GETKEY | 已有强断言 | 11 | GETKEY_IDLE_0 | test/example/ERB/11_INPUT.ERB:111 |
+| GETKEYTRIGGERED | 已有强断言 | 11 | GETKEYTRIGGERED_IDLE_0 | test/example/ERB/11_INPUT.ERB:113 |
+| HOTKEY_STATE | 新增（登记 XFAIL） | 11 | HOTKEY_SET_REINIT_RETURNS_0 | test/interaction/11/HOTKEY_SET_REINIT_RETURNS_0.ERB:9 |
+| HOTKEY_STATE_INIT | 新增（登记 XFAIL） | 11 | HOTKEY_INIT_RETURNS_0 | test/interaction/11/HOTKEY_INIT_RETURNS_0.ERB:7 |
+| MESSKIP | 已有强断言 | 17 | SKIPLOG 1 -> MESSKIP() = 1 | test/example/ERB/17_ENV.ERB:63 |
+| MOUSEB | 新增（登记 XFAIL） | 15 | MOUSEB_PRIMITIVE_NO_HOVER_EMPTY | test/interaction/15/MOUSEB_PRIMITIVE_NO_HOVER_EMPTY.ERB:8 |
+| MOUSESKIP | 新增（登记 XFAIL） | 17 | MOUSESKIP_SET_1 | test/interaction/17/MOUSESKIP_SET_1.ERB:9 |
+| MOUSEX | 已有强断言 | 11 | MOUSEX_IDLE_0 | test/example/ERB/11_INPUT.ERB:115 |
+| MOUSEY | 已有强断言 | 11 | MOUSEY_IDLE_0 | test/example/ERB/11_INPUT.ERB:117 |
+| MOVETEXTBOX | 新增（登记 XFAIL） | 16 | MOVETEXTBOX_RETURNS_1_PRESERVES_2468 | test/interaction/16/MOVETEXTBOX_RETURNS_1_PRESERVES_2468.ERB:9 |
+| RESUMETEXTBOX | 新增（登记 XFAIL） | 16 | RESUMETEXTBOX_RETURNS_1_PRESERVES_2468 | test/interaction/16/RESUMETEXTBOX_RETURNS_1_PRESERVES_2468.ERB:9 |
+| AWAIT | 升级后值断言（含登记 XFAIL） | 11 | AWAIT_PRESERVES_2468 | test/example/ERB/11_INPUT.ERB:91 |
+| BINPUT | 已有强断言 | 15 | BINPUT 7：无按钮 -> RESULT = 缺省 7 | test/example/ERB/15_MOUSE.ERB:60 |
+| BINPUTS | 已有强断言 | 15 | BINPUTS：无按钮 -> RESULTS = 缺省串 | test/example/ERB/15_MOUSE.ERB:63 |
+| BREAKBUTTON | 升级后值断言 | 12 | BREAKBUTTON_PRESERVES_8642 | test/example/ERB/12_DESTRUCTIVE.ERB:73 |
+| CLEARLINE | 已有强断言 | 16 | CLEARLINE 2 删掉 2 行 | test/example/ERB/16_DISPLAY.ERB:23 |
+| CLEARTEXTBOX | 升级后值断言 | 16 | CLEARTEXTBOX_PRESERVES_1357 | test/example/ERB/16_DISPLAY.ERB:32 |
+| FLOWINPUT | 已有强断言 | 15 | FLOWINPUT(…) 恒返回 0 | test/example/ERB/15_MOUSE.ERB:81 |
+| FORCEWAIT | 升级后值断言（含登记 XFAIL） | 11 | FORCEWAIT_PRESERVES_2468 | test/example/ERB/11_INPUT.ERB:71 |
+| INPUT | 升级后值断言 | 11 | INPUT_INJECTED_42 | test/example/ERB/11_INPUT.ERB:11 |
+| INPUTANY | 已有强断言 | 15 | INPUTANY 整数分支 -> RESULT = 1 | test/example/ERB/15_MOUSE.ERB:69 |
+| INPUTMOUSEKEY | 已有强断言 | 15 | INPUTMOUSEKEY 收到注入 RESULT:0=1 | test/example/ERB/15_MOUSE.ERB:46 |
+| INPUTS | 升级后值断言 | 11 | INPUTS_INJECTED_INPUT_TEXT | test/example/ERB/11_INPUT.ERB:16 |
+| LOADGAME | 升级后值断言（含登记 XFAIL） | 9 | LOADGAME_CANCEL_100_RESUMES | test/interaction/9/SAVEGAME_LOADGAME_CANCEL_100.ERB:9 |
+| OCLEARLINE | 伪名（哨兵留痕） | 16 | OCLEARLINE_PSEUDONAME_PRESERVES_1357 | test/example/ERB/16_DISPLAY.ERB:42 |
+| ONEBINPUT | 新增 | 15 | ONEBINPUT_CLICKED_9 | test/example/ERB/15_MOUSE.ERB:97 |
+| ONEBINPUTS | 新增 | 15 | ONEBINPUTS_CLICKED_Z | test/example/ERB/15_MOUSE.ERB:101 |
+| ONEINPUT | 升级后值断言 | 11 | ONEINPUT_INJECTED_7 | test/example/ERB/11_INPUT.ERB:20 |
+| ONEINPUTS | 升级后值断言 | 11 | ONEINPUTS_INJECTED_A | test/example/ERB/11_INPUT.ERB:25 |
+| PRINTDATADW | 新增（含登记 XFAIL） | 23 | PRINTDATADW_SINGLE_INDEX_0 | test/example/ERB/23_PRINTDATA.ERB:65 |
+| PRINTDATAKW | 新增（含登记 XFAIL） | 23 | PRINTDATAKW_SINGLE_INDEX_0 | test/example/ERB/23_PRINTDATA.ERB:79 |
+| PRINTDATAW | 升级后值断言（含登记 XFAIL） | 23 | PRINTDATAW_SINGLE_INDEX_0 | test/example/ERB/23_PRINTDATA.ERB:93 |
+| REUSELASTLINE | 升级后值断言 | 2 | REUSELASTLINE_PRESERVES_LINECOUNT | test/example/ERB/02_PRINT.ERB:122 |
+| SAVEGAME | 升级后值断言（含登记 XFAIL） | 9 | SAVEGAME_CANCEL_100_RESUMES | test/interaction/9/SAVEGAME_LOADGAME_CANCEL_100.ERB:7 |
+| TINPUT | 升级后值断言 | 11 | TINPUT_TIMEOUT_NEG1 | test/example/ERB/11_INPUT.ERB:96 |
+| TINPUTAWAIT | 伪名（哨兵留痕） | 15 | TINPUTAWAIT_PSEUDONAME_PRESERVES_1357 | test/example/ERB/15_MOUSE.ERB:121 |
+| TINPUTS | 升级后值断言 | 11 | TINPUTS_TIMEOUT_DEFVAL | test/example/ERB/11_INPUT.ERB:100 |
+| TONEINPUT | 升级后值断言 | 11 | TONEINPUT_TIMEOUT_NEG1 | test/example/ERB/11_INPUT.ERB:103 |
+| TONEINPUTS | 升级后值断言 | 11 | TONEINPUTS_TIMEOUT_D | test/example/ERB/11_INPUT.ERB:107 |
+| TWAIT | 升级后值断言 | 11 | TWAIT_ZERO_PRESERVES_2468 | test/example/ERB/11_INPUT.ERB:81 |
+| WAIT | 升级后值断言（含登记 XFAIL） | 11 | WAIT_PRESERVES_2468 | test/example/ERB/11_INPUT.ERB:51, test/example/ERB/11_INPUT.ERB:71, test/example/ERB/11_INPUT.ERB:91 |
+| WAITANYKEY | 升级后值断言（含登记 XFAIL） | 11 | WAITANYKEY_PRESERVES_2468 | test/example/ERB/11_INPUT.ERB:61 |
+
+### C# 依据和可观察边界
+
+- `emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1046` 的新版 `TINPUT_Instruction` 已注释旧版单字符缺省归一化；本轮 `TONEINPUT 50, -1` 期望 -1。`ONEINPUT` 的 `IntValue` 期望数字7，不把字符“7”解释成字符码。
+- `HOTKEY_STATE_INIT` 分配零初始化的私有数组，`HOTKEY_STATE` 是写接口，二者返回0；C# 没有 ERB getter。组11隔离契约测初始化、写入、再次初始化和再次写入的返回值；私有数组清零本身仍属于宿主不可观察状态，不声称已读回验证。
+- `MOUSEB` 返回悬停按钮的文本，不是原始鼠标键号。`k` 注入只交付五槽、不设置悬停；组15据 C# `MouseButtonMethod:6838` 断言空串，鼠标键仍由 `INPUTMOUSEKEY` 的槽断言验证。
+- `MOVETEXTBOX` / `RESUMETEXTBOX` 是式中函数，返回1、修改宿主控件位置；C# 没有位置 getter。组16隔离契约同时断言返回1及 RESULT/RESULTS 不变，不声称已验证像素位置。`RESUMETEXTBOX` 的三个参数仍按 C# 注册签名传入。
+- `MOUSESKIP` 与 `MESSKIP` 按 C# `MesSkipMethod:2544` 读取同一状态，置位后应为1；C++目前恒0，保留正确期望并登记 XFAIL。
+- `PRINTDATADW` 的 D 表示使用默认文字色，K 表示 `ConvertStringType` 字符转换，W 表示换行并等待。组23使用唯一候选断言索引0和两个返回通道不变；无头测试不验证颜色及宿主字体转换效果。
+
+隔离夹具保存在 `test/interaction/<组>/`，由 `run_example.sh <组>` 一起执行；`interaction-contracts.tsv` 与 `known-defects.tsv` 双向登记。未知API只接受精确的同名缺失函数诊断，设置错误、崩溃和超时不能算 XFAIL；XPASS 阻止通过，要求人工移除两边登记。存读档菜单在组9的 SHOP 环境分别注入100取消并断言恢复执行，不再把未执行的恒真语句当作覆盖。
+
+本轮首次实测新增发现：WAIT / WAITANYKEY / FORCEWAIT / AWAIT 恢复把 RESULT 清零；PRINTDATADW / PRINTDATAKW / PRINTDATAW 同样清零。组内 `ASSERT_INTERACTION_XEQ` 保留 C# 期望，只对实测错误值0发出 XFAIL，其他错误值发 FAIL，符合期望发 XPASS 并失败。7条与隔离夹具共用双向缺陷登记。CLEARTEXTBOX 是发送宿主输入控件清空请求；无头测试没有连接该控件，故改用 RESULT/RESULTS 哨兵契约，不把 GETTEXTBOX 缓存误当成 GUI 输入控件。
+
+### 本轮验收记录与剩余工作
+
+首次验收：组15、17、59、60、35通过，CTest 76/76通过，控制流哨兵通过；组35 `CALL ASSERT_*` 行数维持683。修正后唯一复验：组11、16、23、0、9全部通过（包括具名 XFAIL 分类）；`gen_doc_sections --check`、`gen_doc_exceptions --check`、`gen_coverage --check`、`gen_known_defects --check` 通过。
+
+`check_doc_smoke.py` 仍使用只允许理由以“覆盖”结尾的旧正则，拒绝41条新增“覆盖（断言名）”理由，连带阻止 `gen_doc_examples --check`。本轮已修正正则接受具名后缀；因 iteration 只允许一次修正后的复验，不再重跑。这两道门仍待下一轮验证，本轮不宣称七门全部通过、不写完成标记。首次日志为 `.goose/ralph/logs/b1-*`，复验为 `b2-*`。

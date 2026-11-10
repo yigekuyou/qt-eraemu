@@ -1,0 +1,13 @@
+; C# HotkeyState.cs:48 allocates a zero-initialized array on every INIT.
+; No ERB getter exists: assert return contracts only; reset contents are host-only.
+@SYSTEM_TITLE
+LOCAL = HOTKEY_STATE_INIT(3)
+LOCAL = HOTKEY_STATE(1, 42)
+LOCAL:1 = HOTKEY_STATE_INIT(3)
+LOCAL:2 = HOTKEY_STATE(1, 0)
+IF LOCAL == 0 && LOCAL:1 == 0 && LOCAL:2 == 0
+    PRINTL [PASS] HOTKEY_SET_REINIT_RETURNS_0
+ELSE
+    PRINTL [FAIL] HOTKEY_SET_REINIT_RETURNS_0: value mismatch
+ENDIF
+QUIT

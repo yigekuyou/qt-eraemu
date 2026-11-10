@@ -2,6 +2,7 @@
 """Validate the known-defect registry against doc_smoke.tsv xfail entries."""
 import argparse
 import pathlib
+import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -90,10 +91,31 @@ def main() -> int:
             if key in xfails:
                 problems.append(f"{MANIFEST.name}:{line_no}: 重复 xfail 登记 {key[0]}/{key[1]}")
             xfails[key] = fields[7][7:].strip()
+    # Group-owned isolated interaction contracts share the same registry.
+    for line_no, line in enumerate((DATA / "interaction-contracts.tsv").read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        fields = line.split("\t")
+        if len(fields) != 6:
+            problems.append(f"interaction-contracts.tsv:{line_no}: 应为6列")
+            continue
+        group, name, script, expected, xfail, missing = fields
+        fixture = ROOT / f"test/interaction/{group}/{name}.ERB"
+        if missing == "@inline":
+            files = list((ROOT / "test/example/ERB").glob(f"{int(group):02d}_*.ERB"))
+            found = any(re.search(rf'CALL ASSERT_INTERACTION_XEQ, .*, @"{re.escape(name)}"', p.read_text(encoding="utf-8")) for p in files)
+        else:
+            found = fixture.is_file() and f"[PASS] {name}" in fixture.read_text(encoding="utf-8")
+        if not found:
+            problems.append(f"interaction-contracts.tsv:{line_no}: 缺少具名夹具断言")
+        if xfail:
+            if not xfail.startswith("xfail: ") or not xfail[7:].strip():
+                problems.append(f"interaction-contracts.tsv:{line_no}: xfail 原因格式非法")
+            xfails[("interaction", name)] = xfail[7:].strip()
     # The runner classifies assertions by name, including unmarked rows.
     # An xfail must not share its identity with any other manifest row.
-    for _, name in xfails:
-        if name_counts[name] != 1:
+    for doc, name in xfails:
+        if doc == "doc" and name_counts[name] != 1:
             problems.append(f"{MANIFEST.name}: xfail 名称必须在全部条目中唯一: {name}")
     for key in sorted(set(xfails) - set(defects)):
         problems.append(f"xfail 未登记到 known-defects.tsv: {key[0]}/{key[1]}")

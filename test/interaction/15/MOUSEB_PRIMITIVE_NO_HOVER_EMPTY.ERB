@@ -1,0 +1,12 @@
+; C# evidence: emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6838
+; HOTKEY_STATE is a setter; its private array has no ERB getter.
+; MOUSEB reports hovered button text, not the primitive mouse key slot.
+@SYSTEM_TITLE
+INPUTMOUSEKEY 0
+LOCALS '= MOUSEB()
+IF LOCALS == ""
+    PRINTL [PASS] MOUSEB_PRIMITIVE_NO_HOVER_EMPTY
+ELSE
+    PRINTL [FAIL] MOUSEB_PRIMITIVE_NO_HOVER_EMPTY: value mismatch
+ENDIF
+QUIT

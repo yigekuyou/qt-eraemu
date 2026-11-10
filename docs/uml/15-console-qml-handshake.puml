@@ -128,5 +128,7 @@ legend bottom
   generation is the backend's logical presentation version. clickableGeneration is
   the independent button-validity token. QML owns view composition and delegates;
   ConsoleBackend owns model, input state, and the handshake boundary.
+  新增握手项：updatePointer(row,col) / pointingButton()（MOUSEB 与悬停共用一份所指状态）、
+  inputRect（MOVETEXTBOX / RESUMETEXTBOX）。见 21-render-input-api。
 endlegend
 @enduml

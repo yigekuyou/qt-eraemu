@@ -1,0 +1,56 @@
+@startuml 19-undeclared-names
+!pragma layout smetana
+!pragma useVerticalIf on
+' 未声明名字的判定顺序：装载期报错 vs 运行期报错 vs 合法动态名。
+' 取代 docs/declaration-diagnostics.md 与 docs/variable-name-storage-resolution.md 的正文。
+' 来源：GameProc/load_passes.cpp, ast_builder.cpp, execution_engine.cpp, expression_evaluator.cpp
+'       C#：IdentifierDictionary.cs:627, VariableEvaluator.cs:158/190, Creator.Method.cs:265-325 / 2370-2398
+title 未声明名字：四类来源的判定树
+
+start
+:读到名字 N;
+
+if (N 是系统变量 A..Z / S?) then (是)
+  :合法：C# VariableData.cs:175-200
+  注册 Int1DVariableToken;
+  stop
+endif
+
+if (N 是关键字 / 局部 #DIM / ARG / 全局 .ERH 声明?) then (是)
+  :合法，按声明解析;
+  stop
+endif
+
+if (N 在字符串参数里，且该参数按原文消费?) then (是)
+  :合法：原样文本
+  （PRINTL X、PRINTL VARSIZE("X") 都打原文）;
+  stop
+endif
+
+if (名字出现在赋值左值 / 普通表达式?) then (是)
+  :**装载期**报错
+  「无法解析的标识符 "N"」
+  并停止该行后续类型校验
+  （否则会被误报成「左值类型为 Int」）;
+  stop
+endif
+
+if (名字来自运行期拼串 / 数据驱动的变量名参数?) then (是)
+  :**运行期**报错
+  VARSIZE →「VARSIZE：未声明的变量名 "N"」
+  GETVAR/GETVARS/SETVAR →「未声明的变量名 "N"」;
+  stop
+endif
+
+:不应到达;
+stop
+
+legend right
+  **回归钉**：组 66（11 条正断言 + 10 类负向夹具）
+  · UNDECL_KIND = INT/STR/INDEX/TOPLEVEL/SYSTEM_STR/
+    VARSIZE_LITERAL/VARSIZE_DYNAMIC/GETVAR/GETVARS/LITERAL
+  · 顶层 #DIM 的告警 + 「曾在 :1 声明过」提示
+  · VARSIZE("VMTX_I1")==8、VARSIZE(NAME66)==4 必须保持绿
+end legend
+
+@enduml

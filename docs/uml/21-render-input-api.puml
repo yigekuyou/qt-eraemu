@@ -1,0 +1,73 @@
+@startuml 21-render-input-api
+!pragma layout smetana
+allowmixing
+' 输入/渲染相关原语的 C# 语义与 Qt 落点。
+' 取代 docs/render-input-api-design.md 的正文。
+' 来源：GameView/console_backend.h/.cpp, qml/Console.qml
+'       C#：Creator.Method.cs:6838/1973-1986/7589-7623, MainWindow.cs:181-206, HotkeyState.cs:40-60
+title MOUSEB / MOVETEXTBOX / RESUMETEXTBOX / HOTKEY_STATE
+
+class ConsoleBackend {
+  + updatePointer(row : double, col : double)
+  + pointingButton() : QString
+  + inputRect : QRectF
+  ' 指针状态由 QML MouseArea/HoverHandler 喂入；
+  ' 注入的指针与真实悬停共用同一入口。
+}
+
+class "QML 指针层" as QmlPointer {
+  MouseArea / HoverHandler
+  ' hovered + positionChanged → updatePointer()
+  ' 移出窗口：保留上次所指（对齐 C#）
+}
+
+class "QML 输入框覆盖层" as InputOverlay {
+  ' viewport 的兄弟节点，z = 30，不进滚动内容
+  ' 位置绑定 backend.inputRect
+}
+
+QmlPointer --> ConsoleBackend : 每次移动都更新（含非按钮处）
+ConsoleBackend --> InputOverlay : inputRect
+
+class "C# MouseButtonMethod" as CMouseb {
+  ' Creator.Method.cs:6838
+  ' 所指 span 不是按钮 → ""
+  ' 整数按钮 → Input.ToString()；字符串按钮 → Inputs
+}
+class "C# MoveTextBoxMethod" as CTextbox {
+  ' Creator.Method.cs:1973-1986
+  ' argumentTypeArray = [long,long,long]，两者都返回 1
+}
+class "C# HotkeyState" as CHotkey {
+  ' HotkeyState.cs:40-60
+  ' INIT 分配 nint[size] → 0
+  ' SET 未 INIT 时抛异常 → CodeEE
+}
+
+CMouseb ..> ConsoleBackend : 语义对照
+CTextbox ..> InputOverlay : 语义对照
+CHotkey ..> ConsoleBackend : 语义对照
+
+note bottom of CTextbox
+  SetTextBoxPos 钳制（MainWindow.cs:181-206，高度不变）：
+  Left  = clamp(x, 0, W - 50)
+  Top   = clamp(H - y - h, 0, H - h)
+  Width = max(50, min(w, W - Left))
+  RESUMETEXTBOX 恢复上一次生效位置；回滚历史时不应用。
+end note
+
+note bottom of CHotkey
+  **已知缺口**：HOTKEY.ERB 的字节码解释器
+  （MainWindow.cs:1188 keyToNumberRunInterpreter）未移植。
+  实测 FL3.8 全库对 HOTKEY_STATE* 的引用为 0 次。
+  目录存在 HOTKEY.ERB 时只打一次 qWarning。
+end note
+
+note top of CMouseb
+  为什么不用 QCursor::pos()：
+  Qt 文档明确——注入的假鼠标移动不会反映在 QCursor::pos()，
+  offscreen 下读它会永远拿不到悬停；而 C# 本质读的是
+  「画布内部的所指 span」，与指针来源无关。
+end note
+
+@enduml

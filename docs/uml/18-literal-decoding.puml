@@ -1,0 +1,50 @@
+@startuml 18-literal-decoding
+!pragma layout smetana
+' 字面量解码的唯一实现与两条消费路径。取代历史上口头的「表达式对、语句实参错」记录。
+' 来源：GameData/ast/string_literal.h, expression_lexer.cpp, ast_builder.cpp, GameProc/execution_engine.cpp
+title 字面量解码：一张表、两条路径
+
+package "C# 契约（只读参考）" {
+  class LexicalAnalyzer {
+    +ScanStringLiteral()
+    ' LexicalAnalyzer.cs:505-512
+    ' \n \t \s \S \\ \" ; 反斜杠后无字符 → MissingCharacterAfterEscape
+  }
+}
+
+package "本引擎" {
+  class StringLiteral <<singleton>> {
+    +decode(source) : QString
+    ' GameData/ast/string_literal.h —— 全工程唯一定义
+  }
+  class ExpressionLexer {
+    +readString() : Token
+  }
+  class AstBuilder {
+    +parseQuotedOperand() : LiteralNode
+  }
+  class ExecutionEngine {
+    +handleSplit()
+    +handleSaveTitle()
+  }
+}
+
+LexicalAnalyzer ..> StringLiteral : 语义对照
+ExpressionLexer --> StringLiteral : 表达式字面量
+AstBuilder --> StringLiteral : 语句实参字面量
+ExecutionEngine --> StringLiteral : 运行期再解码（SPLIT 分隔符等）
+
+note bottom of StringLiteral
+  **唯一事实源**。同一张表覆盖 \n \t \s \S \\ \" ；
+  反斜杠结尾在 FORM 层（PRINTS @"abc\）当场报
+  「字符逃逸缺失」，不再静默产出空 AST。
+end note
+
+note right of AstBuilder
+  **两种取值**：
+  · 运行时值 = 解码后的字符串（LiteralNode / op.raw 消费方）
+  · 源码原文 = 供 FORM/PRINTV/不透明语句二次解析
+  二者必须同时保留，删任一个都会打坏一侧。
+end note
+
+@enduml

@@ -1,0 +1,56 @@
+@startuml 29-battle-empty-button
+!pragma layout smetana
+' 战斗技能按钮退化为 "_"：根因与回归。含成员窗口红色复现、行动主体名为空两块旁证。
+' 取代 docs/battle-tag-investigation.md 与 docs/battle-*-evidence.txt 的正文。
+' 来源：GameView/console_backend.cpp（sealButton / flattenLine）,
+'       FL3.8/ERB/TRAIN/CLOSE_COMBAT/CLOSE_COMBAT_MAIN.ERB:735-765, CC_DAMAGE.ERB:289
+title 空标签按钮不得退化为 "_"
+
+package "现象" {
+  [成员窗口整片红] as RedWin
+  [行动主体名为空：の攻撃] as NoName
+  [技能按钮全是 "_"] as Underscore
+}
+
+package "先排除的三项" {
+  [按钮值链路正常：listButtons 值互不相同] as Vals
+  [图形后端正常] as Gfx
+  [FL 的 INPUT_VALUES 判定没写错] as Fl
+}
+RedWin ..> Vals : 先看值
+NoName ..> Gfx : 再看渲染
+Underscore ..> Fl : 最后看 ERB
+
+package "真根因（渲染层）" {
+  [ConsoleBackend::sealButton] as Seal
+  [ConsoleBackend::flattenLine] as Flat
+}
+Underscore --> Seal
+Seal --> Flat
+
+note right of Seal
+  **修复前**：button.spans.isEmpty() → 连按钮身份一起丢掉。
+  **修复后**：保留身份，追加 identityOnly span（占 0 列但带 id）。
+end note
+
+note bottom of Flat
+  spanCols = identityOnly ? 0 : qMax(1, part.cols)
+end note
+
+note bottom of Underscore
+  退化后果链：
+  空标签按钮 → 身份丢失 → listButtons 全是 `_`
+  → CLOSE_COMBAT_INPUT 里
+     `IF INPUT_VALUES == "" || INPUT_VALUES == "_" → BREAK`
+  → 战斗直接退出，技能永远点不到。
+end note
+
+note bottom of Flat
+  **回归钉**：
+  · 空标签按钮必须保留身份，listButtons 中不再出现 `_`；
+  · 组 35 的战斗技能名 XPath 查询、行动列名、空按钮值三处断言（73f9cc4）；
+  · 技能文字由 TAG_PRINT_SHAPE + CONV_TAG2H 写入 RESULTS:0..2，
+    角色名必须非空（CC_DAMAGE.ERB:289 的 ATK_CHARA_NAME）。
+end note
+
+@enduml

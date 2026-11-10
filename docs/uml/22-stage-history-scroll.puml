@@ -1,0 +1,53 @@
+@startuml 22-stage-history-scroll
+!pragma layout smetana
+' 舞台与历史的版面：从「互斥页面」改为「单一滚动文档」。
+' 取代 docs/render-input-api-design.md 中「渲染结构」一节。
+' 来源：qml/Console.qml, qml/ConsoleBlock.qml, qml/ConsoleInput.qml, GameView/console_backend.h
+title 舞台活在历史里：单文档 + 滚动条 + 输入框覆盖
+
+package "改造前（互斥页面）" {
+  [Console.qml reviewingHistory=true] as OldFlag
+  [舞台层 visible = stageMode && !reviewingHistory] as OldStage
+  [舞台层锚定视口 + 手工补偿 contentY] as OldAnchor
+  OldFlag --> OldStage : 上滚历史即整层隐藏
+  OldStage --> OldAnchor : 滚出视口后被 clip 吃掉
+}
+
+package "改造后（单一滚动文档）" {
+  component "viewport" as VP {
+    component "ListView（正文行）" as LV
+    component "contentItem" as CI {
+      component "stageBackImageLayer  z = -0.5" as Back
+      component "正文行 delegate" as Rows
+      component "stageImageLayer      z =  5" as Front
+      component "HTML_PRINT_ISLAND     z = 10" as Island
+    }
+    component "ScrollBar.vertical" as SB
+    component "输入框覆盖层 z = 30" as Input
+  }
+  LV --> CI
+  SB --> LV : 位置判据（ISSKIP/MESSKIP/到底）
+  Input ..> CI : 不进滚动内容
+}
+
+note bottom of CI
+  **关键改动**：图片项 y = (sourceRow + 行内偏移) * cellHeight，
+  用**内容坐标**，随 contentY 自然滚动；
+  不再写 (originY - contentY) 补偿，也不再有「回看历史就隐藏」的开关。
+  像素换算（unitRow / imageScale / unitCol / fixedWidth / fixedHeight）保持不变，
+  否则立绘、地图底图、标题切片会错位（组 63 与组 0 渲染自检会红）。
+end note
+
+note bottom of SB
+  「是否在底部」统一用滚动条位置（atYEnd / value+size>=maximum）；
+  滚轮仍走 requestScrollBy，滚到底走 scrollToBottomRequested。
+  输入框回滚时不应用新位置，回到最新行才应用（对齐 C# textBoxHandleScrollValueChanged）。
+end note
+
+note bottom of Input
+  MOVETEXTBOX 设 inputRect，RESUMETEXTBOX 恢复上一次生效位置；
+  两者都返回 1，参数都是 3 个 long。
+  见 21-render-input-api。
+end note
+
+@enduml

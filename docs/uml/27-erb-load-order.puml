@@ -1,0 +1,40 @@
+@startuml 27-erb-load-order
+!pragma layout smetana
+!pragma useVerticalIf on
+' ERB 加载顺序：两棵 C# 树、三处对齐。
+' 取代 docs/erb-load-order-contract.md 的正文。
+' 来源：Content/erb_loader.cpp, Config, C# ErbLoader.cs / ee 分支
+title ERB 加载顺序契约
+
+start
+:收集目录下的 .ERB/.ERH;
+note right
+  **两棵参考树**：C# 原版 Emuera 树 / EE（eeExtensions）树。
+  EE 独有的 `EE_ファイル読み込み順拡張` 只作用于 EE 树；
+  混用两棵树的规则是最常见的误判来源。
+end note
+
+if (eeExtensionsInstalled?) then (曾经是假开关)
+  :**P1** 已删除该开关;
+  note right
+    它从未真正生效，保留只会让人以为行为可切换。
+  end note
+endif
+
+:P2 排序比较器按树分流;
+note right
+  同一份目录内容在两棵树下可能得到**不同**的装载顺序，
+  因此比较器不能共用一套规则。
+end note
+
+:P3 `#` 目录优先（EE 独有）;
+note right
+  EE 树里以 `#` 起头的目录先于其它目录装载；
+  原版树没有这条规则。
+end note
+
+:按 (目录顺序, 文件内行号) 建立函数索引;
+:函数重定义：后装载者覆盖，并记录诊断;
+stop
+
+@enduml

@@ -1,0 +1,68 @@
+@startuml 23-test-pipeline
+!pragma layout smetana
+allowmixing
+' 测试资产流水线：文档示例 → 清单 → 生成 ERB → 分组执行 → 门禁。
+' 取代 docs/test-inventory.md、docs/doc-generation.md、docs/doc-smoke-b2.md、
+'      docs/doc-smoke-language-migration.md、docs/doc-smoke-expectations.md 的正文。
+' 来源：test/gen_*.py, test/check_doc_smoke.py, test/run_example.sh, test/run_interaction_contracts.py
+title 文档示例 → 断言 → 门禁
+
+component "test/data/**/*.md\n（人写示例，事实源）" as Docs
+component "gen_doc_sections.py\nAUTO ret 块" as Sec
+component "gen_doc_examples.py\n示例 → 清单行" as Ex
+component "gen_doc_smoke.py\n清单 → 35_DOC_SMOKE.ERB/.ERH" as Gen
+component "test/data/doc_smoke.tsv\n单一事实源" as TSV
+component "check_doc_smoke.py\n静态门" as Chk
+component "run_example.sh\n分组执行器" as Run
+component "test/example/ERB/*.ERB\n分组脚本" as Groups
+component "doc_examples.exceptions.tsv\n668 条豁免 + 内容摘要" as Exc
+component "interaction-contracts.tsv\n14 条宿主契约" as Ctrl
+component "gen_coverage.py\n覆盖率重算" as Cov
+component "gen_known_defects.py\nxfail ↔ 登记 双向" as Def
+
+Docs --> Sec
+Docs --> Ex
+Ex --> TSV
+Gen --> TSV
+Gen --> Groups : 生成组 35
+TSV --> Chk
+Chk --> Groups
+Groups --> Run
+Ctrl --> Run
+Exc --> Ex
+Cov --> TSV
+Def --> TSV
+
+note right of TSV
+  HEAD 口径：
+  · 940 条（func 428 / cmd 290 / var 178 / language 24 / error 18 / warning 2）
+  · call 650 · skip 290（全带「跳过：」理由）
+  · 带期望 650（int 464 / str 130 / same 36 / err 18 / warn 2）
+  · xfail 0；known-defects 1 条（interaction）
+end note
+
+note bottom of Run
+  **执行口径**：
+  · 组 0 = 全量自动组 + 渲染自检
+  · 组 35 = 文档冒烟（683 断言）
+  · 组 61/63/64/65/66 = 点位入室 / 表情 / 声明诊断 / 字面量 / 未声明名
+  · 每个 selection 都跑 interaction-contracts（XFAIL/XPASS/夹具失败分开判）
+  · offscreen + ERA_BUILD_DIR，rc=0 且无 [FAIL]/[XPASS] 才算过
+end note
+
+note bottom of Cov
+  四张覆盖表（HEAD）：
+  原版命令 263：断言 53 · 调用 0 · 跳过 148
+  原版式中函数 269：断言 175 · 跳过 94
+  EE 扩展命令 59：断言 6 · 跳过 48
+  语言特性 24：断言 24 · 跳过 0
+end note
+
+note top of Def
+  xfail 三条铁律：
+  ① 期望按 C# 写，引擎不符才 xfail；
+  ② 每条 xfail 必须有 known-defects 登记（C# 证据 + 行号）；
+  ③ XPASS 时必须自动删登记，否则整组判红。
+end note
+
+@enduml

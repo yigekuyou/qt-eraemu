@@ -1,0 +1,66 @@
+@startuml 24-defect-ledger
+!pragma layout smetana
+' 引擎缺陷台账：按族分组 + 处置状态。
+' 取代 docs/engine-defects.md（763 行正文）与 docs/battle-tag-investigation.md 的结论部分。
+' 来源：test/data/known-defects.tsv（唯一存活登记）、docs 历史提交、各组回归
+title 引擎缺陷台账（截至 HEAD 8d29c22）
+
+package "已修 · 第一批（语义类）" {
+  [时间纪元：C# 用公元 1 年] as D1
+  [LOG / LOG10 非正参数应抛 CodeEE] as D2
+  [TOFULL / TOHALF 半角↔全角片假名] as D3
+  [空模板角色 NO 应为 0] as D4
+  [PICKUPCHARA 去重与 TARGET/ASSI/MASTER 重映射] as D5
+  [RESET_STAIN 默认 0,0,2,1,8] as D6
+  [DUMPRAND / INITRAND 快照语义] as D7
+  [REF / REFBYNAME 解析期报错] as D8
+  [COLOR_FROMNAME 未知名返回 -1] as D9
+  [缺失注册：EXISTMETH/GETMETH(S)/VARSETEX/ERDNAME/\nARRAYMSORT(EX)/CHK*DATA/FIND_VARDATA/GETNUMB] as D10
+}
+
+package "已修 · 第二批（宿主与输入）" {
+  [字面量不解码：SPLIT "\\n" 不切行] as D11
+  [FORM 尾反斜杠静默空 AST] as D12
+  [未声明名赋值/VARSIZE/GETVAR 静默] as D13
+  [等待族清零 RESULT（WAIT/AWAIT/PRINTDATA*W）] as D14
+  [MOUSESKIP 读独立恒 0 状态] as D15
+  [未注册 API：HOTKEY_STATE(_INIT)/MOUSEB/\nMOVETEXTBOX/RESUMETEXTBOX] as D16
+  [空标签按钮退化为 "_"（sealButton 丢身份）] as D17
+  [历史回看时舞台整层隐藏 / 视口裁切] as D18
+}
+
+package "误判已更正（不是引擎缺陷）" {
+  [E6–E8 容器 DT/XML：实为参数形状写错] as M1
+  [STRLEN 全角空格：C# 按字节 = 2，原期望 1] as M2
+  [PRINTL X / S = "ab"：A..Z 是系统整型，原文输出合法] as M3
+}
+
+package "仍红（xfail 1 条）" {
+  [SAVEGAME/LOADGAME 取消(100) 丢调用栈\nProcess.ScriptProc.cs:950] as R1
+}
+
+package "未修（未登记契约）" {
+  [缺图时仍画 altText（C# if (Error) return;）] as N1
+  [TRY 缺目标 qWarning 刷屏] as N2
+}
+
+D1 --> D18 : 全部由组 35 / 组 11–23 / 组 61–66 覆盖
+D11 --> M2 : 同一轮里被反向登记，已更正
+M1 ..> D10 : 更正后转绿
+note bottom of R1
+  FL3.8 未使用该路径，真机影响 0；
+  保留 xfail 以维持「期望按 C# 写」的原则。
+end note
+
+note bottom of N1
+  地图那行 `<img src=…>` 的第二道防线：
+  图缺时不画标签，只留空白。
+end note
+
+note right of M2
+  C# 证据：LangManager.cs:44 GetStrlenLang
+  （ASCII 用字符数，否则用字节数）。
+  字符长度另有 STRLENU。
+end note
+
+@enduml

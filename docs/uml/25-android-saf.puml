@@ -1,0 +1,41 @@
+@startuml 25-android-saf
+!pragma layout smetana
+' Android 存储访问框架（SAF）与移动端外壳。
+' 取代 docs/android-saf.md 的正文。
+' 来源：android/, src/eraengine/Content/, qml/Main.qml
+title Android：content:// 目录装载与移动端外壳
+
+actor 用户
+participant "SAF 选择器" as Picker
+participant "引擎装载" as Loader
+participant "_Rename.csv 通道" as Rename
+participant "日志" as Log
+
+== 装载：一趟路径树 ==
+用户 -> Picker : 选游戏目录（content:// tree）
+Picker --> Loader : tree URI
+Loader -> Loader : 三趟遍历合并为一趟路径树
+note right of Loader
+  原因：content:// 下每次 open 都是 IPC，
+  延迟受限而非带宽受限；逐文件 stat 会成平方级。
+end note
+Loader -> Rename : 与 ERB 同批读取
+note right of Rename
+  早期漏读 → 936 条伪告警；
+  _Rename.csv 必须走同一通道，不能只从 filesystem 读。
+end note
+Loader --> 用户 : 首屏
+
+== 日志 ==
+Loader -> Log : 装载链路写入 on-device 日志
+note right of Log
+  出问题时用户可直接取日志，不依赖 adb。
+end note
+
+== 外壳 ==
+note over 用户
+  移动端用抽屉（drawer）代替桌面弹出菜单；
+  图标与应用名走 launcher 资源。
+end note
+
+@enduml

@@ -61,5 +61,5 @@ for r in cmds:
 func_status = Counter("已断言" if r[0] in asserted else "仅调用" for r in funcs)
 cmd_status = Counter("已断言" if r[0] in asserted else "仅调用" for r in cmds)
 out += ["", "## 汇总", "", f"- func call：{len(funcs)}，已断言 {func_status['已断言']}，仅调用 {func_status['仅调用']}。", f"- cmd call：{len(cmds)}，已断言 {cmd_status['已断言']}，仅调用 {cmd_status['仅调用']}。", f"- func skip：{sum(r[1] == 'func' and r[2] == 'skip' for r in rows)}，理由逐条在清单 note。", f"- cmd skip：{sum(r[1] == 'cmd' and r[2] == 'skip' for r in rows)}，理由逐条在清单 note。", f"- language：{sum(r[1] == 'language' for r in rows)} 条，已断言 {sum(bool(r[1] == 'language' and len(r) > 6 and r[6]) for r in rows)}，仅调用 {sum(r[1] == 'language' and r[2] == 'call' and (len(r) <= 6 or not r[6]) for r in rows)}，跳过 {sum(r[1] == 'language' and r[2] == 'skip' for r in rows)}。", "- 本表的函数未断言理由分类是审计说明，不自动将条目降级为 skip；模式仍由 TSV 控制。"]
-(root / "docs/doc-smoke-expectations.md").write_text("\n".join(out) + "\n", encoding="utf-8")
-print(f"审计完成：func call {len(funcs)}，cmd call {len(cmds)}，输出 {root / 'docs/doc-smoke-expectations.md'}")
+(root / "test/data/doc-smoke-audit.txt").write_text("\n".join(out) + "\n", encoding="utf-8")
+print(f"审计完成：func call {len(funcs)}，cmd call {len(cmds)}，输出 {root / 'test/data/doc-smoke-audit.txt'}")

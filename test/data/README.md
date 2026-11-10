@@ -5,7 +5,7 @@
 
 命令与函数文档的 `## 结果输出` / `## 返回值` 可包含 `AUTO:BEGIN/END ret` 区域，由 `python3 test/gen_doc_sections.py` 依据 C# Creator/注册/指令实现和文档语义维护；`--check` 检查生成内容是否同步。源码找不到同名注册时明确标为未找到，不为伪名伪造实现。
 
-文档 `erb` 示例是事实源：`gen_doc_examples.py` 把所有非空示例纳入 `doc_smoke.tsv` 并放入组35执行；带 `; ==> int:`/`str:` 的赋值示例生成断言，无标注示例只执行不校验，不支持的期望形式会报错。`--check` 同步核对文档、清单、生成 ERB 并运行组35。详见 [`../../docs/doc-generation.md`](../../docs/doc-generation.md)。
+文档 `erb` 示例是事实源：`gen_doc_examples.py` 把所有非空示例纳入 `doc_smoke.tsv` 并放入组35执行；带 `; ==> int:`/`str:` 的赋值示例生成断言，无标注示例只执行不校验，不支持的期望形式会报错。`--check` 同步核对文档、清单、生成 ERB 并运行组35。详见 [`../../docs/uml/23-test-pipeline.puml`](../../docs/uml/23-test-pipeline.puml)。
 
 ## 文档构成
 

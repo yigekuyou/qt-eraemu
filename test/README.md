@@ -29,7 +29,7 @@
 | `gen_doc_sections.py` | 从 C# Creator/注册/指令实现与文档语义维护 `AUTO:BEGIN/END ret` 章节，报告返回类型、RESULT 槽和源码证据 |
 | `gen_doc_examples.py` | 所有非空文档 `erb` 块进入组35；` ; ==> int:`/`str:` 赋值标注生成断言，无标注块只执行；`--check` 同步校验并运行组35 |
 
-文档示例是事实源：先运行 `gen_doc_sections.py` 与 `gen_doc_examples.py`，再运行 `gen_doc_smoke.py` 和 `check_doc_smoke.py`。完整约定见 [`../docs/doc-generation.md`](../docs/doc-generation.md)。
+文档示例是事实源：先运行 `gen_doc_sections.py` 与 `gen_doc_examples.py`，再运行 `gen_doc_smoke.py` 和 `check_doc_smoke.py`。完整约定见 [`../docs/uml/23-test-pipeline.puml`](../docs/uml/23-test-pipeline.puml)。
 
 
 ### 诊断的产量与出口（`test_diagnostic_limits`）
@@ -77,7 +77,7 @@ C++ 侧的门（`ctest`）：`src/eraengine/test/test_diagnostic_limits.cpp`
   不会擅自自动提交。取消发生在空白点击信号之前，避免字符串提交同步开启的新等待被误取消。
 - **H3** 修饰位按私家版 fork `emuera.em/.../MainWindow.cs:1154-1167` 取等待期间的
   KeyDown/KeyUp 状态，按钮点击不再读取鼠标事件自带 modifiers；等待前按住 Ctrl 不会污染本次等待。
-  详细规格见 `docs/input-delivery-h1-h3.md`。
+  详细规格见 `docs/uml/20-wait-result-contract.puml`。
 
 ## 加载期诊断
 
@@ -143,7 +143,7 @@ cmake --build build --target test_cli
 | 58 | `58_TRUTH_SAVE.ERB` | 真值表（`&&`/`||` 书写顺序两种、字符串比较、`SIF` 与 `IF` 同结论）+ `SAVECHARA`/`LOADCHARA` 往返后同一模板多角色各存各的 `CFLAG`/`CSTR` |
 | 59 | **输入分派的变量结构**（`FLOW/INPUT/TREE/`，深目录：`ROOT.ERB` → `ENTRY.ERB` → `DISPATCH.ERB` → `COMMAND/{ROLE,HOUSING}.ERB` → `COMMAND/HOUSING/PANEL.ERB`，共用 `COMMON.ERH`）。把 FL3.8 的 `@FL_USERCOM` / `@HOUSING_TRAIN_INPUT` 压成「一次 `INPUTS , 1` 后的变量流」：`RESULT:0`=按钮值、`RESULT:1`=`INPUT_OPTION`（鼠标键，脚本编号 1/2/3）、`RESULT:2`=`INPUT_OPTION2`（WinForms `Control.ModifierKeys` 位掩码，Shift=bit16、Ctrl=bit17）、`RESULTS`/`RESULTS:1`=提交串；`VARI MOUSE_BTN = INPUT_OPTION` 的调用期私有变量；`#DIM CONST` 的按钮号基址与半开/闭区间混用（`>= 4000 && < 4020` 对 `INRANGE` 含两端）、`GROUPMATCH` 模式门、`GETBIT(INPUT_OPTION2,16/17)` 的 Shift/Ctrl 分支、`SELECTCASE 值-基址` 的 `CASEELSE` 兜底。A 段直接调 `IN_DISPATCH` 打区间端点与分支顺序（不需要输入），B 段走真实 `PRINTBUTTON`+`INPUTS , 1` 并注入左/右/中键与修饰键——B 才是承重段：A 全绿时引擎仍可能一个修饰位都没送到。**目录故意做到 4 层**，浅目录加载器会直接少加载叶子文件 |
 | 60 | **输入交付契约（只观察 C#）**（`FLOW/INPUT/ORACLE/`：`PROBE.ERB` 四个探针 + `CHECK/ASSERT.ERB` 逐条断言，expected 值全部取自仓库内 C# 参考实现 `emuera.em/Emuera/UI/Framework/Forms/MainWindow.cs:635-693`、`UI/Game/EmueraConsole.cs:314/397-419`、`Runtime/Script/Statements/Instraction.Child.cs:862-905`，不取本移植的既有行为，也不取 FL 的写法）。钉住的六个槽与两个分支：点按钮（`str != null`）→ `RESULT:3`=0、`RESULT:2` **只在有修饰键时才写**（无修饰保留旧值）、`RESULT:1`=1/2/3、`RESULTS:1`=按钮串；点空白（`str == null`）→ `RESULT:1`/`RESULT:2` **无条件写**、`RESULTS:1` 不动、字符串等待交空串。另钉 `INPUTS` 是字符串等待所以 `RESULT:0` 不动，`INPUT` 是整数等待所以 `RESULTS:0` 不动。**单跑**：`./test/run_example.sh 60`（四条注入 = 四个探针） |
-| 61 | **入室整链（点相邻房间 → 移动 → 入室事件的忠实转写）**（`FLOW/ENTER/`：`LIB.ERB` 逐行照抄 FL 的 `LIST_*`/`DIC_*` 库，`ENTER.ERH` 状态与常量，`ENTER.ERB` 十四个场景）。转写对象是 FL3.8 的 `HOUSING_TRAIN_INPUT` 地图按钮分支 → `HO_MOVE_MASTER`（含 `HO_GET_ROUTE` 的 BFS 与逆序还原）→ `QST_EXEC_ENTER_EVENT`（事件表过滤 + `TRYCCALLFORM`）→ `QST_QUEST_0_EVENT_1` 初回分支 → `QST_EVENTEND`（衣装損壊判定 + 全灭判定）。钉住的实机形态：① 事件表里没有 `EVENT_ID==2` 的行，所以 `QST_GET_EVENT_FLAG(派生ID)` 恒 0，初回分支必然重跑；② 任务 0 没有 `QST_QUEST_0_SAVE_EXPLORED` 函数，`QST_SAVE_EXPLORED=0`，进房间不记已探索；③ 时间推进不是只加时间——每个单位时间要跑 `TURN_START → CHARAACT_CONTROL_MAIN → TURN_END → CHARAACT_DESC` 四拍；④ 初回加进来的人，`CSTR`/`CFLAG` 必须落在各自索引上。真实应用上的采证记录见 `docs/room-click-fl-trace.md`。**单跑**：`./test/run_example.sh 61` |
+| 61 | **入室整链（点相邻房间 → 移动 → 入室事件的忠实转写）**（`FLOW/ENTER/`：`LIB.ERB` 逐行照抄 FL 的 `LIST_*`/`DIC_*` 库，`ENTER.ERH` 状态与常量，`ENTER.ERB` 十四个场景）。转写对象是 FL3.8 的 `HOUSING_TRAIN_INPUT` 地图按钮分支 → `HO_MOVE_MASTER`（含 `HO_GET_ROUTE` 的 BFS 与逆序还原）→ `QST_EXEC_ENTER_EVENT`（事件表过滤 + `TRYCCALLFORM`）→ `QST_QUEST_0_EVENT_1` 初回分支 → `QST_EVENTEND`（衣装損壊判定 + 全灭判定）。钉住的实机形态：① 事件表里没有 `EVENT_ID==2` 的行，所以 `QST_GET_EVENT_FLAG(派生ID)` 恒 0，初回分支必然重跑；② 任务 0 没有 `QST_QUEST_0_SAVE_EXPLORED` 函数，`QST_SAVE_EXPLORED=0`，进房间不记已探索；③ 时间推进不是只加时间——每个单位时间要跑 `TURN_START → CHARAACT_CONTROL_MAIN → TURN_END → CHARAACT_DESC` 四拍；④ 初回加进来的人，`CSTR`/`CFLAG` 必须落在各自索引上。真实应用上的采证记录见 `docs/uml/28-room-click-fl-trace.puml`。**单跑**：`./test/run_example.sh 61` |
 
 | 62 | **ERB 加载顺序与同名函数的赢家**（`62_LOAD_ORDER.ERB` + `Z_LOAD_LAYER.ERB` + `A_LOAD_DEEP/DEEP_LAYER.ERB`）。C# 的裁决是 `(FileIndex, LineNo)` first-wins，`FileIndex` 是**装载序号**；ee 版（FL3.8 的目标实现，`emuera.em/.../Config/Config.cs:401-420`）的装载序是「本目录的 `*.ERB` 先、子目录后」，所以跨层同名时**浅层**生效。本移植改用**脚本名字典序**（`era_parse_table.h:180-190`），目录名排在文件名前时结论就反了（深层赢）——这正是「tree 深的替换掉浅层」。A 段用「路径序与装载序相反」的排列把两种裁决分开（`A_LOAD_DEEP/DEEP_LAYER.ERB` 路径在前但装载在后，`Z_LOAD_LAYER.ERB` 相反），断言装载序在前的那份生效（组件 62 绿；改坏 `ShallowFirst` 会红）。B 段钉同一文件内重复定义取先出现的（两棵树一致）。**单跑**：`./test/run_example.sh 62` |
 | 63 | 表情切换（情绪分档 → 部件选择 → 字典覆盖）：`@TOSTR_EMOTION` 12 档 + 催/壊/虚 优先；`FACE_COMMON_CC1` 六组情绪映射到目/眉/口 + 涙叠加；口奉仕/待機/摸頭/高潮四条后处理；`DRAW_FACE_SET_FACEIMG` 的 `[目:..]` 覆盖在情绪之后 | `FLOW/FACE/FACE.ERB`（忠实转写 FL3.8 `_FUNCTION.ERB:1374`、`FACE_COMMON.ERB:110-265`、`ポートレイト関連.ERB:3-80,306-391`；替身表见 `FACE.ERH`） |

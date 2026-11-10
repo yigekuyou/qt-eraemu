@@ -288,7 +288,8 @@ def main() -> int:
                 if assertion not in ("EQ", "SEQ") or actual != want:
                     problems.append(f"期望条目 «{name}» 的还原断言与清单不一致")
                 continue
-            want_literal = want if kind in ("int", "err", "warn") else f'"{want}"'
+            escaped = want.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n').replace('\t', '\\t')
+            want_literal = want if kind in ("int", "err", "warn") else f'"{escaped}"'
             expect_assertion = "SEQ" if kind == "str" else "EQ"
             if assertion != expect_assertion or actual != want_literal:
                 problems.append(f"期望条目 «{name}» 的生成断言与清单不一致")

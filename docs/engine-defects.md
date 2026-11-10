@@ -525,3 +525,40 @@ BATTLE-XML-ATTRIBUTE：真实 GET_SKILL_NAME / GET_WPN_SKILL_NAME 使用
 这定位了真实技能名丢失路径；未声称夹具重现真机每个旧 RESULTS 中间状态。
 
 本轮 -Werror 构建、组35、组0、CTest 76/76及七项静态门全部通过；未登记为活动 xfail。
+
+
+## LITERAL-ESCAPE-65：语句实参字面量未反转义
+
+现象：FL3.8 地图显示原始 `<img src='交易都市弗尔曼'>` 标签，
+ME_mapImage 错取地图名，ME_pathColor/ME_pathAlpha 为 0。地图编辑器的
+`SPLIT mapdata, "\n", strings` 未按 LF 切行，后续各 key 分支读取了同一段文本。
+根因在 AST 语句实参层：parseQuotedOperand 仅剥引号，raw 与 LiteralNode
+保存的仍是反斜杠加 n；表达式词法器则已经解码。
+
+修复提交：本节所在的中文提交「统一字面量解码原语并以组65钉住地图切行」。
+共享 string_literal.h 唯一定义转义表，表达式、语句实参、PRINTV 与 StrForm
+共同使用；raw 对字面量表示运行时值，FORM/普通 PRINT/不透明语句仍保留源码。
+SPLIT、保存标题和按钮等 raw 值消费者直接使用解码值；LOADTEXT/SAVETEXT
+通过表达式 AST，DT/XML 通过装载期 AST 求值的参数运输，不再解析这些值。
+C# 证据：emuera.em/Emuera/Runtime/Script/Parser/LexicalAnalyzer.cs:505-512。
+
+C# 字符码函数名为 UNICODEBYTE（Creator.cs:129），用它验证 U+3000；
+未使用不存在的 ASC 别名。组65覆盖 LF/TAB/反斜杠分隔、完整地图多行 key 提取、转义表和只解码一次，
+组0自动调用；孤立反斜杠负向 loader 夹具要求加载期「字符逃逸缺失」，
+C++ 装载合同同时覆盖表达式/语句拒绝和反斜杠接真实 LF 的续行语义。
+首轮构建与 CTest 76/76 通过。生成器原来直接把期望值当 ERB 源码输出，
+使 ESCAPE 的反斜杠期望被解码丢失；现生成时转义字面量，保持期望值本身不变。
+
+任务要求 STRLEN("\S") == 1，与 C# Creator.Method.cs:4239 使用
+LangManager.GetStrlenLang（全角空格编码字节数为2）冲突。保留任务期望1，
+以 LITERAL_WIDE_LEN 登记 doc_smoke.tsv / known-defects.tsv 的 xfail，
+组65显式标记 XFAIL，XPASS 仍失败；另用 STRLENU == 1 和 UNICODEBYTE == 12288
+验证真正的解码值，不改变 STRLEN 原语。其余用例不得豁免。
+
+本轮验收记录（未完成）：两次 build-debug -j8 均通过，CTest 均为76/76；
+第二批七道门结果依次为 0/1/0/0/1/0/0（doc smoke check、doc examples 失败）。
+组65与组0退出1，原因是 XFAIL 标记仅写 DEBUGPRINTL，CLI 未导出；
+已改 PRINTL。文档检查器未将期望转义为 ERB 源码，已与生成器同步修正。
+最后两项修正未复测（遵守本轮最多两次测试限制），不能宣称全部验收通过。
+尾反斜杠夹具第二批已观察到加载期 [parse error] 字符逃逸缺失并 PASS。
+下一轮只需重新执行任务验收批次；详见 `.goose/ralph/logs65-final/`。

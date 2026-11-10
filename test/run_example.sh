@@ -36,6 +36,7 @@
 #   ./test/run_example.sh 62       # ERB 加载顺序（同名函数的赢家按装载序，不是路径名字典序）
 #   ./test/run_example.sh 63       # 表情切换（情绪分档 -> 部件选择 + 字典覆盖；无注入输入）
 #   ./test/run_example.sh 64       # 声明作用域 / StrForm 未声明名（含负向 loader 夹具）
+#   ./test/run_example.sh 65       # 字面量转义 / 地图数据切行（含孤立反斜杠 loader 夹具）
 #
 # 注意：组 59 的脚本序列与 FLOW/INPUT/TREE/ROOT.ERB 的 B1..B9 一一对应，
 #       改顺序必须两边同时改（每个 CALL IN_FLOW_USERCOM 消耗一条注入）。
@@ -125,6 +126,8 @@ elif [ "$SELECTION" = "60" ]; then
     #   探针1 b 3 ctrl 中键+Ctrl 点按钮 / 探针2 b 1 左键点按钮（无修饰）
     #   探针3 c 1      左键点空白（C# 分支B）/ 探针4 b 1 INPUT 整数等待
     SCRIPT="60,b 3 ctrl,b 1,c 1,b 1"
+elif [ "$SELECTION" = "65" ]; then
+    SCRIPT="65"
 elif [ "$SELECTION" = "64" ]; then
     # 正向声明断言；负向 loader 夹具由 C++ 合同测试锁定并在验收日志中实测。
     SCRIPT="64"
@@ -151,6 +154,14 @@ if [ -n "$ISOLATED_CONTRACT_RESULTS" ]; then
 ${ISOLATED_CONTRACT_RESULTS}"
 fi
 OUT="$(printf '%s\n' "$OUT" | sed 's/^[[:space:]]*//')"
+# Group 65 retains the task's byte/character-length mismatch as a registered
+# expected failure. Require both its FAIL and XFAIL markers; XPASS still fails.
+if [ "$SELECTION" = "65" ] || [ "$SELECTION" = "0" ]; then
+    if printf '%s\n' "$OUT" | grep -q '^\[XFAIL\] LITERAL_WIDE_LEN$' \
+       && printf '%s\n' "$OUT" | grep -q '^\[FAIL\] LITERAL_WIDE_LEN[[:space:]]*:'; then
+        OUT="$(printf '%s\n' "$OUT" | sed '/^\[FAIL\] LITERAL_WIDE_LEN[[:space:]]*:/d')"
+    fi
+fi
 printf '%s\n' "$OUT"
 
 # 组64的负向夹具真实走目录加载器，验证顶层声明提示和 StrForm 未声明错误。
@@ -165,6 +176,23 @@ if [ "$SELECTION" = "64" ]; then
     printf '%s\n' "$NEGATIVE_OUT"
     if ! printf '%s' "$NEGATIVE_OUT" | grep -q 'T.ERB:1:1.*ROOTSTR.*\.ERH.*@函数'; then NEGATIVE_OK=0; fi
     if ! printf '%s' "$NEGATIVE_OUT" | grep -q '\[parse error\].*T.ERB:3:1.*变量 ROOTSTR 未声明'; then NEGATIVE_OK=0; fi
+fi
+
+# 孤立反斜杠在 C# ReadString 中是 load 期 CodeEE，不允许静默执行。
+if [ "$SELECTION" = "65" ] || [ "$SELECTION" = "0" ]; then
+    NEGATIVE_GAME="$(mktemp -d "${TMPDIR:-/tmp}/emuera-escape.XXXXXX")"
+    trap 'rm -rf "$NEGATIVE_GAME"' EXIT
+    mkdir -p "$NEGATIVE_GAME/CSV" "$NEGATIVE_GAME/ERB"
+    printf '; minimal CSV directory for literal escape diagnostics\n' > "$NEGATIVE_GAME/CSV/_default.config"
+    printf '%s\n' '@SYSTEM_TITLE' '#DIMS R, 4' 'SPLIT "A", "\' 'QUIT' > "$NEGATIVE_GAME/ERB/T.ERB"
+    NEGATIVE_OUT="$("$CLI" "$NEGATIVE_GAME" --script "0" --frames 1 2>&1)"
+    printf '%s\n' "$NEGATIVE_OUT"
+    if printf '%s' "$NEGATIVE_OUT" | grep -q '\[parse error\].*T.ERB:3:1.*字符逃逸缺失'; then
+        echo '[PASS] LITERAL_DANGLING_ESCAPE_LOAD_ERROR'
+    else
+        echo '[FAIL] LITERAL_DANGLING_ESCAPE_LOAD_ERROR'
+        NEGATIVE_OK=0
+    fi
 fi
 
 # 组35负向条目各自在临时游戏目录加载，必须观察到预期诊断文本。

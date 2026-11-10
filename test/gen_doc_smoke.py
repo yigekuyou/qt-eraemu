@@ -1131,7 +1131,10 @@ def main() -> int:
                 if typ == "int":
                     body.append(f'CALL ASSERT_EQ({actual}, {value}, "{name}")')
                 elif typ == "str":
-                    body.append(f'CALL ASSERT_SEQ({actual}, "{value}", "{name}")')
+                    # Expected values are data, not ERB source. Escape them once
+                    # now that quoted statement operands share the C# decoder.
+                    literal = value.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n').replace('\t', '\\t')
+                    body.append(f'CALL ASSERT_SEQ({actual}, "{literal}", "{name}")')
                 elif typ == "same":
                     # 还原断言：读回值必须等于快照变量（不写死绝对值）
                     seq = "ASSERT_SEQ" if value.endswith("_S") else "ASSERT_EQ"

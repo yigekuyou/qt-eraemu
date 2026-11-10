@@ -88,7 +88,7 @@ Q_DECLARE_METATYPE(LineKind)
 // 一个已归约的操作数（对应 C# ExpressionParser 归约出的 IOperandTerm，
 // 同时保留原始文本以兼容执行侧的字符串用法）。
 struct Operand {
-    QString                        raw;          // 原始文本
+    QString                        raw;          // 字面量为已解码值；其余为原始文本（FORM 保留源码）
     bool                           isString = false;   // 字符串字面量
     bool                           isVariable = false; // %VAR% / $VAR 形式
     // 写成空的实参位（`CALLF F(, "x", y)` / `CALL F, a,,b`）。

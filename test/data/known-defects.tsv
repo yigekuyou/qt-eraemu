@@ -1,1 +1,2 @@
 # doc	name	reason	C# evidence file:line	reproduction command
+doc	LITERAL_WIDE_LEN	任务65保留STRLEN全角空格等于1的期望；C# STRLEN按语言编码字节数返回2，字符长度应使用STRLENU	emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4239	ERA_BUILD_DIR=$PWD/build-debug QT_QPA_PLATFORM=offscreen ./test/run_example.sh 65

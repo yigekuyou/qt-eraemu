@@ -1782,7 +1782,7 @@ bool ExecutionEngine::handleSplit(const LogicalLine& line)
 {
     ExpressionEvaluator& ev = getEvaluator();
     const auto evalStr = [&](const Operand& op) -> QString {
-        if (op.isString) return op.raw;
+        if (op.isString) return op.raw; // 已由共享字面量解码器在装载期解码
         return op.ast ? stringText(ev.evaluate(*op.ast, m_storage, m_gameBaseData, m_activeScope))
                       : throw std::runtime_error("String operand has no load-time AST");
     };
@@ -2477,8 +2477,8 @@ void ExecutionEngine::handleSaveData(const LogicalLine& line)
     if (parts.size() < 2) return;
     ExpressionEvaluator& ev = getEvaluator();
     const auto evalOp = [&](const Operand& op) -> QVariant {
-        // 整段引号字面量（如 SAVEDATA 40, "标题"）：raw 已是去引号后的文本，
-        // 且无 AST；若再当表达式求值会把中文标题当未定义标识符 -> 0。
+        // 整段引号字面量（如 SAVEDATA 40, "标题"）：raw 与 AST
+        // 均为装载期解码后的值；不可再把 raw 当表达式源码。
         if (op.isString) return QVariant(op.raw);
         return op.ast ? ev.evaluate(*op.ast, m_storage, m_gameBaseData, m_activeScope)
                       : throw std::runtime_error("Operand has no load-time AST");

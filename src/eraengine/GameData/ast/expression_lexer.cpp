@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "expression_lexer.h"
+#include "string_literal.h"
 #include "expression_ast.h"
 #include "strform_parser.h"   // findPercentEnd：@"…%"expr,width,align"…" 的跨度切分
 
@@ -260,36 +261,23 @@ ExpressionToken ExpressionLexer::readString() {
     ++m_position;   // skip opening quote
     ++m_column;
 
-    QString value;
+    const int begin = m_position;
     while (m_position < m_input.length() && m_input[m_position] != quote) {
-        QChar c = m_input[m_position];
-        if (c == '\\' && m_position + 1 < m_input.length()) {
-            const QChar esc = m_input[m_position + 1];
-            switch (esc.toLatin1()) {
-            case 'n':  value += '\n'; break;
-            case 't':  value += '\t'; break;
-            case 's':  value += ' ';  break;
-            case 'S':  value += QChar(0x3000); break;
-            case '\\': value += '\\'; break;
-            case '"':  value += '"';  break;
-            case '\'': value += '\''; break;
-            default:   value += esc;  break;
-            }
-            m_position += 2;
-            m_column += 2;
-            continue;
-        }
-        value += c;
-        ++m_position;
+        const QChar c = m_input[m_position++];
         ++m_column;
+        if (c == QLatin1Char('\\') && m_position < m_input.length()) {
+            ++m_position;
+            ++m_column;
+        }
     }
 
+    QString value;
+    if (!decodeStringLiteral(QStringView(m_input).mid(begin, m_position - begin), value))
+        return ExpressionToken(TokenType::UNKNOWN, QStringLiteral("字符逃逸缺失"), m_line, m_column);
     if (m_position >= m_input.length())
         return ExpressionToken(TokenType::UNKNOWN, value, m_line, m_column);
-    if (m_position < m_input.length()) {
-        ++m_position;   // skip closing quote
-        ++m_column;
-    }
+    ++m_position;   // skip closing quote
+    ++m_column;
 
     return ExpressionToken(TokenType::STRING, value, m_line, m_column);
 }

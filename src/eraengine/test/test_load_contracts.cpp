@@ -49,6 +49,7 @@
 #include <algorithm>
 
 #include "ast/ast_builder.h"
+#include "ast/string_literal.h"
 #include "ast/expression_ast.h"
 #include "Content/constant_table.h"
 #include "Content/erb_preprocessor.h"
@@ -323,6 +324,39 @@ int main(int argc, char* argv[]) {
     VariableStorage storage;
     EraParseTable table(&state);
     table.setVariableStorage(&storage);
+
+    // C# LexicalAnalyzer.cs:505-512: escaped physical LF is continuation,
+    // while EOF immediately after a backslash is a load-time CodeEE.
+    {
+        QString value;
+        check(decodeStringLiteral(QStringView(u"a\\\nb"), value) && value == QStringLiteral("ab"),
+              "65) backslash + physical LF is skipped");
+        check(!decodeStringLiteral(QStringView(u"a\\"), value),
+              "65) decoder rejects dangling escape");
+        const auto tokens = ExpressionLexer().tokenize(QStringLiteral("\"a\\\nb\""));
+        check(tokens.first().type() == TokenType::STRING && tokens.first().value() == QStringLiteral("ab"),
+              "65) expression lexer shares physical LF continuation semantics");
+        ProcessState st;
+        VariableStorage vars;
+        EraParseTable t(&st);
+        t.setVariableStorage(&vars);
+        const QStringList source{
+            QStringLiteral("@MAIN"),
+            QStringLiteral("#DIMS R, 4"),
+            QStringLiteral("SPLIT \"A\", \"\\"),
+            QStringLiteral("PRINTS \"\\"),
+            QStringLiteral("RETURN"),
+        };
+        const auto built = t.buildScriptAst(QStringLiteral("escape.ERB"), source, QStringLiteral("escape.ERB"));
+        check(t.loadScript(QStringLiteral("escape.ERB"), built, false, QStringLiteral("escape.ERB")),
+              "65) dangling escape fixture reaches loader");
+        t.markLoadComplete();
+        const auto* split = t.lineAt(QStringLiteral("escape.ERB"), 2);
+        const auto* print = t.lineAt(QStringLiteral("escape.ERB"), 3);
+        check(split && split->isError && split->errMes().contains(QStringLiteral("字符逃逸缺失"))
+                  && print && print->isError && print->errMes().contains(QStringLiteral("字符逃逸缺失")),
+              "65) dangling statement and single-expression literals rejected at load time");
+    }
 
     // ------------------------------------------------------------------
     // 1) 未装载（Empty）：只读步骤 qWarning + no-op，不产出诊断。

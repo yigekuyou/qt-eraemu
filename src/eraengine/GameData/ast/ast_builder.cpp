@@ -19,6 +19,7 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include "strform_parser.h"
+#include "string_literal.h"
 #include "print_template.h"
 #include "argument_parser.h"
 #include "function_types.h"   // isBuiltinFunction（函数语句的定性）
@@ -59,14 +60,32 @@ QString stripLineComment(const QString& text) {
 }
 
 // 构建完成后做「语句参数类型化 + 解析期校验」
-LogicalLine finalized(LogicalLine line) {
+LogicalLine finalized(LogicalLine line, ParseDiagnostics* diagnostics) {
     line.runnerInstruction = classifyRunnerInstruction(line.functionName);
     // Every literal string parameter has a load-time LiteralNode as well.
     for (Operand& operand : line.arguments) {
+        // Only unresolved source is lexed here; decoded literals and FORM ASTs
+        // must never be reinterpreted as expression source.
+        if (!operand.ast && !operand.isString && operand.raw.endsWith(QLatin1Char('\\'))) {
+            ExpressionLexer lexer;
+            for (const auto& token : lexer.tokenize(operand.raw)) {
+                if (token.type() == TokenType::UNKNOWN && token.value() == QStringLiteral("字符逃逸缺失")) {
+                    line.isError = true;
+                    line.mutableErrMes() = token.value();
+                }
+            }
+        }
         if (operand.isString && !operand.ast)
             operand.ast = QSharedPointer<LiteralNode>::create(operand.raw);
     }
     ArgumentParser::build(line);
+    if (line.isError && line.errMes() == QStringLiteral("字符逃逸缺失")) {
+        line.argument.typeOk = false;
+        line.argument.typeError = line.errMes();
+        if (diagnostics)
+            diagnostics->addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+                line.position.filename, line.position.lineNumber, line.position.column, 0, line.errMes());
+    }
     // 构建期未定型的表达式（解析失败或类型未知）：标记为待收尾补齐。
     // 构建期已定型的行不再进入收尾重解析（"收尾只扫描未定义"）。
     for (const Operand& operand : line.arguments) {
@@ -107,12 +126,11 @@ void parseFormOperand(Operand& operand, const QString& text, const AstResolver& 
     if (resolve) operand.ast = resolve(text);
 }
 
-// Quoted operands keep their unquoted raw value for the legacy string consumers,
-// while also carrying the same load-time node required by CALLF and other AST-only
-// execution paths.
+// Quoted operands carry runtime values in both raw and the literal AST.
+// FORM/text branches retain their source and never enter this function.
 void parseQuotedOperand(Operand& operand, const QString& text) {
     operand.isString = true;
-    operand.raw = text.mid(1, text.length() - 2);
+    decodeStringLiteral(QStringView(text).mid(1, text.length() - 2), operand.raw);
     operand.ast = QSharedPointer<LiteralNode>::create(operand.raw);
 }
 
@@ -471,23 +489,12 @@ WordCollection AstBuilder::tokenize(const QString& line) {
             const QChar quote = ch;
             const int start = i;
             ++i;
-            QString value;
+            const int begin = i;
             while (i < n && line.at(i) != quote) {
-                if (line.at(i) == '\\' && i + 1 < n) {
-                    const QChar esc = line.at(i + 1);
-                    switch (esc.toLatin1()) {
-                    case 'n': value += '\n'; break;
-                    case 't': value += '\t'; break;
-                    case 's': value += ' ';  break;
-                    case '\\': value += '\\'; break;
-                    default: value += esc; break;
-                    }
-                    i += 2;
-                    continue;
-                }
-                value += line.at(i);
-                ++i;
+                if (line.at(i++) == QLatin1Char('\\') && i < n) ++i;
             }
+            QString value;
+            decodeStringLiteral(QStringView(line).mid(begin, i - begin), value);
             if (i < n) ++i;   // closing quote
             wc.addWord(WordKind::String, value, line.mid(start, i - start), true);
             continue;
@@ -770,13 +777,13 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     // 空行 / 注释（C# NullLine）
     if (trimmed.isEmpty() || trimmed.startsWith(';')) {
         line.kind = LineKind::Null;
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // 预处理指令（C# ParseSharpLine 的输入；此处仅保留）
     if (trimmed.startsWith('#')) {
         line.kind = LineKind::Preprocessor;
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // 标签行
@@ -820,7 +827,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             }
         }
         line.arguments = { Operand(line.labelName) };
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // 赋值语句（函数名 = 特例：AssignOperator）
@@ -911,7 +918,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             for (const auto& text : assignmentValues(rhs)) line.assignmentAsts.append(valueResolver(text));
         }
         line.arguments = { dest, value };
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // 后缀自增/自减**语句**：`I++` / `BAG:COUNT--` / `LOCAL:(… == 0)++`
@@ -941,7 +948,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             if (resolveQuiet) target.ast = resolveQuiet(body);
             else if (resolve) target.ast = resolve(body);
             line.arguments = { target };
-            return finalized(std::move(line));
+            return finalized(std::move(line), diagnostics);
         }
     }
 
@@ -971,7 +978,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             if (resolveQuiet) target.ast = resolveQuiet(body);
             else if (resolve) target.ast = resolve(body);
             line.arguments = { target };
-            return finalized(std::move(line));
+            return finalized(std::move(line), diagnostics);
         }
     }
 
@@ -980,7 +987,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     const WordCollection wc = tokenize(trimmed);
     if (wc.isEmpty()) {
         line.kind = LineKind::Null;
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     line.kind = LineKind::Instruction;
@@ -1030,7 +1037,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             if (resolve) form.ast = StrFormParser::parse(callText, resolve);
             line.arguments.append(form);
             line.isFunctionCall = true;
-            return finalized(std::move(line));
+            return finalized(std::move(line), diagnostics);
         }
         // Function statements use the command spelling `NAME arg1, arg2`.
         // A leading parenthesized operand is still only one operand; it does
@@ -1066,7 +1073,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         if (resolve) call.ast = resolve(exprText);
         line.arguments.append(call);
         line.isFunctionCall = true;
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // C# ENCODETOUNI statement uses FORM_STR_NULLABLE, unlike its expression
@@ -1076,7 +1083,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         Operand form(text);
         if (resolve) form.ast = StrFormParser::parse(text, resolve);
         line.arguments.append(form);
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // CALL 族特例：CALL / CALLFORM / CALLF / TRYCALL* / JUMP* / BEGIN
@@ -1165,7 +1172,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
                 line.arguments.append(operand);
             }
         }
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // PRINTBUTTON 族（PRINTBUTTON / PRINTBUTTONC / PRINTBUTTONLC）的每个参数
@@ -1201,7 +1208,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             }
             line.arguments.append(operand);
         }
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // HTML_PRINT 的参数是一个完整字符串表达式，不按空白或逗号拆分。
@@ -1212,7 +1219,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             if (resolve) operand.ast = resolve(expr);
             line.arguments.append(operand);
         }
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
     if (line.functionName == QLatin1String("HTML_PRINT")
         || line.functionName == QLatin1String("HTML_PRINT_ISLAND")) {
@@ -1240,7 +1247,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
                 line.arguments.append(flag);
             }
         }
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // ---- PRINT 族（对齐 C# PRINT_Instruction：参数形态由**指令名后缀**决定）----
@@ -1272,7 +1279,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             part.kind = PrintTemplatePart::Kind::Text;
             part.text = rest;
             line.printTemplate->parts.append(part);
-            return finalized(std::move(line));
+            return finalized(std::move(line), diagnostics);
         }
         // 表达式 / 格式化串：只去掉行尾多余的逗号，保留空白（用于列对齐）
         // C# STR_EXPRESSION / FORM_STR 也是从命令名之后到行尾，不修剪空白。
@@ -1293,7 +1300,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
                 part.expression = operand.ast;
                 line.printTemplate->parts.append(part);
             }
-            return finalized(std::move(line));
+            return finalized(std::move(line), diagnostics);
         }
         // StrExpression / FORMS：装载期生成独立的文本与求值片段
         if (!expr.isEmpty()) {
@@ -1319,7 +1326,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             part.expression = operand.ast;
             line.printTemplate->parts.append(part);
         }
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // C# AnalyzePrintV: a leading apostrophe reads literal text up to the
@@ -1334,17 +1341,13 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             if (text[i] == QLatin1Char('\'')) {
                 ++i;
                 operand.isString = true;
+                const int begin = i;
                 while (i < text.size() && text[i] != QLatin1Char(',')) {
-                    QChar ch = text[i++];
-                    if (ch == QLatin1Char('\\') && i < text.size()) {
-                        const QChar escaped = text[i++];
-                        if (escaped == 's') ch = QLatin1Char(' ');
-                        else if (escaped == 'S') ch = QChar(0x3000);
-                        else if (escaped == 't') ch = QLatin1Char('\t');
-                        else if (escaped == 'n') ch = QLatin1Char('\n');
-                        else ch = escaped;
-                    }
-                    operand.raw += ch;
+                    if (text[i++] == QLatin1Char('\\') && i < text.size()) ++i;
+                }
+                if (!decodeStringLiteral(QStringView(text).mid(begin, i - begin), operand.raw)) {
+                    line.isError = true;
+                    line.mutableErrMes() = QCoreApplication::translate("ParseDiagnostics", "字符逃逸缺失");
                 }
             } else {
                 const int end = StrFormParser::findTopLevel(text, ',', i, -1);
@@ -1356,7 +1359,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             line.arguments.append(operand);
             if (i < text.size() && text[i] == ',') ++i;
         }
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // CUSTOMDRAWLINE takes literal text (C# CUSTOMDRAWLINE_Instruction),
@@ -1372,7 +1375,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             operand.ast = QSharedPointer<LiteralNode>::create(text);
             line.arguments.append(operand);
         }
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // 格式化串指令：整行操作数按 StrForm 解析（文本 + {expr}/%expr%）
@@ -1385,7 +1388,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             }
             line.arguments.append(operand);
         }
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // 声明型扩展语句（VARI/VARS，regOpaque 注入）：C# 在 ParseLine 里对它们
@@ -1396,7 +1399,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     if (isOpaqueStatement(line.functionName)) {
         const QString rest = trimmed.mid(first.text.length()).trimmed();
         if (!rest.isEmpty()) line.arguments.append(Operand(rest));
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // 其余指令：按指令规范决定切分方式（对齐 C# ArgumentParser）
@@ -1429,7 +1432,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             if (i >= 2) line.mutableColumnDefaults().append(operand.ast);
             line.arguments.append(operand);
         }
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // 单表达式参数（INT/STR/EXPRESSION/FORM_STR）：整行作为一个表达式
@@ -1453,9 +1456,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             } else if (isFormArgument(rest)) {
                 parseFormOperand(operand, rest, resolve);
             } else if (wholeQuoted(rest)) {
-                operand.isString = true;
-                operand.raw = rest.mid(1, rest.length() - 2);
-                operand.ast = QSharedPointer<LiteralNode>::create(operand.raw);
+                parseQuotedOperand(operand, rest);
             } else if (rest.startsWith('%') || rest.startsWith('$')) {
                 operand.isVariable = true;
             } else if (resolve) {
@@ -1467,7 +1468,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
                 line.condition = resolve(rest);
             }
         }
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // ARRAYCOPY 两个参数都是完整字符串表达式。FORM 名字可能含有空格，
@@ -1482,7 +1483,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             else if (resolve) operand.ast = resolve(text);
             line.arguments.append(operand);
         }
-        return finalized(std::move(line));
+        return finalized(std::move(line), diagnostics);
     }
 
     // 逗号族（CALL/ForNext/Case/Expressions）：仅按顶层逗号切分；Raw：空白+逗号
@@ -1538,7 +1539,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         }
     }
 
-    return finalized(std::move(line));
+    return finalized(std::move(line), diagnostics);
 }
 
 namespace {

@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "strform_parser.h"
+#include "string_literal.h"
 
 #include <QDebug>
 
@@ -298,12 +299,9 @@ QSharedPointer<StrFormNode> StrFormParser::parse(const QString& text, const Expr
         //   \s -> 半角空格   \S -> 全角空格   \t -> TAB   \n -> 换行
         //   \@ -> 条件式（上面已处理）        其它 -> 直接取该字符
         if (ch == QLatin1Char('\\') && i + 1 < n) {
-            const QChar esc = text.at(i + 1);
-            if (esc == QLatin1Char('s'))      b.pending += QLatin1Char(' ');
-            else if (esc == QLatin1Char('S')) b.pending += QChar(0x3000);
-            else if (esc == QLatin1Char('t')) b.pending += QLatin1Char('\t');
-            else if (esc == QLatin1Char('n')) b.pending += QLatin1Char('\n');
-            else                              b.pending += esc;
+            QString decoded;
+            if (!decodeStringLiteral(QStringView(text).mid(i, 2), decoded)) return nullptr;
+            b.pending += decoded;
             ++i;
             continue;
         }

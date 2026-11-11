@@ -1906,7 +1906,8 @@ QString VariableStorage::csvCharaStr(const QString& name, int charaId, int index
 
 // ================= 角色数据变量（CHARADATA） =================
 void VariableStorage::registerCharaDataVariable(const QString &name, bool isString,
-                                                int elementDimension)
+                                                int elementDimension,
+                                                const QString &sourceScript)
 {
 		if (name.isEmpty()) return;
 		qDebug() << "[var] registerCharaData" << name << "str =" << isString
@@ -1914,7 +1915,24 @@ void VariableStorage::registerCharaDataVariable(const QString &name, bool isStri
 		CharaDataInfo info;
 		info.isString = isString;
 		info.dimension = qBound(0, elementDimension, 2);
-		m_charaDataVars.insert(eraUpperKey(name), info);
+		info.sourceScript = sourceScript;
+		auto &contributions = m_charaDataVars[eraUpperKey(name)];
+		contributions.removeIf([&sourceScript](const CharaDataInfo &previous) {
+			return previous.sourceScript == sourceScript;
+		});
+		contributions.append(info);
+}
+
+void VariableStorage::removeCharaDataDeclarationsFrom(const QString &sourceScript)
+{
+		if (sourceScript.isEmpty()) return;
+		for (auto it = m_charaDataVars.begin(); it != m_charaDataVars.end();) {
+			it.value().removeIf([&sourceScript](const CharaDataInfo &info) {
+				return info.sourceScript == sourceScript;
+			});
+			if (it.value().isEmpty()) it = m_charaDataVars.erase(it);
+			else ++it;
+		}
 }
 
 bool VariableStorage::isCharaDataVariable(const QString &name) const
@@ -1925,13 +1943,13 @@ bool VariableStorage::isCharaDataVariable(const QString &name) const
 bool VariableStorage::isCharaDataString(const QString &name) const
 {
 		const auto it = m_charaDataVars.constFind(eraUpperKey(name));
-		return it != m_charaDataVars.constEnd() && it.value().isString;
+		return it != m_charaDataVars.constEnd() && it.value().last().isString;
 }
 
 int VariableStorage::charaDataDimension(const QString &name) const
 {
 		const auto it = m_charaDataVars.constFind(eraUpperKey(name));
-		return it == m_charaDataVars.constEnd() ? 0 : it.value().dimension;
+		return it == m_charaDataVars.constEnd() ? 0 : it.value().last().dimension;
 }
 
 // 实参规约（对齐 C# VariableParser.ReduceVariable）：

@@ -145,7 +145,10 @@ public:
 		// 内建角色变量（CHARACTER_VARIABLES）在构造时登记；用户 `#DIM(S) CHARADATA X`
 		// 由 EraParseTable 登记。elementDimension 是「每个角色的元素维数」
 		// （NAME 之类标量为 0，CFLAG 为 1，二维角色数组为 2）。
-		void registerCharaDataVariable(const QString &name, bool isString, int elementDimension);
+		// sourceScript 为空表示内建/宿主登记，不随脚本版本撤销。
+		void registerCharaDataVariable(const QString &name, bool isString, int elementDimension,
+		                               const QString &sourceScript = QString());
+		void removeCharaDataDeclarationsFrom(const QString &sourceScript);
 		[[nodiscard]] bool isCharaDataVariable(const QString &name) const;
 		[[nodiscard]] bool isCharaDataString(const QString &name) const;
 		[[nodiscard]] int charaDataDimension(const QString &name) const;
@@ -939,9 +942,14 @@ private:
 		QList<qint64> m_b;
 		QList<qint64> m_c;
 
-		// 角色数据变量元信息：名字(大写) -> {是否字符串, 元素维数}
-		struct CharaDataInfo { bool isString = false; int dimension = 1; };
-		QHash<QString, CharaDataInfo> m_charaDataVars;
+		// 角色数据变量登记：名字(大写) -> 按登记顺序的来源贡献。
+		// 最后一项是当前分类；撤销脚本时恢复此前贡献（包括内建/宿主登记）。
+		struct CharaDataInfo {
+			bool isString = false;
+			int dimension = 1;
+			QString sourceScript;
+		};
+		QHash<QString, QList<CharaDataInfo>> m_charaDataVars;
 
 		// 已登记角色：运行时下标 -> CSV 模板号；以及存在模板的番号集合（EXISTCSV）
 		QList<int> m_charaList;

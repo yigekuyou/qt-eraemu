@@ -1321,6 +1321,7 @@ void EraParseTable::prepareScriptDeclarations(const QString& scriptName) {
             m_variables.removeLocalScope(eravar::segmentKeyText(scriptName, i));
     }
     m_variables.removeGlobalDeclarationsFrom(scriptName);
+    if (m_variableStorage) m_variableStorage->removeCharaDataDeclarationsFrom(scriptName);
     m_declarationScripts.remove(scriptName);
 }
 

@@ -476,10 +476,86 @@ static void headerReplacementWithdrawsOwnedGlobals(bool preRegister = false) {
                "audit4: replacing source withdraws only declarations it owns");
 }
 
+// AUDIT #4: runtime classification belongs to the same script version as its declaration.
+static void headerReplacementWithdrawsRuntimeCharaData(bool preRegister = false) {
+    const auto auditCheck = [](bool condition, const char* message) {
+        if (!condition) std::fprintf(stderr, "[FAIL] %s\n", message);
+        check(condition, QString::fromLatin1(message));
+    };
+    const QString file = QStringLiteral("CLASSIFICATION.ERH");
+    const QStringList finalSource{QStringLiteral("#DIM FOO, 2")};
+    ProcessState cleanState;
+    VariableStorage cleanStorage;
+    EraParseTable clean(&cleanState);
+    clean.setVariableStorage(&cleanStorage);
+    auditCheck(clean.loadScript(file, clean.buildScriptAst(file, finalSource, file, true), true),
+               "audit4-runtime: clean header accepted");
+    clean.markLoadComplete();
+
+    ProcessState state;
+    VariableStorage storage;
+    EraParseTable table(&state);
+    table.setVariableStorage(&storage);
+    // Ownerless registrations (including built-ins) must survive script withdrawal.
+    storage.registerCharaDataVariable(QStringLiteral("HOSTCHARA"), true, 0);
+    auditCheck(table.loadScript(file, table.buildScriptAst(file,
+                   {QStringLiteral("#DIM CHARADATA FOO, 3"),
+                    QStringLiteral("#DIMS CHARADATA REMOVEDCHARA, 4"),
+                    QStringLiteral("#DIM CHARADATA CFLAG, 2"),
+                    QStringLiteral("#DIM CHARADATA HOSTCHARA, 2")}, file, true), true),
+               "audit4-runtime: original header accepted");
+    const QString other = QStringLiteral("PERSISTENT.ERH");
+    auditCheck(table.loadScript(other, table.buildScriptAst(other,
+                   {QStringLiteral("#DIMS CHARADATA OTHERCHARA, 5")}, other, true), true),
+               "audit4-runtime: unrelated owner accepted");
+    table.markLoadComplete();
+    auditCheck(storage.isCharaDataVariable(QStringLiteral("FOO"))
+                   && storage.isCharaDataVariable(QStringLiteral("REMOVEDCHARA")),
+               "audit4-runtime: original runtime classifications installed");
+    auditCheck(table.beginIncrementalLoad(), "audit4-runtime: replacement session accepted");
+    if (preRegister) {
+        table.beginDeclarationPreRegistration();
+        const auto scan = declscan::scanScript(finalSource, file,
+                                               QStringLiteral("/game/CLASSIFICATION.ERH"), true);
+        for (const auto& site : scan.declarations) table.preRegisterDeclaration(site);
+        table.finishDeclarationPreRegistration();
+    }
+    const auto replacement = table.buildScriptAst(file, finalSource, file, true);
+    auditCheck(!storage.isCharaDataVariable(QStringLiteral("FOO"))
+                   && !storage.isCharaDataVariable(QStringLiteral("REMOVEDCHARA")),
+               "audit4-runtime: AST construction withdraws replaced and deleted classification");
+    auditCheck(table.loadScript(file, replacement, true),
+               "audit4-runtime: replacement header accepted");
+    table.markLoadComplete();
+    const auto* actual = table.variableTable().find(QStringLiteral("FOO"));
+    const auto* expected = clean.variableTable().find(QStringLiteral("FOO"));
+    auditCheck(actual && expected && actual->isCharaData == expected->isCharaData
+                   && actual->lengths == expected->lengths
+                   && storage.isCharaDataVariable(QStringLiteral("FOO"))
+                          == cleanStorage.isCharaDataVariable(QStringLiteral("FOO")),
+               "audit4-runtime: replacement declaration and storage equal clean load");
+    auditCheck(!table.variableTable().find(QStringLiteral("REMOVEDCHARA"))
+                   && !storage.isCharaDataVariable(QStringLiteral("REMOVEDCHARA")),
+               "audit4-runtime: deleted declaration leaves no runtime classification");
+    auditCheck(storage.isCharaDataVariable(QStringLiteral("OTHERCHARA"))
+                   && storage.isCharaDataString(QStringLiteral("OTHERCHARA"))
+                   && storage.charaDataDimension(QStringLiteral("OTHERCHARA")) == 1,
+               "audit4-runtime: unrelated script classification survives");
+    auditCheck(storage.isCharaDataVariable(QStringLiteral("CFLAG"))
+                   && !storage.isCharaDataString(QStringLiteral("CFLAG"))
+                   && storage.charaDataDimension(QStringLiteral("CFLAG")) == 1
+                   && storage.isCharaDataVariable(QStringLiteral("HOSTCHARA"))
+                   && storage.isCharaDataString(QStringLiteral("HOSTCHARA"))
+                   && storage.charaDataDimension(QStringLiteral("HOSTCHARA")) == 0,
+               "audit4-runtime: built-in and ownerless classifications survive");
+}
+
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
     qDebug() << "Load/save contracts: out-of-phase calls are defined behaviour";
 
+    headerReplacementWithdrawsRuntimeCharaData();
+    headerReplacementWithdrawsRuntimeCharaData(true);
     headerReplacementWithdrawsOwnedGlobals();
     headerReplacementWithdrawsOwnedGlobals(true);
     incrementalReplacementUsesCurrentDeclarations();

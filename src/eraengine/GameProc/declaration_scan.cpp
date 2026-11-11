@@ -324,7 +324,7 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
         // (角色号, 元素下标) 存取（否则元素互相覆盖，表现为「变量似乎不可变」）。
         if (decl.isCharaData && !decl.isReference && storage) {
             storage->registerCharaDataVariable(
-                decl.name, decl.type == OperandType::Str, decl.dimension);
+                decl.name, decl.type == OperandType::Str, decl.dimension, decl.sourceScript);
         }
         // CONST 声明的初值即常数（供 #DIM 维数引用）。
         // **归属作用域**：与 decl.scope 同一判据（GLOBAL 关键字 / 头文件文件级 /

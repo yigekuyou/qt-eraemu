@@ -317,9 +317,83 @@ QList<ParseDiagnostic> withCode(const QList<ParseDiagnostic>& in, const QString&
 
 }  // namespace
 
+// AUDIT #3: declarations, built AST and installed ScriptData describe one version.
+static void incrementalReplacementUsesCurrentDeclarations(bool preRegister = false) {
+    const QString file = QStringLiteral("VERSION.ERB");
+    const QStringList oldSource{QStringLiteral("@F"), QStringLiteral("#DIM VALUE, 3"),
+                                QStringLiteral("VALUE = 123")};
+    const QStringList finalSource{QStringLiteral("@F"), QStringLiteral("#DIMS VALUE, 2"),
+                                  QStringLiteral("VALUE = hello")};
+    ProcessState cleanState;
+    EraParseTable clean(&cleanState);
+    const auto expected = clean.buildScriptAst(file, finalSource);
+    check(clean.loadScript(file, expected), "audit3: clean load accepted");
+    clean.markLoadComplete();
+
+    ProcessState changedState;
+    EraParseTable changed(&changedState);
+    if (preRegister) {
+        changed.beginDeclarationPreRegistration();
+        const auto scan = declscan::scanScript(oldSource, file, file, false);
+        for (const auto& site : scan.declarations) changed.preRegisterDeclaration(site);
+        changed.finishDeclarationPreRegistration();
+    }
+    check(changed.loadScript(file, changed.buildScriptAst(file, oldSource)),
+          "audit3: original load accepted");
+    changed.markLoadComplete();
+    check(changed.beginIncrementalLoad(), "audit3: incremental session accepted");
+    if (preRegister) {
+        changed.beginDeclarationPreRegistration();
+        const auto scan = declscan::scanScript(finalSource, file, file, false);
+        for (const auto& site : scan.declarations) changed.preRegisterDeclaration(site);
+        changed.finishDeclarationPreRegistration();
+    }
+    const auto replacement = changed.buildScriptAst(file, finalSource);
+    const auto& actualRhs = replacement.lines.at(2).arguments.at(1).ast;
+    const auto& expectedRhs = expected.lines.at(2).arguments.at(1).ast;
+    check(actualRhs && expectedRhs && actualRhs->kind() == expectedRhs->kind(),
+          "audit3: replacement RHS kind equals clean load");
+    check(actualRhs && expectedRhs && actualRhs->valueType() == expectedRhs->valueType(),
+          "audit3: replacement RHS valueType equals clean load");
+    check(changed.loadScript(file, replacement), "audit3: replacement load accepted");
+    changed.markLoadComplete();
+    const LogicalLine* actualLine = changed.lineAt(file, 2);
+    const LogicalLine* expectedLine = clean.lineAt(file, 2);
+    check(actualLine && expectedLine && actualLine->isError == expectedLine->isError
+              && !actualLine->isError,
+          "audit3: replacement ScriptData isError equals clean load");
+    check(actualLine && actualLine->arguments.at(1).ast == actualRhs,
+          "audit3: load and finalization preserve the built RHS");
+    const QString scope = eravar::segmentKeyText(file, 0);
+    const VariableDecl* actualDecl = changed.variableTable().find(QStringLiteral("VALUE"), scope);
+    const VariableDecl* expectedDecl = clean.variableTable().find(QStringLiteral("VALUE"), scope);
+    check(actualDecl && expectedDecl && actualDecl->type == expectedDecl->type
+              && actualDecl->type == OperandType::Str && actualDecl->lengths == expectedDecl->lengths
+              && actualDecl->lengths == QList<int>{2},
+          "audit3: replacement declaration type and lengths equal clean load");
+
+
+    // 预登记会话之后允许普通入口再替换；移走标签时旧段也必须消失。
+    check(changed.beginIncrementalLoad(), "audit3: second incremental session accepted");
+    const QStringList movedSource{QStringLiteral("; moved label"), QStringLiteral("@F"),
+                                  QStringLiteral("#DIM VALUE, 4"), QStringLiteral("VALUE = 7")};
+    const auto moved = changed.buildScriptAst(file, movedSource);
+    check(changed.variableTable().localsOf(scope).isEmpty(),
+          "audit3: AST build removes the obsolete segment declaration");
+    check(changed.loadScript(file, moved), "audit3: moved segment load accepted");
+    changed.markLoadComplete();
+    const auto* movedDecl = changed.variableTable().find(
+        QStringLiteral("VALUE"), eravar::segmentKeyText(file, 1));
+    check(movedDecl && movedDecl->type == OperandType::Int && movedDecl->lengths == QList<int>{4},
+          "audit3: next version after pre-registration uses its own declaration");
+}
+
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
     qDebug() << "Load/save contracts: out-of-phase calls are defined behaviour";
+
+    incrementalReplacementUsesCurrentDeclarations();
+    incrementalReplacementUsesCurrentDeclarations(true);
 
     ProcessState state;
     VariableStorage storage;

@@ -506,7 +506,7 @@ public:
     void preRegisterDeclaration(const declscan::DeclarationSite& site);
     void finishDeclarationPreRegistration();   // 结算：维数/初值/用户函数类型
     // 一段源码的声明 -> 变量表（**唯一登记入口**）：buildScriptAst 的前置步骤与
-    // loadScript 都调它。已预登记（装载器路径）或本脚本已登记过 => 空操作。
+    // loadScript 都调它。本版本已由预登记或构建入口登记过 => 空操作。
     // 登记循环本身也只有一份（declscan::registerScannedDeclarations）。
     void registerScriptDeclarations(const QString& scriptName, const declscan::Scan& scan);
     [[nodiscard]] bool declarationsPreRegistered() const { return m_declarationsPreRegistered; }
@@ -798,6 +798,9 @@ private:
     // loadScript 随后装载同一脚本时不再登记第二遍（声明/诊断都只出现一次）。
     // **只去重，不参与任何类型判定** —— 类型判定只有一份（m_variables）。
     QSet<QString> m_declarationScripts;
+    // AST 前准备、安装时消费；预登记和 build/load 不会彼此撤销新版本声明。
+    QSet<QString> m_preparedDeclarationScripts;
+    void prepareScriptDeclarations(const QString& scriptName);
     // 声明已定稿（resolveGlobalDeclarations 的 resolveDimensions 跑过）：
     // 私有名表安装（installPrivateScopes）的前置条件。
     bool m_declarationsResolved = false;

@@ -446,6 +446,7 @@ void EraParseTable::clear() {
     // 求值器上的提供者清空，标志不复位就会带着空提供者进入下一局）。
     m_declarationsPreRegistered = false;
     m_declarationScripts.clear();
+    m_preparedDeclarationScripts.clear();
     m_constProvidersReady = false;
     m_declarationsResolved = false;
     // 信号位置与旧实现相同（在全部字段复位之后）：装载期 clear 不按 Effects
@@ -551,6 +552,7 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
     // 不含该名字，这一趟不发生（不引入每脚本一次的全索引扫描）。
     // 被替换掉的旧版本贡献的函数名（大写）；装载收尾时与本次新贡献的并集
     // 一起重算 m_functions。
+    prepareScriptDeclarations(scriptName);
     QSet<QString> replacedFunctionNames;
     if (m_scripts.contains(scriptName)) {
         // 旧 AST 的行级装载期诊断（Load）随旧行一起作废：它们不是「重跑的产物」，
@@ -567,24 +569,15 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
         // 形参名表与函数表也必须**只剩新版本的那一份**。行是权威来源，换了就是
         // 换了：旧段身份键（脚本 + 旧行号）逐个删除 —— 如果新版本把标签挪了行，
         // 只覆盖同键的 insert 会留下一份永远不该再被查到的旧集合。
-        QSet<QString> oldScopes;
         for (int i = 0; i < old.lines.size(); ++i) {
             if (old.lines.at(i).kind != LineKind::FunctionLabel) continue;
             const QString scopeKey = eravar::segmentKeyText(scriptName, i);
-            oldScopes.insert(scopeKey);
             m_paramNamesBySegment.remove(scopeKey);
             replacedFunctionNames.insert(old.lines.at(i).labelName.toUpper());
         }
-        // VariableTable 也按段身份保存私有声明；若只删索引/函数表，旧 #DIM
-        // 会以 first-wins 继续遮蔽新脚本同段的新声明（例如 Int 数组替换成 Str）。
-        for (const QString& scopeKey : oldScopes)
-            m_variables.removeLocalScope(scopeKey);
-        // 函数声明贡献按脚本名整份删除（与上面的标签索引删除同点、同语义）。
+        // 函数声明贡献随 ScriptData 安装替换；变量声明已在 AST 构建前准备，
+        // 此处不能再撤销，否则会删除新 AST 所使用的那一版声明。
         replacedFunctionNames.unite(dropScriptFunctionContribution(scriptName));
-
-        // 替换同一脚本 = 新版本的行可能带来新的声明：允许这次重新登记（与替换前
-        // 的行为一致；旧版本已登记的声明仍按 first-wins 留在表里，pre-existing）。
-        m_declarationScripts.remove(scriptName);
 
         for (auto it = m_labelIndex.begin(); it != m_labelIndex.end();) {
             QList<LabelRef>& list = it.value();
@@ -889,6 +882,7 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
     for (const QString& name : touchedFunctions) refreshUserFunction(name);
 
     m_scripts.insert(scriptName, data);
+    m_preparedDeclarationScripts.remove(scriptName);
     m_privateDefaultPlans.clear();   // 新脚本可能带来新的私有声明 -> 计划重建
     // 注意：m_paramNamesBySegment 是「段身份 -> 形参名」的装载期表，不是按函数名
     // 的 append-only 表：本脚本的条目已在扫描时写入，替换脚本时旧段身份键已逐个
@@ -951,6 +945,7 @@ declscan::BuiltScript EraParseTable::buildScriptAst(const QString& scriptName,
         built.scan = declscan::scanScript(lines, scriptName, isHeaderFile);
     }
     const declscan::Scan& scan = built.scan;
+    prepareScriptDeclarations(scriptName);
     registerScriptDeclarations(scriptName, scan);
 
     // ② 逐行构建。作用域随段切换（与 loadScript 的 currentFunctionLine 同一事实，
@@ -1008,6 +1003,7 @@ bool EraParseTable::beginIncrementalLoad() {
     // 旧缓存条目一律不可再用（含「同一段身份文本、不同脚本内容」的情形）。
     invalidateRuntimeRefCache();
     m_phase = LoadPhase::Loading;
+    m_declarationsPreRegistered = false;
     return true;
 }
 
@@ -1292,6 +1288,8 @@ void EraParseTable::beginDeclarationPreRegistration() {
 }
 
 void EraParseTable::preRegisterDeclaration(const declscan::DeclarationSite& site) {
+    prepareScriptDeclarations(site.scriptName);
+    m_declarationScripts.insert(site.scriptName);
     // 段身份/私有-广域判定由扫描器给出（declaration_scan.cpp 的 scopeKeyOf），
     // 这里只按声明种类选登记入口 —— 不重算、也不再判一次「哪行算声明」。
     if (site.kind == declscan::DeclarationKind::ScopedVariable) {
@@ -1311,13 +1309,25 @@ void EraParseTable::finishDeclarationPreRegistration() {
     resolveGlobalDeclarations();
 }
 
+// 每个脚本版本先准备声明，再构建 AST，最后安装 ScriptData。
+// prepared 状态由安装消费；预登记的多个站点以及随后的 build/load 共用一次准备。
+void EraParseTable::prepareScriptDeclarations(const QString& scriptName) {
+    if (m_preparedDeclarationScripts.contains(scriptName)) return;
+    m_preparedDeclarationScripts.insert(scriptName);
+    const auto old = m_scripts.constFind(scriptName);
+    if (old == m_scripts.constEnd()) return;
+    for (int i = 0; i < old->lines.size(); ++i) {
+        if (old->lines.at(i).kind == LineKind::FunctionLabel)
+            m_variables.removeLocalScope(eravar::segmentKeyText(scriptName, i));
+    }
+    m_declarationScripts.remove(scriptName);
+}
+
 void EraParseTable::registerScriptDeclarations(const QString& scriptName,
                                               const declscan::Scan& scan) {
-    // 三种「声明已就位」的情形都不重复登记（诊断因此只出现一次）：
-    //   · 装载器已按全部文件预登记（生产路径）；
-    //   · 本脚本的声明已由脚本级构建（buildScriptAst）的前置步骤登记过；
-    //   · 空脚本。
-    if (m_declarationsPreRegistered || m_declarationScripts.contains(scriptName)) return;
+    // 预登记和 buildScriptAst 都标记本脚本；不能按会话布尔值跳过，
+    // 因为同一会话中也可能替换一个已经安装的脚本版本。
+    if (m_declarationScripts.contains(scriptName)) return;
     m_declarationScripts.insert(scriptName);
     // 登记循环只有一份（declscan::registerScannedDeclarations）：SharpDirective 与
     // VARI/VARS 都走 registerDeclaration 按 kind 分流（函数外的 VARI/VARS 不登记，

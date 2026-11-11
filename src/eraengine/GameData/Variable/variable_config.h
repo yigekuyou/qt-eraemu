@@ -19,6 +19,7 @@
 #define VARIABLE_CONFIG_H
 
 #include <QString>
+#include <QStringList>
 #include <QHash>
 #include <QPair>
 #include <QVector>
@@ -36,6 +37,7 @@ class VariableConfig
 {
 private:
     QMap<QString, VariableSizeInfo> variableSizes;
+    QMap<QString, QStringList> extensionSaveKeys;
     
 public:
     VariableConfig();
@@ -43,6 +45,7 @@ public:
     // 只解析：字节已由 CsvTextTable 读过（一次）——见 csv_text_table.h
     bool loadFromText(const QString& text);
     void loadDefaults();
+    [[nodiscard]] QStringList extensionKeys(bool global, const QString& family) const;
     
     int getSize1D(const QString& name) const;
     QPair<int, int> getSize2D(const QString& name) const;

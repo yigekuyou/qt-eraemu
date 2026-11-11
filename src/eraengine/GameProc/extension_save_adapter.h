@@ -22,24 +22,12 @@
 
 #include "GameData/era_binary_data.h"
 
-// ---------------------------------------------------------------------------
-// ExtensionSaveAdapter —— 扩展状态的**存档恢复**（唯一入口）
-//
-// 原来以自由函数 `forksave::restoreEmExtensions` 躺在 fork_extension.h 里，
-// 与「注册入口」混在同一个头文件；现独立成一个类，职责单一：
-//   EM 私家版存档扩展段（EraBinaryData::Document::extensions）
-//     MAP      -> forkmap::restoreMap
-//     XML      -> forkxml::restoreDocument
-//     DT       -> forkdt::restoreTable
-//
-// 调用时机由执行引擎决定：**真正读档**时调用（存档一览 / 快照构建不调用 ——
-// 那时不该改运行期 store）。某一项解析失败不阻断其余项。
-//
-// 写侧现状（不变）：EraBinaryData::encode 仍只写 1809 变量表、不产出本扩展段。
-// 因此从 EM 旧档读进来的 MAP/XML/DT 本次会话可用，但再存档不会写回。
-// ---------------------------------------------------------------------------
+// EM 扩展的采集/恢复边界。采集按 VariableSize.csv 的 SAVE_* / GLOBAL_*
+// 名单顺序，依次写 MAP / XML / DT；恢复先验证全批再改 store。
+class VariableConfig;
 class ExtensionSaveAdapter {
 public:
+    static QList<EraBinaryData::Extension> capture(const VariableConfig& config, EraBinaryData::FileType type);
     // 返回 false = 任一项解析失败；失败时整个扩展批次不改动运行期 store。
     static bool restore(const QList<EraBinaryData::Extension>& extensions);
 };

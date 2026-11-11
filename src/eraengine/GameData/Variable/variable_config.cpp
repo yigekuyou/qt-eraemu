@@ -44,6 +44,14 @@ bool VariableConfig::loadFromText(const QString& text)
         QStringList parts = line.split(',');
         if (parts.size() >= 2) {
             QString name = parts[0].trimmed();
+            if (QStringList{"SAVE_MAPS", "SAVE_XMLS", "SAVE_DTS", "GLOBAL_MAPS", "GLOBAL_XMLS", "GLOBAL_DTS"}.contains(name)) {
+                auto& keys = extensionSaveKeys[name];
+                for (qsizetype i = 1; i < parts.size(); ++i) {
+                    const QString key = parts[i].trimmed();
+                    if (!keys.contains(key)) keys.append(key);
+                }
+                continue;
+            }
             VariableSizeInfo info;
             
             // Check if it's a 2D or 3D variable
@@ -227,4 +235,9 @@ QVector<int> VariableConfig::getSize3D(const QString& name) const
         return it.value().size3D;
     }
     return QVector<int>();
+}
+
+QStringList VariableConfig::extensionKeys(bool global, const QString& family) const
+{
+    return extensionSaveKeys.value((global ? QStringLiteral("GLOBAL_") : QStringLiteral("SAVE_")) + family);
 }

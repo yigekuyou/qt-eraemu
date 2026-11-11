@@ -42,6 +42,7 @@
 #include "extension_registry.h"
 #include "expression_ast.h"
 #include "variable_storage.h"
+#include "era_binary_data.h"
 
 namespace forkxml {
 
@@ -545,6 +546,18 @@ bool replaceNode(const XNodePtr& oldNode, const XNodePtr& newNode) {
 // 读档用：把存档扩展段里的 Xml（C# `doc.OuterXml`）写回文档字典。
 // 与 XML_DOCUMENT 的区别只在用途：那个是 ERB 显式建文档、同名算失败；
 // 这里是**恢复**存档里的同名文档（读档本来就要覆盖当前状态），解析失败不动既有项。
+QList<EraBinaryData::Extension> capture(const QStringList& keys)
+{
+    QList<EraBinaryData::Extension> out;
+    for (const QString& key : keys) {
+        const auto it = docStore().constFind(key);
+        if (it == docStore().cend()) continue;
+        EraBinaryData::Extension e; e.tag = quint8(EraSave1808::EmTag::Xml); e.key = key;
+        e.strings = {serialize(it.value())}; out.append(std::move(e));
+    }
+    return out;
+}
+
 bool validateDocument(const QString& outerXml)
 {
     bool ok = false;

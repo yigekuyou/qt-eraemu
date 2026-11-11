@@ -46,6 +46,7 @@
 #include "expression_ast.h"
 #include "logical_line.h"
 #include "variable_storage.h"
+#include "era_binary_data.h"
 
 namespace forkdt {
 
@@ -610,6 +611,18 @@ bool parseTableXml(const QString& key, const QString& schemaXml, const QString& 
 
 // 读档用：把存档扩展段里的 DT（架构 XML + 数据 XML）写回表 store。
 // 名字即 ERB 里 DT_* 族的第一参数；解析失败时不动既有表（旧档内容不会半途覆盖）。
+QList<EraBinaryData::Extension> capture(const QStringList& keys)
+{
+    QList<EraBinaryData::Extension> out;
+    for (const QString& key : keys) {
+        const auto it = tableStore().constFind(key);
+        if (it == tableStore().cend()) continue;
+        EraBinaryData::Extension e; e.tag = quint8(EraSave1808::EmTag::DataTable); e.key = key;
+        e.strings = {tableSchemaXml(it.value()), tableDataXml(it.value())}; out.append(std::move(e));
+    }
+    return out;
+}
+
 bool validateTable(const QString& key, const QString& schemaXml, const QString& dataXml)
 {
     DTable t;

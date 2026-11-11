@@ -267,20 +267,20 @@ void registerEnumFamily(ExtensionRegistry& ext, const ExtensionContext& ctx,
 // ---------------------------------------------------------------------------
 // 注册入口（只由 ExtensionRegistry 构造函数调用）
 // ---------------------------------------------------------------------------
-// ===========================================================================
-// 读档：EM 私家版存档扩展段 -> 运行期 store
-//
-// C# `VariableData.SaveEMDataToStreamBinary` 把 DataStringMaps / DataXmlDocument /
-// DataDataTables 三本字典按 [tag][key][payload] 写在变量表之后。本移植那三本
-// 字典的实现就是上面的 mapStore、forkxml 的 docStore、forkdt 的 tableStore ——
-// 所以读档就是按键写回去，不需要再做一次格式翻译。
-//
-// 与写侧的关系：写侧（EraBinaryData::encode）仍然只写 1809 的变量表、不产出这段
-// 扩展段，**本函数不会改变写出去的东西**。也就是说：从 EM 旧档读进来的 MAP/XML/DT
-// 在本次会话里可用，但再存档不会写回，下次读这份新档时它们仍是空的。
-// 这是写侧格式未变（用户约束）的直接后果，不是本函数可以掩盖的。
-// ===========================================================================
+// EM 存档按名单顺序采集；Map 内部键值保持插入顺序。
 namespace forkmap {
+QList<EraBinaryData::Extension> capture(const QStringList& keys)
+{
+    QList<EraBinaryData::Extension> out;
+    for (const QString& key : keys) {
+        const auto it = mapStore().constFind(key);
+        if (it == mapStore().cend()) continue;
+        EraBinaryData::Extension e; e.tag = quint8(EraSave1808::EmTag::Map); e.key = key;
+        for (const QString& k : it->keys) e.pairs.append({k, it->get(k)});
+        out.append(std::move(e));
+    }
+    return out;
+}
 // 读档：把一项 MAP 段按键写回 store（顺序即存档顺序，C# Dictionary 的实际表现）。
 // XML / DT 的恢复入口在各自模块；统一入口见 ExtensionSaveAdapter::restore。
 void restoreMap(const QString& key, const QList<QPair<QString, QString>>& pairs)

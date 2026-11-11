@@ -17,6 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "variable_storage.h"
+#include "extension_save_adapter.h"
 #include <cstring>
 #include <algorithm>
 #include <limits>
@@ -2758,6 +2759,7 @@ EraBinaryData::Document VariableStorage::captureBinarySave(EraBinaryData::FileTy
     }
     if(type!=EraBinaryData::FileType::Character)
         for(const auto& e:map.entries()) document.variables.append(readSaveEntry(e,-1));
+    document.extensions = ExtensionSaveAdapter::capture(m_variableConfig, type);
     self->setLocalContext(context);
     return document;
 }

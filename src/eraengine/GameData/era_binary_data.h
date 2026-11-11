@@ -8,7 +8,8 @@
 
 namespace EraBinaryData {
 // 存档容器版本的**唯一副本**：二进制头写入、文本起始标记里的数字都由它派生。
-// 改这个数字 = 主动让所有既有存档失效。
+// 写出仍为1809：扩展段沿用1808/1809已有可读布局，不改变容器版本。
+// 旧写器重存扩展仍可能丢失对象；新版读器继续接受1808和1809。
 //
 // 读侧**唯一**的兼容例外：1808（C# Emuera 的容器版本，也是本移植把私有作用域
 // 身份从「函数名」改成「段身份 (脚本, 段起点行)」之前写出的版本）。两个版本
@@ -69,8 +70,7 @@ struct Document {
     [[nodiscard]] bool legacyPrivateNames() const noexcept { return containerVersion != Version; }
     QList<Character> characters;
     QList<Variable> variables;
-    // 扩展段（Normal/Global 才有）。**写侧不产出**：encode() 只写 Version 与变量表，
-    // 读旧档得到的内容不会因为再存而写回去（写侧格式固定，见 era_save_1808.h）。
+    // Normal/Global 的扩展段：变量 EOF 后按列表顺序写 tag/key/payload，再写 EOF。
     QList<Extension> extensions;
 };
 // Native EraDataStream text (normal and GLOBAL); schema selects the normal/GLOBAL container.

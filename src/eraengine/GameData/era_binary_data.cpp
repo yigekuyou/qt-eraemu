@@ -203,7 +203,23 @@ bool encode(const Document& d, QByteArray& bytes, QString* error, bool gzip) {
         }
         for (const Variable& v : d.variables) w.variable(v);
         w.byte(End);
-        if(d.type==FileType::Normal || d.type==FileType::Global) w.byte(End);
+        if (d.type == FileType::Normal || d.type == FileType::Global) {
+            for (const Extension& e : d.extensions) {
+                if (!EraSave1808::isEmTag(e.tag)) fail("Invalid extension tag");
+                const bool map = e.emTag() == EraSave1808::EmTag::Map;
+                if ((map && (!e.strings.isEmpty() || e.pairs.size() > std::numeric_limits<qint32>::max()))
+                    || (!map && (!e.pairs.isEmpty() || e.strings.size() != EraSave1808::emPayloadStringCount(e.emTag()))))
+                    fail("Invalid extension payload shape");
+                w.byte(e.tag); w.string(e.key);
+                if (map) {
+                    w.fixed<qint32>(qint32(e.pairs.size()));
+                    for (const auto& pair : e.pairs) { w.string(pair.first); w.string(pair.second); }
+                } else {
+                    for (const QString& text : e.strings) w.string(text);
+                }
+            }
+            w.byte(End);
+        } else if (!d.extensions.isEmpty()) fail("Extensions require normal or global container");
         if (gzip) {
             QByteArray header = w.data.left(16);
             qToLittleEndian<quint64>(ZipMagic, header.data());
@@ -432,6 +448,7 @@ struct TextReader {
 }
 bool encodeText(const Document& d,QByteArray& bytes,QString* error) {
     try {
+        if (!d.extensions.isEmpty()) fail("EM extensions require binary save format");
         if(d.type!=FileType::Normal && d.type!=FileType::Global)fail("Native text supports normal and GLOBAL only");
         QStringList lines{QString::number(d.uniqueCode),QString::number(d.scriptVersion)};
         if(d.type==FileType::Global) {

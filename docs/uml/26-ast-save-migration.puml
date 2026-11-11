@@ -12,13 +12,15 @@ if (写出?) then (yes)
     普通：sav/save##.sav，排除 GLOBAL；
     GLOBAL：sav/global.sav，内置 GLOBAL/GLOBALS
     与 GLOBAL+SAVEDATA 声明；普通用户变量需 SAVEDATA。
-    extensions 不从 MAP/XML/DT store 采集。
+    Normal 按 VariableSize.csv 的 SAVE_MAPS/XMLS/DTS，
+    Global 按 GLOBAL_MAPS/XMLS/DTS 的名单顺序采集现存对象。
+    族序 MAP → XML → DT；Map 键值、XML 节点、DT 列/行保持顺序。
   end note
   if (普通 / GLOBAL 且 SystemSaveInBinary 为 false?) then (yes)
     :encodeText：EraDataStream 文本\nUTF-8 BOM / CRLF\n起始标记版本来自 Version = 1809;
     note right
       文本不能表达的嵌入 CR/LF、分隔行、
-      多维字符串或用户角色变量会拒写。
+      多维字符串、用户角色变量或非空 extensions 会拒写。
     end note
   else (binary)
     :encode：容器头 Version = 1809\nUTF-16LE 字符串 / 带标签数组;
@@ -26,7 +28,14 @@ if (写出?) then (yes)
       :EM ZIP 头 + gzip 载荷;
     endif
   endif
-  :写出角色 / 变量表；不写 extensions;
+  :二进制写角色 / 变量表 / EOF
+再逐项写 extensions 的 tag / key / payload / 最终 EOF;
+  note right
+    Map: int32 条数 + 有序 key/value；XML: OuterXml；
+    DT: schema XML 再 data XML。无扩展时仍写终止 EOF。
+    沿用既有可读布局，写版本仍为 1809；读取 1808/1809。
+    旧写器重存扩展对象可能丢失；新写器不改变旧变量身份规则。
+  end note
   stop
 else (read)
   :decode 二进制 / gzip，或 decodeText 文本\n失败不替换目标 Document;
@@ -52,7 +61,7 @@ else (read)
   :应用角色与普通变量条目\n类型与维数匹配；逐轴复制重叠区\n已映射数组超出源形状的格子置 0 / 空串;
   note right
     整个缺失条目保留重置后的声明默认值。
-    extensions 可以读取恢复；再存不写回这些载荷。
+    已恢复扩展中的名单对象可再次采集并写出。
   end note
   :更新 LASTLOAD_NO / LASTLOAD_VERSION / LASTLOAD_TEXT;
   :emit gameStateLoaded();

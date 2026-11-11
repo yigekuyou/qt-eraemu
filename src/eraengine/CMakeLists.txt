@@ -614,3 +614,6 @@ if(EMUERA_BUILD_TRANSLATIONS)
         BASE "${CMAKE_CURRENT_BINARY_DIR}"
         FILES ${emuera_qm_files})
 endif()
+
+eraengine_add_test(test_extension_roundtrip)
+add_test(NAME test_extension_roundtrip COMMAND test_extension_roundtrip)

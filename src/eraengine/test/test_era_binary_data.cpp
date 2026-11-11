@@ -144,10 +144,26 @@ int main(int argc, char** argv) {
                   && dt.strings == QStringList{QStringLiteral("<xs:schema/>"), QStringLiteral("<DocumentElement/>")},
                   "DataTable payload keeps schema + data XML pair");
         }
-        // 写侧不变：把读到的 document 再编码，扩展段不会被写出去。
+        // Independent wire fixture must survive re-encoding, including tag/key/payload order.
         QByteArray rewritten; check(encode(em, rewritten), "EM document re-encodes");
-        Document again; check(decode(rewritten, again) && again.extensions.isEmpty(),
-                              "write side does not emit the EM extension segment");
+        Document again; check(decode(rewritten, again) && rewritten == bytes && again.extensions.size() == 3,
+                              "writer preserves independent EM wire fixture byte for byte");
+    }
+    {
+        Document malformed; malformed.type = FileType::Global;
+        Extension e; e.tag = quint8(EraSave1808::EmTag::Xml); e.key = "bad";
+        malformed.extensions = {e}; QByteArray target("unchanged");
+        check(!encode(malformed, target) && target == "unchanged", "missing XML payload fails atomically");
+        e.tag = 0x7f; malformed.extensions = {e};
+        check(!encode(malformed, target) && target == "unchanged", "unknown extension tag rejected");
+        e.tag = quint8(EraSave1808::EmTag::Xml); e.strings = {"<root />"}; malformed.extensions = {e};
+        check(!encodeText(malformed, target) && target == "unchanged", "text rejects extension loss atomically");
+        check(encode(malformed, target, nullptr, true), "gzip extension encode");
+        Document inflated;
+        check(decode(target, inflated) && inflated.extensions.size() == 1
+              && inflated.extensions.first().strings == e.strings, "gzip preserves extension payload");
+        malformed.type = FileType::Var; target = "unchanged";
+        check(!encode(malformed, target) && target == "unchanged", "variable files reject extensions");
     }
     qInfo() << failures << "failures";
     return failures ? 1 : 0;

@@ -28,6 +28,7 @@
 #include "extension_save_adapter.h"
 
 #include <QSet>
+#include "variable_config.h"
 
 namespace {
 QString extensionIdentity(const EraBinaryData::Extension& extension)
@@ -39,13 +40,16 @@ QString extensionIdentity(const EraBinaryData::Extension& extension)
 
 // ---- 三族 store 的恢复入口（定义在各自 .cpp；签名在此集中声明）------------
 namespace forkmap {
+QList<EraBinaryData::Extension> capture(const QStringList& keys);
 void restoreMap(const QString& key, const QList<QPair<QString, QString>>& pairs);
 }
 namespace forkxml {
+QList<EraBinaryData::Extension> capture(const QStringList& keys);
 bool validateDocument(const QString& outerXml);
 bool restoreDocument(const QString& id, const QString& outerXml);
 }
 namespace forkdt {
+QList<EraBinaryData::Extension> capture(const QStringList& keys);
 bool validateTable(const QString& key, const QString& schemaXml, const QString& dataXml);
 bool restoreTable(const QString& key, const QString& schemaXml, const QString& dataXml);
 }
@@ -87,4 +91,14 @@ bool ExtensionSaveAdapter::restore(const QList<EraBinaryData::Extension>& extens
         }
     }
     return true;
+}
+
+QList<EraBinaryData::Extension> ExtensionSaveAdapter::capture(const VariableConfig& config, EraBinaryData::FileType type)
+{
+    if (type != EraBinaryData::FileType::Normal && type != EraBinaryData::FileType::Global) return {};
+    const bool global = type == EraBinaryData::FileType::Global;
+    auto entries = forkmap::capture(config.extensionKeys(global, QStringLiteral("MAPS")));
+    entries.append(forkxml::capture(config.extensionKeys(global, QStringLiteral("XMLS"))));
+    entries.append(forkdt::capture(config.extensionKeys(global, QStringLiteral("DTS"))));
+    return entries;
 }

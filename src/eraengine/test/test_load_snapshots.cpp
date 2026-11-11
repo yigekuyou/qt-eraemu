@@ -82,26 +82,6 @@ int main(int argc,char** argv) {
         invalidExtension.extensions.append(xml);
         QByteArray invalidBytes;
         check(EraBinaryData::encode(invalidExtension, invalidBytes), "invalid extension snapshot encodes");
-        // encode() intentionally omits EM extensions. Replace the normal final
-        // EOF with the extension wire payload and its terminating EOF.
-        auto appendString = [](QByteArray& out, const QString& value) {
-            quint32 n = quint32(value.size() * 2);
-            while (n >= 128) { out.append(char((n & 0x7f) | 0x80)); n >>= 7; }
-            out.append(char(n));
-            for (const QChar c : value) {
-                char raw[2]; qToLittleEndian<quint16>(c.unicode(), raw); out.append(raw, 2);
-            }
-        };
-        check(!invalidBytes.isEmpty() && quint8(invalidBytes.back()) == EraSave1808::Eof,
-              "snapshot has extension insertion point");
-        invalidBytes.chop(1);
-        invalidBytes.append(char(quint8(EraSave1808::EmTag::Xml)));
-        appendString(invalidBytes, validXml.key);
-        appendString(invalidBytes, validXml.strings.first());
-        invalidBytes.append(char(quint8(EraSave1808::EmTag::Xml)));
-        appendString(invalidBytes, xml.key);
-        appendString(invalidBytes, xml.strings.first());
-        invalidBytes.append(char(EraSave1808::Eof));
         const QString savePath = first.filePath("sav/save01.sav");
         QFile invalidFile(savePath);
         check(invalidFile.open(QIODevice::WriteOnly), "open invalid extension snapshot");

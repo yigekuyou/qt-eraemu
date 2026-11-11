@@ -79,7 +79,8 @@ static int g_failures = 0;
 
 static void check(bool cond, const QString& what) {
     if (cond) qDebug().noquote() << "  [ok ]" << what;
-    else { qDebug().noquote() << "  [FAIL]" << what; ++g_failures; }
+    else { qDebug().noquote() << "  [FAIL]" << what;
+        std::fprintf(stderr, "[FAIL] %s\n", qPrintable(what)); ++g_failures; }
 }
 
 static QList<LogicalLine> buildLines(EraParseTable& table, const QStringList& source) {
@@ -1481,6 +1482,74 @@ int main(int argc, char* argv[]) {
               "(d) 收尾绑定使用当前版本的字符串声明");
     }
 
+    // C5: use the disk loader, not hand-built ASTs. C# ErbLoader.cs:343
+    // clears this file's labels before reading even an empty replacement.
+    {
+        QTemporaryDir tmp;
+        const QString fileA = tmp.filePath("A.ERB");
+        const QString fileB = tmp.filePath("B.ERB");
+        check(tmp.isValid(), "C5: temporary disk fixture");
+        check(writeUtf8(fileA, "@REPLACED(ARG)\n#FUNCTION\nRETURN 1\n"
+                               "@REMOVED\n$OLD_GOTO\nRETURN\n"), "C5: write old file");
+        check(writeUtf8(fileB, "@UNCHANGED(ARG)\n#FUNCTION\nRETURN 2\n"
+                               "@REPLACED(ARG)\n#FUNCTION\nRETURN 3\n"), "C5: write untouched file");
+        ProcessState state;
+        VariableStorage storage;
+        EraParseTable table(&state);
+        table.setVariableStorage(&storage);
+        ErbLoader loader;
+        loader.setParseTable(&table);
+        check(loader.loadFile(fileA, tmp.path()) && loader.loadFile(fileB, tmp.path()),
+              "C5: initial disk load");
+        table.markLoadComplete();
+        const QString untouched = serializeFunction(table, "UNCHANGED");
+        const QSet<QString> untouchedParams = paramNamesAt(table, "B.ERB", 0);
+        const auto untouchedLabels = table.labelIndex().value("UNCHANGED");
+        const auto checkUntouched = [&] {
+            const auto labels = table.labelIndex().value("UNCHANGED");
+            check(serializeFunction(table, "UNCHANGED") == untouched
+                      && paramNamesAt(table, "B.ERB", 0) == untouchedParams
+                      && labels.size() == untouchedLabels.size() && labels.size() == 1
+                      && labels.first().script == "B.ERB" && labels.first().line == 0,
+                  "C5: untouched file keeps signature, params and label contribution");
+        };
+        check(table.beginIncrementalLoad(), "C5: begin partial reload");
+        check(writeUtf8(fileA, "; move the function to a new segment identity\n"
+                               "@REPLACED(ARG, ARGS)\n#FUNCTIONS\nRETURN \"new\"\n"),
+              "C5: rewrite only A");
+        check(loader.loadFile(fileA, tmp.path()), "C5: partial disk reload");
+        table.markLoadComplete();
+        const UserFunctionInfo* changed = table.userFunction("REPLACED");
+        check(changed && changed->script == "A.ERB" && changed->params.size() == 2
+                  && changed->returnType == OperandType::Str && changed->isMethod,
+              "C5: replaced file updates signature and function kind");
+        check(!table.labelIndex().contains("REMOVED") && !table.labelIndex().contains("OLD_GOTO")
+                  && !table.userFunction("REMOVED"),
+              "C5: replaced file withdraws removed @ and $ labels and function");
+        check(changed && paramNamesAt(table, "A.ERB", changed->labelLine)
+                            == QSet<QString>{"ARG", "ARGS"},
+              "C5: replaced file updates segment params");
+        checkUntouched();
+
+        check(table.beginIncrementalLoad(), "C5: begin zero-byte partial reload");
+        check(writeUtf8(fileA, QString()), "C5: truncate A to zero bytes");
+        check(loader.loadFile(fileA, tmp.path()), "C5: zero-byte replacement is accepted");
+        table.markLoadComplete();
+        check(table.script("A.ERB") && table.script("A.ERB")->lines.isEmpty(),
+              "C5: zero-byte replacement installs empty ScriptData");
+        check(!table.paramNamesOf(eravar::segmentKeyText("A.ERB", 0))
+                  && !table.paramNamesOf(eravar::segmentKeyText("A.ERB", 1)),
+              "C5: zero-byte replacement withdraws old segment params");
+        const auto refs = table.labelIndex().value("REPLACED");
+        const UserFunctionInfo* fallback = table.userFunction("REPLACED");
+        check(refs.size() == 1 && refs.first().script == "B.ERB"
+                  && fallback && fallback->script == "B.ERB" && fallback->params.size() == 1
+                  && fallback->returnType == OperandType::Int,
+              "C5: empty file withdraws its labels/functions; untouched duplicate takes over");
+        checkUntouched();
+        check(manifestMatchesScriptData(loader, table), "C5: empty replacement preserves manifest identity");
+    }
+
     // Opaque SAF IDs cannot be split to find parents; caller supplies provider URIs.
     {
         for (const QString& uri : QStringList{
@@ -1622,7 +1691,7 @@ int main(int argc, char* argv[]) {
     // 11) 装载入口的「脚本清单」= ScriptData 的投影（不是第二份副本）
     //
     // ErbLoader 曾经自己维护 m_scriptPaths / m_scriptLineCounts，并在调用
-    // loadScript **之前**写入：loadScript 拒收（定型后 / 空脚本）时副本仍宣称
+    // loadScript **之前**写入：loadScript 拒收（定型后）时副本仍宣称
     // 「已装」，日志的文件数与解析表的脚本数从此不同步；同名脚本替换时行数也
     // 各自演化。现在只有 ScriptData（path + lines）这一份，四个时点逐项对比：
     //   ① 装载中途（两文件之间）  ② 同名脚本替换后  ③ 同一脚本再装一次

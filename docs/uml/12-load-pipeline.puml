@@ -26,7 +26,9 @@ Table -> Builder : build(sourceLine, scope-aware resolvers) for each line
 Builder --> Table : LogicalLine nodes
 Table --> Loader : BuiltScript{lines, scan}
 Loader -> Table : loadScript(name, BuiltScript, isHeader)
-Table -> Table : install ScriptData; consume prepared-version marker
+Table -> Table : withdraw old file's @/$ label refs, segment params, function contributions
+Table -> Table : install ScriptData (including zero lines); consume prepared-version marker
+Table -> Table : recompute touched function winners; retain other files' contributions
 Table -> Table : retain declarations used to build this AST
 Loader --> User : loadCompleted (all scripts ingested, still Loading)
 User -> Table : markLoadComplete() (EraEngine completion slot)
@@ -56,6 +58,10 @@ note right of Table
   later sites/build/load reuse the preparation until installation consumes it.
   Global/constants removal is by successful registering source only; other
   scripts retain first-wins + Conflict, and builtin/host classifications remain.
+  C# ErbLoader.cs:343 clears labels by filename before reading content.
+  A successful zero-byte read must install an empty version, not skip merge.
+  Variable withdrawal has no C# equivalent (IdentifierDictionary.cs:431-438
+  uses Dictionary.Add); retained under I3 version consistency.
   Replacement and clean-load equivalence: [[AUDIT.md#incremental]].
 end note
 

@@ -641,11 +641,9 @@ bool ErbLoader::mergeParsedFile(ParsedErbFile&& pf) {
     if (pf.scriptName.isEmpty()) {
         return false;
     }
-    // 空文件是合法的（例如只含注释的 .ERH）：不视为失败，但保留诊断。
-    if (pf.lines.isEmpty()) {
-        if (m_parseTable && !pf.diagnostics.isEmpty()) m_parseTable->addParseDiagnostics(pf.diagnostics);
-        return true;
-    }
+    // C# ErbLoader.cs:343 clears the old file's labels before reading it.
+    // Install even zero lines: skipping an empty replacement leaves stale
+    // label/parameter/function contributions in the same parse table.
 
     // 标签登记只有一处：EraParseTable::loadScript 的 m_labelIndex
     //（裸名/大小写敏感/last-wins 的第三张表已删 —— 那是同一事实的第三份副本，
@@ -653,7 +651,7 @@ bool ErbLoader::mergeParsedFile(ParsedErbFile&& pf) {
     //
     // 脚本清单也只有一处：ScriptData（path + lines）。曾经在这里同步写
     // m_scriptPaths / m_scriptLineCounts 两份副本，且写入**早于** loadScript：
-    // loadScript 拒收（定型后 / 空脚本）时副本仍宣称「脚本已装」，日志的文件数
+    // loadScript 拒收（定型后）时副本仍宣称「脚本已装」，日志的文件数
     // 与解析表的脚本数从此对不上。现在清单只从 ScriptData 派生。
     if (m_parseTable) {
         // 行数据只存一份：交给解析表（省内存）
@@ -694,9 +692,10 @@ bool ErbLoader::loadFile(const QString& filePath, const QString& root,
     // —— 同一份文本不会有两份副本，也不会被处理第二遍。
     // scanned == nullptr 只出现在「单文件装载」（调用方手里确实没有），那时
     // 这里读唯一的一次、预处理唯一的一次。
-    const QString body = scanned ? QString() : readFileContent(filePath);
-    if (!scanned && body.isEmpty()) {
-        qWarning() << "[load] ERB 读取失败或为空:" << filePath;
+    bool readOk = false;
+    const QString body = scanned ? QString() : readFileContent(filePath, &readOk);
+    if (!scanned && !readOk) {
+        qWarning() << "[load] ERB 读取失败:" << filePath;
         return false;
     }
 

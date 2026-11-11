@@ -539,7 +539,10 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
             << scriptName;
         return false;
     }
-    if (scriptName.isEmpty() || lines.isEmpty()) {
+    // C# emuera.em/Emuera/Runtime/Script/Loader/ErbLoader.cs:343 calls
+    // IfFileLoadClearLabelWithPath(filename) before reading: an empty replacement
+    // must also withdraw the old file's labels, parameters and functions.
+    if (scriptName.isEmpty()) {
         return false;
     }
     // 失效点③：本脚本声明/常数/形参表/函数表即将改变。即使调用方漏了

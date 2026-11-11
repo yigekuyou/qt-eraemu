@@ -211,7 +211,7 @@ FIXED @7c8985f — test_storage_form::allocatedSlotsCountsMaterializedCells / te
 
 ## C# 对照（2026-11-11 第二轮）
 
-C2 已完成修复，C6 已核对并补充延后路径回归；C4 已补文本提交边界及正文回显；C1/C3/C5 尚未完成对照，禁止按全项 SHIP。
+C2 已完成修复，C6 已核对并补充延后路径回归；C4 已补文本提交边界及正文回显；C5 已完成文件粒度核对并修复空文件替换；C1/C3 尚未完成对照，禁止按全项 SHIP。
 
 | 编号 | C# 出处 | C# 行为 | 端口原行为 | 本轮动作（改/已核无需改） |
 | --- | --- | --- | --- | --- |
@@ -220,7 +220,7 @@ C2 已完成修复，C6 已核对并补充延后路径回归；C4 已补文本�
 | C2 lazy | `emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableData.cs:25-29`，`long[][,]` / `string[][,]`；`VariableToken.cs:555-563`，`return size` | C# 整块数组，局部 token 返回帧尺寸 | 声明形状与 lazy cells 分离 | 保留内部 lazy 分配；生产脚本验证声明后即取长、未写读零/空；LOCAL/ARG 显式帧路径保留 |
 | C3 | 待核 VariableData.RemoveEM*Data | 待核 reset 名单及三族区别 | 待核 | 待处理 |
 | C4 | 私家 `UI/Game/EmueraConsole.cs:637-650,789-791,1869-1872` `inputReq=req; presetTimer(); need_settimer=true; setTimer()`；`Runtime/Script/Statements/Function/Creator.Method.cs:7340-7343` `Window.ChangeTextBox(...)`；`UI/Framework/Forms/MainWindow.cs:215-217` `richTextBox1.Text = str` | 两类 WaitInput 调用点单次登记；SETTEXTBOX 立即赋值，无等待消费队列；限时单字符等待设置基线；绘制后启动计时 | runner 单次发布正确；machine 管业务计时正确；超时后的下一次等待错误清除脚本文本 | 改：等待不消费文本，超时保留脚本文本与用户编辑；真实整数/字符串/任意键提交在可重入信号前清框；成功取值在 resume 前回显实际文本，超时回显缺省值且保留输入栏。入口/计时器/OneInput 已核，见下 |
-| C5 | 待核 IfFileLoadClearLabelWithPath | 待核文件粒度 | 待核 | 待处理 |
+| C5 | 私家 `Runtime/Script/Loader/ErbLoader.cs:343` `labelDic.IfFileLoadClearLabelWithPath(filename)`；`Data/LabelDictionary.cs:147-170,177-183` `functions.RemoveAll(line => IsMatch(fname, line))`；`Process.cs:254-261` `loader.LoadErbList(paths, labelDic)` | 同一 Process 按文件删除旧标签，空文件也清除；只重新读取指定文件 | 非空替换已按文件撤销 label/param/function；零字节被拒收，零行合并提前返回 | 改：接受成功读取的空文件、安装零行 ScriptData，执行同一撤销流程；非空按文件撤销已核无需改，变量撤销按 I3 保留；详见 C5 核对 |
 | C6 | 私家树 `Runtime/Script/Process.SystemProc.cs:116-146` `console.WaitInput(req)`；`:234-237` `setWaitInput(); state.SystemState = SystemStateCode.Openning`；`:895-901` 读档等待状态；原版 `Emuera/GameProc/Process.SystemProc.cs:103-109,190-194`（两树一致） | 请求先登记，调用方随后设置业务状态，延后输入才继续处理 | 提前提交 ExecState，仅为同步宿主保护；SystemState 仍由调用方在通知后赋值 | 已核无需改行为；补源码注释、生产 EraEngine 延后顺序测试及 UML |
 
 ### C2 对上一轮 #7 裁决的修正
@@ -480,3 +480,35 @@ LoadGameOpenning_WaitInput；输入 100 返回标题并等待。另验证未答�
   覆盖整数/字符串、缺省值、单字符、直接宿主，且断言回显在恢复后 PRINTL 之前。
   超时生产回归补查默认值正文；QML 非法整数用例补查不回显。
 - 本轮最终构建/ctest/plantuml 结果及提交对照见 work-summary；C1/C3/C5 仍待完成。
+
+
+### C5 核对：文件贡献撤销与空文件替换（iteration 9）
+
+权威先取私家树。`emuera.em/Emuera/Runtime/Script/Process.cs:254-261`
+的 `ReloadPartialErb(paths)` 在同一个 Process 中把既有 `labelDic` 交给
+`LoadErbList`；后者 `Loader/ErbLoader.cs:154-165` 仅遍历传入路径。
+`loadErb` 的 `:343` 在读文件前调用 `IfFileLoadClearLabelWithPath(filename)`。
+`Data/LabelDictionary.cs:147-170` 按 `Position.Value.Filename` 删除 `labelAtDic`
+中的旧 FunctionLabelLine，并删除同文件 invalidList 条目；`:177-183` 仅对已装载文件触发。
+原版 `Emuera/GameProc/Process.cs:207-213`、`ErbLoader.cs:296-302`
+的 `labelDic.AddFilename(filename)` 与 `LabelDictionary.cs:144-190`
+也按文件删除，两树此粒度一致。
+
+| 贡献 | C# 事实 | 端口核对及动作 |
+| --- | --- | --- |
+| @标签/函数 | 旧 FunctionLabelLine 从 labelAtDic 按文件删除；其他文件条目保留 | `EraParseTable::loadScript` 按 `ref.script == scriptName` 清 labelIndex，`dropScriptFunctionContribution(scriptName)` 撤旧贡献，重算旧/新函数名的获胜者；非空路径已核无需改 |
+| 形参/返回类型 | 新标签重新 `parseLabel`；私家 `ErbLoader.cs:512-522` `if (label.Arg != null) continue; ... parseLabel(label)`，`:595-598` 归约参数；`Statements/LogicalLine.cs:267` `VariableTerm[] Arg` 属标签实例 | 撤旧 @行对应的 `m_paramNamesBySegment`，从新行生成签名及 #FUNCTION/#FUNCTIONS 类型；其他文件签名与段形参不变，已核无需改 |
+| $跳转标签 | C# labelDollarList 以 ParentLabelLine 为键（`LabelDictionary.cs:204-210`）；RemoveLabelWithPath 没有遍历清理这张字典，不能声称 C# 所有索引均彻底撤销 | 端口统一 labelIndex 按文件同时撤 @/$，旧段及其 AST 替换；按 I3 保留这项更完整清理，生产用例覆盖删除 $OLD_GOTO |
+| 变量/常数/CHARADATA | 私家 `Data/IdentifierDictionary.cs:431-438` `varTokenDic.Add(var.Name, var); nameDic.Add(var.Name, DefinedNameType.UserGlobalVariable)`，无按文件撤销；原版 `Emuera/GameData/IdentifierDictionary.cs:424-431` 两树一致 | 端口 prepareScriptDeclarations 在建 AST 前按成功注册来源撤销；C# 此处不具备该能力，判据为 I3：当前声明/AST/ScriptData 等价最终源码一次性装载；保留上一轮 #3/#4，不模仿 Dictionary.Add 残留 |
+| 空文件 | 清标签发生在打开/读取之前，读到零行不撤销这个动作 | 修复 `loadFile` 以 readOk 区分读失败与合法零字节；`mergeParsedFile` 不再跳过零行；`loadScript` 接受非空文件身份的零行版本，沿既有统一撤销路径安装空 ScriptData |
+
+新增 `test_load_contracts` 的 `C5:` 磁盘生产入口段：真实临时 A/B.ERB 经
+`ErbLoader::loadFile` → `buildScriptAst` → `loadScript`，定稿后 beginIncrementalLoad
+仅重载 A。覆盖删除 @/$、改形参/返回类型、未重载 B 的完整签名及形参/标签保持，
+随后把 A 截成零字节，验证 A 的旧形参消失、标签和函数回落至 B 的同名贡献、清单同源。
+未删改旧语义断言，未增删 CMake 测试注册。失败输出通过 stderr 输出，避免 Qt debug 关闭时隐藏断言。
+
+先红：构建成功，未修实现运行 `test_load_contracts` 得到 `***Failed 6.82 sec`、
+`0% tests passed, 1 tests failed out of 1`（iteration9-c5-semantic-red.log）。
+该次 Qt debug 被屏蔽，日志未含断言文本，不虚构逐条失败数；现已补 stderr 出口。
+修复后全量验证结果记于 work-summary。C1/C3 仍阻塞，整体不申请 SHIP。

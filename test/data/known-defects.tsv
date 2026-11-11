@@ -1,2 +1,1 @@
 # doc	name	reason	C# evidence file:line	reproduction command
-interaction	SAVEGAME_LOADGAME_CANCEL_100	存读档菜单取消丢失调用栈	emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:950	./test/run_example.sh 9

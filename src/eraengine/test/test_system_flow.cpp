@@ -33,6 +33,7 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QStringList>
+#include <cstdio>
 
 #include "ast/ast_builder.h"
 #include "ast/expression_evaluator.h"
@@ -47,7 +48,7 @@ static int g_failures = 0;
 
 static void check(bool cond, const QString& what) {
     if (cond) qDebug().noquote() << "  [ok ]" << what;
-    else { qDebug().noquote() << "  [FAIL]" << what; ++g_failures; }
+    else { std::fprintf(stderr, "  [FAIL] %s\n", qPrintable(what)); ++g_failures; }
 }
 
 static QList<LogicalLine> buildLines(EraParseTable& table, const QStringList& src) {
@@ -258,6 +259,108 @@ int main(int argc, char* argv[]) {
         pacingMachine.onFramePresented();
         check(pending.size() == 1 && pending.first().ms == 300,
               "新一轮等待覆盖未启动的旧计时器");
+    }
+
+    // C# saveCurrentState/loadPrevState: menu scripts use a separate stack,
+    // then restore the caller at its next instruction, including nested loops.
+    for (int scenario = 0; scenario < 3; ++scenario) {
+        VariableStorage menuStorage;
+        ProcessState menuState;
+        EraParseTable menuTable(&menuState);
+        ExpressionEvaluator menuEvaluator;
+        menuTable.setExpressionEvaluator(&menuEvaluator);
+        menuTable.setVariableStorage(&menuStorage);
+        ExecutionEngine menuEngine(&menuStorage, nullptr);
+        menuEngine.setParseTable(&menuTable);
+        menuEngine.setExpressionEvaluator(&menuEvaluator);
+        ScriptRunner menuRunner(&menuTable, &menuEngine, &menuState, &menuStorage);
+        menuRunner.setExpressionEvaluator(&menuEvaluator);
+        SystemStateMachine menuMachine(&menuState, &menuTable);
+        menuMachine.setVariableStorage(&menuStorage);
+        menuMachine.setScriptRunner(&menuRunner);
+        menuRunner.setSystemStateMachine(&menuMachine);
+        QStringList output;
+        QStringList menuErrors;
+        QObject::connect(&menuEngine, &ExecutionEngine::consolePrint,
+            [&output](const QString& text, bool) { output.append(text.trimmed()); });
+        QObject::connect(&menuMachine, &SystemStateMachine::errorOccurred,
+            [&menuErrors](const QString& text) { menuErrors.append(text); });
+        QObject::connect(&menuRunner, &ScriptRunner::errorOccurred,
+            [&menuErrors](const QString& text) { menuErrors.append(text); });
+        int saves = 0;
+        SystemHost host;
+        host.autoSave = [] { return false; };
+        host.saveDataNos = [] { return 2; };
+        host.saveTo = [&saves](int, const QString&) { ++saves; return true; };
+        menuMachine.setHost(host);
+        const QStringList source = scenario == 0
+            ? QStringList{"@SYSTEM_TITLE", "LOADGAME", "PRINTL title-resumed", "QUIT"}
+            : QStringList{"@SYSTEM_TITLE", "BEGIN SHOP", "@EVENTSHOP",
+                          "CALL WORK", "PRINTL event-resumed", "QUIT",
+                          "@WORK", "LOCAL:0 = 73", "FOR LOCAL:1, 0, 2", "SAVEGAME",
+                          "IF LOCAL:0 != 73", "THROW local-frame-lost", "ENDIF",
+                          "PRINTL caller-local-preserved", "NEXT", "RETURN",
+                          "@SAVEINFO", "LOCAL:0 = 99", "REPEAT 2",
+                          "CALL INFO_HELPER", "LOOP", "RETURN",
+                          "@INFO_HELPER", "PRINTL save-info", "RETURN",
+                          "@SHOW_SHOP", "PRINTL unexpected-redraw", "QUIT"};
+        check(menuTable.loadScript("menu", buildLines(menuTable, source)),
+              "load menu restore regression script");
+        menuTable.markLoadComplete();
+        check(menuMachine.run() == ExecState::WaitSystemInput, "menu waits for slot input");
+        const qint64 input = scenario == 2 ? 0 : 100;
+        ExecState result = menuMachine.resume(input);
+        if (scenario != 0) {
+            check(result == ExecState::WaitSystemInput, "caller loop reaches second menu");
+            result = menuMachine.resume(input);
+            check(output.count("caller-local-preserved") == 2, "nested caller LOCAL and loop restored after both menus");
+            check(output.count("event-resumed") == 1, "EVENTSHOP resumes after nested CALL returns");
+            check(!output.contains("unexpected-redraw"), "no SHOW_SHOP redraw on return");
+            check(saves == (scenario == 2 ? 2 : 0), "save succeeds only for selected slot");
+            check(output.count("save-info") == (scenario == 2 ? 4 : 0),
+                  "SAVEINFO nested calls do not consume suspended caller frames");
+        } else {
+            check(output.count("title-resumed") == 1, "Normal LOADGAME cancel resumes title script");
+        }
+        check(result == ExecState::Halt && menuState.quitRequested(), "restored script reaches QUIT");
+        check(menuErrors.isEmpty(), "menu restore has no execution errors");
+    }
+
+    // ProcessState fields not normally populated by ScriptRunner also belong to
+    // the snapshot, as do an empty parse position and its jumped flag.
+    {
+        ProcessState savedState;
+        EraParseTable savedTable(&savedState);
+        savedState.setSystemState(SystemStateCode::Shop_CallEventShop);
+        savedState.pushFunction("outer", ScriptPosition("outer.ERB", 12, 0));
+        savedState.pushFunction("inner", ScriptPosition("inner.ERB", 34, 0));
+        savedState.setCurrentMin(1);
+        savedState.setBegin(BeginType::TRAIN);
+        savedState.setCalledWhenNormal(false);
+        PositionState position;
+        position.script = "inner";
+        position.line = 35;
+        position.jumped = true;
+        position.callStack = {Frame("outer", 13, "inner", 30)};
+        savedTable.restorePosition(position);
+        const auto snapshot = savedState.snapshot(&savedTable);
+        savedState.clearFunctionList();
+        savedState.setCurrentMin(0);
+        savedTable.restorePosition(PositionState{});
+        savedState.restore(snapshot, &savedTable);
+        check(savedState.functionCount() == 2 && savedState.currentMin() == 1
+                  && savedState.getCurrentFunctionLabel() == "inner",
+              "snapshot restores ProcessState function stack and floor");
+        check(savedState.getBeginType() == BeginType::TRAIN && !savedState.calledWhenNormal(),
+              "snapshot restores pending BEGIN and calledWhenNormal");
+        check(savedTable.depth() == 1 && savedTable.currentLine() == 35
+                  && savedTable.currentScript() == "inner" && savedTable.jumpedToCurrent(),
+              "snapshot restores PC, return frames and jumped flag");
+        savedTable.restorePosition(PositionState{});
+        const auto empty = savedState.snapshot(&savedTable);
+        savedTable.restorePosition(position);
+        savedState.restore(empty, &savedTable);
+        check(!savedTable.hasPosition() && savedTable.depth() == 0, "snapshot restores absent position");
     }
 
     qDebug() << "\n===========================";

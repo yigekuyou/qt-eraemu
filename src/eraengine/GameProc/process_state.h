@@ -24,6 +24,7 @@
 #include <QMap>
 #include <QMetaType>
 #include "ast/logical_line.h"
+#include "era_parse_table.h"
 
 // Forward declarations
 class LogicalLine;
@@ -169,6 +170,22 @@ class ProcessState : public QObject {
 public:
     explicit ProcessState(QObject* parent = nullptr);
     
+    // C# ProcessState 备份：变量不回滚，执行现场按值保存。
+    struct Snapshot {
+        SystemStateCode systemState;
+        BeginType beginType;
+        bool calledWhenNormal;
+        LogicalLine* currentLine;
+        LogicalLine* errorLine;
+        int lineCount;
+        int currentMin;
+        QList<CalledFunction> functionList;
+        QString entryPointScript;
+        PositionState position;
+    };
+    [[nodiscard]] Snapshot snapshot(const EraParseTable* table) const;
+    void restore(const Snapshot& saved, EraParseTable* table);
+
     // State management
     StateCode getState() const;
     void setState(StateCode state);

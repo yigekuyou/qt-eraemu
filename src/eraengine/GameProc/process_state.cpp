@@ -297,3 +297,23 @@ void ProcessState::setEntryPointScript(const QString& scriptName) {
     m_entryPointScript = scriptName;
     qDebug() << "Set entry point script:" << scriptName;
 }
+
+ProcessState::Snapshot ProcessState::snapshot(const EraParseTable* table) const {
+    return {m_systemState, m_beginType, m_calledWhenNormal, m_currentLine,
+            m_errorLine, m_lineCount, m_currentMin, m_functionList,
+            m_entryPointScript, table ? table->snapshotPosition() : PositionState{}};
+}
+
+void ProcessState::restore(const Snapshot& saved, EraParseTable* table) {
+    m_systemState = saved.systemState;
+    m_beginType = saved.beginType;
+    m_calledWhenNormal = saved.calledWhenNormal;
+    m_currentLine = saved.currentLine;
+    m_errorLine = saved.errorLine;
+    m_lineCount = saved.lineCount;
+    m_currentMin = saved.currentMin;
+    m_functionList = saved.functionList;
+    m_entryPointScript = saved.entryPointScript;
+    if (table) table->restorePosition(saved.position);
+    emit stateChanged();
+}

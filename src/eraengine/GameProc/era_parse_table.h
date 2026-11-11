@@ -544,6 +544,8 @@ public:
     [[nodiscard]] const QList<Frame>& callStack() const;
     [[nodiscard]] Frame currentFrame() const;
     [[nodiscard]] bool hasPosition() const;
+    [[nodiscard]] PositionState snapshotPosition() const { return m_position; }
+    void restorePosition(const PositionState& saved);
     // 当前执行行的**段身份文本**（空 = 尚未装载/手工行）。运行期常数解析
     // 的作用域：私有 `#DIM CONST` 只在其声明段内可见。这是 identity 文本，
     // **不是函数名** —— 同名 @F 的两段互不可见。

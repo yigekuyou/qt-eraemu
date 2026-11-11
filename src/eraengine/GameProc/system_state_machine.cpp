@@ -508,7 +508,13 @@ void SystemStateMachine::abortCallTrain() {
 
 void SystemStateMachine::requestSaveLoad(bool save) {
     qDebug() << "[state] requestSaveLoad" << (save ? "SAVE" : "LOAD");
-    m_prevStates.append(m_state->getSystemState());
+    m_prevStates.append({m_state->snapshot(m_table), m_event, m_atFloor});
+    if (m_runner) m_runner->saveCurrentState();
+    // 存读档系统流程使用独立执行栈；备份的事件导航也必须暂停。
+    m_state->clearFunctionList();
+    m_state->setCurrentMin(0);
+    if (m_table) m_table->restorePosition(PositionState{});
+    clearEventCall();
     setState(save ? SystemStateCode::SaveGame_Begin : SystemStateCode::LoadGame_Begin);
 }
 
@@ -517,16 +523,19 @@ void SystemStateMachine::loadPrevState() {
         beginTitle();
         return;
     }
-    const SystemStateCode prev = m_prevStates.takeLast();
-    setState(prev);
-    if (prev == SystemStateCode::Normal) {
-        return;
-    }
-    runSystemProc();
+    const SavedState saved = m_prevStates.takeLast();
+    const SystemStateCode old = m_state->getSystemState();
+    if (m_runner) m_runner->loadPrevState();
+    m_state->restore(saved.process, m_table);
+    m_event = saved.event;
+    m_atFloor = saved.atFloor;
+    m_state->setExecState(ExecState::Continue);
+    emit stateChanged(old, m_state->getSystemState());
 }
 
 void SystemStateMachine::deletePrevState() {
     if (!m_prevStates.isEmpty()) {
+        if (m_runner) m_runner->deletePrevState();
         m_prevStates.removeLast();
     }
 }
@@ -867,6 +876,10 @@ ExecState SystemStateMachine::pump() {
 
         if (!m_state->isRunning()) {
             break;   // 处理函数请求了系统输入
+        }
+        // 恢复备份现场后先继续脚本，不能再进入旧系统状态处理器。
+        if (!m_atFloor) {
+            continue;
         }
         if (m_table && m_table->depth() > depthBefore) {
             m_atFloor = false;   // 处理函数调用了脚本函数
@@ -1558,18 +1571,7 @@ void SystemStateMachine::loadGameWaitInput() {
         if (m_state->getSystemState() == SystemStateCode::LoadGameOpenning_WaitInput) {
             beginTitle();
         } else {
-            // C# loadPrevState 恢复整份备份进程（含调用栈）；引擎只有状态码快照，
-            // 残留的旧脚本帧无法按行复活。从 Normal（标题）打开的读档画面取消 =
-            // 清掉残留帧、回到标题重画（对齐可观察行为：重画标题、重新等输入）。
-            const SystemStateCode prev = m_prevStates.isEmpty()
-                ? SystemStateCode::Title_Begin : m_prevStates.last();
-            if (prev == SystemStateCode::Normal) {
-                if (!m_prevStates.isEmpty()) m_prevStates.removeLast();
-                if (m_table) m_table->resetPosition();
-                setState(SystemStateCode::Title_Begin);
-            } else {
-                loadPrevState();
-            }
+            loadPrevState();
         }
         return;
     }

@@ -12,22 +12,31 @@ MANIFEST = DATA / "doc_smoke.tsv"
 
 
 def remove_xfail(name: str) -> int:
-    lines = MANIFEST.read_text(encoding="utf-8").splitlines()
+    interaction = DATA / "interaction-contracts.tsv"
     matches = []
-    for index, line in enumerate(lines):
-        fields = line.split("\t")
-        if len(fields) >= 8 and fields[0] == name and fields[7].startswith("xfail: "):
-            matches.append(index)
+    for kind, manifest, name_col, xfail_col in (
+        ("doc", MANIFEST, 0, 7),
+        ("interaction", interaction, 1, 4),
+    ):
+        lines = manifest.read_text(encoding="utf-8").splitlines()
+        for index, line in enumerate(lines):
+            fields = line.split("\t")
+            if (not line.startswith("#") and len(fields) > xfail_col
+                    and fields[name_col] == name and fields[xfail_col].startswith("xfail: ")):
+                matches.append((kind, manifest, lines, index, xfail_col))
     if len(matches) != 1:
         print(f"[FAIL] --remove 需唯一匹配一个 xfail: {name}（匹配 {len(matches)} 行）")
         return 1
-    fields = lines[matches[0]].split("\t")
-    fields[7] = ""
-    lines[matches[0]] = "\t".join(fields).rstrip("\t")
-    MANIFEST.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    kind, manifest, lines, index, xfail_col = matches[0]
+    fields = lines[index].split("\t")
+    fields[xfail_col] = ""
+    if kind == "interaction" and not fields[-1]:
+        fields[-1] = "-"
+    lines[index] = "\t".join(fields)
+    manifest.write_text("\n".join(lines) + "\n", encoding="utf-8")
     registry = REGISTRY.read_text(encoding="utf-8").splitlines()
     registry = [line for line in registry if not (line and not line.startswith("#")
-                and len(line.split("\t")) == 5 and line.split("\t")[:2] == ["doc", name])]
+                and len(line.split("\t")) == 5 and line.split("\t")[:2] == [kind, name])]
     REGISTRY.write_text("\n".join(registry) + "\n", encoding="utf-8")
     return 0
 

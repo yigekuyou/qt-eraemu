@@ -48,6 +48,20 @@ note over R,M
   MESSKIP bypasses TWAIT skip=0; skip!=0 uses the delay path.
 end note
 
+== 存读档菜单返回 ==
+R -> R : advance PC past SAVEGAME / LOADGAME
+R -> M : requestSaveLoad(save)
+M -> M : snapshot ProcessState + parse position + event navigation\nstart menu with separate execution stack
+M -> C : request system slot input via EraEngine
+C -> E : inputSubmitted(100)
+E -> M : resume(100)
+M -> M : loadPrevState(): restore full execution context\nContinue; return to script side of pump
+M -> R : execute instruction after SAVEGAME / LOADGAME
+note over R,M
+  Saving successfully and endReloaderb use the same restore path.
+  A successful load drops the saved context and starts the post-load flow.
+end note
+
 == INPUTMOUSEKEY ==
 R -> M : waitMouseKey(timeout)
 C -> E : mouseKeySubmitted(type, r1, r2, r3, r4)

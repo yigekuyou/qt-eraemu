@@ -1174,6 +1174,16 @@ Frame EraParseTable::currentFrame() const {
     return m_position.callStack.last();
 }
 
+void EraParseTable::restorePosition(const PositionState& saved) {
+    const bool switched = m_position.script != saved.script;
+    m_position = saved;
+    PositionEffects fx;
+    fx.callStackChanged = true;
+    fx.memorySpaceChanged = switched;
+    fx.positionChanged = true;
+    emitEffects(fx);
+}
+
 bool EraParseTable::hasPosition() const {
     return !m_position.script.isEmpty();
 }

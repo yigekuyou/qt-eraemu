@@ -19,7 +19,7 @@ package "GameProc" {
     + beginLoadGame()
     + saveGameWaitInput()
     + loadGameWaitInput()
-    - m_prevStates : QList<SystemStateCode>
+    - m_prevStates : QList<SavedState>
     .. 完整方法与状态定义见 03-runtime-system ..
   }
 
@@ -106,9 +106,14 @@ Document --> SaveFile
 note right of SystemStateMachine
   Complete state/method definition is owned by 03-runtime-system.
   SAVEGAME / LOADGAME are system flows:
-  requestSaveLoad() stores the return state,
-  enters SaveGame_Begin or LoadGame_Begin,
-  waits for a slot, then calls the SystemHost callback.
+  requestSaveLoad() snapshots ProcessState (function stack,
+  frame floor, BEGIN type) and the complete parse position
+  (script, PC, jump flag, return frames), suspending event navigation.
+  The menu runs on a separate execution stack.
+  Cancel, endCallSaveInfo and endReloaderb restore the snapshot;
+  pump continues at the next script instruction without rerunning
+  the restored system handler or redrawing the shop/title.
+  Successful load drops the snapshot and starts the post-load flow.
   The callbacks keep UI state handling out of storage.
 end note
 

@@ -280,8 +280,41 @@ void ScriptRunner::unwindCallContexts() {
     while (restoreLastCallContext()) {}
 }
 
+void ScriptRunner::saveCurrentState() {
+    m_prevExecutions.append({m_loops, m_callContexts, m_eventChain,
+                             m_storage->localContext(), m_lastReturnValue});
+    m_loops.clear();
+    m_callContexts.clear();
+    m_eventChain = {};
+    m_storage->setLocalContext(VariableStorage::LocalContext{});
+    m_lastScopeKey.clear();
+    m_currentScopeId = eravar::kGlobalScope;
+}
+
+void ScriptRunner::loadPrevState() {
+    if (m_prevExecutions.isEmpty()) return;
+    unwindCallContexts();
+    const SavedExecution saved = m_prevExecutions.takeLast();
+    m_loops = saved.loops;
+    m_callContexts = saved.callContexts;
+    m_eventChain = saved.eventChain;
+    m_storage->setLocalContext(saved.locals);
+    m_lastReturnValue = saved.lastReturnValue;
+    m_lastScopeKey.clear();
+    m_currentScopeId = eravar::kGlobalScope;
+}
+
+void ScriptRunner::deletePrevState() {
+    if (m_prevExecutions.isEmpty()) return;
+    // 丢弃备份帧时，动态私有域仍需按调用逆序释放。
+    const SavedExecution saved = m_prevExecutions.takeLast();
+    for (auto it = saved.callContexts.crbegin(); it != saved.callContexts.crend(); ++it)
+        if (it->dynamicScope) m_storage->leaveDynamicPrivateScope(it->scope);
+}
+
 void ScriptRunner::clearForReload() {
     onHaltRequested();
+    while (!m_prevExecutions.isEmpty()) deletePrevState();
     m_eventChain = {};
     m_loops.clear();
     unwindCallContexts();

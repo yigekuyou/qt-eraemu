@@ -409,7 +409,12 @@ private:
     QStringList m_trainNames;
 
     EventCall m_event;
-    QList<SystemStateCode> m_prevStates;   // SAVEGAME/LOADGAME 的返回状态栈
+    struct SavedState {
+        ProcessState::Snapshot process;
+        EventCall event;
+        bool atFloor;
+    };
+    QList<SavedState> m_prevStates;   // SAVEGAME/LOADGAME 的完整执行现场栈
 };
 
 #endif // SYSTEM_STATE_MACHINE_H

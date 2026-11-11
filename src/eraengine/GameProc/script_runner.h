@@ -77,6 +77,11 @@ public:
     struct StackFrame { QString label; QString script; int line = -1; };
     QList<StackFrame> callStack() const;
 
+    // 存读档菜单的临时脚本（SAVEINFO）不能消费调用者的循环/局部帧。
+    void saveCurrentState();
+    void loadPrevState();
+    void deletePrevState();
+
     // 本次等待是否接受鼠标输入（C# InputRequest.MouseInput）：INPUT/INPUTS 族
     // 的第 2 实参。true 时点击按钮还会把按键号写进 RESULT:1。
     bool waitMouseInput() const { return m_waitMouseInput; }
@@ -299,6 +304,14 @@ private:
     bool m_waitMouseInput = false;   // C# InputRequest.MouseInput（默认 false）
     QHash<eravar::ScopeId, VariableStorage::LocalContext> m_functionLocals;
     QList<CallContext> m_callContexts;   // Caller locals and loop depth, restored on every return
+    struct SavedExecution {
+        QList<LoopFrame> loops;
+        QList<CallContext> callContexts;
+        EventChainCall eventChain;
+        VariableStorage::LocalContext locals;
+        QVariant lastReturnValue;
+    };
+    QList<SavedExecution> m_prevExecutions;
     bool m_running = false;
     // [qdbug] 逐行跟踪的脚本名过滤器（EMUERA_QDBUG_TRACE_FILE，空=不过滤）
     QString m_qdbugTraceFile = qEnvironmentVariable("EMUERA_QDBUG_TRACE_FILE");

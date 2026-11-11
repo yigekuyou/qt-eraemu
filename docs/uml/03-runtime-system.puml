@@ -11,7 +11,7 @@ package "GameProc" {
     - m_runner : ScriptRunner*
     - m_handlers : QHash<SystemStateCode, Handler>
     - m_pendingTimedWait : PendingTimedWait
-    - m_prevStates : QList<SystemStateCode>
+    - m_prevStates : QList<SavedState>
     + run() : ExecState
     + runSystemProc()
     + resume(value) : ExecState

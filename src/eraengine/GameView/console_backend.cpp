@@ -1790,18 +1790,15 @@ void ConsoleBackend::advanceGenerationForInput(const QString& kind, bool lineCha
 
 void ConsoleBackend::notifyInputRequested(const QString& kind, const QVariant& defaultValue,
                                           bool mouseInput, const QString& lineKey) {
-    // A script preset is consumed once. User text is the previous input's echo,
-    // even though GETTEXTBOX must continue to expose it until the next wait.
-    if (!m_textboxPreset) {
-        m_textboxText.clear();
-        emit clearTextBoxRequested();
-    }
-    m_textboxPreset = false;
+    // C# MainWindow.cs:215-217 assigns SETTEXTBOX immediately; WaitInput
+    // never consumes text. endTimer (:874-885) bypasses updateInputs, so both
+    // script text and user edits survive a timeout. Clear only at submission.
     m_inputKind = kind;
     m_mouseInput = mouseInput;
     m_inputDefault = defaultValue;
     m_waitingInput = true;
     m_inputSubmitted = false;
+    m_submittedText.clear();
     m_hasModifierState = false;
     m_modifierState = 0;
     // 先把未定型的 pending 串定型（PRINTTEXT 内联的 @B: 按钮世代在这一步登记），
@@ -1844,21 +1841,25 @@ void ConsoleBackend::notifyInputDone() {
 // 提交收尾 = C# doInputToEmueraProgram 的最后两步，顺序相同：
 // 写输入（调用方 resume 里做）→ 正文定型（PrintFlush）→ 继续执行。
 //
-// 占位行在 notifyInputDone() **之前**定型：C# 的 newGeneration() 在
+// 回显行在 notifyInputDone() **之前**定型：C# 的 newGeneration() 在
 // callEmueraProgram 末尾（DoScript 之后）才执行。可点击世代已与画面版本
 // （m_generation）分离，这里不再靠 ++m_generation 作废按钮 —— 是否作废由
 // advanceGenerationForInput() 按「是否新建过按钮 / 是否换了输入行」决定。
-void ConsoleBackend::notifyInputCommitted() {
+void ConsoleBackend::notifyInputCommitted(const QString& acceptedText, bool clearTextbox) {
     if (!m_waitingInput) return;
-    if (inputAccountingLineNeeded()) sealInputAccountingLine();
+    // Direct engine submissions also clear before resume; backend submissions
+    // have already cleared before their reentrant delivery signal.
+    if (clearTextbox && !m_inputSubmitted) clearTextboxForSubmission();
+    if (inputAccountingLineNeeded())
+        sealInputAccountingLine(m_inputSubmitted ? m_submittedText : acceptedText);
     notifyInputDone();
 }
 
-// C# EmueraConsole.PrintFlush(false) 的行效果：把未定型缓冲立刻定型成一条显示行。
-// 本移植**不**在这里 Print(str)：提交值由 QML 输入栏显示（TextInput.text 就是
-// 回显），正文再打印一份 = 同一事实两份副本。但**行**要留下 —— eraTW 的
-// `CLEARLINE 16`（15 行菜单 + 1 行回显）按行数删，少了这行每次刷新多删一行。
-void ConsoleBackend::sealInputAccountingLine() {
+// Private UI/Game/EmueraConsole.cs:1087-1089 (original GameView :733):
+// Print(str); inputed = true; PrintFlush(false). MainWindow clears the textbox
+// separately; the accepted text remains in history, before resumed script output.
+void ConsoleBackend::sealInputAccountingLine(const QString& text) {
+    print(text);
     newline();
 }
 
@@ -1880,11 +1881,9 @@ bool ConsoleBackend::inputAccountingLineNeeded() const {
 // `richTextBox1.Text = str`），并通知 QML 输入栏同步显示。
 void ConsoleBackend::updateTextboxText(const QString& text) {
     m_textboxText = text;
-    m_textboxPreset = false;
 }
 
 void ConsoleBackend::setTextboxText(const QString& text) {
-    m_textboxPreset = true;
     if (m_textboxText == text) return;
     m_textboxText = text;
     qCDebug(eraTrace) << "[textbox] SETTEXTBOX ->" << text;
@@ -2269,7 +2268,7 @@ void ConsoleBackend::clickBlank(int mouseButton, int qtModifiers) {
     // fork MainWindow.cs:664-694: clear the field, cancel the old timer, write
     // only mouse slots, then press Enter. Integer parsing of empty text waits.
     // Cancel before delivery: a synchronous resume may start a new timed wait.
-    emit clearTextBoxRequested();
+    clearTextboxForSubmission();
     emit timedWaitCancelRequested();
     emit mouseButtonClicked(button, KeyMap::emuModifierBits(qtModifiers), QString(), false, true);
     if (inputExpectsString(m_inputKind))
@@ -2326,12 +2325,22 @@ void ConsoleBackend::submitQtKey(int qtKey, int qtModifiers) {
 
 // WAIT/WAITANYKEY/FORCEWAIT/ANYKEY 系等待：点击任意处/回车即继续（C# PressEnterKey）。
 // 这类请求没有按钮可点 —— 之前的实现里点击控制台毫无响应，游戏看起来「一直等待」。
+// C# private MainWindow.cs:739-776: updateInputs(str) clears richTextBox1
+// before console.PressEnterKey. Original Forms/MainWindow.cs:412-443 agrees.
+// Clear before emitting any reentrant submission signal, including without an
+// EraEngine receiver. A timeout deliberately does not pass through this path.
+void ConsoleBackend::clearTextboxForSubmission() {
+    m_textboxText.clear();
+    emit clearTextBoxRequested();
+}
+
 void ConsoleBackend::submitAnyKey() {
     if (!m_waitingInput || m_inputSubmitted || !inputExpectsAnyKey(m_inputKind)) {
         return;
     }
     qDebug() << "[input] 任意键/点击继续 kind" << m_inputKind;
     m_inputSubmitted = true;
+    clearTextboxForSubmission();
     emit clickableGenerationChanged();   // 「可点集合」变了：QML 立即刷新 clickable
     sealSpan();
     ++m_generation;   // 与 submitInput 同源：提交后旧按钮失效
@@ -2340,6 +2349,10 @@ void ConsoleBackend::submitAnyKey() {
 }
 
 void ConsoleBackend::submitInput(qint64 value) {
+    submitIntegerValue(value, QString::number(value));
+}
+
+void ConsoleBackend::submitIntegerValue(qint64 value, const QString& text) {
     // 类型分支限制：整数提交只在等待整数型输入（INPUT/TINPUT/ONEINPUT…）时有效。
     // 同一等待只能交付一次；按钮命中和直接 QML/DBus 入口共享这一契约。
     if (!m_waitingInput || m_inputSubmitted || inputExpectsString(m_inputKind)) {
@@ -2348,7 +2361,9 @@ void ConsoleBackend::submitInput(qint64 value) {
         return;
     }
     qDebug() << "[input] 提交整数" << value << "kind" << m_inputKind;
+    m_submittedText = text;
     m_inputSubmitted = true;
+    clearTextboxForSubmission();
     emit clickableGenerationChanged();   // 「可点集合」变了：QML 立即刷新 clickable
     sealSpan();
     ++m_generation;   // 提交后旧按钮失效（C# forceUpdateGeneration）
@@ -2364,7 +2379,7 @@ void ConsoleBackend::submitInput(qint64 value) {
 // eraTW 外出列表（无参 `INPUT`）依赖「空回车什么都不发生」——否则 0 会命中
 // `ELSEIF RESULT == MAIN_MAP` 变成「从外面回家」，也就是「没操作就自动返回」。
 void ConsoleBackend::submitIntegerText(const QString& text) {
-    if (!m_waitingInput || inputExpectsString(m_inputKind)) {
+    if (!m_waitingInput || m_inputSubmitted || inputExpectsString(m_inputKind)) {
         qWarning() << "[input] 整数文本提交被拒：kind" << m_inputKind
                    << "等待中" << m_waitingInput;
         return;
@@ -2372,13 +2387,17 @@ void ConsoleBackend::submitIntegerText(const QString& text) {
     // C# doInputToEmueraProgram：OneInput 时键盘输入只取**第 1 个字符**
     //（`if (inputReq.OneInput && … && inputs.Length > 1) inputs = inputs.Remove(1);`）。
     // 鼠标选择按钮走 submitInput（changedByMouse），不做截断。
-    const QString t = oneInput() ? text.trimmed().left(1) : text.trimmed();
+    const QString t = oneInput() ? text.left(1) : text;
     if (t.isEmpty()) {
         if (m_inputDefault.isValid()) {
             const qint64 v = m_inputDefault.toLongLong();
             qDebug() << "[input] 空输入 -> 交缺省值" << v << "kind" << m_inputKind;
             submitInput(v);
         } else {
+            // Private MainWindow.cs:739-776 calls updateInputs (clears text)
+            // before EmueraConsole.cs:952-953 rejects parsing. Rejected text
+            // attempts must clear too, without completing or resuming the wait.
+            clearTextboxForSubmission();
             qDebug() << "[input] 空输入且无缺省值 -> 忽略（继续等待）kind" << m_inputKind;
         }
         return;
@@ -2386,10 +2405,11 @@ void ConsoleBackend::submitIntegerText(const QString& text) {
     bool ok = false;
     const qint64 v = t.toLongLong(&ok);
     if (!ok) {
+        clearTextboxForSubmission();
         qWarning() << "[input] 不是整数，忽略:" << t << "kind" << m_inputKind;
         return;   // C#：Int64.TryParse 失败 -> return false，不交付
     }
-    submitInput(v);
+    submitIntegerValue(v, t);
 }
 
 void ConsoleBackend::submitStringText(const QString& text) {
@@ -2424,12 +2444,15 @@ void ConsoleBackend::submitInputString(const QString& value) {
         return;
     }
     qDebug() << "[input] 提交字符串" << value << "kind" << m_inputKind;
+    const QString submittedValue = value;
+    m_submittedText = submittedValue;
     m_inputSubmitted = true;
+    clearTextboxForSubmission();
     emit clickableGenerationChanged();   // 「可点集合」变了：QML 立即刷新 clickable
     sealSpan();
     ++m_generation;
     emit generationChanged();
-    emit inputSubmittedString(value);
+    emit inputSubmittedString(submittedValue);
 }
 
 // ---------------------------------------------------------------------------

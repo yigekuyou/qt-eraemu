@@ -38,6 +38,10 @@ FocusScope {
     // C# InputRequest.OneInput（ONEINPUT/ONEINPUTS/TONEINPUT/TONEINPUTS）：
     // 单字符即时提交 —— 收到第一个字符就结束等待，不需要回车。
     readonly property bool oneInputKind: backend && backend.oneInput
+    // C4: private MainWindow.cs:1109-1116 update_lastinput snapshots text;
+    // EmueraConsole.cs:645-649 calls it only for Timelimit>0 && OneInput.
+    // Qt backend text assignments are guarded (no user textEdited event), so
+    // baseline snapshots need no WinForms handler detach / Application.DoEvents.
     // C# MainWindow.last_inputed：等待开始时的输入栏内容。只有**新增**字符
     // 才算「输入」（删除或内容不变不提交）。
     property string lastInputed: ""
@@ -70,21 +74,14 @@ FocusScope {
         // 任意键型等待（WAIT/WAITANYKEY/FORCEWAIT/ANYKEY）：回车即继续，输入内容不使用
         if (anyKeyInput) {
             backend.submitAnyKey();
-            // TextInput 文档：清空输入用 clear()，而不是 text = ""
-            //（它同时丢弃输入法的未提交串，中文输入法下才不会留残影）。
-            inputField.clear();
             return;
         }
         // 与 C++ 的 inputExpectsString 同源：INPUTS / SINPUTS / TONEINPUTS / ARGS 系
         // 都是字符串型输入，其余（INPUT/TINPUT/ONEINPUT…）走整数校验。
         // 交由 C++ 判定空输入 / 非法输入（对齐 C# doInputToEmueraProgram）：
         // 空回车在「有缺省值」时交缺省值，没有缺省值则忽略。
-        // 提交值**不**清空、也不打进正文：输入框本身就是回显（TextInput.text
-        // 在 echoMode == Normal 时就是显示内容，见 Qt 文档 TextInput）。
-        // C# 之所以清空 richTextBox1 再 Print(str) 到正文，是因为那边正文是
-        // 唯一能留下值的地方；本移植的正文只留记账占位行（见 C++
-        // ConsoleBackend::notifyInputCommitted），所以值就留在原处。
-        // 清空改由「下一次等待开始」负责（见 onWaitingInputChanged）。
+        // C# MainWindow.cs:739-776 clears before script resume. The backend
+        // owns clearing so a synchronous next wait may safely SETTEXTBOX again.
         submitText(inputField.text);
         lastInputed = inputField.text;
     }
@@ -130,14 +127,13 @@ FocusScope {
             return;
         }
         const typed = inputField.text.slice(lastInputed.length);
-        // 同 submit()：键留在框里（就是回显），正文不再打印第二份；
-        // 下一次等待开始时才清空。基线在提交**之后**取 —— 若提交同步引发了
-        // 下一次等待（脚本循环），那时框已被清空，基线必须是清空后的值。
+        // The backend clears before delivery; capture the baseline afterwards
+        // so synchronous next waits retain their own script-provided text.
         submitText(typed);
         lastInputed = inputField.text;
     }
 
-    // Backend consumes script presets and expires echoes at the next wait.
+    // Wait entry preserves text; submission attempts clear even when parsing fails.
     // User synchronization emits no script signal, so it cannot reset the
     // ONEINPUT baseline before textEdited computes the newly typed suffix.
     Connections {
@@ -177,8 +173,10 @@ FocusScope {
         color: root.foreColor !== "" ? root.foreColor : palette.text
         placeholderTextColor: root.foreColor !== "" ? root.foreColor : palette.placeholderText
         placeholderText: root.backend && root.backend.waitingInput ? (root.anyKeyInput ? qsTr("回车/点击继续（%1）").arg(root.backend.inputKind) : qsTr("输入（%1）").arg(root.backend.inputKind)) : ""
-        // 输入类型分支限制：整数型输入只接受数字（INPUT 可负）
-        validator: root.backend && root.backend.waitingInput && !root.stringInputKind ? intOnly : null
+        // Private MainWindow.cs:739-776 submits arbitrary textbox text and
+        // clears it before EmueraConsole.cs:952-953 parses the integer.
+        // A Qt validator suppresses accepted() for invalid/empty text, skipping
+        // that submission attempt entirely. Keep parsing in ConsoleBackend.
         inputMethodHints: root.stringInputKind ? Qt.ImhNone : Qt.ImhPreferNumbers | Qt.ImhNoPredictiveText
         onAccepted: root.submit()
         // 用户编辑（程序性赋值不触发）：单字符即时提交入口
@@ -187,10 +185,6 @@ FocusScope {
             if (root.backend && !root.applyingBackendText)
                 root.backend.updateTextboxText(text);
         }
-    }
-    RegularExpressionValidator {
-        id: intOnly
-        regularExpression: /-?[0-9]+/
     }
 
 }

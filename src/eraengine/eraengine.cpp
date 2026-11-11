@@ -713,6 +713,11 @@ EraEngine::EraEngine(QObject *parent)
                 m_console.notifyInputDone();
         });
 
+        // C# endTimer (:874-885) also echoes the default via RunEmueraProgram,
+        // but bypasses MainWindow.updateInputs and preserves the textbox.
+        connect(&m_systemStateMachine, &SystemStateMachine::timedInputCommitted, this,
+                [this](const QString& text) { m_console.notifyInputCommitted(text, false); });
+
 		// ---- 输入：控制台 -> 执行链 ----
         connect(&m_console, &ConsoleBackend::mouseKeySubmitted, this, &EraEngine::provideMouseKey);
 		connect(&m_console, &ConsoleBackend::inputSubmitted, this,
@@ -2084,10 +2089,10 @@ void EraEngine::provideInput(qint64 value)
 		// 再等输入）—— 引擎把 RESTART / GOTO 跑对即可。
 		// 用户操作交付：由状态机按等待类型决定是否写 RESULT/systemResult
 		qDebug() << "[input] provideInput" << value;
-		// 提交收尾：C# doInputToEmueraProgram 结尾的 PrintFlush(false) —— 正文留下
-		// 一条记账占位行（CLEARLINE 数行要用），提交值本身由 QML 输入栏显示，
-		// 不再往正文打印第二份（键盘 / 按钮 / 标题画面选择三条路共用这一处）。
-		m_console.notifyInputCommitted();
+        // Private EmueraConsole.cs:1087-1089 Print(str); PrintFlush(false)
+        // precedes DoScript (:919). Preserve the backend's raw submitted text;
+        // direct hosts supply the decimal value. Clear before reentrant resume.
+        m_console.notifyInputCommitted(QString::number(value));
 		m_systemStateMachine.resume(value);
 }
 void EraEngine::provideInputString(const QString& value)
@@ -2095,8 +2100,8 @@ void EraEngine::provideInputString(const QString& value)
         if (isLoadingScripts()) return;
 		// 字符串输入：写入 RESULTS（局部字符串槽）后继续
 		qDebug() << "[input] provideInputString" << value;
-		// 同上：字符串等待也只在正文留占位行（值在输入栏）。
-		m_console.notifyInputCommitted();
+		// 同上：正文回显实际字符串，再恢复脚本。
+		m_console.notifyInputCommitted(value);
 		m_systemStateMachine.resumeString(value);
 }
 

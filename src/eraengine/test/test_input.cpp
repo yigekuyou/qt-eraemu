@@ -100,7 +100,7 @@ static void scriptWaitInitializesConsoleOnce() {
             check(requests == QStringList{"TINPUTS"},
                   "scriptWaitInitializesConsoleOnce: TINPUTS initializes exactly once");
             check(presets == QStringList{"preset"} && console->textboxText() == "preset",
-                  "scriptWaitInitializesConsoleOnce: preset consumed once");
+                  "scriptWaitInitializesConsoleOnce: preset initialized once");
             check(console->mouseInputEnabled() == mouse,
                   "scriptWaitInitializesConsoleOnce: mouse flag belongs to timed request");
             const ScriptPosition timedPosition = engine.getScriptRunner()->waitPosition();
@@ -125,6 +125,137 @@ static void scriptWaitInitializesConsoleOnce() {
             check(console->generationDebug().contains("lastInputLine=AUDIT.ERB:4\n"),
                   "scriptWaitInitializesConsoleOnce: WAIT owns its instruction lineKey");
         }
+    }
+}
+
+// C# endTimer -> RunEmueraProgram("") does not call MainWindow.updateInputs:
+// a timeout must not consume SETTEXTBOX text at the next INPUT wait.
+static void timedWaitRetainsScriptTextbox() {
+  for (const bool edited : {false, true}) {
+    EraEngine engine;
+    auto* machine = engine.getSystemStateMachine();
+    machine->setPacingEnabled(false);
+    std::function<void()> expire;
+    machine->setTimer([&](int, std::function<void()> callback) {
+        expire = std::move(callback);
+    });
+    auto* table = engine.getParseTable();
+    const auto built = table->buildScriptAst("TEXT_TIMEOUT.ERB", QStringList{
+        "@SYSTEM_TITLE", "SETTEXTBOX \"preset\"",
+        "TINPUTS 60000,\"first\"", "TONEINPUTS 60000,\"second\"",
+        "INPUTS", "WAIT"});
+    check(table->loadScript("TEXT_TIMEOUT.ERB", built),
+          "timedWaitRetainsScriptTextbox: production load");
+    table->markLoadComplete();
+    auto* console = engine.getConsole();
+    QStringList presets;
+    QObject::connect(console, &ConsoleBackend::inputRequested, [&] (const QString&) {
+        presets.append(console->textboxText());
+    });
+    engine.runSystem();
+    const QString retainedText = edited ? "user edited" : "preset";
+    if (edited) console->updateTextboxText(retainedText);
+    for (const QString& expected : {QStringLiteral("first"), QStringLiteral("second")}) {
+        check(bool(expire), "timedWaitRetainsScriptTextbox: timeout registered");
+        auto callback = std::move(expire);
+        const int echoLine = console->lineCount();
+        if (callback) callback();
+        check(console->lineText(echoLine) == expected,
+              "timedWaitRetainsScriptTextbox: timeout echoes default before next wait");
+        check(engine.getVariableStorage()->getGlobalStr1D("RESULTS", 0, eravar::kGlobalScope)
+                  == expected,
+              "timedWaitRetainsScriptTextbox: timeout delivers request default");
+        check(console->textboxText() == retainedText,
+              "timedWaitRetainsScriptTextbox: timeout preserves script or user text at next wait");
+    }
+    check(presets == QStringList{"preset", retainedText, retainedText},
+          "timedWaitRetainsScriptTextbox: each wait publishes persistent script text once");
+    // A real submission clears text before script resume, unlike a timeout.
+    console->updateTextboxText("typed");
+    console->submitStringText("typed");
+    check(console->inputKind() == "WAIT" && console->textboxText().isEmpty(),
+          "timedWaitRetainsScriptTextbox: user edit replaces script text");
+  }
+}
+
+// C# MainWindow.cs:739-776 updateInputs clears the textbox before script resume.
+// Read GETTEXTBOX inside the resumed script, before any subsequent wait can mask it.
+static void submittedTextboxClearsBeforeResume() {
+    for (const bool stringInput : {false, true}) {
+        EraEngine engine;
+        engine.getSystemStateMachine()->setPacingEnabled(false);
+        auto* table = engine.getParseTable();
+        const auto built = table->buildScriptAst("TEXT_COMMIT.ERB", QStringList{
+            "@SYSTEM_TITLE", "SETTEXTBOX \"preset\"",
+            stringInput ? "INPUTS" : "INPUT",
+            "RESULTS:1 '= GETTEXTBOX()", "WAIT"});
+        check(table->loadScript("TEXT_COMMIT.ERB", built),
+              "submittedTextboxClearsBeforeResume: production load");
+        table->markLoadComplete();
+        engine.runSystem();
+        auto* console = engine.getConsole();
+        bool emptyAtSignal = false;
+        if (stringInput) {
+            QObject::connect(console, &ConsoleBackend::inputSubmittedString, [&] {
+                emptyAtSignal = console->textboxText().isEmpty();
+            });
+            console->submitStringText("typed");
+        } else {
+            QObject::connect(console, &ConsoleBackend::inputSubmitted, [&] {
+                emptyAtSignal = console->textboxText().isEmpty();
+            });
+            console->submitIntegerText("42");
+        }
+        check(console->inputKind() == "WAIT" && !engine.hasError(),
+              "submittedTextboxClearsBeforeResume: resumed script reaches WAIT");
+        check(engine.getVariableStorage()->getGlobalStr1D("RESULTS", 1, eravar::kGlobalScope).isEmpty(),
+              "submittedTextboxClearsBeforeResume: GETTEXTBOX empty before next wait");
+        check(emptyAtSignal, "submittedTextboxClearsBeforeResume: signal sees cleared textbox");
+    }
+}
+
+// Private EmueraConsole.cs:1087-1089 Print(str); PrintFlush(false) occurs
+// before process.DoScript (:919). Exercise real script loading and delivery,
+// including defaults (:947-950,1009-1010) and OneInput truncation (:1268-1269).
+static void submittedTextEchoesBeforeResume() {
+    struct Case { QString instruction; QString text; QString echo; bool stringInput; bool direct; };
+    const QList<Case> cases{
+        {"INPUT", "+0042", "+0042", false, false},
+        {"INPUT 17", "", "17", false, false},
+        {"ONEINPUT", "73", "7", false, false},
+        {"INPUTS", "typed text", "typed text", true, false},
+        {"INPUTS \"fallback\"", "", "fallback", true, false},
+        {"ONEINPUTS", "xyz", "x", true, false},
+        {"INPUT", "42", "42", false, true},
+        {"INPUTS", "direct", "direct", true, true},
+    };
+    for (const auto& test : cases) {
+        EraEngine engine;
+        engine.getSystemStateMachine()->setPacingEnabled(false);
+        auto* table = engine.getParseTable();
+        const auto built = table->buildScriptAst("ECHO_COMMIT.ERB", QStringList{
+            "@SYSTEM_TITLE", test.instruction, "PRINTL after", "WAIT"});
+        check(table->loadScript("ECHO_COMMIT.ERB", built),
+              "submittedTextEchoesBeforeResume: production load " + test.instruction);
+        table->markLoadComplete();
+        engine.runSystem();
+        auto* console = engine.getConsole();
+        const int first = console->lineCount();
+        if (test.direct) {
+            if (test.stringInput) engine.provideInputString(test.text);
+            else engine.provideInput(test.text.toLongLong());
+        } else if (test.stringInput) {
+            console->submitStringText(test.text);
+        } else {
+            console->submitIntegerText(test.text);
+        }
+        check(console->inputKind() == "WAIT" && !engine.hasError(),
+              "submittedTextEchoesBeforeResume: reaches next wait " + test.instruction);
+        check(console->lineText(first) == test.echo,
+              "submittedTextEchoesBeforeResume: " + test.instruction
+                  + " expected echo [" + test.echo + "] actual [" + console->lineText(first) + "]");
+        check(console->lineText(first + 1) == "after",
+              "submittedTextEchoesBeforeResume: echo precedes resumed script output");
     }
 }
 
@@ -244,6 +375,9 @@ int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
 
     scriptWaitInitializesConsoleOnce();
+    timedWaitRetainsScriptTextbox();
+    submittedTextboxClearsBeforeResume();
+    submittedTextEchoesBeforeResume();
     synchronousSystemInputReachesLoadMenu();
     deferredEngineInputPreservesBusinessOrder();
 

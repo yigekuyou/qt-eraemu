@@ -238,6 +238,7 @@ public:
     [[nodiscard]] static bool isBeginPermitted(SystemStateCode state);
 
 signals:
+    void timedInputCommitted(const QString& text); // default echo, without clearing textbox
     void stateChanged(SystemStateCode oldState, SystemStateCode newState);
     void inputRequested(SystemStateCode state);   // 请求系统输入（TRAIN/SHOP/…）
     // 输入**类型**（ConsoleBackend.inputKind：QML 提示文本 + 点击/任意键与字符串

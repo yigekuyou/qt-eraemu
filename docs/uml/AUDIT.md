@@ -211,7 +211,7 @@ FIXED @7c8985f — test_storage_form::allocatedSlotsCountsMaterializedCells / te
 
 ## C# 对照（2026-11-11 第二轮）
 
-C2 已完成修复，C6 已核对并补充延后路径回归；C1/C3/C4/C5 尚未完成对照，禁止按全项 SHIP。
+C2 已完成修复，C6 已核对并补充延后路径回归；C4 已补文本提交边界及正文回显；C1/C3/C5 尚未完成对照，禁止按全项 SHIP。
 
 | 编号 | C# 出处 | C# 行为 | 端口原行为 | 本轮动作（改/已核无需改） |
 | --- | --- | --- | --- | --- |
@@ -219,7 +219,7 @@ C2 已完成修复，C6 已核对并补充延后路径回归；C1/C3/C4/C5 尚�
 | C2 | `emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2372-2381`，`var == null` → `throw new CodeEE(string.Format(trerror.NotVariableName.Text,...))`；`Emuera/GameData/Function/Creator.Method.cs:368-376`，原文 `VARSIZEの1番目の引数`、`が変数名ではありません` | 两树一致：先验证 token，再 GetLength；无容量回落 | 已分配的未知名绕过末尾检查；arrayLengths 以 cells 回落 | 改：先验证；arrayLengths 未知名抛错；arraySize 无形状返回 0；allocatedSlots 降为内部诊断；R1 修复身份验证遗漏 CHARADATA（findCharaData） |
 | C2 lazy | `emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableData.cs:25-29`，`long[][,]` / `string[][,]`；`VariableToken.cs:555-563`，`return size` | C# 整块数组，局部 token 返回帧尺寸 | 声明形状与 lazy cells 分离 | 保留内部 lazy 分配；生产脚本验证声明后即取长、未写读零/空；LOCAL/ARG 显式帧路径保留 |
 | C3 | 待核 VariableData.RemoveEM*Data | 待核 reset 名单及三族区别 | 待核 | 待处理 |
-| C4 | 待核 WaitInput 与 INPUT 消费语句 | 待核 | 待核 | 待处理 |
+| C4 | 私家 `UI/Game/EmueraConsole.cs:637-650,789-791,1869-1872` `inputReq=req; presetTimer(); need_settimer=true; setTimer()`；`Runtime/Script/Statements/Function/Creator.Method.cs:7340-7343` `Window.ChangeTextBox(...)`；`UI/Framework/Forms/MainWindow.cs:215-217` `richTextBox1.Text = str` | 两类 WaitInput 调用点单次登记；SETTEXTBOX 立即赋值，无等待消费队列；限时单字符等待设置基线；绘制后启动计时 | runner 单次发布正确；machine 管业务计时正确；超时后的下一次等待错误清除脚本文本 | 改：等待不消费文本，超时保留脚本文本与用户编辑；真实整数/字符串/任意键提交在可重入信号前清框；成功取值在 resume 前回显实际文本，超时回显缺省值且保留输入栏。入口/计时器/OneInput 已核，见下 |
 | C5 | 待核 IfFileLoadClearLabelWithPath | 待核文件粒度 | 待核 | 待处理 |
 | C6 | 私家树 `Runtime/Script/Process.SystemProc.cs:116-146` `console.WaitInput(req)`；`:234-237` `setWaitInput(); state.SystemState = SystemStateCode.Openning`；`:895-901` 读档等待状态；原版 `Emuera/GameProc/Process.SystemProc.cs:103-109,190-194`（两树一致） | 请求先登记，调用方随后设置业务状态，延后输入才继续处理 | 提前提交 ExecState，仅为同步宿主保护；SystemState 仍由调用方在通知后赋值 | 已核无需改行为；补源码注释、生产 EraEngine 延后顺序测试及 UML |
 
@@ -324,7 +324,7 @@ mode 1/2/3 分别预置一维 cells、二维 runtime geometry、VariableSize 配
 `allocatedSlots` 的现存调用除实现本身外均在 test 目录，保留为内部诊断，
 头文件明确“非形状、非脚本可见”；C# 无该 API，不能赋予脚本契约。
 本次提交收束 C2 回归与夹具修正，最终构建/全量 ctest/PlantUML 结果和提交映射见
-work-summary；C1、C3、C4、C5、C6 尚未完成，整体仍为部分交付。
+work-summary；该段为历史进展，当前 C2/C6 已通过，C1/C3/C5 仍未完成，C4 见末节。
 
 C2 / R3 最终验收：`cmake --build build-debug -j12` 成功、零告警；
 `ctest --test-dir build-debug -j12 --output-on-failure` 79/79（29.44 秒）；
@@ -357,3 +357,126 @@ LoadGameOpenning_WaitInput；输入 100 返回标题并等待。另验证未答�
 既有 `synchronousSystemInputReachesLoadMenu` 同时保留同步回复与延后回复保护。
 本项为等价性核验，无 C# 语义缺陷修正，不伪造“先红后绿”；无既有断言删除或反转。
 不增加测试可执行文件，沿用 CMake 已注册的 `test_input`。
+
+
+### C1：修改前类别对照（iteration 5）
+
+首选私家 `emuera.em/Emuera/Runtime/Script/Data/IdentifierDictionary.cs:268–323,367–430`，
+`UserDefinedVariable.cs:178–188` 的 `if (errLevel >= 2) throw new CodeEE(errMes, sc)`
+将下列所有类别定为声明错误。系统名字来自同文件 :167–179 的 `varTokenDic` / `localvarTokenDic`。
+此表是修改前基线，不表示本项已经完成。
+
+| C# 类别 | C# 关键语句/消息资源 | 端口现状 | 动作 |
+| --- | --- | --- | --- |
+| Reserved | :295–298 / :393–396 `VarConflictReservedWord`, `warnLevel = 2`；:134–148 注册 15 个保留名 | 声明扫描无统一保留名检查 | 统一声明期错误，保持 C# 名字分类优先级 |
+| SystemInstrument | :299–304 / :397–402 `VarNameAlreadyUsedInternalInstruction`, `warnLevel = 2` | 声明扫描不检查命令注册表 | 命令名冲突报错 |
+| SystemMethod | 同上；:162–165 `nameDic.Add(pair.Key, SystemMethod)` | 声明扫描不检查内建函数表 | 内建函数名冲突报错 |
+| SystemVariable | :305–308 / :403–407 `VarNameAlreadyUsedInternalVariable`, `warnLevel = 2`；私有分支 `//システム変数の上書きは不可` | `addChecked` 仅拒绝非段私有 SAVEDATA | 扩展为任何全局/私有声明，删除 SAVEDATA 专用结果 |
+| UserMacro | :309–312 / :408–412 `VarNameAlreadyUsedMacro`, `warnLevel = 2` | 声明扫描没有宏身份查询；需核实预处理后的声明名 | 接入宏名字身份，拒绝冲突 |
+| UserGlobalVariable | :313–316 / :413–417 `VarNameAlreadyUsedGlobalVariable`, `warnLevel = 2` | 全局重复只 Warning；局部允许遮蔽全局 | 全局重复及私有撞用户全局均改 Error；区分同一站点重复登记 |
+| UserRefMethod | :317–320 / :418–421 `VarNameAlreadyUsedRefFunction`, `warnLevel = 2` | 声明扫描无引用函数名字身份 | 核对端口引用函数注册入口并拒绝冲突 |
+
+后续需逐名对齐系统集合，并记录被改变的旧断言及否证出处；C1 当前仍未完成。
+
+
+### C4：文本 setter、计时器与 OneInput 的实际源码对照（iteration 5）
+
+- **setter 无需改**：私家 `Runtime/Script/Statements/Instraction.Child.cs:858,913,1098,1148`
+  INPUT/INPUTS/TINPUT/TINPUTS 都只在非跳过路径调用一次 `exm.Console.WaitInput(req)`；
+  系统路径 `Runtime/Script/Process.SystemProc.cs:146` 同样一次 `console.WaitInput(req)`。
+  端口分别由 ScriptRunner::step 单次发布和 SystemStateMachine::setWaitInput 发布。
+  原版 `Emuera/GameView/EmueraConsole.cs:479-486` 与私家 :643-650 的登记/计时条件两树一致。
+- **纠正“消费语句”的前提**：私家 `Creator.Method.cs:7340-7343`
+  `exm.Console.Window.ChangeTextBox(arguments[0].GetStrValue(exm))` 直接调用
+  `MainWindow.cs:215-217` 的 `richTextBox1.Text = str`。不是 INPUT 消费待处理文本。
+  INPUT/INPUTS 在 `Instraction.Child.cs:847,902` 的 `ApplyTextBoxChanges()`
+  实际执行 `MainWindow.cs:198-204` 的 `SetTextBoxPos(nextTextBoxInfo)`，是位置变更；
+  TINPUT/TINPUTS :1059-1148 没有该调用。不能把这些语句当成 preset 文本消费依据。
+- **本轮修正超时文本丢失**：私家 `EmueraConsole.cs:874-885` endTimer 调用
+  `RunEmueraProgram("")`，不走 `MainWindow.cs:739-740` 的 `updateInputs(str)`；
+  后者 :746-776 才清空 `richTextBox1.Text`。旧端口在每次 notifyInputRequested
+  都把 m_textboxPreset 清零，第二次等待错误丢失未被用户改过的 SETTEXTBOX 文本。
+  现在等待入口不消费文本，脚本文本及真实编辑都跨超时保留；真实提交清框。生产 EraEngine 测试
+  `test_input::timedWaitRetainsScriptTextbox` 连续 TINPUTS → TONEINPUTS 超时 → INPUTS，
+  两次缺省交付正确且每次请求都仍见 preset；最后用户编辑提交后转 WAIT。
+  红测已编译成功并真正执行：`iteration5-c4-semantic-red.log` 有 3 条失败，
+  `timeout preserves SETTEXTBOX at next wait` 两条、`each wait publishes persistent script text once` 一条。
+  未删/反转旧断言；`scriptWaitInitializesConsoleOnce` 的“一次消费”措辞只表示避免重复初始化，
+  不再作为“下一次等待必须消耗脚本文本”的契约。
+- **计时器已核无需改行为**：私家 WaitInput :645-649 只在 Timelimit>0 时 presetTimer，
+  :789-791 设 need_settimer，RefreshStrings 尾部 :1869-1872 才 setTimer。
+  端口 waitTimedInput/waitTimedStringInput 在发布 UI 前登记 PendingTimedWait，
+  onFramePresented 才调用 TimerFn；无视图时直接启动，见 15 号 UML。
+  machine 的等待 helper 只处理状态/业务计时，不初始化 UI。
+- **OneInput 对应已核**：私家 :645-649 的 update_lastinput 仅位于
+  `Timelimit > 0 && OneInput` 分支，不能写成所有 OneInput 都调用。
+  `MainWindow.cs:1109-1116` 暂停 WinForms TextChanged/KeyDown、DoEvents 后保存现有文本；
+  :731-736 从单字符提交中移除旧基线前缀，:1136-1140 排除删除/无变化。
+  端口 QML 的 applyBackendText 防止程序赋值当用户编辑，lastInputed 保存基线，
+  textEdited 只提交增长后缀，ConsoleBackend::oneInput 决定单字符截断。
+  Qt 无须实现 WinForms 的解除事件订阅/DoEvents，但必须保留对应的程序赋值保护和基线。
+- **提交时点已修（iteration 6）**：私家 `UI/Framework/Forms/MainWindow.cs:739-740`
+  的 `updateInputs(str); console.PressEnterKey(...)` 与 :746-776 的
+  `richTextBox1.Text = ""` 明确先清框后恢复脚本；原版
+  `Emuera/Forms/MainWindow.cs:412-443` 两树一致。删除等待入口清框和人为的
+  m_textboxPreset 保留标记；实际整数/字符串/任意键提交在可重入信号之前清框，
+  直接 EraEngine::provideInput/String 在 resume 前清框。INPUTMOUSEKEY 不走
+  PressEnterKey，因此保持独立 primitive 路径。空白鼠标点击同步清理 backend 文本。
+  不在信号返回后清框，避免抹掉下一次等待脚本刚设置的文本。
+- **补齐非法整数尝试（iteration 7）**：私家 `MainWindow.cs:739-740`
+  先 `updateInputs(str)` 后 `console.PressEnterKey(...)`，:746-776 清框；
+  `UI/Game/EmueraConsole.cs:952-953` 才 `long.TryParse` 失败返回 false。
+  端口原 submitIntegerText 在失败时直接返回，导致非法文本残留。现拒绝非法/溢出整数及
+  无默认值空白输入时同样清框，不发 inputSubmitted，不恢复脚本；有效提交只清一次，
+  保留同步下一等待 SETTEXTBOX。正式 QML 键盘用例
+  `test_invalidIntegerClearsBeforeValidation` 红测实际输出 `Actual: abc / Expected: 空串`，
+  日志 `iteration7-c4-invalid-red.log`，编译成功后执行，非编译错误。
+  `submittedTextboxClearsBeforeResume` 已用正确的 `RESULTS:1 '= GETTEXTBOX()` 表达式赋值；
+  iteration 6 错误语法的失败不算语义证据。超时回归 edited 分支现使用 `user edited`，
+  逐次校验不同于 preset 的内容被保留。最终验证结果以 work-summary 为准。
+- **本轮复验与追加修正（iteration 7）**：构建零告警、ctest 78/79（仅新增
+  QML 非法整数回归失败），plantuml 与 diff-check 通过，两棵 C# 树无差异。
+  失败根因还有 QML `RegularExpressionValidator`：非法/空白文本使 TextField
+  不发 accepted，根本未到达后端解析/清框。已删除该 validator，保留输入法数字提示，
+  所有文本交后端判定；对应 C# MainWindow :739-776 接受任意文本后交
+  EmueraConsole :952-953 解析。此为 iteration 7 历史状态；评审在 iteration 8 开始前已复验 79/79 通过。正文回显仍待下面的 iteration 8 修正。
+- **旧断言反转的依据**：QML 原 `test_submitKeepsValueInInputBarNotInBody` 的
+  field.text=="123"、`test_oneInputSubmitsOnFirstCharacter` 的 field.text=="7"、
+  `test_textboxEditingAndNextWait` 的 textboxText()=="xyz" 都锁定“提交后留框”，
+  与上述 MainWindow :739-776（原版 :412-443）相反；现改为空串，并将首个用例改名为
+  `test_submitClearsInputBarBeforeResume`。不删除测试，不更改 CMake 注册。
+  QML cleanup 显式清理文本，避免测试间依赖错误的“等待自动清框”。
+- C4 单次登记、SETTEXTBOX 立即赋值、计时器归属、OneInput 基线均已对照；
+  本轮修正提交尝试边界和超时保留。提交须以本轮全量验证通过为前提；
+  C1/C3/C5 仍阻塞，不能按整体完成验收。
+
+
+### C4：成功输入正文回显（iteration 8）
+
+- **C# 权威**：私家 `emuera.em/Emuera/UI/Game/EmueraConsole.cs:1087-1089`
+  `Print(str); inputed = true; PrintFlush(false);`，并且 :912-919 的
+  `doInputToEmueraProgram(input)` 在 `process.DoScript()` 之前执行。
+  原版 `Emuera/GameView/EmueraConsole.cs:733-735` 同样打印并定型，两树一致。
+  `MainWindow.cs:739-776` 清空输入栏是另一步，不能用清框替代正文回显。
+- **修正**：ConsoleBackend 捕获成功提交文本，在唯一提交收尾入口先回显、再结束等待，
+  EraEngine 随后 resume。整数键盘输入保留实际拼写（`+0042`），直接宿主/整数按钮使用
+  十进制文本；OneInput 按私家 :1268-1269 `inputs = inputs.Remove(1)` 截断后回显。
+  私家 :947-950 `str = inputValue.ToString()`、:1010-1011 `str = inputReq.DefStrValue`
+  对应空提交缺省值的回显。非法整数仍只清框，不回显、不恢复。
+- **超时**：私家 :874-885 `RunEmueraProgram("")` 同样进入缺省值回显，但不走
+  `MainWindow.updateInputs`。machine 在有效限时回调中发 timedInputCommitted，
+  engine 在恢复前回显缺省值并结束旧等待，明确不清框；INPUTMOUSEKEY/TWAIT 不发该信号。
+  继续保留 script/user 文本跨超时、同步下一等待 SETTEXTBOX 不被清除的回归。
+- **反转错误断言**：QML `test_submitClearsInputBarBeforeResume` 的
+  `lineText(1)==""`、backend 提交收尾块的 `lineText(1).isEmpty()` /
+  `displayLineText(1).isEmpty()` 锁定“提交值只在输入栏、正文空行”，
+  与私家 :1087-1089 / 原版 :733-735 原文相反。改为正文含实际提交文本，输入栏为空。
+  上文 iteration 7 已反转的“提交后留框”断言保留；未增删 CMake 测试注册。
+- **有效先红**：生产 EraEngine 装载/运行 `submittedTextEchoesBeforeResume`，
+  编译成功后 8 条回显断言失败，输出包括
+  `INPUT expected echo [+0042] actual []`、`INPUT 17 expected echo [17] actual []`、
+  `ONEINPUTS expected echo [x] actual []`、`INPUTS expected echo [direct] actual []`。
+  日志 `.goose/ralph/iteration8-c4-semantic-red.log`，不是编译失败。
+  覆盖整数/字符串、缺省值、单字符、直接宿主，且断言回显在恢复后 PRINTL 之前。
+  超时生产回归补查默认值正文；QML 非法整数用例补查不回显。
+- 本轮最终构建/ctest/plantuml 结果及提交对照见 work-summary；C1/C3/C5 仍待完成。

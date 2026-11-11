@@ -679,23 +679,20 @@ int main(int argc, char* argv[]) {
                   .arg(any.first).arg(any.second));
     }
 
-    // ---- 提交收尾：正文只留「记账占位行」，不打印提交值 ----
-    // C# doInputToEmueraProgram 结尾是 Print(str) + PrintFlush(false)，因为 C# 的
-    // 输入框在提交时就被清空、正文是唯一能留下值的地方。本移植的值显示在 QML
-    // 输入栏（TextInput），正文再打印一遍就是同一事实的第二份副本（「输出两次」）。
-    // 但**行**必须留下：eraTW 的 CLEARLINE 16（15 行菜单 + 1 行回显）按行删。
+    // Private EmueraConsole.cs:1087-1089 Print(str); PrintFlush(false).
+    // Reverse the old "value only in textbox, body empty" contract.
     {
         ConsoleBackend c;
         c.print("[A]");
         c.newline();
-        check(c.buffer().count() == 1, "前提：一行正文");
         c.notifyInputRequested("INPUT");
+        c.submitIntegerText("+0012");
         c.notifyInputCommitted();
-        check(c.buffer().count() == 2, "提交后正文多一条逻辑行（CLEARLINE 记账）");
-        check(c.lineText(1).isEmpty(), "占位行不带提交值（值只在输入栏）");
+        check(c.buffer().count() == 2, "提交后正文多一条回显行（CLEARLINE 记账）");
+        check(c.lineText(1) == "+0012", "回显原始整数文本，不只打印转换后的数值");
+        check(c.textboxText().isEmpty(), "回显留在正文，输入栏清空");
         check(!c.waitingInput(), "提交收尾结束等待");
-        // 未定型缓冲为空时也要产出行 —— 这就是 CLEARLINE 数的那一行
-        check(c.displayLineText(1).isEmpty(), "占位行显示为空");
+        check(c.displayLineText(1) == "+0012", "回显对显示模型可见");
     }
     {
         // WAIT / ANYKEY 与 INPUTMOUSEKEY 没有 str（C# PrintFlush(false) 空操作），不占行

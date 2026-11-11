@@ -59,6 +59,11 @@ alt framePacingAttached
     S -> S : move and clear PendingTimedWait
     S -> T : pending timer(ms, callback), if armed and valid
     T --> S : callback checks captured waitGeneration
+    opt timed integer/string value input
+      S -> E : timedInputCommitted(default text)
+      E -> B : notifyInputCommitted(text, clearTextbox=false)
+      B -> B : print(default); newline(); notifyInputDone()
+    end
     S -> S : deliver default / resume wait; pump()
   end
 else no attached view
@@ -83,6 +88,18 @@ note over B,F
   An acknowledgement confirms model/layout work, not displayed pixels or a scene swap.
 end note
 note over B,C
+  C4: submission attempts clear textbox before delivery/rejection;
+  invalid integer/overflow/empty-without-default keeps the same wait,
+  emits no inputSubmitted. Timeouts preserve script/user text.
+  Successful value submission captures accepted text, then
+  notifyInputCommitted echoes it before resume (Print(str); PrintFlush(false)).
+  Keyboard integers retain spelling; defaults and OneInput echo resolved text.
+  Timeout echoes default without clearing textbox; WAIT/mousekey do not echo.
+  Private EmueraConsole.cs:947-950,1009-1010,1087-1089,1268-1269.
+  No clearing after reentrant delivery (next wait may SETTEXTBOX).
+  Private MainWindow.cs:739-776; EmueraConsole.cs:952-953.
+end note
+note over B,C
   generation = output/state version; clickableGeneration = button token;
   m_presentationGeneration = independent request/ack token.
   NeedValue=false waits and INPUTMOUSEKEY preserve the button token;
@@ -92,7 +109,14 @@ note over B,C
   [[20c-mouse-input.puml]]; enabled / generation / submitted gates apply before delivery.
   EraEngine calls notifyInputDone() on Continue / Halt / Error.
   Each script wait initializes the backend once via runner -> engine;
-  preset is consumed once and timed default survives for empty Enter/timeout.
+  SETTEXTBOX assigns immediately; its text survives consecutive timeouts.
+  Wait entry preserves script text and user edits across timeouts.
+  Accepted integer/string/any-key submission clears before the delivery signal;
+  direct engine submission clears before resume. Synchronous next SETTEXTBOX survives.
+  Timed default survives for empty Enter/timeout.
+  C# private MainWindow.cs:215-217,739-776; EmueraConsole.cs:874-885.
+  Timelimit>0 && OneInput snapshots last_inputed (C# :645-649);
+  QML guarded assignments + textEdited preserve the corresponding baseline.
   System waits publish separately via machine -> engine. Ownership:
   [[04-runtime-console-qml.puml]], [[AUDIT.md#input-init]].
 end note

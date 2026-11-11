@@ -471,24 +471,12 @@ public:
     void notifyInputRequested(const QString& kind, const QVariant& defaultValue = QVariant(),
                               bool mouseInput = false, const QString& lineKey = QString());
     void notifyInputDone();
-    // 提交成功的**唯一收敛点**：结束等待，并在正文留下**一条空行**（记账占位行）。
-    //
-    // 与 C# 的差别（本架构特有）：C# EmueraConsole.doInputToEmueraProgram 结尾是
-    //     Print(str); PrintFlush(false);
-    // —— 因为 C# 的输入框（MainWindow.richTextBox1）在提交时就被清空
-    // （updateInputs：`richTextBox1.Text = ""`），正文是**唯一**能留下提交值的
-    // 地方。本移植的输入值显示在 QML 输入栏（ConsoleInput.qml / TextInput），
-    // 正文再打印一遍就是同一事实的第二份副本（玩家会看到「输出两次」）。
-    // 所以这里**只留行、不留文本**：eraTW 的 `CLEARLINE 16`（注释
-    // 「LOOP01からのPRINTLの数+1」）按行记账，仍然对得上；值本身只在输入栏。
-    //
-    // 占位行**不是**无条件：WAIT/ANYKEY 系（C# callEmueraProgram("")）与
-    // INPUTMOUSEKEY（callEmueraProgram(null)）没有 str、C# 那边缓冲为空时
-    // PrintFlush(false) 也不产出行，因此不占行。
-    //
-    // 名字与 notifyInputDone() 刻意不同（不是重载）：QML 调不到「有重载的函数」
-    // 里的任意一个（实测只解析到无参那个，提交值被静默丢弃）。
-    void notifyInputCommitted();
+    // C# private EmueraConsole.cs:1087-1089 Print(str); PrintFlush(false):
+    // successful value input echoes before script resume. Text submissions retain
+    // their original spelling; direct hosts pass the accepted value as text.
+    // Timeouts (:874-885) bypass MainWindow.updateInputs, so do not clear text.
+    // WAIT/ANYKEY and INPUTMOUSEKEY have no value echo.
+    void notifyInputCommitted(const QString& acceptedText = QString(), bool clearTextbox = true);
 
     // ---- EE 文本框（GETTEXTBOX / SETTEXTBOX）--------------------------------
     // C# 直接读写主窗口输入框（MainWindow.ChangeTextBox / TextBox.Text）。
@@ -637,10 +625,11 @@ private:
     void ensureLineOpen();
     void appendPart(const ConsoleSpan& part);          // 追加到「未定型」串
     void sealSpan();                                   // 未定型 part → 段
-    // C# `PrintFlush(false)` 的等价物：立即把当前未定型缓冲定型成一条显示行
-    //（缓冲为空就定型一条空行 —— 这正是 CLEARLINE 记账要的那一行）。
-    void sealInputAccountingLine();
-    // 占位行适用性：C# 只有 IntValue/StrValue 两种等待走「带 str」的提交路径。
+    // C# Print(str); PrintFlush(false), before the resumed script can print.
+    void sealInputAccountingLine(const QString& text);
+    void submitIntegerValue(qint64 value, const QString& text);
+    void clearTextboxForSubmission();
+    // 取值等待回显；WAIT/ANYKEY 和 INPUTMOUSEKEY 不回显。
     [[nodiscard]] bool inputAccountingLineNeeded() const;
     // 把「未定型」串按 ButtonStringCreator 切段（对齐 C# fromCssToButton）。
     // const：buildLine()/displayLine() 的纯查询路径也会调用它；新按钮只读
@@ -774,6 +763,7 @@ private:
     // 重新挂到输入点之前不可点。与 m_waitingInput 分开是因为提交收尾
     // notifyInputCommitted() 还要在「等待中」补一条记账行。
     bool    m_inputSubmitted = false;
+    QString m_submittedText; // accepted spelling, captured before textbox clearing/signals
     // H3：只记录本次鼠标输入等待期间发生的 KeyDown。等待前按住的键
     // 不会被带入按钮点击；下一次 notifyInputRequested 会重新清空状态。
     bool    m_hasModifierState = false;
@@ -784,7 +774,6 @@ private:
 
     // EE 文本框内容（GETTEXTBOX / SETTEXTBOX；C# MainWindow 输入框文本）
     QString m_textboxText;
-    bool m_textboxPreset = false;
     QRect m_textboxRect;
     QRect m_defaultTextboxRect;
     QRect m_pendingTextboxRect;

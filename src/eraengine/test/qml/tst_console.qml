@@ -65,6 +65,7 @@ TestCase {
     }
 
     function cleanup() {
+        consoleFixture.clearTextbox(backend);
         consoleFixture.finishInput(backend);
         consoleFixture.redraw(backend, 1);
         backend.stageMode = false;
@@ -343,14 +344,12 @@ TestCase {
         }
     }
 
-    // 提交后的「回显」归属：**只在输入栏**，正文只留一条空白记账行。
-    // C# 的做法是 richTextBox1 清空 + 正文 Print(str)（正文是唯一能留下值的地方）；
-    // 本移植的输入栏一直存在且 TextInput.text 就是回显，正文再打印就是第二份副本。
-    // eraTW 的 CLEARLINE 16（15 行菜单 + 1 行回显）按**行**记账，所以行必须留下。
-    function test_submitKeepsValueInInputBarNotInBody() {
+    // C# MainWindow.cs:739-776 clears the textbox before script delivery.
+    // C# EmueraConsole.cs:1087-1089 echoes the accepted text before resuming.
+    function test_submitClearsInputBarBeforeResume() {
         const field = findChild(inputBar, "consoleInputField");
         verify(field !== null, "输入栏里的输入框");
-        // 模拟引擎：提交值 -> 唯一的提交收尾入口（正文定型占位行 + 结束等待）
+        // 模拟引擎：提交值 -> 唯一的提交收尾入口（正文回显定型 + 结束等待）
         const onSubmit = function(v) { consoleFixture.finishInputCommitted(backend); };
         backend.inputSubmitted.connect(onSubmit);
 
@@ -363,13 +362,46 @@ TestCase {
         inputBar.submit();
         compare(backend.lineCount, 2, "提交后正文多一条逻辑行（CLEARLINE 记账）");
         compare(backend.lineText(0), "[A]");
-        compare(backend.lineText(1), "", "正文里没有提交值的副本");
-        compare(field.text, "123", "提交值留在输入框里（这就是回显）");
+        compare(backend.lineText(1), "123", "C# Print(str) 在正文回显提交文本");
+        compare(field.text, "", "提交时立即清空，早于下一次等待");
         compare(backend.waitingInput, false, "提交结束等待");
-        // 下一次等待开始 = 上一轮回显到期：清空，避免空回车把旧值再交一次
+        // A subsequent wait must not restore the submitted value.
         consoleFixture.request(backend, "INPUT");
         compare(field.text, "", "新一次等待开始时清空输入框");
         backend.inputSubmitted.disconnect(onSubmit);
+    }
+
+    // Private MainWindow.cs:739-776 clears before EmueraConsole.cs:952-953
+    // rejects an integer. Exercise the actual ConsoleInput Return key path.
+    function test_invalidIntegerClearsBeforeValidation() {
+        const field = findChild(inputBar, "consoleInputField");
+        const submitted = Qt.createQmlObject('import QtTest 1.0; SignalSpy {}', tc);
+        submitted.target = backend;
+        submitted.signalName = "inputSubmitted";
+        consoleFixture.request(backend, "INPUT");
+        const originalLines = backend.lineCount;
+        win.requestActivate();
+        tryCompare(win, "active", true);
+        try {
+            for (const text of ["abc", "9223372036854775808", "   "]) {
+                backend.setTextboxText(text);
+                field.forceActiveFocus();
+                tryCompare(field, "activeFocus", true);
+                keyClick(Qt.Key_Return);
+                compare(field.text, "", "C# clears before integer validation");
+                compare(backend.textboxText(), "");
+                compare(backend.waitingInput, true, "invalid text keeps the same wait");
+                compare(submitted.count, 0, "invalid text does not resume script");
+                compare(backend.lineCount, originalLines, "invalid text is not echoed");
+            }
+            backend.setTextboxText("42");
+            keyClick(Qt.Key_Return);
+            compare(submitted.count, 1, "valid retry still submits in the same wait");
+            compare(submitted.signalArguments[0][0], 42);
+            compare(field.text, "");
+        } finally {
+            submitted.destroy();
+        }
     }
 
     // 模型行数与视图行数一致（小内容时委托全部存活）
@@ -2114,11 +2146,8 @@ TestCase {
         keyClick("7");
         compare(spy.count, 1, "收到第 1 个字符就提交");
         compare(spy.signalArguments[0][0], 7);
-        // 回显归属（刀 68）：提交值留在输入栏（TextInput.text 就是回显），
-        // 正文只留一条空白记账行；下一次等待开始时才清空。
-        compare(field.text, "7", "提交的字符留在输入栏（回显）");
-        // 真实路径里提交会经引擎收尾（notifyInputCommitted -> waitingInput=false），
-        // 这里补上那一步，再造「下一次等待开始」的上升沿。
+        compare(field.text, "", "单字符提交在发送信号前清空输入栏");
+        // Model a following wait without an engine receiver.
         consoleFixture.finishInput(backend);
         consoleFixture.request(backend, "TONEINPUT");
         compare(field.text, "", "下一次等待开始时清空输入栏");
@@ -2331,10 +2360,10 @@ TestCase {
         keyClick("x"); keyClick("y"); keyClick("z");
         compare(backend.textboxText(), "xyz", "GETTEXTBOX sees real user edits");
         keyClick(Qt.Key_Return);
-        compare(backend.textboxText(), "xyz", "submitted text remains the current echo");
+        compare(backend.textboxText(), "", "C# updateInputs clears before resume");
         consoleFixture.finishInput(backend);
         consoleFixture.request(backend, "INPUTS");
-        compare(field.text, "", "next wait clears the previous echo");
+        compare(field.text, "", "next wait retains the cleared textbox");
         compare(backend.textboxText(), "");
         backend.setTextboxText("preset");
         consoleFixture.finishInput(backend);
@@ -2374,6 +2403,26 @@ TestCase {
         } finally {
             backend.inputSubmittedString.disconnect(next);
             submitted.destroy();
+        }
+    }
+
+    // Clearing after signal delivery would erase SETTEXTBOX in a synchronous
+    // next wait. Both the engine and standalone backend must preserve it.
+    function test_submitPreservesSynchronousNextTextbox() {
+        const field = findChild(inputBar, "consoleInputField");
+        function next() {
+            consoleFixture.finishInputCommitted(backend);
+            backend.setTextboxText("next preset");
+            consoleFixture.request(backend, "INPUTS");
+        }
+        consoleFixture.request(backend, "INPUTS");
+        backend.inputSubmittedString.connect(next);
+        try {
+            backend.submitStringText("first");
+            compare(field.text, "next preset");
+            compare(backend.textboxText(), "next preset");
+        } finally {
+            backend.inputSubmittedString.disconnect(next);
         }
     }
 

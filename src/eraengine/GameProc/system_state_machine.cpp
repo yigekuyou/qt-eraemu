@@ -681,6 +681,9 @@ void SystemStateMachine::waitAnyKey() {
     m_state->setExecState(ExecState::WaitInput);
 }
 
+// C4: private UI/Game/EmueraConsole.cs:643-649 WaitInput assigns inputReq,
+// then presetTimer (:789-791) sets need_settimer; :1869-1872 starts setTimer
+// only after refresh. Two trees agree (original GameView/EmueraConsole.cs:479-486).
 // 限时等待统一入口：等「舞台变更呈现完毕」再启动计时器（C# need_settimer）。
 // runner 在挂起后发布输入请求；QML 对 presentationRequested 的应答
 // 走 Qt.callLater（事件循环之后），因此这里设置的等待先于应答被记下。
@@ -715,7 +718,10 @@ void SystemStateMachine::waitTimedInput(int timeoutMs, qint64 defaultValue, bool
     if (timeoutMs > 0) {
         // [qdbug] C# 原版全量：TINPUT 超时交付**缺省值**（此前恒为 0）
         armTimedWait(timeoutMs, [this, wait, defaultValue]() {
-            if (wait == m_waitGeneration) deliverInputValues({defaultValue});
+            if (wait != m_waitGeneration) return;
+            // C# endTimer -> RunEmueraProgram("") -> Print(default), before DoScript.
+            emit timedInputCommitted(QString::number(defaultValue));
+            deliverInputValues({defaultValue});
         });
     }
 }
@@ -743,6 +749,7 @@ void SystemStateMachine::waitTimedStringInput(int timeoutMs, const QString& defa
     if (timeoutMs > 0) {
         armTimedWait(timeoutMs, [this, wait, defaultValue]() {
             if (wait != m_waitGeneration) return;
+            emit timedInputCommitted(defaultValue);
             resumeString(defaultValue);
         });
     }

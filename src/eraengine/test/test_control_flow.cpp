@@ -2,6 +2,8 @@
 #include <QTemporaryDir>
 #include <algorithm>
 #include <QDebug>
+#include <QLoggingCategory>
+#include <cstdio>
 #include "ast/ast_builder.h"
 #include "ast/expression_evaluator.h"
 #include "process_state.h"
@@ -816,7 +818,9 @@ static void emExtensionFunctions() {
         EraBinaryData::Extension dt;
         dt.tag = quint8(EraSave1808::EmTag::DataTable);
         dt.key = QStringLiteral("R");
-        dt.strings = {QStringLiteral("<xs:schema><xs:element name=\"R\"><xs:complexType><xs:sequence>"
+        // .NET WriteXmlSchema/ReadXmlSchema require a namespace-bound xs prefix.
+        // Keep the old row/value oracle, using a valid old-save XSD document.
+        dt.strings = {QStringLiteral("<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"R\"><xs:complexType><xs:sequence>"
                                      "<xs:element name=\"id\" type=\"xs:long\"/>"
                                      "<xs:element name=\"v\" type=\"xs:int\"/>"
                                      "</xs:sequence></xs:complexType></xs:element></xs:schema>"),
@@ -829,7 +833,14 @@ static void emExtensionFunctions() {
         xml.tag = quint8(EraSave1808::EmTag::Xml);
         xml.key = QStringLiteral("RX");
         xml.strings = {QStringLiteral("<root><x>1</x></root>")};
+        auto invalidDt = dt;
+        invalidDt.strings[0].remove(" xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"");
+        if (ExtensionSaveAdapter::restore({invalidDt})) {
+            std::fprintf(stderr, "DT restore accepted an undeclared xs namespace prefix\n");
+            ++failures;
+        }
         if (!ExtensionSaveAdapter::restore({dt, map, xml})) {
+            std::fprintf(stderr, "DT/MAP/XML old-save restore failed with valid schema\n");
             qCritical() << "restoreEmExtensions 报告有项解析失败";
             ++failures;
         }
@@ -1010,6 +1021,12 @@ static void nonPositiveSliceBudgetsDoNotExecute() {
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
+    // Failures must remain visible even when the host disables default Qt logs.
+    QLoggingCategory::setFilterRules(QStringLiteral("*.critical=true"));
+    qInstallMessageHandler([](QtMsgType type, const QMessageLogContext&, const QString& message) {
+        if (type == QtCriticalMsg || type == QtFatalMsg)
+            std::fprintf(stderr, "%s\n", qPrintable(message));
+    });
     chkDataCallForm();
     htmlFlow();
     tryListLoadTime();
@@ -1384,5 +1401,6 @@ int main(int argc, char** argv) {
     run("method RETURNF preserves RESULT", {"RESULT = 9", "CHECK = VALUE()", "CHECK += RESULT", "RETURN", "@VALUE", "#FUNCTION", "RETURNF 2"}, 11);
     run("restart clears unfinished loops", {"CHECK = 0", "WHILE 1", "CHECK += 1", "RETURN", "WEND"}, 1, ExecState::Halt, true);
     run("64 bit WHILE and DO condition", {"A = 4294967296", "WHILE A", "CHECK += 1", "A = 0", "WEND", "DO", "CHECK += 1", "A += 1", "LOOP (A < 2) * 4294967296"}, 3);
+    std::fprintf(stderr, "control_flow failures=%d\n", failures);
     return failures ? 1 : 0;
 }

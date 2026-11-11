@@ -1108,7 +1108,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         }
         const auto& variable = static_cast<const VariableNode&>(*args.first().ast);
         // Array identity, not element value: do not evaluate any supplied indices.
-        // 形状的唯一入口（声明 -> 装载期尺寸表 -> 多维容器几何）。REF 形参的键
+        // 形状的唯一入口（声明 -> 装载期尺寸表）。REF 形参的键
         // 已在 storageName 里解析成目标数组，所以 VARSIZE 拿到的是目标的形状。
         // 语义不变：各维长度逐项写进 RESULT 槽（RESULT:0..d-1）。
         // 作用域 = 本行作用域；直接构造的指令（单测 / 内建路径）没有行作用域，
@@ -1116,7 +1116,15 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         eravar::ScopeId sizeScope = m_activeScope;
         if (sizeScope == eravar::kGlobalScope && m_parseTable)
             sizeScope = m_parseTable->executionScopeId();
-        const QList<int> lengths = m_storage->shapeOf(variable.name(), sizeScope).lengths;
+        // C# Creator.Method.cs:2372-2375: null target token throws
+        // CodeEE(trerror.NotVariableName). Check the REF target before writing RESULT;
+        // cells/geometry alone do not make a variable. Do not evaluate indices.
+        if (!m_storage->isDeclaredVariable(variable.name(), sizeScope)) {
+            emit errorOccurred(QStringLiteral("VARSIZE：第1个参数(\"%1\")不是变量名")
+                                   .arg(m_storage->resolvedStorageName(variable.name(), sizeScope)));
+            return false;
+        }
+        const QList<int> lengths = m_storage->arrayLengths(variable.name(), sizeScope);
         for (int dim = 0; dim < lengths.size(); ++dim)
             m_storage->setSystemVariable(QStringLiteral("RESULT"), dim, lengths[dim]);
         return true;

@@ -2306,7 +2306,16 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
     if (m_engine) {
         m_engine->setCurrentScript(script);
         m_engine->setExecutionPosition(pc);
-        m_engine->executeInstruction(line, m_currentScopeId);
+        // A VARSIZE target without a token must stop the script, like
+        // C# Creator.Method.cs:2372-2375 CodeEE. Other instructions retain
+        // their existing error propagation contracts.
+        const bool accepted = m_engine->executeInstruction(line, m_currentScopeId);
+        if (!accepted && line.functionName == QLatin1String("VARSIZE")) {
+            m_state->setErrorState();
+            reportError(QStringLiteral("指令执行失败：%1（%2）")
+                            .arg(line.raw, line.position.toString()));
+            return ExecState::Error;
+        }
         // PRINTW / PRINTFORMW / PRINTFORMLW…（W 后缀）：打印后等任意键。
         // C# PRINT_WAITINPUT -> Console.ReadAnyKey（阻塞）—— 此前 requestAnyKey
         // 信号无人接线，等待被完全忽略（eraTW 教学的段落不会停顿）。

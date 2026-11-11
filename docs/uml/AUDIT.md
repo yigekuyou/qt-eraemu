@@ -655,7 +655,7 @@ Reserved、SystemInstrument、SystemMethod、SystemVariable 及用户广域同�
 | 编号 | C# 出处 | C# 行为 | 端口原行为 | 本轮动作（改/已核无需改） |
 | --- | --- | --- | --- | --- |
 | C1 | 私家 `Runtime/Script/Data/IdentifierDictionary.cs:134-184,295-323,393-420`；`Runtime/Script/Data/UserDefinedVariable.cs:178-188` | Reserved/SystemInstrument/SystemMethod/SystemVariable/UserMacro/UserGlobalVariable/UserRefMethod 全部 `warnLevel=2`，声明路径 `errLevel>=2` 抛 `CodeEE`；消息分别为 `VarConflictReservedWord`、`VarNameAlreadyUsedInternalInstruction`、`VarNameAlreadyUsedInternalVariable`、`VarNameAlreadyUsedMacro`、`VarNameAlreadyUsedGlobalVariable`、`VarNameAlreadyUsedRefFunction` | 仅 SAVEDATA 的 `BuiltinSavedataConflict`，全局重复 Warning，私有可遮蔽广域；系统名只取部分存储槽 | 改：共享声明入口在登记前按 C# 类别报 Error；删除 SAVEDATA 专用状态；私有/普通/全局/存档统一拒绝；补 `DAYNAME/GAMEBASE_URL/GAMEBASE_VERSIONNAME/MONEYNAME/TIMENAME`，排除端口独有 `NOTUSE_38`；宏名由真实预处理器传入。原 SAVEDATA/私有遮蔽断言按 `UserDefinedVariable.cs:178-188` 反转。 |
-| C2 | 私家 `Function/Creator.Method.cs:2365-2382` `GetVariableToken(...) == null -> throw CodeEE(trerror.NotVariableName...)`；`Variable/VariableData.cs:17-24` | 未知 VARSIZE 报错；数据块声明时分配，无 lazy geometry/cells 差异 | 端口未知名曾回落 geometry 的 `allocatedSlots` | 前轮守卫、CHARADATA 身份及 allocatedSlots 内部化保留；评审发现指令 REF 目标仍有空 shape 静默成功缺口，另作 C2 独立修正。 |
+| C2 | 私家 `Function/Creator.Method.cs:2365-2382` `GetVariableToken(...) == null -> throw CodeEE(trerror.NotVariableName...)`；`Variable/VariableData.cs:17-24` | 未知 VARSIZE 报错；数据块声明时分配，无 lazy geometry/cells 差异 | 端口未知名曾回落 geometry 的 `allocatedSlots` | 改：保留未知名守卫、CHARADATA 身份及 allocatedSlots 内部化；补指令入口的 REF 目标身份检查，errorOccurred + false 报含目标名的错误，RESULT 不变；arrayLengths 同样检查解析后的目标。见 C2 既有出处。 |
 | C3 | 私家 `Variable/VariableData.cs:19-21,1089,1114,1138` | MAP/DT Clear 内容保留条目；XML Remove 条目；三张名单分开 | 端口三族 reset 与名单已分别实现；MAP 槽序已对齐 Dictionary | 已核无需改。 |
 | C4 | 私家 `GameView/EmueraConsole.cs:479-486,643-650`；`Instraction.Child.cs:847,902,858,913,1098,1148`；`Process.SystemProc.cs:146` | WaitInput 单 setter；INPUT 家族各一次 ApplyTextBoxChanges；WaitInput 内 presetTimer；OneInput 走 update_lastinput | 端口 runner 单次发布、machine 负责状态/计时；preset 消费一次；无 OneInput 等价状态 | 已核无需改；C# 的文本 setter 是 `MainWindow.ChangeTextBox`，不是 INPUT 隐式消费。 |
 | C5 | 私家 `Loader/ErbLoader.cs:343` `IfFileLoadClearLabelWithPath(filename)`；`Data/LabelDictionary.cs:177`；`Script/Process.cs:254`；`UserDefinedVariable.cs:178-188` | label 按文件撤销；变量声明 Add 无撤销等价，重复会撞 | 端口按文件撤销 label/param/function，并做变量 first-wins withdrawal；这是 I3 必要的增量一致性能力 | 已核无需改：按文件贡献完整，C# 对变量不具备撤销能力，判据 I3。 |
@@ -663,7 +663,7 @@ Reserved、SystemInstrument、SystemMethod、SystemVariable 及用户广域同�
 
 C1 类别优先级与端口动作对照：Reserved → SystemMethod/Instrument → SystemVariable → UserMacro → UserGlobalVariable → UserRefMethod；每类均声明期 Error、含变量名、拒绝登记。`UserRefMethod` 只由显式注册接口覆盖；私家 `ErhLoader.cs:384-390` 的 `analyzeSharpFunction` 当前直接 `NotImplCodeEE`，普通 `#FUNCTION` 不归此类。
 
-C1–C6 → commit → 测试 → C# 出处：本轮 C1 尚未提交（待全量绿测后独立中文提交）；`test_load_contracts` 的 `declarationNameCollisions`/`macroNameCollision` 覆盖两条生产登记入口、声明行 `isError`、诊断、拒绝登记和无关脚本；C2 `test_array_shape`/`test_statements`，C3 `test_extension_roundtrip`，C4 `test_input`，C5 `test_load_contracts`，C6 输入回归沿前轮提交。出处分别见本表 C1–C6。
+C1–C6 → commit → 测试 → C# 出处：C1 已完成并独立提交 `1b635c0`（全量 79/79 绿后提交）；C2 后续独立提交；`test_load_contracts` 的 `declarationNameCollisions`/`macroNameCollision` 覆盖两条生产登记入口、声明行 `isError`、诊断、拒绝登记和无关脚本；C2 `test_array_shape`/`test_statements`，C3 `test_extension_roundtrip`，C4 `test_input`，C5 `test_load_contracts`，C6 输入回归沿前轮提交。出处分别见本表 C1–C6。
 
 
 ### iteration 16 状态更正（未完成，禁止 SHIP）
@@ -698,8 +698,16 @@ iteration 17 最终验证：两次构建成功且日志无告警，完整 ctest 
 通过，两棵 C# 树无 diff。详见 `.goose/ralph/iteration17-retry-ctest.log` 和 work-summary。
 
 
-### iteration 18：C1 评审修正
+### iteration 18：评审 C1/C2 修正
 
-恢复 test_static_targets 的内建 A 固定下标越界与第9行定位，FIX_Y 声明/赋值一致；恢复五份 GPL 原文、独立内建控制流夹具、Unicode 文字常量、C#/C++ 文案和原 BOM。冲突声明及实际引用才迁移。最终全量验收见 work-summary。
+- C1 恢复 `test_static_targets` 第 12/14 节内建 `A`，保持固定下标 1500 的唯一越界警告及第 9 行定位；第 8 节声明 `FIX_Y` 后赋值也使用 `FIX_Y`。
+- 恢复五份测试 GPL 原文 `FITNESS FOR A PARTICULAR PURPOSE`，恢复独立内建 A/B 控制流和解析夹具；例程中 `UNICODE(65)` / `ENCODETOUNI("A")` 的文字常量、`RETURNF "N"`、C# 文档文字和 BOM 保持原事实。迁移只为合法声明名及引用，不改变这些期望。
+- C2 指令之前直接读空 shape 后返回 true；现在先用共享 `isDeclaredVariable` 检查解析后的 REF 目标，再查询 arrayLengths。错误通过生产 `errorOccurred` + false 传播，包含目标名字，不写 RESULT；未求值下标。共享身份仍允许 CHARADATA、私有/全局、系统变量，cells/geometry/config 不构成身份。
+- 原 `test_statements`「未知 REF 目标无错误但 RESULT 不变」断言与私家 `Runtime/Script/Statements/Function/Creator.Method.cs:2372-2375` 的 `if (var == null) ... throw new CodeEE(string.Format(trerror.NotVariableName.Text, ...))` 相反；保留 RESULT 断言，新增错误信号/false/名字断言及合法 CHARADATA、arrayLengths 的 REF 目标回归。
+- 真实语义红测来自 iteration17-retry-ctest.log：`[FAIL] VARSIZE REF -> unknown target reports not a variable name`；评审复现相同生产缺口；不是编译错误。修复后的本轮全量验证结果见 work-summary。
+
+本轮首次验证发现通用拒绝传播重复数学错误、普通私有名身份误走存储别名。修正为仅 REF 解析目标，普通名字仍按声明作用域解析；runner 仅对 VARSIZE 拒绝返回 Error。重试结果见 work-summary。
 
 iteration 18 最终验收：cmake --build build-debug -j12 零告警；ctest --test-dir build-debug --output-on-failure -j12 全量 79/79 通过；plantuml -checkonly docs/uml/*.puml、git diff --check 通过；相对 b96b30a 两棵 C# 树无修改。C1–C6 均已收束，提交/测试/出处完整映射见 work-summary。
+
+C1 最终提交 `1b635c0`；C2 本次独立提交包含 statement/runner 及 REF 身份回归。C3 `cbab321`、C4 `9858860`、C5 `191da09`、C6 `c14f3c1` 沿用已核出处与生产回归。历史各轮“未完成”仅记录当时状态，本轮最终验收替代该状态。

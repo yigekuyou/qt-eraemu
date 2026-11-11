@@ -778,10 +778,16 @@ bool VariableStorage::isDeclaredVariable(const QString& name, eravar::ScopeId sc
         // C# IdentifierDictionary.cs:484-537 resolves private and global tokens;
         // user CHARADATA is a token too, stored separately in our declaration table.
         // Do not infer identity from cells, geometry, or VariableConfig.
+        // REF identity is the resolved target token, never merely the formal.
+        QString targetScope = eravar::nameOf(scope);
+        QString targetName = name;
+        const QString upper = eraUpperKey(name);
+        if (const auto ref = m_references.constFind(upper); ref != m_references.cend())
+            eravar::splitPrivateStorageKey(ref.value(), targetScope, targetName);
         return (m_saveVariableTable
-                && (m_saveVariableTable->find(name, eravar::nameOf(scope))
-                    || m_saveVariableTable->findCharaData(name)))
-            || sysvar::systemVariableTypeDyn(name.toStdString()) != OperandType::Unknown;
+                && (m_saveVariableTable->find(targetName, targetScope)
+                    || m_saveVariableTable->findCharaData(targetName)))
+            || sysvar::systemVariableTypeDyn(targetName.toStdString()) != OperandType::Unknown;
 }
 
 VariableStorage::ArrayShape VariableStorage::shapeOf(const QString& name,

@@ -564,6 +564,25 @@ FocusScope {
             model: root.lineModel
             interactive: !root.primitiveInput
             boundsBehavior: Flickable.StopAtBounds
+            // Behind every document delegate/image: buttons retain their press
+            // handler. As a Flickable child this yields a drag to ListView;
+            // only an un-stolen click delivers blank input, never a scroll.
+            MouseArea {
+                objectName: "blankInputMouse"
+                parent: view.contentItem
+                z: -1
+                x: 0
+                y: view.contentY
+                width: view.width
+                height: view.height
+                enabled: root.backend && root.backend.waitingInput
+                         && root.backend.mouseInputEnabled
+                         && !root.primitiveInput && !root.anyKeyInput
+                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                preventStealing: false
+                scrollGestureEnabled: false
+                onClicked: event => root.backend.clickBlank(event.button, event.modifiers)
+            }
             // 历史日志也画在同一块画布上（C# 的 backlog 走 OnPaint，MainPicBox
             // 高 = 舞台高 - 一行），底部输入条带不属于它。
             // 注：历史是**可滚动**视图，末尾由 positionViewAtEnd 贴底；不满一屏时

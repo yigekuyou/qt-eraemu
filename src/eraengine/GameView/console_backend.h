@@ -462,6 +462,8 @@ public:
     // GETTEXTBOX 读回；QML 侧输入栏绑到本值（textboxTextChanged）。
     Q_INVOKABLE QString textboxText() const { return m_textboxText; }
     Q_INVOKABLE void setTextboxText(const QString& text);
+    // UI-owned edits/clears update GETTEXTBOX without replaying a script preset.
+    Q_INVOKABLE void updateTextboxText(const QString& text);
     [[nodiscard]] QRect textboxRect() const { return m_textboxRect; }
     [[nodiscard]] bool atDisplayEnd() const { return m_atDisplayEnd; }
     Q_INVOKABLE void setTextboxViewport(int clientWidth, int clientHeight, int textboxHeight);
@@ -488,6 +490,8 @@ public:
     // 字符串等待提交空串，并清掉等待的超时；整数等待仍因空串解析失败而继续等待）。
     Q_INVOKABLE void clickAt(int lineIndex, int segmentIndex, int mouseButton = 1,
                              int qtModifiers = 0);
+    // Empty canvas has no model row; share blank-input rules with clickAt.
+    Q_INVOKABLE void clickBlank(int mouseButton, int qtModifiers);
     // 按钮命中后的提交形态（clickAt 专用）：由**等待的输入类型**决定，
     // 不由按钮形态决定 —— 字符串型等待收到整数按钮时交十进制文本。
     void submitButton(const ConsoleSegment& button);
@@ -737,6 +741,7 @@ private:
 
     // EE 文本框内容（GETTEXTBOX / SETTEXTBOX；C# MainWindow 输入框文本）
     QString m_textboxText;
+    bool m_textboxPreset = false;
     QRect m_textboxRect;
     QRect m_defaultTextboxRect;
     QRect m_pendingTextboxRect;

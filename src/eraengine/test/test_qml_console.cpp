@@ -102,6 +102,12 @@ public:
         static_cast<ConsoleBackend*>(object)->notifyInputRequested(
             kind, QVariant(), false, lineKey);
     }
+    Q_INVOKABLE void requestMouse(QObject* object, const QString& kind) {
+        static_cast<ConsoleBackend*>(object)->notifyInputRequested(kind, QVariant(), true);
+    }
+    Q_INVOKABLE void clearTextbox(QObject* object) {
+        emit static_cast<ConsoleBackend*>(object)->clearTextBoxRequested();
+    }
     Q_INVOKABLE void printHtml(QObject* object, const QString& html) {
         qobject_cast<ConsoleBackend*>(object)->printTemplate(
             PrintTemplateCompiler::parseRuntimeMarkup(html));
@@ -149,7 +155,9 @@ public:
             QStringLiteral("@SYSTEM_TITLE"),
             QStringLiteral("PRINTBUTTON \"A\", 42"),
             QStringLiteral("PRINTL"),
-            kind + QStringLiteral(" ,1"),
+            kind.startsWith(QLatin1Char('T'))
+                ? kind + QStringLiteral(" 60,7,0,\"\",1")
+                : kind + QStringLiteral(" ,1"),
             QStringLiteral("WAIT")
         };
         QList<LogicalLine> lines;

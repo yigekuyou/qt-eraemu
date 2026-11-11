@@ -41,8 +41,16 @@ FocusScope {
     // C# MainWindow.last_inputed：等待开始时的输入栏内容。只有**新增**字符
     // 才算「输入」（删除或内容不变不提交）。
     property string lastInputed: ""
-    // 上一刻的等待状态：用来识别「新一次等待开始」（等待的上升沿）。
-    property bool waitingPrev: false
+    // Script-to-field assignments must not feed back as user edits/presets.
+    property bool applyingBackendText: false
+
+    function applyBackendText(text) {
+        applyingBackendText = true;
+        inputField.text = text;
+        applyingBackendText = false;
+        lastInputed = inputField.text;
+    }
+    onBackendChanged: if (backend) applyBackendText(backend.textboxText())
     // 默认一行；定位与高度由 ConsoleBackend.textboxRect 驱动。
     implicitHeight: Math.max(24, fontSize + 8)
     focus: true
@@ -129,29 +137,18 @@ FocusScope {
         lastInputed = inputField.text;
     }
 
-    // 等待类型变化（开始等待 / 结束等待）以及脚本改文本框（SETTEXTBOX）时
-    // 重设基线，避免把「上一轮残留的文本」当成这一轮的输入。
-    //
-    // 另外：**新一次等待开始**（上升沿）= 上一轮的输入回显到期 —— 清空输入框，
-    // 否则「空回车交缺省值」会把上一轮的值再提交一次。脚本用 SETTEXTBOX 给了
-    // 初值时保留它（那是这次输入的起点，不是回显）。
+    // Backend consumes script presets and expires echoes at the next wait.
+    // User synchronization emits no script signal, so it cannot reset the
+    // ONEINPUT baseline before textEdited computes the newly typed suffix.
     Connections {
         target: root.backend
-        function onWaitingInputChanged() {
-            const waiting = root.backend.waitingInput;
-            if (waiting && !root.waitingPrev && root.backend.textboxText() === "")
-                inputField.clear();
-            root.waitingPrev = waiting;
+        function onWaitingInputChanged() { root.lastInputed = inputField.text; }
+        function onClearTextBoxRequested() {
+            inputField.clear();
+            root.backend.updateTextboxText(inputField.text);
             root.lastInputed = inputField.text;
         }
-        function onTextboxTextChanged() { root.lastInputed = inputField.text; }
-    }
-
-    // CLEARTEXTBOX（C# Console.ClearTextBox）：清空输入栏内容
-    Connections {
-        target: root.backend
-        function onClearTextBoxRequested() { inputField.clear(); }
-        function onTextboxTextChanged(text) { inputField.text = text; }
+        function onTextboxTextChanged(text) { root.applyBackendText(text); }
     }
 
     // 底部输入行：等待输入时贴着最下面出现——无边框、无背景、无按钮，
@@ -186,6 +183,10 @@ FocusScope {
         onAccepted: root.submit()
         // 用户编辑（程序性赋值不触发）：单字符即时提交入口
         onTextEdited: root.handleTextEdited()
+        onTextChanged: {
+            if (root.backend && !root.applyingBackendText)
+                root.backend.updateTextboxText(text);
+        }
     }
     RegularExpressionValidator {
         id: intOnly

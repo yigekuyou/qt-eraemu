@@ -14,6 +14,9 @@ class "ExpressionEvaluator" as Eval {
 class EraEngine
 class ConsoleBackend {
   textboxRect : QRect
+  textboxText() : QString
+  setTextboxText(text)
+  updateTextboxText(text)
   setPointerViewport(firstRow)
   updateViewportPointer(x, y)
   updatePointer(row, col)
@@ -60,6 +63,13 @@ note bottom of Block
   MOUSEB uses the viewport-fed backend hit test.
 end note
 note bottom of Input
+  TextInput.textChanged synchronizes edits and clears to updateTextboxText.
+  This UI-owned update emits no script replacement signal.
+  SETTEXTBOX marks a one-wait preset and signals guarded field replacement;
+  a field assignment from this signal does not feed back as a user edit.
+  On wait entry the backend consumes the preset or clears the previous echo.
+  ONEINPUT submits only textEdited growth after its saved baseline;
+  script replacements and clears reset the baseline without submitting.
   Coordinates are logical CLIENT pixels (W,H), not window pixels.
   Default rectangle: (0,H,W,h); h is textbox height.
   MOVETEXTBOX keeps h:

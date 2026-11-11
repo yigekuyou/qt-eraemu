@@ -2038,6 +2038,135 @@ TestCase {
         spy.destroy();
     }
 
+    function test_mouseBlankInput_data() {
+        return [
+            {tag: "string", kind: "INPUTS", button: Qt.RightButton, number: 2},
+            {tag: "integer", kind: "INPUT", button: Qt.MiddleButton, number: 3},
+            {tag: "timed-integer", kind: "TINPUT", button: Qt.LeftButton, number: 1}
+        ];
+    }
+
+    function test_mouseBlankInput(data) {
+        const engine = consoleFixture.createMouseInputEngine(data.kind, tc);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        try {
+            backend.flush(); view.syncView();
+            const cancel = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+            cancel.target = backend;
+            cancel.signalName = "timedWaitCancelRequested";
+            const submitted = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+            submitted.target = backend;
+            submitted.signalName = data.kind === "INPUTS" ? "inputSubmittedString" : "inputSubmitted";
+            // Empty canvas below the button; dispatch to the real window scene.
+            mouseClick(view, 260, 120, data.button, Qt.ShiftModifier);
+            compare(cancel.count, 1, "blank click cancels the old timed wait");
+            compare(engine.variableStorage.getResult(1), data.number);
+            compare(engine.variableStorage.getResult(2), 65536);
+            compare(consoleFixture.resultString(engine, 1), "");
+            compare(submitted.count, data.kind === "INPUTS" ? 1 : 0);
+            if (data.kind === "INPUTS") {
+                compare(submitted.signalArguments[0][0], "");
+                compare(backend.inputKind, "WAIT");
+                const result = engine.variableStorage.getResult(0);
+                mouseClick(view, 260, 120);
+                compare(engine.variableStorage.getResult(0), result, "WAIT preserves RESULT");
+                compare(engine.variableStorage.getResult(1), data.number, "WAIT does not write mouse slots");
+            } else {
+                wait(120); // beyond TINPUT's original 60ms deadline
+                compare(backend.inputKind, data.kind, "integer blank click keeps waiting without timeout");
+                compare(submitted.count, 0);
+            }
+            cancel.destroy();
+            submitted.destroy();
+        } finally {
+            backend = previous;
+            view.backend = previous;
+            engine.destroy();
+        }
+    }
+
+    function test_mouseBlankEmptyDocumentAndDrag() {
+        const submitted = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+        submitted.target = backend;
+        submitted.signalName = "inputSubmittedString";
+        consoleFixture.requestMouse(backend, "INPUTS");
+        mouseClick(view, 260, 120);
+        compare(submitted.count, 1, "empty document also accepts blank input");
+        consoleFixture.finishInput(backend);
+        printLines(80);
+        consoleFixture.requestMouse(backend, "INPUTS");
+        const list = findChild(view, "consoleListView");
+        wait(1);
+        const before = list.contentY;
+        mouseDrag(view, 260, 35, 0, 110);
+        wait(20);
+        compare(submitted.count, 1, "scroll drag must not submit blank input");
+        verify(list.contentY < before, "ListView retains the drag gesture");
+        list.cancelFlick();
+        submitted.destroy();
+    }
+
+    function test_textboxEditingAndNextWait() {
+        const field = findChild(inputBar, "consoleInputField");
+        win.requestActivate();
+        tryCompare(win, "active", true);
+        backend.setTextboxText("abc");
+        consoleFixture.request(backend, "INPUTS");
+        compare(field.text, "abc", "script preset survives wait entry");
+        field.forceActiveFocus();
+        field.selectAll();
+        keyClick("x"); keyClick("y"); keyClick("z");
+        compare(backend.textboxText(), "xyz", "GETTEXTBOX sees real user edits");
+        keyClick(Qt.Key_Return);
+        compare(backend.textboxText(), "xyz", "submitted text remains the current echo");
+        consoleFixture.finishInput(backend);
+        consoleFixture.request(backend, "INPUTS");
+        compare(field.text, "", "next wait clears the previous echo");
+        compare(backend.textboxText(), "");
+        backend.setTextboxText("preset");
+        consoleFixture.finishInput(backend);
+        consoleFixture.request(backend, "INPUTS");
+        compare(field.text, "preset");
+        consoleFixture.clearTextbox(backend);
+        compare(field.text, "");
+        compare(backend.textboxText(), "", "CLEARTEXTBOX updates GETTEXTBOX");
+    }
+
+    function test_textboxOneInputSyncDoesNotReenter() {
+        const field = findChild(inputBar, "consoleInputField");
+        const submitted = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+        submitted.target = backend;
+        submitted.signalName = "inputSubmittedString";
+        win.requestActivate();
+        tryCompare(win, "active", true);
+        backend.setTextboxText("a");
+        consoleFixture.request(backend, "ONEINPUTS");
+        compare(submitted.count, 0, "script preset is not a user edit");
+        field.forceActiveFocus();
+        field.cursorPosition = field.text.length;
+        function next() {
+            consoleFixture.finishInput(backend);
+            consoleFixture.request(backend, "ONEINPUTS");
+        }
+        backend.inputSubmittedString.connect(next);
+        try {
+            keyClick("b");
+            compare(submitted.count, 1, "one edit submits exactly once across synchronous next wait");
+            compare(submitted.signalArguments[0][0], "b");
+            compare(field.text, "");
+            compare(backend.textboxText(), "");
+            keyClick("c");
+            compare(submitted.count, 2);
+            compare(submitted.signalArguments[1][0], "c");
+        } finally {
+            backend.inputSubmittedString.disconnect(next);
+            submitted.destroy();
+        }
+    }
+
     function test_primitiveMouseAndKey() {
         const spy = Qt.createQmlObject('import QtTest 1.0; SignalSpy {}', tc);
         spy.target = backend;

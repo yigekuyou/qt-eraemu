@@ -1717,6 +1717,13 @@ void ConsoleBackend::advanceGenerationForInput(const QString& kind, bool lineCha
 
 void ConsoleBackend::notifyInputRequested(const QString& kind, const QVariant& defaultValue,
                                           bool mouseInput, const QString& lineKey) {
+    // A script preset is consumed once. User text is the previous input's echo,
+    // even though GETTEXTBOX must continue to expose it until the next wait.
+    if (!m_textboxPreset) {
+        m_textboxText.clear();
+        emit clearTextBoxRequested();
+    }
+    m_textboxPreset = false;
     m_inputKind = kind;
     m_mouseInput = mouseInput;
     m_inputDefault = defaultValue;
@@ -1798,7 +1805,13 @@ bool ConsoleBackend::inputAccountingLineNeeded() const {
 
 // SETTEXTBOX <字符串>：整体替换输入栏内容（C# MainWindow.ChangeTextBox：
 // `richTextBox1.Text = str`），并通知 QML 输入栏同步显示。
+void ConsoleBackend::updateTextboxText(const QString& text) {
+    m_textboxText = text;
+    m_textboxPreset = false;
+}
+
 void ConsoleBackend::setTextboxText(const QString& text) {
+    m_textboxPreset = true;
     if (m_textboxText == text) return;
     m_textboxText = text;
     qCDebug(eraTrace) << "[textbox] SETTEXTBOX ->" << text;
@@ -2143,27 +2156,8 @@ void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
     // Control.ModifierKeys（fork MainWindow.cs:684-690）。
     const int buttonModBits = m_hasModifierState
         ? KeyMap::emuModifierBits(m_modifierState) : 0;
-    const int blankModBits = KeyMap::emuModifierBits(qtModifiers);
-
     if (!hitButton) {
-        // 依据：私家版 fork `emuera.em/Emuera/UI/Framework/Forms/MainWindow.cs:664-694`
-        // （EE_INPUT第二引数修正）。鼠标输入等待期间，点在**没有按钮**的位置
-        // （SelectedString == null）也要交付变量：
-        //   RESULT:1 = 1/2/3、RESULT:2 = 修饰位（无条件写，没有就是 0）；
-        //   不写 RESULTS:1（C# 那句 `if (str != null)` 才写）。
-        // 之后 PressEnterKey 交空串：StrValue 等待拿到 RESULTS:0 = ""，
-        // IntValue 等待 Int64.TryParse("") 失败 → 不提交，等待继续。
-        if (m_mouseInput && m_waitingInput && emuButton >= 1 && emuButton <= 3) {
-            // 先取消旧等待：mouseButtonClicked 的同步接收者可能会提交空串，
-            // 让脚本立刻进入下一次限时等待；取消信号不能误伤那个新等待。
-            emit timedWaitCancelRequested();
-            emit mouseButtonClicked(emuButton, blankModBits, QString(), false);
-            if (inputExpectsString(m_inputKind)) {
-                qDebug() << "[input] 点击空白（鼠标输入等待）行" << lineIndex
-                         << "-> RESULTS:0 = 空串";
-                submitInputString(QString());
-            }
-        }
+        clickBlank(mouseButton, qtModifiers);
         return;
     }
 
@@ -2186,6 +2180,21 @@ void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
         emit mouseButtonClicked(emuButton, buttonModBits, buttonString, true);
     }
     submitButton(*seg);
+}
+
+void ConsoleBackend::clickBlank(int mouseButton, int qtModifiers) {
+    const int button = KeyMap::emuMouseButton(mouseButton);
+    if (!m_mouseInput || !m_waitingInput || inputExpectsAnyKey(m_inputKind)
+        || m_inputKind == QLatin1String("INPUTMOUSEKEY") || button < 1 || button > 3)
+        return;
+    // fork MainWindow.cs:664-694: clear the field, cancel the old timer, write
+    // only mouse slots, then press Enter. Integer parsing of empty text waits.
+    // Cancel before delivery: a synchronous resume may start a new timed wait.
+    emit clearTextBoxRequested();
+    emit timedWaitCancelRequested();
+    emit mouseButtonClicked(button, KeyMap::emuModifierBits(qtModifiers), QString(), false);
+    if (inputExpectsString(m_inputKind))
+        submitInputString(QString());
 }
 
 void ConsoleBackend::notifyKeyDown(int qtModifiers) {

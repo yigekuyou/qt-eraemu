@@ -56,6 +56,12 @@ end note
 
 == Mouse extras before primary submission ==
 C -> C : clickAt(): classify button hit
+note left of C
+  QML document buttons deliver onPressed.
+  A MouseArea below document delegates/images delivers blank clicks;
+  ListView can steal drags before clicked, preserving scrolling.
+  Empty canvas calls clickBlank without requiring a model row.
+end note
 alt accepted button during mouse-input wait
   C -> E : mouseButtonClicked(button, modifierBits, text, true)
   E -> E : RESULT:3=0; RESULT:1=button; RESULTS:1=text\nwrite RESULT:2 only if modifierBits!=0

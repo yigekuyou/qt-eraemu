@@ -164,7 +164,7 @@ OK = OK && DT_CELL_GETS("battle_columns", 0, "onlyname") == "保持"
 CALL ASSERT_EQ((DT_CELL_GETS("battle_columns", 0, "onlyname") == "保持"), 1, "BATTLE_COLUMN_STEP_08")
 DT_RELEASE "battle_columns"
 ; XML can supply case-distinct columns even though DT_COLUMN_ADD rejects aliases.
-SCHEMA '= REPLACE("<xs:schema><xs:element name='id' type='xs:long'/><xs:element name='ID' type='xs:long'/></xs:schema>", "'", UNICODE(34))
+SCHEMA '= REPLACE("<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema' id='battle_columns'><xs:element name='battle_columns'><xs:complexType><xs:sequence><xs:element name='id' type='xs:long'/><xs:element name='ID' type='xs:long'/></xs:sequence></xs:complexType></xs:element></xs:schema>", "'", UNICODE(34))
 TABLE_XML '= "<DocumentElement><battle_columns><id>17</id><ID>731</ID></battle_columns></DocumentElement>"
 CALL ASSERT_EQ((STRFINDU(TABLE_XML, "<id>17</id><ID>731</ID>") >= 0), 1, "BATTLE_XML_INPUT")
 DT_FROMXML "battle_columns", SCHEMA, TABLE_XML

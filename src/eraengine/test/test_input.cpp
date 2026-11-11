@@ -128,10 +128,61 @@ static void scriptWaitInitializesConsoleOnce() {
     }
 }
 
+// A synchronous receiver may resume while the request signal is on the stack.
+// Use the same production load/run path for synchronous and deferred delivery.
+static void synchronousSystemInputReachesLoadMenu() {
+    for (const bool synchronous : {true, false}) {
+        ProcessState state;
+        VariableStorage storage;
+        EraParseTable table(&state);
+        table.setVariableStorage(&storage);
+        const auto built = table.buildScriptAst("SYNC.ERB", QStringList{"@UNUSED", "RETURN"});
+        check(table.loadScript("SYNC.ERB", built),
+              "synchronousSystemInputReachesLoadMenu: production load");
+        table.markLoadComplete();
+        SystemStateMachine machine(&state, &table);
+        machine.setVariableStorage(&storage);
+        machine.setPacingEnabled(false);
+        int requests = 0;
+        QObject::connect(&machine, &SystemStateMachine::inputKindRequested,
+                         [&](const QString& kind, const QVariant&) {
+            ++requests;
+            check(kind == "INPUT" && state.getExecState() == ExecState::WaitSystemInput,
+                  "synchronousSystemInputReachesLoadMenu: request observes committed wait state");
+            if (synchronous && requests == 1) machine.resume(1);
+        });
+
+        machine.run();
+        if (!synchronous) {
+            check(requests == 1 && state.getSystemState() == SystemStateCode::Openning
+                      && state.getExecState() == ExecState::WaitSystemInput,
+                  "synchronousSystemInputReachesLoadMenu: deferred title still waits");
+            machine.resume(1);
+        }
+        QCoreApplication::processEvents();
+        check(machine.systemResult() == 1,
+              "synchronousSystemInputReachesLoadMenu: accepted value retained");
+        check(state.getSystemState() == SystemStateCode::LoadGameOpenning_WaitInput,
+              "synchronousSystemInputReachesLoadMenu: accepted input advances to load menu");
+        check(requests == 2 && state.getExecState() == ExecState::WaitSystemInput,
+              "synchronousSystemInputReachesLoadMenu: only the next menu is waiting");
+
+        // A queued continuation from the synchronous callback must not consume
+        // the next menu's input; ordinary delayed cancellation still works.
+        machine.resume(100);
+        QCoreApplication::processEvents();
+        check(requests == 3 && machine.systemResult() == 100
+                  && state.getSystemState() == SystemStateCode::Openning
+                  && state.getExecState() == ExecState::WaitSystemInput,
+              "synchronousSystemInputReachesLoadMenu: deferred cancellation returns to title");
+    }
+}
+
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
 
     scriptWaitInitializesConsoleOnce();
+    synchronousSystemInputReachesLoadMenu();
 
     qDebug() << "Input test (script + system)";
     qDebug() << "============================";

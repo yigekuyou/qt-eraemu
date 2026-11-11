@@ -292,6 +292,9 @@ void SystemStateMachine::setWaitInput() {
         m_inputDeliveredImmediately = true;
         return;                       // 不请求 UI 输入、不挂起
     }
+    // Direct signal receivers may resume synchronously. Publish the wait first
+    // so returning from their callback cannot overwrite the accepted input.
+    m_state->requestWaitSystemInput();
     emit inputRequested(m_state->getSystemState());
     if (m_state->flowInput()) {
         // 缺省值随请求交给 UI：空回车交缺省（对齐 InputRequest.HasDefValue）
@@ -301,7 +304,6 @@ void SystemStateMachine::setWaitInput() {
     } else {
         emit inputKindRequested(QStringLiteral("INPUT"));
     }
-    m_state->requestWaitSystemInput();
 }
 
 void SystemStateMachine::setWait() {

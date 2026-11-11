@@ -31,6 +31,8 @@
 //   D. 出错后 resume 不再驱动（避免反复执行出错行）。
 // ---------------------------------------------------------------------------
 
+#include <cstdio>
+
 #include <QCoreApplication>
 #include <QDebug>
 #include <QStringList>
@@ -49,7 +51,12 @@ static int g_failures = 0;
 
 static void check(bool cond, const QString& what) {
     if (cond) qDebug().noquote() << "  [ok ]" << what;
-    else { qDebug().noquote() << "  [FAIL]" << what; ++g_failures; }
+    else {
+        // Release 构建会裁掉 qDebug；失败必须始终出现在 CTest 的输出中。
+        const QByteArray message = what.toUtf8();
+        std::fprintf(stderr, "  [FAIL] %s\n", message.constData());
+        ++g_failures;
+    }
 }
 
 static QList<LogicalLine> buildLines(EraParseTable& table, const QStringList& src) {
@@ -419,11 +426,14 @@ int main(int argc, char* argv[]) {
         });
 
         ConsoleBackend console;
-        console.notifyInputRequested(QStringLiteral("INPUTMOUSEKEY"), QVariant(), true);
+        // 普通 mouse-enabled TINPUT 的空白点击取消计时，不提交整数。
+        // C# MainWindow.mainPicBox_MouseDown 的 PrimitiveMouseKey 分支
+        // 在普通 MouseInput 分支之前 return，不能用它模拟普通空白输入。
+        console.notifyInputRequested(QStringLiteral("TINPUT"), QVariant(), true);
         console.newline();
         QObject::connect(&console, &ConsoleBackend::timedWaitCancelRequested,
                          &machine, &SystemStateMachine::cancelTimedWait);
-        machine.waitMouseKey(100);
+        machine.waitTimedInput(100, 8);
         storage.setSystemVariable(QStringLiteral("RESULT"), 0, 77);
         check(pending.size() == 1 && pending.first().ms == 100,
               "H1：限时鼠标等待已登记计时器");
@@ -436,6 +446,41 @@ int main(int argc, char* argv[]) {
         check(state.getExecState() == ExecState::WaitInput
                   && storage.getSystemVariable(QStringLiteral("RESULT"), 0) == 77,
               "H1：触发旧 timer 回调不交付超时默认值");
+    }
+
+    // PrimitiveMouseKey 不进入普通空白输入分支：真实 QML 事件经
+    // primitiveMouse -> submitMouseKey 交付；普通 clickAt 不能取消其计时。
+    // C# MainWindow.cs:596-604 / EmueraConsole.MouseDown 对应这一分流。
+    {
+        ProcessState state;
+        EraParseTable table(&state);
+        VariableStorage storage;
+        SystemStateMachine machine(&state, &table);
+        machine.setVariableStorage(&storage);
+        QList<std::function<void()>> pending;
+        machine.setTimer([&pending](int, std::function<void()> cb) {
+            pending.append(std::move(cb));
+        });
+        ConsoleBackend console;
+        console.notifyInputRequested(QStringLiteral("INPUTMOUSEKEY"), QVariant(), true);
+        console.newline();
+        int cancellations = 0;
+        QObject::connect(&console, &ConsoleBackend::timedWaitCancelRequested,
+                         &machine, &SystemStateMachine::cancelTimedWait);
+        QObject::connect(&console, &ConsoleBackend::timedWaitCancelRequested,
+                         [&cancellations]() { ++cancellations; });
+        machine.waitMouseKey(100);
+        storage.setSystemVariable(QStringLiteral("RESULT"), 0, 77);
+        console.clickAt(0, -1, Qt::LeftButton, Qt::NoModifier);
+        check(cancellations == 0 && state.getExecState() == ExecState::WaitInput,
+              "primitive 等待不进入普通空白点击取消分支");
+        check(pending.size() == 1, "primitive 超时计时器仍已登记");
+        if (!pending.isEmpty()) pending.takeFirst()();
+        check(storage.getSystemVariable(QStringLiteral("RESULT"), 0) == 4,
+              "primitive 未收到原生输入时仍交付超时类型 4");
+        for (int i = 1; i < 5; ++i)
+            check(storage.getSystemVariable(QStringLiteral("RESULT"), i) == 0,
+                  QStringLiteral("primitive 超时 RESULT:%1 = 0").arg(i));
     }
 
     // 字符串空白点击会在 mouseButtonClicked 的同步接收者中提交空串；

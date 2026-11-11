@@ -28,6 +28,9 @@
 #include <QVector>
 #include <QHash>
 #include <QSet>
+#include <QMap>
+#include <limits>
+#include <set>
 #include <QRect>
 #include <QtQml/qqmlregistration.h>
 #include "console_types.h"
@@ -101,6 +104,34 @@ public:
         return {{Qt::UserRole + 1, "blocks"}, {Qt::UserRole + 2, "lineIndex"},
                 {Qt::UserRole + 3, "spanRows"}};
     }
+    // Only the dirty suffix is materialized. Unchanged historical rows are neither
+    // copied nor compared on append. All data is readable before dataChanged.
+    void setTail(int first, int total, const QVector<QHash<int, QVariant>>& tail) {
+        if (total == 0) { setRows({}); return; }
+        const int oldSize = m_frontRows.size();
+        const int common = qMin(oldSize, total);
+        if (total < oldSize) {
+            beginRemoveRows({}, total, oldSize - 1);
+            m_frontRows.resize(total);
+            endRemoveRows();
+        }
+        QVector<int> changed;
+        for (int row = first; row < common; ++row) {
+            if (m_frontRows.at(row) != tail.at(row - first)) {
+                m_frontRows[row] = tail.at(row - first);
+                changed.append(row);
+            }
+        }
+        if (total > oldSize) {
+            beginInsertRows({}, oldSize, total - 1);
+            m_frontRows.reserve(total);
+            for (int row = oldSize; row < total; ++row)
+                m_frontRows.append(tail.at(row - first));
+            endInsertRows();
+        }
+        for (const int row : changed) emit dataChanged(index(row), index(row));
+    }
+
     // 后台准备完整快照；前台保持可读，交换后只发布变化的行/角色。
     void setRows(const QVector<QHash<int, QVariant>>& rows) {
         if (m_frontRows == rows)
@@ -243,8 +274,11 @@ public:
     [[nodiscard]] QAbstractItemModel* historyModel() { return &m_historyModel; }
     [[nodiscard]] QAbstractItemModel* stageModel() { return &m_stageSnapshot; }
     [[nodiscard]] QAbstractItemModel* documentModel() { return &m_documentSnapshot; }
-    [[nodiscard]] QVariantList documentImageBlocks() const { return m_documentImageBlocks; }
-    [[nodiscard]] QVariantList documentBackImageBlocks() const { return m_documentBackImageBlocks; }
+    [[nodiscard]] QVariantList documentImageBlocks() const { return documentImages(false); }
+    [[nodiscard]] QVariantList documentBackImageBlocks() const { return documentImages(true); }
+    // Published image index queried by QML, including anchors outside the view
+    // whose pixel rectangles overlap it. Bounds are document row coordinates.
+    Q_INVOKABLE QVariantList imageBlocksInRange(double first, double last, bool behind) const;
     [[nodiscard]] QVariantList stageImageBlocks() const { return m_stageImageBlocks; }
     [[nodiscard]] QVariantList stageBackImageBlocks() const { return m_stageBackImageBlocks; }
     [[nodiscard]] int stageStart() const { return m_stageStart; }
@@ -643,6 +677,15 @@ private:
     void pruneTailCache() const;
     void invalidateLineCache();
     void updateStageModels(bool force = false);
+    QVariantList documentImages(bool behind) const;
+    int m_documentDirtyFrom = 0;
+    struct PublishedImages {
+        QVariantList front;
+        QVariantList back;
+    };
+    QMap<int, PublishedImages> m_publishedImages;
+    int m_imageReach = 1;
+    int m_publishedLineHeight = 1;
 
     ConsoleBuffer m_buffer;
     ConsoleLayout m_layout;
@@ -651,8 +694,6 @@ private:
     // Whole published document: history and current stage share one scroll plane.
     // Like the stage snapshot it changes only at REDRAW/input frame boundaries.
     ConsoleStageSnapshotModel m_documentSnapshot{this};
-    QVariantList m_documentImageBlocks;
-    QVariantList m_documentBackImageBlocks;
     QVariantList m_stageImageBlocks;
     QVariantList m_stageBackImageBlocks;
     int m_stageStart = 0;
@@ -788,12 +829,13 @@ private:
     // 快照（stageStart）就整层消失 —— 拠点地图「被放进历史」即此。
     // 只索引越界行，updateStageModels 不必扫全部历史（backlog 上限 5000 行，
     // eraMegaten 配置到 50000）。
-    QSet<quint64> m_overhangSerials;
+    std::set<quint64> m_overhangSerials;
     mutable quint64 m_cacheFirstSerial = 0;   // 上次剪枝时现存行的最小 serial
 
     // 性能计数器（perfReport 读取；D-Bus /debug 转发）
     mutable qint64 m_lineCacheBuilds = 0;    // 摊平次数（缓存未命中）
     mutable qint64 m_lineCacheMs = 0;        // 摊平累计耗时
+    qint64 m_documentRowBuilds = 0;         // 本次发布实际构造的文档行
     qint64 m_insertedRows = 0;               // insertRows 发出的行数
     qint64 m_removedRows = 0;                // removeRows 发出的行数
 };

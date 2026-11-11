@@ -1367,6 +1367,33 @@ TestCase {
         compare(backend.atDisplayEnd, true);
     }
 
+    function test_longHistoryImageWindow() {
+        backend.setMaxLog(12000);
+        backend.stageMode = true;
+        for (let row = 0; row < 10000; ++row) {
+            if (row % 10 === 0) backend.printImage("offset_atlas", 100, 100);
+            else backend.print("history " + row);
+            backend.newline();
+        }
+        const started = Date.now();
+        backend.flush(); view.syncView(); wait(1);
+        const layer = findChild(view, "stageImageLayer");
+        const list = findChild(view, "consoleListView");
+        console.log("IMAGE_BENCH rows=10000 images=1000 publish_layout_ms="
+                    + (Date.now() - started) + " instances=" + layer.imagesRepeater.count);
+        verify(layer.imagesRepeater.count < 30, "only viewport and overhang images instantiated");
+        list.positionViewAtBeginning(); wait(1);
+        const first = view.stageImageAt(0);
+        verify(first !== null);
+        compare(first.blockData.sourceRow, 0, "scrolling back reconstructs old image");
+        tryCompare(findChild(first, "blockImage"), "status", Image.Ready);
+        backend.clearAll(); backend.print("short"); backend.newline();
+        backend.flush(); view.syncView(); wait(1);
+        compare(layer.imagesRepeater.count, 0, "clear releases visible and historical images");
+        verify(list.atYEnd, "short page follows the new tail after clear");
+        backend.setMaxLog(5000);
+    }
+
     function test_oldStageImagesRemainInHistoryDocument() {
         backend.stageMode = true;
         backend.clearAll();
@@ -1376,11 +1403,11 @@ TestCase {
         verify(backend.stageStart > 0);
         compare(backend.stageImageBlocks.length, 0, "current-stage snapshot keeps its boundary");
         compare(backend.documentImageBlocks.length, 1, "history retains the older image");
-        const image = view.stageImageAt(0);
         const document = findChild(view, "consoleListView");
         document.positionViewAtBeginning();
         wait(1);
-        verify(image.visible && image.parent.visible);
+        const image = view.stageImageAt(0);
+        verify(image !== null && image.visible && image.parent.visible);
         compare(image.blockData.sourceRow, 0);
         compare(image.mapToItem(view, 0, 0).y, 0);
     }

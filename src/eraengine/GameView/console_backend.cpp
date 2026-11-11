@@ -136,6 +136,22 @@ ConsoleBackend::ConsoleBackend(QObject* parent)
     : QAbstractListModel(parent)
 {
     m_historyModel.setSourceModel(this);
+    // Source notifications delimit the suffix to publish at the next frame.
+    // A head removal or reset deliberately invalidates all mutable addresses.
+    connect(this, &QAbstractItemModel::rowsInserted, this,
+            [this](const QModelIndex&, int first, int) {
+                m_documentDirtyFrom = qMin(m_documentDirtyFrom, first);
+            });
+    connect(this, &QAbstractItemModel::rowsRemoved, this,
+            [this](const QModelIndex&, int first, int) {
+                m_documentDirtyFrom = qMin(m_documentDirtyFrom, first);
+            });
+    connect(this, &QAbstractItemModel::dataChanged, this,
+            [this](const QModelIndex& first, const QModelIndex&, const QList<int>&) {
+                m_documentDirtyFrom = qMin(m_documentDirtyFrom, first.row());
+            });
+    connect(this, &QAbstractItemModel::modelReset, this,
+            [this]() { m_documentDirtyFrom = 0; });
     m_timer.setInterval(m_frameMs);
     m_timer.setTimerType(Qt::CoarseTimer);
     connect(&m_timer, &QTimer::timeout, this, &ConsoleBackend::tick);
@@ -1391,7 +1407,8 @@ QString ConsoleBackend::perfReport() const {
                "lineFlattenBuilds=%1\nlineFlattenMs=%2\n"
                "modelRows=%3 modelInserts=%4 modelRemoves=%5\n"
                "lineCache=%6 maxSpanReach=%7\n"
-               "bufferLines=%8 logicalLines=%9 gridColumns=%10 gridRows=%11")
+               "bufferLines=%8 logicalLines=%9 gridColumns=%10 gridRows=%11\n"
+               "documentRowBuilds=%12")
         .arg(m_lineCacheBuilds)
         .arg(m_lineCacheMs)
         .arg(rowCount())
@@ -1402,10 +1419,12 @@ QString ConsoleBackend::perfReport() const {
         .arg(m_buffer.count())
         .arg(m_buffer.logicalLineCount())
         .arg(m_layout.gridColumns())
-        .arg(m_layout.gridRows());
+        .arg(m_layout.gridRows())
+        .arg(m_documentRowBuilds);
 }
 
 void ConsoleBackend::resetPerfCounters() {
+    m_documentRowBuilds = 0;
     m_lineCacheBuilds = 0;
     m_lineCacheMs = 0;
     m_insertedRows = 0;
@@ -1516,7 +1535,12 @@ void ConsoleBackend::updateStageModels(bool force) {
     //（看起来像「地图被放进历史」）。
     const quint64 firstSerial = m_buffer.firstSerial();
     const quint64 lastSerial = m_buffer.lastSerial();
-    for (auto it = m_overhangSerials.begin(); it != m_overhangSerials.end();) {
+    m_overhangSerials.erase(m_overhangSerials.begin(), m_overhangSerials.lower_bound(firstSerial));
+    m_overhangSerials.erase(m_overhangSerials.upper_bound(lastSerial), m_overhangSerials.end());
+    // maxSpanReach bounds both positive and negative pixel overhang. Skip old
+    // anchors which cannot reach this frame; keep their metadata for history.
+    const quint64 earliest = firstSerial + quint64(qMax(0, viewportStart - maxSpanReach()));
+    for (auto it = m_overhangSerials.lower_bound(earliest); it != m_overhangSerials.end();) {
         const quint64 serial = *it;
         // 惰性剪枝：头部裁剪/CLEARLINE 产生的死 serial（区间外，
         // 或 serial 对应的行已不在该下标上）就地清除。
@@ -1549,47 +1573,70 @@ void ConsoleBackend::updateStageModels(bool force) {
     QVariantList imageBlocks;
     QVariantList backImageBlocks;
     QVector<QHash<int, QVariant>> documentRows;
-    QVariantList documentImages;
-    QVariantList documentBackImages;
-    if (visible) {
-        rows.reserve(total - start);
-        documentRows.reserve(total);
-        for (int row = 0; row < total; ++row) {
-            QHash<int, QVariant> item;
+    const int documentTotal = visible ? total : 0;
+    const int dirtyFrom = qMin(qMin(m_documentDirtyFrom, m_documentSnapshot.rowCount()), documentTotal);
+    const bool documentChanged = dirtyFrom < documentTotal
+                                 || m_documentSnapshot.rowCount() != documentTotal;
+    bool imagesChanged = false;
+    // Replace only the dirty suffix of the row/image indexes. Head trims and
+    // metric changes set dirtyFrom=0; ordinary append touches only new rows.
+    if (documentChanged) {
+        auto it = m_publishedImages.lowerBound(dirtyFrom);
+        imagesChanged = it != m_publishedImages.end();
+        while (it != m_publishedImages.end()) it = m_publishedImages.erase(it);
+        if (dirtyFrom == 0) m_imageReach = 1;
+        m_publishedLineHeight = qMax(1, m_lineHeight);
+        documentRows.reserve(documentTotal - dirtyFrom);
+        for (int row = dirtyFrom; row < documentTotal; ++row) {
+            ++m_documentRowBuilds;
             const QVariantList blocks = lineBlocks(row);
+            QHash<int, QVariant> item;
             item.insert(BlocksRole, blocks);
+            item.insert(LineIndexRole, row);
+            item.insert(SpanRowsRole, lineSpanRows(displayLine(row)));
+            documentRows.append(item);
+            PublishedImages images;
             for (const QVariant& value : blocks) {
                 QVariantMap image = value.toMap();
                 if (image.value(QStringLiteral("kind")).toString() != QStringLiteral("image"))
                     continue;
                 image.insert(QStringLiteral("sourceRow"), row);
-                // C# 绘制次序：depth > 0 的 div 内容在正文之前（下面），
-                // depth <= 0 的 div / 普通 <img> 在正文之后（上面）。
-                if (image.value(QStringLiteral("behindText")).toBool()) {
-                    documentBackImages.append(image);
-                    if (row >= start) backImageBlocks.append(image);
-                } else {
-                    documentImages.append(image);
-                    if (row >= start) imageBlocks.append(image);
-                }
+                const double top = image.value(QStringLiteral("pxTop")).toDouble();
+                const double height = image.value(QStringLiteral("pxHeight")).toDouble();
+                m_imageReach = qMax(m_imageReach, int(std::ceil(
+                    (std::abs(top) + height) / m_publishedLineHeight)) + 1);
+                if (image.value(QStringLiteral("behindText")).toBool()) images.back.append(image);
+                else images.front.append(image);
             }
-            item.insert(LineIndexRole, row);
-            item.insert(SpanRowsRole, lineSpanRows(displayLine(row)));
-            documentRows.append(item);
-            if (row >= start) rows.append(item);
+            if (!images.front.isEmpty() || !images.back.isEmpty()) {
+                m_publishedImages.insert(row, images);
+                imagesChanged = true;
+            }
+        }
+        m_documentSnapshot.setTail(dirtyFrom, documentTotal, documentRows);
+    }
+    // The tail stage snapshot remains small; full history lives in the
+    // incrementally published document and its ordered image index.
+    if (visible) {
+        rows.reserve(total - start);
+        for (int row = start; row < total; ++row) {
+            QHash<int, QVariant> item;
+            for (int role = BlocksRole; role <= SpanRowsRole; ++role)
+                item.insert(role, m_documentSnapshot.data(m_documentSnapshot.index(row), role));
+            rows.append(item);
+        }
+        for (auto it = m_publishedImages.lowerBound(start); it != m_publishedImages.end(); ++it) {
+            imageBlocks.append(it->front);
+            backImageBlocks.append(it->back);
         }
     }
     const bool boundaryChanged = m_stageStart != start || m_stageVisible != visible;
-    const bool imagesChanged = m_stageImageBlocks != imageBlocks
-                               || m_stageBackImageBlocks != backImageBlocks
-                               || m_documentImageBlocks != documentImages
-                               || m_documentBackImageBlocks != documentBackImages;
+    imagesChanged = imagesChanged || m_stageImageBlocks != imageBlocks
+                                 || m_stageBackImageBlocks != backImageBlocks;
     m_stageImageBlocks = imageBlocks;
     m_stageBackImageBlocks = backImageBlocks;
     m_stageSnapshot.setRows(rows);
-    m_documentSnapshot.setRows(documentRows);
-    m_documentImageBlocks = documentImages;
-    m_documentBackImageBlocks = documentBackImages;
+    m_documentDirtyFrom = std::numeric_limits<int>::max();
     m_stageStart = start;
     m_stageVisible = visible;
     // 仅在过滤边界变化时更新历史代理和定位；普通行 dataChanged 不重置舞台位置。
@@ -1602,6 +1649,32 @@ void ConsoleBackend::updateStageModels(bool force) {
     const QStringList changedSprites = GraphicsStore::takeDirtySpriteNames();
     if (!changedSprites.isEmpty())
         emit spriteImagesChanged(changedSprites);
+}
+
+QVariantList ConsoleBackend::documentImages(bool behind) const {
+    QVariantList result;
+    for (const auto& images : m_publishedImages)
+        result.append(behind ? images.back : images.front);
+    return result;
+}
+
+QVariantList ConsoleBackend::imageBlocksInRange(double first, double last, bool behind) const {
+    QVariantList result;
+    const int low = qMax(0, int(std::floor(first)) - m_imageReach);
+    const int high = int(std::ceil(last)) + m_imageReach;
+    for (auto it = m_publishedImages.lowerBound(low);
+         it != m_publishedImages.end() && it.key() <= high; ++it) {
+        const auto& images = behind ? it->back : it->front;
+        for (const auto& value : images) {
+            const QVariantMap image = value.toMap();
+            const double top = it.key() + image.value(QStringLiteral("pxTop")).toDouble()
+                                         / m_publishedLineHeight;
+            const double bottom = top + image.value(QStringLiteral("pxHeight")).toDouble()
+                                        / m_publishedLineHeight;
+            if (bottom >= first && top <= last) result.append(value);
+        }
+    }
+    return result;
 }
 
 bool ConsoleBackend::anyKeyInput() const {
@@ -1947,6 +2020,7 @@ ConsoleDisplayLine ConsoleBackend::displayLine(int index) const {
 // 否则「画像サイズ 拡大/縮小」之类改字号后画面不更新。
 void ConsoleBackend::invalidateLineCache() {
     m_lineCache.clear();
+    m_documentDirtyFrom = 0;
     m_cacheFirstSerial = 0;
 }
 

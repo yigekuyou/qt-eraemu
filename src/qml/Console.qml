@@ -482,6 +482,28 @@ FocusScope {
             height: view.contentHeight
             clip: true
             property var images: []
+            property bool behind: false
+            // A small prefetch margin avoids delegate churn on tiny scrolls.
+            // Query includes offscreen anchors with overlapping image rectangles.
+            readonly property int firstRow: Math.floor((view.contentY - view.originY)
+                                                       / root.cellHeight) - 4
+            readonly property int lastRow: Math.ceil((view.contentY - view.originY + view.height)
+                                                     / root.cellHeight) + 4
+            function refreshImages(): void {
+                const next = root.backend && visible
+                    ? root.backend.imageBlocksInRange(firstRow, lastRow, behind) : [];
+                // Keep actual delegates when scrolling leaves the selected images unchanged.
+                if (JSON.stringify(next) !== JSON.stringify(images)) images = next;
+            }
+            onFirstRowChanged: refreshImages()
+            onLastRowChanged: refreshImages()
+            onVisibleChanged: refreshImages()
+            onBehindChanged: refreshImages()
+            Component.onCompleted: refreshImages()
+            Connections {
+                target: root.backend
+                function onStageImageBlocksChanged() { layer.refreshImages(); }
+            }
             // 测试/诊断入口：委托按需实例化（顺序 = C++ 发布顺序）
             property alias imagesRepeater: layerRepeater
             // 不依赖 view.count：换帧/清屏期间 ListView 可能暂时为空，
@@ -536,7 +558,7 @@ FocusScope {
             id: stageImageLayer
             objectName: "stageImageLayer"
             z: 5
-            images: root.backend ? root.backend.documentImageBlocks : []
+            behind: false
         }
 
         // 正文之下：depth > 0 的 div 图片（拠点地图的底图 / 路径图）。
@@ -544,7 +566,7 @@ FocusScope {
             id: stageBackImageLayer
             objectName: "stageBackImageLayer"
             z: -0.5
-            images: root.backend ? root.backend.documentBackImageBlocks : []
+            behind: true
         }
 
         // Scrollbar overlays the right edge without changing the logical grid.

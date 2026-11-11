@@ -30,6 +30,8 @@
 // ---------------------------------------------------------------------------
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
+#include <cstdio>
 #include <QDebug>
 #include <QEventLoop>
 #include <QTimer>
@@ -77,6 +79,71 @@ static QVariantMap blockOf(const QVariantList& blocks, const QString& name) {
 
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
+
+    // Opt-in repeatable publication benchmark; no timing thresholds in CI.
+    if (qEnvironmentVariableIsSet("EMUERA_STAGE_BENCH")) {
+        for (const int count : {1000, 10000, 50000}) {
+            for (const bool images : {false, true}) {
+                ConsoleBackend c;
+                c.setMaxLog(count + 100);
+                c.setGridRows(10);
+                c.setStageMode(true);
+                for (int row = 0; row < count; ++row) {
+                    if (images && row % 10 == 0) c.printImage("missing-bench", 100, 100);
+                    else c.print("history");
+                    c.newline();
+                }
+                QElapsedTimer timer;
+                timer.start();
+                c.flush();
+                const qint64 initial = timer.nsecsElapsed();
+                timer.restart();
+                for (int row = 0; row < 20; ++row) {
+                    c.print("append"); c.newline(); c.flush();
+                }
+                std::fprintf(stderr, "BENCH rows=%d images=%d initial_ns=%lld append20_ns=%lld\n",
+                             count, images ? count / 10 : 0,
+                             static_cast<long long>(initial), static_cast<long long>(timer.nsecsElapsed()));
+            }
+        }
+        return 0;
+    }
+
+    // Publication cost is bounded by the dirty suffix, independently of history.
+    {
+        ConsoleBackend c;
+        c.setStageMode(true);
+        c.setMaxLog(10001);
+        for (int row = 0; row < 10000; ++row) { c.print("history"); c.newline(); }
+        c.flush();
+        c.resetPerfCounters();
+        c.printButton("new", 7); c.newline(); c.flush();
+        check(c.perfReport().contains("documentRowBuilds=1"), "append projects only one document row");
+        c.resetPerfCounters(); c.flush();
+        check(c.perfReport().contains("documentRowBuilds=0"), "unchanged flush projects no history");
+        c.print("trim"); c.newline(); c.flush();
+        const int last = c.documentModel()->rowCount() - 2;
+        const QVariantList blocks = c.documentModel()->data(c.documentModel()->index(last, 0),
+                                                           ConsoleBackend::BlocksRole).toList();
+        check(blockOf(blocks, "new").value("lineIndex").toInt() == last,
+              "incremental document rebinds button row after head trim");
+    }
+    {
+        ConsoleBackend c;
+        c.setLineHeight(20); c.setFontSize(20); c.setStageMode(true);
+        c.printImage("overhang", 100, 1000); c.newline();
+        for (int row = 0; row < 8; ++row) { c.print("plain"); c.newline(); }
+        c.printImage("negative", 100, 100, -1000); c.newline();
+        c.flush();
+        check(c.imageBlocksInRange(5, 6, false).size() == 1,
+              "window includes image anchored above visible rows");
+        check(c.imageBlocksInRange(-1, 1, false).size() == 2,
+              "window includes negative-ypos image anchored below visible rows");
+        c.setRedraw(0); c.clearLines(10); c.flush();
+        check(c.imageBlocksInRange(5, 6, false).size() == 1, "REDRAW 0 retains published image index");
+        c.setRedraw(3);
+        check(c.imageBlocksInRange(-1, 6, false).isEmpty(), "forced empty frame clears image index");
+    }
 
     qDebug() << "ConsoleBackend test";
     qDebug() << "===================";

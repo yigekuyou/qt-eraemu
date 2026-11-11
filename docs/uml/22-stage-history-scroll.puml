@@ -17,8 +17,8 @@ component "Console viewport" as VP {
 }
 component "ConsoleBackend" as B
 B --> LV : documentModel: full published document\nlineModel: backend live line model
-B --> Back : documentBackImageBlocks (divDepth>0)
-B --> Front : documentImageBlocks (others)
+B --> Back : imageBlocksInRange(first,last,true) (divDepth>0)
+B --> Front : imageBlocksInRange(first,last,false) (others)
 B --> Island : htmlIsland
 B --> Input : textboxRect / textbox text / input state
 SB --> LV : scrolling
@@ -30,6 +30,15 @@ note bottom of CI
   layer.scale = cellHeight / unitRow; unitCol = max(1,cellWidth/scale).
   Image dimensions use pxWidth / pxHeight; scrolling comes from contentItem.
   stageModel is a separate tail snapshot; ListView uses the full document.
+  Source model signals record the earliest changed row. At publication, only
+  that suffix is projected into documentModel and an ordered image-row index.
+  Head trims/reset/metric changes invalidate mutable row addresses from row 0.
+  REDRAW 0 retains both published rows and image index until a forced frame.
+  Each image layer queries visible rows plus a four-row margin; the query also
+  includes offscreen anchors whose pixel rectangles overlap that range.
+  Historical image metadata stays indexed; scrolling reconstructs delegates.
+  Ordered overhang anchors and maximum span reach bound stage anchor lookup.
+  Unchanged selected image blocks preserve their existing delegates.
 end note
 note right of Island
   Island is fixed to viewport top and does not scroll with content.

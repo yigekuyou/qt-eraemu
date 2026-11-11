@@ -478,6 +478,7 @@ void ErbLoader::preRegisterDeclarations(const QStringList& files,
     progressClock.start();
     int processed = 0;
     const int reportEvery = 200;   // 文件数：eraTW 2260 → 约 11 行
+    m_parseTable->setDeclarationMacroNames(m_preprocessor.macros());
     m_parseTable->beginDeclarationPreRegistration();
     for (const QString& f : files) {
         // 段身份 = (脚本名, 段起点行)：脚本名与 loadScript / parseOneFile 用同一个
@@ -707,6 +708,7 @@ bool ErbLoader::loadFile(const QString& filePath, const QString& root,
     // 随后 mergeParsedFile 把它交给 loadScript（构建 + 装载 = 一次扫描）。
     // 预处理也只有一个来源：buildAst 交回的 warnings 就是它那一趟 prepareLines
     // 的产物（以前为了取告警在这里把同一份文本又预处理了一遍）。
+    if (m_parseTable) m_parseTable->setDeclarationMacroNames(m_preprocessor.macros());
     BuiltAst built = buildAst(body, filePath, root, &pf.diagnostics, scanned);
     pf.lines = std::move(built.lines);
     pf.warnings = std::move(built.warnings);

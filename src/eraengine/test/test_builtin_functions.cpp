@@ -475,7 +475,7 @@ int main(int argc, char* argv[]) {
         // ConstantData.loadCharacterDataFile:1459 / LoadData:702-713: NO 7 owns Ally.
         write("CSV/Chara1.csv", "NO,9\nNAME,Bob\nCALLNAME,Ally\nNICKNAME,Boss\nMASTERNAME,Ali\n");
         write("CSV/Chara2.csv", "NO,7\nNAME,Alice\nCALLNAME,Ally\nNICKNAME,Ali\nMASTERNAME,Boss\n");
-        write("ERB/G.ERH", "#DIM FOO,3\n#DIM BAR,3,3\n#DIM CUBE,3,3,3\n#DIM MISSING,3\n");
+        write("ERB/G.ERH", "#DIM FOO,3\n#DIM ERD_BAR,3,3\n#DIM CUBE,3,3,3\n#DIM MISSING,3\n");
         write("ERB/MAIN.ERB", R"ERB(@SYSTEM_TITLE
 PRINTL ERD fixture
 QUIT
@@ -514,8 +514,8 @@ RETURN
         write("ERB/names/foo.erd", "0,Zero\n1,One\n2,Two\n3,Outside\n-1,Negative\n");
         // Same index, distinct keyword in a second file: both forward aliases survive.
         write("ERB/z-aliases/FOO.ERD", "1,Uno\n2,Second\n");
-        write("ERB/BAR@1.ERD", "0,Row0\n2,Row2\n");
-        write("ERB/BAR@2.ERD", "1,Column1\n");
+        write("ERB/ERD_BAR@1.ERD", "0,Row0\n2,Row2\n");
+        write("ERB/ERD_BAR@2.ERD", "1,Column1\n");
         write("ERB/CUBE@1.ERD", "1,Plane1\n");
         write("ERB/CUBE@2.ERD", "1,Row1\n");
         write("ERB/CUBE@3.ERD", "2,Depth2\n");
@@ -557,15 +557,15 @@ RETURN
                 check(value(QStringLiteral("GETNUM(FOO,\"%1\")").arg(keyword)) == "-1",
                       QStringLiteral("GETNUM missing/case-sensitive/out-of-bounds keyword: %1").arg(keyword));
             }
-            check(value("ERDNAME(BAR,2,1)") == "Row2", "ERD 2D @1");
-            check(value("ERDNAME(BAR,1,2)") == "Column1", "ERD 2D @2");
+            check(value("ERDNAME(ERD_BAR,2,1)") == "Row2", "ERD 2D @1");
+            check(value("ERDNAME(ERD_BAR,1,2)") == "Column1", "ERD 2D @2");
             check(value("ERDNAME(CUBE,1,1)") == "Plane1", "ERD 3D @1");
             check(value("ERDNAME(CUBE,1,2)") == "Row1", "ERD 3D @2");
             check(value("ERDNAME(CUBE,2,3)") == "Depth2", "ERD 3D @3");
             for (const char* expression : {
                      "ERDNAME(ABL,2)", "ERDNAME(MISSING,1)", "ERDNAME(FOO,-1)",
-                     "ERDNAME(FOO,3)", "ERDNAME(FOO,2147483648)", "ERDNAME(BAR,1,1)",
-                     "ERDNAME(BAR,2)", "ERDNAME(BAR,2,3)", "ERDNAME(FOO,1,1)"})
+                     "ERDNAME(FOO,3)", "ERDNAME(FOO,2147483648)", "ERDNAME(ERD_BAR,1,1)",
+                     "ERDNAME(ERD_BAR,2)", "ERDNAME(ERD_BAR,2,3)", "ERDNAME(FOO,1,1)"})
                 check(value(expression).isEmpty(), QString::fromLatin1(expression) + " -> empty");
         };
         const auto verifyCleared = [&](EraEngine& engine) {

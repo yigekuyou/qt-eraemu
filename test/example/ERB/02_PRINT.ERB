@@ -4,8 +4,8 @@
 @TEST_PRINT
 #DIM STRDATAVAR
 #DIM NONG
-#DIM I
-#DIMS S              ;STRDATA 的赋值目标必须是**字符串变量**（eraTW：STRDATA COMMENT:1 / LOCALS）
+#DIM FIX_I
+#DIMS FIX_S              ;STRDATA 的赋值目标必须是**字符串变量**（eraTW：STRDATA COMMENT:1 / LOCALS）
 #DIMS FORM_EQ        ;%…% 里含「字符串变量运算」的回归（见下方）
 
 PRINTL == 组2：PRINT 族 · 按钮 · 颜色 ==
@@ -18,7 +18,7 @@ PRINTL 。（PRINT+PRINTV+PRINTS+PRINTL 拼接）
 PRINTL PRINTL 自带换行
 
 ;---- PRINTFORM / PRINTFORML / W 后缀省略（W 需要按键，CLI 下只用于交互）----
-PRINTFORML 格式串：{1 + 2} 与 {STRLENS("AB")} 与 @(I)
+PRINTFORML 格式串：{1 + 2} 与 {STRLENS("AB")} 与 @(FIX_I)
 PRINTFORML 转义花括号 \{与\}百分号\%
 
 ;---- PRINTC / PRINTLC 定宽（C/LC 本身不换行，需 PRINTL 收行）----
@@ -146,17 +146,17 @@ PRINTL （PRINTDATAL）
 ;---- STRDATA 赋值随机一条 ----
 ; STRDATA = PRINTDATA 的不显示版：段结构与 PRINTDATA 相同，但**不打印**，
 ; 把被选中段的文本写进变量。回归：此前 STRDATA 不在宿主名单里 -> 整段被逐行
-; 当普通指令执行 -> DATA/ENDDATA 报 [未完成] 且 S 一直是空的。
-;CALL 后 S 必须是段里的一条
+; 当普通指令执行 -> DATA/ENDDATA 报 [未完成] 且 FIX_S 一直是空的。
+;CALL 后 FIX_S 必须是段里的一条
 STRDATAVAR = 0
-STRDATA S
+STRDATA FIX_S
 	DATA 随机串1
 	DATA 随机串2
 ENDDATA
-SIF S == "随机串1" || S == "随机串2"
+SIF FIX_S == "随机串1" || FIX_S == "随机串2"
 	STRDATAVAR = 1
 CALL ASSERT_EQ, STRDATAVAR, 1, @"STRDATA 把所选段文本写进变量（不显示）"
-PRINTFORML STRDATA -> %S%（随机一条）
+PRINTFORML STRDATA -> %FIX_S%（随机一条）
 PRINTL
 
 ;---- SKIPDISP（跳过显示）----
@@ -185,14 +185,14 @@ DEBUGPRINTFORML DEBUG {1 + 1}（静默）
 ; `"== %ARGS% " + "%(EQUAL * 150)%"` 原封不动显示到屏幕上）。
 FORM_EQ = =
 ; 字符串变量赋值的右侧是 FORM 文本（eraTW 的 `ARGS += NEST_SEPARATOR` 同型）
-S = [%FORM_EQ * 3%]        ;S 是 #DIMS 声明的字符串变量 -> 右侧按 FORM 文本处理
-CALL ASSERT_SEQ, S, "[===]", @"字符串赋值 FORM 里的字符串变量运算不原样打印"
+FIX_S = [%FORM_EQ * 3%]        ;FIX_S 是 #DIMS 声明的字符串变量 -> 右侧按 FORM 文本处理
+CALL ASSERT_SEQ, FIX_S, "[===]", @"字符串赋值 FORM 里的字符串变量运算不原样打印"
 NONG += RESULT
 ; 头文件（.ERH）里声明的广域字符串变量：装载期类型表必须**跨文件**覆盖到，
 ; 否则 `DOC_WIDE_S27 + "!"` 会被当成整数式 -> %…% 类型校验拒绝 -> 原样打印。
 DOC_WIDE_S27 = HEADER
-S = [%DOC_WIDE_S27 + "!"%]
-CALL ASSERT_SEQ, S, "[HEADER!]", @"ERH 广域字符串变量参与运算的 FORM 插值"
+FIX_S = [%DOC_WIDE_S27 + "!"%]
+CALL ASSERT_SEQ, FIX_S, "[HEADER!]", @"ERH 广域字符串变量参与运算的 FORM 插值"
 NONG += RESULT
 PRINTFORML [%FORM_EQ * 2, 5, RIGHT%]（宽度/对齐）
 ; 与 eraTW 同形的 FORMS 语句：不再原样打印（看屏即可，无断言）。

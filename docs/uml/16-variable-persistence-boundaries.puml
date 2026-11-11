@@ -54,7 +54,7 @@ note bottom of Map
   Map 决定哪些声明持久化、条目身份与私有键拼写；不编码文件。
   普通存档排除 GLOBAL；用户变量需要 SAVEDATA。
   GLOBAL 存档含内置 GLOBAL/GLOBALS 与 GLOBAL+SAVEDATA 声明。
-  声明期拒绝无私有段身份的内建同名 SAVEDATA：BuiltinSavedataConflict，
+  声明期拒绝所有内建同名用户声明（全局/私有、普通/SAVEDATA），
   给出具名 Error；不允许用户行覆盖内建存档身份。私有段身份继续保留。
 end note
 note bottom of Storage

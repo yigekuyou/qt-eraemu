@@ -146,16 +146,16 @@ RETURN 0
 ;-------------------------------------------------------------
 @IN_HOUSING_OPTION_MENU(INPUT_OPTION)
 #DIM INPUT_OPTION
-#DIM I
+#DIM FIX_I
 VARI MOUSE_BTN = INPUT_OPTION
-I = 0
+FIX_I = 0
 WHILE 1
-	I ++
+	FIX_I ++
 	IF MOUSE_BTN == 2
 		IN_LEAF = 54
 		BREAK
 	ENDIF
-	IF I >= 3
+	IF FIX_I >= 3
 		IN_LEAF = 55
 		BREAK
 	ENDIF

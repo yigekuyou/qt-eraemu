@@ -21,7 +21,7 @@ RETURN 2
 
 @TEST_FORK_NET
 #DIM NONG
-#DIM R
+#DIM FIX_R
 #DIMS KEYS_RESULT
 #DIM IDS, 20
 #DIM NTMP
@@ -50,8 +50,8 @@ NONG += RESULT
 CALL ASSERT_EQ, MAP_SET("g39_none", "k", "v"), -1, @"MAP_SET 目标 map 不存在返回 -1（不自动建）"
 NONG += RESULT
 
-R = MAP_SET("g39m", "a", "1")
-R = MAP_SET("g39m", "b", "2")
+FIX_R = MAP_SET("g39m", "a", "1")
+FIX_R = MAP_SET("g39m", "b", "2")
 CALL ASSERT_EQ, MAP_SIZE("g39m"), 2, @"MAP_SET 两次后 MAP_SIZE = 2"
 NONG += RESULT
 CALL ASSERT_SEQ, MAP_GET("g39m", "a"), "1", @"MAP_GET 取到值"
@@ -100,21 +100,21 @@ NONG += RESULT
 CALL ASSERT_SEQ, MAP_TOXML("g39_none"), "", @"MAP_TOXML map 不存在 → 空串"
 NONG += RESULT
 
-R = MAP_CREATE("g39x")
-R = MAP_FROMXML("g39x", "<map><p><k>y</k><v>2</v></p></map>")
-CALL ASSERT_EQ, R, 1, @"MAP_FROMXML 成功返回 1"
+FIX_R = MAP_CREATE("g39x")
+FIX_R = MAP_FROMXML("g39x", "<map><p><k>y</k><v>2</v></p></map>")
+CALL ASSERT_EQ, FIX_R, 1, @"MAP_FROMXML 成功返回 1"
 NONG += RESULT
 CALL ASSERT_SEQ, MAP_GET("g39x", "y"), "2", @"MAP_FROMXML 读入键值"
 NONG += RESULT
 CALL ASSERT_EQ, MAP_FROMXML("g39_none", "<map></map>"), 0, @"MAP_FROMXML map 不存在 → 0（不是 -1）"
 NONG += RESULT
 ; 往返：TOXML 再 FROMXML 应还原
-R = MAP_CREATE("g39rt")
-R = MAP_SET("g39rt", "k", "v")
-R = MAP_CLEAR("g39rt")
+FIX_R = MAP_CREATE("g39rt")
+FIX_R = MAP_SET("g39rt", "k", "v")
+FIX_R = MAP_CLEAR("g39rt")
 CALL ASSERT_EQ, MAP_SIZE("g39rt"), 0, @"MAP_CLEAR 清空键值但保留 map 本身"
 NONG += RESULT
-R = MAP_FROMXML("g39rt", MAP_TOXML("g39m"))
+FIX_R = MAP_FROMXML("g39rt", MAP_TOXML("g39m"))
 CALL ASSERT_SEQ, MAP_GET("g39rt", "b"), "2", @"MAP_TOXML/FROMXML 自往返"
 NONG += RESULT
 CALL ASSERT_EQ, MAP_REMOVE("g39m", "zz"), 1, @"MAP_REMOVE 键不存在也返回 1"
@@ -132,12 +132,12 @@ NONG += RESULT
 PRINTL ---- 2) ENUM* ----
 
 ; ENUMFUNC*：本组上方定义了 @ENUM_PROBE_ALPHA / @ENUM_PROBE_BETA
-R = ENUMFUNCBEGINSWITH("ENUM_PROBE_")
-CALL ASSERT_EQ, R, 2, @"ENUMFUNCBEGINSWITH 命中 2 个探针函数"
+FIX_R = ENUMFUNCBEGINSWITH("ENUM_PROBE_")
+CALL ASSERT_EQ, FIX_R, 2, @"ENUMFUNCBEGINSWITH 命中 2 个探针函数"
 NONG += RESULT
 ; 顺序不保证（文档明示）→ 断言两个名字都出现在 RESULTS 里
 CNT = 0
-FOR TMPI, 0, R
+FOR TMPI, 0, FIX_R
 	IF RESULTS:TMPI == "ENUM_PROBE_ALPHA"
 		CNT += 1
 	ENDIF
@@ -147,24 +147,24 @@ FOR TMPI, 0, R
 NEXT
 CALL ASSERT_EQ, CNT, 2, @"ENUMFUNC* 两个探针名都写进 RESULTS（顺序不保证）"
 NONG += RESULT
-R = ENUMFUNCENDSWITH("PROBE_BETA")
-CALL ASSERT_EQ, R, 1, @"ENUMFUNCENDSWITH"
+FIX_R = ENUMFUNCENDSWITH("PROBE_BETA")
+CALL ASSERT_EQ, FIX_R, 1, @"ENUMFUNCENDSWITH"
 NONG += RESULT
-R = ENUMFUNCWITH("ENUM_PROBE_")
+FIX_R = ENUMFUNCWITH("ENUM_PROBE_")
 ; 搜索串必须是夹具自己的完整前缀：ENUMFUNCWITH 是**全库**子串枚举，
 ; 用 "PROBE_" 会被别的组新增的 @*_PROBE_* 函数撞到（组60 就撞过一次）。
-CALL ASSERT_EQ, R, 2, @"ENUMFUNCWITH（子串匹配）"
+CALL ASSERT_EQ, FIX_R, 2, @"ENUMFUNCWITH（子串匹配）"
 NONG += RESULT
-R = ENUMFUNCBEGINSWITH("enum_probe_")
-CALL ASSERT_EQ, R, 2, @"ENUM* 匹配不区分大小写"
+FIX_R = ENUMFUNCBEGINSWITH("enum_probe_")
+CALL ASSERT_EQ, FIX_R, 2, @"ENUM* 匹配不区分大小写"
 NONG += RESULT
 CALL ASSERT_EQ, ENUMFUNCBEGINSWITH(""), 0, @"空前缀不枚举 → 0"
 NONG += RESULT
-R = ENUMFUNCBEGINSWITH("ENUM_PROBE_", SARR)
-CALL ASSERT_EQ, R, 2, @"ENUMFUNC* 形式 2：写入调用者数组"
+FIX_R = ENUMFUNCBEGINSWITH("ENUM_PROBE_", SARR)
+CALL ASSERT_EQ, FIX_R, 2, @"ENUMFUNC* 形式 2：写入调用者数组"
 NONG += RESULT
 CNT = 0
-FOR TMPI, 0, R
+FOR TMPI, 0, FIX_R
 	IF SARR:TMPI == "ENUM_PROBE_ALPHA"
 		CNT += 1
 	ENDIF
@@ -198,8 +198,8 @@ CALL ASSERT_EQ, ENUMFILES("/etc"), -1, @"ENUMFILES 拒绝绝对路径 → -1"
 NONG += RESULT
 CALL ASSERT_EQ, ENUMFILES("no_such_dir_39"), -1, @"ENUMFILES 目录不存在 → -1"
 NONG += RESULT
-R = ENUMFILES("ERB", "*.ERB", 0, SARR)
-CALL ASSERT_TRUE, R >= 1, @"ENUMFILES 数组形态（写入调用者数组）"
+FIX_R = ENUMFILES("ERB", "*.ERB", 0, SARR)
+CALL ASSERT_TRUE, FIX_R >= 1, @"ENUMFILES 数组形态（写入调用者数组）"
 NONG += RESULT
 
 ;=============================================================
@@ -207,8 +207,8 @@ NONG += RESULT
 ;=============================================================
 PRINTL ---- 3) XML_* ----
 
-R = XML_DOCUMENT(39, "<root><a>t1</a><a>t2</a><b>bt</b></root>")
-CALL ASSERT_EQ, R, 1, @"XML_DOCUMENT 新建返回 1"
+FIX_R = XML_DOCUMENT(39, "<root><a>t1</a><a>t2</a><b>bt</b></root>")
+CALL ASSERT_EQ, FIX_R, 1, @"XML_DOCUMENT 新建返回 1"
 NONG += RESULT
 CALL ASSERT_EQ, XML_DOCUMENT(39, "<x/>"), 0, @"XML_DOCUMENT 同 ID 已存在返回 0"
 NONG += RESULT
@@ -229,7 +229,7 @@ CALL ASSERT_EQ, XML_GET(38, "//a"), -1, @"XML_GET 文档 ID 不存在返回 -1"
 NONG += RESULT
 
 ; 取值样式：0=Value 1=InnerText 2=InnerXml 3=OuterXml 4=Name
-R = XML_GET(39, "//a", 1, 1)
+FIX_R = XML_GET(39, "//a", 1, 1)
 CALL ASSERT_SEQ, RESULTS:0, "t1", @"样式 1 = InnerText"
 NONG += RESULT
 CALL ASSERT_SEQ, RESULTS:1, "t2", @"样式 1 = InnerText（第 2 个节点）"
@@ -243,7 +243,7 @@ NONG += RESULT
 CALL ASSERT_SEQ, SARR:0, "b", @"样式 4 取到元素名"
 NONG += RESULT
 ; 属性步：单独用一份带属性的文档（期望串里避免双引号）
-R = XML_DOCUMENT(37, "<r><e k='v1'/></r>")
+FIX_R = XML_DOCUMENT(37, "<r><e k='v1'/></r>")
 CALL ASSERT_EQ, XML_GET(37, "/r/e/@k", SARR, 0), 1, @"XPath 属性步 @k"
 NONG += RESULT
 CALL ASSERT_SEQ, SARR:0, "v1", @"样式 0 = Value（属性值）"
@@ -256,44 +256,44 @@ CALL ASSERT_SEQ, XML_TOSTR(39), "<root><a>t1</a><a>t2</a><b>bt</b></root>", @"XM
 NONG += RESULT
 
 ; 改写
-R = XML_SET(39, "/root/b", "NEW", 0, 1)
-CALL ASSERT_EQ, R, 1, @"XML_SET 单匹配返回 1"
+FIX_R = XML_SET(39, "/root/b", "NEW", 0, 1)
+CALL ASSERT_EQ, FIX_R, 1, @"XML_SET 单匹配返回 1"
 NONG += RESULT
 CALL ASSERT_EQ, XML_GET(39, "/root/b", SARR, 1), 1, @"XML_SET 后能读到"
 NONG += RESULT
 CALL ASSERT_SEQ, SARR:0, "NEW", @"XML_SET 样式 1 = InnerText"
 NONG += RESULT
-R = XML_ADDNODE(39, "/root", "<c>cc</c>")
-CALL ASSERT_EQ, R, 1, @"XML_ADDNODE 返回匹配数 1"
+FIX_R = XML_ADDNODE(39, "/root", "<c>cc</c>")
+CALL ASSERT_EQ, FIX_R, 1, @"XML_ADDNODE 返回匹配数 1"
 NONG += RESULT
 CALL ASSERT_SEQ, XML_TOSTR(39), "<root><a>t1</a><a>t2</a><b>NEW</b><c>cc</c></root>", @"XML_ADDNODE 追加为最后一个子节点"
 NONG += RESULT
-R = XML_ADDATTRIBUTE(39, "/root/b", "k", "v")
-CALL ASSERT_EQ, R, 1, @"XML_ADDATTRIBUTE 返回匹配数 1"
+FIX_R = XML_ADDATTRIBUTE(39, "/root/b", "k", "v")
+CALL ASSERT_EQ, FIX_R, 1, @"XML_ADDATTRIBUTE 返回匹配数 1"
 NONG += RESULT
 CALL ASSERT_EQ, XML_GET(39, "/root/b/@k", SARR, 0), 1, @"XML_ADDATTRIBUTE 后能按属性路径选中"
 NONG += RESULT
 CALL ASSERT_SEQ, SARR:0, "v", @"属性值 = v"
 NONG += RESULT
-R = XML_REMOVEATTRIBUTE(39, "/root/b/@k")
-CALL ASSERT_EQ, R, 1, @"XML_REMOVEATTRIBUTE 选中属性节点并删除"
+FIX_R = XML_REMOVEATTRIBUTE(39, "/root/b/@k")
+CALL ASSERT_EQ, FIX_R, 1, @"XML_REMOVEATTRIBUTE 选中属性节点并删除"
 NONG += RESULT
 CALL ASSERT_EQ, XML_GET(39, "/root/b/@k"), 0, @"属性已删除（路径无命中）"
 NONG += RESULT
-R = XML_REMOVENODE(39, "/root/c")
-CALL ASSERT_EQ, R, 1, @"XML_REMOVENODE 单匹配直接删"
+FIX_R = XML_REMOVENODE(39, "/root/c")
+CALL ASSERT_EQ, FIX_R, 1, @"XML_REMOVENODE 单匹配直接删"
 NONG += RESULT
 CALL ASSERT_SEQ, XML_TOSTR(39), "<root><a>t1</a><a>t2</a><b>NEW</b></root>", @"节点已删除"
 NONG += RESULT
-R = XML_REPLACE(39, "/root/b", "<bb>replaced</bb>")
-CALL ASSERT_EQ, R, 1, @"XML_REPLACE 按 XPath 替换"
+FIX_R = XML_REPLACE(39, "/root/b", "<bb>replaced</bb>")
+CALL ASSERT_EQ, FIX_R, 1, @"XML_REPLACE 按 XPath 替换"
 NONG += RESULT
 CALL ASSERT_SEQ, XML_TOSTR(39), "<root><a>t1</a><a>t2</a><bb>replaced</bb></root>", @"替换结果"
 NONG += RESULT
 
 ; _BYNAME 变体：第 1 参是「文档表的名字」
-R = XML_DOCUMENT("g39x", "<chara><name>Alice</name><lv>3</lv></chara>")
-CALL ASSERT_EQ, R, 1, @"XML_DOCUMENT 也可用字符串 ID"
+FIX_R = XML_DOCUMENT("g39x", "<chara><name>Alice</name><lv>3</lv></chara>")
+CALL ASSERT_EQ, FIX_R, 1, @"XML_DOCUMENT 也可用字符串 ID"
 NONG += RESULT
 CALL ASSERT_EQ, XML_GET_BYNAME("g39x", "//lv"), 1, @"XML_GET_BYNAME 按名字取文档"
 NONG += RESULT
@@ -301,7 +301,7 @@ CALL ASSERT_EQ, XML_GET_BYNAME("g39x", "//lv", SARR, 1), 1, @"XML_GET_BYNAME 带
 NONG += RESULT
 CALL ASSERT_SEQ, SARR:0, "3", @"XML_GET_BYNAME 取到值"
 NONG += RESULT
-R = XML_SET_BYNAME("g39x", "//name", "Bob", 0, 1)
+FIX_R = XML_SET_BYNAME("g39x", "//name", "Bob", 0, 1)
 CALL ASSERT_SEQ, XML_GET_BYNAME("g39x", "//name", SARR, 1), 1, @"XML_SET_BYNAME 后能读到"
 NONG += RESULT
 CALL ASSERT_SEQ, SARR:0, "Bob", @"XML_SET_BYNAME 写入生效（留在文档表）"
@@ -341,7 +341,7 @@ CALL ASSERT_EQ, DT_COLUMN_EXIST("g39t", "zz"), 0, @"DT_COLUMN_EXIST 无此列返
 NONG += RESULT
 CALL ASSERT_EQ, DT_COLUMN_LENGTH("g39t"), 3, @"DT_COLUMN_LENGTH = 3（id + name + lv）"
 NONG += RESULT
-R = DT_COLUMN_NAMES("g39t", SARR)
+FIX_R = DT_COLUMN_NAMES("g39t", SARR)
 CALL ASSERT_SEQ, SARR:0, "id", @"DT_COLUMN_NAMES 第 0 列是 id"
 NONG += RESULT
 CALL ASSERT_SEQ, SARR:1, "name", @"DT_COLUMN_NAMES 第 1 列"
@@ -361,14 +361,14 @@ CALL ASSERT_EQ, DT_CELL_ISNULL("g39t", 0, "name"), 0, @"DT_CELL_ISNULL 有值返
 NONG += RESULT
 
 ; 过滤 / 排序（DataView 语法子集）
-R = DT_SELECT("g39t", "lv >= 20")
+FIX_R = DT_SELECT("g39t", "lv >= 20")
 NTMP = RESULT:0
-CALL ASSERT_EQ, R, 2, @"DT_SELECT 过滤 lv >= 20 → 2 行"
+CALL ASSERT_EQ, FIX_R, 2, @"DT_SELECT 过滤 lv >= 20 → 2 行"
 NONG += RESULT
 CALL ASSERT_EQ, NTMP, 2, @"DT_SELECT 也把行数写 RESULT:0"
 NONG += RESULT
-R = DT_CELL_GET("g39t", RESULT:1, "lv", 1)     ; 第 3 参 asId 非 0：按 id 取
-CALL ASSERT_EQ, R, 30, @"RESULT:1 = 命中行 id 之一（asId 形态取到 lv=30）"
+FIX_R = DT_CELL_GET("g39t", RESULT:1, "lv", 1)     ; 第 3 参 asId 非 0：按 id 取
+CALL ASSERT_EQ, FIX_R, 30, @"RESULT:1 = 命中行 id 之一（asId 形态取到 lv=30）"
 NONG += RESULT
 CALL ASSERT_EQ, DT_SELECT("g39t", "lv >= 10", "lv DESC"), 3, @"DT_SELECT 排序 lv DESC"
 NONG += RESULT
@@ -382,15 +382,15 @@ CALL ASSERT_EQ, DT_SELECT("g39t", "lv > 5 AND lv < 25"), 2, @"DT_SELECT AND 组�
 NONG += RESULT
 CALL ASSERT_EQ, DT_SELECT("g39t", "name IS NOT NULL"), 3, @"DT_SELECT IS NOT NULL"
 NONG += RESULT
-R = DT_SELECT("g39t", "lv >= 20", "", IDS)
-CALL ASSERT_EQ, R, 2, @"DT_SELECT 数组形态返回值 = 命中数"
+FIX_R = DT_SELECT("g39t", "lv >= 20", "", IDS)
+CALL ASSERT_EQ, FIX_R, 2, @"DT_SELECT 数组形态返回值 = 命中数"
 NONG += RESULT
 CALL ASSERT_EQ, DT_CELL_GET("g39t", IDS:0, "lv", 1), 30, @"DT_SELECT 数组形态写出 id（第 0 个是 lv=30 的行）"
 NONG += RESULT
 
 ; 单元格改写 / 列默认值 / 行删除
-R = DT_CELL_SET("g39t", 0, "name", "甲改")
-CALL ASSERT_EQ, R, 1, @"DT_CELL_SET 成功返回 1"
+FIX_R = DT_CELL_SET("g39t", 0, "name", "甲改")
+CALL ASSERT_EQ, FIX_R, 1, @"DT_CELL_SET 成功返回 1"
 NONG += RESULT
 CALL ASSERT_SEQ, DT_CELL_GETS("g39t", 0, "name"), "甲改", @"DT_CELL_SET 写入生效"
 NONG += RESULT
@@ -406,8 +406,8 @@ DT_ROW_ADD "g39t"
 CALL ASSERT_SEQ, DT_CELL_GETS("g39t", 3, "name"), "无名", @"DT_COLUMN_OPTIONS DEFAULT 对新行生效"
 NONG += RESULT
 
-R = DT_ROW_REMOVE("g39t", IDS, 1)
-CALL ASSERT_EQ, R, 1, @"DT_ROW_REMOVE 数组形态按 id 删 1 行"
+FIX_R = DT_ROW_REMOVE("g39t", IDS, 1)
+CALL ASSERT_EQ, FIX_R, 1, @"DT_ROW_REMOVE 数组形态按 id 删 1 行"
 NONG += RESULT
 CALL ASSERT_EQ, DT_ROW_LENGTH("g39t"), 3, @"删除后行数 3"
 NONG += RESULT

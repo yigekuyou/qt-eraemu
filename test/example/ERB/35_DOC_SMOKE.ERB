@@ -8,7 +8,7 @@
 ; 复核清单：test/data/doc_smoke.tsv（mode=skip 的条目注明原因）
 ; language 场景按组63 A/C/D/E 迁移，逐条保留文档引用。
 ;=============================================================
-; 语言清单助手：由生成器产出，供 D2/D3/E3/E4/E5 复核 #FUNCTION(S)；数组场景变量在测试函数内声明。
+; 语言清单助手：由生成器产出，供 D2/D3/E3/E4/E5 复核 #FUNCTION(FIX_S)；数组场景变量在测试函数内声明。
 @SMOKE_DEFAULTS(VALUE, EXTRA = 7)
 #FUNCTION
 #DIM VALUE
@@ -269,7 +269,7 @@ RETURN
 #DIM NONG
 #DIM CVTMP
 #DIMS CVTMP_S
-#DIMS S
+#DIMS FIX_S
 #DIM FLAG, 4
 #DIMS STR, 4
 #DIM SMOKE_IDX = 1
@@ -2311,7 +2311,7 @@ CVTMP = RESULT
 CALL ASSERT_EQ(CVTMP, 1, "BATTLE_XML_PREDICATE")
 NONG += RESULT
 ; DOC_SMOKE LITERAL_WIDE_LEN func call
-CVTMP = STRLEN("\S")
+CVTMP = STRLEN("\FIX_S")
 CALL ASSERT_EQ(CVTMP, 2, "LITERAL_WIDE_LEN")
 NONG += RESULT
 

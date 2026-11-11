@@ -18,7 +18,7 @@
 // ---------------------------------------------------------------------------
 // test_bind_defaults.cpp —— 元素形参的**默认值**：两条绑定路径必须同一语义
 //
-// 元素形参（`@F(A:0)` / `@F(A:0:1)`）的实参绑定在 script_runner.cpp 里有**两份**
+// 元素形参（`@F(FIX_A:0)` / `@F(FIX_A:0:1)`）的实参绑定在 script_runner.cpp 里有**两份**
 // 实现，分别服务两种调用形态：
 //
 //   · 语句 `CALL F, …`        -> ScriptRunner::bindArguments / 内部 bindOne
@@ -31,8 +31,8 @@
 // 覆盖（每组的 CALL 路径与式子路径成对出现，核心断言是成对相等）：
 //   1. 字符串元素形参 `SS:0 = "x"`   —— 省略实参取默认值；两路结果相同
 //   2. 同一形参**给实参**时实参覆盖默认值（两路）；再次省略仍回到默认值
-//   3. 整型元素形参 `V:0 = 40` 同款（只修串不丢整）
-//   4. 多维字符串元素形参 `A:0:1 = "md"`（下标不得被塌缩成 A:0）
+//   3. 整型元素形参 `FIX_V:0 = 40` 同款（只修串不丢整）
+//   4. 多维字符串元素形参 `FIX_A:0:1 = "md"`（下标不得被塌缩成 FIX_A:0）
 //   5. 无默认值 + 省略实参 -> 空串（不凭空造值、不读到大域同名变量）
 //   6. 默认值的文本形态：含中文、含空格、空串 `""`（空串不得整数化成 "0"）
 //   7. 写入位置：默认值落在**被调段**的私有元素上（显式段身份），调用者的同名
@@ -43,6 +43,7 @@
 // ---------------------------------------------------------------------------
 
 #include <QCoreApplication>
+#include <cstdio>
 #include <QDebug>
 #include <QLatin1Char>
 #include <QStringList>
@@ -63,7 +64,7 @@ static int g_assertions = 0;
 static void check(bool cond, const QString& what) {
     ++g_assertions;
     if (cond) qDebug().noquote() << "  [ok ]" << what;
-    else { qDebug().noquote() << "  [FAIL]" << what; ++g_failures; }
+    else { std::fprintf(stderr, "[FAIL] %s\n", qPrintable(what)); ++g_failures; }
 }
 
 static QList<LogicalLine> buildLines(EraParseTable& table, const QStringList& src,
@@ -121,7 +122,7 @@ static const QStringList kObserverHeader = {
     QStringLiteral("#DIMS OBS_G8_OMIT_MSG, 2"),
     QStringLiteral("#DIMS OBS_G8_GIVEN_MSG, 2"),
     // 组 5 的「大域同名变量」：被调段的私有同名元素不得读到它
-    QStringLiteral("#DIMS NSTR, 3")
+    QStringLiteral("#DIMS GLOBAL_NSTR, 3")
 };
 
 // 一个装载好的脚本 + 引擎全套（与 test_scope_plumbing 的夹具同形）。
@@ -302,7 +303,7 @@ int main(int argc, char* argv[]) {
     }
 
     // =====================================================================
-    qDebug() << "\n3) 整型元素形参 `V:0 = 40` 同款（防止只修串丢整）";
+    qDebug() << "\n3) 整型元素形参 `FIX_V:0 = 40` 同款（防止只修串丢整）";
     {
         Fixture f;
         const QString file = QStringLiteral("bind3.ERB");
@@ -314,29 +315,29 @@ int main(int argc, char* argv[]) {
             QStringLiteral("OBS_G3_B = G3_FN_GIVEN(9)"),
             QStringLiteral("OBS_G3_C = G3_FN_OMIT2()"),
             QStringLiteral("RETURN"),
-            QStringLiteral("@G3_CALL(V:0 = 40)"),
-            QStringLiteral("#DIM V, 3"),
-            QStringLiteral("OBS_G3_CALL_SEEN = V:0"),
+            QStringLiteral("@G3_CALL(FIX_V:0 = 40)"),
+            QStringLiteral("#DIM FIX_V, 3"),
+            QStringLiteral("OBS_G3_CALL_SEEN = FIX_V:0"),
             QStringLiteral("RETURN"),
-            QStringLiteral("@G3_CALL_GIVEN(V:0 = 40)"),
-            QStringLiteral("#DIM V, 3"),
-            QStringLiteral("OBS_G3_CALL_GIVEN = V:0"),
+            QStringLiteral("@G3_CALL_GIVEN(FIX_V:0 = 40)"),
+            QStringLiteral("#DIM FIX_V, 3"),
+            QStringLiteral("OBS_G3_CALL_GIVEN = FIX_V:0"),
             QStringLiteral("RETURN"),
-            QStringLiteral("@G3_FN(V:0 = 40)"),
+            QStringLiteral("@G3_FN(FIX_V:0 = 40)"),
             QStringLiteral("#FUNCTION"),
-            QStringLiteral("#DIM V, 3"),
-            QStringLiteral("OBS_G3_EXPR_SEEN = V:0"),
-            QStringLiteral("RETURNF V:0"),
-            QStringLiteral("@G3_FN_GIVEN(V:0 = 40)"),
+            QStringLiteral("#DIM FIX_V, 3"),
+            QStringLiteral("OBS_G3_EXPR_SEEN = FIX_V:0"),
+            QStringLiteral("RETURNF FIX_V:0"),
+            QStringLiteral("@G3_FN_GIVEN(FIX_V:0 = 40)"),
             QStringLiteral("#FUNCTION"),
-            QStringLiteral("#DIM V, 3"),
-            QStringLiteral("OBS_G3_EXPR_GIVEN = V:0"),
-            QStringLiteral("RETURNF V:0"),
-            QStringLiteral("@G3_FN_OMIT2(V:0 = 40)"),
+            QStringLiteral("#DIM FIX_V, 3"),
+            QStringLiteral("OBS_G3_EXPR_GIVEN = FIX_V:0"),
+            QStringLiteral("RETURNF FIX_V:0"),
+            QStringLiteral("@G3_FN_OMIT2(FIX_V:0 = 40)"),
             QStringLiteral("#FUNCTION"),
-            QStringLiteral("#DIM V, 3"),
-            QStringLiteral("OBS_G3_EXPR_OMIT2 = V:0"),
-            QStringLiteral("RETURNF V:0")
+            QStringLiteral("#DIM FIX_V, 3"),
+            QStringLiteral("OBS_G3_EXPR_OMIT2 = FIX_V:0"),
+            QStringLiteral("RETURNF FIX_V:0")
         };
         check(f.load(file, src, QStringLiteral("MAIN")), "3) 装载");
         check(f.run() == ExecState::Halt, "3) 脚本结束");
@@ -359,8 +360,8 @@ int main(int argc, char* argv[]) {
                   .arg(f.globalInt(QStringLiteral("OBS_G3_A")))
                   .arg(f.globalInt(QStringLiteral("OBS_G3_B")))
                   .arg(f.globalInt(QStringLiteral("OBS_G3_C"))));
-        check(f.calleeInt(QStringLiteral("V"), {0}, src, QStringLiteral("G3_FN"), file) == 40,
-              "3) 写侧：G3_FN 段私有 V:0 == 40（显式段身份）");
+        check(f.calleeInt(QStringLiteral("FIX_V"), {0}, src, QStringLiteral("G3_FN"), file) == 40,
+              "3) 写侧：G3_FN 段私有 FIX_V:0 == 40（显式段身份）");
         check(f.globalInt(QStringLiteral("OBS_G3_EXPR_OMIT2")) == 40,
               QString("3) 再次省略实参仍回到默认值 40（得到 %1）")
                   .arg(f.globalInt(QStringLiteral("OBS_G3_EXPR_OMIT2"))));
@@ -442,7 +443,7 @@ int main(int argc, char* argv[]) {
         const QString file = QStringLiteral("bind5.ERB");
         const QStringList src = {
             QStringLiteral("@MAIN"),
-            QStringLiteral("NSTR:0 '= \"stale-global\""),   // 同名大域变量有残值
+            QStringLiteral("GLOBAL_NSTR:0 '= \"stale-global\""),   // 同名大域变量有残值
             QStringLiteral("CALL G5_CALL"),
             QStringLiteral("OBS_G5_LEN = STRLENS(G5_FN())"),
             QStringLiteral("RETURN"),
@@ -469,7 +470,7 @@ int main(int argc, char* argv[]) {
         check(f.globalInt(QStringLiteral("OBS_G5_LEN")) == 0,
               QString("5) 式子返回值长度 == 0（得到 %1）")
                   .arg(f.globalInt(QStringLiteral("OBS_G5_LEN"))));
-        check(f.storage.getStringSlot(QStringLiteral("NSTR"), {0}, eravar::kGlobalScope).text
+        check(f.storage.getStringSlot(QStringLiteral("GLOBAL_NSTR"), {0}, eravar::kGlobalScope).text
                   == QStringLiteral("stale-global"),
               "5) 同名大域变量仍是 \"stale-global\"（没有读到/写到大域）");
     }
@@ -488,24 +489,24 @@ int main(int argc, char* argv[]) {
             QStringLiteral("OBS_G6_A = STRLENSU(G6_FN_CJK())"),
             QStringLiteral("OBS_G6_B = STRLENSU(G6_FN_EMPTY())"),
             QStringLiteral("RETURN"),
-            QStringLiteral("@G6_CALL_CJK(A:0 = \"中文 值\")"),
-            QStringLiteral("#DIMS A, 3"),
-            QStringLiteral("G6_CALL_CJK '= A:0"),
+            QStringLiteral("@G6_CALL_CJK(FIX_A:0 = \"中文 值\")"),
+            QStringLiteral("#DIMS FIX_A, 3"),
+            QStringLiteral("G6_CALL_CJK '= FIX_A:0"),
             QStringLiteral("RETURN"),
-            QStringLiteral("@G6_CALL_EMPTY(A:0 = \"\")"),
-            QStringLiteral("#DIMS A, 3"),
-            QStringLiteral("G6_CALL_EMPTY '= A:0"),
+            QStringLiteral("@G6_CALL_EMPTY(FIX_A:0 = \"\")"),
+            QStringLiteral("#DIMS FIX_A, 3"),
+            QStringLiteral("G6_CALL_EMPTY '= FIX_A:0"),
             QStringLiteral("RETURN"),
-            QStringLiteral("@G6_FN_CJK(A:0 = \"中文 值\")"),
+            QStringLiteral("@G6_FN_CJK(FIX_A:0 = \"中文 值\")"),
             QStringLiteral("#FUNCTIONS"),
-            QStringLiteral("#DIMS A, 3"),
-            QStringLiteral("OBS_G6_EXPR_CJK '= A:0"),
-            QStringLiteral("RETURNF A:0"),
-            QStringLiteral("@G6_FN_EMPTY(A:0 = \"\")"),
+            QStringLiteral("#DIMS FIX_A, 3"),
+            QStringLiteral("OBS_G6_EXPR_CJK '= FIX_A:0"),
+            QStringLiteral("RETURNF FIX_A:0"),
+            QStringLiteral("@G6_FN_EMPTY(FIX_A:0 = \"\")"),
             QStringLiteral("#FUNCTIONS"),
-            QStringLiteral("#DIMS A, 3"),
-            QStringLiteral("OBS_G6_EXPR_EMPTY '= A:0"),
-            QStringLiteral("RETURNF A:0")
+            QStringLiteral("#DIMS FIX_A, 3"),
+            QStringLiteral("OBS_G6_EXPR_EMPTY '= FIX_A:0"),
+            QStringLiteral("RETURNF FIX_A:0")
         };
         check(f.load(file, src, QStringLiteral("MAIN")), "6) 装载");
         check(f.run() == ExecState::Halt, "6) 脚本结束");

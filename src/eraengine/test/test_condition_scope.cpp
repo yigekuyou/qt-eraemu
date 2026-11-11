@@ -292,25 +292,25 @@ int main(int argc, char* argv[]) {
         //   本函数私有槽 S:1      = "私槽"  ← 唯一正确的一份
         const QStringList psrc = {
             QStringLiteral("@MAIN"),
-            QStringLiteral("#DIMS GLOBAL S, 3"),      // 全局（裸名）字符串数组
-            QStringLiteral("S:1 '= \"裸名槽\""),
+            QStringLiteral("#DIMS GLOBAL GLOBAL_S, 3"),      // 全局（裸名）字符串数组
+            QStringLiteral("GLOBAL_S:1 '= \"裸名槽\""),
             QStringLiteral("GP = 0"),
             QStringLiteral("CALL PSCOPE(\"実引数\")"),
-            QStringLiteral("IF S:1 == \"裸名槽\""),    // 形参读写没有碰过裸名槽
+            QStringLiteral("IF GLOBAL_S:1 == \"裸名槽\""),    // 形参读写没有碰过裸名槽
             QStringLiteral("GQ = 1"),
             QStringLiteral("ENDIF"),
             QStringLiteral("RETURN"),
-            QStringLiteral("@PSCOPE(S)"),             // 字符串形参（传值绑定）
+            QStringLiteral("@PSCOPE(FIX_S)"),             // 字符串形参（传值绑定）
             // 私有字符串数组（形参私有槽）：初值 = 私有槽的内容（每次进函数按计划
             // 重写；形参的实参另走 m_parameters 值绑定，两者互不覆盖 —— 注意
             // writeStructuredValue 对 hasParameter 的名字一律写值绑定，
-            // 所以私有槽只能靠声明初值，不能靠 S:1 '= …）
-            QStringLiteral("#DIMS S, 3 = \"x\", \"私槽\", \"y\""),
-            QStringLiteral("SIF S:1 == \"私槽\""),     // ← 本缺口：带下标的字符串形参
+            // 所以私有槽只能靠声明初值，不能靠 FIX_S:1 '= …）
+            QStringLiteral("#DIMS FIX_S, 3 = \"x\", \"私槽\", \"y\""),
+            QStringLiteral("SIF FIX_S:1 == \"私槽\""),     // ← 本缺口：带下标的字符串形参
             QStringLiteral("GP = 1"),
-            QStringLiteral("SIF S:1 == \"実引数\""),   // 无 scope 的旧读法 1：值绑定
+            QStringLiteral("SIF FIX_S:1 == \"実引数\""),   // 无 scope 的旧读法 1：值绑定
             QStringLiteral("GP = 2"),
-            QStringLiteral("SIF S:1 == \"裸名槽\""),   // 无 scope 的旧读法 2：裸名槽
+            QStringLiteral("SIF FIX_S:1 == \"裸名槽\""),   // 无 scope 的旧读法 2：裸名槽
             QStringLiteral("GP = 3"),
             QStringLiteral("RETURN"),
         };
@@ -319,22 +319,22 @@ int main(int argc, char* argv[]) {
         pt.markLoadComplete();
 
         const LogicalLine* paramCond =
-            findLine(pt, "param_scope", QStringLiteral("SIF S:1 == \"私槽\""));
+            findLine(pt, "param_scope", QStringLiteral("SIF FIX_S:1 == \"私槽\""));
         check(paramCond != nullptr, "找到字符串形参条件行");
         if (paramCond)
             check(paramCond->conditionNeedsScope,
-                  "字符串形参 S:1 的条件 -> conditionNeedsScope=true（Param 消费 scope）");
+                  "字符串形参 FIX_S:1 的条件 -> conditionNeedsScope=true（Param 消费 scope）");
 
         check(prun.runToCompletion() == ExecState::Halt, "param_scope 程序正常结束");
         const qint64 gp = ps.getGlobalInt1DInCurrentFrame("GP", 0);
         check(gp == 1,
-              QStringLiteral("条件里的 S:1 取到形参私有槽 \"私槽\"（GP=%1；"
+              QStringLiteral("条件里的 FIX_S:1 取到形参私有槽 \"私槽\"（GP=%1；"
                              "2 = 读成了 m_parameters 值绑定，"
                              "3 = 读成了全局裸名槽）").arg(gp));
-        check(ps.getGlobalInt1DInCurrentFrame("GQ", 0) == 1, "裸名槽 S:1 未被形参的读写碰过");
-        check(ps.getStringSlot(QStringLiteral("S"), {1}, eravar::kGlobalScope).text
+        check(ps.getGlobalInt1DInCurrentFrame("GQ", 0) == 1, "裸名槽 FIX_S:1 未被形参的读写碰过");
+        check(ps.getStringSlot(QStringLiteral("GLOBAL_S"), {1}, eravar::kGlobalScope).text
                   == QStringLiteral("裸名槽"),
-              "全局裸名槽 S:1 仍是 \"裸名槽\"");
+              "全局裸名槽 FIX_S:1 仍是 \"裸名槽\"");
     }
 
     // ------------------------------------------------------------------

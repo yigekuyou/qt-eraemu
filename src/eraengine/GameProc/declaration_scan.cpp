@@ -309,22 +309,28 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
             decl.defaultStr = d.defaultStr;
         }
 
-        // 重复声明（first-wins）：与 C# 一样，全局变量重名一律告警（类型/维度是否
-        // 一致都不影响后续使用，但重名通常意味着脚本有误）；函数局部重名在真实
-        // 游戏里很常见（同名 @label 被口上补丁覆盖），保持静默。
-        const VariableTable::DeclStatus status = variables.addChecked(decl);
-        if (status == VariableTable::DeclStatus::BuiltinSavedataConflict) {
-            diagnostics.add(DiagSeverity::Error, DiagCode::kDeclError,
+        // C# UserDefinedVariable.cs:178-188：所有名字冲突 level 2 均 throw CodeEE。
+        // 包括普通/存档、全局/私有声明；不得先插入再诊断。
+        const auto conflict = variables.userNameConflict(decl.name);
+        QString category;
+        switch (conflict) {
+        case VariableTable::NameConflict::Reserved: category = QStringLiteral("Emuera 的保留字"); break;
+        case VariableTable::NameConflict::SystemInstrument:
+        case VariableTable::NameConflict::SystemMethod: category = QStringLiteral("Emuera 的命令名"); break;
+        case VariableTable::NameConflict::SystemVariable: category = QStringLiteral("Emuera 的变量名"); break;
+        case VariableTable::NameConflict::UserMacro: category = QStringLiteral("宏名"); break;
+        case VariableTable::NameConflict::UserGlobalVariable: category = QStringLiteral("用户定义的广域变量名"); break;
+        case VariableTable::NameConflict::UserRefMethod: category = QStringLiteral("引用函数名"); break;
+        case VariableTable::NameConflict::None: break;
+        }
+        if (!category.isEmpty()) {
+            diagnostics.addRejectLine(DiagSeverity::Error, DiagCode::kDeclError,
                             position.filename, position.lineNumber, position.column, 0,
                             QCoreApplication::translate("ParseDiagnostics",
-                                "SAVEDATA 变量 %1 与内建变量同名，无法建立唯一存档身份").arg(decl.name));
+                                "变量名 %1 已被用作%2").arg(decl.name, category));
             return;
         }
-        if (status != VariableTable::DeclStatus::Added && decl.scope == VarScope::Global) {
-            diagnostics.add(DiagSeverity::Warning, DiagCode::kDeclError,
-                        position.filename, position.lineNumber, position.column, 0,
-                              QCoreApplication::translate("ParseDiagnostics", "全局变量 %1 重复定义").arg(decl.name));
-        }
+        const VariableTable::DeclStatus status = variables.addChecked(decl);
         // 只有获胜声明可以安装值和运行期分类；冲突来源不能污染已有声明。
         if (status != VariableTable::DeclStatus::Added) return;
         // 用户 `#DIM(S) CHARADATA`：登记为角色数据变量，供读写路径按

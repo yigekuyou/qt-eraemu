@@ -77,11 +77,20 @@ struct VariableDecl {
 };
 
 class VariableTable {
+    QSet<QString> m_macroNames;
+    QSet<QString> m_refMethodNames;
 public:
-    // 声明结果：新增 / 同义重复 / 同名冲突 / 内建同名 SAVEDATA（无唯一存档身份）
-    enum class DeclStatus { Added, DuplicateSame, Conflict, BuiltinSavedataConflict };
+    // 内部表插入结果；脚本声明必须先经过 userNameConflict（含全类别检查）。
+    enum class DeclStatus { Added, DuplicateSame, Conflict };
+    enum class NameConflict { None, Reserved, SystemMethod, SystemVariable,
+                              SystemInstrument, UserMacro, UserGlobalVariable, UserRefMethod };
+    [[nodiscard]] NameConflict userNameConflict(const QString& name) const;
+    void setMacroNames(const QSet<QString>& names) { m_macroNames = names; }
+    // 私家 ErhLoader.cs:384-390 尚未实现 #FUNCTION 引用函数；保留分类边界，
+    // 普通 ERB #FUNCTION 标签不是 UserRefMethod。
+    void registerRefMethodName(const QString& name) { m_refMethodNames.insert(name.toUpper()); }
 
-    // 返回 false 表示重复/冲突（包括与内建同名的全局 SAVEDATA）。
+    // 内部形状/形参也使用此表；脚本的合法性检查在共享声明入口完成。
     bool add(const VariableDecl& decl);
     // 区分「完全相同的重复声明」与「真正冲突的重复声明」
     DeclStatus addChecked(const VariableDecl& decl);

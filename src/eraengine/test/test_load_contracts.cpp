@@ -578,11 +578,10 @@ static void savedataBuiltinCollisionIsRejected(bool preRegister = false) {
     for (const auto& diagnostic : table.parseDiagnostics().all())
         if (diagnostic.file == file && diagnostic.code == QLatin1String(DiagCode::kDeclError)
             && diagnostic.severity == DiagSeverity::Error
-            && diagnostic.message.contains(QStringLiteral("SAVEDATA"))
-            && diagnostic.message.contains(QStringLiteral("DAY"))
-            && diagnostic.message.contains(QStringLiteral("内建")))
+                        && diagnostic.message.contains(QStringLiteral("DAY"))
+            && diagnostic.message.contains(QStringLiteral("Emuera 的变量名")))
             hasConflictDiagnostic = true;
-    auditCheck(hasConflictDiagnostic, "rejected declaration has an explicit builtin SAVEDATA error");
+    auditCheck(hasConflictDiagnostic, "rejected declaration has an explicit Emuera variable-name error");
     storage.setSaveVariableTable(&table.variableTable());
     storage.setSystemVariable(QStringLiteral("DAY"), 0, 123);
     const auto saved = storage.captureBinarySave(EraBinaryData::FileType::Normal);
@@ -596,8 +595,118 @@ static void savedataBuiltinCollisionIsRejected(bool preRegister = false) {
                "capture/apply preserves system DAY=123");
 }
 
+static void declarationNameCollisions(bool preRegister) {
+    struct Case { QString name; QString declaration; QString category; };
+    const QList<Case> cases{
+        {"DAY", "#DIM DAY, 2", "Emuera 的变量名"},
+        {"RESULT", "#DIMS RESULT", "Emuera 的变量名"},
+        {"MONEY", "#DIM SAVEDATA MONEY", "Emuera 的变量名"},
+        {"IS", "#DIM IS", "保留字"},
+        {"PRINTL", "#DIM PRINTL", "命令名"},
+        {"ABS", "#DIM ABS", "命令名"},
+        {"GAMEBASE_URL", "#DIMS GAMEBASE_URL", "Emuera 的变量名"},
+        {"GAMEBASE_VERSIONNAME", "#DIMS GAMEBASE_VERSIONNAME", "Emuera 的变量名"},
+        {"DAYNAME", "#DIMS DAYNAME", "Emuera 的变量名"},
+        {"TIMENAME", "#DIMS TIMENAME", "Emuera 的变量名"},
+        {"MONEYNAME", "#DIMS MONEYNAME", "Emuera 的变量名"},
+        {"LOCALS", "#DIMS LOCALS", "Emuera 的变量名"},
+    };
+    for (const auto& c : cases) for (const bool privateScope : {false, true}) {
+        ProcessState state;
+        VariableStorage storage;
+        EraParseTable table(&state);
+        table.setVariableStorage(&storage);
+        const QString file = privateScope ? "C1.ERB" : "C1.ERH";
+        QStringList source;
+        if (privateScope) source << "@C1_TEST";
+        source << c.declaration;
+        if (preRegister) {
+            table.beginDeclarationPreRegistration();
+            const auto scan = declscan::scanScript(source, file, file, !privateScope);
+            for (const auto& site : scan.declarations) table.preRegisterDeclaration(site);
+            table.finishDeclarationPreRegistration();
+        }
+        auto built = table.buildScriptAst(file, source, file, !privateScope);
+        check(table.loadScript(file, built, !privateScope), "C1: diagnostic file loads");
+        const auto good = table.buildScriptAst("GOOD.ERB", QStringList{"@UNRELATED", "RETURN 7"}, "GOOD.ERB");
+        check(table.loadScript("GOOD.ERB", good), "C1: unrelated script still loads");
+        table.markLoadComplete();
+        const auto* script = table.script(file);
+        check(script && script->lines.last().isError,
+              "C1: declaration isError for " + c.name);
+        bool error = false;
+        for (const auto& d : table.parseDiagnostics().all())
+            if (d.code == QLatin1String(DiagCode::kDeclError) && d.severity == DiagSeverity::Error
+                && d.file == file && d.message.contains(c.name) && d.message.contains(c.category))
+                error = true;
+        check(error, "C1: declaration error names variable and category: " + c.name);
+        check(table.variableTable().count() == 0, "C1: invalid declaration not registered: " + c.name);
+    }
+    for (const bool privateScope : {false, true}) {
+        ProcessState state;
+        EraParseTable table(&state);
+        const auto header = table.buildScriptAst("GLOBAL.ERH", QStringList{"#DIM USER_VALUE, 3"}, "GLOBAL.ERH", true);
+        check(table.loadScript("GLOBAL.ERH", header, true), "C1: initial global loads");
+        const QString file = privateScope ? "PRIVATE.ERB" : "DUPLICATE.ERH";
+        QStringList source;
+        if (privateScope) source << "@PRIVATE_TEST";
+        source << "#DIM USER_VALUE, 4";
+        if (preRegister) {
+            table.beginDeclarationPreRegistration();
+            const auto scan = declscan::scanScript(source, file, file, !privateScope);
+            for (const auto& site : scan.declarations) table.preRegisterDeclaration(site);
+            table.finishDeclarationPreRegistration();
+        }
+        const auto built = table.buildScriptAst(file, source, file, !privateScope);
+        check(table.loadScript(file, built, !privateScope), "C1: global collision diagnostic loads");
+        bool error = false;
+        for (const auto& d : table.parseDiagnostics().all())
+            if (d.code == QLatin1String(DiagCode::kDeclError) && d.severity == DiagSeverity::Error
+                && d.file == file && d.message.contains("USER_VALUE") && d.message.contains("广域变量"))
+                error = true;
+        check(error, "C1: global duplicate/private shadow is fatal");
+        check(table.script(file)->lines.last().isError, "C1: global collision declaration isError");
+        check(table.variableTable().count() == 1, "C1: global winner remains unchanged");
+    }
+}
+
+// A function-like macro survives a bare declaration name through preprocessing.
+static void macroNameCollision() {
+    for (const bool parallel : {false, true}) {
+        QTemporaryDir dir;
+        check(dir.isValid(), "C1: macro fixture directory");
+        check(writeUtf8(dir.filePath("MACRO.ERH"), "#DEFINE C1_MACRO(x) x\n"), "C1: macro header");
+        check(writeUtf8(dir.filePath("BAD.ERB"), "@BAD\n#DIM C1_MACRO\nRETURN\n"), "C1: macro collision script");
+        check(writeUtf8(dir.filePath("GOOD.ERB"), "@GOOD\nRETURN 7\n"), "C1: unrelated macro script");
+        ProcessState state;
+        EraParseTable table(&state);
+        ErbLoader loader;
+        loader.setParseTable(&table);
+        loader.setParallelLoad(parallel);
+        check(loader.loadDirectory(dir.path()), "C1: real macro load accepts diagnostic files");
+        bool error = false;
+        for (const auto& d : table.parseDiagnostics().all())
+            error |= d.severity == DiagSeverity::Error && d.message.contains("C1_MACRO") && d.message.contains("宏名");
+        check(error, "C1: real preprocessor macro identity produces declaration error");
+        const auto* bad = table.script("BAD.ERB");
+        check(bad && bad->lines.value(1).isError, "C1: macro declaration isError");
+        check(!table.variableTable().find("C1_MACRO"), "C1: macro collision not registered");
+        check(table.script("GOOD.ERB") != nullptr, "C1: macro collision preserves unrelated script");
+    }
+    VariableTable identities;
+    identities.registerRefMethodName("REF_ONLY");
+    check(identities.userNameConflict("ref_only") == VariableTable::NameConflict::UserRefMethod,
+          "C1: reference method identity classification (private ERH syntax unimplemented)");
+    check(identities.userNameConflict("NOTUSE_38") == VariableTable::NameConflict::None,
+          "C1: enum-only NOTUSE_38 is not a C# token name");
+}
+
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
+
+    macroNameCollision();
+    declarationNameCollisions(false);
+    declarationNameCollisions(true);
     qDebug() << "Load/save contracts: out-of-phase calls are defined behaviour";
 
     savedataBuiltinCollisionIsRejected();
@@ -631,8 +740,8 @@ int main(int argc, char* argv[]) {
         t.setVariableStorage(&vars);
         const QStringList source{
             QStringLiteral("@MAIN"),
-            QStringLiteral("#DIMS R, 4"),
-            QStringLiteral("SPLIT \"A\", \"\\"),
+            QStringLiteral("#DIMS FIX_R, 4"),
+            QStringLiteral("SPLIT \"FIX_A\", \"\\"),
             QStringLiteral("PRINTS \"\\"),
             QStringLiteral("PRINTS @\"abc\\"),
             QStringLiteral("PRINTFORM abc\\"),
@@ -731,10 +840,10 @@ int main(int argc, char* argv[]) {
     //     只替换自己的切片，互不覆盖；3/6 的 RejectLine 不受影响。
     //
     // 夹具同时造出四类：
-    //   `A$ ++`          -> 3/6 finalizeValidation 的 RejectLine（origin=Pass3）
+    //   `FIX_A$ ++`          -> 3/6 finalizeValidation 的 RejectLine（origin=Pass3）
     //   `ELSE` / `IF 1`  -> 5/6 checkStructures 的 kStructure（origin=Pass5）
     //   `CALL MISSING_FN`-> 4/6 resolveStaticTargets 的 kLabelNotFound（Pass4）
-    //   `PRINTV A / 0`   -> 6/6 checkStaticValues 的 kStaticValue（Pass6；被除数含变量）
+    //   `PRINTV FIX_A / 0`   -> 6/6 checkStaticValues 的 kStaticValue（Pass6；被除数含变量）
     // ------------------------------------------------------------------
     qDebug() << "\n3b) origin 切片：重跑幂等 / 交替重跑 / 跨步骤不覆盖";
     {
@@ -744,10 +853,10 @@ int main(int argc, char* argv[]) {
         originTable.setVariableStorage(&originStorage);
         const QStringList originSource = {
             QStringLiteral("@MAIN"),          // 1
-            QStringLiteral("A$ ++"),          // 2 -> 3/6 RejectLine
+            QStringLiteral("FIX_A$ ++"),          // 2 -> 3/6 RejectLine
             QStringLiteral("ELSE"),           // 3 -> 5/6 kStructure
             QStringLiteral("CALL MISSING_FN"),// 4 -> 4/6 kLabelNotFound
-            QStringLiteral("PRINTV A / 0"),   // 5 -> 6/6 kStaticValue（常量 10/0 归 3/6）
+            QStringLiteral("PRINTV FIX_A / 0"),   // 5 -> 6/6 kStaticValue（常量 10/0 归 3/6）
             QStringLiteral("IF 1"),           // 6 -> 5/6 kStructure（未闭合）
             QStringLiteral("PRINTV 2"),       // 7
         };
@@ -1057,17 +1166,17 @@ int main(int argc, char* argv[]) {
         check(!privateStorage.privateScopeTableInstalled(),
               "before load: private table not installed");
         // 合成作用域 id（文本 "F"，不是任何段）：只验证安装前的旧建表路径。
-        privateStorage.setPrivateScope(eravar::internName(QStringLiteral("F")), {QStringLiteral("A")});
-        check(privateStorage.storageName(QStringLiteral("A"),
+        privateStorage.setPrivateScope(eravar::internName(QStringLiteral("F")), {QStringLiteral("FIX_A")});
+        check(privateStorage.storageName(QStringLiteral("FIX_A"),
                                          eravar::internName(QStringLiteral("F")))
-                  == eravar::makePrivateStorageKey(QStringLiteral("F"), QStringLiteral("A")),
+                  == eravar::makePrivateStorageKey(QStringLiteral("F"), QStringLiteral("FIX_A")),
               "before install: setPrivateScope builds the legacy table");
 
         const QStringList privateSource = {
             QStringLiteral("@MAIN"),
             QStringLiteral("RETURN"),
             QStringLiteral("@F"),
-            QStringLiteral("#DIM A"),
+            QStringLiteral("#DIM FIX_A"),
             QStringLiteral("RETURN"),
         };
         check(privateTable.loadScript(QStringLiteral("private"),
@@ -1080,8 +1189,8 @@ int main(int argc, char* argv[]) {
         const QString scopeKey = privateTable.segmentKeyOfLabel(QStringLiteral("private"),
                                                                QStringLiteral("F"));
         privateStorage.setPrivateScope(eravar::internName(scopeKey), {});   // names 被忽略
-        check(privateStorage.storageName(QStringLiteral("A"), eravar::internName(scopeKey))
-                  == eravar::makePrivateStorageKey(scopeKey, QStringLiteral("A")),
+        check(privateStorage.storageName(QStringLiteral("FIX_A"), eravar::internName(scopeKey))
+                  == eravar::makePrivateStorageKey(scopeKey, QStringLiteral("FIX_A")),
               "after install: empty names list still resolves the declared private");
     }
 
@@ -1132,7 +1241,7 @@ int main(int argc, char* argv[]) {
     // ------------------------------------------------------------------
     qDebug() << "\n7) 收尾步骤 3（finalizeValidation）逐脚本并行";
     {
-        // 4 个脚本（== kMinScriptsForParallel）+ 装载序 D,C,B,A（与名字序相反）。
+        // 4 个脚本（== kMinScriptsForParallel）+ 装载序 D,C,B,FIX_A（与名字序相反）。
         const QStringList loadOrder = {QStringLiteral("D.ERB"), QStringLiteral("C.ERB"),
                                        QStringLiteral("B.ERB"), QStringLiteral("A.ERB")};
         const auto buildFixture = [&loadOrder]() {
@@ -1181,13 +1290,13 @@ int main(int argc, char* argv[]) {
         check(sameList(parallelRun1, serialRun),
               "并行分支 == 串行分支（maxThreadCount=1）-> 逐字段且逐位置相同");
 
-        // 7b) 归并顺序 = 脚本名序（装载序是 D,C,B,A）。
+        // 7b) 归并顺序 = 脚本名序（装载序是 D,C,B,FIX_A）。
         QStringList fileOrder;
         for (const ParseDiagnostic& d : parallelRun1)
             if (fileOrder.isEmpty() || fileOrder.last() != d.file) fileOrder.append(d.file);
         check(fileOrder == QStringList({QStringLiteral("A.ERB"), QStringLiteral("B.ERB"),
                                         QStringLiteral("C.ERB"), QStringLiteral("D.ERB")}),
-              QStringLiteral("归并顺序 = 脚本名序 A,B,C,D（得到 %1；装载序是 D,C,B,A）")
+              QStringLiteral("归并顺序 = 脚本名序 FIX_A,B,C,D（得到 %1；装载序是 D,C,B,FIX_A）")
                   .arg(fileOrder.join(QLatin1Char(','))));
 
         // 最小复现：B.ERB **先**装载、A.ERB 后装载（2 个脚本 -> 串行分支）。
@@ -1243,7 +1352,7 @@ int main(int argc, char* argv[]) {
     //
     // 旧实现里四个常数回调都用「解析表当前的脚本 + 行号」现算作用域。装载期
     // 那个位置只是「第一个装载的脚本、行 0」（从未执行过），与「这一行属于
-    // 哪个函数」无关：这里 line 0 是 @A，于是 @B 的维数表达式会被按 @A 的
+    // 哪个函数」无关：这里 line 0 是 @FIX_A，于是 @B 的维数表达式会被按 @FIX_A 的
     // 私有常量求值。
     //
     // 常数写成表达式（`11 + 0`）而不是整数字面量：字面量在**解析期**就按
@@ -1261,32 +1370,32 @@ int main(int argc, char* argv[]) {
         scopeTable.setVariableStorage(&scopeStorage);
 
         const QStringList scopeSource = {
-            QStringLiteral("@A"),                       // 0：旧实现装载期看到的「位置」
-            QStringLiteral("#DIM CONST N = 11 + 0"),    // 1：@A 的表达式常量
-            QStringLiteral("#DIM ARR_A, N + 1"),        // 2：维数 = 12
+            QStringLiteral("@FIX_A"),                       // 0：旧实现装载期看到的「位置」
+            QStringLiteral("#DIM CONST FIX_N = 11 + 0"),    // 1：@FIX_A 的表达式常量
+            QStringLiteral("#DIM ARR_A, FIX_N + 1"),        // 2：维数 = 12
             QStringLiteral("RETURN"),                   // 3
             QStringLiteral("@B"),                       // 4
-            QStringLiteral("#DIM CONST N = 22 + 0"),    // 5：@B 同名、不同值
-            QStringLiteral("#DIM ARR_B, N + 1"),        // 6：维数必须是 23
+            QStringLiteral("#DIM CONST FIX_N = 22 + 0"),    // 5：@B 同名、不同值
+            QStringLiteral("#DIM ARR_B, FIX_N + 1"),        // 6：维数必须是 23
             QStringLiteral("RETURN"),                   // 7
         };
         check(scopeTable.loadScript(QStringLiteral("scope.ERB"),
                                     buildLines(scopeTable, scopeSource)),
               "作用域夹具装载成功");
-        // loadScript 只把 m_position.script 指向本脚本；line 仍是 0（@A 行）。
+        // loadScript 只把 m_position.script 指向本脚本；line 仍是 0（@FIX_A 行）。
         scopeTable.markLoadComplete();
 
         const auto* declA =
             scopeTable.variableTable().find(QStringLiteral("ARR_A"),
-                scopeTable.segmentKeyOfLabel(QStringLiteral("scope.ERB"), QStringLiteral("A")));
+                scopeTable.segmentKeyOfLabel(QStringLiteral("scope.ERB"), QStringLiteral("FIX_A")));
         const auto* declB =
             scopeTable.variableTable().find(QStringLiteral("ARR_B"),
                 scopeTable.segmentKeyOfLabel(QStringLiteral("scope.ERB"), QStringLiteral("B")));
         check(declA && declA->lengths == QList<int>{12},
-              QStringLiteral("@A 的 ARR_A 维数 = 12（N=11；得到 %1）")
+              QStringLiteral("@FIX_A 的 ARR_A 维数 = 12（FIX_N=11；得到 %1）")
                   .arg(declA ? declA->lengths.value(0) : -1));
         check(declB && declB->lengths == QList<int>{23},
-              QStringLiteral("@B 的 ARR_B 维数 = 23（@B 的 N=22，不是 @A 的 11；得到 %1）")
+              QStringLiteral("@B 的 ARR_B 维数 = 23（@B 的 FIX_N=22，不是 @FIX_A 的 11；得到 %1）")
                   .arg(declB ? declB->lengths.value(0) : -1));
         // 广域常量（scope 0）不受影响：文件级声明 + 维数引用。
         // （同一夹具里没有广域常量；用 provider 的直接断言见 test_statements 17。）
@@ -1366,7 +1475,7 @@ int main(int argc, char* argv[]) {
               "(a) 收尾再跑一次：paramNamesOf(A.ERB@0) 相同（幂等）");
 
         // ---- b) 两个不同脚本定义同名 @G ----
-        // 装载顺序故意「B 先、A 后」：若还按装载序 append，答案会是 B.ERB。
+        // 装载顺序故意「B 先、FIX_A 后」：若还按装载序 append，答案会是 B.ERB。
         ProcessState crossState;
         VariableStorage crossStorage;
         EraParseTable crossTable(&crossState);
@@ -1516,7 +1625,7 @@ int main(int argc, char* argv[]) {
         check(table.beginIncrementalLoad(), "C5: begin partial reload");
         check(writeUtf8(fileA, "; move the function to a new segment identity\n"
                                "@REPLACED(ARG, ARGS)\n#FUNCTIONS\nRETURN \"new\"\n"),
-              "C5: rewrite only A");
+              "C5: rewrite only FIX_A");
         check(loader.loadFile(fileA, tmp.path()), "C5: partial disk reload");
         table.markLoadComplete();
         const UserFunctionInfo* changed = table.userFunction("REPLACED");
@@ -1532,7 +1641,7 @@ int main(int argc, char* argv[]) {
         checkUntouched();
 
         check(table.beginIncrementalLoad(), "C5: begin zero-byte partial reload");
-        check(writeUtf8(fileA, QString()), "C5: truncate A to zero bytes");
+        check(writeUtf8(fileA, QString()), "C5: truncate FIX_A to zero bytes");
         check(loader.loadFile(fileA, tmp.path()), "C5: zero-byte replacement is accepted");
         table.markLoadComplete();
         check(table.script("A.ERB") && table.script("A.ERB")->lines.isEmpty(),
@@ -1705,8 +1814,8 @@ int main(int argc, char* argv[]) {
         const QString fileA = erbDir + QStringLiteral("/A.ERB");
         const QString fileB = erbDir + QStringLiteral("/B.ERB");
         check(tmp.isValid() && QDir().mkpath(erbDir), "建临时 ERB 目录");
-        // A 第 6 行是未识别指令 -> 一条带行号的装载期诊断。
-        check(writeUtf8(fileA, QStringLiteral("@A\nPRINT 1\nPRINT 2\nPRINT 3\nPRINT 4\n"
+        // FIX_A 第 6 行是未识别指令 -> 一条带行号的装载期诊断。
+        check(writeUtf8(fileA, QStringLiteral("@FIX_A\nPRINT 1\nPRINT 2\nPRINT 3\nPRINT 4\n"
                                              "NOSUCHCOMMAND_V1\n")),
               "写 A.ERB v1（6 行，第 6 行是未识别指令）");
         check(writeUtf8(fileB, QStringLiteral("@B\nPRINT 9\n")), "写 B.ERB（2 行）");
@@ -1716,7 +1825,7 @@ int main(int argc, char* argv[]) {
         ErbLoader loader;
         loader.setParseTable(&mTable);
 
-        // ① 装载中途：只装了 A，清单就必须只答 A（不是等全部装完才对）。
+        // ① 装载中途：只装了 FIX_A，清单就必须只答 FIX_A（不是等全部装完才对）。
         check(loader.loadFile(fileA), "装载 A.ERB v1");
         check(mTable.scriptCount() == 1 && loader.loadedFileCount() == 1,
               QStringLiteral("① 中途查询：文件数 1（表 %1 / loader %2）")
@@ -1737,16 +1846,16 @@ int main(int argc, char* argv[]) {
                 if (d.file == diagFile && d.line == line) ++n;
             return n;
         };
-        check(diagsLine6(6) == 1, "① 诊断行号 6 与 A v1 的第 6 行对应");
+        check(diagsLine6(6) == 1, "① 诊断行号 6 与 FIX_A v1 的第 6 行对应");
         check(loader.getScriptLineCount(QStringLiteral("A.ERB")) >= 6,
-              "① A 的行数覆盖诊断行号（6 行）");
+              "① FIX_A 的行数覆盖诊断行号（6 行）");
 
         // ② 同名脚本替换：v2 只有 3 行，第 3 行仍是未识别指令。
-        check(writeUtf8(fileA, QStringLiteral("@A\nPRINT 1\nNOSUCHCOMMAND_V2\n")),
+        check(writeUtf8(fileA, QStringLiteral("@FIX_A\nPRINT 1\nNOSUCHCOMMAND_V2\n")),
               "改写 A.ERB v2（3 行，第 3 行是未识别指令）");
         check(loader.loadFile(fileA), "装载 A.ERB v2（同名替换）");
         const ScriptData* aData = mTable.script(QStringLiteral("A.ERB"));
-        check(aData && aData->lines.size() == 3, "② ScriptData(A) 只有 3 行");
+        check(aData && aData->lines.size() == 3, "② ScriptData(FIX_A) 只有 3 行");
         check(loader.getScriptLineCount(QStringLiteral("A.ERB")) == (aData ? aData->lines.size() : -1),
               QStringLiteral("② 行数 = ScriptData::lines.size()（loader %1 / 表 %2）")
                   .arg(loader.getScriptLineCount(QStringLiteral("A.ERB")))
@@ -1778,7 +1887,7 @@ int main(int argc, char* argv[]) {
               "③ 装两次诊断条数不变（旧的那一份被替换，不是并存）");
         check(manifestMatchesScriptData(loader, mTable), "③ 清单与 ScriptData 逐项一致");
 
-        // ④ 串行 loadDirectory 的日志计数：日志里的「脚本 N 个」= loadedFileCount()。
+        // ④ 串行 loadDirectory 的日志计数：日志里的「脚本 FIX_N 个」= loadedFileCount()。
         loader.setParallelLoad(false);
         g_capturedMessages.clear();
         QtMessageHandler prevHandler = qInstallMessageHandler(captureMessage);
@@ -1792,7 +1901,7 @@ int main(int argc, char* argv[]) {
         }
         const QRegularExpression re(QStringLiteral("脚本 (\\d+) 个"));
         const QRegularExpressionMatch match = re.match(countLog);
-        check(match.hasMatch(), QStringLiteral("④ 日志含「脚本 N 个」（捕获 %1 条消息）：%2")
+        check(match.hasMatch(), QStringLiteral("④ 日志含「脚本 FIX_N 个」（捕获 %1 条消息）：%2")
                   .arg(g_capturedMessages.size()).arg(countLog));
         check(match.hasMatch() && match.captured(1).toInt() == mTable.scriptCount()
                   && mTable.scriptCount() == 2,
@@ -1836,7 +1945,7 @@ int main(int argc, char* argv[]) {
         const QList<LogicalLine> pLines = buildLinesAs(pTable, QStringLiteral("P.ERB"), {
             QStringLiteral("@DUP(ARG, ARGS:1)"), QStringLiteral("#FUNCTION"),
             QStringLiteral("RETURN 1"),
-            QStringLiteral("@DUP(A, B, C)"), QStringLiteral("#FUNCTION"),
+            QStringLiteral("@DUP(FIX_A, B, C)"), QStringLiteral("#FUNCTION"),
             QStringLiteral("RETURN 2"),
             QStringLiteral("@ONLY(X)"), QStringLiteral("RETURN"),
         });
@@ -1889,8 +1998,8 @@ int main(int argc, char* argv[]) {
                   == QSet<QString>({QStringLiteral("ARG"), QStringLiteral("ARGS:1")}),
               "11) ③ 第一段条目 = {ARG, ARGS:1}");
         check(paramNamesAt(pTable, QStringLiteral("P.ERB"), 3)
-                  == QSet<QString>({QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("C")}),
-              "11) ③ 第二段（decl 已被 first-wins 丢弃）条目 = {A, B, C} —— 这条信息 params 里没有");
+                  == QSet<QString>({QStringLiteral("FIX_A"), QStringLiteral("B"), QStringLiteral("C")}),
+              "11) ③ 第二段（decl 已被 first-wins 丢弃）条目 = {FIX_A, B, C} —— 这条信息 params 里没有");
         check(pTable.userFunction(QStringLiteral("DUP"))->params.size() == 2
                   && paramNamesAt(pTable, QStringLiteral("P.ERB"), 3).size() == 3,
               "11) ③ 两段各答各的：params 2 个 / 第二段索引 3 个（不是同一份数据的两次读取）");
@@ -2011,7 +2120,7 @@ int main(int argc, char* argv[]) {
                   && orphan.at(1).message.contains(QStringLiteral("AFTER_GOTO")),
               "13) 函数外/$标签后声明：报告文件行、变量名、忽略原因和正确写法");
         check(unknown.size() == 4,
-              QStringLiteral("13) 未声明 A/B/C 且重复行分别报告（得到 %1）").arg(unknown.size()));
+              QStringLiteral("13) 未声明 FIX_A/B/C 且重复行分别报告（得到 %1）").arg(unknown.size()));
         check(unknown.size() == 4 && unknown.at(0).file == QStringLiteral("diagnostics.ERB")
                   && unknown.at(0).line > 0
                   && unknown.at(0).message.contains(QStringLiteral("MISSING")),

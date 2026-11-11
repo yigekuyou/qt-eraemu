@@ -63,16 +63,16 @@ int main(int argc, char* argv[]) {
 
     const QStringList src = {
         "@MAIN",          // 0
-        "#DIM A, 3",      // 1  MAIN 局部整型数组 [3]
-        "#DIMS S",        // 2  MAIN 局部字符串
-        "#GLOBAL G, 2",   // 3  全局整型数组 [2]
+        "#DIM FIX_A, 3",      // 1  MAIN 局部整型数组 [3]
+        "#DIMS FIX_S",        // 2  MAIN 局部字符串
+        "#GLOBAL FIX_G, 2",   // 3  全局整型数组 [2]
         "#DIM 開始行",     // 4  MAIN 局部（非 ASCII 名）
-        "#DIM A",         // 5  与上面 A 重名 -> 告警
-        "B = A + 1",      // 6
-        "C = S + 1",      // 7  S 是字符串，+1 类型不匹配
-        "PRINTS S",       // 8  持有已回填的字符串表达式
+        "#DIM FIX_A",         // 5  与上面 FIX_A 重名 -> 告警
+        "B = FIX_A + 1",      // 6
+        "C = FIX_S + 1",      // 7  FIX_S 是字符串，+1 类型不匹配
+        "PRINTS FIX_S",       // 8  持有已回填的字符串表达式
         "@OTHER",         // 9
-        "#DIM A"          // 9  另一个函数的 A（局部，允许）
+        "#DIM FIX_A"          // 9  另一个函数的 FIX_A（局部，允许）
     };
 
     const AstResolver resolve = [&table](const QString& e) { return table.expressionAst(e); };
@@ -97,28 +97,28 @@ int main(int argc, char* argv[]) {
 
     qDebug() << "\n1) 声明解析";
     check(vt.count() == 5, QString("变量数 == 5（得到 %1）").arg(vt.count()));
-    const VariableDecl* a = vt.find("A", kMain);
-    check(a != nullptr && a->type == OperandType::Int, "A(MAIN) -> Int");
-    check(a != nullptr && a->dimension == 1 && a->lengths.value(0) == 3, "A(MAIN) 维度 [3]");
-    const VariableDecl* s = vt.find("S", kMain);
-    check(s != nullptr && s->type == OperandType::Str, "S(MAIN) -> Str");
-    const VariableDecl* g = vt.find("G");
-    check(g != nullptr && g->scope == VarScope::Global, "G -> Global");
-    check(g != nullptr && g->lengths.value(0) == 2, "G 维度 [2]");
+    const VariableDecl* a = vt.find("FIX_A", kMain);
+    check(a != nullptr && a->type == OperandType::Int, "FIX_A(MAIN) -> Int");
+    check(a != nullptr && a->dimension == 1 && a->lengths.value(0) == 3, "FIX_A(MAIN) 维度 [3]");
+    const VariableDecl* s = vt.find("FIX_S", kMain);
+    check(s != nullptr && s->type == OperandType::Str, "FIX_S(MAIN) -> Str");
+    const VariableDecl* g = vt.find("FIX_G");
+    check(g != nullptr && g->scope == VarScope::Global, "FIX_G -> Global");
+    check(g != nullptr && g->lengths.value(0) == 2, "FIX_G 维度 [2]");
     const VariableDecl* cjk = vt.find("開始行", kMain);
     check(cjk != nullptr && cjk->type == OperandType::Int, "開始行(MAIN) -> Int（非 ASCII 名）");
 
     qDebug() << "\n2) 函数作用域";
-    const VariableDecl* aOther = vt.find("A", kOther);
-    check(aOther != nullptr && aOther->function == "OTHER", "A(OTHER) 是 OTHER 的局部");
-    check(vt.find("A", kMain) != vt.find("A", kOther), "同名变量在不用函数中区分");
+    const VariableDecl* aOther = vt.find("FIX_A", kOther);
+    check(aOther != nullptr && aOther->function == "OTHER", "FIX_A(OTHER) 是 OTHER 的局部");
+    check(vt.find("FIX_A", kMain) != vt.find("FIX_A", kOther), "同名变量在不用函数中区分");
 
     qDebug() << "\n3) 重复声明：局部静默 / 全局告警";
     {
         // 局部重名（同名 @label 重复定义时常见）：静默 first-wins（对齐真实游戏兼容性）
         bool localDupWarn = false;
         for (const QString& w : table.parseWarnings()) {
-            if (w.contains("重复定义") && w.contains("变量 A")) localDupWarn = true;
+            if (w.contains("重复定义") && w.contains("变量 FIX_A")) localDupWarn = true;
         }
         check(!localDupWarn, "局部重复声明不告警（first-wins）");
 
@@ -134,9 +134,10 @@ int main(int argc, char* argv[]) {
         table.loadScript("gdup", gs);
         bool globalDupWarn = false;
         for (const QString& w : table.parseWarnings()) {
-            if (w.contains("全局变量 GD 重复定义")) globalDupWarn = true;
+            if (w.contains("GD") && w.contains("广域变量名")) globalDupWarn = true;
         }
-        check(globalDupWarn, "#DIM GLOBAL 重复声明 -> 告警（跨文件检查）");
+        check(globalDupWarn && table.lineAt("gdup", 2)->isError,
+              "#DIM GLOBAL 重复声明 -> 致命声明错误（C# IdentifierDictionary.cs:314-317）");
     }
 
     qDebug() << "\n3.5) 维数常数求值（#DIM CONST）";
@@ -144,9 +145,9 @@ int main(int argc, char* argv[]) {
         // 注意：GRID 的维数引用的常数在其“之后”才声明，验证顺序无关（装载结束时重算）
         const QStringList dimSrc = {
             "@MAIN",
-            "#DIM GRID, W, H",      // 1 引用尚未声明的常数
-            "#DIM CONST W = 12",    // 2
-            "#DIM CONST H = 24",    // 3
+            "#DIM GRID, FIX_W, FIX_H",      // 1 引用尚未声明的常数
+            "#DIM CONST FIX_W = 12",    // 2
+            "#DIM CONST FIX_H = 24",    // 3
             "#DIM NUMS, 3, 4"       // 4 纯字面量
         };
         EraParseTable compiler(nullptr);
@@ -163,12 +164,12 @@ int main(int argc, char* argv[]) {
         qint64 w = 0;
         // 这些 CONST 声明在 @MAIN **函数内** = 该函数的私有常量
         //（C#：函数内的 #DIM 走 LogicalLine.AddPrivateVariable），必须带作用域查。
-        check(table.variableTable().constInt("W", w, kDimsMain) && w == 12,
-              "#DIM CONST W = 12 -> 常数表（MAIN 作用域）");
-        check(!table.variableTable().constInt("W", w),
-              "私有常量 W 在无作用域上下文不可见");
-        check(!table.variableTable().constInt("W", w, kOther),
-              "私有常量 W 在别的函数内不可见");
+        check(table.variableTable().constInt("FIX_W", w, kDimsMain) && w == 12,
+              "#DIM CONST FIX_W = 12 -> 常数表（MAIN 作用域）");
+        check(!table.variableTable().constInt("FIX_W", w),
+              "私有常量 FIX_W 在无作用域上下文不可见");
+        check(!table.variableTable().constInt("FIX_W", w, kOther),
+              "私有常量 FIX_W 在别的函数内不可见");
         const VariableDecl* grid = table.variableTable().find("GRID", kDimsMain);
         check(grid != nullptr && grid->lengths == QList<int>({12, 24}),
               QString("GRID 维数 == [12,24]（得到 %1 个：%2）")
@@ -279,17 +280,17 @@ int main(int argc, char* argv[]) {
     }
 
     qDebug() << "\n4) 类型回填（强类型）";
-    // A 是 Int -> A + 1 合法
+    // FIX_A 是 Int -> FIX_A + 1 合法
     auto add = table.lineAt("vt", 6)->arguments[1].ast;
-    check(add && add->valueType() == OperandType::Int, "A + 1 -> Int");
-    check(add && static_cast<BinaryOpNode*>(add.get())->typesValid(), "A + 1 类型合法");
-    // S 是 Str -> S + 1 类型不匹配
+    check(add && add->valueType() == OperandType::Int, "FIX_A + 1 -> Int");
+    check(add && static_cast<BinaryOpNode*>(add.get())->typesValid(), "FIX_A + 1 类型合法");
+    // FIX_S 是 Str -> FIX_S + 1 类型不匹配
     auto bad = table.lineAt("vt", 7)->arguments[1].ast;
-    check(bad && !static_cast<BinaryOpNode*>(bad.get())->typesValid(), "S + 1 类型不匹配（S 为字符串）");
+    check(bad && !static_cast<BinaryOpNode*>(bad.get())->typesValid(), "FIX_S + 1 类型不匹配（FIX_S 为字符串）");
     // 变量节点本身也被定型
     auto sOnly = table.lineAt("vt", 8)->arguments[0].ast;
-    check(sOnly && sOnly->valueType() == OperandType::Str, "S -> Str（变量表回填）");
-    check(vt.typeOf("G") == OperandType::Int, "typeOf(G) == Int");
+    check(sOnly && sOnly->valueType() == OperandType::Str, "FIX_S -> Str（变量表回填）");
+    check(vt.typeOf("FIX_G") == OperandType::Int, "typeOf(FIX_G) == Int");
 
     qDebug() << "\n5) 多维变量护栏（记录当前行为）";
     {

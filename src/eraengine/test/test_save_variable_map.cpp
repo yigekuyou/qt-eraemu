@@ -37,6 +37,7 @@
 #include "ast/variable_table.h"
 #include "ast/name_interner.h"
 #include "era_binary_data.h"
+#include "era_parse_table.h"
 
 namespace {
 
@@ -454,38 +455,34 @@ int main(int argc, char** argv)
         check(again == bytes, "同名 @F 两段：save -> load -> save 字节逐字节相同");
     }
 
-    // AUDIT #5: public declaration and capture/apply round trip, without a loader.
-    {
-        VariableTable table;
-        VariableDecl d;
-        d.name = "DAY"; d.isSavedata = true; d.lengths = {1}; d.elementCount = 1;
-        check(table.addChecked(d) == VariableTable::DeclStatus::BuiltinSavedataConflict,
-              "savedataBuiltinCollisionRoundTrip: DAY rejected with typed conflict");
+    // C# IdentifierDictionary.cs:305-316,403-417 and
+    // UserDefinedVariable.cs:178-188: all builtin name conflicts are fatal.
+    for (const bool savedata : {false, true}) for (const bool local : {false, true}) {
+        EraParseTable compiler(nullptr);
         VariableStorage storage;
-        storage.setSaveVariableTable(&table);
+        compiler.setVariableStorage(&storage);
+        QStringList source;
+        if (local) source << "@PRIVATE_TEST";
+        source << (savedata ? "#DIM SAVEDATA day, 1" : "#DIM day, 1");
+        const auto built = compiler.buildScriptAst("collision", source, "collision.ERH", !local);
+        check(compiler.loadScript("collision", built, !local), "builtin collision: script installed");
+        compiler.markLoadComplete();
+        check(compiler.script("collision")->lines.last().isError,
+              "builtin collision: private/global, savedata/plain declaration isError");
+        check(!compiler.variableTable().find("DAY"), "builtin collision: no user DAY registered");
+        bool namedError = false;
+        for (const auto& d : compiler.parseDiagnostics().all())
+            namedError |= d.severity == DiagSeverity::Error && d.message.contains("day", Qt::CaseInsensitive)
+                && d.message.contains("Emuera 的变量名");
+        check(namedError, "builtin collision: diagnostic names day and Emuera variable");
         storage.setSystemVariable("DAY", 0, 123);
         const auto saved = storage.captureBinarySave(EraBinaryData::FileType::Normal);
         int count = 0;
         for (const auto& v : saved.variables) if (v.name == "DAY") ++count;
-        check(count == 1, "savedataBuiltinCollisionRoundTrip: exactly one DAY entry");
+        check(count == 1, "builtin collision: one system DAY save identity");
         storage.setSystemVariable("DAY", 0, 456);
         storage.applyBinarySave(saved);
-        check(storage.getSystemVariable("DAY", 0) == 123,
-              "savedataBuiltinCollisionRoundTrip: loaded DAY=123");
-        d.name = "day";
-        check(!table.add(d), "savedataBuiltinCollisionRoundTrip: case insensitive rejection");
-        d.name = "USER_DAY";
-        check(table.add(d), "savedataBuiltinCollisionRoundTrip: ordinary SAVEDATA remains valid");
-        d.name = "DAY"; d.scope = VarScope::Local;
-        d.scopeKey = eravar::segmentKeyText(QStringLiteral("PRIVATE.ERB"), 0);
-        check(table.add(d), "savedataBuiltinCollisionRoundTrip: private scope has distinct identity");
-        const auto map = erasave::Map::build(VariableConfig{}, &table, EraBinaryData::FileType::Normal);
-        const auto* builtin = map.findByName(QStringLiteral("DAY"));
-        const auto* local = map.findByName(eravar::makePrivateStorageKey(d.scopeKey, d.name));
-        check(builtin && !builtin->user && local && local->user && builtin->key != local->key,
-              "savedataBuiltinCollisionRoundTrip: scoped DAY cannot shadow builtin save identity");
-        d.scope = VarScope::Global; d.scopeKey.clear(); d.isSavedata = false;
-        check(table.add(d), "savedataBuiltinCollisionRoundTrip: non-SAVEDATA declaration unchanged");
+        check(storage.getSystemVariable("DAY", 0) == 123, "builtin collision: DAY round trip");
     }
 
     // ---- 4) 映射表本身：名字 -> 容器/形状是数据；条目结构序 ----
@@ -569,7 +566,7 @@ int main(int argc, char** argv)
         {
             VariableTable clash;
             VariableDecl c; c.name = "SAVESTR"; c.isSavedata = true; c.lengths = {3};
-            check(clash.addChecked(c) == VariableTable::DeclStatus::BuiltinSavedataConflict,
+            check(clash.userNameConflict(c.name) == VariableTable::NameConflict::SystemVariable,
                   "映射表：拒绝与内建 SAVESTR 同名的全局 SAVEDATA");
             const erasave::Map clashMap = erasave::Map::build(
                 config, &clash, EraBinaryData::FileType::Normal);

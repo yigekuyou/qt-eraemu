@@ -20,25 +20,25 @@
 //
 // 之前：私有域的唯一键是**函数名**。同名 @F 的两份声明（口上补丁覆盖、同一
 // 脚本里重复定义、两个脚本各定义一次）共用一份私有存储 —— 第二份的
-// `#DIM X` 与第一份是同一个变量，第二份读得到第一份写进去的值。
+// `#DIM FIX_X` 与第一份是同一个变量，第二份读得到第一份写进去的值。
 //
 // 现在：唯一键是段身份 = (脚本名, 段起点行)，段起点行 = 该段 @ 标签在预处理后
 // 行序里的下标（文件头段 = -1）。同名 @F 的两份是两个不同的段 id、两个不同的
 // 存储槽、两个不同的写盘名。
 //
 // 本文件锁定（每条夹具的注释里都写明「旧实现读到什么」）：
-//   1. 同名 @F 各声明 `#DIM X`：各段各读各的（同脚本两段 + 两个脚本各一段）；
-//   2. 只有第二段声明 `#DIM Y`：第一段读到的是**全局同名** Y，不是第二段的私有 Y；
+//   1. 同名 @F 各声明 `#DIM FIX_X`：各段各读各的（同脚本两段 + 两个脚本各一段）；
+//   2. 只有第二段声明 `#DIM FIX_Y`：第一段读到的是**全局同名** FIX_Y，不是第二段的私有 FIX_Y；
 //   3. 私有 `#DIM CONST` 5 / 7：常数表按段身份分桶，各段读自己的；
 //   4. 私有 `#DIMS` 与私有 `#DIM A, 3`：字符串/数组也互不串值；
-//   5. 同段内递归共享同一个 X，跳到另一个同名段读不到；
+//   5. 同段内递归共享同一个 FIX_X，跳到另一个同名段读不到；
 //   6. 存档往返：save -> load -> save 字节逐字节相同，写盘名可还原成
 //      (脚本, 段起点行)（eravar::splitPrivateStorageKey + parseSegmentKey）；
 //   7. 装载期自检：所有 Local 声明的 scopeKey 非空、可还原、同名两段不同、
 //      不同名函数互不相同；与 EraParseTable::segmentKeyOfLabel 交叉核对；
 //   8. 文件头段（段起点行 = -1）的段身份独立存在，不会退化成空串（= 广域）；
 //   9. （发现真缺陷后补的红断言）系统入口调用（SystemStateMachine::
-//      callLabelRef）必须按**段身份**应用私有初值 `#DIM X = 7`。
+//      callLabelRef）必须按**段身份**应用私有初值 `#DIM FIX_X = 7`。
 //
 // 测试不做任何名字 -> 段身份的映射（生产代码也没有）：期望值一律由
 // eravar::segmentKeyText(脚本, 标签行) 现算 —— 那是段身份文本的唯一构造点。
@@ -142,11 +142,11 @@ int main(int argc, char* argv[]) {
     {
         // 文件头段（段起点行 = -1）的 .ERH；HV 在头文件里是广域（ERH 语义）。
         check(s.load(QStringLiteral("DEFS.ERH"),
-                     {QStringLiteral("#DIM Y"),      // 夹具 2 的广域同名 Y
+                     {QStringLiteral("#DIM GLOBAL_Y"),      // 夹具 2 的广域同名 FIX_Y
                       QStringLiteral("#DIMS AR_S"),   // 夹具 4 的结果槽（广域字符串）
                       QStringLiteral("#DIMS AR_S2")}, // 夹具 4 段 B 的结果槽
                      /*isHeaderFile=*/true),
-              "loadScript DEFS.ERH (#DIM Y / #DIMS AR_S 广域)");
+              "loadScript DEFS.ERH (#DIM FIX_Y / #DIMS AR_S 广域)");
         check(s.load(QStringLiteral("HDR.ERH"), {
                   QStringLiteral("#DIM HV"),      // 0  文件头段（-1）
                   QStringLiteral("@HF"),          // 1  段起点 = 1
@@ -154,44 +154,44 @@ int main(int argc, char* argv[]) {
                   QStringLiteral("RETURN")        // 3
               }, /*isHeaderFile=*/true), "loadScript HDR.ERH");
 
-        // 夹具 1a：同一个脚本里两个同名 @DUPF，各自 #DIM X。
+        // 夹具 1a：同一个脚本里两个同名 @DUPF，各自 #DIM FIX_X。
         check(s.load(QStringLiteral("DUP.ERB"), {
                   QStringLiteral("@DUPF"),        // 0  段 A（段起点 0）
-                  QStringLiteral("#DIM X"),       // 1
-                  QStringLiteral("X = 11"),       // 2
-                  QStringLiteral("DUP_A = X"),    // 3
+                  QStringLiteral("#DIM FIX_X"),       // 1
+                  QStringLiteral("FIX_X = 11"),       // 2
+                  QStringLiteral("DUP_A = FIX_X"),    // 3
                   QStringLiteral("RETURN"),       // 4
                   QStringLiteral("@DUPF"),        // 5  段 B（段起点 5）
-                  QStringLiteral("#DIM X"),       // 6
-                  QStringLiteral("DUP_B = X"),    // 7  未赋值 -> 应是 0（旧实现 11）
+                  QStringLiteral("#DIM FIX_X"),       // 6
+                  QStringLiteral("DUP_B = FIX_X"),    // 7  未赋值 -> 应是 0（旧实现 11）
                   QStringLiteral("RETURN")        // 8
               }), "loadScript DUP.ERB (同名 @DUPF 两份)");
 
         // 夹具 1b：两个脚本各一份同名 @D2。
         check(s.load(QStringLiteral("D2A.ERB"), {
                   QStringLiteral("@D2"),          // 0
-                  QStringLiteral("#DIM X"),       // 1
-                  QStringLiteral("X = 11"),       // 2
-                  QStringLiteral("DUP_C = X"),    // 3
+                  QStringLiteral("#DIM FIX_X"),       // 1
+                  QStringLiteral("FIX_X = 11"),       // 2
+                  QStringLiteral("DUP_C = FIX_X"),    // 3
                   QStringLiteral("RETURN")        // 4
               }), "loadScript D2A.ERB (@D2)");
         check(s.load(QStringLiteral("D2B.ERB"), {
                   QStringLiteral("@D2"),          // 0
-                  QStringLiteral("#DIM X"),       // 1
-                  QStringLiteral("DUP_D = X"),    // 2  旧实现（作用域=函数名 D2）读到 11
+                  QStringLiteral("#DIM FIX_X"),       // 1
+                  QStringLiteral("DUP_D = FIX_X"),    // 2  旧实现（作用域=函数名 D2）读到 11
                   QStringLiteral("RETURN")        // 3
               }), "loadScript D2B.ERB (@D2)");
 
-        // 夹具 2：只有第二段声明 #DIM Y（Y 另有广域同名声明）。
+        // 夹具 2：只有第二段声明 #DIM FIX_Y（FIX_Y 另有广域同名声明）。
         check(s.load(QStringLiteral("VIS.ERB"), {
-                  QStringLiteral("@V1"),          // 0  段 A（无 Y 的私有声明）
-                  QStringLiteral("VIS_FIRST = Y"),// 1  旧实现读到 22，新实现读广域 Y = 0
+                  QStringLiteral("@V1"),          // 0  段 A（无 FIX_Y 的私有声明）
+                  QStringLiteral("VIS_FIRST = GLOBAL_Y"),// 1  旧实现读到 22，新实现读广域 FIX_Y = 0
                   QStringLiteral("RETURN"),       // 2
                   QStringLiteral("@V1"),          // 3  段 B
-                  QStringLiteral("#DIM Y"),       // 4
-                  QStringLiteral("Y = 22"),       // 5
+                  QStringLiteral("#DIM FIX_Y"),       // 4
+                  QStringLiteral("FIX_Y = 22"),       // 5
                   QStringLiteral("RETURN")        // 6
-              }), "loadScript VIS.ERB (只有第二段声明 Y)");
+              }), "loadScript VIS.ERB (只有第二段声明 FIX_Y)");
 
         // 夹具 3：同名私有常数 5 / 7。
         check(s.load(QStringLiteral("CONST.ERB"), {
@@ -208,17 +208,17 @@ int main(int argc, char* argv[]) {
         // 夹具 4：私有字符串 + 私有整型数组。
         check(s.load(QStringLiteral("ARR.ERB"), {
                   QStringLiteral("@A1"),          // 0
-                  QStringLiteral("#DIMS S"),      // 1
+                  QStringLiteral("#DIMS FIX_S"),      // 1
                   QStringLiteral("#DIM AR, 3"),   // 2
-                  QStringLiteral("S '= \"one\""), // 3
+                  QStringLiteral("FIX_S '= \"one\""), // 3
                   QStringLiteral("AR:1 = 41"),    // 4
-                  QStringLiteral("AR_S '= S"),    // 5  广域字符串 <= 私有字符串
+                  QStringLiteral("AR_S '= FIX_S"),    // 5  广域字符串 <= 私有字符串
                   QStringLiteral("AR_I = AR:1"),  // 6
                   QStringLiteral("RETURN"),       // 7
                   QStringLiteral("@A1"),          // 8
-                  QStringLiteral("#DIMS S"),      // 9
+                  QStringLiteral("#DIMS FIX_S"),      // 9
                   QStringLiteral("#DIM AR, 3"),   // 10
-                  QStringLiteral("AR_S2 '= S"),   // 11 旧实现读到 "one"
+                  QStringLiteral("AR_S2 '= FIX_S"),   // 11 旧实现读到 "one"
                   QStringLiteral("AR_I2 = AR:1"), // 12 旧实现读到 41
                   QStringLiteral("RETURN")        // 13
               }), "loadScript ARR.ERB (私有 #DIMS / #DIM A,3)");
@@ -226,27 +226,27 @@ int main(int argc, char* argv[]) {
         // 夹具 5：同段递归 + 跨段不可见。
         check(s.load(QStringLiteral("REC.ERB"), {
                   QStringLiteral("@REC"),         // 0  段 A
-                  QStringLiteral("#DIM X"),       // 1
-                  QStringLiteral("IF X == 0"),    // 2
-                  QStringLiteral("X = 1"),        // 3
+                  QStringLiteral("#DIM FIX_X"),       // 1
+                  QStringLiteral("IF FIX_X == 0"),    // 2
+                  QStringLiteral("FIX_X = 1"),        // 3
                   QStringLiteral("CALL REC"),     // 4  同段递归（第一份 @REC = 段 A）
-                  QStringLiteral("REC_AFTER = X"),// 5  同段共享 -> 1
+                  QStringLiteral("REC_AFTER = FIX_X"),// 5  同段共享 -> 1
                   QStringLiteral("ENDIF"),        // 6
                   QStringLiteral("RETURN"),       // 7
                   QStringLiteral("@REC"),         // 8  段 B
-                  QStringLiteral("#DIM X"),       // 9
-                  QStringLiteral("REC_OTHER = X"),// 10 旧实现读到 1
+                  QStringLiteral("#DIM FIX_X"),       // 9
+                  QStringLiteral("REC_OTHER = FIX_X"),// 10 旧实现读到 1
                   QStringLiteral("RETURN")        // 11
               }), "loadScript REC.ERB (同名 @REC 两份)");
 
         // 夹具 9：系统入口调用的私有初值。
         check(s.load(QStringLiteral("SYS.ERB"), {
                   QStringLiteral("@EVENTFIRST"),     // 0
-                  QStringLiteral("#DIM X = 7"),      // 1  每次进入都必须回到 7
-                  QStringLiteral("X = X + 1"),       // 2
-                  QStringLiteral("SYS_SEEN = X"),    // 3  期望 8（旧身份实现/缺陷实现 9）
+                  QStringLiteral("#DIM FIX_X = 7"),      // 1  每次进入都必须回到 7
+                  QStringLiteral("FIX_X = FIX_X + 1"),       // 2
+                  QStringLiteral("SYS_SEEN = FIX_X"),    // 3  期望 8（旧身份实现/缺陷实现 9）
                   QStringLiteral("RETURN")           // 4
-              }), "loadScript SYS.ERB (#DIM X = 7)");
+              }), "loadScript SYS.ERB (#DIM FIX_X = 7)");
 
         s.table.setEntryPoint(QStringLiteral("DUPF"));
         s.table.markLoadComplete();
@@ -256,68 +256,68 @@ int main(int argc, char* argv[]) {
     }
 
     // ---------------------------------------------------------------------
-    qDebug() << "\n1) 同名 @F 的两段：#DIM X 各读各的";
+    qDebug() << "\n1) 同名 @F 的两段：#DIM FIX_X 各读各的";
     {
-        // 段 A：X = 11；段 B 只读不写。旧实现（作用域=函数名 DUPF）两段共用
-        // 一份 X -> DUP_B 读到 11。新实现两段两个槽 -> DUP_B = 0。
+        // 段 A：FIX_X = 11；段 B 只读不写。旧实现（作用域=函数名 DUPF）两段共用
+        // 一份 FIX_X -> DUP_B 读到 11。新实现两段两个槽 -> DUP_B = 0。
         check(s.runSegment(QStringLiteral("DUP.ERB"), 0) == ExecState::Halt,
               "1a 段 A 执行到 Halt");
-        check(s.captured(QStringLiteral("DUP_A")) == 11, "1a 段 A 内读 X = 11");
-        check(s.privateInt(QStringLiteral("DUP.ERB"), 0, QStringLiteral("X")) == 11,
-              "1a 段 A 的 X 落在 (DUP.ERB,0) 的私有槽");
-        check(s.captured(QStringLiteral("X")) == 0,
-              "1a 私有 X 没有漏进广域裸名 X（广域 X 仍为 0）");
+        check(s.captured(QStringLiteral("DUP_A")) == 11, "1a 段 A 内读 FIX_X = 11");
+        check(s.privateInt(QStringLiteral("DUP.ERB"), 0, QStringLiteral("FIX_X")) == 11,
+              "1a 段 A 的 FIX_X 落在 (DUP.ERB,0) 的私有槽");
+        check(s.captured(QStringLiteral("FIX_X")) == 0,
+              "1a 私有 FIX_X 没有漏进广域裸名 FIX_X（广域 FIX_X 仍为 0）");
 
         check(s.runSegment(QStringLiteral("DUP.ERB"), 5) == ExecState::Halt,
               "1a 段 B 执行到 Halt");
         check(s.captured(QStringLiteral("DUP_B")) == 0,
-              "1a 段 B 读 X = 0（旧实现 11：两段共用函数名的私有槽）");
-        check(s.privateInt(QStringLiteral("DUP.ERB"), 5, QStringLiteral("X")) == 0,
-              "1a 段 B 的 X 在 (DUP.ERB,5) 的私有槽，与段 A 的槽不同");
-        check(s.privateKey(QStringLiteral("DUP.ERB"), 0, QStringLiteral("X"))
-                  != s.privateKey(QStringLiteral("DUP.ERB"), 5, QStringLiteral("X")),
+              "1a 段 B 读 FIX_X = 0（旧实现 11：两段共用函数名的私有槽）");
+        check(s.privateInt(QStringLiteral("DUP.ERB"), 5, QStringLiteral("FIX_X")) == 0,
+              "1a 段 B 的 FIX_X 在 (DUP.ERB,5) 的私有槽，与段 A 的槽不同");
+        check(s.privateKey(QStringLiteral("DUP.ERB"), 0, QStringLiteral("FIX_X"))
+                  != s.privateKey(QStringLiteral("DUP.ERB"), 5, QStringLiteral("FIX_X")),
               "1a 两段的私有存储键不同");
 
         // 1b：两个脚本各一份 @D2。旧实现按函数名 intern -> 两边同一个作用域名 D2。
         check(s.runSegment(QStringLiteral("D2A.ERB"), 0) == ExecState::Halt,
               "1b D2A 执行到 Halt");
-        check(s.captured(QStringLiteral("DUP_C")) == 11, "1b D2A 内读 X = 11");
+        check(s.captured(QStringLiteral("DUP_C")) == 11, "1b D2A 内读 FIX_X = 11");
         check(s.runSegment(QStringLiteral("D2B.ERB"), 0) == ExecState::Halt,
               "1b D2B 执行到 Halt");
         check(s.captured(QStringLiteral("DUP_D")) == 0,
-              "1b 另一脚本的同名 @D2 读 X = 0（旧实现 11：跨脚本共用函数名作用域）");
-        check(s.privateInt(QStringLiteral("D2A.ERB"), 0, QStringLiteral("X")) == 11
-                  && s.privateInt(QStringLiteral("D2B.ERB"), 0, QStringLiteral("X")) == 0,
-              "1b 两个脚本的 @D2 各有自己的 X 槽");
+              "1b 另一脚本的同名 @D2 读 FIX_X = 0（旧实现 11：跨脚本共用函数名作用域）");
+        check(s.privateInt(QStringLiteral("D2A.ERB"), 0, QStringLiteral("FIX_X")) == 11
+                  && s.privateInt(QStringLiteral("D2B.ERB"), 0, QStringLiteral("FIX_X")) == 0,
+              "1b 两个脚本的 @D2 各有自己的 FIX_X 槽");
     }
 
     // ---------------------------------------------------------------------
-    qDebug() << "\n2) 只有第二段声明 #DIM Y：第一段看到的是广域 Y";
+    qDebug() << "\n2) 只有第二段声明 #DIM FIX_Y：第一段看到的是广域 FIX_Y";
     {
-        // 声明可见性是**词法/按段**的：第一段的源码里没有 Y 的声明，段内就
-        // 解析不到 Y 的私有域 -> 落到广域同名声明（DEFS.ERH 的 `#DIM Y`，值 0）。
+        // 声明可见性是**词法/按段**的：第一段的源码里没有 FIX_Y 的声明，段内就
+        // 解析不到 FIX_Y 的私有域 -> 落到广域同名声明（DEFS.ERH 的 `#DIM FIX_Y`，值 0）。
         // 旧实现（作用域=函数名 V1）把两段的声明合并成一张名字表，于是第一段
-        // 的 Y 被重映射成 V1 的私有槽 —— 读到第二段写进去的 22。
+        // 的 FIX_Y 被重映射成 V1 的私有槽 —— 读到第二段写进去的 22。
         const QString keyA = eravar::segmentKeyText(QStringLiteral("VIS.ERB"), 0);
         const QString keyB = eravar::segmentKeyText(QStringLiteral("VIS.ERB"), 3);
         const VariableTable& vt = s.table.variableTable();
-        const VariableDecl* inA = vt.find(QStringLiteral("Y"), keyA);
-        const VariableDecl* inB = vt.find(QStringLiteral("Y"), keyB);
+        const VariableDecl* inA = vt.find(QStringLiteral("GLOBAL_Y"), keyA);
+        const VariableDecl* inB = vt.find(QStringLiteral("FIX_Y"), keyB);
         check(inA != nullptr && inA->scope == VarScope::Global && inA->scopeKey.isEmpty(),
-              "2 段 A 里 Y 解析到广域声明（不是第二段的私有声明）");
+              "2 段 A 里 FIX_Y 解析到广域声明（不是第二段的私有声明）");
         check(inB != nullptr && inB->scope == VarScope::Local && inB->scopeKey == keyB,
-              "2 段 B 里 Y 解析到本段的私有声明");
+              "2 段 B 里 FIX_Y 解析到本段的私有声明");
 
         check(s.runSegment(QStringLiteral("VIS.ERB"), 0) == ExecState::Halt,
               "2 段 A 执行到 Halt");
         check(s.captured(QStringLiteral("VIS_FIRST")) == 0,
-              "2 段 A 读 Y = 0（旧实现 22：第二段的私有值）");
+              "2 段 A 读 FIX_Y = 0（旧实现 22：第二段的私有值）");
         check(s.runSegment(QStringLiteral("VIS.ERB"), 3) == ExecState::Halt,
               "2 段 B 执行到 Halt");
-        check(s.privateInt(QStringLiteral("VIS.ERB"), 3, QStringLiteral("Y")) == 22,
-              "2 段 B 的 Y = 22 落在 (VIS.ERB,3) 的私有槽");
-        check(s.captured(QStringLiteral("VIS_FIRST")) == 0 && s.captured(QStringLiteral("Y")) == 0,
-              "2 第二段写私有 Y 不影响第一段与广域 Y");
+        check(s.privateInt(QStringLiteral("VIS.ERB"), 3, QStringLiteral("FIX_Y")) == 22,
+              "2 段 B 的 FIX_Y = 22 落在 (VIS.ERB,3) 的私有槽");
+        check(s.captured(QStringLiteral("VIS_FIRST")) == 0 && s.captured(QStringLiteral("FIX_Y")) == 0,
+              "2 第二段写私有 FIX_Y 不影响第一段与广域 FIX_Y");
     }
 
     // ---------------------------------------------------------------------
@@ -338,24 +338,24 @@ int main(int argc, char* argv[]) {
         check(s.runSegment(QStringLiteral("ARR.ERB"), 0) == ExecState::Halt,
               "4 段 A 执行到 Halt");
         check(s.capturedStr(QStringLiteral("AR_S")) == QStringLiteral("one"),
-              "4 段 A 的私有字符串 S = \"one\"");
+              "4 段 A 的私有字符串 FIX_S = \"one\"");
         check(s.captured(QStringLiteral("AR_I")) == 41, "4 段 A 的私有数组 AR:1 = 41");
-        check(s.privateStr(QStringLiteral("ARR.ERB"), 0, QStringLiteral("S"))
+        check(s.privateStr(QStringLiteral("ARR.ERB"), 0, QStringLiteral("FIX_S"))
                   == QStringLiteral("one"),
-              "4 段 A 的 S 落在自己的私有槽");
+              "4 段 A 的 FIX_S 落在自己的私有槽");
         check(s.privateInt(QStringLiteral("ARR.ERB"), 0, QStringLiteral("AR"), 1) == 41,
               "4 段 A 的 AR:1 落在自己的私有槽");
 
         check(s.runSegment(QStringLiteral("ARR.ERB"), 8) == ExecState::Halt,
               "4 段 B 执行到 Halt");
         check(s.capturedStr(QStringLiteral("AR_S2")).isEmpty(),
-              "4 段 B 的私有字符串 S = \"\"（旧实现 \"one\"）");
+              "4 段 B 的私有字符串 FIX_S = \"\"（旧实现 \"one\"）");
         check(s.captured(QStringLiteral("AR_I2")) == 0,
               "4 段 B 的私有数组 AR:1 = 0（旧实现 41）");
-        check(s.privateStr(QStringLiteral("ARR.ERB"), 8, QStringLiteral("S")).isEmpty()
+        check(s.privateStr(QStringLiteral("ARR.ERB"), 8, QStringLiteral("FIX_S")).isEmpty()
                   && s.privateInt(QStringLiteral("ARR.ERB"), 8, QStringLiteral("AR"), 1) == 0,
-              "4 段 B 的 S / AR 与自己段的槽一致（不是段 A 的值）");
-        check(s.privateStr(QStringLiteral("ARR.ERB"), 0, QStringLiteral("S"))
+              "4 段 B 的 FIX_S / AR 与自己段的槽一致（不是段 A 的值）");
+        check(s.privateStr(QStringLiteral("ARR.ERB"), 0, QStringLiteral("FIX_S"))
                   == QStringLiteral("one"),
               "4 段 B 的读/写没有覆盖段 A 的私有字符串");
     }
@@ -364,19 +364,19 @@ int main(int argc, char* argv[]) {
     qDebug() << "\n5) 同段递归共享，跨段互不可见";
     {
         // Emuera 的函数私有变量是「按函数（这里：按段）静态」的：同段递归
-        // 看见的是同一份 X；换到另一段（另一个段身份）则是另一份。
+        // 看见的是同一份 FIX_X；换到另一段（另一个段身份）则是另一份。
         check(s.runSegment(QStringLiteral("REC.ERB"), 0) == ExecState::Halt,
               "5 段 A 执行到 Halt（递归没有失控）");
         check(s.captured(QStringLiteral("REC_AFTER")) == 1,
-              "5 递归返回后同段读 X = 1（同段共享）");
-        check(s.privateInt(QStringLiteral("REC.ERB"), 0, QStringLiteral("X")) == 1,
-              "5 段 A 的 X 槽 = 1");
+              "5 递归返回后同段读 FIX_X = 1（同段共享）");
+        check(s.privateInt(QStringLiteral("REC.ERB"), 0, QStringLiteral("FIX_X")) == 1,
+              "5 段 A 的 FIX_X 槽 = 1");
         check(s.runSegment(QStringLiteral("REC.ERB"), 8) == ExecState::Halt,
               "5 段 B 执行到 Halt");
         check(s.captured(QStringLiteral("REC_OTHER")) == 0,
-              "5 同名另一段读 X = 0（旧实现 1）");
-        check(s.privateInt(QStringLiteral("REC.ERB"), 8, QStringLiteral("X")) == 0,
-              "5 段 B 的 X 槽与段 A 不同");
+              "5 同名另一段读 FIX_X = 0（旧实现 1）");
+        check(s.privateInt(QStringLiteral("REC.ERB"), 8, QStringLiteral("FIX_X")) == 0,
+              "5 段 B 的 FIX_X 槽与段 A 不同");
     }
 
     // ---------------------------------------------------------------------
@@ -500,11 +500,11 @@ int main(int argc, char* argv[]) {
         const QStringList duplicated = {QStringLiteral("DUPF"), QStringLiteral("D2"),
                                         QStringLiteral("C1"), QStringLiteral("A1"),
                                         QStringLiteral("REC")};
-        // V1 的分支不对称（第一段没有 Y 的声明），单独核对：只有一个段身份。
+        // V1 的分支不对称（第一段没有 FIX_Y 的声明），单独核对：只有一个段身份。
         check(keysByFunction.value(QStringLiteral("V1")).size() == 1
                   && keysByFunction.value(QStringLiteral("V1")).contains(
                          eravar::segmentKeyText(QStringLiteral("VIS.ERB"), 3)),
-              "7 @V1 的私有声明只挂在声明了 Y 的那一段 (VIS.ERB,3) 上");
+              "7 @V1 的私有声明只挂在声明了 FIX_Y 的那一段 (VIS.ERB,3) 上");
         for (const QString& fn : duplicated) {
             check(keysByFunction.value(fn).size() == 2,
                   QStringLiteral("7 同名 @%1 的声明分属 %2 个段身份（应为 2）")
@@ -586,13 +586,13 @@ int main(int argc, char* argv[]) {
         // 缺陷护栏：SystemStateMachine::callLabelRef 曾把**函数名**传给
         // applyPrivateVariableDefaults(scopeKey) —— 段身份改造之后那个参数
         // 已经是段身份文本，函数名查不到任何私有声明 -> 私有初值静默不生效。
-        // 症状：每次进入函数都该把 `#DIM X = 7` 写回，第二次进来却读到上次的 8。
+        // 症状：每次进入函数都该把 `#DIM FIX_X = 7` 写回，第二次进来却读到上次的 8。
         Session sys;
         check(sys.load(QStringLiteral("EVENTS.ERB"), {
                   QStringLiteral("@EVENTFIRST"),  // 0
-                  QStringLiteral("#DIM X = 7"),   // 1
-                  QStringLiteral("X = X + 1"),    // 2
-                  QStringLiteral("SYS_SEEN = X"), // 3  期望 8，缺陷实现第二次是 9
+                  QStringLiteral("#DIM FIX_X = 7"),   // 1
+                  QStringLiteral("FIX_X = FIX_X + 1"),    // 2
+                  QStringLiteral("SYS_SEEN = FIX_X"), // 3  期望 8，缺陷实现第二次是 9
                   QStringLiteral("BEGIN SHOP"),   // 4
                   QStringLiteral("RETURN"),       // 5
                   QStringLiteral("@SHOW_SHOP"),   // 6
@@ -679,6 +679,6 @@ int main(int argc, char* argv[]) {
 
     qDebug() << "\n================================";
     if (g_failures == 0) qDebug() << "ALL PASS";
-    else qDebug() << g_failures << "FAILURE(S)";
+    else qDebug() << g_failures << "FAILURE(FIX_S)";
     return g_failures == 0 ? 0 : 1;
 }

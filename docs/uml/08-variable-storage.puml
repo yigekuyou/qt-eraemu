@@ -104,9 +104,9 @@ end note
 note right of SaveMap
   Entry is the only save mapping fact. Global entries keep their
   file name; private entries use makePrivateStorageKey(segment,
-  name). Entry ordering is data-defined before encoding. VariableTable rejects
-  builtin-name SAVEDATA declarations without a private segment identity
-  (BuiltinSavedataConflict); user rows cannot shadow builtin save identities.
+  name). Entry ordering is data-defined before encoding. shared declaration scanning rejects
+  every builtin-name user declaration, global/private and ordinary/SAVEDATA,
+  before insertion; user rows cannot shadow builtin save identities.
   The runtime save flow is 05-runtime-save-load; file format
   layout is [[11-save-format.puml]].
   Capture / encoding: [[26-ast-save-migration.puml]];

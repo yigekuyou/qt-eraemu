@@ -291,7 +291,7 @@ static void evalScopeConstShadowing() {
     runner.setExpressionEvaluator(&evaluator);
 
     table.loadScript("g", table.buildScriptAst("g", {
-        "#DIMS CONST WORDS = \"global-0\", \"global-1\"",
+        "#DIMS CONST GLOBAL_WORDS = \"global-0\", \"global-1\"",
     }, "g.ERH", true), true);
     table.loadScript("a", table.buildScriptAst("a", {
         "@MAIN", "#DIMS CONST WORDS = \"local-0\", \"local-1\"",
@@ -306,7 +306,7 @@ static void evalScopeConstShadowing() {
         return;
     }
     const auto localAst = table.runtimeVariableReference(QStringLiteral("WORDS:0"));
-    const auto globalAst = table.runtimeVariableReference(QStringLiteral("WORDS:0"));
+    const auto globalAst = table.runtimeVariableReference(QStringLiteral("GLOBAL_WORDS:0"));
     const QVariant local = evaluator.evaluate(*localAst, &storage, nullptr, table.executionScopeId());
     const QVariant global = evaluator.evaluate(*globalAst, &storage, nullptr, eravar::kGlobalScope);
     if (stringText(local) != QStringLiteral("local-0")
@@ -421,22 +421,22 @@ static void scriptStorageResolutionAndDiagnostics() {
     });
 
     table.loadScript("globals", table.buildScriptAst("globals", {
-        "#DIMS CONST WORDS = \"global-0\", \"global-1\", \"global-2\"",
+        "#DIMS CONST GLOBAL_WORDS = \"global-0\", \"global-1\", \"global-2\"",
         "#DIMS CONST IMG_EYE_PATTERN = \"normal\", \"squint\", \"smile\"",
-        "#DIMS NAME",
+        "#DIMS COPY_NAME",
         "#DIM CONST NUMBER = 42",
         "#DIMS DST, 3", "#DIMS DST_NAME, 3", "#DIMS DST_FORMAT, 3", "#DIMS DST_CONST_FORMAT, 3",
-        "#DIMS NAME", "#DIM OBS, 8"
+        "#DIM OBS, 8"
     }, "GLOBAL.ERH", true), true);
     const auto built = table.buildScriptAst("script", {
         "@MAIN", "#DIMS CONST WORDS = \"local-0\", \"local-1\", \"local-2\"",
         "#DIMS CONST NAMES = \"EYE\", \"EYE\", \"EYE\"",
         "#DIMS PART", "PART '= \"EYE\"",
         "ARRAYCOPY \"IMG_EYE_PATTERN\", \"DST\"",
-        "NAME '= \"IMG_EYE_PATTERN\"", "ARRAYCOPY NAME, \"DST_NAME\"",
+        "COPY_NAME '= \"IMG_EYE_PATTERN\"", "ARRAYCOPY COPY_NAME, \"DST_NAME\"",
         "ARRAYCOPY @\"IMG_%PART%_PATTERN\", \"DST_FORMAT\"",
         "ARRAYCOPY @\"IMG_%NAMES:0%_PATTERN\", \"DST_CONST_FORMAT\"",
-        "OBS:6 = NAME == \"IMG_EYE_PATTERN\"",
+        "OBS:6 = COPY_NAME == \"IMG_EYE_PATTERN\"",
         "OBS:0 = WORDS:0 == \"local-0\"",
         "OBS:1 = VARSIZE(\"WORDS\")",
         "OBS:2 = WORDS:1 == \"local-1\"",
@@ -566,48 +566,20 @@ static void constArrayIntrospection() {
     } else qInfo() << "PASS 常数数组的 VARSIZE/FINDELEMENT（元素在常数表里）";
 }
 
-// 广域常量（.ERH 文件级）与**同名私有变量**的遮蔽。
-// eraTW 就是这种组合：`CASINO_SLOT_HELP.ERB:17` 的 `#DIM CONST 色_RED7 = 0xFF00FF`
-// 与 `:832` 的 `#DIM 色_RED7`（可写）—— 后者必须遮蔽前者，否则 `SETCOLOR 色_RED7`
-// 恒读常量值，「暗転」变暗失效。常数表按归属作用域分离之前，运行期求值是按名字
-// 直接命中扁平常数表的，因此这里读到的会是 51。
+// C# IdentifierDictionary.cs:413-417 / UserDefinedVariable.cs:178-188:
+// a private declaration cannot shadow a user global constant.
 static void globalConstShadowedByPrivate() {
-    VariableStorage storage;
     ProcessState state;
     EraParseTable table(&state);
-    ExecutionEngine engine(&storage, nullptr);
-    ExpressionEvaluator evaluator;
-    engine.setParseTable(&table);
-    engine.setExpressionEvaluator(&evaluator);
-    table.setExpressionEvaluator(&evaluator);
-    table.setVariableStorage(&storage);
-    ScriptRunner runner(&table, &engine, &state, &storage);
-    runner.setExpressionEvaluator(&evaluator);
-    runner.setStepLimit(1000);
-
-    const AstResolver hdr = [&table](const QString& text) { return table.expressionAst(text); };
-    table.loadScript("consts.ERH",
-        {AstBuilder::build("#DIM CONST SHADOW = 51", ScriptPosition("consts.ERH", 0, 0), hdr)},
-        /*isHeaderFile=*/true);
-
-    const QStringList source = {"@MAIN", "#DIM SHADOW", "SHADOW = 7", "SHADOW ++",
-                                "CHECK = SHADOW", "RETURN"};
-    // 脚本级构建（唯一入口）：#DIM SHADOW 是构建的**前置步骤**，于是构建期的
-    // 常量折叠就看得见这个可写私有变量（同名广域 CONST 被遮蔽，不折），
-    // 左值与右值在同一次构建里定型 —— 收尾不再按最终表重解。
-    const declscan::BuiltScript built = table.buildScriptAst("shadow", source, "shadow.ERB");
+    table.loadScript("consts.ERH", table.buildScriptAst("consts.ERH",
+        QStringList{"#DIM CONST SHADOW = 51"}, "consts.ERH", true), true);
+    const auto built = table.buildScriptAst("shadow",
+        QStringList{"@MAIN", "#DIM SHADOW", "RETURN"}, "shadow.ERB");
     table.loadScript("shadow", built);
-    table.markLoadComplete();
-    table.setEntryPoint("MAIN");
-    const ExecState state_ = runner.runToCompletion();
-    const qint64 actual = storage.getGlobalInt1DInCurrentFrame("CHECK", 0);
-    if (state_ == ExecState::Halt && actual == 8) {
-        qInfo() << "PASS 广域 CONST 被同名私有变量遮蔽（运行期读到变量值）";
-    } else {
-        qCritical() << "global CONST shadowed by private variable: state" << int(state_)
-                    << "actual" << actual << "expected" << 8;
-        ++failures;
-    }
+    const auto* line = table.lineAt("shadow", 1);
+    if (line && line->isError && table.variableTable().count() == 1)
+        qInfo() << "PASS private/global CONST collision rejected at declaration";
+    else { qCritical() << "FAIL private/global CONST declaration not rejected"; ++failures; }
 }
 
 // ---------------------------------------------------------------------------
@@ -774,21 +746,21 @@ static void emExtensionFunctions() {
     const QStringList source = {"@MAIN",
         "#DIM CONST CONSTANT = 3",
         "#DIMS CONST SINGLE_NAME = \"兽耳\"",
-        "#DIM COUNT, 4",
+        "#DIM USER_COUNT, 4",
         "#DIMS TEXT",
-        "COUNT:1 = 7",
+        "USER_COUNT:1 = 7",
         "TEXT '= \"ok\"",
         "CHECK:0 = EXISTVAR(\"CONSTANT\")",     // 常量 -> 1|4 = 5
-        "CHECK:1 = EXISTVAR(\"COUNT\")",        // 可写变量 -> 1
+        "CHECK:1 = EXISTVAR(\"USER_COUNT\")",        // 可写变量 -> 1
         "CHECK:2 = EXISTVAR(\"TEXT\")",         // 字符串变量 -> 2
         "CHECK:3 = EXISTVAR(\"NOSUCHVAR\")",    // 不存在 -> 0
         "CHECK:4 = GETVAR(\"CONSTANT\")",       // 常量按常数表取值 -> 3
-        "CHECK:5 = GETVAR(\"COUNT:1\")",        // 带下标的可写变量 -> 7
+        "CHECK:5 = GETVAR(\"USER_COUNT:1\")",        // 带下标的可写变量 -> 7
         "CHECK:6 = STRLENS(GETVARS(\"TEXT\"))", // 字符串变量 -> 2
         "CHECK:15 = STRLENS(GETVARS(\"SINGLE_NAME\")) * 10 + STRLENS(GETVARS(\"SINGLE_NAME:0\"))", // 单元素 #DIMS CONST 兼容标量/数组访问
-        "COUNT:2 = 0",
-        "CHECK:7 = SETVAR(\"COUNT:2\", 9)",     // 成功返回 1
-        "CHECK:8 = COUNT:2",                    // 真的写进去了 -> 9
+        "USER_COUNT:2 = 0",
+        "CHECK:7 = SETVAR(\"USER_COUNT:2\", 9)",     // 成功返回 1
+        "CHECK:8 = USER_COUNT:2",                    // 真的写进去了 -> 9
         "CHECK:9 = REGEXPMATCH(\"a1 b2 c3\", \"[a-z][0-9]\")",                 // 3 个匹配
         "CHECK:10 = REGEXPMATCH(\"2026-10-07\", \"([0-9]{4})-([0-9]{2})\", 1)", // 1 个匹配
         "CHECK:11 = RESULT:1",                  // 形式 1 的分组个数（0 组 + 2 组 = 3）
@@ -1317,12 +1289,12 @@ int main(int argc, char** argv) {
         "CALL F, , 7",
         "CHECK = RESULT",
         "RETURN",
-        "@F(A, B)", "#DIM A", "#DIM B", "A = 100", "RETURN B"}, 7);
+        "@F(FIX_A, FIX_B)", "#DIM FIX_A", "#DIM FIX_B", "FIX_A = 100", "RETURN FIX_B"}, 7);
     run("CALL 逗号形式 两个前导省略实参", {
         "CALL F, , , 7",
         "CHECK = RESULT",
         "RETURN",
-        "@F(A, B, C)", "#DIM A", "#DIM B", "#DIM C", "A = 1", "B = 2", "RETURN C"}, 7);
+        "@F(FIX_A, FIX_B, FIX_C)", "#DIM FIX_A", "#DIM FIX_B", "#DIM FIX_C", "FIX_A = 1", "FIX_B = 2", "RETURN FIX_C"}, 7);
     // VARI / VARS：EM（emuera.net）的**语句位置私有变量声明**
     //（FL3.8 的 setting.json 把 UseScopedVariableInstruction 设为 true）。
     // 声明走 #DIM/#DIMS 同一条登记路径，初值在运行期写到元素 0。
@@ -1331,12 +1303,12 @@ int main(int argc, char** argv) {
         "CHECK = STRLENS(TITLE)",
         "RETURN"}, 5);
     run("VARI 声明并写初值（标量）", {
-        "VARI COUNT = 7",
-        "CHECK = COUNT",
+        "VARI USER_COUNT = 7",
+        "CHECK = USER_COUNT",
         "RETURN"}, 7);
     run("VARI 无初值 -> 0，声明本身生效", {
-        "VARI X",
-        "CHECK = X + 1",
+        "VARI FIX_X",
+        "CHECK = FIX_X + 1",
         "RETURN"}, 1);
     run("VARI 数组形式（不赋初值）", {
         "VARI BUF, 3",
@@ -1347,14 +1319,14 @@ int main(int argc, char** argv) {
         "CALL F",
         "CHECK = RESULT",
         "RETURN",
-        "@F", "VARS T = \"xyz\"", "RETURN STRLENS(T)"}, 3);
+        "@F", "VARS FIX_T = \"xyz\"", "RETURN STRLENS(FIX_T)"}, 3);
     // `=` 的字符串赋值取**原始文本**（引号算在内），而 VARS 的初值取引号**之间**
     // 的内容 —— 两者不同，正是 C# VARS_Instruction 的语义（不走 FORM 解析）。
     run("VARS 初值去引号，而 = 保留原始文本", {
-        "VARS A = \"abc\"",
-        "VARS B",
-        "B = \"abc\"",
-        "CHECK = STRLENS(A) * 10 + STRLENS(B)",
+        "VARS FIX_A = \"abc\"",
+        "VARS FIX_B",
+        "FIX_B = \"abc\"",
+        "CHECK = STRLENS(FIX_A) * 10 + STRLENS(FIX_B)",
         "RETURN"}, 35);
     // 动态私有变量：C# 的 VARI/VARS 是 Static=false，每次进入函数由 ScopeIn
     // 重建（FL3.8 窗口绘制靠这一点把 TEXT/HTML 清零）。若换算成普通 #DIM，
@@ -1364,7 +1336,7 @@ int main(int argc, char** argv) {
         "CALL F",
         "CHECK = RESULT",
         "RETURN",
-        "@F", "VARI N", "VARS T", "CHECK = N + STRLENS(T)", "N = 5", "T = \"x\"",
+        "@F", "VARI FIX_N", "VARS FIX_T", "CHECK = FIX_N + STRLENS(FIX_T)", "FIX_N = 5", "FIX_T = \"x\"",
         "RETURN CHECK"}, 0);
     run("CASE mixed forms", {"SELECTCASE 5", "CASE 1, 4 TO 6, IS > 10", "CHECK = 1", "CASEELSE", "CHECK = 999", "ENDSELECT"}, 1);
     run("CASE reversed range", {"SELECTCASE 5", "CASE 6 TO 4", "CHECK = 999", "CASEELSE", "CHECK = 1", "ENDSELECT"}, 1);

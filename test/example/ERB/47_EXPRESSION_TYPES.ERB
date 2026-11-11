@@ -6,23 +6,23 @@
 ;=============================================================
 @TEST_EXPRESSION_TYPES
 #DIM FAILS
-#DIM A
-#DIM N
+#DIM FIX_A
+#DIM FIX_N
 #DIM NUMS, 4
 #DIMS TEXT
 #DIMS EXPECT
 #DIMS PARTS, 4
 
 ;---- 字符串 =：右侧是 FORM 文本，' =：右侧是字符串表达式 ----
-A = 27
-TEXT = "值={A}"
+FIX_A = 27
+TEXT = "值={FIX_A}"
 EXPECT '= UNICODE(34) + "值=27" + UNICODE(34)
 CALL ASSERT_SEQ, TEXT, EXPECT, "字符串=保留外层引号并展开 FORM"
 FAILS += RESULT
-TEXT '= "值={A}"
-CALL ASSERT_SEQ, TEXT, "值={A}", "字符串\'=按字面字符串表达式赋值"
+TEXT '= "值={FIX_A}"
+CALL ASSERT_SEQ, TEXT, "值={FIX_A}", "字符串\'=按字面字符串表达式赋值"
 FAILS += RESULT
-TEXT '= "值=" + TOSTR(A)
+TEXT '= "值=" + TOSTR(FIX_A)
 CALL ASSERT_SEQ, TEXT, "值=27", "字符串\'=支持字符串连接和显式转换"
 FAILS += RESULT
 TEXT += "!"
@@ -61,8 +61,8 @@ CALL ASSERT_EQ, TYPE_ADD(20, 7), 27, "#FUNCTION 返回整数"
 FAILS += RESULT
 CALL ASSERT_SEQ, TYPE_NAME(27), "N27", "#FUNCTIONS 返回字符串"
 FAILS += RESULT
-N = TYPE_ADD(1, 2) * 10
-CALL ASSERT_EQ, N, 30, "整数表达式函数可参与运算"
+FIX_N = TYPE_ADD(1, 2) * 10
+CALL ASSERT_EQ, FIX_N, 30, "整数表达式函数可参与运算"
 FAILS += RESULT
 TEXT '= TYPE_NAME(5) + "!"
 CALL ASSERT_SEQ, TEXT, "N5!", "字符串表达式函数可参与连接"
@@ -70,17 +70,17 @@ FAILS += RESULT
 
 ;---- 标识符边界：全角空格 U+3000 是分隔符 ----
 ; C# LexicalAnalyzer.IsWhiteSpace 认 ' '、'\t'、'　'。全角空格若被吞进标识符，
-; `A　== 5` 就变成「未声明变量 A　」，条件恒假 —— 外部游戏里确实有这种行。
-A　= 5
-CALL ASSERT_EQ, A, 5, "赋值：全角空格分隔标识符与 ="
-N = 0
-SIF A　== 5
-	N = 1
-CALL ASSERT_EQ, N, 1, "条件：全角空格分隔标识符与 =="
-N = 0
-SIF A　!= 5
-	N = 9
-CALL ASSERT_EQ, N, 0, "条件取反：全角空格的比较结果正确"
+; `FIX_A　== 5` 就变成「未声明变量 FIX_A　」，条件恒假 —— 外部游戏里确实有这种行。
+FIX_A　= 5
+CALL ASSERT_EQ, FIX_A, 5, "赋值：全角空格分隔标识符与 ="
+FIX_N = 0
+SIF FIX_A　== 5
+	FIX_N = 1
+CALL ASSERT_EQ, FIX_N, 1, "条件：全角空格分隔标识符与 =="
+FIX_N = 0
+SIF FIX_A　!= 5
+	FIX_N = 9
+CALL ASSERT_EQ, FIX_N, 0, "条件取反：全角空格的比较结果正确"
 
 RETURN FAILS
 

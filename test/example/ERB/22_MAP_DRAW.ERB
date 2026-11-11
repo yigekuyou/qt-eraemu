@@ -17,7 +17,7 @@
 ;=============================================================
 @TEST_MAP_DRAW
 #DIM NONG
-#DIM I
+#DIM FIX_I
 #DIM LINES_BEFORE
 #DIM T0
 #DIM T1
@@ -36,7 +36,7 @@ NONG += RESULT
 
 ;---- 性能复现：连画 20 张自计时（毫秒；突增即性能回归）----
 T0 = GETMILLISECOND()
-FOR I, 0, 20
+FOR FIX_I, 0, 20
 	CALL DRAW_MAP_TEST
 NEXT
 T1 = GETMILLISECOND()

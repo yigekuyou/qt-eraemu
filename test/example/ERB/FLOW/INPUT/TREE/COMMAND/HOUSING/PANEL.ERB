@@ -18,12 +18,12 @@ RETURN RESULT
 CALL IN_NOTE_LEAF, 31, CHARA_ID, 0, 0, ""
 RETURN RESULT
 
-;---- 显示开关：N = 1..4 -> 叶子 32..35 ----
-@IN_HOUSING_TOGGLE(N)
-#DIM N
+;---- 显示开关：FIX_N = 1..4 -> 叶子 32..35 ----
+@IN_HOUSING_TOGGLE(FIX_N)
+#DIM FIX_N
 #DIM CODE
-CODE = 31 + N
-CALL IN_NOTE_LEAF, CODE, N, 0, 0, ""
+CODE = 31 + FIX_N
+CALL IN_NOTE_LEAF, CODE, FIX_N, 0, 0, ""
 RETURN RESULT
 
 ;---- 肖像尺寸 ----

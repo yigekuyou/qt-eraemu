@@ -28,6 +28,7 @@
 // ---------------------------------------------------------------------------
 
 #include <QCoreApplication>
+#include <cstdio>
 #include <QDebug>
 #include <QStringList>
 #include <QFile>
@@ -61,7 +62,7 @@ static int g_failures = 0;
 
 static void check(bool cond, const QString& what) {
     if (cond) qDebug().noquote() << "  [ok ]" << what;
-    else { qCritical().noquote() << "  [FAIL]" << what; ++g_failures; }
+    else { std::fprintf(stderr, "[FAIL] %s\n", qPrintable(what)); ++g_failures; }
 }
 
 // Ad hoc instruction fixtures compile in their own loading table. The engine's
@@ -128,18 +129,18 @@ int main(int argc, char* argv[]) {
         "CALL G",                         // 20 私有初值（第一次）
         "CALL G",                         // 21 私有初值（第二次：应重新取初值）
         "@F",                             // 22
-        "#DIM N = 7",                     // 23 函数私有初值
-        "NVAL = N",                       // 24
+        "#DIM FIX_N = 7",                     // 23 函数私有初值
+        "NVAL = FIX_N",                       // 24
         "RETURN",                         // 25
         "@G",                             // 26
-        "#DIM M = 7",                     // 27 私有初值 + 调用计划回归
+        "#DIM FIX_M = 7",                     // 27 私有初值 + 调用计划回归
         "IF CALLG == 0",                  // 28
-        "	GV_FIRST = M",               // 29 第一次进来：M 应为初值 7
+        "	GV_FIRST = FIX_M",               // 29 第一次进来：FIX_M 应为初值 7
         "ELSE",                           // 30
-        "	GV_SECOND = M",              // 31 第二次进来：M 应被**重新**置回 7
-        "ENDIF",                          // 32（上一轮退出前把 M 改成了 99）
+        "	GV_SECOND = FIX_M",              // 31 第二次进来：FIX_M 应被**重新**置回 7
+        "ENDIF",                          // 32（上一轮退出前把 FIX_M 改成了 99）
         "CALLG = CALLG + 1",              // 33
-        "M = 99",                         // 34 弄脏 M，检验下次进函数是否重置
+        "FIX_M = 99",                         // 34 弄脏 FIX_M，检验下次进函数是否重置
         "RETURN"                          // 35
     };
     check(table.loadScript("s", buildLines(table, src)), "loadScript");
@@ -733,27 +734,27 @@ int main(int argc, char* argv[]) {
         run.setStepLimit(10000);
         const QStringList program = {
             QStringLiteral("@MAIN"),
-            QStringLiteral("#DIM N"),
-            QStringLiteral("#DIMS Q"),
-            QStringLiteral("#DIMS F"),
-            QStringLiteral("#DIMS B"),
-            QStringLiteral("#DIMS E"),
+            QStringLiteral("#DIM FIX_N"),
+            QStringLiteral("#DIMS FIX_Q"),
+            QStringLiteral("#DIMS FIX_F"),
+            QStringLiteral("#DIMS FIX_B"),
+            QStringLiteral("#DIMS FIX_E"),
             QStringLiteral("#DIMS QE"),
             QStringLiteral("#DIMS FE"),
             QStringLiteral("#DIMS B2"),
             QStringLiteral("#DIMS B3"),
-            QStringLiteral("N = 7"),
-            QStringLiteral("Q = \"quote\""),          // 字符串字面量 -> quote
-            QStringLiteral("F = @\"lit_{N}\""),        // 格式化字符串字面量 -> lit_7
-            QStringLiteral("B = bare_{N}"),            // 裸格式化串 -> bare_7
-            QStringLiteral("E = @\"[PN:{N}]\""),       // eraTW 精灵名样式 -> [PN:7]
+            QStringLiteral("FIX_N = 7"),
+            QStringLiteral("FIX_Q = \"quote\""),          // 字符串字面量 -> quote
+            QStringLiteral("FIX_F = @\"lit_{FIX_N}\""),        // 格式化字符串字面量 -> lit_7
+            QStringLiteral("FIX_B = bare_{FIX_N}"),            // 裸格式化串 -> bare_7
+            QStringLiteral("FIX_E = @\"[PN:{FIX_N}]\""),       // eraTW 精灵名样式 -> [PN:7]
             QStringLiteral("QE '= \"quote\""),
-            QStringLiteral("FE '= @\"lit_{N}\""),
+            QStringLiteral("FE '= @\"lit_{FIX_N}\""),
             // `%…%` 走 C# FormatPercent -> GetStrValue（Int 合法）；
             // `{…}` 走 FormatCurlyBrace -> GetIntValue，C# 装载期不做类型检查
             // （CheckArgumentType 抛 ExeEE），Str 要到运行期才报错。本移植对
             // `{str}` 装载期即接受并按文本输出，因此这两行都是**合法**赋值。
-            QStringLiteral("B2 = %N%"),
+            QStringLiteral("B2 = %FIX_N%"),
             QStringLiteral("B3 = {QE}"),
             QStringLiteral("RETURN")
         };
@@ -763,44 +764,44 @@ int main(int argc, char* argv[]) {
         pt.setEntryPoint("MAIN");
         check(run.runToCompletion() == ExecState::Halt, "quoted string-assignment script completes");
         vs.setPrivateScope(eravar::internName(scopeKeyOfFunction(pt.variableTable(), QStringLiteral("MAIN"))),
-                           {QStringLiteral("Q"), QStringLiteral("F"), QStringLiteral("B"),
-                            QStringLiteral("E"), QStringLiteral("QE"), QStringLiteral("FE"),
+                           {QStringLiteral("FIX_Q"), QStringLiteral("FIX_F"), QStringLiteral("FIX_B"),
+                            QStringLiteral("FIX_E"), QStringLiteral("QE"), QStringLiteral("FE"),
                             QStringLiteral("B2"), QStringLiteral("B3")});
-        check(vs.getGlobalStr1DInCurrentFrame(QStringLiteral("Q"), 0) == QStringLiteral("\"quote\""),
-              "Q = \"quote\" -> 保留双引号");
-        check(vs.getGlobalStr1DInCurrentFrame(QStringLiteral("F"), 0) == QStringLiteral("@\"lit_7\""),
-              "F = @\"lit_{N}\" -> 保留 @ 与双引号，并插值");
-        check(vs.getGlobalStr1DInCurrentFrame(QStringLiteral("B"), 0) == QStringLiteral("bare_7"),
-              "B = bare_{N} -> 整数插值");
-        check(vs.getGlobalStr1DInCurrentFrame(QStringLiteral("E"), 0) == QStringLiteral("@\"[PN:7]\""),
-              "E = @\"[PN:{N}]\" -> 保留原始 FORM 定界文本");
+        check(vs.getGlobalStr1DInCurrentFrame(QStringLiteral("FIX_Q"), 0) == QStringLiteral("\"quote\""),
+              "FIX_Q = \"quote\" -> 保留双引号");
+        check(vs.getGlobalStr1DInCurrentFrame(QStringLiteral("FIX_F"), 0) == QStringLiteral("@\"lit_7\""),
+              "FIX_F = @\"lit_{FIX_N}\" -> 保留 @ 与双引号，并插值");
+        check(vs.getGlobalStr1DInCurrentFrame(QStringLiteral("FIX_B"), 0) == QStringLiteral("bare_7"),
+              "FIX_B = bare_{FIX_N} -> 整数插值");
+        check(vs.getGlobalStr1DInCurrentFrame(QStringLiteral("FIX_E"), 0) == QStringLiteral("@\"[PN:7]\""),
+              "FIX_E = @\"[PN:{FIX_N}]\" -> 保留原始 FORM 定界文本");
         check(vs.getGlobalStr1DInCurrentFrame(QStringLiteral("QE"), 0) == QStringLiteral("quote"),
               "QE '= \"quote\" -> 字符串表达式去引号");
         check(vs.getGlobalStr1DInCurrentFrame(QStringLiteral("FE"), 0) == QStringLiteral("lit_7"),
-              "FE '= @\"lit_{N}\" -> 格式化字符串表达式");
+              "FE '= @\"lit_{FIX_N}\" -> 格式化字符串表达式");
         check(vs.getGlobalStr1DInCurrentFrame(QStringLiteral("B2"), 0) == QStringLiteral("7"),
-              "B = %N% -> 7（%int% 合法：C# GetStrValue）");
+              "FIX_B = %FIX_N% -> 7（%int% 合法：C# GetStrValue）");
         check(vs.getGlobalStr1DInCurrentFrame(QStringLiteral("B3"), 0) == QStringLiteral("quote"),
-              "B = {QE} -> quote（{str} 装载期合法）");
+              "FIX_B = {QE} -> quote（{str} 装载期合法）");
 
         const AstResolver resolve = [&pt](const QString& text) { return compileFixture(pt, text); };
         const QStringList invalidForms = {
-            "B = %QE", "B = {N", "B = % %", "B = {}"
+            "FIX_B = %QE", "FIX_B = {FIX_N", "FIX_B = % %", "FIX_B = {}"
         };
         for (const auto& source : invalidForms) {
-            vs.setGlobalStr1DInCurrentFrame("B", 0, "unchanged");
+            vs.setGlobalStr1DInCurrentFrame("FIX_B", 0, "unchanged");
             auto line = AstBuilder::build(source, {}, resolve);
             line.ownerFunction = "MAIN";
             check(!ex.executeInstruction(line), "非法 FORM 拒绝：" + source);
-            check(vs.getGlobalStr1DInCurrentFrame("B", 0) == "unchanged", "非法 FORM 不写入：" + source);
+            check(vs.getGlobalStr1DInCurrentFrame("FIX_B", 0) == "unchanged", "非法 FORM 不写入：" + source);
         }
-        auto blocked = AstBuilder::build("B = valid_{N}", {}, resolve);
+        auto blocked = AstBuilder::build("FIX_B = valid_{FIX_N}", {}, resolve);
         blocked.ownerFunction = "MAIN";
         blocked.argument.typeOk = false;
         blocked.argument.typeError = "assignment validation failed";
-        vs.setGlobalStr1DInCurrentFrame("B", 0, "unchanged");
+        vs.setGlobalStr1DInCurrentFrame("FIX_B", 0, "unchanged");
         check(!ex.executeInstruction(blocked), "typeOk=false 的字符串 = 必须拒绝");
-        check(vs.getGlobalStr1DInCurrentFrame("B", 0) == "unchanged", "参数 gate 拒绝时不写入");
+        check(vs.getGlobalStr1DInCurrentFrame("FIX_B", 0) == "unchanged", "参数 gate 拒绝时不写入");
     }
 
     // 8) eraMegaten 解析回归（本次修复；原报 705 条「Expected #」+ 19 条「未识别的指令」）

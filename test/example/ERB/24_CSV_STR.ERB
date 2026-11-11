@@ -17,31 +17,31 @@
 ;=============================================================
 @TEST_CSV_STR
 #DIM NONG
-#DIMS P
+#DIMS FIX_P
 
 PRINTL == 组24：CSV 名表与 STR 变量（ecd/docs 规范） ==
 
 ;---- 1) STR[n] 的值来自 Str.csv ----
-P = %STR:6001%
-CALL ASSERT_SEQ, P, "StrValA", @"STR:6001 的值来自 Str.csv"
+FIX_P = %STR:6001%
+CALL ASSERT_SEQ, FIX_P, "StrValA", @"STR:6001 的值来自 Str.csv"
 NONG += RESULT
-P = %STR:6002%
-CALL ASSERT_SEQ, P, "StrValB", @"STR:6002 的值来自 Str.csv"
+FIX_P = %STR:6002%
+CALL ASSERT_SEQ, FIX_P, "StrValB", @"STR:6002 的值来自 Str.csv"
 NONG += RESULT
 
 ;---- 2) 表达式下标 ----
-P = %STR:(6000 + 2)%
-CALL ASSERT_SEQ, P, "StrValB", @"STR:(6000+2) 表达式下标"
+FIX_P = %STR:(6000 + 2)%
+CALL ASSERT_SEQ, FIX_P, "StrValB", @"STR:(6000+2) 表达式下标"
 NONG += RESULT
 
 ;---- 3) STR:名字 的名表是 StrName.csv（名 -> 下标 -> 再取 Str.csv 的值）----
 ; StrKeyA 只在 StrName.csv 里（值为 6001）；Str.csv 的 6001 值是 "StrValA"。
 ; 若名表误挂 Str.csv，StrKeyA 无法解析，本断言即失败。
-P = %STR:StrKeyA%
-CALL ASSERT_SEQ, P, "StrValA", @"STR:StrKeyA 的名来自 StrName.csv -> 下标 6001 -> 值 StrValA"
+FIX_P = %STR:StrKeyA%
+CALL ASSERT_SEQ, FIX_P, "StrValA", @"STR:StrKeyA 的名来自 StrName.csv -> 下标 6001 -> 值 StrValA"
 NONG += RESULT
-P = %STR:StrKeyB%
-CALL ASSERT_SEQ, P, "StrValB", @"STR:StrKeyB 的名来自 StrName.csv -> 下标 6002 -> 值 StrValB"
+FIX_P = %STR:StrKeyB%
+CALL ASSERT_SEQ, FIX_P, "StrValB", @"STR:StrKeyB 的名来自 StrName.csv -> 下标 6002 -> 值 StrValB"
 NONG += RESULT
 
 RETURN NONG

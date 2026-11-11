@@ -15,7 +15,7 @@
 ;=============================================================
 @TEST_RESULTS_FN
 #DIM RET
-#DIMS P
+#DIMS FIX_P
 #DIMS SA
 
 RET = 0
@@ -34,15 +34,15 @@ RET += RESULT
 ;---- #FUNCTIONS + RETURNF RESULTS:0（OPTION_SETNAME 原型）----
 CALL FN_NAME_VALUE, 0
 RET += RESULT
-P = %FN_NAME_VALUE(0)%
-CALL ASSERT_SEQ, P, "名前甲", "%FN_NAME_VALUE(0)% 返回 RESULTS:0（名）"
+FIX_P = %FN_NAME_VALUE(0)%
+CALL ASSERT_SEQ, FIX_P, "名前甲", "%FN_NAME_VALUE(0)% 返回 RESULTS:0（名）"
 RET += RESULT
 CALL ASSERT_SEQ, RESULTS:1, "値乙", "函数返回后 RESULTS:1 仍是函数内写入的值"
 RET += RESULT
 
 ;---- VARSET RESULTS 后再写入（OPTION_SETNAME 的 VARSET 原型）----
-P = %FN_VARSET()%
-CALL ASSERT_SEQ, P, "名前乙", "VARSET RESULTS 后写入 + RETURNF RESULTS:0"
+FIX_P = %FN_VARSET()%
+CALL ASSERT_SEQ, FIX_P, "名前乙", "VARSET RESULTS 后写入 + RETURNF RESULTS:0"
 RET += RESULT
 
 ;---- 裸文本赋值：裸单词/带空格文本都是字面量（C# FORM 语义）----
@@ -58,15 +58,15 @@ CALL ASSERT_SEQ, RESULTS:2, "妊娠の有無 ※基本OFF", "%…% 右值展开�
 RET += RESULT
 
 ;---- 字符串表达式赋值：'= 求值变量引用 ----
-P '= RESULTS
-CALL ASSERT_SEQ, P, "文本設定", "裸变量引用（无下标）求值 -> RESULTS:0（上一步设为 文本設定）"
+FIX_P '= RESULTS
+CALL ASSERT_SEQ, FIX_P, "文本設定", "裸变量引用（无下标）求值 -> RESULTS:0（上一步设为 文本設定）"
 RET += RESULT
-P '= RESULTS:1
-CALL ASSERT_SEQ, P, "妊娠の有無 ※基本OFF", "裸下标引用 RESULTS:1 求值"
+FIX_P '= RESULTS:1
+CALL ASSERT_SEQ, FIX_P, "妊娠の有無 ※基本OFF", "裸下标引用 RESULTS:1 求值"
 RET += RESULT
 SA:0 '= "局部甲"
-P '= SA:0
-CALL ASSERT_SEQ, P, "局部甲", "裸下标引用 #DIMS SA:0 求值"
+FIX_P '= SA:0
+CALL ASSERT_SEQ, FIX_P, "局部甲", "裸下标引用 #DIMS SA:0 求值"
 RET += RESULT
 
 ;---- FORM 对齐：,%N, 30, RIGHT%（OPTION 菜单原型的宽度/对齐部分）----

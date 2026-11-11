@@ -74,7 +74,7 @@ static const QStringList kHeader = {
     QStringLiteral("#DIMS OBS_SEL, 4"),
     QStringLiteral("#DIMS OBS_REF, 4"),
     QStringLiteral("#DIMS OBS_FORM, 4"),
-    QStringLiteral("#DIMS O, 8"),
+    QStringLiteral("#DIMS FIX_O, 8"),
     QStringLiteral("#DIMS OA, 8"),
     QStringLiteral("#DIM IA, 8"),
     QStringLiteral("#DIMS IV, 4"),
@@ -96,7 +96,7 @@ static const QStringList kScript = {
     QStringLiteral("CALLF P_PRIM_SLASH()"),
     QStringLiteral("CALLF P_SPLIT()"),
     QStringLiteral("CALLF P_SEL(\"B\")"),
-    QStringLiteral("CALLF P_REF(O)"),
+    QStringLiteral("CALLF P_REF(FIX_O)"),
     QStringLiteral("OA:0 '= \"preset\""),
     QStringLiteral("CALLF P_REF_A(OA)"),
     QStringLiteral("CALLF P_REF_B()"),
@@ -131,10 +131,10 @@ static const QStringList kScript = {
     QStringLiteral("RETURNF 0"),
 
     // ---- 3) 字符串 SELECTCASE ----
-    QStringLiteral("@P_SEL(T)"),
+    QStringLiteral("@P_SEL(FIX_T)"),
     QStringLiteral("#FUNCTION"),
-    QStringLiteral("#DIMS T"),
-    QStringLiteral("SELECTCASE T"),
+    QStringLiteral("#DIMS FIX_T"),
+    QStringLiteral("SELECTCASE FIX_T"),
     QStringLiteral("CASE \"B\""),
     QStringLiteral("OBS_SEL:0 '= \"hit\""),
     QStringLiteral("CASEELSE"),
@@ -169,10 +169,10 @@ static const QStringList kScript = {
     QStringLiteral("RETURNF 0"),
 
     // REF 标量（eraTW 画像合成 / FL3.8 的 `#DIM REF` 整数写法）
-    QStringLiteral("@P_REF_I(V)"),
+    QStringLiteral("@P_REF_I(FIX_V)"),
     QStringLiteral("#FUNCTION"),
-    QStringLiteral("#DIM REF V"),
-    QStringLiteral("V = 77"),
+    QStringLiteral("#DIM REF FIX_V"),
+    QStringLiteral("FIX_V = 77"),
     QStringLiteral("RETURNF 0"),
 
     // REF 到整数数组（`#DIM REF` 的数组写法）
@@ -378,7 +378,7 @@ int main(int argc, char* argv[]) {
           "SELECTCASE \"B\" 命中 CASE \"B\"");
 
     qDebug() << "\n4) #DIMS REF 数组形参写回（arrTagInfo 传递）";
-    check(gstr(QStringLiteral("O"), 0) == QLatin1String("written"),
+    check(gstr(QStringLiteral("FIX_O"), 0) == QLatin1String("written"),
           "#DIMS REF 数组的字符串写入对调用方可见");
     check(gstr(QStringLiteral("OBS_REF"), 2) == QLatin1String("written"),
           "被调函数内读回自己写入的值");

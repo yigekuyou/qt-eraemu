@@ -3,8 +3,8 @@
 ;=============================================================
 @TEST_VARIABLE
 #DIM NONG
-#DIM A
-#DIMS S
+#DIM FIX_A
+#DIMS FIX_S
 #DIM ARR, 5
 #DIM ARR_COPY, 5
 #DIM ARR2, 2, 3
@@ -13,40 +13,40 @@
 PRINTL == 组1：变量 · 赋值 · 数组 ==
 
 ;---- 基本赋值与运算符 ----
-A = 5
-CALL ASSERT_EQ, A, 5, @"A = 5"
+FIX_A = 5
+CALL ASSERT_EQ, FIX_A, 5, @"FIX_A = 5"
 NONG += RESULT
-A += 3
-CALL ASSERT_EQ, A, 8, @"A += 3"
+FIX_A += 3
+CALL ASSERT_EQ, FIX_A, 8, @"FIX_A += 3"
 NONG += RESULT
-A -= 1
-CALL ASSERT_EQ, A, 7, @"A -= 1"
+FIX_A -= 1
+CALL ASSERT_EQ, FIX_A, 7, @"FIX_A -= 1"
 NONG += RESULT
-A *= 2
-CALL ASSERT_EQ, A, 14, @"A *= 2"
+FIX_A *= 2
+CALL ASSERT_EQ, FIX_A, 14, @"FIX_A *= 2"
 NONG += RESULT
-A /= 4
-CALL ASSERT_EQ, A, 3, @"A /= 4（整除）"
+FIX_A /= 4
+CALL ASSERT_EQ, FIX_A, 3, @"FIX_A /= 4（整除）"
 NONG += RESULT
-A %= 2
-CALL ASSERT_EQ, A, 1, @"A %= 2"
+FIX_A %= 2
+CALL ASSERT_EQ, FIX_A, 1, @"FIX_A %= 2"
 NONG += RESULT
-A ++
-CALL ASSERT_EQ, A, 2, @"A ++（后缀自增语句）"
+FIX_A ++
+CALL ASSERT_EQ, FIX_A, 2, @"FIX_A ++（后缀自增语句）"
 NONG += RESULT
-A --
-CALL ASSERT_EQ, A, 1, @"A --（后缀自减语句）"
+FIX_A --
+CALL ASSERT_EQ, FIX_A, 1, @"FIX_A --（后缀自减语句）"
 NONG += RESULT
 
 ;---- 括号与运算优先级 ----
-A = (1 + 2) * 3
-CALL ASSERT_EQ, A, 9, @"(1 + 2) * 3"
+FIX_A = (1 + 2) * 3
+CALL ASSERT_EQ, FIX_A, 9, @"(1 + 2) * 3"
 NONG += RESULT
-A = 2 + 3 * 4
-CALL ASSERT_EQ, A, 14, @"乘法优先于加法"
+FIX_A = 2 + 3 * 4
+CALL ASSERT_EQ, FIX_A, 14, @"乘法优先于加法"
 NONG += RESULT
-A = 100 / 7 / 2
-CALL ASSERT_EQ, A, 7, @"左结合除法"
+FIX_A = 100 / 7 / 2
+CALL ASSERT_EQ, FIX_A, 7, @"左结合除法"
 NONG += RESULT
 
 ;---- 比较 / 逻辑 ----
@@ -60,32 +60,32 @@ CALL ASSERT_TRUE, 5 != 4, @"!="
 NONG += RESULT
 
 ;---- 位运算 ----
-A = 6
-CALL ASSERT_EQ, A & 3, 2, @"6 & 3"
+FIX_A = 6
+CALL ASSERT_EQ, FIX_A & 3, 2, @"6 & 3"
 NONG += RESULT
-CALL ASSERT_EQ, A | 1, 7, @"6 | 1"
+CALL ASSERT_EQ, FIX_A | 1, 7, @"6 | 1"
 NONG += RESULT
-CALL ASSERT_EQ, A ^ 3, 5, @"6 ^ 3（异或）"
+CALL ASSERT_EQ, FIX_A ^ 3, 5, @"6 ^ 3（异或）"
 NONG += RESULT
-CALL ASSERT_EQ, A << 2, 24, @"6 << 2"
+CALL ASSERT_EQ, FIX_A << 2, 24, @"6 << 2"
 NONG += RESULT
-CALL ASSERT_EQ, A >> 1, 3, @"6 >> 1"
+CALL ASSERT_EQ, FIX_A >> 1, 3, @"6 >> 1"
 NONG += RESULT
-SETBIT A, 0
-CALL ASSERT_EQ, A, 7, @"SETBIT A, 0"
+SETBIT FIX_A, 0
+CALL ASSERT_EQ, FIX_A, 7, @"SETBIT FIX_A, 0"
 NONG += RESULT
-CLEARBIT A, 0
-CALL ASSERT_EQ, A, 6, @"CLEARBIT A, 0"
+CLEARBIT FIX_A, 0
+CALL ASSERT_EQ, FIX_A, 6, @"CLEARBIT FIX_A, 0"
 NONG += RESULT
-INVERTBIT A, 1
-CALL ASSERT_EQ, A, 4, @"INVERTBIT A, 1"
+INVERTBIT FIX_A, 1
+CALL ASSERT_EQ, FIX_A, 4, @"INVERTBIT FIX_A, 1"
 NONG += RESULT
 CALL ASSERT_EQ, GETBIT(6, 1), 1, @"GETBIT(6, 1)"
 NONG += RESULT
 
 ;---- 三元 ----
-A = 1
-CALL ASSERT_EQ, A == 1 ? 10 # 20, 10, @"三元运算符 ? #（Emuera 用 # 分隔假分支）"
+FIX_A = 1
+CALL ASSERT_EQ, FIX_A == 1 ? 10 # 20, 10, @"三元运算符 ? #（Emuera 用 # 分隔假分支）"
 NONG += RESULT
 
 ;---- 数组（一维/二维）与下标 ----
@@ -121,17 +121,17 @@ CALL ASSERT_EQ, ARR:1, 1, @"SWAP 交换后 ARR:1"
 NONG += RESULT
 
 ;---- TIMES（小数乘法，结果取整）----
-A = 100
-TIMES A, 1.5
-CALL ASSERT_EQ, A, 150, @"TIMES A, 1.5"
+FIX_A = 100
+TIMES FIX_A, 1.5
+CALL ASSERT_EQ, FIX_A, 150, @"TIMES FIX_A, 1.5"
 NONG += RESULT
 
 ;---- 字符串变量与字符串插值 ----
-S = ABC
-CALL ASSERT_SEQ, S, "ABC", @"S = ABC"
+FIX_S = ABC
+CALL ASSERT_SEQ, FIX_S, "ABC", @"FIX_S = ABC"
 NONG += RESULT
-S '= "X" + S + "Y"
-CALL ASSERT_SEQ, S, "XABCY", @"字符串连接 +"
+FIX_S '= "X" + FIX_S + "Y"
+CALL ASSERT_SEQ, FIX_S, "XABCY", @"字符串连接 +"
 NONG += RESULT
 
 ;---- ARG/RESULTS 系统槽 ----

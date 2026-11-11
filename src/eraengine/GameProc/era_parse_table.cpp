@@ -663,6 +663,7 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
         scan = &localScan;
     }
     registerScriptDeclarations(scriptName, *scan);
+    applyDeclarationErrors(data.lines);
 
     QString currentFunction;   // **函数名**事实（形参/事件/RETURNF/展示）
     int currentFunctionLine = -1;   // 段起点（预处理后行序里的 @ 标签下标；文件头 = -1）
@@ -980,6 +981,7 @@ declscan::BuiltScript EraParseTable::buildScriptAst(const QString& scriptName,
         line.scopeKey = currentScope;
         out.append(line);
     }
+    applyDeclarationErrors(out);
     return built;
 }
 
@@ -1326,6 +1328,27 @@ void EraParseTable::prepareScriptDeclarations(const QString& scriptName) {
     m_variables.removeGlobalDeclarationsFrom(scriptName);
     if (m_variableStorage) m_variableStorage->removeCharaDataDeclarationsFrom(scriptName);
     m_declarationScripts.remove(scriptName);
+}
+
+// C# IdentifierDictionary.cs:295-323,393-421 sets warnLevel=2;
+// UserDefinedVariable.cs:178-188 throws CodeEE(errMes, sc). Preserve that
+// declaration-line failure for buildScriptAst, pre-registration and parallel
+// loader ASTs alike. Match the original physical location, never the AST index.
+void EraParseTable::applyDeclarationErrors(QList<LogicalLine>& lines) const {
+    QHash<QString, QHash<int, QString>> errors;
+    for (const auto& diagnostic : m_diagnostics.all()) {
+        if (diagnostic.code == QLatin1String(DiagCode::kDeclError)
+            && diagnostic.effect == DiagEffect::RejectLine)
+            errors[diagnostic.file].insert(diagnostic.line, diagnostic.message);
+    }
+    for (LogicalLine& line : lines) {
+        const auto file = errors.constFind(line.position.filename);
+        if (file == errors.cend()) continue;
+        const auto error = file->constFind(line.position.lineNumber);
+        if (error == file->cend()) continue;
+        line.isError = true;
+        line.mutableErrMes() = *error;
+    }
 }
 
 void EraParseTable::registerScriptDeclarations(const QString& scriptName,

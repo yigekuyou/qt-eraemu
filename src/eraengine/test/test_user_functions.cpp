@@ -22,7 +22,7 @@
 // ErbLoader.parseLabel / Process.callFunction）：
 //   1. 形参归类 classifyUserParam（ARG / ARGS / 私有变量）
 //   2. 标签两种语法的解析：@F(A,B) 与 @F, ARGS, ARG, ARGS:1
-//   3. 声明节点：名字 / 形参表 / #FUNCTION(S) 返回类型 / #SINGLE 等 / 体区间
+//   3. 声明节点：名字 / 形参表 / #FUNCTION(FIX_S) 返回类型 / #SINGLE 等 / 体区间
 //   4. 作用域与参数绑定：CALL 语句调用 + 式中调用（表达式函数）
 //   5. 实参个数校验（解析期告警）
 // ---------------------------------------------------------------------------
@@ -149,10 +149,10 @@ int main(int argc, char* argv[]) {
         QStringLiteral("OUT1 = ARG"),
         QStringLiteral("OUT2 = STRLENS(ARGS)"),                      // 7
         QStringLiteral("RETURN"),                      // 8
-        QStringLiteral("@INT_FN(X)"),                  // 9  #FUNCTION
-        QStringLiteral("#DIM X"),                      // 私有整型变量 -> Int
+        QStringLiteral("@INT_FN(FIX_X)"),                  // 9  #FUNCTION
+        QStringLiteral("#DIM FIX_X"),                      // 私有整型变量 -> Int
         QStringLiteral("#FUNCTION"),                   // 10
-        QStringLiteral("RETURN X * 10"),               // 11
+        QStringLiteral("RETURN FIX_X * 10"),               // 11
         QStringLiteral("@EVT()"),                      // 12 #SINGLE
         QStringLiteral("#SINGLE"),                     // 13
         QStringLiteral("RETURN")                       // 14
@@ -180,9 +180,9 @@ int main(int argc, char* argv[]) {
     check(intFn && intFn->isMethod && intFn->returnType == OperandType::Int,
           "INT_FN 是 #FUNCTION，返回 Int");
     check(intFn && intFn->paramCount() == 1 && intFn->params.at(0).target == UserParamTarget::LocalVar,
-          "INT_FN 形参 X 归为私有变量");
+          "INT_FN 形参 FIX_X 归为私有变量");
     check(intFn && intFn->params.at(0).typeKnown && intFn->params.at(0).type == OperandType::Int,
-          "INT_FN 形参 X 类型由 #DIM 回填为 Int（强类型）");
+          "INT_FN 形参 FIX_X 类型由 #DIM 回填为 Int（强类型）");
 
     const UserFunctionDecl* evt = table.userFunction("EVT");
     check(evt && evt->isSingle, "EVT 带 #SINGLE 标志");
@@ -210,9 +210,9 @@ int main(int argc, char* argv[]) {
             QStringLiteral("@A"),
             QStringLiteral("B = ONE(1, 2, 3)"),   // ONE 只有 1 个形参 -> 实参过多
             QStringLiteral("RETURN"),
-            QStringLiteral("@ONE(X)"),
+            QStringLiteral("@ONE(FIX_X)"),
             QStringLiteral("#FUNCTION"),
-            QStringLiteral("RETURN X")
+            QStringLiteral("RETURN FIX_X")
         };
         t2.loadScript("bad", buildLines(t2, bad));
         t2.markLoadComplete();
@@ -235,15 +235,15 @@ int main(int argc, char* argv[]) {
             QStringLiteral("R3 = AUTOCONV(42)"),     // 3 Int -> Str 形参：允许（自动 TOSTR）
             QStringLiteral("R4 = TOOMANY(1, 2, 3)"), // 4 实参过多
             QStringLiteral("RETURN"),                // 5
-            QStringLiteral("@TYPED(N, S)"),          // 6
-            QStringLiteral("#DIM N"),                // 7
-            QStringLiteral("#DIMS S"),               // 8
+            QStringLiteral("@TYPED(FIX_N, FIX_S)"),          // 6
+            QStringLiteral("#DIM FIX_N"),                // 7
+            QStringLiteral("#DIMS FIX_S"),               // 8
             QStringLiteral("#FUNCTION"),             // 9
-            QStringLiteral("RETURN N"),              // 10
-            QStringLiteral("@BAD(X)"),               // 11
-            QStringLiteral("#DIM X"),                // 12
+            QStringLiteral("RETURN FIX_N"),              // 10
+            QStringLiteral("@BAD(FIX_X)"),               // 11
+            QStringLiteral("#DIM FIX_X"),                // 12
             QStringLiteral("#FUNCTION"),             // 13
-            QStringLiteral("RETURN X"),              // 14
+            QStringLiteral("RETURN FIX_X"),              // 14
             QStringLiteral("@AUTOCONV(S2)"),         // 15
             QStringLiteral("#DIMS S2"),              // 16
             QStringLiteral("#FUNCTIONS"),            // 17
@@ -261,9 +261,9 @@ int main(int argc, char* argv[]) {
         const UserFunctionDecl* tdecl = t3.userFunction("TYPED");
         check(tdecl && tdecl->paramCount() == 2, "TYPED 形参 2 个");
         check(tdecl && tdecl->params.at(0).typeKnown && tdecl->params.at(0).type == OperandType::Int,
-              "形参 N（#DIM）-> Int");
+              "形参 FIX_N（#DIM）-> Int");
         check(tdecl && tdecl->params.at(1).typeKnown && tdecl->params.at(1).type == OperandType::Str,
-              "形参 S（#DIMS）-> Str");
+              "形参 FIX_S（#DIMS）-> Str");
         check(tdecl && tdecl->isMethod && tdecl->returnType == OperandType::Int,
               "TYPED #FUNCTION -> 返回 Int");
 
@@ -634,15 +634,15 @@ int main(int argc, char* argv[]) {
             QStringLiteral("CALL THUMBS(3)"),
             QStringLiteral("SECOND = FIRST_COL"),    // 第 2 次调用**进入时**的 COL
             QStringLiteral("RETURN"),
-            QStringLiteral("@THUMBS(N)"),
-            QStringLiteral("#DIM N"),
+            QStringLiteral("@THUMBS(FIX_N)"),
+            QStringLiteral("#DIM FIX_N"),
             QStringLiteral("#DIM DYNAMIC COL"),
             QStringLiteral("#DIM DYNAMIC ROW"),
             QStringLiteral("#DIM STATIC KEEP"),
             QStringLiteral("FIRST_COL = COL"),       // DYNAMIC：每次进入都应是 0
             QStringLiteral("FIRST_ROW = ROW"),
             QStringLiteral("KEEP_AT_ENTRY = KEEP"),  // STATIC：第二次进入应是上一轮的值
-            QStringLiteral("FOR LOCAL, 0, N"),
+            QStringLiteral("FOR LOCAL, 0, FIX_N"),
             QStringLiteral("COL = COL + 1"),
             QStringLiteral("KEEP = KEEP + 1"),
             QStringLiteral("NEXT"),
@@ -726,14 +726,14 @@ int main(int argc, char* argv[]) {
             {"GETMETH(\"F\", -9, 3)", 4, {}},
             {"GETMETH(\"F\", -9, 3, 4)", {}, "实参过多"},
             {"GETMETH(\"F\", -9, \"text\")", {}, "字符串"},
-            {"GETMETHS(\"S\", \"fallback\", \"a\", \"b\")", {}, "实参过多"},
-            {"GETMETHS(\"S\", \"fallback\", 3)", {}, "类型不正确"},
-            {"GETMETH(\"S\", -9)", {}, "返回值的类型"},
+            {"GETMETHS(\"FIX_S\", \"fallback\", \"a\", \"b\")", {}, "实参过多"},
+            {"GETMETHS(\"FIX_S\", \"fallback\", 3)", {}, "类型不正确"},
+            {"GETMETH(\"FIX_S\", -9)", {}, "返回值的类型"},
             {"GETMETHS(\"F\", \"fallback\")", {}, "返回值的类型"},
             {"GETMETH(\"F\", -9)", 1, {}},
-            {"GETMETHS(\"S\", \"fallback\")", "", {}},
+            {"GETMETHS(\"FIX_S\", \"fallback\")", "", {}},
             {"EXISTMETH(\"F\")", 1, {}},
-            {"EXISTMETH(\"S\")", 2, {}},
+            {"EXISTMETH(\"FIX_S\")", 2, {}},
             {"GETMETH(\"DEFAULT_I\", -9)", 72, {}},
             {"GETMETH(\"DEFAULT_I\", -9, , 3)", 73, {}},
             {"GETMETHS(\"DEFAULT_S\", \"fallback\", , \"!\")", "default!", {}},
@@ -781,15 +781,15 @@ int main(int argc, char* argv[]) {
                 "NUMBERS:0 = 42", "TEXTS:0 '= \"ref\"", "MATRIX:0:0 = 87",
                 "FLAG:3 = TEXTS:0 == \"ref\"", "FLAG:0 = 0",
                 (text ? "SAVESTR:2 '= " : "FLAG:2 = ") + test.expression, "RETURN",
-                "@F(X)", "#FUNCTION", "#DIM X", "FLAG:0 = 1", "RETURNF X + 1",
-                "@S(X)", "#FUNCTIONS", "#DIMS X", "FLAG:0 = 1", "RETURNF X",
-                "@DEFAULT_I(X = 7, Y = 2)", "#FUNCTION", "#DIM X", "#DIM Y", "RETURNF X * 10 + Y",
-                "@DEFAULT_S(X = \"default\", Y = \"?\")", "#FUNCTIONS", "#DIMS X", "#DIMS Y", "RETURNF X + Y",
+                "@F(FIX_X)", "#FUNCTION", "#DIM FIX_X", "FLAG:0 = 1", "RETURNF FIX_X + 1",
+                "@FIX_S(FIX_X)", "#FUNCTIONS", "#DIMS FIX_X", "FLAG:0 = 1", "RETURNF FIX_X",
+                "@DEFAULT_I(FIX_X = 7, FIX_Y = 2)", "#FUNCTION", "#DIM FIX_X", "#DIM FIX_Y", "RETURNF FIX_X * 10 + FIX_Y",
+                "@DEFAULT_S(FIX_X = \"default\", FIX_Y = \"?\")", "#FUNCTIONS", "#DIMS FIX_X", "#DIMS FIX_Y", "RETURNF FIX_X + FIX_Y",
                 "@REQUIRED(FLAG:1)", "#FUNCTION", "FLAG:0 = 1", "RETURNF FLAG:1",
                 "@REQUIRED_S(SAVESTR:0)", "#FUNCTIONS", "FLAG:0 = 1", "RETURNF SAVESTR:0",
-                "@RI(X, ARG)", "#FUNCTION", "#DIM REF X, 0", "FLAG:0 = 1", "RETURNF X:0",
-                "@RS(X, ARG)", "#FUNCTIONS", "#DIMS REF X, 0", "FLAG:0 = 1", "RETURNF X:0",
-                "@R2(X)", "#FUNCTION", "#DIM REF X, 0, 0", "RETURNF X:0:0",
+                "@RI(FIX_X, ARG)", "#FUNCTION", "#DIM REF FIX_X, 0", "FLAG:0 = 1", "RETURNF FIX_X:0",
+                "@RS(FIX_X, ARG)", "#FUNCTIONS", "#DIMS REF FIX_X, 0", "FLAG:0 = 1", "RETURNF FIX_X:0",
+                "@R2(FIX_X)", "#FUNCTION", "#DIM REF FIX_X, 0, 0", "RETURNF FIX_X:0:0",
                 "@PLAIN", "FLAG:0 = 1", "RETURN"
             };
             if (test.shadow) program.append({
@@ -813,7 +813,7 @@ int main(int argc, char* argv[]) {
                 check(actual.toString() == test.expected.toString(),
                       test.expression + " returns " + actual.toString() + " expected " + test.expected.toString());
                 if (test.expression.startsWith("GETMETH(\"F\"")
-                    || test.expression.startsWith("GETMETHS(\"S\"")
+                    || test.expression.startsWith("GETMETHS(\"FIX_S\"")
                     || test.expression.startsWith("GETMETH(\"RI\"")
                     || test.expression.startsWith("GETMETHS(\"RS\""))
                     check(vars.getFlag(0) == 1,

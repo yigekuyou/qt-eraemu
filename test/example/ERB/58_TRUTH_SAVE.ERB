@@ -9,34 +9,34 @@
 ;=============================================================
 @TEST_TRUTH_SAVE
 #DIM FAILS
-#DIM I
-#DIM A
+#DIM FIX_I
+#DIM FIX_A
 #DIM HIT
 
 ;---- 一：逻辑运算真值 ----
-A = (0 && 0) || 1
-CALL ASSERT_EQ, A, 1, "B1 (0&&0)||1 = 1"
+FIX_A = (0 && 0) || 1
+CALL ASSERT_EQ, FIX_A, 1, "B1 (0&&0)||1 = 1"
 FAILS += RESULT
-A = (0 && 0) || 0
-CALL ASSERT_EQ, A, 0, "B2 (0&&0)||0 = 0"
+FIX_A = (0 && 0) || 0
+CALL ASSERT_EQ, FIX_A, 0, "B2 (0&&0)||0 = 0"
 FAILS += RESULT
-A = 0 || 1
-CALL ASSERT_EQ, A, 1, "B3 0||1 = 1"
+FIX_A = 0 || 1
+CALL ASSERT_EQ, FIX_A, 1, "B3 0||1 = 1"
 FAILS += RESULT
-A = 1 && 0
-CALL ASSERT_EQ, A, 0, "B4 1&&0 = 0"
+FIX_A = 1 && 0
+CALL ASSERT_EQ, FIX_A, 0, "B4 1&&0 = 0"
 FAILS += RESULT
-A = (1 == 1) && (2 == 2)
-CALL ASSERT_EQ, A, 1, "B5 比较结果参与与运算"
+FIX_A = (1 == 1) && (2 == 2)
+CALL ASSERT_EQ, FIX_A, 1, "B5 比较结果参与与运算"
 FAILS += RESULT
-A = ("甲" == "甲")
-CALL ASSERT_EQ, A, 1, "B6 字符串相等 = 1"
+FIX_A = ("甲" == "甲")
+CALL ASSERT_EQ, FIX_A, 1, "B6 字符串相等 = 1"
 FAILS += RESULT
-A = ("甲" == "乙")
-CALL ASSERT_EQ, A, 0, "B7 字符串不等 = 0"
+FIX_A = ("甲" == "乙")
+CALL ASSERT_EQ, FIX_A, 0, "B7 字符串不等 = 0"
 FAILS += RESULT
-A = 1 || (0 && 0)
-CALL ASSERT_EQ, A, 1, "B8 1||(0&&0) = 1（与 B1 书写顺序相反，结论相同）"
+FIX_A = 1 || (0 && 0)
+CALL ASSERT_EQ, FIX_A, 1, "B8 1||(0&&0) = 1（与 B1 书写顺序相反，结论相同）"
 FAILS += RESULT
 
 ;---- 二：SIF 单条件与 IF 结论一致 ----

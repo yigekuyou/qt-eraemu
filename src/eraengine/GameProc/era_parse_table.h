@@ -499,6 +499,7 @@ public:
     // 装载器按**预处理后**的行登记声明（与构建期所见逐字一致），随后结算
     // 维数/初值/用户函数类型；于是构建期解析器即可拿到完整用户变量类型，
     // 字符串赋值在构建期即按 StrForm 定型，收尾只需校验用户变量合法性。
+    void setDeclarationMacroNames(const QSet<QString>& names) { m_variables.setMacroNames(names); }
     void beginDeclarationPreRegistration();
     // 登记一条**已由扫描器判定**的声明（declscan::scanScript 的产物）。
     // 段身份（scriptName + segmentStart）与私有/广域判定都在站点里 —— 调用方
@@ -509,6 +510,7 @@ public:
     // loadScript 都调它。本版本已由预登记或构建入口登记过 => 空操作。
     // 登记循环本身也只有一份（declscan::registerScannedDeclarations）。
     void registerScriptDeclarations(const QString& scriptName, const declscan::Scan& scan);
+    void applyDeclarationErrors(QList<LogicalLine>& lines) const;
     [[nodiscard]] bool declarationsPreRegistered() const { return m_declarationsPreRegistered; }
 
     // ---- VARI / VARS（emuera.em 的**作用域变量声明**，emuera.net 系）--------

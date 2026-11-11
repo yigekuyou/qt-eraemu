@@ -27,6 +27,7 @@
 // （C# 只 ShiftNext 掉符号，名字由 LexicalAnalyzer 读，它会跳空白）。
 // ---------------------------------------------------------------------------
 #include <QCoreApplication>
+#include <cstdio>
 #include <QDebug>
 #include <QFile>
 #include <QList>
@@ -46,7 +47,7 @@ static int g_failures = 0;
 
 static void check(bool cond, const QString& what) {
     if (cond) qDebug().noquote() << "  [ok ]" << what;
-    else { qDebug().noquote() << "  [FAIL]" << what; ++g_failures; }
+    else { std::fprintf(stderr, "[FAIL] %s\n", qPrintable(what)); ++g_failures; }
 }
 
 // 装载一组脚本并收尾，返回结构化诊断。
@@ -323,7 +324,7 @@ int main(int argc, char* argv[]) {
         // REF 形参：省略 / 传字面量都要报（编译期就能确定运行必炸）
         const ParseDiagnostics d = loadScripts({
             {QStringLiteral("a.ERB"),
-             QStringLiteral("@MAIN\nCALL R()\nCALL R(1)\nRETURN\n@R(A)\n#DIM REF A, 3\nRETURN\n")}});
+             QStringLiteral("@MAIN\nCALL R()\nCALL R(1)\nRETURN\n@R(FIX_A)\n#DIM REF FIX_A, 3\nRETURN\n")}});
         const auto hits = withCode(d, DiagCode::kArgCheck);
         check(hits.size() == 2, "REF 形参被省略/传字面量 -> 各报一条");
     }
@@ -405,13 +406,13 @@ int main(int argc, char* argv[]) {
         // 3/6 看不见的「除数字面 0、被除数含变量」形态。
         const ParseDiagnostics d = loadScripts({
             {QStringLiteral("a.ERB"),
-             QStringLiteral("@MAIN\n#DIM Y\nPRINTV Y / 0\nPRINTV Y % 0\nRETURN\n")}});
+             QStringLiteral("@MAIN\n#DIM FIX_Y\nPRINTV FIX_Y / 0\nPRINTV FIX_Y % 0\nRETURN\n")}});
         check(withCode(d, DiagCode::kStaticValue).size() == 2, "字面量除零 / 取模零 -> 各报一条");
     }
     {
         const ParseDiagnostics d = loadScripts({
             {QStringLiteral("a.ERB"),
-             QStringLiteral("@MAIN\n#DIM Y\nY = 2\nPRINTV 10 / Y\nRETURN\n")}});
+             QStringLiteral("@MAIN\n#DIM FIX_Y\nFIX_Y = 2\nPRINTV 10 / FIX_Y\nRETURN\n")}});
         check(withCode(d, DiagCode::kStaticValue).isEmpty(), "除数是变量 -> 不判定");
     }
 
@@ -466,8 +467,8 @@ int main(int argc, char* argv[]) {
                             // —— 即使同名私有声明存在也不该报（eraMegaten 的
                             // `ALIGNMENT LEFT`/`SETCOLORBYNAME Red` 共 362 处）。
                             "@PIC\n"            // 15
-                            "#DIMS LEFT\n"      // 16 让 LEFT/Red 成为「别的函数的私有名」
-                            "#DIMS Red\n"       // 17
+                            "#DIMS RAW_LEFT\n"      // 16 LEFT 是内建方法名，改用合法变量名
+                            "#DIMS Red\n"       // 17 Red 仍与原始文本颜色实参同名
                             "RETURN\n"          // 18
                             "@DRAWER\n"         // 19
                             "ALIGNMENT LEFT\n"  // 20 关键字，不是变量 -> 不报

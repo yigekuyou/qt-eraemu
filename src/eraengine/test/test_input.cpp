@@ -875,12 +875,12 @@ int main(int argc, char* argv[]) {
 
         const QStringList src = {
             "@SYSTEM_TITLE",
-            "#DIMS S",                       // 未声明时按整数存，读取口径会不符
+            "#DIMS FIX_S",                       // 未声明时按整数存，读取口径会不符
             "#DIMS T2",
             "TINPUT 300,1234,0,\"\"",     // 逗号形态 + 4 个参数
             "A = RESULT",
             "TINPUTS 300,\"abc\",0,\"\"",
-            "S '= RESULTS",
+            "FIX_S '= RESULTS",
             "TONEINPUTS 300,\"p\",1",
             "T2 '= RESULTS",
             "INPUT"
@@ -897,7 +897,7 @@ int main(int argc, char* argv[]) {
               "TINPUT 超时交付**第 2 参缺省值 1234**（不是 0）");
         check(pending.size() == 1 && pending.first().ms == 300, "TINPUTS 登记计时器");
         fire();
-        check(storage.getGlobalStr1DInCurrentFrame("S", 0) == QLatin1String("abc"),
+        check(storage.getGlobalStr1DInCurrentFrame("FIX_S", 0) == QLatin1String("abc"),
               "TINPUTS 超时交付字符串缺省值 \"abc\"（字面量不可当表达式求值）");
         check(pending.size() == 1 && pending.first().ms == 300, "TONEINPUTS 登记计时器");
         fire();

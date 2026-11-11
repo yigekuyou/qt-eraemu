@@ -3,16 +3,16 @@
 ;=============================================================
 @TEST_CONTROL
 #DIM NONG
-#DIM I
+#DIM FIX_I
 #DIM TOTAL
 
 PRINTL == 组3：控制流 ==
 
 ;---- IF / ELSEIF / ELSE / ENDIF ----
-I = 2
-IF I == 1
+FIX_I = 2
+IF FIX_I == 1
 	TOTAL = 0
-ELSEIF I == 2
+ELSEIF FIX_I == 2
 	TOTAL = 20
 ELSE
 	TOTAL = 30
@@ -22,12 +22,12 @@ NONG += RESULT
 
 ;---- SIF ----
 TOTAL = 0
-SIF I == 2
+SIF FIX_I == 2
 	TOTAL = 1
 CALL ASSERT_EQ, TOTAL, 1, @"SIF 条件成立执行下一行"
 NONG += RESULT
 TOTAL = 0
-SIF I == 9
+SIF FIX_I == 9
 	TOTAL = 1
 CALL ASSERT_EQ, TOTAL, 0, @"SIF 条件不成立跳过"
 NONG += RESULT
@@ -66,40 +66,40 @@ NONG += RESULT
 
 ;---- FOR / NEXT（自定义变量与步长）----
 TOTAL = 0
-FOR I, 2, 10, 2
-	TOTAL += I
+FOR FIX_I, 2, 10, 2
+	TOTAL += FIX_I
 NEXT
 CALL ASSERT_EQ, TOTAL, 20, @"FOR 2..9 步长 2 求和"
 NONG += RESULT
 
 ;---- WHILE / WEND ----
-I = 0
+FIX_I = 0
 TOTAL = 0
-WHILE I < 4
-	I += 1
-	TOTAL += I
+WHILE FIX_I < 4
+	FIX_I += 1
+	TOTAL += FIX_I
 WEND
 CALL ASSERT_EQ, TOTAL, 10, @"WHILE 累加"
 NONG += RESULT
 
 ;---- DO / LOOP（先执行后判断）----
-I = 100
+FIX_I = 100
 TOTAL = 0
 DO
-	TOTAL = I
-	I += 1
-LOOP I < 1
+	TOTAL = FIX_I
+	FIX_I += 1
+LOOP FIX_I < 1
 CALL ASSERT_EQ, TOTAL, 100, @"DO/LOOP 至少执行一次"
 NONG += RESULT
 
 ;---- BREAK / CONTINUE ----
 TOTAL = 0
-FOR I, 0, 10
-	SIF I == 3
+FOR FIX_I, 0, 10
+	SIF FIX_I == 3
 		CONTINUE
-	SIF I == 6
+	SIF FIX_I == 6
 		BREAK
-	TOTAL += I
+	TOTAL += FIX_I
 NEXT
 CALL ASSERT_EQ, TOTAL, 12, @"CONTINUE 跳过 3，BREAK 到 6 前停"
 NONG += RESULT
@@ -107,8 +107,8 @@ NONG += RESULT
 ;---- 嵌套循环 + BREAK ----
 TOTAL = 0
 REPEAT 3
-	FOR I, 0, 10
-		SIF I == 2
+	FOR FIX_I, 0, 10
+		SIF FIX_I == 2
 			BREAK
 		TOTAL += 1
 	NEXT

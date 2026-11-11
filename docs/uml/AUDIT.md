@@ -613,3 +613,93 @@ iteration 13 最后验证：构建因 Qt `slots` 宏与成员名冲突失败，c
 `.goose/ralph/work-summary.txt`。C3 提交包括三名单重置、坏 payload 清理及 MAP 顺序，
 没有新增/删除 CMake 测试注册；反转的 overlay 断言及 C# 否证出处见前表。
 C1 全类别声明冲突仍未实现，整体不能 SHIP。
+
+### C1：生产入口语义红测与全量名字取证（iteration 15，未完成）
+
+修改前类别表仍见上文「C1：修改前类别对照」。新增
+`test_load_contracts::declarationNameCollisions`，分别走 `buildScriptAst/loadScript`
+与 `beginDeclarationPreRegistration/preRegisterDeclaration`，覆盖全局/私有、普通/SAVEDATA、
+Reserved、SystemInstrument、SystemMethod、SystemVariable 及用户广域同名。
+断言要求声明行 `isError`、Error 诊断同时包含名字和类别、拒绝登记且无关脚本仍可装载。
+原有 SAVEDATA 专用回归保留。未新增测试注册，继续使用现有 test_load_contracts。
+
+本轮新增测试首轮遇重载歧义，已通过显式 `QStringList` 修正；该编译失败不是语义证据。
+修正后成功编译，生产测试 exit=8：
+`[FAIL] C1: declaration isError for DAY`、
+`[FAIL] C1: declaration error names variable and category: DAY`、
+`[FAIL] C1: invalid declaration not registered: DAY`；RESULT 等同样失败。
+日志 `.goose/ralph/iteration15-fixed-red-build.log` 与
+`.goose/ralph/iteration15-c1-semantic-red.log`。产品实现未修改，未取得绿测，不提交。
+
+逐名取证以私家 `Statements/Variable/VariableData.cs:149–351` 实际
+`varTokenDic.Add` / `localvarTokenDic.Add` 为准，完整对照（每名附行）保存在
+`.goose/ralph/iteration15-c1-system-names.md`。
+端口 constexpr 类型表缺 DAYNAME、TIMENAME、MONEYNAME、GAMEBASE_URL、GAMEBASE_VERSIONNAME；
+额外有 NOTUSE_38（私家没有注册，不可仅因 VariableCode 存在就拒绝用户声明）。
+`systemStorageNames()` 只含部分具有独立存储槽的名字，不是完整内建名字表。
+
+补充 UserRefMethod 可达性取证：私家
+`Loader/ErhLoader.cs:384–390` 的 `analyzeSharpFunction` 直接
+`throw new NotImplCodeEE()`，`idDic.AddRefMethod(UserDefinedRefMethod.Create(data))`
+被注释。`Data/IdentifierDictionary.cs:454–457` 仍定义 AddRefMethod 的名字登记，
+:417–420 仍定义声明碰撞为 level 2。后续实现应保留该分类身份接口并说明当前声明入口
+不可达，不应误把普通 ERB `#FUNCTION` 的标签归为 UserRefMethod。
+
+下轮：实现全类别检查，删除 SAVEDATA 专用枚举，接通真实宏名字；修改与 C# 相反的
+夹具并逐项注明出处；红证据已存在，修复后跑零告警构建、全量 ctest 和 plantuml，
+全绿才提交。本项未完成，整体仍不得 SHIP。
+
+
+### C# 对照（2026-11-11 第二轮）
+
+| 编号 | C# 出处 | C# 行为 | 端口原行为 | 本轮动作（改/已核无需改） |
+| --- | --- | --- | --- | --- |
+| C1 | 私家 `Runtime/Script/Data/IdentifierDictionary.cs:134-184,295-323,393-420`；`Runtime/Script/Data/UserDefinedVariable.cs:178-188` | Reserved/SystemInstrument/SystemMethod/SystemVariable/UserMacro/UserGlobalVariable/UserRefMethod 全部 `warnLevel=2`，声明路径 `errLevel>=2` 抛 `CodeEE`；消息分别为 `VarConflictReservedWord`、`VarNameAlreadyUsedInternalInstruction`、`VarNameAlreadyUsedInternalVariable`、`VarNameAlreadyUsedMacro`、`VarNameAlreadyUsedGlobalVariable`、`VarNameAlreadyUsedRefFunction` | 仅 SAVEDATA 的 `BuiltinSavedataConflict`，全局重复 Warning，私有可遮蔽广域；系统名只取部分存储槽 | 改：共享声明入口在登记前按 C# 类别报 Error；删除 SAVEDATA 专用状态；私有/普通/全局/存档统一拒绝；补 `DAYNAME/GAMEBASE_URL/GAMEBASE_VERSIONNAME/MONEYNAME/TIMENAME`，排除端口独有 `NOTUSE_38`；宏名由真实预处理器传入。原 SAVEDATA/私有遮蔽断言按 `UserDefinedVariable.cs:178-188` 反转。 |
+| C2 | 私家 `Function/Creator.Method.cs:2365-2382` `GetVariableToken(...) == null -> throw CodeEE(trerror.NotVariableName...)`；`Variable/VariableData.cs:17-24` | 未知 VARSIZE 报错；数据块声明时分配，无 lazy geometry/cells 差异 | 端口未知名曾回落 geometry 的 `allocatedSlots` | 前轮守卫、CHARADATA 身份及 allocatedSlots 内部化保留；评审发现指令 REF 目标仍有空 shape 静默成功缺口，另作 C2 独立修正。 |
+| C3 | 私家 `Variable/VariableData.cs:19-21,1089,1114,1138` | MAP/DT Clear 内容保留条目；XML Remove 条目；三张名单分开 | 端口三族 reset 与名单已分别实现；MAP 槽序已对齐 Dictionary | 已核无需改。 |
+| C4 | 私家 `GameView/EmueraConsole.cs:479-486,643-650`；`Instraction.Child.cs:847,902,858,913,1098,1148`；`Process.SystemProc.cs:146` | WaitInput 单 setter；INPUT 家族各一次 ApplyTextBoxChanges；WaitInput 内 presetTimer；OneInput 走 update_lastinput | 端口 runner 单次发布、machine 负责状态/计时；preset 消费一次；无 OneInput 等价状态 | 已核无需改；C# 的文本 setter 是 `MainWindow.ChangeTextBox`，不是 INPUT 隐式消费。 |
+| C5 | 私家 `Loader/ErbLoader.cs:343` `IfFileLoadClearLabelWithPath(filename)`；`Data/LabelDictionary.cs:177`；`Script/Process.cs:254`；`UserDefinedVariable.cs:178-188` | label 按文件撤销；变量声明 Add 无撤销等价，重复会撞 | 端口按文件撤销 label/param/function，并做变量 first-wins withdrawal；这是 I3 必要的增量一致性能力 | 已核无需改：按文件贡献完整，C# 对变量不具备撤销能力，判据 I3。 |
+| C6 | 私家 `Process.SystemProc.cs:103-109,379-382` | setWaitInput 只 WaitInput；调用方随后写 SystemState；无同步输入宿主，顺序不可观测 | 端口同步宿主先写等待状态再通知；延后路径保持 C# 的 request→state 业务顺序 | 已核无需改；代码注释标明提前状态仅用于同步宿主保护。 |
+
+C1 类别优先级与端口动作对照：Reserved → SystemMethod/Instrument → SystemVariable → UserMacro → UserGlobalVariable → UserRefMethod；每类均声明期 Error、含变量名、拒绝登记。`UserRefMethod` 只由显式注册接口覆盖；私家 `ErhLoader.cs:384-390` 的 `analyzeSharpFunction` 当前直接 `NotImplCodeEE`，普通 `#FUNCTION` 不归此类。
+
+C1–C6 → commit → 测试 → C# 出处：本轮 C1 尚未提交（待全量绿测后独立中文提交）；`test_load_contracts` 的 `declarationNameCollisions`/`macroNameCollision` 覆盖两条生产登记入口、声明行 `isError`、诊断、拒绝登记和无关脚本；C2 `test_array_shape`/`test_statements`，C3 `test_extension_roundtrip`，C4 `test_input`，C5 `test_load_contracts`，C6 输入回归沿前轮提交。出处分别见本表 C1–C6。
+
+
+### iteration 16 状态更正（未完成，禁止 SHIP）
+
+本轮新加的汇总表是待验证实现清单，不替代之前各轮已取得的证据。C1 产品已新增全类别名字检查与宏身份传播，删除 SAVEDATA 专用枚举；诊断和拒绝登记的回归已通过到相应断言，但声明行 `isError` 尚未接线，仍失败，不能称修复完成。实际测试还暴露许多旧夹具声明内建单字母和广域/私有遮蔽，需要成组修改源码及查询引用。机械替换尝试已撤回；不得以表中“改”字推定全量绿。C4 等 C2–C6 的精确出处继续以前文已核证据为准，新表的缩写路径/概述不可替代原始行号核验。
+
+构建曾成功零告警；后续一次 unused-function 编译错误已修正并再构建成功；完整 ctest 前台 60 秒中断，无完整结果；定向 control_flow/save_variable_map/load_contracts 共 4 项全红。本轮不提交，不创建 work-complete。下一轮先修声明诊断到 isError 的映射，再迁移非法夹具，完整绿后才按 R9 提交。
+
+### iteration 17：声明拒绝事实接线与非法夹具迁移（待本轮全量验证）
+
+C1 `kDeclError` 名字冲突改用 `RejectLine`，按原文件和物理行把同一个诊断应用于
+`buildScriptAst` 结果及 `loadScript` 安装结果，覆盖预登记和串行/并行宏路径；
+`test_load_contracts` 同时检查收尾后 `isError`。依据私家
+`IdentifierDictionary.cs:295-323,393-421` 的 `warnLevel = 2` 与
+`UserDefinedVariable.cs:178-188` 的 `throw new CodeEE(errMes, sc)`。
+
+原 `test_save_variable_map::savedataBuiltinCollisionRoundTrip` 的「私有 DAY 可接受」、
+「非 SAVEDATA DAY 可接受」断言与上述 :403-407 相反，替换为生产声明入口的四组合
+拒绝及系统 DAY 存读档。`test_variable_table` 全局重名只警告断言按 :313-316 反转。
+其余正向夹具把内建单字母声明及所有引用改为 FIX_ 名；全局/私有测试使用不同合法名，
+保留专门的 `globalConstShadowedByPrivate` 致命声明回归。
+
+C2 `test_statements` 未声明 REF 目标原本直接执行 VARSIZE、期待 RESULT 不变；
+现在捕获并断言「不是变量名」错误，同时验证 RESULT 未被写入。
+否证出处：私家 `Creator.Method.cs:2365-2382` 的 null token `throw new CodeEE`。
+
+尚未完成全量验证，无提交，不允许 SHIP。
+
+iteration 17 最终验证：两次构建成功且日志无告警，完整 ctest 从 73/79 到 77/79；
+仍失败 `test_static_targets`（计数器越界诊断缺失）与 `test_statements`
+（未声明 REF 目标 VARSIZE 错误断言），不提交、不 SHIP。PlantUML 与 diff --check
+通过，两棵 C# 树无 diff。详见 `.goose/ralph/iteration17-retry-ctest.log` 和 work-summary。
+
+
+### iteration 18：C1 评审修正
+
+恢复 test_static_targets 的内建 A 固定下标越界与第9行定位，FIX_Y 声明/赋值一致；恢复五份 GPL 原文、独立内建控制流夹具、Unicode 文字常量、C#/C++ 文案和原 BOM。冲突声明及实际引用才迁移。最终全量验收见 work-summary。
+
+iteration 18 最终验收：cmake --build build-debug -j12 零告警；ctest --test-dir build-debug --output-on-failure -j12 全量 79/79 通过；plantuml -checkonly docs/uml/*.puml、git diff --check 通过；相对 b96b30a 两棵 C# 树无修改。C1–C6 均已收束，提交/测试/出处完整映射见 work-summary。

@@ -20,6 +20,8 @@
 #include <limits>
 #include <atomic>
 #include "system_variables.h"
+#include "function_types.h"
+#include "argument_parser.h"
 #include <QDebug>
 #include <QStringList>
 
@@ -361,13 +363,28 @@ bool sameDeclaration(const VariableDecl& a, const VariableDecl& b) {
 
 } // namespace
 
+// C# IdentifierDictionary.cs:134-184 注册优先级；:295-323/:393-420 均 level 2。
+VariableTable::NameConflict VariableTable::userNameConflict(const QString& name) const {
+    const QString key = name.toUpper();
+    static const QSet<QString> reserved = {"IS", "TO", "INT", "STR", "REFFUNC", "STATIC",
+        "DYNAMIC", "GLOBAL", "PRIVATE", "SAVEDATA", "CHARADATA", "REF", "__DEBUG__", "__SKIP__", "_"};
+    if (reserved.contains(key)) return NameConflict::Reserved;
+    if (findFunctionSpec(key.toStdString())) return NameConflict::SystemMethod;
+    // 私家 VariableData.cs:149-351 实际 token 注册，而非 VariableCode 枚举。
+    static const QSet<QString> privateBuiltins = {"DAYNAME", "TIMENAME", "MONEYNAME",
+        "GAMEBASE_URL", "GAMEBASE_VERSIONNAME"};
+    if (privateBuiltins.contains(key)
+        || (key != QLatin1String("NOTUSE_38") && isKnown(sysvar::systemVariableType(key.toStdString()))))
+        return NameConflict::SystemVariable;
+    if (findInstructionSpec(key.toStdString())) return NameConflict::SystemInstrument;
+    if (m_macroNames.contains(key)) return NameConflict::UserMacro;
+    if (m_globals.contains(key)) return NameConflict::UserGlobalVariable;
+    if (m_refMethodNames.contains(key)) return NameConflict::UserRefMethod;
+    return NameConflict::None;
+}
+
 VariableTable::DeclStatus VariableTable::addChecked(const VariableDecl& decl) {
     if (decl.name.isEmpty()) return DeclStatus::Conflict;
-    // 内建条目使用裸名写盘；同名用户全局行没有独立的文件身份，不能并存。
-    // 段私有条目已有 scopeKey，不会与内建行共用存档名字。
-    if (decl.isSavedata && !(decl.scope == VarScope::Local && !decl.scopeKey.isEmpty())
-        && isKnown(sysvar::systemVariableType(decl.name.toStdString())))
-        return DeclStatus::BuiltinSavedataConflict;
     // 插入即失效缓存（缓存是整表/每函数快照，add 在装载期/单测里都可能发生在
     // 缓存建立之后）：declarationsRef / localsOfRef / localNamesOfRef 一并清。
     // 装载期没有运行期调用方，缓存为空，清空是零成本的。
@@ -629,6 +646,8 @@ VariableTable::PrivateNameTable VariableTable::buildPrivateNameTable() const {
 }
 
 void VariableTable::clear() {
+    m_macroNames.clear();
+    m_refMethodNames.clear();
     m_constInt.clear();
     m_constArray.clear();
     m_constStrArray.clear();

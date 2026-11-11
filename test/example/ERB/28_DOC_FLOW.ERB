@@ -215,12 +215,12 @@ RETURN NONG
 ; 组28 辅助函数
 ;-------------------------------------------------------------
 ;#FUNCTION + SIF…RETURNF 早退链（多返回码惯用法）
-@STOCK_27, X
+@STOCK_27, FIX_X
 #FUNCTION
-#DIM X
-SIF X == 1
+#DIM FIX_X
+SIF FIX_X == 1
 	RETURNF 10
-SIF X == 2
+SIF FIX_X == 2
 	RETURNF 20
 RETURNF 0
 

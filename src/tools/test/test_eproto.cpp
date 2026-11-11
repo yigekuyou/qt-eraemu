@@ -249,10 +249,10 @@ void TestEproto::analyzerPrivateScopeUsesSegmentIdentity() {
     const QStringList source = {
         QStringLiteral("@F"),            // 0 <- 段 A 起点
         QStringLiteral("#DIM ARR, 3"),   // 1
-        QStringLiteral("#DIM X"),        // 2  段 A：Int
+        QStringLiteral("#DIM FIX_X"),        // 2  段 A：Int
         QStringLiteral("PRINTV ARR:5"),  // 3  越界（段 A 的 ARR 尺寸 3）
         QStringLiteral("@F"),            // 4 <- 段 B 起点（同名函数）
-        QStringLiteral("#DIMS X"),       // 5  段 B：Str（同名、不同段、不同类型）
+        QStringLiteral("#DIMS FIX_X"),       // 5  段 B：Str（同名、不同段、不同类型）
         QStringLiteral("#DIM ARR, 10"),  // 6
         QStringLiteral("PRINTV ARR:5"),  // 7  不越界（段 B 的 ARR 尺寸 10）
     };
@@ -321,8 +321,8 @@ void TestEproto::analyzerPrivateScopeUsesSegmentIdentity() {
     QCOMPARE(engine->lines.at(7).scopeKey, segB.segmentKey);
     // 同名 @F 的 #DIM 互不冒充：类型/维度按段各一份，正好解释上面的越界诊断。
     const VariableTable& vt = table.variableTable();
-    QVERIFY(vt.typeOf(QStringLiteral("X"), segA.segmentKey) == OperandType::Int);
-    QVERIFY(vt.typeOf(QStringLiteral("X"), segB.segmentKey) == OperandType::Str);
+    QVERIFY(vt.typeOf(QStringLiteral("FIX_X"), segA.segmentKey) == OperandType::Int);
+    QVERIFY(vt.typeOf(QStringLiteral("FIX_X"), segB.segmentKey) == OperandType::Str);
     const QList<VariableDecl> localsA = vt.localsOf(segA.segmentKey);
     const QList<VariableDecl> localsB = vt.localsOf(segB.segmentKey);
     const auto arrLengths = [](const QList<VariableDecl>& ds) {

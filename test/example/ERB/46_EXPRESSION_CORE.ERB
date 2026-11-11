@@ -5,8 +5,8 @@
 ;=============================================================
 @TEST_EXPRESSION_CORE
 #DIM FAILS
-#DIM A
-#DIM B
+#DIM FIX_A
+#DIM FIX_B
 #DIM SIDE
 #DIM VALUE
 #DIMS TEXT
@@ -65,17 +65,17 @@ FAILS += RESULT
 
 ;---- 逻辑短路：被跳过的右侧不改变 SIDE ----
 SIDE = 0
-A = 0 && SIDE++
-B = 1 || SIDE++
+FIX_A = 0 && SIDE++
+FIX_B = 1 || SIDE++
 CALL ASSERT_EQ, SIDE, 0, "&&/|| 短路跳过右侧"
 FAILS += RESULT
-A = 1 && SIDE++
-B = 0 || SIDE++
+FIX_A = 1 && SIDE++
+FIX_B = 0 || SIDE++
 CALL ASSERT_EQ, SIDE, 2, "&&/|| 需要右侧时只执行一次"
 FAILS += RESULT
 SIDE = 0
-A = 0 !& SIDE++
-B = 1 !| SIDE++
+FIX_A = 0 !& SIDE++
+FIX_B = 1 !| SIDE++
 CALL ASSERT_EQ, SIDE, 0, "!&/!| 短路跳过右侧"
 FAILS += RESULT
 
@@ -100,16 +100,16 @@ VALUE *= 2
 VALUE <<= 1
 CALL ASSERT_EQ, VALUE, 32, "复合赋值链"
 FAILS += RESULT
-A = 5
-B = A++
-CALL ASSERT_EQ, B, 5, "后置自增返回旧值"
+FIX_A = 5
+FIX_B = FIX_A++
+CALL ASSERT_EQ, FIX_B, 5, "后置自增返回旧值"
 FAILS += RESULT
-CALL ASSERT_EQ, A, 6, "后置自增写回新值"
+CALL ASSERT_EQ, FIX_A, 6, "后置自增写回新值"
 FAILS += RESULT
-B = ++A
-CALL ASSERT_EQ, B, 7, "前置自增返回新值"
+FIX_B = ++FIX_A
+CALL ASSERT_EQ, FIX_B, 7, "前置自增返回新值"
 FAILS += RESULT
-CALL ASSERT_EQ, A, 7, "前置自增写回新值"
+CALL ASSERT_EQ, FIX_A, 7, "前置自增写回新值"
 FAILS += RESULT
 
 RETURN FAILS

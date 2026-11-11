@@ -23,8 +23,8 @@
 @TEST_NOUMIN_RESULT
 #DIM RET
 #DIM LAND
-#DIM D
-#DIMS S
+#DIM FIX_D
+#DIMS FIX_S
 
 RET = 0
 
@@ -32,26 +32,26 @@ RET = 0
 ;注意：CALL ASSERT_EQ 自身的 RETURN 0 会写 RESULT:0（C# RETURN 语义），
 ;断言 RESULT 前必须先捕获到局部变量。
 RESULT = 7
-D = R26_FALL_INT()
+FIX_D = R26_FALL_INT()
 LAND = RESULT
-CALL ASSERT_EQ, D, 0, @"自然结束 #FUNCTION 缺省返回 0"
+CALL ASSERT_EQ, FIX_D, 0, @"自然结束 #FUNCTION 缺省返回 0"
 RET += RESULT
 CALL ASSERT_EQ, LAND, 7, @"自然结束 #FUNCTION 后 RESULT 保持 7（此前被清 0）"
 RET += RESULT
 
 ;---- 2) 缺省返回：裸 RETURNF / 自然结束 #FUNCTIONS 都是空串 ----
-S = %R26_BARE_RETURNF()%
-CALL ASSERT_SEQ, S, "", @"裸 RETURNF（#FUNCTIONS）返回空串（此前是 0）"
+FIX_S = %R26_BARE_RETURNF()%
+CALL ASSERT_SEQ, FIX_S, "", @"裸 RETURNF（#FUNCTIONS）返回空串（此前是 0）"
 RET += RESULT
 CALL ASSERT_EQ, STRLENS(R26_FALL_STR()), 0, @"自然结束 #FUNCTIONS 返回空串（GET_TALENTNAME 过滤模式）"
 RET += RESULT
 
 ;---- 3) 有農民数据的角色：值经 TEMP 缩微槽返回 ----
-S = %R26_STR_NOUMIN(1, "説明")%
-CALL ASSERT_SEQ, S, "米農家", @"角色 1（霊夢原型）的農民：説明"
+FIX_S = %R26_STR_NOUMIN(1, "説明")%
+CALL ASSERT_SEQ, FIX_S, "米農家", @"角色 1（霊夢原型）的農民：説明"
 RET += RESULT
-S = %R26_STR_NOUMIN(5, "説明")%
-CALL ASSERT_SEQ, S, "生菜農家", @"角色 5（桑尼原型）的農民：説明"
+FIX_S = %R26_STR_NOUMIN(5, "説明")%
+CALL ASSERT_SEQ, FIX_S, "生菜農家", @"角色 5（桑尼原型）的農民：説明"
 RET += RESULT
 
 ;---- 4) 无農民数据的角色：必须过滤为空串（地主一覧此前显示 0）----
@@ -65,10 +65,10 @@ RET += RESULT
 RESULT = 1
 SIF STRLENS(R26_STR_NOUMIN(RESULT, "説明"))
 	LAND = 1
-D = RESULT
+FIX_D = RESULT
 CALL ASSERT_EQ, LAND, 1, @"SIF 调用用户函数后分支命中"
 RET += RESULT
-CALL ASSERT_EQ, D, 1, @"SIF 调用链后 RESULT 仍 = 1（此前被清 0，地主无法选择）"
+CALL ASSERT_EQ, FIX_D, 1, @"SIF 调用链后 RESULT 仍 = 1（此前被清 0，地主无法选择）"
 RET += RESULT
 
 ;---- 6) 无数据角色：!STRLENS 命中 -> 走 RETRY 重试分支 ----

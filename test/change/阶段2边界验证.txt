@@ -1,49 +1,69 @@
 阶段2：存档扩展、SAF目录与加载排序验证
 
+验收对象
+实现提交：2a95589（扩展采集与二进制写出）、d1332b7（SAF与排序配置）。
+回归补强：18d57e2、6d6c89c；本轮在此HEAD执行完整验收。
+修前独立基线：4bd1743，由git archive导出，不回退当前工作区。
+
 可重复入口
 - cmake --build build-debug -j4
-- ctest --test-dir build-debug --output-on-failure -R '^(test_era_binary_data|test_extension_roundtrip|test_loader_config_order|test_load_contracts|test_load_snapshots|test_save_variable_map|test_save_variable_map_hashseed|test_control_flow|test_file_case|test_async_lifecycle|test_async_empty_dir)$'
-- bash test/run_example.sh 0；bash test/run_example.sh 35（临时游戏副本）
-- python3 test/{gen_doc_sections,gen_doc_examples,gen_doc_exceptions,gen_doc_smoke,check_doc_smoke,gen_known_defects,gen_coverage}.py：前四项与后两项用 --check
+- ctest --test-dir build-debug --output-on-failure -V -R '^(test_era_binary_data|test_extension_roundtrip|test_loader_config_order|test_load_contracts|test_load_snapshots|test_save_variable_map|test_save_variable_map_hashseed|test_control_flow|test_file_case|test_async_lifecycle|test_async_empty_dir)$'
+- bash test/run_example.sh 0
+- bash test/run_example.sh 35
+- python3 test/{gen_doc_sections,gen_doc_examples,gen_doc_exceptions,gen_doc_smoke,gen_known_defects,gen_coverage}.py --check（逐项执行）
+- python3 test/check_doc_smoke.py
 - plantuml -checkonly docs/uml/26-ast-save-migration.puml docs/uml/27-erb-load-order.puml
+运行环境：QT_QPA_PLATFORM=offscreen，ERA_BUILD_DIR指向build-debug。
+组0/35使用入口脚本生成的完整临时游戏副本，不改变共享测试游戏存档。
 
-跨进程回归 test_extension_roundtrip
-父进程启动独立 write/read 子进程，共用临时目录里的真实 save00.sav/global.sav。
-write 通过恢复入口装入三族旧档形状对象，再通过正式求值器调用 MAP_SET，要求 RESULT=1。
-SAVEDATA/SAVEGLOBAL 要求不报执行错误并保持 RESULT；LOADGLOBAL 要求 RESULT=1。
-每次落盘都独立核对 tag/key 族顺序、有序MAP内容、XML节点/属性/文本、DT有序列类型与两行全部单元格。
-read 使用新 VariableStorage/Engine 从文件载入，查询三族对象；名单外三族对象在新进程均不存在。
-read 再次执行 SAVEDATA/SAVEGLOBAL，重新核对独立预期，并比较扩展序列与GLOBAL文件稳定性。
+扩展对象的文件往返契约
+父进程启动独立write/read子进程，共用临时目录里的真实save00.sav/global.sav。
+write恢复三族旧档形状对象，再通过正式求值器调用MAP_SET，要求RESULT=1。
+SAVEDATA/SAVEGLOBAL要求无执行错误并保持RESULT；LOADGLOBAL要求RESULT=1。
+每次落盘独立核对tag/key族顺序、有序MAP内容、XML节点/属性/文本、DT有序列类型及两行全部单元格。
+read以新VariableStorage/Engine从文件载入并查询三族对象，名单外对象必须不存在。
+read再次SAVEDATA/SAVEGLOBAL后核对独立预期及扩展序列与GLOBAL文件稳定性。
+写版本保持1809，读取1808/1809；扩展使用既有tag/key/payload布局，不提升容器版本。
+普通档按SAVE_MAPS/XMLS/DTS、全局档按GLOBAL_MAPS/XMLS/DTS采集，族序MAP→XML→DT。
+修前：独立4bd1743基线构建退出0；同一扩展探针退出1，write子进程exit6，save00.sav extensions=0。
+该既有功能红日志：.goose/ralph/revision-retry-baseline-test_extension_roundtrip.log。
+修后：本轮test_extension_roundtrip通过，新进程恢复与再次写出全部断言通过。
 
-显式配置回归 test_loader_config_order
-通过公共 EraEngine::setGameDirectory 读取 emuera.config，不调用新增排序setter。
-同一组重复声明分别用NO/YES加载，预期为provider枚举首项/大小写敏感UTF-16首项。
-夹具枚举顺序如不足以区分两种规则会失败，不会跳过或伪报修前红。
-默认与文化序差异由 test_load_contracts 串行/并行首胜断言及UML27说明。
+SAF路径契约
+反例：content://provider/tree/primary%3Agame/document/opaque%3A42。
+修前字符串截断结果为content://provider/tree/primary%3Agame/document，不能作为父目录。
+修后test_load_contracts使用构造content URI验证：无显式CSV来源时返回空列表和明确诊断；
+显式提供不同的CSV文档URI时原样使用。EraEngine传入已解析的CSV来源，不猜测provider父目录。
+本轮该单元测试通过；未宣称已完成Android真机provider验证。
 
-SAF反例及修后入口
-content://provider/tree/primary%3Agame/document/opaque%3A42
-修前截断所得 content://provider/tree/primary%3Agame/document 是document端点，不能作为父目录。
-test_load_contracts 构造content URI，要求无显式CSV时返回空列表和明确诊断；
-给定完全不同的CSV文档URI时必须原样使用，不根据字符串猜父目录。
+显式排序配置的修前/修后功能证据
+相同最终test_loader_config_order.cpp复制到既有独立4bd1743基线，只重建该目标后实际执行。
+基线构建退出0，功能探针退出1：
+SortWithFilename=NO provider=[a.ERB,m.ERB,z.ERB,Z.ERB] expected=a.ERB actual=Z.ERB
+本轮当前实现功能探针退出0（随受影响CTest执行）：
+SortWithFilename=NO provider=[a.ERB,m.ERB,z.ERB,Z.ERB] expected=a.ERB actual=a.ERB
+SortWithFilename=YES provider=[a.ERB,m.ERB,z.ERB,Z.ERB] expected=Z.ERB actual=Z.ERB
+测试经公共EraEngine::setGameDirectory读取emuera.config，不调用排序setter。
+NO保留provider枚举顺序；YES按本移植规则排序。同名函数首胜断言同时覆盖两种显式配置。
+夹具无法区分provider与排序首项时退出3；本轮基线与当前环境均能区分，未跳过断言。
+文化序取舍：本移植缺省YES，ShallowFirst按大小写敏感UTF-16序；C#缺省false，YES为当前文化排序。
+二者不宣称等价；test_load_contracts锁定默认Z<a<ä首胜与串行/并行一致，UML27说明实际行为。
 
-修前功能证据的隔离方法
-从阶段1提交4bd1743使用 git archive 解出独立临时目录，复制当前两份回归源码并注册同名CMake目标。
-基线完成编译后运行相同二进制；只把实际执行且返回功能错误的结果计为修前红，编译失败不计。
-当前工作区保持新实现，不回退文件。最终真实退出码与诊断记录于本轮work-summary及revision日志。
-
-第2轮审查补正
-审查HEAD 18d57e2的失败由测试装配遗漏扩展表达式回调触发，MAP_SET未更新，write失败后read尚未启动。
-本轮接入与正式EraEngine一致的runExpression回调；命令执行错误和RESULT均被断言。
-原阶段1隔离基线编译已成功；扩展探针实际运行在write落盘后返回失败。
-排序夹具明确要求provider首项和排序首项不同；第一次无区分度的夹具返回3，不计作修前功能红。
-
-本轮执行结果与待验收
-- 独立阶段1基线cmake配置0；首次与补跑构建均0。
-- 扩展探针首次/补跑均运行退出1；补跑write子进程exit6，save00.sav extensions=0。
-- 排序探针首次/补跑均退出3（夹具无区分度，不计功能红）。
-  补跑provider=[000.ERB,a.ERB,m.ERB,z.ERB,Z.ERB]，最小项000.ERB遮蔽差异。
-  已移除遮蔽项000.ERB，保留大小写异序文件；此修改尚未执行验证。
-- 遵守每轮最多两批验证限制，本轮停止；当前工作区新增测试尚未构建/执行。
-- 下一轮须先运行隔离基线排序探针取得有效功能红，再跑当前构建、受影响CTest、
-  组0/35、七道静态门和UML26/27；全部通过前不得创建work-complete.txt。
+本轮完整验收结果（2026-11-11，iteration 3）
+- baseline-build-sort: 退出码0，预期0，2.92秒。
+- baseline-sort-red: 退出码1，预期1，0.03秒。
+- build: 退出码0，预期0，0.02秒。
+- ctest: 退出码0，预期0，53.08秒。
+- group0: 退出码0，预期0，4.62秒。
+- group35: 退出码0，预期0，13.89秒。
+- gen_doc_sections: 退出码0，预期0，13.43秒。
+- gen_doc_examples: 退出码0，预期0，14.84秒。
+- gen_doc_exceptions: 退出码0，预期0，0.06秒。
+- gen_doc_smoke: 退出码0，预期0，0.21秒。
+- check_doc_smoke: 退出码0，预期0，0.21秒。
+- gen_known_defects: 退出码0，预期0，0.06秒。
+- gen_coverage: 退出码0，预期0，0.03秒。
+- plantuml: 退出码0，预期0，0.41秒。
+受影响CTest 11/11通过；组0、组35各一次；七道静态门全部通过；变动图26/27语法检查通过。
+未把超时或崩溃登记为XFAIL，未修改测试期望或已有失败登记。
+完整命令/真实退出码：.goose/ralph/iteration3-results.json；逐项日志：iteration3-<name>.log。

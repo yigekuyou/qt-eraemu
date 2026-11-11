@@ -558,11 +558,13 @@ signals:
     // buttonString 是这次点击的 SelectedString（没点到按钮时为空）；
     // hitButton 区分 C# 的两个分支：
     //   true  = fork MainWindow.cs:633-663（str != null，点了按钮）：
-    //           RESULT:3=0、RESULT:2 只在**有修饰**时写、RESULT:1、RESULTS:1；
+    //           RESULT:3=0、RESULT:2 只在有按键记录时写（含 0）、RESULT:1、RESULTS:1；
     //   false = fork MainWindow.cs:664-694（str == null，点在空白处）：
     //           RESULT:1、RESULT:2 无条件写，RESULTS:1 不动。
+    // hasModifierState 对应 C# nullable Keys 的非 null；数值 0 也是有效记录。
+    // 空白分支直接使用鼠标事件修饰位，始终有值。
     void mouseButtonClicked(int mouseButton, int modifierBits, const QString& buttonString,
-                            bool hitButton);
+                            bool hitButton, bool hasModifierState);
     // H1：空白点击清除状态机的限时等待；不代表输入已经提交。
     void timedWaitCancelRequested();
     void waitingInputChanged();

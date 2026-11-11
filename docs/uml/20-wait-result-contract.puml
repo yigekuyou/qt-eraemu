@@ -68,12 +68,12 @@ note left of C
   Empty canvas calls clickBlank without requiring a model row.
 end note
 alt accepted button during mouse-input wait
-  C -> E : mouseButtonClicked(button, modifierBits, text, true)
-  E -> E : RESULT:3=0; RESULT:1=button; RESULTS:1=text\nwrite RESULT:2 only if modifierBits!=0
+  C -> E : mouseButtonClicked(button, modifierBits, text, true, hasModifierState)
+  E -> E : RESULT:3=0; RESULT:1=button; RESULTS:1=text\nwrite RESULT:2 only if hasModifierState (including zero)
   C -> C : submitButton() -> primary integer/string submission above
 else no accepted button, mouse-input wait, button 1..3
   C -> M : timedWaitCancelRequested -> cancelTimedWait()
-  C -> E : mouseButtonClicked(button, eventModifiers, "", false)
+  C -> E : mouseButtonClicked(button, eventModifiers, "", false, true)
   E -> E : RESULT:1=button; RESULT:2=eventModifiers\nRESULTS:1 unchanged
   opt string-family wait
     C -> E : submitInputString("") (default substitution may apply)
@@ -83,7 +83,8 @@ end
 note over C,E
   Blank clicks outside this conditional mouse-wait branch do not take it.
   Its integer wait remains waiting after cancellation and extra-slot writes.
-  Button modifiers use the last KeyDown modifiers; any KeyUp clears them.
+  Button modifiers use an optional last KeyDown record, including NoModifier=0.
+  Any KeyUp clears the record; an absent record preserves RESULT:2.
   They are not accumulated across the wait. Blank clicks use event modifiers.
   WAIT-family click handling precedes button classification and just resumes.
 end note

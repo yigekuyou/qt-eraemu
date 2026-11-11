@@ -144,8 +144,12 @@ public:
     }
     // Use the production EraEngine connections, including mouse extras and resume.
     // Only script loading is in memory; pointer/key delivery stays in Qt Quick.
-    Q_INVOKABLE QObject* createMouseInputEngine(const QString& kind, QObject* parent) {
-        return createMouseInputSequence(kind, QString(), parent);
+    Q_INVOKABLE QObject* createMouseInputEngine(const QString& kind, QObject* parent,
+                                                int previousModifiers = 123) {
+        QObject* object = createMouseInputSequence(kind, QString(), parent);
+        if (auto* engine = qobject_cast<EraEngine*>(object))
+            engine->getVariableStorage()->setResult(2, previousModifiers);
+        return object;
     }
     Q_INVOKABLE QObject* createMouseInputSequence(const QString& kind,
                                                   const QString& nextInput,

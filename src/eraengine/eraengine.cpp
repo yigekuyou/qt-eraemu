@@ -581,15 +581,15 @@ EraEngine::EraEngine(QObject *parent)
 		//  FL3.8 所针对的私家版，.gitignore:60，只读）。两个分支必须分开抄。
 		connect(&m_console, &ConsoleBackend::mouseButtonClicked, this,
 				[this](int mouseButton, int modifierBits, const QString& buttonString,
-				       bool hitButton) {
+				       bool hitButton, bool hasModifierState) {
 			if (hitButton) {
 				// :633-663 分支（SelectedString != null）
 				//   :640 RESULT:3 = GetMappedColor(...)，没有色彩掩码时是 0
 				//   :641 if (modifiersWhileWaintingInputWithMouse != null) RESULT:2 = ...
-				//        —— 没有修饰键时**不写**（C# 保留旧值）
+				//        —— 无按键记录时不写；KeyDown(NoModifier) 的记录写 0
 				//   :647/652/657 RESULT:1 = 3/2/1，:646 RESULTS:1 = str
 				m_variableStorage.setResult(3, 0);
-				if (modifierBits != 0) {
+				if (hasModifierState) {
 					m_variableStorage.setResult(2, modifierBits);
 				}
 				m_variableStorage.setResult(1, mouseButton);

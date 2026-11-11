@@ -1721,6 +1721,65 @@ TestCase {
         }
     }
 
+    // MainWindow.cs uses nullable Keys: recorded zero is different from null.
+    // Deliver keys through Qt Quick, then press the production button MouseArea.
+    function test_mouseModifierPresence_data() {
+        let rows = [];
+        for (const kind of ["INPUT", "INPUTS"]) {
+            rows.push({tag: kind + "-unrecorded", kind: kind, press: false,
+                release: false, modifier: Qt.NoModifier, expected: 131072});
+            rows.push({tag: kind + "-recorded-zero", kind: kind, press: true,
+                release: false, modifier: Qt.NoModifier, expected: 0});
+            rows.push({tag: kind + "-keyup-clears-zero", kind: kind, press: true,
+                release: true, modifier: Qt.NoModifier, expected: 131072});
+            rows.push({tag: kind + "-keyup-clears-control", kind: kind, press: true,
+                release: true, modifier: Qt.ControlModifier, expected: 131072});
+        }
+        return rows;
+    }
+
+    function test_mouseModifierPresence(data) {
+        const engine = consoleFixture.createMouseInputEngine(data.kind, tc, 131072);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        let held = false;
+        try {
+            backend.flush(); view.syncView();
+            compare(engine.variableStorage.getResult(2), 131072, "seed old Ctrl result");
+            const item = view.blockAt(0, 0);
+            verify(item !== null && item.clickable);
+            const area = findChild(item, "blockButtonMouse");
+            verify(area !== null);
+            if (data.press) {
+                keyPress(Qt.Key_A, data.modifier);
+                held = true;
+                if (data.release) {
+                    keyRelease(Qt.Key_A, data.modifier);
+                    held = false;
+                }
+            }
+            const at = area.mapToItem(host, area.width / 2, area.height / 2);
+            mousePress(host, at.x, at.y, Qt.LeftButton);
+            mouseRelease(host, at.x, at.y, Qt.LeftButton);
+            compare(engine.variableStorage.getResult(1), 1, "real button delivered mouse extras");
+            compare(consoleFixture.resultString(engine, 1), "42");
+            if (data.kind === "INPUT")
+                compare(engine.variableStorage.getResult(0), 42);
+            else
+                compare(consoleFixture.resultString(engine, 0), "42");
+            compare(engine.variableStorage.getResult(2), data.expected,
+                "KeyDown zero replaces Ctrl; absent/cleared record preserves Ctrl");
+        } finally {
+            if (held)
+                keyRelease(Qt.Key_A, data.modifier);
+            backend = previous;
+            view.backend = previous;
+            engine.destroy();
+        }
+    }
+
     function test_survivingButtonAfterHeadTrim_data() {
         return [
             {tag: "history-one", stage: false, trim: 1},

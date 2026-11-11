@@ -2170,14 +2170,14 @@ void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
     //   :640 InputInteger(3, GetMappedColor(...))  —— 没有色彩掩码时是 0
     //            （色彩取自 ConsoleButtonString.cs:97 GetMappedColor）
     //   :641-644 if (modifiersWhileWaintingInputWithMouse != null) InputInteger(2, ...)
-    //            —— 没有修饰键就一个字都不写（保留旧值）
+    //            —— 无按键记录时不写；记录到 NoModifier 时仍须写 0
     //   :646 InputString(1, str) -> RESULTS:1，:647/652/657 InputInteger(1, 3/2/1)
     // 注意：`modifiersWhileWaintingInputWithMouse` 由**等待期间的按键**记录
     // （同文件 :1154-1167：KeyDown 记录、KeyUp 清空），不是鼠标事件自带的修饰位。
     if (m_mouseInput && emuButton >= 1 && emuButton <= 3) {
         const QString buttonString = seg->isInteger ? QString::number(seg->intValue)
                                                     : seg->strValue;
-        emit mouseButtonClicked(emuButton, buttonModBits, buttonString, true);
+        emit mouseButtonClicked(emuButton, buttonModBits, buttonString, true, m_hasModifierState);
     }
     submitButton(*seg);
 }
@@ -2192,7 +2192,7 @@ void ConsoleBackend::clickBlank(int mouseButton, int qtModifiers) {
     // Cancel before delivery: a synchronous resume may start a new timed wait.
     emit clearTextBoxRequested();
     emit timedWaitCancelRequested();
-    emit mouseButtonClicked(button, KeyMap::emuModifierBits(qtModifiers), QString(), false);
+    emit mouseButtonClicked(button, KeyMap::emuModifierBits(qtModifiers), QString(), false, true);
     if (inputExpectsString(m_inputKind))
         submitInputString(QString());
 }

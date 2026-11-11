@@ -26,9 +26,13 @@ else owner pump
     else m_atFloor (system owner)
       M -> P : consume pending BEGIN via beginFromType()
       M -> M : advanceEventCall() before state handler
-      M -> M : runSystemProc(); emit stateAdvanced()
-      opt handler called script or restored script context
-        M -> M : m_atFloor = false; next iteration runs script
+      alt true: callLabelRef() selected the next same-name event
+        M -> M : m_atFloor = false; continue (script owner)
+      else false: no next event call
+        M -> M : runSystemProc(); emit stateAdvanced()
+        opt handler called script or restored script context
+          M -> M : m_atFloor = false; next iteration runs script
+        end
       end
     end
   end
@@ -39,7 +43,8 @@ else owner pump
 end
 note over M,R
   The floor is ProcessState::currentMin / call-stack boundary, not a QML frame.
-  advanceEventCall() can select the next same-name event before a handler runs.
+  advanceEventCall() == true transfers directly to the script owner via continue;
+  this iteration skips runSystemProc() and stateAdvanced().
   QUIT / restart exits pump and signals the host; it does not restart a system handler.
   Guard exhaustion is Error; a pacing budget yields via schedulePump().
 end note

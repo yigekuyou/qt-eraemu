@@ -37,6 +37,11 @@
 #include <QStringList>
 #include <QtTest/QTest>
 #include "console_backend.h"
+#include "eraengine.h"
+#include "ast/ast_builder.h"
+#include "era_parse_table.h"
+#include "variable_storage.h"
+#include "system_state_machine.h"
 #include "print_template.h"
 #include "audio_pipeline_pool.h"
 #include "resource_image_provider.h"
@@ -130,6 +135,40 @@ public:
     // QML 测试直接从池发一条 channelPlay，观察播放层如何回收。
     Q_INVOKABLE void playBgm(QObject* pool, const QString& source) {
         static_cast<AudioPipelinePool*>(pool)->playBgm(source);
+    }
+    // Use the production EraEngine connections, including mouse extras and resume.
+    // Only script loading is in memory; pointer/key delivery stays in Qt Quick.
+    Q_INVOKABLE QObject* createMouseInputEngine(const QString& kind, QObject* parent) {
+        auto* engine = new EraEngine(parent);
+        engine->getSystemStateMachine()->setPacingEnabled(false);
+        auto* table = engine->getParseTable();
+        const AstResolver resolve = [table](const QString& expression) {
+            return table->expressionAst(expression);
+        };
+        const QStringList source = {
+            QStringLiteral("@SYSTEM_TITLE"),
+            QStringLiteral("PRINTBUTTON \"A\", 42"),
+            QStringLiteral("PRINTL"),
+            kind + QStringLiteral(" ,1"),
+            QStringLiteral("WAIT")
+        };
+        QList<LogicalLine> lines;
+        for (int i = 0; i < source.size(); ++i)
+            lines.append(AstBuilder::build(source.at(i),
+                ScriptPosition(QStringLiteral("qml-mouse.ERB"), i, 0), resolve));
+        if (!table->loadScript(QStringLiteral("qml-mouse"), lines)) {
+            delete engine;
+            return nullptr;
+        }
+        engine->getVariableStorage()->setResult(1, 99);
+        engine->getVariableStorage()->setResult(2, 123);
+        engine->getVariableStorage()->setResult(3, 99);
+        engine->runSystem();
+        return engine;
+    }
+    Q_INVOKABLE QString resultString(QObject* object, int index) {
+        return static_cast<EraEngine*>(object)->getVariableStorage()->getGlobalStr1D(
+            QStringLiteral("RESULTS"), index, eravar::kGlobalScope);
     }
     Q_INVOKABLE QObject* create(QObject* parent = nullptr) {
         return new ConsoleBackend(parent);

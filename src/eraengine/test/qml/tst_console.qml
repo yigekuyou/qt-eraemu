@@ -1665,6 +1665,62 @@ TestCase {
         verify(alive >= 1, "至少可见行已创建");
     }
 
+    function test_mouseButtonEventMetadata_data() {
+        return [
+            {tag: "integer-left", kind: "INPUT", button: Qt.LeftButton, number: 1, modifier: Qt.NoModifier},
+            {tag: "integer-right", kind: "INPUT", button: Qt.RightButton, number: 2, modifier: Qt.NoModifier},
+            {tag: "integer-middle", kind: "INPUT", button: Qt.MiddleButton, number: 3, modifier: Qt.NoModifier},
+            {tag: "string-left", kind: "INPUTS", button: Qt.LeftButton, number: 1, modifier: Qt.NoModifier},
+            {tag: "string-right-control", kind: "INPUTS", button: Qt.RightButton, number: 2, modifier: Qt.ControlModifier},
+            {tag: "string-middle-shift", kind: "INPUTS", button: Qt.MiddleButton, number: 3, modifier: Qt.ShiftModifier}
+        ];
+    }
+
+    function test_mouseButtonEventMetadata(data) {
+        const engine = consoleFixture.createMouseInputEngine(data.kind, tc);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        try {
+            backend.flush(); view.syncView();
+            compare(backend.mouseInputEnabled, true);
+            const item = view.blockAt(0, 0);
+            verify(item !== null && item.clickable);
+            const mouse = findChild(item, "blockButtonMouse");
+            verify(mouse !== null);
+            const submitted = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+            submitted.target = backend;
+            submitted.signalName = data.kind === "INPUT" ? "inputSubmitted" : "inputSubmittedString";
+            // C# records modifiers on KeyDown, clears them on KeyUp.
+            // A mouse event alone does not create that optional record.
+            if (data.modifier !== Qt.NoModifier)
+                keyPress(Qt.Key_A, data.modifier);
+            const at = mouse.mapToItem(host, mouse.width / 2, mouse.height / 2);
+            mousePress(host, at.x, at.y, data.button, data.modifier);
+            // Always release before assertions: failure must not leave a grab.
+            mouseRelease(host, at.x, at.y, data.button, data.modifier);
+            if (data.modifier !== Qt.NoModifier)
+                keyRelease(Qt.Key_A, data.modifier);
+            compare(submitted.count, 1, "one primary submission through real QML press");
+            compare(submitted.signalArguments[0][0], data.kind === "INPUT" ? 42 : "42");
+            compare(engine.variableStorage.getResult(1), data.number, "RESULT:1 identifies the pressed button");
+            compare(engine.variableStorage.getResult(3), 0);
+            compare(consoleFixture.resultString(engine, 1), "42", "RESULTS:1 contains button text");
+            compare(engine.variableStorage.getResult(2), data.modifier === Qt.ControlModifier ? 131072
+                : data.modifier === Qt.ShiftModifier ? 65536 : 123);
+            if (data.kind === "INPUT")
+                compare(engine.variableStorage.getResult(0), 42);
+            else
+                compare(consoleFixture.resultString(engine, 0), "42");
+            submitted.destroy();
+        } finally {
+            backend = previous;
+            view.backend = previous;
+            engine.destroy();
+        }
+    }
+
     // 按钮命中 -> ConsoleBackend::clickAt -> inputSubmitted
     function test_buttonClick() {
         const spy = Qt.createQmlObject('import QtTest 1.0; SignalSpy {}', tc);

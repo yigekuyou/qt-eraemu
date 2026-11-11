@@ -1224,14 +1224,20 @@ int main(int argc, char* argv[]) {
             const auto* winner = table.userFunction("SORT_WIN");
             check(winner && winner->script.endsWith("Z.ERB"), "UTF-16 shallow ordering: Z wins before a and ä");
         }
-        const QFileInfoList listed = QDir(tmp.path()).entryInfoList(QDir::Files, QDir::NoSort);
-        ProcessState state; VariableStorage storage; EraParseTable table(&state); table.setVariableStorage(&storage);
-        ErbLoader loader; loader.setParseTable(&table); loader.setParallelLoad(false);
-        loader.setDirectoryLoadOrder(ErbLoader::DirectoryLoadOrder::ShallowFirst); loader.setSortWithFilename(false);
-        check(loader.loadDirectory(tmp.path()), "explicit NO loads provider order"); table.markLoadComplete();
-        const auto* winner = table.userFunction("SORT_WIN");
-        check(winner && !listed.isEmpty() && winner->script.endsWith(listed.first().fileName()),
-              "SortWithFilename=NO preserves provider first declaration");
+        const QFileInfoList listed = QDir(tmp.path()).entryInfoList(QDir::Files, QDir::Unsorted);
+        for (auto order : {ErbLoader::DirectoryLoadOrder::ShallowFirst,
+                           ErbLoader::DirectoryLoadOrder::DeepFirst}) {
+            for (bool parallel : {false, true}) {
+                ProcessState state; VariableStorage storage; EraParseTable table(&state);
+                table.setVariableStorage(&storage);
+                ErbLoader loader; loader.setParseTable(&table); loader.setParallelLoad(parallel);
+                loader.setDirectoryLoadOrder(order); loader.setSortWithFilename(false);
+                check(loader.loadDirectory(tmp.path()), "explicit NO loads provider order"); table.markLoadComplete();
+                const auto* winner = table.userFunction("SORT_WIN");
+                check(winner && !listed.isEmpty() && winner->script.endsWith(listed.first().fileName()),
+                      "SortWithFilename=NO preserves unsorted provider first declaration, both strategies/parse modes");
+            }
+        }
     }
 
     // ------------------------------------------------------------------

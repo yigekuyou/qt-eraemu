@@ -33,10 +33,13 @@ NO：保留 provider 枚举顺序;
     命中目录时整棵子树优先收集；普通递归仍会遇到它。
     YES 比较器是 QString CaseSensitive UTF-16 序；
     # 优先预扫描的目录名使用 QDir::Name。
-    NO 时两处都不排序。首胜测试锁定 Z < a < ä；
+    NO 时普通遍历与 # 预扫描均显式用 QDir::Unsorted，
+    保留 provider 返回的文件及子目录顺序。
+    YES / 缺省首胜测试锁定 Z < a < ä；
     串行和并行解析都取 Z.ERB 的声明。
     公共游戏入口测试读取 emuera.config 的显式 NO / YES，
-    分别断言 provider 首项 / UTF-16 首项胜出。
+    分别断言 provider 首项 / UTF-16 首项胜出，
+    覆盖文件、普通子目录、# 子目录与嵌套 # 预扫描。
   end note
 else (DeepFirst)
   :递归子目录先，再本目录文件\nYES：目录与文件名按 CaseInsensitive 比较排序

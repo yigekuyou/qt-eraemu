@@ -210,8 +210,9 @@ QStringList ErbLoader::collectFiles(const QString& dirPath, int depth) const {
     // 「*.ERB/*.ERH 文件」。**不要**分两次调用（旧实现 entryList(Dirs) +
     // entryInfoList(名字过滤)）：content:// 上每次调用都是一整趟全目录枚举，
     // 每个目录白跑一趟——Android 上这正是「枚举慢」的一半来源。
+    // NoSort (-1) 会沿用 QDir 默认名字排序；只有 Unsorted 才保留枚举顺序。
     const QFileInfoList entries = dir.entryInfoList(
-        QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDir::NoSort);
+        QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDir::Unsorted);
 
     // 子项路径**直接复用 provider 给回来的 URI**（QFileInfo::absoluteFilePath()），
     // 不再逐项走 GamePaths::join（其快路径每次都要一次 QFileInfo::exists 探测）。
@@ -278,7 +279,7 @@ QStringList ErbLoader::collectFiles(const QString& dirPath, int depth) const {
                 QDir scanDir(path);
                 const QFileInfoList children = scanDir.entryInfoList(
                     QDir::Dirs | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
-                    m_sortWithFilename ? QDir::Name : QDir::NoSort);
+                    m_sortWithFilename ? QDir::Name : QDir::Unsorted);
                 for (const QFileInfo& child : children) {
                     const QString childDir = GamePaths::isContent(path)
                                                  ? child.absoluteFilePath()

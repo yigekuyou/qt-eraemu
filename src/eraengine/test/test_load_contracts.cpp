@@ -47,6 +47,7 @@
 #include <QThreadPool>
 
 #include <algorithm>
+#include <cstdio>
 
 #include "ast/ast_builder.h"
 #include "ast/string_literal.h"
@@ -388,10 +389,99 @@ static void incrementalReplacementUsesCurrentDeclarations(bool preRegister = fal
           "audit3: next version after pre-registration uses its own declaration");
 }
 
+// AUDIT #4: a header version owns its global declaration contributions.
+static void headerReplacementWithdrawsOwnedGlobals(bool preRegister = false) {
+    const auto auditCheck = [](bool condition, const char* message) {
+        // Keep red/green evidence visible even when Qt debug logging is disabled.
+        if (!condition) std::fprintf(stderr, "[FAIL] %s\n", message);
+        check(condition, QString::fromLatin1(message));
+    };
+    const QString file = QStringLiteral("H.ERH");
+    const QStringList finalSource{QStringLiteral("#DIMS FOO, 2"),
+                                  QStringLiteral("#DIMS CONST TOKEN = \"new\"")};
+    ProcessState cleanState;
+    EraParseTable clean(&cleanState);
+    auditCheck(clean.loadScript(file, clean.buildScriptAst(file, finalSource, file, true), true),
+          "audit4: clean header accepted");
+    clean.markLoadComplete();
+
+    ProcessState state;
+    EraParseTable table(&state);
+    const QStringList oldSource{QStringLiteral("#DIM FOO, 3"),
+                                QStringLiteral("#DIM CONST TOKEN = 7"),
+                                QStringLiteral("#DIM CONST REMOVED = 8"),
+                                QStringLiteral("#DIM CHARADATA OLDCHARA, 3")};
+    auditCheck(table.loadScript(file, table.buildScriptAst(file, oldSource, file, true), true),
+          "audit4: original header accepted");
+    table.markLoadComplete();
+    auditCheck(table.beginIncrementalLoad(), "audit4: incremental header session accepted");
+    // Identity is the logical script name, even when diagnostics use a full path.
+    if (preRegister) {
+        table.beginDeclarationPreRegistration();
+        const auto scan = declscan::scanScript(finalSource, file, QStringLiteral("/game/H.ERH"), true);
+        for (const auto& site : scan.declarations) table.preRegisterDeclaration(site);
+        table.finishDeclarationPreRegistration();
+    }
+    const auto replacement = table.buildScriptAst(file, finalSource, file, true);
+    const auto* prepared = table.variableTable().find(QStringLiteral("FOO"));
+    auditCheck(prepared && prepared->type == OperandType::Str && prepared->lengths == QList<int>{2},
+          "audit4: new header owns declaration before AST construction");
+    auditCheck(table.loadScript(file, replacement, true), "audit4: replacement header accepted");
+    table.markLoadComplete();
+    const auto* actual = table.variableTable().find(QStringLiteral("FOO"));
+    const auto* expected = clean.variableTable().find(QStringLiteral("FOO"));
+    auditCheck(actual && expected && actual->type == expected->type
+              && actual->lengths == expected->lengths,
+          "audit4: replacement global type and lengths equal clean load");
+    auditCheck(table.lineAt(file, 0) && !table.lineAt(file, 0)->isError,
+          "audit4: replacement ScriptData has no stale declaration conflict");
+
+    qint64 obsolete = 0;
+    QString token;
+    auditCheck(!table.variableTable().find(QStringLiteral("REMOVED"))
+                   && !table.variableTable().constInt(QStringLiteral("REMOVED"), obsolete)
+                   && !table.variableTable().constInt(QStringLiteral("TOKEN"), obsolete)
+                   && table.variableTable().constStr(QStringLiteral("TOKEN"), token)
+                   && token == QStringLiteral("new"),
+               "audit4: replaced globals withdraw old names and old constant representations");
+    auditCheck(!table.variableTable().findCharaData(QStringLiteral("OLDCHARA")),
+               "audit4: withdrawn global also leaves the CHARADATA index");
+
+    // A different source cannot withdraw or overwrite the current winner.
+    auditCheck(table.beginIncrementalLoad(), "audit4: competing header session accepted");
+    const QString other = QStringLiteral("OTHER.ERH");
+    auditCheck(table.loadScript(other, table.buildScriptAst(other,
+              {QStringLiteral("#DIM FOO, 9"), QStringLiteral("#DIMS CONST TOKEN = \"other\""),
+               QStringLiteral("#DIM KEEPER, 5")}, other, true), true),
+          "audit4: competing header installed for diagnostics");
+    table.markLoadComplete();
+    actual = table.variableTable().find(QStringLiteral("FOO"));
+    auditCheck(actual && actual->type == OperandType::Str && actual->lengths == QList<int>{2},
+          "audit4: distinct sources retain first-wins");
+    auditCheck(countCodeInFile(table.parseDiagnostics(), DiagCode::kDeclError, other) > 0,
+          "audit4: distinct source receives Conflict diagnostic");
+    token.clear();
+    auditCheck(table.variableTable().constStr(QStringLiteral("TOKEN"), token)
+                   && token == QStringLiteral("new"),
+               "audit4: conflicting constant cannot overwrite the winning source's value");
+    // Replacing the losing source must not remove the winner it once conflicted with.
+    auditCheck(table.beginIncrementalLoad(), "audit4: losing source replacement session accepted");
+    auditCheck(table.loadScript(other, table.buildScriptAst(other,
+                   {QStringLiteral("; no declarations")}, other, true), true),
+               "audit4: losing source replacement accepted");
+    table.markLoadComplete();
+    actual = table.variableTable().find(QStringLiteral("FOO"));
+    auditCheck(actual && actual->type == OperandType::Str && actual->lengths == QList<int>{2}
+                   && !table.variableTable().find(QStringLiteral("KEEPER")),
+               "audit4: replacing source withdraws only declarations it owns");
+}
+
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
     qDebug() << "Load/save contracts: out-of-phase calls are defined behaviour";
 
+    headerReplacementWithdrawsOwnedGlobals();
+    headerReplacementWithdrawsOwnedGlobals(true);
     incrementalReplacementUsesCurrentDeclarations();
     incrementalReplacementUsesCurrentDeclarations(true);
 

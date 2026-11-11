@@ -375,9 +375,6 @@ VariableTable::DeclStatus VariableTable::addChecked(const VariableDecl& decl) {
         }
     } invalidator{*this};
     const QString nameKey = nk(decl.name);
-    // CHARADATA 声明按名字索引（与存储层的名字级角色数据同一口径，first-wins）。
-    if (decl.isCharaData && !m_charaData.contains(nameKey))
-        m_charaData.insert(nameKey, decl);
     if (decl.scope == VarScope::Local && !decl.scopeKey.isEmpty()) {
         // 段身份文本**大小写敏感**（含脚本名）：绝不 toUpper。
         auto& fmap = m_locals[decl.scopeKey];
@@ -389,6 +386,8 @@ VariableTable::DeclStatus VariableTable::addChecked(const VariableDecl& decl) {
                                                            : DeclStatus::Conflict;
         }
         fmap.insert(nameKey, decl);
+        if (decl.isCharaData && !m_charaData.contains(nameKey))
+            m_charaData.insert(nameKey, decl);
         // 段身份键的大写索引（first-wins：同一段的多条声明共用同一个原文键）
         m_localScopeByUpper.insert(decl.scopeKey.toUpper(), decl.scopeKey);
         // 维护反向索引（唯一性用于无函数上下文时的类型解析）
@@ -405,6 +404,10 @@ VariableTable::DeclStatus VariableTable::addChecked(const VariableDecl& decl) {
                                                        : DeclStatus::Conflict;
     }
     m_globals.insert(nameKey, decl);
+    if (decl.isCharaData && !m_charaData.contains(nameKey))
+        m_charaData.insert(nameKey, decl);
+    if (!decl.sourceScript.isEmpty())
+        m_globalNamesBySource[decl.sourceScript].insert(nameKey);
     m_dimensionsResolved = false;   // 新声明还没求值过维数
     return DeclStatus::Added;
 }
@@ -540,6 +543,23 @@ void VariableTable::rebuildCharaDataIndex() {
     }
 }
 
+void VariableTable::removeGlobalDeclarationsFrom(const QString& sourceScript) {
+    if (sourceScript.isEmpty()) return;
+    const auto names = m_globalNamesBySource.take(sourceScript);
+    if (names.isEmpty()) return;
+    for (const QString& name : names) {
+        m_globals.remove(name);
+        m_constInt[QString()].remove(name);
+        m_constArray[QString()].remove(name);
+        m_constStrArray[QString()].remove(name);
+        m_constStr[QString()].remove(name);
+        m_constExpr[QString()].remove(name);
+    }
+    rebuildCharaDataIndex();
+    m_declarationsCache.clear();
+    m_dimensionsResolved = false;
+}
+
 void VariableTable::removeLocalScope(const QString& scopeKey) {
     if (scopeKey.isEmpty()) return;
     const auto it = m_locals.find(scopeKey);
@@ -612,6 +632,7 @@ void VariableTable::clear() {
     m_dimEvaluator = {};
     m_dimensionsResolved = false;
     m_globals.clear();
+    m_globalNamesBySource.clear();
     m_locals.clear();
     m_localScopeByUpper.clear();
     m_charaData.clear();

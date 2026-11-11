@@ -132,7 +132,8 @@ struct BuiltScript {
 void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnostics,
                              VariableStorage* storage, const QString& rawLine,
                              const ScriptPosition& position, const QString& currentFunction,
-                             const QString& scopeKey, bool isHeaderFile);
+                             const QString& scopeKey, bool isHeaderFile,
+                             const QString& sourceScript = QString());
 
 // 同上的站点形态：VARI/VARS 走 scopedVariableDeclText 换算成等价的 #DIM(S) 文本。
 // 空函数名（函数声明之外）的 VARI/VARS 不登记（与 loadScript 的既有处置一致）。

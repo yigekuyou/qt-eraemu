@@ -217,7 +217,8 @@ Scan scanScript(const QStringList& lines, const QString& scriptName, const QStri
 void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnostics,
                              VariableStorage* storage, const QString& rawLine,
                              const ScriptPosition& position, const QString& currentFunction,
-                             const QString& scopeKey, bool isHeaderFile) {
+                             const QString& scopeKey, bool isHeaderFile,
+                             const QString& sourceScript) {
     QString s = rawLine.trimmed();
     if (!s.startsWith(QLatin1Char('#'))) return;
     s = s.mid(1);
@@ -274,6 +275,57 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
             }
         }
 
+        VariableDecl decl;
+        decl.name = d.name;
+        decl.sourceScript = sourceScript;
+        decl.type = d.typeIsStr ? OperandType::Str : OperandType::Int;
+        // 全局判定：GLOBAL 关键字 / 头文件文件级 / 不在任何函数内
+        decl.scope = (isGlobal || d.global || isHeaderFile || scopeKey.isEmpty())
+                         ? VarScope::Global : VarScope::Local;
+        // function 只保留「函数名」这个事实（形参/事件/RETURNF/展示）；
+        // 私有域的唯一键是 scopeKey（段身份文本）。
+        decl.function = (decl.scope == VarScope::Local) ? currentFunction : QString();
+        decl.scopeKey = (decl.scope == VarScope::Local) ? scopeKey : QString();
+        decl.dimension = d.dimension;
+        decl.lengths = d.lengths;
+        decl.lengthExprs = d.lengthExprs;
+        decl.isPrivate = isPrivate || !isGlobal;
+        decl.isConst = d.isConst;
+        decl.isDynamic = d.isDynamic && decl.scope == VarScope::Local && !d.isConst;
+        decl.isReference = d.reference;
+        decl.isReferenceByName = d.referenceByName;
+        decl.isCharaData = d.charaData;
+        // 随 SAVEGLOBAL/LOADGLOBAL 持久化到 save_global.dat 的用户变量：
+        // `#DIM SAVEDATA GLOBAL X`（C# IsGlobal && IsSavedata）与 `#DIM GLOBAL X`
+        //（ecd/docs「全局变量随 SAVEGLOBAL/LOADGLOBAL 往返」）都算。
+        // 注意 `#DIM GLOBAL X` 的 GLOBAL 写在变量名前（d.global），与
+        // `#GLOBAL X` 指令（isGlobal）两种写法都要认。
+        decl.isSavedata = d.save;
+        decl.isGlobal = d.global || isGlobal;
+        decl.isGlobalSave = decl.isSavedata && decl.isGlobal;
+
+        if (!d.isConst) {                 // 初值（非 CONST）：进入函数/装载时写入
+            decl.defaultInt = resolvedDefaultInt;
+            decl.defaultStr = d.defaultStr;
+        }
+
+        // 重复声明（first-wins）：与 C# 一样，全局变量重名一律告警（类型/维度是否
+        // 一致都不影响后续使用，但重名通常意味着脚本有误）；函数局部重名在真实
+        // 游戏里很常见（同名 @label 被口上补丁覆盖），保持静默。
+        const VariableTable::DeclStatus status = variables.addChecked(decl);
+        if (status != VariableTable::DeclStatus::Added && decl.scope == VarScope::Global) {
+            diagnostics.add(DiagSeverity::Warning, DiagCode::kDeclError,
+                        position.filename, position.lineNumber, position.column, 0,
+                              QCoreApplication::translate("ParseDiagnostics", "全局变量 %1 重复定义").arg(decl.name));
+        }
+        // 只有获胜声明可以安装值和运行期分类；冲突来源不能污染已有声明。
+        if (status != VariableTable::DeclStatus::Added) return;
+        // 用户 `#DIM(S) CHARADATA`：登记为角色数据变量，供读写路径按
+        // (角色号, 元素下标) 存取（否则元素互相覆盖，表现为「变量似乎不可变」）。
+        if (decl.isCharaData && !decl.isReference && storage) {
+            storage->registerCharaDataVariable(
+                decl.name, decl.type == OperandType::Str, decl.dimension);
+        }
         // CONST 声明的初值即常数（供 #DIM 维数引用）。
         // **归属作用域**：与 decl.scope 同一判据（GLOBAL 关键字 / 头文件文件级 /
         // 不在任何函数内 = 广域；否则是该函数的**私有常量**）。
@@ -317,55 +369,6 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
                 // 供 `NAME:i` 的下标访问使用；标量常数取第一个值
                 variables.setConstArray(d.name, d.defaultInt, constOwner);
             }
-        }
-
-        VariableDecl decl;
-        decl.name = d.name;
-        decl.type = d.typeIsStr ? OperandType::Str : OperandType::Int;
-        // 全局判定：GLOBAL 关键字 / 头文件文件级 / 不在任何函数内
-        decl.scope = (isGlobal || d.global || isHeaderFile || scopeKey.isEmpty())
-                         ? VarScope::Global : VarScope::Local;
-        // function 只保留「函数名」这个事实（形参/事件/RETURNF/展示）；
-        // 私有域的唯一键是 scopeKey（段身份文本）。
-        decl.function = (decl.scope == VarScope::Local) ? currentFunction : QString();
-        decl.scopeKey = (decl.scope == VarScope::Local) ? scopeKey : QString();
-        decl.dimension = d.dimension;
-        decl.lengths = d.lengths;
-        decl.lengthExprs = d.lengthExprs;
-        decl.isPrivate = isPrivate || !isGlobal;
-        decl.isConst = d.isConst;
-        decl.isDynamic = d.isDynamic && decl.scope == VarScope::Local && !d.isConst;
-        decl.isReference = d.reference;
-        decl.isReferenceByName = d.referenceByName;
-        decl.isCharaData = d.charaData;
-        // 随 SAVEGLOBAL/LOADGLOBAL 持久化到 save_global.dat 的用户变量：
-        // `#DIM SAVEDATA GLOBAL X`（C# IsGlobal && IsSavedata）与 `#DIM GLOBAL X`
-        //（ecd/docs「全局变量随 SAVEGLOBAL/LOADGLOBAL 往返」）都算。
-        // 注意 `#DIM GLOBAL X` 的 GLOBAL 写在变量名前（d.global），与
-        // `#GLOBAL X` 指令（isGlobal）两种写法都要认。
-        decl.isSavedata = d.save;
-        decl.isGlobal = d.global || isGlobal;
-        decl.isGlobalSave = decl.isSavedata && decl.isGlobal;
-
-        // 用户 `#DIM(S) CHARADATA`：登记为角色数据变量，供读写路径按
-        // (角色号, 元素下标) 存取（否则元素互相覆盖，表现为「变量似乎不可变」）。
-        if (decl.isCharaData && !decl.isReference && storage) {
-            storage->registerCharaDataVariable(
-                decl.name, decl.type == OperandType::Str, decl.dimension);
-        }
-        if (!d.isConst) {                 // 初值（非 CONST）：进入函数/装载时写入
-            decl.defaultInt = resolvedDefaultInt;
-            decl.defaultStr = d.defaultStr;
-        }
-
-        // 重复声明（first-wins）：与 C# 一样，全局变量重名一律告警（类型/维度是否
-        // 一致都不影响后续使用，但重名通常意味着脚本有误）；函数局部重名在真实
-        // 游戏里很常见（同名 @label 被口上补丁覆盖），保持静默。
-        const VariableTable::DeclStatus status = variables.addChecked(decl);
-        if (status != VariableTable::DeclStatus::Added && decl.scope == VarScope::Global) {
-            diagnostics.add(DiagSeverity::Warning, DiagCode::kDeclError,
-                        position.filename, position.lineNumber, position.column, 0,
-                              QCoreApplication::translate("ParseDiagnostics", "全局变量 %1 重复定义").arg(decl.name));
         }
     } catch (const std::exception& e) {
         diagnostics.add(DiagSeverity::Error, DiagCode::kDeclError,
@@ -432,7 +435,7 @@ void registerDeclaration(VariableTable& variables, ParseDiagnostics& diagnostics
                          VariableStorage* storage, const DeclarationSite& site) {
     if (site.kind == DeclarationKind::SharpDirective) {
         registerDeclarationText(variables, diagnostics, storage, site.rawLine, site.position,
-                                site.function, site.scopeKey, site.isHeaderFile);
+                                site.function, site.scopeKey, site.isHeaderFile, site.scriptName);
         return;
     }
     // VARI/VARS：语句位置的声明。函数外没有可绑的标签（C# 的 ParentLabelLine），
@@ -441,7 +444,7 @@ void registerDeclaration(VariableTable& variables, ParseDiagnostics& diagnostics
     const QString declText = scopedVariableDeclText(site.rawLine);
     if (declText.isEmpty()) return;
     registerDeclarationText(variables, diagnostics, storage, declText, site.position, site.function,
-                            site.scopeKey, /*isHeaderFile=*/false);
+                            site.scopeKey, /*isHeaderFile=*/false, site.scriptName);
 }
 
 void registerScannedDeclarations(VariableTable& variables, ParseDiagnostics& diagnostics,

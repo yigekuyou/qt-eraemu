@@ -1320,6 +1320,7 @@ void EraParseTable::prepareScriptDeclarations(const QString& scriptName) {
         if (old->lines.at(i).kind == LineKind::FunctionLabel)
             m_variables.removeLocalScope(eravar::segmentKeyText(scriptName, i));
     }
+    m_variables.removeGlobalDeclarationsFrom(scriptName);
     m_declarationScripts.remove(scriptName);
 }
 

@@ -30,13 +30,16 @@ CALL ASSERT_SEQ, "a" + "b", "ab", "64.6 字符串连接不报错"
 FAILS += RESULT
 CALL ASSERT_EQ, VARSIZE(LOCAL_INT64), 1, "64.7 VARSIZE 合法声明变量不报错"
 FAILS += RESULT
-; VARS/VARI 动态访问由 C++ loader 合同测试覆盖，不把动态名字当静态变量。
-CALL ASSERT_TRUE, 1, "64.8 动态访问不当作静态未声明名"
+; 动态名字（VARS/VARI/GETVAR/VARSIZE 的字符串名）不得被当成「静态未声明名」。
+CALL ASSERT_EQ, GETVAR("LOCAL_INT64"), 9, "64.8 动态名字访问按名取值（不报未声明）"
+FAILS += RESULT
+CALL ASSERT_EQ, VARSIZE("LOCAL_INT64"), 1, "64.8b 动态名字 VARSIZE 可用（不报未声明）"
 FAILS += RESULT
 
 ; C 类豁免的负向形态由 C++ loader 合同测试覆盖：#DEFINE、CSV/ConstantData
 ; 下标（ITEM:名称）、EMUERA. 前缀、保留字、自由文本实参和未声明动态名。
-CALL ASSERT_TRUE, 1, "64.9 合法写法与静态诊断豁免由 loader 合同测试覆盖"
+; 这里只钉住「正向写法确实可用」，负向留给 loader 合同测试。
+CALL ASSERT_SEQ, ROOTSTR64:1, "", "64.9 ERH 声明数组未写元素为空（#DIMS ROOTSTR64, 5）"
 FAILS += RESULT
 
 RETURN FAILS

@@ -8,28 +8,32 @@
 ;=============================================================
 @TEST_ENV
 #DIM NONG
+#DIM PROBE
 
 PRINTL == 组17：环境 / 桩命令 ==
 
 ;---- ASSERT（通过路径：条件为真不终止）----
+PROBE = 1701
 ASSERT 1 == 1
-CALL ASSERT_TRUE, 1, @"ASSERT 条件为真（不终止）"
+CALL ASSERT_EQ, PROBE, 1701, @"ASSERT 条件为真不终止且不改写变量（注入值 1701 保留）"
 NONG += RESULT
 
 ;---- CALLTRAIN / STOPCALLTRAIN（训练流程登记）----
+PROBE = 1702
 CALLTRAIN 0
 STOPCALLTRAIN
-CALL ASSERT_TRUE, 1, @"CALLTRAIN/STOPCALLTRAIN 执行不报错"
+CALL ASSERT_EQ, PROBE, 1702, @"CALLTRAIN/STOPCALLTRAIN 不动普通变量（注入值 1702 保留）"
 NONG += RESULT
 
 ;---- EE 音频族（留痕桩）----
+PROBE = 1703
 PLAYBGM "missing_bgm.wav"
 PLAYSOUND "missing_sound.wav"
 STOPBGM
 STOPSOUND
 SETBGMVOLUME 50
 SETSOUNDVOLUME 50
-CALL ASSERT_TRUE, 1, @"音频族（EE 桩）执行不报错"
+CALL ASSERT_EQ, PROBE, 1703, @"音频族（EE 桩）不动普通变量（注入值 1703 保留）"
 NONG += RESULT
 
 ;---- EE 文本框族（真实现）----
@@ -41,9 +45,10 @@ CALL ASSERT_SEQ, GETTEXTBOX(), "预填文本", @"GETTEXTBOX() 读回 SETTEXTBOX 
 NONG += RESULT
 ; 命令形态的 SETTEXTBOX / GETTEXTBOX（裸写）在 C# 里不是有效写法；
 ; 本移植按「式中函数裸写」静默跳过（不报错）——覆盖组只断言执行不报错。
+PROBE = 1704
 SETTEXTBOX 0
 GETTEXTBOX
-CALL ASSERT_TRUE, 1, @"SETTEXTBOX/GETTEXTBOX 裸写（非 C# 合法形态）执行不报错"
+CALL ASSERT_EQ, PROBE, 1704, @"SETTEXTBOX/GETTEXTBOX 裸写静默跳过（注入值 1704 保留）"
 NONG += RESULT
 
 ;---- EE 网络 / 日志（真实现）----

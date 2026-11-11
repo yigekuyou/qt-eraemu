@@ -619,3 +619,20 @@ eraengine_add_test(test_extension_roundtrip)
 add_test(NAME test_extension_roundtrip COMMAND test_extension_roundtrip)
 eraengine_add_test(test_loader_config_order)
 add_test(NAME test_loader_config_order COMMAND test_loader_config_order)
+
+# ---------------------------------------------------------------------------
+# ERB 夹具角色闸门（test/check_erb_fixtures.py）
+#
+# test/example/ERB 下有一批「不写断言」的库文件（LIST/DIC 容器、分派器、探针、
+# 装载层）。它们若只是存在、又没有任何带断言的文件引用，就等于空跑，却会被
+# 覆盖率报告算成「已有用例执行」。此闸门要求这类文件显式登记在
+# test/data/erb_fixture_roles.tsv 并被至少一个断言文件引用。
+# ---------------------------------------------------------------------------
+find_program(EMUERA_PYTHON3 NAMES python3)
+if(EMUERA_PYTHON3)
+    add_test(NAME test_erb_fixture_roles
+             COMMAND ${EMUERA_PYTHON3} ${CMAKE_SOURCE_DIR}/test/check_erb_fixtures.py
+             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+else()
+    message(WARNING "未找到 python3：跳过 ERB 夹具角色闸门（test_erb_fixture_roles）")
+endif()

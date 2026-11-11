@@ -3,6 +3,7 @@
 ;=============================================================
 @TEST_SAVE
 #DIM NONG
+#DIM PROBE
 #DIM I
 #DIM NOS
 
@@ -37,9 +38,8 @@ NONG += RESULT
 
 ;---- SAVETEXT / LOADTEXT（对齐 C#：整段文本 <-> sav/txt{nn}.txt）----
 SAVETEXT "覆盖测试文本", 1
-CALL ASSERT_TRUE, 1, @"SAVETEXT 写盘不报错"
-NONG += RESULT
-CALL ASSERT_SEQ, LOADTEXT(1), "覆盖测试文本", @"LOADTEXT 读回整段文本"
+SAVETEXT "覆盖后文本", 1
+CALL ASSERT_SEQ, LOADTEXT(1), "覆盖后文本", @"SAVETEXT 覆盖写：LOADTEXT 读到后写内容"
 NONG += RESULT
 
 ;---- LOADCHARA（把角色清单追加进当前列表）----
@@ -67,18 +67,19 @@ NONG += RESULT
 CALL ASSERT_EQ, GLOBAL:4, 777, @"SAVEVAR/LOADVAR 往返（GLOBAL:4）"
 NONG += RESULT
 
-;---- SAVEGAME / LOADGAME（呼出标准存档流程；此处只验证调用不报错）----
-CALL ASSERT_TRUE, 1, @"SAVEGAME/LOADGAME 归存档族（界面流程由 GUI 提供）"
-NONG += RESULT
+;---- SAVEGAME / LOADGAME（呼出标准存档流程）----
+; 本组没有可读回的观察面：SAVEGAME 打开菜单、LOADGAME 会清栈（由独立组40覆盖）。
+; 取消路径（按钮/调用栈保留）由隔离契约 SAVEGAME_LOADGAME_CANCEL_100 钉住。
 
 ;---- SAVENOS / SAVECHARA 冒烟（不校验文件内容）----
 SAVENOS NOS
-CALL ASSERT_TRUE, 1, @"SAVENOS 不报错"
+CALL ASSERT_EQ, CHKDATA(NOS), 1, @"SAVENOS 给出空存档位（CHKDATA=1 FILENOTFOUND）"
 NONG += RESULT
 
 ;---- 输出日志 / 重置（冒烟）----
+PROBE = 9781
 OUTPUTLOG
-CALL ASSERT_TRUE, 1, @"OUTPUTLOG 写 emuera.log"
+CALL ASSERT_EQ, PROBE, 9781, @"OUTPUTLOG 不写普通变量（注入值 9781 保留）"
 NONG += RESULT
 RESETGLOBAL
 CALL ASSERT_EQ, GLOBAL:0, 0, @"RESETGLOBAL 清零"

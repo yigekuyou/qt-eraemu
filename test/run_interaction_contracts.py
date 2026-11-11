@@ -21,7 +21,9 @@ def main():
         if not line or line.startswith('#'):
             continue
         group, name, script, expected, xfail, missing = line.split('\t')
-        if selection != group:
+        # 0 is the full-suite selection: every isolated contract runs. Non-zero
+        # selections stay exact so a single group can be reproduced in isolation.
+        if selection != '0' and selection != group:
             continue
         if missing == "@inline":
             continue

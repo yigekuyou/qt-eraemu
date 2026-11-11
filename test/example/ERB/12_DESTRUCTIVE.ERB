@@ -75,7 +75,7 @@ NONG += RESULT
 ; 命令形态的 CLEARMEMORY（裸写）在 C# 里是**式中函数**，非法写法；
 ; 本移植按式中函数裸写静默跳过（不报错）。
 CLEARMEMORY
-CALL ASSERT_TRUE, 1, @"CLEARMEMORY 裸写（非 C# 合法形态）执行不报错"
+CALL ASSERT_EQ, RESULT, 8642, @"CLEARMEMORY 裸写静默跳过（RESULT 仍是 8642）"
 NONG += RESULT
 
 ;先出汇总 —— 下面是终止段，执行到 QUIT 命令后脚本立即结束

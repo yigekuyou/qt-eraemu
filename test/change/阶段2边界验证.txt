@@ -1,0 +1,49 @@
+阶段2：存档扩展、SAF目录与加载排序验证
+
+可重复入口
+- cmake --build build-debug -j4
+- ctest --test-dir build-debug --output-on-failure -R '^(test_era_binary_data|test_extension_roundtrip|test_loader_config_order|test_load_contracts|test_load_snapshots|test_save_variable_map|test_save_variable_map_hashseed|test_control_flow|test_file_case|test_async_lifecycle|test_async_empty_dir)$'
+- bash test/run_example.sh 0；bash test/run_example.sh 35（临时游戏副本）
+- python3 test/{gen_doc_sections,gen_doc_examples,gen_doc_exceptions,gen_doc_smoke,check_doc_smoke,gen_known_defects,gen_coverage}.py：前四项与后两项用 --check
+- plantuml -checkonly docs/uml/26-ast-save-migration.puml docs/uml/27-erb-load-order.puml
+
+跨进程回归 test_extension_roundtrip
+父进程启动独立 write/read 子进程，共用临时目录里的真实 save00.sav/global.sav。
+write 通过恢复入口装入三族旧档形状对象，再通过正式求值器调用 MAP_SET，要求 RESULT=1。
+SAVEDATA/SAVEGLOBAL 要求不报执行错误并保持 RESULT；LOADGLOBAL 要求 RESULT=1。
+每次落盘都独立核对 tag/key 族顺序、有序MAP内容、XML节点/属性/文本、DT有序列类型与两行全部单元格。
+read 使用新 VariableStorage/Engine 从文件载入，查询三族对象；名单外三族对象在新进程均不存在。
+read 再次执行 SAVEDATA/SAVEGLOBAL，重新核对独立预期，并比较扩展序列与GLOBAL文件稳定性。
+
+显式配置回归 test_loader_config_order
+通过公共 EraEngine::setGameDirectory 读取 emuera.config，不调用新增排序setter。
+同一组重复声明分别用NO/YES加载，预期为provider枚举首项/大小写敏感UTF-16首项。
+夹具枚举顺序如不足以区分两种规则会失败，不会跳过或伪报修前红。
+默认与文化序差异由 test_load_contracts 串行/并行首胜断言及UML27说明。
+
+SAF反例及修后入口
+content://provider/tree/primary%3Agame/document/opaque%3A42
+修前截断所得 content://provider/tree/primary%3Agame/document 是document端点，不能作为父目录。
+test_load_contracts 构造content URI，要求无显式CSV时返回空列表和明确诊断；
+给定完全不同的CSV文档URI时必须原样使用，不根据字符串猜父目录。
+
+修前功能证据的隔离方法
+从阶段1提交4bd1743使用 git archive 解出独立临时目录，复制当前两份回归源码并注册同名CMake目标。
+基线完成编译后运行相同二进制；只把实际执行且返回功能错误的结果计为修前红，编译失败不计。
+当前工作区保持新实现，不回退文件。最终真实退出码与诊断记录于本轮work-summary及revision日志。
+
+第2轮审查补正
+审查HEAD 18d57e2的失败由测试装配遗漏扩展表达式回调触发，MAP_SET未更新，write失败后read尚未启动。
+本轮接入与正式EraEngine一致的runExpression回调；命令执行错误和RESULT均被断言。
+原阶段1隔离基线编译已成功；扩展探针实际运行在write落盘后返回失败。
+排序夹具明确要求provider首项和排序首项不同；第一次无区分度的夹具返回3，不计作修前功能红。
+
+本轮执行结果与待验收
+- 独立阶段1基线cmake配置0；首次与补跑构建均0。
+- 扩展探针首次/补跑均运行退出1；补跑write子进程exit6，save00.sav extensions=0。
+- 排序探针首次/补跑均退出3（夹具无区分度，不计功能红）。
+  补跑provider=[000.ERB,a.ERB,m.ERB,z.ERB,Z.ERB]，最小项000.ERB遮蔽差异。
+  已移除遮蔽项000.ERB，保留大小写异序文件；此修改尚未执行验证。
+- 遵守每轮最多两批验证限制，本轮停止；当前工作区新增测试尚未构建/执行。
+- 下一轮须先运行隔离基线排序探针取得有效功能红，再跑当前构建、受影响CTest、
+  组0/35、七道静态门和UML26/27；全部通过前不得创建work-complete.txt。

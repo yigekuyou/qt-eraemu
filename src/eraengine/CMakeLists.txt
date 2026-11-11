@@ -617,3 +617,5 @@ endif()
 
 eraengine_add_test(test_extension_roundtrip)
 add_test(NAME test_extension_roundtrip COMMAND test_extension_roundtrip)
+eraengine_add_test(test_loader_config_order)
+add_test(NAME test_loader_config_order COMMAND test_loader_config_order)

@@ -35,6 +35,8 @@ NO：保留 provider 枚举顺序;
     # 优先预扫描的目录名使用 QDir::Name。
     NO 时两处都不排序。首胜测试锁定 Z < a < ä；
     串行和并行解析都取 Z.ERB 的声明。
+    公共游戏入口测试读取 emuera.config 的显式 NO / YES，
+    分别断言 provider 首项 / UTF-16 首项胜出。
   end note
 else (DeepFirst)
   :递归子目录先，再本目录文件\nYES：目录与文件名按 CaseInsensitive 比较排序

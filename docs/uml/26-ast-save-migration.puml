@@ -34,7 +34,7 @@ if (写出?) then (yes)
     Map: int32 条数 + 有序 key/value；XML: OuterXml；
     DT: schema XML 再 data XML。无扩展时仍写终止 EOF。
     沿用既有可读布局，写版本仍为 1809；读取 1808/1809。
-    旧写器重存扩展对象可能丢失；新写器不改变旧变量身份规则。
+    扩展使用已有可读段布局；1809 变量身份规则保持不变。
   end note
   stop
 else (read)

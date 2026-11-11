@@ -2,11 +2,35 @@
 
 审计日期：2026-11-11。实现基线：`3720099`。范围：33 张 `.puml` 与对应 C++/QML 实现；包含运行输入、装载、变量和持久化的最小探针。
 
-**审计基线历史结论（3720099）：不能确认程序已满足单一信源。** 当时确认了输入初始化多入口、增量声明生命周期不一致、存档同名映射碰撞和扩展对象生命周期越界，另有 capacity API 契约冲突；原审计轮仅修正文档，未修实现。
-
-**修复后现状（下列实现提交）：七项均已修复并由生产入口回归锁定。** 每项的 `FIXED` 行记录提交、测试与新行为；其余复现步骤、源码行号、输出与原覆盖缺口保留为基线历史，不表示当前实现仍有相同行为。末尾的原审计验证也仅对应基线。最终构建、测试和图校验记录见 `.goose/ralph/work-summary.txt`。
+**HEAD 现状（实现提交截至 `cf515fc`）：原审计七项问题已修复，C1–C6 已完成实现或等价核验，评审结论为 SHIP。** 下表统一记录当前裁决；基线复现、旧契约及逐轮验证保留于文末历史区块，不代表当前行为。实现提交记录的最终构建零告警、CTest 79/79、PlantUML 全过；本次纯文档收口的复验结果见 `.goose/ralph/work-summary.txt`。
 
 P1 表示应优先处理的值丢失或事实不一致；P2 表示限定触发路径的恢复/契约问题。排序不是线上发生频率的统计。
+
+## C# 对照（2026-11-11 第二轮）
+
+### 裁决摘要
+
+- C1：端口原 SAVEDATA 守卫比 C# 窄 → 已扩为六类致命声明冲突；`1b635c0`，全量指令/方法名补齐 `1501f92`，新版诊断生命周期 `cf515fc`。
+- C2：端口存在 C# 没有的未知名容量回落 → 已删除，保留内部 lazy 分配；`d8f818d`、`dcbd483`，指令 REF 目标拒绝与错误传播 `1ab0d22`。
+- C3：当前实例 owner、三名单重置与 Dictionary 槽序已与私家 C# 对齐 → 已核无需改；此前名单/读档/槽序修正见 `cbab321`。
+- C4：当前单次等待登记、文本 setter 与计时责任已核无需改；此前清框/超时边界和成功输入正文回显已按 C# 修正，见 `9858860`。
+- C5：当前按文件撤销贡献已核无需改，变量撤销是端口 I3 能力（C# 无等价 API）；空文件修正 `191da09`，新版诊断生命周期修正 `cf515fc`。
+- C6：延后输入顺序与 C# 等价，同步宿主提前提交等待状态为端口保护 → 已核无需改运行行为；注释与生产回归见 `c14f3c1`。
+
+当前测试条数为 **79 项（79/79）**；历史区块中的分轮结果只对应当时状态。
+
+| 编号 | C# 出处 | C# 行为 | 端口原行为 | 本轮动作（改/已核无需改） |
+| --- | --- | --- | --- | --- |
+| C1 | 私家 `Runtime/Script/Data/IdentifierDictionary.cs:134-184,295-323,393-420`；`Runtime/Script/Data/UserDefinedVariable.cs:178-188` | Reserved/SystemInstrument/SystemMethod/SystemVariable/UserMacro/UserGlobalVariable/UserRefMethod 全部 `warnLevel=2`，声明路径 `errLevel>=2` 抛 `CodeEE`；消息分别为 `VarConflictReservedWord`、`VarNameAlreadyUsedInternalInstruction`、`VarNameAlreadyUsedInternalVariable`、`VarNameAlreadyUsedMacro`、`VarNameAlreadyUsedGlobalVariable`、`VarNameAlreadyUsedRefFunction` | 仅 SAVEDATA 的 `BuiltinSavedataConflict`，全局重复 Warning，私有可遮蔽广域；系统名只取部分存储槽 | 改：共享声明入口在登记前按 C# 类别报 Error；删除 SAVEDATA 专用状态；私有/普通/全局/存档统一拒绝；补 `DAYNAME/GAMEBASE_URL/GAMEBASE_VERSIONNAME/MONEYNAME/TIMENAME`，排除端口独有 `NOTUSE_38`；宏名由真实预处理器传入。原 SAVEDATA/私有遮蔽断言按 `UserDefinedVariable.cs:178-188` 反转。 |
+| C2 | 私家 `Function/Creator.Method.cs:2365-2382` `GetVariableToken(...) == null -> throw CodeEE(trerror.NotVariableName...)`；`Variable/VariableData.cs:17-24` | 未知 VARSIZE 报错；数据块声明时分配，无 lazy geometry/cells 差异 | 端口未知名曾回落 geometry 的 `allocatedSlots` | 改：保留未知名守卫、CHARADATA 身份及 allocatedSlots 内部化；补指令入口的 REF 目标身份检查，errorOccurred + false 报含目标名的错误，RESULT 不变；arrayLengths 同样检查解析后的目标。见 C2 既有出处。 |
+| C3 | 私家 `Variable/VariableData.cs:19-21,1089,1114,1138` | MAP/DT Clear 内容保留条目；XML Remove 条目；三张名单分开 | 端口三族 reset 与名单已分别实现；MAP 槽序已对齐 Dictionary | 已核无需改。 |
+| C4 | 私家 `GameView/EmueraConsole.cs:479-486,643-650`；`Instraction.Child.cs:847,902,858,913,1098,1148`；`Process.SystemProc.cs:146` | WaitInput 单 setter；INPUT 家族各一次 ApplyTextBoxChanges；WaitInput 内 presetTimer；OneInput 走 update_lastinput | 端口 runner 单次发布、machine 负责状态/计时；preset 消费一次；无 OneInput 等价状态 | 已核无需改；C# 的文本 setter 是 `MainWindow.ChangeTextBox`，不是 INPUT 隐式消费。 |
+| C5 | 私家 `Loader/ErbLoader.cs:343` `IfFileLoadClearLabelWithPath(filename)`；`Data/LabelDictionary.cs:177`；`Script/Process.cs:254`；`UserDefinedVariable.cs:178-188` | label 按文件撤销；变量声明 Add 无撤销等价，重复会撞 | 端口按文件撤销 label/param/function，并做变量 first-wins withdrawal；这是 I3 必要的增量一致性能力 | 已核无需改：按文件贡献完整，C# 对变量不具备撤销能力，判据 I3。 |
+| C6 | 私家 `Process.SystemProc.cs:103-109,379-382` | setWaitInput 只 WaitInput；调用方随后写 SystemState；无同步输入宿主，顺序不可观测 | 端口同步宿主先写等待状态再通知；延后路径保持 C# 的 request→state 业务顺序 | 已核无需改；代码注释标明提前状态仅用于同步宿主保护。 |
+
+C1 类别优先级与端口动作对照：Reserved → SystemMethod/Instrument → SystemVariable → UserMacro → UserGlobalVariable → UserRefMethod；每类均声明期 Error、含变量名、拒绝登记。`UserRefMethod` 只由显式注册接口覆盖；私家 `ErhLoader.cs:384-390` 的 `analyzeSharpFunction` 当前直接 `NotImplCodeEE`，普通 `#FUNCTION` 不归此类。
+
+C1–C6 → commit → 测试 → C# 出处：C1 `1b635c0` / `1501f92` / `cf515fc`，`test_load_contracts::declarationNameCollisions` / `macroNameCollision` / `replacementDeclarationDiagnostics`；C2 `d8f818d` / `dcbd483` / `1ab0d22`，`test_array_shape` / `test_statements`；C3 `cbab321`，`test_extension_roundtrip`；C4 `9858860`，`test_input` / `test_console_backend` / `test_qml_console`；C5 `191da09` / `cf515fc`，`test_load_contracts`；C6 `c14f3c1`，`test_input`。精确 C# 出处见本表及历史各轮源码核验；各提交的先红证据与验证范围见过程记录。
 
 ## 复杂度
 
@@ -24,7 +48,31 @@ P1 表示应优先处理的值丢失或事实不一致；P2 表示限定触发�
 
 基线实际缺陷集中于两个边界：一次等待由多个入口初始化；一个脚本版本的声明、AST 和提交顺序没有一致替换生命周期。应以可复现的状态冲突为修复依据，而不是按变量数量删状态。
 
-## 已确认的实现问题（保留基线复现，逐项标记修复）
+## 单一信源边界：哪些变量不应直接合并
+
+| 事实 | 当前 owner / 派生关系 | 本次判断 |
+| --- | --- | --- |
+| 继续/挂起/终止 | ProcessState::ExecState | 是执行状态 |
+| 脚本还是系统处理器执行 | SystemStateMachine::m_atFloor | 是执行 owner，语义不同于 ExecState；未复现二者本身的副本冲突 |
+| 脚本 RESULT | VariableStorage 的 m_result 系统槽 | setResult 与 setSystemVariable("RESULT") 写同一槽；存在重复写，没有两份整数值分叉 |
+| 系统菜单选择 | SystemStateMachine::systemResult | 与脚本 RESULT 有不同生命周期/用途，不能强制当镜像合并 |
+| 声明数组形状 | shapeOf → 声明 → VariableConfig → 空 | geometry/capacity 不应反向成为声明形状；capacity 查询问题见第 7 项 |
+| 变量身份 | VariableKey(scope,name)，NameInterner 规范转换 | 字符串存储键是身份的表示；未发现应删除这层表示的证据 |
+| 文件持久化映射 | erasave::Map 的 Entry | 与 MAP 扩展对象不是同一种 Map；碰撞问题见第 5 项 |
+| 输出版本/可点击批次/呈现请求 | generation / clickableGeneration / presentation token | 三种用途不同；重复初始化 owner 才是本次已证实的冲突 |
+| 静态扩展声明目录 | 进程级 first-wins、幂等登记 | 与可变 MAP/XML/DT store 区别对待；后者基线生命周期问题已按 VariableStorage owner 修复（第 6 项） |
+
+早期分轮记录见下方『过程记录』，结论以本表为准。
+
+## 过程记录（历史，不代表 HEAD 现状）
+
+**本节是逐轮工作记录，其中的『未完成』『禁止 SHIP』只描述当时状态，最终结论以文首『裁决摘要』与『C# 对照』表为准。**
+
+**审计基线历史结论（3720099）：不能确认程序已满足单一信源。** 当时确认了输入初始化多入口、增量声明生命周期不一致、存档同名映射碰撞和扩展对象生命周期越界，另有 capacity API 契约冲突；原审计轮仅修正文档，未修实现。
+
+以下保留基线七项修复及逐轮记录的原有顺序。`FIXED` 行描述对应提交当时的修复范围，后续 C# 对照可能继续收紧规则；例如第 5 项的 SAVEDATA 专用拒绝与第 7 项的生产容量回落均已由 C1/C2 后续裁决替代。文中的临时日志和 work-summary 引用是当轮证据位置。
+
+### 已确认的实现问题（保留基线复现，逐项标记修复）
 
 <a id="input-init"></a>
 ### 1. P1：同一次脚本等待重复初始化控制台
@@ -160,21 +208,7 @@ FIXED @7c8985f — test_storage_form::allocatedSlotsCountsMaterializedCells / te
 
 `shapeOf` 继续遵循 **VariableTable 声明 → VariableConfig → 空**。`allocatedSlotsCountsMaterializedCells` 经正式 buildScriptAst/loadScript/markLoadComplete 验证：声明二维整数/三维字符串首读不分配、写末格统计全部槽位且声明形状不变；无声明运行期多维即使分配了 cells，shapeOf 仍为空；VariableConfig 提供形状时仍可无分配。`test_array_shape` 保留独立的形状断言。UML 对应 08-variable-storage。
 
-## 单一信源边界：哪些变量不应直接合并
-
-| 事实 | 当前 owner / 派生关系 | 本次判断 |
-| --- | --- | --- |
-| 继续/挂起/终止 | ProcessState::ExecState | 是执行状态 |
-| 脚本还是系统处理器执行 | SystemStateMachine::m_atFloor | 是执行 owner，语义不同于 ExecState；未复现二者本身的副本冲突 |
-| 脚本 RESULT | VariableStorage 的 m_result 系统槽 | setResult 与 setSystemVariable("RESULT") 写同一槽；存在重复写，没有两份整数值分叉 |
-| 系统菜单选择 | SystemStateMachine::systemResult | 与脚本 RESULT 有不同生命周期/用途，不能强制当镜像合并 |
-| 声明数组形状 | shapeOf → 声明 → VariableConfig → 空 | geometry/capacity 不应反向成为声明形状；capacity 查询问题见第 7 项 |
-| 变量身份 | VariableKey(scope,name)，NameInterner 规范转换 | 字符串存储键是身份的表示；未发现应删除这层表示的证据 |
-| 文件持久化映射 | erasave::Map 的 Entry | 与 MAP 扩展对象不是同一种 Map；碰撞问题见第 5 项 |
-| 输出版本/可点击批次/呈现请求 | generation / clickableGeneration / presentation token | 三种用途不同；重复初始化 owner 才是本次已证实的冲突 |
-| 静态扩展声明目录 | 进程级 first-wins、幂等登记 | 与可变 MAP/XML/DT store 区别对待；后者基线生命周期问题已按 VariableStorage owner 修复（第 6 项） |
-
-## 原审计轮修正的图错误（基线历史）
+### 原审计轮修正的图错误（基线历史）
 
 - 01：不存在的 `runLoadPasses()` 改为 `markLoadComplete()`，pass 容器改为真实的 `std::array<LoadPass,7>`。
 - 02/03：移除假定生产存在的 `continueExecution → runner`、`execStateChanged → machine` 接线；明确由 machine pump 恢复。slice 可以跨 CALL/RETURN 帧。
@@ -189,7 +223,7 @@ FIXED @7c8985f — test_storage_form::allocatedSlotsCountsMaterializedCells / te
 - 25：SAF 无显式 CSV 不猜父目录；Rename 使用 provider absoluteFilePath；枚举为 Unsorted。候选策略链接 27，避免再维护一份不同版本。
 - 26b：说明 extension overlay、缺失对象保留和预验证的原子性范围，不宣称完整状态提交/回滚。
 
-## 原审计轮验证与限制（基线历史）
+### 原审计轮验证与限制（基线历史）
 
 - 修改后逐文件 PlantUML `-checkonly` 检查，覆盖全部 33 张图；导航目标和 Markdown/Puml 锚点另行检查。
 - 现有 build-debug 二进制运行 13 项针对性 CTest 全通过：input、system_flow、console_backend、qml_console、load_contracts、array_shape、chara_arena、load_snapshots、save_variable_map、extension_roundtrip、name_locus、string_locus、storage_form。未重编译引擎，本轮不修改实现。
@@ -197,7 +231,7 @@ FIXED @7c8985f — test_storage_form::allocatedSlotsCountsMaterializedCells / te
 - 临时证据位于 `/tmp/uml-load-probe-20261111.cpp`、`/tmp/variable-audit-mLXRuY/probe.cpp`、`/tmp/uml-input-audit.cpp`，输出 `/tmp/uml-input-audit.log`、`/tmp/uml-audit-ctest.log`。这些临时文件不是仓库测试，不作为长期回归保障；上文保留了触发步骤与观测。
 - 本轮没有验证所有宿主、所有外部游戏与所有平台，也没有完成上述实现修复。后续关闭问题应以正式入口的回归测试和具体 owner/生命周期调整为依据，不能只改图或增加缓存失效点。
 
-## 修复后的 UML 同步范围
+### 修复后的 UML 同步范围
 
 - 04 / 13 / 15 / 20 / 20c：脚本等待唯一发布者、完整请求参数、setWaitInput 通知前提交状态，以及限时 helper 先准备等待再由 runner 通知。
 - 12：脚本版本准备 → 按来源撤销旧贡献 → 登记声明 → AST → ScriptData 安装，预登记共用同一准备状态。
@@ -209,19 +243,9 @@ FIXED @7c8985f — test_storage_form::allocatedSlotsCountsMaterializedCells / te
 最终收尾验证（迭代15，2026-11-11）：`cmake --build build-debug -j12` 成功，`EMUERA_WARNINGS_AS_ERRORS=ON`，无告警；`ctest --test-dir build-debug --output-on-failure` 串行 **79/79** 全绿。全部 33 张图 `plantuml -checkonly docs/uml/*.puml` 退出 0；`git grep` 对当前图的旧多入口、旧静态可变 store、旧首维返回与旧通知后写等待描述无匹配（退出 1）；基线历史描述只保留于本文明确标记的历史段落。`git diff 2135ef2 --check` 通过。详细日志为 `.goose/ralph/audit-final-iteration15-{build,ctest,plantuml,description-grep,diff-check}.log`。
 
 
-## C# 对照（2026-11-11 第二轮）
+### 第二轮早期状态记录
 
 C2 已完成修复，C6 已核对并补充延后路径回归；C4 已补文本提交边界及正文回显；C5 已完成文件粒度核对并修复空文件替换；C3 修正及红测已完成，最终验证见 work-summary；C1 尚未完成，禁止按全项 SHIP。
-
-| 编号 | C# 出处 | C# 行为 | 端口原行为 | 本轮动作（改/已核无需改） |
-| --- | --- | --- | --- | --- |
-| C1 | 待逐项核对 IdentifierDictionary | 待核 | SAVEDATA 限定守卫 | 待处理 |
-| C2 | `emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2372-2381`，`var == null` → `throw new CodeEE(string.Format(trerror.NotVariableName.Text,...))`；`Emuera/GameData/Function/Creator.Method.cs:368-376`，原文 `VARSIZEの1番目の引数`、`が変数名ではありません` | 两树一致：先验证 token，再 GetLength；无容量回落 | 已分配的未知名绕过末尾检查；arrayLengths 以 cells 回落 | 改：先验证；arrayLengths 未知名抛错；arraySize 无形状返回 0；allocatedSlots 降为内部诊断；R1 修复身份验证遗漏 CHARADATA（findCharaData） |
-| C2 lazy | `emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableData.cs:25-29`，`long[][,]` / `string[][,]`；`VariableToken.cs:555-563`，`return size` | C# 整块数组，局部 token 返回帧尺寸 | 声明形状与 lazy cells 分离 | 保留内部 lazy 分配；生产脚本验证声明后即取长、未写读零/空；LOCAL/ARG 显式帧路径保留 |
-| C3 | 私家 `VariableData.cs:19-21,1089-1162` 实例字典、`Clear()` / `Remove(key)`；`VariableEvaluator.cs:1154,1171-1172,2296,2448` | RESETDATA/LOADDATA 清 SAVE，RESETGLOBAL 清 GLOBAL+STATIC，LOADGLOBAL 清 GLOBAL；MAP/DT 留对象清内容，XML 删除 | reset 无名单清理；读档 overlay 保留缺失项；STATIC 未解析 | 改：三名单/三族清理、读档恢复顺序、重复 MAP 键拒绝、失败载入清理；Dictionary 删除槽按固定 .NET 10 实现复用；iteration 14 已取得有效生产语义红测，最终全量验证见 work-summary |
-| C4 | 私家 `UI/Game/EmueraConsole.cs:637-650,789-791,1869-1872` `inputReq=req; presetTimer(); need_settimer=true; setTimer()`；`Runtime/Script/Statements/Function/Creator.Method.cs:7340-7343` `Window.ChangeTextBox(...)`；`UI/Framework/Forms/MainWindow.cs:215-217` `richTextBox1.Text = str` | 两类 WaitInput 调用点单次登记；SETTEXTBOX 立即赋值，无等待消费队列；限时单字符等待设置基线；绘制后启动计时 | runner 单次发布正确；machine 管业务计时正确；超时后的下一次等待错误清除脚本文本 | 改：等待不消费文本，超时保留脚本文本与用户编辑；真实整数/字符串/任意键提交在可重入信号前清框；成功取值在 resume 前回显实际文本，超时回显缺省值且保留输入栏。入口/计时器/OneInput 已核，见下 |
-| C5 | 私家 `Runtime/Script/Loader/ErbLoader.cs:343` `labelDic.IfFileLoadClearLabelWithPath(filename)`；`Data/LabelDictionary.cs:147-170,177-183` `functions.RemoveAll(line => IsMatch(fname, line))`；`Process.cs:254-261` `loader.LoadErbList(paths, labelDic)` | 同一 Process 按文件删除旧标签，空文件也清除；只重新读取指定文件 | 非空替换已按文件撤销 label/param/function；零字节被拒收，零行合并提前返回 | 改：接受成功读取的空文件、安装零行 ScriptData，执行同一撤销流程；非空按文件撤销已核无需改，变量撤销按 I3 保留；详见 C5 核对 |
-| C6 | 私家树 `Runtime/Script/Process.SystemProc.cs:116-146` `console.WaitInput(req)`；`:234-237` `setWaitInput(); state.SystemState = SystemStateCode.Openning`；`:895-901` 读档等待状态；原版 `Emuera/GameProc/Process.SystemProc.cs:103-109,190-194`（两树一致） | 请求先登记，调用方随后设置业务状态，延后输入才继续处理 | 提前提交 ExecState，仅为同步宿主保护；SystemState 仍由调用方在通知后赋值 | 已核无需改行为；补源码注释、生产 EraEngine 延后顺序测试及 UML |
 
 ### C2 对上一轮 #7 裁决的修正
 
@@ -650,21 +674,9 @@ Reserved、SystemInstrument、SystemMethod、SystemVariable 及用户广域同�
 全绿才提交。本项未完成，整体仍不得 SHIP。
 
 
-### C# 对照（2026-11-11 第二轮）
-
-| 编号 | C# 出处 | C# 行为 | 端口原行为 | 本轮动作（改/已核无需改） |
-| --- | --- | --- | --- | --- |
-| C1 | 私家 `Runtime/Script/Data/IdentifierDictionary.cs:134-184,295-323,393-420`；`Runtime/Script/Data/UserDefinedVariable.cs:178-188` | Reserved/SystemInstrument/SystemMethod/SystemVariable/UserMacro/UserGlobalVariable/UserRefMethod 全部 `warnLevel=2`，声明路径 `errLevel>=2` 抛 `CodeEE`；消息分别为 `VarConflictReservedWord`、`VarNameAlreadyUsedInternalInstruction`、`VarNameAlreadyUsedInternalVariable`、`VarNameAlreadyUsedMacro`、`VarNameAlreadyUsedGlobalVariable`、`VarNameAlreadyUsedRefFunction` | 仅 SAVEDATA 的 `BuiltinSavedataConflict`，全局重复 Warning，私有可遮蔽广域；系统名只取部分存储槽 | 改：共享声明入口在登记前按 C# 类别报 Error；删除 SAVEDATA 专用状态；私有/普通/全局/存档统一拒绝；补 `DAYNAME/GAMEBASE_URL/GAMEBASE_VERSIONNAME/MONEYNAME/TIMENAME`，排除端口独有 `NOTUSE_38`；宏名由真实预处理器传入。原 SAVEDATA/私有遮蔽断言按 `UserDefinedVariable.cs:178-188` 反转。 |
-| C2 | 私家 `Function/Creator.Method.cs:2365-2382` `GetVariableToken(...) == null -> throw CodeEE(trerror.NotVariableName...)`；`Variable/VariableData.cs:17-24` | 未知 VARSIZE 报错；数据块声明时分配，无 lazy geometry/cells 差异 | 端口未知名曾回落 geometry 的 `allocatedSlots` | 改：保留未知名守卫、CHARADATA 身份及 allocatedSlots 内部化；补指令入口的 REF 目标身份检查，errorOccurred + false 报含目标名的错误，RESULT 不变；arrayLengths 同样检查解析后的目标。见 C2 既有出处。 |
-| C3 | 私家 `Variable/VariableData.cs:19-21,1089,1114,1138` | MAP/DT Clear 内容保留条目；XML Remove 条目；三张名单分开 | 端口三族 reset 与名单已分别实现；MAP 槽序已对齐 Dictionary | 已核无需改。 |
-| C4 | 私家 `GameView/EmueraConsole.cs:479-486,643-650`；`Instraction.Child.cs:847,902,858,913,1098,1148`；`Process.SystemProc.cs:146` | WaitInput 单 setter；INPUT 家族各一次 ApplyTextBoxChanges；WaitInput 内 presetTimer；OneInput 走 update_lastinput | 端口 runner 单次发布、machine 负责状态/计时；preset 消费一次；无 OneInput 等价状态 | 已核无需改；C# 的文本 setter 是 `MainWindow.ChangeTextBox`，不是 INPUT 隐式消费。 |
-| C5 | 私家 `Loader/ErbLoader.cs:343` `IfFileLoadClearLabelWithPath(filename)`；`Data/LabelDictionary.cs:177`；`Script/Process.cs:254`；`UserDefinedVariable.cs:178-188` | label 按文件撤销；变量声明 Add 无撤销等价，重复会撞 | 端口按文件撤销 label/param/function，并做变量 first-wins withdrawal；这是 I3 必要的增量一致性能力 | 已核无需改：按文件贡献完整，C# 对变量不具备撤销能力，判据 I3。 |
-| C6 | 私家 `Process.SystemProc.cs:103-109,379-382` | setWaitInput 只 WaitInput；调用方随后写 SystemState；无同步输入宿主，顺序不可观测 | 端口同步宿主先写等待状态再通知；延后路径保持 C# 的 request→state 业务顺序 | 已核无需改；代码注释标明提前状态仅用于同步宿主保护。 |
-
-C1 类别优先级与端口动作对照：Reserved → SystemMethod/Instrument → SystemVariable → UserMacro → UserGlobalVariable → UserRefMethod；每类均声明期 Error、含变量名、拒绝登记。`UserRefMethod` 只由显式注册接口覆盖；私家 `ErhLoader.cs:384-390` 的 `analyzeSharpFunction` 当前直接 `NotImplCodeEE`，普通 `#FUNCTION` 不归此类。
+### iteration 16 汇总表配套记录（历史）
 
 C1–C6 → commit → 测试 → C# 出处：C1 已完成并独立提交 `1b635c0`（全量 79/79 绿后提交）；C2 后续独立提交；`test_load_contracts` 的 `declarationNameCollisions`/`macroNameCollision` 覆盖两条生产登记入口、声明行 `isError`、诊断、拒绝登记和无关脚本；C2 `test_array_shape`/`test_statements`，C3 `test_extension_roundtrip`，C4 `test_input`，C5 `test_load_contracts`，C6 输入回归沿前轮提交。出处分别见本表 C1–C6。
-
 
 ### iteration 16 状态更正（未完成，禁止 SHIP）
 

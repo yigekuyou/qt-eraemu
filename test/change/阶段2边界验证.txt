@@ -67,3 +67,35 @@ NO保留provider枚举顺序；YES按本移植规则排序。同名函数首胜�
 受影响CTest 11/11通过；组0、组35各一次；七道静态门全部通过；变动图26/27语法检查通过。
 未把超时或崩溃登记为XFAIL，未修改测试期望或已有失败登记。
 完整命令/真实退出码：.goose/ralph/iteration3-results.json；逐项日志：iteration3-<name>.log。
+
+第4轮复审回归（2026-11-11）
+修前可执行反例：.goose/ralph/reviewer-probe.cpp 与 reviewer-probe.log。
+公共EraEngine::setGameDirectory读取CSV/VarExt.csv后SAVE_MAPS名单为空。
+旧DT恢复<name>A&amp;B</name>成功；capture后得到A&amp;amp;B，
+再次restore/capture得到A&amp;amp;amp;B；探针退出1。
+此红证据沿用复审实测，不重复执行同一探针。
+
+最终名单入口：CSV路径树始终递归枚举VarExt*.csv，不受SearchSubdirectory控制，
+复用CsvTextTable读取；不再从VariableSize.csv收集扩展名单。
+文件匹配按平台文件名大小写规则（Windows不敏感，其他平台精确）。
+各目录按现有provider树文件/子目录顺序消费；C# Directory.GetFiles本身未约定跨平台顺序，
+不声称两种provider枚举结果逐项等价。每类名单按首次插入顺序保存、键精确去重；
+六种指令名比较遵循IgnoreCase，重载游戏重新生成名单，避免泄漏上个游戏配置。
+
+DT使用QXmlStreamReader/Writer解析实体、CDATA和属性，写出DBNull时省略元素，
+空字符串写空元素；读取缺失元素或xsi:nil为DBNull。
+保存表名、CaseSensitive、列名/类型/可空性/默认值，非法XML元素名采用_xHHHH_编码。
+真实文件回归通过公共游戏加载入口到SAVEDATA/SAVEGLOBAL，再启动新进程LOADDATA/LOADGLOBAL，
+独立检查三族tag/key/payload结构与顺序；嵌套多文件/六名单/精确去重/大小写配置均有断言。
+DT覆盖&、<、>、引号、Unicode、空字符串、缺失元素、xsi:nil、表名不同于存储key、
+特殊列名、可空性和字符串/整数默认值，并检查第二次保存扩展与global文件稳定性。
+实现提交：2b906c2（递归VarExt名单来源）、2c1fcb0（DT XML语义往返及公共入口回归、UML26）。
+首次构建退出1：QString::arg不接受Qt新版QChar::unicode()的char16_t整数参数；
+显式转uint后进入唯一重试。初次未执行CTest或组测试。
+第4轮唯一重试结果：构建退出0（63.43秒）；受影响CTest退出8（53.43秒），9/11通过。
+失败项test_control_flow（日志未输出断言详情）、test_extension_roundtrip（write子进程退出3）。
+后者已通过公共游戏加载和六名单断言、扩展restore，在MAP_SET/SAVEDATA/SAVEGLOBAL阶段失败，
+当前消息处理器未把具体命令诊断输出到stderr；临时夹具保留在/tmp/test_extension_roundtrip-blBngS。
+完整结果：.goose/ralph/iteration4-retry-results.json；CTest日志iteration4-retry-ctest.log。
+按本轮最多一次修复重试的规则停止，不继续执行组0/35、七静态门、PlantUML；未登记XFAIL。
+此轮未完成验收，不能据此宣称往返转绿；下轮先定位上述两项失败并补输出诊断。

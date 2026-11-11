@@ -21,6 +21,12 @@ alt script input (timed example)
 else system value-taking input (non-skip path)
   S -> S : setWaitInput(): commit WaitSystemInput
   S -> E : inputKindRequested(kind, defaultValue)
+  note over S,E
+    C6: caller assigns the next SystemState after notification returns.
+    Deferred input arrives after that assignment (C# private
+    Process.SystemProc.cs:234-237,895-901). Earlier ExecState commit
+    only protects synchronous receivers; it does not deliver a value.
+  end note
 end
 E -> B : notifyInputRequested(kind, defaultValue, mouseInput, lineKey)
 B -> B : set waiting state; sealSpan()\nadvanceGenerationForInput(); flush()

@@ -178,11 +178,74 @@ static void synchronousSystemInputReachesLoadMenu() {
     }
 }
 
+// C6: exercise deferred delivery through EraEngine's production wiring.
+// C# Process.SystemProc.cs (private tree):234-237 and :895-901 publish
+// the request before changing SystemState; :1048-1054 returns to title.
+static void deferredEngineInputPreservesBusinessOrder() {
+    EraEngine engine;
+    auto* machine = engine.getSystemStateMachine();
+    machine->setPacingEnabled(false);
+    auto* state = engine.getProcessState();
+    auto* table = engine.getParseTable();
+    check(table->loadScript("DEFERRED.ERB", table->buildScriptAst(
+              "DEFERRED.ERB", QStringList{"@UNUSED", "RETURN"})),
+          "C6 deferred: production script loads");
+    table->markLoadComplete();
+    QStringList events;
+    QList<SystemStateCode> requestStates;
+    QObject::connect(machine, &SystemStateMachine::inputKindRequested,
+                     [&](const QString& kind, const QVariant&) {
+        events.append("request");
+        requestStates.append(state->getSystemState());
+        check(kind == "INPUT" && state->getExecState() == ExecState::WaitSystemInput,
+              "C6 deferred: request is waiting without delivering a value");
+    });
+    QObject::connect(machine, &SystemStateMachine::stateChanged,
+                     [&](SystemStateCode, SystemStateCode next) {
+        if (next == SystemStateCode::Openning) events.append("title-wait");
+        if (next == SystemStateCode::LoadGameOpenning_Begin) events.append("load-begin");
+        if (next == SystemStateCode::LoadGameOpenning_WaitInput) events.append("load-wait");
+    });
+    engine.runSystem();
+    check(events == QStringList{"request", "title-wait"}
+              && requestStates == QList<SystemStateCode>{SystemStateCode::Title_Begin},
+          "C6 deferred: title request precedes caller business-state assignment");
+    QCoreApplication::processEvents();
+    check(requestStates.size() == 1 && machine->systemResult() == 0
+              && state->getSystemState() == SystemStateCode::Openning
+              && state->getExecState() == ExecState::WaitSystemInput,
+          "C6 deferred: event loop cannot deliver or advance an unanswered request");
+
+    engine.provideInput(7);
+    check(requestStates.size() == 2 && requestStates.last() == SystemStateCode::Openning
+              && machine->systemResult() == 7
+              && state->getSystemState() == SystemStateCode::Openning
+              && state->getExecState() == ExecState::WaitSystemInput,
+          "C6 deferred: invalid title value is retained and requests input again");
+    events.clear();
+    engine.provideInput(1);
+    check(events == QStringList{"load-begin", "request", "load-wait"}
+              && requestStates.size() == 3
+              && requestStates.last() == SystemStateCode::LoadGameOpenning_Begin
+              && machine->systemResult() == 1
+              && state->getSystemState() == SystemStateCode::LoadGameOpenning_WaitInput,
+          "C6 deferred: load menu request precedes caller business-state assignment");
+    events.clear();
+    engine.provideInput(100);
+    QCoreApplication::processEvents();
+    check(events == QStringList{"request", "title-wait"}
+              && requestStates.size() == 4 && machine->systemResult() == 100
+              && state->getSystemState() == SystemStateCode::Openning
+              && state->getExecState() == ExecState::WaitSystemInput,
+          "C6 deferred: cancellation returns to title with one unanswered request");
+}
+
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
 
     scriptWaitInitializesConsoleOnce();
     synchronousSystemInputReachesLoadMenu();
+    deferredEngineInputPreservesBusinessOrder();
 
     qDebug() << "Input test (script + system)";
     qDebug() << "============================";

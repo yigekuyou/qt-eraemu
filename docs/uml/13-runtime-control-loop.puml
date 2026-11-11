@@ -63,6 +63,10 @@ note over M,P
   synchronous resume is not overwritten on callback return. skipNow bypasses
   both wait state and UI. Regression: [[AUDIT.md#sync-resume]].
   This ordering applies to value-taking setWaitInput, not system setWait(anykey).
+  C6: only ExecState moves earlier, to protect synchronous hosts.
+  SystemState is still set by the caller AFTER notification, as in C#
+  Process.SystemProc.cs (private):234-237,895-901; deferred replies see
+  the assigned business state. No result or resume occurs merely from waiting.
 end note
 note over M,Q
   TimerFn is injected; a timed input may hold PendingTimedWait until acknowledgement.

@@ -292,8 +292,14 @@ void SystemStateMachine::setWaitInput() {
         m_inputDeliveredImmediately = true;
         return;                       // 不请求 UI 输入、不挂起
     }
-    // Direct signal receivers may resume synchronously. Publish the wait first
-    // so returning from their callback cannot overwrite the accepted input.
+    // C6: emuera.em/Emuera/Runtime/Script/Process.SystemProc.cs:116-146
+    // calls console.WaitInput(req); callers THEN set state.SystemState
+    // (:234-237 openingInput, :895-901 printSaveDataText). Original tree:
+    // Emuera/GameProc/Process.SystemProc.cs:103-109,190-194, same order.
+    // Keep that business-state order below in the callers. Only ExecState is
+    // committed before notifying: protection for synchronous hosts, absent in
+    // C#. Deferred replies still arrive after the caller sets SystemState;
+    // neither a result nor a continuation is delivered by this early wait.
     m_state->requestWaitSystemInput();
     emit inputRequested(m_state->getSystemState());
     if (m_state->flowInput()) {

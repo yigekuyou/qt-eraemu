@@ -211,7 +211,7 @@ FIXED @7c8985f — test_storage_form::allocatedSlotsCountsMaterializedCells / te
 
 ## C# 对照（2026-11-11 第二轮）
 
-本轮迭代仅推进 C2；C1/C3/C4/C5/C6 尚未完成对照，禁止按全项 SHIP。
+C2 已完成修复，C6 已核对并补充延后路径回归；C1/C3/C4/C5 尚未完成对照，禁止按全项 SHIP。
 
 | 编号 | C# 出处 | C# 行为 | 端口原行为 | 本轮动作（改/已核无需改） |
 | --- | --- | --- | --- | --- |
@@ -221,7 +221,7 @@ FIXED @7c8985f — test_storage_form::allocatedSlotsCountsMaterializedCells / te
 | C3 | 待核 VariableData.RemoveEM*Data | 待核 reset 名单及三族区别 | 待核 | 待处理 |
 | C4 | 待核 WaitInput 与 INPUT 消费语句 | 待核 | 待核 | 待处理 |
 | C5 | 待核 IfFileLoadClearLabelWithPath | 待核文件粒度 | 待核 | 待处理 |
-| C6 | 待核 setWaitInput 调用方 | 待核延后路径顺序 | 待核 | 待处理 |
+| C6 | 私家树 `Runtime/Script/Process.SystemProc.cs:116-146` `console.WaitInput(req)`；`:234-237` `setWaitInput(); state.SystemState = SystemStateCode.Openning`；`:895-901` 读档等待状态；原版 `Emuera/GameProc/Process.SystemProc.cs:103-109,190-194`（两树一致） | 请求先登记，调用方随后设置业务状态，延后输入才继续处理 | 提前提交 ExecState，仅为同步宿主保护；SystemState 仍由调用方在通知后赋值 | 已核无需改行为；补源码注释、生产 EraEngine 延后顺序测试及 UML |
 
 ### C2 对上一轮 #7 裁决的修正
 
@@ -330,3 +330,30 @@ C2 / R3 最终验收：`cmake --build build-debug -j12` 成功、零告警；
 `ctest --test-dir build-debug -j12 --output-on-failure` 79/79（29.44 秒）；
 `plantuml -checkonly docs/uml/*.puml`、`git diff --check` 均通过。
 相对 b96b30a，两棵 C# 树无差异。日志：iteration3-final-*.log。
+
+
+### C6 延后输入与同步宿主保护（iteration 4）
+
+私家版 `emuera.em/Emuera/Runtime/Script/Process.SystemProc.cs:116-146`
+构建 `InputRequest` 并执行 `console.WaitInput(req)`；`:234-237` 的
+`openingInput()` 随后赋 `state.SystemState = SystemStateCode.Openning`。
+原版 `Emuera/GameProc/Process.SystemProc.cs:103-109,190-194` 同序，两树一致。
+私家版 `emuera.em/Emuera/UI/Game/EmueraConsole.cs:643-644` 的
+`state = ConsoleState.WaitInput; inputReq = req;` 只登记等待，不同步交付用户值；
+原版 `Emuera/GameView/EmueraConsole.cs:479-480` 相同。
+
+端口分开了 `ExecState`（是否运行）与 `SystemStateCode`（下次业务处理器）。
+`setWaitInput()` 提前提交的是前者，目的是防止同步信号接收者 `resume()` 后被外层
+重新写回等待；调用方设置后者的时点没有提前。延后输入仍在请求返回、调用方设置
+业务状态之后交付，提前等待本身不写结果、不恢复处理器。此差异仅是同步宿主保护，
+不是把 C# 的业务状态转换挪到通知之前。`setWait()` 任意键路径不属于本项。
+
+新增 `test_input::deferredEngineInputPreservesBusinessOrder` 走生产 `EraEngine`
+装载、`runSystem()` 与 `provideInput()`，记录请求和业务状态转换：标题是 request →
+Openning；输入 7 重新请求且保留值；输入 1 是 LoadGameOpenning_Begin → request →
+LoadGameOpenning_WaitInput；输入 100 返回标题并等待。另验证未答复时运行事件循环
+不推进状态。读档状态设置与取消分别对应私家版
+`Process.SystemProc.cs:895-901`、`:1048-1054` 的 `beginTitle(); return;`。
+既有 `synchronousSystemInputReachesLoadMenu` 同时保留同步回复与延后回复保护。
+本项为等价性核验，无 C# 语义缺陷修正，不伪造“先红后绿”；无既有断言删除或反转。
+不增加测试可执行文件，沿用 CMake 已注册的 `test_input`。

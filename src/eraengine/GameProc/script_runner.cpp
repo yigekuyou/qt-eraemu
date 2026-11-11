@@ -694,6 +694,33 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
 
     const QString& name = line.functionName;
 
+    // fork SpTInputsArgument.Mouse is the fifth comma field and enables mouse
+    // input only for 1. Do not compact fields: DisplayTime/TimeUpMes may be empty.
+    // Each request owns a fresh flag, including requests reached by synchronous resume.
+    const auto readTimedMouseInput = [&]() -> bool {
+        m_waitMouseInput = false;
+        qint64 mouse = 0;
+        if (!line.arguments.isEmpty() && line.arguments.first().ast
+            && line.arguments.first().ast->kind() == NodeKind::Function) {
+            const auto& fn = static_cast<const FunctionNode&>(*line.arguments.first().ast);
+            if (fn.arguments().size() > 4 && fn.arguments().at(4)
+                && !evalInt(fn.arguments().at(4), QString(), mouse))
+                return false;
+        } else {
+            int field = 0;
+            for (const Operand& arg : line.arguments) {
+                if (!arg.isString && arg.raw == QLatin1String(",")) {
+                    ++field;
+                } else if (field == 4 && !arg.omitted) {
+                    if (!evalInt(arg.ast, arg.raw, mouse)) return false;
+                    break;
+                }
+            }
+        }
+        m_waitMouseInput = mouse == 1;
+        return true;
+    };
+
     // ---- 条件 / SELECTCASE / 异常标记 ----
     // 指令名在装载期已经分类；执行期只消费 enum，避免重复字符串比较。
     switch (line.runnerInstruction) {
@@ -1869,6 +1896,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
     //   此前被静默忽略。TINPUTS 的缺省值为字符串（写 RESULTS）。
     case RunnerInstruction::TINPUT:
     case RunnerInstruction::TINPUTS: {
+        if (!readTimedMouseInput()) return ExecState::Error;
         // 参数是**独立操作数**（AstBuilder 按顶层逗号/空白切分）：
         //   TINPUT  <超时ms>, <缺省整数>[, <跳过标记>]
         //   TINPUTS <超时ms>, <缺省字符串>[, <跳过标记>]
@@ -1934,6 +1962,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
     }
     case RunnerInstruction::TONEINPUT:
     case RunnerInstruction::TONEINPUTS: {
+        if (!readTimedMouseInput()) return ExecState::Error;
         const QList<Operand> args = inputArgs(line);   // 逗号同样是独立操作数
         qint64 timeout = 0;
         if (!args.isEmpty()) evalInt(args.first().ast, args.first().raw, timeout);

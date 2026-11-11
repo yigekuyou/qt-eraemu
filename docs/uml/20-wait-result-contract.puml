@@ -10,6 +10,11 @@ participant EraEngine as E
 
 == 取值输入 ==
 R -> M : INPUT / INPUTS / ONEINPUT(S)\nTINPUT(S) / TONEINPUT(S) / BINPUT(S) / INPUTANY
+note over R,M
+  TINPUT(S) / TONEINPUT(S) read Mouse from comma field 5.
+  A value of 1 enables it; omitted/other values disable it for this request.
+  Empty DisplayTime / TimeUpMes fields retain their positions.
+end note
 M -> E : inputKindRequested(kind, defaultValue)
 E -> C : notifyInputRequested(...)
 alt integer submission

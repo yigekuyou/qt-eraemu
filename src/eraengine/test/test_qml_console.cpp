@@ -145,6 +145,11 @@ public:
     // Use the production EraEngine connections, including mouse extras and resume.
     // Only script loading is in memory; pointer/key delivery stays in Qt Quick.
     Q_INVOKABLE QObject* createMouseInputEngine(const QString& kind, QObject* parent) {
+        return createMouseInputSequence(kind, QString(), parent);
+    }
+    Q_INVOKABLE QObject* createMouseInputSequence(const QString& kind,
+                                                  const QString& nextInput,
+                                                  QObject* parent) {
         auto* engine = new EraEngine(parent);
         engine->getSystemStateMachine()->setPacingEnabled(false);
         auto* table = engine->getParseTable();
@@ -156,8 +161,11 @@ public:
             QStringLiteral("PRINTBUTTON \"A\", 42"),
             QStringLiteral("PRINTL"),
             kind.startsWith(QLatin1Char('T'))
-                ? kind + QStringLiteral(" 60,7,0,\"\",1")
+                ? kind + (kind.endsWith(QLatin1Char('S'))
+                    ? QStringLiteral(" 60,\"\",0,\"\",1")
+                    : QStringLiteral(" 60,7,0,\"\",1"))
                 : kind + QStringLiteral(" ,1"),
+            nextInput.isEmpty() ? QStringLiteral("WAIT") : nextInput,
             QStringLiteral("WAIT")
         };
         QList<LogicalLine> lines;

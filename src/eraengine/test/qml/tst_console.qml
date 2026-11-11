@@ -2042,7 +2042,10 @@ TestCase {
         return [
             {tag: "string", kind: "INPUTS", button: Qt.RightButton, number: 2},
             {tag: "integer", kind: "INPUT", button: Qt.MiddleButton, number: 3},
-            {tag: "timed-integer", kind: "TINPUT", button: Qt.LeftButton, number: 1}
+            {tag: "timed-integer", kind: "TINPUT", button: Qt.LeftButton, number: 1},
+            {tag: "timed-string", kind: "TINPUTS", button: Qt.RightButton, number: 2},
+            {tag: "timed-one-integer", kind: "TONEINPUT", button: Qt.MiddleButton, number: 3},
+            {tag: "timed-one-string", kind: "TONEINPUTS", button: Qt.LeftButton, number: 1}
         ];
     }
 
@@ -2059,15 +2062,16 @@ TestCase {
             cancel.signalName = "timedWaitCancelRequested";
             const submitted = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
             submitted.target = backend;
-            submitted.signalName = data.kind === "INPUTS" ? "inputSubmittedString" : "inputSubmitted";
+            const stringInput = data.kind.endsWith("S");
+            submitted.signalName = stringInput ? "inputSubmittedString" : "inputSubmitted";
             // Empty canvas below the button; dispatch to the real window scene.
             mouseClick(view, 260, 120, data.button, Qt.ShiftModifier);
             compare(cancel.count, 1, "blank click cancels the old timed wait");
             compare(engine.variableStorage.getResult(1), data.number);
             compare(engine.variableStorage.getResult(2), 65536);
             compare(consoleFixture.resultString(engine, 1), "");
-            compare(submitted.count, data.kind === "INPUTS" ? 1 : 0);
-            if (data.kind === "INPUTS") {
+            compare(submitted.count, stringInput ? 1 : 0);
+            if (stringInput) {
                 compare(submitted.signalArguments[0][0], "");
                 compare(backend.inputKind, "WAIT");
                 const result = engine.variableStorage.getResult(0);
@@ -2082,6 +2086,83 @@ TestCase {
             cancel.destroy();
             submitted.destroy();
         } finally {
+            backend = previous;
+            view.backend = previous;
+            engine.destroy();
+        }
+    }
+
+    function test_blankCancelDoesNotCancelNextTimedWait_data() {
+        return [
+            {tag: "ordinary-string", kind: "INPUTS"},
+            {tag: "timed-string", kind: "TINPUTS"},
+            {tag: "timed-one-string", kind: "TONEINPUTS"}
+        ];
+    }
+
+    function test_blankCancelDoesNotCancelNextTimedWait(data) {
+        const engine = consoleFixture.createMouseInputSequence(
+            data.kind, 'TINPUT 90,9,0,""', tc);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        const cancel = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+        cancel.target = backend;
+        cancel.signalName = "timedWaitCancelRequested";
+        try {
+            backend.flush(); view.syncView();
+            mouseClick(view, 260, 120);
+            compare(cancel.count, 1);
+            compare(backend.inputKind, "TINPUT", "synchronous resume starts the next wait");
+            compare(backend.mouseInputEnabled, false, "omitted Mouse resets the previous flag");
+            mouseClick(view, 260, 120);
+            compare(cancel.count, 1, "next wait with omitted Mouse ignores blank clicks");
+            tryCompare(backend, "inputKind", "WAIT");
+            compare(engine.variableStorage.getResult(0), 9, "next timer still delivers its default");
+        } finally {
+            cancel.destroy();
+            backend = previous;
+            view.backend = previous;
+            engine.destroy();
+        }
+    }
+
+    function test_timedMouseOptionIsFifthField_data() {
+        const rows = [];
+        for (const kind of ["TINPUT", "TINPUTS", "TONEINPUT", "TONEINPUTS"]) {
+            const def = kind.endsWith("S") ? '"next"' : "9";
+            for (const option of ["omitted", "0", "1", "2", "-1", "empty-middle"]) {
+                const suffix = option === "omitted" ? ',0,""'
+                    : option === "empty-middle" ? ',,,1' : ',0,"",' + option;
+                rows.push({tag: kind + "-" + option, kind: kind,
+                    next: kind + " 90," + def + suffix,
+                    enabled: option === "1" || option === "empty-middle"});
+            }
+        }
+        return rows;
+    }
+
+    function test_timedMouseOptionIsFifthField(data) {
+        // The first wait enables Mouse; the next must read its own option.
+        const engine = consoleFixture.createMouseInputSequence("INPUTS", data.next, tc);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        const cancel = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+        cancel.target = backend;
+        cancel.signalName = "timedWaitCancelRequested";
+        try {
+            backend.flush(); view.syncView();
+            mouseClick(view, 260, 120);
+            compare(backend.inputKind, data.kind);
+            compare(backend.mouseInputEnabled, data.enabled, "fifth field uses C# ==1 contract");
+            mouseClick(view, 260, 120);
+            compare(cancel.count, data.enabled ? 2 : 1,
+                "only the enabled next wait accepts a real blank click");
+        } finally {
+            cancel.destroy();
             backend = previous;
             view.backend = previous;
             engine.destroy();

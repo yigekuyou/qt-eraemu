@@ -3,6 +3,7 @@
 #include <QTemporaryDir>
 #include <QFile>
 #include <QDebug>
+#include <cstdio>
 #include "execution_engine.h"
 #include "extension_save_adapter.h"
 #include "expression_evaluator.h"
@@ -19,7 +20,12 @@ int main(int argc, char** argv) {
             child.start(app.applicationFilePath(), {mode, dir.path()});
             if (!child.waitForFinished(30000) || child.exitStatus() != QProcess::NormalExit || child.exitCode()) {
                 child.kill(); child.waitForFinished();
-                qCritical().noquote() << mode << child.readAllStandardError(); return 1;
+                dir.setAutoRemove(false);
+                const QByteArray diagnostics = child.readAllStandardError();
+                std::fprintf(stderr, "extension roundtrip mode=%s exit=%d status=%d error=%s artifacts=%s\n%s\n",
+                             qPrintable(mode), child.exitCode(), int(child.exitStatus()),
+                             qPrintable(child.errorString()), qPrintable(dir.path()), diagnostics.constData());
+                return 1;
             }
         }
         return 0;

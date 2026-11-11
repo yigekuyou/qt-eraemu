@@ -994,7 +994,7 @@ QVariantList ConsoleBackend::htmlIsland() const {
     for (int i = 0; i < m_islandLines.size(); ++i) {
         QVariantMap row;
         row.insert(QStringLiteral("blocks"),
-                   flattenLine(m_islandLines.at(i), i));
+                   addressLineBlocks(flattenLine(m_islandLines.at(i)), i));
         rows.append(row);
     }
     return rows;
@@ -1969,26 +1969,45 @@ int ConsoleBackend::lineSpanRows(const ConsoleDisplayLine& line) const {
 QVariantList ConsoleBackend::lineBlocks(int row) const {
     if (row < 0 || row >= rowCount()) return {};
     const bool isTail = m_tailRow && row == m_buffer.count();
-    // 一時行下一行就会被顶掉：不为它留缓存条目（键是 serial，留着也不会错，
-    // 但会让缓存里堆一批只显示过一帧的行）。
     const bool temporaryTail = row == m_buffer.count() - 1 && lastLineIsTemporary();
-    if (!isTail && !temporaryTail) {
+    const bool cacheable = !isTail && !temporaryTail;
+    if (cacheable) {
         pruneHeadCacheIfNeeded();
-        const auto it = m_lineCache.constFind(m_buffer.at(row).serial);
-        if (it != m_lineCache.constEnd()) return it.value();
+        auto it = m_lineCache.find(m_buffer.at(row).serial);
+        if (it != m_lineCache.end()) {
+            // 裁头只改变地址；只为本次请求的行重绑，不重摊或复制全历史。
+            if (it->projectionRow != row) {
+                it->projection = addressLineBlocks(it->content, row);
+                it->projectionRow = row;
+            }
+            return it->projection;
+        }
     }
 
     QElapsedTimer timer;
     timer.start();
-    const QVariantList out = flattenLine(displayLine(row), row);
+    const QVariantList content = flattenLine(displayLine(row));
+    const QVariantList projection = addressLineBlocks(content, row);
     ++m_lineCacheBuilds;
     m_lineCacheMs += timer.elapsed();
-    if (!isTail && !temporaryTail)
-        m_lineCache.insert(m_buffer.at(row).serial, out);
-    return out;
+    if (cacheable)
+        m_lineCache.insert(m_buffer.at(row).serial, CachedLine{content, projection, row});
+    return projection;
 }
 
-QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row) const {
+QVariantList ConsoleBackend::addressLineBlocks(const QVariantList& content, int row) {
+    QVariantList projection;
+    projection.reserve(content.size());
+    for (const QVariant& value : content) {
+        QVariantMap block = value.toMap();
+        block.insert(QStringLiteral("row"), row);
+        block.insert(QStringLiteral("lineIndex"), row);
+        projection.append(block);
+    }
+    return projection;
+}
+
+QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line) const {
     // pointOffset 与 relCol 都是字符列单位；newline() 已经完成布局。
     const int offset = line.pointOffset;
     QVariantList out;
@@ -2007,7 +2026,6 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
             m.insert("divDepth", seg.divDepth);
             m.insert("behindText", seg.divDepth > 0);
             m.insert("col", offset + part.relCol);     // 绝对列（单位 = 区块长）
-            m.insert("row", row);                      // 行号（单位 = 区块高）
             // HTML `<div rect='Xpx,...'>` 的**累计像素**左边界（含整行对齐平移）。
             // col 是把像素逐个 qRound 成列的结果：80px / 7px = 11.428…，十张
             // 缩略图会得到 0,11,23,34,46,57 列（而不是 0,11,22,34,45,57 的正确
@@ -2047,7 +2065,6 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
             m.insert("width", spanCols * m_layout.columnWidthPx());
             m.insert("height", spanRows * m_lineHeight);
             // 段的点击信息（同一个段的所有区块共享）
-            m.insert("lineIndex", row);                // 点击回传 = 模型行号
             m.insert("segmentIndex", si);
             m.insert("isButton", seg.isButton);
             m.insert("isInteger", seg.isInteger);

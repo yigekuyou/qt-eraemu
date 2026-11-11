@@ -1721,6 +1721,70 @@ TestCase {
         }
     }
 
+    function test_survivingButtonAfterHeadTrim_data() {
+        return [
+            {tag: "history-one", stage: false, trim: 1},
+            {tag: "history-two", stage: false, trim: 2},
+            {tag: "stage-one", stage: true, trim: 1},
+            {tag: "stage-two", stage: true, trim: 2}
+        ];
+    }
+
+    function test_survivingButtonAfterHeadTrim(data) {
+        backend.clearAll();
+        backend.setMaxLog(4);
+        backend.stageMode = data.stage;
+        const spy = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+        spy.target = backend;
+        spy.signalName = "inputSubmitted";
+        try {
+            for (let i = 0; i < 2; ++i) {
+                backend.print("old" + i);
+                backend.newline();
+            }
+            backend.printButton("survivor", 42);
+            backend.newline();
+            backend.print("plain");
+            backend.newline();
+            consoleFixture.request(backend, "INPUT");
+            backend.flush(); view.syncView();
+            const before = backend.lineBlocks(2);
+            compare(before[0].lineIndex, 2);
+            verify(view.blockAt(2, 0) !== null);
+
+            for (let i = 0; i < data.trim; ++i) {
+                backend.print("new" + i);
+                backend.newline();
+                backend.flush(); view.syncView();
+            }
+            wait(1);
+            const row = 2 - data.trim;
+            const item = view.blockAt(row, 0);
+            verify(item !== null && item.clickable);
+            compare(item.blockData.text, "survivor");
+            compare(view.lineItem(row).index, row, "surviving delegate follows the current model row");
+            compare(item.blockData.lineIndex, row, "QML press must use the current address before any explicit backend read");
+            compare(item.blockData.row, row);
+            const mouse = findChild(item, "blockButtonMouse");
+            verify(mouse !== null);
+            mouseClick(mouse);
+            compare(spy.count, 1, "surviving button submits through QML after trimFront");
+            compare(spy.signalArguments[0][0], 42);
+            backend.resetPerfCounters();
+            const after = backend.lineBlocks(row);
+            compare(backend.lineBlocks(row)[0].lineIndex, row);
+            verify(backend.perfReport().indexOf("lineFlattenBuilds=0\n") === 0,
+                   "address refresh and repeated reads do not rebuild stable content");
+            compare(after[0].row, row);
+            compare(after[0].lineIndex, row);
+            compare(item.blockData.lineIndex, row);
+            compare(before[0].lineIndex, 2, "previously published value remains a snapshot");
+        } finally {
+            backend.setMaxLog(5000);
+            spy.destroy();
+        }
+    }
+
     // 按钮命中 -> ConsoleBackend::clickAt -> inputSubmitted
     function test_buttonClick() {
         const spy = Qt.createQmlObject('import QtTest 1.0; SignalSpy {}', tc);

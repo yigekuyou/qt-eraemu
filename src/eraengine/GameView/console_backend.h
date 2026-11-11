@@ -624,8 +624,9 @@ private:
     // （C# printBuffer）—— CLEARLINE 与「一時行替换」共用这一个实体。
     void deleteTailLogicalLines(int n, bool compensateShortfall = false);
     void markDirty();                                  // 内容变化：等 flush 发布
-    // 尾行摊平（flattenLine）时把行内坐标补齐成区块数据
-    QVariantList flattenLine(const ConsoleDisplayLine& line, int row) const;
+    // 摊平仅保存稳定的行内内容；投递给模型时绑定当前行地址。
+    QVariantList flattenLine(const ConsoleDisplayLine& line) const;
+    static QVariantList addressLineBlocks(const QVariantList& content, int row);
     // 该行最高的区块行距（立絵行 > 1；委托高度恒为一格，此值供诊断/测试）
     int lineSpanRows(const ConsoleDisplayLine& line) const;
     // 记录「区块最多往上探出几行」（QML 的 cacheBuffer 依据）
@@ -764,7 +765,12 @@ private:
     // ---- 按行摊平缓存（serial 键；显示行提交后不可变 -> 每行只摊平一次）----
     // 失效：clearAll 全清；字号/行高/网格变化（区块尺寸被烘焙进缓存值）全清。
     // 头部裁剪/CLEARLINE 只按 [firstSerial, lastSerial] 区间清理孤儿条目。
-    mutable QHash<quint64, QVariantList> m_lineCache;
+    struct CachedLine {
+        QVariantList content;       // 稳定内容：不含模型行地址
+        QVariantList projection;    // 最近一次读取该行时的带地址投影
+        int projectionRow = -1;
+    };
+    mutable QHash<quint64, CachedLine> m_lineCache;
     // 「越出行界」的行的 serial 集合（newline() 提交行时维护，clearAll 清空，
     // updateStageModels 惰性剪枝）。含两类：
     //   * 跨行图（立絵 / 画像枠：rows > 1 或 ypos < 0）

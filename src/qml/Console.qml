@@ -233,7 +233,14 @@ FocusScope {
         id: lineItem
         required property var model
         required property int index
-        readonly property var blocks: model.blocks
+        readonly property var blocks: {
+            // 订阅内容角色；历史行的 index 也会在裁头时变化，但 Qt 不会
+            // 为仅移动地址的存活行重新发布 blocks 角色。按当前 index 取投影，
+            // 只重绑已实例化的委托，稳定 serial 内容仍由后端缓存。
+            const published = model.blocks;
+            return root.showingStage || !root.backend
+                ? published : root.backend.lineBlocks(lineItem.index);
+        }
         width: ListView.view.width
         height: root.cellHeight
         // 行内区块：文本在行首（col 从 0 算），跨行图/ypos 图层溢出本行绘制，

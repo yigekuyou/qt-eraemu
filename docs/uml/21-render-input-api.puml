@@ -38,6 +38,14 @@ ConsoleBackend --> Input : textboxRect binding
 Block ..> ConsoleBackend : clickAt(lineIndex, segmentIndex, ...)
 
 note right of ConsoleBackend
+  Committed line content is cached by stable serial without row addresses.
+  Each cached line also keeps its last addressed projection.
+  lineBlocks(row) binds row / lineIndex to the current model row;
+  after head trimming only requested moved lines are rebound.
+  History delegates observe both model.blocks and their current index,
+  requesting lineBlocks(index) when content or the row address changes.
+  Stage delegates consume the published document snapshot.
+  Previously published projections remain value snapshots.
   firstRow = (contentY - originY - view.y) / cellHeight.
   updateViewportPointer ignores points outside CLIENT rectangle;
   otherwise row = firstRow + y / lineHeight,

@@ -558,16 +558,9 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
     prepareScriptDeclarations(scriptName);
     QSet<QString> replacedFunctionNames;
     if (m_scripts.contains(scriptName)) {
-        // 旧 AST 的行级装载期诊断（Load）随旧行一起作废：它们不是「重跑的产物」，
-        // 但引用的行已不存在。身份 = 旧脚本的 path + 旧行里出现过的文件名
-        //（测试/工具可以直接构造 LogicalLine，此时 path 为空而位置带文件名）。
-        // 不按 scriptName 猜：装载期诊断的 file 恒为「路径/位置里的文件名」。
-        QSet<QString> staleFiles;
-        const auto oldIt = m_scripts.constFind(scriptName);
-        const ScriptData& old = *oldIt;
-        for (const LogicalLine& line : old.lines) staleFiles.insert(line.position.filename);
-        if (!old.path.isEmpty()) staleFiles.insert(old.path);
-        m_diagnostics.removeOriginFiles(DiagOrigin::Load, staleFiles);
+        const ScriptData& old = *m_scripts.constFind(scriptName);
+        // 旧 Load 诊断已在 prepareScriptDeclarations 中随版本撤销；
+        // 安装阶段不得再删，否则会连同新版本的声明诊断一起删除。
 
         // 形参名表与函数表也必须**只剩新版本的那一份**。行是权威来源，换了就是
         // 换了：旧段身份键（脚本 + 旧行号）逐个删除 —— 如果新版本把标签挪了行，
@@ -1321,6 +1314,15 @@ void EraParseTable::prepareScriptDeclarations(const QString& scriptName) {
     m_preparedDeclarationScripts.insert(scriptName);
     const auto old = m_scripts.constFind(scriptName);
     if (old == m_scripts.constEnd()) return;
+    // C# ErbLoader.cs:343 calls IfFileLoadClearLabelWithPath(filename) before
+    // reading the replacement. Under I3 the port also withdraws version-owned
+    // declarations/diagnostics here, before pre-registration or AST construction.
+    // The prepared marker makes this once-only: loadScript must preserve the
+    // incoming diagnostics, even when it follows preRegister/buildScriptAst.
+    QSet<QString> staleFiles;
+    for (const LogicalLine& line : old->lines) staleFiles.insert(line.position.filename);
+    if (!old->path.isEmpty()) staleFiles.insert(old->path);
+    m_diagnostics.removeOriginFiles(DiagOrigin::Load, staleFiles);
     for (int i = 0; i < old->lines.size(); ++i) {
         if (old->lines.at(i).kind == LineKind::FunctionLabel)
             m_variables.removeLocalScope(eravar::segmentKeyText(scriptName, i));

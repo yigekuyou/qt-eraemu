@@ -19,6 +19,7 @@ Loader -> Scan : scan declarations once
 Scan --> Loader : Scan + preprocessed content
 Loader -> Table : buildScriptAst(name, preprocessed source, providedScan)
 Table -> Table : prepareScriptDeclarations(name): once per incoming version
+Table -> Diagnostics : remove old version Load slice (before registering new errors)
 Table -> Table : withdraw old local scopes and globals/constants owned by name
 Table -> Table : withdraw storage CHARADATA classification owned by name
 Table -> Table : registerScriptDeclarations(scan), or reuse pre-registered sites
@@ -29,7 +30,7 @@ Loader -> Table : loadScript(name, BuiltScript, isHeader)
 Table -> Table : withdraw old file's @/$ label refs, segment params, function contributions
 Table -> Table : install ScriptData (including zero lines); consume prepared-version marker
 Table -> Table : recompute touched function winners; retain other files' contributions
-Table -> Table : retain declarations used to build this AST
+Table -> Table : retain declarations and Load diagnostics used to build this AST
 Loader --> User : loadCompleted (all scripts ingested, still Loading)
 User -> Table : markLoadComplete() (EraEngine completion slot)
 Table -> LoadPass : ordered declarations / bindings / validation passes
@@ -56,6 +57,8 @@ note right of Table
   ScriptData from that version; no table rebuild or cache invalidation substitute.
   ErbLoader pre-registration calls prepare on its first declaration site;
   later sites/build/load reuse the preparation until installation consumes it.
+  Old Load diagnostics are withdrawn at preparation, before any new declaration
+  errors are emitted or applied to AST lines. Installation never deletes new errors.
   Global/constants removal is by successful registering source only; other
   scripts retain first-wins + Conflict, and builtin/host classifications remain.
   C# ErbLoader.cs:343 clears labels by filename before reading content.

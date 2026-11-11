@@ -732,3 +732,24 @@ PRINTFORML_USER/TRYCCALL_USER/SET，防止无限前缀匹配及部分规范表�
 `[FAIL] C1: declaration error names variable and category: PRINTVL`、
 `[FAIL] C1: invalid declaration not registered: TRYCCALL`。
 最终构建/全量测试/PlantUML 结果见本轮 work-summary；未通过不会提交。
+
+
+### iteration 19：评审 C1/C5 新版声明诊断生命周期修正
+
+| 编号 | C# 出处 | C# 行为 | 端口原行为 | 本轮动作（改/已核无需改） |
+| --- | --- | --- | --- | --- |
+| C1/C5 | 私家 `Runtime/Script/Loader/ErbLoader.cs:343` `labelDic.IfFileLoadClearLabelWithPath(filename)`；`Data/LabelDictionary.cs:177-184` `RemoveLabelWithPath(filename)`；`Script/Process.cs:254-261` `ReloadPartialErb`；`IdentifierDictionary.cs:431-438` `Dictionary.Add` | 同一 Process 的部分重载在读新版之前按文件撤销旧 label；变量声明/诊断无同等撤销 API | prepare 撤销声明却保留旧 Load 诊断，build 把旧错误贴到新版行；loadScript 安装时才删除该文件全部 Load 诊断，也误删刚产生的新错误 | 改：把旧版本 Load 切片撤销移入 once-per-version `prepareScriptDeclarations`，在任何预登记/新版声明登记/AST 构造之前完成；build/load 共用 prepared 标记，安装只消费标记、保留新版诊断。变量与诊断撤销是端口 I3 增量一致性能力，并非 C# 既有 API。其他文件切片保留。 |
+
+`test_load_contracts::replacementDeclarationDiagnostics(false/true)` 经生产
+preRegister/buildScriptAst/loadScript/markLoadComplete 路径，在同一表连续执行
+invalid→valid、valid→invalid、invalid→different-invalid；逐版与干净加载比较
+构建 AST、已安装行 isError/errMes、声明诊断消息列表，并检查 OTHER.ERH 的 RESULT
+错误仍在。编译成功的语义红测输出：
+`[FAIL] C5: built AST error belongs to incoming declaration: REVIEW_LEGAL`、
+`[FAIL] C5: installed declaration error equals clean load: REVIEW_LEGAL`、
+`[FAIL] C5: diagnostic slice equals clean load: DAY`、
+`[FAIL] C5: diagnostic slice equals clean load: MONEY`。
+红测辅助校验起初误把控制文件 RESULT 当合法，已改正测试预期；上述四个生命周期失败
+及 C1 三个缺失指令失败均为实际产品语义失败。没有删除既有测试或改变旧断言。
+受影响的 09/12 puml 明确撤销发生在登记前、安装时不得删除新版诊断。
+C2/C3/C4/C6 延用上一轮已核结论与出处，本轮没有相关产品改动。

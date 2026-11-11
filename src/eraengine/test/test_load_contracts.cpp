@@ -390,6 +390,58 @@ static void incrementalReplacementUsesCurrentDeclarations(bool preRegister = fal
           "audit3: next version after pre-registration uses its own declaration");
 }
 
+// C5 I3: replacement diagnostics must describe the incoming version, like a clean load.
+// C# ErbLoader.cs:343 withdraws the old file before reading its replacement.
+static void replacementDeclarationDiagnostics(bool preRegister) {
+    const QString file = "REVIEW.ERH";
+    const QString other = "OTHER.ERH";
+    ProcessState state;
+    EraParseTable table(&state);
+    const auto install = [&](const QString& target, const QString& name) {
+        const QStringList source{"#DIM " + name + ", 2"};
+        if (preRegister) {
+            table.beginDeclarationPreRegistration();
+            const auto scan = declscan::scanScript(source, target, target, true);
+            for (const auto& site : scan.declarations) table.preRegisterDeclaration(site);
+            table.finishDeclarationPreRegistration();
+        }
+        const auto built = table.buildScriptAst(target, source, target, true);
+        const bool invalid = name == "DAY" || name == "MONEY" || name == "RESULT";
+        check(built.lines.last().isError == invalid,
+              "C5: built AST error belongs to incoming declaration: " + name);
+        check(table.loadScript(target, built, true), "C5: replacement diagnostic file installs");
+    };
+    install(other, "RESULT");
+    // invalid->valid, valid->invalid, invalid->different-invalid on one Process/table.
+    const QStringList versions{"DAY", "REVIEW_LEGAL", "DAY", "MONEY"};
+    for (int i = 0; i < versions.size(); ++i) {
+        if (i) check(table.beginIncrementalLoad(), "C5: diagnostic replacement begins");
+        install(file, versions.at(i));
+        table.markLoadComplete();
+        ProcessState cleanState;
+        EraParseTable clean(&cleanState);
+        const auto expected = clean.buildScriptAst(file, QStringList{"#DIM " + versions.at(i) + ", 2"}, file, true);
+        check(clean.loadScript(file, expected, true), "C5: clean diagnostic version installs");
+        clean.markLoadComplete();
+        const auto& actualLine = table.script(file)->lines.last();
+        const auto& expectedLine = clean.script(file)->lines.last();
+        check(actualLine.isError == expectedLine.isError && actualLine.errMes() == expectedLine.errMes(),
+              "C5: installed declaration error equals clean load: " + versions.at(i));
+        QStringList actualMessages, expectedMessages;
+        bool otherPreserved = false;
+        for (const auto& d : table.parseDiagnostics().all()) {
+            if (d.origin != DiagOrigin::Load || d.code != QLatin1String(DiagCode::kDeclError)) continue;
+            if (d.file == file) actualMessages << d.message;
+            if (d.file == other && d.message.contains("RESULT")) otherPreserved = true;
+        }
+        for (const auto& d : clean.parseDiagnostics().all())
+            if (d.origin == DiagOrigin::Load && d.code == QLatin1String(DiagCode::kDeclError) && d.file == file)
+                expectedMessages << d.message;
+        check(actualMessages == expectedMessages, "C5: diagnostic slice equals clean load: " + versions.at(i));
+        check(otherPreserved, "C5: replacement preserves other file diagnostics");
+    }
+}
+
 // AUDIT #4: a header version owns its global declaration contributions.
 static void headerReplacementWithdrawsOwnedGlobals(bool preRegister = false) {
     const auto auditCheck = [](bool condition, const char* message) {
@@ -718,6 +770,8 @@ static void macroNameCollision() {
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
 
+    replacementDeclarationDiagnostics(false);
+    replacementDeclarationDiagnostics(true);
     macroNameCollision();
     declarationNameCollisions(false);
     declarationNameCollisions(true);

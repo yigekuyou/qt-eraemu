@@ -363,6 +363,11 @@ bool sameDeclaration(const VariableDecl& a, const VariableDecl& b) {
 
 VariableTable::DeclStatus VariableTable::addChecked(const VariableDecl& decl) {
     if (decl.name.isEmpty()) return DeclStatus::Conflict;
+    // 内建条目使用裸名写盘；同名用户全局行没有独立的文件身份，不能并存。
+    // 段私有条目已有 scopeKey，不会与内建行共用存档名字。
+    if (decl.isSavedata && !(decl.scope == VarScope::Local && !decl.scopeKey.isEmpty())
+        && isKnown(sysvar::systemVariableType(decl.name.toStdString())))
+        return DeclStatus::BuiltinSavedataConflict;
     // 插入即失效缓存（缓存是整表/每函数快照，add 在装载期/单测里都可能发生在
     // 缓存建立之后）：declarationsRef / localsOfRef / localNamesOfRef 一并清。
     // 装载期没有运行期调用方，缓存为空，清空是零成本的。

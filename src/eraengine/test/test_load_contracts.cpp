@@ -550,10 +550,57 @@ static void headerReplacementWithdrawsRuntimeCharaData(bool preRegister = false)
                "audit4-runtime: built-in and ownerless classifications survive");
 }
 
+// AUDIT #5: reject ambiguous global SAVEDATA identities at declaration time.
+static void savedataBuiltinCollisionIsRejected(bool preRegister = false) {
+    const auto auditCheck = [](bool condition, const char* message) {
+        if (!condition) std::fprintf(stderr, "[FAIL] savedataBuiltinCollisionIsRejected: %s\n", message);
+        check(condition, QString::fromLatin1(message));
+    };
+    ProcessState state;
+    VariableStorage storage;
+    EraParseTable table(&state);
+    table.setVariableStorage(&storage);
+    const QString file = QStringLiteral("COLLISION.ERH");
+    const QStringList source{QStringLiteral("#DIM SAVEDATA DAY, 1")};
+    if (preRegister) {
+        table.beginDeclarationPreRegistration();
+        const auto scan = declscan::scanScript(source, file, file, true);
+        for (const auto& site : scan.declarations) table.preRegisterDeclaration(site);
+        table.finishDeclarationPreRegistration();
+    }
+    const auto built = table.buildScriptAst(file, source, file, true);
+    auditCheck(table.loadScript(file, built, true), "header installed for diagnostics");
+    table.markLoadComplete();
+    auditCheck(!table.variableTable().find(QStringLiteral("DAY")),
+               "ambiguous DAY declaration is rejected");
+    bool hasConflictDiagnostic = false;
+    for (const auto& diagnostic : table.parseDiagnostics().all())
+        if (diagnostic.file == file && diagnostic.code == QLatin1String(DiagCode::kDeclError)
+            && diagnostic.severity == DiagSeverity::Error
+            && diagnostic.message.contains(QStringLiteral("SAVEDATA"))
+            && diagnostic.message.contains(QStringLiteral("DAY"))
+            && diagnostic.message.contains(QStringLiteral("内建")))
+            hasConflictDiagnostic = true;
+    auditCheck(hasConflictDiagnostic, "rejected declaration has an explicit builtin SAVEDATA error");
+    storage.setSaveVariableTable(&table.variableTable());
+    storage.setSystemVariable(QStringLiteral("DAY"), 0, 123);
+    const auto saved = storage.captureBinarySave(EraBinaryData::FileType::Normal);
+    int dayEntries = 0;
+    for (const auto& entry : saved.variables)
+        if (entry.name == QStringLiteral("DAY")) ++dayEntries;
+    auditCheck(dayEntries == 1, "capture has one unambiguous DAY identity");
+    storage.setSystemVariable(QStringLiteral("DAY"), 0, 456);
+    storage.applyBinarySave(saved);
+    auditCheck(storage.getSystemVariable(QStringLiteral("DAY"), 0) == 123,
+               "capture/apply preserves system DAY=123");
+}
+
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
     qDebug() << "Load/save contracts: out-of-phase calls are defined behaviour";
 
+    savedataBuiltinCollisionIsRejected();
+    savedataBuiltinCollisionIsRejected(true);
     headerReplacementWithdrawsRuntimeCharaData();
     headerReplacementWithdrawsRuntimeCharaData(true);
     headerReplacementWithdrawsOwnedGlobals();

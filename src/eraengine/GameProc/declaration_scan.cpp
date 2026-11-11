@@ -313,6 +313,13 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
         // 一致都不影响后续使用，但重名通常意味着脚本有误）；函数局部重名在真实
         // 游戏里很常见（同名 @label 被口上补丁覆盖），保持静默。
         const VariableTable::DeclStatus status = variables.addChecked(decl);
+        if (status == VariableTable::DeclStatus::BuiltinSavedataConflict) {
+            diagnostics.add(DiagSeverity::Error, DiagCode::kDeclError,
+                            position.filename, position.lineNumber, position.column, 0,
+                            QCoreApplication::translate("ParseDiagnostics",
+                                "SAVEDATA 变量 %1 与内建变量同名，无法建立唯一存档身份").arg(decl.name));
+            return;
+        }
         if (status != VariableTable::DeclStatus::Added && decl.scope == VarScope::Global) {
             diagnostics.add(DiagSeverity::Warning, DiagCode::kDeclError,
                         position.filename, position.lineNumber, position.column, 0,

@@ -454,6 +454,40 @@ int main(int argc, char** argv)
         check(again == bytes, "同名 @F 两段：save -> load -> save 字节逐字节相同");
     }
 
+    // AUDIT #5: public declaration and capture/apply round trip, without a loader.
+    {
+        VariableTable table;
+        VariableDecl d;
+        d.name = "DAY"; d.isSavedata = true; d.lengths = {1}; d.elementCount = 1;
+        check(table.addChecked(d) == VariableTable::DeclStatus::BuiltinSavedataConflict,
+              "savedataBuiltinCollisionRoundTrip: DAY rejected with typed conflict");
+        VariableStorage storage;
+        storage.setSaveVariableTable(&table);
+        storage.setSystemVariable("DAY", 0, 123);
+        const auto saved = storage.captureBinarySave(EraBinaryData::FileType::Normal);
+        int count = 0;
+        for (const auto& v : saved.variables) if (v.name == "DAY") ++count;
+        check(count == 1, "savedataBuiltinCollisionRoundTrip: exactly one DAY entry");
+        storage.setSystemVariable("DAY", 0, 456);
+        storage.applyBinarySave(saved);
+        check(storage.getSystemVariable("DAY", 0) == 123,
+              "savedataBuiltinCollisionRoundTrip: loaded DAY=123");
+        d.name = "day";
+        check(!table.add(d), "savedataBuiltinCollisionRoundTrip: case insensitive rejection");
+        d.name = "USER_DAY";
+        check(table.add(d), "savedataBuiltinCollisionRoundTrip: ordinary SAVEDATA remains valid");
+        d.name = "DAY"; d.scope = VarScope::Local;
+        d.scopeKey = eravar::segmentKeyText(QStringLiteral("PRIVATE.ERB"), 0);
+        check(table.add(d), "savedataBuiltinCollisionRoundTrip: private scope has distinct identity");
+        const auto map = erasave::Map::build(VariableConfig{}, &table, EraBinaryData::FileType::Normal);
+        const auto* builtin = map.findByName(QStringLiteral("DAY"));
+        const auto* local = map.findByName(eravar::makePrivateStorageKey(d.scopeKey, d.name));
+        check(builtin && !builtin->user && local && local->user && builtin->key != local->key,
+              "savedataBuiltinCollisionRoundTrip: scoped DAY cannot shadow builtin save identity");
+        d.scope = VarScope::Global; d.scopeKey.clear(); d.isSavedata = false;
+        check(table.add(d), "savedataBuiltinCollisionRoundTrip: non-SAVEDATA declaration unchanged");
+    }
+
     // ---- 4) 映射表本身：名字 -> 容器/形状是数据；条目结构序 ----
     {
         VariableTable table;
@@ -530,23 +564,23 @@ int main(int argc, char** argv)
             check(same, "映射表：声明插入序不同，entries() 全序相同");
         }
 
-        // 索引胜负契约：用户声明重打内建名（SAVESTR 声明成 1D 整型）时，
-        // findByName 的胜者 = 排序前的插入序胜者（非私有行后来者覆盖 → 用户行）。
-        // 两行 slot 不同（用户 GlobalInt1D < 内建 GlobalStr1D），排序不重新裁决。
+        // AUDIT #5：旧断言要求同名并存且用户索引胜出，锁定的是丢值缺陷。
+        // 声明期拒绝该歧义，内建 SAVESTR 的文件身份保持唯一。
         {
             VariableTable clash;
             VariableDecl c; c.name = "SAVESTR"; c.isSavedata = true; c.lengths = {3};
-            clash.add(c);
+            check(clash.addChecked(c) == VariableTable::DeclStatus::BuiltinSavedataConflict,
+                  "映射表：拒绝与内建 SAVESTR 同名的全局 SAVEDATA");
             const erasave::Map clashMap = erasave::Map::build(
                 config, &clash, EraBinaryData::FileType::Normal);
             bool hasBuiltinRow = false;
             for (const auto& e : clashMap.entries())
                 if (e.name == QStringLiteral("SAVESTR") && !e.user) { hasBuiltinRow = true; break; }
-            check(hasBuiltinRow, "映射表：内建 SAVESTR 行仍在（与用户行同名并存）");
+            check(hasBuiltinRow, "映射表：内建 SAVESTR 行仍在");
             const erasave::Entry* hit = clashMap.findByName(QStringLiteral("SAVESTR"));
             check(hit != nullptr, "映射表：重打内建名后 findByName 命中");
-            check(hit && hit->user && hit->slot == erasave::Slot::GlobalInt1D,
-                  "映射表：findByName 胜者 = 用户行（插入序胜负，排序不重新裁决）");
+            check(hit && !hit->user && hit->slot == erasave::Slot::GlobalStr1D,
+                  "映射表：SAVESTR 唯一映射到内建字符串槽");
         }
     }
 

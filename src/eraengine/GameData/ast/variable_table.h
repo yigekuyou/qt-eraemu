@@ -78,10 +78,10 @@ struct VariableDecl {
 
 class VariableTable {
 public:
-    // 声明结果：新增 / 同名同义（无害重复，如 .ERH 被重复装载）/ 同名冲突
-    enum class DeclStatus { Added, DuplicateSame, Conflict };
+    // 声明结果：新增 / 同义重复 / 同名冲突 / 内建同名 SAVEDATA（无唯一存档身份）
+    enum class DeclStatus { Added, DuplicateSame, Conflict, BuiltinSavedataConflict };
 
-    // 返回 false 表示重名（已存在）
+    // 返回 false 表示重复/冲突（包括与内建同名的全局 SAVEDATA）。
     bool add(const VariableDecl& decl);
     // 区分「完全相同的重复声明」与「真正冲突的重复声明」
     DeclStatus addChecked(const VariableDecl& decl);

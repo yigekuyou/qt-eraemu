@@ -77,6 +77,10 @@ public:
 		// （常量名表也要读 VariableSize.csv 建名表）。label 只用于日志（通常是路径）。
 		bool loadVariableSizesFromText(const QString& text, const QString& label);
 
+		void loadExtensionSettings(const QStringList& texts, bool ignoreCase) {
+			m_variableConfig.loadExtensionSettings(texts, ignoreCase);
+		}
+
 		// 尺寸表 -> 容器（只有 loadVariableSizesFromText 一个调用点）。
 		// 拆开是为了「解析一次、施加一次」各只有一处。
 		void applyVariableSizes();

@@ -1193,6 +1193,28 @@ void EraEngine::loadConstantData(CsvTextTable* texts)
 				if (m_variableStorage.loadVariableSizesFromText(sizeText, path))
 						++sizesLoaded;
 		}
+		// VarExt is always recursive, independently of SearchSubdirectory. Reuse
+        // the provider tree and decoded text cache; never construct SAF paths.
+        QStringList extensionTexts;
+        const std::function<void(const DirNode&)> loadVarExt = [&](const DirNode& node) {
+            for (const DirEntry& file : node.files) {
+#ifdef Q_OS_WIN
+                constexpr auto filenameCase = Qt::CaseInsensitive;
+#else
+                constexpr auto filenameCase = Qt::CaseSensitive;
+#endif
+                if (!file.name.startsWith(QStringLiteral("VarExt"), filenameCase)
+                    || !file.name.endsWith(QStringLiteral(".csv"), filenameCase)) continue;
+                bool ok = false;
+                const QString text = csvText.get(file.path, &ok);
+                if (ok) extensionTexts.append(text);
+                else qWarning() << "[load] VarExt 读取失败:" << file.path;
+            }
+            for (const DirNode& child : node.subdirs) loadVarExt(child);
+        };
+        loadVarExt(csvTree());
+        m_variableStorage.loadExtensionSettings(extensionTexts, m_configLoader.getBool(
+            QStringLiteral("大文字小文字の違いを無視する"), true));
 		// ITEMPRICE：Item.csv **第 3 列**是价格（对齐 C# ConstantData.LoadData 的
 		// `loadDataTo(csvDir + "ITEM.CSV", itemIndex, ItemPrice, disp)`：tokens[0] 是
 		// 下标、tokens[2] 是价格，不可解析者保留 0）。C# 的顺序是**先**

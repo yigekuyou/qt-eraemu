@@ -44,14 +44,6 @@ bool VariableConfig::loadFromText(const QString& text)
         QStringList parts = line.split(',');
         if (parts.size() >= 2) {
             QString name = parts[0].trimmed();
-            if (QStringList{"SAVE_MAPS", "SAVE_XMLS", "SAVE_DTS", "GLOBAL_MAPS", "GLOBAL_XMLS", "GLOBAL_DTS"}.contains(name)) {
-                auto& keys = extensionSaveKeys[name];
-                for (qsizetype i = 1; i < parts.size(); ++i) {
-                    const QString key = parts[i].trimmed();
-                    if (!keys.contains(key)) keys.append(key);
-                }
-                continue;
-            }
             VariableSizeInfo info;
             
             // Check if it's a 2D or 3D variable
@@ -240,4 +232,28 @@ QVector<int> VariableConfig::getSize3D(const QString& name) const
 QStringList VariableConfig::extensionKeys(bool global, const QString& family) const
 {
     return extensionSaveKeys.value((global ? QStringLiteral("GLOBAL_") : QStringLiteral("SAVE_")) + family);
+}
+
+void VariableConfig::loadExtensionSettings(const QStringList& texts, bool ignoreCase)
+{
+    // C# ConstantData.loadGlobalVarExSetting: directive comparison follows
+    // IgnoreCase; HashSet<string> values use exact identity and insertion order.
+    extensionSaveKeys.clear();
+    const QStringList directives{"SAVE_MAPS", "SAVE_XMLS", "SAVE_DTS",
+                                 "GLOBAL_MAPS", "GLOBAL_XMLS", "GLOBAL_DTS"};
+    for (const QString& text : texts) {
+        for (QString line : text.split(QLatin1Char('\n'))) {
+            line = line.trimmed();
+            if (line.isEmpty() || line.startsWith(';')) continue;
+            const QStringList parts = line.split(',');
+            if (parts.size() < 2) continue;
+            const QString directive = ignoreCase ? parts[0].toUpper() : parts[0];
+            if (!directives.contains(directive)) continue;
+            auto& keys = extensionSaveKeys[directive];
+            for (qsizetype i = 1; i < parts.size(); ++i) {
+                const QString key = parts[i].trimmed();
+                if (!keys.contains(key)) keys.append(key);
+            }
+        }
+    }
 }

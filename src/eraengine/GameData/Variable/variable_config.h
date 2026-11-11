@@ -45,6 +45,7 @@ public:
     // 只解析：字节已由 CsvTextTable 读过（一次）——见 csv_text_table.h
     bool loadFromText(const QString& text);
     void loadDefaults();
+    void loadExtensionSettings(const QStringList& texts, bool ignoreCase);
     [[nodiscard]] QStringList extensionKeys(bool global, const QString& family) const;
     
     int getSize1D(const QString& name) const;

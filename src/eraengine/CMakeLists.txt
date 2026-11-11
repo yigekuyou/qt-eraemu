@@ -77,6 +77,7 @@ GameData/identifier_dictionary.h
 
 GameData/ast/expression_ast.cpp
 GameData/ast/expression_ast.h
+GameData/ast/csharp_identifier_names.h
 GameData/ast/index_bounds.cpp
 GameData/ast/index_bounds.h
 GameData/ast/expression_evaluator.cpp

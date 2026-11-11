@@ -603,6 +603,10 @@ static void declarationNameCollisions(bool preRegister) {
         {"MONEY", "#DIM SAVEDATA MONEY", "Emuera 的变量名"},
         {"IS", "#DIM IS", "保留字"},
         {"PRINTL", "#DIM PRINTL", "命令名"},
+        {"PRINTFORML", "#DIM PRINTFORML, 2", "命令名"},
+        {"PRINTVL", "#DIM PRINTVL, 2", "命令名"},
+        {"TRYCCALL", "#DIM TRYCCALL, 2", "命令名"},
+        {"HOTKEY_STATE_INIT", "#DIM HOTKEY_STATE_INIT, 2", "命令名"},
         {"ABS", "#DIM ABS", "命令名"},
         {"GAMEBASE_URL", "#DIMS GAMEBASE_URL", "Emuera 的变量名"},
         {"GAMEBASE_VERSIONNAME", "#DIMS GAMEBASE_VERSIONNAME", "Emuera 的变量名"},
@@ -692,6 +696,16 @@ static void macroNameCollision() {
         check(bad && bad->lines.value(1).isError, "C1: macro declaration isError");
         check(!table.variableTable().find("C1_MACRO"), "C1: macro collision not registered");
         check(table.script("GOOD.ERB") != nullptr, "C1: macro collision preserves unrelated script");
+    }
+    for (const QString& name : {QString("PRINTFORML_USER"), QString("TRYCCALL_USER"), QString("SET")}) {
+        ProcessState state;
+        EraParseTable table(&state);
+        const QString file = "LEGAL.ERH";
+        const auto built = table.buildScriptAst(file, QStringList{"#DIM " + name + ", 2"}, file, true);
+        check(table.loadScript(file, built, true), "C1: instruction-like user name loads");
+        table.markLoadComplete();
+        check(table.variableTable().find(name) && !table.script(file)->lines.last().isError,
+              "C1: exact instruction identity preserves legal name: " + name);
     }
     VariableTable identities;
     identities.registerRefMethodName("REF_ONLY");

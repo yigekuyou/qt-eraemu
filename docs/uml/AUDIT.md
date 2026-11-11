@@ -711,3 +711,24 @@ iteration 17 最终验证：两次构建成功且日志无告警，完整 ctest 
 iteration 18 最终验收：cmake --build build-debug -j12 零告警；ctest --test-dir build-debug --output-on-failure -j12 全量 79/79 通过；plantuml -checkonly docs/uml/*.puml、git diff --check 通过；相对 b96b30a 两棵 C# 树无修改。C1–C6 均已收束，提交/测试/出处完整映射见 work-summary。
 
 C1 最终提交 `1b635c0`；C2 本次独立提交包含 statement/runner 及 REF 身份回归。C3 `cbab321`、C4 `9858860`、C5 `191da09`、C6 `c14f3c1` 沿用已核出处与生产回归。历史各轮“未完成”仅记录当时状态，本轮最终验收替代该状态。
+
+
+### iteration 19：评审 C1 全量名字身份修正
+
+| C# 类别 | 端口原判据 | 本轮动作及精确出处 |
+| --- | --- | --- |
+| SystemInstrument | `findInstructionSpec` 仅覆盖部分参数规范，遗漏 PRINTVL/PRINTFORML/TRYCCALL，且误收赋值专用 SET | 独立精确身份集合，取私家 `Runtime/Script/Statements/FunctionIdentifier.cs:82-449` 的 303 个实际 `addFunction/addPrintFunction/addPrintDataFunction(FunctionCode.NAME)` 注册；:89 `addPrintFunction(FunctionCode.PRINTVL)`、:97 `addPrintFunction(FunctionCode.PRINTFORML)`、:348 `addFunction(FunctionCode.TRYCCALL, ...)`。:83 `setFunc = new FunctionIdentifier("SET", ...)` 未加入 funcDic，故允许声明 SET。不采用前缀匹配。VARI/VARS 对应端口已启用的 scoped instruction 功能（C# :437-440 条件注册）。 |
+| SystemMethod | `findFunctionSpec` 的解析/返回类型规范不等同 C# 名字身份 | 精确取私家 `Runtime/Script/Statements/Function/Creator.cs:13-352` 的 266 个 `methodList["NAME"]` 注册（含 :351 `HOTKEY_STATE_INIT`）；`FunctionIdentifier.cs:451-460` 还将 method 名加入 instructionDic，检查时方法优先即可覆盖并集。 |
+| 其余五类 | 已按声明期 Error 处理 | 已核无需改，继续沿 `IdentifierDictionary.cs:134-184,295-323,393-420` 的类别优先级，所有冲突 `warnLevel = 2`；`UserDefinedVariable.cs:178-188` 的 `throw new CodeEE(errMes, sc)`。 |
+
+权威是私家树；原版无私家扩展，未声称两树名字集合一致。两棵 C# 树只读。
+回归扩充 `test_load_contracts::declarationNameCollisions(false/true)`，缺失指令及末尾方法名
+均覆盖全局/私有、预登记/普通装载，检查声明行 isError、含名字和类别的 Error 诊断、
+拒绝登记、无关脚本仍可装载。`macroNameCollision` 补精确负对照
+PRINTFORML_USER/TRYCCALL_USER/SET，防止无限前缀匹配及部分规范表误判。
+无旧断言删除或反转；新增 SET 合法断言直接依据 FunctionIdentifier.cs:83。
+真实语义红测（编译成功）记录于 `.goose/ralph/iteration19-red-test.log`：
+`[FAIL] C1: declaration isError for PRINTFORML`、
+`[FAIL] C1: declaration error names variable and category: PRINTVL`、
+`[FAIL] C1: invalid declaration not registered: TRYCCALL`。
+最终构建/全量测试/PlantUML 结果见本轮 work-summary；未通过不会提交。

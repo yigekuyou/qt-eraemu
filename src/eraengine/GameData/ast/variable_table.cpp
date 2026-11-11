@@ -20,8 +20,7 @@
 #include <limits>
 #include <atomic>
 #include "system_variables.h"
-#include "function_types.h"
-#include "argument_parser.h"
+#include "csharp_identifier_names.h"
 #include <QDebug>
 #include <QStringList>
 
@@ -369,14 +368,18 @@ VariableTable::NameConflict VariableTable::userNameConflict(const QString& name)
     static const QSet<QString> reserved = {"IS", "TO", "INT", "STR", "REFFUNC", "STATIC",
         "DYNAMIC", "GLOBAL", "PRIVATE", "SAVEDATA", "CHARADATA", "REF", "__DEBUG__", "__SKIP__", "_"};
     if (reserved.contains(key)) return NameConflict::Reserved;
-    if (findFunctionSpec(key.toStdString())) return NameConflict::SystemMethod;
+    if (csharpnames::contains(csharpnames::methods, key.toStdString()))
+        return NameConflict::SystemMethod;
     // 私家 VariableData.cs:149-351 实际 token 注册，而非 VariableCode 枚举。
     static const QSet<QString> privateBuiltins = {"DAYNAME", "TIMENAME", "MONEYNAME",
         "GAMEBASE_URL", "GAMEBASE_VERSIONNAME"};
     if (privateBuiltins.contains(key)
         || (key != QLatin1String("NOTUSE_38") && isKnown(sysvar::systemVariableType(key.toStdString()))))
         return NameConflict::SystemVariable;
-    if (findInstructionSpec(key.toStdString())) return NameConflict::SystemInstrument;
+    // FunctionIdentifier.cs:89,97,348 registers PRINTVL/PRINTFORML/TRYCCALL.
+    // The argument spec table is partial and cannot define instruction identity.
+    if (csharpnames::contains(csharpnames::instructions, key.toStdString()))
+        return NameConflict::SystemInstrument;
     if (m_macroNames.contains(key)) return NameConflict::UserMacro;
     if (m_globals.contains(key)) return NameConflict::UserGlobalVariable;
     if (m_refMethodNames.contains(key)) return NameConflict::UserRefMethod;

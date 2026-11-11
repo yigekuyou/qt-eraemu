@@ -216,7 +216,7 @@ FIXED @7c8985f — test_storage_form::allocatedSlotsCountsMaterializedCells / te
 | 编号 | C# 出处 | C# 行为 | 端口原行为 | 本轮动作（改/已核无需改） |
 | --- | --- | --- | --- | --- |
 | C1 | 待逐项核对 IdentifierDictionary | 待核 | SAVEDATA 限定守卫 | 待处理 |
-| C2 | `emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2372-2381`，`var == null` → `throw new CodeEE(string.Format(trerror.NotVariableName.Text,...))`；`Emuera/GameData/Function/Creator.Method.cs:368-376`，原文 `VARSIZEの1番目の引数`、`が変数名ではありません` | 两树一致：先验证 token，再 GetLength；无容量回落 | 已分配的未知名绕过末尾检查；arrayLengths 以 cells 回落 | 改：先验证；arrayLengths 未知名抛错；arraySize 无形状返回 0；allocatedSlots 降为内部诊断 |
+| C2 | `emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2372-2381`，`var == null` → `throw new CodeEE(string.Format(trerror.NotVariableName.Text,...))`；`Emuera/GameData/Function/Creator.Method.cs:368-376`，原文 `VARSIZEの1番目の引数`、`が変数名ではありません` | 两树一致：先验证 token，再 GetLength；无容量回落 | 已分配的未知名绕过末尾检查；arrayLengths 以 cells 回落 | 改：先验证；arrayLengths 未知名抛错；arraySize 无形状返回 0；allocatedSlots 降为内部诊断；R1 修复身份验证遗漏 CHARADATA（findCharaData） |
 | C2 lazy | `emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableData.cs:25-29`，`long[][,]` / `string[][,]`；`VariableToken.cs:555-563`，`return size` | C# 整块数组，局部 token 返回帧尺寸 | 声明形状与 lazy cells 分离 | 保留内部 lazy 分配；生产脚本验证声明后即取长、未写读零/空；LOCAL/ARG 显式帧路径保留 |
 | C3 | 待核 VariableData.RemoveEM*Data | 待核 reset 名单及三族区别 | 待核 | 待处理 |
 | C4 | 待核 WaitInput 与 INPUT 消费语句 | 待核 | 待核 | 待处理 |
@@ -234,3 +234,99 @@ shape fall back to allocated cells” 断言原来将未知名字的分配量提
 新增测试复用已有 test_array_shape 注册，未新增/删除测试目标，无需修改 CMake 注册。
 
 验证状态见 `.goose/ralph/work-summary.txt`；首轮红测因夹具编译错误未到语义断言，不能声称先红后绿已完成。
+
+### C2 / R1：合法 CHARADATA 与回归夹具
+
+`IdentifierDictionary.cs:484-538` 的 `GetVariableToken` 返回私有或
+`varTokenDic` token；不能用端口“全局/私有分表”遗漏另一张 CHARADATA 声明表。
+`isDeclaredVariable` 现在同时查 `find` / `findCharaData` / 系统变量，未知名的
+cells、geometry、VariableConfig 仍不能提供变量身份。生产入口
+`unknownVarsizeRejectsAllocatedStorage` 增加合法 CHARADATA 的 VARSIZE 与
+arrayLengths 检查，原有四种未知名拒绝和 lazy 默认值检查保留。
+
+`test_statements` 的旧夹具 `#DIM SHARED ARR_V` 并未声明 ARR_V（SHARED
+不是声明修饰符）；旧断言“两个结果相等且不等于元素值 7”会将两个 0 当成功。
+现改有效 GLOBAL 声明并断言两种写法都得到声明长度 4；用独立的 SIZE_IDENT
+存观测结果，避免 RETURN 改写 RESULT。失败日志改用 qCritical，使非 Debug
+构建也保留失败消息。没有删除测试，CMake 注册不变。
+
+本轮实际红测输出见 `.goose/ralph/c2-red-tests.log`：
+`test_array_shape ... Subprocess aborted`，
+`what(): 数组长度查询："C2"不是变量名`。构建通过后运行到语义阶段，
+不再将上一轮的编译失败当成红测；全量首测被工具 60 秒限制中止。
+尚未完成全部 C1–C6；不得据此标记整体完成。
+
+R1 本轮复测结果：构建通过且无告警，PlantUML 全过，ctest 仍 77/79，
+`test_array_shape` 与 `test_statements` 从已知异常/失败变为普通失败，
+CTest 未记录任何断言消息（即便测试失败分支已改 qCritical）。
+故本段改动尚未验证成功，不能认定 C2 完成；按 R9 留工作区不提交。
+下一轮首先解决测试失败消息不可见并定位实际失败断言，禁止据“无 abort”判绿。
+
+### C2 / R2：定位三个失败，保留严格断言
+
+第二次评审提供 stderr 环境开关后，本轮将 lazy 复合断言拆成每个观测值。
+`.goose/ralph/iteration2-first-ctest.log` 记录实际语义红测：四种 mode 的
+`A:0/1/2/4` 均正确得到 `3/0/4/3`，仅 `C2 unwritten string cube reads empty`
+失败；`HTML_TAGSPLIT truncates parts but reports the full count` 也失败。
+VARSIZE 两种写法在修正读取接口后通过。根因与处置如下：
+
+- 字符串默认值夹具曾用 `RESULTS:0 = C2_CUBE:0:0:0`，这会赋入文本而非变量值。
+  改用 `'= `（实际运算符不含尾空格）求字符串表达式；空串期望不变。
+  权威：`emuera.em/Emuera/Runtime/Script/Statements/ArgumentBuilder.cs:1161-1181`，
+  `op == OperatorCode.AssignmentStr` → `srcTerms[0].Restructure(exm)`；
+  `OperatorCode.cs:49` 的 `AssignmentStr` 对应 `"'="`。
+- `test_statements` 的 SIZE_IDENT / RESULT2 为用户变量，不能用仅识别内建的
+  `getSystemVariable` 观察；改用用户全局读取，两个值仍必须都是 4。
+  旧“相等且非 7”可由两个 0 满足，不能验证 C# `Creator.Method.cs:2381`
+  `return var.GetLength(dim)`。SHARED/GLOBAL 与 RETURN 槽覆盖处置沿用上节。
+- HTML_PARTS 原来没有声明，只预写五个 cells；旧断言把写入数量当数组容量，
+  与 `emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:360-362`
+  `spSplitArg.Var.GetArray()` / `Math.Min(output.Length, strs.Length)` /
+  `Array.Copy(strs, output, outputlength)` 相反。新增位于可执行语句前的
+  `#DIMS GLOBAL HTML_PARTS, 5`，保留完整计数 7、容量 5 的期望，另检查
+  索引 5/6 仍为空，证明未写入被截断部分。原测试没有删除，CMake 注册不变。
+
+存储读取前的 lazy 分配未显示长度或零/空默认值差异；不能由错误的字符串赋值夹具
+推断生产分配缺陷。最终验证结果记在 work-summary；C1/C3–C6 仍未完成，禁止整体 SHIP。
+
+
+### C2 / R3：补齐隔离未知名回落的生产语义红测
+
+前两轮“CHARADATA 被误拒绝”和“字符串赋值/HTML 夹具错误”的失败，不能单独证明
+未知名回落缺陷。此次使用 `.goose/ralph/c2-semantic-red.py`，只把
+`arraySize`、`arrayLengths` 和 `BuiltinOp::VarSize` 恢复为 `b96b30a` 的逻辑，
+保留正确的 CHARADATA 身份解析及全部修正后的夹具；脚本在 finally 中恢复生产文件。
+未改动两棵 C# 树，也未改测试注册。
+
+实际红测：`iteration3-c2-red-build.log` 构建成功；
+`iteration3-c2-semantic-red.log` 中 test_array_shape 退出 8，输出：
+
+```text
+[FAIL] C2 mode 1: VARSIZE rejects unknown name regardless of cells/config
+[FAIL] C2 mode 2: VARSIZE rejects unknown name regardless of cells/config
+[FAIL] C2 mode 3: VARSIZE rejects unknown name regardless of cells/config
+[FAIL] C2 mode 0: arrayLengths rejects unknown name
+[FAIL] C2 mode 1: arrayLengths rejects unknown name
+[FAIL] C2 mode 2: arrayLengths rejects unknown name
+[FAIL] C2 mode 3: arrayLengths rejects unknown name
+```
+
+mode 1/2/3 分别预置一维 cells、二维 runtime geometry、VariableSize 配置；
+这些均不能使 C# `GetVariableToken` 返回 token。权威仍为
+`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2372-2381`：
+`var == null` → `CodeEE(trerror.NotVariableName)`，随后才 `return var.GetLength(dim)`。
+原版 `Emuera/GameData/Function/Creator.Method.cs:369-375` 的
+`が変数名ではありません` 同义，两树一致。此次证据直接否证旧回落，
+不再把编译失败或夹具失败作为未知名缺陷红测。
+
+合法 CHARADATA 的 `arrayLengths` 与生产脚本 `VARSIZE` 均继续验证；
+声明后未写的整数/字符串数组继续严格验证长度及零/空默认值。
+`allocatedSlots` 的现存调用除实现本身外均在 test 目录，保留为内部诊断，
+头文件明确“非形状、非脚本可见”；C# 无该 API，不能赋予脚本契约。
+本次提交收束 C2 回归与夹具修正，最终构建/全量 ctest/PlantUML 结果和提交映射见
+work-summary；C1、C3、C4、C5、C6 尚未完成，整体仍为部分交付。
+
+C2 / R3 最终验收：`cmake --build build-debug -j12` 成功、零告警；
+`ctest --test-dir build-debug -j12 --output-on-failure` 79/79（29.44 秒）；
+`plantuml -checkonly docs/uml/*.puml`、`git diff --check` 均通过。
+相对 b96b30a，两棵 C# 树无差异。日志：iteration3-final-*.log。

@@ -58,7 +58,7 @@ static int g_failures = 0;
 
 static void check(bool cond, const QString& what) {
     if (cond) qDebug().noquote() << "  [ok ]" << what;
-    else { qDebug().noquote() << "  [FAIL]" << what; ++g_failures; }
+    else { qCritical().noquote() << "  [FAIL]" << what; ++g_failures; }
 }
 
 static qint64 product(const QList<int>& lengths) {
@@ -78,6 +78,10 @@ static QString join(const QList<int>& lengths) {
 // test/example/ERB/42_ARRAY_SHAPE.ERB（组 42）；这里只保留脚本看不到的部分
 // （shapeOf/私有段身份/VariableConfig 默认值/角色变量形状）。
 // C2: exercise the loaded script, including names with pre-existing internal cells.
+// Authority: emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:
+// 2372-2375 resolves a token and throws NotVariableName for null, before GetLength.
+// Modes 0/1/2/3 isolate absent identity, flat cells, runtime geometry and config.
+// Restoring b96b30a's length fallbacks makes modes 1/2/3 incorrectly complete.
 static void unknownVarsizeRejectsAllocatedStorage() {
     for (int mode = 0; mode < 4; ++mode) {
         ProcessState state;
@@ -94,13 +98,16 @@ static void unknownVarsizeRejectsAllocatedStorage() {
         const QString name = QStringLiteral("C2_UNKNOWN");
         const auto lines = table.buildScriptAst("c2.ERB", QStringList{
             "@C2", "#DIMS GLOBAL QUERY_NAME", "#DIM GLOBAL C2_MATRIX, 2, 3",
-            "#DIMS GLOBAL C2_CUBE, 2, 3, 4",
+            "#DIMS GLOBAL C2_CUBE, 2, 3, 4", "#DIM CHARADATA C2_CHARACTER, 2, 3",
+            R"(A:4 = VARSIZE("C2_CHARACTER",1))",
             R"(A:0 = VARSIZE("C2_MATRIX",1))", "A:1 = C2_MATRIX:0:0",
-            R"(A:2 = VARSIZE("C2_CUBE",2))", "RESULTS:0 = C2_CUBE:0:0:0",
+            R"(A:2 = VARSIZE("C2_CUBE",2))", "RESULTS:0 '= C2_CUBE:0:0:0",
             "A:3 = VARSIZE(QUERY_NAME)", "RETURN"});
         check(table.loadScript("c2.ERB", lines), "C2 production fixture loads");
         storage.setSaveVariableTable(&table.variableTable());
         table.markLoadComplete();
+        check(storage.arrayLengths("C2_CHARACTER", eravar::kGlobalScope) == QList<int>{2, 3},
+              "C2 CHARADATA arrayLengths accepts a declared character variable");
         storage.setGlobalStr1DInCurrentFrame("QUERY_NAME", 0, name);
         if (mode == 1) storage.setGlobalInt1DInCurrentFrame(name, 4, 7);
         if (mode == 2) storage.setGlobalInt2DInCurrentFrame(name, 1, 2, 7);
@@ -114,10 +121,14 @@ static void unknownVarsizeRejectsAllocatedStorage() {
               QStringLiteral("C2 mode %1: VARSIZE rejects unknown name regardless of cells/config").arg(mode));
         check(diagnostic.contains(name) && diagnostic.contains(QStringLiteral("不是变量名")),
               QStringLiteral("C2 mode %1: variable-name diagnostic: %2").arg(mode).arg(diagnostic));
-        check(storage.getSystemVariable("A", 0) == 3 && storage.getSystemVariable("A", 1) == 0
-                  && storage.getSystemVariable("A", 2) == 4
-                  && storage.getGlobalStr1DInCurrentFrame("RESULTS", 0).isEmpty(),
-              "C2 declared lazy arrays expose lengths and zero/empty defaults before any write");
+        for (const auto& observation : QList<QPair<int, qint64>>{{0, 3}, {1, 0}, {2, 4}, {4, 3}}) {
+            const qint64 actual = storage.getSystemVariable("A", observation.first);
+            check(actual == observation.second,
+                  QStringLiteral("C2 mode %1: A:%2 expected %3, observed %4")
+                      .arg(mode).arg(observation.first).arg(observation.second).arg(actual));
+        }
+        check(storage.getGlobalStr1DInCurrentFrame("RESULTS", 0).isEmpty(),
+              "C2 unwritten string cube reads empty");
         bool rejected = false;
         try { (void)storage.arrayLengths(name, eravar::kGlobalScope); }
         catch (const std::runtime_error& error) {

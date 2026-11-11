@@ -84,6 +84,8 @@ note right of VariableStorage
   allocatedSlots is internal diagnostics only, never script-visible.
   arraySize uses shapeOf or the explicit LOCAL/ARG frame size; missing shapes return 0.
   VARSIZE and arrayLengths reject unknown variable tokens before any shape query.
+  Token identity includes private/global declarations, user CHARADATA and builtins;
+  cells, runtime geometry and VariableConfig alone cannot establish identity.
   C# comparison C2 and regressions: [[AUDIT.md]].
 
   Named 1D array commands dispatch through get/set*Element1D(). RESULT,

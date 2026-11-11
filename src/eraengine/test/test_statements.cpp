@@ -61,7 +61,7 @@ static int g_failures = 0;
 
 static void check(bool cond, const QString& what) {
     if (cond) qDebug().noquote() << "  [ok ]" << what;
-    else { qDebug().noquote() << "  [FAIL]" << what; ++g_failures; }
+    else { qCritical().noquote() << "  [FAIL]" << what; ++g_failures; }
 }
 
 // Ad hoc instruction fixtures compile in their own loading table. The engine's
@@ -902,14 +902,17 @@ int main(int argc, char* argv[]) {
             QStringLiteral("RETURN")
         };
         // (b) DEBUGPRINT 族实参是文本；(c) VARSIZE 取标识符名；(d) 前缀自增
+        // C# UserDefinedVariable.cs: GLOBAL is a declaration modifier; SHARED is not.
+        // Keep the observed size outside RESULT, which RETURN overwrites.
         const QStringList program = {
             QStringLiteral("@MAIN"),
-            QStringLiteral("#DIM SHARED ARR_V, 4"),
-            QStringLiteral("#DIM SHARED RESULT2"),
+            QStringLiteral("#DIM GLOBAL ARR_V, 4"),
+            QStringLiteral("#DIM GLOBAL SIZE_IDENT"),
+            QStringLiteral("#DIM GLOBAL RESULT2"),
             QStringLiteral("DEBUGPRINTL 米吉多拉翁モードon(咬緊牙關フラグ)"),
             QStringLiteral("DEBUGPRINTFORML {1 + 2}"),
             QStringLiteral("ARR_V:0 = 7"),            // 元素值 7：若被当成值求值就会拿到 7
-            QStringLiteral("RESULT = VARSIZE(ARR_V)"),   // 标识符形态（eraMegaten 用法）
+            QStringLiteral("SIZE_IDENT = VARSIZE(ARR_V)"),   // 标识符形态（eraMegaten 用法）
             QStringLiteral("RESULT2 = VARSIZE(\"ARR_V\")"), // 字符串形态
             QStringLiteral("++ARR_V"),
             QStringLiteral("RETURN")
@@ -922,10 +925,10 @@ int main(int argc, char* argv[]) {
         for (const QString& w : pt.parseWarnings()) qDebug().noquote() << "      warn:" << w;
         pt.setEntryPoint("MAIN");
         check(run.runToCompletion() == ExecState::Halt, "warning-regression script completes");
-        const qint64 vsIdent = vs.getSystemVariable(QStringLiteral("RESULT"), 0);
-        const qint64 vsStr   = vs.getSystemVariable(QStringLiteral("RESULT2"), 0);
-        check(vsIdent == vsStr && vsIdent != 7,
-              "VARSIZE(ARR_V) == VARSIZE(\"ARR_V\") != 元素值 7（标识符按变量名解析）");
+        const qint64 vsIdent = vs.getGlobalInt1DInCurrentFrame(QStringLiteral("SIZE_IDENT"), 0);
+        const qint64 vsStr   = vs.getGlobalInt1DInCurrentFrame(QStringLiteral("RESULT2"), 0);
+        check(vsIdent == 4 && vsStr == 4,
+              QStringLiteral("VARSIZE array identity/string expected 4/4, observed %1/%2").arg(vsIdent).arg(vsStr));
     }
 
     {
@@ -1195,17 +1198,19 @@ int main(int argc, char* argv[]) {
                 check(vs.getLocalInt(1) == 10, "eraMegaten LOCAL:1++ executes");
             }
         }
-        const QStringList source{"@INCREMENT", "#DIM COUNTERS, 4", "COUNTERS:0 = 5",
+        // C# Instraction.Child.cs:360-362 copies into the token's declared array.
+        // Prewriting five cells does not declare a five-element array.
+        const QStringList source{"@INCREMENT", "#DIM COUNTERS, 4", "#DIMS GLOBAL HTML_PARTS, 5", "COUNTERS:0 = 5",
             "COUNTERS:(SIDE_EFFECT++)++", "--COUNTERS:0", "++COUNTERS:0", "COUNTERS:0--", "RETURN"};
         auto lines = buildLines(pt, source);
-        check(lines[3].arguments.first().ast && lines[4].arguments.first().ast,
+        check(lines[4].arguments.first().ast && lines[5].arguments.first().ast,
               "prefix and postfix build LHS AST before finalize");
         // Simulate an already built flattened row whose old fast path omitted AST.
-        lines[3].arguments[0].ast.clear();
+        lines[4].arguments[0].ast.clear();
         pt.loadScript("increments", lines); pt.markLoadComplete();
         const auto* script = pt.script("increments");
-        check(script && script->lines[3].arguments.first().ast
-              && script->lines[3].argument.params.first().ast,
+        check(script && script->lines[4].arguments.first().ast
+              && script->lines[4].argument.params.first().ast,
               "finalize repairs missing increment LHS and typed params in owner scope");
         ScriptRunner run(&pt, &ex, &ps, &vs); run.setExpressionEvaluator(&ev);
         vs.setGlobalInt1DInCurrentFrame("SIDE_EFFECT", 0, 0);
@@ -1243,8 +1248,11 @@ int main(int argc, char* argv[]) {
 
         ex.executeInstruction(AstBuilder::build(
             "HTML_TAGSPLIT \"a<i>b</i>c<u>d\", HTML_PARTS, LOCAL:4", {}, resolve));
-        check(vs.getLocalInt(4) == 7 && vs.arraySizeInCurrentFrame("HTML_PARTS") == 5,
-              "HTML_TAGSPLIT truncates parts but reports the full count");
+        check(vs.getLocalInt(4) == 7 && vs.arraySizeInCurrentFrame("HTML_PARTS") == 5
+              && vs.getGlobalStr1DInCurrentFrame("HTML_PARTS", 5).isEmpty()
+              && vs.getGlobalStr1DInCurrentFrame("HTML_PARTS", 6).isEmpty(),
+              QStringLiteral("HTML_TAGSPLIT truncates parts but reports the full count: count=%1, length=%2")
+                  .arg(vs.getLocalInt(4)).arg(vs.arraySizeInCurrentFrame("HTML_PARTS")));
         ex.executeInstruction(AstBuilder::build(
             "HTML_TAGSPLIT \"broken<i\", HTML_PARTS, LOCAL:4", {}, resolve));
         check(vs.getLocalInt(4) == -1,

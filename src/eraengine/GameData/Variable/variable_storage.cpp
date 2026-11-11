@@ -771,8 +771,12 @@ void VariableStorage::applyVariableSizes()
 
 bool VariableStorage::isDeclaredVariable(const QString& name, eravar::ScopeId scope) const
 {
-        // C# GetVariableToken accepts scalars and arrays alike, including private declarations.
-        return (m_saveVariableTable && m_saveVariableTable->find(name, eravar::nameOf(scope)))
+        // C# IdentifierDictionary.cs:484-537 resolves private and global tokens;
+        // user CHARADATA is a token too, stored separately in our declaration table.
+        // Do not infer identity from cells, geometry, or VariableConfig.
+        return (m_saveVariableTable
+                && (m_saveVariableTable->find(name, eravar::nameOf(scope))
+                    || m_saveVariableTable->findCharaData(name)))
             || sysvar::systemVariableTypeDyn(name.toStdString()) != OperandType::Unknown;
 }
 

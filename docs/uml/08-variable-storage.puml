@@ -47,8 +47,8 @@ package "GameData/Variable" {
 
 package "GameData/ast" {
   struct VariableKey {
-    + scopeId : quint32
-    + nameId : quint32
+    + scope : quint32
+    + name : quint32
   }
   class NameInterner <<namespace eravar>> {
     + internName(upper) : quint32
@@ -61,7 +61,6 @@ package "GameData" {
   class "EraBinaryData::Document" as Document {
     + encode()
     + decode()
-    + Version = 1809
   }
 }
 
@@ -74,13 +73,14 @@ SaveMap *-- Entry
 Entry *-- VariableKey
 
 note right of VariableStorage
-  One container shape is used for scalar and multidimensional
-  arrays; dimensions select the address geometry. Reads do not
-  allocate. Writes allocate only through ensureBlock().
+  Scalar and multidimensional access share flat slots and address geometry.
+  Ordinary int/string slots grow via resize; character arena blocks grow
+  through ensureBlock(). Reads may register geometry without allocating cells.
   `shapeOf()` is the only shape source for runtime consumers: declared
   VariableTable lengths win, then VariableConfig defaults, and a missing
-  shape stays empty. allocatedSlots() is container capacity/fact and never
-  changes the declared shape.
+  shape stays empty. allocatedSlots() never changes the declared shape, but
+  currently returns the first dimension for a registered multidimensional
+  geometry rather than allocated cells. Contract mismatch: [[AUDIT.md#capacity]].
 
   Named 1D array commands dispatch through get/set*Element1D(). RESULT,
   LOCAL and ARG use integer system slots; RESULTS is a flat global string
@@ -106,7 +106,7 @@ note right of SaveMap
 end note
 
 legend bottom
-  AST owns VariableKey (scopeId, nameId); privacy derives from scopeId.
+  AST owns VariableKey (scope, name); privacy derives from scope.
   GameData/Variable owns storage and mapping.
   No diagram should duplicate the locus switch or private-key separator.
 endlegend

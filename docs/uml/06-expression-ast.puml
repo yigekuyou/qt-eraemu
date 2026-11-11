@@ -46,8 +46,8 @@ package "GameData/ast" {
   }
 
   struct VariableKey {
-    + scopeId : quint32
-    + nameId : quint32
+    + scope : quint32
+    + name : quint32
     + isPrivate() : bool
   }
 
@@ -92,10 +92,10 @@ end note
 
 note bottom of VariableKey
   VariableKey is an integer identity pair. The segment identity
-  is stored in scopeKey during loading and interned when a call
-  frame becomes active. Storage key construction belongs to
+  is stored in scopeKey and interned during load-time access binding;
+  call frames reuse the same segment identity. Storage key construction belongs to
   08-variable-storage and the save map.
-  The key is exactly (scopeId, nameId); privacy derives from scopeId,
+  The key is exactly (scope, name); privacy derives from scope,
   so global and private same-name variables have distinct keys.
 end note
 

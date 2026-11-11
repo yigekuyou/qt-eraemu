@@ -57,7 +57,8 @@ note over S,T
   AWAIT / TWAIT skip!=0 use the direct delay timer: [[20-wait-result-contract.puml]].
 end note
 note over B,F
-  Stale / duplicate tokens return without emitting framePresented.
+  Stale nonzero / duplicate tokens return without emitting framePresented.
+  Token 0 is a compatibility acknowledgement of the current pending request.
   Console attaches pacing on creation and detaches on destruction.
   Detach changes only the flag: an existing pending fallback remains armed.
   The fallback releases the presentation gate; TimerFn measures the business timeout.
@@ -72,5 +73,8 @@ note over B,C
   Accepted input result ownership: [[20-wait-result-contract.puml]],
   [[20c-mouse-input.puml]]; enabled / generation / submitted gates apply before delivery.
   EraEngine calls notifyInputDone() on Continue / Halt / Error.
+  This sequence details one notification. Production script waits currently
+  notify more than once through runner / machine / host routes, overwriting
+  defaults and textbox presets: [[04-runtime-console-qml.puml]], [[AUDIT.md#input-init]].
 end note
 @enduml

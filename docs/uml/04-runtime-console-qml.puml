@@ -50,6 +50,8 @@ package "QML" {
 ExecutionEngine ..> EraEngine : output signals
 ScriptRunner --> SystemStateMachine : request wait / input
 SystemStateMachine ..> EraEngine : inputKindRequested
+ScriptRunner ..> EraEngine : inputRequested(kind, defaultValue)
+SystemStateMachine --> EraEngine : SystemHost.readAnyKey callback
 EraEngine --> ConsoleBackend : print / notifyInputRequested
 ConsoleBackend ..> EraEngine : inputSubmitted / inputSubmittedString\nmouseKeySubmitted
 EraEngine --> SystemStateMachine : resume / resumeString / deliverInputValues
@@ -78,6 +80,9 @@ end note
 note bottom of SystemStateMachine
   The state machine owns waits, injected timers and RESULT writes.
   EraEngine wires signals and records mouse extra slots before primary input.
+  Current script waits can reach notifyInputRequested through multiple routes;
+  duplicate initialization is a confirmed defect, not an exactly-once contract.
+  Evidence and status: [[AUDIT.md#input-init]].
   Continue / Halt / Error -> backend.notifyInputDone() closes UI wait state.
   Results: [[20-wait-result-contract.puml]]; mouse slots: [[20c-mouse-input.puml]].
   Pointer / textbox: [[21-render-input-api.puml]]; button identity: [[29-battle-empty-button.puml]].

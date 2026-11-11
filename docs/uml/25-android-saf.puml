@@ -14,11 +14,14 @@ Picker --> Loader : 游戏脚本目录 URI
 
 == 独立的 tryAutoLoadRename(dirPath) ==
 Loader -> Loader : renameMap 非空或目录空 -> 返回
-Loader -> Provider : 枚举父目录的子目录，寻找 CSV（忽略大小写）
-Provider --> Loader : CSV / Csv / csv 候选；最后加入父目录
+Loader -> Loader : GamePaths::renameDirectories(dirPath, csvDirectory)
+note right of Loader
+  候选选择、显式 CSV 与本地父目录策略以 [[27-erb-load-order.puml]] 为准。
+  content URI 没有显式 CSV 时返回空候选与诊断，不推导父目录。
+end note
 loop 按候选目录顺序
   Loader -> Provider : entryList(Files)，寻找 _Rename.csv（忽略大小写）
-  Provider --> Loader : 候选文件名
+  Provider --> Loader : QFileInfo；取 entry.absoluteFilePath()
   Loader -> Reader : readFile(renamePath, readEncoding)
   Reader --> Loader : 文本 / 读取失败
   alt 成功读取
@@ -30,12 +33,12 @@ loop 按候选目录顺序
 end
 note over Loader, Reader
   Rename 探测独立枚举与读取；不与 ERB 文件读取合批。
-  content 路径候选使用 GamePaths::join，本地路径使用 QDir。
+  Rename 文件直接复用 provider 的 absoluteFilePath()；不拼接猜测 URI。
 end note
 
 == collectFiles：递归收集 ERB / ERH ==
 loop 每次 collectFiles 访问一个目录（有深度限制）
-  Loader -> Provider : entryInfoList(AllEntries | Hidden | System, NoSort)
+  Loader -> Provider : entryInfoList(AllEntries | Hidden | System, Unsorted)
   Provider --> Loader : 全部文件与子目录的 QFileInfo
   Loader -> Loader : 内存分成目录与 ERB/ERH 文件；按策略排序
   Loader -> Loader : SAF 子项复用 provider 的 absoluteFilePath() URI

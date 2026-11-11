@@ -1,0 +1,160 @@
+# UML 语义、复杂度与单一信源审计
+
+审计日期：2026-11-11。实现基线：`3720099`。范围：33 张 `.puml` 与对应 C++/QML 实现；包含运行输入、装载、变量和持久化的最小探针。
+
+**结论：不能确认当前程序已满足单一信源。** 确认了输入初始化多入口、增量声明生命周期不一致、存档同名映射碰撞和扩展对象生命周期越界。另有一个已有测试锁定的 capacity API 契约冲突。本轮只修正文档连线、契约描述和导航，以下实现问题均未修复。
+
+P1 表示应优先处理的值丢失或事实不一致；P2 表示限定触发路径的恢复/契约问题。排序不是线上发生频率的统计。
+
+## 复杂度
+
+审计前源码图统计：
+
+| 图 | 行数 | 时序控制块最大嵌套 | 主要负担 |
+| --- | ---: | ---: | --- |
+| 13 runtime-control-loop | 68 | 5 | pump owner、防重入、帧底、挂起和调度交织 |
+| 15 console-qml-handshake | 76 | 3 | 输入、呈现确认、超时、过期回调和 fallback |
+| 20b saveload-return | 61 | 2 | 多份现场快照及 restore/discard 的先后责任 |
+| 20c mouse-input | 72 | 3 | 主结果、附加槽、空白点击和计时取消 |
+| 28 / 28b ENTER 夹具 | 46 / 45 | 3 / 3 | 移动主链与逐行事件筛选，已分图 |
+
+嵌套按 `alt/opt/loop/break/.../end` 等时序控制块计数，不是圈复杂度，也不是运行耗时。13 的五层结构反映真实控制流，不能通过隐藏分支宣称实现复杂度降低。05（136 行）、08（119 行）等类图的负担主要是类型/说明密度，不能与时序嵌套直接比较。
+
+实际缺陷集中于两个边界：一次等待由多个入口初始化；一个脚本版本的声明、AST 和提交顺序没有一致替换生命周期。应以可复现的状态冲突为修复依据，而不是按变量数量删状态。
+
+## 已确认的实现问题
+
+<a id="input-init"></a>
+### 1. P1：同一次脚本等待重复初始化控制台
+
+位置：
+
+- [EraEngine 接收 runner 请求](../../src/eraengine/eraengine.cpp#L562) 与 [接收 machine 请求](../../src/eraengine/eraengine.cpp#L773)。
+- [runner 在执行结果挂起后再次发通知](../../src/eraengine/GameProc/script_runner.cpp#L575)。
+- [限时字符串等待先发 machine 通知](../../src/eraengine/GameProc/system_state_machine.cpp#L739)。
+- [backend 每次重置 preset/default/submitted/generation](../../src/eraengine/GameView/console_backend.cpp#L1791)。
+- [host.readAnyKey 又有直接通知入口](../../src/eraengine/eraengine.cpp#L2173)。
+
+最小生产接线探针：`EraEngine` 内存装入 `@SYSTEM_TITLE; SETTEXTBOX "preset"; TINPUTS 60000,"fallback"; WAIT`，关闭 pacing，通过 `runSystem()` 运行，再调用 backend 的 `submitStringText("")`。
+
+实际输出：
+
+```text
+request 1 "TINPUTS" textbox "preset"
+request 2 "TINPUTS" textbox ""
+timed wait request count 2
+empty enter RESULTS ""
+```
+
+第二次请求覆盖默认值并再次消费 textbox preset。超时闭包仍保存 `fallback`，导致空回车与超时交付不一致。探针继续到 WAIT 时还记录了 machine、host、runner 三次通知，最后一种类型是 `WAIT`。
+
+验收约束 I1：对每次逻辑等待 w，`count(backend.initialize(w)) = 1`，kind/default/mouse/lineKey 必须来自同一等待请求。现有 `test_input` 的系统标题“一次通知”断言没有覆盖生产脚本限时输入的双通知链。
+
+<a id="sync-resume"></a>
+### 2. P2：同步系统输入恢复被后置等待状态覆盖
+
+位置：[setWaitInput / setWait](../../src/eraengine/GameProc/system_state_machine.cpp#L270)、[resume](../../src/eraengine/GameProc/system_state_machine.cpp#L571)、[schedulePump](../../src/eraengine/GameProc/system_state_machine.cpp#L756)。
+
+`setWaitInput()` 先发输入通知，再写 `WaitSystemInput`。同步接收者在通知内 `resume(1)` 已将状态改为 Continue；重入 pump 排队后，外层又写回 WaitSystemInput。排队回调仅在 `isRunning()` 时推进。
+
+探针在标准标题第一次 `inputKindRequested` 内同步调用 `resume(1)`，运行事件循环后：请求数仍为 1、systemResult 为 1、system state 仍是 Openning、exec state 仍为 WaitSystemInput，没有进入读档菜单。
+
+此触发条件是同步输入宿主/自动输入接收者；没有证据说明普通 QML 延后点击会自然走到同样的时序。I2：已接受的同步输入不得被同一请求的后续写等待状态覆盖。现有测试在 `run()` 返回后才提交，未覆盖该重入窗口。
+
+<a id="incremental"></a>
+### 3. P1：正式脚本构建入口在增量替换时使用旧声明
+
+位置：[buildScriptAst 的前置登记](../../src/eraengine/GameProc/era_parse_table.cpp#L954)、[登记去重](../../src/eraengine/GameProc/era_parse_table.cpp#L1320)、[loadScript 才删除旧局部声明](../../src/eraengine/GameProc/era_parse_table.cpp#L580)、[赋值 RHS 类型分支](../../src/eraengine/GameData/ast/ast_builder.cpp#L914)。
+
+复现：
+
+1. `buildScriptAst → loadScript → markLoadComplete` 装入 `P.ERB`：`@F; #DIM VALUE, 3; VALUE = 123`。
+2. `beginIncrementalLoad()`。
+3. 经同样正式入口替换为 `@F; #DIMS VALUE, 2; VALUE = hello`，收尾。
+4. 与新建 EraParseTable 一次装入第 3 步源码比较。
+
+替换路径 RHS 保持 Variable（构建初始类型 Int），收尾不报错；全新构建得到 StrForm、Str 类型。`m_declarationScripts` 阻止构建前登记新版声明；后续删除/重登记已经晚于 RHS 分支选择。
+
+I3：同一脚本版本 v 的 `declarations(v)`、`AST(v)`、`ScriptData(v)` 必须一致；替换后语义应与最终源码的一次性装载相符。现有局部声明替换测试使用直接 AstBuilder 辅助函数，绕过了这个前置登记协议。普通首次装载未在本次探针中复现同样问题。
+
+### 4. P2：同名 ERH 替换没有撤销旧全局声明贡献
+
+位置：[loadScript 替换分支](../../src/eraengine/GameProc/era_parse_table.cpp#L568)、[仅删除局部作用域](../../src/eraengine/GameProc/era_parse_table.cpp#L580)、[全局声明 first-wins](../../src/eraengine/GameData/ast/variable_table.cpp#L402)。
+
+复现：以 header 模式装入 `H.ERH: #DIM FOO, 3`，收尾；开启增量装载，以同名 header 替换成 `#DIMS FOO, 2`，再次收尾。最终 `variableTable().find("FOO")` 仍为 Int、长度 `[3]`。
+
+ScriptData 已替换，旧全局声明贡献仍保留；登记新版只得到 Conflict。缓存清空无法修复其背后的旧声明事实。此问题同样违反 I3。
+
+<a id="save-collision"></a>
+### 5. P1：内建名与用户 SAVEDATA 同名导致存档往返丢值
+
+位置：[Map 按名索引覆盖规则](../../src/eraengine/GameData/Variable/save_variable_map.cpp#L67)、[内建条目](../../src/eraengine/GameData/Variable/save_variable_map.cpp#L198)、[追加用户条目](../../src/eraengine/GameData/Variable/save_variable_map.cpp#L222)、[按文件名字回查并应用](../../src/eraengine/GameData/Variable/variable_storage.cpp#L2843)、[运行 AST 优先系统槽](../../src/eraengine/GameData/ast/variable_table.cpp#L118)。
+
+公开声明/存储 API 探针：加入全局作用域的普通 `DAY` 声明（`isSavedata=true, lengths={1}`，不是 GLOBAL 生命周期），系统 DAY 设为 123，capture Normal 再 apply。
+
+```text
+saved DAY dimensions=[1000] first=123   # 内建条目
+saved DAY dimensions=[1] first=0       # 用户条目
+loaded DAY=0
+```
+
+两个条目同时写出，但 `findByName` 只返回用户行；加载无法保持原有系统槽值。已有 `test_save_variable_map` 明确锁定“同名内建/用户行并存，用户索引胜出”，没有验证该情况下往返保真。
+
+I4：存档身份到运行槽的映射必须无歧义；同名并存必须有明确拒绝规则或可还原身份。该复现使用公开 API，尚未把同名声明扩展为完整目录游戏夹具；不宣称每个游戏都会遇到。
+
+<a id="extension-lifetime"></a>
+### 6. P1：MAP/XML/DT 的可变 store 生命周期超出游戏实例
+
+位置：[MAP static store](../../src/eraengine/GameProc/fork_extension.cpp#L141)、[XML static store](../../src/eraengine/GameProc/fork_xml.cpp#L399)、[DT static store](../../src/eraengine/GameProc/fork_datatable.cpp#L136)、[clearForReload 只重置实例成员](../../src/eraengine/GameData/Variable/variable_storage.cpp#L650)。
+
+MAP 探针 restore `AUDIT_M: K=previous-game`，新建另一份 VariableStorage，或对原实例执行 `clearForReload()`；使用相同 SAVE_MAPS 配置 capture 仍取到旧对象。XML/DT 的进程静态生命周期由源码确认，本次动态探针只使用 MAP。
+
+运行注册回调按引擎实例装配，并不意味着其可变对象也按实例隔离。I5：要求独立的游戏实例 A/B，不应互相读写对方的可变对象；游戏重载后的可见对象必须遵守明确生命周期。
+
+`restore({})` 保留对象是现有 overlay 语义，不能单凭这一点判错；问题是它同时作用于跨实例、跨游戏的静态对象。修复需要决定明确的游戏/引擎 owner，简单在某个实例重载时清空全局表仍可能伤到另一个实例。
+
+<a id="capacity"></a>
+### 7. P2 契约冲突：allocatedSlots 多维分支不是分配槽数
+
+位置：[allocatedSlots](../../src/eraengine/GameData/Variable/variable_storage.cpp#L884)、[现有测试锁定首维](../../src/eraengine/test/test_storage_form.cpp#L331)。
+
+声明 MATRIX `[2,3]`：首读前返回 0；只读 `getGlobalInt2DRaw` 注册 geometry 后返回 2；写入 `[1,2]=99` 后仍返回 2。geometry 分支直接返回首维，未检查 cells 分配。
+
+这与函数名、头部“容器当前已分配槽数”的注释、旧 UML capacity 描述冲突。但现有测试明确要求多维返回首维，所以不能仅凭名称宣布该行为是新运行回归，也未证实它已影响声明数组的 shapeOf。应先统一 API 契约，再决定改名/拆分查询还是修改实现与兼容测试。
+
+## 单一信源边界：哪些变量不应直接合并
+
+| 事实 | 当前 owner / 派生关系 | 本次判断 |
+| --- | --- | --- |
+| 继续/挂起/终止 | ProcessState::ExecState | 是执行状态 |
+| 脚本还是系统处理器执行 | SystemStateMachine::m_atFloor | 是执行 owner，语义不同于 ExecState；未复现二者本身的副本冲突 |
+| 脚本 RESULT | VariableStorage 的 m_result 系统槽 | setResult 与 setSystemVariable("RESULT") 写同一槽；存在重复写，没有两份整数值分叉 |
+| 系统菜单选择 | SystemStateMachine::systemResult | 与脚本 RESULT 有不同生命周期/用途，不能强制当镜像合并 |
+| 声明数组形状 | shapeOf → 声明 → VariableConfig → 空 | geometry/capacity 不应反向成为声明形状；capacity 查询问题见第 7 项 |
+| 变量身份 | VariableKey(scope,name)，NameInterner 规范转换 | 字符串存储键是身份的表示；未发现应删除这层表示的证据 |
+| 文件持久化映射 | erasave::Map 的 Entry | 与 MAP 扩展对象不是同一种 Map；碰撞问题见第 5 项 |
+| 输出版本/可点击批次/呈现请求 | generation / clickableGeneration / presentation token | 三种用途不同；重复初始化 owner 才是本次已证实的冲突 |
+| 静态扩展声明目录 | 进程级 first-wins、幂等登记 | 与可变 MAP/XML/DT store 区别对待；后者生命周期有问题 |
+
+## 本轮修正的图错误
+
+- 01：不存在的 `runLoadPasses()` 改为 `markLoadComplete()`，pass 容器改为真实的 `std::array<LoadPass,7>`。
+- 02/03：移除假定生产存在的 `continueExecution → runner`、`execStateChanged → machine` 接线；明确由 machine pump 恢复。slice 可以跨 CALL/RETURN 帧。
+- 04/15/13：画出输入多入口现状，标明重复初始化与同步恢复缺陷，不再把目标不变量描述成当前保证。
+- 05/16/17：去掉 ExtensionSaveAdapter 到 erasave::Map 的错误连接；Storage 消费 Entry，codec 只产生 Document，调用方负责 extension restore。
+- 06/08：VariableKey 字段使用源码的 `scope/name`，身份在装载绑定时已 intern；普通槽 resize 与角色 arena.ensureBlock 分开说明。
+- 05/08：移除重复写死的格式版本数值，版本布局由 11 负责。
+- 12：补齐调用方显式 `markLoadComplete` 边界；pass 不调用 parsecheck 链，诊断切片由 Table 统一提交；Finalized 下重复收尾为 no-op。
+- 15：token=0 是当前 pending 的兼容确认，只有过期非零 token 被过滤。
+- 19：严格未知标识符诊断标注 ErbLoader 启用 strict 的前提，直接 AST 夹具默认兼容。
+- 20c：空白鼠标字符串提交原样交空串，只有 submitStringText 才替换默认值。
+- 25：SAF 无显式 CSV 不猜父目录；Rename 使用 provider absoluteFilePath；枚举为 Unsorted。候选策略链接 27，避免再维护一份不同版本。
+- 26b：说明 extension overlay、缺失对象保留和预验证的原子性范围，不宣称完整状态提交/回滚。
+
+## 验证与限制
+
+- 修改后逐文件 PlantUML `-checkonly` 检查，覆盖全部 33 张图；导航目标和 Markdown/Puml 锚点另行检查。
+- 现有 build-debug 二进制运行 13 项针对性 CTest 全通过：input、system_flow、console_backend、qml_console、load_contracts、array_shape、chara_arena、load_snapshots、save_variable_map、extension_roundtrip、name_locus、string_locus、storage_form。未重编译引擎，本轮不修改实现。
+- 在现有共享库上运行三份额外探针：正式增量装载比较、变量/存档/扩展生命周期、生产 EraEngine 输入与同步恢复。探针确认的失败与现有测试通过同时存在，表明覆盖缺口。
+- 临时证据位于 `/tmp/uml-load-probe-20261111.cpp`、`/tmp/variable-audit-mLXRuY/probe.cpp`、`/tmp/uml-input-audit.cpp`，输出 `/tmp/uml-input-audit.log`、`/tmp/uml-audit-ctest.log`。这些临时文件不是仓库测试，不作为长期回归保障；上文保留了触发步骤与观测。
+- 本轮没有验证所有宿主、所有外部游戏与所有平台，也没有完成上述实现修复。后续关闭问题应以正式入口的回归测试和具体 owner/生命周期调整为依据，不能只改图或增加缓存失效点。

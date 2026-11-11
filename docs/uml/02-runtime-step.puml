@@ -81,16 +81,19 @@ ScriptRunner --> VariableStorage : explicit scope access
 ScriptRunner --> ProcessState : read / request state
 ScriptRunner *-- LoopFrame
 ProcessState --> ExecState
-ProcessState ..> ScriptRunner : continueExecution()
-ScriptRunner ..> ProcessState : suspended / finished
+EraEngine --> SystemStateMachine : provideInput -> resume -> pump
+SystemStateMachine --> ScriptRunner : runSlice / runToCompletion
+ProcessState ..> EraEngine : execStateChanged -> notifyInputDone
 ExecutionEngine ..> ScriptRunner : script execution service
 
 note right of ScriptRunner
-  一个 slice 只推进当前调用帧。
+  一个 slice 按指令 / 时间预算推进，可跨 CALL / RETURN 帧。
   CALL / CALLFORM 压入帧，RETURN 弹出帧；
   JUMP 改变当前位置但不新建返回帧。
   runSlice() 在 Continue 之外立即交还控制权，
-  由 ProcessState 的恢复信号重新进入执行链。
+  生产恢复由 SystemStateMachine::resume -> pump 重新驱动。
+  continueExecution -> runner 是裸 runner 测试的可选接线，
+  EraEngine 不建立这条恢复连接。详见 [[13-runtime-control-loop.puml]]。
 end note
 
 note bottom of EraEngine

@@ -38,6 +38,11 @@
 | [28b-enter-event-dispatch](28b-enter-event-dispatch.puml) | 仓库ENTER夹具的逐行事件筛选、早退与调用 |
 | [29-battle-empty-button](29-battle-empty-button.puml) | 空按钮span身份、几何与有效性/提交边界 |
 
+## 审计状态
+
+[语义与单一信源审计](AUDIT.md) 记录已复现的实现缺陷、证据和覆盖缺口。
+图的语法有效不表示实现无冲突；审计项目前未修复，详见记录中的状态。
+
 ## 渲染与检查
 
 在仓库根目录执行；图片为本地浏览产物，不提交。图中 `[[文件.puml]]` 是责任间的源码导航。

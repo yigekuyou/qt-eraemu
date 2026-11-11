@@ -54,7 +54,7 @@ group Optional mouse extras for value-taking input
     B -> E : mouseButtonClicked(button, eventBits, "", false, true)
     E -> E : RESULT:1=button; RESULT:2=eventBits\nRESULT:3 / RESULTS:1 unchanged
     alt string-family wait
-      B -> B : submitInputString(""): default substitution may apply
+      B -> B : submitInputString(""): submit literal empty string\n(no default substitution; only submitStringText substitutes)
       ref over B,M : String submission: [[20-wait-result-contract.puml]]
     else integer-family wait
       B -> B : remain waiting; timer stays cancelled; no primary result

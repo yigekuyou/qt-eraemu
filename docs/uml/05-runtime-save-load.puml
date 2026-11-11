@@ -82,7 +82,6 @@ package "GameData" {
     + encodeText()
     + decode()
     + decodeText()
-    + Version = 1809
   }
   class SaveFile <<sav/*.sav>>
 }
@@ -98,7 +97,10 @@ ExecutionEngine --> VariableStorage : capture/apply
 ExecutionEngine --> Document : encode/decode
 ExecutionEngine --> ExtensionSaveAdapter : restore extension payloads
 ExtensionSaveAdapter --> Document : decoded extensions
-ExtensionSaveAdapter --> SaveMap : MAP / XML / DT stores
+note right of ExtensionSaveAdapter
+  MAP / XML / DT object stores are distinct from erasave::Map.
+  Actual restore boundary: [[16-variable-persistence-boundaries.puml]].
+end note
 VariableStorage --> SaveMap : entries and loci
 SaveMap --> VariableTable : SAVEDATA declarations
 Document --> SaveFile
@@ -120,7 +122,7 @@ note bottom of ExecutionEngine
 end note
 
 note right of Document
-  Version is a single format contract. Decode rejects
+  Container version is defined in [[11-save-format.puml]]. Decode rejects
   incompatible or corrupt data atomically; the caller may
   treat an unsupported slot as overwriteable empty data.
   Private SAVEDATA keys are made by the save mapping layer

@@ -45,5 +45,7 @@ legend right
   私有名字的跨段引用由独立作用域检查处理。
   变量下标中的 CSV 名称候选不在此作为未知变量报告。
   ERB 函数外的顶层 #DIM 不登记为声明；使用时可提示声明位置。
+  严格未知名字诊断以 strictLoadDiagnostics=true 为前提：ErbLoader 启用，
+  直接 AST 夹具默认保留隐式槽兼容模式，不承诺同样的 RejectLine。
 endlegend
 @enduml

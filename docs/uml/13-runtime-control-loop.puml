@@ -58,7 +58,9 @@ note over M,P
   AWAIT uses WaitSystemInput without moving m_atFloor or requesting input UI.
   WaitEvent is the handoff state: pump normalizes it to Continue at the floor.
   System input resumes the handler; script input resumes the script owner.
-  Synchronous resume during an input signal schedules a continuation without recursion.
+  Reentrant pump schedules a continuation without recursion.
+  System setWaitInput/setWait currently write WaitSystemInput after notification;
+  synchronous resume can be overwritten. Confirmed defect: [[AUDIT.md#sync-resume]].
 end note
 note over M,Q
   TimerFn is injected; a timed input may hold PendingTimedWait until acknowledgement.

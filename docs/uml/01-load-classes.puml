@@ -30,9 +30,10 @@ package "GameProc" {
   class EraParseTable {
     + loadScript(name, lines, isHeader) : bool
     + buildScriptAst(name, lines) : BuiltScript
-    + runLoadPasses()
+    + beginIncrementalLoad()
+    + markLoadComplete()
     + lineAt(script, line) : LogicalLine*
-    - m_loadPasses : QList<LoadPass>
+    - m_loadPasses : std::array<LoadPass, 7>
   }
   class LoadPass
   class ParseChecks

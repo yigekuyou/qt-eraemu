@@ -23,7 +23,12 @@ endif
 :ExtensionSaveAdapter::restore(extensions)
 先验证全批 tag / 重复(tag,key)身份 / XML / DT;
 if (全批有效?) then (yes)
-  :按 extensions 顺序恢复 MAP / XML / DT store;
+  :按 extensions 顺序覆盖对应 tag/key 的 MAP / XML / DT 对象;
+  note right
+    未出现在 extensions 中的对象保留；空列表不清空 store。
+    全批预验证保证验证失败不应用，不是全状态提交 / 回滚事务。
+    store 生命周期现状：[[AUDIT.md#extension-lifetime]]。
+  end note
 else (no)
   :返回失败；扩展 store 与变量均未修改;
   stop

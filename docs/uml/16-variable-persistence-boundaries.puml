@@ -35,7 +35,7 @@ package "文档与编码" {
   Codec --> Doc : 解码含 extensions 的文档
   Codec <--> Bytes : 二进制 / gzip / 文本
 }
-Map --> Storage : 定位读写条目
+Storage --> Map : build / find Entry；解释 slot 后读写自身容器
 Storage --> Doc : captureBinarySave：角色与变量、扩展采集
 Doc --> Storage : applyBinarySave：变量与角色
 component "ExtensionSaveAdapter::restore" as Adapter

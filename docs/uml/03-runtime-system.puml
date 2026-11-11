@@ -97,8 +97,9 @@ SystemStateMachine --> ProcessState : set state / read floor
 SystemStateMachine --> ScriptRunner : call function / resume
 SystemStateMachine --> SystemStateCode : dispatch handler
 ProcessState --> ExecState
-ProcessState ..> SystemStateMachine : execStateChanged
-ScriptRunner ..> ProcessState : suspended / continueExecution
+ScriptRunner --> ProcessState : setExecState / request state
+ProcessState ..> EraEngine : execStateChanged -> notifyInputDone
+EraEngine --> SystemStateMachine : provideInput -> resume -> pump
 SystemStateMachine ..> TimerFn : injected scheduler
 SystemStateMachine ..> SystemHost : output / input policy
 note right of SystemStateMachine

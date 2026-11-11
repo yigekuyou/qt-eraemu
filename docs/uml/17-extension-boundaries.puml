@@ -71,7 +71,7 @@ ExecutionEngine *-- ExtensionDispatcher
 ExtensionDispatcher --> ExtensionRegistry : read-only lookup
 ExtensionDispatcher --> ExtensionContext : evaluate / error / result
 EraEngine --> ExtensionContext : inject host callbacks
-EraBinaryData --> ExtensionSaveAdapter : decoded extension payload
+ExecutionEngine --> ExtensionSaveAdapter : restore decoded Document.extensions
 ExtensionSaveAdapter --> Stores : restore by tag and key
 
 note right of ExtensionDispatcher
@@ -100,6 +100,8 @@ legend bottom
   ExtensionRegistry stores names and callbacks.
   ExtensionAstAdapter stores no implementations.
   ExtensionContext stores no registration policy.
+  Runtime callbacks are per-engine, but MAP/XML/DT mutable stores currently
+  use process-static objects; game isolation defect: [[AUDIT.md#extension-lifetime]].
   ExtensionDispatcher performs execution only.
   ExtensionSaveAdapter performs tag dispatch only.
 endlegend

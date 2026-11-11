@@ -33,6 +33,8 @@
 // 仍是同一组断言（改坏取址公式/角色 stride 必然红）。
 // ---------------------------------------------------------------------------
 
+#include <cstdio>
+
 #include <QCoreApplication>
 #include <QDebug>
 #include <QStringList>
@@ -79,8 +81,60 @@ static qint64 flatOf(const QList<int>& indices, const QList<int>& strides) {
 
 static FlatStringValue flatStr(const QString& text) { return FlatStringValue(text); }
 
+// AUDIT #7: production declarations and allocation facts have separate lifetimes.
+static void allocatedSlotsCountsMaterializedCells() {
+    ProcessState state;
+    EraParseTable table(&state);
+    const QString file = QStringLiteral("capacity.ERB");
+    const auto built = table.buildScriptAst(file, QStringList{
+        "@CAPACITY", "#DIM GLOBAL MATRIX, 2, 3", "#DIMS GLOBAL CUBE, 2, 3, 4", "RETURN"});
+    const auto verify = [](bool ok, const char* message) {
+        if (!ok) std::fprintf(stderr, "allocatedSlotsCountsMaterializedCells: %s\n", message);
+        check(ok, QString::fromLatin1(message));
+    };
+    verify(table.loadScript(file, built), "production script loads");
+    table.markLoadComplete();
+    VariableStorage storage;
+    storage.setSaveVariableTable(&table.variableTable());
+    const auto scope = eravar::kGlobalScope;
+    const QString matrix = QStringLiteral("MATRIX");
+    const QString cube = QStringLiteral("CUBE");
+    verify(storage.allocatedSlots(matrix) == 0 && storage.allocatedSlots(cube) == 0,
+           "declarations alone allocate no cells");
+    verify(storage.getGlobalInt2DRaw(matrix, 0, 0) == 0
+               && storage.getGlobalStr3DRaw(cube, 0, 0, 0).isEmpty(), "unwritten cells read zero/empty");
+    verify(storage.allocatedSlots(matrix) == 0, "2D first read registers geometry without allocating cells");
+    verify(storage.allocatedSlots(cube) == 0, "3D string first read registers geometry without allocating cells");
+    storage.setGlobalInt2DRaw(matrix, 1, 2, 99);
+    storage.setStringSlotInCurrentFrame(cube, {1, 2, 3}, flatStr(QStringLiteral("last")));
+    verify(storage.allocatedSlots(matrix) == 6, "2D write materializes six cells, not first dimension");
+    verify(storage.allocatedSlots(cube) == 24, "3D string write materializes twenty-four cells");
+    verify(storage.getGlobalInt2DRaw(matrix, 1, 2) == 99
+               && storage.getGlobalStr3DRaw(cube, 1, 2, 3) == QStringLiteral("last"), "last cells round trip");
+    verify(storage.shapeOf(matrix, scope).lengths == QList<int>({2, 3})
+               && storage.shapeOf(cube, scope).lengths == QList<int>({2, 3, 4})
+               && storage.arraySize(matrix, scope) == 2
+               && storage.arrayLengths(cube, scope) == QList<int>({2, 3, 4}),
+           "declared shape and array queries remain independent of allocation");
+    const QString runtime = QStringLiteral("CAPACITY_RUNTIME");
+    storage.setGlobalInt2DRaw(runtime, 1, 2, 7);
+    verify(storage.allocatedSlots(runtime) == 6 && storage.shapeOf(runtime, scope).isEmpty(),
+           "runtime geometry and cells cannot invent a declaration shape");
+    verify(storage.arraySize(runtime, scope) == storage.allocatedSlots(runtime)
+               && storage.arrayLengths(runtime, scope) == QList<int>({storage.allocatedSlots(runtime)}),
+           "array queries without declared shape fall back to allocated cells");
+    const QString configured = QStringLiteral("DA");
+    const auto configuredShape = storage.variableConfig().getSize2D(configured);
+    (void)storage.getGlobalInt2DRaw(configured, 0, 0);
+    verify(storage.allocatedSlots(configured) == 0
+               && storage.shapeOf(configured, scope).lengths
+                   == QList<int>({configuredShape.first, configuredShape.second}),
+           "VariableConfig supplies shape without allocated cells");
+}
+
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
+    allocatedSlotsCountsMaterializedCells();
 
     ProcessState state;
     EraParseTable pt(&state);
@@ -329,8 +383,9 @@ int main(int argc, char* argv[]) {
               QStringLiteral("字符串扩容后 shapeOf(T1) 不变（仍为 [%1]）").arg(t1));
 
         // 多维：容器分配量与形状是两件事，但声明多维不允许「写时偷偷长」。
-        check(vs.allocatedSlots(QStringLiteral("G2")) == g2a,
-              QStringLiteral("声明 2D 的 allocatedSlots == 首维 %1").arg(g2a));
+        check(vs.allocatedSlots(QStringLiteral("G2")) == product(QList<int>{g2a, g2b}),
+              QStringLiteral("声明 2D 的 allocatedSlots == 实际扁平槽位总数 %1")
+                  .arg(product(QList<int>{g2a, g2b})));
     }
 
     // =====================================================================

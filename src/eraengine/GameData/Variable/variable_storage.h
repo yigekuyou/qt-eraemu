@@ -451,7 +451,9 @@ public:
         // 某个段问私有变量就传 scope。
         [[nodiscard]] int arraySizeInCurrentFrame(const QString& name) const;
         [[nodiscard]] int arraySize(const QString& name, eravar::ScopeId scope) const;
-        // 容器当前已分配的槽位数（**不是形状**：形状是装载期事实，见 shapeOf）。
+        // 已解析存储键的实际槽位数：多维统计扁平容器的全部槽位，
+        // CHARADATA 统计已分配角色块之和；仅登记 geometry 不分配槽位，返回 0。
+        // 不含容器预留 capacity，不从声明/geometry 推算；声明形状见 shapeOf。
         [[nodiscard]] int allocatedSlots(const QString& storageKey) const;
         [[nodiscard]] QList<int> arrayLengthsInCurrentFrame(const QString& name) const;
         [[nodiscard]] QList<int> arrayLengths(const QString& name, eravar::ScopeId scope) const;

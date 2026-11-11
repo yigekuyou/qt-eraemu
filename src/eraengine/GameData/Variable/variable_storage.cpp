@@ -888,9 +888,7 @@ int VariableStorage::allocatedSlots(const QString& key) const
 {
         // 容器当前已分配的槽位数（**不是形状**：装载期形状见 shapeOf）。
         // 旧名 arraySizeRaw 会被误当成形状读者（VARSIZE 曾回落到这里），故改名。
-        // 多维：仍按声明首维报（形状已由 shapeOf 回答；这里只服务无形状的名字）。
-        if (const auto geometry = m_geometries.constFind(key); geometry != m_geometries.constEnd())
-            return geometry.value().elementCount > 0 ? geometry.value().lengths.value(0) : 0;
+        // 几何可在首读时登记而尚未分配；多维也只统计实际扁平容器。
 
 		// 局部/实参槽不在 m_global* 容器里，单独报尺寸
 		if (key == QLatin1String("ITEMPRICE")) return m_itemprice.size();   // 常量容器（不在 m_global* 里）

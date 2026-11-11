@@ -310,11 +310,11 @@ int main(int argc, char* argv[]) {
               "写之后：shapeOf 仍为空（外接边界不进形状）");
         check(before.getGlobalInt2DInCurrentFrame(name, 3, 4) == 7,
               "写扩边界仍在：写进去的元素读得回来（取址未被削弱）");
-        // 容器事实仍然可读（不是形状）：已分配槽位数 = 首维上界 4。
+        // 容器事实仍然可读（不是形状）：已分配槽位数 = 扁平容器总数。
         check(before.arraySizeInCurrentFrame(name) == before.allocatedSlots(name),
               "无形状名字的 arraySize 仍 == allocatedSlots（容器事实）");
-        check(before.arraySizeInCurrentFrame(name) == 4,
-              "外接边界 [3][4] 的首维上界 = 4（容器事实，不冒充形状）");
+        check(before.arraySizeInCurrentFrame(name) == product(QList<int>{4, 5}),
+              "外接边界 [3][4] 分配全部扁平槽位（容器事实，不冒充形状）");
 
         // 顺序 2：先写，再读 —— 与顺序 1 的第二次读逐项相同。
         VariableStorage after;

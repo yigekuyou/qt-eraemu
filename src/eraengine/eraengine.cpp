@@ -568,10 +568,10 @@ EraEngine::EraEngine(QObject *parent)
 			// lineKey：C# newGeneration 的 inputLine 判定 —— 同一句 INPUT 原地重等
 			// （ASK_YN 非法值循环）不作废旧按钮，换行才强制推进世代。
 			QString lineKey;
-			const QString script = m_parseTable.currentScript();
-			if (!script.isEmpty())
-				lineKey = script + QLatin1Char(':')
-				          + QString::number(m_parseTable.currentLine());
+			const ScriptPosition position = m_scriptRunner.waitPosition();
+			if (!position.filename.isEmpty())
+				lineKey = position.filename + QLatin1Char(':')
+				          + QString::number(position.lineNumber);
 			m_console.notifyInputRequested(kind, def, m_scriptRunner.waitMouseInput(), lineKey);
 		});
 		// ---- 显示层：执行引擎输出 -> ConsoleBackend ----
@@ -2169,8 +2169,8 @@ void EraEngine::buildSystemHost()
 		host.refreshStrings = [this]() { m_console.flush(); };
 		host.printFlush = [this]() { m_console.flush(); };
 
-		// ---- 输入等待（UI 通知由 inputRequested 信号统一处理）----
-		host.readAnyKey = [this]() { m_console.notifyInputRequested(QStringLiteral("ANYKEY")); };
+		// 系统层任意键请求统一由 inputKindRequested 发布。
+		// 仅打印错误的 host.readAnyKey 调用没有挂起语义，不初始化控制台。
 		// EE FLOWINPUT canSkip：系统流程输入在 SKIPLOG 跳过中直接交缺省
 		// （C# setWaitInput 的 `flowinputCanSkip && Console.MesSkip`）
 		host.mesSkip = [this]() { return m_executionEngine.mesSkip(); };

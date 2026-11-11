@@ -576,6 +576,8 @@ bool ScriptRunner::stepOnce() {
     m_state->setExecState(r);
     if ((r == ExecState::WaitInput || r == ExecState::WaitSystemInput)
         && m_waitNotifiesUser) {
+        m_waitPosition = line.position;
+        // 脚本等待只在这里发布：计时器/anykey helper 不再初始化输入 UI。
         // m_waitKind：任意键系等待（打印系 W 后缀）统一报 ANYKEY（点击任意处/回车）
         emit inputRequested(m_waitKind.isEmpty() ? line.functionName : m_waitKind,
                             m_waitDefault);
@@ -689,10 +691,11 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
             line.errMes().isEmpty() ? line.argument.typeError : line.errMes()));
         return ExecState::Error;
     }
-    // 每行重置：只有 AWAIT / TWAIT skip!=0（纯计时，C# InputType.Void）会覆盖为 false
+    // 每行初始化完整请求：AWAIT / TWAIT skip!=0 不发布用户输入请求。
     m_waitNotifiesUser = true;
     m_waitKind.clear();
     m_waitDefault = QVariant();
+    m_waitMouseInput = false;
 
     const auto gotoLine = [&](int npc) {
         m_table->setPosition(script, npc, false);   // 允许 npc == lines.size()（越过末尾 -> 结束）
@@ -1983,7 +1986,8 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
         advance();
         // 需要输入值 -> 清掉 SKIPLOG 跳过状态（C# NeedValue）
         if (m_engine) m_engine->setMesSkip(false);
-        if (name == QLatin1String("TINPUTS")) {
+        m_waitDefault = name == QLatin1String("TINPUTS") ? QVariant(defStr) : QVariant(def);
+        if (name == QLatin1String("TINPUTS") && m_machine) {
             m_machine->waitTimedStringInput(static_cast<int>(ms), defStr);
             return m_state->getExecState();
         }
@@ -2032,6 +2036,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
             }
         }
         if (timeout < 0) timeout = 0;
+        m_waitDefault = name == QLatin1String("TONEINPUTS") ? QVariant(defStr) : QVariant(defInt);
         advance();
         // 需要输入值 -> 清掉 SKIPLOG 跳过状态（C# NeedValue）
         if (m_engine) m_engine->setMesSkip(false);

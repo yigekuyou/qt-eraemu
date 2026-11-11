@@ -176,11 +176,11 @@ public:
     void cancelTimedWait();
     // AWAIT n：挂起 n 毫秒后自动继续（n<=0 立即继续）
     void awaitDelay(int ms);
+    // 以下脚本 helper 仅设置等待状态和计时器；完整输入请求由 ScriptRunner 发布。
     // INPUTMOUSEKEY [time]：等待鼠标/键盘；time>0 超时按 [4,0,0,0,0] 返回
     void waitMouseKey(int timeoutMs);
     // TINPUT/TONEINPUT time[, def[, disp]]：限时输入；超时交付缺省值（RESULT=def）。
-    // oneInput = C# InputRequest.OneInput（TONEINPUT/TONEINPUTS）：
-    //   单字符即时提交（收到第一个字符就结束等待，不需要回车）。
+    // oneInput 参数为兼容调用方保留；单字符提交由 runner 发布的指令名决定。
     void waitTimedInput(int timeoutMs, qint64 defaultValue = 0, bool oneInput = false);
     // TWAIT 时间[, 0]：限时**任意键**等待（C# InputType.EnterKey + Timelimit）；
     //   到点自动继续，点击/回车可提前结束（区别于 skip!=0 的纯计时 Void 等待）

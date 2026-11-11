@@ -85,6 +85,7 @@ public:
     // 本次等待是否接受鼠标输入（C# InputRequest.MouseInput）：INPUT/INPUTS 族
     // 的第 2 实参。true 时点击按钮还会把按键号写进 RESULT:1。
     bool waitMouseInput() const { return m_waitMouseInput; }
+    ScriptPosition waitPosition() const { return m_waitPosition; }
 
     // 用户函数回调（表达式 `NAME(args)`），由 ExpressionEvaluator 使用。
     // argNodes 与 args 一一对应（省略实参为 nullptr），供 REF 形参识别实参变量。
@@ -301,6 +302,7 @@ private:
     // 统一报 ANYKEY，UI 侧按「点击任意处/回车」裁决（C# IsWaitingEnterKey）
     QString m_waitKind;
     QVariant m_waitDefault;   // 本次等待的缺省值（无缺省 = 无效 QVariant）
+    ScriptPosition m_waitPosition;
     bool m_waitMouseInput = false;   // C# InputRequest.MouseInput（默认 false）
     QHash<eravar::ScopeId, VariableStorage::LocalContext> m_functionLocals;
     QList<CallContext> m_callContexts;   // Caller locals and loop depth, restored on every return

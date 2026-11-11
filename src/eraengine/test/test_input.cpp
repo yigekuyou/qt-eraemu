@@ -47,6 +47,7 @@
 #include "system_state_machine.h"
 #include "console_backend.h"
 #include "key_map.h"
+#include "eraengine.h"
 static int g_failures = 0;
 
 static void check(bool cond, const QString& what) {
@@ -68,8 +69,69 @@ static QList<LogicalLine> buildLines(EraParseTable& table, const QStringList& sr
     return out;
 }
 
+// Production wiring: a script wait owns one backend initialization, including
+// the preset, default and request kind. Exercise both delivery paths.
+static void scriptWaitInitializesConsoleOnce() {
+    for (const bool timeout : {false, true}) {
+        for (const bool mouse : {false, true}) {
+            EraEngine engine;
+            auto* machine = engine.getSystemStateMachine();
+            machine->setPacingEnabled(false);
+            std::function<void()> expire;
+            machine->setTimer([&expire](int, std::function<void()> callback) {
+                expire = std::move(callback);
+            });
+            auto* table = engine.getParseTable();
+            const auto built = table->buildScriptAst("AUDIT.ERB", {
+                "@SYSTEM_TITLE", "SETTEXTBOX \"preset\"",
+                mouse ? "TINPUTS 60000,\"fallback\",0,\"\",1" : "TINPUTS 60000,\"fallback\"", "WAIT"});
+            check(table->loadScript("AUDIT.ERB", built),
+                  "scriptWaitInitializesConsoleOnce: load production script");
+            table->markLoadComplete();
+            auto* console = engine.getConsole();
+            QStringList requests;
+            QStringList presets;
+            QObject::connect(console, &ConsoleBackend::inputRequested,
+                             [&requests, &presets, console](const QString& kind) {
+                requests.append(kind);
+                presets.append(console->textboxText());
+            });
+            engine.runSystem();
+            check(requests == QStringList{"TINPUTS"},
+                  "scriptWaitInitializesConsoleOnce: TINPUTS initializes exactly once");
+            check(presets == QStringList{"preset"} && console->textboxText() == "preset",
+                  "scriptWaitInitializesConsoleOnce: preset consumed once");
+            check(console->mouseInputEnabled() == mouse,
+                  "scriptWaitInitializesConsoleOnce: mouse flag belongs to timed request");
+            const ScriptPosition timedPosition = engine.getScriptRunner()->waitPosition();
+            check(timedPosition.filename == "AUDIT.ERB" && timedPosition.lineNumber == 3
+                      && console->generationDebug().contains("lastInputLine=AUDIT.ERB:3\n"),
+                  "scriptWaitInitializesConsoleOnce: lineKey is the timed instruction position");
+            if (timeout) {
+                check(bool(expire), "scriptWaitInitializesConsoleOnce: timer armed");
+                if (expire) expire();
+            } else {
+                console->submitStringText("");
+            }
+            check(engine.getVariableStorage()->getGlobalStr1D("RESULTS", 0, eravar::kGlobalScope)
+                      == "fallback",
+                  "scriptWaitInitializesConsoleOnce: empty enter and timeout deliver fallback");
+            check(requests == QStringList{"TINPUTS", "WAIT"},
+                  "scriptWaitInitializesConsoleOnce: following WAIT initializes exactly once as WAIT");
+            check(console->inputKind() == "WAIT" && console->waitingInput(),
+                  "scriptWaitInitializesConsoleOnce: WAIT retains its request kind");
+            check(!console->mouseInputEnabled(),
+                  "scriptWaitInitializesConsoleOnce: WAIT does not inherit timed mouse flag");
+            check(console->generationDebug().contains("lastInputLine=AUDIT.ERB:4\n"),
+                  "scriptWaitInitializesConsoleOnce: WAIT owns its instruction lineKey");
+        }
+    }
+}
+
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
+
+    scriptWaitInitializesConsoleOnce();
 
     qDebug() << "Input test (script + system)";
     qDebug() << "============================";

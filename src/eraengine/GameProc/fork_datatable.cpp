@@ -32,10 +32,13 @@
 #include <QDateTime>
 #include <QHash>
 #include <QList>
+#include <QSet>
 #include <QRegularExpression>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
+#include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 
 #include <algorithm>
 #include <climits>
@@ -469,15 +472,33 @@ QList<QVariant> newRow(DTable& t, bool& ok) {
 //   `WriteXmlSchema/WriteXml`（带 msdata:* 的 DataSet 专属形状）互换字节。
 //   因此这里选最小自洽形状，由本实现的 DT_FROMXML 原样读回（组 39 已断言往返）。
 // ---------------------------------------------------------------------------
-QString xmlEscape(const QString& s) {
-    QString o;
-    for (const QChar c : s) {
-        if (c == QLatin1Char('&')) o += QLatin1String("&amp;");
-        else if (c == QLatin1Char('<')) o += QLatin1String("&lt;");
-        else if (c == QLatin1Char('>')) o += QLatin1String("&gt;");
-        else o += c;
+// XML element names use XmlConvert-compatible _xHHHH_ escapes. Attribute
+// values are escaped by QXmlStreamWriter, including quotes and ampersands.
+QString encodeXmlName(const QString& name) {
+    QString out;
+    for (qsizetype i = 0; i < name.size(); ++i) {
+        const QChar c = name[i];
+        const bool literalEscape = c == u'_' && i + 6 < name.size()
+            && name[i + 1] == u'x' && name[i + 6] == u'_';
+        const bool valid = c.isLetter() || c == u'_' || (i > 0 && (c.isDigit() || c == u'-' || c == u'.'));
+        if (!valid || literalEscape)
+            out += QStringLiteral("_x%1_").arg(uint(c.unicode()), 4, 16, QLatin1Char('0'));
+        else out += c;
     }
-    return o;
+    return out;
+}
+
+QString decodeXmlName(const QString& name) {
+    QString out;
+    for (qsizetype i = 0; i < name.size(); ++i) {
+        if (name[i] == u'_' && i + 6 < name.size() && name[i + 1] == u'x' && name[i + 6] == u'_') {
+            bool ok = false;
+            const ushort value = name.mid(i + 2, 4).toUShort(&ok, 16);
+            if (ok) { out += QChar(value); i += 6; continue; }
+        }
+        out += name[i];
+    }
+    return out;
 }
 
 QString typeToXsd(DType t) {
@@ -502,108 +523,125 @@ bool xsdToType(const QString& xsd, DType& out) {
 }
 
 QString tableSchemaXml(const DTable& t) {
-    QString x;
-    x += QStringLiteral("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
-    x += QStringLiteral("<xs:schema id=\"") + xmlEscape(t.name)
-       + QStringLiteral("\" xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">\n");
-    x += QStringLiteral("  <xs:element name=\"") + xmlEscape(t.name) + QStringLiteral("\">\n");
-    x += QStringLiteral("    <xs:complexType>\n      <xs:sequence>\n");
+    QString xml;
+    QXmlStreamWriter w(&xml);
+    w.writeStartDocument();
+    w.writeStartElement("xs:schema");
+    w.writeNamespace("http://www.w3.org/2001/XMLSchema", "xs");
+    w.writeNamespace("urn:schemas-microsoft-com:xml-msdata", "msdata");
+    const QString tableName = encodeXmlName(t.name);
+    w.writeAttribute("id", tableName);
+    w.writeAttribute("msdata:CaseSensitive", t.caseSensitive ? "true" : "false");
+    w.writeStartElement("xs:element"); w.writeAttribute("name", tableName);
+    w.writeStartElement("xs:complexType"); w.writeStartElement("xs:sequence");
     for (const DColumn& c : t.columns) {
-        x += QStringLiteral("        <xs:element name=\"") + xmlEscape(c.name)
-           + QStringLiteral("\" type=\"") + typeToXsd(c.type) + QStringLiteral("\"");
-        if (!c.nullable) x += QStringLiteral(" minOccurs=\"1\"");
-        x += QStringLiteral(" />\n");
+        w.writeStartElement("xs:element");
+        w.writeAttribute("name", encodeXmlName(c.name));
+        w.writeAttribute("type", typeToXsd(c.type));
+        w.writeAttribute("minOccurs", c.nullable ? "0" : "1");
+        if (c.defaultValue.isValid()) w.writeAttribute("default", stringText(c.defaultValue));
+        w.writeEndElement();
     }
-    x += QStringLiteral("      </xs:sequence>\n    </xs:complexType>\n  </xs:element>\n");
-    x += QStringLiteral("</xs:schema>");
-    return x;
+    w.writeEndElement(); w.writeEndElement(); w.writeEndElement(); w.writeEndElement();
+    w.writeEndDocument();
+    return xml;
 }
 
 QString tableDataXml(const DTable& t) {
-    QString x;
-    x += QStringLiteral("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
-    x += QStringLiteral("<DocumentElement>\n");
+    QString xml;
+    QXmlStreamWriter w(&xml);
+    w.writeStartDocument(); w.writeStartElement("DocumentElement");
     for (const QList<QVariant>& row : t.rows) {
-        x += QStringLiteral("  <") + xmlEscape(t.name) + QStringLiteral(">\n");
+        w.writeStartElement(encodeXmlName(t.name));
         for (int i = 0; i < t.columns.size(); ++i) {
-            const QVariant& v = row.value(i);
-            x += QStringLiteral("    <") + xmlEscape(t.columns.at(i).name) + QStringLiteral(">");
-            if (v.isValid()) x += xmlEscape(stringText(v));
-            x += QStringLiteral("</") + xmlEscape(t.columns.at(i).name) + QStringLiteral(">\n");
+            // .NET WriteXml omits DBNull cells. An empty element is a real
+            // empty string, so it must not be conflated with an absent cell.
+            if (row.value(i).isValid())
+                w.writeTextElement(encodeXmlName(t.columns[i].name), stringText(row[i]));
         }
-        x += QStringLiteral("  </") + xmlEscape(t.name) + QStringLiteral(">\n");
+        w.writeEndElement();
     }
-    x += QStringLiteral("</DocumentElement>");
-    return x;
+    w.writeEndElement(); w.writeEndDocument();
+    return xml;
 }
 
-// ---------------------------------------------------------------------------
-// 架构 XML + 数据 XML -> 表（.NET DataTable.WriteXmlSchema / WriteXml 的形状）
-//
-// 两个调用方共用这一份解析：
-//   · DT_FROMXML（ERB 脚本显式读回）；
-//   · restoreTable（读档：EM 私家版存档扩展段的 DT 载荷就是这一对 XML，
-//     见 GameData/era_save_1808.h 的 EmTag::DataTable）。
-// 形状自洽性由本仓库 test/data/functions/DT_*.md 与本文件表尾说明约束。
-// ---------------------------------------------------------------------------
+// Shared by DT_FROMXML and save restore. QXmlStreamReader decodes entities,
+// attributes and CDATA, and rejects malformed XML before the store is touched.
 bool parseTableXml(const QString& key, const QString& schemaXml, const QString& dataXml, DTable& t)
 {
-    if (schemaXml.trimmed().isEmpty() || !schemaXml.contains(QLatin1String("<xs:schema"))) return false;
+    const QString xs = QStringLiteral("http://www.w3.org/2001/XMLSchema");
+    const QString ms = QStringLiteral("urn:schemas-microsoft-com:xml-msdata");
     t = DTable{};
     t.name = key;
-    // 架构：取 <xs:element name="..." type="..."/>（第一层）
-    QRegularExpression re(QStringLiteral("<xs:element\\s+name=\"([^\"]+)\"\\s+type=\"([^\"]+)\""));
-    auto it = re.globalMatch(schemaXml);
-    while (it.hasNext()) {
-        const auto m = it.next();
-        DType type = DType::Str;
-        xsdToType(m.captured(2), type);
-        t.columns.append(DColumn{ m.captured(1), type,
-                                  m.captured(1) == QLatin1String("id") ? false : true,
-                                  QVariant(), false });
+    QString schemaTableName;
+    QXmlStreamReader schema(schemaXml);
+    bool root = false;
+    while (!schema.atEnd()) {
+        schema.readNext();
+        if (!schema.isStartElement()) continue;
+        const auto attrs = schema.attributes();
+        if (!root) {
+            if (schema.name() != u"schema" || schema.namespaceUri() != xs) return false;
+            root = true;
+            schemaTableName = decodeXmlName(attrs.value("id").toString());
+            const auto mainTable = attrs.value(ms, "MainDataTable");
+            if (!mainTable.isEmpty()) schemaTableName = decodeXmlName(mainTable.toString());
+        }
+        const auto sensitive = attrs.value(ms, "CaseSensitive");
+        if (!sensitive.isEmpty()) t.caseSensitive = sensitive == u"true" || sensitive == u"1";
+        if (schema.namespaceUri() != xs || schema.name() != u"element" || !attrs.hasAttribute("type")) continue;
+        DType type;
+        if (!xsdToType(attrs.value("type").toString(), type)) return false;
+        const QString name = decodeXmlName(attrs.value("name").toString());
+        if (name.isEmpty() || t.exactColumnIndex(name) >= 0) return false;
+        const bool nullable = attrs.hasAttribute("minOccurs") ? attrs.value("minOccurs") == u"0" : name != u"id";
+        QVariant defaultValue;
+        if (attrs.hasAttribute("default")) {
+            const QString value = attrs.value("default").toString();
+            if (type == DType::Str) defaultValue = value;
+            else {
+                bool ok = false; const qint64 number = value.toLongLong(&ok);
+                if (!ok) return false;
+                defaultValue = clampInt(number, type);
+            }
+        }
+        t.columns.append(DColumn{name, type, nullable, defaultValue, false});
     }
-    if (t.columns.isEmpty()) return false;
+    if (schema.hasError() || !root || t.columns.isEmpty()) return false;
 
-    // 数据：<表元素名><列>值</列>…</表元素名>
-    // 表元素名以**数据 XML 为准**：根 <DocumentElement> 下第一个子元素就是行名
-    // （本实现的 DT_TOXML 与 .NET DataTable.WriteXml 都是这个根，但 .NET 的架构
-    // 里还有一个 <xs:element name="NewDataSet" …> 把「无 type 的 element」这条
-    // 启发式顶掉，所以不能只靠架构猜）。取不到再看 msdata:MainDataTable，最后回落 key。
-    QString rowTag;
-    {
-        QRegularExpression firstChild(QStringLiteral("<DocumentElement\\s*>[^<]*<([A-Za-z_][^\\s/>]*)"));
-        const auto m = firstChild.match(dataXml);
-        if (m.hasMatch()) rowTag = m.captured(1);
-    }
-    if (rowTag.isEmpty()) {
-        QRegularExpression mainTable(QStringLiteral("msdata:MainDataTable=\"([^\"]+)\""));
-        const auto m = mainTable.match(schemaXml);
-        if (m.hasMatch()) rowTag = m.captured(1);
-    }
-    if (rowTag.isEmpty()) rowTag = key;
-    QRegularExpression rowRe(QStringLiteral("<") + QRegularExpression::escape(rowTag)
-                             + QStringLiteral(">(.*?)</") + QRegularExpression::escape(rowTag)
-                             + QStringLiteral(">"),
-                             QRegularExpression::DotMatchesEverythingOption);
-    auto rows = rowRe.globalMatch(dataXml);
-    while (rows.hasNext()) {
-        const QString body = rows.next().captured(1);
-        bool ok = false;
-        QList<QVariant> row = newRow(t, ok);
-        for (int c = 0; c < t.columns.size(); ++c) {
-            QRegularExpression cellRe(QStringLiteral("<") + QRegularExpression::escape(t.columns.at(c).name)
-                                      + QStringLiteral(">(.*?)</") + QRegularExpression::escape(t.columns.at(c).name)
-                                      + QStringLiteral(">"),
-                                      QRegularExpression::DotMatchesEverythingOption);
-            const auto m = cellRe.match(body);
-            if (!m.hasMatch()) continue;
-            const QString raw = m.captured(1);
-            if (raw.isEmpty()) { row[c] = QVariant(); continue; }
-            if (t.columns.at(c).type == DType::Str) row[c] = raw;
-            else row[c] = clampInt(raw.toLongLong(), t.columns.at(c).type);
+    QXmlStreamReader data(dataXml);
+    if (!data.readNextStartElement()) return false;
+    QString rowName;
+    while (data.readNextStartElement()) {
+        const QString currentName = decodeXmlName(data.name().toString());
+        if (rowName.isEmpty()) rowName = currentName;
+        else if (rowName != currentName) return false;
+        QList<QVariant> row(t.columns.size());
+        QSet<int> seen;
+        while (data.readNextStartElement()) {
+            const int col = t.exactColumnIndex(decodeXmlName(data.name().toString()));
+            if (col < 0) { data.skipCurrentElement(); continue; }
+            if (seen.contains(col)) return false;
+            seen.insert(col);
+            const auto cellAttributes = data.attributes();
+            const auto nil = cellAttributes.value("http://www.w3.org/2001/XMLSchema-instance", "nil");
+            const bool isNull = nil == u"true" || nil == u"1";
+            const QString value = data.readElementText();
+            if (isNull) continue;
+            if (t.columns[col].type == DType::Str) row[col] = value;
+            else {
+                bool ok = false; const qint64 number = value.toLongLong(&ok);
+                if (!ok) return false;
+                row[col] = clampInt(number, t.columns[col].type);
+            }
         }
         t.rows.append(row);
     }
+    // Consume trailing tokens as well: a second document root is invalid.
+    while (!data.atEnd()) data.readNext();
+    if (data.hasError()) return false;
+    if (!rowName.isEmpty()) t.name = rowName;
+    else if (!schemaTableName.isEmpty()) t.name = schemaTableName;
     return true;
 }
 

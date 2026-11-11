@@ -1,4 +1,6 @@
 #include <QCoreApplication>
+#include <QDir>
+#include "eraengine.h"
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QFile>
@@ -40,12 +42,21 @@ static bool expectedExtensions(const QList<EraBinaryData::Extension>& entries, b
         || entries[1].strings.size() != 1 || entries[2].strings.size() != 2) return false;
     const QStringList expectedXml{"+root", "+b", "@k=v", "=界", "-b", "+a", "-a", "-root"};
     const QStringList expectedSchema{
-        "+schema", "@id=" + table, "+element", "@name=" + table,
+        "+schema", "@id=T_x0020__x0026__x0020__x0022_界", "@CaseSensitive=false",
+        "+element", "@name=T_x0020__x0026__x0020__x0022_界",
         "+complexType", "+sequence", "+element", "@name=id", "@type=xs:long", "@minOccurs=1", "-element",
-        "+element", "@name=name", "@type=xs:string", "-element", "-sequence", "-complexType", "-element", "-schema"};
+        "+element", "@name=name", "@type=xs:string", "@minOccurs=0", "-element",
+        "+element", "@name=odd_x0020__x0026__x0022_名", "@type=xs:string", "@minOccurs=1", "@default=D&<>\"界", "-element",
+        "+element", "@name=count", "@type=xs:int", "@minOccurs=0", "@default=42", "-element",
+        "-sequence", "-complexType", "-element", "-schema"};
+    const QString rowTag = "T_x0020__x0026__x0020__x0022_界";
+    const QString oddTag = "odd_x0020__x0026__x0022_名";
     const QStringList expectedRows{
-        "+DocumentElement", "+" + table, "+id", "=7", "-id", "+name", "=界", "-name", "-" + table,
-        "+" + table, "+id", "=2", "-id", "+name", "=second", "-name", "-" + table, "-DocumentElement"};
+        "+DocumentElement", "+" + rowTag, "+id", "=7", "-id", "+name", "=A&B<界>\"", "-name",
+        "+" + oddTag, "=D&<>\"界", "-" + oddTag, "+count", "=3", "-count", "-" + rowTag,
+        "+" + rowTag, "+id", "=2", "-id", "+name", "-name", "-" + rowTag,
+        "+" + rowTag, "+id", "=9", "-id", "-" + rowTag,
+        "+" + rowTag, "+id", "=11", "-id", "-" + rowTag, "-DocumentElement"};
     return xmlEvents(entries[1].strings[0]) == expectedXml
         && xmlEvents(entries[2].strings[0]) == expectedSchema
         && xmlEvents(entries[2].strings[1]) == expectedRows;
@@ -73,22 +84,36 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (args.size() != 3 || (args[1] != "write" && args[1] != "read")) return 20;
-    VariableStorage storage; storage.initialize(10, 10);
-    storage.loadVariableSizesFromText("SAVE_MAPS,M\nSAVE_XMLS,X\nSAVE_DTS,T\nGLOBAL_MAPS,G\nGLOBAL_XMLS,GX\nGLOBAL_DTS,GT\n", "roundtrip");
-    ExecutionEngine engine(&storage);
-    ExpressionEvaluator evaluator; ProcessState state; EraParseTable table(&state);
-    table.setVariableStorage(&storage); table.setExpressionEvaluator(&evaluator);
-    engine.setParseTable(&table); engine.setExpressionEvaluator(&evaluator);
-    // Match EraEngine's production expression and runtime-error wiring.
-    evaluator.setExtensionFunctionInvoker(
-        [&](const QString& name, const QList<QVariant>& values,
-            const QList<const ExpressionNode*>& nodes, QVariant& out) {
-            return engine.extensionDispatcher().runExpression(name, values, nodes, out);
-        });
-    engine.extensionContext().runtimeError = [&](const QString& message) { engine.reportRuntimeError(message); };
+    const auto put = [&](const QString& path, const QByteArray& bytes) {
+        QFile file(args[2] + "/" + path);
+        return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+    };
+    if (args[1] == "write") {
+        if (!QDir(args[2]).mkpath("CSV/sub/deep") || !QDir(args[2]).mkpath("ERB")
+            || !put("ERB/main.ERB", "@SYSTEM_TITLE\nQUIT\n")
+            || !put("emuera.config", QStringLiteral("大文字小文字の違いを無視する:YES\nSystemSaveInBinary:YES\nサブディレクトリを検索する:NO\n").toUtf8())
+            || !put("CSV/VariableSize.csv", "SAVE_MAPS,WRONG_SOURCE\n")
+            || !put("CSV/NotVarExt.csv", "SAVE_MAPS,WRONG_FILE\n")
+            || !put("CSV/VarExt.csv", "; lists from the real game load path\nsave_maps,M,missing,m,M\nSAVE_XMLS,X\nSAVE_DTS,T\n")
+            || !put("CSV/sub/VarExtOther.csv", "GLOBAL_MAPS,G,G\nglobal_xmls,GX\nGLOBAL_DTS,GT\nSAVE_MAPS,M,tail\n")
+            || !put("CSV/sub/deep/VarExtMore.csv", "SAVE_MAPS,last,tail\n")) return 21;
+    }
+    EraEngine game;
+    game.setGameDirectory(args[2]);
+    if (game.hasError()) return 22;
+    VariableStorage& storage = *game.getVariableStorage();
+    const auto& config = storage.variableConfig();
+    if (config.extensionKeys(false, "MAPS") != QStringList{"M", "missing", "m", "tail", "last"}
+        || config.extensionKeys(false, "XMLS") != QStringList{"X"}
+        || config.extensionKeys(false, "DTS") != QStringList{"T"}
+        || config.extensionKeys(true, "MAPS") != QStringList{"G"}
+        || config.extensionKeys(true, "XMLS") != QStringList{"GX"}
+        || config.extensionKeys(true, "DTS") != QStringList{"GT"}) return 23;
+    ExecutionEngine& engine = *game.getExecutionEngine();
+    ExpressionEvaluator& evaluator = *game.getExpressionEvaluator();
+    EraParseTable& table = *game.getParseTable();
     QStringList errors;
     QObject::connect(&engine, &ExecutionEngine::errorOccurred, [&](const QString& error) { errors << error; });
-    engine.setGameDataDir(args.at(2));
     // SAVEDATA/SAVEGLOBAL preserve RESULT; MAP_SET and LOADGLOBAL return 1.
     const auto run = [&](const QString& text, qint64 expectedResult = -999) {
         errors.clear();
@@ -105,8 +130,9 @@ int main(int argc, char** argv) {
         auto g = m; g.key = "G";
         EraBinaryData::Extension x; x.tag = 0x21; x.key = "X"; x.strings = {"<root><b k=\"v\">界</b><a /></root>"};
         EraBinaryData::Extension t; t.tag = 0x22; t.key = "T";
-        t.strings = {"<xs:schema id=\"T\" xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"T\"><xs:complexType><xs:sequence><xs:element name=\"id\" type=\"xs:long\"/><xs:element name=\"name\" type=\"xs:string\"/></xs:sequence></xs:complexType></xs:element></xs:schema>",
-                     "<DocumentElement><T><id>7</id><name>界</name></T><T><id>2</id><name>second</name></T></DocumentElement>"};
+        t.strings = {
+            "<xs:schema id=\"T_x0020__x0026__x0020__x0022_界\" xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" xmlns:msdata=\"urn:schemas-microsoft-com:xml-msdata\" msdata:CaseSensitive=\"false\"><xs:element name=\"T_x0020__x0026__x0020__x0022_界\"><xs:complexType><xs:sequence><xs:element name=\"id\" type=\"xs:long\" minOccurs=\"1\"/><xs:element name=\"name\" type=\"xs:string\" minOccurs=\"0\"/><xs:element name=\"odd_x0020__x0026__x0022_名\" type=\"xs:string\" minOccurs=\"1\" default=\"D&amp;&lt;&gt;&quot;界\"/><xs:element name=\"count\" type=\"xs:int\" minOccurs=\"0\" default=\"42\"/></xs:sequence></xs:complexType></xs:element></xs:schema>",
+            "<DocumentElement xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><T_x0020__x0026__x0020__x0022_界><id>7</id><name>A&amp;B&lt;界&gt;&quot;</name><odd_x0020__x0026__x0022_名>D&amp;&lt;&gt;&quot;界</odd_x0020__x0026__x0022_名><count>3</count></T_x0020__x0026__x0020__x0022_界><T_x0020__x0026__x0020__x0022_界><id>2</id><name/></T_x0020__x0026__x0020__x0022_界><T_x0020__x0026__x0020__x0022_界><id>9</id></T_x0020__x0026__x0020__x0022_界><T_x0020__x0026__x0020__x0022_界><id>11</id><name xsi:nil=\"true\"/></T_x0020__x0026__x0020__x0022_界></DocumentElement>"};
         auto gx = x; gx.key = "GX";
         auto gt = t; gt.key = "GT";
         auto unlisted = m; unlisted.key = "UNLISTED";
@@ -148,12 +174,16 @@ int main(int argc, char** argv) {
         const QString m = global ? "G" : "M", x = global ? "GX" : "X", t = global ? "GT" : "T";
         if (!valueIs(QString("MAP_GET(\"%1\", \"a\")").arg(m), global ? "2" : "changed")
             || !valueIs(QString("XML_TOSTR(\"%1\")").arg(x), "<root><b k=\"v\">界</b><a /></root>")
-            || !valueIs(QString("DT_COLUMN_LENGTH(\"%1\")").arg(t), qint64(2))
-            || !valueIs(QString("DT_ROW_LENGTH(\"%1\")").arg(t), qint64(2))
+            || !valueIs(QString("DT_COLUMN_LENGTH(\"%1\")").arg(t), qint64(4))
+            || !valueIs(QString("DT_ROW_LENGTH(\"%1\")").arg(t), qint64(4))
             || !valueIs(QString("DT_CELL_GET(\"%1\", 0, \"id\")").arg(t), qint64(7))
             || !valueIs(QString("DT_CELL_GET(\"%1\", 1, \"id\")").arg(t), qint64(2))
-            || !valueIs(QString("DT_CELL_GETS(\"%1\", 0, \"name\")").arg(t), "界")
-            || !valueIs(QString("DT_CELL_GETS(\"%1\", 1, \"name\")").arg(t), "second")) return 7;
+            || !valueIs(QString("DT_CELL_GETS(\"%1\", 0, \"name\")").arg(t), "A&B<界>\"")
+            || !valueIs(QString("DT_CELL_GETS(\"%1\", 1, \"name\")").arg(t), "")
+            || !valueIs(QString("DT_CELL_GETS(\"%1\", 2, \"name\")").arg(t), "")
+            || !valueIs(QString("DT_CELL_GETS(\"%1\", 0, \"odd &\\\"名\")").arg(t), "D&<>\"界")
+            || !valueIs(QString("DT_SELECT(\"%1\", \"name IS NULL\")").arg(t), qint64(2))
+            || !valueIs(QString("DT_SELECT(\"%1\", \"name = 'A&B<界>\\\"'\")").arg(t), qint64(1))) return 7;
     }
     const qint64 unlistedExists = args[1] == "write" ? 1 : 0;
     if (!valueIs("MAP_EXIST(\"UNLISTED\")", unlistedExists)
@@ -176,5 +206,11 @@ int main(int argc, char** argv) {
         if (!EraBinaryData::encode(saved, a) || !EraBinaryData::encode(restored, b) || a != b
             || globalExpected != globalAfter.readAll()) return 14;
     }
+    if (!put("emuera.config", QStringLiteral("大文字小文字の違いを無視する:NO\nSystemSaveInBinary:YES\n").toUtf8())) return 24;
+    game.reload();
+    if (game.hasError() || storage.variableConfig().extensionKeys(false, "MAPS") != QStringList{"M", "tail", "last"}
+        || !storage.variableConfig().extensionKeys(true, "XMLS").isEmpty()) return 25;
+    // Restore the default for the next independent process.
+    if (!put("emuera.config", QStringLiteral("大文字小文字の違いを無視する:YES\nSystemSaveInBinary:YES\n").toUtf8())) return 26;
     return 0;
 }

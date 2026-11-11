@@ -12,7 +12,9 @@ if (写出?) then (yes)
     普通：sav/save##.sav，排除 GLOBAL；
     GLOBAL：sav/global.sav，内置 GLOBAL/GLOBALS
     与 GLOBAL+SAVEDATA 声明；普通用户变量需 SAVEDATA。
-    Normal 按 VariableSize.csv 的 SAVE_MAPS/XMLS/DTS，
+    CSV 下始终递归枚举 VarExt*.csv（共享路径树与文本缓存）。
+    指令名按 IgnoreCase 比较，名单键精确去重、保留首次枚举顺序。
+    Normal 按 SAVE_MAPS/XMLS/DTS，
     Global 按 GLOBAL_MAPS/XMLS/DTS 的名单顺序采集现存对象。
     族序 MAP → XML → DT；Map 键值、XML 节点、DT 列/行保持顺序。
   end note
@@ -32,7 +34,8 @@ if (写出?) then (yes)
 再逐项写 extensions 的 tag / key / payload / 最终 EOF;
   note right
     Map: int32 条数 + 有序 key/value；XML: OuterXml；
-    DT: schema XML 再 data XML。无扩展时仍写终止 EOF。
+    DT: schema XML 再 data XML（实体解码；空串与 DBNull 区分；
+    列名/类型/默认值/可空性、表名与比较选项保持）。无扩展时仍写终止 EOF。
     沿用既有可读布局，写版本仍为 1809；读取 1808/1809。
     扩展使用已有可读段布局；1809 变量身份规则保持不变。
   end note

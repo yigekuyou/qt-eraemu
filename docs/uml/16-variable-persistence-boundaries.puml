@@ -18,6 +18,7 @@ package "运行期存储" {
   component "VariableStorage\nIntLocus / StrLocus\nArrayShape / runtime character slots" as Storage
   component "MAP / XML / DT stores" as ExtStores
 }
+Storage *-- ExtStores : 实例持有；clearForReload 仅清本 owner
 Node --> Storage : 键自足节点直接访问
 IntResolver --> Storage : 整数 locus
 StrResolver --> Storage : 字符串 locus
@@ -39,13 +40,15 @@ Storage --> Map : build / find Entry；解释 slot 后读写自身容器
 Storage --> Doc : captureBinarySave：角色与变量、扩展采集
 Doc --> Storage : applyBinarySave：变量与角色
 component "ExtensionSaveAdapter::restore" as Adapter
-Doc --> Adapter : 真正载入时传入 extensions
-Adapter --> ExtStores : 全批校验后恢复
+Doc --> Adapter : 真正载入时传入 owner + extensions
+Adapter --> ExtStores : 全批校验后恢复到同一 owner
 
 note bottom of Map
   Map 决定哪些声明持久化、条目身份与私有键拼写；不编码文件。
   普通存档排除 GLOBAL；用户变量需要 SAVEDATA。
   GLOBAL 存档含内置 GLOBAL/GLOBALS 与 GLOBAL+SAVEDATA 声明。
+  声明期拒绝无私有段身份的内建同名 SAVEDATA：BuiltinSavedataConflict，
+  给出具名 Error；不允许用户行覆盖内建存档身份。私有段身份继续保留。
 end note
 note bottom of Storage
   每个运行期角色实例有独立变量；CSV 模板仅作为初值来源。
@@ -54,7 +57,7 @@ note bottom of Storage
 end note
 note right of Doc
   文档承载双向持久化数据，失败解码不替换目标。
-  capture 通过 ExtensionSaveAdapter 从当前 store 采集扩展；
+  capture 通过 ExtensionSaveAdapter 从当前 VariableStorage owner 采集扩展；
   二进制写出扩展，非空扩展不支持文本写出。
   写出边界：[[26-ast-save-migration.puml]]；布局：[[11-save-format.puml]]。
 end note

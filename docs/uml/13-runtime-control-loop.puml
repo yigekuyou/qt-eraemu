@@ -59,8 +59,10 @@ note over M,P
   WaitEvent is the handoff state: pump normalizes it to Continue at the floor.
   System input resumes the handler; script input resumes the script owner.
   Reentrant pump schedules a continuation without recursion.
-  System setWaitInput/setWait currently write WaitSystemInput after notification;
-  synchronous resume can be overwritten. Confirmed defect: [[AUDIT.md#sync-resume]].
+  System setWaitInput commits WaitSystemInput before publishing notifications;
+  synchronous resume is not overwritten on callback return. skipNow bypasses
+  both wait state and UI. Regression: [[AUDIT.md#sync-resume]].
+  This ordering applies to value-taking setWaitInput, not system setWait(anykey).
 end note
 note over M,Q
   TimerFn is injected; a timed input may hold PendingTimedWait until acknowledgement.

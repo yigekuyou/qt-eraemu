@@ -7,9 +7,12 @@ participant "QML Console / ConsoleBlock" as Q
 participant ConsoleBackend as B
 participant EraEngine as E
 participant SystemStateMachine as M
+participant ScriptRunner as R
 
 group INPUTMOUSEKEY: independent five-slot input
-  M -> B : waitMouseKey(timeout): request INPUTMOUSEKEY via EraEngine
+  R -> M : waitMouseKey(timeout): state/timer only
+  R -> E : after suspension: inputRequested(INPUTMOUSEKEY)
+  E -> B : notifyInputRequested(INPUTMOUSEKEY, ...)
   Q -> B : submitMouseKey(type, r1, r2, r3, r4)\nor submitQtKey -> KeyMap conversion
   B -> B : require waitingInput and INPUTMOUSEKEY\nmark submitted; sealSpan(); advance output generation
   B -> E : mouseKeySubmitted(type, r1, r2, r3, r4)

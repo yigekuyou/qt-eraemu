@@ -78,9 +78,12 @@ note right of VariableStorage
   through ensureBlock(). Reads may register geometry without allocating cells.
   `shapeOf()` is the only shape source for runtime consumers: declared
   VariableTable lengths win, then VariableConfig defaults, and a missing
-  shape stays empty. allocatedSlots() never changes the declared shape, but
-  currently returns the first dimension for a registered multidimensional
-  geometry rather than allocated cells. Contract mismatch: [[AUDIT.md#capacity]].
+  shape stays empty. allocatedSlots() counts actual flat int/string slots,
+  excluding reserved capacity; registering geometry alone returns zero.
+  CHARADATA counts allocated arena cells across materialized character blocks.
+  arraySize/arrayLengths prefer shapeOf; only missing shapes fall back to
+  allocated slots (a single flat count, not inferred multidimensional lengths).
+  Contract decision (a) and regressions: [[AUDIT.md#capacity]].
 
   Named 1D array commands dispatch through get/set*Element1D(). RESULT,
   LOCAL and ARG use integer system slots; RESULTS is a flat global string
@@ -98,7 +101,9 @@ end note
 note right of SaveMap
   Entry is the only save mapping fact. Global entries keep their
   file name; private entries use makePrivateStorageKey(segment,
-  name). Entry ordering is data-defined before encoding.
+  name). Entry ordering is data-defined before encoding. VariableTable rejects
+  builtin-name SAVEDATA declarations without a private segment identity
+  (BuiltinSavedataConflict); user rows cannot shadow builtin save identities.
   The runtime save flow is 05-runtime-save-load; file format
   layout is [[11-save-format.puml]].
   Capture / encoding: [[26-ast-save-migration.puml]];

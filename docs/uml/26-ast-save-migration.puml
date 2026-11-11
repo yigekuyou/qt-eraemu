@@ -13,8 +13,8 @@ note right
   sav/global.sav 包含内置 GLOBAL/GLOBALS 与 GLOBAL+SAVEDATA 声明。
   写出填充 description / uniqueCode / scriptVersion。
 end note
-:Normal / Global：ExtensionSaveAdapter::capture
-从当前扩展 stores 重新采集;
+:Normal / Global：ExtensionSaveAdapter::capture(owner, config, type)
+从当前 VariableStorage 实例持有的扩展 stores 重新采集;
 note right
   CSV 下递归枚举 VarExt*.csv，共享路径树与文本缓存。
   指令名按 IgnoreCase；名单键精确去重，保留首次枚举顺序。

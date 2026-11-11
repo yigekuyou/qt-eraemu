@@ -18,11 +18,16 @@ User -> Loader : loadDirectory / loadAsync
 Loader -> Scan : scan declarations once
 Scan --> Loader : Scan + preprocessed content
 Loader -> Table : buildScriptAst(name, preprocessed source, providedScan)
-Table -> Table : registerScriptDeclarations(scan) before line construction
+Table -> Table : prepareScriptDeclarations(name): once per incoming version
+Table -> Table : withdraw old local scopes and globals/constants owned by name
+Table -> Table : withdraw storage CHARADATA classification owned by name
+Table -> Table : registerScriptDeclarations(scan), or reuse pre-registered sites
 Table -> Builder : build(sourceLine, scope-aware resolvers) for each line
 Builder --> Table : LogicalLine nodes
 Table --> Loader : BuiltScript{lines, scan}
-Loader -> Table : loadScript(name, lines, isHeader)
+Loader -> Table : loadScript(name, BuiltScript, isHeader)
+Table -> Table : install ScriptData; consume prepared-version marker
+Table -> Table : retain declarations used to build this AST
 Loader --> User : loadCompleted (all scripts ingested, still Loading)
 User -> Table : markLoadComplete() (EraEngine completion slot)
 Table -> LoadPass : ordered declarations / bindings / validation passes
@@ -45,8 +50,13 @@ note right of Table
   Passes receive typed views and own diagnostic origins;
   Finalized -> markLoadComplete is a no-op. Re-running the full pipeline
   requires beginIncrementalLoad first; each pass then replaces its origin.
-  Same-name replacement currently has stale-declaration defects;
-  see [[AUDIT.md#incremental]] before treating it as fresh-load equivalent.
+  Replacement prepares declarations before AST branch selection, then installs
+  ScriptData from that version; no table rebuild or cache invalidation substitute.
+  ErbLoader pre-registration calls prepare on its first declaration site;
+  later sites/build/load reuse the preparation until installation consumes it.
+  Global/constants removal is by successful registering source only; other
+  scripts retain first-wins + Conflict, and builtin/host classifications remain.
+  Replacement and clean-load equivalence: [[AUDIT.md#incremental]].
 end note
 
 legend bottom

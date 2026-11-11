@@ -10,7 +10,8 @@ participant EraEngine as E
 
 == 取值输入 ==
 R -> M : INPUT / INPUTS / ONEINPUT(S)\nTINPUT(S) / TONEINPUT(S) / BINPUT(S) / INPUTANY
-M -> E : inputKindRequested(kind, defaultValue)
+M -> M : helper sets wait/results/timer; no UI publication
+R -> E : after suspension: inputRequested(kind, defaultValue)
 E -> C : notifyInputRequested(...)
 alt integer submission
   C -> E : inputSubmitted(value)
@@ -26,7 +27,7 @@ M -> M : Continue; pump()
 == 无取值等待 ==
 R -> M : WAIT / WAITANYKEY / FORCEWAIT\n(or PRINTDATA*W wait suffix)
 M -> M : waitAnyKey(): preserve RESULT / systemResult
-M -> E : inputKindRequested(ANYKEY)
+R -> E : after suspension: inputRequested(WAIT / effective kind)
 E -> C : notifyInputRequested(...)
 C -> E : submitAnyKey() -> inputSubmitted(0)
 E -> M : resume(0): preserve results; pump()
@@ -35,8 +36,9 @@ R -> M : AWAIT(ms) or TWAIT(ms, skip!=0), ms>0
 M -> M : awaitDelay(): injected timer; no input UI request
 M -> M : timeout -> resume(0), preserve results
 R -> M : TWAIT(ms, 0), ms>0
-M -> C : input request via EraEngine (TWAIT)
-M -> M : waitTimedAnyKey(): timer after presentation gate
+M -> M : waitTimedAnyKey(): arm timer via presentation gate
+R -> E : after suspension: inputRequested(TWAIT)
+E -> C : notifyInputRequested(TWAIT, ...)
 M -> M : key/click or timeout -> resume(0), preserve results
 note over R,M
   Nonpositive AWAIT/TWAIT duration continues without a wait.

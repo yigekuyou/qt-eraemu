@@ -41,7 +41,7 @@ package "GameProc" {
     + SAVEDATA / LOADDATA
   }
   class ExtensionSaveAdapter {
-    + restore(extensions) : bool
+    + restore(owner, extensions) : bool
   }
 
   enum "SystemStateCode (subset; full definition in 03)" as SystemStateCode {
@@ -98,7 +98,8 @@ ExecutionEngine --> Document : encode/decode
 ExecutionEngine --> ExtensionSaveAdapter : restore extension payloads
 ExtensionSaveAdapter --> Document : decoded extensions
 note right of ExtensionSaveAdapter
-  MAP / XML / DT object stores are distinct from erasave::Map.
+  MAP / XML / DT stores are owned by each VariableStorage instance,
+  distinct from erasave::Map. Runtime and capture/restore use the same owner.
   Actual restore boundary: [[16-variable-persistence-boundaries.puml]].
 end note
 VariableStorage --> SaveMap : entries and loci

@@ -53,9 +53,11 @@ package "运行期" {
 
 package "存档恢复" {
   class ExtensionSaveAdapter {
-    + restore(extensions)
+    + capture(owner, config, type)
+    + restore(owner, extensions)
   }
-  database "MAP / XML / DT stores" as Stores
+  class VariableStorage
+  database "MAP / XML / DT typed stores\nper VariableStorage instance" as Stores
   class EraBinaryData
 }
 
@@ -72,7 +74,11 @@ ExtensionDispatcher --> ExtensionRegistry : read-only lookup
 ExtensionDispatcher --> ExtensionContext : evaluate / error / result
 EraEngine --> ExtensionContext : inject host callbacks
 ExecutionEngine --> ExtensionSaveAdapter : restore decoded Document.extensions
-ExtensionSaveAdapter --> Stores : restore by tag and key
+EraEngine *-- VariableStorage
+VariableStorage *-- Stores : owns mutable objects
+ExtensionContext --> VariableStorage : storage selects runtime owner
+ExtensionSaveAdapter --> VariableStorage : explicit capture / restore owner
+ExtensionSaveAdapter --> Stores : restore by owner, tag and key
 
 note right of ExtensionDispatcher
   Extension statements are split by top-level commas. A comma token is a
@@ -100,8 +106,10 @@ legend bottom
   ExtensionRegistry stores names and callbacks.
   ExtensionAstAdapter stores no implementations.
   ExtensionContext stores no registration policy.
-  Runtime callbacks are per-engine, but MAP/XML/DT mutable stores currently
-  use process-static objects; game isolation defect: [[AUDIT.md#extension-lifetime]].
+  Runtime callbacks and MAP/XML/DT mutable objects share ExtensionContext.storage.
+  Each VariableStorage owns isolated typed stores; clearForReload clears only
+  that owner. restore(owner, {}) preserves its existing objects (overlay).
+  Lifecycle regressions: [[AUDIT.md#extension-lifetime]].
   ExtensionDispatcher performs execution only.
   ExtensionSaveAdapter performs tag dispatch only.
 endlegend

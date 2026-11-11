@@ -3,6 +3,7 @@
 ' 来源：GameView/console_backend.cpp, GameProc/system_state_machine.cpp,
 '       eraengine.cpp, qml/Console.qml
  title 输入呈现握手：pending、确认与业务计时
+participant ScriptRunner as R
 participant SystemStateMachine as S
 participant EraEngine as E
 participant ConsoleBackend as B
@@ -11,8 +12,17 @@ participant "Qt event loop" as Qt
 participant "50 ms presentation fallback" as F
 participant "Injected TimerFn" as T
 
-S -> E : inputKindRequested(kind, defaultValue)
-E -> B : notifyInputRequested(...)
+alt script input (timed example)
+  R -> S : waitTimedInput / waitTimedStringInput / waitMouseKey
+  S -> S : WaitInput; armTimedWait(ms>0) before UI notification
+  S -> S : with TimerFn + pacing: save PendingTimedWait
+  R -> R : suspend; capture kind/default/mouse/position
+  R -> E : inputRequested(kind, defaultValue), exactly once
+else system value-taking input (non-skip path)
+  S -> S : setWaitInput(): commit WaitSystemInput
+  S -> E : inputKindRequested(kind, defaultValue)
+end
+E -> B : notifyInputRequested(kind, defaultValue, mouseInput, lineKey)
 B -> B : set waiting state; sealSpan()\nadvanceGenerationForInput(); flush()
 B --> C : inputRequested / waitingInputChanged
 alt framePacingAttached
@@ -20,8 +30,7 @@ alt framePacingAttached
   B --> C : presentationRequested(token)
   C -> Qt : Qt.callLater(callback)
   B -> F : start() after emitting request
-  E --> S : synchronous input request handling returns
-  S -> S : armTimedWait(ms>0): save PendingTimedWait\nonly if TimerFn exists and pacing probe is true
+  E --> R : script notification returns (system request returns to S)
   alt input arrives before acknowledgement
     C -> B : submit input
     B -> E : accepted submission
@@ -47,8 +56,11 @@ alt framePacingAttached
     S -> S : deliver default / resume wait; pump()
   end
 else no attached view
-  S -> T : armTimedWait(ms>0): invoke injected timer directly
-  T --> S : callback checks waitGeneration; resume
+  note over S,T
+    For timed script input, the helper already invoked TimerFn directly
+    before runner notification; callback checks waitGeneration and resumes.
+    System value-taking input has no business timeout here.
+  end note
 end
 note over S,T
   No TimerFn: armTimedWait does not schedule a timeout.
@@ -73,8 +85,9 @@ note over B,C
   Accepted input result ownership: [[20-wait-result-contract.puml]],
   [[20c-mouse-input.puml]]; enabled / generation / submitted gates apply before delivery.
   EraEngine calls notifyInputDone() on Continue / Halt / Error.
-  This sequence details one notification. Production script waits currently
-  notify more than once through runner / machine / host routes, overwriting
-  defaults and textbox presets: [[04-runtime-console-qml.puml]], [[AUDIT.md#input-init]].
+  Each script wait initializes the backend once via runner -> engine;
+  preset is consumed once and timed default survives for empty Enter/timeout.
+  System waits publish separately via machine -> engine. Ownership:
+  [[04-runtime-console-qml.puml]], [[AUDIT.md#input-init]].
 end note
 @enduml

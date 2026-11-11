@@ -15,10 +15,10 @@ package "GameProc" {
   class SystemStateMachine {
     + requestSaveLoad(save)
     + resume(value)
-    + beginSaveGame()
-    + beginLoadGame()
-    + saveGameWaitInput()
-    + loadGameWaitInput()
+    - beginSaveGame()
+    - beginLoadGame()
+    - saveGameWaitInput()
+    - loadGameWaitInput()
     - m_prevStates : QList<SavedState>
     .. 完整方法与状态定义见 03-runtime-system ..
   }
@@ -104,17 +104,11 @@ SaveMap --> VariableTable : SAVEDATA declarations
 Document --> SaveFile
 
 note right of SystemStateMachine
-  Complete state/method definition is owned by 03-runtime-system.
-  SAVEGAME / LOADGAME are system flows:
-  requestSaveLoad() snapshots ProcessState (function stack,
-  frame floor, BEGIN type) and the complete parse position
-  (script, PC, jump flag, return frames), suspending event navigation.
-  The menu runs on a separate execution stack.
-  Cancel, endCallSaveInfo and endReloaderb restore the snapshot;
-  pump continues at the next script instruction without rerunning
-  the restored system handler or redrawing the shop/title.
-  Successful load drops the snapshot and starts the post-load flow.
-  The callbacks keep UI state handling out of storage.
+  SavedState holds ProcessState + parse position and event/floor navigation;
+  ScriptRunner separately saves execution navigation and local context.
+  Menus use an independent execution stack.
+  Snapshot capture / restore / discard order: [[20b-saveload-return.puml]].
+  State interfaces: [[03-runtime-system.puml]].
 end note
 
 note bottom of ExecutionEngine
@@ -136,6 +130,7 @@ end note
 
 legend bottom
   This diagram describes runtime integration only. File encoding,
-  private key spelling and entry ordering are documented in 11-save-format.
+  byte layout is owned by [[11-save-format.puml]].
+  Write pipeline: [[26-ast-save-migration.puml]]; load: [[26b-save-read-migration.puml]].
 endlegend
 @enduml

@@ -1,15 +1,17 @@
 @startuml 03-runtime-system
 !pragma layout smetana
-' 运行时责任 2/4：系统状态、脚本帧底与输入等待
+' 运行时结构：状态机、宿主回调和执行状态
 ' 来源：GameProc/system_state_machine.h, process_state.h, script_runner.h
 
-title 运行时：系统状态与输入等待
+title 运行时结构：状态机、宿主与执行状态
 
 package "GameProc" {
   class SystemStateMachine {
     - m_state : ProcessState*
     - m_runner : ScriptRunner*
     - m_handlers : QHash<SystemStateCode, Handler>
+    - m_host : SystemHost
+    - m_timer : TimerFn
     - m_pendingTimedWait : PendingTimedWait
     - m_prevStates : QList<SavedState>
     + run() : ExecState
@@ -23,10 +25,10 @@ package "GameProc" {
     + waitTimedAnyKey(ms)
     + onFramePresented()
     + requestSaveLoad(save)
-    + beginSaveGame()
-    + beginLoadGame()
-    + saveGameWaitInput()
-    + loadGameWaitInput()
+    - beginSaveGame()
+    - beginLoadGame()
+    - saveGameWaitInput()
+    - loadGameWaitInput()
     .. stateChanged(old, new) ..
     .. inputKindRequested(kind, defaultValue) ..
     .. stateAdvanced(state) ..
@@ -48,16 +50,8 @@ package "GameProc" {
     + runSlice(budget, time) : ExecState
     + onInputProvided(value)
     + onSystemStateChanged(state)
-    + ARRAYSHIFT / ARRAYREMOVE / ARRAYSORT
     .. suspended(state) ..
     .. inputRequested(kind, defaultValue) ..
-  }
-
-  class VariableStorage {
-    + getIntElement1D(name, index, scope)
-    + setIntElement1D(name, index, value, scope)
-    + getStrElement1D(name, index, scope)
-    + setStrElement1D(name, index, value, scope)
   }
 
   class ProcessState {
@@ -70,7 +64,7 @@ package "GameProc" {
     .. continueExecution() ..
   }
 
-  enum SystemStateCode {
+  enum "SystemStateCode (subset)" as SystemStateCode {
     Title_Begin
     Normal
     Train_WaitInput
@@ -93,54 +87,28 @@ package "GameProc" {
     Error
   }
 
-  class QTimer <<Qt>>
+  interface TimerFn {
+    + operator()(ms, callback)
+  }
 }
 
-SystemStateMachine o--> SystemHost : stores value; no capability ownership
+SystemStateMachine *--> SystemHost : callback bundle stored by value
 SystemStateMachine --> ProcessState : set state / read floor
 SystemStateMachine --> ScriptRunner : call function / resume
 SystemStateMachine --> SystemStateCode : dispatch handler
 ProcessState --> ExecState
 ProcessState ..> SystemStateMachine : execStateChanged
 ScriptRunner ..> ProcessState : suspended / continueExecution
-SystemStateMachine ..> QTimer : arm timed wait
+SystemStateMachine ..> TimerFn : injected scheduler
 SystemStateMachine ..> SystemHost : output / input policy
-ScriptRunner --> VariableStorage : named 1D array element access
-
-note right of ScriptRunner
-  ARRAYSHIFT, ARRAYREMOVE and ARRAYSORT accept 1D names. Their storage
-  dispatch distinguishes declared/user arrays from built-in arrays: RESULT,
-  LOCAL and ARG use integer slots; RESULTS uses its flat global string slots;
-  LOCALS and ARGS use per-frame string slots. None of these paths should create
-  a same-named shadow container. The current port treats negative, out-of-range,
-  or non-positive effective ranges as a safe no-op at the command boundary;
-  this is a defensive port policy, not the EE reference error contract (the
-  command reference documents errors for several invalid ranges). Numeric
-  arguments are range-checked before conversion to int, including INT_MIN.
-  ARRAYSHIFT/REMOVE/SORT operate on the declared/configured 1D length, not on
-  the number of currently allocated slots.
-end note
-
 note right of SystemStateMachine
-  pump() alternates two owners:
-  1. ScriptRunner runs until the call stack
-     returns to the frame floor or suspends.
-  2. runSystemProc() dispatches the current
-     SystemStateCode handler.
-
-  System input is non-blocking:
-  SystemStateMachine::setWaitInput() calls
-  ProcessState::requestWaitSystemInput(), then emits
-  inputKindRequested(); resume*() writes the result,
-  calls ProcessState::requestResume(), and schedules the next pump.
-end note
-
-note bottom of QTimer
-  Timed input first arms PendingTimedWait.
-  With a QML presentation probe, onFramePresented()
-  starts the timer only after the pending model/layout work
-  has been acknowledged; this does not prove pixels reached the display.
-  Headless tests use the injected timer directly.
+  ProcessState owns execution/system state; ScriptRunner owns script navigation.
+  SystemStateMachine stores SystemHost callbacks by value and dispatches handlers.
+  SavedState connects a ProcessState snapshot to saved event/floor navigation.
+  Pump ownership and suspension: [[13-runtime-control-loop.puml]].
+  Pending timer / presentation gate: [[15-console-qml-handshake.puml]].
+  Menu snapshot return: [[20b-saveload-return.puml]].
+  Named 1D array slots and lifetimes: [[08-variable-storage.puml]].
 end note
 
 legend bottom

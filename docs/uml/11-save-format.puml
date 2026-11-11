@@ -1,39 +1,70 @@
 @startuml 11-save-format
 !pragma layout smetana
-' 文件格式边界。运行期调用链见 05-runtime-save-load，变量条目见 08-variable-storage。
-' 来源：GameData/era_binary_data.h, GameData/Variable/save_variable_map.h
-
-title GameData：存档文件格式与兼容性
-
-actor Runtime
-participant "EraBinaryData::Document" as D
-participant "encode / decode" as Codec
-participant "sav/*.sav" as File
-
-Runtime -> D : capture document
-D -> Codec : encode() / encodeText()
-Codec -> File : write bytes / text
-
-note right of D
-  EraBinaryData::Version = 1809 is the single format version.
-  Binary headers, text markers and decode checks derive from it.
-  A decode failure leaves the destination Document unchanged.
+' 来源：GameData/{era_binary_data,era_save_1808}.{h,cpp},
+'       GameData/Variable/save_variable_map.cpp
+ title 存档格式：字节布局与版本身份（权威）
+class "固定头：16 bytes，小端" as Header {
+  offset 0: uint64 magic = HeaderMagic / ZipHeaderMagic
+  offset 8: uint32 containerVersion
+  offset 12: uint32 extensionCount = 0
+}
+class "主体（gzip 时整体压缩）" as Body {
+  byte FileType = Normal(0) / Global(1) / Var(2) / Character(3)
+  int64 uniqueCode
+  int64 scriptVersion
+  string description
+  Normal / Character: int64 characterCount + characters
+  variable table + EOF(0xFF)
+  Normal / Global: extensions + EOF(0xFF)
+}
+class "角色" as Chara {
+  builtin variable entries
+  optional 0xFD + user variable entries
+  0xFE character end
+}
+class "变量条目" as Var {
+  byte type = rank(0..3) | stringFlag(0x10)
+  string name
+  int32 dimensions[rank]
+  scalar or tagged array values
+}
+class "扩展条目" as Ext {
+  byte tag
+  string key
+  payload
+  MAP(0x20): int32 count + (string key, string value)*
+  XML(0x21): string OuterXml
+  DT(0x22): string schemaXml + string dataXml
+}
+Header --> Body : gzip only after header; no raw extension suffix
+Body *-- Chara
+Body *-- Var
+Chara *-- Var
+Body *-- Ext
+note right of Header
+  写出 Version=1809；读取仅接受1809/1808。
+  magic / version / extensionCount 均校验，非零 extensionCount 拒读；
+  该固定头字段不同于主体内的 EM extensions 列表。
+  gzip 使用 ZipHeaderMagic；完整主体含扩展 EOF 一起压缩。
 end note
-
-File -> Codec : read bytes / text
-Codec -> D : decode() / decodeText()
-D --> Runtime : Document or failure
-
-alt current format
-  Runtime -> Runtime : applyBinarySave(document)
-else corrupt or unsupported format
-  Runtime -> Runtime : reject atomically
-  Runtime -> Runtime : expose slot as overwriteable empty data
-end
-
+note right of Var
+  string = UTF-16LE，前缀是 .NET 7bit 编码的字节长度。
+  数组以标签编码数值、零段、行/面边界并以0xFF结束；
+  标量无数组结束符。Character 容器变量表为空但仍有 EOF。
+  erasave::Map 决定条目顺序及私有键：
+  1809 = 段身份 + 0x1F + 名字；1808 = 裸名。
+  仅1808精确名查找失败才允许 findLegacyName 回退。
+end note
+note bottom of Body
+  Normal/Global 写出总带扩展终止 EOF；读取也接受变量 EOF 后直接结束的档。
+  未知标签、非法形状、截断及尾随字节拒读；失败不替换目标 Document。
+  文本另用 EraDataStream 行格式：UTF-8 BOM / CRLF，
+  起始标记 __EMUERA_<Version>_STRAT__；读取接受1808/1809标记。
+  文本仅支持 Normal / Global，可表达性检查与拒写条件：[[26-ast-save-migration.puml]]。
+end note
 legend bottom
-  This file records the format contract only. The save map owns
-  entry identity and private-key spelling; the system state machine
-  owns SAVEGAME/LOADGAME interaction.
+  写出管线：[[26-ast-save-migration.puml]]；
+  读取校验与实际应用顺序：[[26b-save-read-migration.puml]]；
+  菜单运行现场：[[20b-saveload-return.puml]]；运行集成：[[05-runtime-save-load.puml]]。
 endlegend
 @enduml

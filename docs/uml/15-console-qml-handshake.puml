@@ -1,72 +1,76 @@
 @startuml 15-console-qml-handshake
 !pragma layout smetana
-' 来源：src/eraengine/GameView/console_backend.*, GameProc/system_state_machine.cpp,
-'       src/eraengine/eraengine.cpp, src/qml/{Console,Main}.qml
-title ConsoleBackend–QML：呈现确认与输入握手
+' 来源：GameView/console_backend.cpp, GameProc/system_state_machine.cpp,
+'       eraengine.cpp, qml/Console.qml
+ title 输入呈现握手：pending、确认与业务计时
 participant SystemStateMachine as S
 participant EraEngine as E
 participant ConsoleBackend as B
-participant "QML Console" as C
+participant "QML Console / ListView" as C
 participant "Qt event loop" as Qt
-participant "ListView" as V
-participant "50 ms fallback" as F
+participant "50 ms presentation fallback" as F
+participant "Injected TimerFn" as T
 
 S -> E : inputKindRequested(kind, defaultValue)
 E -> B : notifyInputRequested(...)
 B -> B : set waiting state; sealSpan()\nadvanceGenerationForInput(); flush()
-note right of B
-  stage mode publishes documentModel (full document)
-  and stageModel (tail snapshot), plus image block lists.
-  Console's ListView uses documentModel in stage mode.
-end note
 B --> C : inputRequested / waitingInputChanged
 alt framePacingAttached
-  B -> B : ++m_presentationGeneration\npresentationPending = true
+  B -> B : ++m_presentationGeneration; presentationPending = true
   B --> C : presentationRequested(token)
   C -> Qt : Qt.callLater(callback)
   B -> F : start() after emitting request
-  E --> S : synchronous request handling returns
-  opt timed input with positive timeout
-    S -> S : armTimedWait(): save pending business timer
-  end
-  alt deferred view callback
-    Qt -> C : callback
-    C -> C : syncView()
-    C -> V : forceLayout(); followOutput()
+  E --> S : synchronous input request handling returns
+  S -> S : armTimedWait(ms>0): save PendingTimedWait\nonly if TimerFn exists and pacing probe is true
+  alt input arrives before acknowledgement
+    C -> B : submit input
+    B -> E : accepted submission
+    E -> S : resume / resumeString / deliverInputValues
+    S -> S : ++waitGeneration; clear PendingTimedWait; pump()
+    Qt -> C : deferred syncView(); forceLayout(); followOutput()
     C -> B : notifyFramePresented(token)
-  else fallback timeout
-    F -> B : notifyFramePresented(current token)
+    B -> B : matching pending ack: clear pending; stop fallback
+    B --> S : framePresented() -> onFramePresented()
+    S -> S : no pending business timer to start
+  else view callback or fallback releases gate
+    alt deferred layout callback
+      Qt -> C : syncView(); forceLayout(); followOutput()
+      C -> B : notifyFramePresented(token)
+    else no view ack within 50 ms
+      F -> B : notifyFramePresented(current token)
+    end
+    B -> B : matching pending ack: clear pending; stop fallback
+    B --> S : framePresented() -> onFramePresented()
+    S -> S : move and clear PendingTimedWait
+    S -> T : pending timer(ms, callback), if armed and valid
+    T --> S : callback checks captured waitGeneration
+    S -> S : deliver default / resume wait; pump()
   end
-  B -> B : matching pending ack: clear pending; stop fallback
-note right of B: Stale or duplicate acknowledgements return without emitting.
-  B --> S : framePresented()
-  S -> S : onFramePresented(): start pending injected timer
 else no attached view
-  opt timed input with positive timeout
-    S -> S : armTimedWait(): start injected timer immediately
-  end
+  S -> T : armTimedWait(ms>0): invoke injected timer directly
+  T --> S : callback checks waitGeneration; resume
 end
-
-== primary input ==
-C -> B : submitInput / submitInputString / submitAnyKey / submitMouseKey
-B -> B : validate input kind / submitted state\n(clickAt also checks button validity)
-B --> E : inputSubmitted / inputSubmittedString / mouseKeySubmitted
-E -> S : resume / resumeString / deliverInputValues
-S -> S : write results as required; pump()
-E -> B : notifyInputDone() on Continue / Halt / Error
-
+note over S,T
+  No TimerFn: armTimedWait does not schedule a timeout.
+  Submission / cancelTimedWait invalidates older callbacks and clears pending state;
+  TimerFn has no cancellation interface. Input can also win after timer start.
+  AWAIT / TWAIT skip!=0 use the direct delay timer: [[20-wait-result-contract.puml]].
+end note
+note over B,F
+  Stale / duplicate tokens return without emitting framePresented.
+  Console attaches pacing on creation and detaches on destruction.
+  Detach changes only the flag: an existing pending fallback remains armed.
+  The fallback releases the presentation gate; TimerFn measures the business timeout.
+  An acknowledgement confirms model/layout work, not displayed pixels or a scene swap.
+end note
 note over B,C
-  generation: output/state version; Main optionally captures on generationChanged.
-  clickableGeneration: independent button token; submitted state also gates clicks.
-  m_presentationGeneration: request/ack token, separate from both public versions.
+  generation = output/state version; clickableGeneration = button token;
+  m_presentationGeneration = independent request/ack token.
   NeedValue=false waits and INPUTMOUSEKEY preserve the button token;
   INPUTANY follows the string branch of input generation handling.
-end note
-note over C,F
-  Console attaches frame pacing and detaches on destruction.
-  Detach only changes the flag: an existing pending fallback remains armed.
-  The fallback releases the presentation gate; the injected state-machine timer
-  measures the business timeout. Acknowledgement describes layout/model work,
-  with no guarantee of a scene-graph swap or displayed pixels.
+  Stage document / image layout and scrolling: [[22-stage-history-scroll.puml]].
+  Accepted input result ownership: [[20-wait-result-contract.puml]],
+  [[20c-mouse-input.puml]]; enabled / generation / submitted gates apply before delivery.
+  EraEngine calls notifyInputDone() on Continue / Halt / Error.
 end note
 @enduml

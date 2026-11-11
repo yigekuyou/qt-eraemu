@@ -67,7 +67,7 @@ Engine --> Status : signal wiring
 
 note right of Runner
   02-runtime-step：步进、调用栈、ExecState。
-  03-runtime-system：系统状态、输入等待、帧节拍。
+  03-runtime-system：状态机、宿主与执行状态的结构。
   04-runtime-console-qml：输出、输入桥接、QML 呈现。
   05-runtime-save-load：存档运行时集成。
 end note
@@ -88,14 +88,18 @@ legend right
   **运行机制图目录**
   · 装载：01 类型边界 / 12 流水线 / 27 加载顺序
   · 表达与变量：06 表达式 AST / 07 名字解析 / 08 存储 / 16 持久化边界
-  · 运行时：02 步进 / 03 系统与输入等待 / 13 控制闭环 / 14 宿主能力
+  · 运行时：02 步进 / 03 状态结构 / 13 pump与帧底owner / 14 宿主能力
   · 输入与呈现：04 Console-QML / 15 握手 / 20 等待与输入的 RESULT 语义
-                  / 21 输入原语 / 22 版面与滚动 / 29 按钮与 span
-  · 存档：05 存读档 / 11 格式 / 26 编码与载入
+                  / [[20c-mouse-input.puml 20c 五槽鼠标输入与附加槽]]
+                  / 21 输入原语 / 22 版面与滚动 / 29 空span身份与提交门控
+  · 存档：05 集成 / 11 字节布局 / 26 写出管线
+           / [[26b-save-read-migration.puml 26b 版本读取、全批校验与应用顺序]]
+           / [[20b-saveload-return.puml 20b 独立菜单栈与快照恢复/丢弃]]
   · 装载诊断：09 诊断数据流 / 10 静态检查 / 19 未声明名字
   · 字面量：18 解码唯一表
   · 测试：23 文档示例到门禁的流水线
   · 平台与实例：25 Android SAF / 17 扩展边界
-  · 游戏链路：28 入室：按钮到画面切换
+  · 游戏链路：28 地图移动主链
+               / [[28b-enter-event-dispatch.puml 28b 入室事件筛选、早退与调用]]
 endlegend
 @enduml

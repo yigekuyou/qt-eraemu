@@ -89,6 +89,10 @@ note right of VariableStorage
   homogeneous "system string array" family. Invalid command ranges are
   currently handled by ScriptRunner as safe no-ops; this port policy is
   separate from the EE reference's documented error behavior.
+  ARRAYSHIFT/REMOVE/SORT use declared/configured 1D lengths, not allocated capacity;
+  dispatch must not create same-named shadow containers. Numeric ranges are checked
+  before conversion to int (including INT_MIN); non-positive effective ranges
+  are safe no-ops at the command boundary.
 end note
 
 note right of SaveMap
@@ -96,7 +100,9 @@ note right of SaveMap
   file name; private entries use makePrivateStorageKey(segment,
   name). Entry ordering is data-defined before encoding.
   The runtime save flow is 05-runtime-save-load; file format
-  compatibility is 11-save-format.
+  layout is [[11-save-format.puml]].
+  Capture / encoding: [[26-ast-save-migration.puml]];
+  version mapping and apply order: [[26b-save-read-migration.puml]].
 end note
 
 legend bottom

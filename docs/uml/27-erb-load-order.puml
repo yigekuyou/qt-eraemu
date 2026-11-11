@@ -57,4 +57,8 @@ fork again
   :事件查询保留同名的多个 @ 声明\n按标签顺序供事件分派处理;
 end fork
 stop
+legend bottom
+  AST construction and finalization phases: [[12-load-pipeline.puml]].
+  Typed variable / persistence boundary: [[16-variable-persistence-boundaries.puml]].
+endlegend
 @enduml

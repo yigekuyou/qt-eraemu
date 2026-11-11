@@ -63,4 +63,9 @@ note bottom of Input
   CLEARTEXTBOX clears the text through clearTextBoxRequested;
   it does not hide the input overlay.
 end note
+note bottom
+  Presentation gate / timer / fallback: [[15-console-qml-handshake.puml]].
+  Pointer and textbox API: [[21-render-input-api.puml]];
+  blank-click input delivery: [[20c-mouse-input.puml]].
+end note
 @enduml

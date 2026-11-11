@@ -17,8 +17,11 @@ participant "ParseDiagnostics" as Diagnostics
 User -> Loader : loadDirectory / loadAsync
 Loader -> Scan : scan declarations once
 Scan --> Loader : Scan + preprocessed content
-Table -> Builder : buildScriptAst(name, lines) (single AST entry)
-Builder --> Table : BuiltScript{lines, scan}
+Loader -> Table : buildScriptAst(name, preprocessed source, providedScan)
+Table -> Table : registerScriptDeclarations(scan) before line construction
+Table -> Builder : build(sourceLine, scope-aware resolvers) for each line
+Builder --> Table : LogicalLine nodes
+Table --> Loader : BuiltScript{lines, scan}
 Loader -> Table : loadScript(name, lines, isHeader)
 Table -> LoadPass : finalize declarations / bindings
 LoadPass -> Check : resolve targets / structures / static values
@@ -43,4 +46,8 @@ legend bottom
   Content reads and preprocesses files. GameData/ast owns nodes
   and diagnostics. GameProc owns orchestration and pass ordering.
 endlegend
+note bottom
+  File enumeration, sorting configuration and duplicate declaration precedence:
+  [[27-erb-load-order.puml]].
+end note
 @enduml

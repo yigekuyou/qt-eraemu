@@ -1,76 +1,46 @@
 @startuml 28-room-click-fl-trace
 !pragma layout smetana
-' Source: test/example/ERB/FLOW/ENTER/{ENTER.ERB,ENTER.ERH}
- title 入室链路：仓库 ENTER 夹具的执行机制
-actor 玩家
-participant "EN_INPUT" as Input
-participant "EN_MOVE_MASTER" as Move
-participant "EN_TIME_PROGRESS" as Clock
-participant "EN_EXEC_ENTER_EVENT" as Dispatch
-participant "EN_EVENT_n" as Event
-participant "EN_CLEAR_FOG / EN_ADD_EXPLORED" as Explore
-
-note over Input, Explore
-  以仓库 test/example/ERB/FLOW/ENTER/ 为可查来源。
-  EN_* 是夹具中的游戏链路模型；外部 HO_* / QST_* 名字仅作语义对应，
-  不据此断言某个外部游戏文件版本、行号或源码逐字一致。
+' 来源：test/example/ERB/FLOW/ENTER/{ENTER.ERB,ENTER.ERH}
+ title 入室主链：仓库 ENTER 夹具的地图移动
+actor 玩家 as U
+participant EN_INPUT as I
+participant EN_MOVE_MASTER as M
+participant EN_TIME_PROGRESS as T
+participant EN_EXEC_ENTER_EVENT as D
+participant "EN_CLEAR_FOG / EN_ADD_EXPLORED" as X
+note over I,X
+  来源仅为仓库 test/example/ERB/FLOW/ENTER/ 夹具；
+  EN_* 为可查的游戏流程模型，不声称逐字反映外部游戏版本或画面。
 end note
-玩家 -> Input : 地图按钮 150000 + ROOM_IDX
-alt 模式不是居住区 / 任务，或命中其它按钮分支
-  Input -> Input : 按输入分支返回
-else 当前房间等于 ROOM_IDX
-  Input --> 玩家 : RETURN，结束整个输入函数
-else 进入地图移动分支
-  Input -> Move : EN_MOVE_MASTER(ROOM_IDX)
-  Move -> Move : 移动限制与路线检查；不允许则 RETURN -1
-  opt 路线允许
-    Move -> Move : 解除模块 / 角色装备处理 / 重置滚动\n写 EN_MASTER_ROOM
-    opt 未停止时间推进且 EN_HOUSING_MODE
-      Move -> Clock : EN_TIME_PROGRESS(DIST, 1)
-      loop 每个时间单位
-        Clock -> Clock : TURN_START_EVENT -> CHARAACT_CONTROL_MAIN\n-> TURN_END_EVENT -> CHARAACT_DESC
-      end
+U -> I : 地图按钮 EN_MAP_BTN_ID(150000) + ROOM_IDX
+alt 非地图分支 / 模式非居住区或任务
+  I -> I : 其它输入分支处理 / 返回
+else 房间越界或 ROOM_IDX == EN_MASTER_ROOM
+  I --> U : RETURN，结束整个 EN_INPUT
+else 可进入地图移动分支
+  I -> M : EN_MOVE_MASTER(ROOM_IDX)
+  M -> M : EN_MOVE_LIMIT 与 EN_GET_ROUTE 距离检查
+  alt limit=2 / DIST=-1 / (DIST>1 and limit=1)
+    M --> I : RETURN -1
+  else 路线允许
+    M -> M : 解除模块 / 逐角色装备与临时参加处理\n重置滚动；写 EN_MASTER_ROOM
+    opt !STOP_TIME_PROGRESS and EN_HOUSING_MODE
+      M -> T : EN_TIME_PROGRESS(DIST, 1)（时间推进折叠调用）
+      T --> M : 完成回合事件 / 角色行动与描述
     end
-    Move -> Move : 处理同行者移动
-    opt 任务模式
-      Move -> Dispatch : EN_EXEC_ENTER_EVENT(EN_MASTER_ROOM)
-      loop 按 EVENT_LIST_IDX 顺序扫描，直到结束或 RETURN
-        Dispatch -> Dispatch : ROOM_IDX 匹配，且触发为\nENTER_ROOM / COLIDE_PLAYER
-        alt 匹配行是 ONCE 且已执行，或 EVENT_STATE == DEACTIVE
-          break 退出 EN_EXEC_ENTER_EVENT（恢复 Move 的后续步骤）
-            Dispatch --> Move : SIF 控制 RETURN：立即退出整个分派函数
-          end
-          note right of Dispatch
-            不扫描后续行，也不调用末尾 EN_EVENTEND。
-            返回 Move 后仍继续开雾与记录探索。
-          end note
-        else 匹配且可执行
-          Dispatch -> Dispatch : 读取 EVENT_ID\n设置 EN_NOWEV_LIST_IDX / EN_NOWEV
-          alt TRYCCALLFORM 目标 EN_EVENT_n 存在
-            Dispatch -> Event : 调用 EN_EVENT_{EN_NOWEV}
-            Event -> Event : 事件自身读取派生 EVENT_FLAG\n更新模式、回合数与参加标志\nADDCHARA 后用 CHARANUM-1 写角色数据
-            Event --> Dispatch : 返回
-            Dispatch -> Dispatch : IS_EVENT_EXECUTED = 1
-          else 目标不存在
-            Dispatch -> Dispatch : CATCH：EN_NOWEV_LIST_IDX = -1\n不置 IS_EVENT_EXECUTED
-            note right of Dispatch : 此分支处理缺少调用目标，不是通用异常捕获。
-          end
-        else 房间 / 触发不匹配
-          Dispatch -> Dispatch : 检查下一行
-        end
-      end
-      opt 未通过 SIF RETURN 提前退出
-        Dispatch -> Dispatch : EN_EVENTEND()
-        Dispatch --> Move : 返回
-      end
-      Move -> Explore : 依次 EN_CLEAR_FOG / EN_ADD_EXPLORED
+    M -> M : 同行者移动
+    opt EN_MODE == EN_MODE_TASK
+      M -> D : EN_EXEC_ENTER_EVENT(EN_MASTER_ROOM)
+      ref over M,D : 逐行筛选、整函数早退与缺目标 CATCH：[[28b-enter-event-dispatch.puml]]
+      D --> M : 正常结束或 SIF RETURN（都回到 Move）
+      M -> X : 依次 EN_CLEAR_FOG / EN_ADD_EXPLORED
     end
+    M --> I : 移动结果
   end
-  Move --> Input : 移动结果
-  Input -> Input : 居住区且超过夜间阈值时 EN_EXIT_TRAIN
+  I -> I : 居住区且 EN_CLOCK()>EN_NIGHT_LINE 时 EN_EXIT_TRAIN
 end
-note over Event, Explore
-  事件模式与参与者数据是后续界面的输入。
-  夹具提供状态与数据流程，不包含真实外部游戏画面的渲染实现。
+note over I,M
+  当前房间的 SIF RETURN 不调用 Move，也不进入夜间收尾。
+  Move 返回 -1 后 EN_INPUT 仍检查夜间阈值。
 end note
 @enduml

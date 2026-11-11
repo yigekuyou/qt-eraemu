@@ -1,0 +1,61 @@
+@startuml 20b-saveload-return
+!pragma layout smetana
+' 来源：GameProc/{script_runner,system_state_machine,process_state,era_parse_table}.cpp
+ title SAVEGAME / LOADGAME：菜单现场与脚本返回
+participant ScriptRunner as R
+participant SystemStateMachine as M
+participant ProcessState as P
+participant EraParseTable as A
+participant "SystemHost / save-load menu" as H
+
+R -> P : canSave() check; forbidden context -> Error
+R -> A : advance PC past SAVEGAME / LOADGAME
+R -> M : requestSaveLoad(save)
+M -> P : snapshot(table)
+P -> A : snapshotPosition()
+A --> P : script / PC / jump flag / return frames
+P --> M : system state / function stack / currentMin\nBEGIN / entry point / parse position
+M -> M : append SavedState(process, event navigation, atFloor)
+M -> R : saveCurrentState()
+R -> R : save loops / call contexts / event chain\nlocalContext / lastReturnValue
+R -> R : clear active navigation / locals; reset scope cache
+M -> P : clearFunctionList(); setCurrentMin(0)
+M -> A : restorePosition(empty)
+M -> M : clearEventCall(); select SaveGame_Begin / LoadGame_Begin
+R --> M : WaitEvent: give pump to system owner
+M -> H : independent menu stack; request slot input
+
+alt cancel (100), or save completion via endCallSaveInfo
+  opt saving a selected slot
+    M -> H : saveTo(target, text)
+    H --> M : success or failure (failure reports error)
+  end
+  M -> M : loadPrevState(): take last SavedState
+  M -> R : loadPrevState()
+  R -> R : unwind menu call contexts; restore saved loops / calls\nevent chain / localContext / lastReturnValue; reset scope cache
+  M -> P : restore(saved.process, table)
+  P -> A : restorePosition(saved.position)
+  M -> M : restore event navigation / m_atFloor
+  M -> P : ExecState = Continue
+  M -> M : emit stateChanged; pump keeps restored script owner
+  M -> R : continue instruction after SAVEGAME / LOADGAME
+else successful loadFrom(slot)
+  M -> H : loadFrom(slot): normal snapshot apply
+  ref over H : [[26b-save-read-migration.puml]]: extension / variable application and gameStateLoaded
+  M -> A : resetPosition()
+  M -> M : deletePrevState()
+  M -> R : deletePrevState(): discard saved navigation\nrelease dynamic private scopes in reverse call order
+  M -> M : dataLoaded(): queue LoadData_DataLoaded
+  M -> R : next system turn starts post-load flow / SYSTEM_LOADEND
+else unavailable slot / invalid input / page selection
+  M -> H : retry menu / switch page; retain saved context
+else loadFrom(slot) fails
+  M -> P : report error; setErrorState() (no snapshot restore)
+end
+note over R,H
+  endReloaderb uses loadPrevState() as well.
+  With no saved state, loadPrevState() starts title instead.
+  Opening-title load cancellation goes to title; it has no suspended script to restore.
+  Runtime structure: [[05-runtime-save-load.puml]]; pump ownership: [[13-runtime-control-loop.puml]].
+end note
+@enduml

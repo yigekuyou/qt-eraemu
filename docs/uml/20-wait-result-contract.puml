@@ -10,11 +10,6 @@ participant EraEngine as E
 
 == 取值输入 ==
 R -> M : INPUT / INPUTS / ONEINPUT(S)\nTINPUT(S) / TONEINPUT(S) / BINPUT(S) / INPUTANY
-note over R,M
-  TINPUT(S) / TONEINPUT(S) read Mouse from comma field 5.
-  A value of 1 enables it; omitted/other values disable it for this request.
-  Empty DisplayTime / TimeUpMes fields retain their positions.
-end note
 M -> E : inputKindRequested(kind, defaultValue)
 E -> C : notifyInputRequested(...)
 alt integer submission
@@ -48,58 +43,9 @@ note over R,M
   MESSKIP bypasses TWAIT skip=0; skip!=0 uses the delay path.
 end note
 
-== 存读档菜单返回 ==
-R -> R : advance PC past SAVEGAME / LOADGAME
-R -> M : requestSaveLoad(save)
-M -> M : snapshot ProcessState + parse position + event navigation\nstart menu with separate execution stack
-M -> C : request system slot input via EraEngine
-C -> E : inputSubmitted(100)
-E -> M : resume(100)
-M -> M : loadPrevState(): restore full execution context\nContinue; return to script side of pump
-M -> R : execute instruction after SAVEGAME / LOADGAME
-note over R,M
-  Saving successfully and endReloaderb use the same restore path.
-  A successful load drops the saved context and starts the post-load flow.
-end note
-
-== INPUTMOUSEKEY ==
-R -> M : waitMouseKey(timeout)
-C -> E : mouseKeySubmitted(type, r1, r2, r3, r4)
-E -> M : deliverInputValues({type,r1,r2,r3,r4})
-M -> M : RESULT:0..4 = supplied slots; systemResult = type
-note right of M
-  type 1: mouse button; type 2: wheel;
-  type 3: key; timeout: {4,0,0,0,0}.
-  This path does not write RESULTS.
-end note
-
-== Mouse extras before primary submission ==
-C -> C : clickAt(): classify button hit
-note left of C
-  QML document buttons deliver onPressed.
-  A MouseArea below document delegates/images delivers blank clicks;
-  ListView can steal drags before clicked, preserving scrolling.
-  Empty canvas calls clickBlank without requiring a model row.
-end note
-alt accepted button during mouse-input wait
-  C -> E : mouseButtonClicked(button, modifierBits, text, true, hasModifierState)
-  E -> E : RESULT:3=0; RESULT:1=button; RESULTS:1=text\nwrite RESULT:2 only if hasModifierState (including zero)
-  C -> C : submitButton() -> primary integer/string submission above
-else no accepted button, mouse-input wait, button 1..3
-  C -> M : timedWaitCancelRequested -> cancelTimedWait()
-  C -> E : mouseButtonClicked(button, eventModifiers, "", false, true)
-  E -> E : RESULT:1=button; RESULT:2=eventModifiers\nRESULTS:1 unchanged
-  opt string-family wait
-    C -> E : submitInputString("") (default substitution may apply)
-    E -> M : resumeString(...)
-  end
-end
-note over C,E
-  Blank clicks outside this conditional mouse-wait branch do not take it.
-  Its integer wait remains waiting after cancellation and extra-slot writes.
-  Button modifiers use an optional last KeyDown record, including NoModifier=0.
-  Any KeyUp clears the record; an absent record preserves RESULT:2.
-  They are not accumulated across the wait. Blank clicks use event modifiers.
-  WAIT-family click handling precedes button classification and just resumes.
+note over R,E
+  Timer start / presentation acknowledgement: [[15-console-qml-handshake.puml]].
+  Menu execution snapshot: [[20b-saveload-return.puml]].
+  INPUTMOUSEKEY and optional mouse slots: [[20c-mouse-input.puml]].
 end note
 @enduml

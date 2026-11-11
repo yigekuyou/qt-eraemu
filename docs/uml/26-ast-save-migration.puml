@@ -1,75 +1,62 @@
 @startuml 26-ast-save-migration
 !pragma layout smetana
 !pragma useVerticalIf on
-' Sources: GameData/era_binary_data.{h,cpp};
-' GameData/Variable/{save_variable_map,variable_storage}.cpp;
-' GameProc/{execution_engine,script_runner,extension_save_adapter}.cpp
- title 存档：1809 写出、1808 读取与普通载入顺序
+' 来源：GameData/era_binary_data.cpp, GameData/Variable/variable_storage.cpp,
+'       GameProc/{execution_engine,extension_save_adapter}.cpp
+ title 存档写出：采集、文本 / 二进制 / gzip
 start
-if (写出?) then (yes)
-  :VariableStorage::captureBinarySave(FileType)\n按 erasave::Map 采集角色与变量;
-  note right
-    普通：sav/save##.sav，排除 GLOBAL；
-    GLOBAL：sav/global.sav，内置 GLOBAL/GLOBALS
-    与 GLOBAL+SAVEDATA 声明；普通用户变量需 SAVEDATA。
-    CSV 下始终递归枚举 VarExt*.csv（共享路径树与文本缓存）。
-    指令名按 IgnoreCase 比较，名单键精确去重、保留首次枚举顺序。
-    Normal 按 SAVE_MAPS/XMLS/DTS，
-    Global 按 GLOBAL_MAPS/XMLS/DTS 的名单顺序采集现存对象。
-    族序 MAP → XML → DT；Map 键值、XML 节点、DT 列/行保持顺序。
-  end note
-  if (普通 / GLOBAL 且 SystemSaveInBinary 为 false?) then (yes)
-    :encodeText：EraDataStream 文本\nUTF-8 BOM / CRLF\n起始标记版本来自 Version = 1809;
-    note right
-      文本不能表达的嵌入 CR/LF、分隔行、
-      多维字符串、用户角色变量或非空 extensions 会拒写。
-    end note
-  else (binary)
-    :encode：容器头 Version = 1809\nUTF-16LE 字符串 / 带标签数组;
-    if (SystemSaveInBinary 且 ZipSaveData?) then (yes)
-      :EM ZIP 头 + gzip 载荷;
-    endif
-  endif
-  :二进制写角色 / 变量表 / EOF
-再逐项写 extensions 的 tag / key / payload / 最终 EOF;
-  note right
-    Map: int32 条数 + 有序 key/value；XML: OuterXml；
-    DT: schema XML 再 data XML（实体解码；空串与 DBNull 区分；
-    列名/类型/默认值/可空性、表名与比较选项保持）。无扩展时仍写终止 EOF。
-    沿用既有可读布局，写版本仍为 1809；读取 1808/1809。
-    扩展使用已有可读段布局；1809 变量身份规则保持不变。
-  end note
-  stop
-else (read)
-  :decode 二进制 / gzip，或 decodeText 文本\n失败不替换目标 Document;
-  :仅接受容器 1809 与 LegacyVersion1808;
-  note right
-    1809 私有条目名：段身份 + 0x1F + 名字。
-    1808 私有条目名：裸名。
-    按 Map 精确名查找；仅旧容器在失败时
-    findLegacyName，重名取排序后的第一项。
-    LASTLOAD_VERSION 是 scriptVersion，并非容器版本。
-  end note
-  :loadSaveSnapshot：检查档位、游戏代码与脚本版本;
-  :ExtensionSaveAdapter::restore(extensions)\n先验证全批 tag / 身份重复 / XML / DT;
-  if (扩展验证成功?) then (yes)
-    :恢复 MAP / XML / DT store;
-  else (no)
-    :返回失败；扩展 store 与变量尚未修改;
+:ExecutionEngine：检查写入参数与 save readiness;
+:VariableStorage::captureBinarySave(FileType)
+按 erasave::Map 采集角色与变量;
+note right
+  普通 sav/save##.sav 排除 GLOBAL；用户变量需 SAVEDATA。
+  sav/global.sav 包含内置 GLOBAL/GLOBALS 与 GLOBAL+SAVEDATA 声明。
+  写出填充 description / uniqueCode / scriptVersion。
+end note
+:Normal / Global：ExtensionSaveAdapter::capture
+从当前扩展 stores 重新采集;
+note right
+  CSV 下递归枚举 VarExt*.csv，共享路径树与文本缓存。
+  指令名按 IgnoreCase；名单键精确去重，保留首次枚举顺序。
+  Normal 用 SAVE_MAPS/XMLS/DTS；Global 用 GLOBAL_MAPS/XMLS/DTS。
+  按 MAP → XML → DT 族序，再按名单顺序采集现存对象。
+  MAP 键值、XML 节点、DT 列/行顺序保留；已恢复对象可再次采集。
+end note
+if (!SystemSaveInBinary?) then (yes: text)
+  :encodeText：检查文本可表达性;
+  if (不可表达的数据?) then (yes)
+    :拒写：嵌入 CR/LF、分隔行、多维字符串、
+用户角色变量或非空 extensions 等;
     stop
   endif
-  :applyBinarySave(Normal)\n保留所有 GLOBAL（包括非 SAVEDATA 声明）;
-  :resetForNewGame / 清局部上下文\nrestoreDeclaredDefaults / 恢复 GLOBAL;
-  :按列表顺序重建运行期角色实例\n同模板 NO 的实例各有独立槽;
-  :应用角色与普通变量条目\n类型与维数匹配；逐轴复制重叠区\n已映射数组超出源形状的格子置 0 / 空串;
+  :编码 EraDataStream 文本
+UTF-8 BOM / CRLF，起始标记由 Version=1809 派生;
+else (binary)
+  :encode：建立 Version=1809 二进制容器
+写元数据、角色、变量表及变量 EOF;
+  :逐项写 extensions：tag / key / payload
+Normal / Global 最后写扩展 EOF（无扩展也写）;
   note right
-    整个缺失条目保留重置后的声明默认值。
-    已恢复扩展中的名单对象可再次采集并写出。
+    MAP payload 为有序 key/value；XML 为 OuterXml；
+    DT 为 schema XML + data XML，保留空串与 DBNull、列名/类型/默认值/可空性、表名与比较选项（实体解码）。
+    字节布局、tag 与私有条目身份以 [[11-save-format.puml]] 为权威。
   end note
-  :更新 LASTLOAD_NO / LASTLOAD_VERSION / LASTLOAD_TEXT;
-  :emit gameStateLoaded();
-  :ScriptRunner 连接清循环、调用上下文、\n函数局部与活动事件链;
-  :成功返回调用方，继续其载入后流程;
-  stop
+  if (ZipSaveData?) then (yes)
+    :保留16字节固定头，magic 改为 ZipMagic
+对头之后完整主体 gzip（含所有扩展与最终 EOF）;
+  else (no)
+    :使用完整普通二进制字节;
+  endif
 endif
+:QSaveFile 写入并 commit;
+if (写入成功?) then (yes)
+  :更新内存快照缓存;
+else (no)
+  :向调用方返回保存失败;
+endif
+stop
+legend bottom
+  此图负责写出。读取1808/1809、全批扩展校验及应用顺序：
+  [[26b-save-read-migration.puml]]；系统菜单返回：[[20b-saveload-return.puml]]。
+endlegend
 @enduml

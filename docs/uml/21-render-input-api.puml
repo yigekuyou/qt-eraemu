@@ -90,4 +90,9 @@ note bottom of Eval
   then stores value. Invalid size/index or missing INIT raises an error.
   This storage belongs to ExpressionEvaluator, not ConsoleBackend.
 end note
+note bottom
+  Pointer query and textbox geometry are independent of result delivery.
+  Mouse slots / modifier record: [[20c-mouse-input.puml]];
+  button identity and submission gates: [[29-battle-empty-button.puml]].
+end note
 @enduml

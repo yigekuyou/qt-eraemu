@@ -8,8 +8,6 @@ participant ConsoleBackend as B
 participant "template processing\nlocal sealButton lambda" as Seal
 participant "flattenLine()" as Flat
 participant "QML ConsoleBlock" as Q
-participant EraEngine as E
-participant SystemStateMachine as M
 
 alt PRINTBUTTON / PRINTBUTTONS with empty text
   S -> B : printButton / printButtonStr("", value)
@@ -31,25 +29,16 @@ note over Seal,Flat
   does not establish the delegate's hit width.
 end note
 
-== Click and result delivery ==
+== Geometry and submission boundary ==
+Q -> Q : gridCols falls back to 1 for cols<=0\nuse delegate geometry for hit area
 Q -> B : clickAt(lineIndex, segmentIndex, mouseButton, modifiers)
+B -> B : WAIT-family any-key handling precedes button classification
 B -> B : validate enabled, clickableGeneration,\nwaiting kind and submitted state
-opt mouse-input wait and supported mouse button
-  B -> E : mouseButtonClicked(button, modifierBits, buttonString, true)
-  E -> E : RESULT:3=0; RESULT:1=button; RESULTS:1=buttonString\nRESULT:2 written only for nonzero modifierBits
-end
-B -> B : submitButton(segment)
-alt integer button + integer-family wait (including INPUTANY)
-  B -> E : inputSubmitted(intValue)
-  E -> M : resume(value) -> RESULT:0
-else string button, or integer button + string-family wait
-  B -> E : inputSubmittedString(text)\n(integer button converted to decimal text)
-  E -> M : resumeString(text) -> RESULTS:0
-end
-M -> M : Continue; pump()
-note over B,M
-  WAIT-family clicks are handled before button classification and resume only.
-  Primary result writes follow the wait contract; mouse extra slots are separate.
-  Script consumers receive actual button values, including value-only identities.
+B -> B : accepted button -> submitButton(segment)
+note over B,Q
+  Zero C++ columns preserve identity but do not determine the QML hit width.
+  Input integer/string routing and primary result slots: [[20-wait-result-contract.puml]].
+  Mouse extras / optional modifier record / blank clicks: [[20c-mouse-input.puml]].
+  Script consumers receive the actual value even for an identity-only button.
 end note
 @enduml

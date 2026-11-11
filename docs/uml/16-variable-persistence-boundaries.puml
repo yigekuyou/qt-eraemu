@@ -31,12 +31,12 @@ package "文档与编码" {
   component "EraBinaryData::Document\ncharacters / variables / extensions" as Doc
   component "EraBinaryData\nencode / decode / encodeText / decodeText" as Codec
   artifact "sav/*.sav / character data" as Bytes
-  Doc --> Codec : 写入 characters / variables
+  Doc --> Codec : 写入 characters / variables / extensions
   Codec --> Doc : 解码含 extensions 的文档
   Codec <--> Bytes : 二进制 / gzip / 文本
 }
 Map --> Storage : 定位读写条目
-Storage --> Doc : captureBinarySave：角色与变量
+Storage --> Doc : captureBinarySave：角色与变量、扩展采集
 Doc --> Storage : applyBinarySave：变量与角色
 component "ExtensionSaveAdapter::restore" as Adapter
 Doc --> Adapter : 真正载入时传入 extensions
@@ -49,18 +49,17 @@ note bottom of Map
 end note
 note bottom of Storage
   每个运行期角色实例有独立变量；CSV 模板仅作为初值来源。
-  普通载入先保留所有 GLOBAL，再重置运行期与声明默认值，
-  恢复 GLOBAL，最后应用存档条目；缺失条目保留重置后的默认值。
+  普通档 GLOBAL 保护、默认值、实例重建与应用顺序：
+  [[26b-save-read-migration.puml]]。
 end note
 note right of Doc
-  写版本 1809；读取接受 1809 与 1808。
-  1808 私有裸名由 Map 精确查找失败后按排序首项回退。
-  解码失败不替换目标文档。
-  extensions 是读入恢复边界：capture 不采集扩展 store，
-  encode / encodeText 不写回扩展载荷。
+  文档承载双向持久化数据，失败解码不替换目标。
+  capture 通过 ExtensionSaveAdapter 从当前 store 采集扩展；
+  二进制写出扩展，非空扩展不支持文本写出。
+  写出边界：[[26-ast-save-migration.puml]]；布局：[[11-save-format.puml]]。
 end note
 note right of Adapter
-  先检查 tag、重复身份、XML 与 DT 载荷；
-  失败时整批扩展不修改，变量应用尚未开始。
+  全批校验成功后才恢复扩展，随后调用方才应用变量。
+  版本兼容及真正载入的顺序：[[26b-save-read-migration.puml]]。
 end note
 @enduml

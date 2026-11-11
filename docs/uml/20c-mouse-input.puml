@@ -1,0 +1,72 @@
+@startuml 20c-mouse-input
+!pragma layout smetana
+' 来源：GameView/console_backend.cpp, eraengine.cpp,
+'       GameProc/system_state_machine.cpp, qml/{Console,ConsoleBlock}.qml
+ title 鼠标输入：五槽提交与取值等待的附加槽
+participant "QML Console / ConsoleBlock" as Q
+participant ConsoleBackend as B
+participant EraEngine as E
+participant SystemStateMachine as M
+
+group INPUTMOUSEKEY: independent five-slot input
+  M -> B : waitMouseKey(timeout): request INPUTMOUSEKEY via EraEngine
+  Q -> B : submitMouseKey(type, r1, r2, r3, r4)\nor submitQtKey -> KeyMap conversion
+  B -> B : require waitingInput and INPUTMOUSEKEY\nmark submitted; sealSpan(); advance output generation
+  B -> E : mouseKeySubmitted(type, r1, r2, r3, r4)
+  E -> M : deliverInputValues({type,r1,r2,r3,r4})
+  M -> M : RESULT:0..4 = supplied values; systemResult = type\nRESULTS unchanged; Continue; pump()
+  note over Q,M
+    type=1 mouse: {1, WinForms MouseButtons value, x, y-stageCanvasHeight, -1};
+    type=2 wheel: {2, angleDelta.y, x, y-stageCanvasHeight, 0};
+    type=3 key: {3, keyCode, keyData, 0, 0} via KeyMap;
+    timeout: {4,0,0,0,0} via deliverInputValues.
+    Type 1 uses Left=1048576 / Right=2097152 / Middle=4194304,
+    Back=8388608 / other=16777216 (distinct from extras button 1..3).
+    QML rounds pointer coordinates; backend updates viewport pointer for type 1/2.
+    Positive timeout uses the presentation gate: [[15-console-qml-handshake.puml]].
+  end note
+end
+
+group Optional mouse extras for value-taking input
+  note over Q,B
+    TINPUT(S) / TONEINPUT(S) comma field 5 enables Mouse only when equal to 1;
+    omitted / other values disable it. Empty fields retain their positions.
+    Backend resets the modifier record at input request.
+    During mouse wait: KeyDown records modifiers, including NoModifier=0;
+    any KeyUp clears the record. Bits are not accumulated.
+  end note
+  Q -> B : clickAt(lineIndex, segmentIndex, button, eventModifiers)
+  alt WAIT-family any-key wait
+    B -> B : submitAnyKey() before button classification
+    ref over B,M : Preserve results: [[20-wait-result-contract.puml]]
+  else accepted button, mouse-input wait, button 1..3
+    B -> E : mouseButtonClicked(button, recordedBits, text, true, hasModifierState)
+    E -> E : RESULT:3=0; RESULT:1=button; RESULTS:1=text
+    opt hasModifierState (also true when recordedBits=0)
+      E -> E : RESULT:2=recordedBits
+    end
+    B -> B : submitButton(): integer wait -> integer\nstring wait -> text (integer buttons become decimal)
+    ref over B,M : Primary RESULT:0 / RESULTS:0: [[20-wait-result-contract.puml]]
+  else no accepted button / blank canvas
+    B -> B : clickBlank(): require mouse wait, button 1..3\nexclude any-key waits and INPUTMOUSEKEY
+    B -> Q : clearTextBoxRequested()
+    B -> M : timedWaitCancelRequested -> cancelTimedWait()
+    B -> E : mouseButtonClicked(button, eventBits, "", false, true)
+    E -> E : RESULT:1=button; RESULT:2=eventBits\nRESULT:3 / RESULTS:1 unchanged
+    alt string-family wait
+      B -> B : submitInputString(""): default substitution may apply
+      ref over B,M : String submission: [[20-wait-result-contract.puml]]
+    else integer-family wait
+      B -> B : remain waiting; timer stays cancelled; no primary result
+    end
+  end
+end
+note over Q,B
+  Invalid blank-click guards return without writes or cancellation.
+  Button modifiers use the optional KeyDown record; blank clicks use event modifiers.
+  No button modifier record means preserve RESULT:2.
+  Document buttons submit onPressed. Blank MouseArea uses clicked, so ListView
+  may steal drags for scrolling. Empty canvas needs no model row for clickBlank.
+  Identity, geometry and validity gates: [[29-battle-empty-button.puml]].
+end note
+@enduml

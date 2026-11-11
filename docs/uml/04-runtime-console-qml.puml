@@ -64,11 +64,9 @@ ConsoleBackend ..> Console : presentationRequested(token)
 ConsoleBackend ..> Main : generationChanged -> optional capture
 
 note right of Console
-  presentationRequested -> Qt.callLater -> syncView()
-  syncView(): forceLayout() + followOutput()
-  then backend.notifyFramePresented(token).
-  This acknowledges model/layout handling;
-  it does not guarantee a scene-graph swap or displayed pixels.
+  Presentation timing, pending timer, acknowledgement and fallback:
+  [[15-console-qml-handshake.puml]].
+  Document / viewport geometry: [[22-stage-history-scroll.puml]].
 end note
 note bottom of ConsoleBackend
   Backend owns output models, input validation and button validity.
@@ -81,6 +79,7 @@ note bottom of SystemStateMachine
   The state machine owns waits, injected timers and RESULT writes.
   EraEngine wires signals and records mouse extra slots before primary input.
   Continue / Halt / Error -> backend.notifyInputDone() closes UI wait state.
-  Details: 15 (handshake), 20 (results), 21/22 (pointer and geometry).
+  Results: [[20-wait-result-contract.puml]]; mouse slots: [[20c-mouse-input.puml]].
+  Pointer / textbox: [[21-render-input-api.puml]]; button identity: [[29-battle-empty-button.puml]].
 end note
 @enduml

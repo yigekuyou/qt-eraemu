@@ -1,0 +1,60 @@
+@startuml 26b-save-read-migration
+!pragma layout smetana
+!pragma useVerticalIf on
+' 来源：GameData/era_binary_data.cpp, GameData/Variable/variable_storage.cpp,
+'       GameProc/{execution_engine,extension_save_adapter,script_runner}.cpp
+ title 存档读取：版本、扩展验证与普通档应用顺序
+start
+:reloadSaveSnapshots：decode 二进制 / gzip
+失败再尝试 decodeText 文本;
+:检查 magic / 容器版本 / 文档结构
+仅接受 Version=1809 或 LegacyVersion1808;
+note right
+  gzip 先解开固定头之后的主体。布局以 [[11-save-format.puml]] 为权威。
+  decode / decodeText 失败不替换目标 Document。
+  不支持或损坏的普通档不进入缓存，档位可作为无数据覆盖。
+end note
+:loadSaveSnapshot：检查档位存在、游戏代码与脚本版本;
+if (检查通过?) then (yes)
+else (no)
+  :返回失败；不应用数据;
+  stop
+endif
+:ExtensionSaveAdapter::restore(extensions)
+先验证全批 tag / 重复(tag,key)身份 / XML / DT;
+if (全批有效?) then (yes)
+  :按 extensions 顺序恢复 MAP / XML / DT store;
+else (no)
+  :返回失败；扩展 store 与变量均未修改;
+  stop
+endif
+:applyBinarySave(Normal)：采集 GLOBAL 快照
+另保留全部 GLOBAL 声明槽（包括非 SAVEDATA）;
+:resetForNewGame() / setLocalContext({})\nrestoreDeclaredDefaults() / applyBinarySave(globals)\n再恢复保留的 GLOBAL 整数 / 字符串槽;
+:按存档角色列表顺序重建运行期实例
+同模板 NO 的多个实例各有独立槽;
+:按 Map 查找并应用角色 / 普通变量
+类型和维数匹配才复制；逐轴复制重叠区;
+note right
+  已映射数组超出源形状的格子补 0 / 空串。
+  整个缺失的普通变量条目保留重置后的声明默认值。
+  角色实例先按模板种子创建，再清零映射的可存档角色槽，
+  最后叠加该角色 builtin / userDefined 条目。
+  1809 私有名由段身份 + 0x1F + 名字组成；
+  仅1808精确查找失败时 findLegacyName，重名取排序首项。
+  整数 / 字符串运行期解析保持各自 locus 入口：[[16-variable-persistence-boundaries.puml]]。
+end note
+:更新 LASTLOAD_NO / LASTLOAD_VERSION / LASTLOAD_TEXT;
+note right: LASTLOAD_VERSION = scriptVersion，不是容器版本。
+:emit gameStateLoaded();
+:ScriptRunner 信号连接清 loops、调用上下文、
+functionLocals 与活动 event chain;
+:loadSaveSnapshot 成功返回；调用方继续载入后流程;
+stop
+legend bottom
+  GLOBAL 载入也先校验/恢复扩展，再 applyBinarySave(Global)，
+  不走普通档的重置、角色重建及 LASTLOAD/gameStateLoaded 流程。
+  系统 LOADGAME 丢弃旧菜单快照并排队 post-load：[[20b-saveload-return.puml]]。
+  写出与扩展重新采集：[[26-ast-save-migration.puml]]。
+endlegend
+@enduml

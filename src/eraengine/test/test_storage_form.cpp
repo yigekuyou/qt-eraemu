@@ -120,9 +120,9 @@ static void allocatedSlotsCountsMaterializedCells() {
     storage.setGlobalInt2DRaw(runtime, 1, 2, 7);
     verify(storage.allocatedSlots(runtime) == 6 && storage.shapeOf(runtime, scope).isEmpty(),
            "runtime geometry and cells cannot invent a declaration shape");
-    verify(storage.arraySize(runtime, scope) == storage.allocatedSlots(runtime)
-               && storage.arrayLengths(runtime, scope) == QList<int>({storage.allocatedSlots(runtime)}),
-           "array queries without declared shape fall back to allocated cells");
+    // C# Creator.Method.cs:2372-2375 rejects unknown tokens; cells are diagnostic only.
+    verify(storage.arraySize(runtime, scope) == 0,
+           "internal missing-shape query never exposes allocated cells");
     const QString configured = QStringLiteral("DA");
     const auto configuredShape = storage.variableConfig().getSize2D(configured);
     (void)storage.getGlobalInt2DRaw(configured, 0, 0);

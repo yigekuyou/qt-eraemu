@@ -35,7 +35,7 @@
 //        · 私有多维（L2/L3/M3）：arraySize 曾按「当前帧」解析、与 VARSIZE 不一致；
 //        · CHARADATA 多维（C2）曾是 0（形状没进声明查询路径）。
 //   4. 「容器分配量」不再是形状来源：未声明的运行时数组 shapeOf 为空，
-//      arraySize 只报已分配槽位数；2D/3D 的运行期外接几何（越界写长出来的
+//      arraySize 不使用分配量；2D/3D 的运行期外接几何（越界写长出来的
 //      边界）同样不进形状 —— VARSIZE 与「有没有人先写过」无关（第 6 节）。
 // ---------------------------------------------------------------------------
 
@@ -43,6 +43,7 @@
 #include <QDebug>
 #include <QStringList>
 #include <QSharedPointer>
+#include <stdexcept>
 
 #include "ast/ast_builder.h"
 #include "ast/expression_evaluator.h"
@@ -76,8 +77,59 @@ static QString join(const QList<int>& lengths) {
 // 系统数组与用户数组同一条问法、"形状是装载期事实"）已迁到
 // test/example/ERB/42_ARRAY_SHAPE.ERB（组 42）；这里只保留脚本看不到的部分
 // （shapeOf/私有段身份/VariableConfig 默认值/角色变量形状）。
+// C2: exercise the loaded script, including names with pre-existing internal cells.
+static void unknownVarsizeRejectsAllocatedStorage() {
+    for (int mode = 0; mode < 4; ++mode) {
+        ProcessState state;
+        EraParseTable table(&state);
+        VariableStorage storage;
+        ExpressionEvaluator evaluator;
+        ExecutionEngine engine(&storage, nullptr);
+        ScriptRunner runner(&table, &engine, &state, &storage);
+        table.setVariableStorage(&storage);
+        table.setExpressionEvaluator(&evaluator);
+        engine.setParseTable(&table);
+        engine.setExpressionEvaluator(&evaluator);
+        runner.setExpressionEvaluator(&evaluator);
+        const QString name = QStringLiteral("C2_UNKNOWN");
+        const auto lines = table.buildScriptAst("c2.ERB", QStringList{
+            "@C2", "#DIMS GLOBAL QUERY_NAME", "#DIM GLOBAL C2_MATRIX, 2, 3",
+            "#DIMS GLOBAL C2_CUBE, 2, 3, 4",
+            R"(A:0 = VARSIZE("C2_MATRIX",1))", "A:1 = C2_MATRIX:0:0",
+            R"(A:2 = VARSIZE("C2_CUBE",2))", "RESULTS:0 = C2_CUBE:0:0:0",
+            "A:3 = VARSIZE(QUERY_NAME)", "RETURN"});
+        check(table.loadScript("c2.ERB", lines), "C2 production fixture loads");
+        storage.setSaveVariableTable(&table.variableTable());
+        table.markLoadComplete();
+        storage.setGlobalStr1DInCurrentFrame("QUERY_NAME", 0, name);
+        if (mode == 1) storage.setGlobalInt1DInCurrentFrame(name, 4, 7);
+        if (mode == 2) storage.setGlobalInt2DInCurrentFrame(name, 1, 2, 7);
+        if (mode == 3) storage.loadVariableSizesFromText(name + ",7", "C2 fixture");
+        QString diagnostic;
+        QObject::connect(&runner, &ScriptRunner::errorOccurred,
+                         [&diagnostic](const QString& message) { diagnostic = message; });
+        table.setEntryPoint("C2");
+        const auto result = runner.runToCompletion();
+        check(result == ExecState::Error,
+              QStringLiteral("C2 mode %1: VARSIZE rejects unknown name regardless of cells/config").arg(mode));
+        check(diagnostic.contains(name) && diagnostic.contains(QStringLiteral("不是变量名")),
+              QStringLiteral("C2 mode %1: variable-name diagnostic: %2").arg(mode).arg(diagnostic));
+        check(storage.getSystemVariable("A", 0) == 3 && storage.getSystemVariable("A", 1) == 0
+                  && storage.getSystemVariable("A", 2) == 4
+                  && storage.getGlobalStr1DInCurrentFrame("RESULTS", 0).isEmpty(),
+              "C2 declared lazy arrays expose lengths and zero/empty defaults before any write");
+        bool rejected = false;
+        try { (void)storage.arrayLengths(name, eravar::kGlobalScope); }
+        catch (const std::runtime_error& error) {
+            rejected = QString::fromUtf8(error.what()).contains(name);
+        }
+        check(rejected, QStringLiteral("C2 mode %1: arrayLengths rejects unknown name").arg(mode));
+    }
+}
+
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
+    unknownVarsizeRejectsAllocatedStorage();
 
     ProcessState state;
     EraParseTable pt(&state);
@@ -285,10 +337,8 @@ int main(int argc, char* argv[]) {
         for (int i = 0; i < 5; ++i) vs.setGlobalStr1DInCurrentFrame(QStringLiteral("RUNTIME_ONLY"), i, QStringLiteral("x"));
         check(vs.shapeOf(QStringLiteral("RUNTIME_ONLY"), eravar::kGlobalScope).isEmpty(),
               QStringLiteral("写入容器后 shapeOf 仍为空（分配量不进形状）"));
-        check(vs.arraySizeInCurrentFrame(QStringLiteral("RUNTIME_ONLY")) == vs.allocatedSlots(QStringLiteral("RUNTIME_ONLY")),
-              QStringLiteral("无形状名字的 arraySize == allocatedSlots（容器事实）"));
-        check(vs.arraySizeInCurrentFrame(QStringLiteral("RUNTIME_ONLY")) == 5,
-              QStringLiteral("无形状名字的 arraySize == 写入的槽位数 5"));
+        check(vs.arraySizeInCurrentFrame(QStringLiteral("RUNTIME_ONLY")) == 0,
+              QStringLiteral("内部长度查询不从未知名的分配量推断形状"));
     }
 
     // 6) 运行期外接几何**不进形状**：VARSIZE 的答案与执行顺序无关。
@@ -310,11 +360,9 @@ int main(int argc, char* argv[]) {
               "写之后：shapeOf 仍为空（外接边界不进形状）");
         check(before.getGlobalInt2DInCurrentFrame(name, 3, 4) == 7,
               "写扩边界仍在：写进去的元素读得回来（取址未被削弱）");
-        // 容器事实仍然可读（不是形状）：已分配槽位数 = 扁平容器总数。
-        check(before.arraySizeInCurrentFrame(name) == before.allocatedSlots(name),
-              "无形状名字的 arraySize 仍 == allocatedSlots（容器事实）");
-        check(before.arraySizeInCurrentFrame(name) == product(QList<int>{4, 5}),
-              "外接边界 [3][4] 分配全部扁平槽位（容器事实，不冒充形状）");
+        // C# GetVariableToken(null) throws; internal cells never supply script lengths.
+        check(before.arraySizeInCurrentFrame(name) == 0,
+              "未知名的内部长度查询不会暴露分配量");
 
         // 顺序 2：先写，再读 —— 与顺序 1 的第二次读逐项相同。
         VariableStorage after;

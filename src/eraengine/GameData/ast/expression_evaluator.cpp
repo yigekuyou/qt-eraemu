@@ -2619,6 +2619,12 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         } else {
             name = S(0);
         }
+        // C# emuera.em/.../Statements/Function/Creator.Method.cs:2372-2375:
+        // GetVariableToken(...) == null -> CodeEE(trerror.NotVariableName).
+        // Validate before querying shape/configuration: allocated cells are not tokens.
+        if (storage && !storage->isDeclaredVariable(name, scope))
+            throw std::runtime_error(QStringLiteral("VARSIZE：第1个参数(\"%1\")不是变量名")
+                                         .arg(name).toStdString());
         const int dim = node.arguments().size() >= 2 ? static_cast<int>(I(1)) : 0;
         // 各维长度 = 形状（**唯一**入口：声明 lengths -> 装载期尺寸表），按 C# 的
         // GetLength(dim) 口径取第 dim 维（0 起、不含角色号位）。维号越界 = 0
@@ -2627,21 +2633,9 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         // CONST array values and their lengths share VariableTable's scoped name resolver.
         if (size <= 0 && dim == 0 && m_constArraySizeProvider)
             size = m_constArraySizeProvider(name, scope);
-        // LOCAL / LOCALS / ARG / ARGS 没有「声明形状」（尺寸来自 #LOCALSIZE /
-        // 函数形参个数），C# 走 LocalVariableToken.GetLength() 报**当前帧的槽位数**
-        // —— `@F ... #LOCALSIZE 40` 里 VARSIZE("LOCAL") 必须是 40，否则
-        // era 系脚本的 `VARSIZE ローカル` 保护全废。容器事实由 storage 回答
-        // （arraySize 的第二段就是 allocatedSlots）。
-        if (size <= 0 && dim == 0 && storage) {
-            size = storage->arraySize(name, scope);
-        }
-        // C# VarsizeMethod.GetIntValue checks GetVariableToken even when the
-        // name is a constant string. UniqueRestructure leaves unknown names
-        // unfolded, so this is a runtime error rather than a zero-sized array.
-        if (size <= 0 && storage && !storage->isDeclaredVariable(name, scope)) {
-            throw std::runtime_error(QStringLiteral("VARSIZE：未声明的变量名\"%1\"")
-                                         .arg(name).toStdString());
-        }
+        // LocalVariableToken.GetLength (VariableToken.cs:555-563) returns the
+        // current frame's declared size. No generic allocated-slot fallback.
+        if (size <= 0 && dim == 0 && storage) size = storage->arraySize(name, scope);
         out = QVariant::fromValue<qint64>(size);
         return true;
     }

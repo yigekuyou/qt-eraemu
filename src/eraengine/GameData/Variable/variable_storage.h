@@ -445,12 +445,14 @@ public:
         // 已解析存储键版本（调用方已经做过 storageName 解析时用）。
         [[nodiscard]] ArrayShape shapeOfKey(const QString& storageKey) const;
 
-        // 「数组长度」：有形状 = 第 0 维长度（唯一形状入口）；没有形状的名字
-        // （未声明的运行时 1D / 未定稿 DYNAMIC）才报**已分配槽位数**（容器事实，非形状）。
+        // 内部长度查询：声明/配置的首维，LOCAL/ARG 家族取当前帧尺寸。
+        // 无形状返回 0；脚本 VARSIZE 与 arrayLengths 必须先验证变量身份。
         // 单参重载 = **当前帧**（旧语义，等价于 explicit 的 privateScopeId）；要按
         // 某个段问私有变量就传 scope。
         [[nodiscard]] int arraySizeInCurrentFrame(const QString& name) const;
         [[nodiscard]] int arraySize(const QString& name, eravar::ScopeId scope) const;
+        // 纯内部诊断 API：非形状、非脚本可见，禁止参与脚本长度语义。
+        // C# 无 lazy allocation 或对应 API；仅用于存储实现的诊断测试。
         // 已解析存储键的实际槽位数：多维统计扁平容器的全部槽位，
         // CHARADATA 统计已分配角色块之和；仅登记 geometry 不分配槽位，返回 0。
         // 不含容器预留 capacity，不从声明/geometry 推算；声明形状见 shapeOf。

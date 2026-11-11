@@ -207,3 +207,30 @@ FIXED @7c8985f — test_storage_form::allocatedSlotsCountsMaterializedCells / te
 七项关闭依据是上述实现提交与生产入口回归；图只记录新事实。最终验证覆盖 warnings-as-errors 全量构建、79 项串行 CTest、全部 `.puml` 的 `plantuml -checkonly` 及 `git grep` 残留错误描述检查；执行结果和原红灯关键行集中保存在 `.goose/ralph/work-summary.txt`。不扩大为对所有宿主、游戏或平台的验证保证。
 
 最终收尾验证（迭代15，2026-11-11）：`cmake --build build-debug -j12` 成功，`EMUERA_WARNINGS_AS_ERRORS=ON`，无告警；`ctest --test-dir build-debug --output-on-failure` 串行 **79/79** 全绿。全部 33 张图 `plantuml -checkonly docs/uml/*.puml` 退出 0；`git grep` 对当前图的旧多入口、旧静态可变 store、旧首维返回与旧通知后写等待描述无匹配（退出 1）；基线历史描述只保留于本文明确标记的历史段落。`git diff 2135ef2 --check` 通过。详细日志为 `.goose/ralph/audit-final-iteration15-{build,ctest,plantuml,description-grep,diff-check}.log`。
+
+
+## C# 对照（2026-11-11 第二轮）
+
+本轮迭代仅推进 C2；C1/C3/C4/C5/C6 尚未完成对照，禁止按全项 SHIP。
+
+| 编号 | C# 出处 | C# 行为 | 端口原行为 | 本轮动作（改/已核无需改） |
+| --- | --- | --- | --- | --- |
+| C1 | 待逐项核对 IdentifierDictionary | 待核 | SAVEDATA 限定守卫 | 待处理 |
+| C2 | `emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2372-2381`，`var == null` → `throw new CodeEE(string.Format(trerror.NotVariableName.Text,...))`；`Emuera/GameData/Function/Creator.Method.cs:368-376`，原文 `VARSIZEの1番目の引数`、`が変数名ではありません` | 两树一致：先验证 token，再 GetLength；无容量回落 | 已分配的未知名绕过末尾检查；arrayLengths 以 cells 回落 | 改：先验证；arrayLengths 未知名抛错；arraySize 无形状返回 0；allocatedSlots 降为内部诊断 |
+| C2 lazy | `emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableData.cs:25-29`，`long[][,]` / `string[][,]`；`VariableToken.cs:555-563`，`return size` | C# 整块数组，局部 token 返回帧尺寸 | 声明形状与 lazy cells 分离 | 保留内部 lazy 分配；生产脚本验证声明后即取长、未写读零/空；LOCAL/ARG 显式帧路径保留 |
+| C3 | 待核 VariableData.RemoveEM*Data | 待核 reset 名单及三族区别 | 待核 | 待处理 |
+| C4 | 待核 WaitInput 与 INPUT 消费语句 | 待核 | 待核 | 待处理 |
+| C5 | 待核 IfFileLoadClearLabelWithPath | 待核文件粒度 | 待核 | 待处理 |
+| C6 | 待核 setWaitInput 调用方 | 待核延后路径顺序 | 待核 | 待处理 |
+
+### C2 对上一轮 #7 裁决的修正
+
+上节“生产调用点为 arraySize / arrayLengths 的无声明形状回落”现已撤销：C# 不存在这种回落。
+`allocatedSlots` 仅供存储内部诊断与实现测试，生产代码没有任何调用点；统计 materialized cells 的
+测试可保留为内部实现检查，不作为 C# 契约。`test_array_shape` 的 RUNTIME_ONLY / RUNTIME_2D
+以及 `test_storage_form::allocatedSlotsCountsMaterializedCells` 的 “array queries without declared
+shape fall back to allocated cells” 断言原来将未知名字的分配量提升成脚本长度，与上列 C#
+2372-2375 的空 token 致命错误相反，已反转。未知名有 cells 或 VariableSize 配置均不能成为 token。
+新增测试复用已有 test_array_shape 注册，未新增/删除测试目标，无需修改 CMake 注册。
+
+验证状态见 `.goose/ralph/work-summary.txt`；首轮红测因夹具编译错误未到语义断言，不能声称先红后绿已完成。

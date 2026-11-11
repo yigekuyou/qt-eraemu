@@ -21,6 +21,7 @@
 #include <cstring>
 #include <algorithm>
 #include <limits>
+#include <stdexcept>
 #include <QSet>
 #include <QDebug>
 #include "eraengine_log.h"
@@ -877,11 +878,15 @@ int VariableStorage::arraySizeInCurrentFrame(const QString& name) const
 
 int VariableStorage::arraySize(const QString& name, eravar::ScopeId scope) const
 {
-        const ArrayShape shape = shapeOf(name, scope);   // 形状的唯一入口
-        if (!shape.isEmpty()) return shape.lengthOf(0);
-        // 没有形状的名字（未声明的运行时 1D / 未定稿 DYNAMIC）：容器已分配槽位数。
-        // 这是**容器事实**，不是形状 —— 形状唯一的答案在 shapeOf。
-        return allocatedSlots(storageName(name, scope));
+        // C# LocalVariableToken.GetLength(), VariableToken.cs:555-563: frame size.
+        const QString key = storageName(name, scope);
+        if (key == QLatin1String("LOCAL")) return m_localIntVars.size();
+        if (key == QLatin1String("LOCALS")) return m_localStrVars.size();
+        if (key == QLatin1String("ARG")) return m_argIntVars.size();
+        if (key == QLatin1String("ARGS")) return m_argStrVars.size();
+        const ArrayShape shape = shapeOfKey(key);
+        // Internal callers may probe missing shapes; allocatedSlots is diagnostic only.
+        return shape.lengthOf(0);
 }
 
 int VariableStorage::allocatedSlots(const QString& key) const
@@ -914,11 +919,15 @@ QList<int> VariableStorage::arrayLengthsInCurrentFrame(const QString& name) cons
 
 QList<int> VariableStorage::arrayLengths(const QString& name, eravar::ScopeId scope) const
 {
-    const ArrayShape shape = shapeOf(name, scope);   // 形状的唯一入口
-    if (!shape.isEmpty()) return shape.lengths;
-    // 无形状的名字退化为「已分配槽位数」这一个数（容器事实）。
-    const int slotCount = allocatedSlots(storageName(name, scope));
-    return slotCount > 0 ? QList<int>{slotCount} : QList<int>();
+    // Same token validation as C# VarsizeMethod, Creator.Method.cs:2372-2375.
+    if (!isDeclaredVariable(name, scope))
+        throw std::runtime_error(QStringLiteral("数组长度查询：\"%1\"不是变量名")
+                                     .arg(name).toStdString());
+    const QString key = storageName(name, scope);
+    if (key == QLatin1String("LOCAL") || key == QLatin1String("LOCALS")
+        || key == QLatin1String("ARG") || key == QLatin1String("ARGS"))
+        return {arraySize(name, scope)};
+    return shapeOfKey(key).lengths;
 }
 
 void VariableStorage::ensureArraySizeInCurrentFrame(const QString& name, int size, bool stringArray)

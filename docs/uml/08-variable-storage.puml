@@ -81,9 +81,10 @@ note right of VariableStorage
   shape stays empty. allocatedSlots() counts actual flat int/string slots,
   excluding reserved capacity; registering geometry alone returns zero.
   CHARADATA counts allocated arena cells across materialized character blocks.
-  arraySize/arrayLengths prefer shapeOf; only missing shapes fall back to
-  allocated slots (a single flat count, not inferred multidimensional lengths).
-  Contract decision (a) and regressions: [[AUDIT.md#capacity]].
+  allocatedSlots is internal diagnostics only, never script-visible.
+  arraySize uses shapeOf or the explicit LOCAL/ARG frame size; missing shapes return 0.
+  VARSIZE and arrayLengths reject unknown variable tokens before any shape query.
+  C# comparison C2 and regressions: [[AUDIT.md]].
 
   Named 1D array commands dispatch through get/set*Element1D(). RESULT,
   LOCAL and ARG use integer system slots; RESULTS is a flat global string

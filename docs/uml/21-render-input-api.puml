@@ -55,6 +55,9 @@ note right of ConsoleBackend
   col = x / columnWidthPx, then updatePointer(row,col).
   updatePointer scans published line blocks (including overhang),
   pixel bounds/clips and depth; nonbutton hit gives "".
+  Box bounds use boxW/boxH (background/border paint extent),
+  images use pxWidth/pxHeight; both apply clipWidth/clipHeight.
+  Later blocks at the same depth overwrite earlier hits.
   Integer button value is decimal text; string button keeps its text.
   MOUSEB returns this stored pointingButton value.
 end note

@@ -1893,9 +1893,14 @@ void ConsoleBackend::updatePointer(double row, double col) {
             const double left = block.value("pxLeft").toDouble() >= 0
                 ? block.value("pxLeft").toDouble() : block.value("col").toDouble() * m_layout.columnWidthPx();
             const double top = r * m_lineHeight + block.value("pxTop").toDouble();
-            const bool image = block.value("kind").toString() == QLatin1String("image");
-            double width = block.value(image ? "pxWidth" : "width").toDouble();
-            double height = block.value(image ? "pxHeight" : "height").toDouble();
+            const QString kind = block.value("kind").toString();
+            const bool image = kind == QLatin1String("image");
+            const bool box = kind == QLatin1String("box");
+            // Box layout occupies one grid cell but paints the div background
+            // or border rectangle. Match ConsoleBlock's naturalLayoutWidth/Height
+            // before applying the same clip limits, in engine pixels.
+            double width = block.value(box ? "boxW" : image ? "pxWidth" : "width").toDouble();
+            double height = block.value(box ? "boxH" : image ? "pxHeight" : "height").toDouble();
             if (block.value("clipWidth").toInt() >= 0) width = qMin(width, block.value("clipWidth").toDouble());
             if (block.value("clipHeight").toInt() >= 0) height = qMin(height, block.value("clipHeight").toDouble());
             const int depth = block.value("divDepth").toInt();

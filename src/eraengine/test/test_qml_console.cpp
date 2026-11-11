@@ -45,6 +45,7 @@
 #include "print_template.h"
 #include "audio_pipeline_pool.h"
 #include "resource_image_provider.h"
+#include "graphics_store.h"
 
 // QML 的绑定成环（"Binding loop detected for property …"）只在运行期以 qWarning
 // 形式出现，QML 侧看不见也断言不了 —— 挂了这两个函数的绑定的取值可能仍然是
@@ -107,6 +108,13 @@ public:
     }
     Q_INVOKABLE void clearTextbox(QObject* object) {
         emit static_cast<ConsoleBackend*>(object)->clearTextBoxRequested();
+    }
+    Q_INVOKABLE void makePointerImage() {
+        GraphicsStore::spriteDispose(QStringLiteral("pointer_blue"));
+        GraphicsStore::gDispose(9876);
+        GraphicsStore::gCreate(9876, 160, 80);
+        GraphicsStore::gClear(9876, QColor(Qt::blue));
+        GraphicsStore::spriteCreate(QStringLiteral("pointer_blue"), 9876);
     }
     Q_INVOKABLE void printHtml(QObject* object, const QString& html) {
         qobject_cast<ConsoleBackend*>(object)->printTemplate(

@@ -1093,6 +1093,49 @@ TestCase {
         spy.destroy();
     }
 
+    function test_boxPointerMatchesPaint_data() {
+        return [
+            {tag: "cover-origin", x: 5, y: 5, depth: 0, boxFirst: false, clipped: false, expected: "", covered: true},
+            {tag: "cover-far", x: 100, y: 40, depth: 0, boxFirst: false, clipped: false, expected: "", covered: true},
+            {tag: "cover-right-inside", x: 119, y: 40, depth: 0, boxFirst: false, clipped: false, expected: "", covered: true},
+            {tag: "cover-bottom-inside", x: 100, y: 59, depth: 0, boxFirst: false, clipped: false, expected: "", covered: true},
+            {tag: "cover-right-edge", x: 120, y: 40, depth: 0, boxFirst: false, clipped: false, expected: "7", covered: false},
+            {tag: "cover-bottom-edge", x: 100, y: 60, depth: 0, boxFirst: false, clipped: false, expected: "7", covered: false},
+            {tag: "background-depth-origin", x: 5, y: 5, depth: 10, boxFirst: false, clipped: false, expected: "7", covered: false},
+            {tag: "background-depth-far", x: 100, y: 40, depth: 10, boxFirst: false, clipped: false, expected: "7", covered: false},
+            {tag: "later-button", x: 100, y: 40, depth: 0, boxFirst: true, clipped: false, expected: "7", covered: false},
+            {tag: "clip-inside", x: 79, y: 39, depth: 0, boxFirst: true, clipped: true, expected: "7", covered: false},
+            {tag: "clip-right-edge", x: 80, y: 39, depth: 0, boxFirst: true, clipped: true, expected: "", covered: true},
+            {tag: "clip-bottom-edge", x: 79, y: 40, depth: 0, boxFirst: true, clipped: true, expected: "", covered: true}
+        ];
+    }
+
+    function test_boxPointerMatchesPaint(data) {
+        backend.stageMode = false;
+        backend.clearAll();
+        // Opaque red div background and an opaque blue button image. Assert the
+        // actual composited pixel before comparing MOUSEB, not just model z.
+        consoleFixture.makePointerImage();
+        const boxHtml = "<div rect='0px,0px,120px,60px' depth='" + data.depth
+                      + "' color='#ff0000'></div>";
+        const buttonHtml = "<div rect='0px,0px," + (data.clipped ? "80px,40px" : "160px,80px")
+                         + "'><button value='7'><img src='pointer_blue' width='160px' height='80px'></button></div>";
+        consoleFixture.printHtml(backend, data.boxFirst ? boxHtml + buttonHtml : buttonHtml + boxHtml);
+        backend.flush(); view.syncView();
+        const first = view.blockAt(0, 0);
+        verify(first !== null);
+        // Convert engine pixels through the rendered row, including scroll origin.
+        const point = first.parent.mapToItem(view, data.x * view.cellWidth / (view.fontSize / 2),
+                                             data.y * view.cellHeight / view.lineHeight);
+        wait(20);
+        const image = grabImage(view);
+        compare(image.red(Math.floor(point.x), Math.floor(point.y)), data.covered ? 255 : 0, "paint red");
+        compare(image.blue(Math.floor(point.x), Math.floor(point.y)), data.covered ? 0 : 255, "paint blue");
+        mouseMove(view, point.x, point.y);
+        wait(1);
+        compare(backend.pointingButton(), data.expected, "viewport hover must match painted box/button and clipping");
+    }
+
     // 同一 rect 内先画非按钮底图、再画按钮图片时，按钮命中区必须位于
     // 底图之上；这是 FL3.8 肖像缩略图的实际 HTML 结构。
     function test_overlappingThumbnailButtonWinsHitTest() {

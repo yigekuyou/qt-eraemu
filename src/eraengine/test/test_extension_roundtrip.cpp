@@ -79,18 +79,47 @@ int main(int argc, char** argv) {
                              qPrintable(child.errorString()), qPrintable(dir.path()), diagnostics.constData());
                 return 1;
             }
-            qInfo().noquote() << mode << "process: payload, live objects and save assertions passed";
+            std::fprintf(stderr, "%s process: payload, live objects and save assertions passed\n", qPrintable(mode));
         }
         return 0;
     }
     if (args.size() != 3 || (args[1] != "write" && args[1] != "read")) return 20;
+    // Compile every command/query during the real public game load. expressionAst
+    // is a load-time API and intentionally rejects new source after finalization.
+    const QStringList commands{"RESULT = MAP_SET(\"M\", \"a\", \"changed\")",
+        "SAVEDATA 0, \"extensions\"", "SAVEGLOBAL", "LOADGLOBAL"};
+    QStringList queries;
+    for (bool global : {false, true}) {
+        const QString m = global ? "G" : "M", x = global ? "GX" : "X", t = global ? "GT" : "T";
+        queries << QString("MAP_GET(\"%1\", \"a\")").arg(m)
+            << QString("XML_TOSTR(\"%1\")").arg(x)
+            << QString("DT_COLUMN_LENGTH(\"%1\")").arg(t)
+            << QString("DT_ROW_LENGTH(\"%1\")").arg(t)
+            << QString("DT_CELL_GET(\"%1\", 0, \"id\")").arg(t)
+            << QString("DT_CELL_GET(\"%1\", 1, \"id\")").arg(t)
+            << QString("DT_CELL_GETS(\"%1\", 0, \"name\")").arg(t)
+            << QString("DT_CELL_GETS(\"%1\", 1, \"name\")").arg(t)
+            << QString("DT_CELL_GETS(\"%1\", 2, \"name\")").arg(t)
+            << QString("DT_CELL_GETS(\"%1\", 0, \"odd &\\\"名\")").arg(t)
+            << QString("DT_SELECT(\"%1\", \"name IS NULL\")").arg(t)
+            << QString("DT_SELECT(\"%1\", \"name = 'A&B<界>\\\"'\")").arg(t);
+    }
+    queries << "MAP_EXIST(\"UNLISTED\")" << "XML_EXIST(\"UNLISTED_XML\")" << "DT_EXIST(\"UNLISTED_DT\")";
     const auto put = [&](const QString& path, const QByteArray& bytes) {
         QFile file(args[2] + "/" + path);
         return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
     };
     if (args[1] == "write") {
         if (!QDir(args[2]).mkpath("CSV/sub/deep") || !QDir(args[2]).mkpath("ERB")
-            || !put("ERB/main.ERB", "@SYSTEM_TITLE\nQUIT\n")
+            || !put("ERB/main.ERB", (QStringList{"@SYSTEM_TITLE", "QUIT", "@ROUNDTRIP_PROBE"}
+                + commands + [&] {
+                    QStringList lines;
+                    for (const auto& query : queries) {
+                        const bool str = query.startsWith("MAP_GET") || query.startsWith("XML_TOSTR") || query.startsWith("DT_CELL_GETS");
+                        lines << (str ? "RESULTS '= " : "RESULT = ") + query;
+                    }
+                    return lines;
+                }() + QStringList{"RETURN"}).join('\n').toUtf8())
             || !put("emuera.config", QStringLiteral("大文字小文字の違いを無視する:YES\nSystemSaveInBinary:YES\nサブディレクトリを検索する:NO\n").toUtf8())
             || !put("CSV/VariableSize.csv", "SAVE_MAPS,WRONG_SOURCE\n")
             || !put("CSV/NotVarExt.csv", "SAVE_MAPS,WRONG_FILE\n")
@@ -100,7 +129,7 @@ int main(int argc, char** argv) {
     }
     EraEngine game;
     game.setGameDirectory(args[2]);
-    if (game.hasError()) return 22;
+    if (game.hasError()) { std::fprintf(stderr, "public game load failed: %s\n", qPrintable(args[2])); return 22; }
     VariableStorage& storage = *game.getVariableStorage();
     const auto& config = storage.variableConfig();
     if (config.extensionKeys(false, "MAPS") != QStringList{"M", "missing", "m", "tail", "last"}
@@ -112,16 +141,32 @@ int main(int argc, char** argv) {
     ExecutionEngine& engine = *game.getExecutionEngine();
     ExpressionEvaluator& evaluator = *game.getExpressionEvaluator();
     EraParseTable& table = *game.getParseTable();
+    const auto* probe = table.userFunction("ROUNDTRIP_PROBE");
+    if (!probe) { std::fprintf(stderr, "public load did not compile ROUNDTRIP_PROBE\n"); return 27; }
+    const auto loadedLine = [&](const QString& text) -> const LogicalLine* {
+        for (int i = 0; const auto* line = table.lineAt(probe->script, i); ++i)
+            if (line->raw.trimmed() == text) return line;
+        return nullptr;
+    };
     QStringList errors;
     QObject::connect(&engine, &ExecutionEngine::errorOccurred, [&](const QString& error) { errors << error; });
     // SAVEDATA/SAVEGLOBAL preserve RESULT; MAP_SET and LOADGLOBAL return 1.
     const auto run = [&](const QString& text, qint64 expectedResult = -999) {
         errors.clear();
         storage.setSystemVariable("RESULT", 0, -999);
-        engine.executeLogicalLine(AstBuilder::build(text, ScriptPosition("roundtrip.ERB", 1, 1),
-            [&](const QString& expr) { return table.expressionAst(expr); }));
+        const auto* line = loadedLine(text);
+        if (!line || line->isError || !line->argument.typeOk) {
+            std::fprintf(stderr, "command=%s load error=%s RESULT=%lld\n", qPrintable(text),
+                line ? qPrintable(line->errMes() + line->argument.typeError) : "missing line",
+                static_cast<long long>(storage.getSystemVariable("RESULT", 0)));
+            return false;
+        }
+        engine.executeLogicalLine(*line);
         const bool ok = errors.isEmpty() && storage.getSystemVariable("RESULT", 0) == expectedResult;
-        if (!ok) qCritical() << text << "errors:" << errors << "RESULT:" << storage.getSystemVariable("RESULT", 0);
+        if (!ok) std::fprintf(stderr, "command=%s errors=[%s] RESULT=%lld expected=%lld\n",
+            qPrintable(text), qPrintable(errors.join(" | ")),
+            static_cast<long long>(storage.getSystemVariable("RESULT", 0)),
+            static_cast<long long>(expectedResult));
         return ok;
     };
     if (args.at(1) == "write") {
@@ -162,10 +207,14 @@ int main(int argc, char** argv) {
     if (!checkFiles()) return 6;
     // Query restored objects through the same evaluator used by ERB commands.
     const auto valueIs = [&](const QString& expr, const QVariant& expected) {
-        const auto ast = table.expressionAst(expr);
+        const bool str = expr.startsWith("MAP_GET") || expr.startsWith("XML_TOSTR") || expr.startsWith("DT_CELL_GETS");
+        const auto* line = loadedLine((str ? "RESULTS '= " : "RESULT = ") + expr);
+        const auto ast = line && line->arguments.size() > 1 ? line->arguments[1].ast : QSharedPointer<ExpressionNode>();
         const QVariant actual = ast ? evaluator.evaluate(*ast, &storage, nullptr) : QVariant();
         if (!errors.isEmpty() || !actual.isValid() || actual != expected) {
-            qCritical() << expr << "actual:" << actual << "expected:" << expected << errors;
+            std::fprintf(stderr, "query=%s actual=%s (%s) expected=%s (%s) errors=[%s]\n",
+                qPrintable(expr), qPrintable(actual.toString()), actual.typeName() ? actual.typeName() : "invalid",
+                qPrintable(expected.toString()), expected.typeName(), qPrintable(errors.join(" | ")));
             return false;
         }
         return true;

@@ -57,6 +57,7 @@
 #include "ast/name_interner.h"
 #include "ast/variable_table.h"
 #include "erb_loader.h"
+#include "game_paths.h"
 #include "era_parse_table.h"
 #include "load_passes.h"
 #include "process_state.h"
@@ -1191,6 +1192,46 @@ int main(int argc, char* argv[]) {
         check(declReturn && !declReturn->isError && declReturn->arguments.first().ast
                   && declReturn->arguments.first().ast->valueType() == OperandType::Str,
               "(d) 收尾绑定使用当前版本的字符串声明");
+    }
+
+    // Opaque SAF IDs cannot be split to find parents; caller supplies provider URIs.
+    {
+        for (const QString& uri : QStringList{
+                 "content://provider/tree/primary%3Agame/document/opaque%3A42",
+                 "content://provider/tree/id/document/primary%3Agame%2FERB",
+                 "content://provider/document/no-parent"}) {
+            QString error;
+            check(GamePaths::renameDirectories(uri, {}, &error).isEmpty() && !error.isEmpty(),
+                  "SAF missing CSV yields diagnostic without guessed URI");
+            const QString csv = "content://provider/tree/id/document/completely-unrelated-7";
+            check(GamePaths::renameDirectories(uri, csv, &error) == QStringList{csv} && error.isEmpty(),
+                  "SAF explicit provider CSV URI is preserved verbatim");
+        }
+    }
+    // Default port order is case-sensitive UTF-16 order for shallow loading.
+    // Lock the winning duplicate, independently of file creation/parse completion order.
+    {
+        QTemporaryDir tmp;
+        for (const QString& name : QStringList{"ä.ERB", "a.ERB", "Z.ERB"})
+            check(writeUtf8(tmp.filePath(name), "@SORT_WIN\nRETURN 1\n"), "write collation fixture");
+        for (bool parallel : {false, true}) {
+            ProcessState state; VariableStorage storage; EraParseTable table(&state);
+            table.setVariableStorage(&storage);
+            ErbLoader loader; loader.setParseTable(&table); loader.setParallelLoad(parallel);
+            loader.setDirectoryLoadOrder(ErbLoader::DirectoryLoadOrder::ShallowFirst);
+            check(loader.sortWithFilename(), "port default keeps deterministic sorting");
+            check(loader.loadDirectory(tmp.path()), "load collation fixture"); table.markLoadComplete();
+            const auto* winner = table.userFunction("SORT_WIN");
+            check(winner && winner->script.endsWith("Z.ERB"), "UTF-16 shallow ordering: Z wins before a and ä");
+        }
+        const QFileInfoList listed = QDir(tmp.path()).entryInfoList(QDir::Files, QDir::NoSort);
+        ProcessState state; VariableStorage storage; EraParseTable table(&state); table.setVariableStorage(&storage);
+        ErbLoader loader; loader.setParseTable(&table); loader.setParallelLoad(false);
+        loader.setDirectoryLoadOrder(ErbLoader::DirectoryLoadOrder::ShallowFirst); loader.setSortWithFilename(false);
+        check(loader.loadDirectory(tmp.path()), "explicit NO loads provider order"); table.markLoadComplete();
+        const auto* winner = table.userFunction("SORT_WIN");
+        check(winner && !listed.isEmpty() && winner->script.endsWith(listed.first().fileName()),
+              "SortWithFilename=NO preserves provider first declaration");
     }
 
     // ------------------------------------------------------------------

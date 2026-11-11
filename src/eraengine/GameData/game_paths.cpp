@@ -36,6 +36,23 @@ QString join(const QString& base, const QString& relative)
     if (isContent(relative)) return relative;
     return QDir(base).filePath(relative);
 }
+QStringList renameDirectories(const QString& erb, const QString& csv, QString* error)
+{
+    if (error) error->clear();
+    if (!csv.isEmpty()) return {csv};
+    if (isContent(erb)) {
+        if (error) *error = QStringLiteral("SAF Rename discovery requires an explicit CSV URI; document IDs have no inferable parent");
+        return {};
+    }
+    const QString parent = QFileInfo(erb).absolutePath();
+    QDir root(parent);
+    QStringList candidates;
+    for (const QString& name : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
+        if (name.compare(QLatin1String("CSV"), Qt::CaseInsensitive) == 0)
+            candidates.append(root.absoluteFilePath(name));
+    candidates.append(parent);
+    return candidates;
+}
 QString storageRoot(const QString& game)
 {
 #ifdef Q_OS_ANDROID

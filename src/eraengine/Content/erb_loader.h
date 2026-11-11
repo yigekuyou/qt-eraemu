@@ -168,6 +168,9 @@ public:
     static constexpr qint64 kStallMs = 10000;
 
     // 并行装载开关（默认开启；线程数由 applyThreadLimit() 决定 —— 见 .cpp）
+    void setCsvDirectory(const QString& csv) { m_csvDirectory = csv; }
+    void setSortWithFilename(bool sort) { m_sortWithFilename = sort; }
+    [[nodiscard]] bool sortWithFilename() const { return m_sortWithFilename; }
     void setParallelLoad(bool on) { m_parallel = on; }
     void setDirectoryLoadOrder(DirectoryLoadOrder order) { m_directoryLoadOrder = order; }
     [[nodiscard]] DirectoryLoadOrder directoryLoadOrder() const { return m_directoryLoadOrder; }
@@ -406,6 +409,8 @@ private:
     // 在 ERB 目录附近自动探测 CSV/_Rename.csv
     void tryAutoLoadRename(const QString& dirPath);
 
+    QString m_csvDirectory;
+    bool m_sortWithFilename = true; // deterministic port default; explicit NO preserves provider order
     ErbPreprocessor m_preprocessor;
     const ConstantTable* m_constantTable = nullptr;
     TextEncoding m_readEncoding = TextEncoding::Auto;

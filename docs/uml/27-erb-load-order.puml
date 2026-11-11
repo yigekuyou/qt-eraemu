@@ -5,7 +5,19 @@
 ' GameProc/era_parse_table.cpp:337-350,459-512
  title ERB / ERH：收集顺序与同名裁决
 start
-:选择 DirectoryLoadOrder;
+:调用方提供 ERB 目录与显式 CSV URI;
+note right
+  EraEngine 将已解析的 m_csvDir 传给 ErbLoader。
+  SAF 不从 content URI 截断推导父目录；无显式 CSV 时
+  Rename 自动发现返回明确诊断，不构造猜测 URI。
+  本地独立装载器可枚举 ERB 父目录寻找 CSV。
+end note
+:选择 DirectoryLoadOrder / SortWithFilename;
+note right
+  配置键：読み込み順をファイル名順にソートする。
+  本移植缺省 YES；显式 NO 保留 provider 枚举顺序。
+  C# 缺省 false；YES 用当前文化 Array.Sort，本移植并不等价。
+end note
 note right
   ExecutionEngine 构造时显式设置 ShallowFirst。
   单独构造的 ErbLoader 默认 DeepFirst。
@@ -13,16 +25,20 @@ note right
 end note
 if (ShallowFirst?) then (yes)
   :根入口预扫描子目录\n目录名 contains('#') 就优先 collectFiles\n不含 # 的目录继续递归寻找;
-  :普通递归：本目录文件先，再子目录\n目录与文件名均按大小写敏感码点序排序;
+  :普通递归：本目录文件先，再子目录\nYES：目录与文件按大小写敏感 UTF-16 序排序
+NO：保留 provider 枚举顺序;
   :仅根入口按文件路径去重\n保留第一次出现的位置;
   note right
     # 可出现在目录名任意位置，不限前缀。
     命中目录时整棵子树优先收集；普通递归仍会遇到它。
-    比较器是 QString CaseSensitive 码点序，
-    不声称等于 .NET 当前文化排序；当前总是执行排序。
+    YES 比较器是 QString CaseSensitive UTF-16 序；
+    # 优先预扫描的目录名使用 QDir::Name。
+    NO 时两处都不排序。首胜测试锁定 Z < a < ä；
+    串行和并行解析都取 Z.ERB 的声明。
   end note
 else (DeepFirst)
-  :递归子目录先，再本目录文件\n目录与文件名按 CaseInsensitive 比较排序;
+  :递归子目录先，再本目录文件\nYES：目录与文件名按 CaseInsensitive 比较排序
+NO：保留 provider 枚举顺序;
 endif
 :保留 ERB / ERH 收集位置作为 FileIndex\n读取、预处理与构建脚本 AST;
 :EraParseTable 建立标签索引与函数声明表;

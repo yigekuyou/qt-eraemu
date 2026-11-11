@@ -1076,6 +1076,7 @@ const DirNode& EraEngine::csvTree()
 
 void EraEngine::loadConfigFiles()
 {
+        m_executionEngine.getErbLoader().setCsvDirectory(m_csvDir);
 		m_configLoader.clearFiles();   // 幂等：允许在探测出回退编码后重读一次
 		// 1. _default.config（最低优先级，位于 CSV 目录）
 		// 2. emuera.config（中等优先级，位于游戏根目录）
@@ -1102,6 +1103,8 @@ void EraEngine::loadConfigFiles()
 						m_executionEngine.getErbLoader().loadRenameFile(renameCsv);
 				}
 		}
+        m_executionEngine.getErbLoader().setSortWithFilename(m_configLoader.getBool(
+            QStringLiteral("読み込み順をファイル名順にソートする"), true));
 		// 界面设置（字体/字号/行高/颜色/帧率/窗口…）从配置读入（对齐 C# ConfigData）
 		m_guiManager.loadFromConfig(m_configLoader);
 }

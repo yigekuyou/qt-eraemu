@@ -149,46 +149,16 @@ void ErbLoader::tryAutoLoadRename(const QString& dirPath) {
     }
     if (dirPath.isEmpty()) return;
 
-    // content://（Android SAF）与本地路径**走同一套探测**：
-    //
-    //   旧实现对 content:// 直接 return —— 注释写「EraEngine loads sibling CSV
-    //   explicitly」，但引擎侧那条路径被配置项 `_Rename.csvを利用する`（默认 NO）
-    //   门控，而中文游戏（eraH 等）的 _fixed.config 用的是译成中文的键
-    //   `启用_Rename.csv:YES`，日语键精确匹配的 ConfigLoader 读不出来 →
-    //   设备上 Rename 表永远不装载 → `[[口上:主人Ａ射精]]` 保持字符串字面量 →
-    //   「函数 C_FIRSTTIME_KOJO 第 1 个实参需要Int，实得字符串」×936（桌面 0，
-    //   因为桌面版本函数走了这里的目录自动扫描）。真机实测见 docs/android-saf.md。
-    //
-    //   QDir/QFileInfo 对 content URI 只做字符串层面的路径切分；entryList 由
-    //   Android content 插件支持（collectFiles 同路），readFile 走 QFile on
-    //   content://（ERB 文本读取已验证）。
-    const QString parent = GamePaths::isContent(dirPath)
-                               // content URI 的路径段也是 '/' 分隔：去掉结尾的 /ERB
-                               ? (dirPath.contains(QLatin1Char('/'))
-                                      ? dirPath.section(QLatin1Char('/'), 0, -2)
-                                      : dirPath)
-                               : QFileInfo(dirPath).absolutePath();
-    // ERB 目录的兄弟目录 CSV / Csv / csv
-    QStringList candidates;
-    {
-        QDir p(parent);
-        const QStringList entries = p.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
-        for (const QString& e : entries) {
-            if (e.compare(QLatin1String("CSV"), Qt::CaseInsensitive) != 0) continue;
-            // content:// 必须按百分号转义拼接（GamePaths::join），本地路径用 QDir 拼接
-            candidates << (GamePaths::isContent(parent) ? GamePaths::join(parent, e)
-                                                        : p.absoluteFilePath(e));
-        }
-    }
-    candidates << parent;   // 退化：_Rename.csv 与 ERB 同目录
+    QString diagnostic;
+    const QStringList candidates = GamePaths::renameDirectories(dirPath, m_csvDirectory, &diagnostic);
+    if (!diagnostic.isEmpty()) qWarning().noquote() << "[load]" << diagnostic << dirPath;
     for (const QString& dir : candidates) {
         QDir d(dir);
-        const QStringList entries = d.entryList(QDir::Files, QDir::Name);
-        for (const QString& e : entries) {
-            if (e.compare(QLatin1String("_Rename.csv"), Qt::CaseInsensitive) != 0) continue;
-            const QString renamePath = GamePaths::isContent(dir)
-                                           ? GamePaths::join(dir, e)
-                                           : d.absoluteFilePath(e);
+        const QFileInfoList entries = d.entryInfoList(QDir::Files, QDir::Name);
+        for (const QFileInfo& entry : entries) {
+            if (entry.fileName().compare(QLatin1String("_Rename.csv"), Qt::CaseInsensitive) != 0) continue;
+            // Retain the provider's child URI as well as the caller's directory URI.
+            const QString renamePath = entry.absoluteFilePath();
             bool ok = false;
             const QString text = TextCodecUtil::readFile(renamePath, m_readEncoding, nullptr, &ok);
             if (!ok) {
@@ -225,12 +195,10 @@ QStringList ErbLoader::collectFiles(const QString& dirPath, int depth) const {
     // 顺序与 C# Config.getFiles 对齐：原版（Emuera/Config/Config.cs:349-379）
     // 子目录先，ee 版（emuera.em/Emuera/Runtime/Config/Config.cs:401-420）本目录
     // 文件先。两者的同名裁决都是 first-wins（ee 版 LabelDictionary.cs:41-52）。
-    // DeepFirst 保持原版的 OrdinalIgnoreCase；ShallowFirst 对齐 ee 版的
-    // Array.Sort(filepaths) 区分大小写序。C++ 取最小偏差的码点序：已知偏差：
-    // .NET 用 CultureInfo.CurrentCulture.CompareInfo，这里退化为码点序；文件名
-    // 基本是 ASCII/日文，实测无区分。SortWithFilename=NO 时 ee 版不排序；
-    // 本引擎尚未接线该配置，当前策略始终按对应兼容序排序。
-    // 这个顺序决定同名 @label / @EVENT* 谁生效。
+    // DeepFirst 使用 QString CaseInsensitive；ShallowFirst 对照 ee 版的
+    // Array.Sort(filepaths) 使用 .NET 当前文化序，本移植保留 QString 码点序，
+    // 并不等价。默认保持有序以固定同名首胜；显式 SortWithFilename=NO 时
+    // 不调用比较器，保留 provider 枚举顺序（包括目录）。
     const auto ordinalIgnoreCaseLess = [](const QString& a, const QString& b) {
         return QString::compare(a, b, Qt::CaseInsensitive) < 0;
     };
@@ -279,14 +247,16 @@ QStringList ErbLoader::collectFiles(const QString& dirPath, int depth) const {
                    ? codePointLess(a, b)
                    : ordinalIgnoreCaseLess(a, b);
     };
-    std::sort(dirEntries.begin(), dirEntries.end(),
-              [&nameLess](const QFileInfo& x, const QFileInfo& y) {
-                  return nameLess(x.fileName(), y.fileName());
-              });
-    std::sort(files.begin(), files.end(),
-              [&nameLess](const QFileInfo& x, const QFileInfo& y) {
-                  return nameLess(x.fileName(), y.fileName());
-              });
+    if (m_sortWithFilename) {
+        std::sort(dirEntries.begin(), dirEntries.end(),
+                  [&nameLess](const QFileInfo& x, const QFileInfo& y) {
+                      return nameLess(x.fileName(), y.fileName());
+                  });
+        std::sort(files.begin(), files.end(),
+                  [&nameLess](const QFileInfo& x, const QFileInfo& y) {
+                      return nameLess(x.fileName(), y.fileName());
+                  });
+    }
 
     const auto appendDirectories = [&] {
         for (const QFileInfo& d : dirEntries)
@@ -308,7 +278,7 @@ QStringList ErbLoader::collectFiles(const QString& dirPath, int depth) const {
                 QDir scanDir(path);
                 const QFileInfoList children = scanDir.entryInfoList(
                     QDir::Dirs | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
-                    QDir::Name);
+                    m_sortWithFilename ? QDir::Name : QDir::NoSort);
                 for (const QFileInfo& child : children) {
                     const QString childDir = GamePaths::isContent(path)
                                                  ? child.absoluteFilePath()

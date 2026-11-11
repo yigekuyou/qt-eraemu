@@ -27,6 +27,7 @@
 #include <deque>
 #include <functional>
 #include <optional>
+#include <memory>
 #include <utility>
 #include <QtQml/qqmlregistration.h>
 
@@ -63,6 +64,10 @@
     return s;
 }
 
+namespace forkmap { struct Store; }
+namespace forkxml { struct Store; }
+namespace forkdt { struct Store; }
+
 class VariableStorage : public QObject
 {
 		Q_OBJECT
@@ -70,6 +75,14 @@ class VariableStorage : public QObject
 
 public:
 		explicit VariableStorage(QObject *parent = nullptr);
+
+        // Mutable extension objects belong to this game/storage, including reload.
+        forkmap::Store& forkMaps();
+        const forkmap::Store& forkMaps() const;
+        forkxml::Store& forkDocuments();
+        const forkxml::Store& forkDocuments() const;
+        forkdt::Store& forkTables();
+        const forkdt::Store& forkTables() const;
 
 		Q_INVOKABLE void initialize(int maxCharacters, int localSize);
 
@@ -657,6 +670,9 @@ public:
 		// ================= Expression Evaluation =================
 
 private:
+        mutable std::shared_ptr<forkmap::Store> m_forkMaps;
+        mutable std::shared_ptr<forkxml::Store> m_forkDocuments;
+        mutable std::shared_ptr<forkdt::Store> m_forkTables;
 		// ---- 「名字 + 下标 -> 整数存储」的解析结果 ----
 		// 判定顺序**只在 resolveIntLocus 的 if 链里定义一次**（行序即语义）；
 		// readIntByName / writeIntByName 只负责按 kind 施加，不再各自复述顺序。

@@ -53,47 +53,7 @@
 
 namespace forkdt {
 
-namespace {
-
-using namespace forksupport;
-
-// ---------------------------------------------------------------------------
-// 类型（对齐 Utils.DataTable：内置类型与数值码 1..5）
-// ---------------------------------------------------------------------------
 enum class DType { Int8, Int16, Int32, Int64, Str };
-
-bool codeToType(int code, DType& out) {
-    switch (code) {
-    case 1: out = DType::Int8;  return true;
-    case 2: out = DType::Int16; return true;
-    case 3: out = DType::Int32; return true;
-    case 4: out = DType::Int64; return true;
-    case 5: out = DType::Str;   return true;
-    default: return false;
-    }
-}
-
-bool nameToType(const QString& n, DType& out) {
-    const QString s = n.trimmed().toLower();
-    if (s == QLatin1String("int8"))  { out = DType::Int8;  return true; }
-    if (s == QLatin1String("int16")) { out = DType::Int16; return true; }
-    if (s == QLatin1String("int32")) { out = DType::Int32; return true; }
-    if (s == QLatin1String("int64")) { out = DType::Int64; return true; }
-    if (s == QLatin1String("string")){ out = DType::Str;   return true; }
-    return false;
-}
-
-// 整数按列类型夹取（对齐 Utils.DataTable.ConvertInt）
-qint64 clampInt(qint64 v, DType t) {
-    switch (t) {
-    case DType::Int8:  return std::max<qint64>(-128, std::min<qint64>(v, 127));
-    case DType::Int16: return std::max<qint64>(-32768, std::min<qint64>(v, 32767));
-    case DType::Int32: return std::max<qint64>(INT32_MIN, std::min<qint64>(v, INT32_MAX));
-    case DType::Str:
-    case DType::Int64: return v;
-    }
-    return v;
-}
 
 struct DColumn {
     QString name;
@@ -133,10 +93,49 @@ struct DTable {
     [[nodiscard]] int idColumn() const { return columns.isEmpty() ? -1 : 0; }
 };
 
-QHash<QString, DTable>& tableStore() {
-    static QHash<QString, DTable> store;
-    return store;
+struct Store { QHash<QString, DTable> objects; };
+
+namespace {
+
+using namespace forksupport;
+
+// ---------------------------------------------------------------------------
+// 类型（对齐 Utils.DataTable：内置类型与数值码 1..5）
+// ---------------------------------------------------------------------------
+bool codeToType(int code, DType& out) {
+    switch (code) {
+    case 1: out = DType::Int8;  return true;
+    case 2: out = DType::Int16; return true;
+    case 3: out = DType::Int32; return true;
+    case 4: out = DType::Int64; return true;
+    case 5: out = DType::Str;   return true;
+    default: return false;
+    }
 }
+
+bool nameToType(const QString& n, DType& out) {
+    const QString s = n.trimmed().toLower();
+    if (s == QLatin1String("int8"))  { out = DType::Int8;  return true; }
+    if (s == QLatin1String("int16")) { out = DType::Int16; return true; }
+    if (s == QLatin1String("int32")) { out = DType::Int32; return true; }
+    if (s == QLatin1String("int64")) { out = DType::Int64; return true; }
+    if (s == QLatin1String("string")){ out = DType::Str;   return true; }
+    return false;
+}
+
+// 整数按列类型夹取（对齐 Utils.DataTable.ConvertInt）
+qint64 clampInt(qint64 v, DType t) {
+    switch (t) {
+    case DType::Int8:  return std::max<qint64>(-128, std::min<qint64>(v, 127));
+    case DType::Int16: return std::max<qint64>(-32768, std::min<qint64>(v, 32767));
+    case DType::Int32: return std::max<qint64>(INT32_MIN, std::min<qint64>(v, INT32_MAX));
+    case DType::Str:
+    case DType::Int64: return v;
+    }
+    return v;
+}
+
+
 
 // 新行 id（对齐 C# Utils.TimePoint()：高精度时间基准 + 计数器，唯一且不可预测）
 qint64 nextTimePoint() {
@@ -649,12 +648,12 @@ bool parseTableXml(const QString& key, const QString& schemaXml, const QString& 
 
 // 读档用：把存档扩展段里的 DT（架构 XML + 数据 XML）写回表 store。
 // 名字即 ERB 里 DT_* 族的第一参数；解析失败时不动既有表（旧档内容不会半途覆盖）。
-QList<EraBinaryData::Extension> capture(const QStringList& keys)
+QList<EraBinaryData::Extension> capture(const VariableStorage& owner, const QStringList& keys)
 {
     QList<EraBinaryData::Extension> out;
     for (const QString& key : keys) {
-        const auto it = tableStore().constFind(key);
-        if (it == tableStore().cend()) continue;
+        const auto it = owner.forkTables().objects.constFind(key);
+        if (it == owner.forkTables().objects.cend()) continue;
         EraBinaryData::Extension e; e.tag = quint8(EraSave1808::EmTag::DataTable); e.key = key;
         e.strings = {tableSchemaXml(it.value()), tableDataXml(it.value())}; out.append(std::move(e));
     }
@@ -667,11 +666,11 @@ bool validateTable(const QString& key, const QString& schemaXml, const QString& 
     return parseTableXml(key, schemaXml, dataXml, t);
 }
 
-bool restoreTable(const QString& key, const QString& schemaXml, const QString& dataXml)
+bool restoreTable(VariableStorage& owner, const QString& key, const QString& schemaXml, const QString& dataXml)
 {
     DTable t;
     if (!parseTableXml(key, schemaXml, dataXml, t)) return false;
-    tableStore()[key] = std::move(t);
+    owner.forkTables().objects[key] = std::move(t);
     return true;
 }
 
@@ -683,9 +682,9 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
     const ExtensionContext& ctx = context;
     // ---- 生命周期（Creator.Method.cs:1270）----
     ext.regExpr(QStringLiteral("DT_CREATE"), OperandType::Int, 1, 1,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const QString key = stringText(a.value(0));
-            auto& store = tableStore();
+            auto& store = ctx.storage->forkTables().objects;
             if (store.contains(key)) { out = QVariant::fromValue<qint64>(0); return true; }
             DTable t;
             t.name = key;
@@ -696,21 +695,21 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
         });
 
     ext.regExpr(QStringLiteral("DT_EXIST"), OperandType::Int, 1, 1,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            out = QVariant::fromValue<qint64>(tableStore().contains(stringText(a.value(0))) ? 1 : 0);
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            out = QVariant::fromValue<qint64>(ctx.storage->forkTables().objects.contains(stringText(a.value(0))) ? 1 : 0);
             return true;
         });
 
     ext.regExpr(QStringLiteral("DT_RELEASE"), OperandType::Int, 1, 1,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            tableStore().remove(stringText(a.value(0)));
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            ctx.storage->forkTables().objects.remove(stringText(a.value(0)));
             out = QVariant::fromValue<qint64>(1);
             return true;
         });
 
     ext.regExpr(QStringLiteral("DT_CLEAR"), OperandType::Int, 1, 1,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = tableStore();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             store[key].rows.clear();
@@ -719,8 +718,8 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
         });
 
     ext.regExpr(QStringLiteral("DT_NOCASE"), OperandType::Int, 2, 2,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = tableStore();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             store[key].caseSensitive = a.value(1).toLongLong() == 0;   // C#: flag==0 -> CaseSensitive=true
@@ -730,8 +729,8 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
 
     // ---- 列（Creator.Method.cs:1325）----
     ext.regExpr(QStringLiteral("DT_COLUMN_ADD"), OperandType::Int, 2, 4,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = tableStore();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             DTable& t = store[key];
@@ -753,8 +752,8 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
         });
 
     ext.regExpr(QStringLiteral("DT_COLUMN_EXIST"), OperandType::Int, 2, 2,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = tableStore();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             const DTable& t = store[key];
@@ -764,8 +763,8 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
         });
 
     ext.regExpr(QStringLiteral("DT_COLUMN_REMOVE"), OperandType::Int, 2, 2,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = tableStore();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             DTable& t = store[key];
@@ -780,7 +779,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
     ext.regExpr(QStringLiteral("DT_COLUMN_NAMES"), OperandType::Int, 1, 2,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
-            auto& store = tableStore();
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             const DTable& t = store[key];
@@ -793,16 +792,16 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
         });
 
     ext.regExpr(QStringLiteral("DT_COLUMN_LENGTH"), OperandType::Int, 1, 1,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = tableStore();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             out = QVariant::fromValue<qint64>(store.contains(key) ? store[key].columns.size() : -1);
             return true;
         });
 
     ext.regExpr(QStringLiteral("DT_ROW_LENGTH"), OperandType::Int, 1, 1,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = tableStore();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             out = QVariant::fromValue<qint64>(store.contains(key) ? store[key].rows.size() : -1);
             return true;
@@ -817,7 +816,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
     ext.regExpr(QStringLiteral("DT_ROW_ADD"), OperandType::Int, 1, -1,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
-            auto& store = tableStore();
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             DTable& t = store[key];
@@ -856,7 +855,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
     ext.regExpr(QStringLiteral("DT_ROW_SET"), OperandType::Int, 2, 34,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
-            auto& store = tableStore();
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             DTable& t = store[key];
@@ -886,7 +885,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
     ext.regExpr(QStringLiteral("DT_ROW_REMOVE"), OperandType::Int, 2, 3,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
-            auto& store = tableStore();
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             DTable& t = store[key];
@@ -917,8 +916,8 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
     };
 
     ext.regExpr(QStringLiteral("DT_CELL_GET"), OperandType::Int, 3, 4,
-        [cellIndex](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = tableStore();
+        [cellIndex, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(0); return true; }
             const DTable& t = store[key];
@@ -934,8 +933,8 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
         });
 
     ext.regExpr(QStringLiteral("DT_CELL_ISNULL"), OperandType::Int, 3, 4,
-        [cellIndex](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = tableStore();
+        [cellIndex, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             const DTable& t = store[key];
@@ -948,8 +947,8 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
         });
 
     ext.regExpr(QStringLiteral("DT_CELL_GETS"), OperandType::Str, 3, 4,
-        [cellIndex](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = tableStore();
+        [cellIndex, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QString(); return true; }
             const DTable& t = store[key];
@@ -963,8 +962,8 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
         });
 
     ext.regExpr(QStringLiteral("DT_CELL_SET"), OperandType::Int, 3, 5,
-        [cellIndex](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = tableStore();
+        [cellIndex, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             DTable& t = store[key];
@@ -989,7 +988,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
     ext.regExpr(QStringLiteral("DT_SELECT"), OperandType::Int, 1, 4,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
-            auto& store = tableStore();
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             const DTable& t = store[key];
@@ -1021,7 +1020,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
     ext.regExpr(QStringLiteral("DT_TOXML"), OperandType::Str, 1, 2,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
-            auto& store = tableStore();
+            auto& store = ctx.storage->forkTables().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QString(); return true; }
             const DTable& t = store[key];
@@ -1037,14 +1036,14 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
         });
 
     ext.regExpr(QStringLiteral("DT_FROMXML"), OperandType::Int, 3, 3,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const QString key = stringText(a.value(0));
             DTable t;
             if (!parseTableXml(key, stringText(a.value(1)), stringText(a.value(2)), t)) {
                 out = QVariant::fromValue<qint64>(0);
                 return true;
             }
-            tableStore()[key] = std::move(t);
+            ctx.storage->forkTables().objects[key] = std::move(t);
             out = QVariant::fromValue<qint64>(1);
             return true;
         });
@@ -1065,7 +1064,7 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
             const auto columnName = evaluate(line.arguments[1].ast);
             if (!isStringValue(tableName) || !isStringValue(columnName))
                 throw std::runtime_error("Data table and column names need strings");
-            auto& store = tableStore();
+            auto& store = ctx.storage->forkTables().objects;
             if (!store.contains(stringText(tableName))) throw std::runtime_error("Unknown data table");
             DTable& table = store[stringText(tableName)];
             const int col = table.columnIndex(stringText(columnName));
@@ -1082,3 +1081,14 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
 }
 
 } // namespace forkdt
+
+const forkdt::Store& VariableStorage::forkTables() const
+{
+    if (!m_forkTables) m_forkTables = std::make_shared<forkdt::Store>();
+    return *m_forkTables;
+}
+
+forkdt::Store& VariableStorage::forkTables()
+{
+    return const_cast<forkdt::Store&>(std::as_const(*this).forkTables());
+}

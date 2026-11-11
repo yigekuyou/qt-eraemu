@@ -40,21 +40,21 @@ QString extensionIdentity(const EraBinaryData::Extension& extension)
 
 // ---- 三族 store 的恢复入口（定义在各自 .cpp；签名在此集中声明）------------
 namespace forkmap {
-QList<EraBinaryData::Extension> capture(const QStringList& keys);
-void restoreMap(const QString& key, const QList<QPair<QString, QString>>& pairs);
+QList<EraBinaryData::Extension> capture(const VariableStorage& owner, const QStringList& keys);
+void restoreMap(VariableStorage& owner, const QString& key, const QList<QPair<QString, QString>>& pairs);
 }
 namespace forkxml {
-QList<EraBinaryData::Extension> capture(const QStringList& keys);
+QList<EraBinaryData::Extension> capture(const VariableStorage& owner, const QStringList& keys);
 bool validateDocument(const QString& outerXml);
-bool restoreDocument(const QString& id, const QString& outerXml);
+bool restoreDocument(VariableStorage& owner, const QString& id, const QString& outerXml);
 }
 namespace forkdt {
-QList<EraBinaryData::Extension> capture(const QStringList& keys);
+QList<EraBinaryData::Extension> capture(const VariableStorage& owner, const QStringList& keys);
 bool validateTable(const QString& key, const QString& schemaXml, const QString& dataXml);
-bool restoreTable(const QString& key, const QString& schemaXml, const QString& dataXml);
+bool restoreTable(VariableStorage& owner, const QString& key, const QString& schemaXml, const QString& dataXml);
 }
 
-bool ExtensionSaveAdapter::restore(const QList<EraBinaryData::Extension>& extensions)
+bool ExtensionSaveAdapter::restore(VariableStorage& owner, const QList<EraBinaryData::Extension>& extensions)
 {
     // Validate every payload before changing any store.  A later malformed item
     // must not leave earlier items from the same save applied.
@@ -80,25 +80,25 @@ bool ExtensionSaveAdapter::restore(const QList<EraBinaryData::Extension>& extens
     for (const EraBinaryData::Extension& e : extensions) {
         switch (e.emTag()) {
         case EraSave1808::EmTag::Map:
-            forkmap::restoreMap(e.key, e.pairs);
+            forkmap::restoreMap(owner, e.key, e.pairs);
             break;
         case EraSave1808::EmTag::Xml:
-            (void)forkxml::restoreDocument(e.key, e.strings.first());
+            (void)forkxml::restoreDocument(owner, e.key, e.strings.first());
             break;
         case EraSave1808::EmTag::DataTable:
-            (void)forkdt::restoreTable(e.key, e.strings.at(0), e.strings.at(1));
+            (void)forkdt::restoreTable(owner, e.key, e.strings.at(0), e.strings.at(1));
             break;
         }
     }
     return true;
 }
 
-QList<EraBinaryData::Extension> ExtensionSaveAdapter::capture(const VariableConfig& config, EraBinaryData::FileType type)
+QList<EraBinaryData::Extension> ExtensionSaveAdapter::capture(const VariableStorage& owner, const VariableConfig& config, EraBinaryData::FileType type)
 {
     if (type != EraBinaryData::FileType::Normal && type != EraBinaryData::FileType::Global) return {};
     const bool global = type == EraBinaryData::FileType::Global;
-    auto entries = forkmap::capture(config.extensionKeys(global, QStringLiteral("MAPS")));
-    entries.append(forkxml::capture(config.extensionKeys(global, QStringLiteral("XMLS"))));
-    entries.append(forkdt::capture(config.extensionKeys(global, QStringLiteral("DTS"))));
+    auto entries = forkmap::capture(owner, config.extensionKeys(global, QStringLiteral("MAPS")));
+    entries.append(forkxml::capture(owner, config.extensionKeys(global, QStringLiteral("XMLS"))));
+    entries.append(forkdt::capture(owner, config.extensionKeys(global, QStringLiteral("DTS"))));
     return entries;
 }

@@ -21,6 +21,7 @@
 
 #include "GameData/era_binary_data.h"
 
+class VariableStorage;
 class ExtensionRegistry;     // 前置声明（运行期函数表）
 struct ExtensionContext;     // 前置声明（运行期能力，只读）
 
@@ -52,5 +53,5 @@ void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context);
 // （extension_save_adapter.h）—— 执行引擎只调用那一个。
 // ---------------------------------------------------------------------------
 namespace forkmap {
-void restoreMap(const QString& key, const QList<QPair<QString, QString>>& pairs);
+void restoreMap(VariableStorage& owner, const QString& key, const QList<QPair<QString, QString>>& pairs);
 }

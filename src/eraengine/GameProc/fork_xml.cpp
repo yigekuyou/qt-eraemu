@@ -46,13 +46,6 @@
 
 namespace forkxml {
 
-namespace {
-
-using namespace forksupport;
-
-// ---------------------------------------------------------------------------
-// 小 DOM
-// ---------------------------------------------------------------------------
 struct XNode;
 using XNodePtr = std::shared_ptr<XNode>;
 
@@ -68,6 +61,15 @@ struct XNode : public std::enable_shared_from_this<XNode> {
     [[nodiscard]] bool isElement() const { return kind == Element; }
 };
 
+struct Store { QHash<QString, XNodePtr> objects; };
+
+namespace {
+
+using namespace forksupport;
+
+// ---------------------------------------------------------------------------
+// 小 DOM
+// ---------------------------------------------------------------------------
 [[nodiscard]] QString escapeText(const QString& s) {
     QString o;
     o.reserve(s.size());
@@ -396,10 +398,7 @@ QList<XNodePtr> selectNodes(const XNodePtr& doc, const QString& path, bool& ok) 
 // ---------------------------------------------------------------------------
 // 文档字典与「参数 0」解析
 // ---------------------------------------------------------------------------
-QHash<QString, XNodePtr>& docStore() {
-    static QHash<QString, XNodePtr> store;
-    return store;
-}
+
 
 // 参数 0 的重载形态：
 //   返回 true  -> 直接操作字典里的文档 id（docId 有效）
@@ -546,12 +545,12 @@ bool replaceNode(const XNodePtr& oldNode, const XNodePtr& newNode) {
 // 读档用：把存档扩展段里的 Xml（C# `doc.OuterXml`）写回文档字典。
 // 与 XML_DOCUMENT 的区别只在用途：那个是 ERB 显式建文档、同名算失败；
 // 这里是**恢复**存档里的同名文档（读档本来就要覆盖当前状态），解析失败不动既有项。
-QList<EraBinaryData::Extension> capture(const QStringList& keys)
+QList<EraBinaryData::Extension> capture(const VariableStorage& owner, const QStringList& keys)
 {
     QList<EraBinaryData::Extension> out;
     for (const QString& key : keys) {
-        const auto it = docStore().constFind(key);
-        if (it == docStore().cend()) continue;
+        const auto it = owner.forkDocuments().objects.constFind(key);
+        if (it == owner.forkDocuments().objects.cend()) continue;
         EraBinaryData::Extension e; e.tag = quint8(EraSave1808::EmTag::Xml); e.key = key;
         e.strings = {serialize(it.value())}; out.append(std::move(e));
     }
@@ -565,12 +564,12 @@ bool validateDocument(const QString& outerXml)
     return ok;
 }
 
-bool restoreDocument(const QString& id, const QString& outerXml)
+bool restoreDocument(VariableStorage& owner, const QString& id, const QString& outerXml)
 {
     bool ok = false;
     XNodePtr doc = parseXml(outerXml, ok);
     if (!ok) return false;
-    docStore().insert(id, doc);
+    owner.forkDocuments().objects.insert(id, doc);
     return true;
 }
 
@@ -582,9 +581,9 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     const ExtensionContext& ctx = context;
     // XML_DOCUMENT / XML_EXIST / XML_RELEASE（Creator.Method.cs:739）
     ext.regExpr(QStringLiteral("XML_DOCUMENT"), OperandType::Int, 2, 2,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const QString id = stringText(a.value(0));
-            auto& store = docStore();
+            auto& store = ctx.storage->forkDocuments().objects;
             if (store.contains(id)) { out = QVariant::fromValue<qint64>(0); return true; }
             bool ok = false;
             XNodePtr doc = parseXml(stringText(a.value(1)), ok);
@@ -595,20 +594,20 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
         });
 
     ext.regExpr(QStringLiteral("XML_EXIST"), OperandType::Int, 1, 1,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            out = QVariant::fromValue<qint64>(docStore().contains(stringText(a.value(0))) ? 1 : 0);
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            out = QVariant::fromValue<qint64>(ctx.storage->forkDocuments().objects.contains(stringText(a.value(0))) ? 1 : 0);
             return true;
         });
 
     ext.regExpr(QStringLiteral("XML_RELEASE"), OperandType::Int, 1, 1,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            out = QVariant::fromValue<qint64>(docStore().remove(stringText(a.value(0))) > 0 ? 1 : 0);
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            out = QVariant::fromValue<qint64>(ctx.storage->forkDocuments().objects.remove(stringText(a.value(0))) > 0 ? 1 : 0);
             return true;
         });
 
     ext.regExpr(QStringLiteral("XML_TOSTR"), OperandType::Str, 1, 1,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = docStore();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkDocuments().objects;
             const QString id = stringText(a.value(0));
             out = store.contains(id) ? serialize(store.value(id)) : QString();
             return true;
@@ -623,7 +622,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, false, docId, saveToVar, temp, ok);
             if (!ok) { out = QVariant::fromValue<qint64>(0); return true; }
-            XNodePtr doc = byId ? docStore().value(docId) : temp;
+            XNodePtr doc = byId ? ctx.storage->forkDocuments().objects.value(docId) : temp;
             if (!doc) { out = QVariant::fromValue<qint64>(-1); return true; }
 
             bool pathOk = false;
@@ -653,7 +652,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, true, docId, saveToVar, temp, ok);
             if (!ok) { out = QVariant::fromValue<qint64>(0); return true; }
-            XNodePtr doc = byId ? docStore().value(docId) : temp;
+            XNodePtr doc = byId ? ctx.storage->forkDocuments().objects.value(docId) : temp;
             if (!doc) { out = QVariant::fromValue<qint64>(-1); return true; }
 
             bool pathOk = false;
@@ -684,7 +683,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, byName, docId, saveToVar, temp, ok);
             if (!ok) { out = QVariant::fromValue<qint64>(0); return; }
-            XNodePtr doc = byId ? docStore().value(docId) : temp;
+            XNodePtr doc = byId ? ctx->storage->forkDocuments().objects.value(docId) : temp;
             if (!doc) { out = QVariant::fromValue<qint64>(-1); return; }
             bool pathOk = false;
             const QList<XNodePtr> hits = selectNodes(doc, stringText(a.value(1)), pathOk);
@@ -727,7 +726,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, byName, docId, saveToVar, temp, ok);
             if (!ok) { out = QVariant::fromValue<qint64>(0); return; }
-            XNodePtr doc = byId ? docStore().value(docId) : temp;
+            XNodePtr doc = byId ? ctx->storage->forkDocuments().objects.value(docId) : temp;
             if (!doc) { out = QVariant::fromValue<qint64>(-1); return; }
             bool pathOk = false;
             const QList<XNodePtr> hits = selectNodes(doc, stringText(a.value(1)), pathOk);
@@ -799,7 +798,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, byName, docId, saveToVar, temp, ok);
             if (!ok) { out = QVariant::fromValue<qint64>(0); return; }
-            XNodePtr doc = byId ? docStore().value(docId) : temp;
+            XNodePtr doc = byId ? ctx->storage->forkDocuments().objects.value(docId) : temp;
             if (!doc) { out = QVariant::fromValue<qint64>(-1); return; }
             bool pathOk = false;
             const QList<XNodePtr> hits = selectNodes(doc, stringText(a.value(1)), pathOk);
@@ -842,7 +841,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
                         QVariant& out, const ExtensionContext* ctx) {
             // 2 参形态：XML_REPLACE(id, xml) —— 整份文档替换
             if (a.size() == 2 && (byName || (nodes.value(0) && nodes.at(0)->valueType() != OperandType::Int))) {
-                auto& store = docStore();
+                auto& store = ctx->storage->forkDocuments().objects;
                 const QString id = stringText(a.value(0));
                 if (!store.contains(id)) { out = QVariant::fromValue<qint64>(-1); return; }
                 bool ok = false;
@@ -862,7 +861,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, byName, docId, saveToVar, temp, ok);
             if (!ok) { out = QVariant::fromValue<qint64>(0); return; }
-            XNodePtr doc = byId ? docStore().value(docId) : temp;
+            XNodePtr doc = byId ? ctx->storage->forkDocuments().objects.value(docId) : temp;
             if (!doc) { out = QVariant::fromValue<qint64>(-1); return; }
             bool pathOk = false;
             const QList<XNodePtr> hits = selectNodes(doc, stringText(a.value(1)), pathOk);
@@ -899,3 +898,14 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 }
 
 } // namespace forkxml
+
+const forkxml::Store& VariableStorage::forkDocuments() const
+{
+    if (!m_forkDocuments) m_forkDocuments = std::make_shared<forkxml::Store>();
+    return *m_forkDocuments;
+}
+
+forkxml::Store& VariableStorage::forkDocuments()
+{
+    return const_cast<forkxml::Store&>(std::as_const(*this).forkDocuments());
+}

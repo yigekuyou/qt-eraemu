@@ -649,6 +649,9 @@ QList<int> VariableStorage::multiDimLengths(const QString& storageKey) const
 
 void VariableStorage::clearForReload()
 {
+    m_forkMaps.reset();
+    m_forkDocuments.reset();
+    m_forkTables.reset();
     VariableStorage defaults;
     std::swap(m_intSlots, defaults.m_intSlots);
     std::swap(m_strSlots, defaults.m_strSlots);
@@ -2777,7 +2780,7 @@ EraBinaryData::Document VariableStorage::captureBinarySave(EraBinaryData::FileTy
     }
     if(type!=EraBinaryData::FileType::Character)
         for(const auto& e:map.entries()) document.variables.append(readSaveEntry(e,-1));
-    document.extensions = ExtensionSaveAdapter::capture(m_variableConfig, type);
+    document.extensions = ExtensionSaveAdapter::capture(*this, m_variableConfig, type);
     self->setLocalContext(context);
     return document;
 }

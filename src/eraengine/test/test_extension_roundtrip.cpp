@@ -62,10 +62,102 @@ static bool expectedExtensions(const QList<EraBinaryData::Extension>& entries, b
         && xmlEvents(entries[2].strings[1]) == expectedRows;
 }
 
+// AUDIT #6: two public game loads and real save loading must have separate owners.
+static bool extensionObjectsBelongToGameInstance() {
+    QTemporaryDir firstDir, secondDir;
+    bool passed = true;
+    const auto check = [&](bool ok, const QString& message) {
+        if (!ok) {
+            std::fprintf(stderr, "[FAIL] extensionObjectsBelongToGameInstance: %s\n", qPrintable(message));
+            passed = false;
+        }
+    };
+    const auto payload = [](const QString& value) {
+        EraBinaryData::Document doc;
+        doc.type = EraBinaryData::FileType::Normal;
+        EraBinaryData::Extension map;
+        map.tag = 0x20; map.key = "AUDIT_M"; map.pairs = {{"K", value}};
+        EraBinaryData::Extension xml;
+        xml.tag = 0x21; xml.key = "AUDIT_X";
+        xml.strings = {"<root>" + value + "</root>"};
+        EraBinaryData::Extension table;
+        table.tag = 0x22; table.key = "AUDIT_T";
+        table.strings = {
+            "<xs:schema id=\"AUDIT_T\" xmlns:msdata=\"urn:schemas-microsoft-com:xml-msdata\" msdata:CaseSensitive=\"false\" xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"AUDIT_T\"><xs:complexType><xs:sequence><xs:element name=\"id\" type=\"xs:long\" minOccurs=\"1\"/><xs:element name=\"value\" type=\"xs:string\" minOccurs=\"0\"/></xs:sequence></xs:complexType></xs:element></xs:schema>",
+            "<DocumentElement><AUDIT_T><id>1</id><value>" + value + "</value></AUDIT_T></DocumentElement>"};
+        doc.extensions = {map, xml, table};
+        return doc;
+    };
+    const auto prepare = [&](const QString& path, const QString& value) {
+        const auto put = [&](const QString& name, const QByteArray& bytes) {
+            QFile file(path + "/" + name);
+            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+        };
+        QByteArray saved, empty;
+        EraBinaryData::Document overlay;
+        overlay.type = EraBinaryData::FileType::Normal;
+        return QDir(path).mkpath("ERB") && QDir(path).mkpath("CSV") && QDir(path).mkpath("sav")
+            && put("ERB/main.ERB", "@SYSTEM_TITLE\nQUIT\n")
+            && put("CSV/VarExt.csv", "SAVE_MAPS,AUDIT_M\nSAVE_XMLS,AUDIT_X\nSAVE_DTS,AUDIT_T\n")
+            && EraBinaryData::encode(payload(value), saved) && EraBinaryData::encode(overlay, empty)
+            && put("sav/save00.sav", saved) && put("sav/save01.sav", empty);
+    };
+    if (!firstDir.isValid() || !secondDir.isValid()
+        || !prepare(firstDir.path(), "first-game") || !prepare(secondDir.path(), "second-game")) {
+        check(false, "fixture files written through the binary save format");
+        return false;
+    }
+    EraEngine first;
+    first.setGameDirectory(firstDir.path());
+    check(!first.hasError(), "first public game load succeeds");
+    check(first.getExecutionEngine()->loadSaveSnapshot(0), "first public restore succeeds");
+    EraEngine second;
+    second.setGameDirectory(secondDir.path());
+    check(!second.hasError(), "second public game load succeeds");
+    const auto capture = [](EraEngine& game) {
+        return game.getVariableStorage()->captureBinarySave(EraBinaryData::FileType::Normal).extensions;
+    };
+    const auto hasPayload = [&](EraEngine& game, const QString& value, const QString& phase) {
+        const auto entries = capture(game);
+        check(entries.size() == 3, phase + ": all three extension families captured");
+        for (const auto& expected : payload(value).extensions) {
+            bool matches = false;
+            for (const auto& actual : entries) {
+                if (actual.tag != expected.tag || actual.key != expected.key) continue;
+                matches = actual.pairs == expected.pairs && actual.strings.size() == expected.strings.size();
+                for (int i = 0; matches && i < expected.strings.size(); ++i)
+                    matches = xmlEvents(actual.strings[i]) == xmlEvents(expected.strings[i]);
+            }
+            check(matches, phase + ": owner retains " + expected.key);
+        }
+    };
+    hasPayload(first, "first-game", "after creating second instance");
+    const auto untouched = capture(second);
+    for (const QString& key : {QString("AUDIT_M"), QString("AUDIT_X"), QString("AUDIT_T")}) {
+        bool visible = false;
+        for (const auto& entry : untouched) if (entry.key == key) visible = true;
+        check(!visible, "second instance cannot capture first instance " + key);
+    }
+    check(first.getExecutionEngine()->loadSaveSnapshot(1), "empty overlay restore succeeds");
+    hasPayload(first, "first-game", "empty restore preserves same-instance overlay");
+    check(second.getExecutionEngine()->loadSaveSnapshot(0), "second public restore succeeds");
+    hasPayload(first, "first-game", "second restore does not overwrite first");
+    hasPayload(second, "second-game", "second owner after restore");
+    first.getVariableStorage()->clearForReload();
+    // clearForReload also resets configuration; select the same keys explicitly
+    // so an empty capture proves objects were removed rather than keys forgotten.
+    first.getVariableStorage()->loadExtensionSettings(
+        {"SAVE_MAPS,AUDIT_M\nSAVE_XMLS,AUDIT_X\nSAVE_DTS,AUDIT_T\n"}, true);
+    check(capture(first).isEmpty(), "clearForReload removes this owner's MAP/XML/DT objects");
+    hasPayload(second, "second-game", "other owner's objects survive clearForReload");
+    return passed;
+}
+
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     const QStringList args = app.arguments();
     if (args.size() == 1) {
+        if (!extensionObjectsBelongToGameInstance()) return 28;
         QTemporaryDir dir;
         for (const QString& mode : {QString("write"), QString("read")}) {
             QProcess child;
@@ -183,7 +275,7 @@ int main(int argc, char** argv) {
         auto unlisted = m; unlisted.key = "UNLISTED";
         auto ux = x; ux.key = "UNLISTED_XML";
         auto ut = t; ut.key = "UNLISTED_DT";
-        if (!ExtensionSaveAdapter::restore({m, g, x, gx, t, gt, unlisted, ux, ut})) return 2;
+        if (!ExtensionSaveAdapter::restore(storage, {m, g, x, gx, t, gt, unlisted, ux, ut})) return 2;
         if (!run("RESULT = MAP_SET(\"M\", \"a\", \"changed\")", 1)
             || !run("SAVEDATA 0, \"extensions\"") || !run("SAVEGLOBAL")) return 3;
     } else {

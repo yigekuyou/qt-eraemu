@@ -23,11 +23,13 @@
 #include "GameData/era_binary_data.h"
 
 // EM 扩展的采集/恢复边界。采集按 VariableSize.csv 的 SAVE_* / GLOBAL_*
-// 名单顺序，依次写 MAP / XML / DT；恢复先验证全批再改 store。
+// 名单顺序，依次写 MAP / XML / DT；恢复先验证全批再改 owner 的 store。
+// owner 必须与运行 ExtensionContext.storage 相同；空恢复保持已有对象。
 class VariableConfig;
+class VariableStorage;
 class ExtensionSaveAdapter {
 public:
-    static QList<EraBinaryData::Extension> capture(const VariableConfig& config, EraBinaryData::FileType type);
+    static QList<EraBinaryData::Extension> capture(const VariableStorage& owner, const VariableConfig& config, EraBinaryData::FileType type);
     // 返回 false = 任一项解析失败；失败时整个扩展批次不改动运行期 store。
-    static bool restore(const QList<EraBinaryData::Extension>& extensions);
+    static bool restore(VariableStorage& owner, const QList<EraBinaryData::Extension>& extensions);
 };

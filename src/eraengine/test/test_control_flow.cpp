@@ -835,11 +835,11 @@ static void emExtensionFunctions() {
         xml.strings = {QStringLiteral("<root><x>1</x></root>")};
         auto invalidDt = dt;
         invalidDt.strings[0].remove(" xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"");
-        if (ExtensionSaveAdapter::restore({invalidDt})) {
+        if (ExtensionSaveAdapter::restore(storage, {invalidDt})) {
             std::fprintf(stderr, "DT restore accepted an undeclared xs namespace prefix\n");
             ++failures;
         }
-        if (!ExtensionSaveAdapter::restore({dt, map, xml})) {
+        if (!ExtensionSaveAdapter::restore(storage, {dt, map, xml})) {
             std::fprintf(stderr, "DT/MAP/XML old-save restore failed with valid schema\n");
             qCritical() << "restoreEmExtensions 报告有项解析失败";
             ++failures;
@@ -854,8 +854,8 @@ static void emExtensionFunctions() {
         EraBinaryData::Extension unknown;
         unknown.tag = 0x23;
         unknown.key = QStringLiteral("unknown");
-        const bool rejectedUnknown = !ExtensionSaveAdapter::restore({replacement, unknown});
-        const bool rejectedDuplicate = !ExtensionSaveAdapter::restore({replacement, map});
+        const bool rejectedUnknown = !ExtensionSaveAdapter::restore(storage, {replacement, unknown});
+        const bool rejectedDuplicate = !ExtensionSaveAdapter::restore(storage, {replacement, map});
         QVariant afterDuplicate;
         engine.extensionDispatcher().runExpression(QStringLiteral("MAP_GET"),
             {QStringLiteral("RM"), QStringLiteral("k")}, {}, afterDuplicate);

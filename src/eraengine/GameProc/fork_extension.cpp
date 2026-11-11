@@ -46,10 +46,8 @@
 #include "GameData/era_binary_data.h"
 #include "../GameData/file_system_io.h"
 
-namespace forkxml { void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context);
-                     bool restoreDocument(const QString& id, const QString& outerXml); }
-namespace forkdt  { void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& context);
-                     bool restoreTable(const QString& key, const QString& schemaXml, const QString& dataXml); }
+namespace forkxml { void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context); }
+namespace forkdt { void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& context); }
 namespace forkem  { void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context); }
 
 // ===========================================================================
@@ -109,19 +107,7 @@ bool matchesContains(const QString& name, const QString& pattern) {
 
 } // namespace forksupport
 
-namespace {
-
-using namespace forksupport;
-
-// ===========================================================================
-// MAP_* —— 字符串关联数组（C# VariableData.DataStringMaps: Dictionary<string,string>）
-//
-// Creator.cs:265-278；实现 Creator.Method.cs:1780-1960。
-//
-// 顺序：C# 用 Dictionary，实际表现为「无删除时的插入顺序」。为可复现，这里用
-// **插入有序**容器（删除后再插入排到末尾）—— 与文档「顺序不保证、需要时自行排序」
-// 一致，但比 QHash 的任意顺序更接近 .NET 实际表现，测试也才能确定断言。
-// ===========================================================================
+namespace forkmap {
 struct OrderedMap {
     QStringList keys;                 // 插入顺序
     QHash<QString, QString> values;
@@ -137,12 +123,23 @@ struct OrderedMap {
     [[nodiscard]] int size() const { return values.size(); }
 };
 
-// 进程内单例（对齐 C# VariableData.DataStringMaps：随变量数据走的全局容器）
-QHash<QString, OrderedMap>& mapStore() {
-    static QHash<QString, OrderedMap> store;
-    return store;
+struct Store { QHash<QString, OrderedMap> objects; };
 }
 
+namespace {
+
+using namespace forksupport;
+using forkmap::OrderedMap;
+
+// ===========================================================================
+// MAP_* —— 字符串关联数组（C# VariableData.DataStringMaps: Dictionary<string,string>）
+//
+// Creator.cs:265-278；实现 Creator.Method.cs:1780-1960。
+//
+// 顺序：C# 用 Dictionary，实际表现为「无删除时的插入顺序」。为可复现，这里用
+// **插入有序**容器（删除后再插入排到末尾）—— 与文档「顺序不保证、需要时自行排序」
+// 一致，但比 QHash 的任意顺序更接近 .NET 实际表现，测试也才能确定断言。
+// ===========================================================================
 // MAP_TOXML 的确切格式（无换行、无缩进、**不做 XML 转义** —— 对齐 C# 源码）
 QString mapToXml(const OrderedMap& m) {
     QString out = QStringLiteral("<map>");
@@ -269,12 +266,12 @@ void registerEnumFamily(ExtensionRegistry& ext, const ExtensionContext& ctx,
 // ---------------------------------------------------------------------------
 // EM 存档按名单顺序采集；Map 内部键值保持插入顺序。
 namespace forkmap {
-QList<EraBinaryData::Extension> capture(const QStringList& keys)
+QList<EraBinaryData::Extension> capture(const VariableStorage& owner, const QStringList& keys)
 {
     QList<EraBinaryData::Extension> out;
     for (const QString& key : keys) {
-        const auto it = mapStore().constFind(key);
-        if (it == mapStore().cend()) continue;
+        const auto it = owner.forkMaps().objects.constFind(key);
+        if (it == owner.forkMaps().objects.cend()) continue;
         EraBinaryData::Extension e; e.tag = quint8(EraSave1808::EmTag::Map); e.key = key;
         for (const QString& k : it->keys) e.pairs.append({k, it->get(k)});
         out.append(std::move(e));
@@ -283,11 +280,11 @@ QList<EraBinaryData::Extension> capture(const QStringList& keys)
 }
 // 读档：把一项 MAP 段按键写回 store（顺序即存档顺序，C# Dictionary 的实际表现）。
 // XML / DT 的恢复入口在各自模块；统一入口见 ExtensionSaveAdapter::restore。
-void restoreMap(const QString& key, const QList<QPair<QString, QString>>& pairs)
+void restoreMap(VariableStorage& owner, const QString& key, const QList<QPair<QString, QString>>& pairs)
 {
     OrderedMap m;
     for (const auto& kv : pairs) m.set(kv.first, kv.second);
-    mapStore().insert(key, m);
+    owner.forkMaps().objects.insert(key, m);
 }
 } // namespace forkmap
 
@@ -297,9 +294,9 @@ void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 
     // ---------------- MAP_* （12 条，Creator.cs:265-278） ----------------
     ext.regExpr(QStringLiteral("MAP_CREATE"), OperandType::Int, 1, 1,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const QString key = stringText(a.value(0));
-            auto& store = mapStore();
+            auto& store = ctx.storage->forkMaps().objects;
             if (store.contains(key)) { out = QVariant::fromValue<qint64>(0); return true; }
             store.insert(key, OrderedMap{});
             out = QVariant::fromValue<qint64>(1);
@@ -307,21 +304,21 @@ void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context)
         });
 
     ext.regExpr(QStringLiteral("MAP_EXIST"), OperandType::Int, 1, 1,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            out = QVariant::fromValue<qint64>(mapStore().contains(stringText(a.value(0))) ? 1 : 0);
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            out = QVariant::fromValue<qint64>(ctx.storage->forkMaps().objects.contains(stringText(a.value(0))) ? 1 : 0);
             return true;
         });
 
     ext.regExpr(QStringLiteral("MAP_RELEASE"), OperandType::Int, 1, 1,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            mapStore().remove(stringText(a.value(0)));      // C#：存在或不存在都返回 1
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            ctx.storage->forkMaps().objects.remove(stringText(a.value(0)));      // C#：存在或不存在都返回 1
             out = QVariant::fromValue<qint64>(1);
             return true;
         });
 
     ext.regExpr(QStringLiteral("MAP_SET"), OperandType::Int, 3, 3,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = mapStore();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkMaps().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             store[key].set(stringText(a.value(1)), stringText(a.value(2)));
@@ -330,8 +327,8 @@ void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context)
         });
 
     ext.regExpr(QStringLiteral("MAP_HAS"), OperandType::Int, 2, 2,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = mapStore();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkMaps().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             out = QVariant::fromValue<qint64>(store[key].has(stringText(a.value(1))) ? 1 : 0);
@@ -339,8 +336,8 @@ void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context)
         });
 
     ext.regExpr(QStringLiteral("MAP_REMOVE"), OperandType::Int, 2, 2,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = mapStore();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkMaps().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             store[key].remove(stringText(a.value(1)));
@@ -349,8 +346,8 @@ void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context)
         });
 
     ext.regExpr(QStringLiteral("MAP_CLEAR"), OperandType::Int, 1, 1,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = mapStore();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkMaps().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
             store[key].clear();
@@ -359,32 +356,32 @@ void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context)
         });
 
     ext.regExpr(QStringLiteral("MAP_SIZE"), OperandType::Int, 1, 1,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = mapStore();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkMaps().objects;
             const QString key = stringText(a.value(0));
             out = QVariant::fromValue<qint64>(store.contains(key) ? store[key].size() : -1);
             return true;
         });
 
     ext.regExpr(QStringLiteral("MAP_GET"), OperandType::Str, 2, 2,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = mapStore();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkMaps().objects;
             const QString key = stringText(a.value(0));
             out = store.contains(key) ? store[key].get(stringText(a.value(1))) : QString();
             return true;
         });
 
     ext.regExpr(QStringLiteral("MAP_TOXML"), OperandType::Str, 1, 1,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = mapStore();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkMaps().objects;
             const QString key = stringText(a.value(0));
             out = store.contains(key) ? mapToXml(store[key]) : QString();
             return true;
         });
 
     ext.regExpr(QStringLiteral("MAP_FROMXML"), OperandType::Int, 2, 2,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = mapStore();
+        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            auto& store = ctx.storage->forkMaps().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QVariant::fromValue<qint64>(0); return true; }  // C#：不存在 -> 0
             if (!mapFromXml(stringText(a.value(1)), store[key])) {
@@ -402,7 +399,7 @@ void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     ext.regExpr(QStringLiteral("MAP_GETKEYS"), OperandType::Str, 1, 3,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
-            auto& store = mapStore();
+            auto& store = ctx.storage->forkMaps().objects;
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QString(); return true; }
             const OrderedMap& m = store[key];
@@ -495,4 +492,15 @@ void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     // ---------------- 转交：XML_* / DT_* ----------------
     forkxml::registerXmlExtensions(ext, context);
     forkdt::registerDataTableExtensions(ext, context);
+}
+
+const forkmap::Store& VariableStorage::forkMaps() const
+{
+    if (!m_forkMaps) m_forkMaps = std::make_shared<forkmap::Store>();
+    return *m_forkMaps;
+}
+
+forkmap::Store& VariableStorage::forkMaps()
+{
+    return const_cast<forkmap::Store&>(std::as_const(*this).forkMaps());
 }

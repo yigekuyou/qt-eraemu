@@ -2396,7 +2396,7 @@ bool ExecutionEngine::loadSaveSnapshot(qint64 index) {
     const auto& snapshot=m_saveSnapshots.value(index);
     // Restore extensions before committing variables: malformed extension payloads
     // must not leave the game in a partially loaded state.
-    if (!ExtensionSaveAdapter::restore(snapshot.extensions)) return false;
+    if (!ExtensionSaveAdapter::restore(*m_storage, snapshot.extensions)) return false;
     m_storage->applyBinarySave(snapshot);
     m_storage->setSystemVariable(QStringLiteral("LASTLOAD_NO"),0,index);
     m_storage->setSystemVariable(QStringLiteral("LASTLOAD_VERSION"),0,snapshot.scriptVersion);
@@ -2425,7 +2425,7 @@ bool ExecutionEngine::writeSaveSnapshot(qint64 index,const QString& description)
 
 bool ExecutionEngine::handleLoadGlobal() {
     const bool ok=m_storage && m_globalSnapshotValid && (!m_gameBaseData || m_gameBaseData->acceptsSave(m_globalSnapshot.uniqueCode,m_globalSnapshot.scriptVersion));
-    const bool restored = ok && ExtensionSaveAdapter::restore(m_globalSnapshot.extensions);
+    const bool restored = ok && ExtensionSaveAdapter::restore(*m_storage, m_globalSnapshot.extensions);
     if(restored) m_storage->applyBinarySave(m_globalSnapshot);
     if(m_storage) m_storage->setSystemVariable(QStringLiteral("RESULT"),0,restored ? 1 : 0);
     return true;

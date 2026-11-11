@@ -41,28 +41,39 @@ QString extensionIdentity(const EraBinaryData::Extension& extension)
 // ---- 三族 store 的恢复入口（定义在各自 .cpp；签名在此集中声明）------------
 namespace forkmap {
 QList<EraBinaryData::Extension> capture(const VariableStorage& owner, const QStringList& keys);
+void clear(VariableStorage& owner, const QStringList& keys);
 void restoreMap(VariableStorage& owner, const QString& key, const QList<QPair<QString, QString>>& pairs);
 }
 namespace forkxml {
 QList<EraBinaryData::Extension> capture(const VariableStorage& owner, const QStringList& keys);
+void clear(VariableStorage& owner, const QStringList& keys);
 bool validateDocument(const QString& outerXml);
 bool restoreDocument(VariableStorage& owner, const QString& id, const QString& outerXml);
 }
 namespace forkdt {
 QList<EraBinaryData::Extension> capture(const VariableStorage& owner, const QStringList& keys);
+void clear(VariableStorage& owner, const QStringList& keys);
 bool validateTable(const QString& key, const QString& schemaXml, const QString& dataXml);
 bool restoreTable(VariableStorage& owner, const QString& key, const QString& schemaXml, const QString& dataXml);
 }
 
-bool ExtensionSaveAdapter::restore(VariableStorage& owner, const QList<EraBinaryData::Extension>& extensions)
+bool ExtensionSaveAdapter::validate(const QList<EraBinaryData::Extension>& extensions)
 {
     // Validate every payload before changing any store.  A later malformed item
     // must not leave earlier items from the same save applied.
     QSet<QString> seen;
     for (const EraBinaryData::Extension& e : extensions) {
         switch (e.emTag()) {
-        case EraSave1808::EmTag::Map:
+        case EraSave1808::EmTag::Map: {
+            // C# EraBinaryDataReader.cs:233-241 uses Dictionary.Add, not indexer
+            // assignment: duplicate serialized keys are invalid, never last-wins.
+            QSet<QString> keys;
+            for (const auto& pair : e.pairs) {
+                if (keys.contains(pair.first)) return false;
+                keys.insert(pair.first);
+            }
             break;
+        }
         case EraSave1808::EmTag::Xml:
             if (e.strings.isEmpty() || !forkxml::validateDocument(e.strings.first())) return false;
             break;
@@ -77,6 +88,12 @@ bool ExtensionSaveAdapter::restore(VariableStorage& owner, const QList<EraBinary
         seen.insert(extensionIdentity(e));
     }
 
+    return true;
+}
+
+bool ExtensionSaveAdapter::restore(VariableStorage& owner, const QList<EraBinaryData::Extension>& extensions)
+{
+    if (!validate(extensions)) return false;
     for (const EraBinaryData::Extension& e : extensions) {
         switch (e.emTag()) {
         case EraSave1808::EmTag::Map:
@@ -101,4 +118,15 @@ QList<EraBinaryData::Extension> ExtensionSaveAdapter::capture(const VariableStor
     entries.append(forkxml::capture(owner, config.extensionKeys(global, QStringLiteral("XMLS"))));
     entries.append(forkdt::capture(owner, config.extensionKeys(global, QStringLiteral("DTS"))));
     return entries;
+}
+
+void ExtensionSaveAdapter::clear(VariableStorage& owner, const VariableConfig& config, ResetGroup group)
+{
+    const auto keys = [&](const QString& family) {
+        return group == ResetGroup::Static ? config.staticExtensionKeys(family)
+            : config.extensionKeys(group == ResetGroup::Global, family);
+    };
+    forkmap::clear(owner, keys(QStringLiteral("MAPS")));
+    forkxml::clear(owner, keys(QStringLiteral("XMLS")));
+    forkdt::clear(owner, keys(QStringLiteral("DTS")));
 }

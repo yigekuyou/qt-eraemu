@@ -109,17 +109,43 @@ bool matchesContains(const QString& name, const QString& pattern) {
 
 namespace forkmap {
 struct OrderedMap {
-    QStringList keys;                 // 插入顺序
+    // C# Creator.Method.cs:1839-1842 uses Dictionary.Remove/indexer.
+    // Target runtime v10.0.0 Dictionary.cs:600-605,1344-1346 reuses removed
+    // slots in LIFO order; :1795-1803/:2035-2043 enumerate live slots by index.
+    QStringList entryKeys;
+    QList<qsizetype> freeSlots;
+    QHash<QString, qsizetype> indices;
     QHash<QString, QString> values;
 
     void set(const QString& k, const QString& v) {
-        if (!values.contains(k)) keys.append(k);
+        if (!values.contains(k)) {
+            const qsizetype index = freeSlots.isEmpty() ? entryKeys.size() : freeSlots.takeLast();
+            if (index == entryKeys.size()) entryKeys.append(k);
+            else entryKeys[index] = k;
+            indices.insert(k, index);
+        }
         values.insert(k, v);
+    }
+    [[nodiscard]] QStringList keys() const {
+        QStringList result;
+        result.reserve(values.size());
+        for (qsizetype i = 0; i < entryKeys.size(); ++i) {
+            const auto it = indices.constFind(entryKeys[i]);
+            if (it != indices.cend() && it.value() == i) result.append(entryKeys[i]);
+        }
+        return result;
     }
     [[nodiscard]] bool has(const QString& k) const { return values.contains(k); }
     [[nodiscard]] QString get(const QString& k) const { return values.value(k); }
-    void remove(const QString& k) { if (values.remove(k) > 0) keys.removeAll(k); }
-    void clear() { keys.clear(); values.clear(); }
+    void remove(const QString& k) {
+        const auto it = indices.find(k);
+        if (it == indices.end()) return;
+        freeSlots.append(it.value());
+        entryKeys[it.value()].clear();
+        indices.erase(it);
+        values.remove(k);
+    }
+    void clear() { entryKeys.clear(); freeSlots.clear(); indices.clear(); values.clear(); }
     [[nodiscard]] int size() const { return values.size(); }
 };
 
@@ -136,14 +162,13 @@ using forkmap::OrderedMap;
 //
 // Creator.cs:265-278；实现 Creator.Method.cs:1780-1960。
 //
-// 顺序：C# 用 Dictionary，实际表现为「无删除时的插入顺序」。为可复现，这里用
-// **插入有序**容器（删除后再插入排到末尾）—— 与文档「顺序不保证、需要时自行排序」
-// 一致，但比 QHash 的任意顺序更接近 .NET 实际表现，测试也才能确定断言。
+// 顺序：匹配目标 .NET 10 Dictionary 的 entry 索引枚举和删除槽 LIFO 复用。
+// MAP_GETKEYS / MAP_TOXML / 二进制采集共用 keys()；不另行排序。
 // ===========================================================================
 // MAP_TOXML 的确切格式（无换行、无缩进、**不做 XML 转义** —— 对齐 C# 源码）
 QString mapToXml(const OrderedMap& m) {
     QString out = QStringLiteral("<map>");
-    for (const QString& k : m.keys) {
+    for (const QString& k : m.keys()) {
         out += QStringLiteral("<p><k>") + k + QStringLiteral("</k><v>")
              + m.values.value(k) + QStringLiteral("</v></p>");
     }
@@ -264,8 +289,17 @@ void registerEnumFamily(ExtensionRegistry& ext, const ExtensionContext& ctx,
 // ---------------------------------------------------------------------------
 // 注册入口（只由 ExtensionRegistry 构造函数调用）
 // ---------------------------------------------------------------------------
-// EM 存档按名单顺序采集；Map 内部键值保持插入顺序。
+// EM 存档按名单顺序采集；Map 内部键值保持目标 Dictionary 的枚举顺序。
 namespace forkmap {
+void clear(VariableStorage& owner, const QStringList& keys)
+{
+    auto& objects = owner.forkMaps().objects;
+    for (const QString& key : keys) {
+        const auto it = objects.find(key);
+        if (it != objects.end()) it->clear();
+    }
+}
+
 QList<EraBinaryData::Extension> capture(const VariableStorage& owner, const QStringList& keys)
 {
     QList<EraBinaryData::Extension> out;
@@ -273,7 +307,7 @@ QList<EraBinaryData::Extension> capture(const VariableStorage& owner, const QStr
         const auto it = owner.forkMaps().objects.constFind(key);
         if (it == owner.forkMaps().objects.cend()) continue;
         EraBinaryData::Extension e; e.tag = quint8(EraSave1808::EmTag::Map); e.key = key;
-        for (const QString& k : it->keys) e.pairs.append({k, it->get(k)});
+        for (const QString& k : it->keys()) e.pairs.append({k, it->get(k)});
         out.append(std::move(e));
     }
     return out;
@@ -403,28 +437,29 @@ void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             const QString key = stringText(a.value(0));
             if (!store.contains(key)) { out = QString(); return true; }
             const OrderedMap& m = store[key];
+            const QStringList keys = m.keys();
             VariableStorage* st = ctx.storage;
 
             if (a.size() == 1) {                       // 形式 1：逗号拼接
-                out = m.keys.join(QLatin1Char(','));
+                out = keys.join(QLatin1Char(','));
                 return true;
             }
             if (a.size() == 2) {                       // 形式 2：RESULTS + RESULT
                 if (a.value(1).toLongLong() == 0) { out = QString(); return true; }
                 const int cap = arrayCapacity(st, QStringLiteral("RESULTS"));
-                const int n = cap > 0 ? qMin(m.keys.size(), cap) : m.keys.size();
-                for (int i = 0; i < n; ++i) writeStr(st, QStringLiteral("RESULTS"), i, m.keys.at(i));
-                writeInt(st, QStringLiteral("RESULT"), 0, m.keys.size());
-                out = n > 0 ? m.keys.at(0) : QString();
+                const int n = cap > 0 ? qMin(keys.size(), cap) : keys.size();
+                for (int i = 0; i < n; ++i) writeStr(st, QStringLiteral("RESULTS"), i, keys.at(i));
+                writeInt(st, QStringLiteral("RESULT"), 0, keys.size());
+                out = n > 0 ? keys.at(0) : QString();
                 return true;
             }
             // 形式 3：调用者数组 + RESULT
             if (a.value(2).toLongLong() == 0) { out = QString(); return true; }
             const QString target = nodes.size() >= 2 ? refTargetName(nodes.at(1)) : QString();
             const int cap = arrayCapacity(st, target);
-            const int n = cap > 0 ? qMin(m.keys.size(), cap) : m.keys.size();
-            for (int i = 0; i < n; ++i) writeStr(st, target, i, m.keys.at(i));
-            writeInt(st, QStringLiteral("RESULT"), 0, m.keys.size());
+            const int n = cap > 0 ? qMin(keys.size(), cap) : keys.size();
+            for (int i = 0; i < n; ++i) writeStr(st, target, i, keys.at(i));
+            writeInt(st, QStringLiteral("RESULT"), 0, keys.size());
             out = QString();
             return true;
         });

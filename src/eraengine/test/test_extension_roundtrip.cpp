@@ -139,7 +139,14 @@ static bool extensionObjectsBelongToGameInstance() {
         check(!visible, "second instance cannot capture first instance " + key);
     }
     check(first.getExecutionEngine()->loadSaveSnapshot(1), "empty overlay restore succeeds");
-    hasPayload(first, "first-game", "empty restore preserves same-instance overlay");
+    // C# VariableEvaluator.cs:2448 RemoveEMSaveData: absent SAVE payloads
+    // clear MAP/DT contents and remove XML, rather than retaining an overlay.
+    const auto cleared = capture(first);
+    check(cleared.size() == 2 && cleared[0].key == "AUDIT_M" && cleared[0].pairs.isEmpty()
+          && cleared[1].key == "AUDIT_T"
+          && !cleared[1].strings[1].contains("<value>"),
+          "empty ordinary load clears listed MAP/DT and removes XML");
+    check(first.getExecutionEngine()->loadSaveSnapshot(0), "reseed first owner after empty load");
     check(second.getExecutionEngine()->loadSaveSnapshot(0), "second public restore succeeds");
     hasPayload(first, "first-game", "second restore does not overwrite first");
     hasPayload(second, "second-game", "second owner after restore");
@@ -153,10 +160,298 @@ static bool extensionObjectsBelongToGameInstance() {
     return passed;
 }
 
+// C3: production reset/load entry points, three independent lists and unlisted objects.
+static bool extensionResetLists() {
+    QTemporaryDir dir;
+    bool passed = true;
+    const auto check = [&](bool ok, const QString& message) {
+        if (!ok) { std::fprintf(stderr, "[FAIL] C3 reset lists: %s\n", qPrintable(message)); passed = false; }
+    };
+    const auto put = [&](const QString& name, const QByteArray& bytes) {
+        QFile file(dir.filePath(name));
+        return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+    };
+    EraBinaryData::Document empty;
+    empty.type = EraBinaryData::FileType::Normal;
+    QByteArray normal, global;
+    check(EraBinaryData::encode(empty, normal), "encode normal fixture");
+    empty.type = EraBinaryData::FileType::Global;
+    check(EraBinaryData::encode(empty, global), "encode global fixture");
+    check(QDir(dir.path()).mkpath("ERB") && QDir(dir.path()).mkpath("CSV") && QDir(dir.path()).mkpath("sav")
+          && put("ERB/main.ERB", "@SYSTEM_TITLE\nQUIT\n@RESET_PROBE\nRESETDATA\nRESETGLOBAL\nLOADGLOBAL\nRETURN\n")
+          && put("CSV/VarExt.csv", "SAVE_MAPS,SM\nSAVE_XMLS,SX\nSAVE_DTS,SD\nGLOBAL_MAPS,GM\nGLOBAL_XMLS,GX\nGLOBAL_DTS,GD\nSTATIC_MAPS,TM\nSTATIC_XMLS,TX\nSTATIC_DTS,TD\n")
+          && put("sav/save00.sav", normal) && put("sav/global.sav", global), "write production fixture");
+    if (!passed) return false;
+    EraEngine game;
+    game.setGameDirectory(dir.path());
+    check(!game.hasError(), "public game load");
+    auto& owner = *game.getVariableStorage();
+    auto& engine = *game.getExecutionEngine();
+    auto& table = *game.getParseTable();
+    const auto* probe = table.userFunction("RESET_PROBE");
+    const auto run = [&](const QString& command) {
+        if (probe) for (int i = 0; const auto* line = table.lineAt(probe->script, i); ++i)
+            if (line->raw.trimmed() == command) { engine.executeLogicalLine(*line); return; }
+        check(false, "compiled command missing: " + command);
+    };
+    QList<EraBinaryData::Extension> seed;
+    for (const QString& group : {QString("S"), QString("G"), QString("T"), QString("U")}) {
+        EraBinaryData::Extension map, xml, dt;
+        map.tag = 0x20; map.key = group + "M"; map.pairs = {{"z", "first"}, {"a", "second"}};
+        xml.tag = 0x21; xml.key = group + "X"; xml.strings = {"<root>value</root>"};
+        dt.tag = 0x22; dt.key = group + "D";
+        dt.strings = {"<xs:schema id=\"Data\" xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"Data\"><xs:complexType><xs:sequence><xs:element name=\"id\" type=\"xs:long\" minOccurs=\"1\"/></xs:sequence></xs:complexType></xs:element></xs:schema>",
+                      "<DocumentElement><Data><id>7</id></Data></DocumentElement>"};
+        seed << map << xml << dt;
+    }
+    VariableConfig all;
+    all.loadExtensionSettings({"SAVE_MAPS,SM,GM,TM,UM\nSAVE_XMLS,SX,GX,TX,UX\nSAVE_DTS,SD,GD,TD,UD\n"}, true);
+    const auto verify = [&](const QString& clearedGroups, const QString& phase) {
+        const auto entries = ExtensionSaveAdapter::capture(owner, all, EraBinaryData::FileType::Normal);
+        for (const QString& group : {QString("S"), QString("G"), QString("T"), QString("U")}) {
+            const bool cleared = clearedGroups.contains(group);
+            for (const QString& family : {QString("M"), QString("X"), QString("D")}) {
+                const QString key = group + family;
+                const EraBinaryData::Extension* found = nullptr;
+                for (const auto& entry : entries) if (entry.key == key) found = &entry;
+                if (family == "X" && cleared) { check(!found, phase + ": XML removed " + key); continue; }
+                check(found != nullptr, phase + ": object retained " + key);
+                if (!found) continue;
+                if (family == "M")
+                    check(cleared ? found->pairs.isEmpty() : found->pairs == seed[(group == "S" ? 0 : group == "G" ? 3 : group == "T" ? 6 : 9)].pairs,
+                          phase + ": MAP contents/order " + key);
+                if (family == "D") {
+                    check(found->strings[0].contains("id"), phase + ": DT schema retained " + key);
+                    check(found->strings[1].contains("<id>7</id>") == !cleared, phase + ": DT rows " + key);
+                }
+            }
+        }
+    };
+    const auto reseed = [&] { check(ExtensionSaveAdapter::restore(owner, seed), "seed all families"); };
+    reseed(); run("RESETDATA"); verify("S", "RESETDATA");
+    reseed(); run("RESETGLOBAL"); verify("GT", "RESETGLOBAL");
+    reseed(); check(engine.loadSaveSnapshot(0), "ordinary load succeeds"); verify("S", "LOADDATA");
+    reseed(); run("LOADGLOBAL"); verify("G", "LOADGLOBAL");
+    // C# VariableEvaluator.cs:2296 clears after existence, before type/code/version.
+    // The cache deliberately retains its existing semantics: reload it to model
+    // each file on disk, including a present file that cannot be decoded.
+    const auto globalFailure = [&](const QByteArray& bytes, bool exists, const QString& phase) {
+        if (exists) check(put("sav/global.sav", bytes), phase + ": fixture written");
+        else check(QFile::remove(dir.filePath("sav/global.sav")), phase + ": fixture removed");
+        engine.reloadSaveSnapshots();
+        reseed(); run("LOADGLOBAL");
+        check(owner.getSystemVariable("RESULT", 0) == 0, phase + ": RESULT=0");
+        verify(exists ? "G" : "", phase);
+    };
+    globalFailure(normal, true, "LOADGLOBAL wrong type");
+    EraBinaryData::Document wrongVersion;
+    wrongVersion.type = EraBinaryData::FileType::Global;
+    wrongVersion.uniqueCode = 987654321; // different game, rejected by acceptsSave
+    QByteArray rejected;
+    check(EraBinaryData::encode(wrongVersion, rejected), "encode incompatible global");
+    globalFailure(rejected, true, "LOADGLOBAL wrong game");
+    engine.gameBaseData()->set("バージョン", "2000");
+    engine.gameBaseData()->set("バージョン違い認める", "1900");
+    wrongVersion.uniqueCode = 0; wrongVersion.scriptVersion = 1800;
+    check(EraBinaryData::encode(wrongVersion, rejected), "encode wrong global version");
+    globalFailure(rejected, true, "LOADGLOBAL wrong version");
+    engine.gameBaseData()->set("バージョン", "");
+    engine.gameBaseData()->set("バージョン違い認める", "");
+    globalFailure("corrupt", true, "LOADGLOBAL corrupt");
+    globalFailure({}, false, "LOADGLOBAL missing");
+    // Process.ScriptProc.cs:819-823 checks ordinary saves BEFORE calling LoadFrom.
+    // Wrong type/corruption is rejected there without clearing SAVE objects.
+    check(put("sav/save01.sav", global), "ordinary wrong-type fixture");
+    engine.reloadSaveSnapshots(); reseed();
+    check(!engine.loadSaveSnapshot(1), "ordinary wrong type rejected");
+    verify("", "LOADDATA wrong type");
+    check(put("sav/save02.sav", "corrupt"), "ordinary corrupt fixture");
+    engine.reloadSaveSnapshots(); reseed();
+    check(!engine.loadSaveSnapshot(2), "ordinary corrupt rejected");
+    verify("", "LOADDATA corrupt");
+    reseed(); check(!engine.loadSaveSnapshot(99), "ordinary missing rejected");
+    verify("", "LOADDATA missing");
+    EraBinaryData::Document badPayload;
+    badPayload.type = EraBinaryData::FileType::Normal;
+    EraBinaryData::Extension badXml;
+    badXml.tag = 0x21; badXml.key = "SX"; badXml.strings = {"<broken>"};
+    badPayload.extensions = {badXml};
+    QByteArray badPayloadBytes;
+    check(EraBinaryData::encode(badPayload, badPayloadBytes)
+          && put("sav/save03.sav", badPayloadBytes), "ordinary invalid XML fixture");
+    engine.reloadSaveSnapshots(); reseed();
+    check(engine.checkSaveSnapshot(3) == 0 && !engine.loadSaveSnapshot(3),
+          "accepted ordinary header reaches failing payload reader");
+    verify("S", "LOADDATA bad payload after accepted header");
+    // Restore the phase expected by the remaining adapter-only checks.
+    check(put("sav/global.sav", global), "restore global fixture");
+    engine.reloadSaveSnapshots(); reseed(); run("LOADGLOBAL"); verify("G", "LOADGLOBAL reseed");
+    // C# EraBinaryDataReader.cs:240 Dictionary.Add rejects duplicate map keys.
+    auto duplicate = seed.first(); duplicate.pairs.append(QPair<QString, QString>{"z", "last"});
+    check(!ExtensionSaveAdapter::restore(owner, {duplicate}), "duplicate MAP payload rejected");
+    verify("G", "duplicate rejection leaves all stores intact");
+    EraBinaryData::Document duplicateDoc, decoded;
+    duplicateDoc.type = EraBinaryData::FileType::Normal;
+    duplicateDoc.extensions = {duplicate};
+    QByteArray duplicateBytes;
+    check(EraBinaryData::encode(duplicateDoc, duplicateBytes)
+          && !EraBinaryData::decode(duplicateBytes, decoded), "binary reader rejects duplicate MAP keys");
+    // CheckDataByFilename reads only type/code/version/description (private
+    // VariableEvaluator.cs:1873-1940); LoadFrom:2448 clears SAVE before payload.
+    // Exercise decoder failures, not just adapter XML validation failures.
+    const auto ordinaryPayloadFailure = [&](int slot, const QByteArray& bytes, const QString& phase) {
+        check(put(QString("sav/save%1.sav").arg(slot, 2, 10, QLatin1Char('0')), bytes), phase + ": fixture");
+        engine.reloadSaveSnapshots(); reseed();
+        check(engine.checkSaveSnapshot(slot) == 0, phase + ": header accepted");
+        check(!engine.loadSaveSnapshot(slot), phase + ": payload rejected");
+        verify("S", phase);
+    };
+    ordinaryPayloadFailure(4, duplicateBytes, "LOADDATA duplicate MAP key");
+    auto truncatedExtension = badPayloadBytes;
+    truncatedExtension.chop(5);
+    ordinaryPayloadFailure(5, truncatedExtension, "LOADDATA truncated extension");
+    EraBinaryData::Document truncatedDoc;
+    EraBinaryData::Variable value;
+    value.name = "DAY"; value.dimensions = {1}; value.integers = {7};
+    truncatedDoc.variables = {value};
+    QByteArray truncatedVariable;
+    check(EraBinaryData::encode(truncatedDoc, truncatedVariable), "encode variable truncation fixture");
+    truncatedVariable.chop(4);
+    ordinaryPayloadFailure(6, truncatedVariable, "LOADDATA truncated variable");
+    QByteArray truncatedText;
+    check(EraBinaryData::encodeText(truncatedDoc, truncatedText), "encode text truncation fixture");
+    truncatedText = truncatedText.left(truncatedText.indexOf("__FINISHED"));
+    ordinaryPayloadFailure(7, truncatedText, "LOADDATA truncated text payload");
+    // Restore the adapter-only phase after the ordinary failure probes.
+    reseed(); run("LOADGLOBAL");
+    // Raw adapter is still an overlay; list cleanup belongs to lifecycle entry points.
+    check(ExtensionSaveAdapter::restore(owner, {}), "raw empty adapter succeeds");
+    verify("G", "raw empty overlay");
+    owner.clearForReload();
+    check(ExtensionSaveAdapter::capture(owner, all, EraBinaryData::FileType::Normal).isEmpty(),
+          "full owner teardown clears all lists and unlisted objects");
+    return passed;
+}
+
+// C3: Dictionary v10.0.0 reuses removed entry slots in LIFO order, then
+// enumerates live entries by slot index (Dictionary.cs:600-605,1344-1346,
+// 1795-1803,2035-2043). Exercise compiled ERB, public saves and public reload.
+static bool mapDictionarySlotOrder() {
+    QTemporaryDir dir;
+    bool passed = true;
+    const auto check = [&](bool ok, const QString& message) {
+        if (!ok) { std::fprintf(stderr, "[FAIL] C3 MAP slot order: %s\n", qPrintable(message)); passed = false; }
+    };
+    struct Step {
+        QString label;
+        QStringList expressions;
+        QList<QPair<QString, QString>> pairs;
+    };
+    const QList<Step> steps{
+        {"insert", {"MAP_CREATE(\"ORDER\")", "MAP_SET(\"ORDER\", \"a\", \"1\")",
+            "MAP_SET(\"ORDER\", \"b\", \"2\")", "MAP_SET(\"ORDER\", \"c\", \"3\")",
+            "MAP_SET(\"ORDER\", \"d\", \"4\")"}, {{"a", "1"}, {"b", "2"}, {"c", "3"}, {"d", "4"}}},
+        {"remove then different key", {"MAP_REMOVE(\"ORDER\", \"b\")", "MAP_SET(\"ORDER\", \"x\", \"5\")"},
+            {{"a", "1"}, {"x", "5"}, {"c", "3"}, {"d", "4"}}},
+        {"remove then same key", {"MAP_REMOVE(\"ORDER\", \"c\")", "MAP_SET(\"ORDER\", \"c\", \"6\")"},
+            {{"a", "1"}, {"x", "5"}, {"c", "6"}, {"d", "4"}}},
+        {"multiple free slots LIFO", {"MAP_REMOVE(\"ORDER\", \"a\")", "MAP_REMOVE(\"ORDER\", \"c\")",
+            "MAP_REMOVE(\"ORDER\", \"c\")", "MAP_REMOVE(\"ORDER\", \"missing\")",
+            "MAP_SET(\"ORDER\", \"y\", \"7\")", "MAP_SET(\"ORDER\", \"z\", \"8\")"},
+            {{"z", "8"}, {"x", "5"}, {"y", "7"}, {"d", "4"}}},
+        {"update existing key", {"MAP_SET(\"ORDER\", \"x\", \"updated\")"},
+            {{"z", "8"}, {"x", "updated"}, {"y", "7"}, {"d", "4"}}},
+        {"enumeration skips holes", {"MAP_REMOVE(\"ORDER\", \"x\")", "MAP_REMOVE(\"ORDER\", \"d\")"},
+            {{"z", "8"}, {"y", "7"}}},
+        {"empty key reuses slot", {"MAP_SET(\"ORDER\", \"\", \"empty\")"},
+            {{"z", "8"}, {"y", "7"}, {"", "empty"}}},
+        {"clear discards free slots", {"MAP_CLEAR(\"ORDER\")", "MAP_SET(\"ORDER\", \"n\", \"9\")",
+            "MAP_SET(\"ORDER\", \"m\", \"10\")"}, {{"n", "9"}, {"m", "10"}}}
+    };
+    QStringList source{"@SYSTEM_TITLE", "QUIT", "@MAP_ORDER_PROBE"};
+    for (const auto& step : steps) for (const auto& expression : step.expressions)
+        source << "RESULT = " + expression;
+    source << "RESULTS '= MAP_GETKEYS(\"ORDER\")" << "RESULTS '= MAP_TOXML(\"ORDER\")"
+           << "SAVEDATA 0, \"slot order\"" << "RETURN";
+    const auto put = [&](const QString& name, const QByteArray& bytes) {
+        QFile file(dir.filePath(name));
+        return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+    };
+    check(dir.isValid() && QDir(dir.path()).mkpath("ERB") && QDir(dir.path()).mkpath("CSV")
+          && QDir(dir.path()).mkpath("sav")
+          && put("ERB/main.ERB", source.join('\n').toUtf8())
+          // Exercise the production format provider: EM extensions require binary saves.
+          && put("emuera.config", "SystemSaveInBinary:YES\n")
+          && put("CSV/VarExt.csv", "SAVE_MAPS,ORDER\n"), "write public game fixture");
+    if (!passed) return false;
+    EraEngine game;
+    game.setGameDirectory(dir.path());
+    check(!game.hasError(), "public game load");
+    if (!passed) return false;
+    auto& engine = *game.getExecutionEngine();
+    auto& table = *game.getParseTable();
+    auto& storage = *game.getVariableStorage();
+    const auto* probe = table.userFunction("MAP_ORDER_PROBE");
+    const auto loadedLine = [&](const QString& command) -> const LogicalLine* {
+        if (probe) for (int i = 0; const auto* line = table.lineAt(probe->script, i); ++i)
+            if (line->raw.trimmed() == command) return line;
+        check(false, "compiled command missing: " + command);
+        return nullptr;
+    };
+    QStringList errors;
+    QObject::connect(&engine, &ExecutionEngine::errorOccurred, [&](const QString& error) { errors << error; });
+    const auto run = [&](const QString& command) {
+        errors.clear();
+        if (const auto* line = loadedLine(command)) {
+            check(!line->isError && line->argument.typeOk, "valid compiled command: " + command);
+            engine.executeLogicalLine(*line);
+            check(errors.isEmpty(), command + ": " + errors.join(" | "));
+        }
+    };
+    auto& evaluator = *game.getExpressionEvaluator();
+    const auto query = [&](const QString& expression) {
+        const auto* line = loadedLine("RESULTS '= " + expression);
+        return line && line->arguments.size() > 1 && line->arguments[1].ast
+            ? evaluator.evaluate(*line->arguments[1].ast, &storage, nullptr).toString() : QString();
+    };
+    const auto verifyQueries = [&](const Step& step, const QString& phase) {
+        QStringList keys;
+        QString xml = "<map>";
+        for (const auto& pair : step.pairs) {
+            keys << pair.first;
+            xml += "<p><k>" + pair.first + "</k><v>" + pair.second + "</v></p>";
+        }
+        xml += "</map>";
+        check(query("MAP_GETKEYS(\"ORDER\")") == keys.join(','), step.label + phase + ": MAP_GETKEYS");
+        check(query("MAP_TOXML(\"ORDER\")") == xml, step.label + phase + ": MAP_TOXML");
+    };
+    for (const auto& step : steps) {
+        for (const auto& expression : step.expressions) run("RESULT = " + expression);
+        verifyQueries(step, " live");
+        run("SAVEDATA 0, \"slot order\"");
+        QFile file(dir.filePath("sav/save00.sav"));
+        EraBinaryData::Document document;
+        const bool decoded = file.open(QIODevice::ReadOnly) && EraBinaryData::decode(file.readAll(), document);
+        check(decoded && document.extensions.size() == 1 && document.extensions[0].key == "ORDER"
+              && document.extensions[0].pairs == step.pairs, step.label + ": serialized Dictionary order");
+        // Use a second owner: loading between steps would compact the holes and
+        // change the free-list history that the next step deliberately exercises.
+        EraEngine restored;
+        restored.setGameDirectory(dir.path());
+        check(!restored.hasError() && restored.getExecutionEngine()->loadSaveSnapshot(0), step.label + ": public reload");
+        const auto captured = restored.getVariableStorage()->captureBinarySave(EraBinaryData::FileType::Normal);
+        check(captured.extensions.size() == 1 && captured.extensions[0].pairs == step.pairs,
+              step.label + ": reloaded order");
+    }
+    return passed;
+}
+
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     const QStringList args = app.arguments();
     if (args.size() == 1) {
+        if (!mapDictionarySlotOrder()) return 30;
+        if (!extensionResetLists()) return 29;
         if (!extensionObjectsBelongToGameInstance()) return 28;
         QTemporaryDir dir;
         for (const QString& mode : {QString("write"), QString("read")}) {

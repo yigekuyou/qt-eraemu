@@ -211,14 +211,14 @@ FIXED @7c8985f — test_storage_form::allocatedSlotsCountsMaterializedCells / te
 
 ## C# 对照（2026-11-11 第二轮）
 
-C2 已完成修复，C6 已核对并补充延后路径回归；C4 已补文本提交边界及正文回显；C5 已完成文件粒度核对并修复空文件替换；C1/C3 尚未完成对照，禁止按全项 SHIP。
+C2 已完成修复，C6 已核对并补充延后路径回归；C4 已补文本提交边界及正文回显；C5 已完成文件粒度核对并修复空文件替换；C3 修正及红测已完成，最终验证见 work-summary；C1 尚未完成，禁止按全项 SHIP。
 
 | 编号 | C# 出处 | C# 行为 | 端口原行为 | 本轮动作（改/已核无需改） |
 | --- | --- | --- | --- | --- |
 | C1 | 待逐项核对 IdentifierDictionary | 待核 | SAVEDATA 限定守卫 | 待处理 |
 | C2 | `emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2372-2381`，`var == null` → `throw new CodeEE(string.Format(trerror.NotVariableName.Text,...))`；`Emuera/GameData/Function/Creator.Method.cs:368-376`，原文 `VARSIZEの1番目の引数`、`が変数名ではありません` | 两树一致：先验证 token，再 GetLength；无容量回落 | 已分配的未知名绕过末尾检查；arrayLengths 以 cells 回落 | 改：先验证；arrayLengths 未知名抛错；arraySize 无形状返回 0；allocatedSlots 降为内部诊断；R1 修复身份验证遗漏 CHARADATA（findCharaData） |
 | C2 lazy | `emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableData.cs:25-29`，`long[][,]` / `string[][,]`；`VariableToken.cs:555-563`，`return size` | C# 整块数组，局部 token 返回帧尺寸 | 声明形状与 lazy cells 分离 | 保留内部 lazy 分配；生产脚本验证声明后即取长、未写读零/空；LOCAL/ARG 显式帧路径保留 |
-| C3 | 待核 VariableData.RemoveEM*Data | 待核 reset 名单及三族区别 | 待核 | 待处理 |
+| C3 | 私家 `VariableData.cs:19-21,1089-1162` 实例字典、`Clear()` / `Remove(key)`；`VariableEvaluator.cs:1154,1171-1172,2296,2448` | RESETDATA/LOADDATA 清 SAVE，RESETGLOBAL 清 GLOBAL+STATIC，LOADGLOBAL 清 GLOBAL；MAP/DT 留对象清内容，XML 删除 | reset 无名单清理；读档 overlay 保留缺失项；STATIC 未解析 | 改：三名单/三族清理、读档恢复顺序、重复 MAP 键拒绝、失败载入清理；Dictionary 删除槽按固定 .NET 10 实现复用；iteration 14 已取得有效生产语义红测，最终全量验证见 work-summary |
 | C4 | 私家 `UI/Game/EmueraConsole.cs:637-650,789-791,1869-1872` `inputReq=req; presetTimer(); need_settimer=true; setTimer()`；`Runtime/Script/Statements/Function/Creator.Method.cs:7340-7343` `Window.ChangeTextBox(...)`；`UI/Framework/Forms/MainWindow.cs:215-217` `richTextBox1.Text = str` | 两类 WaitInput 调用点单次登记；SETTEXTBOX 立即赋值，无等待消费队列；限时单字符等待设置基线；绘制后启动计时 | runner 单次发布正确；machine 管业务计时正确；超时后的下一次等待错误清除脚本文本 | 改：等待不消费文本，超时保留脚本文本与用户编辑；真实整数/字符串/任意键提交在可重入信号前清框；成功取值在 resume 前回显实际文本，超时回显缺省值且保留输入栏。入口/计时器/OneInput 已核，见下 |
 | C5 | 私家 `Runtime/Script/Loader/ErbLoader.cs:343` `labelDic.IfFileLoadClearLabelWithPath(filename)`；`Data/LabelDictionary.cs:147-170,177-183` `functions.RemoveAll(line => IsMatch(fname, line))`；`Process.cs:254-261` `loader.LoadErbList(paths, labelDic)` | 同一 Process 按文件删除旧标签，空文件也清除；只重新读取指定文件 | 非空替换已按文件撤销 label/param/function；零字节被拒收，零行合并提前返回 | 改：接受成功读取的空文件、安装零行 ScriptData，执行同一撤销流程；非空按文件撤销已核无需改，变量撤销按 I3 保留；详见 C5 核对 |
 | C6 | 私家树 `Runtime/Script/Process.SystemProc.cs:116-146` `console.WaitInput(req)`；`:234-237` `setWaitInput(); state.SystemState = SystemStateCode.Openning`；`:895-901` 读档等待状态；原版 `Emuera/GameProc/Process.SystemProc.cs:103-109,190-194`（两树一致） | 请求先登记，调用方随后设置业务状态，延后输入才继续处理 | 提前提交 ExecState，仅为同步宿主保护；SystemState 仍由调用方在通知后赋值 | 已核无需改行为；补源码注释、生产 EraEngine 延后顺序测试及 UML |
@@ -512,3 +512,104 @@ LoadGameOpenning_WaitInput；输入 100 返回标题并等待。另验证未答�
 `0% tests passed, 1 tests failed out of 1`（iteration9-c5-semantic-red.log）。
 该次 Qt debug 被屏蔽，日志未含断言文本，不虚构逐条失败数；现已补 stderr 出口。
 修复后全量验证结果记于 work-summary。C1/C3 仍阻塞，整体不申请 SHIP。
+
+
+### C3：实例 owner、名单重置和 MAP 序列化（iteration 10–11，部分完成）
+
+权威均为私家树 `emuera.em/Emuera/`；原版没有同等 EM 三族扩展，不能将私家名单行为
+标为“两树一致”。iteration 10 的名单清理与重复键回归已由评审全量验证通过；
+iteration 11 的失败清理回归和最终门槛记于 work-summary。Dictionary 删除槽顺序未关闭，不据此关闭 C3。
+
+| 入口/事实 | C# 出处及关键语句 | 端口动作 |
+| --- | --- | --- |
+| owner | `Runtime/Script/Statements/Variable/VariableData.cs:19-21`，实例 `DataXmlDocument` / `DataStringMaps` / `DataDataTables` | 已核无需改：VariableStorage 实例 owner 与其对应；既有双游戏生产回归保留 |
+| RESETDATA / 新开游戏 | `VariableEvaluator.cs:1150-1164`，`varData.RemoveEMSaveData()`，没有 Global/Static 清理 | resetForNewGame 仅清 Save；其内部复用的槽清理分出 resetGlobalVariables，避免误触 RESETGLOBAL 的对象清理 |
+| RESETGLOBAL | `VariableEvaluator.cs:1168-1177`，`RemoveEMGlobalData(); RemoveEMStaticData();` | resetGlobals 清 Global+Static，再处理变量槽 |
+| LOADDATA / LOADGAME | `Runtime/Script/Process.ScriptProc.cs:819-823` 先 `CheckData` 再 `LoadFrom`；系统菜单 `Process.SystemProc.cs:1078-1099,1116-1129` 先筛可用档；`VariableEvaluator.cs:2439-2458` 在读取 payload 前 `VariableData.RemoveEMSaveData()` | 保留 header 外层检查，错误类型/游戏/版本/缺文件不清 Save；header 通过后、扩展 payload 校验前清 Save，即使 XML/DT 失败亦清；成功 applyBinarySave 重置后再恢复扩展 |
+| LOADGLOBAL | `VariableEvaluator.cs:2284-2311`，`if (!File.Exists(filepath)) return false` 之后 `varData.RemoveEMGlobalData()`，再读类型、UniqueCode 和版本 | 新增独立于 decode 成功的缓存存在标记：现存但错误类型/游戏/版本/损坏文件均清 Global；缺文件保留，Static 保留；不再把预验证失败不修改作为对象优先契约 |
+| 三族区别 | `VariableData.cs:1089-1162`，`DataStringMaps[key].Clear()`、`DataXmlDocument.Remove(key)`、`DataDataTables[key].Clear()` | family-local clear：MAP 保留空对象，XML 删除，DT 只清 rows 保留 columns/options，不创建原先不存在对象 |
+| 三张名单 | `Runtime/Script/Data/ConstantData.cs:1317-1371`，`SaveMaps.Add`、`GlobalSaveMaps.Add`、`StaticMaps.Add`（XML/DT 同理） | 补 STATIC_* 解析，与已有名单相同的精确 key 身份和去重顺序；Static 不参与存档采集 |
+| clearForReload | `VariableData.cs:19-21` 新实例初值 `= []`；这是 owner 完整重建边界，非 ResetData | 已核无需改：全清本 owner 的三个容器（含未列名对象），配置亦重建；不影响其他 owner。部分脚本重载不使用这个边界 |
+| MAP 二进制顺序 | `Runtime/Utils/EraBinaryDataWriter.cs:157-166`，`writer.Write(map.Count); foreach (var pair in map)` | 无需改采集格式：count 后成对 key/value，保持当前 Dictionary 枚举顺序；既有独立 wire 顺序及跨进程回归继续保留。删除再插入的枚举实现差异尚未关闭 |
+| MAP 重复键 | `Runtime/Utils/EraBinaryDataReader.cs:233-241`，`dict.Add(reader.ReadString(), reader.ReadString())` | 二进制 decode 与运行 adapter validate 均拒绝重复 key，不能 last-wins；正常 MAP_SET 更新现存 key 仍保留位置 |
+
+反转旧断言：`test_extension_roundtrip::extensionObjectsBelongToGameInstance` 的
+“empty restore preserves same-instance overlay”原来通过真正的 `loadSaveSnapshot(1)`
+要求 SAVE 项保留数据，与 `VariableEvaluator.cs:2448 RemoveEMSaveData()` 和
+`VariableData.cs:1095/1102/1109 Clear/Remove/Clear` 相反。现改为 MAP/DT 空内容、XML 不存在，
+随后重新载入非空档继续核对 owner 隔离。原始 adapter `restore(owner,{})` 的 overlay
+契约继续保留，新增测试专门区分这两个入口。
+
+新增 `extensionResetLists` 通过真实游戏目录、ERB 装载后的 executeLogicalLine，以及
+普通 loadSaveSnapshot，检查各名单的三族内容和未列名对象；DT 清理检查列仍存在。
+首次构建有测试 API/append 编译错误，不算红测；修正测试后成功编译，实际语义红测
+`iteration10-c3-semantic-red.log` 输出 RESETDATA/RESETGLOBAL/LOADDATA/LOADGLOBAL 和重复 MAP
+拒绝的具体失败。受 iteration R2 次数约束，本轮不再验证；实现、文档与 UML 留工作区，
+下轮必须先构建、全量 ctest、plantuml，全部通过后才能按 R9 提交。
+
+
+iteration 11 失败清理补证：`extensionResetLists` 新增 LOADGLOBAL 错误类型、游戏、版本、
+损坏、缺文件的生产入口覆盖；普通 LOADDATA 检查错误类型/损坏/缺失保持 SAVE，
+header 合法但 XML payload 无效时清 SAVE。首次实际语义红测成功编译后报 9 个失败：
+LOADGLOBAL wrong type / wrong game / corrupt 的 GM/GX/GD 各一项，记录于
+`.goose/ralph/iteration11-c3-semantic-red.log`。新增 version 与普通 payload 案例为补充回归，
+不追称为首轮红测。旧 `test_load_snapshots` 的变量与 LASTLOAD 元数据失败时保留断言
+仍适用；对象名单清理与这两个状态不同，不据此保留应被清掉的对象。
+
+缓存存在标记随 `reloadSaveSnapshots` / 成功 SAVEGLOBAL 更新，保留端口既有缓存刷新边界。
+net10 目标可核于 `emuera.em/Emuera/Emuera.csproj:5`；Dictionary 删除后重插的实现证据
+本轮通过 GitHub/CDN 获取均因连接重置/握手超时失败，环境没有 dotnet CLI。
+该问题保持未关闭，未猜测或修改 OrderedMap 以宣称等价；C3 不提交为完成项。
+
+
+### C3 追加：普通档 header 与 payload 分离（iteration 12，仍部分完成）
+
+| 编号 | C# 出处 | C# 行为 | 端口原行为 | 本轮动作（改/已核无需改） |
+| --- | --- | --- | --- | --- |
+| C3 | 私家 `Runtime/Script/Statements/Variable/VariableEvaluator.cs:1873-1940`，`result.DataMes = bReader.ReadString(); ... return result;`；`Runtime/Script/Process.ScriptProc.cs:819-823`，`CheckData` 后 `LoadFrom`；前述 VariableEvaluator.cs:2448 `VariableData.RemoveEMSaveData()` | 普通档仅检查 header 后进入 LoadFrom；先清 SAVE 名单，再读 payload；重复 MAP key / 截断载荷不豁免清理 | reloadSaveSnapshots 仅缓存完整 decode 成功的文件，把合法 header + 损坏 payload 当缺档；adapter XML 失败回归未覆盖 decoder 失败 | 改：decodeNormalHeader 共用二进制 header 解析并支持原生文本前 3 行；缓存保留 header 元数据，以独立标记记录 decode 失败；loadSaveSnapshot 清 SAVE 后才拒绝标记；成功覆盖/删除/刷新/关闭同步标记 |
+
+`extensionResetLists` 经真实游戏装载与公开 loadSaveSnapshot 新增合法 header + 重复 MAP
+key、截断扩展、截断变量、截断原生文本载荷四例。各例检查 CHKDATA 等价公开查询接受
+header、载入失败、仅 SAVE 名单清理（MAP/DT 清内容、XML 删除），Global/Static/未列名
+对象保留。已有非法 header/错误类型/缺文件不清理回归保留；decoder 重复 key 拒绝保留。
+成功编译后的实际语义红测为 16 条失败，每例 header accepted 和 SM/SX/SD 各一条，
+见 `.goose/ralph/iteration12-c3-semantic-red.log`。本次没有删除/反转旧断言，也无新增 CMake
+测试注册。最终验证结果见 work-summary。C1 与 C3 Dictionary 删除槽顺序仍未关闭，
+不提交未完成的 C3，不申请 SHIP；不能将本条追加视为 C3 全项完成。
+
+
+### C3 追加：目标 .NET 10 Dictionary 槽顺序（iteration 13）
+
+公开固定 tag 源码：[dotnet/runtime v10.0.0 Dictionary.cs](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Private.CoreLib/src/System/Collections/Generic/Dictionary.cs)，
+Git blob `c103bd8fe4304c5224ab9d7f48611d3250150fba`，通过 GitHub contents API 取得。
+私家 `Emuera.csproj:5` 目标 `net10.0-windows`。原版无 MAP 扩展，不标“两树一致”。
+
+| 编号 | C# 出处 | C# 行为 | 端口原行为 | 本轮动作（改/已核无需改） |
+| --- | --- | --- | --- | --- |
+| C3 | 私家 `Creator.Method.cs:1839-1842` `sMap.Remove(key)` / `sMap[key] = ...`；运行时 `Dictionary.cs:600-605` `index = _freeList`、`:1344-1346` `_freeList = i` | 新键优先复用最近删除的槽，更新现存键不移动（`:573-576`） | 删除 key 列表元素，新键一律追加到末尾 | 改：保留 slot 索引，freeSlots 为 LIFO；已存在 key 只更新 value；Clear 清空所有槽历史（runtime `:280-294`） |
+| C3 | 私家 `Creator.Method.cs:1897,1910,1923` `foreach`；`EraBinaryDataWriter.cs:157-166` `foreach (var pair in map)`；runtime `Dictionary.cs:1795-1803,2035-2043` `entry = ...[_index++]` / `entry.next >= -1` | 键枚举、XML、存档都按 live entry 索引顺序，跳过空槽 | 共用插入列表，故删除再插入后同样偏离 | 改：共用 keys() 槽枚举，保存/恢复保持 wire 顺序；无需存储内部空槽，C# reader `:233-241` 同样重新 Add |
+
+新增既有 `test_extension_roundtrip` 内 `mapDictionarySlotOrder`：真实游戏装载、编译 ERB
+赋值、MAP_GETKEYS/MAP_TOXML、SAVEDATA 磁盘 decode 及第二 owner 公开载入，覆盖删除后
+插入不同 key、重插同 key、多个删除槽 LIFO、重复/不存在删除、更新、空槽跳过、空字符串
+key 和 Clear。未改变 CMake 注册，也未删除旧断言。首次测试已成功编译，但 fixture 未创建
+sav 目录且 query 错用无扩展回调的独立 evaluator，基础插入也失败，**不能作为有效语义红测**。
+已修正 fixture；本轮 R2 仅余一次全量验证机会，先红后绿仍需后续 iteration 补证，不据此
+提交或关闭 C3。前轮 reset/load/duplicate-key 的有效红测继续保留。
+
+iteration 13 最后验证：构建因 Qt `slots` 宏与成员名冲突失败，ctest 未执行；已把成员名改为 entryKeys，但 R2 两次验证机会已耗尽，改名后未编译。plantuml/diff-check 本次均 exit=0。不得提交；下轮必须先验证，并补有效 slot 语义红绿。
+
+
+### C3 评审反馈关闭证据（iteration 14）
+
+前述 iteration 10–13 是历史进展，以下取代其中“删除槽顺序未关闭”的状态。
+`mapDictionarySlotOrder` 夹具现在通过 `emuera.config` 的 `SystemSaveInBinary:YES`
+启用生产二进制存档；保留完整 SAVEDATA 磁盘 decode、第二个 EraEngine 公开读回断言。
+用原追加顺序 OrderedMap（仅适配 keys() 接口）成功编译后，新增用例实际失败：
+`remove then different key live: MAP_GETKEYS`、`multiple free slots LIFO: serialized Dictionary order`
+等 24 项；初始插入与 Clear 通过，无写档配置错误、无公开载入失败。
+日志 `.goose/ralph/iteration14-c3-semantic-red.log` 是有效语义红测，先前编译/夹具失败均不计。
+随后恢复槽复用实现；本轮最终构建、全量 ctest、plantuml、C# 只读核对结果统一记于
+`.goose/ralph/work-summary.txt`。C3 提交包括三名单重置、坏 payload 清理及 MAP 顺序，
+没有新增/删除 CMake 测试注册；反转的 overlay 断言及 C# 否证出处见前表。
+C1 全类别声明冲突仍未实现，整体不能 SHIP。

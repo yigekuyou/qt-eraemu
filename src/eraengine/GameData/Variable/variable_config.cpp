@@ -234,13 +234,19 @@ QStringList VariableConfig::extensionKeys(bool global, const QString& family) co
     return extensionSaveKeys.value((global ? QStringLiteral("GLOBAL_") : QStringLiteral("SAVE_")) + family);
 }
 
+QStringList VariableConfig::staticExtensionKeys(const QString& family) const
+{
+    return extensionSaveKeys.value(QStringLiteral("STATIC_") + family);
+}
+
 void VariableConfig::loadExtensionSettings(const QStringList& texts, bool ignoreCase)
 {
     // C# ConstantData.loadGlobalVarExSetting: directive comparison follows
     // IgnoreCase; HashSet<string> values use exact identity and insertion order.
     extensionSaveKeys.clear();
     const QStringList directives{"SAVE_MAPS", "SAVE_XMLS", "SAVE_DTS",
-                                 "GLOBAL_MAPS", "GLOBAL_XMLS", "GLOBAL_DTS"};
+                                 "GLOBAL_MAPS", "GLOBAL_XMLS", "GLOBAL_DTS",
+                                 "STATIC_MAPS", "STATIC_XMLS", "STATIC_DTS"};
     for (const QString& text : texts) {
         for (QString line : text.split(QLatin1Char('\n'))) {
             line = line.trimmed();

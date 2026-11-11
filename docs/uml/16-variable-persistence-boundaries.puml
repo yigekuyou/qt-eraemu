@@ -41,7 +41,14 @@ Storage --> Doc : captureBinarySave：角色与变量、扩展采集
 Doc --> Storage : applyBinarySave：变量与角色
 component "ExtensionSaveAdapter::restore" as Adapter
 Doc --> Adapter : 真正载入时传入 owner + extensions
-Adapter --> ExtStores : 全批校验后恢复到同一 owner
+Adapter --> ExtStores : 全批校验；按名单清理；重置后恢复到同一 owner
+note right of ExtStores
+  RESETDATA/LOADDATA 只清 SAVE；RESETGLOBAL 清 GLOBAL + STATIC。
+  LOADGLOBAL 现存文件校验前清 GLOBAL；缺文件保留。
+  普通档缓存分离 header 与 payload 状态；header 通过后、payload 校验前清 SAVE。
+  decode 失败也不能提前丢档；MAP/DT 留对象，XML 删对象。
+  clearForReload 为全 owner 重建，含未列名对象。
+end note
 
 note bottom of Map
   Map 决定哪些声明持久化、条目身份与私有键拼写；不编码文件。

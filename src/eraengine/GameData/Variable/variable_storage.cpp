@@ -28,6 +28,7 @@
 #include "expression_evaluator.h"
 #include "ast/system_variables.h"
 #include "ast/name_interner.h"
+#include "extension_save_adapter.h"
 
 // PALAMLV/EXPLV 阈值默认表来自 C# ConfigData 的 _Replace.csv 默认值：
 //   PALAMLV {0,100,500,3000,10000,30000,60000,100000,150000,250000}
@@ -650,6 +651,9 @@ QList<int> VariableStorage::multiDimLengths(const QString& storageKey) const
 
 void VariableStorage::clearForReload()
 {
+    // Full script/game teardown, not C# ResetData/ResetGlobalData. A newly
+    // constructed C# VariableData owns fresh instance dictionaries (:19-21).
+    // Discard all objects here, including unlisted ones, before replacing config.
     m_forkMaps.reset();
     m_forkDocuments.reset();
     m_forkTables.reset();
@@ -1673,6 +1677,14 @@ void VariableStorage::appendCharaList(const QString& text)
 
 void VariableStorage::resetGlobals()
 {
+    // Private VariableEvaluator.cs:1171-1172: RemoveEMGlobalData(); RemoveEMStaticData();
+    ExtensionSaveAdapter::clear(*this, m_variableConfig, ExtensionSaveAdapter::ResetGroup::Global);
+    ExtensionSaveAdapter::clear(*this, m_variableConfig, ExtensionSaveAdapter::ResetGroup::Static);
+    resetGlobalVariables();
+}
+
+void VariableStorage::resetGlobalVariables()
+{
 		// C# ResetGlobalData：只重置 **GLOBAL/GLOBALS 声明的广域变量**。
 		// 函数私有变量在这里与广域变量同容器存放，键形如 `函数名\x1f变量名`
 		// （见 setPrivateScope）—— 必须保留，否则 RESETGLOBAL 会把各函数的
@@ -1760,6 +1772,8 @@ void VariableStorage::restoreDeclaredDefaults()
 
 void VariableStorage::resetForNewGame()
 {
+        // Private VariableEvaluator.cs:1154: RemoveEMSaveData(); GLOBAL/STATIC survive.
+        ExtensionSaveAdapter::clear(*this, m_variableConfig, ExtensionSaveAdapter::ResetGroup::Save);
 		// 对齐 C# VariableEvaluator.ResetData：SetDefaultValue(全部变量) + CharacterList.Clear()。
 		// 保留：NAME 表、STR 等 CSV 装载期「默认值」数据、CSV 模板快照（ADDCHARA 重新
 		// 填充角色时仍要用）；清除：全部运行时数值（内建整型数组、用户广域、角色运行时
@@ -1784,7 +1798,7 @@ void VariableStorage::resetForNewGame()
 		// RESETDATA and is only cleared by clearForReload().
 		const QSet<int> loadedCsv = m_existCsv;
 		clearCharaList();
-		resetGlobals();   // 用户普通广域变量回默认；GLOBAL/GLOBALS 稍后恢复
+		resetGlobalVariables(); // 仅变量槽；不能触发 RESETGLOBAL 的 EM GLOBAL/STATIC 清理
 		const auto zero = [](QList<qint64>& list) { list.fill(0); };
 		for (QList<qint64>* p : { &m_day, &m_money, &m_time, &m_item, &m_itemsales,
 		     &m_noitem, &m_bought, &m_pband, &m_flag, &m_tflag, &m_target,

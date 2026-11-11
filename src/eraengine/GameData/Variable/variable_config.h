@@ -47,6 +47,7 @@ public:
     void loadDefaults();
     void loadExtensionSettings(const QStringList& texts, bool ignoreCase);
     [[nodiscard]] QStringList extensionKeys(bool global, const QString& family) const;
+    [[nodiscard]] QStringList staticExtensionKeys(const QString& family) const;
     
     int getSize1D(const QString& name) const;
     QPair<int, int> getSize2D(const QString& name) const;

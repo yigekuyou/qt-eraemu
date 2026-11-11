@@ -361,8 +361,15 @@ public:
 
     void setGameDirectory(const QString& dir) { m_gameDirectory = dir; }
     QHash<qint64, EraBinaryData::Document> m_saveSnapshots;
+    // Header-accepted entries whose payload decoder failed. Keep their metadata
+    // for CHKDATA/menus; LoadFrom clears SAVE before rejecting these payloads.
+    QSet<qint64> m_invalidSavePayloads;
     EraBinaryData::Document m_globalSnapshot;
     bool m_globalSnapshotValid = false;
+    // File existence is independent of successful decoding. Private
+    // VariableEvaluator.cs:2287-2296 clears GLOBAL objects for an existing bad
+    // file, but preserves them for a missing file. Refreshed with the cache.
+    bool m_globalSnapshotExists = false;
     using VariableSnapshot = EraBinaryData::Document;
     QHash<QString, VariableSnapshot> m_variableSnapshots;
     static bool decodeVariableSnapshot(const QByteArray& data, VariableSnapshot& snapshot);

@@ -660,6 +660,16 @@ QList<EraBinaryData::Extension> capture(const VariableStorage& owner, const QStr
     return out;
 }
 
+void clear(VariableStorage& owner, const QStringList& keys)
+{
+    auto& objects = owner.forkTables().objects;
+    for (const QString& key : keys) {
+        const auto it = objects.find(key);
+        // System.Data.DataTable.Clear removes rows, not columns or options.
+        if (it != objects.end()) it->rows.clear();
+    }
+}
+
 bool validateTable(const QString& key, const QString& schemaXml, const QString& dataXml)
 {
     DTable t;

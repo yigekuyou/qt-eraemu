@@ -557,6 +557,11 @@ QList<EraBinaryData::Extension> capture(const VariableStorage& owner, const QStr
     return out;
 }
 
+void clear(VariableStorage& owner, const QStringList& keys)
+{
+    for (const QString& key : keys) owner.forkDocuments().objects.remove(key);
+}
+
 bool validateDocument(const QString& outerXml)
 {
     bool ok = false;

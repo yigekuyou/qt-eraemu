@@ -54,6 +54,8 @@ package "运行期" {
 package "存档恢复" {
   class ExtensionSaveAdapter {
     + capture(owner, config, type)
+    + validate(extensions)
+    + clear(owner, config, ResetGroup)
     + restore(owner, extensions)
   }
   class VariableStorage
@@ -111,6 +113,13 @@ legend bottom
   that owner. restore(owner, {}) preserves its existing objects (overlay).
   Lifecycle regressions: [[AUDIT.md#extension-lifetime]].
   ExtensionDispatcher performs execution only.
-  ExtensionSaveAdapter performs tag dispatch only.
+  ExtensionSaveAdapter validates and dispatches restore and list cleanup.
+  RESETDATA/LOADDATA clear SAVE; RESETGLOBAL clears GLOBAL + STATIC;
+  LOADGLOBAL: existing file clears GLOBAL before validation; missing file preserves.
+  Ordinary cache retains accepted headers even when payload decoding fails.
+  Load clears SAVE before rejecting decoder/adapter failures.
+  MAP/DT retain objects, XML removes objects.
+  MAP keys/XML/save pairs enumerate live Dictionary slots by index;
+  removal leaves a hole, insertion reuses the latest removed slot (.NET 10).
 endlegend
 @enduml

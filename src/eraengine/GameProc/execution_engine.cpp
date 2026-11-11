@@ -2252,9 +2252,10 @@ void ExecutionEngine::reportMarkupProblems(const PrintTemplate& markup, const Lo
 
 void ExecutionEngine::clearForReload() {
     m_markupProblemsReported.clear();
-    m_saveSnapshots.clear();
+    m_saveSnapshots.clear(); m_invalidSavePayloads.clear();
     m_globalSnapshot = {};
     m_globalSnapshotValid = false;
+    m_globalSnapshotExists = false;
     m_variableSnapshots.clear();
     m_currentScript.clear();
     m_currentLine = 0;
@@ -2327,7 +2328,7 @@ void ExecutionEngine::decodeGlobalSnapshot(const QByteArray& data) {
 }
 
 void ExecutionEngine::reloadSaveSnapshots() {
-    m_saveSnapshots.clear(); m_globalSnapshot = {}; m_globalSnapshotValid=false; m_variableSnapshots.clear();
+    m_saveSnapshots.clear(); m_invalidSavePayloads.clear(); m_globalSnapshot = {}; m_globalSnapshotValid=false; m_globalSnapshotExists=false; m_variableSnapshots.clear();
     if (m_gameDataDir.isEmpty()) return;
     const QString directory = GamePaths::join(m_gameDataDir, QStringLiteral("sav"));
     for (const QString& name : QDir(directory).entryList(QStringList{QStringLiteral("save*.sav")}, QDir::Files)) {
@@ -2336,10 +2337,17 @@ void ExecutionEngine::reloadSaveSnapshots() {
         if (!ok || index < 0) continue;
         QFile file(GamePaths::join(directory, name));
         EraBinaryData::Document snapshot;
-        bool decoded=false;
-        if(file.open(QIODevice::ReadOnly)) { const auto bytes=file.readAll(); EraBinaryData::Document schema;
-            decoded=EraBinaryData::decode(bytes,snapshot) || EraBinaryData::decodeText(bytes,schema,snapshot); }
-        if (decoded && snapshot.type==EraBinaryData::FileType::Normal)
+        bool accepted = false;
+        if (file.open(QIODevice::ReadOnly)) {
+            const auto bytes = file.readAll();
+            accepted = EraBinaryData::decodeNormalHeader(bytes, snapshot);
+            if (accepted) {
+                EraBinaryData::Document schema;
+                if (!EraBinaryData::decode(bytes, snapshot) && !EraBinaryData::decodeText(bytes, schema, snapshot))
+                    m_invalidSavePayloads.insert(index);
+            }
+        }
+        if (accepted)
             m_saveSnapshots.insert(index, std::move(snapshot));
         else qWarning().noquote() << "[save] 无法读取或不支持的存档，视为无数据，可覆盖：" << file.fileName();
     }
@@ -2374,6 +2382,7 @@ void ExecutionEngine::reloadSaveSnapshots() {
         };
     loadVariables(directory, {});
     QFile global(GamePaths::join(m_gameDataDir, QStringLiteral("sav/global.sav")));
+    m_globalSnapshotExists = global.exists();
     if (global.open(QIODevice::ReadOnly)) {
         decodeGlobalSnapshot(global.readAll());
         if (!m_globalSnapshotValid) {
@@ -2394,10 +2403,14 @@ int ExecutionEngine::checkSaveSnapshot(qint64 index) const {
 bool ExecutionEngine::loadSaveSnapshot(qint64 index) {
     if(!m_storage || checkSaveSnapshot(index)!=0) return false;
     const auto& snapshot=m_saveSnapshots.value(index);
-    // Restore extensions before committing variables: malformed extension payloads
-    // must not leave the game in a partially loaded state.
-    if (!ExtensionSaveAdapter::restore(*m_storage, snapshot.extensions)) return false;
+    // Private Process.ScriptProc.cs:819-823 checks type/game/version before
+    // LoadFrom; only an accepted header reaches VariableEvaluator.cs:2448
+    // RemoveEMSaveData. Clear before payload validation, even if XML/DT fails.
+    // resetForNewGame will clear SAVE again on success; restoring belongs after it.
+    ExtensionSaveAdapter::clear(*m_storage, m_storage->variableConfig(), ExtensionSaveAdapter::ResetGroup::Save);
+    if (m_invalidSavePayloads.contains(index) || !ExtensionSaveAdapter::validate(snapshot.extensions)) return false;
     m_storage->applyBinarySave(snapshot);
+    (void)ExtensionSaveAdapter::restore(*m_storage, snapshot.extensions);
     m_storage->setSystemVariable(QStringLiteral("LASTLOAD_NO"),0,index);
     m_storage->setSystemVariable(QStringLiteral("LASTLOAD_VERSION"),0,snapshot.scriptVersion);
     m_storage->setGlobalStr1D(QStringLiteral("LASTLOAD_TEXT"),0,snapshot.description, eravar::kGlobalScope);
@@ -2420,13 +2433,22 @@ bool ExecutionEngine::writeSaveSnapshot(qint64 index,const QString& description)
     const QString directory=GamePaths::join(m_gameDataDir,QStringLiteral("sav")); QDir().mkpath(directory);
     QSaveFile file(GamePaths::join(directory,QStringLiteral("save%1.sav").arg(index,2,10,QLatin1Char('0'))));
     if(!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.commit()) return false;
-    m_saveSnapshots.insert(index,std::move(snapshot)); return true;
+    m_saveSnapshots.insert(index,std::move(snapshot)); m_invalidSavePayloads.remove(index); return true;
 }
 
 bool ExecutionEngine::handleLoadGlobal() {
+    // Private VariableEvaluator.cs:2287-2296: File.Exists first, then
+    // RemoveEMGlobalData BEFORE reading type/game/version (:2304-2311).
+    // A present but invalid file still clears GLOBAL; missing files and STATIC
+    // objects survive. Preserve the existing cache refresh boundary for file I/O.
+    if (m_storage && m_globalSnapshotExists)
+        ExtensionSaveAdapter::clear(*m_storage, m_storage->variableConfig(), ExtensionSaveAdapter::ResetGroup::Global);
     const bool ok=m_storage && m_globalSnapshotValid && (!m_gameBaseData || m_gameBaseData->acceptsSave(m_globalSnapshot.uniqueCode,m_globalSnapshot.scriptVersion));
-    const bool restored = ok && ExtensionSaveAdapter::restore(*m_storage, m_globalSnapshot.extensions);
-    if(restored) m_storage->applyBinarySave(m_globalSnapshot);
+    const bool restored = ok && ExtensionSaveAdapter::validate(m_globalSnapshot.extensions);
+    if (restored) {
+        m_storage->applyBinarySave(m_globalSnapshot);
+        (void)ExtensionSaveAdapter::restore(*m_storage, m_globalSnapshot.extensions);
+    }
     if(m_storage) m_storage->setSystemVariable(QStringLiteral("RESULT"),0,restored ? 1 : 0);
     return true;
 }
@@ -2442,7 +2464,7 @@ bool ExecutionEngine::handleSaveGlobal() {
     const auto format=m_saveFormatProvider ? m_saveFormatProvider() : QPair<bool,bool>{true,false};
     const bool encoded=format.first ? EraBinaryData::encode(captured,bytes,nullptr,format.second) : EraBinaryData::encodeText(captured,bytes);
     const bool ok=encoded && file.open(QIODevice::WriteOnly) && file.write(bytes)==bytes.size() && file.commit();
-    if(ok) { m_globalSnapshot=std::move(captured); m_globalSnapshotValid=true; }
+    if(ok) { m_globalSnapshot=std::move(captured); m_globalSnapshotValid=true; m_globalSnapshotExists=true; }
     else emit errorOccurred(QStringLiteral("SAVEGLOBAL 写入失败"));
     return true;
 }
@@ -2528,6 +2550,7 @@ void ExecutionEngine::handleDelData(const LogicalLine& line)
     const QString path = GamePaths::join(m_gameDataDir, QStringLiteral("sav/save%1.sav").arg(idx, 2, 10, QLatin1Char('0')));
     if (QFile::exists(path) && !QFile::remove(path)) { setError(QStringLiteral("DELDATA 删除失败")); return; }
     m_saveSnapshots.remove(idx);
+    m_invalidSavePayloads.remove(idx);
 }
 
 // 存档系私有方法（SAVEDATA/LOADDATA/DELDATA/CHKDATA 的实现）

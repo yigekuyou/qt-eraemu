@@ -1,3 +1,4 @@
+#include <QSet>
 #include "era_binary_data.h"
 #include "era_save_1808.h"
 #include <QtEndian>
@@ -238,7 +239,7 @@ quint32 headerVersion(const QByteArray& bytes) {
     return header.version;
 }
 
-bool decode(const QByteArray& bytes, Document& document, QString* error) {
+static bool decodeBinary(const QByteArray& bytes, Document& document, QString* error, bool headerOnly) {
     try {
         QByteArray decodedBytes = bytes;
         // 固定头（magic / 容器版本 / 扩展计数）走唯一的读法，见 era_save_1808.h。
@@ -261,6 +262,7 @@ bool decode(const QByteArray& bytes, Document& document, QString* error) {
         if (!EraSave1808::isKnownFileType(type)) fail("Invalid file type");
         d.containerVersion = version;
         d.type = FileType(type); d.uniqueCode = r.fixed<qint64>(); d.scriptVersion = r.fixed<qint64>(); d.description = r.string();
+        if (headerOnly) { document = std::move(d); return true; }
         if (d.type == FileType::Normal || d.type == FileType::Character) {
             qint64 n = r.fixed<qint64>();
             if (n < 0 || n > decodedBytes.size() - r.pos) fail("Invalid character count");
@@ -298,8 +300,13 @@ bool decode(const QByteArray& bytes, Document& document, QString* error) {
                     if (pairs < 0 || qsizetype(pairs) > decodedBytes.size() - r.pos)
                         fail("Invalid map size");
                     e.pairs.reserve(pairs);
+                    QSet<QString> keys;
                     for (qint32 i = 0; i < pairs; ++i) {
                         const QString k = r.string();
+                        // Private EraBinaryDataReader.cs:240 dict.Add rejects
+                        // duplicate keys even before a runtime store is involved.
+                        if (keys.contains(k)) fail("Duplicate map key");
+                        keys.insert(k);
                         e.pairs.append({k, r.string()});
                     }
                 } else {
@@ -311,6 +318,9 @@ bool decode(const QByteArray& bytes, Document& document, QString* error) {
         if (r.pos != decodedBytes.size()) fail("Trailing save bytes");
         document = std::move(d); return true;
     } catch (const std::exception& e) { if (error) *error = QString::fromUtf8(e.what()); return false; }
+}
+bool decode(const QByteArray& bytes, Document& document, QString* error) {
+    return decodeBinary(bytes, document, error, false);
 }
 namespace {
 // 文本起始标记由版本常量派生（**唯一副本**）：不再出现第二处 "1808"。
@@ -445,6 +455,26 @@ struct TextReader {
         }
     }
 };
+}
+bool decodeNormalHeader(const QByteArray& bytes, Document& document) {
+    Document header;
+    if (decodeBinary(bytes, header, nullptr, true)) {
+        if (header.type != FileType::Normal) return false;
+    } else {
+        try {
+            QString text = QString::fromUtf8(bytes);
+            if (text.startsWith(QChar(0xfeff))) text.remove(0, 1);
+            text.replace("\r\n", "\n");
+            // Read exactly the three header lines; payload corruption (including
+            // line endings) is a later reader failure, not a failed precheck.
+            TextReader r{text.split('\n')};
+            header.uniqueCode = r.number(r.take());
+            header.scriptVersion = r.number(r.take());
+            header.description = r.take();
+        } catch (const std::exception&) { return false; }
+    }
+    document = std::move(header);
+    return true;
 }
 bool encodeText(const Document& d,QByteArray& bytes,QString* error) {
     try {

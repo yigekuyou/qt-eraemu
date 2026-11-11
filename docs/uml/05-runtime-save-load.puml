@@ -95,11 +95,16 @@ EraEngine --> SystemStateMachine : provide input / run
 EraEngine --> ExecutionEngine : reloadSavedData
 ExecutionEngine --> VariableStorage : capture/apply
 ExecutionEngine --> Document : encode/decode
-ExecutionEngine --> ExtensionSaveAdapter : restore extension payloads
+ExecutionEngine --> ExtensionSaveAdapter : clear at C# boundary; validate; restore after reset
 ExtensionSaveAdapter --> Document : decoded extensions
 note right of ExtensionSaveAdapter
   MAP / XML / DT stores are owned by each VariableStorage instance,
   distinct from erasave::Map. Runtime and capture/restore use the same owner.
+  RESETDATA/LOADDATA: SAVE; RESETGLOBAL: GLOBAL + STATIC; LOADGLOBAL: GLOBAL.
+  MAP/DT clear contents (retain schema), XML removes objects.
+  LOADGLOBAL: existing file clears GLOBAL before validation; missing file preserves.
+  Ordinary load: cache header metadata independently of payload decode.
+  Accepted header: clear SAVE, then reject decode/adapter failures.
   Actual restore boundary: [[16-variable-persistence-boundaries.puml]].
 end note
 VariableStorage --> SaveMap : entries and loci

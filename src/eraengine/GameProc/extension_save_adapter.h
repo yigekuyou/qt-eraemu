@@ -30,6 +30,11 @@ class VariableStorage;
 class ExtensionSaveAdapter {
 public:
     static QList<EraBinaryData::Extension> capture(const VariableStorage& owner, const VariableConfig& config, EraBinaryData::FileType type);
+    // 生命周期清理不同于 restore overlay。C# VariableData.cs:1089-1162：
+    // MAP/DT 清内容但保留对象（DT 保留列），XML 删除对象；只处理指定名单。
+    enum class ResetGroup { Save, Global, Static };
+    static void clear(VariableStorage& owner, const VariableConfig& config, ResetGroup group);
+    static bool validate(const QList<EraBinaryData::Extension>& extensions);
     // 返回 false = 任一项解析失败；失败时整个扩展批次不改动运行期 store。
     static bool restore(VariableStorage& owner, const QList<EraBinaryData::Extension>& extensions);
 };

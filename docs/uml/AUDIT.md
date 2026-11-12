@@ -21,6 +21,20 @@ P1 表示应优先处理的值丢失或事实不一致；P2 表示限定触发�
 - C8：FORM 的 `{…}` / `%…%` 子表达式在表达式解析前递归展开宏；普通字符串和 FORM 字面段保持原文，保留次数/体积保护。`e04ec4a`；FL3.8 唯一的 QUEST_57 宏诊断 1→0。
 - C9：`VariableStorage::resolveVariableAccess` 是装载期/运行期共享分类入口，`resolveSlot` 返回类型、形状、数据跨度和偏移；AST 与按名指令一致使用私有 token，保留系统存档身份与 #DIM 致命冲突检查。`04b4bb2`。
 
+### C11：背景按钮是脚本设计；dumpRow 展示口径是真实缺陷
+
+按本轮最终裁决撤销“字符串非空才是按钮”的原判据。`FL3.8/ERB/SYSTEM/LIBRARY/WindowDrawer.ERH:30` 定义背景值 `_`，`WindowDrawer.ERB:1611-1615` 主动生成包住 shape 的 `<button value='_'>`；`:1618-1621` 的 MEMO 明确选择 button，避免点击穿透到下层窗口。`_` 并非端口合成，也不得按 shape 或值批量禁用。
+
+| 编号 | C# 出处（两棵树只读核验） | C# 行为 | 端口原行为 | 本轮动作与验收 |
+| --- | --- | --- | --- | --- |
+| C11 | 私家 `UI/Game/HtmlManager.cs:1340-1349`、`ConsoleButtonString.cs:29-65`、`EmueraConsole.cs:397-412`；原版 `GameView/HtmlManager.cs:903-912`、`ConsoleButtonString.cs:14-49`、`EmueraConsole.cs:319-334`；普通文本核分割对应私家 `UI/Game/PrintStringBuffer.cs:304-314,354-374`、原版 `GameView/PrintStringBuffer.cs:275-285`（实际 fromCssToButton 所在文件） | HTML 按 `value != null` 判按钮，显式空字符串仍是字符串按钮；构造器保留原值，SelectedString 不过滤 `_` 或延迟串；普通文本按按钮核构造 | 背景 `_` 按钮、缺失 value 非按钮、显式空 value 按钮与 C# 一致，属非缺陷；真实缺陷是 dumpRow 对 btnValue 强制 toLongLong，使字符串显示 0，与 listButtons 原文矛盾 | 改 dumpRow 使用 QVariant::toString：整数保持十进制，字符串原样含空串；新增 test_console_buttons 注册到 CTest。不改段存储、screenBlocks、clickAt、buttonValueAccepted、遮挡和世代。验收数据见下段。 |
+
+`@B:` 是脚本标签：`FL3.8/ERB/SYSTEM/LIBRARY/Function_TagSetText.ERB:672-689` 把空参数转换成缺失 value 的 `<button>`，有值时生成 `<button value='…'>`。回归直接从其生产 HTML 入口 `parseRuntimeMarkup → ConsoleBackend::printTemplate` 锁定两侧边框均非按钮，点击不提交；显式 `value=''` 仍可提交空字符串。另一行同时包含整数 410000、`_` shape、`\[TIMETABLE:3\]`、`[CHANGE_COM_OPTION:700]`、`\[MODULE_LIST_IDX:2\]`、显式空字符串：逐块校验 dumpRow 的值，且 listButtons 与 screenBlocks 完全一致。
+
+红证据：`.goose/ralph/c11-red-build.log` 构建成功；运行 `build-debug/src/eraengine/test_console_buttons` 退出 1，`.goose/ralph/c11-red.log` / `c11-red-details.log` 保存诊断断言失败：整数通过，五类字符串显示失败。Qt 初始日志进入 user journal，已提取到文件。首版夹具额外错误地要求 standalone backend 提交后立即清 waitingInput；日志证实空串已交付，故仅改断言为检查 inputSubmitted 信号与提交状态，未改生产输入行为。缺失 value 的边框断言在红阶段已通过，按裁决不为凑红测改行为。
+
+绿证据：`cmake --build build-debug -j12` 成功（warnings-as-errors 开启，本轮成功构建共两次）；`ctest --test-dir build-debug -R 'test_console_buttons|test_console_plane|test_console_backend|test_qml_console' --output-on-failure -V` **4/4 通过**（含 dumpRow 回归与空值/缺失值回归）；`build-debug/src/eraengine/dump_warnings FL3.8 /tmp/c11.txt` 成功，输出 **0 字节 / 0 行**。日志：`.goose/ralph/c11-green-build.log`、`c11-green-ctest.log`、`c11-corpus.log`。全量 CTest 留给看护者终局运行。
+
 当前测试条数为 **79 项（79/79）**；历史区块中的分轮结果只对应当时状态。
 
 | 编号 | C# 出处 | C# 行为 | 端口原行为 | 本轮动作（改/已核无需改） |

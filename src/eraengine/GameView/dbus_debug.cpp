@@ -187,7 +187,7 @@ QString EraDBusDebug::dumpRow(int row) {
         if (!tip.isEmpty())
             line += QStringLiteral(" tip=") + tip.left(50);
         if (m.value("clickable").toBool())
-            line += QStringLiteral(" btn=%1").arg(m.value("btnValue").toLongLong());
+            line += QStringLiteral(" btn=%1").arg(m.value("btnValue").toString());
         // 按钮世代：QML 的 ConsoleBlock.clickable 要求
         //   blockData.generation === backend.clickableGeneration
         // 世代一旦对不上，MouseArea 直接 acceptedButtons=NoButton —— 点击被

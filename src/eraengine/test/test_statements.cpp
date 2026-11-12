@@ -46,6 +46,7 @@
 #include "execution_engine.h"
 #include "script_runner.h"
 #include "variable_storage.h"
+#include "Content/erb_preprocessor.h"
 
 [[maybe_unused]] static QString scopeKeyOfFunction(const VariableTable& vt, const QString& function) {
     for (const VariableDecl& d : vt.declarations()) {
@@ -650,6 +651,64 @@ int main(int argc, char* argv[]) {
         execOne(QStringLiteral("SETBIT CFLAG:0:5, 4"));
         check(storage.getCharaInt("CFLAG", 0, 5) == 25,
               "SETBIT CFLAG:0:5, 4 -> 25（角色变量 + 下标，位运算叠加）");
+    }
+
+    // C8: exercise preprocessing, load-time FORM reduction and '= execution.
+    {
+        ErbPreprocessor pp;
+        pp.setMacroTable(ErbPreprocessor::collectMacroTable(QStringLiteral(
+            "#DEFINE FIX_MACRO 42\n#DEFINE FIX_ADD(a,b) (a+b)\n"
+            "#DEFINE FIX_TEXT \"x,(y)\"\n")));
+        const QString source = QString::fromUtf8(R"ERB(@MAIN
+#DIMS FIX_CURLY
+#DIMS FIX_PERCENT
+#DIMS FIX_ADD_RESULT
+#DIMS FIX_NESTED
+#DIMS FIX_LITERAL
+#DIMS FIX_LITERAL_FORM
+#DIMS FIX_LITERAL_SEGMENT
+#DIMS FIX_CONDITIONAL
+#DIMS FIX_QUOTED_BODY
+FIX_CURLY '= @"{FIX_MACRO}"
+FIX_PERCENT '= @"%FIX_MACRO%"
+FIX_ADD_RESULT '= @"{FIX_ADD(1,2)}"
+FIX_NESTED '= @"{FIX_ADD(FIX_MACRO,1)}"
+FIX_LITERAL '= "FIX_MACRO"
+FIX_LITERAL_FORM '= "a{FIX_MACRO}b"
+FIX_LITERAL_SEGMENT '= @"FIX_MACRO {FIX_MACRO}"
+FIX_CONDITIONAL '= \@ FIX_MACRO ? {FIX_MACRO} # %FIX_MACRO% \@
+FIX_QUOTED_BODY '= @"%FIX_TEXT% {FIX_MACRO}"
+CHECK = TOINT(FIX_CURLY) + TOINT(FIX_PERCENT) + TOINT(FIX_ADD_RESULT) + TOINT(FIX_NESTED)
+RETURN
+)ERB");
+        QStringList warnings;
+        const auto expanded = pp.process(source, &warnings, "c8.ERB");
+        QStringList lines;
+        for (int i = 0; i < expanded.size(); ++i) lines.append(expanded.textAt(i));
+        VariableStorage vs;
+        ProcessState ps;
+        EraParseTable pt(&ps);
+        ExpressionEvaluator ev;
+        ExecutionEngine ex(&vs, nullptr);
+        pt.setVariableStorage(&vs); pt.setExpressionEvaluator(&ev);
+        ex.setParseTable(&pt); ex.setExpressionEvaluator(&ev);
+        ScriptRunner run(&pt, &ex, &ps, &vs);
+        run.setExpressionEvaluator(&ev);
+        run.setStepLimit(1000);
+        check(warnings.isEmpty(), "C8 preprocessing has no warnings");
+        check(pt.loadScript("c8", pt.buildScriptAst("c8", lines, "c8.ERB")), "C8 FORM script loads");
+        pt.markLoadComplete();
+        check(pt.parseDiagnostics().all().isEmpty(), "C8 FORM macros reduce without diagnostics");
+        pt.setEntryPoint("MAIN");
+        check(run.runToCompletion() == ExecState::Halt, "C8 FORM assignment script completes");
+        check(vs.getGlobalInt1DInCurrentFrame("CHECK", 0) == 130, "C8 FORM TOINT results 42 + 42 + 3 + 43");
+        const QStringList names = {"FIX_CURLY", "FIX_PERCENT", "FIX_ADD_RESULT", "FIX_NESTED",
+            "FIX_LITERAL", "FIX_LITERAL_FORM", "FIX_LITERAL_SEGMENT", "FIX_CONDITIONAL", "FIX_QUOTED_BODY"};
+        const QStringList expected = {"42", "42", "3", "43", "FIX_MACRO", "a{FIX_MACRO}b",
+            "FIX_MACRO 42", "42", "x,(y) 42"};
+        vs.setPrivateScope(eravar::internName(scopeKeyOfFunction(pt.variableTable(), "MAIN")), names);
+        for (int i = 0; i < names.size(); ++i)
+            check(vs.getGlobalStr1DInCurrentFrame(names[i], 0) == expected[i], "C8 '= result: " + names[i]);
     }
 
     // =====================================================================

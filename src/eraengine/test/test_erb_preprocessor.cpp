@@ -290,6 +290,47 @@ int main(int argc, char* argv[]) {
               "HTML macro escaped quotes do not expose entity semicolons to comments");
     }
 
+    // C8: LexicalAnalyzer.cs:1198-1204 recursively lexes FORM expressions;
+    // :1028-1029 expands their macros, but never the literal text segments.
+    {
+        ErbPreprocessor pp;
+        pp.setMacroTable(ErbPreprocessor::collectMacroTable(QStringLiteral(
+            "#DEFINE FIX_MACRO 42\n"
+            "#DEFINE FIX_ADD(a,b) (a+b)\n"
+            "#DEFINE FIX_TEXT \"x,(y)\"\n"
+            "#DEFINE FIX_ID(a) a\n"
+            "#DEFINE FIX_SELF FIX_SELF FIX_SELF\n")));
+        const QList<QPair<QString, QString>> cases = {
+            {R"ERB(@"{FIX_MACRO}")ERB", R"ERB(@"{42}")ERB"},
+            {R"ERB(@"%FIX_MACRO%")ERB", R"ERB(@"%42%")ERB"},
+            {R"ERB(@"{FIX_ADD(1,2)}")ERB", R"ERB(@"{(1+2)}")ERB"},
+            {R"ERB(@"{FIX_ADD(FIX_MACRO,1)}")ERB", R"ERB(@"{(42+1)}")ERB"},
+            {R"ERB(@"{FIX_ADD(1,{FIX_MACRO})}")ERB", R"ERB(@"{(1+{42})}")ERB"},
+            {R"ERB("FIX_MACRO")ERB", R"ERB("FIX_MACRO")ERB"},
+            {R"ERB("a{FIX_MACRO}b")ERB", R"ERB("a{FIX_MACRO}b")ERB"},
+            {R"ERB(@"FIX_MACRO {FIX_MACRO} FIX_MACRO")ERB", R"ERB(@"FIX_MACRO {42} FIX_MACRO")ERB"},
+            {R"ERBX(@"%FIX_TEXT% {FIX_MACRO}")ERBX", R"ERBX(@"%"x,(y)"% {42}")ERBX"},
+            {R"ERBX(@"%FIX_ID("x,(y)")% {FIX_MACRO}")ERBX", R"ERBX(@"%"x,(y)"% {42}")ERBX"},
+            {R"ERB(@"%FIX_ID(@"{FIX_MACRO}")%")ERB", R"ERB(@"%@"{42}"%")ERB"},
+            {R"ERB(\@ FIX_MACRO ? FIX_MACRO {FIX_MACRO} # %FIX_MACRO% \@)ERB",
+             R"ERB(\@ 42 ? FIX_MACRO {42} # %42% \@)ERB"},
+            {R"ERB(@"\{FIX_MACRO\} \%FIX_MACRO")ERB", R"ERB(@"\{FIX_MACRO\} \%FIX_MACRO")ERB"},
+        };
+        for (const auto& [source, expected] : cases)
+            check(pp.expandMacros(source) == expected, "C8 FORM macro boundaries: " + source);
+        ErbPreprocessor::MacroAbort abort = ErbPreprocessor::MacroAbort::None;
+        const QString self = QStringLiteral("@\"{FIX_SELF}\"");
+        check(pp.expandMacros(self, &abort) == self && abort == ErbPreprocessor::MacroAbort::Count,
+              "C8 FORM recursive macro retains per-line expansion fuel");
+        auto large = pp.macroTable();
+        large.insert("FIX_HUGE", { QString(ErbPreprocessor::kMaxExpandedLineLength + 1, 'x'), {} });
+        pp.setMacroTable(large);
+        abort = ErbPreprocessor::MacroAbort::None;
+        const QString huge = QStringLiteral("@\"{FIX_HUGE}\"");
+        check(pp.expandMacros(huge, &abort) == huge && abort == ErbPreprocessor::MacroAbort::Size,
+              "C8 FORM macro retains expanded size fuel");
+    }
+
     qDebug() << "\n====================";
     if (g_failures == 0) {
         qDebug() << "[SUCCESS] preprocessor tests passed";

@@ -269,6 +269,64 @@ bool isIdentChar(QChar c) {
     return c.isLetterOrNumber() || c == QLatin1Char('_') || c.unicode() > 127;
 }
 
+// C# AnalyseFormattedString recursively calls Analyse for interpolation words.
+// Classify the source before substituting anything: quotes/commas introduced by
+// a macro body must not change which source characters belong to FORM text.
+QVector<bool> macroExpressionCharacters(const QString& text) {
+    QVector<bool> active(text.size(), true);
+    const auto suppress = [&](int begin, int end) {
+        for (int i = begin; i < end; ++i) active[i] = false;
+    };
+    std::function<void(int, int)> expression;
+    std::function<void(int, int)> form;
+    form = [&](int begin, int end) {
+        suppress(begin, end);
+        for (int i = begin; i < end; ++i) {
+            if (text[i] == '{' || text[i] == '%') {
+                const int close = text[i] == '%'
+                    ? StrFormParser::findPercentEnd(text, i + 1)
+                    : StrFormParser::findTopLevel(text, '}', i + 1, end);
+                if (close >= 0 && close < end) {
+                    expression(i + 1, close);
+                    i = close;
+                }
+            } else if (text.mid(i, 2) == QLatin1String("\\@")) {
+                const int close = StrFormParser::expressionSpanEnd(text, i);
+                expression(i, qMin(close, end));
+                i = qMin(close, end) - 1;
+            } else if (text[i] == '\\') {
+                ++i;
+            }
+        }
+    };
+    expression = [&](int begin, int end) {
+        for (int i = begin; i < end; ++i) active[i] = true;
+        for (int i = begin; i < end; ++i) {
+            if (text.mid(i, 2) == QLatin1String("@\"")) {
+                const int close = qMin(StrFormParser::expressionSpanEnd(text, i), end);
+                suppress(i, close);
+                form(i + 2, qMax(i + 2, close - 1));
+                i = close - 1;
+            } else if (text.mid(i, 2) == QLatin1String("\\@")) {
+                const int close = qMin(StrFormParser::expressionSpanEnd(text, i), end);
+                const int question = StrFormParser::findTopLevel(text, '?', i + 2, close);
+                suppress(i, close);
+                if (question >= 0) {
+                    expression(i + 2, question);
+                    form(question + 1, qMax(question + 1, close - 2));
+                }
+                i = close - 1;
+            } else if (text[i] == '"') {
+                const int close = qMin(StrFormParser::expressionSpanEnd(text, i), end);
+                suppress(i, close);
+                i = close - 1;
+            }
+        }
+    };
+    expression(0, text.size());
+    return active;
+}
+
 } // namespace
 
 QString ErbPreprocessor::expandMacros(const QString& line, MacroAbort* abort) const {
@@ -279,6 +337,7 @@ QString ErbPreprocessor::expandMacros(const QString& line, MacroAbort* abort) co
         QString out;
         int i = 0;
         bool changed = false;
+        const auto active = macroExpressionCharacters(text);
         while (i < text.size()) {
             // ---- 展开体积上限（fuel）----
             // 自引用宏（如头文件里的 `#DEFINE A A A`）每轮翻倍：32 轮上限只限了**轮数**，
@@ -289,18 +348,7 @@ QString ErbPreprocessor::expandMacros(const QString& line, MacroAbort* abort) co
                 return line;
             }
             const QChar c = text.at(i);
-            if (c == QLatin1Char('"')) {
-                // 字符串字面量整体拷贝（C# 词法级展开不会进入字符串 token）
-                out += c;
-                ++i;
-                while (i < text.size()) {
-                    out += text.at(i);
-                    const bool isEnd = text.at(i) == QLatin1Char('"');
-                    ++i;
-                    if (isEnd) break;
-                }
-                continue;
-            }
+            if (!active[i]) { out += c; ++i; continue; }
             if (!isIdentChar(c)) { out += c; ++i; continue; }
             int j = i;
             while (j < text.size() && isIdentChar(text.at(j))) ++j;
@@ -335,6 +383,8 @@ QString ErbPreprocessor::expandMacros(const QString& line, MacroAbort* abort) co
             int depth = 0;
             int start = ++k;
             while (k < text.size()) {
+                const int span = StrFormParser::expressionSpanEnd(text, k);
+                if (span > k) { k = span; continue; }
                 const QChar ck = text.at(k);
                 if (ck == QLatin1Char('(')) ++depth;
                 else if (ck == QLatin1Char(')')) {

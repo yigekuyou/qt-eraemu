@@ -2368,6 +2368,29 @@ int main(int argc, char* argv[]) {
               "13) #DEFINE 宏名不被误报为未声明变量");
     }
 
+    {
+        ErbPreprocessor pp;
+        pp.setMacroTable(ErbPreprocessor::collectMacroTable("#DEFINE FIX_MACRO 42\n"));
+        const auto expanded = pp.process("@MAIN\n#DIMS FIX_OUT\nFIX_OUT '= @\"{C8_UNDEFINED}\"\nRETURN\n",
+                                         nullptr, "c8-undefined.ERB");
+        QStringList lines;
+        for (int i = 0; i < expanded.size(); ++i) lines.append(expanded.textAt(i));
+        ProcessState state;
+        VariableStorage storage;
+        EraParseTable table(&state);
+        table.setVariableStorage(&storage);
+        table.setStrictLoadDiagnostics(true);
+        check(table.loadScript("c8-undefined", table.buildScriptAst("c8-undefined", lines, "c8-undefined.ERB")),
+              "C8 undefined FORM fixture loads for diagnostics");
+        table.markLoadComplete();
+        const auto unknown = withCode(table.parseDiagnostics().all(), DiagCode::kIdentifierUndefined);
+        check(unknown.size() == 1 && unknown.first().message.contains("C8_UNDEFINED")
+              && unknown.first().message.contains(QStringLiteral("无法解析的标识符")),
+              "C8 undefined FORM identifier remains a visible load diagnostic");
+        const auto* line = table.lineAt("c8-undefined", 2);
+        check(line && line->isError, "C8 undefined FORM assignment remains disabled");
+    }
+
     qDebug() << "\n================================";
     if (g_failures == 0) qDebug() << "ALL PASS";
     else qDebug() << g_failures << "FAILURE(S)";

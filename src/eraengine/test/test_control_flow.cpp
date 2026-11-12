@@ -1083,6 +1083,16 @@ int main(int argc, char** argv) {
         "CATCH", "ENDCATCH", "RETURN",
         "@GET_WEAPON_MATERIAL_1(NEEDS)", "#DIM REF NEEDS, 0, 0",
         "CHECK = NEEDS:1:2", "RETURN"}, 7);
+    run("C9 REF 2D AST write increment decrement preserve caller shape", {
+        "#DIM DYNAMIC MATRIX, 2, 3", "MATRIX:1:2 = 7",
+        "CALL UPDATE(MATRIX)", "CHECK = MATRIX:1:2", "RETURN",
+        "@UPDATE(REF_MATRIX)", "#DIM REF REF_MATRIX, 0, 0",
+        "REF_MATRIX:1:2 += 3", "REF_MATRIX:1:2++", "REF_MATRIX:1:2--", "RETURN"}, 10);
+    run("C9 REF 3D read write preserve caller shape", {
+        "#DIM DYNAMIC CUBE, 2, 3, 4", "CUBE:1:2:3 = 7",
+        "CALL UPDATE(CUBE)", "CHECK = CUBE:1:2:3", "RETURN",
+        "@UPDATE(REF_CUBE)", "#DIM REF REF_CUBE, 0, 0, 0",
+        "REF_CUBE:1:2:3 = REF_CUBE:1:2:3 + 2", "RETURN"}, 9);
     run("CASE strings with TO text", {"SELECTCASE \"A TO B\"", "CASE \"A TO B\"", "CHECK = 3", "ENDSELECT"}, 3);
     run("64 bit IF/SIF/ELSEIF", {"IF 4294967296", "CHECK += 1", "ENDIF",
         "SIF -4294967296", "CHECK += 2", "IF 0", "CHECK = 999", "ELSEIF 4294967296", "CHECK += 4", "ENDIF"}, 7);
@@ -1298,6 +1308,46 @@ int main(int argc, char** argv) {
     // VARI / VARS：EM（emuera.net）的**语句位置私有变量声明**
     //（FL3.8 的 setting.json 把 UseScopedVariableInstruction 设为 true）。
     // 声明直接挂到函数私有表，初值在运行期写到元素 0。
+    // C# IdentifierDictionary.cs:483-499: the current function's private token
+    // wins over the system token for every spelling and every access path.
+    run("C9 VARI A SET and AST share private storage", {
+        "CALL F", "CHECK = RESULT + A:0", "RETURN",
+        "@F", "VARI A, 3", "A:0 = 42", "SET A:0, 7", "RETURN A:0"}, 7);
+    run("C9 VARI A ARRAYSHIFT reads the private array", {
+        "CALL F", "CHECK = RESULT + A:2", "RETURN",
+        "@F", "VARI A, 3", "A:0 = 42", "ARRAYSHIFT A, 2", "RETURN A:2"}, 42);
+    run("C9 VARI A VARSIZE agrees with SET and AST", {
+        "CALL F", "CHECK = RESULT + A:0", "RETURN",
+        "@F", "VARI A, 3", "SET A:0, 7",
+        "RETURN VARSIZE(\"A\") * 100 + A:0"}, 307);
+    run("C9 VARI A inside/outside VARSIZE shapes", {
+        "CALL F", "CHECK = RESULT * 10000 + VARSIZE(\"A\")", "RETURN",
+        "@F", "VARI A, 3", "RETURN VARSIZE(\"A\")"}, 31000);
+    run("C9 VARI A ARRAYSORT uses the private array", {
+        "CALL F", "CHECK = RESULT + A:0", "RETURN",
+        "@F", "VARI A, 3", "A:0 = 9", "A:1 = 2", "A:2 = 5",
+        "ARRAYSORT A", "RETURN A:0 * 100 + A:1 * 10 + A:2"}, 259);
+    run("C9 VARI A increment uses the same private target", {
+        "CALL F", "CHECK = RESULT + A:0", "RETURN",
+        "@F", "VARI A, 3", "SET A:0, 7", "A:0++", "RETURN A:0"}, 8);
+    run("C9 VARI A decrement uses the same private target", {
+        "CALL F", "CHECK = RESULT + A:0", "RETURN",
+        "@F", "VARI A, 3", "SET A:0, 7", "A:0--", "RETURN A:0"}, 6);
+    run("C9 VARI A VARSET fills only private elements", {
+        "CALL F", "CHECK = RESULT + A:0", "RETURN",
+        "@F", "VARI A, 3", "VARSET A, 7", "RETURN A:2"}, 7);
+    run("C9 VARS A string elements shadow system integers", {
+        "CALL F", "CHECK = RESULT + A:0", "RETURN",
+        "@F", "VARS A, 3", "A:0 = hello", "ARRAYSHIFT A, 1", "RETURN STRLENS(A:1)"}, 5);
+    run("C9 VARI B does not write the outer system slot", {
+        "CALL F", "CHECK = B:0", "RETURN",
+        "@F", "VARI B", "B:0 = 5", "RETURN"}, 0);
+    run("C9 DIM A system name collision is fatal like DIM I", {
+        "CALL F", "CHECK = RESULT", "CHECK += A:0", "RETURN",
+        "@F", "#DIM A, 3", "SET A:0, 6", "A:0++", "RETURN A:0"}, 0, ExecState::Error);
+    run("C9 VARI DAY private AST and outer system slot", {
+        "CALL F", "CHECK = RESULT", "CHECK += DAY", "RETURN",
+        "@F", "VARI DAY", "DAY = 99", "RETURN DAY"}, 99);
     run("VARI I 遮蔽系统名 I（函数内）", {
         "CALL F", "CHECK = RESULT", "RETURN",
         "@F", "VARI I", "I = 5", "RETURN I"}, 5);

@@ -29,6 +29,7 @@
 #include <optional>
 #include <memory>
 #include <utility>
+#include <span>
 #include <QtQml/qqmlregistration.h>
 
 #include "variable_types.h"
@@ -72,6 +73,39 @@ class VariableStorage : public QObject
 {
 		Q_OBJECT
 		QML_ELEMENT
+
+		enum class IntLocusKind : quint8 {
+			Parameter,      // m_parameters 值绑定（按名，不看 scope）
+			CharaInt1D,     // 角色数据，元素维 <= 1
+			CharaInt2D,     // 角色数据，元素维 >= 2
+			CharaStrAsInt,  // 角色数据但是字符串变量：读 0 / 写忽略
+			Arg,            // ARG:n
+			Local,          // LOCAL:n
+			StringSlot,     // ARGS / LOCALS / RESULTS（整型读落到 1D 槽 / 写忽略）
+			System,         // 系统变量（FLAG/DA/TA/...）
+			Global3D, Global2D, Global1D
+		};
+		struct IntLocus {
+			IntLocusKind kind = IntLocusKind::Global1D;
+			QString key;   // storageName(name, scope) 的结果；只在需要的 kind 上填写
+			int charaId = 0;
+			int e0 = 0, e1 = 0, e2 = 0;
+		};
+		enum class StrLocusKind : quint8 {
+			NegativeIndex,  // 任一维负下标：读写都不发生（读空 / 写 false）
+			LocalStr,       // LOCALS:x
+			ArgStr,         // ARGS:x
+			SavedataText,   // SAVEDATA_TEXT：单槽（任意下标同一格）
+			CharaStr,       // 角色字符串变量：角色块 + 元素偏移
+			GlobalStr       // 普通扁平槽（1D/2D/3D 同一容器）
+		};
+		struct StrLocus {
+			StrLocusKind kind = StrLocusKind::GlobalStr;
+			QString key;          // storageName(name, scope) 的结果（或已解析的键）
+			int x = 0;            // 第 0 个下标（LOCALS / ARGS 用）
+			int charaSlot = 0;    // 已翻译的角色槽（resolveCharaIndex 之后）
+			QList<int> elements;  // 角色元素下标（reduceCharaArgs 的结果）
+		};
 
 public:
 		explicit VariableStorage(QObject *parent = nullptr);
@@ -122,6 +156,16 @@ public:
 		                                eravar::ScopeId scope);
 		Q_INVOKABLE qint64 getGlobalInt3D(const QString& name, int x, int y, int z,
 		                                  eravar::ScopeId scope) const;
+
+        struct VariableAccess {
+            VariableNode::AccessKind kind = VariableNode::AccessKind::Dynamic;
+            eravar::VariableKey key;
+        };
+        // Shared token classification. ASTs retain this result as their compiled
+        // access descriptor; runtime names use the same policy after REF lookup.
+        [[nodiscard]] static VariableAccess resolveVariableAccess(
+            const QString& name, const VariableDecl* declaration, bool parameter,
+            bool characterData, bool readOnly);
 
 		// ================= 名字级整数访问的唯一原语 =================
 		// 「名字 + 下标 -> 整数存储」只有这一份实现；判定顺序（行序即语义）
@@ -349,10 +393,7 @@ public:
         // 保证，并且这里用 m_privateTableInstalled 把「已安装」变成可观察状态：
         // 安装后 setPrivateScope 的建表分支彻底关闭（换函数零分配）。
         // 重复安装允许（整表替换，不做增量合并）—— 重载会先 clearForReload。
-        void installPrivateScopeTable(QHash<eravar::ScopeId, QHash<QString, QString>> table) {
-            m_privateNames = std::move(table);
-            m_privateTableInstalled = true;
-        }
+        void installPrivateScopeTable(QHash<eravar::ScopeId, QHash<QString, QString>> table);
         // 名表是否已由装载期安装（false = setPrivateScope 仍按调用方名字建表）。
         [[nodiscard]] bool privateScopeTableInstalled() const { return m_privateTableInstalled; }
 
@@ -441,6 +482,32 @@ public:
             }
             [[nodiscard]] bool isEmpty() const { return lengths.isEmpty(); }
         };
+        // Borrowed data is valid only until the next storage mutation, frame
+        // transition or REF rebind. Never retain a handle in an AST or across
+        // evaluation of another expression; retain the compiled VariableKey.
+        struct ResolvedSlot {
+            VariableAccess access;
+            OperandType elementType = OperandType::Unknown;
+            ArrayShape shape;
+            std::span<const qint64> integers;
+            std::span<const FlatStringValue> strings;
+            qint64 offset = -1;
+        private:
+            friend class VariableStorage;
+            IntLocus integer;
+            StrLocus string;
+            QString parameterName;
+            OperandType requestedType = OperandType::Unknown;
+            QList<int> indices;
+        };
+        [[nodiscard]] ResolvedSlot resolveSlot(const QString& name, const QList<int>& indices,
+                                               eravar::ScopeId scope, OperandType type) const;
+        [[nodiscard]] ResolvedSlot resolveSlot(const VariableNode& node, const QList<int>& indices,
+                                               eravar::ScopeId scope, OperandType type) const;
+        [[nodiscard]] qint64 readInt(const ResolvedSlot& slot) const;
+        void writeInt(const ResolvedSlot& slot, qint64 value);
+        [[nodiscard]] FlatStringValue readString(const ResolvedSlot& slot) const;
+        bool writeString(const ResolvedSlot& slot, const FlatStringValue& value);
         [[nodiscard]] ArrayShape shapeOf(const QString& name, eravar::ScopeId scope) const;
         // 已解析存储键版本（调用方已经做过 storageName 解析时用）。
         [[nodiscard]] ArrayShape shapeOfKey(const QString& storageKey) const;
@@ -681,23 +748,17 @@ private:
 		// ---- 「名字 + 下标 -> 整数存储」的解析结果 ----
 		// 判定顺序**只在 resolveIntLocus 的 if 链里定义一次**（行序即语义）；
 		// readIntByName / writeIntByName 只负责按 kind 施加，不再各自复述顺序。
-		enum class IntLocusKind : quint8 {
-			Parameter,      // m_parameters 值绑定（按名，不看 scope）
-			CharaInt1D,     // 角色数据，元素维 <= 1
-			CharaInt2D,     // 角色数据，元素维 >= 2
-			CharaStrAsInt,  // 角色数据但是字符串变量：读 0 / 写忽略
-			Arg,            // ARG:n
-			Local,          // LOCAL:n
-			StringSlot,     // ARGS / LOCALS / RESULTS（整型读落到 1D 槽 / 写忽略）
-			System,         // 系统变量（FLAG/DA/TA/...）
-			Global3D, Global2D, Global1D
-		};
-		struct IntLocus {
-			IntLocusKind kind = IntLocusKind::Global1D;
-			QString key;   // storageName(name, scope) 的结果；只在需要的 kind 上填写
-			int charaId = 0;
-			int e0 = 0, e1 = 0, e2 = 0;
-		};
+        struct CompiledSlot {
+            VariableAccess access;
+            ArrayShape shape;
+            OperandType elementType = OperandType::Unknown;
+        };
+        // Built once with the finalized declaration/name table. Only identities
+        // and shapes are retained: frame data and REF bindings remain live.
+        QHash<QString, CompiledSlot> m_compiledSlots;
+        [[nodiscard]] const QList<qint64>* systemIntCells(const QString& key) const;
+        [[nodiscard]] VariableAccess accessForStorageKey(const QString& key) const;
+        [[nodiscard]] OperandType typeForStorageKey(const QString& key) const;
 		[[nodiscard]] IntLocus resolveIntLocus(const QString& name, const QList<int>& indices,
 		                                       eravar::ScopeId scope) const;
 
@@ -705,21 +766,6 @@ private:
 		// 判定顺序**只在 resolveStrLocus 的 if 链里定义一次**（行序即语义）；
 		// getStringSlot / getStringSlotRaw / setStringSlot 只按 kind 施加，
 		// 读一个 switch、写一个 switch（与 IntLocus 同形），漏 case 编译失败。
-		enum class StrLocusKind : quint8 {
-			NegativeIndex,  // 任一维负下标：读写都不发生（读空 / 写 false）
-			LocalStr,       // LOCALS:x
-			ArgStr,         // ARGS:x
-			SavedataText,   // SAVEDATA_TEXT：单槽（任意下标同一格）
-			CharaStr,       // 角色字符串变量：角色块 + 元素偏移
-			GlobalStr       // 普通扁平槽（1D/2D/3D 同一容器）
-		};
-		struct StrLocus {
-			StrLocusKind kind = StrLocusKind::GlobalStr;
-			QString key;          // storageName(name, scope) 的结果（或已解析的键）
-			int x = 0;            // 第 0 个下标（LOCALS / ARGS 用）
-			int charaSlot = 0;    // 已翻译的角色槽（resolveCharaIndex 之后）
-			QList<int> elements;  // 角色元素下标（reduceCharaArgs 的结果）
-		};
 		// 入参是「名字」还是「已经解析过的存储键」。Raw 入口传 ResolvedKey：
 		// 同一个 if 链，只是第 1 步不再套 storageName（键不重新按 scope 解析；
 		// 此时 scope 参数不参与任何查询，传 kGlobalScope 即可）。
@@ -971,6 +1017,7 @@ private:
 			QString sourceScript;
 		};
 		QHash<QString, QList<CharaDataInfo>> m_charaDataVars;
+        [[nodiscard]] std::optional<CharaDataInfo> charaDataInfo(const QString& nameOrKey) const;
 
 		// 已登记角色：运行时下标 -> CSV 模板号；以及存在模板的番号集合（EXISTCSV）
 		QList<int> m_charaList;

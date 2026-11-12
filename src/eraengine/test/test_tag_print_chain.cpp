@@ -36,6 +36,7 @@
 //      文本 "[X]" + 整数按钮 999999999
 // ---------------------------------------------------------------------------
 
+#include <cstdio>
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
@@ -54,7 +55,7 @@ static int g_failures = 0;
 
 static void check(bool cond, const QString& what) {
     if (cond) qDebug().noquote() << "  [ok ]" << what;
-    else { qDebug().noquote() << "  [FAIL]" << what; ++g_failures; }
+    else { std::fprintf(stderr, "FAIL: %s\n", qPrintable(what)); ++g_failures; }
 }
 
 static QList<LogicalLine> buildLines(EraParseTable& table, const QStringList& src,
@@ -77,7 +78,9 @@ static const QStringList kHeader = {
     QStringLiteral("#DIMS FIX_O, 8"),
     QStringLiteral("#DIMS OA, 8"),
     QStringLiteral("#DIM IA, 8"),
-    QStringLiteral("#DIMS IV, 4"),
+    // The old integer writeback assertion used #DIMS IV, contrary to
+    // C# Process.CalledFunction.cs:192 / VariableToken.cs:534 MatchType.
+    QStringLiteral("#DIM IV, 4"),
     QStringLiteral("#DIMS OBS_REF_A, 4"),
     QStringLiteral("#DIMS OBS_REF_B, 4"),
 };
@@ -347,6 +350,50 @@ int main(int argc, char* argv[]) {
           "loadScript(tag.ERB)");
     table.setEntryPoint(QStringLiteral("MAIN"));
     table.markLoadComplete();
+
+    // Reject the old string actual for an integer REF at the real load entry.
+    // Keep it isolated so an invalid call cannot suppress the valid chain.
+    {
+        VariableStorage mismatchStorage;
+        ProcessState mismatchState;
+        EraParseTable mismatchTable(&mismatchState);
+        mismatchTable.setVariableStorage(&mismatchStorage);
+        mismatchStorage.setSaveVariableTable(&mismatchTable.variableTable());
+        const QString file = QStringLiteral("ref_type_mismatch.ERB");
+        mismatchTable.loadScript(file, mismatchTable.buildScriptAst(file, {
+            QStringLiteral("@MAIN"),
+            QStringLiteral("#DIMS IV, 4"),
+            QStringLiteral("CALLF P_REF_I(IV)"),
+            QStringLiteral("RETURN"),
+            QStringLiteral("@P_REF_I(FIX_V)"),
+            QStringLiteral("#FUNCTION"),
+            QStringLiteral("#DIM REF FIX_V"),
+            QStringLiteral("FIX_V = 77"),
+            QStringLiteral("RETURNF 0"),
+        }, file));
+        mismatchTable.markLoadComplete();
+        bool rejected = false;
+        for (const auto& diagnostic : mismatchTable.parseDiagnostics().all())
+            if (diagnostic.severity == DiagSeverity::Error
+                && diagnostic.message.contains(QStringLiteral("REF"))) rejected = true;
+        check(rejected, "#DIM REF rejects #DIMS actual at load time (C# MatchType)");
+        // The container also refuses an integer view of a declared string REF target.
+        mismatchStorage.installPrivateScopeTable(mismatchTable.variableTable().buildPrivateNameTable());
+        const auto* data = mismatchTable.script(file);
+        const QString owner = data->lines.first().scopeKey;
+        mismatchStorage.writeString(mismatchStorage.resolveSlot(QStringLiteral("IV"), {0},
+            eravar::internName(owner), OperandType::Str), FlatStringValue(QStringLiteral("unchanged")));
+        mismatchStorage.setReference(QStringLiteral("FIX_V"),
+            eravar::makePrivateStorageKey(owner, QStringLiteral("IV")));
+        const auto wrongType = mismatchStorage.resolveSlot(QStringLiteral("FIX_V"), {0},
+            eravar::kGlobalScope, OperandType::Int);
+        mismatchStorage.writeInt(wrongType, 77);
+        check(wrongType.elementType == OperandType::Str
+                  && mismatchStorage.readInt(wrongType) == 0
+                  && mismatchStorage.readString(mismatchStorage.resolveSlot(QStringLiteral("IV"), {0},
+                      eravar::internName(owner), OperandType::Str)).text == QStringLiteral("unchanged"),
+              "string REF target rejects integer write without changing token type or value");
+    }
 
     const ExecState st = runner.runToCompletion();
     check(st == ExecState::Halt, "run finished (Halt)");

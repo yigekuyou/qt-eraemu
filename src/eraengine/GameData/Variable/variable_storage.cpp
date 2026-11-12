@@ -670,6 +670,7 @@ void VariableStorage::clearForReload()
     std::swap(m_systemStrVars, defaults.m_systemStrVars);
     std::swap(m_parameters, defaults.m_parameters);
     std::swap(m_privateNames, defaults.m_privateNames);
+    std::swap(m_compiledSlots, defaults.m_compiledSlots);
     std::swap(m_references, defaults.m_references);
     std::swap(m_localIntVars, defaults.m_localIntVars);
     std::swap(m_argIntVars, defaults.m_argIntVars);
@@ -874,6 +875,8 @@ VariableStorage::ArrayShape VariableStorage::declaredShapeOfKey(const QString& s
 
 VariableStorage::ArrayShape VariableStorage::shapeOfKey(const QString& storageKey) const
 {
+        if (const auto it = m_compiledSlots.constFind(storageKey); it != m_compiledSlots.constEnd())
+            return it->shape;
         // 形状**只**来自装载期事实：声明 -> VariableConfig（唯一一份回落顺序在
         // declaredShapeOfKey）。运行期外接几何（extendExtents 长出来的边界）只服务
         // 取址（addressOf 需要 strides），**不进形状**：
@@ -1005,6 +1008,7 @@ void VariableStorage::initialize(int maxCharacters, int localSize)
 		// installPrivateScopeTable）会重新装；在那之前 setPrivateScope 退回按
 		// 调用方名字建表（旧行为），不会出现「已安装但空表」的静默退化。
 		m_privateNames.clear();
+        m_compiledSlots.clear();
 		m_privateTableInstalled = false;
 		m_privateScopeId = eravar::kGlobalScope;
 		if (localSize > 0) {
@@ -1024,79 +1028,195 @@ qint64 VariableStorage::getGlobalInt3DInCurrentFrame(const QString &name, int x,
 		return getGlobalInt3DRaw(storageNameInCurrentFrame(name), x, y, z);
 }
 
+VariableStorage::VariableAccess VariableStorage::resolveVariableAccess(
+    const QString& name, const VariableDecl* declaration, bool parameter,
+    bool characterData, bool readOnly)
+{
+    using Kind = VariableNode::AccessKind;
+    const QString upper = eraUpperKey(name);
+    const auto* d = declaration;
+    const bool functionLocal = d && d->scope == VarScope::Local && !d->scopeKey.isEmpty();
+    const auto declaredAccess = [&]() -> VariableAccess {
+        const eravar::VariableKey key{
+            .scope = functionLocal ? eravar::internName(d->scopeKey) : eravar::kGlobalScope,
+            .name = eravar::internName(upper)};
+        if (d->isReference) return {Kind::Param, {}};
+        if (d->isConst) return {Kind::Const, key};
+        const int dim = qMax(1, d->dimension);
+        const Kind kind = d->type == OperandType::Str
+            ? (dim >= 3 ? Kind::GlobalStr3 : dim == 2 ? Kind::GlobalStr2 : Kind::GlobalStr1)
+            : (dim >= 3 ? Kind::GlobalInt3 : dim == 2 ? Kind::GlobalInt2 : Kind::GlobalInt1);
+        return {kind, key};
+    };
+    // IdentifierDictionary.GetVariableToken:483-537. A private token wins
+    // independently of whether its spelling also has a system save identity.
+    if (parameter) return {Kind::Param, {}};
+    if (functionLocal)
+        return d->isCharaData ? VariableAccess{Kind::Chara, {}} : declaredAccess();
+    if (upper == QLatin1String("LOCAL")) return {Kind::LocalSlot, {}};
+    if (upper == QLatin1String("ARG")) return {Kind::ArgSlot, {}};
+    if (upper == QLatin1String("LOCALS")) return {Kind::LocalStr, {}};
+    if (upper == QLatin1String("ARGS")) return {Kind::ArgStr, {}};
+    static const QSet<QString> pseudo = {
+        "RAND", "RANDDATA", "LINECOUNT", "EMUERA_VERSION", "__INT_MAX__", "__INT_MIN__",
+        "GAMEBASE", "RESULTS", "SAVEDATA_TEXT", "LASTLOAD_NO", "LASTLOAD_VERSION", "LASTLOAD_TEXT"
+    };
+    if (upper.startsWith(QLatin1String("GAMEBASE_")) || pseudo.contains(upper))
+        return {Kind::Pseudo, {}};
+    if ((d && d->isCharaData) || characterData) return {Kind::Chara, {}};
+    if (sysvar::systemStorageNames().contains(upper)) return {Kind::System, {}};
+    if (d) return declaredAccess();
+    if (readOnly) return {Kind::Const, {}};
+    if (sysvar::systemVariableMetadataDyn(upper.toStdString()).type != OperandType::Unknown)
+        return {};
+    return {Kind::GlobalInt1, {.scope = eravar::kGlobalScope, .name = eravar::internName(upper)}};
+}
+
 // ================= 名字级整数访问（唯一实现） =================
 // 维数来源：优先注入的 provider（ExpressionEvaluator::variableDimension，与旧
 // ExecutionEngine::lhsDimension 同源）；未接线时退回本类的声明表。
 int VariableStorage::intDimension(const QString &name) const
 {
+        // REF aliases carry their target's storage key across function scopes.
+        // Its declaration owns the shape; a caller-scoped provider may only see
+        // the REF placeholder (or return its default dimension of one).
+        // A resolved REF key must use the target declaration, not the
+        // caller's placeholder. Builtin default sizes are not declarations:
+        // standalone clients can install geometry/provider facts for names
+        // such as Z, whose default metadata happens to describe a 1D array.
+        if (m_saveVariableTable) {
+            QString targetScope, targetName;
+            eravar::splitPrivateStorageKey(name, targetScope, targetName);
+            if (const auto* declaration = m_saveVariableTable->find(targetName, targetScope))
+                return qBound(1, declaration->dimension, 3);
+        }
 		if (m_intDimProvider) {
 				const int d = m_intDimProvider(name);
 				if (d >= 1 && d <= 3) return d;
 		}
+        const ArrayShape shape = shapeOfKey(name);
+        if (!shape.lengths.isEmpty()) return qBound(1, int(shape.lengths.size()), 3);
 		if (isVariable3D(name)) return 3;
 		if (isVariable2D(name)) return 2;
 		return 1;
+}
+
+void VariableStorage::installPrivateScopeTable(
+    QHash<eravar::ScopeId, QHash<QString, QString>> table)
+{
+    m_privateNames = std::move(table);
+    m_privateTableInstalled = true;
+    QSet<QString> keys = sysvar::systemStorageNames();
+    for (const auto& names : std::as_const(m_privateNames))
+        for (const QString& key : names) keys.insert(key);
+    if (m_saveVariableTable) {
+        for (const auto& d : m_saveVariableTable->declarationsRef()) {
+            const auto access = resolveVariableAccess(d.name, &d, d.isArg, d.isCharaData, d.isConst);
+            keys.insert(access.key.name ? eravar::storageKeyOf(access.key) : eraUpperKey(d.name));
+        }
+    }
+    // Compile against the new declarations, not descriptors from an earlier
+    // script load. This is the load boundary, never a runtime frame operation.
+    m_compiledSlots.clear();
+    QHash<QString, CompiledSlot> compiled;
+    for (const auto& key : keys)
+        compiled.insert(key, {accessForStorageKey(key), declaredShapeOfKey(key), typeForStorageKey(key)});
+    m_compiledSlots = std::move(compiled);
+}
+
+VariableStorage::VariableAccess VariableStorage::accessForStorageKey(const QString& key) const
+{
+        if (const auto it = m_compiledSlots.constFind(key); it != m_compiledSlots.constEnd())
+            return it->access;
+        QString declarationScope, declarationName;
+        eravar::splitPrivateStorageKey(key, declarationScope, declarationName);
+        const VariableDecl* declaration = m_saveVariableTable
+            ? m_saveVariableTable->find(declarationName, declarationScope) : nullptr;
+        // Standalone storage clients may install private names without a script
+        // declaration table. Supply that same identity to the shared classifier.
+        VariableDecl privateDeclaration;
+        if (!declaration && !declarationScope.isEmpty()) {
+            privateDeclaration.name = declarationName;
+            privateDeclaration.scope = VarScope::Local;
+            privateDeclaration.scopeKey = declarationScope;
+            privateDeclaration.type = OperandType::Int;
+            privateDeclaration.dimension = 1;
+            declaration = &privateDeclaration;
+        }
+        return resolveVariableAccess(declarationName, declaration, false,
+            isCharaDataVariable(key), false);
+}
+
+OperandType VariableStorage::typeForStorageKey(const QString& key) const
+{
+    if (const auto it = m_compiledSlots.constFind(key); it != m_compiledSlots.constEnd())
+        return it->elementType;
+    QString scope, name;
+    eravar::splitPrivateStorageKey(key, scope, name);
+    if (m_saveVariableTable) {
+        if (const auto* d = m_saveVariableTable->find(name, scope)) return d->type;
+        if (const auto* d = m_saveVariableTable->findCharaData(name)) return d->type;
+    }
+    if (isCharaDataVariable(key))
+        return isCharaDataString(key) ? OperandType::Str : OperandType::Int;
+    // Host-installed private names must never inherit a builtin's type.
+    if (!scope.isEmpty()) return OperandType::Unknown;
+    return sysvar::systemVariableTypeDyn(name.toStdString());
 }
 
 VariableStorage::IntLocus VariableStorage::resolveIntLocus(const QString &name,
                                                            const QList<int> &indices,
                                                            eravar::ScopeId scope) const
 {
-		// 行序即语义：这是「名字 + 下标 -> 整数存储」判定的**唯一定义点**。
-		// readIntByName / writeIntByName 只按 IntLocusKind 施加；新增/调整优先级
-		// 必须改这里，并由 test_name_locus 的护栏钉住。
-		IntLocus l;
-		l.e0 = indices.value(0);
-		// 1) 参数值绑定：按名命中，不看 scope，也不构造存储键。
-		if (hasParameter(name)) {
-				l.kind = IntLocusKind::Parameter;
-				return l;
-		}
-		// 名字 -> 存储键只解析一次（scope 是显式参数：私有名按该函数的名表解析）。
-		l.key = storageName(name, scope);
-		// 2) 角色数据变量：按 (角色号, 元素下标) 定位；字符串槽整型读恒 0 / 写忽略。
-		if (isCharaDataVariable(name)) {
-				if (isCharaDataString(name)) {
-						l.kind = IntLocusKind::CharaStrAsInt;
-						return l;
-				}
-				QList<int> elems;
-				reduceCharaArgs(name, indices, l.charaId, elems);
-				// CHARADATA is indexed by the runtime character slot, not by the
-				// currently materialized character list. Sparse/direct accesses are
-				// valid and the arena decides whether a slot is allocated.
-				if (l.charaId < 0) l.charaId = -1;
-				l.e0 = elems.value(0);
-				l.e1 = elems.value(1);
-				l.kind = charaDataDimension(name) >= 2 ? IntLocusKind::CharaInt2D
-				                                       : IntLocusKind::CharaInt1D;
-				return l;
-		}
-		const QString upper = eraUpperKey(name);
-		// 3) / 4) ARG / LOCAL。
-		if (upper == QLatin1String("ARG")) {
-				l.kind = IntLocusKind::Arg;
-				return l;
-		}
-		if (upper == QLatin1String("LOCAL")) {
-				l.kind = IntLocusKind::Local;
-				return l;
-		}
-		// 5) ARGS / LOCALS / RESULTS：字符串槽。整型写忽略；整型读落到 1D 槽
-		//    （今天的不对称，readIntByName 的 StringSlot 分支就是 getGlobalInt1DRaw）。
-		if (upper == QLatin1String("ARGS") || upper == QLatin1String("LOCALS")
-		    || upper == QLatin1String("RESULTS")) {
-				l.kind = IntLocusKind::StringSlot;
-				return l;
-		}
-		// 6) 系统变量（FLAG/DA/TA/...）。
-		if (hasSystemVariable(name)) {
-				l.kind = IntLocusKind::System;
-				return l;
-		}
+        IntLocus l;
+        l.e0 = indices.value(0);
+        l.key = storageName(name, scope);
+        const auto access = hasParameter(name)
+            ? VariableAccess{VariableNode::AccessKind::Param, {}}
+            : accessForStorageKey(l.key);
+        using Kind = VariableNode::AccessKind;
+        switch (access.kind) {
+        case Kind::Param:
+            if (hasParameter(name)) { l.kind = IntLocusKind::Parameter; return l; }
+            break; // Unbound REF parameters use their resolved target storage.
+        case Kind::Chara: {
+            if (isCharaDataString(l.key)) {
+                l.kind = IntLocusKind::CharaStrAsInt;
+                return l;
+            }
+            QList<int> elems;
+            reduceCharaArgs(l.key, indices, l.charaId, elems);
+            if (l.charaId < 0) l.charaId = -1;
+            l.e0 = elems.value(0);
+            l.e1 = elems.value(1);
+            l.kind = charaDataDimension(l.key) >= 2
+                ? IntLocusKind::CharaInt2D : IntLocusKind::CharaInt1D;
+            return l;
+        }
+        case Kind::ArgSlot: l.kind = IntLocusKind::Arg; return l;
+        case Kind::LocalSlot: l.kind = IntLocusKind::Local; return l;
+        case Kind::ArgStr:
+        case Kind::LocalStr: l.kind = IntLocusKind::StringSlot; return l;
+        case Kind::System: l.kind = IntLocusKind::System; return l;
+        case Kind::Pseudo:
+            if (l.key == QLatin1String("LASTLOAD_NO") || l.key == QLatin1String("LASTLOAD_VERSION")) {
+                l.kind = IntLocusKind::System;
+                return l;
+            }
+            if (l.key == QLatin1String("RESULTS")) {
+                l.kind = IntLocusKind::StringSlot;
+                return l;
+            }
+            break;
+        default: break;
+        }
+        if (access.kind == Kind::GlobalInt1 && !access.key.isPrivate()) {
+            const int alias = localAliasIndex(name);
+            if (alias >= 0) { l.e0 = alias; l.kind = IntLocusKind::Local; return l; }
+        }
 		// 7) / 8) 声明维数 >= 2 且给了 >= 2 个下标 -> 2D/3D；否则全局 1D
 		//         （旧 writeLhs 的同款判定：1D 声明给多下标时只取第 0 个）。
-		const int dim = intDimension(name);
+		const int dim = indices.size() >= 2 ? intDimension(l.key) : 1;
 		if (indices.size() >= 2 && dim >= 2) {
 				if (indices.size() >= 3 && dim >= 3) {
 						l.e0 = indices.at(0);
@@ -1134,40 +1254,30 @@ VariableStorage::StrLocus VariableStorage::resolveStrLocus(const QString &nameOr
 				l.kind = StrLocusKind::NegativeIndex;
 				return l;
 		}
-		// 3) LOCALS / 4) ARGS：函数局部字符串槽（读越界给空，写懒扩容）。
-		if (l.key == QLatin1String("LOCALS")) {
-				l.kind = StrLocusKind::LocalStr;
-				return l;
-		}
-		if (l.key == QLatin1String("ARGS")) {
-				l.kind = StrLocusKind::ArgStr;
-				return l;
-		}
-		// 5) SAVEDATA_TEXT：系统字符串，单槽（下标不参与取址）。
-		if (l.key == QLatin1String("SAVEDATA_TEXT")) {
-				l.kind = StrLocusKind::SavedataText;
-				return l;
-		}
-		// 6) 角色字符串变量（CSTR / NAME / 用户 #DIMS CHARADATA）。
-		//    **两种入参都命中这一行**：按名入口传名字；键语义入口（ResolvedKey）
-		//    传的键可能**就是**角色变量名本身 —— REF 别名把形参键解析成目标键
-		//    后，目标可以是一个角色字符串变量（`#DIMS REF PS` ← `CSTR`），此时
-		//    键文本与名字文本相同。只认名字会让这类读掉进 7) 的扁平槽（恒空）。
-		//    私有键/复合键不是角色变量名（isCharaDataString 按整串查注册表），
-		//    仍落到 7) —— 与旧的 Raw 语义只在这里多认出「键即角色名」一种。
-		{
-				const QString& charaName = keyState == StrKeyState::Name ? nameOrKey : l.key;
-				if (isCharaDataString(charaName)) {
-						int character = 0;
-						reduceCharaArgs(charaName, indices, character, l.elements);
-						// As with integer CHARADATA, an unlisted slot is a valid sparse
-						// address. Reads stay empty until a write allocates its arena block.
-						l.charaSlot = (character >= 0 && !(character < m_charaList.size()
-							&& m_charaList.value(character) < 0)) ? character : -1;
-						l.kind = StrLocusKind::CharaStr;
-						return l;
-				}
-		}
+        const auto access = accessForStorageKey(l.key);
+        using Kind = VariableNode::AccessKind;
+        switch (access.kind) {
+        case Kind::LocalStr: l.kind = StrLocusKind::LocalStr; return l;
+        case Kind::ArgStr: l.kind = StrLocusKind::ArgStr; return l;
+        case Kind::Pseudo:
+            if (l.key == QLatin1String("SAVEDATA_TEXT")) {
+                l.kind = StrLocusKind::SavedataText;
+                return l;
+            }
+            break;
+        case Kind::Chara:
+            if (isCharaDataString(l.key)) {
+                int character = 0;
+                reduceCharaArgs(l.key, indices, character, l.elements);
+                l.charaSlot = (character >= 0 && !(character < m_charaList.size()
+                    && m_charaList.value(character) < 0)) ? character : -1;
+                l.kind = StrLocusKind::CharaStr;
+                return l;
+            }
+            break;
+        default: break;
+        }
+
 		// 7) 普通扁平槽：1D 与多维共用一条序列（取址在 readStrSlot/writeStrSlot）。
 		l.kind = StrLocusKind::GlobalStr;
 		return l;
@@ -1190,20 +1300,232 @@ FlatStringValue VariableStorage::readStrLocus(const StrLocus &locus,
 		return {};   // 编译器兜底：switch 已穷尽所有枚举值
 }
 
-qint64 VariableStorage::readIntByName(const QString &name, const QList<int> &indices,
-                                     eravar::ScopeId scope) const
+const QList<qint64>* VariableStorage::systemIntCells(const QString& key) const
 {
-		const IntLocus l = resolveIntLocus(name, indices, scope);
+    if (key == QLatin1String("DAY")) return &m_day;
+    if (key == QLatin1String("MONEY")) return &m_money;
+    if (key == QLatin1String("TIME")) return &m_time;
+    if (key == QLatin1String("ITEM")) return &m_item;
+    if (key == QLatin1String("ITEMSALES")) return &m_itemsales;
+    if (key == QLatin1String("ITEMPRICE")) return &m_itemprice;
+    if (key == QLatin1String("NOITEM")) return &m_noitem;
+    if (key == QLatin1String("BOUGHT")) return &m_bought;
+    if (key == QLatin1String("PBAND")) return &m_pband;
+    if (key == QLatin1String("FLAG")) return &m_flag;
+    if (key == QLatin1String("TFLAG")) return &m_tflag;
+    if (key == QLatin1String("TARGET")) return &m_target;
+    if (key == QLatin1String("MASTER")) return &m_master;
+    if (key == QLatin1String("PLAYER")) return &m_player;
+    if (key == QLatin1String("ASSI")) return &m_assi;
+    if (key == QLatin1String("ASSIPLAY")) return &m_assiplay;
+    if (key == QLatin1String("UP")) return &m_up;
+    if (key == QLatin1String("DOWN")) return &m_down;
+    if (key == QLatin1String("LOSEBASE")) return &m_losebase;
+    if (key == QLatin1String("PALAMLV")) return &m_palamlv;
+    if (key == QLatin1String("EXPLV")) return &m_explv;
+    if (key == QLatin1String("EJAC")) return &m_ejac;
+    if (key == QLatin1String("PREVCOM")) return &m_prevcom;
+    if (key == QLatin1String("SELECTCOM")) return &m_selectcom;
+    if (key == QLatin1String("NEXTCOM")) return &m_nextcom;
+    if (key == QLatin1String("RESULT")) return &m_result;
+    if (key == QLatin1String("COUNT")) return &m_count;
+    if (key == QLatin1String("A")) return &m_a;
+    if (key == QLatin1String("B")) return &m_b;
+    if (key == QLatin1String("C")) return &m_c;
+    return nullptr; // Computed tokens (CHARANUM) have no mutable data span.
+}
+
+VariableStorage::ResolvedSlot VariableStorage::resolveSlot(
+    const VariableNode& node, const QList<int>& indices, eravar::ScopeId scope,
+    OperandType type) const
+{
+    if (VariableNode::usesKey(node.accessKind) && node.accessKey.name != 0)
+        return resolveSlot(storageKeyFor(node.accessKey), indices, eravar::kGlobalScope, type);
+    return resolveSlot(node.name(), indices, scope, type);
+}
+
+VariableStorage::ResolvedSlot VariableStorage::resolveSlot(
+    const QString& name, const QList<int>& indices, eravar::ScopeId scope,
+    OperandType type) const
+{
+    ResolvedSlot slot;
+    const QString key = storageName(name, scope);
+    slot.elementType = typeForStorageKey(key);
+    slot.indices = indices;
+    slot.requestedType = type;
+    slot.parameterName = name;
+    if (hasParameter(name)) {
+        const QVariant value = parameter(name);
+        const OperandType parameterType = (value.typeId() == QMetaType::QString || isFlatStringValue(value)) ? OperandType::Str : OperandType::Int;
+        // A scalar string argument is a value binding; an indexed reference
+        // addresses the declared private array (test_condition_scope). Keep
+        // this distinction here so AST and name-based readers share it.
+        if (parameterType != OperandType::Str || indices.isEmpty()) {
+            slot.access = {VariableNode::AccessKind::Param, {}};
+            slot.elementType = parameterType;
+            slot.shape = {{1}, 1};
+            slot.integer.kind = IntLocusKind::Parameter;
+            return slot;
+        }
+    }
+    // Undeclared dynamic storage has no token type until its first use. Known
+    // tokens always report their declaration's type, including REF targets.
+    if (slot.elementType == OperandType::Unknown) slot.elementType = type;
+    const auto bind = [&slot](const auto& cells) {
+        using Cell = typename std::decay_t<decltype(cells)>::value_type;
+        if constexpr (std::is_same_v<Cell, qint64>)
+            slot.integers = {cells.constData(), size_t(cells.size())};
+        else
+            slot.strings = {cells.constData(), size_t(cells.size())};
+    };
+    if (type == OperandType::Str) {
+        slot.string = resolveStrLocus(name, indices, scope, StrKeyState::Name);
+        const auto& l = slot.string;
+        slot.access = accessForStorageKey(l.key);
+        slot.shape = shapeOfKey(l.key);
+        slot.offset = l.x;
+        switch (l.kind) {
+        case StrLocusKind::LocalStr: bind(m_localStrVars); slot.shape = {{int(m_localStrVars.size())}, m_localStrVars.size()}; break;
+        case StrLocusKind::ArgStr: bind(m_argStrVars); slot.shape = {{int(m_argStrVars.size())}, m_argStrVars.size()}; break;
+        case StrLocusKind::GlobalStr: {
+            ensureGeometry(l.key);
+            const auto geometry = m_geometries.constFind(l.key);
+            slot.offset = addressOf(geometry == m_geometries.constEnd() ? nullptr : &geometry.value(), indices);
+            const auto cells = m_strSlots.constFind(l.key);
+            if (cells != m_strSlots.constEnd()) bind(cells.value());
+            break;
+        }
+        case StrLocusKind::CharaStr: {
+            const auto cells = m_charaStrSlots.constFind(l.key);
+            if (cells != m_charaStrSlots.constEnd()) {
+                bind(cells.value().cells);
+                const auto element = addressOf(&charaGeometry(l.key), l.elements);
+                slot.offset = element < 0 ? -1 : cells.value().slotOf(l.charaSlot, element);
+            }
+            break;
+        }
+        case StrLocusKind::NegativeIndex:
+        case StrLocusKind::SavedataText: break;
+        }
+    } else {
+        slot.integer = resolveIntLocus(name, indices, scope);
+        const auto& l = slot.integer;
+        slot.access = l.kind == IntLocusKind::Parameter
+            ? VariableAccess{VariableNode::AccessKind::Param, {}} : accessForStorageKey(l.key);
+        slot.shape = shapeOfKey(l.key);
+        slot.offset = l.e0;
+        switch (l.kind) {
+        case IntLocusKind::Local: bind(m_localIntVars); slot.shape = {{int(m_localIntVars.size())}, m_localIntVars.size()}; break;
+        case IntLocusKind::Arg: bind(m_argIntVars); slot.shape = {{int(m_argIntVars.size())}, m_argIntVars.size()}; break;
+        case IntLocusKind::System:
+            if (const auto* cells = systemIntCells(l.key)) bind(*cells);
+            break;
+        case IntLocusKind::Global1D:
+        case IntLocusKind::Global2D:
+        case IntLocusKind::Global3D:
+        case IntLocusKind::StringSlot: {
+            ensureGeometry(l.key);
+            const auto geometry = m_geometries.constFind(l.key);
+            QList<int> coordinates{l.e0};
+            if (l.kind == IntLocusKind::Global2D || l.kind == IntLocusKind::Global3D) coordinates.append(l.e1);
+            if (l.kind == IntLocusKind::Global3D) coordinates.append(l.e2);
+            slot.offset = addressOf(geometry == m_geometries.constEnd() ? nullptr : &geometry.value(), coordinates);
+            const auto cells = m_intSlots.constFind(l.key);
+            if (cells != m_intSlots.constEnd()) bind(cells.value());
+            break;
+        }
+        case IntLocusKind::CharaInt1D:
+        case IntLocusKind::CharaInt2D: {
+            const auto cells = m_charaIntSlots.constFind(l.key);
+            if (cells != m_charaIntSlots.constEnd()) {
+                bind(cells.value().cells);
+                QList<int> elements{l.e0};
+                if (l.kind == IntLocusKind::CharaInt2D) elements.append(l.e1);
+                const auto element = addressOf(&charaGeometry(l.key), elements);
+                slot.offset = element < 0 ? -1 : cells.value().slotOf(l.charaId, element);
+            }
+            break;
+        }
+        case IntLocusKind::Parameter:
+        case IntLocusKind::CharaStrAsInt: break;
+        }
+    }
+    return slot;
+}
+
+FlatStringValue VariableStorage::readString(const ResolvedSlot& slot) const
+{
+    if (slot.requestedType != OperandType::Str || slot.elementType != OperandType::Str) return {};
+    if (slot.access.kind == VariableNode::AccessKind::Param)
+        return flatString(parameter(slot.parameterName));
+    if (slot.offset >= 0 && slot.offset < qint64(slot.strings.size()))
+        return slot.strings[size_t(slot.offset)];
+    return readStrLocus(slot.string, slot.indices);
+}
+
+bool VariableStorage::writeString(const ResolvedSlot& slot, const FlatStringValue& value)
+{
+    if (slot.requestedType != OperandType::Str || slot.elementType != OperandType::Str) return false;
+    if (slot.access.kind == VariableNode::AccessKind::Param) {
+        setParameter(slot.parameterName, toVariant(value));
+        return true;
+    }
+    const auto& locus = slot.string;
+    // 穷尽所有 kind（无 default）：漏一个 case 在 -Wswitch + -Werror 下编译失败。
+    switch (locus.kind) {
+    case StrLocusKind::NegativeIndex: return false;
+    case StrLocusKind::LocalStr:
+        if (m_localStrVars.size() <= locus.x) m_localStrVars.resize(locus.x + 1);
+        m_localStrVars[locus.x] = value;
+        return true;
+    case StrLocusKind::ArgStr:
+        if (m_argStrVars.size() <= locus.x) m_argStrVars.resize(locus.x + 1);
+        m_argStrVars[locus.x] = value;
+        return true;
+    case StrLocusKind::SavedataText:
+        m_systemStrVars[locus.key] = value;
+        return true;
+    case StrLocusKind::CharaStr:
+        if (locus.charaSlot < 0) return false;
+        writeCharaStrSlot(locus.key, locus.charaSlot, locus.elements, value);
+        return true;
+    case StrLocusKind::GlobalStr:
+        writeStrSlot(locus.key, slot.indices, value, "写");
+        return true;
+    }
+    return false;   // 编译器兜底：switch 已穷尽所有枚举值
+}
+
+qint64 VariableStorage::readIntByName(const QString& name, const QList<int>& indices,
+                                    eravar::ScopeId scope) const
+{
+    return readInt(resolveSlot(name, indices, scope, OperandType::Int));
+}
+
+void VariableStorage::writeIntByName(const QString& name, const QList<int>& indices,
+                                   qint64 value, eravar::ScopeId scope)
+{
+    writeInt(resolveSlot(name, indices, scope, OperandType::Int), value);
+}
+
+qint64 VariableStorage::readInt(const ResolvedSlot& slot) const
+{
+    if (slot.requestedType != OperandType::Int
+        || (slot.elementType != OperandType::Int && slot.integer.kind != IntLocusKind::StringSlot))
+        return 0;
+    if (slot.offset >= 0 && slot.offset < qint64(slot.integers.size()))
+        return slot.integers[size_t(slot.offset)];
+    const IntLocus& l = slot.integer;
 		// 穷尽所有 kind（无 default）：漏一个 case 在 -Wswitch + -Werror 下编译失败。
 		switch (l.kind) {
-		case IntLocusKind::Parameter:   return parameter(name).toLongLong();
+		case IntLocusKind::Parameter:   return parameter(slot.parameterName).toLongLong();
 		case IntLocusKind::CharaInt1D:  return getCharaInt(l.key, l.charaId, l.e0);
 		case IntLocusKind::CharaInt2D:  return getCharaInt3D(l.key, l.charaId, l.e0, l.e1);
 		case IntLocusKind::CharaStrAsInt: return 0;
 		case IntLocusKind::Arg:         return getArgInt(l.e0);
 		case IntLocusKind::Local:       return getLocalInt(l.e0);
 		case IntLocusKind::StringSlot:  return getGlobalInt1DRaw(l.key, l.e0);
-		case IntLocusKind::System:      return getSystemVariable(name, l.e0);
+		case IntLocusKind::System:      return getSystemVariable(l.key, l.e0);
 		case IntLocusKind::Global3D:    return getGlobalInt3DRaw(l.key, l.e0, l.e1, l.e2);
 		case IntLocusKind::Global2D:    return getGlobalInt2DRaw(l.key, l.e0, l.e1);
 		case IntLocusKind::Global1D:    return getGlobalInt1DRaw(l.key, l.e0);
@@ -1211,20 +1533,35 @@ qint64 VariableStorage::readIntByName(const QString &name, const QList<int> &ind
 		return 0;   // 编译器兜底：switch 已穷尽所有枚举值
 }
 
-void VariableStorage::writeIntByName(const QString &name, const QList<int> &indices, qint64 value,
-                                     eravar::ScopeId scope)
+void VariableStorage::writeInt(const ResolvedSlot& slot, qint64 value)
 {
-		const IntLocus l = resolveIntLocus(name, indices, scope);
+    if (slot.requestedType != OperandType::Int || slot.elementType != OperandType::Int) return;
+    const IntLocus& l = slot.integer;
+    if (slot.offset >= 0 && slot.offset < qint64(slot.integers.size())) {
+        QList<qint64>* cells = nullptr;
+        switch (l.kind) {
+        case IntLocusKind::Global1D:
+        case IntLocusKind::Global2D:
+        case IntLocusKind::Global3D: cells = &m_intSlots[l.key]; break;
+        case IntLocusKind::Local: cells = &m_localIntVars; break;
+        case IntLocusKind::Arg: cells = &m_argIntVars; break;
+        default: break; // Special tokens retain their setter side effects.
+        }
+        if (cells) {
+            cells->data()[qsizetype(slot.offset)] = value;
+            return;
+        }
+    }
 		// 穷尽所有 kind（无 default）：漏一个 case 在 -Wswitch + -Werror 下编译失败。
 		switch (l.kind) {
-		case IntLocusKind::Parameter:   setParameter(name, value); return;
+		case IntLocusKind::Parameter:   setParameter(slot.parameterName, value); return;
 		case IntLocusKind::CharaInt1D:  setCharaInt(l.key, l.charaId, l.e0, value); return;
 		case IntLocusKind::CharaInt2D:  setCharaInt3D(l.key, l.charaId, l.e0, l.e1, value); return;
 		case IntLocusKind::CharaStrAsInt: return;   // 字符串：走 assignStringVariable
 		case IntLocusKind::Arg:         setArgInt(l.e0, value); return;
 		case IntLocusKind::Local:       setLocalInt(l.e0, value); return;
 		case IntLocusKind::StringSlot:  return;   // 字符串槽：整型写忽略（不对称）
-		case IntLocusKind::System:      setSystemVariable(name, l.e0, value); return;
+		case IntLocusKind::System:      setSystemVariable(l.key, l.e0, value); return;
 		case IntLocusKind::Global3D:    setGlobalInt3DRaw(l.key, l.e0, l.e1, l.e2, value); return;
 		case IntLocusKind::Global2D:    setGlobalInt2DRaw(l.key, l.e0, l.e1, value); return;
 		case IntLocusKind::Global1D:    setGlobalInt1DRaw(l.key, l.e0, value); return;
@@ -1969,21 +2306,41 @@ void VariableStorage::removeCharaDataDeclarationsFrom(const QString &sourceScrip
 		}
 }
 
+std::optional<VariableStorage::CharaDataInfo> VariableStorage::charaDataInfo(
+    const QString& nameOrKey) const
+{
+    // A private storage key carries the token's owner. Its declaration, rather
+    // than the last bare-name registration from another function, owns the
+    // character element type and dimension (VariableParser.ReduceVariable).
+    QString owner, name;
+    eravar::splitPrivateStorageKey(eraUpperKey(nameOrKey), owner, name);
+    if (m_saveVariableTable) {
+        if (const auto* declaration = m_saveVariableTable->find(name, owner)) {
+            if (!declaration->isCharaData) return std::nullopt;
+            return CharaDataInfo{declaration->type == OperandType::Str,
+                                 declaration->dimension, declaration->sourceScript};
+        }
+    }
+    const auto it = m_charaDataVars.constFind(eraUpperKey(nameOrKey));
+    if (it == m_charaDataVars.constEnd()) return std::nullopt;
+    return it.value().last();
+}
+
 bool VariableStorage::isCharaDataVariable(const QString &name) const
 {
-		return m_charaDataVars.contains(eraUpperKey(name));
+    return charaDataInfo(name).has_value();
 }
 
 bool VariableStorage::isCharaDataString(const QString &name) const
 {
-		const auto it = m_charaDataVars.constFind(eraUpperKey(name));
-		return it != m_charaDataVars.constEnd() && it.value().last().isString;
+    const auto info = charaDataInfo(name);
+    return info && info->isString;
 }
 
 int VariableStorage::charaDataDimension(const QString &name) const
 {
-		const auto it = m_charaDataVars.constFind(eraUpperKey(name));
-		return it == m_charaDataVars.constEnd() ? 0 : it.value().last().dimension;
+    const auto info = charaDataInfo(name);
+    return info ? info->dimension : 0;
 }
 
 // 实参规约（对齐 C# VariableParser.ReduceVariable）：
@@ -2505,63 +2862,26 @@ qint64 VariableStorage::getIntElement1D(const QString& name, int x,
                                         eravar::ScopeId scope) const
 {
 		if (x < 0) return 0;
-		// LOCAL/ARG 是**整型槽位**系统数组，但它们刻意**不在**
-		// sysvar::systemStorageNames()（那是「有系统变量存储通道」的名单位，
-		// 见 hasSystemVariable 的注释）；它们在装载期被分成独立的
-		// LocalSlot / ArgSlot 访问类别。所以这一层判定必须在 hasSystemVariable
-		// **之前**做，否则 `ARRAYSHIFT LOCAL, …` 会退回用户全局槽 ——
-		// 又一个「指令成功但读的人看不见」的影子容器（测出来是空操作）。
-		const QString key = systemVariableName(name).toUpper();
-		if (key == QLatin1String("LOCAL")) return getLocalInt(x);
-		if (key == QLatin1String("ARG")) return getArgInt(x);
-		if (hasSystemVariable(name)) return getSystemVariable(name, x);
-		return getGlobalInt1D(name, x, scope);
+        return readIntByName(name, {x}, scope);
 }
 
 void VariableStorage::setIntElement1D(const QString& name, int x, qint64 value,
                                       eravar::ScopeId scope)
 {
 		if (x < 0) return;
-		// 同上：LOCAL/ARG 不在 systemStorageNames 里，必须在前一层判定。
-		const QString key = systemVariableName(name).toUpper();
-		if (key == QLatin1String("LOCAL")) { setLocalInt(x, value); return; }
-		if (key == QLatin1String("ARG")) { setArgInt(x, value); return; }
-		if (hasSystemVariable(name)) {
-			setSystemVariable(name, x, value);
-			return;
-		}
-		setGlobalInt1D(name, x, value, scope);
+        writeIntByName(name, {x}, value, scope);
 }
 
 QString VariableStorage::getStrElement1D(const QString& name, int x,
                                          eravar::ScopeId scope) const
 {
-		if (x < 0) return QString();
-		// LOCALS/ARGS are string system arrays but deliberately are not in
-		// sysvar::systemStorageNames(), which is the integer-slot registry.
-		const QString key = systemVariableName(name).toUpper();
-		if (key == QLatin1String("LOCALS")) return getLocalStr(x);
-		if (key == QLatin1String("ARGS")) return getArgStr(x);
-		if (hasSystemVariable(name)) return getSystemStr(name, x);
-		// RESULTS and other string arrays retain their existing flat-slot storage.
-		return getGlobalStr1D(name, x, scope);
+    return getStringSlot(name, {x}, scope).text;
 }
 
 void VariableStorage::setStrElement1D(const QString& name, int x, const QString& value,
                                       eravar::ScopeId scope)
 {
-		if (x < 0) return;
-		// LOCALS/ARGS are string system arrays but deliberately are not in
-		// sysvar::systemStorageNames(), which is the integer-slot registry.
-		const QString key = systemVariableName(name).toUpper();
-		if (key == QLatin1String("LOCALS")) { setLocalStr(x, value); return; }
-		if (key == QLatin1String("ARGS")) { setArgStr(x, value); return; }
-		if (hasSystemVariable(name)) {
-			setSystemStr(name, x, value);
-			return;
-		}
-		// RESULTS and other string arrays retain their existing flat-slot storage.
-		setGlobalStr1D(name, x, value, scope);
+    setStringSlot(name, {x}, FlatStringValue(value), scope);
 }
 
 qint64 VariableStorage::getSystemVariable(const QString &name, int index) const
@@ -2936,9 +3256,7 @@ FlatStringValue VariableStorage::getStringSlotInCurrentFrame(const QString& name
 
 FlatStringValue VariableStorage::getStringSlot(const QString& name, const QList<int>& indices,
                                                eravar::ScopeId scope) const {
-    // 解析一次（resolveStrLocus），读侧只有一份施加点（readStrLocus）。
-    const StrLocus locus = resolveStrLocus(name, indices, scope, StrKeyState::Name);
-    return readStrLocus(locus, indices);
+    return readString(resolveSlot(name, indices, scope, OperandType::Str));
 }
 
 // 键已解析的 getStringSlot（「变量分词」快路径用）：跳过 storageName，其余分派
@@ -2976,32 +3294,7 @@ bool VariableStorage::setStringSlotInCurrentFrame(const QString& name, const QLi
 
 bool VariableStorage::setStringSlot(const QString& name, const QList<int>& indices,
                                     const FlatStringValue& value, eravar::ScopeId scope) {
-    // 解析一次（与读侧同一个 resolveStrLocus），写侧只有这一份施加点。
-    // 尾部动作的差异保留在这里：LOCALS/ARGS 懒扩容，其余按各自存储写。
-    const StrLocus locus = resolveStrLocus(name, indices, scope, StrKeyState::Name);
-    // 穷尽所有 kind（无 default）：漏一个 case 在 -Wswitch + -Werror 下编译失败。
-    switch (locus.kind) {
-    case StrLocusKind::NegativeIndex: return false;
-    case StrLocusKind::LocalStr:
-        if (m_localStrVars.size() <= locus.x) m_localStrVars.resize(locus.x + 1);
-        m_localStrVars[locus.x] = value;
-        return true;
-    case StrLocusKind::ArgStr:
-        if (m_argStrVars.size() <= locus.x) m_argStrVars.resize(locus.x + 1);
-        m_argStrVars[locus.x] = value;
-        return true;
-    case StrLocusKind::SavedataText:
-        m_systemStrVars[locus.key] = value;
-        return true;
-    case StrLocusKind::CharaStr:
-        if (locus.charaSlot < 0) return false;
-        writeCharaStrSlot(locus.key, locus.charaSlot, locus.elements, value);
-        return true;
-    case StrLocusKind::GlobalStr:
-        writeStrSlot(locus.key, indices, value, "写");
-        return true;
-    }
-    return false;   // 编译器兜底：switch 已穷尽所有枚举值
+    return writeString(resolveSlot(name, indices, scope, OperandType::Str), value);
 }
 
 // ---------------------------------------------------------------------------

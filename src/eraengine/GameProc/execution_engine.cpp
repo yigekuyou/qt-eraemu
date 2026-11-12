@@ -207,41 +207,7 @@ ExecutionEngine::LhsRef ExecutionEngine::resolveLhsRef(const ExpressionNode* ast
 qint64 ExecutionEngine::readLhs(const LhsRef& ref) {
     if (!ref.valid) throw std::runtime_error("Invalid variable reference");
     if (!m_storage) return 0;
-    if (m_storage->hasParameter(ref.name)) return m_storage->parameter(ref.name).toLongLong();
-    // 角色数据变量：按 (角色号, 元素下标) 读取（与求值器一致）
-    // 名字 -> 存储键按**本行作用域**解析（显式参数，不读存储的当前帧）。
-    const QString key = m_storage->resolvedStorageName(ref.name, m_activeScope);
-    if (m_storage->isCharaDataVariable(ref.name)) {
-        if (m_storage->isCharaDataString(ref.name)) return 0;   // 字符串：走 handleStringAssignment
-        int charaId = 0;
-        QList<int> elems;
-        m_storage->reduceCharaArgs(ref.name, ref.indices, charaId, elems);
-        if (m_storage->charaDataDimension(ref.name) >= 2)
-            return m_storage->getCharaInt3D(key, charaId, elems.value(0), elems.value(1));
-        return m_storage->getCharaInt(key, charaId, elems.value(0));
-    }
-    const QString upper = ref.name.toUpper();
-    // ARG / LOCAL 是两套数组（见 variable_storage.h）
-    if (upper == QLatin1String("ARG")) return m_storage->getArgInt(ref.first());
-    if (upper == QLatin1String("LOCAL")) {
-        return m_storage->getLocalInt(ref.first());
-    }
-    if (upper == QLatin1String("ARGS") || upper == QLatin1String("LOCALS")
-        || upper == QLatin1String("RESULTS")) {
-        return 0;                                   // 字符串变量：本函数只处理整数
-    }
-    if (m_storage->hasSystemVariable(ref.name)) {
-        return m_storage->getSystemVariable(ref.name, ref.first());
-    }
-    const int dim = lhsDimension(ref.name);
-    if (ref.indices.size() >= 2 && dim >= 2) {
-        if (ref.indices.size() >= 3 && dim >= 3) {
-            return m_storage->getGlobalInt3DRaw(key, ref.indices.at(0), ref.indices.at(1),
-                                                ref.indices.at(2));
-        }
-        return m_storage->getGlobalInt2DRaw(key, ref.indices.at(0), ref.indices.at(1));
-    }
-    return m_storage->getGlobalInt1DRaw(key, ref.first());
+    return m_storage->readIntByName(ref.name, ref.indices, m_activeScope);
 }
 
 void ExecutionEngine::writeLhs(const LhsRef& ref, qint64 value) {
@@ -328,33 +294,7 @@ QList<int> ExecutionEngine::declaredLengths(const QString& name, const QString& 
 }
 
 int ExecutionEngine::variableLength1D(const QString& name, const QString& function) const {
-    const QString upper = name.toUpper();
-    // 角色变量：每个角色的元素数（内建走 VariableSize.csv，用户走 #DIM CHARADATA 的维数）
-    if (m_storage && m_storage->isCharaDataVariable(name)) {
-        const int cfg = m_storage->variableConfig().getSize1D(upper);
-        if (cfg > 0) return cfg;
-        const QList<int> lens = declaredLengths(name, function);
-        return lens.isEmpty() ? 1 : lens.first();
-    }
-    // LOCAL / ARG / LOCALS / ARGS：VariableSize.csv 指定（LOCAL=500 / ARG=200 / …）
-    if (upper == QLatin1String("LOCAL") || upper == QLatin1String("ARG")
-        || upper == QLatin1String("LOCALS") || upper == QLatin1String("ARGS")) {
-        const int cfg = m_storage ? m_storage->variableConfig().getSize1D(upper) : 0;
-        return cfg > 0 ? cfg : 0;
-    }
-    // 系统变量（RESULT / COUNT / …）：VariableSize.csv，其次当前容器尺寸
-    if (m_storage && m_storage->hasSystemVariable(name)) {
-        const int cfg = m_storage->variableConfig().getSize1D(upper);
-        if (cfg > 0) return cfg;
-        // 系统变量名是内建名字：不参与私有名解析。
-        return m_storage->arraySize(name, eravar::kGlobalScope);
-    }
-    // 用户变量：#DIM 声明的长度与当前存储长度取较大者
-    const QList<int> lens = declaredLengths(name, function);
-    const int declared = lens.isEmpty() ? 1 : lens.first();
-    // function 是本行的段身份原文（line.scopeKey）：按它解析私有名。
-    const int stored = m_storage ? m_storage->arraySize(name, eravar::internName(function)) : 0;
-    return qMax(declared, stored);
+    return m_storage ? m_storage->shapeOf(name, eravar::internName(function)).lengthOf(0) : 0;
 }
 
 bool ExecutionEngine::handleVarSet(const LogicalLine& line, bool eachChara) {
@@ -509,18 +449,6 @@ bool ExecutionEngine::handleVarSet(const LogicalLine& line, bool eachChara) {
         return true;
     }
 
-    // ---- 系统变量 ----
-    if (m_storage->hasSystemVariable(name)) {
-        if (end < 0) end = variableLength1D(name, fn);
-        if (start > end) std::swap(start, end);
-        qCDebug(eraTrace) << "[varset] VARSET 系统变量" << name << "区间[" << start << "," << end << ")";
-        for (int i = start; i < end; ++i) {
-            if (isString) m_storage->setSystemStr(name, i, svalue);
-            else m_storage->setSystemVariable(name, i, value);
-        }
-        return true;
-    }
-
     // ---- 用户变量：按声明维数分派 ----
     const VariableDecl* decl = m_parseTable ? m_parseTable->variableTable().find(name, fn) : nullptr;
     const int dim = decl ? decl->dimension : 1;
@@ -558,8 +486,8 @@ bool ExecutionEngine::handleVarSet(const LogicalLine& line, bool eachChara) {
              << "区间[" << start << "," << end << ") 值"
              << (isString ? svalue : QString::number(value));
     for (int i = start; i < end; ++i) {
-        if (isString) m_storage->setGlobalStr1D(name, i, svalue, varScope);
-        else m_storage->setGlobalInt1D(name, i, value, varScope);
+        if (isString) m_storage->setStringSlot(name, {i}, FlatStringValue(svalue), varScope);
+        else m_storage->writeIntByName(name, {i}, value, varScope);
     }
     return true;
 }

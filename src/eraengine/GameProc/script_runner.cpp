@@ -1659,7 +1659,6 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
             QString name;
             OperandType type;
             QList<int> shape;
-            bool system = false;
         };
         QList<CopyArrayInfo> arrays;
         for (int i = 0; i < 2; ++i) {
@@ -1684,7 +1683,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
                     shape = {m_table->variableTable().resolveNamedArraySize(var, line.scopeKey)};
             }
             if (shape.size() != rank) return failCopy(QStringLiteral("数组尺寸不可用：%1").arg(var));
-            arrays.append({var, type, shape, !decl && m_storage->hasSystemVariable(var)});
+            arrays.append({var, type, shape});
         }
         const auto& src = arrays[0];
         const auto& dest = arrays[1];
@@ -1706,14 +1705,10 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
             if (m_table->variableTable().resolveNamedElement(array.name, flatIndex(array, x, y, z),
                                                               OperandType::Int, constant, line.scopeKey))
                 return constant.toLongLong();
-            if (rank == 3) return m_storage->getGlobalInt3D(array.name, x, y, z, arrayScope);
-            if (rank == 2) return m_storage->getGlobalInt2D(array.name, x, y, arrayScope);
-            if (array.system) {
-                if (array.name == QLatin1String("LOCAL")) return m_storage->getLocalInt(x);
-                if (array.name == QLatin1String("ARG")) return m_storage->getArgInt(x);
-                return m_storage->getSystemVariable(array.name, x);
-            }
-            return m_storage->getGlobalInt1D(array.name, x, arrayScope);
+            QList<int> indices{x};
+            if (rank >= 2) indices.append(y);
+            if (rank == 3) indices.append(z);
+            return m_storage->readIntByName(array.name, indices, arrayScope);
         };
         const auto readStr = [&](const CopyArrayInfo& array, int x, int y, int z) {
             QVariant constant;
@@ -1736,12 +1731,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
                                                  FlatStringValue(readStr(src, x, y, z)), arrayScope);
                     } else {
                         const qint64 value = readInt(src, x, y, z);
-                        if (rank == 3) m_storage->setGlobalInt3D(dest.name, x, y, z, value, arrayScope);
-                        else if (rank == 2) m_storage->setGlobalInt2D(dest.name, x, y, value, arrayScope);
-                        else if (!dest.system) m_storage->setGlobalInt1D(dest.name, x, value, arrayScope);
-                        else if (dest.name == QLatin1String("LOCAL")) m_storage->setLocalInt(x, value);
-                        else if (dest.name == QLatin1String("ARG")) m_storage->setArgInt(x, value);
-                        else m_storage->setSystemVariable(dest.name, x, value);
+                        m_storage->writeIntByName(dest.name, indices, value, arrayScope);
                     }
                 }
         return ExecState::Continue;

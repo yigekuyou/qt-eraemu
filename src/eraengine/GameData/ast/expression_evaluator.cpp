@@ -611,170 +611,25 @@ qint64 ExpressionEvaluator::readIntNode(const VariableNode& node, const QList<in
                                         eravar::ScopeId scope) const
 {
     if (!m_storage) return 0;
-    const eravar::VariableKey& nodeKey = node.accessKey;
-    const VariableNode::AccessKind access = node.accessKind;
-    switch (access) {
-    case VariableNode::AccessKind::GlobalInt1:
-        return m_storage->getGlobalInt1DRaw(nodeKey, indices.value(0));
-    case VariableNode::AccessKind::GlobalInt2:
-    case VariableNode::AccessKind::GlobalInt3:
-        if (indices.size() >= 2) {
-            if (access == VariableNode::AccessKind::GlobalInt3 && indices.size() >= 3)
-                return m_storage->getGlobalInt3DRaw(nodeKey, indices.at(0), indices.at(1), indices.at(2));
-            return m_storage->getGlobalInt2DRaw(nodeKey, indices.at(0), indices.at(1));
-        }
-        return m_storage->getGlobalInt1DRaw(nodeKey, indices.value(0));
-    case VariableNode::AccessKind::LocalSlot:
-        return m_storage->getLocalInt(indices.value(0));
-    case VariableNode::AccessKind::ArgSlot:
-        return m_storage->getArgInt(indices.value(0));
-    case VariableNode::AccessKind::Dynamic:
-    case VariableNode::AccessKind::GlobalStr1:
-    case VariableNode::AccessKind::GlobalStr2:
-    case VariableNode::AccessKind::GlobalStr3:
-    case VariableNode::AccessKind::LocalStr:
-    case VariableNode::AccessKind::ArgStr:
-    // 已定型但不使用静态键的 5 类：整型读写仍走按名原语（旧路逐字相同）
-    case VariableNode::AccessKind::Param:
-    case VariableNode::AccessKind::Pseudo:
-    case VariableNode::AccessKind::System:
-    case VariableNode::AccessKind::Chara:
-    case VariableNode::AccessKind::Const:
-    default:
-        return m_storage->readIntByName(node.name(), indices, scope);
-    }
+    return m_storage->readInt(m_storage->resolveSlot(node, indices, scope, OperandType::Int));
 }
 
-// 节点级整数写：唯一分派（键自足者只看键）。字符串槽位（Str kind / ARGS/LOCALS/
-// RESULTS）在名字级原语里被忽略，与旧 writeIntVarAccess 的回退一致。
 void ExpressionEvaluator::writeIntNode(const VariableNode& node, const QList<int>& indices,
                                        qint64 value, eravar::ScopeId scope)
 {
     if (!m_storage) return;
-    const eravar::VariableKey& nodeKey = node.accessKey;
-    const VariableNode::AccessKind access = node.accessKind;
-    switch (access) {
-    case VariableNode::AccessKind::GlobalInt1:
-        m_storage->setGlobalInt1DRaw(nodeKey, indices.value(0), value);
-        return;
-    case VariableNode::AccessKind::GlobalInt2:
-    case VariableNode::AccessKind::GlobalInt3:
-        if (indices.size() >= 2) {
-            if (access == VariableNode::AccessKind::GlobalInt3 && indices.size() >= 3) {
-                m_storage->setGlobalInt3DRaw(nodeKey, indices.at(0), indices.at(1), indices.at(2), value);
-                return;
-            }
-            m_storage->setGlobalInt2DRaw(nodeKey, indices.at(0), indices.at(1), value);
-            return;
-        }
-        m_storage->setGlobalInt1DRaw(nodeKey, indices.value(0), value);
-        return;
-    case VariableNode::AccessKind::LocalSlot:
-        m_storage->setLocalInt(indices.value(0), value);
-        return;
-    case VariableNode::AccessKind::ArgSlot:
-        m_storage->setArgInt(indices.value(0), value);
-        return;
-    case VariableNode::AccessKind::Dynamic:
-    case VariableNode::AccessKind::GlobalStr1:
-    case VariableNode::AccessKind::GlobalStr2:
-    case VariableNode::AccessKind::GlobalStr3:
-    case VariableNode::AccessKind::LocalStr:
-    case VariableNode::AccessKind::ArgStr:
-    // 同上：5 类不使用静态键 -> 按名写入（旧路逐字相同）
-    case VariableNode::AccessKind::Param:
-    case VariableNode::AccessKind::Pseudo:
-    case VariableNode::AccessKind::System:
-    case VariableNode::AccessKind::Chara:
-    case VariableNode::AccessKind::Const:
-    default:
-        m_storage->writeIntByName(node.name(), indices, value, scope);
-        return;
-    }
+    m_storage->writeInt(m_storage->resolveSlot(node, indices, scope, OperandType::Int), value);
 }
 
-// 变量写入（整型）：与 evaluateVariable 的读取路径对称，供 ++/-- 的副作用使用
 bool ExpressionEvaluator::assignVariable(const VariableNode& node, VariableStorage* storage,
                                          GameBaseData* gameBaseData, qint64 value,
                                          eravar::ScopeId scope)
 {
-    if (!storage) {
-        return false;
-    }
-    // 装载期分词的快路径（语义镜像旧路：见 evaluateVariable 的同款注释）。
-    // 键自足的 kind 直接按 accessKey 写（键已带作用域，无需与当前帧对账）。
-    const eravar::VariableKey& nodeKey = node.accessKey;
-    const VariableNode::AccessKind access = node.accessKind;
-    switch (access) {
-    case VariableNode::AccessKind::Dynamic:
-    // 已定型但不使用静态键的 5 类：没有 per-kind 写块 -> 走下面的写链尾部
-    case VariableNode::AccessKind::Param:
-    case VariableNode::AccessKind::Pseudo:
-    case VariableNode::AccessKind::System:
-    case VariableNode::AccessKind::Chara:
-    case VariableNode::AccessKind::Const:
-        break;
-    case VariableNode::AccessKind::GlobalInt1:
-    case VariableNode::AccessKind::GlobalInt2:
-    case VariableNode::AccessKind::GlobalInt3:
-    case VariableNode::AccessKind::GlobalStr1:
-    case VariableNode::AccessKind::GlobalStr2:
-    case VariableNode::AccessKind::GlobalStr3: {
-        // ++/-- 的写回按维数分派；多维名只给一个下标/裸名时与旧路一致落 1 维
-        //（字符串变量的 ++ 同旧路：写整型槽，无实义但保持行为一致）。
-        if ((node.accessKind == VariableNode::AccessKind::GlobalInt2
-             || node.accessKind == VariableNode::AccessKind::GlobalStr2
-             || node.accessKind == VariableNode::AccessKind::GlobalInt3
-             || node.accessKind == VariableNode::AccessKind::GlobalStr3)
-            && node.indices().size() >= 2) {
-            const int x = int(resolveIndex(node, 0, storage, gameBaseData, scope));
-            const int y = int(resolveIndex(node, 1, storage, gameBaseData, scope));
-            const bool is3 = (access == VariableNode::AccessKind::GlobalInt3
-                              || access == VariableNode::AccessKind::GlobalStr3)
-                             && node.indices().size() >= 3;
-            if (is3) {
-                const int z = int(resolveIndex(node, 2, storage, gameBaseData, scope));
-                storage->setGlobalInt3DRaw(nodeKey, x, y, z, value);
-            } else {
-                storage->setGlobalInt2DRaw(nodeKey, x, y, value);
-            }
-            return true;
-        }
-        const int x = node.indices().isEmpty() ? 0
-            : int(resolveIndex(node, 0, storage, gameBaseData, scope));
-        storage->setGlobalInt1DRaw(nodeKey, x, value);
-        return true;
-    }
-    case VariableNode::AccessKind::LocalSlot:
-    case VariableNode::AccessKind::ArgSlot: {
-        const int idx = node.indices().isEmpty() ? 0
-            : int(resolveIndex(node, 0, storage, gameBaseData, scope));
-        if (access == VariableNode::AccessKind::LocalSlot)
-            storage->setLocalInt(idx, value);
-        else
-            storage->setArgInt(idx, value);
-        return true;
-    }
-    case VariableNode::AccessKind::LocalStr:
-    case VariableNode::AccessKind::ArgStr:
-        return false;   // 字符串槽位不能自增（同旧路的 ARGS/LOCALS 分支）
-    }
-    // ---- 写路径的解析链：与读同一张表（顺序 = 旧 assignVariable 尾部的顺序）----
-    // 旧链只有 3 块有写对应物（hasParameter 写 / 角色字符串拒绝 / 槽名字符串拒绝），
-    // 其余行 write == nullptr；最后的 writeIntByName 是表后的无条件终局。
-    DynamicContext ctx = makeDynamicContext(node, storage, gameBaseData, access,
-                                           /*rewriteAlias=*/false, scope);
-    for (const Resolver& r : resolverTable()) {
-        if (!(r.kinds & VariableNode::bit(access)) || !r.write) continue;
-        switch ((this->*r.write)(ctx, value)) {
-        case WriteResult::Written:  return true;
-        case WriteResult::Rejected: return false;
-        case WriteResult::Unhandled: break;
-        }
-    }
-    // 参数/角色/ARG/LOCAL/系统/2D/3D/1D 的写回顺序全部交给唯一原语。
-    storage->writeIntByName(ctx.varName, resolveIndices(node, storage, gameBaseData, scope),
-                            value, scope);
+    if (!storage) return false;
+    const auto indices = resolveIndices(node, storage, gameBaseData, scope);
+    const auto slot = storage->resolveSlot(node, indices, scope, OperandType::Int);
+    if (slot.elementType != OperandType::Int) return false;
+    storage->writeInt(slot, value);
     return true;
 }
 
@@ -821,112 +676,38 @@ ExpressionEvaluator::makeDynamicContext(const VariableNode& node, VariableStorag
 // ---- 旧 switch 的 4 块：已定型 kind 的键直取（needsKey = true）----
 bool ExpressionEvaluator::readKeyedInt(DynamicContext& ctx, QVariant& out)
 {
-    const VariableNode& node = *ctx.node;
-    const VariableNode::AccessKind access = ctx.kind;
-    const eravar::VariableKey& nodeKey = node.accessKey;
-    VariableStorage* storage = ctx.storage;
-    GameBaseData* gameBaseData = ctx.gameBaseData;
-    if (access == VariableNode::AccessKind::GlobalInt1 || node.indices().size() < 2) {
-        // 1 维读（含 2/3 维声明名只给一个下标/裸名的情况 —— 与旧路的
-        // 「dim>=2 且 indices>=2 才走多维」判定一致）
-        const int x = node.indices().isEmpty() ? 0
-            : int(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
-        out = QVariant::fromValue<qint64>(storage->getGlobalInt1DRaw(nodeKey, x));
-        return true;
-    }
-    const int x = int(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
-    const int y = int(resolveIndex(node, 1, storage, gameBaseData, ctx.scope));
-    if (access == VariableNode::AccessKind::GlobalInt3 && node.indices().size() >= 3) {
-        const int z = int(resolveIndex(node, 2, storage, gameBaseData, ctx.scope));
-        out = QVariant::fromValue<qint64>(storage->getGlobalInt3DRaw(nodeKey, x, y, z));
-        return true;
-    }
-    out = QVariant::fromValue<qint64>(storage->getGlobalInt2DRaw(nodeKey, x, y));
+    const auto ids = resolveIndices(*ctx.node, ctx.storage, ctx.gameBaseData, ctx.scope);
+    out = QVariant::fromValue<qint64>(ctx.storage->readInt(
+        ctx.storage->resolveSlot(*ctx.node, ids, ctx.scope, OperandType::Int)));
     return true;
 }
 
 bool ExpressionEvaluator::readKeyedStr(DynamicContext& ctx, QVariant& out)
 {
-    const VariableNode& node = *ctx.node;
-    const VariableNode::AccessKind access = ctx.kind;
-    const eravar::VariableKey& nodeKey = node.accessKey;
-    VariableStorage* storage = ctx.storage;
-    GameBaseData* gameBaseData = ctx.gameBaseData;
-    // 与旧路一致地走 getStringSlot（**带 markup 分片**）：HTML 累积
-    //（html += HTML_BUTTON(...)）与打印模板都依赖 markup —— 只回裸文本
-    // 会让标签链断掉。键是装载期算好的静态键（私有名=复合键）。
-    if (access == VariableNode::AccessKind::GlobalStr1 || node.indices().size() < 2) {
-        const int x = node.indices().isEmpty() ? 0
-            : int(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
-        out = toVariant(storage->getStringSlotRaw(nodeKey, {x}));
-        return true;
-    }
-    const int x = int(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
-    const int y = int(resolveIndex(node, 1, storage, gameBaseData, ctx.scope));
-    if (access == VariableNode::AccessKind::GlobalStr3 && node.indices().size() >= 3) {
-        const int z = int(resolveIndex(node, 2, storage, gameBaseData, ctx.scope));
-        out = toVariant(storage->getStringSlotRaw(nodeKey, {x, y, z}));
-        return true;
-    }
-    out = toVariant(storage->getStringSlotRaw(nodeKey, {x, y}));
+    const auto ids = resolveIndices(*ctx.node, ctx.storage, ctx.gameBaseData, ctx.scope);
+    out = toVariant(ctx.storage->readString(
+        ctx.storage->resolveSlot(*ctx.node, ids, ctx.scope, OperandType::Str)));
     return true;
 }
 
 bool ExpressionEvaluator::readKeyedLocalArgInt(DynamicContext& ctx, QVariant& out)
 {
-    const VariableNode& node = *ctx.node;
-    const VariableNode::AccessKind access = ctx.kind;
-    VariableStorage* storage = ctx.storage;
-    GameBaseData* gameBaseData = ctx.gameBaseData;
-    const int idx = node.indices().isEmpty() ? 0
-        : int(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
-    out = QVariant::fromValue<qint64>(
-        access == VariableNode::AccessKind::LocalSlot
-            ? storage->getLocalInt(idx) : storage->getArgInt(idx));
-    return true;
+    return readKeyedInt(ctx, out);
 }
 
 bool ExpressionEvaluator::readKeyedLocalArgStr(DynamicContext& ctx, QVariant& out)
 {
-    const VariableNode& node = *ctx.node;
-    const VariableNode::AccessKind access = ctx.kind;
-    VariableStorage* storage = ctx.storage;
-    GameBaseData* gameBaseData = ctx.gameBaseData;
-    const int idx = node.indices().isEmpty() ? 0
-        : int(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
-    out = toVariant(storage->getStringSlotRaw(
-        access == VariableNode::AccessKind::LocalStr
-            ? QStringLiteral("LOCALS") : QStringLiteral("ARGS"), {idx}));
-    return true;
+    return readKeyedStr(ctx, out);
 }
 
 // ---- 旧 if 链逐块（顺序 = 表顺序）----
 bool ExpressionEvaluator::readStringParameterAlias(DynamicContext& ctx, QVariant& out)
 {
-    const VariableNode& node = *ctx.node;
-    VariableStorage* storage = ctx.storage;
-    GameBaseData* gameBaseData = ctx.gameBaseData;
-    if (ctx.aliased && node.valueType() == OperandType::Str) {
-        // 形参（`@F(A)` + `#DIMS A`）的值绑定在 m_parameters（script_runner 的
-        // setParameter），而私有槽 m_globalStr1D 只存**声明默认值**。这里必须
-        // 先查 m_parameters，否则读到的是默认值：eraTW 的
-        //   CALLF SET_EXIST(CLASS_NAME, O_ID) -> RETURNF OBJ_EXIST("SET", CLASS_NAME, O_ID)
-        // 里 CLASS_NAME/COMMAND 恒为空串，OBJ_EXIST 的 SELECTCASE 落 CASEELSE
-        // -> THROW 未設定命令（装载期 5 处 execution error）。
-        // 整数形参走的是下面的 hasParameter 检查，所以只有字符串形参有这个缺口。
-        if (ctx.count == 0 && storage->hasParameter(ctx.varName)) {
-            out = storage->parameter(ctx.varName);
-            return true;
-        }
-        const QString target = storage->resolvedStorageName(ctx.varName, ctx.scope);
-        const int idx = node.indices().isEmpty() ? 0
-            : static_cast<int>(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
-        // target 是**已解析的存储键**：走键语义入口，否则按名入口会把键当名字
-        // 再 storageName 一次（REF 目标裸名 + 本段同名私有名 -> 读到本段那份）。
-        out = toVariant(storage->getStringSlotRaw(target, {idx}));
-        return true;
-    }
-    return false;
+    if (!ctx.aliased || ctx.node->valueType() != OperandType::Str) return false;
+    const auto ids = resolveIndices(*ctx.node, ctx.storage, ctx.gameBaseData, ctx.scope);
+    out = toVariant(ctx.storage->readString(
+        ctx.storage->resolveSlot(*ctx.node, ids, ctx.scope, OperandType::Str)));
+    return true;
 }
 
 // 只改 ctx（REF 形参的名字重映射），从不命中。
@@ -964,7 +745,9 @@ bool ExpressionEvaluator::bindDimension(DynamicContext& ctx, QVariant& out)
         (ctx.varName == node.name() && node.dimension >= 0)
             ? node.dimension
             : qMax(variableDimension(ctx.varName), variableDimension(node.name()));
-    ctx.dimension = ctx.chara ? storage->charaDataDimension(ctx.varName) : ctx.declaredDimension;
+    ctx.dimension = ctx.chara
+        ? storage->charaDataDimension(storage->resolvedStorageName(ctx.varName, ctx.scope))
+        : ctx.declaredDimension;
     ctx.full = ctx.dimension + (ctx.chara ? 1 : 0);
     if (!ctx.aliased && (ctx.count > ctx.full || (ctx.dimension >= 2 && ctx.count != ctx.full)))
         throw std::runtime_error("Missing variable parameters or invalid index dimension");
@@ -973,39 +756,23 @@ bool ExpressionEvaluator::bindDimension(DynamicContext& ctx, QVariant& out)
 
 bool ExpressionEvaluator::readParameter(DynamicContext& ctx, QVariant& out)
 {
-    if (ctx.storage->hasParameter(ctx.varName)) {
-        out = ctx.storage->parameter(ctx.varName);
-        return true;
-    }
-    return false;
+    const auto slot = ctx.storage->resolveSlot(ctx.varName, {}, ctx.scope, ctx.node->valueType());
+    if (slot.access.kind != VariableNode::AccessKind::Param) return false;
+    out = slot.elementType == OperandType::Str
+        ? toVariant(ctx.storage->readString(slot))
+        : QVariant::fromValue<qint64>(ctx.storage->readInt(slot));
+    return true;
 }
 
 bool ExpressionEvaluator::readCharaData(DynamicContext& ctx, QVariant& out)
 {
-    const VariableNode& node = *ctx.node;
-    VariableStorage* storage = ctx.storage;
-    GameBaseData* gameBaseData = ctx.gameBaseData;
-    // ---- 角色数据变量（CFLAG/TALENT/… 内建 + 用户 #DIM(S) CHARADATA）----
-    // 必须按 (角色号, 元素下标) 存取。此前走通用 1D 全局路径，把角色号之后的
-    // 元素下标整个丢掉，导致同一角色的所有元素挤在一个槽位互相覆盖。
-    if (ctx.chara) {
-        const QList<int> ids = resolveIndices(node, storage, gameBaseData, ctx.scope);
-        int charaId = 0;
-        QList<int> elems;
-        storage->reduceCharaArgs(ctx.varName, ids, charaId, elems);
-        if (storage->isCharaDataString(ctx.varName)) {
-            out = toVariant(storage->getStringSlot(ctx.varName, ids, ctx.scope));
-            return true;
-        }
-        if (storage->charaDataDimension(ctx.varName) >= 2) {
-            out = QVariant::fromValue<qint64>(
-                storage->getCharaInt3D(storage->resolvedStorageName(ctx.varName, ctx.scope), charaId, elems.value(0), elems.value(1)));
-            return true;
-        }
-        out = QVariant::fromValue<qint64>(storage->getCharaInt(storage->resolvedStorageName(ctx.varName, ctx.scope), charaId, elems.value(0)));
-        return true;
-    }
-    return false;
+    if (!ctx.chara) return false;
+    const auto ids = resolveIndices(*ctx.node, ctx.storage, ctx.gameBaseData, ctx.scope);
+    const auto slot = ctx.storage->resolveSlot(*ctx.node, ids, ctx.scope, ctx.node->valueType());
+    out = slot.elementType == OperandType::Str
+        ? toVariant(ctx.storage->readString(slot))
+        : QVariant::fromValue<qint64>(ctx.storage->readInt(slot));
+    return true;
 }
 
 bool ExpressionEvaluator::readGameBase(DynamicContext& ctx, QVariant& out)
@@ -1035,68 +802,18 @@ bool ExpressionEvaluator::readGameBase(DynamicContext& ctx, QVariant& out)
 
 bool ExpressionEvaluator::readSlotNames(DynamicContext& ctx, QVariant& out)
 {
-    const VariableNode& node = *ctx.node;
-    VariableStorage* storage = ctx.storage;
-    GameBaseData* gameBaseData = ctx.gameBaseData;
-    // 用户函数参数 / 局部变量：ARG / LOCAL（两套独立数组）
-    {
-        QString upperScratch;
-        const QString& upper = eraUpperKey(ctx.varName, upperScratch);
-        if (upper == QLatin1String("ARG")) {
-            int idx = 0;
-            if (node.isArray() && !node.indices().isEmpty()) {
-                idx = static_cast<int>(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
-            }
-            out = QVariant(storage->getArgInt(idx));
-            return true;
-        }
-        if (upper == QLatin1String("LOCAL")) {
-            int idx = 0;
-            if (node.isArray() && !node.indices().isEmpty()) {
-                idx = static_cast<int>(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
-            }
-            out = QVariant(storage->getLocalInt(idx));
-            return true;
-        }
-        if (upper == QLatin1String("ARGS")) {
-            int idx = 0;
-            if (node.isArray() && !node.indices().isEmpty()) {
-                idx = static_cast<int>(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
-            }
-            out = toVariant(storage->getStringSlot(QStringLiteral("ARGS"), {idx}, eravar::kGlobalScope));
-            return true;
-        }
-        if (upper == QLatin1String("LOCALS")) {
-            // LOCALS = 字符串局部槽
-            int idx = 0;
-            if (node.isArray() && !node.indices().isEmpty()) {
-                idx = static_cast<int>(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
-            }
-            out = toVariant(storage->getStringSlot(QStringLiteral("LOCALS"), {idx}, eravar::kGlobalScope));
-            return true;
-        }
-        if (upper == QLatin1String("RESULTS")) {
-            // [qdbug] 修复：RESULTS 是**全局**字符串数组（C# VariableData.cs:202
-            //   varTokenDic.Add("RESULTS", new Str1DVariableToken(...))），跨函数
-            //   共享；此前放函数局部槽，被调方写的返回值在调用方读不到
-            //   （eraTW 的 CALLFORM COLOREDMAP_%RESULTS%_… 展开为空）。
-            // 下标：RESULTS:1 此前恒读槽 0（硬编码 0）—— OPTION_SETNAME 的
-            // RESULTS:0（名）/RESULTS:1（值）全落同一槽，菜单左右两列显示同一个值
-            int idx = 0;
-            if (node.isArray() && !node.indices().isEmpty()) {
-                idx = static_cast<int>(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
-            }
-            out = toVariant(storage->getStringSlot(QStringLiteral("RESULTS"), {idx}, eravar::kGlobalScope));
-            return true;
-        }
-        // 用户函数形参别名（@F(A,B) 内的 A/B -> LOCAL 槽位）
-        const int aliasIdx = storage->localAliasIndex(ctx.varName);
-        if (aliasIdx >= 0) {
-            out = QVariant(storage->getLocalInt(aliasIdx));
-            return true;
-        }
-    }
-    return false;
+    // Token identity, including private shadowing, belongs to the container.
+    const auto access = ctx.storage->resolveSlot(ctx.varName, {}, ctx.scope,
+                                                 ctx.node->valueType()).access.kind;
+    const bool local = access == AK::LocalSlot || access == AK::ArgSlot
+        || access == AK::LocalStr || access == AK::ArgStr;
+    if (!local && ctx.varName != QLatin1String("RESULTS")) return false;
+    const auto ids = resolveIndices(*ctx.node, ctx.storage, ctx.gameBaseData, ctx.scope);
+    const auto slot = ctx.storage->resolveSlot(*ctx.node, ids, ctx.scope, ctx.node->valueType());
+    out = slot.elementType == OperandType::Str
+        ? toVariant(ctx.storage->readString(slot))
+        : QVariant::fromValue<qint64>(ctx.storage->readInt(slot));
+    return true;
 }
 
 bool ExpressionEvaluator::readLineCount(DynamicContext& ctx, QVariant& out)
@@ -1215,171 +932,41 @@ bool ExpressionEvaluator::readConst(DynamicContext& ctx, QVariant& out)
 
 bool ExpressionEvaluator::readStringVariable(DynamicContext& ctx, QVariant& out)
 {
-    const VariableNode& node = *ctx.node;
-    VariableStorage* storage = ctx.storage;
-    GameBaseData* gameBaseData = ctx.gameBaseData;
-    // ---- 字符串变量（用户全局字符串 / 系统字符串）----
-    // 对齐 Emuera：#DIMS/#GLOBALS 声明的字符串变量；此前只会按整数读取。
-    if (node.valueType() == OperandType::Str) {
-        QString upperScratch;
-        const QString& upper = eraUpperKey(ctx.varName, upperScratch);
-        if (upper == QLatin1String("RESULTS")) {
-            // [qdbug] 修复：RESULTS 全局（同上，C# VariableData.cs:202）
-            // 下标：同上 —— RESULTS:1 恒读槽 0 -> OPTION 菜单左右两列同值
-            int idx = 0;
-            if (node.isArray() && !node.indices().isEmpty()) {
-                idx = static_cast<int>(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
-            }
-            out = toVariant(storage->getStringSlot(QStringLiteral("RESULTS"), {idx}, eravar::kGlobalScope));
-            return true;
-        }
-        if (upper == QLatin1String("LASTLOAD_TEXT")) {
-            out = QVariant(storage->getGlobalStr1D(upper, 0, eravar::kGlobalScope));   // 内建名
-            return true;
-        }
-        if (upper == QLatin1String("SAVEDATA_TEXT")) {
-            out = toVariant(storage->getStringSlot(upper, {}, eravar::kGlobalScope));   // 内建名
-            return true;
-        }
-        int idx = 0;
-        if (node.isArray() && !node.indices().isEmpty()) {
-            // 维数快路径（同上 declaredDimension 的理由）：未重映射时 node.dimension
-            // 与运行期查表恒等，免去一次 lineAt + find。
-            const int strDim = (ctx.varName == node.name() && node.dimension >= 0)
-                                   ? node.dimension : variableDimension(ctx.varName);
-            if (strDim >= 2 && node.indices().size() >= 2) {
-                const QList<int> ids = resolveIndices(node, storage, gameBaseData, ctx.scope);
-                if (ids.size() >= 2) {
-                    out = toVariant(storage->getStringSlot(ctx.varName, ids, ctx.scope));
-                    return true;
-                }
-            }
-            idx = static_cast<int>(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
-        }
-        // 键已解析（REF 别名重映射）时走键语义入口；否则按名解析一次再走键入口
-        // ——「先解析成键、再把键当名字传给按名入口」就是二次解析。
-        const QString key = ctx.varNameIsKey ? ctx.varName
-                                             : storage->resolvedStorageName(ctx.varName, ctx.scope);
-        out = toVariant(storage->getStringSlotRaw(key, {idx}));
-        return true;
-    }
-    return false;
+    if (ctx.node->valueType() != OperandType::Str) return false;
+    const auto ids = resolveIndices(*ctx.node, ctx.storage, ctx.gameBaseData, ctx.scope);
+    out = toVariant(ctx.storage->readString(
+        ctx.storage->resolveSlot(*ctx.node, ids, ctx.scope, OperandType::Str)));
+    return true;
 }
 
 bool ExpressionEvaluator::readLastLoad(DynamicContext& ctx, QVariant& out)
 {
-    if(ctx.varName.compare(QLatin1String("LASTLOAD_NO"),Qt::CaseInsensitive)==0 || ctx.varName.compare(QLatin1String("LASTLOAD_VERSION"),Qt::CaseInsensitive)==0) {
-        out = QVariant::fromValue<qint64>(ctx.storage->getSystemVariable(ctx.varName, 0));
-        return true;
-    }
-    return false;
-}
-
-// 旧链的终局 1：带下标访问（多维 -> 系统变量 -> 用户 1D）
-bool ExpressionEvaluator::readIndexedArray(DynamicContext& ctx, QVariant& out)
-{
-    const VariableNode& node = *ctx.node;
-    VariableStorage* storage = ctx.storage;
-    GameBaseData* gameBaseData = ctx.gameBaseData;
-    // Check if this is an array access
-    if (node.isArray()) {
-        // Evaluate the index expression
-        const auto& indices = node.indices();
-        if (indices.isEmpty()) {
-            out = QVariant();
-            return true;
-        }
-
-        // ---- 多维访问（用户 #DIM 的 2D/3D 数组）----
-        // 对齐 C# Int2DVariableToken/Int3DVariableToken：直接用两个（三个）下标。
-        // 维度由变量声明决定（REF 形参按声明查，见上方 declaredDimension）；
-        // 系统变量与 1D 变量只取第一个下标。
-        const int dim = ctx.declaredDimension;
-        if (dim >= 2 && indices.size() >= 2 && !storage->hasSystemVariable(ctx.varName)) {
-            const QList<int> ids = resolveIndices(node, storage, gameBaseData, ctx.scope);
-            if (dim >= 3 && ids.size() >= 3) {
-                out = QVariant::fromValue<qint64>(ctx.varNameIsKey
-                    ? storage->getGlobalInt3DRaw(ctx.varName, ids.at(0), ids.at(1), ids.at(2))
-                    : storage->getGlobalInt3D(ctx.varName, ids.at(0), ids.at(1), ids.at(2), ctx.scope));
-                return true;
-            }
-            if (ids.size() >= 2) {
-                out = QVariant::fromValue<qint64>(ctx.varNameIsKey
-                    ? storage->getGlobalInt2DRaw(ctx.varName, ids.at(0), ids.at(1))
-                    : storage->getGlobalInt2D(ctx.varName, ids.at(0), ids.at(1), ctx.scope));
-                return true;
-            }
-        }
-
-        // 1D 访问：下标可以是整数或字符串（CSV 常量名 / 格式化串）
-        const int index = static_cast<int>(resolveIndex(node, 0, storage, gameBaseData, ctx.scope));
-
-        // Try to get system variable first
-        // 判定必须与写入路径（ExecutionEngine::writeLhs）一致，且大小写不敏感：
-        // 之前用「硬编码名单 + isVariableGlobal」且漏了 TIME，导致 TIME:0/2/5 写入
-        // 落到用户全局槽、读取却走系统通道恒为 0 —— 表现为「变量似乎不可变」。
-        if (storage->hasSystemVariable(ctx.varName)) {
-            out = QVariant(storage->getSystemVariable(ctx.varName, index));
-            return true;
-        }
-
-        // Fall back to global variable
-        out = QVariant(ctx.varNameIsKey ? storage->getGlobalInt1DRaw(ctx.varName, index)
-                                        : storage->getGlobalInt1D(ctx.varName, index, ctx.scope));
-        return true;
-    }
-    return false;
-}
-
-// 旧链的终局 2：无下标的简单访问（系统变量 -> 用户全局 1D）。恒命中。
-bool ExpressionEvaluator::readSimpleVariable(DynamicContext& ctx, QVariant& out)
-{
-    VariableStorage* storage = ctx.storage;
-    // Simple variable access (no array index)
-    // 系统变量（RESULT / DAY / MONEY / FLAG / A / B / C / …）-> 取下标 0 的值
-    // 只有**真正有存储槽**的系统变量才走系统变量通道（A–Z/DA–DE 等无槽 → 用户全局）
-    if (storage->hasSystemVariable(ctx.varName)) {
-        out = QVariant(storage->getSystemVariable(ctx.varName, 0));
-        return true;
-    }
-
-    // Regular global variable
-    out = QVariant(ctx.varNameIsKey ? storage->getGlobalInt1DRaw(ctx.varName, 0)
-                                    : storage->getGlobalInt1D(ctx.varName, 0, ctx.scope));
+    if (ctx.varName != QLatin1String("LASTLOAD_NO")
+        && ctx.varName != QLatin1String("LASTLOAD_VERSION")) return false;
+    out = QVariant::fromValue<qint64>(ctx.storage->readInt(
+        ctx.storage->resolveSlot(*ctx.node, {}, ctx.scope, OperandType::Int)));
     return true;
 }
 
-// ---- 写路径的 3 块（旧 assignVariable 尾部的顺序：参数 -> 角色串 -> 槽名串）----
-ExpressionEvaluator::WriteResult ExpressionEvaluator::writeParameter(DynamicContext& ctx, qint64 value)
+// Dynamic/REF integer reads use the container policy, as do instruction writes.
+bool ExpressionEvaluator::readIndexedArray(DynamicContext& ctx, QVariant& out)
 {
-    // 前置判断（字符串变量不能自增）保留；参数/角色/ARG/LOCAL/系统/2D/3D/1D 的
-    // 写回顺序全部交给唯一原语 VariableStorage::writeIntByName。
-    if (ctx.storage->hasParameter(ctx.varName)) {
-        ctx.storage->writeIntByName(ctx.varName, {}, value, ctx.scope);
-        return WriteResult::Written;
+    if (!ctx.node->isArray()) return false;
+    if (ctx.node->indices().isEmpty()) {
+        out = QVariant();
+        return true;
     }
-    return WriteResult::Unhandled;
+    const QList<int> ids = resolveIndices(*ctx.node, ctx.storage, ctx.gameBaseData, ctx.scope);
+    out = QVariant::fromValue<qint64>(ctx.storage->readIntByName(
+        ctx.varName, ids, ctx.varNameIsKey ? eravar::kGlobalScope : ctx.scope));
+    return true;
 }
 
-ExpressionEvaluator::WriteResult ExpressionEvaluator::writeCharaStringReject(DynamicContext& ctx, qint64 value)
+bool ExpressionEvaluator::readSimpleVariable(DynamicContext& ctx, QVariant& out)
 {
-    (void)value;
-    // 角色数据变量（++/-- 的写回）与读取路径对称
-    if (ctx.storage->isCharaDataVariable(ctx.varName) && ctx.storage->isCharaDataString(ctx.varName))
-        return WriteResult::Rejected;   // 字符串不能自增
-    return WriteResult::Unhandled;
-}
-
-ExpressionEvaluator::WriteResult ExpressionEvaluator::writeSlotStringReject(DynamicContext& ctx, qint64 value)
-{
-    (void)value;
-    QString upperScratch;
-    const QString& upper = eraUpperKey(ctx.varName, upperScratch);
-    if (upper == QLatin1String("ARGS") || upper == QLatin1String("LOCALS")
-        || upper == QLatin1String("RESULTS")) {
-        return WriteResult::Rejected;   // 字符串变量不能自增
-    }
-    return WriteResult::Unhandled;
+    out = QVariant::fromValue<qint64>(ctx.storage->readIntByName(
+        ctx.varName, {}, ctx.varNameIsKey ? eravar::kGlobalScope : ctx.scope));
+    return true;
 }
 
 // 表：一行一块，**顺序 = 旧链顺序 = 语义**（禁止重排、禁止合并相邻块）。
@@ -1389,45 +976,45 @@ const QList<ExpressionEvaluator::Resolver>& ExpressionEvaluator::resolverTable()
         // 旧 switch：已定型 kind 的键直取（消费 accessKey）
         { VariableNode::bit(AK::GlobalInt1) | VariableNode::bit(AK::GlobalInt2)
               | VariableNode::bit(AK::GlobalInt3),
-          true, &ExpressionEvaluator::readKeyedInt, nullptr },
+          true, &ExpressionEvaluator::readKeyedInt },
         { VariableNode::bit(AK::GlobalStr1) | VariableNode::bit(AK::GlobalStr2)
               | VariableNode::bit(AK::GlobalStr3),
-          true, &ExpressionEvaluator::readKeyedStr, nullptr },
+          true, &ExpressionEvaluator::readKeyedStr },
         { VariableNode::bit(AK::LocalSlot) | VariableNode::bit(AK::ArgSlot),
-          true, &ExpressionEvaluator::readKeyedLocalArgInt, nullptr },
+          true, &ExpressionEvaluator::readKeyedLocalArgInt },
         { VariableNode::bit(AK::LocalStr) | VariableNode::bit(AK::ArgStr),
-          true, &ExpressionEvaluator::readKeyedLocalArgStr, nullptr },
+          true, &ExpressionEvaluator::readKeyedLocalArgStr },
         // 旧 823-836：字符串形参别名（aliased && Str）
-        { kAllNames, false, &ExpressionEvaluator::readStringParameterAlias, nullptr },
+        { kAllNames, false, &ExpressionEvaluator::readStringParameterAlias },
         // 旧 837-841：REF 形参名字重映射（只改 ctx）
-        { kAllNames, false, &ExpressionEvaluator::applyReferenceAlias, nullptr },
+        { kAllNames, false, &ExpressionEvaluator::applyReferenceAlias },
         // 旧 842-860：chara / 维数绑定 + 维数不符 throw（只改 ctx）
-        { kAllNames, false, &ExpressionEvaluator::bindDimension, nullptr },
+        { kAllNames, false, &ExpressionEvaluator::bindDimension },
         // 旧 861：int 形参值绑定（写：原样写参数槽）
-        { kAllNames, false, &ExpressionEvaluator::readParameter, &ExpressionEvaluator::writeParameter },
+        { kAllNames, false, &ExpressionEvaluator::readParameter },
         // 旧 866-879：角色数据变量（写：角色字符串拒绝自增）
         { VariableNode::bit(AK::Chara) | VariableNode::bit(AK::Param) | VariableNode::bit(AK::Dynamic),
-          false, &ExpressionEvaluator::readCharaData, &ExpressionEvaluator::writeCharaStringReject },
+          false, &ExpressionEvaluator::readCharaData },
         // 旧 882-888：GAMEBASE_
-        { kPseudo, false, &ExpressionEvaluator::readGameBase, nullptr },
+        { kPseudo, false, &ExpressionEvaluator::readGameBase },
         // 旧 891-941：ARG/LOCAL/ARGS/LOCALS/RESULTS + 形参别名槽（写：串槽拒绝自增）
-        { kAllNames, false, &ExpressionEvaluator::readSlotNames, &ExpressionEvaluator::writeSlotStringReject },
+        { kAllNames, false, &ExpressionEvaluator::readSlotNames },
         // 旧 944-946：LINECOUNT
-        { kPseudo, false, &ExpressionEvaluator::readLineCount, nullptr },
+        { kPseudo, false, &ExpressionEvaluator::readLineCount },
         // 旧 950-957：RAND
-        { kPseudo, false, &ExpressionEvaluator::readRandom, nullptr },
+        { kPseudo, false, &ExpressionEvaluator::readRandom },
         // 旧 960-969：__INT_MAX__ / __INT_MIN__ / EMUERA_VERSION
-        { kPseudo, false, &ExpressionEvaluator::readIntLimits, nullptr },
+        { kPseudo, false, &ExpressionEvaluator::readIntLimits },
         // 旧 972-980：RANDDATA
-        { kPseudo, false, &ExpressionEvaluator::readRandData, nullptr },
+        { kPseudo, false, &ExpressionEvaluator::readRandData },
         // 旧 1004-1035：字符串变量（RESULTS / LASTLOAD_TEXT / SAVEDATA_TEXT / 其余）
-        { kAllNames, false, &ExpressionEvaluator::readStringVariable, nullptr },
+        { kAllNames, false, &ExpressionEvaluator::readStringVariable },
         // 旧 1037-1038：LASTLOAD_NO / LASTLOAD_VERSION
-        { kPseudo, false, &ExpressionEvaluator::readLastLoad, nullptr },
+        { kPseudo, false, &ExpressionEvaluator::readLastLoad },
         // 旧 1041-1078：终局 1（带下标）
-        { kAllNames, false, &ExpressionEvaluator::readIndexedArray, nullptr },
+        { kAllNames, false, &ExpressionEvaluator::readIndexedArray },
         // 旧 1080-1088：终局 2（无下标）
-        { kAllNames, false, &ExpressionEvaluator::readSimpleVariable, nullptr },
+        { kAllNames, false, &ExpressionEvaluator::readSimpleVariable },
     };
     return table;
 }
@@ -1794,12 +1381,9 @@ QList<qint64> ExpressionEvaluator::readIntArray(const VariableNode &var, Variabl
     // 迭代长度 = 形状的第一维（唯一形状入口：声明 -> 装载期尺寸表；
     // 不再各自重跑 VariableConfig / 回落容器分配量）。
     const int size = storage->shapeOf(name, scope).lengthOf(0);
-    const QString key = storage->resolvedStorageName(name, scope);
     out.reserve(size);
-    for (int i = 0; i < size; ++i) {
-        out.append(storage->hasSystemVariable(upper) ? storage->getSystemVariable(upper, i)
-                                                     : storage->getGlobalInt1DRaw(key, i));
-    }
+    for (int i = 0; i < size; ++i)
+        out.append(storage->getIntElement1D(name, i, scope));
     return out;
 }
 
@@ -3358,11 +2942,9 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         // PALAMLV/EXPLV 是**系统**数组（C# varData.DataIntegerArray[PALAMLV]）：
         // 写入走 setSystemVariable，读取必须同样优先系统槽，否则恒读 0
         // -> 所有值都 >= 0 的阈值比较失败 -> 恒返回 maxlv。
-        const bool isSys = storage->hasSystemVariable(table);
         for (qint64 i = 0; i < maxlv; ++i) {
-            const qint64 threshold = isSys
-                ? storage->getSystemVariable(table, int(i + 1))
-                : storage->getGlobalInt1D(table, int(i + 1), eravar::kGlobalScope);   // 内建名
+            const qint64 threshold = storage->readIntByName(
+                table, {int(i + 1)}, eravar::kGlobalScope);
             if (pl < threshold) {
                 out = QVariant::fromValue<qint64>(i);
                 return true;
@@ -3714,24 +3296,9 @@ bool ExpressionEvaluator::assignStringVariable(const VariableNode& node, Variabl
                                                GameBaseData* gameBaseData, const QString& value,
                                                eravar::ScopeId scope) {
     if (!storage) return false;
-    const QString name = node.name();
-    if (storage->hasParameter(name)) {
-        storage->setParameter(name, value);
-        return true;
-    }
     const QList<int> ids = resolveIndices(node, storage, gameBaseData, scope);
-    // Keep string writes on the same key boundary as string reads.  A typed AST
-    // already carries the declaration's private/global key; sending that key
-    // through name resolution a second time can make a private string look up
-    // the caller's scope (the NAME used by ARRAYCOPY is the minimal example).
-    const auto kind = node.accessKind;
-    const bool keyed = kind == VariableNode::AccessKind::GlobalStr1
-                    || kind == VariableNode::AccessKind::GlobalStr2
-                    || kind == VariableNode::AccessKind::GlobalStr3;
-    if (keyed && node.accessKey.name != 0)
-        return storage->setStringSlotRaw(storage->storageKeyFor(node.accessKey), ids,
-                                         FlatStringValue(value));
-    return storage->setStringSlot(name, ids, FlatStringValue(value), scope);
+    return storage->writeString(storage->resolveSlot(node, ids, scope, OperandType::Str),
+                                FlatStringValue(value));
 }
 
 bool ExpressionEvaluator::readColorMatrix(const FunctionNode &node, int argNo,

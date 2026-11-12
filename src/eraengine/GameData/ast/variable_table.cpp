@@ -17,6 +17,7 @@
  */
 #include "variable_table.h"
 #include "save_variable_map.h"
+#include "variable_storage.h"
 #include <limits>
 #include <atomic>
 #include "system_variables.h"
@@ -37,21 +38,6 @@ QString nk(const QString& name) {
         if ((u >= 'a' && u <= 'z') || (u >= 0x80 && c.isLower())) return name.toUpper();
     }
     return name;
-}
-
-// 这些名字在求值器里有专门分支（伪变量 / 系统数组 / 常数折叠 / LASTLOAD 元数据 /
-// RESULTS 语义），分词期不判它们的访问方式 —— 留给运行期完整解析（旧路）。
-bool isDynamicallyResolvedName(const QString& upper) {
-    static const QSet<QString> kNames = {
-        QStringLiteral("RAND"), QStringLiteral("RANDDATA"),
-        QStringLiteral("LINECOUNT"), QStringLiteral("EMUERA_VERSION"),
-        QStringLiteral("__INT_MAX__"), QStringLiteral("__INT_MIN__"),
-        QStringLiteral("GAMEBASE"), QStringLiteral("RESULTS"),
-        QStringLiteral("SAVEDATA_TEXT"),
-        QStringLiteral("LASTLOAD_NO"), QStringLiteral("LASTLOAD_VERSION"),
-        QStringLiteral("LASTLOAD_TEXT"),
-    };
-    return upper.startsWith(QLatin1String("GAMEBASE_")) || kNames.contains(upper);
 }
 
 // ---- 调试统计（默认关闭）----
@@ -94,101 +80,15 @@ struct KindCounter {
 };
 } // namespace
 
-// 装载期「变量分词」：一次算出运行期的访问方式（kind + 静态存储键）。
-// **类别**在装载期定型（只有「取哪个槽/哪个绑定/哪个角色号」留给运行期）；
-// 真正判不出类别的才留 Dynamic。判定顺序 = 运行期旧路的早退顺序（优先级）：
-//   形参 > 伪变量 > 系统槽 > LOCAL/ARG 槽位 > 角色/常数 > 表项
-// 等价性依据：执行到本节点时，stepOnce 按 line.ownerFunction 设私有作用域，
-// 与本函数静态判定的作用域恒同；m_references 只可能是**本函数** REF 形参名
-//（已被形参过滤）。私有名 -> FUNC\x1fNAME 复合键与 setPrivateScope 的映射一致
-//（两边都走 eravar::makePrivateStorageKey / internName，唯一构造点）。
+// Classification belongs to VariableStorage; this pass only records its result.
 void computeVariableAccess(VariableNode& var, const VariableTable& table,
                            const QString& function, const QSet<QString>* paramNames) {
-    var.accessKind = VariableNode::AccessKind::Dynamic;
-    var.accessKey = {};
     const KindCounter counter{var};
-    const QString upper = nk(var.name());
-    // 1) 形参：值绑定 / ARG 别名 / REF 引用绑定都是运行期的 —— 但**类别**已定。
-    if (paramNames && paramNames->contains(upper)) {
-        var.accessKind = VariableNode::AccessKind::Param; return;
-    }
-    // 2) 伪变量（求值器有专门分支：RAND/RANDDATA/LINECOUNT/GAMEBASE_*/RESULTS/…）
-    if (isDynamicallyResolvedName(upper)) {
-        var.accessKind = VariableNode::AccessKind::Pseudo; return;
-    }
-    // 3) 「有存储通道」的系统变量名：运行期读写一律先走系统槽（readLhs/writeLhs/
-    // evaluateVariable 旧路径都是 hasSystemVariable 优先），脚本里的 #DIM/VARI
-    // 同名私有声明遮蔽不了系统槽 —— 类别定 System，槽位选择仍是运行期的事
-    //（sysvar::systemStorageNames 与运行期 hasSystemVariable 共用同一份名单）。
-    if (sysvar::systemStorageNames().contains(upper)) {
-        var.accessKind = VariableNode::AccessKind::System; return;
-    }
-    // 4) LOCAL / ARG / LOCALS / ARGS 槽位（形参已过滤；这些名字不在系统/角色表里）
-    if (upper == QLatin1String("LOCAL")) {
-        var.accessKind = VariableNode::AccessKind::LocalSlot; return;
-    }
-    if (upper == QLatin1String("ARG")) {
-        var.accessKind = VariableNode::AccessKind::ArgSlot; return;
-    }
-    if (upper == QLatin1String("LOCALS")) {
-        var.accessKind = VariableNode::AccessKind::LocalStr; return;
-    }
-    if (upper == QLatin1String("ARGS")) {
-        var.accessKind = VariableNode::AccessKind::ArgStr; return;
-    }
-    // 5) 声明表中的常量必须先绑定声明身份。walkApply 会把声明常量标成
-    // readOnly；若先走下面的通用只读分支，accessKey 会保持为空，运行期
-    // readConst 就无法在正确的私有/全局常量表中查值。
-    const auto* d = table.find(var.name(), function);
-    if (d && d->isConst) {
-        const bool functionLocal = d->scope == VarScope::Local && !d->scopeKey.isEmpty();
-        var.accessKey.name = eravar::internName(upper);
-        var.accessKey.scope = functionLocal ? eravar::internName(d->scopeKey) : 0;
-        var.accessKind = VariableNode::AccessKind::Const;
-        return;
-    }
-    // 6) 角色数据变量 / 内建常数：类别已定（chara 槽位翻译、常数折叠仍走运行期链）
-    if (var.characterData) {
-        var.accessKind = VariableNode::AccessKind::Chara; return;
-    }
-    if (var.readOnly) {
-        var.accessKind = VariableNode::AccessKind::Const; return;
-    }
-    if (!d) {
-        // 未声明名：无表项时才可能是「裸用户槽」。若带系统元数据（TA/TB/CDFLAG
-        // 之类），旧路有系统特判 —— 类别/槽位都判不出来，留 Dynamic（唯一剩下的
-        // 一类：它既不是系统槽也不是角色声明，只是有元数据的裸名）。维数视作 1。
-        if (sysvar::systemVariableMetadataDyn(var.name().toStdString()).type != OperandType::Unknown)
-            return;
-        var.accessKind = VariableNode::AccessKind::GlobalInt1;   // 类型未知的裸名按整型 1 维
-        var.accessKey.name = eravar::internName(upper);
-        return;
-    }
-    // 7) 表项：角色数据 / REF 形参 —— 各自的类别（REF 归 Param，不另立）
-    if (d->isCharaData) {
-        var.accessKind = VariableNode::AccessKind::Chara; return;
-    }
-    if (d->isReference) {
-        var.accessKind = VariableNode::AccessKind::Param; return;
-    }
-    const bool isStr = d->type == OperandType::Str;
-    // 复合键的判定必须与运行期作用域映射一致：**只有函数体内声明的局部**
-    //（scope == Local）会被 setPrivateScope 重映射成 FUNC\x1fNAME；头文件级
-    // #DIM 虽带 isPrivate 标志，但登记在 m_globals、不进任何函数的映射表，
-    // 运行期按裸名解析（与 restoreDeclaredDefaults 的键构造同口径）。
-    const bool functionLocal = d->scope == VarScope::Local && !d->scopeKey.isEmpty();
-    // 身份 = intern id（scope 0 = 裸键）：setPrivateScope 用同一张表登记
-    // 作用域名/私有名，两边整数相等 <=> 字符串逐字节相等。
-    var.accessKey.name = eravar::internName(upper);
-    var.accessKey.scope = functionLocal ? eravar::internName(d->scopeKey) : 0;
-    const int dim = qMax(1, d->dimension);
-    var.accessKind = isStr
-        ? (dim >= 3 ? VariableNode::AccessKind::GlobalStr3
-                    : (dim == 2 ? VariableNode::AccessKind::GlobalStr2
-                                : VariableNode::AccessKind::GlobalStr1))
-        : (dim >= 3 ? VariableNode::AccessKind::GlobalInt3
-                    : (dim == 2 ? VariableNode::AccessKind::GlobalInt2
-                                : VariableNode::AccessKind::GlobalInt1));
+    const auto access = VariableStorage::resolveVariableAccess(
+        var.name(), table.find(var.name(), function),
+        paramNames && paramNames->contains(nk(var.name())), var.characterData, var.readOnly);
+    var.accessKind = access.kind;
+    var.accessKey = access.key;
 }
 
 // 下标节点的装载期常量值（唯一写入点）。

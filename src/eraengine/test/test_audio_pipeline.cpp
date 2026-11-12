@@ -63,7 +63,7 @@ static LogicalLine stmtLine(const QString& name, const QString& remainder) {
     return AstBuilder::build(name + " " + remainder, {}, [](const QString& text) {
         ExpressionLexer lexer;
         ExpressionParser parser;
-        parser.setVariableTypeProvider([](const QString& n) { return n == "F" ? OperandType::Str : OperandType::Int; });
+        parser.setVariableTypeProvider([](const QString& n) { return n == "STR" ? OperandType::Str : OperandType::Int; });
         return parser.parse(lexer.tokenize(text));
     });
 }
@@ -195,7 +195,16 @@ int main(int argc, char* argv[]) {
         ExtensionDispatcher dispatcher(ext, ctx);
         ExtensionCatalog::install(ext, ast, ctx);
         VariableStorage storage;
-        storage.setGlobalStr1DInCurrentFrame("F", 0, "bgm");
+        // The old fixture treated builtin integer F as a string, contrary to
+        // C# VariableCode.cs:63 (F) and :103 (STR). Keep AST evaluation and
+        // poisoned-raw coverage with the actual string token.
+        storage.setGlobalStr1DInCurrentFrame("F", 0, "invalid");
+        const auto integerToken = storage.resolveSlot("F", {0}, eravar::kGlobalScope, OperandType::Str);
+        check(integerToken.elementType == OperandType::Int
+                  && storage.readString(integerToken).text.isEmpty()
+                  && storage.getIntElement1D("F", 0, eravar::kGlobalScope) == 0,
+              "builtin F rejects string storage view");
+        storage.setGlobalStr1DInCurrentFrame("STR", 0, "bgm");
         ExpressionEvaluator evaluator;
         ctx.evaluateNode = [&](const ExpressionNode* node) { return evaluator.evaluate(*node, &storage); };
         check(ctx.audio.soundPipelines == 10u,
@@ -219,17 +228,17 @@ int main(int argc, char* argv[]) {
                   && pool.bgmPlaying(), "PLAYBGM \"bgm\" -> 池开始播 BGM");
         pool.stopBgm();
         check(dispatcher.runStatement(QStringLiteral("PLAYBGM"),
-                               stmtLine(QStringLiteral("PLAYBGM"), QStringLiteral("F")))
+                               stmtLine(QStringLiteral("PLAYBGM"), QStringLiteral("STR")))
                   && pool.bgmPlaying()
                   && pool.bgmSource().endsWith(QStringLiteral("bgm.ogg")),
-              "PLAYBGM F（变量式，经求值服务）-> bgm.ogg");
+              "PLAYBGM STR（变量式，经求值服务）-> bgm.ogg");
         dispatcher.runStatement(QStringLiteral("PLAYSOUND"),
                          stmtLine(QStringLiteral("PLAYSOUND"), QStringLiteral("\"se1\", 2")));
         check(pool.activeChannels() == 2, "PLAYSOUND \"se1\", 2 -> 一条 SE 在响");
         dispatcher.runStatement(QStringLiteral("SETBGMVOLUME"),
                          stmtLine(QStringLiteral("SETBGMVOLUME"), QStringLiteral("30 + 12")));
         check(pool.bgmVolume() == 42, "SETBGMVOLUME 30 + 12（整数式经求值服务 -> 42）");
-        auto poisoned = stmtLine("PLAYBGM", "F");
+        auto poisoned = stmtLine("PLAYBGM", "STR");
         poisoned.raw = "PLAYBGM invalid-source";
         poisoned.arguments.first().raw = "invalid-source";
         dispatcher.runStatement("PLAYBGM", poisoned);
@@ -241,7 +250,7 @@ int main(int argc, char* argv[]) {
         check(storage.getLocalInt(0) == 3, "PLAYSOUND repeat AST evaluates once");
         QString missingAstError;
         ctx.runtimeError = [&missingAstError](const QString& message) { missingAstError = message; };
-        auto missing = stmtLine("PLAYBGM", "F");
+        auto missing = stmtLine("PLAYBGM", "STR");
         missing.arguments.first().ast.clear();
         check(dispatcher.runStatement("PLAYBGM", missing), "audio missing AST is consumed");
         check(missingAstError.contains(QStringLiteral("load-time AST")),

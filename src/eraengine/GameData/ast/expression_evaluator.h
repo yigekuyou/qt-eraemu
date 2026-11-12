@@ -307,7 +307,7 @@ private:
     //                 kind 运行 —— 旧链本来对每个名字都跑它们。
     //   · needsKey  ：该行是否消费 accessKey（= VariableNode::usesKey(kind)，
     //                 守卫的适用范围就是这列）。
-    //   · read/write：命中即返回；write == nullptr 表示旧写路径没有对应块。
+    //   · read：命中即返回；写路径统一使用容器句柄。
     // 真正的 Dynamic 节点：所有行的 kinds 都含它 -> 全表按序跑 = 旧链原样。
     struct DynamicContext {
         VariableNode::AccessKind kind = VariableNode::AccessKind::Dynamic;  // 定型后的 kind
@@ -329,12 +329,10 @@ private:
         int dimension = 0;
         int full = 0;
     };
-    enum class WriteResult : quint8 { Unhandled, Written, Rejected };
     struct Resolver {
         quint16 kinds = 0;       // 生效的 kind 位掩码
         bool needsKey = false;   // 该行消费 accessKey（守卫只对这类 kind 生效）
         bool (ExpressionEvaluator::*read)(DynamicContext&, QVariant&) = nullptr;
-        WriteResult (ExpressionEvaluator::*write)(DynamicContext&, qint64) = nullptr;
     };
     [[nodiscard]] static const QList<Resolver>& resolverTable();
     // 旧链的公共前缀（旧 820-822：varName / 下标数 / 是否被重映射）。
@@ -368,9 +366,6 @@ private:
     bool readIndexedArray(DynamicContext& ctx, QVariant& out);           // 旧 1041-1078（终局）
     bool readSimpleVariable(DynamicContext& ctx, QVariant& out);         // 旧 1080-1088（终局）
     // 写路径里**确实存在**的 3 块（旧 assignVariable 尾部的顺序）
-    WriteResult writeParameter(DynamicContext& ctx, qint64 value);       // 旧 hasParameter 写
-    WriteResult writeCharaStringReject(DynamicContext& ctx, qint64 value);
-    WriteResult writeSlotStringReject(DynamicContext& ctx, qint64 value);
     QVariant evaluateBinaryOp(const BinaryOpNode &node, VariableStorage *storage,
                               GameBaseData *gameBaseData, eravar::ScopeId scope);
     // 变量写入（整型）：++/-- 的副作用

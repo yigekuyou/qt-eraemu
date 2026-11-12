@@ -2,11 +2,11 @@
 
 审计日期：2026-11-12。实现基线：`3720099`。范围：33 张 `.puml` 与对应 C++/QML 实现；包含运行输入、装载、变量和持久化的最小探针。
 
-**HEAD 现状（实现提交截至 `bf088a4`）：原审计七项问题已修复，C1–C6 已完成实现或等价核验；C7 已修复 VARI/VARS 名字冲突误拒，P1 私有 I/J 与 D3 重复声明回归通过，P2 系统存储名遮蔽差异明确保留为 C7-b。** 下表统一记录当前裁决；基线复现、旧契约及逐轮验证保留于文末历史区块，不代表当前行为。最终构建零告警、CTest 79/79、33 张 PlantUML 全过；复验见 `.goose/ralph/c7-close-results.json` 与 `c7-close-*.log`。C7-b 的触发条件与边界见下文，不能把 C7 当作所有私有名遮蔽均已对齐。
+**HEAD 现状（实现提交截至 `04b4bb2`）：原审计七项问题及 C1–C9 的本轮判据已覆盖。** C7 的 VARI/VARS 登记修正沿用 `bf088a4`；C8 `e04ec4a` 修正 FORM 子表达式宏展开；C9 `04b4bb2` 统一变量容器解析，函数私有 token 优先，替代此前 C7-b 的系统名遮蔽差异。当前源码经独立评审：warnings-as-errors 构建成功、标准全量 CTest **79/79，175.23 秒**、FL3.8 **零诊断**、真实 app **告警 0 条，变量 18550 个**。证据为 `.goose/ralph/reviewer-c89-i6-{build,ctest,corpus,app,probe}.log`；本次交付只提交已验收源码和审计，不重复运行未改源码的全量测试。33 张 `.puml` 本轮无修改，沿用 C7 的图校验。独立的调试日志调用边界见「已知残差」；历史记录不代表当前行为。
 
 P1 表示应优先处理的值丢失或事实不一致；P2 表示限定触发路径的恢复/契约问题。排序不是线上发生频率的统计。
 
-## C# 对照（2026-11-12，含 C7 续跑）
+## C# 对照（2026-11-12，含 C8/C9 收口）
 
 ### 裁决摘要
 
@@ -16,7 +16,10 @@ P1 表示应优先处理的值丢失或事实不一致；P2 表示限定触发�
 - C4：当前单次等待登记、文本 setter 与计时责任已核无需改；此前清框/超时边界和成功输入正文回显已按 C# 修正，见 `9858860`。
 - C5：当前按文件撤销贡献已核无需改，变量撤销是端口 I3 能力（C# 无等价 API）；空文件修正 `191da09`，新版诊断生命周期修正 `cf515fc`。
 - C6：延后输入顺序与 C# 等价，同步宿主提前提交等待状态为端口保护 → 已核无需改运行行为；注释与生产回归见 `c14f3c1`。
-- C7：VARI/VARS 直接登记动态私有变量，跳过 #DIM 族名字检查；I/J 函数内私有读写与不泄漏、字符串与静默 first-wins 均通过。`bf088a4`；语料误拒 62→0，其他诊断完全不变。系统存储名（如 A/DAY）的私有遮蔽仍为 C7-b 已知残差。
+- C7：VARI/VARS 直接登记动态私有变量，跳过 #DIM 族名字检查；I/J 函数内私有读写与不泄漏、字符串与静默 first-wins 均通过。`bf088a4`；语料误拒 62→0，其他诊断完全不变。系统存储名的私有遮蔽由 C9 `04b4bb2` 统一至容器解析。
+
+- C8：FORM 的 `{…}` / `%…%` 子表达式在表达式解析前递归展开宏；普通字符串和 FORM 字面段保持原文，保留次数/体积保护。`e04ec4a`；FL3.8 唯一的 QUEST_57 宏诊断 1→0。
+- C9：`VariableStorage::resolveVariableAccess` 是装载期/运行期共享分类入口，`resolveSlot` 返回类型、形状、数据跨度和偏移；AST 与按名指令一致使用私有 token，保留系统存档身份与 #DIM 致命冲突检查。`04b4bb2`。
 
 当前测试条数为 **79 项（79/79）**；历史区块中的分轮结果只对应当时状态。
 
@@ -28,19 +31,40 @@ P1 表示应优先处理的值丢失或事实不一致；P2 表示限定触发�
 | C4 | 私家 `GameView/EmueraConsole.cs:479-486,643-650`；`Instraction.Child.cs:847,902,858,913,1098,1148`；`Process.SystemProc.cs:146` | WaitInput 单 setter；INPUT 家族各一次 ApplyTextBoxChanges；WaitInput 内 presetTimer；OneInput 走 update_lastinput | 端口 runner 单次发布、machine 负责状态/计时；preset 消费一次；无 OneInput 等价状态 | 已核无需改；C# 的文本 setter 是 `MainWindow.ChangeTextBox`，不是 INPUT 隐式消费。 |
 | C5 | 私家 `Loader/ErbLoader.cs:343` `IfFileLoadClearLabelWithPath(filename)`；`Data/LabelDictionary.cs:177`；`Script/Process.cs:254`；`UserDefinedVariable.cs:178-188` | label 按文件撤销；变量声明 Add 无撤销等价，重复会撞 | 端口按文件撤销 label/param/function，并做变量 first-wins withdrawal；这是 I3 必要的增量一致性能力 | 已核无需改：按文件贡献完整，C# 对变量不具备撤销能力，判据 I3。 |
 | C6 | 私家 `Process.SystemProc.cs:103-109,379-382` | setWaitInput 只 WaitInput；调用方随后写 SystemState；无同步输入宿主，顺序不可观测 | 端口同步宿主先写等待状态再通知；延后路径保持 C# 的 request→state 业务顺序 | 已核无需改；代码注释标明提前状态仅用于同步宿主保护。 |
-| C7 | 私家 `Runtime/Script/Parser/LogicalLineParser.cs:474-486,516-525`；`Runtime/Script/Statements/LogicalLine.cs:286-297`；`Runtime/Script/Data/IdentifierDictionary.cs:483-499`；对照 `LogicalLineParser.cs:252-258`、`Data/UserDefinedVariable.cs:178-188` | VARI/VARS 直接构造动态私有变量、不查名字冲突；同名静默保留首个；私有先于系统 token；#DIM(S) 仍检查并抛 CodeEE | VARI/VARS 换算 #DIM(S)，系统名/保留字/广域名误拒且行 isError，读档执行到 VARI I 致命中断 | 改：`bf088a4` 分离登记判据，不改 userNameConflict；生产装载/运行入口锁定 I/J 私有、隔离、VARS I、重复及崩溃形状，#DIM I 仍恰好一条 Error 且 isError；A1 精确减少 62 条，新增及额外减少均 0。C7-b 限定如下。 |
+| C7 | 私家 `Runtime/Script/Parser/LogicalLineParser.cs:474-486,516-525`；`Runtime/Script/Statements/LogicalLine.cs:286-297`；`Runtime/Script/Data/IdentifierDictionary.cs:483-499`；对照 `LogicalLineParser.cs:252-258`、`Data/UserDefinedVariable.cs:178-188` | VARI/VARS 直接构造动态私有变量、不查名字冲突；同名静默保留首个；私有先于系统 token；#DIM(S) 仍检查并抛 CodeEE | VARI/VARS 换算 #DIM(S)，系统名/保留字/广域名误拒且行 isError，读档执行到 VARI I 致命中断 | 改：`bf088a4` 分离登记判据，不改 userNameConflict；生产装载/运行入口锁定 I/J 私有、隔离、VARS I、重复及崩溃形状，#DIM I 仍恰好一条 Error 且 isError；A1 精确减少 62 条，新增及额外减少均 0。系统名遮蔽的后续统一见 C9。 |
+
+| C8 | 私家 `Runtime/Script/Parser/LexicalAnalyzer.cs:1198-1204,1028-1068`；`StrForm.cs:100-140` | FORM 子表达式递归 Analyse，返回前 expandMacro，再 ReduceExpressionTerm；普通字符串 token 不展开 | 预处理器把 @ 后引号段整体复制，FORM 子表达式宏漏展开，QUEST_57 行失效 | 改：`e04ec4a`，递归处理 FORM/条件 FORM 的表达式跨度，宏体引号/逗号/括号不破坏边界；保留 kMaxExpandedLineLength/kMaxExpandMacro；宏、带参/嵌套、普通串负对照与未定义名回归；语料 1→0、app 告警 0。 |
+| C9 | 私家 `Runtime/Script/Data/IdentifierDictionary.cs:483-499`；`Statements/LogicalLine.cs:299`；`Variable/VariableData.cs:149-214`；#DIM 边界 `IdentifierDictionary.cs:367-420`、`Data/UserDefinedVariable.cs:178-188` | 私有 token → LOCAL/ARG → 共用系统/用户字典；一个 token 决定类型、形状与实际存储；#DIM 系统名冲突致命 | AST/按名数组/形状查询多套 system-first 判定，VARI A/B/DAY 可登记却访问系统槽 | 改：`04b4bb2`；共享 resolveVariableAccess + resolveSlot，缓存编译身份/形状，活数据按帧/REF 重新取跨度；AST、按名及形状查询同源。I1–I5 由 control_flow、variable_storage_matrix、C7 load_contracts 和 save_variable_map 回归覆盖；独立探针锁定 SET/ARRAYSHIFT/VARSIZE、非零外部 DAY 隔离、#DIM A 致命。系统存档名单、行序、格式不变。 |
 
 C1 的 #DIM 族类别优先级与端口动作对照（不适用于 VARI/VARS）：Reserved → SystemMethod/Instrument → SystemVariable → UserMacro → UserGlobalVariable → UserRefMethod；每类均声明期 Error、含变量名、拒绝登记。`UserRefMethod` 只由显式注册接口覆盖；私家 `ErhLoader.cs:384-390` 的 `analyzeSharpFunction` 当前直接 `NotImplCodeEE`，普通 `#FUNCTION` 不归此类。
 
 C1–C6 → commit → 测试 → C# 出处：C1 `1b635c0` / `1501f92` / `cf515fc`，`test_load_contracts::declarationNameCollisions` / `macroNameCollision` / `replacementDeclarationDiagnostics`；C2 `d8f818d` / `dcbd483` / `1ab0d22`，`test_array_shape` / `test_statements`；C3 `cbab321`，`test_extension_roundtrip`；C4 `9858860`，`test_input` / `test_console_backend` / `test_qml_console`；C5 `191da09` / `cf515fc`，`test_load_contracts`；C6 `c14f3c1`，`test_input`。精确 C# 出处见本表及历史各轮源码核验；各提交的先红证据与验证范围见过程记录。
 
-### C7-b（已知残差）：系统存储名的私有遮蔽
+### C9：同一变量目标与入口映射
 
-C# `emuera.em/Emuera/Runtime/Script/Data/IdentifierDictionary.cs:483-499` 在 `allowPrivate` 时先取父标签私有 token，找不到才查询 LOCAL/ARG 和系统 token。因此 `VARI A` / `VARI DAY` 在声明函数内也应遮蔽系统变量。
+不变量：给定 `(scopeKey, name, indices)`，装载期 `computeVariableAccess` 与运行期名字访问必须调用容器同一分类策略；AST 编译键仅缓存身份，不拥有数据。私有 token 优先于 LOCAL/ARG、角色/系统及用户全局；伪变量和常量由容器分类。`VARI/VARS` 可提供系统同名私有 token；`#DIM A` / `#DIM I` 继续在装载期致命。容器级夹具绕过文本合法性检查登记私有 token，逐项比较 AST kind/key、容器句柄、跨度/偏移、值与形状，覆盖 A/B/DAY/MONEY/I/J 等名字。
 
-端口本轮只修复登记误拒与 I/J 所在的 P1 路径。触发条件是脚本在函数内声明并访问与 `sysvar::systemStorageNames()` 同名的 VARI/VARS（例如 `VARI A`、`VARI DAY`）。声明可以登记，但 `src/eraengine/GameData/ast/variable_table.cpp:computeVariableAccess` 仍先将这些名字分类为 System；`src/eraengine/GameData/Variable/variable_storage.cpp:getIntElement1D/setIntElement1D` 等按名指令入口仍以 `hasSystemVariable` 优先，运行访问系统槽而非该私有槽。I/J 不在此名单，语料本轮 60 条系统变量名误拒不触发此残差。
+| 原入口组（13 组） | 当前容器路径 |
+| --- | --- |
+| 1. computeVariableAccess | resolveVariableAccess，AST 不再自定优先级 |
+| 2. resolveIntLocus | accessForStorageKey → resolveVariableAccess |
+| 3. getIntElement1D | readIntByName → resolveSlot/readInt |
+| 4. setIntElement1D | writeIntByName → resolveSlot/writeInt |
+| 5. getStrElement1D | 作用域字符串入口 → resolveSlot/readString |
+| 6. setStrElement1D | 作用域字符串入口 → resolveSlot/writeString |
+| 7. AST evaluateVariable/readIntNode/readCharaData | 类型化容器句柄 |
+| 8. AST writeIntNode/assignVariable/++/-- | resolveSlot/writeInt，删除旧写分派链 |
+| 9. AST 编译键/参数/字符串读取 | resolveSlot/readString |
+| 10. AST assignStringVariable/结构化字符串写 | resolveSlot/writeString |
+| 11. script_runner 系统名捷径 | 作用域容器名字入口 |
+| 12. execution_engine 系统名捷径 | 作用域容器名字入口 |
+| 13. shape/数组/GETVAR/SETVAR/EXISTVAR | 容器解析身份、形状与元素入口 |
 
-本轮按任务 §5 的 P2 口径保留这个差异：只改 AST 优先级会与按名数组指令形成两套存储目标，需要一起修订并覆盖系统数组/按名读写后才能改变。没有通过失效缓存或重建整表掩盖它，也没有声称系统存储名的遮蔽已经对齐。
+`m_compiledSlots` 在装载名表安装边界构建，缓存存储键、kind、类型、形状；AST 保留 VariableKey。借用跨度只在本次操作有效，不能跨表达式、帧转换或 REF 重绑保存，运行时不靠清缓存切换语义。私有 CHARADATA 使用 owner/name 与隐式 TARGET。`hasSystemVariable` 只保留声明、定义及 resetGlobalVariables 的内建保留身份用途，无 AST/按名分派旁路。`systemStorageNames()` 仍是系统存档身份名单，save_variable_map 无改动，DAY 内建存档行唯一。
+
+### 已知残差：调试日志环境下的 QML 测试退出
+
+独立于 C8/C9 变量判据，`c9-final-ctest.log` 对应全量 `ctest --test-dir build-debug --output-on-failure -j2`，附加 `QT_QPA_PLATFORM=offscreen`、`QT_LOGGING_RULES='*.debug=true;era.trace.debug=false'`、`QT_FORCE_STDERR_LOGGING=1`、`QT_LOGGING_TO_CONSOLE=1`。该次 test_qml_console 的 **136 条断言全部通过，随后 teardown SIGSEGV**；栈反复进入 `src/eraengine/test/test_qml_console.cpp:78` 的 captureBindingLoopWarnings，经 g_previousHandler 递归转发。此特定调用下的日志 handler 递归没有在本轮修复，也不能归因为 CPU 争用。独立评审随后使用标准全量命令在相同源码上 79/79 通过（含 qml_console、tag_print_chain、audio_pipeline）；如保留上述广泛 debug 调用，应另作有作用域的 handler 修复。
 
 ## 复杂度
 
@@ -788,3 +812,23 @@ C2/C3/C4/C6 延用上一轮已核结论与出处，本轮没有相关产品改�
 任务更正 A1 旧计数后，按完整诊断多重集与去位置后的消息多重集核对：`build-debug/src/eraengine/dump_warnings FL3.8 /tmp/c7-close-after.txt` 的名字冲突 **62→0**；仅减少 I/J 60、STR 保留字 1、SKILL_NUM 广域名 1，62 条来源均逐行确认是 VARI；新增 0、其他减少 0。其余唯一的 `QUEST_57_タイムリミット` 未定义诊断原样保留，其他声明诊断计数不变。旧 `c7-verification.txt` 和封存 blocker 记录的是已更正前的 60 口径，当前验收以 `c7-close-results.json` 为准。
 
 `plantuml -checkonly docs/uml/*.puml` 等价展开全部 33 图通过（`c7-close-plantuml.log`）；图中没有 VARI/VARS 走名字检查的旧描述，无需修改图。`git diff --check` 通过，两棵 C# 树无修改。实现绿灯后独立提交，再用单独文档提交更新权威表、裁决和 C7-b；最终提交号与干净状态记录在 `.goose/ralph/work-summary.txt`。
+
+
+### C8/C9：统一变量容器验收与交付（2026-11-12，iteration 7）
+
+C8 实现/测试已由 `e04ec4a` 独立提交，本轮未重做。有效红入口为 `build-debug/src/eraengine/dump_warnings FL3.8 <out>`，`c8-baseline.log` 与 `c8-before.txt` 记录 1 条 QUEST_57_タイムリミット 未定义且行失效；同入口验收后为 0，真实 app 告警 1→0。宏递归、条件 FORM、带参/嵌套、普通串及字面段不展开、安全上限等生产回归在 test_erb_preprocessor/test_statements/test_load_contracts 中保留。
+
+C9 独立源码/测试提交 `04b4bb2`。有效语义红证据 `c9-red-flow.log` 来自编译后的 test_control_flow：VARI B 外部槽 actual 5 expected 0，VARI DAY actual 198 expected 99。该日志中旧「#DIM A 私有遮蔽」期望本身与 `IdentifierDictionary.cs:367-420` / `UserDefinedVariable.cs:178-188` 相反，不能计为有效产品红证据；已改为 #DIM A 致命，并另设容器级私有 token 夹具。测试覆盖 SET、ARRAYSHIFT、ARRAYSORT、VARSET、++/--、字符串私有 A、VARSIZE 内外形状、EXISTVAR、GETVAR/SETVAR、REF 2D/3D、私有 CHARADATA、跨函数隔离。C7 I/J 和 #DIM I 致命回归及系统存档 DAY 单行断言保留。
+
+两处旧夹具按 C# 纠正且新增负断言：tag_print_chain 的 #DIMS IV 向整型 #DIM REF 写回 77，与 `Process.CalledFunction.cs:192` / `Statements/Variable/VariableToken.cs:534` MatchType 相反，改为合法 #DIM IV，并独立通过 buildScriptAst/loadScript/markLoadComplete 锁定字符串实际参数拒绝、容器错误类型读 0/写忽略且字符串不变；audio_pipeline 把 F 当字符串，与 `VariableCode.cs:63` 整型 F / `:103` 字符串 STR 相反，改用 STR，并新增 F 拒绝字符串视图断言。合法 REF 写回、音频 AST/poisoned raw 和副作用一次求值覆盖均保留。
+
+终局采用独立评审对当前源码的实测结果（`.goose/ralph/reviewer-c89-i6-*.log`）：
+
+- `cmake --build build-debug -j12`：exit 0，ninja: no work to do，EMUERA_WARNINGS_AS_ERRORS=ON；build.log。
+- `ctest --test-dir build-debug --output-on-failure`：exit 0，79/79，175.23 秒；ctest.log。同基线约 160 秒同量级。
+- `build-debug/src/eraengine/dump_warnings FL3.8 /tmp/reviewer-c89-i6-warnings.txt`：exit 0，输出文件零诊断行；corpus.log。
+- `timeout 45 ... build-debug/appemuera FL3.8`：offscreen 且强制 stderr/debug 日志，装载完成显示「告警 0 条，变量 18550 个」，parse error 匹配 0；app.log。交互 app 装载后 timeout 124 是预期停机，不是装载失败。
+- 独立 `reviewer-c89-i5-probe.cpp` 重新动态链接当前 liberaengine.so 运行 exit 0；probe.log：私有 A 的 SET/ARRAYSHIFT/VARSIZE、DAY 非零外部哨兵隔离、#DIM A 致命均通过。
+- 评审 git diff --check 通过；两棵 C# 树无修改。本轮不再重复构建/测试/语料验证；未改 .puml，不重跑 PlantUML。文档在实现之后独立提交，最终文档提交号和干净跟踪状态记于 work-summary.txt。
+
+前一轮失败精确区分：首次 78/79 是 REF 负夹具未接声明表，已接 setSaveVariableTable；重试 tag_print_chain/audio_pipeline 均通过，但广泛 debug 环境使 QML teardown 日志 handler 递归崩溃，不能写作该问题已修复或 CPU 竞争所致。后续标准调用 79/79 是本轮交付依据，该调试调用的独立边界已在文首记录。

@@ -650,6 +650,7 @@ static void savedataBuiltinCollisionIsRejected(bool preRegister = false) {
 static void declarationNameCollisions(bool preRegister) {
     struct Case { QString name; QString declaration; QString category; };
     const QList<Case> cases{
+        {"I", "#DIM I", "Emuera 的变量名"},
         {"DAY", "#DIM DAY, 2", "Emuera 的变量名"},
         {"RESULT", "#DIMS RESULT", "Emuera 的变量名"},
         {"MONEY", "#DIM SAVEDATA MONEY", "Emuera 的变量名"},
@@ -690,12 +691,12 @@ static void declarationNameCollisions(bool preRegister) {
         const auto* script = table.script(file);
         check(script && script->lines.last().isError,
               "C1: declaration isError for " + c.name);
-        bool error = false;
+        int errors = 0;
         for (const auto& d : table.parseDiagnostics().all())
             if (d.code == QLatin1String(DiagCode::kDeclError) && d.severity == DiagSeverity::Error
                 && d.file == file && d.message.contains(c.name) && d.message.contains(c.category))
-                error = true;
-        check(error, "C1: declaration error names variable and category: " + c.name);
+                ++errors;
+        check(errors == 1, "C1: one declaration error names variable and category: " + c.name);
         check(table.variableTable().count() == 0, "C1: invalid declaration not registered: " + c.name);
     }
     for (const bool privateScope : {false, true}) {
@@ -726,13 +727,50 @@ static void declarationNameCollisions(bool preRegister) {
     }
 }
 
+// C7: the production AST entry must keep statement declarations separate from #DIM.
+static void scopedVariableDeclarations(bool preRegister) {
+    ProcessState state;
+    VariableStorage storage;
+    EraParseTable table(&state);
+    table.setVariableStorage(&storage);
+    const QString file = "C7.ERB";
+    const QStringList source{
+        "@CREATE_KOJO_DAILY_MAP()", "#DIMS KOJO, 1000", "VARI I",
+        "FOR I, 0, CHARANUM", "NEXT", "RETURN",
+        "@C7_NAMES", "VARS J", "VARI IS", "VARI PRINTL", "VARI ABS",
+        "VARI DAY", "VARI FIX_D, 2", "VARS FIX_D, 3", "RETURN"};
+    if (preRegister) {
+        table.beginDeclarationPreRegistration();
+        const auto scan = declscan::scanScript(source, file, file, false);
+        for (const auto& site : scan.declarations) table.preRegisterDeclaration(site);
+        table.finishDeclarationPreRegistration();
+    }
+    const auto built = table.buildScriptAst(file, source, file);
+    check(table.parseDiagnostics().size() == 0, "C7: build has no declaration diagnostics");
+    check(!built.lines.at(2).isError, "C7: crash-shaped VARI I is not rejected");
+    const auto& variables = table.variableTable();
+    const auto* i = variables.find("I", scopeKeyOfFunction(variables, "CREATE_KOJO_DAILY_MAP"));
+    check(i && i->isPrivate && i->scope == VarScope::Local && i->isDynamic,
+          "C7: I registered as dynamic private on the parent function");
+    const QString scope = scopeKeyOfFunction(variables, "C7_NAMES");
+    for (const QString& name : {QString("J"), QString("IS"), QString("PRINTL"), QString("ABS"), QString("DAY")})
+        check(variables.find(name, scope) != nullptr, "C7: scoped declaration bypasses name conflict: " + name);
+    const auto* first = variables.find("FIX_D", scope);
+    check(first && first->type == OperandType::Int && first->lengths == QList<int>{2},
+          "C7: duplicate silently preserves the first declaration including type and dimensions");
+    check(table.loadScript(file, built), "C7: scoped declarations load");
+    table.markLoadComplete();
+    check(table.parseDiagnostics().size() == 0, "C7: loaded declarations have no diagnostics");
+    check(!table.script(file)->lines.at(2).isError, "C7: loaded crash-shaped VARI I stays executable");
+}
+
 // A function-like macro survives a bare declaration name through preprocessing.
 static void macroNameCollision() {
     for (const bool parallel : {false, true}) {
         QTemporaryDir dir;
         check(dir.isValid(), "C1: macro fixture directory");
         check(writeUtf8(dir.filePath("MACRO.ERH"), "#DEFINE C1_MACRO(x) x\n"), "C1: macro header");
-        check(writeUtf8(dir.filePath("BAD.ERB"), "@BAD\n#DIM C1_MACRO\nRETURN\n"), "C1: macro collision script");
+        check(writeUtf8(dir.filePath("BAD.ERB"), "@BAD\n#DIM C1_MACRO\n#DIM I\nRETURN\n"), "C1: macro collision script");
         check(writeUtf8(dir.filePath("GOOD.ERB"), "@GOOD\nRETURN 7\n"), "C1: unrelated macro script");
         ProcessState state;
         EraParseTable table(&state);
@@ -747,6 +785,12 @@ static void macroNameCollision() {
         const auto* bad = table.script("BAD.ERB");
         check(bad && bad->lines.value(1).isError, "C1: macro declaration isError");
         check(!table.variableTable().find("C1_MACRO"), "C1: macro collision not registered");
+        int iErrors = 0;
+        for (const auto& d : table.parseDiagnostics().all())
+            if (d.severity == DiagSeverity::Error && d.message.contains("变量名 I 已被用作"))
+                ++iErrors;
+        check(iErrors == 1 && bad && bad->lines.value(2).isError,
+              "C7: serial/parallel macro loader keeps #DIM I fatal exactly once");
         check(table.script("GOOD.ERB") != nullptr, "C1: macro collision preserves unrelated script");
     }
     for (const QString& name : {QString("PRINTFORML_USER"), QString("TRYCCALL_USER"), QString("SET")}) {
@@ -772,6 +816,8 @@ int main(int argc, char* argv[]) {
 
     replacementDeclarationDiagnostics(false);
     replacementDeclarationDiagnostics(true);
+    scopedVariableDeclarations(false);
+    scopedVariableDeclarations(true);
     macroNameCollision();
     declarationNameCollisions(false);
     declarationNameCollisions(true);

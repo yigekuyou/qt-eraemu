@@ -135,7 +135,7 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
                              const QString& scopeKey, bool isHeaderFile,
                              const QString& sourceScript = QString());
 
-// 同上的站点形态：VARI/VARS 走 scopedVariableDeclText 换算成等价的 #DIM(S) 文本。
+// 站点形态：#DIM 族检查名字冲突；VARI/VARS 直接登记动态私有变量（C# 两条路径）。
 // 空函数名（函数声明之外）的 VARI/VARS 不登记（与 loadScript 的既有处置一致）。
 void registerDeclaration(VariableTable& variables, ParseDiagnostics& diagnostics,
                          VariableStorage* storage, const DeclarationSite& site);
@@ -146,10 +146,6 @@ void registerDeclaration(VariableTable& variables, ParseDiagnostics& diagnostics
 // scan 必须与调用方手里的行同源（covers() 自检）。
 void registerScannedDeclarations(VariableTable& variables, ParseDiagnostics& diagnostics,
                                  VariableStorage* storage, const Scan& scan);
-
-// VARI / VARS -> 等价的 `#DIM/#DIMS 名字, 长度…` 文本（唯一构造点）。
-// 不是声明的行返回空串。
-[[nodiscard]] QString scopedVariableDeclText(const QString& rawLine);
 
 // Extract the declared identifier for diagnostics on an orphan #DIM/#DIMS line.
 [[nodiscard]] QString declarationName(const QString& rawLine);

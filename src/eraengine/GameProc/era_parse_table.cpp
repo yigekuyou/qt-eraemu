@@ -1383,8 +1383,8 @@ void EraParseTable::parseVariableDeclarationText(const QString& rawLine, const S
 //   `VARI NAME, l1{, l2{, l3}}`  → 1/2/3 维整数数组（**不写初值**）
 //   `VARS ...`                   → 同上的字符串版（初值须用双引号包围）
 //
-// 语义与「函数内就地写一条 #DIM/#DIMS」等价，区别只在：名字/类型写在语句
-// 位置、初值在**运行期**写到元素 0（且仅当长度恰为 1）。是 emuera.net 系
+// VARI/VARS 直接登记动态私有变量，不走 #DIM/#DIMS 的名字冲突检查；
+// 初值在**运行期**写到元素 0（且仅当长度恰为 1）。是 emuera.net 系
 // 的私有扩展，受 setting.json 的 UseScopedVariableInstruction 门控
 //（默认关闭；FL3.8 的 setting.json 显式开了）。依据见
 // test/data/commands/VARI.md / VARS.md（emuera.em 源码逐行推定）。
@@ -1414,13 +1414,15 @@ void EraParseTable::registerScopedVariableLine(const QString& rawLine, const Scr
                               .arg(spec.isStr ? QStringLiteral("VARS") : QStringLiteral("VARI")));
         return;
     }
-    // 复用 #DIM/#DIMS 的登记路径：类型/维度/作用域判定完全同源
-    //（VARI/VARS -> #DIM(S) 文本的换算只有一个实现）。
-    const QString declText = declscan::scopedVariableDeclText(rawLine);
-    if (declText.isEmpty()) return;
-    const QString scopeKey = segmentStart < 0 ? QString()
-                                              : eravar::segmentKeyText(scriptName, segmentStart);
-    parseVariableDeclarationText(declText, position, function, scopeKey, /*isHeaderFile=*/false);
+    declscan::DeclarationSite site;
+    site.kind = declscan::DeclarationKind::ScopedVariable;
+    site.rawLine = rawLine;
+    site.position = position;
+    site.function = function;
+    site.scriptName = scriptName;
+    site.segmentStart = segmentStart;
+    site.scopeKey = segmentStart < 0 ? QString() : eravar::segmentKeyText(scriptName, segmentStart);
+    declscan::registerDeclaration(m_variables, m_diagnostics, m_variableStorage, site);
 }
 
 void EraParseTable::applyScopedVariableLine(LogicalLine& line, const QString& function,

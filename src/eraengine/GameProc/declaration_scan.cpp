@@ -430,20 +430,6 @@ QString declarationName(const QString& rawLine) {
     }
 }
 
-QString scopedVariableDeclText(const QString& rawLine) {
-    const loadpass::ScopedVarSpec spec = loadpass::parseScopedVarSpec(rawLine);
-    if (!spec.ok) return QString();
-    // VARI/VARS 在 emuera.em（C# 侧 VARS_Instruction）里是**动态私有变量**：
-    // UserDefinedVariableData.Static = false，每次进入函数都由 ScopeIn 重建数组。
-    // 这里换算出的 #DIM/#DIMS 必须带 DYNAMIC，否则会退化成「跨调用保留」的
-    // STATIC 私有变量 —— FL3.8 的 `VARS TEXT` / `VARS HTML` 正是靠每次调用
-    // 清零来绘窗口，退化成 STATIC 后每帧内容会不断累积（窗口重复、边框叠画）。
-    QString declText = (spec.isStr ? QStringLiteral("#DIMS DYNAMIC ") : QStringLiteral("#DIM DYNAMIC "))
-            + spec.name;
-    for (const QString& l : spec.lengths) declText += QStringLiteral(", ") + l;
-    return declText;
-}
-
 void registerDeclaration(VariableTable& variables, ParseDiagnostics& diagnostics,
                          VariableStorage* storage, const DeclarationSite& site) {
     if (site.kind == DeclarationKind::SharpDirective) {
@@ -454,10 +440,36 @@ void registerDeclaration(VariableTable& variables, ParseDiagnostics& diagnostics
     // VARI/VARS：语句位置的声明。函数外没有可绑的标签（C# 的 ParentLabelLine），
     // 按「不登记」处理 —— 告警由预登记路径给出（见 EraParseTable::registerScopedVariableLine）。
     if (site.function.isEmpty()) return;
-    const QString declText = scopedVariableDeclText(site.rawLine);
-    if (declText.isEmpty()) return;
-    registerDeclarationText(variables, diagnostics, storage, declText, site.position, site.function,
-                            site.scopeKey, /*isHeaderFile=*/false, site.scriptName);
+    const auto spec = loadpass::parseScopedVarSpec(site.rawLine);
+    if (!spec.ok) return;
+    // C# LogicalLineParser.cs:474-486,516-525 constructs data directly;
+    // only #DIM(S) calls Create -> CheckUserPrivateVarName. Do not route
+    // statement declarations through registerDeclarationText's name checks.
+    VariableDecl decl;
+    decl.name = spec.name;
+    decl.sourceScript = site.scriptName;
+    decl.type = spec.isStr ? OperandType::Str : OperandType::Int;
+    decl.scope = VarScope::Local;
+    decl.function = site.function;
+    decl.scopeKey = site.scopeKey;
+    decl.isPrivate = true;
+    decl.isDynamic = true;
+    decl.dimension = qMax(1, int(spec.lengths.size()));
+    decl.lengths = spec.lengths.isEmpty() ? QList<int>{1} : QList<int>{};
+    for (const QString& length : spec.lengths) {
+        bool ok = false;
+        const int value = length.toInt(&ok);
+        if (!ok || value <= 0) {
+            diagnostics.addRejectLine(DiagSeverity::Error, DiagCode::kDeclError,
+                site.position.filename, site.position.lineNumber, site.position.column, 0,
+                QCoreApplication::translate("ParseDiagnostics", "无效的数组长度：%1").arg(length));
+            return;
+        }
+        decl.lengths.append(value);
+    }
+    // AddPrivateVariable returns false for duplicates and its caller ignores
+    // that result (LogicalLine.cs:286-297): first declaration wins silently.
+    variables.add(decl);
 }
 
 void registerScannedDeclarations(VariableTable& variables, ParseDiagnostics& diagnostics,

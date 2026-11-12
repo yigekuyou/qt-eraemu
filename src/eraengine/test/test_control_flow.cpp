@@ -1297,7 +1297,22 @@ int main(int argc, char** argv) {
         "@F(FIX_A, FIX_B, FIX_C)", "#DIM FIX_A", "#DIM FIX_B", "#DIM FIX_C", "FIX_A = 1", "FIX_B = 2", "RETURN FIX_C"}, 7);
     // VARI / VARS：EM（emuera.net）的**语句位置私有变量声明**
     //（FL3.8 的 setting.json 把 UseScopedVariableInstruction 设为 true）。
-    // 声明走 #DIM/#DIMS 同一条登记路径，初值在运行期写到元素 0。
+    // 声明直接挂到函数私有表，初值在运行期写到元素 0。
+    run("VARI I 遮蔽系统名 I（函数内）", {
+        "CALL F", "CHECK = RESULT", "RETURN",
+        "@F", "VARI I", "I = 5", "RETURN I"}, 5);
+    run("VARI J 遮蔽系统名 J（函数内）", {
+        "CALL F", "CHECK = RESULT", "RETURN",
+        "@F", "VARI J", "J = 6", "RETURN J"}, 6);
+    run("VARI I 不泄漏到别的函数", {
+        "CALL F", "CHECK = I", "RETURN",
+        "@F", "VARI I", "I = 5", "RETURN"}, 0);
+    run("VARS I 同名字符串私有", {
+        "CALL F", "CHECK = RESULT", "RETURN",
+        "@F", "VARS I = \"abc\"", "RETURN STRLENS(I)"}, 3);
+    run("VARI 同名重复声明不死", {
+        "CALL F", "CHECK = RESULT", "RETURN",
+        "@F", "VARI FIX_D", "VARI FIX_D", "FIX_D = 2", "RETURN FIX_D"}, 2);
     run("VARS 声明并写初值（标量）", {
         "VARS TITLE = \"hello\"",
         "CHECK = STRLENS(TITLE)",

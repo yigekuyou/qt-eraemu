@@ -1,12 +1,12 @@
 # UML 语义、复杂度与单一信源审计
 
-审计日期：2026-11-11。实现基线：`3720099`。范围：33 张 `.puml` 与对应 C++/QML 实现；包含运行输入、装载、变量和持久化的最小探针。
+审计日期：2026-11-12。实现基线：`3720099`。范围：33 张 `.puml` 与对应 C++/QML 实现；包含运行输入、装载、变量和持久化的最小探针。
 
-**HEAD 现状（实现提交截至 `cf515fc`）：原审计七项问题已修复，C1–C6 已完成实现或等价核验，评审结论为 SHIP。** 下表统一记录当前裁决；基线复现、旧契约及逐轮验证保留于文末历史区块，不代表当前行为。实现提交记录的最终构建零告警、CTest 79/79、PlantUML 全过；本次纯文档收口的复验结果见 `.goose/ralph/work-summary.txt`。
+**HEAD 现状（实现提交截至 `bf088a4`）：原审计七项问题已修复，C1–C6 已完成实现或等价核验；C7 已修复 VARI/VARS 名字冲突误拒，P1 私有 I/J 与 D3 重复声明回归通过，P2 系统存储名遮蔽差异明确保留为 C7-b。** 下表统一记录当前裁决；基线复现、旧契约及逐轮验证保留于文末历史区块，不代表当前行为。最终构建零告警、CTest 79/79、33 张 PlantUML 全过；复验见 `.goose/ralph/c7-close-results.json` 与 `c7-close-*.log`。C7-b 的触发条件与边界见下文，不能把 C7 当作所有私有名遮蔽均已对齐。
 
 P1 表示应优先处理的值丢失或事实不一致；P2 表示限定触发路径的恢复/契约问题。排序不是线上发生频率的统计。
 
-## C# 对照（2026-11-11 第二轮）
+## C# 对照（2026-11-12，含 C7 续跑）
 
 ### 裁决摘要
 
@@ -16,6 +16,7 @@ P1 表示应优先处理的值丢失或事实不一致；P2 表示限定触发�
 - C4：当前单次等待登记、文本 setter 与计时责任已核无需改；此前清框/超时边界和成功输入正文回显已按 C# 修正，见 `9858860`。
 - C5：当前按文件撤销贡献已核无需改，变量撤销是端口 I3 能力（C# 无等价 API）；空文件修正 `191da09`，新版诊断生命周期修正 `cf515fc`。
 - C6：延后输入顺序与 C# 等价，同步宿主提前提交等待状态为端口保护 → 已核无需改运行行为；注释与生产回归见 `c14f3c1`。
+- C7：VARI/VARS 直接登记动态私有变量，跳过 #DIM 族名字检查；I/J 函数内私有读写与不泄漏、字符串与静默 first-wins 均通过。`bf088a4`；语料误拒 62→0，其他诊断完全不变。系统存储名（如 A/DAY）的私有遮蔽仍为 C7-b 已知残差。
 
 当前测试条数为 **79 项（79/79）**；历史区块中的分轮结果只对应当时状态。
 
@@ -27,10 +28,19 @@ P1 表示应优先处理的值丢失或事实不一致；P2 表示限定触发�
 | C4 | 私家 `GameView/EmueraConsole.cs:479-486,643-650`；`Instraction.Child.cs:847,902,858,913,1098,1148`；`Process.SystemProc.cs:146` | WaitInput 单 setter；INPUT 家族各一次 ApplyTextBoxChanges；WaitInput 内 presetTimer；OneInput 走 update_lastinput | 端口 runner 单次发布、machine 负责状态/计时；preset 消费一次；无 OneInput 等价状态 | 已核无需改；C# 的文本 setter 是 `MainWindow.ChangeTextBox`，不是 INPUT 隐式消费。 |
 | C5 | 私家 `Loader/ErbLoader.cs:343` `IfFileLoadClearLabelWithPath(filename)`；`Data/LabelDictionary.cs:177`；`Script/Process.cs:254`；`UserDefinedVariable.cs:178-188` | label 按文件撤销；变量声明 Add 无撤销等价，重复会撞 | 端口按文件撤销 label/param/function，并做变量 first-wins withdrawal；这是 I3 必要的增量一致性能力 | 已核无需改：按文件贡献完整，C# 对变量不具备撤销能力，判据 I3。 |
 | C6 | 私家 `Process.SystemProc.cs:103-109,379-382` | setWaitInput 只 WaitInput；调用方随后写 SystemState；无同步输入宿主，顺序不可观测 | 端口同步宿主先写等待状态再通知；延后路径保持 C# 的 request→state 业务顺序 | 已核无需改；代码注释标明提前状态仅用于同步宿主保护。 |
+| C7 | 私家 `Runtime/Script/Parser/LogicalLineParser.cs:474-486,516-525`；`Runtime/Script/Statements/LogicalLine.cs:286-297`；`Runtime/Script/Data/IdentifierDictionary.cs:483-499`；对照 `LogicalLineParser.cs:252-258`、`Data/UserDefinedVariable.cs:178-188` | VARI/VARS 直接构造动态私有变量、不查名字冲突；同名静默保留首个；私有先于系统 token；#DIM(S) 仍检查并抛 CodeEE | VARI/VARS 换算 #DIM(S)，系统名/保留字/广域名误拒且行 isError，读档执行到 VARI I 致命中断 | 改：`bf088a4` 分离登记判据，不改 userNameConflict；生产装载/运行入口锁定 I/J 私有、隔离、VARS I、重复及崩溃形状，#DIM I 仍恰好一条 Error 且 isError；A1 精确减少 62 条，新增及额外减少均 0。C7-b 限定如下。 |
 
-C1 类别优先级与端口动作对照：Reserved → SystemMethod/Instrument → SystemVariable → UserMacro → UserGlobalVariable → UserRefMethod；每类均声明期 Error、含变量名、拒绝登记。`UserRefMethod` 只由显式注册接口覆盖；私家 `ErhLoader.cs:384-390` 的 `analyzeSharpFunction` 当前直接 `NotImplCodeEE`，普通 `#FUNCTION` 不归此类。
+C1 的 #DIM 族类别优先级与端口动作对照（不适用于 VARI/VARS）：Reserved → SystemMethod/Instrument → SystemVariable → UserMacro → UserGlobalVariable → UserRefMethod；每类均声明期 Error、含变量名、拒绝登记。`UserRefMethod` 只由显式注册接口覆盖；私家 `ErhLoader.cs:384-390` 的 `analyzeSharpFunction` 当前直接 `NotImplCodeEE`，普通 `#FUNCTION` 不归此类。
 
 C1–C6 → commit → 测试 → C# 出处：C1 `1b635c0` / `1501f92` / `cf515fc`，`test_load_contracts::declarationNameCollisions` / `macroNameCollision` / `replacementDeclarationDiagnostics`；C2 `d8f818d` / `dcbd483` / `1ab0d22`，`test_array_shape` / `test_statements`；C3 `cbab321`，`test_extension_roundtrip`；C4 `9858860`，`test_input` / `test_console_backend` / `test_qml_console`；C5 `191da09` / `cf515fc`，`test_load_contracts`；C6 `c14f3c1`，`test_input`。精确 C# 出处见本表及历史各轮源码核验；各提交的先红证据与验证范围见过程记录。
+
+### C7-b（已知残差）：系统存储名的私有遮蔽
+
+C# `emuera.em/Emuera/Runtime/Script/Data/IdentifierDictionary.cs:483-499` 在 `allowPrivate` 时先取父标签私有 token，找不到才查询 LOCAL/ARG 和系统 token。因此 `VARI A` / `VARI DAY` 在声明函数内也应遮蔽系统变量。
+
+端口本轮只修复登记误拒与 I/J 所在的 P1 路径。触发条件是脚本在函数内声明并访问与 `sysvar::systemStorageNames()` 同名的 VARI/VARS（例如 `VARI A`、`VARI DAY`）。声明可以登记，但 `src/eraengine/GameData/ast/variable_table.cpp:computeVariableAccess` 仍先将这些名字分类为 System；`src/eraengine/GameData/Variable/variable_storage.cpp:getIntElement1D/setIntElement1D` 等按名指令入口仍以 `hasSystemVariable` 优先，运行访问系统槽而非该私有槽。I/J 不在此名单，语料本轮 60 条系统变量名误拒不触发此残差。
+
+本轮按任务 §5 的 P2 口径保留这个差异：只改 AST 优先级会与按名数组指令形成两套存储目标，需要一起修订并覆盖系统数组/按名读写后才能改变。没有通过失效缓存或重建整表掩盖它，也没有声称系统存储名的遮蔽已经对齐。
 
 ## 复杂度
 
@@ -765,3 +775,16 @@ invalid→valid、valid→invalid、invalid→different-invalid；逐版与干�
 及 C1 三个缺失指令失败均为实际产品语义失败。没有删除既有测试或改变旧断言。
 受影响的 09/12 puml 明确撤销发生在登记前、安装时不得删除新版诊断。
 C2/C3/C4/C6 延用上一轮已核结论与出处，本轮没有相关产品改动。
+
+
+### C7：名字冲突误拒修复与续跑收口（2026-11-12，任务 iteration 1 续跑）
+
+本轮沿用已完成的六文件实现与测试，没有重做先红实现，也没有反转/删除原断言。提交 `bf088a4` 的判据是 scoped statement 直接登记动态私有变量；仅 #DIM 族保留 C1 名字检查。依据私家 `LogicalLineParser.cs:474-486,516-525`、`LogicalLine.cs:286-297`；I/J 作用域依据 `IdentifierDictionary.cs:483-499`。D3 重复静默 first-wins 本来已满足，新增回归锁定首个类型/长度；函数外 Warning 保持原样。D2/P2 按上文 C7-b 明确保留，没有独立 D2 实现改动。
+
+前一阶段的有效红证据：`cmake --build build-debug -j12 > .goose/ralph/c7-red-build.log 2>&1` 编译成功，`ctest --test-dir build-debug --output-on-failure > .goose/ralph/c7-red-ctest.log 2>&1` 为 77/79；`VARI I`/`VARI J`/`VARS I` 进入错误状态 5（预期 Halt 4），生产 `buildScriptAst` 的 I 未登记且声明行被拒。D3 first-wins 原已通过，并非新修复。语料红入口 `build-debug/src/eraengine/dump_warnings FL3.8 /tmp/c7-before.txt` 实际导出 62 条名字冲突。
+
+该阶段同一构建/CTest 命令修复后变为零告警与 79/79（`c7-green-build.log`、`c7-green-ctest.log`）；本次最终复验仍使用 `cmake --build build-debug -j12`、`ctest --test-dir build-debug --output-on-failure`，分别输出 `c7-close-build.log`、`c7-close-ctest.log`。`EMUERA_WARNINGS_AS_ERRORS=ON`，全量 79/79。A2/A3 覆盖运行私有值、不泄漏、字符串、重复、真实 KOJO 崩溃片段及空诊断；A4 保留现有 #DIM/宏/增量声明/存档内建名回归，#DIM I 在预登记和串并行宏入口均恰好一个 Error 且 isError。
+
+任务更正 A1 旧计数后，按完整诊断多重集与去位置后的消息多重集核对：`build-debug/src/eraengine/dump_warnings FL3.8 /tmp/c7-close-after.txt` 的名字冲突 **62→0**；仅减少 I/J 60、STR 保留字 1、SKILL_NUM 广域名 1，62 条来源均逐行确认是 VARI；新增 0、其他减少 0。其余唯一的 `QUEST_57_タイムリミット` 未定义诊断原样保留，其他声明诊断计数不变。旧 `c7-verification.txt` 和封存 blocker 记录的是已更正前的 60 口径，当前验收以 `c7-close-results.json` 为准。
+
+`plantuml -checkonly docs/uml/*.puml` 等价展开全部 33 图通过（`c7-close-plantuml.log`）；图中没有 VARI/VARS 走名字检查的旧描述，无需修改图。`git diff --check` 通过，两棵 C# 树无修改。实现绿灯后独立提交，再用单独文档提交更新权威表、裁决和 C7-b；最终提交号与干净状态记录在 `.goose/ralph/work-summary.txt`。

@@ -370,10 +370,9 @@ QString ConsoleBackend::displayLineText(int lineNo) const {
 }
 
 bool ConsoleBackend::hasEnabledButton() const {
-    // BINPUT/BINPUTS 的「当前是否有可点击按钮」判定（EE v31fix）：
-    //   只看**尾部连续的按钮块**（当前屏幕刚打印的按钮）——历史屏幕遗留的按钮
-    //   不算「実行時点でボタン化されている」。世代（generation）仍用于过滤：
-    //   只有与当前世代一致的按钮才可点击（对齐 lastButtonGeneration）。
+    // BINPUT/BINPUTS follows the current button generation (EE v31fix).
+    // Blank lines and nonbutton text do not end that generation: FLpedia
+    // prints its div buttons before reserving the panel height with NEWLINE.
     // 1) PRINTBUTTON 后尚未换行的当前行（含挂在当前行上的 div 按钮 ——
     //    C# 里它们同样是 printBuffer 当前行的部件，BINPUT 必须能看到）
     for (const QList<ConsoleSegment>* list : {&m_sealed, &m_pendingDiv}) {
@@ -381,17 +380,12 @@ bool ConsoleBackend::hasEnabledButton() const {
             if (seg.isButton && seg.enabled && seg.generation == m_lastGeneration) return true;
         }
     }
-    // 2) 末尾连续的「含按钮」显示行
+    // 2) 已提交行（包括被空行隔开的 div 按钮）；历史世代仍不可用。
     const QList<ConsoleDisplayLine>& lines = m_buffer.lines();
     for (int i = lines.size() - 1; i >= 0; --i) {
-        bool hasButton = false, hasCurrent = false;
         for (const ConsoleSegment& seg : lines.at(i).segments) {
-            if (!seg.isButton) continue;
-            hasButton = true;
-            if (seg.enabled && seg.generation == m_lastGeneration) hasCurrent = true;
+            if (seg.isButton && seg.enabled && seg.generation == m_lastGeneration) return true;
         }
-        if (!hasButton) break;       // 尾部按钮块到此结束
-        if (hasCurrent) return true;
     }
     return false;
 }

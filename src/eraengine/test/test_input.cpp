@@ -128,6 +128,36 @@ static void scriptWaitInitializesConsoleOnce() {
     }
 }
 
+// FLpedia prints a div containing buttons, then blank lines to reserve the
+// panel height. BINPUTS must still see those buttons and suspend the menu loop.
+static void divButtonWaitAfterBlankLines() {
+    EraEngine engine;
+    engine.getSystemStateMachine()->setPacingEnabled(false);
+    engine.getScriptRunner()->setStepLimit(3000);
+    auto* table = engine.getParseTable();
+    const auto built = table->buildScriptAst("FLPEDIA_WAIT.ERB", {
+        "@SYSTEM_TITLE", "WHILE 1",
+        "HTML_PRINT \"<div rect='0px,0px,200px,600px'><button value='[EXIT:1]'>关闭</button></div>\", 0",
+        "REPEAT 40", "PRINTL", "LOOP", "BINPUTS", "BREAK", "WEND", "WAIT"});
+    check(table->loadScript("FLPEDIA_WAIT.ERB", built),
+          "divButtonWaitAfterBlankLines: production load");
+    table->markLoadComplete();
+    auto* console = engine.getConsole();
+    QStringList requests;
+    QObject::connect(console, &ConsoleBackend::inputRequested,
+                     [&](const QString& kind) { requests.append(kind); });
+    engine.runSystem();
+    check(requests == QStringList{"BINPUTS"} && console->waitingInput()
+              && console->inputKind() == "BINPUTS",
+          "divButtonWaitAfterBlankLines: BINPUTS waits across forty blank lines");
+    if (console->inputKind() == "BINPUTS") {
+        console->clickAt(0, 0);
+        check(engine.getVariableStorage()->getGlobalStr1D("RESULTS", 0, eravar::kGlobalScope)
+                  == "[EXIT:1]" && requests == QStringList{"BINPUTS", "WAIT"},
+              "divButtonWaitAfterBlankLines: div click delivers the exit value and resumes");
+    }
+}
+
 // C# endTimer -> RunEmueraProgram("") does not call MainWindow.updateInputs:
 // a timeout must not consume SETTEXTBOX text at the next INPUT wait.
 static void timedWaitRetainsScriptTextbox() {
@@ -375,6 +405,7 @@ int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
 
     scriptWaitInitializesConsoleOnce();
+    divButtonWaitAfterBlankLines();
     timedWaitRetainsScriptTextbox();
     submittedTextboxClearsBeforeResume();
     submittedTextEchoesBeforeResume();

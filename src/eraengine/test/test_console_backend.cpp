@@ -644,6 +644,24 @@ int main(int argc, char* argv[]) {
         check(c.clickableGeneration() == 1,
               QString("WAIT 不推进可点击世代（实际 %1）").arg(c.clickableGeneration()));
     }
+    // FLpedia reserves panel height with empty body lines after a div. Empty
+    // lines and ordinary text do not invalidate buttons; generation changes do.
+    for (const bool divButton : {false, true}) {
+        ConsoleBackend c;
+        if (divButton)
+            c.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+                "<div rect='0px,0px,200px,600px'><button value='exit'>关闭</button></div>")));
+        else { c.printButtonStr("关闭", "exit"); c.newline(); }
+        for (int i = 0; i < 40; ++i) c.newline();
+        c.print("footer"); c.newline();
+        check(c.hasEnabledButton(), "BINPUT 跨过空行和普通正文仍能找到当前世代按钮");
+        c.breakButtons();
+        check(!c.hasEnabledButton(), "跨空行查询仍排除 BREAKBUTTON 作废的按钮");
+        c.print("new prompt"); c.newline();
+        check(!c.hasEnabledButton(), "新提示不会复活历史世代按钮");
+        c.clearAll();
+        check(!c.hasEnabledButton(), "清屏后没有遗留按钮");
+    }
     // INPUTANY（C# InputType.AnyValue）两条都要成立，缺一条就退化：
     //   1) NeedValue 为**真**（InputRequest.cs:36）-> 不能像 WAIT 那样直接返回；
     //   2) 落**字符串**分支（EmueraConsole.cs:563-572 `case InputType.AnyValue:`

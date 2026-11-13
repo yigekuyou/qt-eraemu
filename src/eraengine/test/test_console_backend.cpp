@@ -2148,6 +2148,63 @@ int main(int argc, char* argv[]) {
               "盒子不占内容行：div 的第一行内容就贴在第 0 行");
     }
 
+    // SHOW_HEADER places the occupation below the sex/faction divs with an
+    // outer BR. Both buffered and direct HTML must commit the earlier divs
+    // before advancing the body line, while keeping the buffered tail open.
+    qDebug() << "\n10h-2) 外层 BR 分开 div 所属行";
+    for (const bool buffered : {false, true}) {
+        ConsoleBackend header;
+        header.setFontSize(14); header.setLineHeight(14);
+        header.setGridColumns(226); header.setGridRows(60);
+        const auto html = PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+            "<div rect='0,0,2200,110'><b>◆ NAME</b></div>"
+            "<div rect='2200,0,1400,110'>性別:<font color='#8000FF'>男性</font></div>"
+            "<div rect='3600,0,1400,110'>所属:月</div><BR>"
+            "<div rect='2200,0,1400,110'>职业:学者</div>"));
+        if (buffered) header.printTemplateBuffered(html);
+        else header.printTemplate(html);
+        header.flush();
+        check(header.lineCount() == (buffered ? 1 : 2) && header.rowCount() == 2,
+              "外层 BR 提交第一行，缓冲模式仅保留第二行未定型");
+        const auto first = header.lineBlocks(0);
+        const auto second = header.lineBlocks(1);
+        const auto sex = blockOf(first, QStringLiteral("性別:"));
+        const auto male = blockOf(first, QStringLiteral("男性"));
+        const auto job = blockOf(second, QStringLiteral("职业:学者"));
+        check(!sex.isEmpty() && !male.isEmpty() && !job.isEmpty()
+                  && !blockOf(first, QStringLiteral("所属:月")).isEmpty()
+                  && blockOf(first, QStringLiteral("职业:学者")).isEmpty(),
+              "性别、所属保留在首行，职业只出现在次行");
+        check(sex.value("pxLeft").toInt() == 308 && male.value("pxLeft").toInt() == 343
+                  && job.value("pxLeft").toInt() == 308
+                  && sex.value("pxTop").toInt() == 0 && job.value("pxTop").toInt() == 0
+                  && sex.value("row").toInt() == 0 && job.value("row").toInt() == 1,
+              "职业保留相同横坐标与行内偏移，但所属行下移一行");
+        if (buffered) {
+            header.print("TAIL"); header.newline();
+            check(header.lineCount() == 2 && header.lineText(1).contains("职业:学者")
+                      && header.lineText(1).contains("TAIL"),
+                  "缓冲 div 在外层 BR 后仍与后续 PRINT 共用尾行");
+        }
+    }
+    {
+        ConsoleBackend trailing;
+        trailing.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+            "<div>first</div><br><br><div>second</div><br>")));
+        check(trailing.lineCount() == 3 && trailing.lineText(0) == "first"
+                  && trailing.lineText(1).isEmpty() && trailing.lineText(2) == "second",
+              "连续外层 BR 保留空行，尾部 BR 不把 div 留到额外一行");
+    }
+    for (const QString& markup : {
+             QStringLiteral("<nobr><div>first</div></nobr>second"),
+             QStringLiteral("<p align='left'><div>first</div></p>second")}) {
+        ConsoleBackend boundary;
+        boundary.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(markup));
+        check(boundary.lineCount() == 2 && boundary.lineText(0) == "first"
+                  && boundary.lineText(1) == "second",
+              "外层 nobr/p 结束时先提交当前 div，正文从下一行继续");
+    }
+
     // 10i) div 的 depth：C# 按 depth **降序**绘制叠放层（EmueraConsole.cs:1699
     //      `-a.CompareTo(b)` 后逐个 depth 画 → 小的后画 = 更靠前），与打印顺序无关。
     //      FL3.8 地图先打 depth=1 的节点按钮、再 depth=10 的底图、最后 depth=3 的路径图。

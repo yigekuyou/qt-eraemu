@@ -499,6 +499,63 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
     const auto resetDivisionCursors = [this, &divisions] {
         for (auto& d : divisions) { d.px = 0; d.col = 0; d.tabGroup = ++m_nextTabGroup; }
     };
+    // ---- div 绘制层：挂在当前行上，**不推进正文行** ---------------------
+    // C# ConsoleDivPart 只是 printBuffer 当前行里的一个部件：DrawTo 用
+    // `pointY + PointY`（= 行的 y + rect.y）绝对定位，SetWidth 是空实现（不占
+    // 宽度、不推进排版），所以画多少 div 都不占一行。FL3.8 拠点地图画完要自己
+    // `CALL NEWLINE(26)` 让开正文，正是因为 div 不推进行号。
+    //
+    // 移植侧曾把 div 内容物化成真实行（rect.y / 行高 = 目标行），于是：
+    //   * 每次 HTML_PRINT 调用都让下一批 div 的落位原点下移一大截 —— 拠点地图
+    //     的底图/路径图/日志面板/模块窗口各自是一次调用，整体错位几十行；
+    //   * 正文行被 div 吃掉一块，脚本再 NEWLINE(26) 就多让了一倍。
+    // 现在与 C# 同构：所有 div 的段都留在 m_pendingDiv，随当前行一起提交，
+    // 纵向偏移全部由 span 的 positionedTopPx（相对行首的**绝对像素**）表达。
+    // 段的相对顺序就是绘制顺序（QML 的 z = 序号），所以按 depth 稳定排序。
+    // Completed divs belong to the current body line. Publish them before
+    // any outer line boundary, not only at the end of the HTML template.
+    const auto flushOverlays = [&] {
+        if (overlays.isEmpty()) return;
+        // 叠放顺序 = C# 的 depth **降序**绘制（EmueraConsole.cs:1699
+        // `Array.Sort(edepth, (a, b) => -a.CompareTo(b))` 后逐个 depth 调
+        // DrawPartTo —— 先画大的、最后画小的，所以 **depth 小 = 更靠近观察者**）。
+        // FL3.8 拠点地图先打 depth=1 的节点按钮、再打 depth=10 的地图底图、
+        // 最后 depth=3 的路径图；打印顺序不能直接当 z，必须按 depth 10 → 3 → 1
+        // 排列，QML 的 z（段序号）才会把节点压在底图之上、路径压在底图之上。
+        // 稳定排序保持同 depth 的相对顺序（同一深度里仍按脚本书写顺序）。
+        const auto dropEmpty = [](const DivCapture& c) {
+            QList<QList<ConsoleSegment>> ls = c.lines;
+            // `<div><br>…` 的引导换行不该占一行（C# 的 div 缓冲同样不吃它）
+            if (ls.size() > 1 && ls.first().isEmpty()) ls.removeFirst();
+            while (!ls.isEmpty() && ls.last().isEmpty()) ls.removeLast();
+            return ls;
+        };
+        for (DivCapture& c : overlays) {
+            // 盒子（背景/边框）排在该 div 内容之前：QML 的 z 是段序号，盒子
+            // 因此压在子内容下面，与 C# 先 DrawBorder 再画子内容一致。
+            for (ConsoleSegment& seg : c.boxSegs) {
+                seg.divDepth = c.depth;
+                for (ConsoleSpan& span : seg.spans) m_layout.measurePart(span, span.tabColumn);
+                m_pendingDiv.append(seg);
+            }
+            for (QList<ConsoleSegment>& line : dropEmpty(c))
+                for (ConsoleSegment& seg : line) {
+                    seg.divDepth = c.depth;
+                    for (ConsoleSpan& span : seg.spans) m_layout.measurePart(span, span.tabColumn);
+                    m_pendingDiv.append(seg);
+                }
+        }
+        // depth 是**整屏**的绘制层次，不是单次 HTML_PRINT 的层内次序：FL3.8 拠点
+        // 地图的节点(1) / 底图(10) / 路径(3) / 日志面板各是一次调用，必须合起来
+        // 一次排。降序 + 稳定排序 = 先画远、后画近，同深度仍按打印顺序。
+        std::stable_sort(m_pendingDiv.begin(), m_pendingDiv.end(),
+                         [](const ConsoleSegment& a, const ConsoleSegment& b) {
+                             return a.divDepth > b.divDepth;
+                         });
+        overlays.clear();
+        m_pendingOpen = true;    // 这一行有内容了（div 也算），等待收尾/换行
+        markDirty();
+    };
     for (const auto& part : output.parts) {
         if (part.kind == PrintTemplatePart::Kind::Division) {
             sealButton();
@@ -706,11 +763,13 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
             wrapping.append(m_wrapLines); m_wrapLines = false; continue;
         }
         if (part.kind == PrintTemplatePart::Kind::EndNoWrap) {
+            if (captures.isEmpty()) flushOverlays();
             if (m_pendingOpen) { sealButton(); newline(); resetDivisionCursors(); }
             if (!wrapping.isEmpty()) m_wrapLines = wrapping.takeLast();
             continue;
         }
         if (part.kind == PrintTemplatePart::Kind::EndAlignment) {
+            if (captures.isEmpty()) flushOverlays();
             if (m_pendingOpen) { sealButton(); newline(); resetDivisionCursors(); }
             if (!alignments.isEmpty()) m_align = alignments.takeLast();
             continue;
@@ -755,6 +814,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
                     ++divisions.last().line;   // div 内的 <br> 推进内容行（裁剪用）
                 }
             } else {
+                flushOverlays();
                 newline();
                 resetDivisionCursors();
             }
@@ -841,60 +901,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
         markDirty();
     }
     sealButton();
-    // ---- div 绘制层：挂在当前行上，**不推进正文行** ---------------------
-    // C# ConsoleDivPart 只是 printBuffer 当前行里的一个部件：DrawTo 用
-    // `pointY + PointY`（= 行的 y + rect.y）绝对定位，SetWidth 是空实现（不占
-    // 宽度、不推进排版），所以画多少 div 都不占一行。FL3.8 拠点地图画完要自己
-    // `CALL NEWLINE(26)` 让开正文，正是因为 div 不推进行号。
-    //
-    // 移植侧曾把 div 内容物化成真实行（rect.y / 行高 = 目标行），于是：
-    //   * 每次 HTML_PRINT 调用都让下一批 div 的落位原点下移一大截 —— 拠点地图
-    //     的底图/路径图/日志面板/模块窗口各自是一次调用，整体错位几十行；
-    //   * 正文行被 div 吃掉一块，脚本再 NEWLINE(26) 就多让了一倍。
-    // 现在与 C# 同构：所有 div 的段都留在 m_pendingDiv，随当前行一起提交，
-    // 纵向偏移全部由 span 的 positionedTopPx（相对行首的**绝对像素**）表达。
-    // 段的相对顺序就是绘制顺序（QML 的 z = 序号），所以按 depth 稳定排序。
-    if (!overlays.isEmpty()) {
-        // 叠放顺序 = C# 的 depth **降序**绘制（EmueraConsole.cs:1699
-        // `Array.Sort(edepth, (a, b) => -a.CompareTo(b))` 后逐个 depth 调
-        // DrawPartTo —— 先画大的、最后画小的，所以 **depth 小 = 更靠近观察者**）。
-        // FL3.8 拠点地图先打 depth=1 的节点按钮、再打 depth=10 的地图底图、
-        // 最后 depth=3 的路径图；打印顺序不能直接当 z，必须按 depth 10 → 3 → 1
-        // 排列，QML 的 z（段序号）才会把节点压在底图之上、路径压在底图之上。
-        // 稳定排序保持同 depth 的相对顺序（同一深度里仍按脚本书写顺序）。
-        const auto dropEmpty = [](const DivCapture& c) {
-            QList<QList<ConsoleSegment>> ls = c.lines;
-            // `<div><br>…` 的引导换行不该占一行（C# 的 div 缓冲同样不吃它）
-            if (ls.size() > 1 && ls.first().isEmpty()) ls.removeFirst();
-            while (!ls.isEmpty() && ls.last().isEmpty()) ls.removeLast();
-            return ls;
-        };
-        for (DivCapture& c : overlays) {
-            // 盒子（背景/边框）排在该 div 内容之前：QML 的 z 是段序号，盒子
-            // 因此压在子内容下面，与 C# 先 DrawBorder 再画子内容一致。
-            for (ConsoleSegment& seg : c.boxSegs) {
-                seg.divDepth = c.depth;
-                for (ConsoleSpan& span : seg.spans) m_layout.measurePart(span, span.tabColumn);
-                m_pendingDiv.append(seg);
-            }
-            for (QList<ConsoleSegment>& line : dropEmpty(c))
-                for (ConsoleSegment& seg : line) {
-                    seg.divDepth = c.depth;
-                    for (ConsoleSpan& span : seg.spans) m_layout.measurePart(span, span.tabColumn);
-                    m_pendingDiv.append(seg);
-                }
-        }
-        // depth 是**整屏**的绘制层次，不是单次 HTML_PRINT 的层内次序：FL3.8 拠点
-        // 地图的节点(1) / 底图(10) / 路径(3) / 日志面板各是一次调用，必须合起来
-        // 一次排。降序 + 稳定排序 = 先画远、后画近，同深度仍按打印顺序。
-        std::stable_sort(m_pendingDiv.begin(), m_pendingDiv.end(),
-                         [](const ConsoleSegment& a, const ConsoleSegment& b) {
-                             return a.divDepth > b.divDepth;
-                         });
-        overlays.clear();
-        m_pendingOpen = true;    // 这一行有内容了（div 也算），等待收尾/换行
-        markDirty();
-    }
+    flushOverlays();
     // 收尾：非缓冲把内容定格成完整行（HTML_PRINT 自动换行）；缓冲把尾部
     // **留在未定型行**，后续 print 继续接在同一行上。
     if (!toBuffer && m_pendingOpen) newline();

@@ -201,10 +201,14 @@ void walkApply(ExpressionNode& node, const VariableTable& table, const QString& 
     }
     case NodeKind::Function: {
         auto& fn = static_cast<FunctionNode&>(node);
-        // VARSIZE 的第一个参数可以是字符串字面量（数组名），因此参数树里没有
-        // VariableNode 可供 needsExecutionScope() 发现；但运行期仍必须按当前
-        // 函数段查询私有 CONST 数组的形状。
-        if (needsScope && fn.builtinOp() == BuiltinOp::VarSize)
+        // 变量身份实参的内建函数按名字解析数组，而不是读取 VariableNode 的
+        // accessKey；即使节点的标量读取不需要 scope，数组查询仍需要当前私有域。
+        // 从参数声明统一识别，覆盖 FINDELEMENT/MATCH/SUMARRAY/STRJOIN 等。
+        // VARSIZE 也可用字符串给出数组名，参数树里不一定有 VariableNode。
+        const auto* spec = fn.builtinSpec();
+        if (needsScope && spec
+            && (spec->op == BuiltinOp::VarSize
+                || spec->argPattern.find_first_of("vntA1c") != std::string_view::npos))
             *needsScope = true;
         for (auto& a : fn.arguments()) {
             if (a) walkApply(*a, table, function, paramNames, evalConst, resolveConst, needsScope);

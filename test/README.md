@@ -309,6 +309,12 @@ cmake --build build --target test_cli
 `test/data/functions/{MAP_*,ENUM*,XML_*,DT_*}.md`，并由**手写组 39** 断言（约 120 条，覆盖 61 条；
 `CALLSHARP` 不含在内 —— 见上表与 `test/change/commands.md` 的「CALLSHARP」节）。
 
+组 39 的 XML 部分还覆盖 FL3.8 用语集空白的回归：字符串数组元素作为
+`XML_SET`、`XML_ADDATTRIBUTE`、`XML_ADDNODE` 的第一个实参时，回写必须保留
+非零下标（含变量和表达式下标），同时验证返回值、修改内容、第零项与相邻元素未变。
+运行：`ERA_BUILD_DIR=<构建目录> ./test/run_example.sh 39`；该回归按正确行为断言，
+未登记为 XFAIL，存在下标丢失问题的引擎会直接报 FAIL。
+
 ### 为此改动的引擎行为（两处，都会影响所有扩展）
 
 1. **式中函数的「裸写」形态现在真的执行**（`ExtensionRegistry::runStatement`）：

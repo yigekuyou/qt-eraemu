@@ -30,6 +30,8 @@ RETURN 2
 #DIMS SARR, 20
 #DIMS SCHEMA
 #DIMS XDATA
+#DIMS XML_DOCS, 3
+#DIM XML_INDEX
 
 DRAWLINE
 PRINTL == 组39：EM/Emuera.NET fork 族（MAP/ENUM/XML/DT）==
@@ -289,6 +291,57 @@ FIX_R = XML_REPLACE(39, "/root/b", "<bb>replaced</bb>")
 CALL ASSERT_EQ, FIX_R, 1, @"XML_REPLACE 按 XPath 替换"
 NONG += RESULT
 CALL ASSERT_SEQ, XML_TOSTR(39), "<root><a>t1</a><a>t2</a><bb>replaced</bb></root>", @"替换结果"
+NONG += RESULT
+
+; 字符串数组元素的 RefString 回写（FL3.8 用语集空白回归）：
+; UIC_SET_TEXT / UIC_SET_DIVATTR 修改 XML_UI_CONTAINER:CONTAINER_ID；
+; 必须保留目标下标，不能只取变量名后把序列化结果写进 :0。
+; 每种操作独立重置夹具，同时检查返回值、目标内容和相邻元素未变。
+XML_DOCS:0 '= "<root><div>zero</div></root>"
+XML_DOCS:1 '= "<root><div>one</div></root>"
+XML_DOCS:2 '= "<root><div>two</div></root>"
+XML_SET XML_DOCS:1, "/root/div", "changed", 0, 1
+FIX_R = RESULT
+CALL ASSERT_EQ, FIX_R, 1, @"XML_SET 数组元素返回成功"
+NONG += RESULT
+CALL ASSERT_SEQ, XML_DOCS:1, "<root><div>changed</div></root>", @"XML_SET 回写非零下标元素"
+NONG += RESULT
+CALL ASSERT_SEQ, XML_DOCS:0, "<root><div>zero</div></root>", @"XML_SET 不覆盖数组第零项"
+NONG += RESULT
+CALL ASSERT_SEQ, XML_DOCS:2, "<root><div>two</div></root>", @"XML_SET 不修改相邻元素"
+NONG += RESULT
+
+XML_DOCS:0 '= "<root><div>zero</div></root>"
+XML_DOCS:1 '= "<root><div>one</div></root>"
+XML_DOCS:2 '= "<root><div>two</div></root>"
+XML_INDEX = 1
+XML_ADDATTRIBUTE XML_DOCS:XML_INDEX, "/root/div", "width", "7000"
+FIX_R = RESULT
+CALL ASSERT_EQ, FIX_R, 1, @"XML_ADDATTRIBUTE 数组元素返回成功"
+NONG += RESULT
+SARR:0 '= ""
+FIX_R = XML_GET(XML_DOCS:XML_INDEX, "/root/div/@width", SARR, 0)
+CALL ASSERT_EQ, FIX_R, 1, @"XML_ADDATTRIBUTE 动态下标回写后属性存在"
+NONG += RESULT
+CALL ASSERT_SEQ, SARR:0, "7000", @"XML_ADDATTRIBUTE 动态下标回写属性值"
+NONG += RESULT
+CALL ASSERT_SEQ, XML_DOCS:0, "<root><div>zero</div></root>", @"XML_ADDATTRIBUTE 不覆盖数组第零项"
+NONG += RESULT
+CALL ASSERT_SEQ, XML_DOCS:2, "<root><div>two</div></root>", @"XML_ADDATTRIBUTE 不修改相邻元素"
+NONG += RESULT
+
+XML_DOCS:0 '= "<root><div>zero</div></root>"
+XML_DOCS:1 '= "<root><div>one</div></root>"
+XML_DOCS:2 '= "<root><div>two</div></root>"
+XML_ADDNODE XML_DOCS:(XML_INDEX + 1), "/root", "<added>new</added>"
+FIX_R = RESULT
+CALL ASSERT_EQ, FIX_R, 1, @"XML_ADDNODE 数组元素返回成功"
+NONG += RESULT
+CALL ASSERT_SEQ, XML_DOCS:2, "<root><div>two</div><added>new</added></root>", @"XML_ADDNODE 保留表达式下标回写"
+NONG += RESULT
+CALL ASSERT_SEQ, XML_DOCS:0, "<root><div>zero</div></root>", @"XML_ADDNODE 不覆盖数组第零项"
+NONG += RESULT
+CALL ASSERT_SEQ, XML_DOCS:1, "<root><div>one</div></root>", @"XML_ADDNODE 不修改相邻元素"
 NONG += RESULT
 
 ; _BYNAME 变体：第 1 参是「文档表的名字」

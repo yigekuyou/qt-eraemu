@@ -75,6 +75,7 @@ public:
         m_lines.erase(m_lines.begin(), m_lines.begin() + qMin(n, m_lines.size()));
     }
 
+    ConsoleDisplayLine& at(int index) { return m_lines[index]; }
     const ConsoleDisplayLine& at(int index) const { return m_lines.at(index); }
     const QList<ConsoleDisplayLine>& lines() const { return m_lines; }
 

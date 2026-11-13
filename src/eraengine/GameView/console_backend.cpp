@@ -443,6 +443,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
     // div 原点互相压住（FL3.8 情報画面「性別:」被「男性」盖住就是这个）。
     struct DivisionCursor {
         int x; int y; int col = 0; int px = 0;
+        quint64 tabGroup = 0;
         // C# ConsoleDivPart.DrawTo：rect 依次减去 margin/border/padding 的四边，
         // 最后 graph.SetClip(内容框) —— 子内容超出就被裁掉。这里存内容框的
         // 宽/高（-1 = 没给 width/height 的 <div>，不裁）与 div 内已排到的行号，
@@ -495,8 +496,8 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
     // 换行 = 回到 div 的左边距（C# HtmlManager 在 <br> 时把 PointX 复位到 div.Left）。
     // 不复位的话 div 内的 <br> 会让每一行接着上一行末尾继续向右漂 —— FL3.8 情報
     // 画面的「陥落／淫乱素質／嗜好」就画成斜阶梯（实测每行右移 42px）。
-    const auto resetDivisionCursors = [&divisions] {
-        for (auto& d : divisions) { d.px = 0; d.col = 0; }
+    const auto resetDivisionCursors = [this, &divisions] {
+        for (auto& d : divisions) { d.px = 0; d.col = 0; d.tabGroup = ++m_nextTabGroup; }
     };
     for (const auto& part : output.parts) {
         if (part.kind == PrintTemplatePart::Kind::Division) {
@@ -529,6 +530,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
             const int divW = qAbs(lengthPx(part.width, part.widthIsPixels));
             const int divH = qAbs(lengthPx(part.height, part.heightIsPixels));
             DivisionCursor cursor;
+            cursor.tabGroup = ++m_nextTabGroup;
             cursor.x = divX;
             cursor.y = divY;
             const int contentW = divW - insetLeft - insetRight;
@@ -749,6 +751,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
                 if (!divisions.isEmpty()) {
                     divisions.last().px = 0;
                     divisions.last().col = 0;
+                    divisions.last().tabGroup = ++m_nextTabGroup;
                     ++divisions.last().line;   // div 内的 <br> 推进内容行（裁剪用）
                 }
             } else {
@@ -803,6 +806,10 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
         if (!divisions.isEmpty()) {
             auto& division = divisions.last();
             span.pointXLocked = true;
+            span.tabGroup = division.tabGroup;
+            span.tabOriginXpx = division.x;
+            span.tabOriginCol = qRound(double(division.x) / m_layout.columnWidthPx());
+            span.tabContentWidthPx = division.contentW;
             // rect 原点 + **div 内已排到第几像素**。同一个 <div> 里换色/换字体
             // 会切成多段（FL3.8：「性別:<font color=…>男性</font>」），每段都必须
             // 接在前一段右边；只给 div 原点会让后一段压在前一段上。
@@ -1402,6 +1409,21 @@ void ConsoleBackend::resetPerfCounters() {
     m_lineCacheMs = 0;
     m_insertedRows = 0;
     m_removedRows = 0;
+}
+
+void ConsoleBackend::setTabWidth(int columns) {
+    columns = qBound(1, columns, 64);
+    if (columns == m_layout.tabWidth()) return;
+    m_layout.setTabWidth(columns);
+    // Preserve physical history rows and LINECOUNT while updating their geometry.
+    for (int row = 0; row < m_buffer.count(); ++row)
+        m_layout.placeLine(m_buffer.at(row), row);
+    for (int row = 0; row < m_islandLines.size(); ++row)
+        m_layout.placeLine(m_islandLines[row], row);
+    invalidateLineCache();
+    if (rowCount() > 0) emit dataChanged(index(0), index(rowCount() - 1));
+    if (!m_islandLines.isEmpty()) emit htmlIslandChanged();
+    updateStageModels(true);
 }
 
 void ConsoleBackend::setFontSize(int px) {

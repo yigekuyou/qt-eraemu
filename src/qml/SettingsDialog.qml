@@ -24,7 +24,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import io.yigekuoyou.eraengine
 
-// 设置对话框：字号 / 行高 / 字体 / 颜色（文字/背景/选中/历史）。
+// 设置对话框：字号 / 行高 / 制表符宽度 / 字体 / 颜色（文字/背景/选中/历史）。
 // 直接绑定 GuiManager 的属性（改即生效，控制台实时预览）；
 // 「恢复默认」调 gui.resetToDefaults()，「保存」写回 emuera.config。
 Dialog {
@@ -114,6 +114,19 @@ Dialog {
                 }
 
                 Label {
+                    text: qsTr("制表符宽度（半角列）")
+                }
+                SpinBox {
+                    objectName: "tabWidthSpinBox"
+                    from: 1
+                    to: 64
+                    editable: true
+                    value: dlg.gui ? dlg.gui.tabWidth : 8
+                    onValueModified: if (dlg.gui)
+                        dlg.gui.tabWidth = value
+                }
+
+                Label {
                     text: qsTr("刷新帧率")
                 }
                 SpinBox {
@@ -152,6 +165,12 @@ Dialog {
                     onAccepted: if (dlg.gui)
                         dlg.gui.fontName = editText
                 }
+            }
+
+            Label {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: qsTr("制表符前进到下一个制表位；制表位间隔由制表符宽度决定，默认 8 个半角列。")
             }
 
             // ---- 颜色 ----

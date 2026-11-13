@@ -75,6 +75,7 @@ TestCase {
         inputBar = null;
         if (view) { view.destroy(); view = null; }
         backend.clearAll();
+        backend.setTabWidth(8);
     }
 
     // 打印 n 行并等模型/视图同步（flush 一帧 + 事件循环）
@@ -720,6 +721,36 @@ TestCase {
         mouseMove(button, button.width - 1, button.height / 2);
         wait(1);
         compare(backend.pointingButton(), "42");
+    }
+
+    function test_tabWidthSettingsUpdateConsole() {
+        const gui = consoleFixture.createGui(backend, tc);
+        const settingsComponent = Qt.createComponent("file://" + consoleQmlPath.replace("Console.qml", "SettingsDialog.qml"));
+        compare(settingsComponent.status, Component.Ready, settingsComponent.errorString());
+        const settings = settingsComponent.createObject(host, {"gui": gui});
+        verify(settings !== null);
+        const spin = findChild(settings, "tabWidthSpinBox");
+        verify(spin !== null);
+        compare(spin.value, 8);
+        verify(spin.editable);
+        backend.print("月A"); backend.setColor("red"); backend.print("\t");
+        backend.printButton("B\tC", 42); backend.newline(); backend.flush(); view.syncView();
+        settings.open();
+        spin.forceActiveFocus();
+        for (let i = 0; i < 4; ++i)
+            keyClick(Qt.Key_Down);
+        compare(gui.tabWidth, 4);
+        tryCompare(view.blockAt(0, 1), "width", view.cellWidth);
+        const button = view.blockAt(0, 2);
+        compare(button.blockData.text, "B   C");
+        compare(button.x, 4 * view.cellWidth);
+        compare(button.width, 5 * view.cellWidth);
+        compare(findChild(button, "gridGlyph").text, "B   C");
+        gui.resetToDefaults();
+        compare(gui.tabWidth, 8);
+        compare(spin.value, 8);
+        tryCompare(view.blockAt(0, 2), "width", 9 * view.cellWidth);
+        settings.close(); settings.destroy(); gui.destroy();
     }
 
     // 文本按「段」渲染（性能回归）：相邻同格宽的字符合成一个 Text。

@@ -445,6 +445,7 @@ public:
 
     // ---- 排版参数（GuiManager / 配置接线）----
     Q_INVOKABLE void setFontSize(int px);
+    Q_INVOKABLE void setTabWidth(int columns);
     // 逻辑网格（脚本看到的列/行数）——由引擎按配置窗口与字号设定，装载后不变；
     // 没有「随窗口像素重排」的入口（窗口缩放是 QML 舞台的等比 transform）
     Q_INVOKABLE void setGridColumns(int columns);
@@ -704,6 +705,7 @@ private:
     // 26 行。现在改成和 C# 一样：内容留在 m_pendingDiv 里，随当前行一起提交，
     // 纵向偏移全部由 span 的 positionedTopPx（绝对像素）表达。
     QList<ConsoleSegment> m_pendingDiv;
+    quint64 m_nextTabGroup = 0;
     ConsoleStyle m_style;
     ConsoleAlign m_align = ConsoleAlign::Left;
     bool         m_pendingOpen = false;

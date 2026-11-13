@@ -65,6 +65,7 @@ class EMUERA_GUI_EXPORT GuiManager : public QObject {
     Q_PROPERTY(QString fontName READ fontName WRITE setFontName NOTIFY settingsChanged)
     Q_PROPERTY(int fontSize READ fontSize WRITE setFontSize NOTIFY settingsChanged)
     Q_PROPERTY(int lineHeight READ lineHeight WRITE setLineHeight NOTIFY settingsChanged)
+    Q_PROPERTY(int tabWidth READ tabWidth WRITE setTabWidth NOTIFY settingsChanged)
     Q_PROPERTY(QColor foreColor READ foreColor WRITE setForeColor NOTIFY settingsChanged)
     Q_PROPERTY(QColor backColor READ backColor WRITE setBackColor NOTIFY settingsChanged)
     Q_PROPERTY(QColor focusColor READ focusColor WRITE setFocusColor NOTIFY settingsChanged)
@@ -96,6 +97,7 @@ public:
     [[nodiscard]] QString fontName() const { return m_fontName; }
     [[nodiscard]] int fontSize() const { return m_fontSize; }
     [[nodiscard]] int lineHeight() const { return m_lineHeight; }
+    [[nodiscard]] int tabWidth() const { return m_tabWidth; }
     [[nodiscard]] QColor foreColor() const { return m_foreColor; }
     [[nodiscard]] QColor backColor() const { return m_backColor; }
     [[nodiscard]] QColor focusColor() const { return m_focusColor; }
@@ -117,6 +119,7 @@ public:
     void setFontName(const QString& v);
     void setFontSize(int v);
     void setLineHeight(int v);
+    void setTabWidth(int v);
     void setForeColor(const QColor& v);
     void setBackColor(const QColor& v);
     void setFocusColor(const QColor& v);
@@ -168,6 +171,7 @@ private:
     QString m_fontName;
     int     m_fontSize      = 0;
     int     m_lineHeight    = 0;
+    int     m_tabWidth      = 0;
     QColor  m_foreColor;
     QColor  m_backColor;
     QColor  m_focusColor;

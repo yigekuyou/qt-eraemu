@@ -37,6 +37,7 @@
 #include <QStringList>
 #include <QtTest/QTest>
 #include "console_backend.h"
+#include "gui_manager.h"
 #include "eraengine.h"
 #include "ast/ast_builder.h"
 #include "era_parse_table.h"
@@ -197,6 +198,11 @@ public:
     Q_INVOKABLE QString resultString(QObject* object, int index) {
         return static_cast<EraEngine*>(object)->getVariableStorage()->getGlobalStr1D(
             QStringLiteral("RESULTS"), index, eravar::kGlobalScope);
+    }
+    Q_INVOKABLE QObject* createGui(QObject* console, QObject* parent = nullptr) {
+        auto* gui = new GuiManager(parent);
+        gui->setConsole(qobject_cast<ConsoleBackend*>(console));
+        return gui;
     }
     Q_INVOKABLE QObject* create(QObject* parent = nullptr) {
         return new ConsoleBackend(parent);

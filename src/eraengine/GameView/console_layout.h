@@ -45,6 +45,9 @@ public:
     void setLineHeight(int px) { if (px > 0) m_lineHeight = px; }
     [[nodiscard]] int lineHeight() const { return m_lineHeight; }
 
+    void setTabWidth(int columns) { m_tabWidth = qBound(1, columns, 64); }
+    [[nodiscard]] int tabWidth() const { return m_tabWidth; }
+
     // 一个「区块长」（列）等于多少像素 —— QML 侧也应取同一个值
     [[nodiscard]] int columnWidthPx() const { return qMax(1, m_fontSize / 2); }
     // 逻辑网格列/行数：只由配置推导后显式固定（syncConsoleGrid），不再随窗口变化
@@ -77,6 +80,7 @@ public:
 private:
     int  m_fontSize = 18;
     int  m_lineHeight = 19;
+    int  m_tabWidth = ConsoleText::tabColumns;
 
     int  m_gridColumns = 80;
     int  m_gridRows = 25;

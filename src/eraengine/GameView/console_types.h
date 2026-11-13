@@ -71,17 +71,17 @@ struct ConsoleStyle {
 // Tabs belong to the logical line grid, independent of font metrics and QML.
 namespace ConsoleText {
 inline constexpr int tabColumns = 8;
-inline int advance(QChar c, int column) {
-    if (c == QLatin1Char('\t')) return tabColumns - column % tabColumns;
+inline int advance(QChar c, int column, int tabWidth = tabColumns) {
+    if (c == QLatin1Char('\t')) return tabWidth - column % tabWidth;
     const ushort u = c.unicode();
     return (u < 0x80 || (u >= 0xFF61 && u <= 0xFF9F)) ? 1 : 2;
 }
-inline QString expandTabs(const QString& text, int column) {
+inline QString expandTabs(const QString& text, int column, int tabWidth = tabColumns) {
     if (!text.contains(QLatin1Char('\t'))) return text;
     QString result;
     result.reserve(text.size());
     for (QChar c : text) {
-        const int units = advance(c, column);
+        const int units = advance(c, column, tabWidth);
         if (c == QLatin1Char('\t')) result += QString(units, QLatin1Char(' '));
         else result += c;
         column += units;
@@ -102,8 +102,14 @@ struct ConsoleSpan {
     bool inputEcho = false;    // Real counted display span, painted with QML TextField
     QString  raw;               // 原始文本（调试/回退）
     int tabColumn = 0;          // Layout cursor relative to the line/div content origin
+    int tabWidth = ConsoleText::tabColumns;
+    // Div content cursors survive flattening, so settings can remeasure them.
+    quint64 tabGroup = 0;
+    int tabOriginXpx = 0;
+    int tabOriginCol = 0;
+    int tabContentWidthPx = -1;
     [[nodiscard]] QString displayText() const {
-        return kind == ConsoleSpanKind::Text ? ConsoleText::expandTabs(text, tabColumn) : text;
+        return kind == ConsoleSpanKind::Text ? ConsoleText::expandTabs(text, tabColumn, tabWidth) : text;
     }
     QString  altText;           // Image/Shape 取不到资源时的替代文本（C# AltText）
 

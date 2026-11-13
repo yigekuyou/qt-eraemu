@@ -2026,6 +2026,87 @@ int main(int argc, char* argv[]) {
         check(plane.at(0) == "A" + QString(15, ' ') + "B", "诊断字符平面与 QML 共用 tab 展开");
     }
 
+    qDebug() << "\n10g2) 可配置制表位同步文本、按钮、div 和字符平面";
+    {
+        ConsoleBackend tabs;
+        tabs.setFontSize(14); tabs.setLineHeight(14);
+        tabs.setGridColumns(80); tabs.setGridRows(10);
+        tabs.setStageMode(true);
+        tabs.print("月A"); tabs.setColor(Qt::red); tabs.print("\t");
+        tabs.printButton("B\tC", 42); tabs.newline(); tabs.flush();
+        const int logical = tabs.logicalLineCount();
+        tabs.setTabWidth(4);
+        const auto blocks = tabs.lineBlocks(0);
+        check(blocks.at(1).toMap().value("text").toString() == " "
+                  && blocks.last().toMap().value("col").toInt() == 4
+                  && blocks.last().toMap().value("text").toString() == "B   C",
+              "修改宽度后已缓存的跨颜色文本和按钮同步重排");
+        check(tabs.logicalLineCount() == logical && tabs.buffer().count() == 1,
+              "修改显示设置保留已有物理行与 LINECOUNT");
+        tabs.notifyInputRequested("INPUT");
+        tabs.updatePointer(0.5, 8.5);
+        check(tabs.pointingButton() == "42", "新制表位下按钮末尾可命中");
+        tabs.updatePointer(0.5, 9.5);
+        check(tabs.pointingButton().isEmpty(), "旧按钮宽度不残留命中区");
+        tabs.notifyInputDone();
+        ConsolePlaneOptions options; options.terminalSafe = false;
+        check(ConsolePlane::render(tabs.buffer(), tabs.layout(), options).first() == "月A B   C",
+              "字符平面使用配置中的制表符宽度");
+        tabs.printPlain("A\tB"); tabs.flush();
+        tabs.setTabWidth(3);
+        check(tabs.lineBlocks(1).first().toMap().value("text").toString() == "A  B",
+              "未提交尾行也使用新制表位");
+        tabs.newline();
+
+        ConsoleBackend wrapped;
+        wrapped.setTabWidth(4); wrapped.setGridColumns(6); wrapped.setWrappingEnabled(true);
+        wrapped.printPlain("123456A\tB"); wrapped.newline();
+        check(wrapped.buffer().count() == 2
+                  && wrapped.lineBlocks(1).first().toMap().value("text").toString() == "A   B",
+              "新文本折行使用配置的四列制表位");
+
+        ConsoleBackend div;
+        div.setFontSize(14); div.setLineHeight(14);
+        div.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+            "<div rect='13px,0px,80px,60px' padding='2px'>A<font color='red'>\tB</font>"
+            "<font color='blue'>Z</font><br>\tC</div>")));
+        div.lineBlocks(0); // Populate the old-width cache before changing settings.
+        div.setTabWidth(4);
+        const auto positioned = div.lineBlocks(0);
+        check(positioned.at(1).toMap().value("text").toString() == "   B"
+                  && positioned.at(2).toMap().value("pxLeft").toInt() == 50
+                  && positioned.at(2).toMap().value("clipWidth").toInt() == 41,
+              "div 跨颜色段重算制表位、后续像素位置和裁剪范围");
+        check(positioned.last().toMap().value("text").toString() == "    C"
+                  && positioned.last().toMap().value("pxLeft").toInt() == 15,
+              "div 换行后的制表位从内容原点起算");
+        ConsoleBackend single;
+        single.setTabWidth(4);
+        single.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+            "<div rect='0px,0px,200px,60px'>A<font color='red'>\tB</font>Z</div>")));
+        check(ConsolePlane::render(single.buffer(), single.layout(), options).first() == "A   BZ",
+              "div 字符平面与 QML 坐标一致");
+
+        ConsoleBackend positionedButton;
+        positionedButton.setFontSize(14);
+        positionedButton.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+            "<div rect='0px,0px,400px,100px'><nobr>"
+            "<button pos='800' value='7'>A\tB</button>"
+            "<nonbutton pos='1600'>C</nonbutton></nobr></div>")));
+        const int positionedRow = positionedButton.rowCount() - 1;
+        const auto initial = positionedButton.lineBlocks(positionedRow);
+        check(initial.size() == 2, "div 显式定位夹具含两个文本区块");
+        check(initial.size() == 2 && initial.first().toMap().value("pxLeft").toInt() == 112
+                  && initial.last().toMap().value("pxLeft").toInt() == 224,
+              "div 内显式 pos 定位优先于内容游标");
+        positionedButton.setTabWidth(4);
+        const auto changed = positionedButton.lineBlocks(positionedRow);
+        check(changed.size() == 2 && changed.first().toMap().value("pxLeft").toInt() == 112
+                  && changed.first().toMap().value("text").toString() == "A   B"
+                  && changed.last().toMap().value("pxLeft").toInt() == 224,
+              "修改制表符宽度后保留 div 内 button/nonbutton 的显式定位");
+    }
+
     // 10h) 缓冲模式的 div：C# PrintHtml(str, toPrintBuffer=true) 仍然把 div 变成
     // ConsoleDivPart（HtmlManager 递归时 buttonsOutput 传 null），只是**不在 div
     // 前换行**——整批 div 叠进当前正在拼的那一行。FL3.8 拠点地图 25 个格子一次

@@ -18,6 +18,7 @@
 #include "console_layout.h"
 
 #include <QtGlobal>
+#include <QHash>
 #include <algorithm>
 
 // ---------------------------------------------------------------------------
@@ -35,7 +36,7 @@
 // 文本占几个半角单位（全角 2，半角 1）
 int ConsoleLayout::measureUnits(const QString& text, int startColumn) const {
     int column = startColumn;
-    for (const QChar c : text) column += ConsoleText::advance(c, column);
+    for (const QChar c : text) column += ConsoleText::advance(c, column, m_tabWidth);
     return column - startColumn;
 }
 
@@ -131,6 +132,7 @@ void ConsoleLayout::measurePart(ConsoleSpan& part, int startColumn) const {
     }
     default:
         part.tabColumn = startColumn;
+        part.tabWidth = m_tabWidth;
         part.cols = measureUnits(part.text, startColumn);
         part.rows = 1;
         part.width = part.cols * columnWidthPx();
@@ -143,6 +145,8 @@ void ConsoleLayout::measurePart(ConsoleSpan& part, int startColumn) const {
 
 void ConsoleLayout::layoutSegments(QList<ConsoleSegment>& segments) const {
     int col = 0;
+    struct DivCursor { int col = 0; int px = 0; };
+    QHash<quint64, DivCursor> divCursors;
     for (ConsoleSegment& seg : segments) {
         int c = col;
         int positionedPx = seg.positionPercent * m_fontSize / 100;
@@ -157,6 +161,17 @@ void ConsoleLayout::layoutSegments(QList<ConsoleSegment>& segments) const {
             if (!p.pointXLocked || p.relCol < 0) { lockedSegment = false; break; }
         }
         for (ConsoleSpan& part : seg.spans) {
+            if (part.tabGroup != 0) {
+                auto& cursor = divCursors[part.tabGroup];
+                measurePart(part, seg.pointXLocked ? c : cursor.col);
+                part.relCol = part.tabOriginCol + cursor.col;
+                part.positionedXpx = part.tabOriginXpx + cursor.px;
+                if (part.tabContentWidthPx >= 0)
+                    part.clipWidthPx = qMax(0, part.tabContentWidthPx - cursor.px);
+                cursor.col += part.cols;
+                cursor.px += part.kind == ConsoleSpanKind::Image && part.imageWidthPx > 0
+                                 ? part.imageWidthPx : qMax(0, part.width);
+            }
             if (seg.pointXLocked) {
                 measurePart(part, c);
                 part.pointXLocked = true;
@@ -198,7 +213,7 @@ int ConsoleLayout::divideIndex(const ConsoleSpan& part, int col) const {
     int used = 0;
     const int n = part.text.size();
     for (int i = 1; i <= n; ++i) {
-        used += ConsoleText::advance(part.text.at(i - 1), col + used);
+        used += ConsoleText::advance(part.text.at(i - 1), col + used, m_tabWidth);
         if (used <= limit) best = i;
         else break;
     }

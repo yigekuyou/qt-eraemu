@@ -57,6 +57,7 @@ int main(int argc, char* argv[]) {
         GuiManager gui;
         check(gui.fontSize() == 18, "fontSize 默认 18");
         check(gui.lineHeight() == 19, "lineHeight 默认 19");
+        check(gui.tabWidth() == 8, "制表符默认 8 半角列");
         check(gui.fps() == 5, "fps 默认 5");
         check(gui.maxLog() == 5000, "maxLog 默认 5000");
         check(gui.scrollLines() == 1, "scrollLines 默认 1");
@@ -75,6 +76,7 @@ int main(int argc, char* argv[]) {
         cfg.setConfig(QStringLiteral("フォント名"), QStringLiteral("Noto Sans CJK JP"));
         cfg.setConfig(QStringLiteral("フォントサイズ"), QStringLiteral("24"));
         cfg.setConfig(QStringLiteral("一行の高さ"), QStringLiteral("30"));
+        cfg.setConfig(QStringLiteral("TabWidth"), QStringLiteral("4"));
         cfg.setConfig(QStringLiteral("文字色"), QStringLiteral("#112233"));
         cfg.setConfig(QStringLiteral("背景色"), QStringLiteral("#000010"));
         cfg.setConfig(QStringLiteral("選択中文字色"), QStringLiteral("#00FF00"));
@@ -91,6 +93,7 @@ int main(int argc, char* argv[]) {
         check(gui.fontName() == QStringLiteral("Noto Sans CJK JP"), "字体从日文键读入");
         check(gui.fontSize() == 24, "字号 24");
         check(gui.lineHeight() == 30, "行高 30");
+        check(gui.tabWidth() == 4, "制表符宽度支持英文别名 TabWidth");
         check(gui.foreColor() == QColor(0x11, 0x22, 0x33), "文字色 #112233");
         check(gui.backColor() == QColor(0x00, 0x00, 0x10), "背景色 #000010");
         check(gui.focusColor() == QColor(0, 255, 0), "选中色 #00FF00");
@@ -130,6 +133,7 @@ int main(int argc, char* argv[]) {
         GuiManager gui;
         gui.setFontSize(20);
         gui.setLineHeight(26);
+        gui.setTabWidth(6);
         gui.setForeColor(QColor(0xAA, 0xBB, 0xCC));
         gui.setSizableWindow(false);
 
@@ -147,6 +151,14 @@ int main(int argc, char* argv[]) {
         GuiManager again;
         again.loadFromConfig(cfg);
         check(again.fontSize() == 20 && again.lineHeight() == 26, "往返字号/行高一致");
+        check(again.tabWidth() == 6, "制表符宽度配置往返一致");
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("emuera.config"));
+        check(cfg.saveConfigFile(path), "制表符设置保存到配置文件");
+        ConfigLoader loaded;
+        check(loaded.loadConfigFile(path), "重新读取配置文件");
+        again.loadFromConfig(loaded);
+        check(again.tabWidth() == 6, "制表符宽度文件往返一致");
         check(again.foreColor() == QColor(0xAA, 0xBB, 0xCC), "往返文字色一致");
     }
 
@@ -225,6 +237,34 @@ int main(int argc, char* argv[]) {
         check(gui.fontSize() == 128, "字号上限钳制 128");
         gui.resetToDefaults();
         check(gui.fontSize() == 18 && gui.lineHeight() == 19, "resetToDefaults 复原");
+    }
+
+    qDebug() << "\n8) 制表符设置即时生效、钳制和复位";
+    {
+        ConsoleBackend console;
+        GuiManager gui;
+        gui.setTabWidth(4);
+        gui.setConsole(&console);
+        check(console.layout().tabWidth() == 4, "绑定控制台时应用制表符宽度");
+        console.printPlain(QStringLiteral("A\tB")); console.newline();
+        check(console.lineBlocks(0).first().toMap().value("text").toString() == "A   B",
+              "控制台使用设置中的制表位间隔");
+        gui.setTabWidth(6);
+        check(console.lineBlocks(0).first().toMap().value("text").toString() == "A     B",
+              "修改设置立即更新已显示文本");
+        gui.setTabWidth(0);
+        check(gui.tabWidth() == 1 && console.layout().tabWidth() == 1, "制表符宽度下限 1");
+        gui.setTabWidth(1000);
+        check(gui.tabWidth() == 64 && console.layout().tabWidth() == 64, "制表符宽度上限 64");
+        gui.resetToDefaults();
+        check(gui.tabWidth() == 8 && console.layout().tabWidth() == 8, "恢复默认制表位间隔 8");
+        ConfigLoader cfg;
+        cfg.setConfig(QStringLiteral("制表符宽度"), QStringLiteral("3"));
+        gui.loadFromConfig(cfg);
+        check(gui.tabWidth() == 3, "制表符宽度支持中文配置键");
+        cfg.setConfig(QStringLiteral("制表符宽度"), QStringLiteral("invalid"));
+        gui.loadFromConfig(cfg);
+        check(gui.tabWidth() == 8, "非法制表符宽度使用默认值");
     }
 
     qDebug() << "\n==========================";

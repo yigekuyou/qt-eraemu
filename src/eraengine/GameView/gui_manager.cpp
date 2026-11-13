@@ -58,6 +58,7 @@ void GuiManager::loadFromConfig(const ConfigLoader& cfg) {
     setFontName(cfg.configText(QStringLiteral("フォント名")));
     setFontSize(cfg.configInt(QStringLiteral("フォントサイズ")));
     setLineHeight(cfg.configInt(QStringLiteral("一行の高さ")));
+    setTabWidth(cfg.configInt(QStringLiteral("タブ幅")));
     setForeColor(parseColor(cfg.configText(QStringLiteral("文字色")), m_foreColor));
     setBackColor(parseColor(cfg.configText(QStringLiteral("背景色")), m_backColor));
     setFocusColor(parseColor(cfg.configText(QStringLiteral("選択中文字色")), m_focusColor));
@@ -85,6 +86,7 @@ int GuiManager::saveToConfig(ConfigLoader& cfg) const {
     put(QStringLiteral("フォント名"), m_fontName);
     put(QStringLiteral("フォントサイズ"), QString::number(m_fontSize));
     put(QStringLiteral("一行の高さ"), QString::number(m_lineHeight));
+    put(QStringLiteral("タブ幅"), QString::number(m_tabWidth));
     put(QStringLiteral("文字色"), colorToString(m_foreColor));
     put(QStringLiteral("背景色"), colorToString(m_backColor));
     put(QStringLiteral("選択中文字色"), colorToString(m_focusColor));
@@ -121,6 +123,13 @@ void GuiManager::setLineHeight(int v) {
     v = qBound(6, v, 200);
     if (m_lineHeight == v) return;
     m_lineHeight = v;
+    emit settingsChanged();
+}
+void GuiManager::setTabWidth(int v) {
+    v = qBound(1, v, 64);
+    if (m_tabWidth == v) return;
+    m_tabWidth = v;
+    if (m_console) m_console->setTabWidth(v);
     emit settingsChanged();
 }
 void GuiManager::setForeColor(const QColor& v) { if (m_foreColor == v) return; m_foreColor = v; emit settingsChanged(); }
@@ -203,6 +212,7 @@ void GuiManager::applyToConsole() {
     // 网格（列/行）由 EraEngine::syncConsoleGrid 按舞台尺寸推导，与窗口无关
     m_console->setFontSize(m_fontSize);
     m_console->setLineHeight(m_lineHeight);
+    m_console->setTabWidth(m_tabWidth);
 }
 
 bool GuiManager::saveLog(const QString& path) {

@@ -118,7 +118,7 @@ cmake --build build --target test_cli
 | 4 | 调用 CALL/CALLFORM/TRYCALL/JUMP 系/CALLF/RETURN |
 | 5 | **TRYCALLLIST / TRYJUMPLIST / TRYGOTOLIST / GOTOLIST + FUNC/ENDFUNC** |
 | 6 | 字符串函数 |
-| 7 | 数值函数 · 随机数控制 |
+| 7 | 数值函数 · 随机数控制；私有数值/字符串数组的 `FINDELEMENT` 在 `IF/SIF` 中的条件求值、全局数组对照、嵌套调用与 `FINDLASTELEMENT`，以及 eraMegaten Persona 名单填充的独立复现（无需外部游戏；默认自动运行包含本组） |
 | 8 | CSV / 角色函数 · 角色列表操作 |
 | 9 | 存档 SAVE/LOAD/DEL/CHK · SAVEGLOBAL · SAVETEXT/LOADTEXT · SAVECHARA/LOADCHARA |
 | 11 | 输入族 · 等待（`INPUT`/`INPUTS`/`ONEINPUT`/`TINPUT`/`WAITANYKEY`/`AWAIT`…） |

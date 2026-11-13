@@ -606,15 +606,15 @@ VAR_MATRIX_DYNAMIC_VARSET_ALL_RESTORED	var	call	VMTX_DYN:5 = VMTX_SNAP_I\nCVTMP 
 VAR_MATRIX_DYNAMIC_FIXED_SIZE_READ	var	call	VMTX_SNAP_I = VMTX_DYN:5\nVMTX_DYN:5 = 4242\nVARSET VMTX_DYN, 7, 0, 4\nCVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 4242 && VMTX_DYN:2 == 7)	自动生成：C# UserDefinedVariableToken 尺寸来自声明 Lengths；VARSET 改值但不改尺寸，旧元素保留可读；没有 VARRESET 指令或运行期缩容操作		int:1
 VAR_MATRIX_DYNAMIC_FIXED_SIZE_READ_RESTORED	var	call	VMTX_DYN:5 = VMTX_SNAP_I\nCVTMP = VMTX_DYN:5	自动生成：C# UserDefinedVariableToken 尺寸来自声明 Lengths；VARSET 改值但不改尺寸，旧元素保留可读；没有 VARRESET 指令或运行期缩容操作（还原后读回原值）		same:VMTX_SNAP_I
 VAR_MATRIX_VARSIZE_EXPR_NAME	var	call	CVTMP = VARSIZE(VMTX_I1)	自动生成：VARSIZE 以变量表达式作为名字实参		int:8
-VAR_MATRIX_FORMATTED_NAME	var	call	VMTX_SNAP_S '= i\ni = 2\nVMTX_I2:2:4 = 919\nCVTMP = VARSIZE(@"VMTX_I%i%") + (VMTX_I2:2:4 == 919)	自动生成：C# FormatPercent 用变量值替换 %i%，VARSIZE 查询 VMTX_I2 首维为 4，再加元素比较值 1		int:5
-VAR_MATRIX_FORMATTED_NAME_RESTORED	var	call	i '= VMTX_SNAP_S\nCVTMP_S '= i	自动生成：C# FormatPercent 用变量值替换 %i%，VARSIZE 查询 VMTX_I2 首维为 4，再加元素比较值 1（还原后读回原值）		same:VMTX_SNAP_S
+VAR_MATRIX_FORMATTED_NAME	var	call	VMTX_SNAP_I = VMTX_SELECTOR\nVMTX_SELECTOR = 2\nVMTX_I2:2:4 = 919\nCVTMP = VARSIZE(@"VMTX_I%VMTX_SELECTOR%") + (VMTX_I2:2:4 == 919)	自动生成：C# FormatPercent 用变量值替换 %VMTX_SELECTOR%，VARSIZE 查询 VMTX_I2 首维为 4，再加元素比较值 1		int:5
+VAR_MATRIX_FORMATTED_NAME_RESTORED	var	call	VMTX_SELECTOR = VMTX_SNAP_I\nCVTMP = VMTX_SELECTOR	自动生成：C# FormatPercent 用变量值替换 %VMTX_SELECTOR%，VARSIZE 查询 VMTX_I2 首维为 4，再加元素比较值 1（还原后读回原值）		same:VMTX_SNAP_I
 VAR_MATRIX_VARSIZE_STRING_NAME	var	call	CVTMP = VARSIZE("VMTX_I1")	自动生成：VARSIZE 以字符串字面量作为名字实参		int:8
 VAR_MATRIX_ARRAYCOPY_VAR_NAME	var	call	VMTX_SNAP_I = VMTX_I1:3\nVMTX_I1:3 = 731\nVMTX_ARRAY_NAME '= "VMTX_I1"\nARRAYCOPY VMTX_ARRAY_NAME, "VMTX_I1_COPY"\nCVTMP = VMTX_I1_COPY:3	自动生成：C# ARRAYCOPY 接受字符串变量名表达式；变量实参动态解析源和目标数组名		int:731
 VAR_MATRIX_ARRAYCOPY_VAR_NAME_RESTORED	var	call	VMTX_I1:3 = VMTX_SNAP_I\nCVTMP = VMTX_I1:3	自动生成：C# ARRAYCOPY 接受字符串变量名表达式；变量实参动态解析源和目标数组名（还原后读回原值）		same:VMTX_SNAP_I
 VAR_MATRIX_ARRAYCOPY_EXPR_NAME	var	call	VMTX_SNAP_I = VMTX_I1:3\nVMTX_I1:3 = 732\nARRAYCOPY "VMTX_" + "I1", "VMTX_" + "I1_COPY"\nCVTMP = VMTX_I1_COPY:3	自动生成：C# ARRAYCOPY 对字符串表达式求值并按结果查找源与目标数组名		int:732
 VAR_MATRIX_ARRAYCOPY_EXPR_NAME_RESTORED	var	call	VMTX_I1:3 = VMTX_SNAP_I\nCVTMP = VMTX_I1:3	自动生成：C# ARRAYCOPY 对字符串表达式求值并按结果查找源与目标数组名（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_ARRAYCOPY_FORMAT_NAME	var	call	VMTX_SNAP_S '= i\ni = 2\nVMTX_I2:2:4 = 733\nARRAYCOPY @"VMTX_I%i%", @"VMTX_I%i%_COPY"\nCVTMP = VMTX_I2_COPY:2:4	自动生成：C# ARRAYCOPY 对格式化字符串执行 %i% 替换后查找源与目标数组名		int:733
-VAR_MATRIX_ARRAYCOPY_FORMAT_NAME_RESTORED	var	call	i '= VMTX_SNAP_S\nCVTMP_S '= i	自动生成：C# ARRAYCOPY 对格式化字符串执行 %i% 替换后查找源与目标数组名（还原后读回原值）		same:VMTX_SNAP_S
+VAR_MATRIX_ARRAYCOPY_FORMAT_NAME	var	call	VMTX_SNAP_I = VMTX_SELECTOR\nVMTX_SELECTOR = 2\nVMTX_I2:2:4 = 733\nARRAYCOPY @"VMTX_I%VMTX_SELECTOR%", @"VMTX_I%VMTX_SELECTOR%_COPY"\nCVTMP = VMTX_I2_COPY:2:4	自动生成：C# ARRAYCOPY 对格式化字符串执行 %VMTX_SELECTOR% 替换后查找源与目标数组名		int:733
+VAR_MATRIX_ARRAYCOPY_FORMAT_NAME_RESTORED	var	call	VMTX_SELECTOR = VMTX_SNAP_I\nCVTMP = VMTX_SELECTOR	自动生成：C# ARRAYCOPY 对格式化字符串执行 %VMTX_SELECTOR% 替换后查找源与目标数组名（还原后读回原值）		same:VMTX_SNAP_I
 VAR_MATRIX_UNDERSCORE_DIGITS	var	call	VMTX_SNAP_I = VMTX_I2:2:4\nVMTX_I2:2:4 = 918\nCVTMP = VMTX_I2:2:4	自动生成：标识符下划线与数字组合及二维边界内访问		int:918
 VAR_MATRIX_UNDERSCORE_DIGITS_RESTORED	var	call	VMTX_I2:2:4 = VMTX_SNAP_I\nCVTMP = VMTX_I2:2:4	自动生成：标识符下划线与数字组合及二维边界内访问（还原后读回原值）		same:VMTX_SNAP_I
 VAR_MATRIX_VARSET_RANGE	var	call	VMTX_SNAP_I = VMTX_I1:2\nVMTX_I1:2 = 91\nVARSET VMTX_I1, 0, 0, 8\nCVTMP = VMTX_I1:2	自动生成：VARSET 指定全数组填零		int:0
@@ -631,15 +631,15 @@ VST_CLEAR	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT"
 VST_CLEAR_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：清空后行数为 0（释放后状态还原）		int:0
 VST_DT_COLUMN_LENGTH	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_COLUMN_LENGTH("VMTX_DT")	自动生成：数据表：内置 id 列加自定义列共 2 列		int:2
 VST_DT_COLUMN_LENGTH_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：内置 id 列加自定义列共 2 列（释放后状态还原）		int:0
-VST_DT_COLUMN_NAMES	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_COLUMN_NAMES("VMTX_DT", STR)\nCVTMP_S '= STR:0	自动生成：数据表：列名 REF 数组首项为 id		str:id
-VST_DT_COLUMN_NAMES_RELEASED	var	call	CVTMP = DT_COLUMN_NAMES("VMTX_DT", STR)\nCVTMP_S '= STR:0\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：列名 REF 数组首项为 id（释放后状态还原）		str:id
+VST_DT_COLUMN_NAMES	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_COLUMN_NAMES("VMTX_DT", SMOKE_STR)\nCVTMP_S '= SMOKE_STR:0	自动生成：数据表：列名 REF 数组首项为 id		str:id
+VST_DT_COLUMN_NAMES_RELEASED	var	call	CVTMP = DT_COLUMN_NAMES("VMTX_DT", SMOKE_STR)\nCVTMP_S '= SMOKE_STR:0\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：列名 REF 数组首项为 id（释放后状态还原）		str:id
 VST_DT_NOCASE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "Name", "string")\nCVTMP = DT_NOCASE("VMTX_DT", 1)\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "NAME")	自动生成：数据表：NOCASE 后列名查找忽略大小写		int:1
 VST_DT_NOCASE_RELEASED	var	call	CVTMP = DT_NOCASE("VMTX_DT", 0)\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "Name")\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：NOCASE 后列名查找忽略大小写（释放后状态还原）		int:1
-VST_ROW_SET	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nFLAG:0 = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_ROW_SET("VMTX_DT", FLAG:0, "c0", 29)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：按行 id 更新单元格后读回新值		int:29
+VST_ROW_SET	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nSMOKE_FLAG:0 = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_ROW_SET("VMTX_DT", SMOKE_FLAG:0, "c0", 29)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：按行 id 更新单元格后读回新值		int:29
 VST_ROW_SET_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：按行 id 更新单元格后读回新值（释放后状态还原）		int:0
 VST_ROW_REMOVE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_ROW_REMOVE("VMTX_DT", CVTMP)\nCVTMP = DT_ROW_LENGTH("VMTX_DT")	自动生成：数据表：按行 id 删除后行数为 0		int:0
 VST_ROW_REMOVE_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：按行 id 删除后行数为 0（释放后状态还原）		int:0
-VST_DT_CELL_GETS	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "string")\nFLAG:0 = DT_ROW_ADD("VMTX_DT", "c0", "hello")\nCVTMP_S '= DT_CELL_GETS("VMTX_DT", FLAG:0, "c0", 1)	自动生成：数据表：按行 id 读取字符串单元格		str:hello
+VST_DT_CELL_GETS	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "string")\nSMOKE_FLAG:0 = DT_ROW_ADD("VMTX_DT", "c0", "hello")\nCVTMP_S '= DT_CELL_GETS("VMTX_DT", SMOKE_FLAG:0, "c0", 1)	自动生成：数据表：按行 id 读取字符串单元格		str:hello
 VST_DT_CELL_GETS_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：按行 id 读取字符串单元格（释放后状态还原）		int:1
 VST_DT_CELL_ISNULL	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "string")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_ISNULL("VMTX_DT", 0, "c0")	自动生成：数据表：未写入单元格为 null		int:1
 VST_DT_CELL_ISNULL_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：未写入单元格为 null（释放后状态还原）		int:1
@@ -657,7 +657,7 @@ VST_DT_CELL_GET	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VM
 VST_DT_CELL_GET_RELEASED	var	call	CVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 0)\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写后读回同一单元格（释放后状态还原）		int:1
 VST_DT_CELL_SET_ID	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", CVTMP, "c0", 4242, 1)	自动生成：数据表：按行 id 写单元格		int:1
 VST_DT_CELL_SET_ID_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：按行 id 写单元格（释放后状态还原）		int:1
-VST_DT_CELL_GET_ID	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nFLAG:0 = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", FLAG:0, "c0", 4242, 1)\nCVTMP = DT_CELL_GET("VMTX_DT", FLAG:0, "c0", 1)	自动生成：数据表：按行 id 读单元格		int:4242
+VST_DT_CELL_GET_ID	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nSMOKE_FLAG:0 = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", SMOKE_FLAG:0, "c0", 4242, 1)\nCVTMP = DT_CELL_GET("VMTX_DT", SMOKE_FLAG:0, "c0", 1)	自动生成：数据表：按行 id 读单元格		int:4242
 VST_DT_CELL_GET_ID_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：按行 id 读单元格（释放后状态还原）		int:1
 VST_DT_CELL_SET_BAD_COLUMN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "missing", 4242)	自动生成：数据表：写入不存在的列返回 -3		int:-3
 VST_DT_CELL_SET_BAD_COLUMN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写入不存在的列返回 -3（释放后状态还原）		int:1
@@ -679,7 +679,7 @@ VST_XML_RT	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")\nCVTMP = X
 VST_XML_RT_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：写后读回新文本（释放后状态还原）		int:1
 VST_XML_RESTORE	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")\nCVTMP = XML_SET(0, "/root/a", "v1")\nCVTMP = XML_SET(0, "/root/a", "v0")\nCVTMP = XML_GET(0, "/root/a", 1, 1)\nCVTMP_S '= RESULTS:0	自动生成：XML：写回原文本后读回原值（可还原）		str:v0
 VST_XML_RESTORE_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：写回原文本后读回原值（可还原）（释放后状态还原）		int:1
-VST_DT_XML_ROUNDTRIP	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 37)\nCVTMP_S '= DT_TOXML("VMTX_DT", STR:0)\nCVTMP = DT_CLEAR("VMTX_DT")\nCVTMP = DT_FROMXML("VMTX_DT", STR:0, CVTMP_S)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：导出 XML、清空并导入后读回单元格		int:37
+VST_DT_XML_ROUNDTRIP	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 37)\nCVTMP_S '= DT_TOXML("VMTX_DT", SMOKE_STR:0)\nCVTMP = DT_CLEAR("VMTX_DT")\nCVTMP = DT_FROMXML("VMTX_DT", SMOKE_STR:0, CVTMP_S)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：导出 XML、清空并导入后读回单元格		int:37
 VST_DT_XML_ROUNDTRIP_RELEASED	var	call	CVTMP = DT_CLEAR("VMTX_DT")\nCVTMP = DT_ROW_LENGTH("VMTX_DT")\nCVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：导出 XML、清空并导入后读回单元格（释放后状态还原）		int:0
 VST_XML_ADDNODE	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>old</a></root>")\nCVTMP = XML_ADDNODE(0, "/root/a", "<b>new</b>")\nCVTMP = XML_GET(0, "/root/a/b", CVTMP_S, 1)	自动生成：XML：在目标节点后添加节点		str:new
 VST_XML_ADDNODE_RELEASED	var	call	CVTMP = XML_RELEASE(0)\nCVTMP = XML_EXIST(0)	自动生成：XML：在目标节点后添加节点（释放后状态还原）		int:0

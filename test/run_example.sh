@@ -204,15 +204,21 @@ if [ "$SELECTION" = "66" ] || [ "$SELECTION" = "0" ]; then
             INDEX) UNDECL_LINE='PRINTV UDECL66:0' ;;
             TOPLEVEL) UNDECL_LINE='UDECL66 = 1'; EXPECT_LINE=6 ;;
             SYSTEM_STR) UNDECL_LINE='S = "ab"'; EXPECT_TEXT='类型为 Int' ;;
-            VARSIZE_LITERAL) UNDECL_LINE='PRINTV VARSIZE("UDECL66")'; EXPECT_TEXT='VARSIZE：未声明的变量名"UDECL66"'; EXPECT_PHASE='^表达式 ' ;;
-            VARSIZE_DYNAMIC) UNDECL_LINE='PRINTV VARSIZE("UDECL" + TOSTR(66))'; EXPECT_TEXT='VARSIZE：未声明的变量名"UDECL66"'; EXPECT_PHASE='^表达式 ' ;;
+            VARSIZE_LITERAL) UNDECL_LINE='PRINTV VARSIZE("UDECL66")'; EXPECT_TEXT='VARSIZE函数的第1个参数不是变量名'; EXPECT_LINE=6 ;;
+            VARSIZE_DYNAMIC) UNDECL_LINE='PRINTV VARSIZE(UNDECL_NAME66)'; EXPECT_TEXT='VARSIZE：第1个参数("UDECL66")不是变量名'; EXPECT_PHASE='^表达式 '; EXPECT_LINE=8 ;;
             GETVAR) UNDECL_LINE='PRINTV GETVAR("UDECL66:0")'; EXPECT_TEXT='未声明的变量名"UDECL66"'; EXPECT_PHASE='^表达式 ' ;;
             GETVARS) UNDECL_LINE='PRINTS GETVARS("UDECL66:0")'; EXPECT_TEXT='未声明的变量名"UDECL66"'; EXPECT_PHASE='^表达式 ' ;;
             LITERAL) UNDECL_LINE='PRINTL VARSIZE("UDECL66")' ;;
         esac
         {
             if [ "$UNDECL_KIND" = TOPLEVEL ]; then printf '%s\n' '#DIM UDECL66'; fi
-            printf '%s\n' '@SYSTEM_TITLE' 'CALL F66' 'QUIT' '@F66' "$UNDECL_LINE"
+            printf '%s\n' '@SYSTEM_TITLE' 'CALL F66' 'QUIT' '@F66'
+            if [ "$UNDECL_KIND" = VARSIZE_DYNAMIC ]; then
+                printf '%s\n' '#DIMS UNDECL_NAME66' "UNDECL_NAME66 '= \"UDECL66\""
+            fi
+            case "$UNDECL_KIND" in VARSIZE_*) printf '%s\n' 'PRINTL 66_VARSIZE_ENTERED' ;; esac
+            printf '%s\n' "$UNDECL_LINE"
+            case "$UNDECL_KIND" in VARSIZE_*) printf '%s\n' 'PRINTL 66_VARSIZE_RETURNED' ;; esac
             if [ "$UNDECL_KIND" = LITERAL ]; then
                 printf '%s\n' 'PRINTL UDECL66:0' 'X = 1' 'PRINTL X' 'PRINTV X' 'PRINTL'
             fi
@@ -234,6 +240,15 @@ if [ "$SELECTION" = "66" ] || [ "$SELECTION" = "0" ]; then
                 if printf '%s' "$NEGATIVE_OUT" | grep -q '\[parse error\]'; then UNDECL_OK=0; fi
                 if ! printf '%s' "$NEGATIVE_OUT" | grep -q '执行出错（Error）'; then UNDECL_OK=0; fi
             fi
+            if [ "$UNDECL_KIND" = VARSIZE_LITERAL ]; then
+                if printf '%s' "$NEGATIVE_OUT" | grep -q '^表达式 '; then UNDECL_OK=0; fi
+            fi
+            if [ "$UNDECL_KIND" = VARSIZE_DYNAMIC ]; then
+                if ! printf '%s\n' "$NEGATIVE_OUT" | grep -Fxq '66_VARSIZE_ENTERED'; then UNDECL_OK=0; fi
+            fi
+            case "$UNDECL_KIND" in
+                VARSIZE_*) if printf '%s\n' "$NEGATIVE_OUT" | grep -Fxq '66_VARSIZE_RETURNED'; then UNDECL_OK=0; fi ;;
+            esac
             if [ "$UNDECL_KIND" = INT ] || [ "$UNDECL_KIND" = STR ]; then
                 if printf '%s' "$NEGATIVE_OUT" | grep -q '类型为 Int'; then UNDECL_OK=0; fi
             fi
@@ -297,7 +312,7 @@ if [ "$SELECTION" = "35" ]; then
                 { printf '%s\n' '@SYSTEM_TITLE'; printf '%b\n' "$snippet"; printf '%s\n' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
             REF_CONST_TARGET_X)
                 printf '%s\n' '#DIM CONST VMTX_CI = 77' > "$ERROR_GAME/ERB/T.ERH"
-                { printf '%s\n' '@SYSTEM_TITLE' 'CALL REF_CONST_TARGET_SMOKE, VMTX_CI' 'QUIT' '@REF_CONST_TARGET_SMOKE(V)' '#DIM REF V' 'V += 1' 'RETURN'; } > "$ERROR_GAME/ERB/T.ERB" ;;
+                { printf '%s\n' '@SYSTEM_TITLE' 'CALL REF_CONST_TARGET_SMOKE, VMTX_CI' 'QUIT' '@REF_CONST_TARGET_SMOKE(CONST_REF_VALUE)' '#DIM REF CONST_REF_VALUE' 'CONST_REF_VALUE += 1' 'RETURN'; } > "$ERROR_GAME/ERB/T.ERB" ;;
             CONST_ASSIGN_X)
                 printf '%s\n' '#DIM CONST VMTX_CI = 77' > "$ERROR_GAME/ERB/T.ERH"
                 { printf '%s\n' '@SYSTEM_TITLE'; printf '%b\n' "$snippet"; printf '%s\n' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;

@@ -2391,6 +2391,85 @@ int main(int argc, char* argv[]) {
         check(line && line->isError, "C8 undefined FORM assignment remains disabled");
     }
 
+    {
+        ProcessState state;
+        VariableStorage storage;
+        EraParseTable table(&state);
+        table.setVariableStorage(&storage);
+        const QStringList source{
+            QStringLiteral("@MAIN"),
+            QStringLiteral("#DIMS SIZE_NAME"),
+            QStringLiteral("#DIM SIZE_ARRAY, 4"),
+            QStringLiteral("SIZE_NAME '= \"NO_SIZE_ARRAY\""),
+            QStringLiteral("RESULT = VARSIZE(\"NO_SIZE_ARRAY\")"),
+            QStringLiteral("RESULT = VARSIZE(SIZE_NAME)"),
+            QStringLiteral("RESULT = VARSIZE(\"SIZE_ARRAY\")"),
+            QStringLiteral("RESULT = VARSIZE(\"ARG\")"),
+            QStringLiteral("PRINTL VARSIZE(\"NO_SIZE_ARRAY\")"),
+            QStringLiteral("RETURN"),
+        };
+        check(table.loadScript("varsize.ERB", table.buildScriptAst("varsize.ERB", source,
+                                                                  "varsize.ERB")),
+              "VARSIZE phase fixture loads");
+        table.markLoadComplete();
+        const auto* literal = table.lineAt("varsize.ERB", 4);
+        check(literal && literal->isError && literal->argument.typeError ==
+                  QStringLiteral("VARSIZE函数的第1个参数不是变量名"),
+              "VARSIZE unknown literal is rejected at load time");
+        bool othersValid = true;
+        for (int i : {5, 6, 7, 8}) {
+            const auto* line = table.lineAt("varsize.ERB", i);
+            othersValid = othersValid && line && !line->isError;
+        }
+        check(othersValid,
+              "VARSIZE variable strings, declared private/system names and PRINTL stay valid");
+        int literalDiagnostics = 0;
+        for (const auto& diagnostic : table.parseDiagnostics().all()) {
+            if (diagnostic.message == QStringLiteral("VARSIZE函数的第1个参数不是变量名")) {
+                ++literalDiagnostics;
+                check(diagnostic.file == QStringLiteral("varsize.ERB") && diagnostic.line == 5,
+                      "VARSIZE literal diagnostic retains file and line");
+            }
+        }
+        check(literalDiagnostics == 1, "VARSIZE literal emits one diagnostic");
+    }
+
+    {
+        ProcessState state;
+        VariableStorage storage;
+        EraParseTable table(&state);
+        table.setVariableStorage(&storage);
+        const QStringList source{
+            QStringLiteral("@MAIN"),
+            QStringLiteral("#DIM NAMED_TARGET"),
+            QStringLiteral("#DIMS REF_SELECTOR"),
+            QStringLiteral("REF_SELECTOR '= \"NAMED_TARGET\""),
+            QStringLiteral("CALL NAMED_REF, \"NAMED_TARGET\""),
+            QStringLiteral("CALL NAMED_REF, REF_SELECTOR"),
+            QStringLiteral("CALL NAMED_REF, 1"),
+            QStringLiteral("CALL NAMED_REF"),
+            QStringLiteral("RETURN"),
+            QStringLiteral("@NAMED_REF(REF_VALUE)"),
+            QStringLiteral("#DIM REFBYNAME REF_VALUE"),
+            QStringLiteral("REF_VALUE += 1"),
+            QStringLiteral("RETURN"),
+        };
+        check(table.loadScript("ref-name.ERB", table.buildScriptAst("ref-name.ERB", source,
+                                                                   "ref-name.ERB")),
+              "REFBYNAME CALL fixture loads");
+        table.markLoadComplete();
+        bool validCallsClean = true;
+        QSet<int> invalidCalls;
+        for (const auto& diagnostic : table.parseDiagnostics().all()) {
+            if (diagnostic.line == 5 || diagnostic.line == 6) validCallsClean = false;
+            if (diagnostic.message.contains(QStringLiteral("REFBYNAME 实参需要变量名字符串")))
+                invalidCalls.insert(diagnostic.line);
+        }
+        check(validCallsClean, "REFBYNAME CALL accepts literal and variable string selectors");
+        check(invalidCalls == QSet<int>{7, 8},
+              "REFBYNAME CALL still rejects integer and omitted selectors");
+    }
+
     qDebug() << "\n================================";
     if (g_failures == 0) qDebug() << "ALL PASS";
     else qDebug() << g_failures << "FAILURE(S)";

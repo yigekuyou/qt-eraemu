@@ -7,8 +7,9 @@
 #      比只写裸命令名有意义得多，且不需要读 C# 源码。
 #
 # 产出：
-#   test/data/doc_smoke.tsv          每条的调用清单（可人工复核，也供生成器消费）
-#   test/example/ERB/35_DOC_SMOKE.ERB  文档语义冒烟组（分组 35）
+#   test/data/doc_smoke.draft.tsv    从文档重建的机械草稿，不覆盖复核清单
+#   test/example/ERB/35_DOC_SMOKE.ERB/.ERH  文档语义冒烟组及广域声明（分组 35）
+# 输入：test/data/doc_smoke.tsv 是人工复核源；生成器读取它生成 ERB/ERH。
 #
 # 模式（mode 列）：
 #   call       直接调用（参数取自文档，纯计算或可安全重复）
@@ -17,7 +18,7 @@
 #              在 ERB 里以注释行保留，注明原因
 #
 # 用法：
-#   python3 test/gen_doc_smoke.py            # 生成 tsv 与 ERB
+#   python3 test/gen_doc_smoke.py            # 重建 draft，并从复核源生成 ERB/ERH
 #   python3 test/gen_doc_smoke.py --check    # 只打印统计
 # ---------------------------------------------------------------------------
 import pathlib
@@ -43,7 +44,7 @@ ARG_OF = {
     "数值表达式": "1", "数值": "1", "整数": "1",
     "字符串表达式": '"a"', "字符串": '"a"',
     "FORM格式文本": '"a"', "FORM格式字符串": '"a"', "FORM格式字符串表达式": '"a"',
-    "变量名": "FLAG", "变量": "CVTMP",
+    "变量名": "SMOKE_FLAG", "变量": "CVTMP",
     "数值型变量": "CVTMP", "字符串型变量": "CVTMP_S",
     "数值变量": "CVTMP", "字符串变量": "CVTMP_S",
     "目标变量": "CVTMP", "数组变量": "CVTMP", "一维数组": "CVTMP",
@@ -207,8 +208,8 @@ VAR_DECLS = [
     "#DIM VMTX_CHARCOUNT",
     "#DIM VMTX_OLD_TARGET",
     "#DIM VMTX_CHARID",
-    "#DIMS i",
-    # 公共 B3/B4 行独享夹具；逐元素快照/恢复，避免修改 FLAG/STR 和变量矩阵。
+    "#DIM VMTX_SELECTOR",
+    # 公共 B3/B4 行独享夹具；逐元素快照/恢复，避免修改 SMOKE_FLAG/SMOKE_STR 和变量矩阵。
     "#DIM DOC_STATE_I, 4",
     "#DIM DOC_STATE_J, 4",
     "#DIMS DOC_STATE_S, 4",
@@ -302,8 +303,8 @@ VAR_CASES = [
     ], "int:1", "C# UserDefinedVariableToken 尺寸来自声明 Lengths；VARSET 改值但不改尺寸，旧元素保留可读；没有 VARRESET 指令或运行期缩容操作"),
     ("VAR_MATRIX_VARSIZE_EXPR_NAME",  ['CVTMP = VARSIZE(VMTX_I1)'], "int:8",
      "VARSIZE 以变量表达式作为名字实参"),
-    ("VAR_MATRIX_FORMATTED_NAME", ['i = 2', 'VMTX_I2:2:4 = 919', 'CVTMP = VARSIZE(@"VMTX_I%i%") + (VMTX_I2:2:4 == 919)'], "int:5",
-     "C# FormatPercent 用变量值替换 %i%，VARSIZE 查询 VMTX_I2 首维为 4，再加元素比较值 1"),
+    ("VAR_MATRIX_FORMATTED_NAME", ['VMTX_SELECTOR = 2', 'VMTX_I2:2:4 = 919', 'CVTMP = VARSIZE(@"VMTX_I%VMTX_SELECTOR%") + (VMTX_I2:2:4 == 919)'], "int:5",
+     "C# FormatPercent 用变量值替换 %VMTX_SELECTOR%，VARSIZE 查询 VMTX_I2 首维为 4，再加元素比较值 1"),
     ("VAR_MATRIX_VARSIZE_STRING_NAME", ['CVTMP = VARSIZE("VMTX_I1")'], "int:8",
      "VARSIZE 以字符串字面量作为名字实参"),
     ("VAR_MATRIX_ARRAYCOPY_VAR_NAME", [
@@ -315,9 +316,9 @@ VAR_CASES = [
         'CVTMP = VMTX_I1_COPY:3'
     ], "int:732", "C# ARRAYCOPY 对字符串表达式求值并按结果查找源与目标数组名"),
     ("VAR_MATRIX_ARRAYCOPY_FORMAT_NAME", [
-        'i = 2', 'VMTX_I2:2:4 = 733', 'ARRAYCOPY @"VMTX_I%i%", @"VMTX_I%i%_COPY"',
+        'VMTX_SELECTOR = 2', 'VMTX_I2:2:4 = 733', 'ARRAYCOPY @"VMTX_I%VMTX_SELECTOR%", @"VMTX_I%VMTX_SELECTOR%_COPY"',
         'CVTMP = VMTX_I2_COPY:2:4'
-    ], "int:733", "C# ARRAYCOPY 对格式化字符串执行 %i% 替换后查找源与目标数组名"),
+    ], "int:733", "C# ARRAYCOPY 对格式化字符串执行 %VMTX_SELECTOR% 替换后查找源与目标数组名"),
     ("VAR_MATRIX_UNDERSCORE_DIGITS", ['VMTX_I2:2:4 = 918', 'CVTMP = VMTX_I2:2:4'], "int:918",
      "标识符下划线与数字组合及二维边界内访问"),
     ("VAR_MATRIX_VARSET_RANGE", ['VMTX_I1:2 = 91', 'VARSET VMTX_I1, 0, 0, 8', 'CVTMP = VMTX_I1:2'], "int:0",
@@ -552,19 +553,19 @@ VAR_HELPERS = [
     "VMTX_LOCAL += 1",
     "RETURNF VMTX_LOCAL",
     "",
-    "@VMTX_REF_SCALAR(V)",
-    "#DIM REF V",
-    "V += 5",
+    "@VMTX_REF_SCALAR(VMTX_REF_VALUE)",
+    "#DIM REF VMTX_REF_VALUE",
+    "VMTX_REF_VALUE += 5",
     "RETURN",
     "",
-    "@VMTX_REF_BYNAME(V)",
-    "#DIM REFBYNAME V",
-    "V += 5",
+    "@VMTX_REF_BYNAME(VMTX_REF_VALUE)",
+    "#DIM REFBYNAME VMTX_REF_VALUE",
+    "VMTX_REF_VALUE += 5",
     "RETURN",
     "",
-    "@VMTX_REF_ARRAY(V)",
-    "#DIM REF V, 0",
-    "V:2 += 5",
+    "@VMTX_REF_ARRAY(VMTX_REF_VALUE)",
+    "#DIM REF VMTX_REF_VALUE, 0",
+    "VMTX_REF_VALUE:2 += 5",
     "RETURN",
 ]
 
@@ -613,11 +614,11 @@ STORE_CASES = [
     ("VST_DT_COLUMN_NAMES", [
         'CVTMP = DT_CREATE("VMTX_DT")',
         'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
-        'CVTMP = DT_COLUMN_NAMES("VMTX_DT", STR)',
-        "CVTMP_S '= STR:0",
+        'CVTMP = DT_COLUMN_NAMES("VMTX_DT", SMOKE_STR)',
+        "CVTMP_S '= SMOKE_STR:0",
     ], "str:id", "数据表：列名 REF 数组首项为 id",
-     ['CVTMP = DT_COLUMN_NAMES("VMTX_DT", STR)',
-      "CVTMP_S '= STR:0",
+     ['CVTMP = DT_COLUMN_NAMES("VMTX_DT", SMOKE_STR)',
+      "CVTMP_S '= SMOKE_STR:0",
       'CVTMP = DT_RELEASE("VMTX_DT")'], "str:id"),
 
     ("VST_DT_NOCASE", [
@@ -633,8 +634,8 @@ STORE_CASES = [
     ("VST_ROW_SET", [
         'CVTMP = DT_CREATE("VMTX_DT")',
         'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
-        'FLAG:0 = DT_ROW_ADD("VMTX_DT", "c0", 17)',
-        'CVTMP = DT_ROW_SET("VMTX_DT", FLAG:0, "c0", 29)',
+        'SMOKE_FLAG:0 = DT_ROW_ADD("VMTX_DT", "c0", 17)',
+        'CVTMP = DT_ROW_SET("VMTX_DT", SMOKE_FLAG:0, "c0", 29)',
         'CVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")',
     ], "int:29", "数据表：按行 id 更新单元格后读回新值",
      ['CVTMP = DT_RELEASE("VMTX_DT")', 'CVTMP = DT_EXIST("VMTX_DT")'], "int:0"),
@@ -651,8 +652,8 @@ STORE_CASES = [
     ("VST_DT_CELL_GETS", [
         'CVTMP = DT_CREATE("VMTX_DT")',
         'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "string")',
-        'FLAG:0 = DT_ROW_ADD("VMTX_DT", "c0", "hello")',
-        'CVTMP_S \'= DT_CELL_GETS("VMTX_DT", FLAG:0, "c0", 1)',
+        'SMOKE_FLAG:0 = DT_ROW_ADD("VMTX_DT", "c0", "hello")',
+        'CVTMP_S \'= DT_CELL_GETS("VMTX_DT", SMOKE_FLAG:0, "c0", 1)',
     ], "str:hello", "数据表：按行 id 读取字符串单元格",
      ['CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
 
@@ -727,9 +728,9 @@ STORE_CASES = [
     ("VST_DT_CELL_GET_ID", [
         'CVTMP = DT_CREATE("VMTX_DT")',
         'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
-        'FLAG:0 = DT_ROW_ADD("VMTX_DT")',
-        'CVTMP = DT_CELL_SET("VMTX_DT", FLAG:0, "c0", 4242, 1)',
-        'CVTMP = DT_CELL_GET("VMTX_DT", FLAG:0, "c0", 1)',
+        'SMOKE_FLAG:0 = DT_ROW_ADD("VMTX_DT")',
+        'CVTMP = DT_CELL_SET("VMTX_DT", SMOKE_FLAG:0, "c0", 4242, 1)',
+        'CVTMP = DT_CELL_GET("VMTX_DT", SMOKE_FLAG:0, "c0", 1)',
     ], "int:4242", "数据表：按行 id 读单元格",
      ['CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
 
@@ -813,9 +814,9 @@ STORE_CASES = [
         'CVTMP = DT_CREATE("VMTX_DT")',
         'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
         'CVTMP = DT_ROW_ADD("VMTX_DT", "c0", 37)',
-        'CVTMP_S \'= DT_TOXML("VMTX_DT", STR:0)',
+        'CVTMP_S \'= DT_TOXML("VMTX_DT", SMOKE_STR:0)',
         'CVTMP = DT_CLEAR("VMTX_DT")',
-        'CVTMP = DT_FROMXML("VMTX_DT", STR:0, CVTMP_S)',
+        'CVTMP = DT_FROMXML("VMTX_DT", SMOKE_STR:0, CVTMP_S)',
         'CVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")',
     ], "int:37", "数据表：导出 XML、清空并导入后读回单元格",
      ['CVTMP = DT_CLEAR("VMTX_DT")', 'CVTMP = DT_ROW_LENGTH("VMTX_DT")',
@@ -1104,9 +1105,9 @@ def main() -> int:
         "#DIM NONG",
         "#DIM CVTMP",
         "#DIMS CVTMP_S",
-        "#DIMS S",
-        "#DIM FLAG, 4",
-        "#DIMS STR, 4",
+        "#DIMS FIX_S",
+        "#DIM SMOKE_FLAG, 4",
+        "#DIMS SMOKE_STR, 4",
         "#DIM SMOKE_IDX = 1",
         "#DIMS SMOKE_S, 3, 3",
         "#DIM SMOKE_I",

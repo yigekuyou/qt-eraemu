@@ -1,9 +1,9 @@
 ; Private DYNAMIC interpolation used in combat damage messages.
 @BATTLE_DYNAMIC_NAME()
 #FUNCTIONS
-#DIMS DYNAMIC S
-S '= "勇者"
-LOCALS '= @"%S%の攻撃"
+#DIMS DYNAMIC BATTLE_TEXT
+BATTLE_TEXT '= "勇者"
+LOCALS '= @"%BATTLE_TEXT%の攻撃"
 RETURNF LOCALS
 
 ; Exercise the exact nested formatted-string call used by skill drawing.
@@ -17,9 +17,9 @@ RETURNF LOCALS
 ; Ordinary CALL must retain its caller scope after evaluating a method argument.
 ; The second argument is the private name used by the combat message/skill.
 @BATTLE_DRAW_CALL()
-#DIMS DYNAMIC S
-S '= "勇者"
-CALL BATTLE_DRAW_RECEIVE(BATTLE_TAG_SHAPE(), @"%S%の攻撃")
+#DIMS DYNAMIC BATTLE_TEXT
+BATTLE_TEXT '= "勇者"
+CALL BATTLE_DRAW_RECEIVE(BATTLE_TAG_SHAPE(), @"%BATTLE_TEXT%の攻撃")
 RETURN
 
 @BATTLE_DRAW_RECEIVE(ARGTEXT, NAME_TEXT)
@@ -34,21 +34,21 @@ RETURN
 
 ; Combat retains private accumulators across CALL and expression methods.
 @BATTLE_DRAW_ACCUMULATE()
-#DIMS DYNAMIC S
+#DIMS DYNAMIC BATTLE_TEXT
 #DIMS DYNAMIC EQUIP_SKILL_STR1
-S '= "勇者"
+BATTLE_TEXT '= "勇者"
 CALL BATTLE_CASTABLE()
 FOR LOCAL, 0, 2
     LOCALS = %TAG_PRINT_SHAPE(@"@C:{1}@@B:7@[3] 斬撃@/B@@/C@", 20, 1)%
     EQUIP_SKILL_STR1 += CONV_TAG2H(LOCALS)
 NEXT
 RESULTS:0 = %EQUIP_SKILL_STR1%
-RESULTS:1 = %S%の攻撃
+RESULTS:1 = %BATTLE_TEXT%の攻撃
 RETURN
 
 @BATTLE_CASTABLE()
-#DIMS DYNAMIC S
-S '= "敵"
+#DIMS DYNAMIC BATTLE_TEXT
+BATTLE_TEXT '= "敵"
 RETURN 1
 
 ; Reduced CLOSE_COMBAT_DRAW_MEMBER_WINDOW -> DRAW_SKILL_BUTTON path.

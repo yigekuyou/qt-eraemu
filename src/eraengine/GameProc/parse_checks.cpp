@@ -310,6 +310,17 @@ void checkCallStatementArgs(const ParseIrView& view, const LogicalLine& line,
         const QSharedPointer<ExpressionNode> ast = actualPtr ? actualPtr->ast : QSharedPointer<ExpressionNode>();
         const auto* var = ast ? dynamic_cast<const VariableNode*>(ast.data()) : nullptr;
         if (formal.isReference) {
+            // REFBYNAME transports a string lookup, as checkUserCallArgs and
+            // ScriptRunner do; it cannot require a VariableNode actual.
+            if (formal.isReferenceByName) {
+                if (omitted || !ast || ast->valueType() != OperandType::Str)
+                    diags.add(DiagSeverity::Error, DiagCode::kArgCheck,
+                        line.position.filename, line.position.lineNumber, line.position.column, 0,
+                        QCoreApplication::translate("ParseDiagnostics",
+                            "函数 @%1 的第 %2 个 REFBYNAME 实参需要变量名字符串（运行到该行会失败）")
+                            .arg(shown).arg(i + 1));
+                continue;
+            }
             // C# ConvertArg：REF 形参省略 = 错误；实参必须是同类型、同维数的非角色数组变量。
             QString err;
             if (omitted) {

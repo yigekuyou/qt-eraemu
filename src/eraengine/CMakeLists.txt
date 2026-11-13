@@ -483,6 +483,7 @@ eraengine_add_test(test_train_reset)
 eraengine_add_test(test_ecd_command_coverage)
 eraengine_add_test(test_print_template)
 eraengine_add_test(test_extension_registry)
+add_test(NAME test_extension_registry COMMAND test_extension_registry)
 eraengine_add_test(test_audio_pipeline)
 add_test(NAME test_audio_pipeline COMMAND test_audio_pipeline)
 # 播放契约（不含声卡）：重复 PLAYBGM 必须重发 channelPlay、容量收缩只停被裁管线、

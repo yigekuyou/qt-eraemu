@@ -251,18 +251,22 @@ int main(int argc, char* argv[]) {
         // 目录装配（ExtensionCatalog）是唯一知道「有哪些扩展」的地方
         // （本测试不 include ee_extension.h —— 验证的正是这个性质）
         ExtHost freshHost(true);   // 装配副作用：EE 名字进入解析期声明
-        check(AstBuilder::isKnownInstructionName(QStringLiteral("CHKVARDATA"))
-                  && AstBuilder::isKnownInstructionName(QStringLiteral("CHKGLOBALDATA"))
-                  && AstBuilder::isKnownInstructionName(QStringLiteral("FIND_VARDATA")),
-              "注册类构造即装入 EE 扩展（EE 头只在注册类里被实现）");
+        check(AstBuilder::isKnownInstructionName(QStringLiteral("GETMEMORYUSAGE"))
+                  && AstBuilder::isKnownInstructionName(QStringLiteral("EXISTSOUND"))
+                  && AstBuilder::isKnownInstructionName(QStringLiteral("UPDATECHECK")),
+              "目录装配登记 EE 扩展（测试不依赖 EE 实现头）");
+        check(findBuiltinFunction("CHKVARDATA") && findBuiltinFunction("CHKGLOBALDATA")
+                  && findBuiltinFunction("FIND_VARDATA"),
+              "存档查询函数由核心函数表提供");
 
         VariableStorage storage;
         ExecutionEngine engine(&storage, nullptr);   // 构造 -> 注册类装入 EE 扩展 + 填服务
         ExpressionEvaluator evaluator;
         QTemporaryDir saves;
         check(saves.isValid(), "存档测试临时目录创建成功");
-        evaluator.setCharacterDirectory(saves.path());
         evaluator.setSaveDirectory(saves.path());
+        // setSaveDirectory 会把数据目录重置为 ../dat，夹具的显式目录须最后设置。
+        evaluator.setCharacterDirectory(saves.path());
         const auto checkSave = [&](const QString& expression) {
             ExpressionLexer lexer;
             ExpressionParser parser;
@@ -620,6 +624,65 @@ int main(int argc, char* argv[]) {
               "missing DEFAULT AST reports execution error");
 
 
+    }
+
+    // XML 的 RefString 是单个数组元素引用；所有修改命令都应回写同一元素。
+    {
+        VariableStorage storage;
+        ExpressionEvaluator evaluator;
+        ExecutionEngine engine(&storage);
+        engine.setExpressionEvaluator(&evaluator);
+        engine.extensionContext().assignVariable = [&](const ExpressionNode& target, const QVariant& value) {
+            return evaluator.assignNodeValue(target, &storage, nullptr, value);
+        };
+        evaluator.setExtensionFunctionInvoker(
+            [&](const QString& name, const QList<QVariant>& args,
+                const QList<const ExpressionNode*>& nodes, QVariant& out) {
+                return engine.extensionDispatcher().runExpression(name, args, nodes, out);
+            });
+        struct XmlEdit {
+            QString name;
+            QString args;
+            QString expected;
+        };
+        const QList<XmlEdit> edits{
+            {"XML_SET", "\"/root/div\", \"changed\", 0, 1",
+             "<root><div k=\"v\">changed</div><keep>safe</keep></root>"},
+            {"XML_ADDATTRIBUTE", "\"/root/div\", \"width\", \"7000\"",
+             "<root><div k=\"v\" width=\"7000\">one</div><keep>safe</keep></root>"},
+            {"XML_ADDNODE", "\"/root\", \"<added>new</added>\"",
+             "<root><div k=\"v\">one</div><keep>safe</keep><added>new</added></root>"},
+            {"XML_REMOVENODE", "\"/root/div\"", "<root><keep>safe</keep></root>"},
+            {"XML_REMOVEATTRIBUTE", "\"/root/div/@k\"",
+             "<root><div>one</div><keep>safe</keep></root>"},
+            {"XML_REPLACE", "\"/root/div\", \"<new>replaced</new>\"",
+             "<root><new>replaced</new><keep>safe</keep></root>"},
+        };
+        for (const auto& edit : edits) {
+            for (bool asExpression : {false, true}) {
+                storage.setLocalInt(0, 1);
+                storage.setLocalStr(0, "zero");
+                storage.setLocalStr(1, "neighbor");
+                storage.setLocalStr(2, "<root><div k='v'>one</div><keep>safe</keep></root>");
+                storage.setLocalStr(3, "after");
+                const QString args = "LOCALS:(LOCAL + 1), " + edit.args;
+                qint64 result = 0;
+                if (asExpression) {
+                    const auto ast = parseExpr(edit.name + "(" + args + ")");
+                    if (ast) result = evaluator.evaluate(*ast, &storage).toLongLong();
+                } else {
+                    const auto line = AstBuilder::build(edit.name + " " + args, {}, parseExpr);
+                    if (engine.executeInstruction(line))
+                        result = storage.getSystemVariable("RESULT", 0);
+                }
+                const QString label = edit.name + (asExpression ? " expression" : " statement");
+                check(result == 1 && storage.getLocalStr(2) == edit.expected,
+                      label + " writes back the element selected by an index expression");
+                check(storage.getLocalStr(0) == "zero" && storage.getLocalStr(1) == "neighbor"
+                          && storage.getLocalStr(3) == "after",
+                      label + " preserves element zero and neighbors");
+            }
+        }
     }
 
     // ---- 8) EM/Emuera.NET fork 族（MAP_/ENUM*/XML_/DT_/CALLSHARP）----

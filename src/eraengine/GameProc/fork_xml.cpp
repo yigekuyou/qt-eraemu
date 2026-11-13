@@ -36,6 +36,7 @@
 #include <QStringList>
 #include <QXmlStreamReader>
 #include <memory>
+#include <stdexcept>
 
 #include "fork_support.h"
 #include "extension_context.h"
@@ -402,11 +403,12 @@ QList<XNodePtr> selectNodes(const XNodePtr& doc, const QString& path, bool& ok) 
 
 // 参数 0 的重载形态：
 //   返回 true  -> 直接操作字典里的文档 id（docId 有效）
-//   返回 false -> 参数 0 是 XML 文本（临时文档；若为变量则 saveToVar 记名字）
+//   返回 false -> 参数 0 是 XML 文本（临时文档；若为变量则 saveToVar 保留完整引用）
 bool resolveDocArg(const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
-                   bool byName, QString& docId, QString& saveToVar, XNodePtr& tempDoc, bool& ok)
+                   bool byName, QString& docId, const ExpressionNode*& saveToVar, XNodePtr& tempDoc, bool& ok)
 {
     ok = true;
+    saveToVar = nullptr;
     const ExpressionNode* node0 = nodes.isEmpty() ? nullptr : nodes.at(0);
     const bool argIsInt = node0 != nullptr && node0->valueType() == OperandType::Int;
     const bool argIsStr = node0 != nullptr && node0->valueType() == OperandType::Str;
@@ -418,8 +420,17 @@ bool resolveDocArg(const QList<QVariant>& a, const QList<const ExpressionNode*>&
     bool parsed = false;
     tempDoc = parseXml(stringText(a.value(0)), parsed);
     if (!parsed) { ok = false; return false; }
-    saveToVar = nodes.isEmpty() ? QString() : refTargetName(node0);
+    if (node0 && node0->kind() == NodeKind::Variable) saveToVar = node0;
     return false;
+}
+
+// 回写单个字符串变量时必须保留下标与作用域，不能按数组输出的方式固定写 :0。
+void saveDocToVariable(const ExtensionContext& ctx, const ExpressionNode* target,
+                       const XNodePtr& doc)
+{
+    if (!target) return;
+    if (!ctx.assignVariable || !ctx.assignVariable(*target, serialize(doc)))
+        throw std::runtime_error("XML 无法回写字符串变量");
 }
 
 // XML_GET 的样式取值
@@ -622,7 +633,8 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     ext.regExpr(QStringLiteral("XML_GET"), OperandType::Int, 2, 4,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
-            QString docId, saveToVar;
+            QString docId;
+            const ExpressionNode* saveToVar = nullptr;
             XNodePtr temp;
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, false, docId, saveToVar, temp, ok);
@@ -652,7 +664,8 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     ext.regExpr(QStringLiteral("XML_GET_BYNAME"), OperandType::Int, 2, 4,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
-            QString docId, saveToVar;
+            QString docId;
+            const ExpressionNode* saveToVar = nullptr;
             XNodePtr temp;
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, true, docId, saveToVar, temp, ok);
@@ -683,7 +696,8 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     auto xmlSet = [](bool byName) {
         return [byName](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                         QVariant& out, const ExtensionContext* ctx) {
-            QString docId, saveToVar;
+            QString docId;
+            const ExpressionNode* saveToVar = nullptr;
             XNodePtr temp;
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, byName, docId, saveToVar, temp, ok);
@@ -700,8 +714,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             if (!hits.isEmpty()) {
                 if (hits.size() == 1) setStyleValue(hits.at(0), val, style);
                 else if (setAll) for (const XNodePtr& n : hits) setStyleValue(n, val, style);
-                if (!saveToVar.isEmpty())
-                    writeStr(ctx->storage, saveToVar, 0, serialize(doc));
+                saveDocToVariable(*ctx, saveToVar, doc);
             }
             out = QVariant::fromValue<qint64>(hits.size());
         };
@@ -726,7 +739,8 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
         return [byName, attribute](const QList<QVariant>& a,
                                    const QList<const ExpressionNode*>& nodes,
                                    QVariant& out, const ExtensionContext* ctx) {
-            QString docId, saveToVar;
+            QString docId;
+            const ExpressionNode* saveToVar = nullptr;
             XNodePtr temp;
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, byName, docId, saveToVar, temp, ok);
@@ -768,8 +782,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
                     for (const XNodePtr& n : hits) insertRelative(n, child, method, attribute);
                 }
                 if (failedOne) { out = QVariant::fromValue<qint64>(0); return; }
-                if (!saveToVar.isEmpty())
-                    writeStr(ctx->storage, saveToVar, 0, serialize(doc));
+                saveDocToVariable(*ctx, saveToVar, doc);
             }
             out = QVariant::fromValue<qint64>(hits.size());
         };
@@ -798,7 +811,8 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
         return [byName, attribute](const QList<QVariant>& a,
                                    const QList<const ExpressionNode*>& nodes,
                                    QVariant& out, const ExtensionContext* ctx) {
-            QString docId, saveToVar;
+            QString docId;
+            const ExpressionNode* saveToVar = nullptr;
             XNodePtr temp;
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, byName, docId, saveToVar, temp, ok);
@@ -814,8 +828,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
                 if (hits.size() == 1) { if (!removeNode(hits.at(0))) failed = true; }
                 else if (setAll) for (const XNodePtr& n : hits) removeNode(n);
                 if (failed) { out = QVariant::fromValue<qint64>(0); return; }
-                if (!saveToVar.isEmpty())
-                    writeStr(ctx->storage, saveToVar, 0, serialize(doc));
+                saveDocToVariable(*ctx, saveToVar, doc);
             }
             Q_UNUSED(attribute);
             out = QVariant::fromValue<qint64>(hits.size());
@@ -861,7 +874,8 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             XNodePtr frag = parseXml(xml, parsed);
             if (!parsed || frag->children.isEmpty()) { out = QVariant::fromValue<qint64>(0); return; }
 
-            QString docId, saveToVar;
+            QString docId;
+            const ExpressionNode* saveToVar = nullptr;
             XNodePtr temp;
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, byName, docId, saveToVar, temp, ok);
@@ -884,8 +898,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
                 if (hits.size() == 1) { if (!replaceNode(hits.at(0), child)) failed = true; }
                 else if (setAll) for (const XNodePtr& n : hits) replaceNode(n, child);
                 if (failed) { out = QVariant::fromValue<qint64>(0); return; }
-                if (!saveToVar.isEmpty())
-                    writeStr(ctx->storage, saveToVar, 0, serialize(doc));
+                saveDocToVariable(*ctx, saveToVar, doc);
             }
             out = QVariant::fromValue<qint64>(hits.size());
         };

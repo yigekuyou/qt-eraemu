@@ -1944,35 +1944,87 @@ int main(int argc, char* argv[]) {
             }
     }
 
-        // 10g) 制表符：C# 只在 **GRAPHICS** 分支（StringMeasure.GetDisplayLength）
-        // 把 '\t' 换成 8 个空格；TEXTRENDERER 分支把原串交给
-        // TextRenderer.MeasureText(NoPadding|NoPrefix)，没带 DT_EXPANDTABS，
-        // 制表符只按一个字形的宽度前进（一个半角格）。FL3.8 的 emuera.config
-        // 正是 `描画インターフェース:TEXTRENDERER`。
-        // 移植侧测量按半角 1 格、QML 却用 QTextLayout 自己画制表符（约 2 格），
-        // 「测 1 画 2」会让制表符之后的区块全部压在左边 —— FL3.8 SHOW_STATUS 的
-        // 「图像的大小」选项行就是重灾区。所以 span.text 里不再保留 '\t'，
-        // 一律展开成 kTabColumns（= 1）个空格，测量/排版/QML 绘制同一口径。
-        qDebug() << "\n10g) 制表符按 1 个半角格展开（测量/绘制同一口径）";
-        {
-            ConsoleBackend tabs;
-            tabs.setFontSize(14); tabs.setLineHeight(14);
-            tabs.setGridColumns(226); tabs.setGridRows(60);
-            // "A" + 2 个制表符 + "B" -> 1 + 2 + 1 = 4 格
-            tabs.print(QStringLiteral("A\t\tB"));
-            tabs.flush();
-            QString text;
-            int cols = -1;
-            for (int r = 0; r < tabs.rowCount(); ++r)
-                for (const QVariant& v : tabs.lineBlocks(r)) {
-                    const auto m = v.toMap();
-                    if (m.value("kind").toString() != "text") continue;
-                    text = m.value("text").toString();
-                    cols = m.value("cols").toInt();
-                }
-            check(!text.contains(QLatin1Char('\t')), "显示文本里不再有制表符（交给 QML 只画空格）");
-            check(cols == 4, QString("2 个制表符算 2 格（实得总格数 %1）").arg(cols));
-        }
+    // Tabs advance to the next eight-column stop, using the shared line cursor.
+    qDebug() << "\n10g) 制表位跨文本段、按钮和换行保持一致";
+    {
+        ConsoleBackend tabs;
+        tabs.setFontSize(14); tabs.setLineHeight(14);
+        tabs.setGridColumns(226); tabs.setGridRows(60);
+        tabs.print(QStringLiteral("A\t\tB"));
+        tabs.newline();
+        const auto first = tabs.lineBlocks(0).first().toMap();
+        check(first.value("text").toString() == "A" + QString(15, ' ') + "B"
+                  && first.value("cols").toInt() == 17,
+              "连续 tab 分别推进到第 8、16 列，QML 只接收展开文本");
+        check(flatSpansOf(tabs.buffer().at(0)).first().text == "A\t\tB",
+              "原始 tab 保留在文档中，供重新布局");
+
+        tabs.print(QStringLiteral("月A"));
+        tabs.setColor(Qt::red);
+        tabs.print(QStringLiteral("\t"));
+        tabs.printButton(QStringLiteral("B\tC"), 42);
+        tabs.newline();
+        const auto blocks = tabs.lineBlocks(1);
+        check(blocks.at(1).toMap().value("cols").toInt() == 5,
+              "混合全半角与换色不重置制表游标");
+        const auto button = blocks.last().toMap();
+        check(button.value("col").toInt() == 8 && button.value("cols").toInt() == 9
+                  && button.value("text").toString() == "B       C",
+              "按钮从同一行的制表位继续推进");
+        tabs.notifyInputRequested("INPUT");
+        tabs.updatePointer(1.5, 16.5);
+        check(tabs.pointingButton() == "42", "制表后的按钮末尾参与命中");
+        tabs.updatePointer(1.5, 17.5);
+        check(tabs.pointingButton().isEmpty(), "按钮命中不超出展开后的宽度");
+        tabs.notifyInputDone();
+        tabs.printPlain("\tD"); tabs.newline();
+        check(tabs.lineBlocks(2).first().toMap().value("text").toString() == "        D",
+              "新行从第零列重新计算制表位");
+
+        ConsoleBackend wrapped;
+        wrapped.setGridColumns(10);
+        wrapped.setWrappingEnabled(true);
+        wrapped.printPlain("123456789X");
+        wrapped.printPlain("A\tB");
+        wrapped.newline();
+        check(wrapped.buffer().count() == 2
+                  && wrapped.lineBlocks(1).first().toMap().value("text").toString() == "A       B",
+              "跨行搬移的文本在新行重新计算 tab");
+        wrapped.clearAll();
+        wrapped.printPlain("123456789A\tB"); wrapped.newline();
+        check(wrapped.buffer().count() == 2
+                  && wrapped.lineBlocks(1).first().toMap().value("text").toString() == "        B",
+              "单个长文本段折行后仍保留真实制表位");
+
+        wrapped.clearAll();
+        wrapped.print("1234567890");
+        wrapped.setColor(Qt::red);
+        wrapped.print("\tX"); wrapped.newline();
+        check(wrapped.buffer().count() == 2
+                  && wrapped.lineBlocks(1).first().toMap().value("text").toString() == "        X",
+              "行末颜色边界可折行，不会使 tab 溢出视口");
+
+        ConsoleBackend div;
+        div.setFontSize(14); div.setLineHeight(14);
+        div.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+            "<div rect='13px,0px,200px,60px' padding='2px'>A<font color='red'>\tB</font>"
+            "<br>\tC</div>")));
+        const auto positioned = div.lineBlocks(0);
+        const auto middle = positioned.at(1).toMap();
+        const auto last = positioned.last().toMap();
+        check(middle.value("text").toString() == "       B"
+                  && middle.value("pxLeft").toInt() == 22
+                  && middle.value("cols").toInt() == 8,
+              "div 制表位以 padding 后的内容原点为基准，跨颜色段保持游标");
+        check(last.value("text").toString() == "        C"
+                  && last.value("pxLeft").toInt() == 15
+                  && last.value("pxTop").toInt() == 16,
+              "div 内 br 重置制表位，保留 padding 和行高");
+        ConsolePlaneOptions options;
+        options.terminalSafe = false;
+        const auto plane = ConsolePlane::render(tabs.buffer(), tabs.layout(), options);
+        check(plane.at(0) == "A" + QString(15, ' ') + "B", "诊断字符平面与 QML 共用 tab 展开");
+    }
 
     // 10h) 缓冲模式的 div：C# PrintHtml(str, toPrintBuffer=true) 仍然把 div 变成
     // ConsoleDivPart（HtmlManager 递归时 buttonsOutput 传 null），只是**不在 div

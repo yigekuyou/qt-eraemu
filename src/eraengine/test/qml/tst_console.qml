@@ -703,6 +703,25 @@ TestCase {
         stage.destroy();
     }
 
+    function test_tabStopsShareGeometryWithButtons() {
+        backend.print("月A");
+        backend.print("\t");
+        backend.printButton("B\tC", 42);
+        backend.newline(); backend.flush(); view.syncView();
+        const gap = view.blockAt(0, 1);
+        const button = view.blockAt(0, 2);
+        compare(gap.blockData.text, "     ");
+        compare(gap.width, 5 * view.cellWidth);
+        compare(button.blockData.text, "B       C");
+        compare(button.x, 8 * view.cellWidth);
+        compare(button.width, 9 * view.cellWidth);
+        compare(findChild(button, "gridGlyph").text, "B       C");
+        verify(gap.x + gap.width <= button.x);
+        mouseMove(button, button.width - 1, button.height / 2);
+        wait(1);
+        compare(backend.pointingButton(), "42");
+    }
+
     // 文本按「段」渲染（性能回归）：相邻同格宽的字符合成一个 Text。
     function test_glyphRunsAreBatched() {
         backend.clearAll();

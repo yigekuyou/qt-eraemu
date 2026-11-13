@@ -56,7 +56,7 @@ public:
     [[nodiscard]] int maxCols() const;
 
     // ---- 单位（网格）换算 ----
-    [[nodiscard]] int measureUnits(const QString& text) const;
+    [[nodiscard]] int measureUnits(const QString& text, int startColumn = 0) const;
 
     void setButtonWrap(bool on) { m_buttonWrap = on; }
     void setCompatiLinefeedAs1739(bool on) { m_compatiLinefeed = on; }
@@ -65,7 +65,7 @@ public:
     // 段内区块填 relCol/cols（相对行），段填 relCol/cols
     void layoutSegments(QList<ConsoleSegment>& segments) const;
     // 动态测量一个区块的格子数（cols/rows）与像素参考值
-    void measurePart(ConsoleSpan& part) const;
+    void measurePart(ConsoleSpan& part, int startColumn = 0) const;
     // 填绝对网格坐标：col = 对齐平移 + relCol，row = rowIndex
     void placeLine(ConsoleDisplayLine& line, int rowIndex) const;
     // 按最大列数折行（C# ButtonsToDisplayLines）

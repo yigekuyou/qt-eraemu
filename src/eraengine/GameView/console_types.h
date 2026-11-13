@@ -68,6 +68,28 @@ struct ConsoleStyle {
     bool operator!=(const ConsoleStyle& o) const { return !(*this == o); }
 };
 
+// Tabs belong to the logical line grid, independent of font metrics and QML.
+namespace ConsoleText {
+inline constexpr int tabColumns = 8;
+inline int advance(QChar c, int column) {
+    if (c == QLatin1Char('\t')) return tabColumns - column % tabColumns;
+    const ushort u = c.unicode();
+    return (u < 0x80 || (u >= 0xFF61 && u <= 0xFF9F)) ? 1 : 2;
+}
+inline QString expandTabs(const QString& text, int column) {
+    if (!text.contains(QLatin1Char('\t'))) return text;
+    QString result;
+    result.reserve(text.size());
+    for (QChar c : text) {
+        const int units = advance(c, column);
+        if (c == QLatin1Char('\t')) result += QString(units, QLatin1Char(' '));
+        else result += c;
+        column += units;
+    }
+    return result;
+}
+} // namespace ConsoleText
+
 enum class ConsoleSpanKind { Text, Image, Shape, Box };
 
 // ---------------------------------------------------------------------------
@@ -79,6 +101,10 @@ struct ConsoleSpan {
     ConsoleStyle style;
     bool inputEcho = false;    // Real counted display span, painted with QML TextField
     QString  raw;               // 原始文本（调试/回退）
+    int tabColumn = 0;          // Layout cursor relative to the line/div content origin
+    [[nodiscard]] QString displayText() const {
+        return kind == ConsoleSpanKind::Text ? ConsoleText::expandTabs(text, tabColumn) : text;
+    }
     QString  altText;           // Image/Shape 取不到资源时的替代文本（C# AltText）
 
     // ---- 相对网格坐标（单位：区块长 / 区块高）----
@@ -193,7 +219,7 @@ struct ConsoleSpan {
         case ConsoleSpanKind::Box:   m.insert("kind", "box");   break;
         default:                     m.insert("kind", "text");  break;
         }
-        m.insert("text", text);
+        m.insert("text", displayText());
         m.insert("inputEcho", inputEcho);
         m.insert("altText", altText);
         // 网格坐标（单位 = 区块长 / 区块高）—— QML 用它 × 自己的单元格大小

@@ -763,6 +763,49 @@ int main(int argc, char** argv) {
             }
             check(found, "div part present for inset check");
         }
+        // Bare dynamic attributes must use the same box-model parser as literal attributes.
+        for (const QString& sides : {QStringLiteral("7px"), QStringLiteral("3px,25"),
+                                     QStringLiteral("3px,25,5px"), QStringLiteral("3px,25,5px,50")}) {
+            if (!compiled) break;
+            const QString attrs = QStringLiteral("padding='%1' margin='%1' radius='%1'").arg(sides);
+            const auto dynamic = PrintTemplateCompiler::evaluateOccurrences(*compiled,
+                [&attrs](const ExpressionNode&, int) { return QVariant(attrs); });
+            const auto literal = PrintTemplateCompiler::parseRuntimeMarkup(
+                QStringLiteral("<div %1 border='1px'>x</div>").arg(attrs));
+            const bool hasDiv = !dynamic.parts.isEmpty() && !literal.parts.isEmpty()
+                && dynamic.parts.first().kind == PrintTemplatePart::Kind::Division
+                && literal.parts.first().kind == PrintTemplatePart::Kind::Division;
+            check(hasDiv, "dynamic and literal box-model fixtures contain a div");
+            if (!hasDiv) continue;
+            const auto& actual = dynamic.parts.first();
+            const auto& expected = literal.parts.first();
+            check(actual.insetPxSum == expected.insetPxSum && actual.insetRelSum == expected.insetRelSum,
+                  "dynamic padding and margin preserve literal pixel and relative insets for 1-4 values");
+            check(actual.marginPx == expected.marginPx && actual.marginRel == expected.marginRel,
+                  "dynamic margin preserves literal pixel and relative margins for 1-4 values");
+            check(actual.radiusPx == expected.radiusPx && actual.radiusRel == expected.radiusRel,
+                  "dynamic radius preserves literal pixel and relative radii for 1-4 values");
+        }
+        {
+            ConsoleBackend paddedConsole;
+            const auto paddedTemplate = PrintTemplateCompiler::compile(
+                compile(QStringLiteral("STRFORM(\"<div %LOCALS%>x</div>\")")));
+            check(bool(paddedTemplate), "dynamic padded div compiles");
+            if (paddedTemplate)
+                paddedConsole.printTemplate(PrintTemplateCompiler::evaluateOccurrences(*paddedTemplate,
+                    [](const ExpressionNode&, int) {
+                        return QVariant(QStringLiteral(
+                            "rect='10px,20px,100px,80px' padding='3px,4px,5px,6px'"));
+                    }));
+            check(paddedConsole.buffer().count() == 1, "dynamic padding renders on one console row");
+            if (paddedConsole.buffer().count() == 1) {
+                const auto spans = flatSpansOf(paddedConsole.buffer().at(0));
+                check(spans.size() == 1 && spans.first().text == "x"
+                          && spans.first().positionedXpx == 16 && spans.first().positionedTopPx == 23
+                          && spans.first().clipWidthPx == 90 && spans.first().clipHeightPx == 72,
+                      "HTML_PRINT dynamic padding offsets content and shrinks its clipping rectangle");
+            }
+        }
         for (const QString& inset : {QStringLiteral(","), QStringLiteral(" , , "), QStringLiteral("1,2,3,4,5")}) {
             const auto t = PrintTemplateCompiler::parseRuntimeMarkup(
                 QStringLiteral("<div padding='%1'>x</div>").arg(inset));

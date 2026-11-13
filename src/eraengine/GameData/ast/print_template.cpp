@@ -58,6 +58,7 @@ QStringList tagAttributes(const QString& tag) {
     if (tag == QLatin1String("div"))
         return {QStringLiteral("rect"), QStringLiteral("xpos"), QStringLiteral("ypos"),
                 QStringLiteral("width"), QStringLiteral("height"), QStringLiteral("border"),
+                QStringLiteral("padding"), QStringLiteral("margin"), QStringLiteral("radius"),
                 QStringLiteral("bcolor"), QStringLiteral("color"), QStringLiteral("depth"),
                 QStringLiteral("display"), QStringLiteral("relative"), QStringLiteral("align")};
     if (tag == QLatin1String("img"))

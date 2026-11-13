@@ -75,7 +75,7 @@ QString blockGlyphs(const ConsoleSpan& part, const ConsolePlaneOptions& opt) {
     case ConsoleSpanKind::Shape:
         return opt.shapeMark;
     default:
-        return part.text;
+        return part.displayText();
     }
 }
 

@@ -33,13 +33,10 @@
 // ---------------------------------------------------------------------------
 
 // 文本占几个半角单位（全角 2，半角 1）
-int ConsoleLayout::measureUnits(const QString& text) const {
-    int units = 0;
-    for (const QChar c : text) {
-        const ushort u = c.unicode();
-        units += ((u < 0x80) || (u >= 0xFF61 && u <= 0xFF9F)) ? 1 : 2;
-    }
-    return units;
+int ConsoleLayout::measureUnits(const QString& text, int startColumn) const {
+    int column = startColumn;
+    for (const QChar c : text) column += ConsoleText::advance(c, column);
+    return column - startColumn;
 }
 
 int ConsoleLayout::maxCols() const {
@@ -48,7 +45,7 @@ int ConsoleLayout::maxCols() const {
     return qMax(1, m_gridColumns);
 }
 
-void ConsoleLayout::measurePart(ConsoleSpan& part) const {
+void ConsoleLayout::measurePart(ConsoleSpan& part, int startColumn) const {
     switch (part.kind) {
     case ConsoleSpanKind::Image: {
         // 尺寸有两种来源：
@@ -133,7 +130,8 @@ void ConsoleLayout::measurePart(ConsoleSpan& part) const {
         break;
     }
     default:
-        part.cols = measureUnits(part.text);
+        part.tabColumn = startColumn;
+        part.cols = measureUnits(part.text, startColumn);
         part.rows = 1;
         part.width = part.cols * columnWidthPx();
         part.height = m_lineHeight;
@@ -160,7 +158,7 @@ void ConsoleLayout::layoutSegments(QList<ConsoleSegment>& segments) const {
         }
         for (ConsoleSpan& part : seg.spans) {
             if (seg.pointXLocked) {
-                measurePart(part);
+                measurePart(part, c);
                 part.pointXLocked = true;
                 part.positionedXpx = positionedPx;
                 part.relCol = c;
@@ -170,8 +168,11 @@ void ConsoleLayout::layoutSegments(QList<ConsoleSegment>& segments) const {
                 c = part.relCol;                 // C# LockPointX：绝对定位
             }
             part.relCol = c;
-            if (part.cols <= 0) {
-                measurePart(part);               // 动态测量：文本按字符宽度，图/形按参数
+            // Ordinary text follows the shared line cursor, even after a wrap
+            // or a previous layout pass. Div spans were measured at their own
+            // content cursor before being absolutely positioned.
+            if (part.cols <= 0 || (!part.pointXLocked && part.kind == ConsoleSpanKind::Text)) {
+                measurePart(part, c);
             }
             c += part.cols;
         }
@@ -197,9 +198,7 @@ int ConsoleLayout::divideIndex(const ConsoleSpan& part, int col) const {
     int used = 0;
     const int n = part.text.size();
     for (int i = 1; i <= n; ++i) {
-        used += ((part.text.at(i - 1).unicode() < 0x80
-                  || (part.text.at(i - 1).unicode() >= 0xFF61
-                      && part.text.at(i - 1).unicode() <= 0xFF9F)) ? 1 : 2);
+        used += ConsoleText::advance(part.text.at(i - 1), col + used);
         if (used <= limit) best = i;
         else break;
     }
@@ -261,12 +260,14 @@ QList<ConsoleDisplayLine> ConsoleLayout::wrapSegments(QList<ConsoleSegment> segm
         const bool positioned = !seg.spans.isEmpty()
             && std::all_of(seg.spans.cbegin(), seg.spans.cend(),
                            [](const ConsoleSpan& part) { return part.pointXLocked; });
-        if (current.isEmpty() || positioned || seg.relCol + seg.cols <= limitCols) {
+        if (positioned || seg.relCol + seg.cols <= limitCols
+            || (current.isEmpty() && seg.isButton)) {
             current.append(seg);
             continue;
         }
         // 段内切分
         int headCount = 0;
+        int splitIndex = -1;
         bool canCut = false;
         if (!seg.isButton) {
             int c = seg.relCol;
@@ -275,6 +276,12 @@ QList<ConsoleDisplayLine> ConsoleLayout::wrapSegments(QList<ConsoleSegment> segm
                 if (c + part.cols <= limitCols) { c += part.cols; continue; }
                 if (part.canDivide() && divideIndex(part, c) > 0) {
                     headCount = k + 1;
+                    splitIndex = k;
+                    canCut = true;
+                } else if (k > 0) {
+                    // A style boundary is also a legal break: preceding spans
+                    // fit even when the next glyph/tab cannot fit this row.
+                    headCount = k;
                     canCut = true;
                 }
                 break;
@@ -287,9 +294,7 @@ QList<ConsoleDisplayLine> ConsoleLayout::wrapSegments(QList<ConsoleSegment> segm
             tail.spans.clear();
             for (int k = 0; k < seg.spans.size(); ++k) {
                 ConsoleSpan part = seg.spans.at(k);
-                if (k < headCount - 1) {
-                    head.spans.append(part);
-                } else if (k == headCount - 1) {
+                if (k == splitIndex) {
                     const int n = divideIndex(part, part.relCol);
                     ConsoleSpan a = part;
                     ConsoleSpan b = part;
@@ -300,7 +305,9 @@ QList<ConsoleDisplayLine> ConsoleLayout::wrapSegments(QList<ConsoleSegment> segm
                     a.width = -1;
                     b.width = -1;
                     head.spans.append(a);
-                    tail.spans.append(b);
+                    if (!b.text.isEmpty()) tail.spans.append(b);
+                } else if (k < headCount) {
+                    head.spans.append(part);
                 } else {
                     tail.spans.append(part);
                 }
@@ -313,6 +320,10 @@ QList<ConsoleDisplayLine> ConsoleLayout::wrapSegments(QList<ConsoleSegment> segm
             segments.replace(i, tail);
             relayoutFrom(i);
             --i;
+            continue;
+        }
+        if (current.isEmpty()) {
+            current.append(seg);
             continue;
         }
         emitLine(current, out.isEmpty());

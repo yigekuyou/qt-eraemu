@@ -92,7 +92,10 @@ note over B,C
   invalid integer/overflow/empty-without-default keeps the same wait,
   emits no inputSubmitted. Timeouts preserve script/user text.
   Successful value submission captures accepted text, then
-  notifyInputCommitted echoes it before resume (Print(str); PrintFlush(false)).
+  notifyInputCommitted appends one real echo line before resume.
+  The inputEcho span is plain text rendered by QML TextField in that row.
+  Echo participates in display rows, LINECOUNT, scrolling and CLEARLINE.
+  C++ / QML share the same row index; no virtual entry or second +1 offset.
   Keyboard integers retain spelling; defaults and OneInput echo resolved text.
   Timeout echoes default without clearing textbox; WAIT/mousekey do not echo.
   Private EmueraConsole.cs:947-950,1009-1010,1087-1089,1268-1269.

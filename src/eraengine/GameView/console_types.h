@@ -77,6 +77,7 @@ struct ConsoleSpan {
     ConsoleSpanKind kind = ConsoleSpanKind::Text;
     QString  text;              // Text：内容；Image：资源名；Shape：形状类型
     ConsoleStyle style;
+    bool inputEcho = false;    // Real counted display span, painted with QML TextField
     QString  raw;               // 原始文本（调试/回退）
     QString  altText;           // Image/Shape 取不到资源时的替代文本（C# AltText）
 
@@ -193,6 +194,7 @@ struct ConsoleSpan {
         default:                     m.insert("kind", "text");  break;
         }
         m.insert("text", text);
+        m.insert("inputEcho", inputEcho);
         m.insert("altText", altText);
         // 网格坐标（单位 = 区块长 / 区块高）—— QML 用它 × 自己的单元格大小
         m.insert("col", col);

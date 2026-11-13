@@ -70,7 +70,9 @@ note bottom of Input
   This UI-owned update emits no script replacement signal.
   SETTEXTBOX marks a one-wait preset and signals guarded field replacement;
   a field assignment from this signal does not feed back as a user edit.
-  On wait entry the backend consumes the preset or clears the previous echo.
+  Wait entry preserves editor text. Submission clears the editor before resume.
+  Accepted echo is a real document row, rendered by a read-only QML TextField.
+  That row participates once in layout / scrolling / LINECOUNT / CLEARLINE.
   ONEINPUT submits only textEdited growth after its saved baseline;
   script replacements and clears reset the baseline without submitting.
   Coordinates are logical CLIENT pixels (W,H), not window pixels.

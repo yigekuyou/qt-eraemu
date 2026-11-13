@@ -1859,7 +1859,24 @@ void ConsoleBackend::notifyInputCommitted(const QString& acceptedText, bool clea
 // Print(str); inputed = true; PrintFlush(false). MainWindow clears the textbox
 // separately; the accepted text remains in history, before resumed script output.
 void ConsoleBackend::sealInputAccountingLine(const QString& text) {
-    print(text);
+    // The echo belongs to the document and consumes one logical line. Keep it
+    // a plain span: button-looking user input must not create script buttons.
+    if (!text.isEmpty()) {
+        ensureLineOpen();
+        flushPendingToSegments(m_sealed);
+        noteButtonsIn(m_sealed);
+        m_pendingParts.clear();
+        ConsoleSegment segment;
+        ConsoleSpan span;
+        span.text = expandTabs(text);
+        span.raw = text;
+        span.style = m_style;
+        span.inputEcho = true;
+        segment.spans.append(span);
+        segment.generation = m_generation;
+        m_sealed.append(segment);
+        markDirty();
+    }
     newline();
 }
 

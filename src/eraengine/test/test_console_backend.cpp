@@ -695,6 +695,22 @@ int main(int argc, char* argv[]) {
         check(c.displayLineText(1) == "+0012", "回显对显示模型可见");
     }
     {
+        ConsoleBackend c;
+        c.print("prompt>");
+        c.notifyInputRequested("INPUTS");
+        c.submitStringText("[99]"); c.notifyInputCommitted(); c.flush();
+        check(c.lineCount() == 1 && c.logicalLineCount() == 1,
+              "未换行提示语与输入回显合为一个真实行");
+        check(c.lineText(0) == "prompt>[99]", "输入追加到提示语，不再额外 +1");
+        const auto blocks = c.lineBlocks(0);
+        const auto echo = blocks.last().toMap();
+        check(echo.value("inputEcho").toBool() && !echo.value("isButton").toBool(),
+              "回显是 QML 输入框文本，即使像按钮也不创建按钮");
+        c.clearLines(1);
+        check(c.lineCount() == 0 && c.logicalLineCount() == 0,
+              "CLEARLINE 删除真实输入行及其提示语");
+    }
+    {
         // WAIT / ANYKEY 与 INPUTMOUSEKEY 没有 str（C# PrintFlush(false) 空操作），不占行
         ConsoleBackend c;
         c.print("[A]");

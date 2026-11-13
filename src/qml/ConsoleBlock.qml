@@ -93,6 +93,7 @@ Item {
     readonly property color effectiveBgColor: (blockData && blockData.bgColor)
                                               ? blockData.bgColor : "transparent"
 
+    readonly property bool inputEcho: blockData && blockData.inputEcho === true
     readonly property string kind: blockData ? (blockData.kind || "text") : "text"
     readonly property int gridCol: blockData && blockData.col !== undefined ? blockData.col : 0
     readonly property int gridRow: blockData && blockData.row !== undefined ? blockData.row : 0
@@ -312,9 +313,9 @@ Item {
         objectName: "textCells"
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
-        visible: block.kind === "text"
+        visible: block.kind === "text" && !block.inputEcho
         Repeater {
-            model: block.visible && block.kind === "text" ? block.glyphRuns : []
+            model: block.visible && block.kind === "text" && !block.inputEcho ? block.glyphRuns : []
             delegate: Item {
                 required property var modelData          // { text, units, count }
                 width: modelData.units * modelData.count * block.cellWidth
@@ -350,6 +351,29 @@ Item {
         }
     }
 
+    // This editor paints a real document span. Its parent row already supplies
+    // the line height and coordinates; no extra input row or offset is added.
+    Loader {
+        anchors.fill: parent
+        active: block.inputEcho
+        sourceComponent: TextField {
+            objectName: "consoleInputEcho"
+            text: block.inputEcho ? block.blockData.text : ""
+            readOnly: true
+            activeFocusOnPress: false
+            padding: 0
+            background: null
+            font.family: block.effectiveFontName
+            font.pixelSize: block.fontSize > 0 ? block.fontSize : undefined
+            font.bold: block.blockData ? block.blockData.bold === true : false
+            font.italic: block.blockData ? block.blockData.italic === true : false
+            font.underline: block.blockData ? block.blockData.underline === true : false
+            font.strikeout: block.blockData ? block.blockData.strike === true : false
+            color: block.effectiveTextColor
+            verticalAlignment: TextInput.AlignVCenter
+        }
+    }
+
     // C++ 在模型刷新完成时把「这一轮像素变了的精灵名」推过来（缓冲合并后只发一次）。
     //
     // 为什么要「卸载再装」：Qt 文档 Image Caching 明确「同一个 image:// URL 命中
@@ -368,7 +392,7 @@ Item {
     // 被当作「改了 URL」→ 重新加载；配 cache:false 必然真正回调 provider。
     property bool imagesUnloaded: false
     Connections {
-        target: backend
+        target: block.backend
         function onSpriteImagesChanged(names) {
             if (block.kind !== "image" || !block.blockData) return
             const n1 = block.blockData.text

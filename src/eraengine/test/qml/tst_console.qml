@@ -344,31 +344,87 @@ TestCase {
         }
     }
 
-    // C# MainWindow.cs:739-776 clears the textbox before script delivery.
-    // C# EmueraConsole.cs:1087-1089 echoes the accepted text before resuming.
-    function test_submitClearsInputBarBeforeResume() {
-        const field = findChild(inputBar, "consoleInputField");
-        verify(field !== null, "输入栏里的输入框");
-        // 模拟引擎：提交值 -> 唯一的提交收尾入口（正文回显定型 + 结束等待）
-        const onSubmit = function(v) { consoleFixture.finishInputCommitted(backend); };
+    function test_inputEchoCountsOneDisplayRow_data() {
+        return [
+            {tag: "short-stage", height: 200, rows: 4, scale: 1},
+            {tag: "full-stage", height: 200, rows: 9, scale: 1},
+            {tag: "partial-top-scaled", height: 195, rows: 12, scale: 0.75}
+        ];
+    }
+
+    function test_inputEchoCountsOneDisplayRow(data) {
+        view.height = data.height;
+        view.scale = data.scale;
+        backend.stageMode = true;
+        backend.stageInputRowReserved = true;
+        printLines(data.rows - 1);
+        backend.printImage("offset_atlas", 100, 100);
+        backend.printButton("[7]", 7);
+        backend.newline(); backend.flush();
+        consoleFixture.request(backend, "INPUT");
+        view.syncView();
+        const lastRow = data.rows - 1;
+        const before = view.blockAt(lastRow, 1).mapToItem(view, 0, 0);
+        const imageBefore = view.stageImageAt(0).mapToItem(view, 0, 0);
+        const imageSourceRow = view.stageImageAt(0).blockData.sourceRow;
+        const onSubmit = function() { consoleFixture.finishInputCommitted(backend); };
         backend.inputSubmitted.connect(onSubmit);
+        try {
+            const field = findChild(inputBar, "consoleInputField");
+            field.text = "123";
+            inputBar.submit();
+            backend.flush(); view.syncView();
+            compare(backend.lineCount, data.rows + 1, "echo counts as one real display line");
+            compare(view.rowCount, backend.lineCount, "QML uses the same counted rows as C++");
+            compare(backend.logicalLineCount, backend.lineCount, "no separate virtual input ledger");
+            compare(backend.lineText(data.rows), "123");
+            const buttonAfter = view.blockAt(lastRow, 1).mapToItem(view, 0, 0);
+            compare(buttonAfter.x, before.x);
+            compare(buttonAfter.y, before.y - view.cellHeight,
+                    "one echo moves preceding rows by exactly one line, not two");
+            compare(view.stageImageAt(0).blockData.sourceRow, imageSourceRow);
+            const imageAfter = view.stageImageAt(0).mapToItem(view, 0, 0);
+            compare(imageAfter.y, imageBefore.y - view.cellHeight,
+                    "image and button use the same single-row movement");
+            const echoBlock = view.blockAt(data.rows, 0);
+            verify(echoBlock.inputEcho);
+            const echo = findChild(echoBlock, "consoleInputEcho");
+            verify(echo !== null && echo.visible);
+            compare(echo.text, "123");
+            compare(field.text, "");
+            backend.clearLines(1); backend.flush(); view.syncView();
+            compare(backend.lineCount, data.rows, "CLEARLINE removes the actual echo row");
+            compare(view.blockAt(lastRow, 1).mapToItem(view, 0, 0), before);
+        } finally {
+            backend.inputSubmitted.disconnect(onSubmit);
+        }
+    }
 
-        backend.clearAll();
-        backend.print("[A]"); backend.newline();
-        consoleFixture.request(backend, "INPUT");
-        compare(backend.lineCount, 1);
-
-        field.text = "123";
-        inputBar.submit();
-        compare(backend.lineCount, 2, "提交后正文多一条逻辑行（CLEARLINE 记账）");
-        compare(backend.lineText(0), "[A]");
-        compare(backend.lineText(1), "123", "C# Print(str) 在正文回显提交文本");
-        compare(field.text, "", "提交时立即清空，早于下一次等待");
-        compare(backend.waitingInput, false, "提交结束等待");
-        // A subsequent wait must not restore the submitted value.
-        consoleFixture.request(backend, "INPUT");
-        compare(field.text, "", "新一次等待开始时清空输入框");
-        backend.inputSubmitted.disconnect(onSubmit);
+    function test_engineEchoRemainsCountedThroughNextWait() {
+        const engine = consoleFixture.createMouseInputSequence("INPUTS", "WAIT", tc);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        try {
+            const first = backend.lineCount;
+            const field = findChild(inputBar, "consoleInputField");
+            field.text = "accepted";
+            inputBar.submit();
+            backend.flush(); view.syncView();
+            compare(backend.inputKind, "WAIT");
+            compare(backend.lineCount, first + 1);
+            compare(view.rowCount, backend.lineCount);
+            compare(backend.lineText(first), "accepted");
+            compare(findChild(view.blockAt(first, 0), "consoleInputEcho").text, "accepted");
+            compare(field.text, "");
+            backend.clearLines(1); backend.flush(); view.syncView();
+            compare(view.rowCount, first);
+        } finally {
+            backend = previous;
+            view.backend = previous;
+            engine.destroy();
+        }
     }
 
     // Private MainWindow.cs:739-776 clears before EmueraConsole.cs:952-953

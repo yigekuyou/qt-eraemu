@@ -2465,8 +2465,7 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
              << "script" << m_table->currentScript();
 
     // TRY 系：目标不存在就静默跳过（对齐 C# isTry）。
-    // 注意用 hasLabel（能命中任意 @/$ 标签）而不是 userFunction，
-    // 因为 eraTW 里存在「无 #FUNCTION 的 @label」也照常 CALL。
+    // 存在性按全局 @函数索引判断；没有 #FUNCTION 的普通 @label 也可 CALL。
     // TRYC 系失败的落地：有配对的 CATCH 就从「CATCH 的下一行」开始跑异常体，
     // 没有 CATCH 的话就是普通的 TRY（静默跳过）。
     // 对齐 C# ProcessState 的语义：主循环先 ShiftNextLine 再执行，所以

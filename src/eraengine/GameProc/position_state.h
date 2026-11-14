@@ -126,7 +126,7 @@ bool callLabelAt(PositionState& state, const ScriptView& view, const QString& sc
                  bool returnsToSystem = false);
 
 // JUMP / TRYJUMP：跳转但不产生新返回地址。
-//   空栈（顶层）-> 退化为 jumpToLabel；
+//   空栈（顶层）-> 按全局 @函数目标跳转，不压帧；
 //   非空栈     -> 压一帧 isJump=true，其 (script, returnLine) 继承**当前栈顶**的
 //                 返回地址（对齐 C# CalledFunction.IsJump + ProcessState.Return 的
 //                 「JUMP 帧弹出后立刻递归 Return」效果：JUMP 目标函数 RETURN 时
@@ -148,8 +148,8 @@ bool returnFromCall(PositionState& state, const ScriptView& view, PositionEffect
 // 在唯一那张索引（ScriptView::labelIndex）里取全序第一条满足条件的声明。
 //   callableOnly = true  只收 @函数标签（CALL / JUMP / 式中调用 / 存在性探针）
 //   callableOnly = false @ 与 $ 都收（GOTO 解析、入口点挑选）
-//   onlyScript 非空      只在该脚本内找（CALL 的「当前脚本优先」）
-// 全序 = 脚本名 QString::compare 升序 -> 同脚本内行号升序（labelRefLess，
+//   onlyScript 非空      只在该脚本内找（显式指定脚本的查询）
+// 全序 = 装载序号 -> 脚本名回退 -> 同脚本内行号（labelRefLess，
 // 装载收尾 1/6 的 finalizeLabelIndex 固化）。重名时**一律取第一条** ——
 // 与 C# LabelDictionary.SortLabels 的 list[0] 同义。跨脚本那一跳与旧
 // labelLists 的「排序后第一份」逐字一致；同一脚本内的重复声明则从旧实现
@@ -168,8 +168,8 @@ const LabelRef* firstLabel(const ScriptView& view, const QString& name, bool cal
 const LabelRef* firstGotoLabel(const ScriptView& view, const QString& name,
                                const QString& script, int functionSegmentLine);
 
-// 解析 CALL/JUMP 的目标：当前脚本优先（且必须是 @函数标签），否则查同一张
-// 索引的全序第一条。两次查询走的是同一个 firstLabel，规则不在这里。
+// 解析 CALL/JUMP 的目标：只查全局 @函数索引的全序第一条。调用者所在脚本
+// 不参与择一，与 userFunction 的形参、私有变量声明选中同一份函数。
 // 「必须是 @函数标签」这一条不是性能优化，而是语义：
 //   * 旧实现是 for(m_scripts) 全量扫描 + 每脚本一次 label.toUpper() ——
 //     1500+ 脚本的语料上每次跨文件 CALL/式中调用都要 ~0.7ms（eraTW 地图逐格
@@ -179,7 +179,7 @@ const LabelRef* firstGotoLabel(const ScriptView& view, const QString& name,
 //     @label；eraMegaten 的 SYSTEM_TITLE.erb:127 `$PRINT_TITLE` 与
 //     TITLE_STOCK.ERB:17 `@PRINT_TITLE` 同名共存，CALL 命中 $ 就死循环。
 //     callableOnly 把这一条变成了索引查询的结构性事实。
-// 不改任何状态（当前脚本的优先判定只看 state.script）。
+// 不改任何状态；保留 state 参数以统一位置区查询接口。
 bool resolveCallableLabel(const PositionState& state, const ScriptView& view, const QString& label,
                          QString& targetScript, int& targetLine);
 

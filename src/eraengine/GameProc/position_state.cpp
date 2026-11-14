@@ -200,14 +200,16 @@ bool callLabelAt(PositionState& state, const ScriptView& view, const QString& sc
 
 bool jumpLabel(PositionState& state, const ScriptView& view, const QString& label,
                PositionEffects& fx) {
-    if (state.callStack.isEmpty()) {
-        // 顶层（系统入口）JUMP：没有可继承的返回帧，退化为普通跳转
-        return jumpToLabel(state, view, label, fx);
-    }
     QString targetScript;
     int target = -1;
     if (!resolveCallableLabel(state, view, label, targetScript, target)) {
         return false;
+    }
+    if (state.callStack.isEmpty()) {
+        // 顶层没有返回帧，但 JUMP 仍只查全局 @函数，不能退到 @/$ 通吃的入口。
+        setPosition(state, view, targetScript, target, /*jumped=*/true, fx);
+        fx.jumpRequested = true;
+        return true;
     }
 
     // 新帧继承当前帧的返回地址（对齐 C# IsJump + Return 的递归语义）
@@ -267,11 +269,11 @@ const LabelRef* firstGotoLabel(const ScriptView& view, const QString& name,
     return nullptr;
 }
 
-bool resolveCallableLabel(const PositionState& state, const ScriptView& view, const QString& label,
+bool resolveCallableLabel(const PositionState&, const ScriptView& view, const QString& label,
                          QString& targetScript, int& targetLine) {
-    // 当前脚本优先（@函数标签），未命中则跨脚本取全序第一条。
-    const LabelRef* ref = firstLabel(view, label, /*callableOnly=*/true, state.script);
-    if (!ref) ref = firstLabel(view, label, /*callableOnly=*/true);
+    // C# GetNonEventLabel：调用者文件不参与择一。与 userFunction 的声明排序
+    // 共用全局 first-wins，保证执行位置、形参和私有作用域来自同一份 @声明。
+    const LabelRef* ref = firstLabel(view, label, /*callableOnly=*/true);
     if (!ref) return false;
     targetScript = ref->script;
     targetLine = ref->line;

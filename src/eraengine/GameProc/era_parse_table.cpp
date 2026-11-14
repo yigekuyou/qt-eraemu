@@ -250,7 +250,7 @@ bool EraParseTable::hasLabel(const QString& label) const {
 }
 
 // 「可作为 CALL/JUMP 目标」的存在性判定：与 resolveCallableLabel 完全同源
-//（当前脚本必须是 @函数标签，否则查全局 @标签索引）——O(1)。
+//（只查全局 @标签索引，不按调用者脚本限定）——O(1)。
 //
 // 为什么要它：TRY 系（TRYCALL/TRYCCALLFORM/TRYJUMPLIST…）的探针用动态
 // FORM 名逐个试，eraTW 的 @SETLIST_EXIST 对每个对象类逐 ID 探测
@@ -1223,7 +1223,7 @@ bool EraParseTable::jumpToLabel(const QString& label) {
     return ok;
 }
 
-// @函数标签解析的具体判据（当前脚本优先且必须是 @函数标签 / $ 标签不可调用 /
+// @函数标签解析的具体判据（全局 first-wins / $ 标签不可调用 /
 // 全局索引 O(1) 而非 1500 脚本扫描 / eraMegaten 的同名 $PRINT_TITLE）见
 // position_state.h 的 resolveCallableLabel 契约；这里只做转发。
 bool EraParseTable::resolveCallableLabel(const QString& label, QString& targetScript,

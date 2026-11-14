@@ -209,7 +209,7 @@ int main(int argc, char* argv[]) {
     // label.toUpper()。eraTW/FL3.8 有 1500+ 个脚本，跨文件 CALL / 式中调用
     // 每次都要付这个 O(n)（eraTW 地图逐格 TRYCALLFORM 一次上万次）。
     // resolveCallableLabel 改查 m_labelIndex（装载期就建好的全局索引），
-    // 此处锁行为：跨文件命中、当前脚本优先、$ 标签不可调用。
+    // 此处锁行为：全局函数择一、跨文件命中、$ 标签不可调用。
     {
         const auto makeGoto = [](const QString& label, int lineNo) {
             LogicalLine ll;
@@ -258,8 +258,8 @@ int main(int argc, char* argv[]) {
         while (ct.returnFromCall()) {}
         ct.setPosition("main.ERB", 0, false);
 
-        // 当前脚本优先：main.ERB 里也有 @SUB —— callLabel("SUB") 必须留在 main.ERB
-        check(ct.callLabel("SUB"), "同名时当前脚本优先命中（@SUB in main.ERB）");
+        // @SUB 的全局获胜声明位于 main.ERB。
+        check(ct.callLabel("SUB"), "命中全局 @SUB（main.ERB）");
         check(ct.currentScript() == "main.ERB", "callLabel(SUB) 未跨脚本");
         ct.returnFromCall();
 

@@ -56,8 +56,82 @@ static QList<LogicalLine> buildLines(EraParseTable& table, const QStringList& sr
     return out;
 }
 
+// C# GetNonEventLabel selects one global declaration; the caller's file cannot
+// change its body, parameter binding or private scope. Exercise both directory
+// load indices and the direct-loader filename fallback, including synchronous
+// expression calls and TRY-list return addresses.
+static void testDuplicateFunctionCalls() {
+    struct Case { QStringList body; bool jumps = false; bool method = false; };
+    const QList<Case> cases = {
+        {{"CALL TARGET(23)"}},
+        {{"TRYCALL TARGET(23)"}},
+        {{"CALLFORM TARGET(23)"}},
+        {{"TRYCALLFORM TARGET(23)"}},
+        {{"TRYCALLLIST", "FUNC MISSING", "FUNC TARGET(23)", "ENDFUNC"}},
+        {{"JUMP TARGET(23)"}, true},
+        {{"JUMPFORM TARGET(23)"}, true},
+        {{"TRYJUMP TARGET(23)"}, true},
+        {{"TRYJUMPFORM TARGET(23)"}, true},
+        {{"TRYJUMPLIST", "FUNC MISSING", "FUNC TARGET(23)", "ENDFUNC"}, true},
+        {{"FLAG:3 = TARGET(23)"}, false, true},
+    };
+    for (bool indexed : {false, true}) {
+        for (bool bindBefore : {false, true}) {
+            for (const Case& test : cases) {
+                VariableStorage vars;
+                ProcessState state;
+                EraParseTable table(&state);
+                ExecutionEngine engine(&vars, nullptr);
+                ExpressionEvaluator evaluator;
+                table.setVariableStorage(&vars);
+                table.setExpressionEvaluator(&evaluator);
+                engine.setParseTable(&table);
+                engine.setExpressionEvaluator(&evaluator);
+                ScriptRunner runner(&table, &engine, &state, &vars);
+                runner.setExpressionEvaluator(&evaluator);
+                runner.setTestBindBeforeEnter(bindBefore);
+                runner.setStepLimit(200);
+                // Explicit load order intentionally contradicts filename order.
+                const QString winner = indexed ? "z-first.ERB" : "a-first.ERB";
+                const QString caller = indexed ? "a-caller.ERB" : "z-caller.ERB";
+                const auto load = [&](const QString& name, const QStringList& source, qint64 index) {
+                    const auto built = table.buildScriptAst(name, source, name);
+                    check(table.loadScript(name, built.lines, false, name, &built.scan, index),
+                          "load duplicate-function fixture " + name);
+                };
+                QStringList target = {"@TARGET(VALUE:0)", "#DIM VALUE", "#DIM SCRATCH = 17"};
+                if (test.method) target << "#FUNCTION";
+                target << "FLAG:0 = VALUE" << "FLAG:1 = SCRATCH" << "GOTO DONE"
+                       << "FLAG:0 = 998" << "$DONE" << "RETURN VALUE";
+                load(winner, target, indexed ? 0 : -1);
+                QStringList source = {"@MAIN"};
+                if (test.jumps) source << "CALL DISPATCH" << "FLAG:2 = 1" << "RETURN" << "@DISPATCH";
+                source << test.body << "FLAG:4 = 1" << "RETURN"
+                       << "@TARGET(VALUE:0)" << "#DIM VALUE" << "#DIM SCRATCH = 99";
+                if (test.method) source << "#FUNCTION";
+                source << "FLAG:0 = 999" << "FLAG:1 = SCRATCH" << "$DONE" << "RETURN 999";
+                load(caller, source, indexed ? 1 : -1);
+                table.markLoadComplete();
+                table.setEntryPoint("MAIN");
+                const QString context = QString("%1 indexed=%2 bindBefore=%3")
+                    .arg(test.body.join(" / ")).arg(indexed).arg(bindBefore);
+                const UserFunctionDecl* info = table.userFunction("TARGET");
+                check(info && info->script == winner, context + " selects global declaration");
+                check(runner.runToCompletion() == ExecState::Halt, context + " terminates");
+                check(vars.getFlag(0) == 23, context + " executes winner with bound private parameter");
+                check(vars.getFlag(1) == 17, context + " uses winner's private initialization and GOTO scope");
+                check(vars.getFlag(4) == (test.jumps ? 0 : 1), context + " preserves return address");
+                if (test.jumps) check(vars.getFlag(2) == 1, context + " returns to dispatch caller");
+                if (test.method) check(vars.getFlag(3) == 23, context + " returns expression result");
+            }
+        }
+    }
+}
+
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
+
+    testDuplicateFunctionCalls();
 
     qDebug() << "User-defined function (AST) test";
     qDebug() << "================================";

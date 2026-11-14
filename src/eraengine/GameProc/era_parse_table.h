@@ -591,9 +591,9 @@ public slots:
     // 当前函数的调用者）。
     bool jumpLabel(const QString& label);
     // @函数标签解析（callLabel / jumpLabel / hasCallableLabel 的共用实现）：
-    // 当前脚本优先（且必须是 FunctionLabel），否则查唯一标签索引（m_labelIndex）
-    // 里该名字的**全序第一条** —— 跨脚本重名的择一规则只在 position::firstLabel
-    // 一处（脚本名 QString::compare 最小，同脚本取行号最小）。
+    // 查唯一全局标签索引（m_labelIndex）里该名字的第一份 FunctionLabel；
+    // 调用者脚本不参与择一。与 userFunction 同按装载序号、脚本名回退、行号
+    // 排序，保证函数体、形参和私有作用域对应同一份声明。
     // 旧实现是 for(m_scripts) 全量扫描 + 每脚本一次 label.toUpper() ——
     // 1500+ 脚本的语料上每次跨文件 CALL/式中调用都要 ~0.7ms。
     [[nodiscard]] bool resolveCallableLabel(const QString& label, QString& targetScript,

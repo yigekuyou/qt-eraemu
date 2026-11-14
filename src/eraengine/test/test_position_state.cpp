@@ -308,7 +308,7 @@ int main(int argc, char** argv) {
     }
 
     // -----------------------------------------------------------------------
-    qDebug() << "\n5) 当前脚本优先 + $ 标签不可调用";
+    qDebug() << "\n5) 全局函数择一 + $ 标签不可调用";
     {
         // A.ERB:3 是 $PRINT_TITLE（kind != FunctionLabel，所以 CALL 不能落到它）。
         check(f.scripts["A.ERB"].lines.at(3).kind == LineKind::GotoLabel,
@@ -323,12 +323,12 @@ int main(int argc, char** argv) {
         checkStr(target, "B.ERB", "$PRINT_TITLE -> 全局索引里的 @PRINT_TITLE 所在脚本");
         checkInt(line, 3, "$PRINT_TITLE -> @PRINT_TITLE 的行号");
 
-        // 当前脚本优先：B 里同时有 @MAIN(5)，全局索引的第一份是 A.ERB:0。
+        // B 里也有 @MAIN(5)，但全局获胜声明始终是 A.ERB:0。
         PositionState sb;
         seed(sb, view, "B.ERB", 1);
         check(position::resolveCallableLabel(sb, view, "MAIN", target, line), "B 里解析 MAIN");
-        checkStr(target, "B.ERB", "当前脚本优先于全局索引的第一份");
-        checkInt(line, 5, "当前脚本里的 @MAIN");
+        checkStr(target, "A.ERB", "当前脚本不覆盖全局索引的第一份");
+        checkInt(line, 0, "全局获胜的 @MAIN");
 
         PositionState sa;
         seed(sa, view, "A.ERB", 2);
@@ -344,7 +344,7 @@ int main(int argc, char** argv) {
         seed(s, view, "A.ERB", 2);
         PositionEffects fx;
         check(position::jumpLabel(s, view, "REMOTE", fx), "空栈 jumpLabel 成功");
-        checkInt(s.callStack.size(), 0, "空栈：不压帧（退化为 jumpToLabel）");
+        checkInt(s.callStack.size(), 0, "空栈：不压帧（只解析 @函数）");
         checkStr(s.script, "B.ERB", "空栈：切到目标脚本");
         checkInt(s.line, 0, "空栈：定位到目标行");
         only(fx, false, true, true, true, "空栈：space + position + jumpRequested");
@@ -371,6 +371,33 @@ int main(int argc, char** argv) {
         PositionEffects fx3;
         check(!position::jumpLabel(s3, view, "NO_SUCH_LABEL", fx3), "空栈 + 未知标签 -> false");
         only(fx3, false, false, false, false, "失败不亮位");
+
+        // 顶层 JUMP 与有帧 JUMP 必须用同一份全局 @目标。
+        PositionState top;
+        seed(top, view, "B.ERB", 1);
+        PositionEffects topFx;
+        check(position::jumpLabel(top, view, "MAIN", topFx), "顶层 JUMP 同名函数成功");
+        checkStr(top.script, "A.ERB", "顶层 JUMP 不优先当前文件的同名 @MAIN");
+        checkInt(top.line, 0, "顶层 JUMP 选择全局获胜声明");
+        check(top.callStack.isEmpty(), "顶层 JUMP 不产生返回帧");
+
+        Fixture dollar;
+        dollar.labels[QStringLiteral("PRINT_TITLE")].prepend(
+            LabelRef{QStringLiteral("A.ERB"), 3, 0, false});
+        dollar.labels[QStringLiteral("ONLY_DOLLAR")] = {
+            LabelRef{QStringLiteral("A.ERB"), 3, 0, false}};
+        const ScriptView dollarView = dollar.view();
+        PositionState ds;
+        seed(ds, dollarView, "A.ERB", 2);
+        PositionEffects dollarFx;
+        check(!position::jumpLabel(ds, dollarView, "ONLY_DOLLAR", dollarFx),
+              "顶层 JUMP 拒绝只有 $标签的目标");
+        checkInt(ds.line, 2, "JUMP 到 $失败后位置不变");
+        only(dollarFx, false, false, false, false, "JUMP 到 $失败不亮位");
+        check(position::jumpLabel(ds, dollarView, "PRINT_TITLE", dollarFx),
+              "顶层 JUMP 跳过同名 $标签");
+        checkStr(ds.script, "B.ERB", "顶层 JUMP 命中跨文件 @PRINT_TITLE");
+        checkInt(ds.line, 3, "顶层 JUMP 命中 @函数入口");
     }
 
     // -----------------------------------------------------------------------
@@ -583,13 +610,13 @@ int main(int argc, char** argv) {
                 check(sorted, "索引按 labelRefLess 全序排列");
             }
 
-            // 当前脚本优先：S04 里也有 SHARED -> 两条路都落到 S04，不跑到全序第一。
+            // CALL 始终取全局第一份；显式裸标签跳转 API 仍保留脚本内查询。
             table.setPosition(QStringLiteral("S04.ERB"), 0, /*jumped=*/false);
             QString curScript;
             int curLine = -1;
             check(table.resolveCallableLabel(QStringLiteral("SHARED"), curScript, curLine)
-                      && curScript == QLatin1String("S04.ERB") && curLine == 1,
-                  "本脚本优先：CALL 走 S04.ERB:1");
+                      && curScript == QLatin1String("S01.ERB") && curLine == 5,
+                  "CALL 不受当前脚本限定，始终走 S01.ERB:5");
             int curGoto = -1;
             check(table.resolveJumpTarget(QStringLiteral("SHARED"), curGoto)
                       && table.getCurrentScript() == QLatin1String("S04.ERB") && curGoto == 1,

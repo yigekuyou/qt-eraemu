@@ -39,6 +39,7 @@
 #   ./test/run_example.sh 65       # 字面量转义 / 地图数据切行（含孤立反斜杠 loader 夹具）
 #   ./test/run_example.sh 66       # 未声明名诊断 / 动态名字 / PRINTL 原文合同
 #   ./test/run_example.sh 67       # 游戏用法语义边界（226条，含共享数组切片）
+#   ./test/run_example.sh 68       # Train.csv -> TRAIN -> SHOP -> SAVEDATA/LOADDATA
 #
 # 注意：组 59 的脚本序列与 FLOW/INPUT/TREE/ROOT.ERB 的 B1..B9 一一对应，
 #       改顺序必须两边同时改（每个 CALL IN_FLOW_USERCOM 消耗一条注入）。
@@ -81,7 +82,7 @@ fi
 
 SELECTION="${1:-0}"
 RUN_GAME="$GAME"
-if [ "$SELECTION" = "35" ] || [ "$SELECTION" = "0" ] || [ "$SELECTION" = "9" ]; then
+if [ "$SELECTION" = "35" ] || [ "$SELECTION" = "0" ] || [ "$SELECTION" = "9" ] || [ "$SELECTION" = "40" ] || [ "$SELECTION" = "68" ]; then
     # SAVEGLOBAL/LOADGLOBAL use the game's sav/global.sav; execute against a
     # disposable full copy so neither existing saves nor an absent file state
     # in the shared test fixture can be changed.
@@ -93,6 +94,9 @@ fi
 if [ "$SELECTION" = "0" ]; then
     # 全部自动：菜单选 0，随后 14 个填充值供「输入族」消费
     SCRIPT="0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"
+elif [ "$SELECTION" = "68" ]; then
+    # Disabled COM2 occupies display slot 0; slot 1 must dispatch real ID 17.
+    SCRIPT="68,1"
 elif [ "$SELECTION" = "11" ]; then
     # 11_INPUT.ERB：注入1 INPUT=42，2 INPUTS，3 ONEINPUT=7，4 ONEINPUTS=A；
     # 5..8 四个限时输入的成功路径；9..11 WAIT/WAITANYKEY/FORCEWAIT。
@@ -467,6 +471,21 @@ if [ "$SELECTION" = "35" ]; then
     if [ "${ERROR_OK:-1}" != "1" ]; then ASSERT_OK=0; fi
 else
     if printf '%s' "$OUT" | grep -q "全部断言通过" && ! printf '%s' "$OUT" | grep -Eq '^\[(FAIL|XPASS)\]'; then ASSERT_OK=1; else ASSERT_OK=0; fi
+fi
+
+if [ "$SELECTION" = "68" ]; then
+    if ! printf '%s\n' "$OUT" | awk '
+        /^──── / { count=0; completed=0; bad=0; delete seen }
+        /^\[PASS\] TRAIN68_/ { count++; if (seen[$0]++) bad=1 }
+        /^\[TRAIN68\] completed/ {
+            completed++
+            if ($0 != "[TRAIN68] completed stage=12 failures=0") bad=1
+        }
+        END { exit (bad || completed != 1 || count != 74) }
+    '; then
+        echo "[FAIL] TRAIN68: incomplete training/save/load contract"
+        ASSERT_OK=0
+    fi
 fi
 
 # 组67必须恰好完成一次；ERB入口检查实际ASSERT数量，这里检查完成记录。

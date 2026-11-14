@@ -73,6 +73,17 @@ int main(int argc, char* argv[]) {
     st.updateAfterInputCom();
     check(st.getCharaInt(QStringLiteral("NOWEX"), 1, 0) == 0, "角色 NOWEX 归零");
 
+    st.setCharaInt(QStringLiteral("SOURCE"), 0, 0, 17);
+    st.setCharaInt(QStringLiteral("SOURCE"), 1, 1, 29);
+    st.setCharaInt(QStringLiteral("NOWEX"), 1, 0, 31);
+    st.setUp(0, 37);
+    st.updateAfterSourceCheck();
+    check(st.getCharaInt(QStringLiteral("SOURCE"), 0, 0) == 0
+              && st.getCharaInt(QStringLiteral("SOURCE"), 1, 1) == 0,
+          "SOURCE_CHECK 后清空所有角色及下标的 SOURCE");
+    check(st.getCharaInt(QStringLiteral("NOWEX"), 1, 0) == 31 && st.getUp(0) == 37,
+          "SOURCE_CHECK 后保留 NOWEX 和 UP");
+
     qDebug() << "\n3) UpdateInBeginTrain()（BEGIN TRAIN 入口复位）";
     // NEXTCOM 是重点：初值必须从 0 变 -1，否则系统层 endCallEventTrain
     // 的「NEXTCOM >= 0 → 自动执行调教指令」恒真，起床会跳进 COM0。

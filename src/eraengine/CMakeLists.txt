@@ -644,11 +644,11 @@ endif()
 # 游戏用法边界统一由组67执行，复用现有runner。
 find_program(EMUERA_BASH NAMES bash)
 if(EMUERA_BASH)
-    add_test(NAME test_train_name_csv
+    add_test(NAME test_train_save_flow
              COMMAND ${CMAKE_COMMAND} -E env
                      "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
-                     ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_train_names.sh)
-    set_tests_properties(test_train_name_csv PROPERTIES TIMEOUT 60)
+                     ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 68)
+    set_tests_properties(test_train_save_flow PROPERTIES TIMEOUT 60)
     add_test(NAME test_game_semantics
              COMMAND ${CMAKE_COMMAND} -E env
                      "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"

@@ -1612,6 +1612,11 @@ void VariableStorage::updateAfterInputCom()
 		zeroCharaSlots(m_charaIntSlots, storageName(QStringLiteral("NOWEX"), eravar::kGlobalScope));
 }
 
+void VariableStorage::updateAfterSourceCheck()
+{
+        zeroCharaSlots(m_charaIntSlots, storageName(QStringLiteral("SOURCE"), eravar::kGlobalScope));
+}
+
 void VariableStorage::updateInBeginTrain()
 {
 		// 对齐 C# GameData/Variable/VariableEvaluator.cs UpdateInBeginTrain()：

@@ -1,0 +1,3 @@
+; Sparse command IDs: disabled command occupies display slot 0.
+2,TrainAlpha
+17,TrainBeta

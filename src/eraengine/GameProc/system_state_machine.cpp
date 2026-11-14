@@ -1203,6 +1203,8 @@ void SystemStateMachine::endCallComXX() {
 }
 
 void SystemStateMachine::endCallSourceCheck() {
+    // C# resets every character SOURCE before EVENTCOMEND, not before SOURCE_CHECK.
+    if (m_storage) m_storage->updateAfterSourceCheck();
     setState(SystemStateCode::Train_CallEventComEnd);
     m_needWaitToEventComEnd = true;
     if (!callFunction(QStringLiteral("EVENTCOMEND"), false, true)) {

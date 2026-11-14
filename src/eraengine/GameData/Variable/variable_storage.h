@@ -232,6 +232,8 @@ public:
 		// UpdateAfterInputCom：各角色 NOWEX 归零（对齐 C#「选择中以外的角色也全部重置」）。
 		//   在 @EVENTCOM 之前（callEventCom）调用。
 		void updateAfterInputCom();
+        // C# UpdateAfterSourceCheck: clear all characters SOURCE after SOURCE_CHECK.
+        void updateAfterSourceCheck();
 		// UpdateInBeginTrain：BEGIN TRAIN 入口（@EVENTTRAIN 之前）的全量复位。
 		//   ASSIPLAY=0 / PREVCOM=-1 / NEXTCOM=-1 / TFLAG 全 0 / TSTR 全 "" +
 		//   全角色 GOTJUEL/TEQUIP/EX/PALAM/SOURCE/TCVAR 归零，STAIN 恢复默认值。

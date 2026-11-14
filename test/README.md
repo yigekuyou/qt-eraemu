@@ -87,11 +87,20 @@ C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向
 
 - `test_csv_name_tables` 使用混合大小写 `tRaIn.CsV`、稀疏编号 2/17 和冲突的
   `TRAINNAME.csv`，验证核心映射优先、未知名称返回 -1、清空后无残留。
-- `test/train_names/` 是独立游戏夹具；14 条断言经过真实目录加载器，检查直接读取、
-  空号、声明容量、名称下标、`GETNUM`/`GETNUMB` 及按容量遍历。
-  它不向 `example/CSV` 添加 Train.csv，保留原 DOTRAIN 负例的缺表条件。
-- 运行：`bash test/run_train_names.sh`；可通过 `ERA_TEST_CLI` 或 `ERA_BUILD_DIR`
-  指定构建。CTest 名为 `test_train_name_csv`，要求恰好 14 条唯一 PASS 记录及零失败完成记录。
+- `test/example/CSV/Train.csv` 使用稀疏编号 2/17；组24增加14条真实装载断言，
+  检查名称值、空号、容量、名称下标、`GETNUM`/`GETNUMB` 及遍历。
+- 组68 `68_TRAIN_SAVE.ERB` 单独执行真实系统流程：`BEGIN TRAIN → EVENTTRAIN →
+  SHOW_STATUS → COM_ABLE2/17 → SHOW_USERCOM → 系统输入 → EVENTCOM → COM17 →
+  SOURCE_CHECK → EVENTCOMEND → BEGIN SHOP → SAVEDATA → LOADDATA → SYSTEM_LOADEND → EVENTLOAD`。
+  COM2不可用但占显示号0，输入显示号1必须执行实际编号17。74条具名断言检查顺序、
+  SELECTCOM/PREVCOM/NEXTCOM、各阶段复位时机、双角色数值与字符串，以及存档后污染内存再读回。
+  C# 在 SOURCE_CHECK 返回后清空全角色 SOURCE，不能提前清，也不能把它保存成上一轮残值。
+  普通存档恢复变量数据；LOADDATA 清除原调用栈并转入加载钩子，不恢复训练菜单的执行位置。
+- 运行 `bash test/run_example.sh 24` 或 `bash test/run_example.sh 68`；
+  CTest 名为 `test_train_save_flow`。组68必须到达零失败完成记录且末帧包含74条唯一PASS，
+  存档写入临时复制的游戏目录并在测试后删除，不触碰已有存档。组40同样隔离执行。
+- 组68涉及 BEGIN/LOADDATA 清栈，独立运行；组0包含组24的Train.csv查表检查。
+  原组19仍检验标题流程中非法调用DOTRAIN，与有无Train.csv无关。
 
 ## 加载期诊断
 
@@ -182,6 +191,7 @@ REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达�
 | 62 | **ERB 加载顺序与同名函数的赢家**（`62_LOAD_ORDER.ERB` + `Z_LOAD_LAYER.ERB` + `A_LOAD_DEEP/DEEP_LAYER.ERB`）。C# 的裁决是 `(FileIndex, LineNo)` first-wins，`FileIndex` 是**装载序号**；ee 版（FL3.8 的目标实现，`emuera.em/.../Config/Config.cs:401-420`）的装载序是「本目录的 `*.ERB` 先、子目录后」，所以跨层同名时**浅层**生效。本移植改用**脚本名字典序**（`era_parse_table.h:180-190`），目录名排在文件名前时结论就反了（深层赢）——这正是「tree 深的替换掉浅层」。A 段用「路径序与装载序相反」的排列把两种裁决分开（`A_LOAD_DEEP/DEEP_LAYER.ERB` 路径在前但装载在后，`Z_LOAD_LAYER.ERB` 相反），断言装载序在前的那份生效（组件 62 绿；改坏 `ShallowFirst` 会红）。B 段钉同一文件内重复定义取先出现的（两棵树一致）。**单跑**：`./test/run_example.sh 62` |
 | 63 | 表情切换（情绪分档 → 部件选择 → 字典覆盖）：`@TOSTR_EMOTION` 12 档 + 催/壊/虚 优先；`FACE_COMMON_CC1` 六组情绪映射到目/眉/口 + 涙叠加；口奉仕/待機/摸頭/高潮四条后处理；`DRAW_FACE_SET_FACEIMG` 的 `[目:..]` 覆盖在情绪之后 | `FLOW/FACE/FACE.ERB`（忠实转写 FL3.8 `_FUNCTION.ERB:1374`、`FACE_COMMON.ERB:110-265`、`ポートレイト関連.ERB:3-80,306-391`；替身表见 `FACE.ERH`） |
 | 67 | 游戏用法语义边界：FL LIST/DIC、eraTW 控制流/字符串、Megaten REF 名单/多维聚合、共享数组切片；226 条具名断言（`67_GAME_SEMANTICS.ERB`） |
+| 68 | Train.csv 训练状态与变量存读档：74条断言，真实菜单选号与系统钩子；`bash test/run_example.sh 68`，单独运行 |
 
 **测试不得依赖外部游戏目录**（`FL3.8/` 等是别人的成品，属本仓库外部输入，已在
 `.gitignore` 排除）。需要什么就地在 `test/example` 里自建夹具；确实要在外部游戏上冒烟时，

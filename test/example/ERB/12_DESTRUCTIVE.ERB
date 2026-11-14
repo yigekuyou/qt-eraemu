@@ -35,7 +35,7 @@ RETURN 0
 ;       FORCE_BEGIN 的 force 语义（跳过 __CAN_BEGIN__）由单测覆盖
 ;       （test_execution_chain：Shop_CallShowShop 状态下 BEGIN 失败 /
 ;        FORCE_BEGIN 成功）；CLEARMEMORY 为式中函数（裸写静默跳过）。
-;   * DOTRAIN    仅训练流程状态合法（example 无 TRAINNAME，同样报错）——
+;   * DOTRAIN    仅训练流程状态合法（组19在标题流程中调用，属非法状态）——
 ;                预期「执行出错」，用 ./test/run_example.sh 19 单独跑。
 ;-------------------------------------------------------------
 @TEST_RESTART
@@ -89,7 +89,7 @@ RETURN 0
 
 @TEST_DOTRAIN
 PRINTL == 组13b：DOTRAIN（训练流程外非法，预期「执行出错」） ==
-PRINTL 即将执行 DOTRAIN —— 无 TRAINNAME 时应「执行出错」，这是预期行为
+PRINTL 即将执行 DOTRAIN —— 训练流程外应「执行出错」，这是预期行为
 DOTRAIN 0
 PRINTL 不应执行到这里（DOTRAIN 已报错）
 RETURN 0

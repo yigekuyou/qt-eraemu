@@ -1476,23 +1476,9 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
             ExpressionIssue issue = validateExpressionIssue(*ast, requireIndices);
             QString error = issue.message;
             std::optional<indexbounds::Kind> issueKind = issue.indexKind;
-            // C# VarsizeMethod.CheckArgumentType rejects a literal unknown name
-            // before execution; variable strings remain runtime lookups.
-            if (error.isEmpty()) {
-                walkExpression(*ast, [&](ExpressionNode& n) {
-                    if (!error.isEmpty() || n.kind() != NodeKind::Function) return;
-                    const auto& fn = static_cast<const FunctionNode&>(n);
-                    if (fn.isUserFunction() || fn.name().compare(QLatin1String("VARSIZE"),
-                            Qt::CaseInsensitive) != 0 || fn.arguments().isEmpty()) return;
-                    const auto& name = fn.arguments().first();
-                    if (!name || name->kind() != NodeKind::Literal
-                        || name->valueType() != OperandType::Str) return;
-                    const QString& value = static_cast<const LiteralNode&>(*name).strValue();
-                    if (!isKnown(ctx.variables.typeOf(value, line.scopeKey)))
-                        error = QCoreApplication::translate("ParseDiagnostics",
-                            "VARSIZE函数的第1个参数不是变量名");
-                });
-            }
+            // Current C# VarsizeMethod validates the string argument's variable
+            // identity in GetIntValue. Unknown literal names must remain executable
+            // (including in uncalled functions), just like dynamic name strings.
             if (error.isEmpty() && ctx.evaluator && ctx.storage) {
                 walkExpression(*ast, [&](ExpressionNode& n) {
                     if (!error.isEmpty() || n.kind() == NodeKind::Literal

@@ -195,7 +195,7 @@ if [ "$SELECTION" = "66" ] || [ "$SELECTION" = "0" ]; then
     NEGATIVE_GAME="$(mktemp -d "${TMPDIR:-/tmp}/emuera-undeclared.XXXXXX")"
     mkdir -p "$NEGATIVE_GAME/CSV" "$NEGATIVE_GAME/ERB"
     printf '; minimal CSV directory for undeclared diagnostics\n' > "$NEGATIVE_GAME/CSV/_default.config"
-    for UNDECL_KIND in INT STR INDEX TOPLEVEL SYSTEM_STR VARSIZE_LITERAL VARSIZE_DYNAMIC GETVAR GETVARS LITERAL; do
+    for UNDECL_KIND in INT STR INDEX TOPLEVEL SYSTEM_STR VARSIZE_LITERAL VARSIZE_DYNAMIC VARSIZE_FOR VARSIZE_PRIVATE_OTHER GETVAR GETVARS LITERAL; do
         EXPECT_LINE=5
         EXPECT_TEXT='未定义标识符'
         EXPECT_PHASE='\[parse error\]'
@@ -205,8 +205,10 @@ if [ "$SELECTION" = "66" ] || [ "$SELECTION" = "0" ]; then
             INDEX) UNDECL_LINE='PRINTV UDECL66:0' ;;
             TOPLEVEL) UNDECL_LINE='UDECL66 = 1'; EXPECT_LINE=6 ;;
             SYSTEM_STR) UNDECL_LINE='S = "ab"'; EXPECT_TEXT='类型为 Int' ;;
-            VARSIZE_LITERAL) UNDECL_LINE='PRINTV VARSIZE("UDECL66")'; EXPECT_TEXT='VARSIZE函数的第1个参数不是变量名'; EXPECT_LINE=6 ;;
+            VARSIZE_LITERAL) UNDECL_LINE='PRINTV VARSIZE("UDECL66")'; EXPECT_TEXT='VARSIZE：第1个参数("UDECL66")不是变量名'; EXPECT_PHASE='^表达式 '; EXPECT_LINE=6 ;;
             VARSIZE_DYNAMIC) UNDECL_LINE='PRINTV VARSIZE(UNDECL_NAME66)'; EXPECT_TEXT='VARSIZE：第1个参数("UDECL66")不是变量名'; EXPECT_PHASE='^表达式 '; EXPECT_LINE=8 ;;
+            VARSIZE_FOR) UNDECL_LINE='FOR LOCAL, 0, VARSIZE("UDECL66")'; EXPECT_TEXT='VARSIZE：第1个参数("UDECL66")不是变量名'; EXPECT_PHASE='^表达式 '; EXPECT_LINE=6 ;;
+            VARSIZE_PRIVATE_OTHER) UNDECL_LINE='FOR LOCAL, 0, VARSIZE("UDECL66")'; EXPECT_TEXT='VARSIZE：第1个参数("UDECL66")不是变量名'; EXPECT_PHASE='^表达式 '; EXPECT_LINE=6 ;;
             GETVAR) UNDECL_LINE='PRINTV GETVAR("UDECL66:0")'; EXPECT_TEXT='未声明的变量名"UDECL66"'; EXPECT_PHASE='^表达式 ' ;;
             GETVARS) UNDECL_LINE='PRINTS GETVARS("UDECL66:0")'; EXPECT_TEXT='未声明的变量名"UDECL66"'; EXPECT_PHASE='^表达式 ' ;;
             LITERAL) UNDECL_LINE='PRINTL VARSIZE("UDECL66")' ;;
@@ -219,11 +221,15 @@ if [ "$SELECTION" = "66" ] || [ "$SELECTION" = "0" ]; then
             fi
             case "$UNDECL_KIND" in VARSIZE_*) printf '%s\n' 'PRINTL 66_VARSIZE_ENTERED' ;; esac
             printf '%s\n' "$UNDECL_LINE"
+            case "$UNDECL_KIND" in VARSIZE_FOR|VARSIZE_PRIVATE_OTHER) printf '%s\n' 'NEXT' ;; esac
             case "$UNDECL_KIND" in VARSIZE_*) printf '%s\n' 'PRINTL 66_VARSIZE_RETURNED' ;; esac
             if [ "$UNDECL_KIND" = LITERAL ]; then
                 printf '%s\n' 'PRINTL UDECL66:0' 'X = 1' 'PRINTL X' 'PRINTV X' 'PRINTL'
             fi
             printf '%s\n' 'RETURN'
+            if [ "$UNDECL_KIND" = VARSIZE_PRIVATE_OTHER ]; then
+                printf '%s\n' '@OTHER66' '#DIM UDECL66, 3' 'RETURN'
+            fi
         } > "$NEGATIVE_GAME/ERB/T.ERB"
         NEGATIVE_OUT="$("$CLI" "$NEGATIVE_GAME" --script "0" --frames 1 2>&1)"
         printf '%s\n' "$NEGATIVE_OUT"
@@ -241,12 +247,9 @@ if [ "$SELECTION" = "66" ] || [ "$SELECTION" = "0" ]; then
                 if printf '%s' "$NEGATIVE_OUT" | grep -q '\[parse error\]'; then UNDECL_OK=0; fi
                 if ! printf '%s' "$NEGATIVE_OUT" | grep -q '执行出错（Error）'; then UNDECL_OK=0; fi
             fi
-            if [ "$UNDECL_KIND" = VARSIZE_LITERAL ]; then
-                if printf '%s' "$NEGATIVE_OUT" | grep -q '^表达式 '; then UNDECL_OK=0; fi
-            fi
-            if [ "$UNDECL_KIND" = VARSIZE_DYNAMIC ]; then
-                if ! printf '%s\n' "$NEGATIVE_OUT" | grep -Fxq '66_VARSIZE_ENTERED'; then UNDECL_OK=0; fi
-            fi
+            case "$UNDECL_KIND" in
+                VARSIZE_*) if ! printf '%s\n' "$NEGATIVE_OUT" | grep -Fxq '66_VARSIZE_ENTERED'; then UNDECL_OK=0; fi ;;
+            esac
             case "$UNDECL_KIND" in
                 VARSIZE_*) if printf '%s\n' "$NEGATIVE_OUT" | grep -Fxq '66_VARSIZE_RETURNED'; then UNDECL_OK=0; fi ;;
             esac
@@ -260,6 +263,17 @@ if [ "$SELECTION" = "66" ] || [ "$SELECTION" = "0" ]; then
         fi
         if [ "$UNDECL_OK" = 1 ]; then echo "[PASS] 66_${UNDECL_KIND}"; else echo "[FAIL] 66_${UNDECL_KIND}"; NEGATIVE_OK=0; fi
     done
+    printf '%s\n' '@SYSTEM_TITLE' 'PRINTL 66_VARSIZE_UNCALLED_OK' 'QUIT' \
+        '@UNUSED66' 'FOR LOCAL, 0, VARSIZE("UDECL66")' 'NEXT' 'RETURN' \
+        '@OTHER66' '#DIM UDECL66, 3' 'RETURN' > "$NEGATIVE_GAME/ERB/T.ERB"
+    NEGATIVE_OUT="$("$CLI" "$NEGATIVE_GAME" --script "0" --frames 1 2>&1)"
+    if printf '%s\n' "$NEGATIVE_OUT" | grep -Fxq '66_VARSIZE_UNCALLED_OK' \
+       && ! printf '%s\n' "$NEGATIVE_OUT" | grep -Eq '\[parse error\]|^表达式 |执行出错'; then
+        echo '[PASS] 66_VARSIZE_UNCALLED'
+    else
+        printf '%s\n' "$NEGATIVE_OUT" '[FAIL] 66_VARSIZE_UNCALLED'
+        NEGATIVE_OK=0
+    fi
     rm -rf "$NEGATIVE_GAME"
 fi
 

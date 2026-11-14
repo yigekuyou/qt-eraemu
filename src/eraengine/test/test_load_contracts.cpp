@@ -2406,32 +2406,27 @@ int main(int argc, char* argv[]) {
             QStringLiteral("RESULT = VARSIZE(\"SIZE_ARRAY\")"),
             QStringLiteral("RESULT = VARSIZE(\"ARG\")"),
             QStringLiteral("PRINTL VARSIZE(\"NO_SIZE_ARRAY\")"),
+            QStringLiteral("FOR LOCAL, 0, VARSIZE(\"NO_SIZE_ARRAY\")"),
+            QStringLiteral("NEXT"),
+            QStringLiteral("RETURN"),
+            QStringLiteral("@SIZE_OTHER"),
+            QStringLiteral("#DIM NO_SIZE_ARRAY, 3"),
+            QStringLiteral("RESULT = VARSIZE(\"NO_SIZE_ARRAY\")"),
             QStringLiteral("RETURN"),
         };
         check(table.loadScript("varsize.ERB", table.buildScriptAst("varsize.ERB", source,
                                                                   "varsize.ERB")),
               "VARSIZE phase fixture loads");
         table.markLoadComplete();
-        const auto* literal = table.lineAt("varsize.ERB", 4);
-        check(literal && literal->isError && literal->argument.typeError ==
-                  QStringLiteral("VARSIZE函数的第1个参数不是变量名"),
-              "VARSIZE unknown literal is rejected at load time");
-        bool othersValid = true;
-        for (int i : {5, 6, 7, 8}) {
+        bool allValid = true;
+        for (int i : {4, 5, 6, 7, 8, 9, 14}) {
             const auto* line = table.lineAt("varsize.ERB", i);
-            othersValid = othersValid && line && !line->isError;
+            allValid = allValid && line && !line->isError;
         }
-        check(othersValid,
-              "VARSIZE variable strings, declared private/system names and PRINTL stay valid");
-        int literalDiagnostics = 0;
-        for (const auto& diagnostic : table.parseDiagnostics().all()) {
-            if (diagnostic.message == QStringLiteral("VARSIZE函数的第1个参数不是变量名")) {
-                ++literalDiagnostics;
-                check(diagnostic.file == QStringLiteral("varsize.ERB") && diagnostic.line == 5,
-                      "VARSIZE literal diagnostic retains file and line");
-            }
-        }
-        check(literalDiagnostics == 1, "VARSIZE literal emits one diagnostic");
+        check(allValid,
+              "VARSIZE literal/dynamic names and FOR bounds defer identity checks to runtime");
+        check(table.parseDiagnostics().all().isEmpty(),
+              "VARSIZE name private to another function emits no load diagnostic");
     }
 
     {

@@ -9,7 +9,7 @@
 
 返回数组变量指定维的大小（元素个数）。第 1 参数是变量名的字符串（如 `"FLAG"`），第 2 参数是维编号（0 起，从左到右），省略时取第 0 维。CSV 变量的大小通常由 `VariableSize.csv` 指定。
 
-参数引用的是数组变量自身而非元素，因此即使写 `VARSIZE("FLAG:-1")` 这类带索引甚至越界的写法（在指令形态下）也不会出错。函数形态下第 1 参数不是已定义的变量名时抛错；对非数组变量（0 维）取大小也会抛错。
+指令形态引用数组变量自身而非元素，下标不参与求值，例如 `VARSIZE FLAG:-1`。函数形态接受名字字符串，例如 `VARSIZE("FLAG")`；字符串内容必须是当前作用域可见的变量名，不能写成 `"FLAG:-1"` 这样的元素引用。名字不存在时抛错；对非数组变量（0 维）取大小也会抛错。
 
 ## 用法
 
@@ -71,6 +71,7 @@ PRINTFORML <TEST3> = {RESULT:0}   ; <TEST3> = 1000
 ## 备注
 
 - **同名两种形态并存**：指令形态（`Runtime/Script/Statements/FunctionIdentifier.cs:399`，结果写入 `RESULT:0` 起，多维时一次填多格）与式中函数形态（`Runtime/Script/Statements/Function/Creator.cs:37`，一次只取一维并返回值）。ecd `Command.md` 与 zh `Variable.md` 记载的都是指令形态；函数形态只出现在 `Expression.md` 目录中，文档未给出其错误行为。
+- **未知名字的检查阶段**：当前 `emuera.em` C# 已注释旧版 `CheckArgumentType` 中的字面量名字检查。`UniqueRestructure` 查询不到变量时返回 `false`，保留调用，到实际执行 `GetIntValue` 时才抛错。因此未调用函数内的 `VARSIZE("不存在的名字")` 不产生该装载错误；其他函数的同名私有变量也不能成为查询目标。旧 `Emuera/GameData/Function/Creator.Method.cs` 则仍在装载期拒绝未知字面量，不能混用两版行为。
 - **函数形态可指定维号**（第 2 参数 `dim`），指令形态则自动填满 `RESULT` 各格；二者能力不同。
 - **EE 扩展**：`Config.VarsizeDimConfig`（配置项「VARSIZEの次元指定をERD機能に合わせる / Imitate ERD to VARSIZE dimension specification」，默认关）开启后，函数形态的维号按 1 起计数（`dim > 0` 时减 1）。文档未记载。
 - **错误行为文档未记载**（由源码补）：变量名不存在抛 `CodeEE`；非数组变量、角色变量维号越界也抛 `CodeEE`（如 `GetSize0DVar`「配列変数でない…」、`GetSizeCharaVarWithoutDim` 等）。

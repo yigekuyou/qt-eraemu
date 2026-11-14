@@ -38,6 +38,7 @@
 #   ./test/run_example.sh 64       # 声明作用域 / StrForm 未声明名（含负向 loader 夹具）
 #   ./test/run_example.sh 65       # 字面量转义 / 地图数据切行（含孤立反斜杠 loader 夹具）
 #   ./test/run_example.sh 66       # 未声明名诊断 / 动态名字 / PRINTL 原文合同
+#   ./test/run_example.sh 67       # 游戏用法语义边界（226条，含共享数组切片）
 #
 # 注意：组 59 的脚本序列与 FLOW/INPUT/TREE/ROOT.ERB 的 B1..B9 一一对应，
 #       改顺序必须两边同时改（每个 CALL IN_FLOW_USERCOM 消耗一条注入）。
@@ -453,6 +454,22 @@ if [ "$SELECTION" = "35" ]; then
 else
     if printf '%s' "$OUT" | grep -q "全部断言通过" && ! printf '%s' "$OUT" | grep -Eq '^\[(FAIL|XPASS)\]'; then ASSERT_OK=1; else ASSERT_OK=0; fi
 fi
+
+# 组67必须恰好完成一次；ERB入口检查实际ASSERT数量，这里检查完成记录。
+case "$SELECTION" in
+    0|67)
+        if ! printf '%s\n' "$OUT" | awk '
+            /^\[SEMANTICS\]/ {
+                records++
+                if ($0 != "[SEMANTICS] group=67 assertions=226 expected=226 failures=0") bad=1
+            }
+            END { exit (records != 1 || bad) }
+        '; then
+            echo "[FAIL] GAME_SEMANTICS: 预期恰好一次完成226条断言且无失败"
+            ASSERT_OK=0
+        fi
+        ;;
+esac
 
 # C# 宿主/缺失 API 的组内隔离契约：严格区分 XFAIL、XPASS 和设置失败。
 if ! python3 "$ROOT/test/run_interaction_contracts.py" "$CLI" "$RUN_GAME" "$SELECTION"; then

@@ -640,3 +640,13 @@ if(EMUERA_PYTHON3)
 else()
     message(WARNING "未找到 python3：跳过 ERB 夹具角色闸门（test_erb_fixture_roles）")
 endif()
+
+# 游戏用法边界统一由组67执行，复用现有runner。
+find_program(EMUERA_BASH NAMES bash)
+if(EMUERA_BASH)
+    add_test(NAME test_game_semantics
+             COMMAND ${CMAKE_COMMAND} -E env
+                     "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
+                     ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 67)
+    set_tests_properties(test_game_semantics PROPERTIES TIMEOUT 60)
+endif()

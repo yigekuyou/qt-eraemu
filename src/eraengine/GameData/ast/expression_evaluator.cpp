@@ -1337,19 +1337,38 @@ const VariableNode* ExpressionEvaluator::argVar(const FunctionNode &node, int i)
 }
 
 // ---- 数组读取 ----
+namespace {
+// 数组范围固定前维，只沿末维读取。使用与标量读写相同的槽解析，
+// 让私有键、REF、LOCAL/ARG 和角色下标都由存储层统一处理。
+template<typename Value, typename Read>
+QList<Value> readArraySlice(const VariableNode& var, VariableStorage* storage,
+                           eravar::ScopeId scope, QList<int> indices,
+                           OperandType type, Read read)
+{
+    if (indices.isEmpty()) indices.append(0);
+    const auto slot = storage->resolveSlot(var, indices, scope, type);
+    const int dimension = slot.shape.dimension();
+    const int size = slot.shape.lengthOf(dimension - 1);
+    const bool explicitChara = slot.access.kind == VariableNode::AccessKind::Chara
+        && indices.size() > dimension;
+    // 角色号可显式给出，也可由存储层按 TARGET 补全；不要将元素维误作角色维。
+    indices.resize(qMax(1, dimension + (explicitChara ? 1 : 0)));
+    QList<Value> out;
+    out.reserve(size);
+    for (int i = 0; i < size; ++i) {
+        indices.last() = i;
+        out.append(read(storage->resolveSlot(var, indices, scope, type)));
+    }
+    return out;
+}
+} // namespace
+
 QList<qint64> ExpressionEvaluator::readIntArray(const VariableNode &var, VariableStorage *storage,
                                                 GameBaseData *gameBaseData, bool charaRange,
                                                 eravar::ScopeId scope) const {
     QList<qint64> out;
     if (!storage) return out;
     const QString name = var.name();
-    QString upperScratch;
-    // REF 形参别名解析：`#DIM REF ターゲット` ← 系统变量 TARGET 时，按解析后的
-    // 名字取名（系统变量的长度/元素都登记在 "TARGET" 名下）。否则 size=0 ->
-    // 整数组读成空 -> FINDELEMENT(ターゲット,…) 恒 -1（eraTW 画像表示 示例立絵）。
-    // 普通变量（含 REF 到用户全局）解析结果与原名字一致，行为不变。
-    const QString upper = storage->systemVariableName(eraUpperKey(name, upperScratch));
-
     if (charaRange) {
         // 角色数组：SUMCARRAY(CFLAG:列) 的列号即变量第一个下标，沿角色维求和
         const int column = var.indices().isEmpty()
@@ -1378,16 +1397,14 @@ QList<qint64> ExpressionEvaluator::readIntArray(const VariableNode &var, Variabl
         return out;
     }
 
-    // 迭代长度 = 形状的第一维（唯一形状入口：声明 -> 装载期尺寸表；
-    // 不再各自重跑 VariableConfig / 回落容器分配量）。
-    const int size = storage->shapeOf(name, scope).lengthOf(0);
-    out.reserve(size);
-    for (int i = 0; i < size; ++i)
-        out.append(storage->getIntElement1D(name, i, scope));
-    return out;
+    // 下标只求值一次（包括将被范围覆盖的末维下标），避免前缀副作用重复。
+    const auto indices = const_cast<ExpressionEvaluator*>(this)->resolveIndices(
+        var, storage, gameBaseData, scope);
+    return readArraySlice<qint64>(var, storage, scope, indices, OperandType::Int,
+        [storage](const auto& slot) { return storage->readInt(slot); });
 }
 
-// 字符串一维数组内容。对齐 readIntArray，但走字符串容器：
+// 字符串数组末维内容。对齐 readIntArray，但走字符串槽：
 //   * CSV 常数名数组（ABLNAME/BASENAME/TALENTNAME/…）存在全局字符串槽
 //   * 用户 #DIMS 全局串、SAVESTR/STR 等系统串
 // (BASENAME, ABLNAME …) 以前被 readIntArray 当整数读 -> 全 0，
@@ -1398,19 +1415,6 @@ QList<QString> ExpressionEvaluator::readStrArray(const VariableNode &var, Variab
     QList<QString> out;
     if (!storage) return out;
     const QString name = var.name();
-
-    // 角色字符串数组（CSTR 之类）：沿角色维取同一列
-    if (storage->isCharaDataVariable(name)) {
-        if (!storage->isCharaDataString(name)) return out;
-        const int charaNum = charaCount(storage);
-        const int column = var.indices().isEmpty()
-            ? 0
-            : static_cast<int>(const_cast<ExpressionEvaluator*>(this)->resolveIndex(var, 0, storage, nullptr, scope));
-        out.reserve(charaNum);
-        const QString key = storage->resolvedStorageName(name, scope);
-        for (int i = 0; i < charaNum; ++i) out.append(storage->getCharaStr(key, i, column));
-        return out;
-    }
 
     // `#DIMS CONST X = …` 常数数组：与 readIntArray 同理，元素在常数表里
     // （FL3.8 的 FLPEDIA_MAIN_CATEGORY 就是这种）。
@@ -1425,12 +1429,10 @@ QList<QString> ExpressionEvaluator::readStrArray(const VariableNode &var, Variab
         return out;
     }
 
-    // 与 readIntArray 同一条形状入口（唯一回落顺序见 VariableStorage::shapeOf）。
-    const int size = storage->shapeOf(name, scope).lengthOf(0);
-    const QString key = storage->resolvedStorageName(name, scope);
-    out.reserve(size);
-    for (int i = 0; i < size; ++i) out.append(storage->getGlobalStr1DRaw(key, i));
-    return out;
+    const auto indices = const_cast<ExpressionEvaluator*>(this)->resolveIndices(
+        var, storage, nullptr, scope);
+    return readArraySlice<QString>(var, storage, scope, indices, OperandType::Str,
+        [storage](const auto& slot) { return storage->readString(slot).text; });
 }
 
 int ExpressionEvaluator::charaCount(VariableStorage *storage) const {

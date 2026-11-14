@@ -437,3 +437,8 @@
   · asserted DOC_EXAMPLE_表达式解析边界_3
   · asserted DOC_EXAMPLE_运算符_4
   · asserted DOC_EXAMPLE_运算符_5
+
+## 真实游戏用法的语义边界（手写具名断言）
+  组67：226 条；67_GAME_SEMANTICS.ERB；来源与契约见 test/data/README.md。
+  口径：源码中的具名语义断言数；不是代码行/分支覆盖率。
+  ERB入口核对实际执行数，runner检查恰好一次完成；纳入默认自动路径及独立CTest。

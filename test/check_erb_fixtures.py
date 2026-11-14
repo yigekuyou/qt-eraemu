@@ -88,6 +88,31 @@ def main() -> int:
             problems.append(f"[空跑] {rel} 声明为 library，但没有任何带断言的文件引用"
                             f" {'/'.join(sorted(names)[:3])}（原因：{reason}）")
 
+    # 游戏用法组复用本闸门，不另设清单和可执行校验脚本。
+    semantic_file = files.get("67_GAME_SEMANTICS.ERB")
+    if semantic_file is None:
+        problems.append("[语义组] 缺少 67_GAME_SEMANTICS.ERB")
+    else:
+        text = semantic_file.read_text(encoding="utf-8")
+        code = [line.strip() for line in text.splitlines()
+                if line.strip() and not line.lstrip().startswith(";")]
+        names = []
+        for index, line in enumerate(code):
+            if not line.startswith("CALL ASSERT_"):
+                continue
+            match = re.search(r',\s*"([A-Z0-9_]+)"$', line)
+            if not match:
+                problems.append(f"[语义组] 断言需要稳定名称：{line}")
+            else:
+                names.append(match.group(1))
+            if index + 1 == len(code) or code[index + 1] != "FAILS += RESULT":
+                problems.append(f"[语义组] 断言未立即累计失败数：{line}")
+        expected = re.search(r'^#DIM CONST EXPECTED_COUNT = (\d+)$', text, re.M)
+        if not expected or len(names) != int(expected.group(1)) + 1:
+            problems.append("[语义组] 具名语义断言数与入口 EXPECTED_COUNT 不一致（数量断言另计）")
+        if len(names) != len(set(names)):
+            problems.append("[语义组] 存在重复断言名")
+
     if problems:
         for problem in problems:
             print(problem)

@@ -150,6 +150,31 @@
 | `VARI`、`VARS` | 已实现，但仅在 `setting.json` 的 `UseScopedVariableInstruction` 开启时注册 |
 | `OUTPUTLOG` | 命令形式在文档树中停用，改为式中函数 `OUTPUTLOG(文件名{, hideInfo})` |
 
+## 真实游戏用法的边界断言
+
+手写组67统一位于 `test/example/ERB/67_GAME_SEMANTICS.ERB`，广域数组声明并入
+`TEST_HEADER.ERH`。四部分保留原断言名（FL67/TW68/MG69/SL70 前缀），共226条；
+入口另有一条实际执行数量断言。运行方法及统计口径见 [测试说明](../README.md#真实游戏用法的语义边界回归)。
+夹具均自包含，不读取外部游戏目录，不修改由文档生成的组35。
+
+| 部分 | 条数 | 游戏用法来源与覆盖边界 |
+| --- | --- | --- |
+| FL 容器 | 64 | `FL3.8/ERB/SYSTEM/LIBRARY/LIST/_List.ERB:115–159,273–324` 与 `_Dictionary.ERB:41–148`。覆盖尾逗号编码、真实空项、精确查找、全项删除、缺失/空值、首个重复键及合法交叉存储；复用 `FLOW/ENTER/LIB.ERB`，仅摘录 CC0 原库缺少的 LIST_REMOVEALL/DIC_REMOVE 并加前缀。实际调用见 `DEBUGMENU/MAPEDITER/MAPEDIT.ERB:125–141`、`QUEST/QUEST_INIT.ERB:138`。 |
+| eraTW 控制流/字符串 | 56 | `eraTW/ERB/NEWGAME/強くてニューゲーム_特典.ERB:188–201`、`ステータス計算関連/SOURCE/SOURCE.ERB:716–722` 的混合 CASE；`ステータス表示関連/Look.ERB:37–45` 的降序循环跳转；`ステータス表示関連/COLOR.ERB:220–261` 的 HPH 字节扫描；`ステータス表示関連/顔絵表示.ERB:185–196` 与 `COMMON.ERB:2207–2221` 的完整 `/L/` 分隔与筛空。覆盖区间端点/间隙、嵌套循环跳转、字节对齐、负起点与首尾空字段。 |
+| Megaten 名单/聚合 | 68 | `eraMegaten/data/ERB/SET_MASTER_DATA.ERB:26–65,586–596` 的双 REF 同槽写入及透传；`SET_MASTER.ERB:1968–1983`、`INFO.ERB:149–150` 的字符串名单；`調教関連/WORK.ERH:6` 与 `ＳＨＯＰ関連/労役/SHOW_TENT.ERB:549–553` 的固定店铺行 SUMARRAY。覆盖空表/满表/空洞复用、半开范围、正反向正则/全词检索、多维固定前缀；反向搜索和三维数组属于参考实现规则的扩展夹具。 |
+| 共享数组读取 | 38 | 数值/字符串、私有/广域、二维/三维 STRJOIN；多层 REF 再绑定、前缀自增只求值一次、LOCALS/ARGS 调用帧、CSTR 显式/省略角色号沿列检索。末维长度5、前维长度2且邻行放不同哨兵，区分错误首维长度及丢失前缀。CSTR 仅操作本组新增角色，结束倒序删除并恢复 TARGET；不测试参考实现未支持的角色字符串 STRJOIN。 |
+
+期望依据本目录命令/函数文档及 `emuera.em/Emuera/` C# 参考树预先确定，未以 C++ 输出反推：
+
+- `Runtime/Script/Statements/CaseExpression.cs:48–57`、`Instraction.Child.cs:3113–3125,3278–3318,3447–3494,3528–3545`：CASE 的 TO 含两端，FOR 终点不含，BREAK/CONTINUE 推进本层步长一次。
+- `Runtime/Utils/LangManager.cs:52–112`、`Statements/Function/Creator.Method.cs:4289–4450`、`Runtime/Script/Process.ScriptProc.cs:537–551`：字节起点向后对齐完整字符，负起点钳0；SUBSTRING 负长度取至末尾；SPLIT 按完整字面分隔符切分并保留空字段。STRFINDU 的负起点返回-1，不能与字节版混淆。
+- `Runtime/Script/Statements/Function/Creator.Method.cs:3310–3320,3872–3953,4944–4997`、`Statements/Variable/VariableEvaluator.cs:225–321,367–453`：SUMARRAY/STRJOIN 固定前维并沿末维读取；STRJOIN 的 start/count 独立于变量末下标；查找使用半开范围，无命中为-1，字符串非零 flag 仍按正则首次匹配长度判全词。
+- `Runtime/Script/Statements/Variable/VariableTerm.cs:199–222`、`VariableToken.cs:422–510,2480–2500,2530,2723`、`VariableParser.cs:92–120`：末维长度来自绑定数组，固定下标只求值一次；REF 引用透传；CSTR 省略角色号时补 TARGET，检索固定角色的列。
+
+SUMARRAY/STRJOIN 的多维固定前缀、帧字符串和角色列读取由
+`src/eraengine/GameData/ast/expression_evaluator.cpp` 的 `readArraySlice` 统一实现。
+这些是语义回归用例，不包含非法正则、越界抛错等会中断整组的输入，无新增 xfail。
+
 ## 复核
 
 因为大量命令**共用同一个 C# 实现类**（一个误读会同时污染多篇），复核没有逐篇重写，而是三层交叉检验：

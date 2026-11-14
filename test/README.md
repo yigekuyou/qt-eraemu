@@ -108,6 +108,26 @@ cmake --build build --target test_cli
 
 退出码：`0` = 渲染自检无异常 **且** 全部断言通过；非 0 = 有失败。
 
+## 真实游戏用法的语义边界回归
+
+组 **67**（`example/ERB/67_GAME_SEMANTICS.ERB`）集中运行 **226 条具名语义断言**：
+FL 容器 64 条、eraTW 控制流与字符串 56 条、eraMegaten 名单与聚合 68 条、共享数组切片 38 条。
+来源与参考契约见 [数据说明](data/README.md#真实游戏用法的边界断言)。夹具自包含，无外部游戏运行依赖。
+
+```bash
+QT_QPA_PLATFORM=offscreen ERA_BUILD_DIR=/tmp/build/Local_PC-Release ./test/run_example.sh 67
+ctest --test-dir /tmp/build/Local_PC-Release -R '^test_game_semantics$' --output-on-failure
+```
+
+本组进入默认自动路径，沿用现有 `run_example.sh` 与 `check_erb_fixtures.py`。
+ERB 入口累计四部分失败数，并核对 ASSERT helpers 实际执行的数量；runner 要求恰好一次
+`[SEMANTICS] group=67 assertions=226 expected=226 failures=0` 完成记录，防止少跑、重复或提前退出。
+静态夹具检查核对唯一断言名、数量及失败数累加，覆盖报告直接从 ERB 统计，无独立清单或校验脚本。
+226 条为语义断言数，入口的数量断言另计，不表示 C++ 行覆盖率或分支覆盖率。
+
+这些测试固定了共享数组读取器的边界：多维 SUMARRAY/STRJOIN 保留固定前缀、按末维长度读取，
+REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达式只求值一次。
+
 ## 测试组
 
 | 组 | 内容 |
@@ -147,13 +167,14 @@ cmake --build build --target test_cli
 
 | 62 | **ERB 加载顺序与同名函数的赢家**（`62_LOAD_ORDER.ERB` + `Z_LOAD_LAYER.ERB` + `A_LOAD_DEEP/DEEP_LAYER.ERB`）。C# 的裁决是 `(FileIndex, LineNo)` first-wins，`FileIndex` 是**装载序号**；ee 版（FL3.8 的目标实现，`emuera.em/.../Config/Config.cs:401-420`）的装载序是「本目录的 `*.ERB` 先、子目录后」，所以跨层同名时**浅层**生效。本移植改用**脚本名字典序**（`era_parse_table.h:180-190`），目录名排在文件名前时结论就反了（深层赢）——这正是「tree 深的替换掉浅层」。A 段用「路径序与装载序相反」的排列把两种裁决分开（`A_LOAD_DEEP/DEEP_LAYER.ERB` 路径在前但装载在后，`Z_LOAD_LAYER.ERB` 相反），断言装载序在前的那份生效（组件 62 绿；改坏 `ShallowFirst` 会红）。B 段钉同一文件内重复定义取先出现的（两棵树一致）。**单跑**：`./test/run_example.sh 62` |
 | 63 | 表情切换（情绪分档 → 部件选择 → 字典覆盖）：`@TOSTR_EMOTION` 12 档 + 催/壊/虚 优先；`FACE_COMMON_CC1` 六组情绪映射到目/眉/口 + 涙叠加；口奉仕/待機/摸頭/高潮四条后处理；`DRAW_FACE_SET_FACEIMG` 的 `[目:..]` 覆盖在情绪之后 | `FLOW/FACE/FACE.ERB`（忠实转写 FL3.8 `_FUNCTION.ERB:1374`、`FACE_COMMON.ERB:110-265`、`ポートレイト関連.ERB:3-80,306-391`；替身表见 `FACE.ERH`） |
+| 67 | 游戏用法语义边界：FL LIST/DIC、eraTW 控制流/字符串、Megaten REF 名单/多维聚合、共享数组切片；226 条具名断言（`67_GAME_SEMANTICS.ERB`） |
 
 **测试不得依赖外部游戏目录**（`FL3.8/` 等是别人的成品，属本仓库外部输入，已在
 `.gitignore` 排除）。需要什么就地在 `test/example` 里自建夹具；确实要在外部游戏上冒烟时，
 用环境变量显式指路（如 `ERA_FL38_ROOT=<游戏目录>`），没设就跳过，不许写死相对路径。
 
 「全部自动运行」（`./test/run_example.sh` 无参数）依次执行：
-**1–10、14、16、17、23–28、30–33、38、39 + 汇总**。
+**原有自动组 + 67 + 汇总**（实际顺序以 `MAIN.ERB` 的 `CASE 0` 为准）。
 
 不在自动路径、需单跑的组（`./test/run_example.sh <组号>`）：
 

@@ -239,6 +239,14 @@ def main() -> int:
     rep += [f"  · asserted {n}" for n in language_asserted]
     rep += [f"  · 仅调用 {n}" for n in language_called]
     rep += [f"  · skip {n} —— {next((r[4] for r in language_rows if r[0] == n), '')}" for n in language_skipped]
+    semantic_fixture = ERB_DIR / "67_GAME_SEMANTICS.ERB"
+    semantic_count = len(re.findall(
+        r'^CALL ASSERT_(?:EQ|SEQ|TRUE),.*?,\s*"(?:FL67|TW68|MG69|SL70)_[A-Z0-9_]+"\s*$',
+        semantic_fixture.read_text(encoding="utf-8"), re.M))
+    rep += ["", "## 真实游戏用法的语义边界（手写具名断言）",
+            f"  组67：{semantic_count} 条；67_GAME_SEMANTICS.ERB；来源与契约见 test/data/README.md。",
+            "  口径：源码中的具名语义断言数；不是代码行/分支覆盖率。",
+            "  ERB入口核对实际执行数，runner检查恰好一次完成；纳入默认自动路径及独立CTest。"]
     body = "\n".join(rep) + "\n"
     if check_only:
         if not OUT_REPORT.exists():

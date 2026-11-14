@@ -1,0 +1,3 @@
+; C# TRAIN.CSV -> TRAINNAME. Sparse command IDs must remain sparse.
+2,TrainAlpha
+17,TrainBeta

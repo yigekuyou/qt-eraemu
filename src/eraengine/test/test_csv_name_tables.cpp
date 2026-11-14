@@ -84,6 +84,13 @@ int main(int argc, char* argv[]) {
               == QStringLiteral("TALENT.CSV"),
           "TALENT 的名表是 TALENT.CSV");
 
+    check(ConstantTable::csvForVariable(QStringLiteral("TRAINNAME"))
+              == QStringLiteral("TRAIN.CSV"),
+          "TRAINNAME 的名表是 Train.csv，不是 TRAINNAME.csv");
+    check(ConstantTable::csvForVariable(QStringLiteral("trainname"))
+              == QStringLiteral("TRAIN.CSV"),
+          "TRAINNAME 映射不区分变量名大小写");
+
     // ---- 2) 装载临时 CSV 目录：值表与名表刻意不同 --------------------------
     qDebug() << "\n2) Str.csv（值）与 StrName.csv（名）分离";
     QTemporaryDir tmp;
@@ -167,6 +174,36 @@ int main(int argc, char* argv[]) {
           "核心变量映射优先于同名用户 CSV 兜底");
     check(ct3.indexForVariable(QStringLiteral("NO_SUCH_VARIABLE"), QStringLiteral("BGM音量")) == -1,
           "无同名 CSV 的普通变量不会借用其他表");
+
+    // ---- 5) TRAINNAME 显式映射优先于同名 CSV 兜底 -------------------------
+    // C# ConstantData.GetKeywordDictionary: TRAINNAME -> trainIndex (TRAIN.CSV).
+    QTemporaryDir trainDir;
+    if (!trainDir.isValid()) return 1;
+    check(writeFile(QDir(trainDir.path()).filePath("tRaIn.CsV"),
+                    "2,TrainAlpha\n17,TrainBeta\n")
+              && writeFile(QDir(trainDir.path()).filePath("TRAINNAME.csv"),
+                           "2,DecoyOnly\n91,TrainBeta\n"),
+          "写入稀疏混合大小写 Train.csv 与冲突的同名 CSV");
+    ConstantTable trains;
+    check(trains.indexForVariable("TRAINNAME", "TrainBeta") == -1,
+          "没有加载 Train.csv 时 TRAINNAME 名称查询返回 -1");
+    check(trains.loadCsvDirectory(trainDir.path(), false) == 2,
+          "加载 Train 与 TRAINNAME 两张不同的表");
+    check(trains.nameAt("TRAIN.CSV", 17) == "TrainBeta"
+              && trains.nameAt("TRAIN.CSV", 3).isEmpty(),
+          "TRAIN.CSV 按声明编号存放，空洞保持空字符串");
+    check(trains.indexForVariable("TRAINNAME", "TrainAlpha") == 2
+              && trains.indexForVariable("trainname", "TrainBeta") == 17,
+          "TRAINNAME 通过 Train.csv 反查稀疏编号，不使用同名 CSV 的 91");
+    check(trains.indexForVariable("TRAINNAME", "DecoyOnly") == -1,
+          "TRAINNAME.csv 独有名称不能成为 TRAINNAME 的名称下标");
+    check(trains.indexForVariable("TRAINNAME", "MissingTrain") == -1
+              && trains.indexForVariable("TRAINNAME", "") == -1,
+          "TRAINNAME 缺失名称和空名称返回 -1");
+    trains.clear();
+    check(trains.loadCsvDirectory(csvDir2, false) >= 1
+              && trains.indexForVariable("TRAINNAME", "TrainBeta") == -1,
+          "清空再加载无 Train.csv 的目录后不残留训练名表");
 
     qDebug() << "\n==============================";
     if (g_failures == 0) {

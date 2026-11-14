@@ -102,6 +102,8 @@ while line = ReadEnabledLine():
 
 注册后，脚本里既可写编号也可写名称：`ABL:3` 等价于 `ABL:技巧`（名称→编号的逆查字典在 `Runtime/Script/Data/ConstantData.cs:667-694` 构建，`TryKeywordToInteger` 在 `:830` 提供查询）。
 
+**CSV 文件名不等于脚本变量名。** `TRAIN.CSV` 的第 2 栏填入 `TRAINNAME:编号`，`TRAINNAME:名称`、`GETNUM(TRAINNAME, "名称")` 和 `GETNUMB("TRAINNAME", "名称")` 也反查同一张 `TRAIN.CSV`。例如 `17,TrainBeta` 对应 `TRAINNAME:17 == "TrainBeta"`、`GETNUM(TRAINNAME, "TrainBeta") == 17`；不应查找 `TRAINNAME.CSV`。空号保持空字符串，`VARSIZE("TRAINNAME")` 使用声明容量（默认 1000），不等于 CSV 非空行数。依据：`ConstantData.cs:638,934-938`、`VariableData.cs:265`。用户自定义变量的同名 CSV 兜底不能替代或覆盖内建变量的显式映射。
+
 `ITEM.CSV` 的价格对应变量 `ITEMPRICE`；商店显示范围由 `ITEMNAME`/`ITEMSALES`/`ITEMPRICE` 三者数组长度取最小值决定（`Runtime/Script/Process.ScriptProc.cs:222-224`）。
 
 ### Str.csv 中的占位符

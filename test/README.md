@@ -79,6 +79,20 @@ C++ 侧的门（`ctest`）：`src/eraengine/test/test_diagnostic_limits.cpp`
   KeyDown/KeyUp 状态，按钮点击不再读取鼠标事件自带 modifiers；等待前按住 Ctrl 不会污染本次等待。
   详细规格见 `docs/uml/20-wait-result-contract.puml`。
 
+## CSV 文件名与 TRAINNAME
+
+`CSV 文件名 == 变量名` 仅是用户变量名表的兜底规则，不能用于推导内建变量。
+C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向填充
+`TRAINNAME:n`，名称下标和 `GETNUM`/`GETNUMB` 反向查询同一张表。
+
+- `test_csv_name_tables` 使用混合大小写 `tRaIn.CsV`、稀疏编号 2/17 和冲突的
+  `TRAINNAME.csv`，验证核心映射优先、未知名称返回 -1、清空后无残留。
+- `test/train_names/` 是独立游戏夹具；14 条断言经过真实目录加载器，检查直接读取、
+  空号、声明容量、名称下标、`GETNUM`/`GETNUMB` 及按容量遍历。
+  它不向 `example/CSV` 添加 Train.csv，保留原 DOTRAIN 负例的缺表条件。
+- 运行：`bash test/run_train_names.sh`；可通过 `ERA_TEST_CLI` 或 `ERA_BUILD_DIR`
+  指定构建。CTest 名为 `test_train_name_csv`，要求恰好 14 条唯一 PASS 记录及零失败完成记录。
+
 ## 加载期诊断
 
 ERB 加载阶段会报告并定位两类容易导致后续误报的源码问题：

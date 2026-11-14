@@ -232,6 +232,9 @@ QString ConstantTable::coreCsvForVariable(const QString& variableName) {
         {QStringLiteral("TALENT"),    QStringLiteral("TALENT.CSV")},
         {QStringLiteral("MARK"),      QStringLiteral("MARK.CSV")},
         {QStringLiteral("PALAM"),     QStringLiteral("PALAM.CSV")},
+        // C# ConstantData.GetKeywordDictionary: TRAINNAME uses trainIndex.
+        // Its CSV is TRAIN.CSV; the same-name user-variable fallback cannot apply.
+        {QStringLiteral("TRAINNAME"), QStringLiteral("TRAIN.CSV")},
         {QStringLiteral("BASE"),      QStringLiteral("BASE.CSV")},
         {QStringLiteral("MAXBASE"),   QStringLiteral("BASE.CSV")},
         {QStringLiteral("DOWNBASE"),  QStringLiteral("BASE.CSV")},

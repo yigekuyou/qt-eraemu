@@ -24,11 +24,12 @@
 // 传进来的名字表构建「名字 -> FUNC\x1fNAME」；新实现由声明（VariableTable 的
 // Local 声明）在装载收尾一次性建好并 install 给存储层。
 //
-// 本测试锁定三件事：
+// 本测试锁定以下语义：
 //   1. 两条路径对同一 (函数, 名字) 得到的存储键**逐字节相同**（含大小写规范化）；
 //   2. 运行期写进去的值，在旧路径算出的键下也能读到（值没有搬到别的槽位）；
 //   3. 安装后 setPrivateScope 的 names 参数被忽略（空名字表也能解析私有名），
 //      但安装前仍按旧行为建表（测试的手工路径不崩）；REF 形参语义不变。
+//   4. RESULT / RESULTS 始终是全局共享槽；私有整数 / 字符串仅对应 scope 可见。
 // ---------------------------------------------------------------------------
 
 #include <QCoreApplication>
@@ -224,6 +225,148 @@ int main(int argc, char* argv[]) {
           "private name still resolves after resetForNewGame");
     check(storage.getGlobalInt1DInCurrentFrame(QStringLiteral("ALPHA"), 0) == 0,
           "private value is back to its declared default after resetForNewGame");
+
+    // ---- 6) RESULT / RESULTS 是全局槽，不能误归入函数私有作用域 ----
+    qDebug() << "\n6) RESULT / RESULTS 全局共享，私有整数 / 字符串不泄露";
+    {
+        VariableStorage resultStorage;
+        for (int i = 0; i < 3; ++i) {
+            check(resultStorage.getGlobalInt1D(QStringLiteral("RESULT"), i, eravar::kGlobalScope) == 0,
+                  QStringLiteral("fresh global RESULT:%1 == 0").arg(i));
+            check(resultStorage.getGlobalStr1D(QStringLiteral("RESULTS"), i, eravar::kGlobalScope).isEmpty(),
+                  QStringLiteral("fresh global RESULTS:%1 is empty").arg(i));
+        }
+
+        ProcessState resultState;
+        EraParseTable resultTable(&resultState);
+        ExecutionEngine resultEngine(&resultStorage, nullptr);
+        ExpressionEvaluator resultEvaluator;
+        resultEngine.setParseTable(&resultTable);
+        resultEngine.setExpressionEvaluator(&resultEvaluator);
+        resultTable.setExpressionEvaluator(&resultEvaluator);
+        resultTable.setVariableStorage(&resultStorage);
+        ScriptRunner resultRunner(&resultTable, &resultEngine, &resultState, &resultStorage);
+        resultRunner.setExpressionEvaluator(&resultEvaluator);
+        resultRunner.setStepLimit(100000);
+
+        // 普通 RETURN 会写 RESULT；显式返回已有的三个槽，避免裸 RETURN
+        // 清零 RESULT:0。RETURNF 的返回值与 RESULT / RESULTS 全局副作用分开验证。
+        const QStringList resultSource = {
+            QStringLiteral("@RESULT_MAIN"),
+            QStringLiteral("#DIM PRIVATE_INT"),
+            QStringLiteral("#DIMS PRIVATE_STR"),
+            QStringLiteral("#DIM SEEN_INT, 6"),
+            QStringLiteral("#DIMS SEEN_STR, 6"),
+            QStringLiteral("#DIMS METHOD_RETURN"),
+            QStringLiteral("PRIVATE_INT = 101"),
+            QStringLiteral("PRIVATE_STR '= \"main-private\""),
+            QStringLiteral("CALL RESULT_WRITER"),
+            QStringLiteral("SEEN_INT:0 = RESULT:0"),
+            QStringLiteral("SEEN_INT:1 = RESULT:1"),
+            QStringLiteral("SEEN_INT:2 = RESULT:2"),
+            QStringLiteral("SEEN_STR:0 '= RESULTS:0"),
+            QStringLiteral("SEEN_STR:1 '= RESULTS:1"),
+            QStringLiteral("SEEN_STR:2 '= RESULTS:2"),
+            QStringLiteral("METHOD_RETURN '= RESULT_METHOD()"),
+            QStringLiteral("SEEN_INT:3 = RESULT:0"),
+            QStringLiteral("SEEN_INT:4 = RESULT:1"),
+            QStringLiteral("SEEN_INT:5 = RESULT:2"),
+            QStringLiteral("SEEN_STR:3 '= RESULTS:0"),
+            QStringLiteral("SEEN_STR:4 '= RESULTS:1"),
+            QStringLiteral("SEEN_STR:5 '= RESULTS:2"),
+            QStringLiteral("RETURN RESULT:0, RESULT:1, RESULT:2"),
+            QStringLiteral("@RESULT_WRITER"),
+            QStringLiteral("#DIM PRIVATE_INT"),
+            QStringLiteral("#DIMS PRIVATE_STR"),
+            QStringLiteral("PRIVATE_INT = 202"),
+            QStringLiteral("PRIVATE_STR '= \"writer-private\""),
+            QStringLiteral("RESULT:0 = 31"),
+            QStringLiteral("RESULT:1 = 32"),
+            QStringLiteral("RESULT:2 = 33"),
+            QStringLiteral("RESULTS:0 '= \"call-0\""),
+            QStringLiteral("RESULTS:1 '= \"call-1\""),
+            QStringLiteral("RESULTS:2 '= \"call-2\""),
+            QStringLiteral("RETURN RESULT:0, RESULT:1, RESULT:2"),
+            QStringLiteral("@RESULT_METHOD"),
+            QStringLiteral("#FUNCTIONS"),
+            QStringLiteral("#DIM PRIVATE_INT"),
+            QStringLiteral("#DIMS PRIVATE_STR"),
+            QStringLiteral("#DIM SEEN_INT, 3"),
+            QStringLiteral("#DIMS SEEN_STR, 3"),
+            QStringLiteral("PRIVATE_INT = 303"),
+            QStringLiteral("PRIVATE_STR '= \"method-private\""),
+            QStringLiteral("SEEN_INT:0 = RESULT:0"),
+            QStringLiteral("SEEN_INT:1 = RESULT:1"),
+            QStringLiteral("SEEN_INT:2 = RESULT:2"),
+            QStringLiteral("SEEN_STR:0 '= RESULTS:0"),
+            QStringLiteral("SEEN_STR:1 '= RESULTS:1"),
+            QStringLiteral("SEEN_STR:2 '= RESULTS:2"),
+            QStringLiteral("RESULT:0 = 41"),
+            QStringLiteral("RESULT:1 = 42"),
+            QStringLiteral("RESULT:2 = 43"),
+            QStringLiteral("RESULTS:0 '= \"method-0\""),
+            QStringLiteral("RESULTS:1 '= \"method-1\""),
+            QStringLiteral("RESULTS:2 '= \"method-2\""),
+            QStringLiteral("RETURNF \"method-return\"")
+        };
+        check(resultTable.loadScript(QStringLiteral("result_scope"), buildLines(resultTable, resultSource)),
+              "RESULT scope regression: loadScript");
+        resultTable.setEntryPoint(QStringLiteral("RESULT_MAIN"));
+        resultTable.markLoadComplete();
+        const auto mainResultScope = eravar::internName(
+            scopeKeyOfFunction(resultTable.variableTable(), QStringLiteral("RESULT_MAIN")));
+        const auto writerResultScope = eravar::internName(
+            scopeKeyOfFunction(resultTable.variableTable(), QStringLiteral("RESULT_WRITER")));
+        const auto methodResultScope = eravar::internName(
+            scopeKeyOfFunction(resultTable.variableTable(), QStringLiteral("RESULT_METHOD")));
+        check(mainResultScope != eravar::kGlobalScope && writerResultScope != eravar::kGlobalScope
+                  && methodResultScope != eravar::kGlobalScope
+                  && mainResultScope != writerResultScope && mainResultScope != methodResultScope
+                  && writerResultScope != methodResultScope,
+              "script functions have distinct non-global scopes");
+        check(resultRunner.runToCompletion() == ExecState::Halt, "RESULT scope regression: script completes");
+
+        for (int i = 0; i < 3; ++i) {
+            const QString callText = QStringLiteral("call-%1").arg(i);
+            const QString methodText = QStringLiteral("method-%1").arg(i);
+            check(resultStorage.getGlobalInt1D(QStringLiteral("SEEN_INT"), i, mainResultScope) == 31 + i
+                      && resultStorage.getGlobalStr1D(QStringLiteral("SEEN_STR"), i, mainResultScope) == callText,
+                  QStringLiteral("CALL shares RESULT / RESULTS slot %1 with its caller").arg(i));
+            check(resultStorage.getGlobalInt1D(QStringLiteral("SEEN_INT"), i, methodResultScope) == 31 + i
+                      && resultStorage.getGlobalStr1D(QStringLiteral("SEEN_STR"), i, methodResultScope) == callText,
+                  QStringLiteral("expression method sees the preceding CALL's global slot %1").arg(i));
+            check(resultStorage.getGlobalInt1D(QStringLiteral("SEEN_INT"), i + 3, mainResultScope) == 41 + i
+                      && resultStorage.getGlobalStr1D(QStringLiteral("SEEN_STR"), i + 3, mainResultScope) == methodText,
+                  QStringLiteral("RETURNF preserves RESULT / RESULTS side effects in slot %1").arg(i));
+            // 显式 kGlobalScope 是核心断言，不能用当前帧读值代替。
+            check(resultStorage.getGlobalInt1D(QStringLiteral("RESULT"), i, eravar::kGlobalScope) == 41 + i
+                      && resultStorage.getGlobalStr1D(QStringLiteral("RESULTS"), i, eravar::kGlobalScope) == methodText,
+                  QStringLiteral("after completion RESULT / RESULTS slot %1 is global").arg(i));
+            for (const auto scope : {mainResultScope, writerResultScope, methodResultScope}) {
+                check(resultStorage.getGlobalInt1D(QStringLiteral("RESULT"), i, scope) == 41 + i
+                          && resultStorage.getGlobalStr1D(QStringLiteral("RESULTS"), i, scope) == methodText,
+                      QStringLiteral("RESULT / RESULTS slot %1 stays global in scope %2").arg(i).arg(scope));
+            }
+        }
+        check(resultStorage.getGlobalStr1D(QStringLiteral("METHOD_RETURN"), 0, mainResultScope)
+                  == QStringLiteral("method-return"),
+              "expression RETURNF delivers its string return independently of RESULTS");
+
+        const QList<eravar::ScopeId> scopes = {mainResultScope, writerResultScope, methodResultScope};
+        const QList<qint64> privateInts = {101, 202, 303};
+        const QStringList privateStrings = {QStringLiteral("main-private"), QStringLiteral("writer-private"),
+                                            QStringLiteral("method-private")};
+        for (int i = 0; i < scopes.size(); ++i) {
+            // 保持当前帧指向另一个函数：显式 scope 不能跟着当前帧走。
+            resultStorage.setPrivateScope(scopes.at((i + 1) % scopes.size()), {});
+            check(resultStorage.getGlobalInt1D(QStringLiteral("PRIVATE_INT"), 0, scopes.at(i)) == privateInts.at(i)
+                      && resultStorage.getGlobalStr1D(QStringLiteral("PRIVATE_STR"), 0, scopes.at(i)) == privateStrings.at(i),
+                  QStringLiteral("private integer / string belong only to function scope %1").arg(i));
+            check(resultStorage.getGlobalInt1D(QStringLiteral("PRIVATE_INT"), 0, eravar::kGlobalScope) == 0
+                      && resultStorage.getGlobalStr1D(QStringLiteral("PRIVATE_STR"), 0, eravar::kGlobalScope).isEmpty(),
+                  "explicit global scope never exposes the current function's private integer / string");
+        }
+    }
 
     qDebug() << "\n================================";
     if (g_failures == 0) qDebug() << "ALL PASS";

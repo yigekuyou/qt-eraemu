@@ -40,6 +40,7 @@
 #   ./test/run_example.sh 66       # 未声明名诊断 / 动态名字 / PRINTL 原文合同
 #   ./test/run_example.sh 67       # 游戏用法语义边界（226条，含共享数组切片）
 #   ./test/run_example.sh 68       # Train.csv -> TRAIN -> SHOP -> SAVEDATA/LOADDATA
+#   ./test/run_example.sh 69       # eraTW USERCOM CSV角色下标/多维变量/真实按钮点击
 #
 # 注意：组 59 的脚本序列与 FLOW/INPUT/TREE/ROOT.ERB 的 B1..B9 一一对应，
 #       改顺序必须两边同时改（每个 CALL IN_FLOW_USERCOM 消耗一条注入）。
@@ -94,6 +95,8 @@ fi
 if [ "$SELECTION" = "0" ]; then
     # 全部自动：菜单选 0，随后 14 个填充值供「输入族」消费
     SCRIPT="0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"
+elif [ "$SELECTION" = "69" ]; then
+    SCRIPT="69,b,b,b"
 elif [ "$SELECTION" = "68" ]; then
     # Disabled COM2 occupies display slot 0; slot 1 must dispatch real ID 17.
     SCRIPT="68,1"
@@ -484,6 +487,42 @@ if [ "$SELECTION" = "68" ]; then
         END { exit (bad || completed != 1 || count != 74) }
     '; then
         echo "[FAIL] TRAIN68: incomplete training/save/load contract"
+        ASSERT_OK=0
+    fi
+fi
+
+# 组69核对实际渲染按钮文字与值；清屏前的断言由具名计数+完成记录兜底。
+# 每轮只接受预期按钮，防止 RESULT 残值让缺失 COM_ABLE 的编号也显示出来。
+if [ "$SELECTION" = "69" ]; then
+    if ! printf '%s\n' "$OUT" | awk '
+        /^U69_MENU_.*_BEGIN$/ {
+            menu++; buttons=0
+            if (menu == 1 && $0 != "U69_MENU_TARGET2_BEGIN") bad=1
+            if (menu == 2 && $0 != "U69_MENU_TARGET1_BEGIN") bad=1
+            if (menu == 3 && $0 != "U69_MENU_POSE_BEGIN") bad=1
+            if (menu == 4 && $0 != "U69_MENU_CHANGED_BEGIN") bad=1
+        }
+        /\[btn:/ && menu > 0 {
+            buttons++
+            if (menu == 1 && $0 !~ /^TrainAlpha\[  2\] +\[btn:2\]$/) bad=1
+            if (menu == 2 && $0 !~ /^TrainBeta\[ 17\] +\[btn:17\]$/) bad=1
+            if (menu == 3 && buttons == 1 && $0 !~ /^深度授精位\[ 73\] +\[btn:73\]$/) bad=1
+            if (menu == 3 && buttons == 2 && $0 !~ /^打屁股\[100\] +\[btn:100\]$/) bad=1
+            if (menu == 4 && buttons == 1 && $0 !~ /^授種交尾\[ 73\] +\[btn:73\]$/) bad=1
+            if (menu == 4 && buttons == 2 && $0 !~ /^通常指令\[100\] +\[btn:100\]$/) bad=1
+        }
+        /^U69_LABEL=/ {
+            labels++
+            if (buttons != (menu <= 2 ? 1 : 2)) bad=1
+            if ($0 != (menu == 2 ? "U69_LABEL=固有乙" : "U69_LABEL=固有甲")) bad=1
+        }
+        /^\[USERCOM69\] completed/ {
+            completed++
+            if ($0 != "[USERCOM69] completed assertions=23 failures=0") bad=1
+        }
+        END { exit (bad || menu != 4 || labels != 4 || completed != 1) }
+    '; then
+        echo '[FAIL] USERCOM69: CSV/多维变量按钮显示或完成记录不匹配'
         ASSERT_OK=0
     fi
 fi

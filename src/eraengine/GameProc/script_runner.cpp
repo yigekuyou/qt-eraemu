@@ -2876,7 +2876,7 @@ void ScriptRunner::bindArguments(const UserFunctionDecl* info, const QString& sc
     // 以前的 Q_ASSERT(privateScopeId() == intern(scopeKey)) 是「顺序即正确性」
     // 的前提断言；显式化之后它只会禁止颠倒顺序（而颠倒已无害），故删除。
     const eravar::ScopeId bindScope = eravar::internName(scopeKey);
-    const auto bindOne = [this, &references, info, &scopeKey, bindScope](const UserParamDecl* p, int position,
+    const auto bindOne = [this, &references, bindScope](const UserParamDecl* p, int position,
                                 bool argIsString, const QString& strValue, qint64 intValue, const QVariant& snapshot = {}) {
         switch (p ? p->target : UserParamTarget::Unknown) {
         case UserParamTarget::Arg:
@@ -2894,23 +2894,15 @@ void ScriptRunner::bindArguments(const UserFunctionDecl* info, const QString& sc
                 break;
             }
             if (p && p->fixedIndex >= 0) {
-                // 元素形参（`@F(A:0, A:1)`）：实参写进 A 的这个元素。
-                // 声明查询按**被调用函数**的作用域（这是它的私有变量）。
-                const QString vn = p->varName;
-                // 只查被调**段**的私有声明：scopeKey 由调用方算一次传入，
-                // 与 enterCall/applyPrivateVariableDefaults 用的是同一份身份。
-                const VariableDecl* vdecl = m_table ? m_table->variableTable().find(vn, scopeKey)
-                                                    : nullptr;
-                const int dim = vdecl ? vdecl->dimension : 1;
+                // 固定元素始终携带完整坐标和被调段身份；存储统一解析维度。
+                const QList<int> indices = p->fixedIndices.isEmpty()
+                    ? QList<int>{p->fixedIndex} : p->fixedIndices;
                 if (p->type == OperandType::Str) {
-                    m_storage->setStringSlot(vn, p->fixedIndices.isEmpty() ? QList<int>{p->fixedIndex} : p->fixedIndices,
+                    m_storage->setStringSlot(p->varName, indices,
                         flatString(snapshot.isValid() ? snapshot : QVariant(argIsString ? strValue : QString::number(intValue))),
                         bindScope);
-                } else if (dim >= 2 && p->fixedIndices.size() >= 2) {
-                    m_storage->setGlobalInt2D(vn, p->fixedIndices.at(0), p->fixedIndices.at(1),
-                                              intValue, bindScope);
                 } else {
-                    m_storage->setGlobalInt1D(vn, p->fixedIndex, intValue, bindScope);
+                    m_storage->writeIntByName(p->varName, indices, intValue, bindScope);
                 }
                 break;
             }
@@ -2990,10 +2982,12 @@ void ScriptRunner::bindArguments(const UserFunctionDecl* info, const QString& sc
             break;
         case UserParamTarget::LocalVar:
             if (param.fixedIndex >= 0) {
+                const QList<int> indices = param.fixedIndices.isEmpty()
+                    ? QList<int>{param.fixedIndex} : param.fixedIndices;
                 if (param.type == OperandType::Str)
-                    m_storage->setGlobalStr1D(param.varName, param.fixedIndex, QString(), bindScope);
+                    m_storage->setStringSlot(param.varName, indices, flatString(QVariant(QString())), bindScope);
                 else
-                    m_storage->setGlobalInt1D(param.varName, param.fixedIndex, 0, bindScope);
+                    m_storage->writeIntByName(param.varName, indices, 0, bindScope);
                 break;
             }
             m_storage->setParameter(param.varName.isEmpty() ? param.name : param.varName,
@@ -3076,18 +3070,14 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
             break;
         case UserParamTarget::LocalVar:
             if (param.fixedIndex >= 0) {
-                // 元素形参（`@F(SS:0 = "x")` / `@F(A:0:1 = "x")`）：与 bindOne 同形 ——
-                // 字符串元素写字符串槽（多维按 fixedIndices 定位），整数元素写整数槽。
-                // 此前这里**只有**整数一处，字符串元素形参的缺省值被整体丢掉
-                //（写成了空串）：语句 CALL 有值、式子调用没有值，两路不一致。
+                // 与实参绑定同形：默认值也按完整坐标写入被调段的元素。
+                const QList<int> indices = param.fixedIndices.isEmpty()
+                    ? QList<int>{param.fixedIndex} : param.fixedIndices;
                 if (stringDefault) {
-                    m_storage->setStringSlot(param.varName,
-                        param.fixedIndices.isEmpty() ? QList<int>{param.fixedIndex}
-                                                     : param.fixedIndices,
+                    m_storage->setStringSlot(param.varName, indices,
                         flatString(QVariant(text)), callScope);
                 } else {
-                    m_storage->setGlobalInt1D(param.varName, param.fixedIndex, param.defaultInt,
-                                              callScope);
+                    m_storage->writeIntByName(param.varName, indices, param.defaultInt, callScope);
                 }
                 break;
             }
@@ -3156,16 +3146,13 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
             if (param->isReference && refTargets.contains(param->varName.toUpper()))
                 break;
             if (param->fixedIndex >= 0) {
-                // 元素形参：字符串元素（1D 与多维）必须写字符串槽 —— 只走整数槽
-                // 会让式子调用 `F("yy")` 的实参整个丢失（写进了一个与字符串变量
-                // 无关的整数键），函数体内读到的是缺省值。
+                const QList<int> indices = param->fixedIndices.isEmpty()
+                    ? QList<int>{param->fixedIndex} : param->fixedIndices;
                 if (param->type == OperandType::Str) {
-                    m_storage->setStringSlot(param->varName,
-                        param->fixedIndices.isEmpty() ? QList<int>{param->fixedIndex}
-                                                      : param->fixedIndices,
+                    m_storage->setStringSlot(param->varName, indices,
                         flatString(omitted ? QVariant(QString()) : v), callScope);
                 } else {
-                    m_storage->setGlobalInt1D(param->varName, param->fixedIndex,
+                    m_storage->writeIntByName(param->varName, indices,
                                               omitted ? 0 : v.toLongLong(), callScope);
                 }
                 break;
@@ -3206,10 +3193,12 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
             break;
         case UserParamTarget::LocalVar:
             if (param.fixedIndex >= 0) {
+                const QList<int> indices = param.fixedIndices.isEmpty()
+                    ? QList<int>{param.fixedIndex} : param.fixedIndices;
                 if (param.type == OperandType::Str)
-                    m_storage->setGlobalStr1D(param.varName, param.fixedIndex, QString(), callScope);
+                    m_storage->setStringSlot(param.varName, indices, flatString(QVariant(QString())), callScope);
                 else
-                    m_storage->setGlobalInt1D(param.varName, param.fixedIndex, 0, callScope);
+                    m_storage->writeIntByName(param.varName, indices, 0, callScope);
                 break;
             }
             m_storage->setParameter(param.varName.isEmpty() ? param.name : param.varName,

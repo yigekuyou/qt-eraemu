@@ -76,6 +76,7 @@ PRINTL  [65] 字符串字面量转义与地图数据切行
 PRINTL  [66] 未声明名字诊断与合法动态访问
 PRINTL  [67] 游戏用法语义边界（容器/控制流/字符串/REF/数组切片）
 PRINTL  [68] Train.csv 训练状态与存读档（单独跑）
+PRINTL  [69] USERCOM 按钮·CSV角色下标·多维变量（单独跑）
 PRINTL  [-1] 退出
 DRAWLINE
 PRINTL 请输入编号（自动化时输入 0）
@@ -498,6 +499,10 @@ SELECTCASE RESULT
 		QUIT
 	CASE 68
 		CALL TEST_TRAIN_SAVE
+	CASE 69
+		CALL TEST_USERCOM_VARIABLES
+		CALL TEST_SUMMARY, RESULT
+		QUIT
 	CASE -1
 		QUIT
 	CASEELSE

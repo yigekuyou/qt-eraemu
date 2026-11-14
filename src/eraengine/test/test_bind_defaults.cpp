@@ -37,6 +37,8 @@
 //   6. 默认值的文本形态：含中文、含空格、空串 `""`（空串不得整数化成 "0"）
 //   7. 写入位置：默认值落在**被调段**的私有元素上（显式段身份），调用者的同名
 //      私有元素不受影响 —— 上一刀「作用域永远是参数」的形状。
+//   9. 非零 2D/3D 整数与字符串元素：实参、默认值、显式空位、尾部省略；
+//      污染目标后重调必须恢复默认值/清零，邻居及调用者同名数组保持不变。
 //
 // 观测点：默认值由被调段自己的语句读回（`G_*_SEEN '= SS:0`）写入大域观测变量，
 // 另有「按显式段身份直接读存储槽」的写侧证据。两条路径的观测值直接比较。
@@ -625,6 +627,115 @@ int main(int argc, char* argv[]) {
         check(f.globalStr(QStringLiteral("OBS_G8_GIVEN_MSG")) == QStringLiteral("カスタム"),
               QString("8) 显式给的第 5 个实参覆盖空串缺省值（得到 \"%1\"）")
                   .arg(f.globalStr(QStringLiteral("OBS_G8_GIVEN_MSG"))));
+    }
+
+    // =====================================================================
+    qDebug() << "\n9) 非零 2D/3D 元素：实参、默认值、显式空位与尾部省略";
+    for (const bool stringElement : {false, true}) {
+        for (const int rank : {2, 3}) {
+            for (const bool expressionCall : {false, true}) {
+                for (const bool withDefault : {false, true}) {
+                    Fixture f;
+                    const QString context = QStringLiteral("9) %1D %2 %3 %4")
+                        .arg(rank)
+                        .arg(stringElement ? QStringLiteral("字符串") : QStringLiteral("整数"))
+                        .arg(expressionCall ? QStringLiteral("式中调用") : QStringLiteral("CALL"))
+                        .arg(withDefault ? QStringLiteral("有默认值") : QStringLiteral("无默认值"));
+                    const QString file = QStringLiteral("bind9.ERB");
+                    const QString variable = QStringLiteral("MD");
+                    const QList<int> indices = rank == 2 ? QList<int>{1, 2} : QList<int>{1, 2, 3};
+                    const QList<int> neighbor = rank == 2 ? QList<int>{1, 0} : QList<int>{1, 2, 0};
+                    const QString target = rank == 2 ? QStringLiteral("MD:1:2") : QStringLiteral("MD:1:2:3");
+                    const QString other = rank == 2 ? QStringLiteral("MD:1:0") : QStringLiteral("MD:1:2:0");
+                    const QString declaration = (stringElement ? QStringLiteral("#DIMS MD, 3, 4")
+                                                               : QStringLiteral("#DIM MD, 3, 4"))
+                        + (rank == 3 ? QStringLiteral(", 5") : QString());
+                    const QString assignment = stringElement ? QStringLiteral(" '= ") : QStringLiteral(" = ");
+                    const QString poison = stringElement ? QStringLiteral("\"stale\"") : QStringLiteral("99");
+                    const QString sentinel = stringElement ? QStringLiteral("\"neighbor\"") : QStringLiteral("17");
+                    const QString initial = stringElement ? QStringLiteral("\"caller\"") : QStringLiteral("901");
+                    const QString defaultValue = stringElement ? QStringLiteral("\"md\"") : QStringLiteral("40");
+                    const QString first = stringElement ? QStringLiteral("\"given\"") : QStringLiteral("71");
+                    const QString again = stringElement ? QStringLiteral("\"again\"") : QStringLiteral("81");
+                    if (!f.loadHeader(QStringLiteral("matrix.ERH"), {
+                            stringElement ? QStringLiteral("#DIMS OBS_MD, 5")
+                                          : QStringLiteral("#DIM OBS_MD, 5")})) {
+                        check(false, context + QStringLiteral(" 观测数组装载"));
+                        continue;
+                    }
+                    // 第 0、3 次调用在读回后污染目标；后续空位必须覆盖残值。
+                    // 第 1 次是中间显式空位，第 2、4 次只给观测序号，省略尾部实参。
+                    QStringList src = {QStringLiteral("@MAIN"), declaration,
+                                       target + assignment + initial};
+                    const QStringList actuals = {
+                        QStringLiteral("0, ") + first,
+                        QStringLiteral("1, , 9"),
+                        QStringLiteral("2"),
+                        QStringLiteral("3, ") + again,
+                        QStringLiteral("4")
+                    };
+                    for (const QString& actual : actuals) {
+                        src.append(expressionCall
+                            ? QStringLiteral("OBS_MD_RESULT = BIND_MD(") + actual + QLatin1Char(')')
+                            : QStringLiteral("CALL BIND_MD, ") + actual);
+                    }
+                    src.append(QStringLiteral("RETURN"));
+                    src.append(QStringLiteral("@BIND_MD(ARG:0, ") + target
+                        + (withDefault ? QStringLiteral(" = ") + defaultValue : QString())
+                        + QStringLiteral(", ARG:1 = 9)"));
+                    if (expressionCall) src.append(QStringLiteral("#FUNCTION"));
+                    src.append(declaration);
+                    src.append(QStringLiteral("OBS_MD:(ARG:0)") + assignment + target);
+                    src.append(QStringLiteral("IF ARG:0 == 0 || ARG:0 == 3"));
+                    src.append(target + assignment + poison);
+                    src.append(other + assignment + sentinel);
+                    src.append(QStringLiteral("ENDIF"));
+                    src.append(expressionCall ? QStringLiteral("RETURNF 1") : QStringLiteral("RETURN"));
+                    if (!f.load(file, src, QStringLiteral("MAIN"))) {
+                        check(false, context + QStringLiteral(" 装载"));
+                        continue;
+                    }
+                    check(f.run() == ExecState::Halt, context + QStringLiteral(" 脚本结束"));
+                    const auto scope = f.scopeOf(src, QStringLiteral("BIND_MD"), file);
+                    for (int i = 0; i < actuals.size(); ++i) {
+                        if (stringElement) {
+                            const QString expected = i == 0 ? QStringLiteral("given")
+                                : i == 3 ? QStringLiteral("again")
+                                : withDefault ? QStringLiteral("md") : QString();
+                            const QString seen = f.storage.getStringSlot(QStringLiteral("OBS_MD"), {i},
+                                                                          eravar::kGlobalScope).text;
+                            check(seen == expected,
+                                  context + QStringLiteral(" 第 %1 次读回：期望 [%2]，得到 [%3]")
+                                                .arg(i).arg(expected, seen));
+                        } else {
+                            const qint64 expected = i == 0 ? 71 : i == 3 ? 81 : withDefault ? 40 : 0;
+                            const qint64 seen = f.storage.readIntByName(QStringLiteral("OBS_MD"), {i},
+                                                                       eravar::kGlobalScope);
+                            check(seen == expected,
+                                  context + QStringLiteral(" 第 %1 次读回：期望 %2，得到 %3")
+                                                .arg(i).arg(expected).arg(seen));
+                        }
+                    }
+                    if (stringElement) {
+                        check(f.storage.getStringSlot(variable, indices, scope).text
+                                  == (withDefault ? QStringLiteral("md") : QString()),
+                              context + QStringLiteral(" 写侧：最终目标恢复默认值/空串"));
+                        check(f.storage.getStringSlot(variable, neighbor, scope).text == QStringLiteral("neighbor"),
+                              context + QStringLiteral(" 邻居未被错误清空"));
+                        check(f.calleeStr(variable, indices, src, QStringLiteral("MAIN"), file)
+                                  == QStringLiteral("caller"),
+                              context + QStringLiteral(" 调用者同名数组未被改写"));
+                    } else {
+                        check(f.storage.readIntByName(variable, indices, scope) == (withDefault ? 40 : 0),
+                              context + QStringLiteral(" 写侧：最终目标恢复默认值/零"));
+                        check(f.storage.readIntByName(variable, neighbor, scope) == 17,
+                              context + QStringLiteral(" 邻居未被错误清零"));
+                        check(f.calleeInt(variable, indices, src, QStringLiteral("MAIN"), file) == 901,
+                              context + QStringLiteral(" 调用者同名数组未被改写"));
+                    }
+                }
+            }
+        }
     }
 
     // =====================================================================

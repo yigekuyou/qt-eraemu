@@ -102,6 +102,32 @@ C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向
 - 组68涉及 BEGIN/LOADDATA 清栈，独立运行；组0包含组24的Train.csv查表检查。
   原组19仍检验标题流程中非法调用DOTRAIN，与有无Train.csv无关。
 
+## RESULT/RESULTS 与 eraTW USERCOM 按钮
+
+`RESULT`、`RESULTS` 是全局数组：普通 CALL、式中 RETURNF、离开函数后以
+`kGlobalScope` 读取都应看到相同槽值；全新存储中分别为 0 和空串。
+函数私有 `#DIM/#DIMS` 在全局作用域读取则为 0/空串，不泄露当前帧的值。
+`test_private_scope_table` 同时覆盖这两类边界。
+
+组69 `69_USERCOM_VARIABLES.ERB` 自建 eraTW 菜单缩微，运行
+`bash test/run_example.sh 69`（CTest：`test_usercom_variables`）：
+
+- 稀疏 CSV 编号 `CFLAG:現在位置=300`、`TEQUIP:体位=110`、`TALENT:幼稚=151`，
+  比较数字/名称下标、省略 TARGET、非零且不同的 MASTER/TARGET 及切换角色。
+- 保留 `RESULT=0 → TRYCALLFORM COM_ABLE → IF RESULT → 式中过滤 → PRINTFORMC`
+  结构，检查缺失能力函数不继承上次结果、Train.csv 的名称与按钮原始编号一致。
+- 私有二维对象及字符串表经嵌套函数返回按钮标签；`LOCALS` 跨清理调用保留，
+  `RESULT/RESULTS` 哨兵值跨 RETURNF 保留，缺失对象返回空串。
+- 三次真实按钮点击检查输入值及 USERCOM 的 SELECTCOM/TFLAG 备档；四轮屏幕输出
+  严格检查文字、按钮值、数量和标签，完成时必须恰好23条断言且零失败。
+
+同次排查发现固定数组元素形参的绑定缺陷：式中整数调用只写第一个坐标，普通 CALL
+最多写两个坐标，字符串尾部省略也会丢失坐标。绑定现统一携带完整下标及被调段作用域；
+`test_bind_defaults` 覆盖二维/三维、整数/字符串、CALL/式中、实参/默认值/显式空位/
+尾部省略，并检查污染目标后的恢复、邻居和调用者隔离。修复前新增矩阵失败47条，
+组69无法显示预期按钮；修复后两者通过。这是独立缩微回归，并不代替完整 eraTW
+存档状态下的现场复现；未改动外部游戏脚本。
+
 ## 加载期诊断
 
 ERB 加载阶段会报告并定位两类容易导致后续误报的源码问题：
@@ -192,6 +218,7 @@ REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达�
 | 63 | 表情切换（情绪分档 → 部件选择 → 字典覆盖）：`@TOSTR_EMOTION` 12 档 + 催/壊/虚 优先；`FACE_COMMON_CC1` 六组情绪映射到目/眉/口 + 涙叠加；口奉仕/待機/摸頭/高潮四条后处理；`DRAW_FACE_SET_FACEIMG` 的 `[目:..]` 覆盖在情绪之后 | `FLOW/FACE/FACE.ERB`（忠实转写 FL3.8 `_FUNCTION.ERB:1374`、`FACE_COMMON.ERB:110-265`、`ポートレイト関連.ERB:3-80,306-391`；替身表见 `FACE.ERH`） |
 | 67 | 游戏用法语义边界：FL LIST/DIC、eraTW 控制流/字符串、Megaten REF 名单/多维聚合、共享数组切片；226 条具名断言（`67_GAME_SEMANTICS.ERB`） |
 | 68 | Train.csv 训练状态与变量存读档：74条断言，真实菜单选号与系统钩子；`bash test/run_example.sh 68`，单独运行 |
+| 69 | eraTW USERCOM：RESULT/RESULTS 共享、CSV角色命名下标、私有二维对象、状态切换和真实按钮点击；23条断言加四轮按钮模型校验；`bash test/run_example.sh 69`，单独运行 |
 
 **测试不得依赖外部游戏目录**（`FL3.8/` 等是别人的成品，属本仓库外部输入，已在
 `.gitignore` 排除）。需要什么就地在 `test/example` 里自建夹具；确实要在外部游戏上冒烟时，

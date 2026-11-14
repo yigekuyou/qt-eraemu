@@ -817,12 +817,10 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
             return true;
         });
 
-    // ---- 行（移植侧 DT_* 扩展；C# 无对应原生方法）----
-    // DT_* is an Emuera extension absent from the C# reference tree (there is
-    // no DataTableRowSetMethod in Emuera/GameData/Function/Creator.Method.cs).
-    // Its argument list follows the engine's variadic extension dispatch; the
-    // FL3.8 CC_ACTOR row uses 22 pairs (45 evaluated arguments including the
-    // table name), so it must not inherit a fixed 32-argument cap.
+    // ---- 行（emuera.em/.../Creator.Method.cs:1393-1510）----
+    // DataTableRowSetMethod 的数组形态按值数组类型读取整数组（忽略实参下标）。
+    // FL3.8 CC_ACTOR uses 22 pairs (45 evaluated arguments including the table
+    // name), so variadic ADD must not inherit a fixed 32-argument cap.
     ext.regExpr(QStringLiteral("DT_ROW_ADD"), OperandType::Int, 1, -1,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                QVariant& out) {
@@ -843,7 +841,10 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
                 const int n = qMin(count, qMin(arrayCapacity(st, namesVar), arrayCapacity(st, valsVar)));
                 for (int i = 0; i < n; ++i) {
                     const int col = t.columnIndex(st->getGlobalStr1D(namesVar, i, forksupport::currentFrameScope(st)));
-                    applyCell(t, row, col, QVariant(st->getGlobalStr1D(valsVar, i, forksupport::currentFrameScope(st))), r);
+                    const QVariant value = nodes.value(2)->valueType() == OperandType::Str
+                        ? QVariant(st->getGlobalStr1D(valsVar, i, forksupport::currentFrameScope(st)))
+                        : QVariant::fromValue<qint64>(st->getGlobalInt1D(valsVar, i, forksupport::currentFrameScope(st)));
+                    applyCell(t, row, col, value, r);
                 }
             } else {
                 for (int i = 1; i + 1 < a.size(); i += 2) {
@@ -881,9 +882,13 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
                 const int count = static_cast<int>(a.value(4).toLongLong());
                 VariableStorage* st = ctx.storage;
                 const int n = qMin(count, qMin(arrayCapacity(st, namesVar), arrayCapacity(st, valsVar)));
-                for (int i = 0; i < n; ++i)
+                for (int i = 0; i < n; ++i) {
+                    const QVariant value = nodes.value(3)->valueType() == OperandType::Str
+                        ? QVariant(st->getGlobalStr1D(valsVar, i, forksupport::currentFrameScope(st)))
+                        : QVariant::fromValue<qint64>(st->getGlobalInt1D(valsVar, i, forksupport::currentFrameScope(st)));
                     applyCell(t, t.rows[rowIndex], t.columnIndex(st->getGlobalStr1D(namesVar, i, forksupport::currentFrameScope(st))),
-                              QVariant(st->getGlobalStr1D(valsVar, i, forksupport::currentFrameScope(st))), r);
+                              value, r);
+                }
             } else {
                 for (int i = 2; i + 1 < a.size(); i += 2)
                     applyCell(t, t.rows[rowIndex], t.columnIndex(stringText(a.value(i))), a.at(i + 1), r);

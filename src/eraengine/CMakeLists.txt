@@ -649,4 +649,10 @@ if(EMUERA_BASH)
                      "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
                      ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 67)
     set_tests_properties(test_game_semantics PROPERTIES TIMEOUT 60)
+    # 组39同时验证 XML/DT 的变量左值、数组输入输出与 RESULT(S) 赋值顺序。
+    add_test(NAME test_xml_dt_variables
+             COMMAND ${CMAKE_COMMAND} -E env
+                     "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
+                     ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 39)
+    set_tests_properties(test_xml_dt_variables PROPERTIES TIMEOUT 60)
 endif()

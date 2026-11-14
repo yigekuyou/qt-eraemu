@@ -150,6 +150,15 @@
 | `VARI`、`VARS` | 已实现，但仅在 `setting.json` 的 `UseScopedVariableInstruction` 开启时注册 |
 | `OUTPUTLOG` | 命令形式在文档树中停用，改为式中函数 `OUTPUTLOG(文件名{, hideInfo})` |
 
+## XML/DT 与变量
+
+[`language/xml_dt_variables.md`](language/xml_dt_variables.md) 按 C# 参考树区分：
+文档/表的键值、XML 字符串元素左值、整数组输入输出、`ref` 参数与 `#DIM REF` 声明，
+以及表达式返回和裸写方法对 `RESULT` / `RESULTS` 的隐式赋值顺序。
+函数文档补充对应参数细节；FL 来源、eraTW/Megaten 的共享机制对照也在该主题中。
+自包含回归使用组39，新增108条语义断言及1条数量检查；运行入口及移植侧限制见
+[测试说明](../README.md#xmldt-变量关系回归)。
+
 ## 真实游戏用法的边界断言
 
 手写组67统一位于 `test/example/ERB/67_GAME_SEMANTICS.ERB`，广域数组声明并入

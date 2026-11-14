@@ -13,6 +13,10 @@
 
 其余语义与 `XML_REMOVEATTRIBUTE` 相同：XPath 必须选出属性节点（`@` 轴），选中元素则单匹配返回 `0`、多匹配被跳过；多属性需第 3 参数非 `0` 才删；文档不存在返回 `-1`；XPath/XML 错误抛 `CodeEE`。
 
+## 变量与调用方式
+
+文档名是字符串表达式的**值**：可以传字面量、变量或拼接表达式，传变量不表示绑定或回写该变量。输出数组、文本左值与语句返回值的区别见 [XML/DT 与变量](../language/xml_dt_variables.md)；GET 的数组输出规则见 [XML_GET](XML_GET.md#变量与调用方式)，修改函数的左值/键区别见 [XML_SET](XML_SET.md#变量与调用方式)。
+
 ## 用法
 
 ### int XML_REMOVEATTRIBUTE_BYNAME(文档名, xpath{, 全部删除})

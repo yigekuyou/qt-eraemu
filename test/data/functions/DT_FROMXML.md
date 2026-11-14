@@ -17,6 +17,12 @@
 - 表的列、类型、主键约束都来自架构 XML；因此 `id` 列与主键是否存在，取决于导出时的表结构，而不是本函数自动补（与 `DT_CREATE` 不同）。
 - 解析失败返回 0 时没有错误信息（异常被 `catch {}` 吞掉），也无法从返回值区分「格式错」与「结构不匹配」。
 
+## 变量与调用方式
+
+三个参数均是按值读取的字符串表达式，没有 ref 输出。第 1 参数是表的字典键，第 2/3 参数是 schema/数据 XML 文本，可来自字面量、普通字符串变量元素或表达式；不是 XML 文档表 ID，不会建立与字符串变量的别名关系，也不会回写这三个实参。源码见 `Creator.Method.cs:1745-1778`。成功时表被新对象替换，原文本变量仍保存原值；失败时原表保留。
+
+裸写 `DT_FROMXML "t", SCHEMA, DATA` 把返回状态放入 `RESULT:0`；`N = DT_FROMXML("t", SCHEMA, DATA)` 只把返回值赋给 N。通用规则见 [XML/DT 与变量](../language/xml_dt_variables.md)。
+
 ## 用法
 
 ### int DT_FROMXML(str 数据表名, str 架构XML, str 数据XML)
@@ -79,7 +85,7 @@ GetIntValue(exm, args)（Creator.Method.cs:1753-1777）:
 - 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:306`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1745`。
-- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1760-1768`、`Runtime/Script/Statements/Function/Creator.cs:306`、`Runtime/Script/Statements/Function/Creator.Method.cs:1745`。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1760-1768`、`Creator.Method.cs:1745-1778`、`Runtime/Script/Statements/Function/Creator.cs:306`、`Runtime/Script/Statements/Function/Creator.Method.cs:1745`。
 <!-- AUTO:END ret -->
 
 ## 可执行示例

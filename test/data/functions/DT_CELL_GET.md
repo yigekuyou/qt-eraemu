@@ -34,7 +34,7 @@
 #DIM rid
 DT_CREATE "t"
 DT_COLUMN_ADD "t", "lv", "int32"
-rid = DT_ROW_ADD "t", "lv", 42
+rid = DT_ROW_ADD("t", "lv", 42)
 PRINTFORML {DT_CELL_GET("t", 0, "lv")}          ;→ 42（按行序号）
 PRINTFORML {DT_CELL_GET("t", rid, "lv", 1)}     ;→ 42（按 id）
 PRINTFORML {DT_CELL_GET("t", 9, "lv")}          ;→ 0（行不存在）

@@ -11,7 +11,11 @@
 1. 参数表只剩一种形态：`String, String, Int`（`OmitStart = 2`，即 2~3 个参数）——**第 1 参数只能是字符串**，且一律被当作**文档表的名字**（不是 XML 文本，也不是整数 ID）。
 2. 因此没有「把结果回写变量」的行为：改写只发生在文档表里，用 `XML_TOSTR(文档名)` 取回结果。
 
-其余语义与 `XML_REMOVENODE` 相同：删元素节点、根节点删不掉（返回 `0`）、多节点需第 3 参数非 `0` 才删、文档不存在返回 `-1`、XPath 错误抛 `CodeEE`。
+其余语义与 `XML_REMOVENODE` 相同：删元素节点、文档节点 `/` 无父节点而删不掉（返回 `0`），文档元素可以删除、多节点需第 3 参数非 `0` 才删、文档不存在返回 `-1`、XPath 错误抛 `CodeEE`。
+
+## 变量与调用方式
+
+文档名是字符串表达式的**值**：可以传字面量、变量或拼接表达式，传变量不表示绑定或回写该变量。输出数组、文本左值与语句返回值的区别见 [XML/DT 与变量](../language/xml_dt_variables.md)；GET 的数组输出规则见 [XML_GET](XML_GET.md#变量与调用方式)，修改函数的左值/键区别见 [XML_SET](XML_SET.md#变量与调用方式)。
 
 ## 用法
 
@@ -19,7 +23,7 @@
 - 文档名：文档表里的名字（字符串）。
 - xpath：XPath 表达式。
 - 全部删除：匹配多个节点时，`0`/省略 → 一个都不删；非 `0` → 全部删除。
-- 返回值：匹配个数；单节点删除失败（根节点）`0`；文档不存在 `-1`。
+- 返回值：匹配个数；单节点删除失败（无父节点）`0`；文档不存在 `-1`。
 ```erb
 XML_DOCUMENT("save1", "<root><keep/><drop/><drop/></root>")
 
@@ -51,7 +55,7 @@ XmlRemoveNodeMethod（op = Node, byname = true 的构造）:
 
     Remove(node):                       # :1070
         若 op == Attribute: 要求 node 是 XmlAttribute，从 owner 元素删除
-        否则: 若 node.ParentNode != null: RemoveChild; 返回 true；否则返回 false   # 根节点 → false
+        否则: 若 node.ParentNode != null: RemoveChild; 返回 true；否则返回 false   # 无父节点 → false
 
     GetIntValue(exm, arguments):
         method = (参数个数 >= 4) ? arguments[3] : 0     # 死代码，恒 0 且未被使用
@@ -74,7 +78,7 @@ XmlRemoveNodeMethod（op = Node, byname = true 的构造）:
 - **无外部文档**：`XML_REMOVENODE_BYNAME` 未出现在两套中文文档、EE readme、EM readme 中；本文据源码编写。与 `XML_REMOVENODE` 的差异即「字符串第 1 参数 = 文档名」与「没有 `RefString` 形态」两点。
 - 与 `XML_REMOVENODE` 的对照：`XML_REMOVENODE("doc", ...)` 会把 `"doc"` 当 XML 文本解析（通常抛解析错误），只有 `_BYNAME` 才按文档名查找。
 - 文档名区分大小写（`Dictionary` 默认 `Ordinal` 比较）。
-- 多节点 + `全部删除 = 0` 时返回匹配数但一个都不删；根节点匹配时返回 `0`。
+- 多节点 + `全部删除 = 0` 时返回匹配数但一个都不删；文档节点 `/` 匹配时返回 `0`。
 - 字符串形态无法用整数 ID（参数表固定 `String`），需要整数 ID 请用 `XML_REMOVENODE`。
 
 ## 返回值

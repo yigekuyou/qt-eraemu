@@ -19,12 +19,24 @@
 | `DT_SELECT(表)` | 无 | 无 | `RESULT` 系统数组 | `RESULT:0` = 行数，`RESULT:1..` = 各 id |
 | `DT_SELECT(表, 过滤)` | 有 | 无 | `RESULT` | 同上 |
 | `DT_SELECT(表, 过滤, 排序)` | 有 | 有 | `RESULT` | 同上 |
-| `DT_SELECT(表, 过滤, 排序, ref int 数组)` | 有 | 有 | 调用者数组 | `数组:0..` = 各 id（**不含**计数） |
+| `DT_SELECT(表, 过滤, 排序, 数组)` | 有 | 有 | 调用者数组 | `数组:0..` = 各 id（**不含**计数） |
 
 - 返回值恒为**命中行数**（不是写入个数）：即使 `RESULT` 容量不足，多余 id 被丢弃，返回值仍为全量命中数。写入 `RESULT` 时实际写入上限是 `RESULT 数组长度 - 1`；写调用者数组时上限是数组长度。
 - 表不存在 → `-1`，且不改写输出数组。
 - 过滤/排序实参可以**留空**：源码用 `arguments[i] != null ? ... : null` 判空，空 → 跳过该参数。空位仍占据参数位置，例如 `DT_SELECT "t", , "id", IDS` 是 4 参数组形态；行尾多余逗号不增加参数。语句形态按顶层逗号切分，字符串中的逗号不参与切分。
-- 与 `DT_ROW_REMOVE` 的批量形态配合：`DT_SELECT` 取出的 `RESULT:1..` 就是可直接交给它删除的 id 列表。
+- 与 `DT_ROW_REMOVE` 配合时应优先使用自定义 ID 数组：默认 `RESULT:0` 是计数，不是 ID，且批量删除忽略数组实参下标；不能用 `RESULT:1` 让它跳过计数。另须把待处理数量限制为实际输出容量。
+
+## 变量与调用方式
+
+表名参数是字符串表达式的**值**，用于查 `VariableData.DataDataTables`，不是 ERB 变量名或变量别名；传 `TABLEKEY` 等价于传它当时保存的字符串，随后改写 TABLEKEY 不会重命名表。
+
+参数签名中的 `ref` 表示必须传符合类型/维度的变量，不要求 `#DIM REF` / `#DIMS REF` 声明；普通 `#DIM IDS, 100`、`#DIMS COLS, 10` 即可。数组接口通过 `Identifier.GetArray()` 取底层整数组，从下标 0 开始，实参中的元素下标不充当起点。
+
+表达式返回值交给外层表达式；裸写整数函数语句则在求值之后把返回值写入 `RESULT:0`，裸写字符串函数语句则写入 `RESULTS:0`（`Instraction.Child.cs:579-598`）。详见 [XML/DT 与变量](../language/xml_dt_variables.md)。
+
+本函数的数组实参是第 4 参数 `RefInt1D`（`Creator.Method.cs:1681-1712`），只覆盖实际写入的前缀，保留尾项；零命中时调用者数组不变，默认输出只把 `RESULT:0` 置 0。每个输出值是第 0 列转成 `long`，对 `DT_CREATE` 的表是行 ID，既不是行序号也不是后续 `DT_CELL_GET` 默认的行位置。
+
+自定义数组不存计数：`N = DT_SELECT("t", , , IDS:5)` 会从 `IDS:0` 写 ID，N 保存总命中数，RESULT 不因这个表达式调用自动赋值；裸写 `DT_SELECT "t", , , IDS` 则另外把命中数写入 `RESULT:0`。若显式把 `RESULT` 当第 4 参数，函数先从 `RESULT:0` 写 ID，裸写语句随后又以计数覆盖第一个 ID。
 
 ## 用法
 
@@ -39,9 +51,10 @@ DT_ROW_ADD "t", "name", "乙", "lv", 30
 DT_ROW_ADD "t", "name", "丙", "lv", 20
 
 PRINTFORML {DT_SELECT("t", "lv >= 20")}     ;→ 2
-FOR i, 1, RESULT:0
+FOR i, 1, MIN(RESULT:0, VARSIZE("RESULT") - 1) + 1
 	PRINTFORML 命中 id = {RESULT:i}
 NEXT
+; FOR 结束值不包含在循环中，上面的 +1 保证遍历到最后一个已写入的 ID。
 PRINTFORML {DT_SELECT("t", "lv >= 20", "lv DESC")}   ;→ 2（按 lv 降序写入 RESULT:1..）
 ```
 
@@ -103,7 +116,7 @@ GetIntValue(exm, args)（Creator.Method.cs:1689-1713）:
 - 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:303`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1679`。
-- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1698-1700`、`Runtime/Script/Statements/Function/Creator.cs:303`、`Runtime/Script/Statements/Function/Creator.Method.cs:1679`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:2492`。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1698-1700`、`Instraction.Child.cs:579-598`、`Creator.Method.cs:1681-1712`、`Runtime/Script/Statements/Function/Creator.cs:303`、`Runtime/Script/Statements/Function/Creator.Method.cs:1679`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:2492`。
 <!-- AUTO:END ret -->
 
 ## 可执行示例

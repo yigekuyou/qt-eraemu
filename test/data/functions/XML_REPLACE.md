@@ -18,9 +18,13 @@
 
 - **整数**：文档表中的 ID（形式 1 只在此形态下做整篇替换）。
 - **字符串变量**（`RefString`）：内容当作 XML 文本解析，替换成功后**把结果写回该变量**。
-- 形式 2 下若把字符串**字面量**放在第 1 参数，源码会走「字符串 + 参数个数为 2」之外的路径，即照常当作 XML 文本解析——但参数表（形式 1 是 `Any, String`，形式 2 要求 `Int` 或 `RefString`）意味着字面量字符串只在形式 1 合法，而形式 1 的字符串会被当作**文档名**（见备注）。
+- XPath 形式要求整数表达式或字符串左值，字符串字面量不合法。两参数整篇替换的第 1 参数是 `Any`，字符串字面量或变量的值均被当作**文档名**，不作为 XML 文本（见备注）。
 
-替换规则：**根节点不能被替换**（`node.ParentNode == null` 时失败）；匹配到**多个**节点时，第 4 参数为 `0` 或省略则**一个都不替换**；匹配恰好 1 个节点时总是尝试替换。替换内容取新 XML 的 `DocumentElement`（因此必须是单根元素）。单节点替换失败（根节点）返回 `0`。
+替换规则：**没有父节点的节点不能被替换**（`node.ParentNode == null` 时失败）；XPath `/` 选中文档节点，`/root` 选中的文档元素则有 `XmlDocument` 作为父节点，可以替换；匹配到**多个**节点时，第 4 参数为 `0` 或省略则**一个都不替换**；匹配恰好 1 个节点时总是尝试替换。替换内容取新 XML 的 `DocumentElement`（因此必须是单根元素）。单节点替换失败（无父节点）返回 `0`。
+
+## 变量与调用方式
+
+XPath 形式的第 1 参数若为整数表达式，只读取值来查找文档；若为字符串左值（如 `DOC:2`），读取并在实现的回写分支写回**该元素**，不会忽略该下标。普通 `#DIMS` 声明即可，`RefString` 不要求 `#DIMS REF`。`_BYNAME` 形式则按字符串值查表，不改写传入键的变量。具体回写分支见本页伪代码；参数共性与调用后 `RESULT` 的赋值见 [XML_SET](XML_SET.md#变量与调用方式) 和 [XML/DT 与变量](../language/xml_dt_variables.md)。
 
 ## 用法
 
@@ -41,21 +45,21 @@ XML_DOCUMENT(0, "<root><a>1</a><c>3</c></root>")
 PRINTL XML_REPLACE(0, "//a", "<a>NEW</a>")        ; 1
 PRINTL XML_TOSTR(0)                                ; <root><a>NEW</a><c>3</c></root>
 
-; 根节点不能被替换
-PRINTL XML_REPLACE(0, "/root", "<r/>")             ; 0
+; 文档节点没有父节点，不能被替换
+PRINTL XML_REPLACE(0, "/", "<r/>")                 ; 0
 
 ; 多匹配必须给第 4 参数非 0
 XML_DOCUMENT(1, "<root><b>1</b><b>2</b></root>")
 PRINTL XML_REPLACE(1, "//b", "<b>X</b>", 0)        ; 2（但啥也没换）
 PRINTL XML_TOSTR(1)                                ; <root><b>1</b><b>2</b></root>
 PRINTL XML_REPLACE(1, "//b", "<b>X</b>", 1)        ; 2
-PRINTL XML_TOSTR(1)                                ; <root><b>X</b><b>X</b></root>
+PRINTL XML_TOSTR(1)                                ; <root><b>X</b></root>（同一个替换节点被重复移动）
 ```
 
 ### int XML_REPLACE(xmlStrVar, xpath, 新xml{, 全部替换})
 - 第 1 参数是**字符串变量**，替换后该变量被改写为结果文本。
 ```erb
-#DIMS DOC = 4
+#DIMS DOC, 4
 DOC '= "<r><a>1</a></r>"
 XML_REPLACE DOC, "//a", "<a>9</a>"
 PRINTL DOC        ; <r><a>9</a></r>
@@ -80,7 +84,7 @@ XmlReplaceMethod:
 
     Replace(node, newNode):             # :1167
         若 node.ParentNode != null: node.ParentNode.ReplaceChild(newNode, node); 返回 true
-        否则: 返回 false                # 根节点 → 失败
+        否则: 返回 false                # 无父节点 → 失败
 
     GetIntValue(exm, arguments):
         newXml = new XmlDocument()
@@ -115,7 +119,7 @@ XmlReplaceMethod:
             若 nodes.Count != 1:
                 若 setAllNodes: for i: Replace(nodes[i], child)      # 多匹配且 setall=0 → 不替换
             否则:
-                若 !Replace(nodes[0], child): 返回 0                  # 单匹配且是根节点 → 0
+                若 !Replace(nodes[0], child): 返回 0                  # 单匹配且无父节点 → 0
             若 saveToArg0: (arguments[0] as VariableTerm).SetValue(doc.OuterXml, exm)
         返回 nodes.Count
 ```
@@ -125,9 +129,9 @@ XmlReplaceMethod:
 - 语义据源码；EM readme 的两个变体（`<1> xml, xml2`／`<2> xml, xpath, xml2(, setall)`）与「setall 为 0 或省略时不替换多个匹配结果」「成功返回匹配数、失败返回 0、不存在返回 -1」与源码一致。
 - **readme 说「バリアント<1>の第1引数は整数だけ有効となる」（形式 1 只有整数第 1 参数有效），源码却多了一条 `arguments[0] 是字符串 且 参数个数 == 2` 的分支**：即 `XML_REPLACE("名字", "<新xml/>")` 会被当作「文档名为 `名字` 的整篇替换」处理（而不是把 `"名字"` 当 XML 解析）。这一点 readme 未记载，如实记录（读源码得，非推定；对纯按名替换的场景反而是便利写法，但要注意字符串第 1 参数不能被当作 XML 文本使用）。
 - 形式 1 的返回值是 `1`（成功）／`-1`（ID 不存在），**不是**匹配数；形式 2 才是匹配数。同一函数两种返回含义，容易混用。
-- 多匹配 + `全部替换 = 0` 时返回匹配数但一个都不换；根节点匹配时返回 `0`。
+- 多匹配 + `全部替换 = 0` 时返回匹配数但一个都不换；文档节点 `/` 匹配时返回 `0`。
 - 替换内容取新 XML 的**根元素**（单根要求），属性与内部内容被复制；命名空间/前缀等会被 `CreateNode` + `InnerXml` 赋值的 .NET 行为规范化（标注为推定）。
-- 与 `XML_SET` 的区别：`XML_SET` 只改节点的值/文本，`XML_REPLACE` 换掉整个节点子树；`XML_REPLACE` 不能换根节点，`XML_SET` 可以改根节点的 `InnerText`/`InnerXml`。
+- 与 `XML_SET` 的区别：`XML_SET` 只改节点的值/文本，`XML_REPLACE` 换掉整个节点子树；`XML_REPLACE` 可以替换文档元素（如 `/root`），但不能替换文档节点 `/`，`XML_SET` 可以改根节点的 `InnerText`/`InnerXml`。
 
 ## 返回值
 

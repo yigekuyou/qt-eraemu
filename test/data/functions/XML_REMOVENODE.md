@@ -15,11 +15,15 @@
 
 删除规则（源码 `Remove`）：
 
-- **根节点删不掉**：只有存在父节点的节点才会被移除；若恰好只匹配到根节点，返回 `0`。
+- **无父节点时不能删除**：XPath `/` 选中的文档节点没有父节点，单匹配返回 `0`；`/root` 选中的文档元素有 `XmlDocument` 父节点，可以删除（`Creator.Method.cs:1082-1087`）。
 - 匹配到**多个**节点时，第 3 参数（全部删除）为 `0` 或省略则**一个都不删**；非 `0` 才逐个删除。
 - 匹配到**恰好 1 个**节点时总是尝试删除，不看第 3 参数。
 
 文档 ID 不存在 → 返回 `-1`；XPath 语法错误 → `CodeEE`；第 1 参数为字符串变量且 XML 非法 → `CodeEE`。
+
+## 变量与调用方式
+
+XPath 形式的第 1 参数若为整数表达式，只读取值来查找文档；若为字符串左值（如 `DOC:2`），读取并在实现的回写分支写回**该元素**，不会忽略该下标。普通 `#DIMS` 声明即可，`RefString` 不要求 `#DIMS REF`。`_BYNAME` 形式则按字符串值查表，不改写传入键的变量。具体回写分支见本页伪代码；参数共性与调用后 `RESULT` 的赋值见 [XML_SET](XML_SET.md#变量与调用方式) 和 [XML/DT 与变量](../language/xml_dt_variables.md)。
 
 ## 用法
 
@@ -31,14 +35,14 @@ XML_DOCUMENT(0, "<root><a>1</a><b>2</b><c>3</c></root>")
 PRINTL XML_REMOVENODE(0, "//b")            ; 1
 PRINTL XML_TOSTR(0)                         ; <root><a>1</a><c>3</c></root>
 
-; 根节点删不掉
-PRINTL XML_REMOVENODE(0, "/root")          ; 0（无父节点，删除失败）
+; 文档节点无父节点，删不掉
+PRINTL XML_REMOVENODE(0, "/")              ; 0（无父节点，删除失败）
 ```
 
 ### int XML_REMOVENODE(xmlStrVar, xpath{, 全部删除})
 - 第 1 参数是**字符串变量**，删除后该变量被改写为结果文本。
 ```erb
-#DIMS DOC = 4
+#DIMS DOC, 4
 DOC '= "<root><a>1</a><a>2</a></root>"
 
 XML_REMOVENODE DOC, "//a", 0
@@ -68,7 +72,7 @@ XmlRemoveNodeMethod（op = Node）:
             若 node 是 XmlAttribute: attr.OwnerElement.Attributes.Remove(attr); 返回 true
         否则（op == Node）:
             若 node.ParentNode != null: node.ParentNode.RemoveChild(node); 返回 true
-            否则: 返回 false            # 根节点 → 失败
+            否则: 返回 false            # 无父节点 → 失败
         返回 false
 
     GetIntValue(exm, arguments):
@@ -87,14 +91,14 @@ XmlRemoveNodeMethod（op = Node）:
             若 nodes.Count != 1:
                 若 setAllNodes: for i: Remove(nodes[i])       # 多节点且 setall=0 → 不删
             否则:
-                若 !Remove(nodes[0]): 返回 0                   # 单节点删除失败（根节点）→ 0，且不回写
+                若 !Remove(nodes[0]): 返回 0                   # 单节点删除失败（无父节点）→ 0，且不回写
             若 saveToArg0: (arguments[0] as VariableTerm).SetValue(doc.OuterXml, exm)
         返回 nodes.Count
 ```
 
 ## 备注
 
-- 语义据源码；EM readme 的「删除 xpath 选中的元素节点（根节点无效）」「setall 为 0 或省略时对多个匹配结果不删除」「成功返回匹配数、失败返回 0、文档不存在返回 -1」与源码一致。
+- EM readme 写有「根节点无效」，源码实际只检查 `ParentNode`：文档元素有父节点，不能把它与无父节点的文档节点混同。其余 setall 与返回值行为以源码分支为准。
 - **死代码**：`method` 的计算（`Runtime/Script/Statements/Function/Creator.Method.cs:1094`）来自 `XML_ADDNODE` 的复制粘贴，本函数参数最多 3 个，该表达式恒为 `0`，且计算结果再也没有被使用。如实记录（读源码得，非推定）。
 - 第 1 参数为字符串变量时**回写整篇文档文本**（`doc.OuterXml`），格式会被规范化；文档 ID 形式则不回写、结果留在文档表内。
 - 多节点 + `全部删除 = 0` 时返回匹配数但一个都不删——这是最容易踩的坑；删多个元素必须显式给第 3 参数非 `0`。
@@ -109,7 +113,7 @@ XmlRemoveNodeMethod（op = Node）:
 - 边界/异常：条件 `!(arguments[0].GetOperandType() == typeof(long) || (byName && arguments[0].GetOperandType() == typeof(string))) && (捕获 `XmlException e`)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1115`）；捕获 `System.Xml.XPath.XPathException e` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1127`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:256`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1048`。
-- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:256`、`Runtime/Script/Statements/Function/Creator.Method.cs:1048`、`Runtime/Script/Statements/Variable/VariableData.cs:19`、`Runtime/Script/Statements/Function/Creator.Method.cs:1094`。
+- 文档源码引用：`Creator.Method.cs:1082-1087`、`Runtime/Script/Statements/Function/Creator.cs:256`、`Runtime/Script/Statements/Function/Creator.Method.cs:1048`、`Runtime/Script/Statements/Variable/VariableData.cs:19`、`Runtime/Script/Statements/Function/Creator.Method.cs:1094`。
 <!-- AUTO:END ret -->
 
 ## 可执行示例

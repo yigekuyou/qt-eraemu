@@ -17,6 +17,16 @@
   1. 成对形态：`DT_ROW_ADD(表名{, 列名, 值 ...})` —— 0 对也合法（只建含 `id` 的行）；但**必须成对**，个数为 odd 个实参（不含表名）在参数检查阶段就报错（`ArgsNotFitExpr`）；
   2. 数组形态：`DT_ROW_ADD(表名, 列名数组, 值数组, 个数)` —— 恰好 4 个实参时启用，按 `min(列名数组长度, 值数组长度, 个数)` 逐项赋值。
 
+## 变量与调用方式
+
+表名参数是字符串表达式的**值**，用于查 `VariableData.DataDataTables`，不是 ERB 变量名或变量别名；传 `TABLEKEY` 等价于传它当时保存的字符串，随后改写 TABLEKEY 不会重命名表。
+
+参数签名中的 `ref` 表示必须传符合类型/维度的变量，不要求 `#DIM REF` / `#DIMS REF` 声明；普通 `#DIM IDS, 100`、`#DIMS COLS, 10` 即可。数组接口通过 `Identifier.GetArray()` 取底层整数组，从下标 0 开始，实参中的元素下标不充当起点。
+
+表达式返回值交给外层表达式；裸写整数函数语句则在求值之后把返回值写入 `RESULT:0`，裸写字符串函数语句则写入 `RESULTS:0`（`Instraction.Child.cs:579-598`）。详见 [XML/DT 与变量](../language/xml_dt_variables.md)。
+
+数组形态中的列名数组与值数组都只读，不写回；两个数组均从下标 0 配对读取，数量受二者长度及“个数”共同限制。值数组必须统一为字符串或整数类型，不能靠 `#DIM REF` 混合列类型。成对形态的列名和值则是逐个按值求值的表达式（`Creator.Method.cs:1393-1509`）。
+
 ## 用法
 
 ### int DT_ROW_ADD(str 数据表名{, str 列名, 值 ...})
@@ -29,7 +39,7 @@ DT_CREATE "t"
 DT_COLUMN_ADD "t", "name", "string"
 DT_COLUMN_ADD "t", "lv", "int32"
 DT_ROW_ADD "t"                                ; 只建带 id 的行
-newid = DT_ROW_ADD "t", "name", "甲", "lv", 10
+newid = DT_ROW_ADD("t", "name", "甲", "lv", 10)
 PRINTFORML {newid}                            ; 新行 id（时间点数值）
 PRINTFORML {DT_CELL_GETS("t", 1, "name")}     ;→ 甲
 DT_ROW_ADD "t", "name", , "lv", 3             ; name 列写 NULL
@@ -39,13 +49,15 @@ PRINTFORML {DT_CELL_ISNULL("t", 2, "name")}   ;→ 1
 ### int DT_ROW_ADD(str 数据表名, ref str 列名数组, ref 值数组, int 个数)
 ```erb
 ; 批量写字符串列：值数组必须是字符串数组
-#DIMS CN = 2, "name", "memo"
-#DIMS VC = 2, "甲", "第一条"
+#DIMS CN, 2 = "name", "memo"
+#DIMS VC, 2 = "甲", "第一条"
+#DIMS CN2, 2 = "lv", "lv2"
+#DIM VN, 2
+DT_COLUMN_ADD "t", "memo", "string"
+DT_COLUMN_ADD "t", "lv2", "int32"
 DT_ROW_ADD "t", CN, VC, 2        ;→ 新行 id（name ← 甲, memo ← 第一条）
 
 ; 批量写数值列：值数组必须是整数数组
-#DIMS CN2 = 2, "lv", "lv2"
-#DIM VN, 2
 VN:0 = 11
 VN:1 = 22
 DT_ROW_ADD "t", CN2, VN, 2       ;→ 新行 id
@@ -126,7 +138,7 @@ SetValue(row, dt, name, key, exm, v)（Creator.Method.cs:1413-1436）:
 - 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:293`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1393`。
-- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1470`、`Runtime/Script/Statements/Function/Creator.cs:293`、`Runtime/Script/Statements/Function/Creator.Method.cs:1393`、`Runtime/Utils/EvilMask/Utils.cs:206`。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1470`、`Instraction.Child.cs:579-598`、`Creator.Method.cs:1393-1509`、`Runtime/Script/Statements/Function/Creator.cs:293`、`Runtime/Script/Statements/Function/Creator.Method.cs:1393`、`Runtime/Utils/EvilMask/Utils.cs:206`。
 <!-- AUTO:END ret -->
 
 ## 可执行示例

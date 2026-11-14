@@ -11,12 +11,16 @@
 
 与 `XML_GET` 完全同一实现，唯一差别是**第 1 参数的字符串形态被判为「文档表的名字」而不是「XML 文本」**。即：
 
-- 第 1 参数是字符串 → 作为键在文档表（`DataXmlDocument`）中查找（等价于 `XML_GET("键", ...)`，但 `XML_GET` 会把字符串当 XML 文本解析，本函数则当键）。
+- 第 1 参数是字符串 → 作为键在文档表（`DataXmlDocument`）中查找（`XML_GET("键", ...)` 会解析字符串为 XML，本函数才按键查找，二者不等价）。
 - 第 1 参数是整数 → 与 `XML_GET` 相同：整数转成字符串后当键查找。
 
 因此本函数的价值是：**支持非数字的文档名**。`XML_DOCUMENT` 本来就能用字符串 ID（参数类型 `Any`），但 `XML_GET` 无法用字符串 ID 取回（会被当 XML 文本解析），所以要用本函数读取字符串命名的文档。
 
 其余语义、参数、返回值、输出风格与 `XML_GET` 逐项相同（见 `XML_GET.md`），包括：文档不存在返回 `-1`、XPath 语法错误抛 `CodeEE`、第 3 参数给整数 `0` 会崩溃、风格 `4 = Name` 等。
+
+## 变量与调用方式
+
+文档名是字符串表达式的**值**：可以传字面量、变量或拼接表达式，传变量不表示绑定或回写该变量。输出数组、文本左值与语句返回值的区别见 [XML/DT 与变量](../language/xml_dt_variables.md)；GET 的数组输出规则见 [XML_GET](XML_GET.md#变量与调用方式)，修改函数的左值/键区别见 [XML_SET](XML_SET.md#变量与调用方式)。
 
 ## 用法
 
@@ -83,7 +87,7 @@ XmlGetMethod（byname = true 的构造）:
 
 - **无外部文档**：`XML_GET_BYNAME` 未出现在两套中文文档、EE readme、EM readme 中（EM readme 的 `XML_GET` 段落未提及 BYNAME 变体）。本文完全据源码编写；语义则是「`XML_GET` + 字符串第 1 参数当键」这一处差异，其余与 `XML_GET` 共享代码，风险低。
 - 命名的含义：`byName` 让「字符串」被解释为**文档名**，与 `XML_DOCUMENT` 的字符串 ID 对应；因为有整数判断优先，本函数并不排斥整数 ID。
-- 与 `XML_GET` 一样，第 1 参数为字符串时对应参数表的第 1 项是 `Any`，所以字面量（`XML_GET_BYNAME("doc", ...)`）合法；非 BYNAME 的 `XML_GET` 传字面量字符串则会被当 XML 文本解析并很可能抛解析错误。
+- 与 `XML_GET` 一样，第 1 参数为字符串时对应参数表的第 1 项是 `Any`，所以字面量（`XML_GET_BYNAME("doc", ...)`）合法；非 BYNAME 的 `XML_GET` 传字符串字面量会解析该 XML 文本；合法 XML 可以正常查询。
 - 文档名区分大小写（`Dictionary` 默认 `Ordinal` 比较）；`XML_DOCUMENT("Doc",...)` 之后 `XML_GET_BYNAME("doc",...)` 返回 `-1`。
 - 其余注意事项（输出风格、`RESULTS` 截断、整数 `0` 崩溃、忽略数组下标）与 `XML_GET.md` 的备注完全相同，不再重复。
 

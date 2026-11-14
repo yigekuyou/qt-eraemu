@@ -11,7 +11,11 @@
 1. 参数表只剩一种形态：`String, String, String, Int`（`OmitStart = 3`，即 **3~4 个参数**）——**第 1 参数只能是字符串**，且一律被当作**文档表的名字**。因此**没有形式 1（两参数整篇替换）**：`XML_REPLACE_BYNAME("名", "<新xml/>")` 只有 2 个参数，会在解析期因参数不足而报错。
 2. 没有「回写变量」的行为：替换只发生在文档表里，用 `XML_TOSTR(文档名)` 取回结果。
 
-其余语义与 `XML_REPLACE` 的形式 2 相同：用 XPath 选节点替换、根节点不能替换（返回 `0`）、多匹配需第 4 参数非 `0` 才替换、文档名不存在返回 `-1`、XPath/XML 错误抛 `CodeEE`。
+其余语义与 `XML_REPLACE` 的形式 2 相同：用 XPath 选节点替换、文档节点 `/` 无父节点而不能替换（返回 `0`），文档元素 `/root` 可以替换、多匹配需第 4 参数非 `0` 才替换、文档名不存在返回 `-1`、XPath/XML 错误抛 `CodeEE`。
+
+## 变量与调用方式
+
+文档名是字符串表达式的**值**：可以传字面量、变量或拼接表达式，传变量不表示绑定或回写该变量。输出数组、文本左值与语句返回值的区别见 [XML/DT 与变量](../language/xml_dt_variables.md)；GET 的数组输出规则见 [XML_GET](XML_GET.md#变量与调用方式)，修改函数的左值/键区别见 [XML_SET](XML_SET.md#变量与调用方式)。
 
 ## 用法
 
@@ -20,14 +24,14 @@
 - xpath：定位待替换的节点。
 - 新xml：替换用的单根元素 XML 文本。
 - 全部替换：匹配多个节点时，`0`/省略 → 一个都不换；非 `0` → 逐个替换。
-- 返回值：匹配个数；单节点替换失败（根节点）`0`；文档不存在 `-1`。
+- 返回值：匹配个数；单节点替换失败（无父节点）`0`；文档不存在 `-1`。
 ```erb
 XML_DOCUMENT("save1", "<root><a>1</a></root>")
 
 PRINTL XML_REPLACE_BYNAME("save1", "//a", "<a>NEW</a>")     ; 1
 PRINTL XML_TOSTR("save1")                                    ; <root><a>NEW</a></root>
 
-PRINTL XML_REPLACE_BYNAME("save1", "/root", "<r/>")          ; 0（根节点不能替换）
+PRINTL XML_REPLACE_BYNAME("save1", "/", "<r/>")              ; 0（文档节点无父节点）
 PRINTL XML_REPLACE_BYNAME("nope", "//a", "<a/>")             ; -1（文档不存在）
 ```
 
@@ -37,7 +41,7 @@ XML_DOCUMENT("list", "<r><i>1</i><i>2</i></r>")
 XML_REPLACE_BYNAME "list", "//i", "<i>X</i>", 0
 PRINTL XML_TOSTR("list")        ; <r><i>1</i><i>2</i></r>（未替换）
 XML_REPLACE_BYNAME "list", "//i", "<i>X</i>", 1
-PRINTL XML_TOSTR("list")        ; <r><i>X</i><i>X</i></r>
+PRINTL XML_TOSTR("list")        ; <r><i>X</i></r>
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -58,7 +62,7 @@ XmlReplaceMethod（byname = true 的构造）:
 
     Replace(node, newNode):             # :1167
         若 node.ParentNode != null: node.ParentNode.ReplaceChild(newNode, node); 返回 true
-        否则: 返回 false                # 根节点 → 失败
+        否则: 返回 false                # 无父节点 → 失败
 
     GetIntValue(exm, arguments):
         newXml = new XmlDocument()
@@ -87,7 +91,7 @@ XmlReplaceMethod（byname = true 的构造）:
 - **无外部文档**：`XML_REPLACE_BYNAME` 未出现在两套中文文档、EE readme、EM readme 中；本文据源码编写。与 `XML_REPLACE` 的差异即「字符串第 1 参数 = 文档名」与「参数表不再允许 2 个参数（无整篇替换形式）」两点。
 - **无法用本函数做「整篇替换」**：参数表 `OmitStart = 3` 要求至少 3 个参数，而整篇替换的代码分支要求恰好 2 个参数，二者矛盾 → 该分支对本变体不可达。要整篇换文档，请用整数 ID 的 `XML_REPLACE(id, 新xml)`，或者 `XML_RELEASE` + `XML_DOCUMENT`。
 - 文档名区分大小写（`Dictionary` 默认 `Ordinal` 比较）。
-- 根节点不能替换（返回 `0`）；多匹配 + `全部替换 = 0` 时返回匹配数但一个都不换。
+- 文档节点 `/` 无父节点而不能替换（返回 `0`），文档元素 `/root` 可以替换；多匹配 + `全部替换 = 0` 时返回匹配数但一个都不换。
 - 替换内容必须是单根元素 XML（取 `DocumentElement`）；属性与内容会被复制，格式由 .NET 规范化（标注为推定）。
 
 ## 返回值

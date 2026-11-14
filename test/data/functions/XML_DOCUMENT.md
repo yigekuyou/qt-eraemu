@@ -16,6 +16,12 @@
 
 持久化：哪些文档随存档/全局存档/静态保留，由 CSV 文件夹下的 `VarExt*.csv` 声明（`SAVE_XMLS`/`GLOBAL_XMLS`/`STATIC_XMLS`，见 `Runtime/Script/Data/ConstantData.cs:1281` 的 `loadGlobalVarExSetting`）。
 
+## 变量与调用方式
+
+两个参数都按值求值，均可用字面量或变量表达式。第 1 参数的值形成字典键，第 2 参数的值被解析为独立 `XmlDocument`；此后修改原字符串变量不会更新文档表，修改文档表也不会回写原字符串变量（`Creator.Method.cs:739-778`）。例如 `XML_DOCUMENT(7, DOC:2)` 保存当时该元素的文本；要取回修改后的表内文档，应另行调用 `XML_TOSTR(7)`。
+
+表达式调用只把返回值交给外层表达式；裸写 `函数名 参数...` 则在函数求值完成后，把整数返回值写入 `RESULT:0`、字符串返回值写入 `RESULTS:0`（`Runtime/Script/Statements/Instraction.Child.cs:579-598`）。函数本体的输出数组写入仍会发生。详见 [XML/DT 与变量](../language/xml_dt_variables.md)。
+
 ## 用法
 
 ### int XML_DOCUMENT(ID, xml)
@@ -26,8 +32,8 @@
 IF XML_DOCUMENT(0, "<root><a id=""1"">aaa</a><a id=""2"">bbb</a></root>")
     PRINTL "文档已建立"
 ENDIF
-PRINTL XML_GET(0, "//a[@id='1']")        ; 1（匹配数）
-PRINTL RESULTS:0                          ; aaa
+PRINTL XML_GET(0, "//a[@id='1']", 1, 1)        ; 1（匹配数）
+PRINTL RESULTS:0                          ; aaa（第 3/4 参数要求输出元素文本）
 
 XML_DOCUMENT(0, "<other/>")               ; 0（已存在，不覆盖）
 ```
@@ -89,7 +95,7 @@ XmlDocumentMethod（op = Create）:
 - 边界/异常：条件 `(捕获 `XmlException e`)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:775`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:246`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:739`。
-- 文档源码引用：`Runtime/Script/Data/ConstantData.cs:1281`、`Runtime/Script/Statements/Function/Creator.cs:246`、`Runtime/Script/Statements/Function/Creator.Method.cs:739`、`Runtime/Script/Statements/Variable/VariableData.cs:19`、`Runtime/Script/Statements/Variable/VariableData.cs:1001-1035`。
+- 文档源码引用：`Runtime/Script/Data/ConstantData.cs:1281`、`Creator.Method.cs:739-778`、`Runtime/Script/Statements/Instraction.Child.cs:579-598`、`Runtime/Script/Statements/Function/Creator.cs:246`、`Runtime/Script/Statements/Function/Creator.Method.cs:739`、`Runtime/Script/Statements/Variable/VariableData.cs:19`、`Runtime/Script/Statements/Variable/VariableData.cs:1001-1035`。
 <!-- AUTO:END ret -->
 
 ## 可执行示例

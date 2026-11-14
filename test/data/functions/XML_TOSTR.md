@@ -13,6 +13,14 @@
 
 ID 可以是整数也可以是字符串（参数类型 `Any`，内部统一转成字符串键）。序列化结果由 .NET 的 `XmlDocument.OuterXml` 决定（属性顺序按文档顺序、空元素写作 `<a />`），与 `XML_DOCUMENT` 时传入的原始文本**不一定逐字相同**（例如自闭合写法、属性引号、实体转义会被规范化）。
 
+## 变量与调用方式
+
+参数只按值形成字典键，传字符串变量不会把它当 XML 文本或输出目标；`XML_TOSTR(DOC)` 查找键为 DOC 当前字符串值的文档。返回字符串不会自动保存回作为键的变量（`Creator.Method.cs:875-891`）。
+
+表达式调用只把返回值交给外层表达式；裸写 `函数名 参数...` 则在函数求值完成后，把整数返回值写入 `RESULT:0`、字符串返回值写入 `RESULTS:0`（`Runtime/Script/Statements/Instraction.Child.cs:579-598`）。函数本体的输出数组写入仍会发生。详见 [XML/DT 与变量](../language/xml_dt_variables.md)。
+
+例如 `TEXT '= XML_TOSTR(7)` 保存到 TEXT；`PRINTSL XML_TOSTR(7)` 只打印表达式返回值；裸写 `XML_TOSTR 7` 则把返回文本放入 `RESULTS:0`。
+
 ## 用法
 
 ### str XML_TOSTR(ID)
@@ -30,7 +38,8 @@ PRINTL XML_TOSTR(0)              ; <root><a>y</a></root>
 
 ```erb
 ; 把改好的文档存回普通字符串变量，便于 SAVETEXT 落盘
-S '= XML_TOSTR(0)
+#DIMS TEXT
+TEXT '= XML_TOSTR(0)
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -56,7 +65,7 @@ XmlToStrMethod:
 
 - 语义据源码；EM readme 的「转换为字符串返回、不存在时空字符串」与源码一致，readme 把 ID 写作 `int`，源码参数类型是 `Any`（字符串 ID 同样可用），本文按源码记录。
 - 返回的是 `OuterXml`（含根元素），不是 `InnerXml`；`XML_GET` 的 style=3 也能取到同样的内容，但那是针对 XPath 选中的节点。
-- 序列化会规范化格式：`<!DOCTYPE>`/XML 声明不会保留（`OuterXml` 不含声明）、属性值引号可能与原文不同、命名空间前缀按文档内部表示输出。原文与返回值不完全等价的情况属 .NET 序列化行为（据 .NET 语义推得，标注为推定，源码本身只做了一次 `OuterXml`）。
+- 源码直接返回整个 `XmlDocument.OuterXml`，没有另行删除 XML 声明或文档类型节点；不应把它描述为只返回根元素或必然丢弃声明。具体文本格式由该文档的序列化决定。
 - 与 `MAP_TOXML` 无关：本函数只读 XML 文档表；map 的 XML 化用 `MAP_TOXML`。
 - 参数个数固定为 1。
 
@@ -69,7 +78,7 @@ XmlToStrMethod:
 - 边界/异常：GetStrValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:253`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:875`。
-- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:253`、`Runtime/Script/Statements/Function/Creator.Method.cs:875`、`Runtime/Script/Statements/Variable/VariableData.cs:19`。
+- 文档源码引用：`Creator.Method.cs:875-891`、`Runtime/Script/Statements/Instraction.Child.cs:579-598`、`Runtime/Script/Statements/Function/Creator.cs:253`、`Runtime/Script/Statements/Function/Creator.Method.cs:875`、`Runtime/Script/Statements/Variable/VariableData.cs:19`。
 <!-- AUTO:END ret -->
 
 ## 可执行示例

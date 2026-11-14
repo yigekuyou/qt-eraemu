@@ -18,6 +18,16 @@
 - 删除后表的列结构不变，`DT_ROW_LENGTH` 减少；`id` 不复用。
 - 与 `DT_SELECT` 的配合：先用 `DT_SELECT` 取出一批 `id` 填入整数数组，再交给本函数的批量形态可实现条件删除。
 
+## 变量与调用方式
+
+表名参数是字符串表达式的**值**，用于查 `VariableData.DataDataTables`，不是 ERB 变量名或变量别名；传 `TABLEKEY` 等价于传它当时保存的字符串，随后改写 TABLEKEY 不会重命名表。
+
+参数签名中的 `ref` 表示必须传符合类型/维度的变量，不要求 `#DIM REF` / `#DIMS REF` 声明；普通 `#DIM IDS, 100`、`#DIMS COLS, 10` 即可。数组接口通过 `Identifier.GetArray()` 取底层整数组，从下标 0 开始，实参中的元素下标不充当起点。
+
+表达式返回值交给外层表达式；裸写整数函数语句则在求值之后把返回值写入 `RESULT:0`，裸写字符串函数语句则写入 `RESULTS:0`（`Instraction.Child.cs:579-598`）。详见 [XML/DT 与变量](../language/xml_dt_variables.md)。
+
+批量删除从 ID 数组下标 0 读取前缀；`DT_ROW_REMOVE("t", IDS:5, N)` 不表示从第 5 项开始。特别是默认 SELECT 输出的 `RESULT:0` 是计数，传 `RESULT:1` 仍会读到它。推荐 SELECT 输出到独立数组，并把 N 限制到实际写入容量；删除不会清空 ID 数组（`Creator.Method.cs:1531-1566`）。
+
 ## 用法
 
 ### int DT_ROW_REMOVE(str 数据表名, int id)
@@ -25,7 +35,7 @@
 #DIM rid
 DT_CREATE "t"
 DT_COLUMN_ADD "t", "lv", "int32"
-rid = DT_ROW_ADD "t", "lv", 5
+rid = DT_ROW_ADD("t", "lv", 5)
 PRINTFORML {DT_ROW_REMOVE("t", rid)}        ;→ 1
 PRINTFORML {DT_ROW_REMOVE("t", rid)}        ;→ 0（已删除）
 PRINTFORML {DT_ROW_REMOVE("no_such", 1)}    ;→ -1
@@ -37,9 +47,8 @@ PRINTFORML {DT_ROW_REMOVE("no_such", 1)}    ;→ -1
 #DIM n
 DT_ROW_ADD "t", "lv", 1
 DT_ROW_ADD "t", "lv", 2
-n = DT_SELECT("t", "lv <= 2")          ; 取命中行数，id 填入 RESULT
-IDS:0 = RESULT:1
-IDS:1 = RESULT:2
+n = DT_SELECT("t", "lv <= 2", , IDS)   ; ID 从 IDS:0 起写入
+n = MIN(n, VARSIZE("IDS"))             ; 只处理实际有容量接收的前缀
 PRINTFORML {DT_ROW_REMOVE("t", IDS, n)}   ;→ 2（删除这两行）
 ```
 
@@ -91,7 +100,7 @@ GetIntValue(exm, args)（Creator.Method.cs:1542-1567）:
 - 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:295`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1531`。
-- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:295`、`Runtime/Script/Statements/Function/Creator.Method.cs:1531`、`Runtime/Script/Statements/Function/Creator.Method.cs:1556-1557`。
+- 文档源码引用：`Instraction.Child.cs:579-598`、`Creator.Method.cs:1531-1566`、`Runtime/Script/Statements/Function/Creator.cs:295`、`Runtime/Script/Statements/Function/Creator.Method.cs:1531`、`Runtime/Script/Statements/Function/Creator.Method.cs:1556-1557`。
 <!-- AUTO:END ret -->
 
 ## 可执行示例

@@ -315,20 +315,21 @@ REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达�
 
 设计文档：`thoughts/design/2026-10-07-dotnet-fork-extension-commands.md`。结论是
 **「仿照语义」自研，不引入数据库/第三方 XML 库**（依据：① 语义本来就窄；
-② `eraTW`/`eraMegaten` 对整族**零使用**，不必复刻 .NET 全部边角；
+② 静态核查 `eraTW`/`eraMegaten` 的 ERB/ERH 未发现 XML/DT 直接调用，FL 则大量使用；
 ③ 唯一没有现成替代品的只有 XPath —— Qt 6 已移除 XML Patterns，反正要自己写）。
 
 | 族 | 实现（`GameProc/fork_*.cpp`） | 依赖 |
 | --- | --- | --- |
 | `MAP_*`（12） | `QHash` + 插入有序键表；`MAP_TOXML` 按文档**逐字**拼 `<map><p><k>/<v></p></map>`（不转义） | 无 |
 | `ENUM*`（10） | 引擎名字表（`userFunctions()` / 变量表 / 宏表，经 `ExtensionContext` 的 `enumFunctionNames`/`enumVariableNames`/`enumMacroNames` 注入）+ `QDirIterator`；匹配**不区分大小写**、输出保持原样、**不排序** | `Qt6::Core` |
-| `XML_*`（18） | 自建小 DOM（元素/文本/属性/注释/PI + 父指针）+ **自研 XPath 子集**（`/a/b`、`./k`、`//t`、`.`、`..`、`@attr`、`*`、`[n]`）；解析/序列化用 `QXmlStreamReader/Writer` | `Qt6::Core`（**不链 `Qt6::Xml`**） |
+| `XML_*`（18） | 自建小 DOM（元素/文本/属性/注释/PI + 父指针）+ **自研 XPath 子集**（`/a/b`、`./k`、`//t`、`.`、`..`、`@attr`、`*`、`[n]`、属性等值谓词 `[@k='v']`）；解析/序列化用 `QXmlStreamReader/Writer` | `Qt6::Core`（**不链 `Qt6::Xml`**） |
 | `DT_*`（21） | 内存类型化表（`id` long 主键、`int8/16/32/64/string`、`DBNull`、列默认值）+ **自研过滤/排序子集**（`= <> < > <= >= AND OR NOT LIKE IN IS [NOT] NULL`、`col [ASC\|DESC]`）；`DT_TOXML/FROMXML` 的 XML **形状自定**（只要求「命令调用成功 + 返回值/往返正确」，不与 .NET 的 `WriteXmlSchema/WriteXml` 逐位互换） | 无 |
 | `CALLSHARP`（1） | **保持桩（本移植不实现 —— 标记为「不可能实现」，非「待补全」）**：目标是 C# 托管 DLL（`Assembly.LoadFrom` + `IPluginMethod`），① 本移植是 qtcpp **跨平台**项目，装载本机共享库要平台相关代码（`LoadLibrary`/`dlopen`/APK 内 `.so`）；② 托管程序集任何 C/C++ 宿主都执行不了，照原样兼容不可达；③ .NET 侧自标「危险功能」、样例游戏零使用 | 无 |
 
 **新增依赖 = 0**（只用已链接的 `Qt6::Core`）。返回值/边界语义逐条对齐
-`test/data/functions/{MAP_*,ENUM*,XML_*,DT_*}.md`，并由**手写组 39** 断言（约 120 条，覆盖 61 条；
-`CALLSHARP` 不含在内 —— 见上表与 `test/change/commands.md` 的「CALLSHARP」节）。
+`test/data/functions/{MAP_*,ENUM*,XML_*,DT_*}.md`，由**手写组39**按明确的语义断言验证，
+组35负责签名冒烟；不能据名字出现就宣称所有函数的全部语义已覆盖。
+`CALLSHARP` 不含在语义断言内，见上表与 `test/change/commands.md`。
 
 组 39 的 XML 部分还覆盖 FL3.8 用语集空白的回归：字符串数组元素作为
 `XML_SET`、`XML_ADDATTRIBUTE`、`XML_ADDNODE` 的第一个实参时，回写必须保留
@@ -336,11 +337,38 @@ REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达�
 运行：`ERA_BUILD_DIR=<构建目录> ./test/run_example.sh 39`；该回归按正确行为断言，
 未登记为 XFAIL，存在下标丢失问题的引擎会直接报 FAIL。
 
+### XML/DT 变量关系回归
+
+C# 逐项说明与游戏来源见 [`data/language/xml_dt_variables.md`](data/language/xml_dt_variables.md)，
+对应函数文档链接回该主题。组39新增 **108 条语义断言 + 1 条执行数量检查**，复用现有入口，
+不依赖 FL/eraTW/eraMegaten 文件。覆盖：
+
+- XML 文本输入、文档字典与 BYNAME 键的区别，源字符串拷贝与 DOM 的独立性；
+  字符串元素回写、两层 REF 透传、输出数组忽略下标从零写、容量截断和旧尾项保留。
+- FL 的 RESULTS 同槽读入/输出、长度1 IDX 保存 DT 行 ID、DT_SELECT 中间空参数；
+  显式数组与默认 RESULT 的两种布局，表达式与裸写调用对 RESULT:0 的不同影响。
+- DT_ROW_SET 按主键修改，ROW_ADD/SET 的数值与字符串数组输入；删除后序号移动而 ID 保持。
+- DT_TOXML 的 schema 副输出与数据返回值、显式输出下标和 RESULTS 重叠时的覆盖顺序；
+  FROMXML 创建独立表并保留 ID，不断言 .NET 序列化字节完全一致。
+
+新增数组输入用例检出了移植缺陷：ROW_ADD/ROW_SET 把整数值数组当字符串读取，
+导致数值列赋值失败；`fork_datatable.cpp` 已改为按值数组类型读取，保留 C# 的预期。
+
+本地 ERB/ERH 静态核查中，FL 直接使用 XML/DT；eraTW、eraMegaten 未发现这两族函数的直接调用，
+它们的 REF、数组与结果槽用法由现有组67作对照，不计作 XML/DT 游戏兼容测试。
+FL 的连续 XPath 谓词、`text()`、并集以及外部 XSD 不属于这次变量回归的通过结论。
+`XML_GET` 的属性等值谓词已有回归，但仍不代表完整 XPath 支持。
+
+运行 `ERA_BUILD_DIR=<构建目录> ./test/run_example.sh 39`，或
+`ctest --test-dir <构建目录> -R 'test_(xml_dt_variables|game_semantics|extension_registry|extension_roundtrip)$' --output-on-failure`。
+组39也包含在默认自动路径中；数量断言位于调用者，检查 helper 返回后实际执行的断言数，避免整体漏调或提前返回后假绿。
+
 ### 为此改动的引擎行为（两处，都会影响所有扩展）
 
 1. **式中函数的「裸写」形态现在真的执行**（`ExtensionRegistry::runStatement`）：
    C# 里方法与函数同表，`DT_ROW_ADD "t", "lv", 1` 这类**语句位置**调用就是
-   「调用该函数并丢弃返回值」。此前本移植把这种形态当「式中函数裸写」静默跳过，
+   「先调用该函数，再把整数返回值写入 `RESULT:0`、字符串返回值写入 `RESULTS:0`」
+   （`emuera.em/.../Instraction.Child.cs:579-598`），函数内部副输出先发生。此前本移植把这种形态当「式中函数裸写」静默跳过，
    于是 `.NET` 族全部命令（`DT_CREATE`/`MAP_SET`/`XML_DOCUMENT`…）在游戏里等于空操作。
    现在按实参 AST 求值后调用（并跳过逗号族切分产生的 `,`/`:` 标记操作数）。
 2. **注册过的扩展语句参与「是不是指令」的判定**（`AstBuilder::isExactInstructionName`）：

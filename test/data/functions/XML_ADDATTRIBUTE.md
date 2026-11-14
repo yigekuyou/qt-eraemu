@@ -25,6 +25,10 @@
 
 注意参数位置：`添加方式` 是**第 5 个参数**、`全部添加` 是**第 6 个参数**（与 `XML_ADDNODE` 的第 4/5 个不同），且 `全部添加` 只有在参数个数**正好为 6** 时才被读取。
 
+## 变量与调用方式
+
+XPath 形式的第 1 参数若为整数表达式，只读取值来查找文档；若为字符串左值（如 `DOC:2`），读取并在实现的回写分支写回**该元素**，不会忽略该下标。普通 `#DIMS` 声明即可，`RefString` 不要求 `#DIMS REF`。`_BYNAME` 形式则按字符串值查表，不改写传入键的变量。具体回写分支见本页伪代码；参数共性与调用后 `RESULT` 的赋值见 [XML_SET](XML_SET.md#变量与调用方式) 和 [XML/DT 与变量](../language/xml_dt_variables.md)。
+
 ## 用法
 
 ### int XML_ADDATTRIBUTE(id, xpath, 属性名{, 属性值, 添加方式, 全部添加})
@@ -47,14 +51,12 @@ PRINTL XML_ADDATTRIBUTE(0, "//a", "z", "1", 1)      ; 0
 ### int XML_ADDATTRIBUTE(xmlStrVar, xpath, 属性名{, ...})
 - 第 1 参数是**字符串变量**，添加后该变量被改写为结果文本。
 ```erb
-#DIMS DOC = 4
-DOC '= "<r><i>x</i><i>y</i></r>"
+#DIMS DOC, 4
+DOC:2 '= "<r><i>x</i></r>"
 
-; 多匹配 + 全部添加=0 → 不加
-XML_ADDATTRIBUTE DOC, "//i", "k", "1", 0, 0
-PRINTL DOC        ; <r><i>x</i><i>y</i></r>
-XML_ADDATTRIBUTE DOC, "//i", "k", "1", 0, 1
-PRINTL DOC        ; <r><i k="1">x</i><i k="1">y</i></r>
+; 单匹配不受全部添加参数影响；回写 DOC:2
+XML_ADDATTRIBUTE DOC:2, "//i", "k", "1", 0, 0
+PRINTL DOC:2      ; <r><i k="1">x</i></r>
 ```
 
 ## 源码实现（emuera.em/Emuera）

@@ -21,6 +21,10 @@
 
 文档 ID 不存在 → `-1`；XPath 错误 → `CodeEE`；XML 文本非法 → `CodeEE`。
 
+## 变量与调用方式
+
+XPath 形式的第 1 参数若为整数表达式，只读取值来查找文档；若为字符串左值（如 `DOC:2`），读取并在实现的回写分支写回**该元素**，不会忽略该下标。普通 `#DIMS` 声明即可，`RefString` 不要求 `#DIMS REF`。`_BYNAME` 形式则按字符串值查表，不改写传入键的变量。具体回写分支见本页伪代码；参数共性与调用后 `RESULT` 的赋值见 [XML_SET](XML_SET.md#变量与调用方式) 和 [XML/DT 与变量](../language/xml_dt_variables.md)。
+
 ## 用法
 
 ### int XML_REMOVEATTRIBUTE(id, xpath{, 全部删除})
@@ -42,7 +46,7 @@ PRINTL XML_TOSTR(0)                             ; <root><a>t</a></root>
 ### int XML_REMOVEATTRIBUTE(xmlStrVar, xpath{, 全部删除})
 - 第 1 参数是**字符串变量**，删除后该变量被改写为结果文本。
 ```erb
-#DIMS DOC = 4
+#DIMS DOC, 4
 DOC '= "<r><i a=\"1\" b=\"2\">x</i></r>"
 
 XML_REMOVEATTRIBUTE DOC, "//i/@*", 0

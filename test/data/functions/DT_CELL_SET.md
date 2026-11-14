@@ -29,7 +29,7 @@
 DT_CREATE "t"
 DT_COLUMN_ADD "t", "name", "string"
 DT_COLUMN_ADD "t", "lv", "int32"
-rid = DT_ROW_ADD "t", "name", "甲", "lv", 10
+rid = DT_ROW_ADD("t", "name", "甲", "lv", 10)
 
 PRINTFORML {DT_CELL_SET("t", 0, "name", "乙")}          ;→ 1（按行序号）
 PRINTFORML {DT_CELL_SET("t", rid, "lv", 99, 1)}         ;→ 1（按 id）

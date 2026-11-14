@@ -13,6 +13,10 @@
 
 其余语义与 `XML_ADDATTRIBUTE` 相同：第 3 参数属性名、第 4 参数属性值（可省略 → 空串）、第 5 参数添加方式（`0` 追加到元素属性表末尾；`1`/`2` 以选中属性为参照插在前/后，要求 xpath 选中属性节点）、第 6 参数全部添加（多匹配时非 `0` 才逐个添加，且只有参数个数正好为 6 时才读取）；文档名不存在返回 `-1`。
 
+## 变量与调用方式
+
+文档名是字符串表达式的**值**：可以传字面量、变量或拼接表达式，传变量不表示绑定或回写该变量。输出数组、文本左值与语句返回值的区别见 [XML/DT 与变量](../language/xml_dt_variables.md)；GET 的数组输出规则见 [XML_GET](XML_GET.md#变量与调用方式)，修改函数的左值/键区别见 [XML_SET](XML_SET.md#变量与调用方式)。
+
 ## 用法
 
 ### int XML_ADDATTRIBUTE_BYNAME(文档名, xpath, 属性名{, 属性值, 添加方式, 全部添加})
@@ -36,10 +40,11 @@ PRINTL XML_ADDATTRIBUTE_BYNAME("nope", "//a", "k", "v")        ; -1
 ```
 
 ```erb
-; 多匹配必须显式给「全部添加」非 0
+; 单匹配示例：只给第一个 i 添加属性
 XML_DOCUMENT("list", "<r><i/><i/></r>")
-XML_ADDATTRIBUTE_BYNAME "list", "//i", "k", "1", 0, 1
-PRINTL XML_TOSTR("list")        ; <r><i k="1" /><i k="1" /></r>
+; 使用单匹配路径明确选择一个元素，避免共享属性对象的多匹配行为（见备注）
+XML_ADDATTRIBUTE_BYNAME "list", "//i[1]", "k", "1", 0, 0
+PRINTL XML_TOSTR("list")        ; <r><i k="1" /><i /></r>
 ```
 
 ## 源码实现（emuera.em/Emuera）

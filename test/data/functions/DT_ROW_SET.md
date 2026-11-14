@@ -1,7 +1,7 @@
 # DT_ROW_SET
 
 - **类别**：式中函数（EM 私家版扩展，DataTable 函数族）
-- **签名**：int DT_ROW_SET(str 数据表名, int id{, str 列名, 值 ...})
+- **签名**：int DT_ROW_SET(str 数据表名, int id, str 列名, 值{, str 列名, 值 ...})
 - **签名**：int DT_ROW_SET(str 数据表名, int id, ref str 列名数组, ref 值数组, int 个数)
 - **文档来源**：两套中文文档与 EM/EE readme 均未收录，语义由源码得出
 
@@ -15,8 +15,18 @@
 - 实参个数规则（源码 `argumentTypeArrayEx`，**两种形态都不许省略列/值对**）：
   1. 成对形态至少一组「列名, 值」，即 `DT_ROW_SET(表, id)` **不合法**（参数检查报 `NotEnoughArgs`），最少 4 个实参；
   2. 数组形态恰好 5 个实参：`(表名, id, 列名数组, 值数组, 个数)`。
-- 只能按 `id` 定位，不能按行序号改写（序号定位请用 `DT_CELL_SET` 的第 4 参数形式）。
+- 只能按 `id` 定位，不能按行序号改写（序号定位请用 `DT_CELL_SET`，省略第 5 参数或给 0；第 4 参数是要写入的值）。
 - 数值列写入时会按列类型裁剪（`Utils.DataTable.ConvertInt`：int8/int16/int32 夹到边界值，int64 原样）。
+
+## 变量与调用方式
+
+表名参数是字符串表达式的**值**，用于查 `VariableData.DataDataTables`，不是 ERB 变量名或变量别名；传 `TABLEKEY` 等价于传它当时保存的字符串，随后改写 TABLEKEY 不会重命名表。
+
+参数签名中的 `ref` 表示必须传符合类型/维度的变量，不要求 `#DIM REF` / `#DIMS REF` 声明；普通 `#DIM IDS, 100`、`#DIMS COLS, 10` 即可。数组接口通过 `Identifier.GetArray()` 取底层整数组，从下标 0 开始，实参中的元素下标不充当起点。
+
+表达式返回值交给外层表达式；裸写整数函数语句则在求值之后把返回值写入 `RESULT:0`，裸写字符串函数语句则写入 `RESULTS:0`（`Instraction.Child.cs:579-598`）。详见 [XML/DT 与变量](../language/xml_dt_variables.md)。
+
+数组形态中的列名数组与值数组都只读，不写回；两个数组均从下标 0 配对读取，数量受二者长度及“个数”共同限制。值数组必须统一为字符串或整数类型，不能靠 `#DIM REF` 混合列类型。成对形态的列名和值则是逐个按值求值的表达式（`Creator.Method.cs:1393-1509`）。
 
 ## 用法
 
@@ -30,7 +40,7 @@
 DT_CREATE "t"
 DT_COLUMN_ADD "t", "name", "string"
 DT_COLUMN_ADD "t", "lv", "int32"
-rid = DT_ROW_ADD "t", "name", "甲", "lv", 10
+rid = DT_ROW_ADD("t", "name", "甲", "lv", 10)
 PRINTFORML {DT_ROW_SET("t", rid, "name", "乙", "lv", 99)}   ;→ 2
 PRINTFORML {DT_CELL_GETS("t", 0, "name")}                   ;→ 乙
 PRINTFORML {DT_ROW_SET("t", rid + 1, "lv", 1)}              ;→ -2（无此行）
@@ -40,15 +50,16 @@ PRINTFORML {DT_ROW_SET("no_such", rid, "lv", 1)}            ;→ -1
 ### int DT_ROW_SET(str 数据表名, int id, ref str 列名数组, ref 值数组, int 个数)
 ```erb
 ; 批量写数值列：列名数组里全是数值列，值数组是整数数组
-#DIMS CN = 2, "lv", "lv2"
+#DIMS CN, 2 = "lv", "lv2"
 #DIM VN, 2
+#DIMS CN2, 1 = "name"
+#DIMS VC, 1 = "丙"
+DT_COLUMN_ADD "t", "lv2", "int32"
 VN:0 = 77
 VN:1 = 88
 PRINTFORML {DT_ROW_SET("t", rid, CN, VN, 2)}   ;→ 2（lv 与 lv2 同时改写）
 
 ; 批量写字符串列：值数组换成字符串数组
-#DIMS CN2 = 1, "name"
-#DIMS VC = 1, "丙"
 PRINTFORML {DT_ROW_SET("t", rid, CN2, VC, 1)}  ;→ 1（name ← 丙）
 ; 若把 VC 换成整数数组去写 "name"（字符串列），会在运行期抛 CodeEE（DTInvalidDataType）
 ```
@@ -110,7 +121,7 @@ SetValue（Creator.Method.cs:1413-1450）:
 - 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:294`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1393`。
-- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:294`、`Runtime/Script/Statements/Function/Creator.Method.cs:1393`。
+- 文档源码引用：`Instraction.Child.cs:579-598`、`Creator.Method.cs:1393-1509`、`Runtime/Script/Statements/Function/Creator.cs:294`、`Runtime/Script/Statements/Function/Creator.Method.cs:1393`。
 <!-- AUTO:END ret -->
 
 ## 可执行示例

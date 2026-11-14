@@ -6,13 +6,23 @@
 
 ## 语义
 
-取出指定数据表的**列名一览**，按列顺序（第 0 个永远是自动主键 `id`）写入目标字符串数组，返回列数。表不存在返回 `-1`。
+取出指定数据表的**列名一览**，按列顺序（`DT_CREATE` 建立的表第 0 列为 `id`；`DT_FROMXML` 导入的表依其架构而定）写入目标字符串数组，返回列数。表不存在返回 `-1`。
 
 - 目标数组的指定方式：
   - 省略第 2 参数 → 写入系统字符串数组 `RESULTS`（`RESULTS:0` 起依次是列名）；
   - 给出第 2 参数 → 必须是一维字符串数组变量，直接写入其中（不写 `RESULTS`）。
 - 返回值是**列数**（`dt.Columns.Count`），不是「写入的元素个数」。
 - **源码缺陷**：写入循环 `for (i = 0; i < dt.Columns.Count; i++) output[i] = ...` 没有做目标数组长度检查（`Runtime/Script/Statements/Function/Creator.Method.cs:1356`）。若传入的数组比列数短，会抛 `IndexOutOfRangeException`（非 CodeEE，属未捕获异常），因此第 2 参数数组必须至少与列数等长。返回值也不受数组长度影响。
+
+## 变量与调用方式
+
+表名参数是字符串表达式的**值**，用于查 `VariableData.DataDataTables`，不是 ERB 变量名或变量别名；传 `TABLEKEY` 等价于传它当时保存的字符串，随后改写 TABLEKEY 不会重命名表。
+
+参数签名中的 `ref` 表示必须传符合类型/维度的变量，不要求 `#DIM REF` / `#DIMS REF` 声明；普通 `#DIM IDS, 100`、`#DIMS COLS, 10` 即可。数组接口通过 `Identifier.GetArray()` 取底层整数组，从下标 0 开始，实参中的元素下标不充当起点。
+
+表达式返回值交给外层表达式；裸写整数函数语句则在求值之后把返回值写入 `RESULT:0`，裸写字符串函数语句则写入 `RESULTS:0`（`Instraction.Child.cs:579-598`）。详见 [XML/DT 与变量](../language/xml_dt_variables.md)。
+
+本函数第 2 参数为 `RefString1D`；传 `COLNAMES:5` 仍从 `COLNAMES:0` 写完整列名列表，未覆盖的尾项保留。省略输出数组时写 `RESULTS:0..`；裸写语句另把列数放入 `RESULT:0`。默认 RESULTS 与自定义数组都没有容量保护，表不存在则提前返回 `-1`、不动列名数组（`Creator.Method.cs:1325-1357`）。
 
 ## 用法
 
@@ -74,7 +84,7 @@ GetIntValue(exm, args)（Creator.Method.cs:1345-1358）:
 - 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:288`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1325`。
-- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1356`、`Runtime/Script/Statements/Function/Creator.cs:288`、`Runtime/Script/Statements/Function/Creator.Method.cs:1325`。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.Method.cs:1356`、`Instraction.Child.cs:579-598`、`Creator.Method.cs:1325-1357`、`Runtime/Script/Statements/Function/Creator.cs:288`、`Runtime/Script/Statements/Function/Creator.Method.cs:1325`。
 <!-- AUTO:END ret -->
 
 ## 可执行示例

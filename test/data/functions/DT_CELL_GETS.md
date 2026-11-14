@@ -35,7 +35,7 @@
 #DIM rid
 DT_CREATE "t"
 DT_COLUMN_ADD "t", "name", "string"
-rid = DT_ROW_ADD "t", "name", "甲"
+rid = DT_ROW_ADD("t", "name", "甲")
 PRINTFORML [{DT_CELL_GETS("t", 0, "name")}]          ;→ [甲]
 PRINTFORML [{DT_CELL_GETS("t", rid, "name", 1)}]     ;→ [甲]
 PRINTFORML [{DT_CELL_GETS("t", 9, "name")}]          ;→ []（行不存在）

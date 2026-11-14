@@ -18,12 +18,16 @@
 第 4 参数（添加方式，源码按 `int method` 夹到 `0..2`）：
 
 - `0` 或省略：作为 xpath 选中节点的**最后一个子节点**追加（`AppendChild`）。
-- `1`：作为选中节点的**前一个兄弟节点**插入（`ParentNode.InsertBefore`）；选中节点是根节点（无父）时插入失败。
-- `2`：作为选中节点的**后一个兄弟节点**插入（`ParentNode.InsertAfter`）；同样是根节点时失败。
+- `1`：作为选中节点的**前一个兄弟节点**插入（`ParentNode.InsertBefore`）；选中节点无父节点（如文档节点 `/`）时插入失败。
+- `2`：作为选中节点的**后一个兄弟节点**插入（`ParentNode.InsertAfter`）；同样在无父节点时失败；对文档元素插入另一个元素兄弟还会受到文档只能有一个根元素的结构约束。
 
 第 5 参数（全部添加）：匹配到**多个**节点时，为 `0` 或省略则**一个都不插**；非 `0` 才逐个插入。匹配恰好 1 个节点时总是插入。
 
-返回值：匹配到的节点个数；单节点插入失败（如方式 1/2 用在根节点上）返回 `0`；文档 ID 不存在返回 `-1`；XPath 或 XML 错误抛 `CodeEE`。无匹配时返回 `0`。
+返回值：匹配到的节点个数；单节点插入失败（如方式 1/2 用在无父节点上）返回 `0`；文档 ID 不存在返回 `-1`；XPath 或 XML 错误抛 `CodeEE`。无匹配时返回 `0`。
+
+## 变量与调用方式
+
+XPath 形式的第 1 参数若为整数表达式，只读取值来查找文档；若为字符串左值（如 `DOC:2`），读取并在实现的回写分支写回**该元素**，不会忽略该下标。普通 `#DIMS` 声明即可，`RefString` 不要求 `#DIMS REF`。`_BYNAME` 形式则按字符串值查表，不改写传入键的变量。具体回写分支见本页伪代码；参数共性与调用后 `RESULT` 的赋值见 [XML_SET](XML_SET.md#变量与调用方式) 和 [XML/DT 与变量](../language/xml_dt_variables.md)。
 
 ## 用法
 
@@ -39,21 +43,21 @@ PRINTL XML_TOSTR(0)                                  ; <root><a>1<b>new</b></a><
 PRINTL XML_ADDNODE(0, "//a", "<c/>", 2)             ; 1
 PRINTL XML_TOSTR(0)                                  ; <root><a>1<b>new</b></a><c /></root>
 
-; 根节点没有兄弟 → 失败
-PRINTL XML_ADDNODE(0, "/root", "<z/>", 1)           ; 0
+; 文档节点无父节点 → 失败
+PRINTL XML_ADDNODE(0, "/", "<z/>", 1)               ; 0
 ```
 
 ### int XML_ADDNODE(xmlStrVar, xpath, 子节点xml{, 添加方式, 全部添加})
 - 第 1 参数是**字符串变量**，插入后该变量被改写为结果文本。
 ```erb
-#DIMS DOC = 4
+#DIMS DOC, 4
 DOC '= "<r><x/></r>"
 
-; 多匹配 + 全部添加=0 → 不插
+; 此处只有一个匹配，全部添加=0 仍会插入
 XML_ADDNODE DOC, "//x", "<y/>", 0, 0
-PRINTL DOC        ; <r><x /></r>
-XML_ADDNODE DOC, "//x", "<y/>", 0, 1
 PRINTL DOC        ; <r><x><y /></x></r>
+XML_ADDNODE DOC, "//x", "<y/>", 0, 1
+PRINTL DOC        ; <r><x><y /><y /></x></r>
 ```
 
 ## 源码实现（emuera.em/Emuera）
@@ -117,7 +121,7 @@ XmlAddNodeMethod（op = Node）:
 - **多匹配 + 全部添加 = 0 时什么都不做**（返回匹配数）；这是最容易踩的坑。同时注意 `setall` 只有在参数个数**正好**为 5 时才被读取（`arguments.Count == setAllPos`），所以「给 setall 就必须要先给 addmethod」。
 - 第 3 参数的 XML 必须是**单根元素**：源码用 `DocumentElement` 取根；传入多根或纯文本（非良构 XML）会抛 `CodeEE`。
 - 新节点的属性与内部内容会被复制，但**命名空间前缀/声明与文本节点会被规范化**（`CreateNode` + `InnerXml` 赋值）；这一点属 .NET 行为，标注为推定。
-- `method = 1/2` 时若选中节点是根节点（无 `ParentNode`）会插入失败：单匹配 → 返回 `0` 且不回写；多匹配 → 该节点被跳过（不报错）。
+- `method = 1/2` 时若选中节点无 `ParentNode`（如 `/`）会插入失败：单匹配 → 返回 `0` 且不回写；多匹配 → 该节点被跳过（不报错）。
 - 第 1 参数为字符串变量时回写整篇 `doc.OuterXml`（格式会被规范化）；整数 ID 形式不回写。
 - 兄弟关系是在 `doc` 里建立的：`child` 由 `doc.CreateNode` 创建，因此插入到别的节点下合法；但注意**多个匹配共用同一个 `child` 实例**（源码只在循环外创建一次），逐个 `Insert` 时后一次会把同一节点从上一处移走（.NET 的 `AppendChild` 对已有父节点的节点执行移动而非复制）。因此「多匹配 + 全部添加」实际上只会保留最后一次插入的位置——此结论据 .NET DOM 语义推得，标注为推定。
 

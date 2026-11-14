@@ -61,6 +61,7 @@ struct Frame {
     QString callLabel;
     int     entryLine = -1;   // 被调函数 @label 的行号（用于识别函数体边界）
     bool    isJump = false;   // JUMP 系帧：RETURN 时连同本帧一起递归弹出（C# IsJump）
+    bool    returnsToSystem = false; // 系统入口返回后立即交回状态机，不再执行文件尾
 
     Frame() = default;
     Frame(const QString& s, int line, const QString& label, int entry = -1, bool jump = false)
@@ -455,9 +456,10 @@ public:
 
     // 以显式返回地址跳到「某脚本的某一行」（事件分组导航用）
     bool callLabelAt(const QString& script, int line, int returnLine);
-    // 同上，但显式指定「返回脚本」（系统层调用脚本函数时用：返回脚本 = 被调脚本自身，
-    // 返回地址 = 该脚本末尾 → 函数体结束即回到系统层）
-    bool callLabelAt(const QString& script, int line, const QString& returnScript, int returnLine);
+    // 同上，但显式指定返回脚本。系统层入口传 returnsToSystem=true：
+    // 返回时直接交回状态机，返回地址仅作位置占位，不再当脚本续点执行。
+    bool callLabelAt(const QString& script, int line, const QString& returnScript, int returnLine,
+                     bool returnsToSystem = false);
 
     // 解析期诊断（分级 + 代码 + 位置；对齐 C# ParserMediator 的结构化告警）。
     // texts() 为兼容既有「文本告警」消费者（dbus loadState 的计数）而保留。

@@ -409,6 +409,7 @@ int main(int argc, char** argv) {
         checkInt(fr.returnLine, 77, "返回地址 = 显式参数");
         checkStr(fr.callLabel, "PRINT_TITLE", "callLabel 取自目标行的 labelName");
         checkInt(fr.entryLine, 3, "entryLine = 目标行");
+        check(!fr.returnsToSystem, "普通显式调用保留脚本续点");
         checkStr(s.script, "B.ERB", "切到目标脚本");
         checkInt(s.line, 3, "PC = 目标行");
         only(fx, true, true, true, false, "callStack + space + position");
@@ -425,6 +426,13 @@ int main(int argc, char** argv) {
         PositionEffects fx3;
         check(!position::callLabelAt(s2, view, "NO.ERB", 0, "C.ERB", 77, fx3), "未知脚本返回 false");
         only(fx3, false, false, false, false, "未知脚本不亮位");
+
+        PositionEffects systemFx;
+        check(position::callLabelAt(s2, view, "B.ERB", 3, "B.ERB", 9, systemFx, true),
+              "系统入口调用成功");
+        check(s2.callStack.last().returnsToSystem, "系统入口帧记录返回状态机的身份");
+        const PositionState saved = s2;
+        check(saved.callStack.last().returnsToSystem, "位置快照保留系统入口身份");
     }
 
     // -----------------------------------------------------------------------

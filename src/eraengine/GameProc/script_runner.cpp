@@ -408,6 +408,7 @@ bool ScriptRunner::returnFromCall() {
         }
         m_table->returnFromCall();
     }
+    const bool returnsToSystem = m_table->currentFrame().returnsToSystem;
     if (!m_table->returnFromCall()) return false;
     if (!m_callContexts.isEmpty() && m_callContexts.last().depth == m_table->depth()) {
         const auto context = m_callContexts.takeLast();
@@ -417,7 +418,9 @@ bool ScriptRunner::returnFromCall() {
         m_lastScopeKey.clear(); m_currentScopeId = eravar::kGlobalScope;   // 上下文被恢复 -> 强制重算私有作用域
         m_loops.resize(context.loops);
     }
-    return true;
+    // A system entry has no script continuation. Running its synthetic EOF
+    // would apply a second implicit RETURN 0 and erase an explicit RETURN 1.
+    return !returnsToSystem;
 }
 
 void ScriptRunner::reportEvaluationError(const QString& expression, const QString& message) {
@@ -2284,8 +2287,14 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
         m_machine->abortCallTrain();
         m_machine->setDoTrainSelectCom(train);
         m_state->setSystemState(SystemStateCode::Train_DoTrain);
-        advance();
-        return ExecState::Continue;
+        // C# doFlowControlFunction returns false here: discard the current
+        // script chain and hand control to the Train_DoTrain system handler.
+        unwindCallContexts();
+        m_loops.clear();
+        m_eventChain = {};
+        m_table->resetPosition();
+        m_state->clearFunctionList();
+        return ExecState::Halt;
     }
 
     case RunnerInstruction::Other:

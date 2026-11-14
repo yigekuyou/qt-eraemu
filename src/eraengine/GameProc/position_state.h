@@ -118,10 +118,12 @@ bool callLabelWithReturn(PositionState& state, const ScriptView& view, const QSt
 
 // 以「被调脚本内的行号」直接调用（事件分组导航）：压帧的 callLabel 取自
 // 目标行的 labelName（原样，与旧实现一致），entryLine = 该行号。
+// returnsToSystem 标记系统入口；普通语句/事件调用默认保留脚本续点。
 // line 越界 -> false 且不压帧、不动状态。
 // 亮位：callStackChanged、memorySpaceChanged?、positionChanged。
 bool callLabelAt(PositionState& state, const ScriptView& view, const QString& script, int line,
-                 const QString& returnScript, int returnLine, PositionEffects& fx);
+                 const QString& returnScript, int returnLine, PositionEffects& fx,
+                 bool returnsToSystem = false);
 
 // JUMP / TRYJUMP：跳转但不产生新返回地址。
 //   空栈（顶层）-> 退化为 jumpToLabel；

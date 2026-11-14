@@ -60,8 +60,101 @@ static QList<LogicalLine> buildLines(EraParseTable& table, const QStringList& sr
     return out;
 }
 
+// eraTW: USERCOM -> DOTRAIN 999 -> COM999 -> SOURCE_CHECK -> CALL_COM
+// -> TRYCALLFORM COM405 -> CALL OTHERREGIONS -> INPUT. Keep script CALL
+// returns and the system floor separate, including separate source files.
+static void outingCallChain(bool separateFiles, bool userCommand, bool eventCommand = false) {
+    VariableStorage storage;
+    ProcessState state;
+    EraParseTable table(&state);
+    ExpressionEvaluator evaluator;
+    table.setExpressionEvaluator(&evaluator);
+    table.setVariableStorage(&storage);
+    ExecutionEngine engine(&storage, nullptr);
+    engine.setParseTable(&table);
+    engine.setExpressionEvaluator(&evaluator);
+    ScriptRunner runner(&table, &engine, &state, &storage);
+    runner.setExpressionEvaluator(&evaluator);
+    SystemStateMachine machine(&state, &table);
+    machine.setVariableStorage(&storage);
+    machine.setScriptRunner(&runner);
+    runner.setSystemStateMachine(&machine);
+    SystemHost host;
+    host.trainNames = [] {
+        QStringList names(1000, QString());
+        names[999] = "dummy";
+        return names;
+    };
+    host.comAbleDefault = [] { return 1; };
+    machine.setHost(host);
+    QStringList errors;
+    QObject::connect(&machine, &SystemStateMachine::errorOccurred,
+                     [&](const QString& error) { errors.append(error); });
+    QObject::connect(&runner, &ScriptRunner::errorOccurred,
+                     [&](const QString& error) { errors.append(error); });
+    QList<QStringList> scripts{
+        {"@SYSTEM_TITLE", "BEGIN TRAIN", "@SHOW_STATUS", "RETURN",
+         "@SHOW_USERCOM", "RETURN", "@USERCOM", "TFLAG:3 = RESULT",
+         "CALL DISPATCH", "THROW returned-after-DOTRAIN", "@DISPATCH", "DOTRAIN 999",
+         "THROW continued-after-DOTRAIN"},
+        {"@COM999", "FLAG:0 += 1", "RETURN 1"},
+        {"@SOURCE_CHECK", "FLAG:1 += 1", "SELECTCOM = TFLAG:3", "CALL CALL_COM",
+         "FLAG:5 = RESULT", "WAIT", "RETURN RESULT", "@CALL_COM",
+         "TRYCALLFORM COM{SELECTCOM}", "FLAG:6 = RESULT", "RETURN RESULT"},
+        {"@COM405", "FLAG:2 += 1", "CALL OTHERREGIONS(\"outing\")", "FLAG:7 = RESULT",
+         "RETURN RESULT", "@OTHERREGIONS(ARGS)", "FLAG:3 += 1", "INPUT",
+         "FLAG:4 = RESULT", "RETURN RESULT"}
+    };
+    if (eventCommand) {
+        scripts[0] = {"@SYSTEM_TITLE", "BEGIN TRAIN", "@EVENTTRAIN", "#PRI",
+                      "TFLAG:3 = 405", "CALL DISPATCH", "THROW returned-after-DOTRAIN",
+                      "@EVENTTRAIN", "#LATER", "THROW continued-old-system-event",
+                      "@DISPATCH", "DOTRAIN 999", "THROW continued-after-DOTRAIN"};
+    }
+    if (separateFiles) {
+        for (int i = 0; i < scripts.size(); ++i) {
+            const QString file = QStringLiteral("OUTING_%1.ERB").arg(i);
+            check(table.loadScript(file, table.buildScriptAst(file, scripts.at(i))),
+                  "outing chain loads separate file");
+        }
+    } else {
+        QStringList source;
+        for (const auto& script : scripts) source.append(script);
+        check(table.loadScript("OUTING.ERB", table.buildScriptAst("OUTING.ERB", source)),
+              "outing chain loads single file");
+    }
+    table.markLoadComplete();
+    const QString context = QStringLiteral("outing separate=%1 USERCOM=%2 EVENTTRAIN=%3")
+                                .arg(separateFiles).arg(userCommand).arg(eventCommand);
+    ExecState result = machine.run();
+    if (!eventCommand) {
+        check(result == ExecState::WaitSystemInput, context + ": action menu waits");
+        if (!userCommand) storage.setTflag(3, 405);
+        result = machine.resume(userCommand ? 405 : 0);
+    }
+    check(errors.isEmpty(), context + ": no errors: " + errors.join("; "));
+    check(storage.getFlag(0) == 1, context + ": COM999 executes once");
+    check(storage.getFlag(1) == 1, context + ": RETURN 1 reaches SOURCE_CHECK");
+    check(storage.getFlag(2) == 1, context + ": dynamic CALL reaches COM405");
+    check(storage.getFlag(3) == 1 && result == ExecState::WaitInput,
+          context + ": nested CALL suspends in map INPUT");
+    if (storage.getFlag(3) == 1 && result == ExecState::WaitInput) {
+        check(machine.resume(100) == ExecState::WaitInput && storage.getFlag(4) == 100,
+              context + ": map receives selected destination");
+        check(storage.getFlag(5) == 100 && storage.getFlag(6) == 100
+                  && storage.getFlag(7) == 100,
+              context + ": destination survives each nested CALL return");
+    }
+}
+
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
+
+    for (const bool separateFiles : {false, true}) {
+        for (const bool userCommand : {false, true})
+            outingCallChain(separateFiles, userCommand);
+        outingCallChain(separateFiles, false, true);
+    }
 
     qDebug() << "SystemStateMachine flow test";
     qDebug() << "===========================";

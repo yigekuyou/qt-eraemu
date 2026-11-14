@@ -56,6 +56,8 @@ NONG += RESULT
 
 ;---- EE 输入族（真实现：BINPUT 族 / INPUTANY）----
 ; BINPUT/BINPUTS：无按钮时不等待，直接把缺省值写进 RESULT(S)。
+; 显式移除前面 INPUT 的 4101 按钮，建立「无按钮」前提。
+CLEARLINE LINECOUNT + 1
 BINPUT 7
 CALL ASSERT_EQ, RESULT, 7, @"BINPUT 7：无按钮 -> RESULT = 缺省 7"
 NONG += RESULT

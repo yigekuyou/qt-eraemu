@@ -367,12 +367,12 @@ bool EraParseTable::callLabelAt(const QString& scriptName, int line, int returnL
 }
 
 bool EraParseTable::callLabelAt(const QString& scriptName, int line,
-                                const QString& returnScript, int returnLine) {
+                                const QString& returnScript, int returnLine, bool returnsToSystem) {
     // 压帧（callLabel/entryLine 取自目标行）+ 跨脚本切空间 + 强制定位，
     // 三处直接写状态全部在 position::callLabelAt 里（越界 -> false 且不动状态）。
     PositionEffects fx;
     const bool ok = position::callLabelAt(m_position, makeScriptView(), scriptName, line,
-                                          returnScript, returnLine, fx);
+                                          returnScript, returnLine, fx, returnsToSystem);
     emitEffects(fx);
     return ok;
 }

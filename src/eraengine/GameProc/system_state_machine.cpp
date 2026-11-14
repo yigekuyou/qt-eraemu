@@ -460,8 +460,8 @@ bool SystemStateMachine::callFunction(const QString& name, bool force, bool isEv
     return callLabelRef(chosen);
 }
 
-// 系统层调用脚本函数：返回脚本 = 被调脚本自身，返回地址 = 该脚本末尾，
-// 于是函数体结束（顺落下一个函数标签）时正好回到「系统层」。
+// 系统层入口帧显式标记 returnsToSystem；弹帧即交回状态机，保留显式
+// RETURN 的结果。文件末尾只是位置占位，不能再执行一次隐式 RETURN 0。
 bool SystemStateMachine::callLabelRef(const LabelRef& ref) {
     if (!m_table || ref.line < 0 || ref.script.isEmpty()) {
         return false;
@@ -471,7 +471,7 @@ bool SystemStateMachine::callLabelRef(const LabelRef& ref) {
     // 自己的私有域；函数名文本在这里查不到任何声明（会静默丢掉全部初值）。
     m_table->applyPrivateVariableDefaults(eravar::segmentKeyText(ref.script, ref.line));
     const int retLine = m_table->scriptLineCount(ref.script);
-    return m_table->callLabelAt(ref.script, ref.line, ref.script, retLine);
+    return m_table->callLabelAt(ref.script, ref.line, ref.script, retLine, true);
 }
 
 // ---------------------------------------------------------------------------
@@ -512,6 +512,9 @@ void SystemStateMachine::abortCallTrain() {
     m_coms.clear();
     m_count = 0;
     m_isCTrain = false;
+    // DOTRAIN replaces the current flow, including any remaining EVENTTRAIN /
+    // EVENTCOMEND handlers. Do not let advanceEventCall run the old event first.
+    clearEventCall();
 }
 
 void SystemStateMachine::requestSaveLoad(bool save) {

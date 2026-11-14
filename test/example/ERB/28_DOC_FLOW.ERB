@@ -204,6 +204,8 @@ CNT27 = LINECOUNT()
 
 
 ;---- BINPUT 缺省值（EE readme v31fix：无按钮时不等待，直接采用缺省值）----
+; 清掉入口菜单的按钮；普通输出和 ASSERT 不会使同世代按钮消失。
+CLEARLINE LINECOUNT + 1
 BINPUT 42
 CALL ASSERT_EQ, RESULT, 42, @"BINPUT 无按钮直接取缺省值"
 NONG += RESULT

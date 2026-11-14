@@ -181,12 +181,15 @@ bool callLabelWithReturn(PositionState& state, const ScriptView& view, const QSt
 }
 
 bool callLabelAt(PositionState& state, const ScriptView& view, const QString& script, int line,
-                 const QString& returnScript, int returnLine, PositionEffects& fx) {
+                 const QString& returnScript, int returnLine, PositionEffects& fx,
+                 bool returnsToSystem) {
     const ScriptData* data = findScript(view, script);
     if (!data || line < 0 || line >= data->lines.size()) {
         return false;
     }
-    pushFrame(state, Frame(returnScript, returnLine, data->lines.at(line).labelName, line), fx);
+    Frame frame(returnScript, returnLine, data->lines.at(line).labelName, line);
+    frame.returnsToSystem = returnsToSystem;
+    pushFrame(state, frame, fx);
     if (script != state.script) {
         switchToMemorySpace(state, script, fx);
     }

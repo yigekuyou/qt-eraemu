@@ -38,7 +38,13 @@ group Optional mouse extras for value-taking input
     During mouse wait: KeyDown records modifiers, including NoModifier=0;
     any KeyUp clears the record. Bits are not accumulated.
   end note
-  Q -> B : clickAt(lineIndex, segmentIndex, button, eventModifiers)
+  Q -> B : clickBlock(published block, button, eventModifiers)
+  B -> B : validate document epoch + line serial / tail revision,\nsegment address and button generation; then clickAt
+  note over Q,B
+    Stale snapshot presses return before writing any result slots.
+    CLEARLINE, head trim and clearAll may reuse a row/segment address;
+    the published button identity must still match the live document.
+  end note
   alt WAIT-family any-key wait
     B -> B : submitAnyKey() before button classification
     ref over B,M : Preserve results: [[20-wait-result-contract.puml]]

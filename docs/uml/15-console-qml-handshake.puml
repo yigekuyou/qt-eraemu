@@ -29,7 +29,7 @@ else system value-taking input (non-skip path)
   end note
 end
 E -> B : notifyInputRequested(kind, defaultValue, mouseInput, lineKey)
-B -> B : set waiting state; sealSpan()\nadvanceGenerationForInput(); flush()
+B -> B : set waiting state; commit nonempty print buffer\nadvanceGenerationForInput(); flush()
 B --> C : inputRequested / waitingInputChanged
 alt framePacingAttached
   B -> B : ++m_presentationGeneration; presentationPending = true
@@ -93,6 +93,7 @@ note over B,C
   emits no inputSubmitted. Timeouts preserve script/user text.
   Successful value submission captures accepted text, then
   notifyInputCommitted appends one real echo line before resume.
+  An unterminated script prompt is committed at wait entry, separately from echo.
   The inputEcho span is plain text rendered by QML TextField in that row.
   Echo participates in display rows, LINECOUNT, scrolling and CLEARLINE.
   C++ / QML share the same row index; no virtual entry or second +1 offset.
@@ -105,6 +106,9 @@ end note
 note over B,C
   generation = output/state version; clickableGeneration = button token;
   m_presentationGeneration = independent request/ack token.
+  Every wait commits a nonempty print buffer before generation handling,
+  including WAIT and INPUTMOUSEKEY; empty buffers add no display line.
+  BREAKBUTTON seals pending inline buttons before advancing the token.
   NeedValue=false waits and INPUTMOUSEKEY preserve the button token;
   INPUTANY follows the string branch of input generation handling.
   Stage document / image layout and scrolling: [[22-stage-history-scroll.puml]].

@@ -1001,6 +1001,9 @@ QVariantList ConsoleBackend::htmlIsland() const {
 //   newButtonGeneration++; lastButtonGeneration = newButtonGeneration;
 // —— 屏上旧按钮的 generation 比新值小，点击/输入判定一律忽略。
 void ConsoleBackend::breakButtons() {
+    // Freeze inline buttons while they still belong to the old generation.
+    // Model reads must not reparse old pending text using the new generation.
+    sealSpan();
     ++m_generation;
     ++m_newGeneration;
     m_lastGeneration = m_newGeneration;
@@ -1283,6 +1286,7 @@ void ConsoleBackend::clearAll() {
     qDebug() << "[render] clearAll（清屏，行数" << m_buffer.count() << "）";
     beginResetModel();
     m_buffer.clear();
+    ++m_documentEpoch;   // Buffer serials restart; old published addresses must not.
     m_pendingParts.clear();
     m_sealed.clear();
     m_pendingDiv.clear();
@@ -1350,6 +1354,7 @@ void ConsoleBackend::setFontStyle(bool bold, bool italic, bool underline, bool s
 // ---------------------------------------------------------------------------
 
 void ConsoleBackend::markDirty() {
+    ++m_tailRevision;
     m_dirty = true;
     m_tailDirty = true;
     if (!m_timer.isActive())
@@ -1797,9 +1802,11 @@ void ConsoleBackend::notifyInputRequested(const QString& kind, const QVariant& d
     m_submittedText.clear();
     m_hasModifierState = false;
     m_modifierState = 0;
-    // 先把未定型的 pending 串定型（PRINTTEXT 内联的 @B: 按钮世代在这一步登记），
-    // 再推进世代：这一批按钮属于「输入前」的世代，C# 正是先创建按钮、后 newGeneration。
-    sealSpan();
+    // C# RunEmueraProgram: PrintFlush(false), then newGeneration().
+    // Close the nonempty print buffer for every wait, including WAIT and
+    // INPUTMOUSEKEY, so resumed output cannot append to the previous batch.
+    // Empty waits must not introduce an extra display line.
+    if (!currentLineEmpty()) newline();
     // C# newGeneration()：脚本挂到输入等待时决定世代推进。必须在 waitingInput
     // 置真之后、发布这一帧之前完成，QML 才不会先按旧可点击世代画一帧。
     advanceGenerationForInput(kind, lineKey.isEmpty() || lineKey != m_lastInputLine);
@@ -2116,6 +2123,7 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line) const {
     const int offset = line.pointOffset;
     QVariantList out;
     int idx = 0;
+    const QString identity = clickIdentity(line);
     for (int si = 0; si < line.segments.size(); ++si) {
         const ConsoleSegment& seg = line.segments.at(si);
         const auto appendBlock = [&](const ConsoleSpan& part, bool identityOnly) {
@@ -2170,6 +2178,7 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line) const {
             m.insert("height", spanRows * m_lineHeight);
             // 段的点击信息（同一个段的所有区块共享）
             m.insert("segmentIndex", si);
+            if (seg.isButton) m.insert("clickIdentity", identity);
             m.insert("isButton", seg.isButton);
             m.insert("isInteger", seg.isInteger);
             // 绘制缓存只保存按钮自身状态；输入权限由 NOTIFY 属性绑定控制。
@@ -2204,6 +2213,34 @@ QVariantList ConsoleBackend::screenBlocks() const {
         for (const QVariant& b : lineBlocks(r)) out.append(b);
     }
     return out;
+}
+
+QString ConsoleBackend::clickIdentity(const ConsoleDisplayLine& line) const {
+    // Strings preserve the full identity through QML's numeric conversions.
+    // Committed lines are immutable; mutable tails need a content revision.
+    const QString location = line.serial != 0 ? QString::number(line.serial)
+        : QStringLiteral("tail:%1").arg(m_tailRevision);
+    return QStringLiteral("%1:%2").arg(m_documentEpoch).arg(location);
+}
+
+void ConsoleBackend::clickBlock(const QVariantMap& block, int mouseButton, int qtModifiers) {
+    // Validate the published snapshot before resolving its mutable row address.
+    // A stale press is ignored entirely, including optional mouse-result slots.
+    bool rowOk = false, segmentOk = false;
+    const int row = block.value(QStringLiteral("lineIndex")).toInt(&rowOk);
+    const int segment = block.value(QStringLiteral("segmentIndex")).toInt(&segmentOk);
+    if (!rowOk || !segmentOk || row < 0 || row >= rowCount()) return;
+    const ConsoleDisplayLine line = displayLine(row);
+    if (block.value(QStringLiteral("clickIdentity")).toString() != clickIdentity(line)
+        || segment < 0 || segment >= line.segments.size()) return;
+    const ConsoleSegment& button = line.segments.at(segment);
+    if (!button.isButton || !button.enabled || button.generation != m_lastGeneration
+        || !buttonValueAccepted(button.isInteger)
+        || !block.value(QStringLiteral("isButton")).toBool()
+        || !block.contains(QStringLiteral("generation"))
+        || block.value(QStringLiteral("generation")).toULongLong() != button.generation)
+        return;
+    clickAt(row, segment, mouseButton, qtModifiers);
 }
 
 // 点击：segmentIndex 是**段**下标（C# ConsoleButtonString）

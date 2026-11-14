@@ -69,6 +69,52 @@ static QList<LogicalLine> buildLines(EraParseTable& table, const QStringList& sr
     return out;
 }
 
+// A stale choice must never reach RESULT and then become an array subscript.
+static void staleButtonsCannotAssignArrayIndex() {
+    for (const QString& path : {QStringLiteral("break"), QStringLiteral("input"),
+                                QStringLiteral("snapshot")}) {
+        EraEngine engine;
+        engine.getSystemStateMachine()->setPacingEnabled(false);
+        auto* table = engine.getParseTable();
+        QStringList source{"@SYSTEM_TITLE", "#DIM CHOICES, 2"};
+        if (path != "snapshot") {
+            source << "PRINT [99] old";
+            source << (path == "break" ? "BREAKBUTTON" : "INPUT");
+        }
+        source << "PRINT [1] new" << "INPUT" << "CHOICES:RESULT = 7"
+               << "FLAG:1 = CHOICES:1" << "WAIT";
+        check(table->loadScript("BUTTON_INDEX.ERB",
+                                table->buildScriptAst("BUTTON_INDEX.ERB", source)),
+              path + ": load array-index regression script");
+        table->markLoadComplete();
+        engine.runSystem();
+        auto* console = engine.getConsole();
+        if (path == "input") console->submitInput(0);
+        QVariantMap old;
+        if (path == "snapshot") {
+            console->clearLines(1);
+            console->printButton("old", 99); console->newline(); console->flush();
+            old = console->lineBlocks(console->lineCount() - 1).first().toMap();
+            console->clearLines(1);
+            console->printButton("new", 1); console->newline(); console->flush();
+        } else {
+            old = console->lineBlocks(0).first().toMap();
+        }
+        engine.getVariableStorage()->setResult(0, 77);
+        console->clickBlock(old);
+        check(engine.getVariableStorage()->getResult(0) == 77
+                  && console->waitingInput() && console->inputKind() == "INPUT"
+                  && engine.getVariableStorage()->getFlag(1) == 0,
+              path + ": stale click leaves RESULT and array-assignment continuation untouched");
+        const auto fresh = console->lineBlocks(console->lineCount() - 1).last().toMap();
+        console->clickBlock(fresh);
+        check(engine.getVariableStorage()->getResult(0) == 1
+                  && engine.getVariableStorage()->getFlag(1) == 7
+                  && console->waitingInput() && console->inputKind() == "WAIT",
+              path + ": current click assigns CHOICES:1 and reaches WAIT without out-of-bounds error");
+    }
+}
+
 // Production wiring: a script wait owns one backend initialization, including
 // the preset, default and request kind. Exercise both delivery paths.
 static void scriptWaitInitializesConsoleOnce() {
@@ -404,6 +450,7 @@ static void deferredEngineInputPreservesBusinessOrder() {
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
 
+    staleButtonsCannotAssignArrayIndex();
     scriptWaitInitializesConsoleOnce();
     divButtonWaitAfterBlankLines();
     timedWaitRetainsScriptTextbox();

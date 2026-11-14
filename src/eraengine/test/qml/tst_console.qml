@@ -2052,6 +2052,77 @@ TestCase {
         }
     }
 
+    function test_stalePublishedButtonCannotSelectReplacement_data() {
+        return [{tag: "replace", trim: false}, {tag: "trim", trim: true}];
+    }
+
+    function test_stalePublishedButtonCannotSelectReplacement(data) {
+        backend.stageMode = true;
+        backend.setMaxLog(data.trim ? 1 : 5000);
+        const spy = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+        spy.target = backend;
+        spy.signalName = "inputSubmitted";
+        try {
+            // Create both buttons within one input generation: the generation
+            // gate alone cannot detect a reused row/segment address.
+            consoleFixture.request(backend, "INPUT");
+            backend.printButton("old", 99);
+            backend.newline(); backend.flush(); view.syncView();
+            wait(1);
+            const oldItem = view.blockAt(0, 0);
+            verify(oldItem !== null && oldItem.clickable);
+            const identity = oldItem.blockData.clickIdentity;
+            verify(typeof identity === "string" && identity.length > 0);
+            consoleFixture.redraw(backend, 0);
+            if (!data.trim) backend.clearLines(1);
+            backend.printButton("new", 1);
+            backend.newline(); backend.flush(); view.syncView();
+            wait(1);
+            const stale = view.blockAt(0, 0);
+            compare(stale.blockData.text, "old", "REDRAW 0 retains the published button");
+            compare(stale.blockData.clickIdentity, identity);
+            verify(stale.clickable, "same generation cannot reveal the stale address");
+            mouseClick(findChild(stale, "blockButtonMouse"));
+            compare(spy.count, 0, "stale press must not submit the replacement value");
+            verify(backend.waitingInput);
+            consoleFixture.redraw(backend, 3);
+            view.syncView(); wait(1);
+            const fresh = view.blockAt(0, 0);
+            compare(fresh.blockData.text, "new");
+            verify(fresh.blockData.clickIdentity !== identity);
+            mouseClick(findChild(fresh, "blockButtonMouse"));
+            compare(spy.count, 1);
+            compare(spy.signalArguments[0][0], 1);
+        } finally {
+            backend.setMaxLog(5000);
+            spy.destroy();
+        }
+    }
+
+    function test_waitClosesUnterminatedButtonLine() {
+        backend.print("[99] old");
+        consoleFixture.request(backend, "WAIT");
+        backend.flush(); view.syncView();
+        compare(backend.lineCount, 1);
+        consoleFixture.finishInputCommitted(backend);
+        backend.print("[1] new");
+        consoleFixture.request(backend, "INPUT");
+        backend.flush(); view.syncView(); wait(1);
+        compare(backend.lineCount, 2);
+        compare(view.blockAt(0, 0).blockData.text, "[99] old");
+        compare(view.blockAt(1, 0).blockData.text, "[1] new");
+        // WAIT preserves the button generation, as in C# newGeneration().
+        compare(view.blockAt(0, 0).clickable, true);
+        compare(view.blockAt(1, 0).clickable, true);
+        const spy = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+        spy.target = backend;
+        spy.signalName = "inputSubmitted";
+        mouseClick(findChild(view.blockAt(1, 0), "blockButtonMouse"));
+        compare(spy.count, 1);
+        compare(spy.signalArguments[0][0], 1);
+        spy.destroy();
+    }
+
     // 按钮命中 -> ConsoleBackend::clickAt -> inputSubmitted
     function test_buttonClick() {
         const spy = Qt.createQmlObject('import QtTest 1.0; SignalSpy {}', tc);

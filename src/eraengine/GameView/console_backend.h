@@ -511,6 +511,10 @@ public:
     // segmentIndex 传 -1（或指向非按钮段）= 点在空白处，走私家版 fork
     // `emuera.em/.../Forms/MainWindow.cs:664-694` 的分支（写 RESULT:1/2，
     // 字符串等待提交空串，并清掉等待的超时；整数等待仍因空串解析失败而继续等待）。
+    // QML presses carry the published block identity; reject stale snapshots
+    // before interpreting their row/segment address or writing mouse results.
+    Q_INVOKABLE void clickBlock(const QVariantMap& block, int mouseButton = 1,
+                                int qtModifiers = 0);
     Q_INVOKABLE void clickAt(int lineIndex, int segmentIndex, int mouseButton = 1,
                              int qtModifiers = 0);
     // Empty canvas has no model row; share blank-input rules with clickAt.
@@ -655,6 +659,7 @@ private:
     void deleteTailLogicalLines(int n, bool compensateShortfall = false);
     void markDirty();                                  // 内容变化：等 flush 发布
     // 摊平仅保存稳定的行内内容；投递给模型时绑定当前行地址。
+    QString clickIdentity(const ConsoleDisplayLine& line) const;
     QVariantList flattenLine(const ConsoleDisplayLine& line) const;
     static QVariantList addressLineBlocks(const QVariantList& content, int row);
     // 该行最高的区块行距（立絵行 > 1；委托高度恒为一格，此值供诊断/测试）
@@ -708,6 +713,8 @@ private:
     quint64 m_nextTabGroup = 0;
     ConsoleStyle m_style;
     ConsoleAlign m_align = ConsoleAlign::Left;
+    quint64      m_documentEpoch = 1;   // Distinguishes serials across clearAll().
+    quint64      m_tailRevision = 0;    // Distinguishes mutable tail snapshots.
     bool         m_pendingOpen = false;
     bool         m_dirty = false;
     bool         m_wrapLines = false;         // 容器自由 → 默认不折行

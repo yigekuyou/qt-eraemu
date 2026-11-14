@@ -717,16 +717,17 @@ int main(int argc, char* argv[]) {
         c.print("prompt>");
         c.notifyInputRequested("INPUTS");
         c.submitStringText("[99]"); c.notifyInputCommitted(); c.flush();
-        check(c.lineCount() == 1 && c.logicalLineCount() == 1,
-              "未换行提示语与输入回显合为一个真实行");
-        check(c.lineText(0) == "prompt>[99]", "输入追加到提示语，不再额外 +1");
-        const auto blocks = c.lineBlocks(0);
+        check(c.lineCount() == 2 && c.logicalLineCount() == 2,
+              "等待入口提交提示语，输入回显独立成行");
+        check(c.lineText(0) == "prompt>" && c.lineText(1) == "[99]",
+              "提示语与回显不跨等待拼接");
+        const auto blocks = c.lineBlocks(c.lineCount() - 1);
         const auto echo = blocks.last().toMap();
         check(echo.value("inputEcho").toBool() && !echo.value("isButton").toBool(),
               "回显是 QML 输入框文本，即使像按钮也不创建按钮");
         c.clearLines(1);
-        check(c.lineCount() == 0 && c.logicalLineCount() == 0,
-              "CLEARLINE 删除真实输入行及其提示语");
+        check(c.lineCount() == 1 && c.logicalLineCount() == 1 && c.lineText(0) == "prompt>",
+              "CLEARLINE 1 仅删除真实输入回显行");
     }
     {
         // WAIT / ANYKEY 与 INPUTMOUSEKEY 没有 str（C# PrintFlush(false) 空操作），不占行
@@ -1259,6 +1260,91 @@ int main(int argc, char* argv[]) {
         staged.flush();
         check(!staged.hasEnabledButton(),
               "舞台发布不会复活 BREAKBUTTON 作废的旧按钮");
+    }
+
+    // Pending inline buttons must keep their creation generation across BREAKBUTTON.
+    for (const bool explicitNext : {false, true}) {
+        ConsoleBackend c;
+        c.print("[99] old");
+        c.flush();
+        const auto oldGeneration = c.lineBlocks(0).first().toMap().value("generation");
+        c.breakButtons();
+        c.flush();
+        check(c.lineBlocks(0).first().toMap().value("generation") == oldGeneration,
+              "BREAKBUTTON 不把未换行内联旧按钮重新标成新世代");
+        if (explicitNext) c.printButton("new", 1);
+        else c.print("[1] new");
+        c.notifyInputRequested("INPUT");
+        qint64 submitted = -1;
+        QObject::connect(&c, &ConsoleBackend::inputSubmitted,
+                         [&](qint64 value) { submitted = value; });
+        c.clickAt(0, 0);
+        check(submitted == -1 && c.waitingInput(),
+              "BREAKBUTTON 后点击旧内联按钮不交付 99");
+        const auto blocks = c.lineBlocks(0);
+        c.clickAt(0, blocks.last().toMap().value("segmentIndex").toInt());
+        check(submitted == 1, "同一行新世代按钮仍提交正确值 1");
+    }
+
+    // C# RunEmueraProgram: PrintFlush(false) before newGeneration, for every wait kind.
+    for (const QString& kind : {QStringLiteral("WAIT"), QStringLiteral("ANYKEY"),
+                                QStringLiteral("INPUTMOUSEKEY"), QStringLiteral("INPUT")}) {
+        ConsoleBackend c;
+        c.print("[99] old");
+        c.notifyInputRequested(kind);
+        check(c.lineCount() == 1 && c.rowCount() == 1 && c.currentLineEmpty(),
+              kind + ": 等待入口提交非空尾行并清空打印缓冲");
+        c.notifyInputCommitted("0");
+        const int nextRow = c.lineCount();
+        c.print("[1] new");
+        c.notifyInputRequested("INPUT");
+        check(c.lineText(0) == "[99] old" && c.lineText(nextRow) == "[1] new",
+              kind + ": 恢复后的新输出独立成行，旧新世代不混行");
+        const int count = c.lineCount();
+        c.notifyInputDone();
+        c.notifyInputRequested("WAIT");
+        check(c.lineCount() == count, kind + ": 空缓冲等待不制造额外空行");
+    }
+
+    // Snapshot addresses may be reused without changing the button generation.
+    for (const QString& change : {QStringLiteral("replace"), QStringLiteral("trim"),
+                                  QStringLiteral("clear"), QStringLiteral("tail"),
+                                  QStringLiteral("break")}) {
+        ConsoleBackend c;
+        c.setStageMode(true);
+        c.notifyInputRequested("INPUTS", QVariant(), true);
+        c.printButton("old", 99);
+        if (change != "tail") c.newline();
+        c.flush();
+        const QVariantMap old = c.lineBlocks(0).first().toMap();
+        int submissions = 0, mouseWrites = 0;
+        QString submitted;
+        QObject::connect(&c, &ConsoleBackend::inputSubmittedString,
+                         [&](const QString& value) { ++submissions; submitted = value; });
+        QObject::connect(&c, &ConsoleBackend::mouseButtonClicked,
+                         [&] { ++mouseWrites; });
+        c.setRedraw(0);
+        if (change == "replace") c.clearLines(1);
+        if (change == "trim") c.setMaxLog(1);
+        if (change == "clear") c.clearAll();
+        if (change == "break") c.breakButtons();
+        if (change == "tail") c.printPlain(" prefix");
+        else if (change != "break") c.printButton("new", 1);
+        if (change != "tail" && change != "break") c.newline();
+        c.flush();
+        c.clickBlock(old, Qt::LeftButton, Qt::ControlModifier);
+        check(submissions == 0 && mouseWrites == 0 && c.waitingInput(),
+              change + ": 旧快照点击不交付值、不写鼠标附加槽、不结束等待");
+        c.setRedraw(3);
+        if (change != "break") {
+            const auto fresh = c.lineBlocks(0).first().toMap();
+            check(old.value("clickIdentity") != fresh.value("clickIdentity"),
+                  change + ": 同地址的新内容具有独立点击身份");
+            c.clickBlock(fresh);
+            check(submissions == 1 && mouseWrites == 1
+                      && submitted == (change == "tail" ? "99" : "1"),
+                  change + ": 刷新后当前按钮交付正确值");
+        }
     }
 
     // ---- 7. HTML_PRINT 的打印缓冲模式（C# PrintHtml(str, toPrintBuffer)）----

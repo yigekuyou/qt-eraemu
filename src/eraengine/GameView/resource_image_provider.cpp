@@ -1,4 +1,5 @@
 #include "../GameData/game_paths.h"
+#include "../GameData/file_system_io.h"
 #include <functional>
 #include <QSet>
 /*
@@ -40,6 +41,7 @@
 QString ResourceImageProvider::s_root;
 QHash<QString, ResourceImageProvider::Sprite> ResourceImageProvider::s_atlas;
 QString ResourceImageProvider::s_atlasRoot;
+QString ResourceImageProvider::s_resourcesDir;
 
 // ---- 解码/裁切缓存 ---------------------------------------------------------
 // 以前 loadImageFile 是「每次调用都 QImage::load(path)」，于是**每一次**
@@ -113,12 +115,14 @@ void ResourceImageProvider::reloadAtlas() {
 
     s_atlas.clear();
     s_atlasRoot = base;
+    s_resourcesDir = base.isEmpty() ? QString()
+        : FileSystem::getPathWithActualCase(base, QStringLiteral("resources"));
     if (base.isEmpty()) return;
     // 对齐 C# AppContents.LoadContents：递归扫描 resources/ 下**所有** csv
     // （eraTW 的 差し替え.csv / 39_コマンド.csv 等也注册精灵；
     //   只读 list.csv 会让 SPRITECREATED("55_A1") 恒假 -> 立绘合成被跳过）。
     // 源图片路径相对于**该 csv 所在目录**（C# 用 csv 的目录拼接）。
-    const QString resDir = GamePaths::join(base, QStringLiteral("resources"));
+    const QString resDir = s_resourcesDir;
     QList<QPair<QString, QString>> csvFiles; // file URI and actual containing directory
     QSet<QString> visited;
     std::function<void(const QString&, int)> collect = [&](const QString& dir, int depth) {
@@ -149,7 +153,7 @@ void ResourceImageProvider::reloadAtlas() {
             if (name.isEmpty() || source.isEmpty()) continue;
 
             Sprite sprite;
-            sprite.sourceFile = GamePaths::join(csv.second, source);
+            sprite.sourceFile = FileSystem::getPathWithActualCase(csv.second, source);
             if (fields.size() >= 6) {
                 bool okX = false, okY = false, okW = false, okH = false;
                 sprite.x = fields.at(2).trimmed().toInt(&okX);
@@ -377,11 +381,13 @@ QString ResourceImageProvider::resolvePath(const QString& id, const QString& roo
                                  : QStringList{QStringLiteral(".png"), QStringLiteral(".jpg"),
                                                QStringLiteral(".jpeg"), QStringLiteral(".bmp"),
                                                QStringLiteral(".webp"), QStringLiteral(".gif")};
-    const QStringList dirs = {GamePaths::join(base, QStringLiteral("resources")), base};
+    const QString resources = base == s_atlasRoot ? s_resourcesDir
+        : FileSystem::getPathWithActualCase(base, QStringLiteral("resources"));
+    const QStringList dirs = {resources, base};
 
     for (const QString& dir : dirs) {
         for (const QString& ext : exts) {
-            const QString candidate = GamePaths::join(dir, name + ext);
+            const QString candidate = FileSystem::getPathWithActualCase(dir, name + ext);
             if (QFileInfo::exists(candidate)) {
                 return candidate;
             }

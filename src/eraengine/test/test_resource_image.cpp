@@ -325,6 +325,60 @@ int main(int argc, char* argv[]) {
         GraphicsStore::clearAll();
     }
 
+    qDebug() << "\n8) RESOURCES / 混合大小写目录（Linux 上兼容 Windows 游戏素材布局）";
+    for (const QString& directory : {QStringLiteral("RESOURCES"), QStringLiteral("ReSoUrCeS")}) {
+        QTemporaryDir assets;
+        check(assets.isValid(), "建立大小写资源夹具");
+        if (!assets.isValid()) continue;
+        const QString resources = assets.filePath(directory);
+        writeImage(QDir(resources).filePath(QStringLiteral("title.png")));
+        writeImage(QDir(resources).filePath(QStringLiteral("nested/part.png")));
+        writeImage(QDir(resources).filePath(QStringLiteral("direct.PNG")));
+        writeImage(assets.filePath(QStringLiteral("title.png")));
+        writeImage(assets.filePath(QStringLiteral("fallback.png")));
+        QFile atlas(QDir(resources).filePath(QStringLiteral("list.csv")));
+        check(atlas.open(QIODevice::WriteOnly), "建立大写目录图集清单");
+        atlas.write("TITLE,TITLE.PNG,0,0,3,2\n");
+        atlas.close();
+        QFile nested(QDir(resources).filePath(QStringLiteral("nested/parts.CSV")));
+        check(nested.open(QIODevice::WriteOnly), "建立嵌套图集清单");
+        nested.write(QStringLiteral("部件,PART.PNG,1,1,2,2\n").toUtf8());
+        nested.close();
+
+        check(ResourceImageProvider::resolvePath(QStringLiteral("title"), assets.path())
+                  == QDir(resources).filePath(QStringLiteral("title.png")),
+              directory + " 显式根解析仍优先资源目录");
+        ResourceImageProvider::setRoot(assets.path());
+        check(ResourceImageProvider::staticSpriteCount() == 2,
+              directory + " 递归装载 CSV（含大写扩展名）");
+        check(ResourceImageProvider::hasResource(QStringLiteral("TITLE")),
+              directory + " TITLE 注册为静态精灵");
+        int w = 0, h = 0;
+        check(ResourceImageProvider::intrinsicSize(QStringLiteral("TITLE"), w, h)
+                  && w == 3 && h == 2,
+              directory + " TITLE 固有尺寸取图集矩形");
+        ResourceImageProvider provider;
+        QSize size;
+        const QImage title = provider.requestImage(QStringLiteral("TITLE"), &size, QSize());
+        check(size == QSize(3, 2) && !title.isNull() && title.pixelColor(0, 0) == QColor(Qt::red),
+              directory + " provider 返回裁切后的真实像素");
+        const QImage part = provider.requestImage(QStringLiteral("部件"), &size, QSize());
+        check(size == QSize(2, 2) && !part.isNull() && part.pixelColor(0, 0) == QColor(Qt::red),
+              directory + " 嵌套 CSV 图片相对其所在目录解析");
+        check(ResourceImageProvider::resolvePath(QStringLiteral("title"))
+                  == QDir(resources).filePath(QStringLiteral("title.png")),
+              directory + " 默认根直接文件解析");
+        check(ResourceImageProvider::resolvePath(QStringLiteral("fallback"))
+                  == assets.filePath(QStringLiteral("fallback.png")),
+              directory + " 缺图仍回退根目录");
+        check(GraphicsStore::gCreateFromFile(9200, QStringLiteral("DIRECT.png")),
+              directory + " GCREATEFROMFILE 可读取直接文件");
+        check(GraphicsStore::gImage(9200).size() == QSize(4, 4),
+              directory + " GCREATEFROMFILE 返回原始尺寸");
+        GraphicsStore::clearAll();
+    }
+    ResourceImageProvider::setRoot(QString());
+
     qDebug() << "\n==========================";
     if (g_failures == 0) {
         qDebug() << "[SUCCESS] resource-image tests passed";

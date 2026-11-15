@@ -34,8 +34,8 @@ int main(int argc, char* argv[]) {
     QTemporaryDir assets;
     check(assets.isValid(), QStringLiteral("建立静态资源夹具"));
     if (!assets.isValid()) return 1;
-    const QString resources = assets.filePath(QStringLiteral("resources"));
-    check(QDir().mkpath(resources), QStringLiteral("建立 resources 目录"));
+    const QString resources = assets.filePath(QStringLiteral("RESOURCES"));
+    check(QDir().mkpath(resources), QStringLiteral("建立大写 RESOURCES 目录"));
 
     QImage part(4, 4, QImage::Format_ARGB32);
     part.fill(QColor(255, 0, 255, 255));
@@ -89,7 +89,35 @@ int main(int argc, char* argv[]) {
         QStringLiteral("SPRITECREATE \"FACE_1\", 7001"),
         QStringLiteral("FACE_CREATED = SPRITECREATED(\"FACE_1\")"),
         QStringLiteral("PIXEL = GGETCOLOR(7001, 0, 0)"),
-        QStringLiteral("RETURN")
+        QStringLiteral("CALL OVERLAY_GCREATE, 3000, \"UC7_顔\""),
+        QStringLiteral("SPRITECREATE @\"颜绘{3000}\", 3000"),
+        QStringLiteral("CALL OVERLAY_GCREATE, 2000, \"UC7_顔\""),
+        QStringLiteral("SPRITECREATE @\"CUTIN{2000}\", 2000, 1, 0, 2, 3"),
+        QStringLiteral("RETURN"),
+        // 与恶魔女仆相同：不传画布尺寸，先查询静态精灵再推导尺寸并合成。
+        QStringLiteral("@OVERLAY_GCREATE(GRAPHICS_ID, ARGS)"),
+        QStringLiteral("#DIM DYNAMIC GRAPHICS_ID"),
+        QStringLiteral("#DIM DYNAMIC GRAPHICS_WIDTH"),
+        QStringLiteral("#DIM DYNAMIC GRAPHICS_HEIGHT"),
+        QStringLiteral("#DIM DYNAMIC LCOUNT"),
+        QStringLiteral("#DIM DYNAMIC SPLIT_COUNT"),
+        QStringLiteral("#DIMS DYNAMIC SPLIT_STR, 10"),
+        QStringLiteral("SPLIT ARGS, \"+\", SPLIT_STR"),
+        QStringLiteral("SPLIT_COUNT = RESULT"),
+        QStringLiteral("FOR LCOUNT, 0, SPLIT_COUNT"),
+        QStringLiteral("IF SPRITECREATED(SPLIT_STR:LCOUNT)"),
+        QStringLiteral("GRAPHICS_WIDTH = SPRITEWIDTH(SPLIT_STR:LCOUNT)"),
+        QStringLiteral("GRAPHICS_HEIGHT = SPRITEHEIGHT(SPLIT_STR:LCOUNT)"),
+        QStringLiteral("BREAK"),
+        QStringLiteral("ENDIF"),
+        QStringLiteral("NEXT"),
+        QStringLiteral("SIF !GRAPHICS_WIDTH || !GRAPHICS_HEIGHT"),
+        QStringLiteral("RETURN 0"),
+        QStringLiteral("GCREATE GRAPHICS_ID, GRAPHICS_WIDTH, GRAPHICS_HEIGHT"),
+        QStringLiteral("FOR LCOUNT, 0, SPLIT_COUNT"),
+        QStringLiteral("GDRAWSPRITE GRAPHICS_ID, SPLIT_STR:LCOUNT, 0, 0, GRAPHICS_WIDTH, GRAPHICS_HEIGHT"),
+        QStringLiteral("NEXT"),
+        QStringLiteral("RETURN 1")
     };
     const auto built = table.buildScriptAst(QStringLiteral("portrait-flow"), source,
                                              QStringLiteral("portrait-flow.ERB"));
@@ -115,6 +143,16 @@ int main(int argc, char* argv[]) {
     check(pixel != 0 && face.pixelColor(0, 0) == QColor(255, 0, 255, 255),
           QStringLiteral("GDRAWSPRITE 后像素非空（GGETCOLOR=%1，FACE_1[0,0]=%2）")
               .arg(pixel).arg(face.pixelColor(0, 0).name(QColor::HexArgb)));
+
+    for (const QString& name : {QStringLiteral("颜绘3000"), QStringLiteral("CUTIN2000")}) {
+        check(GraphicsStore::spriteCreated(name), name + QStringLiteral(" 脚本合成成功"));
+        const QImage image = provider.requestImage(name, &providerSize, QSize());
+        const QSize expected = name.startsWith(QStringLiteral("CUTIN")) ? QSize(2, 3) : QSize(4, 4);
+        check(!image.isNull() && providerSize == expected,
+              name + QStringLiteral(" provider 返回正确合成/裁切尺寸"));
+        check(!image.isNull() && image.pixelColor(0, 0) == QColor(255, 0, 255, 255),
+              name + QStringLiteral(" provider 返回真实合成像素"));
+    }
 
     GraphicsStore::clearAll();
     ResourceImageProvider::setRoot(QString());

@@ -32,7 +32,7 @@
 //      的行；命中后从源图集上裁出子图返回。后四列可省略 —— 表示整张图即该资源。
 // 混合形态里 C++ 只提供「资源名 → 文件」的服务；实际显示由 QML 的 Image 对象负责。
 // 名称解析顺序（第一个存在者胜出）：
-//     <root>/resources/<name>[.ext]
+//     <root>/resources/<name>[.ext]（目录名大小写兼容 RESOURCES 等实际拼写）
 //     <root>/<name>[.ext]
 // 默认扩展名：png / jpg / jpeg / bmp / webp / gif（未写扩展名时逐个尝试）。
 //
@@ -131,6 +131,7 @@ private:
     static QString s_root;
     static QHash<QString, Sprite> s_atlas;
     static QString s_atlasRoot;
+    static QString s_resourcesDir;
 
 
 };

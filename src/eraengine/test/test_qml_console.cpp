@@ -32,6 +32,7 @@
 #include <QQmlContext>
 #include <QMessageLogContext>
 #include <QObject>
+#include <QFileInfo>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QStringList>
@@ -192,6 +193,14 @@ public:
         engine->getVariableStorage()->setResult(1, 99);
         engine->getVariableStorage()->setResult(2, 123);
         engine->getVariableStorage()->setResult(3, 99);
+        engine->runSystem();
+        return engine;
+    }
+    // Load group 70 unchanged; Qt Quick supplies every menu choice below.
+    Q_INVOKABLE QObject* createTrainButtonsEngine(QObject* parent) {
+        auto* engine = new EraEngine(parent);
+        engine->getSystemStateMachine()->setPacingEnabled(false);
+        engine->setGameDirectory(QFileInfo(QStringLiteral(EXAMPLE_RESOURCES_DIR)).absolutePath());
         engine->runSystem();
         return engine;
     }

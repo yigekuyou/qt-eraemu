@@ -428,6 +428,116 @@ TestCase {
         }
     }
 
+    function test_train70FullPath_data() {
+        return [{tag: "buttons", buttons: true}, {tag: "keyboard", buttons: false}];
+    }
+
+    // The CLI's numeric commands bypass ConsoleInput. Exercise the unchanged
+    // five-round ERB through real pointer events and through the Return key.
+    function test_train70FullPath(data) {
+        const engine = consoleFixture.createTrainButtonsEngine(tc);
+        verify(engine !== null);
+        const previous = backend;
+        const oldWidth = win.width;
+        const oldHeight = win.height;
+        backend = engine.console;
+        view.backend = backend;
+        win.width = 1100;
+        win.height = 800;
+        view.width = 1000;
+        view.height = 700;
+        backend.setGridColumns(100);
+        backend.setGridRows(35);
+        const field = findChild(inputBar, "consoleInputField");
+        function enter(text) {
+            field.forceActiveFocus();
+            tryCompare(field, "activeFocus", true);
+            for (const digit of text)
+                keyClick(digit);
+            compare(field.text, text, "TRAIN waits for Return, not the first digit");
+            keyClick(Qt.Key_Return);
+        }
+        function clickValue(value) {
+            backend.flush();
+            view.syncView();
+            let blockData = null;
+            for (const block of backend.screenBlocks().reverse()) {
+                if (block.isButton && block.clickable && Number(block.btnValue) === value) {
+                    blockData = block;
+                    break;
+                }
+            }
+            verify(blockData !== null, "current button " + value + " exists");
+            // A padded PRINTC segment may flatten into several blocks.
+            const blocks = backend.lineBlocks(blockData.lineIndex);
+            const index = blocks.findIndex(function(block) {
+                return block.isButton && block.segmentIndex === blockData.segmentIndex;
+            });
+            verify(index >= 0);
+            view.showCurrent();
+            tryVerify(function() {
+                const candidate = view.blockAt(blockData.lineIndex, index);
+                return candidate !== null && candidate.clickable;
+            }, 2000, "button delegate is clickable: round=" + engine.variableStorage.getFlag(701)
+                + " row=" + blockData.lineIndex + " block=" + index
+                + " rows=" + view.rowCount + " data=" + JSON.stringify(blocks));
+            const item = view.blockAt(blockData.lineIndex, index);
+            const area = findChild(item, "blockButtonMouse");
+            verify(area !== null);
+            mouseClick(area, area.width / 2, area.height / 2);
+        }
+        try {
+            win.requestActivate();
+            tryCompare(win, "active", true);
+            // The example launcher uses ONEINPUT: multi-digit choices must
+            // be selected by button (typing 70 would immediately select 7).
+            clickValue(70);
+            if (!data.buttons) {
+                const lines = backend.lineCount;
+                for (const text of ["", "abc", "9223372036854775808"]) {
+                    enter(text);
+                    compare(field.text, "");
+                    compare(backend.waitingInput, true);
+                    compare(backend.lineCount, lines, "invalid input is not echoed");
+                    compare(engine.variableStorage.getFlag(701), 1);
+                    compare(engine.variableStorage.getFlag(704), 0);
+                    compare(engine.variableStorage.getFlag(705), 0);
+                    compare(engine.variableStorage.getFlag(707), 0);
+                }
+            }
+            for (let round = 1; round <= 5; ++round) {
+                compare(engine.variableStorage.getFlag(701), round);
+                compare(backend.waitingInput, true);
+                compare(backend.inputKind, "INPUT");
+                const value = round === 1 || round === 4 ? 166 : 440;
+                if (data.buttons)
+                    clickValue(value);
+                else
+                    enter(String(value));
+            }
+            // QUIT queues game unload; the final document remains available.
+            let completed = 0;
+            let known = 0;
+            for (let row = 0; row < backend.lineCount; ++row) {
+                const line = backend.lineText(row);
+                verify(!line.startsWith("[FAIL]"), line);
+                if (line === "[TRAIN70] completed rounds=5 assertions=70 failures=0")
+                    ++completed;
+                if (line === "[KNOWN BUG] TRAIN70 input=166 native=440 backup=0 printed=愛撫 final=0")
+                    ++known;
+            }
+            compare(completed, 1, "all five rounds and layout assertions completed");
+            compare(known, 1, "native 166 reproduces the SOURCE restore bug through either UI path");
+            compare(engine.hasError, false);
+        } finally {
+            backend = previous;
+            view.backend = previous;
+            win.width = oldWidth;
+            win.height = oldHeight;
+            engine.destroy();
+        }
+    }
+
     // Private MainWindow.cs:739-776 clears before EmueraConsole.cs:952-953
     // rejects an integer. Exercise the actual ConsoleInput Return key path.
     function test_invalidIntegerClearsBeforeValidation() {

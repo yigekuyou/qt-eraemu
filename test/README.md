@@ -106,7 +106,7 @@ C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向
   原组19仍检验标题流程中非法调用DOTRAIN，与有无Train.csv无关。
 
 组70 `70_TRAIN_BUTTONS.ERB` 复用真实系统训练流程，运行
-`bash test/run_example.sh 70`（CTest：`test_train_buttons`，注入 `70,b,b,b`）：
+`bash test/run_example.sh 70`（CTest：`test_train_buttons`，注入 `70,b,b,b,166,440`）：
 
 - 第一轮只显示系统按钮 `等待[166]`；真实点击后直接执行 `COM440`，不经过 USERCOM。
 - 第二轮另显示脚本按钮 `等待[440]`；真实点击后由 USERCOM 备档 `TFLAG:3`，
@@ -117,10 +117,20 @@ C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向
 - 第三轮从运行中的 eraTW 提取 `SHOW_USERCOM → CALL LOOK_AT → PRINTL → PRINTFORMC`
   顺序：不先换行；启用0/2/17/440四条系统指令，检查每行3列、25字符右对齐、
   剩余 `等待[166]` 独立成行，以及 LOOK 的三个按钮独立成行，再真实点击脚本 `[440]`。
-  原实现复现截图中的粘行并触发3条布局失败；修复后共40条断言通过。
-- runner检查末帧完整断言、按钮文字与提交值、三轮完成记录；共享系统钩子以
-  `FLAG:700` 隔离其他测试组。现场 D-Bus 摘录、源码路径和复现见
-  [`data/train70-live-dbus.md`](data/train70-live-dbus.md)。
+  前三轮合计40条断言。
+- 第四、五轮使用eraTW SOURCE相关语句摘取，无条件 `SELECTCOM = TFLAG:3`。
+  输入166先执行COM440，但未经过USERCOM备份，SOURCE恢复为0、打印愛撫并执行COM0；
+  输入440经过USERCOM备份，SOURCE恢复440、打印等待并执行COM440。
+  第四轮输出 `[KNOWN BUG]`，是对已知错误的特征化断言，不能把ALL PASS理解为游戏问题已修复。
+- runner检查末帧70条唯一PASS、按钮值、五轮完成记录及已知问题/对照记录。
+  `test_qml_console` 的 `ConsoleView::test_train70FullPath` 还将同一五轮脚本分别全程
+  通过真实鼠标点击、逐字键入后回车运行，覆盖QML、后端、引擎到ERB的接线；
+  键盘用例另检查空回车、非整数和整数溢出不执行命令且继续等待。
+- CLI数字直接调用provideInput，绕过文本解析；CLI的b只走后端clickAt。
+  总菜单本身使用ONEINPUT，键入70会在第一个7时提交；真实界面须点击[70]进入。
+  TRAIN菜单使用普通INPUT，可以键入完整166/440后回车。
+- 共享系统钩子以 `FLAG:700` 隔离其他测试组。完整路径、覆盖边界和复跑方式见
+  [`data/train70-live-dbus.md`](data/train70-live-dbus.md)；本文没有重新操作运行中的eraTW。
 
 显示号映射及 USERCOM 回退遵循私家版
 `emuera.em/Emuera/Runtime/Script/Process.SystemProc.cs:434-523`；前两轮的恢复/分派修复位于示例脚本。

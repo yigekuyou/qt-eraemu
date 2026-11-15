@@ -389,7 +389,7 @@ private:
 
     // ---- 运行期状态（对齐 C# Process 的成员）----
     qint64 m_systemResult = 0;
-    QList<int> m_comAble;        // TrainName 下标 -> 显示编号
+    QList<int> m_comAble;        // 显示编号 -> TRAINNAME 原始命令ID；不可用槽为 -1
     QList<int> m_coms;           // 连续调教命令列表（SELECTCOM[1..]）
     int  m_lastCalledComable = -1;
     int  m_lastAddCom = -1;

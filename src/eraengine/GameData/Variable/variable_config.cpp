@@ -40,8 +40,15 @@ bool VariableConfig::loadFromText(const QString& text)
             continue;
         }
         
+        // VariableSize.csv permits inline comments and trailing empty fields:
+        // eraH's "RESULTS,700, ;ABLUP..." is a one-dimensional array.
+        // Count only dimension fields, never commas in a comment or padding.
+        const qsizetype comment = line.indexOf(QLatin1Char(';'));
+        if (comment >= 0) line.truncate(comment);
+        QStringList parts = line.split(QLatin1Char(','));
+        while (!parts.isEmpty() && parts.constLast().trimmed().isEmpty())
+            parts.removeLast();
         // Parse line: variable_name,size1[,size2[,size3]]
-        QStringList parts = line.split(',');
         if (parts.size() >= 2) {
             QString name = parts[0].trimmed();
             VariableSizeInfo info;

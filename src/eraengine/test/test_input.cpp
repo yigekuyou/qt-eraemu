@@ -115,6 +115,48 @@ static void staleButtonsCannotAssignArrayIndex() {
     }
 }
 
+// eraH INPUT_YN: integer buttons feed ONEINPUTS inside a nested function.
+static void nestedYesNoStringInput() {
+    VariableConfig config;
+    config.loadFromText(QStringLiteral("DA,2,3, ;two dimensions, comment\n"
+                                       "TA,2,3,4, ;three dimensions, comment\n"));
+    check(config.getSize2D("DA") == qMakePair(2, 3)
+              && config.getSize3D("TA") == QVector<int>({2, 3, 4}),
+          "nestedYesNoStringInput: comments and empty fields preserve real array dimensions");
+    for (const QString& sizes : {
+             QStringLiteral("RESULTS,700,\t;ABLUP uses JUEL, EXP, ABL, MARK\r\n"),
+             QStringLiteral("RESULTS,700,\t\r\n"),
+             QStringLiteral("RESULTS,700; inline comment\n")}) {
+        for (const bool mouse : {false, true}) {
+            EraEngine engine;
+            engine.getSystemStateMachine()->setPacingEnabled(false);
+            check(engine.getVariableStorage()->loadVariableSizesFromText(
+                      sizes, QStringLiteral("eraH VariableSize.csv")),
+                  "nestedYesNoStringInput: load RESULTS size with trailing comment");
+            auto* table = engine.getParseTable();
+            const QString script = QStringLiteral("YES_NO.ERB");
+            check(table->loadScript(script, table->buildScriptAst(script, {
+                "@SYSTEM_TITLE", "CALL ASK", "FLAG:1 = RESULT", "WAIT",
+                "@ASK", "PRINTL [0] yes", "PRINTL [1] no", "$RETRY", "REDRAW 0",
+                "ONEINPUTS", "SELECTCASE TOUPPER(RESULTS)", "CASE \"0\", \"Y\", \" \"",
+                "REDRAW 1", "RETURN 10", "CASE \"1\", \"N\"", "REDRAW 1", "RETURN 11",
+                "CASE \"\"", "GOTO RETRY", "CASEELSE", "GOTO RETRY", "ENDSELECT"})),
+                  "nestedYesNoStringInput: load eraH-style prompt");
+            table->markLoadComplete();
+            engine.runSystem();
+            auto* console = engine.getConsole();
+            check(console->inputKind() == "ONEINPUTS", "nestedYesNoStringInput: waits for choice");
+            if (mouse) console->clickAt(1, 0);
+            else console->submitStringText("1");
+            check(engine.getVariableStorage()->getGlobalStr1D("RESULTS", 0, eravar::kGlobalScope) == "1",
+                  "nestedYesNoStringInput: RESULTS retains submitted choice");
+            check(console->inputKind() == "WAIT"
+                      && engine.getVariableStorage()->getFlag(1) == 11 && !engine.hasError(),
+                  "nestedYesNoStringInput: keyboard and integer button leave the prompt");
+        }
+    }
+}
+
 // Production wiring: a script wait owns one backend initialization, including
 // the preset, default and request kind. Exercise both delivery paths.
 static void scriptWaitInitializesConsoleOnce() {
@@ -451,6 +493,7 @@ int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
 
     staleButtonsCannotAssignArrayIndex();
+    nestedYesNoStringInput();
     scriptWaitInitializesConsoleOnce();
     divButtonWaitAfterBlankLines();
     timedWaitRetainsScriptTextbox();

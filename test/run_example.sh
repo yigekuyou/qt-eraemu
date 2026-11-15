@@ -97,7 +97,7 @@ if [ "$SELECTION" = "0" ]; then
     # 全部自动：菜单选 0，随后 14 个填充值供「输入族」消费
     SCRIPT="0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"
 elif [ "$SELECTION" = "70" ]; then
-    SCRIPT="70,b,b,b"
+    SCRIPT="70,b,b,b,166,440"
 elif [ "$SELECTION" = "69" ]; then
     SCRIPT="69,b,b,b"
 elif [ "$SELECTION" = "68" ]; then
@@ -494,20 +494,22 @@ if [ "$SELECTION" = "68" ]; then
     fi
 fi
 
-# 组70每帧是整屏重印；末帧须包含三轮完整断言、独立菜单行和唯一完成记录。
+# 组70每帧是整屏重印；末帧须包含五轮完整断言、独立菜单行和唯一完成记录。
 if [ "$SELECTION" = "70" ]; then
     if ! printf '%s\n' "$OUT" | awk '
-        /^──── / { count=0; completed=0; native=0; user=0; look=0; columns=0; bad=0; delete seen }
+        /^──── / { count=0; completed=0; native=0; user=0; look=0; columns=0; known=0; control=0; bad=0; delete seen }
         /^\[PASS\] TRAIN70_/ { count++; if (seen[$0]++) bad=1 }
         /^等待\[166\] +\[btn:166\]$/ { native++ }
         /愛撫\[  0\] +TrainAlpha\[  2\] +TrainBeta\[ 17\] +\[btn:0,2,17\]$/ { columns++ }
         /^▼\[－\]\[Look\]----------\[画像表示\]\[表示設定\] +\[btn:3003,816,3100\]$/ { look++ }
         /^等待\[440\] +\[btn:440\]$/ { user++ }
+        /^\[KNOWN BUG\] TRAIN70 input=166 native=440 backup=0 printed=愛撫 final=0$/ { known++ }
+        /^\[TRAIN70\] control input=440 dummy=999 backup=440 printed=等待 final=440$/ { control++ }
         /^\[TRAIN70\] completed/ {
             completed++
-            if ($0 != "[TRAIN70] completed rounds=3 assertions=40 failures=0") bad=1
+            if ($0 != "[TRAIN70] completed rounds=5 assertions=70 failures=0") bad=1
         }
-        END { exit (bad || completed != 1 || count != 40 || native != 3 || user != 2 || look != 1 || columns != 1) }
+        END { exit (bad || completed != 1 || count != 70 || native != 5 || user != 4 || look != 1 || columns != 1 || known != 1 || control != 1) }
     '; then
         echo '[FAIL] TRAIN70: 稀疏编号按钮或命令单次执行断言不完整'
         ASSERT_OK=0

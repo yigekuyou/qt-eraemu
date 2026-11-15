@@ -2150,7 +2150,10 @@ void EraEngine::buildSystemHost()
 				m_console.newline();
 		};
 		host.print = [this](const QString& text) { m_console.print(text); };
-		host.printC = [this](const QString& text, bool) { m_console.print(text); };
+		host.printC = [this](const QString& text, bool alignmentRight) {
+				if (!text.isEmpty())
+					m_console.print(m_executionEngine.padPrintC(text, alignmentRight));
+		};
 		host.printTemporaryLine = [this](const QString& text) {
 				// C# PrintTemporaryLine == PrintSingleLine(str, temporary: true)：
 				// 与 REUSELASTLINE 同一入口（下一行输出顶掉这一行），
@@ -2172,7 +2175,13 @@ void EraEngine::buildSystemHost()
 				else m_console.setAlignment(ConsoleAlign::Left);
 		};
 		host.refreshStrings = [this]() { m_console.flush(); };
-		host.printFlush = [this]() { m_console.flush(); };
+		host.printFlush = [this]() {
+				// C# PrintFlush(false) commits a nonempty print buffer. flush()
+				// only publishes the model; leaving the line open joins the
+				// TRAIN menu to SHOW_USERCOM/LOOK_AT and ignores PrintCPerLine.
+				if (!m_console.currentLineEmpty()) m_console.newline();
+				m_console.flush();
+		};
 
 		// 系统层任意键请求统一由 inputKindRequested 发布。
 		// 仅打印错误的 host.readAnyKey 调用没有挂起语义，不初始化控制台。

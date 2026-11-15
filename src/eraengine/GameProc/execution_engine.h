@@ -80,6 +80,8 @@ public:
     // PRINTC / PRINTLC 的定宽（C# Config.PrintCLength，默认 25）
     void setPrintCLength(int n) { if (n > 0) m_printCLength = n; }
     [[nodiscard]] int printCLength() const { return m_printCLength; }
+    // Shared by script PRINTC and the system TRAIN/save menus.
+    [[nodiscard]] QString padPrintC(const QString& text, bool padLeft) const;
 
     // SAVEGLOBAL / LOADGLOBAL 的落盘目录（游戏根目录；由 EraEngine 接线）
     void setGameDataDir(const QString& dir) { m_gameDataDir = dir; reloadSaveSnapshots(); }
@@ -258,8 +260,6 @@ private:
     // verified 的静态模板；动态值到打印期才拿得到最终字符串。同一位置只报一次，
     // 避免每帧刷屏。
     void reportMarkupProblems(const PrintTemplate& markup, const LogicalLine& line);
-    // PRINTC / PRINTLC 的定宽列补齐（对齐 C# CreateTypeCString）
-    [[nodiscard]] QString padPrintC(const QString& text, bool padLeft) const;
     [[nodiscard]] static int printCWidth(const QString& text);
     // LOADGLOBAL / SAVEGLOBAL（对齐 C# VEvaluator.LoadGlobal / SaveGlobal）：
     // GLOBAL / GLOBALS 系统数组 + `#DIM SAVEDATA GLOBAL` 用户变量 -> sav/global.sav。

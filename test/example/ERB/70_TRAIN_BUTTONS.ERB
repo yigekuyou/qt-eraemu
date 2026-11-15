@@ -1,11 +1,13 @@
 ; Sparse Train.csv: raw ID 440 is native display slot 166.
-; Two real clicks: native [166], then script [440] -> USERCOM -> DOTRAIN 999.
+; Three real clicks: native [166], script [440], then eraTW LOOK + raw menu.
 ; Shared system hooks in 68_TRAIN_SAVE.ERB dispatch here only while FLAG:700=1.
 ; C# oracle: emuera.em/Emuera/Runtime/Script/Process.SystemProc.cs:434-523.
 ; FLAG:700 active, :701 round, :702 failures, :703 assertion baseline;
 ; :704 COM0 count, :705 COM440 count, :706 dummy count, :707 USERCOM count,
 ; :708 SOURCE_CHECK count, :709 EVENTCOMEND count, :710/711 EVENTCOM values,
-; :712 raw input. Run alone: bash test/run_example.sh 70 (70,b,b).
+; :712 raw input, :713 menu start. Run alone: bash test/run_example.sh 70 (70,b,b,b).
+; Layout oracle: emuera.em/Emuera/UI/Game/EmueraConsole.Print.cs:525-595,674-689.
+; Live eraTW evidence and error path: test/data/train70-live-dbus.md.
 @TEST_TRAIN_BUTTONS
 FLAG:700 = 1
 FLAG:701 = 1
@@ -35,10 +37,11 @@ RETURN 0
 RETURN 0
 
 @TRAIN70_SHOW_STATUS
+FLAG:713 = LINECOUNT
 RETURN 0
 
 @COM_ABLE0
-RETURN 0
+RETURN FLAG:700 == 1 && FLAG:701 == 3
 
 @COM_ABLE440
 RETURN FLAG:700 == 1
@@ -47,6 +50,25 @@ RETURN FLAG:700 == 1
 RETURN 0
 
 @TRAIN70_SHOW_USERCOM
+IF FLAG:701 == 3
+; eraTW @SHOW_USERCOM calls LOOK_AT before its first PRINTL. Do not insert
+; a leading newline: it would conceal the system PrintFlush(false) defect.
+CALL TRAIN70_LOOK_AT
+PRINTL
+PRINTFORMC %TRAINNAME:440%[440]
+PRINTL
+PRINTL [TRAIN70] menu=eratw-look display=440 command=440
+STR:70 = 愛撫[  0]
+STR:71 = TrainAlpha[  2]
+STR:72 = TrainBeta[ 17]
+STR:73 = %STR:70,25,RIGHT%%STR:71,25,RIGHT%%STR:72,25,RIGHT%
+CALL TRAIN70_SEQ, GETDISPLAYLINE(FLAG:713), STR:73, "TRAIN70_SYSTEM_PRINTC_COLUMNS"
+STR:70 = 等待[166]
+STR:73 = %STR:70,25,RIGHT%
+CALL TRAIN70_SEQ, GETDISPLAYLINE(FLAG:713 + 1), STR:73, "TRAIN70_SYSTEM_FLUSH_REMAINDER"
+CALL TRAIN70_SEQ, GETDISPLAYLINE(FLAG:713 + 2), "▼[－][Look]----------[画像表示][表示設定]", "TRAIN70_LOOK_OWN_LINE"
+RETURN 0
+ENDIF
 PRINTL
 IF FLAG:701 == 1
 PRINTL [TRAIN70] menu=native display=166 command=440
@@ -55,6 +77,14 @@ PRINTFORMC %TRAINNAME:440%[440]
 PRINTL
 PRINTL [TRAIN70] menu=user display=440 command=440
 ENDIF
+RETURN 0
+
+; Extracted from eraTW/ERB/ステータス表示関連/Look.ERB:7-22.
+@TRAIN70_LOOK_AT
+PRINTBUTTON "▼[－][Look]----------", 3003
+PRINTBUTTON "[画像表示]", 816
+PRINTBUTTON "[表示設定]", 3100
+PRINTL
 RETURN 0
 
 @TRAIN70_EVENTCOM
@@ -133,14 +163,14 @@ CALL TRAIN70_EQ, FLAG:708, 1, "TRAIN70_SOURCE_CHECK_ONCE"
 CALL TRAIN70_EQ, FLAG:709, 1, "TRAIN70_EVENTCOMEND_ONCE"
 CALL TRAIN70_EQ, SELECTCOM, 440, "TRAIN70_FINAL_COMMAND"
 CALL TRAIN70_EQ, SOURCE:0:0, 0, "TRAIN70_SOURCE_RESET"
-IF FLAG:701 == 1
-FLAG:701 = 2
+IF FLAG:701 < 3
+FLAG:701 += 1
 CALL TRAIN70_RESET
 BEGIN TRAIN
-PRINTL [FAIL] TRAIN70_SECOND_BEGIN_RETURNED
+PRINTL [FAIL] TRAIN70_NEXT_BEGIN_RETURNED
 QUIT
 ENDIF
-CALL TRAIN70_EQ, TEST_ASSERT_COUNT - FLAG:703, 24, "TRAIN70_ASSERTION_COUNT"
+CALL TRAIN70_EQ, TEST_ASSERT_COUNT - FLAG:703, 39, "TRAIN70_ASSERTION_COUNT"
 PRINTFORML [TRAIN70] completed rounds={FLAG:701} assertions={TEST_ASSERT_COUNT - FLAG:703} failures={FLAG:702}
 CALL TEST_SUMMARY, FLAG:702
 FLAG:700 = 0
@@ -149,6 +179,16 @@ QUIT
 @TRAIN70_EQ(GOT, WANT, LABEL)
 #DIMS LABEL
 CALL ASSERT_EQ, GOT, WANT, LABEL
+FLAG:702 += RESULT
+SIF GOT == WANT
+PRINTFORML [PASS] %LABEL% round={FLAG:701}
+RETURN 0
+
+@TRAIN70_SEQ(GOT, WANT, LABEL)
+#DIMS GOT
+#DIMS WANT
+#DIMS LABEL
+CALL ASSERT_SEQ, GOT, WANT, LABEL
 FLAG:702 += RESULT
 SIF GOT == WANT
 PRINTFORML [PASS] %LABEL% round={FLAG:701}

@@ -43,7 +43,7 @@ struct SystemHost {
     // ---- 输出（对齐 C# EmueraConsole）----
     std::function<void(const QString&)>        printSingleLine;      // 独占一行
     std::function<void(const QString&)>        print;                // 不换行
-    std::function<void(const QString&, bool)>  printC;               // 不换行(列, 是否刷新)
+    std::function<void(const QString&, bool)>  printC;               // 不换行(列, 是否右对齐)
     std::function<void(const QString&)>        printTemporaryLine;   // 临时行（可被覆盖）
     std::function<void(const QString&)>        printError;
     std::function<void(int)>                   deleteLine;
@@ -342,7 +342,7 @@ private:
     void setWait();
     void setState(SystemStateCode state);
     void printLine(const QString& text);
-    void printCn(const QString& text, bool flush);
+    void printCn(const QString& text, bool alignmentRight);
     void printTemporary(const QString& text);
     void printErrorLine(const QString& text);
     void deleteLines(int count);

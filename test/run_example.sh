@@ -41,7 +41,7 @@
 #   ./test/run_example.sh 67       # 游戏用法语义边界（226条，含共享数组切片）
 #   ./test/run_example.sh 68       # Train.csv -> TRAIN -> SHOP -> SAVEDATA/LOADDATA
 #   ./test/run_example.sh 69       # eraTW USERCOM CSV角色下标/多维变量/真实按钮点击
-#   ./test/run_example.sh 70       # 稀疏训练显示号/原始号真实点击、命令只执行一次
+#   ./test/run_example.sh 70       # 稀疏训练真实点击、系统菜单列布局与 LOOK 粘行回归
 #
 # 注意：组 59 的脚本序列与 FLOW/INPUT/TREE/ROOT.ERB 的 B1..B9 一一对应，
 #       改顺序必须两边同时改（每个 CALL IN_FLOW_USERCOM 消耗一条注入）。
@@ -97,7 +97,7 @@ if [ "$SELECTION" = "0" ]; then
     # 全部自动：菜单选 0，随后 14 个填充值供「输入族」消费
     SCRIPT="0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"
 elif [ "$SELECTION" = "70" ]; then
-    SCRIPT="70,b,b"
+    SCRIPT="70,b,b,b"
 elif [ "$SELECTION" = "69" ]; then
     SCRIPT="69,b,b,b"
 elif [ "$SELECTION" = "68" ]; then
@@ -494,18 +494,20 @@ if [ "$SELECTION" = "68" ]; then
     fi
 fi
 
-# 组70每帧是整屏重印；末帧须包含两轮完整断言和唯一完成记录。
+# 组70每帧是整屏重印；末帧须包含三轮完整断言、独立菜单行和唯一完成记录。
 if [ "$SELECTION" = "70" ]; then
     if ! printf '%s\n' "$OUT" | awk '
-        /^──── / { count=0; completed=0; native=0; user=0; bad=0; delete seen }
+        /^──── / { count=0; completed=0; native=0; user=0; look=0; columns=0; bad=0; delete seen }
         /^\[PASS\] TRAIN70_/ { count++; if (seen[$0]++) bad=1 }
         /^等待\[166\] +\[btn:166\]$/ { native++ }
+        /愛撫\[  0\] +TrainAlpha\[  2\] +TrainBeta\[ 17\] +\[btn:0,2,17\]$/ { columns++ }
+        /^▼\[－\]\[Look\]----------\[画像表示\]\[表示設定\] +\[btn:3003,816,3100\]$/ { look++ }
         /^等待\[440\] +\[btn:440\]$/ { user++ }
         /^\[TRAIN70\] completed/ {
             completed++
-            if ($0 != "[TRAIN70] completed rounds=2 assertions=25 failures=0") bad=1
+            if ($0 != "[TRAIN70] completed rounds=3 assertions=40 failures=0") bad=1
         }
-        END { exit (bad || completed != 1 || count != 25 || native != 2 || user != 1) }
+        END { exit (bad || completed != 1 || count != 40 || native != 3 || user != 2 || look != 1 || columns != 1) }
     '; then
         echo '[FAIL] TRAIN70: 稀疏编号按钮或命令单次执行断言不完整'
         ASSERT_OK=0

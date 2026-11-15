@@ -106,7 +106,7 @@ C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向
   原组19仍检验标题流程中非法调用DOTRAIN，与有无Train.csv无关。
 
 组70 `70_TRAIN_BUTTONS.ERB` 复用真实系统训练流程，运行
-`bash test/run_example.sh 70`（CTest：`test_train_buttons`，注入 `70,b,b`）：
+`bash test/run_example.sh 70`（CTest：`test_train_buttons`，注入 `70,b,b,b`）：
 
 - 第一轮只显示系统按钮 `等待[166]`；真实点击后直接执行 `COM440`，不经过 USERCOM。
 - 第二轮另显示脚本按钮 `等待[440]`；真实点击后由 USERCOM 备档 `TFLAG:3`，
@@ -114,12 +114,19 @@ C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向
 - 原复现脚本在 SOURCE_CHECK 无条件恢复备档并再次分派，第一轮会在 COM440 后误执行
   COM0，最终 SELECTCOM 也变成0。修复为仅在 `SELECTCOM == 999` 的占位命令路径
   恢复并分派；两轮均要求 COM440 恰好一次、COM0 零次、最终 SELECTCOM=440。
-- 修复前同一用例有2条失败；修复后25条断言全部通过。runner检查末帧完整断言、
-  按钮文字和提交值、两轮完成记录；共享系统钩子以 `FLAG:700` 隔离其他测试组。
+- 第三轮从运行中的 eraTW 提取 `SHOW_USERCOM → CALL LOOK_AT → PRINTL → PRINTFORMC`
+  顺序：不先换行；启用0/2/17/440四条系统指令，检查每行3列、25字符右对齐、
+  剩余 `等待[166]` 独立成行，以及 LOOK 的三个按钮独立成行，再真实点击脚本 `[440]`。
+  原实现复现截图中的粘行并触发3条布局失败；修复后共40条断言通过。
+- runner检查末帧完整断言、按钮文字与提交值、三轮完成记录；共享系统钩子以
+  `FLAG:700` 隔离其他测试组。现场 D-Bus 摘录、源码路径和复现见
+  [`data/train70-live-dbus.md`](data/train70-live-dbus.md)。
 
 显示号映射及 USERCOM 回退遵循私家版
-`emuera.em/Emuera/Runtime/Script/Process.SystemProc.cs:434-523`；此次修复位于示例脚本，
-没有改变引擎分派语义，也未改动外部 eraTW 游戏。
+`emuera.em/Emuera/Runtime/Script/Process.SystemProc.cs:434-523`；前两轮的恢复/分派修复位于示例脚本。
+第三轮修复引擎 `SystemHost::printC/printFlush` 接线：复用脚本 PRINTC 的定宽补齐，
+并在 `PrintFlush(false)` 时仅提交非空打印缓冲。训练编号分派语义保持一致；外部 eraTW
+游戏未修改。
 
 ## RESULT/RESULTS 与 eraTW USERCOM 按钮
 

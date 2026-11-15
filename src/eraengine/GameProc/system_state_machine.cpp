@@ -218,8 +218,8 @@ void SystemStateMachine::printLine(const QString& text) {
     if (m_host.printSingleLine) m_host.printSingleLine(text);
 }
 
-void SystemStateMachine::printCn(const QString& text, bool flush) {
-    if (m_host.printC) m_host.printC(text, flush);
+void SystemStateMachine::printCn(const QString& text, bool alignmentRight) {
+    if (m_host.printC) m_host.printC(text, alignmentRight);
     else if (m_host.print) m_host.print(text);
 }
 

@@ -47,6 +47,26 @@ C++ 侧的门（`ctest`）：`src/eraengine/test/test_diagnostic_limits.cpp`
 - **限流**：`TRYC`/`TRYCALLFORM` 缺目标时，同一 `(脚本, 目标)` 只报首次，总量封顶，
   另有一行汇总（外部成品游戏实测曾刷出 79,026 行）。
 
+## 图片合成、清除和源 G 生命周期回归
+
+运行 `bash test/run_example.sh 32`，或 `ctest --test-dir build -R '^test_image_flow$' --output-on-failure`。
+组32在临时游戏副本中执行 GSAVE/GLOAD，不改共享夹具的存档；必须完成249条语义断言、
+执行数量校验并输出 `[IMAGE32] completed assertions=249 expected=249 failures=0`。
+
+新增回归使用 `IMG32_CLEAR_*`、`IMG32_SET_*`、`IMG32_CM_*` 和 `IMG32_LIFE_*` 标签，覆盖：
+
+- 透明及半透明矩形 GCLEAR 的精确替换、矩形外保留；GSETCOLOR 只替换一个像素。
+- GDRAWG、GDRAWSPRITE 两条入口的非对称 RGB 通道循环和第5行 RGBA 平移。
+- SPRITECREATE 引用源 G：修改/清除立即可见，GDISPOSE 后失效，同ID重建后恢复；
+  已绘入另一 G 的像素不受源 G 或源精灵销毁影响。展示精灵的源 G 保留至游戏结束。
+
+`test_g_drawing` 补充裁剪、透明RGB字节、越界像素和刷新通知的底层检查；
+`test_resource_image` 检查源G销毁后不能回退到已钉住的旧像素。
+`test_qml_console` 的 `ConsoleView::test_spriteSourceDisposeRecreate` 分别从 PRINT_IMG 和
+HTML 图片入口检查同一delegate/URL在销毁后加载失败、重建后恢复，以及REDRAW发布时机；
+同时覆盖大小写资源名。销毁阶段的 `Failed to get image from provider` 是该测试预期的失效状态。
+C#依据及移植实现说明见 [QML绘制移植差异](change/language/QML绘制移植差异.md)。
+
 ## 参考树：两份 C# 实现，别引错
 
 仓库里有**两份** C# 源码，口径不同：

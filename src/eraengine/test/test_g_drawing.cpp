@@ -36,6 +36,7 @@
 #include <QFontMetrics>
 #include <QImage>
 #include <QStringList>
+#include <QTemporaryDir>
 
 #include "GameView/graphics_store.h"
 
@@ -135,22 +136,108 @@ int main(int argc, char* argv[]) {
         check(GraphicsStore::brushState(10) == QColor(255, 255, 255), "GGETBRUSH 回读画刷色");
     }
 
-    // ---- 运行期精灵跟随源 G 的后续合成，并在 G 释放后保留快照 ----
+    // ---- Exact pixel replacement differs from SourceOver drawing. ----
+    {
+        const QColor half(64, 128, 192, 128);
+        GraphicsStore::gCreate(31, 4, 4);
+        GraphicsStore::gClear(31, half);
+        check(GraphicsStore::gSetColor(31, QColor(0, 0, 0, 0), 1, 1),
+              "GSETCOLOR can erase a pixel");
+        check(GraphicsStore::gImage(31).pixelColor(1, 1) == QColor(0, 0, 0, 0)
+                  && GraphicsStore::gImage(31).pixelColor(0, 0) == half,
+              "GSETCOLOR replaces one pixel without blending the rest");
+        const QColor hiddenRgb(17, 33, 65, 0);
+        check(GraphicsStore::gSetColor(31, hiddenRgb, 2, 2)
+                  && GraphicsStore::gImage(31).pixelColor(2, 2) == hiddenRgb,
+              "GSETCOLOR preserves RGB even at alpha zero");
+        check(!GraphicsStore::gSetColor(31, half, -1, 0)
+                  && !GraphicsStore::gSetColor(31, half, 4, 0)
+                  && !GraphicsStore::gSetColor(-999, half, 0, 0),
+              "GSETCOLOR rejects missing G and out-of-bounds pixels");
+        GraphicsStore::gClearRectangle(31, hiddenRgb, QRect(-1, -1, 3, 3));
+        check(GraphicsStore::gImage(31).pixelColor(0, 0) == hiddenRgb
+                  && GraphicsStore::gImage(31).pixelColor(1, 1) == hiddenRgb
+                  && GraphicsStore::gImage(31).pixelColor(3, 3) == half,
+              "rectangular GCLEAR clips and preserves transparent RGB exactly");
+        GraphicsStore::gClearRectangle(31, half, QRect(1, 1, 1, 1));
+        check(GraphicsStore::gImage(31).pixelColor(1, 1) == half,
+              "rectangular GCLEAR writes semi-transparent ARGB exactly");
+        GraphicsStore::gClearRectangle(31, half, QRect(20, 20, 2, 2));
+        check(GraphicsStore::gImage(31).pixelColor(0, 0) == hiddenRgb,
+              "rectangular GCLEAR outside the image changes nothing");
+        GraphicsStore::gClear(31, Qt::red);
+        GraphicsStore::gFillRectangle(31, QColor(0, 0, 0, 0), QRect(0, 0, 4, 4));
+        check(GraphicsStore::gImage(31).pixelColor(0, 0) == QColor(Qt::red),
+              "GFILLRECTANGLE still uses alpha blending");
+        QTemporaryDir files;
+        const QString path = files.filePath("half.png");
+        check(files.isValid() && GraphicsStore::gSave(31, path), "save G for reload format regression");
+        check(GraphicsStore::spriteCreate("loaded_sprite", 31), "register sprite before GLOAD");
+        (void)GraphicsStore::takeDirtySpriteNames();
+        check(GraphicsStore::gLoad(31, path)
+                  && GraphicsStore::takeDirtySpriteNames().contains("LOADED_SPRITE"),
+              "GLOAD notifies sprites referencing the replaced pixels");
+        const QColor loadedPixel(12, 34, 56, 78);
+        check(GraphicsStore::gSetColor(31, loadedPixel, 0, 0)
+                  && GraphicsStore::gImage(31).pixelColor(0, 0) == loadedPixel,
+              "GLOAD keeps straight ARGB for exact later GSETCOLOR");
+        GraphicsStore::gClearRectangle(31, hiddenRgb, QRect(0, 0, 1, 1));
+        check(GraphicsStore::gImage(31).pixelColor(0, 0) == hiddenRgb,
+              "GLOAD supports exact transparent rectangle replacement");
+        GraphicsStore::spriteDispose("loaded_sprite");
+        GraphicsStore::gDispose(31);
+    }
+
+    // ---- GDI+ row-vector color matrices, asymmetric channels and offsets. ----
+    {
+        float cm[5][5] = {};
+        cm[0][1] = cm[1][2] = cm[2][0] = cm[3][3] = cm[4][4] = 1;
+        QImage image(1, 1, QImage::Format_ARGB32);
+        image.fill(QColor(32, 64, 128));
+        GraphicsStore::applyColorMatrix(image, cm);
+        check(image.pixelColor(0, 0) == QColor(128, 32, 64),
+              "asymmetric RGB cycle follows GDI+ row-vector order");
+        float translate[5][5] = {};
+        translate[4][0] = translate[4][3] = 1;
+        image.fill(Qt::transparent);
+        GraphicsStore::applyColorMatrix(image, translate);
+        check(image.pixelColor(0, 0) == QColor(Qt::red),
+              "fifth row translates red and alpha on transparent input");
+        float clamp[5][5] = {};
+        clamp[4][0] = 2; clamp[4][1] = -1; clamp[4][3] = 1;
+        GraphicsStore::applyColorMatrix(image, clamp);
+        check(image.pixelColor(0, 0) == QColor(Qt::red),
+              "matrix output channels clamp to byte range");
+    }
+
+    // ---- SpriteG references its G; GDISPOSE does not create a snapshot. ----
     {
         GraphicsStore::gCreate(31, 2, 2);
-        GraphicsStore::gClear(31, QColor(0, 0, 0, 0));
-        check(GraphicsStore::spriteCreate("live_sprite", 31), "创建运行期精灵视图");
-        check(GraphicsStore::gFillRectangle(31, QColor(0, 255, 0, 255), QRect(0, 0, 2, 2)),
-              "修改精灵来源 G");
-        const QImage live = GraphicsStore::spriteImage("live_sprite");
-        check(!live.isNull() && qAlpha(live.pixel(0, 0)) == 255 && qGreen(live.pixel(0, 0)) == 255,
-              "精灵读取到来源 G 的最新像素");
+        GraphicsStore::gClear(31, Qt::transparent);
+        check(GraphicsStore::spriteCreate("live_sprite", 31), "create a live sprite");
+        GraphicsStore::gFillRectangle(31, Qt::green, QRect(0, 0, 2, 2));
+        check(GraphicsStore::spriteImage("live_sprite").pixelColor(0, 0) == QColor(Qt::green),
+              "sprite sees later drawing into its G");
+        GraphicsStore::gClear(31, Qt::transparent);
+        check(GraphicsStore::spriteImage("live_sprite").pixelColor(0, 0).alpha() == 0,
+              "sprite sees source GCLEAR");
+        (void)GraphicsStore::takeDirtySpriteNames();
         GraphicsStore::gDispose(31);
-        const QImage snapshot = GraphicsStore::spriteImage("live_sprite");
-        check(!snapshot.isNull() && qAlpha(snapshot.pixel(0, 0)) == 255
-                  && qGreen(snapshot.pixel(0, 0)) == 255,
-              "来源 G 释放后精灵冻结为销毁瞬间的合成像素");
+        check(!GraphicsStore::spriteCreated("live_sprite")
+                  && GraphicsStore::hasRuntimeSprite("live_sprite")
+                  && GraphicsStore::spriteImage("live_sprite").isNull(),
+              "source disposal invalidates pixels while retaining sprite registration");
+        check(GraphicsStore::takeDirtySpriteNames().contains("LIVE_SPRITE"),
+              "source disposal invalidates displayed sprite pixels");
+        GraphicsStore::gCreate(31, 2, 2);
+        check(GraphicsStore::spriteCreated("live_sprite")
+                  && GraphicsStore::takeDirtySpriteNames().contains("LIVE_SPRITE"),
+              "source recreation restores the reference and notifies the display");
+        GraphicsStore::gClear(31, Qt::blue);
+        check(GraphicsStore::spriteImage("live_sprite").pixelColor(0, 0) == QColor(Qt::blue),
+              "recreated source exposes new pixels instead of an old snapshot");
         GraphicsStore::spriteDispose("live_sprite");
+        GraphicsStore::gDispose(31);
     }
 
     // ---- SPRITEDISPOSEALL：清运行期精灵（C# AppContents.SpriteDisposeAll）----

@@ -325,6 +325,41 @@ int main(int argc, char* argv[]) {
         GraphicsStore::clearAll();
     }
 
+    {
+        // A registered SpriteG with disposed G must not fall back to pinned pixels.
+        QTemporaryDir shadowRoot;
+        writeImage(shadowRoot.filePath("resources/live_provider.png"));
+        ResourceImageProvider::setRoot(shadowRoot.path());
+        ResourceImageProvider::clearPinnedImages();
+        GraphicsStore::gCreate(9002, 2, 2);
+        GraphicsStore::gClear(9002, Qt::red);
+        GraphicsStore::spriteCreate("live_provider", 9002);
+        check(ResourceImageProvider::pinImage("live_provider"), "pin live provider sprite");
+        ResourceImageProvider prov;
+        QSize size;
+        GraphicsStore::gClear(9002, Qt::blue);
+        check(prov.requestImage("live_provider", &size, {}).pixelColor(0, 0) == QColor(Qt::blue),
+              "provider reads changed G instead of pinned red pixels");
+        GraphicsStore::gClear(9002, Qt::transparent);
+        check(prov.requestImage("live_provider", &size, {}).pixelColor(0, 0).alpha() == 0,
+              "provider reads transparent GCLEAR instead of pinned pixels");
+        GraphicsStore::gDispose(9002);
+        check(prov.requestImage("live_provider", &size, {}).isNull() && size.isEmpty(),
+              "GDISPOSE invalidates provider output even with a pinned snapshot");
+        int width = -1, height = -1;
+        check(ResourceImageProvider::hasResource("live_provider")
+                  && !ResourceImageProvider::intrinsicSize("live_provider", width, height),
+              "disposed runtime sprite shadows same-name static resource dimensions");
+        GraphicsStore::gCreate(9002, 2, 2);
+        GraphicsStore::gClear(9002, Qt::green);
+        check(prov.requestImage("live_provider", &size, {}).pixelColor(0, 0) == QColor(Qt::green),
+              "recreated G restores provider output with new pixels");
+        GraphicsStore::spriteDispose("live_provider");
+        GraphicsStore::gDispose(9002);
+        ResourceImageProvider::clearPinnedImages();
+        ResourceImageProvider::setRoot(QString());
+    }
+
     qDebug() << "\n8) RESOURCES / 混合大小写目录（Linux 上兼容 Windows 游戏素材布局）";
     for (const QString& directory : {QStringLiteral("RESOURCES"), QStringLiteral("ReSoUrCeS")}) {
         QTemporaryDir assets;

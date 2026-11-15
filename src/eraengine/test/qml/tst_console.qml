@@ -2816,6 +2816,83 @@ TestCase {
         verify(lv.atTail, "回到末尾");
     }
 
+    function test_spriteSourceDisposeRecreate_data() {
+        return [{ tag: "printImage", html: false }, { tag: "printHtml", html: true }];
+    }
+
+    // Exercise the real store -> console publication -> QML reload path. Keep the
+    // same delegate and URL throughout; rebuilding the view would hide a missing
+    // spriteImagesChanged connection. Exercise case-insensitive ERB names too.
+    function test_spriteSourceDisposeRecreate(data) {
+        const sprite = data.html ? "pointer_blue" : "POINTER_BLUE";
+        const dirtyName = sprite.toUpperCase();
+        const changed = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+        changed.target = backend;
+        changed.signalName = "spriteImagesChanged";
+        verify(changed.valid);
+        try {
+            consoleFixture.redraw(backend, 0);
+            consoleFixture.makePointerImage();
+            if (data.html)
+                consoleFixture.printHtml(backend,
+                    "<img src='" + sprite + "' width='32px' height='16px'>");
+            else
+                backend.printImage(sprite, 200, 100);
+            backend.newline();
+            backend.flush();
+            consoleFixture.redraw(backend, 2);
+            view.syncView();
+            tryVerify(function() { return view.blockAt(0, 0) !== null; });
+            const block = view.blockAt(0, 0);
+            const image = findChild(block, "blockImage");
+            verify(image !== null);
+            tryCompare(image, "status", Image.Ready);
+            compare(consoleFixture.imagePixelColor(sprite), "#ff0000ff");
+            const source = String(image.source);
+            changed.clear();
+
+            verify(consoleFixture.disposePointerImageSource());
+            verify(!consoleFixture.hasImage(sprite), "disposed G cannot fall back to pinned blue pixels");
+            backend.flush();
+            compare(changed.count, 0, "REDRAW 0 defers sprite publication");
+            compare(image.status, Image.Ready, "current frame survives until explicit publication");
+            consoleFixture.redraw(backend, 2);
+            compare(changed.count, 1);
+            verify(changed.signalArguments[0][0].indexOf(dirtyName) >= 0);
+            tryCompare(image, "status", Image.Error);
+            compare(String(image.source), source, "failed reload preserves the source binding");
+            changed.clear();
+
+            // Publish GCREATE alone before painting, so GCLEAR cannot mask a
+            // missing creation notification. The original SpriteG revives.
+            verify(consoleFixture.createPointerImageSource());
+            backend.flush();
+            compare(changed.count, 0);
+            consoleFixture.redraw(backend, 2);
+            compare(changed.count, 1);
+            verify(changed.signalArguments[0][0].indexOf(dirtyName) >= 0);
+            tryCompare(image, "status", Image.Ready);
+            compare(consoleFixture.imagePixelColor(sprite), "#00000000");
+            changed.clear();
+
+            verify(consoleFixture.fillPointerImageSource("#ff0000"));
+            backend.flush();
+            compare(changed.count, 0);
+            consoleFixture.redraw(backend, 2);
+            compare(changed.count, 1);
+            verify(changed.signalArguments[0][0].indexOf(dirtyName) >= 0);
+            tryCompare(image, "status", Image.Ready);
+            compare(consoleFixture.imagePixelColor(sprite), "#ffff0000", "recreated source supplies fresh pixels");
+            compare(view.blockAt(0, 0), block, "publication keeps the original delegate");
+            compare(findChild(block, "blockImage"), image);
+            compare(String(image.source), source);
+        } finally {
+            changed.destroy();
+            backend.clearAll();
+            consoleFixture.disposePointerImageSource(true);
+        }
+    }
+
     // ---------------------------------------------------------------------
     // 运行期精灵「像素变了就重取」的接线（FL3.8 合成像 FACE_*）。
     //

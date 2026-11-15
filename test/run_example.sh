@@ -84,10 +84,10 @@ fi
 
 SELECTION="${1:-0}"
 RUN_GAME="$GAME"
-if [ "$SELECTION" = "35" ] || [ "$SELECTION" = "0" ] || [ "$SELECTION" = "9" ] || [ "$SELECTION" = "40" ] || [ "$SELECTION" = "68" ]; then
-    # SAVEGLOBAL/LOADGLOBAL use the game's sav/global.sav; execute against a
-    # disposable full copy so neither existing saves nor an absent file state
-    # in the shared test fixture can be changed.
+if [ "$SELECTION" = "35" ] || [ "$SELECTION" = "0" ] || [ "$SELECTION" = "9" ] || [ "$SELECTION" = "40" ] || [ "$SELECTION" = "68" ] || [ "$SELECTION" = "32" ]; then
+    # Save/global/image round trips write inside sav/; execute against a
+    # disposable full copy so existing saves and generated image files in the
+    # shared fixture cannot be changed.
     ISOLATED_GAME="$(mktemp -d "${TMPDIR:-/tmp}/emuera-group35.XXXXXX")"
     cp -a "$GAME/." "$ISOLATED_GAME/"
     RUN_GAME="$ISOLATED_GAME"
@@ -477,6 +477,20 @@ if [ "$SELECTION" = "35" ]; then
     if [ "${ERROR_OK:-1}" != "1" ]; then ASSERT_OK=0; fi
 else
     if printf '%s' "$OUT" | grep -q "全部断言通过" && ! printf '%s' "$OUT" | grep -Eq '^\[(FAIL|XPASS)\]'; then ASSERT_OK=1; else ASSERT_OK=0; fi
+fi
+
+if [ "$SELECTION" = "32" ]; then
+    if ! printf '%s\n' "$OUT" | awk '
+        /^──── / { completed=0; bad=0 }
+        /^\[IMAGE32\] completed/ {
+            completed++
+            if ($0 != "[IMAGE32] completed assertions=249 expected=249 failures=0") bad=1
+        }
+        END { exit (bad || completed != 1) }
+    '; then
+        echo '[FAIL] IMAGE32: missing complete pixel/lifecycle assertion run'
+        ASSERT_OK=0
+    fi
 fi
 
 if [ "$SELECTION" = "68" ]; then

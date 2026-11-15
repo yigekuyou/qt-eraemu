@@ -21,6 +21,7 @@
 
 #include <QDebug>
 #include <cmath>
+#include <algorithm>
 #include <QGuiApplication>
 #include <QPainter>
 #include <QSet>
@@ -51,7 +52,7 @@ QHash<QString, QPoint>& spritePosOverrides() {
 
 void GraphicsStore::markSpriteDirty(int gId) {
     for (auto it = sprites().constBegin(); it != sprites().constEnd(); ++it) {
-        if (it->created && it->sourceGId == gId)
+        if (it->sourceGId == gId)
             dirtySprites().insert(it.key());
     }
 }
@@ -64,15 +65,15 @@ QStringList GraphicsStore::takeDirtySpriteNames() {
 }
 
 bool GraphicsStore::hasRuntimeSprite(const QString& name) {
-    const Sprite* s = sprite(name);
-    return s && s->created;
+    return sprite(name) != nullptr;
 }
 
 bool GraphicsStore::gCreate(int id, int width, int height) {
     if (width <= 0 || height <= 0 || width > 8192 || height > 8192) return false;
-    QImage image(width, height, QImage::Format_ARGB32_Premultiplied);
+    QImage image(width, height, QImage::Format_ARGB32);
     image.fill(Qt::transparent);
     gImages().insert(id, image);
+    markSpriteDirty(id);
     return true;
 }
 
@@ -83,27 +84,15 @@ bool GraphicsStore::gCreateFromFile(int id, const QString& resourceName) {
     // loadImageFile：Qt 解不了的图（eraTW 的 34 字节全透明 ダミー.webp）也要拿到尺寸
     QImage image = ResourceImageProvider::loadImageFile(path);
     if (image.isNull()) return false;
-    gImages().insert(id, image.convertToFormat(QImage::Format_ARGB32_Premultiplied));
+    gImages().insert(id, image.convertToFormat(QImage::Format_ARGB32));
+    markSpriteDirty(id);
     return true;
 }
 
 bool GraphicsStore::gDispose(int id) {
-    // 源 G 被销毁前先把当前像素固化成精灵快照：C# 的 ASprite 拥有自己的位图，
-    // 而 FL3.8 的 FACE_* 是从 dummy.webp（全透明）建精灵、之后才往 G 上叠层，
-    // 所以 s->image 里是透明快照。若不在销毁瞬间刷新，G 一没了就没有活像素可读，
-    // 合成像会整张变透明（表现为「没有精灵合成图片了」）。
-    auto git = gImages().constFind(id);
-    if (git != gImages().constEnd()) {
-        const QImage& current = *git;
-        for (auto it = sprites().begin(); it != sprites().end(); ++it) {
-            if (!it->created || it->sourceGId != id) continue;
-            const QRect rect = it->sourceRect.isNull()
-                                   ? current.rect()
-                                   : it->sourceRect.intersected(current.rect());
-            if (!rect.isEmpty()) it->image = current.copy(rect);
-        }
-    }
-    return gImages().remove(id) > 0;
+    if (!gImages().remove(id)) return false;
+    markSpriteDirty(id);
+    return true;
 }
 
 bool GraphicsStore::gCreated(int id) {
@@ -114,6 +103,30 @@ bool GraphicsStore::gClear(int id, const QColor& color) {
     auto it = gImages().find(id);
     if (it == gImages().end()) return false;
     it->fill(color.isValid() ? color : QColor(0, 0, 0, 0));
+    markSpriteDirty(id);
+    return true;
+}
+
+bool GraphicsStore::gClearRectangle(int id, const QColor& color, const QRect& rect) {
+    auto it = gImages().find(id);
+    if (it == gImages().end()) return false;
+    // Replace straight ARGB bytes exactly, including RGB at alpha zero.
+    // A painter may round channels through premultiplied intermediate pixels.
+    const QRect clipped = rect.intersected(it->rect());
+    if (clipped.isEmpty()) return true;
+    for (int y = clipped.top(); y <= clipped.bottom(); ++y) {
+        QRgb* row = reinterpret_cast<QRgb*>(it->scanLine(y));
+        std::fill_n(row + clipped.left(), clipped.width(), color.rgba());
+    }
+    markSpriteDirty(id);
+    return true;
+}
+
+bool GraphicsStore::gSetColor(int id, const QColor& color, int x, int y) {
+    auto it = gImages().find(id);
+    if (it == gImages().end() || !it->rect().contains(x, y)) return false;
+    // Keep straight ARGB bytes: SetPixel must preserve even transparent RGB.
+    it->setPixelColor(x, y, color);
     markSpriteDirty(id);
     return true;
 }
@@ -170,11 +183,9 @@ bool GraphicsStore::spriteCreate(const QString& name, int gId, const QRect& rect
     const QImage src = gImage(gId);
     if (src.isNull()) return false;   // C#：G 未建立 -> 0
     Sprite sprite;
-    sprite.created = true;
     sprite.sourceGId = gId;
     sprite.sourceRect = rect.isNull() ? src.rect() : rect;
-    sprite.image = rect.isNull() ? src : src.copy(rect);
-    if (sprite.image.isNull()) return false;
+    if (sprite.sourceRect.intersected(src.rect()).isEmpty()) return false;
     sprites().insert(name.toUpper(), sprite);
     dirtySprites().insert(name.toUpper());   // 新建精灵本身就是要画的东西
     return true;
@@ -191,6 +202,7 @@ bool GraphicsStore::spriteSetPos(const QString& name, int x, int y) {
     const QString key = name.toUpper();
     auto it = sprites().find(key);
     if (it != sprites().end()) {
+        if (!gCreated(it->sourceGId)) return false;
         it->posX = x;
         it->posY = y;
         return true;
@@ -203,7 +215,8 @@ bool GraphicsStore::spriteSetPos(const QString& name, int x, int y) {
 }
 
 bool GraphicsStore::spriteBasePos(const QString& name, int& x, int& y) {
-    if (const Sprite* s = sprite(name); s && s->created) {
+    if (const Sprite* s = sprite(name)) {
+        if (!gCreated(s->sourceGId)) return false;
         x = s->posX;
         y = s->posY;
         return true;
@@ -223,23 +236,15 @@ bool GraphicsStore::spriteBasePos(const QString& name, int& x, int& y) {
 
 bool GraphicsStore::spriteCreated(const QString& name) {
     const Sprite* s = sprite(name);
-    return s && s->created;
+    return s && gCreated(s->sourceGId);
 }
 
 QImage GraphicsStore::spriteImage(const QString& name) {
     const Sprite* s = sprite(name);
-    if (s && s->created) {
-        // A runtime sprite is a view of its source G until that G is disposed.
-        // This matters for FL3.8 FACE_*: the sprite is first created from a
-        // transparent dummy, then the same G is filled by GDRAWSPRITE layers.
+    if (s) {
         const QImage current = gImage(s->sourceGId);
-        if (!current.isNull()) {
-            const QRect rect = s->sourceRect.isNull() ? current.rect()
-                                                        : s->sourceRect.intersected(current.rect());
-            if (!rect.isEmpty()) return current.copy(rect);
-        }
-        // After the source G is gone, preserve SPRITECREATE snapshot semantics.
-        return s->image;
+        if (current.isNull()) return {};
+        return current.copy(s->sourceRect);
     }
     // 静态资源回退：C# 的 imageDictionary 包含 resources 装载的所有精灵，
     // GDRAWSPRITE / SPRITEWIDTH 等对 "55_A1" 这类资源名同样有效。
@@ -254,7 +259,7 @@ const GraphicsStore::Sprite* GraphicsStore::sprite(const QString& name) {
 bool GraphicsStore::applyColorMatrix(QImage& image, const float colorMatrix[5][5]) {
     if (image.isNull()) return false;
     QImage argb = image.convertToFormat(QImage::Format_ARGB32);
-    // GDI+ ColorMatrix：行 = 输出通道（R,G,B,A,平移），列 = 输入分量（R,G,B,A,w）
+    // GDI+ uses a row vector (R,G,B,A,1) * matrix; row 4 translates RGBA.
     for (int y = 0; y < argb.height(); ++y) {
         QRgb* line = reinterpret_cast<QRgb*>(argb.scanLine(y));
         for (int x = 0; x < argb.width(); ++x) {
@@ -262,9 +267,9 @@ bool GraphicsStore::applyColorMatrix(QImage& image, const float colorMatrix[5][5
             const float in[4] = { float(qRed(c)), float(qGreen(c)), float(qBlue(c)), float(qAlpha(c)) };
             float out[4];
             for (int row = 0; row < 4; ++row) {
-                float v = colorMatrix[row][4] * 255.0f;   // 平移行（0..1 -> 0..255）
+                float v = colorMatrix[4][row] * 255.0f;   // 平移行（0..1 -> 0..255）
                 for (int col = 0; col < 4; ++col)
-                    v += in[col] * colorMatrix[row][col];
+                    v += in[col] * colorMatrix[col][row];
                 out[row] = qBound(0.0f, v, 255.0f);
             }
             line[x] = qRgba(int(out[0]), int(out[1]), int(out[2]), int(out[3]));
@@ -470,7 +475,8 @@ bool GraphicsStore::gLoad(int id, const QString& path) {
     if (path.isEmpty()) return false;
     QImage image(path);
     if (image.isNull()) return false;
-    gImages().insert(id, image);
+    gImages().insert(id, image.convertToFormat(QImage::Format_ARGB32));
+    markSpriteDirty(id);
     return true;
 }
 

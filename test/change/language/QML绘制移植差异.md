@@ -91,3 +91,26 @@ Qt 官方 `QAbstractItemModel` 文档要求模型通过标准信号通知数据�
 - eraTetris 实际运行时的帧率和输入响应。
 
 若舞台数据生成成为瓶颈，后续可评估 C++ 绘制表面或图片/纹理缓存。但当前模型分离已经保证历史日志更新不会直接重建固定舞台 delegate。
+
+## G 图像颜色、清除与精灵生命周期（2026-11）
+
+C#基线 `Emuera/Content/CroppedImage.cs` 的 `ASpriteSingle.BaseImage`、`IsCreated`
+和 `SpriteG`，以及私家版 `emuera.em/Emuera/UI/Game/Image/CroppedImage.cs:44-90,129-139`
+均持有源GraphicsImage引用。精灵不拥有销毁源G时的像素快照。当前GraphicsStore保存源G的ID
+和裁剪矩形：源G修改/清除反映到精灵；GDISPOSE使其失效；同ID重建恢复引用。
+源G销毁、创建时通知QML重新取图，运行期精灵名称仍已登记但失效时，provider禁止用pin副本或
+同名静态资源复活它。资源整体卸载后的最后一屏pin回退策略仍然保留，这是显示层策略，
+不能用来证明C#运行时精灵在GDISPOSE后仍有效。
+
+颜色矩阵按GDI+行向量解释，输入行、输出列，最后一行平移RGBA；GDRAWG/GDRAWSPRITE
+共享此实现。GCLEAR矩形与GSETCOLOR直接替换像素，普通绘制和GFILLRECTANGLE保持Alpha混合。
+G存储使用非预乘ARGB32，确保半透明和Alpha为零时的RGB仍可精确读回；GLOAD也统一此格式。
+矩形GCLEAR的私家版依据为 `emuera.em/Emuera/UI/Game/Image/GraphicsImage.cs:114-122`，
+单像素写入依据为同文件`:526-531`。
+
+普通叠图没有按时间到期的寿命。私家版在SHOP/FIRST或读档结束卸载可重建的合成位图，
+保留drawImgList并在Load时重建（`AppContents.cs:201-209`、`GraphicsImage.cs:733-748`）；
+当前移植没有复制这一按场景卸载优化。帧延迟用于循环动画，不控制精灵销毁。
+
+回归由组32的249条语义断言与执行数量校验、`test_g_drawing`、`test_resource_image`、
+`test_qml_console`的 `ConsoleView::test_spriteSourceDisposeRecreate` 共同覆盖。

@@ -395,8 +395,8 @@ Item {
         target: block.backend
         function onSpriteImagesChanged(names) {
             if (block.kind !== "image" || !block.blockData) return
-            const n1 = block.blockData.text
-            const n2 = block.blockData.imageButton
+            const n1 = String(block.blockData.text || "").toUpperCase()
+            const n2 = String(block.blockData.imageButton || "").toUpperCase()
             if (names.length > 0 && names.indexOf(n1) < 0 && names.indexOf(n2) < 0) return
             block.imagesUnloaded = true
             block.imagesUnloaded = false

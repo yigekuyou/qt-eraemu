@@ -30,9 +30,9 @@
 ;---- 组7：私有数组在 IF/SIF 中查询时的广域数组对照 ----
 #DIM NUMFUNC_GLOBAL_7, 4
 
-;---- 组34 用：GDRAWSPRITE 第 7 实参的颜色矩阵（eraTW CN_GRAPHIC 的カラーマトリクス同型）----
+;---- 组32 用：GDRAWSPRITE 第 7 实参的颜色矩阵（eraTW CN_GRAPHIC 的カラーマトリクス同型）----
 ;以 `WEBP_CM:0:0` 传入，运行期从该元素起读 5×5 个整数各除以 256。
-;行 = 输出通道（R,G,B,A,平移），列 = 输入分量（R,G,B,A,w）—— GDI+ ColorMatrix 语义。
+;行 = 输入分量（R,G,B,A,1），列 = 输出通道；第 5 行平移 RGBA —— GDI+ 行向量语义。
 #DIM WEBP_CM, 5, 5
 
 ; 具名语义回归计数；由 ASSERT helpers 递增，组入口检查实际执行数量。

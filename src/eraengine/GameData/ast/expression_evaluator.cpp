@@ -2279,7 +2279,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         //   6 参：id, cARGB, x, y, w, h        -> 只清除该矩形（SetClip+Clear+ResetClip）
         // 6 参形态由扩展经 ast.widenCoreArgs 放宽实参个数区间后到达这里。
         if (node.arguments().size() >= 6) {
-            out = QVariant::fromValue<qint64>(GraphicsStore::gFillRectangle(
+            out = QVariant::fromValue<qint64>(GraphicsStore::gClearRectangle(
                 I(0), QColor::fromRgba(static_cast<QRgb>(I(1))),
                 QRect(static_cast<int>(I(2)), static_cast<int>(I(3)),
                       static_cast<int>(I(4)), static_cast<int>(I(5)))) ? 1 : 0);
@@ -2300,19 +2300,12 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         return true;
     }
     case BuiltinOp::GSetColor: {
-        // GSETCOLOR id, cARGB, x, y：单像素填充
-        auto it = GraphicsStore::gImage(I(0));
-        if (it.isNull()) { out = QVariant::fromValue<qint64>(0); return true; }
-        const int x = static_cast<int>(I(2)), y = static_cast<int>(I(3));
-        if (x < 0 || y < 0 || x >= it.width() || y >= it.height()) {
-            out = QVariant::fromValue<qint64>(0);
-            return true;
-        }
-        it.setPixel(x, y, QColor::fromRgba(static_cast<QRgb>(I(1))).rgba());
-        GraphicsStore::gDrawImage(I(0), it, it.rect());
-        out = QVariant::fromValue<qint64>(1);
+        out = QVariant::fromValue<qint64>(GraphicsStore::gSetColor(
+            I(0), QColor::fromRgba(static_cast<QRgb>(I(1))),
+            static_cast<int>(I(2)), static_cast<int>(I(3))) ? 1 : 0);
         return true;
     }
+
     case BuiltinOp::GGetColor: {
         const QImage image = GraphicsStore::gImage(I(0));
         const int x = static_cast<int>(I(1)), y = static_cast<int>(I(2));
@@ -2320,7 +2313,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
             out = QVariant::fromValue<qint64>(-1);
             return true;
         }
-        const QRgb c = image.pixel(x, y);
+        const QRgb c = image.pixelColor(x, y).rgba();
         // 对齐 C# GraphicsGetColorMethod：`c.ToArgb() & 0xFFFFFFFF`（ARGB 无符号 32 位）。
         // 此前写成 `(c << 24) | r<<16 | g<<8 | b` —— 高位重复左移，返回值是垃圾。
         out = QVariant::fromValue<qint64>(static_cast<qint64>(c) & 0xFFFFFFFFLL);
@@ -2372,11 +2365,16 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         // resources 下所有 csv 条目注册成精灵，eraTW 用
         // `SPRITECREATED("55_A1")` 检查资源是否安装）任一存在即真。
         out = QVariant::fromValue<qint64>(
-            (GraphicsStore::spriteCreated(S(0)) || ResourceImageProvider::hasResource(S(0))) ? 1 : 0);
+            (GraphicsStore::hasRuntimeSprite(S(0)) ? GraphicsStore::spriteCreated(S(0))
+                                                : ResourceImageProvider::hasResource(S(0))) ? 1 : 0);
         return true;
     }
     case BuiltinOp::SpriteWidth:
     case BuiltinOp::SpriteHeight: {
+        if (GraphicsStore::hasRuntimeSprite(S(0)) && !GraphicsStore::spriteCreated(S(0))) {
+            out = QVariant::fromValue<qint64>(0);
+            return true;
+        }
         QImage image = GraphicsStore::spriteImage(S(0));
         int width = image.width(), height = image.height();
         if (image.isNull() && ResourceImageProvider::intrinsicSize(S(0), width, height)) {
@@ -2420,7 +2418,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
             out = QVariant::fromValue<qint64>(-1);
             return true;
         }
-        const QRgb c = image.pixel(x, y);
+        const QRgb c = image.pixelColor(x, y).rgba();
         out = QVariant::fromValue<qint64>((qint64(qAlpha(c)) << 24) | qRed(c) << 16 | qGreen(c) << 8 | qBlue(c));
         return true;
     }

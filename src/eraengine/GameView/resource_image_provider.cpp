@@ -419,6 +419,8 @@ bool ResourceImageProvider::intrinsicSize(const QString& id, int& width, int& he
         }
     }
 
+    if (GraphicsStore::hasRuntimeSprite(normalized)) return false;
+
     const auto atlasIt = s_atlas.constFind(normalized);
     if (atlasIt != s_atlas.constEnd()) {
         const Sprite& sprite = atlasIt.value();
@@ -525,6 +527,12 @@ QImage ResourceImageProvider::requestImage(const QString& id, QSize* size, const
         if (requestedSize.isValid() && !requestedSize.isEmpty())
             image = image.scaled(requestedSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
         return image;
+    }
+    // An existing SpriteG with a disposed source is invalid, not a missing
+    // registration. Neither a pinned copy nor a same-name CSV may revive it.
+    if (GraphicsStore::hasRuntimeSprite(normalizedId)) {
+        if (size) *size = QSize();
+        return {};
     }
     // 精灵已经没了才退回 pin 住的像素：QUIT/RESETDATA 之后资源根与运行期精灵都
     // 清空了，但最后一屏仍要画出来（C# ConsoleImagePart 持有 cImage 的语义）。

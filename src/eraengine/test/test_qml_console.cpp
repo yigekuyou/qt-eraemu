@@ -118,6 +118,23 @@ public:
         GraphicsStore::gClear(9876, QColor(Qt::blue));
         GraphicsStore::spriteCreate(QStringLiteral("pointer_blue"), 9876);
     }
+    // Keep the SpriteG registration while disposing/recreating only its source.
+    Q_INVOKABLE bool disposePointerImageSource(bool removeSprite = false) {
+        if (removeSprite)
+            GraphicsStore::spriteDispose(QStringLiteral("pointer_blue"));
+        return GraphicsStore::gDispose(9876);
+    }
+    Q_INVOKABLE bool createPointerImageSource() {
+        return GraphicsStore::gCreate(9876, 160, 80);
+    }
+    Q_INVOKABLE bool fillPointerImageSource(const QColor& color) {
+        return GraphicsStore::gClear(9876, color);
+    }
+    Q_INVOKABLE QString imagePixelColor(const QString& id) {
+        ResourceImageProvider provider;
+        const QImage image = provider.requestImage(id, nullptr, QSize());
+        return image.isNull() ? QString() : image.pixelColor(0, 0).name(QColor::HexArgb);
+    }
     Q_INVOKABLE void printHtml(QObject* object, const QString& html) {
         qobject_cast<ConsoleBackend*>(object)->printTemplate(
             PrintTemplateCompiler::parseRuntimeMarkup(html));

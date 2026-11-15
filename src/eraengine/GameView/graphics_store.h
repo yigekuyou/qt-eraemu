@@ -39,15 +39,10 @@
 class GraphicsStore {
 public:
     struct Sprite {
-        // Keep the original snapshot for the lifetime of the sprite (C# sprites
-        // remain usable after their source G is disposed), but also retain the
-        // source G and crop.  FL3.8 creates FACE_* from a transparent dummy and
-        // then draws the layers into that same G; SPRITECREATE must expose the
-        // current G pixels while the G is alive.
-        QImage image;
+        // C# SpriteG references its source GraphicsImage, including after that G
+        // is disposed/recreated. It never owns a frozen copy of the pixels.
         int    sourceGId = -1;
         QRect  sourceRect;
-        bool   created = false;
         int    posX = 0;
         int    posY = 0;
     };
@@ -58,6 +53,8 @@ public:
     static bool gDispose(int id);
     static bool gCreated(int id);
     static bool gClear(int id, const QColor& color);
+    static bool gClearRectangle(int id, const QColor& color, const QRect& rect);
+    static bool gSetColor(int id, const QColor& color, int x, int y);
     static bool gFillRectangle(int id, const QColor& color, const QRect& rect);
     // 把 src 图像画到 id 的 destRect（自动缩放）；colorMatrix 非空时逐像素变换
     static bool gDrawImage(int id, const QImage& src, const QRect& destRect,
@@ -80,6 +77,7 @@ public:
     // 所以这里只做 O(1) 记账，由 ConsoleBackend 在模型刷新末尾发一次信号。
     static void markSpriteDirty(int gId);
     [[nodiscard]] static QStringList takeDirtySpriteNames();
+    // Registration exists even when its source G is currently disposed.
     [[nodiscard]] static bool hasRuntimeSprite(const QString& name);
     static bool spriteSetPos(const QString& name, int x, int y);
     [[nodiscard]] static bool spriteCreated(const QString& name);

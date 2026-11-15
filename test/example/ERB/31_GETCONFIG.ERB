@@ -13,7 +13,7 @@
 ;     字符串/字符原样（GETCONFIGS）
 ;   · **可读范围 = ConfigCode 里申报过的项**（ウィンドウ高さ=640 / 履歴ログの行数=5000
 ;     都走 default 分支）；不在 ConfigCode 里的名字 C# 抛错、本移植宽容为 0
-;   · 缺项回落 C# 内建默认（PBANDの初期値 4 / COM_ABLE初期値 1 …）
+;   · 缺项回落 C# 内建默认（PBANDの初期値 4 / RELATIONの初期値 0 …）
 ;   · eraTW 的像素换算不再除零
 ;************************************************************************
 
@@ -60,14 +60,15 @@ FAILS += RESULT
 CALL ASSERT_EQ, GETCONFIG("不存在的配置项"), 0, "不存在的键 -> 0"
 FAILS += RESULT
 
-;--- 5) 缺项回落 C# 内建默认（这些键不在 _default.config 里） ---
+;--- 5) 缺项回落 C# 内建默认；COM_ABLE 则验证显式覆盖 ---
 CALL ASSERT_EQ, GETCONFIG("PBANDの初期値"), 4, "缺项默认：PBANDの初期値=4"
 FAILS += RESULT
 CALL ASSERT_EQ, GETCONFIG("RELATIONの初期値"), 0, "缺项默认：RELATIONの初期値=0"
 FAILS += RESULT
 CALL ASSERT_EQ, GETCONFIG("販売アイテム数"), 100, "缺项默认：販売アイテム数=100"
 FAILS += RESULT
-CALL ASSERT_EQ, GETCONFIG("COM_ABLE初期値"), 1, "缺项默认：COM_ABLE初期値=1"
+; 稀疏训练菜单只允许 COM_ABLE 明确返回非零的指令。
+CALL ASSERT_EQ, GETCONFIG("COM_ABLE初期値"), 0, "显式配置：COM_ABLE初期値=0"
 FAILS += RESULT
 CALL ASSERT_EQ, GETCONFIG("表示するセーブデータ数"), 20, "缺项默认：表示するセーブデータ数=20"
 FAILS += RESULT

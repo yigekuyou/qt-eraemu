@@ -41,6 +41,7 @@
 #   ./test/run_example.sh 67       # 游戏用法语义边界（226条，含共享数组切片）
 #   ./test/run_example.sh 68       # Train.csv -> TRAIN -> SHOP -> SAVEDATA/LOADDATA
 #   ./test/run_example.sh 69       # eraTW USERCOM CSV角色下标/多维变量/真实按钮点击
+#   ./test/run_example.sh 70       # 稀疏训练显示号/原始号真实点击、命令只执行一次
 #
 # 注意：组 59 的脚本序列与 FLOW/INPUT/TREE/ROOT.ERB 的 B1..B9 一一对应，
 #       改顺序必须两边同时改（每个 CALL IN_FLOW_USERCOM 消耗一条注入）。
@@ -95,11 +96,13 @@ fi
 if [ "$SELECTION" = "0" ]; then
     # 全部自动：菜单选 0，随后 14 个填充值供「输入族」消费
     SCRIPT="0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"
+elif [ "$SELECTION" = "70" ]; then
+    SCRIPT="70,b,b"
 elif [ "$SELECTION" = "69" ]; then
     SCRIPT="69,b,b,b"
 elif [ "$SELECTION" = "68" ]; then
-    # Disabled COM2 occupies display slot 0; slot 1 must dispatch real ID 17.
-    SCRIPT="68,1"
+    # Named commands 0..165 consume slots; display slot 17 dispatches real ID 17.
+    SCRIPT="68,17"
 elif [ "$SELECTION" = "11" ]; then
     # 11_INPUT.ERB：注入1 INPUT=42，2 INPUTS，3 ONEINPUT=7，4 ONEINPUTS=A；
     # 5..8 四个限时输入的成功路径；9..11 WAIT/WAITANYKEY/FORCEWAIT。
@@ -487,6 +490,24 @@ if [ "$SELECTION" = "68" ]; then
         END { exit (bad || completed != 1 || count != 74) }
     '; then
         echo "[FAIL] TRAIN68: incomplete training/save/load contract"
+        ASSERT_OK=0
+    fi
+fi
+
+# 组70每帧是整屏重印；末帧须包含两轮完整断言和唯一完成记录。
+if [ "$SELECTION" = "70" ]; then
+    if ! printf '%s\n' "$OUT" | awk '
+        /^──── / { count=0; completed=0; native=0; user=0; bad=0; delete seen }
+        /^\[PASS\] TRAIN70_/ { count++; if (seen[$0]++) bad=1 }
+        /^等待\[166\] +\[btn:166\]$/ { native++ }
+        /^等待\[440\] +\[btn:440\]$/ { user++ }
+        /^\[TRAIN70\] completed/ {
+            completed++
+            if ($0 != "[TRAIN70] completed rounds=2 assertions=25 failures=0") bad=1
+        }
+        END { exit (bad || completed != 1 || count != 25 || native != 2 || user != 1) }
+    '; then
+        echo '[FAIL] TRAIN70: 稀疏编号按钮或命令单次执行断言不完整'
         ASSERT_OK=0
     fi
 fi

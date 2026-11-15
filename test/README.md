@@ -87,12 +87,15 @@ C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向
 
 - `test_csv_name_tables` 使用混合大小写 `tRaIn.CsV`、稀疏编号 2/17 和冲突的
   `TRAINNAME.csv`，验证核心映射优先、未知名称返回 -1、清空后无残留。
-- `test/example/CSV/Train.csv` 使用稀疏编号 2/17；组24增加14条真实装载断言，
-  检查名称值、空号、容量、名称下标、`GETNUM`/`GETNUMB` 及遍历。
+- `test/example/CSV/Train.csv` 使用编号 0..165、440、999，保留 2=`TrainAlpha`、
+  17=`TrainBeta`。组24检查名称值、稀疏空洞、容量、名称下标、`GETNUM`/`GETNUMB`
+  及遍历；440=`等待`、999=`ダミー`，反查必须返回原始编号，不能压缩为显示号166/167。
+  稀疏训练夹具与按钮断言集中在此示例游戏中。
+  `_default.config` 显式设置 `COM_ABLE初期値:0`，组31同时检查该配置覆盖值。
 - 组68 `68_TRAIN_SAVE.ERB` 单独执行真实系统流程：`BEGIN TRAIN → EVENTTRAIN →
   SHOW_STATUS → COM_ABLE2/17 → SHOW_USERCOM → 系统输入 → EVENTCOM → COM17 →
   SOURCE_CHECK → EVENTCOMEND → BEGIN SHOP → SAVEDATA → LOADDATA → SYSTEM_LOADEND → EVENTLOAD`。
-  COM2不可用但占显示号0，输入显示号1必须执行实际编号17。74条具名断言检查顺序、
+  命名但不可用的指令仍占显示号，输入显示号17必须执行实际编号17。74条具名断言检查顺序、
   SELECTCOM/PREVCOM/NEXTCOM、各阶段复位时机、双角色数值与字符串，以及存档后污染内存再读回。
   C# 在 SOURCE_CHECK 返回后清空全角色 SOURCE，不能提前清，也不能把它保存成上一轮残值。
   普通存档恢复变量数据；LOADDATA 清除原调用栈并转入加载钩子，不恢复训练菜单的执行位置。
@@ -101,6 +104,22 @@ C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向
   存档写入临时复制的游戏目录并在测试后删除，不触碰已有存档。组40同样隔离执行。
 - 组68涉及 BEGIN/LOADDATA 清栈，独立运行；组0包含组24的Train.csv查表检查。
   原组19仍检验标题流程中非法调用DOTRAIN，与有无Train.csv无关。
+
+组70 `70_TRAIN_BUTTONS.ERB` 复用真实系统训练流程，运行
+`bash test/run_example.sh 70`（CTest：`test_train_buttons`，注入 `70,b,b`）：
+
+- 第一轮只显示系统按钮 `等待[166]`；真实点击后直接执行 `COM440`，不经过 USERCOM。
+- 第二轮另显示脚本按钮 `等待[440]`；真实点击后由 USERCOM 备档 `TFLAG:3`，
+  再 `DOTRAIN 999 → COM999 → SOURCE_CHECK → COM440`。
+- 原复现脚本在 SOURCE_CHECK 无条件恢复备档并再次分派，第一轮会在 COM440 后误执行
+  COM0，最终 SELECTCOM 也变成0。修复为仅在 `SELECTCOM == 999` 的占位命令路径
+  恢复并分派；两轮均要求 COM440 恰好一次、COM0 零次、最终 SELECTCOM=440。
+- 修复前同一用例有2条失败；修复后25条断言全部通过。runner检查末帧完整断言、
+  按钮文字和提交值、两轮完成记录；共享系统钩子以 `FLAG:700` 隔离其他测试组。
+
+显示号映射及 USERCOM 回退遵循私家版
+`emuera.em/Emuera/Runtime/Script/Process.SystemProc.cs:434-523`；此次修复位于示例脚本，
+没有改变引擎分派语义，也未改动外部 eraTW 游戏。
 
 ## RESULT/RESULTS 与 eraTW USERCOM 按钮
 

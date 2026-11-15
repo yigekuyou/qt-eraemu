@@ -403,8 +403,8 @@ QSharedPointer<ExpressionNode> ErbLoader::resolveExpr(
     // 常量名下标：CFLAG:ARG:現在位置（对齐 C# ConstantData.isDefined）
     if (m_constantTable) {
         const ConstantTable* ct = m_constantTable;
-        parser.setConstantNameProvider([ct](const QString& var, const QString& name) {
-            return ct->indexForVariable(var, name) >= 0;
+        parser.setConstantNameProvider([ct](const QString& var, const QString& name, int position, int count) {
+            return ct->indexForVariable(var, name, position, count) >= 0;
         });
     }
     // `#DIM CONST NAME = value`：与收尾流水线同一份折叠实现（唯一查值入口
@@ -468,34 +468,44 @@ ScannedFile ErbLoader::scanFileDeclarations(const QString& content, bool isHeade
 // ---------------------------------------------------------------------------
 // 声明登记（唯一的登记入口）：消费预扫描已经算好的 Scan
 // ---------------------------------------------------------------------------
-void ErbLoader::preRegisterDeclarations(const QStringList& files,
+void ErbLoader::setDeclarationsReadyCallback(std::function<bool()> callback) {
+    m_declarationsReadyCallback = std::move(callback);
+}
+
+bool ErbLoader::preRegisterDeclarations(const QStringList& files,
                                         const QHash<QString, ScannedFile>& scanned) {
-    if (!m_parseTable) return;
-    // 本函数在 GUI 线程上跑：期间心跳定时器（也在 GUI 线程）无法触发，
-    // 所以进度直接在循环里打印 —— 逐行日志是同步写的，主线程就算被占住，
-    // 已经写出的行也已经进了 logcat，真机上就能看到「登记到第几个文件」。
-    QElapsedTimer progressClock;
-    progressClock.start();
-    int processed = 0;
-    const int reportEvery = 200;   // 文件数：eraTW 2260 → 约 11 行
-    m_parseTable->setDeclarationMacroNames(m_preprocessor.macros());
-    m_parseTable->beginDeclarationPreRegistration();
-    for (const QString& f : files) {
-        // 段身份 = (脚本名, 段起点行)：脚本名与 loadScript / parseOneFile 用同一个
-        // scriptNameFor（相对 root 的路径）—— 扫描时已按这个身份写好，这里只读取。
-        const auto it = scanned.constFind(f);
-        Q_ASSERT_X(it != scanned.constEnd(), "ErbLoader::preRegisterDeclarations",
-                   "预扫描结果缺失：声明登记与扫描必须来自同一次读取");
-        if (it == scanned.constEnd()) continue;
-        for (const declscan::DeclarationSite& site : it.value().scan.declarations)
-            m_parseTable->preRegisterDeclaration(site);
-        ++processed;
-        if (processed % reportEvery == 0) {
-            qInfo().noquote() << "[ErbLoader] 登记声明进行中:" << processed << "/" << files.size()
-                              << "个文件，" << progressClock.elapsed() << "ms";
+    const auto generation = m_generation;
+    if (m_parseTable) {
+        // 本函数在 GUI 线程上跑：期间心跳定时器（也在 GUI 线程）无法触发，
+        // 所以进度直接在循环里打印 —— 逐行日志是同步写的，主线程就算被占住，
+        // 已经写出的行也已经进了 logcat，真机上就能看到「登记到第几个文件」。
+        QElapsedTimer progressClock;
+        progressClock.start();
+        int processed = 0;
+        const int reportEvery = 200;   // 文件数：eraTW 2260 → 约 11 行
+        m_parseTable->setDeclarationMacroNames(m_preprocessor.macros());
+        m_parseTable->beginDeclarationPreRegistration();
+        for (const QString& f : files) {
+            // 段身份 = (脚本名, 段起点行)：脚本名与 loadScript / parseOneFile 用同一个
+            // scriptNameFor（相对 root 的路径）—— 扫描时已按这个身份写好，这里只读取。
+            const auto it = scanned.constFind(f);
+            Q_ASSERT_X(it != scanned.constEnd(), "ErbLoader::preRegisterDeclarations",
+                       "预扫描结果缺失：声明登记与扫描必须来自同一次读取");
+            if (it == scanned.constEnd()) continue;
+            for (const declscan::DeclarationSite& site : it.value().scan.declarations)
+                m_parseTable->preRegisterDeclaration(site);
+            ++processed;
+            if (processed % reportEvery == 0) {
+                qInfo().noquote() << "[ErbLoader] 登记声明进行中:" << processed << "/" << files.size()
+                                  << "个文件，" << progressClock.elapsed() << "ms";
+            }
         }
+        m_parseTable->finishDeclarationPreRegistration();
     }
-    m_parseTable->finishDeclarationPreRegistration();
+    // 保留本次调用的副本：回调可重置配置，或取消并启动下一代装载。
+    const auto callback = m_declarationsReadyCallback;
+    const bool ok = !callback || callback();
+    return generation == m_generation && !m_async.cancelled && ok;
 }
 
 // ---------------------------------------------------------------------------
@@ -725,7 +735,8 @@ bool ErbLoader::loadDirectory(const QString& dirPath, int depth) {
     if (depth > kMaxScanDepth) return true;
 
     const QStringList allFiles = collectFiles(dirPath, depth);
-    if (allFiles.isEmpty()) return true;
+    // 空目录仍是成功的空集，但也须经过声明就绪阶段（不跳过调用方的初始化）。
+    if (allFiles.isEmpty()) return preRegisterDeclarations(allFiles, {});
 
     // 头文件（.ERH）先行：其 #DIM 为全局、#DEFINE 定义宏
     QStringList headers, scripts;
@@ -778,7 +789,7 @@ bool ErbLoader::loadDirectory(const QString& dirPath, int depth) {
                                                    m_preprocessor, /*varTypes=*/nullptr));
         }
         headerText.clear();   // 宏表已建好，头文件文本不再需要（预处理行在 scanned 里）
-        preRegisterDeclarations(files, scanned);
+        if (!preRegisterDeclarations(files, scanned)) return false;
 
         bool ok = true;
         for (int i = 0; i < files.size(); ++i) {
@@ -852,7 +863,7 @@ bool ErbLoader::loadDirectory(const QString& dirPath, int depth) {
 
     // 「先登记 #DIM/#DIMS，再构造 AST」：按预处理后的行登记声明 + 结算，之后
     // 并行构建时解析器即可拿到完整用户变量类型。
-    preRegisterDeclarations(files, scanned);
+    if (!preRegisterDeclarations(files, scanned)) return false;
 
 
     // 2) 分块并行解析 + 主线程合并（限制内存峰值）
@@ -907,8 +918,8 @@ ErbLoader::LoadPrep ErbLoader::prepareLoad(const QString& dirPath, int depth) co
                       << "个 ERB/ERH 文件，目录枚举耗时" << prepClock.elapsed() << "ms";
     if (allFiles.isEmpty()) {
         // 「零个 ERB 文件」是一条**显式的装载状态**，不是失败：目录里没有脚本，
-        // 装载的就是空集，和同步路径 loadDirectory 的 `allFiles.isEmpty() ->
-        // return true`（同一事实）完全一致。返回空的 prep 之后，状态机在
+        // 装载的就是空集，与同步路径一致。两条路径仍执行声明就绪回调；
+        // 回调成功后，返回空 prep 的状态机在
         // onPrepFinished → scheduleNextChunk 的 total=0 判断处显式收尾
         // （finishAsync(true)）；**不需要**在每个 early return 前各自发一次
         // 完成/失败 —— 那正是旧写法散落补救的地方（旧代码在这里留了一个
@@ -1277,6 +1288,7 @@ void ErbLoader::cancelAndWait() {
 }
 
 void ErbLoader::onPrepFinished() {
+    const auto generation = m_generation;
     if (m_async.cancelled) {
         finishAsync(false);
         return;
@@ -1311,7 +1323,13 @@ void ErbLoader::onPrepFinished() {
         QElapsedTimer registerClock;
         registerClock.start();
         // 登记消费预扫描的 Scan：不重新预处理、不重新扫描（同一份源码只扫一次）。
-        preRegisterDeclarations(m_async.files, m_async.scanned);
+        const bool declarationsReady = preRegisterDeclarations(m_async.files, m_async.scanned);
+        // 回调允许取消/重入；旧世代不得继续解析，也不得收尾新世代。
+        if (generation != m_generation || !m_async.active) return;
+        if (!declarationsReady || m_async.cancelled) {
+            finishAsync(false);
+            return;
+        }
         m_async.registerMs = registerClock.elapsed();
         qInfo().noquote() << "[ErbLoader] 登记声明完成:" << m_async.registerMs << "ms";
     }
@@ -1323,7 +1341,6 @@ void ErbLoader::onPrepFinished() {
     qInfo().noquote() << "[ErbLoader] 异步预扫描完成(读文件+函数/变量类型)"
                       << m_async.clock.elapsed() << "ms，" << m_async.total << "个文件，读取失败"
                       << m_readFailures.load(std::memory_order_relaxed);
-    const auto generation = m_generation;
     emit loadProgress(0, m_async.total);
     if (generation == m_generation && m_async.active) scheduleNextChunk();
 }

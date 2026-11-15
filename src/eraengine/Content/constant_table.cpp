@@ -17,6 +17,8 @@
  */
 #include "constant_table.h"
 #include "ast/variable_table.h"
+#include "ast/index_bounds.h"
+#include "save_variable_map.h"
 #include <limits>
 #include "csv_text_table.h"           // 同一份 CSV 字节只读一次
 #include "GameData/game_paths.h"
@@ -76,7 +78,9 @@ bool ConstantTable::loadCsvFile(const QString& filePath, const QString& tableKey
 
     QStringList names;
     const QStringList lines = text.split(QLatin1Char('\n'));
+    int lineNumber = 0;
     for (QString line : lines) {
+        ++lineNumber;
         if (line.endsWith(QLatin1Char('\r'))) line.chop(1);
         const QString trimmed = line.trimmed();
         if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char(';'))) continue;
@@ -85,14 +89,37 @@ bool ConstantTable::loadCsvFile(const QString& filePath, const QString& tableKey
         // 标准 Emuera 名表格式：第 0 列 = 数值下标，第 1 列 = 常量名（其后是注释列）。
         // 名字必须放进「第 0 列声明」的槽位——Base.csv 等存在空缺下标
         // （0,1,2,…,8,10,…），顺序 append 会让整个表错位。
-        bool indexOk = false;
-        const int declared = cols.first().toInt(&indexOk);
-        if (indexOk && declared >= 0 && cols.size() >= 2) {
-            if (names.size() <= declared) names.resize(declared + 1);
-            names[declared] = cols.at(1);
-            continue;
+        if (cols.size() >= 2) {
+            bool indexOk = false;
+            const QString& indexText = cols.first();
+            const int declared = indexText.toInt(&indexOk);
+            // Conversion failure can mean an overflowing decimal index, not a name.
+            qsizetype digit = 0;
+            if (indexText.startsWith(QLatin1Char('+'))
+                || indexText.startsWith(QLatin1Char('-'))) ++digit;
+            bool numericIndex = digit < indexText.size();
+            for (; numericIndex && digit < indexText.size(); ++digit) {
+                const QChar c = indexText.at(digit);
+                numericIndex = c >= QLatin1Char('0') && c <= QLatin1Char('9');
+            }
+            if (indexOk || numericIndex) {
+                if (!indexOk || declared < 0 || declared >= erasave::kMaxVariableElements) {
+                    qWarning() << "[load] CSV name table index out of range:"
+                               << filePath << "line" << lineNumber << indexText;
+                    continue;
+                }
+                // Validate before adding one or allocating the sparse slots.
+                if (names.size() <= declared) names.resize(declared + 1);
+                names[declared] = cols.at(1);
+                continue;
+            }
         }
         // 回退：无下标列的名表（每行第 0 列即名字）
+        if (names.size() >= erasave::kMaxVariableElements) {
+            qWarning() << "[load] CSV name table element limit exceeded:"
+                       << filePath << "line" << lineNumber;
+            continue;
+        }
         names.append(cols.first());
     }
     if (names.isEmpty()) {
@@ -214,6 +241,7 @@ void ConstantTable::clear() {
     m_characterNames.clear();
     m_erdNames.clear();
     m_erdIndices.clear();
+    m_erdVariables.clear();
     m_tables.clear();
     m_loadedFiles.clear();
     m_nameCount = 0;
@@ -291,7 +319,8 @@ QString ConstantTable::csvForVariable(const QString& variableName) {
     return ext.empty() ? QString() : QString::fromStdString(std::string(ext));
 }
 
-int ConstantTable::indexForVariable(const QString& variableName, const QString& name) const {
+int ConstantTable::indexForVariable(const QString& variableName, const QString& name,
+                                    int argumentPosition, int argumentCount) const {
     const QString upper = variableName.toUpper();
     if (upper == QLatin1String("NAME") || upper == QLatin1String("CALLNAME")
         || upper == QLatin1String("RELATION")) {
@@ -320,7 +349,18 @@ int ConstantTable::indexForVariable(const QString& variableName, const QString& 
     const int csvIndex = csv.isEmpty() ? -1 : indexOf(csv, name);
     if (csvIndex >= 0) return csvIndex;
     // C# ConstantData.TryKeywordToInteger: CSV first, then all ERD aliases.
-    const auto erd = m_erdIndices.constFind(variableName.toUpper());
+    QString erdKey = upper;
+    if (argumentPosition >= 0) {
+        const auto shape = m_erdVariables.constFind(upper);
+        if (shape != m_erdVariables.cend()) {
+            const int dimension = indexbounds::elementDimension(argumentPosition, shape->dimension,
+                shape->characterData, argumentCount);
+            if (dimension < 0 || dimension >= shape->dimension) return -1;
+            if (shape->dimension > 1)
+                erdKey += QLatin1Char('@') + QString::number(dimension + 1);
+        }
+    }
+    const auto erd = m_erdIndices.constFind(erdKey);
     return erd == m_erdIndices.cend() ? -1 : erd->value(name, -1);
 }
 
@@ -329,6 +369,7 @@ bool ConstantTable::loadErdDirectory(const QString& erbDir, const QString& csvDi
                                       const VariableTable& variables, bool enabled) {
     m_erdNames.clear();
     m_erdIndices.clear();
+    m_erdVariables.clear();
     if (!enabled) return true;
     QHash<QString, QStringList> files;
     const auto collect = [&files](const auto& self, const DirNode& tree,
@@ -346,8 +387,10 @@ bool ConstantTable::loadErdDirectory(const QString& erbDir, const QString& csvDi
     CsvTextTable texts;
     QHash<QString, QMap<int, QString>> tables;
     QHash<QString, QHash<QString, int>> indices;
+    QHash<QString, ErdVariable> shapes;
     for (const auto& decl : variables.declarationsRef()) {
         if (decl.scope != VarScope::Global || decl.isReference || decl.isArg) continue;
+        shapes.insert(decl.name.toUpper(), {decl.dimension, decl.isCharaData});
         for (int dim = 0; dim < decl.lengths.size(); ++dim) {
             QString key = decl.name.toUpper();
             if (decl.dimension > 1) key += QLatin1Char('@') + QString::number(dim + 1);
@@ -391,6 +434,7 @@ bool ConstantTable::loadErdDirectory(const QString& erbDir, const QString& csvDi
     }
     m_erdNames = std::move(tables);
     m_erdIndices = std::move(indices);
+    m_erdVariables = std::move(shapes);
     return true;
 }
 

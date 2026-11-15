@@ -85,7 +85,7 @@ note bottom of SystemStateMachine
   request's mouse flag and source lineKey to notifyInputRequested once.
   Machine script helpers manage state/results/timers without publishing UI;
   system waits use inputKindRequested. Host.readAnyKey does not initialize UI.
-  Regression and historical evidence: [[AUDIT.md#input-init]].
+  Input initialization regressions: [[../../src/eraengine/test/test_input.cpp]].
   Continue / Halt / Error -> backend.notifyInputDone() closes UI wait state.
   Results: [[20-wait-result-contract.puml]]; mouse slots: [[20c-mouse-input.puml]].
   Pointer / textbox: [[21-render-input-api.puml]]; button identity: [[29-battle-empty-button.puml]].

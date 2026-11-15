@@ -334,8 +334,8 @@ int main(int argc, char* argv[]) {
         storage.setSystemVariable(QStringLiteral("FLAG"), 2, 1234);
         ExpressionLexer idxLexer;
         ExpressionParser idxParser;
-        idxParser.setConstantNameProvider([&ct](const QString& var, const QString& name) {
-            return ct.indexForVariable(var, name) >= 0;
+        idxParser.setConstantNameProvider([&ct](const QString& var, const QString& name, int position, int count) {
+            return ct.indexForVariable(var, name, position, count) >= 0;
         });
         const auto parse1 = [&](const QString& e) { return idxParser.parse(idxLexer.tokenize(e, 1)); };
         auto strIdx = parse1("FLAG:現在位置");

@@ -187,8 +187,8 @@ QSharedPointer<ExpressionNode> parseScopedExpression(const LoadContext& ctx, con
     });
     if (ctx.constantTable) {
         const ConstantTable* ct = ctx.constantTable;
-        parser.setConstantNameProvider([ct](const QString& var, const QString& name) {
-            return ct->indexForVariable(var, name) >= 0;
+        parser.setConstantNameProvider([ct](const QString& var, const QString& name, int position, int count) {
+            return ct->indexForVariable(var, name, position, count) >= 0;
         });
     }
     // `#DIM CONST NAME = value`：解析期折叠为字面量（与 CSV 常数名区分：这里返回**值**）。

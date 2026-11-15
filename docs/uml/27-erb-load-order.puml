@@ -58,7 +58,8 @@ fork again
 end fork
 stop
 legend bottom
-  AST construction and finalization phases: [[12-load-pipeline.puml]].
+  ERH 先于 ERB；完成全体声明预登记与结算后，经过声明就绪回调才构建 AST。
+  EraEngine 在此回调装载 ERD；空集与失败路径见 [[12-load-pipeline.puml]]。
   Typed variable / persistence boundary: [[16-variable-persistence-boundaries.puml]].
 endlegend
 @enduml

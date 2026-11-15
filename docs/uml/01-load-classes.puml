@@ -8,11 +8,16 @@ title 装载期类型边界
 package "Content" {
   class ErbLoader {
     + loadDirectory(dir) : bool
-    + loadAsync(dir)
+    + loadDirectoryAsync(dir)
     + loadFile(path)
+    + setDeclarationsReadyCallback(callback)
     .. loadProgress / loadCompleted ..
   }
 
+  class ConstantTable {
+    + loadErdDirectory(erbDir, csvDir, declarations, enabled) : bool
+    + indexForVariable(variable, name, argumentPosition, argumentCount) : int
+  }
   class SourceText
   class DeclarationScan
 }
@@ -27,6 +32,7 @@ package "GameData/ast" {
 }
 
 package "GameProc" {
+  class EraEngine
   class EraParseTable {
     + loadScript(name, lines, isHeader) : bool
     + buildScriptAst(name, lines) : BuiltScript
@@ -47,6 +53,10 @@ package "GameProc" {
 
 ErbLoader --> SourceText : read / preprocess
 ErbLoader --> DeclarationScan : scan declarations
+ErbLoader --> EraEngine : declarations-ready callback
+EraEngine --> ConstantTable : load ERD before script AST construction
+ConstantTable --> VariableTable : resolved declaration shapes
+ErbLoader --> ConstantTable : parser keyword lookup (read-only)
 EraParseTable --> AstBuilder : sole AST builder
 AstBuilder --> LogicalLine
 EraParseTable --> VariableTable : declaration view / finalized facts
@@ -66,6 +76,15 @@ ExtensionDirectory --> VariableTable : extension variable facts
 note right of ErbLoader
   Content owns file decoding, preprocessing and directory traversal.
   It does not own runtime execution or QML presentation.
+end note
+
+note right of ConstantTable
+  CSV indexed rows validate the decimal index before resize/addition:
+  0 <= index < erasave::kMaxVariableElements.
+  Overflowing/negative/out-of-range indexed rows warn and are skipped;
+  they never fall back to unindexed names. Sparse slots retain their indices.
+  Unindexed appends share the same element limit.
+  ERD keyword lookup and dimension rules: [[07-variable-resolution.puml]].
 end note
 
 note right of EraParseTable

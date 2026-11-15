@@ -54,6 +54,8 @@
 
 #include "eraengine.h"
 #include "erb_loader.h"
+#include "era_parse_table.h"
+#include "process_state.h"
 
 static int g_failures = 0;
 static int g_assertions = 0;
@@ -165,6 +167,153 @@ void checkCompletionExactlyOnce(const Fixture& fx) {
           QStringLiteral("%1: 后续事件循环里没有第二次完成").arg(fx.name));
 }
 
+
+// 直接测 loader：EraEngine 自己会设置声明回调，不能用它验证可选回调的契约。
+// 所有异步用例都有超时保护，完成后再转一圈，检查失败路径也只通知一次。
+bool runLoader(ErbLoader& loader, const QString& dir, bool async, const QString& name) {
+    if (!async) return loader.loadDirectory(dir);
+
+    QEventLoop loop;
+    int completions = 0;
+    bool ok = false;
+    bool timedOut = false;
+    QObject::connect(&loader, &ErbLoader::loadCompleted, &loop, [&](bool result) {
+        ++completions;
+        ok = result;
+        loop.quit();
+    });
+    QTimer guard;
+    guard.setSingleShot(true);
+    QObject::connect(&guard, &QTimer::timeout, &loop, [&] {
+        timedOut = true;
+        loop.quit();
+    });
+    loader.loadDirectoryAsync(dir);
+    check(completions == 0, name + QStringLiteral(": 发起异步装载时尚未完成"));
+    guard.start(20000);
+    if (completions == 0) loop.exec();
+    guard.stop();
+    check(!timedOut, name + QStringLiteral(": 异步完成未超时"));
+    if (timedOut) loader.cancelAndWait();
+    QCoreApplication::processEvents();
+    check(completions == 1, name + QStringLiteral(": loadCompleted 恰好一次"));
+    check(!loader.isLoading(), name + QStringLiteral(": 完成后退出 loading 状态"));
+    return !timedOut && completions == 1 && ok;
+}
+
+void checkDeclarationsReadyCallback(const QString& base) {
+    const QString populated = base + QStringLiteral("/declarations_ready");
+    const QString empty = base + QStringLiteral("/declarations_ready_empty");
+    if (!QDir().mkpath(populated) || !QDir().mkpath(empty)) {
+        check(false, QStringLiteral("声明回调：创建临时目录"));
+        return;
+    }
+    // 数组大小依赖后一个文件的常量，证明回调看到的是全部声明结算后的状态。
+    const bool written =
+        writeFile(populated + QStringLiteral("/a.ERH"),
+                  "#DIM CALLBACK_ARRAY, CALLBACK_SIZE\n")
+        && writeFile(populated + QStringLiteral("/z.ERH"),
+                     "#DIM CONST CALLBACK_SIZE = 3\n")
+        && writeFile(populated + QStringLiteral("/main.ERB"),
+                     "@CALLBACK_MAIN\n#DIMS CALLBACK_LOCAL, 2\n"
+                     "CALLBACK_ARRAY:0 = 1\nRETURN\n");
+    check(written, QStringLiteral("声明回调：写入跨文件声明与非空 ERB"));
+    if (!written) return;
+
+    // 3 个文件确保 parallel=true 真正进入同步并行分支。
+    for (int mode = 0; mode < 3; ++mode) {
+        const bool async = mode == 2;
+        const QString modeName = async ? QStringLiteral("异步")
+            : mode == 1 ? QStringLiteral("同步并行") : QStringLiteral("同步串行");
+        for (bool emptyInput : {false, true}) {
+            for (bool accept : {false, true}) {
+                const QString name = QStringLiteral("声明回调/%1/%2/%3")
+                    .arg(modeName,
+                         emptyInput ? QStringLiteral("空集") : QStringLiteral("有声明"),
+                         accept ? QStringLiteral("接受") : QStringLiteral("拒绝"));
+                ProcessState state;
+                EraParseTable table(&state);
+                ErbLoader loader;
+                loader.setParseTable(&table);
+                loader.setParallelLoad(mode != 0);
+                int callbacks = 0;
+                int parsedLines = 0;
+                QObject::connect(&loader, &ErbLoader::parseLineReady, &loader,
+                                 [&](const QString&, int, const QString&) { ++parsedLines; });
+                loader.setDeclarationsReadyCallback([&] {
+                    ++callbacks;
+                    check(table.declarationsPreRegistered(),
+                          name + QStringLiteral(": 声明已全部预登记"));
+                    check(table.variableTable().dimensionsResolved(),
+                          name + QStringLiteral(": 声明维数已结算"));
+                    check(parsedLines == 0 && table.scripts().isEmpty()
+                              && loader.getLoadedScripts().isEmpty(),
+                          name + QStringLiteral(": 回调执行时尚无 AST 产物"));
+                    if (!emptyInput) {
+                        const VariableDecl* array = table.variableTable().find(
+                            QStringLiteral("CALLBACK_ARRAY"));
+                        check(array && array->lengths == QList<int>{3},
+                              name + QStringLiteral(": 可见依赖后续文件常量的已结算数组"));
+                        check(table.variableTable().constantValue(
+                                  QStringLiteral("CALLBACK_SIZE")).toLongLong() == 3,
+                              name + QStringLiteral(": 可见另一文件的常量值"));
+                        bool sawLocal = false;
+                        for (const VariableDecl& decl : table.variableTable().declarations()) {
+                            if (decl.name == QStringLiteral("CALLBACK_LOCAL")
+                                && decl.function == QStringLiteral("CALLBACK_MAIN")
+                                && decl.type == OperandType::Str
+                                && decl.lengths == QList<int>{2}) sawLocal = true;
+                        }
+                        check(sawLocal, name + QStringLiteral(": 可见 ERB 函数私有声明"));
+                    }
+                    return accept;
+                });
+                const bool ok = runLoader(loader, emptyInput ? empty : populated, async, name);
+                check(ok == accept, name + QStringLiteral(": 装载结果遵守回调返回值"));
+                check(callbacks == 1, name + QStringLiteral(": 声明回调恰好一次"));
+                if (!accept || emptyInput) {
+                    check(parsedLines == 0 && table.scripts().isEmpty()
+                              && loader.loadedFileCount() == 0,
+                          name + QStringLiteral(": 没有构建/安装脚本 AST"));
+                } else {
+                    check(loader.loadedFileCount() == 3
+                              && !loader.getLogicalLinesCI(QStringLiteral("MAIN.ERB")).isEmpty(),
+                          name + QStringLiteral(": 接受后确实构建了脚本 AST"));
+                }
+            }
+        }
+    }
+
+    // 不接解析表、不设回调的独立 loader，空目录仍保持空集成功。
+    for (bool async : {false, true}) {
+        ErbLoader loader;
+        const QString name = async ? QStringLiteral("独立 loader/异步空集")
+                                   : QStringLiteral("独立 loader/同步空集");
+        check(runLoader(loader, empty, async, name), name + QStringLiteral(": 成功"));
+        check(loader.loadedFileCount() == 0 && loader.getLoadedScripts().isEmpty(),
+              name + QStringLiteral(": 脚本集合为空"));
+    }
+
+    // 回调允许重入 cancelLoad；即使返回 true，也不得继续解析或覆盖取消结果。
+    {
+        ProcessState state;
+        EraParseTable table(&state);
+        ErbLoader loader;
+        loader.setParseTable(&table);
+        int callbacks = 0;
+        loader.setDeclarationsReadyCallback([&] {
+            ++callbacks;
+            loader.cancelLoad();
+            return true;
+        });
+        const QString name = QStringLiteral("声明回调/重入取消");
+        check(!runLoader(loader, populated, true, name),
+              name + QStringLiteral(": 回调返回 true 仍以失败完成"));
+        check(callbacks == 1 && table.scripts().isEmpty() && loader.loadedFileCount() == 0,
+              name + QStringLiteral(": 恰好一次回调且未安装 AST"));
+    }
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -182,6 +331,8 @@ int main(int argc, char* argv[]) {
     check(root.isValid() && outDir.isValid(), QStringLiteral("前置：临时目录可用"));
     if (!root.isValid() || !outDir.isValid()) return 1;
     const QString base = QFileInfo(root.path()).canonicalFilePath();
+
+    checkDeclarationsReadyCallback(base);
 
     // ---- 夹具（全部用 QTemporaryDir 现造，不依赖仓库里的游戏目录）----
     QList<Fixture> fixtures;

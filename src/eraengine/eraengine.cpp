@@ -516,6 +516,10 @@ EraEngine::EraEngine(QObject *parent)
 		m_parseTable.setConstantTable(&m_constantTable);
 		m_parseTable.setGameBaseData(&m_gameBaseData);
 		m_executionEngine.getErbLoader().setConstantTable(&m_constantTable);
+        m_executionEngine.getErbLoader().setDeclarationsReadyCallback([this]() {
+            return m_constantTable.loadErdDirectory(m_erbDir, m_csvDir, m_parseTable.variableTable(),
+                m_configLoader.getBool(QStringLiteral("ERD機能を利用する"), true));
+        });
 
 		// ---- 界面管理：控制台 + 窗口标题 ----
 		m_guiManager.setConsole(&m_console);
@@ -960,15 +964,12 @@ void EraEngine::reload()
 				// 先清掉上一局的解析数据：loadScript 是增量 append（同名事件
 				// 标签/告警会翻倍 —— 上一局 88 条告警第二局变 179 条，
 				// @EVENTFIRST 的 6 个声明变 12 个，事件组重复执行）
-				m_executionEngine.loadScripts(m_erbDir);
-				m_parseTable.markLoadComplete();   // 声明定稿 → 全体脚本就地定型/重绑 → 诊断
-
-                if (!m_constantTable.loadErdDirectory(m_erbDir, m_csvDir, m_parseTable.variableTable(),
-                        m_configLoader.getBool(QStringLiteral("ERD機能を利用する"), true))) {
+				if (!m_executionEngine.loadScripts(m_erbDir)) {
                     loadFinishedHook();
                     emit scriptsLoaded(false);
                     return;
                 }
+                m_parseTable.markLoadComplete();   // 声明定稿 → 全体脚本就地定型/重绑 → 诊断
 				collectEntryPoints();
 				loadFinishedHook();
 				// 同步装载完成（GUI 可据此启动系统状态机：runSystem()）
@@ -1776,12 +1777,6 @@ void EraEngine::reloadAsync()
 				qInfo().noquote() << "[EraEngine] 异步装载·收尾阶段开始(声明定稿+定型+校验):"
 				                  << loaderPtr->loadedFileCount() << "个文件";
 				m_parseTable.markLoadComplete();
-                if (!m_constantTable.loadErdDirectory(m_erbDir, m_csvDir, m_parseTable.variableTable(),
-                        m_configLoader.getBool(QStringLiteral("ERD機能を利用する"), true))) {
-                    loadFinishedHook();
-                    completeAsyncLoad(false);
-                    return;
-                }
 				const qint64 finalizeMs = chainElapsed() - finalizeStart;
 				qInfo().noquote() << "[EraEngine] 异步装载·收尾阶段完成:" << finalizeMs << "ms";
 				collectEntryPoints();

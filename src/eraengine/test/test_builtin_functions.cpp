@@ -30,6 +30,7 @@
 #include <QEventLoop>
 #include <QTimer>
 #include "eraengine.h"
+#include "execution_engine.h"
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -475,7 +476,7 @@ int main(int argc, char* argv[]) {
         // ConstantData.loadCharacterDataFile:1459 / LoadData:702-713: NO 7 owns Ally.
         write("CSV/Chara1.csv", "NO,9\nNAME,Bob\nCALLNAME,Ally\nNICKNAME,Boss\nMASTERNAME,Ali\n");
         write("CSV/Chara2.csv", "NO,7\nNAME,Alice\nCALLNAME,Ally\nNICKNAME,Ali\nMASTERNAME,Boss\n");
-        write("ERB/G.ERH", "#DIM FOO,3\n#DIM ERD_BAR,3,3\n#DIM CUBE,3,3,3\n#DIM MISSING,3\n");
+        write("ERB/G.ERH", "#DIM FOO,3\n#DIM ERD_BAR,3,3\n#DIM CUBE,3,3,3\n#DIM MISSING,3\n#DIMS WORDS,3,3\n#DIM CHARADATA UC,3\n#DIM CHARADATA UC2,3,3\n");
         write("ERB/MAIN.ERB", R"ERB(@SYSTEM_TITLE
 PRINTL ERD fixture
 QUIT
@@ -504,6 +505,33 @@ PRINTVL GETNUMB("RELATION", "Ally")
 A:16 = GETNUMB("RELATION", "Boss")
 A:17 = GETNUMB("RELATION", "Ali")
 RETURN
+@ERD_INDEX_CONTRACT
+FOO:0 = 11
+FOO:1 = 42
+A:20 = FOO:One
+FOO:Uno = 43
+A:21 = FOO:"One"
+ERD_BAR:Row2:Column1 = 51
+A:22 = ERD_BAR:2:1
+ERD_BAR:"Row2":@"Column1" = 52
+A:23 = ERD_BAR:@"Row2":"Column1"
+CUBE:Plane1:Row1:Depth2 = 61
+A:24 = CUBE:1:1:2
+CUBE:@"Plane1":"Row1":@"Depth2" = 62
+A:25 = CUBE:"Plane1":@"Row1":"Depth2"
+WORDS:Row2:Column1 '= "word"
+A:27 = STRLENS(WORDS:@"Row2":"Column1")
+ERD_BAR:Shared:Shared = 71
+A:26 = ERD_BAR:0:2
+UC:One = 81
+A:28 = UC:0:"One"
+UC:0:@"One" = 82
+A:29 = UC:@"One"
+UC2:0:Row2:Column1 = 91
+A:30 = UC2:0:"Row2":@"Column1"
+UC2:0:Row2:Column1 = 92
+A:31 = UC2:0:@"Row2":"Column1"
+RETURN
 @GETNUMB_UNKNOWN
 A:0 = GETNUMB("NOT_A_VARIABLE", "unknown")
 RETURN
@@ -515,6 +543,13 @@ RETURN
         // Same index, distinct keyword in a second file: both forward aliases survive.
         write("ERB/z-aliases/FOO.ERD", "1,Uno\n2,Second\n");
         write("ERB/ERD_BAR@1.ERD", "0,Row0\n2,Row2\n");
+        write("ERB/names/ERD_BAR@1.ERD", "0,Shared\n");
+        write("ERB/names/ERD_BAR@2.ERD", "2,Shared\n");
+        write("ERB/UC.ERD", "1,One\n");
+        write("ERB/UC2@1.ERD", "2,Row2\n");
+        write("ERB/UC2@2.ERD", "1,Column1\n");
+        write("ERB/WORDS@1.ERD", "2,Row2\n");
+        write("ERB/WORDS@2.ERD", "1,Column1\n");
         write("ERB/ERD_BAR@2.ERD", "1,Column1\n");
         write("ERB/CUBE@1.ERD", "1,Plane1\n");
         write("ERB/CUBE@2.ERD", "1,Row1\n");
@@ -546,6 +581,33 @@ RETURN
                 check(diagnostic.contains(QStringLiteral("不是变量名")), entry + " variable-name diagnostic");
                 QObject::disconnect(connection);
             }
+            engine.getVariableStorage()->addChara(7);
+            engine.getVariableStorage()->setSystemVariable("TARGET", 0, 0);
+            engine.getParseTable()->setEntryPoint("ERD_INDEX_CONTRACT");
+            check(runner->runToCompletion() == ExecState::Halt, "loaded ERD keyword reads and writes halt normally");
+            const QList<qint64> indexValues = {42, 43, 51, 52, 61, 62, 71};
+            for (int i = 0; i < indexValues.size(); ++i)
+                check(engine.getVariableStorage()->getSystemVariable("A", 20 + i) == indexValues.at(i),
+                      QStringLiteral("ERD keyword script A:%1 == %2").arg(20 + i).arg(indexValues.at(i)));
+            check(engine.getVariableStorage()->getSystemVariable("A", 27) == 4,
+                  "multidimensional string array uses ERD keywords");
+            for (int i = 0; i < 4; ++i)
+                check(engine.getVariableStorage()->getSystemVariable("A", 28 + i)
+                          == QList<qint64>{81, 82, 91, 92}.at(i),
+                      QStringLiteral("CHARADATA ERD with explicit/implicit character A:%1").arg(28 + i));
+            for (const ParseDiagnostic& diagnostic : engine.getParseTable()->parseDiagnostics().all())
+                check(!diagnostic.message.contains(QStringLiteral("字符串下标")),
+                      "valid ERD literal indices have no unknown-keyword diagnostic");
+            check(engine.constantTable().indexForVariable("UC2", "Row2", 0, 2) == 2
+                      && engine.constantTable().indexForVariable("UC2", "Column1", 1, 2) == 1,
+                  "CHARADATA ERD lookup accounts for an omitted character argument");
+            check(engine.constantTable().indexForVariable("UC", "One", 0, 2) == -1,
+                  "explicit character ID does not use the element ERD dictionary");
+            check(engine.constantTable().indexForVariable("ERD_BAR", "Row2", 1, 2) == -1,
+                  "ERD keyword is not resolved from another dimension");
+            check(engine.constantTable().indexForVariable("ERD_BAR", "Shared", 0, 2) == 0
+                      && engine.constantTable().indexForVariable("ERD_BAR", "Shared", 1, 2) == 2,
+                  "same ERD keyword can have different indices in each dimension");
             check(value("ERDNAME(FOO,1)") == "One", "ERD 1D from nested lowercase filename");
             check(value("GETNUMB(\"FOO\",\"One\")") == "1", "GETNUMB real ERD keyword");
             check(value("GETNUMB(\"FOO\",\"Uno\")") == "1", "GETNUMB cross-file ERD alias");
@@ -582,6 +644,9 @@ RETURN
         EraEngine engine;
         engine.setGameDirectory(game.path());
         verify(engine);
+        engine.getExecutionEngine()->getErbLoader().setParallelLoad(false);
+        engine.reload();
+        verify(engine);   // The serial loader must publish ERD before AST construction too.
         // Reload must replace tables, including when UseERD is disabled.
         write("emuera.config", QStringLiteral("ERD機能を利用する:NO\n").toUtf8());
         engine.reload();
@@ -611,6 +676,21 @@ RETURN
         QFile::remove(game.filePath("ERB/z-aliases/FOO.ERD"));
         engine.reload();
         verifyCleared(engine);
+        write("ERB/names/foo.erd", "1,Duplicate\n2,Duplicate\n");
+        bool syncFailed = false;
+        const auto failedConnection = QObject::connect(&engine, &EraEngine::scriptsLoaded,
+            [&](bool ok) { syncFailed = !ok; });
+        engine.reload();
+        QObject::disconnect(failedConnection);
+        check(syncFailed && engine.getParseTable()->scripts().isEmpty(),
+              "duplicate ERD keyword fails synchronous loading before AST construction");
+        loaded = true;
+        timeout.start(20000);
+        engine.reloadAsync();
+        loop.exec();
+        check(timeout.isActive() && !loaded && engine.getParseTable()->scripts().isEmpty(),
+              "duplicate ERD keyword fails asynchronous loading before AST construction");
+        timeout.stop();
     }
 
     // =====================================================================

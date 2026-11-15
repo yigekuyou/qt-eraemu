@@ -86,7 +86,11 @@ EraParseTable ..> AstBuilder : one script AST entry point
 
 note right of LogicalLine
   Declaration scanning supplies the variable table before
-  script AST construction. The runtime consumes these nodes;
+  script AST construction. Directory loads also publish ERD keywords
+  at the declarations-ready gate before building nodes (see 12-load-pipeline).
+  The parser collects all indices before classifying bare keyword candidates
+  so CHARADATA can omit the character ID; lookup rules are owned by 07.
+  The runtime consumes these nodes;
   it does not reparse source text or rebuild assignment ASTs.
 end note
 

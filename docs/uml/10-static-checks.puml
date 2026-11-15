@@ -35,6 +35,9 @@ end note
 
 note bottom of Values
   Constant bounds, dimensions, and static expression facts.
+  Literal string indices use ConstantTable with argument position/count,
+  sharing the CSV/ERD dimension lookup with parsing and runtime evaluation:
+  [[07-variable-resolution.puml]]. UnknownStringIndex is report-only.
   A missing runtime function such as @GAMEOVER remains a real
   content diagnostic; this diagram does not invent a fallback function.
 end note

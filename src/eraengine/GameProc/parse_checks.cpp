@@ -639,7 +639,7 @@ void checkStaticValuesInScript(const ParseIrView& view, const ScriptData& data,
                     if (!idx || idx->kind() != NodeKind::Literal) continue;
                     const auto* l = static_cast<const LiteralNode*>(idx.data());
                     if (!l->isString()) continue;
-                    if (view.constantTable->indexForVariable(var.name(), l->strValue()) >= 0)
+                    if (view.constantTable->indexForVariable(var.name(), l->strValue(), i, n) >= 0)
                         continue;
                     emitStaticIssue(indexbounds::Kind::UnknownStringIndex, line,
                         indexbounds::unknownStringIndexMessage(var.name(), l->strValue()));

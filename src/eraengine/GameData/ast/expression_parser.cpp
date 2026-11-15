@@ -293,21 +293,38 @@ QSharedPointer<ExpressionNode> ExpressionParser::parseVariable() {
     // 下标是**单个项**（字面量 / 标识符 / 函数调用 / 变量 / 括号表达式），
     // 而不是任意表达式。否则 `LOCALS:LOCAL == "0"` 会被解析成
     // `LOCALS:(LOCAL == "0")` 从而丢掉比较运算（类型也随之错判）。
+    QList<int> keywordCandidates;
+    QList<QSharedPointer<ExpressionNode>> indices;
     while (check(TokenType::COLON)) {
         advance();
-        QSharedPointer<ExpressionNode> index = parseIndexTerm(name);
+        const int start = m_current;
+        const bool identifier = check(TokenType::IDENTIFIER);
+        QSharedPointer<ExpressionNode> index = parseIndexTerm();
         if (!index) {
             return nullptr;
         }
-        varNode->addIndex(index);
-        if (varNode->indices().size() > 3) return nullptr;
+        if (identifier && m_current == start + 1 && index->kind() == NodeKind::Variable)
+            keywordCandidates.append(indices.size());
+        indices.append(index);
+        if (indices.size() > 3) return nullptr;
     }
-
+    // Wait for the complete argument list: CHARADATA may omit the character ID.
+    if (m_constantNameProvider) {
+        for (int position : keywordCandidates) {
+            auto& index = indices[position];
+            const QString ident = static_cast<const VariableNode&>(*index).name();
+            if ((!m_variableTypeProvider || !isKnown(m_variableTypeProvider(ident)))
+                && !isKnown(sysvar::systemVariableTypeDyn(ident.toStdString()))
+                && m_constantNameProvider(name, ident, position, indices.size()))
+                index = QSharedPointer<LiteralNode>::create(ident);
+        }
+    }
+    for (const auto& index : indices) varNode->addIndex(index);
     return varNode;
 }
 
 // 变量下标的单个项（C#：reduceTerm(..., varArg:true) 只取一个项）
-QSharedPointer<ExpressionNode> ExpressionParser::parseIndexTerm(const QString& variableName) {
+QSharedPointer<ExpressionNode> ExpressionParser::parseIndexTerm() {
     if (check(TokenType::NUMBER)) {
         return QSharedPointer<LiteralNode>::create(consume(TokenType::NUMBER, "Expected number"));
     }
@@ -323,17 +340,6 @@ QSharedPointer<ExpressionNode> ExpressionParser::parseIndexTerm(const QString& v
         if (m_current + 1 < m_tokens.size() &&
             m_tokens[m_current + 1].type() == TokenType::LEFT_PAREN) {
             return parseFunctionCall();
-        }
-        // 已知 CSV 常量名（如 CFLAG:現在的場所）→ 字符串字面量
-        // （对齐 C#：ConstantData.isDefined(varCode, idStr) → SingleTerm(string)）
-        if (m_constantNameProvider) {
-            const QString ident = m_tokens.at(m_current).value();
-            if ((!m_variableTypeProvider || !isKnown(m_variableTypeProvider(ident)))
-                && !isKnown(sysvar::systemVariableTypeDyn(ident.toStdString()))
-                && m_constantNameProvider(variableName, ident)) {
-                advance();
-                return QSharedPointer<LiteralNode>::create(ident);
-            }
         }
         // 变量下标项：只取标识符本身。后续 `:下标` 链属于**外层**变量
         // （C# ReduceVariable 从左到右归约：TALENT:選択中角色ID:LOCAL =

@@ -11,12 +11,12 @@
 | [04-runtime-console-qml](04-runtime-console-qml.puml) | 运行时输出输入桥接与QML组合 |
 | [05-runtime-save-load](05-runtime-save-load.puml) | 存档菜单与存储服务集成 |
 | [06-expression-ast](06-expression-ast.puml) | 表达式AST结构 |
-| [07-variable-resolution](07-variable-resolution.puml) | 整数/字符串名字解析与locus |
+| [07-variable-resolution](07-variable-resolution.puml) | CSV/ERD关键词下标、整数/字符串名字解析与locus |
 | [08-variable-storage](08-variable-storage.puml) | 变量槽、数组几何与映射 |
 | [09-diagnostics](09-diagnostics.puml) | 诊断数据流 |
 | [10-static-checks](10-static-checks.puml) | 静态检查边界 |
 | [11-save-format](11-save-format.puml) | 存档字节布局与版本身份 |
-| [12-load-pipeline](12-load-pipeline.puml) | 预扫描、AST构建与定型流水线 |
+| [12-load-pipeline](12-load-pipeline.puml) | 预扫描、声明就绪/ERD装载、AST构建与定型流水线 |
 | [13-runtime-control-loop](13-runtime-control-loop.puml) | pump防重入、帧底交接与三种挂起 |
 | [14-system-host-capabilities](14-system-host-capabilities.puml) | SystemHost能力边界 |
 | [15-console-qml-handshake](15-console-qml-handshake.puml) | 呈现确认、pending计时、fallback与detach |
@@ -38,10 +38,16 @@
 | [28b-enter-event-dispatch](28b-enter-event-dispatch.puml) | 仓库ENTER夹具的逐行事件筛选、早退与调用 |
 | [29-battle-empty-button](29-battle-empty-button.puml) | 空按钮span身份、几何与有效性/提交边界 |
 
-## 审计状态
+## 回归验证入口
 
-[语义与单一信源审计](AUDIT.md) 保留基线缺陷复现，记录七项实现修复的提交、生产入口回归及契约决策。
-图的语法有效不表示实现无冲突；审计项目前未修复，详见记录中的状态。
+图描述当前实现；图的语法检查与实现行为验证分别执行。相关回归保存在
+[src/eraengine/test](../../src/eraengine/test)，包括：
+
+- `test_async_empty_dir`：声明就绪回调、空集、失败与取消。
+- `test_builtin_functions`：同步/异步 ERD 装载、关键词读写、维度与角色号省略。
+- `test_csv_name_tables`：CSV 稀疏下标、分配边界与越界行诊断。
+- `test_load_contracts`：装载阶段与脚本替换时的声明/AST/诊断一致性。
+- `test_input`、`test_array_shape`、`test_extension_roundtrip`：输入握手、数组身份与扩展生命周期。
 
 ## 渲染与检查
 

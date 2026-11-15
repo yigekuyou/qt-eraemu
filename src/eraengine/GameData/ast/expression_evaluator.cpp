@@ -557,7 +557,7 @@ qint64 ExpressionEvaluator::resolveIndex(const VariableNode& node, int index,
     if (isStr) {
         const QString name = stringText(value);
         if (m_constantTable) {
-            const int mapped = m_constantTable->indexForVariable(node.name(), name);
+            const int mapped = m_constantTable->indexForVariable(node.name(), name, index, node.indices().size());
             if (mapped >= 0) return mapped;
         }
         throw std::runtime_error("Unknown variable index keyword");

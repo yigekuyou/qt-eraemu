@@ -52,10 +52,29 @@ note bottom of S6
   NegativeIndex：读空串、写忽略。
   ResolvedKey 不再次调用 storageName。
 end note
+rectangle "ExpressionParser::parseVariable\n收齐完整下标列表" as Parser
+rectangle "ConstantTable::indexForVariable\n(variable, keyword, argumentPosition, argumentCount)" as Keywords
+Parser --> Keywords : 裸标识符候选；已知用户/内置变量优先
+Parser --> Node : 仅命中的候选转换为字符串 LiteralNode
+Node --> Keywords : resolveIndex：求得字符串下标时查表
+rectangle "parsecheck::checkStaticValues\n字面字符串下标" as Static
+Static --> Keywords : 同一位置与实参总数
+note right of Keywords
+  NAME / CALLNAME / RELATION 先查角色名别名。
+  CSV 选择：核心映射，其次注册的 EE 映射；均无映射时
+  才回退到已加载的同名 CSV。CSV 关键词命中优先于 ERD。
+  ERD 按声明形状与 indexbounds::elementDimension 选元素维：
+  1D 用 VAR，多维用 VAR@1 / VAR@2 / VAR@3，不跨维查找。
+  CHARADATA 实参数超过声明维数时，首项是角色号，不查元素 ERD；
+  否则省略角色号，每项直接对应元素维。
+  GETNUM / GETNUMB 默认 position=-1，按传入的 VAR / VAR@维度直接查表。
+  缺表或缺名返回 -1；运行期未命中的字符串下标抛错，
+  字面字符串下标由静态检查报告 UnknownStringIndex。
+  装载时机与失败边界：[[12-load-pipeline.puml]]。
+end note
 legend bottom
   ScopeId 来自脚本段身份（脚本名 + 段起点），调用帧提供显式作用域。
   键自足访问不重新执行按名查找；整数与字符串各自有独立的顺序。
-  CSV 名称下标另由 ConstantTable 查表：核心映射 -> 注册的 EE 映射
-  -> 已加载的同名 CSV 回退；缺表或缺名返回 -1。
+  字符串下标先转数值，再进入以上存储访问路径。
 endlegend
 @enduml

@@ -61,9 +61,9 @@ note over M,P
   Reentrant pump schedules a continuation without recursion.
   System setWaitInput commits WaitSystemInput before publishing notifications;
   synchronous resume is not overwritten on callback return. skipNow bypasses
-  both wait state and UI. Regression: [[AUDIT.md#sync-resume]].
+  both wait state and UI. Regression: [[../../src/eraengine/test/test_input.cpp]].
   This ordering applies to value-taking setWaitInput, not system setWait(anykey).
-  C6: only ExecState moves earlier, to protect synchronous hosts.
+  Only ExecState moves earlier, to protect synchronous hosts.
   SystemState is still set by the caller AFTER notification, as in C#
   Process.SystemProc.cs (private):234-237,895-901; deferred replies see
   the assigned business state. No result or resume occurs merely from waiting.

@@ -5,24 +5,46 @@
 
 title 装载流水线（当前实现）
 
-actor User
+participant "EraEngine / caller" as User
 participant "Content::ErbLoader" as Loader
 participant "declaration scan" as Scan
+participant "Content::ConstantTable" as Constants
 participant "GameData/ast::AstBuilder" as Builder
 participant "GameProc::EraParseTable" as Table
 participant "loadpass" as LoadPass
 participant "parsecheck" as Check
 participant "ParseDiagnostics" as Diagnostics
 
-User -> Loader : loadDirectory / loadAsync
+User -> Loader : loadDirectory / loadDirectoryAsync
 Loader -> Scan : scan declarations once
 Scan --> Loader : Scan + preprocessed content
+Loader -> Table : beginDeclarationPreRegistration()
+loop all scanned files in collection order
+  Loader -> Table : preRegisterDeclaration(site)
+end
+Loader -> Table : finishDeclarationPreRegistration() (resolve dimensions/constants)
+opt declarations-ready callback installed (EraEngine)
+  Loader -> User : declarations-ready callback (synchronous)
+  User -> Constants : loadErdDirectory(erbDir, csvDir, resolved declarations, enabled)
+  Constants --> User : success / failure
+  User --> Loader : callback result
+end
+alt callback fails or load is cancelled / superseded
+  Loader --> User : false (sync) / loadCompleted(false) (async, same active generation)
+  note over Loader,Table
+    Stop before building or installing any script AST.
+    A superseded async generation must not finish the new generation.
+  end note
+else declarations ready
+loop each preprocessed script (parallel builds use read-only inputs)
 Loader -> Table : buildScriptAst(name, preprocessed source, providedScan)
-Table -> Table : prepareScriptDeclarations(name): once per incoming version
-Table -> Diagnostics : remove old version Load slice (before registering new errors)
-Table -> Table : withdraw old local scopes and globals/constants owned by name
-Table -> Table : withdraw storage CHARADATA classification owned by name
-Table -> Table : registerScriptDeclarations(scan), or reuse pre-registered sites
+Table -> Table : reuse pre-registered declarations / prepared-version marker
+note over Table,Diagnostics
+  Preparation withdraws the previous version before registering its replacement:
+  Load diagnostic slice, local/global/constant declarations and CHARADATA classification.
+  Directory pre-registration prepares at the first declaration site;
+  buildScriptAst prepares files with no sites, or a standalone script replacement.
+end note
 Table -> Builder : build(sourceLine, scope-aware resolvers) for each line
 Builder --> Table : LogicalLine nodes
 Table --> Loader : BuiltScript{lines, scan}
@@ -31,14 +53,27 @@ Table -> Table : withdraw old file's @/$ label refs, segment params, function co
 Table -> Table : install ScriptData (including zero lines); consume prepared-version marker
 Table -> Table : recompute touched function winners; retain other files' contributions
 Table -> Table : retain declarations and Load diagnostics used to build this AST
-Loader --> User : loadCompleted (all scripts ingested, still Loading)
-User -> Table : markLoadComplete() (EraEngine completion slot)
+end
+Loader --> User : true (sync) / loadCompleted(true) (async; scripts ingested, still Loading)
+User -> Table : markLoadComplete() (EraEngine success path)
 Table -> LoadPass : ordered declarations / bindings / validation passes
 LoadPass --> Table : pass-owned diagnostic sink
 Table -> Check : ordered static targets / structures / values passes
 Check --> Table : pass-owned diagnostic sink
 Table -> Diagnostics : replaceOrigin(pass.origin, sink) after each pass
 Diagnostics --> User : load diagnostics
+end
+
+note over Loader,Constants
+  Directory loads share this gate: sync serial, sync parallel and async.
+  Empty script sets still settle declarations and invoke the callback once.
+  EraEngine installs the callback; a standalone loader may leave it unset.
+  It runs on the loading thread (async: main thread), before AST workers start.
+  ERD is cleared and replaced on reload; disabling ERD leaves its tables empty.
+  Unreadable ERD or duplicate keywords fail this gate.
+  CSV name tables are loaded earlier; keyword lookup is detailed in
+  [[07-variable-resolution.puml]].
+end note
 
 note right of Builder
   Declarations are registered before AST construction.
@@ -64,15 +99,15 @@ note right of Table
   C# ErbLoader.cs:343 clears labels by filename before reading content.
   A successful zero-byte read must install an empty version, not skip merge.
   Variable withdrawal has no C# equivalent (IdentifierDictionary.cs:431-438
-  uses Dictionary.Add); retained under I3 version consistency.
-  Replacement and clean-load equivalence: [[AUDIT.md#incremental]].
+  uses Dictionary.Add); retained to keep declarations and ScriptData at one version.
+  Replacement regressions: [[../../src/eraengine/test/test_load_contracts.cpp]].
 end note
 
 legend bottom
   Content reads and preprocesses files. GameData/ast owns nodes
   and diagnostics. GameProc owns orchestration and pass ordering.
 endlegend
-note bottom
+note over Loader,Table
   File enumeration, sorting configuration and duplicate declaration precedence:
   [[27-erb-load-order.puml]].
 end note

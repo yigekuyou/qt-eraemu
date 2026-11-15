@@ -79,8 +79,11 @@ public:
     // 判断「核心是否已映射该变量」。
     [[nodiscard]] static QString coreCsvForVariable(const QString& variableName);
 
-    // 变量 + 名字 → 下标（无对应表/未命中返回 -1）
-    [[nodiscard]] int indexForVariable(const QString& variableName, const QString& name) const;
+    // 变量 + 名字 → 下标（无对应表/未命中返回 -1）。
+    // argumentPosition >= 0：数组访问中的下标位置，argumentCount 用于识别省略角色号；
+    // -1：直接查询变量名/显式的 VAR@维度，供 GETNUM/GETNUMB 使用。
+    [[nodiscard]] int indexForVariable(const QString& variableName, const QString& name,
+                                       int argumentPosition = -1, int argumentCount = -1) const;
 
     [[nodiscard]] bool isEmpty() const { return m_tables.isEmpty(); }
     [[nodiscard]] int nameCount() const { return m_nameCount; }
@@ -115,6 +118,11 @@ private:
     // 表键：CSV 文件名（大写、不含扩展名）
     QHash<QString, int> m_characterNames;
     QHash<QString, QStringList> m_tables;
+    struct ErdVariable {
+        int dimension;
+        bool characterData;
+    };
+    QHash<QString, ErdVariable> m_erdVariables;
     QHash<QString, QMap<int, QString>> m_erdNames;
     QHash<QString, QHash<QString, int>> m_erdIndices;
     QStringList m_loadedFiles;

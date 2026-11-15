@@ -30,6 +30,7 @@
 #include <QFutureWatcher>
 #include <QTimer>
 #include <atomic>
+#include <functional>
 #include <memory>
 #include "text_encoding.h"
 #include "ast/logical_line.h"
@@ -181,6 +182,10 @@ public:
 
     // CSV 常量名表（解析期把「常量名下标」识别为字符串，对齐 C# ConstantData）
     void setConstantTable(const ConstantTable* table) { m_constantTable = table; }
+
+    // 全部声明结算后、构建任何 AST 前同步调用；false 中止本轮目录装载。
+    // 未设置时保留独立 loader 的行为；回调在装载线程（异步时为主线程）运行。
+    void setDeclarationsReadyCallback(std::function<bool()> callback);
 
     // ---- 预处理配置（_Rename.csv / #DEFINE 宏 / 调试模式）----
     void setRenameMap(const ErbPreprocessor::RenameMap& map) { m_preprocessor.setRenameMap(map); }
@@ -343,8 +348,8 @@ private:
     // 解析表并结算（按**预处理后**的行扫描，与构建期所见逐字一致）。
     // 声明登记的**唯一**入口：按 files 的顺序把 scans 里的声明登记进解析表。
     // 不再自己预处理/扫描 —— 那两次工作已经在 scanFileDeclarations 里做过一次
-    // （同一份源码），这里只消费它的结果。
-    void preRegisterDeclarations(const QStringList& files,
+    // （同一份源码），这里只消费它的结果。结算后执行声明就绪回调，false 中止装载。
+    bool preRegisterDeclarations(const QStringList& files,
                                  const QHash<QString, ScannedFile>& scanned);
 
     // ---- 并行装载的线程契约（写在类型上，不只是注释）----------------------
@@ -413,6 +418,7 @@ private:
     bool m_sortWithFilename = true; // deterministic port default; explicit NO preserves provider order
     ErbPreprocessor m_preprocessor;
     const ConstantTable* m_constantTable = nullptr;
+    std::function<bool()> m_declarationsReadyCallback;
     TextEncoding m_readEncoding = TextEncoding::Auto;
 
     // 独立装载器（未接解析表）的行存储。接了解析表时行只存 ScriptData::lines，

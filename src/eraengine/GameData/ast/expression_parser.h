@@ -68,7 +68,7 @@ public:
 
     void setVariableTypeProvider(FunctionTypeProvider p) { m_variableTypeProvider = std::move(p); }
 
-    using ConstantNameProvider = std::function<bool(const QString& variable, const QString& name)>;
+    using ConstantNameProvider = std::function<bool(const QString& variable, const QString& name, int argumentPosition, int argumentCount)>;
     void setConstantNameProvider(ConstantNameProvider provider) {
         m_constantNameProvider = std::move(provider);
     }
@@ -88,7 +88,7 @@ private:
     QSharedPointer<ExpressionNode> parseBinary(int minPrecedence);
     QSharedPointer<ExpressionNode> parseUnary();
     QSharedPointer<ExpressionNode> parsePrimary();
-    QSharedPointer<ExpressionNode> parseIndexTerm(const QString& variableName);
+    QSharedPointer<ExpressionNode> parseIndexTerm();
     QSharedPointer<ExpressionNode> parseFormTerm();
     QSharedPointer<ExpressionNode> parseVariable();
     QSharedPointer<ExpressionNode> parseFunctionCall();

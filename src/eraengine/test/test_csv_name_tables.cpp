@@ -48,6 +48,7 @@
 #include "variable_storage.h"
 
 static int g_failures = 0;
+static QStringList g_csvWarnings;
 
 static void check(bool cond, const QString& what) {
     if (cond) {
@@ -300,6 +301,82 @@ int main(int argc, char* argv[]) {
               && palams.indexForVariable("JUEL", "抑郁") == -1
               && palams.indexForVariable("GOTJUEL", "抑郁") == -1,
           "清空并重载后不残留珠名称映射");
+
+    // ---- 7) Numeric CSV indices must be bounded before resize or name fallback.
+    qDebug() << "\n7) CSV numeric index allocation limits";
+    QTemporaryDir boundedDir;
+    if (!boundedDir.isValid()) return 1;
+    const QStringList rejectedIndices = {
+        "2147483647", "2147483648", "9223372036854775807",
+        "9223372036854775808", "9999999999999999999999999999999999999999",
+        "-1", "-2147483649", "-9999999999999999999999999999999999999999",
+        "4000000", "+4000000"
+    };
+    QString invalidRows;
+    for (const QString& index : rejectedIndices)
+        invalidRows += index + ",Rejected_" + index + "\n";
+    const QString boundedPath = boundedDir.filePath("Bounded.csv");
+    check(writeFile(boundedPath,
+                    "0,Zero\n" + invalidRows
+                        + "17,Sparse,comment\nPlainName\nNameWithComment,comment\n"
+                          "+20,PlusIndex\n123\n00022,LeadingZero\nAfterSparse\n")
+              && writeFile(boundedDir.filePath("InvalidOnly.csv"), invalidRows),
+          "write invalid numeric indices, sparse slots and unindexed rows");
+    ConstantTable bounded;
+    g_csvWarnings.clear();
+    const QtMessageHandler previousHandler = qInstallMessageHandler(
+        [](QtMsgType type, const QMessageLogContext&, const QString& message) {
+            if (type == QtWarningMsg) g_csvWarnings.append(message);
+        });
+    const int boundedLoaded = bounded.loadCsvDirectory(boundedDir.path(), false);
+    qInstallMessageHandler(previousHandler);
+    check(boundedLoaded == 1 && !bounded.hasTable("InvalidOnly.csv"),
+          "a table containing only invalid indices is not loaded");
+    check(bounded.count("Bounded.csv") == 24 && bounded.nameCount() == 24,
+          "rejected indices neither inflate the table nor append slots");
+    check(bounded.nameAt("Bounded.csv", 0) == "Zero"
+              && bounded.nameAt("Bounded.csv", 1).isEmpty()
+              && bounded.nameAt("Bounded.csv", 17) == "Sparse"
+              && bounded.indexOf("Bounded.csv", "Sparse") == 17,
+          "valid sparse slots and reverse lookup retain declared indices");
+    check(bounded.nameAt("Bounded.csv", 18) == "PlainName"
+              && bounded.nameAt("Bounded.csv", 19) == "NameWithComment"
+              && bounded.nameAt("Bounded.csv", 20) == "PlusIndex"
+              && bounded.nameAt("Bounded.csv", 21) == "123"
+              && bounded.nameAt("Bounded.csv", 22) == "LeadingZero"
+              && bounded.nameAt("Bounded.csv", 23) == "AfterSparse",
+          "unindexed rows, comment columns and signed/zero-padded indices remain compatible");
+    check(g_csvWarnings.size() == rejectedIndices.size() * 2,
+          "every rejected indexed row emits a warning");
+    for (qsizetype i = 0; i < rejectedIndices.size(); ++i) {
+        const QString& index = rejectedIndices.at(i);
+        check(bounded.indexOf("Bounded.csv", index) == -1
+                  && bounded.indexOf("Bounded.csv", "Rejected_" + index) == -1,
+              "invalid numeric row never becomes a name: " + index);
+        bool warned = false;
+        for (const QString& warning : g_csvWarnings) {
+            if (warning.contains(boundedPath)
+                && warning.contains("line " + QString::number(i + 2) + " ")
+                && warning.contains(index)) warned = true;
+        }
+        check(warned, "warning identifies file, line and rejected index: " + index);
+    }
+    // Exercise both sides of the allocation boundary; this fixture is released
+    // immediately so it does not retain four million QString slots for the suite.
+    {
+        QTemporaryDir edgeDir;
+        if (!edgeDir.isValid()) return 1;
+        check(writeFile(edgeDir.filePath("Edge.csv"), "3999999,LastAllowed\nUnindexedPastLimit\n0,FirstAfterFull\n"),
+              "write the last permitted sparse index");
+        ConstantTable edge;
+        check(edge.loadCsvDirectory(edgeDir.path(), false) == 1
+                  && edge.count("Edge.csv") == 4'000'000
+                  && edge.nameAt("Edge.csv", 3'999'999) == "LastAllowed"
+                  && edge.nameAt("Edge.csv", 3'999'998).isEmpty()
+                  && edge.nameAt("Edge.csv", 0) == "FirstAfterFull"
+                  && edge.indexOf("Edge.csv", "UnindexedPastLimit") == -1,
+              "the last legal slot works, excess append is rejected and existing slots stay writable");
+    }
 
     qDebug() << "\n==============================";
     if (g_failures == 0) {

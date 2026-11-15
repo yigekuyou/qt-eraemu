@@ -242,8 +242,10 @@ QString ConstantTable::coreCsvForVariable(const QString& variableName) {
         {QStringLiteral("CDOWN"),     QStringLiteral("PALAM.CSV")},
         {QStringLiteral("SOURCE"),    QStringLiteral("SOURCE.CSV")},
         {QStringLiteral("EX"),        QStringLiteral("EX.CSV")},
-        {QStringLiteral("JUEL"),      QStringLiteral("JUEL.CSV")},
-        {QStringLiteral("GOTJUEL"),   QStringLiteral("JUEL.CSV")},
+        // C# ConstantData.GetKeywordDictionary: JUEL/GOTJUEL share paramIndex
+        // with PALAM/CUP/CDOWN; their element names come from Palam.csv.
+        {QStringLiteral("JUEL"),      QStringLiteral("PALAM.CSV")},
+        {QStringLiteral("GOTJUEL"),   QStringLiteral("PALAM.CSV")},
         {QStringLiteral("NOWEX"),     QStringLiteral("EX.CSV")},
         {QStringLiteral("EQUIP"),     QStringLiteral("EQUIP.CSV")},
         {QStringLiteral("TEQUIP"),    QStringLiteral("TEQUIP.CSV")},

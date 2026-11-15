@@ -40,6 +40,12 @@
 #include <QTemporaryDir>
 
 #include "constant_table.h"
+#include "ast/expression_evaluator.h"
+#include "era_parse_table.h"
+#include "execution_engine.h"
+#include "process_state.h"
+#include "script_runner.h"
+#include "variable_storage.h"
 
 static int g_failures = 0;
 
@@ -204,6 +210,96 @@ int main(int argc, char* argv[]) {
     check(trains.loadCsvDirectory(csvDir2, false) >= 1
               && trains.indexForVariable("TRAINNAME", "TrainBeta") == -1,
           "清空再加载无 Train.csv 的目录后不残留训练名表");
+
+    // ---- 6) JUEL / GOTJUEL 共用 Palam.csv，包含 eraH 私有字符串下标复现 ----
+    // 原版 Emuera/GameData/ConstantData.cs:GetKeywordDictionary 将这两个变量
+    // 与 PALAM/CUP/CDOWN 归入 paramIndex；不存在独立的 JUEL 名表。
+    QTemporaryDir palamDir;
+    if (!palamDir.isValid()) return 1;
+    check(writeFile(palamDir.filePath("pAlAm.CsV"), "10,欲情\n29,抑郁\n"),
+          "写入仅含 Palam.csv 的稀疏名称表");
+    ConstantTable palams;
+    check(palams.loadCsvDirectory(palamDir.path(), false) == 1,
+          "不需要 Juel.csv 即可装载珠名称表");
+    for (const QString& variable : {QStringLiteral("JUEL"), QStringLiteral("GOTJUEL")}) {
+        check(ConstantTable::csvForVariable(variable) == QStringLiteral("PALAM.CSV"),
+              variable + " 名表映射为 Palam.csv");
+        check(palams.indexForVariable(variable.toLower(), "抑郁") == 29,
+              variable + " 从 Palam.csv 反查抑郁的稀疏编号29");
+    }
+
+    // 走真实加载/定型/CALL/赋值路径，防止仅修正查询函数但漏掉脚本读写。
+    VariableStorage storage;
+    ProcessState state;
+    EraParseTable table(&state);
+    ExpressionEvaluator evaluator;
+    ExecutionEngine engine(&storage, nullptr);
+    engine.setParseTable(&table);
+    engine.setExpressionEvaluator(&evaluator);
+    table.setVariableStorage(&storage);
+    table.setExpressionEvaluator(&evaluator);
+    table.setConstantTable(&palams);
+    evaluator.setConstantTable(&palams);
+    ScriptRunner runner(&table, &engine, &state, &storage);
+    runner.setExpressionEvaluator(&evaluator);
+    runner.setStepLimit(1000);
+    const QStringList source = {
+        "@MAIN",
+        "ADDCHARA 0",
+        "ADDCHARA 1",
+        "JUEL:0:29 = 101",
+        "JUEL:1:29 = 307",
+        "JUEL:1:10 = 509",
+        "GOTJUEL:1:29 = 43",
+        "CALL DELJUEL(1)",
+        "RETURN",
+        "@DELJUEL(ARG=-1)",
+        "#DIMS L_STR_SOUSAI_BASE",
+        "L_STR_SOUSAI_BASE = 抑郁",
+        "RESULT:10 = JUEL:ARG:L_STR_SOUSAI_BASE",
+        "RESULT:11 = GOTJUEL:ARG:L_STR_SOUSAI_BASE",
+        "RESULT:12 = JUEL:ARG:抑郁",
+        "JUEL:ARG:L_STR_SOUSAI_BASE -= 7",
+        "GOTJUEL:ARG:L_STR_SOUSAI_BASE += 5",
+        "RESULT:13 = JUEL:ARG:L_STR_SOUSAI_BASE",
+        "RESULT:14 = GOTJUEL:ARG:L_STR_SOUSAI_BASE",
+        "RETURN"
+    };
+    const auto built = table.buildScriptAst("juel", source, "juel.ERB");
+    check(table.loadScript("juel", built), "装载 eraH 珠名称下标缩微脚本");
+    table.markLoadComplete();
+    table.setEntryPoint("MAIN");
+    check(runner.runToCompletion() == ExecState::Halt, "私有字符串作为珠下标时脚本正常结束");
+    check(storage.getResult(10) == 307 && storage.getResult(11) == 43,
+          "JUEL/GOTJUEL:ARG:私有字符串读取正确角色与元素");
+    check(storage.getResult(12) == 307, "JUEL:ARG:裸名称也使用 Palam.csv");
+    check(storage.getResult(13) == 300 && storage.getResult(14) == 48,
+          "字符串名称下标支持珠变量的复合赋值");
+    check(storage.getCharaInt("JUEL", 0, 29) == 101
+              && storage.getCharaInt("JUEL", 1, 10) == 509,
+          "珠名称读写不影响其他角色及相邻元素");
+
+    // 同名 CSV 不能覆盖核心映射；缺失名称和重新装载不能借用旧表。
+    check(writeFile(palamDir.filePath("Juel.csv"), "3,抑郁\n8,DecoyJuel\n")
+              && writeFile(palamDir.filePath("GotJuel.csv"), "4,抑郁\n9,DecoyGotJuel\n"),
+          "写入与 Palam.csv 冲突的 Juel/GotJuel 同名表");
+    palams.clear();
+    check(palams.loadCsvDirectory(palamDir.path(), false) == 3,
+          "加载 Palam 与两张冲突同名表");
+    for (const QString& variable : {QStringLiteral("JUEL"), QStringLiteral("GOTJUEL")}) {
+        check(palams.indexForVariable(variable, "抑郁") == 29
+                  && palams.indexForVariable(variable, "DecoyJuel") == -1
+                  && palams.indexForVariable(variable, "DecoyGotJuel") == -1,
+              variable + " 核心 Palam 映射不被同名 CSV 覆盖");
+        check(palams.indexForVariable(variable, "MissingPalam") == -1
+                  && palams.indexForVariable(variable, "") == -1,
+              variable + " 未定义或空名称保持查询失败");
+    }
+    palams.clear();
+    check(palams.loadCsvDirectory(csvDir2, false) >= 1
+              && palams.indexForVariable("JUEL", "抑郁") == -1
+              && palams.indexForVariable("GOTJUEL", "抑郁") == -1,
+          "清空并重载后不残留珠名称映射");
 
     qDebug() << "\n==============================";
     if (g_failures == 0) {

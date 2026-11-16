@@ -66,7 +66,8 @@ Preparation prepare(const QString& path)
 GameLibrary::GameLibrary(QObject* parent) : QObject(parent)
 {
     m_scanRoot = QSettings(QStringLiteral("yigekuyou"), QStringLiteral("eraemu")).value(QLatin1String(rootKey)).toString();
-    refresh();
+    // Scan only when the picker is opened (or its root changes). Desktop startup
+    // must not touch a saved removable/network/SAF directory.
 }
 
 void GameLibrary::setError(const QString& message)
@@ -134,29 +135,44 @@ void GameLibrary::setScanRoot(const QString& root)
 
 void GameLibrary::refresh()
 {
-    QVariantList games;
-    QString error;
-    if (!m_scanRoot.isEmpty()) {
-        if (!readableDirectory(m_scanRoot)) {
-            error = QStringLiteral("The library root is no longer readable. Choose it again.");
-        } else {
-            const auto directories = QDir(m_scanRoot).entryInfoList(
-                QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
-            for (const QFileInfo& directory : directories) {
-                if (directory.isSymLink() || !safeName(directory.fileName()))
-                    continue;
-                const QString path = directory.absoluteFilePath();
-                if (gameDirectory(path))
-                    games.append(QVariantMap{{QStringLiteral("name"), directory.fileName()},
-                                             {QStringLiteral("path"), path}});
+    // Coalesce picker-open notifications; do not race a game validation.
+    if (m_busy)
+        return;
+    setBusy(true);
+    using ScanResult = QPair<QVariantList, QString>;
+    auto* watcher = new QFutureWatcher<ScanResult>(this);
+    connect(watcher, &QFutureWatcher<ScanResult>::finished, this, [this, watcher] {
+        const ScanResult result = watcher->result();
+        watcher->deleteLater();
+        if (m_games != result.first) {
+            m_games = result.first;
+            Q_EMIT gamesChanged();
+        }
+        setError(result.second);
+        setBusy(false);
+    });
+    // Value-only captures let a pending scan safely outlive the QML object.
+    watcher->setFuture(QtConcurrent::run([root = m_scanRoot]() -> ScanResult {
+        QVariantList games;
+        QString error;
+        if (!root.isEmpty()) {
+            if (!readableDirectory(root)) {
+                error = QStringLiteral("The library root is no longer readable. Choose it again.");
+            } else {
+                const auto directories = QDir(root).entryInfoList(
+                    QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
+                for (const QFileInfo& directory : directories) {
+                    if (directory.isSymLink() || !safeName(directory.fileName()))
+                        continue;
+                    const QString path = directory.absoluteFilePath();
+                    if (gameDirectory(path))
+                        games.append(QVariantMap{{QStringLiteral("name"), directory.fileName()},
+                                                 {QStringLiteral("path"), path}});
+                }
             }
         }
-    }
-    if (m_games != games) {
-        m_games = games;
-        Q_EMIT gamesChanged();
-    }
-    setError(error);
+        return {games, error};
+    }));
 }
 
 bool GameLibrary::accepts(const QString& path) const

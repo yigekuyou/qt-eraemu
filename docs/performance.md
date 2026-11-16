@@ -69,3 +69,54 @@ build/gcc-release/src/eraengine/bench_sort_chara 20
 这两个行为没有在性能改动中调整。后续已单独修复 `ENUMFILES`：宿主回调使用 `std::optional<QStringList>` 区分失败与空结果，目录存在性由共享文件系统的预加载树判断；不存在目录或传入文件路径返回 -1，存在的空目录或模式无匹配返回 0。`test_xml_dt_variables`、`test_file_case` 和 `test_dir_tree` 已通过 Release 验证。
 
 相关存储、角色、表达式测试以及图片/QML回归须继续运行，不能用基准代替正确性检查。
+
+## Qt 应用启动（2026-11-16）
+
+主窗口原先在构造阶段扫描保存的游戏库目录，并为每个音频通道直接创建
+`MediaPlayer` / `AudioOutput`。即使没有打开游戏，也会初始化 FFmpeg 后端。
+现在保留轻量通道及信号接收器，收到该通道第一次播放请求时同步创建播放器并
+立即转发请求，之后复用；音量绑定、停止、无效媒体回收保持原语义。
+首次播放会承担后端初始化耗时，这部分成本没有消失。
+
+`GameLibrary` 构造只读取已保存的根目录；打开游戏选择器或更改根目录时才扫描。
+扫描使用后台任务，完成后在对象所属线程发布结果；重复刷新请求在 busy 期间合并，
+扫描与游戏选择验证互斥。桌面空白启动不再访问保存的库目录，Android 启动选择器仍会
+请求扫描。Android SAF 真机行为本轮未验证。
+
+启动诊断默认关闭，可通过环境变量开启（Qt 在 systemd 日志环境可能把输出送到
+journal；需要 stderr 时同时设置 `QT_FORCE_STDERR_LOGGING=1`）：
+
+```sh
+EMUERA_STARTUP_TIMING=1 QT_FORCE_STDERR_LOGGING=1 build/gcc-release/appemuera
+python3 test/bench_startup.py build/gcc-release/appemuera --runs 9
+python3 test/bench_startup.py build/gcc-release/appemuera --runs 9 --game test/example
+```
+
+日志依次记录样式选择、QApplication 构造、平台/翻译/单实例设置、QML 装载和首帧。
+所有时间从 `main()` 开始累计；首帧是 `QQuickWindow::frameSwapped` 的一次性 GUI
+线程回调，表示首帧已经排队呈现（含回调调度延迟），不是显示器实际点亮时刻。
+不包括进入 `main()` 前的动态库加载，也不代表游戏装载/标题执行完成。
+
+基准脚本支持多个二进制交替采样，各预热一次，使用临时配置目录及独立 D-Bus
+会话，采到首帧后只结束自己的进程组。默认 offscreen，适合可重现地比较 GUI
+构造成本；可传 `--platform wayland` 等测量目标桌面环境。脚本在 Linux 验证。
+
+本机 GCC 16.2.1 / Qt 6.11.2 / Release、LTO 关闭、同一编译配置，优化前二进制
+保留同一套计时后与优化后交替启动各 9 次。使用空配置、offscreen、热文件缓存，
+未清理磁盘/驱动缓存。中位数如下（ms，越低越好）：
+
+| 启动方式 / 阶段 | 优化前 | 优化后 |
+| --- | ---: | ---: |
+| 空白启动 / QML 装载完成 | 290.524 | 174.990 |
+| 空白启动 / 首帧提交回调 | 294.065 | 178.319 |
+| 携带 test/example 参数 / QML 装载完成 | 274.204 | 158.923 |
+| 携带 test/example 参数 / 首帧提交回调 | 281.585 | 167.481 |
+
+这组空配置采样没有游戏库目录，主要体现音频延迟初始化的收益；后台扫描的收益
+取决于已保存目录的规模与存储延迟，不能用这张表推断大型库或 SAF 的扫描加速。
+
+验证：Release 应用构建成功；游戏库、音频管线、音频契约、完整 QML 控制台测试
+通过。完整 89 项 CTest 中，88 项通过，`test_load_contracts` 仍是上文记录的
+Release 日志计数失败（首次全量运行缺失的 test_erbblocks 可执行程序补建后通过）。
+`appemuera_qmllint` 对修改后的 AudioPlayers 无告警，但整体目标仍因已有的
+`Console.qml` 中 `id: layer` 遮蔽 Item.layer 告警而失败。

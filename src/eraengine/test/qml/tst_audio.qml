@@ -8,6 +8,7 @@ TestCase {
 
     function test_pipelineCountAndVolumeBindings() {
         const audio = consoleFixture.createAudio(tc);
+        audio.soundPipelines = 2;
         const component = Qt.createComponent("../../../qml/AudioPlayers.qml");
         verify(component.status === Component.Ready, component.errorString());
         const players = component.createObject(tc, { audio: audio });
@@ -19,9 +20,17 @@ TestCase {
         audio.bgmVolume = 25;
         audio.soundVolume = 70;
         for (const slot of slots()) {
+            compare(findChild(slot, "audioPlayer"), null, "空闲管线不创建播放器");
+            audio.channelStop(slot.index);
+            compare(findChild(slot, "audioPlayer"), null, "停止空闲管线也不创建播放器");
+            audio.channelPlay(slot.index, "file:///nonexistent-emuera-audio-file.wav", 100, 1);
             const player = findChild(slot, "audioPlayer");
             verify(player !== null);
             compare(player.audioOutput.volume, slot.index === 0 ? 0.25 : 0.7);
+            audio.channelStop(slot.index);
+            compare(player.source.toString(), "");
+            audio.channelPlay(slot.index, "file:///nonexistent-emuera-audio-file.wav", 100, 1);
+            compare(findChild(slot, "audioPlayer"), player, "再次播放复用播放器");
         }
         audio.bgmVolume = 80;
         compare(findChild(slots()[0], "audioPlayer").audioOutput.volume, 0.8);

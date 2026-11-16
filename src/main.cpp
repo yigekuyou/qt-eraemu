@@ -27,6 +27,8 @@
 #include <QFileInfo>
 #include <QLibraryInfo>
 #include <QQuickStyle>
+#include <QQuickWindow>
+#include <QElapsedTimer>
 #include "GameView/resource_image_provider.h"
 #include "Config/i18n.h"
 #ifdef Q_OS_ANDROID
@@ -106,12 +108,23 @@ static void applyPlatformStyle()
 
 int main(int argc, char *argv[])
 {
+    // Opt-in diagnostics: cumulative time from main(), excluding process/loader startup.
+    QElapsedTimer startupTimer;
+    startupTimer.start();
+    const bool traceStartup = qEnvironmentVariableIsSet("EMUERA_STARTUP_TIMING");
+    const auto markStartup = [&startupTimer, traceStartup](const char* stage) {
+        if (traceStartup)
+            qInfo().nospace() << "[startup] " << stage << " "
+                              << startupTimer.nsecsElapsed() / 1000000.0 << " ms";
+    };
 #ifdef Q_OS_ANDROID
 	// 尽早安装：连 QApplication 构造期的 Qt 告警也要进 logcat。
 	qInstallMessageHandler(emueraAndroidMessageHandler);
 #endif
 	applyPlatformStyle();
+    markStartup("style");
 	QApplication app(argc, argv);
+    markStartup("application");
 	// 尽早安装翻译器：QML 装载前装好，界面与装载期告警才会命中 .qm。
 	// 未提供 .qm 时无副作用（源文本即中文）。
 	eraengine::installTranslators();
@@ -130,7 +143,19 @@ int main(int argc, char *argv[])
 		return 0;
 	}
 	#endif
+    markStartup("platform");
 	QQmlApplicationEngine engine;
+    if (traceStartup) {
+        QObject::connect(&engine, &QQmlApplicationEngine::objectCreated, &app,
+                         [&app, markStartup](QObject* object, const QUrl&) {
+            auto* window = qobject_cast<QQuickWindow*>(object);
+            if (!window)
+                return;
+            QObject::connect(window, &QQuickWindow::frameSwapped, &app,
+                             [markStartup] { markStartup("first-frame"); },
+                             Qt::SingleShotConnection);
+        });
+    }
 	// 资源图（C# ConstImage 的「资源名 -> 图片」）：QML 侧用 Image { source: "image://emuera/<name>" }
 	engine.addImageProvider(QStringLiteral("emuera"), new ResourceImageProvider);
 	QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed,
@@ -141,6 +166,7 @@ int main(int argc, char *argv[])
 	// 它们不可被静态检查（qmllint 的 ContextProperties / unqualified access 都报它们），
 	// 也绕开了类型系统。要暴露给 QML 的东西应走单例类型或 required property。
 	engine.loadFromModule("io.yigekuoyou.appemuera", "Main");
+    markStartup("qml-loaded");
 
 	return app.exec();
 }

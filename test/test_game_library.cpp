@@ -86,6 +86,7 @@ private slots:
         QVERIFY(root.mkpath("outside/ERB"));
         GameLibrary library;
         library.setScanRoot(QUrl::fromLocalFile(root.filePath("library")).toString());
+        QTRY_VERIFY(!library.busy());
         QCOMPARE(library.games().size(), 1);
         QCOMPARE(library.games().first().toMap().value("name").toString(), QString("valid"));
         const QString valid = root.filePath("library/valid");
@@ -94,6 +95,11 @@ private slots:
         QVERIFY(!library.error().isEmpty());
         GameLibrary restored;
         QCOMPARE(restored.scanRoot(), library.scanRoot());
+        QVERIFY(restored.games().isEmpty()); // Constructor must not scan saved roots.
+        QVERIFY(!restored.busy());
+        restored.refresh();
+        restored.refresh(); // Duplicate requests coalesce.
+        QTRY_VERIFY(!restored.busy());
         QCOMPARE(restored.games().size(), 1);
         const QString oldRoot = library.scanRoot();
         library.setScanRoot(root.filePath("missing"));
@@ -106,6 +112,7 @@ private slots:
         QVERIFY(!restored.busy());
         QVERIFY(QDir(valid).removeRecursively());
         restored.refresh();
+        QTRY_VERIFY(!restored.busy());
         QVERIFY(restored.games().isEmpty());
     }
 };

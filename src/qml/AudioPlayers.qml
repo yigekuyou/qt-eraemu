@@ -51,25 +51,29 @@ Item {
             width: 0
             height: 0
 
-            MediaPlayer {
-                id: player
-                objectName: "audioPlayer"
-                audioOutput: AudioOutput {
-                    // 声明式跟随音量属性，避免命令式赋值打断绑定。
-                    volume: root.audio ? (slot.index === 0 ? root.audio.bgmVolume : root.audio.soundVolume) / 100 : 1
-                }
-                onMediaStatusChanged: function(status) {
-                    if (!root.audio)
-                        return;
-                    if (status === MediaPlayer.InvalidMedia && slot.index === 0) {
-                        // BGM 是 loops=-1，永远不会 EndOfMedia；坏文件/不存在的文件
-                        // 只能靠 InvalidMedia 回收，否则「播放中」状态永久挂着。
-                        root.audio.stopBgm();
-                        return;
+            Loader {
+                id: playerLoader
+                active: false
+                sourceComponent: MediaPlayer {
+                    id: player
+                    objectName: "audioPlayer"
+                    audioOutput: AudioOutput {
+                        // 声明式跟随音量属性，避免命令式赋值打断绑定。
+                        volume: root.audio ? (slot.index === 0 ? root.audio.bgmVolume : root.audio.soundVolume) / 100 : 1
                     }
-                    if (slot.index > 0
-                        && (status === MediaPlayer.EndOfMedia || status === MediaPlayer.InvalidMedia))
-                        root.audio.reportFinished(slot.index);
+                    onMediaStatusChanged: function(status) {
+                        if (!root.audio)
+                            return;
+                        if (status === MediaPlayer.InvalidMedia && slot.index === 0) {
+                            // BGM 是 loops=-1，永远不会 EndOfMedia；坏文件/不存在的文件
+                            // 只能靠 InvalidMedia 回收，否则「播放中」状态永久挂着。
+                            root.audio.stopBgm();
+                            return;
+                        }
+                        if (slot.index > 0
+                            && (status === MediaPlayer.EndOfMedia || status === MediaPlayer.InvalidMedia))
+                            root.audio.reportFinished(slot.index);
+                    }
                 }
             }
 
@@ -77,6 +81,12 @@ Item {
                 target: root.audio
                 function onChannelPlay(channel, source, volume, loops) {
                     if (channel !== slot.index)
+                        return;
+                    // Synchronous activation keeps the first play request intact.
+                    // Idle channels never initialize the multimedia backend/device.
+                    playerLoader.active = true;
+                    const player = playerLoader.item as MediaPlayer;
+                    if (!player)
                         return;
                     const url = root.toUrl(source);
                     player.loops = loops === -1 ? MediaPlayer.Infinite : Math.max(1, loops);
@@ -92,8 +102,9 @@ Item {
                     player.play();
                 }
                 function onChannelStop(channel) {
-                    if (channel !== slot.index)
+                    if (channel !== slot.index || !playerLoader.item)
                         return;
+                    const player = playerLoader.item as MediaPlayer;
                     player.stop();
                     player.source = "";
                 }

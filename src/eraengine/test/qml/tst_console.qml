@@ -2816,6 +2816,32 @@ TestCase {
         verify(lv.atTail, "回到末尾");
     }
 
+    function test_clothes71HtmlReplayImage() {
+        consoleFixture.makePointerImage();
+        consoleFixture.redraw(backend, 0);
+        consoleFixture.printHtml(backend,
+            "<p align='left'><nobr><img src='pointer_blue' width='32px' height='16px'></nobr></p>");
+        let html = backend.htmlPrintedStr(0);
+        verify(html.indexOf("pointer_blue") >= 0);
+        backend.clearLines(1);
+        backend.print("CLO71_MENU"); backend.newline();
+        let menu = backend.htmlPrintedStr(0)
+            .replace("<p align='left'><nobr>", "<nonbutton pos='0'>")
+            .replace("</nobr>", "</nonbutton></nobr>");
+        backend.clearLines(1);
+        consoleFixture.printHtml(backend, html.replace("</nobr></p>", "") + menu);
+        consoleFixture.redraw(backend, 1);
+        view.syncView();
+        tryVerify(function() { return view.blockAt(0, 0) !== null; });
+        const image = findChild(view.blockAt(0, 0), "blockImage");
+        verify(image !== null);
+        tryCompare(image, "status", Image.Ready);
+        compare(image.width, 32);
+        compare(image.height, 16);
+        compare(consoleFixture.imagePixelColor("pointer_blue"), "#ff0000ff");
+        verify(backend.htmlPrintedStr(0).indexOf("CLO71_MENU") >= 0);
+    }
+
     function test_spriteSourceDisposeRecreate_data() {
         return [{ tag: "printImage", html: false }, { tag: "printHtml", html: true }];
     }

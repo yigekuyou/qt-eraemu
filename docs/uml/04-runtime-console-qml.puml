@@ -37,6 +37,8 @@ package "GameView" {
     submitInputString(value)
     submitAnyKey()
     submitMouseKey(...)
+    htmlPrintedStr(lineNo) : QString
+    htmlPopPrintingStr() : QString
     notifyFramePresented(token)
   }
 }
@@ -72,6 +74,15 @@ note right of Console
 end note
 note bottom of ConsoleBackend
   Backend owns output models, input validation and button validity.
+  HTML_GETPRINTEDSTR serializes committed display lines, counting logical
+  groups backwards (0 = latest); wrapped continuations join with <br>.
+  p/nobr wrappers preserve alignment; spans retain text styles, image
+  dimensions/units/srcb/ypos and button/nonbutton value/title/pos.
+  CLEARLINE, history trims and clearAll apply directly through the same buffer.
+  HTML_POPPRINTINGSTR serializes and drains only the uncommitted print buffer,
+  without p/nobr wrappers or changes to committed history/LINECOUNT.
+  Regressions: test_console_backend, test_clothes_preview (group 71),
+  ConsoleView::test_clothes71HtmlReplayImage (QML Image.Ready and dimensions).
   QML selects documentModel in stage mode, lineModel otherwise.
   stageModel is a separate tail snapshot, not the scrolling document.
   Button acceptance uses clickableGeneration, input kind and submitted state.

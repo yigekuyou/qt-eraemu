@@ -142,6 +142,14 @@ C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向
 - 组68涉及 BEGIN/LOADDATA 清栈，独立运行；组0包含组24的Train.csv查表检查。
   原组19仍检验标题流程中非法调用DOTRAIN，与有无Train.csv无关。
 
+组71 `71_CLOTHES_PREVIEW.ERB` 检查服装预览的 HTML 回读与行重排，运行
+`bash test/run_example.sh 71`（CTest：`test_clothes_preview`）。自建绿色精灵后，
+按 `HTML_GETPRINTEDSTR(0) → CLEARLINE → 拼入 nonbutton 文字 → HTML_PRINT`
+重排，检查图片保留、直接输出对照和资源像素。C++ 回归覆盖倒序逻辑行、折行、
+清行/清屏/历史裁剪、图片尺寸单位及按钮样式回放；QML 用例
+`ConsoleView::test_clothes71HtmlReplayImage` 检查回放图片 `Image.Ready`、
+实际显示尺寸及资源像素。此夹具是绘图管线缩微，不代表完整游戏服装系统验证。
+
 组70 `70_TRAIN_BUTTONS.ERB` 复用真实系统训练流程，运行
 `bash test/run_example.sh 70`（CTest：`test_train_buttons`，注入 `70,b,b,b,166,440`）：
 

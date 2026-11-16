@@ -415,7 +415,7 @@ public:
     [[nodiscard]] QString displayLineText(int lineNo) const;
     // BINPUT/BINPUTS：是否存在「当前屏幕刚打印的」可点击按钮（尾部按钮块 + 当前行）。
     [[nodiscard]] bool hasEnabledButton() const;
-    // HTML_GETPRINTEDSTR / HTML_POPPRINTINGSTR：脚本 HTML 输出的原文缓冲
+    // HTML_GETPRINTEDSTR：已提交逻辑行回读；HTML_POPPRINTINGSTR：取出未提交打印缓冲。
     Q_INVOKABLE QString htmlPrintedStr(int lineNo) const;
     Q_INVOKABLE QString htmlPopPrintingStr();
     // LINEISEMPTY（C# Console.EmptyLine）：当前打印缓冲是否为空
@@ -760,7 +760,6 @@ private:
     QList<ConsoleDisplayLine> m_islandLines;   // 岛层的行（借用正文走片，独立提交）
     bool m_islandMode = false;                 // renderTemplate 期间：行提交走岛层
 
-    QStringList m_htmlLines;      // HTML 原文（HTML_POPPRINTINGSTR 消费）
     QString m_inputKind;
     // 本次等待是否接受鼠标输入（C# InputRequest.MouseInput，默认 false）
     bool    m_mouseInput = false;

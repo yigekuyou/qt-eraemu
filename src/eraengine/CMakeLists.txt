@@ -657,6 +657,11 @@ if(EMUERA_BASH)
                      "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
                      ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 32)
     set_tests_properties(test_image_flow PROPERTIES TIMEOUT 60)
+    add_test(NAME test_clothes_preview
+             COMMAND ${CMAKE_COMMAND} -E env
+                     "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
+                     ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 71)
+    set_tests_properties(test_clothes_preview PROPERTIES TIMEOUT 60)
     add_test(NAME test_train_buttons
              COMMAND ${CMAKE_COMMAND} -E env
                      "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"

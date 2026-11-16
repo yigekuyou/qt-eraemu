@@ -103,6 +103,78 @@ bool lineHasOverhang(const ConsoleDisplayLine& line, int lineHeight) {
     }
     return false;
 }
+// Serialize display facts, not the HTML source: ordinary PRINT and wrapped
+// continuations participate in HTML_GETPRINTEDSTR too (C# DisplayLine2Html).
+QString htmlEscape(const QString& text) {
+    return text.toHtmlEscaped().replace(QLatin1Char('\''), QStringLiteral("&apos;"));
+}
+
+QString spanHtml(const ConsoleSpan& span) {
+    if (span.kind == ConsoleSpanKind::Image) {
+        QString html = QStringLiteral("<img src='%1'").arg(htmlEscape(span.text));
+        if (!span.imageButton.isEmpty())
+            html += QStringLiteral(" srcb='%1'").arg(htmlEscape(span.imageButton));
+        const auto length = [&html](const char* name, int value, bool pixels) {
+            if (value != 0)
+                html += QStringLiteral(" %1='%2%3'").arg(QLatin1String(name))
+                            .arg(value).arg(pixels ? "px" : "");
+        };
+        length("width", qMax(0, int(span.imageSize.width())),
+               span.imageSizeIsPixels || span.widthIsPixels);
+        length("height", qMax(0, int(span.imageSize.height())),
+               span.imageSizeIsPixels || span.heightIsPixels);
+        length("ypos", span.yposRaw, span.yposIsPixels);
+        return html + QLatin1Char('>');
+    }
+    if (span.kind == ConsoleSpanKind::Shape) {
+        QStringList params;
+        for (int value : span.shapeParams) params.append(QString::number(value));
+        return QStringLiteral("<shape type='%1' param='%2'>")
+            .arg(htmlEscape(span.shapeType), params.join(QLatin1Char(',')));
+    }
+    if (span.kind != ConsoleSpanKind::Text) return span.altText;
+
+    const auto& style = span.style;
+    QString start, end;
+    const auto tag = [&start, &end](const QString& open, const QString& close) {
+        start += open;
+        end.prepend(close);
+    };
+    QString font;
+    if (!style.fontName.isEmpty())
+        font += QStringLiteral(" face='%1'").arg(htmlEscape(style.fontName));
+    if (style.colorChanged && style.color.isValid())
+        font += QStringLiteral(" color='%1'").arg(style.color.name());
+    if (style.buttonColor.isValid())
+        font += QStringLiteral(" bcolor='%1'").arg(style.buttonColor.name());
+    if (!font.isEmpty()) tag("<font" + font + ">", "</font>");
+    if (style.strike) tag("<s>", "</s>");
+    if (style.underline) tag("<u>", "</u>");
+    if (style.italic) tag("<i>", "</i>");
+    if (style.bold) tag("<b>", "</b>");
+    return start + htmlEscape(span.text) + end;
+}
+
+QString displayLineHtml(const ConsoleDisplayLine& line) {
+    QString html;
+    for (const auto& seg : line.segments) {
+        const bool tagged = seg.isButton || !seg.tooltip.isEmpty() || seg.pointXLocked;
+        if (tagged) {
+            html += seg.isButton
+                ? QStringLiteral("<button value='%1'").arg(htmlEscape(
+                      seg.isInteger ? QString::number(seg.intValue) : seg.strValue))
+                : QStringLiteral("<nonbutton");
+            if (!seg.tooltip.isEmpty())
+                html += QStringLiteral(" title='%1'").arg(htmlEscape(seg.tooltip));
+            if (seg.pointXLocked)
+                html += QStringLiteral(" pos='%1'").arg(seg.positionPercent);
+            html += QLatin1Char('>');
+        }
+        for (const auto& span : seg.spans) html += spanHtml(span);
+        if (tagged) html += seg.isButton ? "</button>" : "</nonbutton>";
+    }
+    return html;
+}
 } // namespace
 
 ConsoleBackend::ConsoleBackend(QObject* parent)
@@ -391,12 +463,49 @@ bool ConsoleBackend::hasEnabledButton() const {
 }
 
 QString ConsoleBackend::htmlPrintedStr(int lineNo) const {
-    if (lineNo < 0 || lineNo >= m_htmlLines.size()) return QString();
-    return m_htmlLines.at(m_htmlLines.size() - 1 - lineNo);   // 行号从最近一行起算
+    if (lineNo < 0) return QString();
+    int end = m_buffer.count();
+    int logical = 0;
+    for (int row = end - 1; row >= 0; --row) {
+        const auto& line = m_buffer.at(row);
+        if (!line.isLogicalLine && row != 0) continue;
+        if (logical++ != lineNo) { end = row; continue; }
+        const char* align = line.align == ConsoleAlign::Center ? "center"
+                          : line.align == ConsoleAlign::Right ? "right" : "left";
+        QString html = QStringLiteral("<p align='%1'><nobr>").arg(QLatin1String(align));
+        for (int i = row; i < end; ++i) {
+            if (i != row) html += QStringLiteral("<br>");
+            html += displayLineHtml(m_buffer.at(i));
+        }
+        return html + QStringLiteral("</nobr></p>");
+    }
+    return QString();
 }
 
 QString ConsoleBackend::htmlPopPrintingStr() {
-    return m_htmlLines.isEmpty() ? QString() : m_htmlLines.takeLast();
+    if (currentLineEmpty()) return QString();
+    ConsoleDisplayLine line = buildLine();
+    const auto lines = m_wrapLines
+        ? m_layout.wrapSegments(std::move(line.segments), line.align)
+        : QList<ConsoleDisplayLine>{line};
+    QString html;
+    for (const auto& display : lines) {
+        if (!html.isEmpty()) html += QStringLiteral("<br>");
+        html += displayLineHtml(display);
+    }
+    m_pendingParts.clear();
+    m_sealed.clear();
+    m_pendingDiv.clear();
+    m_pendingOpen = false;
+    if (m_tailRow) {
+        const int row = m_buffer.count();
+        beginRemoveRows(QModelIndex(), row, row);
+        m_tailRow = false;
+        endRemoveRows();
+        ++m_removedRows;
+    }
+    markDirty();
+    return html;
 }
 
 bool ConsoleBackend::currentLineEmpty() const {

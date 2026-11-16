@@ -78,6 +78,7 @@ PRINTL  [67] 游戏用法语义边界（容器/控制流/字符串/REF/数组切
 PRINTL  [68] Train.csv 训练状态与存读档（单独跑）
 PRINTL  [69] USERCOM 按钮·CSV角色下标·多维变量（单独跑）
 PRINTL  [70] 稀疏训练按钮·系统列布局·LOOK粘行（单独跑）
+PRINTL  [71] 服装预览图片·HTML行重排（单独跑）
 PRINTL  [-1] 退出
 DRAWLINE
 PRINTL 请输入编号（自动化时输入 0）
@@ -506,6 +507,11 @@ SELECTCASE RESULT
 		QUIT
 	CASE 70
 		CALL TEST_TRAIN_BUTTONS
+	CASE 71
+		MEASURE_ON = 1
+		CALL TEST_CLOTHES_PREVIEW
+		CALL TEST_SUMMARY, RESULT
+		QUIT
 	CASE -1
 		QUIT
 	CASEELSE

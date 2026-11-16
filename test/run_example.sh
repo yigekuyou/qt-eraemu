@@ -42,6 +42,7 @@
 #   ./test/run_example.sh 68       # Train.csv -> TRAIN -> SHOP -> SAVEDATA/LOADDATA
 #   ./test/run_example.sh 69       # eraTW USERCOM CSV角色下标/多维变量/真实按钮点击
 #   ./test/run_example.sh 70       # 稀疏训练真实点击、系统菜单列布局与 LOOK 粘行回归
+#   ./test/run_example.sh 71       # eraAkumaMaid 服装预览 HTML 行重排回归
 #
 # 注意：组 59 的脚本序列与 FLOW/INPUT/TREE/ROOT.ERB 的 B1..B9 一一对应，
 #       改顺序必须两边同时改（每个 CALL IN_FLOW_USERCOM 消耗一条注入）。

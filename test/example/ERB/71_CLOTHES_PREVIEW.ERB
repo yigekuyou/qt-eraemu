@@ -1,0 +1,66 @@
+;=============================================================
+; 用自建色块替代游戏图片，不依赖 /tmp 下的外部游戏。
+; 这是绘图管线缩微，不是完整 SIMULATE_CLOTHES 的等价复刻。
+;=============================================================
+@TEST_CLOTHES_PREVIEW
+#DIM FAILS
+#DIM BASE_LINE
+#DIM FIRST_OK
+#DIM SECOND_OK
+#DIM REPLAY_OK
+#DIM PIXEL_OK
+#DIMS IMAGE_HTML
+#DIMS TEXT_HTML
+#DIMS REPLAY_HTML
+
+PRINTL == 组71：服装预览 HTML 行重排 ==
+REDRAW 0
+; 源 G 在图片显示期间保留；不把资源生命周期混入行重排检查。
+CALL ASSERT_EQ, GCREATE(710, 180, 100), 1, "CLO71_GRAPHICS_CREATE"
+FAILS += RESULT
+CALL ASSERT_EQ, GCLEAR(710, 4278255360), 1, "CLO71_GRAPHICS_FILL"
+FAILS += RESULT
+CALL ASSERT_EQ, SPRITECREATE("clothes71_front", 710), 1, "CLO71_SPRITE_CREATE"
+FAILS += RESULT
+CALL ASSERT_EQ, SPRITEGETCOLOR("clothes71_front", 0, 0), 4278255360, "CLO71_SPRITE_PIXEL"
+FAILS += RESULT
+
+; HTML_GETPRINTEDSTR 的 0 表示最近逻辑行（C# GetDisplayLines）。
+; 正面：先提交图片，读取该逻辑行，再像 START_PRINT_LINEUP 一样清除。
+BASE_LINE = LINECOUNT
+HTML_PRINT "<p align='left'><nobr><img src='clothes71_front' width='180' height='100' ypos='0'></nobr></p>"
+IMAGE_HTML '= HTML_GETPRINTEDSTR(0)
+FIRST_OK = STRCOUNT(IMAGE_HTML, "clothes71_front") > 0
+IMAGE_HTML '= REPLACE(IMAGE_HTML, "</nobr></p>", "")
+CLEARLINE LINECOUNT - BASE_LINE
+
+; PRINT_LINEUP 的首行拼接：nonbutton 固定文字位置，图片保留在同一行。
+PRINTL CLO71_MENU
+TEXT_HTML '= HTML_GETPRINTEDSTR(0)
+TEXT_HTML '= REPLACE(TEXT_HTML, "<p align='left'><nobr>", "<nonbutton pos='0'>")
+TEXT_HTML '= REPLACE(TEXT_HTML, "</nobr>", "</nonbutton></nobr>")
+CLEARLINE LINECOUNT - BASE_LINE
+HTML_PRINT IMAGE_HTML + TEXT_HTML
+REPLAY_HTML '= HTML_GETPRINTEDSTR(0)
+REPLAY_OK = STRCOUNT(REPLAY_HTML, "clothes71_front") > 0
+
+; 背面路径的直接提交对照；和正面共享已验证的像素资源。
+HTML_PRINT "<p align='left'><nobr><img src='clothes71_front' width='180' height='100' ypos='0'></nobr></p>"
+REPLAY_HTML '= HTML_GETPRINTEDSTR(0)
+SECOND_OK = STRCOUNT(REPLAY_HTML, "clothes71_front") > 0
+PIXEL_OK = SPRITEGETCOLOR("clothes71_front", 0, 0) == 4278255360
+REDRAW 1
+
+; 放在重排完成之后断言，避免 ASSERT 输出改变被测行号。
+CALL ASSERT_EQ, FIRST_OK, 1, "CLO71_HTML_CAPTURE_IMAGE"
+FAILS += RESULT
+CALL ASSERT_EQ, REPLAY_OK, 1, "CLO71_LINEUP_RETAINS_IMAGE"
+FAILS += RESULT
+CALL ASSERT_EQ, SECOND_OK, 1, "CLO71_DIRECT_HTML_CAPTURE_CONTROL"
+FAILS += RESULT
+CALL ASSERT_EQ, PIXEL_OK, 1, "CLO71_RESOURCE_SURVIVES_REPLAY"
+FAILS += RESULT
+PRINTL CLO71_PREVIEW_END
+; 修复后 GUI 应能查看两块绿色预览；HTML 断言不证明 QML 实际绘制。
+; 保留精灵直到进程结束。
+RETURN FAILS

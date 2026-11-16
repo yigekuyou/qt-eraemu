@@ -1347,6 +1347,62 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    // HTML readback uses committed logical lines, never a separate source cache.
+    {
+        ConsoleBackend c;
+        c.setGridColumns(4);
+        c.setWrappingEnabled(true);
+        c.printPlain("abcdef"); c.newline();
+        check(c.htmlPrintedStr(0) == "<p align='left'><nobr>abcd<br>ef</nobr></p>",
+              "HTML readback includes wrapped continuations in display order");
+        c.printPlain("<&'\""); c.newline();
+        check(c.htmlPrintedStr(0).contains("&lt;&amp;&apos;&quot;"),
+              "HTML readback escapes ordinary PRINT text");
+        c.print("pending"); c.flush();
+        check(c.htmlPrintedStr(1).contains("abcd<br>ef"),
+              "pending published tail does not change logical readback indices");
+        const int committed = c.lineCount();
+        check(c.htmlPopPrintingStr() == "pend<br>ing" && c.currentLineEmpty(),
+              "HTML_POPPRINTINGSTR consumes the pending buffer without p/nobr wrappers");
+        c.flush();
+        check(c.lineCount() == committed && c.rowCount() == 3
+                  && c.htmlPopPrintingStr().isEmpty(),
+              "popping removes a published pending tail without committing or consuming history");
+        c.clearLines(1);
+        check(c.htmlPrintedStr(0).contains("abcd<br>ef") && c.htmlPrintedStr(1).isEmpty()
+                  && c.htmlPrintedStr(-1).isEmpty(),
+              "CLEARLINE and out-of-range HTML reads follow retained history");
+        c.setMaxLog(1);
+        c.printPlain("new"); c.newline();
+        check(c.htmlPrintedStr(1).isEmpty(), "HTML readback excludes trimmed history");
+        c.clearAll();
+        check(c.htmlPrintedStr(0).isEmpty(), "CLEARALL leaves no stale HTML history");
+    }
+    {
+        ConsoleBackend c;
+        c.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+            "<p align='right'><nobr><button value='42' title='tip' pos='200'>"
+            "<b><font color='#123456'>preview</font></b>"
+            "<img src='clothes71' srcb='hover71' width='180px' height='100px' ypos='-20'>"
+            "</button><nonbutton pos='0'>menu</nonbutton></nobr></p>")));
+        const QString captured = c.htmlPrintedStr(0);
+        c.clearLines(1);
+        c.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(captured));
+        const auto line = c.buffer().at(0);
+        const auto spans = flatSpansOf(line);
+        check(line.align == ConsoleAlign::Right && line.segments.size() == 2
+                  && line.segments[0].isButton && line.segments[0].intValue == 42
+                  && line.segments[0].tooltip == "tip" && line.segments[0].positionPercent == 200
+                  && line.segments[1].pointXLocked && line.segments[1].positionPercent == 0,
+              "HTML capture/replay preserves alignment, button value/title and nonbutton position");
+        check(spans.size() == 3 && spans[0].style.bold
+                  && spans[0].style.color == QColor("#123456")
+                  && spans[1].kind == ConsoleSpanKind::Image && spans[1].text == "clothes71"
+                  && spans[1].imageButton == "hover71" && spans[1].imageWidthPx == 180
+                  && spans[1].imageHeightPx == 100 && spans[1].yposRaw == -20,
+              "HTML capture/replay preserves styled text, image dimensions/units, hover and ypos");
+    }
+
     // ---- 7. HTML_PRINT 的打印缓冲模式（C# PrintHtml(str, toPrintBuffer)）----
     qDebug() << "\n7) HTML_PRINT 缓冲模式（printTemplateBuffered）";
     {

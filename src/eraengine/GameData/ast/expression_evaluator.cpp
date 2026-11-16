@@ -3019,12 +3019,12 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         return true;
     }
     case BuiltinOp::HtmlGetPrintedStr: {
-        // HTML_GETPRINTEDSTR <行号>：该行打印缓冲的 HTML 原文
+        // HTML_GETPRINTEDSTR <行号>：从最近一行起算，回读已提交逻辑行的 HTML
         out = m_htmlGetProvider ? m_htmlGetProvider(int(I(0))) : QString();
         return true;
     }
     case BuiltinOp::HtmlPopPrintingStr: {
-        // HTML_POPPRINTINGSTR()：弹出当前打印缓冲的 HTML 原文
+        // HTML_POPPRINTINGSTR()：取出并清空未提交打印缓冲的 HTML
         out = m_htmlPopProvider ? m_htmlPopProvider() : QString();
         return true;
     }

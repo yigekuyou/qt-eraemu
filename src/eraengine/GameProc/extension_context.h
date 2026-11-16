@@ -22,6 +22,7 @@
 #include <QVariant>
 #include <QSharedPointer>
 #include <functional>
+#include <optional>
 
 // ---------------------------------------------------------------------------
 // ExtensionContext —— 扩展的**运行期能力**（唯一通道）
@@ -57,7 +58,8 @@ struct ExtensionContext {
     std::function<QStringList()> enumMacroNames;      // #DEFINE 宏名
     std::function<QString()> exeDir;                      // 相对路径基准（= 游戏目录）
     std::function<QString(const QString&)> resolveScriptPath;
-    std::function<QStringList(const QString&, const QString&, bool)> enumFiles;
+    // 有效目录返回列表（允许为空）；目录不存在或枚举失败返回 nullopt。
+    std::function<std::optional<QStringList>(const QString&, const QString&, bool)> enumFiles;
     std::function<int()> fontSize;                    // Config.FontSize（HTML_STRINGLEN）
 
     // ---- 变量名 → 变量（GETVAR/GETVARS/SETVAR/EXISTVAR）------------------

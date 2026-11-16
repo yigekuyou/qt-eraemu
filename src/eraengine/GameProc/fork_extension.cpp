@@ -489,20 +489,27 @@ void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             }
             const QString pattern = a.size() > 1 ? stringText(a.value(1)) : QStringLiteral("*");
             const bool recursive = a.size() > 2 && a.value(2).toLongLong() != 0;
-            QStringList result;
+            std::optional<QStringList> enumResult;
             if (sv.enumFiles) {
-                result = sv.enumFiles(dir, pattern, recursive);
+                enumResult = sv.enumFiles(dir, pattern, recursive);
+                if (!enumResult) {
+                    out = QVariant::fromValue<qint64>(-1);
+                    return true;
+                }
             } else {
                 const QDir root(base);
                 const QDir target(root.absoluteFilePath(dir));
                 if (!target.exists()) { out = QVariant::fromValue<qint64>(-1); return true; }
                 QDirIterator it(target.absolutePath(), QStringList{ pattern }, QDir::Files,
                                 recursive ? QDirIterator::Subdirectories : QDirIterator::NoIteratorFlags);
+                QStringList fallback;
                 while (it.hasNext()) {
                     it.next();
-                    result.append(root.relativeFilePath(it.filePath()));
+                    fallback.append(root.relativeFilePath(it.filePath()));
                 }
+                enumResult = std::move(fallback);
             }
+            const QStringList& result = *enumResult;
             const QString targetName = nodes.size() >= 4 ? refTargetName(nodes.at(3)) : QString();
             const QString outName = targetName.isEmpty() ? QStringLiteral("RESULTS") : targetName;
             const int cap = arrayCapacity(sv.storage, outName);

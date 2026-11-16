@@ -73,6 +73,7 @@ static void testEnginePathServices() {
     if (!tmp.isValid()) return;
     check(QDir(tmp.path()).mkpath("cSv/Sub") && QDir(tmp.path()).mkpath("eRb")
               && QDir(tmp.path()).mkpath("Assets/Nested")
+              && QDir(tmp.path()).mkpath("Assets/Empty")
               && QDir(tmp.path()).mkpath("ReSoUrCeS/a") && QDir(tmp.path()).mkpath("SoUnD/Nested"), "create mixed-case game directories");
     const auto put = [&](const QString& path, const QString& text) {
         check(writeFileAt(tmp.filePath(path), text), "write engine fixture " + path);
@@ -140,6 +141,15 @@ static void testEnginePathServices() {
         enumerated << stringText(eval(QStringLiteral("RESULTS:%1").arg(i)));
     check(enumerated == QStringList({"Assets/Nested/Data.TXT", "Assets/Nested/Other.txt"}),
           "script enumeration returns deterministic game-relative paths with actual spelling");
+    check(eval("ENUMFILES(\"assets/missing\")").toLongLong() == -1
+              && eval("ENUMFILES(\"assets/nested/data.txt\")").toLongLong() == -1,
+          "script ENUMFILES rejects missing directories and file paths with -1");
+    check(eval("ENUMFILES(\"assets/empty\")").toLongLong() == 0
+              && eval("ENUMFILES(\"assets/nested\", \"*.absent\")").toLongLong() == 0,
+          "script ENUMFILES returns zero for an existing empty directory or unmatched pattern");
+    check(stringText(eval("RESULTS:0")) == enumerated.at(0)
+              && stringText(eval("RESULTS:1")) == enumerated.at(1),
+          "failed and empty enumerations preserve previous output slots");
     check(eval("SAVETEXT(\"written\", \"assets/nested/NewDir/Created.txt\")").toLongLong() == 1,
           "script write permits a new nested path under actual-case parents");
     check(eval("LOADTEXT(\"ASSETS/NESTED/newdir/created.TXT\")").toString() == "written"

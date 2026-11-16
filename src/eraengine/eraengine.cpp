@@ -436,7 +436,9 @@ EraEngine::EraEngine(QObject *parent)
 			return m_executionEngine.getErbLoader().preprocessor().macroTable().keys();
 		};
 		extCtx.exeDir = [this]() -> QString { return m_gameDirectory; };
-		extCtx.enumFiles = [this](const QString& dir, const QString& pattern, bool recursive) -> QStringList {
+		extCtx.enumFiles = [this](const QString& dir, const QString& pattern, bool recursive)
+			-> std::optional<QStringList> {
+			if (!m_fileSystem.directoryExists(dir)) return std::nullopt;
 			const QStringList files = m_fileSystem.listFilesFromTreePath(
 				dir, QStringList{pattern}, recursive);
 #ifdef Q_OS_ANDROID

@@ -66,4 +66,6 @@ build/gcc-release/src/eraengine/bench_sort_chara 20
 - `test_load_contracts` 期待串行装载的 `qDebug` 计数日志，但 Release 定义 `QT_NO_DEBUG_OUTPUT`，实际捕获 0 条。
 - `test_xml_dt_variables` 中 `ENUMFILES` 对不存在目录返回 0，夹具期待 -1；宿主枚举回调不能区分不存在与空目录。
 
-这两个行为没有在性能改动中调整。相关存储、角色、表达式测试以及图片/QML回归须继续运行，不能用基准代替正确性检查。
+这两个行为没有在性能改动中调整。后续已单独修复 `ENUMFILES`：宿主回调使用 `std::optional<QStringList>` 区分失败与空结果，目录存在性由共享文件系统的预加载树判断；不存在目录或传入文件路径返回 -1，存在的空目录或模式无匹配返回 0。`test_xml_dt_variables`、`test_file_case` 和 `test_dir_tree` 已通过 Release 验证。
+
+相关存储、角色、表达式测试以及图片/QML回归须继续运行，不能用基准代替正确性检查。

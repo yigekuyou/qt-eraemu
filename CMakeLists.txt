@@ -13,7 +13,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.24)
 
 project(emuera VERSION 0.0.1 LANGUAGES CXX)
 
@@ -22,6 +22,39 @@ option(EMUERA_WARNINGS_AS_ERRORS "Treat warnings as errors for project targets" 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Fail at configure time when either the compiler or its standard library lacks
+# the C++23 facilities already used by the engine.
+include(CheckCXXSourceCompiles)
+check_cxx_source_compiles("
+    #include <span>
+    #include <utility>
+    int main(int argc, char**) {
+        int values[] = {1, 2};
+        std::span<const int> view(values);
+        if (argc > 0) return view.front() - 1;
+        std::unreachable();
+    }" EMUERA_HAS_REQUIRED_CXX23)
+if(NOT EMUERA_HAS_REQUIRED_CXX23)
+    message(FATAL_ERROR "A C++23 compiler and standard library with std::span and std::unreachable are required")
+endif()
+
+option(EMUERA_ENABLE_LTO "Enable IPO/LTO for Release and RelWithDebInfo builds" OFF)
+option(EMUERA_BUILD_BENCHMARKS "Build standalone engine microbenchmarks" OFF)
+if(EMUERA_ENABLE_LTO)
+    # MSVC /GL objects cannot be scanned by WINDOWS_EXPORT_ALL_SYMBOLS,
+    # which eraengine currently needs. Fail before producing a broken DLL.
+    if(MSVC)
+        message(FATAL_ERROR "EMUERA_ENABLE_LTO is unavailable with MSVC while eraengine uses automatic DLL exports")
+    endif()
+    include(CheckIPOSupported)
+    check_ipo_supported(RESULT emuera_ipo_supported OUTPUT emuera_ipo_error LANGUAGES CXX)
+    if(NOT emuera_ipo_supported)
+        message(FATAL_ERROR "EMUERA_ENABLE_LTO requested but unavailable: ${emuera_ipo_error}")
+    endif()
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO ON)
+endif()
 
 # 必需模块：Android / Windows / macOS / Linux 的官方 Qt 都提供。
 find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 Core Widgets Concurrent Test QuickTest)

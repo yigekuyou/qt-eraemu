@@ -175,24 +175,24 @@ void VariableStorage::installGeometry(QHash<QString, SlotGeometry>& map,
     map.insert(storageKey, geometry);
 }
 
-qint64 VariableStorage::addressOf(const SlotGeometry* geometry, const QList<int>& indices)
+qint64 VariableStorage::addressOf(const SlotGeometry* geometry, std::span<const int> indices)
 {
     if (geometry == nullptr) {
         // 无几何：只有 1D 语义（扁平序号），容器按需增长。多维坐标无法取址。
         if (indices.size() >= 2) return -1;
-        return indices.isEmpty() ? 0 : qint64(indices.value(0));
+        return indices.empty() ? 0 : qint64(indices.front());
     }
-    if (indices.isEmpty()) return geometry->elementCount > 0 ? 0 : -1;
+    if (indices.empty()) return geometry->elementCount > 0 ? 0 : -1;
     if (indices.size() == 1) {
         // 扁平写法：X[flat]（与 X:i:j:k 共用同一条序列）。
-        const qint64 flat = indices.value(0);
+        const qint64 flat = indices.front();
         return (flat >= 0 && flat < geometry->elementCount) ? flat : -1;
     }
-    const int rank = geometry->lengths.size();
+    const size_t rank = size_t(geometry->lengths.size());
     if (indices.size() > rank) return -1;                 // 下标个数超过维数
     qint64 offset = 0;
-    for (int d = 0; d < indices.size(); ++d) {
-        const int index = indices.at(d);
+    for (size_t d = 0; d < indices.size(); ++d) {
+        const int index = indices[d];
         if (index < 0 || index >= geometry->lengths.at(d)) return -1;
         offset += qint64(index) * geometry->strides.at(d);   // 唯一的取址公式
     }
@@ -1426,10 +1426,11 @@ VariableStorage::ResolvedSlot VariableStorage::resolveSlot(
         case IntLocusKind::StringSlot: {
             ensureGeometry(l.key);
             const auto geometry = m_geometries.constFind(l.key);
-            QList<int> coordinates{l.e0};
-            if (l.kind == IntLocusKind::Global2D || l.kind == IntLocusKind::Global3D) coordinates.append(l.e1);
-            if (l.kind == IntLocusKind::Global3D) coordinates.append(l.e2);
-            slot.offset = addressOf(geometry == m_geometries.constEnd() ? nullptr : &geometry.value(), coordinates);
+            const int coordinates[] = {l.e0, l.e1, l.e2};
+            const size_t rank = l.kind == IntLocusKind::Global3D ? 3
+                : (l.kind == IntLocusKind::Global2D ? 2 : 1);
+            slot.offset = addressOf(geometry == m_geometries.constEnd() ? nullptr : &geometry.value(),
+                                    std::span<const int>(coordinates, rank));
             const auto cells = m_intSlots.constFind(l.key);
             if (cells != m_intSlots.constEnd()) bind(cells.value());
             break;
@@ -1439,9 +1440,9 @@ VariableStorage::ResolvedSlot VariableStorage::resolveSlot(
             const auto cells = m_charaIntSlots.constFind(l.key);
             if (cells != m_charaIntSlots.constEnd()) {
                 bind(cells.value().cells);
-                QList<int> elements{l.e0};
-                if (l.kind == IntLocusKind::CharaInt2D) elements.append(l.e1);
-                const auto element = addressOf(&charaGeometry(l.key), elements);
+                const int elements[] = {l.e0, l.e1};
+                const size_t rank = l.kind == IntLocusKind::CharaInt2D ? 2 : 1;
+                const auto element = addressOf(&charaGeometry(l.key), std::span<const int>(elements, rank));
                 slot.offset = element < 0 ? -1 : cells.value().slotOf(l.charaId, element);
             }
             break;

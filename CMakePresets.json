@@ -1,0 +1,45 @@
+{
+  "version": 5,
+  "cmakeMinimumRequired": { "major": 3, "minor": 24, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "gcc-release",
+      "displayName": "GCC C++23 Release",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/gcc-release",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++",
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": true,
+        "EMUERA_WARNINGS_AS_ERRORS": true,
+        "EMUERA_ENABLE_LTO": false,
+        "EMUERA_BUILD_BENCHMARKS": true
+      }
+    },
+    {
+      "name": "gcc-release-lto",
+      "displayName": "GCC C++23 Release with LTO",
+      "inherits": "gcc-release",
+      "binaryDir": "${sourceDir}/build/gcc-release-lto",
+      "cacheVariables": { "EMUERA_ENABLE_LTO": true }
+    }
+  ],
+  "buildPresets": [
+    { "name": "gcc-release", "configurePreset": "gcc-release" },
+    { "name": "gcc-release-lto", "configurePreset": "gcc-release-lto" }
+  ],
+  "testPresets": [
+    {
+      "name": "gcc-release",
+      "configurePreset": "gcc-release",
+      "environment": { "QT_QPA_PLATFORM": "offscreen" },
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "gcc-release-lto",
+      "configurePreset": "gcc-release-lto",
+      "environment": { "QT_QPA_PLATFORM": "offscreen" },
+      "output": { "outputOnFailure": true }
+    }
+  ]
+}

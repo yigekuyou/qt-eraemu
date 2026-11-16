@@ -881,7 +881,12 @@ private:
 		// geometry == nullptr = 无形状的 1D（offset = idx[0]，容器按需长）。
 		// 返回 -1 = 无法取址（越界 / 下标个数超过维数 / 无几何的多维坐标）。
 		[[nodiscard]] static qint64 addressOf(const SlotGeometry* geometry,
-		                                      const QList<int>& indices);
+		                                      std::span<const int> indices);
+		[[nodiscard]] static qint64 addressOf(const SlotGeometry* geometry,
+		                                      const QList<int>& indices)
+		{
+			return addressOf(geometry, std::span<const int>(indices.constData(), size_t(indices.size())));
+		}
 		// **唯一**的角色块取址公式已收进 CharaArena::slotOf（基址表 + 元素偏移）。
 		// 基址表只在两处写：CharaArena::ensureBlock（分配新块，写路径）与
 		// restrideSlots（几何变化后整块重建）；读路径只查表，永不写。

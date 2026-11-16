@@ -13,7 +13,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.24)
 
 project(eraengine VERSION 0.1 LANGUAGES CXX)
 
@@ -359,6 +359,14 @@ function(eraengine_add_test target)
         endif()
     endif()
 endfunction()
+
+if(EMUERA_BUILD_BENCHMARKS)
+    eraengine_add_test(bench_variable_storage)
+    eraengine_add_test(bench_sort_chara)
+endif()
+
+eraengine_add_test(test_sort_chara)
+add_test(NAME test_sort_chara COMMAND test_sort_chara)
 
 # 应用入口 / 完整流程测试
 # test_cli 额外需要 DBus（外部输入通道：qdbus io.yigekuyou.emuera.testcli /testcli input 0）

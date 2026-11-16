@@ -255,6 +255,48 @@ int main(int argc, char* argv[]) {
     }
 
     // =====================================================================
+    // ResolvedSlot is the evaluator's direct path: check expected values, not
+    // just equivalence to the name-based implementation of the same geometry.
+    {
+        VariableStorage slotsStorage;
+        slotsStorage.setIntDimProvider([](const QString& name) {
+            if (name == QLatin1String("GRID")) return 2;
+            if (name == QLatin1String("CUBE")) return 3;
+            return 1;
+        });
+        slotsStorage.installMultiDimArray(QStringLiteral("GRID"), {2, 3}, {3, 1}, false);
+        slotsStorage.installMultiDimArray(QStringLiteral("CUBE"), {2, 2, 3}, {6, 3, 1}, false);
+        slotsStorage.registerCharaDataVariable(QStringLiteral("CH_GRID"), false, 2);
+        slotsStorage.installMultiDimArray(QStringLiteral("CH_GRID"), {2, 3}, {3, 1}, false, false);
+        slotsStorage.addChara(0);
+        slotsStorage.setGlobalInt1D(QStringLiteral("VECTOR"), 0, 41, global);
+        slotsStorage.setGlobalInt1D(QStringLiteral("VECTOR"), 1, 43, global);
+        slotsStorage.setGlobalInt2D(QStringLiteral("GRID"), 1, 2, 47, global);
+        slotsStorage.setGlobalInt3D(QStringLiteral("CUBE"), 1, 1, 2, 53, global);
+        slotsStorage.setCharaInt(QStringLiteral("CFLAG"), 0, 2, 59);
+        slotsStorage.setCharaInt3D(QStringLiteral("CH_GRID"), 0, 1, 2, 61);
+        const auto read = [&](const QString& name, const QList<int>& indices) {
+            return slotsStorage.readInt(slotsStorage.resolveSlot(name, indices, global, OperandType::Int));
+        };
+        check(read("VECTOR", {}) == 41, "resolved slot: omitted index defaults to zero");
+        check(read("VECTOR", {1, 999}) == 43, "resolved slot: 1D ignores extra coordinate");
+        check(read("VECTOR", {-1}) == 0, "resolved slot: negative index");
+        check(read("GRID", {1, 2}) == 47, "resolved slot: 2D last cell");
+        check(read("GRID", {5}) == 47, "resolved slot: flat multidimensional access");
+        check(read("GRID", {1, 3}) == 0, "resolved slot: 2D coordinate beyond row");
+        check(read("CUBE", {1, 1, 2}) == 53, "resolved slot: 3D last cell");
+        check(read("CUBE", {1, -1, 2}) == 0, "resolved slot: negative middle coordinate");
+        check(read("CUBE", {2, 0, 0}) == 0, "resolved slot: first dimension overflow");
+        check(read("CFLAG", {0, 2}) == 59, "resolved slot: character 1D element");
+        check(read("CH_GRID", {0, 1, 2}) == 61, "resolved slot: character 2D element");
+        check(read("CH_GRID", {0, 1, 3}) == 0, "resolved slot: character 2D row bound");
+        check(read("CH_GRID", {1, 1, 2}) == 0, "resolved slot: unallocated character");
+        const auto slot = slotsStorage.resolveSlot(QStringLiteral("CUBE"), {1, 1, 2}, global, OperandType::Int);
+        slotsStorage.writeInt(slot, 67);
+        check(slotsStorage.getGlobalInt3D(QStringLiteral("CUBE"), 1, 1, 2, global) == 67,
+              "resolved slot: write reaches the same 3D cell");
+    }
+
     qDebug() << "\n================================";
     qDebug().noquote() << "断言数:" << g_assertions;
     if (g_failures == 0) qDebug() << "ALL PASS";

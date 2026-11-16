@@ -2892,24 +2892,21 @@ bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
             for (int i = 0; i < n; ++i) desired[i] = (i == masterPos) ? i : ordered.at(p++);
         }
         QList<int> current(n);
-        for (int i = 0; i < n; ++i) current[i] = i;   // current[位置] = 当前所在原槽位
+        QList<int> positionOf(n);   // positionOf[原槽位] = 当前所在位置（current 的反向索引）
+        for (int i = 0; i < n; ++i) current[i] = positionOf[i] = i;
         for (int pos = 0; pos < n; ++pos) {
             if (current.at(pos) == desired.at(pos)) continue;
-            int j = pos + 1;
-            while (j < n && current.at(j) != desired.at(pos)) ++j;
-            if (j >= n) break;
+            const int j = positionOf.at(desired.at(pos));
             m_storage->swapChara(pos, j);
             std::swap(current[pos], current[j]);
+            positionOf[current.at(pos)] = pos;
+            positionOf[current.at(j)] = j;
         }
         // 重映射 TARGET / ASSI（C# fixMaster=true 时 MASTER 不变）
-        const auto findSlot = [&](qint64 oldSlot) -> qint64 {
-            for (int i = 0; i < n; ++i) {
-                if (current.at(i) == static_cast<int>(oldSlot)) return i;
-            }
-            return oldSlot;
-        };
-        if (oldTarget >= 0 && oldTarget < n) m_storage->setTarget(0, findSlot(oldTarget));
-        if (oldAssi >= 0 && oldAssi < n) m_storage->setAssi(0, findSlot(oldAssi));
+        if (oldTarget >= 0 && oldTarget < n)
+            m_storage->setTarget(0, positionOf.at(static_cast<int>(oldTarget)));
+        if (oldAssi >= 0 && oldAssi < n)
+            m_storage->setAssi(0, positionOf.at(static_cast<int>(oldAssi)));
         return true;
     }
 

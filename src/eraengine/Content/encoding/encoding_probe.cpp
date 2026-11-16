@@ -71,43 +71,49 @@ TextEncoding classify(const QByteArray& sample) {
 
 EncodingProbeResult probe(const QStringList& dirs, const QStringList& suffixes,
                          bool recursive, int maxFiles, int sampleSize) {
-    EncodingProbeResult result;
-    result.ran = true;
-
-    QHash<int, EncodingProbeCount> byEncoding;
-    int scanned = 0;
+    QStringList paths;
     for (const QString& dir : dirs) {
         if (dir.isEmpty() || !QDir(dir).exists()) continue;
         const QDirIterator::IteratorFlags flags = recursive ? QDirIterator::Subdirectories
                                                            : QDirIterator::NoIteratorFlags;
         QDirIterator it(dir, QDir::Files | QDir::NoDotAndDotDot, flags);
-        while (it.hasNext()) {
+        while (paths.size() < maxFiles && it.hasNext()) {
             const QString path = it.next();
-            if (scanned >= maxFiles) break;
-            if (!suffixes.contains(QFileInfo(path).suffix().toLower())) continue;
-            ++scanned;
+            if (suffixes.contains(QFileInfo(path).suffix().toLower())) paths.append(path);
+        }
+        if (paths.size() >= maxFiles) break;
+    }
+    return probeFiles(paths, maxFiles, sampleSize);
+}
 
-            QFile f(path);
-            if (!f.open(QIODevice::ReadOnly)) continue;
-            const QByteArray sample = f.read(sampleSize);
-            f.close();
-            if (!hasNonAscii(sample)) continue;   // 纯 ASCII 不投票
+EncodingProbeResult probeFiles(const QStringList& paths, int maxFiles, int sampleSize) {
+    EncodingProbeResult result;
+    result.ran = true;
+    QHash<int, EncodingProbeCount> byEncoding;
+    int scanned = 0;
+    for (const QString& path : paths) {
+        if (scanned >= maxFiles) break;
+        ++scanned;
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly)) continue;
+        const QByteArray sample = f.read(sampleSize);
+        f.close();
+        if (!hasNonAscii(sample)) continue;   // 纯 ASCII 不投票
 
-            const TextEncoding enc = classify(sample);
-            const qint64 informative = std::count_if(
-                sample.cbegin(), sample.cend(),
-                [](char c) { return static_cast<quint8>(c) >= 0x80; });
-            EncodingProbeCount& cnt = byEncoding[static_cast<int>(enc)];
-            cnt.encoding = enc;
-            cnt.files += 1;
-            cnt.bytes += informative;
+        const TextEncoding enc = classify(sample);
+        const qint64 informative = std::count_if(
+            sample.cbegin(), sample.cend(),
+            [](char c) { return static_cast<quint8>(c) >= 0x80; });
+        EncodingProbeCount& cnt = byEncoding[static_cast<int>(enc)];
+        cnt.encoding = enc;
+        cnt.files += 1;
+        cnt.bytes += informative;
 
-            ++result.filesInformative;
-            result.informativeBytes += informative;
-            if (result.samples.size() < 8) {
-                result.samples.append(QStringLiteral("%1  %2")
-                                          .arg(QString::fromLatin1(TextCodecUtil::name(enc)), path));
-            }
+        ++result.filesInformative;
+        result.informativeBytes += informative;
+        if (result.samples.size() < 8) {
+            result.samples.append(QStringLiteral("%1  %2")
+                                      .arg(QString::fromLatin1(TextCodecUtil::name(enc)), path));
         }
     }
     result.filesScanned = scanned;

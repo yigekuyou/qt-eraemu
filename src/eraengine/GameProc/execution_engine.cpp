@@ -1,5 +1,6 @@
 #include <QSaveFile>
 #include "../GameData/game_paths.h"
+#include "../GameData/file_system_io.h"
 /*
  * emuera —— Emuera（ERB 脚本引擎）的 Qt6 + QML/C++ 移植
  * Copyright (C) 2026  yigekuyou
@@ -2263,15 +2264,39 @@ void ExecutionEngine::decodeGlobalSnapshot(const QByteArray& data) {
         && m_globalSnapshot.type==EraBinaryData::FileType::Global;
 }
 
+QString ExecutionEngine::resolveSavePath(const QString& path) const {
+    if (m_fileSystem) return m_fileSystem->resolvePath(path);
+    if (path.isEmpty()) return {};
+    const QString actual = FileSystem::resolvePathCase(GamePaths::normalize(path));
+    return QFileInfo::exists(actual) ? actual : QString();
+}
+
+QString ExecutionEngine::savePathForWrite(const QString& path) const {
+    return m_fileSystem ? m_fileSystem->pathForWrite(path)
+                        : FileSystem::resolvePathCase(GamePaths::normalize(path));
+}
+
 void ExecutionEngine::reloadSaveSnapshots() {
     m_saveSnapshots.clear(); m_invalidSavePayloads.clear(); m_globalSnapshot = {}; m_globalSnapshotValid=false; m_globalSnapshotExists=false; m_variableSnapshots.clear();
     if (m_gameDataDir.isEmpty()) return;
-    const QString directory = GamePaths::join(m_gameDataDir, QStringLiteral("sav"));
-    for (const QString& name : QDir(directory).entryList(QStringList{QStringLiteral("save*.sav")}, QDir::Files)) {
+    const QString directory = resolveSavePath(GamePaths::join(m_gameDataDir, QStringLiteral("sav")));
+    if (directory.isEmpty()) return;
+    // The shared game tree is authoritative. Only external storage (including
+    // SAF's local storageRoot) and standalone engines need a directory scan.
+    DirNode externalTree;
+    const DirNode* tree = m_fileSystem ? m_fileSystem->treeDirectory(directory) : nullptr;
+    if (!tree) {
+        externalTree = FileSystem::collectTree(directory);
+        tree = &externalTree;
+    }
+    for (const DirEntry& entry : tree->files) {
+        const QString& name = entry.name;
+        if (!name.startsWith(QLatin1String("save"), Qt::CaseInsensitive)
+            || !name.endsWith(QLatin1String(".sav"), Qt::CaseInsensitive)) continue;
         bool ok = false;
         const qint64 index = name.mid(4, name.size() - 8).toLongLong(&ok);
         if (!ok || index < 0) continue;
-        QFile file(GamePaths::join(directory, name));
+        QFile file(entry.path);
         EraBinaryData::Document snapshot;
         bool accepted = false;
         if (file.open(QIODevice::ReadOnly)) {
@@ -2287,37 +2312,34 @@ void ExecutionEngine::reloadSaveSnapshots() {
             m_saveSnapshots.insert(index, std::move(snapshot));
         else qWarning().noquote() << "[save] 无法读取或不支持的存档，视为无数据，可覆盖：" << file.fileName();
     }
-    // QDir::relativeFilePath() cannot recover a relative name from SAF document
-    // URIs: document IDs are opaque and providers may return a different URI for
-    // each child. Keep the logical key while recursing, and only use the URI for I/O.
-    std::function<void(const QString&, const QString&)> loadVariables =
-        [&](const QString& uri, const QString& relative) {
-            const QDir dir(uri);
-            const QFileInfoList files = dir.entryInfoList(QDir::Files | QDir::Hidden
-                | QDir::NoDotAndDotDot, QDir::Name);
-            for (const QFileInfo& info : files) {
-                const QString path = GamePaths::join(uri, info.fileName());
-                QFile file(path);
+    // Keep logical keys independently of provider paths: SAF document IDs are
+    // opaque, and child URIs cannot be reconstructed from their display names.
+    std::function<void(const DirNode&, const QString&)> loadVariables =
+        [&](const DirNode& dir, const QString& relative) {
+            for (const DirEntry& entry : dir.files) {
+                const QString& name = entry.name;
+                const QString key = relative.isEmpty() ? name
+                    : relative + QLatin1Char('/') + name;
+                if (name.startsWith(QLatin1String("save"), Qt::CaseInsensitive)
+                    && name.endsWith(QLatin1String(".sav"), Qt::CaseInsensitive)) continue;
+                if (name.compare(QLatin1String("global.sav"), Qt::CaseInsensitive) == 0) continue;
+                QFile file(entry.path);
                 VariableSnapshot snapshot;
-                const QString key = relative.isEmpty() ? info.fileName()
-                    : relative + QLatin1Char('/') + info.fileName();
-                if (info.fileName().startsWith("save") && info.fileName().endsWith(".sav")) continue;
-                if (info.fileName() == "global.sav") continue;
                 if (file.open(QIODevice::ReadOnly) && decodeVariableSnapshot(file.readAll(), snapshot))
                     m_variableSnapshots.insert(QDir::cleanPath(key), std::move(snapshot));
-                else if (info.suffix().isEmpty())
-                    qWarning().noquote() << "[save] 无法读取或不支持的变量存档，视为无数据，可覆盖：" << path;
+                else if (QFileInfo(name).suffix().isEmpty())
+                    qWarning().noquote() << "[save] 无法读取或不支持的变量存档，视为无数据，可覆盖：" << entry.path;
             }
-            const QStringList dirs = dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
-            for (const QString& child : dirs) {
-                const QString childUri = GamePaths::join(uri, child);
-                const QString childKey = relative.isEmpty() ? child
-                    : relative + QLatin1Char('/') + child;
-                loadVariables(childUri, childKey);
+            for (const DirNode& child : dir.subdirs) {
+                const QString childKey = relative.isEmpty() ? child.name
+                    : relative + QLatin1Char('/') + child.name;
+                loadVariables(child, childKey);
             }
         };
-    loadVariables(directory, {});
-    QFile global(GamePaths::join(m_gameDataDir, QStringLiteral("sav/global.sav")));
+    loadVariables(*tree, {});
+    const QString globalPath = resolveSavePath(GamePaths::join(directory, QStringLiteral("global.sav")));
+    if (globalPath.isEmpty()) return;
+    QFile global(globalPath);
     m_globalSnapshotExists = global.exists();
     if (global.open(QIODevice::ReadOnly)) {
         decodeGlobalSnapshot(global.readAll());
@@ -2366,9 +2388,12 @@ bool ExecutionEngine::writeSaveSnapshot(qint64 index,const QString& description)
     QByteArray bytes; QString error;
     const bool encoded=format.first ? EraBinaryData::encode(snapshot,bytes,&error,format.second) : EraBinaryData::encodeText(snapshot,bytes,&error);
     if(!encoded) { emit errorOccurred(error); return false; }
-    const QString directory=GamePaths::join(m_gameDataDir,QStringLiteral("sav")); QDir().mkpath(directory);
-    QSaveFile file(GamePaths::join(directory,QStringLiteral("save%1.sav").arg(index,2,10,QLatin1Char('0'))));
+    const QString path = savePathForWrite(GamePaths::join(m_gameDataDir,
+        QStringLiteral("sav/save%1.sav").arg(index,2,10,QLatin1Char('0'))));
+    if (path.isEmpty() || !QDir().mkpath(QFileInfo(path).absolutePath())) return false;
+    QSaveFile file(path);
     if(!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.commit()) return false;
+    if (m_fileSystem) m_fileSystem->recordFile(path);
     m_saveSnapshots.insert(index,std::move(snapshot)); m_invalidSavePayloads.remove(index); return true;
 }
 
@@ -2395,13 +2420,16 @@ bool ExecutionEngine::handleSaveGlobal() {
     auto captured=m_storage->captureBinarySave(EraBinaryData::FileType::Global);
     captured.uniqueCode=globalUniqueCode(); captured.scriptVersion=m_gameBaseData ? m_gameBaseData->scriptVersion() : 0;
     QByteArray bytes;
-    const QString directory=GamePaths::join(m_gameDataDir,QStringLiteral("sav")); QDir().mkpath(directory);
-    QSaveFile file(GamePaths::join(directory,QStringLiteral("global.sav")));
+    const QString path = savePathForWrite(GamePaths::join(m_gameDataDir,QStringLiteral("sav/global.sav")));
+    const bool directoryReady = !path.isEmpty() && QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile file(path);
     const auto format=m_saveFormatProvider ? m_saveFormatProvider() : QPair<bool,bool>{true,false};
     const bool encoded=format.first ? EraBinaryData::encode(captured,bytes,nullptr,format.second) : EraBinaryData::encodeText(captured,bytes);
-    const bool ok=encoded && file.open(QIODevice::WriteOnly) && file.write(bytes)==bytes.size() && file.commit();
-    if(ok) { m_globalSnapshot=std::move(captured); m_globalSnapshotValid=true; m_globalSnapshotExists=true; }
-    else emit errorOccurred(QStringLiteral("SAVEGLOBAL 写入失败"));
+    const bool ok=encoded && directoryReady && file.open(QIODevice::WriteOnly) && file.write(bytes)==bytes.size() && file.commit();
+    if (ok) {
+        if (m_fileSystem) m_fileSystem->recordFile(path);
+        m_globalSnapshot=std::move(captured); m_globalSnapshotValid=true; m_globalSnapshotExists=true;
+    } else emit errorOccurred(QStringLiteral("SAVEGLOBAL 写入失败"));
     return true;
 }
 
@@ -2483,8 +2511,12 @@ void ExecutionEngine::handleDelData(const LogicalLine& line)
     const qint64 idx = op.ast ? ev.evaluate(*op.ast, m_storage, m_gameBaseData, m_activeScope).toLongLong()
                               : evaluateOperand(ev, op, m_storage, m_gameBaseData, m_activeScope).toLongLong();
     if (idx < 0 || idx > INT_MAX) { setError(QStringLiteral("DELDATA 无效编号")); return; }
-    const QString path = GamePaths::join(m_gameDataDir, QStringLiteral("sav/save%1.sav").arg(idx, 2, 10, QLatin1Char('0')));
-    if (QFile::exists(path) && !QFile::remove(path)) { setError(QStringLiteral("DELDATA 删除失败")); return; }
+    const QString path = m_gameDataDir.isEmpty() ? QString() : resolveSavePath(
+        GamePaths::join(m_gameDataDir, QStringLiteral("sav/save%1.sav").arg(idx, 2, 10, QLatin1Char('0'))));
+    if (!path.isEmpty()) {
+        if (QFile::exists(path) && !QFile::remove(path)) { setError(QStringLiteral("DELDATA 删除失败")); return; }
+        if (m_fileSystem) m_fileSystem->removeRecordedPath(path);
+    }
     m_saveSnapshots.remove(idx);
     m_invalidSavePayloads.remove(idx);
 }
@@ -2916,7 +2948,22 @@ bool ExecutionEngine::handleSaveVarCommand(const LogicalLine& line)
         if (ops.isEmpty()) return true;
         const QString fileName = evalString(ops.first());
         if (fileName.isEmpty()) return true;
-        const auto found = m_variableSnapshots.constFind(QDir::cleanPath(fileName));
+        const QString key = QDir::cleanPath(QString(fileName).replace(u'\\', u'/'));
+        auto found = m_variableSnapshots.constFind(key);
+        if (found == m_variableSnapshots.constEnd()) {
+            // Component lookup, including exact-case preference, belongs to the
+            // shared resolver. Compare resolved paths rather than hash order.
+            const QString path = resolveSavePath(GamePaths::join(
+                m_gameDataDir, QStringLiteral("sav/") + key));
+            if (!path.isEmpty()) {
+                for (auto it = m_variableSnapshots.constBegin(); it != m_variableSnapshots.constEnd(); ++it) {
+                    if (resolveSavePath(GamePaths::join(m_gameDataDir, QStringLiteral("sav/") + it.key())) == path) {
+                        found = it;
+                        break;
+                    }
+                }
+            }
+        }
         if (found == m_variableSnapshots.constEnd()) return true;
         if(!m_gameBaseData || m_gameBaseData->acceptsSave(found->uniqueCode,found->scriptVersion))
             m_storage->applyBinarySave(found.value());
@@ -2963,10 +3010,13 @@ bool ExecutionEngine::handleSaveVarCommand(const LogicalLine& line)
     snapshot.scriptVersion=m_gameBaseData ? m_gameBaseData->scriptVersion() : 0;
     if (m_gameDataDir.isEmpty()) return true;
     const QString directory = GamePaths::join(m_gameDataDir, QStringLiteral("sav"));
-    const QString key = QDir::cleanPath(fileName);
-    const QString path = GamePaths::join(directory, key);
+    const QString key = QDir::cleanPath(QString(fileName).replace(u'\\', u'/'));
+    const QString path = savePathForWrite(GamePaths::join(directory, key));
     if (path.isEmpty()) return true;
-    QDir().mkpath(QFileInfo(path).absolutePath());
+    if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
+        emit errorOccurred(QStringLiteral("SAVEVAR 写入失败 %1").arg(path));
+        return true;
+    }
     QSaveFile file(path);
     QByteArray bytes;
     const auto format=m_saveFormatProvider ? m_saveFormatProvider() : QPair<bool,bool>{true,false};
@@ -2974,6 +3024,14 @@ bool ExecutionEngine::handleSaveVarCommand(const LogicalLine& line)
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
         emit errorOccurred(QStringLiteral("SAVEVAR 写入失败 %1").arg(path));
         return true;
+    }
+    if (m_fileSystem) m_fileSystem->recordFile(path);
+    // Drop cached aliases for this same resolved file after a differently cased
+    // overwrite; otherwise a later exact-key LOADVAR could restore stale data.
+    for (auto it = m_variableSnapshots.begin(); it != m_variableSnapshots.end();) {
+        if (resolveSavePath(GamePaths::join(directory, it.key())) == path)
+            it = m_variableSnapshots.erase(it);
+        else ++it;
     }
     m_variableSnapshots.insert(key, std::move(snapshot));
     return true;

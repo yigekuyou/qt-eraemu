@@ -35,6 +35,7 @@
 
 struct UserFunctionDecl;
 class VariableStorage; // Forward declaration
+class FileSystem;
 class ConstantTable;  // Forward declaration（CSV 常量名表）
 
 class ExpressionEvaluator : public QObject
@@ -206,6 +207,8 @@ public:
     // 游戏目录（对齐 C# `Program.ExeDir`）：LOADTEXT / SAVETEXT 的**路径形态**
     // 与 EXISTFILE 把脚本给的相对路径拼在它之下（`Utils.GetValidPath`）。
     void setBaseDirectory(const QString& dir);
+    // Borrowed; successful saves update the same snapshot used by script reads.
+    void setFileSystem(FileSystem* fileSystem);
     void setScriptPathResolver(std::function<QString(const QString&)> resolver) {
         m_scriptPathResolver = std::move(resolver);
     }
@@ -449,6 +452,10 @@ private:
     std::function<QString()> m_htmlPopProvider;              // HTML_POPPRINTINGSTR
     std::function<void()> m_clearProvider;                   // DEBUGCLEAR
     std::function<qint64()> m_lineEmptyProvider;             // LINEISEMPTY
+    [[nodiscard]] QString resolveFilePath(const QString& path, bool forWrite = false) const;
+    [[nodiscard]] QString resolveScriptWritePath(const QString& path) const;
+    void recordSavedFile(const QString& path) const;
+    FileSystem* m_fileSystem = nullptr;
     QString m_saveDirectory;
     QString m_characterDirectory;
     QHash<QString, EraBinaryData::Document> m_characterSnapshots;

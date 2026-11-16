@@ -72,6 +72,11 @@ namespace EncodingProbe {
 // 单样本判定：在候选里挑第一个「能严格解码」的（都不行返回 Latin1）
 [[nodiscard]] TextEncoding classify(const QByteArray& sample);
 
+// Probe already enumerated files in caller order; no directory traversal.
+[[nodiscard]] EncodingProbeResult probeFiles(const QStringList& paths,
+                                            int maxFiles = 400,
+                                            int sampleSize = 65536);
+
 // 探测给定目录（可多个）
 [[nodiscard]] EncodingProbeResult probe(const QStringList& dirs,
                                        const QStringList& suffixes = defaultSuffixes(),

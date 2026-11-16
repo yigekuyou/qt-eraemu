@@ -93,6 +93,8 @@ public:
     // independently of built-in CSV name tables. Reload replaces all ERD data.
     bool loadErdDirectory(const QString& erbDir, const QString& csvDir,
                           const VariableTable& variables, bool enabled = true);
+    bool loadErdDirectory(const DirNode& erbTree, const DirNode& csvTree,
+                          const VariableTable& variables, bool enabled = true);
     [[nodiscard]] QString erdNameAt(const QString& variable, qint64 index) const;
 
     // C# relationDic: caller supplies templates in NO order; first nonempty alias wins.

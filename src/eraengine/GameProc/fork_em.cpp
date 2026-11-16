@@ -65,6 +65,7 @@
 #include "expression_ast.h"
 #include "array_operations.h"
 #include "text_path.h"
+#include "file_system_io.h"
 #include "variable_storage.h"
 
 namespace forkem {
@@ -493,9 +494,13 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const ExtensionContext& sv = ctx;
             const QString base = sv.exeDir ? sv.exeDir() : QString();
-            const QString candidate = sv.resolveScriptPath
-                ? sv.resolveScriptPath(stringText(a.value(0)))
-                : erapath::resolveUnderBase(base, stringText(a.value(0)));
+            QString candidate;
+            if (sv.resolveScriptPath) {
+                candidate = sv.resolveScriptPath(stringText(a.value(0)));
+            } else {
+                candidate = erapath::resolveUnderBase(base, stringText(a.value(0)));
+                if (!candidate.isEmpty()) candidate = FileSystem::resolvePathCase(candidate);
+            }
             out = QVariant::fromValue<qint64>(
                 !candidate.isEmpty() && QFileInfo(candidate).isFile() ? 1 : 0);
             return true;

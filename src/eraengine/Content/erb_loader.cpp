@@ -109,7 +109,8 @@ QString ErbLoader::readFileContent(const QString& filePath) const {
     //（= Windows 的大小写不敏感文件系统在 Linux 上的模拟）。否则「在 Windows 上
     // 能跑、到 Linux 就 file not found」——脚本/头文件/include 里写的
     // `Foo.ERB` 而磁盘上是 `foo.erb` 时必然踩中。已在磁盘上存在时走快路径。
-    const QString realPath = FileSystem::resolvePathCase(filePath);
+    const QString realPath = m_fileSystem ? m_fileSystem->resolvePath(filePath)
+                                         : FileSystem::resolvePathCase(filePath);
     TextEncoding detected = TextEncoding::Auto;
     return TextCodecUtil::readFile(realPath, m_readEncoding, &detected, nullptr);
 }
@@ -118,7 +119,8 @@ QString ErbLoader::readFileContent(const QString& filePath, bool* ok) const {
     // 与上个重载同一路径，只是把成功与否交回调用方：后台预扫描需要区分
     // 「空文件」与「读不进来」。Android SAF 下权限被收回 / 文档失效会让
     // QFile::open 失败，旧实现静默得到空文本 → 脚本无声消失（装载仍报 ok）。
-    const QString realPath = FileSystem::resolvePathCase(filePath);
+    const QString realPath = m_fileSystem ? m_fileSystem->resolvePath(filePath)
+                                         : FileSystem::resolvePathCase(filePath);
     TextEncoding detected = TextEncoding::Auto;
     bool readOk = false;
     const QString text = TextCodecUtil::readFile(realPath, m_readEncoding, &detected, &readOk);
@@ -136,8 +138,7 @@ ErbPreprocessed ErbLoader::prepareLines(const QString& content, const QString& f
 
 bool ErbLoader::loadRenameFile(const QString& filePath) {
     bool ok = false;
-    const QString text = TextCodecUtil::readFile(FileSystem::resolvePathCase(filePath),
-                                                 m_readEncoding, nullptr, &ok);
+    const QString text = readFileContent(filePath, &ok);
     if (!ok) return false;
     m_preprocessor.setRenameMap(ErbPreprocessor::parseRenameCsv(text));
     return true;
@@ -150,15 +151,47 @@ void ErbLoader::tryAutoLoadRename(const QString& dirPath) {
     if (dirPath.isEmpty()) return;
 
     QString diagnostic;
-    const QStringList candidates = GamePaths::renameDirectories(dirPath, m_csvDirectory, &diagnostic);
+    QStringList candidates;
+    if (!m_fileSystem) {
+        candidates = GamePaths::renameDirectories(dirPath, m_csvDirectory, &diagnostic);
+    } else if (!m_csvDirectory.isEmpty()) {
+        candidates.append(m_csvDirectory);
+    } else if (GamePaths::isContent(dirPath)) {
+        candidates = GamePaths::renameDirectories(dirPath, {}, &diagnostic);
+    } else {
+        // Match sibling CSV discovery without enumerating the provider again.
+        const QString parent = QFileInfo(dirPath).absolutePath();
+        if (const DirNode* tree = m_fileSystem->treeDirectory(parent)) {
+            QList<const DirNode*> csvDirs;
+            for (const DirNode& child : tree->subdirs) {
+                if (child.name.compare(QLatin1String("CSV"), Qt::CaseInsensitive) == 0)
+                    csvDirs.append(&child);
+            }
+            std::sort(csvDirs.begin(), csvDirs.end(), [](const DirNode* a, const DirNode* b) {
+                return a->name < b->name;
+            });
+            for (const DirNode* child : csvDirs) candidates.append(child->path);
+            candidates.append(tree->path);
+        }
+    }
     if (!diagnostic.isEmpty()) qWarning().noquote() << "[load]" << diagnostic << dirPath;
     for (const QString& dir : candidates) {
-        QDir d(dir);
-        const QFileInfoList entries = d.entryInfoList(QDir::Files, QDir::Name);
-        for (const QFileInfo& entry : entries) {
-            if (entry.fileName().compare(QLatin1String("_Rename.csv"), Qt::CaseInsensitive) != 0) continue;
-            // Retain the provider's child URI as well as the caller's directory URI.
-            const QString renamePath = entry.absoluteFilePath();
+        QList<DirEntry> entries;
+        if (m_fileSystem) {
+            const DirNode* tree = m_fileSystem->treeDirectory(dir);
+            if (!tree) continue;
+            entries = tree->files;
+            std::sort(entries.begin(), entries.end(), [](const DirEntry& a, const DirEntry& b) {
+                return a.name < b.name;
+            });
+        } else {
+            const QFileInfoList infos = QDir(dir).entryInfoList(QDir::Files, QDir::Name);
+            for (const QFileInfo& entry : infos)
+                entries.append({entry.fileName(), entry.absoluteFilePath()});
+        }
+        for (const DirEntry& entry : entries) {
+            if (entry.name.compare(QLatin1String("_Rename.csv"), Qt::CaseInsensitive) != 0) continue;
+            const QString renamePath = entry.path;
             bool ok = false;
             const QString text = TextCodecUtil::readFile(renamePath, m_readEncoding, nullptr, &ok);
             if (!ok) {
@@ -180,6 +213,12 @@ void ErbLoader::tryAutoLoadRename(const QString& dirPath) {
 QStringList ErbLoader::collectFiles(const QString& dirPath, int depth) const {
     QStringList out;
     if (dirPath.isEmpty() || depth > kMaxScanDepth) return out;
+    if (m_fileSystem) {
+        if (const DirNode* tree = m_fileSystem->treeDirectory(dirPath))
+            return collectFiles(*tree, depth);
+        qWarning() << "[load] ERB 子目录不可读，跳过:" << dirPath;
+        return out;
+    }
 
     QDir dir(dirPath);
     if (!dir.exists()) {
@@ -305,6 +344,80 @@ QStringList ErbLoader::collectFiles(const QString& dirPath, int depth) const {
                 if (seen.contains(file)) continue;
                 seen.insert(file);
                 unique.append(file);
+            }
+            out = std::move(unique);
+        }
+    } else {
+        appendDirectories();
+        appendFiles();
+    }
+    return out;
+}
+
+// Shared trees retain provider order. Sort only local views, using the same
+// mode-specific comparators as the standalone directory collector above.
+QStringList ErbLoader::collectFiles(const DirNode& tree, int depth) const {
+    QStringList out;
+    if (depth > kMaxScanDepth) return out;
+    bumpLoadStage(1);
+
+    QList<const DirNode*> directories;
+    QList<const DirEntry*> files;
+    for (const DirNode& child : tree.subdirs) directories.append(&child);
+    for (const DirEntry& file : tree.files) {
+        if (file.name.endsWith(QLatin1String(".erb"), Qt::CaseInsensitive)
+            || file.name.endsWith(QLatin1String(".erh"), Qt::CaseInsensitive))
+            files.append(&file);
+    }
+    if (m_sortWithFilename) {
+        const auto nameLess = [this](const auto* a, const auto* b) {
+            return QString::compare(a->name, b->name,
+                       m_directoryLoadOrder == DirectoryLoadOrder::ShallowFirst
+                           ? Qt::CaseSensitive : Qt::CaseInsensitive) < 0;
+        };
+        std::sort(directories.begin(), directories.end(), nameLess);
+        std::sort(files.begin(), files.end(), nameLess);
+    }
+
+    const auto appendDirectories = [&] {
+        for (const DirNode* child : directories)
+            out.append(collectFiles(*child, depth + 1));
+    };
+    const auto appendFiles = [&] {
+        for (const DirEntry* file : files) out.append(file->path);
+    };
+    if (m_directoryLoadOrder == DirectoryLoadOrder::ShallowFirst) {
+        if (depth == 0) {
+            const auto appendHashDirectories = [&](const DirNode& node, int scanDepth,
+                                                    const auto& self) -> void {
+                if (scanDepth > kMaxScanDepth) return;
+                QList<const DirNode*> children;
+                for (const DirNode& child : node.subdirs) children.append(&child);
+                // The priority pass historically uses QDir::Name, independently
+                // of the normal traversal comparator.
+                if (m_sortWithFilename)
+                    std::sort(children.begin(), children.end(), [](const auto* a, const auto* b) {
+                        return a->name < b->name;
+                    });
+                for (const DirNode* child : children) {
+                    if (child->name.contains(QLatin1Char('#')))
+                        out.append(collectFiles(*child, scanDepth + 1));
+                    else
+                        self(*child, scanDepth + 1, self);
+                }
+            };
+            appendHashDirectories(tree, depth, appendHashDirectories);
+        }
+        appendFiles();
+        appendDirectories();
+        if (depth == 0) {
+            QStringList unique;
+            QSet<QString> seen;
+            unique.reserve(out.size());
+            for (const QString& path : out) {
+                if (seen.contains(path)) continue;
+                seen.insert(path);
+                unique.append(path);
             }
             out = std::move(unique);
         }
@@ -728,7 +841,8 @@ bool ErbLoader::loadFile(const QString& filePath, const QString& root,
 }
 
 bool ErbLoader::loadDirectory(const QString& dirPath, int depth) {
-    if (dirPath.isEmpty() || !QFileInfo(dirPath).isDir()) {
+    if (dirPath.isEmpty() || (m_fileSystem ? !m_fileSystem->treeDirectory(dirPath)
+                                          : !QFileInfo(dirPath).isDir())) {
         qWarning() << "[load] ERB 目录无效:" << dirPath;
         return false;
     }
@@ -1197,8 +1311,8 @@ void ErbLoader::onHeartbeat() {
 void ErbLoader::loadDirectoryAsync(const QString& dirPath, int depth) {
     // 先留痕再校验：这一步之前的任何一次「静默 return」都会让 UI 永远停在
     // 「正在装载脚本」（loadCompleted 不发 → scriptsLoaded 永不到来）。
-    // Android 上 QFileInfo(content://…) 的 isDir() 本身就可能要一趟 provider
-    // 往返，先打印才能区分「卡在校验里」和「根本没进来」。
+    // 独立装载器的 QFileInfo(content://…) 校验可能触发 provider 往返；
+    // 引擎提供共享树时只查快照。先打印以区分「卡在校验里」和「根本没进来」。
     qInfo().noquote() << "[ErbLoader] 异步装载开始:"
                       << (GamePaths::isContent(dirPath)
                               ? QStringLiteral("[content URI] ") + dirPath
@@ -1210,7 +1324,8 @@ void ErbLoader::loadDirectoryAsync(const QString& dirPath, int depth) {
         emit loadCompleted(false);
         return;
     }
-    if (dirPath.isEmpty() || !QFileInfo(dirPath).isDir()) {
+    if (dirPath.isEmpty() || (m_fileSystem ? !m_fileSystem->treeDirectory(dirPath)
+                                          : !QFileInfo(dirPath).isDir())) {
         qWarning() << "[load] ERB 目录无效:" << dirPath
                    << (GamePaths::isContent(dirPath)
                            ? QStringLiteral("（content URI 可能已失效/权限被收回：请重新选择游戏目录）")

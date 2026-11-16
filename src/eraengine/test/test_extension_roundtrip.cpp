@@ -13,6 +13,12 @@
 #include "era_parse_table.h"
 #include "ast_builder.h"
 
+// Full ordinary saves visit every configured element. Keep these extension
+// fixtures small while retaining the system variables' 2D and 3D shapes.
+static const QByteArray compactVariableSizes =
+    "DITEMTYPE,2,3\nTA,2,3,4\nTB,2,3,4\n"
+    "DA,2,3\nDB,2,3\nDC,2,3\nDD,2,3\nDE,2,3\n";
+
 // Independent XML event expectations ignore formatting, but retain node/attribute
 // order, structure, types and values. Never derive the oracle from captured data.
 static QStringList xmlEvents(const QString& xml) {
@@ -98,6 +104,7 @@ static bool extensionObjectsBelongToGameInstance() {
         overlay.type = EraBinaryData::FileType::Normal;
         return QDir(path).mkpath("ERB") && QDir(path).mkpath("CSV") && QDir(path).mkpath("sav")
             && put("ERB/main.ERB", "@SYSTEM_TITLE\nQUIT\n")
+            && put("CSV/VariableSize.csv", compactVariableSizes)
             && put("CSV/VarExt.csv", "SAVE_MAPS,AUDIT_M\nSAVE_XMLS,AUDIT_X\nSAVE_DTS,AUDIT_T\n")
             && EraBinaryData::encode(payload(value), saved) && EraBinaryData::encode(overlay, empty)
             && put("sav/save00.sav", saved) && put("sav/save01.sav", empty);
@@ -167,9 +174,14 @@ static bool extensionResetLists() {
     const auto check = [&](bool ok, const QString& message) {
         if (!ok) { std::fprintf(stderr, "[FAIL] C3 reset lists: %s\n", qPrintable(message)); passed = false; }
     };
+    EraEngine game;
     const auto put = [&](const QString& name, const QByteArray& bytes) {
         QFile file(dir.filePath(name));
-        return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) return false;
+        file.close();
+        if (game.getFileSystem()->hasPreloadedTree())
+            game.getFileSystem()->recordFile(file.fileName());
+        return true;
     };
     EraBinaryData::Document empty;
     empty.type = EraBinaryData::FileType::Normal;
@@ -179,10 +191,10 @@ static bool extensionResetLists() {
     check(EraBinaryData::encode(empty, global), "encode global fixture");
     check(QDir(dir.path()).mkpath("ERB") && QDir(dir.path()).mkpath("CSV") && QDir(dir.path()).mkpath("sav")
           && put("ERB/main.ERB", "@SYSTEM_TITLE\nQUIT\n@RESET_PROBE\nRESETDATA\nRESETGLOBAL\nLOADGLOBAL\nRETURN\n")
+          && put("CSV/VariableSize.csv", compactVariableSizes)
           && put("CSV/VarExt.csv", "SAVE_MAPS,SM\nSAVE_XMLS,SX\nSAVE_DTS,SD\nGLOBAL_MAPS,GM\nGLOBAL_XMLS,GX\nGLOBAL_DTS,GD\nSTATIC_MAPS,TM\nSTATIC_XMLS,TX\nSTATIC_DTS,TD\n")
           && put("sav/save00.sav", normal) && put("sav/global.sav", global), "write production fixture");
     if (!passed) return false;
-    EraEngine game;
     game.setGameDirectory(dir.path());
     check(!game.hasError(), "public game load");
     auto& owner = *game.getVariableStorage();
@@ -237,7 +249,12 @@ static bool extensionResetLists() {
     // each file on disk, including a present file that cannot be decoded.
     const auto globalFailure = [&](const QByteArray& bytes, bool exists, const QString& phase) {
         if (exists) check(put("sav/global.sav", bytes), phase + ": fixture written");
-        else check(QFile::remove(dir.filePath("sav/global.sav")), phase + ": fixture removed");
+        else {
+            const QString path = dir.filePath("sav/global.sav");
+            const bool removed = QFile::remove(path);
+            check(removed, phase + ": fixture removed");
+            if (removed) game.getFileSystem()->removeRecordedPath(path);
+        }
         engine.reloadSaveSnapshots();
         reseed(); run("LOADGLOBAL");
         check(owner.getSystemVariable("RESULT", 0) == 0, phase + ": RESULT=0");
@@ -382,6 +399,7 @@ static bool mapDictionarySlotOrder() {
           && put("ERB/main.ERB", source.join('\n').toUtf8())
           // Exercise the production format provider: EM extensions require binary saves.
           && put("emuera.config", "SystemSaveInBinary:YES\n")
+          && put("CSV/VariableSize.csv", compactVariableSizes)
           && put("CSV/VarExt.csv", "SAVE_MAPS,ORDER\n"), "write public game fixture");
     if (!passed) return false;
     EraEngine game;
@@ -492,9 +510,14 @@ int main(int argc, char** argv) {
             << QString("DT_SELECT(\"%1\", \"name = 'A&B<界>\\\"'\")").arg(t);
     }
     queries << "MAP_EXIST(\"UNLISTED\")" << "XML_EXIST(\"UNLISTED_XML\")" << "DT_EXIST(\"UNLISTED_DT\")";
+    EraEngine game;
     const auto put = [&](const QString& path, const QByteArray& bytes) {
         QFile file(args[2] + "/" + path);
-        return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) return false;
+        file.close();
+        if (game.getFileSystem()->hasPreloadedTree())
+            game.getFileSystem()->recordFile(file.fileName());
+        return true;
     };
     if (args[1] == "write") {
         if (!QDir(args[2]).mkpath("CSV/sub/deep") || !QDir(args[2]).mkpath("ERB")
@@ -508,13 +531,12 @@ int main(int argc, char** argv) {
                     return lines;
                 }() + QStringList{"RETURN"}).join('\n').toUtf8())
             || !put("emuera.config", QStringLiteral("大文字小文字の違いを無視する:YES\nSystemSaveInBinary:YES\nサブディレクトリを検索する:NO\n").toUtf8())
-            || !put("CSV/VariableSize.csv", "SAVE_MAPS,WRONG_SOURCE\n")
+            || !put("CSV/VariableSize.csv", compactVariableSizes + "SAVE_MAPS,WRONG_SOURCE\n")
             || !put("CSV/NotVarExt.csv", "SAVE_MAPS,WRONG_FILE\n")
             || !put("CSV/VarExt.csv", "; lists from the real game load path\nsave_maps,M,missing,m,M\nSAVE_XMLS,X\nSAVE_DTS,T\n")
             || !put("CSV/sub/VarExtOther.csv", "GLOBAL_MAPS,G,G\nglobal_xmls,GX\nGLOBAL_DTS,GT\nSAVE_MAPS,M,tail\n")
             || !put("CSV/sub/deep/VarExtMore.csv", "SAVE_MAPS,last,tail\n")) return 21;
     }
-    EraEngine game;
     game.setGameDirectory(args[2]);
     if (game.hasError()) { std::fprintf(stderr, "public game load failed: %s\n", qPrintable(args[2])); return 22; }
     VariableStorage& storage = *game.getVariableStorage();

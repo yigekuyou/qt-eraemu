@@ -34,6 +34,7 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -74,6 +75,136 @@ static int countFiles(const DirNode& n) {
     int c = n.files.size();
     for (const DirNode& sub : n.subdirs) c += countFiles(sub);
     return c;
+}
+
+// Keep snapshot mutations separate from the CSV loader/counting fixture.
+static void testSnapshotPaths() {
+    QTemporaryDir tmp;
+    check(tmp.isValid(), "snapshot fixture has a temporary directory");
+    if (!tmp.isValid()) return;
+    const QString root = tmp.path();
+    const auto at = [&](const QString& path) { return tmp.filePath(path); };
+    check(QDir(root).mkpath("Mixed/Nested"), "create Mixed/Nested");
+    check(writeFile(at("Mixed/Nested/Item.csv"), "item\n"), "write snapshot Item.csv");
+    check(writeFile(at("Mixed/Nested/OldItem.csv"), "impostor\n"), "write suffix impostor");
+    check(writeFile(at("Mixed/Nested/Notes.txt"), "notes\n"), "write non-CSV file");
+    FileSystem fs;
+    fs.setRootDir(root);
+    check(fs.hasPreloadedTree(), "desktop and Android both preload the tree");
+    check(fs.resolveFromTree("mixed\\nested\\ITEM.CSV") == at("Mixed/Nested/Item.csv"),
+          "relative nested backslashes resolve every component");
+    QString absolute = at("mixed/nested/ITEM.CSV");
+    absolute.replace(u'/', u'\\');
+    check(fs.resolvePath(absolute) == at("Mixed/Nested/Item.csv"),
+          "absolute nested backslashes resolve through the snapshot");
+    check(fs.resolveRelativePath(at("mixed"), "nested\\ITEM.CSV") == at("Mixed/Nested/Item.csv"),
+          "relative resolution preserves the base directory's actual case");
+    check(fs.resolveFromTree("mixed\\NESTED") == at("Mixed/Nested"), "directory lookup restores case");
+    check(fs.fileExists("mixed/nested/item.CSV") && !fs.fileExists("Mixed/Nested"),
+          "fileExists distinguishes files from directories");
+    check(fs.directoryExists("mixed/nested") && !fs.directoryExists("Mixed/Nested/Item.csv"),
+          "directoryExists distinguishes directories from files");
+    const QStringList onlyItem{at("Mixed/Nested/Item.csv")};
+    check(fs.listFiles(root, {"iTeM.cSv"}, true) == onlyItem,
+          "Item.csv name filter excludes OldItem.csv");
+    check(fs.listFiles(root, {"*.CSV"}, true) == QStringList({at("Mixed/Nested/Item.csv"), at("Mixed/Nested/OldItem.csv")}),
+          "CSV wildcard matches case-insensitively in deterministic name order");
+    check(fs.listFiles(root, {"*"}, true).size() == 3, "star wildcard includes non-CSV files");
+    check(fs.listFiles(root, {"*.csv"}, false).isEmpty(), "nonrecursive wildcard stays at the root");
+    check(fs.resolvePath("Mixed/Nested/Late.csv").isEmpty(), "missing path resolves to empty");
+    check(writeFile(at("Mixed/Nested/Late.csv"), "late\n"), "externally create a file after the scan");
+    QString text;
+    check(fs.resolvePath(at("Mixed/Nested/Late.csv")).isEmpty()
+              && !fs.fileExists("mixed/nested/late.csv")
+              && !fs.readFile("Mixed/Nested/Late.csv", text).success,
+          "external file remains invisible to absolute/relative lookup, exists and read");
+    check(fs.listFiles(root, {"Late.csv"}, true).isEmpty(), "enumeration also keeps the original snapshot");
+    check(QDir(root).mkpath("External/Deep"), "externally create nested directories");
+    check(!fs.directoryExists("External/Deep") && fs.treeDirectory("External") == nullptr,
+          "external directories remain invisible until refresh");
+    fs.setRootDir(root);
+    check(fs.resolvePath("mixed/nested/late.csv") == at("Mixed/Nested/Late.csv")
+              && fs.directoryExists("external/deep")
+              && fs.listFiles(root, {"Late.csv"}, true) == QStringList{at("Mixed/Nested/Late.csv")},
+          "refresh exposes external files and directories");
+
+    check(fs.pathForWrite("mixed\\nested\\ITEM.CSV") == at("Mixed/Nested/Item.csv"),
+          "writing an existing file preserves its spelling");
+    const QString output = fs.pathForWrite("mixed\\nested\\NewDir\\Deep\\Created.txt");
+    check(output == at("Mixed/Nested/NewDir/Deep/Created.txt"),
+          "new nested write path preserves existing parents and requested new spelling");
+    check(QDir().mkpath(QFileInfo(output).absolutePath()) && writeFile(output, "created\n"),
+          "create nested output on disk");
+    check(fs.resolvePath(output).isEmpty(), "unregistered output is still absent from snapshot");
+    fs.recordFile(output);
+    fs.recordFile(output);
+    check(fs.resolvePath("MIXED/NESTED/newdir/deep/CREATED.TXT") == output
+              && fs.directoryExists("mixed/nested/newdir/deep"),
+          "recordFile registers both the file and new ancestor directories");
+    check(fs.listFiles(root, {"Created.txt"}, true) == QStringList{output},
+          "recordFile is idempotent and enumeration sees one entry");
+    check(fs.pathForWrite("mixed/nested/newdir/DEEP/Next.txt") == at("Mixed/Nested/NewDir/Deep/Next.txt"),
+          "later writes reuse the registered parent spelling");
+
+    check(QFile::remove(output), "delete recorded file on disk");
+    fs.removeRecordedPath(output);
+    check(fs.resolvePath(output).isEmpty() && fs.listFiles(root, {"Created.txt"}, true).isEmpty(),
+          "deleted entry is removed from both lookup and enumeration");
+    check(fs.createDirectory("mixed/nested/EmptyDir") && fs.directoryExists("MIXED/NESTED/emptydir"),
+          "new empty directories are registered without rescanning");
+    check(fs.deleteDirectory("mixed/nested/emptydir") && !fs.directoryExists("Mixed/Nested/EmptyDir"),
+          "directory deletion removes the recorded subtree");
+
+    {
+        // Opaque provider URIs deliberately bear no resemblance to display names.
+        DirNode providerRoot;
+        providerRoot.path = "content://provider/tree/root%3Aid";
+        DirNode csv;
+        csv.name = "cSv";
+        csv.path = "content://provider/document/opaque%3A789";
+        csv.files.append(DirEntry{QStringLiteral("Item.CSV"), QStringLiteral("content://provider/document/unrelated%3A456")});
+        providerRoot.subdirs.append(csv);
+        FileSystem provider;
+        provider.setRootTree(providerRoot);
+        const QString actual = csv.files.first().path;
+        check(provider.resolveFromTree("CSV/item.csv") == actual
+                  && provider.resolveRelativePath(csv.path, "ITEM.csv") == actual
+                  && provider.resolvePath(actual) == actual,
+              "provider lookup retains original opaque URI using display names");
+        check(provider.resolvePath(csv.path + "/item.csv") == actual,
+              "appended logical child path resolves to the original provider URI");
+        check(provider.listFilesFromTreePath("csv", {"Item.csv"}, false) == QStringList{actual},
+              "provider filtering uses cached display name rather than URI suffix");
+        check(provider.resolveFromTree("missing.csv").isEmpty()
+                  && provider.resolvePath("content://provider/document/unknown").isEmpty(),
+              "unindexed provider document does not bypass snapshot lookup");
+        const QString created = csv.path + "/New.TXT";
+        provider.recordFile(created);
+        check(provider.resolvePath("csv/new.txt") == created,
+              "successful provider write registers its returned path");
+    }
+
+    // Case collisions require a case-sensitive filesystem; all other assertions run everywhere.
+    const bool caseSensitive = !QFileInfo::exists(at("mixed/nested/Item.csv"));
+    if (caseSensitive) {
+        check(writeFile(at("Mixed/Nested/item.csv"), "lower\n"), "create a case-colliding file");
+        check(QDir(root).mkpath("mixed/Nested"), "create a case-colliding directory");
+        check(writeFile(at("mixed/Nested/Other.txt"), "other\n"), "mark the lowercase directory");
+        fs.setRootDir(root);
+        check(fs.resolveFromTree("Mixed/Nested/Item.csv") == at("Mixed/Nested/Item.csv")
+                  && fs.resolveFromTree("Mixed/Nested/item.csv") == at("Mixed/Nested/item.csv"),
+              "exact file case wins for both colliding spellings");
+        check(fs.resolveFromTree("Mixed") == at("Mixed") && fs.resolveFromTree("mixed") == at("mixed")
+                  && fs.resolveFromTree("mixed/Nested/Other.txt") == at("mixed/Nested/Other.txt"),
+              "exact directory case wins, including intermediate components");
+        for (int scan = 0; scan < 3; ++scan) {
+            fs.setRootDir(root);
+            check(fs.resolveFromTree("MIXED/NESTED/ITEM.CSV") == at("Mixed/Nested/Item.csv"),
+                  "ambiguous file and directory casing consistently selects lexical first");
+        }
+    } else {
+        qDebug() << "  [skip] case-collision fixture requires a case-sensitive filesystem";
+    }
 }
 
 int main(int argc, char* argv[]) {
@@ -130,6 +261,8 @@ int main(int argc, char* argv[]) {
                                      : "  [FAILED] 真实数据检查有失败项");
         return g_failures == 0 ? 0 : 1;
     }
+
+    testSnapshotPaths();
 
     // ---- 构造目录树 -------------------------------------------------------
     // <tmp>/CSV/
@@ -199,9 +332,8 @@ int main(int argc, char* argv[]) {
         check(missing.isEmpty() && !missing.path.isEmpty(), "不存在目录 -> 空树（path 已填充）");
     }
 
-#ifdef Q_OS_ANDROID
-    // ---- 1b) Android 根目录索引：运行时解析只查预加载树 -----------
-    qDebug() << "\n1b) Android 根目录索引解析";
+    // ---- 1b) 所有平台的根目录索引：运行时解析只查预加载树 -----------
+    qDebug() << "\n1b) 根目录索引解析";
     {
         FileSystem indexed;
         indexed.setRootDir(root);
@@ -219,7 +351,6 @@ int main(int argc, char* argv[]) {
         for (const QString& file : indexedFiles)
             check(QFile::exists(file), "树枚举结果是可直接读取的真实路径");
     }
-#endif
 
     // ---- 2) listFilesFromTree == 路径版 listFiles -------------------------
     qDebug() << "\n2) listFilesFromTree 与 listFiles 一致";
@@ -230,7 +361,7 @@ int main(int argc, char* argv[]) {
             tree, QStringList{QStringLiteral("Item.csv")}, true);
         const QStringList byPath = fs.listFiles(
             root, QStringList{QStringLiteral("Item.csv")}, true);
-        check(byTree == byPath, "后缀匹配（含子目录）与路径版完全一致");
+        check(byTree == byPath, "精确文件名匹配（含子目录）与路径版完全一致");
         check(byTree.size() == 1 && byTree.first().endsWith(QLatin1String("/Item.csv")),
               "Item.csv 唯一命中顶层");
 

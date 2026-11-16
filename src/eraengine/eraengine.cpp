@@ -65,6 +65,13 @@ bool EraEngine::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void EraEngine::stopAsyncLoad() {
+        // Invalidate queued continuations before waiting: neither an old scan nor
+        // old CSV preparation may configure consumers for the replacement load.
+        ++m_loadGeneration;
+        if (m_rootScanConn) disconnect(m_rootScanConn);
+        if (m_csvPrepConn) disconnect(m_csvPrepConn);
+        m_rootScanWatcher.waitForFinished();
+        m_asyncLoadActive = false;
         m_systemStateMachine.stopForReload();
 		// 后台 CSV 准备（路径树/常量表/角色模板）若在跑，必须等它结束再往下：
 		// 它仍在写 m_constantTable / m_variableStorage，不等就会与下一轮装载
@@ -73,7 +80,6 @@ void EraEngine::stopAsyncLoad() {
 				qInfo() << "[EraEngine] 等待后台 CSV 准备结束（SAF 上最多约一分钟）";
 				m_csvPrepWatcher.waitForFinished();
 		}
-        ++m_loadGeneration;
         auto& loader = m_executionEngine.getErbLoader();
         if (m_loadProgressConn) disconnect(m_loadProgressConn);
         if (m_loadHeartbeatConn) disconnect(m_loadHeartbeatConn);
@@ -441,14 +447,10 @@ EraEngine::EraEngine(QObject *parent)
 			for (const QString& file : files) relative.append(root.relativeFilePath(file));
 			return relative;
 		};
-		extCtx.resolveScriptPath = [this](const QString& path) {
-			const QString indexed = m_fileSystem.resolveFromTree(path);
-			if (!indexed.isEmpty()) return indexed;
-#ifdef Q_OS_ANDROID
-			if (m_fileSystem.hasPreloadedTree() && GamePaths::isContent(m_gameDirectory)) return QString();
-#endif
-			return erapath::resolveUnderBase(m_gameDirectory, path);
-		};
+        extCtx.resolveScriptPath = [this](const QString& path) {
+            if (erapath::resolveUnderBase(m_gameDirectory, path).isEmpty()) return QString();
+            return m_fileSystem.resolveFromTree(GamePaths::isContent(path) ? path : erapath::normalize(path));
+        };
 		// HTML_STRINGLEN 的像素形态（`HtmlLength`）用字号：半角 = FontSize/2 像素。
 		// 取值口径与 CLIENTWIDTH/CLIENTHEIGHT 的排版参数一致（GUI 侧的字号）。
 		extCtx.fontSize = [this]() -> int { return m_guiManager.fontSize(); };
@@ -516,8 +518,13 @@ EraEngine::EraEngine(QObject *parent)
 		m_parseTable.setConstantTable(&m_constantTable);
 		m_parseTable.setGameBaseData(&m_gameBaseData);
 		m_executionEngine.getErbLoader().setConstantTable(&m_constantTable);
+        m_executionEngine.getErbLoader().setFileSystem(&m_fileSystem);
+        m_executionEngine.setFileSystem(&m_fileSystem);
+        m_expressionEvaluator.setFileSystem(&m_fileSystem);
+        m_audio.setFileSystem(&m_fileSystem);
         m_executionEngine.getErbLoader().setDeclarationsReadyCallback([this]() {
-            return m_constantTable.loadErdDirectory(m_erbDir, m_csvDir, m_parseTable.variableTable(),
+            const DirNode* erbTree = m_fileSystem.treeDirectory(m_erbDir);
+            return m_constantTable.loadErdDirectory(erbTree ? *erbTree : DirNode{}, csvTree(), m_parseTable.variableTable(),
                 m_configLoader.getBool(QStringLiteral("ERD機能を利用する"), true));
         });
 
@@ -751,7 +758,7 @@ EraEngine::EraEngine(QObject *parent)
 			qWarning().noquote() << QStringLiteral("[img] 未找到资源 \"%1\" 位置 %2")
 			                            .arg(resourceName, at);
 		});
-		
+
 		// Connect ErbLoader to ParseTable for parsing notifications
 		m_executionEngine.getErbLoader().setParseTable(&m_parseTable);
 
@@ -838,7 +845,7 @@ void EraEngine::loadAsync(const QString& directory)
 		}
 		if (m_gameDirectory != dir) {
 				m_gameDirectory = dir;
-				m_fileSystem.setRootDir(dir);
+
 				m_guiManager.setGameDirectory(dir);
 				m_guiManager.setStartDirectory(dir);
 				emit gameDirectoryChanged();
@@ -846,7 +853,7 @@ void EraEngine::loadAsync(const QString& directory)
 		// loadAsync() is the normal QML loading path. Keep the image provider in
 		// sync here as well as in setGameDirectory(), otherwise image://emuera
 		// requests still point at the previous game (or at an empty root).
-		ResourceImageProvider::setRoot(dir);
+
 		m_audio.setSoundDirectory(dir);   // 音频资源检索目录（PLAYBGM/PLAYSOUND）
 		// 与 setGameDirectory() 保持同一套落盘目录：异步装载是 QML 的主路径，
 		// 这里若不设，SAVEGLOBAL / SAVETEXT / SAVECHARA / GSAVE 会落到空目录
@@ -875,10 +882,10 @@ void EraEngine::setGameDirectory(const QString& directory)
 						dir = QUrl(dir).toLocalFile();
 				}
 				m_gameDirectory = dir;
-				m_fileSystem.setRootDir(dir);
+
 				m_guiManager.setGameDirectory(dir);
 				m_guiManager.setStartDirectory(dir);
-				ResourceImageProvider::setRoot(dir);
+
 				m_audio.setSoundDirectory(dir);   // 音频资源检索目录（PLAYBGM/PLAYSOUND）
 				// SAVEGLOBAL / LOADGLOBAL 的落盘目录（对齐 C# getSaveDataPathG）
 				m_storageRoot = GamePaths::storageRoot(dir);
@@ -902,12 +909,8 @@ void EraEngine::applyScriptPathServices()
 {
     m_expressionEvaluator.setBaseDirectory(m_gameDirectory);
     m_expressionEvaluator.setScriptPathResolver([this](const QString& path) {
-        const QString indexed = m_fileSystem.resolveFromTree(path);
-        if (!indexed.isEmpty()) return indexed;
-#ifdef Q_OS_ANDROID
-        if (m_fileSystem.hasPreloadedTree() && GamePaths::isContent(m_gameDirectory)) return QString();
-#endif
-        return erapath::resolveUnderBase(m_gameDirectory, path);
+        if (erapath::resolveUnderBase(m_gameDirectory, path).isEmpty()) return QString();
+        return m_fileSystem.resolveFromTree(GamePaths::isContent(path) ? path : erapath::normalize(path));
     });
     m_expressionEvaluator.setValidExtensionsProvider([this]() -> QStringList {
         for (const QString& key : {QString::fromUtf8("LOADTEXTとSAVETEXTで使える拡張子"),
@@ -1003,6 +1006,7 @@ void EraEngine::closeGame()
 		// 脚本 AST/标记区/函数表/标签/告警 全量释放
 		m_parseTable.clear();
 		m_gameDirectory.clear();
+        m_fileSystem.setRootDir(QString());
         m_storageRoot.clear();
         m_executionEngine.setGameDataDir(QString());
         m_configLoader.clearFiles();
@@ -1012,13 +1016,19 @@ void EraEngine::closeGame()
 		emit gameDirectoryChanged();
 }
 
-bool EraEngine::resolveGameDirs()
+bool EraEngine::resolveGameDirs(bool rootTreeReady)
 {
 		if (m_gameDirectory.isEmpty()) {
 				m_csvDir.clear();
 				m_erbDir.clear();
 				return false;
 		}
+        // One snapshot per load generation, shared by every content consumer.
+        if (!rootTreeReady) m_fileSystem.setRootDir(m_gameDirectory);
+        ResourceImageProvider::setFileSystem(&m_fileSystem);
+        ResourceImageProvider::setRoot(m_gameDirectory);
+        m_executionEngine.setGameDataDir(m_storageRoot);
+        m_expressionEvaluator.reloadCharacterSnapshots();
 		// 与 C# 的 Program.CsvDir / Program.ErbDir 对齐：大小写不敏感地定位子目录
 		m_csvDir = m_fileSystem.resolveSubDir(m_gameDirectory, QStringList{"CSV", "csv"});
 		m_erbDir = m_fileSystem.resolveSubDir(m_gameDirectory, QStringList{"ERB", "erb"});
@@ -1034,50 +1044,17 @@ bool EraEngine::resolveGameDirs()
 		}
 		// 存档目录注入（SAVEDATA/LOADDATA/DELDATA/CHKDATA 用）
 		m_executionEngine.setGameDirectory(m_storageRoot);
-		// 目录已变：CSV 预扫描路径树作废（csvTree() 会按新 m_csvDir 重建）
-		m_csvTreeValid = false;
+
 		return true;
 }
 
 // ---------------------------------------------------------------------------
-// CSV 路径树 —— 一次预扫描，供常量表 / Item.csv / 角色 CSV 等全部装载阶段共享。
-// SAF（content://）下每次目录列举都是 DocumentsProvider 跨进程往返
-// （~0.5-1s/目录，见 docs/android-saf.md）：此前 loadCsvDirectory、Item.csv
-// 查找、loadCharaDirectory 三趟独立遍历同一棵树（eraH 实测 ~190 次往返、
-// 约两分钟纯遍历开销）。首次调用时扫描一次并计时留痕；resolveGameDirs()
-// 换目录后失效重建。
+// CSV 子树直接借用本次加载的根快照，所有 CSV 消费者共享真实路径与文本缓存。
 const DirNode& EraEngine::csvTree()
 {
-		if (!m_csvTreeValid) {
-				QElapsedTimer sw;
-				sw.start();
-				// 扫描进度 → QML 进度条：collectTree 在**后台线程**跑（CSV 准备阶段），
-				// 进度回调也在该线程触发，用队列连接投递到主线程写心跳属性
-				// （loadStage/loadProcessed/loadTotal → Main.qml 的确定性进度条）。
-				const QString stage = QStringLiteral("扫描 CSV 目录");
-				m_csvTree = m_fileSystem.collectTree(
-				    m_csvDir,
-				    [this, stage](int done, int total) {
-						const qint64 ms = QDateTime::currentMSecsSinceEpoch() - m_loadChainStartMs;
-						QMetaObject::invokeMethod(
-						    this,
-						    [this, stage, done, total, ms]() {
-							    applyLoadHeartbeat(0, stage, done, total, ms, false);
-						    },
-						    Qt::QueuedConnection);
-				    });
-				m_csvTreeValid = true;
-				int dirCount = 1, fileCount = 0;   // 树根也算一个目录
-				const std::function<void(const DirNode&)> count = [&](const DirNode& n) {
-						fileCount += n.files.size();
-						dirCount += n.subdirs.size();
-						for (const DirNode& sub : n.subdirs) count(sub);
-				};
-				count(m_csvTree);
-				qDebug() << "[load] CSV 路径树" << m_csvDir << ":" << dirCount << "目录 /"
-				         << fileCount << "文件，耗时" << sw.elapsed() << "ms";
-		}
-		return m_csvTree;
+    const DirNode* tree = m_fileSystem.treeDirectory(m_csvDir);
+    static const DirNode empty;
+    return tree ? *tree : empty;
 }
 
 void EraEngine::loadConfigFiles()
@@ -1089,22 +1066,22 @@ void EraEngine::loadConfigFiles()
 		// 3. _fixed.config（最高优先级，位于 CSV 目录）
 		if (!m_csvDir.isEmpty()) {
 				// C# 同时兼容 _default.config / default.config。
-				QString defaultConfig = GamePaths::join(m_csvDir, "_default.config");
+				QString defaultConfig = m_fileSystem.resolveRelativePath(m_csvDir, "_default.config");
 				if (!m_fileSystem.fileExists(defaultConfig))
-					defaultConfig = GamePaths::join(m_csvDir, "default.config");
+					defaultConfig = m_fileSystem.resolveRelativePath(m_csvDir, "default.config");
 				if (m_fileSystem.fileExists(defaultConfig)) m_configLoader.loadConfigFile(defaultConfig, 0);
 		}
-		const QString mainConfig = GamePaths::join(m_gameDirectory, "emuera.config");
+		const QString mainConfig = m_fileSystem.resolveRelativePath(m_gameDirectory, "emuera.config");
 		if (m_fileSystem.fileExists(mainConfig)) m_configLoader.loadConfigFile(mainConfig, 1);
 		if (!m_csvDir.isEmpty()) {
 				// C# 同时兼容 _fixed.config / fixed.config。
-				QString fixedConfig = GamePaths::join(m_csvDir, "_fixed.config");
+				QString fixedConfig = m_fileSystem.resolveRelativePath(m_csvDir, "_fixed.config");
 				if (!m_fileSystem.fileExists(fixedConfig))
-					fixedConfig = GamePaths::join(m_csvDir, "fixed.config");
+					fixedConfig = m_fileSystem.resolveRelativePath(m_csvDir, "fixed.config");
 				if (m_fileSystem.fileExists(fixedConfig)) m_configLoader.loadConfigFile(fixedConfig, 2);
 				// _Rename.csv 只有在配置明确启用时才加载（C# UseRenameFile，默认 false）。
 				const bool useRename = m_configLoader.getBool(QStringLiteral("_Rename.csvを利用する"), false);
-				const QString renameCsv = GamePaths::join(m_csvDir, "_Rename.csv");
+				const QString renameCsv = m_fileSystem.resolveRelativePath(m_csvDir, "_Rename.csv");
 				if (useRename && m_fileSystem.fileExists(renameCsv)) {
 						m_executionEngine.getErbLoader().loadRenameFile(renameCsv);
 				}
@@ -1204,11 +1181,7 @@ void EraEngine::loadConstantData(CsvTextTable* texts)
         QStringList extensionTexts;
         const std::function<void(const DirNode&)> loadVarExt = [&](const DirNode& node) {
             for (const DirEntry& file : node.files) {
-#ifdef Q_OS_WIN
                 constexpr auto filenameCase = Qt::CaseInsensitive;
-#else
-                constexpr auto filenameCase = Qt::CaseSensitive;
-#endif
                 if (!file.name.startsWith(QStringLiteral("VarExt"), filenameCase)
                     || !file.name.endsWith(QStringLiteral(".csv"), filenameCase)) continue;
                 bool ok = false;
@@ -1245,8 +1218,8 @@ void EraEngine::loadConstantData(CsvTextTable* texts)
 				if (!itemTextOk) {
 					qWarning() << "[load] CSV 读取失败:" << itemCandidates.first();
 				} else {
-					itemLoader.loadContent(itemCandidates.first(), itemText);
-					const QString table = QFileInfo(itemCandidates.first()).baseName();
+					itemLoader.loadContent(QStringLiteral("Item.csv"), itemText);
+					const QString table = QStringLiteral("ITEM");
 					// C# `ItemPrice = new Int64[MaxDataList[itemIndex]]`：按当前尺寸重建
 					m_variableStorage.resetItemprice();
 					const int cap = m_variableStorage.variableConfig().getSize1D(
@@ -1407,8 +1380,12 @@ QString EraEngine::probeGameEncoding()
 		if (!m_csvDir.isEmpty()) dirs << m_csvDir;
 		if (dirs.isEmpty() && !m_gameDirectory.isEmpty()) dirs << m_gameDirectory;
 
-		m_probeResult = EncodingProbe::probe(dirs, EncodingProbe::defaultSuffixes(),
-		                                     m_searchSubdirectory);
+		QStringList filters;
+        for (const QString& suffix : EncodingProbe::defaultSuffixes()) filters.append(u'.' + suffix);
+        QStringList files;
+        for (const QString& dir : dirs)
+            files.append(m_fileSystem.listFilesFromTreePath(dir, filters, m_searchSubdirectory));
+        m_probeResult = EncodingProbe::probeFiles(files);
 		const QString report = m_probeResult.summary();
 		qDebug().noquote() << "[EraEngine] ROM 编码探测:\n" + report;
 		return report;
@@ -1417,7 +1394,7 @@ QString EraEngine::probeGameEncoding()
 bool EraEngine::saveEncodingToConfig()
 {
 		if (m_csvDir.isEmpty()) return false;
-		const QString path = GamePaths::join(m_csvDir, QStringLiteral("_fixed.config"));
+		const QString path = m_fileSystem.pathForWrite(GamePaths::join(m_csvDir, QStringLiteral("_fixed.config")));
 		// 显式设置优先；否则用探测结论（前端可以「探测 -> 落盘」一步完成）
 		TextEncoding toSave = m_textEncoding;
 		if (toSave == TextEncoding::Auto) {
@@ -1427,6 +1404,7 @@ bool EraEngine::saveEncodingToConfig()
 		const bool ok = m_configLoader.setConfigValueInFile(path, QStringLiteral("TextEncoding"),
 		                                                   value, TextEncoding::Utf8Bom);
 		if (ok) {
+                m_fileSystem.recordFile(path);
 				// 立刻在内存里生效，避免等下次 reload
 				m_configLoader.setConfig(QStringLiteral("TextEncoding"), value);
 		}
@@ -1702,28 +1680,28 @@ void EraEngine::reloadAsync()
         m_processState.clearRestartRequest();
         // 构建期间保持 Halt；完整发布后再允许脚本执行。
 
-		QElapsedTimer phase;   // 主线程各阶段耗时：定位「装载时界面卡一下」的来源
-		phase.start();
-		if (!resolveGameDirs()) {
-				completeAsyncLoad(false);
-				return;
-		}
-		loadConfigFiles();
-		resolveTextConfig();
-		// CSV 文本表：GameBase.csv 在这里（主线程）读一次，随后的 CSV 准备
-		// （后台线程：常量名表 / VariableSize / Item / 角色 CSV）从**同一张表**
-		// 取字节，因此 GameBase.csv 不会被读第二次。shared_ptr 让表活到后台
-		// 任务结束（表在 loadConstantData 收尾 clear()）。
-		const auto csvText = std::make_shared<CsvTextTable>();
-		loadGameBaseData(csvText.get());
-		// **CSV 常量/角色准备移到后台线程**（SAF 上是 ~60s 的 provider 往返：
-		// 路径树预扫描 + 1328 张常量 CSV + 1318 个角色 CSV）。此前整段在主线程
-		// 同步执行 —— 加载遮罩虽有进度文案，主线程却被占住、界面无法重绘。
-		// 完成后回到主线程（QFutureWatcher::finished 由事件循环投递）再启动
-		// ERB 异步装载，见 startErbLoadAsync()。
-		const quint64 prepGeneration = m_loadGeneration;
-		const qint64 prepStartMs = QDateTime::currentMSecsSinceEpoch() - phase.elapsed();
-		m_loadChainStartMs = prepStartMs;   // 进度「已耗时」的统一基准
+        // Preserve the immediate, deferred failure contract for malformed local
+        // roots without recursively scanning their contents. SAF enumeration
+        // stays entirely in the worker because even one listing can be slow.
+        if (!GamePaths::isContent(m_gameDirectory)) {
+            const QString root = FileSystem::resolvePathCase(m_gameDirectory);
+            const QStringList dirs = QDir(root).entryList(QDir::Dirs | QDir::Hidden
+                                                         | QDir::System | QDir::NoDotAndDotDot,
+                                                         QDir::Unsorted);
+            if (!dirs.contains(QStringLiteral("CSV"), Qt::CaseInsensitive)
+                || !dirs.contains(QStringLiteral("ERB"), Qt::CaseInsensitive)) {
+                m_csvDir.clear();
+                m_erbDir.clear();
+                setHasError(true);
+                completeAsyncLoad(false);
+                return;
+            }
+        }
+
+        const quint64 prepGeneration = m_loadGeneration;
+        const qint64 prepStartMs = QDateTime::currentMSecsSinceEpoch();
+        m_loadChainStartMs = prepStartMs;
+        m_asyncLoadActive = true; // Includes root scan, main-thread setup and CSV preparation.
 		// 装载遮罩（loadingOverlay）的 visible 是 statusStrip.loading，而它只在
 		// scriptsLoadStarted 时打开 —— CSV 准备现在跑在后台、紧接着才是 ERB，
 		// 这个信号必须**提前到准备开始时**发，否则这几十秒是全黑屏（此前同步版
@@ -1790,28 +1768,67 @@ void EraEngine::reloadAsync()
 				completeAsyncLoad(true);
 		});
 
-		emit scriptsLoadStarted();
-		if (m_csvPrepConn) disconnect(m_csvPrepConn);
-		m_csvPrepWatcher.setFuture(QtConcurrent::run([this, csvText]() { loadConstantData(csvText.get()); }));
-		m_csvPrepConn = connect(&m_csvPrepWatcher, &QFutureWatcher<void>::finished, this,
-		                        [this, prepGeneration, prepStartMs]() {
-				m_scriptProcessor.clear();
-				qInfo().noquote()
-				    << "[EraEngine] 异步装载·CSV 准备阶段(路径树/常量/角色,后台)"
-				    << (QDateTime::currentMSecsSinceEpoch() - prepStartMs) << "ms"
-				    << (GamePaths::isContent(m_gameDirectory) ? "(content URI)" : "(本地目录)");
-				if (prepGeneration != m_loadGeneration) {
-						qInfo() << "[EraEngine] CSV 准备完成回调已过期（世代" << prepGeneration
-						        << "≠" << m_loadGeneration << "），结果丢弃";
-						return;
-				}
-				// TRAINNAME 名表依赖 CSV 名表；SystemStateMachine 是主线程 QObject，
-				// 写入放回主线程（原来内联在 loadConstantData 尾部）。
-				m_systemStateMachine.reloadTrainNames();
-				startErbLoadAsync(prepGeneration);
-		});
+        emit scriptsLoadStarted();
+        // Signal handlers may synchronously replace the load. Do not launch a
+        // worker for an obsolete generation after returning from user code.
+        if (prepGeneration != m_loadGeneration) return;
+        updateRootScanProgress(prepGeneration);
+        if (prepGeneration != m_loadGeneration) return;
+        const QString root = m_gameDirectory;
+        m_rootScanConn = connect(&m_rootScanWatcher, &QFutureWatcher<void>::finished, this,
+                                [this, prepGeneration, prepStartMs]() {
+            if (prepGeneration != m_loadGeneration) return;
+            disconnect(m_rootScanConn);
+            qInfo() << "[EraEngine] async root scan completed in"
+                    << (QDateTime::currentMSecsSinceEpoch() - prepStartMs) << "ms";
+            // The shared tree is ready. These operations configure QObjects and
+            // resource consumers and must remain on the main thread. Reuse the
+            // snapshot instead of scanning again in resolveGameDirs().
+            if (!resolveGameDirs(true)) {
+                completeAsyncLoad(false);
+                return;
+            }
+            loadConfigFiles();
+            resolveTextConfig();
+            const auto csvText = std::make_shared<CsvTextTable>();
+            loadGameBaseData(csvText.get());
+            if (prepGeneration != m_loadGeneration) return;
+            setLoadStageText(QStringLiteral("CSV 常量/角色准备"));
+            if (prepGeneration != m_loadGeneration) return;
+            const qint64 csvStartMs = QDateTime::currentMSecsSinceEpoch();
+            m_csvPrepConn = connect(&m_csvPrepWatcher, &QFutureWatcher<void>::finished, this,
+                                   [this, prepGeneration, csvStartMs]() {
+                if (prepGeneration != m_loadGeneration) return;
+                disconnect(m_csvPrepConn);
+                m_scriptProcessor.clear();
+                qInfo() << "[EraEngine] async CSV preparation completed in"
+                        << (QDateTime::currentMSecsSinceEpoch() - csvStartMs) << "ms";
+                m_systemStateMachine.reloadTrainNames();
+                startErbLoadAsync(prepGeneration);
+            });
+            m_csvPrepWatcher.setFuture(QtConcurrent::run([this, csvText]() {
+                loadConstantData(csvText.get());
+            }));
+        });
+        m_rootScanWatcher.setFuture(QtConcurrent::run([this, root]() {
+            m_fileSystem.setRootDir(root);
+        }));
 }
 
+
+// setRootDir currently exposes no directory-count callback. Keep the GUI's
+// heartbeat alive with an indeterminate stage and elapsed time during the scan.
+void EraEngine::updateRootScanProgress(quint64 generation)
+{
+    if (generation != m_loadGeneration || !m_asyncLoadActive) return;
+    applyLoadHeartbeat(0, QStringLiteral("扫描游戏目录"), 0, 0,
+                       QDateTime::currentMSecsSinceEpoch() - m_loadChainStartMs, false);
+    if (generation != m_loadGeneration) return;
+    QTimer::singleShot(250, this, [this, generation]() {
+        if (generation == m_loadGeneration && m_rootScanWatcher.isRunning())
+            updateRootScanProgress(generation);
+    });
+}
 
 // ---------------------------------------------------------------------------
 // 异步装载的完成发布（唯一入口）
@@ -1840,8 +1857,9 @@ void EraEngine::completeAsyncLoad(bool ok)
 		m_loadCompletionGen = generation;
 		m_completingLoad = true;
 		QTimer::singleShot(0, this, [this, generation, ok]() {
-				m_completingLoad = false;
 				if (generation != m_loadGeneration) return;   // 新的一代接管：丢弃
+                m_completingLoad = false;
+                m_asyncLoadActive = false;
 				if (ok) m_processState.setExecState(ExecState::Continue);
 				emit scriptsLoaded(ok);
 				// QML 的 onScriptsLoaded 已把遮罩收起，这里复位快照不会闪
@@ -1876,7 +1894,7 @@ void EraEngine::startErbLoadAsync(quint64 generation)
 
 bool EraEngine::isLoadingScripts() const
 {
-		return m_completingLoad || m_executionEngine.getErbLoader().isLoading();
+		return m_asyncLoadActive || m_completingLoad || m_executionEngine.getErbLoader().isLoading();
 }
 
 QStringList EraEngine::parseWarnings() const
@@ -1950,7 +1968,7 @@ void EraEngine::loadGameBaseData(CsvTextTable* texts){
 				qDebug() << "[EraEngine] GameBase.csv 装载失败：" << gameBasePath;
 				return;
 		}
-		csvLoader.loadContent(gameBasePath, gameBaseText);
+		csvLoader.loadContent(QStringLiteral("GameBase.csv"), gameBaseText);
 		// **真正的载入**：把每一行 (键, 值) 写进 GameBaseData
 		// （对齐 C# GameBase.LoadGameBase；此前只打印了行列数，导致 %GAMEBASE_TITLE% 等全为空）
 		const QString table = csvLoader.getTableNames().isEmpty()

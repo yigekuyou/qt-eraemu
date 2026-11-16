@@ -29,6 +29,7 @@
 #include <QDir>
 #include <QVector>
 #include <functional>
+#include <QReadWriteLock>
 
 // Basic I/O operation result
 struct IoResult {
@@ -66,8 +67,8 @@ struct DirEntry {
 struct DirNode {
     QString name;              // 目录显示名（根目录为空）
     QString path;              // 目录完整路径/URI
-    QList<DirEntry> files;     // 本目录文件（QDir::Name 序）
-    QVector<DirNode> subdirs;  // 子目录（QDir::Name 序）
+    QList<DirEntry> files;     // 本目录文件（provider 枚举序）
+    QVector<DirNode> subdirs;  // 子目录（provider 枚举序）
     [[nodiscard]] bool isEmpty() const { return files.isEmpty() && subdirs.isEmpty(); }
 };
 
@@ -81,6 +82,8 @@ public:
     
     // Directory management
     void setRootDir(const QString& rootDir);
+    // Install an already collected snapshot, retaining original provider paths.
+    void setRootTree(DirNode tree);
     QString getRootDir() const;
     [[nodiscard]] bool hasPreloadedTree() const { return m_rootTreeValid; }
 
@@ -88,6 +91,17 @@ public:
     // is the provider's original path/URI, so callers never reconstruct SAF
     // document URIs at runtime.
     QString resolveFromTree(const QString& path) const;
+    // Shared snapshot: exact spelling wins, then case-insensitive component lookup.
+    // Existing game files/directories must come from the tree; no directory scans.
+    // Borrowed subtree: use only while the owner is not refreshing/writing the tree.
+    const DirNode* treeDirectory(const QString& path) const;
+    QString resolvePath(const QString& path) const;
+    QString resolveRelativePath(const QString& base, const QString& path) const;
+    // Writes preserve existing spelling and allow new components. Register a
+    // successful creation so subsequent reads/enumeration see it without rescanning.
+    QString pathForWrite(const QString& path) const;
+    void recordFile(const QString& path);
+    void removeRecordedPath(const QString& path);
     QStringList listFilesFromTreePath(const QString& dirPath,
                                       const QStringList& suffixes,
                                       bool recursive) const;
@@ -111,13 +125,13 @@ public:
     using TreeScanProgress = std::function<void(int done, int total)>;
 
     // 预扫描目录树（递归收集所有子目录；目录不存在返回空树，path 已填充）。
-    // 每目录一次 AllEntries listing；**按层并行**（同层目录互不依赖）；
+    // 每目录一次 AllEntries listing；保留 provider 顺序供脚本装载策略选择；
     // 返回的树供后续装载阶段共享，见 DirNode 注释。
     [[nodiscard]] static DirNode collectTree(const QString& dirPath,
                                             const TreeScanProgress& onProgress = {});
 
     // 与 listFiles(dirPath, suffixes, recursive) 语义一致的纯内存查树（零 provider 往返）：
-    // 按显示名做大小写不敏感的后缀匹配，返回条目的完整路径（DirEntry::path）。
+    // 按显示名匹配：*.csv 通配符、.csv 后缀、Item.csv 完整文件名，均忽略大小写，返回条目的完整路径（DirEntry::path）。
     [[nodiscard]] static QStringList listFilesFromTree(const DirNode& root,
                                                        const QStringList& suffixes,
                                                        bool recursive);
@@ -164,8 +178,12 @@ private:
     DirNode m_rootTree;
     bool m_rootTreeValid = false;
     QString m_lastError;
+    QHash<QString, QString> m_treePaths; // provider path/URI -> logical relative name
+    mutable QReadWriteLock m_treeLock;
+    QString treeRelativePath(const QString& path, bool* underRoot) const;
     
     // Helper methods
+    void recordPath(const QString& path, bool directory);
     bool validateFilePath(const QString& filePath) const;
     bool validateDirectoryPath(const QString& dirPath) const;
 };

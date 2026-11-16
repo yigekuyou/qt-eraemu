@@ -24,6 +24,7 @@
 #include "GameData/game_paths.h"
 #include "GameData/file_system_io.h"   // FileSystem::collectTree
 
+#include <algorithm>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -179,7 +180,13 @@ int ConstantTable::loadCsvTreeInto(const DirNode& node, bool recursive,
                                    const std::function<void(int done, int total)>& onProgress,
                                    int& done, int total, CsvTextTable& texts) {
     int loaded = 0;
-    for (const DirEntry& f : node.files) {
+    // The shared tree is in provider order; CSV duplicate resolution retains
+    // the legacy QDir::Name order without mutating that snapshot.
+    auto files = node.files;
+    std::sort(files.begin(), files.end(), [](const DirEntry& a, const DirEntry& b) {
+        return a.name < b.name;
+    });
+    for (const DirEntry& f : files) {
         if (!f.name.endsWith(QLatin1String(".csv"), Qt::CaseInsensitive)) continue;
         // _Rename/_Replace/_default/_fixed 不是常量表（tableKeyOf = 去扩展名大写）
         const QString key = tableKeyOf(f.name);
@@ -198,8 +205,13 @@ int ConstantTable::loadCsvTreeInto(const DirNode& node, bool recursive,
     }
     qDebug() << "[load] 常量名表" << node.path << ":" << loaded << "张（累计" << m_tables.size() << "张/" << m_nameCount << "名）";
     if (recursive) {
-        for (const DirNode& sub : node.subdirs)
-            loaded += loadCsvTreeInto(sub, true, onProgress, done, total, texts);
+        QList<const DirNode*> subdirs;
+        for (const DirNode& sub : node.subdirs) subdirs.append(&sub);
+        std::sort(subdirs.begin(), subdirs.end(), [](const DirNode* a, const DirNode* b) {
+            return a->name < b->name;
+        });
+        for (const DirNode* sub : subdirs)
+            loaded += loadCsvTreeInto(*sub, true, onProgress, done, total, texts);
     }
     return loaded;
 }
@@ -367,6 +379,14 @@ int ConstantTable::indexForVariable(const QString& variableName, const QString& 
 // C# ErhLoader.cs:295-330,364-389; ConstantData.cs:721-756,858-874.
 bool ConstantTable::loadErdDirectory(const QString& erbDir, const QString& csvDir,
                                       const VariableTable& variables, bool enabled) {
+    // Disabled loading still clears the ERD dictionaries, without scanning.
+    if (!enabled) return loadErdDirectory(DirNode{}, DirNode{}, variables, false);
+    return loadErdDirectory(FileSystem::collectTree(erbDir), FileSystem::collectTree(csvDir),
+                            variables, true);
+}
+
+bool ConstantTable::loadErdDirectory(const DirNode& erbTree, const DirNode& csvTree,
+                                      const VariableTable& variables, bool enabled) {
     m_erdNames.clear();
     m_erdIndices.clear();
     m_erdVariables.clear();
@@ -374,16 +394,25 @@ bool ConstantTable::loadErdDirectory(const QString& erbDir, const QString& csvDi
     QHash<QString, QStringList> files;
     const auto collect = [&files](const auto& self, const DirNode& tree,
                                   const QString& extension, bool recursive) -> void {
-        for (const auto& file : tree.files) {
+        auto entries = tree.files;
+        std::sort(entries.begin(), entries.end(), [](const DirEntry& a, const DirEntry& b) {
+            return a.name < b.name;
+        });
+        for (const DirEntry& file : entries) {
             if (file.name.endsWith(extension, Qt::CaseInsensitive))
                 files[QFileInfo(file.name).completeBaseName().toUpper()].append(file.path);
         }
-        if (recursive)
-            for (const auto& child : tree.subdirs) self(self, child, extension, true);
+        if (!recursive) return;
+        QList<const DirNode*> subdirs;
+        for (const DirNode& child : tree.subdirs) subdirs.append(&child);
+        std::sort(subdirs.begin(), subdirs.end(), [](const DirNode* a, const DirNode* b) {
+            return a->name < b->name;
+        });
+        for (const DirNode* child : subdirs) self(self, *child, extension, true);
     };
-    collect(collect, FileSystem::collectTree(erbDir), QStringLiteral(".erd"), true);
+    collect(collect, erbTree, QStringLiteral(".erd"), true);
     // C# also considers top-level CSV files, but only for declared user variables.
-    collect(collect, FileSystem::collectTree(csvDir), QStringLiteral(".csv"), false);
+    collect(collect, csvTree, QStringLiteral(".csv"), false);
     CsvTextTable texts;
     QHash<QString, QMap<int, QString>> tables;
     QHash<QString, QHash<QString, int>> indices;

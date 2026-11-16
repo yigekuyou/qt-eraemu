@@ -47,6 +47,23 @@ C++ 侧的门（`ctest`）：`src/eraengine/test/test_diagnostic_limits.cpp`
 - **限流**：`TRYC`/`TRYCALLFORM` 缺目标时，同一 `(脚本, 目标)` 只报首次，总量封顶，
   另有一行汇总（外部成品游戏实测曾刷出 79,026 行）。
 
+## 文件路径与预扫描目录树
+
+C++ 游戏文件访问统一经 `src/eraengine/GameData/file_system_io.h` 解析。
+每次加载或重载建立一份根目录树；异步加载在后台扫描，CSV、ERB、配置、编码探测、
+图片、音频、脚本文件服务和存档复用它。查询逐段优先精确拼写，再忽略大小写；
+返回树中保存的真实路径或原始 SAF URI。`*.csv` 是通配符，`.csv` 是后缀，
+`Item.csv` 是完整文件名，不会命中 `OldItem.csv`。
+
+树保存目录清单，`CsvTextTable` 只缓存按真实路径解码的文本，同次加载共用，收尾释放。
+引擎成功创建文件后登记到树，删除后移除；外部新增文件在重载时进入新快照。
+SAF 使用游戏目录外的本地存档目录时，外部目录走独立适配入口。
+
+`test_file_case` 覆盖混合大小写配置、VarExt、GameBase 精确文件名、LOADTEXT、SAVETEXT、
+EXISTFILE、ENUMFILES 和重载刷新；`test_dir_tree` 覆盖路径分隔符、同名大小写冲突、
+快照增删、原始 provider URI 以及 CSV 消费者共享文本。`test_loader_config_order`
+继续检查文件加载顺序，资源 CSV 的同名覆盖顺序保持原有规则。
+
 ## 图片合成、清除和源 G 生命周期回归
 
 运行 `bash test/run_example.sh 32`，或 `ctest --test-dir build -R '^test_image_flow$' --output-on-failure`。
@@ -428,7 +445,7 @@ REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达�
 | 族 | 实现（`GameProc/fork_*.cpp`） | 依赖 |
 | --- | --- | --- |
 | `MAP_*`（12） | `QHash` + 插入有序键表；`MAP_TOXML` 按文档**逐字**拼 `<map><p><k>/<v></p></map>`（不转义） | 无 |
-| `ENUM*`（10） | 引擎名字表（`userFunctions()` / 变量表 / 宏表，经 `ExtensionContext` 的 `enumFunctionNames`/`enumVariableNames`/`enumMacroNames` 注入）+ `QDirIterator`；匹配**不区分大小写**、输出保持原样、**不排序** | `Qt6::Core` |
+| `ENUM*`（10） | 引擎名字表（`userFunctions()` / 变量表 / 宏表，经 `ExtensionContext` 的 `enumFunctionNames`/`enumVariableNames`/`enumMacroNames` 注入）；文件枚举复用预扫描目录树，其余名字表保持原顺序；匹配**不区分大小写**、输出保持原样 | `Qt6::Core` |
 | `XML_*`（18） | 自建小 DOM（元素/文本/属性/注释/PI + 父指针）+ **自研 XPath 子集**（`/a/b`、`./k`、`//t`、`.`、`..`、`@attr`、`*`、`[n]`、属性等值谓词 `[@k='v']`）；解析/序列化用 `QXmlStreamReader/Writer` | `Qt6::Core`（**不链 `Qt6::Xml`**） |
 | `DT_*`（21） | 内存类型化表（`id` long 主键、`int8/16/32/64/string`、`DBNull`、列默认值）+ **自研过滤/排序子集**（`= <> < > <= >= AND OR NOT LIKE IN IS [NOT] NULL`、`col [ASC\|DESC]`）；`DT_TOXML/FROMXML` 的 XML **形状自定**（只要求「命令调用成功 + 返回值/往返正确」，不与 .NET 的 `WriteXmlSchema/WriteXml` 逐位互换） | 无 |
 | `CALLSHARP`（1） | **保持桩（本移植不实现 —— 标记为「不可能实现」，非「待补全」）**：目标是 C# 托管 DLL（`Assembly.LoadFrom` + `IPluginMethod`），① 本移植是 qtcpp **跨平台**项目，装载本机共享库要平台相关代码（`LoadLibrary`/`dlopen`/APK 内 `.so`）；② 托管程序集任何 C/C++ 宿主都执行不了，照原样兼容不可达；③ .NET 侧自标「危险功能」、样例游戏零使用 | 无 |

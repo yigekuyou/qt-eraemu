@@ -490,13 +490,9 @@ void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             const QString pattern = a.size() > 1 ? stringText(a.value(1)) : QStringLiteral("*");
             const bool recursive = a.size() > 2 && a.value(2).toLongLong() != 0;
             QStringList result;
-#ifdef Q_OS_ANDROID
             if (sv.enumFiles) {
                 result = sv.enumFiles(dir, pattern, recursive);
             } else {
-#else
-            { // Desktop keeps the original immediate QDir enumeration semantics.
-#endif
                 const QDir root(base);
                 const QDir target(root.absoluteFilePath(dir));
                 if (!target.exists()) { out = QVariant::fromValue<qint64>(-1); return true; }

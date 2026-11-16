@@ -40,6 +40,7 @@ public:
 
     // 同一份 CSV 字节的唯一消费者入口：文本已由 CsvTextTable 读过（一次），
     // 这里只解析、不再读盘（GameBase.csv / Item.csv 与常量名表共用同一次读取）。
+    // filePath 只提供逻辑表名，表键统一大写；SAF 调用方传显示名，不能从 URI 猜名字。
     void loadContent(const QString& filePath, const QString& content);
 
     // 角色 CSV（<Csv> 下 Chara*.csv -> NAME/CALLNAME/BASE/ABL/…）：

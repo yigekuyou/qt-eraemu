@@ -41,7 +41,12 @@
 #include <QTemporaryDir>
 
 #include "Content/erb_loader.h"
+#include "ast/expression_lexer.h"
+#include "ast/expression_parser.h"
 #include "eraengine.h"
+#include "Content/csv_loader.h"
+#include "GameView/resource_image_provider.h"
+#include <QImage>
 #include "GameData/file_system_io.h"
 
 static int g_failures = 0;
@@ -62,9 +67,113 @@ static bool writeFileAt(const QString& path, const QString& text) {
     return true;
 }
 
+static void testEnginePathServices() {
+    QTemporaryDir tmp;
+    check(tmp.isValid(), "engine path fixture has a temporary directory");
+    if (!tmp.isValid()) return;
+    check(QDir(tmp.path()).mkpath("cSv/Sub") && QDir(tmp.path()).mkpath("eRb")
+              && QDir(tmp.path()).mkpath("Assets/Nested")
+              && QDir(tmp.path()).mkpath("ReSoUrCeS/a") && QDir(tmp.path()).mkpath("SoUnD/Nested"), "create mixed-case game directories");
+    const auto put = [&](const QString& path, const QString& text) {
+        check(writeFileAt(tmp.filePath(path), text), "write engine fixture " + path);
+    };
+    put("eRb/Main.ERB", "@SYSTEM_TITLE\nINPUT\n");
+    // Distinct keys show that each file was found; one shared key checks precedence.
+    put("cSv/_DeFaUlT.CoNfIg", "CaseDefault:default\nCasePriority:default\n");
+    put("EmUeRa.CoNfIg", "CaseMain:main\nCasePriority:main\nサブディレクトリを検索する:NO\nValidExtension:txt\n");
+    put("cSv/_FiXeD.CoNfIg", "CaseFixed:fixed\nCasePriority:fixed\n");
+    put("cSv/vArExT.CsV", "SAVE_MAPS,ROOT_MAP\n");
+    put("cSv/Sub/vaReXtMore.cSv", "GLOBAL_MAPS,NESTED_MAP\n");
+    put("cSv/NotVarExt.csv", "SAVE_MAPS,IMPOSTOR\n");
+    put("cSv/OldGameBase.csv", "タイトル,wrong suffix file\n");
+    put("Assets/Nested/Data.TXT", "snapshot payload\n");
+    put("Assets/Nested/Other.txt", "other\n");
+    put("Assets/Nested/Ignore.bin", "binary\n");
+    put("SoUnD/Nested/Theme.OGG", "audio fixture\n");
+    QImage pixel(2, 2, QImage::Format_ARGB32);
+    pixel.fill(Qt::red);
+    check(pixel.save(tmp.filePath("ReSoUrCeS/Sheet.PNG")), "write mixed-case resource image");
+    put("ReSoUrCeS/a/list.CSV", "DUP,..\\sHeEt.png,0,0,1,1,1,2\n");
+    put("ReSoUrCeS/z.CSV", "DUP,sHeEt.png,0,0,1,1,7,8\n");
+    EraEngine engine;
+    engine.setGameDirectory(tmp.path());
+    check(engine.getAudio()->resolveSource("nested\\theme.ogg") == tmp.filePath("SoUnD/Nested/Theme.OGG"),
+          "audio resolves names and separators through the shared root tree");
+    int offsetX = 0, offsetY = 0;
+    check(ResourceImageProvider::spriteOffset("DUP", offsetX, offsetY) && offsetX == 7 && offsetY == 8,
+          "resource CSV duplicate order preserves merged file/directory name traversal");
+    ResourceImageProvider imageProvider;
+    check(!imageProvider.requestImage("DUP", nullptr, {}).isNull(),
+          "resource CSV image source resolves actual-case filename from the shared tree");
+    check(!engine.hasError(), "engine loads game with mixed-case CSV/ERB directories");
+    check(engine.getConfig("CaseDefault") == "default" && engine.getConfig("CaseMain") == "main"
+              && engine.getConfig("CaseFixed") == "fixed" && engine.getConfig("CasePriority") == "fixed",
+          "mixed-case default/main/fixed config filenames load with correct precedence");
+    check(!engine.searchSubdirectory(), "mixed-case main config controls engine settings");
+    const auto& vars = engine.getVariableStorage()->variableConfig();
+    check(vars.extensionKeys(false, "MAPS") == QStringList{"ROOT_MAP"}
+              && vars.extensionKeys(true, "MAPS") == QStringList{"NESTED_MAP"},
+          "mixed-case VarExt loads recursively despite SearchSubdirectory=NO and excludes impostors");
+    check(engine.gameBaseData()->title().isEmpty(), "OldGameBase.csv cannot impersonate missing GameBase.csv");
+    put("cSv/gAmEbAsE.CsV", "タイトル,real metadata\n");
+    engine.reload();
+    check(!engine.hasError() && engine.gameBaseData()->title() == "real metadata",
+          "mixed-case GameBase.csv loads the real metadata");
+
+    const auto eval = [&](const QString& expression) {
+        ExpressionLexer lexer;
+        ExpressionParser parser;
+        const auto ast = parser.parse(lexer.tokenize(expression, 1));
+        check(bool(ast), "parse script expression " + expression);
+        return ast ? engine.getExpressionEvaluator()->evaluate(*ast, engine.getVariableStorage()) : QVariant();
+    };
+    check(eval("LOADTEXT(\"assets/nested/data.txt\")").toString() == "snapshot payload\n",
+          "script LOADTEXT reads through case-insensitive tree service");
+    check(eval("EXISTFILE(\"assets/nested/DATA.txt\")").toLongLong() == 1
+              && eval("EXISTFILE(\"assets/nested\")").toLongLong() == 0
+              && eval("EXISTFILE(\"assets/nested/missing.txt\")").toLongLong() == 0,
+          "script EXISTFILE restores case and rejects directories/missing files");
+    check(eval("ENUMFILES(\"assets/nested\", \"*.txt\")").toLongLong() == 2,
+          "script ENUMFILES restores directory case and matches mixed-case extensions");
+    QStringList enumerated;
+    for (int i = 0; i < 2; ++i)
+        enumerated << stringText(eval(QStringLiteral("RESULTS:%1").arg(i)));
+    check(enumerated == QStringList({"Assets/Nested/Data.TXT", "Assets/Nested/Other.txt"}),
+          "script enumeration returns deterministic game-relative paths with actual spelling");
+    check(eval("SAVETEXT(\"written\", \"assets/nested/NewDir/Created.txt\")").toLongLong() == 1,
+          "script write permits a new nested path under actual-case parents");
+    check(eval("LOADTEXT(\"ASSETS/NESTED/newdir/created.TXT\")").toString() == "written"
+              && eval("EXISTFILE(\"assets/nested/NEWDIR/CREATED.txt\")").toLongLong() == 1,
+          "new script file is immediately readable and discoverable through the tree");
+    check(eval("SAVETEXT(\"updated\", \"assets/nested/DATA.txt\")").toLongLong() == 1
+              && eval("LOADTEXT(\"Assets/Nested/Data.TXT\")").toString() == "updated"
+              && !QFile::exists(tmp.filePath("Assets/Nested/DATA.txt")),
+          "script overwrite preserves the original filename case");
+    put("Assets/Nested/Late.txt", "external\n");
+    check(eval("EXISTFILE(\"Assets/Nested/Late.txt\")").toLongLong() == 0
+              && eval("LOADTEXT(\"Assets/Nested/Late.txt\")").toString().isEmpty(),
+          "script read and exists keep external file invisible until reload");
+    check(eval("ENUMFILES(\"Assets/Nested\", \"*.txt\")").toLongLong() == 2,
+          "script enumeration keeps external file invisible until reload");
+    engine.reload();
+    check(eval("EXISTFILE(\"assets/nested/late.TXT\")").toLongLong() == 1
+              && eval("LOADTEXT(\"assets/nested/late.TXT\")").toString() == "external\n",
+          "engine reload refreshes script read and exists services");
+    check(eval("ENUMFILES(\"assets/nested\", \"*.txt\")").toLongLong() == 3,
+          "engine reload refreshes case-insensitive script enumeration");
+}
+
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
 
+    CsvLoader tables;
+    tables.loadContent("iTeM.CsV", "0,first,20\n");
+    check(tables.getRowCount("ITEM") == 1 && tables.getString("item", 0, 1) == "first"
+              && tables.getValue("ItEm", 0, 2).toInt() == 20,
+          "CSV table identity is case-insensitive across every accessor");
+    tables.loadContent("ITEM.csv", "0,updated,30\n");
+    check(tables.getTableNames() == QStringList{"ITEM"} && tables.getString("item", 0, 1) == "updated",
+          "CSV casing variants address one table rather than creating duplicates");
     qDebug() << "FileSystem::resolvePathCase / ErbLoader 大小写回归";
     qDebug() << "=================================================";
 
@@ -84,8 +193,7 @@ int main(int argc, char* argv[]) {
     const QString wrongFile = tmp.filePath(QStringLiteral("sub/foo.erb"));
 
     if (QFileInfo::exists(wrongFile)) {
-        qDebug() << "  [skip] 该文件系统大小写不敏感（如 macOS 默认）——本用例只在区分大小写时有意义";
-        return 0;
+        qDebug() << "  [info] case-insensitive filesystem: collision-specific checks run separately";
     }
 
     // ---- 1. 逐段还原：目录名与文件名都要还原 ----
@@ -184,6 +292,8 @@ int main(int argc, char* argv[]) {
     check(valid.hasError() && valid.getParseTable()->scriptNames().isEmpty(),
           "缺 CSV 时失败且不加载 ERB");
     check(QDir::setCurrent(oldCwd), "还原工作目录");
+
+    testEnginePathServices();
 
     qDebug() << (g_failures == 0 ? "\n全部通过" : "\n有失败");
     return g_failures == 0 ? 0 : 1;

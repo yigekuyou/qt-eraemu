@@ -30,7 +30,7 @@ void CsvLoader::loadContent(const QString& filePath, const QString& content) {
     // and store them in m_data
     
     QFileInfo fileInfo(filePath);
-    QString tableName = fileInfo.baseName();
+    const QString tableName = fileInfo.baseName().toUpper();
 
     // Parse each line of the file
 		QStringList lines = content.split(QLatin1Char('\n'));
@@ -57,11 +57,11 @@ QStringList CsvLoader::parseLine(const QString& line) {
 }
 
 QVariant CsvLoader::getValue(const QString& tableName, int row, int col) {
-    if (!m_data.contains(tableName)) {
+    if (!m_data.contains(tableName.toUpper())) {
         return QVariant();
     }
     
-    QList<QList<QString>>& table = m_data[tableName];
+    QList<QList<QString>>& table = m_data[tableName.toUpper()];
     if (row < 0 || row >= table.size() || col < 0) {
         return QVariant();
     }
@@ -81,11 +81,11 @@ QVariant CsvLoader::getValue(const QString& tableName, int row, int col) {
 }
 
 QString CsvLoader::getString(const QString& tableName, int row, int col) {
-    if (!m_data.contains(tableName)) {
+    if (!m_data.contains(tableName.toUpper())) {
         return "";
     }
     
-    QList<QList<QString>>& table = m_data[tableName];
+    QList<QList<QString>>& table = m_data[tableName.toUpper()];
     if (row < 0 || row >= table.size() || col < 0) {
         return "";
     }
@@ -102,5 +102,5 @@ QStringList CsvLoader::getTableNames() const {
 }
 
 int CsvLoader::getRowCount(const QString& tableName) const {
-    return m_data.value(tableName).size();
+    return m_data.value(tableName.toUpper()).size();
 }

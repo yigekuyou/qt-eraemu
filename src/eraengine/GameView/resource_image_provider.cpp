@@ -1,7 +1,7 @@
 #include "../GameData/game_paths.h"
 #include "../GameData/file_system_io.h"
 #include <functional>
-#include <QSet>
+#include <algorithm>
 /*
  * emuera —— Emuera（ERB 脚本引擎）的 Qt6 + QML/C++ 移植
  * Copyright (C) 2026  yigekuyou
@@ -24,7 +24,6 @@
 #include "graphics_store.h"
 #include "eraengine_log.h"
 #include <QDir>
-#include <QDirIterator>
 #include <QFileInfo>
 #include <QImage>
 #include <QSize>
@@ -37,6 +36,8 @@
 #include <QFileInfo>
 #include <QLibrary>
 #include <QMutex>
+#include <QPointer>
+#include <memory>
 
 QString ResourceImageProvider::s_root;
 QHash<QString, ResourceImageProvider::Sprite> ResourceImageProvider::s_atlas;
@@ -53,6 +54,21 @@ QString ResourceImageProvider::s_resourcesDir;
 // resources 解码进 imageDictionary（每个 sprite 各自持有一个 Bitmap）。
 // 这里改成「用过才缓存 + 上限」，效果等价而峰值更小。
 namespace {
+QPointer<FileSystem> sharedFileSystem;
+
+FileSystem& resourceFileSystem(const QString& root) {
+    if (sharedFileSystem && (root.isEmpty() || root == sharedFileSystem->getRootDir()
+        || (!GamePaths::isContent(root)
+            && root == QDir(sharedFileSystem->getRootDir()).absolutePath())))
+        return *sharedFileSystem;
+
+    // Tests and standalone providers have no EraEngine to supply the tree.
+    static std::unique_ptr<FileSystem> owned;
+    if (!owned) owned = std::make_unique<FileSystem>();
+    if (owned->getRootDir() != root) owned->setRootDir(root);
+    return *owned;
+}
+
 constexpr int kDecodedCacheBytes = 256 * 1024 * 1024;   // 解码后的文件缓存上限
 constexpr int kSpriteCacheBytes  = 128 * 1024 * 1024;   // 裁切后的精灵缓存上限
 
@@ -85,6 +101,10 @@ ResourceImageProvider::ResourceImageProvider()
 {
 }
 
+void ResourceImageProvider::setFileSystem(FileSystem* fileSystem) {
+    sharedFileSystem = fileSystem;
+}
+
 void ResourceImageProvider::setRoot(const QString& dir) {
     const QString normalized = dir.isEmpty() ? QString() : (GamePaths::isContent(dir) ? dir : QDir(dir).absolutePath());
 
@@ -115,28 +135,31 @@ void ResourceImageProvider::reloadAtlas() {
 
     s_atlas.clear();
     s_atlasRoot = base;
-    s_resourcesDir = base.isEmpty() ? QString()
-        : FileSystem::getPathWithActualCase(base, QStringLiteral("resources"));
+    s_resourcesDir.clear();
     if (base.isEmpty()) return;
-    // 对齐 C# AppContents.LoadContents：递归扫描 resources/ 下**所有** csv
-    // （eraTW 的 差し替え.csv / 39_コマンド.csv 等也注册精灵；
-    //   只读 list.csv 会让 SPRITECREATED("55_A1") 恒假 -> 立绘合成被跳过）。
-    // 源图片路径相对于**该 csv 所在目录**（C# 用 csv 的目录拼接）。
+    FileSystem& fileSystem = resourceFileSystem(base);
+    // Explicit reload refreshes the standalone snapshot. A supplied engine tree
+    // remains authoritative and is never rescanned by the image provider.
+    if (&fileSystem != sharedFileSystem.data()) fileSystem.setRootDir(base);
+    const QString resources = fileSystem.resolveRelativePath(base, QStringLiteral("resources"));
+    const DirNode* resourceTree = resources.isEmpty() ? nullptr : fileSystem.treeDirectory(resources);
+    if (!resourceTree) return;
+    s_resourcesDir = resourceTree->path;
     const QString resDir = s_resourcesDir;
-    QList<QPair<QString, QString>> csvFiles; // file URI and actual containing directory
-    QSet<QString> visited;
-    std::function<void(const QString&, int)> collect = [&](const QString& dir, int depth) {
-        if (depth > 64 || visited.contains(dir)) return;
-        visited.insert(dir);
-        for (const QFileInfo& entry : QDir(dir).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot)) {
-            if (entry.isSymLink()) continue;
-            const QString entryPath = GamePaths::join(dir, entry.fileName());
-            if (entry.isDir()) collect(entryPath, depth + 1);
-            else if (entry.fileName().endsWith(QLatin1String(".csv"), Qt::CaseInsensitive))
-                csvFiles.append({entryPath, dir});
+    QList<QPair<QString, QString>> csvFiles; // original file URI and containing directory
+    const std::function<void(const DirNode&)> collect = [&](const DirNode& dir) {
+        struct Entry { QString name; const DirEntry* file; const DirNode* child; };
+        QList<Entry> entries;
+        for (const auto& file : dir.files) entries.append({file.name, &file, nullptr});
+        for (const auto& child : dir.subdirs) entries.append({child.name, nullptr, &child});
+        std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
+        for (const auto& entry : entries) {
+            if (entry.child) collect(*entry.child);
+            else if (entry.name.endsWith(QLatin1String(".csv"), Qt::CaseInsensitive))
+                csvFiles.append({entry.file->path, dir.path});
         }
     };
-    collect(resDir, 0);
+    collect(*resourceTree);
     for (const auto& csv : csvFiles) {
         QFile file(csv.first);
         if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) continue;
@@ -153,7 +176,7 @@ void ResourceImageProvider::reloadAtlas() {
             if (name.isEmpty() || source.isEmpty()) continue;
 
             Sprite sprite;
-            sprite.sourceFile = FileSystem::getPathWithActualCase(csv.second, source);
+            sprite.sourceFile = fileSystem.resolveRelativePath(csv.second, source);
             if (fields.size() >= 6) {
                 bool okX = false, okY = false, okW = false, okH = false;
                 sprite.x = fields.at(2).trimmed().toInt(&okX);
@@ -327,8 +350,10 @@ QImage decodeWebpViaLibwebp(const QByteArray& data) {
 
 } // namespace
 
-QImage ResourceImageProvider::loadImageFile(const QString& path) {
+QImage ResourceImageProvider::loadImageFile(const QString& requestedPath) {
     QImage image;
+    if (requestedPath.isEmpty()) return image;
+    const QString path = resourceFileSystem(s_root).resolvePath(requestedPath);
     if (path.isEmpty()) return image;
     const QString key = GamePaths::isContent(path) ? path : QFileInfo(path).absoluteFilePath();
     if (const QImage* hit = decodedCache().object(key)) return *hit;   // 命中：免解码
@@ -366,7 +391,7 @@ QImage ResourceImageProvider::loadImageFile(const QString& path) {
 }
 
 QString ResourceImageProvider::resolvePath(const QString& id, const QString& root) {
-    if (GamePaths::isContent(id)) return QFileInfo::exists(id) ? id : QString();
+    if (GamePaths::isContent(id)) return resourceFileSystem(root.isEmpty() ? s_root : root).resolvePath(id);
     const QString name = normalizeId(id);
     if (name.isEmpty()) {
         return QString();
@@ -381,16 +406,21 @@ QString ResourceImageProvider::resolvePath(const QString& id, const QString& roo
                                  : QStringList{QStringLiteral(".png"), QStringLiteral(".jpg"),
                                                QStringLiteral(".jpeg"), QStringLiteral(".bmp"),
                                                QStringLiteral(".webp"), QStringLiteral(".gif")};
+    FileSystem& fileSystem = resourceFileSystem(base);
     const QString resources = base == s_atlasRoot ? s_resourcesDir
-        : FileSystem::getPathWithActualCase(base, QStringLiteral("resources"));
+        : fileSystem.resolveRelativePath(base, QStringLiteral("resources"));
     const QStringList dirs = {resources, base};
 
     for (const QString& dir : dirs) {
+        if (dir.isEmpty()) continue;
         for (const QString& ext : exts) {
-            const QString candidate = FileSystem::getPathWithActualCase(dir, name + ext);
-            if (QFileInfo::exists(candidate)) {
+            const QString candidate = fileSystem.resolveRelativePath(dir, name + ext);
+            if (candidate.isEmpty() || fileSystem.treeDirectory(candidate)) continue;
+            // Indexed files already have their original provider path. Avoid
+            // probing them again merely to confirm their type.
+            if (!fileSystem.resolveFromTree(candidate).isEmpty()
+                || QFileInfo(candidate).isFile())
                 return candidate;
-            }
         }
     }
     return QString();

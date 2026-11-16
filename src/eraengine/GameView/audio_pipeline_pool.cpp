@@ -17,6 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "audio_pipeline_pool.h"
+#include "../GameData/file_system_io.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -65,31 +66,37 @@ void AudioPipelinePool::setSoundDirectory(const QString& dir) {
 
 QString AudioPipelinePool::resolveInDirectory(const QString& source) const {
     if (source.isEmpty()) return {};
-    const QFileInfo direct(source);
-    if (GamePaths::isContent(source) || direct.isAbsolute()) return direct.exists() ? direct.absoluteFilePath() : QString();
+    QString normalized = source;
+    normalized.replace(u'\\', u'/');
+    const auto tryOne = [this](const QString& base, const QString& path) -> QString {
+        if (m_fileSystem)
+            return m_fileSystem->resolveRelativePath(base, path);
+        // Standalone users have no injected snapshot; keep the central local
+        // resolver as their fallback instead of duplicating case lookup here.
+        const QString hit = FileSystem::resolvePathCase(GamePaths::join(base, path));
+        const QFileInfo info(hit);
+        return info.isFile() ? info.absoluteFilePath() : QString();
+    };
+    const QFileInfo direct(normalized);
+    if (GamePaths::isContent(normalized) || direct.isAbsolute()) {
+        if (m_fileSystem) return m_fileSystem->resolvePath(normalized);
+        return tryOne({}, normalized);
+    }
 
-    // EE 的下载目录是 `<游戏目录>/sound/`（Program.SoundDir）；这里以它为**首选**，
-    // 顺带兼容直接放在游戏根目录 / 常见子目录的情况。
+    // EE searches sound/ first; also accept files in the configured directory
+    // itself and its BGM/SE subdirectories. Case variants share one tree lookup.
     static const QStringList kSubdirs = {
-        QStringLiteral("sound"), QStringLiteral("Sound"),
-        QString(), QStringLiteral("BGM"), QStringLiteral("bgm"),
-        QStringLiteral("SE"), QStringLiteral("se"),
+        QStringLiteral("sound"), QString(), QStringLiteral("BGM"), QStringLiteral("SE"),
     };
-    const QString base = m_soundDirectory;
-    const bool hasNameSuffix = !QFileInfo(source).suffix().isEmpty();
-    const auto tryOne = [](const QString& path) -> QString {
-        const QFileInfo fi(path);
-        return fi.exists() && fi.isFile() ? fi.absoluteFilePath() : QString();
-    };
+    const bool hasNameSuffix = !QFileInfo(normalized).suffix().isEmpty();
     for (const QString& sub : kSubdirs) {
-        const QString dir = sub.isEmpty() ? base : (base.isEmpty() ? sub : GamePaths::join(base, sub));
-        if (dir.isEmpty()) continue;
-        const QString prefix = GamePaths::join(dir, source);
+        if (sub.isEmpty() && m_soundDirectory.isEmpty()) continue;
+        const QString relative = sub.isEmpty() ? normalized : sub + QLatin1Char('/') + normalized;
         if (hasNameSuffix) {
-            if (const QString hit = tryOne(prefix); !hit.isEmpty()) return hit;
+            if (const QString hit = tryOne(m_soundDirectory, relative); !hit.isEmpty()) return hit;
         } else {
             for (const QString& ext : audioSuffixes()) {
-                if (const QString hit = tryOne(GamePaths::join(dir, source + QLatin1Char('.') + ext)); !hit.isEmpty())
+                if (const QString hit = tryOne(m_soundDirectory, relative + QLatin1Char('.') + ext); !hit.isEmpty())
                     return hit;
             }
         }

@@ -335,8 +335,6 @@ private:
     QString m_erbDir;     // 解析后的 ERB 目录（绝对路径，实际大小写）
     bool    m_searchSubdirectory = true;   // Config.SearchSubdirectory（子目录内检索）
     ConstantTable m_constantTable;         // CSV 常量名表
-    DirNode m_csvTree;                     // CSV 目录预扫描路径树（SAF 下多趟遍历是加载耗时大头）
-    bool m_csvTreeValid = false;           // m_csvTree 是否对应当前 m_csvDir
     TextEncoding  m_textEncoding = TextEncoding::Auto;   // 读编码（Auto = 逐文件嗅探）
     EncodingProbeResult m_probeResult;                  // ROM 编码探测结果
     GameBaseData m_gameBaseData;
@@ -383,15 +381,20 @@ private:
     QMetaObject::Connection m_loadProgressConn;
     QMetaObject::Connection m_loadHeartbeatConn;
     QMetaObject::Connection m_loadCompletedConn;
-    // 后台 CSV 准备（路径树预扫描 + 常量表 + 角色模板）：SAF 上是 ~60s 的
+    // Root scanning only mutates FileSystem data; consumers are configured on the main thread.
+    QFutureWatcher<void> m_rootScanWatcher;
+    QMetaObject::Connection m_rootScanConn;
+    bool m_asyncLoadActive = false;
+    void updateRootScanProgress(quint64 generation);
+    // 后台 CSV 准备（常量表 + 角色模板）：SAF 上是 ~60s 的
     // provider 往返，放后台线程执行，主线程不被占住（见 reloadAsync）。
     QFutureWatcher<void> m_csvPrepWatcher;
     QMetaObject::Connection m_csvPrepConn;
     qint64 m_loadChainStartMs = 0;   // 本轮装载起点（进度「已耗时」的时间基准）
     bool m_hasError = false;   // 最近一次执行出错（状态灯）
     bool m_defaultTitleVisible = false;   // 标准标题画面（QML）是否显示    // ---- 内部：目录解析与分批装载 ----
-    bool resolveGameDirs();          // 解析 CSV/ERB 目录（绝对路径 + 实际大小写）
-    [[nodiscard]] const DirNode& csvTree();   // 惰性预扫描 m_csvDir 的路径树（resolveGameDirs 时失效）
+    bool resolveGameDirs(bool rootTreeReady = false);          // 解析 CSV/ERB 目录（绝对路径 + 实际大小写）
+    [[nodiscard]] const DirNode& csvTree();   // 借用根目录快照中的 CSV 子树
     void loadConfigFiles();          // _default.config / emuera.config / _fixed.config
     void loadConstantData(CsvTextTable* texts = nullptr);         // CSV 目录内的常量数据（VariableSize 等）
     void collectEntryPoints();       // 从已装载 AST 收集入口点（不再二次扫文件）

@@ -22,6 +22,8 @@
 #include <QString>
 #include <QHash>
 #include "Content/csv_loader.h"
+class FileSystem;
+
 // ---------------------------------------------------------------------------
 // ResourceImageProvider —— 供 QML 用 `Image { source: "image://emuera/<name>" }`
 // 读取游戏资源图（对齐 C# GameView 的 ConstImage「资源名 → 图片」加载）。
@@ -62,6 +64,9 @@ public:
 
     // 资源根目录（游戏目录）；由 EraEngine 在装载时设置
     static void setRoot(const QString& dir);
+    // Non-owning shared game tree; nullptr restores standalone operation.
+    // Set before setRoot(), after FileSystem::setRootDir().
+    static void setFileSystem(FileSystem* fileSystem);
     [[nodiscard]] static QString root();
     // Explicit loading boundary; lookup never parses CSV. Also invalidates pixels.
     static void reloadAtlas();

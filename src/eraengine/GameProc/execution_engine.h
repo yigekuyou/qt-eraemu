@@ -38,6 +38,7 @@
 // Forward declaration
 class EraParseTable;
 class ExpressionEvaluator;
+class FileSystem;
 
 // Execution engine - main game loop and instruction execution
 class ExecutionEngine : public QObject {
@@ -82,6 +83,9 @@ public:
     [[nodiscard]] int printCLength() const { return m_printCLength; }
     // Shared by script PRINTC and the system TRAIN/save menus.
     [[nodiscard]] QString padPrintC(const QString& text, bool padLeft) const;
+
+    // Borrowed shared filesystem; the owner must outlive this engine.
+    void setFileSystem(FileSystem* fileSystem) { m_fileSystem = fileSystem; }
 
     // SAVEGLOBAL / LOADGLOBAL 的落盘目录（游戏根目录；由 EraEngine 接线）
     void setGameDataDir(const QString& dir) { m_gameDataDir = dir; reloadSaveSnapshots(); }
@@ -268,6 +272,8 @@ private:
     bool handleSaveGlobal();
     // 游戏唯一码（对齐 C# gamebase.ScriptUniqueCode，读取 GameBase.csv コード）
     [[nodiscard]] qint64 globalUniqueCode() const;
+    [[nodiscard]] QString resolveSavePath(const QString& path) const;
+    [[nodiscard]] QString savePathForWrite(const QString& path) const;
 
     // 语句形式的内部函数（对齐 C# LogicalLineType.Function / METHOD_Instruction）：
     // 整行是一次内建函数调用，返回值写 RESULT（整型）/ RESULTS:0（字符串）。
@@ -334,6 +340,7 @@ private:
     
     VariableStorage* m_storage;
     GameBaseData* m_gameBaseData;
+    FileSystem* m_fileSystem = nullptr; // borrowed
     ErbLoader m_erbLoader;
     ProcessState m_state;
     // 游戏目录（SAVEDATA/LOADDATA/DELDATA 的存档目录由它决定；EraEngine::setGameDirectory 注入）

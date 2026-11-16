@@ -1,6 +1,7 @@
 #include "user_function.h"
 #include "print_template.h"
 #include "game_paths.h"
+#include "file_system_io.h"
 /*
  * emuera —— Emuera（ERB 脚本引擎）的 Qt6 + QML/C++ 移植
  * Copyright (C) 2026  yigekuyou
@@ -32,7 +33,6 @@
 #include "../../GameView/resource_image_provider.h"
 #include "game_base_data.h"
 #include <QDir>
-#include <QDirIterator>
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QThread>
@@ -286,7 +286,7 @@ void ExpressionEvaluator::setBaseDirectory(const QString& dir)
 {
     m_baseDirectory = dir;
     if (!m_hotkeyVmWarningEmitted && !dir.isEmpty()
-        && QFileInfo::exists(QDir(dir).filePath(QStringLiteral("HOTKEY.ERB")))) {
+        && !resolveFilePath(GamePaths::join(dir, QStringLiteral("HOTKEY.ERB"))).isEmpty()) {
         m_hotkeyVmWarningEmitted = true;
         qWarning() << "HOTKEY.ERB: independent hotkey interpreter is not implemented;"
                       " HOTKEY_STATE storage remains available";
@@ -2649,11 +2649,18 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
             (node.arguments().isEmpty() || node.isArgOmitted(0)) ? QStringLiteral("*") : S(0);
         QStringList names;
         if (!m_characterDirectory.isEmpty()) {
-            const QDir dir(m_characterDirectory);
-            const QFileInfoList files = dir.entryInfoList(
-                QStringList{prefix + pattern + QStringLiteral(".dat")},
-                QDir::Files, QDir::Name);
-            for (const QFileInfo& file : files) {
+            QStringList paths;
+            if (m_fileSystem) {
+                paths = m_fileSystem->listFiles(m_characterDirectory,
+                                                           {QStringLiteral(".dat")}, false);
+            } else {
+                const QDir dir(FileSystem::resolvePathCase(m_characterDirectory));
+                const QFileInfoList files = dir.entryInfoList(QDir::Files, QDir::Name);
+                for (const QFileInfo& file : files) paths.append(file.absoluteFilePath());
+            }
+            for (const QString& path : paths) {
+                const QFileInfo file(path);
+                if (!QDir::match(prefix + pattern + QStringLiteral(".dat"), file.fileName())) continue;
                 // completeBaseName: `chara_0.dat` -> `chara_0`；C# GetDatFiles 同样要求
                 // 扩展名是 .dat 且剥掉前缀后非空，否则跳过。
                 const QString base = file.completeBaseName();
@@ -2678,8 +2685,8 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         const bool global = op == BuiltinOp::ChkGlobalData;
         if (global && (I(0) < 0 || I(0) > std::numeric_limits<int>::max()))
             throw std::runtime_error("CHKGLOBALDATA参数超出范围");
-        const QString path = global ? GamePaths::join(m_saveDirectory, QStringLiteral("global.sav"))
-            : GamePaths::join(m_characterDirectory, QStringLiteral("var_") + S(0) + QStringLiteral(".dat"));
+        const QString path = resolveFilePath(global ? GamePaths::join(m_saveDirectory, QStringLiteral("global.sav"))
+            : GamePaths::join(m_characterDirectory, QStringLiteral("var_") + S(0) + QStringLiteral(".dat")));
         qint64 state = 1, version = 0;
         QString message = QStringLiteral("----");
         QFile file(path);
@@ -2808,12 +2815,15 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         if(!EraBinaryData::encode(captured,bytes,nullptr,m_saveCompressionProvider && m_saveCompressionProvider())) { out=QVariant::fromValue<qint64>(0); return true; }
         QSaveFile file(path);
         const bool ok = file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
-        if (ok) m_characterSnapshots.insert(QDir::cleanPath(path), captured);
+        if (ok) {
+            recordSavedFile(path);
+            m_characterSnapshots.insert(QDir::cleanPath(path), captured);
+        }
         out = QVariant::fromValue<qint64>(ok ? 1 : 0);
         return true;
     }
     case BuiltinOp::LoadChara: {
-        const auto found = m_characterSnapshots.constFind(QDir::cleanPath(characterFilePath(S(0))));
+        const auto found = m_characterSnapshots.constFind(QDir::cleanPath(characterDataPath(S(0))));
         const bool ok = found != m_characterSnapshots.constEnd() && (!gameBaseData || gameBaseData->acceptsSave(found->uniqueCode,found->scriptVersion));
         if (ok) storage->applyBinarySave(found.value());
         out = QVariant::fromValue<qint64>(ok ? 1 : 0);
@@ -2839,26 +2849,19 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         // 配置，本移植尚未接线，脚本侧零使用）。
         const bool pathForm = hasArg(node, 1) && node.arguments().at(1)
                               && node.arguments().at(1)->valueType() == OperandType::Str;
-        if (!pathForm) {
-            const QString path = saveFilePath(QStringLiteral("txt%1.txt")
-                                                  .arg(int(I(1)), 2, 10, QLatin1Char('0')));
-            QFile file(path);
-            out = QVariant::fromValue<qint64>(
-                (file.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)
-                     && file.write(S(0).toUtf8()) >= 0) ? 1 : 0);
-            return true;
-        }
-        QString filepath = resolveScriptPath(S(1));
+        const QString filepath = pathForm
+            ? resolveScriptWritePath(S(1))
+            : saveFilePath(QStringLiteral("txt%1.txt").arg(int(I(1)), 2, 10, QLatin1Char('0')));
         if (filepath.isEmpty()) { out = QVariant::fromValue<qint64>(0); return true; }
-        if (!erapath::extensionAllowed(validExtensions(), filepath))
-            filepath = QFileInfo(filepath).path() + QLatin1Char('/')
-                       + QFileInfo(filepath).completeBaseName() + QStringLiteral(".txt");
         const QString parent = QFileInfo(filepath).path();
-        if (!parent.isEmpty()) QDir().mkpath(parent);   // C#：最后一个 '\\' 之前按需建目录
+        if (!parent.isEmpty()) QDir().mkpath(parent);
         QFile file(filepath);
-        out = QVariant::fromValue<qint64>(
-            (file.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)
-                 && file.write(S(0).toUtf8()) >= 0) ? 1 : 0);
+        const QByteArray bytes = S(0).toUtf8();
+        const bool ok = file.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)
+                        && file.write(bytes) == bytes.size() && file.flush();
+        file.close();
+        if (ok) recordSavedFile(filepath);
+        out = QVariant::fromValue<qint64>(ok ? 1 : 0);
         return true;
     }
     case BuiltinOp::LoadText: {
@@ -2879,8 +2882,8 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
                 return true;
             }
         } else {
-            filepath = saveFilePath(QStringLiteral("txt%1.txt")
-                                        .arg(int(I(0)), 2, 10, QLatin1Char('0')));
+            filepath = resolveFilePath(GamePaths::join(m_saveDirectory,
+                QStringLiteral("txt%1.txt").arg(int(I(0)), 2, 10, QLatin1Char('0'))));
         }
         QFile file(filepath);
         if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) { out = QString(); return true; }
@@ -3144,13 +3147,16 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
 
     case BuiltinOp::GSave: {
         // GSAVE <ID>, <文件编号>：G 图像存为 sav/g{no}.png
-        out = QVariant::fromValue<qint64>(GraphicsStore::gSave(int(I(0)),
-            saveFilePath(QStringLiteral("img%1.png").arg(int(I(1)), 4, 10, QLatin1Char('0')))) ? 1 : 0);
+        const QString path = saveFilePath(QStringLiteral("img%1.png").arg(int(I(1)), 4, 10, QLatin1Char('0')));
+        const bool ok = !path.isEmpty() && GraphicsStore::gSave(int(I(0)), path);
+        if (ok) recordSavedFile(path);
+        out = QVariant::fromValue<qint64>(ok ? 1 : 0);
         return true;
     }
     case BuiltinOp::GLoad: {
         out = QVariant::fromValue<qint64>(GraphicsStore::gLoad(int(I(0)),
-            saveFilePath(QStringLiteral("img%1.png").arg(int(I(1)), 4, 10, QLatin1Char('0')))) ? 1 : 0);
+            resolveFilePath(GamePaths::join(m_saveDirectory,
+                QStringLiteral("img%1.png").arg(int(I(1)), 4, 10, QLatin1Char('0'))))) ? 1 : 0);
         return true;
     }
     case BuiltinOp::GDrawGWithMask: {
@@ -3229,7 +3235,8 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
 void ExpressionEvaluator::setSaveDirectory(const QString& directory)
 {
     m_saveDirectory = directory;
-    m_characterDirectory=QDir::cleanPath(directory+QStringLiteral("/../dat"));
+    if (!GamePaths::isContent(directory))
+        m_characterDirectory=QDir::cleanPath(directory+QStringLiteral("/../dat"));
     reloadCharacterSnapshots();
 }
 
@@ -3237,9 +3244,16 @@ void ExpressionEvaluator::reloadCharacterSnapshots()
 {
     m_characterSnapshots.clear();
     if (m_saveDirectory.isEmpty()) return;
-    QDirIterator entries(m_characterDirectory, QStringList{QStringLiteral("chara_*.dat")}, QDir::Files);
-    while (entries.hasNext()) {
-        const QString path = entries.next();
+    QStringList paths;
+    if (m_fileSystem) {
+        paths = m_fileSystem->listFiles(m_characterDirectory, {QStringLiteral(".dat")}, false);
+    } else {
+        const QDir dir(FileSystem::resolvePathCase(m_characterDirectory));
+        const QFileInfoList files = dir.entryInfoList(QDir::Files, QDir::Name);
+        for (const QFileInfo& file : files) paths.append(file.absoluteFilePath());
+    }
+    for (const QString& path : paths) {
+        if (!QDir::match(QStringLiteral("chara_*.dat"), QFileInfo(path).fileName())) continue;
         QFile file(path);
         EraBinaryData::Document snapshot;
         if (file.open(QIODevice::ReadOnly) && EraBinaryData::decode(file.readAll(), snapshot) && snapshot.type==EraBinaryData::FileType::Character)
@@ -3248,9 +3262,9 @@ void ExpressionEvaluator::reloadCharacterSnapshots()
 }
 
 QString ExpressionEvaluator::saveFilePath(const QString& fileName) const {
-    if (m_saveDirectory.isEmpty()) return fileName;
-    QDir().mkpath(m_saveDirectory);   // 首次写盘时按需创建 sav/
-    return m_saveDirectory + QLatin1Char('/') + fileName;
+    const QString path = resolveFilePath(GamePaths::join(m_saveDirectory, fileName), true);
+    if (!path.isEmpty()) QDir().mkpath(QFileInfo(path).path());
+    return path;
 }
 
 // LOADTEXT / SAVETEXT 的扩展名白名单（对齐 C# `Config.ValidExtension`）。
@@ -3266,8 +3280,10 @@ QStringList ExpressionEvaluator::validExtensions() const {
 // 脚本相对路径 -> 游戏目录下的绝对路径（`Utils.GetValidPath`）。
 // **空串 = C# 的 null**：绝对路径 / 有根路径 / 解析失败一律拒绝。
 QString ExpressionEvaluator::resolveScriptPath(const QString& path) const {
+    const QString candidate = erapath::resolveUnderBase(m_baseDirectory, path);
+    if (candidate.isEmpty()) return {};
     if (m_scriptPathResolver) return m_scriptPathResolver(path);
-    return erapath::resolveUnderBase(m_baseDirectory, path);
+    return resolveFilePath(candidate);
 }
 
 // ---------------------------------------------------------------------------
@@ -3336,13 +3352,42 @@ bool ExpressionEvaluator::readColorMatrix(const FunctionNode &node, int argNo,
 }
 
 QString ExpressionEvaluator::characterFilePath(const QString& name) const {
-    const QString directory=m_characterDirectory;
-    QDir().mkpath(directory);
-    return GamePaths::join(directory,QStringLiteral("chara_")+name+QStringLiteral(".dat"));
+    const QString path = resolveFilePath(GamePaths::join(m_characterDirectory,
+        QStringLiteral("chara_") + name + QStringLiteral(".dat")), true);
+    if (!path.isEmpty()) QDir().mkpath(QFileInfo(path).path());
+    return path;
 }
 
-// 与 characterFilePath 同名同布局，但**不建目录**：CHKCHARADATA 只做只读检查，
-// 不该因为「查一个不存在的存档」就在磁盘上造出 dat/。
+// Read checks must not create the character-data directory.
 QString ExpressionEvaluator::characterDataPath(const QString& name) const {
-    return GamePaths::join(m_characterDirectory,QStringLiteral("chara_")+name+QStringLiteral(".dat"));
+    return resolveFilePath(GamePaths::join(m_characterDirectory,
+        QStringLiteral("chara_") + name + QStringLiteral(".dat")));
+}
+
+void ExpressionEvaluator::setFileSystem(FileSystem* fileSystem) {
+    m_fileSystem = fileSystem;
+    reloadCharacterSnapshots();
+}
+
+QString ExpressionEvaluator::resolveFilePath(const QString& path, bool forWrite) const {
+    if (path.isEmpty()) return {};
+    if (m_fileSystem)
+        return forWrite ? m_fileSystem->pathForWrite(path) : m_fileSystem->resolvePath(path);
+    const QString resolved = FileSystem::resolvePathCase(path);
+    return forWrite || QFileInfo(resolved).isFile() ? resolved : QString();
+}
+
+QString ExpressionEvaluator::resolveScriptWritePath(const QString& path) const {
+    // Validate and normalize before the filesystem lookup. Reads can use the
+    // injected strict resolver; writes must also permit a previously absent leaf.
+    QString candidate = erapath::resolveUnderBase(m_baseDirectory, path);
+    if (candidate.isEmpty()) return {};
+    if (!erapath::extensionAllowed(validExtensions(), candidate))
+        candidate = QFileInfo(candidate).path() + QLatin1Char('/')
+                    + QFileInfo(candidate).completeBaseName() + QStringLiteral(".txt");
+    return resolveFilePath(candidate, true);
+}
+
+void ExpressionEvaluator::recordSavedFile(const QString& path) const {
+    if (m_fileSystem) m_fileSystem->recordFile(path);
 }

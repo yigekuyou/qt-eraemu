@@ -41,6 +41,8 @@
 #include "declaration_scan.h"   // declscan::Scan：一次扫描，随文件数据传递
 
 class EraParseTable;
+class FileSystem;
+struct DirNode;
 
 // ---------------------------------------------------------------------------
 // 一个文件的**预扫描产物**：一次预处理（行）+ 对同一批行的一次声明扫描
@@ -167,6 +169,9 @@ public:
     [[nodiscard]] int loadStage() const { return m_stage.load(std::memory_order_relaxed); }
     // 「阶段/进度多久没变化」判定为停滞的阈值（ms）：心跳日志与 UI 提示共用。
     static constexpr qint64 kStallMs = 10000;
+
+    // Borrowed snapshot owner; finish/cancel loading before replacing or refreshing it.
+    void setFileSystem(const FileSystem* fileSystem) { m_fileSystem = fileSystem; }
 
     // 并行装载开关（默认开启；线程数由 applyThreadLimit() 决定 —— 见 .cpp）
     void setCsvDirectory(const QString& csv) { m_csvDirectory = csv; }
@@ -313,6 +318,7 @@ private:
 
     // 递归收集 .erb/.erh 文件（确定性顺序）
     QStringList collectFiles(const QString& dirPath, int depth) const;
+    QStringList collectFiles(const DirNode& tree, int depth) const;
 
     // 供线程内使用：只读函数类型表 + 用户变量类型表（+ 当前函数作用域）
     // quiet=true：解析失败时不打印（用于赋值右值的临时归约，见 AstBuilder::build）
@@ -414,6 +420,7 @@ private:
     // 在 ERB 目录附近自动探测 CSV/_Rename.csv
     void tryAutoLoadRename(const QString& dirPath);
 
+    const FileSystem* m_fileSystem = nullptr;
     QString m_csvDirectory;
     bool m_sortWithFilename = true; // deterministic port default; explicit NO preserves provider order
     ErbPreprocessor m_preprocessor;

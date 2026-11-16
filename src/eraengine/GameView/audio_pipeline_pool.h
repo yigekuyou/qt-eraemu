@@ -46,6 +46,8 @@
 //   1..soundPipelines() = 音效 SE（EE 的 `sound[10]`，PLAYSOUND/STOPSOUND/SETSOUNDVOLUME）
 // soundPipelines() == 0 表示音频能力被禁用（不产生任何信号）。
 // ---------------------------------------------------------------------------
+class FileSystem;
+
 class AudioPipelinePool : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(AudioPipelinePool)
@@ -85,6 +87,8 @@ public:
 
     [[nodiscard]] QString soundDirectory() const { return m_soundDirectory; }
     void setSoundDirectory(const QString& dir);
+    // Borrowed; the engine owns the shared game-directory snapshot.
+    void setFileSystem(FileSystem* fileSystem) { m_fileSystem = fileSystem; }
 
     // ---- C++ 控制 API（扩展的音频命令调用）--------------------------------
     // 返回「实际使用的资源名」：命中磁盘时是绝对路径，否则原样返回（空串 = 参数为空）。
@@ -130,6 +134,7 @@ private:
 
     quint32 m_soundPipelines = 0;    // SE 管线数（4 字节无符号；由扩展登记，EE = 10）
     QString m_soundDirectory;
+    FileSystem* m_fileSystem = nullptr;
     Channel m_bgm;
     std::vector<Channel> m_sounds;   // 大小 = soundPipelines()
     int m_bgmVolume = 100;

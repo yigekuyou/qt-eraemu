@@ -115,19 +115,24 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
     QSet<QString> seen;   // 已收集的文件名（小写）：根目录同名项据此跳过
     const std::function<void(const DirNode&, bool)> collect =
         [&](const DirNode& n, bool isRoot) {
+            auto entries = n.files;
+            std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
+            QList<const DirNode*> children;
+            for (const auto& child : n.subdirs) children.append(&child);
+            std::sort(children.begin(), children.end(), [](const auto* a, const auto* b) { return a->name < b->name; });
             if (!isRoot || !recursive) {
-                for (const DirEntry& f : n.files)
+                for (const DirEntry& f : entries)
                     if (isCharaCsv(f.name)) {
                         files.append(f.path);
                         seen.insert(f.name.toLower());
                     }
             }
             if (!recursive) return;
-            for (const DirNode& sub : n.subdirs)
-                collect(sub, false);   // 子目录先：其内容即最终生效值
+            for (const DirNode* sub : children)
+                collect(*sub, false);   // 子目录先：其内容即最终生效值
             if (isRoot) {
                 // 根目录最后：只补子目录里没有的文件名（同名者已被子目录覆盖）
-                for (const DirEntry& f : n.files)
+                for (const DirEntry& f : entries)
                     if (isCharaCsv(f.name) && !seen.contains(f.name.toLower())) {
                         files.append(f.path);
                         seen.insert(f.name.toLower());

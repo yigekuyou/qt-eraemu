@@ -39,7 +39,16 @@ target_link_libraries(eproto PUBLIC Qt6::Core PRIVATE eraengine Qt6::Gui)
 set_target_properties(eproto PROPERTIES
     VERSION ${PROJECT_VERSION} SOVERSION ${PROJECT_VERSION_MAJOR})
 
-set(era_tool_targets eproto)
+add_library(erbblocks_project STATIC
+    erbblocks/project.cpp erbblocks/project.h)
+target_link_libraries(erbblocks_project PUBLIC eproto Qt6::Core)
+target_include_directories(erbblocks_project PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/erbblocks)
+
+add_executable(erbblocks
+    erbblocks/main.cpp erbblocks/editor_window.cpp erbblocks/editor_window.h)
+target_link_libraries(erbblocks PRIVATE erbblocks_project Qt6::Widgets)
+
+set(era_tool_targets eproto erbblocks_project erbblocks)
 foreach(tool IN ITEMS eralsp eramcp)
     add_executable(${tool} ${tool}/main.cpp)
     target_link_libraries(${tool} PRIVATE eproto)
@@ -47,6 +56,10 @@ foreach(tool IN ITEMS eralsp eramcp)
 endforeach()
 
 if(BUILD_TESTING)
+    add_executable(test_erbblocks test/test_erbblocks.cpp)
+    target_link_libraries(test_erbblocks PRIVATE erbblocks_project Qt6::Test)
+    add_test(NAME test_erbblocks COMMAND test_erbblocks)
+    list(APPEND era_tool_targets test_erbblocks)
     foreach(test IN ITEMS test_eproto test_erb_workspace test_lsp test_mcp test_transport)
         add_executable(${test} test/${test}.cpp)
         target_link_libraries(${test} PRIVATE eproto Qt6::Test)
@@ -95,11 +108,11 @@ if(UNIX)
     file(RELATIVE_PATH era_lib_relative
         "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}"
         "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}")
-    set_target_properties(eralsp eramcp PROPERTIES
+    set_target_properties(eralsp eramcp erbblocks PROPERTIES
         INSTALL_RPATH "${era_origin}/${era_lib_relative}")
     set_target_properties(eproto PROPERTIES INSTALL_RPATH "${era_origin}")
 endif()
-install(TARGETS eralsp eramcp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS eralsp eramcp erbblocks RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(TARGETS eproto
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}

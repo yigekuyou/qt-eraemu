@@ -7,11 +7,35 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJniObject>
+#include <QJniEnvironment>
 #include <QStandardPaths>
 #include <QUrl>
 #include <QUuid>
 
 namespace AndroidSafPaths {
+
+bool listDirectory(const QString& path, QList<SafDirectoryEntry>& entries)
+{
+    entries.clear();
+    const auto context = QNativeInterface::QAndroidApplication::context();
+    const auto result = QJniObject::callStaticObjectMethod(
+        "io/github/yigekuyou/emuera/SafDirectory", "list",
+        "(Landroid/content/Context;Ljava/lang/String;)[Ljava/lang/String;",
+        context.object<jobject>(), QJniObject::fromString(path).object<jstring>());
+    if (!result.isValid()) return false;
+    QJniEnvironment env;
+    const auto array = result.object<jobjectArray>();
+    const jsize count = env->GetArrayLength(array);
+    if (count % 3 != 0) return false;
+    entries.reserve(count / 3);
+    for (jsize i = 0; i < count; i += 3) {
+        const auto name = QJniObject::fromLocalRef(env->GetObjectArrayElement(array, i));
+        const auto uri = QJniObject::fromLocalRef(env->GetObjectArrayElement(array, i + 1));
+        const auto directory = QJniObject::fromLocalRef(env->GetObjectArrayElement(array, i + 2));
+        entries.append({name.toString(), uri.toString(), directory.toString() == QLatin1String("1")});
+    }
+    return true;
+}
 
 QString join(const QString& base, const QString& relative)
 {

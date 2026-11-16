@@ -17,6 +17,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "file_system_io.h"
+#ifdef Q_OS_ANDROID
+#include "android_saf_paths.h"
+#endif
 #include <QFileInfo>
 #include <QDir>
 #include <QRegularExpression>
@@ -379,6 +382,21 @@ DirNode FileSystem::collectTree(const QString& dirPath, const TreeScanProgress& 
             const QString identity = GamePaths::isContent(path) ? path : QFileInfo(path).canonicalFilePath();
             if (ancestors.contains(identity)) return node;
             ancestors.insert(identity);
+#ifdef Q_OS_ANDROID
+            QList<SafDirectoryEntry> children;
+            if (GamePaths::isContent(path) && AndroidSafPaths::listDirectory(path, children)) {
+                for (const auto& child : children) {
+                    if (child.directory)
+                        node.subdirs.append(build(child.path, child.name));
+                    else
+                        node.files.append({child.name, child.path});
+                }
+                ancestors.remove(identity);
+                ++done;
+                if (onProgress) onProgress(done, done + node.subdirs.size());
+                return node;
+            }
+#endif
             const QFileInfoList entries = QDir(path).entryInfoList(
                 QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
                 QDir::Unsorted);

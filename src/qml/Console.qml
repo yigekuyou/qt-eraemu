@@ -104,12 +104,12 @@ FocusScope {
         if (backend.toolTipCustom) {
             tip.font = Qt.font({
                 family: backend.toolTipFontFamily !== ""
-                            ? backend.toolTipFontFamily : Qt.application.font.family,
+                            ? backend.toolTipFontFamily : Application.font.family,
                 pointSize: backend.toolTipPointSize > 0
-                            ? backend.toolTipPointSize : Qt.application.font.pointSize
+                            ? backend.toolTipPointSize : Application.font.pointSize
             });
         } else {
-            tip.font = Qt.application.font;
+            tip.font = Application.font;
         }
         tip.delay = backend.toolTipDelay;
         tip.timeout = backend.toolTipDuration;
@@ -472,7 +472,7 @@ FocusScope {
         //   stageImageLayer     z = 5    正文之上（普通 <img>、depth <= 0 的 div）
         //   stageBackImageLayer z = -0.5 正文之下、背景之上（depth > 0 的 div）
         component StageImageLayer: Item {
-            id: layer
+            id: imageLayer
             // Both image planes belong to the ListView content item. Its transform
             // supplies scrolling; only the model origin is needed after head trims.
             parent: view.contentItem
@@ -502,7 +502,7 @@ FocusScope {
             Component.onCompleted: refreshImages()
             Connections {
                 target: root.backend
-                function onStageImageBlocksChanged() { layer.refreshImages(); }
+                function onStageImageBlocksChanged() { imageLayer.refreshImages(); }
             }
             // 测试/诊断入口：委托按需实例化（顺序 = C++ 发布顺序）
             property alias imagesRepeater: layerRepeater
@@ -524,7 +524,7 @@ FocusScope {
             transformOrigin: Item.TopLeft
             Repeater {
                 id: layerRepeater
-                model: layer.images
+                model: imageLayer.images
                 delegate: ConsoleBlock {
                     required property var modelData
                     required property int index
@@ -534,9 +534,9 @@ FocusScope {
                     imageOverlay: true
                     backend: root.backend
                     // 未缩放空间的格尺寸；整层 Scale 负责映射到舞台实际像素。
-                    cellWidth: layer.unitCol
-                    cellHeight: layer.unitRow
-                    lineHeightPx: layer.unitRow
+                    cellWidth: imageLayer.unitCol
+                    cellHeight: imageLayer.unitRow
+                    lineHeightPx: imageLayer.unitRow
                     // 位置按格子、尺寸用图片原始尺寸（满格会把图拉伸几像素）。
                     fixedWidth: modelData.pxWidth !== undefined ? modelData.pxWidth : 0
                     fixedHeight: modelData.pxHeight !== undefined ? modelData.pxHeight : 0
@@ -546,9 +546,9 @@ FocusScope {
                     focusColor: root.focusColor
                     logColor: root.logColor
                     // Absolute document row plus the original pixel ypos.
-                    y: modelData.sourceRow * layer.unitRow
+                    y: modelData.sourceRow * imageLayer.unitRow
                        + (modelData.pxTop !== undefined
-                          ? modelData.pxTop : offsetRows * layer.unitRow)
+                          ? modelData.pxTop : offsetRows * imageLayer.unitRow)
                 }
             }
         }

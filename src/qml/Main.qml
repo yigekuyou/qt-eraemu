@@ -48,7 +48,7 @@ import io.yigekuoyou.eraengine
 //   * 窗口标题、字体、颜色全部来自 GuiManager（可在设置里改、可持久化）。
 // ---------------------------------------------------------------------------
 ApplicationWindow {
-    id: window
+    id: mainWindow
 
     visible: true
     title: eraEngine.gui.windowTitle || qsTr("Emuera 引擎")
@@ -72,7 +72,7 @@ ApplicationWindow {
             return;
         // Qt.labs.platform 的菜单栏要挂到已存在的原生窗口上；窗口还没显示时
         // 创建会拿到空的 platform menu bar（这正是无头平台崩溃的触发点）。
-        if (!window.visible)
+        if (!mainWindow.visible)
             return;
         nativeMenuCreated = true;
         const comp = Qt.createComponent(Qt.resolvedUrl("NativeMenuBar.qml"));
@@ -80,7 +80,7 @@ ApplicationWindow {
             console.error("加载 NativeMenuBar 失败:", comp.errorString());
             return;
         }
-        const obj = comp.createObject(window, { window: window, actions: window.menuActions });
+        const obj = comp.createObject(mainWindow, { window: mainWindow, actions: mainWindow.menuActions });
         if (!obj)
             console.error("创建 NativeMenuBar 失败:", comp.errorString());
     }
@@ -104,7 +104,7 @@ ApplicationWindow {
     // 全屏(F11)/无边框全屏/窗口化也在那边管理。这里只负责把窗口交给它。
     WindowController {
         id: windowController
-        window: window
+        window: mainWindow
         gui: eraEngine.gui
     }
 
@@ -113,20 +113,20 @@ ApplicationWindow {
     // C++ 侧不会创建图标。信号全部由窗口侧处理：窗口归 QML 所有。
     TrayController {
         id: tray
-        tooltip: window.title
+        tooltip: mainWindow.title
         onShowWindowRequested: {
-            window.show();
-            window.raise();
-            window.requestActivate();
+            mainWindow.show();
+            mainWindow.raise();
+            mainWindow.requestActivate();
         }
-        onHideWindowRequested: window.hide()
+        onHideWindowRequested: mainWindow.hide()
         onQuitRequested: Qt.quit()
     }
     // 托盘菜单勾选「关闭时隐藏到托盘」后：关闭 = 退到后台常驻（吞掉 close）
     onClosing: function(close) {
         if (tray.enabled && tray.closeToTray) {
             close.accepted = false;
-            window.hide();   // 退到托盘常驻（hide 不触发 quitOnLastWindowClosed）
+            mainWindow.hide();   // 退到托盘常驻（hide 不触发 quitOnLastWindowClosed）
         }
     }
 
@@ -137,7 +137,7 @@ ApplicationWindow {
     Connections {
         target: eraEngine
         function onScreenshotRequested(path) {
-            window.contentItem.grabToImage(function(result) {
+            mainWindow.contentItem.grabToImage(function(result) {
                 if (!result.saveToFile(path))
                     console.warn("saveScreenshot: 保存失败 " + path);
             });
@@ -171,7 +171,7 @@ ApplicationWindow {
         frameCaptureQueued = false;
         frameCaptureOn = true;
         // 先把「当前这一帧」抓下来，再随 generationChanged 逐帧抓
-        Qt.callLater(window.frameCaptureGrab);
+        Qt.callLater(mainWindow.frameCaptureGrab);
     }
     function frameCaptureStop(): void {
         if (!frameCaptureOn)
@@ -199,12 +199,12 @@ ApplicationWindow {
             ++frameCaptureSaved;
             frameCaptureBusy = false;
             if (frameCaptureLimit > 0 && frameCaptureSaved >= frameCaptureLimit) {
-                window.frameCaptureStop();
+                mainWindow.frameCaptureStop();
                 return;
             }
             if (frameCaptureQueued) {
                 frameCaptureQueued = false;
-                window.frameCaptureGrab();
+                mainWindow.frameCaptureGrab();
             }
         });
     }
@@ -212,10 +212,10 @@ ApplicationWindow {
     Connections {
         target: eraEngine
         function onFrameCaptureRequested(prefix, limit) {
-            window.frameCaptureStart(prefix, limit);
+            mainWindow.frameCaptureStart(prefix, limit);
         }
         function onFrameCaptureStopRequested() {
-            window.frameCaptureStop();
+            mainWindow.frameCaptureStop();
         }
     }
     // 引擎每推进一次画面状态（ConsoleBackend::generation 自增 -> generationChanged）
@@ -227,8 +227,8 @@ ApplicationWindow {
     Connections {
         target: eraEngine.console
         function onGenerationChanged() {
-            if (window.frameCaptureOn)
-                window.frameCaptureGrab();
+            if (mainWindow.frameCaptureOn)
+                mainWindow.frameCaptureGrab();
         }
     }
 
@@ -237,7 +237,7 @@ ApplicationWindow {
     GameLibrary {
         id: gameLibrary
         onErrorChanged: {
-            if (window.isAndroid && error !== "" && !gamePicker.visible)
+            if (mainWindow.isAndroid && error !== "" && !gamePicker.visible)
                 gamePicker.open();
         }
         onGameReady: function(path) {
@@ -246,11 +246,11 @@ ApplicationWindow {
     }
     FolderDialog {
         id: folderDialog
-        title: window.isAndroid ? qsTr("设置游戏扫描目录（eraemu）") : qsTr("选择游戏目录")
-        currentFolder: window.isAndroid ? gameLibrary.scanRoot
+        title: mainWindow.isAndroid ? qsTr("设置游戏扫描目录（eraemu）") : qsTr("选择游戏目录")
+        currentFolder: mainWindow.isAndroid ? gameLibrary.scanRoot
                                         : "file://" + eraEngine.gui.startDirectory
         onAccepted: {
-            if (window.isAndroid)
+            if (mainWindow.isAndroid)
                 gameLibrary.scanRoot = selectedFolder;
             else
                 eraEngine.loadAsync(selectedFolder);
@@ -328,7 +328,7 @@ ApplicationWindow {
             console.error("加载组件失败:", url, comp.errorString());
             return null;
         }
-        const obj = comp.createObject(window, props || {});
+        const obj = comp.createObject(mainWindow, props || {});
         if (obj === null) {
             console.error("实例化对象失败:", url);
             return null;
@@ -336,8 +336,8 @@ ApplicationWindow {
         activeDialog = obj;
         if (obj.closed)
             obj.closed.connect(function () {
-                if (window.activeDialog === obj)
-                    window.activeDialog = null;
+                if (mainWindow.activeDialog === obj)
+                    mainWindow.activeDialog = null;
             });
         if (obj.open)
             obj.open();
@@ -367,17 +367,17 @@ ApplicationWindow {
     Connections {
         target: eraEngine
         function onConsoleCommandRequested(command) {
-            if (command === "CONFIG") window.openConfig();
-            else if (command === "DEBUG") window.openDebug();
+            if (command === "CONFIG") mainWindow.openConfig();
+            else if (command === "DEBUG") mainWindow.openDebug();
         }
     }
 
     // ---- 菜单动作（QtQuick.Controls 的 MenuItem 用 action 承载快捷键）----
     Action {
         id: actOpen
-        text: window.isAndroid ? qsTr("选择游戏…") : qsTr("打开目录…")
+        text: mainWindow.isAndroid ? qsTr("选择游戏…") : qsTr("打开目录…")
         shortcut: StandardKey.Open
-        onTriggered: window.isAndroid ? gamePicker.open() : folderDialog.open()
+        onTriggered: mainWindow.isAndroid ? gamePicker.open() : folderDialog.open()
     }
     Action {
         id: actReload
@@ -403,7 +403,7 @@ ApplicationWindow {
     Action {
         id: actCopyLog
         text: qsTr("复制日志到剪贴板")
-        onTriggered: window.copyLogToClipboard()
+        onTriggered: mainWindow.copyLogToClipboard()
     }
     function copyLogToClipboard(): void {
         let lines = [];
@@ -412,8 +412,8 @@ ApplicationWindow {
             lines.push(eraEngine.console.lineText(i));
         eraEngine.copyTextToClipboard(lines.join("\n"));
     }
-    Action { id: actConfig; text: qsTr("設定…"); onTriggered: window.openConfig() }
-    Action { id: actDebug; text: qsTr("デバッグウインドウを開く"); enabled: eraEngine.debugMode(); onTriggered: window.openDebug() }
+    Action { id: actConfig; text: qsTr("設定…"); onTriggered: mainWindow.openConfig() }
+    Action { id: actDebug; text: qsTr("デバッグウインドウを開く"); enabled: eraEngine.debugMode(); onTriggered: mainWindow.openDebug() }
     Action {
         id: actTitle
         text: qsTr("返回标题")
@@ -422,7 +422,7 @@ ApplicationWindow {
     Action {
         id: actSettings
         text: qsTr("设置…")
-        onTriggered: window.openSettings()
+        onTriggered: mainWindow.openSettings()
     }
     Action {
         id: actQuit
@@ -494,11 +494,11 @@ ApplicationWindow {
     Action {
         id: actAbout
         text: qsTr("关于…")
-        onTriggered: window.openAbout()
+        onTriggered: mainWindow.openAbout()
     }
 
     // 菜单结构共享给两套菜单实现：
-    //   * 桌面 MenuBar / 移动端弹出菜单：直接用 id（action: window.menuActions.open）；
+    //   * 桌面 MenuBar / 移动端弹出菜单：直接用 id（action: mainWindow.menuActions.open）；
     //   * 原生菜单栏 NativeMenuBar.qml：labs MenuItem 没有 action 属性，
     //     靠这个映射逐项绑定状态、转发 trigger()。
     readonly property var menuActions: ({
@@ -528,39 +528,39 @@ ApplicationWindow {
 
     Loader {
         id: menuBarLoader
-        active: !window.isMobile && !window.useNativeMenuBar
+        active: !mainWindow.isMobile && !mainWindow.useNativeMenuBar
         sourceComponent: MenuBar {
             Menu {
                 title: qsTr("文件(&F)")
-                MenuItem { action: window.menuActions.open }
-                MenuItem { action: window.menuActions.reload }
-                MenuItem { action: window.menuActions.saveLog }
-                MenuItem { action: window.menuActions.copyLog }
-                MenuItem { action: window.menuActions.title }
+                MenuItem { action: mainWindow.menuActions.open }
+                MenuItem { action: mainWindow.menuActions.reload }
+                MenuItem { action: mainWindow.menuActions.saveLog }
+                MenuItem { action: mainWindow.menuActions.copyLog }
+                MenuItem { action: mainWindow.menuActions.title }
                 MenuSeparator {}
-                MenuItem { action: window.menuActions.settings }
-                MenuItem { action: window.menuActions.config }
-                MenuItem { action: window.menuActions.debug }
+                MenuItem { action: mainWindow.menuActions.settings }
+                MenuItem { action: mainWindow.menuActions.config }
+                MenuItem { action: mainWindow.menuActions.debug }
                 MenuSeparator {}
-                MenuItem { action: window.menuActions.quit }
+                MenuItem { action: mainWindow.menuActions.quit }
             }
 
             Menu {
                 title: qsTr("编辑(&E)")
-                MenuItem { action: window.menuActions.clear }
+                MenuItem { action: mainWindow.menuActions.clear }
             }
 
             Menu {
                 title: qsTr("视图(&V)")
-                MenuItem { action: window.menuActions.history }
-                MenuItem { action: window.menuActions.bottom }
+                MenuItem { action: mainWindow.menuActions.history }
+                MenuItem { action: mainWindow.menuActions.bottom }
                 MenuSeparator {}
-                MenuItem { action: window.menuActions.zoomIn }
-                MenuItem { action: window.menuActions.zoomOut }
+                MenuItem { action: mainWindow.menuActions.zoomIn }
+                MenuItem { action: mainWindow.menuActions.zoomOut }
                 MenuSeparator {}
-                MenuItem { action: window.menuActions.windowed }
-                MenuItem { action: window.menuActions.fullscreen }
-                MenuItem { action: window.menuActions.borderless }
+                MenuItem { action: mainWindow.menuActions.windowed }
+                MenuItem { action: mainWindow.menuActions.fullscreen }
+                MenuItem { action: mainWindow.menuActions.borderless }
                 MenuSeparator {}
                 MenuItem {
                     text: qsTr("刷新帧率 +")
@@ -574,7 +574,7 @@ ApplicationWindow {
 
             Menu {
                 title: qsTr("帮助(&H)")
-                MenuItem { action: window.menuActions.about }
+                MenuItem { action: mainWindow.menuActions.about }
             }
         }
     }
@@ -585,7 +585,7 @@ ApplicationWindow {
     // 此时改由右上角半透明 ☰ 浮钮（drawerHandle）+ 右缘滑动打开抽屉。
     header: ToolBar {
         id: mobileToolbar
-        visible: window.isMobile && !window.hasPresentedGame
+        visible: mainWindow.isMobile && !mainWindow.hasPresentedGame
         height: visible ? 56 : 0
 
         Label {
@@ -594,7 +594,7 @@ ApplicationWindow {
             anchors.right: mobileMenuButton.left
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
-            text: window.title
+            text: mainWindow.title
             elide: Text.ElideRight
         }
         ToolButton {
@@ -615,7 +615,7 @@ ApplicationWindow {
     // 顶栏 ☰ 同角，操作习惯连续）；抽屉打开/装载遮罩在屏时隐藏。
     ToolButton {
         id: drawerHandle
-        visible: window.isMobile && window.hasPresentedGame && !statusStrip.loading
+        visible: mainWindow.isMobile && mainWindow.hasPresentedGame && !statusStrip.loading
                  && !appDrawer.visible
         anchors.top: parent.top
         anchors.right: parent.right
@@ -645,8 +645,8 @@ ApplicationWindow {
     // （点遮罩 / Esc / 拖边缘），条目触发后统一 close()。
     Drawer {
         id: appDrawer
-        width: Math.max(0, Math.min(window.width * 0.84, 360))
-        height: window.height
+        width: Math.max(0, Math.min(mainWindow.width * 0.84, 360))
+        height: mainWindow.height
         edge: Qt.RightEdge
         modal: true
         interactive: true
@@ -685,20 +685,20 @@ ApplicationWindow {
                 onTriggered: appDrawer.close()
             }
 
-            TouchMenuItem { action: window.menuActions.open }
-            TouchMenuItem { action: window.menuActions.reload; enabled: eraEngine.gameDirectory !== "" }
-            TouchMenuItem { action: window.menuActions.title; enabled: eraEngine.gameDirectory !== "" }
+            TouchMenuItem { action: mainWindow.menuActions.open }
+            TouchMenuItem { action: mainWindow.menuActions.reload; enabled: eraEngine.gameDirectory !== "" }
+            TouchMenuItem { action: mainWindow.menuActions.title; enabled: eraEngine.gameDirectory !== "" }
             MenuSeparator { Layout.fillWidth: true }
             // 设置入口：SettingsDialog（字体/颜色/帧率…），与桌面菜单同源
-            TouchMenuItem { action: window.menuActions.settings }
-            TouchMenuItem { action: window.menuActions.config }
-            TouchMenuItem { action: window.menuActions.debug; visible: !window.isAndroid }
-            TouchMenuItem { action: window.menuActions.about }
+            TouchMenuItem { action: mainWindow.menuActions.settings }
+            TouchMenuItem { action: mainWindow.menuActions.config }
+            TouchMenuItem { action: mainWindow.menuActions.debug; visible: !mainWindow.isAndroid }
+            TouchMenuItem { action: mainWindow.menuActions.about }
             MenuSeparator { Layout.fillWidth: true }
-            TouchMenuItem { action: window.menuActions.history }
-            TouchMenuItem { action: window.menuActions.bottom }
-            TouchMenuItem { action: window.menuActions.saveLog; visible: !window.isAndroid }
-            TouchMenuItem { action: window.menuActions.quit }
+            TouchMenuItem { action: mainWindow.menuActions.history }
+            TouchMenuItem { action: mainWindow.menuActions.bottom }
+            TouchMenuItem { action: mainWindow.menuActions.saveLog; visible: !mainWindow.isAndroid }
+            TouchMenuItem { action: mainWindow.menuActions.quit }
             }
         }
 
@@ -745,10 +745,10 @@ ApplicationWindow {
             width: Math.max(0, Math.min(gameViewport.width - 32, 360))
             spacing: 16
             visible: eraEngine.gameDirectory === "" && !statusStrip.loading
-                     && !window.hasPresentedGame
+                     && !mainWindow.hasPresentedGame
             Label {
                 width: parent.width
-                text: window.isAndroid ? qsTr("选择扫描目录中的游戏以开始") : qsTr("打开游戏目录以开始")
+                text: mainWindow.isAndroid ? qsTr("选择扫描目录中的游戏以开始") : qsTr("打开游戏目录以开始")
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 color: eraEngine.gui.foreColor
@@ -776,7 +776,7 @@ ApplicationWindow {
         Item {
             id: statusStrip
             Layout.fillWidth: true
-            Layout.preferredHeight: window.isAndroid ? 24 : 12
+            Layout.preferredHeight: mainWindow.isAndroid ? 24 : 12
             Layout.alignment: Qt.AlignBottom
             implicitHeight: 12
 
@@ -853,7 +853,7 @@ ApplicationWindow {
                         anchors.fill: parent
                         enabled: statusStrip.warningCount > 0
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: window.openDiagnostics()
+                        onClicked: mainWindow.openDiagnostics()
                     }
                 }
             }
@@ -890,7 +890,7 @@ ApplicationWindow {
     // ---- 快捷键：全屏/窗口化切换（执行在 C++ WindowController）----
     Shortcut {
         sequence: "F11"
-        enabled: !window.isMobile
+        enabled: !mainWindow.isMobile
         onActivated: windowController.toggleFullscreen()
     }
     // Esc 退出全屏（移动端/无边框全屏下没有菜单可点，留这条退路）。
@@ -901,7 +901,7 @@ ApplicationWindow {
     // “Only binding to one of multiple key bindings associated with 70”）。
     Shortcut {
         sequences: [StandardKey.Cancel]
-        enabled: !window.isMobile && !window.activeDialog
+        enabled: !mainWindow.isMobile && !mainWindow.activeDialog
                  && windowController.windowMode !== "windowed"
         onActivated: windowController.windowMode = "windowed"
     }
@@ -910,7 +910,7 @@ ApplicationWindow {
     Component.onCompleted: {
         // macOS / Linux 全局菜单：挂 Qt.labs.platform 原生菜单栏
         // （创建时机由 maybeCreateNativeMenuBar 统一判定：能力 + visible）
-        window.maybeCreateNativeMenuBar();
+        mainWindow.maybeCreateNativeMenuBar();
         // 移动端默认全屏（窗口模式在 C++，Wayland 之外的桌面不受影响）
         if (isMobile)
             windowController.windowMode = "fullscreen";
@@ -944,7 +944,7 @@ ApplicationWindow {
             statusStrip.loading = false;
             statusStrip.warningCount = eraEngine.parseWarnings().length;
             if (ok) {
-                window.hasPresentedGame = true;
+                mainWindow.hasPresentedGame = true;
                 eraEngine.runSystem();
             }
         }

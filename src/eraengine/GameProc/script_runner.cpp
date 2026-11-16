@@ -20,6 +20,7 @@
 #include "eraengine_log.h"
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include "era_parse_table.h"
 #include "jump_markings.h"   // 标记区读侧（跳转表查表，输入只有 ScriptData*）
 #include "execution_engine.h"
@@ -30,6 +31,8 @@
 #include <QDebug>
 #include <QElapsedTimer>
 #include <QHash>
+#include <QScopeGuard>
+#include <QSignalBlocker>
 #include <bit>
 #include "system_variables.h"
 
@@ -3014,6 +3017,13 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
     // —— 表现为「用户函数恒为 0」。临时置回 Continue，跑完函数体后恢复现场。
     const bool wasSuspended = !m_state->isRunning();
     const ExecState savedExecState = m_state->getExecState();
+    // 同步求值不代表游戏恢复执行：Continue 信号会让控制台结束原来的输入等待。
+    // 屏蔽临时状态信号，并在恢复状态之后解除；提前返回/异常也必须恢复。
+    std::optional<QSignalBlocker> suspendedStateSignals;
+    if (wasSuspended) suspendedStateSignals.emplace(m_state);
+    const auto restoreExecState = qScopeGuard([this, wasSuspended, savedExecState] {
+        if (wasSuspended) m_state->setExecState(savedExecState);
+    });
     if (wasSuspended) m_state->setExecState(ExecState::Continue);
 
     // 保存当前位置 / 别名快照
@@ -3228,8 +3238,6 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
         }
     }
     m_running = wasRunning;
-    // 恢复挂起前的执行状态（函数体已跑完，调用方仍需保持暂停）
-    if (wasSuspended) m_state->setExecState(savedExecState);
 
     m_loops.resize(savedLoops);
     // 恢复别名快照（正常 RETURN 已弹出一层；这里兜底）

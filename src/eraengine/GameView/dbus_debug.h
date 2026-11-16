@@ -71,8 +71,9 @@ public Q_SLOTS:  // ---- 检查 ----
     QString diagAudio();
     // 诊断：按**变量项文本**取值（与 GETVAR 同一条运行期解析路径
     // EraParseTable::runtimeVariableReference + ExpressionEvaluator）。
-    // 只读、不执行脚本 —— 用来回答「这个值现在到底是多少」，
-    // 例如 LASTLOAD_VERSION / FLCONFIG:BGMの音量。附带声明标志位。
+    // 用来回答「这个值现在到底是多少」，例如 LASTLOAD_VERSION /
+    // FLCONFIG:BGMの音量。下标中的 ERB 函数会同步执行（可能有脚本副作用），
+    // 保持原输入等待与执行位置；附带声明标志位。
     QString evalVar(const QString& text);
     QString listButtons();                // 当前屏的按钮值（输入候选）
     QString saveScreenshot(const QString& path);  // 保存当前画面，返回结果说明

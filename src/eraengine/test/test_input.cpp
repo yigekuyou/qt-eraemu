@@ -48,6 +48,7 @@
 #include "console_backend.h"
 #include "key_map.h"
 #include "eraengine.h"
+#include "dbus_debug.h"
 static int g_failures = 0;
 
 static void check(bool cond, const QString& what) {
@@ -112,6 +113,63 @@ static void staleButtonsCannotAssignArrayIndex() {
                   && engine.getVariableStorage()->getFlag(1) == 7
                   && console->waitingInput() && console->inputKind() == "WAIT",
               path + ": current click assigns CHOICES:1 and reaches WAIT without out-of-bounds error");
+    }
+}
+
+// Debug evaluation may execute an ERB method in an array index while the game waits.
+static void evalVarPreservesPendingInput() {
+    for (const QString& wait : {QStringLiteral("INPUT"), QStringLiteral("INPUTS"),
+                                QStringLiteral("WAIT"), QStringLiteral("TINPUT 60000, 9"),
+                                QStringLiteral("TINPUTS 60000, \"timeout\"")}) {
+        EraEngine engine;
+        engine.getSystemStateMachine()->setPacingEnabled(false);
+        auto* table = engine.getParseTable();
+        const QString script = QStringLiteral("DEBUG_INDEX.ERB");
+        check(table->loadScript(script, table->buildScriptAst(script, {
+            "@SYSTEM_TITLE", "FLAG:1 = 123", "STR:1 '= \"ready\"", "CALL ASK", "WAIT",
+            "@ASK", "PRINTL [7] continue", wait, "FLAG:3 = 1", "RETURN",
+            "@INDEX()", "#FUNCTION", "RETURNF INNER_INDEX()",
+            "@INNER_INDEX()", "#FUNCTION", "RETURNF 1",
+            "@KEY()", "#FUNCTIONS", "RETURNF \"1\"",
+        })), wait + ": load debug array-index fixture");
+        table->markLoadComplete();
+        engine.runSystem();
+        auto* console = engine.getConsole();
+        EraDBusDebug debug(&engine);
+        const QString beforeState = debug.state();
+        const QString beforeStack = debug.stack();
+        const QString beforeGeneration = debug.genState();
+        const QString beforeKind = console->inputKind();
+        const bool beforeButtons = console->acceptsIntegerButtons();
+        int waitChanges = 0;
+        int execChanges = 0;
+        const auto waitConnection = QObject::connect(console, &ConsoleBackend::waitingInputChanged,
+                                                      [&]() { ++waitChanges; });
+        const auto execConnection = QObject::connect(engine.getProcessState(), &ProcessState::execStateChanged,
+                                                      [&]() { ++execChanges; });
+        check(console->waitingInput(), wait + ": fixture is awaiting input");
+        for (const QString& reference : {QStringLiteral("FLAG:1"),
+                                         QStringLiteral("FLAG:(INDEX())"),
+                                         QStringLiteral("FLAG:(TOINT(KEY()))"),
+                                         QStringLiteral("STR:(INDEX())")}) {
+            const QString value = debug.evalVar(reference);
+            const QString expected = reference.startsWith("STR:")
+                ? QStringLiteral("str=\"ready\"") : QStringLiteral("int=123");
+            check(value.contains(expected), wait + ": " + reference + " evaluates correctly: " + value);
+            check(console->waitingInput() && console->inputKind() == beforeKind
+                      && console->acceptsIntegerButtons() == beforeButtons
+                      && debug.state() == beforeState && debug.stack() == beforeStack
+                      && debug.genState() == beforeGeneration && waitChanges == 0 && execChanges == 0,
+                  wait + ": " + reference + " preserves pending input, stack and button generation");
+        }
+        QObject::disconnect(waitConnection);
+        QObject::disconnect(execConnection);
+        if (beforeKind == "WAIT") console->submitAnyKey();
+        else if (beforeKind.endsWith('S')) console->submitStringText("7");
+        else console->clickAt(0, 0);
+        check(engine.getVariableStorage()->getFlag(3) == 1
+                  && console->waitingInput() && console->inputKind() == "WAIT",
+              wait + ": original input still resumes the caller and reaches the next wait");
     }
 }
 
@@ -492,6 +550,7 @@ static void deferredEngineInputPreservesBusinessOrder() {
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
 
+    evalVarPreservesPendingInput();
     staleButtonsCannotAssignArrayIndex();
     nestedYesNoStringInput();
     scriptWaitInitializesConsoleOnce();

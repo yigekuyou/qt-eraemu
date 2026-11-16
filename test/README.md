@@ -143,9 +143,18 @@ C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向
   原组19仍检验标题流程中非法调用DOTRAIN，与有无Train.csv无关。
 
 组71 `71_CLOTHES_PREVIEW.ERB` 检查服装预览的 HTML 回读与行重排，运行
-`bash test/run_example.sh 71`（CTest：`test_clothes_preview`）。自建绿色精灵后，
+`bash test/run_example.sh 71`（CTest：`test_clothes_preview`）。使用自包含的原创服装正反图后，
 按 `HTML_GETPRINTEDSTR(0) → CLEARLINE → 拼入 nonbutton 文字 → HTML_PRINT`
-重排，检查图片保留、直接输出对照和资源像素。C++ 回归覆盖倒序逻辑行、折行、
+重排，检查图片保留、背面直接输出对照和资源像素。
+`example/resources/clothes71_atlas.png` 是 448×280 PNG；同名 CSV 将其裁为
+`clothes71_front` / `clothes71_back` 两张 224×280 卡片（藏蓝连衣裙、白领、金色裙边，
+正面领结、背面腰结），不需要游戏素材或联网。可用 Pillow 运行
+`python3 test/example/resources/clothes71_generate.py` 重生成。
+ERB 检查两张资源的实际宽高、白领/腰带/背面蝴蝶结的精确 ARGB 像素，
+保留 G 合成精灵和原有双图/清占位链；组末再用真实 `CONVERTSTR` 和行重排链
+检查正反图各一张、共两张及菜单文字仍在，并再次验像素。最后保留这一行的回放与
+14 行高度占位供 GUI 查看，宽高按原图 4:5；HTML 断言仍不等于 GUI 绘制证明。
+C++ 回归覆盖倒序逻辑行、折行、
 清行/清屏/历史裁剪、图片尺寸单位及按钮样式回放；QML 用例
 `ConsoleView::test_clothes71HtmlReplayImage` 检查回放图片 `Image.Ready`、
 实际显示尺寸及资源像素。此夹具是绘图管线缩微，不代表完整游戏服装系统验证。
@@ -160,6 +169,11 @@ C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向
 汉化后的标签不含 `目の`，前缀会成为完整标签，匹配不到按钮值 `左赤`。
 测试同时记录原行为与 `SUBSTRINGU(ARGS, 0, 1)` 提取左右前缀后的分派/赋值结果；
 不把游戏脚本缺陷改成引擎的特殊兼容规则。
+组71另记录当前角色服装下“头像存在、下方特写缺失”的脚本门控：
+`開放型開洞胖次` 在 `PENIS(ARG)>0` 时 `PANTIES(...,"CIP正面")` 返回空串；
+该服装不命中背面支持的 Micro/Ｔ字褲分支，背面也返回空串。
+夹具用参数替代身体/服装依赖，检查空再现串不提交 HTML、`MAX_height=0`、
+资源存在但不显示，以及支持组合仍能生成图像 HTML；不要求游戏为不支持组合强制绘图。
 
 组70 `70_TRAIN_BUTTONS.ERB` 复用真实系统训练流程，运行
 `bash test/run_example.sh 70`（CTest：`test_train_buttons`，注入 `70,b,b,b,166,440`）：

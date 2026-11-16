@@ -62,7 +62,10 @@ SAF 使用游戏目录外的本地存档目录时，外部目录走独立适配�
 `test_file_case` 覆盖混合大小写配置、VarExt、GameBase 精确文件名、LOADTEXT、SAVETEXT、
 EXISTFILE、ENUMFILES 和重载刷新；`test_dir_tree` 覆盖路径分隔符、同名大小写冲突、
 快照增删、原始 provider URI 以及 CSV 消费者共享文本。`test_loader_config_order`
-继续检查文件加载顺序，资源 CSV 的同名覆盖顺序保持原有规则。
+继续检查文件加载顺序。资源 CSV 按文件/目录名称合并排序递归加载，精灵名转大写后
+按 C# 语义保留首次定义；每个重复项通过 `qWarning` 报告 CSV 路径、物理行号和精灵名。
+`test_resource_image` 覆盖同文件/跨目录/仅大小写不同的重名、首项像素/矩形/偏移保留、
+警告位置及重载重建；同名源图片仍按完整路径缓存，各目录的像素独立。
 
 ## 图片合成、清除和源 G 生命周期回归
 

@@ -101,8 +101,8 @@ static void testEnginePathServices() {
     check(engine.getAudio()->resolveSource("nested\\theme.ogg") == tmp.filePath("SoUnD/Nested/Theme.OGG"),
           "audio resolves names and separators through the shared root tree");
     int offsetX = 0, offsetY = 0;
-    check(ResourceImageProvider::spriteOffset("DUP", offsetX, offsetY) && offsetX == 7 && offsetY == 8,
-          "resource CSV duplicate order preserves merged file/directory name traversal");
+    check(ResourceImageProvider::spriteOffset("DUP", offsetX, offsetY) && offsetX == 1 && offsetY == 2,
+          "resource CSV duplicates preserve the first definition in merged file/directory name traversal");
     ResourceImageProvider imageProvider;
     check(!imageProvider.requestImage("DUP", nullptr, {}).isNull(),
           "resource CSV image source resolves actual-case filename from the shared tree");

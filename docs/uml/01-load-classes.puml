@@ -51,6 +51,36 @@ package "GameProc" {
   class "Process declaration directory" as ExtensionDirectory
 }
 
+package "GameView resources" {
+  class ResourceImageProvider {
+    + setRoot(dir)
+    + reloadAtlas()
+    + loadResourceImage(id) : QImage
+    - s_atlas : QHash<QString, Sprite>
+  }
+  class FileSystem {
+    + resolveRelativePath(base, path) : QString
+  }
+}
+
+EraEngine --> ResourceImageProvider : shared FileSystem + game root
+ResourceImageProvider --> FileSystem : resource tree / original paths
+
+note right of ResourceImageProvider
+  reloadAtlas recursively collects resource CSVs in merged file/directory
+  name order. CSV column 1 is a global sprite name, uppercased on both
+  registration and lookup (C# AppContents semantics).
+  First definition wins; each later duplicate logs qWarning with its
+  CSV path, physical line number and sprite name, then is skipped.
+  These resource-load warnings are Qt logs, separate from script ParseDiagnostics.
+  Column 2 resolves relative to the CSV directory and retains the original
+  full file path / SAF URI. Decoded pixels are cached by that path / URI;
+  files with the same basename in different directories stay distinct.
+  setRoot / reloadAtlas clears definitions and decoded / sprite caches.
+  Regressions: test_resource_image (duplicates, case, pixels, warnings, reload),
+  test_file_case (first-wins merged traversal through the engine tree).
+end note
+
 ErbLoader --> SourceText : read / preprocess
 ErbLoader --> DeclarationScan : scan declarations
 ErbLoader --> EraEngine : declarations-ready callback

@@ -164,7 +164,9 @@ void ResourceImageProvider::reloadAtlas() {
         QFile file(csv.first);
         if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) continue;
 
+        int lineNumber = 0;
         while (!file.atEnd()) {
+            ++lineNumber;
             QString line = QString::fromUtf8(file.readLine()).trimmed();
             if (line.startsWith(QChar(0xFEFF))) line.remove(0, 1);
             if (line.isEmpty() || line.startsWith(QLatin1Char(';'))
@@ -174,6 +176,15 @@ void ResourceImageProvider::reloadAtlas() {
             const QString name = fields.at(0).trimmed();
             const QString source = fields.at(1).trimmed();
             if (name.isEmpty() || source.isEmpty()) continue;
+
+            // C# AppContents uppercases sprite names and keeps the first definition.
+            // Source image paths retain their original spelling and directory identity.
+            const QString spriteKey = name.toUpper();
+            if (s_atlas.contains(spriteKey)) {
+                qWarning().noquote() << QStringLiteral("[load] %1:%2: 重复的图片资源名 \"%3\"，保留首次定义，跳过此项")
+                    .arg(csv.first).arg(lineNumber).arg(spriteKey);
+                continue;
+            }
 
             Sprite sprite;
             sprite.sourceFile = fileSystem.resolveRelativePath(csv.second, source);
@@ -198,7 +209,7 @@ void ResourceImageProvider::reloadAtlas() {
                     sprite.offsetY = oy;
                 }
             }
-            s_atlas.insert(name, sprite);
+            s_atlas.insert(spriteKey, sprite);
         }
     }
     qDebug() << "[load] 图集清单" << resDir << "->" << s_atlas.size() << "项";
@@ -429,7 +440,7 @@ QString ResourceImageProvider::resolvePath(const QString& id, const QString& roo
 bool ResourceImageProvider::hasResource(const QString& id) {
     const QString normalized = normalizeId(id);
     if (normalized.isEmpty()) return false;
-    if (s_atlas.contains(normalized)) return true;
+    if (s_atlas.contains(normalized.toUpper())) return true;
     return !resolvePath(normalized).isEmpty();
 }
 
@@ -451,7 +462,7 @@ bool ResourceImageProvider::intrinsicSize(const QString& id, int& width, int& he
 
     if (GraphicsStore::hasRuntimeSprite(normalized)) return false;
 
-    const auto atlasIt = s_atlas.constFind(normalized);
+    const auto atlasIt = s_atlas.constFind(normalized.toUpper());
     if (atlasIt != s_atlas.constEnd()) {
         const Sprite& sprite = atlasIt.value();
         if (sprite.hasRect && sprite.w > 0 && sprite.h > 0) {
@@ -480,7 +491,7 @@ bool ResourceImageProvider::intrinsicSize(const QString& id, int& width, int& he
 
 bool ResourceImageProvider::spriteOffset(const QString& id, int& x, int& y) {
     const QString normalized = normalizeId(id);
-    const auto it = s_atlas.constFind(normalized);
+    const auto it = s_atlas.constFind(normalized.toUpper());
     if (it == s_atlas.constEnd()) return false;
     x = it.value().offsetX;
     y = it.value().offsetY;
@@ -498,7 +509,7 @@ QImage ResourceImageProvider::loadResourceImage(const QString& id) {
     if (const QImage* hit = spriteCache().object(normalizedId)) return *hit;
 
     QImage image;
-    const auto atlasIt = s_atlas.constFind(normalizedId);
+    const auto atlasIt = s_atlas.constFind(normalizedId.toUpper());
     if (atlasIt != s_atlas.constEnd()) {
         const Sprite& sprite = atlasIt.value();
         const QString source = sprite.sourceFile;

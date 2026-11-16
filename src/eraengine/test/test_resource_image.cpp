@@ -67,6 +67,83 @@ static const unsigned char kLosslessSolidMagentaWebp[] = {
     0x56, 0x50, 0x38, 0x4c, 0x10, 0x00, 0x00, 0x00, 0x2f, 0x03, 0xc0, 0x00,
     0x00, 0x07, 0x10, 0xfd, 0xef, 0x7f, 0xff, 0x03, 0x11, 0xd1, 0xff, 0x00};
 
+static QStringList g_resourceWarnings;
+
+static void testDuplicateSprites() {
+    QTemporaryDir dir;
+    check(dir.isValid(), "create duplicate sprite fixture");
+    if (!dir.isValid()) return;
+    const QString firstImage = dir.filePath("resources/A/face.png");
+    const QString secondImage = dir.filePath("resources/B/face.png");
+    writeImage(firstImage);
+    writeImage(secondImage);
+    QImage blue(4, 4, QImage::Format_ARGB32);
+    blue.fill(Qt::blue);
+    check(blue.save(secondImage), "write distinct pixels for same-basename source images");
+    const QString firstCsv = dir.filePath("resources/A/list.csv");
+    const QString secondCsv = dir.filePath("resources/B/list.csv");
+    {
+        QFile file(firstCsv);
+        check(file.open(QIODevice::WriteOnly), "create first sprite CSV");
+        file.write("; comment\n\nFace,face.png,0,0,2,3,1,2\n"
+                   "FACE,../B/face.png,0,0,1,1,7,8\n");
+    }
+    {
+        QFile file(secondCsv);
+        check(file.open(QIODevice::WriteOnly), "create second sprite CSV");
+        file.write("face,face.png,0,0,1,1,7,8\n"
+                   "FACE,face.png\nSECOND,face.png,0,0,3,2\n");
+    }
+    const auto captureWarnings = [](QtMsgType type, const QMessageLogContext&, const QString& message) {
+        if (type == QtWarningMsg) g_resourceWarnings.append(message);
+    };
+    g_resourceWarnings.clear();
+    const QtMessageHandler previous = qInstallMessageHandler(captureWarnings);
+    ResourceImageProvider::setRoot(dir.path());
+    qInstallMessageHandler(previous);
+    check(ResourceImageProvider::staticSpriteCount() == 2,
+          "case-insensitive duplicate sprite names keep one entry, and loading continues");
+    check(g_resourceWarnings.size() == 3, "each same-file or cross-file duplicate emits one warning");
+    const QStringList locations = {firstCsv + ":4", secondCsv + ":1", secondCsv + ":2"};
+    for (qsizetype i = 0; i < locations.size(); ++i) {
+        check(i < g_resourceWarnings.size() && g_resourceWarnings.at(i).contains(locations.at(i))
+                  && g_resourceWarnings.at(i).contains("FACE")
+                  && g_resourceWarnings.at(i).contains(QStringLiteral("保留首次定义")),
+              "duplicate warning identifies skipped CSV line and sprite: " + locations.at(i));
+    }
+    ResourceImageProvider provider;
+    for (const QString& name : {QStringLiteral("Face"), QStringLiteral("face"), QStringLiteral("FACE")}) {
+        int x = 0, y = 0, width = 0, height = 0;
+        check(ResourceImageProvider::hasResource(name)
+                  && ResourceImageProvider::spriteOffset(name, x, y) && x == 1 && y == 2
+                  && ResourceImageProvider::intrinsicSize(name, width, height) && width == 2 && height == 3,
+              "first sprite rectangle and offsets survive duplicates for " + name);
+        const QImage image = provider.requestImage(name, nullptr, {});
+        check(image.size() == QSize(2, 3) && image.pixelColor(0, 0) == QColor(Qt::red),
+              "first sprite pixels survive duplicates for " + name);
+    }
+    const QImage second = provider.requestImage("second", nullptr, {});
+    check(second.size() == QSize(3, 2) && second.pixelColor(0, 0) == QColor(Qt::blue),
+          "distinct sprite loads the same-basename image relative to its own CSV directory");
+    for (int repeat = 0; repeat < 2; ++repeat) {
+        const QImage first = provider.requestImage("A/face.png", nullptr, {});
+        const QImage other = provider.requestImage("B/face.png", nullptr, {});
+        check(!first.isNull() && first.pixelColor(0, 0) == QColor(Qt::red)
+                  && !other.isNull() && other.pixelColor(0, 0) == QColor(Qt::blue),
+              "file and sprite cache hits preserve paths for same-basename image files");
+    }
+    check(QFile::remove(firstCsv), "remove first CSV before explicit reload");
+    g_resourceWarnings.clear();
+    const QtMessageHandler beforeReload = qInstallMessageHandler(captureWarnings);
+    ResourceImageProvider::reloadAtlas();
+    qInstallMessageHandler(beforeReload);
+    const QImage reloaded = provider.requestImage("Face", nullptr, {});
+    check(g_resourceWarnings.size() == 1 && reloaded.size() == QSize(1, 1)
+              && reloaded.pixelColor(0, 0) == QColor(Qt::blue),
+          "reload rebuilds first-wins definitions and invalidates old cached pixels");
+    ResourceImageProvider::setRoot(QString());
+}
+
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
 
@@ -413,6 +490,9 @@ int main(int argc, char* argv[]) {
         GraphicsStore::clearAll();
     }
     ResourceImageProvider::setRoot(QString());
+
+    qDebug() << "\n9) CSV 精灵名重复：保留首次定义并警告（C# 语义）";
+    testDuplicateSprites();
 
     qDebug() << "\n==========================";
     if (g_failures == 0) {

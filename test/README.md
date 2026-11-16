@@ -149,6 +149,17 @@ C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向
 清行/清屏/历史裁剪、图片尺寸单位及按钮样式回放；QML 用例
 `ConsoleView::test_clothes71HtmlReplayImage` 检查回放图片 `Image.Ready`、
 实际显示尺寸及资源像素。此夹具是绘图管线缩微，不代表完整游戏服装系统验证。
+另外保留游戏 `CONVERTSTR / MULTILINE / START_PRINT_LINEUP / PRINT_LINEUP` 函数体，
+检查头像与腹部双图片、逗号字段、图片总数、非零位置、清占位空行及整条重排链。
+`VARSET LOCALS` 必须按当前函数帧长度清空：遗漏结束下标时不能取全局声明形状，
+否则逗号拆分残留的 `928`、`0`、标题会被后续 `+` 拆分误当成图片名称。
+`test_statements` 同时覆盖省略范围的 LOCAL/LOCALS/ARG/ARGS 及扩展帧尾部。
+同组还覆盖 eraAkumaMaid 的 `CHECK_HIGHLIGHT` 左右分支、`EXTSTR`、半目移除、
+异色瞳和连续 `%函数(...)%_%函数(...)%` 插值。左右选项不生效的游戏脚本复现：
+`TEXTS("左瞳色の種類")` 与左右眼形分支沿用 `EXTSTR(ARGS, "", "目の")`，
+汉化后的标签不含 `目の`，前缀会成为完整标签，匹配不到按钮值 `左赤`。
+测试同时记录原行为与 `SUBSTRINGU(ARGS, 0, 1)` 提取左右前缀后的分派/赋值结果；
+不把游戏脚本缺陷改成引擎的特殊兼容规则。
 
 组70 `70_TRAIN_BUTTONS.ERB` 复用真实系统训练流程，运行
 `bash test/run_example.sh 70`（CTest：`test_train_buttons`，注入 `70,b,b,b,166,440`）：

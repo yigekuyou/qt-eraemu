@@ -427,7 +427,9 @@ bool ExecutionEngine::handleVarSet(const LogicalLine& line, bool eachChara) {
     if (upper == QLatin1String("LOCAL") || upper == QLatin1String("LOCALS")
         || upper == QLatin1String("ARG") || upper == QLatin1String("ARGS")) {
         const bool strSlot = (upper == QLatin1String("LOCALS") || upper == QLatin1String("ARGS"));
-        if (end < 0) end = variableLength1D(name, fn);
+        // LOCAL/LOCALS/ARG/ARGS use frame-owned slots (including #LOCALSIZE),
+        // not a declared global shape. shapeOf() can be empty for these arrays.
+        if (end < 0) end = m_storage->arraySize(name, varScope);
         if (start > end) std::swap(start, end);
         if (end <= 0) return true;
         qCDebug(eraTrace) << "[varset] VARSET" << upper << "区间[" << start << "," << end << ")";

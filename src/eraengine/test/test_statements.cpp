@@ -509,6 +509,23 @@ int main(int argc, char* argv[]) {
         check(storage.getLocalInt(0) == 5 && storage.getLocalInt(7) == 5,
               "VARSET LOCAL [0,8) = 5");
 
+        // Omitted VARSET end must use frame size, including #LOCALSIZE growth.
+        // eraAkumaMaid CONVERTSTR clears LOCALS between comma and '+' splits;
+        // stale fields otherwise become image names ('928', '0', titles).
+        storage.ensureLocalSize(180);
+        storage.setLocalInt(179, 9);
+        storage.setLocalStr(179, QStringLiteral("stale-image-field"));
+        execV(QStringLiteral("VARSET LOCAL"));
+        execV(QStringLiteral("VARSET LOCALS"));
+        check(storage.getLocalInt(179) == 0 && storage.getLocalStr(179).isEmpty(),
+              "VARSET LOCAL/LOCALS without end clears the expanded frame");
+        storage.setArgInt(7, 9);
+        storage.setArgStr(7, QStringLiteral("stale-argument"));
+        execV(QStringLiteral("VARSET ARG"));
+        execV(QStringLiteral("VARSET ARGS"));
+        check(storage.getArgInt(7) == 0 && storage.getArgStr(7).isEmpty(),
+              "VARSET ARG/ARGS without end clears argument slots");
+
         // --- FINDELEMENT 字符串数组：必须按字符串比较 ---
         // eraTW 的 BASE_BAR 用 `FINDELEMENT(BASENAME, "体力")` 取元素下标；
         // 以前被 readIntArray 当整数读 -> 恒 0，于是体力/気力 都指向同一槽，

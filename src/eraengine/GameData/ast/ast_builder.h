@@ -129,6 +129,7 @@ public:
     enum class PrintArgMode { NotPrint, Literal, StrExpression, FormStr, PrintV };
     struct PrintArgInfo {
         PrintArgMode mode = PrintArgMode::NotPrint;
+        bool plain     = false;   // PRINTPLAIN*：不参与自动按钮解析
         bool newline   = false;   // L（或 W）
         bool waitInput = false;   // W：换行后等待输入
         bool clearPad  = false;   // C / LC：按 PRINTC 的定宽列布局打印

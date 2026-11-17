@@ -48,7 +48,7 @@
 #
 # 注意：组 59 的脚本序列与 FLOW/INPUT/TREE/ROOT.ERB 的 B1..B9 一一对应，
 #       改顺序必须两边同时改（每个 CALL IN_FLOW_USERCOM 消耗一条注入）。
-#       组 60 同理，4 条注入对应 FLOW/INPUT/ORACLE 的四个探针。
+#       组 60 同理，六个探针使用七条注入；探针6先尝试点按钮，再点空白。
 # 依赖：test_cli 可执行文件，按以下顺序解析
 #       $EMIERA_TEST_CLI / $ERA_TEST_CLI（直接指定文件）
 #       $ERA_BUILD_DIR/src/eraengine/test_cli（指定构建目录）
@@ -149,10 +149,12 @@ elif [ "$SELECTION" = "59" ]; then
     #   B5 中键+Shift / B6 左键+Shift / B7 键盘 151000 / B8 键盘 4000 / B9 背景 _
     SCRIPT="59,b,b 2,b 3 ctrl,b 3,b 3 shift,b 1 shift,s 151000,s 4000,s _"
 elif [ "$SELECTION" = "60" ]; then
-    # 只观察 C# 的输入交付探针：4 条注入依次对应 PROBE.ERB 的四个探针
+    # 只观察 C# 的输入交付探针：七条注入对应 PROBE.ERB 的六个探针
     #   探针1 b 3 ctrl 中键+Ctrl 点按钮 / 探针2 b 1 左键点按钮（无修饰）
     #   探针3 c 1      左键点空白（C# 分支B）/ 探针4 b 1 INPUT 整数等待
-    SCRIPT="60,b 3 ctrl,b 1,c 1,b 1"
+    #   探针5 b 1      PRINTPLAINFORM 的方括号不成按钮（应点到 [ 4]）
+    #   探针6 b 1,c 1  整行纯文本没有按钮（b 点空，c 点空白交空串）
+    SCRIPT="60,b 3 ctrl,b 1,c 1,b 1,b 1,b 1,c 1"
 elif [ "$SELECTION" = "66" ]; then
     SCRIPT="66"
 elif [ "$SELECTION" = "65" ]; then
@@ -546,6 +548,21 @@ if [ "$SELECTION" = "70" ]; then
         END { exit (bad || completed != 1 || count != 70 || native != 5 || user != 4 || look != 1 || columns != 1 || known != 1 || control != 1) }
     '; then
         echo '[FAIL] TRAIN70: 稀疏编号按钮或命令单次执行断言不完整'
+        ASSERT_OK=0
+    fi
+fi
+
+# 组60必须跑完纯文本点击探针；重绘可重复输出，但每条完成记录都必须正确。
+if [ "$SELECTION" = "60" ]; then
+    if ! printf '%s\n' "$OUT" | awk '
+        /^\[INPUT60\] completed/ {
+            completed++
+            if ($0 != "[INPUT60] completed plain-mixed=4 plain-only-empty=1 failures=0") bad=1
+        }
+        /^\[(KNOWN BUG|XPASS)\]/ { bad=1 }
+        END { exit (bad || !completed) }
+    '; then
+        echo '[FAIL] INPUT60: 输入交付或 PRINTPLAIN 纯文本按钮契约未完成'
         ASSERT_OK=0
     fi
 fi

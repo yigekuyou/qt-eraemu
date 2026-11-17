@@ -629,6 +629,8 @@ EraEngine::EraEngine(QObject *parent)
 					m_console.print(text);
 					if (newline) m_console.newline();
 				});
+        connect(&m_executionEngine, &ExecutionEngine::consolePrintPlain,
+                &m_console, &ConsoleBackend::printPlain);
         connect(&m_executionEngine, &ExecutionEngine::consoleFontName,
                 &m_console, &ConsoleBackend::setFontName);
 		// PRINTD 系：忽略 SETCOLOR（C# IsPrintDFunction）

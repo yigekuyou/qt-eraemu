@@ -245,10 +245,12 @@ AstBuilder::PrintArgInfo AstBuilder::printInfo(const QString& upperName) {
     // FORM_STR_NULLABLE），参数形态与 PRINT / PRINTFORM 相同
     if (upperName.startsWith(QLatin1String("PRINTPLAINFORM"))) {
         info.mode = PrintArgMode::FormStr;
+        info.plain = true;
         return info;
     }
     if (upperName.startsWith(QLatin1String("PRINTPLAIN"))) {
         info.mode = PrintArgMode::Literal;
+        info.plain = true;
         return info;
     }
 

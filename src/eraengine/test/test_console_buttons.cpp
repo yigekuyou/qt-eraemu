@@ -5,6 +5,9 @@
 #include "dbus_debug.h"
 #include "eraengine.h"
 #include "print_template.h"
+#include "era_parse_table.h"
+#include "system_state_machine.h"
+#include "variable_storage.h"
 
 namespace {
 int failures = 0;
@@ -105,11 +108,86 @@ void diagnosticValues() {
     check(debug.listButtons() == expectedList.join(QLatin1Char('\n')),
           "listButtons matches screenBlocks including explicit empty value");
 }
+void plainPrintsDoNotCreateButtons() {
+    for (const QString& command : {QStringLiteral("PRINTPLAIN"), QStringLiteral("PRINTPLAINFORM")}) {
+        for (const QString& mode : {QStringLiteral("mixed"), QStringLiteral("only"),
+                                   QStringLiteral("empty"), QStringLiteral("skip")}) {
+            EraEngine engine;
+            engine.getSystemStateMachine()->setPacingEnabled(false);
+            auto* table = engine.getParseTable();
+            QStringList source{"@SYSTEM_TITLE"};
+            QString expectedText;
+            if (mode == "mixed") {
+                source << "PRINT [4]left";
+                expectedText = "[4]left";
+            }
+            if (mode == "empty" || mode == "skip") {
+                source << "PRINT [";
+                if (mode == "skip") source << "SKIPDISP 1";
+                source << (command + (mode == "skip" ? " [99]hidden" : ""));
+                if (mode == "skip") source << "SKIPDISP 0";
+                source << "PRINT 4]joined";
+                expectedText = "[4]joined";
+            } else {
+                source << "SETCOLOR 0x123456";
+                source << (command + (command == "PRINTPLAINFORM" ? " [{8}]plain" : " [8]plain"));
+                source << "RESETCOLOR";
+                expectedText += "[8]plain";
+                if (mode == "mixed") {
+                    source << "PRINT [6]right";
+                    expectedText += "[6]right";
+                }
+            }
+            source << "PRINTL" << "INPUT" << "FLAG:1 = RESULT" << "WAIT";
+            check(table->loadScript("PLAIN.ERB", table->buildScriptAst("PLAIN.ERB", source)),
+                  command + "/" + mode + ": load print regression");
+            table->markLoadComplete();
+            engine.runSystem();
+            auto* console = engine.getConsole();
+            check(console->buffer().at(0).plainText() == expectedText,
+                  command + "/" + mode + ": preserve literal/formatted text without implicit newline");
+            QStringList values;
+            QVariantMap firstButton;
+            bool sawPlain = false;
+            int lastButtonSegment = -1;
+            for (const QVariant& block : console->lineBlocks(0)) {
+                const auto item = block.toMap();
+                if (item.value("isButton").toBool()) {
+                    const int segment = item.value("segmentIndex").toInt();
+                    if (segment != lastButtonSegment) values.append(item.value("btnValue").toString());
+                    lastButtonSegment = segment;
+                    if (firstButton.isEmpty()) firstButton = item;
+                }
+                if (item.value("text").toString() == "[8]plain") {
+                    sawPlain = true;
+                    check(!item.value("isButton").toBool() && !item.value("clickable").toBool()
+                              && item.value("color").toString() == "#ff123456",
+                          command + "/" + mode + ": plain span keeps SETCOLOR and is not a button");
+                    console->clickBlock(item);
+                    check(console->waitingInput() && console->inputKind() == "INPUT"
+                              && engine.getVariableStorage()->getFlag(1) == 0,
+                          command + "/" + mode + ": plain click cannot resume integer input");
+                }
+            }
+            const QStringList expectedValues = mode == "mixed" ? QStringList{"4", "6"}
+                : mode == "only" ? QStringList{} : QStringList{"4"};
+            check(values == expectedValues && (sawPlain == (mode == "mixed" || mode == "only")),
+                  command + "/" + mode + ": only ordinary PRINT text creates buttons");
+            if (!firstButton.isEmpty()) {
+                console->clickBlock(firstButton);
+                check(engine.getVariableStorage()->getFlag(1) == 4
+                          && console->waitingInput() && console->inputKind() == "WAIT",
+                      command + "/" + mode + ": adjacent normal button delivers its own value");
+            }
+        }
+    }
+}
 } // namespace
 
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
     missingAndEmptyValues();
     diagnosticValues();
+    plainPrintsDoNotCreateButtons();
     return failures == 0 ? 0 : 1;
 }

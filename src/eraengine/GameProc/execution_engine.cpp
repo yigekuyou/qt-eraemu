@@ -2190,7 +2190,9 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
         if (info.debug) emit consolePrintDefaultColor(body, newline);
         else emit consolePrint(body, newline);
     };
-    if (info.clearPad) {
+    if (info.plain) {
+        emit consolePrintPlain(text);
+    } else if (info.clearPad) {
         printText(padPrintC(text, info.padLeft), false);
     } else if (info.single) {
         // PRINTSINGLE 系：C# EmueraConsole.PrintSingleLine —— 作为**一行**输出，

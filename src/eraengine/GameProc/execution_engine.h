@@ -152,6 +152,7 @@ signals:
 
     // ---- 显示输出（由 EraEngine 接到 ConsoleBackend）----
     void consolePrint(const QString& text, bool newline);
+    void consolePrintPlain(const QString& text);
     void consoleFontName(const QString& fontName);
     // PRINTD 系（C# PRINT_Instruction 的 ISPRINTDFUNC）：**忽略 SETCOLOR**，
     // 用 Config.ForeColor 打印（字体样式/字体名照旧）。C# 见 EmueraConsole.Style

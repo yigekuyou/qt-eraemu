@@ -8,7 +8,7 @@
 COLUMN_LIB.ERB	library	EmueraEE カラム機能試作ライブラリ 的 ERB 实现；调用方是组38，断言在 38_COLUMN_LIB.ERB
 FLOW/ENTER/LIB.ERB	library	组61 的 LIST_*/DIC_* 转写；断言在 61_ENTER.ERB，本文件只提供容器语义
 BATTLE_TAG/LIBRARY.ERB	library	FL3.8 ERB 库的只读摘录（函数体未改）；断言在引用它的组38/61 与 BATTLE_TAG/PROBE.ERB
-FLOW/INPUT/ORACLE/PROBE.ERB	library	组60 的四个观察探针，功能就是被组60 注入序列驱动并回写观察值；断言在 60_*.ERB
+FLOW/INPUT/ORACLE/PROBE.ERB	library	组60 的六个观察探针，功能就是被组60 注入序列驱动并回写观察值；断言在 60_*.ERB
 FLOW/INPUT/TREE/ENTRY.ERB	library	组59 的入口层（抽象 @FL_USERCOM），断言在 59_INPUT_TREE.ERB 的落点检查
 FLOW/INPUT/TREE/DISPATCH.ERB	library	组59 的分派 IF 链，只做落点标记；断言在 59_INPUT_TREE.ERB
 FLOW/INPUT/TREE/COMMAND/ROLE.ERB	library	组59 训练侧叶子，只记录 CODE/VALUE；断言在 59_INPUT_TREE.ERB

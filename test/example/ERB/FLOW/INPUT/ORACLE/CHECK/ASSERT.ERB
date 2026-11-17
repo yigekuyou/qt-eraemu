@@ -101,6 +101,31 @@ FAILS += RESULT
 CALL ASSERT_SEQ, OR_S1, "151000", "4.6 RESULTS:1 仍然写按钮串"
 FAILS += RESULT
 
+;=============================================================
+; 探针5/6：PRINTPLAIN* 的纯文本不得变成按钮
+;   语义依据（test/data，不是本移植的现状）：
+;     commands/PRINTPLAINFORM.md「语义」：追加纯文本节点，
+;       「不会转化成按钮，`[` `]` 等记号按普通字符显示」；
+;     commands/PRINT.md:97：普通 PRINT 系按 `[数字] 文本` 自动按钮化，
+;       「要禁止按钮化用 `PRINTPLAIN`」。
+;   混合行只允许普通 PRINT 的按钮；整行纯文本只能由空白点击结束等待。
+;=============================================================
+CALL OR_PLAIN_MIXED
+CALL OR_CHECK, OR_AFTER_INPUT, 1, "5.0 probe5 wait ended"
+FAILS += RESULT
+CALL ASSERT_SEQ, OR_PM_S0, "4", "5.1 plain bracket is not a button"
+FAILS += RESULT
+CALL OR_CHECK, OR_R0, 777, "5.2 RESULT:0 untouched (INPUTS)"
+FAILS += RESULT
+
+CALL OR_PLAIN_ONLY
+CALL OR_CHECK, OR_AFTER_INPUT, 1, "6.0 probe6 wait ended"
+FAILS += RESULT
+CALL ASSERT_SEQ, OR_PO_S0, "", "6.1 all-plain line has no button"
+FAILS += RESULT
+
+PRINTFORML [INPUT60] completed plain-mixed=%OR_PM_S0% plain-only-empty={OR_PO_S0 == ""} failures={FAILS}
+
 IF FAILS
 	; 只报条数：明细走 DEBUGPRINT（上面每条都写了），整串打出来会
 	; 超出 84 列逻辑网格，反倒触发渲染自检的「区块越界」可疑项。

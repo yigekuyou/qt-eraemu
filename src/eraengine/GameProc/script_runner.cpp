@@ -174,6 +174,7 @@ ScriptRunner::ScriptRunner(EraParseTable* table,
             m_eventChain.active=false;
         });
         connect(m_engine, &ExecutionEngine::consolePrint, this, [this] { m_printed = true; });
+        connect(m_engine, &ExecutionEngine::consolePrintPlain, this, [this] { m_printed = true; });
         connect(m_engine, &ExecutionEngine::consolePrintDefaultColor, this, [this] { m_printed = true; });
         connect(m_engine, &ExecutionEngine::consolePrintButton, this, [this] { m_printed = true; });
         connect(m_engine, &ExecutionEngine::consolePrintTemplate, this, [this] { m_printed = true; });

@@ -115,3 +115,45 @@ OR_R3 = RESULT:3
 OR_S0 '= RESULTS:0
 OR_S1 '= RESULTS:1
 RETURN 0
+
+;-------------------------------------------------------------
+; 探针5：PRINTPLAINFORM 的方括号不得参与按钮化（脚本注入：b 1）
+;   一行里先 PRINTFORM 一个数字核，再 PRINTPLAINFORM 一个「看起来像按钮」的
+;   方括号。按 test/data 的语义，纯文本节点不经按钮解析：
+;     按钮只有 [ 4] 一个 -> b 点到它 -> RESULTS:0 = "4"
+;   若把整行文本重新切段（纯文本被并进按钮链），[ 8] 也会变成按钮并且排在
+;   后面 -> b 点到它 -> RESULTS:0 = "8"。断言见 CHECK/ASSERT.ERB 5.1。
+;-------------------------------------------------------------
+@OR_PLAIN_MIXED
+RESULT:0 = 777
+RESULTS:0 '= "守卫0"
+OR_AFTER_INPUT = 0
+
+PRINTFORM  [ 4]你
+PRINTPLAINFORM  [ 8]次
+PRINTL
+INPUTS , 1
+
+OR_AFTER_INPUT = 1
+OR_PM_S0 '= RESULTS:0
+OR_R0 = RESULT:0
+RETURN 0
+
+;-------------------------------------------------------------
+; 探针6：整行纯文本 -> 一个按钮都没有（注入：b 1 点不到，再由 c 1 点空白）
+;   行首加「纯文本：」前缀是必要的：test_cli 的渲染自检会把「行首就是
+;   [数字] 却没有按钮」的行标成 [!字面按钮未生效]（lineAnnotation 的
+;   looksLikeMenuButton），那是给别的回归用的信号，不是本探针要测的东西。
+;-------------------------------------------------------------
+@OR_PLAIN_ONLY
+RESULT:0 = 777
+RESULTS:0 '= "守卫0"
+OR_AFTER_INPUT = 0
+
+PRINTPLAINFORM 纯文本：记号[ 9]不是按钮
+PRINTL
+INPUTS , 1
+
+OR_AFTER_INPUT = 1
+OR_PO_S0 '= RESULTS:0
+RETURN 0

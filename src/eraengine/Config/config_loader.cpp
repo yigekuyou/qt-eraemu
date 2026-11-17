@@ -205,6 +205,81 @@ void ConfigLoader::mergeConfig(const QString& filePath, int precedence)
     rebuildValues();
 }
 
+bool ConfigLoader::loadReplaceFile(const QString& filePath)
+{
+    // Emuera/Config/ConfigData.cs:124-139,528: replacement items form a
+    // separate whitelist; arbitrary config keys in this file are ignored.
+    enum class Kind { Text, Character, Int, Int64, Bool, IntList };
+    static const QHash<QString, Kind> items = {
+        {QStringLiteral("お金の単位"), Kind::Text},
+        {QStringLiteral("単位の位置"), Kind::Bool},
+        {QStringLiteral("起動時簡略表示"), Kind::Text},
+        {QStringLiteral("販売アイテム数"), Kind::Int},
+        {QStringLiteral("DRAWLINE文字"), Kind::Text},
+        {QStringLiteral("BAR文字1"), Kind::Character},
+        {QStringLiteral("BAR文字2"), Kind::Character},
+        {QStringLiteral("システムメニュー0"), Kind::Text},
+        {QStringLiteral("システムメニュー1"), Kind::Text},
+        {QStringLiteral("COM_ABLE初期値"), Kind::Int},
+        {QStringLiteral("汚れの初期値"), Kind::IntList},
+        {QStringLiteral("時間切れ表示"), Kind::Text},
+        {QStringLiteral("EXPLVの初期値"), Kind::IntList},
+        {QStringLiteral("PALAMLVの初期値"), Kind::IntList},
+        {QStringLiteral("PBANDの初期値"), Kind::Int64},
+        {QStringLiteral("RELATIONの初期値"), Kind::Int64},
+    };
+    bool ok = false;
+    const QString text = TextCodecUtil::readFile(FileSystem::resolvePathCase(filePath),
+                                                m_readEncoding, nullptr, &ok);
+    if (!ok) return false;
+    QHash<QString, QString> values;
+    const auto lines = text.split(QLatin1Char('\n'));
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        const QString line = lines.at(i).trimmed();
+        if (line.isEmpty() || line.startsWith(QLatin1Char(';'))) continue;
+        // Keep everything after the first comma/colon, including further
+        // delimiters and quotes (strings in _Replace.csv are literal text).
+        const qsizetype comma = line.indexOf(QLatin1Char(','));
+        const qsizetype colon = line.indexOf(QLatin1Char(':'));
+        const qsizetype sep = comma < 0 ? colon : colon < 0 ? comma : qMin(comma, colon);
+        if (sep <= 0) continue;
+        const QString key = line.left(sep).trimmed();
+        const auto item = items.constFind(key);
+        QString value = line.mid(sep + 1).trimmed();
+        if (item == items.constEnd() || value.isEmpty()) continue;
+        bool valid = true;
+        switch (item.value()) {
+        case Kind::Int: value.toInt(&valid); break;
+        case Kind::Int64: value.toLongLong(&valid); break;
+        case Kind::Character: valid = value.size() == 1; break;
+        case Kind::Bool: {
+            const int number = value.toInt(&valid);
+            const QString upper = value.toUpper();
+            if (valid) value = number ? QStringLiteral("1") : QStringLiteral("0");
+            else if (upper == "YES" || upper == "TRUE" || value == QStringLiteral("前")) {
+                value = QStringLiteral("1"); valid = true;
+            } else if (upper == "NO" || upper == "FALSE" || value == QStringLiteral("後")) {
+                value = QStringLiteral("0"); valid = true;
+            }
+            break;
+        }
+        case Kind::IntList:
+            for (const QString& part : value.split(QLatin1Char('/'))) {
+                part.trimmed().toLongLong(&valid);
+                if (!valid) break;
+            }
+            break;
+        case Kind::Text: break;
+        }
+        if (valid) values.insert(key, value);
+        else qWarning().noquote() << QStringLiteral("%1:%2: invalid _Replace.csv value for %3")
+                                        .arg(filePath).arg(i + 1).arg(key);
+    }
+    m_replaceValues = std::move(values);
+    rebuildValues();
+    return true;
+}
+
 QString ConfigLoader::getConfig(const QString& key) const
 {
     for (const QString& k : configLookupKeys(key)) {
@@ -219,6 +294,9 @@ QString ConfigLoader::getConfig(const QString& key) const
                 return config.config[k];
             }
         }
+        // Fixed declarations remain locked; replacements override ordinary files.
+        const auto replacement = m_replaceValues.constFind(k);
+        if (replacement != m_replaceValues.constEnd()) return replacement.value();
         // Then non-fixed configs in reverse order
         for (int i = m_configFiles.size() - 1; i >= 0; i--) {
             const ConfigFile& config = m_configFiles[i];
@@ -248,6 +326,7 @@ void ConfigLoader::setConfig(const QString& key, const QString& value)
 bool ConfigLoader::hasConfig(const QString& key) const
 {
     for (const QString& k : configLookupKeys(key)) {
+        if (m_replaceValues.contains(k)) return true;
         for (const ConfigFile& config : m_configFiles) {
             if (config.config.contains(k)) return true;
         }
@@ -470,29 +549,31 @@ void ConfigLoader::rebuildValues()
         if (item.type != ConfigType::Text)
             m_erbIntegerValues.insert(item.key, value.toLongLong());
     }
-    for (const auto& file : m_configFiles) {
-        for (auto it = file.config.constBegin(); it != file.config.constEnd(); ++it) {
-            const QString raw = getConfig(it.key()).trimmed();
-            bool ok = false;
-            const int value = raw.toInt(&ok);
-            // 汉化配置文件的键名是中文，引擎按日文键查找；这里同时按
-            // 「原始键」与「规范键」两个名字登记转换结果，getBool/getInt/
-            // getColor 用任一名字都能命中。
-            const QString canon = canonicalConfigKey(it.key());
-            const QStringList names = canon == it.key()
-                ? QStringList{it.key()} : QStringList{it.key(), canon};
-            const auto put = [&names](auto& map, const auto& v) {
-                for (const QString& n : names) map.insert(n, v);
-            };
-            if (ok) put(m_intValues, value);
-            const auto rgb = raw.split(QLatin1Char(','));
-            if (rgb.size() >= 3) put(m_colors,
-                qint64((rgb.at(0).toInt() << 16) | (rgb.at(1).toInt() << 8) | rgb.at(2).toInt()) & 0xFFFFFF);
-            const QString upper = raw.toUpper();
-            if (upper == "YES" || upper == "TRUE" || upper == "ON" || upper == "1"
-                || upper == "NO" || upper == "FALSE" || upper == "OFF" || upper == "0")
-                put(m_boolValues, parseBool(raw, false));
-        }
+    QHash<QString, QString> keys = m_replaceValues;
+    for (const auto& file : m_configFiles)
+        for (auto it = file.config.constBegin(); it != file.config.constEnd(); ++it)
+            keys.insert(it.key(), it.value());
+    for (auto it = keys.constBegin(); it != keys.constEnd(); ++it) {
+        const QString raw = getConfig(it.key()).trimmed();
+        bool ok = false;
+        const int value = raw.toInt(&ok);
+        // 汉化配置文件的键名是中文，引擎按日文键查找；这里同时按
+        // 「原始键」与「规范键」两个名字登记转换结果，getBool/getInt/
+        // getColor 用任一名字都能命中。
+        const QString canon = canonicalConfigKey(it.key());
+        const QStringList names = canon == it.key()
+            ? QStringList{it.key()} : QStringList{it.key(), canon};
+        const auto put = [&names](auto& map, const auto& v) {
+            for (const QString& n : names) map.insert(n, v);
+        };
+        if (ok) put(m_intValues, value);
+        const auto rgb = raw.split(QLatin1Char(','));
+        if (rgb.size() >= 3) put(m_colors,
+            qint64((rgb.at(0).toInt() << 16) | (rgb.at(1).toInt() << 8) | rgb.at(2).toInt()) & 0xFFFFFF);
+        const QString upper = raw.toUpper();
+        if (upper == "YES" || upper == "TRUE" || upper == "ON" || upper == "1"
+            || upper == "NO" || upper == "FALSE" || upper == "OFF" || upper == "0")
+            put(m_boolValues, parseBool(raw, false));
     }
 }
 

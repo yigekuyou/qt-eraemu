@@ -778,6 +778,14 @@ eraTW 的 `emuera.config`（フォントサイズ 16 / 一行の高さ 16 / ウ�
 
 回归：`test_getconfig`（白名单 / 类型 / 默认值 / eraTW 除零回归）。
 
+`CSV/_Replace.csv` 在普通配置之后加载，`_Replace.csvを利用する` 默认启用，
+也接受汉化键 `启用_Replace.csv`。替换项覆盖 `_default.config` / `emuera.config`，
+`_fixed.config` 中显式锁定的值仍优先。文件只接受原版 `replaceArray` 的键及逗号/冒号
+分隔格式；值中后续的逗号、冒号与引号按原文保留。替换层不参加普通设置的写回。
+`test_replace_config` 覆盖解析、编码、大小写路径、白名单、保存不改写 CSV、同步/异步
+重新加载与真实 SHOP 输入分派；`./test/run_example.sh 73` 覆盖脚本侧 `GETCONFIG`
+及 `販売アイテム数,0` 的确认框输入门槛。
+
 > 备注：`--check` 对 eraTW 的**开头几帧**会报「屏幕空行过多（36/45）」，
 > 这是标题/载入画面的启发式误报（与本次改动无关，已用 `git stash` 对照确认）。
 

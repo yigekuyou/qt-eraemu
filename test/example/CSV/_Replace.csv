@@ -1,0 +1,23 @@
+;-----------------------------------------------------------------------------
+; _Replace.csv —— 游戏自带的「配置值覆盖层」
+;
+; C#：Process.cs:90-99 在读完 _default.config / emuera.config 之后调用
+;     ConfigData.LoadReplaceFile(Program.CsvDir + "_Replace.csv")，
+;     按名字覆盖 ConfigData.replaceArray 里申报过的项（默认值见 ConfigData.cs:122-140）。
+;     开关：`_Replace.csvを利用する`（ConfigCode.UseReplaceFile，上游默认 true）。
+; 优先级：内建默认 < CSV/_default.config < emuera.config < 本文件。
+;
+; 载荷来自真实成品游戏的用法（eraAkumaMaid 0.203-CH 的 CSV/_Replace.csv）：
+;
+;   販売アイテム数, 0
+;     商店主菜单的「买第 N 号商品」区间为空。系统状态机对 SHOP 输入的裁决是
+;         `0 <= RESULT < 販売アイテム数`  ->  买第 RESULT 号商品
+;         其余                          ->  CALL USERSHOP（脚本接管）
+;     这份游戏把所有买卖都写成脚本值（1002/2002…），连确认框的 0/1 也是脚本值，
+;     所以必须把这个上限压到 0。
+;
+;     不生效时的症状（组73 守的就是它）：上限回落内建默认 100，于是确认框上的
+;     0/1 被当成商品下标 -> ITEMSALES:0 = 0 -> 引擎打印「没有卖。」并重绘，
+;     脚本永远收不到 0/1（999 因为 >= 100 反而正常，症状只在确认框上出现）。
+;-----------------------------------------------------------------------------
+販売アイテム数, 0

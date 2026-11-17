@@ -41,7 +41,7 @@ struct ConfigFile {
 };
 
 // ---------------------------------------------------------------------------
-// ConfigLoader —— emuera.config / _default.config / _fixed.config
+// ConfigLoader —— emuera.config / _default.config / _fixed.config + _Replace.csv
 //
 // 对齐 C# ConfigData.loadConfig：
 //   · 行分隔符是 **':'**（`key:value`），不是 '='；为兼容自写文件同时接受 '='；
@@ -63,6 +63,10 @@ public:
     // Load configuration files
     bool loadConfigFile(const QString& filePath, int precedence = 0);
     void mergeConfig(const QString& filePath, int precedence = 0);
+
+    // 游戏提供的只读覆盖层：仅接收 C# replaceArray 中的项，分隔符为 ',' / ':'。
+    // 独立于普通配置文件，saveAll/setConfig 不会把界面设置写入 CSV。
+    bool loadReplaceFile(const QString& filePath);
 
     // Config access
     QString getConfig(const QString& key) const;
@@ -105,7 +109,7 @@ public:
     int saveAll();
 
     // 清空已加载文件（供「用新的回退编码重读配置」使用）
-    void clearFiles() { m_configFiles.clear(); rebuildValues(); }
+    void clearFiles() { m_configFiles.clear(); m_replaceValues.clear(); rebuildValues(); }
 
     // ---- ERB 侧取值：GETCONFIG / GETCONFIGS ----
     // 对齐 C# ConfigData.GetConfigValueInERB：**只有白名单里的配置项**允许被
@@ -132,6 +136,7 @@ signals:
 
 private:
     QList<ConfigFile> m_configFiles;
+    QHash<QString, QString> m_replaceValues;
     QHash<QString, QString> m_erbValues;
     QHash<QString, qint64> m_erbIntegerValues;
     QHash<QString, int> m_intValues;

@@ -1089,6 +1089,12 @@ void EraEngine::loadConfigFiles()
 				if (!m_fileSystem.fileExists(fixedConfig))
 					fixedConfig = m_fileSystem.resolveRelativePath(m_csvDir, "fixed.config");
 				if (m_fileSystem.fileExists(fixedConfig)) m_configLoader.loadConfigFile(fixedConfig, 2);
+                // C# UseReplaceFile defaults to true. Load after ordinary config
+                // so synchronous/asynchronous loads and encoding retries share it.
+                if (m_configLoader.getBool(QStringLiteral("_Replace.csvを利用する"), true)) {
+                    const QString replaceCsv = m_fileSystem.resolveRelativePath(m_csvDir, "_Replace.csv");
+                    if (m_fileSystem.fileExists(replaceCsv)) m_configLoader.loadReplaceFile(replaceCsv);
+                }
 				// _Rename.csv 只有在配置明确启用时才加载（C# UseRenameFile，默认 false）。
 				const bool useRename = m_configLoader.getBool(QStringLiteral("_Rename.csvを利用する"), false);
 				const QString renameCsv = m_fileSystem.resolveRelativePath(m_csvDir, "_Rename.csv");

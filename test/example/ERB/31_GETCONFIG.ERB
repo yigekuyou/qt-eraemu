@@ -65,7 +65,9 @@ CALL ASSERT_EQ, GETCONFIG("PBANDの初期値"), 4, "缺项默认：PBANDの初�
 FAILS += RESULT
 CALL ASSERT_EQ, GETCONFIG("RELATIONの初期値"), 0, "缺项默认：RELATIONの初期値=0"
 FAILS += RESULT
-CALL ASSERT_EQ, GETCONFIG("販売アイテム数"), 100, "缺项默认：販売アイテム数=100"
+; 販売アイテム数 由 CSV/_Replace.csv 覆盖（100 -> 0），覆盖层优先于内建默认：
+; 这一条从「缺项默认」改成「覆盖生效」的反向对照，覆盖层本身的断言见组73。
+CALL ASSERT_EQ, GETCONFIG("販売アイテム数"), 0, "販売アイテム数=0（CSV/_Replace.csv 覆盖内建默认 100，见组73）"
 FAILS += RESULT
 ; 稀疏训练菜单只允许 COM_ABLE 明确返回非零的指令。
 CALL ASSERT_EQ, GETCONFIG("COM_ABLE初期値"), 0, "显式配置：COM_ABLE初期値=0"

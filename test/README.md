@@ -67,6 +67,11 @@ EXISTFILE、ENUMFILES 和重载刷新；`test_dir_tree` 覆盖路径分隔符、
 `test_resource_image` 覆盖同文件/跨目录/仅大小写不同的重名、首项像素/矩形/偏移保留、
 警告位置及重载重建；同名源图片仍按完整路径缓存，各目录的像素独立。
 
+CSV 加载与配置开关的修复、覆盖范围和仍存差异见
+[CSV加载与开关检查](change/CSV加载与开关检查.md)。`test_csv_switches` 验证 Rename、
+CALLNAME 和 CSV 子目录开关的同步/异步重载；`test_csv_loading` 验证值/名称表及商品价格
+实际进入存储；`test_variable_csv_config` 验证尺寸解析与主变量/名称数组联动。
+
 ## fork_qt ARGB 文字颜色扩展
 
 Qt 专有扩展提供 `SETCOLORARGB` / `SETBGCOLORARGB`（单个 `0xAARRGGBB` 或四个 A,R,G,B 分量）

@@ -637,6 +637,12 @@ eraengine_add_test(test_loader_config_order)
 add_test(NAME test_loader_config_order COMMAND test_loader_config_order)
 eraengine_add_test(test_replace_config)
 add_test(NAME test_replace_config COMMAND test_replace_config)
+eraengine_add_test(test_csv_loading)
+add_test(NAME test_csv_loading COMMAND test_csv_loading)
+eraengine_add_test(test_variable_csv_config)
+add_test(NAME test_variable_csv_config COMMAND test_variable_csv_config)
+eraengine_add_test(test_csv_switches)
+add_test(NAME test_csv_switches COMMAND test_csv_switches)
 # ---------------------------------------------------------------------------
 # ERB 夹具角色闸门（test/check_erb_fixtures.py）
 #

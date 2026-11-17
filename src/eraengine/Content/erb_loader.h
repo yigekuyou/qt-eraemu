@@ -196,6 +196,7 @@ public:
     void setRenameMap(const ErbPreprocessor::RenameMap& map) { m_preprocessor.setRenameMap(map); }
     // 从 CSV 目录加载 _Rename.csv（对齐 C# ParserMediator.LoadEraExRenameFile）
     bool loadRenameFile(const QString& filePath);
+    void setAutoLoadRename(bool enabled) { m_autoLoadRename = enabled; }
     void setDebugMode(bool on) { m_preprocessor.setDebugMode(on); }
     [[nodiscard]] const ErbPreprocessor& preprocessor() const { return m_preprocessor; }
 
@@ -423,6 +424,7 @@ private:
     const FileSystem* m_fileSystem = nullptr;
     QString m_csvDirectory;
     bool m_sortWithFilename = true; // deterministic port default; explicit NO preserves provider order
+    bool m_autoLoadRename = true; // standalone tool compatibility; engine applies config
     ErbPreprocessor m_preprocessor;
     const ConstantTable* m_constantTable = nullptr;
     std::function<bool()> m_declarationsReadyCallback;

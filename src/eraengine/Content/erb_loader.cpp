@@ -145,9 +145,7 @@ bool ErbLoader::loadRenameFile(const QString& filePath) {
 }
 
 void ErbLoader::tryAutoLoadRename(const QString& dirPath) {
-    if (!m_preprocessor.renameMap().isEmpty()) {
-        return;
-    }
+    if (!m_autoLoadRename || !m_preprocessor.renameMap().isEmpty()) return;
     if (dirPath.isEmpty()) return;
 
     QString diagnostic;
@@ -1364,6 +1362,9 @@ void ErbLoader::loadDirectoryAsync(const QString& dirPath, int depth) {
             onChunkFinished();
         }
     });
+    // Rename must be installed before the declaration/preprocessing snapshot,
+    // not after background preparation has already consumed the source.
+    tryAutoLoadRename(dirPath);
     m_prepFuture = QtConcurrent::run([this, dirPath, depth] { return prepareLoad(dirPath, depth); });
     m_prepWatcher->setFuture(m_prepFuture);
 }

@@ -1070,6 +1070,10 @@ const DirNode& EraEngine::csvTree()
 void EraEngine::loadConfigFiles()
 {
         m_executionEngine.getErbLoader().setCsvDirectory(m_csvDir);
+        // The engine owns config gating; standalone loaders may still opt into
+        // auto-discovery. Clear any previously loaded map on an encoding retry.
+        m_executionEngine.getErbLoader().setAutoLoadRename(false);
+        m_executionEngine.getErbLoader().setRenameMap({});
 		m_configLoader.clearFiles();   // 幂等：允许在探测出回退编码后重读一次
 		// 1. _default.config（最低优先级，位于 CSV 目录）
 		// 2. emuera.config（中等优先级，位于游戏根目录）
@@ -1144,6 +1148,22 @@ void EraEngine::loadConstantData(CsvTextTable* texts)
 		    &csvText);
 
 
+
+		// 变量尺寸表（对齐 C# VariableData 读取 VariableSize.CSV）
+		int sizesLoaded = 0;
+		// C# 是 csvDir + "VariableSize.CSV" 顶层直拼 —— 查树顶层即可
+		const QStringList sizeCandidates = FileSystem::listFilesFromTree(
+		    csvTree(), QStringList{"VariableSize.csv"}, false);
+		for (const QString& path : sizeCandidates) {
+				bool textOk = false;
+				const QString sizeText = csvText.get(path, &textOk);
+				if (!textOk) {
+						qWarning() << "[var] VariableSize 加载失败:" << path;
+						continue;
+				}
+				if (m_variableStorage.loadVariableSizesFromText(sizeText, path))
+						++sizesLoaded;
+		}
 		// STR 变量本身：文档明确「Str.csv 的数据保存在这里」——string[0..19999]，
 		// 第一列是字符串编号、第二列是字符串（值），与 <VAR>NAME 名表是两回事
 		// （NAME 数组另行填充；STR 的值来自 Str.csv）。
@@ -1161,34 +1181,26 @@ void EraEngine::loadConstantData(CsvTextTable* texts)
 		}
 
 
-		// 变量尺寸表（对齐 C# VariableData 读取 VariableSize.CSV）
-		int sizesLoaded = 0;
-		// C# 是 csvDir + "VariableSize.CSV" 顶层直拼 —— 查树顶层即可
-		const QStringList sizeCandidates = FileSystem::listFilesFromTree(
-		    csvTree(), QStringList{"VariableSize.csv"}, false);
-		for (const QString& path : sizeCandidates) {
-				bool textOk = false;
-				const QString sizeText = csvText.get(path, &textOk);
-				if (!textOk) {
-						qWarning() << "[var] VariableSize 加载失败:" << path;
-						continue;
-				}
-				if (m_variableStorage.loadVariableSizesFromText(sizeText, path))
-						++sizesLoaded;
-		}
 		// 先应用 VariableSize，再填充名表；CSTR,120 同时扩容 CSTRNAME，
 		// 否则默认容量会截断 100 以后的名称，角色 CSV 导出会出现空字段。
 		// CSV 名表 -> <VAR>NAME 字符串数组（对齐 C#：装载 CSV 时同步填充
 		// TALENTNAME/ABLNAME/EXPNAME/…——脚本会直接引用这些数组，
 		// 如 GET_TALENTNAME 的 CASEELSE 兜底显示 %TALENTNAME:ARG%）
 		int nameArrays = 0;
-		for (const QString& key : m_constantTable.tableNames()) {
-			const int cap = m_variableStorage.variableConfig().getSize1D(key + QStringLiteral("NAME"));
+        for (const QString& key : m_constantTable.tableNames()) {
+            // Str.csv contains values, while StrName.csv names STR elements.
+            // CDFLAG's dimension suffix follows NAME rather than the CSV stem.
+            if (key == QLatin1String("STR")) continue;
+            const QString variable = key == QLatin1String("STRNAME") ? key
+                : key == QLatin1String("CDFLAG1") ? QStringLiteral("CDFLAGNAME1")
+                : key == QLatin1String("CDFLAG2") ? QStringLiteral("CDFLAGNAME2")
+                : key + QStringLiteral("NAME");
+            const int cap = m_variableStorage.variableConfig().getSize1D(variable);
 			if (cap <= 0) continue;   // 未登记的变量（角色 CSV 等）跳过
 			const int n = qMin(cap, m_constantTable.count(key + QStringLiteral(".CSV")));
 			for (int i = 0; i < n; ++i) {
 				const QString nm = m_constantTable.nameAt(key + QStringLiteral(".CSV"), i);
-				if (!nm.isEmpty()) m_variableStorage.setGlobalStr1D(key + QStringLiteral("NAME"), i, nm,
+				if (!nm.isEmpty()) m_variableStorage.setGlobalStr1D(variable, i, nm,
 				                                              eravar::kGlobalScope);
 			}
 			++nameArrays;
@@ -1243,7 +1255,7 @@ void EraEngine::loadConstantData(CsvTextTable* texts)
 					m_variableStorage.resetItemprice();
 					const int cap = m_variableStorage.variableConfig().getSize1D(
 					    QStringLiteral("ITEMPRICE"));
-					const int rows = qMin(itemLoader.getRowCount(table), cap);
+					const int rows = itemLoader.getRowCount(table);
 					int filled = 0;
 					for (int r = 0; r < rows; ++r) {
 						bool indexOk = false;
@@ -1272,7 +1284,8 @@ void EraEngine::loadConstantData(CsvTextTable* texts)
 		    [&reportProgress](int done, int total) {
 				reportProgress(QStringLiteral("读取角色 CSV"), done, total);
 		    },
-		    &csvText);   // 常量名表已读过同一批 Chara*.csv：共用这一份字节
+            &csvText, m_configLoader.getBool(
+                QStringLiteral("CALLNAMEが空文字列の時にNAMEを代入する"), false));
 		// CSV* 系函数读「模板值」：装载完角色 CSV 后立刻快照一份
 		// （此后脚本对 VAR:角色:下标 的修改不再污染模板）
 		m_variableStorage.snapshotCharaTemplates();

@@ -88,7 +88,8 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
                                   VariableStorage* storage,
                                   bool recursive,
                                   const std::function<void(int done, int total)>& onProgress,
-                                  CsvTextTable* texts) {
+                                  CsvTextTable* texts,
+                                  bool fillEmptyCallname) {
     if (!storage) return 0;
     // 文本表的唯一副本：调用方给了就共用（常量名表已读过同一批 Chara*.csv），
     // 没给就自建一个（测试/独立调用方；每文件仍只读一次）。
@@ -98,48 +99,13 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
     // 对齐 C# `Config.GetFiles(csvDir, "CHARA*.CSV")`：**文件名以 Chara 开头**
     // 的 *.csv，而不是「名为 Chara 的子目录」。
     //
-    // 遍历顺序：**先子目录、后根目录，且根目录里与子目录同名的文件不再读取**。
-    // C# 是「根 + 子目录全读、后载覆盖先载」= 最终生效的是子目录那份；根那份
-    // 读了又被覆盖，纯属浪费（一次 provider 读取 + 一次解析）。先读子目录、
-    // 根目录同名直接跳过，最终生效值与 C# 相同，还省掉重复读取。
-    //   · recursive=false（SearchSubdirectory 关闭）：只读根目录文件，不递归；
-    //   · 根目录独有的文件名仍然读取（只有同名项才跳过）。
-    // era 系游戏的角色 CSV 全在子目录（eraTW `CSV/Chara/`、eraH
-    // `CSV/人間/**`・`CSV/悪魔/**`、eraMegaten `CSV/悪魔/**`），根目录一个都
-    // 没有，因此这里实际是「只读子目录」。
-    const auto isCharaCsv = [](const QString& name) {
-        return name.endsWith(QLatin1String(".csv"), Qt::CaseInsensitive)
-               && name.startsWith(QLatin1String("Chara"), Qt::CaseInsensitive);
-    };
-    QStringList files;    // 完整路径（entryInfoList 的 absoluteFilePath，直接可读）
-    QSet<QString> seen;   // 已收集的文件名（小写）：根目录同名项据此跳过
-    const std::function<void(const DirNode&, bool)> collect =
-        [&](const DirNode& n, bool isRoot) {
-            auto entries = n.files;
-            std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
-            QList<const DirNode*> children;
-            for (const auto& child : n.subdirs) children.append(&child);
-            std::sort(children.begin(), children.end(), [](const auto* a, const auto* b) { return a->name < b->name; });
-            if (!isRoot || !recursive) {
-                for (const DirEntry& f : entries)
-                    if (isCharaCsv(f.name)) {
-                        files.append(f.path);
-                        seen.insert(f.name.toLower());
-                    }
-            }
-            if (!recursive) return;
-            for (const DirNode* sub : children)
-                collect(*sub, false);   // 子目录先：其内容即最终生效值
-            if (isRoot) {
-                // 根目录最后：只补子目录里没有的文件名（同名者已被子目录覆盖）
-                for (const DirEntry& f : entries)
-                    if (isCharaCsv(f.name) && !seen.contains(f.name.toLower())) {
-                        files.append(f.path);
-                        seen.insert(f.name.toLower());
-                    }
-            }
-        };
-    collect(tree, true);
+    // 对齐 EM Runtime/Config/Config.cs 的 getFiles：本目录文件先载，再按
+    // 名字序递归子目录。保留每个完整路径；basename 相同不代表角色 NO 相同。
+    // recursive=false 时只收集根目录。
+    // 同 NO 仍沿用当前存储的逐字段覆盖语义：后载文件只覆盖明确提供的字段，
+    // 未提供的字段保留先载值。这不是 C# 独立 CharacterTemplate 的整体替换。
+    const QStringList files = FileSystem::listFilesFromTree(
+        tree, QStringList{QStringLiteral("Chara*.csv")}, recursive);
 
     if (constants) constants->clearCharacterNames();
     int loadedChars = 0;
@@ -246,6 +212,14 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
             loadedNumbers.insert(static_cast<int>(charaNo));
             // 登记「该番号的角色模板存在」（EXISTCSV 用）
             if (charaNo >= 0) storage->markCsvExists(static_cast<int>(charaNo));
+        }
+    }
+    // Apply compatibility before building name aliases and template snapshots.
+    if (fillEmptyCallname) {
+        for (const int number : loadedNumbers) {
+            if (storage->getCharaStr(QStringLiteral("CALLNAME"), number, 0).isEmpty())
+                storage->setCharaStr(QStringLiteral("CALLNAME"), number, 0,
+                    storage->getCharaStr(QStringLiteral("NAME"), number, 0));
         }
     }
     // C# ConstantData.loadCharacterDataFile:1459 sorts by NO before

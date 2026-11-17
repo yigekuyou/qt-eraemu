@@ -22,6 +22,20 @@
 #include <QFile>
 #include <QTextStream>
 #include <QRegularExpression>
+#include <QSet>
+
+namespace {
+// ConstantData.decideActualArraySize's simple main/name pairs. PALAM/JUEL,
+// ITEM and CDFLAG have separate rules and deliberately do not appear here.
+const QStringList& sizeLinkedVariables()
+{
+    static const QStringList names{
+        "ABL", "TALENT", "EXP", "MARK", "BASE", "SOURCE", "EX", "EQUIP",
+        "TEQUIP", "FLAG", "TFLAG", "CFLAG", "TCVAR", "CSTR", "STAIN",
+        "STR", "TSTR", "SAVESTR", "GLOBAL", "GLOBALS"};
+    return names;
+}
+} // namespace
 
 VariableConfig::VariableConfig()
 {
@@ -30,58 +44,71 @@ VariableConfig::VariableConfig()
 
 bool VariableConfig::loadFromText(const QString& text)
 {
-    bool cstrChanged = false;
-    bool cstrNameChanged = false;
+    QSet<QString> changedNames;
     const QStringList rawLines = text.split(QLatin1Char('\n'));
     for (QString line : rawLines) {
         if (line.endsWith(QLatin1Char('\r'))) line.chop(1);
         line = line.trimmed();
-        
-        // Skip comments and empty lines
-        if (line.isEmpty() || line.startsWith(";") || line.startsWith("#")) {
+        if (line.isEmpty() || line.startsWith(';') || line.startsWith('#'))
             continue;
-        }
-        
-        // VariableSize.csv permits inline comments and trailing empty fields:
-        // eraH's "RESULTS,700, ;ABLUP..." is a one-dimensional array.
-        // Count only dimension fields, never commas in a comment or padding.
+
+        // Inline comments and trailing padding do not declare dimensions.
         const qsizetype comment = line.indexOf(QLatin1Char(';'));
         if (comment >= 0) line.truncate(comment);
         QStringList parts = line.split(QLatin1Char(','));
         while (!parts.isEmpty() && parts.constLast().trimmed().isEmpty())
             parts.removeLast();
-        // Parse line: variable_name,size1[,size2[,size3]]
-        if (parts.size() >= 2) {
-            QString name = parts[0].trimmed();
-            VariableSizeInfo info;
-            
-            // Check if it's a 2D or 3D variable
-	    if (parts.size() >= 4) {
-		    info.is3D = true;
-		    info.is2D = false;
-		    info.size3D = QVector<int>{parts[1].trimmed().toInt(), parts[2].trimmed().toInt(), parts[3].trimmed().toInt()};
-	    } else if (parts.size() >= 3) {
-		    info.is2D = true;
-		    info.is3D = false;
-		    info.size2D = QPair<int, int>(parts[1].trimmed().toInt(), parts[2].trimmed().toInt());
-	    } else {
-				info.size1D = parts[1].trimmed().toInt();
-	    }
-            
-            variableSizes[name] = info;
-            cstrChanged |= name == QLatin1String("CSTR");
-            cstrNameChanged |= name == QLatin1String("CSTRNAME");
+        if (parts.size() < 2) continue;
+
+        const QString name = parts[0].trimmed();
+        const auto metadata = sysvar::systemVariableMetadata(name.toStdString());
+        // Native rank is a declaration fact, not a count of CSV columns.
+        // Unknown/fork names retain the existing field-count compatibility.
+        const int dimensions = metadata.dimension >= 0
+            ? metadata.dimension : int(qMin(parts.size() - 1, qsizetype(3)));
+        if (dimensions < 1 || parts.size() <= dimensions) continue;
+
+        QVector<int> sizes;
+        bool valid = true;
+        for (int i = 1; i <= dimensions; ++i) {
+            bool ok = false;
+            const int size = parts[i].trimmed().toInt(&ok);
+            if (!ok) {
+                valid = false;
+                break;
+            }
+            sizes.append(size);
         }
+        // A malformed required integer must not erase an earlier valid size
+        // or count as an explicit declaration for main/name reconciliation.
+        if (!valid) continue;
+
+        VariableSizeInfo info;
+        if (dimensions == 3) {
+            info.is3D = true;
+            info.size3D = sizes;
+        } else if (dimensions == 2) {
+            info.is2D = true;
+            info.size2D = {sizes[0], sizes[1]};
+        } else {
+            info.size1D = sizes[0];
+        }
+        variableSizes[name] = info;
+        changedNames.insert(name);
     }
 
-    // C# ConstantData.decideActualArraySize: either declaration sizes both
-    // arrays; when both are specified, the larger size wins (including zero).
-    if (cstrChanged || cstrNameChanged) {
-        const int size = cstrChanged && cstrNameChanged
-            ? qMax(getSize1D(QStringLiteral("CSTR")), getSize1D(QStringLiteral("CSTRNAME")))
-            : getSize1D(cstrChanged ? QStringLiteral("CSTR") : QStringLiteral("CSTRNAME"));
-        for (const QString& name : {QStringLiteral("CSTR"), QStringLiteral("CSTRNAME")})
-            variableSizes[name] = VariableSizeInfo{size, {}, {}, false, false};
+    // C# _decideActualArraySize_sub: only explicit, valid declarations
+    // participate. Defaults must not prevent a single declaration shrinking.
+    for (const QString& mainName : sizeLinkedVariables()) {
+        const QString nameName = mainName + QStringLiteral("NAME");
+        const bool mainChanged = changedNames.contains(mainName);
+        const bool nameChanged = changedNames.contains(nameName);
+        if (!mainChanged && !nameChanged) continue;
+        const int size = mainChanged && nameChanged
+            ? qMax(getSize1D(mainName), getSize1D(nameName))
+            : getSize1D(mainChanged ? mainName : nameName);
+        variableSizes[mainName] = VariableSizeInfo{size, {}, {}, false, false};
+        variableSizes[nameName] = VariableSizeInfo{size, {}, {}, false, false};
     }
     return true;
 }
@@ -219,6 +246,13 @@ void VariableConfig::loadDefaults()
     variableSizes["DC"] = VariableSizeInfo{0, QPair<int, int>(100, 100), QVector<int>(), true, false};
     variableSizes["DD"] = VariableSizeInfo{0, QPair<int, int>(100, 100), QVector<int>(), true, false};
     variableSizes["DE"] = VariableSizeInfo{0, QPair<int, int>(100, 100), QVector<int>(), true, false};
+
+    variableSizes["CDFLAGNAME1"] = VariableSizeInfo{1, {}, {}, false, false};
+    variableSizes["CDFLAGNAME2"] = VariableSizeInfo{1, {}, {}, false, false};
+    // Name tables, including those previously missing from the default map,
+    // share their main variable's default length (also when resetting defaults).
+    for (const QString& mainName : sizeLinkedVariables())
+        variableSizes[mainName + QStringLiteral("NAME")] = variableSizes.value(mainName);
 }
 
 int VariableConfig::getSize1D(const QString& name) const

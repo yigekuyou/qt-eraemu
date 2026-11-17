@@ -27,8 +27,8 @@
 //      （含 recursive=false 只查顶层、同名表只取先出现者）
 //   4) 并行分层扫描的进度回调（done 单调、total ≥ done、末次 done == 目录数）
 //   5) 树版 CsvLoader::loadCharaDirectory 的遍历顺序对齐 C#
-//      Config.getFiles：**先本目录文件、后子目录递归** —— 顶层同名模板
-//      后载、覆盖子目录模板（此前路径版是「先子目录后本目录」，与 C# 相反）
+//      EM Config.getFiles：先本目录文件、后子目录递归；完整路径全部装载，
+//      同 NO 后载字段覆盖先载字段，未提供的字段保留
 // ---------------------------------------------------------------------------
 #include <QCoreApplication>
 #include <QDebug>
@@ -269,10 +269,10 @@ int main(int argc, char* argv[]) {
     //   Abl.csv            顶层系统表
     //   Item.csv           顶层（C# 直拼语义应命中这里，不递归）
     //   _Rename.csv        常量表装载应跳过
-    //   Chara9.csv         顶层角色（验证 C# 覆盖顺序：顶层后载覆盖子目录）
+    //   Chara9.csv         顶层角色（EM 顺序：先根后子目录）
     //   subA/
     //     Talent.csv
-    //     Chara9.csv       子目录同名角色（应被顶层覆盖）
+    //     Chara9.csv       子目录同名同 NO 角色（覆盖顶层提供的同一字段）
     //     subB/
     //       Exp.csv
     QTemporaryDir tmp;
@@ -295,8 +295,8 @@ int main(int argc, char* argv[]) {
                     QStringLiteral("0,不该装载\n")),
           "写 _Rename.csv（应被常量表跳过）");
     check(writeFile(root + QStringLiteral("/Chara9.csv"),
-                    QStringLiteral("番号,9\n名前,顶层\n呼び名,顶层呼称\n")),
-          "写顶层 Chara9.csv（含子目录没有的 CALLNAME，用于验证根文件未被读取）");
+                    QStringLiteral("番号,9\n名前,顶层\n呼び名,顶层呼称\nCFLAG,0,11\nCFLAG,1,12\n")),
+          "写顶层 Chara9.csv（CALLNAME 和 CFLAG[1] 仅在根文件提供）");
     check(writeFile(root + QStringLiteral("/Chara5.csv"),
                     QStringLiteral("番号,5\n名前,根独有\n")),
           "写顶层 Chara5.csv（根独有文件名，应仍然读取）");
@@ -304,7 +304,7 @@ int main(int argc, char* argv[]) {
                     QStringLiteral("0,素質0\n")),
           "写 subA/Talent.csv");
     check(writeFile(subA + QStringLiteral("/Chara9.csv"),
-                    QStringLiteral("番号,9\n名前,子目录\n")),
+                    QStringLiteral("番号,9\n名前,子目录\nCFLAG,0,21\n")),
           "写 subA/Chara9.csv（与顶层同名）");
     check(writeFile(subB + QStringLiteral("/Exp.csv"),
                     QStringLiteral("0,経験0\n")),
@@ -396,29 +396,61 @@ int main(int argc, char* argv[]) {
               "recursive=false 只装顶层表");
     }
 
-    // ---- 4) 树版角色 CSV：C# 覆盖顺序（本目录文件先载、子目录后载） -------
-    qDebug() << "\n4) 角色模板覆盖顺序对齐 C#（顶层覆盖子目录）";
+    // ---- 4) EM 顺序：根先、子后；同 NO 逐字段覆盖 ----------------------
+    qDebug() << "\n4) 角色模板按 EM 顺序装载全部路径";
     {
         VariableStorage storage;
         storage.initialize(100, 100);
         ConstantTable ct;
-        ct.loadCsvDirectory(FileSystem::collectTree(root), true);
-
+        const DirNode tree = FileSystem::collectTree(root);
+        ct.loadCsvDirectory(tree, true);
+        QVector<QPair<int, int>> ticks;
         const int nTree = CsvLoader::loadCharaDirectory(
-            FileSystem::collectTree(root), &ct, &storage, true);
-        check(nTree == 2, "装载 2 个模板（subA/Chara9.csv + 根独有的 Chara5.csv）");
-        // 子目录先读（其内容即最终生效值），根目录**同名**文件不再读取：
-        // C# 的「根先载 → 子目录后载覆盖」结果相同，但省掉一次白读。
-        const QString name = storage.getCharaStr(QStringLiteral("NAME"), 9, 0);
-        check(name == QStringLiteral("子目录"),
-              "NAME[9] == 子目录（subA 优先，根同名 Chara9.csv 未读取）");
-        const QString call = storage.getCharaStr(QStringLiteral("CALLNAME"), 9, 0);
-        check(call.isEmpty(),
-              "CALLNAME[9] 为空 —— 证明根目录的 Chara9.csv 确实没有被读取"
-              "（它含子目录没有的 呼び名 行）");
-        const QString rootOnly = storage.getCharaStr(QStringLiteral("NAME"), 5, 0);
-        check(rootOnly == QStringLiteral("根独有"),
-              "NAME[5] == 根独有 —— 根目录里子目录没有的文件名仍然读取（兼容性保留）");
+            tree, &ct, &storage, true,
+            [&ticks](int done, int total) { ticks.append({done, total}); });
+        check(nTree == 3, "装载全部 3 个模板文件（含根和子目录的 Chara9.csv）");
+        check(!ticks.isEmpty() && ticks.first() == qMakePair(0, 3)
+                  && ticks.last() == qMakePair(3, 3),
+              "角色进度统计包含全部 3 个路径");
+        check(storage.getCharaStr(QStringLiteral("NAME"), 9, 0) == QStringLiteral("子目录"),
+              "NAME[9] == 子目录（根先载、子目录后载覆盖同 NO 字段）");
+        check(storage.getCharaStr(QStringLiteral("CALLNAME"), 9, 0) == QStringLiteral("顶层呼称"),
+              "CALLNAME[9] 保留根文件提供的值（子目录未提供此字段）");
+        check(storage.getCharaInt(QStringLiteral("CFLAG"), 9, 0) == 21
+                  && storage.getCharaInt(QStringLiteral("CFLAG"), 9, 1) == 12,
+              "同 NO 数组逐项覆盖：子目录覆盖 CFLAG[0]，根 CFLAG[1] 保留");
+        check(storage.getCharaStr(QStringLiteral("NAME"), 5, 0) == QStringLiteral("根独有"),
+              "根独有的模板也正常读取");
+
+        VariableStorage topOnly;
+        topOnly.initialize(100, 100);
+        check(CsvLoader::loadCharaDirectory(tree, &ct, &topOnly, false) == 2
+                  && topOnly.getCharaStr(QStringLiteral("NAME"), 9, 0) == QStringLiteral("顶层"),
+              "recursive=false 仅装载根目录两个模板");
+    }
+
+    // ---- 4a) 同 basename、不同 NO：不能用文件名去重 --------------------
+    {
+        QTemporaryDir fixture;
+        check(fixture.isValid(), "不同 NO 回归创建临时目录");
+        check(QDir(fixture.path()).mkpath(QStringLiteral("child/nested")), "创建角色回归子目录");
+        check(writeFile(fixture.filePath(QStringLiteral("CharaSame.csv")),
+                        QStringLiteral("NO,31\nNAME,根角色\n")), "写根同名 NO 31");
+        check(writeFile(fixture.filePath(QStringLiteral("child/CharaSame.csv")),
+                        QStringLiteral("NO,32\nNAME,子角色\n")), "写子目录同名 NO 32");
+        check(writeFile(fixture.filePath(QStringLiteral("child/nested/CharaSame.csv")),
+                        QStringLiteral("NO,33\nNAME,孙角色\n")), "写孙目录同名 NO 33");
+        VariableStorage storage;
+        storage.initialize(100, 100);
+        const DirNode tree = FileSystem::collectTree(fixture.path());
+        check(CsvLoader::loadCharaDirectory(tree, nullptr, &storage, true) == 3,
+              "相同 basename 的三个不同 NO 模板全部装载");
+        check(storage.existCsv(31) && storage.existCsv(32) && storage.existCsv(33),
+              "EXISTCSV 登记全部不同 NO");
+        check(storage.getCharaStr(QStringLiteral("NAME"), 31, 0) == QStringLiteral("根角色")
+                  && storage.getCharaStr(QStringLiteral("NAME"), 32, 0) == QStringLiteral("子角色")
+                  && storage.getCharaStr(QStringLiteral("NAME"), 33, 0) == QStringLiteral("孙角色"),
+              "同 basename 不同 NO 的模板内容各自保留");
     }
 
     // ---- 4b) 同一份字节喂两个消费者（CSV 文本表） ------------------------
@@ -435,24 +467,21 @@ int main(int argc, char* argv[]) {
         storage.initialize(100, 100);
         CsvLoader::loadCharaDirectory(tree, &ct, &storage, true, {}, &texts);
 
-        // 7 个不同的 CSV 文件被读过（Abl/Item/Chara9 顶层/Chara5/Talent/Exp
-        // + subA/Chara9 —— 常量表按表键跳过 subA/Chara9，角色装载按文件名跳过
-        // 顶层 Chara9，两边合起来恰好覆盖全部 7 个文件）。
+        // 名表先读 6 个不同路径，角色再读子目录 Chara9，并复用根 Chara9
+        // 和 Chara5 的缓存。所有 7 个消费过的路径各读一次。
         check(texts.readCount() == 7, "共享表读盘 7 次（每个文件恰好一次）");
-        // 缓存命中 = 第二个消费者没再读盘。本夹具里恰好 1 次：Chara5.csv
-        // 先被名表读过，角色装载直接命中。subA/Chara9.csv 不共享 —— 两个消费者
-        // 的**选择规则不同**（名表按表键取先出现的顶层那份、角色按文件名取子目录
-        // 那份），它们读的是**两个不同文件**，各读一次并不算重复。
-        // 生产者只读一次字节（缓存命中率是性能事实，不是语义契约）：
-        // 下面两组断言用「同一份内容」验证两个消费者拿到的是同一个文件。
-        // ① 名表侧与 ② 角色侧都来自同一份文本：名表的列名 = 文件第一列，
-        //    角色数据 = 同一文件的 番号/名前 行。若任一侧被喂了别的文件的字节，
-        //    这两组断言至少一组会红。
         check(ct.nameAt(QStringLiteral("CHARA9.CSV"), 0) == QStringLiteral("番号")
                   && ct.nameAt(QStringLiteral("CHARA9.CSV"), 1) == QStringLiteral("名前"),
               "名表侧的 Chara9.csv 列名 = 番号/名前");
         check(storage.getCharaStr(QStringLiteral("NAME"), 9, 0) == QStringLiteral("子目录"),
-              "角色侧的 NAME[9] 与名表侧同一份文本（subA/Chara9.csv）");
+              "角色侧 NAME[9] 来自后载的 subA/Chara9.csv");
+        const int reads = texts.readCount();
+        check(texts.get(root + QStringLiteral("/Chara9.csv")).contains(QStringLiteral("顶层呼称"))
+                  && texts.get(subA + QStringLiteral("/Chara9.csv")).contains(QStringLiteral("子目录"))
+                  && texts.readCount() == reads,
+              "根与子目录同 basename 分别缓存，重复访问不再读盘");
+        check(storage.getCharaStr(QStringLiteral("CALLNAME"), 9, 0) == QStringLiteral("顶层呼称"),
+              "角色侧保留根路径缓存中的 CALLNAME");
         // 同一路径两次 get 返回同一份（隐式共享，不复制字节）
         const QString a = texts.get(tree.files.first().path);
         const QString b = texts.get(tree.files.first().path);

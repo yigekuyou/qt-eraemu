@@ -186,6 +186,18 @@ int main(int argc, char* argv[]) {
     check(!build(table, "SETFONT 1").argument.typeOk, "SETFONT 1 -> 需要字符串");
     check(build(table, "SETFONT \"msgothic\"").argument.typeOk, "SETFONT \"..\" 合法");
 
+    for (const QString& command : QStringList{"SETCOLOR", "SETBGCOLOR"}) {
+        check(build(table, command + " 0x112233").argument.typeOk,
+              command + " accepts packed RGB");
+        const auto rgb = build(table, command + " 17, 34, 51");
+        check(rgb.argument.typeOk && rgb.argument.params.size() == 3
+                  && rgb.argument.exprs.size() == 3,
+              command + " retains all three RGB expressions");
+        for (const QString& args : QStringList{"", " 17, 34", " 17, 34, 51, 68"})
+            check(!build(table, command + args).argument.typeOk,
+                  command + " rejects invalid argument count: " + args);
+    }
+
     // ---- 原版指令补全（2026-10）：此前回落 Raw（无个数/类型校验）----
     // ASSERT <整型表达式>（整行一个表达式：`1 == 1` 不能被空白切散）
     check(build(table, "ASSERT 1 == 1").argument.typeOk, "ASSERT 1 == 1 合法（整行归约）");

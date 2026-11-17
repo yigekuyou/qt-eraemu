@@ -344,6 +344,31 @@ int main(int argc, char* argv[]) {
         QObject::disconnect(c3);
     }
 
+    {
+        QString color;
+        QString error;
+        int colorEmits = 0;
+        const auto colorConnection = QObject::connect(&engine, &ExecutionEngine::consoleColor,
+            [&](const QString& value) { color = value; ++colorEmits; });
+        const auto errorConnection = QObject::connect(&engine, &ExecutionEngine::errorOccurred,
+            [&](const QString& value) { error = value; });
+        engine.executeInstruction(buildLines(table, {"SETCOLOR 17, 34, 51"}).first());
+        check(colorEmits == 1 && color == "0x112233" && error.isEmpty(),
+              "SETCOLOR RGB emits the composed color to the console");
+        for (const QString& args : QStringList{
+                "-1, 34, 51", "17, -1, 51", "17, 34, -1",
+                "256, 34, 51", "17, 256, 51", "17, 34, 256",
+                "4294967296, 34, 51", "17, 34", "", "17, 34, 51, 68"}) {
+            error.clear();
+            engine.executeInstruction(buildLines(table, {"SETCOLOR " + args}).first());
+            check(!error.isEmpty() && error.contains("SETCOLOR") && error.contains("s.ERB")
+                      && colorEmits == 1 && engine.currentColorValue() == 0x112233,
+                  "invalid SETCOLOR reports its position without changing color: " + args);
+        }
+        QObject::disconnect(colorConnection);
+        QObject::disconnect(errorConnection);
+    }
+
     qDebug() << "\n7) VARSET / SETS / CVARSET 族";
     // 以前 ArgKind::VarSet 只在 argument_parser 里登记，执行期没有任何分支：
     // `PRINT_STATE.ERB:336 VARSET TLNT_CNT` 被静默跳过 -> 计数器不清零 ->

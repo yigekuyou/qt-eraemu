@@ -178,6 +178,12 @@ void ArgumentParser::build(LogicalLine& line) {
                             .arg(upper).arg(arg.maxArgs).arg(n);
     }
 
+    // C# SP_COLOR_ArgumentBuilder：颜色只接受一个 RGB 值或三个分量。
+    if (arg.typeOk && arg.kind == ArgKind::Color && n == 2) {
+        arg.typeOk = false;
+        arg.typeError = QCoreApplication::translate("ParseDiagnostics", "%1 需要 1 个 RGB 参数或 3 个颜色分量").arg(upper);
+    }
+
     if (arg.typeOk && arg.kind == ArgKind::Times) {
         if (!ops.at(1).realValue) {
             arg.typeOk = false;

@@ -1301,13 +1301,29 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     }
 
     if (name == "SETCOLOR") {
-        // 参数是**表达式**：`SETCOLOR 0x70C070` / `SETCOLOR C_YELLOW` /
-        // `SETCOLOR 現在指定の色`（eraTW 的 COLORMESSAGE 就靠后者还原颜色）。
-        // 之前直接透传 raw 文本，变量与函数形式都会失效。
-        if (!args.isEmpty() && !args.first().raw.trimmed().isEmpty()) {
-            const QString raw = args.first().raw.trimmed();
-            ExpressionEvaluator& ev = getEvaluator();
-            const QVariant value = evaluateOperand(ev, args.first(), m_storage, m_gameBaseData, m_activeScope);
+        // Emuera/GameProc/Process.ScriptProc.cs：单值拆 RGB，三分量逐一求值并检查范围。
+        const auto& parts = line.argument.params;
+        if (!line.argument.typeOk || (parts.size() != 1 && parts.size() != 3)) {
+            emit errorOccurred(QStringLiteral("SETCOLOR 需要 1 个 RGB 参数或 3 个颜色分量（%1）")
+                                   .arg(line.position.toString()));
+            return true;
+        }
+        ExpressionEvaluator& ev = getEvaluator();
+        if (parts.size() == 3) {
+            qint64 rgb[3];
+            for (int i = 0; i < 3; ++i)
+                rgb[i] = evaluateOperand(ev, parts.at(i), m_storage, m_gameBaseData, m_activeScope).toLongLong();
+            for (const qint64 component : rgb) {
+                if (component < 0 || component > 255) {
+                    emit errorOccurred(QStringLiteral("SETCOLOR 的颜色分量必须在 0～255 范围内（%1）")
+                                           .arg(line.position.toString()));
+                    return true;
+                }
+            }
+            m_colorValue = (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
+            emit consoleColor(QStringLiteral("0x%1").arg(m_colorValue, 6, 16, QLatin1Char('0')));
+        } else {
+            const QVariant value = evaluateOperand(ev, parts.first(), m_storage, m_gameBaseData, m_activeScope);
             if (isStringValue(value)) {
                 // 颜色名（含 C_* 等常量与 @"..." 形式）
                 const QString name = stringText(value).trimmed();
@@ -1315,9 +1331,8 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 emit consoleColor(name);
             } else {
                 // 整数：0xRRGGBB（GETCOLOR 的返回值走这条路）
-                const qint64 v = value.toLongLong();
-                m_colorValue = v;
-                emit consoleColor(QStringLiteral("0x%1").arg(v & 0xFFFFFF, 6, 16, QLatin1Char('0')));
+                m_colorValue = value.toLongLong() & 0xFFFFFF;
+                emit consoleColor(QStringLiteral("0x%1").arg(m_colorValue, 6, 16, QLatin1Char('0')));
             }
         }
         return true;

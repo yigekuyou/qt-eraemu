@@ -129,6 +129,9 @@ NONG += RESULT
 CALL ASSERT_EQ, MAP_CLEAR("g39_none"), -1, @"MAP_CLEAR map 不存在 → -1"
 NONG += RESULT
 
+CALL G39_MAP_SLOT_ORDER
+NONG += RESULT
+
 ;=============================================================
 ; 2) ENUM*：名字枚举
 ;=============================================================
@@ -521,6 +524,83 @@ CALL ASSERT_EQ, DT_SELECT("g39_none"), -1, @"表不存在：DT_SELECT → -1"
 NONG += RESULT
 
 RETURN NONG
+
+;=================================================
+; Dictionary 槽位顺序：对应 test_extension_roundtrip.cpp 的 mapDictionarySlotOrder。
+; 连续操作同一张独立 map，保留空槽历史；存档字节和第二引擎加载由 C++ 测试覆盖。
+; 每个阶段同时锁定 MAP_GETKEYS 与 MAP_TOXML 的完整输出。
+;=================================================
+@G39_MAP_SLOT_ORDER
+#DIM FAILS
+#DIM RETVAL
+PRINTL ---- MAP Dictionary 槽位顺序 ----
+RETVAL = MAP_CREATE("g39_slot_order")
+RETVAL = MAP_SET("g39_slot_order", "a", "1")
+RETVAL = MAP_SET("g39_slot_order", "b", "2")
+RETVAL = MAP_SET("g39_slot_order", "c", "3")
+RETVAL = MAP_SET("g39_slot_order", "d", "4")
+CALL ASSERT_SEQ, MAP_GETKEYS("g39_slot_order"), "a,b,c,d", "G39_SLOT_INSERT_KEYS"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOXML("g39_slot_order"), "<map><p><k>a</k><v>1</v></p><p><k>b</k><v>2</v></p><p><k>c</k><v>3</v></p><p><k>d</k><v>4</v></p></map>", "G39_SLOT_INSERT_XML"
+FAILS += RESULT
+
+; 删除 b 后，x 复用 b 的槽位，顺序是 a,x,c,d。
+RETVAL = MAP_REMOVE("g39_slot_order", "b")
+RETVAL = MAP_SET("g39_slot_order", "x", "5")
+CALL ASSERT_SEQ, MAP_GETKEYS("g39_slot_order"), "a,x,c,d", "G39_SLOT_REMOVE_DIFFERENT_KEYS"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOXML("g39_slot_order"), "<map><p><k>a</k><v>1</v></p><p><k>x</k><v>5</v></p><p><k>c</k><v>3</v></p><p><k>d</k><v>4</v></p></map>", "G39_SLOT_REMOVE_DIFFERENT_XML"
+FAILS += RESULT
+
+RETVAL = MAP_REMOVE("g39_slot_order", "c")
+RETVAL = MAP_SET("g39_slot_order", "c", "6")
+CALL ASSERT_SEQ, MAP_GETKEYS("g39_slot_order"), "a,x,c,d", "G39_SLOT_REMOVE_SAME_KEYS"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOXML("g39_slot_order"), "<map><p><k>a</k><v>1</v></p><p><k>x</k><v>5</v></p><p><k>c</k><v>6</v></p><p><k>d</k><v>4</v></p></map>", "G39_SLOT_REMOVE_SAME_XML"
+FAILS += RESULT
+
+; 多空槽按 LIFO 复用；重复删除、删除不存在的键不能额外加入空槽。
+RETVAL = MAP_REMOVE("g39_slot_order", "a")
+RETVAL = MAP_REMOVE("g39_slot_order", "c")
+RETVAL = MAP_REMOVE("g39_slot_order", "c")
+RETVAL = MAP_REMOVE("g39_slot_order", "missing")
+RETVAL = MAP_SET("g39_slot_order", "y", "7")
+RETVAL = MAP_SET("g39_slot_order", "z", "8")
+CALL ASSERT_SEQ, MAP_GETKEYS("g39_slot_order"), "z,x,y,d", "G39_SLOT_LIFO_KEYS"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOXML("g39_slot_order"), "<map><p><k>z</k><v>8</v></p><p><k>x</k><v>5</v></p><p><k>y</k><v>7</v></p><p><k>d</k><v>4</v></p></map>", "G39_SLOT_LIFO_XML"
+FAILS += RESULT
+
+RETVAL = MAP_SET("g39_slot_order", "x", "updated")
+CALL ASSERT_SEQ, MAP_GETKEYS("g39_slot_order"), "z,x,y,d", "G39_SLOT_UPDATE_KEEPS_POSITION_KEYS"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOXML("g39_slot_order"), "<map><p><k>z</k><v>8</v></p><p><k>x</k><v>updated</v></p><p><k>y</k><v>7</v></p><p><k>d</k><v>4</v></p></map>", "G39_SLOT_UPDATE_KEEPS_POSITION_XML"
+FAILS += RESULT
+
+RETVAL = MAP_REMOVE("g39_slot_order", "x")
+RETVAL = MAP_REMOVE("g39_slot_order", "d")
+CALL ASSERT_SEQ, MAP_GETKEYS("g39_slot_order"), "z,y", "G39_SLOT_SKIP_HOLES_KEYS"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOXML("g39_slot_order"), "<map><p><k>z</k><v>8</v></p><p><k>y</k><v>7</v></p></map>", "G39_SLOT_SKIP_HOLES_XML"
+FAILS += RESULT
+
+; 空字符串是有效键，复用最后释放的 d 槽；逗号列表保留末尾空项。
+RETVAL = MAP_SET("g39_slot_order", "", "empty")
+CALL ASSERT_SEQ, MAP_GETKEYS("g39_slot_order"), "z,y,", "G39_SLOT_EMPTY_KEY_KEYS"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOXML("g39_slot_order"), "<map><p><k>z</k><v>8</v></p><p><k>y</k><v>7</v></p><p><k></k><v>empty</v></p></map>", "G39_SLOT_EMPTY_KEY_XML"
+FAILS += RESULT
+
+; CLEAR 后重新插入 n,m，不能继续复用旧空槽导致反序。
+RETVAL = MAP_CLEAR("g39_slot_order")
+RETVAL = MAP_SET("g39_slot_order", "n", "9")
+RETVAL = MAP_SET("g39_slot_order", "m", "10")
+CALL ASSERT_SEQ, MAP_GETKEYS("g39_slot_order"), "n,m", "G39_SLOT_CLEAR_REBUILD_KEYS"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOXML("g39_slot_order"), "<map><p><k>n</k><v>9</v></p><p><k>m</k><v>10</v></p></map>", "G39_SLOT_CLEAR_REBUILD_XML"
+FAILS += RESULT
+RETVAL = MAP_RELEASE("g39_slot_order")
+RETURN FAILS
 
 ;=================================================
 ; 省略实参：`DT_SELECT "表", 过滤, , 目标`（4 参形态）

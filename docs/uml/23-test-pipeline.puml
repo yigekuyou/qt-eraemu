@@ -17,6 +17,8 @@ component "run_example.sh(selection)" as Runner
 component "interaction-contracts.tsv\n隔离契约清单" as Interactions
 component "run_interaction_contracts.py" as Isolated
 component "test/interaction/<group>/<name>.ERB" as Fixtures
+component "run_extension_lifetimes.py" as Lifetimes
+component "fixtures/extension_lifetimes\nVarExt.csv + MAIN.ERB" as LifetimeFixture
 component "known-defects.tsv" as Defects
 component "gen_known_defects.py" as DefectCheck
 component "gen_coverage.py" as Coverage
@@ -36,6 +38,13 @@ Groups --> Runner : 按 selection 执行
 Runner --> Isolated : CLI / 临时游戏 / selection
 Interactions --> Isolated
 Fixtures --> Isolated : 复制到独立临时游戏
+Runner --> Lifetimes : selection=0/39
+LifetimeFixture --> Lifetimes : 覆盖临时CSV，独立ERB
+note right of Lifetimes
+  8模式 / 1092断言：RESETDATA、RESETGLOBAL、
+  LOADDATA、LOADGLOBAL；独立进程写读真实二进制存档。
+  检查名称、顺序、数量及唯一完成标记。
+end note
 Manifest --> DefectCheck : 文档契约 xfail
 Interactions --> DefectCheck : 交互契约 xfail
 Defects --> DefectCheck : 双向核对

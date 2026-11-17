@@ -70,8 +70,12 @@ EXISTFILE、ENUMFILES 和重载刷新；`test_dir_tree` 覆盖路径分隔符、
 ## 图片合成、清除和源 G 生命周期回归
 
 运行 `bash test/run_example.sh 32`，或 `ctest --test-dir build -R '^test_image_flow$' --output-on-failure`。
-组32在临时游戏副本中执行 GSAVE/GLOAD，不改共享夹具的存档；必须完成249条语义断言、
-执行数量校验并输出 `[IMAGE32] completed assertions=249 expected=249 failures=0`。
+组32在临时游戏副本中执行 GSAVE/GLOAD，不改共享夹具的存档；必须完成303条语义断言、
+执行数量校验并输出 `[IMAGE32] completed assertions=303 expected=303 failures=0`。
+其中54条补充画笔/字体状态、实线与虚线像素、文字实际落像素与测量返回通道、
+相对字号及单像素旋转落点；不把平台字体的具体像素宽度写成固定期望。
+`test_cli` 使用离屏 `QGuiApplication` 初始化字体库，无需显示窗口；可通过
+`QT_QPA_PLATFORM` 显式选择其他平台。
 
 新增回归使用 `IMG32_CLEAR_*`、`IMG32_SET_*`、`IMG32_CM_*` 和 `IMG32_LIFE_*` 标签，覆盖：
 
@@ -236,6 +240,49 @@ C++ 回归覆盖倒序逻辑行、折行、
 尾部省略，并检查污染目标后的恢复、邻居和调用者隔离。修复前新增矩阵失败47条，
 组69无法显示预期按钮；修复后两者通过。这是独立缩微回归，并不代替完整 eraTW
 存档状态下的现场复现；未改动外部游戏脚本。
+
+## C++ 脚本可观察行为迁移
+
+以下行为由真实目录装载、ERB 命令和具名断言执行；原 C++ 的 AST、缓存、
+存储身份、信号、二进制格式及失败原子性断言继续保留。
+
+| 组 | 补充覆盖 | C++ 来源 |
+| --- | --- | --- |
+| 5、43 | TRY*LIST 动态目标与单次副作用、跨函数标签隔离、64位条件、COUNT、FOR 极值与调用后循环恢复 | `test_control_flow` |
+| 7、45 | RANDDATA 快照不被推进改写、INITRAND 精确重放、合法数学边界 | `test_builtin_functions` |
+| 32 | 画线/虚线、画笔/字体、文字像素与宽高返回、旋转 | `test_g_drawing` |
+| 39 | MAP 删除重插、空槽复用及枚举顺序；隔离的扩展对象生命周期 | `test_extension_roundtrip` |
+| 40 | SAVEDATA 多维数值/Unicode字符串及私有变量恢复、临时变量与初值复位、GLOBAL 保留当前值、LASTLOAD 元数据 | `test_load_snapshots`、`test_save_variable_map` |
+| 41、42 | ARRAYMSORT 多维载荷和短数组、ARRAYMSORTEX 范围、VARSETEX 多维/系统数组 | `test_runtime_ref_cache` |
+| 44 | 多维字符串复合赋值及邻居、CVARSET 多角色范围、HTML_TAGSPLIT 截断/错误保持 | `test_statements` |
+| 47 | NOR/XOR 单次副作用、下标绑定；补齐全角空格断言的失败累计 | `test_expression_types` |
+| 48 | 16种固定元素参数绑定组合、REF 字符串/系统变量、私有多维与动态引用隔离 | `test_bind_defaults`、`test_user_functions`、`test_runtime_ref_cache` |
+| 55 | 24个排序场景：稳定性、字符串空键、MASTER 任意位置、TARGET/ASSI 跟随、完整多维载荷 | `test_sort_chara` |
+
+组40单独执行，runner 在临时副本中开启二进制存档；`LOADDATA` 后只在
+`SYSTEM_LOADEND` 断言，必须输出
+`[LOAD40] completed assertions=22 expected=22 failures=0`。
+前置失败与执行数量使用 GLOBAL 保存，避免加载擦除证据。
+
+组39及组0另调用 `run_extension_lifetimes.py`。它复制示例 CSV、覆盖
+`fixtures/extension_lifetimes/CSV/VarExt.csv`，只装载自包含 ERB；8个模式、
+1092条断言覆盖 SAVE/GLOBAL/STATIC/未列入对象的 RESETDATA、RESETGLOBAL、
+LOADDATA、LOADGLOBAL。普通/全局存档均由独立 CLI 进程写入和读取，检查真实
+二进制文件，验证 MAP 内容/顺序、XML 删除/恢复、DT 行内容/ID与列类型。
+所有存档及 ID 对照文本都在临时目录，完成后删除。
+
+单组仍用 `bash test/run_example.sh <组号>`。CTest 新增 `test_example_0`、
+`test_example_5`、`test_example_7`、`test_example_40`～`45`（不含46）、
+`test_example_47`、`test_example_48`、`test_example_55`；图像和组39复用
+`test_image_flow`、`test_xml_dt_variables`。可运行：
+
+```sh
+cmake --build build --target test_cli
+ctest --test-dir build -R '^test_(example_[0-9]+|image_flow|xml_dt_variables)$' --output-on-failure
+```
+
+组0检查自动路径中的连续运行；组55和破坏性组40由各自 CTest 单独执行。
+本轮未将 AST/PC/步数限制、错误信号、缓存容量、存档编码与损坏载荷测试改写成 ERB。
 
 ## 加载期诊断
 

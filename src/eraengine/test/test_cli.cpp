@@ -51,6 +51,7 @@
 // ---------------------------------------------------------------------------
 
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QEventLoop>
 #include <QThread>
 #include <QDir>
@@ -396,7 +397,11 @@ public:
 } // namespace
 
 int main(int argc, char* argv[]) {
-    QCoreApplication app(argc, argv);
+    // Script graphics include font drawing/measurement. Initialize the font
+    // database without opening a window; callers may still select another QPA.
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+    QGuiApplication app(argc, argv);
     std::cout << std::unitbuf;      // 终端输出不缓冲
     std::cerr << std::unitbuf;      // stderr 调试流不缓冲，便于外部 harness 实时读取
 

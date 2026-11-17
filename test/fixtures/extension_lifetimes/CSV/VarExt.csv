@@ -1,0 +1,10 @@
+; Disjoint production lifetime lists; U* objects are deliberately unlisted.
+SAVE_MAPS,SM
+SAVE_XMLS,SX
+SAVE_DTS,SD
+GLOBAL_MAPS,GM
+GLOBAL_XMLS,GX
+GLOBAL_DTS,GD
+STATIC_MAPS,TM
+STATIC_XMLS,TX
+STATIC_DTS,TD

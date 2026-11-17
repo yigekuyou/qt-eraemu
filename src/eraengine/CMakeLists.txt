@@ -652,6 +652,15 @@ endif()
 # 游戏用法边界统一由组67执行，复用现有runner。
 find_program(EMUERA_BASH NAMES bash)
 if(EMUERA_BASH)
+    # ERB-observable contracts migrated from C++; internal assertions stay there.
+    # Group 0 also exercises these in sequence to catch shared-state pollution.
+    foreach(group IN ITEMS 0 5 7 40 41 42 43 44 45 47 48 55)
+        add_test(NAME test_example_${group}
+                 COMMAND ${CMAKE_COMMAND} -E env
+                         "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
+                         ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh ${group})
+        set_tests_properties(test_example_${group} PROPERTIES TIMEOUT 120)
+    endforeach()
     add_test(NAME test_image_flow
              COMMAND ${CMAKE_COMMAND} -E env
                      "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"

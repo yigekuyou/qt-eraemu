@@ -94,6 +94,10 @@ if [ "$SELECTION" = "35" ] || [ "$SELECTION" = "0" ] || [ "$SELECTION" = "9" ] |
     RUN_GAME="$ISOLATED_GAME"
     trap 'rm -rf "$ISOLATED_GAME"' EXIT
 fi
+if [ "$SELECTION" = "40" ]; then
+    # User-defined SAVEDATA (including private strings) requires binary saves.
+    printf '\nSystemSaveInBinary:YES\nセーブデータをバイナリ形式で保存する:YES\n' >> "$RUN_GAME/emuera.config"
+fi
 if [ "$SELECTION" = "0" ]; then
     # 全部自动：菜单选 0，随后 14 个填充值供「输入族」消费
     SCRIPT="0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"
@@ -485,11 +489,25 @@ if [ "$SELECTION" = "32" ]; then
         /^──── / { completed=0; bad=0 }
         /^\[IMAGE32\] completed/ {
             completed++
-            if ($0 != "[IMAGE32] completed assertions=249 expected=249 failures=0") bad=1
+            if ($0 != "[IMAGE32] completed assertions=303 expected=303 failures=0") bad=1
         }
         END { exit (bad || completed != 1) }
     '; then
         echo '[FAIL] IMAGE32: missing complete pixel/lifecycle assertion run'
+        ASSERT_OK=0
+    fi
+fi
+
+if [ "$SELECTION" = "40" ]; then
+    if ! printf '%s\n' "$OUT" | awk '
+        /^──── / { completed=0; bad=0 }
+        /^\[LOAD40\] completed/ {
+            completed++
+            if ($0 != "[LOAD40] completed assertions=22 expected=22 failures=0") bad=1
+        }
+        END { exit (bad || completed != 1) }
+    '; then
+        echo '[FAIL] LOAD40: missing complete save/lifetime assertion run'
         ASSERT_OK=0
     fi
 fi
@@ -582,6 +600,13 @@ case "$SELECTION" in
         fi
         ;;
 esac
+
+# VarExt lifetime lists need a dedicated CSV and independent save/load processes.
+if [ "$SELECTION" = "39" ] || [ "$SELECTION" = "0" ]; then
+    if ! python3 "$ROOT/test/run_extension_lifetimes.py" "$CLI" "$GAME"; then
+        ASSERT_OK=0
+    fi
+fi
 
 # C# 宿主/缺失 API 的组内隔离契约：严格区分 XFAIL、XPASS 和设置失败。
 if ! python3 "$ROOT/test/run_interaction_contracts.py" "$CLI" "$RUN_GAME" "$SELECTION"; then

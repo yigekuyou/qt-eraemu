@@ -28,7 +28,7 @@
 //   4) 并行分层扫描的进度回调（done 单调、total ≥ done、末次 done == 目录数）
 //   5) 树版 CsvLoader::loadCharaDirectory 的遍历顺序对齐 C#
 //      EM Config.getFiles：先本目录文件、后子目录递归；完整路径全部装载，
-//      同 NO 后载字段覆盖先载字段，未提供的字段保留
+//      每文件独立模板，同 NO 警告并保留首个完整模板，禁止混合字段
 // ---------------------------------------------------------------------------
 #include <QCoreApplication>
 #include <QDebug>
@@ -75,6 +75,83 @@ static int countFiles(const DirNode& n) {
     int c = n.files.size();
     for (const DirNode& sub : n.subdirs) c += countFiles(sub);
     return c;
+}
+
+// Duplicate diagnostics follow both C# loadCharacterData implementations;
+// ordinary GetCharacterTemplate selects the first independent template.
+static QStringList g_charaWarnings;
+
+static void testIndependentCharacterTemplates() {
+    QTemporaryDir fixture;
+    check(fixture.isValid(), "独立角色模板回归创建临时目录");
+    if (!fixture.isValid()) return;
+    check(QDir(fixture.path()).mkpath("child"), "创建重复 NO 子目录");
+    const QString first = fixture.filePath("CharaA.csv");
+    const QString second = fixture.filePath("CharaB.csv");
+    const QString third = fixture.filePath("child/CharaA.csv");
+    check(writeFile(first, "; comment\n\nNO,41\nNAME,First\nABL,0,7\n"), "写首个稀疏模板");
+    check(writeFile(second,
+                    "NO,41\n; another NO must not redirect later fields\nNO,99\n"
+                    "NAME,Second\nCALLNAME,SecondCall\nNICKNAME,SecondNick\nMASTERNAME,SecondMaster\n"
+                    "BASE,1,101\nABL,1,102\nTALENT,1,103\nEXP,1,104\nMARK,1,105\n"
+                    "CFLAG,1,106\nEQUIP,1,107\nJUEL,1,108\nRELATION,1,109\nCSTR,1,SecondString\n"),
+          "写第二个独立模板及同文件第二个 NO");
+    check(writeFile(third, "NO,41\nNAME,Third\n"), "写第三个同 NO 模板");
+    const DirNode tree = FileSystem::collectTree(fixture.path());
+    check(FileSystem::listFilesFromTree(tree, {"Chara*.csv"}, true)
+              == QStringList({first, second, third}),
+          "同目录名序、本目录先于子目录决定重复 NO 读取顺序");
+
+    for (bool fillCallname : {false, true}) {
+        VariableStorage storage;
+        storage.initialize(100, 100);
+        ConstantTable constants;
+        g_charaWarnings.clear();
+        const QtMessageHandler previous = qInstallMessageHandler(
+            [](QtMsgType type, const QMessageLogContext&, const QString& message) {
+                if (type == QtWarningMsg) g_charaWarnings.append(message);
+            });
+        const int loaded = CsvLoader::loadCharaDirectory(
+            tree, &constants, &storage, true, {}, nullptr, fillCallname);
+        qInstallMessageHandler(previous);
+        check(loaded == 3 && storage.existCsv(41) && !storage.existCsv(99),
+              "重复文件仍计数，同文件第二个 NO 不创建额外模板");
+        check(g_charaWarnings.size() == 3,
+              "两个跨文件重复及一个同文件二次 NO 分别诊断");
+        check(g_charaWarnings.value(0).contains(second + ":3")
+                  && g_charaWarnings.value(0).contains(second + ":1")
+                  && g_charaWarnings.value(0).contains(QStringLiteral("番号が二重に定義されました")),
+              "同文件二次 NO 诊断包含两个物理行位置");
+        for (int duplicate = 0; duplicate < 2; ++duplicate) {
+            const QString diagnostic = g_charaWarnings.value(duplicate + 1);
+            check(diagnostic.contains((duplicate == 0 ? second : third) + ":1")
+                      && diagnostic.contains(first + ":3") && diagnostic.contains("41")
+                      && diagnostic.contains(QStringLiteral("のキャラが複数回定義されています")),
+                  "每个跨文件重复 NO 警告均指明重复位置和首个定义");
+        }
+        check(storage.getCharaStr("NAME", 41, 0) == "First"
+                  && storage.getCharaInt("ABL", 41, 0) == 7,
+              "保留首个完整模板的显式字段");
+        check(storage.getCharaStr("CALLNAME", 41, 0) == (fillCallname ? "First" : "")
+                  && storage.getCharaStr("NICKNAME", 41, 0).isEmpty()
+                  && storage.getCharaStr("MASTERNAME", 41, 0).isEmpty()
+                  && storage.getCharaStr("CSTR", 41, 1).isEmpty(),
+              "首模板缺省字符串不从后文件补齐，CALLNAME 仅按本模板配置补齐");
+        for (const char* variable : {"BASE", "MAXBASE", "ABL", "TALENT", "EXP", "MARK",
+                                     "CFLAG", "EQUIP", "JUEL", "RELATION"})
+            check(storage.getCharaInt(QString::fromLatin1(variable), 41, 1) == 0,
+                  QString::fromLatin1(variable) + ": 首模板缺省数值不从后文件补齐");
+        for (const char* alias : {"First", "Second", "SecondCall", "SecondNick", "SecondMaster", "Third"})
+            check(constants.indexForVariable("RELATION", QString::fromLatin1(alias)) == 41,
+                  QString::fromLatin1(alias) + ": 别名从全部独立模板构建，不从混合后的存储反推");
+        storage.snapshotCharaTemplates();
+        storage.addChara(41);
+        check(storage.csvCharaStr("NAME", 41, 0) == "First"
+                  && storage.getCharaStr("NAME", 0, 0) == "First"
+                  && storage.csvCharaInt("BASE", 41, 1) == 0
+                  && storage.getCharaInt("BASE", 0, 1) == 0,
+              "CSV 快照和 ADDCHARA 实例使用同一个完整模板");
+    }
 }
 
 // Keep snapshot mutations separate from the CSV loader/counting fixture.
@@ -263,6 +340,7 @@ int main(int argc, char* argv[]) {
     }
 
     testSnapshotPaths();
+    testIndependentCharacterTemplates();
 
     // ---- 构造目录树 -------------------------------------------------------
     // <tmp>/CSV/
@@ -272,7 +350,7 @@ int main(int argc, char* argv[]) {
     //   Chara9.csv         顶层角色（EM 顺序：先根后子目录）
     //   subA/
     //     Talent.csv
-    //     Chara9.csv       子目录同名同 NO 角色（覆盖顶层提供的同一字段）
+    //     Chara9.csv       子目录同名同 NO 角色（诊断重复，保留顶层完整模板）
     //     subB/
     //       Exp.csv
     QTemporaryDir tmp;
@@ -396,7 +474,7 @@ int main(int argc, char* argv[]) {
               "recursive=false 只装顶层表");
     }
 
-    // ---- 4) EM 顺序：根先、子后；同 NO 逐字段覆盖 ----------------------
+    // ---- 4) EM 扫描顺序：根先、子后；同 NO 首个完整模板 ----------------------
     qDebug() << "\n4) 角色模板按 EM 顺序装载全部路径";
     {
         VariableStorage storage;
@@ -412,13 +490,13 @@ int main(int argc, char* argv[]) {
         check(!ticks.isEmpty() && ticks.first() == qMakePair(0, 3)
                   && ticks.last() == qMakePair(3, 3),
               "角色进度统计包含全部 3 个路径");
-        check(storage.getCharaStr(QStringLiteral("NAME"), 9, 0) == QStringLiteral("子目录"),
-              "NAME[9] == 子目录（根先载、子目录后载覆盖同 NO 字段）");
+        check(storage.getCharaStr(QStringLiteral("NAME"), 9, 0) == QStringLiteral("顶层"),
+              "NAME[9] == 顶层（根先载，同 NO 保留首个完整模板）");
         check(storage.getCharaStr(QStringLiteral("CALLNAME"), 9, 0) == QStringLiteral("顶层呼称"),
-              "CALLNAME[9] 保留根文件提供的值（子目录未提供此字段）");
-        check(storage.getCharaInt(QStringLiteral("CFLAG"), 9, 0) == 21
+              "CALLNAME[9] 来自选中的根模板");
+        check(storage.getCharaInt(QStringLiteral("CFLAG"), 9, 0) == 11
                   && storage.getCharaInt(QStringLiteral("CFLAG"), 9, 1) == 12,
-              "同 NO 数组逐项覆盖：子目录覆盖 CFLAG[0]，根 CFLAG[1] 保留");
+              "同 NO 数组来自完整根模板，子目录显式字段也不覆盖");
         check(storage.getCharaStr(QStringLiteral("NAME"), 5, 0) == QStringLiteral("根独有"),
               "根独有的模板也正常读取");
 
@@ -473,15 +551,15 @@ int main(int argc, char* argv[]) {
         check(ct.nameAt(QStringLiteral("CHARA9.CSV"), 0) == QStringLiteral("番号")
                   && ct.nameAt(QStringLiteral("CHARA9.CSV"), 1) == QStringLiteral("名前"),
               "名表侧的 Chara9.csv 列名 = 番号/名前");
-        check(storage.getCharaStr(QStringLiteral("NAME"), 9, 0) == QStringLiteral("子目录"),
-              "角色侧 NAME[9] 来自后载的 subA/Chara9.csv");
+        check(storage.getCharaStr(QStringLiteral("NAME"), 9, 0) == QStringLiteral("顶层"),
+              "角色侧 NAME[9] 来自先载根模板；共享文本不改变重复 NO 选择");
         const int reads = texts.readCount();
         check(texts.get(root + QStringLiteral("/Chara9.csv")).contains(QStringLiteral("顶层呼称"))
                   && texts.get(subA + QStringLiteral("/Chara9.csv")).contains(QStringLiteral("子目录"))
                   && texts.readCount() == reads,
               "根与子目录同 basename 分别缓存，重复访问不再读盘");
         check(storage.getCharaStr(QStringLiteral("CALLNAME"), 9, 0) == QStringLiteral("顶层呼称"),
-              "角色侧保留根路径缓存中的 CALLNAME");
+              "角色侧 CALLNAME 与 NAME 同属先载根路径模板");
         // 同一路径两次 get 返回同一份（隐式共享，不复制字节）
         const QString a = texts.get(tree.files.first().path);
         const QString b = texts.get(tree.files.first().path);

@@ -933,6 +933,10 @@ bool ExpressionEvaluator::readConst(DynamicContext& ctx, QVariant& out)
 bool ExpressionEvaluator::readStringVariable(DynamicContext& ctx, QVariant& out)
 {
     if (ctx.node->valueType() != OperandType::Str) return false;
+    if (ctx.varName == QLatin1String("MONEYLABEL") && !ctx.aliased) {
+        out = QVariant(moneyLabel());
+        return true;
+    }
     const auto ids = resolveIndices(*ctx.node, ctx.storage, ctx.gameBaseData, ctx.scope);
     out = toVariant(ctx.storage->readString(
         ctx.storage->resolveSlot(*ctx.node, ids, ctx.scope, OperandType::Str)));
@@ -1285,6 +1289,25 @@ bool ExpressionEvaluator::isNumericLikeEmuera(const QString &str) const {
     return true;
 }
 
+QString ExpressionEvaluator::displayConfig(const QString& key, const QString& fallback) const {
+    QString value;
+    return m_configProvider && m_configProvider(key, value) ? value : fallback;
+}
+
+QString ExpressionEvaluator::moneyLabel() const {
+    return displayConfig(QStringLiteral("お金の単位"), m_moneyLabel);
+}
+
+bool ExpressionEvaluator::moneyFirst() const {
+    qint64 value = 0;
+    return m_integerConfigProvider && m_integerConfigProvider(QStringLiteral("単位の位置"), value)
+        ? value != 0 : m_moneyFirst;
+}
+
+QString ExpressionEvaluator::timeupLabel() const {
+    return displayConfig(QStringLiteral("時間切れ表示"), QStringLiteral("時間切れ"));
+}
+
 void ExpressionEvaluator::setMoneyLabel(const QString &label, bool moneyFirst) {
     m_moneyLabel = label;
     m_moneyFirst = moneyFirst;
@@ -1303,8 +1326,10 @@ QString ExpressionEvaluator::createBar(qint64 value, qint64 maxValue, qint64 len
     if (count < 0) count = 0;
     if (count > length) count = length;
     QString bar = QStringLiteral("[");
-    bar += QString(int(count), m_barFilled);
-    bar += QString(int(length - count), m_barEmpty);
+    const QString filled = displayConfig(QStringLiteral("BAR文字1"), QString(m_barFilled));
+    const QString empty = displayConfig(QStringLiteral("BAR文字2"), QString(m_barEmpty));
+    bar += QString(int(count), filled.size() == 1 ? filled.at(0) : m_barFilled);
+    bar += QString(int(length - count), empty.size() == 1 ? empty.at(0) : m_barEmpty);
     bar += QLatin1Char(']');
     return bar;
 }
@@ -1869,8 +1894,10 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     case BuiltinOp::GetSecond: out = QVariant::fromValue<qint64>(ScriptTime::milliseconds(QDateTime::currentDateTime()) / 1000); return true;
     case BuiltinOp::MoneyStr: {
         const qint64 money = I(0);
-        const QString amount = QString::number(money);
-        out = QVariant(m_moneyFirst ? m_moneyLabel + amount : amount + m_moneyLabel);
+        const QString amount = hasArg(node, 1) && !node.isArgOmitted(1)
+            ? formatDotNetNumber(money, S(1)) : QString::number(money);
+        const QString label = moneyLabel();
+        out = QVariant(moneyFirst() ? label + amount : amount + label);
         return true;
     }
     case BuiltinOp::BarStr: {

@@ -12,14 +12,16 @@
 //      -> save 字节逐字节相同；同名 @F 的两段不互相覆盖（3b）；
 //   4) 映射表本身的内容（名字 / 身份 / 容器 / 形状）与 (slot, 大写名) 结构序。
 //
-// 新 golden（2026-10-22 重算）的 md5：
-//   normal-new.bin  df2bbd5c8eb23bdecd6f0b8187ae1093（23886 字节；角色实例存储修复后重算：
-//                   DOWNBASE/CUP/CDOWN 的长度字段 0 -> 100，且角色值按运行时实例保存）：
-//                   与上版 golden 只差版本字段（1808 -> 1809）—— 本夹具没有
-//                   函数私有 savedata 声明，条目名一个都没变（cmp 逐字节核对）；
-//   global-new.bin  07bb540a2ab8c2e415a49dd5f4f1c9f3（98 字节）：同样只差版本字段；
-//   global-new.txt  62ea7926b2aaa13ed0701db49ec5921d（205 字节）：只差起始标记
-//                   里的版本号（"__EMUERA_1808_STRAT__" -> "…1809…"）。
+// 新 golden 的 md5：
+//   normal-new.bin  34159ea4a0470b26b1181473aa218cd1（23887 字节；2026-11-17）：
+//                   PBAND 构造默认值对齐 C#，PBAND:0 从 0 改为 4。
+//                   更新前逐字段比较解码文档：头、条目类型/名字/形状/顺序、角色、
+//                   扩展及其余所有值均相同；仅改旧文档的 PBAND:0 后重新编码，
+//                   与新字节完全相同（旧 md5 df2bbd5c8eb23bdecd6f0b8187ae1093，23886 字节）。
+//   global-new.bin  07bb540a2ab8c2e415a49dd5f4f1c9f3（98 字节；本轮未修改）：
+//                   沿用 2026-10-22 golden，当时只差版本字段（1808 -> 1809）；
+//   global-new.txt  62ea7926b2aaa13ed0701db49ec5921d（205 字节；本轮未修改）：
+//                   同次重算只差起始标记版本号（"__EMUERA_1808_STRAT__" -> "…1809…"）。
 //
 // 新 golden 的再生成（维护用隐藏开关）：
 //   EMUERA_SAVE_MAP_REGEN_GOLDEN=1 ctest --test-dir build -R test_save_variable_map
@@ -200,8 +202,8 @@ int main(int argc, char** argv)
         const QByteArray bytes = encodeNormal(storage);
         check(!bytes.isEmpty(), "NORMAL 存档编码成功");
         check(encodeNormal(storage) == bytes, "同一状态连存两次逐字节相同");
-        // 新 golden（2026-10-22 重算；变更理由见文件头）：
-        //   normal-new.bin md5 17802dbf7b7f5d077df02d8ec9de79c0
+        // 新 golden（2026-11-17；唯一语义变化 PBAND:0 = 4，核对见文件头）：
+        //   normal-new.bin md5 34159ea4a0470b26b1181473aa218cd1
         check(bytes == readFile(fixtures + QStringLiteral("/normal-new.bin")),
               "NORMAL 存档 == 新 golden");
         auto global = storage.captureBinarySave(EraBinaryData::FileType::Global);
@@ -221,6 +223,17 @@ int main(int argc, char** argv)
         // 结构序：解码自己刚 encode 的字节，条目 序非降。
         EraBinaryData::Document doc;
         check(EraBinaryData::decode(bytes, doc), "新 NORMAL 存档可解码");
+        int pband = 0;
+        for (const auto& v : doc.variables) {
+            if (v.name != QStringLiteral("PBAND")) continue;
+            ++pband;
+            QList<qint64> expected(1000, 0);
+            expected[0] = 4;
+            check(!v.string && v.dimensions == QList<int>({1000})
+                      && v.integers == expected && v.strings.isEmpty(),
+                  "NORMAL PBAND：整数数组长度 1000，首值 4，其余全 0（C# 默认值）");
+        }
+        check(pband == 1, "NORMAL 存档恰有一个 PBAND 条目");
         const erasave::Map map = erasave::Map::build(
             storage.variableConfig(), &table, EraBinaryData::FileType::Normal);
         check(orderNonDecreasing(doc.variables, map), "解码字节：variables (slot, 大写名) 序非降");

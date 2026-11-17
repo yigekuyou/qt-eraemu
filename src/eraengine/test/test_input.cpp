@@ -336,8 +336,9 @@ static void timedWaitRetainsScriptTextbox() {
         auto callback = std::move(expire);
         const int echoLine = console->lineCount();
         if (callback) callback();
-        check(console->lineText(echoLine) == expected,
-              "timedWaitRetainsScriptTextbox: timeout echoes default before next wait");
+        check(console->lineText(echoLine) == QStringLiteral("時間切れ")
+                  && console->lineText(echoLine + 1) == expected,
+              "timedWaitRetainsScriptTextbox: timeout message precedes default echo and next wait");
         check(engine.getVariableStorage()->getGlobalStr1D("RESULTS", 0, eravar::kGlobalScope)
                   == expected,
               "timedWaitRetainsScriptTextbox: timeout delivers request default");

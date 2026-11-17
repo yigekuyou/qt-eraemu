@@ -113,6 +113,91 @@ bool load(EraEngine& engine, const QString& root, bool async) {
     return completed && succeeded && !engine.hasError();
 }
 
+// Public loaders must snapshot one complete character template, rather than
+// merge records from duplicate NO files. Reference: Emuera ConstantData.cs:906,
+// 952-985 and EM ConstantData.cs:1196, 1239-1281 (EM file traversal is root first).
+void checkDuplicateCharacters(bool async, const QString& mode) {
+    QTemporaryDir game;
+    if (!game.isValid() || !QDir().mkpath(game.filePath("CSV/child"))
+        || !QDir().mkpath(game.filePath("ERB"))
+        || !writeFile(game.filePath("emuera.config"),
+                      QStringLiteral("サブディレクトリを検索する:YES\n"
+                                     "CALLNAMEが空文字列の時にNAMEを代入する:YES\n").toUtf8())
+        || !writeFile(game.filePath("ERB/MAIN.ERB"), "@SYSTEM_TITLE\nRETURN\n")
+        || !writeFile(game.filePath("CSV/CharaSame.csv"),
+                      "NO,37\nNAME,First\nABL,0,7\n")
+        || !writeFile(game.filePath("CSV/child/CharaSame.csv"),
+                      "NO,37\nNAME,Second\nBASE,1,123\nCFLAG,1,456\nCSTR,1,SecondString\n")) {
+        check(false, mode + ": create duplicate character fixture");
+        return;
+    }
+    EraEngine engine;
+    if (!load(engine, game.path(), async)) {
+        check(false, mode + ": duplicate NO warns without failing public loading");
+        return;
+    }
+    auto* storage = engine.getVariableStorage();
+    check(storage->existCsv(37) && storage->csvCharaStr("NAME", 37, 0) == "First"
+              && storage->csvCharaStr("CALLNAME", 37, 0) == "First"
+              && storage->csvCharaInt("ABL", 37, 0) == 7,
+          mode + ": duplicate NO selects the first complete template before snapshot");
+    check(storage->csvCharaInt("BASE", 37, 1) == 0
+              && storage->csvCharaInt("MAXBASE", 37, 1) == 0
+              && storage->csvCharaInt("CFLAG", 37, 1) == 0
+              && storage->csvCharaStr("CSTR", 37, 1).isEmpty(),
+          mode + ": duplicate NO cannot fill missing fields in the selected snapshot");
+    storage->addChara(37);
+    check(storage->charaNum() == 1 && storage->getCharaStr("NAME", 0, 0) == "First"
+              && storage->getCharaStr("CALLNAME", 0, 0) == "First"
+              && storage->getCharaInt("ABL", 0, 0) == 7
+              && storage->getCharaInt("BASE", 0, 1) == 0
+              && storage->getCharaStr("CSTR", 0, 1).isEmpty(),
+          mode + ": ADDCHARA receives the same complete template as CSV functions");
+
+    // Removing the winner and reloading must expose the previously independent
+    // second file: its omitted ABL must not inherit the old first file's ABL.
+    if (!QFile::remove(game.filePath("CSV/CharaSame.csv"))) {
+        check(false, mode + ": remove the first duplicate template");
+        return;
+    }
+    bool reloaded = false;
+    if (async) {
+        QEventLoop loop;
+        QTimer guard;
+        guard.setSingleShot(true);
+        bool completed = false;
+        QObject::connect(&engine, &EraEngine::scriptsLoaded, &loop, [&](bool ok) {
+            completed = true;
+            reloaded = ok;
+            loop.quit();
+        });
+        QObject::connect(&guard, &QTimer::timeout, &loop, &QEventLoop::quit);
+        guard.start(20000);
+        engine.reloadAsync();
+        if (!completed) loop.exec();
+        reloaded = completed && reloaded && !engine.hasError();
+    } else {
+        engine.reload();
+        reloaded = !engine.hasError();
+    }
+    check(reloaded, mode + ": reload after deleting the first duplicate succeeds");
+    if (!reloaded) return;
+    check(storage->charaNum() == 0 && storage->csvCharaStr("NAME", 37, 0) == "Second"
+              && storage->csvCharaStr("CALLNAME", 37, 0) == "Second"
+              && storage->csvCharaInt("ABL", 37, 0) == 0
+              && storage->csvCharaInt("BASE", 37, 1) == 123
+              && storage->csvCharaInt("MAXBASE", 37, 1) == 123
+              && storage->csvCharaInt("CFLAG", 37, 1) == 456
+              && storage->csvCharaStr("CSTR", 37, 1) == "SecondString",
+          mode + ": second file remains independent and reload clears omitted old fields");
+    storage->addChara(37);
+    check(storage->getCharaStr("NAME", 0, 0) == "Second"
+              && storage->getCharaInt("ABL", 0, 0) == 0
+              && storage->getCharaInt("BASE", 0, 1) == 123
+              && storage->getCharaStr("CSTR", 0, 1) == "SecondString",
+          mode + ": ADDCHARA after reload uses only the newly selected file");
+}
+
 void checkStorage(EraEngine& engine, const QString& mode) {
     const auto* storage = engine.getVariableStorage();
     const auto stringAt = [&](const QString& name, int index) {
@@ -177,6 +262,7 @@ int main(int argc, char** argv) {
         const bool loaded = load(engine, game.path(), async);
         check(loaded, mode + ": public game loading succeeds");
         if (loaded) checkStorage(engine, mode);
+        checkDuplicateCharacters(async, mode);
     }
     return failures == 0 ? 0 : 1;
 }

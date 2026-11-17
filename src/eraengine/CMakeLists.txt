@@ -693,3 +693,14 @@ if(EMUERA_BASH)
                      ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 68)
     set_tests_properties(test_train_save_flow PROPERTIES TIMEOUT 60)
 endif()
+
+# Replacement numeric defaults: storage lifecycle and sparse character templates.
+eraengine_add_test(test_replace_defaults)
+add_test(NAME test_replace_defaults COMMAND test_replace_defaults)
+
+# Replacement display consumers: BAR, currency and timed-input messages.
+eraengine_add_test(test_replace_display)
+add_test(NAME test_replace_display COMMAND test_replace_display)
+
+eraengine_add_test(test_directory_load_modes)
+add_test(NAME test_directory_load_modes COMMAND test_directory_load_modes)

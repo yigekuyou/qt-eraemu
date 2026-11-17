@@ -23,6 +23,7 @@
 #include <QTextStream>
 #include <QRegularExpression>
 #include <QSet>
+#include <QDebug>
 
 namespace {
 // ConstantData.decideActualArraySize's simple main/name pairs. PALAM/JUEL,
@@ -44,6 +45,9 @@ VariableConfig::VariableConfig()
 
 bool VariableConfig::loadFromText(const QString& text)
 {
+    // CDFLAG reconciliation can reject the whole configuration. Keep the
+    // previously usable sizes intact when reporting that failure to storage.
+    const auto previousSizes = variableSizes;
     QSet<QString> changedNames;
     const QStringList rawLines = text.split(QLatin1Char('\n'));
     for (QString line : rawLines) {
@@ -94,6 +98,13 @@ bool VariableConfig::loadFromText(const QString& text)
             info.size1D = sizes[0];
         }
         variableSizes[name] = info;
+        // Both C# implementations share these lengths at parse time, so
+        // the last valid ITEMNAME/ITEMPRICE row wins, even across aliases.
+        // ITEM itself is independent and must not resize either table.
+        if (name == QLatin1String("ITEMNAME") || name == QLatin1String("ITEMPRICE")) {
+            variableSizes[QStringLiteral("ITEMNAME")] = info;
+            variableSizes[QStringLiteral("ITEMPRICE")] = info;
+        }
         changedNames.insert(name);
     }
 
@@ -109,6 +120,66 @@ bool VariableConfig::loadFromText(const QString& text)
             : getSize1D(mainChanged ? mainName : nameName);
         variableSizes[mainName] = VariableSizeInfo{size, {}, {}, false, false};
         variableSizes[nameName] = VariableSizeInfo{size, {}, {}, false, false};
+    }
+    // ConstantData.decideActualArraySize: PALAM and JUEL remain distinct.
+    // A larger explicit name length extends only the previously largest
+    // numeric array (both on a tie), not every member of the group.
+    const bool palamChanged = changedNames.contains(QStringLiteral("PALAM"));
+    const bool juelChanged = changedNames.contains(QStringLiteral("JUEL"));
+    const bool palamNameChanged = changedNames.contains(QStringLiteral("PALAMNAME"));
+    const auto setSize1D = [this](const QString& name, int size) {
+        variableSizes[name] = VariableSizeInfo{size, {}, {}, false, false};
+    };
+    if (palamChanged || juelChanged) {
+        const int palam = getSize1D(QStringLiteral("PALAM"));
+        const int juel = getSize1D(QStringLiteral("JUEL"));
+        const int numericMax = qMax(palam, juel);
+        const int nameSize = palamNameChanged
+            ? qMax(numericMax, getSize1D(QStringLiteral("PALAMNAME"))) : numericMax;
+        if (palamNameChanged && getSize1D(QStringLiteral("PALAMNAME")) != numericMax) {
+            qWarning() << "[var] PALAM/JUEL/PALAMNAME sizes differ; extending the largest arrays";
+            if (palam == numericMax) setSize1D(QStringLiteral("PALAM"), nameSize);
+            if (juel == numericMax) setSize1D(QStringLiteral("JUEL"), nameSize);
+        }
+        setSize1D(QStringLiteral("PALAMNAME"), nameSize);
+    } else if (palamNameChanged) {
+        // Name-only declarations set PALAM first. JUEL can then raise the
+        // name capacity without raising PALAM again.
+        const int nameSize = getSize1D(QStringLiteral("PALAMNAME"));
+        setSize1D(QStringLiteral("PALAM"), nameSize);
+        if (nameSize < getSize1D(QStringLiteral("JUEL"))) {
+            qWarning() << "[var] PALAMNAME is shorter than JUEL; using JUEL name capacity";
+            setSize1D(QStringLiteral("PALAMNAME"), getSize1D(QStringLiteral("JUEL")));
+        }
+    }
+
+    // Either name dimension counts as a declaration of the pair, including
+    // the other dimension's current/default length. Mixed declarations must
+    // agree exactly; there is no per-axis max rule for CDFLAG.
+    const bool cdflagChanged = changedNames.contains(QStringLiteral("CDFLAG"));
+    const bool cdflagNamesChanged = changedNames.contains(QStringLiteral("CDFLAGNAME1"))
+        || changedNames.contains(QStringLiteral("CDFLAGNAME2"));
+    const auto cdflag = getSize2D(QStringLiteral("CDFLAG"));
+    const QPair<int, int> nameShape{getSize1D(QStringLiteral("CDFLAGNAME1")),
+                                  getSize1D(QStringLiteral("CDFLAGNAME2"))};
+    if (cdflagChanged && cdflagNamesChanged) {
+        if (cdflag != nameShape) {
+            qWarning() << "[var] CDFLAG dimensions must match CDFLAGNAME1/CDFLAGNAME2";
+            variableSizes = previousSizes;
+            return false;
+        }
+    } else if (cdflagNamesChanged) {
+        // Widen before multiplication: large valid int lengths must not
+        // wrap around and bypass the C# one-million-element limit.
+        if (qint64(nameShape.first) * qint64(nameShape.second) > 1000000) {
+            qWarning() << "[var] CDFLAG name dimensions exceed 1000000 elements";
+            variableSizes = previousSizes;
+            return false;
+        }
+        variableSizes[QStringLiteral("CDFLAG")] = VariableSizeInfo{0, nameShape, {}, true, false};
+    } else if (cdflagChanged) {
+        setSize1D(QStringLiteral("CDFLAGNAME1"), cdflag.first);
+        setSize1D(QStringLiteral("CDFLAGNAME2"), cdflag.second);
     }
     return true;
 }

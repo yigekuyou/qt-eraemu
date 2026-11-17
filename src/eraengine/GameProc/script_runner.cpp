@@ -54,7 +54,7 @@ QVariant evaluateLoadedOperand(ExpressionEvaluator& evaluator, const Operand& op
 // 超时就交付 0 / 空串，而不是脚本写的 1234 / "abc"。
 // 实测（最小脚本 `TINPUT 300,1234,0,""`）：修复前 RESULT=0，应为 1234。
 // C# 没有这个问题：TINPUT 的参数是 SpTInputsArgument 的具名字段 Time/Def/Disp/Timeout。
-// 这里按位置取参前先把「纯逗号」操作数剔除。
+// 按位置读取时丢弃分隔符，同时为连续逗号保留省略位；引号里的逗号是值。
 qint64 advanceLoopValue(qint64 value, qint64 step) {
     if (step > 0 && value > std::numeric_limits<qint64>::max() - step)
         return std::numeric_limits<qint64>::max();
@@ -71,12 +71,26 @@ qint64 advanceLoopValue(qint64 value, qint64 step) {
 
 QList<Operand> inputArgs(const LogicalLine& line) {
     QList<Operand> out;
-    out.reserve(line.arguments.size());
+    bool fieldHasValue = false;
     for (const Operand& o : line.arguments) {
-        if (o.raw == QLatin1String(",")) continue;
+        if (!o.isString && o.raw == QLatin1String(",")) {
+            if (!fieldHasValue) {
+                Operand omitted;
+                omitted.omitted = true;
+                out.append(omitted);
+            }
+            fieldHasValue = false;
+            continue;
+        }
         out.append(o);
+        fieldHasValue = true;
     }
     return out;
+}
+
+bool isTimedCall(const Operand& operand, const QString& name) {
+    return operand.ast && operand.ast->kind() == NodeKind::Function
+        && static_cast<const FunctionNode&>(*operand.ast).name() == name;
 }
 
 // 「这个形参的缺省值是字符串」的唯一判据（两条绑定路径共用同一句）。
@@ -870,25 +884,32 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
     const auto readTimedMouseInput = [&]() -> bool {
         m_waitMouseInput = false;
         qint64 mouse = 0;
-        if (!line.arguments.isEmpty() && line.arguments.first().ast
-            && line.arguments.first().ast->kind() == NodeKind::Function) {
+        if (!line.arguments.isEmpty() && isTimedCall(line.arguments.first(), name)) {
             const auto& fn = static_cast<const FunctionNode&>(*line.arguments.first().ast);
             if (fn.arguments().size() > 4 && fn.arguments().at(4)
                 && !evalInt(fn.arguments().at(4), QString(), mouse))
                 return false;
         } else {
-            int field = 0;
-            for (const Operand& arg : line.arguments) {
-                if (!arg.isString && arg.raw == QLatin1String(",")) {
-                    ++field;
-                } else if (field == 4 && !arg.omitted) {
-                    if (!evalInt(arg.ast, arg.raw, mouse)) return false;
-                    break;
-                }
-            }
+            const auto args = inputArgs(line);
+            if (args.size() > 4 && !args.at(4).omitted
+                && !evalInt(args.at(4).ast, args.at(4).raw, mouse)) return false;
         }
         m_waitMouseInput = mouse == 1;
         return true;
+    };
+
+    const auto timedInputMessage = [&]() -> QString {
+        const auto args = inputArgs(line);
+        if (!args.isEmpty() && isTimedCall(args.first(), name)) {
+            const auto& fn = static_cast<const FunctionNode&>(*args.first().ast);
+            if (fn.arguments().size() > 3 && fn.arguments().at(3))
+                return stringText(getEvaluator().evaluate(*fn.arguments().at(3), m_storage,
+                                                          baseData(), m_currentScopeId));
+        } else if (args.size() > 3 && !args.at(3).omitted) {
+            return stringText(evaluateLoadedOperand(getEvaluator(), args.at(3), m_storage,
+                                                    baseData(), m_currentScopeId));
+        }
+        return getEvaluator().timeupLabel();
     };
 
     // ---- 条件 / SELECTCASE / 异常标记 ----
@@ -2070,7 +2091,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
         const QList<Operand> args = inputArgs(line);   // 见 inputArgs：剔除逗号占位
         if (!args.isEmpty()) {
             const Operand& a0 = args.at(0);
-            const bool fnForm = a0.ast && a0.ast->kind() == NodeKind::Function;
+            const bool fnForm = isTimedCall(a0, name);
             // 字符串字面量（`"abc"`）在操作数里已被剥成 raw="abc" + isString —— **不能**
             // 再拿去当表达式求值（那样 `abc` 会被当成变量名 -> 0）。整数同理优先 ast。
             const auto readStr = [&](const Operand& o) -> QString {
@@ -2107,16 +2128,17 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
                           << (name == QLatin1String("TINPUTS") ? defStr
                                                                : QString::number(def))
                           << "操作数" << line.arguments.size();
+        const QString timeupMessage = timedInputMessage();
         advance();
         // 需要输入值 -> 清掉 SKIPLOG 跳过状态（C# NeedValue）
         if (m_engine) m_engine->setMesSkip(false);
         m_waitDefault = name == QLatin1String("TINPUTS") ? QVariant(defStr) : QVariant(def);
         if (name == QLatin1String("TINPUTS") && m_machine) {
-            m_machine->waitTimedStringInput(static_cast<int>(ms), defStr);
+            m_machine->waitTimedStringInput(static_cast<int>(ms), defStr, false, timeupMessage);
             return m_state->getExecState();
         }
         if (m_machine) {
-            m_machine->waitTimedInput(static_cast<int>(ms), def);
+            m_machine->waitTimedInput(static_cast<int>(ms), def, false, timeupMessage);
             return m_state->getExecState();
         }
         return ExecState::WaitInput;
@@ -2160,6 +2182,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
             }
         }
         if (timeout < 0) timeout = 0;
+        const QString timeupMessage = timedInputMessage();
         m_waitDefault = name == QLatin1String("TONEINPUTS") ? QVariant(defStr) : QVariant(defInt);
         advance();
         // 需要输入值 -> 清掉 SKIPLOG 跳过状态（C# NeedValue）
@@ -2169,9 +2192,9 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
                 || name.endsWith(QLatin1String("ONEINPUTS"));
             if (name == QLatin1String("TONEINPUTS"))
                 // 单字符即时提交（C# OneInput）：TONEINPUTS 是 TINPUTS 的单字符版本
-                m_machine->waitTimedStringInput(static_cast<int>(timeout), defStr, oneInput);
+                m_machine->waitTimedStringInput(static_cast<int>(timeout), defStr, oneInput, timeupMessage);
             else
-                m_machine->waitTimedInput(static_cast<int>(timeout), defInt, oneInput);
+                m_machine->waitTimedInput(static_cast<int>(timeout), defInt, oneInput, timeupMessage);
             return m_state->getExecState();
         }
         return ExecState::WaitInput;

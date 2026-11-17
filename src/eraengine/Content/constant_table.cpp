@@ -132,7 +132,8 @@ bool ConstantTable::loadCsvFile(const QString& filePath, const QString& tableKey
     return true;
 }
 
-int ConstantTable::loadCsvDirectory(const QString& csvDir, bool recursive) {
+int ConstantTable::loadCsvDirectory(const QString& csvDir, bool recursive,
+                                    DirectoryLoadMode order) {
     // 薄壳：一次预扫描后查树装载（每目录只一次 provider 往返，见 collectTree）。
     // 保留原「目录不存在」告警语义。
     QDir dir(csvDir);
@@ -140,79 +141,47 @@ int ConstantTable::loadCsvDirectory(const QString& csvDir, bool recursive) {
         qWarning() << "[load] 常量名表目录不存在:" << csvDir;
         return 0;
     }
-    return loadCsvDirectory(FileSystem::collectTree(csvDir), recursive);
+    return loadCsvDirectory(FileSystem::collectTree(csvDir), recursive, {}, nullptr, order);
 }
-
-namespace {
-
-// 候选 CSV 文件数（进度条分母；纯内存遍历，零 provider 往返）。
-void countCsvCandidates(const DirNode& n, bool recursive, int& total)
-{
-    for (const DirEntry& f : n.files) {
-        if (!f.name.endsWith(QLatin1String(".csv"), Qt::CaseInsensitive)) continue;
-        const QString key = QFileInfo(f.name).completeBaseName().toUpper();
-        if (key.startsWith(QLatin1Char('_'))) continue;   // _Rename 等不是常量表
-        ++total;
-    }
-    if (!recursive) return;
-    for (const DirNode& sub : n.subdirs) countCsvCandidates(sub, true, total);
-}
-
-} // namespace
 
 int ConstantTable::loadCsvDirectory(const DirNode& tree, bool recursive,
                                     const std::function<void(int done, int total)>& onProgress,
-                                    CsvTextTable* texts)
+                                    CsvTextTable* texts, DirectoryLoadMode order)
 {
-    // 文本表的唯一副本：调用方给了就共用（装载链：常量名表 → 角色 CSV），
-    // 没给就自建一个（测试/独立调用方；每文件仍只读一次）。
     CsvTextTable local;
     CsvTextTable& src = texts ? *texts : local;
-    int total = 0;
-    countCsvCandidates(tree, recursive, total);
-    int done = 0;
-    const int loaded = loadCsvTreeInto(tree, recursive, onProgress, done, total, src);
-    if (onProgress && total > 0) onProgress(total, total);   // 收尾到 100%
-    return loaded;
-}
 
-int ConstantTable::loadCsvTreeInto(const DirNode& node, bool recursive,
-                                   const std::function<void(int done, int total)>& onProgress,
-                                   int& done, int total, CsvTextTable& texts) {
+    // SAF paths can contain opaque IDs: table keys must use the provider's
+    // display name, never QFileInfo(path). File order comes from the shared
+    // traversal so constant tables and character templates select identically.
+    QHash<QString, QString> keys;
+    const auto collectKeys = [&](const DirNode& node, const auto& self) -> void {
+        for (const DirEntry& file : node.files) {
+            if (!file.name.endsWith(QLatin1String(".csv"), Qt::CaseInsensitive)) continue;
+            const QString key = tableKeyOf(file.name);
+            if (!key.startsWith(QLatin1Char('_'))) keys.insert(file.path, key);
+        }
+        if (recursive)
+            for (const DirNode& child : node.subdirs) self(child, self);
+    };
+    collectKeys(tree, collectKeys);
+    const QStringList files = FileSystem::listFilesFromTree(tree, {QStringLiteral(".csv")},
+                                                          recursive, order);
+    const int total = keys.size();
+    int done = 0;
     int loaded = 0;
-    // The shared tree is in provider order; CSV duplicate resolution retains
-    // the legacy QDir::Name order without mutating that snapshot.
-    auto files = node.files;
-    std::sort(files.begin(), files.end(), [](const DirEntry& a, const DirEntry& b) {
-        return a.name < b.name;
-    });
-    for (const DirEntry& f : files) {
-        if (!f.name.endsWith(QLatin1String(".csv"), Qt::CaseInsensitive)) continue;
-        // _Rename/_Replace/_default/_fixed 不是常量表（tableKeyOf = 去扩展名大写）
-        const QString key = tableKeyOf(f.name);
-        if (key.startsWith(QLatin1Char('_'))) continue;
+    for (const QString& path : files) {
+        const auto key = keys.constFind(path);
+        if (key == keys.cend()) continue; // _Rename/_Replace/_default/_fixed
         ++done;
         if (onProgress) onProgress(done, total);
-        if (m_tables.contains(key)) continue;   // 同名（不同目录）只取先出现的
-        // 注：Chara*.csv（角色模板）也会在这里建一张名表。C# 只按固定文件名读
-        // （ABL.CSV/BASE.CSV/…），不会给它建表；本移植按「递归扫 *.csv」统一处理，
-        // 多出来的 CHARA* 表不会命中任何 `<KEY>NAME` 变量（<KEY>NAME 填充只认
-        // 已登记的系统变量），也不影响角色 CSV 装载 —— CsvTextTable 让同一份
-        // 字节只读一次，两趟共享。保留它是 test_dir_tree 钉住的不变量。
-        // f.path 已是 entryInfoList 的 absoluteFilePath()，直接读取；
-        // 不走 GamePaths::join（content:// 下每文件多一次 exists 探测）。
-        if (loadCsvFile(f.path, key, texts)) ++loaded;
+        if (m_tables.contains(key.value())) continue; // Same-name tables: first wins.
+        // Chara*.csv remains included, sharing its bytes with the character loader.
+        if (loadCsvFile(path, key.value(), src)) ++loaded;
     }
-    qDebug() << "[load] 常量名表" << node.path << ":" << loaded << "张（累计" << m_tables.size() << "张/" << m_nameCount << "名）";
-    if (recursive) {
-        QList<const DirNode*> subdirs;
-        for (const DirNode& sub : node.subdirs) subdirs.append(&sub);
-        std::sort(subdirs.begin(), subdirs.end(), [](const DirNode* a, const DirNode* b) {
-            return a->name < b->name;
-        });
-        for (const DirNode* sub : subdirs)
-            loaded += loadCsvTreeInto(*sub, true, onProgress, done, total, texts);
-    }
+    qDebug() << "[load] 常量名表" << tree.path << ":" << loaded
+             << "张（累计" << m_tables.size() << "张/" << m_nameCount << "名）";
+    if (onProgress && total > 0) onProgress(total, total);
     return loaded;
 }
 

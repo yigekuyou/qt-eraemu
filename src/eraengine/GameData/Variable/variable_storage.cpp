@@ -17,6 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "variable_storage.h"
+#include "Config/config_loader.h"
 #include "extension_save_adapter.h"
 #include <cstring>
 #include <algorithm>
@@ -29,15 +30,6 @@
 #include "ast/system_variables.h"
 #include "ast/name_interner.h"
 #include "extension_save_adapter.h"
-
-// PALAMLV/EXPLV 阈值默认表来自 C# ConfigData 的 _Replace.csv 默认值：
-//   PALAMLV {0,100,500,3000,10000,30000,60000,100000,150000,250000}
-//   EXPLV   {0,1,4,20,50,200}
-// GETPALAMLV/GETEXPLV 用第 i+1 项做阈值（C# VariableData.cs 构造时写入）。
-// 这两张表是**变量的默认值**：构造期与 RESETDATA（SetDefaultValue）共用，
-// ResetData 恢复默认值而不是清零。
-static const qint64 kPalamLvDef[] = {0, 100, 500, 3000, 10000, 30000, 60000, 100000, 150000, 250000};
-static const qint64 kExpLvDef[] = {0, 1, 4, 20, 50, 200};
 
 namespace {
 
@@ -93,8 +85,7 @@ VariableStorage::VariableStorage(QObject *parent)
 		m_losebase.fill(0, 1000);
 		m_palamlv.fill(0, 1000);
 		m_explv.fill(0, 1000);
-		for (size_t i = 0; i < std::size(kPalamLvDef); ++i) m_palamlv[i] = kPalamLvDef[i];
-		for (size_t i = 0; i < std::size(kExpLvDef); ++i) m_explv[i] = kExpLvDef[i];
+		restoreReplaceDefaults();
 		m_ejac.fill(0, 1000);
 		m_prevcom.fill(0, 1000);
 		m_selectcom.fill(0, 1000);
@@ -526,6 +517,9 @@ void VariableStorage::writeCharaIntSlot(const QString& storageKey, int charaSlot
     const qint64 slot = charaWriteSlot(m_charaIntSlots, storageKey, charaSlot, offset, elements);
     if (slot < 0) return;
     m_charaIntSlots[storageKey].cells[qsizetype(slot)] = value;
+    if (m_charaList.isEmpty() && !m_charaTemplatesReady
+        && storageKey == QLatin1String("RELATION"))
+        m_csvRelationIndices[charaSlot].insert(int(offset));
 }
 
 void VariableStorage::writeCharaStrSlot(const QString& storageKey, int charaSlot,
@@ -711,6 +705,8 @@ void VariableStorage::clearForReload()
     std::swap(m_charaSp, defaults.m_charaSp);
     std::swap(m_existCsv, defaults.m_existCsv);
     std::swap(m_charaTemplatesReady, defaults.m_charaTemplatesReady);
+    std::swap(m_replaceDefaults, defaults.m_replaceDefaults);
+    std::swap(m_csvRelationIndices, defaults.m_csvRelationIndices);
     std::swap(m_variableTypes, defaults.m_variableTypes);
     std::swap(m_variableIdentifiers, defaults.m_variableIdentifiers);
     std::swap(m_variableConfig, defaults.m_variableConfig);
@@ -730,6 +726,51 @@ bool VariableStorage::loadVariableSizesFromText(const QString& text, const QStri
 		applyVariableSizes();
 		qDebug() << "[var] VariableSize 加载:" << label;
 		return true;
+}
+
+void VariableStorage::loadReplaceDefaults(const ConfigLoader& config)
+{
+    // IntList values use '/' in C# ConfigItem<List<Int64>>. Parse as Int64,
+    // never through ConfigLoader::getInt/configInt (which narrow to int).
+    ReplaceDefaults defaults;
+    const auto readList = [&config](const QString& key, QList<qint64>& target) {
+        const QString text = config.configText(key);
+        if (text.trimmed().isEmpty()) return;
+        QList<qint64> values;
+        for (const QString& part : text.split(QLatin1Char('/'))) {
+            bool ok = false;
+            const qint64 value = part.trimmed().toLongLong(&ok);
+            if (!ok) return;
+            values.append(value);
+        }
+        target = std::move(values);
+    };
+    const auto readInteger = [&config](const QString& key, qint64& target) {
+        bool ok = false;
+        const qint64 value = config.configText(key).trimmed().toLongLong(&ok);
+        if (ok) target = value;
+    };
+    readList(QStringLiteral("汚れの初期値"), defaults.stain);
+    readList(QStringLiteral("EXPLVの初期値"), defaults.explv);
+    readList(QStringLiteral("PALAMLVの初期値"), defaults.palamlv);
+    readInteger(QStringLiteral("PBANDの初期値"), defaults.pband);
+    readInteger(QStringLiteral("RELATIONの初期値"), defaults.relation);
+    m_replaceDefaults = std::move(defaults);
+    restoreReplaceDefaults();
+}
+
+void VariableStorage::restoreReplaceDefaults()
+{
+    // VariableData.SetDefaultValue: bounded copy, zero-fill the remainder.
+    const auto restore = [](QList<qint64>& target, const QList<qint64>& defaults) {
+        target.fill(0);
+        const qsizetype count = qMin(target.size(), defaults.size());
+        for (qsizetype i = 0; i < count; ++i) target[i] = defaults.at(i);
+    };
+    restore(m_palamlv, m_replaceDefaults.palamlv);
+    restore(m_explv, m_replaceDefaults.explv);
+    m_pband.fill(0);
+    if (!m_pband.isEmpty()) m_pband[0] = m_replaceDefaults.pband;
 }
 
 // 尺寸表 -> 容器：只处理有独立容器的系统变量
@@ -1654,11 +1695,12 @@ void VariableStorage::updateInBeginTrain()
 
 void VariableStorage::resetStain(int character)
 {
-    // C# ConfigData.cs:196; setDefaultStain truncates to the configured size.
-    static constexpr qint64 defaults[] = {0, 0, 2, 1, 8};
+    // VariableEvaluator.setDefaultStain truncates and zero-fills independently
+    // of the initial CharacterData constructor (whose STAIN is all zero).
     const int size = m_variableConfig.getSize1D(QStringLiteral("STAIN"));
+    if (size <= 0 || size > kMaxMultiDimElements) return;
     for (int i = 0; i < size; ++i)
-        setCharaInt(QStringLiteral("STAIN"), character, i, i < 5 ? defaults[i] : 0);
+        setCharaInt(QStringLiteral("STAIN"), character, i, m_replaceDefaults.stain.value(i));
 }
 
 qint64 VariableStorage::getCharaInt(const QString &name, int charaId, int index) const
@@ -1792,7 +1834,34 @@ void VariableStorage::seedCharaInstance(int instance, int csvNo)
 {
     seedCharaInstance(m_charaIntSlots, m_csvIntSlots, instance, csvNo);
     seedCharaInstance(m_charaStrSlots, m_csvStrSlots, instance, csvNo);
+    seedRelation(instance, csvNo, m_csvIntSlots);
 }
+
+void VariableStorage::seedRelation(int instance, int csvNo,
+                                  const QHash<QString, CharaArena<qint64>>& templates)
+{
+    // CharacterData(constant, tmpl, varData): fill RELATION first, then
+    // overwrite only dictionary entries. Copying a zero-filled template block
+    // alone loses the distinction between an omitted field and explicit zero.
+    const QString key = QStringLiteral("RELATION");
+    ensureCharaGeometry(key);
+    const qint64 count = charaGeometry(key).elementCount;
+    if (count <= 0 || count > kMaxMultiDimElements) return;
+    auto& target = m_charaIntSlots[key];
+    const qint64 base = target.ensureBlock(instance, count);
+    if (base < 0) return;
+    std::fill_n(target.cells.begin() + qsizetype(base), qsizetype(count), m_replaceDefaults.relation);
+    const auto source = templates.constFind(key);
+    const auto indices = m_csvRelationIndices.constFind(csvNo);
+    if (source == templates.constEnd() || indices == m_csvRelationIndices.constEnd()) return;
+    for (const int index : indices.value()) {
+        if (index < 0 || index >= count) continue;
+        const qint64 slot = source.value().slotOf(csvNo, index);
+        if (slot >= 0 && slot < source.value().cells.size())
+            target.cells[qsizetype(base + index)] = source.value().cells.at(qsizetype(slot));
+    }
+}
+
 void VariableStorage::eraseCharaInstance(int instance)
 {
     eraseCharaInstance(m_charaIntSlots, instance);
@@ -1825,6 +1894,7 @@ void VariableStorage::addVoidChara()
     const int index = m_charaList.size();
     eraseCharaInstance(index);
     m_charaList.append(0);
+    seedRelation(index, -1, m_csvIntSlots);
     setCharaIntRaw(QStringLiteral("NO"), index, 0, 0);
 }
 
@@ -2008,6 +2078,7 @@ void VariableStorage::appendCharacterSnapshot(const CharacterSnapshot& snapshot)
                     target.cells[qsizetype(base + i)] = it.value().cells.value(qsizetype(source.value() + i));
             }
         }
+        if (importingTemplateBlocks) seedRelation(index, entry.number, sourceInt);
         setCharaIntRaw(QStringLiteral("NO"), index, 0, entry.number);
         if (entry.special) m_charaSp.insert(index);
     }
@@ -2157,8 +2228,7 @@ void VariableStorage::resetForNewGame()
 			zero(*p);
 		}
 		// PALAMLV/EXPLV 的默认值表非零 —— SetDefaultValue 语义是恢复默认值
-		for (size_t i = 0; i < std::size(kPalamLvDef); ++i) m_palamlv[i] = kPalamLvDef[i];
-		for (size_t i = 0; i < std::size(kExpLvDef); ++i) m_explv[i] = kExpLvDef[i];
+		restoreReplaceDefaults();
 		m_systemIntVars.clear();
 		m_systemStrVars.clear();
 		// 函数私有静态变量（键形如 `函数名\x1f变量名`，#DIM 静态局部）也要回默认
@@ -2250,6 +2320,18 @@ void VariableStorage::snapshotCharaTemplates()
 				}
 			}
 		}
+        // Compatibility callers can snapshot actual runtime instances. In
+        // that case every cell is an explicit value, rather than sparse CSV.
+        if (!m_charaList.isEmpty()) {
+            m_csvRelationIndices.clear();
+            const auto relation = m_csvIntSlots.constFind(QStringLiteral("RELATION"));
+            if (relation != m_csvIntSlots.constEnd()) {
+                const qint64 count = charaGeometry(QStringLiteral("RELATION")).elementCount;
+                for (auto it = relation.value().bases.constBegin(); it != relation.value().bases.constEnd(); ++it)
+                    for (qint64 i = 0; i < count; ++i)
+                        m_csvRelationIndices[it.key()].insert(int(i));
+            }
+        }
 		m_charaIntSlots.clear();
 		m_charaStrSlots.clear();
 		m_charaTemplatesReady = true;

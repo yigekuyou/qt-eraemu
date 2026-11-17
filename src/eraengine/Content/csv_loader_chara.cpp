@@ -48,6 +48,7 @@
 #include <algorithm>
 #include <climits>
 #include <functional>
+#include <utility>
 
 namespace {
 
@@ -70,17 +71,27 @@ bool asIndex(const QString& cell, int& out) {
     return false;
 }
 
+// Each file owns a fresh sparse template, as in both C# ConstantData trees.
+// Never parse a second file directly into the first file's character slots.
+struct CharacterTemplate {
+    int number = -1;
+    QString location;
+    QHash<QString, QHash<int, qint64>> integers;
+    QHash<QString, QHash<int, QString>> strings;
+};
+
 } // namespace
 
 int CsvLoader::loadCharaDirectory(const QString& csvDir,
                                   ConstantTable* constants,
                                   VariableStorage* storage,
-                                  bool recursive) {
+                                  bool recursive, DirectoryLoadMode order) {
     // 薄壳：一次预扫描后查树装载（每目录只一次 provider 往返，见 collectTree）。
     if (!storage) return 0;
     QDir dir(csvDir);
     if (!dir.exists()) return 0;
-    return loadCharaDirectory(FileSystem::collectTree(csvDir), constants, storage, recursive);
+    return loadCharaDirectory(FileSystem::collectTree(csvDir), constants, storage,
+                              recursive, {}, nullptr, false, order);
 }
 
 int CsvLoader::loadCharaDirectory(const DirNode& tree,
@@ -89,7 +100,7 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
                                   bool recursive,
                                   const std::function<void(int done, int total)>& onProgress,
                                   CsvTextTable* texts,
-                                  bool fillEmptyCallname) {
+                                  bool fillEmptyCallname, DirectoryLoadMode order) {
     if (!storage) return 0;
     // 文本表的唯一副本：调用方给了就共用（常量名表已读过同一批 Chara*.csv），
     // 没给就自建一个（测试/独立调用方；每文件仍只读一次）。
@@ -99,17 +110,21 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
     // 对齐 C# `Config.GetFiles(csvDir, "CHARA*.CSV")`：**文件名以 Chara 开头**
     // 的 *.csv，而不是「名为 Chara 的子目录」。
     //
-    // 对齐 EM Runtime/Config/Config.cs 的 getFiles：本目录文件先载，再按
-    // 名字序递归子目录。保留每个完整路径；basename 相同不代表角色 NO 相同。
+    // 默认对齐 EM 的本目录优先；DeepFirst 先子目录，Configured 同浅层顺序。
+    // 三种模式均遵循 recursive；basename 相同不代表角色 NO 相同。
     // recursive=false 时只收集根目录。
-    // 同 NO 仍沿用当前存储的逐字段覆盖语义：后载文件只覆盖明确提供的字段，
-    // 未提供的字段保留先载值。这不是 C# 独立 CharacterTemplate 的整体替换。
+    // Emuera/GameData/ConstantData.cs:906-914 的普通查询取首个完整模板；
+    // emuera.em/Emuera/Runtime/Script/Data/ConstantData.cs:1196-1204 同样如此。
+    // 两套 loadCharacterData 的重复 NO 都是警告，
+    // 不是逐字段合并或后文件替换。EM 的 UseSp 二分查询不能保证重复项选择，
+    // 此处按选定的共享遍历顺序确定性地保留首个模板。
     const QStringList files = FileSystem::listFilesFromTree(
-        tree, QStringList{QStringLiteral("Chara*.csv")}, recursive);
+        tree, QStringList{QStringLiteral("Chara*.csv")}, recursive, order);
 
     if (constants) constants->clearCharacterNames();
     int loadedChars = 0;
-    QSet<int> loadedNumbers;
+    QList<CharacterTemplate> templates;
+    QHash<int, QString> firstDefinitions;
     QSet<QString> reportedUnknownTypes;   // 未知类型只留痕一次（同名去重）
     int fileIndex = 0;
     const int fileTotal = files.size();
@@ -122,11 +137,12 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
         if (!ok || content.isEmpty()) continue;
         if (content.startsWith(QChar(0xFEFF))) content.remove(0, 1);   // UTF-8 BOM
 
-        qint64 charaNo = -1;
-        bool defined = false;
+        CharacterTemplate tmpl;
+        int lineNumber = 0;
         QStringList lines = content.split(QLatin1Char('\n'));
         for (QString& l : lines) l.remove(QLatin1Char('\r'));
         for (const QString& rawLine : lines) {
+            ++lineNumber;
             const int hash = rawLine.indexOf(QLatin1Char(';'));
             if (hash == 0) continue;                      // 整行注释
             const QString line = cleanCell(hash >= 0 ? rawLine.left(hash) : rawLine);
@@ -137,9 +153,20 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
 
             // 番号
             if (type == QStringLiteral("番号") || type == QLatin1String("NO")) {
+                const QString location = charaPath + QLatin1Char(':') + QString::number(lineNumber);
+                // C# loadCharacterDataFile ignores a second NO in the same file,
+                // even if its value is invalid; later fields still belong to the first NO.
+                if (tmpl.number >= 0) {
+                    qWarning().noquote() << "[load] 角色 CSV 番号が二重に定義されました:"
+                        << location << "NO" << tmpl.number << "首次定义:" << tmpl.location;
+                    continue;
+                }
                 bool okNo = false;
                 const qint64 no = tokens.value(1).toLongLong(&okNo);
-                if (okNo && no >= 0) { charaNo = no; defined = true; }
+                if (okNo && no >= 0 && no <= INT_MAX) {
+                    tmpl.number = static_cast<int>(no);
+                    tmpl.location = location;
+                }
                 continue;
             }
             // 字符串标量
@@ -149,8 +176,8 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
             else if (type == QLatin1String("NICKNAME") || type == QStringLiteral("あだ名")) strVar = QStringLiteral("NICKNAME");
             else if (type == QLatin1String("MASTERNAME") || type == QStringLiteral("主人の呼び方")) strVar = QStringLiteral("MASTERNAME");
             if (!strVar.isEmpty()) {
-                if (charaNo >= 0 && tokens.size() >= 2)
-                    storage->setCharaStr(strVar, static_cast<int>(charaNo), 0, cleanCell(tokens.at(1)));
+                if (tmpl.number >= 0 && tokens.size() >= 2)
+                    tmpl.strings[strVar].insert(0, cleanCell(tokens.at(1)));
                 continue;
             }
 
@@ -178,7 +205,7 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
                 continue;
             }
 
-            if (charaNo < 0 || tokens.size() < 2) continue;
+            if (tmpl.number < 0 || tokens.size() < 2) continue;
             const QString nameCell = cleanCell(tokens.at(1));
 
             int index = -1;
@@ -190,9 +217,8 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
                 if (index < 0) continue;                   // 名字表里没有该名字
             }
 
-            const int charaId = static_cast<int>(charaNo);
             if (isStr) {
-                storage->setCharaStr(var, charaId, index, cleanCell(tokens.value(2)));
+                tmpl.strings[var].insert(index, cleanCell(tokens.value(2)));
             } else {
                 // C#：值缺省/非数字 -> 1（素質/フラグ 的常见两列写法）
                 qint64 value = 1;
@@ -201,36 +227,49 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
                     const qint64 v = cleanCell(tokens.at(2)).toLongLong(&okV);
                     if (okV) value = v;
                 }
-                storage->setCharaInt(var, charaId, index, value);
+                tmpl.integers[var].insert(index, value);
                 // 基礎 同时初始化 MAXBASE（C# 基礎 写 Maxbase，BASE 由此派生）
                 if (var == QLatin1String("BASE"))
-                    storage->setCharaInt(QStringLiteral("MAXBASE"), charaId, index, value);
+                    tmpl.integers[QStringLiteral("MAXBASE")].insert(index, value);
             }
         }
-        if (defined) {
-            ++loadedChars;
-            loadedNumbers.insert(static_cast<int>(charaNo));
-            // 登记「该番号的角色模板存在」（EXISTCSV 用）
-            if (charaNo >= 0) storage->markCsvExists(static_cast<int>(charaNo));
+        if (tmpl.number < 0) continue;
+        ++loadedChars; // Count valid files, including diagnosed duplicate definitions.
+        if (fillEmptyCallname && tmpl.strings.value(QStringLiteral("CALLNAME")).value(0).isEmpty())
+            tmpl.strings[QStringLiteral("CALLNAME")].insert(0,
+                tmpl.strings.value(QStringLiteral("NAME")).value(0));
+
+        const auto first = firstDefinitions.constFind(tmpl.number);
+        if (first != firstDefinitions.cend()) {
+            // Both C# loadCharacterData implementations issue a level-1 warning
+            // for every additional definition. Include both physical NO locations.
+            qWarning().noquote() << "[load] 角色 CSV 番号" << tmpl.number
+                << "のキャラが複数回定義されています:" << tmpl.location
+                << "首次定义:" << first.value() << "保留首次定义的完整模板";
+        } else {
+            firstDefinitions.insert(tmpl.number, tmpl.location);
+            for (auto var = tmpl.integers.cbegin(); var != tmpl.integers.cend(); ++var)
+                for (auto cell = var.value().cbegin(); cell != var.value().cend(); ++cell)
+                    storage->setCharaInt(var.key(), tmpl.number, cell.key(), cell.value());
+            for (auto var = tmpl.strings.cbegin(); var != tmpl.strings.cend(); ++var)
+                for (auto cell = var.value().cbegin(); cell != var.value().cend(); ++cell)
+                    storage->setCharaStr(var.key(), tmpl.number, cell.key(), cell.value());
+            storage->markCsvExists(tmpl.number);
         }
+        templates.append(std::move(tmpl));
     }
-    // Apply compatibility before building name aliases and template snapshots.
-    if (fillEmptyCallname) {
-        for (const int number : loadedNumbers) {
-            if (storage->getCharaStr(QStringLiteral("CALLNAME"), number, 0).isEmpty())
-                storage->setCharaStr(QStringLiteral("CALLNAME"), number, 0,
-                    storage->getCharaStr(QStringLiteral("NAME"), number, 0));
-        }
-    }
-    // C# ConstantData.loadCharacterDataFile:1459 sorts by NO before
-    // LoadData:702-713 builds relationDic, so file order cannot pick alias owners.
+    // EM ConstantData.cs:702-716 builds relationDic from ALL independent templates,
+    // including duplicate NOs, in NO order. Keep file order for equal NOs so alias
+    // ownership is deterministic; aliases must never read the selected storage slots.
     if (constants) {
-        auto numbers = loadedNumbers.values();
-        std::sort(numbers.begin(), numbers.end());
-        for (const int number : numbers) {
+        std::stable_sort(templates.begin(), templates.end(),
+            [](const CharacterTemplate& left, const CharacterTemplate& right) {
+                return left.number < right.number;
+            });
+        for (const CharacterTemplate& tmpl : templates) {
             for (const char* field : {"NAME", "CALLNAME", "NICKNAME", "MASTERNAME"})
-                constants->addCharacterName(storage->getCharaStr(QString::fromLatin1(field),
-                    number, 0), number);
+                constants->addCharacterName(tmpl.strings.value(QString::fromLatin1(field)).value(0),
+                    tmpl.number);
         }
     }
     qDebug() << "[load] 角色 CSV" << tree.path << (recursive ? "(含子目录)" : "") << ":"

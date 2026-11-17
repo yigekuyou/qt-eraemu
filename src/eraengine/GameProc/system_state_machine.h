@@ -181,12 +181,15 @@ public:
     void waitMouseKey(int timeoutMs);
     // TINPUT/TONEINPUT time[, def[, disp]]：限时输入；超时交付缺省值（RESULT=def）。
     // oneInput 参数为兼容调用方保留；单字符提交由 runner 发布的指令名决定。
-    void waitTimedInput(int timeoutMs, qint64 defaultValue = 0, bool oneInput = false);
+    // timeupMessage is captured per request, printed only on its active timeout.
+    void waitTimedInput(int timeoutMs, qint64 defaultValue = 0, bool oneInput = false,
+                        const QString& timeupMessage = QStringLiteral("時間切れ"));
     // TWAIT 时间[, 0]：限时**任意键**等待（C# InputType.EnterKey + Timelimit）；
     //   到点自动继续，点击/回车可提前结束（区别于 skip!=0 的纯计时 Void 等待）
     void waitTimedAnyKey(int timeoutMs);
     // TINPUTS/TONEINPUTS：限时字符串输入，超时交付缺省字符串（写 RESULTS 全局槽）
-    void waitTimedStringInput(int timeoutMs, const QString& defaultValue, bool oneInput = false);
+    void waitTimedStringInput(int timeoutMs, const QString& defaultValue, bool oneInput = false,
+                              const QString& timeupMessage = QStringLiteral("時間切れ"));
     // PRINTW / WAITANYKEY：等待任意键（无超时，结果不使用）——对齐 C# Console.ReadAnyKey
     void waitAnyKey();
 

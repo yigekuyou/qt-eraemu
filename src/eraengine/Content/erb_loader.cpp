@@ -281,7 +281,7 @@ QStringList ErbLoader::collectFiles(const QString& dirPath, int depth) const {
 
     const auto nameLess = [&ordinalIgnoreCaseLess, &codePointLess, this](
                               const QString& a, const QString& b) {
-        return m_directoryLoadOrder == DirectoryLoadOrder::ShallowFirst
+        return m_directoryLoadOrder != DirectoryLoadOrder::DeepFirst
                    ? codePointLess(a, b)
                    : ordinalIgnoreCaseLess(a, b);
     };
@@ -296,7 +296,10 @@ QStringList ErbLoader::collectFiles(const QString& dirPath, int depth) const {
                   });
     }
 
+    const bool recursive = m_directoryLoadOrder != DirectoryLoadOrder::Configured
+                           || m_searchSubdirectory;
     const auto appendDirectories = [&] {
+        if (!recursive) return;
         for (const QFileInfo& d : dirEntries)
             out.append(collectFiles(childPath(d), depth + 1));
     };
@@ -304,12 +307,10 @@ QStringList ErbLoader::collectFiles(const QString& dirPath, int depth) const {
         for (const QFileInfo& fi : files)
             out.append(childPath(fi));
     };
-    if (m_directoryLoadOrder == DirectoryLoadOrder::ShallowFirst) {
-        // ee 的 ErbLoader（emuera.em/Emuera/Runtime/Script/Loader/ErbLoader.cs:50-89）
-        // 先装所有路径含 '#' 的目录，再走普通 GetFiles；该扩展仅受
-        // Config.SearchSubdirectory 控制（同文件第 51 行），本引擎的递归扫描
-        // 已开启且没有独立配置层，因此在根目录一次性实现该优先级。
-        if (depth == 0) {
+    if (m_directoryLoadOrder != DirectoryLoadOrder::DeepFirst) {
+        // ee 的 # 目录预加载仅在浅层顺序且递归启用时生效。
+        // ShallowFirst 保留始终递归；Configured 遵循 SearchSubdirectory。
+        if (depth == 0 && recursive) {
             const auto appendHashDirectories = [&](const QString& path, int scanDepth,
                                                     const auto& self) -> void {
                 if (scanDepth > kMaxScanDepth) return;
@@ -370,22 +371,25 @@ QStringList ErbLoader::collectFiles(const DirNode& tree, int depth) const {
     if (m_sortWithFilename) {
         const auto nameLess = [this](const auto* a, const auto* b) {
             return QString::compare(a->name, b->name,
-                       m_directoryLoadOrder == DirectoryLoadOrder::ShallowFirst
+                       m_directoryLoadOrder != DirectoryLoadOrder::DeepFirst
                            ? Qt::CaseSensitive : Qt::CaseInsensitive) < 0;
         };
         std::sort(directories.begin(), directories.end(), nameLess);
         std::sort(files.begin(), files.end(), nameLess);
     }
 
+    const bool recursive = m_directoryLoadOrder != DirectoryLoadOrder::Configured
+                           || m_searchSubdirectory;
     const auto appendDirectories = [&] {
+        if (!recursive) return;
         for (const DirNode* child : directories)
             out.append(collectFiles(*child, depth + 1));
     };
     const auto appendFiles = [&] {
         for (const DirEntry* file : files) out.append(file->path);
     };
-    if (m_directoryLoadOrder == DirectoryLoadOrder::ShallowFirst) {
-        if (depth == 0) {
+    if (m_directoryLoadOrder != DirectoryLoadOrder::DeepFirst) {
+        if (depth == 0 && recursive) {
             const auto appendHashDirectories = [&](const DirNode& node, int scanDepth,
                                                     const auto& self) -> void {
                 if (scanDepth > kMaxScanDepth) return;

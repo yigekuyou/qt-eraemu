@@ -191,8 +191,10 @@ public:
     void setSaveDataNosProvider(std::function<qint64()> provider) { m_saveDataNosProvider = std::move(provider); }
     [[nodiscard]] qint64 saveDataNos() const { return m_saveDataNosProvider ? m_saveDataNosProvider() : 20; }
     // MONEYSTR 显示参数读取（PRINT_SHOPITEM 的金额前后置，对齐 C# Config.MoneyLabel/MoneyFirst）
-    [[nodiscard]] QString moneyLabel() const { return m_moneyLabel; }
-    [[nodiscard]] bool moneyFirst() const { return m_moneyFirst; }
+    [[nodiscard]] QString moneyLabel() const;
+    [[nodiscard]] bool moneyFirst() const;
+    // Uses the same live configuration provider as GETCONFIGS.
+    [[nodiscard]] QString timeupLabel() const;
 
     // fork 扩展（EM 的 SETVAR）用的写入原语：把**已求值**的值写进变量节点指代的
     // 变量（整数/字符串都走这里）。解析「变量名文本 -> 变量节点」是扩展侧经
@@ -480,6 +482,7 @@ private:
     TextEncoding m_langEncoding = TextEncoding::ShiftJis;
     ConstProvider m_constProvider;   // #DIM CONST
     QSet<QString> m_reportedUnfinished;   // 「未完成」告警去重（同一函数只报一次）
+    [[nodiscard]] QString displayConfig(const QString& key, const QString& fallback) const;
     QString m_moneyLabel = QStringLiteral("$");
     bool    m_moneyFirst = true;
     QChar   m_barFilled = QLatin1Char('*');

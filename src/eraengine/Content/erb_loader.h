@@ -33,6 +33,7 @@
 #include <functional>
 #include <memory>
 #include "text_encoding.h"
+#include "GameData/file_system_io.h"
 #include "ast/logical_line.h"
 #include "ast/ast_builder.h"
 #include "ast/operand_type.h"
@@ -112,10 +113,8 @@ class ErbLoader : public QObject {
     Q_OBJECT
 
 public:
-    enum class DirectoryLoadOrder {
-        DeepFirst,
-        ShallowFirst,
-    };
+    // Keep the existing API spelling while sharing all three values with CSV.
+    using DirectoryLoadOrder = DirectoryLoadMode;
 
     explicit ErbLoader(QObject* parent = nullptr);
     ~ErbLoader() override;
@@ -180,6 +179,9 @@ public:
     void setParallelLoad(bool on) { m_parallel = on; }
     void setDirectoryLoadOrder(DirectoryLoadOrder order) { m_directoryLoadOrder = order; }
     [[nodiscard]] DirectoryLoadOrder directoryLoadOrder() const { return m_directoryLoadOrder; }
+    // Only Configured obeys this switch; the two legacy modes always recurse.
+    void setSearchSubdirectory(bool recursive) { m_searchSubdirectory = recursive; }
+    [[nodiscard]] bool searchSubdirectory() const { return m_searchSubdirectory; }
 
     // 文本读取编码（Auto = 逐文件嗅探；可强制 UTF-8 / Shift-JIS）
     void setReadEncoding(TextEncoding enc) { m_readEncoding = enc; }
@@ -443,6 +445,7 @@ private:
     // 可退回串行（dump_lines --serial 取非默认值，可复核一致性）。
     bool m_parallel = true;
     DirectoryLoadOrder m_directoryLoadOrder = DirectoryLoadOrder::DeepFirst;
+    bool m_searchSubdirectory = false;
     // 后台解析块大小：解析在后台线程池，块大 → 调度轮次少、吞吐高
     // （eraTW 实测 64/块比 16/块总耗时少 ~2s）。
     static constexpr int kDefaultChunkSize = 64;

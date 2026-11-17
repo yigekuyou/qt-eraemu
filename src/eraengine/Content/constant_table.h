@@ -48,12 +48,13 @@ public:
 
     // 装载 CSV 目录下的全部 *.csv（recursive = Config.SearchSubdirectory）。
     // 返回成功装载的表数量。m_loadedFiles 记录实际读到的文件。
-    int loadCsvDirectory(const QString& csvDir, bool recursive);
+    int loadCsvDirectory(const QString& csvDir, bool recursive,
+                         DirectoryLoadMode order = DirectoryLoadMode::ShallowFirst);
 
     // 树版：消费 FileSystem::collectTree 预扫描的路径树（零 provider 往返，
     // SAF 多趟遍历是加载耗时大头 —— 见 file_system_io.h 的 DirNode 注释）。
-    // 遍历顺序与路径版一致 —— 本目录文件（名序）在前、子目录递归在后，
-    // 同名表只取先出现者。recursive=false 只查树根文件。
+    // 遍历顺序与路径版一致，由共享 DirectoryLoadMode 决定；默认本目录优先。
+    // 同名表只取先出现者。三种模式均遵循 recursive；false 只查树根文件。
     // onProgress(done, total)：已处理 / 候选 CSV 文件数（在调用线程触发；
     // 供装载遮罩显示读取进度）。
     // texts：CSV 文本表（见 csv_text_table.h）。传非空时**不再读盘**，从表里取
@@ -61,7 +62,8 @@ public:
     // 传空 = 本表自建一个临时表（每个文件仍只读一次，但没有跨消费者共享）。
     int loadCsvDirectory(const DirNode& tree, bool recursive,
                          const std::function<void(int done, int total)>& onProgress = {},
-                         CsvTextTable* texts = nullptr);
+                         CsvTextTable* texts = nullptr,
+                         DirectoryLoadMode order = DirectoryLoadMode::ShallowFirst);
 
     // CSV 文件名（大小写不敏感，可带/不带 .csv）内的名字 → 行号（0 起）
     [[nodiscard]] int indexOf(const QString& csvFileName, const QString& name) const;
@@ -106,11 +108,6 @@ public:
     void clear();
 
 private:
-    // 树版递归主体：done/total 跨层累计，每处理一个候选文件回调一次进度。
-    int loadCsvTreeInto(const DirNode& node, bool recursive,
-                        const std::function<void(int done, int total)>& onProgress,
-                        int& done, int total, CsvTextTable& texts);
-
     // 解析单个 CSV 为名字表（取每行第 0 列；跳过空行与 ';' 注释）。
     // 字节从 texts 取（同一文件只读一次），解析语义只在这里。
     bool loadCsvFile(const QString& filePath, const QString& tableKey, CsvTextTable& texts);

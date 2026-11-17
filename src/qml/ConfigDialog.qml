@@ -64,6 +64,21 @@ Dialog {
                         currentIndex: Math.max(0, indexOfValue(dlg.engine.configValue(row.modelData.key)))
                         onActivated: dlg.engine.setConfigValue(row.modelData.key, currentValue)
                     }
+                    ComboBox {
+                        objectName: row.modelData.type === "directoryLoadMode" ? "directoryLoadModeCombo" : ""
+                        visible: row.modelData.type === "directoryLoadMode"
+                        textRole: "text"
+                        valueRole: "value"
+                        model: [
+                            { text: qsTr("深层优先"), value: "DeepFirst" },
+                            { text: qsTr("浅层优先"), value: "ShallowFirst" },
+                            { text: qsTr("遵循子目录开关"), value: "Configured" }
+                        ]
+                        // configItems() 已提供规范化的值，不依赖 ComboBox 模型的初始化顺序。
+                        currentIndex: row.modelData.value === "ShallowFirst" ? 1
+                                      : row.modelData.value === "Configured" ? 2 : 0
+                        onActivated: dlg.engine.setConfigValue(row.modelData.key, currentValue)
+                    }
                     TextField {
                         visible: row.modelData.type === "string"
                         text: dlg.engine.configValue(row.modelData.key)

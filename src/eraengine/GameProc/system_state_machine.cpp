@@ -714,14 +714,18 @@ void SystemStateMachine::onFramePresented() {
     m_timer(pending.ms, std::move(pending.callback));   // 这一刻起才真正倒计时
 }
 
-void SystemStateMachine::waitTimedInput(int timeoutMs, qint64 defaultValue, bool /*oneInput*/) {
+void SystemStateMachine::waitTimedInput(int timeoutMs, qint64 defaultValue, bool /*oneInput*/,
+                                        const QString& timeupMessage) {
     m_waitPreservesResult = false;
     const auto wait = ++m_waitGeneration;
     m_state->setExecState(ExecState::WaitInput);
     if (timeoutMs > 0) {
         // [qdbug] C# 原版全量：TINPUT 超时交付**缺省值**（此前恒为 0）
-        armTimedWait(timeoutMs, [this, wait, defaultValue]() {
+        armTimedWait(timeoutMs, [this, wait, defaultValue, timeupMessage]() {
             if (wait != m_waitGeneration) return;
+            // C# endTimer prints the request's message before echoing its default.
+            if (m_host.printSingleLine)
+                m_host.printSingleLine(timeupMessage);
             // C# endTimer -> RunEmueraProgram("") -> Print(default), before DoScript.
             emit timedInputCommitted(QString::number(defaultValue));
             deliverInputValues({defaultValue});
@@ -745,13 +749,16 @@ void SystemStateMachine::waitTimedAnyKey(int timeoutMs) {
 // TINPUTS：限时字符串输入；超时没输入则 RESULTS = 缺省字符串并继续
 //（RESULTS 全局，C# VariableData.cs:202）
 void SystemStateMachine::waitTimedStringInput(int timeoutMs, const QString& defaultValue,
-                                             bool /*oneInput*/) {
+                                             bool /*oneInput*/, const QString& timeupMessage) {
     m_waitPreservesResult = false;
     const auto wait = ++m_waitGeneration;
     m_state->setExecState(ExecState::WaitInput);
     if (timeoutMs > 0) {
-        armTimedWait(timeoutMs, [this, wait, defaultValue]() {
+        armTimedWait(timeoutMs, [this, wait, defaultValue, timeupMessage]() {
             if (wait != m_waitGeneration) return;
+            // C# endTimer prints the request's message before echoing its default.
+            if (m_host.printSingleLine)
+                m_host.printSingleLine(timeupMessage);
             emit timedInputCommitted(defaultValue);
             resumeString(defaultValue);
         });

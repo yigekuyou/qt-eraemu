@@ -101,8 +101,10 @@ public:
 		// TitleScreen 组件画标准标题（标题/版本/作者/年份/说明 + [0]/[1] 菜单）；
 		// QML 点菜单调用 chooseTitle() 交付输入。标题字符串来自 gameBaseData。
 		Q_PROPERTY(bool defaultTitleVisible READ defaultTitleVisible NOTIFY defaultTitleVisibleChanged)
-		Q_PROPERTY(QString titleMenu0 READ titleMenu0 CONSTANT)
-		Q_PROPERTY(QString titleMenu1 READ titleMenu1 CONSTANT)
+		Q_PROPERTY(QString titleMenu0 READ titleMenu0 NOTIFY replacementDisplayChanged)
+		Q_PROPERTY(QString titleMenu1 READ titleMenu1 NOTIFY replacementDisplayChanged)
+        Q_PROPERTY(QString loadingMessage READ loadingMessage NOTIFY replacementDisplayChanged)
+        Q_PROPERTY(QString drawLineText READ drawLineText NOTIFY replacementDisplayChanged)
     // Game base data
     GameBaseData* gameBaseData() { return &m_gameBaseData; }
     
@@ -166,8 +168,10 @@ public:
         emit defaultTitleVisibleChanged();
     }
     // 标准标题的 [0]/[1] 菜单文案（对齐 C# Config.TitleMenuString0/1）
-    [[nodiscard]] QString titleMenu0() const { return QStringLiteral("开始游戏"); }
-    [[nodiscard]] QString titleMenu1() const { return QStringLiteral("读取存档"); }
+    [[nodiscard]] QString titleMenu0() const { return m_configLoader.configText(QStringLiteral("システムメニュー0")); }
+    [[nodiscard]] QString titleMenu1() const { return m_configLoader.configText(QStringLiteral("システムメニュー1")); }
+    [[nodiscard]] QString loadingMessage() const { return m_configLoader.configText(QStringLiteral("起動時簡略表示")); }
+    [[nodiscard]] QString drawLineText() const { return m_configLoader.configText(QStringLiteral("DRAWLINE文字")); }
     // QML 标准标题点菜单：交付选择（0/1）并收起标题界面
     Q_INVOKABLE void chooseTitle(int index);
 
@@ -315,6 +319,7 @@ signals:
     void loadHeartbeatChanged();
     // 标准标题画面（QML）的显示状态变化
     void defaultTitleVisibleChanged();
+    void replacementDisplayChanged();
     // 脚本执行了 QUIT（C# 侧等价关闭游戏窗口）—— GUI 层应退出应用
     void quitRequested();
     // 脚本执行了 QUIT_AND_RESTART / FORCE_QUIT_AND_RESTART（EE v11；C# 侧等价
@@ -333,7 +338,7 @@ private:
     QString m_storageRoot;
     QString m_csvDir;     // 解析后的 CSV 目录（绝对路径，实际大小写）
     QString m_erbDir;     // 解析后的 ERB 目录（绝对路径，实际大小写）
-    bool    m_searchSubdirectory = true;   // Config.SearchSubdirectory（子目录内检索）
+    bool    m_searchSubdirectory = false;   // Config.SearchSubdirectory（子目录内检索）
     ConstantTable m_constantTable;         // CSV 常量名表
     TextEncoding  m_textEncoding = TextEncoding::Auto;   // 读编码（Auto = 逐文件嗅探）
     EncodingProbeResult m_probeResult;                  // ROM 编码探测结果
@@ -388,7 +393,7 @@ private:
     void updateRootScanProgress(quint64 generation);
     // 后台 CSV 准备（常量表 + 角色模板）：SAF 上是 ~60s 的
     // provider 往返，放后台线程执行，主线程不被占住（见 reloadAsync）。
-    QFutureWatcher<void> m_csvPrepWatcher;
+    QFutureWatcher<QString> m_csvPrepWatcher;
     QMetaObject::Connection m_csvPrepConn;
     qint64 m_loadChainStartMs = 0;   // 本轮装载起点（进度「已耗时」的时间基准）
     bool m_hasError = false;   // 最近一次执行出错（状态灯）
@@ -396,7 +401,7 @@ private:
     bool resolveGameDirs(bool rootTreeReady = false);          // 解析 CSV/ERB 目录（绝对路径 + 实际大小写）
     [[nodiscard]] const DirNode& csvTree();   // 借用根目录快照中的 CSV 子树
     void loadConfigFiles();          // _default.config / emuera.config / _fixed.config
-    void loadConstantData(CsvTextTable* texts = nullptr);         // CSV 目录内的常量数据（VariableSize 等）
+    QString loadConstantData(CsvTextTable* texts = nullptr);         // CSV 目录内的常量数据（VariableSize 等）
     void collectEntryPoints();       // 从已装载 AST 收集入口点（不再二次扫文件）
     void resolveTextConfig();        // 从配置读编码/子目录检索设置（Config.SearchSubdirectory 等）
     void loadFinishedHook();         // 装载完成后的统一收尾（日志/告警）

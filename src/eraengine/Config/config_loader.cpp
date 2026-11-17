@@ -427,6 +427,8 @@ const QList<ConfigItem>& configItemTable() {
         {QStringLiteral("背景色"),                       QStringLiteral("0,0,0"),          ConfigType::Color, {QStringLiteral("BackColor")}},
         {QStringLiteral("選択中文字色"),                 QStringLiteral("255,255,0"),      ConfigType::Color, {QStringLiteral("FocusColor")}},
         {QStringLiteral("履歴文字色"),                    QStringLiteral("192,192,192"),   ConfigType::Color, {QStringLiteral("LogColor")}},
+        // Engine directory policy; independent of the C# GETCONFIG whitelist.
+        {QStringLiteral("DirectoryLoadMode"),             QStringLiteral("ShallowFirst"), ConfigType::Text, {}},
         // ---- <string> ----
         {QStringLiteral("フォント名"),                   QStringLiteral("ＭＳ ゴシック"),  ConfigType::Text,  {QStringLiteral("FontName")}},
         {QStringLiteral("お金の単位"),                   QStringLiteral("$"),              ConfigType::Text,  {}},

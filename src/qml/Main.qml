@@ -967,7 +967,19 @@ ApplicationWindow {
             spacing: 12
 
             Text {
+                objectName: "loadingMessage"
+                width: parent.width
+                visible: statusStrip.loading && text !== ""
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                text: eraEngine.loadingMessage
+                color: "white"
+                font.pixelSize: 20
+            }
+            Text {
                 anchors.horizontalCenter: parent.horizontalCenter
+                textFormat: Text.PlainText
                 text: gameLibrary.busy ? qsTr("正在准备游戏…")
                       : (eraEngine.loadStage !== ""
                          ? qsTr("装载中：%1").arg(eraEngine.loadStage)

@@ -49,6 +49,14 @@ enum class FileAccessMode {
     Append
 };
 
+// Directory selection order shared by ERB and CSV loaders.
+// Configured uses ShallowFirst ordering; each caller supplies its recursion policy.
+enum class DirectoryLoadMode {
+    DeepFirst,
+    ShallowFirst,
+    Configured
+};
+
 // ---------------------------------------------------------------------------
 // 路径树 —— 一次预扫描形成的目录清单快照。
 // Android SAF（content://）下每次目录列举都是 DocumentsProvider 跨进程往返
@@ -131,10 +139,13 @@ public:
                                             const TreeScanProgress& onProgress = {});
 
     // 与 listFiles(dirPath, suffixes, recursive) 语义一致的纯内存查树（零 provider 往返）：
+    // order 只控制先子目录/先本目录；三种模式都遵循传入的 recursive。
+    // Configured 使用 ShallowFirst 的名字序与遍历序，不应用 ERB 的 # 目录优先。
     // 按显示名匹配：*.csv 通配符、.csv 后缀、Item.csv 完整文件名，均忽略大小写，返回条目的完整路径（DirEntry::path）。
     [[nodiscard]] static QStringList listFilesFromTree(const DirNode& root,
                                                        const QStringList& suffixes,
-                                                       bool recursive);
+                                                       bool recursive,
+                                                       DirectoryLoadMode order = DirectoryLoadMode::ShallowFirst);
     
     // File operations
     IoResult readFile(const QString& filePath, QString& content);

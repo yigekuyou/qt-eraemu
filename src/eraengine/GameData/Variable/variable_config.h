@@ -43,6 +43,8 @@ public:
     VariableConfig();
     
     // 只解析：字节已由 CsvTextTable 读过（一次）——见 csv_text_table.h
+    // 协调主变量/名称数组尺寸；CDFLAG 声明冲突或名称维度乘积超限时
+    // 返回 false 并保留本次调用前的尺寸。单行整数解析失败仍忽略该行。
     bool loadFromText(const QString& text);
     void loadDefaults();
     void loadExtensionSettings(const QStringList& texts, bool ignoreCase);

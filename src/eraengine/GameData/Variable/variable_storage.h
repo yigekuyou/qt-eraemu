@@ -65,6 +65,8 @@
     return s;
 }
 
+class ConfigLoader;
+
 namespace forkmap { struct Store; }
 namespace forkxml { struct Store; }
 namespace forkdt { struct Store; }
@@ -131,6 +133,10 @@ public:
 		// 尺寸表 -> 容器（只有 loadVariableSizesFromText 一个调用点）。
 		// 拆开是为了「解析一次、施加一次」各只有一处。
 		void applyVariableSizes();
+
+        // Call after VariableSize.csv has fixed the dimensions and before loading
+        // character CSVs. Copies values; reset/new game retain them, reload clears them.
+        void loadReplaceDefaults(const ConfigLoader& config);
 		[[nodiscard]] const VariableConfig& variableConfig() const { return m_variableConfig; }
 
 		// ================= 全局整型 (支持 1D/2D/3D) =================
@@ -947,6 +953,9 @@ private:
 		template <typename Cell>
 		QHash<QString, CharaArena<Cell>> makeCsvSnapshot(const QHash<QString, CharaArena<Cell>>& runtime) const;
 		void seedCharaInstance(int instance, int csvNo);
+        void seedRelation(int instance, int csvNo,
+                          const QHash<QString, CharaArena<qint64>>& templates);
+        void restoreReplaceDefaults();
 		void eraseCharaInstance(int instance);
 		void copyCharaInstance(int dst, int src);
 		// 形状查询的**前两步**（声明 -> VariableConfig）。shapeOf 用它，CHARADATA
@@ -983,6 +992,19 @@ private:
 		QList<FlatStringValue> m_localStrVars;
 		QList<FlatStringValue> m_argStrVars;  // ARGS
 		QHash<QString, int> m_localAliases;   // 形参名 -> LOCAL 槽位
+
+        // ConfigData replacement defaults are game metadata, not mutable ERB cells.
+        struct ReplaceDefaults {
+            QList<qint64> stain{0, 0, 2, 1, 8};
+            QList<qint64> explv{0, 1, 4, 20, 50, 200};
+            QList<qint64> palamlv{0, 100, 500, 3000, 10000, 30000, 60000, 100000, 150000, 250000};
+            qint64 pband = 4;
+            qint64 relation = 0;
+        };
+        ReplaceDefaults m_replaceDefaults;
+        // CSV RELATION is sparse: absent and explicit zero differ for ADDCHARA.
+        // Keep presence separately so CSVRELATION still returns 0 for absent entries.
+        QHash<int, QSet<int>> m_csvRelationIndices;
 
 		// System variable containers (1D arrays)
 		QList<qint64> m_day;

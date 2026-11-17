@@ -114,8 +114,8 @@ ExecutionEngine::ExecutionEngine(VariableStorage* storage, GameBaseData* gameBas
     // 「默认全启用」= 这里无条件调用；注册表自身不再装任何扩展（无构造函数副作用，
     // 也不再反向 include 扩展头文件）。
     ExtensionCatalog::install(m_extensions, m_extensionAst, m_extensionContext);
-    // 本引擎内置 EE 扩展，无法按游戏目录判定“是否 EE 系”；恒用 ee/FL3.8
-    // 口径的浅层优先。DeepFirst 只留给 ErbLoader 单元测试做对照。
+    // Keep EE/FL3.8 shallow-first as the default; EraEngine applies a game's
+    // explicit DirectoryLoadMode after reading its configuration.
     m_erbLoader.setDirectoryLoadOrder(ErbLoader::DirectoryLoadOrder::ShallowFirst);
 }
 

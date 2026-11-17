@@ -420,19 +420,26 @@ DirNode FileSystem::collectTree(const QString& dirPath, const TreeScanProgress& 
 // 全程零 provider 往返。
 QStringList FileSystem::listFilesFromTree(const DirNode& root,
                                          const QStringList& suffixes,
-                                         bool recursive)
+                                         bool recursive,
+                                         DirectoryLoadMode order)
 {
     QStringList out;
     const std::function<void(const DirNode&)> walk = [&](const DirNode& n) {
+        const auto appendDirectories = [&] {
+            if (!recursive) return;
+            QList<const DirNode*> children;
+            for (const auto& child : n.subdirs) children.append(&child);
+            std::sort(children.begin(), children.end(), [](const auto* a, const auto* b) {
+                return a->name < b->name;
+            });
+            for (const auto* sub : children) walk(*sub);
+        };
+        if (order == DirectoryLoadMode::DeepFirst) appendDirectories();
         auto files = n.files;
         std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
         for (const DirEntry& f : files)
             if (matchesFile(f.name, suffixes)) out.append(f.path);
-        if (!recursive) return;
-        QList<const DirNode*> children;
-        for (const auto& child : n.subdirs) children.append(&child);
-        std::sort(children.begin(), children.end(), [](const auto* a, const auto* b) { return a->name < b->name; });
-        for (const auto* sub : children) walk(*sub);
+        if (order != DirectoryLoadMode::DeepFirst) appendDirectories();
     };
     walk(root);
     return out;

@@ -27,6 +27,8 @@
 // 2026-10-22 存档 golden 重算：私有作用域身份由函数名改为段身份 (脚本, 段起点行)，
 // SMD 的写盘名随之变化；存档容器版本 1808 -> 1809。旧 md5 生成于「条目顺序确定性」
 // 之前（QHash 遍历序，本测试未固定种子），不可复现 —— 分类见下方 md5 断言处。
+// 2026-11-17：PBAND 构造默认值对齐 C#，仅 PBAND:0 从 0 改为 4；
+// 解码文档逐字段核对及旧 md5 复现证据见下方 golden 注释。
 // ---------------------------------------------------------------------------
 
 #include <QCoreApplication>
@@ -382,6 +384,12 @@ int main(int argc, char* argv[]) {
         // 另外，旧 golden（7c71c4f2…）生成于 36fee1c「条目顺序确定性」之前，当时
         // 顺序来自 QHash 遍历（本测试没有固定种子），字节不可复现；现行顺序是
         // (slot, 大写名) 的数据全序，下方结构断言即该契约。
+        // 2026-11-17：PBAND:0 默认值 0 -> 4，md5 从
+        // b84c72e55b6586fe045a9238f0a9c9b0（22761 字节）变为
+        // 186cd2f7924a772a1b3684b4406977dd（22762 字节）。更新前验证：
+        // 仅将新解码文档的 PBAND:0 还原为 0 再编码，即复现旧 md5；
+        // 新旧解码文档头、64 个条目的类型/名字/形状/顺序、其余全部值、
+        // 角色与扩展均相同（3112131 个整数、500 个字符串中仅此一值变化）。
         auto doc = vs.captureBinarySave(EraBinaryData::FileType::Normal);
         doc.description = "multidim-guard"; doc.uniqueCode = 7; doc.scriptVersion = 1808;
         QByteArray bytes;
@@ -389,13 +397,21 @@ int main(int argc, char* argv[]) {
         const QByteArray md5 = QCryptographicHash::hash(bytes, QCryptographicHash::Md5).toHex();
         qDebug() << "      multidim save md5 =" << md5 << "bytes =" << bytes.size();
         // 内容护栏（不只比 md5）：SMD 是唯一用户条目，形状 2x3，只有 [1][2]=99；
-        // 非 SAVEDATA 的私有 MAT 不入档。
+        // 非 SAVEDATA 的私有 MAT 不入档；PBAND 保存 C# 默认值且其余元素全 0。
         {
             EraBinaryData::Document reread;
             check(EraBinaryData::decode(bytes, reread) && reread.variables.size() == doc.variables.size(),
                   "多维存档可解码（golden 变更前的结构护栏）");
-            int smd = 0, mat = 0;
+            int smd = 0, mat = 0, pband = 0;
             for (const auto& v : reread.variables) {
+                if (v.name == QStringLiteral("PBAND")) {
+                    ++pband;
+                    QList<qint64> expected(1000, 0);
+                    expected[0] = 4;
+                    check(!v.string && v.dimensions == QList<int>({1000})
+                              && v.integers == expected && v.strings.isEmpty(),
+                          "多维存档：PBAND 整数数组长度 1000，首值 4，其余全 0（C# 默认值）");
+                }
                 if (v.name == eravar::makePrivateStorageKey(eravar::segmentKeyText("md", 0), "SMD")) {
                     ++smd;
                     check(v.dimensions == QList<int>({2, 3}) && v.integers == QList<qint64>({0,0,0,0,0,99}),
@@ -404,8 +420,9 @@ int main(int argc, char* argv[]) {
                 if (v.name.contains(QLatin1Char('\x1f')) && v.name.endsWith(QLatin1String("MAT"))) ++mat;
             }
             check(smd == 1 && mat == 0, "多维存档：只有 SAVEDATA 的私有条目入档");
+            check(pband == 1, "多维存档：恰有一个 PBAND 条目");
         }
-        check(md5 == QByteArrayLiteral("b84c72e55b6586fe045a9238f0a9c9b0"),
+        check(md5 == QByteArrayLiteral("186cd2f7924a772a1b3684b4406977dd"),
               QString("多维存档字节 md5（实得 %1）").arg(QString::fromLatin1(md5)));
     }
 

@@ -67,6 +67,28 @@ Item {
         return value === undefined || value === null ? "" : value;
     }
 
+    // PrintBar 重复 DRAWLINE文字；按实际字体宽度铺满，空串也保留空行。
+    component DrawLine: Text {
+        id: separator
+        width: parent.width
+        height: root.lineH
+        textFormat: Text.PlainText
+        wrapMode: Text.NoWrap
+        clip: true
+        color: root.fore
+        font.family: root.family
+        font.pixelSize: root.px
+        text: metrics.advanceWidth > 0
+              ? metrics.text.repeat(Math.max(0, Math.floor(width / metrics.advanceWidth)))
+              : ""
+
+        TextMetrics {
+            id: metrics
+            font: separator.font
+            text: root.engine ? root.engine.drawLineText : ""
+        }
+    }
+
     // 背景（舞台本身已有底色；这里再铺一层，避免控制台残影透出）
     Rectangle {
         anchors.fill: parent
@@ -77,15 +99,10 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
         spacing: 2
-        width: Math.min(parent.width - 20, 60 * root.px)
+        width: Math.max(0, Math.min(parent.width - 20, 60 * root.px))
 
         // 顶部分隔条（C# PrintBar）
-        Rectangle {
-            width: parent.width
-            height: 1
-            color: root.fore
-            opacity: 0.8
-        }
+        DrawLine { objectName: "titleDrawLineTop" }
 
         // 居中标题 / 版本 / 作者 / (年份)
         Text {
@@ -142,12 +159,7 @@ Item {
         }
 
         // 中部分隔条
-        Rectangle {
-            width: parent.width
-            height: 1
-            color: root.fore
-            opacity: 0.8
-        }
+        DrawLine { objectName: "titleDrawLineMiddle" }
         Item { width: 1; height: root.lineH / 2 }
 
         // [0] 从头开始 / [1] 读档 —— 与 C# 的 SelectCase 值一致（0 / 1）
@@ -178,11 +190,6 @@ Item {
         }
 
         // 底部分隔条
-        Rectangle {
-            width: parent.width
-            height: 1
-            color: root.fore
-            opacity: 0.8
-        }
+        DrawLine { objectName: "titleDrawLineBottom" }
     }
 }

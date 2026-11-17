@@ -138,6 +138,8 @@ void EraEngine::clearLoadedGame() {
         m_constantTable.clear();
         m_gameBaseData.clear();
         m_configLoader.clearFiles();
+        m_executionEngine.setDrawLineString(drawLineText());
+        emit replacementDisplayChanged();
         m_scriptProcessor.clear();
         m_eventManager.clearEventQueue();
         m_console.notifyInputDone();
@@ -172,6 +174,12 @@ EraEngine::EraEngine(QObject *parent)
 		// eraengine::diagTr() 才会命中 .qm（未提供 .qm 时原样输出中文源文本）。
 		// 幂等，重复构造 EraEngine 不会重复安装。
 		eraengine::installTranslators();
+        connect(&m_configLoader, &ConfigLoader::configChanged, this,
+                [this](const QString& key, const QString&) {
+            if (key == QStringLiteral("DRAWLINE文字"))
+                m_executionEngine.setDrawLineString(drawLineText());
+            emit replacementDisplayChanged();
+        });
 
 		// Set variable storage in parse table for condition evaluation
 		m_parseTable.setVariableStorage(&m_variableStorage);
@@ -537,10 +545,7 @@ EraEngine::EraEngine(QObject *parent)
 		m_guiManager.setConsole(&m_console);
 		// 显示层的排版口径：DRAWLINE 用字符（C# 「DRAWLINE文字」，默认 "-"）与
 		// 一行最大单位数（DrawableWidth / 列宽）—— 与 GuiManager 的窗口宽保持同步
-		m_executionEngine.setDrawLineString(
-			m_configLoader.hasConfig(QStringLiteral("DRAWLINE文字"))
-				? m_configLoader.getConfig(QStringLiteral("DRAWLINE文字"))
-				: QStringLiteral("-"));
+		m_executionEngine.setDrawLineString(drawLineText());
 		m_executionEngine.setMaxLineUnits(
 			qMax(1, m_guiManager.windowWidth() / qMax(1, m_guiManager.fontSize() / 2)));
 		// 逻辑网格：脚本看到的列/行数固定为「配置窗口 ÷ 单元格像素」。
@@ -971,7 +976,13 @@ void EraEngine::reload()
 				// 读取（loadConstantData 收尾释放，不长期驻留）。
 				CsvTextTable csvText;
 				loadGameBaseData(&csvText);
-				loadConstantData(&csvText);
+                const QString csvError = loadConstantData(&csvText);
+                if (!csvError.isEmpty()) {
+                    reportExecutionError(csvError);
+                    emit scriptsLoaded(false);
+                    resetLoadHeartbeat();
+                    return;
+                }
 
 				// 脚本：只从 ERB 目录装载
 				// 先清掉上一局的解析数据：loadScript 是增量 append（同名事件
@@ -1110,11 +1121,13 @@ void EraEngine::loadConfigFiles()
             QStringLiteral("読み込み順をファイル名順にソートする"), true));
 		// 界面设置（字体/字号/行高/颜色/帧率/窗口…）从配置读入（对齐 C# ConfigData）
 		m_guiManager.loadFromConfig(m_configLoader);
+        m_executionEngine.setDrawLineString(drawLineText());
+        emit replacementDisplayChanged();
 }
 
-void EraEngine::loadConstantData(CsvTextTable* texts)
+QString EraEngine::loadConstantData(CsvTextTable* texts)
 {
-		if (m_csvDir.isEmpty()) return;
+		if (m_csvDir.isEmpty()) return {};
 
 		// CSV 文本表：调用方（装载链）给的同一张表，或自建一张临时表
 		// （独立调用方；每文件仍只读一次，但没有跨消费者共享）。
@@ -1145,9 +1158,7 @@ void EraEngine::loadConstantData(CsvTextTable* texts)
 		    [&reportProgress](int done, int total) {
 				reportProgress(QStringLiteral("读取 CSV 常量表"), done, total);
 		    },
-		    &csvText);
-
-
+		    &csvText, m_executionEngine.getErbLoader().directoryLoadOrder());
 
 		// 变量尺寸表（对齐 C# VariableData 读取 VariableSize.CSV）
 		int sizesLoaded = 0;
@@ -1158,12 +1169,13 @@ void EraEngine::loadConstantData(CsvTextTable* texts)
 				bool textOk = false;
 				const QString sizeText = csvText.get(path, &textOk);
 				if (!textOk) {
-						qWarning() << "[var] VariableSize 加载失败:" << path;
-						continue;
+                        return QStringLiteral("VariableSize CSV 读取失败: %1").arg(path);
 				}
-				if (m_variableStorage.loadVariableSizesFromText(sizeText, path))
-						++sizesLoaded;
+                if (!m_variableStorage.loadVariableSizesFromText(sizeText, path))
+                    return QStringLiteral("VariableSize CSV 尺寸协调失败: %1").arg(path);
+                ++sizesLoaded;
 		}
+        m_variableStorage.loadReplaceDefaults(m_configLoader);
 		// STR 变量本身：文档明确「Str.csv 的数据保存在这里」——string[0..19999]，
 		// 第一列是字符串编号、第二列是字符串（值），与 <VAR>NAME 名表是两回事
 		// （NAME 数组另行填充；STR 的值来自 Str.csv）。
@@ -1233,14 +1245,10 @@ void EraEngine::loadConstantData(CsvTextTable* texts)
 		// hasSystemVariable -> getSystemVariable（此前无 ITEMPRICE 分支，恒 0），
 		// 写进 m_globalInt1D 等于没填 —— 这就是「隙間商店价格全为 $0」的回归。
 		{
-			// C# 是 csvDir + "ITEM.CSV" 顶层直拼（不递归）；eraH 的 Item.csv 也在
-			// 顶层。先查树顶层（零往返），未命中再全树兜底 —— 此前的递归查找
-			// 为一个顶层文件把整棵树重新走了一遍（eraH 实测 69 秒）。
-			QStringList itemCandidates = FileSystem::listFilesFromTree(
-			    csvTree(), QStringList{QStringLiteral("Item.csv")}, false);
-			if (itemCandidates.isEmpty())
-					itemCandidates = FileSystem::listFilesFromTree(
-					    csvTree(), QStringList{QStringLiteral("Item.csv")}, m_searchSubdirectory);
+			// Names and prices must select the same Item.csv in every mode.
+            const QStringList itemCandidates = FileSystem::listFilesFromTree(
+                csvTree(), {QStringLiteral("Item.csv")}, m_searchSubdirectory,
+                m_executionEngine.getErbLoader().directoryLoadOrder());
 			if (!itemCandidates.isEmpty()) {
 				// Item.csv 的字节与常量名表共用（同一次读取）
 				bool itemTextOk = false;
@@ -1285,7 +1293,8 @@ void EraEngine::loadConstantData(CsvTextTable* texts)
 				reportProgress(QStringLiteral("读取角色 CSV"), done, total);
 		    },
             &csvText, m_configLoader.getBool(
-                QStringLiteral("CALLNAMEが空文字列の時にNAMEを代入する"), false));
+                QStringLiteral("CALLNAMEが空文字列の時にNAMEを代入する"), false),
+            m_executionEngine.getErbLoader().directoryLoadOrder());
 		// CSV* 系函数读「模板值」：装载完角色 CSV 后立刻快照一份
 		// （此后脚本对 VAR:角色:下标 的修改不再污染模板）
 		m_variableStorage.snapshotCharaTemplates();
@@ -1305,6 +1314,7 @@ void EraEngine::loadConstantData(CsvTextTable* texts)
 		// TRAINNAME 名表不在这里刷新：本函数现在跑在**后台线程**（reloadAsync 的
 		// CSV 准备），而 SystemStateMachine 是主线程 QObject。刷新由调用方在
 		// 主线程完成（reloadAsync 的完成回调、startErbLoadAsync 之前那一步）。
+        return {};
 }
 
 // 从已加载配置里取「编码 / 子目录检索」等引擎级设置
@@ -1381,6 +1391,16 @@ void EraEngine::resolveTextConfig()
 		    && fallback != TextEncoding::Latin1) {
 				loadConfigFiles();   // 内部会先清空，避免重复累积
 		}
+
+        // Resolve again after a possible encoding retry, then apply the same
+        // directory mode to ERB and CSV consumers for this load generation.
+        m_searchSubdirectory = m_configLoader.getBool(QStringLiteral("サブディレクトリを検索する"), false);
+        auto& loader = m_executionEngine.getErbLoader();
+        const QString mode = configValue(QStringLiteral("DirectoryLoadMode"));
+        loader.setDirectoryLoadOrder(mode == QLatin1String("DeepFirst") ? DirectoryLoadMode::DeepFirst
+            : mode == QLatin1String("Configured") ? DirectoryLoadMode::Configured
+            : DirectoryLoadMode::ShallowFirst);
+        loader.setSearchSubdirectory(m_searchSubdirectory);
 
 		qDebug() << "[EraEngine] 文本编码:" << TextCodecUtil::name(enc)
 		         << " 回退编码:" << TextCodecUtil::name(fallback)
@@ -1571,6 +1591,7 @@ QVariantList EraEngine::configItems() const
         {QStringLiteral("ユーザー関数の全ての引数の省略を許可する"),QStringLiteral("bool"),QStringLiteral("システム")},
         {QStringLiteral("ユーザー関数の引数に自動的にTOSTRを補完する"),QStringLiteral("bool"),QStringLiteral("システム")},
         {QStringLiteral("FORM中の三連記号を展開しない"),QStringLiteral("bool"),QStringLiteral("システム")},
+        {QStringLiteral("DirectoryLoadMode"),QStringLiteral("directoryLoadMode"),QStringLiteral("システム")},
         {QStringLiteral("RealRounding"),QStringLiteral("rounding"),QStringLiteral("システム")},
         {QStringLiteral("TIMESの計算をeramakerにあわせる"),QStringLiteral("bool"),QStringLiteral("システム")},
         {QStringLiteral("キャラクタ変数の引数を補完しない"),QStringLiteral("bool"),QStringLiteral("システム")},
@@ -1619,6 +1640,11 @@ QVariantList EraEngine::configItems() const
 }
 
 QString EraEngine::configValue(const QString& key) const {
+    if (key == QLatin1String("DirectoryLoadMode")) {
+        const QString value = m_configLoader.configText(key);
+        return value == QLatin1String("DeepFirst") || value == QLatin1String("Configured")
+            ? value : QStringLiteral("ShallowFirst");
+    }
     if (key == QLatin1String("RealRounding")) {
         const QString value = m_configLoader.getConfig(key);
         return value == QLatin1String("floor") || value == QLatin1String("ceil") ? value : QStringLiteral("round");
@@ -1629,8 +1655,9 @@ bool EraEngine::setConfigValue(const QString& key, const QString& value)
 {
     if (key == QLatin1String("RealRounding") && value != QLatin1String("round")
         && value != QLatin1String("floor") && value != QLatin1String("ceil")) return false;
+    if (key == QLatin1String("DirectoryLoadMode") && value != QLatin1String("DeepFirst")
+        && value != QLatin1String("ShallowFirst") && value != QLatin1String("Configured")) return false;
     m_configLoader.setConfig(key, value);
-    emit m_configLoader.configChanged(key, value);
     return true;
 }
 
@@ -1828,10 +1855,16 @@ void EraEngine::reloadAsync()
             setLoadStageText(QStringLiteral("CSV 常量/角色准备"));
             if (prepGeneration != m_loadGeneration) return;
             const qint64 csvStartMs = QDateTime::currentMSecsSinceEpoch();
-            m_csvPrepConn = connect(&m_csvPrepWatcher, &QFutureWatcher<void>::finished, this,
+            m_csvPrepConn = connect(&m_csvPrepWatcher, &QFutureWatcher<QString>::finished, this,
                                    [this, prepGeneration, csvStartMs]() {
                 if (prepGeneration != m_loadGeneration) return;
                 disconnect(m_csvPrepConn);
+                const QString csvError = m_csvPrepWatcher.result();
+                if (!csvError.isEmpty()) {
+                    reportExecutionError(csvError);
+                    completeAsyncLoad(false);
+                    return;
+                }
                 m_scriptProcessor.clear();
                 qInfo() << "[EraEngine] async CSV preparation completed in"
                         << (QDateTime::currentMSecsSinceEpoch() - csvStartMs) << "ms";
@@ -1839,7 +1872,7 @@ void EraEngine::reloadAsync()
                 startErbLoadAsync(prepGeneration);
             });
             m_csvPrepWatcher.setFuture(QtConcurrent::run([this, csvText]() {
-                loadConstantData(csvText.get());
+                return loadConstantData(csvText.get());
             }));
         });
         m_rootScanWatcher.setFuture(QtConcurrent::run([this, root]() {
@@ -2304,8 +2337,8 @@ void EraEngine::buildSystemHost()
 		                                                  QStringLiteral("PrintCPerLine")}, 3); };
 		host.compatiCallEvent = [boolCfg]() { return boolCfg({QStringLiteral("イベント関数のCALLを許可する"),
 		                                                       QStringLiteral("CompatiCallEvent")}, false); };
-		host.titleMenuString = [](int index) {
-				return index == 0 ? QStringLiteral("开始游戏") : QStringLiteral("读取存档");
+		host.titleMenuString = [this](int index) {
+				return index == 0 ? titleMenu0() : titleMenu1();
 		};
 
 		// ---- 标准标题画面（QML 渲染）----

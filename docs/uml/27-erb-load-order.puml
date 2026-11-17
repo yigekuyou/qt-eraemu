@@ -21,10 +21,13 @@ end note
 note right
   ExecutionEngine 构造时显式设置 ShallowFirst。
   单独构造的 ErbLoader 默认 DeepFirst。
-  策略是正式枚举，不依赖 eeExtensionsInstalled 开关。
+  EraEngine 按 DirectoryLoadMode 配置覆盖该缺省值；QML 配置页可选三种模式。
+  DeepFirst/ShallowFirst 保留始终递归，Configured 采用浅层顺序，
+  仅此新增模式遵循 SearchSubdirectory，关闭时也不扫描 # 目录。
+  CSV 共享该模式的深/浅顺序，但三种模式均遵循 CSV 的递归开关。
 end note
-if (ShallowFirst?) then (yes)
-  :根入口预扫描子目录\n目录名 contains('#') 就优先 collectFiles\n不含 # 的目录继续递归寻找;
+if (ShallowFirst / Configured?) then (yes)
+  :实际递归启用时，根入口预扫描子目录\n目录名 contains('#') 就优先 collectFiles\n不含 # 的目录继续递归寻找;
   :普通递归：本目录文件先，再子目录\nYES：目录与文件按大小写敏感 UTF-16 序排序
 NO：保留 provider 枚举顺序;
   :仅根入口按文件路径去重\n保留第一次出现的位置;

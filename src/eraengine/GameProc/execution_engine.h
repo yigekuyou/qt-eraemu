@@ -105,7 +105,7 @@ public:
     void setMaxLineUnits(int n) { if (n > 0) m_maxLineUnits = n; }
     [[nodiscard]] int maxLineUnits() const { return m_maxLineUnits; }
     // 当前文字颜色 / 字体样式（GETCOLOR / GETSTYLE）
-    [[nodiscard]] qint64 currentColorValue() const { return m_colorValue; }
+    [[nodiscard]] qint64 currentColorValue() const { return (m_colorUsesDefault ? defaultColorValue() : m_colorValue) & 0xFFFFFF; }
     [[nodiscard]] qint64 currentStyleBits() const { return m_styleBits; }
     // 打印系 W 后缀（PRINTW/PRINTFORMW/PRINTDATAW…）的等待标记：
     // requestAnyKey 信号是纯通知，挂起由 runner 在指令执行后经本方法消费
@@ -417,7 +417,8 @@ public:
     int m_maxLineUnits = 84;      // 一行最多单位数（760px / 9px）
     // 当前文字颜色 / 字体样式（GETCOLOR / GETSTYLE 的返回值来源）
     static constexpr qint64 kDefaultColor = 0xFFFFFF;
-    qint64 m_colorValue = kDefaultColor;
+    qint64 m_colorValue = 0xFF000000LL | kDefaultColor; // 内部保存完整 ARGB，GETCOLOR 只读 RGB
+    bool m_colorUsesDefault = true; // 尚未设置或 RESETCOLOR：惰性读取配置色
     // 文字背景色（SETBGCOLOR）。-1 = 未设置/已 RESETBGCOLOR（跟随主题默认）
     qint64 m_bgColorValue = -1;
     qint64 m_styleBits = 0;       // 1=粗体 2=斜体 4=删除线 8=下划线

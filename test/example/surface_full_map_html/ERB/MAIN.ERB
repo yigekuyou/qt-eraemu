@@ -1,0 +1,36 @@
+; Standalone map-sized HTML performance probe. Choose 1 or 28 at INPUT.
+@SYSTEM_TITLE
+#DIM MODE
+#DIM ROW
+#DIM COL
+#DIMS CELL
+#DIMS LINE_HTML
+#DIMS FULL_HTML
+INPUT
+MODE = RESULT
+RESULT = GCREATE(901, 16, 16)
+RESULT = GCLEAR(901, 0xFF448866)
+RESULT = SPRITECREATE("surface_tile_probe", 901, 0, 0, 16, 16)
+CELL '= "<button value='10000' title='surface coordinate terrain probe map cell'><img src='surface_tile_probe' width='16px' height='16px'></button>"
+LINE_HTML '= ""
+FOR COL, 0, 40
+    LINE_HTML '= LINE_HTML + CELL
+NEXT
+PRINTL [PROBE] ready
+IF MODE == 1
+    FULL_HTML '= "<nobr>"
+    FOR ROW, 0, 28
+        FULL_HTML '= FULL_HTML + LINE_HTML
+        IF ROW < 27
+            FULL_HTML '= FULL_HTML + "<br>"
+        ENDIF
+    NEXT
+    FULL_HTML '= FULL_HTML + "</nobr>"
+    HTML_PRINT FULL_HTML
+ELSE
+    FOR ROW, 0, 28
+        HTML_PRINT "<nobr>" + LINE_HTML + "</nobr>"
+    NEXT
+ENDIF
+PRINTL [PROBE] complete
+QUIT

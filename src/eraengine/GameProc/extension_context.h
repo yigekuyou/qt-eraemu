@@ -75,6 +75,10 @@ struct ExtensionContext {
     std::function<QString(const QString&)> gameBaseValue;          // UPDATECHECK
     std::function<bool()> forbidUpdateCheck;
 
+    // ---- fork_qt：文字前景/背景 ARGB；background=false/true ----
+    std::function<void(bool, quint32)> setConsoleArgb;
+    std::function<quint32(bool)> consoleArgb; // 未指定文字背景时返回透明黑 0
+
     // ---- 诊断（扩展内部的 CodeEE 等价物）--------------------------------
     std::function<void(const QString&)> runtimeError;
 

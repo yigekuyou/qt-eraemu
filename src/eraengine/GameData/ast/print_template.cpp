@@ -73,7 +73,7 @@ QStringList tagAttributes(const QString& tag) {
     if (tag == QLatin1String("p")) return {QStringLiteral("align")};
     if (tag == QLatin1String("font"))
         return {QStringLiteral("color"), QStringLiteral("face"), QStringLiteral("size"),
-                QStringLiteral("bcolor")};
+                QStringLiteral("bcolor"), QStringLiteral("bgcolor")};
     return {};
 }
 QSharedPointer<CompiledPrintTemplate> compileMarkup(const QString& markup, const QList<QSharedPointer<ExpressionNode>>& expressions) {
@@ -309,6 +309,8 @@ PrintTemplate PrintTemplateCompiler::evaluateOccurrences(const CompiledPrintTemp
         }
         if (part.kind == PrintTemplatePart::Kind::Style) {
             part.style.color = QColor(attrs.value("color"));
+            // fork_qt text background; bcolor remains the button highlight.
+            part.style.bgColor = QColor(attrs.value("bgcolor"));
             part.style.buttonColor = QColor(attrs.value("bcolor"));
             part.style.fontName = attrs.value("face");
             part.style.bold = part.text == "b" || part.text == "strong";

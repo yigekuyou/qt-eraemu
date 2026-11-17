@@ -163,6 +163,7 @@ enum class ArgKind : quint8 {
 // 不创建 Html AST 类型。无效颜色/空字体名表示系统默认样式。
 struct PrintStyle {
     QColor color;
+    QColor bgColor;             // fork_qt <font bgcolor='#AARRGGBB'> text background
     QColor buttonColor;
     QString fontName;
     bool bold = false;

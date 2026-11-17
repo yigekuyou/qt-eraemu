@@ -1403,6 +1403,89 @@ int main(int argc, char* argv[]) {
               "HTML capture/replay preserves styled text, image dimensions/units, hover and ypos");
     }
 
+    // fork_qt HTML color roundtrip: alpha=0 is an explicit color, not an unset one.
+    for (const int alpha : {0, 128, 255}) {
+        const QColor foreground(0x12, 0x34, 0x56, alpha);
+        const QColor background(0xab, 0xcd, 0xef, alpha);
+        const QString foregroundHtml = alpha == 255 ? "#123456"
+            : (alpha == 0 ? "#00123456" : "#80123456");
+        const QString backgroundHtml = alpha == 255 ? "#abcdef"
+            : (alpha == 0 ? "#00abcdef" : "#80abcdef");
+        const QString body = QStringLiteral("<font color='%1' bgcolor='%2'>alpha</font>")
+                                 .arg(foregroundHtml, backgroundHtml);
+        ConsoleBackend source;
+        source.setColor(foreground);
+        source.setBgColor(background);
+        source.print("alpha"); source.newline();
+        const QString captured = source.htmlPrintedStr(0);
+        check(captured == "<p align='left'><nobr>" + body + "</nobr></p>",
+              QString("HTML capture preserves foreground/background alpha=%1 with compact opaque hex").arg(alpha));
+
+        const auto parsed = PrintTemplateCompiler::parseRuntimeMarkup(captured);
+        check(parsed.problems.isEmpty(), "captured alpha HTML parses without problems");
+        ConsoleBackend replay;
+        // Override unrelated current colors, including when replaying transparent colors.
+        replay.setColor(Qt::red); replay.setBgColor(Qt::blue);
+        replay.printTemplate(parsed); replay.flush();
+        const auto spans = flatSpansOf(replay.buffer().at(0));
+        check(spans.size() == 1 && spans[0].text == "alpha"
+                  && spans[0].style.colorChanged && spans[0].style.color == foreground
+                  && spans[0].style.bgColor == background,
+              QString("HTML replay restores both QColor channels for alpha=%1").arg(alpha));
+        const QVariantMap block = blockOf(replay.lineBlocks(0), "alpha");
+        check(block.value("color").toString() == foreground.name(QColor::HexArgb)
+                  && block.value("bgColor").toString() == background.name(QColor::HexArgb),
+              "HTML replay publishes both alpha colors to QML block data");
+        check(replay.htmlPrintedStr(0) == captured, "alpha HTML capture is stable after replay");
+
+        source.print("alpha");
+        const QString pending = source.htmlPopPrintingStr();
+        check(pending == body && source.currentLineEmpty(),
+              "HTML_POPPRINTINGSTR preserves both alpha colors and consumes the buffer");
+        ConsoleBackend buffered;
+        buffered.printTemplateBuffered(PrintTemplateCompiler::parseRuntimeMarkup(pending));
+        buffered.newline();
+        const auto bufferedSpans = flatSpansOf(buffered.buffer().at(0));
+        check(bufferedSpans.size() == 1 && bufferedSpans[0].style.color == foreground
+                  && bufferedSpans[0].style.bgColor == background,
+              "buffered HTML replay preserves foreground/background alpha");
+    }
+    {
+        ConsoleBackend c;
+        c.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+            "<font color='#123456' bcolor='#abcdef'>opaque</font>")));
+        check(c.htmlPrintedStr(0) == "<p align='left'><nobr>"
+                  "<font color='#123456' bcolor='#abcdef'>opaque</font></nobr></p>",
+              "existing opaque HTML remains byte-for-byte unchanged without a background");
+        c.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+            "<font bcolor='#40112233'>hover</font>")));
+        const QString captured = c.htmlPrintedStr(0);
+        ConsoleBackend replay;
+        replay.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(captured));
+        const auto spans = flatSpansOf(replay.buffer().at(0));
+        check(captured.contains("bcolor='#40112233'") && spans.size() == 1
+                  && spans[0].style.buttonColor == QColor(0x11, 0x22, 0x33, 0x40)
+                  && !spans[0].style.bgColor.isValid(),
+              "HTML bcolor keeps alpha and remains the button highlight, separate from bgcolor");
+    }
+    {
+        ConsoleBackend c;
+        const auto parsed = PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
+            "<font bgcolor='#80112233'>A<font color='#445566'>B</font>"
+            "<font bgcolor='#00abcdef'>C</font><font bgcolor='invalid'>D</font>E</font>F"));
+        check(parsed.problems.isEmpty(), "nested bgcolor HTML parses without problems");
+        c.printTemplate(parsed); c.flush();
+        const auto blocks = c.lineBlocks(0);
+        for (const QString& text : {QStringLiteral("A"), QStringLiteral("B"),
+                                    QStringLiteral("D"), QStringLiteral("E")}) {
+            check(blockOf(blocks, text).value("bgColor").toString() == "#80112233",
+                  "nested font inherits/restores background alpha: " + text);
+        }
+        check(blockOf(blocks, "C").value("bgColor").toString() == "#00abcdef"
+                  && !blockOf(blocks, "F").contains("bgColor"),
+              "transparent background overrides an outer font and closing it restores unset background");
+    }
+
     // ---- 7. HTML_PRINT 的打印缓冲模式（C# PrintHtml(str, toPrintBuffer)）----
     qDebug() << "\n7) HTML_PRINT 缓冲模式（printTemplateBuffered）";
     {

@@ -150,6 +150,8 @@ GameProc/fork_extension.h
 GameProc/fork_support.h
 GameProc/fork_extension.cpp
 GameProc/fork_em.cpp
+GameProc/fork_qt.h
+GameProc/fork_qt.cpp
 GameProc/fork_xml.cpp
 GameProc/fork_datatable.cpp
 GameProc/script_runner.cpp

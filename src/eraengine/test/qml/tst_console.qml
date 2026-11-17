@@ -401,6 +401,41 @@ TestCase {
         }
     }
 
+    function test_forkQtArgb_data() {
+        return [{tag: "transparent", alpha: 0}, {tag: "half", alpha: 128}, {tag: "opaque", alpha: 255}];
+    }
+
+    function test_forkQtArgb(data) {
+        const engine = consoleFixture.createArgbEngine(data.alpha, tc);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        const backing = Qt.createQmlObject('import QtQuick; Rectangle { color: "blue"; z: -10 }', host);
+        backing.width = host.width; backing.height = host.height;
+        try {
+            backend.flush(); view.syncView();
+            tryVerify(function() { return view.blockAt(0, 0) !== null; });
+            const block = view.blockAt(0, 0);
+            fuzzyCompare(block.effectiveTextColor.a, data.alpha / 255, 0.001);
+            const background = findChild(block, "spanBg");
+            verify(background !== null);
+            fuzzyCompare(background.color.a, data.alpha / 255, 0.001);
+            compare(background.visible, data.alpha > 0);
+            // Space glyphs leave a clean background pixel for SourceOver verification.
+            wait(20);
+            const at = block.mapToItem(view, block.width / 2, block.height / 2);
+            const image = grabImage(view);
+            fuzzyCompare(image.red(Math.floor(at.x), Math.floor(at.y)), data.alpha, 1);
+            fuzzyCompare(image.blue(Math.floor(at.x), Math.floor(at.y)), 255 - data.alpha, 1);
+        } finally {
+            backend = previous;
+            view.backend = previous;
+            backing.destroy();
+            engine.destroy();
+        }
+    }
+
     function test_engineEchoRemainsCountedThroughNextWait() {
         const engine = consoleFixture.createMouseInputSequence("INPUTS", "WAIT", tc);
         verify(engine !== null);

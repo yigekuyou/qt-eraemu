@@ -109,6 +109,10 @@ QString htmlEscape(const QString& text) {
     return text.toHtmlEscaped().replace(QLatin1Char('\''), QStringLiteral("&apos;"));
 }
 
+QString htmlColor(const QColor& color) {
+    return color.name(color.alpha() == 255 ? QColor::HexRgb : QColor::HexArgb);
+}
+
 QString spanHtml(const ConsoleSpan& span) {
     if (span.kind == ConsoleSpanKind::Image) {
         QString html = QStringLiteral("<img src='%1'").arg(htmlEscape(span.text));
@@ -144,9 +148,11 @@ QString spanHtml(const ConsoleSpan& span) {
     if (!style.fontName.isEmpty())
         font += QStringLiteral(" face='%1'").arg(htmlEscape(style.fontName));
     if (style.colorChanged && style.color.isValid())
-        font += QStringLiteral(" color='%1'").arg(style.color.name());
+        font += QStringLiteral(" color='%1'").arg(htmlColor(style.color));
+    if (style.bgColor.isValid())
+        font += QStringLiteral(" bgcolor='%1'").arg(htmlColor(style.bgColor));
     if (style.buttonColor.isValid())
-        font += QStringLiteral(" bcolor='%1'").arg(style.buttonColor.name());
+        font += QStringLiteral(" bcolor='%1'").arg(htmlColor(style.buttonColor));
     if (!font.isEmpty()) tag("<font" + font + ">", "</font>");
     if (style.strike) tag("<s>", "</s>");
     if (style.underline) tag("<u>", "</u>");
@@ -852,6 +858,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
         if (part.kind == PrintTemplatePart::Kind::Style) {
             styles.append(style);
             if (part.style.color.isValid()) { style.color = part.style.color; style.colorChanged = true; }
+            if (part.style.bgColor.isValid()) style.bgColor = part.style.bgColor;
             if (part.style.buttonColor.isValid()) style.buttonColor = part.style.buttonColor;
             if (!part.style.fontName.isEmpty()) style.fontName = part.style.fontName;
             style.bold |= part.style.bold; style.italic |= part.style.italic;
@@ -927,6 +934,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
         ConsoleSpan span; span.text = part.text; span.raw = part.text;
         span.style = style;
         if (part.style.color.isValid()) { span.style.color = part.style.color; span.style.colorChanged = true; }
+        if (part.style.bgColor.isValid()) span.style.bgColor = part.style.bgColor;
         if (part.style.buttonColor.isValid()) span.style.buttonColor = part.style.buttonColor;
         if (!part.style.fontName.isEmpty()) span.style.fontName = part.style.fontName;
         span.style.bold |= part.style.bold; span.style.italic |= part.style.italic;

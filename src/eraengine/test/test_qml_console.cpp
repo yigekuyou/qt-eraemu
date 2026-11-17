@@ -213,6 +213,28 @@ public:
         engine->runSystem();
         return engine;
     }
+    // fork_qt: exercise production extension -> EraEngine -> backend -> QML.
+    Q_INVOKABLE QObject* createArgbEngine(int alpha, QObject* parent) {
+        auto* engine = new EraEngine(parent);
+        engine->getSystemStateMachine()->setPacingEnabled(false);
+        auto* table = engine->getParseTable();
+        const AstResolver resolve = [table](const QString& expression) {
+            return table->expressionAst(expression);
+        };
+        const QStringList source = {"@SYSTEM_TITLE",
+            QStringLiteral("SETCOLORARGB %1, 17, 34, 51").arg(alpha),
+            QStringLiteral("SETBGCOLORARGB %1, 255, 0, 0").arg(alpha),
+            "PRINTS \"        \"", "PRINTL", "WAIT"};
+        QList<LogicalLine> lines;
+        for (int i = 0; i < source.size(); ++i)
+            lines.append(AstBuilder::build(source.at(i), ScriptPosition("qml-argb.ERB", i, 1), resolve));
+        if (!table->loadScript("qml-argb", lines)) {
+            delete engine;
+            return nullptr;
+        }
+        engine->runSystem();
+        return engine;
+    }
     // Load group 70 unchanged; Qt Quick supplies every menu choice below.
     Q_INVOKABLE QObject* createTrainButtonsEngine(QObject* parent) {
         auto* engine = new EraEngine(parent);

@@ -67,6 +67,13 @@ EXISTFILE、ENUMFILES 和重载刷新；`test_dir_tree` 覆盖路径分隔符、
 `test_resource_image` 覆盖同文件/跨目录/仅大小写不同的重名、首项像素/矩形/偏移保留、
 警告位置及重载重建；同名源图片仍按完整路径缓存，各目录的像素独立。
 
+## fork_qt ARGB 文字颜色扩展
+
+Qt 专有扩展提供 `SETCOLORARGB` / `SETBGCOLORARGB`（单个 `0xAARRGGBB` 或四个 A,R,G,B 分量）
+和 `GETCOLORARGB()` / `GETBGCOLORARGB()`；保留原 RGB 指令行为。组2检查脚本值与 HTML 往返，
+QML 测试检查实际 Alpha 合成像素。接口、范围与 HTML `bgcolor` 约定见
+[fork_qt颜色扩展](change/language/fork_qt颜色扩展.md)。
+
 ## 图片合成、清除和源 G 生命周期回归
 
 运行 `bash test/run_example.sh 32`，或 `ctest --test-dir build -R '^test_example_0$' --output-on-failure`。

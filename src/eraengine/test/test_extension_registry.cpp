@@ -725,6 +725,64 @@ int main(int argc, char* argv[]) {
               "未登记的名字返回 false（未命中）");
     }
 
+    // fork_qt: 注册隔离、ARGB 信号、校验失败不得污染颜色或 RESULT。
+    {
+        VariableStorage storage;
+        ExpressionEvaluator evaluator;
+        ExecutionEngine engine(&storage);
+        engine.setExpressionEvaluator(&evaluator);
+        QStringList errors;
+        engine.extensionContext().runtimeError = [&](const QString& message) { errors.append(message); };
+        QString foreground, background;
+        QObject::connect(&engine, &ExecutionEngine::consoleColor,
+            [&](const QString& color) { foreground = color; });
+        QObject::connect(&engine, &ExecutionEngine::consoleBgColor,
+            [&](const QString& color) { background = color; });
+        const auto execute = [&](const QString& text) {
+            return engine.executeInstruction(AstBuilder::build(text, ScriptPosition("qt-color.ERB", 7, 1), parseExpr));
+        };
+        check(!findBuiltinFunction("GETCOLORARGB") && findExtensionFunction("GETCOLORARGB")
+                  && engine.extensions().findStatement("SETCOLORARGB"),
+              "fork_qt colors are registered as extensions, not core functions");
+        qint64 defaultColor = 0x123456;
+        engine.setDefaultColorProvider([&] { return defaultColor; });
+        QVariant initialColor;
+        engine.extensionDispatcher().runExpression("GETCOLORARGB", {}, {}, initialColor);
+        check(initialColor.toLongLong() == 0xff123456LL && engine.currentColorValue() == defaultColor,
+              "initial ARGB follows configured foreground before any setter");
+        defaultColor = 0x654321;
+        engine.extensionDispatcher().runExpression("GETCOLORARGB", {}, {}, initialColor);
+        check(initialColor.toLongLong() == 0xff654321LL,
+              "default color remains lazy when configuration loads after engine construction");
+        storage.setResult(0, 718);
+        execute("SETCOLORARGB 128, 17, 34, 51");
+        execute("SETBGCOLORARGB 0x00445566");
+        check(foreground == "#80112233" && background == "#00445566"
+                  && storage.getResult(0) == 718 && engine.currentColorValue() == 0x112233,
+              "ARGB host signals preserve alpha while RGB getter and RESULT remain compatible");
+        for (const QString& command : QStringList{"SETCOLORARGB", "SETBGCOLORARGB"}) {
+            const QString original = command == "SETCOLORARGB" ? foreground : background;
+            for (const QString& args : QStringList{"", "1, 2", "1, 2, 3", "1, 2, 3, 4, 5",
+                    "-1", "0x100000000", "-1, 1, 2, 3", "128, 256, 2, 3",
+                    "128, 1, -1, 3", "128, 1, 2, 256", "\"red\"", "128, 1, 2, \"3\"",
+                    ",128, 1, 2, 3", "128,,1,2,3", "128,1,2,3,"}) {
+                errors.clear();
+                execute(command + " " + args);
+                check(errors.size() == 1 && errors.first().contains("qt-color.ERB:7:1")
+                          && (command == "SETCOLORARGB" ? foreground : background) == original
+                          && storage.getResult(0) == 718,
+                      command + " rejects invalid ARGB atomically: " + args);
+            }
+        }
+        execute("SETCOLOR 0xabcdef");
+        QVariant value;
+        engine.extensionDispatcher().runExpression("GETCOLORARGB", {}, {}, value);
+        check(value.toLongLong() == 0xffabcdefLL, "legacy SETCOLOR restores opaque alpha");
+        execute("RESETBGCOLOR");
+        engine.extensionDispatcher().runExpression("GETBGCOLORARGB", {}, {}, value);
+        check(value.toLongLong() == 0, "reset text background is transparent, distinct from explicit ARGB RGB bytes");
+    }
+
     qDebug();
     if (g_failed == 0) { qDebug() << "ALL PASS"; return 0; }
     qDebug() << g_failed << "check(s) failed";

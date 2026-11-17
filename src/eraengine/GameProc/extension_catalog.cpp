@@ -16,19 +16,21 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 // ---------------------------------------------------------------------------
-// extension_catalog.cpp —— 扩展目录（EE + EM/Emuera.NET fork 族）
+// extension_catalog.cpp —— 扩展目录（EE + EM/Emuera.NET fork 族 + fork_qt）
 //
-// 这里是整个扩展体系里**唯一**知道「有哪些扩展模块」的地方。两个模块的
+// 这里是整个扩展体系里**唯一**知道「有哪些扩展模块」的地方。扩展模块的
 // 头文件只在本文件（和它们自己的 .cpp）里出现，注册表/引擎看不到它们。
 // ---------------------------------------------------------------------------
 #include "extension_catalog.h"
 
 #include "ee_extension.h"       // registerEeExtensions
 #include "fork_extension.h"     // registerForkExtensions
+#include "fork_qt.h"
 
 void ExtensionCatalog::install(ExtensionRegistry& registry, ExtensionAstAdapter& ast,
                                ExtensionContext& context)
 {
     registerEeExtensions(registry, ast, context);
     registerForkExtensions(registry, context);
+    registerQtExtensions(registry, context);
 }

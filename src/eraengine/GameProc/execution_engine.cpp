@@ -89,6 +89,23 @@ ExecutionEngine::ExecutionEngine(VariableStorage* storage, GameBaseData* gameBas
         return getEvaluator().evaluate(*node, m_storage, m_gameBaseData, m_activeScope);
     };
 
+    m_extensionContext.setConsoleArgb = [this](bool background, quint32 argb) {
+        const QString color = QColor::fromRgba(argb).name(QColor::HexArgb);
+        if (background) {
+            m_bgColorValue = argb;
+            emit consoleBgColor(color);
+        } else {
+            m_colorUsesDefault = false;
+            m_colorValue = argb;
+            emit consoleColor(color);
+        }
+    };
+    m_extensionContext.consoleArgb = [this](bool background) -> quint32 {
+        return background ? (m_bgColorValue < 0 ? 0 : static_cast<quint32>(m_bgColorValue))
+                          : static_cast<quint32>(m_colorUsesDefault
+                              ? 0xFF000000LL | (defaultColorValue() & 0xFFFFFF) : m_colorValue);
+    };
+
     // 装配扩展目录（EE + EM/Emuera.NET fork 族）：唯一知道「装哪些扩展」的地方。
     // 「默认全启用」= 这里无条件调用；注册表自身不再装任何扩展（无构造函数副作用，
     // 也不再反向 include 扩展头文件）。
@@ -1260,7 +1277,8 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     }
 
     if (name == "RESETCOLOR") {
-        m_colorValue = defaultColorValue();   // C#：还原到 Config.ForeColor
+        m_colorUsesDefault = true;
+        m_colorValue = 0xFF000000LL | (defaultColorValue() & 0xFFFFFF);   // C#：还原到 Config.ForeColor
         emit consoleResetColor();
         return true;
     }
@@ -1280,7 +1298,8 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                                    .arg(nm, line.position.toString()));
             return true;
         }
-        m_colorValue = static_cast<qint64>(c.rgb() & 0xFFFFFF);
+        m_colorUsesDefault = false;
+        m_colorValue = static_cast<qint64>(c.rgb());
         emit consoleColor(nm);
         return true;
     }
@@ -1320,19 +1339,21 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                     return true;
                 }
             }
-            m_colorValue = (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
-            emit consoleColor(QStringLiteral("0x%1").arg(m_colorValue, 6, 16, QLatin1Char('0')));
+            m_colorUsesDefault = false;
+            m_colorValue = 0xFF000000LL | (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
+            emit consoleColor(QStringLiteral("0x%1").arg(m_colorValue & 0xFFFFFF, 6, 16, QLatin1Char('0')));
         } else {
             const QVariant value = evaluateOperand(ev, parts.first(), m_storage, m_gameBaseData, m_activeScope);
+            m_colorUsesDefault = false;
             if (isStringValue(value)) {
                 // 颜色名（含 C_* 等常量与 @"..." 形式）
                 const QString name = stringText(value).trimmed();
-                m_colorValue = colorValueOf(name);
+                m_colorValue = 0xFF000000LL | (colorValueOf(name) & 0xFFFFFF);
                 emit consoleColor(name);
             } else {
                 // 整数：0xRRGGBB（GETCOLOR 的返回值走这条路）
-                m_colorValue = value.toLongLong() & 0xFFFFFF;
-                emit consoleColor(QStringLiteral("0x%1").arg(m_colorValue, 6, 16, QLatin1Char('0')));
+                m_colorValue = 0xFF000000LL | (value.toLongLong() & 0xFFFFFF);
+                emit consoleColor(QStringLiteral("0x%1").arg(m_colorValue & 0xFFFFFF, 6, 16, QLatin1Char('0')));
             }
         }
         return true;
@@ -1344,6 +1365,17 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     //   SETBGCOLORBYNAME <颜色名>
     // 此前落到 reportUnfinished 被忽略。
     if (name == QLatin1String("SETBGCOLOR") || name == QLatin1String("SETBGCOLORBYNAME")) {
+        // BYNAME 是原始颜色名，不是同名变量（BLUE 求值为 0 会误设成黑色）。
+        if (name == QLatin1String("SETBGCOLORBYNAME")) {
+            QString colorName = args.isEmpty() ? QString() : args.first().raw.trimmed();
+            if (colorName.startsWith(QLatin1Char('"')) && colorName.endsWith(QLatin1Char('"')))
+                colorName = colorName.mid(1, colorName.size() - 2);
+            const QColor color(colorName);
+            m_bgColorValue = color.isValid() ? static_cast<qint64>(color.rgb())
+                : 0xFF000000LL | (colorValueOf(colorName) & 0xFFFFFF);
+            emit consoleBgColor(QStringLiteral("0x%1").arg(m_bgColorValue & 0xFFFFFF, 6, 16, QLatin1Char('0')));
+            return true;
+        }
         ExpressionEvaluator& ev = getEvaluator();
         const auto evalOperand = [&](const Operand& a) -> QVariant {
             if (a.ast) return ev.evaluate(*a.ast, m_storage, m_gameBaseData, m_activeScope);
@@ -1360,19 +1392,19 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             const qint64 r = evalOperand(parts.at(0)).toLongLong() & 0xFF;
             const qint64 g = evalOperand(parts.at(1)).toLongLong() & 0xFF;
             const qint64 b = evalOperand(parts.at(2)).toLongLong() & 0xFF;
-            m_bgColorValue = (r << 16) | (g << 8) | b;
+            m_bgColorValue = 0xFF000000LL | (r << 16) | (g << 8) | b;
             emit consoleBgColor(
-                QStringLiteral("0x%1").arg(m_bgColorValue, 6, 16, QLatin1Char('0')));
+                QStringLiteral("0x%1").arg(m_bgColorValue & 0xFFFFFF, 6, 16, QLatin1Char('0')));
         } else if (parts.size() == 1) {
             const QVariant v = evalOperand(parts.first());
             if (isStringValue(v)) {
                 const QString nm = stringText(v).trimmed();
-                m_bgColorValue = colorValueOf(nm);
+                m_bgColorValue = 0xFF000000LL | (colorValueOf(nm) & 0xFFFFFF);
                 emit consoleBgColor(nm);
             } else {
-                m_bgColorValue = v.toLongLong() & 0xFFFFFF;
+                m_bgColorValue = 0xFF000000LL | (v.toLongLong() & 0xFFFFFF);
                 emit consoleBgColor(
-                    QStringLiteral("0x%1").arg(m_bgColorValue, 6, 16, QLatin1Char('0')));
+                    QStringLiteral("0x%1").arg(m_bgColorValue & 0xFFFFFF, 6, 16, QLatin1Char('0')));
             }
         }
         return true;

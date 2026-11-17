@@ -588,6 +588,10 @@ int main(int argc, char* argv[]) {
     // ---- 外部输入通道：stdin / --script / DBus / socket 统一走「命令队列」----
     QList<QString> pending;
     bool stdinOpen = interactive;
+    // Servers are children of control. Keep their callback state alive until
+    // after control destroys the servers and their connected sockets.
+    QList<QLocalSocket*> localClients;
+    QList<QTcpSocket*> tcpClients;
     ControlObject control;
     control.stderrDebug = stderrDebug;
     control.onCommand = [&pending, &control](const QString& cmd) {
@@ -639,24 +643,22 @@ int main(int argc, char* argv[]) {
     });
 
     // socket 客户端（可选）
-    QList<QLocalSocket*> localClients;
-    QList<QTcpSocket*> tcpClients;
     if (!socketPath.isEmpty()) {
         QLocalServer::removeServer(socketPath);
         auto* srv = new QLocalServer(&control);
         if (srv->listen(socketPath)) {
             std::cout << "== Unix socket: " << socketPath.toStdString() << " ==\n";
             control.debug(QStringLiteral("Unix socket ready: %1").arg(socketPath));
-            QObject::connect(srv, &QLocalServer::newConnection, [&]() {
+            QObject::connect(srv, &QLocalServer::newConnection, &control, [&, srv]() {
                 while (QLocalSocket* c = srv->nextPendingConnection()) {
                     localClients.append(c);
-                    QObject::connect(c, &QLocalSocket::readyRead, [&, c]() {
+                    QObject::connect(c, &QLocalSocket::readyRead, &control, [&pending, c]() {
                         while (c->canReadLine()) {
                             const QString line = QString::fromUtf8(c->readLine()).trimmed();
                             if (!line.isEmpty()) pending.append(line);
                         }
                     });
-                    QObject::connect(c, &QLocalSocket::disconnected, [&, c]() {
+                    QObject::connect(c, &QLocalSocket::disconnected, &control, [&localClients, c]() {
                         localClients.removeAll(c);
                         c->deleteLater();
                     });
@@ -670,16 +672,16 @@ int main(int argc, char* argv[]) {
         auto* srv = new QTcpServer(&control);
         if (srv->listen(QHostAddress::LocalHost, static_cast<quint16>(tcpPort))) {
             std::cout << "== TCP socket: 127.0.0.1:" << tcpPort << " ==\n";
-            QObject::connect(srv, &QTcpServer::newConnection, [&]() {
+            QObject::connect(srv, &QTcpServer::newConnection, &control, [&, srv]() {
                 while (QTcpSocket* c = srv->nextPendingConnection()) {
                     tcpClients.append(c);
-                    QObject::connect(c, &QTcpSocket::readyRead, [&, c]() {
+                    QObject::connect(c, &QTcpSocket::readyRead, &control, [&pending, c]() {
                         while (c->canReadLine()) {
                             const QString line = QString::fromUtf8(c->readLine()).trimmed();
                             if (!line.isEmpty()) pending.append(line);
                         }
                     });
-                    QObject::connect(c, &QTcpSocket::disconnected, [&, c]() {
+                    QObject::connect(c, &QTcpSocket::disconnected, &control, [&tcpClients, c]() {
                         tcpClients.removeAll(c);
                         c->deleteLater();
                     });

@@ -1129,26 +1129,10 @@ void EraEngine::loadConstantData(CsvTextTable* texts)
 		    },
 		    &csvText);
 
-		// CSV 名表 -> <VAR>NAME 字符串数组（对齐 C#：装载 CSV 时同步填充
-		// TALENTNAME/ABLNAME/EXPNAME/…——脚本会直接引用这些数组，
-		// 如 GET_TALENTNAME 的 CASEELSE 兜底显示 %TALENTNAME:ARG%）
-		int nameArrays = 0;
-		for (const QString& key : m_constantTable.tableNames()) {
-			const int cap = m_variableStorage.variableConfig().getSize1D(key + QStringLiteral("NAME"));
-			if (cap <= 0) continue;   // 未登记的变量（角色 CSV 等）跳过
-			const int n = qMin(cap, m_constantTable.count(key + QStringLiteral(".CSV")));
-			for (int i = 0; i < n; ++i) {
-				const QString nm = m_constantTable.nameAt(key + QStringLiteral(".CSV"), i);
-				if (!nm.isEmpty()) m_variableStorage.setGlobalStr1D(key + QStringLiteral("NAME"), i, nm,
-				                                              eravar::kGlobalScope);
-			}
-			++nameArrays;
-		}
-		qDebug() << "[load] NAME 数组填充:" << nameArrays << "个";
 
 		// STR 变量本身：文档明确「Str.csv 的数据保存在这里」——string[0..19999]，
 		// 第一列是字符串编号、第二列是字符串（值），与 <VAR>NAME 名表是两回事
-		// （上面那套循环只填 STRNAME，且 eraTW 没有 StrName.csv）。
+		// （NAME 数组另行填充；STR 的值来自 Str.csv）。
 		// eraTW @NAME_FROM_PLACE 用 %STR:(6000 + ARG/10)% 取場所名：此前从不填充
 		// STR，STR:n 恒为空 -> NAME_FROM_PLACE 返回 "" -> @RANDOM_ODEKAKE 的
 		// WHILE 永不收敛（10 万次迭代告警）。
@@ -1178,6 +1162,25 @@ void EraEngine::loadConstantData(CsvTextTable* texts)
 				if (m_variableStorage.loadVariableSizesFromText(sizeText, path))
 						++sizesLoaded;
 		}
+		// 先应用 VariableSize，再填充名表；CSTR,120 同时扩容 CSTRNAME，
+		// 否则默认容量会截断 100 以后的名称，角色 CSV 导出会出现空字段。
+		// CSV 名表 -> <VAR>NAME 字符串数组（对齐 C#：装载 CSV 时同步填充
+		// TALENTNAME/ABLNAME/EXPNAME/…——脚本会直接引用这些数组，
+		// 如 GET_TALENTNAME 的 CASEELSE 兜底显示 %TALENTNAME:ARG%）
+		int nameArrays = 0;
+		for (const QString& key : m_constantTable.tableNames()) {
+			const int cap = m_variableStorage.variableConfig().getSize1D(key + QStringLiteral("NAME"));
+			if (cap <= 0) continue;   // 未登记的变量（角色 CSV 等）跳过
+			const int n = qMin(cap, m_constantTable.count(key + QStringLiteral(".CSV")));
+			for (int i = 0; i < n; ++i) {
+				const QString nm = m_constantTable.nameAt(key + QStringLiteral(".CSV"), i);
+				if (!nm.isEmpty()) m_variableStorage.setGlobalStr1D(key + QStringLiteral("NAME"), i, nm,
+				                                              eravar::kGlobalScope);
+			}
+			++nameArrays;
+		}
+		qDebug() << "[load] NAME 数组填充:" << nameArrays << "个";
+
 		// VarExt is always recursive, independently of SearchSubdirectory. Reuse
         // the provider tree and decoded text cache; never construct SAF paths.
         QStringList extensionTexts;

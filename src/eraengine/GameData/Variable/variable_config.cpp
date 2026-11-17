@@ -30,6 +30,8 @@ VariableConfig::VariableConfig()
 
 bool VariableConfig::loadFromText(const QString& text)
 {
+    bool cstrChanged = false;
+    bool cstrNameChanged = false;
     const QStringList rawLines = text.split(QLatin1Char('\n'));
     for (QString line : rawLines) {
         if (line.endsWith(QLatin1Char('\r'))) line.chop(1);
@@ -67,9 +69,20 @@ bool VariableConfig::loadFromText(const QString& text)
 	    }
             
             variableSizes[name] = info;
+            cstrChanged |= name == QLatin1String("CSTR");
+            cstrNameChanged |= name == QLatin1String("CSTRNAME");
         }
     }
 
+    // C# ConstantData.decideActualArraySize: either declaration sizes both
+    // arrays; when both are specified, the larger size wins (including zero).
+    if (cstrChanged || cstrNameChanged) {
+        const int size = cstrChanged && cstrNameChanged
+            ? qMax(getSize1D(QStringLiteral("CSTR")), getSize1D(QStringLiteral("CSTRNAME")))
+            : getSize1D(cstrChanged ? QStringLiteral("CSTR") : QStringLiteral("CSTRNAME"));
+        for (const QString& name : {QStringLiteral("CSTR"), QStringLiteral("CSTRNAME")})
+            variableSizes[name] = VariableSizeInfo{size, {}, {}, false, false};
+    }
     return true;
 }
 
@@ -153,6 +166,7 @@ void VariableConfig::loadDefaults()
     variableSizes["TEQUIPNAME"] = VariableSizeInfo{1000, QPair<int, int>(), QVector<int>(), false, false};
     variableSizes["FLAGNAME"] = VariableSizeInfo{10000, QPair<int, int>(), QVector<int>(), false, false};
     variableSizes["TFLAGNAME"] = VariableSizeInfo{1000, QPair<int, int>(), QVector<int>(), false, false};
+    variableSizes["CSTRNAME"] = VariableSizeInfo{100, QPair<int, int>(), QVector<int>(), false, false};
     variableSizes["STR"] = VariableSizeInfo{20000, QPair<int, int>(), QVector<int>(), false, false};
     // 注：DAYNAME/TIMENAME/MONEYNAME 等 fork（EE）专有 CSV 变量不在此原生默认表；
     // 由扩展登记（ExtensionAstAdapter::declareVariable -> getSize1D 兜底查扩展表）。

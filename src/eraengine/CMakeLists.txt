@@ -631,6 +631,8 @@ eraengine_add_test(test_extension_roundtrip)
 add_test(NAME test_extension_roundtrip COMMAND test_extension_roundtrip)
 eraengine_add_test(test_loader_config_order)
 add_test(NAME test_loader_config_order COMMAND test_loader_config_order)
+eraengine_add_test(test_cstr_export)
+add_test(NAME test_cstr_export COMMAND test_cstr_export)
 
 # ---------------------------------------------------------------------------
 # ERB 夹具角色闸门（test/check_erb_fixtures.py）

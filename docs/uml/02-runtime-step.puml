@@ -27,6 +27,9 @@ package "GameProc" {
     - m_engine : ExecutionEngine*
     - m_state : ProcessState*
     - m_loops : QList<LoopFrame>
+    - m_callContexts : QList<CallContext>
+    + callStack() : QList<StackFrame>
+    + executeDiagnosticCommand(line) : bool
     + runToCompletion() : ExecState
     + runSlice(instructionBudget, timeBudgetMs) : ExecState
     - stepOnce() : bool
@@ -99,7 +102,20 @@ end note
 note bottom of EraEngine
   EraEngine 负责装配对象和信号连接；
   ScriptRunner 负责步进，ExecutionEngine 负责指令语义，
-  ProcessState 只保存执行/调用上下文。
+  ProcessState 保存执行状态和可恢复现场；runner 的调用上下文由
+  m_callContexts 持有，诊断调用栈通过 callStack() 读取。
+end note
+
+note left of ExecutionEngine
+  共享求值/执行契约的唯一责任在本图：
+  ExpressionEvaluator::evaluate(node, storage, baseData, scope)
+  是表达式取值入口，使用引擎装配的 provider 与当前显式作用域；
+  用户函数继续交给 ScriptRunner 执行，扩展分派见 [[17-extension-boundaries.puml]]。
+  普通脚本与 D-Bus 使用同一求值器，不在协议层解释 AST。
+  executeDiagnosticCommand(line) 委托正常 runner/ExecutionEngine 指令路径，
+  不在 D-Bus 重写赋值、命令或用户函数语义。
+  编译入口契约见 [[06-expression-ast.puml]]；诊断宿主的现场保护和限制
+  仅见 [[09-diagnostics.puml]]，不改变普通脚本控制流的能力。
 end note
 
 legend bottom

@@ -58,7 +58,9 @@ note bottom of Map
   给出具名 Error；不允许用户行覆盖内建存档身份。私有段身份继续保留。
 end note
 note bottom of Storage
-  每个运行期角色实例有独立变量；CSV 模板仅作为初值来源。
+  每个运行期角色实例有独立变量；模板还供脚本 CSV* 与 D-Bus 查询。
+  模板快照的存储及读取入口唯一说明在 [[08-variable-storage.puml]]；
+  CSV/ERD 关键词查找规则见 [[07-variable-resolution.puml]]。
   普通档 GLOBAL 保护、默认值、实例重建与应用顺序：
   [[26b-save-read-migration.puml]]。
 end note

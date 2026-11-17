@@ -339,12 +339,33 @@ QVariant ScriptRunner::runDiagnostic(const std::function<QVariant()>& probe, QSt
     return {};
 }
 
-QString ScriptRunner::diagnosticCommandRestriction(const LogicalLine& line) {
-    if (!line.isInstruction()) return QStringLiteral("Expected one instruction or assignment");
+ScriptRunner::DiagnosticRestriction ScriptRunner::diagnosticExecutionRestriction(const LogicalLine& line) const {
     if (AstBuilder::isOpaqueStatement(line.functionName))
-        return QStringLiteral("Declarations cannot be introduced after loading");
+        return {QStringLiteral("Declarations cannot be introduced after loading")};
+    if (line.runnerInstruction == RunnerInstruction::Other && m_engine
+        && m_engine->extensions().isStub(line.functionName))
+        return {QStringLiteral("Instruction is registered as an unimplemented stub"), true};
     if (AstBuilder::printInfo(line.functionName).waitInput)
-        return QStringLiteral("Input-waiting print commands require normal script execution");
+        return {QStringLiteral("Input-waiting print commands require normal script execution")};
+
+    // These commands replace storage/frames or execution lifecycle. A saved PC
+    // cannot restore their discarded live bindings. Other side effects persist.
+    static const QSet<QString> lifecycle{
+        QStringLiteral("RESETDATA"), QStringLiteral("LOADGLOBAL"),
+        QStringLiteral("LOADVAR"), QStringLiteral("REF"), QStringLiteral("REFBYNAME")};
+    if (lifecycle.contains(line.functionName))
+        return {QStringLiteral("Command replaces live runtime storage or bindings")};
+    const auto op = line.runnerInstruction;
+    if ((op >= RunnerInstruction::QUIT && op <= RunnerInstruction::FORCE_QUIT_AND_RESTART)
+        || (op >= RunnerInstruction::WAIT && op <= RunnerInstruction::PrintData))
+        return {QStringLiteral("Diagnostic method cannot wait or replace execution: ") + line.functionName};
+    return {};
+}
+
+QString ScriptRunner::diagnosticCommandRestriction(const LogicalLine& line) const {
+    if (!line.isInstruction()) return QStringLiteral("Expected one instruction or assignment");
+    const auto policy = diagnosticExecutionRestriction(line);
+    if (!policy.reason.isEmpty()) return policy.reason;
     switch (line.runnerInstruction) {
     case RunnerInstruction::Other:
     case RunnerInstruction::SWAP:
@@ -360,18 +381,10 @@ QString ScriptRunner::diagnosticCommandRestriction(const LogicalLine& line) {
     case RunnerInstruction::CALLFORMF:
     case RunnerInstruction::TRYCALLF:
     case RunnerInstruction::TRYCALLFORMF:
-        break;
+        return {};
     default:
         return QStringLiteral("Control flow, input and system transitions require a script context");
     }
-    // These commands replace storage/frames or execution lifecycle. A saved PC
-    // cannot restore their discarded live bindings. Other side effects persist.
-    static const QSet<QString> lifecycle{
-        QStringLiteral("RESETDATA"), QStringLiteral("LOADGLOBAL"),
-        QStringLiteral("LOADVAR"), QStringLiteral("REF"), QStringLiteral("REFBYNAME")};
-    if (lifecycle.contains(line.functionName))
-        return QStringLiteral("Command replaces live runtime storage or bindings");
-    return {};
 }
 
 bool ScriptRunner::executeDiagnosticCommand(const LogicalLine& line) {
@@ -806,18 +819,9 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
         return ExecState::Error;
     }
     if (m_diagnosticErrors) {
-        const auto op = line.runnerInstruction;
-        const bool transition = (op >= RunnerInstruction::QUIT && op <= RunnerInstruction::FORCE_QUIT_AND_RESTART)
-            || (op >= RunnerInstruction::WAIT && op <= RunnerInstruction::PrintData)
-            || line.functionName == QLatin1String("RESETDATA")
-            || line.functionName == QLatin1String("LOADGLOBAL")
-            || line.functionName == QLatin1String("LOADVAR")
-            || AstBuilder::isOpaqueStatement(line.functionName)
-            || (op == RunnerInstruction::Other && m_engine && m_engine->extensions().isStub(line.functionName))
-            || AstBuilder::printInfo(line.functionName).waitInput;
-        if (transition) {
-            captureDiagnosticError(QStringLiteral("Diagnostic method cannot wait or replace execution: ") + line.functionName);
-            m_state->setErrorState();
+        const auto policy = diagnosticExecutionRestriction(line);
+        if (!policy.reason.isEmpty()) {
+            captureDiagnosticError(policy.reason);
             return ExecState::Error;
         }
     }

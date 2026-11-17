@@ -69,7 +69,7 @@ public Q_SLOTS:  // ---- 检查 ----
     // （pw-top / parec 抓 sink monitor 的 RMS）对起来 —— 模型说在播而
     // RMS=0，就只剩「音量被设成 0」或「解码出来是静音」两种可能。
     QString diagAudio();
-    // 兼容文本诊断：变量或完整表达式，与 GETVAR 共用运行期解析/求值器。
+    // 兼容文本诊断：变量或完整表达式，适配 evalExpression 的同一份求值结果。
     // 例如 LASTLOAD_VERSION / FLCONFIG:BGMの音量 / FLAG:1 + 2。
     // ERB 函数会同步执行，副作用保留，输入等待与执行位置恢复。
     // flags 仅描述变量声明，不能据其判断完整表达式是否求值成功。

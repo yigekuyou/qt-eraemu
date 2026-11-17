@@ -6,14 +6,14 @@
 | --- | --- |
 | [00-overview](00-overview.puml) | 模块依赖总览与责任导航 |
 | [01-load-classes](01-load-classes.puml) | 装载类型与模块结构 |
-| [02-runtime-step](02-runtime-step.puml) | 脚本步进、调用栈与执行状态 |
+| [02-runtime-step](02-runtime-step.puml) | 脚本步进、调用栈、执行状态与共享求值/执行入口 |
 | [03-runtime-system](03-runtime-system.puml) | 状态机、宿主、执行状态结构 |
 | [04-runtime-console-qml](04-runtime-console-qml.puml) | 运行时输出输入桥接与QML组合 |
 | [05-runtime-save-load](05-runtime-save-load.puml) | 存档菜单与存储服务集成 |
-| [06-expression-ast](06-expression-ast.puml) | 表达式AST结构 |
+| [06-expression-ast](06-expression-ast.puml) | 表达式AST结构与共享编译契约（含函数绑定、单行校验） |
 | [07-variable-resolution](07-variable-resolution.puml) | CSV/ERD关键词下标、整数/字符串名字解析与locus |
-| [08-variable-storage](08-variable-storage.puml) | 变量槽、数组几何与映射 |
-| [09-diagnostics](09-diagnostics.puml) | 诊断数据流 |
+| [08-variable-storage](08-variable-storage.puml) | 变量槽、数组几何、角色CSV模板快照与映射 |
+| [09-diagnostics](09-diagnostics.puml) | 装载诊断、D-Bus包装、现场恢复与宿主限制 |
 | [10-static-checks](10-static-checks.puml) | 静态检查边界 |
 | [11-save-format](11-save-format.puml) | 存档字节布局与版本身份 |
 | [12-load-pipeline](12-load-pipeline.puml) | 预扫描、声明就绪/ERD装载、AST构建与定型流水线 |
@@ -38,6 +38,20 @@
 | [28b-enter-event-dispatch](28b-enter-event-dispatch.puml) | 仓库ENTER夹具的逐行事件筛选、早退与调用 |
 | [29-battle-empty-button](29-battle-empty-button.puml) | 空按钮span身份、几何与有效性/提交边界 |
 
+## 共享契约入口与唯一责任
+
+AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bus 只做协议适配与诊断宿主保护。下表是符号导航；机制细节仅在对应责任图定义，其他图引用它，不为命令或函数另建语义表。
+
+| 具体符号 / 入口 | 唯一责任图 |
+| --- | --- |
+| `loadpass::parseScopedExpression`、`bindExpressionFunctions(const LoadContext&, ExpressionNode&)`、`resolveFunctionNodes`；`EraParseTable::runtimeExpression` / `runtimeVariableReference` / `runtimeCommand`；与 `finalizeValidation` 共用的 `loadpass::validateLines` | [06-expression-ast](06-expression-ast.puml)：共享编译、定型、函数绑定与校验契约 |
+| `ExpressionEvaluator::evaluate`、`ScriptRunner::executeDiagnosticCommand`、`ExecutionEngine::executeLogicalLine` / `executeInstruction`；`ScriptRunner::callStack` / `m_callContexts` | [02-runtime-step](02-runtime-step.puml)：共享取值、指令执行与调用上下文 |
+| `ConstantTable::indexForVariable`、`ExpressionParser::parseVariable`；`resolveIntLocus` / `resolveStrLocus`；D-Bus `csvIndex` / `csvName` / `csvResolve` 的查询语义 | [07-variable-resolution](07-variable-resolution.puml)：CSV/ERD关键词与名字解析规则 |
+| `VariableStorage::snapshotCharaTemplates`、`existCsv`、`csvCharaInt` / `csvCharaStr`、`m_csvIntSlots` / `m_csvStrSlots`；D-Bus `csvChara` / `csvItemPrice` 的存储来源 | [08-variable-storage](08-variable-storage.puml)：角色模板快照与实例存储 |
+| `EraDBusDebug::evaluate` / `command` / `inspectionError`；`evalVar` / `evalExpression` / `evalFunction` / `inspectCommand` / `executeCommand`；`ScriptRunner::runDiagnostic` / `diagnosticExecutionRestriction` / `diagnosticCommandRestriction` | [09-diagnostics](09-diagnostics.puml)：协议、诊断现场与宿主能力限制；签名源为 [`dbus_debug.h`](../../src/eraengine/GameView/dbus_debug.h) |
+| `markLoadComplete`、`loadpass::finalizeBindings` / `finalizeValidation` | [12-load-pipeline](12-load-pipeline.puml)：装载阶段与共享入口的调用时序 |
+| `ExtensionRegistry` / `ExtensionDispatcher` / `ExtensionContext` | [17-extension-boundaries](17-extension-boundaries.puml)：扩展声明、实现及实例装配 |
+
 ## 回归验证入口
 
 图描述当前实现；图的语法检查与实现行为验证分别执行。相关回归保存在
@@ -46,6 +60,8 @@
 - `test_async_empty_dir`：声明就绪回调、空集、失败与取消。
 - `test_builtin_functions`：同步/异步 ERD 装载、关键词读写、维度与角色号省略。
 - `test_csv_name_tables`：CSV 稀疏下标、分配边界与越界行诊断。
+- `test_dbus_debug`：共享语义探测、inspect不执行、eval副作用、错误/预算与现场恢复、CSV快照查询。
+- `test_runtime_ref_cache`、`test_parse_table_ast`：运行期表达式编译、缓存与装载AST契约。
 - `test_load_contracts`：装载阶段与脚本替换时的声明/AST/诊断一致性。
 - `test_input`、`test_array_shape`、`test_extension_roundtrip`：输入握手、数组身份与扩展生命周期。
 

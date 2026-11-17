@@ -1,9 +1,10 @@
 @startuml 09-diagnostics
 !pragma layout smetana
 ' 装载诊断数据流与所有权；静态检查目录见 10-static-checks。
-' 来源：GameData/ast/parse_diagnostic.h, GameProc/era_parse_table.cpp
+' 来源：GameData/ast/parse_diagnostic.h, GameProc/era_parse_table.cpp;
+' GameView/dbus_debug.h, dbus_debug_semantics.cpp, dbus_debug_csv.cpp; GameProc/script_runner.cpp
 
-title GameData/ast：装载诊断
+title 诊断：装载数据流与 D-Bus 宿主包装
 
 package "GameData/ast" {
   class ParseDiagnostics {
@@ -77,20 +78,73 @@ package "Runtime diagnostics" {
   class EraDBusDebug {
     + stack() : QString
     + evalVar(text) : QString
+    + evalExpression(text) : QString
+    + evalFunction(call) : QString
+    + inspectCommand(text) : QString
+    + executeCommand(text) : QString
+    + csvTables() : QString
+    + csvIndex(table, name) : QString
+    + csvName(table, index) : QString
+    + csvResolve(variable, name, argumentPosition, argumentCount) : QString
+    + csvChara(csvNo, field, index) : QString
+    + csvItemPrice(index) : QString
+    - evaluate(text, functionOnly) : QString
+    - command(text, execute) : QString
+    - inspectionError() : QString
+  }
+  class ScriptRunner {
+    + callStack() : QList<StackFrame>
+    + runDiagnostic(probe, errors) : QVariant
+    + diagnosticExecutionRestriction(line) : DiagnosticRestriction
+    + diagnosticCommandRestriction(line) : QString
+    + executeDiagnosticCommand(line) : bool
   }
 }
+EraDBusDebug --> ScriptRunner : 调用栈快照 / 诊断现场保护
 
 note right of EraDBusDebug
-  stack returns a read-only snapshot from ProcessState, ordered from the
-  bottom frame to the current frame; an empty or unavailable state returns a
-  bounded status/result rather than dereferencing a missing engine.
-  evalVar is a read-only diagnostic path. It trims one variable expression,
-  reports declaration flags, then uses EraParseTable::runtimeVariableReference
-  and the engine-owned ExpressionEvaluator. It may be called after loading;
-  missing engine/table/storage/evaluator returns a status string. Invalid
-  names, bad indices, and evaluator exceptions are returned as diagnostic
-  text, so the debug slot does not turn a probe failure into a process crash.
-  This is a host/debug capability and does not change script semantics.
+  本图唯一负责 D-Bus 诊断包装、现场恢复与宿主能力限制。
+  对外签名以 [[../../src/eraengine/GameView/dbus_debug.h dbus_debug.h]] 为准。
+  stack() 从 ScriptRunner::callStack() / m_callContexts 取只读快照，
+  自底向上显示调用点；ProcessState 不是诊断调用栈的数据源。
+
+  evalExpression / evalFunction 共用 evaluate(text, functionOnly)，
+  委托 EraParseTable::runtimeExpression 与共享行校验后才求值；
+  后者要求完整函数调用。兼容文本 evalVar 也复用 evaluate 内部 JSON 入口，
+  只适配原有文本与变量声明 flags；flags 不能判断表达式求值是否成功。
+  eval 可能执行用户函数，变量与显示副作用保留，失败也不回滚。
+  inspectCommand 只编译/校验并报告分派信息和 executable/restriction，
+  不求值实参、不执行命令；executeCommand 执行获准的单行命令或赋值。
+  JSON 区分解析/求值错误与合法零值、空串；整数以十进制字符串保留 int64。
+
+  JSON 诊断入口要求引擎可用、在引擎线程、非装载期间；语义探测还要求 runner
+  与 ProcessState 均非运行状态（Continue 即使已交还事件循环也算 busy）。
+  等待、Halt、Error 可探测，不插入活动脚本的已调度续跑中。
+  CSV 诊断复用已装载数据：关键词规则见 [[07-variable-resolution.puml]]，
+  模板存储与读取见 [[08-variable-storage.puml]]，不另建查询语义。
+end note
+
+note bottom of ScriptRunner
+  runDiagnostic 在所有退出路径恢复脚本续跑现场：执行位置、ExecState、
+  循环/调用上下文、事件链、等待参数与当前作用域；新建函数帧按正常规则退出。
+  暂时屏蔽状态/表信号，收集运行期错误；不把探测错误留作游戏的执行错误。
+  每次探测重置计数并设置 100000 步预算；超预算或用户函数等待输入会报告失败。
+  现场恢复不是变量、RESULT/RESULTS、输出或其他外部副作用的事务回滚。
+
+  diagnosticExecutionRestriction 统一单条命令和诊断函数体的等待、生命周期、
+  声明及 stub 限制；diagnosticCommandRestriction 另要求单条指令具备运行上下文。
+  这些是宿主执行能力门控：控制流、输入等待、
+  系统转换、装载后声明以及替换存储/绑定的操作不能任意作为单条诊断执行。
+  解析/检查成功不等于此宿主可执行；inspect 可返回有效 AST 及拒绝原因。
+  这是 JSON 诊断上下文的能力限制，不是 ERB 命令/函数的另一套语义表；
+  普通脚本仍按正常上下文执行。共享编译契约见 [[06-expression-ast.puml]]，
+  共享求值与执行入口见 [[02-runtime-step.puml]]。
+end note
+
+note bottom of EraDBusDebug
+  回归入口：[[../../src/eraengine/test/test_dbus_debug.cpp test_dbus_debug.cpp]]、
+  [[../../src/eraengine/test/test_runtime_ref_cache.cpp test_runtime_ref_cache.cpp]]、
+  [[../../src/eraengine/test/test_parse_table_ast.cpp test_parse_table_ast.cpp]]。
 end note
 
 legend bottom

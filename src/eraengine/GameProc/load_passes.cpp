@@ -148,6 +148,82 @@ VariableTable::ConstantIndexEvaluator constantIndexEvaluator(const LoadContext& 
     };
 }
 
+namespace {
+// 用户函数表查询（与原成员实现的同一判据：大写键）。
+const UserFunctionInfo* userFunction(const QHash<QString, UserFunctionInfo>& functions,
+                                     const QString& name) {
+    auto it = functions.constFind(name.toUpper());
+    return it == functions.constEnd() ? nullptr : &it.value();
+}
+}  // namespace
+
+// One function-binding contract for finalized scripts and dynamic expressions.
+// Call after variable typing; loading repeats it after all declarations settle.
+void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast) {
+    // 与解析期同一判据（era_parse_table.cpp:userCallReturnType）：
+    // 用户函数优先，但无 #FUNCTION 时不覆盖同名内置函数。
+    const auto userType = [ctx](const QString& name) -> OperandType {
+        return userCallReturnType(ctx.functions, name);
+    };
+
+    const auto resolveNode = [ctx, &userType](ExpressionNode& node) {
+        if (node.kind() != NodeKind::Function) return;
+        auto& fn = static_cast<FunctionNode&>(node);
+        fn.setReferenceArguments({});
+        fn.setUserFunction(false);
+        fn.setBuiltinIndex(-1);
+        fn.setExtensionSpec(nullptr);
+
+        const FunctionResolution res = resolveFunctionCall(fn.name(), userType);
+        if (res.isUserFunction) {
+            fn.setUserFunction(true);
+            fn.setValueType(res.returnType);
+            // 强类型：按声明的形参类型逐个校验实参（复刻 C# UserDefinedMethodTerm.Create）
+            const UserFunctionDecl* decl = userFunction(ctx.functions, fn.name().toUpper());
+            if (decl) {
+                fn.setArityError(checkUserCallArgs(*decl, fn, true));
+            } else {
+                fn.setArityError(QString());
+            }
+        } else if (res.isBuiltin) {
+            if (res.extensionSpec) fn.setExtensionSpec(res.extensionSpec);
+            else fn.setBuiltinIndex(res.builtinIndex);
+            fn.setValueType(res.returnType);
+            if (const BuiltinFunctionSpec* spec = fn.builtinSpec()) {
+                fn.setArityError(validateBuiltinCall(*spec, fn.arguments()));
+            }
+        } else if (const UserFunctionDecl* decl = userFunction(ctx.functions, fn.name().toUpper())) {
+            // 有同名 @label 但既非内置也无 #FUNCTION：按宽容语义当作返回 Int 的用户函数
+            // （eraTW 大量如此使用，实际可运行），但仍按声明的形参类型做校验。
+            fn.setUserFunction(true);
+            fn.setValueType(isKnown(decl->returnType) ? decl->returnType : OperandType::Int);
+            fn.setArityError(checkUserCallArgs(*decl, fn, true));
+        } else {
+            fn.setValueType(OperandType::Unknown);
+            fn.setArityError(QCoreApplication::translate("ParseDiagnostics", "未定义的函数 %1").arg(fn.name()));
+        }
+        if (fn.isUserFunction()) {
+            const auto* decl = userFunction(ctx.functions, fn.name().toUpper());
+            if (!decl) return;
+            QList<bool> refs;
+            for (int i = 0; i < decl->params.size(); ++i) {
+                const auto& param = decl->params[i];
+                refs.append(param.isReference);
+            }
+            fn.setReferenceArguments(refs);
+        }
+    };
+
+    // 自底向上解析：`STRLENS(RAND(100))` 里内层 RAND 的返回类型必须先定下来，
+    // 外层 STRLENS 才能校验实参类型（否则内层还停留在解析期的内置类型）。
+    // walkExpression 是先序（父→子）；把节点收集后逆序应用即得 子→父 的求值顺序。
+    // 例：A(B(C,D),E) 先序为 A,B,C,D,E，逆序 E,D,C,B,A —— 任一子节点都在其父之前。
+    QList<ExpressionNode*> nodes;
+    walkExpression(ast, [&nodes](ExpressionNode& n) { nodes.append(&n); });
+    for (auto it = nodes.crbegin(); it != nodes.crend(); ++it) resolveNode(**it);
+
+}
+
 QSharedPointer<ExpressionNode> parseScopedExpression(const LoadContext& ctx, const QString& expr,
                                                      const QString& scope, bool quiet,
                                                      bool foldConstants) {
@@ -217,6 +293,7 @@ QSharedPointer<ExpressionNode> parseScopedExpression(const LoadContext& ctx, con
                                   paramNamesOf(ctx.paramNames, scope),
                                   constantIndexEvaluator(ctx, scope));
     }
+    if (ast) bindExpressionFunctions(ctx, *ast);
     PrintTemplateCompiler::prepare(ast);
     return ast;
 }
@@ -246,15 +323,6 @@ const QSet<QString>* paramNamesOf(const QHash<QString, QSet<QString>>& paramName
     return it != paramNames.constEnd() ? &it.value() : nullptr;
 }
 
-
-namespace {
-// 用户函数表查询（与原成员实现的同一判据：大写键）。
-const UserFunctionInfo* userFunction(const QHash<QString, UserFunctionInfo>& functions,
-                                     const QString& name) {
-    auto it = functions.constFind(name.toUpper());
-    return it == functions.constEnd() ? nullptr : &it.value();
-}
-}  // namespace
 
 // 用户函数在**表达式调用**里的返回类型；返回 Unknown 表示「按内置函数解析」。
 //
@@ -680,69 +748,8 @@ void applyVariableTypes(LoadContext& ctx) {
 // 必须在**全部**脚本的变量类型定稿之后进行（跨文件前向引用此刻才可解析）。
 // ---------------------------------------------------------------------------
 void resolveFunctionNodes(LoadContext& ctx) {
-    // 与解析期同一判据（era_parse_table.cpp:userCallReturnType）：
-    // 用户函数优先，但无 #FUNCTION 时不覆盖同名内置函数。
-    const auto userType = [ctx](const QString& name) -> OperandType {
-        return userCallReturnType(ctx.functions, name);
-    };
-
-    const auto resolveNode = [ctx, &userType](ExpressionNode& node) {
-        if (node.kind() != NodeKind::Function) return;
-        auto& fn = static_cast<FunctionNode&>(node);
-        fn.setReferenceArguments({});
-        fn.setUserFunction(false);
-        fn.setBuiltinIndex(-1);
-        fn.setExtensionSpec(nullptr);
-
-        const FunctionResolution res = resolveFunctionCall(fn.name(), userType);
-        if (res.isUserFunction) {
-            fn.setUserFunction(true);
-            fn.setValueType(res.returnType);
-            // 强类型：按声明的形参类型逐个校验实参（复刻 C# UserDefinedMethodTerm.Create）
-            const UserFunctionDecl* decl = userFunction(ctx.functions, fn.name().toUpper());
-            if (decl) {
-                fn.setArityError(checkUserCallArgs(*decl, fn, true));
-            } else {
-                fn.setArityError(QString());
-            }
-        } else if (res.isBuiltin) {
-            if (res.extensionSpec) fn.setExtensionSpec(res.extensionSpec);
-            else fn.setBuiltinIndex(res.builtinIndex);
-            fn.setValueType(res.returnType);
-            if (const BuiltinFunctionSpec* spec = fn.builtinSpec()) {
-                fn.setArityError(validateBuiltinCall(*spec, fn.arguments()));
-            }
-        } else if (const UserFunctionDecl* decl = userFunction(ctx.functions, fn.name().toUpper())) {
-            // 有同名 @label 但既非内置也无 #FUNCTION：按宽容语义当作返回 Int 的用户函数
-            // （eraTW 大量如此使用，实际可运行），但仍按声明的形参类型做校验。
-            fn.setUserFunction(true);
-            fn.setValueType(isKnown(decl->returnType) ? decl->returnType : OperandType::Int);
-            fn.setArityError(checkUserCallArgs(*decl, fn, true));
-        } else {
-            fn.setValueType(OperandType::Unknown);
-            fn.setArityError(QCoreApplication::translate("ParseDiagnostics", "未定义的函数 %1").arg(fn.name()));
-        }
-        if (fn.isUserFunction()) {
-            const auto* decl = userFunction(ctx.functions, fn.name().toUpper());
-            if (!decl) return;
-            QList<bool> refs;
-            for (int i = 0; i < decl->params.size(); ++i) {
-                const auto& param = decl->params[i];
-                refs.append(param.isReference);
-            }
-            fn.setReferenceArguments(refs);
-        }
-    };
-
-    // 自底向上解析：`STRLENS(RAND(100))` 里内层 RAND 的返回类型必须先定下来，
-    // 外层 STRLENS 才能校验实参类型（否则内层还停留在解析期的内置类型）。
-    // walkExpression 是先序（父→子）；把节点收集后逆序应用即得 子→父 的求值顺序。
-    // 例：A(B(C,D),E) 先序为 A,B,C,D,E，逆序 E,D,C,B,A —— 任一子节点都在其父之前。
-    const auto resolveAst = [&resolveNode](const QSharedPointer<ExpressionNode>& ast) {
-        if (!ast) return;
-        QList<ExpressionNode*> nodes;
-        walkExpression(*ast, [&nodes](ExpressionNode& n) { nodes.append(&n); });
-        for (auto it = nodes.crbegin(); it != nodes.crend(); ++it) resolveNode(**it);
+    const auto resolveAst = [&ctx](const QSharedPointer<ExpressionNode>& ast) {
+        if (ast) bindExpressionFunctions(ctx, *ast);
     };
 
     // 并行装载时 worker 的 AST 不在主缓存里，需按行再走一遍。
@@ -1020,9 +1027,9 @@ void collectFunctionWarnings(const QSharedPointer<ExpressionNode>& ast,
 // 去重仍然做，但 `seen` 变成脚本内局部量：键 = position.toString()（含**文件名**）
 // + 消息，不同脚本的文件名不同 -> 跨脚本永远撞不上键，因此「脚本内去重」对同一份
 // 输入与原来的「全局去重」逐条等价（脚本内仍是首次出现优先）。
-void validateArguments(const LoadContext& /*ctx*/, ScriptData& script, ParseDiagnostics& sink) {
+void validateArguments(QList<LogicalLine>& lines, ParseDiagnostics& sink) {
     WarningCollector out;
-    for (LogicalLine& line : script.lines) {
+    for (LogicalLine& line : lines) {
         if (line.kind != LineKind::Instruction) continue;
         const qsizetype before = out.warnings.size();
         const QString semanticError = !line.argument.typeOk ? line.argument.typeError : QString();
@@ -1162,7 +1169,7 @@ void finalizeBindings(LoadContext& ctx, ParseDiagnostics& diagnostics) {
 // 只写 `script` 的行与调用方给的 sink —— 因此可以被线程池按脚本并行调用。
 namespace {
 
-void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagnostics& sink) {
+void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagnostics& sink) {
     // C# IdentifierDictionary.ThrowException reports an unknown variable while the
     // expression is reduced. Static unknown names reject the line at load time;
     // names classified as genuinely dynamic remain on the runtime path.
@@ -1369,7 +1376,7 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
     };
     // 数字字面量去重键属于**本次运行**（这个脚本任务）：见 diagnoseIntegerLiterals。
     QSet<QString> reportedNumbers;
-    for (auto& line : script.lines) {
+    for (auto& line : lines) {
         const QSet<QString>* lineParams = nullptr;
         if (!line.scopeKey.isEmpty()) lineParams = paramNamesOf(ctx.paramNames, line.scopeKey);
         reportUnknownIdentifiers(line, lineParams);
@@ -1727,6 +1734,12 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
 
 }  // namespace
 
+// Shared line validation; callers own the lines and the diagnostic sink.
+void validateLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagnostics& diagnostics) {
+    validateScriptLines(ctx, lines, diagnostics);
+    validateArguments(lines, diagnostics);
+}
+
 // 全体脚本校验：产出诊断（错误 + 告警）。必须在全部脚本**绑定**完成后统一执行，
 // 否则跨文件前向引用会被误报「未定义的函数」。只在 markLoadComplete 调用一次。
 // 参数/类型校验必须在「变量类型已就地定型」之后：否则 LFONTS 之类用户 #DIMS 变量
@@ -1761,8 +1774,7 @@ void validateScriptLines(const LoadContext& ctx, ScriptData& script, ParseDiagno
 // 因此不能拆成两个任务。
 void finalizeValidation(LoadContext& ctx, ParseDiagnostics& diagnostics) {
     runPerScript(ctx, diagnostics, [](const LoadContext& view, ScriptData& sd, ParseDiagnostics& sink) {
-        validateScriptLines(view, sd, sink);
-        validateArguments(view, sd, sink);
+        validateLines(view, sd.lines, sink);
     });
 }
 

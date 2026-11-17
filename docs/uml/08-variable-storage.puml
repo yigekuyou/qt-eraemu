@@ -18,6 +18,10 @@ package "GameData/Variable" {
     + captureBinarySave(type, chars) : Document
     + applyBinarySave(document)
     + saveReadiness() : SaveReadiness
+    + snapshotCharaTemplates()
+    + existCsv(csvNo) : bool
+    + csvCharaInt(name, csvNo, index) : qint64
+    + csvCharaStr(name, csvNo, index) : QString
     - resolveIntLocus(...) : IntLocus
     - resolveStrLocus(...) : StrLocus
     - addressOf(geometry, indices) : qint64
@@ -100,6 +104,17 @@ note right of VariableStorage
   dispatch must not create same-named shadow containers. Numeric ranges are checked
   before conversion to int (including INT_MIN); non-positive effective ranges
   are safe no-ops at the command boundary.
+end note
+
+note left of VariableStorage
+  角色 CSV 模板存储的唯一责任在本图：
+  snapshotCharaTemplates() 保存已装载模板到 m_csvIntSlots / m_csvStrSlots，
+  与运行期角色实例分离；新角色从模板初始化，随后实例修改不反写快照。
+  csvCharaInt / csvCharaStr 读取模板快照；脚本 CSV* 函数和 D-Bus
+  csvChara 都复用此入口，使用 CSV 编号而非当前角色实例编号。
+  existCsv 查询已装载模板身份；诊断不重新读磁盘 CSV。
+  ITEMPRICE 使用已装载存储；csvItemPrice 复用该读取口径。
+  CSV/ERD 名表查找规则另见 [[07-variable-resolution.puml]]。
 end note
 
 note right of SaveMap

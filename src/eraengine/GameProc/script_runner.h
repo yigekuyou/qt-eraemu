@@ -81,7 +81,13 @@ public:
     // and collect errors without marking the running game as failed.
     QVariant runDiagnostic(const std::function<QVariant()>& probe, QStringList& errors);
     bool captureDiagnosticError(const QString& message);
-    static QString diagnosticCommandRestriction(const LogicalLine& line);
+    struct DiagnosticRestriction {
+        QString reason;
+        bool invalidForInspection = false;
+    };
+    // Shared by single-command probes and every line of diagnostic calls.
+    DiagnosticRestriction diagnosticExecutionRestriction(const LogicalLine& line) const;
+    QString diagnosticCommandRestriction(const LogicalLine& line) const;
     bool executeDiagnosticCommand(const LogicalLine& line);
 
     // 存读档菜单的临时脚本（SAVEINFO）不能消费调用者的循环/局部帧。

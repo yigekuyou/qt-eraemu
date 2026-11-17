@@ -35,6 +35,8 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QLoggingCategory>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQuickItem>
 #include <functional>
 #include <QQuickWindow>
@@ -227,67 +229,31 @@ QString EraDBusDebug::diagAudio() {
 }
 
 QString EraDBusDebug::evalVar(const QString& text) {
-    QString out;
-    QTextStream ts(&out);
-    if (!m_engine) return QStringLiteral("no engine");
-    if (const QString error = inspectionError(); !error.isEmpty()) return error;
-    if (m_engine->getScriptRunner()->isRunning() || m_engine->getProcessState()->isRunning())
-        return QStringLiteral("evaluation-error: interpreter busy");
-    EraParseTable* table = m_engine->getParseTable();
-    VariableStorage* storage = m_engine->getVariableStorage();
-    if (!table || !storage) return QStringLiteral("engine not ready");
-    const QString name = text.trimmed();
-    // 声明标志位（1=整型 2=字符串 4=常量 8=二维 16=三维；0=不存在）
-    ts << QStringLiteral("flags=%1 ").arg(table->variableFlags(name));
-    try {
-        // 与 GETVAR 同一条路径：收尾（markLoadComplete）之后仍可解析，
-        // 且不做 #DIM CONST 折叠 —— 下标里的常量名（FLCONFIG:BGMの音量）才解得开。
-        const QSharedPointer<ExpressionNode> ast = table->runtimeVariableReference(name);
-        if (!ast) {
-            ts << QStringLiteral("not-a-variable");
-            return out;
-        }
-        // 必须用**引擎自己那个**求值器：它被注入了常数表/名表 provider
-        // （eraengine.cpp 的 setExpressionEvaluator 装配）。临时构造的
-        // ExpressionEvaluator 没有这些 provider，`#DIM CONST` 一律读成 0
-        // —— 会把「常量=300」误报成 0，取证结论完全失效。
-        ExpressionEvaluator* ev = m_engine->getExpressionEvaluator();
-        if (!ev) return QStringLiteral("no evaluator");
-        QStringList errors;
-        const QVariant v = m_engine->getScriptRunner()->runDiagnostic([&] {
-            return ev->evaluate(*ast, storage, m_engine->gameBaseData(), table->executionScopeId());
-        }, errors);
-        if (!errors.isEmpty()) return QStringLiteral("evaluation-error: ") + errors.join(QLatin1Char('\n'));
-        // 字符串变量求值返回引擎内部的 FlatStringValue，不是 QString —— 只按
-        // typeId 分派会把它报成 invalid/null，取证时会把「有值」误判成「空」。
-        if (isFlatStringValue(v)) {
-            ts << QStringLiteral("str=\"%1\"").arg(stringText(v));
-            return out;
-        }
-        switch (v.typeId()) {
-        case QMetaType::QString:
-            ts << QStringLiteral("str=\"%1\"").arg(v.toString());
-            break;
-        case QMetaType::Double:
-            ts << QStringLiteral("real=%1").arg(v.toDouble());
-            break;
-        case QMetaType::LongLong:
-        case QMetaType::Int:
-            ts << QStringLiteral("int=%1").arg(v.toLongLong());
-            break;
-        case QMetaType::Bool:
-            ts << QStringLiteral("bool=%1").arg(v.toBool() ? 1 : 0);
-            break;
-        default:
-            ts << QStringLiteral("invalid/null (%1)").arg(v.typeName() ? v.typeName() : "?");
-            break;
-        }
-    } catch (const std::exception& e) {
-        return QStringLiteral("evaluation-error: %1").arg(QString::fromUtf8(e.what()));
-    } catch (...) {
-        return QStringLiteral("evaluation-error: unknown exception");
-    }
-    return out;
+    // This is only a legacy presentation adapter. Parsing, evaluation and all
+    // inspection guards belong to the same path as evalExpression.
+    const QString response = evaluate(text, false);
+    const QJsonObject result = QJsonDocument::fromJson(response.toUtf8()).object();
+    const QString error = result.value("error").toString();
+    if (error == QLatin1String("no_engine")) return QStringLiteral("no engine");
+    if (error == QLatin1String("not_ready")) return QStringLiteral("engine not ready");
+    if (error == QLatin1String("no_evaluator")) return QStringLiteral("no evaluator");
+    if (error == QLatin1String("busy")) return QStringLiteral("evaluation-error: interpreter busy");
+    // Keep the structured guard failures used by the existing text endpoint.
+    if (error == QLatin1String("wrong_thread") || error == QLatin1String("loading"))
+        return response;
+    if (!result.value("ok").toBool() && error != QLatin1String("parse_error"))
+        return QStringLiteral("evaluation-error: ") + result.value("message").toString();
+
+    const QString prefix = QStringLiteral("flags=%1 ")
+        .arg(m_engine->getParseTable()->variableFlags(text.trimmed()));
+    if (error == QLatin1String("parse_error"))
+        return prefix + QStringLiteral("not-a-variable");
+    const QString type = result.value("type").toString();
+    if (type == QLatin1String("string"))
+        return prefix + QStringLiteral("str=\"%1\"").arg(result.value("value").toString());
+    if (type == QLatin1String("real"))
+        return prefix + QStringLiteral("real=%1").arg(result.value("value").toDouble());
+    return prefix + QStringLiteral("int=%1").arg(result.value("value").toString());
 }
 
 QString EraDBusDebug::diagBlocks() {

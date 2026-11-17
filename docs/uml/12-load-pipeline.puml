@@ -80,6 +80,11 @@ note right of Builder
   AstBuilder builds LogicalLine nodes; EraParseTable is the sole script-level
   entry point and delegates to it. Reverse tracing may produce static
   definition/trace facts, but does not rebuild runtime assignmentAsts.
+  共享编译契约（单树函数绑定、变量定型、模板准备与逐行校验）
+  唯一说明见 [[06-expression-ast.puml]]。装载收尾 resolveFunctionNodes
+  与 parseScopedExpression 共用 bindExpressionFunctions；
+  finalizeValidation 与 runtimeCommand 共用逐行校验入口。
+  本图只规定这些步骤在装载流水线中的时序，不另定义函数或命令语义。
 end note
 
 note right of Table

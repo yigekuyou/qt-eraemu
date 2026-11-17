@@ -98,8 +98,8 @@ struct LoadContext {
 };
 
 // ---- 表达式解析 -----------------------------------------------------------
-// parseScopedExpression 是装载期唯一的表达式解析流水线（解析表的
-// expressionAst / runtimeVariableReference 也走这里，通过成员 forwarder）。
+// parseScopedExpression 是装载和动态源码共享的表达式解析/定型/函数绑定流水线
+// （expressionAst / runtimeVariableReference / runtimeCommand 均委托这里）。
 // 阶段检查（finalized 后不再编译源码）留在解析表的 forwarder 里 ——
 // 阶段机属于解析表，解析本身只依赖 ctx 的数据。
 //   foldConstants = false -> 不把 `#DIM CONST NAME` 折叠成字面量（GETVAR 族）
@@ -108,6 +108,11 @@ QSharedPointer<ExpressionNode> parseScopedExpression(const LoadContext& ctx, con
                                                      bool foldConstants);
 QSharedPointer<ExpressionNode> expressionAstInScope(const LoadContext& ctx, const QString& expr,
                                                     const QString& scope, bool quiet = false);
+
+// Bind typed expressions using the same function/arity/REF rules at every entry.
+void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast);
+// Finalized script lines and dynamic commands share semantic validation.
+void validateLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagnostics& diagnostics);
 
 // 用户 @label 在式子调用里的返回类型；Unknown = 交给内置函数解析。
 OperandType userCallReturnType(const QHash<QString, UserFunctionInfo>& functions,

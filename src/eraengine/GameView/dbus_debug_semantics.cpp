@@ -49,6 +49,9 @@ QString EraDBusDebug::evaluate(const QString& text, bool functionOnly) {
     if (const QString error = inspectionError(); !error.isEmpty()) return error;
     auto* runner = m_engine->getScriptRunner();
     auto* table = m_engine->getParseTable();
+    if (!runner || !table || !m_engine->getVariableStorage() || !m_engine->getProcessState())
+        return failure("not_ready", "Engine not ready");
+    if (!m_engine->getExpressionEvaluator()) return failure("no_evaluator", "No evaluator");
     // Continue includes a suspended event-loop slice. Never interleave a probe
     // with its scheduled continuation; waiting/halted/error states are inspectable.
     if (runner->isRunning() || m_engine->getProcessState()->isRunning())
@@ -56,11 +59,16 @@ QString EraDBusDebug::evaluate(const QString& text, bool functionOnly) {
     QStringList errors;
     QSharedPointer<ExpressionNode> ast;
     const QVariant value = runner->runDiagnostic([&]() -> QVariant {
-        ast = table->runtimeVariableReference(text);
+        ParseDiagnostics diagnostics;
+        ast = table->runtimeExpression(text, diagnostics);
         if (!ast) {
             errors.append(QStringLiteral("Expression could not be parsed"));
             return {};
         }
+        for (const auto& diagnostic : diagnostics.all()) {
+            if (diagnostic.effect == DiagEffect::RejectLine) errors.append(diagnostic.message);
+        }
+        if (!errors.isEmpty()) return {};
         if (functionOnly && ast->kind() != NodeKind::Function) {
             errors.append(QStringLiteral("Expected a complete function call"));
             return {};
@@ -94,6 +102,7 @@ QString EraDBusDebug::command(const QString& text, bool execute) {
     ParseDiagnostics diagnostics;
     QStringList errors;
     LogicalLine line;
+    QString restriction;
     const QVariant executed = runner->runDiagnostic([&]() -> QVariant {
         line = table->runtimeCommand(text, diagnostics);
         if (!line.isInstruction() || line.isError || !line.argument.typeOk) {
@@ -103,11 +112,12 @@ QString EraDBusDebug::command(const QString& text, bool execute) {
         }
         if (line.assignOperator.isEmpty() && !AstBuilder::isKnownInstructionName(line.functionName))
             errors.append(QStringLiteral("Unknown instruction: ") + line.functionName);
-        if (line.runnerInstruction == RunnerInstruction::Other
-            && m_engine->getExecutionEngine()->extensions().isStub(line.functionName))
-            errors.append(QStringLiteral("Instruction is registered as an unimplemented stub"));
-        const QString restriction = ScriptRunner::diagnosticCommandRestriction(line);
-        if (execute && !restriction.isEmpty()) errors.append(restriction);
+        const auto policy = runner->diagnosticExecutionRestriction(line);
+        restriction = runner->diagnosticCommandRestriction(line);
+        // Stubs remain invalid inspections; context-dependent commands such as
+        // WAIT are inspectable, with the same reason used during execution.
+        if (policy.invalidForInspection || (execute && !restriction.isEmpty()))
+            errors.append(restriction);
         if (!errors.isEmpty() || !execute) return false;
         return runner->executeDiagnosticCommand(line);
     }, errors);
@@ -125,8 +135,8 @@ QString EraDBusDebug::command(const QString& text, bool execute) {
                        {"instruction", line.functionName}, {"scope", line.scopeKey},
                        {"arguments", arguments}, {"diagnostics", messages},
                        {"executed", execute && errors.isEmpty()},
-                       {"executable", errors.isEmpty() && ScriptRunner::diagnosticCommandRestriction(line).isEmpty()},
-                       {"restriction", ScriptRunner::diagnosticCommandRestriction(line)}};
+                       {"executable", errors.isEmpty() && restriction.isEmpty()},
+                       {"restriction", restriction}};
     if (execute) {
         result.insert("sideEffects", "retained");
         result.insert("result", QString::number(m_engine->getVariableStorage()->getResult(0)));

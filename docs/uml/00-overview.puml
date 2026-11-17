@@ -35,6 +35,7 @@ package "GameData/Variable" {
 package "GameView / QML" {
   [ConsoleBackend] as Console
   [SystemStatusManager] as Status
+  [EraDBusDebug 诊断协议适配] as Debug
   [Console.qml / ConsoleInput.qml] as Qml
 }
 
@@ -64,6 +65,9 @@ Execution ..> Console : output signals
 System ..> Console : input requests
 Console <--> Qml : properties / submissions
 Engine --> Status : signal wiring
+Debug --> Table : shared compile entry
+Debug --> Engine : acquire engine-owned evaluator
+Debug --> Runner : shared execution / diagnostic guard
 
 note right of Runner
   02-runtime-step：步进、调用栈、ExecState。
@@ -73,10 +77,16 @@ note right of Runner
 end note
 
 note bottom of Storage
-  06-expression-ast：AST 结构。
+  06-expression-ast：AST 结构与共享编译契约入口。
   07-variable-resolution：按类型解析名字到 locus。
   08-variable-storage：容器、几何和 save map。
   11-save-format：文件格式和版本兼容。
+end note
+
+note right of Debug
+  协议适配只复用共享编译、求值与 runner 入口。
+  具体符号及唯一责任映射见 README.md；
+  机制分别只在 06 / 02 / 07 / 08 / 09 责任图说明。
 end note
 
 legend bottom
@@ -95,7 +105,7 @@ legend right
   · 存档：05 集成 / 11 字节布局 / 26 写出管线
            / [[26b-save-read-migration.puml 26b 版本读取、全批校验与应用顺序]]
            / [[20b-saveload-return.puml 20b 独立菜单栈与快照恢复/丢弃]]
-  · 装载诊断：09 诊断数据流 / 10 静态检查 / 19 未声明名字
+  · 装载与宿主诊断：09 诊断数据流、D-Bus 包装与限制 / 10 静态检查 / 19 未声明名字
   · 字面量：18 解码唯一表
   · 测试：23 文档示例到门禁的流水线
   · 平台与实例：25 Android SAF / 17 扩展边界

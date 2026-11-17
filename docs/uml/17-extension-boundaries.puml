@@ -102,6 +102,9 @@ note bottom of ExtensionDispatcher
   Statement operand evaluation and implementation invocation share one
   exception boundary. Runtime errors go through context.runtimeError and
   are consumed before returning to the Qt event loop.
+  D-Bus 复用已装配的运行时分派，不持有第二份扩展语义目录。
+  共享编译契约见 [[06-expression-ast.puml]]，求值/执行入口见
+  [[02-runtime-step.puml]]，诊断包装见 [[09-diagnostics.puml]]。
 end note
 
 legend bottom

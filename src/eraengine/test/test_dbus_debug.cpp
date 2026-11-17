@@ -14,6 +14,7 @@
 #include <QTemporaryDir>
 #include <cstdio>
 
+#include "ast/expression_evaluator.h"
 #include "console_backend.h"
 #include "dbus_debug.h"
 #include "era_parse_table.h"
@@ -109,7 +110,11 @@ void semanticInspection() {
     engine.getSystemStateMachine()->setPacingEnabled(false);
     auto* table = engine.getParseTable();
     const QString script = "DEBUG_SEMANTICS.ERB";
-    const QStringList source{
+    const QStringList restrictedCommands{
+        "QUIT_AND_RESTART", "LOADDATA 0", "LOADGAME", "BEGIN TITLE", "INPUTS",
+        "AWAIT 1", "PRINTW probe", "LOADGLOBAL", "RESETDATA"
+    };
+    QStringList source{
         "@SYSTEM_TITLE", "CALL OUTER", "WAIT",
         "@OUTER", "#DIM DYNAMIC PRIVATE_VALUE = 40", "CALL ASK", "FLAG:91 = 1", "RETURN",
         "@ASK", "#DIM DYNAMIC PRIVATE_VALUE = 17", "FLAG:1 = 6", "STR:1 '= \"ready\"",
@@ -128,6 +133,10 @@ void semanticInspection() {
         "@BADSTUB()", "#FUNCTION", "COLUMNCLEAR", "FLAG:82 = 1", "RETURNF 0",
         "@SPIN()", "#FUNCTION", "WHILE 1", "WEND", "RETURNF 0",
     };
+    for (int i = 0; i < restrictedCommands.size(); ++i) {
+        source.append({QStringLiteral("@RESTRICTED_%1()").arg(i), "#FUNCTION",
+                       restrictedCommands.at(i), "FLAG:83 = 1", "RETURNF 0"});
+    }
     check(table->loadScript(script, table->buildScriptAst(script, source)), "Load semantic fixture");
     table->markLoadComplete();
     engine.runSystem();
@@ -170,6 +179,12 @@ void semanticInspection() {
     badExpr("1 + (");
     badExpr("ABS(1, 2)", true);
     badExpr("1 + 2", true);
+    for (const QString& malformed : {QString(), QString("1 +"), QString("ABS(1"),
+                                      QString("1; + NO_SUCH_NAME"), QString("1 garbage")}) {
+        failure(debug.evalExpression(malformed), "parse_error");
+        pending.unchanged("complete expression parsing");
+    }
+    expr("\"semicolon; stays text\"", "string", "semicolon; stays text");
     badExpr("1 / 0");
     badExpr("NO_SUCH_DEBUG_FUNCTION()", true);
     const QString thrown = debug.evalFunction("EXPLODE()");
@@ -257,6 +272,17 @@ void semanticInspection() {
     failure(debug.executeCommand("COLUMNCLEAR"));
     failure(debug.inspectCommand("NO_SUCH_DEBUG_COMMAND 1"));
     pending.unchanged("inspect unknown instruction");
+    for (int i = 0; i < restrictedCommands.size(); ++i) {
+        const auto single = reply(debug.executeCommand(restrictedCommands.at(i)));
+        check(!single.value("ok").toBool() && !single.value("restriction").toString().isEmpty(),
+              "Single probe rejects transition: " + restrictedCommands.at(i));
+        const auto method = reply(debug.evalFunction(QStringLiteral("RESTRICTED_%1()").arg(i)));
+        check(!method.value("ok").toBool()
+                  && method.value("message").toString().contains(single.value("restriction").toString()),
+              "Function probe uses the same restriction: " + restrictedCommands.at(i));
+        check(engine.getVariableStorage()->getFlag(83) == 0, "Restricted method stops before subsequent writes");
+        pending.unchanged(restrictedCommands.at(i));
+    }
     check(inputChanges == 0 && stateChanges == 0, "Probes do not emit transient wait/execution-state changes");
     QObject::disconnect(inputConnection);
     QObject::disconnect(stateConnection);
@@ -265,6 +291,143 @@ void semanticInspection() {
               && engine.getVariableStorage()->getFlag(92) == 17 && !engine.hasError()
               && engine.getConsole()->waitingInput() && engine.getConsole()->inputKind() == "WAIT",
           "Original input resumes ASK and OUTER with original private bindings and reaches WAIT");
+}
+
+// Differential contract: the same source goes through finalized script ASTs,
+// dynamic compilation and the public debugger, including rejected calls/lines.
+void sharedSemanticContracts() {
+    EraEngine engine;
+    engine.getSystemStateMachine()->setPacingEnabled(false);
+    auto* table = engine.getParseTable();
+    table->setStrictLoadDiagnostics(true);
+    const QString header = "CONTRACT.ERH";
+    check(table->loadScript(header, table->buildScriptAst(header, QStringList{
+        "#DIM MATRIX, 2, 3", "#DIM CONST CONTRACT_CONST = 7"
+    }, {}, true), true), "Load shared contract declarations");
+    const QString script = "CONTRACT.ERB";
+    const QStringList source{
+        "@SYSTEM_TITLE", "#DIM REF LINK, 0", "MATRIX:1:2 = 37", "FLAG:60 = READ2D(MATRIX)",
+        "FLAG:61 = CONTRACT_CONST", "INPUT", "WAIT",
+        "@READ2D(VALUES)", "#FUNCTION", "#DIM REF VALUES, 0, 0", "RETURNF VALUES:1:2",
+        "@TYPED(VALUE)", "#FUNCTION", "#DIM DYNAMIC VALUE", "RETURNF VALUE",
+        "@CONTRACT_CASES",
+        "FLAG:62 = READ2D(MATRIX)", "FLAG:62 = TYPED(1, 2)",
+        "FLAG:62 = TYPED(\"bad\")", "FLAG:62 = READ2D(1)",
+        "FLAG:62 = READ2D(MATRIX:0)", "FLAG:62 = ABS(\"bad\")",
+        "FLAG:62 = CONTRACT_CONST", "CONTRACT_CONST = 1",
+        "FLAG:62 = NO_SUCH_CONTRACT_NAME", "FLAG:62 = \"bad\"",
+        "@REBIND()", "#FUNCTION", "RESETDATA", "RETURNF 1",
+    };
+    check(table->loadScript(script, table->buildScriptAst(script, source)), "Load shared contract script");
+    table->markLoadComplete();
+    engine.runSystem();
+    EraDBusDebug debug(&engine);
+    check(engine.getConsole()->inputKind() == "INPUT" && !engine.hasError(),
+          "Normal runtime accepts multidimensional REF call");
+    PendingInput pending(engine, debug);
+    value(debug.evalFunction("READ2D(MATRIX)"), "integer", "37");
+    check(debug.evalVar("READ2D(MATRIX)").contains("int=37"),
+          "Legacy debugger shares multidimensional REF evaluation");
+    check(engine.getVariableStorage()->getFlag(60) == 37
+              && engine.getVariableStorage()->getFlag(61) == 7,
+          "Normal runtime uses the same function and constant values");
+    pending.unchanged("normal and diagnostic REF parity");
+
+    for (int i = source.indexOf("@CONTRACT_CASES") + 1; i < source.indexOf("@REBIND()"); ++i) {
+        const QString& text = source.at(i);
+        const LogicalLine* loaded = table->lineAt(script, i);
+        ParseDiagnostics diagnostics;
+        const LogicalLine dynamic = table->runtimeCommand(text, diagnostics);
+        check(loaded && loaded->isError == dynamic.isError
+                  && loaded->argument.typeOk == dynamic.argument.typeOk
+                  && loaded->argument.typeError == dynamic.argument.typeError,
+              "Loaded and dynamic line validation agree: " + text);
+        const auto inspected = reply(debug.inspectCommand(text));
+        const bool valid = loaded && !loaded->isError && loaded->argument.typeOk;
+        check(inspected.value("ok").toBool() == valid,
+              "Debugger accepts exactly the compiled line contract: " + text);
+        if (!valid) {
+            failure(debug.executeCommand(text), "command_error");
+            pending.unchanged(text);
+        }
+        if (text == "FLAG:62 = NO_SUCH_CONTRACT_NAME") {
+            failure(debug.evalExpression("NO_SUCH_CONTRACT_NAME"), "evaluation_error");
+            check(debug.evalVar("NO_SUCH_CONTRACT_NAME").contains("未定义标识符"),
+                  "Legacy evaluation cannot bypass identifier validation");
+        }
+        if (!loaded || loaded->assignmentAsts.isEmpty() || !loaded->assignmentAsts.first()) continue;
+        const QString expression = text.mid(text.indexOf('=') + 1).trimmed();
+        const auto dynamicAst = table->runtimeVariableReference(expression);
+        check(bool(dynamicAst), "Dynamic expression compiles: " + expression);
+        if (!dynamicAst) continue;
+        const auto& loadedAst = loaded->assignmentAsts.first();
+        // Constants preserve identity for GETVAR; commands still fold them just
+        // like loaded source, so compare structural binding on function calls.
+        if (loadedAst->kind() == NodeKind::Function) {
+            const auto& a = static_cast<const FunctionNode&>(*loadedAst);
+            const auto& b = static_cast<const FunctionNode&>(*dynamicAst);
+            check(a.arityError() == b.arityError() && a.isUserFunction() == b.isUserFunction()
+                      && a.isReferenceArgument(0) == b.isReferenceArgument(0),
+                  "Dynamic and loaded function binding agree: " + expression);
+            const QString issue = validateExpression(*loadedAst);
+            const auto probed = reply(debug.evalExpression(expression));
+            check(probed.value("ok").toBool() == issue.isEmpty(),
+                  "Debugger shares expression validity: " + expression);
+            if (!issue.isEmpty()) {
+                check(probed.value("message").toString().contains(issue),
+                      "Debugger reports the loaded expression error: " + expression);
+                check(debug.evalVar(expression).contains(issue),
+                      "Legacy debugger reports the same error: " + expression);
+            }
+        }
+        pending.unchanged(expression);
+    }
+    const auto rejected = success(debug.inspectCommand("RESETDATA"));
+    check(!rejected.value("executable").toBool(), "Storage replacement cannot execute as a probe");
+    failure(debug.executeCommand("RESETDATA"));
+    const auto method = reply(debug.evalFunction("REBIND()"));
+    check(!method.value("ok").toBool()
+              && method.value("message").toString().contains(rejected.value("restriction").toString()),
+          "Single command and function body share binding replacement restriction");
+    pending.unchanged("shared lifecycle restriction");
+}
+
+void forwardFunctionContracts() {
+    for (bool callerFirst : {true, false}) {
+        EraEngine engine;
+        engine.getSystemStateMachine()->setPacingEnabled(false);
+        auto* table = engine.getParseTable();
+        const auto load = [&](const QString& name, const QStringList& text) {
+            check(table->loadScript(name, table->buildScriptAst(name, text)), "Load " + name);
+        };
+        const auto caller = [&] {
+            load("CALLER.ERB", {"@SYSTEM_TITLE", "STR:70 '= FORWARD()", "FLAG:70 = ABS(1)", "INPUT"});
+        };
+        const auto callee = [&] {
+            load("CALLEE.ERB", {"@FORWARD()", "#FUNCTIONS", "RETURNF \"first\"",
+                                "@ABS(PROBE_FORWARD_ARG)", "#FUNCTION", "#DIM DYNAMIC PROBE_FORWARD_ARG", "RETURNF PROBE_FORWARD_ARG + 10"});
+        };
+        if (callerFirst) { caller(); callee(); } else { callee(); caller(); }
+        table->markLoadComplete();
+        engine.runSystem();
+        EraDBusDebug debug(&engine);
+        check(!engine.hasError() && engine.getConsole()->inputKind() == "INPUT",
+              "Forward string call and builtin override settle in either load order");
+        value(debug.evalFunction("FORWARD()"), "string", "first");
+        value(debug.evalFunction("ABS(1)"), "integer", "11");
+        check(engine.getVariableStorage()->getStringSlot("STR", {70}, eravar::kGlobalScope).text == "first"
+                  && engine.getVariableStorage()->getFlag(70) == 11,
+              "Loaded forward calls agree with debugger");
+        const auto old = table->runtimeVariableReference("FORWARD()");
+        check(table->beginIncrementalLoad(), "Begin signature replacement");
+        load("CALLEE.ERB", {"@FORWARD(PROBE_FORWARD_ARG)", "#FUNCTIONS", "#DIM DYNAMIC PROBE_FORWARD_ARG", "RETURNF \"second\"",
+                            "@ABS(PROBE_FORWARD_ARG)", "#FUNCTION", "#DIM DYNAMIC PROBE_FORWARD_ARG", "RETURNF PROBE_FORWARD_ARG + 10"});
+        table->markLoadComplete();
+        const auto current = table->runtimeVariableReference("FORWARD()");
+        check(old && current && old != current, "Function declaration replacement invalidates dynamic AST cache");
+        value(debug.evalFunction("FORWARD()"), "string", "second");
+        failure(debug.evalFunction("FORWARD(\"wrong\")"), "evaluation_error");
+    }
 }
 
 void csvInspection() {
@@ -384,6 +547,8 @@ int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
     noEngineGuards();
     semanticInspection();
+    sharedSemanticContracts();
+    forwardFunctionContracts();
     csvInspection();
     std::fprintf(stderr, "test_dbus_debug: %d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;

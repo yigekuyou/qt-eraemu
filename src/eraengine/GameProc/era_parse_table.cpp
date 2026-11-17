@@ -190,25 +190,46 @@ QSharedPointer<ExpressionNode> EraParseTable::runtimeVariableReference(const QSt
     return ast;
 }
 
-LogicalLine EraParseTable::runtimeCommand(const QString& text, ParseDiagnostics& diagnostics) {
+QSharedPointer<ExpressionNode> EraParseTable::runtimeExpression(const QString& text,
+                                                               ParseDiagnostics& diagnostics) {
+    // Parse the complete expression first: script comment stripping must not
+    // silently truncate a diagnostic expression or function call.
     const QString scope = executionScopeKey();
-    const AstResolver resolve = [this, scope](const QString& expression) {
-        return parseScopedExpression(expression, scope, true, false, true);
-    };
-    const AstResolver folded = [this, scope](const QString& expression) {
-        return parseScopedExpression(expression, scope, true, true, true);
-    };
-    LogicalLine line = AstBuilder::build(text, ScriptPosition(QStringLiteral("<dbus>"), 1, 1),
-        resolve, resolve, &diagnostics,
-        [this, scope](const QString& lhs) {
-            return m_variables.typeOf(VariableTable::baseName(lhs), scope);
-        }, folded);
+    auto ast = parseScopedExpression(text, scope, true, true, true);
+    if (!ast) return {};
+    const AstResolver resolve = [&ast](const QString&) { return ast; };
+    auto line = AstBuilder::build(QStringLiteral("RETURNF ") + text,
+        ScriptPosition(QStringLiteral("<runtime>"), 1, 1), resolve, resolve);
     line.scopeKey = scope;
+    line.lineIndex = 0;
     if (const auto* current = lineAt(currentScript(), currentLine())) {
         line.ownerFunction = current->ownerFunction;
         line.segmentStart = current->segmentStart;
     }
-    return line;
+    QList<LogicalLine> lines{std::move(line)};
+    loadpass::validateLines(makeLoadContext(), lines, diagnostics);
+    return ast;
+}
+
+LogicalLine EraParseTable::runtimeCommand(const QString& text, ParseDiagnostics& diagnostics) {
+    const QString scope = executionScopeKey();
+    const AstResolver resolve = [this, scope](const QString& expression) {
+        return parseScopedExpression(expression, scope, true, true, true);
+    };
+    LogicalLine line = AstBuilder::build(text, ScriptPosition(QStringLiteral("<runtime>"), 1, 1),
+        resolve, resolve, &diagnostics,
+        [this, scope](const QString& lhs) {
+            return m_variables.typeOf(VariableTable::baseName(lhs), scope);
+        }, resolve);
+    line.scopeKey = scope;
+    line.lineIndex = 0; // A real compiled line, including strict identifier validation.
+    if (const auto* current = lineAt(currentScript(), currentLine())) {
+        line.ownerFunction = current->ownerFunction;
+        line.segmentStart = current->segmentStart;
+    }
+    QList<LogicalLine> lines{std::move(line)};
+    loadpass::validateLines(makeLoadContext(), lines, diagnostics);
+    return std::move(lines.first());
 }
 
 void EraParseTable::syncRuntimeRefCache() {

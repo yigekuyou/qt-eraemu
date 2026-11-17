@@ -67,6 +67,9 @@ package "GameData/ast" {
     + loadScript(name, lines, isHeader) : bool
     + buildScriptAst(name, lines) : BuiltScript
     + lineAt(script, line) : LogicalLine*
+    + runtimeExpression(text, diagnostics) : QSharedPointer<ExpressionNode>
+    + runtimeVariableReference(text) : QSharedPointer<ExpressionNode>
+    + runtimeCommand(text, diagnostics) : LogicalLine
   }
 }
 
@@ -90,8 +93,9 @@ note right of LogicalLine
   at the declarations-ready gate before building nodes (see 12-load-pipeline).
   The parser collects all indices before classifying bare keyword candidates
   so CHARADATA can omit the character ID; lookup rules are owned by 07.
-  The runtime consumes these nodes;
-  it does not reparse source text or rebuild assignment ASTs.
+  普通脚本步进消费装载后的节点，不重新解析源码或重建赋值 AST。
+  GETVAR / GETVARS / SETVAR 族与 D-Bus 的动态文本入口允许运行期解析，
+  仍复用下述编译契约；这不是普通步进的源码回退路径。
 end note
 
 note bottom of VariableKey
@@ -101,6 +105,27 @@ note bottom of VariableKey
   08-variable-storage and the save map.
   The key is exactly (scope, name); privacy derives from scope,
   so global and private same-name variables have distinct keys.
+end note
+
+note left of EraParseTable
+  共享编译契约的唯一责任在本图：
+  loadpass::parseScopedExpression(ctx, text, scope, quiet, foldConstants)
+  统一词法/语法、变量定型、函数绑定和 PrintTemplateCompiler::prepare。
+  loadpass::bindExpressionFunctions(const LoadContext&, ExpressionNode&)
+  对单树自底向上绑定：用户/内置/扩展函数身份、返回类型、实参数量/类型、
+  REF 实参标志与未知函数错误；装载收尾和动态解析均调用它。
+  resolveFunctionNodes 仅遍历装载树并委托，不另建函数绑定规则。
+
+  EraParseTable::runtimeExpression 先完整解析表达式，再作为表达式行
+  委托 loadpass::validateLines，复用装载的名字、作用域和类型校验；
+  字符串外的分号/多余 token 不可被行注释截断而绕过完整解析。
+  EraParseTable::runtimeVariableReference 供 GETVAR 族保留变量项身份，
+  不折叠 CONST，以保留变量项身份；缓存只复用编译结果，不缓存求值结果。
+  EraParseTable::runtimeCommand 通过 AstBuilder::build 编译单行，
+  与 loadpass::finalizeValidation 共用 loadpass::validateLines 参数/类型校验。
+  命令与表达式的 CONST 折叠同装载源码，变量引用入口保留 CONST 节点。
+  此处校验语义合法性；可否在诊断宿主中执行由 [[09-diagnostics.puml]] 说明。
+  装载调度见 [[12-load-pipeline.puml]]；节点求值与运行见 [[02-runtime-step.puml]]。
 end note
 
 legend bottom

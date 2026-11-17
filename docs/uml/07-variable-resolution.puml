@@ -70,7 +70,11 @@ note right of Keywords
   GETNUM / GETNUMB 默认 position=-1，按传入的 VAR / VAR@维度直接查表。
   缺表或缺名返回 -1；运行期未命中的字符串下标抛错，
   字面字符串下标由静态检查报告 UnknownStringIndex。
+  D-Bus csvIndex / csvName 直接查询已装载名表，csvResolve 委托
+  indexForVariable；不自行维护关键词规则或重新读取 CSV 文件。
   装载时机与失败边界：[[12-load-pipeline.puml]]。
+  角色模板快照读取属于 [[08-variable-storage.puml]]；
+  D-Bus 包装与宿主限制属于 [[09-diagnostics.puml]]。
 end note
 legend bottom
   ScopeId 来自脚本段身份（脚本名 + 段起点），调用帧提供显式作用域。

@@ -413,8 +413,13 @@ public:
     //   ③ 静默（运行期解析失败不该再产生装载期诊断）。
     // 作用域 = 当前执行行所属的函数（私有变量可见，与 C# allowPrivate 同义）。
     [[nodiscard]] QSharedPointer<ExpressionNode> runtimeVariableReference(const QString& text);
-    // Diagnostic command compilation uses the real frontend in the current
-    // scope, but never registers declarations or appends to finalized scripts.
+    // Dynamic expression compilation shares the expression-bearing line checks
+    // of loaded scripts, including identifier/scope diagnostics. GETVAR keeps
+    // runtimeVariableReference for its variable-identity contract (no folding).
+    [[nodiscard]] QSharedPointer<ExpressionNode> runtimeExpression(const QString& text,
+                                                                 ParseDiagnostics& diagnostics);
+    // Dynamic command compilation uses the real frontend and validation in the
+    // current scope, without registering declarations or appending script lines.
     [[nodiscard]] LogicalLine runtimeCommand(const QString& text, ParseDiagnostics& diagnostics);
     // 上面那次「文本 -> 变量项」的**唯一**缓存（表在 private：m_runtimeRefCache）。
     // 键 = (名字文本.trimmed(), 段身份文本) —— 见 .cpp 里「决定输入」的清单；

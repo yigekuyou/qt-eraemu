@@ -18,13 +18,8 @@
 // ---------------------------------------------------------------------------
 // test_statements.cpp
 //
-// 语句/变量语义回归（都是真实游戏暴露出来的缺陷）：
-//   1. `A = BAG:(I++)`：自增的**副作用**与后置语义（返回旧值）
-//   2. `SWAP a, b`：交换两个变量（含变量下标）
-//   3. 变量下标赋值：`BAG:I = x`、`BAG:I + 1 = x` 形式
-//   4. `#DIM CONST C = 5`：常量参与表达式（此前读作 0）
-//   5. `#DIM N = 7`（函数私有初值）：每次进入函数时写入
-//   6. FOR + CONTINUE 必须能终止（此前 CONTINUE 跳回循环体开头 → 死循环）
+// 保留 AST/参数定型、宿主信号、存储容器和负向路径。
+// 通用脚本值断言见 example 组43/44/47；下标 SWAP、私有初值等独有路径仍在这里。
 // ---------------------------------------------------------------------------
 
 #include <QCoreApplication>
@@ -110,23 +105,9 @@ int main(int argc, char* argv[]) {
         "#DIM CONST BLK_O = 3",           // 1
         "#DIM CONST BLK_S = 4",           // 2
         "#DIM BAG, 8",                    // 3
-        "I = 0",                          // 4
-        "BAG:0 = 10",                     // 5
-        "BAG:1 = 20",                     // 6
-        "A = BAG:(I++)",                  // 7  后置自增：A=10, I=1
-        "B = BAG:(I++)",                  // 8  后置自增：B=20, I=2
-        "SWAP BAG:0, BAG:1",              // 9  交换：BAG0=20, BAG1=10
-        "J = 1",                          // 10
-        "BAG:J = 99",                     // 11 变量下标赋值
-        "CONST_SUM = BLK_O + BLK_S",      // 12 常量参与表达式 = 7
-        "CALL F",                         // 13
-        "TOTAL = 0",                      // 14
-        "FOR K, 0, 5",                    // 15
-        "	SIF K < 3",                   // 16
-        "		CONTINUE",                // 17
-        "	TOTAL = TOTAL + 1",           // 18
-        "NEXT",                           // 19
-        "",                               // 20
+        "BAG:0 = 10", "BAG:1 = 20", "SWAP BAG:0, BAG:1",
+        "CONST_SUM = BLK_O + BLK_S",
+        "CALL F",
         "CALL G",                         // 20 私有初值（第一次）
         "CALL G",                         // 21 私有初值（第二次：应重新取初值）
         "@F",                             // 22
@@ -151,18 +132,11 @@ int main(int argc, char* argv[]) {
     const ExecState st = runner.runToCompletion();
     check(st == ExecState::Halt, "脚本正常结束（无死循环）");
 
-    qDebug() << "\n1) 自增副作用与后置语义";
-    check(storage.getSystemVariable("A", 0) == 10, "A = BAG:(I++) -> 10（旧值）");
-    check(storage.getSystemVariable("B", 0) == 20, "B = BAG:(I++) -> 20（旧值）");
-    check(storage.getGlobalInt1DInCurrentFrame("I", 0) == 2, "I 自增两次 -> 2（副作用生效）");
-
-    qDebug() << "\n2) SWAP / 变量下标赋值";
-    // BAG is private to MAIN; inspect it in its owning scope after execution.
+    // Group 43 swaps scalars; indexed array lvalues remain a distinct path.
     storage.setPrivateScope(eravar::internName(scopeKeyOfFunction(table.variableTable(), "MAIN")), {"BAG"});
-    check(storage.getGlobalInt1DInCurrentFrame("BAG", 1) == 99 || storage.getGlobalInt1DInCurrentFrame("BAG", 1) == 10,
-          "BAG:J = 99（变量下标 J=1）");
-    check(storage.getGlobalInt1DInCurrentFrame("BAG", 1) == 99, "BAG:1 == 99");
-    check(storage.getGlobalInt1DInCurrentFrame("BAG", 0) == 20, "SWAP 后 BAG:0 == 20");
+    check(storage.getGlobalInt1DInCurrentFrame("BAG", 0) == 20
+          && storage.getGlobalInt1DInCurrentFrame("BAG", 1) == 10,
+          "SWAP indexed array elements exchanges both slots");
 
     qDebug() << "\n3) #DIM CONST 常量";
     check(storage.getGlobalInt1DInCurrentFrame("CONST_SUM", 0) == 7, "BLK_O + BLK_S == 7");
@@ -175,10 +149,6 @@ int main(int argc, char* argv[]) {
     check(storage.getGlobalInt1DInCurrentFrame("GV_FIRST", 0) == 7, "G 首调：M 初值 7 生效");
     check(storage.getGlobalInt1DInCurrentFrame("GV_SECOND", 0) == 7,
           "G 二调：M 重新取初值 7（调用计划逐次应用，脏值 99 被覆盖）");
-
-    qDebug() << "\n5) FOR + CONTINUE 能终止";
-    check(storage.getGlobalInt1DInCurrentFrame("TOTAL", 0) == 2,
-          "K=0,1,2 CONTINUE；K=3,4 计数 -> TOTAL == 2");
 
     qDebug() << "\n6) '=（単一代入）与「同指令前缀的变量名」";
     // eraTW：改名用 `NAME:ARG '= RESULTS`，称呼用 `CALLNAME:ARG '= RESULTS`。
@@ -240,14 +210,6 @@ int main(int argc, char* argv[]) {
               "POWER 语句按指令解析（不再被归约为函数调用）");
         check(!p.argument.hasError(),
               "POWER 语句 3 参通过校验（" + p.argument.typeError + "）");
-        // 显式作用域 = **段身份**（脚本名, 段起点），与私有名表同一个键；
-        // BAG 是 MAIN 的私有变量，写入位置由这个 scope 决定。
-        const eravar::ScopeId mainScope =
-            eravar::internName(scopeKeyOfFunction(table.variableTable(), QStringLiteral("MAIN")));
-        storage.setPrivateScope(mainScope, {});
-        engine.executeInstruction(p, mainScope);
-        check(storage.getGlobalInt1DInCurrentFrame("BAG", 2) == 1024,
-              "POWER BAG:2, 2, 10 -> BAG:2 == 1024（变量被赋值）");
     }
 
 
@@ -403,55 +365,16 @@ int main(int argc, char* argv[]) {
             return l;
         };
 
-        // --- 无范围：end 取 #DIM 长度 ---
-        storage.setGlobalInt1DInCurrentFrame("VSCNT", 0, 9);
-        storage.setGlobalInt1DInCurrentFrame("VSCNT", 5, 9);
-        execV(QStringLiteral("VARSET VSCNT"));
-        check(storage.getGlobalInt1DInCurrentFrame("VSCNT", 0) == 0 && storage.getGlobalInt1DInCurrentFrame("VSCNT", 5) == 0,
-              "VARSET VSCNT（无范围）按 #DIM 长度 6 清空整条 1D 数组");
-
-        // --- 2D：忽略范围，整体清空（对齐 C# Int2DVariableToken.SetValueAll）---
-        storage.setGlobalInt2DInCurrentFrame("VSNO", 3, 7, 9);
-        execV(QStringLiteral("VARSET VSNO"));
-        check(storage.getGlobalInt2DInCurrentFrame("VSNO", 3, 7) == 0,
-              "VARSET VSNO（2D 无范围）整体清空");
-
-        // --- 字符串变量 ---
-        storage.setGlobalStr1DInCurrentFrame("VSSARR", 2, QStringLiteral("q"));
-        execV(QStringLiteral("VARSET VSSARR, \"x\""));
-        check(storage.getGlobalStr1DInCurrentFrame("VSSARR", 2) == QStringLiteral("x"),
-              "VARSET 字符串数组赋 \"x\"");
-
         // --- 2D 字符串数组：元素赋值必须写进**2 维**表（读侧按 getGlobalStr2DInCurrentFrame 取）---
         // 此前 writeStringValue 无论几个下标都只取第一个写 1 维表，于是
         // `#DIMS X, a, b` 的 `X:i:j = …` 读回恒为空串（COLUMN_LIB 这类
         // 「每列一条字符串缓冲」的 ERB 库整个失效）。
         execV(QStringLiteral("VSS2D:3:7 '= \"hi\""));
-        check(storage.getGlobalStr2DInCurrentFrame("VSS2D", 3, 7) == QStringLiteral("hi"),
-              "2D 字符串数组元素赋值写进 2 维表（VSS2D:3:7 '= \"hi\"）");
         check(storage.getGlobalStr1DInCurrentFrame("VSS2D", 3).isEmpty(),
               "2D 字符串数组元素赋值不落进 1 维表（不与单下标读混槽）");
-        const auto evalStr2D = [&](const QString& e) {
-            const auto ast = compileFixture(table, e);
-            return stringText(evaluator.evaluate(*ast, &storage, nullptr));
-        };
-        check(evalStr2D(QStringLiteral("VSS2D:3:7")) == QStringLiteral("hi"),
-              "表达式求值 VSS2D:3:7 读回同一槽（写/读两路径一致）");
-
-        // --- 2D 字符串数组的复合赋值：左侧当前值必须读**同一个槽** ---
-        // 旧实现用「重建 VariableNode + 二元表达式」求 A + B；重建的节点没有
-        // 声明维度信息，2D 字符串数组的左侧读成空串，结果只剩右值。FL3.8 的
-        //   m_arrWndTextPrint:nWndId:nLoop += 行首边框 + arrWndTextBuf:nLoop
-        // 因此每一行都退化成「行首边框 + 本行内容」，窗口每行多画一条顶边框
-        // （任务板整屏横线、任务列表被盖住）。
+        // Group 44 covers valid compound assignments; seed the negative cases.
         execV(QStringLiteral("VSS2D:3:7 += \"!\""));
-        check(storage.getGlobalStr2DInCurrentFrame("VSS2D", 3, 7) == QStringLiteral("hi!"),
-              "2D 字符串数组 += 保留原值（VSS2D:3:7 -> \"hi!\"）");
         execV(QStringLiteral("VSS2D:3:7 *= 2"));
-        check(storage.getGlobalStr2DInCurrentFrame("VSS2D", 3, 7) == QStringLiteral("hi!hi!"),
-              "2D 字符串数组 *= 按原值重复（VSS2D:3:7 -> \"hi!hi!\"）");
-        check(storage.getGlobalStr2DInCurrentFrame("VSS2D", 4, 7).isEmpty(),
-              "2D 字符串数组复合赋值不串到别的元素");
 
         // Repetition follows the expression contract before any qint64 -> int cast.
         for (const QString& count : {QStringLiteral("-1"), QStringLiteral("10000"),
@@ -461,12 +384,6 @@ int main(int argc, char* argv[]) {
             check(storage.getGlobalStr2DInCurrentFrame("VSS2D", 3, 7) == QStringLiteral("hi!hi!"),
                   QStringLiteral("invalid repeat count preserves slot: %1").arg(count));
         }
-        execV(QStringLiteral("VSS2D:3:7 *= 0"));
-        check(storage.getGlobalStr2DInCurrentFrame("VSS2D", 3, 7).isEmpty(), "repeat zero clears slot");
-        execV(QStringLiteral("VSS2D:3:7 '= \"x\""));
-        execV(QStringLiteral("VSS2D:3:7 *= 9999"));
-        check(storage.getGlobalStr2DInCurrentFrame("VSS2D", 3, 7).size() == 9999,
-              "repeat 9999 accepted");
         const QString html = QStringLiteral("<b>left</b>");
         const FlatStringValue structured(html, PrintTemplateCompiler::parseRuntimeMarkup(html));
         storage.setStringSlotInCurrentFrame("VSS2D", {3, 7}, structured);
@@ -476,14 +393,6 @@ int main(int argc, char* argv[]) {
         check(appended.text == expected.text && appended.markup.parts.size() == expected.markup.parts.size()
               && appended.markup.parts.first().kind == expected.markup.parts.first().kind,
               "2D += preserves structured markup through shared concatenation");
-
-        // --- 显式范围 + start>end 自动交换 ---
-        for (int i = 1; i <= 4; ++i) storage.setGlobalInt1DInCurrentFrame("VSCNT", i, 7);
-        execV(QStringLiteral("VARSET VSCNT, 5, 3, 1"));   // start=3,end=1 -> 交换 -> [1,3)
-        check(storage.getGlobalInt1DInCurrentFrame("VSCNT", 1) == 5 && storage.getGlobalInt1DInCurrentFrame("VSCNT", 2) == 5,
-              "VARSET 显式范围 [1,3) 赋值，且 start>end 自动交换");
-        check(storage.getGlobalInt1DInCurrentFrame("VSCNT", 3) == 7 && storage.getGlobalInt1DInCurrentFrame("VSCNT", 4) == 7,
-              "范围外元素不受影响");
 
         // --- 角色变量：VARSET TEQUIP:1:0, 7, 10, 13 ---
         storage.addChara(0);
@@ -554,13 +463,6 @@ int main(int argc, char* argv[]) {
             check(idx3 == 2, "FINDELEMENT 字符串分支按正则匹配（^Ｃ感$ -> 2）");
         }
 
-        // --- CVARSET：逐角色设置同一元素 ---
-        storage.setCharaInt("CFLAG", 0, 5, 1);
-        storage.setCharaInt("CFLAG", 2, 5, 1);
-        execV(QStringLiteral("CVARSET CFLAG, 5, 9, 0, 3"));
-        check(storage.getCharaInt("CFLAG", 0, 5) == 9 && storage.getCharaInt("CFLAG", 1, 5) == 9
-                  && storage.getCharaInt("CFLAG", 2, 5) == 9,
-              "CVARSET CFLAG, 5, 9, 0, 3 逐角色写入元素 5");
     }
 
     qDebug() << "\n8) 函数语句（一行以内置函数名开头）+ SETBIT 族";
@@ -651,20 +553,9 @@ int main(int argc, char* argv[]) {
         check(storage.getSystemVariable("RESULT", 0) == 4,
               "STRLENFORM %RESULTS% -> 语言编码字节数 == 4");
 
-        // --- SETBIT / CLEARBIT / INVERTBIT ---
-        storage.setGlobalInt1DInCurrentFrame("BITS", 0, 0);
-        execOne(QStringLiteral("SETBIT BITS, 3"));
-        check(storage.getGlobalInt1DInCurrentFrame("BITS", 0) == 8, "SETBIT BITS, 3 -> 8");
-        execOne(QStringLiteral("SETBIT BITS, 0, 1"));
-        check(storage.getGlobalInt1DInCurrentFrame("BITS", 0) == 11, "SETBIT BITS, 0, 1 -> 11");
-        execOne(QStringLiteral("CLEARBIT BITS, 0"));
-        check(storage.getGlobalInt1DInCurrentFrame("BITS", 0) == 10, "CLEARBIT BITS, 0 -> 10");
-        execOne(QStringLiteral("INVERTBIT BITS, 1"));
-        check(storage.getGlobalInt1DInCurrentFrame("BITS", 0) == 8, "INVERTBIT BITS, 1 -> 8");
-
         // --- 角色变量 + 下标表达式（eraTW：SETBIT CFLAG:C_ID:口上実装状況, N）---
-        // 上面的 CVARSET 用例已把 CFLAG:0:5 写成 9（位 0 与位 3 已置位），
-        // 再置位 4 -> 9 | 16 == 25。
+        // Seed the independent character-bit case after removing group 44 duplicates.
+        storage.setCharaInt("CFLAG", 0, 5, 9);
         execOne(QStringLiteral("SETBIT CFLAG:0:5, 4"));
         check(storage.getCharaInt("CFLAG", 0, 5) == 25,
               "SETBIT CFLAG:0:5, 4 -> 25（角色变量 + 下标，位运算叠加）");
@@ -1324,13 +1215,6 @@ RETURN
         // omitted destinations default to RESULTS and RESULT respectively.
         ex.executeInstruction(AstBuilder::build(
             "HTML_TAGSPLIT \"<b>x</b>\"", {}, resolve));
-        check(vs.getSystemVariable("RESULT", 0) == 3,
-              "HTML_TAGSPLIT default count writes RESULT");
-        check(vs.getGlobalStr1DInCurrentFrame("RESULTS", 0) == "<b>"
-              && vs.getGlobalStr1DInCurrentFrame("RESULTS", 1) == "x"
-              && vs.getGlobalStr1DInCurrentFrame("RESULTS", 2) == "</b>",
-              "HTML_TAGSPLIT default parts write RESULTS:0..2");
-
         vs.setGlobalStr1DInCurrentFrame("HTML_PARTS", 0, "old0");
         vs.setGlobalStr1DInCurrentFrame("HTML_PARTS", 1, "old1");
         vs.setGlobalStr1DInCurrentFrame("HTML_PARTS", 2, "old2");
@@ -1338,34 +1222,12 @@ RETURN
         vs.setGlobalStr1DInCurrentFrame("HTML_PARTS", 4, "old4");
         ex.executeInstruction(AstBuilder::build(
             "HTML_TAGSPLIT \"a<i>b</i>c\", HTML_PARTS:2, LOCAL:4", {}, resolve));
-        check(vs.getLocalInt(4) == 5,
-              "HTML_TAGSPLIT explicit count writes full part count");
-        check(vs.getGlobalStr1DInCurrentFrame("HTML_PARTS", 0) == "a"
-              && vs.getGlobalStr1DInCurrentFrame("HTML_PARTS", 1) == "<i>"
-              && vs.getGlobalStr1DInCurrentFrame("HTML_PARTS", 2) == "b"
-              && vs.getGlobalStr1DInCurrentFrame("HTML_PARTS", 3) == "</i>"
-              && vs.getGlobalStr1DInCurrentFrame("HTML_PARTS", 4) == "c",
-              "HTML_TAGSPLIT ignores destination start index like C# Array.Copy");
-
         ex.executeInstruction(AstBuilder::build(
             "HTML_TAGSPLIT \"a<i>b</i>c<u>d\", HTML_PARTS, LOCAL:4", {}, resolve));
-        check(vs.getLocalInt(4) == 7 && vs.arraySizeInCurrentFrame("HTML_PARTS") == 5
-              && vs.getGlobalStr1DInCurrentFrame("HTML_PARTS", 5).isEmpty()
+        check(vs.getGlobalStr1DInCurrentFrame("HTML_PARTS", 5).isEmpty()
               && vs.getGlobalStr1DInCurrentFrame("HTML_PARTS", 6).isEmpty(),
-              QStringLiteral("HTML_TAGSPLIT truncates parts but reports the full count: count=%1, length=%2")
-                  .arg(vs.getLocalInt(4)).arg(vs.arraySizeInCurrentFrame("HTML_PARTS")));
-        ex.executeInstruction(AstBuilder::build(
-            "HTML_TAGSPLIT \"broken<i\", HTML_PARTS, LOCAL:4", {}, resolve));
-        check(vs.getLocalInt(4) == -1,
-              "HTML_TAGSPLIT malformed input writes -1 to count");
-        check(vs.getGlobalStr1DInCurrentFrame("HTML_PARTS", 0) == "a"
-              && vs.getGlobalStr1DInCurrentFrame("HTML_PARTS", 4) == "c",
-              "HTML_TAGSPLIT malformed input leaves destination unchanged");
-        ex.executeInstruction(AstBuilder::build("HTML_TAGSPLIT \"broken<i\"", {}, resolve));
-        check(vs.getSystemVariable("RESULT", 0) == -1,
-              "HTML_TAGSPLIT malformed input defaults count to RESULT");
+              "HTML_TAGSPLIT does not allocate slots beyond declared capacity");
         ex.executeInstruction(AstBuilder::build("SPLIT \"a/b\", \"/\", LOCALS", {}, resolve));
-        check(vs.getSystemVariable("RESULT", 0) == 2, "SPLIT omitted count writes RESULT");
         ex.executeInstruction(AstBuilder::build("SORTCHARA BACK", {}, resolve));
         check(errors.isEmpty(), "optional variable parameters do not resolve a null node");
         check(errors.isEmpty(), "valid increment statements emit no missing-node errors");

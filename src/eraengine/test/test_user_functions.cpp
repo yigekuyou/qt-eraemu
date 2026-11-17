@@ -530,17 +530,18 @@ int main(int argc, char* argv[]) {
     }
 
     // eraTW new-game menu: indexed string parameters are collected into a
-    // private array and passed by REF to a loop bounded by VARSIZE.
+    // private array and passed by REF to a loop bounded by VARSIZE. Group48
+    // fills its REF fixture directly, so indexed-parameter binding plus iteration remains unique.
     {
         VariableStorage vars;
         ProcessState ps;
         EraParseTable pt(&ps);
-        ExecutionEngine ex(&vars, nullptr);
         ExpressionEvaluator ev;
+        ExecutionEngine ex(&vars, nullptr);
         ex.setParseTable(&pt); ex.setExpressionEvaluator(&ev);
-        pt.setVariableStorage(&vars); pt.setExpressionEvaluator(&ev);
         ScriptRunner run(&pt, &ex, &ps, &vars);
         run.setExpressionEvaluator(&ev); run.setStepLimit(1000);
+        pt.setVariableStorage(&vars); pt.setExpressionEvaluator(&ev);
         const QStringList program = {
             "@MAIN", "CALL COLLECT(\"START\", \"ROLE\")", "RETURN",
             "@COLLECT(choices:0=\"\", choices:1=\"\")", "#DIMS choices, 10",
@@ -551,13 +552,10 @@ int main(int argc, char* argv[]) {
             "NEXT", "HTML_LEN = STRLENS(html)", "RETURN"
         };
         check(pt.loadScript("ref_menu", buildLines(pt, program)), "load REF menu regression");
-        pt.markLoadComplete(); pt.setEntryPoint("MAIN");
+        pt.markLoadComplete();
+        pt.setEntryPoint("MAIN");
         check(run.runToCompletion() == ExecState::Halt, "REF menu loop terminates");
-        qDebug() << "  measured OUTER_SIZE=" << vars.getGlobalInt1DInCurrentFrame("OUTER_SIZE", 0)
-                 << "REF_SIZE=" << vars.getGlobalInt1DInCurrentFrame("REF_SIZE", 0)
-                 << "NONEMPTY=" << vars.getGlobalInt1DInCurrentFrame("NONEMPTY", 0);
-        check(vars.getGlobalInt1DInCurrentFrame("REF_SIZE", 0) == 10, "VARSIZE follows REF private array");
-        qDebug() << "  measured HTML_LEN=" << vars.getGlobalInt1DInCurrentFrame("HTML_LEN", 0);
+        // 组48检查REF的VARSIZE结果；这里保留元素形参绑定后经REF循环读取。
         check(vars.getGlobalInt1DInCurrentFrame("NONEMPTY", 0) == 2, "REF reads indexed string parameters");
         const UserFunctionDecl* inspect = pt.userFunction("INSPECT");
         check(inspect && inspect->params.value(0).isReference, "#DIMS REF annotates matching parameter");
@@ -568,35 +566,6 @@ int main(int argc, char* argv[]) {
         const auto ast = compiler.expressionAst(QStringLiteral("\"ROLE\" + \"!\""));
         check(ast && ast->valueType() == OperandType::Str && ast->isStaticallyTyped(),
               "string concatenation remains statically string-typed");
-    }
-
-    {
-        ProcessState ps;
-        EraParseTable pt(&ps);
-        VariableStorage vs;
-        ExpressionEvaluator ev;
-        pt.setVariableStorage(&vs);
-        pt.setExpressionEvaluator(&ev);
-        ExecutionEngine ex(&vs, nullptr);
-        ex.setParseTable(&pt);
-        ex.setExpressionEvaluator(&ev);
-        ScriptRunner run(&pt, &ex, &ps, &vs);
-        run.setExpressionEvaluator(&ev);
-        const QStringList source = {
-            "@MAIN", "CALL TWO", "CALL THREE", "RETURN",
-            "@TWO", "#DIM GRID, 2, 3", "GRID:1:0 = 17", "GRID:1:2 = 29",
-            "OUT2D = GRID:1:2", "OUT2DINC = ++GRID:1:2", "OUT2DZERO = GRID:1:0", "RETURN",
-            "@THREE", "#DIM GRID, 2, 3, 4", "GRID:1:2:0 = 41", "GRID:1:2:3 = 53",
-            "OUT3D = GRID:1:2:3", "OUT3DINC = ++GRID:1:2:3", "OUT3DZERO = GRID:1:2:0", "RETURN"
-        };
-        pt.loadScript("scoped", buildLines(pt, source));
-        pt.markLoadComplete();
-        pt.setEntryPoint("MAIN");
-        check(run.runToCompletion() == ExecState::Halt, "scoped arrays complete");
-        check(vs.getGlobalInt1DInCurrentFrame("OUT2D", 0) == 29 && vs.getGlobalInt1DInCurrentFrame("OUT2DINC", 0) == 30
-                  && vs.getGlobalInt1DInCurrentFrame("OUT2DZERO", 0) == 17, "private 2D read and increment preserve second index");
-        check(vs.getGlobalInt1DInCurrentFrame("OUT3D", 0) == 53 && vs.getGlobalInt1DInCurrentFrame("OUT3DINC", 0) == 54
-                  && vs.getGlobalInt1DInCurrentFrame("OUT3DZERO", 0) == 41, "same name in another scope uses 3D indices");
     }
 
     // =====================================================================
@@ -642,108 +611,7 @@ int main(int argc, char* argv[]) {
         check(vs.getGlobalInt1DInCurrentFrame("PLAIN_OUT", 0) == 7, "CALL PlainFn 语句调用正常");
     }
 
-    // =====================================================================
-    // REF 形参绑定到**系统变量**（对齐 C#：实参可以是系统变量）
-    // 回归：eraTW `@PRINT_TARGET_IMAGE(ターゲット)` 用 `#DIM REF ターゲット`
-    // 接收系统变量 TARGET（`CALL PRINT_TARGET_IMAGE(TARGET)`）。此前 REF 别名
-    // 只在用户全局槽生效，系统变量按名字分派到各自数组（m_target）—— 函数内
-    // `SIF !ターゲット` 恒读 0 提前 RETURN，「画像表示设定」的示例立絵整块消失
-    // （`1,0,400,97` 界面图片没有）。修复：系统变量的读写/长度先经引用表解析。
-    qDebug() << "\n8) REF 形参 ← 系统变量 TARGET（eraTW 画像表示回归）";
-    {
-        VariableStorage vs;
-        ProcessState ps;
-        EraParseTable pt(&ps);
-        ExecutionEngine ex(&vs, nullptr);
-        ExpressionEvaluator ev;
-        ex.setParseTable(&pt);
-        ex.setExpressionEvaluator(&ev);
-        pt.setVariableStorage(&vs);
-        pt.setExpressionEvaluator(&ev);
-        ScriptRunner run(&pt, &ex, &ps, &vs);
-        run.setExpressionEvaluator(&ev);
-        run.setStepLimit(10000);
-        const QStringList program = {
-            QStringLiteral("@MAIN"),
-            QStringLiteral("TARGET = 7"),        // 系统变量 TARGET（非用户全局）
-            QStringLiteral("TARGET:5 = 55"),
-            QStringLiteral("CALL Grab(TARGET)"),  // REF 形参接收系统变量
-            QStringLiteral("RETURN"),
-            QStringLiteral("@Grab(ターゲット)"),
-            QStringLiteral("#DIM REF ターゲット"),
-            QStringLiteral("OUT_SCALAR = ターゲット"),     // 读标量（下标 0）
-            QStringLiteral("OUT_ELEM = ターゲット:5"),     // 读元素（REF 数组）
-            QStringLiteral("ターゲット:2 = 22")            // 经 REF 写回系统变量
-        };
-        check(pt.loadScript("case", buildLines(pt, program)), "load REF-to-system-variable script");
-        pt.markLoadComplete();
-        pt.setEntryPoint("MAIN");
-        check(run.runToCompletion() == ExecState::Halt, "REF-to-system-variable script completes");
-        check(vs.getGlobalInt1DInCurrentFrame("OUT_SCALAR", 0) == 7,
-              "REF 形参读到系统变量 TARGET=7（此前恒 0 → 图片没有）");
-        check(vs.getGlobalInt1DInCurrentFrame("OUT_ELEM", 0) == 55,
-              "REF 形参数组元素 ターゲット:5 -> 55（经系统变量 TARGET 解析）");
-        check(vs.getSystemVariable(QStringLiteral("TARGET"), 2) == 22,
-              "经 REF 写回系统变量 TARGET:2 = 22");
-    }
-
-    // ---- `#DIM DYNAMIC` 私有变量：每次 CALL 重新初始化（C# ScopeIn/ScopeOut）----
-    // FL3.8 的缩略图排版把 COL/ROW 声明成 DYNAMIC，靠「进来就是 0」算 rect。
-    // 移植侧此前把所有私有变量当 STATIC，COL/ROW 会带着上一次调用的值继续涨，
-    // 缩略图因此整体偏移并分到两条视觉行上（按钮点击位置跟着错）。
-    {
-        VariableStorage vars;
-        ProcessState ps;
-        EraParseTable pt(&ps);
-        ExecutionEngine ex(&vars, nullptr);
-        ExpressionEvaluator ev;
-        ex.setParseTable(&pt); ex.setExpressionEvaluator(&ev);
-        pt.setVariableStorage(&vars); pt.setExpressionEvaluator(&ev);
-        ScriptRunner run(&pt, &ex, &ps, &vars);
-        run.setExpressionEvaluator(&ev); run.setStepLimit(1000);
-        const QStringList program = {
-            QStringLiteral("@MAIN"),
-            QStringLiteral("CALL THUMBS(3)"),
-            QStringLiteral("FIRST = LAST_COL"),      // 第 1 次调用结束时的 COL
-            QStringLiteral("CALL THUMBS(3)"),
-            QStringLiteral("SECOND = FIRST_COL"),    // 第 2 次调用**进入时**的 COL
-            QStringLiteral("RETURN"),
-            QStringLiteral("@THUMBS(FIX_N)"),
-            QStringLiteral("#DIM FIX_N"),
-            QStringLiteral("#DIM DYNAMIC COL"),
-            QStringLiteral("#DIM DYNAMIC ROW"),
-            QStringLiteral("#DIM STATIC KEEP"),
-            QStringLiteral("FIRST_COL = COL"),       // DYNAMIC：每次进入都应是 0
-            QStringLiteral("FIRST_ROW = ROW"),
-            QStringLiteral("KEEP_AT_ENTRY = KEEP"),  // STATIC：第二次进入应是上一轮的值
-            QStringLiteral("FOR LOCAL, 0, FIX_N"),
-            QStringLiteral("COL = COL + 1"),
-            QStringLiteral("KEEP = KEEP + 1"),
-            QStringLiteral("NEXT"),
-            QStringLiteral("LAST_COL = COL"),
-            QStringLiteral("KEEP_AT_END = KEEP"),
-            QStringLiteral("RETURN")
-        };
-        check(pt.loadScript("case", buildLines(pt, program)), "load DYNAMIC private variable script");
-        pt.markLoadComplete();
-        pt.setEntryPoint("MAIN");
-        check(run.runToCompletion() == ExecState::Halt, "DYNAMIC private variable script completes");
-        check(vars.getGlobalInt1DInCurrentFrame("FIRST_COL", 0) == 0,
-              QString("DYNAMIC 私有变量第二次调用进入时归 0（实得 %1）")
-                  .arg(vars.getGlobalInt1DInCurrentFrame("FIRST_COL", 0)));
-        check(vars.getGlobalInt1DInCurrentFrame("FIRST_ROW", 0) == 0,
-              "DYNAMIC 私有变量 ROW 也从 0 开始");
-        check(vars.getGlobalInt1DInCurrentFrame("FIRST", 0) == 3,
-              QString("caller 看到第 1 次调用结束时的 COL=3（实得 %1）")
-                  .arg(vars.getGlobalInt1DInCurrentFrame("FIRST", 0)));
-        // 普通 #DIM（= STATIC）：第二次进入时带着上一轮结束时的 3，循环后到 6。
-        check(vars.getGlobalInt1DInCurrentFrame("KEEP_AT_ENTRY", 0) == 3,
-              QString("普通 #DIM 跨调用保留：第二次进入 KEEP=3（实得 %1）")
-                  .arg(vars.getGlobalInt1DInCurrentFrame("KEEP_AT_ENTRY", 0)));
-        check(vars.getGlobalInt1DInCurrentFrame("KEEP_AT_END", 0) == 6,
-              QString("普通 #DIM 继续累加到 6（实得 %1）")
-                  .arg(vars.getGlobalInt1DInCurrentFrame("KEEP_AT_END", 0)));
-    }
+    // 系统 TARGET 的 REF 读写和 DYNAMIC/STATIC 跨调用生命周期由组48覆盖。
 
     // ---- 非正常退出也必须回收 DYNAMIC 调用帧快照 ----
     // THROW 会停止执行而不经过 RETURN；随后重载/读档会清理调用栈。

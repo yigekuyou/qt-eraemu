@@ -37,8 +37,8 @@
 //   6. 默认值的文本形态：含中文、含空格、空串 `""`（空串不得整数化成 "0"）
 //   7. 写入位置：默认值落在**被调段**的私有元素上（显式段身份），调用者的同名
 //      私有元素不受影响 —— 上一刀「作用域永远是参数」的形状。
-//   9. 非零 2D/3D 整数与字符串元素：实参、默认值、显式空位、尾部省略；
-//      污染目标后重调必须恢复默认值/清零，邻居及调用者同名数组保持不变。
+//   9. 非零 2D/3D 元素的显式段存储身份；脚本读回行为已由组48覆盖。
+//      污染后重调，直接核对被调段目标、邻居与调用者的独立存储。
 //
 // 观测点：默认值由被调段自己的语句读回（`G_*_SEEN '= SS:0`）写入大域观测变量，
 // 另有「按显式段身份直接读存储槽」的写侧证据。两条路径的观测值直接比较。
@@ -630,7 +630,8 @@ int main(int argc, char* argv[]) {
     }
 
     // =====================================================================
-    qDebug() << "\n9) 非零 2D/3D 元素：实参、默认值、显式空位与尾部省略";
+    // 组48覆盖16种组合的实参/空位/省略读回；这里只保留显式段身份的存储检查。
+    qDebug() << "\n9) 非零 2D/3D 元素：显式段身份的存储隔离";
     for (const bool stringElement : {false, true}) {
         for (const int rank : {2, 3}) {
             for (const bool expressionCall : {false, true}) {
@@ -657,13 +658,7 @@ int main(int argc, char* argv[]) {
                     const QString defaultValue = stringElement ? QStringLiteral("\"md\"") : QStringLiteral("40");
                     const QString first = stringElement ? QStringLiteral("\"given\"") : QStringLiteral("71");
                     const QString again = stringElement ? QStringLiteral("\"again\"") : QStringLiteral("81");
-                    if (!f.loadHeader(QStringLiteral("matrix.ERH"), {
-                            stringElement ? QStringLiteral("#DIMS OBS_MD, 5")
-                                          : QStringLiteral("#DIM OBS_MD, 5")})) {
-                        check(false, context + QStringLiteral(" 观测数组装载"));
-                        continue;
-                    }
-                    // 第 0、3 次调用在读回后污染目标；后续空位必须覆盖残值。
+                    // 第 0、3 次调用污染目标；后续空位必须覆盖残值。
                     // 第 1 次是中间显式空位，第 2、4 次只给观测序号，省略尾部实参。
                     QStringList src = {QStringLiteral("@MAIN"), declaration,
                                        target + assignment + initial};
@@ -685,7 +680,6 @@ int main(int argc, char* argv[]) {
                         + QStringLiteral(", ARG:1 = 9)"));
                     if (expressionCall) src.append(QStringLiteral("#FUNCTION"));
                     src.append(declaration);
-                    src.append(QStringLiteral("OBS_MD:(ARG:0)") + assignment + target);
                     src.append(QStringLiteral("IF ARG:0 == 0 || ARG:0 == 3"));
                     src.append(target + assignment + poison);
                     src.append(other + assignment + sentinel);
@@ -697,25 +691,6 @@ int main(int argc, char* argv[]) {
                     }
                     check(f.run() == ExecState::Halt, context + QStringLiteral(" 脚本结束"));
                     const auto scope = f.scopeOf(src, QStringLiteral("BIND_MD"), file);
-                    for (int i = 0; i < actuals.size(); ++i) {
-                        if (stringElement) {
-                            const QString expected = i == 0 ? QStringLiteral("given")
-                                : i == 3 ? QStringLiteral("again")
-                                : withDefault ? QStringLiteral("md") : QString();
-                            const QString seen = f.storage.getStringSlot(QStringLiteral("OBS_MD"), {i},
-                                                                          eravar::kGlobalScope).text;
-                            check(seen == expected,
-                                  context + QStringLiteral(" 第 %1 次读回：期望 [%2]，得到 [%3]")
-                                                .arg(i).arg(expected, seen));
-                        } else {
-                            const qint64 expected = i == 0 ? 71 : i == 3 ? 81 : withDefault ? 40 : 0;
-                            const qint64 seen = f.storage.readIntByName(QStringLiteral("OBS_MD"), {i},
-                                                                       eravar::kGlobalScope);
-                            check(seen == expected,
-                                  context + QStringLiteral(" 第 %1 次读回：期望 %2，得到 %3")
-                                                .arg(i).arg(expected).arg(seen));
-                        }
-                    }
                     if (stringElement) {
                         check(f.storage.getStringSlot(variable, indices, scope).text
                                   == (withDefault ? QStringLiteral("md") : QString()),

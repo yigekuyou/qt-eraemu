@@ -254,7 +254,7 @@ int main(int argc, char** argv)
         }
     }
 
-    // ---- 3) 私有变量：身份 = 段身份，写盘名可还原，save -> load 值不变 ----
+    // ---- 3) 私有变量：段身份、写盘名及字节往返（值恢复由 example 40 断言）----
     {
         VariableStorage storage; storage.initialize(10, 10);
         VariableTable table;
@@ -315,11 +315,6 @@ int main(int argc, char** argv)
         restoredTable.add(priv);
         restored.setSaveVariableTable(&restoredTable);
         restored.applyBinarySave(decoded);
-        restored.setPrivateScope(eravar::internName(funcScope), {QStringLiteral("PRIV")});
-        check(restored.getGlobalInt1DInCurrentFrame("PRIV", 1) == 4242, "私有变量经 save -> load 值不变");
-        check(restored.getGlobalInt1DInCurrentFrame("PRIV", 0) == 0 && restored.getGlobalInt1DInCurrentFrame("PRIV", 2) == 0,
-              "私有变量的其余元素按存档值恢复");
-        restored.setLocalContext({});
         // save -> load -> save：同一进程内字节逐字节相同（顺序 / 条目名 / 值都不漂移）。
         auto againDoc = restored.captureBinarySave(EraBinaryData::FileType::Normal);
         QByteArray again;

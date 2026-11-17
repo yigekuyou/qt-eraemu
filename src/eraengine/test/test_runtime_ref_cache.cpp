@@ -25,14 +25,13 @@
 //   4. prepare 对合法输入是 no-op（markupTemplate 恒空）—— 所以缓存不需要
 //      为「打印模板」单列一个键维度；而 ignoreTripleSymbols 变了必须整表作废。
 //   5. 容量上限 512：满了淘汰最久未用，淘汰后重新解析的结果不变。
-//   6. 缓存的是 **AST**，不是值：命中后仍读存储（SETVAR 写完 GETVAR 立刻变）。
+//   SETVAR 后立即 GETVAR 的值更新由组48检查；这里保留缓存结构与失效契约。
 //
 // 全部走 ExtensionRegistry 的**真实调用路径**（与引擎装配同形），不直接调用
 // 内部函数 —— 缓存若改变了 GETVAR 的可观察行为，这里必红。
 // ---------------------------------------------------------------------------
 #include <QCoreApplication>
 #include <QDebug>
-#include <QElapsedTimer>
 #include <QStringList>
 #include <stdexcept>
 
@@ -194,14 +193,7 @@ int main(int argc, char* argv[]) {
         rig.table.setPosition(QStringLiteral("scope.ERB"), b, false);
         check(rig.setvar(QStringLiteral("PRIVX"), qint64(9)), QStringLiteral("2.2 SETVAR 写 B 段 PRIVX"));
 
-        bool ok = true;
-        for (int i = 0; i < 5; ++i) {           // 交替读，强制两种段都进出缓存
-            rig.table.setPosition(QStringLiteral("scope.ERB"), a, false);
-            ok &= rig.getvar(QStringLiteral("PRIVX")) == 5;
-            rig.table.setPosition(QStringLiteral("scope.ERB"), b, false);
-            ok &= rig.getvar(QStringLiteral("PRIVX")) == 9;
-        }
-        check(ok, QStringLiteral("2.3 同名 PRIVX 在两段交替读 5 轮互不串（5/9）"));
+        // 组48交替调用A/B段检查值隔离；这里核对缓存条目及AST访问键。
         check(rig.table.runtimeRefCacheSize() == 2,
               QStringLiteral("2.4 同名不同段 = 两条缓存条目"));
         // 段身份必须真的进了键：直接看 AST 的访问键。
@@ -336,81 +328,32 @@ int main(int argc, char* argv[]) {
               QStringLiteral("5.4 被淘汰的键重新解析出自己的值（111，不是别人的 0）"));
     }
 
-    // ---- 6) 缓存的是 AST 不是值 --------------------------------------------
+    // 组41/42覆盖数组排序、填充的脚本结果。保留共享AST下标不可被写操作改写的契约。
     {
         Rig rig;
-        rig.load(QStringLiteral("val.ERB"), {
-            QStringLiteral("@MAIN"),
-            QStringLiteral("#DIM V, 2"),
-            QStringLiteral("V:0 = 0"),
-            QStringLiteral("RETURN"),
-        });
-        rig.table.markLoadComplete();
-        const int line = lineOf(rig.table, QStringLiteral("val.ERB"), QStringLiteral("V:0 ="));
-        rig.table.setPosition(QStringLiteral("val.ERB"), line, false);
-        check(rig.getvar(QStringLiteral("V:0")) == 0, QStringLiteral("6.1 初值 0"));
-        check(rig.setvar(QStringLiteral("V:0"), qint64(42)), QStringLiteral("6.2 SETVAR 写 42"));
-        check(rig.getvar(QStringLiteral("V:0")) == 42,
-              QStringLiteral("6.3 缓存命中后仍从存储读值（42）"));
-        check(rig.setvar(QStringLiteral("V:1"), qint64(13)), QStringLiteral("6.4 SETVAR 写 V:1 = 13"));
-        check(rig.getvar(QStringLiteral("V:1")) == 13,
-              QStringLiteral("6.5 另一下标（另一条文本）也走真实存储"));
-    }
-
-    // Array operations use the real scoped parser, evaluator and extension dispatcher.
-    {
-        Rig rig;
-        rig.load("arrays.ERB", {"@MAIN", "#DIM KEYS, 4", "#DIM MATRIX, 4, 2",
-            "#DIMS CUBE, 4, 2, 2", "#DIMS NAMES, 2", "#DIM SHORT, 1",
-            "#DIM THREE, 2, 2, 3", "#DIMS TEXT, 2, 3", "RETURN"});
+        rig.load("arrays.ERB", {"@MAIN", "#DIM KEYS, 4", "#DIM MATRIX, 4, 2", "RETURN"});
         rig.table.markLoadComplete();
         rig.table.setPosition("arrays.ERB", lineOf(rig.table, "arrays.ERB", "RETURN"), false);
-        const auto eval = [&](const QString& text) {
-            const auto ast = rig.table.runtimeVariableReference(text);
-            if (!ast) throw std::runtime_error("array fixture failed to parse");
-            return rig.evaluator.evaluate(*ast, &rig.storage);
-        };
-        const auto set = [&](const QString& name, const QVariant& value) {
-            check(rig.setvar(name, value), "array fixture writes " + name);
-        };
-        set("KEYS:0", qint64(30)); set("KEYS:1", qint64(10)); set("KEYS:2", qint64(20));
-        set("MATRIX:0:1", qint64(300)); set("MATRIX:1:1", qint64(100)); set("MATRIX:2:1", qint64(200));
-        set("CUBE:0:1:1", "c"); set("CUBE:1:1:1", "a"); set("CUBE:2:1:1", "b");
-        check(eval("ARRAYMSORT(KEYS,MATRIX,CUBE)").toLongLong() == 1
-            && rig.getvar("KEYS:0") == 10 && rig.getvar("MATRIX:2:1") == 300
-            && stringText(eval("CUBE:0:1:1")) == "a" && rig.getvar("KEYS:3") == 0,
-            "ARRAYMSORT permutes 1D/2D/3D with zero sentinel and string payload");
-        set("NAMES:0", "MATRIX"); set("NAMES:1", "CUBE");
-        check(eval("ARRAYMSORTEX(\"KEYS\",NAMES,0,3)").toLongLong() == 1
-            && rig.getvar("KEYS:0") == 10 && rig.getvar("MATRIX:0:1") == 300
-            && stringText(eval("CUBE:2:1:1")) == "a",
-            "EX descending only permutes named targets, not implicit base");
-        check(eval("ARRAYMSORT(KEYS)").toLongLong() == 1, "ARRAYMSORT allows only the base array");
-        check(eval("ARRAYMSORTEX(KEYS,NAMES,1,0)").toLongLong() == 0, "EX zero fixed length returns zero");
-        check(eval("ARRAYMSORT(KEYS,SHORT)").toLongLong() == 0, "short follower aborts with zero");
-        check(eval("VARSETEX(\"MATRIX:1:1\",7,1,0,2)").toLongLong() == 1
-            && rig.getvar("MATRIX:0:1") == 7 && rig.getvar("MATRIX:3:1") == 7
-            && rig.getvar("MATRIX:0:0") == 0, "VARSETEX fills all integer rows from last index");
-        check(eval("VARSETEX(\"TEXT:1:1\",\"x\",1,0,3)").toLongLong() == 1
-            && stringText(eval("TEXT:1:2")) == "x" && stringText(eval("TEXT:0:2")).isEmpty(),
-            "string VARSETEX only fills the addressed row even with all flag");
-        check(eval("VARSETEX(\"THREE\",9)").toLongLong() == 1
-            && rig.getvar("THREE:0:0:0") == 0, "C# 3D omitted end is a no-op");
-        check(eval("VARSETEX(\"THREE:0:1:1\",8,0,0,3)").toLongLong() == 1
-            && rig.getvar("THREE:1:0:1") == 8 && rig.getvar("THREE:0:1:1") == 0,
-            "C# 3D single slice swaps first two indices");
-        set("FLAG:0", qint64(2)); set("FLAG:1", qint64(1)); set("FLAG:2", qint64(0));
-        check(eval("ARRAYMSORT(FLAG)").toLongLong() == 1 && rig.getvar("FLAG:0") == 1,
-            "system array sorting uses configured shape");
-        check(eval("VARSETEX(\"FLAG\",4,1,0,2)").toLongLong() == 1
-            && rig.getvar("FLAG:0") == 4 && rig.getvar("FLAG:1") == 4,
-            "system array VARSETEX uses configured shape");
         const auto cached = rig.table.runtimeVariableReference("MATRIX:1:1");
-        const auto& cachedVar = static_cast<const VariableNode&>(*cached);
-        check(cachedVar.indices().size() == 2
-            && rig.evaluator.evaluate(*cachedVar.indices()[0], &rig.storage).toLongLong() == 1
-            && rig.evaluator.evaluate(*cachedVar.indices()[1], &rig.storage).toLongLong() == 1,
-            "array writes leave cached reference indices intact");
+        check(cached && cached->kind() == NodeKind::Variable, "cache multidimensional variable AST");
+        if (cached && cached->kind() == NodeKind::Variable) {
+            const auto eval = [&](const QString& text) {
+                const auto ast = rig.table.runtimeVariableReference(text);
+                if (!ast) throw std::runtime_error("array fixture failed to parse");
+                return rig.evaluator.evaluate(*ast, &rig.storage);
+            };
+            check(rig.setvar("KEYS:0", qint64(30)) && rig.setvar("KEYS:1", qint64(10))
+                      && rig.setvar("KEYS:2", qint64(20)), "initialize sort fixture");
+            (void)eval("ARRAYMSORT(KEYS,MATRIX)");
+            (void)eval("VARSETEX(\"MATRIX:1:1\",7,1,0,2)");
+            check(rig.table.runtimeVariableReference("MATRIX:1:1").data() == cached.data(),
+                  "array writes preserve cached AST identity");
+            const auto& cachedVar = static_cast<const VariableNode&>(*cached);
+            check(cachedVar.indices().size() == 2
+                && rig.evaluator.evaluate(*cachedVar.indices()[0], &rig.storage).toLongLong() == 1
+                && rig.evaluator.evaluate(*cachedVar.indices()[1], &rig.storage).toLongLong() == 1,
+                "array writes leave cached reference indices intact");
+        }
     }
 
     qInfo().noquote() << QStringLiteral("---- %1 条断言，%2 条失败").arg(checks).arg(failures);

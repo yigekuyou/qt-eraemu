@@ -22,7 +22,7 @@
 //   1. 内置函数目录（uiltin_functions）完整性 —— 对齐 C# FunctionMethodCreator
 //   2. 解析期函数解析：内置 / 用户自定义 / 未定义 三分
 //   3. 参数个数 + 逐位类型校验（复刻 FunctionMethod.CheckArgumentType）
-//   4. 求值：数学 / 字符串 / 数组 / 位 / 编码相关 / 配置
+//   4. 求值：数学边界 / 编码诊断 / 扩展转换 / 宿主配置与装载回归
 //   5. EraParseTable 集成：校验告警汇总（markLoadComplete）
 // ---------------------------------------------------------------------------
 
@@ -239,17 +239,14 @@ int main(int argc, char* argv[]) {
     }
 
     // =====================================================================
-    qDebug() << "\n4) 求值：数学 / 位";
+    // 普通数学/字符串/数组值断言见 example 组 45；短路见组 46，随机快照见组 7。
+    // 组35不进默认自动路径，保留仅由该组覆盖的四项缩微回归。
+    qDebug() << "\n4) 求值：数学边界与诊断";
     VariableStorage storage;
-    storage.setSystemVariable(QStringLiteral("FLAG"), 0, 1);
-    storage.setSystemVariable(QStringLiteral("FLAG"), 1, 2);
-    storage.setSystemVariable(QStringLiteral("FLAG"), 2, 3);
-    storage.setSystemVariable(QStringLiteral("FLAG"), 3, 0);
 
     ExpressionEvaluator ev;
     ev.setLanguageEncoding(TextEncoding::ShiftJis);
     ev.setMoneyLabel(QStringLiteral("円"), false);
-    ev.setBarChars(QLatin1Char('*'), QLatin1Char('.'));
 
     const auto num = [&](const QString& text) -> qint64 {
         auto n = parse(text);
@@ -260,25 +257,15 @@ int main(int argc, char* argv[]) {
         return n ? ev.evaluate(*n, &storage).toString() : QStringLiteral("<null>");
     };
 
-    storage.setGlobalInt1DInCurrentFrame("SIDE", 0, 0);
-    check(num("0 && SIDE++") == 0 && num("1 || SIDE++") == 1
-              && num("0 !& SIDE++") == 1 && num("1 !| SIDE++") == 0
-              && storage.getGlobalInt1DInCurrentFrame("SIDE", 0) == 0,
-          "短路逻辑不执行右侧自增");
-    check(num("1 && SIDE++") == 0 && num("0 || SIDE++") == 1
-              && storage.getGlobalInt1DInCurrentFrame("SIDE", 0) == 2,
-          "需要右值时仅执行一次自增");
+    check(num("LIMIT(2, 0, 5)") == 2, "LIMIT preserves a value within bounds");
+    check(num("TOINT(\"１２３\")") == 0, "TOINT rejects fullwidth digits");
+    check(!str("ESCAPE(\"a.b\")").isEmpty(), "ESCAPE handles regex metacharacters");
+    storage.addVoidChara();
+    storage.writeIntByName(QStringLiteral("NO"), {0}, 9731001, eravar::kGlobalScope);
+    check(num("NO:0") == 9731001 && num("GETCHARA(9731001)") == 0,
+          "NO expression and GETCHARA both use the writable character field");
+    storage.delAllChara();
 
-    check(num("ABS(-5)") == 5, "ABS(-5) == 5");
-    check(num("SIGN(-3)") == -1 && num("SIGN(0)") == 0 && num("SIGN(7)") == 1, "SIGN == -1/0/1");
-    check(num("LIMIT(10, 0, 5)") == 5 && num("LIMIT(-3, 0, 5)") == 0 && num("LIMIT(2, 0, 5)") == 2,
-          "LIMIT(x,0,5) 夹取");
-    check(num("MIN(3, 1, 2)") == 1, "MIN(3,1,2) == 1");
-    check(num("MAX(3, 1, 2)") == 3, "MAX(3,1,2) == 3");
-    check(num("POWER(2, 10)") == 1024, "POWER(2,10) == 1024");
-    check(num("SQRT(16)") == 4, "SQRT(16) == 4");
-    check(num("CBRT(27)") == 3, "CBRT(27) == 3");
-    check(num("LOG10(1000)") == 3, "LOG10(1000) == 3");
     // C# Creator.Method.cs:3094-3108,3121-3127,3170-3190.
     // Invalid math must emit a diagnostic and return no value, never numeric zero.
     {
@@ -316,50 +303,13 @@ int main(int argc, char* argv[]) {
         check(errors.isEmpty(), "valid math produces no diagnostic");
         QObject::disconnect(connection);
     }
-    check(num("EXPONENT(0)") == 1, "EXPONENT(0) == 1");
-    check(num("GETBIT(5, 0)") == 1 && num("GETBIT(5, 1)") == 0 && num("GETBIT(5, 2)") == 1,
-          "GETBIT(5,0/1/2)");
-    {
-        ev.setRandomSeed(12345);
-        ev.dumpRandData(&storage);
-        const qint64 savedIndex = num("RANDDATA:624");
-        const qint64 first = num("RAND:1000000");
-        check(num("RANDDATA:624") == savedIndex,
-              "RANDDATA is a stable snapshot while RAND advances");
-        ev.initRandData(&storage);
-        check(num("RAND:1000000") == first, "INITRAND replays the snapshot");
-        storage.addVoidChara();
-        storage.writeIntByName(QStringLiteral("NO"), {0}, 9731001, eravar::kGlobalScope);
-        check(num("NO:0") == 9731001 && num("GETCHARA(9731001)") == 0,
-              "NO expression and GETCHARA both use the writable character field");
-        storage.delAllChara();
-    }
-    check(num("INRANGE(3, 1, 5)") == 1 && num("INRANGE(9, 1, 5)") == 0, "INRANGE");
-
     // =====================================================================
-    qDebug() << "\n5) 求值：字符串（含语言字节长度语义）";
-    check(num("STRLENS(\"AB\")") == 2, "STRLENS(\"AB\") == 2（ASCII 1 字节/字符）");
-    check(num("STRLENS(\"あ\")") == 2, "STRLENS(\"あ\") == 2（Shift-JIS 2 字节）");
-    check(num("STRLENSU(\"あ\")") == 1, "STRLENSU(\"あ\") == 1（UTF-16 码元）");
-    check(str("SUBSTRING(\"あいう\", 2, 2)") == QStringLiteral("い"),
-          "SUBSTRING(\"あいう\",2,2) == い（按语言字节位置）");
-    check(str("SUBSTRINGU(\"abcde\", 1, 3)") == QStringLiteral("bcd"), "SUBSTRINGU(\"abcde\",1,3) == bcd");
-    check(num("STRFIND(\"あいう\", \"う\")") == 4, "STRFIND(\"あいう\",\"う\") == 4（语言字节位置）");
-    check(num("STRFINDU(\"abcde\", \"cd\")") == 2, "STRFINDU(\"abcde\",\"cd\") == 2");
-    check(num("STRCOUNT(\"abcabc\", \"abc\")") == 2, "STRCOUNT == 2");
+    qDebug() << "\n5) 求值：扩展字符转换、宿主默认值与编码诊断";
     // SAVENOS()（式中函数）：对齐 C# GetSaveNosMethod —— 返回 Config.SaveDataNos
     // （默认 20），**不碰任何文件**。此前这里被实现成「把 NOS 数组写进
     // sav/nos.dat 并返回 1」，与 C# 语义不符（C# 全库没有 nos.dat）。
     check(num("SAVENOS()") == 20, "SAVENOS() == 20（Config.SaveDataNos 默认值）");
     check(num("PRINTCPERLINE()") == 3, "PRINTCPERLINE() == 3（Config.PrintCPerLine 默认值）");
-    check(str("TOSTR(123)") == QStringLiteral("123"), "TOSTR(123) == \"123\"");
-    check(num("TOINT(\"123\")") == 123 && num("TOINT(\"abc\")") == 0 && num("TOINT(\"１２３\")") == 0,
-          "TOINT：数字/非数字/全角");
-    check(num("ISNUMERIC(\"12.5\")") == 1 && num("ISNUMERIC(\"1a\")") == 0, "ISNUMERIC");
-    check(str("TOUPPER(\"aB\")") == QStringLiteral("AB"), "TOUPPER");
-    check(str("TOLOWER(\"aB\")") == QStringLiteral("ab"), "TOLOWER");
-    check(str("TOFULL(\"A1\")") == QString::fromUtf8("Ａ１"), "TOFULL（ASCII -> 全角）");
-    check(str("TOHALF(\"Ａ１\")") == QStringLiteral("A1"), "TOHALF（全角 -> ASCII）");
     check(str("TOFULL(\"｡｢｣､･ｦｧｨｩｪｫｬｭｮｯｰｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ\")")
               == QStringLiteral("。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン"),
           "TOFULL: complete halfwidth punctuation and kana repertoire");
@@ -378,19 +328,7 @@ int main(int argc, char* argv[]) {
           "TOHALF handles combining marks without normalizing unrelated Unicode");
     check(str("TOFULL(\"\")").isEmpty() && str("TOHALF(\"\")").isEmpty(),
           "width conversion preserves empty strings");
-    check(str("REPLACE(\"abcab\", \"ab\", \"X\")") == QStringLiteral("XcX"), "REPLACE");
-    check(str("UNICODE(65)") == QStringLiteral("A"), "UNICODE(65) == A");
-    check(num("ENCODETOUNI(\"A\")") == 65, "ENCODETOUNI(\"A\") == 65");
-    check(str("CONVERT(255, 16)") == QStringLiteral("ff"), "CONVERT(255,16) == ff");
-    check(str("CONVERT(5, 2)") == QStringLiteral("101"), "CONVERT(5,2) == 101");
-    check(str("CHARATU(\"abc\", 1)") == QStringLiteral("b"), "CHARATU");
-    check(!str("ESCAPE(\"a.b\")").isEmpty(), "ESCAPE 非空（正则转义）");
     check(str("MONEYSTR(100)") == QString::fromUtf8("100円"), "MONEYSTR(100) == 100円（单位在后）");
-    check(str("BARSTR(5, 10, 10)") == QStringLiteral("[*****.....]"), "BARSTR(5,10,10)");
-    check(str("STRFORM(\"HP={FLAG:0}\")") == QStringLiteral("HP=1"), "STRFORM 运行期展开");
-    check(str("STRFORM(\"{123,5,RIGHT}\")") == QStringLiteral("  123"),
-          "STRFORM numeric width and right alignment");
-
     // 运行期求值**不处理编码问题**：语言编码表示不了某个字符时，只是拿不到宽度，
     // 不是「编码故障」，不得往 stderr 刷告警（文本编码只在装载/读取期间转换，
     // 之后整条链路只处理 Qt 原生字符）。
@@ -408,17 +346,7 @@ int main(int argc, char* argv[]) {
     }
 
     // =====================================================================
-    qDebug() << "\n6) 求值：数组 / 变量 / 配置";
-    check(num("SUMARRAY(FLAG, 0, 3)") == 6, "SUMARRAY(FLAG,0,3) == 1+2+3");
-    check(num("MAXARRAY(FLAG, 0, 4)") == 3, "MAXARRAY(FLAG,0,4) == 3");
-    check(num("MINARRAY(FLAG, 0, 3)") == 1, "MINARRAY(FLAG,0,3) == 1");
-    check(num("INRANGEARRAY(FLAG, 2, 4, 0, 4)") == 2, "INRANGEARRAY(FLAG,2,4,0,4) == 2（2,3）");
-    check(num("MATCH(FLAG, 2, 0, 4)") == 1, "MATCH(FLAG,2,0,4) == 1（出现 1 次）");
-    check(num("FINDELEMENT(FLAG, 3, 0, 4)") == 2, "FINDELEMENT(FLAG,3) == 2");
-    check(num("FINDLASTELEMENT(FLAG, 3, 0, 4)") == 2, "FINDLASTELEMENT(FLAG,3) == 2");
-    check(num("GROUPMATCH(1, 1, 2, 1)") == 2, "GROUPMATCH(1,1,2,1) == 2");
-    check(num("NOSAMES(1, 2, 1)") == 0 && num("NOSAMES(1, 2, 3)") == 1, "NOSAMES");
-    check(num("ALLSAMES(1, 1, 1)") == 1 && num("ALLSAMES(1, 2, 1)") == 0, "ALLSAMES");
+    qDebug() << "\n6) 求值：变量默认尺寸 / 宿主配置 / CSV 与 ERD 装载";
     check(num("VARSIZE(\"FLAG\")") == 10000, "VARSIZE(\"FLAG\") == 10000（默认表）");
 
     {

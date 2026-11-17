@@ -69,7 +69,7 @@ EXISTFILE、ENUMFILES 和重载刷新；`test_dir_tree` 覆盖路径分隔符、
 
 ## 图片合成、清除和源 G 生命周期回归
 
-运行 `bash test/run_example.sh 32`，或 `ctest --test-dir build -R '^test_image_flow$' --output-on-failure`。
+运行 `bash test/run_example.sh 32`，或 `ctest --test-dir build -R '^test_example_0$' --output-on-failure`。
 组32在临时游戏副本中执行 GSAVE/GLOAD，不改共享夹具的存档；必须完成303条语义断言、
 执行数量校验并输出 `[IMAGE32] completed assertions=303 expected=303 failures=0`。
 其中54条补充画笔/字体状态、实线与虚线像素、文字实际落像素与测量返回通道、
@@ -271,18 +271,24 @@ LOADDATA、LOADGLOBAL。普通/全局存档均由独立 CLI 进程写入和读�
 二进制文件，验证 MAP 内容/顺序、XML 删除/恢复、DT 行内容/ID与列类型。
 所有存档及 ID 对照文本都在临时目录，完成后删除。
 
-单组仍用 `bash test/run_example.sh <组号>`。CTest 新增 `test_example_0`、
-`test_example_5`、`test_example_7`、`test_example_40`～`45`（不含46）、
-`test_example_47`、`test_example_48`、`test_example_55`；图像和组39复用
-`test_image_flow`、`test_xml_dt_variables`。可运行：
+单组仍用 `bash test/run_example.sh <组号>`。CTest 统一通过 `test_example_0`
+执行自动路径，不再单独注册其中的组5、7、41～45、47、48，以及图像组32、
+扩展组39、语义组67；组0同时核对组32和67的完整执行记录，并执行隔离扩展生命周期。
+组55会重置角色、组40会清空调用栈，分别保留 `test_example_55`、`test_example_40`。
+组68～71也保留独立入口，它们不在组0中。可运行：
 
 ```sh
 cmake --build build --target test_cli
-ctest --test-dir build -R '^test_(example_[0-9]+|image_flow|xml_dt_variables)$' --output-on-failure
+ctest --test-dir build -R '^test_example_(0|40|55)$' --output-on-failure
 ```
 
-组0检查自动路径中的连续运行；组55和破坏性组40由各自 CTest 单独执行。
-本轮未将 AST/PC/步数限制、错误信号、缓存容量、存档编码与损坏载荷测试改写成 ERB。
+C++ 中与上表等价的脚本结果断言已删除，继续保留 AST/PC/步数限制、错误信号、
+缓存容量及共享AST身份、显式作用域存储、角色CSV身份、存档格式/字节一致性、
+损坏载荷与失败原子性检查。`test_expression_system` 原来只打印词法/解析/求值结果，
+失败也返回0；已删除该文件及其构建/CTest注册，实际语义和类型断言由组46及
+`test_expression_types` 承担。只在非自动组35覆盖的 LIMIT 区间内值、全角TOINT、
+正则ESCAPE及写入NO后的GETCHARA查询仍保留在 `test_builtin_functions`；
+`test_save_variable_map_hashseed` 也保留，以检查不同哈希种子下的存档稳定性。
 
 ## 加载期诊断
 
@@ -321,7 +327,7 @@ FL 容器 64 条、eraTW 控制流与字符串 56 条、eraMegaten 名单与聚�
 
 ```bash
 QT_QPA_PLATFORM=offscreen ERA_BUILD_DIR=/tmp/build/Local_PC-Release ./test/run_example.sh 67
-ctest --test-dir /tmp/build/Local_PC-Release -R '^test_game_semantics$' --output-on-failure
+ctest --test-dir /tmp/build/Local_PC-Release -R '^test_example_0$' --output-on-failure
 ```
 
 本组进入默认自动路径，沿用现有 `run_example.sh` 与 `check_erb_fixtures.py`。
@@ -567,7 +573,7 @@ FL 的连续 XPath 谓词、`text()`、并集以及外部 XSD 不属于这次变
 `XML_GET` 的属性等值谓词已有回归，但仍不代表完整 XPath 支持。
 
 运行 `ERA_BUILD_DIR=<构建目录> ./test/run_example.sh 39`，或
-`ctest --test-dir <构建目录> -R 'test_(xml_dt_variables|game_semantics|extension_registry|extension_roundtrip)$' --output-on-failure`。
+`ctest --test-dir <构建目录> -R '^test_(example_0|extension_registry|extension_roundtrip)$' --output-on-failure`。
 组39也包含在默认自动路径中；数量断言位于调用者，检查 helper 返回后实际执行的断言数，避免整体漏调或提前返回后假绿。
 
 ### 为此改动的引擎行为（两处，都会影响所有扩展）

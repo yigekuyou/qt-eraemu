@@ -46,8 +46,6 @@ int main(int argc,char** argv) {
     const_cast<VariableTable&>(table.variableTable()).add(saved);
     auto transient=saved; transient.name="TEMP"; transient.isSavedata=false; const_cast<VariableTable&>(table.variableTable()).add(transient);
     auto global=saved; global.name="USER_GLOBAL"; global.isGlobal=true; global.isGlobalSave=true; const_cast<VariableTable&>(table.variableTable()).add(global);
-    auto unsavedGlobal=global; unsavedGlobal.name="UNSAVED_GLOBAL"; unsavedGlobal.isSavedata=false;
-    const_cast<VariableTable&>(table.variableTable()).add(unsavedGlobal);
     VariableDecl local; local.name="STATIC"; local.scope=VarScope::Local; local.function="FUNC"; local.scopeKey=eravar::segmentKeyText("snapshot.ERB",0); local.lengths={2}; local.defaultInt={19,23}; const_cast<VariableTable&>(table.variableTable()).add(local);
     VariableDecl chars; chars.name="USER_C"; chars.isCharaData=true; chars.isSavedata=true; chars.lengths={2}; const_cast<VariableTable&>(table.variableTable()).add(chars);
     storage.registerCharaDataVariable("USER_C",false,1);
@@ -58,7 +56,6 @@ int main(int argc,char** argv) {
     const auto write=[&](const QString& path,const QByteArray& bytes){QFile f(path);check(f.open(QIODevice::WriteOnly),"open edit");check(f.write(bytes)==bytes.size(),"write edit");};
     storage.setSystemVariable("DAY",0,7); storage.setGlobalInt2DInCurrentFrame("SAVED",1,2,std::numeric_limits<qint64>::min());
     storage.setGlobalInt2DInCurrentFrame("TEMP",1,2,91); storage.setGlobalInt2DInCurrentFrame("USER_GLOBAL",1,2,77);
-    storage.setGlobalInt2DInCurrentFrame("UNSAVED_GLOBAL",1,2,314);
     storage.setGlobalInt1DInCurrentFrame("GLOBAL",0,999); storage.setGlobalStr1DInCurrentFrame("SAVESTR",0,"界😀\t\n\r");
     storage.setCharaStrRaw("NAME",0,0,"zero"); storage.setCharaStrRaw("NAME",1,0,"one");
     storage.setCharaIntRaw("ABL",0,0,101); storage.setCharaIntRaw("ABL",1,0,202);
@@ -118,17 +115,12 @@ int main(int argc,char** argv) {
     storage.setLocalInt(0,99);storage.setArgInt(0,98);storage.setReference("SAVED","TEMP");
     storage.setSystemVariable("DAY",0,90);
     check(engine.loadSaveSnapshot(0),"cached binary load");
-    check(storage.getSystemVariable("DAY",0)==7,"ordinary game state restored");
     check(storage.getGlobalInt2DInCurrentFrame("SAVED",1,2)==std::numeric_limits<qint64>::min(),"int64 matrix restored");
-    check(storage.getGlobalInt2DInCurrentFrame("TEMP",1,2)==0,"non savedata declaration reset");
-    check(storage.getGlobalInt1DInCurrentFrame("GLOBAL",0)==999 && storage.getGlobalInt2DInCurrentFrame("USER_GLOBAL",1,2)==77,"normal load preserves GLOBAL lifetime");
-    check(storage.getGlobalInt2DInCurrentFrame("UNSAVED_GLOBAL",1,2)==314,"unsaved GLOBAL survives normal load");
-    check(storage.getSystemVariable("LASTLOAD_NO",0)==0 && storage.getSystemVariable("LASTLOAD_VERSION",0)==1808 && storage.getGlobalStr1DInCurrentFrame("LASTLOAD_TEXT",0)=="C# snapshot","last load metadata restored");
     check(storage.getLocalInt(0)==0 && storage.getArgInt(0)==0 && !storage.hasReference("SAVED"),"locals arguments and refs reset");
-    storage.setPrivateScope(eravar::internName(local.scopeKey),{"STATIC"});check(storage.getGlobalInt1DInCurrentFrame("STATIC",0)==19,"private STATIC declaration initializer restored");storage.setLocalContext({});
+    // Public post-load values and private initializers are asserted by example group 40.
+    storage.setLocalContext({});
     check(storage.getCharaStr("NAME",0,0)=="one" && storage.getCharaStr("NAME",1,0)=="zero","character block order maps runtime slots");
     check(storage.getCharaInt("ABL",0,0)==202 && storage.getCharaInt("ABL",1,0)==101 && storage.getCharaInt("USER_C",0,1)==55,"character values and savedata restored");
-    check(storage.getGlobalStr1DInCurrentFrame("SAVESTR",0)=="界😀\t\n\r","binary string newlines and unicode survive");
     write(first.filePath("sav/save00.sav"),"eraemu-save-v1\nCHARALIST\t");
     check(engine.loadSaveSnapshot(0),"runtime cache ignores external edits"); engine.reloadSaveSnapshots();
     check(engine.checkSaveSnapshot(0)==1 && !engine.loadSaveSnapshot(0),"old Qt format treated as no data");

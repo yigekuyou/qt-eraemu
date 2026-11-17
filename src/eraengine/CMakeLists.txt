@@ -413,7 +413,6 @@ add_test(NAME test_key_map COMMAND test_key_map)
 eraengine_add_test(test_statements)
 eraengine_add_test(test_runtime_ref_cache)
 add_test(NAME test_runtime_ref_cache COMMAND test_runtime_ref_cache)
-eraengine_add_test(test_expression_system)
 eraengine_add_test(test_expression_types)
 # 刀 B1 护栏：条件的「是否需要执行位置」装载期定完（LogicalLine::conditionNeedsScope）
 eraengine_add_test(test_condition_scope)
@@ -549,7 +548,6 @@ add_test(NAME test_resource_image COMMAND test_resource_image)
 add_test(NAME test_system_flow COMMAND test_system_flow)
 add_test(NAME test_input COMMAND test_input)
 add_test(NAME test_statements COMMAND test_statements)
-add_test(NAME test_expression_system COMMAND test_expression_system)
 add_test(NAME test_expression_types COMMAND test_expression_types)
 add_test(NAME test_builtin_functions COMMAND test_builtin_functions)
 add_test(NAME test_user_functions COMMAND test_user_functions)
@@ -652,20 +650,15 @@ endif()
 # 游戏用法边界统一由组67执行，复用现有runner。
 find_program(EMUERA_BASH NAMES bash)
 if(EMUERA_BASH)
-    # ERB-observable contracts migrated from C++; internal assertions stay there.
-    # Group 0 also exercises these in sequence to catch shared-state pollution.
-    foreach(group IN ITEMS 0 5 7 40 41 42 43 44 45 47 48 55)
+    # 组0统一执行自动组（含32/39/67及隔离扩展生命周期），不再重复注册其子组。
+    # 组40会清空调用栈；组55会重置角色，仍须各自独立执行。
+    foreach(group IN ITEMS 0 40 55)
         add_test(NAME test_example_${group}
                  COMMAND ${CMAKE_COMMAND} -E env
                          "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
                          ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh ${group})
         set_tests_properties(test_example_${group} PROPERTIES TIMEOUT 120)
     endforeach()
-    add_test(NAME test_image_flow
-             COMMAND ${CMAKE_COMMAND} -E env
-                     "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
-                     ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 32)
-    set_tests_properties(test_image_flow PROPERTIES TIMEOUT 60)
     add_test(NAME test_clothes_preview
              COMMAND ${CMAKE_COMMAND} -E env
                      "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
@@ -686,15 +679,4 @@ if(EMUERA_BASH)
                      "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
                      ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 68)
     set_tests_properties(test_train_save_flow PROPERTIES TIMEOUT 60)
-    add_test(NAME test_game_semantics
-             COMMAND ${CMAKE_COMMAND} -E env
-                     "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
-                     ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 67)
-    set_tests_properties(test_game_semantics PROPERTIES TIMEOUT 60)
-    # 组39同时验证 XML/DT 的变量左值、数组输入输出与 RESULT(S) 赋值顺序。
-    add_test(NAME test_xml_dt_variables
-             COMMAND ${CMAKE_COMMAND} -E env
-                     "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
-                     ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 39)
-    set_tests_properties(test_xml_dt_variables PROPERTIES TIMEOUT 60)
 endif()

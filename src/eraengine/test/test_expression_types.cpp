@@ -161,6 +161,7 @@ int main(int argc, char* argv[]) {
     check(sfQuote && sfQuote->parts()[0].type == StrFormPartType::Text
           && sfQuote->parts()[0].text == "\"hello\" ", "引号原样保留为文本");
 
+    // Runtime logical side effects are asserted in example groups 43/46/47.
     qDebug() << "\n7) StrForm 求值";
     VariableStorage storage;
     storage.setGlobalInt1DInCurrentFrame("VA", 0, 30);
@@ -176,22 +177,6 @@ int main(int argc, char* argv[]) {
     auto sfEval = StrFormParser::parse("HP={VA}/{VB}", resolve);
     const QString rendered = evaluator.evaluate(*sfEval, &storage).toString();
     check(rendered == "HP=30/7", QString("StrForm 求值 == HP=30/7（得到 %1）").arg(rendered));
-
-    // Observe RHS side effects, not only the logical truth table.
-    for (const QString& expr : {QStringLiteral("0 && VB++"), QStringLiteral("1 || VB++"),
-                                QStringLiteral("0 !& VB++"), QStringLiteral("1 !| VB++")}) {
-        storage.setGlobalInt1DInCurrentFrame("VB", 0, 7);
-        auto root = parse(evalParser, expr);
-        evaluator.evaluate(*root, &storage);
-        check(storage.getGlobalInt1DInCurrentFrame("VB", 0) == 7, expr + " skips RHS");
-    }
-    for (const QString& expr : {QStringLiteral("1 !& VB++"), QStringLiteral("0 !| VB++"),
-                                QStringLiteral("0 ^^ VB++")}) {
-        storage.setGlobalInt1DInCurrentFrame("VB", 0, 7);
-        auto root = parse(evalParser, expr);
-        evaluator.evaluate(*root, &storage);
-        check(storage.getGlobalInt1DInCurrentFrame("VB", 0) == 8, expr + " evaluates RHS once");
-    }
 
     qDebug() << "\n8) 系统变量类型表（system_variables.h）";
     check(parse(parser, "RESULTS")->valueType() == OperandType::Str, "RESULTS -> Str");

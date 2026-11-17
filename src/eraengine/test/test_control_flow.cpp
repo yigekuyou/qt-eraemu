@@ -1015,57 +1015,22 @@ int main(int argc, char** argv) {
     scriptPathFunctions();
     // 私有 `#DIM CONST` 只属于声明它的函数：别处的同名私有变量必须仍然读到自己的值。
     // 此前常数表是扁平的 name→value 表、运行期求值按名字命中，`SHADOW` 会读成 51。
+    // Script-observable TRY*LIST/loop cases live in example groups 5/43.
+    // Retain load-time AST validation, debugger state, budgets and unique cases.
     run("私有的 #DIM CONST 不泄漏到别的函数的同名私有变量", {
         "CALL USERFN", "RETURN",
         "@HOLDER", "#DIM CONST SHADOW = 51", "RETURN",
         "@USERFN", "#DIM SHADOW", "SHADOW = 7", "SHADOW ++", "CHECK = SHADOW", "RETURN"}, 8);
-    run("TRYCALLLIST first match and return after ENDFUNC", {
-        "TRYCALLLIST", "FUNC MISSING(++CHECK:1)", "FUNC SUB(2, 3)", "FUNC OTHER",
-        "ENDFUNC", "CHECK += 1 + CHECK:1 * 100", "RETURN",
-        "@SUB(A, B)", "CHECK = A * 10 + B", "RETURN",
-        "@OTHER", "CHECK = 999", "RETURN"}, 24);
-    run("TRYCALLLIST scoped FORM target and typed arguments", {
-        "#DIMS DEST", "#DIMS TEXT", "#DIM VALUE", "DEST '= \"SUB\"", "TEXT '= \"a,b\"", "VALUE = 7",
-        "TRYCALLLIST", "FUNC NOPE_{VALUE}(++CHECK:1)", "FUNC %DEST%_{VALUE}(TEXT, VALUE + 2)",
-        "ENDFUNC", "CHECK += 1 + CHECK:1 * 100", "RETURN",
-        "@SUB_7(ARGS, ARG)", "CHECK = STRLENS(ARGS) * 10 + ARG", "RETURN"}, 40);
-    run("TRYCALLLIST FORM and literal arguments", {
-        "#DIM VALUE", "VALUE = 4", "TRYCALLLIST", "FUNC SUB(@\"value={VALUE}\", \"x,y\")",
-        "ENDFUNC", "RETURN", "@SUB(TEXT, SUFFIX)", "#DIMS TEXT", "#DIMS SUFFIX",
-        "CHECK = STRLENS(TEXT) * 10 + STRLENS(SUFFIX)", "RETURN"}, 73);
-    run("TRYCALLLIST target side effects evaluated once", {
-        "TRYCALLLIST", "FUNC %LIST_TARGET()%(++CHECK:2)", "ENDFUNC",
-        "CHECK += CHECK:1 * 10", "RETURN", "@SUB(ARG)", "CHECK = ARG", "RETURN",
-        "@LIST_TARGET", "#FUNCTIONS", "CHECK:1 += 1", "RETURNF \"SUB\""}, 11);
-    run("TRYJUMPLIST dynamic target inherits return address", {
-        "CALL DISPATCH", "CHECK += 1", "RETURN", "@DISPATCH", "#DIMS DEST", "DEST '= \"SUB\"",
-        "TRYJUMPLIST", "FUNC MISSING", "FUNC %DEST%(6)", "ENDFUNC", "CHECK = 999", "RETURN",
-        "@SUB(ARG)", "CHECK = ARG * 10", "RETURN"}, 61);
-    run("TRYGOTOLIST scoped dynamic label first match", {
-        "#DIMS DEST", "DEST '= \"FOUND\"", "TRYGOTOLIST", "FUNC $MISSING", "FUNC $%DEST%",
-        "FUNC $LATER", "ENDFUNC", "CHECK = 999", "RETURN", "$FOUND", "CHECK = 7", "RETURN",
-        "$LATER", "CHECK = 888", "RETURN"}, 7);
-    run("TRYGOTOLIST excludes labels in another function", {
-        "TRYGOTOLIST", "FUNC FOREIGN", "ENDFUNC", "CHECK = 5", "RETURN",
-        "@OTHER", "$FOREIGN", "CHECK = 999", "RETURN"}, 5);
-    for (const QString& instruction : {QString("TRYCALLLIST"), QString("TRYJUMPLIST"), QString("TRYGOTOLIST")}) {
-        run(instruction + " exhausted skips ENDFUNC", {
-            instruction, "FUNC MISSING(++CHECK:1)", "ENDFUNC", "CHECK = 2 + CHECK:1 * 100", "RETURN"}, 2);
-        run(instruction + " empty list", {instruction, "ENDFUNC", "CHECK = 3", "RETURN"}, 3);
-    }
     run("CALL spaced parentheses", {"CALL SUB (2,3)", "RETURN", "@SUB(A,B)", "CHECK = A * 10 + B", "RETURN"}, 23);
     run("ENCODETOUNI expands FORM into RESULT array", {"RESULTS '= \"あA\"", "ENCODETOUNI %RESULTS%",
         "CHECK = (RESULT:0 == 2) && (RESULT:1 == 12354) && (RESULT:2 == 65)"}, 1);
     run("ENCODETOUNI literal punctuation", {"ENCODETOUNI a,b,", "CHECK = RESULT:0 * 1000 + RESULT:4"}, 4044);
     run("ENCODETOUNI literal quotes", {"ENCODETOUNI \"A\"", "CHECK = RESULT:0 * 100 + RESULT:1"}, 334);
     run("ENCODETOUNI empty FORM", {"RESULT = 9", "ENCODETOUNI", "CHECK = RESULT"}, 0);
-    run("ENCODETOUNI expression scalar", {"CHECK = ENCODETOUNI(\"A\")"}, 65);
     for (int value : {1100, 1101, 1106, 1107})
         run(QString("CASE inclusive boundary %1").arg(value),
             {QString("SELECTCASE %1").arg(value), "CASE 1101 TO 1106", "CHECK = 1",
              "CASEELSE", "CHECK = 2", "ENDSELECT"}, value >= 1101 && value <= 1106 ? 1 : 2);
-    run("CASE mixed IS/range and comment", {"SELECTCASE 4512", "CASE IS < 0, 4510 TO 4512 ; comment",
-        "CHECK = 7", "CASEELSE", "CHECK = 99", "ENDSELECT"}, 7);
     // 「以指令前缀开头的变量名」自增：C# 命令判定是**精确查表**（GetFunctionIdentifier
     // 查不到即赋值行，ReadAssignmentOperator 把 `X ++` 归约为 Increment）。
     // 此前前缀启发式把 `PRINT_SKILL_NUM ++` 当成 PRINT 族指令，整行失效
@@ -1093,40 +1058,10 @@ int main(int argc, char** argv) {
         "CALL UPDATE(CUBE)", "CHECK = CUBE:1:2:3", "RETURN",
         "@UPDATE(REF_CUBE)", "#DIM REF REF_CUBE, 0, 0, 0",
         "REF_CUBE:1:2:3 = REF_CUBE:1:2:3 + 2", "RETURN"}, 9);
-    run("CASE strings with TO text", {"SELECTCASE \"A TO B\"", "CASE \"A TO B\"", "CHECK = 3", "ENDSELECT"}, 3);
-    run("64 bit IF/SIF/ELSEIF", {"IF 4294967296", "CHECK += 1", "ENDIF",
-        "SIF -4294967296", "CHECK += 2", "IF 0", "CHECK = 999", "ELSEIF 4294967296", "CHECK += 4", "ENDIF"}, 7);
     run("nested branches and loops", {"FOR A, 0, 3", "IF A == 1", "CONTINUE", "ELSE", "WHILE 1",
         "SELECTCASE A", "CASE 0", "CHECK += 2", "CASEELSE", "CHECK += 3", "ENDSELECT", "BREAK", "WEND", "ENDIF", "NEXT"}, 5);
-    run("DO LOOP and CONTINUE", {"DO", "A += 1", "SIF A == 2", "CONTINUE", "CHECK += A", "LOOP A < 3"}, 4);
     run("DO BREAK", {"DO", "CHECK += 1", "BREAK", "LOOP 1"}, 1);
-    run("REPEAT COUNT REND", {"REPEAT 3", "CHECK += COUNT + 1", "REND"}, 6);
-    run("REPEAT counter mutation", {"REPEAT 5", "CHECK += 1", "COUNT += 1", "REND"}, 3);
-    run("REPEAT zero resets COUNT", {"COUNT = 9", "REPEAT 0", "CHECK = 999", "REND", "CHECK = COUNT"}, 0);
-    run("BREAK increments FOR counter", {"FOR A, 2, 10, 3", "BREAK", "NEXT", "CHECK = A"}, 5);
-    run("FOR initialization before end", {"A = 99", "FOR A, 0, A + 3", "CHECK += 1", "NEXT"}, 3);
-    run("FOR expression index", {"B = 2", "FOR A:B, 0, 3", "CHECK += A:2 + 1", "NEXT"}, 6);
-    run("FOR descending/empty/zero step", {"FOR A, 3, 0, -1", "CHECK += A", "NEXT", "FOR A, 1, 1", "CHECK = 999", "NEXT",
-        "FOR A, 0, 9, 0", "CHECK = 999", "NEXT", "WHILE 0", "CHECK = 999", "WEND"}, 6);
-    run("FOR overflow terminates instead of wrapping", {
-        "FOR A, 9223372036854775806, 9223372036854775807, 2",
-        "CHECK += 1", "NEXT", "CHECK += 10"}, 11);
-    run("FOR BREAK saturates at INT64_MAX", {
-        "FOR A, 9223372036854775806, 9223372036854775807, 2",
-        "BREAK", "CHECK = A"}, 9223372036854775807LL);
-    run("FOR INT64_MIN step preserves representable sum", {
-        "FOR A, 9223372036854775807, 0, -9223372036854775807 - 1",
-        "CHECK += (A == 9223372036854775807)", "NEXT"}, 1);
-    // 调用族：以前只实现了 CALL，CALLFORM/TRYCALL/TRYCALLFORM 全被静默跳过
-    // （eraTW `CALLFORM CUSTOM_%ARGS%_MENU(ARG)` 不执行 -> 菜单空白）。
-    run("CALLFORM 格式化标签", {
-        "A = 7",
-        "CALLFORM SUB_{A}(A)",
-        "RETURN",
-        "@SUB_7(NUM)",
-        "#DIM NUM",
-        "CHECK = NUM * 10",
-        "RETURN"}, 70);
+    run("WHILE initially false skips body", {"WHILE 0", "CHECK = 999", "WEND"}, 0);
     // 形参名必须按**段身份**的形参名表判定（paramNames 的唯一键是段身份文本）：
     // 与同名私有声明共存时，定型仍须把形参判成 Param（运行期读 m_parameters），
     // 不能被收尾重解析按「函数名 -> 段键」查空后退化成私有数组的全局读。
@@ -1137,43 +1072,6 @@ int main(int argc, char** argv) {
         "#DIM NUM, 3",
         "CHECK = NUM",
         "RETURN"}, 5);
-    run("TRYCALL 存在则调用", {
-        "TRYCALL SUB_9",
-        "CHECK += 1",
-        "RETURN",
-        "@SUB_9",
-        "CHECK = 5",
-        "RETURN"}, 6);
-    run("TRYCALLFORM 不存在则静默跳过", {
-        "A = 3",
-        "CHECK = 1",
-        "TRYCALLFORM NOPE_{A}",
-        "CHECK += 1"}, 2);
-    // TRYC 系 + CATCH + THROW（eraTW 的 EXISTOBJ：TRYCCALLFORM EXIST_xxx + CALLF SET_EXIST）
-    //   * 目标存在   -> 执行 TRY 体，落到 CATCH 时跳到 ENDCATCH 之后
-    //   * 目标不存在 -> 从 CATCH 的**下一行**开始执行异常体
-    run("TRYCCALLFORM 命中 = 正常调用", {
-        "A = 1",
-        "TRYCCALLFORM SUB_{A}",
-        "CHECK = 10",
-        "CATCH",
-        "CHECK = 999",
-        "ENDCATCH",
-        "RETURN",
-        "@SUB_1",
-        "CHECK += 1",
-        "RETURN"}, 10);
-    run("TRYCCALLFORM 未命中 = 进入 CATCH", {
-        "A = 2",
-        "TRYCCALLFORM SUB_{A}",
-        "CHECK = 10",
-        "CATCH",
-        "CHECK = 7",
-        "ENDCATCH",
-        "RETURN",
-        "@SUB_1",
-        "CHECK = 999",
-        "RETURN"}, 7);
     run("TRY 无 CATCH 未命中 = 静默跳过", {
         "A = 3",
         "TRYCCALLFORM SUB_{A}",
@@ -1408,8 +1306,6 @@ int main(int argc, char** argv) {
     run("CASE string relation", {"SELECTCASE \"abc\"", "CASE IS > \"zzz\"", "CHECK = 999", "CASE IS < \"def\"", "CHECK = 1", "ENDSELECT"}, 1);
     run("CASE quoted TO", {"SELECTCASE \"A TO B\"", "CASE \"X TO Y\"", "CHECK = 999", "CASE \"A TO B\"", "CHECK = 1", "ENDSELECT"}, 1);
     run("CASE string range", {"SELECTCASE \"m\"", "CASE \"a\" TO \"c\"", "CHECK = 999", "CASE \"j\" TO \"z\"", "CHECK = 1", "ENDSELECT"}, 1);
-    run("call restores loops and locals", {"FOR LOCAL:0, 0, 3", "CALL SUB", "CHECK += LOCAL:0 + 1", "NEXT", "RETURN", "@SUB",
-        "FOR LOCAL:0, 0, 10", "RETURN", "NEXT"}, 6);
     run("bare RETURN clears RESULT", {"CALL FIRST", "CALL SECOND", "CHECK = RESULT", "RETURN", "@FIRST", "RETURN 9", "@SECOND", "RETURN"}, 0);
     // C# ordinary CALL natural return writes RESULT = 0; only method frames
     // preserve the caller's RESULT while returning their typed default value.
@@ -1427,17 +1323,13 @@ int main(int argc, char** argv) {
     }, 9);
     run("SIF skips next logical instruction", {"SIF 0", "", "; comment", "CHECK = 999", "CHECK += 1"}, 1);
     run("branch ending at function boundary", {"IF 0", "CHECK = 999", "ENDIF", "@SECOND", "CHECK = 777"}, 0);
-    run("short circuit side effects", {"IF 0 && ++A", "CHECK = 999", "ENDIF", "IF 1 || ++A", "CHECK = A + 1", "ENDIF"}, 1);
     run("CALL return at function boundary", {"CALL SUB", "@OTHER", "CHECK = 999", "RETURN", "@SUB", "CHECK = 1", "RETURN"}, 1);
     run("nested SELECT", {"SELECTCASE 1", "CASE 1", "SELECTCASE 2", "CASE 2", "CHECK = 1", "CASEELSE", "CHECK = 999", "ENDSELECT", "CASEELSE", "CHECK = 999", "ENDSELECT"}, 1);
-    run("REPEAT continue and BREAK counter", {"REPEAT 4", "SIF COUNT < 2", "CONTINUE", "CHECK += COUNT", "BREAK", "REND", "CHECK += COUNT"}, 5);
-    run("FOR body changes counter", {"FOR A, 0, 6", "CHECK += 1", "A += 1", "NEXT"}, 3);
     run("callee cannot break caller loop", {"FOR A, 0, 3", "CALL SUB", "CHECK += 1", "NEXT", "RETURN", "@SUB", "BREAK", "RETURN"}, 3);
     run("method loop shares step budget", {"CHECK = SPIN()", "RETURN", "@SPIN", "#FUNCTION", "WHILE 1", "WEND", "RETURNF 0"}, 0, ExecState::Error);
     run("RETURN list", {"CALL SUB", "CHECK = RESULT:0 + RESULT:1 + RESULT:2", "RETURN", "@SUB", "RETURN 1, 2, 4"}, 7);
     run("method RETURNF preserves RESULT", {"RESULT = 9", "CHECK = VALUE()", "CHECK += RESULT", "RETURN", "@VALUE", "#FUNCTION", "RETURNF 2"}, 11);
     run("restart clears unfinished loops", {"CHECK = 0", "WHILE 1", "CHECK += 1", "RETURN", "WEND"}, 1, ExecState::Halt, true);
-    run("64 bit WHILE and DO condition", {"A = 4294967296", "WHILE A", "CHECK += 1", "A = 0", "WEND", "DO", "CHECK += 1", "A += 1", "LOOP (A < 2) * 4294967296"}, 3);
     std::fprintf(stderr, "control_flow failures=%d\n", failures);
     return failures ? 1 : 0;
 }

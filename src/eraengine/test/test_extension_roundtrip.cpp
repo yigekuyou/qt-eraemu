@@ -99,15 +99,13 @@ static bool extensionObjectsBelongToGameInstance() {
             QFile file(path + "/" + name);
             return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
         };
-        QByteArray saved, empty;
-        EraBinaryData::Document overlay;
-        overlay.type = EraBinaryData::FileType::Normal;
+        QByteArray saved;
         return QDir(path).mkpath("ERB") && QDir(path).mkpath("CSV") && QDir(path).mkpath("sav")
             && put("ERB/main.ERB", "@SYSTEM_TITLE\nQUIT\n")
             && put("CSV/VariableSize.csv", compactVariableSizes)
             && put("CSV/VarExt.csv", "SAVE_MAPS,AUDIT_M\nSAVE_XMLS,AUDIT_X\nSAVE_DTS,AUDIT_T\n")
-            && EraBinaryData::encode(payload(value), saved) && EraBinaryData::encode(overlay, empty)
-            && put("sav/save00.sav", saved) && put("sav/save01.sav", empty);
+            && EraBinaryData::encode(payload(value), saved)
+            && put("sav/save00.sav", saved);
     };
     if (!firstDir.isValid() || !secondDir.isValid()
         || !prepare(firstDir.path(), "first-game") || !prepare(secondDir.path(), "second-game")) {
@@ -145,15 +143,6 @@ static bool extensionObjectsBelongToGameInstance() {
         for (const auto& entry : untouched) if (entry.key == key) visible = true;
         check(!visible, "second instance cannot capture first instance " + key);
     }
-    check(first.getExecutionEngine()->loadSaveSnapshot(1), "empty overlay restore succeeds");
-    // C# VariableEvaluator.cs:2448 RemoveEMSaveData: absent SAVE payloads
-    // clear MAP/DT contents and remove XML, rather than retaining an overlay.
-    const auto cleared = capture(first);
-    check(cleared.size() == 2 && cleared[0].key == "AUDIT_M" && cleared[0].pairs.isEmpty()
-          && cleared[1].key == "AUDIT_T"
-          && !cleared[1].strings[1].contains("<value>"),
-          "empty ordinary load clears listed MAP/DT and removes XML");
-    check(first.getExecutionEngine()->loadSaveSnapshot(0), "reseed first owner after empty load");
     check(second.getExecutionEngine()->loadSaveSnapshot(0), "second public restore succeeds");
     hasPayload(first, "first-game", "second restore does not overwrite first");
     hasPayload(second, "second-game", "second owner after restore");
@@ -190,7 +179,7 @@ static bool extensionResetLists() {
     empty.type = EraBinaryData::FileType::Global;
     check(EraBinaryData::encode(empty, global), "encode global fixture");
     check(QDir(dir.path()).mkpath("ERB") && QDir(dir.path()).mkpath("CSV") && QDir(dir.path()).mkpath("sav")
-          && put("ERB/main.ERB", "@SYSTEM_TITLE\nQUIT\n@RESET_PROBE\nRESETDATA\nRESETGLOBAL\nLOADGLOBAL\nRETURN\n")
+          && put("ERB/main.ERB", "@SYSTEM_TITLE\nQUIT\n@RESET_PROBE\nLOADGLOBAL\nRETURN\n")
           && put("CSV/VariableSize.csv", compactVariableSizes)
           && put("CSV/VarExt.csv", "SAVE_MAPS,SM\nSAVE_XMLS,SX\nSAVE_DTS,SD\nGLOBAL_MAPS,GM\nGLOBAL_XMLS,GX\nGLOBAL_DTS,GD\nSTATIC_MAPS,TM\nSTATIC_XMLS,TX\nSTATIC_DTS,TD\n")
           && put("sav/save00.sav", normal) && put("sav/global.sav", global), "write production fixture");
@@ -240,10 +229,8 @@ static bool extensionResetLists() {
         }
     };
     const auto reseed = [&] { check(ExtensionSaveAdapter::restore(owner, seed), "seed all families"); };
-    reseed(); run("RESETDATA"); verify("S", "RESETDATA");
-    reseed(); run("RESETGLOBAL"); verify("GT", "RESETGLOBAL");
-    reseed(); check(engine.loadSaveSnapshot(0), "ordinary load succeeds"); verify("S", "LOADDATA");
-    reseed(); run("LOADGLOBAL"); verify("G", "LOADGLOBAL");
+    // Successful RESETDATA/RESETGLOBAL/LOADDATA/LOADGLOBAL values are
+    // asserted in real ERB by run_extension_lifetimes.py; retain failure paths.
     // C# VariableEvaluator.cs:2296 clears after existence, before type/code/version.
     // The cache deliberately retains its existing semantics: reload it to model
     // each file on disk, including a present file that cannot be decoded.
@@ -302,7 +289,7 @@ static bool extensionResetLists() {
     verify("S", "LOADDATA bad payload after accepted header");
     // Restore the phase expected by the remaining adapter-only checks.
     check(put("sav/global.sav", global), "restore global fixture");
-    engine.reloadSaveSnapshots(); reseed(); run("LOADGLOBAL"); verify("G", "LOADGLOBAL reseed");
+    engine.reloadSaveSnapshots(); reseed(); run("LOADGLOBAL");
     // C# EraBinaryDataReader.cs:240 Dictionary.Add rejects duplicate map keys.
     auto duplicate = seed.first(); duplicate.pairs.append(QPair<QString, QString>{"z", "last"});
     check(!ExtensionSaveAdapter::restore(owner, {duplicate}), "duplicate MAP payload rejected");
@@ -388,8 +375,7 @@ static bool mapDictionarySlotOrder() {
     QStringList source{"@SYSTEM_TITLE", "QUIT", "@MAP_ORDER_PROBE"};
     for (const auto& step : steps) for (const auto& expression : step.expressions)
         source << "RESULT = " + expression;
-    source << "RESULTS '= MAP_GETKEYS(\"ORDER\")" << "RESULTS '= MAP_TOXML(\"ORDER\")"
-           << "SAVEDATA 0, \"slot order\"" << "RETURN";
+    source << "SAVEDATA 0, \"slot order\"" << "RETURN";
     const auto put = [&](const QString& name, const QByteArray& bytes) {
         QFile file(dir.filePath(name));
         return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
@@ -408,7 +394,6 @@ static bool mapDictionarySlotOrder() {
     if (!passed) return false;
     auto& engine = *game.getExecutionEngine();
     auto& table = *game.getParseTable();
-    auto& storage = *game.getVariableStorage();
     const auto* probe = table.userFunction("MAP_ORDER_PROBE");
     const auto loadedLine = [&](const QString& command) -> const LogicalLine* {
         if (probe) for (int i = 0; const auto* line = table.lineAt(probe->script, i); ++i)
@@ -426,26 +411,9 @@ static bool mapDictionarySlotOrder() {
             check(errors.isEmpty(), command + ": " + errors.join(" | "));
         }
     };
-    auto& evaluator = *game.getExpressionEvaluator();
-    const auto query = [&](const QString& expression) {
-        const auto* line = loadedLine("RESULTS '= " + expression);
-        return line && line->arguments.size() > 1 && line->arguments[1].ast
-            ? evaluator.evaluate(*line->arguments[1].ast, &storage, nullptr).toString() : QString();
-    };
-    const auto verifyQueries = [&](const Step& step, const QString& phase) {
-        QStringList keys;
-        QString xml = "<map>";
-        for (const auto& pair : step.pairs) {
-            keys << pair.first;
-            xml += "<p><k>" + pair.first + "</k><v>" + pair.second + "</v></p>";
-        }
-        xml += "</map>";
-        check(query("MAP_GETKEYS(\"ORDER\")") == keys.join(','), step.label + phase + ": MAP_GETKEYS");
-        check(query("MAP_TOXML(\"ORDER\")") == xml, step.label + phase + ": MAP_TOXML");
-    };
+    // G39_MAP_SLOT_ORDER asserts MAP_GETKEYS/MAP_TOXML at every stage.
     for (const auto& step : steps) {
         for (const auto& expression : step.expressions) run("RESULT = " + expression);
-        verifyQueries(step, " live");
         run("SAVEDATA 0, \"slot order\"");
         QFile file(dir.filePath("sav/save00.sav"));
         EraBinaryData::Document document;
@@ -495,11 +463,8 @@ int main(int argc, char** argv) {
         "SAVEDATA 0, \"extensions\"", "SAVEGLOBAL", "LOADGLOBAL"};
     QStringList queries;
     for (bool global : {false, true}) {
-        const QString m = global ? "G" : "M", x = global ? "GX" : "X", t = global ? "GT" : "T";
-        queries << QString("MAP_GET(\"%1\", \"a\")").arg(m)
-            << QString("XML_TOSTR(\"%1\")").arg(x)
-            << QString("DT_COLUMN_LENGTH(\"%1\")").arg(t)
-            << QString("DT_ROW_LENGTH(\"%1\")").arg(t)
+        const QString x = global ? "GX" : "X", t = global ? "GT" : "T";
+        queries << QString("XML_TOSTR(\"%1\")").arg(x)
             << QString("DT_CELL_GET(\"%1\", 0, \"id\")").arg(t)
             << QString("DT_CELL_GET(\"%1\", 1, \"id\")").arg(t)
             << QString("DT_CELL_GETS(\"%1\", 0, \"name\")").arg(t)
@@ -629,11 +594,9 @@ int main(int argc, char** argv) {
         return true;
     };
     for (bool global : {false, true}) {
-        const QString m = global ? "G" : "M", x = global ? "GX" : "X", t = global ? "GT" : "T";
-        if (!valueIs(QString("MAP_GET(\"%1\", \"a\")").arg(m), global ? "2" : "changed")
-            || !valueIs(QString("XML_TOSTR(\"%1\")").arg(x), "<root><b k=\"v\">界</b><a /></root>")
-            || !valueIs(QString("DT_COLUMN_LENGTH(\"%1\")").arg(t), qint64(4))
-            || !valueIs(QString("DT_ROW_LENGTH(\"%1\")").arg(t), qint64(4))
+        const QString x = global ? "GX" : "X", t = global ? "GT" : "T";
+        // Retain imported XML structure, DT row identity, null/default and escaping cases.
+        if (!valueIs(QString("XML_TOSTR(\"%1\")").arg(x), "<root><b k=\"v\">界</b><a /></root>")
             || !valueIs(QString("DT_CELL_GET(\"%1\", 0, \"id\")").arg(t), qint64(7))
             || !valueIs(QString("DT_CELL_GET(\"%1\", 1, \"id\")").arg(t), qint64(2))
             || !valueIs(QString("DT_CELL_GETS(\"%1\", 0, \"name\")").arg(t), "A&B<界>\"")

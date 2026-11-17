@@ -484,9 +484,8 @@ else
     if printf '%s' "$OUT" | grep -q "全部断言通过" && ! printf '%s' "$OUT" | grep -Eq '^\[(FAIL|XPASS)\]'; then ASSERT_OK=1; else ASSERT_OK=0; fi
 fi
 
-if [ "$SELECTION" = "32" ]; then
+if [ "$SELECTION" = "32" ] || [ "$SELECTION" = "0" ]; then
     if ! printf '%s\n' "$OUT" | awk '
-        /^──── / { completed=0; bad=0 }
         /^\[IMAGE32\] completed/ {
             completed++
             if ($0 != "[IMAGE32] completed assertions=303 expected=303 failures=0") bad=1

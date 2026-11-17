@@ -129,7 +129,12 @@ public:
         return m_defaultColorProvider ? m_defaultColorProvider() : 0xFFFFFF;
     }
     [[nodiscard]] qint64 currentAlign() const { return m_currentAlign; }
-    [[nodiscard]] QString currentFontName() const { return m_fontName; }
+    void setDefaultFontProvider(std::function<QString()> provider) {
+        m_defaultFontProvider = std::move(provider);
+    }
+    [[nodiscard]] QString currentFontName() const {
+        return m_fontName.isEmpty() && m_defaultFontProvider ? m_defaultFontProvider() : m_fontName;
+    }
     // 文本占几个半角单位（全角 2 / 半角 1）
     [[nodiscard]] static int unitWidth(const QString& text);
 
@@ -146,6 +151,7 @@ signals:
 
     // ---- 显示输出（由 EraEngine 接到 ConsoleBackend）----
     void consolePrint(const QString& text, bool newline);
+    void consoleFontName(const QString& fontName);
     // PRINTD 系（C# PRINT_Instruction 的 ISPRINTDFUNC）：**忽略 SETCOLOR**，
     // 用 Config.ForeColor 打印（字体样式/字体名照旧）。C# 见 EmueraConsole.Style
     // 的 `//PRINTD系(SETCOLORを無視する)` 分支。
@@ -412,7 +418,8 @@ public:
     std::function<qint64()> m_defaultColorProvider;
     std::function<RealRounding()> m_realRoundingProvider;
     qint64 m_currentAlign = 0;    // 0=LEFT 1=CENTER 2=RIGHT（CURRENTALIGN）
-    QString m_fontName;           // 当前字体（SETFONT；空 = 默认）
+    std::function<QString()> m_defaultFontProvider;
+    QString m_fontName;           // 当前字体（SETFONT；空 = 配置默认字体）
     QString m_drawLineString = QStringLiteral("-");   // C# Config.DrawLineString
     int m_maxLineUnits = 84;      // 一行最多单位数（760px / 9px）
     // 当前文字颜色 / 字体样式（GETCOLOR / GETSTYLE 的返回值来源）

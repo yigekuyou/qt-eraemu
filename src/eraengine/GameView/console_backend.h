@@ -428,6 +428,8 @@ public:
     // SETBGCOLOR / RESETBGCOLOR（文字背景色）
     Q_INVOKABLE void setBgColor(const QColor& color);
     Q_INVOKABLE void resetBgColor();
+    // Applies to future spans; pending spans retain their captured style.
+    Q_INVOKABLE void setFontName(const QString& fontName);
     Q_INVOKABLE void setFontStyle(bool bold, bool italic, bool underline, bool strike);
 
     void printTemplate(const PrintTemplate& output);

@@ -154,11 +154,9 @@ struct ConsoleSpan {
 
     // ---- Image / Shape 附加参数 ----
     int      imageId = -1;      // 资源 id（-1 = 未解析）
-    QSizeF   imageSize;         // 目标尺寸（<=0 表示按行高自适应）
-    // imageSize 是**像素**（取自资源固有尺寸）还是**字号百分比**（<img width=N>）。
-    // Emuera 的 <img width=N> 里 N 是相对字号的百分比；而 `<img src='X'>` 不带尺寸时
-    // 必须用资源自身像素尺寸，否则整张图会被压成一个字号见方。
-    bool     imageSizeIsPixels = false;
+    // C#：未指定/零高度 = 字号；未指定/零宽度 = 按固有纵横比补宽度。
+    // 显式数值默认是字号百分比，带 px 的维度由各自的标志标记。
+    QSizeF   imageSize;
     // 资源自身的**固有像素**尺寸（宽度未指定时按它算纵横比，见 C# ConsoleImagePart：
     //   raw_width==0 -> Width = DestBaseSize.Width * height / DestBaseSize.Height）。
     // 由 ConsoleBackend 在生成 span 时一次性查好（避免排版期反复解码图片）。

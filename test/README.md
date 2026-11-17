@@ -1353,3 +1353,19 @@ DELDATA 41
 * 本目录的改动同时记录了若干引擎修复：`CHKDATA` 返回值（EraDataState）、
   `RESETDATA` 清空角色、`RESETGLOBAL` 保留函数私有变量、`QUIT` 结束程序、
   `SAVETEXT/LOADTEXT` 的 `txt{nn}.txt` 语义、`CHKFONT` 无 GUI 时的崩溃等。
+
+组72 `72_CHARA_BACKUP.ERB` 是角色确认菜单的原创缩微回归：
+`BK72_CEVENT → ADDCOPYCHARA MASTER → BK72_SET_CEVENT → 改名子程序 → RESTART`。
+事件标记使用现有 `CSTR:角色:0`，通过 `STRCOUNT` 查找带分隔符的完整事件名。
+初次进入加40次真实 `RESTART` 均检查只有一个备份、标记只出现一次、备份保留原名；
+删除备份后重新复制并追加模板1，确认同伴位于下标2。
+`BK72_PORTRAIT_BATCH` 复现游戏 `FUNCTION_MAIDFACE:984`：先清空角色，
+两次 `ADDCHARA 0`，设置 `MASTER=1` 并分别赋予假角色和主人公名字、`CSTR:0`；
+两轮各执行24次 `ADDCOPYCHARA MASTER`，每六次按原样执行
+`DELCHARA CHARANUM-6,CHARANUM-5,CHARANUM-4,CHARANUM-3,CHARANUM-2,CHARANUM-1`。
+每批检查角色数回到2，两个保留角色的名字和字符串字段不变；最后追加模板1，
+检查角色数为3且模板1位于下标2。随后批量用例检查
+`ADDCHARA 0,1,0,1,0` 的顺序、`DELCHARA 1,3` 和 `3,1` 的原始下标语义，
+以及 `DELCHARA 0,CHARANUM-1` 的参数在删除前求值。名字直接赋值，
+不依赖外部游戏 CSV。组末清空角色并恢复模板0/1/2和 MASTER=TARGET=0、ASSI=-1。
+运行 `bash test/run_example.sh 72`，也纳入组0自动路径；无需游戏程序或DBus。

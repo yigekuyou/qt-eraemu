@@ -124,9 +124,9 @@ QString spanHtml(const ConsoleSpan& span) {
                             .arg(value).arg(pixels ? "px" : "");
         };
         length("width", qMax(0, int(span.imageSize.width())),
-               span.imageSizeIsPixels || span.widthIsPixels);
+               span.widthIsPixels);
         length("height", qMax(0, int(span.imageSize.height())),
-               span.imageSizeIsPixels || span.heightIsPixels);
+               span.heightIsPixels);
         length("ypos", span.yposRaw, span.yposIsPixels);
         return html + QLatin1Char('>');
     }
@@ -958,18 +958,6 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
             int iw = 0, ih = 0;
             if (part.width <= 0 && ResourceImageProvider::intrinsicSize(part.text, iw, ih))
                 span.imageIntrinsic = QSizeF(iw, ih);
-            // C# ConsoleImagePart：
-            //   height = raw_height==0 ? FontSize : FontSize*raw_height/100
-            //   Width  = raw_width==0  ? 固有宽*height/固有高 : FontSize*raw_width/100
-            // 只有**两个都没写**时才整张按固有像素排版（eraTW 标题 = 35 张 1041×16
-            // 的条图，否则被压成 16×16）；只写了 height 的立絵
-            // （eraTW `<img src=… height='{iFont_Hei_mag}'>`）必须保留 height、
-            // 宽度由布局期按纵横比补 —— 此前「width<=0 || height<=0」把 height
-            // 一起覆盖成固有像素，导致「画像サイズ 拡大/縮小」设置完全失效。
-            if (part.width <= 0 && part.height <= 0 && !span.imageIntrinsic.isEmpty()) {
-                span.imageSize = span.imageIntrinsic;
-                span.imageSizeIsPixels = true;
-            }
         } else if (part.kind == PrintTemplatePart::Kind::Shape) {
             span.kind = ConsoleSpanKind::Shape; span.shapeType = part.shapeType;
             span.shapeParams = part.shapeParams; span.altText = QStringLiteral("<shape type='%1'>").arg(part.shapeType);
@@ -1318,14 +1306,10 @@ void ConsoleBackend::printImage(const QString& resourceName, int width, int heig
     part.yposRaw = ypos;               // 字号百分比的纵向偏移（measurePart 折算成像素）
     // 同 <img> 路径：区块生成时钉住像素（C# ConsoleImagePart 的 cImage 语义）
     reportMissingImage(resourceName);
-    // 与 `<img>` 路径同源：固有尺寸供布局期补宽度；两个宽高都缺省时按固有像素排版。
+    // 与 `<img>` 同源：默认高度为字号，固有尺寸只用于保持纵横比。
     int iw = 0, ih = 0;
     if (width <= 0 && ResourceImageProvider::intrinsicSize(resourceName, iw, ih))
         part.imageIntrinsic = QSizeF(iw, ih);
-    if (width <= 0 && height <= 0 && !part.imageIntrinsic.isEmpty()) {
-        part.imageSize = part.imageIntrinsic;
-        part.imageSizeIsPixels = true;
-    }
     part.style = m_style;
     appendPart(part);
     markDirty();
@@ -1458,6 +1442,8 @@ void ConsoleBackend::resetColor() {
 void ConsoleBackend::setBgColor(const QColor& color) { m_style.bgColor = color; }
 
 void ConsoleBackend::resetBgColor() { m_style.bgColor = QColor(); }
+
+void ConsoleBackend::setFontName(const QString& fontName) { m_style.fontName = fontName; }
 
 void ConsoleBackend::setFontStyle(bool bold, bool italic, bool underline, bool strike) {
     m_style.bold = bold;

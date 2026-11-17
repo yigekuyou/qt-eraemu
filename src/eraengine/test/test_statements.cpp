@@ -39,6 +39,7 @@
 #include "process_state.h"
 #include "era_parse_table.h"
 #include "execution_engine.h"
+#include "eraengine.h"
 #include "script_runner.h"
 #include "variable_storage.h"
 #include "Content/erb_preprocessor.h"
@@ -99,6 +100,135 @@ int main(int argc, char* argv[]) {
     ScriptRunner runner(&table, &engine, &state, &storage);
     runner.setExpressionEvaluator(&evaluator);
     runner.setStepLimit(200000);   // 死循环保护（回归用）
+
+    // Exercise the production SETFONT -> GETFONT -> backend style wiring, including
+    // multiple pending PRINTs on one line. No installed font is required.
+    {
+        EraEngine host;
+        auto* fontEngine = host.getExecutionEngine();
+        auto* fontConsole = host.getConsole();
+        auto* fontEvaluator = host.getExpressionEvaluator();
+        auto* fontStorage = host.getVariableStorage();
+        auto* fontTable = host.getParseTable();
+        const QString defaultFont = QStringLiteral("Configured Default");
+        host.getGuiManager()->setFontName(defaultFont);
+        const AstResolver resolve = [fontTable](const QString& expr) {
+            return compileFixture(*fontTable, expr);
+        };
+        const auto run = [&](const QString& command) {
+            const LogicalLine line = AstBuilder::build(command, ScriptPosition("font.ERB", 0, 0), resolve);
+            check(fontEngine->executeInstruction(line), command);
+        };
+        const auto getFont = [&] {
+            const auto ast = resolve(QStringLiteral("GETFONT()"));
+            return ast ? stringText(fontEvaluator->evaluate(*ast, fontStorage, nullptr)) : QString();
+        };
+        check(getFont() == defaultFont, "GETFONT initially returns the configured font");
+        run("PRINT before");
+        run("SETCOLOR 0x123456");
+        run("SETBGCOLOR 0x654321");
+        run("FONTBOLD");
+        run("SETFONT \"Quoted Font\"");
+        check(getFont() == QStringLiteral("Quoted Font"), "SETFONT evaluates a quoted string");
+        run("PRINT quoted");
+        fontStorage->setGlobalStr1DInCurrentFrame("STR", 0, "Variable");
+        run("SETFONT STR:0 + \" Font\"");
+        check(getFont() == QStringLiteral("Variable Font"), "SETFONT evaluates variables and concatenation");
+        run("PRINT <b>literal</b>");
+        run("SETFONT \"\"");
+        check(getFont() == defaultFont, "SETFONT empty string restores the configured font");
+        run("PRINT reset");
+        run("SETFONT \"Other Font\"");
+        run("SETFONT");
+        check(getFont() == defaultFont, "SETFONT omitted argument restores the configured font");
+        run("PRINTL omitted");
+        check(fontConsole->buffer().count() == 1, "font switches preserve a single pending line");
+        QList<ConsoleSpan> spans;
+        if (fontConsole->buffer().count() == 1)
+            for (const auto& segment : fontConsole->buffer().at(0).segments) spans += segment.spans;
+        check(spans.size() == 5, "each ordinary PRINT retains its span");
+        if (spans.size() == 5) {
+            check(spans[0].style.fontName.isEmpty() && !spans[0].style.bold,
+                  "initial PRINT keeps an unset font for configured fallback and its original style");
+            check(spans[1].style.fontName == QStringLiteral("Quoted Font")
+                      && spans[2].style.fontName == QStringLiteral("Variable Font")
+                      && spans[3].style.fontName.isEmpty() && spans[4].style.fontName.isEmpty(),
+                  "ordinary PRINT spans capture each evaluated font and reset");
+            check(spans[2].text == QStringLiteral("<b>literal</b>"), "ordinary PRINT keeps markup literal");
+            check(spans[1].style.bold && spans[1].style.color == QColor(0x12, 0x34, 0x56)
+                      && spans[1].style.bgColor == QColor(0x65, 0x43, 0x21),
+                  "font application preserves text color, background, and font style");
+        }
+        run("SETFONT \"Inherited Font\"");
+        run("PRINTD default-color");
+        run("PRINTBUTTON \"integer-button\", 1");
+        run("PRINTBUTTON \"string-button\", \"value\"");
+        run("HTML_PRINT \"<font face='HTML Font'>explicit-face</font>inherited-html\", 1");
+        run("SETFONT \"Future Font\"");
+        run("PRINTL future");
+        const auto findSpan = [&](const QString& text) {
+            for (const auto& line : fontConsole->buffer().lines())
+                for (const auto& segment : line.segments)
+                    for (const auto& span : segment.spans)
+                        if (span.text == text) return span;
+            return ConsoleSpan{};
+        };
+        const auto hasFont = [&](const QString& text, const QString& font) {
+            const ConsoleSpan span = findSpan(text);
+            return span.text == text && span.style.fontName == font;
+        };
+        check(hasFont("default-color", "Inherited Font"), "PRINTD captures the current font");
+        check(!findSpan("default-color").style.color.isValid(), "PRINTD still ignores SETCOLOR");
+        check(hasFont("integer-button", "Inherited Font") && hasFont("string-button", "Inherited Font"),
+              "integer and string buttons capture the current font");
+        check(hasFont("explicit-face", "HTML Font") && hasFont("inherited-html", "Inherited Font"),
+              "HTML face overrides the current font and closing the tag restores inheritance");
+        check(hasFont("future", "Future Font"), "later SETFONT only affects future spans");
+        run("HTML_PRINT \"unbuffered-html\"");
+        check(hasFont("unbuffered-html", "Future Font"), "unbuffered HTML inherits the current font");
+        run("SETFONT \"DEFAULT\"");
+        check(getFont() == QStringLiteral("DEFAULT"), "DEFAULT is a literal font name, not a reset keyword");
+        run(QStringLiteral("SETFONT \"標準\""));
+        check(getFont() == QStringLiteral("標準"), "標準 is a literal font name, not a reset keyword");
+        run("SETFONT \"  Spaced Font  \"");
+        check(getFont() == QStringLiteral("  Spaced Font  "), "SETFONT preserves the evaluated font name");
+        run("PRINT before-reload");
+        fontEngine->clearForReload();
+        check(getFont() == defaultFont, "reloading clears the prior game's font override");
+        run("PRINTL after-reload");
+        check(hasFont("before-reload", "  Spaced Font  ") && hasFont("after-reload", QString()),
+              "reload resets future spans to configured fallback and preserves pending snapshots");
+    }
+
+    // Invalid batch deletes must leave the list intact; positive game paths
+    // and original-index ordering are exercised by test/example group 72.
+    {
+        VariableStorage characters;
+        ExecutionEngine commands(&characters, nullptr);
+        commands.setExpressionEvaluator(&evaluator);
+        QString error;
+        QObject::connect(&commands, &ExecutionEngine::errorOccurred,
+                         [&](const QString& message) { error = message; });
+        const auto run = [&](const QString& text) {
+            error.clear();
+            commands.executeInstruction(buildLines(table, {text}).first());
+        };
+        run("ADDSPCHARA 0, 1, 2");
+        check(error.isEmpty() && characters.charaNum() == 3
+                  && characters.isSpChara(0) && characters.isSpChara(1)
+                  && characters.isSpChara(2), "ADDSPCHARA appends every argument");
+        for (const QString& invalid : QStringList{
+                 "DELCHARA 0, 0", "DELCHARA 0, 3", "DELCHARA 1, -1",
+                 "DELCHARA 0, 4294967296"}) {
+            run(invalid);
+            check(error.contains("DELCHARA") && characters.charaNum() == 3,
+                  "invalid batch does not delete earlier targets: " + invalid);
+        }
+        run("DELCHARA 0, CHARANUM-1");
+        check(error.isEmpty() && characters.charaNum() == 1
+                  && characters.charaCsvNo(0) == 1 && characters.isSpChara(0),
+              "batch deletion retains original middle character and its SP flag");
+    }
 
     const QStringList src = {
         "@MAIN",                          // 0

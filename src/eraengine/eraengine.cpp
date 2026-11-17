@@ -261,6 +261,9 @@ EraEngine::EraEngine(QObject *parent)
 		m_expressionEvaluator.setAlignProvider([this]() -> qint64 {
 			return m_executionEngine.currentAlign();
 		});
+        m_executionEngine.setDefaultFontProvider([this]() {
+            return m_guiManager.fontName();
+        });
 		m_expressionEvaluator.setFontProvider([this]() -> QString {
 			return m_executionEngine.currentFontName();
 		});
@@ -621,6 +624,8 @@ EraEngine::EraEngine(QObject *parent)
 					m_console.print(text);
 					if (newline) m_console.newline();
 				});
+        connect(&m_executionEngine, &ExecutionEngine::consoleFontName,
+                &m_console, &ConsoleBackend::setFontName);
 		// PRINTD 系：忽略 SETCOLOR（C# IsPrintDFunction）
 		connect(&m_executionEngine, &ExecutionEngine::consolePrintDefaultColor, this,
 				[this](const QString& text, bool newline) {

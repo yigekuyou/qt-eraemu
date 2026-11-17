@@ -49,37 +49,24 @@ int ConsoleLayout::maxCols() const {
 void ConsoleLayout::measurePart(ConsoleSpan& part, int startColumn) const {
     switch (part.kind) {
     case ConsoleSpanKind::Image: {
-        // 尺寸有两种来源：
-        //   * imageSizeIsPixels：资源**固有像素**尺寸（`<img src='X'>` 不带宽高时的正解）
-        //   * 否则：`<img width=N>` 的 N 是**字号百分比**（C# 语义）
-        int wPx = 0;
-        int hPx = 0;
-        if (part.imageSizeIsPixels && part.imageSize.width() > 0) {
-            wPx = static_cast<int>(part.imageSize.width());
-            hPx = static_cast<int>(part.imageSize.height());
-        } else {
-            // C# ConsoleImagePart：
-            //   height = raw_height==0 ? FontSize : FontSize*raw_height/100
-            //   Width  = raw_width==0  ? 固有宽 * height / 固有高 : FontSize*raw_width/100
-            hPx = part.imageSize.height() > 0
+        // C# ConsoleImagePart: resolve default height before deriving width.
+        // Missing/zero height is FontSize (not line height or intrinsic pixels).
+        int hPx = part.imageSize.height() > 0
                       ? (part.heightIsPixels
                              ? static_cast<int>(part.imageSize.height())
                              : static_cast<int>(part.imageSize.height() * m_fontSize / 100.0))
-                      : 0;
-            if (part.imageSize.width() > 0) {
-                wPx = part.widthIsPixels
-                          ? static_cast<int>(part.imageSize.width())
-                          : static_cast<int>(part.imageSize.width() * m_fontSize / 100.0);
-            } else if (hPx > 0 && !part.imageIntrinsic.isEmpty()
-                       && part.imageIntrinsic.height() > 0) {
-                // 只写了 height（eraTW 立絵 `<img src=… height='{iFont_Hei_mag}'>`）：
-                // 宽度按资源纵横比补，这样「画像サイズ 拡大/縮小」设置才生效。
-                wPx = static_cast<int>(part.imageIntrinsic.width() * hPx
-                                       / part.imageIntrinsic.height());
-            }
+                      : m_fontSize;
+        int wPx = 0;
+        if (part.imageSize.width() > 0) {
+            wPx = part.widthIsPixels
+                      ? static_cast<int>(part.imageSize.width())
+                      : static_cast<int>(part.imageSize.width() * m_fontSize / 100.0);
+        } else if (!part.imageIntrinsic.isEmpty() && part.imageIntrinsic.height() > 0) {
+            wPx = static_cast<int>(part.imageIntrinsic.width() * hPx
+                                   / part.imageIntrinsic.height());
         }
-        if (wPx <= 0) wPx = m_fontSize;                  // 缺省 = 1 个全角宽
-        if (hPx <= 0) hPx = m_lineHeight;
+        if (wPx <= 0) wPx = m_fontSize;
+        if (hPx <= 0) hPx = m_fontSize;
         part.cols = qMax(1, qRound(wPx / static_cast<double>(columnWidthPx())));
         // PX_NEWLINE/C# 的 PrintFlush 组合按像素高度覆盖到最后一行：
         // 需要 ceil(height / lineHeight) 行，而不是 qRound。qRound 会在

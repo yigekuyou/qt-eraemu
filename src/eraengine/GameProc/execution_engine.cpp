@@ -593,30 +593,42 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         return handleSaveGlobal();
     }
 
-    // ---- 角色列表：ADDCHARA / DELCHARA（对齐 C# ADDCHARA_Instruction）----
-    // 形如 `ADDCHARA 0` / `ADDCHARA LOCAL` / `DELCHARA CHARANUM - 1`：
-    // 参数是**表达式**，必须求值而不是取字面量。
-    if (name == "ADDCHARA" || name == "DELCHARA") {
+    // C# INT_ANY: additions evaluate each argument as they append. Deletions
+    // resolve all original indices first, then remove those characters together.
+    if (name == "ADDCHARA" || name == "ADDSPCHARA" || name == "DELCHARA") {
         if (!m_storage) return true;
-        qint64 value = 0;
-        if (!args.isEmpty() && !args.first().raw.trimmed().isEmpty()) {
-            ExpressionEvaluator& ev = getEvaluator();
-            value = evaluateOperand(ev, args.first(), m_storage, m_gameBaseData, m_activeScope).toLongLong();
-        }
-        if (name == "ADDCHARA") {
-            if (value < 0) {
-                emit errorOccurred(QStringLiteral("ADDCHARA 的角色番号无效: %1").arg(value));
+        ExpressionEvaluator& ev = getEvaluator();
+        QList<int> deletions;
+        for (const Operand& operand : args) {
+            if (!operand.isString && operand.raw == QLatin1String(",")) continue;
+            const qint64 value = evaluateOperand(ev, operand, m_storage,
+                                                m_gameBaseData, m_activeScope).toLongLong();
+            if (value < 0 || value > std::numeric_limits<int>::max()
+                || (name == "DELCHARA" && value >= m_storage->charaNum())) {
+                emit errorOccurred(QStringLiteral("%1 的角色番号无效: %2").arg(name).arg(value));
                 return true;
             }
-            m_storage->addChara(static_cast<int>(value));
-        } else if (!m_storage->delChara(static_cast<int>(value))) {
-            emit errorOccurred(QStringLiteral("DELCHARA 的番号超出角色范围: %1").arg(value));
+            if (name == "DELCHARA") {
+                const int index = static_cast<int>(value);
+                if (deletions.contains(index)) {
+                    emit errorOccurred(QStringLiteral("DELCHARA 的角色番号重复: %1").arg(value));
+                    return true;
+                }
+                deletions.append(index);
+            } else if (name == "ADDSPCHARA") {
+                m_storage->addSpChara(static_cast<int>(value));
+            } else {
+                m_storage->addChara(static_cast<int>(value));
+            }
         }
+        // Descending removal preserves the indices resolved before any mutation.
+        std::sort(deletions.begin(), deletions.end(), std::greater<int>());
+        for (const int index : deletions) m_storage->delChara(index);
         return true;
     }
 
-    // ---- 角色列表扩展（对齐 C# ADDVOIDCHARA / ADDSPCHARA / ADDDEFCHARA / DELALLCHARA）----
-    if (name == "ADDVOIDCHARA" || name == "ADDSPCHARA" || name == "ADDDEFCHARA"
+    // ---- 角色列表扩展（对齐 C# ADDVOIDCHARA / ADDDEFCHARA / DELALLCHARA）----
+    if (name == "ADDVOIDCHARA" || name == "ADDDEFCHARA"
         || name == "DELALLCHARA") {
         if (!m_storage) return true;
         if (name == "ADDVOIDCHARA") {
@@ -630,15 +642,6 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             const qint64 def = m_gameBaseData
                 ? m_gameBaseData->get(QStringLiteral("最初からいるキャラ")).toLongLong() : -1;
             if (def > 0) m_storage->addChara(static_cast<int>(def));
-        } else {   // ADDSPCHARA <番号>
-            ExpressionEvaluator& ev = getEvaluator();
-            const qint64 value = args.isEmpty() ? 0
-                : evaluateOperand(ev, args.first(), m_storage, m_gameBaseData, m_activeScope).toLongLong();
-            if (value < 0) {
-                emit errorOccurred(QStringLiteral("ADDSPCHARA 的角色番号无效: %1").arg(value));
-            } else {
-                m_storage->addSpChara(static_cast<int>(value));
-            }
         }
         return true;
     }
@@ -1444,17 +1447,20 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         emit consoleAlign(a);
         return true;
     }
-    // ---- SETFONT <字体名>（对齐 C# SETFONT_Instruction：记录当前字体）----
+    // C# SetFont: evaluate the string expression; omitted/empty means Config.FontName.
     if (name == "SETFONT") {
-        if (!args.isEmpty() && !args.first().raw.trimmed().isEmpty()) {
-            m_fontName = args.first().raw.trimmed();
-            if (m_fontName.compare(QStringLiteral("DEFAULT"), Qt::CaseInsensitive) == 0
-                || m_fontName == QStringLiteral("標準")) {
-                m_fontName.clear();
-            }
+        if (args.isEmpty()) {
+            m_fontName.clear();
         } else {
-            m_fontName.clear();   // SETFONT 省略参数 = 恢复默认
+            const Operand& font = args.first();
+            if (font.isString) m_fontName = font.raw;
+            else if (font.ast)
+                m_fontName = stringText(getEvaluator().evaluate(
+                    *font.ast, m_storage, m_gameBaseData, m_activeScope));
+            else
+                emit errorOccurred(QStringLiteral("SETFONT 的字符串参数缺少装载期 AST"));
         }
+        emit consoleFontName(m_fontName);
         return true;
     }
     if (name == "DRAWLINE" || name == "CUSTOMDRAWLINE" || name == "DRAWLINEFORM") {
@@ -2238,6 +2244,8 @@ void ExecutionEngine::reportMarkupProblems(const PrintTemplate& markup, const Lo
 
 void ExecutionEngine::clearForReload() {
     m_markupProblemsReported.clear();
+    m_fontName.clear();
+    emit consoleFontName(m_fontName);
     m_saveSnapshots.clear(); m_invalidSavePayloads.clear();
     m_globalSnapshot = {};
     m_globalSnapshotValid = false;

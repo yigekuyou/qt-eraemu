@@ -31,7 +31,7 @@
 //   后面的 <br> 与画像枠/時間停止 的 ypos 叠层全部错位。
 //
 // 用 60×20 的资源（半径外均为透明）覆盖三种形态：
-//   * 两个都不写 → 固有像素；
+//   * 两个都不写 → 字号高度，宽度按纵横比；
 //   * 只写 height → 宽度按纵横比补（本次修复点）；
 //   * 两个都写   → 各自按字号百分比。
 // ---------------------------------------------------------------------------
@@ -84,7 +84,10 @@ int main(int argc, char* argv[]) {
             qCritical() << "夹具 csv 创建失败";
             return 1;
         }
-        csv.write("wide,wide.png,0,0,60,20\n");
+        QImage symbol(64, 64, QImage::Format_ARGB32);
+        symbol.fill(Qt::red);
+        symbol.save(tmp.path() + QStringLiteral("/resources/symbol.png"));
+        csv.write("wide,wide.png,0,0,60,20\nsymbol,symbol.png,0,0,64,64\n");
         csv.close();
     }
     ResourceImageProvider::setRoot(tmp.path());
@@ -106,20 +109,36 @@ int main(int argc, char* argv[]) {
         return spans.isEmpty() ? ConsoleSpan{} : spans.first();
     };
 
-    qDebug() << "\n1) `<img src='wide'>`（两个都不写 -> 固有像素 60×20）";
+    qDebug() << "\n1) `<img src='wide'>`（两个都不写 -> 字号高度并保持纵横比）";
     {
         const ConsoleSpan s = spanOf(QStringLiteral("<img src='wide'>"));
         check(s.kind == ConsoleSpanKind::Image, "kind == Image");
         check(s.imageIntrinsic == QSizeF(60, 20), "imageIntrinsic 记录固有像素");
-        check(s.imageSizeIsPixels, "imageSizeIsPixels == true（两者都缺省）");
-        check(s.width == 64 && s.height == 20,
-              QString("块像素 64×20（cols=8,rows=1）得到 %1×%2").arg(s.width).arg(s.height));
+        check(s.imageSize == QSizeF(0, 0), "缺省尺寸保留为零，不改写为固有像素");
+        check(s.imageWidthPx == 48 && s.imageHeightPx == kFontSize,
+              "缺省绘制尺寸 = 48×16（字号高度，纵横比 3:1）");
+        check(s.width == 48 && s.height == kLineHeight, "网格占用 = 6列×1行");
+        const ConsoleSpan zero = spanOf(QStringLiteral("<img src='wide' width='0' height='0'>"));
+        check(zero.imageWidthPx == 48 && zero.imageHeightPx == kFontSize,
+              "显式零尺寸与省略尺寸一致");
+        const ConsoleSpan zeroPx = spanOf(QStringLiteral("<img src='wide' width='0px' height='0px'>"));
+        check(zeroPx.imageWidthPx == 48 && zeroPx.imageHeightPx == kFontSize,
+              "显式零像素尺寸仍使用 C# 缺省规则");
+
+        console.clearAll();
+        console.printImage("wide", 0, 0, 0);
+        console.newline();
+        console.flush();
+        const auto printed = flatSpansOf(console.buffer().at(0));
+        check(printed.size() == 1 && printed[0].imageWidthPx == 48
+                  && printed[0].imageHeightPx == kFontSize,
+              "PRINT_IMG 与 HTML img 缺省尺寸一致");
     }
 
     qDebug() << "\n2) `<img src='wide' height='100'>`（只给 height -> 宽度按纵横比）";
     {
         const ConsoleSpan s = spanOf(QStringLiteral("<img src='wide' height='100'>"));
-        check(!s.imageSizeIsPixels, "保留 height（不再被固有像素覆盖）");
+        check(s.imageSize.height() == 100, "保留 height 百分比");
         // height = 16px；width = 60*16/20 = 48px -> cols = 48/8 = 6
         check(s.height == 20, QString("height == 20（16px 取整到 1 行）得到 %1").arg(s.height));
         check(s.width == 48, QString("width == 48（60×16/20，纵横比）得到 %1").arg(s.width));
@@ -159,6 +178,8 @@ int main(int argc, char* argv[]) {
         const ConsoleSpan s = spanOf(QStringLiteral("<img src='wide' width='1000'>"));
         check(s.width == 160, QString("width == 160（10 倍字号）得到 %1").arg(s.width));
         check(s.height == kLineHeight, QString("height 缺省 = 1 行得到 %1").arg(s.height));
+        check(s.imageWidthPx == 160 && s.imageHeightPx == kFontSize,
+              "只给 width 时绘制高度仍为字号，不是行高");
     }
 
     qDebug() << "\n6) `<img src='wide' width='1000' height='1000'>`（都写）";
@@ -172,6 +193,34 @@ int main(int argc, char* argv[]) {
         const ConsoleSpan s = spanOf(
             QStringLiteral("<img src='wide' height='1000' ypos='-100'>"));
         check(s.top == -16, QString("ypos=-100 -> top = -16px 得到 %1").arg(s.top));
+    }
+
+    qDebug() << "\n7) 64×64 行内图标不能覆盖后续文字/行（当前游戏回归）";
+    for (const bool html : {false, true}) {
+        console.clearAll();
+        console.print("A");
+        if (html)
+            console.printTemplateBuffered(PrintTemplateCompiler::parseRuntimeMarkup(
+                QStringLiteral("<img src='symbol'>")));
+        else
+            console.printImage("symbol", 0, 0, 0);
+        console.print("B");
+        console.newline();
+        console.print("next");
+        console.newline();
+        console.flush();
+        const auto spans = flatSpansOf(console.buffer().at(0));
+        check(spans.size() == 3, "图标前后文字完整保留");
+        if (spans.size() == 3) {
+            check(spans[1].imageWidthPx == kFontSize && spans[1].imageHeightPx == kFontSize,
+                  "64×64 图标按 16×16 绘制");
+            check(spans[1].rows == 1 && spans[1].imageHeightPx <= kLineHeight,
+                  "缺省图标没有跨行绘制");
+            check(spans[2].col == spans[1].col + spans[1].cols,
+                  "图标后的文字紧接字号宽度");
+        }
+        check(console.buffer().count() == 2 && console.buffer().at(1).plainText() == "next",
+              "下一行文字保留原位");
     }
 
     qDebug() << "\n=========================";

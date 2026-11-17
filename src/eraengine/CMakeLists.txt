@@ -181,6 +181,8 @@ GameView/console_plane.h
 GameView/console_backend.cpp
 GameView/console_backend.h
 GameView/dbus_debug.cpp
+GameView/dbus_debug_semantics.cpp
+GameView/dbus_debug_csv.cpp
 GameView/dbus_debug.h
 GameView/gui_manager.cpp
 GameView/gui_manager.h
@@ -410,6 +412,8 @@ eraengine_add_test(test_headless_text_measure)
 add_test(NAME test_headless_text_measure COMMAND test_headless_text_measure)
 eraengine_add_test(test_system_flow)
 eraengine_add_test(test_input)
+eraengine_add_test(test_dbus_debug)
+add_test(NAME test_dbus_debug COMMAND test_dbus_debug)
 eraengine_add_test(test_key_map)
 add_test(NAME test_key_map COMMAND test_key_map)
 eraengine_add_test(test_statements)

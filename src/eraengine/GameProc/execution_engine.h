@@ -148,6 +148,7 @@ signals:
     void lineExecuted(int line);
     void executionFinished();
     void errorOccurred(const QString& message);
+    void unsupportedInstruction(const QString& message); // diagnostics must not mistake a skipped stub for success
 
     // ---- 显示输出（由 EraEngine 接到 ConsoleBackend）----
     void consolePrint(const QString& text, bool newline);
@@ -210,6 +211,10 @@ public:
     // 该行内所有表达式求值都用它作为私有名解析的位置。
     bool executeInstruction(const LogicalLine& line,
                             eravar::ScopeId scope = eravar::kGlobalScope);
+
+    // Preserve execution bookkeeping while a diagnostic runs; normal variable
+    // writes, rendering and subsystem effects intentionally remain observable.
+    QVariant runDiagnostic(const std::function<QVariant()>& probe);
 
     // RESETDATA（对齐 C# VariableEvaluator.ResetData）：变量回默认 + 角色清空。
     // 供 RESETDATA 指令与系统层 resetData（新开游戏）、QUIT 卸载共用。

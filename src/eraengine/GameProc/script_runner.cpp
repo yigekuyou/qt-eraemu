@@ -33,6 +33,7 @@
 #include <QHash>
 #include <QScopeGuard>
 #include <QSignalBlocker>
+#include <QScopedValueRollback>
 #include <bit>
 #include "system_variables.h"
 
@@ -146,6 +147,9 @@ ScriptRunner::ScriptRunner(EraParseTable* table,
     , m_storage(storage)
 {
     if (m_engine) {
+        connect(m_engine, &ExecutionEngine::unsupportedInstruction, this, [this](const QString& message) {
+            captureDiagnosticError(message);
+        });
         // 读档成功 = 旧执行帧全部作废（C# LoadFrom 后 state.ClearFunctionList()）。
         // **唯一副本**：LOADDATA 指令（executeLine）与系统菜单读档（LOADGAME）都经
         // loadSaveSnapshot -> gameStateLoaded 走到这里，调用点不再各清一遍。
@@ -281,6 +285,108 @@ bool ScriptRunner::restoreLastCallContext() {
 
 void ScriptRunner::unwindCallContexts() {
     while (restoreLastCallContext()) {}
+}
+
+bool ScriptRunner::captureDiagnosticError(const QString& message) {
+    if (!m_diagnosticErrors) return false;
+    if (!message.isEmpty() && !m_diagnosticErrors->contains(message))
+        m_diagnosticErrors->append(message);
+    m_state->setErrorState();
+    return true;
+}
+
+QVariant ScriptRunner::runDiagnostic(const std::function<QVariant()>& probe, QStringList& errors) {
+    if (m_running || m_diagnosticErrors) {
+        errors.append(QStringLiteral("Interpreter is executing another operation"));
+        return {};
+    }
+    const auto saved = m_state->snapshot(m_table);
+    const ExecState execState = m_state->getExecState();
+    const auto loops = m_loops;
+    const auto contexts = m_callContexts;
+    const auto event = m_eventChain;
+    m_eventChain = {};
+    const QSignalBlocker stateSignals(m_state);
+    const QSignalBlocker tableSignals(m_table);
+    QScopedValueRollback<QStringList*> diagnostics(m_diagnosticErrors, &errors);
+    QScopedValueRollback<bool> running(m_running, true);
+    QScopedValueRollback<qint64> steps(m_steps, 0);
+    QScopedValueRollback<qint64> limit(m_stepLimit, 100000);
+    QScopedValueRollback<QString> scopeKey(m_lastScopeKey);
+    QScopedValueRollback<eravar::ScopeId> scope(m_currentScopeId, m_table->executionScopeId());
+    QScopedValueRollback<QVariant> lastReturn(m_lastReturnValue);
+    QScopedValueRollback<QString> waitKind(m_waitKind);
+    QScopedValueRollback<QVariant> waitDefault(m_waitDefault);
+    QScopedValueRollback<ScriptPosition> waitPosition(m_waitPosition);
+    QScopedValueRollback<bool> waitMouse(m_waitMouseInput);
+    QScopedValueRollback<bool> waitNotify(m_waitNotifiesUser);
+    QScopedValueRollback<bool> printed(m_printed);
+    const auto restore = qScopeGuard([&] {
+        while (m_callContexts.size() > contexts.size()) restoreLastCallContext();
+        m_callContexts = contexts;
+        m_loops = loops;
+        m_eventChain = event;
+        m_state->restore(saved, m_table);
+        m_state->setExecState(execState);
+    });
+    try {
+        return m_engine->runDiagnostic(probe);
+    } catch (const std::exception& error) {
+        captureDiagnosticError(QString::fromUtf8(error.what()));
+    } catch (...) {
+        captureDiagnosticError(QStringLiteral("Unknown diagnostic execution exception"));
+    }
+    return {};
+}
+
+QString ScriptRunner::diagnosticCommandRestriction(const LogicalLine& line) {
+    if (!line.isInstruction()) return QStringLiteral("Expected one instruction or assignment");
+    if (AstBuilder::isOpaqueStatement(line.functionName))
+        return QStringLiteral("Declarations cannot be introduced after loading");
+    if (AstBuilder::printInfo(line.functionName).waitInput)
+        return QStringLiteral("Input-waiting print commands require normal script execution");
+    switch (line.runnerInstruction) {
+    case RunnerInstruction::Other:
+    case RunnerInstruction::SWAP:
+    case RunnerInstruction::SWAPVAR:
+    case RunnerInstruction::ARRAYCOPY:
+    case RunnerInstruction::ARRAYSHIFT:
+    case RunnerInstruction::ARRAYREMOVE:
+    case RunnerInstruction::ARRAYSORT:
+    case RunnerInstruction::Assert:
+    case RunnerInstruction::SkipLog:
+    case RunnerInstruction::THROW:
+    case RunnerInstruction::CALLF:
+    case RunnerInstruction::CALLFORMF:
+    case RunnerInstruction::TRYCALLF:
+    case RunnerInstruction::TRYCALLFORMF:
+        break;
+    default:
+        return QStringLiteral("Control flow, input and system transitions require a script context");
+    }
+    // These commands replace storage/frames or execution lifecycle. A saved PC
+    // cannot restore their discarded live bindings. Other side effects persist.
+    static const QSet<QString> lifecycle{
+        QStringLiteral("RESETDATA"), QStringLiteral("LOADGLOBAL"),
+        QStringLiteral("LOADVAR"), QStringLiteral("REF"), QStringLiteral("REFBYNAME")};
+    if (lifecycle.contains(line.functionName))
+        return QStringLiteral("Command replaces live runtime storage or bindings");
+    return {};
+}
+
+bool ScriptRunner::executeDiagnosticCommand(const LogicalLine& line) {
+    const QString restriction = diagnosticCommandRestriction(line);
+    if (!restriction.isEmpty()) {
+        captureDiagnosticError(restriction);
+        return false;
+    }
+    if (line.runnerInstruction == RunnerInstruction::Other)
+        return m_engine->executeInstruction(line, m_table->executionScopeId());
+    if (!m_table->script(m_table->currentScript())) {
+        captureDiagnosticError(QStringLiteral("Runner instruction requires a loaded current script"));
+        return false;
+    }
+    return executeLine(line) == ExecState::Continue;
 }
 
 void ScriptRunner::saveCurrentState() {
@@ -427,11 +533,13 @@ bool ScriptRunner::returnFromCall() {
 }
 
 void ScriptRunner::reportEvaluationError(const QString& expression, const QString& message) {
+    if (captureDiagnosticError(QStringLiteral("表达式 %1：%2").arg(expression, message))) return;
     if (m_state) m_state->setErrorState();
     reportError(QStringLiteral("表达式 %1：%2").arg(expression, message));
 }
 
 void ScriptRunner::reportError(const QString& message) {
+    if (captureDiagnosticError(message)) return;
     ++m_errorEpoch;
     // 把函数栈一起写进日志：错误消息只带最终位置（THROW 的那一行），
     // 「这个坏参数是谁传进来的」只能靠跨 CALL 的调用链看出来。
@@ -696,6 +804,22 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
         reportError(QStringLiteral("%1：%2").arg(line.position.toString(),
             line.errMes().isEmpty() ? line.argument.typeError : line.errMes()));
         return ExecState::Error;
+    }
+    if (m_diagnosticErrors) {
+        const auto op = line.runnerInstruction;
+        const bool transition = (op >= RunnerInstruction::QUIT && op <= RunnerInstruction::FORCE_QUIT_AND_RESTART)
+            || (op >= RunnerInstruction::WAIT && op <= RunnerInstruction::PrintData)
+            || line.functionName == QLatin1String("RESETDATA")
+            || line.functionName == QLatin1String("LOADGLOBAL")
+            || line.functionName == QLatin1String("LOADVAR")
+            || AstBuilder::isOpaqueStatement(line.functionName)
+            || (op == RunnerInstruction::Other && m_engine && m_engine->extensions().isStub(line.functionName))
+            || AstBuilder::printInfo(line.functionName).waitInput;
+        if (transition) {
+            captureDiagnosticError(QStringLiteral("Diagnostic method cannot wait or replace execution: ") + line.functionName);
+            m_state->setErrorState();
+            return ExecState::Error;
+        }
     }
     // 每行初始化完整请求：AWAIT / TWAIT skip!=0 不发布用户输入请求。
     m_waitNotifiesUser = true;

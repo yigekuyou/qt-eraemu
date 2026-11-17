@@ -21,6 +21,7 @@
 #include "execution_engine.h"
 #include <QRegularExpression>
 #include <QScopedValueRollback>
+#include <QScopeGuard>
 #include <QDebug>
 #include <QDir>
 #include <QDirIterator>
@@ -78,6 +79,9 @@ ExecutionEngine::ExecutionEngine(VariableStorage* storage, GameBaseData* gameBas
     // 其余（内省 / 宿主 / 变量名 / 诊断）由 EraEngine 装配后逐字段注入。
     // 逐字段赋值而非聚合初始化：字段会随扩展增加，按位置列举极易漏项。
     m_extensionContext.storage = m_storage;
+    m_extensionContext.unsupportedInstruction = [this](const QString& message) {
+        emit unsupportedInstruction(message);
+    };
     // 存档目录用惰性 provider —— setGameDirectory 之后才可知。
     m_extensionContext.savDirectory = [this] {
         return m_gameDirectory.isEmpty()
@@ -537,6 +541,16 @@ QHash<QString, QList<LogicalLine>> ExecutionEngine::getLoadedScripts() const {
 }
 
 
+
+QVariant ExecutionEngine::runDiagnostic(const std::function<QVariant()>& probe) {
+    QScopedValueRollback<QString> script(m_currentScript);
+    QScopedValueRollback<int> line(m_currentLine);
+    QScopedValueRollback<int> position(m_executionPosition);
+    QScopedValueRollback<bool> printWait(m_printWaitKey);
+    const ExecState savedState = m_state.getExecState();
+    const auto restore = qScopeGuard([this, savedState] { m_state.setExecState(savedState); });
+    return probe();
+}
 
 bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeId scope) {
     QScopedValueRollback<const LogicalLine*> context(m_activeInstruction, &line);
@@ -2037,6 +2051,7 @@ void ExecutionEngine::reportRuntimeError(const QString& message)
 void ExecutionEngine::reportUnfinished(const QString& what, const QString& name,
                                        const LogicalLine& line)
 {
+    emit unsupportedInstruction(what + QStringLiteral("尚未实现: ") + name);
     if (m_reportedUnfinished.contains(name)) return;
     m_reportedUnfinished.insert(name);
     qWarning() << "[未完成]" << what << name

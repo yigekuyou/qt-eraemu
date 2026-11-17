@@ -69,12 +69,25 @@ public Q_SLOTS:  // ---- 检查 ----
     // （pw-top / parec 抓 sink monitor 的 RMS）对起来 —— 模型说在播而
     // RMS=0，就只剩「音量被设成 0」或「解码出来是静音」两种可能。
     QString diagAudio();
-    // 诊断：按**变量项文本**取值（与 GETVAR 同一条运行期解析路径
-    // EraParseTable::runtimeVariableReference + ExpressionEvaluator）。
-    // 用来回答「这个值现在到底是多少」，例如 LASTLOAD_VERSION /
-    // FLCONFIG:BGMの音量。下标中的 ERB 函数会同步执行（可能有脚本副作用），
-    // 保持原输入等待与执行位置；附带声明标志位。
+    // 兼容文本诊断：变量或完整表达式，与 GETVAR 共用运行期解析/求值器。
+    // 例如 LASTLOAD_VERSION / FLCONFIG:BGMの音量 / FLAG:1 + 2。
+    // ERB 函数会同步执行，副作用保留，输入等待与执行位置恢复。
+    // flags 仅描述变量声明，不能据其判断完整表达式是否求值成功。
     QString evalVar(const QString& text);
+    // Runtime semantic probes. JSON replies distinguish parse/evaluation errors
+    // from valid zero/empty values. Integers are decimal strings (full int64).
+    // Variable/display side effects persist; script continuation is restored.
+    QString evalExpression(const QString& text);
+    QString evalFunction(const QString& call); // complete call, e.g. GETNUM("ABL", "skill")
+    QString inspectCommand(const QString& text); // parse/type/dispatch without executing
+    QString executeCommand(const QString& text); // one non-blocking instruction
+    QString csvTables();
+    QString csvIndex(const QString& table, const QString& name);
+    QString csvName(const QString& table, int index);
+    QString csvResolve(const QString& variable, const QString& name,
+                       int argumentPosition, int argumentCount);
+    QString csvChara(int csvNo, const QString& field, int index);
+    QString csvItemPrice(int index);
     QString listButtons();                // 当前屏的按钮值（输入候选）
     QString saveScreenshot(const QString& path);  // 保存当前画面，返回结果说明
     // 诊断：把运行期精灵（SPRITECREATE 的图，如 FL3.8 合成像 FACE_*）当前的
@@ -112,5 +125,8 @@ Q_SIGNALS:
     void frameCaptureStopRequested();
 
 private:
+    QString inspectionError() const;
+    QString evaluate(const QString& text, bool functionOnly);
+    QString command(const QString& text, bool execute);
     EraEngine* m_engine = nullptr;
 };

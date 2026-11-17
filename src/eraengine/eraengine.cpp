@@ -788,7 +788,9 @@ EraEngine::EraEngine(QObject *parent)
 		connect(&m_executionEngine, &ExecutionEngine::executionFinished,
 				&m_statusManager, &SystemStatusManager::onScriptFinished);
 		connect(&m_executionEngine, &ExecutionEngine::errorOccurred,
-				&m_statusManager, &SystemStatusManager::onError);
+                this, [this](const QString& message) {
+                    if (!m_scriptRunner.captureDiagnosticError(message)) m_statusManager.onError(message);
+                });
 		connect(&m_executionEngine.getErbLoader(), &ErbLoader::parseError,
 				this, [](const QString& err) { qWarning().noquote() << "[parse] error:" << err; });		// 交给控制台的必须是**输入类型**（INPUT/TINPUT/ANYKEY…），不是系统状态名 ——
 		// 以前这里传 stateName(state)，QML 就显示「输入（Train_CallEventComEnd）」，
@@ -820,6 +822,7 @@ EraEngine::EraEngine(QObject *parent)
 void EraEngine::reportExecutionError(const QString& message)
 {
 	if (message.isEmpty()) return;
+    if (m_scriptRunner.captureDiagnosticError(message)) return;
 	qWarning().noquote() << "[EraEngine] 执行错误:" << message;
 	// 同一条消息连续上报只落一行：ExecutionEngine::setError 记过之后，
 	// ScriptRunner::stepOnce 还会把 Error 状态再报一次（两份报告，一个事实）。

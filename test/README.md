@@ -1084,7 +1084,12 @@ QML/C++ 图像绘制对照 Qt 文档（6.12）复查结果：
 
 ## GUI 端到端 + Qt 日志体检（D-Bus 驱动 · 2026-10）
 
-GUI（`appemuera`）现在可以完全用 D-Bus 控制跑同一套测试组，不用手点：
+GUI（`appemuera`）现在可以完全用 D-Bus 控制跑同一套测试组，不用手点。
+运行期表达式、函数、单行命令与 CSV 的十个 JSON 检查接口，见
+[调试与错误 · D-Bus 运行期语义检查](change/language/调试与错误.md#d-bus-运行期语义检查2026-11-17)，
+包含输入签名、响应合同、副作用和 `busctl` 示例。
+
+基础控制示例：
 
 ```bash
 qdbus6 io.yigekuyou.emuera /debug io.yigekuyou.emuera.Debug.ping

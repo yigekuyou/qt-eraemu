@@ -190,6 +190,27 @@ QSharedPointer<ExpressionNode> EraParseTable::runtimeVariableReference(const QSt
     return ast;
 }
 
+LogicalLine EraParseTable::runtimeCommand(const QString& text, ParseDiagnostics& diagnostics) {
+    const QString scope = executionScopeKey();
+    const AstResolver resolve = [this, scope](const QString& expression) {
+        return parseScopedExpression(expression, scope, true, false, true);
+    };
+    const AstResolver folded = [this, scope](const QString& expression) {
+        return parseScopedExpression(expression, scope, true, true, true);
+    };
+    LogicalLine line = AstBuilder::build(text, ScriptPosition(QStringLiteral("<dbus>"), 1, 1),
+        resolve, resolve, &diagnostics,
+        [this, scope](const QString& lhs) {
+            return m_variables.typeOf(VariableTable::baseName(lhs), scope);
+        }, folded);
+    line.scopeKey = scope;
+    if (const auto* current = lineAt(currentScript(), currentLine())) {
+        line.ownerFunction = current->ownerFunction;
+        line.segmentStart = current->segmentStart;
+    }
+    return line;
+}
+
 void EraParseTable::syncRuntimeRefCache() {
     // 热路径只有**一次整数比较**：世代没变就直接返回。
     if (m_runtimeRefCacheEpoch == m_runtimeRefEpoch) return;

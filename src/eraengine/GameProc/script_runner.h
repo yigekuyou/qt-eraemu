@@ -77,6 +77,13 @@ public:
     struct StackFrame { QString label; QString script; int line = -1; };
     QList<StackFrame> callStack() const;
 
+    // Runtime probes reuse normal execution, restore continuation on every exit,
+    // and collect errors without marking the running game as failed.
+    QVariant runDiagnostic(const std::function<QVariant()>& probe, QStringList& errors);
+    bool captureDiagnosticError(const QString& message);
+    static QString diagnosticCommandRestriction(const LogicalLine& line);
+    bool executeDiagnosticCommand(const LogicalLine& line);
+
     // 存读档菜单的临时脚本（SAVEINFO）不能消费调用者的循环/局部帧。
     void saveCurrentState();
     void loadPrevState();
@@ -281,6 +288,7 @@ private:
     // 用单调计数而不是「每步清零的 bool」：式中调用会递归进 stepOnce，
     // 清零会把外层的「已报过」抹掉。执行前取快照，执行后未变才发兜底。
     quint64 m_errorEpoch = 0;
+    QStringList* m_diagnosticErrors = nullptr;
     SystemStateMachine*  m_machine = nullptr;
     std::function<bool()> m_buttonAvailable;   // BINPUT/BINPUTS 按钮判定
 

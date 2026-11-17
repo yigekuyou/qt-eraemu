@@ -230,6 +230,9 @@ QString EraDBusDebug::evalVar(const QString& text) {
     QString out;
     QTextStream ts(&out);
     if (!m_engine) return QStringLiteral("no engine");
+    if (const QString error = inspectionError(); !error.isEmpty()) return error;
+    if (m_engine->getScriptRunner()->isRunning() || m_engine->getProcessState()->isRunning())
+        return QStringLiteral("evaluation-error: interpreter busy");
     EraParseTable* table = m_engine->getParseTable();
     VariableStorage* storage = m_engine->getVariableStorage();
     if (!table || !storage) return QStringLiteral("engine not ready");
@@ -250,7 +253,11 @@ QString EraDBusDebug::evalVar(const QString& text) {
         // —— 会把「常量=300」误报成 0，取证结论完全失效。
         ExpressionEvaluator* ev = m_engine->getExpressionEvaluator();
         if (!ev) return QStringLiteral("no evaluator");
-        const QVariant v = ev->evaluate(*ast, storage, m_engine->gameBaseData(), table->executionScopeId());
+        QStringList errors;
+        const QVariant v = m_engine->getScriptRunner()->runDiagnostic([&] {
+            return ev->evaluate(*ast, storage, m_engine->gameBaseData(), table->executionScopeId());
+        }, errors);
+        if (!errors.isEmpty()) return QStringLiteral("evaluation-error: ") + errors.join(QLatin1Char('\n'));
         // 字符串变量求值返回引擎内部的 FlatStringValue，不是 QString —— 只按
         // typeId 分派会把它报成 invalid/null，取证时会把「有值」误判成「空」。
         if (isFlatStringValue(v)) {

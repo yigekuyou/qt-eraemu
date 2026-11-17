@@ -71,6 +71,8 @@ bool ExtensionDispatcher::runStatement(const QString& upperName, const LogicalLi
 
     // ② 桩：「留痕一次 + 跳过」（对齐 EE 的容错语义，不报错）
     if (m_registry.isStub(upperName)) {
+        if (m_context.unsupportedInstruction)
+            m_context.unsupportedInstruction(QStringLiteral("扩展命令尚未实现: ") + upperName);
         if (!m_traced.contains(upperName)) {
             m_traced.insert(upperName);
             // 「静默跳过」的桩一律按**未实现**留痕（与 ExecutionEngine 的

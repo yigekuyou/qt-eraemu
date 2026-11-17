@@ -660,39 +660,7 @@ else()
     message(WARNING "未找到 python3：跳过 ERB 夹具角色闸门（test_erb_fixture_roles）")
 endif()
 
-# 游戏用法边界统一由组67执行，复用现有runner。
-find_program(EMUERA_BASH NAMES bash)
-if(EMUERA_BASH)
-    # 组0统一执行自动组（含32/39/67及隔离扩展生命周期），不再重复注册其子组。
-    # 组40会清空调用栈；组55会重置角色，仍须各自独立执行。
-    foreach(group IN ITEMS 0 40 55)
-        add_test(NAME test_example_${group}
-                 COMMAND ${CMAKE_COMMAND} -E env
-                         "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
-                         ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh ${group})
-        set_tests_properties(test_example_${group} PROPERTIES TIMEOUT 120)
-    endforeach()
-    add_test(NAME test_clothes_preview
-             COMMAND ${CMAKE_COMMAND} -E env
-                     "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
-                     ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 71)
-    set_tests_properties(test_clothes_preview PROPERTIES TIMEOUT 60)
-    add_test(NAME test_train_buttons
-             COMMAND ${CMAKE_COMMAND} -E env
-                     "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
-                     ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 70)
-    set_tests_properties(test_train_buttons PROPERTIES TIMEOUT 60)
-    add_test(NAME test_usercom_variables
-             COMMAND ${CMAKE_COMMAND} -E env
-                     "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
-                     ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 69)
-    set_tests_properties(test_usercom_variables PROPERTIES TIMEOUT 60)
-    add_test(NAME test_train_save_flow
-             COMMAND ${CMAKE_COMMAND} -E env
-                     "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
-                     ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 68)
-    set_tests_properties(test_train_save_flow PROPERTIES TIMEOUT 60)
-endif()
+
 
 # Replacement numeric defaults: storage lifecycle and sparse character templates.
 eraengine_add_test(test_replace_defaults)

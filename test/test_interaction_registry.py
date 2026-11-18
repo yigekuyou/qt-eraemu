@@ -44,19 +44,19 @@ class InlineRegistryTests(unittest.TestCase):
             path.write_text("\n".join(line for line in path.read_text().splitlines()
                                       if "WAIT_PRESERVES_2468" not in line.split("\t")) + "\n")
         # An active XFAIL must remain registered even if both TSV rows are deleted.
-        path = self.root / "test/example/ERB/11_INPUT.ERB"
-        path.write_text(path.read_text().replace('CALL ASSERT_EQ, N, 2468, @"WAIT_PRESERVES_2468"',
-                                                 'CALL ASSERT_INTERACTION_XEQ, N, 2468, @"WAIT_PRESERVES_2468"'))
-        self.gate("inline XFAIL 未登记到 interaction-contracts.tsv @inline: 组11/WAIT_PRESERVES_2468")
+        path = self.root / "test/example/ERB/13_INPUT.ERB"
+        path.write_text(path.read_text().replace('CALL ASSERT_EQ, FIX_N, 2468, @"WAIT_PRESERVES_2468"',
+                                                 'CALL ASSERT_INTERACTION_XEQ, FIX_N, 2468, @"WAIT_PRESERVES_2468"'))
+        self.gate("inline XFAIL 未登记到 interaction-contracts.tsv @inline: 组13/WAIT_PRESERVES_2468")
 
     def test_wrong_group(self):
         path = self.data / "interaction-contracts.tsv"
-        path.write_text(path.read_text().replace("11\tWAIT_PRESERVES_2468", "15\tWAIT_PRESERVES_2468"))
+        path.write_text(path.read_text().replace("11\tWAIT_PRESERVES_2468", "16\tWAIT_PRESERVES_2468"))
         self.gate("inline 值断言组号不符: WAIT_PRESERVES_2468")
 
     def test_duplicate_call(self):
-        path = self.root / "test/example/ERB/11_INPUT.ERB"
-        path.write_text(path.read_text() + '\nCALL ASSERT_EQ, N, 2468, @"WAIT_PRESERVES_2468"\n')
+        path = self.root / "test/example/ERB/13_INPUT.ERB"
+        path.write_text(path.read_text() + '\nCALL ASSERT_EQ, FIX_N, 2468, @"WAIT_PRESERVES_2468"\n')
         self.gate("重复 inline 值断言 WAIT_PRESERVES_2468")
 
     def test_duplicate_contract(self):
@@ -66,15 +66,15 @@ class InlineRegistryTests(unittest.TestCase):
         self.gate("重复契约名称 WAIT_PRESERVES_2468")
 
     def test_inline_xfail_call_without_reason(self):
-        path = self.root / "test/example/ERB/11_INPUT.ERB"
-        path.write_text(path.read_text().replace('CALL ASSERT_EQ, N, 2468, @"WAIT_PRESERVES_2468"',
-                                                 'CALL ASSERT_INTERACTION_XEQ, N, 2468, @"WAIT_PRESERVES_2468"'))
+        path = self.root / "test/example/ERB/13_INPUT.ERB"
+        path.write_text(path.read_text().replace('CALL ASSERT_EQ, FIX_N, 2468, @"WAIT_PRESERVES_2468"',
+                                                 'CALL ASSERT_INTERACTION_XEQ, FIX_N, 2468, @"WAIT_PRESERVES_2468"'))
         self.gate("inline XFAIL 调用必须登记 xfail 原因")
 
     def test_missing_passing_assertion(self):
-        path = self.root / "test/example/ERB/11_INPUT.ERB"
+        path = self.root / "test/example/ERB/13_INPUT.ERB"
         path.write_text("\n".join(line for line in path.read_text().splitlines()
-                                  if 'CALL ASSERT_EQ, N, 2468, @"WAIT_PRESERVES_2468"' not in line) + "\n")
+                                  if 'CALL ASSERT_EQ, FIX_N, 2468, @"WAIT_PRESERVES_2468"' not in line) + "\n")
         self.gate("缺少具名夹具断言")
 
     def test_passing_inline_contracts_are_valid(self):
@@ -101,7 +101,7 @@ class MouseSetupTests(unittest.TestCase):
             main.__globals__["ROOT"] = root
             result = mock.Mock(returncode=0, stdout=output)
             captured = io.StringIO()
-            with mock.patch.object(sys, "argv", ["runner", "test_cli", str(root), "15"]), \
+            with mock.patch.object(sys, "argv", ["runner", "test_cli", str(root), "13"]), \
                     mock.patch("subprocess.run", return_value=result), contextlib.redirect_stdout(captured):
                 status = main()
             return status, captured.getvalue()

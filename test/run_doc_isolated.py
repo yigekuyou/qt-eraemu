@@ -18,9 +18,9 @@ from gen_doc_smoke import decode_tsv_snippet
 def main():
     cli, game = sys.argv[1], Path(sys.argv[2])
     root = Path(__file__).resolve().parent
-    erb = game / 'ERB/35_DOC_SMOKE.ERB'
+    erb = game / 'ERB/21_DOC_SMOKE.ERB'
     original = erb.read_text(encoding='utf-8')
-    helpers = original.split('@TEST_DOC_SMOKE', 1)[0]
+    helpers = original[original.index('@SMOKE_DEFAULTS'):].split('@TEST_DOC_SMOKE', 1)[0]
     modified = original
     for line in (root / 'data/doc_smoke.tsv').read_text(encoding='utf-8').splitlines():
         row = line.split('\t')

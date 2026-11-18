@@ -8,7 +8,7 @@
 #
 # 产出：
 #   test/data/doc_smoke.draft.tsv    从文档重建的机械草稿，不覆盖复核清单
-#   test/example/ERB/35_DOC_SMOKE.ERB/.ERH  文档语义冒烟组及广域声明（分组 35）
+#   test/example/ERB/21_DOC_SMOKE.ERB/.ERH  文档语义冒烟组及广域声明（分组 35）
 # 输入：test/data/doc_smoke.tsv 是人工复核源；生成器读取它生成 ERB/ERH。
 #
 # 模式（mode 列）：
@@ -30,8 +30,8 @@ DATA = ROOT / "test/data"
 DOC_DIRS = {"func": DATA / "functions", "cmd": DATA / "commands", "language": DATA / "language"}
 OUT_TSV = DATA / "doc_smoke.draft.tsv"   # 机械草稿（勿与复核清单混淆）
 REVIEWED_TSV = DATA / "doc_smoke.tsv"    # 复核后的清单：ERB 以此为唯一输入
-OUT_ERB = ROOT / "test/example/ERB/35_DOC_SMOKE.ERB"
-OUT_ERH = ROOT / "test/example/ERB/35_DOC_SMOKE.ERH"
+OUT_ERB = ROOT / "test/example/ERB/21_DOC_SMOKE.ERB"
+OUT_ERH = ROOT / "test/example/ERB/21_DOC_SMOKE.ERH"
 
 ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\ufeff"), None)
 
@@ -181,7 +181,7 @@ def load_reviewed():
 
 
 # ---- 变量矩阵（赋值与获取）----------------------------------------------
-# 由「声明 → 逐条赋值/读回」自动生成，声明写在 35_DOC_SMOKE.ERH 里：
+# 由「声明 → 逐条赋值/读回」自动生成，声明写在 21_DOC_SMOKE.ERH 里：
 # #DIM/#DIMS 写在 .ERH 才是广域变量（写在 .ERB 顶层会被忽略）。
 VAR_DECLS = [
     "#DIM VMTX_I",              # 整数标量
@@ -1058,7 +1058,7 @@ def main() -> int:
     languages = [r for r in rows if r[1] == "language"]
     variables = [r for r in rows if r[1] == "var"]
     errors = [r for r in rows if r[1] in ("error", "warning")]
-    body = [
+    body = ['; 场景 21: 文档语义冒烟', '@EXAMPLE_SCENE_21', '#DIM SCENE_FAILURES', 'SCENE_FAILURES = 0', 'MEASURE_ON = 1', 'CALL TEST_DOC_SMOKE', 'SCENE_FAILURES += RESULT', 'CALL TEST_SUMMARY, SCENE_FAILURES', 'RETURN SCENE_FAILURES', ''] + [
         ";=============================================================",
         "; [35] 文档语义冒烟（由 test/gen_doc_smoke.py 从 test/data/*.md 生成，勿手改）",
         ";",

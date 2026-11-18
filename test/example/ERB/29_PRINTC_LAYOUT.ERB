@@ -1,0 +1,204 @@
+; 场景 29: PRINTC定宽与按钮布局
+@EXAMPLE_SCENE_29
+#DIM SCENE_FAILURES
+SCENE_FAILURES = 0
+CALL TEST_PRINTC_BUTTONS
+SCENE_FAILURES += RESULT
+CALL TEST_SUMMARY, SCENE_FAILURES
+RETURN SCENE_FAILURES
+
+;=============================================================
+; 组74：PRINTC 定宽（配置 28/4）与按钮显示
+;
+; 实机对照（D-Bus 读数为证，运行中的 eraAkumaMaid，emuera.config：
+;   PRINTCの文字数:28 / PRINTCを並べる数:4 / ウィンドウ幅:1100）：
+;   · PRINTCLENGTH()=28、PRINTCPERLINE()=4、GETCONFIG 也是 28/4；
+;   · 但 dumpRow 里每格只有 25 列，第 4 格从 col=100 起、第 5 格起
+;     落在 122 列窗口之外 —— 按钮还在输入候选表里，却看不见也点不到。
+;   ⇒ 变量说 28、排版按 25：配置没传到定宽排版这一层。
+;
+; 断言口径全部来自 test/data（不引用移植实现）：
+;   commands/PRINT.md「C / LC（定宽对齐）」：
+;     · PRINTC 右对齐：Shift-JIS 字节长度 < PRINTCLength 时左侧补
+;       (PRINTCLength - 字节长度) 个半角空格；
+;     · PRINTLC 左对齐：补到 PRINTCLength + 1；
+;     · 已达阈值不填充也不截断；空串什么都不输出。
+;   functions/PRINTCLENGTH.md / functions/PRINTCPERLINE.md：
+;     分别返回配置「PRINTCの文字数」「PRINTCを並べる数」。
+;   functions/LINEISEMPTY.md：空行 = 当前打印缓冲区为空。
+;   commands/PRINTBUTTON.md：普通 PRINT 文本按 `[数字] 文本` 自动
+;     按钮化；没有 [] 的文本不是按钮。
+;   commands/PRINTSINGLE.md：普通 PRINT 按窗口宽度折行，只有
+;     PRINTSINGLE 不折行、超出部分不绘制 —— 所以 8 格 × 28 列必须
+;     折成两行，不能留在窗口外。
+;
+; 回归必须严格通过，不再接受旧缺陷的 XFAIL。
+; 运行：bash test/run_example.sh 15
+; 临时配置28/4/1100，输入脚本注入按钮点击与空白点击。
+;=============================================================
+@TEST_PRINTC_BUTTONS
+#DIM FAILS
+#DIM P74_BASE
+#DIM P74_COLS
+#DIM P74_OA
+#DIMS P74_LINE
+#DIMS P74_EMPTY
+
+PRINTL == 组74：PRINTC 定宽（28/4）与按钮显示 ==
+FAILS = 0
+
+;---- 1. 变量与配置必须一致 ----
+CALL ASSERT_EQ, GETCONFIG("PRINTCの文字数"), PRINTCLENGTH(), "P74_CONFIG_LEN_AGREES"
+FAILS += RESULT
+CALL ASSERT_EQ, GETCONFIG("PRINTCを並べる数"), PRINTCPERLINE(), "P74_CONFIG_PER_AGREES"
+FAILS += RESULT
+CALL ASSERT_EQ, PRINTCLENGTH(), 28, "P74_CONFIG_LENGTH_IS_28"
+FAILS += RESULT
+CALL ASSERT_EQ, PRINTCPERLINE(), 4, "P74_CONFIG_PERLINE_IS_4"
+FAILS += RESULT
+
+;---- 2. PRINTC 右对齐到 PRINTCLength（ASCII）----
+; 正确：25 个空格 + abc = 28 列，"abc" 从第 25 列起。
+; 缺陷签名：排版按 25 列 -> 总宽 25、"abc" 从第 22 列起。
+P74_BASE = LINECOUNT
+PRINTC abc
+PRINTL
+P74_LINE = %GETDISPLAYLINE(P74_BASE)%
+CALL ASSERT_EQ, STRLEN(P74_LINE), 28, "P74_PRINTC_WIDTH_28"
+P74_OA = RESULT
+FAILS += P74_OA
+CALL ASSERT_EQ, STRFIND(P74_LINE, "abc"), 25, "P74_PRINTC_ALIGN_POS"
+P74_OA = RESULT
+FAILS += P74_OA
+
+;---- 3. PRINTLC 左对齐到 PRINTCLength + 1（两格连排）----
+; 正确：每格 29 列，两格 58 列，第二格 "de" 从第 29 列起。
+; 缺陷签名：每格 26 列 -> 总宽 52，"de" 从第 26 列起。
+P74_BASE = LINECOUNT
+PRINTLC abc
+PRINTLC de
+PRINTL
+P74_LINE = %GETDISPLAYLINE(P74_BASE)%
+CALL ASSERT_EQ, STRLEN(P74_LINE), 58, "P74_PRINTLC_TWO_58"
+P74_OA = RESULT
+FAILS += P74_OA
+CALL ASSERT_EQ, STRFIND(P74_LINE, "abc"), 0, "P74_PRINTLC_FIRST_AT_0"
+FAILS += RESULT
+CALL ASSERT_EQ, STRFIND(P74_LINE, "de"), 29, "P74_PRINTLC_2ND_29"
+P74_OA = RESULT
+FAILS += P74_OA
+
+;---- 4. 全角按 Shift-JIS 字节计宽（能力表示[400] = 13 字节）----
+; 正确：15 个空格 + 能力表示[400]（13 列）= 28 列；实机是 12 个空格（按 25 排）。
+; STRLEN 按显示列计数：全角 2 列，所以正确值是 28 而不是 9 个字符。
+; 缺陷签名：总宽 25、文本从第 12 列起（25 - 13 = 12）。
+P74_BASE = LINECOUNT
+PRINTC 能力表示[400]
+PRINTL
+P74_LINE = %GETDISPLAYLINE(P74_BASE)%
+CALL ASSERT_EQ, STRLEN(P74_LINE), 28, "P74_PRINTC_CJK_WIDTH"
+P74_OA = RESULT
+FAILS += P74_OA
+CALL ASSERT_EQ, STRFIND(P74_LINE, "能力表示"), 15, "P74_PRINTC_CJK_PAD"
+P74_OA = RESULT
+FAILS += P74_OA
+
+;---- 5. 达到 / 超过阈值时不填充也不截断 ----
+P74_BASE = LINECOUNT
+PRINTC 1234567890123456789012345678
+PRINTL
+P74_LINE = %GETDISPLAYLINE(P74_BASE)%
+CALL ASSERT_EQ, STRLEN(P74_LINE), 28, "P74_EXACT_KEEPS_28"
+FAILS += RESULT
+P74_BASE = LINECOUNT
+PRINTC 123456789012345678901234567890
+PRINTL
+P74_LINE = %GETDISPLAYLINE(P74_BASE)%
+CALL ASSERT_EQ, STRLEN(P74_LINE), 30, "P74_OVER_NOT_TRUNC"
+FAILS += RESULT
+
+;---- 6. 空串：什么都不输出（不换行、不占行）----
+; PRINT.md「空串直接返回、什么都不输出」；LINEISEMPTY.md「缓冲区为空
+; 即空行」。FORM 参数是原文，%变量% 才会求值，所以用一个空字符串变量。
+;
+; 6a 紧探针：先空 PRINTC 再打 "x"，这一行要么 1 列（空串什么都没留下），
+;    要么 26 列（先被补齐成 25 个空格）。行首空格保留，STRLEN 分得开。
+;    注意：断言失败会把 [FAIL] 文本写进当前行，所以必须先量再接断言。
+P74_BASE = LINECOUNT
+PRINTFORMC %P74_EMPTY%
+PRINTS "x"
+PRINTL
+P74_LINE = %GETDISPLAYLINE(P74_BASE)%
+CALL ASSERT_EQ, STRLEN(P74_LINE), 1, "P74_PRINTC_EMPTY_PAD"
+P74_OA = RESULT
+FAILS += P74_OA
+
+; 6b 语义层：空 PRINTC 既不换行也不占行，缓冲区仍为空。
+P74_BASE = LINECOUNT
+PRINTFORMC %P74_EMPTY%
+CALL ASSERT_EQ, LINECOUNT, P74_BASE, "P74_PRINTC_EMPTY_NO_LINE"
+FAILS += RESULT
+CALL ASSERT_TRUE, LINEISEMPTY(), "P74_PRINTC_EMPTY_BUF"
+P74_OA = RESULT
+FAILS += P74_OA
+PRINTL
+
+;---- 7. 单方括号单元格：整格是一个按钮 ----
+; 实机「结束调教[999]」整格可点（行内只有一处 [数字] 时整行都算按钮）。
+; 注入 1：b = 左键点最后一个按钮。
+RESULT = 777
+PRINTFORMC 结束调教[999]
+PRINTL
+INPUT , 1
+CALL ASSERT_EQ, RESULT, 999, "P74_CELL_ONE_BUTTON"
+FAILS += RESULT
+
+;---- 8. 没有方括号的 PRINTC 文本不是按钮 ----
+; 注入 2：b = 点按钮（本行没有 -> 落空）；注入 3：c = 点空白（交空串）。
+RESULT:0 = 777
+RESULTS:0 '= "P74_GUARD"
+P74_OA = 0
+PRINTC abc
+PRINTL
+INPUTS , 1
+P74_OA = 1
+CALL ASSERT_EQ, P74_OA, 1, "P74_PLAIN_WAIT_ENDED"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "", "P74_PLAIN_NOT_BUTTON"
+FAILS += RESULT
+
+;---- 9. 4 格 × 28 列的布局预算必须装得进一行 ----
+; GETLINESTR(" ") 按 test/data/functions/GETLINESTR.md：返回「恰好一行
+; 可绘制宽度」的填充串；半角空格 -> STRLEN 就是这一行的列数。
+P74_COLS = STRLEN(GETLINESTR(" "))
+CALL ASSERT_EQ, PRINTCLENGTH() * PRINTCPERLINE() <= P74_COLS, 1, "P74_ROW_BUDGET_FITS"
+FAILS += RESULT
+
+;---- 10. 八格折为两条物理行（LINECOUNT/GETDISPLAYLINE 只计逻辑行）----
+P74_BASE = LINECOUNT
+PRINTC 甲[300]
+PRINTC 乙[301]
+PRINTC 丙[302]
+PRINTC 丁[303]
+PRINTC 戊[304]
+PRINTC 己[305]
+PRINTC 庚[306]
+PRINTC 辛[307]
+PRINTL
+P74_OA = LINECOUNT - P74_BASE
+CALL ASSERT_EQ, P74_OA, 1, "P74_WRAP_ONE_LOGICAL"
+FAILS += RESULT
+P74_LINE = %GETDISPLAYLINE(P74_BASE)%
+CALL ASSERT_EQ, STRLEN(P74_LINE), 112, "P74_WRAP_FIRST_WIDTH"
+FAILS += RESULT
+CALL ASSERT_EQ, STRFIND(P74_LINE, "丁[303]") >= 0, 1, "P74_WRAP_FIRST_LAST"
+FAILS += RESULT
+CALL ASSERT_EQ, STRFIND(P74_LINE, "戊[304]"), -1, "P74_WRAP_NO_FIFTH"
+FAILS += RESULT
+; 第二条物理行由 runner 核对全部按钮；C++ 同时检查坐标及续行命中。
+; 注入4：点最后一个按钮，验证续行仍然是可输入的按钮。
+INPUT , 1
+CALL ASSERT_EQ, RESULT, 307, "P74_WRAP_BUTTON_CLICK"
+FAILS += RESULT
+PRINTFORML [PRINTC74] completed failures={FAILS}
+RETURN FAILS

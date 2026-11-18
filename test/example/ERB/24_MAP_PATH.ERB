@@ -1,0 +1,1292 @@
+; 场景 24: 地图、路径与结算
+@EXAMPLE_SCENE_24
+#DIM SCENE_FAILURES
+SCENE_FAILURES = 0
+CALL TEST_MAP_DRAW
+SCENE_FAILURES += RESULT
+CALL TEST_PATH_MIN
+SCENE_FAILURES += RESULT
+CALL TEST_EDGE_PATH
+SCENE_FAILURES += RESULT
+CALL TEST_SETTLE_PATH
+SCENE_FAILURES += RESULT
+CALL TEST_SUMMARY, SCENE_FAILURES
+RETURN SCENE_FAILURES
+
+;=============================================================
+; [22] MAP 绘制（eraTW @DRAW_MAP 逐字符热路径复现·回归 + 计时）
+;
+; 背景：eraTW 打开地图时 @DRAW_MAP 对地图每一行逐字符：
+;     SUBSTRINGU → ISNUMERIC → TRYCALLFORM DRAW_MAP_BG_*
+;     → SETCOLOR / PRINTS / RESETCOLOR
+; 一张图约 1400 个字符、每字符 6+ 条指令，且有约 40 个 PRINTBUTTON。
+; 本组把这条路径**原样**复刻（数据来自 eraTW MAP_00.ERB 神社图，逐字节复制），
+; 用途：
+;   1) 回归：画 1 张 + 连画 20 张不报错（--check 可查漏按钮/漏色）
+;   2) 性能：外部计时，单张耗时突增即回归：
+;        time ./test/run_example.sh 24
+; 与 eraTW 的差异（不影响热路径指令构成）：
+;   * 颜色常量（C_WOOD1 等）→ 字面量；TFLAG:地圖切換 → TFLAG:1
+;   * GETMAP 略去居場所察知/KEHAI 分支，保留 SETCOLOR+PRINTBUTTON+RESETCOLOR
+;   * 住宿人物（破舊小屋）条件分支略去
+;=============================================================
+@TEST_MAP_DRAW
+#DIM NONG
+#DIM FIX_I
+#DIM LINES_BEFORE
+#DIM T0
+#DIM T1
+#DIM MS
+
+PRINTL == 组22：MAP 绘制（eraTW DRAW_MAP 逐字符复现） ==
+TFLAG:1 = 0
+
+;---- 正确性：画一张，行数不小于 23 行地图（eraTW DRAW_MAP 逐行 PRINTL）----
+LINES_BEFORE = LINECOUNT
+CALL DRAW_MAP_TEST
+CALL ASSERT_TRUE, STRFIND(GETDISPLAYLINE(LINES_BEFORE), "■") >= 0, "MAP_FIRST_ROW_DRAWN"
+NONG += RESULT
+CALL ASSERT_EQ, LINECOUNT > LINES_BEFORE, 1, @"DRAW_MAP_TEST 产生输出行"
+NONG += RESULT
+CALL ASSERT_TRUE, LINECOUNT - LINES_BEFORE >= 23, @"一张图 ≥ 23 行（AA:00..AA:22 逐一 PRINTL）"
+NONG += RESULT
+
+;---- 性能复现：连画 20 张自计时（毫秒；突增即性能回归）----
+T0 = GETMILLISECOND()
+FOR FIX_I, 0, 20
+	CALL DRAW_MAP_TEST
+NEXT
+T1 = GETMILLISECOND()
+MS = T1 - T0
+CALL ASSERT_TRUE, MS >= 0, @"连画 20 张不报错"
+NONG += RESULT
+PRINTFORML 性能：连画 20 张 = {MS} ms（单张 ≈ {MS / 20} ms）
+PRINTFORML 完成：21 张博麗神社图（每张 23 行，逐字符着色）
+RETURN NONG
+
+;-----------------------------------------------------------
+; Map描画処理（复刻 eraTW DRAW_MAP.ERB 主体）
+; 2文字セットの半角数字(01とか)は自動でボタン化、全角数字は認識しない
+;-----------------------------------------------------------
+@DRAW_MAP_TEST
+#DIMS AA, 50
+#DIM LINENUM
+#DIM X_POINT
+
+VARSET AA
+SETFONT "ＭＳ ゴシック"
+TRYCALLFORM MAP_TEST_1(AA)
+
+FOR LINENUM, 0, 23
+	SIF AA:LINENUM == ""
+		CONTINUE
+	;行ごとに初期化
+	X_POINT = 0
+	RESULTS '= "X"
+	;行の終端までループ
+	WHILE RESULTS != "" && STRLENSU(RESULTS) < 3
+		;1文字取り出す
+		SUBSTRINGU AA:LINENUM, X_POINT, 1
+		;数字ならボタンにする
+		IF ISNUMERIC(RESULTS)
+			;分岐めんどいから必ず2ケタ取る
+			SUBSTRINGU AA:LINENUM, X_POINT, 2
+			CALL GETMAP_TEST(TOINT(RESULTS))
+			X_POINT += 2
+		;記号に意味を持たせる例、これだと#は普通には使えなくなるけどまあいいか
+		ELSEIF RESULTS == "#"
+			;必ず二文字取る
+			SUBSTRINGU AA:LINENUM, X_POINT, 2
+			TRYCALLFORM DRAW_MAP_BG_TEST(RESULTS)
+			X_POINT += 2
+		;ふつうの文字
+		ELSE
+			TRYCALLFORM DRAW_MAP_BG_TEST(RESULTS)
+			X_POINT ++
+		ENDIF
+	WEND
+	PRINTL
+NEXT
+SETFONT
+RESETCOLOR
+
+;-----------------------------------------------------------
+; 地図データ（eraTW MAP_00.ERB 博麗神社・逐字节复制）
+;-----------------------------------------------------------
+@MAP_TEST_1(AA)
+#DIMS REF AA, 0
+AA:00 = ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■#B#B#B#B#B
+AA:01 = ■林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林■#B#B　#B#B
+AA:02 = ■γ⌒ヽ石■■■■■■　　　　　　　　　　■■■　　　林林林木林林■　◆三◆　
+AA:03 = ■ゝ＿ノ　#A風呂■　■□□○　　　　　　　■06■　　　　　木56木林■　◆#C◆　
+AA:04 = ■ｖ　　　■ 13 │12■■■■■■■■■　　　￣　　　　　　　木林林■　　36　　
+AA:05 = ■林ｖ　　■■■■─■└┘　　土間　│　　　　　　　　　　　　　林■　　　　　
+AA:06 = ■林　　　■14│　　│ 08 　　 07 　■　　　　　　　　　　┏━┓　■　　　　　
+AA:07 = ■林　　　■■■　　■──■─■■■■　　■■■■■■　　　05　　■　　　　　
+AA:08 = ■林　　　　　||　　│54　　　■□□■　　■　　　　■　　　　　　■回　　　　
+AA:09 = ■林#a　　　　||　　│。　　　│ 53 ■　　■　□□　■　　　狛　　●┳回　　　
+AA:10 = ■林#b　　　　||　　■　　　　■■■■ 20 ■□　　□■■　　　　　　┃┳回　　
+AA:11 = ■林#c　　　　||　　│　居間　│ 17 ■　　■　 04 　||目03　 02 　01┃┃┳　　
+AA:12 = ■林#d　11　　|| 10 │　 09 　■□□■　　■□　　□■■　　　　　　┃┃┃　　
+AA:13 = ■林　　　　　||　　■　　　　■■■■　　■　□□　■　　　狛　　●┻┃┃22#p
+AA:14 = ■林　　　　　||　　│　　　　■和室■　　■　　　　■　　　　　　■回┻┃　　
+AA:15 = ■林　　　　　||　　│　　　　│ 55 ■　　■■■■■■　　　　　　■　回┻　　
+AA:16 = ■林■─■　　■─■■■──■■　　■　　　　　　　　　　ｘ　　　■　　回　　
+AA:17 = ■林■52■　　■　□■　霊夢　■■■■　　　　　　　　　／守＼　　■　　　　　
+AA:18 = ■林■■■　　■19□■　 15 　│18■　　　〓─■　　　　| ☆ |　　■森　25　森
+AA:19 = ■林林林　　　■■■■■■■■■■■　　　〓16〓　　　　￣21￣　林■森森　森森
+AA:20 = ■林林林林　　　　　　　　　　　　　　　　＼〓／　　　　　　　林林■森森森森森
+AA:21 = ■林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林林■森森森森森
+AA:22 = ■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■森森森森森
+
+;-----------------------------------------------------------
+; 着色と置換（复刻 eraTW DRAW_MAP_BG_0；颜色常量 → 字面量）
+;-----------------------------------------------------------
+@DRAW_MAP_BG_TEST(SLICED)
+#DIMS SLICED
+#DIM CONST C_MUGEN = 0x4d5aaf
+SELECTCASE SLICED
+;▼着色
+CASE "ｖ"
+	SETCOLOR 0x2d8f46
+	PRINTS SLICED
+	RESETCOLOR
+CASE "林", "木"
+	SETCOLOR 0x0e791e
+	PRINTS SLICED
+	RESETCOLOR
+CASE "森"
+	SETCOLOR 0x04570c
+	PRINTS SLICED
+	RESETCOLOR
+CASE "■", "│", "─", "┐", "┌", "└", "┘", "￣", "／", "＼", "ｘ", "目"
+	SELECTCASE TFLAG:1
+	CASE 2
+		SETCOLOR C_MUGEN
+	CASEELSE
+		SETCOLOR 0x856022
+	ENDSELECT
+	PRINTS SLICED
+	RESETCOLOR
+CASE "□", "○", "┏", "┓", "┗", "┛", "〓"
+	SELECTCASE TFLAG:1
+	CASE 2
+		SETCOLOR 0x706caa
+	CASE 4, 0
+		SETCOLOR C_MUGEN
+	CASEELSE
+		SETCOLOR 0x9b7a2e
+	ENDSELECT
+	PRINTS SLICED
+	RESETCOLOR
+CASE "|"
+	SETCOLOR 0x9b7a2e
+	PRINTS SLICED
+	RESETCOLOR
+CASE "γ", "⌒", "ヽ", "ゝ", "＿", "ノ"
+	SELECTCASE TFLAG:1
+	CASE 4, 0
+		SETCOLOR C_MUGEN
+	CASEELSE
+		SETCOLOR 0x00a3af
+	ENDSELECT
+	PRINTS SLICED
+	RESETCOLOR
+CASE "石", "狛", "回", "┃", "┳", "┻", "┣", "┫"
+	SELECTCASE TFLAG:1
+	CASE 3
+		SETCOLOR 0x9b7a2e
+	CASEELSE
+		SETCOLOR 0x9d9da8
+	ENDSELECT
+	PRINTS SLICED
+	RESETCOLOR
+CASE "━"
+	SELECTCASE TFLAG:1
+	CASE 2
+		SETCOLOR 0x9d9da8
+	CASEELSE
+		SETCOLOR 0x9b7a2e
+	ENDSELECT
+	PRINTS SLICED
+	RESETCOLOR
+CASE "☆"
+	SETCOLOR 0x7fcf53
+	PRINTS SLICED
+	RESETCOLOR
+CASE "三"
+	SETCOLOR C_MUGEN
+	PRINTS SLICED
+	RESETCOLOR
+CASE "。"
+	SETCOLOR 0xec6d71
+	PRINTS SLICED
+	RESETCOLOR
+CASE "◆", "Π"
+	SETCOLOR C_MUGEN
+	PRINTS SLICED
+	RESETCOLOR
+CASE "●"
+	SETCOLOR 0xd43a4c
+	PRINTS SLICED
+	RESETCOLOR
+CASE "♨"
+	SETCOLOR 0x59b9c6
+	PRINTS SLICED
+	RESETCOLOR
+CASE "/", "X", "ヾ", "v", "ﾉ", "､"
+	SETCOLOR 0x0e791e
+	PRINTS SLICED
+	RESETCOLOR
+CASE "\"", "`", "ゞ", "ヽ", "y"
+	SETCOLOR 0x9b7a2e
+	PRINTS SLICED
+	RESETCOLOR
+;▼特殊な表示
+CASE "#a", "#b", "#c", "#d", "#e", "#f", "#g", "#h", "#i", "#j", "#k", "#l", "#m", "#n", "#p"
+	CALL MAP_PRINT_TEST(SLICED)
+CASE "#A"
+	SETCOLOR 0x5b8fc9
+	PRINT □
+	RESETCOLOR
+CASE "#B"
+	SETCOLOR C_MUGEN
+	PRINT ■
+	RESETCOLOR
+CASE "#C"
+	SETCOLOR C_MUGEN
+	PRINT ニ
+	RESETCOLOR
+;ふつうの
+CASEELSE
+	PRINTS SLICED
+ENDSELECT
+
+;-----------------------------------------------------------
+; #a-#p 地点标记（eraTW MAP_PRINT 的桩：着色打印原字符）
+;-----------------------------------------------------------
+@MAP_PRINT_TEST(SLICED)
+#DIMS SLICED
+SETCOLOR 0xd0a8ff
+PRINTS SLICED
+RESETCOLOR
+
+;-----------------------------------------------------------
+; 数字按钮（eraTW GETMAP 桩：保留 SETCOLOR+PRINTBUTTON+RESETCOLOR 主干）
+;-----------------------------------------------------------
+@GETMAP_TEST(ARG)
+SETCOLOR 0x228b22
+IF ARG > 9
+	PRINTBUTTON TOSTR(ARG), ARG
+ELSE
+	PRINTBUTTON TOFULL(TOSTR(ARG)), ARG
+ENDIF
+RESETCOLOR
+
+
+;=============================================================
+; 组50 —— 「点地图 → 右栏菜单 → 任务 → 行动开始 → 事件」路径抽象
+;
+; 症状（FL3.8 实测，只取可观察部分）：
+;   整条路径走完后，按名单逐人写入的按角色标志读回全是 0；
+;   从而「依赖该标志的显示行」一行都没有；
+;   依赖该行内容拼出来的名字串是空的（回合标题只剩 <の攻撃>）。
+;
+; 本组不含任何 FL 业务语义，只保留三类要素：
+;   1) 路径形状：CALL 链的层数，以及中途用 JUMP 换帧
+;      （原脚本此处上一行是被注释掉的 BEGIN —— 系统级切流程，不返回到调用方）
+;   2) IF/FOR 条件：名单用 LIST_COUNT 记数、循环变量当角色下标、
+;      「整列清零」紧跟「逐人写 1」
+;   3) 变量作用域：循环变量用 LOCAL / 用一个 #DIM 变量当角色号 /
+;      跨帧拼字符串
+; 每个变体只改一个自由度，其余与主场景完全相同，断言「正确语义」。
+; 哪个变体失败，就说明该自由度是错误表征的充分条件。
+;=============================================================
+;=============================================================
+; 名单库 —— ERB 层「逗号分隔串」的通行语义（不是引擎内建命令）：
+;   条数 = 逗号个数：名单串一律带尾逗号，"a,b," 是 2 条；漏掉尾逗号会少算一条。
+;   这里自带一份最小实现（下面两个 #FUNCTION），测试不依赖任何外部游戏目录。
+; 说明：这两个不是引擎内建命令，是 ERB 库函数；抽象测试必须保留同样的
+;       语义（尤其「带尾逗号」这一条），否则复现的不是同一个东西。
+;=============================================================
+@ARC_LIST_COUNT(_LIST)
+#FUNCTION
+#DIMS _LIST
+RETURNF STRCOUNT(_LIST, ",")
+
+@ARC_LIST_GET(_LIST, _INDEX)
+#FUNCTIONS
+#DIMS _LIST
+#DIM _INDEX
+#DIM ARC_LIST_INDEX_COMMA
+#DIM ARC_LIST_INDEX_LEFT
+#DIM ARC_LIST_INDEX_RIGHT
+#DIM _COUNT
+IF _INDEX < 0
+	RETURNF ""
+ENDIF
+ARC_LIST_INDEX_COMMA = -1
+ARC_LIST_INDEX_LEFT = -1
+_COUNT = 0
+WHILE 1
+	ARC_LIST_INDEX_COMMA = STRFINDU(_LIST, ",", ARC_LIST_INDEX_COMMA + 1)
+	IF _COUNT == _INDEX
+		ARC_LIST_INDEX_RIGHT = ARC_LIST_INDEX_COMMA
+		BREAK
+	ENDIF
+	IF ARC_LIST_INDEX_COMMA < 0
+		RETURNF ""
+	ENDIF
+	ARC_LIST_INDEX_LEFT = ARC_LIST_INDEX_COMMA
+	_COUNT ++
+WEND
+RETURNF SUBSTRINGU(_LIST, ARC_LIST_INDEX_LEFT + 1, ARC_LIST_INDEX_RIGHT - ARC_LIST_INDEX_LEFT - 1)
+
+@TEST_PATH_MIN
+#DIM FAILS
+#DIM FIX_I
+
+;-------------------------------------------------------------
+; 主场景：把整条路径走一遍
+;-------------------------------------------------------------
+CALL ARC_SETUP
+CALL ARC_SCENARIO
+CALL ARC_ASSERT_MAIN
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 变体：只改一个自由度
+;-------------------------------------------------------------
+CALL ARC_V_CALL_INSTEAD_OF_JUMP
+FAILS += RESULT
+CALL ARC_V_NO_BULK_CLEAR
+FAILS += RESULT
+CALL ARC_V_GLOBAL_LOOPVAR
+FAILS += RESULT
+CALL ARC_V_HELPER_CLEARS
+FAILS += RESULT
+CALL ARC_V_PARTY_NO_TAIL
+FAILS += RESULT
+CALL ARC_V_LOCAL_INDEX_FORM
+FAILS += RESULT
+
+DRAWLINE
+IF FAILS == 0
+	PRINTL ★ 全部断言通过（ALL PASS）★
+ELSE
+	PRINTFORML ★ 有 {FAILS} 条断言失败（ALL PASS 未达成）★
+ENDIF
+DRAWLINE
+RETURN FAILS
+
+;=============================================================
+;  环境
+;=============================================================
+@ARC_SETUP
+DELALLCHARA
+; 三名角色必须来自三个不同模板：本移植的逐角色变量按模板共享，
+; 同模板两人会读到同一格，会把「路径」问题与「存储」问题混在一起。
+ADDCHARA 0
+ADDCHARA 1
+ADDCHARA 2
+ARC_PARTY = "0,2,"
+ARC_PARTYNUM = 0
+ARC_STATE = 0
+ARC_DEPTH = 0
+ARC_ROWS = 0
+ARC_TITLE = ""
+VARSET CFLAG
+VARSET TFLAG
+RETURN
+
+;=============================================================
+;  主场景 —— 路径逐层对应：
+;    ARC_SCENARIO   = EVENTBUY_LIFE        （地图点击后进的那一层）
+;    ARC_MENU       = SHOP_LIFE_EVENTBUY_SUB14（SELECTCASE ARG:0 CASE 3）
+;    ARC_QST_START  = QUEST_MODE_START     （记名单人数、写广域变量）
+;    ARC_ACT_START  = START_TRAIN_COMMON   （末尾那一行：BEGIN 被注释，改 JUMP）
+;    ARC_TRAIN      = FL_TRAIN             （自行实现的行动主循环）
+;    ARC_USERCOM / ARC_TRAIN_EXIT / ARC_QST_TRAIN_EXIT
+;                                          （命令→结束→任务侧清理与逐人标记）
+;=============================================================
+@ARC_SCENARIO
+ARC_DEPTH += 1
+ARC_STATE = 2
+CALL ARC_MENU
+RETURN
+
+@ARC_MENU
+ARC_DEPTH += 1
+SELECTCASE 3
+	CASE 3
+		CALL ARC_QST_START
+ENDSELECT
+RETURN
+
+@ARC_QST_START
+#DIM CHARA_ID
+ARC_DEPTH += 1
+ARC_STATE = 3
+; 原脚本：FOR LOCAL, 0, CHARANUM 里按 LOCAL 写按角色数据（这一步是生效的）
+FOR LOCAL, 0, CHARANUM
+	CFLAG:LOCAL:6 = 1
+NEXT
+; 原脚本：QST_PARTYNUM = LIST_COUNT(_LIST_QST_PARTY)
+ARC_PARTYNUM = ARC_LIST_COUNT(ARC_PARTY)
+CALL ARC_ACT_START
+RETURN
+
+@ARC_ACT_START
+ARC_DEPTH += 1
+; 原脚本此处：;BEGIN TRAIN  /  JUMP FL_TRAIN
+JUMP ARC_TRAIN
+
+;=============================================================
+;  行动主循环 + 结束链
+;=============================================================
+@ARC_TRAIN
+ARC_DEPTH += 1
+ARC_STATE = 4
+WHILE 1
+	CALL ARC_USERCOM
+	BREAK
+WEND
+RETURN
+
+@ARC_USERCOM
+ARC_DEPTH += 1
+CALL ARC_TRAIN_EXIT
+RETURN
+
+@ARC_TRAIN_EXIT
+ARC_DEPTH += 1
+CALL ARC_QST_TRAIN_EXIT
+RETURN
+
+@ARC_QST_TRAIN_EXIT
+#DIM DYNAMIC CHARA_ID
+#DIM DYNAMIC IDX
+ARC_DEPTH += 1
+; 原脚本：CVARSET CFLAG, GETNUM(CFLAG,"档位参加フラグ"), 0
+CVARSET CFLAG, 5, 0
+; 原脚本：FOR LOCAL, 0, LIST_COUNT(_LIST_QST_PARTY)
+FOR LOCAL, 0, ARC_LIST_COUNT(ARC_PARTY)
+	CHARA_ID = TOINT(ARC_LIST_GET(ARC_PARTY, LOCAL))
+	; 原脚本：CFLAG:CHARA_ID:档位参加フラグ = 1
+	CFLAG:CHARA_ID:5 = 1
+	; 原脚本：CALL HO_TRAIN_EXIT_CALC_SATISFACTION(CHARA_ID)
+	CALL ARC_CALC, CHARA_ID
+NEXT
+; 原脚本：TFLAG:参加者数 = QST_PARTYNUM - 1
+TFLAG:0 = ARC_PARTYNUM - 1
+RETURN
+
+; 循环体里被 CALL 的助手：只读不写（对照变体里换成会清列的实现）
+@ARC_CALC(CHAR)
+#DIM CHAR
+#DIM RESULT2
+RESULT2 = CFLAG:CHAR:5
+RETURN RESULT2
+
+;=============================================================
+;  断言：主场景
+;=============================================================
+@ARC_ASSERT_MAIN
+#DIM FAILS
+#DIM CNT
+
+; A1 名单计数：原脚本用 "0,4," 这种带尾逗号的串
+CALL ASSERT_EQ, ARC_PARTYNUM, 2, "主 名单 0,2, 计数=2"
+FAILS += RESULT
+
+; A2/A3 逐人写 1 必须落地
+CALL ASSERT_EQ, CFLAG:0:5, 1, "主 名单成员0 标志读回1"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:5, 1, "主 名单成员2 标志读回1"
+FAILS += RESULT
+
+; A4 名单外的人不能被写上
+CALL ASSERT_EQ, CFLAG:1:5, 0, "主 名单外成员1 标志仍0"
+FAILS += RESULT
+
+; A5 由该标志决定的显示行（原脚本入选条件 CFLAG:i:档位参加フラグ）
+CNT = 0
+FOR LOCAL, 0, CHARANUM
+	SIF CFLAG:LOCAL:5
+		CNT += 1
+NEXT
+CALL ASSERT_EQ, CNT, 2, "主 参与者行数=2"
+FAILS += RESULT
+
+; A6 沿路径写下的广域变量仍可读（模拟 TFLAG:参加者数）
+CALL ASSERT_EQ, TFLAG:0, 1, "主 参加者数=名单数-1"
+FAILS += RESULT
+
+; A7 路径本身走完：进到行动界面时状态是 TRAIN(4) 而不是停在 SHOP(2)
+CALL ASSERT_EQ, ARC_STATE, 4, "主 走到行动界面"
+FAILS += RESULT
+
+RETURN FAILS
+
+;=============================================================
+;  变体 1：把 JUMP 换成 CALL（JUMP 一定会换帧并不返回，CALL 会返回）
+;=============================================================
+@ARC_V_CALL_INSTEAD_OF_JUMP
+#DIM FAILS
+CALL ARC_SETUP
+CALL ARC_SCENARIO_CALL
+CALL ASSERT_EQ, CFLAG:0:5, 1, "变体CALL 名单成员0 标志读回1"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:5, 1, "变体CALL 名单成员2 标志读回1"
+FAILS += RESULT
+RETURN FAILS
+
+@ARC_SCENARIO_CALL
+CALL ARC_MENU_CALL
+RETURN
+
+@ARC_MENU_CALL
+CALL ARC_QST_START_CALL
+RETURN
+
+@ARC_QST_START_CALL
+ARC_PARTYNUM = ARC_LIST_COUNT(ARC_PARTY)
+; 差别只有这一处：CALL 而不是 JUMP
+CALL ARC_TRAIN
+RETURN
+
+;=============================================================
+;  变体 2：不做整列清零，只逐人写（隔离 CVARSET 的影响）
+;=============================================================
+@ARC_V_NO_BULK_CLEAR
+#DIM FAILS
+CALL ARC_SETUP
+CALL ARC_MENU_NOCLEAR
+CALL ASSERT_EQ, CFLAG:0:5, 1, "变体无清零 名单成员0 标志读回1"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:5, 1, "变体无清零 名单成员2 标志读回1"
+FAILS += RESULT
+RETURN FAILS
+
+@ARC_MENU_NOCLEAR
+ARC_PARTYNUM = ARC_LIST_COUNT(ARC_PARTY)
+CALL ARC_TRAIN_EXIT_NOCLEAR
+RETURN
+
+@ARC_TRAIN_EXIT_NOCLEAR
+#DIM DYNAMIC CHARA_ID
+FOR LOCAL, 0, ARC_LIST_COUNT(ARC_PARTY)
+	CHARA_ID = TOINT(ARC_LIST_GET(ARC_PARTY, LOCAL))
+	CFLAG:CHARA_ID:5 = 1
+NEXT
+RETURN
+
+;=============================================================
+;  变体 3：循环变量不用 LOCAL，用一个广域变量
+;=============================================================
+@ARC_V_GLOBAL_LOOPVAR
+#DIM FAILS
+CALL ARC_SETUP
+ARC_PARTYNUM = ARC_LIST_COUNT(ARC_PARTY)
+CALL ARC_MENU_GLOOPVAR
+CALL ASSERT_EQ, CFLAG:0:5, 1, "变体广域循环变量 名单成员0 标志读回1"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:5, 1, "变体广域循环变量 名单成员2 标志读回1"
+FAILS += RESULT
+RETURN FAILS
+
+@ARC_MENU_GLOOPVAR
+#DIM DYNAMIC CHARA_ID
+CVARSET CFLAG, 5, 0
+FOR ARC_DEPTH, 0, ARC_LIST_COUNT(ARC_PARTY)
+	CHARA_ID = TOINT(ARC_LIST_GET(ARC_PARTY, ARC_DEPTH))
+	CFLAG:CHARA_ID:5 = 1
+NEXT
+RETURN
+
+;=============================================================
+;  变体 4（诊断）：循环体里被 CALL 的助手清掉同一列
+;  断言的是「这种情况下必然全 0」——用来把现场症状
+;  （标记全 0 而后面的计数照常生效）与调用顺序对上号。
+;=============================================================
+@ARC_V_HELPER_CLEARS
+#DIM FAILS
+CALL ARC_SETUP
+ARC_PARTYNUM = ARC_LIST_COUNT(ARC_PARTY)
+CALL ARC_MENU_HELPERCLEAR
+CALL ASSERT_EQ, CFLAG:0:5, 0, "诊断 助手清列后 名单成员0 为0（与现场症状同形）"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:5, 0, "诊断 助手清列后 名单成员2 为0（与现场症状同形）"
+FAILS += RESULT
+RETURN FAILS
+
+@ARC_MENU_HELPERCLEAR
+#DIM DYNAMIC CHARA_ID
+CVARSET CFLAG, 5, 0
+FOR LOCAL, 0, ARC_LIST_COUNT(ARC_PARTY)
+	CHARA_ID = TOINT(ARC_LIST_GET(ARC_PARTY, LOCAL))
+	CFLAG:CHARA_ID:5 = 1
+	CALL ARC_CALC_CLEARS, CHARA_ID
+NEXT
+RETURN
+
+@ARC_CALC_CLEARS(CHAR)
+#DIM CHAR
+CVARSET CFLAG, 5, 0
+RETURN 0
+
+;=============================================================
+;  变体 5：名单不带尾逗号（"0,2" vs "0,2," 的 LIST_COUNT 差异）
+;=============================================================
+@ARC_V_PARTY_NO_TAIL
+#DIM FAILS
+CALL ARC_SETUP
+ARC_PARTY = "0,2"
+CALL ASSERT_EQ, ARC_LIST_COUNT(ARC_PARTY), 1, "变体无尾逗号 名单计数=1（库语义=逗号数，第二人不可见）"
+FAILS += RESULT
+ARC_PARTYNUM = ARC_LIST_COUNT(ARC_PARTY)
+CALL ARC_MENU_NOCLEAR
+CALL ASSERT_EQ, CFLAG:0:5, 1, "变体无尾逗号 名单成员0 标志读回1"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:5, 0, "变体无尾逗号 名单成员2 未被访问（尾逗号缺失的必然后果）"
+FAILS += RESULT
+RETURN FAILS
+
+;=============================================================
+;  变体 6：写标志用 CFLAG:LOCAL 形式（原脚本里生效的那一处用的是这个形式）
+;=============================================================
+@ARC_V_LOCAL_INDEX_FORM
+#DIM FAILS
+CALL ARC_SETUP
+ARC_PARTYNUM = ARC_LIST_COUNT(ARC_PARTY)
+CVARSET CFLAG, 5, 0
+FOR LOCAL, 0, ARC_LIST_COUNT(ARC_PARTY)
+	; 注意：这里直接用 LOCAL 当角色号，与名单内容是否一致是两件事
+	CFLAG:LOCAL:5 = 1
+NEXT
+CALL ASSERT_EQ, CFLAG:0:5, 1, "变体LOCAL形式 角色0 标志读回1"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:5, 0, "变体LOCAL形式 角色2 未被写(=0，证明两种写法不等价)"
+FAILS += RESULT
+RETURN FAILS
+
+
+;=============================================================
+; 组56 —— 「点地图右侧的房间（房间）→ 入室事件 → 画面切换」路径抽象
+;
+; 对症症状（外部游戏实测，只取可观察部分）：
+;   在据点的地图上点一下右栏里的【房间】房间，画面直接跳进档位界面；
+;   而按预期，点房间只应「移动主角」，是否发生事件、发生什么事件，
+;   取决于任务的事件表（触发条件 / 类型 / 状态 / 是否已执行）。
+;
+; 本组不含任何游戏业务语义，只保留这条路径上的四类要素：
+;   1) 按钮分派：按钮号区间 + 当前模式门槛 + 「点自己所在房间」早退
+;   2) 移动：过移动限制后改当前所在地；档位A下移动完才跑入室事件
+;   0) 语法坑（写测试时就被咬了一次）：字符串变量/数组格的裸赋值 `=` 拿到的是
+;      **原样文本**（X = "AB" 得到带引号的 "AB"，长度 4），要取字面量必须用 `'=`。
+;      本组所有字符串写入都用 `'=`。
+;   3) 事件表读取：一格的值有三种去处 —— 数字走 RESULT、字符串走 RESULTS、
+;      空当「没有这一项」返回 -1（且 RESULTS 被清空）
+;   4) 事件分派：按房间匹配 → 按触发条件过滤 → ONCE/已执行/停用过滤 →
+;      按 ID 拼函数名调用，调用失败（无此函数）要能被 CATCH 住且不置已执行
+;
+; 第 4 条里有两个最容易搞错的地方，本组专门盯：
+;   a) 过滤命中的行用 SIF+RETURN 时，退的是整个分派函数，不是「跳过这一行」，
+;      也就是遇到停用事件后，后面的行一行都不会跑；
+;   b) 事件函数不存在时，已执行标志必须保持 0（否则事件被永久吞掉）。
+;=============================================================
+@TEST_EDGE_PATH
+#DIM FAILS
+
+CALL EDGE_RESET
+
+;-------------------------------------------------------------
+; 1) 按钮分派的门槛
+;-------------------------------------------------------------
+CALL EDGE_RESET
+CALL EDGE_CLICK_ROOM, 3
+CALL ASSERT_EQ, RESULT, 0, "R1 任务模式下点别的房间：成功"
+FAILS += RESULT
+CALL ASSERT_EQ, EDGE_MOVE_COUNT, 1, "R1 发生一次移动"
+FAILS += RESULT
+CALL ASSERT_EQ, EDGE_MASTER_ROOM, 3, "R1 所在地更新为 3"
+FAILS += RESULT
+
+CALL EDGE_RESET
+CALL EDGE_CLICK_ROOM, EDGE_MASTER_ROOM
+CALL ASSERT_EQ, RESULT, -3, "R2 点自己所在房间：早退"
+FAILS += RESULT
+CALL ASSERT_EQ, EDGE_MOVE_COUNT, 0, "R2 点自己所在房间：不移动"
+FAILS += RESULT
+CALL ASSERT_EQ, EDGE_EVENT_RAN, 0, "R2 点自己所在房间：不跑事件"
+FAILS += RESULT
+
+CALL EDGE_RESET
+CALL EDGE_CLICK_ROOM, 999
+CALL ASSERT_EQ, RESULT, -1, "R3 超出行号范围：拒绝"
+FAILS += RESULT
+CALL ASSERT_EQ, EDGE_MOVE_COUNT, 0, "R3 超范围：不移动"
+FAILS += RESULT
+
+CALL EDGE_RESET
+EDGE_MODE = 5
+CALL EDGE_CLICK_ROOM, 3
+CALL ASSERT_EQ, RESULT, -2, "R4 模式不在{居住区,任务}：拒绝"
+FAILS += RESULT
+CALL ASSERT_EQ, EDGE_MOVE_COUNT, 0, "R4 模式不符：不移动"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 2) 事件表读取的三种去处
+;-------------------------------------------------------------
+CALL EDGE_RESET
+CALL EDGE_GET_EVENT_LIST, 0, "ROOM_IDX"
+CALL ASSERT_EQ, RESULT, 3, "T1 数字格走 RESULT"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS, "", "T1 数字格不写 RESULTS"
+FAILS += RESULT
+
+CALL EDGE_GET_EVENT_LIST, 0, "EVENT_TRIGGER"
+CALL ASSERT_SEQ, RESULTS, "ENTER_ROOM", "T2 字符串格走 RESULTS"
+FAILS += RESULT
+
+CALL EDGE_GET_EVENT_LIST, 0, "NOSUCHFIELD"
+CALL ASSERT_EQ, RESULT, -1, "T3 未知列：返回 -1"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS, "", "T3 未知列：RESULTS 被清空"
+FAILS += RESULT
+
+CALL EDGE_GET_EVENT_LIST, 9, "ROOM_IDX"
+CALL ASSERT_EQ, RESULT, -1, "T4 空行：返回 -1（空与缺项不可区分）"
+FAILS += RESULT
+
+CALL EDGE_BARE_ASSIGN_DEMO
+CALL ASSERT_SEQ, RESULTS, "CELL", "T5 字符串赋值不加 % = 字面量（ERB 的坑）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 3) 入室事件分派：房间 / 触发条件过滤
+;-------------------------------------------------------------
+CALL EDGE_RESET
+CALL EDGE_EXEC_ENTER_EVENT, 3
+CALL ASSERT_EQ, EDGE_EVENT_RAN, 1, "E1 只有房间 3 的那一行跑"
+FAILS += RESULT
+CALL ASSERT_SEQ, EDGE_RAN_IDS, "101,", "E1 跑的是 ID=101 的脚本"
+FAILS += RESULT
+CALL ASSERT_SEQ, EDGE_EVT:0:3, "1", "E1 执行成功：已执行标志置 1"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 4) ONCE + 已执行 → 不跑
+;-------------------------------------------------------------
+CALL EDGE_RESET
+EDGE_EVT:0:3 '= "1"
+CALL EDGE_EXEC_ENTER_EVENT, 3
+CALL ASSERT_EQ, EDGE_EVENT_RAN, 0, "E2 ONCE 且已执行：不跑"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 5) 停用事件：SIF+RETURN 退的是整个函数
+;-------------------------------------------------------------
+CALL EDGE_RESET
+EDGE_EVT:0:4 '= "DEACTIVE"
+EDGE_EVTNUM = 2
+EDGE_EVT:1:0 '= "3"
+EDGE_EVT:1:1 '= "ENTER_ROOM"
+EDGE_EVT:1:2 '= "ONCE"
+EDGE_EVT:1:3 '= "0"
+EDGE_EVT:1:4 '= "ACTIVE"
+EDGE_EVT:1:5 '= "103"
+CALL EDGE_EXEC_ENTER_EVENT, 3
+CALL ASSERT_EQ, EDGE_EVENT_RAN, 0, "E3 停用事件：不跑"
+FAILS += RESULT
+CALL ASSERT_EQ, EDGE_MARK_AFTER_DEACTIVE, 0, "E3 停用事件后面的行也没跑（RETURN 退整函数）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 6) 事件函数不存在：CATCH 住，且不置已执行
+;-------------------------------------------------------------
+CALL EDGE_RESET
+EDGE_EVT:0:5 '= "999"
+CALL EDGE_EXEC_ENTER_EVENT, 3
+CALL ASSERT_EQ, EDGE_EVENT_RAN, 0, "E4 无此事件函数：没跑"
+FAILS += RESULT
+CALL ASSERT_SEQ, EDGE_EVT:0:3, "0", "E4 无此事件函数：已执行标志保持 0"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 7) 真实事件表的缺键行：空单元格是缺键，不是理想化的完整记录
+;    C# 依据是：空字符串仍是合法字符串值，未知/未提供数据项按空值路径读取；
+;    事件字段的过滤与回写是本夹具的业务分派规格，本组同时钉住当前引擎实际结果。
+;-------------------------------------------------------------
+; P2-a：缺 IS_EVENT_EXECUTED。首次成功调用仍会回写固定表格的该单元，
+;        所以第二次进入不再运行（真实数据形状，不是理想语义）。
+CALL EDGE_RESET
+EDGE_EVT:0:3 '= ""
+EDGE_EVT:0:5 '= "101"
+CALL EDGE_EXEC_ENTER_EVENT, 3
+CALL EDGE_EXEC_ENTER_EVENT, 3
+CALL ASSERT_EQ, EDGE_EVENT_RAN, 1, "P2-a 缺 IS_EVENT_EXECUTED：第二次不再跑（实际行为）"
+FAILS += RESULT
+
+; P2-b：缺 EVENT_STATE。空值不等于 DEACTIVE，事件仍会运行。
+CALL EDGE_RESET
+EDGE_EVT:0:4 '= ""
+EDGE_EVT:0:5 '= "103"
+CALL EDGE_EXEC_ENTER_EVENT, 3
+CALL ASSERT_EQ, EDGE_EVENT_RAN, 1, "P2-b 缺 EVENT_STATE：不会当成 DEACTIVE"
+FAILS += RESULT
+CALL ASSERT_EQ, EDGE_MARK_AFTER_DEACTIVE, 1, "P2-b 缺 EVENT_STATE：事件确实继续执行"
+FAILS += RESULT
+
+; P2-c：缺 EVENT_TYPE。空值不等于 ONCE，即使已执行值为 1 仍会运行。
+CALL EDGE_RESET
+EDGE_EVT:0:2 '= ""
+EDGE_EVT:0:3 '= "1"
+EDGE_EVT:0:5 '= "103"
+CALL EDGE_EXEC_ENTER_EVENT, 3
+CALL ASSERT_EQ, EDGE_EVENT_RAN, 1, "P2-c 缺 EVENT_TYPE：不会当成 ONCE"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 8) 端到端：点房间 → 移动 → 入室事件改模式 → 按名单打参加标志
+;-------------------------------------------------------------
+CALL EDGE_RESET
+DELALLCHARA
+ADDCHARA 0
+ADDCHARA 1
+ADDCHARA 1
+EDGE_PARTY '= "0,1,2,"
+CALL EDGE_CLICK_ROOM, 3
+CALL ASSERT_EQ, EDGE_MOVE_COUNT, 1, "E5 点洞窟：移动一次"
+FAILS += RESULT
+CALL ASSERT_EQ, EDGE_MODE, 8, "E5 入室事件把模式改成「慰安」"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:0:1, 1, "E5 名单成员 0 打了参加标志"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:1:1, 1, "E5 名单成员 1 打了参加标志"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:2:1, 1, "E5 名单成员 2 打了参加标志"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:1:1 + CFLAG:2:1, 2, "E5 标志各写各的（不是共用一格）"
+FAILS += RESULT
+
+DRAWLINE
+IF FAILS == 0
+	PRINTL ★ 全部断言通过（组56）★
+ELSE
+	PRINTFORML ★ 组56 有 {FAILS} 条断言失败 ★
+ENDIF
+DRAWLINE
+RETURN FAILS
+
+;=============================================================
+; 夹具实现（全局量声明在同名 .ERH 里 —— .ERB 顶层的 #DIM/#DIMS 不生效）
+;=============================================================
+; 裸赋值演示：证明 RESULTS = CELL 拿到的是字面量 "CELL"
+; （函数名不要带 PROBE_ —— 组39 会用 ENUMFUNCWITH("PROBE_") 数全局函数名）
+@EDGE_BARE_ASSIGN_DEMO
+#DIMS CELL
+CELL = "真值"
+VARSET RESULTS
+RESULTS = CELL
+RETURN
+
+@EDGE_RESET
+VARSET EDGE_EVT
+VARSET EDGE_RAN_IDS
+EDGE_PARTY '= ""
+EDGE_MASTER_ROOM = 0
+EDGE_MODE = EDGE_MODE_B
+EDGE_MOVE_COUNT = 0
+EDGE_EVENT_RAN = 0
+EDGE_MARK_AFTER_DEACTIVE = 0
+; 默认一行：房间 3，入室触发，一次性，未执行，有效，事件 101
+EDGE_EVTNUM = 1
+EDGE_EVT:0:0 '= "3"
+EDGE_EVT:0:1 '= "ENTER_ROOM"
+EDGE_EVT:0:2 '= "ONCE"
+EDGE_EVT:0:3 '= "0"
+EDGE_EVT:0:4 '= "ACTIVE"
+EDGE_EVT:0:5 '= "101"
+RETURN
+
+;-------------------------------------------------------------
+; 按钮分派：房间号 → 移动 → （档位A）入室事件
+;   RESULT: 0 成功 / -1 房间号越界 / -2 模式不符 / -3 点的是自己所在房间
+;-------------------------------------------------------------
+@EDGE_CLICK_ROOM(ROOM_IDX)
+#DIM ROOM_IDX
+; 门槛 1：模式必须是「居住区」或「任务」
+IF EDGE_MODE != EDGE_MODE_A && EDGE_MODE != EDGE_MODE_B
+	RETURN -2
+ENDIF
+; 门槛 2：房间号范围
+IF ROOM_IDX < 0 || ROOM_IDX > EDGE_HO_MAX_ROOMNUM
+	RETURN -1
+ENDIF
+; 门槛 3：点自己所在房间 = 什么都不做
+IF ROOM_IDX == EDGE_MASTER_ROOM
+	RETURN -3
+ENDIF
+CALL EDGE_MOVE_MASTER, ROOM_IDX
+RETURN 0
+
+@EDGE_MOVE_MASTER(ROOM_IDX)
+#DIM ROOM_IDX
+EDGE_MOVE_COUNT += 1
+EDGE_MASTER_ROOM = ROOM_IDX
+; 档位A下，移动完才跑「入室事件」
+IF EDGE_MODE == EDGE_MODE_B
+	CALL EDGE_EXEC_ENTER_EVENT, ROOM_IDX
+ENDIF
+RETURN
+
+;-------------------------------------------------------------
+; 事件表读取：一格的三种去处
+;   数字 → RESULT；字符串 → RESULTS；空/未知列 → -1（RESULTS 被清空）
+;-------------------------------------------------------------
+@EDGE_GET_EVENT_LIST(IDX, DATANAME)
+#DIM IDX
+#DIMS DATANAME
+#DIMS CELL
+VARSET RESULTS
+SELECTCASE DATANAME
+	CASE "ROOM_IDX"
+		CELL = %EDGE_EVT:IDX:0%
+	CASE "EVENT_TRIGGER"
+		CELL = %EDGE_EVT:IDX:1%
+	CASE "EVENT_TYPE"
+		CELL = %EDGE_EVT:IDX:2%
+	CASE "IS_EVENT_EXECUTED"
+		CELL = %EDGE_EVT:IDX:3%
+	CASE "EVENT_STATE"
+		CELL = %EDGE_EVT:IDX:4%
+	CASE "EVENT_ID"
+		CELL = %EDGE_EVT:IDX:5%
+	CASEELSE
+		RETURN -1
+ENDSELECT
+SIF CELL == ""
+	RETURN -1
+ISNUMERIC CELL
+IF RESULT
+	RETURN TOINT(CELL)
+ENDIF
+; 注意：字符串赋值不加 % 就是**字面量**（RESULTS = CELL 得到字符串 "CELL"），
+; 所以要写成 %CELL% 才是取变量的值。这条是 ERB 的坑，本组单独钉一条断言。
+RESULTS = %CELL%
+RETURN
+
+;-------------------------------------------------------------
+; 入室事件分派
+;-------------------------------------------------------------
+@EDGE_EXEC_ENTER_EVENT(ROOM_IDX)
+#DIM ROOM_IDX
+#DIM  DYNAMIC EVENT_ROOM_IDX
+#DIM  DYNAMIC EVENT_LIST_IDX
+#DIMS DYNAMIC EVENT_TRIGGER
+#DIMS DYNAMIC EVENT_TYPE
+#DIMS DYNAMIC EVENT_STATE
+#DIM  DYNAMIC IS_EVENT_EXECUTED
+#DIM  DYNAMIC EVENT_ID
+
+FOR EVENT_LIST_IDX, 0, EDGE_EVTNUM
+	CALL EDGE_GET_EVENT_LIST, EVENT_LIST_IDX, "ROOM_IDX"
+	EVENT_ROOM_IDX = RESULT
+	IF ROOM_IDX == EVENT_ROOM_IDX
+		CALL EDGE_GET_EVENT_LIST, EVENT_LIST_IDX, "EVENT_TRIGGER"
+		EVENT_TRIGGER = %RESULTS%
+		IF EVENT_TRIGGER == "ENTER_ROOM" || EVENT_TRIGGER == "COLIDE_PLAYER"
+			CALL EDGE_GET_EVENT_LIST, EVENT_LIST_IDX, "EVENT_TYPE"
+			EVENT_TYPE = %RESULTS%
+			CALL EDGE_GET_EVENT_LIST, EVENT_LIST_IDX, "IS_EVENT_EXECUTED"
+			IS_EVENT_EXECUTED = RESULT
+			CALL EDGE_GET_EVENT_LIST, EVENT_LIST_IDX, "EVENT_STATE"
+			EVENT_STATE = %RESULTS%
+			; 停用或「一次性且已执行」→ 整个分派函数退出（不是跳过这一行）
+			SIF (EVENT_TYPE == "ONCE" && IS_EVENT_EXECUTED == 1) || EVENT_STATE == "DEACTIVE"
+				RETURN
+			CALL EDGE_GET_EVENT_LIST, EVENT_LIST_IDX, "EVENT_ID"
+			EVENT_ID = RESULT
+			TRYCCALLFORM EDGE_EVENT_{EVENT_ID}
+				; 只有真的跑成功才置「已执行」，否则事件会被永久吞掉
+				EDGE_EVT:EVENT_LIST_IDX:3 '= "1"
+			CATCH
+				; 无此事件函数：什么都不做
+			ENDCATCH
+		ENDIF
+	ENDIF
+NEXT
+RETURN
+
+;-------------------------------------------------------------
+; 事件脚本（真实游戏里对应 QST_QUEST_{任务}_EVENT_{ID}）
+;-------------------------------------------------------------
+@EDGE_EVENT_101
+#DIM DYNAMIC EDGE_PARTY_IDX
+#DIM DYNAMIC CHARA_ID
+EDGE_EVENT_RAN += 1
+EDGE_RAN_IDS += "101,"
+; 入室即转「档位B」
+EDGE_MODE = EDGE_MODE_C
+; 按名单逐人打参加标志
+FOR EDGE_PARTY_IDX, 0, EDGE_LIST_COUNT(EDGE_PARTY)
+	CHARA_ID = TOINT(EDGE_LIST_GET(EDGE_PARTY, EDGE_PARTY_IDX))
+
+
+	CFLAG:CHARA_ID:1 = 1
+NEXT
+RETURN
+
+@EDGE_EVENT_103
+EDGE_EVENT_RAN += 1
+EDGE_RAN_IDS += "103,"
+EDGE_MARK_AFTER_DEACTIVE = 1
+RETURN
+
+;-------------------------------------------------------------
+; 名单：逗号分隔串（条数 = 逗号个数；名单串一律带尾逗号）
+;-------------------------------------------------------------
+@EDGE_LIST_COUNT(LIST)
+#FUNCTION
+#DIMS LIST
+RETURNF STRCOUNT(LIST, ",")
+
+@EDGE_LIST_GET(LIST, IDX)
+#FUNCTIONS
+#DIMS LIST
+#DIM IDX
+#DIM STARTPOS
+#DIM ENDPOS
+#DIM FIX_K
+#DIM FIX_P
+IF IDX < 0
+	RETURNF ""
+ENDIF
+; 口径：SUBSTRINGU(s, 起点, 长度) 起点 0 起算；
+;       STRFINDU(s, 子串, 起点) 的第三参数是「从哪个字开始找」。
+STARTPOS = 0
+FOR FIX_K, 0, IDX
+	FIX_P = STRFINDU(LIST, ",", STARTPOS)
+	IF FIX_P < 0
+		RETURNF ""
+	ENDIF
+	STARTPOS = FIX_P + 1
+NEXT
+ENDPOS = STRFINDU(LIST, ",", STARTPOS)
+IF ENDPOS < 0
+	RETURNF ""
+ENDIF
+RETURNF SUBSTRINGU(LIST, STARTPOS, ENDPOS - STARTPOS)
+
+
+;=============================================================
+; 组57：结算 → 分派处理器（抽象命名，不含业务词汇）
+;
+; 被抽象的形状（只有三类要素）：
+;   ① 结果是一个 0..3 的四档量：NONE / FIRST / SECOND / THIRD
+;   ② 结果 → 处理器编号的映射（`SETTLE_TARGET_*`）；未命中表示没有处理器
+;   ③ 处理器自身的副作用（改档位 / 置标记），且同一处理器只处理一次
+;
+; 两个最容易出事的点，本组专门钉住：
+;   · 结果**没被初始化**（= NONE）时，绝不能落到 SECOND 那一档
+;   · 各处理器里同名的局部常量 `HANDLER_NO` 必须各算各的
+;=============================================================
+
+;-------------------------------------------------------------
+; 一：结果为 FIRST —— 档位不变、标记为 0
+;-------------------------------------------------------------
+@SCN_FIRST_OUTCOME
+#DIM FAILS
+CALL SETTLE_RESET
+CALL SETTLE_RUN, SETTLE_FIRST
+CALL ASSERT_EQ, SETTLE_OUTCOME, SETTLE_FIRST,   "A1 结果记为 FIRST"
+FAILS += RESULT
+CALL ASSERT_EQ, SETTLE_TARGET, SETTLE_TARGET_A, "A1 映射到处理器 A"
+FAILS += RESULT
+CALL ASSERT_EQ, SETTLE_MODE, SETTLE_MODE_A,     "A1 档位保持不变"
+FAILS += RESULT
+CALL ASSERT_EQ, SETTLE_MARK, 0,                 "A1 标记仍为 0"
+FAILS += RESULT
+CALL ASSERT_EQ, SETTLE_RUNS_A, 1,               "A1 处理器 A 跑了一次"
+FAILS += RESULT
+CALL ASSERT_EQ, SETTLE_RUNS_B, 0,               "A1 处理器 B 一次都没跑"
+FAILS += RESULT
+RETURN FAILS
+
+;-------------------------------------------------------------
+; 二：结果为 SECOND —— 档位切换、标记置 1
+;-------------------------------------------------------------
+@SCN_SECOND_OUTCOME
+#DIM FAILS
+CALL SETTLE_RESET
+CALL SETTLE_RUN, SETTLE_SECOND
+CALL ASSERT_EQ, SETTLE_OUTCOME, SETTLE_SECOND,  "A2 结果记为 SECOND"
+FAILS += RESULT
+CALL ASSERT_EQ, SETTLE_TARGET, SETTLE_TARGET_B, "A2 映射到处理器 B"
+FAILS += RESULT
+CALL ASSERT_EQ, SETTLE_MODE, SETTLE_MODE_B,     "A2 档位切到 B"
+FAILS += RESULT
+CALL ASSERT_EQ, SETTLE_MARK, 1,                 "A2 标记置 1"
+FAILS += RESULT
+CALL ASSERT_EQ, SETTLE_RUNS_B, 1,               "A2 处理器 B 跑了一次"
+FAILS += RESULT
+CALL ASSERT_EQ, SETTLE_RUNS_A, 0,               "A2 处理器 A 一次都没跑"
+FAILS += RESULT
+RETURN FAILS
+
+;-------------------------------------------------------------
+; 三：结果未初始化 —— 不结算、档位不动
+;-------------------------------------------------------------
+@SCN_NONE_OUTCOME
+#DIM FAILS
+CALL SETTLE_RESET
+CALL ASSERT_EQ, SETTLE_OUTCOME, SETTLE_NONE,  "A3 复位后结果就是 NONE"
+FAILS += RESULT
+CALL SETTLE_RUN, SETTLE_NONE
+CALL ASSERT_EQ, SETTLE_TARGET, -1,            "A3 NONE：没有处理器"
+FAILS += RESULT
+CALL ASSERT_EQ, SETTLE_MODE, SETTLE_MODE_A,   "A3 NONE：档位原样不动"
+FAILS += RESULT
+CALL ASSERT_EQ, SETTLE_MARK, 0,               "A3 NONE：标记仍为 0"
+FAILS += RESULT
+CALL ASSERT_EQ, SETTLE_RUNS_A + SETTLE_RUNS_B, 0, "A3 NONE：一个处理器都没跑"
+FAILS += RESULT
+RETURN FAILS
+
+;-------------------------------------------------------------
+; 四：结果为 THIRD —— 与 NONE 同待遇
+;-------------------------------------------------------------
+@SCN_THIRD_OUTCOME
+#DIM FAILS
+CALL SETTLE_RESET
+CALL SETTLE_RUN, SETTLE_THIRD
+CALL ASSERT_EQ, SETTLE_TARGET, -1,          "A4 THIRD：没有处理器"
+FAILS += RESULT
+CALL ASSERT_EQ, SETTLE_MODE, SETTLE_MODE_A, "A4 THIRD：档位不动"
+FAILS += RESULT
+CALL ASSERT_EQ, SETTLE_RUNS_B, 0,           "A4 THIRD：处理器 B 没跑"
+FAILS += RESULT
+RETURN FAILS
+
+;-------------------------------------------------------------
+; 五：各处理器里同名的局部常量各算各的
+;-------------------------------------------------------------
+@SCN_LOCAL_CONST
+#DIM FAILS
+CALL SETTLE_RESET
+CALL SETTLE_HANDLER_4
+CALL ASSERT_EQ, SETTLE_SEEN, 4, "A5 处理器 4 里读到 4"
+FAILS += RESULT
+CALL SETTLE_HANDLER_5
+CALL ASSERT_EQ, SETTLE_SEEN, 5, "A5 处理器 5 里读到 5"
+FAILS += RESULT
+CALL SETTLE_HANDLER_4
+CALL ASSERT_EQ, SETTLE_SEEN, 4, "A5 再调处理器 4 仍读到 4（没被覆盖）"
+FAILS += RESULT
+RETURN FAILS
+
+;-------------------------------------------------------------
+; 六：端到端 —— 同一处理器重复结算不重复处理
+;-------------------------------------------------------------
+@SCN_END_TO_END
+#DIM FAILS
+CALL SETTLE_RESET
+CALL SETTLE_OPEN_CASE
+CALL ASSERT_EQ, SETTLE_OPEN, 1,             "A6 开场后处于打开状态"
+FAILS += RESULT
+CALL SETTLE_RUN, SETTLE_SECOND
+CALL ASSERT_EQ, SETTLE_OPEN, 0,             "A6 结算后离开打开状态"
+FAILS += RESULT
+CALL ASSERT_EQ, SETTLE_MODE, SETTLE_MODE_B, "A6 档位切到 B"
+FAILS += RESULT
+CALL SETTLE_RUN, SETTLE_SECOND
+CALL ASSERT_EQ, SETTLE_RUNS_B, 1,           "A6 重复结算不重复跑处理器 B"
+FAILS += RESULT
+RETURN FAILS
+
+;=============================================================
+; 被检模型（夹具实现）
+;=============================================================
+
+@SETTLE_RESET
+SETTLE_OUTCOME = SETTLE_NONE
+SETTLE_TARGET = -1
+SETTLE_MODE = SETTLE_MODE_A
+SETTLE_MARK = 0
+SETTLE_OPEN = 0
+SETTLE_RUNS_A = 0
+SETTLE_RUNS_B = 0
+SETTLE_SEEN = -1
+FOR LOCAL, 0, 8
+	SETTLE_DONE:LOCAL = 0
+NEXT
+SETTLE_DONE:0 = 1
+RETURN
+
+@SETTLE_OPEN_CASE
+SETTLE_OPEN = 1
+RETURN
+
+;-------------------------------------------------------------
+; 结算：结果 → 处理器编号 → 按编号拼名调用。
+; NONE / THIRD 没有处理器；同一处理器只处理一次。
+;-------------------------------------------------------------
+@SETTLE_RUN(OUTCOME)
+#DIM OUTCOME
+SETTLE_OUTCOME = OUTCOME
+SETTLE_TARGET = -1
+SIF OUTCOME == SETTLE_FIRST
+	SETTLE_TARGET = SETTLE_TARGET_A
+SIF OUTCOME == SETTLE_SECOND
+	SETTLE_TARGET = SETTLE_TARGET_B
+SETTLE_OPEN = 0
+SIF SETTLE_TARGET < 0
+	RETURN
+SIF SETTLE_DONE:SETTLE_TARGET
+	RETURN
+TRYCCALLFORM SETTLE_HANDLER_{SETTLE_TARGET}
+	SETTLE_DONE:SETTLE_TARGET = 1
+CATCH
+ENDCATCH
+RETURN
+
+;-------------------------------------------------------------
+; 处理器 4
+;-------------------------------------------------------------
+@SETTLE_HANDLER_4
+#DIM CONST HANDLER_NO = 4
+SETTLE_SEEN = HANDLER_NO
+SETTLE_RUNS_A += 1
+RETURN
+
+;-------------------------------------------------------------
+; 处理器 5
+;-------------------------------------------------------------
+@SETTLE_HANDLER_5
+#DIM CONST HANDLER_NO = 5
+SETTLE_SEEN = HANDLER_NO
+SETTLE_RUNS_B += 1
+SETTLE_MODE = SETTLE_MODE_B
+SETTLE_MARK = 1
+RETURN
+
+;-------------------------------------------------------------
+; 组入口
+;-------------------------------------------------------------
+@TEST_SETTLE_PATH
+#DIM FAILS
+CALL SCN_FIRST_OUTCOME
+FAILS += RESULT
+CALL SCN_SECOND_OUTCOME
+FAILS += RESULT
+CALL SCN_NONE_OUTCOME
+FAILS += RESULT
+CALL SCN_THIRD_OUTCOME
+FAILS += RESULT
+CALL SCN_LOCAL_CONST
+FAILS += RESULT
+CALL SCN_END_TO_END
+FAILS += RESULT
+RETURN FAILS

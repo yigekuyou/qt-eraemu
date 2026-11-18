@@ -1,0 +1,9 @@
+; File-level declarations deliberately exercise global storage, not function-private arrays.
+#DIM MUT_I1, 4
+#DIM MUT_I2, 3, 3
+#DIM MUT_I3, 2, 2, 2
+#DIMS MUT_S1, 3
+#DIMS MUT_S2, 3, 3
+#DIMS MUT_S3, 2, 2, 2
+#DIM CHARADATA MUT_CI, 4
+#DIMS CHARADATA MUT_CS, 3

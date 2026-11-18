@@ -20,6 +20,7 @@
 import pathlib
 import re
 import sys
+from run_example_contracts import CONTRACTS
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ERB_DIR = ROOT / "test/example/ERB"
@@ -32,8 +33,25 @@ def erb_files() -> dict[str, pathlib.Path]:
     return {p.relative_to(ERB_DIR).as_posix(): p for p in sorted(ERB_DIR.rglob("*.ERB"))}
 
 
-def has_assertion(path: pathlib.Path) -> bool:
-    return bool(ASSERT_CALL.search(path.read_text(encoding="utf-8", errors="replace")))
+def has_assertion(path: pathlib.Path, visited=None) -> bool:
+    visited = set() if visited is None else visited
+    if path in visited:
+        return False
+    visited.add(path)
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if ASSERT_CALL.search(text):
+        return True
+    # Direct scene entries may delegate to assertion-bearing deep fixtures.
+    if not re.match(r"^\d+_", path.name):
+        return False
+    definitions = set(FUNCTION_DECL.findall(text))
+    scene = str(int(path.name.split("_", 1)[0]))
+    if any(name in definitions for name, _ in CONTRACTS.get(scene, [])):
+        return True
+    calls = set(re.findall(r"^CALL ([A-Za-z_][A-Za-z0-9_]*)", text, re.M))
+    return any(calls.intersection(FUNCTION_DECL.findall(other.read_text(encoding="utf-8")))
+               and has_assertion(other, visited)
+               for other in ERB_DIR.rglob("*.ERB") if other != path)
 
 
 def load_roles() -> dict[str, tuple[str, str]]:
@@ -89,11 +107,12 @@ def main() -> int:
                             f" {'/'.join(sorted(names)[:3])}（原因：{reason}）")
 
     # 游戏用法组复用本闸门，不另设清单和可执行校验脚本。
-    semantic_file = files.get("67_GAME_SEMANTICS.ERB")
+    semantic_file = files.get("26_LOAD_SEMANTICS.ERB")
     if semantic_file is None:
-        problems.append("[语义组] 缺少 67_GAME_SEMANTICS.ERB")
+        problems.append("[语义组] 缺少 26_LOAD_SEMANTICS.ERB")
     else:
         text = semantic_file.read_text(encoding="utf-8")
+        text = text[text.index("@TEST_GAME_SEMANTICS"): ]
         code = [line.strip() for line in text.splitlines()
                 if line.strip() and not line.lstrip().startswith(";")]
         names = []

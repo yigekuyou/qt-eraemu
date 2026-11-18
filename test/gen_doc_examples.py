@@ -264,7 +264,7 @@ def write_manifest(rows):
 
 def run_engine() -> tuple[int, str]:
     runner = ROOT / "test/run_example.sh"
-    erb = ROOT / "test/example/ERB/35_DOC_SMOKE.ERB"
+    erb = ROOT / "test/example/ERB/21_DOC_SMOKE.ERB"
     original = erb.read_bytes()
     anchor = 'PRINTL == 组35'.encode('utf-8')
     if original.count(anchor) != 1:
@@ -272,7 +272,7 @@ def run_engine() -> tuple[int, str]:
     try:
         erb.write_bytes(original.replace(anchor, b"MEASURE_ON = 1\n" + anchor, 1))
         completed = subprocess.run(
-            [str(runner), "35"], cwd=ROOT, text=True,
+            [str(runner), "21"], cwd=ROOT, text=True,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )
     finally:

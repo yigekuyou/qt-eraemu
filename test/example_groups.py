@@ -1,118 +1,83 @@
 #!/usr/bin/env python3
-"""Run the 30 public example themes without mixing legacy scenario state."""
+"""List and validate the 30 real example scenes, or run the full suite."""
 import argparse
-import collections
 import pathlib
 import re
 import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-REGISTRY = ROOT / "test/example_groups.tsv"
-MAIN = ROOT / "test/example/ERB/MAIN.ERB"
-RUNNER = ROOT / "test/run_example.sh"
+REGISTRY = ROOT / 'test/example_groups.tsv'
+ERB = ROOT / 'test/example/ERB'
 
 
 def load_groups():
     groups = {}
-    for line in REGISTRY.read_text(encoding="utf-8").splitlines():
-        if not line or line.startswith("#"):
+    for line in REGISTRY.read_text(encoding='utf-8').splitlines():
+        if not line or line.startswith('#'):
             continue
-        number, name, scenarios = line.split("\t")
+        number, name, filename = line.split('\t')
         number = int(number)
         if number in groups:
-            raise ValueError(f"duplicate theme: {number}")
-        groups[number] = (name, [int(case) for case in scenarios.split(",")])
+            raise ValueError(f'duplicate scene: {number}')
+        groups[number] = (name, filename)
     if sorted(groups) != list(range(1, 31)):
-        raise ValueError("public themes must be exactly 1..30")
+        raise ValueError('scenes must be exactly 1..30')
     return groups
 
 
 def check_groups(groups):
-    source = MAIN.read_text(encoding="utf-8-sig")
-    public, internal = source.split("@EXAMPLE_LEGACY_CASE(CASE_ID)", 1)
-    legacy_cases = [int(case) for case in re.findall(r"^\tCASE (\d+)$", internal, re.M)]
-    actual = [case for _, cases in groups.values() for case in cases]
-    if collections.Counter(actual) != collections.Counter(case for case in legacy_cases if case):
-        raise ValueError("registry must cover every internal nonzero scenario exactly once")
-    menu = [(int(number), name) for number, name in re.findall(
-        r"^PRINTL  \[(\d+)\] (.+)$", public, re.M) if int(number)]
-    if menu != [(number, name) for number, (name, _) in groups.items()]:
-        raise ValueError("MAIN menu and theme registry differ")
-    dispatch, native = public.split("@EXAMPLE_THEME(THEME_ID)", 1)
-    for number in groups:
-        if f"\tCASE {number}\n\t\tCALL EXAMPLE_THEME, {number}\n" not in dispatch:
-            raise ValueError(f"missing menu dispatch: {number}")
-    # Safe themes may compose in-game; other themes explicitly direct users to
-    # the shell, which supplies each scenario's exact input and configuration.
-    for number, (_, cases) in groups.items():
-        block = re.search(rf"^\tCASE {number}\n(.*?)(?=^\tCASE |^ENDSELECT)", native, re.M | re.S)
-        if block is None:
-            raise ValueError(f"missing native theme: {number}")
-        called = [int(case) for case in re.findall(r"CALL EXAMPLE_LEGACY_CASE, (\d+)", block[1])]
-        if called != cases and "请使用上述命令完整运行" not in block[1]:
-            raise ValueError(f"incomplete native theme: {number}")
-    print(f"[OK] 30 themes cover all {len(actual)} legacy scenarios exactly once", flush=True)
-
-
-def run_cases(cases):
-    failed = []
-    for case in cases:
-        print(f"\n== legacy case {case} ==", flush=True)
-        result = subprocess.run(["bash", str(RUNNER), "--case", str(case)], cwd=ROOT)
-        if result.returncode:
-            failed.append(case)
-    if failed:
-        print(f"[FAIL] legacy cases: {','.join(map(str, failed))}", flush=True)
-        return 1
-    print("[PASS] all requested scenarios completed", flush=True)
-    return 0
+    main = (ERB / 'MAIN.ERB').read_text(encoding='utf-8-sig')
+    actual = {p.name for p in ERB.rglob('*.ERB') if re.match(r'^\d+_', p.name)}
+    if actual != {filename for _, filename in groups.values()}:
+        raise ValueError('numbered ERB files must be exactly the 30 scene files')
+    menu = [(int(n), name) for n, name in re.findall(r'^PRINTL  \[(\d+)\] (.+)$', main, re.M) if int(n)]
+    if menu != [(n, name) for n, (name, _) in groups.items()]:
+        raise ValueError('MAIN menu and scene registry differ')
+    dispatch = re.findall(r'^\tCASE (\d+)\n\t\tCALL (EXAMPLE_SCENE_\d+)$', main, re.M)
+    if dispatch != [(str(n), f'EXAMPLE_SCENE_{n:02d}') for n in groups]:
+        raise ValueError('MAIN must dispatch directly to each same-numbered scene')
+    entries = []
+    for n, (_, filename) in groups.items():
+        if not filename.startswith(f'{n:02d}_'):
+            raise ValueError(f'scene/file number mismatch: {n}')
+        text = (ERB / filename).read_text(encoding='utf-8-sig')
+        entries.extend(re.findall(r'^@(EXAMPLE_SCENE_\d+)$', text, re.M))
+    if sorted(entries) != [f'EXAMPLE_SCENE_{n:02d}' for n in groups]:
+        raise ValueError('each scene must have exactly one numbered entry')
+    if 'EXAMPLE_LEGACY_CASE' in main or 'EXAMPLE_THEME' in main or 'RESULT == -2' in main:
+        raise ValueError('obsolete scenario dispatch remains')
+    print('[OK] exactly 30 scene files and 30 direct scene entries', flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("selection", nargs="?", default="0", help="0: original auto + 74/75; 1..30: theme")
-    action = parser.add_mutually_exclusive_group()
-    action.add_argument("--list", action="store_true", help="show public themes and legacy mapping")
-    action.add_argument("--all", action="store_true", help="run every scenario in all 30 themes")
-    action.add_argument("--check-groups", action="store_true", help="validate registry/menu coverage without a build")
-    action.add_argument("--validate-case", metavar="CASE", help=argparse.SUPPRESS)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument('--list', action='store_true')
+    action.add_argument('--check-groups', action='store_true')
+    action.add_argument('--all', action='store_true')
     args = parser.parse_args()
     try:
         groups = load_groups()
-        legacy = {case for _, cases in groups.values() for case in cases}
-        if args.validate_case is not None:
-            if str(int(args.validate_case)) != args.validate_case or int(args.validate_case) not in legacy | {0}:
-                parser.error(f"unknown legacy scenario: {args.validate_case}")
-            return 0
-        if args.check_groups:
-            check_groups(groups)
-            return 0
+        check_groups(groups)
         if args.list:
-            for number, (name, cases) in groups.items():
-                print(f"{number:2}  {name}  [--case {','.join(map(str, cases))}]")
-            return 0
+            for n, (name, filename) in groups.items():
+                print(f'{n:2}  {name}  [{filename}]')
         if args.all:
-            return run_cases([case for _, cases in groups.values() for case in cases])
-        number = int(args.selection)
-        if number == 0:
-            # Keep the original shared-state auto sequence unchanged, then run
-            # the two regressions with their own input/configuration/process.
-            return run_cases([0, 74, 75])
-        if number in groups:
-            name, cases = groups[number]
-            print(f"== theme {number}: {name} ==", flush=True)
-            return run_cases(cases)
-        # Existing generators (e.g. gen_doc_examples.py) and historical links
-        # still pass old IDs > 30. These remain explicit single-case aliases;
-        # 1..30 always mean the new public themes.
-        if number in legacy and number > 30:
-            print(f"legacy alias {number}; prefer --case {number}", file=sys.stderr)
-            return run_cases([number])
-        parser.error("theme must be 0 or 1..30; use --case for a legacy scenario")
-    except (ValueError, OSError) as error:
+            failed = []
+            for n, (name, _) in groups.items():
+                print(f'\n== scene {n}: {name} ==', flush=True)
+                result = subprocess.run(['bash', str(ROOT / 'test/run_example.sh'), str(n)], cwd=ROOT)
+                if result.returncode:
+                    failed.append(n)
+            if failed:
+                print(f'[FAIL] scenes: {",".join(map(str, failed))}', flush=True)
+                return 1
+            print('[PASS] all 30 scenes completed', flush=True)
+        return 0
+    except (OSError, ValueError) as error:
         parser.error(str(error))
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     sys.exit(main())

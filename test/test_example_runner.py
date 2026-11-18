@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Exercise the runner's terminal/error gate with real interpreter output."""
 import os
+
+from example_groups import check_groups, load_groups
 import pathlib
 import subprocess
 import sys
@@ -10,6 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def main():
+    check_groups(load_groups())
     cli = pathlib.Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="emuera-runner-contract-") as directory:
         fixture = pathlib.Path(directory)
@@ -31,12 +34,23 @@ def main():
             ("invalid_after_summary", "NO_SUCH_RUNNER_COMMAND", False),
         ]
         failed = False
+        # Old IDs and alternate dispatch protocols must fail before starting CLI.
+        for arguments in [["--case", "1"], ["31"], ["35"], ["75"], ["-2"], ["01"], ["1", "2"]]:
+            result = subprocess.run(
+                ["bash", str(ROOT / "test/run_example.sh"), *arguments],
+                env=env, cwd=ROOT, stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=20,
+            )
+            if result.returncode != 2:
+                print(f"[FAIL] rejected protocol {arguments}: status={result.returncode}")
+                failed = True
+        print("[PASS] removed numeric aliases and old dispatch protocol")
         for name, ending, expected in cases:
             (fixture / "ERB/T.ERB").write_text(
                 "@SYSTEM_TITLE\nPRINTL ★ 全部断言通过（ALL PASS）★\n" + ending + "\n"
             )
             result = subprocess.run(
-                ["bash", str(ROOT / "test/run_example.sh"), "--case", "1"],
+                ["bash", str(ROOT / "test/run_example.sh"), "1"],
                 env=env, cwd=ROOT, stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=20,
             )

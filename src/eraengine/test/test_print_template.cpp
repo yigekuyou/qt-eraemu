@@ -22,6 +22,25 @@ int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     int failures = 0;
     const auto check = [&](bool ok, const char* message) { if (!ok) { qCritical() << message; ++failures; } };
+    // Whitespace is an AST contract as well as a rendering behavior.
+    for (const auto& fixture : QList<QPair<QString, QString>>{
+             {"PRINT text   ", "text   "},
+             {QString::fromUtf8("PRINTFORM 分数{SCORE}    "), QString::fromUtf8("分数{SCORE}    ")},
+             {"PRINTS \"hello   \"", "hello   "},
+             {"PRINTC col1    ", "col1    "}}) {
+        const auto line = AstBuilder::build(fixture.first, {}, nullptr);
+        check(line.kind == LineKind::Instruction
+                  && line.functionName == fixture.first.section(' ', 0, 0)
+                  && line.arguments.size() == 1,
+              "PRINT whitespace fixture retains instruction and operand shape");
+        check(line.arguments.size() == 1 && line.arguments.first().raw == fixture.second,
+              "PRINT/PRINTFORM/PRINTS/PRINTC preserve trailing operand spaces");
+        if (line.functionName == "PRINTS")
+            check(line.printTemplate && line.printTemplate->parts.size() == 1
+                      && line.printTemplate->parts.first().kind == PrintTemplatePart::Kind::Text
+                      && line.printTemplate->parts.first().text == fixture.second,
+                  "PRINTS unquotes text while retaining trailing spaces in the template");
+    }
     ProcessState state;
     EraParseTable table(&state);
     VariableStorage storage;

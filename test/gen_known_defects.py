@@ -4,6 +4,7 @@ import argparse
 import pathlib
 import re
 import sys
+from run_interaction_contracts import SCENE_OWNERS
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "test/data"
@@ -145,16 +146,17 @@ def main() -> int:
             continue
         group = str(int(group))
         fixture = ROOT / f"test/interaction/{group}/{name}.ERB"
+        owner = SCENE_OWNERS.get(group, group)
         if missing == "@inline":
-            inline_rows[name] = group
+            inline_rows[name] = owner
             if xfail:
-                found = inline_calls.get(name) == group
+                found = inline_calls.get(name) == owner
             else:
                 calls = value_calls.get(name, [])
-                found = calls == [group]
+                found = calls == [owner]
                 if len(calls) > 1:
                     problems.append(f"重复 inline 值断言 {name}")
-                if calls and group not in calls:
+                if calls and owner not in calls:
                     problems.append(f"inline 值断言组号不符: {name}")
                 if name in inline_calls:
                     problems.append(f"interaction-contracts.tsv:{line_no}: inline XFAIL 调用必须登记 xfail 原因")

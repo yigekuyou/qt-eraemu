@@ -18,7 +18,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "test/data"
-ERB = ROOT / "test/example/ERB/35_DOC_SMOKE.ERB"
+ERB = ROOT / "test/example/ERB/21_DOC_SMOKE.ERB"
 
 # 块结构（按名字规则判定，而非枚举）
 #   开块 → 闭块：PRINTDATA*/STRDATA → ENDDATA；DATALIST → ENDLIST；
@@ -106,6 +106,8 @@ def closer_check(blocks_map, closer, lineno, problems, stack):
 
 def main() -> int:
     text = ERB.read_text(encoding="utf-8")
+    # Validate generated content, excluding its separate scene entry.
+    text = text[text.index(";============================================================="): ]
     lines = text.splitlines()
     problems: list[str] = []
 
@@ -269,14 +271,10 @@ def main() -> int:
             reference = re.search(r"由组(\d+)覆盖（(.+)）$", note)
             if reference:
                 group, assertion = reference.groups()
-                files = list((ROOT / "test/example/ERB").glob(f"{int(group):02d}_*.ERB"))
+                # Manifest references retain historical assertion labels. Resolve
+                # their named evidence across the consolidated scene sources.
+                files = list((ROOT / "test/example/ERB").rglob("*.ERB"))
                 files += list((ROOT / f"test/interaction/{int(group)}").glob("*.ERB"))
-                # Deep-directory groups are selected by MAIN and declare their
-                # group number in their root fixture (59/60 remain untouched).
-                if int(group) == 59:
-                    files += list((ROOT / "test/example/ERB/FLOW/INPUT/TREE").rglob("*.ERB"))
-                if int(group) == 60:
-                    files += list((ROOT / "test/example/ERB/FLOW/INPUT/ORACLE").rglob("*.ERB"))
                 found = any(any((f'"{assertion}"' in line and "CALL ASSERT_" in line or line.strip() == f"PRINTL [PASS] {assertion}")
                                 for line in path.read_text(encoding="utf-8").splitlines())
                             for path in files)

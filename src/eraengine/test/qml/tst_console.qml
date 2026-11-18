@@ -524,10 +524,9 @@ TestCase {
         try {
             win.requestActivate();
             tryCompare(win, "active", true);
-            // Select the preserved training scenario through the internal
-            // channel; public theme 28 also includes the HTML preview scenario.
-            enter("-2");
-            enter("70");
+            // The scene runs its HTML checks before entering the five-round
+            // training flow; exercise the same public entry as the CLI.
+            enter("28");
             if (!data.buttons) {
                 const lines = backend.lineCount;
                 for (const text of ["", "abc", "9223372036854775808"]) {

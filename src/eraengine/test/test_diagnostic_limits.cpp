@@ -132,7 +132,7 @@ int testExampleIsDiagnosticClean() {
     check(undefined.isEmpty(),
           QStringLiteral("1) 夹具里没有「变量未声明」（得到 %1 条）").arg(undefined.size()));
 
-    // `CLEAR` 是**故意**留在 28_DOC_FLOW.ERB 里的「报错探针」（C# 只有
+    // `CLEAR` 是**故意**留在 05_CONTROL.ERB 里的「报错探针」（C# 只有
     // CLEARLINE，没有 CLEAR）：用来验证未知指令会不会被报出来。这条断言把
     // 「报错是否正常」变成自动化检查 —— 探针被误删、或者检测坏掉，这里都会红。
     QStringList unknownInstructions;
@@ -141,9 +141,9 @@ int testExampleIsDiagnosticClean() {
             unknownInstructions << QStringLiteral("%1:%2 %3").arg(d.file).arg(d.line).arg(d.message);
     }
     check(unknownInstructions.size() == 1
-              && unknownInstructions.first().contains(QLatin1String("28_DOC_FLOW.ERB"))
+              && unknownInstructions.first().contains(QLatin1String("05_CONTROL.ERB"))
               && unknownInstructions.first().contains(QLatin1String("CLEAR")),
-          QStringLiteral("1) 未知指令探针（28_DOC_FLOW.ERB 的 CLEAR）仍被报出（得到 %1 条：%2）")
+          QStringLiteral("1) 未知指令探针（05_CONTROL.ERB 的 CLEAR）仍被报出（得到 %1 条：%2）")
               .arg(unknownInstructions.size())
               .arg(unknownInstructions.join(QLatin1String(" ; "))));
 

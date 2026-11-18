@@ -13,6 +13,9 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
+# Historical manifest labels identify assertions; scene IDs select execution.
+SCENE_OWNERS = {"9": "11", "11": "13", "15": "13", "16": "12", "17": "18", "23": "12"}
+
 
 def main():
     cli, game, selection = sys.argv[1:]
@@ -21,9 +24,8 @@ def main():
         if not line or line.startswith('#'):
             continue
         group, name, script, expected, xfail, missing = line.split('\t')
-        # 0 is the full-suite selection: every isolated contract runs. Non-zero
-        # selections stay exact so a single group can be reproduced in isolation.
-        if selection != '0' and selection != group:
+        owner = SCENE_OWNERS[group]
+        if selection != owner:
             continue
         if missing == "@inline":
             continue

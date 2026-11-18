@@ -1,0 +1,222 @@
+; 场景 20: 配置读取与Replace覆盖
+@EXAMPLE_SCENE_20
+#DIM SCENE_FAILURES
+SCENE_FAILURES = 0
+CALL TEST_GETCONFIG
+SCENE_FAILURES += RESULT
+CALL TEST_REPLACE_CONFIG
+SCENE_FAILURES += RESULT
+CALL TEST_MIGRATED_GETCONFIG
+SCENE_FAILURES += RESULT
+CALL TEST_SUMMARY, SCENE_FAILURES
+RETURN SCENE_FAILURES
+
+;************************************************************************
+; 组 31：GETCONFIG / GETCONFIGS（emuera.config 取值）
+;
+; 回归动机：eraTW「画像表示設定」（1,0,400,97）的选项 4/5/6 看似无效 ——
+;   GETCONFIG 没接线 -> 一律 0 -> eraTW 的像素换算全部除以 0：
+;     `画像縦幅 = 默认角色画像横幅 * 拡大比率 / GETCONFIG("フォントサイズ")`
+;   得到 0，输出 <img ... height='0' width='0'>，尺寸档位/拡大縮小改了状态
+;   却在画面上完全看不出来。
+;
+; 断言覆盖：
+;   · 读到的确实是 test/example 的 CSV/_default.config（フォントサイズ 18 …）
+;   · 类型：<int>/<Int64> 数值、<Color> 打包为 ((R*256)+G)*256+B、<bool> 1/0、
+;     字符串/字符原样（GETCONFIGS）
+;   · **可读范围 = ConfigCode 里申报过的项**（ウィンドウ高さ=640 / 履歴ログの行数=5000
+;     都走 default 分支）；不在 ConfigCode 里的名字 C# 抛错、本移植宽容为 0
+;   · 缺项回落 C# 内建默认（PBANDの初期値 4 / RELATIONの初期値 0 …）
+;   · eraTW 的像素换算不再除零
+;************************************************************************
+
+@TEST_GETCONFIG
+#DIM FAILS
+#DIM PX
+#DIM PX2
+FAILS = 0
+DRAWLINE
+PRINTL == 组31：GETCONFIG / GETCONFIGS（emuera.config 取值） ==
+DRAWLINE
+
+;--- 1) 读到 CSV/_default.config 的整数值 ---
+CALL ASSERT_EQ, GETCONFIG("フォントサイズ"), 18, "GETCONFIG(フォントサイズ)=18（_default.config）"
+FAILS += RESULT
+CALL ASSERT_EQ, GETCONFIG("一行の高さ"), 19, "GETCONFIG(一行の高さ)=19"
+FAILS += RESULT
+CALL ASSERT_EQ, GETCONFIG("ウィンドウ幅"), 760, "GETCONFIG(ウィンドウ幅)=760"
+FAILS += RESULT
+CALL ASSERT_EQ, GETCONFIG("PRINTCを並べる数"), 3, "GETCONFIG(PRINTCを並べる数)=3"
+FAILS += RESULT
+CALL ASSERT_EQ, GETCONFIG("PRINTCの文字数"), 25, "GETCONFIG(PRINTCの文字数)=25"
+FAILS += RESULT
+
+;--- 2) <Color>：((R*256)+G)*256+B ---
+CALL ASSERT_EQ, GETCONFIG("文字色"), 12632256, "GETCONFIG(文字色) 192,192,192 -> 12632256"
+FAILS += RESULT
+CALL ASSERT_EQ, GETCONFIG("背景色"), 0, "GETCONFIG(背景色) 0,0,0 -> 0"
+FAILS += RESULT
+CALL ASSERT_EQ, GETCONFIG("選択中文字色"), 16776960, "GETCONFIG(選択中文字色) 255,255,0 -> 16776960"
+FAILS += RESULT
+
+;--- 3) <bool>：YES/NO -> 1/0（不是原样文本） ---
+CALL ASSERT_EQ, GETCONFIG("オートセーブを行なう"), 0, "GETCONFIG(オートセーブを行なう) NO -> 0"
+FAILS += RESULT
+
+;--- 4) 申报过的配置项都能读（C# GetConfigValueInERB：ConfigCode 枚举里的
+;       名字一律可读，走 default 分支按 ValueToString 转数值/字符串）------
+CALL ASSERT_EQ, GETCONFIG("ウィンドウ高さ"), 640, "ウィンドウ高さ=640（ConfigCode.WindowY，走 default 分支）"
+FAILS += RESULT
+CALL ASSERT_EQ, GETCONFIG("履歴ログの行数"), 5000, "履歴ログの行数=5000（ConfigCode.MaxLog）"
+FAILS += RESULT
+;--- 4b) **不在** ConfigCode 里的名字：C# 抛 CodeEE；本移植宽容 -> 0 ---
+CALL ASSERT_EQ, GETCONFIG("不存在的配置项"), 0, "不存在的键 -> 0"
+FAILS += RESULT
+
+;--- 5) 缺项回落 C# 内建默认；COM_ABLE 则验证显式覆盖 ---
+CALL ASSERT_EQ, GETCONFIG("PBANDの初期値"), 4, "缺项默认：PBANDの初期値=4"
+FAILS += RESULT
+CALL ASSERT_EQ, GETCONFIG("RELATIONの初期値"), 0, "缺项默认：RELATIONの初期値=0"
+FAILS += RESULT
+; 販売アイテム数 由 CSV/_Replace.csv 覆盖（100 -> 0），覆盖层优先于内建默认：
+; 这一条从「缺项默认」改成「覆盖生效」的反向对照，覆盖层本身的断言见组73。
+CALL ASSERT_EQ, GETCONFIG("販売アイテム数"), 0, "販売アイテム数=0（CSV/_Replace.csv 覆盖内建默认 100，见组73）"
+FAILS += RESULT
+; 稀疏训练菜单只允许 COM_ABLE 明确返回非零的指令。
+CALL ASSERT_EQ, GETCONFIG("COM_ABLE初期値"), 0, "显式配置：COM_ABLE初期値=0"
+FAILS += RESULT
+CALL ASSERT_EQ, GETCONFIG("表示するセーブデータ数"), 20, "缺项默认：表示するセーブデータ数=20"
+FAILS += RESULT
+
+;--- 6) GETCONFIGS：字符串/字符/描画インターフェース 原样 ---
+CALL ASSERT_SEQ, GETCONFIGS("描画インターフェース"), "TEXTRENDERER", "GETCONFIGS(描画インターフェース)"
+FAILS += RESULT
+CALL ASSERT_SEQ, GETCONFIGS("フォント名"), "ＭＳ ゴシック", "GETCONFIGS(フォント名)"
+FAILS += RESULT
+CALL ASSERT_SEQ, GETCONFIGS("お金の単位"), "$", "GETCONFIGS(お金の単位)"
+FAILS += RESULT
+CALL ASSERT_SEQ, GETCONFIGS("BAR文字1"), "*", "GETCONFIGS(BAR文字1)"
+FAILS += RESULT
+CALL ASSERT_SEQ, GETCONFIGS("BAR文字2"), ".", "GETCONFIGS(BAR文字2)"
+FAILS += RESULT
+CALL ASSERT_SEQ, GETCONFIGS("DRAWLINE文字"), "-", "GETCONFIGS(DRAWLINE文字)"
+FAILS += RESULT
+CALL ASSERT_SEQ, GETCONFIGS("起動時簡略表示"), "Now Loading...", "GETCONFIGS(起動時簡略表示)"
+FAILS += RESULT
+CALL ASSERT_SEQ, GETCONFIGS("時間切れ表示"), "時間切れ", "GETCONFIGS(時間切れ表示)"
+FAILS += RESULT
+CALL ASSERT_SEQ, GETCONFIGS("システムメニュー0"), "最初からはじめる", "GETCONFIGS(システムメニュー0)"
+FAILS += RESULT
+CALL ASSERT_SEQ, GETCONFIGS("システムメニュー1"), "ロードしてはじめる", "GETCONFIGS(システムメニュー1)"
+FAILS += RESULT
+
+;--- 7) 回归：eraTW 的像素换算不再除零 ---
+;   画像縦幅 = 默认角色画像横幅 * 拡大比率 / GETCONFIG("フォントサイズ")
+PX = 180 * 100 / GETCONFIG("フォントサイズ")
+CALL ASSERT_EQ, PX, 1000, "eraTW 画像縦幅 = 180*100/18 = 1000（修复前恒 0）"
+FAILS += RESULT
+PX2 = 180 * 110 / GETCONFIG("フォントサイズ")
+CALL ASSERT_EQ, PX2, 1100, "拡大 110%% -> 1100（可见缩放）"
+FAILS += RESULT
+CALL ASSERT_TRUE, PX2 > PX, "拡大后的像素大于原始（选项 5/6 真的改变画面）"
+FAILS += RESULT
+
+DRAWLINE
+RETURN FAILS
+
+
+;************************************************************************
+; 组 73：CSV/_Replace.csv —— 游戏自带的配置覆盖层
+;        （C# ConfigData.LoadReplaceFile；开关 `_Replace.csvを利用する`）
+;
+; 回归动机（现场复现：eraAkumaMaid 0.203 商店「999 就寝」确认框点了没反应）：
+;   商店主菜单 CASE 999 打印
+;       「時間会向前推進、没関系吗？ / [0]ＯＫ！ / [1]果然还是算了」
+;   再 RETURN 1 等下一次输入。系统状态机对 SHOP 输入的裁决是
+;       0 <= RESULT < 販売アイテム数  ->  买第 RESULT 号商品
+;       其余                         ->  CALL USERSHOP（脚本接管）
+;   这份游戏在 CSV/_Replace.csv 里写 `販売アイテム数, 0`，本意就是让所有输入
+;   都进 USERSHOP 由脚本处理（1002/2002… 与确认框的 0/1 都是脚本值）。
+;   上游优先级：内建默认 < _default.config < emuera.config < _Replace.csv。
+;   _Replace.csv 不被读取时，上限回落内建默认 100，于是 0/1 落进「买商品」：
+;   ITEMSALES:0 = 0 -> 引擎打印「没有卖。」并重绘，脚本永远收不到 0/1
+;   （999 因为 >= 100 反而正常 —— 症状只出现在确认框上）。
+;
+; 断言覆盖：
+;   · 覆盖层压过内建默认：販売アイテム数 100 -> 0
+;   · 只覆盖列出的项：缺项仍回落内建默认（PBAND 4 / RELATION 0 / 表示するセーブデータ数 20）
+;   · _default.config 的显式项仍生效（フォントサイズ 18 / 一行の高さ 19 / COM_ABLE初期値 0）
+;   · 白名单外的键仍读不到（GETCONFIG -> 0）：覆盖层不制造新配置项
+;   · SHOP 输入裁决的纯 ERB 复刻：0 与 999 都必须走 USERSHOP 分支
+;************************************************************************
+
+@TEST_REPLACE_CONFIG
+#DIM FAILS
+#DIM BEFORE_COUNT
+#DIM ACTUAL_COUNT
+#DIM SHOPMAX
+#DIM SHOP_IN
+#DIM ROUTE
+#DIM CONST EXPECTED_COUNT = 10
+FAILS = 0
+BEFORE_COUNT = TEST_ASSERT_COUNT
+DRAWLINE
+PRINTL == 组73：CSV/_Replace.csv 覆盖 emuera.config ==
+DRAWLINE
+
+;--- 1) 覆盖层压过内建默认：这一条就是「没有卖。」的开关 ---
+CALL ASSERT_EQ, GETCONFIG("販売アイテム数"), 0, "販売アイテム数=0（CSV/_Replace.csv 压过内建默认 100）"
+FAILS += RESULT
+
+;--- 2) 只覆盖列出的项，其余仍回落内建默认 ---
+CALL ASSERT_EQ, GETCONFIG("PBANDの初期値"), 4, "缺项仍回落内建默认：PBANDの初期値=4"
+FAILS += RESULT
+CALL ASSERT_EQ, GETCONFIG("RELATIONの初期値"), 0, "缺项仍回落内建默认：RELATIONの初期値=0"
+FAILS += RESULT
+CALL ASSERT_EQ, GETCONFIG("表示するセーブデータ数"), 20, "缺项仍回落内建默认：表示するセーブデータ数=20"
+FAILS += RESULT
+
+;--- 3) CSV/_default.config 的显式项不受覆盖层影响 ---
+CALL ASSERT_EQ, GETCONFIG("フォントサイズ"), 18, "_default.config 仍生效：フォントサイズ=18"
+FAILS += RESULT
+CALL ASSERT_EQ, GETCONFIG("一行の高さ"), 19, "_default.config 仍生效：一行の高さ=19"
+FAILS += RESULT
+CALL ASSERT_EQ, GETCONFIG("COM_ABLE初期値"), 0, "_default.config 仍生效：COM_ABLE初期値=0"
+FAILS += RESULT
+
+;--- 4) 白名单外仍是 0：覆盖层不制造新配置项 ---
+CALL ASSERT_EQ, GETCONFIG("不存在的配置项"), 0, "覆盖层不制造新键：白名单外仍 0"
+FAILS += RESULT
+
+;--- 5) SHOP 输入裁决的纯 ERB 复刻（SystemStateMachine::shopWaitInput 的门槛）---
+;   ROUTE = 0 表示「买第 SHOP_IN 号商品」，1 表示 CALL USERSHOP（脚本接管）。
+;   _Replace.csv 未生效时 SHOPMAX=100，下面的 0 会算成商品下标 0 -> 「没有卖。」
+SHOPMAX = GETCONFIG("販売アイテム数")
+
+SHOP_IN = 0
+ROUTE = 0
+IF SHOP_IN >= 0 && SHOP_IN < SHOPMAX
+	ROUTE = 0
+ELSE
+	ROUTE = 1
+ENDIF
+CALL ASSERT_EQ, ROUTE, 1, "输入 0 走 USERSHOP（上限=100 时会变成商品下标 0 -> 没有卖。）"
+FAILS += RESULT
+
+SHOP_IN = 999
+ROUTE = 0
+IF SHOP_IN >= 0 && SHOP_IN < SHOPMAX
+	ROUTE = 0
+ELSE
+	ROUTE = 1
+ENDIF
+CALL ASSERT_EQ, ROUTE, 1, "输入 999 走 USERSHOP（>= 上限，两种上限下都成立）"
+FAILS += RESULT
+
+;--- 断言数量自检（早退/漏跑都会在这里红）---
+ACTUAL_COUNT = TEST_ASSERT_COUNT - BEFORE_COUNT
+CALL ASSERT_EQ, ACTUAL_COUNT, EXPECTED_COUNT, "REPLACE73_ASSERTION_COUNT"
+FAILS += RESULT
+PRINTFORML [REPLACE73] assertions={ACTUAL_COUNT} expected={EXPECTED_COUNT} failures={FAILS}
+DRAWLINE
+RETURN FAILS

@@ -438,8 +438,7 @@ add_test(NAME test_segment_scope COMMAND test_segment_scope)
 # 数组形状的唯一事实（声明 -> VariableConfig）+ 各读者一致性（探针分歧表）
 eraengine_add_test(test_array_shape)
 add_test(NAME test_array_shape COMMAND test_array_shape)
-# 数组指令的系统数组分派在 test/example 主题2（内部场景41）：
-#   $ bash test/run_example.sh 2  # 精确复现：--case 41
+# 数组指令的系统数组分派在 test/example 场景2：bash test/run_example.sh 2
 # 容器的单一形态：每个存储键一条扁平槽位序列 + 唯一取址公式 + 角色 stride
 eraengine_add_test(test_storage_form)
 add_test(NAME test_storage_form COMMAND test_storage_form)
@@ -489,10 +488,8 @@ add_test(NAME test_diagnostic_limits COMMAND test_diagnostic_limits)
 eraengine_add_test(test_era_binary_data)
 target_compile_definitions(test_era_binary_data PRIVATE ERA_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test")
 add_test(NAME test_era_binary_data COMMAND test_era_binary_data)
-eraengine_add_test(test_variable_mutability)
 eraengine_add_test(test_csv_name_tables)
 eraengine_add_test(test_dir_tree)
-eraengine_add_test(test_train_reset)
 eraengine_add_test(test_ecd_command_coverage)
 eraengine_add_test(test_print_template)
 eraengine_add_test(test_extension_registry)
@@ -512,15 +509,12 @@ add_test(NAME test_ast_span COMMAND test_ast_span)
 eraengine_add_test(test_parse_diagnostic)
 target_link_libraries(test_parse_diagnostic PRIVATE Qt6::Test)
 add_test(NAME test_parse_diagnostic COMMAND test_parse_diagnostic)
-eraengine_add_test(test_print_whitespace)
-target_link_libraries(test_print_whitespace PRIVATE Qt6::Test)
 eraengine_add_test(test_image_layout)
 add_test(NAME test_image_layout COMMAND test_image_layout)
 
 # 需要外部目录参数的诊断/回归工具（编译校验，不进 CTest）
 eraengine_add_test(test_erb_loader)
 eraengine_add_test(test_expression_parsing)
-eraengine_add_test(test_execution_engine)
 
 # QML 侧测试（Qt Quick Test）：测 Console/ConsoleLine 的接线与呈现
 if(TARGET Qt6::QuickTest)
@@ -565,11 +559,8 @@ add_test(NAME test_sjis_game COMMAND test_sjis_game)
 add_test(NAME test_new_game COMMAND test_new_game)
 add_test(NAME test_encoding_probe COMMAND test_encoding_probe)
 add_test(NAME test_file_case COMMAND test_file_case)
-add_test(NAME test_print_whitespace COMMAND test_print_whitespace)
-add_test(NAME test_variable_mutability COMMAND test_variable_mutability)
 add_test(NAME test_csv_name_tables COMMAND test_csv_name_tables)
 add_test(NAME test_dir_tree COMMAND test_dir_tree)
-add_test(NAME test_train_reset COMMAND test_train_reset)
 add_test(NAME test_ecd_command_coverage COMMAND test_ecd_command_coverage)
 
 # 诊断工具：导出全部装载告警
@@ -654,28 +645,17 @@ add_test(NAME test_csv_switches COMMAND test_csv_switches)
 find_program(EMUERA_PYTHON3 NAMES python3)
 find_program(EMUERA_BASH NAMES bash)
 if(BUILD_TESTING AND EMUERA_PYTHON3 AND EMUERA_BASH AND NOT ANDROID)
-    # Exactly 30 public themes. Each theme runs its legacy scenarios in separate
-    # CLI processes, retaining their input, configuration and completion checks.
-    foreach(example_theme RANGE 1 30)
-        add_test(NAME test_example_${example_theme}
+    # Each numbered ERB scene runs once; the manual 0/--all aggregate is not
+    # registered again, so ctest never repeats the complete suite.
+    foreach(example_scene RANGE 1 30)
+        add_test(NAME test_example_${example_scene}
             COMMAND ${CMAKE_COMMAND} -E env
                 "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
-                ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh ${example_theme}
+                ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh ${example_scene}
             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-        set_tests_properties(test_example_${example_theme} PROPERTIES
+        set_tests_properties(test_example_${example_scene} PROPERTIES
             LABELS "example" RESOURCE_LOCK example_fixture)
     endforeach()
-    # Compatibility aggregate: original automatic path plus independent 74/75.
-    add_test(NAME test_example_0
-        COMMAND ${CMAKE_COMMAND} -E env
-            "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
-            ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 0
-        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-    set_tests_properties(test_example_0 PROPERTIES
-        LABELS "example_auto" RESOURCE_LOCK example_fixture)
-    add_test(NAME test_example_groups
-        COMMAND ${EMUERA_PYTHON3} ${CMAKE_SOURCE_DIR}/test/example_groups.py --check-groups
-        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     add_test(NAME test_example_runner
         COMMAND ${EMUERA_PYTHON3} ${CMAKE_SOURCE_DIR}/test/test_example_runner.py $<TARGET_FILE:test_cli>
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})

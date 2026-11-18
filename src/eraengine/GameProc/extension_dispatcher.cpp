@@ -26,6 +26,7 @@
 #include <QDebug>
 #include <stdexcept>
 
+#include "expression_ast.h"
 #include "print_template.h"        // flatString / isStringValue
 #include "variable_storage.h"      // RESULT / RESULTS 回写
 
@@ -92,39 +93,19 @@ bool ExtensionDispatcher::runStatement(const QString& upperName, const LogicalLi
     try {
         QList<QVariant> args;
         QList<const ExpressionNode*> nodes;
-        args.reserve(line.arguments.size());
-        nodes.reserve(line.arguments.size());
-        // 空实参要占位：`DT_SELECT "T", 过滤, , 目标`（FL3.8 战斗属性表全 0 的根因）。
-        // 逗号族切分保留「,」标记，但不会生成空 Operand；只在同一字段已经为空时
-        // 看到下一个逗号，才补一个 null 项。这样保留参数位置，同时让行尾多余逗号
-        // 继续遵循解析器的“忽略”规则。
-        const auto appendOmitted = [&] {
-            nodes.append(nullptr);
-            args.append(QVariant());
-        };
-        bool fieldEmpty = true;
-        for (const Operand& op : line.arguments) {
-            if (!op.isString && (op.raw == QLatin1String(",") || op.raw == QLatin1String(":"))) {
-                // 只有逗号分隔实参；冒号属于其他语法标记，不改变字段状态。
-                if (op.raw == QLatin1String(",")) {
-                    if (fieldEmpty) appendOmitted();
-                    fieldEmpty = true;
-                }
-                continue;
-            }
-            // LogicalLine 也允许直接携带省略 Operand。它已经占据一个参数位，
-            // 不能再把其 AST（通常是占位用的 0）求值成显式整数 0。
-            if (op.omitted) {
-                appendOmitted();
-                fieldEmpty = false;
-                continue;
-            }
-            nodes.append(op.ast.get());
-            if (op.ast && m_context.evaluateNode)
-                args.append(m_context.evaluateNode(op.ast.get()));
+        const auto operands = extensionStatementArguments(line, true);
+        const auto* spec = findExtensionFunction(upperName.toStdString());
+        args.reserve(operands.size());
+        nodes.reserve(operands.size());
+        for (qsizetype i = 0; i < operands.size(); ++i) {
+            const auto* node = operands[i].get();
+            nodes.append(node);
+            if (!node || (spec && spec->passesOutputReference(i, operands.size())))
+                args.append(QVariant());
+            else if (m_context.evaluateNode)
+                args.append(m_context.evaluateNode(node));
             else
                 throw std::runtime_error("Extension operand has no load-time AST");
-            fieldEmpty = false;
         }
 
         QVariant value;

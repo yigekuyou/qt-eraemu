@@ -116,6 +116,10 @@ public:
     using ConfigProvider = std::function<bool(const QString& key, QString& value)>;
     void setConfigProvider(ConfigProvider provider) { m_configProvider = std::move(provider); }
 
+    void setSpCharaEnabledProvider(std::function<bool()> provider) {
+        m_spCharaEnabledProvider = std::move(provider);
+    }
+
     // MONEYSTR / BARSTR 的显示参数（对齐 C# Config.MoneyLabel/MoneyFirst/BarChar1/BarChar2）
     void setMoneyLabel(const QString& label, bool moneyFirst);
     void setBarChars(QChar filled, QChar empty);
@@ -431,6 +435,7 @@ private:
     UserMethodLookup m_userMethodLookup;
     IntegerConfigProvider m_integerConfigProvider;
     ConfigProvider m_configProvider;
+    std::function<bool()> m_spCharaEnabledProvider;
     std::function<bool()> m_saveCompressionProvider;
     CharaCountProvider m_charaNumProvider;
     LineCountProvider m_lineCountProvider;

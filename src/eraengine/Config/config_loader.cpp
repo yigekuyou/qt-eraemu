@@ -24,6 +24,20 @@
 
 namespace {
 
+const QString kSpCharaConfigKey = QStringLiteral("SPキャラを使用する");
+
+QString normalizeSpCharaConfigKey(const QString& key)
+{
+    // Treat all spellings as one setting so _fixed.config wins across aliases.
+    if (key.compare(kSpCharaConfigKey, Qt::CaseInsensitive) == 0
+        || key.compare(QLatin1String("Allow SP characters"), Qt::CaseInsensitive) == 0
+        || key.compare(QLatin1String("CompatiSPChara"), Qt::CaseInsensitive) == 0
+        || key == QStringLiteral("使用SP角色") || key == QStringLiteral("使用 SP 角色")) {
+        return kSpCharaConfigKey;
+    }
+    return key;
+}
+
 // 拆一行：返回 false 表示不是配置行。
 // 分隔符优先 ':'（C# Emuera 的 emuera.config 就是 key:value），其次 '='。
 // 注意：值里可能含 ':'（例如 TextEditor 的 `C:\path\notepad.exe`），
@@ -119,7 +133,7 @@ const QHash<QString, QStringList>& configAliasIndex() {
 QStringList configLookupKeys(const QString& key) {
     const QHash<QString, QStringList>& index = configAliasIndex();
     const auto it = index.constFind(key);
-    QStringList out{key};
+    QStringList out{normalizeSpCharaConfigKey(key)};
     if (it != index.constEnd()) out += it.value();
     return out;
 }
@@ -163,7 +177,7 @@ bool ConfigLoader::parseConfigFile(const QString& filePath, QHash<QString, QStri
         if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char(';'))) continue;
         QString key, value;
         if (!splitConfigLine(trimmed, key, value)) continue;
-        config.insert(key, value);
+        config.insert(normalizeSpCharaConfigKey(key), value);
         ++count;
     }
     qDebug() << "[ConfigLoader]" << QFileInfo(filePath).fileName()
@@ -318,7 +332,7 @@ void ConfigLoader::setConfig(const QString& key, const QString& value)
         mem.isFixed = false;
         m_configFiles.append(mem);
     }
-    m_configFiles.last().config.insert(key, value);
+    m_configFiles.last().config.insert(normalizeSpCharaConfigKey(key), value);
     rebuildValues();
     emit configChanged(key, value);
 }
@@ -352,6 +366,11 @@ bool ConfigLoader::getBool(const QString& key, bool defaultValue) const
 {
     // 同 getInt：没有该键时 .value 就返回 defaultValue，守卫是多余的第二跳
     return m_boolValues.value(key, defaultValue);
+}
+
+bool ConfigLoader::allowSpCharacters() const
+{
+    return getBool(kSpCharaConfigKey);
 }
 
 int ConfigLoader::getInt(const QString& key, int defaultValue) const
@@ -656,6 +675,7 @@ bool ConfigLoader::setConfigValueInFile(const QString& filePath, const QString& 
         if (!lines.isEmpty() && lines.last().isEmpty()) lines.removeLast();
     }
 
+    const QString normalizedKey = normalizeSpCharaConfigKey(key);
     const QString newLine = key + QLatin1Char(':') + value;
     bool replaced = false;
     for (QString& line : lines) {
@@ -665,10 +685,10 @@ bool ConfigLoader::setConfigValueInFile(const QString& filePath, const QString& 
         if (trimmed.isEmpty() || trimmed.startsWith(QLatin1Char(';'))) continue;
         QString k, v;
         if (!splitConfigLine(trimmed, k, v)) continue;
-        if (k.compare(key, Qt::CaseInsensitive) == 0) {
+        if (normalizeSpCharaConfigKey(k).compare(normalizedKey, Qt::CaseInsensitive) == 0) {
             line = newLine;
             replaced = true;
-            break;
+            if (normalizedKey != kSpCharaConfigKey) break;
         }
     }
     if (!replaced) lines << newLine;
@@ -681,7 +701,7 @@ bool ConfigLoader::setConfigValueInFile(const QString& filePath, const QString& 
     }
     // 同步内存视图（若该文件已加载）
     for (ConfigFile& f : m_configFiles) {
-        if (f.filePath == filePath) f.config.insert(key, value);
+        if (f.filePath == filePath) f.config.insert(normalizedKey, value);
     }
     rebuildValues();
     qDebug() << "[ConfigLoader]" << (replaced ? "更新" : "追加") << "配置项"

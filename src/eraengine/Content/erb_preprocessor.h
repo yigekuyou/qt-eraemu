@@ -20,6 +20,7 @@
 
 #include <QString>
 #include <QStringList>
+#include <QStringView>
 #include <QHash>
 #include <QSet>
 #include <QVector>
@@ -133,6 +134,9 @@ public:
 
     void setDebugMode(bool on) { m_debugMode = on; }
     [[nodiscard]] bool debugMode() const { return m_debugMode; }
+    // Non-debug statements retain a logical instruction for SIF, but their
+    // argument text must never reach macro expansion or AST reduction.
+    [[nodiscard]] QString skippedDebugInstruction(QStringView line) const;
 
     // 处理整个文件内容。warnings 追加「fileName:行: 文本」形式的告警。
     // 返回值是这一趟的**产物**（行 + 跨度）：同一份文本调用方只调用它一次，

@@ -10,13 +10,15 @@
 
 ## 语义
 
-返回一维数值数组在 `[start, end)` 范围内的最大值（`MAXARRAY` / `MAXCARRAY`）或最小值（`MINARRAY` / `MINCARRAY`）。`start` 默认 0；`end` 默认为数组长度（普通版）或 `CHARANUM`（角色版）。只接受整数一维数组变量（角色版为角色变量）。普通版对 `[start, end)` 做数组越界校验，越界抛 CodeEE；角色版对角色编号范围做校验，越界同样抛 CodeEE。四个函数共用同一个实现类，仅由 `isCharaRange`、`isMax` 两个标志区分。
+`MAXARRAY` 和 `MINARRAY` 沿整数一维数组的元素维扫描，支持常数数组与指定角色的一维数组。`MAXCARRAY` 和 `MINCARRAY` 沿角色维扫描整数一维角色数组的同一列。四者的 `start` 默认 0，`end` 分别默认为数组长度和 `CHARANUM`，均为右开边界。
+
+普通版要求 `0 <= start < 数组长度` 且 `0 <= end <= 数组长度`。角色版要求 `0 <= start < CHARANUM` 且 `0 <= end <= CHARANUM`。先按 64 位整数检查边界，越界报错。结果以 `start` 处的值为初值，所以 `end <= start` 时返回该值。
 
 ## 用法
 
 ### MAXARRAY(var array, int start = 0, int end = 数组长度)
 
-- `array`：整数一维数组变量。
+- `array`：整数一维数组变量。角色数组可写为 `CFLAG:角色号:下标`，也可省略角色号使用 `TARGET`。范围参数替换元素下标，但原变量下标也须有效。
 - `start`：起始下标（含），默认 0。
 - `end`：结束下标（不含），默认数组长度。
 
@@ -35,12 +37,12 @@ C = MINARRAY(DAYS)
 
 ### MAXCARRAY(var carray, int start = 0, int end = CHARANUM)
 
-- `carray`：整数角色变量（如 `CFLAG`）。
+- `carray`：整数一维角色数组变量。`CFLAG` 表示第 0 列，`CFLAG:列` 和 `CFLAG:角色号:列` 均可选择列，扫描时角色号由范围决定。
 - `start`：起始角色编号（含），默认 0。
 - `end`：结束角色编号（不含），默认 `CHARANUM`。
 
 ```erb
-D = MAXCARRAY(CFLAG)        ; 所有角色 CFLAG 的最大值
+D = MAXCARRAY(CFLAG:2)      ; 所有角色 CFLAG 第 2 列的最大值
 ```
 
 ### MINCARRAY(var carray, int start = 0, int end = CHARANUM)
@@ -66,6 +68,7 @@ function MAXARRAY/MINARRAY/MAXCARRAY/MINCARRAY(args, exm):
     if not isCharaRange:              ; MAXARRAY / MINARRAY
         p.IsArrayRangeValid(start, end, funcName, 2, 3)
         ; start/end < 0 或 > 数组长度 → CodeEE（提示第 2/3 参数越界）
+        ; start == 数组长度 → 初值读取越界
         return GetMaxArray(p, start, end, isMax)
     else:                             ; MAXCARRAY / MINCARRAY
         if start >= CHARANUM or start < 0 or end > CHARANUM or end < 0:
@@ -84,8 +87,6 @@ function GetMaxArray(p, start, end, isMax):
 ## 备注
 
 - ecd/Command.md 未收录这四个函数的小节，语义依据 `ecd/Expression.md` 签名目录（`end = ※` 表示"数组长度"）与源码推得。
-- 注意范围为空（`start == end`）时 `GetMaxArray` 仍会读取下标 `start` 处的元素并返回（先取 `ret = 元素[start]` 再进入循环），与 `MATCH` 空范围返回 0 的行为不同；且此时若 `start` 等于数组长度，行为取决于越界校验已通过与否（校验只到 `end` 边界）。
-- 与 `MATCH` 不同，本函数只支持整数数组（`ArgType.RefInt1D`），不支持字符串数组。
 - `CanRestructure = false`。
 
 ## 返回值
@@ -94,7 +95,7 @@ function GetMaxArray(p, start, end, isMax):
 - 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3671-3689`）。
 - 正常返回：`VariableEvaluator.GetMaxArray(p, start, end, isMax)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3680`）。
-- 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
+- 边界/异常：`IsArrayRangeValid` 检查原变量下标和范围边界。`start` 等于数组长度时，初值读取越界。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:95`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3598`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:95`、`Runtime/Script/Statements/Function/Creator.Method.cs:3598`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:457`。

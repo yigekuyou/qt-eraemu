@@ -448,7 +448,13 @@ private:
 //   `args` 已由解析器归约为强类型 AST（变量类型由 VariableTable 回填）。
 // ---------------------------------------------------------------------------
 [[nodiscard]] QString validateBuiltinCall(const BuiltinFunctionSpec& spec,
-                                          const QList<QSharedPointer<ExpressionNode>>& args);
+                                          const QList<QSharedPointer<ExpressionNode>>& args,
+                                          const FunctionNode* call = nullptr);
+
+// 扩展方法语句：逗号分隔的 AST 项（保留空实参，忽略行尾逗号）。
+struct LogicalLine;
+[[nodiscard]] QList<QSharedPointer<ExpressionNode>> extensionStatementArguments(const LogicalLine& line,
+                                                                                bool requireAst = false);
 
 // 解析某个函数调用名：内置 / 用户 / 未定义。
 //   userTypeProvider 为 nullptr 或返回 Unknown 视为非用户函数。

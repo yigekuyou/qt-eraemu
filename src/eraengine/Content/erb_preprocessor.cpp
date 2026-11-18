@@ -466,6 +466,23 @@ void ErbPreprocessed::reserve(int lineCount, int charCount) {
     text_.reserve(charCount);
 }
 
+QString ErbPreprocessor::skippedDebugInstruction(QStringView line) const {
+    if (m_debugMode) return {};
+    line = line.trimmed();
+    // Ordinary ;!; lines still reach AstBuilder with their marker attached.
+    while (line.startsWith(QLatin1String(";!;"))) line = line.mid(3).trimmed();
+    if (!line.startsWith(QLatin1String("DEBUG"), Qt::CaseInsensitive)) return {};
+
+    qsizetype end = 0;
+    while (end < line.size() && !line[end].isSpace() && line[end] != QLatin1Char(';')) ++end;
+    const auto name = line.left(end);
+    for (const char* debugName : {"DEBUGPRINT", "DEBUGPRINTL", "DEBUGPRINTFORM",
+                                  "DEBUGPRINTFORML", "DEBUGCLEAR"}) {
+        if (name.compare(QLatin1String(debugName), Qt::CaseInsensitive) == 0) return QString::fromLatin1(debugName);
+    }
+    return {};
+}
+
 ErbPreprocessed ErbPreprocessor::process(const QString& content, QStringList* warnings,
                                         const QString& fileName) const {
     ErbPreprocessed out;
@@ -505,6 +522,27 @@ ErbPreprocessed ErbPreprocessor::process(const QString& content, QStringList* wa
         return s;
     };
 
+    // EEv57 SkipWhiteSpace consumes ;^; before dispatching the line. Its
+    // expression lexer still treats inline ;^; as an ordinary comment.
+    const auto eraseCodeMarkers = [](QString line) {
+        if (!line.contains(QLatin1String(";^;"))) return line;
+        qsizetype i = 0;
+        while (i < line.size()) {
+            const QChar c = line[i];
+            if (c == QLatin1Char(' ') || c == QLatin1Char('\t') || c == QChar(0x3000)) {
+                ++i;
+            } else if (QStringView(line).mid(i).startsWith(QLatin1String(";^;"))
+                       || QStringView(line).mid(i).startsWith(QLatin1String(";!;"))) {
+                // Preserve columns for diagnostics and consume adjacent markers.
+                line.replace(i, 3, QLatin1String("   "));
+                i += 3;
+            } else {
+                break;
+            }
+        }
+        return line;
+    };
+
     PPState pp;
 
     for (int idx = 0; idx < raw.size(); ++idx) {
@@ -518,6 +556,15 @@ ErbPreprocessed ErbPreprocessor::process(const QString& content, QStringList* wa
         // 空行 / 纯空白行：C# 直接跳过（不产生逻辑行）
         if (line.isEmpty() || line.trimmed().isEmpty()) {
             out.appendLine(lineNo, QString());   // text 为空 -> Null 行
+            continue;
+        }
+
+        line = eraseCodeMarkers(std::move(line));
+
+        // C# ArgumentParser.SetArgumentTo bypasses debug arguments at load
+        // time. Macro substitution is part of that argument parsing too.
+        if (!skippedDebugInstruction(line).isEmpty()) {
+            out.appendLine(lineNo, pp.disabled ? QString() : line);
             continue;
         }
 
@@ -575,7 +622,7 @@ ErbPreprocessed ErbPreprocessor::process(const QString& content, QStringList* wa
             if (!closed && warnings) {
                 warnings->append(warnPrefix(fileName, lineNo) + QStringLiteral("行连接 '{' 缺少对应的 '}'"));
             }
-            out.appendLine(lineNo, pp.disabled ? QString() : joined.trimmed());
+            out.appendLine(lineNo, pp.disabled ? QString() : eraseCodeMarkers(joined.trimmed()));
             // 被吞并的物理行（含 '}' 行）保持为空
             for (int k = idx + 1; k < j; ++k) out.appendLine(k + 1, QString());
             idx = j - 1;

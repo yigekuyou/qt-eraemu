@@ -7,13 +7,13 @@
 
 ## 语义
 
-返回一维整数数组在 `[start, end)` 范围内的最小值。`start` 默认 0，`end` 默认为数组长度。范围越界（`start`/`end` 小于 0 或大于数组长度）时抛出 CodeEE。与 `MAXARRAY` 是同一实现类的不同实例（`isMax = false`）。
+返回一维整数数组在 `[start, end)` 范围内的最小值。`start` 默认 0，`end` 默认为数组长度。要求 `0 <= start < 数组长度` 且 `0 <= end <= 数组长度`，按 64 位整数检查边界。以 `start` 处的元素为初值，`end <= start` 时返回该元素。
 
 ## 用法
 
 ### MINARRAY(var array, int start = 0, int end = 数组长度)
 
-- `array`：整数一维数组变量。
+- `array`：整数一维数组变量，可以是常数数组或角色数组。对角色数组固定角色号（省略时用 `TARGET`），沿元素维扫描。传入的原变量下标也须有效。
 - `start`：起始下标（含），默认 0。
 - `end`：结束下标（不含），默认数组长度。
 
@@ -32,7 +32,9 @@ function MINARRAY(args, exm):
     vTerm = (VariableTerm)args[0]
     start = args[1] 存在 ? args[1].GetIntValue() : 0
     end   = args[2] 存在 ? args[2].GetIntValue() : vTerm.GetLength()
-    p.IsArrayRangeValid(start, end, "MINARRAY", 2, 3)   ; 越界 → CodeEE
+    p = vTerm.GetFixedVariableTerm(exm)
+    p.IsArrayRangeValid(start, end, "MINARRAY", 2, 3)
+    ; start == 数组长度时，读取初值越界
     ret = 元素[start]
     for i = start+1 to end-1:
         if 元素[i] < ret: ret = 元素[i]
@@ -42,7 +44,6 @@ function MINARRAY(args, exm):
 ## 备注
 
 - ecd/Command.md 未收录本函数；语义依据 `ecd/Expression.md` 签名目录与源码推得。
-- 空范围（`start == end`）时仍会读取下标 `start` 的元素并返回，参见 `MAXARRAY.md` 备注。
 - 只支持整数一维数组；不支持字符串数组和二重/三重数组。
 
 ## 返回值
@@ -51,7 +52,7 @@ function MINARRAY(args, exm):
 - 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3671-3689`）。
 - 正常返回：`VariableEvaluator.GetMaxArray(p, start, end, isMax)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3680`）。
-- 边界/异常：GetIntValue 中未找到显式 CodeEE；依赖的被调函数异常未解析。
+- 边界/异常：`IsArrayRangeValid` 检查原变量下标和范围边界。`start` 等于数组长度时，初值读取越界。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:97`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3598`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:97`、`Runtime/Script/Statements/Function/Creator.Method.cs:3598`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:457`。

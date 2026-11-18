@@ -4,8 +4,8 @@
 
 - **类别**：EE 扩展命令
 - **签名**：
-  - `SETTEXTBOX <字符串表达式>`（EE readme 描述为命令形式）
-  - `SETTEXTBOX(<字符串表达式>)`（本仓库中作为式中函数实现）
+  - `SETTEXTBOX <字符串表达式>`（语句）
+  - `SETTEXTBOX(<字符串表达式>)`（表达式）
 - **文档来源**：`eraTW/README集/EmueraEE Readme/EmueraEE_readme.txt`「概要」节（・SETTEXTBOX：テキストボックスを任意の文字列に置き換える；EmueraEE_changelog.txt:114「GETTEXTBOX,SETTEXTBOX追加」）。ecd 文档未收录；zh 套件未收录。
 
 ## 语义
@@ -23,7 +23,7 @@ SETTEXTBOX GETTEXTBOX()
 
 ## 源码实现（emuera.em/Emuera）
 
-- 注册：`Runtime/Script/Statements/Function/Creator.cs:328`（`["SETTEXTBOX"] = new ChangeTextBoxMethod()`，注册在 methodList，即**式中函数**而非指令）
+- 注册：`Runtime/Script/Statements/Function/Creator.cs:328`（`["SETTEXTBOX"] = new ChangeTextBoxMethod()`）
 - 实现：`Runtime/Script/Statements/Function/Creator.Method.cs:7331`（`ChangeTextBoxMethod`）；最终落到 `UI/Framework/Forms/MainWindow.cs:215`（`ChangeTextBox`，`#region EE_textbox拡張`）
 
 ```text
@@ -42,7 +42,7 @@ MainWindow.ChangeTextBox(str):
 
 ## 备注
 
-- **文档与源码的形态差异**：EE readme 把 SETTEXTBOX/GETTEXTBOX 描述为命令，本仓库（EM 合并版）把它实现为式中函数（methodList），需写成 `SETTEXTBOX("文字")` 的函数调用形式；EM+EE 发行版 exe 中两者兼有（关键字帮助按命令对待）。语义一致。
+- C# 把 `methodList` 也导入 `funcDic`（`FunctionIdentifier.cs:452-459`）。独立语句 `SETTEXTBOX <字符串式>` 更新输入框并将 `1` 写入 `RESULT:0`。`SETTEXTBOX 0` 在参数类型检查时被拒绝。见 `Instraction.Child.cs:586-593` 和 `ArgumentBuilder.cs:1232-1241`。
 - 源码恒返回 1，没有失败分支；参数个数/类型不符会在解析期报错。
 - 同类命令 `GETTEXTBOX`（读取输入框内容）也在 `Runtime/Script/Statements/Function/Creator.cs:328` 注册为式中函数。
 

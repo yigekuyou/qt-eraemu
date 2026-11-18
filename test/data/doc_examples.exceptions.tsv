@@ -214,7 +214,7 @@ commands/QUIT_AND_RESTART.md	1	含流程或输出语句，需上下文	685c4e8a8
 commands/RANDOMIZE.md	1	多语句需前文或含未声明变量	c03889aa5a8c
 commands/REDRAW.md	1	多语句需前文或含未声明变量	2ad791d94870
 commands/REF.md	1	含流程或输出语句，需上下文	40ea12b2d55f
-commands/REF.md	2	含流程或输出语句，需上下文	2fae80174a26
+commands/REF.md	2	含流程或输出语句，需上下文	371b855bbf0d
 commands/REFBYNAME.md	1	多语句需前文或含未声明变量	bbd2d02d984d
 commands/REMOVEBGIMAGE.md	1	多语句需前文或含未声明变量	49e6f55fd4c2
 commands/REND.md	1	含流程或输出语句，需上下文	9781e2db7032
@@ -546,14 +546,14 @@ functions/MAX.md	1	多语句需前文或含未声明变量	7454624c571f
 functions/MAX.md	2	多语句需前文或含未声明变量	fd91b88911f4
 functions/MAXARRAY.md	1	依赖游戏状态变量	c6abd771e873
 functions/MAXARRAY.md	2	多语句需前文或含未声明变量	0407bf4f68df
-functions/MAXARRAY.md	3	依赖游戏状态变量	0c5a51fe3c6a
+functions/MAXARRAY.md	3	依赖游戏状态变量	39729563a3d9
 functions/MAXARRAY.md	4	依赖游戏状态变量	9e471e7248ab
-functions/MAXCARRAY.md	1	依赖游戏状态变量	71edd842d969
+functions/MAXCARRAY.md	1	依赖游戏状态变量	cf664f7ff029
 functions/MAXCARRAY.md	2	依赖游戏状态变量	75203977b346
 functions/MESSKIP.md	1	含流程或输出语句，需上下文	39d1b2283e13
 functions/MIN.md	1	多语句需前文或含未声明变量	da74ae208936
 functions/MINARRAY.md	1	依赖游戏状态变量	202c215d625a
-functions/MINCARRAY.md	1	依赖游戏状态变量	5d5c729dfeb1
+functions/MINCARRAY.md	1	依赖游戏状态变量	75ff0a9606a4
 functions/MONEYSTR.md	1	含流程或输出语句，需上下文	bb8b5578ec76
 functions/MOUSEB.md	1	含流程或输出语句，需上下文	275f1e77f422
 functions/MOUSEB.md	2	含流程或输出语句，需上下文	a74fbeb4984b
@@ -567,8 +567,8 @@ functions/PRINTCLENGTH.md	1	含流程或输出语句，需上下文	30fb62ebb6f2
 functions/PRINTCPERLINE.md	1	含流程或输出语句，需上下文	d0d08aae901b
 functions/RAND.md	1	多语句需前文或含未声明变量	d91af6566f4c
 functions/RAND.md	2	多语句需前文或含未声明变量	229b523e9097
-functions/REGEXPMATCH.md	1	含流程或输出语句，需上下文	0b4e91501427
-functions/REGEXPMATCH.md	2	含流程或输出语句，需上下文	061afd4434ec
+functions/REGEXPMATCH.md	1	含流程或输出语句，需上下文	62a473b2c4c5
+functions/REGEXPMATCH.md	2	含流程或输出语句，需上下文	9fb495c3805a
 functions/REPLACE.md	2	依赖游戏状态变量	322e6d140a3e
 functions/RESUMETEXTBOX.md	1	含流程或输出语句，需上下文	e0989807cdde
 functions/SAVENOS.md	1	含流程或输出语句，需上下文	1878d9f85fc3

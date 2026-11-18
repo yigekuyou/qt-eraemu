@@ -2465,6 +2465,8 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
         // C# throws CodeEE for VARSIZE without a variable token and for an
         // out-of-range FORCEKANA mode. Stop the script on either error.
         const bool accepted = m_engine->executeInstruction(line, m_currentScopeId);
+        if (!accepted && line.functionName == QLatin1String("ENCODETOUNI"))
+            return ExecState::Error; // executeInstruction already emitted the diagnostic.
         if (!accepted && (line.functionName == QLatin1String("VARSIZE")
                           || line.functionName == QLatin1String("FORCEKANA"))) {
             m_state->setErrorState();
@@ -2699,7 +2701,16 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
             } else {
                 if (!source.ast || source.ast->kind() != NodeKind::Variable)
                     throw std::runtime_error("Reference argument has no VariableNode");
-                actualName = static_cast<const VariableNode&>(*source.ast).name();
+                const auto& actual = static_cast<const VariableNode&>(*source.ast);
+                // C# CalledFunction.ConvertArg -> ReferenceToken.MatchType rejects
+                // CONST before the callee frame is initialized or the reference bound.
+                if (actual.readOnly) {
+                    m_state->setErrorState();
+                    reportError(QStringLiteral("函数 @%1 的第 %2 个 REF 实参需要可写的数组变量（定数は参照できません）")
+                                    .arg(label).arg(i));
+                    return ExecState::Error;
+                }
+                actualName = actual.name();
             }
             if (!actualName.trimmed().isEmpty()) {
                 references.insert(param->name.toUpper(),

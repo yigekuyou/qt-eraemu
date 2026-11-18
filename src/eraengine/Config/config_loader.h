@@ -75,6 +75,7 @@ public:
 
     // 布尔/整数便捷读取（对齐 C# AConfigItem.TryParse 的宽松语义）
     bool getBool(const QString& key, bool defaultValue = false) const;
+    [[nodiscard]] bool allowSpCharacters() const;
     int getInt(const QString& key, int defaultValue = 0) const;
     qint64 getColor(const QString& key, qint64 fallback) const { return m_colors.value(key, fallback); }
 

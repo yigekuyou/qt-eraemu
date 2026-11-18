@@ -85,6 +85,7 @@ public:
     // Registration exists even when its source G is currently disposed.
     [[nodiscard]] static bool hasRuntimeSprite(const QString& name);
     static bool spriteSetPos(const QString& name, int x, int y);
+    // Includes created SpriteG, runtime animations and CSV sprites.
     [[nodiscard]] static bool spriteCreated(const QString& name);
     [[nodiscard]] static QImage spriteImage(const QString& name);
     [[nodiscard]] static const Sprite* sprite(const QString& name);

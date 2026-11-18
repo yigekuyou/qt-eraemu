@@ -83,6 +83,8 @@ static QString scriptNameFor(const QString& root, const QString& filePath) {
 }
 
 ErbLoader::ErbLoader(QObject* parent) : QObject(parent), m_parseTable(nullptr) {
+    if (QCoreApplication::instance())
+        setDebugMode(QCoreApplication::arguments().contains(QStringLiteral("--debug")));
     // 装载心跳：异步装载期间由主线程定时读取后台阶段/进度原子量，
     // 打印「装载心跳：阶段=… 进度=… 已耗时=…」，并把同一份快照转发给 UI
     // （loadHeartbeat → EraEngine 的 loadStage/loadProcessed/… 属性）。
@@ -742,8 +744,20 @@ ParsedErbFile ErbLoader::parseOneFileReadOnly(const QString& filePath,
                 }
                 return varTypes ? varTypes->typeOf(baseName, currentScope) : OperandType::Unknown;
             };
-            LogicalLine line = AstBuilder::build(source.textAt(i), pos, resolver, quietResolver,
-                                                  &pf.diagnostics, declaredType, foldedResolver);
+            const QString text = source.textAt(i);
+            LogicalLine line;
+            if (const QString name = m_preprocessor.skippedDebugInstruction(text); !name.isEmpty()) {
+                // Keep the instruction in the line stream so SIF 0 still
+                // consumes this line. There is no argument AST to validate.
+                line.kind = LineKind::Instruction;
+                line.functionName = name;
+                line.raw = text;
+                line.position = pos;
+                line.skipDebugExecution = true;
+            } else {
+                line = AstBuilder::build(text, pos, resolver, quietResolver,
+                                         &pf.diagnostics, declaredType, foldedResolver);
+            }
             line.lineIndex = i;
             // 作用域切换在构建**之后**（与 loadScript 的顺序一致：行自身先按
             // 旧作用域归约，遇到标签行才切到新段）。@ 行属于它自己开启的新段。
@@ -1397,7 +1411,9 @@ void ErbLoader::cancelAndWait() {
 
     m_prepFuture = {};
     m_chunkFuture = {};
+    const bool debugMode = m_preprocessor.debugMode();
     m_preprocessor = ErbPreprocessor{};
+    m_preprocessor.setDebugMode(debugMode);
     m_async = AsyncState{};
     m_asyncTypes.clear();
     m_asyncVarTypes.globalVars.clear();
@@ -1601,8 +1617,11 @@ ErbLoader::BuiltAst ErbLoader::buildAst(const QString& content, const QString& f
     if (scanned) out.warnings = scanned->warnings;
     QList<declscan::SourceLine> lines;
     lines.reserve(source.size());
-    for (int i = 0; i < source.size(); ++i)
-        lines.append({source.textAt(i), ScriptPosition(filePath, source.physicalLineAt(i), 1)});
+    for (int i = 0; i < source.size(); ++i) {
+        const QString text = source.textAt(i);
+        lines.append({text, ScriptPosition(filePath, source.physicalLineAt(i), 1),
+                      m_preprocessor.skippedDebugInstruction(text)});
+    }
 
     // 脚本级构建的唯一入口：声明是它的**前置步骤**（先扫本脚本的 #DIM/#DIMS 与
     // VARI/VARS，再逐行构造），因此构建期不存在「左值类型未知」的赋值行 ——

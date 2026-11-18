@@ -4,7 +4,8 @@
 
 - **类别**：EE 扩展命令（式中函数）
 - **签名**：
-  - `GETTEXTBOX`
+  - `GETTEXTBOX`（语句）
+  - `GETTEXTBOX()`（表达式）
 - **文档来源**：EM+EE 在线文档「输入框相关命令」（TEXTBOX 页，与 `SETTEXTBOX`/`MOVETEXTBOX`/`RESUMETEXTBOX` 同页）；`EmueraEE_readme.txt`（该条目被误写作 `GETTEXTSIZE`，见备注）；`EmueraEE_changelog.txt` v21「GETTEXTBOX,SETTEXTBOX追加」；`ecd/Command.md` 未收录；zh 套件未收录。
 
 ## 语义
@@ -37,7 +38,7 @@ class GetTextBoxMethod : FunctionMethod
 
 - EE v21 加入。EE 日文 readme 第 160 行将本命令误标为 `GETTEXTSIZE`（描述文字「実行時点でテキストボックスに入力されている内容を取得する」实为本命令语义）；同文件 changelog v21 与 EM+EE 在线文档均作 `GETTEXTBOX`，应以 GETTEXTBOX 为准。
 - 与本命令同页的 `SETTEXTBOX`（替换输入框内容）在本仓库亦有实现（`ChangeTextBoxMethod`，同 region）。
-- 在线文档注明「命令/行内函数两种写法均有效」，本仓库仅实现式中函数形式。
+- C# 把 `methodList` 也导入 `funcDic`（`FunctionIdentifier.cs:452-459`）。独立语句 `GETTEXTBOX` 将返回字符串写入 `RESULTS:0`。见 `Instraction.Child.cs:586-593` 和 `ArgumentBuilder.cs:1232-1241`。
 
 ## 结果输出
 

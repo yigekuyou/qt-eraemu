@@ -444,13 +444,16 @@ bool ResourceImageProvider::hasResource(const QString& id) {
     return !resolvePath(normalized).isEmpty();
 }
 
+bool ResourceImageProvider::hasStaticSprite(const QString& name) {
+    return s_atlas.contains(name.toUpper());
+}
+
 // 资源图片固有尺寸：优先用清单里的矩形（图集裁剪后的真实尺寸，无需解码图片），
 // 否则退回加载文件取原始尺寸。只用于排版测量；失败不影响实际渲染。
 bool ResourceImageProvider::intrinsicSize(const QString& id, int& width, int& height) {
     const QString normalized = normalizeId(id);
 
-    // 运行期精灵（SPRITECREATE 的产物）优先 —— 对齐 C# AppContents.GetSprite：
-    // 精灵名覆盖同名静态资源。
+    // 先查运行期精灵，再回退静态资源或裸图文件。
     {
         const QImage runtimeSprite = GraphicsStore::spriteImage(normalized);
         if (!runtimeSprite.isNull()) {
@@ -560,7 +563,7 @@ QImage ResourceImageProvider::requestImage(const QString& id, QSize* size, const
     const QString normalizedId = normalizeId(id);
 
     QImage image;
-    // 运行期精灵优先（SPRITECREATE 产物，同名覆盖静态资源）：合成像（FL3.8 的
+    // 运行期精灵优先：合成像（FL3.8 的
     // FACE_*）会往源 G 上反复画，这里必须拿**当前**像素，不能被 pin 的旧快照挡住。
     image = GraphicsStore::spriteImage(normalizedId);
     if (!image.isNull()) {

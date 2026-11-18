@@ -28,10 +28,10 @@
 - 返回值：匹配个数。
 ```erb
 ; 形式 1：只数个数
-PRINTL REGEXPMATCH("a1 b2 c3", "[a-z][0-9]")        ; 3
+PRINTVL REGEXPMATCH("a1 b2 c3", "[a-z][0-9]")        ; 3
 
 ; 形式 1：取出分组
-REGEXPMATCH("2026-10-07", "([0-9]{4})-([0-9]{2})-([0-9]{2})", 1
+REGEXPMATCH "2026-10-07", "([0-9]{4})-([0-9]{2})-([0-9]{2})", 1
 PRINTL RESULT:1        ; 分组个数
 PRINTL RESULTS:0        ; 整个匹配 "2026-10-07"
 PRINTL RESULTS:1        ; 第 1 个分组
@@ -40,10 +40,10 @@ PRINTL RESULTS:1        ; 第 1 个分组
 ```erb
 ; 形式 2：写入自己的变量
 #DIM GRP
-#DIMS M = 32
-REGEXPMATCH("a=1, b=22, c=333", "(\w+)=(\d+)", GRP, M)
-PRINTFORML 匹配数={RESULT} 分组数={GRP}             ; RESULT 不写，提示：形式 2 不写 RESULT:1
-LOOP LOCAL, 0, GRP * 2
+#DIMS M, 32
+REGEXPMATCH "a=1, b=22, c=333", "(\\w+)=(\\d+)", GRP, M
+PRINTFORML 匹配数={RESULT} 分组数={GRP}             ; 语句调用将返回值写入 RESULT:0
+FOR LOCAL, 0, GRP * RESULT
     PRINTFORML M:{LOCAL} = {M:LOCAL}
 NEXT
 ```
@@ -89,12 +89,18 @@ RegexpMatchMethod:
 ## 备注
 
 - 语义据源码；readme 的形式 1、形式 2 描述与源码一致（形式 1 写 `RESULT:1` 与 `RESULTS`；形式 2 写整数变量的「分组数」与字符串数组变量的结果）。
-- **分组顺序**：写入顺序由 .NET 的 `Regex.GetGroupNames()` 决定。对含无名分组的模式，该顺序与模式中书写的次序并不一致（.NET 的已知实现特性），因此 `RESULTS`/目标数组里各分组的排列不能简单按 `1, 2, 3` 假设——需要用形式 2 先取分组个数并结合自己的模式做核对。此点标注为**推定**（依 .NET 语义推得，未在本仓库运行时验证），源码未做任何重排。
-- 形式 2 的第 3 参数用 `VariableTerm.SetValue`（可带下标），第 4 参数用 `Identifier.GetArray()`（**忽略**变量名里写的下标，整个数组从头写）；第 4 参数写上标也会被忽略。
-- 形式 2 也要求第 3 参数是整数变量、第 4 参数是一维字符串数组变量（`RefInt`、`RefString1D`），传字面量或非数组会在解析期报错。
-- 两种形式都不写 `RESULT:0`（`RESULT` 本身）；形式 1 写 `RESULT:1`（注意是 `RESULT` 的**第 2 个元素**，不是 `RESULTS` 的第一个元素）。`RESULT:1` 若被 `VariableSize.CSV` 缩到只剩 1 个元素会越界——源码无检查。
+- **分组顺序**：整个匹配（第 0 组）在前。对于普通捕获组和唯一的非数字命名组，先按出现顺序列出无名组，再按出现顺序列出命名组。例如 `(?<letter>a)(b)` 匹配 `ab` 时，输出为 `"ab", "b", "a"`。
+- 形式 2 的第 3 参数用 `VariableTerm.SetValue` 写入所选整数元素。第 4 参数用 `Identifier.GetArray()` 取得整个数组，下标不求值，输出从索引 `0` 开始。没有匹配时仍写分组数，保留原数组内容。输出后未覆盖的数组元素也保留原值。
+- 形式 2 的第 3 参数必须是可写整数变量，第 4 参数必须是可写的一维字符串数组变量。解析期拒绝字面量、常量、计算变量及类型或维数不符的实参。
+- 式中调用只返回匹配个数。语句调用还将该返回值写入 `RESULT:0`。形式 1 的输出开关另写 `RESULT:1`（`RESULT` 的第 2 个元素）。C# 源码未检查 `VariableSize.CSV` 将 `RESULT` 缩到 1 个元素的情况。
 - `RegexFactory.GetRegex` 会缓存已编译的正则，反复用同一模式不会重复编译。
 - 形式 1 的输出上限是 `RESULTS` 数组长度（可在 `VariableSize.CSV` 调整）；超出部分被静默丢弃，返回值 `ret` 仍是完整匹配数。
+
+## Qt 移植
+
+Qt 使用 `QRegularExpression`（PCRE2）。对两种引擎都支持的普通捕获组和唯一的非数字命名组，移植按上述顺序输出。显式数字组名、重复组名和数字反向引用的解释仍由各引擎决定。
+
+四参数形式在装载期校验引用。模式的合法性在运行期检查。形式 2 的角色字符串数组虽能通过类型和维数检查，但有匹配时无法用 `GetArray()` 获取独立数组，运行期报错。
 
 ## 返回值
 

@@ -105,11 +105,12 @@ public:
     //    由 ExpressionEvaluator 的扩展回调转回 ExtensionDispatcher::runExpression。
     //    同时登记为扩展语句名：裸写（覆盖组把 EE 名单当命令逐条跑）不报警告，
     //    运行期按桩静默跳过（式中函数本就应带参数，裸写无意义）。
-    void regExpr(const QString& name, OperandType ret, int minArgs, int maxArgs, ExprFn fn) {
+    void regExpr(const QString& name, OperandType ret, int minArgs, int maxArgs, ExprFn fn,
+                 ExtensionArgPatterns patterns = {}) {
         const QString upper = failFastChecked(name);
         if (upper.isEmpty()) return;
         m_exprFunctions.insert(upper, std::move(fn));
-        m_ast.declareExpression(upper, ret, minArgs, maxArgs);
+        m_ast.declareExpression(upper, ret, minArgs, maxArgs, patterns);
         m_ast.declareStatement(upper);
     }
 

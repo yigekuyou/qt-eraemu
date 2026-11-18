@@ -318,6 +318,9 @@ EraEngine::EraEngine(QObject *parent)
             return QPair<bool,bool>{setting({QStringLiteral("セーブデータをバイナリ形式で保存する"),QStringLiteral("SystemSaveInBinary")},false),
                                     setting({QStringLiteral("セーブデータを圧縮して保存する"),QStringLiteral("ZipSaveData")},false)};
         });
+        m_expressionEvaluator.setSpCharaEnabledProvider([this]() {
+            return m_configLoader.allowSpCharacters();
+        });
         m_expressionEvaluator.setIntegerConfigProvider([this](const QString& key, qint64& value) {
             return m_configLoader.integerConfigValueInErb(key, value);
         });

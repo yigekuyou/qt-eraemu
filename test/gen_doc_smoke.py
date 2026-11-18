@@ -1161,7 +1161,17 @@ def main() -> int:
             if marker == "DOC_EXAMPLE" and _kind == "cmd" and expected:
                 body.append("; SOURCE " + note.split(" 示例 ", 1)[0])
             if _kind == "language":
-                if name.startswith("A"):
+                head = note.split("#", 1)[0].strip()
+                # note 可能写成「test/data/language/xxx.md 示例 N；…」的整条路径
+                if head.startswith("test/data/language/"):
+                    head = head[len("test/data/language/"):].split(" ", 1)[0]
+                m_doc = re.match(r"^([^\s#:]+?\.md)", note)
+                if m_doc and (DOC_DIRS["language"] / m_doc.group(1)).is_file():
+                    # note 以「文档.md：…」开头（skip 行常写成这样）
+                    source = m_doc.group(1)
+                elif (DOC_DIRS["language"] / head).is_file():
+                    source = head
+                elif name.startswith("A"):
                     source = "变量.md"
                 elif name.startswith(("C1_", "C2_", "C3_", "C4_")) or name.startswith("D2_") or name.startswith("D3_"):
                     source = "运算符.md"
@@ -1169,7 +1179,14 @@ def main() -> int:
                     source = "预处理与定义.md"
                 else:
                     source = "表达式.md"
-                body.append(f"; SOURCE test/data/language/{source}# {note}")
+                # note 形如「文档.md#标题」时只保留标题，避免 SOURCE 里重复文档名
+                if note.startswith(source + "#"):
+                    heading = note.split("#", 1)[1].strip()
+                elif note.startswith(source):
+                    heading = note[len(source):].lstrip("：: ").strip()
+                else:
+                    heading = note
+                body.append(f"; SOURCE test/data/language/{source}# {heading}")
             emit(name, mode, snip, note, inp, expected)
     if fed:
         body += ["", ";---- 35.3 需注入输入的条目（供 runner 组 script 用） ----"]

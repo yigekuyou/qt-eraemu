@@ -128,6 +128,13 @@ def main() -> int:
             continue
         if s.startswith("@") or s.startswith("#"):
             continue
+        # `$标签` 是跳转目标而不是语句，语句计数与关键字分类都不应看它
+        if s.startswith("$"):
+            continue
+        # `[IF_DEBUG]` / `[IF_NDEBUG]` / `[ENDIF]` 是预处理块标记，装载期由预处理器
+        # 消费掉，既不是语句也不参与块配对检查
+        if re.fullmatch(r"\[[A-Z_]+\]", s):
+            continue
         if "\t" in line:
             problems.append(f"{i}: 含制表符")
         if s.count('"') % 2:
@@ -263,9 +270,12 @@ def main() -> int:
         if kind in ("func", "cmd") and mode == "call" and not expected:
             problems.append(f"公共条目 «{name}» 不得静默无期望")
         if kind in ("func", "cmd") and mode == "skip":
+            # 每个 skip 条目都要给出「定论」：要么指向真实存在的具名断言，
+            # 要么明确「引擎侧不测（理由）」。「无法在无交互环境判定」这种
+            # 含糊措辞不再接受 —— 它等于没判定。
             ordinary = re.fullmatch(
-                r"跳过：(需要玩家交互|需要图形/音频/宿主|控制流语句本身)；(由组.+覆盖(?:（.+）)?|无法在无交互环境判定)", note)
-            special = note in {"跳过：非 C# 命令的伪名；无对应实现", "跳过：宿主文本框；无法在无交互环境判定"}
+                r"跳过：(需要玩家交互|需要图形/音频/宿主|控制流语句本身)；(由组.+覆盖(?:（.+）)?|引擎侧不测（.+）)", note)
+            special = note in {"跳过：非 C# 命令的伪名；无对应实现", "跳过：宿主文本框；引擎侧不测（文本框内容由宿主控件持有）"}
             if not ordinary and not special:
                 problems.append(f"公共 skip 条目 «{name}» 缺少规范类别及覆盖理由")
             reference = re.search(r"由组(\d+)覆盖（(.+)）$", note)

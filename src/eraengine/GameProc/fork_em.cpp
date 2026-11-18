@@ -27,7 +27,7 @@
 //   · int ISDEFINED(str 宏名)                      —— `#DEFINE` 宏是否存在
 //   · int REGEXPMATCH(str, str{, int}) / (str, str, ref int, ref str[])
 //                                                   —— 正则匹配（返回匹配数）
-//   · int HTML_STRINGLEN(str, int)                 —— HTML 串的显示宽度/行宽
+//   · int HTML_STRINGLEN(str{, int})                 —— HTML 串的显示宽度/行宽
 //   · str HTML_SUBSTRING(str, int)                 —— 按行宽切一行（写 RESULTS）
 //   · int HTML_STRINGLINES(str, int)               —— 按行宽折行后的行数
 //
@@ -528,80 +528,82 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     // ---- REGEXPMATCH（Creator.cs:244 / Creator.Method.cs:689）----
     // 形式 1：REGEXPMATCH(str, pattern{, int 输出到 RESULTS})      —— 2~3 参
     // 形式 2：REGEXPMATCH(str, pattern, int 分组数变量, str 数组)  —— 恰好 4 参
-    //（扩展函数的实参形态只声明返回类型 + 个数区间，逐位 ref 校验在下面按
-    //  「实参节点是不是变量」做 —— 与 XML_GET/ENUM* 同一口径）
     ext.regExpr(QStringLiteral("REGEXPMATCH"), OperandType::Int, 2, 4,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
-            const QString base = stringText(a.value(0));
-            const QString pattern = stringText(a.value(1));
+            const VariableNode* groupOutput = nullptr;
+            const VariableNode* arrayOutput = nullptr;
+            if (a.size() == 4) {
+                groupOutput = nodes.size() >= 3 ? dynamic_cast<const VariableNode*>(nodes[2]) : nullptr;
+                arrayOutput = nodes.size() >= 4 ? dynamic_cast<const VariableNode*>(nodes[3]) : nullptr;
+                // Normal script calls validate these references after declaration binding.
+                if (!groupOutput || groupOutput->readOnly || groupOutput->valueType() != OperandType::Int)
+                    throw std::runtime_error("REGEXPMATCH 第 3 个实参必须是变量（可写整数）");
+                if (!arrayOutput || arrayOutput->readOnly || arrayOutput->valueType() != OperandType::Str
+                    || (arrayOutput->dimension >= 0 && arrayOutput->dimension != 1))
+                    throw std::runtime_error("REGEXPMATCH 第 4 个实参必须是变量（可写一维字符串数组）");
+            }
+
+            const QString subject = stringText(a.value(0));
             bool ok = false;
-            const QRegularExpression re = cachedRegex(pattern, ok);
+            const QRegularExpression re = cachedRegex(stringText(a.value(1)), ok);
             if (!ok) {
-                // 对齐 C# CodeEE(InvalidRegexArg)：模式非法
                 throw std::runtime_error(
                     QStringLiteral("REGEXPMATCH 函数: 第 2 个实参不是合法的正则表达式: %1")
                         .arg(re.errorString()).toStdString());
             }
-            const QRegularExpressionMatchIterator it = re.globalMatch(base);
-            // 先数个数（C# 返回 MatchCollection.Count）
-            int count = 0;
-            {
-                auto probe = it;
-                while (probe.hasNext()) { probe.next(); ++count; }
-            }
-            const int groupCount = re.captureCount() + 1;        // 含第 0 组
+            qint64 count = 0;
+            auto matches = re.globalMatch(subject);
+            while (matches.hasNext()) { matches.next(); ++count; }
+
             VariableStorage* st = ctx.storage;
-            if (a.size() == 3) {
-                if (a.value(2).toLongLong() != 0 && st) {
-                    st->setSystemVariable(QStringLiteral("RESULT"), 1, groupCount);   // RESULT:1
-                    if (count > 0) {
-                        // 顺序 = 「每个匹配 × 每个分组」（含第 0 组 = 整个匹配），
-                        // 数组放不下即截断（C# Output 的 `idx >= values.Length` 返回）
-                        const int cap = arrayCapacity(st, QStringLiteral("RESULTS"));
-                        int idx = 0;
-                        auto matches = re.globalMatch(base);
-                        while (matches.hasNext()) {
-                            const QRegularExpressionMatch m = matches.next();
-                            for (int g = 0; g < groupCount; ++g) {
-                                if (cap > 0 && idx >= cap) break;
-                                writeStr(st, QStringLiteral("RESULTS"), idx++, m.captured(g));
-                            }
-                        }
-                    }
+            if (st && (groupOutput || (a.size() == 3 && a.value(2).toLongLong() != 0))) {
+                const int groupCount = re.captureCount() + 1;
+                if (groupOutput) {
+                    if (!ctx.assignVariable || !ctx.assignVariable(*groupOutput, QVariant::fromValue<qint64>(groupCount)))
+                        throw std::runtime_error("REGEXPMATCH 无法写入分组数变量");
+                } else {
+                    st->setSystemVariable(QStringLiteral("RESULT"), 1, groupCount);
                 }
-            } else if (a.size() >= 4) {
-                // 形式 2：第 3 实参 = 整数变量（分组数），第 4 实参 = 字符串数组变量
-                const QString countName = nodes.size() >= 3 ? refTargetName(nodes.at(2)) : QString();
-                const QString arrayName = nodes.size() >= 4 ? refTargetName(nodes.at(3)) : QString();
-                if (countName.isEmpty() || arrayName.isEmpty()) {
-                    throw std::runtime_error(
-                        "REGEXPMATCH 函数: 第 3、第 4 个实参必须是变量（分组数变量、结果数组变量）");
-                }
-                if (st) {
-                    writeInt(st, countName, 0, groupCount);
-                    if (count > 0) {
-                        // C# 忽略数组变量上写的下标，从头整片写（Identifier.GetArray()）
-                        const int cap = arrayCapacity(st, arrayName);
-                        int idx = 0;
-                        auto matches = re.globalMatch(base);
-                        while (matches.hasNext()) {
-                            const QRegularExpressionMatch m = matches.next();
-                            for (int g = 0; g < groupCount; ++g) {
-                                if (cap > 0 && idx >= cap) break;
-                                writeStr(st, arrayName, idx++, m.captured(g));
-                            }
+                if (count > 0) {
+                    // C# Identifier.GetArray() does not select a character or evaluate indices.
+                    if (arrayOutput && arrayOutput->characterData)
+                        throw std::runtime_error(QStringLiteral("角色变量\"%1\"被当作非角色变量调用")
+                            .arg(arrayOutput->name()).toStdString());
+                    const QString name = arrayOutput ? arrayOutput->name() : QStringLiteral("RESULTS");
+                    const auto scope = currentFrameScope(st);
+                    const int capacity = st->arraySize(name, scope);
+                    // .NET numbers unnamed captures first, then named captures. Qt numbers
+                    // both in pattern order. Use Qt's parsed name table to reorder the slots.
+                    const QStringList names = re.namedCaptureGroups();
+                    QList<int> order;
+                    order.reserve(groupCount);
+                    for (int g = 0; g < groupCount; ++g)
+                        if (names.value(g).isEmpty()) order.append(g);
+                    for (int g = 1; g < groupCount; ++g)
+                        if (!names.value(g).isEmpty()) order.append(g);
+
+                    int index = 0;
+                    matches = re.globalMatch(subject);
+                    while (index < capacity && matches.hasNext()) {
+                        const auto match = matches.next();
+                        for (int group : order) {
+                            if (index == capacity) break;
+                            const auto slot = arrayOutput ? st->resolveSlot(*arrayOutput, {index}, scope, OperandType::Str)
+                                                          : st->resolveSlot(name, {index}, scope, OperandType::Str);
+                            st->writeString(slot, FlatStringValue(match.captured(group)));
+                            ++index;
                         }
                     }
                 }
             }
-            out = QVariant::fromValue<qint64>(count);
+            out = QVariant::fromValue(count);
             return true;
-        });
+        }, {"ssi", "sswS"});
 
     // ---- HTML_STRINGLEN（Creator.cs:218 / Creator.Method.cs:31）----
     //   第 2 实参 == 0 -> 「半角字符宽」单位（C#：`2*len/FontSize`，进位）
     //   第 2 实参 != 0 -> **像素**（C#：`HtmlLength` 的返回值）
-    ext.regExpr(QStringLiteral("HTML_STRINGLEN"), OperandType::Int, 2, 2,
+    ext.regExpr(QStringLiteral("HTML_STRINGLEN"), OperandType::Int, 1, 2,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const int units = htmlFirstLineWidth(stringText(a.value(0)));
             const qint64 mode = a.value(1).toLongLong();
@@ -613,7 +615,7 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             // 半角 = FontSize/2 像素、全角 = FontSize 像素（字符宽模型的一半就是字号）
             out = QVariant::fromValue<qint64>(static_cast<qint64>(units) * (font / 2));
             return true;
-        });
+        }, {"si", {}});
 
     // ---- HTML_SUBSTRING（Creator.cs:219 / Creator.Method.cs:647）----
     //   按行宽切出**第一行**：RESULTS:0 = 本行、RESULTS:1 = 剩余，返回本行。

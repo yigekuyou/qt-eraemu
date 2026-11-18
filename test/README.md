@@ -35,6 +35,7 @@
 | `gen_doc_smoke.py` | 从 `data/**/*.md` 的签名与用法合成调用 → 草稿 + 渲染 `21_DOC_SMOKE.ERB` |
 | `merge_doc_smoke.py` | 合并语义复核查出的修正行，回写 `data/doc_smoke.tsv` |
 | `check_doc_smoke.py` | 场景21 的静态校验（块配平/未知语句头/未声明变量/清单一致，**不执行 ERB**） |
+| `run_doc_negative.py` | 把 doc_smoke 的 `err:`/`warn:` 负向夹具逐条放进一次性游戏**真跑**，核对诊断级别、文案及显式声明的装载或运行阶段 |
 | `gen_doc_sections.py` | 从 C# Creator/注册/指令实现与文档语义维护 `AUTO:BEGIN/END ret` 章节，报告返回类型、RESULT 槽和源码证据 |
 | `gen_doc_examples.py` | 所有非空文档 `erb` 块进入场景21；` ; ==> int:`/`str:` 赋值标注生成断言，无标注块只执行；`--check` 同步校验并运行场景21 |
 

@@ -150,7 +150,25 @@
 | `VARI`、`VARS` | 已实现，但仅在 `setting.json` 的 `UseScopedVariableInstruction` 开启时注册 |
 | `OUTPUTLOG` | 命令形式在文档树中停用，改为式中函数 `OUTPUTLOG(文件名{, hideInfo})` |
 
+### 暂存语义用例复核
+
+以本地 `emuera.em/Emuera` 为参考。`doc_smoke.tsv` 的负向夹具在独立游戏中执行。`err:load:` 核对装载诊断，`err:runtime:` 核对执行诊断并验证脚本中断，`warn:` 只匹配装载警告。修复后的 `REF_CONST_TARGET_X` 和 `ENCODETOUNI_NEG_POSITION_X` 已转为普通断言。
+
+| 范围 | 核对结果与回归 |
+|---|---|
+| HTML 与文本框 | `HTML_STRINGLEN` 省略第 2 参数时按半角字符单位计算。`SETTEXTBOX` / `GETTEXTBOX` 支持独立语句，并分别写入 `RESULT:0` / `RESULTS:0`。组 6C、组 17 及负向夹具覆盖。 |
+| 调试与预处理 | 非调试模式下保留 `DEBUGPRINT` 系指令的行位置，跳过实参解析与执行。行首 `;^;` 按 EEv57 语义引入代码，表达式内的 `;^;` 仍是注释。组 14B 覆盖。 |
+| 数组极值 | 起点有效时，空范围或逆序范围返回起点元素。越界报错。角色形式要求一维整型角色数组。显式角色下标写法仍按指定列聚合。组 54B 及组 35 的正负夹具覆盖。 |
+| `REGEXPMATCH` | 四参数形式在装载期校验输出变量的可写性、类型及数组维数。分组数写入指定元素，捕获结果从数组首项写入。组 6B 及负向夹具覆盖。 |
+| `ENCODETOUNI` 与赋值 | 函数按 UTF-16 位置检查越界。命令以 `VARSIZE(RESULT) - 1` 为输出上限。字符串专用赋值 `'=` 拒绝数值右值。 |
+| `SAVEDATA` 与 `GETSPCHARA` | 存档注释含 LF 时中断，写盘前完成拒绝。`GETSPCHARA` 默认关闭，启用后使用当前 `NO` 和 `CFLAG:0` 查找。 |
+
+C# 的 `RESULT` 默认长度为 1000。Qt 保留现有 1500 长度及存档契约，超长夹具按实际容量生成。`TIMES` 非法倍率的警告与回退差异记在命令文档。两套正则引擎的语法差异记在 `REGEXPMATCH` 文档。
+
 ### C# 兼容性回归
+
+组76 检查 `GCREATE` / `SPRITECREATE` 重复创建返回 `0`、跳过后续实参求值并保留已有状态，
+以及父 G 废弃后同名精灵登记的恢复和替换（`Creator.Method.cs:5950–5954,6107–6131`）。
 
 `HTML_GETPRINTEDSTR(0)` 从已提交行的最新一行读取，与 C# `GetDisplayLines` 一致。
 `PRINTSINGLE` 保留整行文本供脚本读取，视图负责裁剪超出窗口的部分。
@@ -203,6 +221,9 @@ SUMARRAY/STRJOIN 的多维固定前缀、帧字符串和角色列读取由
      内容级回读（据此发现并修正了索引来源的 off-by-one）。所有引用已全量规范化为唯一相对路径。
    - 签名令牌覆盖：命令签名对照 ecd 的 243 个 `### 名字 <签名>` 小节；函数签名对照 `Expression.md` 的
      91 条目录签名，不一致 0 处。
+   - `doc_smoke.tsv` 的 `err:`/`warn:` 负向条目不再只做静态核对：`test/run_doc_negative.py`
+     把每条的隔离夹具放进一次性游戏真跑并核对诊断文案；移植未实现的检查登记为 xfail，
+     与 `known-defects.tsv` 一一对应。
 2. **枚举 vs 清单核对**：查出 `BuiltInFunctionCode.cs` 有 88 个枚举成员未被权威清单收录（详见上节），补写 21 篇。
 3. **语义簇互检**：按「共用同一实现类」把文档分成 17 个共享簇（覆盖约 100 篇），
    每组先把共享实现读准一次，再检查每篇文档是否与实现一致、组内文档之间是否互相矛盾。

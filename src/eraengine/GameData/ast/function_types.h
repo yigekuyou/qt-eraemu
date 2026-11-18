@@ -166,6 +166,23 @@ struct BuiltinFunctionSpec {
     std::string_view argPattern;    // 逐位置的参数形态（见上表）
     bool             canRestructure;// C# CanRestructure（常量折叠候选）
     BuiltinOp        op;            // 求值 opcode（None = 尚未实现求值）
+    std::string_view maxArityPattern{}; // 可选：恰好 maxArgs 个实参时改用此形态
+
+    [[nodiscard]] constexpr std::string_view patternFor(qsizetype count) const noexcept {
+        return count == maxArgs && !maxArityPattern.empty() ? maxArityPattern : argPattern;
+    }
+    // w = 可写整数项（求值由实现按需写入），S = 可写一维字符串数组（只取数组身份）。
+    [[nodiscard]] constexpr bool passesOutputReference(qsizetype pos, qsizetype count) const noexcept {
+        const auto pattern = patternFor(count);
+        return pos < qsizetype(pattern.size()) && (pattern[pos] == 'w' || pattern[pos] == 'S');
+    }
+};
+
+// Typed extensions opt into positional validation, including command syntax.
+// Both views refer to static signature strings.
+struct ExtensionArgPatterns {
+    std::string_view defaultPattern;
+    std::string_view maxArityPattern;
 };
 
 inline constexpr BuiltinFunctionSpec kBuiltinFunctions[] = {
@@ -242,10 +259,11 @@ inline constexpr BuiltinFunctionSpec kBuiltinFunctions[] = {
     {"GROUPMATCH"          , OperandType::Int, 2, -1, "aa", false, BuiltinOp::GroupMatch},
     {"NOSAMES"             , OperandType::Int, 2, -1, "aa", true , BuiltinOp::Nosames},
     {"ALLSAMES"            , OperandType::Int, 2, -1, "aa", true , BuiltinOp::Allsames},
-    {"MAXARRAY"            , OperandType::Int, 1, 3, "1ii", true , BuiltinOp::MaxArray},
-    {"MAXCARRAY"           , OperandType::Int, 1, 3, "vii", true , BuiltinOp::MaxCharaArray},
-    {"MINARRAY"            , OperandType::Int, 1, 3, "1ii", true , BuiltinOp::MinArray},
-    {"MINCARRAY"           , OperandType::Int, 1, 3, "vii", true , BuiltinOp::MinCharaArray},
+    // 'c' checks character/integer type; the evaluator also requires one element dimension.
+    {"MAXARRAY"            , OperandType::Int, 1, 3, "1ii", false, BuiltinOp::MaxArray},
+    {"MAXCARRAY"           , OperandType::Int, 1, 3, "cii", false, BuiltinOp::MaxCharaArray},
+    {"MINARRAY"            , OperandType::Int, 1, 3, "1ii", false, BuiltinOp::MinArray},
+    {"MINCARRAY"           , OperandType::Int, 1, 3, "cii", false, BuiltinOp::MinCharaArray},
     {"GETBIT"              , OperandType::Int, 2, 2, "ii", true , BuiltinOp::GetBit},
     {"GETNUM"              , OperandType::Int, 2, 2, "vs", false, BuiltinOp::GetNum},
     {"GETPALAMLV"          , OperandType::Int, 2, 2, "ii", false, BuiltinOp::GetPalamLv},
@@ -550,7 +568,7 @@ inline ExtensionFunctionStore& extensionFunctionStore() {
 
 // 注册（first-wins 且幂等；名字规范为大写）。
 inline void registerExtensionFunctionSpec(const std::string& upperName, OperandType ret,
-                                          int minArgs, int maxArgs) {
+                                          int minArgs, int maxArgs, ExtensionArgPatterns patterns = {}) {
     ExtensionFunctionStore& store = extensionFunctionStore();
     if (store.specs.contains(upperName)) return;
     store.names.push_back(upperName);
@@ -559,7 +577,8 @@ inline void registerExtensionFunctionSpec(const std::string& upperName, OperandT
     spec.ret = ret;
     spec.minArgs = static_cast<qint8>(minArgs);
     spec.maxArgs = static_cast<qint8>(maxArgs);
-    spec.argPattern = std::string_view{};
+    spec.argPattern = patterns.defaultPattern;
+    spec.maxArityPattern = patterns.maxArityPattern;
     spec.canRestructure = false;
     spec.op = BuiltinOp::Extension;
     store.specs.insert_or_assign(upperName, spec);

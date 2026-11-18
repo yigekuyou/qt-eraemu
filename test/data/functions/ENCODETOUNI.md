@@ -10,20 +10,22 @@
 
 与 Unicode 编码有关的函数有两种形态：
 
-1. **式中函数形态**（本文档主体）：返回字符串 `value` 中第 `position`（默认 0）个字符的 Unicode 码位（UTF-32 码元值）。字符串为空时返回 `-1`。
-2. **命令形态**：`ENCODETOUNI <FORM格式字符串>` 把整串字符串逐字符编码为 Unicode 码位，存入 `RESULT` 数组——`RESULT:0` 为字符数，`RESULT:1` 起为各字符的码位值。
+1. **式中函数形态**（本文档主体）：返回字符串 `value` 中从 UTF-16 下标 `position`（默认 0）开始的 Unicode 码位。字符串为空时直接返回 `-1`，不求值 `position`。
+2. **命令形态**：`ENCODETOUNI <FORM格式字符串>` 展开 FORM 后逐个 UTF-16 下标取 Unicode 码位，存入 `RESULT` 数组。`RESULT:0` 为字符串的 UTF-16 长度，`RESULT:1` 起为取到的码位值。
 
 错误行为（式中函数形态）：
 - 第 2 参数 `position` 为负：抛出 CodeEE「{0}関数: 第{1}引数に負の値({2})が指定されました」。
-- `position` 不小于第 1 参数字符串的字符数：抛出 CodeEE「{0}関数: 第2引数({1})が第1引数の文字列({2})の文字数を超えています」。
+- `position` 不小于第 1 参数字符串的 UTF-16 长度：抛出 CodeEE「{0}関数: 第2引数({1})が第1引数の文字列({2})の文字数を超えています」。
 
-命令形态下字符串长度超过 `RESULT` 数组容量（`RESULT_ARRAY.Length - 1`）时抛出 CodeEE「ENCODETOUNIの引数が長すぎます（現在{0}文字。最大{1}文字まで）」。
+- 下标落在低代理项或未配对的高代理项上时，`char.ConvertToUtf32` 抛出异常。指向合法代理对的高代理项则返回完整码位。
+
+命令形态下，展开后的 UTF-16 长度超过 `RESULT_ARRAY.Length - 1`（默认最大 999 个 UTF-16 代码单元，可通过 `VariableSize.csv` 调整 `RESULT`）时抛出 CodeEE「ENCODETOUNIの引数が長すぎます（現在{0}文字。最大{1}文字まで）」。
 
 ## 用法
 
 ### int ENCODETOUNI(str value, int position = 0)
 - `value`：被检索的字符串。
-- `position`：字符位置，默认 0（首字符）。
+- `position`：从 0 开始的 UTF-16 下标，默认 0。
 - 返回值：该位置字符的 Unicode 码位（如「あ」= 0x3042 = 12354）；空字符串返回 `-1`。
 ```erb
 PRINTV ENCODETOUNI("あ")          ; 输出 12354
@@ -32,7 +34,7 @@ PRINTV UNICODE(ENCODETOUNI("♡"))  ; 与 UNICODE 互逆，输出 ♡
 ```
 
 ### 命令形态 ENCODETOUNI `<对象字符串(FORM格式字符串)>`
-- 结果写入 `RESULT:0`（字符数）与 `RESULT:1` 起（各字符码位）。
+- 结果写入 `RESULT:0`（UTF-16 长度）与 `RESULT:1` 起（各码位）。
 ```erb
 ENCODETOUNI あいう
 PRINTFORML 字符数={RESULT:0} 首码位={RESULT:1}
@@ -65,7 +67,7 @@ case FunctionCode.ENCODETOUNI（命令形态）:
         抛出 CodeEE("ENCODETOUNIの引数が長すぎます（現在{0}文字。最大{1}文字まで）")
     ary ← 长度为 target.Length 的 int 数组
     对 i ∈ [0, target.Length): ary[i] ← char.ConvertToUtf32(target, i)
-    vEvaluator.SetEncodingResult(ary)   ; RESULT:0 = 字符数，RESULT:1.. = 各码位
+    vEvaluator.SetEncodingResult(ary)   ; RESULT:0 = UTF-16 长度，RESULT:1.. = 各码位
 ```
 
 ## 备注

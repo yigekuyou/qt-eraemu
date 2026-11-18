@@ -65,14 +65,28 @@ FRAMES="${FRAMES:-0}"
 
 # --check：渲染自检（未展开的 %..%/{..}、漏按钮等）发现可疑即退出码 2
 ISOLATED_CONTRACT_RESULTS=""
+NEGATIVE_CONTRACT_RESULTS=""
 if [ "$SELECTION" = "21" ]; then
     ISOLATED_CONTRACT_RESULTS="$(python3 "$ROOT/test/run_doc_isolated.py" "$CLI" "$RUN_GAME")" || exit 1
+    # doc_smoke 的 err:/warn: 条目逐条放进一次性游戏真跑（此前只有静态核对）
+    NEGATIVE_CONTRACT_RESULTS="$(python3 "$ROOT/test/run_doc_negative.py" "$CLI" "$RUN_GAME")" || {
+        printf '%s\n' "$NEGATIVE_CONTRACT_RESULTS"
+        exit 1
+    }
 fi
 OUT="$("$CLI" "$RUN_GAME" --script "$SCRIPT" --check --frames "$FRAMES" 2>&1)"
 STATUS=$?
 if [ -n "$ISOLATED_CONTRACT_RESULTS" ]; then
     OUT="${OUT}
 ${ISOLATED_CONTRACT_RESULTS}"
+fi
+if [ -n "$NEGATIVE_CONTRACT_RESULTS" ]; then
+    # 分类循环以「具名 [FAIL]」表示应当出现的失败，脚本侧的 [XFAIL] 在此归一，
+    # 由下方的 xfail 登记校验统一裁决（登记缺失即失败，登记过期即 XPASS）。
+    NEGATIVE_RESULTS="$(printf '%s\n' "$NEGATIVE_CONTRACT_RESULTS" \
+        | sed -E 's/^\[XFAIL\] ([^:]+): /[FAIL] \1: /')"
+    OUT="${OUT}
+${NEGATIVE_RESULTS}"
 fi
 OUT="$(printf '%s\n' "$OUT" | sed 's/^[[:space:]]*//')"
 printf '%s\n' "$OUT"
@@ -201,100 +215,7 @@ if [ "$SELECTION" = "3" ]; then
     done
 fi
 
-# 组35负向条目各自在临时游戏目录加载，必须观察到预期诊断文本。
-if [ "$SELECTION" = "21" ]; then
-    NEGATIVE_RESULTS=""
-    while IFS= read -r row; do
-        name=$(printf '%s\n' "$row" | cut -f1)
-        kind=$(printf '%s\n' "$row" | cut -f2)
-        snippet=$(printf '%s\n' "$row" | cut -f4)
-        expected=$(printf '%s\n' "$row" | cut -f7)
-        xfail=$(printf '%s\n' "$row" | cut -f8)
-        case "$name" in ""|\\#*) continue ;; esac
-        case "$kind" in error|warning) ;; *) continue ;; esac
-        case "$kind:$expected" in error:err:*|warning:warn:*) ;; *) printf '[FAIL] %s: invalid %s expectation %s\n' "$name" "$kind" "$expected"; ERROR_OK=0; continue ;; esac
-        ERROR_OK=${ERROR_OK:-1}
-        ERROR_GAME="$(mktemp -d "${TMPDIR:-/tmp}/emuera-error.XXXXXX")"
-        mkdir -p "$ERROR_GAME/CSV" "$ERROR_GAME/ERB"
-        printf '; minimal CSV directory\n' > "$ERROR_GAME/CSV/_default.config"
-        : > "$ERROR_GAME/ERB/T.ERH"
-        # Per-fixture declarations are written below.
-        case "$name" in
-            TOPLEVEL_DIM_WARN|TOPLEVEL_DIMS_WARN)
-                { printf '%b\n' "$snippet"; printf '%s\n' '@SYSTEM_TITLE' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
-            REF|REFBYNAME)
-                printf '%s\n' '#DIM REF DOC_REF, 0' '#DIM DOC_SRC, 4' > "$ERROR_GAME/ERB/T.ERH"
-                { printf '%s\n' '@SYSTEM_TITLE'; printf '%b\n' "$snippet"; printf '%s\n' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
-            REF_CONST_TARGET_X)
-                printf '%s\n' '#DIM CONST VMTX_CI = 77' > "$ERROR_GAME/ERB/T.ERH"
-                { printf '%s\n' '@SYSTEM_TITLE' 'CALL REF_CONST_TARGET_SMOKE, VMTX_CI' 'QUIT' '@REF_CONST_TARGET_SMOKE(CONST_REF_VALUE)' '#DIM REF CONST_REF_VALUE' 'CONST_REF_VALUE += 1' 'RETURN'; } > "$ERROR_GAME/ERB/T.ERB" ;;
-            CONST_ASSIGN_X)
-                printf '%s\n' '#DIM CONST VMTX_CI = 77' > "$ERROR_GAME/ERB/T.ERH"
-                { printf '%s\n' '@SYSTEM_TITLE'; printf '%b\n' "$snippet"; printf '%s\n' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
-            CONST_ELEMENT_ASSIGN_X)
-                printf '%s\n' '#DIM CONST VMTX_CI1 = 11, 22, 33' > "$ERROR_GAME/ERB/T.ERH"
-                { printf '%s\n' '@SYSTEM_TITLE'; printf '%b\n' "$snippet"; printf '%s\n' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
-            REFBYNAME_XFAIL)
-                printf '%s\n' '#DIM VMTX_REF_ARRAY, 8' > "$ERROR_GAME/ERB/T.ERH"
-                { printf '%s\n' '@SYSTEM_TITLE' 'CALL REFBYNAME_TEST' 'QUIT' '@REFBYNAME_TEST' '#DIM REFBYNAME R, 8'; printf '%b\n' "$snippet"; printf '%s\n' 'RETURN'; } > "$ERROR_GAME/ERB/T.ERB" ;;
-            ARRAYCOPY_TYPE_X)
-                printf '%s\n' '#DIM VMTX_I1, 8' '#DIMS VMTX_S1, 8' > "$ERROR_GAME/ERB/T.ERH"
-                { printf '%s\n' '@SYSTEM_TITLE' 'CALL ARRAYCOPY_SMOKE' 'QUIT' '@ARRAYCOPY_SMOKE' 'ARRAYCOPY "VMTX_I1", "VMTX_S1"' 'RETURN'; } > "$ERROR_GAME/ERB/T.ERB" ;;
-            ARRAYCOPY_DIM_X)
-                printf '%s\n' '#DIM VMTX_I1, 8' '#DIM VMTX_I2, 4, 5' > "$ERROR_GAME/ERB/T.ERH"
-                { printf '%s\n' '@SYSTEM_TITLE' 'CALL ARRAYCOPY_SMOKE' 'QUIT' '@ARRAYCOPY_SMOKE' 'ARRAYCOPY "VMTX_I1", "VMTX_I2"' 'RETURN'; } > "$ERROR_GAME/ERB/T.ERB" ;;
-            ARRAYCOPY_CONST_TARGET_X)
-                printf '%s\n' '#DIM VMTX_I1, 8' '#DIM CONST VMTX_CI1 = 11, 22, 33' > "$ERROR_GAME/ERB/T.ERH"
-                { printf '%s\n' '@SYSTEM_TITLE' 'ARRAYCOPY "VMTX_I1", "VMTX_CI1"' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
-            ARRAYCOPY_UNDEFINED_X)
-                printf '%s\n' '#DIM VMTX_I1, 8' > "$ERROR_GAME/ERB/T.ERH"
-                { printf '%s\n' '@SYSTEM_TITLE' 'ARRAYCOPY "NO_ARRAY_SMOKE", "VMTX_I1"' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
-            ARRAY_INDEX_OOB_X|ARRAY_3D_INDEX_OOB_X|ARRAY_3D_DIM2_OOB_X|STR_TO_INT_ARG_X|UNDECLARED_EXPR_X)
-                printf '%s\n' '#DIM CVTMP' '#DIMS CVTMP_S' '#DIM VMTX_I1, 8' '#DIM VMTX_I3, 3, 4, 5' > "$ERROR_GAME/ERB/T.ERH"
-                { printf '%s\n' '@SYSTEM_TITLE'; printf '%b\n' "$snippet"; printf '%s\n' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
-            *)
-                { printf '%s\n' '@SYSTEM_TITLE'; printf '%b\n' "$snippet"; printf '%s\n' 'QUIT'; } > "$ERROR_GAME/ERB/T.ERB" ;;
-        esac
-        ERROR_OUT="$("$CLI" "$ERROR_GAME" --script "0" --frames 1 </dev/null 2>&1)"
-        ERROR_STATUS=$?
-        # Keep isolated fixture output out of the main group transcript; only print diagnostic evidence.
-        diagnostic=$(printf '%s\n' "$ERROR_OUT" | grep -Ei '\[parse (error|warn)\]|\[era.error\]|warning|warn|警告|执行出错' | head -n 1 || true)
-        if [ "$kind" = warning ]; then
-            message=${expected#warn:}
-            if printf '%s\n' "$ERROR_OUT" | grep -Eiq '\[parse warn\]|warning|warn|警告' \
-                && ! printf '%s\n' "$ERROR_OUT" | grep -Eq '\[parse error\]|执行出错'; then
-                triggered=1
-            else
-                triggered=0
-            fi
-        else
-            message=${expected#err:}
-            # Isolated loader fixtures stop at the parser diagnostic; the CLI
-            # may still return zero, so classify by this fixture's own output.
-            if printf '%s\n' "$ERROR_OUT" | grep -Eq '\[parse warn\]|warning|warn|警告'; then
-                triggered=0
-            elif printf '%s\n' "$ERROR_OUT" | grep -Eq '\[parse error\]|执行出错'; then
-                triggered=1
-            else
-                triggered=0
-            fi
-        fi
-        if [ "$triggered" = 1 ] && printf '%s\n' "$ERROR_OUT" | grep -Fq "$message"; then
-            [ -n "$diagnostic" ] && printf '%s: %s\n' "$name" "$diagnostic"
-            NEGATIVE_RESULTS="${NEGATIVE_RESULTS}
-[PASS] ${name}"
-        elif [ "$triggered" = 1 ]; then
-            # A triggered diagnostic without the C# message point is a failed
-            # assertion and must be eligible for XFAIL classification.
-            NEGATIVE_RESULTS="${NEGATIVE_RESULTS}
-[FAIL] ${name}: message point missing (status=${ERROR_STATUS})"
-        else
-            NEGATIVE_RESULTS="${NEGATIVE_RESULTS}
-[FAIL] ${name}: diagnostic missing (status=${ERROR_STATUS})"
-        fi
-        rm -rf "$ERROR_GAME"
-    done < <(sed '/^#/d' "$ROOT/test/data/doc_smoke.tsv")
-fi
+# 组35负向条目由 test/run_doc_negative.py 逐条真跑（结果已并入 OUT 的 NEGATIVE_RESULTS）。
 
 # 组35逐项分类：登记的 xfail 必须命中同名失败，其他 FAIL 一律失败；XPASS 精确清理 TSV 第 8 列及 registry。
 if [ "$SELECTION" = "21" ]; then

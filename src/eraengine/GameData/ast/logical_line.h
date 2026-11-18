@@ -381,6 +381,9 @@ struct LogicalLine {
     // 诊断（errMes 是冷字段，见 LineExtras；isError 常与热路径判定同行，留内联）
     bool    isError = false;
 
+    // A non-debug script retains debug instructions as SIF targets.
+    bool    skipDebugExecution = false;
+
     // 构建期未能定型的标记（收尾只处理这些，避免全量重解析）：
     //   needsCompletion —— 行内含类型未知/解析失败的表达式（收尾时再补）。
     // 「左值类型未知 ⇒ RHS 待收尾定型」那第三态（rhsPending）已删：声明视图是

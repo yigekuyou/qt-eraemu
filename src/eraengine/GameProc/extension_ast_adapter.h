@@ -37,6 +37,8 @@
 // 策略（fail-fast / first-wins）留在本类：它是「声明」的唯一权威，
 // 拒绝语义与具体声明同源，散到调用方反而会出现第二份判断。
 // ---------------------------------------------------------------------------
+struct ExtensionArgPatterns;
+
 class ExtensionAstAdapter {
 public:
     // 扩展语句名：解析期不再报「未识别的指令」
@@ -51,7 +53,8 @@ public:
     void declareFormArg(const QString& name);
 
     // 式中函数的形态（返回类型 + 实参个数区间）—— 注入运行期扩展函数表
-    void declareExpression(const QString& name, OperandType ret, int minArgs, int maxArgs);
+    void declareExpression(const QString& name, OperandType ret, int minArgs, int maxArgs,
+                           ExtensionArgPatterns patterns);
 
     // 扩展系统变量（EE 的 DAYNAME/TIMENAME/MONEYNAME…）：size1D <= 0 不指定
     void declareVariable(const QString& name, OperandType type, int size1D = 0);

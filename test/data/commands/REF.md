@@ -45,16 +45,17 @@
   PRINTFORML %REFVAR:0%   ; REF 不可用，只能改用引用传参
 ```
 
-现在要用引用语义，请改用**按引用传参**（ver1.810 起支持，见 ecd `Custom_Variable.md`:270 与 `Compatibility.md`:143）：把形参声明成引用型变量，调用时传入实参变量。
+现在要用引用语义，可使用**按引用传参**（ver1.810 起支持，见 ecd `Custom_Variable.md`:270 与 `Compatibility.md`:143）。用 `#DIM REF` 或 `#DIMS REF` 声明形参，调用时传入同类型、同维数的可写数组。`CalledFunction.ConvertArg` 调用 `ReferenceToken.MatchType` 拒绝 `CONST` 数组（「定数は参照できません」）。
 
 ```erb
-@SETONE(REF TARGET)
-  TARGET:0 = 1
+@SETONE(REF_TARGET)
+  #DIM REF REF_TARGET, 0
+  REF_TARGET:0 = 1
 
 @MAIN
   SRCVAR:0 = 0
-  SETONE(SRCVAR)          ; 形参是引用型变量 → 实参按引用传入
-  PRINTFORML %SRCVAR:0%   ; → 1
+  CALL SETONE, SRCVAR    ; 形参是引用型变量 → 实参按引用传入
+  PRINTFORML {SRCVAR:0}  ; → 1
 ```
 
 ## 源码实现（emuera.em/Emuera）

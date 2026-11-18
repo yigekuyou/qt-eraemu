@@ -1831,9 +1831,21 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     case BuiltinOp::EncodeToUni: {
         const QString s = S(0);
         if (s.isEmpty()) { out = QVariant::fromValue<qint64>(-1); return true; }
-        const int pos = node.arguments().size() > 1 ? static_cast<int>(I(1)) : 0;
-        if (pos < 0 || pos >= s.size()) { out = QVariant::fromValue<qint64>(-1); return true; }
-        out = QVariant::fromValue<qint64>(static_cast<qint64>(s.toUcs4().value(pos, 0)));
+        const qint64 pos = node.arguments().size() > 1 && !node.isArgOmitted(1) ? I(1) : 0;
+        if (pos < 0)
+            throw std::runtime_error(QStringLiteral("ENCODETOUNI関数: 第2引数に負の値(%1)が指定されました")
+                                         .arg(pos).toStdString());
+        if (pos >= s.size())
+            throw std::runtime_error(QStringLiteral("ENCODETOUNI関数: 第2引数(%1)が第1引数の文字列(%2)の文字数を超えています")
+                                         .arg(pos).arg(s).toStdString());
+        // C# checks UTF-16 indices and calls char.ConvertToUtf32 at that index.
+        const QChar ch = s.at(pos);
+        if (ch.isLowSurrogate() || (ch.isHighSurrogate()
+            && (pos + 1 == s.size() || !s.at(pos + 1).isLowSurrogate())))
+            throw std::runtime_error("ENCODETOUNI 的 UTF-16 代理字符无效");
+        const qint64 codePoint = ch.isHighSurrogate() ? QChar::surrogateToUcs4(ch, s.at(pos + 1))
+                                                      : ch.unicode();
+        out = QVariant::fromValue<qint64>(codePoint);
         return true;
     }
     case BuiltinOp::CharAtU: {
@@ -1932,19 +1944,94 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     case BuiltinOp::MaxCharaArray:
     case BuiltinOp::MinCharaArray: {
         const VariableNode* var = argVar(node, 0);
-        if (!var) { out = QVariant::fromValue<qint64>(0); return true; }
-        const bool chara = (op == BuiltinOp::MaxCharaArray || op == BuiltinOp::MinCharaArray);
-        const bool wantMax = (op == BuiltinOp::MaxArray || op == BuiltinOp::MaxCharaArray);
-        const QList<qint64> values = readIntArray(*var, storage, gameBaseData, chara, scope);
-        const int start = node.arguments().size() >= 2 ? static_cast<int>(I(1)) : 0;
-        const int end = node.arguments().size() >= 3 ? static_cast<int>(I(2)) : values.size();
-        if (values.isEmpty()) { out = QVariant::fromValue<qint64>(0); return true; }
-        qint64 r = values.at(qBound(0, start, values.size() - 1));
-        for (int i = qMax(0, start); i < qMin(end, values.size()); ++i) {
-            const qint64 v = values.at(i);
-            if (wantMax ? (v > r) : (v < r)) r = v;
+        const bool charaRange = op == BuiltinOp::MaxCharaArray || op == BuiltinOp::MinCharaArray;
+        const bool wantMax = op == BuiltinOp::MaxArray || op == BuiltinOp::MaxCharaArray;
+        const QString functionName = node.name().toUpper();
+        const auto invalidVariable = [&]() {
+            const auto expected = charaRange ? QStringLiteral("一维整型角色数组变量")
+                                             : QStringLiteral("一维整型数组变量");
+            return std::runtime_error(QStringLiteral("%1 第 1 个参数需要%2").arg(functionName, expected).toStdString());
+        };
+        if (!var || !storage) throw invalidVariable();
+
+        const QString& name = var->name();
+        const QString key = storage->resolvedStorageName(name, scope);
+        const bool characterData = storage->isCharaDataVariable(key);
+        const bool constArray = m_constArrayChecker && m_constArrayChecker(name, scope)
+            && m_constArraySizeProvider && m_constArrayProvider;
+        {
+            const auto slot = storage->resolveSlot(*var, {0}, scope, OperandType::Int);
+            int dimension = var->dimension;
+            if (characterData) dimension = storage->charaDataDimension(key);
+            else if (dimension < 0) dimension = constArray ? 1 : slot.shape.dimension();
+            if ((charaRange && !characterData) || dimension != 1
+                || var->valueType() == OperandType::Str || slot.elementType != OperandType::Int)
+                throw invalidVariable();
         }
-        out = QVariant::fromValue<qint64>(r);
+        const auto lengthOfArray = [&]() {
+            return constArray ? m_constArraySizeProvider(name, scope) : storage->arraySize(name, scope);
+        };
+
+        // MaxArrayMethod evaluates the range before fixing the variable subscripts.
+        const qint64 start = hasArg(node, 1) && !node.isArgOmitted(1) ? I(1) : 0;
+        const qint64 end = hasArg(node, 2) && !node.isArgOmitted(2) ? I(2)
+            : charaRange ? charaCount(storage) : lengthOfArray();
+        const qsizetype indexCount = var->indices().size();
+        if (indexCount > (characterData ? 2 : 1))
+            throw std::runtime_error(QStringLiteral("%1 的变量 %2 下标过多").arg(functionName, name).toStdString());
+        // The first subscript is a character ID only when a column also follows it.
+        const bool explicitChara = characterData && indexCount == 2;
+        const qint64 charaId = explicitChara ? resolveIndex(*var, 0, storage, gameBaseData, scope)
+            : characterData && !charaRange ? storage->getSystemVariable(QStringLiteral("TARGET"), 0) : 0;
+        const qint64 column = resolveIndex(*var, explicitChara ? 1 : 0, storage, gameBaseData, scope);
+        const int length = lengthOfArray();
+        const int count = characterData ? charaCount(storage) : 0;
+        const auto checkIndex = [&](int arg, qint64 value, int size) {
+            if (value >= 0 && value < size) return;
+            const QString message = characterData
+                ? QStringLiteral("キャラクタ配列変数\"%1\"の第%2引数(%3)はキャラ登録番号または配列の範囲外です")
+                : QStringLiteral("配列変数\"%1\"の第%2引数(%3)は配列の範囲外です");
+            throw std::runtime_error(message.arg(name).arg(arg).arg(value).toStdString());
+        };
+        if (charaRange) {
+            if (start < 0 || start >= count || end < 0 || end > count)
+                throw std::runtime_error(QStringLiteral("%1関数: 範囲指定がキャラクタ配列の範囲を超えています(%2～%3)")
+                    .arg(functionName).arg(start).arg(end).toStdString());
+            checkIndex(2, column, length);
+        } else {
+            const int elementArg = characterData ? 2 : 1;
+            if (characterData) checkIndex(1, charaId, count);
+            checkIndex(elementArg, column, length);
+            const auto checkBound = [&](int arg, qint64 value) {
+                if (value < 0 || value > length)
+                    throw std::runtime_error(QStringLiteral("\"%1\"命令の第%2引数(%3)は配列\"%4\"の範囲外です")
+                        .arg(functionName).arg(arg).arg(value).arg(name).toStdString());
+            };
+            checkBound(2, start);
+            checkBound(3, end);
+            // IsArrayRangeValid permits start == length, but the seed read does not.
+            checkIndex(elementArg, start, length);
+        }
+
+        const auto read = [&](int index) -> qint64 {
+            if (charaRange) return storage->getCharaInt(key, index, static_cast<int>(column));
+            if (constArray) {
+                QVariant value;
+                if (!m_constArrayProvider(name, index, scope, value))
+                    throw std::runtime_error(QStringLiteral("%1 无法读取常数数组 %2").arg(functionName, name).toStdString());
+                return value.toLongLong();
+            }
+            const QList<int> indices = characterData ? QList<int>{static_cast<int>(charaId), index}
+                                                     : QList<int>{index};
+            return storage->readInt(storage->resolveSlot(*var, indices, scope, OperandType::Int));
+        };
+        // VariableEvaluator seeds at start even when the range is empty or reversed.
+        qint64 result = read(static_cast<int>(start));
+        for (int i = static_cast<int>(start) + 1; i < end; ++i) {
+            const qint64 value = read(i);
+            if (wantMax ? value > result : value < result) result = value;
+        }
+        out = QVariant::fromValue<qint64>(result);
         return true;
     }
     case BuiltinOp::InRangeArray:
@@ -2273,8 +2360,6 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     }
 
     // ---------------- G 图像 / 精灵 ----------------
-    // 对齐 C# Graphics*Method / Sprite*Method（Creator.Method.cs）：
-    // 失败一律返回 0（不抛错），eraTW 用返回值判断资源是否存在。
     case BuiltinOp::GCreated: {
         out = QVariant::fromValue<qint64>(GraphicsStore::gCreated(I(0)) ? 1 : 0);
         return true;
@@ -2287,8 +2372,16 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         return true;
     }
     case BuiltinOp::GCreate: {
-        out = QVariant::fromValue<qint64>(
-            GraphicsStore::gCreate(I(0), static_cast<int>(I(1)), static_cast<int>(I(2))) ? 1 : 0);
+        const qint64 id = I(0);
+        // GraphicsCreateMethod checks IsCreated before evaluating dimensions.
+        if (id < 0 || id > std::numeric_limits<int>::max() || GraphicsStore::gCreated(int(id))) {
+            out = QVariant::fromValue<qint64>(0);
+            return true;
+        }
+        const qint64 width = I(1);
+        const qint64 height = I(2);
+        out = QVariant::fromValue<qint64>(width > 0 && width <= 8192 && height > 0 && height <= 8192
+            && GraphicsStore::gCreate(int(id), int(width), int(height)) ? 1 : 0);
         return true;
     }
     case BuiltinOp::GCreateFromFile: {
@@ -2388,12 +2481,11 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         return true;
     }
     case BuiltinOp::SpriteCreated: {
-        // 运行期精灵（SPRITECREATE 产物）或静态资源（C# AppContents 会把
-        // resources 下所有 csv 条目注册成精灵，eraTW 用
-        // `SPRITECREATED("55_A1")` 检查资源是否安装）任一存在即真。
-        out = QVariant::fromValue<qint64>(
-            (GraphicsStore::hasRuntimeSprite(S(0)) ? GraphicsStore::spriteCreated(S(0))
-                                                : ResourceImageProvider::hasResource(S(0))) ? 1 : 0);
+        const QString name = S(0);
+        // Keep the port's loose-file fallback without masking a dormant SpriteG.
+        const bool created = GraphicsStore::spriteCreated(name)
+            || (!GraphicsStore::hasRuntimeSprite(name) && ResourceImageProvider::hasResource(name));
+        out = QVariant::fromValue<qint64>(created ? 1 : 0);
         return true;
     }
     case BuiltinOp::SpriteWidth:
@@ -2450,11 +2542,26 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         return true;
     }
     case BuiltinOp::SpriteCreate: {
-        // SPRITECREATE name, gID[, x, y, w, h]
-        const QRect rect = node.arguments().size() >= 6
-            ? QRect(int(I(2)), int(I(3)), int(I(4)), int(I(5)))
-            : QRect();
-        out = QVariant::fromValue<qint64>(GraphicsStore::spriteCreate(S(0), I(1), rect) ? 1 : 0);
+        // SpriteCreateMethod checks the name, then the parent, then reads the crop.
+        const QString name = S(0);
+        if (name.isEmpty() || GraphicsStore::spriteCreated(name)) {
+            out = QVariant::fromValue<qint64>(0);
+            return true;
+        }
+        const qint64 id = I(1);
+        if (id < 0 || id > std::numeric_limits<int>::max() || !GraphicsStore::gCreated(int(id))) {
+            out = QVariant::fromValue<qint64>(0);
+            return true;
+        }
+        QRect rect;
+        if (node.arguments().size() == 6) {
+            const int x = int(I(2));
+            const int y = int(I(3));
+            const int width = int(I(4));
+            const int height = int(I(5));
+            rect = QRect(x, y, width, height);
+        }
+        out = QVariant::fromValue<qint64>(GraphicsStore::spriteCreate(name, int(id), rect) ? 1 : 0);
         return true;
     }
     case BuiltinOp::SpriteDispose: {
@@ -2562,8 +2669,8 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         for (int i = 0; i < node.arguments().size(); ++i) {
             const auto& arg = node.arguments().at(i);
             argNodes.append(arg.get());
-            args.append(node.isArgOmitted(i) ? QVariant()
-                                             : evaluateNode(*arg, storage, gameBaseData, scope));
+            args.append(node.isArgOmitted(i) || V()->passesOutputReference(i, node.arguments().size())
+                            ? QVariant() : evaluateNode(*arg, storage, gameBaseData, scope));
         }
         return m_extensionFnInvoker(node.name(), args, argNodes, out);
     }
@@ -2597,13 +2704,29 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     }
 
     // ---------------- 角色操作 / 检索 ----------------
-    case BuiltinOp::GetChara:
     case BuiltinOp::GetSpChara: {
-        // GETCHARA <番号>{, <SP判定>} / GETSPCHARA <番号>
-        // 在角色列表中找 NO == 番号 的角色，返回运行时下标；找不到 -1。
-        // 第 2 实参非 0 时只检索 SP 角色（GETSPCHARA 等价于 GETCHARA(no, 1)）。
+        // C# GetspcharaMethod checks CompatiSPChara before evaluating the argument.
+        if (!m_spCharaEnabledProvider || !m_spCharaEnabledProvider()) {
+            throw std::runtime_error(QStringLiteral("GETSPCHARA: 不能在标准设置下使用SP角色相关功能(请打开兼容性选项「使用SP角色」)").toStdString());
+        }
         const qint64 no = I(0);
-        const bool wantSp = (op == BuiltinOp::GetSpChara) || (node.arguments().size() >= 2 && I(1) != 0);
+        const int count = storage->charaNum();
+        for (int i = 0; i < count; ++i) {
+            if (storage->getCharaInt(QStringLiteral("NO"), i, 0) == no
+                && storage->getCharaInt(QStringLiteral("CFLAG"), i, 0) != 0) {
+                out = QVariant::fromValue<qint64>(i);
+                return true;
+            }
+        }
+        out = QVariant::fromValue<qint64>(-1);
+        return true;
+    }
+    case BuiltinOp::GetChara: {
+        // GETCHARA <番号>{, <SP判定>}
+        // 在角色列表中找 NO == 番号 的角色，返回运行时下标；找不到 -1。
+        // 第 2 实参非 0 时只检索 Qt ADDSPCHARA 标记的角色。
+        const qint64 no = I(0);
+        const bool wantSp = node.arguments().size() >= 2 && I(1) != 0;
         const int count = charaCount(storage);
         for (int i = 0; i < count; ++i) {
             const bool isSp = storage->isSpChara(i);
@@ -3233,7 +3356,14 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         out = QVariant::fromValue<qint64>(1);
         return true;
     case BuiltinOp::SpriteAnimeCreate: {
-        out = QVariant::fromValue<qint64>(GraphicsStore::spriteAnimeCreate(S(0), int(I(1)), int(I(2))) ? 1 : 0);
+        const QString name = S(0);
+        if (name.isEmpty() || GraphicsStore::spriteCreated(name)) {
+            out = QVariant::fromValue<qint64>(0);
+            return true;
+        }
+        const int width = int(I(1));
+        const int height = int(I(2));
+        out = QVariant::fromValue<qint64>(GraphicsStore::spriteAnimeCreate(name, width, height) ? 1 : 0);
         return true;
     }
     case BuiltinOp::SpriteAnimeAddFrame: {

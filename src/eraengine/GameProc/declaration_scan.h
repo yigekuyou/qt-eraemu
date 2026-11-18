@@ -64,6 +64,7 @@ namespace declscan {
 struct SourceLine {
     QString text;
     ScriptPosition position;
+    QString skippedDebugInstruction{};
 };
 
 enum class DeclarationKind : quint8 {

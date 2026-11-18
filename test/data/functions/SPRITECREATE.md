@@ -12,7 +12,9 @@
 
 以 gID 指定 Graphics 的一部分或全部为基础，创建名为 spriteName 的精灵（sprite）。带 6 参数的用法可指定切取范围 (x, y, width, height)。创建成功返回非 0（1），失败（如同名精灵已存在且已创建、父 Graphics 未创建、精灵名为空）返回 0。
 
-精灵只记录父 Graphics 的 ID 与切取位置，因此父 Graphics 内容变化时精灵也随之变化；父 Graphics 被废弃时精灵也被视为已废弃。创建出的精灵可与 resources 文件夹 CSV 中声明的资源几乎同样使用（如 `PRINT_IMG`、`HTML_PRINT` 的 img 标签）。
+同名检查不区分大小写，覆盖已创建的运行期精灵、动画精灵和 CSV 声明的精灵。在求值父 Graphics ID 或裁剪参数前就返回 `0`，保留原精灵的绑定、尺寸和输出位置。
+
+精灵持有父 Graphics 对象及创建时的切取矩形，因此父 Graphics 像素变化时精灵也随之变化。父 Graphics 被废弃时，该精灵视为未创建，但名字仍登记在表中。若没有用同名精灵替换它，重新创建原 ID 的 Graphics 会恢复该精灵，切取矩形和输出位置保持原值（`UI/Game/Image/CroppedImage.cs:44-75`、`UI/Game/Image/AppContents.cs:35-51,82-89`）。创建出的精灵可与 resources 文件夹 CSV 中声明的资源几乎同样使用（如 `PRINT_IMG`、`HTML_PRINT` 的 img 标签）。
 
 注意：ecd 文档把它按指令形式记载在 Command.md 的图像处理组，但源码中它注册为式中函数（FunctionMethod），在表达式中求值并返回整数；本仓库源码以式中函数为准。
 

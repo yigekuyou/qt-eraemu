@@ -26,7 +26,7 @@
       · SKIP CALLF —— 跳过：控制流语句本身
       · SKIP CALLFORM —— 跳过：控制流语句本身
       · SKIP CALLFORMF —— 跳过：控制流语句本身
-      · SKIP CALLTRAIN —— 跳过：需要图形/音频/宿主
+      · SKIP CALLTRAIN —— 跳过：控制流语句本身
       · SKIP CASE —— 跳过：控制流语句本身
       · SKIP CASEELSE —— 跳过：控制流语句本身
       · SKIP CATCH —— 跳过：控制流语句本身
@@ -162,23 +162,13 @@
       · SKIP WAITANYKEY —— 跳过：需要玩家交互
       · SKIP WEND —— 跳过：控制流语句本身
       · SKIP WHILE —— 跳过：控制流语句本身
-  已有用例执行      ：196
-  跳过（未执行）    ：20
+  已有用例执行      ：210
+  跳过（未执行）    ：10
       · BAR —— 跳过：需要图形/音频/宿主
       · BARL —— 跳过：需要图形/音频/宿主
-      · DEBUGCLEAR —— 跳过：需要图形/音频/宿主
-      · DEBUGPRINT —— 跳过：需要图形/音频/宿主
-      · DEBUGPRINTFORM —— 跳过：需要图形/音频/宿主
       · DRAWLINEFORM —— 跳过：需要图形/音频/宿主
-      · FONTBOLD —— 跳过：需要图形/音频/宿主
-      · FONTITALIC —— 跳过：需要图形/音频/宿主
-      · FONTREGULAR —— 跳过：需要图形/音频/宿主
-      · FONTSTYLE —— 跳过：需要图形/音频/宿主
       · LOADGAME —— 跳过：需要玩家交互
-      · PRINTDATAD —— 跳过：需要图形/音频/宿主
       · PRINTDATADL —— 跳过：需要图形/音频/宿主
-      · PRINTDATAK —— 跳过：需要图形/音频/宿主
-      · PRINTDATAKL —— 跳过：需要图形/音频/宿主
       · RETURNFORM —— 跳过：控制流语句本身
       · SAVEGAME —— 跳过：需要玩家交互
       · TOOLTIP_SETCOLOR —— 跳过：需要图形/音频/宿主
@@ -229,7 +219,7 @@
       · SKIP GETKEYTRIGGERED —— 跳过：需要玩家交互
       · SKIP GETLINESTR —— 跳过：需要图形/音频/宿主
       · SKIP GETMEMORYUSAGE —— 跳过：需要图形/音频/宿主
-      · SKIP GETSPCHARA —— 跳过：需要图形/音频/宿主
+      · SKIP GETSPCHARA —— 跳过：控制流语句本身
       · SKIP GETSTYLE —— 跳过：需要图形/音频/宿主
       · SKIP GETTEXTBOX —— 跳过：需要图形/音频/宿主
       · SKIP GFILLRECTANGLE —— 跳过：需要图形/音频/宿主
@@ -282,8 +272,8 @@
       · SKIP SPRITEPOSY —— 跳过：需要图形/音频/宿主
       · SKIP SPRITESETPOS —— 跳过：需要图形/音频/宿主
       · SKIP SPRITEWIDTH —— 跳过：需要图形/音频/宿主
-  已有用例执行      ：249
-  跳过（未执行）    ：20
+  已有用例执行      ：254
+  跳过（未执行）    ：15
       · BITMAP_CACHE_ENABLE —— 跳过：需要图形/音频/宿主
       · CHKFONT —— 跳过：需要图形/音频/宿主
       · CLIENTHEIGHT —— 跳过：需要图形/音频/宿主
@@ -292,14 +282,9 @@
       · GETDEFBGCOLOR —— 跳过：需要图形/音频/宿主
       · GETFOCUSCOLOR —— 跳过：需要图形/音频/宿主
       · GETFONT —— 跳过：需要图形/音频/宿主
-      · GETSPCHARA —— 跳过：需要图形/音频/宿主
-      · GETSTYLE —— 跳过：需要图形/音频/宿主
+      · GETSPCHARA —— 跳过：控制流语句本身
       · HOTKEY_STATE —— 跳过：需要玩家交互
       · HOTKEY_STATE_INIT —— 跳过：需要玩家交互
-      · HTML_POPPRINTINGSTR —— 跳过：需要图形/音频/宿主
-      · HTML_STRINGLEN —— 跳过：需要图形/音频/宿主
-      · HTML_STRINGLINES —— 跳过：需要图形/音频/宿主
-      · HTML_SUBSTRING —— 跳过：需要图形/音频/宿主
       · MOUSEB —— 跳过：需要玩家交互
       · MOVETEXTBOX —— 跳过：需要玩家交互
       · RESUMETEXTBOX —— 跳过：需要玩家交互
@@ -311,7 +296,7 @@
       · SKIP BINPUT —— 跳过：需要玩家交互
       · SKIP BINPUTS —— 跳过：需要玩家交互
       · SKIP BREAKBUTTON —— 跳过：需要玩家交互
-      · SKIP CALLSHARP —— 跳过：需要图形/音频/宿主
+      · SKIP CALLSHARP —— 跳过：控制流语句本身
       · SKIP CLEARBGIMAGE —— 跳过：需要图形/音频/宿主
       · SKIP CLEARMEMORY —— 跳过：需要图形/音频/宿主
       · SKIP COLUMNBGCOLOR —— 跳过：需要图形/音频/宿主
@@ -362,7 +347,7 @@
     其中引擎桩（仅登记名字·留痕跳过，真实现待补全）：1
     其中 ERB 库（EE 附带 ERB 实现·引擎无需实现）：11 -> COLUMNBGCOLOR COLUMNCLEAR COLUMNCOLOR COLUMNCREATE COLUMNDIRECTION COLUMNMOVE COLUMNPRINT COLUMNPRINTL COLUMNPRINTW COLUMNRESIZE COLUMNWAIT
       （COLUMN 族 = COLUMN_LIB：CALL 形态由手写组 38 覆盖）
-      · CALLSHARP —— 跳过：需要图形/音频/宿主
+      · CALLSHARP —— 跳过：控制流语句本身
       · CLEARBGIMAGE —— 跳过：需要图形/音频/宿主
       · FORCE_BEGIN —— 跳过：控制流语句本身
       · GETTEXTSIZE —— 跳过：需要图形/音频/宿主
@@ -378,7 +363,7 @@
   PRINT 族后缀变体  ：5（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## 语言特性（doc_smoke）
-  asserted/called/skip：24/0/0
+  asserted/called/skip：35/0/4
   · asserted A1_DIMS_DEFAULT
   · asserted A2_MULTIDIM_WRITE_READ
   · asserted A3_INDEX_INDEPENDENCE
@@ -397,12 +382,27 @@
   · asserted E3_FORM_CURLY_FUNCTION
   · asserted E4_FORM_VARIABLE
   · asserted E5_FORM_CURLY_LITERAL
+  · asserted LANG_INLINE_COMMENT
+  · asserted LANG_HTML_TAG_PLAINTEXT
+  · asserted LANG_ASSIGN_COMPOUND
+  · asserted LANG_IF_ENDIF_BLOCK
+  · asserted LANG_GOTO_LABEL
+  · asserted LANG_CSV_CHARA_REGISTRY
+  · asserted LANG_DEBUG_IF_DEBUG_NDEBUG
+  · asserted LANG_DEBUG_BANG_LINE_IS_CODE
+  · asserted LANG_XML_TOSTR_OUTERXML
+  · asserted LANG_XML_KEY_INT_STRING_SAME
+  · asserted LANG_XML_GET_COUNT
   · asserted DOC_EXAMPLE_表达式_5
   · asserted DOC_EXAMPLE_表达式_6
   · asserted DOC_EXAMPLE_表达式解析边界_2
   · asserted DOC_EXAMPLE_表达式解析边界_3
   · asserted DOC_EXAMPLE_运算符_4
   · asserted DOC_EXAMPLE_运算符_5
+  · skip LANG_CONFIG_FILE —— 配置文件.md：装载期语义；配置装载在宿主启动期完成（CSV/_default.config → emuera.config → CSV/_fixed.config），ERB 侧读不到配置项
+  · skip LANG_COMPAT_TIMELINE —— 兼容性与版本.md：差异清单/版本时间线/术语表没有独立的可执行语义；提到的行为分散在 变量、表达式、语句与复合语句、内置流程 各篇，由组35 对应条目断言
+  · skip LANG_CSHARP_DRAWING —— CSharp绘制机制.md：描述 C# 参考树的 System.Drawing/TextRenderer 绘制路径；本移植用 QML 渲染，无一一对应的可观察语义
+  · skip LANG_CSHARP_DEFAULT_CONFIG —— CSharp默认配置.md：C# 参考树 ConfigData.setDefault 的默认值清单；移植侧由宿主 config 决定，ERB 侧不可观察
 
 ## 真实游戏用法的语义边界（手写具名断言）
   组67：226 条；26_LOAD_SEMANTICS.ERB；来源与契约见 test/data/README.md。

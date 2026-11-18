@@ -8,19 +8,19 @@
 
 ## 语义
 
-在角色变量的角色编号范围 `[start, end)` 内查找整数元素的最大值（`MAXCARRAY`）或最小值（`MINCARRAY`）并返回。`start` 默认 0，`end` 默认为 `CHARANUM`（当前登场的角色数量）。只接受整数角色变量。角色编号范围超出 `[0, CHARANUM]` 时抛出 CodeEE。实现与 `MAXARRAY`/`MINARRAY` 共用同一类。
+在角色编号范围 `[start, end)` 内扫描整数一维角色数组的同一列，返回最大值。`start` 默认 0，`end` 默认为 `CHARANUM`。要求 `0 <= start < CHARANUM` 且 `0 <= end <= CHARANUM`，按 64 位整数检查边界。`end <= start` 时仍返回角色 `start` 的该列值。没有登场角色时无法读取初值，调用报错。
 
 ## 用法
 
 ### MAXCARRAY(var carray, int start = 0, int end = CHARANUM)
 
-- `carray`：整数角色变量（如 `CFLAG`、`CEXP` 等）。
+- `carray`：整数一维角色数组。`CFLAG` 表示第 0 列，也可用 `CFLAG:列` 或 `CFLAG:角色号:列`。显式角色号由扫描范围替换，列下标须有效。
 - `start`：起始角色编号（含），默认 0。
 - `end`：结束角色编号（不含），默认 `CHARANUM`。
 
 ```erb
-A = MAXCARRAY(CFLAG)              ; 全部角色 CFLAG 的最大值
-B = MAXCARRAY(CEXP, 0, CHARANUM)  ; 显式指定范围
+A = MAXCARRAY(CFLAG:2)              ; 全部角色 CFLAG 第 2 列的最大值
+B = MAXCARRAY(CFLAG:0:2, 1, 3)      ; 角色 1、2 的同一列
 ```
 
 ### MINCARRAY(var carray, int start = 0, int end = CHARANUM)
@@ -41,11 +41,12 @@ function MAXCARRAY/MINCARRAY(args, exm):
     vTerm = (VariableTerm)args[0]
     start = args[1] 存在 ? args[1].GetIntValue() : 0
     end   = args[2] 存在 ? args[2].GetIntValue() : CHARANUM
+    p = vTerm.GetFixedVariableTerm(exm)
     if start >= CHARANUM or start < 0 or end > CHARANUM or end < 0:
         throw CodeEE(函数名 + 角色范围越界)
-    ret = 元素[start]              ; 按角色编号 start 取值
+    ret = 变量[角色 start, 列 p.Index2]
     for i = start+1 to end-1:
-        v = 元素[i]
+        v = 变量[角色 i, 列 p.Index2]
         if (isMax and v > ret) or (not isMax and v < ret): ret = v
     return ret
 ```
@@ -53,8 +54,7 @@ function MAXCARRAY/MINCARRAY(args, exm):
 ## 备注
 
 - ecd/Command.md 未收录本函数；语义依据 `ecd/Expression.md` 签名目录与源码推得。
-- 空范围（`start == end`）时仍会先读取下标 `start` 的元素作为初值返回，参见 `MAXARRAY.md` 备注的同类说明。
-- 只支持整数角色变量；字符串角色变量在解析期报错。
+- 只支持一维整数角色数组，包括 `#DIM CHARADATA` 声明的一维整数数组。
 
 ## 返回值
 

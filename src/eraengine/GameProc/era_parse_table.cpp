@@ -1009,8 +1009,17 @@ declscan::BuiltScript EraParseTable::buildScriptAst(const QString& scriptName,
         const ScriptPosition& pos = lines.at(i).position;
         const AstResolver plain = [&resolve](const QString& e) { return resolve(e, false); };
         const AstResolver quiet = [&resolve](const QString& e) { return resolve(e, true); };
-        LogicalLine line = AstBuilder::build(lines.at(i).text, pos, plain, quiet, diagnostics,
-                                             declaredType, quiet);
+        const auto& source = lines.at(i);
+        LogicalLine line;
+        if (!source.skippedDebugInstruction.isEmpty()) {
+            line.kind = LineKind::Instruction;
+            line.functionName = source.skippedDebugInstruction;
+            line.raw = source.text;
+            line.position = pos;
+            line.skipDebugExecution = true;
+        } else {
+            line = AstBuilder::build(source.text, pos, plain, quiet, diagnostics, declaredType, quiet);
+        }
         line.lineIndex = i;
         line.segmentStart = scan.segmentStartOfLine.at(i);
         line.scopeKey = currentScope;

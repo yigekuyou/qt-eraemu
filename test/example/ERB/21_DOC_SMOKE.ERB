@@ -340,23 +340,23 @@ CVTMP_S '= BARSTR(50, 100, 10)
 CALL ASSERT_SEQ(CVTMP_S, "[*****.....]", "BARSTR")
 NONG += RESULT
 ; DOC_SMOKE BITMAP_CACHE_ENABLE func skip
-; SKIP BITMAP_CACHE_ENABLE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP BITMAP_CACHE_ENABLE —— 跳过：需要图形/音频/宿主；引擎侧不测（位图缓存开关只影响宿主绘制性能，没有可观察的 ERB 结果）
 ; DOC_SMOKE CBGCLEAR func skip
-; SKIP CBGCLEAR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CBGCLEAR —— 跳过：需要图形/音频/宿主；由组32覆盖（CBGCLEAR = 1）
 ; DOC_SMOKE CBGCLEARBUTTON func skip
-; SKIP CBGCLEARBUTTON —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CBGCLEARBUTTON —— 跳过：需要图形/音频/宿主；由组32覆盖（CBGCLEARBUTTON = 1）
 ; DOC_SMOKE CBGREMOVEBMAP func skip
-; SKIP CBGREMOVEBMAP —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CBGREMOVEBMAP —— 跳过：需要图形/音频/宿主；由组32覆盖（CBGREMOVEBMAP = 1）
 ; DOC_SMOKE CBGREMOVERANGE func skip
-; SKIP CBGREMOVERANGE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CBGREMOVERANGE —— 跳过：需要图形/音频/宿主；由组32覆盖（CBGREMOVERANGE(0,10) 删掉剩余层 = 1）
 ; DOC_SMOKE CBGSETBMAPG func skip
-; SKIP CBGSETBMAPG —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CBGSETBMAPG —— 跳过：需要图形/音频/宿主；由组32覆盖（CBGSETBMAPG(存在的 G) = 1）
 ; DOC_SMOKE CBGSETBUTTONSPRITE func skip
-; SKIP CBGSETBUTTONSPRITE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CBGSETBUTTONSPRITE —— 跳过：需要图形/音频/宿主；由组32覆盖（CBGSETBUTTONSPRITE(6 参) = 1）
 ; DOC_SMOKE CBGSETG func skip
-; SKIP CBGSETG —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CBGSETG —— 跳过：需要图形/音频/宿主；由组32覆盖（CBGSETG(存在的 G) = 1）
 ; DOC_SMOKE CBGSETSPRITE func skip
-; SKIP CBGSETSPRITE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CBGSETSPRITE —— 跳过：需要图形/音频/宿主；由组32覆盖（CBGSETSPRITE(存在的静态资源) = 1）
 ; DOC_SMOKE CBRT func call
 CVTMP = CBRT(27)
 CALL ASSERT_EQ(CVTMP, 3, "CBRT")
@@ -389,7 +389,7 @@ DELDATA 47
 CALL ASSERT_EQ(CVTMP, 0, "CHKDATA")
 NONG += RESULT
 ; DOC_SMOKE CHKFONT func skip
-; SKIP CHKFONT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CHKFONT —— 跳过：需要图形/音频/宿主；引擎侧不测（字体可用性与文字度量由宿主字体库决定，跨平台不可比）
 ; DOC_SMOKE CHKGLOBALDATA func call
 CVTMP = CHKGLOBALDATA(0)
 CALL ASSERT_EQ(CVTMP, 1, "CHKGLOBALDATA")
@@ -399,9 +399,9 @@ CVTMP = CHKVARDATA("doc_smoke_absent")
 CALL ASSERT_EQ(CVTMP, 1, "CHKVARDATA")
 NONG += RESULT
 ; DOC_SMOKE CLIENTHEIGHT func skip
-; SKIP CLIENTHEIGHT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CLIENTHEIGHT —— 跳过：需要图形/音频/宿主；引擎侧不测（客户区尺寸由宿主窗口与配置决定，夹具不固定该值）
 ; DOC_SMOKE CLIENTWIDTH func skip
-; SKIP CLIENTWIDTH —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CLIENTWIDTH —— 跳过：需要图形/音频/宿主；引擎侧不测（客户区尺寸由宿主窗口与配置决定，夹具不固定该值）
 ; DOC_SMOKE CMATCH func call
 ADDCHARA 0
 CFLAG:0 = 5
@@ -477,9 +477,9 @@ CVTMP = CSVTALENT(0, 2)
 CALL ASSERT_EQ(CVTMP, 0, "CSVTALENT")
 NONG += RESULT
 ; DOC_SMOKE CURRENTALIGN func skip
-; SKIP CURRENTALIGN —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CURRENTALIGN —— 跳过：需要图形/音频/宿主；引擎侧不测（绘制外观只在宿主渲染结果上可判；同一实现类的像素读写已由组32 覆盖）
 ; DOC_SMOKE CURRENTREDRAW func skip
-; SKIP CURRENTREDRAW —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CURRENTREDRAW —— 跳过：需要图形/音频/宿主；由组2覆盖（REDRAW 1 后 CURRENTREDRAW 为真）
 ; DOC_SMOKE DT_CELL_GET func call
 CVTMP = DT_CREATE("DOC_B2_DT")
 CVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")
@@ -919,23 +919,23 @@ NONG += RESULT
 ; DOC_SMOKE FLOWINPUTS func skip
 ; SKIP FLOWINPUTS —— 跳过：需要玩家交互；由组15覆盖（FLOWINPUTS(…) 恒返回 0）
 ; DOC_SMOKE GCLEAR func skip
-; SKIP GCLEAR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GCLEAR —— 跳过：需要图形/音频/宿主；由组30覆盖（GCLEAR(随机色)）
 ; DOC_SMOKE GCREATE func skip
-; SKIP GCREATE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GCREATE —— 跳过：需要图形/音频/宿主；由组30覆盖（GCREATE(随机尺寸)）
 ; DOC_SMOKE GCREATED func skip
-; SKIP GCREATED —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GCREATED —— 跳过：需要图形/音频/宿主；由组30覆盖（GCREATED）
 ; DOC_SMOKE GCREATEFROMFILE func skip
-; SKIP GCREATEFROMFILE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GCREATEFROMFILE —— 跳过：需要图形/音频/宿主；由组32覆盖（GCREATEFROMFILE(lossless webp)）
 ; DOC_SMOKE GDISPOSE func skip
-; SKIP GDISPOSE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GDISPOSE —— 跳过：需要图形/音频/宿主；由组30覆盖（GDISPOSE）
 ; DOC_SMOKE GDRAWG func skip
-; SKIP GDRAWG —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GDRAWG —— 跳过：需要图形/音频/宿主；由组32覆盖（GDRAWG 源矩形(2,2,4,4)->目标(0,0,4,4)）
 ; DOC_SMOKE GDRAWGWITHMASK func skip
-; SKIP GDRAWGWITHMASK —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GDRAWGWITHMASK —— 跳过：需要图形/音频/宿主；由组32覆盖（GDRAWGWITHMASK）
 ; DOC_SMOKE GDRAWSPRITE func skip
-; SKIP GDRAWSPRITE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GDRAWSPRITE —— 跳过：需要图形/音频/宿主；由组32覆盖（GDRAWSPRITE(2 参形态：目标矩形 = 部件自身尺寸)）
 ; DOC_SMOKE GETBGCOLOR func skip
-; SKIP GETBGCOLOR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GETBGCOLOR —— 跳过：需要图形/音频/宿主；引擎侧不测（背景图与配色是宿主窗口外观，引擎侧只登记取值）
 ; DOC_SMOKE GETBIT_B1_1 func call
 CVTMP = GETBIT(10, 2)
 CALL ASSERT_EQ(CVTMP, 0, "GETBIT_B1_1")
@@ -956,7 +956,7 @@ DOC_STATE_I:0 = SMOKE_I
 CALL ASSERT_EQ(CVTMP, 1, "GETCHARA")
 NONG += RESULT
 ; DOC_SMOKE GETCOLOR func skip
-; SKIP GETCOLOR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GETCOLOR —— 跳过：需要图形/音频/宿主；引擎侧不测（背景图与配色是宿主窗口外观，引擎侧只登记取值）
 ; DOC_SMOKE GETCONFIG func call
 CVTMP = GETCONFIG("フォントサイズ")
 CALL ASSERT_EQ(CVTMP, 18, "GETCONFIG")
@@ -966,9 +966,9 @@ CVTMP_S '= GETCONFIGS("フォント名")
 CALL ASSERT_SEQ(CVTMP_S, "ＭＳ ゴシック", "GETCONFIGS")
 NONG += RESULT
 ; DOC_SMOKE GETDEFBGCOLOR func skip
-; SKIP GETDEFBGCOLOR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GETDEFBGCOLOR —— 跳过：需要图形/音频/宿主；引擎侧不测（背景图与配色是宿主窗口外观，引擎侧只登记取值）
 ; DOC_SMOKE GETDEFCOLOR func skip
-; SKIP GETDEFCOLOR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GETDEFCOLOR —— 跳过：需要图形/音频/宿主；引擎侧不测（背景图与配色是宿主窗口外观，引擎侧只登记取值）
 ; DOC_SMOKE GETEXPLV func call
 DOC_STATE_OLD_I:0 = EXPLV:1
 DOC_STATE_OLD_I:1 = EXPLV:2
@@ -984,15 +984,15 @@ NONG += RESULT
 CALL ASSERT_EQ(CVTMP, 1, "GETEXPLV")
 NONG += RESULT
 ; DOC_SMOKE GETFOCUSCOLOR func skip
-; SKIP GETFOCUSCOLOR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GETFOCUSCOLOR —— 跳过：需要图形/音频/宿主；引擎侧不测（背景图与配色是宿主窗口外观，引擎侧只登记取值）
 ; DOC_SMOKE GETFONT func skip
-; SKIP GETFONT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GETFONT —— 跳过：需要图形/音频/宿主；引擎侧不测（字体可用性与文字度量由宿主字体库决定，跨平台不可比）
 ; DOC_SMOKE GETKEY func skip
 ; SKIP GETKEY —— 跳过：需要玩家交互；由组11覆盖（GETKEY_IDLE_0）
 ; DOC_SMOKE GETKEYTRIGGERED func skip
 ; SKIP GETKEYTRIGGERED —— 跳过：需要玩家交互；由组11覆盖（GETKEYTRIGGERED_IDLE_0）
 ; DOC_SMOKE GETLINESTR func skip
-; SKIP GETLINESTR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GETLINESTR —— 跳过：需要图形/音频/宿主；引擎侧不测（该命令在组12 的断言里当观察窗口用，取的是显示行缓冲而不是被测语义）
 ; DOC_SMOKE GETMETH func call
 CVTMP = GETMETH("DOC_STATE_NUMBER", -1) == 731 && GETMETH("DOC_STATE_UNDEFINED_METHOD", -9) == -9
 CALL ASSERT_EQ(CVTMP, 1, "GETMETH")
@@ -1034,9 +1034,9 @@ CVTMP = CVTMP >= 63082281600 && CVTMP < 66238041600
 CALL ASSERT_EQ(CVTMP, 1, "GETSECOND")
 NONG += RESULT
 ; DOC_SMOKE GETSPCHARA func skip
-; SKIP GETSPCHARA —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GETSPCHARA —— 跳过：控制流语句本身；引擎侧不测（启用 SP 须独立装载配置，suite_language 覆盖开关与 CFLAG:0 活值）
 ; DOC_SMOKE GETSTYLE func skip
-; SKIP GETSTYLE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GETSTYLE —— 跳过：需要图形/音频/宿主；由组76覆盖（GETSTYLE_REGULAR_IS_ZERO）
 ; DOC_SMOKE GETTIMES func call
 CVTMP_S '= GETTIMES()
 CVTMP_S '= SUBSTRINGU(CVTMP_S, 4, 1) + SUBSTRINGU(CVTMP_S, 7, 1) + SUBSTRINGU(CVTMP_S, 10, 1) + SUBSTRINGU(CVTMP_S, 13, 1) + SUBSTRINGU(CVTMP_S, 16, 1)
@@ -1076,35 +1076,35 @@ CVTMP_S '= TOSTR(CVTMP)
 CALL ASSERT_SEQ(CVTMP_S, "1", "GETVARS")
 NONG += RESULT
 ; DOC_SMOKE GFILLRECTANGLE func skip
-; SKIP GFILLRECTANGLE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GFILLRECTANGLE —— 跳过：需要图形/音频/宿主；由组30覆盖（GFILLRECTANGLE(随机起点)）
 ; DOC_SMOKE GGETBRUSH func skip
-; SKIP GGETBRUSH —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GGETBRUSH —— 跳过：需要图形/音频/宿主；引擎侧不测（绘制外观只在宿主渲染结果上可判；同一实现类的像素读写已由组32 覆盖）
 ; DOC_SMOKE GGETCOLOR func skip
-; SKIP GGETCOLOR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GGETCOLOR —— 跳过：需要图形/音频/宿主；由组30覆盖（GGETCOLOR(0,0) = 随机色）
 ; DOC_SMOKE GGETFONTSTYLE func skip
-; SKIP GGETFONTSTYLE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GGETFONTSTYLE —— 跳过：需要图形/音频/宿主；引擎侧不测（字体可用性与文字度量由宿主字体库决定，跨平台不可比）
 ; DOC_SMOKE GHEIGHT func skip
-; SKIP GHEIGHT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GHEIGHT —— 跳过：需要图形/音频/宿主；由组76覆盖（GHEIGHT_RETURNS_CREATE_HEIGHT）
 ; DOC_SMOKE GLOAD func skip
-; SKIP GLOAD —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GLOAD —— 跳过：需要图形/音频/宿主；由组32覆盖（GLOAD 到新 ID）
 ; DOC_SMOKE GROTATE func skip
-; SKIP GROTATE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GROTATE —— 跳过：需要图形/音频/宿主；引擎侧不测（绘制外观只在宿主渲染结果上可判；同一实现类的像素读写已由组32 覆盖）
 ; DOC_SMOKE GROUPMATCH func call
 CVTMP = GROUPMATCH(2, 1, 2, 3)
 CALL ASSERT_EQ(CVTMP, 1, "GROUPMATCH")
 NONG += RESULT
 ; DOC_SMOKE GSAVE func skip
-; SKIP GSAVE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GSAVE —— 跳过：需要图形/音频/宿主；由组32覆盖（GSAVE -> sav/img3400.png）
 ; DOC_SMOKE GSETBRUSH func skip
-; SKIP GSETBRUSH —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GSETBRUSH —— 跳过：需要图形/音频/宿主；由组30覆盖（GSETBRUSH(随机色2)）
 ; DOC_SMOKE GSETCOLOR func skip
-; SKIP GSETCOLOR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GSETCOLOR —— 跳过：需要图形/音频/宿主；由组30覆盖（GSETCOLOR(随机位置)）
 ; DOC_SMOKE GSETFONT func skip
-; SKIP GSETFONT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GSETFONT —— 跳过：需要图形/音频/宿主；引擎侧不测（字体可用性与文字度量由宿主字体库决定，跨平台不可比）
 ; DOC_SMOKE GSETPEN func skip
-; SKIP GSETPEN —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GSETPEN —— 跳过：需要图形/音频/宿主；引擎侧不测（绘制外观只在宿主渲染结果上可判；同一实现类的像素读写已由组32 覆盖）
 ; DOC_SMOKE GWIDTH func skip
-; SKIP GWIDTH —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GWIDTH —— 跳过：需要图形/音频/宿主；由组76覆盖（GWIDTH_RETURNS_CREATE_WIDTH）
 ; DOC_SMOKE HOTKEY_STATE func skip
 ; SKIP HOTKEY_STATE —— 跳过：需要玩家交互；由组11覆盖（HOTKEY_SET_REINIT_RETURNS_0）
 ; DOC_SMOKE HOTKEY_STATE_INIT func skip
@@ -1114,15 +1114,15 @@ CVTMP_S '= HTML_ESCAPE("<a&b>")
 CALL ASSERT_SEQ(CVTMP_S, "&lt;a&amp;b&gt;", "HTML_ESCAPE")
 NONG += RESULT
 ; DOC_SMOKE HTML_GETPRINTEDSTR func skip
-; SKIP HTML_GETPRINTEDSTR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP HTML_GETPRINTEDSTR —— 跳过：需要图形/音频/宿主；引擎侧不测（该命令在组2T/组6C 的断言里当观察窗口用，它的返回值是被依赖的观测手段而不是被测语义）
 ; DOC_SMOKE HTML_POPPRINTINGSTR func skip
-; SKIP HTML_POPPRINTINGSTR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP HTML_POPPRINTINGSTR —— 跳过：需要图形/音频/宿主；由组6C覆盖（HTML_POPPRINTINGSTR_RETURNS_UNCOMMITTED_TEXT）
 ; DOC_SMOKE HTML_STRINGLEN func skip
-; SKIP HTML_STRINGLEN —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP HTML_STRINGLEN —— 跳过：需要图形/音频/宿主；由组6C覆盖（HTML_STRINGLEN_OMITTED_MODE_USES_HALFWIDTH）
 ; DOC_SMOKE HTML_STRINGLINES func skip
-; SKIP HTML_STRINGLINES —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP HTML_STRINGLINES —— 跳过：需要图形/音频/宿主；由组6C覆盖（HTML_STRINGLINES_EMPTY_IS_ZERO）
 ; DOC_SMOKE HTML_SUBSTRING func skip
-; SKIP HTML_SUBSTRING —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP HTML_SUBSTRING —— 跳过：需要图形/音频/宿主；由组6C覆盖（HTML_SUBSTRING_RETURN_IS_RESULTS0）
 ; DOC_SMOKE HTML_TOPLAINTEXT func call
 CVTMP_S '= HTML_TOPLAINTEXT("<b>纯文本</b>")
 CALL ASSERT_SEQ(CVTMP_S, "纯文本", "HTML_TOPLAINTEXT")
@@ -1145,7 +1145,7 @@ CVTMP = INRANGECARRAY(CFLAG:0, 0, 100, 0, 1)
 CALL ASSERT_EQ(CVTMP, 1, "INRANGECARRAY")
 NONG += RESULT
 ; DOC_SMOKE ISACTIVE func skip
-; SKIP ISACTIVE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP ISACTIVE —— 跳过：需要图形/音频/宿主；由组11覆盖（ISACTIVE_CLI_1）
 ; DOC_SMOKE ISDEFINED func call
 CVTMP = ISDEFINED("DOC_STATE_MACRO") == 1 && ISDEFINED("DOC_STATE_UNDEFINED_MACRO") == 0
 CALL ASSERT_EQ(CVTMP, 1, "ISDEFINED")
@@ -1179,7 +1179,7 @@ CVTMP = LIMIT(15, 0, 10)
 CALL ASSERT_EQ(CVTMP, 10, "LIMIT")
 NONG += RESULT
 ; DOC_SMOKE LINEISEMPTY func skip
-; SKIP LINEISEMPTY —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP LINEISEMPTY —— 跳过：需要图形/音频/宿主；引擎侧不测（该命令在组12 的断言里当观察窗口用，取的是显示行缓冲而不是被测语义）
 ; DOC_SMOKE LOADTEXT func call
 RESULT = SAVETEXT("first", 731)
 CVTMP_S '= LOADTEXT(731)
@@ -1359,9 +1359,13 @@ CVTMP = MAXARRAY(SMOKE_FLAG, 0, 3)
 CALL ASSERT_EQ(CVTMP, 9, "MAXARRAY")
 NONG += RESULT
 ; DOC_SMOKE MAXCARRAY func call
+DELALLCHARA
 ADDCHARA 0
-CFLAG:0 = 9
-CVTMP = MAXCARRAY(CFLAG:0, 0, 1)
+ADDCHARA 0
+CFLAG:0:1 = 9
+CFLAG:1:1 = 3
+CVTMP = MAXCARRAY(CFLAG:0:1, 0, 2)
+DELALLCHARA
 CALL ASSERT_EQ(CVTMP, 9, "MAXCARRAY")
 NONG += RESULT
 ; DOC_SMOKE MESSKIP func skip
@@ -1382,11 +1386,14 @@ CVTMP = MINARRAY(SMOKE_FLAG, 0, 3)
 CALL ASSERT_EQ(CVTMP, 3, "MINARRAY")
 NONG += RESULT
 ; DOC_SMOKE MINCARRAY func call
+DELALLCHARA
 ADDCHARA 0
-CFLAG:0 = 9
-CFLAG:1 = 3
-CVTMP = MINCARRAY(CFLAG, 0, 1)
-CALL ASSERT_EQ(CVTMP, 9, "MINCARRAY")
+ADDCHARA 0
+CFLAG:0:1 = 9
+CFLAG:1:1 = 3
+CVTMP = MINCARRAY(CFLAG:0:1, 0, 2)
+DELALLCHARA
+CALL ASSERT_EQ(CVTMP, 3, "MINCARRAY")
 NONG += RESULT
 ; DOC_SMOKE MONEYSTR func call
 CVTMP_S '= MONEYSTR(10000)
@@ -1408,7 +1415,7 @@ CVTMP = NOSAMES(1, 2, 3)
 CALL ASSERT_EQ(CVTMP, 1, "NOSAMES")
 NONG += RESULT
 ; DOC_SMOKE PRINTCLENGTH func skip
-; SKIP PRINTCLENGTH —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINTCLENGTH —— 跳过：需要图形/音频/宿主；由组2覆盖（PRINTCLENGTH 默认 25）
 ; DOC_SMOKE RAND func call
 CVTMP = RAND(1) == 0 && RAND(7, 8) == 7
 CALL ASSERT_EQ(CVTMP, 1, "RAND")
@@ -1431,7 +1438,7 @@ CVTMP = CVTMP && RESULT == 1 && LOADTEXT(731) == "second"
 CALL ASSERT_EQ(CVTMP, 1, "SAVETEXT")
 NONG += RESULT
 ; DOC_SMOKE SETANIMETIMER func skip
-; SKIP SETANIMETIMER —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SETANIMETIMER —— 跳过：需要图形/音频/宿主；由组32覆盖（SETANIMETIMER 接受（渲染层暂未消费，接受即 0））
 ; DOC_SMOKE SETVAR func call
 DOC_STATE_OLD_I:0 = DOC_STATE_I:0
 DOC_STATE_OLD_I:1 = DOC_STATE_I:1
@@ -1469,29 +1476,29 @@ CVTMP = SIGN(-5)
 CALL ASSERT_EQ(CVTMP, -1, "SIGN")
 NONG += RESULT
 ; DOC_SMOKE SPRITEANIMEADDFRAME func skip
-; SKIP SPRITEANIMEADDFRAME —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SPRITEANIMEADDFRAME —— 跳过：需要图形/音频/宿主；引擎侧不测（帧序列要宿主动画计时器推进才有效果，组32 只断言序列声明）
 ; DOC_SMOKE SPRITEANIMECREATE func skip
-; SKIP SPRITEANIMECREATE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SPRITEANIMECREATE —— 跳过：需要图形/音频/宿主；由组32覆盖（SPRITEANIMECREATE(序列声明)）
 ; DOC_SMOKE SPRITECREATE func skip
-; SKIP SPRITECREATE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SPRITECREATE —— 跳过：需要图形/音频/宿主；由组30覆盖（SPRITECREATE(随机命名)）
 ; DOC_SMOKE SPRITECREATED func skip
-; SKIP SPRITECREATED —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SPRITECREATED —— 跳过：需要图形/音频/宿主；由组30覆盖（SPRITECREATED）
 ; DOC_SMOKE SPRITEDISPOSE func skip
-; SKIP SPRITEDISPOSE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SPRITEDISPOSE —— 跳过：需要图形/音频/宿主；由组32覆盖（SPRITEDISPOSE）
 ; DOC_SMOKE SPRITEGETCOLOR func skip
-; SKIP SPRITEGETCOLOR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SPRITEGETCOLOR —— 跳过：需要图形/音频/宿主；由组30覆盖（SPRITEGETCOLOR(0,0) = 随机色）
 ; DOC_SMOKE SPRITEHEIGHT func skip
-; SKIP SPRITEHEIGHT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SPRITEHEIGHT —— 跳过：需要图形/音频/宿主；由组32覆盖（SPRITEHEIGHT(裸名) = 16）
 ; DOC_SMOKE SPRITEMOVE func skip
-; SKIP SPRITEMOVE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SPRITEMOVE —— 跳过：需要图形/音频/宿主；由组76覆盖（SPRITEMOVE_ADDS_TO_X）
 ; DOC_SMOKE SPRITEPOSX func skip
-; SKIP SPRITEPOSX —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SPRITEPOSX —— 跳过：需要图形/音频/宿主；由组76覆盖（SPRITEPOSX_UNKNOWN_NAME_IS_ZERO）
 ; DOC_SMOKE SPRITEPOSY func skip
-; SKIP SPRITEPOSY —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SPRITEPOSY —— 跳过：需要图形/音频/宿主；由组32覆盖（SPRITEPOSY = CSV 第 8 列）
 ; DOC_SMOKE SPRITESETPOS func skip
-; SKIP SPRITESETPOS —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SPRITESETPOS —— 跳过：需要图形/音频/宿主；由组76覆盖（SPRITESETPOS_ASSIGNS_ABSOLUTE_X）
 ; DOC_SMOKE SPRITEWIDTH func skip
-; SKIP SPRITEWIDTH —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SPRITEWIDTH —— 跳过：需要图形/音频/宿主；由组32覆盖（SPRITEWIDTH(裸名) = 16）
 ; DOC_SMOKE SQRT_B1_1 func call
 CVTMP = SQRT(10)
 CALL ASSERT_EQ(CVTMP, 3, "SQRT_B1_1")
@@ -2346,7 +2353,7 @@ RESULT = CVTMP
 CALL ASSERT_EQ(RESULT, 1024, "POWER")
 NONG += RESULT
 ; DOC_SMOKE PRINTCPERLINE cmd skip
-; SKIP PRINTCPERLINE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINTCPERLINE —— 跳过：需要图形/音频/宿主；引擎侧不测（取值来自宿主配置的每行字符数，夹具不固定该配置）
 ; DOC_SMOKE SAVENOS cmd call
 SAVENOS CVTMP
 RESULT = CVTMP == SAVENOS()
@@ -2388,7 +2395,7 @@ RESULT = CVTMP && CHARANUM == 0
 CALL ASSERT_EQ(RESULT, 1, "ADDDEFCHARA")
 NONG += RESULT
 ; DOC_SMOKE ADDSPCHARA cmd skip
-; SKIP ADDSPCHARA —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP ADDSPCHARA —— 跳过：需要图形/音频/宿主；由组14覆盖（ADDSPCHARA 追加 SP 角色）
 ; DOC_SMOKE ADDVOIDCHARA cmd call
 SMOKE_I = DOC_STATE_I:0
 DOC_STATE_I:0 = CHARANUM
@@ -2400,7 +2407,7 @@ DOC_STATE_I:0 = SMOKE_I
 CALL ASSERT_EQ(RESULT, 1, "ADDVOIDCHARA")
 NONG += RESULT
 ; DOC_SMOKE ALIGNMENT cmd skip
-; SKIP ALIGNMENT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP ALIGNMENT —— 跳过：需要图形/音频/宿主；引擎侧不测（排版结果由宿主渲染器给出，夹具只读逻辑行，读不到排版后的分栏）
 ; DOC_SMOKE ARRAYCOPY cmd call
 DOC_STATE_OLD_I:0 = DOC_STATE_I:0
 DOC_STATE_OLD_I:1 = DOC_STATE_I:1
@@ -2493,9 +2500,9 @@ NONG += RESULT
 ; DOC_SMOKE AWAIT cmd skip
 ; SKIP AWAIT —— 跳过：需要玩家交互；由组11覆盖（AWAIT_PRESERVES_2468）
 ; DOC_SMOKE BAR cmd skip
-; SKIP BAR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP BAR —— 跳过：需要图形/音频/宿主；引擎侧不测（排版结果由宿主渲染器给出，夹具只读逻辑行，读不到排版后的分栏）
 ; DOC_SMOKE BARL cmd skip
-; SKIP BARL —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP BARL —— 跳过：需要图形/音频/宿主；引擎侧不测（排版结果由宿主渲染器给出，夹具只读逻辑行，读不到排版后的分栏）
 ; DOC_SMOKE BEGIN cmd skip
 ; SKIP BEGIN —— 跳过：控制流语句本身；由组12覆盖
 ; DOC_SMOKE BINPUT cmd skip
@@ -2517,9 +2524,9 @@ NONG += RESULT
 ; DOC_SMOKE CALLFORMF cmd skip
 ; SKIP CALLFORMF —— 跳过：控制流语句本身；由组4覆盖
 ; DOC_SMOKE CALLSHARP cmd skip
-; SKIP CALLSHARP —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CALLSHARP —— 跳过：控制流语句本身；引擎侧不测（需要在训练流程里排队执行，流程状态由场景21 的 BEGIN 流程断言覆盖）
 ; DOC_SMOKE CALLTRAIN cmd skip
-; SKIP CALLTRAIN —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CALLTRAIN —— 跳过：控制流语句本身；引擎侧不测（需要在训练流程里排队执行，流程状态由场景21 的 BEGIN 流程断言覆盖）
 ; DOC_SMOKE CASE cmd skip
 ; SKIP CASE —— 跳过：控制流语句本身；由组3覆盖
 ; DOC_SMOKE CASEELSE cmd skip
@@ -2527,7 +2534,7 @@ NONG += RESULT
 ; DOC_SMOKE CATCH cmd skip
 ; SKIP CATCH —— 跳过：控制流语句本身；由组4覆盖
 ; DOC_SMOKE CLEARBGIMAGE cmd skip
-; SKIP CLEARBGIMAGE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CLEARBGIMAGE —— 跳过：需要图形/音频/宿主；引擎侧不测（背景图与配色是宿主窗口外观，引擎侧只登记取值）
 ; DOC_SMOKE CLEARBIT cmd call
 CVTMP = 255
 CLEARBIT CVTMP, 0, 1
@@ -2537,7 +2544,7 @@ NONG += RESULT
 ; DOC_SMOKE CLEARLINE cmd skip
 ; SKIP CLEARLINE —— 跳过：需要玩家交互；由组16覆盖（CLEARLINE 2 删掉 2 行）
 ; DOC_SMOKE CLEARMEMORY cmd skip
-; SKIP CLEARMEMORY —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CLEARMEMORY —— 跳过：需要图形/音频/宿主；由组12覆盖（CLEARMEMORY() >= 0（返回释放字节数））
 ; DOC_SMOKE CLEARTEXTBOX cmd skip
 ; SKIP CLEARTEXTBOX —— 跳过：需要玩家交互；由组16覆盖（CLEARTEXTBOX_PRESERVES_1357）
 ; DOC_SMOKE COLUMNBGCOLOR cmd skip
@@ -2573,7 +2580,7 @@ CALL DOC_CUPCHECK_CONTRACT
 CALL ASSERT_EQ(RESULT, 1, "CUPCHECK")
 NONG += RESULT
 ; DOC_SMOKE CUSTOMDRAWLINE cmd skip
-; SKIP CUSTOMDRAWLINE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP CUSTOMDRAWLINE —— 跳过：需要图形/音频/宿主；引擎侧不测（自定义横线的图案由宿主绘制）
 ; DOC_SMOKE CVARSET cmd call
 CALL DOC_CVARSET_CONTRACT
 CALL ASSERT_EQ(RESULT, 1, "CVARSET")
@@ -2585,15 +2592,15 @@ NONG += RESULT
 ; DOC_SMOKE DATALIST cmd skip
 ; SKIP DATALIST —— 跳过：控制流语句本身；由组23覆盖
 ; DOC_SMOKE DEBUGCLEAR cmd skip
-; SKIP DEBUGCLEAR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP DEBUGCLEAR —— 跳过：需要图形/音频/宿主；由组14B覆盖（DEBUGCLEAR_TOUCHES_NO_DISPLAY_LINE）
 ; DOC_SMOKE DEBUGPRINT cmd skip
-; SKIP DEBUGPRINT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP DEBUGPRINT —— 跳过：需要图形/音频/宿主；由组14B覆盖（DEBUGPRINT_NO_OUTPUT_TO_MAIN_CONSOLE）
 ; DOC_SMOKE DEBUGPRINTFORM cmd skip
-; SKIP DEBUGPRINTFORM —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP DEBUGPRINTFORM —— 跳过：需要图形/音频/宿主；由组14B覆盖（DEBUGPRINTFORM_NO_OUTPUT_TO_MAIN_CONSOLE）
 ; DOC_SMOKE DEBUGPRINTFORML cmd skip
-; SKIP DEBUGPRINTFORML —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP DEBUGPRINTFORML —— 跳过：需要图形/音频/宿主；由组14B覆盖（DEBUGPRINTFORML_NO_OUTPUT_TO_MAIN_CONSOLE）
 ; DOC_SMOKE DEBUGPRINTL cmd skip
-; SKIP DEBUGPRINTL —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP DEBUGPRINTL —— 跳过：需要图形/音频/宿主；由组14B覆盖（DEBUGPRINTL_NO_OUTPUT_TO_MAIN_CONSOLE）
 ; DOC_SMOKE DELALLCHARA cmd call
 CVTMP = CHARANUM == 0
 ADDCHARA 0
@@ -2626,9 +2633,9 @@ NONG += RESULT
 ; DOC_SMOKE DOTRAIN cmd skip
 ; SKIP DOTRAIN —— 跳过：控制流语句本身；由组19覆盖
 ; DOC_SMOKE DRAWLINE cmd skip
-; SKIP DRAWLINE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP DRAWLINE —— 跳过：需要图形/音频/宿主；引擎侧不测（画的是宿主显示行里的横线，逻辑行缓冲里看不到线的形状）
 ; DOC_SMOKE DRAWLINEFORM cmd skip
-; SKIP DRAWLINEFORM —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP DRAWLINEFORM —— 跳过：需要图形/音频/宿主；引擎侧不测（同上：横线形状只在宿主渲染结果上可判）
 ; DOC_SMOKE DT_COLUMN_OPTIONS cmd call
 CVTMP = DT_CREATE("DOC_B2_DT")
 CVTMP = DT_COLUMN_ADD("DOC_B2_DT", "c0", "int32")
@@ -2682,21 +2689,21 @@ RESULT = EXISTFUNCTION("TEST_DOC_SMOKE") == 1 && EXISTFUNCTION("DOC_STATE_NUMBER
 CALL ASSERT_EQ(RESULT, 1, "EXISTFUNCTION")
 NONG += RESULT
 ; DOC_SMOKE EXISTSOUND cmd skip
-; SKIP EXISTSOUND —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP EXISTSOUND —— 跳过：需要图形/音频/宿主；由组30覆盖（EXISTSOUND(存在的 BGM) = 1）
 ; DOC_SMOKE FLOWINPUT cmd skip
 ; SKIP FLOWINPUT —— 跳过：需要玩家交互；由组15覆盖（FLOWINPUT(…) 恒返回 0）
 ; DOC_SMOKE FONTBOLD cmd skip
-; SKIP FONTBOLD —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP FONTBOLD —— 跳过：需要图形/音频/宿主；由组76覆盖（GETSTYLE_BOLD_BIT）
 ; DOC_SMOKE FONTITALIC cmd skip
-; SKIP FONTITALIC —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP FONTITALIC —— 跳过：需要图形/音频/宿主；由组76覆盖（GETSTYLE_ITALIC_BIT）
 ; DOC_SMOKE FONTREGULAR cmd skip
-; SKIP FONTREGULAR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP FONTREGULAR —— 跳过：需要图形/音频/宿主；由组76覆盖（FONTREGULAR_CLEARS_ALL_BITS）
 ; DOC_SMOKE FONTSTYLE cmd skip
-; SKIP FONTSTYLE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP FONTSTYLE —— 跳过：需要图形/音频/宿主；由组76覆盖（FONTSTYLE_SETS_STRIKEOUT_BIT）
 ; DOC_SMOKE FOR cmd skip
 ; SKIP FOR —— 跳过：控制流语句本身；由组3覆盖
 ; DOC_SMOKE FORCEKANA cmd skip
-; SKIP FORCEKANA —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP FORCEKANA —— 跳过：需要图形/音频/宿主；由组2T覆盖（PRINTL_WITHOUT_K_IGNORES_FORCEKANA）
 ; DOC_SMOKE FORCEWAIT cmd skip
 ; SKIP FORCEWAIT —— 跳过：需要玩家交互；由组11覆盖（FORCEWAIT_PRESERVES_2468）
 ; DOC_SMOKE FORCE_BEGIN cmd skip
@@ -2717,57 +2724,57 @@ RESULT = RESULT && DOC_STATE_S:0 == DOC_STATE_OLD_S:0 && DOC_STATE_S:1 == DOC_ST
 CALL ASSERT_EQ(RESULT, 1, "FSTRJOIN")
 NONG += RESULT
 ; DOC_SMOKE FTOOLTIP_SETDURATION cmd skip
-; SKIP FTOOLTIP_SETDURATION —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP FTOOLTIP_SETDURATION —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
 ; DOC_SMOKE FUNC cmd skip
 ; SKIP FUNC —— 跳过：控制流语句本身；由组5覆盖
 ; DOC_SMOKE GDASHSTYLE cmd skip
-; SKIP GDASHSTYLE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GDASHSTYLE —— 跳过：需要图形/音频/宿主；引擎侧不测（绘制外观只在宿主渲染结果上可判；同一实现类的像素读写已由组32 覆盖）
 ; DOC_SMOKE GDRAWGWITHROTATE cmd skip
-; SKIP GDRAWGWITHROTATE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GDRAWGWITHROTATE —— 跳过：需要图形/音频/宿主；引擎侧不测（绘制外观只在宿主渲染结果上可判；同一实现类的像素读写已由组32 覆盖）
 ; DOC_SMOKE GDRAWLINE cmd skip
-; SKIP GDRAWLINE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GDRAWLINE —— 跳过：需要图形/音频/宿主；引擎侧不测（绘制外观只在宿主渲染结果上可判；同一实现类的像素读写已由组32 覆盖）
 ; DOC_SMOKE GDRAWTEXT cmd skip
-; SKIP GDRAWTEXT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GDRAWTEXT —— 跳过：需要图形/音频/宿主；引擎侧不测（绘制外观只在宿主渲染结果上可判；同一实现类的像素读写已由组32 覆盖）
 ; DOC_SMOKE GETDISPLAYLINE cmd skip
-; SKIP GETDISPLAYLINE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GETDISPLAYLINE —— 跳过：需要图形/音频/宿主；引擎侧不测（该命令在组12 的断言里当观察窗口用，取的是显示行缓冲而不是被测语义）
 ; DOC_SMOKE GETDOINGFUNCTION cmd call
 CVTMP_S '= GETDOINGFUNCTION()
 RESULT = CVTMP_S == "TEST_DOC_SMOKE"
 CALL ASSERT_EQ(RESULT, 1, "GETDOINGFUNCTION")
 NONG += RESULT
 ; DOC_SMOKE GETMEMORYUSAGE cmd skip
-; SKIP GETMEMORYUSAGE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GETMEMORYUSAGE —— 跳过：需要图形/音频/宿主；由组12覆盖（GETMEMORYUSAGE() > 0（当前进程内存用量））
 ; DOC_SMOKE GETTEXTBOX cmd skip
-; SKIP GETTEXTBOX —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GETTEXTBOX —— 跳过：需要图形/音频/宿主；由组17覆盖（GETTEXTBOX_COMMAND_WRITES_RESULTS）
 ; DOC_SMOKE GETTEXTSIZE cmd skip
-; SKIP GETTEXTSIZE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GETTEXTSIZE —— 跳过：需要图形/音频/宿主；引擎侧不测（字体可用性与文字度量由宿主字体库决定，跨平台不可比）
 ; DOC_SMOKE GETTIME cmd call
 GETTIME
 RESULT = STRLENSU(RESULTS) == 19 && SUBSTRINGU(RESULTS, 4, 1) == "/" && SUBSTRINGU(RESULTS, 13, 1) == ":"
 CALL ASSERT_EQ(RESULT, 1, "GETTIME")
 NONG += RESULT
 ; DOC_SMOKE GGETFONT cmd skip
-; SKIP GGETFONT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GGETFONT —— 跳过：需要图形/音频/宿主；引擎侧不测（字体可用性与文字度量由宿主字体库决定，跨平台不可比）
 ; DOC_SMOKE GGETFONTSIZE cmd skip
-; SKIP GGETFONTSIZE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GGETFONTSIZE —— 跳过：需要图形/音频/宿主；引擎侧不测（字体可用性与文字度量由宿主字体库决定，跨平台不可比）
 ; DOC_SMOKE GGETPEN cmd skip
-; SKIP GGETPEN —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GGETPEN —— 跳过：需要图形/音频/宿主；引擎侧不测（绘制外观只在宿主渲染结果上可判；同一实现类的像素读写已由组32 覆盖）
 ; DOC_SMOKE GGETPENWIDTH cmd skip
-; SKIP GGETPENWIDTH —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GGETPENWIDTH —— 跳过：需要图形/音频/宿主；引擎侧不测（绘制外观只在宿主渲染结果上可判；同一实现类的像素读写已由组32 覆盖）
 ; DOC_SMOKE GGETTEXTSIZE cmd skip
-; SKIP GGETTEXTSIZE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP GGETTEXTSIZE —— 跳过：需要图形/音频/宿主；引擎侧不测（字体可用性与文字度量由宿主字体库决定，跨平台不可比）
 ; DOC_SMOKE GOTO cmd skip
 ; SKIP GOTO —— 跳过：控制流语句本身；由组4覆盖
 ; DOC_SMOKE GOTOFORM cmd skip
 ; SKIP GOTOFORM —— 跳过：控制流语句本身；由组4覆盖
 ; DOC_SMOKE HTML_PRINT cmd skip
-; SKIP HTML_PRINT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP HTML_PRINT —— 跳过：需要图形/音频/宿主；引擎侧不测（排版结果由宿主渲染器给出，夹具只读逻辑行，读不到排版后的分栏）
 ; DOC_SMOKE HTML_PRINT_ISLAND cmd skip
-; SKIP HTML_PRINT_ISLAND —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP HTML_PRINT_ISLAND —— 跳过：需要图形/音频/宿主；引擎侧不测（排版结果由宿主渲染器给出，夹具只读逻辑行，读不到排版后的分栏）
 ; DOC_SMOKE HTML_PRINT_ISLAND_CLEAR cmd skip
-; SKIP HTML_PRINT_ISLAND_CLEAR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP HTML_PRINT_ISLAND_CLEAR —— 跳过：需要图形/音频/宿主；引擎侧不测（排版结果由宿主渲染器给出，夹具只读逻辑行，读不到排版后的分栏）
 ; DOC_SMOKE HTML_TAGSPLIT cmd skip
-; SKIP HTML_TAGSPLIT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP HTML_TAGSPLIT —— 跳过：需要图形/音频/宿主；由组2覆盖（HTML_TAGSPLIT 产出 ≥2 段并写入个数变量）
 ; DOC_SMOKE IF cmd skip
 ; SKIP IF —— 跳过：控制流语句本身；由组3覆盖
 ; DOC_SMOKE INITRAND cmd call
@@ -2900,33 +2907,33 @@ NONG += RESULT
 ; DOC_SMOKE PLAYSOUND cmd skip
 ; SKIP PLAYSOUND —— 跳过：需要图形/音频/宿主；由组30覆盖
 ; DOC_SMOKE PRINT cmd skip
-; SKIP PRINT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINT —— 跳过：需要图形/音频/宿主；由组12覆盖（PRINT_PENDING_PRESERVES_LINECOUNT）
 ; DOC_SMOKE PRINTBUTTON cmd skip
-; SKIP PRINTBUTTON —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINTBUTTON —— 跳过：需要图形/音频/宿主；引擎侧不测（排版结果由宿主渲染器给出，夹具只读逻辑行，读不到排版后的分栏）
 ; DOC_SMOKE PRINTBUTTONC cmd skip
-; SKIP PRINTBUTTONC —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINTBUTTONC —— 跳过：需要图形/音频/宿主；引擎侧不测（排版结果由宿主渲染器给出，夹具只读逻辑行，读不到排版后的分栏）
 ; DOC_SMOKE PRINTBUTTONLC cmd skip
-; SKIP PRINTBUTTONLC —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINTBUTTONLC —— 跳过：需要图形/音频/宿主；引擎侧不测（排版结果由宿主渲染器给出，夹具只读逻辑行，读不到排版后的分栏）
 ; DOC_SMOKE PRINTCD cmd skip
 ; SKIP PRINTCD —— 跳过：需要图形/音频/宿主；由组12覆盖（PRINTCD_IGNORES_SETCOLOR）
 ; DOC_SMOKE PRINTCK cmd skip
 ; SKIP PRINTCK —— 跳过：需要图形/音频/宿主；由组12覆盖（PRINTCK_RIGHT_ALIGN）
 ; DOC_SMOKE PRINTDATA cmd skip
-; SKIP PRINTDATA —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINTDATA —— 跳过：需要图形/音频/宿主；由组23覆盖（PRINTDATA 不自动换行（+PRINTL 恰 1 逻辑行））
 ; DOC_SMOKE PRINTDATAD cmd skip
-; SKIP PRINTDATAD —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINTDATAD —— 跳过：需要图形/音频/宿主；由组2V覆盖（PRINTDATAD_IGNORES_SETCOLOR）
 ; DOC_SMOKE PRINTDATADL cmd skip
-; SKIP PRINTDATADL —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINTDATADL —— 跳过：需要图形/音频/宿主；引擎侧不测（D 与 L 两个成员已分别由组2V 的 PRINTDATAD / PRINTDATAKL 断言，组合成员本身无独立语义）
 ; DOC_SMOKE PRINTDATADW cmd skip
 ; SKIP PRINTDATADW —— 跳过：需要玩家交互；由组23覆盖（PRINTDATADW_SINGLE_INDEX_0）
 ; DOC_SMOKE PRINTDATAK cmd skip
-; SKIP PRINTDATAK —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINTDATAK —— 跳过：需要图形/音频/宿主；由组2V覆盖（PRINTDATAK_WITHOUT_L_KEEPS_LINE_COUNT）
 ; DOC_SMOKE PRINTDATAKL cmd skip
-; SKIP PRINTDATAKL —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINTDATAKL —— 跳过：需要图形/音频/宿主；由组2V覆盖（PRINTDATAKL_ADDS_ONE_LOGICAL_LINE）
 ; DOC_SMOKE PRINTDATAKW cmd skip
 ; SKIP PRINTDATAKW —— 跳过：需要玩家交互；由组23覆盖（PRINTDATAKW_SINGLE_INDEX_0）
 ; DOC_SMOKE PRINTDATAL cmd skip
-; SKIP PRINTDATAL —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINTDATAL —— 跳过：需要图形/音频/宿主；由组23覆盖（PRINTDATAL 自换行（恰 1 逻辑行，无需额外 PRINTL））
 ; DOC_SMOKE PRINTDATAW cmd skip
 ; SKIP PRINTDATAW —— 跳过：需要玩家交互；由组23覆盖（PRINTDATAW_SINGLE_INDEX_0）
 ; DOC_SMOKE PRINTFORMCD cmd skip
@@ -2948,27 +2955,27 @@ NONG += RESULT
 ; DOC_SMOKE PRINTSINGLE cmd skip
 ; SKIP PRINTSINGLE —— 跳过：需要图形/音频/宿主；由组12和 QML 套件覆盖（PRINTSINGLE_LITERAL_LINE / test_singleLineClipsAtViewportEdge）
 ; DOC_SMOKE PRINT_ABL cmd skip
-; SKIP PRINT_ABL —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINT_ABL —— 跳过：需要图形/音频/宿主；引擎侧不测（排版结果由宿主渲染器给出，夹具只读逻辑行，读不到排版后的分栏）
 ; DOC_SMOKE PRINT_EXP cmd skip
 ; SKIP PRINT_EXP —— 跳过：需要图形/音频/宿主；由组12覆盖（PRINT_EXP_NAME_THEN_VALUE_NO_LV）
 ; DOC_SMOKE PRINT_IMG cmd skip
-; SKIP PRINT_IMG —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINT_IMG —— 跳过：需要图形/音频/宿主；引擎侧不测（排版结果由宿主渲染器给出，夹具只读逻辑行，读不到排版后的分栏）
 ; DOC_SMOKE PRINT_ITEM cmd skip
-; SKIP PRINT_ITEM —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINT_ITEM —— 跳过：需要图形/音频/宿主；引擎侧不测（排版结果由宿主渲染器给出，夹具只读逻辑行，读不到排版后的分栏）
 ; DOC_SMOKE PRINT_MARK cmd skip
 ; SKIP PRINT_MARK —— 跳过：需要图形/音频/宿主；由组12覆盖（PRINT_MARK_NAME_THEN_LV_VALUE）
 ; DOC_SMOKE PRINT_PALAM cmd skip
-; SKIP PRINT_PALAM —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINT_PALAM —— 跳过：需要图形/音频/宿主；引擎侧不测（排版结果由宿主渲染器给出，夹具只读逻辑行，读不到排版后的分栏）
 ; DOC_SMOKE PRINT_RECT cmd skip
-; SKIP PRINT_RECT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINT_RECT —— 跳过：需要图形/音频/宿主；引擎侧不测（排版结果由宿主渲染器给出，夹具只读逻辑行，读不到排版后的分栏）
 ; DOC_SMOKE PRINT_SHOPITEM cmd skip
-; SKIP PRINT_SHOPITEM —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINT_SHOPITEM —— 跳过：需要图形/音频/宿主；引擎侧不测（排版结果由宿主渲染器给出，夹具只读逻辑行，读不到排版后的分栏）
 ; DOC_SMOKE PRINT_SPACE cmd skip
-; SKIP PRINT_SPACE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PRINT_SPACE —— 跳过：需要图形/音频/宿主；引擎侧不测（排版结果由宿主渲染器给出，夹具只读逻辑行，读不到排版后的分栏）
 ; DOC_SMOKE PRINT_TALENT cmd skip
 ; SKIP PRINT_TALENT —— 跳过：需要图形/音频/宿主；由组12覆盖（PRINT_TALENT_BRACKETED_NAME）
 ; DOC_SMOKE PUTFORM cmd skip
-; SKIP PUTFORM —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP PUTFORM —— 跳过：需要图形/音频/宿主；引擎侧不测（写的是存档概要文本，要真有存档文件才能回读）
 ; DOC_SMOKE QUIT cmd skip
 ; SKIP QUIT —— 跳过：控制流语句本身；由组12覆盖
 ; DOC_SMOKE QUIT_AND_RESTART cmd skip
@@ -2978,17 +2985,17 @@ CALL DOC_RANDOMIZE_CONTRACT
 CALL ASSERT_EQ(RESULT, 1, "RANDOMIZE")
 NONG += RESULT
 ; DOC_SMOKE REDRAW cmd skip
-; SKIP REDRAW —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP REDRAW —— 跳过：需要图形/音频/宿主；由组2覆盖（REDRAW 1 后 CURRENTREDRAW 为真）
 ; DOC_SMOKE REMOVEBGIMAGE cmd skip
-; SKIP REMOVEBGIMAGE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP REMOVEBGIMAGE —— 跳过：需要图形/音频/宿主；引擎侧不测（背景图与配色是宿主窗口外观，引擎侧只登记取值）
 ; DOC_SMOKE REND cmd skip
 ; SKIP REND —— 跳过：控制流语句本身；由组3覆盖
 ; DOC_SMOKE REPEAT cmd skip
 ; SKIP REPEAT —— 跳过：控制流语句本身；由组3覆盖
 ; DOC_SMOKE RESETBGCOLOR cmd skip
-; SKIP RESETBGCOLOR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP RESETBGCOLOR —— 跳过：需要图形/音频/宿主；引擎侧不测（背景图与配色是宿主窗口外观，引擎侧只登记取值）
 ; DOC_SMOKE RESETCOLOR cmd skip
-; SKIP RESETCOLOR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP RESETCOLOR —— 跳过：需要图形/音频/宿主；由组2覆盖（RESETCOLOR 后恢复默认文字色）
 ; DOC_SMOKE RESETDATA cmd call
 GLOBAL:0 = 731
 GLOBALS:0 = 保留
@@ -3092,11 +3099,11 @@ RESULT = RESULT && DOC_STATE_I:0 == CVTMP
 CALL ASSERT_EQ(RESULT, 1, "SET")
 NONG += RESULT
 ; DOC_SMOKE SETBGCOLOR cmd skip
-; SKIP SETBGCOLOR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SETBGCOLOR —— 跳过：需要图形/音频/宿主；引擎侧不测（背景图与配色是宿主窗口外观，引擎侧只登记取值）
 ; DOC_SMOKE SETBGCOLORBYNAME cmd skip
-; SKIP SETBGCOLORBYNAME —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SETBGCOLORBYNAME —— 跳过：需要图形/音频/宿主；引擎侧不测（背景图与配色是宿主窗口外观，引擎侧只登记取值）
 ; DOC_SMOKE SETBGIMAGE cmd skip
-; SKIP SETBGIMAGE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SETBGIMAGE —— 跳过：需要图形/音频/宿主；引擎侧不测（背景图与配色是宿主窗口外观，引擎侧只登记取值）
 ; DOC_SMOKE SETBGMVOLUME cmd skip
 ; SKIP SETBGMVOLUME —— 跳过：需要图形/音频/宿主；由组30覆盖
 ; DOC_SMOKE SETBIT cmd call
@@ -3106,15 +3113,15 @@ RESULT = CVTMP
 CALL ASSERT_EQ(RESULT, 8, "SETBIT")
 NONG += RESULT
 ; DOC_SMOKE SETCOLOR cmd skip
-; SKIP SETCOLOR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SETCOLOR —— 跳过：需要图形/音频/宿主；由组2T覆盖（SETCOLOR_APPLIES_TO_PLAIN_PRINT）
 ; DOC_SMOKE SETCOLORBYNAME cmd skip
-; SKIP SETCOLORBYNAME —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SETCOLORBYNAME —— 跳过：需要图形/音频/宿主；引擎侧不测（背景图与配色是宿主窗口外观，引擎侧只登记取值）
 ; DOC_SMOKE SETFONT cmd skip
-; SKIP SETFONT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SETFONT —— 跳过：需要图形/音频/宿主；引擎侧不测（字体可用性与文字度量由宿主字体库决定，跨平台不可比）
 ; DOC_SMOKE SETSOUNDVOLUME cmd skip
 ; SKIP SETSOUNDVOLUME —— 跳过：需要图形/音频/宿主；由组30覆盖
 ; DOC_SMOKE SETTEXTBOX cmd skip
-; SKIP SETTEXTBOX —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SETTEXTBOX —— 跳过：需要图形/音频/宿主；由组17覆盖（SETTEXTBOX_COMMAND_WRITES_RESULT）
 ; DOC_SMOKE SIF cmd skip
 ; SKIP SIF —— 跳过：控制流语句本身；由组3覆盖
 ; DOC_SMOKE SKIPDISP cmd call
@@ -3130,7 +3137,7 @@ DOC_STATE_I:0 = SMOKE_I
 CALL ASSERT_EQ(RESULT, 1, "SKIPDISP")
 NONG += RESULT
 ; DOC_SMOKE SKIPLOG cmd skip
-; SKIP SKIPLOG —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SKIPLOG —— 跳过：需要图形/音频/宿主；由组17覆盖（SKIPLOG 1 -> MESSKIP() = 1）
 ; DOC_SMOKE SORTCHARA cmd call
 CVTMP = CHARANUM == 0
 ADDCHARA 0
@@ -3164,7 +3171,7 @@ DOC_STATE_S:3 '= DOC_STATE_OLD_S:3
 CALL ASSERT_EQ(RESULT, 1, "SPLIT")
 NONG += RESULT
 ; DOC_SMOKE SPRITEDISPOSEALL cmd skip
-; SKIP SPRITEDISPOSEALL —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP SPRITEDISPOSEALL —— 跳过：需要图形/音频/宿主；引擎侧不测（要释放的名字集合来自宿主资源表，夹具里无法枚举）
 ; DOC_SMOKE STOPBGM cmd skip
 ; SKIP STOPBGM —— 跳过：需要图形/音频/宿主；由组30覆盖
 ; DOC_SMOKE STOPCALLTRAIN cmd skip
@@ -3246,23 +3253,23 @@ NONG += RESULT
 ; DOC_SMOKE TONEINPUTS cmd skip
 ; SKIP TONEINPUTS —— 跳过：需要玩家交互；由组11覆盖（TONEINPUTS_TIMEOUT_D）
 ; DOC_SMOKE TOOLTIP_CUSTOM cmd skip
-; SKIP TOOLTIP_CUSTOM —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP TOOLTIP_CUSTOM —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
 ; DOC_SMOKE TOOLTIP_EXTENSION cmd skip
-; SKIP TOOLTIP_EXTENSION —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP TOOLTIP_EXTENSION —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
 ; DOC_SMOKE TOOLTIP_FORMAT cmd skip
-; SKIP TOOLTIP_FORMAT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP TOOLTIP_FORMAT —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
 ; DOC_SMOKE TOOLTIP_IMG cmd skip
-; SKIP TOOLTIP_IMG —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP TOOLTIP_IMG —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
 ; DOC_SMOKE TOOLTIP_SETCOLOR cmd skip
-; SKIP TOOLTIP_SETCOLOR —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP TOOLTIP_SETCOLOR —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
 ; DOC_SMOKE TOOLTIP_SETDELAY cmd skip
-; SKIP TOOLTIP_SETDELAY —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP TOOLTIP_SETDELAY —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
 ; DOC_SMOKE TOOLTIP_SETDURATION cmd skip
-; SKIP TOOLTIP_SETDURATION —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP TOOLTIP_SETDURATION —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
 ; DOC_SMOKE TOOLTIP_SETFONT cmd skip
-; SKIP TOOLTIP_SETFONT —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP TOOLTIP_SETFONT —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
 ; DOC_SMOKE TOOLTIP_SETFONTSIZE cmd skip
-; SKIP TOOLTIP_SETFONTSIZE —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP TOOLTIP_SETFONTSIZE —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
 ; DOC_SMOKE TRYCALL cmd skip
 ; SKIP TRYCALL —— 跳过：控制流语句本身；由组4覆盖
 ; DOC_SMOKE TRYCALLF cmd skip
@@ -3304,7 +3311,7 @@ CALL DOC_UPCHECK_CONTRACT
 CALL ASSERT_EQ(RESULT, 1, "UPCHECK")
 NONG += RESULT
 ; DOC_SMOKE UPDATECHECK cmd skip
-; SKIP UPDATECHECK —— 跳过：需要图形/音频/宿主；无法在无交互环境判定
+; SKIP UPDATECHECK —— 跳过：需要图形/音频/宿主；由组17覆盖（UPDATECHECK 无版本信息 URL -> RESULT = 3）
 ; DOC_SMOKE VARI cmd call
 VARI SMOKE_V = 731
 RESULT = SMOKE_V
@@ -3392,104 +3399,187 @@ NONG += RESULT
 
 ;---- 35.3 语言特性 ----
 ; DOC_SMOKE A1_DIMS_DEFAULT language call
-; SOURCE test/data/language/变量.md# 变量.md#用户自定义变量/初始值：未写元素初始为空串
+; SOURCE test/data/language/变量.md# 用户自定义变量/初始值：未写元素初始为空串
 CVTMP_S '= SMOKE_S:1:1
 CALL ASSERT_SEQ(CVTMP_S, "", "A1_DIMS_DEFAULT")
 NONG += RESULT
 ; DOC_SMOKE A2_MULTIDIM_WRITE_READ language call
-; SOURCE test/data/language/变量.md# 变量.md#用户自定义变量/私有变量：多维数组
+; SOURCE test/data/language/变量.md# 用户自定义变量/私有变量：多维数组
 SMOKE_S:1:2 '= "A2"
 CVTMP_S '= SMOKE_S:1:2
 CALL ASSERT_SEQ(CVTMP_S, "A2", "A2_MULTIDIM_WRITE_READ")
 NONG += RESULT
 ; DOC_SMOKE A3_INDEX_INDEPENDENCE language call
-; SOURCE test/data/language/变量.md# 变量.md#用户自定义变量/私有变量：多维数组下标独立
+; SOURCE test/data/language/变量.md# 用户自定义变量/私有变量：多维数组下标独立
 SMOKE_S:1:1 '= "A3"
 CVTMP_S '= SMOKE_S:1:2
 CALL ASSERT_SEQ(CVTMP_S, "A2", "A3_INDEX_INDEPENDENCE")
 NONG += RESULT
 ; DOC_SMOKE A4_CONST_INDEX language call
-; SOURCE test/data/language/变量.md# 变量.md#用户自定义变量/CONST（常量）与下标
+; SOURCE test/data/language/变量.md# 用户自定义变量/CONST（常量）与下标
 SMOKE_S:1:SMOKE_IDX '= "A4"
 CVTMP_S '= SMOKE_S:1:SMOKE_IDX
 CALL ASSERT_SEQ(CVTMP_S, "A4", "A4_CONST_INDEX")
 NONG += RESULT
 ; DOC_SMOKE A5_INDEX_EXPRESSION language call
-; SOURCE test/data/language/变量.md# 变量.md#表达式中的变量引用补充：变量表达式下标；内联 X:1:A+1 仅记为已知错误，不写入 snippet
+; SOURCE test/data/language/变量.md# 表达式中的变量引用补充：变量表达式下标；内联 X:1:A+1 仅记为已知错误，不写入 snippet
 SMOKE_I = SMOKE_IDX + 1
 SMOKE_S:1:SMOKE_I '= "A5"
 CVTMP_S '= SMOKE_S:1:SMOKE_I
 CALL ASSERT_SEQ(CVTMP_S, "A5", "A5_INDEX_EXPRESSION")
 NONG += RESULT
 ; DOC_SMOKE C1_STRING_CONCAT language call
-; SOURCE test/data/language/运算符.md# 运算符.md#字符串运算：字符串 + 连接
+; SOURCE test/data/language/运算符.md# 字符串运算：字符串 + 连接
 CVTMP_S '= "CC1" + "_通常"
 CALL ASSERT_SEQ(CVTMP_S, "CC1_通常", "C1_STRING_CONCAT")
 NONG += RESULT
 ; DOC_SMOKE C2_STRING_REPEAT language call
-; SOURCE test/data/language/运算符.md# 运算符.md#字符串运算：字符串 * 整数
+; SOURCE test/data/language/运算符.md# 字符串运算：字符串 * 整数
 CVTMP_S '= "ab" * 3
 CALL ASSERT_SEQ(CVTMP_S, "ababab", "C2_STRING_REPEAT")
 NONG += RESULT
 ; DOC_SMOKE C3_OPERATOR_PRECEDENCE language call
-; SOURCE test/data/language/运算符.md# 运算符.md#运算符优先级（真实值）：乘法高于加法
+; SOURCE test/data/language/运算符.md# 运算符优先级（真实值）：乘法高于加法
 CVTMP = 1 + 2 * 3
 CALL ASSERT_EQ(CVTMP, 7, "C3_OPERATOR_PRECEDENCE")
 NONG += RESULT
 ; DOC_SMOKE C4_TERNARY_OPERATOR language call
-; SOURCE test/data/language/运算符.md# 运算符.md#三元运算符：条件为真分支
+; SOURCE test/data/language/运算符.md# 三元运算符：条件为真分支
 CVTMP = 1 ? 8 # 9
 CALL ASSERT_EQ(CVTMP, 8, "C4_TERNARY_OPERATOR")
 NONG += RESULT
 ; DOC_SMOKE C5_FORM_PERCENT_EXPRESSION language call
-; SOURCE test/data/language/表达式.md# 表达式.md#FORM 语法：%字符串表达式% 嵌入
+; SOURCE test/data/language/表达式.md# FORM 语法：%字符串表达式% 嵌入
 SMOKE_S:1:1 '= "左"
 SMOKE_S:1:2 '= "右"
 CVTMP_S '= @"%SMOKE_S:1:1%_%SMOKE_S:1:2%"
 CALL ASSERT_SEQ(CVTMP_S, "左_右", "C5_FORM_PERCENT_EXPRESSION")
 NONG += RESULT
 ; DOC_SMOKE D1_FUNCTION_RETURN language call
-; SOURCE test/data/language/预处理与定义.md# 预处理与定义.md## #FUNCTION / #FUNCTIONS（表达式内函数）：RETURNF 整数值
+; SOURCE test/data/language/预处理与定义.md# # #FUNCTION / #FUNCTIONS（表达式内函数）：RETURNF 整数值
 CVTMP = SMOKE_DEFAULTS(5, 2)
 CALL ASSERT_EQ(CVTMP, 7, "D1_FUNCTION_RETURN")
 NONG += RESULT
 ; DOC_SMOKE D2_FUNCTION_DEFAULT_ARGUMENT language call
-; SOURCE test/data/language/运算符.md# 运算符.md#自定义表达式内函数：参数默认值
+; SOURCE test/data/language/运算符.md# 自定义表达式内函数：参数默认值
 CVTMP = SMOKE_DEFAULTS(5)
 CALL ASSERT_EQ(CVTMP, 12, "D2_FUNCTION_DEFAULT_ARGUMENT")
 NONG += RESULT
 ; DOC_SMOKE D3_FUNCTION_STRING_NESTING language call
-; SOURCE test/data/language/运算符.md# 运算符.md#自定义表达式内函数：#FUNCTIONS 字符串返回与字符串参数
+; SOURCE test/data/language/运算符.md# 自定义表达式内函数：#FUNCTIONS 字符串返回与字符串参数
 CVTMP_S '= SMOKE_PICK("通常/笑い")
 CALL ASSERT_SEQ(CVTMP_S, "通常", "D3_FUNCTION_STRING_NESTING")
 NONG += RESULT
 ; DOC_SMOKE E1_FORM_CONDITIONAL language call
-; SOURCE test/data/language/表达式.md# 表达式.md#FORM 语法：\@ 字符串三元嵌入
+; SOURCE test/data/language/表达式.md# FORM 语法：\@ 字符串三元嵌入
 CVTMP_S '= @"\@1 ? 通常 # 笑い\@"
 CALL ASSERT_SEQ(CVTMP_S, "通常", "E1_FORM_CONDITIONAL")
 NONG += RESULT
 ; DOC_SMOKE E2_FORM_NESTED_CALL language call
-; SOURCE test/data/language/表达式.md# 表达式.md#FORM 语法：%表达式% 内嵌 #FUNCTIONS，实参含斜杠
+; SOURCE test/data/language/表达式.md# FORM 语法：%表达式% 内嵌 #FUNCTIONS，实参含斜杠
 SMOKE_S:1:1 '= "CC1"
 CVTMP_S '= @"%SMOKE_S:1:1%_%SMOKE_PICK("通常/笑い")%"
 CALL ASSERT_SEQ(CVTMP_S, "CC1_通常", "E2_FORM_NESTED_CALL")
 NONG += RESULT
 ; DOC_SMOKE E3_FORM_CURLY_FUNCTION language call
-; SOURCE test/data/language/表达式.md# 表达式.md#FORM 语法：{数值表达式} 内嵌式中函数
+; SOURCE test/data/language/表达式.md# FORM 语法：{数值表达式} 内嵌式中函数
 CVTMP_S '= @"值：{SMOKE_DEFAULTS(1)}"
 CALL ASSERT_SEQ(CVTMP_S, "值：8", "E3_FORM_CURLY_FUNCTION")
 NONG += RESULT
 ; DOC_SMOKE E4_FORM_VARIABLE language call
-; SOURCE test/data/language/表达式.md# 表达式.md#FORM 语法：变量字符串插值
+; SOURCE test/data/language/表达式.md# FORM 语法：变量字符串插值
 SMOKE_S:1:1 '= "CC1"
 CVTMP_S '= @"%SMOKE_S:1:1%_目"
 CALL ASSERT_SEQ(CVTMP_S, "CC1_目", "E4_FORM_VARIABLE")
 NONG += RESULT
 ; DOC_SMOKE E5_FORM_CURLY_LITERAL language call
-; SOURCE test/data/language/表达式.md# 表达式.md#FORM 语法：{数值表达式} 与括号解析
+; SOURCE test/data/language/表达式.md# FORM 语法：{数值表达式} 与括号解析
 CVTMP_S '= @"括弧：{1 + 2}"
 CALL ASSERT_SEQ(CVTMP_S, "括弧：3", "E5_FORM_CURLY_LITERAL")
 NONG += RESULT
+; DOC_SMOKE LANG_INLINE_COMMENT language call
+; SOURCE test/data/language/预处理与定义.md# ERB 文件的基本行规则（装载期）
+CVTMP = 1 + 1 ; 行中注释在 1.807 起生效，注释不参与表达式
+CALL ASSERT_EQ(CVTMP, 2, "LANG_INLINE_COMMENT")
+NONG += RESULT
+; DOC_SMOKE LANG_HTML_TAG_PLAINTEXT language call
+; SOURCE test/data/language/HTML显示.md# 标签子集
+CVTMP_S '= HTML_TOPLAINTEXT("<b>粗</b>")
+CALL ASSERT_SEQ(CVTMP_S, "粗", "LANG_HTML_TAG_PLAINTEXT")
+NONG += RESULT
+; DOC_SMOKE LANG_ASSIGN_COMPOUND language call
+; SOURCE test/data/language/语句与复合语句.md# 简单语句
+CVTMP = 3
+CVTMP += 4
+CALL ASSERT_EQ(CVTMP, 7, "LANG_ASSIGN_COMPOUND")
+NONG += RESULT
+; DOC_SMOKE LANG_IF_ENDIF_BLOCK language call
+; SOURCE test/data/language/语句与复合语句.md# 复合语句
+CVTMP = 1
+IF CVTMP == 1
+    CVTMP = 5
+ENDIF
+CALL ASSERT_EQ(CVTMP, 5, "LANG_IF_ENDIF_BLOCK")
+NONG += RESULT
+; DOC_SMOKE LANG_GOTO_LABEL language call
+; SOURCE test/data/language/ERB结构与函数.md# CALL / JUMP / GOTO 调用模型
+CVTMP = 0
+GOTO LANG_GOTO_HIT
+CVTMP = 9
+$LANG_GOTO_HIT
+CALL ASSERT_EQ(CVTMP, 0, "LANG_GOTO_LABEL")
+NONG += RESULT
+; DOC_SMOKE LANG_CSV_CHARA_REGISTRY language call
+; SOURCE test/data/language/CSV文件.md# CHARA*.CSV（角色定义）
+CVTMP = EXISTCSV(0)
+CALL ASSERT_EQ(CVTMP, 1, "LANG_CSV_CHARA_REGISTRY")
+NONG += RESULT
+; DOC_SMOKE LANG_DEBUG_IF_DEBUG_NDEBUG language call
+; SOURCE test/data/language/调试与错误.md# 条件行：`;#;`、`[IF_DEBUG]`、`[IF_NDEBUG]`
+CVTMP = 0
+[IF_DEBUG]
+    CVTMP = 9
+[ENDIF]
+[IF_NDEBUG]
+    CVTMP = 5
+[ENDIF]
+CALL ASSERT_EQ(CVTMP, 5, "LANG_DEBUG_IF_DEBUG_NDEBUG")
+NONG += RESULT
+; DOC_SMOKE LANG_DEBUG_BANG_LINE_IS_CODE language call
+; SOURCE test/data/language/调试与错误.md# 条件行：`;#;`、`[IF_DEBUG]`、`[IF_NDEBUG]`（EE 的 `;!;` 行按代码处理）
+CVTMP = 1
+;!;CVTMP = 8
+CALL ASSERT_EQ(CVTMP, 8, "LANG_DEBUG_BANG_LINE_IS_CODE")
+NONG += RESULT
+; DOC_SMOKE LANG_XML_TOSTR_OUTERXML language call
+; SOURCE test/data/language/xml_dt_variables.md# 对象、键、文本、元素和整数组
+XML_DOCUMENT 39, "<r><v>x</v></r>"
+CVTMP_S '= XML_TOSTR(39)
+CALL ASSERT_SEQ(CVTMP_S, "<r><v>x</v></r>", "LANG_XML_TOSTR_OUTERXML")
+NONG += RESULT
+; DOC_SMOKE LANG_XML_KEY_INT_STRING_SAME language call
+; SOURCE test/data/language/xml_dt_variables.md# 对象、键、文本、元素和整数组（整数 39 与 "39" 同一键；已有键不被创建操作覆盖）
+XML_DOCUMENT "39", "<r><v>y</v></r>"
+CVTMP_S '= XML_TOSTR(39)
+CALL ASSERT_SEQ(CVTMP_S, "<r><v>x</v></r>", "LANG_XML_KEY_INT_STRING_SAME")
+NONG += RESULT
+; DOC_SMOKE LANG_XML_GET_COUNT language call
+; SOURCE test/data/language/xml_dt_variables.md# 对象、键、文本、元素和整数组
+CVTMP = XML_GET(39, "/r/v")
+CALL ASSERT_EQ(CVTMP, 1, "LANG_XML_GET_COUNT")
+NONG += RESULT
+; DOC_SMOKE LANG_CONFIG_FILE language skip
+; SOURCE test/data/language/配置文件.md# 装载期语义；配置装载在宿主启动期完成（CSV/_default.config → emuera.config → CSV/_fixed.config），ERB 侧读不到配置项
+; SKIP LANG_CONFIG_FILE —— 配置文件.md：装载期语义；配置装载在宿主启动期完成（CSV/_default.config → emuera.config → CSV/_fixed.config），ERB 侧读不到配置项
+; DOC_SMOKE LANG_COMPAT_TIMELINE language skip
+; SOURCE test/data/language/兼容性与版本.md# 差异清单/版本时间线/术语表没有独立的可执行语义；提到的行为分散在 变量、表达式、语句与复合语句、内置流程 各篇，由组35 对应条目断言
+; SKIP LANG_COMPAT_TIMELINE —— 兼容性与版本.md：差异清单/版本时间线/术语表没有独立的可执行语义；提到的行为分散在 变量、表达式、语句与复合语句、内置流程 各篇，由组35 对应条目断言
+; DOC_SMOKE LANG_CSHARP_DRAWING language skip
+; SOURCE test/data/language/CSharp绘制机制.md# 描述 C# 参考树的 System.Drawing/TextRenderer 绘制路径；本移植用 QML 渲染，无一一对应的可观察语义
+; SKIP LANG_CSHARP_DRAWING —— CSharp绘制机制.md：描述 C# 参考树的 System.Drawing/TextRenderer 绘制路径；本移植用 QML 渲染，无一一对应的可观察语义
+; DOC_SMOKE LANG_CSHARP_DEFAULT_CONFIG language skip
+; SOURCE test/data/language/CSharp默认配置.md# C# 参考树 ConfigData.setDefault 的默认值清单；移植侧由宿主 config 决定，ERB 侧不可观察
+; SKIP LANG_CSHARP_DEFAULT_CONFIG —— CSharp默认配置.md：C# 参考树 ConfigData.setDefault 的默认值清单；移植侧由宿主 config 决定，ERB 侧不可观察
 ; DOC_EXAMPLE DOC_EXAMPLE_表达式_5 language call
 ; SOURCE test/data/language/表达式.md# test/data/language/表达式.md 示例 5；期望来源：文档示例
 CVTMP = ABS(-5)
@@ -3501,22 +3591,22 @@ CVTMP = MAX(1 + 2 * 3, 6)
 CALL ASSERT_EQ(CVTMP, 7, "DOC_EXAMPLE_表达式_6")
 NONG += RESULT
 ; DOC_EXAMPLE DOC_EXAMPLE_表达式解析边界_2 language call
-; SOURCE test/data/language/表达式.md# test/data/language/表达式解析边界.md 示例 2；期望来源：文档示例
+; SOURCE test/data/language/表达式解析边界.md# test/data/language/表达式解析边界.md 示例 2；期望来源：文档示例
 CVTMP = ABS(-16)
 CALL ASSERT_EQ(CVTMP, 16, "DOC_EXAMPLE_表达式解析边界_2")
 NONG += RESULT
 ; DOC_EXAMPLE DOC_EXAMPLE_表达式解析边界_3 language call
-; SOURCE test/data/language/表达式.md# test/data/language/表达式解析边界.md 示例 3；期望来源：文档示例
+; SOURCE test/data/language/表达式解析边界.md# test/data/language/表达式解析边界.md 示例 3；期望来源：文档示例
 CVTMP = LIMIT(-7, 0, 10)
 CALL ASSERT_EQ(CVTMP, 0, "DOC_EXAMPLE_表达式解析边界_3")
 NONG += RESULT
 ; DOC_EXAMPLE DOC_EXAMPLE_运算符_4 language call
-; SOURCE test/data/language/表达式.md# test/data/language/运算符.md 示例 4；期望来源：文档示例
+; SOURCE test/data/language/运算符.md# test/data/language/运算符.md 示例 4；期望来源：文档示例
 CVTMP = MAX(1 + 2 * 3, 6)
 CALL ASSERT_EQ(CVTMP, 7, "DOC_EXAMPLE_运算符_4")
 NONG += RESULT
 ; DOC_EXAMPLE DOC_EXAMPLE_运算符_5 language call
-; SOURCE test/data/language/表达式.md# test/data/language/运算符.md 示例 5；期望来源：文档示例
+; SOURCE test/data/language/运算符.md# test/data/language/运算符.md 示例 5；期望来源：文档示例
 CVTMP = MAX(7 / 2, 0)
 CALL ASSERT_EQ(CVTMP, 3, "DOC_EXAMPLE_运算符_5")
 NONG += RESULT
@@ -4543,12 +4633,12 @@ NONG += RESULT
 ; ISOLATED_FIXTURE TOPLEVEL_DIMS_WARN warn:忽略
 ;   #DIMS TOP_SMOKE_DIMS
 ; DOC_SMOKE CONST_ASSIGN_X error call
-; NEGATIVE CONST_ASSIGN_X: expected error containing 不能赋值const变量
-; ISOLATED_FIXTURE CONST_ASSIGN_X err:不能赋值const变量
+; NEGATIVE CONST_ASSIGN_X: expected error containing load:不能赋值const变量
+; ISOLATED_FIXTURE CONST_ASSIGN_X err:load:不能赋值const变量
 ;   VMTX_CI = 1
 ; DOC_SMOKE CONST_ELEMENT_ASSIGN_X error call
-; NEGATIVE CONST_ELEMENT_ASSIGN_X: expected error containing 不能赋值const变量
-; ISOLATED_FIXTURE CONST_ELEMENT_ASSIGN_X err:不能赋值const变量
+; NEGATIVE CONST_ELEMENT_ASSIGN_X: expected error containing load:不能赋值const变量
+; ISOLATED_FIXTURE CONST_ELEMENT_ASSIGN_X err:load:不能赋值const变量
 ;   VMTX_CI1:0 = 1
 ; DOC_SMOKE ARRAY_INDEX_OOB_X error call
 ; NEGATIVE ARRAY_INDEX_OOB_X: expected error containing 常量下标越界
@@ -4567,13 +4657,87 @@ NONG += RESULT
 ; ISOLATED_FIXTURE STR_TO_INT_ARG_X err:不是整数
 ;   CVTMP = ABS("x")
 ; DOC_SMOKE REF_CONST_TARGET_X error call
-; NEGATIVE REF_CONST_TARGET_X: expected error containing REF 实参需要
-; ISOLATED_FIXTURE REF_CONST_TARGET_X err:REF 实参需要
-;   CALL REF_CONST_TARGET_SMOKE, VMTX_CI
+; NEGATIVE REF_CONST_TARGET_X: expected error containing runtime:定数は参照できません
+; ISOLATED_FIXTURE REF_CONST_TARGET_X err:runtime:定数は参照できません
+;   CVTMP_S '= "REF_CONST_TARGET_SMOKE"
+;   CALLFORM %CVTMP_S%, VMTX_CI1
+; DOC_SMOKE DELDATA_NEGATIVE_X error call
+; NEGATIVE DELDATA_NEGATIVE_X: expected error containing 无效编号
+; ISOLATED_FIXTURE DELDATA_NEGATIVE_X err:无效编号
+;   DELDATA -1
+; DOC_SMOKE SAVEDATA_NEGATIVE_X error call
+; NEGATIVE SAVEDATA_NEGATIVE_X: expected error containing 負の値
+; ISOLATED_FIXTURE SAVEDATA_NEGATIVE_X err:負の値
+;   SAVEDATA -1, "注释"
+; DOC_SMOKE SETBIT_RUNTIME_BIT_X error call
+; NEGATIVE SETBIT_RUNTIME_BIT_X: expected error containing 超出位范围
+; ISOLATED_FIXTURE SETBIT_RUNTIME_BIT_X err:超出位范围
+;   SETBIT FLAG:0, 60 + 4
+; DOC_SMOKE POWER_OVERFLOW_X error call
+; NEGATIVE POWER_OVERFLOW_X: expected error containing 範囲外
+; ISOLATED_FIXTURE POWER_OVERFLOW_X err:範囲外
+;   POWER FLAG:1, 2, 70
+; DOC_SMOKE REGEXPMATCH_PATTERN_X error call
+; NEGATIVE REGEXPMATCH_PATTERN_X: expected error containing runtime:正则表达式
+; ISOLATED_FIXTURE REGEXPMATCH_PATTERN_X err:runtime:正则表达式
+;   FLAG:2 = REGEXPMATCH("a", "(")
+; DOC_SMOKE REGEXPMATCH_FORM2_LITERAL_X error call
+; NEGATIVE REGEXPMATCH_FORM2_LITERAL_X: expected error containing load:必须是变量
+; ISOLATED_FIXTURE REGEXPMATCH_FORM2_LITERAL_X err:load:必须是变量
+;   CVTMP = REGEXPMATCH("a1", "(\d)", 1, 2)
+; DOC_SMOKE ENCODETOUNI_NEG_POSITION_X error call
+; NEGATIVE ENCODETOUNI_NEG_POSITION_X: expected error containing runtime:負の値
+; ISOLATED_FIXTURE ENCODETOUNI_NEG_POSITION_X err:runtime:負の値
+;   CVTMP = ENCODETOUNI("abc", -1)
 ; DOC_SMOKE ARRAYCOPY_TYPE_X error call
 ; NEGATIVE ARRAYCOPY_TYPE_X: expected error containing 类型不一致
 ; ISOLATED_FIXTURE ARRAYCOPY_TYPE_X err:类型不一致
 ;   ARRAYCOPY "VMTX_I1", "VMTX_S1"
+; DOC_SMOKE ENCODETOUNI_END_POSITION_X error call
+; NEGATIVE ENCODETOUNI_END_POSITION_X: expected error containing runtime:文字数を超えています
+; ISOLATED_FIXTURE ENCODETOUNI_END_POSITION_X err:runtime:文字数を超えています
+;   CVTMP = ENCODETOUNI("abc", 3)
+; DOC_SMOKE ENCODETOUNI_COMMAND_LENGTH_X error call
+; NEGATIVE ENCODETOUNI_COMMAND_LENGTH_X: expected error containing runtime:引数が長すぎます
+; ISOLATED_FIXTURE ENCODETOUNI_COMMAND_LENGTH_X err:runtime:引数が長すぎます
+;   ENCODETOUNI %"A" * VARSIZE(RESULT)%
+; DOC_SMOKE REGEXPMATCH_FORM2_DIM_X error call
+; NEGATIVE REGEXPMATCH_FORM2_DIM_X: expected error containing load:第 4 个实参必须是可写一维字符串数组变量
+; ISOLATED_FIXTURE REGEXPMATCH_FORM2_DIM_X err:load:第 4 个实参必须是可写一维字符串数组变量
+;   CVTMP = REGEXPMATCH("a", "(a)", CVTMP, VMTX_S2)
+; DOC_SMOKE SETTEXTBOX_COMMAND_TYPE_X error call
+; NEGATIVE SETTEXTBOX_COMMAND_TYPE_X: expected error containing load:需要字符串表达式
+; ISOLATED_FIXTURE SETTEXTBOX_COMMAND_TYPE_X err:load:需要字符串表达式
+;   SETTEXTBOX 0
+; DOC_SMOKE MAXARRAY_NEG_START_X error call
+; NEGATIVE MAXARRAY_NEG_START_X: expected error containing runtime:配列"VMTX_I1"の範囲外
+; ISOLATED_FIXTURE MAXARRAY_NEG_START_X err:runtime:配列"VMTX_I1"の範囲外
+;   CVTMP = MAXARRAY(VMTX_I1, -1, 1)
+; DOC_SMOKE MINARRAY_LARGE_END_X error call
+; NEGATIVE MINARRAY_LARGE_END_X: expected error containing runtime:配列"VMTX_I1"の範囲外
+; ISOLATED_FIXTURE MINARRAY_LARGE_END_X err:runtime:配列"VMTX_I1"の範囲外
+;   CVTMP = MINARRAY(VMTX_I1, 0, 4294967297)
+; DOC_SMOKE MAXCARRAY_START_AT_COUNT_X error call
+; NEGATIVE MAXCARRAY_START_AT_COUNT_X: expected error containing runtime:キャラクタ配列の範囲を超えています
+; ISOLATED_FIXTURE MAXCARRAY_START_AT_COUNT_X err:runtime:キャラクタ配列の範囲を超えています
+;   ADDCHARA 0
+;   CVTMP = MAXCARRAY(CFLAG:1, CHARANUM, CHARANUM)
+; DOC_SMOKE MINCARRAY_EMPTY_ROSTER_X error call
+; NEGATIVE MINCARRAY_EMPTY_ROSTER_X: expected error containing runtime:キャラクタ配列の範囲を超えています
+; ISOLATED_FIXTURE MINCARRAY_EMPTY_ROSTER_X err:runtime:キャラクタ配列の範囲を超えています
+;   CVTMP = MINCARRAY(CFLAG:1)
+; DOC_SMOKE SET_STRING_NUMERIC_RHS_X error call
+; NEGATIVE SET_STRING_NUMERIC_RHS_X: expected error containing runtime:文字列変数に数値型は代入できません
+; ISOLATED_FIXTURE SET_STRING_NUMERIC_RHS_X err:runtime:文字列変数に数値型は代入できません
+;   CVTMP_S '= 7
+; DOC_SMOKE SAVEDATA_LF_X error call
+; NEGATIVE SAVEDATA_LF_X: expected error containing runtime:セーブテキストに改行文字
+; ISOLATED_FIXTURE SAVEDATA_LF_X err:runtime:セーブテキストに改行文字
+;   SAVEDATA 41, "first" + UNICODE(10) + "second"
+; DOC_SMOKE GETSPCHARA_DISABLED_X error call
+; NEGATIVE GETSPCHARA_DISABLED_X: expected error containing runtime:不能在标准设置下使用SP角色相关功能
+; ISOLATED_FIXTURE GETSPCHARA_DISABLED_X err:runtime:不能在标准设置下使用SP角色相关功能
+;   CVTMP = GETSPCHARA(0)
 ; DOC_SMOKE ARRAYCOPY_DIM_X error call
 ; NEGATIVE ARRAYCOPY_DIM_X: expected error containing 维度不一致
 ; ISOLATED_FIXTURE ARRAYCOPY_DIM_X err:维度不一致
@@ -4606,6 +4770,14 @@ NONG += RESULT
 ; NEGATIVE LOG10_NONPOSITIVE_X: expected error containing 0或0以下的值
 ; ISOLATED_FIXTURE LOG10_NONPOSITIVE_X err:0或0以下的值
 ;   RESULT = LOG10(-1)
+; DOC_SMOKE LANG_BEGIN_UNKNOWN_KEYWORD error call
+; NEGATIVE LANG_BEGIN_UNKNOWN_KEYWORD: expected error containing 未定义
+; ISOLATED_FIXTURE LANG_BEGIN_UNKNOWN_KEYWORD err:未定义
+;   BEGIN NOSUCH_STATE
+; DOC_SMOKE LANG_DOTRAIN_OUTSIDE_TRAIN error call
+; NEGATIVE LANG_DOTRAIN_OUTSIDE_TRAIN: expected error containing 不能在此位置执行
+; ISOLATED_FIXTURE LANG_DOTRAIN_OUTSIDE_TRAIN err:不能在此位置执行
+;   DOTRAIN 1
 
 CALL ASSERT_EQ, 1, 1, @"组35 文档语义冒烟执行完毕（无异常中断）"
 NONG += RESULT

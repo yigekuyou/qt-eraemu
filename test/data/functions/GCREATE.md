@@ -8,7 +8,7 @@
 
 以指定尺寸创建指定 ID 的 Graphics（32 位 ARGB 位图）。Graphics 的 ID 必须是 0 以上的整数，宽、高必须分别是 1 以上 8192（`AbstractImage.MAX_IMAGESIZE`）以下的整数，参数超出范围会报错（CodeEE）。
 
-创建成功时返回 `1`（非 0）；指定 ID 的 Graphics 已创建时本函数什么都不做并返回 `0`。要重建 Graphics，须先用 `GDISPOSE` 废弃已有的 Graphics。
+创建成功时返回 `1`（非 0）；指定 ID 的 Graphics 已创建时本函数返回 `0`，保留原画布的尺寸、像素和绘图状态，且不求值宽、高实参（`Creator.Method.cs:5950-5954`）。要重建 Graphics，须先用 `GDISPOSE` 废弃已有的 Graphics。
 
 G 系指令要求绘制方式为 `GRAPHICS` 或 `TEXTRENDERER`；`WINAPI` 下报错。
 

@@ -15,6 +15,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#include "logical_line.h"
+#include <stdexcept>
 #include "expression_ast.h"
 #include <QCoreApplication>
 #include "operator_table.h"
@@ -395,8 +397,27 @@ bool argMatches(BuiltinArg want, const QSharedPointer<ExpressionNode>& arg, QStr
 
 } // namespace
 
+QList<QSharedPointer<ExpressionNode>> extensionStatementArguments(const LogicalLine& line,
+                                                                  bool requireAst) {
+    QList<QSharedPointer<ExpressionNode>> args;
+    args.reserve(line.arguments.size());
+    bool fieldEmpty = true;
+    for (const auto& operand : line.arguments) {
+        if (!operand.isString && operand.raw == QLatin1String(",")) {
+            if (fieldEmpty) args.append(QSharedPointer<ExpressionNode>());
+            fieldEmpty = true;
+        } else if (operand.isString || operand.raw != QLatin1String(":")) {
+            if (requireAst && !operand.omitted && !operand.ast)
+                throw std::runtime_error("Extension operand has no load-time AST");
+            args.append(operand.omitted ? QSharedPointer<ExpressionNode>() : operand.ast);
+            fieldEmpty = false;
+        }
+    }
+    return args;
+}
+
 QString validateBuiltinCall(const BuiltinFunctionSpec& spec,
-                            const QList<QSharedPointer<ExpressionNode>>& args) {
+                            const QList<QSharedPointer<ExpressionNode>>& args, const FunctionNode* call) {
     const QString funcName = QString::fromUtf8(spec.name.data(), static_cast<int>(spec.name.size()));
     const int n = args.size();
 
@@ -445,13 +466,31 @@ QString validateBuiltinCall(const BuiltinFunctionSpec& spec,
         return {};
     }
 
-    const int patternLength = static_cast<int>(spec.argPattern.size());
-    const int checked = (patternLength < n) ? patternLength : n;
+    const auto pattern = spec.patternFor(n);
+    const int checked = qMin(int(pattern.size()), n);
     for (int i = 0; i < checked; ++i) {
-        const BuiltinArg want = builtinArgFromCode(spec.argPattern[static_cast<std::size_t>(i)]);
+        const auto arg = spec.op == BuiltinOp::Extension && call && call->isArgOmitted(i)
+            ? QSharedPointer<ExpressionNode>() : args[i];
+        if (spec.passesOutputReference(i, n)) {
+            const bool array = pattern[i] == 'S';
+            const auto* var = dynamic_cast<const VariableNode*>(arg.get());
+            if (!var || var->readOnly || var->valueType() != (array ? OperandType::Str : OperandType::Int)
+                || (array && var->dimension >= 0 && var->dimension != 1)) {
+                const QString requirement = array ? QStringLiteral("可写一维字符串数组")
+                                                  : QStringLiteral("可写整数");
+                // Keep the generic variable error searchable for non-variable arguments.
+                return var ? QStringLiteral("%1 第 %2 个实参必须是%3变量").arg(funcName).arg(i + 1).arg(requirement)
+                           : QStringLiteral("%1 第 %2 个实参必须是变量（%3）").arg(funcName).arg(i + 1).arg(requirement);
+            }
+            continue;
+        }
+        // Slots beyond the minimum arity are optional in the short form.
+        if (spec.op == BuiltinOp::Extension && !arg && i >= spec.minArgs
+            && (n != spec.maxArgs || spec.maxArityPattern.empty())) continue;
+        const BuiltinArg want = builtinArgFromCode(pattern[i]);
         if (want == BuiltinArg::Any) continue;
         QString why;
-        if (!argMatches(want, args.at(i), why)) {
+        if (!argMatches(want, arg, why)) {
             return QCoreApplication::translate("ParseDiagnostics", "%1 第 %2 个参数%3").arg(funcName).arg(i + 1).arg(why);
         }
     }

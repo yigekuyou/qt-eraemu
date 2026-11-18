@@ -37,7 +37,7 @@ PRINTFORML 我有{MONEY}元钱   ;→ 625
       是常量（IsConst 标识符）→ 警告“第 1 参数不能是常量”
   再读第 2 参数 → LexicalAnalyzer.ReadDouble 直接读 double 字面量
       读不出来 → 警告“第 2 参数不是实数”，按 0.0 处理
-  之后还有内容 → 警告“参数过多”
+      读到字面量但后面还有内容 → 警告“参数过多”，保留已读的倍率
   生成 SpTimesArgument(变量项, double 乘数)
 
 DoInstruction:
@@ -54,7 +54,7 @@ DoInstruction:
 ## 备注
 
 - 两套文档都只把 TIMES 当作「其他基本命令」一句话带过，签名 `<变量>,<小数常数>` 来自源码（`Runtime/Script/Statements/FunctionArgType.cs:22` 注释 `SP_TIMES,//<数値型変数>,<実数定数>`）。
-- 第 2 参数在解析期必须是字面常数（`ReadDouble`），不能写 `TIMES X, Y*2` 之类的表达式；文档未提及此限制。
+- C# 不求值第 2 参数中的表达式。`TIMES X, Y*2` 读不到实数，警告后按倍率 `0.0` 运行。`TIMES X, 1+2` 读到 `1` 后报告参数过多，仍使用倍率 `1`。
 - 源码注释说明：decimal 运算会强制抛 OverflowException，因此溢出时改走 double 以「接近旧行为」。
 - 本仓库中 TIMES 是普通指令而非运算符；`.erb` 脚本中 `A = B TIMES 1.25` 的写法（zh 文档示例风格）以 `TIMES 目标变量 , 小数` 的语句形式为准。
 

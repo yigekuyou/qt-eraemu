@@ -36,16 +36,26 @@ QHash<QString, GraphicsStore::Sprite>& sprites() {
     static QHash<QString, GraphicsStore::Sprite> store;   // 键统一大写（ICVariable）
     return store;
 }
-// 静态资源（CSV 精灵）被 SPRITESETPOS/SPRITEMOVE 改过的位置。
-// C# 里静态精灵也是可变对象（AppContents.GetSprite 返回同一个 ASprite），
-// 我们不改 ResourceImageProvider 的只读清单，改在这里覆盖。
 // 像素被改动过的运行期精灵名（大写）。合并窗口 = 一次模型刷新。
 QSet<QString>& dirtySprites() {
     static QSet<QString> store;
     return store;
 }
+// 静态资源（CSV 精灵）被 SPRITESETPOS/SPRITEMOVE 改过的位置。
 QHash<QString, QPoint>& spritePosOverrides() {
     static QHash<QString, QPoint> store;   // 键统一大写
+    return store;
+}
+
+struct GExtra {
+    QHash<int, GraphicsStore::PenState> pen;
+    QHash<int, GraphicsStore::BrushState> brush;
+    QHash<int, GraphicsStore::FontState> font;
+    QList<GraphicsStore::CbgLayer> cbg;
+    QHash<QString, GraphicsStore::Anime> anime;   // 键统一大写
+};
+GExtra& gExtra() {
+    static GExtra store;
     return store;
 }
 } // namespace
@@ -80,8 +90,10 @@ bool GraphicsStore::hasRuntimeSprite(const QString& name) {
 }
 
 bool GraphicsStore::gCreate(int id, int width, int height) {
+    if (gCreated(id)) return false;
     if (width <= 0 || height <= 0 || width > 8192 || height > 8192) return false;
     QImage image(width, height, QImage::Format_ARGB32);
+    if (image.isNull()) return false;
     image.fill(Qt::transparent);
     gImages().insert(id, image);
     markSpriteDirty(id);
@@ -102,6 +114,9 @@ bool GraphicsStore::gCreateFromFile(int id, const QString& resourceName) {
 
 bool GraphicsStore::gDispose(int id) {
     if (!gImages().remove(id)) return false;
+    gExtra().pen.remove(id);
+    gExtra().brush.remove(id);
+    gExtra().font.remove(id);
     markSpriteDirty(id);
     return true;
 }
@@ -177,11 +192,12 @@ QImage GraphicsStore::gImage(int id) {
 }
 
 int GraphicsStore::spriteDisposeAll(bool delCsvImage) {
-    const int runtime = sprites().size();
+    const int runtime = sprites().size() + gExtra().anime.size();
     // C#：delCsv -> imageDictionary.Clear()（运行期 + CSV）返回 **总条数**；
     //     否则 imageDictionary = new(resourceImageDictionary)，返回 **运行期条数**
     //     （= sprites - csprites）。
     sprites().clear();
+    gExtra().anime.clear();
     dirtySprites().clear();
     if (!delCsvImage) return runtime;
     const int statics = ResourceImageProvider::staticSpriteCount();
@@ -190,25 +206,31 @@ int GraphicsStore::spriteDisposeAll(bool delCsvImage) {
 }
 
 bool GraphicsStore::spriteCreate(const QString& name, int gId, const QRect& rect) {
-    if (name.isEmpty()) return false;
+    if (name.isEmpty() || spriteCreated(name)) return false;
     const QImage src = gImage(gId);
     if (src.isNull()) return false;   // C#：G 未建立 -> 0
     Sprite sprite;
     sprite.sourceGId = gId;
     sprite.sourceRect = rect.isNull() ? src.rect() : rect;
     if (sprite.sourceRect.intersected(src.rect()).isEmpty()) return false;
-    sprites().insert(name.toUpper(), sprite);
+    const QString key = name.toUpper();
+    sprites().insert(key, sprite);
     const bool wasClean = dirtySprites().isEmpty();
-    dirtySprites().insert(name.toUpper());
+    dirtySprites().insert(key);
     if (wasClean) emit instance().spritePixelsDirty();
     return true;
 }
 
 bool GraphicsStore::spriteDispose(const QString& name) {
     const QString key = name.toUpper();
+    if (const Sprite* s = sprite(name)) {
+        // An inactive SpriteG stays registered and can revive with its source G.
+        if (!gCreated(s->sourceGId)) return false;
+        dirtySprites().remove(key);
+        return sprites().remove(key) > 0;
+    }
     spritePosOverrides().remove(key);
-    dirtySprites().remove(key);
-    return sprites().remove(key) > 0;
+    return gExtra().anime.remove(key) > 0;
 }
 
 bool GraphicsStore::spriteSetPos(const QString& name, int x, int y) {
@@ -248,8 +270,8 @@ bool GraphicsStore::spriteBasePos(const QString& name, int& x, int& y) {
 }
 
 bool GraphicsStore::spriteCreated(const QString& name) {
-    const Sprite* s = sprite(name);
-    return s && gCreated(s->sourceGId);
+    if (const Sprite* s = sprite(name)) return gCreated(s->sourceGId);
+    return gExtra().anime.contains(name.toUpper()) || ResourceImageProvider::hasStaticSprite(name);
 }
 
 QImage GraphicsStore::spriteImage(const QString& name) {
@@ -293,19 +315,6 @@ bool GraphicsStore::applyColorMatrix(QImage& image, const float colorMatrix[5][5
 }
 
 // ---------------- 画笔 / 刷子 / 字体 ----------------
-namespace {
-struct GExtra {
-    QHash<int, GraphicsStore::PenState> pen;
-    QHash<int, GraphicsStore::BrushState> brush;
-    QHash<int, GraphicsStore::FontState> font;
-    QList<GraphicsStore::CbgLayer> cbg;
-    QHash<QString, GraphicsStore::Anime> anime;   // 键统一大写
-};
-GExtra& gExtra() {
-    static GExtra store;
-    return store;
-}
-} // namespace
 
 bool GraphicsStore::gSetBrush(int id, const QColor& color) {
     if (!gImages().contains(id)) return false;
@@ -611,10 +620,14 @@ const QList<GraphicsStore::CbgLayer>& GraphicsStore::cbgLayers() {
 
 // ---------------- 精灵动画 ----------------
 bool GraphicsStore::spriteAnimeCreate(const QString& name, int width, int height) {
-    if (name.isEmpty() || width <= 0 || height <= 0) return false;
+    if (name.isEmpty() || spriteCreated(name) || width <= 0 || height <= 0) return false;
+    const QString key = name.toUpper();
+    // Replace an inactive SpriteG in the shared sprite namespace.
+    sprites().remove(key);
+    dirtySprites().remove(key);
     Anime anime;
     anime.size = QSize(width, height);
-    gExtra().anime.insert(name.toUpper(), anime);
+    gExtra().anime.insert(key, anime);
     return true;
 }
 

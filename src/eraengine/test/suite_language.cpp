@@ -1239,6 +1239,74 @@ RETURN
         check(loudCalled && !quietCalled, "非赋值行（IF 条件）仍走 loud resolver");
     }
 
+    // C# rejects numeric RHS terms before evaluating any item in a string assignment.
+    for (const QString& assignment : QStringList{
+             QStringLiteral("RESULTS:0 '= FLAG:0++"),
+             QStringLiteral("RESULTS:0 '= TOSTR(FLAG:0++), 42")}) {
+        ProcessState ps;
+        EraParseTable pt(&ps);
+        VariableStorage vs;
+        ExpressionEvaluator ev;
+        ExecutionEngine ex(&vs);
+        ex.setParseTable(&pt); ex.setExpressionEvaluator(&ev);
+        pt.setVariableStorage(&vs); pt.setExpressionEvaluator(&ev);
+        ScriptRunner run(&pt, &ex, &ps, &vs);
+        run.setExpressionEvaluator(&ev);
+        QStringList errors;
+        QObject::connect(&run, &ScriptRunner::errorOccurred,
+                         [&errors](const QString& message) { errors.append(message); });
+        check(pt.loadScript("string-rhs-error", pt.buildScriptAst("string-rhs-error", {
+                  "@MAIN", R"ERB(RESULTS:0 '= "original")ERB", assignment, "FLAG:1 = 99", "RETURN"}, "rhs.ERB")),
+              "load numeric RHS error script");
+        pt.markLoadComplete();
+        pt.setEntryPoint("MAIN");
+        check(run.runToCompletion() == ExecState::Error, assignment + " halts script");
+        check(errors.size() == 1 && errors.first().contains(QStringLiteral("文字列変数に数値型は代入できません")),
+              "numeric RHS reports the C# diagnostic exactly once");
+        check(vs.getStringSlot(QStringLiteral("RESULTS"), {0}, eravar::kGlobalScope).text == "original"
+                  && vs.getSystemVariable("FLAG", 0) == 0 && vs.getSystemVariable("FLAG", 1) == 0,
+              "invalid string assignment preserves the destination and skips RHS side effects and the next line");
+    }
+
+    // SAVEDATA must reject an evaluated LF before touching the existing save.
+    {
+        QTemporaryDir savedir;
+        ProcessState ps;
+        EraParseTable pt(&ps);
+        VariableStorage vs;
+        vs.initialize(10, 10);
+        ExpressionEvaluator ev;
+        ExecutionEngine ex(&vs);
+        ex.setParseTable(&pt); ex.setExpressionEvaluator(&ev);
+        pt.setVariableStorage(&vs); pt.setExpressionEvaluator(&ev);
+        ScriptRunner run(&pt, &ex, &ps, &vs);
+        run.setExpressionEvaluator(&ev);
+        QStringList errors;
+        QObject::connect(&run, &ScriptRunner::errorOccurred,
+                         [&errors](const QString& message) { errors.append(message); });
+        check(savedir.isValid(), "temporary save directory is valid");
+        if (savedir.isValid()) {
+            ex.setGameDataDir(savedir.path());
+            check(pt.loadScript("save-lf-error", pt.buildScriptAst("save-lf-error", {
+                      "@MAIN", R"ERB(SAVEDATA 3, "original")ERB",
+                      R"ERB(SAVEDATA 3, "bad" + "\nline")ERB", "FLAG:0 = 99", "RETURN"}, "save.ERB")),
+                  "load SAVEDATA LF error script");
+            pt.markLoadComplete();
+            pt.setEntryPoint("MAIN");
+            check(run.runToCompletion() == ExecState::Error, "SAVEDATA LF halts script");
+            check(errors.size() == 1 && errors.first().contains(QStringLiteral("SAVEDATAのセーブテキストに改行文字が与えられました")),
+                  "SAVEDATA LF reports the C# diagnostic exactly once");
+            QFile savedFile(savedir.filePath("sav/save03.sav"));
+            EraBinaryData::Document header;
+            check(savedFile.open(QIODevice::ReadOnly)
+                      && EraBinaryData::decodeNormalHeader(savedFile.readAll(), header)
+                      && header.description == "original"
+                      && vs.getSystemStr("SAVEDATA_TEXT", 0) == "original"
+                      && vs.getSystemVariable("FLAG", 0) == 0,
+                  "SAVEDATA LF leaves the original file and save text intact and skips the next line");
+        }
+    }
+
     // Math errors must reach the script host and halt before the next instruction.
     {
         ProcessState ps;
@@ -2680,6 +2748,66 @@ int run_builtin_functions(int argc, char* argv[]) {
     check(num("NO:0") == 9731001 && num("GETCHARA(9731001)") == 0,
           "NO expression and GETCHARA both use the writable character field");
     storage.delAllChara();
+
+    {
+        const auto& getSp = spec("GETSPCHARA");
+        check(getSp.ret == OperandType::Int && !getSp.canRestructure
+                  && validateBuiltinCall(getSp, {parse("0")}).isEmpty()
+                  && !validateBuiltinCall(getSp, {}).isEmpty()
+                  && !validateBuiltinCall(getSp, {parse("0"), parse("1")}).isEmpty()
+                  && !validateBuiltinCall(getSp, {parse("\"0\"")}).isEmpty(),
+              "GETSPCHARA metadata requires one integer argument and prevents constant folding");
+
+        EraEngine engine;
+        auto* const evaluator = engine.getExpressionEvaluator();
+        auto* const characters = engine.getVariableStorage();
+        QString error;
+        QObject::connect(evaluator, &ExpressionEvaluator::evaluationError, &engine,
+                         [&](const QString&, const QString& message) { error = message; });
+        const auto lookup = parse("GETSPCHARA(4294967297)");
+        const auto sideEffect = parse("GETSPCHARA(FLAG:0++)");
+        const auto eval = [&](const QSharedPointer<ExpressionNode>& ast) {
+            error.clear();
+            return ast ? evaluator->evaluate(*ast, characters) : QVariant();
+        };
+        const auto expect = [&](qint64 index, const QString& reason) {
+            const QVariant got = eval(lookup);
+            check(got.isValid() && got.toLongLong() == index && error.isEmpty(), reason);
+        };
+        check(!eval(sideEffect).isValid() && error.contains("GETSPCHARA")
+                  && error.contains(QStringLiteral("使用SP角色"))
+                  && eval(parse("FLAG:0")).toLongLong() == 0,
+              "GETSPCHARA gates before evaluating a side-effecting argument");
+        check(engine.setConfigValue("Allow SP Characters", "YES"), "set English SP config alias");
+        expect(-1, "GETSPCHARA on an empty list returns -1");
+
+        characters->addSpChara(1);
+        characters->addChara(1);
+        characters->addChara(1);
+        for (int i = 0; i < 3; ++i)
+            characters->writeIntByName("NO", {i}, 4294967297LL, eravar::kGlobalScope);
+        check(characters->isSpChara(0) && !characters->isSpChara(1),
+              "GETSPCHARA fixture distinguishes Qt SP registration from live CFLAG");
+        expect(-1, "GETSPCHARA skips registered SP characters with zero CFLAG:0");
+        characters->setCharaInt("CFLAG", 1, 0, -1);
+        characters->setCharaInt("CFLAG", 2, 0, 1);
+        expect(1, "GETSPCHARA uses live 64-bit NO and returns the first nonzero CFLAG:0 match");
+        characters->setCharaInt("CFLAG", 1, 0, 0);
+        expect(2, "GETSPCHARA immediately observes CFLAG:0 being cleared");
+        characters->writeIntByName("NO", {2}, 1, eravar::kGlobalScope);
+        expect(-1, "GETSPCHARA immediately observes NO changing");
+
+        QTemporaryDir configDir;
+        QFile fixed(configDir.filePath("_fixed.config"));
+        const QByteArray fixedConfig = "CompatiSPChara:NO\n";
+        check(fixed.open(QIODevice::WriteOnly)
+                  && fixed.write(fixedConfig) == fixedConfig.size(),
+              "write fixed config with alternate SP key spelling");
+        fixed.close();
+        engine.mergeConfig(fixed.fileName(), 2);
+        check(!eval(lookup).isValid() && error.contains("GETSPCHARA"),
+              "fixed SP config disables GETSPCHARA despite the enabled alias");
+    }
 
     // C# Creator.Method.cs:3094-3108,3121-3127,3170-3190.
     // Invalid math must emit a diagnostic and return no value, never numeric zero.

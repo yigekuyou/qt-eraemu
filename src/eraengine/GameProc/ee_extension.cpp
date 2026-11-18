@@ -321,7 +321,7 @@ static void registerEeExpressionFunctions(ExtensionRegistry& ext, const Extensio
             if (ctx.setTextbox) ctx.setTextbox(text);
             out = QVariant::fromValue<qint64>(1);   // C# 恒 1
             return true;
-        });
+        }, {"s", {}});
 
     // ---- EE 系统输入扩展：FLOWINPUT / FLOWINPUTS（C# Creator.Method.cs:7423/7446）--
     // FLOWINPUT(<缺省值>{, <启用>, <MesSkip 可跳过>, <强制跳过>}) -> 恒返回 0；

@@ -443,7 +443,7 @@ QSharedPointer<ExpressionNode> ExpressionParser::parseFunctionCall() {
         // 解析期先做一次校验（此时变量类型多为 Unknown，类型检查宽松；
         // markLoadComplete 会在类型回填后再校验一遍）
         if (const BuiltinFunctionSpec* s = fn->builtinSpec()) {
-            fn->setArityError(validateBuiltinCall(*s, args));
+            fn->setArityError(validateBuiltinCall(*s, args, fn.get()));
         }
     } else if (args.isEmpty()
                && isKnown(sysvar::systemVariableTypeDyn(token.value().toStdString()))) {

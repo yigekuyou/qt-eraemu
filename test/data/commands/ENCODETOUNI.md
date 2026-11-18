@@ -8,7 +8,7 @@
 
 ## 语义
 
-把给定的字符串逐字符转换为 Unicode 码点数值，依次写入 `RESULT` 数组。`RESULT:0` 为字符数，`RESULT:1` 起依次为各字符的码点值。参数是 FORM 格式字符串，会先做文本展开。字符串长度超过 `RESULT` 数组可用长度（数组长度减 1）时抛错。索引处在 `METHOD_SAFE | EXTENDED` 上下文，注册处注明「式中函数版追加。处理完全不同」——命令版与函数版行为完全不同。
+参数是 FORM 格式字符串。命令先展开文本，再逐个 UTF-16 下标取 Unicode 码点，依次写入 `RESULT` 数组。`RESULT:0` 为 UTF-16 长度，`RESULT:1` 起为取到的码点。展开后的 UTF-16 长度超过 `RESULT` 数组长度减 1 时抛出 CodeEE「ENCODETOUNIの引数が長すぎます」。C# 的 `RESULT` 默认有 1000 个元素，Qt 默认有 1500 个。两者均可通过 `VariableSize.csv` 调整。索引处在 `METHOD_SAFE | EXTENDED` 上下文，注册处注明「式中函数版追加。处理完全不同」——命令版与函数版行为完全不同。
 
 ## 用法
 
@@ -41,17 +41,17 @@ ENCODETOUNI あA
 
     ary = 长度为 target.Length 的 int 数组
     对 i = 0 .. target.Length-1:
-        ary[i] = char.ConvertToUtf32(target, i)  ;第 i 个字符的码点
-                                                  ;（正确处理代理对）
+        ary[i] = char.ConvertToUtf32(target, i)  ;按 UTF-16 下标取码点
     vEvaluator.SetEncodingResult(ary):
-        RESULT:0 = ary.Length        ;字符数
+        RESULT:0 = ary.Length        ;UTF-16 长度
         RESULT:1..N = ary[0..N-1]    ;各字符码点
 ```
 
 ## 备注
 
+- 循环不会跳过代理对的低代理项。遇到补充平面字符时，下一次 `char.ConvertToUtf32` 会因下标落在低代理项上而抛出异常。命令在转换全部成功后才写入 `RESULT`。
 - **文档与源码表述差异**：ecd 文档写「各**字节**的数值」，但实现存的是 `char.ConvertToUtf32` 得到的 Unicode **码点**（UTF-32 字符值，非 UTF-8/16 字节），且实现中被注释掉的代码正是早期按「字节」处理的 UTF32 编码版本。应以源码为准：存码点。
-- 本仓库另有**式中函数**版 `ENCODETOUNI(字符串[, 位置])`：返回指定位置单个字符的码点（位置省略为 0；空串返回 -1；位置为负或超出字符串长度抛错），注册在 `Runtime/Script/Statements/Function/Creator.cs:133`，实现在 `Runtime/Script/Statements/Function/Creator.Method.cs:4809`（`EncodeToUniMethod`），二者同名不同义。
+- 本仓库另有**式中函数**版 `ENCODETOUNI(字符串[, 位置])`：按 UTF-16 下标取码点（位置省略为 0，空串直接返回 -1，非空字符串的位置越界时抛错），注册在 `Runtime/Script/Statements/Function/Creator.cs:133`，实现在 `Runtime/Script/Statements/Function/Creator.Method.cs:4809`（`EncodeToUniMethod`），二者同名不同义。
 
 ## 结果输出
 

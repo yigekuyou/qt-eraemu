@@ -216,7 +216,7 @@ DOC_EXAMPLE_QUIT_AND_RESTART_1	cmd	candidate		test/data/commands/QUIT_AND_RESTAR
 DOC_EXAMPLE_RANDOMIZE_1	cmd	candidate		test/data/commands/RANDOMIZE.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 c03889aa5a8c）	
 DOC_EXAMPLE_REDRAW_1	cmd	candidate		test/data/commands/REDRAW.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 2ad791d94870）	
 DOC_EXAMPLE_REF_1	cmd	candidate		test/data/commands/REF.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 40ea12b2d55f）	
-DOC_EXAMPLE_REF_2	cmd	candidate		test/data/commands/REF.md 示例 2：豁免（含流程或输出语句，需上下文；摘要 2fae80174a26）	
+DOC_EXAMPLE_REF_2	cmd	candidate		test/data/commands/REF.md 示例 2：豁免（含流程或输出语句，需上下文；摘要 371b855bbf0d）	
 DOC_EXAMPLE_REFBYNAME_1	cmd	candidate		test/data/commands/REFBYNAME.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 bbd2d02d984d）	
 DOC_EXAMPLE_REMOVEBGIMAGE_1	cmd	candidate		test/data/commands/REMOVEBGIMAGE.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 49e6f55fd4c2）	
 DOC_EXAMPLE_REND_1	cmd	candidate		test/data/commands/REND.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 9781e2db7032）	
@@ -565,15 +565,15 @@ DOC_EXAMPLE_MAX_2	func	candidate		test/data/functions/MAX.md 示例 2：豁免�
 DOC_EXAMPLE_MAX_3	func	call	CVTMP = MAX(-2, 0, 5)	test/data/functions/MAX.md 示例 3；期望来源：文档示例	int:5
 DOC_EXAMPLE_MAXARRAY_1	func	candidate		test/data/functions/MAXARRAY.md 示例 1：豁免（依赖游戏状态变量；摘要 c6abd771e873）	
 DOC_EXAMPLE_MAXARRAY_2	func	candidate		test/data/functions/MAXARRAY.md 示例 2：豁免（多语句需前文或含未声明变量；摘要 0407bf4f68df）	
-DOC_EXAMPLE_MAXARRAY_3	func	candidate		test/data/functions/MAXARRAY.md 示例 3：豁免（依赖游戏状态变量；摘要 0c5a51fe3c6a）	
+DOC_EXAMPLE_MAXARRAY_3	func	candidate		test/data/functions/MAXARRAY.md 示例 3：豁免（依赖游戏状态变量；摘要 39729563a3d9）	
 DOC_EXAMPLE_MAXARRAY_4	func	candidate		test/data/functions/MAXARRAY.md 示例 4：豁免（依赖游戏状态变量；摘要 9e471e7248ab）	
-DOC_EXAMPLE_MAXCARRAY_1	func	candidate		test/data/functions/MAXCARRAY.md 示例 1：豁免（依赖游戏状态变量；摘要 71edd842d969）	
+DOC_EXAMPLE_MAXCARRAY_1	func	candidate		test/data/functions/MAXCARRAY.md 示例 1：豁免（依赖游戏状态变量；摘要 cf664f7ff029）	
 DOC_EXAMPLE_MAXCARRAY_2	func	candidate		test/data/functions/MAXCARRAY.md 示例 2：豁免（依赖游戏状态变量；摘要 75203977b346）	
 DOC_EXAMPLE_MESSKIP_1	func	candidate		test/data/functions/MESSKIP.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 39d1b2283e13）	
 DOC_EXAMPLE_MIN_1	func	candidate		test/data/functions/MIN.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 da74ae208936）	
 DOC_EXAMPLE_MIN_2	func	call	CVTMP = MIN(-2, 0, 5)	test/data/functions/MIN.md 示例 2；期望来源：文档示例	int:-2
 DOC_EXAMPLE_MINARRAY_1	func	candidate		test/data/functions/MINARRAY.md 示例 1：豁免（依赖游戏状态变量；摘要 202c215d625a）	
-DOC_EXAMPLE_MINCARRAY_1	func	candidate		test/data/functions/MINCARRAY.md 示例 1：豁免（依赖游戏状态变量；摘要 5d5c729dfeb1）	
+DOC_EXAMPLE_MINCARRAY_1	func	candidate		test/data/functions/MINCARRAY.md 示例 1：豁免（依赖游戏状态变量；摘要 75ff0a9606a4）	
 DOC_EXAMPLE_MONEYSTR_1	func	candidate		test/data/functions/MONEYSTR.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 bb8b5578ec76）	
 DOC_EXAMPLE_MOUSEB_1	func	candidate		test/data/functions/MOUSEB.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 275f1e77f422）	
 DOC_EXAMPLE_MOUSEB_2	func	candidate		test/data/functions/MOUSEB.md 示例 2：豁免（含流程或输出语句，需上下文；摘要 a74fbeb4984b）	
@@ -589,8 +589,8 @@ DOC_EXAMPLE_PRINTCLENGTH_1	func	candidate		test/data/functions/PRINTCLENGTH.md �
 DOC_EXAMPLE_PRINTCPERLINE_1	func	candidate		test/data/functions/PRINTCPERLINE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 d0d08aae901b）	
 DOC_EXAMPLE_RAND_1	func	candidate		test/data/functions/RAND.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 d91af6566f4c）	
 DOC_EXAMPLE_RAND_2	func	candidate		test/data/functions/RAND.md 示例 2：豁免（多语句需前文或含未声明变量；摘要 229b523e9097）	
-DOC_EXAMPLE_REGEXPMATCH_1	func	candidate		test/data/functions/REGEXPMATCH.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 0b4e91501427）	
-DOC_EXAMPLE_REGEXPMATCH_2	func	candidate		test/data/functions/REGEXPMATCH.md 示例 2：豁免（含流程或输出语句，需上下文；摘要 061afd4434ec）	
+DOC_EXAMPLE_REGEXPMATCH_1	func	candidate		test/data/functions/REGEXPMATCH.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 62a473b2c4c5）	
+DOC_EXAMPLE_REGEXPMATCH_2	func	candidate		test/data/functions/REGEXPMATCH.md 示例 2：豁免（含流程或输出语句，需上下文；摘要 9fb495c3805a）	
 DOC_EXAMPLE_REPLACE_1	func	call	CVTMP_S '= REPLACE("Hello, World", "o", "0")	test/data/functions/REPLACE.md 示例 1；期望来源：文档示例	str:Hell0, W0rld
 DOC_EXAMPLE_REPLACE_2	func	candidate		test/data/functions/REPLACE.md 示例 2：豁免（依赖游戏状态变量；摘要 322e6d140a3e）	
 DOC_EXAMPLE_REPLACE_3	func	call	CVTMP_S '= REPLACE("abc", "a.c", "X")	test/data/functions/REPLACE.md 示例 3；期望来源：文档示例	str:X

@@ -108,6 +108,8 @@ public:
     // C# 的 AppContents.LoadContents 会把 resources 下所有 csv 条目注册成精灵，
     // 因此 SPRITECREATED 系的查询也要把静态资源当作「已存在的精灵」。
     [[nodiscard]] static bool hasResource(const QString& id);
+    // Exact script name (case-insensitive). Loose image files are not CSV sprites.
+    [[nodiscard]] static bool hasStaticSprite(const QString& name);
 
     // 仅按静态资源取图（图集矩形裁剪 / 文件），不含运行期精灵回退。
     // 供 GraphicsStore 的「静态资源即精灵」兜底使用。

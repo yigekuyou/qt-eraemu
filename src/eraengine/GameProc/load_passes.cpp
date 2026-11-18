@@ -190,7 +190,7 @@ void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast) {
             else fn.setBuiltinIndex(res.builtinIndex);
             fn.setValueType(res.returnType);
             if (const BuiltinFunctionSpec* spec = fn.builtinSpec()) {
-                fn.setArityError(validateBuiltinCall(*spec, fn.arguments()));
+                fn.setArityError(validateBuiltinCall(*spec, fn.arguments(), &fn));
             }
         } else if (const UserFunctionDecl* decl = userFunction(ctx.functions, fn.name().toUpper())) {
             // 有同名 @label 但既非内置也无 #FUNCTION：按宽容语义当作返回 Int 的用户函数
@@ -1377,6 +1377,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
     // 数字字面量去重键属于**本次运行**（这个脚本任务）：见 diagnoseIntegerLiterals。
     QSet<QString> reportedNumbers;
     for (auto& line : lines) {
+        if (line.skipDebugExecution) continue;
         const QSet<QString>* lineParams = nullptr;
         if (!line.scopeKey.isEmpty()) lineParams = paramNamesOf(ctx.paramNames, line.scopeKey);
         reportUnknownIdentifiers(line, lineParams);
@@ -1614,6 +1615,19 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                 line.mutableErrMes() = error;
                 sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
                     line.position.filename, line.position.lineNumber, line.position.column, 0, error);
+            }
+        }
+        if (const auto* spec = findExtensionFunction(line.functionName.toStdString());
+            spec && !spec->argPattern.empty() && line.assignOperator.isEmpty()) {
+            const QString error = validateBuiltinCall(*spec, extensionStatementArguments(line));
+            if (!error.isEmpty()) {
+                line.argument.typeOk = false;
+                line.argument.typeError = error;
+                line.isError = true;
+                line.mutableErrMes() = error;
+                sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+                    line.position.filename, line.position.lineNumber, line.position.column, 0, error);
+                continue;
             }
         }
         validate(line.condition);

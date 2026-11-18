@@ -578,6 +578,7 @@ QVariant ExecutionEngine::runDiagnostic(const std::function<QVariant()>& probe) 
 }
 
 bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeId scope) {
+    if (line.skipDebugExecution) return true;
     QScopedValueRollback<const LogicalLine*> context(m_activeInstruction, &line);
     QScopedValueRollback<eravar::ScopeId> scopeContext(m_activeScope, scope);
     const QString& name = line.functionName;
@@ -966,15 +967,20 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         QString text;
         if (!args.isEmpty()) {
             const Operand& a = args.first();
-            text = a.ast ? stringText(getEvaluator().evaluate(*a.ast, m_storage, m_gameBaseData, m_activeScope))
-                         : a.raw;
+            if (a.ast) {
+                const QVariant value = getEvaluator().evaluate(*a.ast, m_storage, m_gameBaseData, m_activeScope);
+                if (!value.isValid()) return false;
+                text = stringText(value);
+            } else {
+                text = a.raw;
+            }
         }
         const int capacity = variableLength1D(QStringLiteral("RESULT"), QString());
         if (text.size() > capacity - 1) {
             m_state.setErrorState();
-            emit errorOccurred(QStringLiteral("ENCODETOUNI 的字符串长度 %1 超过 RESULT 可用长度 %2")
+            emit errorOccurred(QStringLiteral("ENCODETOUNIの引数が長すぎます（現在%1文字。最大%2文字まで）")
                                .arg(text.size()).arg(capacity - 1));
-            return true;
+            return false;
         }
         // C# iterates UTF-16 indices using char.ConvertToUtf32. Validate all
         // indices before writing so an invalid surrogate leaves RESULT intact.
@@ -985,7 +991,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 && (i + 1 == text.size() || !text.at(i + 1).isLowSurrogate()))) {
                 m_state.setErrorState();
                 emit errorOccurred(QStringLiteral("ENCODETOUNI 的 UTF-16 代理字符无效"));
-                return true;
+                return false;
             }
             codes.append(c.isHighSurrogate() ? QChar::surrogateToUcs4(c, text.at(i + 1))
                                             : c.unicode());
@@ -1594,12 +1600,20 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 qWarning() << "[exec] 整数型变量不能使用 '= 赋值，已忽略：" << args[0].raw;
                 return true;
             }
-            QList<QVariant> values;
             const auto nodes = line.assignmentAsts.isEmpty()
                 ? QList<QSharedPointer<ExpressionNode>>{args[1].ast} : line.assignmentAsts;
+            // Like C# SP_SET, check all RHS types before evaluating any item.
             for (const auto& node : nodes) {
-                const auto value = node ? getEvaluator().evaluate(*node, m_storage, m_gameBaseData, m_activeScope) : QVariant();
-                if (!value.isValid() || !isStringValue(value)) return false;
+                if (!node) return false;
+                if (node->isInteger())
+                    throw std::runtime_error("文字列変数に数値型は代入できません");
+            }
+            QList<QVariant> values;
+            for (const auto& node : nodes) {
+                const auto value = getEvaluator().evaluate(*node, m_storage, m_gameBaseData, m_activeScope);
+                if (!value.isValid()) return false;
+                if (!isStringValue(value))
+                    throw std::runtime_error("文字列変数に数値型は代入できません");
                 values.append(value);
             }
             const auto ref = resolveLhsRef(args[0].ast.data());
@@ -2669,11 +2683,8 @@ void ExecutionEngine::handleSaveData(const LogicalLine& line)
         emit errorOccurred(QStringLiteral("SAVEDATAの引数に負の値(%1)が指定されました").arg(idx));
         return;
     }
-    if (saveText.contains(QLatin1Char('\n'))) {
-        m_state.setErrorState();
-        emit errorOccurred(QStringLiteral("SAVEDATAのセーブテキストに改行文字が与えられました"));
-        return;
-    }
+    if (saveText.contains(QLatin1Char('\n')))
+        throw std::runtime_error("SAVEDATAのセーブテキストに改行文字が与えられました（セーブデータが破損するため改行文字は使えません）");
     if (writeSaveSnapshot(idx, saveText)) {
         m_storage->setSystemStr(QStringLiteral("SAVEDATA_TEXT"), 0, saveText);
     } else {

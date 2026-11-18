@@ -41,7 +41,7 @@ namespace forksupport {
 // 显式读 + 显式传参（存储层不再替调用方猜）；见 fork_extension.cpp 的说明。
 [[nodiscard]] eravar::ScopeId currentFrameScope(VariableStorage* storage);
 
-// 目标数组容量：系统变量走 VariableConfig（RESULT=1500 / RESULTS=100 等），
+// 目标数组容量：系统变量走 VariableConfig，
 // 用户变量走 VariableConfig / 已建容器（两者都拿不到时返回 fallback）。
 [[nodiscard]] int arrayCapacity(VariableStorage* storage, const QString& name);
 

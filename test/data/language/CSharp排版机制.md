@@ -37,7 +37,8 @@ DrawableWidth                   = WindowX - DrawingParam_ShapePositionShift
 | 半角（ASCII、半角片假名） | 9px | **84 字** |
 
 > 这张表是**由字体度量推算**的结果（42×18=756 ≤ 757 < 43×18=774），不是代码里的常量；
-> 换字体、换字号都会变，见 §九「待实测」。
+> 换字体、换字号都会变。已在 wine + 真 `msgothic.ttc` 下实测成立（42/84），`GRAPHICS` 模式则是 41/83，
+> 见 §九「实测」。
 
 `XsubPixel` 只记录小数部分，不参与落点：`PointX` 始终是 `int`，`CalcPointX` 用整数累加。
 百分比定位（`<img xpos>` 等）走 `LockPointX`：`PointX = rel * FontSize / 100`，小数部分进 `XsubPixel` 后丢弃。
@@ -84,6 +85,10 @@ Emuera 传 `NoPadding | NoPrefix`：前者去掉余量，后者避免把 `&` 当
 绘制侧只传 `NoPrefix`（重构树的部分分支再加 `PreserveGraphicsClipping`），不涉及测宽余量
 （`ConsoleStyledString.cs:126-151`）。
 
+实测（§九.1）：`NoPadding` 确实把余量清零 —— `あ` 得 18、`A` 得 9，与 `GetTextExtentPoint32`
+逐字节一致；同一串改用默认 flags 是 26 / 17，即每端多 4px。所以 `TEXTRENDERER` 的 `Width` 就是
+GDI 的整数推进宽，与绘制同源。
+
 ### 2. `GRAPHICS` 模式的量化
 
 ```csharp
@@ -104,12 +109,15 @@ Width = units * 9.36                           // 回到像素
 
 按 ＭＳ ゴシック 18px 推算，同一配置下两种模式会得到**不同的每行字数**：
 
-| 文本 | GDI 实测 | `TEXTRENDERER` 判定（≤757 收） | `GRAPHICS` 量化 |
+| 文本 | GDI 实测 | `TEXTRENDERER` 判定（≤757 收） | `GRAPHICS` 量化（实测值） |
 |---|---|---|---|
-| 1 全角 | 18 | 18 | 2 格 → 18.72 |
-| 41 全角 | 738 | 738 ✅ | 79 格 → 739.4 ✅ |
-| 42 全角 | 756 | 756 ✅（**42 字/行**） | 81 格 → 758.2 ❌（41 字/行） |
-| 84 半角 | 756 | 756 ✅（**84 字/行**） | 758.2 ❌（83 字/行） |
+| 1 全角 | 18 | 18 | 2 格 → 18.72 → **18** |
+| 41 全角 | 738 | 738 ✅ | 79 格 → 739.44 → 739 ✅ |
+| 42 全角 | 756 | 756 ✅（**42 字/行**） | 81 格 → 758.16 → **758** ❌（41 字/行） |
+| 84 半角 | 756 | 756 ✅（**84 字/行**） | 758.16 → **758** ❌（83 字/行） |
+
+量化后的值再取 `int` 会向下截断（`18.72 → 18`、`739.44 → 739`），不是四舍五入；
+`9.36f` 是 float，`25 × 9.36f = 233.99999` 之类也会被截掉 1px。以上四行已实测吻合（§九.2）。
 
 也就是说 `GRAPHICS` 模式并不等价于 `TEXTRENDERER`：它每格多 4% 余量，长行会**提前一字换行**。
 这是经典树把 `TEXTRENDERER` 设为默认、并把 `GRAPHICS` 留给比例字体用户的实际原因之一。
@@ -200,6 +208,10 @@ CreateTypeCString(str, alignmentRight):
 - 字体来自 `Style.Fontname`（可能被 `<font>` 覆盖），而 `printCWidth` 用 `Config.DefaultFont` 计算；
   两处字体不一致时字段宽按默认字体算，文字按样式字体画。
 - `PRINTCPERLINE`（默认 3）只是脚本侧"一行摆几列"的约定，不参与引擎排版。
+
+实测（§九.3）：25 个半角空格在 `TEXTRENDERER` 下 225px、`GRAPHICS` 量化后 224px，
+即字段宽约为 **12.5 个全角**（12 全角 = 216px 放得下，13 全角 = 234px 放不下）。
+两模式差 1px，只影响"补空格后修剪"的边界，3 列并排看不出差别。
 
 两树差异：经典树 `calcPrintCWidth` 里 `str += " "` 是**生效**的，所以
 `printCWidth = 25 空格宽`、`printCWidthL = 26 空格宽`、`printCWidthL2 = 27 空格宽`；
@@ -299,13 +311,89 @@ Emuera 的绕法是 `MeasureCharacterRanges`（按字符区间取 `Region` 包�
 **布局数值不变、画面发虚**。重构树是 `PerMonitorV2`：`18px` 就是 18 个设备像素，画面清晰、但物理字号随
 DPI 变小。比较两树截图时这一条会造成"同样 760×480 看着不一样大"的错觉。
 
-## 九、待实测（文中标注为推断的部分）
+## 九、实测（wine + 真 ＭＳ ゴシック）
 
-1. **42 字/行、84 半角/行**：由"ＭＳ ゴシック 18px 全角推进 = 18px"推算，未在 Windows 上实测。
-2. **`TEXTRENDERER` 下 `\t` 的实际宽度**：只能确定代码没请求展开，具体推进量取决于字体与 GDI 版本。
-3. **`GRAPHICS` 的量化分界**：受 1.04 与 +0.95 影响，具体每行能放多少字可能有 ±1 字浮动。
-4. **`GRAPHICS` 的长串上限**：`layoutRect` 是 `(WindowX*2) × LineHeight`，比它还长的单段文字会被 GDI+
-   按默认换行规则折进矩形，测宽会饱和（不是无限宽）。实际很难触发（1520px ≈ 169 个半角）。
+用一次性探针（`thoughts/research/2026-11-19-0011-wine-layout-probe.cs`，`thoughts/` 被 gitignore，不随仓库分发；
+同目录 `.out.txt` 是本次原始输出）按 `StringMeasure` / `GDI.MeasureText` 的原样逻辑复现，在 wine 下编译运行。环境：
+
+| 项 | 值 |
+|---|---|
+| 运行时 | wine 11.21（Wayland 后端），`csc.exe`（.NET Framework 4.0.30319 目录）+ **wine-mono 的 `System.Windows.Forms`** |
+| DPI | `GetDeviceCaps(LOGPIXELSY)` = **96**（无 DPI 虚拟化） |
+| 字体 | 真 `msgothic.ttc`（`fc-match "MS Gothic"` 命中，非替换字体）；`new Font("ＭＳ ゴシック", 18, Regular, Pixel)` → `name="MS Gothic"`、`Height=18` |
+| 配置 | `WindowX=760`、`FontSize=18`、`LineHeight=19`、`PrintCLength=25` → `DrawableWidth=757` |
+
+### 1. 单字推进宽：全角 18px、半角 9px，三种模式一致
+
+| 文本 | `TextRenderer`(NoPadding\|NoPrefix) | `GetTextExtentPoint32` | `GetTabbedTextExtent` | `MeasureCharacterRanges` 原始 |
+|---|---|---|---|---|
+| `A` / `a` / `0` / 空格 | 9 | 9 | 9 | 9.00 |
+| `あ` / `漢` / `Ａ` | 18 | 18 | 18 | 18.00 |
+| `ｱ`（半角片假名） | 9 | 9 | 9 | 9.00 |
+| `→` / `￥` | 18 | 18 | 18 | 18.00 |
+
+`Graphics.MeasureString` 的"1/6 em 余量"也核对上了：`あ` 默认 `StringFormat` 是 24.00 = 18 + 3×2，
+`あ`×42 是 762.00 = 756 + 3×2，`GenericTypographic` 则是 18.00 / 756.00 —— 余量恒为**每端
+`FontSize/6 = 3px`，不随串长累加**。`MeasureCharacterRanges` 取字形区间包围盒，本身不带这份余量，
+这正是 `StringMeasure` 用它而不用 `MeasureString` 的原因。
+
+### 2. 每行字数：757px 下的实测边界
+
+| 模式 | 全角（`あ`） | 半角（`A`） |
+|---|---|---|
+| `TEXTRENDERER` | **42**（756） | **84**（756） |
+| `WINAPI`（经典树，`GetTabbedTextExtent`） | 42（756） | 84（756） |
+| `GRAPHICS`（量化后） | **41**（739） | **83**（748） |
+
+§一 表与 §三.2 的推算全部成立，且 `GRAPHICS` 确实提前一字（`あ`×42 量化成 758 > 757）。
+
+### 3. `PRINTC` 的字段宽
+
+| 空格数 | `TEXTRENDERER` | `GRAPHICS` 量化 |
+|---|---|---|
+| 25（重构树 `printCWidth`） | **225** | **224** |
+| 26（经典树 `printCWidthL`） | 234 | 233 |
+| 27（经典树 `printCWidthL2`） | 243 | 243 |
+
+### 4. `\t` 的实测宽：三种模式完全不同
+
+| 测法 | `"\t"` | `"a\tb"` |
+|---|---|---|
+| `TextRenderer.MeasureText`（`NoPadding`） | **18** | 36 |
+| `GetTextExtentPoint32` | 18 | 36 |
+| `GetTabbedTextExtent`（`nTabPositions=0`） | **72**（8 × 9px 平均字宽） | 81（`a`→9，TAB 跳到 72，`b`→81） |
+| `GRAPHICS` 分支（代码先把 `\t` 换成 8 个空格） | 72 | 90 |
+
+于是：**重构树的 `TEXTRENDERER` 模式下 TAB 只占 1 个字宽（18px），不是 8 格**；只有经典树的
+`WINAPI` 模式（`GetTabbedTextExtent`）才按 8×平均字宽展开。`GetTabbedTextExtent("a\tb",
+nTabPositions=1, stops={18})` = 27，说明显式 tab stop 时 TAB 落在 18 的倍数上。
+这就是两棵树对同一段含 TAB 脚本观感不同的来源。
+
+### 5. 长串饱和：`layoutRect` 是硬边界
+
+`layoutRect` = `1520 × 19`（`WindowX*2 × LineHeight`）。实测：
+
+| 串 | `MeasureCharacterRanges` 原始宽 | `TextRenderer` |
+|---|---|---|
+| `A`×168 | 1512.00 | 1512 |
+| `A`×169 | **1512.00（饱和）** | 1521 |
+| `A`×200 | 1512.00（饱和） | 1800 |
+
+GDI+ 在矩形内按默认换行规则折行，只返回**第一行**的包围盒，于是饱和在 `168 × 9 = 1512`
+（84 个全角也正好 1512）。`TextRenderer` 这一侧在 wine-mono 下不饱和（Mono 的重载忽略
+`proposedSize` 的折行），**Windows 原生 .NET 会按 `DT_WORDBREAK` 折行、预计同样饱和在 1520 附近**。
+实践上无关紧要：1512px 远大于 757px 的折行阈值，一段文字走到 84 个字之前早被切开了。
+
+### 6. 这份实测的边界（哪些数不能直接搬到 Windows）
+
+- `TextRenderer` / `System.Drawing` 跑的是 **wine-mono 的托管实现**，底层是 Wine 的 `gdi32` / `gdiplus`，
+  不是 MS 的 .NET Framework + GDI+。单字推进宽由字体决定（真 `msgothic.ttc`，18/9 精确整数），
+  这部分可直接采信；`TextRenderer` 对 `proposedSize` 的折行处理（§九.5）与默认 flags 的余量
+  （每端 4px）是 mono 的行为，**Windows 上仍需复核**。
+- 只有一个 DPI（96）。PerMonitorV2 下的缩放不影响这几条：`FontSize` 是像素、`DrawableWidth` 由
+  `WindowX` 减去常数，两者都不乘 DPI 系数（见 §七）。
+- TAB 是控制字符，其"单字推进宽"由 GDI 对未定义字形的处理决定，18px 是这台机器上的值；
+  代码从来没依赖它（`TEXTRENDERER` 不展开 TAB），只影响"看起来有多宽"。
 
 ## 十、复现方法
 
@@ -334,6 +422,21 @@ g.MeasureString(new string('あ', 42), font, layout, sf).Width
 ```
 
 再按 §三.2 的公式把 (2) 的结果代入，就能得到 `GRAPHICS` 模式的 `Width`，验证 41 字/行的分界。
+
+Linux 上不必装 Windows，wine 里跑同一段代码即可（本次实测就是这么做的；探针里再补
+`GetTextExtentPoint32` / `GetTabbedTextExtent` 两条 P/Invoke 就能一次测完 §九 全表）：
+
+```sh
+wine ~/.wine/drive_c/windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe      /nologo /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:probe.exe probe.cs
+wine probe.exe
+```
+
+两个坑（本次踩到）：
+
+- `System = wine-mono` 时 `TextRenderer` 走 Mono 的托管实现，`proposedSize` 的折行行为与 MS .NET 不同（§九.5）。
+- 同一个 `Graphics` 一旦 `GetHdc()`（`GDI.GdiMesureTextStart` 做的就是这件事）就处于 busy 状态，
+  再调 `TextRenderer.MeasureText` 会抛 `ObjectBusy` —— 这也解释了为什么一个 `StringMeasure` 实例
+  只能二选一地当 `TEXTRENDERER` 或 `WINAPI` 用。测两者要开两个 `Graphics`。
 
 ## 相关文档
 

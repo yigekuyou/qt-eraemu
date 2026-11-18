@@ -165,7 +165,7 @@ eraengine_test_target(dump_lines)
 # `python3 test/gen_coverage.py` 的命令覆盖率口径。场景清单的唯一事实来源是
 # test/example_groups.tsv；这里的数量常量必须与它同步（check-groups 会把关）。
 # ---------------------------------------------------------------------------
-set(EMUERA_EXAMPLE_SCENES 31)
+set(EMUERA_EXAMPLE_SCENES 32)
 
 find_program(EMUERA_PYTHON3 NAMES python3)
 find_program(EMUERA_BASH NAMES bash)

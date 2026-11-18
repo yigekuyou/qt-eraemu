@@ -1,7 +1,7 @@
-; 30 个实际场景；输入脚本和隔离契约由 test/run_example.sh 驱动。
+; 32 个实际场景；输入脚本和隔离契约由 test/run_example.sh 驱动。
 @SYSTEM_TITLE
 DRAWLINE
-PRINTL  [0] 全部31场景：bash test/run_example.sh 0
+PRINTL  [0] 全部32场景：bash test/run_example.sh 0
 PRINTL  [1] 变量、赋值与语句
 PRINTL  [2] 系统数组与数组形状
 PRINTL  [3] 表达式、类型与字面量
@@ -33,6 +33,7 @@ PRINTL  [28] 稀疏训练按钮与服装HTML
 PRINTL  [29] PRINTC定宽与按钮布局
 PRINTL  [30] CSV多维变量下标
 PRINTL  [31] 角色排序（SORTCHARA）
+PRINTL  [32] FINDCHARA命名元素下标
 PRINTL  [-1] 退出
 PRINTL 请输入编号
 INPUT
@@ -101,9 +102,11 @@ SELECTCASE RESULT
 		CALL EXAMPLE_SCENE_30
 	CASE 31
 		CALL EXAMPLE_SCENE_31
+	CASE 32
+		CALL EXAMPLE_SCENE_32
 	CASE -1
 	CASEELSE
-		PRINTL 无效场景编号（有效范围1..31）
+		PRINTL 无效场景编号（有效范围1..32）
 ENDSELECT
 QUIT
 

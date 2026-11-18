@@ -2624,9 +2624,9 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         const QString varName = var->name();
         const QString varKey = storage->resolvedStorageName(varName, scope);
         const bool isStr = storage->isCharaDataString(varName);
-        qint64 element = 0;
-        if (!var->indices().isEmpty())
-            element = evaluateNode(*var->indices().first(), storage, gameBaseData, scope).toLongLong();
+        // 检索沿角色维；第一个下标是元素号，字符串按变量名表解析。
+        const int element = static_cast<int>(resolveIndex(*var, 0, storage, gameBaseData, scope));
+
         const bool last = (op == BuiltinOp::FindCharaLast);
         const int count = charaCount(storage);
         // C#：開始缺省 0、終了缺省 CHARANUM（FINDCHARA(V, X) 是合法的省略形式）
@@ -2638,12 +2638,12 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
             const int i = last ? (end - 1 - step) : (start + step);
             if (i < start || i >= end) break;
             if (isStr) {
-                if (storage->getCharaStr(varKey, i, int(element)) == S(1)) {
+                if (storage->getCharaStr(varKey, i, element) == S(1)) {
                     out = QVariant::fromValue<qint64>(i);
                     return true;
                 }
             } else {
-                if (storage->getCharaInt(varKey, i, int(element)) == I(1)) {
+                if (storage->getCharaInt(varKey, i, element) == I(1)) {
                     out = QVariant::fromValue<qint64>(i);
                     return true;
                 }

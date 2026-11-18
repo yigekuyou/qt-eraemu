@@ -1,0 +1,137 @@
+; 场景 32: FINDCHARA / FINDLASTCHARA 第一参数的命名元素下标
+;
+; 语义来源（只读 test/data，不看移植实现）：
+;   test/data/functions/FINDCHARA.md「第 1 参数必须是角色变量…可带元素下标
+;     （如 CFLAG:10）；多维角色变量按项给出的下标定位第 2~3 维」
+;   test/data/functions/FINDLASTCHARA.md「与 FINDCHARA 相同的检索…返回最后命中的」
+;   test/data/language/CSV文件.md：CSV 名表把一个名字映射为变量的元素下标
+;     （夹具 CSV/CFLAG.csv：現在位置 -> 300；CSV/Talent.csv：幼稚 -> 151）
+;
+; 判据：FINDCHARA(CFLAG:現在位置, V) 必须在**元素 300** 上逐角色检索，
+;       与 FINDCHARA(CFLAG:300, V) 等价、与 FINDCHARA(CFLAG:(300), V) 等价。
+;       若实现把命名下标丢弃、退化成槽位 0，就会在 CFLAG:x:0 上检索：
+;       本组特意让元素 0 与元素 300 存放不同的值，两种写法结果因此可区分。
+;       FINDLASTCHARA 共用同一检索，只是扫描方向相反，逐条同样断言。
+@EXAMPLE_SCENE_32
+#DIM SCENE_FAILURES
+#DIM BEFORE_COUNT
+#DIM ACTUAL_COUNT
+#DIM CONST EXPECTED_COUNT = 24
+BEFORE_COUNT = TEST_ASSERT_COUNT
+CALL TEST_FINDCHARA_NAMED_ELEMENT
+SCENE_FAILURES = RESULT
+ACTUAL_COUNT = TEST_ASSERT_COUNT - BEFORE_COUNT
+CALL ASSERT_EQ, ACTUAL_COUNT, EXPECTED_COUNT, "F32_ASSERTION_COUNT"
+SCENE_FAILURES += RESULT
+PRINTFORML [FINDCHARA32] completed assertions={ACTUAL_COUNT} failures={SCENE_FAILURES}
+CALL TEST_SUMMARY, SCENE_FAILURES
+RETURN SCENE_FAILURES
+
+@TEST_FINDCHARA_NAMED_ELEMENT
+#DIM F32_FAILS
+#DIMS F32_KEY
+F32_FAILS = 0
+
+PRINTL == 组32：FINDCHARA 命名元素下标 ==
+
+;-------------------------------------------------------------
+; 0. 夹具自证：名字必须是稀疏下标，而不是 0
+;    若这里就失败，说明问题在 CSV 名表，不在检索函数。
+;-------------------------------------------------------------
+CALL ASSERT_EQ, GETNUM(CFLAG, "現在位置"), 300, "F32_CFLAG_NAME_300"
+F32_FAILS += RESULT
+CALL ASSERT_EQ, GETNUM(TALENT, "幼稚"), 151, "F32_TALENT_NAME_151"
+F32_FAILS += RESULT
+
+DELALLCHARA
+ADDCHARA 0
+ADDCHARA 0
+ADDCHARA 0
+CALL ASSERT_EQ, CHARANUM, 3, "F32_SETUP_CHARANUM"
+F32_FAILS += RESULT
+
+;-------------------------------------------------------------
+; 1. 元素 0 与元素 300 分别写入互不相同的值
+;    · 元素 0：只有角色 0 是 77（其余 0）—— 给「退化成槽位 0」的实现准备假命中
+;    · 元素 300（名字 現在位置）：角色 0=11，角色 1=22，角色 2=22
+;-------------------------------------------------------------
+CFLAG:0:0 = 77
+CFLAG:1:0 = 0
+CFLAG:2:0 = 0
+
+CFLAG:0:現在位置 = 11
+CFLAG:1:現在位置 = 22
+CFLAG:2:現在位置 = 22
+
+; 写入路径自证：命名下标写到的是元素 300，不是元素 0
+CALL ASSERT_EQ, CFLAG:0:300, 11, "F32_WRITE_NAMED_LANDS_300"
+F32_FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:1:300, 22, "F32_WRITE_NAMED_LANDS_300_C1"
+F32_FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:1:0, 0, "F32_WRITE_NAMED_LEAVES_0"
+F32_FAILS += RESULT
+
+;-------------------------------------------------------------
+; 2. 正向检索：命名下标必须定位到元素 300
+;-------------------------------------------------------------
+CALL ASSERT_EQ, FINDCHARA(CFLAG:現在位置, 22), 1, "F32_FIND_NAMED_FIRST"
+F32_FAILS += RESULT
+CALL ASSERT_EQ, FINDCHARA(CFLAG:現在位置, 11), 0, "F32_FIND_NAMED_FIRST_CHAR0"
+F32_FAILS += RESULT
+CALL ASSERT_EQ, FINDLASTCHARA(CFLAG:現在位置, 22), 2, "F32_FINDLAST_NAMED"
+F32_FAILS += RESULT
+CALL ASSERT_EQ, FINDLASTCHARA(CFLAG:現在位置, 11), 0, "F32_FINDLAST_NAMED_CHAR0"
+F32_FAILS += RESULT
+
+;-------------------------------------------------------------
+; 3. 反向证据：只在元素 0 出现的值，命名下标检索不得命中
+;    缺陷实现（下标退化成 0）会在这里返回 0 而不是 -1。
+;-------------------------------------------------------------
+CALL ASSERT_EQ, FINDCHARA(CFLAG:現在位置, 77), -1, "F32_NAMED_IGNORES_SLOT0"
+F32_FAILS += RESULT
+CALL ASSERT_EQ, FINDLASTCHARA(CFLAG:現在位置, 77), -1, "F32_FINDLAST_NAMED_IGNORES_SLOT0"
+F32_FAILS += RESULT
+; 对照：数值下标 0 本来就应该命中角色 0
+CALL ASSERT_EQ, FINDCHARA(CFLAG:0, 77), 0, "F32_NUMERIC_SLOT0_CONTROL"
+F32_FAILS += RESULT
+
+;-------------------------------------------------------------
+; 4. 与数值下标、表达式下标的一致性（后两者是同一元素 300）
+;-------------------------------------------------------------
+CALL ASSERT_EQ, FINDCHARA(CFLAG:300, 22), 1, "F32_NUMERIC_300"
+F32_FAILS += RESULT
+CALL ASSERT_EQ, FINDCHARA(CFLAG:(256 + 44), 22), 1, "F32_NUMERIC_EXPRESSION"
+F32_FAILS += RESULT
+F32_KEY '= "現在位置"
+CALL ASSERT_EQ, FINDCHARA(CFLAG:(F32_KEY), 22), 1, "F32_STRING_KEY_FIRST"
+F32_FAILS += RESULT
+CALL ASSERT_EQ, FINDLASTCHARA(CFLAG:(F32_KEY), 22), 2, "F32_STRING_KEY_LAST"
+F32_FAILS += RESULT
+
+;-------------------------------------------------------------
+; 5. start / end 与命名下标组合（范围 [0,3)：命中在 1 和 2）
+;-------------------------------------------------------------
+CALL ASSERT_EQ, FINDCHARA(CFLAG:現在位置, 22, 2), 2, "F32_NAMED_START2"
+F32_FAILS += RESULT
+CALL ASSERT_EQ, FINDCHARA(CFLAG:現在位置, 22, 0, 2), 1, "F32_NAMED_END2"
+F32_FAILS += RESULT
+CALL ASSERT_EQ, FINDLASTCHARA(CFLAG:現在位置, 22, 0, 2), 1, "F32_NAMED_LAST_END2"
+F32_FAILS += RESULT
+
+;-------------------------------------------------------------
+; 6. 换一张 CSV 名表（TALENT:幼稚 -> 151），避免只对 CFLAG 特例
+;-------------------------------------------------------------
+TALENT:0:幼稚 = 0
+TALENT:1:幼稚 = 6
+TALENT:2:幼稚 = 6
+CALL ASSERT_EQ, TALENT:1:151, 6, "F32_TALENT_WRITE_NAMED"
+F32_FAILS += RESULT
+CALL ASSERT_EQ, FINDCHARA(TALENT:幼稚, 6), 1, "F32_TALENT_FIND_NAMED"
+F32_FAILS += RESULT
+CALL ASSERT_EQ, FINDLASTCHARA(TALENT:幼稚, 6), 2, "F32_TALENT_FINDLAST_NAMED"
+F32_FAILS += RESULT
+CALL ASSERT_EQ, FINDCHARA(TALENT:151, 6), 1, "F32_TALENT_NUMERIC_CONTROL"
+F32_FAILS += RESULT
+
+DELALLCHARA
+RETURN F32_FAILS

@@ -6,8 +6,8 @@
 设计原则：**用例清单来自 C# 权威源码**（Emuera 原版 + EmueraEE），
 不依赖本移植的 C++ 表 —— 这样才能反过来发现移植缺了什么。
 
-编号约定：当前只有 **31个编号场景（1～31）**，编号与文件映射以 `example_groups.tsv` 为准。
-`MAIN.ERB` 将 1～31 直接分派到同号 `EXAMPLE_SCENE_01`～`EXAMPLE_SCENE_31`；
+编号约定：当前只有 **32个编号场景（1～32）**，编号与文件映射以 `example_groups.tsv` 为准。
+`MAIN.ERB` 将 1～32 直接分派到同号 `EXAMPLE_SCENE_01`～`EXAMPLE_SCENE_32`；
 旧场景入口、`--case`、`-2` 选择通道及旧编号别名均已移除。历史日志中的
 `TRAIN68`、`IMAGE32`、`LOAD40`、`group=67` 等是稳定断言标签，不是可运行编号；
 历史材料提到的“组35”即现有场景21的文档冒烟来源，也不构成兼容入口。
@@ -17,7 +17,7 @@
 | 路径 | 作用 |
 | --- | --- |
 | `example/` | 可运行的 era 游戏（CSV + ERB），测试载体 |
-| `example/ERB/01_*.ERB`～`31_*.ERB` | 31个实际场景（同号入口与语义断言） |
+| `example/ERB/01_*.ERB`～`32_*.ERB` | 32个实际场景（同号入口与语义断言） |
 | `example/CSV/CSTR.csv` | CSTR 的列名表（`自我介绍`）。缺它则 CSV 里的 `CSTR,自我介绍,…` 无处落名，按名字读 `CSTR:i:自我介绍` 取不到值 |
 | `example/CSV/Chara/Chara{0,1,2}.csv` | 三个角色模板。场景24 要求「三名角色来自三个不同模板」，否则会把「路径」问题和「逐角色变量按模板共享」的存储问题混在一起 |
 | `example/ERB/21_DOC_SMOKE.ERB` | **自动生成**的文档语义冒烟组（由 `data/doc_smoke.tsv` 渲染，勿手改） |
@@ -26,8 +26,8 @@
 | `data/emuera_ee_cmds.txt` | EmueraEE 扩展命令清单（**命令/桩与式中函数都在扩展侧** `src/eraengine/GameProc/ee_extension.cpp` 经 `ExtensionRegistry`（`reg`/`regExpr`）逐一登记，AST 声明经 `ExtensionAstAdapter` 注入；式中函数如 `EXISTFUNCTION`/`GETDOINGFUNCTION`/`GETDISPLAYLINE` 亦在此实现，声明由 `ExtensionAstAdapter` 注入运行期扩展函数表。**扩展系统变量**（`DAYNAME`/`TIMENAME`/`MONEYNAME` 及 `DAY`/`TIME`/`MONEY` 名表）亦在此经 `ast.declareVariable`/`ast.declareNameTable` 登记进运行期扩展变量表 `system_variables.h`。本文件仍为覆盖组名单来源） |
 | `data/coverage_report.txt` | 覆盖率报告（生成） |
 | `data/doc_smoke.tsv` | 文档语义清单：前 6 列兼容旧格式，第 7 列 `expected` 可填 `int:<值>`/`str:<值>` 生成语义断言 |
-| `run_example.sh` | 运行同号场景；默认、`0` 或 `--all` 运行完整31场景 |
-| `example_groups.tsv` / `example_groups.py` | 场景编号/名称/文件注册表与全量调度（当前 31 项）；`--check-groups` 静态一致性检查 |
+| `run_example.sh` | 运行同号场景；默认、`0` 或 `--all` 运行完整32场景 |
+| `example_groups.tsv` / `example_groups.py` | 场景编号/名称/文件注册表与全量调度（当前 32 项）；`--check-groups` 静态一致性检查 |
 | `example/ERB/MIGRATED_CONTRACTS.ERB` / `MUTABILITY.ERB/.ERH` | C++ 可观察行为迁移契约与变量可变性 helpers |
 | `run_example_contracts.py` | 按具名函数隔离执行会终止、报错或重启的契约 |
 | `export_command_tables.py` | 从 C# 源码导出上述命令清单 |
@@ -323,7 +323,7 @@ LOADDATA、LOADGLOBAL。普通/全局存档均由独立 CLI 进程写入和读�
 `test_qml_console`（Quick Test）、`test_ast_span`/`test_parse_diagnostic`（`QTEST_MAIN`）、
 `test_g_drawing`（要 `QGuiApplication`）、`test_save_variable_map`（含第二个 hash 种子跑法）。
 
-CTest 注册 `test_example_1`～`test_example_31`（标签 `示例脚本`），每项运行同号场景。
+CTest 注册 `test_example_1`～`test_example_32`（标签 `示例脚本`），每项运行同号场景。
 `test_example_runner` 合并检查场景注册表、MAIN 直接分派与 runner 契约；
 `test_erb_fixture_roles` 保留夹具角色闸门。CTest 不再注册重复全量的 `test_example_0`，
 也不单列 `test_example_groups`；完整运行只需选择 `示例脚本` 标签。
@@ -365,14 +365,15 @@ C# 参考依据：`Emuera/GameProc/ErbLoader.cs:345-352`（函数标签后才接
 
 ```bash
 cmake --build build --target test_cli
-./test/run_example.sh             # 默认0：完整运行30场景
+./test/run_example.sh             # 默认0：完整运行32场景
 ./test/run_example.sh 0           # 与 --all 相同
 ./test/run_example.sh --all       # 包括输入、配置、终止和隔离契约
-./test/run_example.sh --list      # 列出31场景的编号、名称和文件
+./test/run_example.sh --list      # 列出32场景的编号、名称和文件
 ./test/run_example.sh 7           # TRY列表与FUNC
 ./test/run_example.sh 13          # 输入、等待与鼠标
 ./test/run_example.sh 29          # PRINTC定宽与按钮布局
 ./test/run_example.sh 30          # CSV多维变量下标
+./test/run_example.sh 32          # FINDCHARA 命名元素下标
 ./test/run_example.sh --check-groups  # 无需编译，检查文件/菜单/直接分派
 ```
 
@@ -391,7 +392,7 @@ QT_QPA_PLATFORM=offscreen ERA_BUILD_DIR=/tmp/build/Local_PC-Release ./test/run_e
 ctest --test-dir /tmp/build/Local_PC-Release -R '^test_example_26$' --output-on-failure
 ```
 
-本场景进入默认完整30场景，沿用现有 `run_example.sh` 与 `check_erb_fixtures.py`。
+本场景进入默认完整32场景，沿用现有 `run_example.sh` 与 `check_erb_fixtures.py`。
 ERB 入口累计四部分失败数，并核对 ASSERT helpers 实际执行的数量；runner 要求恰好一次
 `[SEMANTICS] group=67 assertions=226 expected=226 failures=0` 完成记录，防止少跑、重复或提前退出。
 静态夹具检查核对唯一断言名、数量及失败数累加，覆盖报告直接从 ERB 统计，无独立清单或校验脚本。
@@ -400,9 +401,9 @@ ERB 入口累计四部分失败数，并核对 ASSERT helpers 实际执行的数
 这些测试固定了共享数组读取器的边界：多维 SUMARRAY/STRJOIN 保留固定前缀、按末维长度读取，
 REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达式只求值一次。
 
-## 31个编号场景与执行约定
+## 32个编号场景与执行约定
 
-`example_groups.tsv` 是编号、名称和文件映射的唯一来源。31个编号 ERB 文件各有一个
+`example_groups.tsv` 是编号、名称和文件映射的唯一来源。32个编号 ERB 文件各有一个
 同号 `@EXAMPLE_SCENE_NN` 入口，`MAIN.ERB` 直接调用该入口；普通 helper 在所属场景的
 同一 CLI 进程中依次执行并累计失败数，不再按历史片段另起进程。
 
@@ -439,10 +440,11 @@ REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达�
 | 29 | PRINTC定宽与按钮布局 | `29_PRINTC_LAYOUT.ERB` |
 | 30 | CSV多维变量下标 | `30_CSV_INDEX.ERB` |
 | 31 | 角色排序（SORTCHARA） | `31_SORTCHARA.ERB` |
+| 32 | FINDCHARA命名元素下标 | `32_FINDCHARA_NAMED_INDEX.ERB` |
 
 `run_example.sh N` 为每个场景建立完整临时游戏副本，存档、图片和配置都在副本内读写；
-完成后清理。默认、`0` 与 `--all` 都按编号运行完整31场景，并继续收集其它场景的失败。
-原生菜单的0只提示使用 shell 全量入口；1～31直接分派，完整验收使用 runner，
+完成后清理。默认、`0` 与 `--all` 都按编号运行完整32场景，并继续收集其它场景的失败。
+原生菜单的0只提示使用 shell 全量入口；1～32直接分派，完整验收使用 runner，
 由它提供专用输入、配置、负向加载及隔离契约。
 
 场景11在副本中开启二进制存档，LOADDATA 清栈后的断言在加载钩子继续；
@@ -635,7 +637,7 @@ FL 的连续 XPath 谓词、`text()`、并集以及外部 XSD 不属于这次变
 
 运行 `ERA_BUILD_DIR=<构建目录> ./test/run_example.sh 22`，或
 `ctest --test-dir <构建目录> -R '^test_(example_22|extension_registry|extension_roundtrip)$' --output-on-failure`。
-场景22包含在默认完整30场景中；数量断言位于调用者，检查 helper 返回后实际执行的断言数，避免整体漏调或提前返回后假绿。
+场景22包含在默认完整32场景中；数量断言位于调用者，检查 helper 返回后实际执行的断言数，避免整体漏调或提前返回后假绿。
 
 ### 为此改动的引擎行为（两处，都会影响所有扩展）
 
@@ -680,7 +682,7 @@ EmueraEE·私家改造版 readme**，不参考本移植实现：
   PRI→普通→LATER 顺序、#SINGLE 返回 1 跳过本组、#ONLY 终止事件。
 
 这些断言编码规范行为，历史记录在2026-10通过；现在分别由场景4、5、15执行，
-均包含在默认完整30场景中。事件入口的终止流程由具名隔离契约检查。
+均包含在默认完整32场景中。事件入口的终止流程由具名隔离契约检查。
 
 本轮（2026-10）为让相关文档契约转绿而对移植做的修复：
 
@@ -998,7 +1000,7 @@ ToolTip 说明：
 | `GSETBRUSH` | `QColor(int)`（当 RGB，丢 alpha） | ARGB（`Color.FromArgb` 同义） |
 | `GFILLRECTANGLE` | 把第 2 实参当颜色、矩形整体后移一位 | `GFILLRECTANGLE id, x, y, w, h`（**无颜色实参**），用 `GSETBRUSH` 的画刷填充 |
 
-运行：`./test/run_example.sh 19`；包含在默认、`0` 和 `--all` 的完整30场景中。
+运行：`./test/run_example.sh 19`；包含在默认、`0` 和 `--all` 的完整32场景中。
 
 ## 字符串 `=` 赋值的「带引号字面量」（2026-10 修正）
 
@@ -1434,4 +1436,4 @@ DELDATA 41
 `ADDCHARA 0,1,0,1,0` 的顺序、`DELCHARA 1,3` 和 `3,1` 的原始下标语义，
 以及 `DELCHARA 0,CHARANUM-1` 的参数在删除前求值。名字直接赋值，
 不依赖外部游戏 CSV。组末清空角色并恢复模板0/1/2和 MASTER=TARGET=0、ASSI=-1。
-运行 `bash test/run_example.sh 23`，也纳入默认完整30场景；无需游戏程序或DBus。
+运行 `bash test/run_example.sh 23`，也纳入默认完整32场景；无需游戏程序或DBus。

@@ -1,6 +1,8 @@
 # C# Emuera 绘制机制
 
 > 本文记录 C# Emuera 参考实现的绘制语义，来源是仓库内的 `emuera.em/Emuera/` 源码。它描述 C# 的实际实现，供 Qt/C++ 移植时对照。
+>
+> 文字的测宽、折行、对齐与 `PRINTC` 定宽见 [`CSharp排版机制.md`](CSharp排版机制.md)。
 
 ## 绘制对象和数据流
 

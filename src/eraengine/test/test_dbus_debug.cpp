@@ -531,6 +531,88 @@ void csvInspection() {
               && !engine.hasError(), "CSV probes leave original input resumable");
 }
 
+void builtinCsvIndices() {
+    for (const bool configured : {false, true}) {
+        QTemporaryDir directory;
+        check(directory.isValid(), "Create CSV multidimensional game directory");
+        if (!directory.isValid()) return;
+        check(writeFile(directory.filePath("CSV/GameBase.csv"),
+                        "コード,1\nバージョン,1\nタイトル,CSV indices\n"), "Write index game metadata");
+        if (configured)
+            check(writeFile(directory.filePath("CSV/VariableSize.csv"),
+                            "DITEMTYPE,2,5\nDA,2,3\nTA,2,3,4\n"), "Write asymmetric CSV shapes");
+        check(writeFile(directory.filePath("ERB/MAIN.ERB"),
+                        "@SYSTEM_TITLE\nDITEMTYPE:1:0 = 5\nDA:0:1 = 9\n"
+                        "TA:0:0:0 = 11\nTA:0:1:0 = 22\nTA:0:0:1 = 33\nTA:1:0:0 = 44\n"
+                        "INPUT\nFLAG:90 = RESULT\nWAIT\n"), "Write normal ERB multidimensional assignments");
+        EraEngine engine;
+        engine.getSystemStateMachine()->setPacingEnabled(false);
+        engine.loadAsync(directory.path());
+        engine.reload();
+        engine.runSystem();
+        EraDBusDebug debug(&engine);
+        check(!engine.hasError() && engine.getConsole()->inputKind() == "INPUT",
+              "Normal CSV index game reaches INPUT");
+        PendingInput pending(engine, debug);
+        const auto expect = [&](const QString& expression, const QString& expected) {
+            value(debug.evalExpression(expression), "integer", expected);
+            check(debug.evalVar(expression).contains("int=" + expected),
+                  "Legacy debugger retains CSV coordinates: " + expression);
+        };
+        const auto cells = [&](const QString& origin, const QString& middle, const QString& last) {
+            expect("DITEMTYPE:1:0", "5");
+            expect("DITEMTYPE:1:1", "0");
+            expect("DITEMTYPE:0:0", "0");
+            expect("DA:0:0", "0");
+            expect("DA:0:1", "9");
+            expect("DA:0:2", "0");
+            expect("DA:1:1", "0");
+            expect("TA:0:0:0", origin);
+            expect("TA:0:1:0", middle);
+            expect("TA:0:0:1", last);
+            expect("TA:0:1:1", "0");
+            expect("TA:1:0:0", "44");
+        };
+        cells("11", "22", "33");
+        expect("VARSIZE(\"DITEMTYPE\", 0)", configured ? "2" : "1000");
+        expect("VARSIZE(\"DITEMTYPE\", 1)", configured ? "5" : "1000");
+        expect("VARSIZE(\"DA\", 0)", configured ? "2" : "100");
+        expect("VARSIZE(\"DA\", 1)", configured ? "3" : "100");
+        for (int dimension = 0; dimension < 3; ++dimension)
+            expect(QStringLiteral("VARSIZE(\"TA\", %1)").arg(dimension),
+                   configured ? QString::number(dimension == 0 ? 2 : dimension == 1 ? 3 : 4) : "100");
+        const auto command = [&](const QString& text) {
+            check(success(debug.executeCommand(text)).value("executed").toBool(),
+                  "Diagnostic CSV assignment executes: " + text);
+            pending.unchanged(text);
+        };
+        command("TA:0:1:0 = 55");
+        cells("11", "55", "33");
+        command("TA:0:0:1 = 66");
+        cells("11", "55", "66");
+        command("TA:0:0:0 += 1");
+        cells("12", "55", "66");
+        command("DITEMTYPE:1:1 = 7");
+        expect("DITEMTYPE:1:0", "5");
+        expect("DITEMTYPE:1:1", "7");
+        expect("DITEMTYPE:1:2", "0");
+        command("DA:0:2 = 8");
+        expect("DA:0:0", "0");
+        expect("DA:0:1", "9");
+        expect("DA:0:2", "8");
+        command("VARSIZE TA");
+        auto* storage = engine.getVariableStorage();
+        check(storage->getResult(0) == (configured ? 2 : 100)
+                  && storage->getResult(1) == (configured ? 3 : 100)
+                  && storage->getResult(2) == (configured ? 4 : 100),
+              "VARSIZE command retains each CSV axis after diagnostic writes");
+        pending.unchanged("all multidimensional probes");
+        debug.sendInput(8);
+        check(storage->getFlag(90) == 8 && engine.getConsole()->inputKind() == "WAIT"
+                  && !engine.hasError(), "CSV index probes preserve input continuation");
+    }
+}
+
 void noEngineGuards() {
     EraDBusDebug debug(nullptr);
     for (const QString& text : {debug.evalExpression("0"), debug.evalFunction("ABS(0)"),
@@ -550,6 +632,7 @@ int main(int argc, char* argv[]) {
     sharedSemanticContracts();
     forwardFunctionContracts();
     csvInspection();
+    builtinCsvIndices();
     std::fprintf(stderr, "test_dbus_debug: %d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
 }

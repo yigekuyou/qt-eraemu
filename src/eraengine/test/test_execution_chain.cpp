@@ -182,6 +182,47 @@ int main(int argc, char* argv[]) {
     runner.runSlice(4096, 1000);
     check(printed.size() == 3, "one execution slice crosses consecutive print instructions");
 
+    // New cell/single-line signals must count as output in event-loop slices.
+    // Use two slices per case to verify the flag is reset after a printing slice.
+    for (const QString& command : QStringList{
+             "PRINTC payload", "PRINTLC payload", "PRINTCD payload", "PRINTLCD payload",
+             "PRINTSINGLE payload", "PRINTSINGLED payload"}) {
+        for (const QString& mode : QStringList{"text", "empty", "skip"}) {
+            VariableStorage values;
+            ProcessState sliceState;
+            EraParseTable sliceTable(&sliceState);
+            ExpressionEvaluator sliceEvaluator;
+            ExecutionEngine sliceEngine(&values, nullptr);
+            sliceEngine.setParseTable(&sliceTable);
+            sliceEngine.setExpressionEvaluator(&sliceEvaluator);
+            sliceTable.setExpressionEvaluator(&sliceEvaluator);
+            sliceTable.setVariableStorage(&values);
+            ScriptRunner sliceRunner(&sliceTable, &sliceEngine, &sliceState, &values);
+            sliceRunner.setExpressionEvaluator(&sliceEvaluator);
+            QStringList errors;
+            QObject::connect(&sliceEngine, &ExecutionEngine::errorOccurred,
+                             [&](const QString& message) { errors.append(message); });
+            QObject::connect(&sliceRunner, &ScriptRunner::errorOccurred,
+                             [&](const QString& message) { errors.append(message); });
+            const QString instruction = mode == "empty" ? command.section(' ', 0, 0) : command;
+            const QStringList source = {"@SLICE", "SKIPDISP " + QString(mode == "skip" ? "1" : "0"),
+                                        instruction, "ONEINPUT", "ONEINPUT"};
+            check(sliceTable.loadScript("slice", buildLines(sliceTable, source)),
+                  "load slice fixture: " + command + " / " + mode);
+            sliceTable.markLoadComplete();
+            sliceTable.setEntryPoint("SLICE");
+            sliceState.setExecState(ExecState::Continue);
+            check(sliceRunner.runSlice(4096, 1000) == ExecState::WaitInput && errors.isEmpty(),
+                  "printing slice reaches ONEINPUT: " + command + " / " + mode);
+            check(sliceRunner.printedInSlice() == (mode == "text"),
+                  "slice output flag: " + command + " / " + mode);
+            sliceRunner.onInputProvided(0);
+            check(sliceRunner.runSlice(4096, 1000) == ExecState::WaitInput
+                      && !sliceRunner.printedInSlice(),
+                  "next slice resets output flag: " + command + " / " + mode);
+        }
+    }
+
     // =====================================================================
     // EE 扩展命令的状态语义（ProcessState / ExecutionEngine 侧，可离线断言）
     // =====================================================================

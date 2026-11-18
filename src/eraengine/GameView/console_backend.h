@@ -385,12 +385,15 @@ public:
     void setStageCanvasRows(int rows);
     [[nodiscard]] int lineHeight() const { return m_lineHeight; }
     [[nodiscard]] int fontSize() const { return m_layout.fontSize(); }
-    // 是否由 C++ 折行。默认 false：**容器自由渲染位置**，C++ 只给区块与位置数据
+    // 独立后端默认不折行；EraEngine 启用普通 PRINT 折行，单行输出单独绕过。
     void setWrappingEnabled(bool on) { m_wrapLines = on; }
     [[nodiscard]] bool wrappingEnabled() const { return m_wrapLines; }
 
     // ---- 显示写入接口（对齐 C# EmueraConsole.Print）----
     Q_INVOKABLE void print(const QString& text);                  // 追加文本（不换行）
+    // PRINTC seals the cell separately so automatic buttons cannot absorb adjacent PRINTs.
+    void printCell(const QString& text, bool defaultColor = false);
+    void printSingleLine(const QString& text, bool defaultColor = false, bool temporary = false);
     Q_INVOKABLE void printPlain(const QString& text);             // 整段不可点击（PRINTPLAIN）
     // PRINTD 系（C# IsPrintDFunction / EmueraConsole.Style 的「SETCOLOR を無視」）：
     // 这一行用 Config.ForeColor（QML 的 root.foreColor），字体样式/字体名照旧；

@@ -29,6 +29,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
+#include <algorithm>
 
 #include "ast/script_time.h"
 #include <QTimeZone>
@@ -100,6 +101,193 @@ int main(int argc, char* argv[]) {
     ScriptRunner runner(&table, &engine, &state, &storage);
     runner.setExpressionEvaluator(&evaluator);
     runner.setStepLimit(200000);   // 死循环保护（回归用）
+
+    // Group 74: use the production config -> instruction -> backend path.
+    {
+        EraEngine host;
+        auto* printer = host.getExecutionEngine();
+        auto* console = host.getConsole();
+        const AstResolver resolve = [&host](const QString& expr) {
+            return compileFixture(*host.getParseTable(), expr);
+        };
+        const auto run = [&](const QString& command) {
+            check(printer->executeInstruction(AstBuilder::build(command, {}, resolve)), command);
+        };
+        host.setConfigValue(QStringLiteral("PRINTCの文字数"), "28");
+        host.setConfigValue(QStringLiteral("PRINTCを並べる数"), "4");
+        console->setGridColumns(122);
+        check(printer->printCLength() == 28 && console->wrappingEnabled(),
+              "PRINTC layout reads current config and enables ordinary wrapping");
+        const auto lengthAst = resolve("PRINTCLENGTH()");
+        check(lengthAst && host.getExpressionEvaluator()->evaluate(
+                  *lengthAst, host.getVariableStorage(), nullptr).toLongLong() == printer->printCLength(),
+              "PRINTCLENGTH and padding share the same configured width");
+        run("PRINTC abc"); run("PRINTL");
+        check(console->displayLineText(0) == QString(25, QLatin1Char(' ')) + "abc",
+              "PRINTC right-aligns ASCII to configured width 28");
+        run("PRINTLC abc"); run("PRINTLC de"); run("PRINTL");
+        check(console->displayLineText(1) == "abc" + QString(26, QLatin1Char(' '))
+                  + "de" + QString(27, QLatin1Char(' ')),
+              "PRINTLC left-aligns consecutive cells to width 29");
+        run(QStringLiteral("PRINTC 能力表示[400]")); run("PRINTL");
+        check(console->displayLineText(2) == QString(15, QLatin1Char(' ')) + QStringLiteral("能力表示[400]"),
+              "PRINTC counts CJK as two columns");
+        check(printer->padPrintC("1234567890123456789012345678", true)
+                  == "1234567890123456789012345678"
+                  && printer->padPrintC("123456789012345678901234567890", true)
+                  == "123456789012345678901234567890",
+              "PRINTC preserves strings at or above its threshold");
+        const int emptyBase = console->lineCount();
+        host.getVariableStorage()->setGlobalStr1DInCurrentFrame("RESULTS", 0, QString());
+        run("PRINTFORMC %RESULTS:0%"); run("PRINTFORMLC %RESULTS:0%");
+        check(console->currentLineEmpty() && console->lineCount() == emptyBase,
+              "empty PRINTC/PRINTLC leaves the print buffer and line count untouched");
+        run("PRINTS \"x\""); run("PRINTL");
+        check(console->buffer().at(emptyBase).plainText() == "x", "empty PRINTC contributes no padding");
+        host.setConfigValue(QStringLiteral("PRINTCの文字数"), "31");
+        check(printer->padPrintC("abc", true).size() == 31, "padding follows subsequent config changes");
+        host.setConfigValue(QStringLiteral("PRINTCの文字数"), "28");
+
+        console->clearAll();
+        for (int i = 300; i < 308; ++i) run(QStringLiteral("PRINTC 甲[%1]").arg(i));
+        run("PRINTL");
+        check(console->buffer().count() == 2 && console->logicalLineCount() == 1,
+              "eight 28-column PRINTC buttons wrap into two physical rows");
+        int buttons = 0;
+        bool geometry = true;
+        for (int row = 0; row < console->buffer().count(); ++row) {
+            const auto& line = console->buffer().at(row);
+            geometry &= line.segments.size() == 4;
+            for (const auto& segment : line.segments) {
+                geometry &= segment.isButton && segment.intValue == 300 + buttons
+                    && segment.cols == 28 && segment.col == (buttons % 4) * 28;
+                ++buttons;
+            }
+            for (const auto& block : console->lineBlocks(row)) {
+                const auto map = block.toMap();
+                geometry &= map.value("col").toInt() + map.value("cols").toInt() <= 122;
+            }
+        }
+        check(buttons == 8 && geometry, "all eight buttons retain cell boundaries, values and visible coordinates");
+        console->updatePointer(1.5, 1.0);
+        check(console->pointingButton() == "304", "wrapped button padding remains a clickable part of its cell");
+        console->clearAll();
+        run("PRINT prefix"); run("PRINTC abc"); run("PRINT suffix"); run("PRINTL");
+        check(!console->hasEnabledButton(), "PRINTC without brackets never invents a button");
+
+        console->clearAll(); console->setGridColumns(4);
+        run("PRINT abcdef"); run("PRINTSINGLE 123456789"); run("PRINTL xy");
+        check(console->buffer().count() == 4 && console->buffer().at(0).plainText() == "abcd"
+                  && console->buffer().at(1).plainText() == "ef"
+                  && console->buffer().at(2).plainText() == "123456789"
+                  && console->buffer().at(3).plainText() == "xy" && console->wrappingEnabled(),
+              "PRINTSINGLE flushes pending PRINT with wrapping, commits itself once, and restores wrapping");
+        const int singleBase = console->lineCount();
+        run("PRINTSINGLE"); run("PRINTL");
+        check(console->lineCount() == singleBase + 1 && console->buffer().at(singleBase).plainText().isEmpty(),
+              "empty PRINTSINGLE emits no row while empty PRINTL preserves one blank row");
+    }
+
+    // System-generated cells share PRINTC's wrapping and hit geometry.
+    {
+        EraEngine host;
+        auto* printer = host.getExecutionEngine();
+        auto* console = host.getConsole();
+        auto* values = host.getVariableStorage();
+        const AstResolver resolve = [&host](const QString& expr) {
+            return compileFixture(*host.getParseTable(), expr);
+        };
+        const auto run = [&](const QString& command) {
+            check(printer->executeInstruction(AstBuilder::build(command, {}, resolve)), command);
+        };
+        host.setConfigValue(QStringLiteral("PRINTCを並べる数"), "4");
+        host.setConfigValue(QStringLiteral("お金の単位"), "$");
+        host.setConfigValue(QStringLiteral("単位の位置"), "1");
+        values->addChara(0);
+        values->resetItemprice();
+        values->setPalamlv(1, 100);
+        for (int i = 0; i < 4; ++i) {
+            const QString name(QChar('A' + i));
+            values->setGlobalStr1D("ITEMNAME", i, name, eravar::kGlobalScope);
+            values->setItemsales(i, 1);
+            values->setItemprice(i, i + 1);
+            values->setGlobalStr1D("PALAMNAME", i, name, eravar::kGlobalScope);
+        }
+        const auto verifyCells = [&](const QString& command, const QString& direct,
+                                     const QStringList& texts, int cellWidth, bool buttons) {
+            for (const int columns : {cellWidth * 2, cellWidth * 2 - 1}) {
+                console->clearAll();
+                console->setGridColumns(columns);
+                run(command);
+                const auto actual = console->buffer().lines();
+                const int perRow = columns / cellWidth;
+                // Buttons wrap atomically; ordinary text can split at the
+                // window edge, just as in direct PRINTC and C# PrintStringBuffer.
+                const int expectedRows = buttons ? (4 + perRow - 1) / perRow
+                                                 : (4 * cellWidth + columns - 1) / columns;
+                check(actual.size() == expectedRows,
+                      command + QString(" wraps at %1 columns").arg(columns));
+                int consumed = 0;
+                bool geometry = true;
+                for (int row = 0; row < actual.size(); ++row) {
+                    for (const auto& segment : actual.at(row).segments) {
+                        const int cell = consumed / cellWidth;
+                        const int offset = consumed % cellWidth;
+                        const int expectedCol = buttons ? (cell % perRow) * cellWidth
+                                                        : consumed % columns;
+                        const int expectedCols = buttons ? cellWidth
+                            : std::min(cellWidth - offset, columns - expectedCol);
+                        geometry &= cell < texts.size() && segment.cols == expectedCols
+                            && segment.col == expectedCol
+                            && row == (buttons ? cell / perRow : consumed / columns)
+                            && segment.col + segment.cols <= columns
+                            && segment.isButton == buttons;
+                        if (cell < texts.size()) {
+                            const QString expected = buttons
+                                ? texts.at(cell).leftJustified(cellWidth)
+                                : texts.at(cell).rightJustified(cellWidth);
+                            geometry &= segment.plainText() == expected.mid(offset, expectedCols);
+                        }
+                        if (buttons) geometry &= segment.isInteger && segment.intValue == cell;
+                        consumed += segment.cols;
+                    }
+                }
+                check(consumed == 4 * cellWidth && geometry,
+                      command + " retains alignment, padding, values and boundary coordinates");
+                if (buttons) {
+                    console->updatePointer(1.5, 0.5);
+                    check(console->pointingButton() == QString::number(perRow),
+                          "wrapped shop button starts at its cell boundary");
+                    console->updatePointer(1.5, cellWidth - 0.5);
+                    check(console->pointingButton() == QString::number(perRow),
+                          "wrapped shop button padding belongs to its cell");
+                }
+                console->clearAll();
+                for (const QString& text : texts) run(direct + ' ' + text);
+                run("PRINTL");
+                const auto& reference = console->buffer().lines();
+                bool same = actual.size() == reference.size();
+                for (int row = 0; same && row < actual.size(); ++row) {
+                    same &= actual.at(row).segments.size() == reference.at(row).segments.size();
+                    for (int col = 0; same && col < actual.at(row).segments.size(); ++col) {
+                        const auto& a = actual.at(row).segments.at(col);
+                        const auto& b = reference.at(row).segments.at(col);
+                        same &= a.plainText() == b.plainText() && a.col == b.col
+                            && a.cols == b.cols && a.isButton == b.isButton
+                            && a.intValue == b.intValue;
+                    }
+                }
+                check(same, command + " matches direct " + direct + " cell layout");
+            }
+        };
+        host.setConfigValue(QStringLiteral("PRINTCの文字数"), "10");
+        verifyCells("PRINT_SHOPITEM", "PRINTLC",
+                    {"[0] A($1)", "[1] B($2)", "[2] C($3)", "[3] D($4)"}, 11, true);
+        host.setConfigValue(QStringLiteral("PRINTCの文字数"), "24");
+        verifyCells("PRINT_PALAM 0", "PRINTC",
+                    {"A[..........]     0", "B[..........]     0",
+                     "C[..........]     0", "D[..........]     0"}, 24, false);
+    }
 
     // Exercise the production SETFONT -> GETFONT -> backend style wiring, including
     // multiple pending PRINTs on one line. No installed font is required.

@@ -6,6 +6,9 @@
 设计原则：**用例清单来自 C# 权威源码**（Emuera 原版 + EmueraEE），
 不依赖本移植的 C++ 表 —— 这样才能反过来发现移植缺了什么。
 
+编号约定：本文后续历史回归说明中的“组N”和文件名前缀指**内部旧场景号**；
+公开主题号以“30个主题组与旧场景映射”表为准，精确复现历史场景请使用 `--case N`。
+
 ## 目录
 
 | 路径 | 作用 |
@@ -20,7 +23,8 @@
 | `data/emuera_ee_cmds.txt` | EmueraEE 扩展命令清单（**命令/桩与式中函数都在扩展侧** `src/eraengine/GameProc/ee_extension.cpp` 经 `ExtensionRegistry`（`reg`/`regExpr`）逐一登记，AST 声明经 `ExtensionAstAdapter` 注入；式中函数如 `EXISTFUNCTION`/`GETDOINGFUNCTION`/`GETDISPLAYLINE` 亦在此实现，声明由 `ExtensionAstAdapter` 注入运行期扩展函数表。**扩展系统变量**（`DAYNAME`/`TIMENAME`/`MONEYNAME` 及 `DAY`/`TIME`/`MONEY` 名表）亦在此经 `ast.declareVariable`/`ast.declareNameTable` 登记进运行期扩展变量表 `system_variables.h`。本文件仍为覆盖组名单来源） |
 | `data/coverage_report.txt` | 覆盖率报告（生成） |
 | `data/doc_smoke.tsv` | 文档语义清单：前 6 列兼容旧格式，第 7 列 `expected` 可填 `int:<值>`/`str:<值>` 生成语义断言 |
-| `run_example.sh` | 运行示例（唯一需要的入口） |
+| `run_example.sh` | 运行30主题、默认自动路径或 `--case` 精确复现 |
+| `example_groups.tsv` / `example_groups.py` | 30主题映射与逐进程执行；`--check-groups` 静态覆盖检查 |
 | `export_command_tables.py` | 从 C# 源码导出上述命令清单 |
 | `gen_coverage.py` | 依据清单出**覆盖率报告**（不生成 ERB） |
 | `gen_doc_smoke.py` | 从 `data/**/*.md` 的签名与用法合成调用 → 草稿 + 渲染 `35_DOC_SMOKE.ERB` |
@@ -81,7 +85,7 @@ QML 测试检查实际 Alpha 合成像素。接口、范围与 HTML `bgcolor` �
 
 ## 图片合成、清除和源 G 生命周期回归
 
-运行 `bash test/run_example.sh 32`，或 `ctest --test-dir build -R '^test_example_0$' --output-on-failure`。
+运行 `bash test/run_example.sh --case 32`，或 `ctest --test-dir build -R '^test_example_0$' --output-on-failure`。
 组32在临时游戏副本中执行 GSAVE/GLOAD，不改共享夹具的存档；必须完成303条语义断言、
 执行数量校验并输出 `[IMAGE32] completed assertions=303 expected=303 failures=0`。
 其中54条补充画笔/字体状态、实线与虚线像素、文字实际落像素与测量返回通道、
@@ -155,14 +159,14 @@ C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向
   SELECTCOM/PREVCOM/NEXTCOM、各阶段复位时机、双角色数值与字符串，以及存档后污染内存再读回。
   C# 在 SOURCE_CHECK 返回后清空全角色 SOURCE，不能提前清，也不能把它保存成上一轮残值。
   普通存档恢复变量数据；LOADDATA 清除原调用栈并转入加载钩子，不恢复训练菜单的执行位置。
-- 运行 `bash test/run_example.sh 24` 或 `bash test/run_example.sh 68`；
-  CTest 名为 `test_train_save_flow`。组68必须到达零失败完成记录且末帧包含74条唯一PASS，
+- 运行 `bash test/run_example.sh --case 24` 或 `bash test/run_example.sh --case 68`；
+  CTest 主题入口为 `test_example_27`。组68必须到达零失败完成记录且末帧包含74条唯一PASS，
   存档写入临时复制的游戏目录并在测试后删除，不触碰已有存档。组40同样隔离执行。
 - 组68涉及 BEGIN/LOADDATA 清栈，独立运行；组0包含组24的Train.csv查表检查。
   原组19仍检验标题流程中非法调用DOTRAIN，与有无Train.csv无关。
 
 组71 `71_CLOTHES_PREVIEW.ERB` 检查服装预览的 HTML 回读与行重排，运行
-`bash test/run_example.sh 71`（CTest：`test_clothes_preview`）。使用自包含的原创服装正反图后，
+`bash test/run_example.sh --case 71`（CTest：`test_example_28`）。使用自包含的原创服装正反图后，
 按 `HTML_GETPRINTEDSTR(0) → CLEARLINE → 拼入 nonbutton 文字 → HTML_PRINT`
 重排，检查图片保留、背面直接输出对照和资源像素。
 `example/resources/clothes71_atlas.png` 是 448×280 PNG；同名 CSV 将其裁为
@@ -195,7 +199,7 @@ C++ 回归覆盖倒序逻辑行、折行、
 资源存在但不显示，以及支持组合仍能生成图像 HTML；不要求游戏为不支持组合强制绘图。
 
 组70 `70_TRAIN_BUTTONS.ERB` 复用真实系统训练流程，运行
-`bash test/run_example.sh 70`（CTest：`test_train_buttons`，注入 `70,b,b,b,166,440`）：
+`bash test/run_example.sh --case 70`（CTest：`test_example_28`，注入 `70,b,b,b,166,440`）：
 
 - 第一轮只显示系统按钮 `等待[166]`；真实点击后直接执行 `COM440`，不经过 USERCOM。
 - 第二轮另显示脚本按钮 `等待[440]`；真实点击后由 USERCOM 备档 `TFLAG:3`，
@@ -235,7 +239,7 @@ C++ 回归覆盖倒序逻辑行、折行、
 `test_private_scope_table` 同时覆盖这两类边界。
 
 组69 `69_USERCOM_VARIABLES.ERB` 自建 eraTW 菜单缩微，运行
-`bash test/run_example.sh 69`（CTest：`test_usercom_variables`）：
+`bash test/run_example.sh --case 69`（CTest：`test_example_27`）：
 
 - 稀疏 CSV 编号 `CFLAG:現在位置=300`、`TEQUIP:体位=110`、`TALENT:幼稚=151`，
   比较数字/名称下标、省略 TARGET、非零且不同的 MASTER/TARGET 及切换角色。
@@ -283,15 +287,17 @@ LOADDATA、LOADGLOBAL。普通/全局存档均由独立 CLI 进程写入和读�
 二进制文件，验证 MAP 内容/顺序、XML 删除/恢复、DT 行内容/ID与列类型。
 所有存档及 ID 对照文本都在临时目录，完成后删除。
 
-单组仍用 `bash test/run_example.sh <组号>`。CTest 统一通过 `test_example_0`
-执行自动路径，不再单独注册其中的组5、7、41～45、47、48，以及图像组32、
-扩展组39、语义组67；组0同时核对组32和67的完整执行记录，并执行隔离扩展生命周期。
-组55会重置角色、组40会清空调用栈，分别保留 `test_example_55`、`test_example_40`。
-组68～71也保留独立入口，它们不在组0中。可运行：
+公开入口现为30个主题，完整映射见下表；`bash test/run_example.sh <主题号>` 会按映射
+逐场景启动独立 CLI 进程，不合并角色初值、专用输入或清空调用栈的流程。
+`--case <旧场景号>` 精确复现单个场景。场景编号与文件名前缀稳定，便于查旧日志。
+CTest 注册 `test_example_1`～`test_example_30`（标签 `example`）和静态映射检查
+`test_example_groups`；保留聚合入口 `test_example_0`（标签 `example_auto`），
+运行原自动路径及独立的74、75。不同主题共享夹具的执行由 CTest 资源锁串行保护。
 
 ```sh
 cmake --build build --target test_cli
-ctest --test-dir build -R '^test_example_(0|40|55)$' --output-on-failure
+ctest --test-dir build -L '^example$' --output-on-failure
+ctest --test-dir build -R '^test_example_0$' --output-on-failure
 ```
 
 C++ 中与上表等价的脚本结果断言已删除，继续保留 AST/PC/步数限制、错误信号、
@@ -318,18 +324,22 @@ C# 参考依据：`Emuera/GameProc/ErbLoader.cs:345-352`（函数标签后才接
 ## 快速开始
 
 ```bash
-# 1) 编译（含测试用 CLI）
 cmake --build build --target test_cli
-
-# 2) 运行全部自动组（1..10、14、16、17、23..28 + 汇总）
-./test/run_example.sh
-
-# 3) 只跑某一组
-./test/run_example.sh 5     # TRY*LIST + FUNC/ENDFUNC
-./test/run_example.sh 11    # 输入族（需 test_cli 自动喂输入）
+./test/run_example.sh             # 默认0：原自动路径，再独立跑74、75
+./test/run_example.sh --all       # 完整运行30主题的全部场景（包括破坏性/交互场景）
+./test/run_example.sh --list      # 列出30主题与旧场景映射
+./test/run_example.sh 7           # 主题7：TRY列表与FUNC（旧场景5）
+./test/run_example.sh 13          # 主题13：输入、等待与鼠标（旧11、15）
+./test/run_example.sh 29          # 主题29：PRINTC布局（旧74）
+./test/run_example.sh 30          # 主题30：CSV多维下标（旧75）
+./test/run_example.sh --case 74   # 精确复现旧场景74
+./test/run_example.sh --case 75   # 精确复现旧场景75
+./test/run_example.sh --check-groups  # 无需编译，检查菜单/映射/覆盖完整性
 ```
 
-退出码：`0` = 渲染自检无异常 **且** 全部断言通过；非 0 = 有失败。
+退出码：`0` 表示请求的每个场景都通过自己的断言与完成判据；任一场景失败则总结果非0，
+其余场景继续执行以收集完整结果。`EMIERA_TEST_CLI` / `ERA_TEST_CLI` 可直接指定 CLI，
+也可设置 `ERA_BUILD_DIR` 使用指定构建目录。
 
 ## 真实游戏用法的语义边界回归
 
@@ -338,7 +348,7 @@ FL 容器 64 条、eraTW 控制流与字符串 56 条、eraMegaten 名单与聚�
 来源与参考契约见 [数据说明](data/README.md#真实游戏用法的边界断言)。夹具自包含，无外部游戏运行依赖。
 
 ```bash
-QT_QPA_PLATFORM=offscreen ERA_BUILD_DIR=/tmp/build/Local_PC-Release ./test/run_example.sh 67
+QT_QPA_PLATFORM=offscreen ERA_BUILD_DIR=/tmp/build/Local_PC-Release ./test/run_example.sh --case 67
 ctest --test-dir /tmp/build/Local_PC-Release -R '^test_example_0$' --output-on-failure
 ```
 
@@ -351,81 +361,76 @@ ERB 入口累计四部分失败数，并核对 ASSERT helpers 实际执行的数
 这些测试固定了共享数组读取器的边界：多维 SUMARRAY/STRJOIN 保留固定前缀、按末维长度读取，
 REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达式只求值一次。
 
-## 测试组
+## 30个主题组与旧场景映射
 
-| 组 | 内容 |
-| --- | --- |
-| 1 | 变量 · 赋值 · 数组 · 常量 |
-| 2 | PRINT 全族 · 按钮 · 颜色 · 对齐 · REDRAW · HTML 系 |
-| 3 | 控制流 IF/SIF/SELECTCASE/循环/GOTO |
-| 4 | 调用 CALL/CALLFORM/TRYCALL/JUMP 系/CALLF/RETURN |
-| 5 | **TRYCALLLIST / TRYJUMPLIST / TRYGOTOLIST / GOTOLIST + FUNC/ENDFUNC** |
-| 6 | 字符串函数 |
-| 7 | 数值函数 · 随机数控制；私有数值/字符串数组的 `FINDELEMENT` 在 `IF/SIF` 中的条件求值、全局数组对照、嵌套调用与 `FINDLASTELEMENT`，以及 eraMegaten Persona 名单填充的独立复现（无需外部游戏；默认自动运行包含本组） |
-| 8 | CSV / 角色函数 · 角色列表操作 |
-| 9 | 存档 SAVE/LOAD/DEL/CHK · SAVEGLOBAL · SAVETEXT/LOADTEXT · SAVECHARA/LOADCHARA |
-| 11 | 输入族 · 等待（`INPUT`/`INPUTS`/`ONEINPUT`/`TINPUT`/`WAITANYKEY`/`AWAIT`…） |
-| 12 | `BEGIN`（破坏性：切换流程、不返回） |
-| 13 | `THROW`（破坏性：主动报错终止，**预期**「执行出错」） |
-| 14 | 剩余命令（`TRYGOTO`/`JUMPFORM`/`TRYCJUMPFORM`/`PRINT_RECT`/`ADDDEFCHARA`/`CALLEVENT`…） |
-| 27 | **文档语义·表达式/字面量/声明**（`example/ERB/TEST_HEADER.ERH` + `27_DOC_EXPR.ERB`，ecd/docs 规范 + C# 语义） |
-| 28 | **文档语义·SELECTCASE/循环/EE 与 eraTW 惯用法**（`28_DOC_FLOW.ERB`） |
-| 29 | **文档语义·BEGIN FIRST 事件函数流** `#PRI/#LATER/#SINGLE/#ONLY`（破坏性·单独跑，`29_DOC_EVENT.ERB`） |
-| 30 | **音频·图片（用命令随机生成素材）**（`30_ASSET_GEN.ERB`） |
-| 31 | **GETCONFIG/GETCONFIGS（emuera.config 取值）**（`31_GETCONFIG.ERB`） |
-| 32 | **通用图像处理（G / SPRITE / CBG 全族 + 真实图像文件 webp）**（`32_IMAGE.ERB`，素材 `example/resources/`；由原「组 32 CSV 精灵偏移」与「组 34 真实图像文件（webp）」合并，作者声明见 `example/resources/README_webp.md`） |
-| 33 | **`END` 是变量（`#DIM END`）不是指令**（`33_END_VARIABLE.ERB`，eraTW 角色移動 死循环回归） |
-| 35 | **文档语义冒烟**（`35_DOC_SMOKE.ERB`：由 `data/` 的 451 篇语义文档逐条生成调用——签名与参数取自文档，会写盘/结束程序/依赖音频 GUI 的条目留 `; SKIP` 注释并注明原因；需交互的条目在清单第 6 列给出要注入的输入。**单跑**：`./test/run_example.sh 35`） |
-| 38 | **EE 库 COLUMN_LIB（手写 CALL 用例）**（`38_COLUMN_LIB.ERB` + 夹具 `COLUMN_LIB.ERB/ERH`：`COLUMN*` 不是引擎命令而是 EmueraEE 附带的 ERB 库，组 35 的生成器只会写裸命令名（命中引擎名字容忍桩、什么都没跑），故这 11 条**手写**成 `CALL` 调用并断言文档语义——见下文「COLUMN 库」） |
-| 39 | **EM / Emuera.NET fork 族（`MAP_*` / `ENUM*` / `XML_*` / `DT_*`；`CALLSHARP` 除外——它是桩）**（`39_FORK_NET.ERB`，手写断言；这些命令原版是 .NET 运行期能力的封装——Dictionary / XmlDocument+XPath / DataTable——本移植**仿照语义自研**，见下文「.NET 系 fork 扩展」） |
-| 50 | **路径抽象（点地图→右栏菜单→任务→行动开始→事件）**（`50_PATH_MIN.ERB`：只抽象「CALL 链深度 / JUMP 换帧 / 整列清零紧跟逐人写 / 名单库语义」三类要素，逐变体只改一个自由度；另含 FL 名单库 `LIST_COUNT=STRCOUNT(s,",")`、`LIST_GET` 的逐字移植，用来固定「带尾逗号」这条语义） |
-| 54 | **逐角色变量作用域**（`54_CVAR_SCOPE.ERB`：同一模板创建的多个角色必须各存各的 CFLAG/TALENT/CSTR，`DELALLCHARA` 后重建不得残留。**这条是「按名单逐人打标记」唯一的前提**，红即说明上位逻辑无论怎么写都读不回自己写的那一格） |
-| 55 | **逐角色实例旁证**（`55_CVAR_INSTANCE.ERB`：组 54 问的是「是不是各存各的」，本组补三件不做就发现不了的事——① CSV 模板必须仍是**种子**（NAME/ABL/CSTR 从 `CharaN.csv` 进到新实例）；② `SORTCHARA` 必须真的按值重排（旧实现全员同值，排序是空操作也看不出来；注意 MASTER 默认 0 被钉在原位，只有 1..n-1 参与排序）；③ 跨模板仍互不影响） |
-| 56 | **点房间入室路径**（`56_EDGE_PATH.ERB`：把「点地图右侧的房间」这条路径压成三类要素——① 按钮门槛：按钮号区间 + 当前模式 + 点自己所在房间早退；② 移动：指定的模式档位下，移动完才跑入室事件；③ 事件表读取（数字→`RESULT`／字符串→`RESULTS`／空与未知列→`-1`）与事件分派（房间匹配 → 触发条件 → ONCE/已执行/停用 → 拼名调用，调用失败要 `CATCH` 住且不置已执行）。特别钉住两件容易搞错的事：`SIF cond` + `RETURN` 退的是整个分派函数（不是跳过这一行）；事件函数不存在时已执行标志必须保持 0 |
-| 57 | **结算路径**（`57_SETTLE_PATH.ERB`：把「打一场→得到结果→派生处理」压成三类要素——① 结果是 0..3 的四档量 `NONE/FIRST/SECOND/THIRD`；② 结果→处理器编号的映射，未命中表示没有处理器；③ 处理器自身的副作用，且同一处理器只处理一次。钉住三件事：结果未初始化（`NONE`）时绝不能落到 `SECOND`；同一函数里同名的 `#DIM CONST HANDLER_NO` 必须各算各的；重复结算不重复跑处理器。`TRYCCALLFORM` 成功才置「已处理」，调用失败走 `CATCH` 且不置标志） |
-| 58 | `58_TRUTH_SAVE.ERB` | 真值表（`&&`/`||` 书写顺序两种、字符串比较、`SIF` 与 `IF` 同结论）+ `SAVECHARA`/`LOADCHARA` 往返后同一模板多角色各存各的 `CFLAG`/`CSTR` |
-| 59 | **输入分派的变量结构**（`FLOW/INPUT/TREE/`，深目录：`ROOT.ERB` → `ENTRY.ERB` → `DISPATCH.ERB` → `COMMAND/{ROLE,HOUSING}.ERB` → `COMMAND/HOUSING/PANEL.ERB`，共用 `COMMON.ERH`）。把 FL3.8 的 `@FL_USERCOM` / `@HOUSING_TRAIN_INPUT` 压成「一次 `INPUTS , 1` 后的变量流」：`RESULT:0`=按钮值、`RESULT:1`=`INPUT_OPTION`（鼠标键，脚本编号 1/2/3）、`RESULT:2`=`INPUT_OPTION2`（WinForms `Control.ModifierKeys` 位掩码，Shift=bit16、Ctrl=bit17）、`RESULTS`/`RESULTS:1`=提交串；`VARI MOUSE_BTN = INPUT_OPTION` 的调用期私有变量；`#DIM CONST` 的按钮号基址与半开/闭区间混用（`>= 4000 && < 4020` 对 `INRANGE` 含两端）、`GROUPMATCH` 模式门、`GETBIT(INPUT_OPTION2,16/17)` 的 Shift/Ctrl 分支、`SELECTCASE 值-基址` 的 `CASEELSE` 兜底。A 段直接调 `IN_DISPATCH` 打区间端点与分支顺序（不需要输入），B 段走真实 `PRINTBUTTON`+`INPUTS , 1` 并注入左/右/中键与修饰键——B 才是承重段：A 全绿时引擎仍可能一个修饰位都没送到。**目录故意做到 4 层**，浅目录加载器会直接少加载叶子文件 |
-| 60 | **输入交付契约（只观察 C#）**（`FLOW/INPUT/ORACLE/`：`PROBE.ERB` 四个探针 + `CHECK/ASSERT.ERB` 逐条断言，expected 值全部取自仓库内 C# 参考实现 `emuera.em/Emuera/UI/Framework/Forms/MainWindow.cs:635-693`、`UI/Game/EmueraConsole.cs:314/397-419`、`Runtime/Script/Statements/Instraction.Child.cs:862-905`，不取本移植的既有行为，也不取 FL 的写法）。钉住的六个槽与两个分支：点按钮（`str != null`）→ `RESULT:3`=0、`RESULT:2` **只在有修饰键时才写**（无修饰保留旧值）、`RESULT:1`=1/2/3、`RESULTS:1`=按钮串；点空白（`str == null`）→ `RESULT:1`/`RESULT:2` **无条件写**、`RESULTS:1` 不动、字符串等待交空串。另钉 `INPUTS` 是字符串等待所以 `RESULT:0` 不动，`INPUT` 是整数等待所以 `RESULTS:0` 不动。**单跑**：`./test/run_example.sh 60`（四条注入 = 四个探针） |
-| 61 | **入室整链（点相邻房间 → 移动 → 入室事件的忠实转写）**（`FLOW/ENTER/`：`LIB.ERB` 逐行照抄 FL 的 `LIST_*`/`DIC_*` 库，`ENTER.ERH` 状态与常量，`ENTER.ERB` 十四个场景）。转写对象是 FL3.8 的 `HOUSING_TRAIN_INPUT` 地图按钮分支 → `HO_MOVE_MASTER`（含 `HO_GET_ROUTE` 的 BFS 与逆序还原）→ `QST_EXEC_ENTER_EVENT`（事件表过滤 + `TRYCCALLFORM`）→ `QST_QUEST_0_EVENT_1` 初回分支 → `QST_EVENTEND`（衣装損壊判定 + 全灭判定）。钉住的实机形态：① 事件表里没有 `EVENT_ID==2` 的行，所以 `QST_GET_EVENT_FLAG(派生ID)` 恒 0，初回分支必然重跑；② 任务 0 没有 `QST_QUEST_0_SAVE_EXPLORED` 函数，`QST_SAVE_EXPLORED=0`，进房间不记已探索；③ 时间推进不是只加时间——每个单位时间要跑 `TURN_START → CHARAACT_CONTROL_MAIN → TURN_END → CHARAACT_DESC` 四拍；④ 初回加进来的人，`CSTR`/`CFLAG` 必须落在各自索引上。真实应用上的采证记录见 `docs/uml/28-room-click-fl-trace.puml`。**单跑**：`./test/run_example.sh 61` |
+公开组号只有 **1～30**；0是兼容自动聚合入口，`--all`覆盖所有主题。合并只改变运行入口，
+全部69个旧场景保留，且每个旧场景恰好归属一个主题；没有场景因退出、重启或输入隔离而丢失。
+映射的唯一运行来源为 `example_groups.tsv`，`example_groups.py --check-groups` 与
+`MAIN.ERB` 的内部选择分支逐项核对。旧10、34、49、51～53不是现存独立分支（34已合入32）。
 
-| 62 | **ERB 加载顺序与同名函数的赢家**（`62_LOAD_ORDER.ERB` + `Z_LOAD_LAYER.ERB` + `A_LOAD_DEEP/DEEP_LAYER.ERB`）。C# 的裁决是 `(FileIndex, LineNo)` first-wins，`FileIndex` 是**装载序号**；ee 版（FL3.8 的目标实现，`emuera.em/.../Config/Config.cs:401-420`）的装载序是「本目录的 `*.ERB` 先、子目录后」，所以跨层同名时**浅层**生效。本移植改用**脚本名字典序**（`era_parse_table.h:180-190`），目录名排在文件名前时结论就反了（深层赢）——这正是「tree 深的替换掉浅层」。A 段用「路径序与装载序相反」的排列把两种裁决分开（`A_LOAD_DEEP/DEEP_LAYER.ERB` 路径在前但装载在后，`Z_LOAD_LAYER.ERB` 相反），断言装载序在前的那份生效（组件 62 绿；改坏 `ShallowFirst` 会红）。B 段钉同一文件内重复定义取先出现的（两棵树一致）。**单跑**：`./test/run_example.sh 62` |
-| 63 | 表情切换（情绪分档 → 部件选择 → 字典覆盖）：`@TOSTR_EMOTION` 12 档 + 催/壊/虚 优先；`FACE_COMMON_CC1` 六组情绪映射到目/眉/口 + 涙叠加；口奉仕/待機/摸頭/高潮四条后处理；`DRAW_FACE_SET_FACEIMG` 的 `[目:..]` 覆盖在情绪之后 | `FLOW/FACE/FACE.ERB`（忠实转写 FL3.8 `_FUNCTION.ERB:1374`、`FACE_COMMON.ERB:110-265`、`ポートレイト関連.ERB:3-80,306-391`；替身表见 `FACE.ERH`） |
-| 67 | 游戏用法语义边界：FL LIST/DIC、eraTW 控制流/字符串、Megaten REF 名单/多维聚合、共享数组切片；226 条具名断言（`67_GAME_SEMANTICS.ERB`） |
-| 68 | Train.csv 训练状态与变量存读档：74条断言，真实菜单选号与系统钩子；`bash test/run_example.sh 68`，单独运行 |
-| 69 | eraTW USERCOM：RESULT/RESULTS 共享、CSV角色命名下标、私有二维对象、状态切换和真实按钮点击；23条断言加四轮按钮模型校验；`bash test/run_example.sh 69`，单独运行 |
+| 主题 | 内容 | 内部旧场景（按运行顺序） |
+| --- | --- | --- |
+| 1 | 变量、赋值与语句 | 1、44 |
+| 2 | 系统数组与数组形状 | 41、42 |
+| 3 | 表达式、类型与字面量 | 46、47、65 |
+| 4 | 声明、宏与名字诊断 | 27、33、64、66 |
+| 5 | 控制流、循环与标签 | 3、28、43、21 |
+| 6 | 调用、返回值与用户函数 | 4、25、26、48 |
+| 7 | TRY列表与FUNC | 5 |
+| 8 | 字符串函数 | 6 |
+| 9 | 数值、随机数与内置函数 | 7、45 |
+| 10 | CSV、角色与字符串名表 | 8、24 |
+| 11 | 存档、加载与真值表 | 9、40、58 |
+| 12 | PRINT、PRINTDATA与显示行 | 2、16、23 |
+| 13 | 输入、等待与鼠标 | 11、15 |
+| 14 | 输入分派与交付契约 | 59、60 |
+| 15 | BEGIN与事件流程 | 12、29 |
+| 16 | 错误终止与非法训练 | 13、19 |
+| 17 | RESTART与退出重启 | 18、20、36、37 |
+| 18 | 环境与剩余命令 | 14、17 |
+| 19 | 音频、图片与图像生命周期 | 30、32 |
+| 20 | 配置读取与Replace覆盖 | 31、73 |
+| 21 | 文档语义冒烟 | 35 |
+| 22 | COLUMN与NET扩展库 | 38、39 |
+| 23 | 角色作用域、实例与备份 | 54、55、72 |
+| 24 | 地图、路径与结算 | 22、50、56、57 |
+| 25 | 入室整链与表情切换 | 61、63 |
+| 26 | 加载顺序与游戏语义边界 | 62、67 |
+| 27 | 训练状态、存读档与USERCOM | 68、69 |
+| 28 | 稀疏训练按钮与服装HTML | 70、71 |
+| 29 | PRINTC定宽与按钮布局 | 74 |
+| 30 | CSV多维变量下标 | 75 |
+
+每个主题由 `run_example.sh` 按表中顺序调用 `--case`，每个场景使用独立进程及原有输入序列。
+写存档/图片的0、9、32、35、40、58、68以及改配置的74在临时完整夹具副本中执行，
+40追加二进制存档配置，74追加 `PRINTCの文字数:28` / `PRINTCを並べる数:4` /
+`ウィンドウ幅:1100` 并注入 `b,b,c,b`。74与75均要求严格通过，失败不再分类成XFAIL。
+主题11包含清空调用栈的LOADDATA，主题15～17包含BEGIN/THROW/DOTRAIN/重启/退出，
+这些场景由外壳分别检查预期流程、错误文本、终止后不可达行及原有断言。
+
+原生游戏菜单也只显示30主题。安全的无输入主题可直接在游戏菜单运行；需要专用输入、
+负向加载夹具、配置或破坏性进程隔离的主题会明确显示对应 shell 命令，完整验收使用该命令。
+原生 `test_cli` 精确复现旧场景用 `--script -2,<旧场景号>,...`（`-2` 是内部选择通道，
+后续注入保持原样）；公开菜单数字1～30指向新主题。旧编号大于30的裸 shell 参数仍作为单场景
+兼容别名（保留生成器与历史链接），新命令统一使用 `--case`。
+
+场景74保留PRINTC/PRINTLC宽度、Shift-JIS字节补齐、空串、阈值、整格按钮、纯文本点击、
+四格折行及渲染几何检查。场景75保留DITEMTYPE/DA/TA第二维及第三维互不污染、第一维隔离、
+VARSIZE元数据以及一维和局部二维对照。场景32仍核对303条完成记录，67仍核对226条，
+68～70的训练/菜单/实际按钮断言及39的隔离扩展生命周期检查全部由原 runner 保留。
 
 **测试不得依赖外部游戏目录**（`FL3.8/` 等是别人的成品，属本仓库外部输入，已在
 `.gitignore` 排除）。需要什么就地在 `test/example` 里自建夹具；确实要在外部游戏上冒烟时，
 用环境变量显式指路（如 `ERA_FL38_ROOT=<游戏目录>`），没设就跳过，不许写死相对路径。
 
-「全部自动运行」（`./test/run_example.sh` 无参数）依次执行：
-**原有自动组 + 67 + 汇总**（实际顺序以 `MAIN.ERB` 的 `CASE 0` 为准）。
+默认0保留原 `MAIN.ERB` 自动调用顺序、输入填充值、32/67完成记录、65/66负向夹具、
+39扩展生命周期及隔离交互契约；随后独立运行74、75，防止它们的固定格子写入或28/4配置
+干扰原有初值。直接在原生菜单输入0只运行原自动路径，包含74/75的默认验收入口是 shell。
+`--all` 才是30主题全部覆盖，包含原先必须单独运行的文档冒烟、鼠标、加载、训练、重启等场景。
 
-不在自动路径、需单跑的组（`./test/run_example.sh <组号>`）：
-
-| 组 | 单跑原因 |
-| --- | --- |
-| 11 | 输入族，需 `test_cli` 自动喂输入 |
-| 35 | 文档语义冒烟：需按 `data/doc_smoke.tsv` 第 6 列注入数值/字符串/鼠标（`run_example.sh 35` 已内置序列） |
-| 12 | `BEGIN`：切换流程、不返回 |
-| 13 | `THROW`：**预期**「执行出错」 |
-| 15 | 鼠标/原始输入：`k` 注入 + 超时两条路径（另含 EE 输入族 `BINPUT`/`INPUTANY`/`FLOWINPUT` 真语义断言） |
-| 18 | `RESTART` + EE 破坏系（末尾 `FORCE_QUIT` 终止，观察 `★不应出现★` 未打印） |
-| 19 | `DOTRAIN`：**预期**「执行出错」 |
-| 20/21 | `RESTART` 菜单复刻 / GOTO 标签作用域 |
-| 22 | MAP 绘制复现（计时用） |
-| 29 | `BEGIN FIRST` 事件函数流（破坏性） |
-| 36 | `QUIT_AND_RESTART`：结束本局 + 请求宿主重启（结构性判据：`[restart]` 标记出现、标题重画、`★不应出现★` 未打印） |
-| 37 | `FORCE_QUIT_AND_RESTART`：同上（不等待输入版） |
-| 59 | 输入分派的变量结构：需注入左/右/中键与 Shift/Ctrl（`run_example.sh 59` 的脚本序列与 `FLOW/INPUT/TREE/ROOT.ERB` 的 B1..B9 一一对应；A 段是纯 `CALL` 断言） |
-| 60 | 输入交付契约（只观察 C#）：需注入 `b`（按钮，含修饰键）与 `c`（空白处点击）；`run_example.sh 60` 的 4 条注入与 `FLOW/INPUT/ORACLE/PROBE.ERB` 的四个探针一一对应 |
-| 61 | 入室整链：无注入输入（点房间是直接 `CALL EN_INPUT(150008, 1)` 走脚本层，不经过鼠标交付） |
-| 62 | 加载顺序：无注入输入（纯 `CALL` 断言） |
-| 63 | 表情切换：无注入输入（`CALL FC_CC1` 直接进脚本层） |
-
-注意：单跑组若未调用 `TEST_SUMMARY`（组 1–10 等子集）或本就**预期出错**
-（组 13/19），`run_example.sh` 的汇总行会显示「失败」——这是外壳判定
-（它靠输出里的 `全部断言通过` 判定），看 `[FAIL]` 与否才是真正的断言结果。
+旧场景13/19预期脚本进入Error，外壳只有观察到相应THROW/DOTRAIN诊断、Error标记、
+且没有不可达行、解析错误或失败断言时才通过；12/36/37按返回标题/宿主重启标记检查。
+它们无需伪造 `ALL PASS` 汇总，也不会因为正常的预期终止而让整个主题失败。
 
 ## EE 扩展「引擎桩」第一批真实现（2026-10）
 
@@ -559,7 +564,7 @@ REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达�
 组 39 的 XML 部分还覆盖 FL3.8 用语集空白的回归：字符串数组元素作为
 `XML_SET`、`XML_ADDATTRIBUTE`、`XML_ADDNODE` 的第一个实参时，回写必须保留
 非零下标（含变量和表达式下标），同时验证返回值、修改内容、第零项与相邻元素未变。
-运行：`ERA_BUILD_DIR=<构建目录> ./test/run_example.sh 39`；该回归按正确行为断言，
+运行：`ERA_BUILD_DIR=<构建目录> ./test/run_example.sh --case 39`；该回归按正确行为断言，
 未登记为 XFAIL，存在下标丢失问题的引擎会直接报 FAIL。
 
 ### XML/DT 变量关系回归
@@ -584,7 +589,7 @@ C# 逐项说明与游戏来源见 [`data/language/xml_dt_variables.md`](data/lan
 FL 的连续 XPath 谓词、`text()`、并集以及外部 XSD 不属于这次变量回归的通过结论。
 `XML_GET` 的属性等值谓词已有回归，但仍不代表完整 XPath 支持。
 
-运行 `ERA_BUILD_DIR=<构建目录> ./test/run_example.sh 39`，或
+运行 `ERA_BUILD_DIR=<构建目录> ./test/run_example.sh --case 39`，或
 `ctest --test-dir <构建目录> -R '^test_(example_0|extension_registry|extension_roundtrip)$' --output-on-failure`。
 组39也包含在默认自动路径中；数量断言位于调用者，检查 helper 返回后实际执行的断言数，避免整体漏调或提前返回后假绿。
 
@@ -632,7 +637,7 @@ EmueraEE·私家改造版 readme**，不参考本移植实现：
   PRI→普通→LATER 顺序、#SINGLE 返回 1 跳过本组、#ONLY 终止事件。
 
 这些断言是「规范行为」的编码。**截至 2026-10 已全部通过**：组 27/28 纳入
-「全部自动运行」，组 29 单跑（`./test/run_example.sh 29`），二者均
+「全部自动运行」，组 29 单跑（`./test/run_example.sh --case 29`），二者均
 `★ 全部断言通过（ALL PASS）★`、`./test/run_example.sh` 退出码 0。
 
 本轮（2026-10）为让 27–29 转绿而对移植做的修复：
@@ -788,7 +793,7 @@ eraTW 的 `emuera.config`（フォントサイズ 16 / 一行の高さ 16 / ウ�
 `_fixed.config` 中显式锁定的值仍优先。文件只接受原版 `replaceArray` 的键及逗号/冒号
 分隔格式；值中后续的逗号、冒号与引号按原文保留。替换层不参加普通设置的写回。
 `test_replace_config` 覆盖解析、编码、大小写路径、白名单、保存不改写 CSV、同步/异步
-重新加载与真实 SHOP 输入分派；`./test/run_example.sh 73` 覆盖脚本侧 `GETCONFIG`
+重新加载与真实 SHOP 输入分派；`./test/run_example.sh --case 73` 覆盖脚本侧 `GETCONFIG`
 及 `販売アイテム数,0` 的确认框输入门槛。
 
 > 备注：`--check` 对 eraTW 的**开头几帧**会报「屏幕空行过多（36/45）」，
@@ -951,7 +956,7 @@ ToolTip 说明：
 | `GSETBRUSH` | `QColor(int)`（当 RGB，丢 alpha） | ARGB（`Color.FromArgb` 同义） |
 | `GFILLRECTANGLE` | 把第 2 实参当颜色、矩形整体后移一位 | `GFILLRECTANGLE id, x, y, w, h`（**无颜色实参**），用 `GSETBRUSH` 的画刷填充 |
 
-运行：`./test/run_example.sh 30`（或 `--script 30`）；已含在组 0 全自动里。
+运行：`./test/run_example.sh --case 30`（或直接 `--script -2,30`）；已含在组 0 全自动里。
 
 ## 字符串 `=` 赋值的「带引号字面量」（2026-10 修正）
 
@@ -1142,7 +1147,7 @@ Qt 日志体检（`qt-creator` 的 Application Output）修了两处：
 
 ```bash
 # 复现（D-Bus 驱动 GUI，offscreen）：
-#   openDirectory test/example → sendInput 32（组32 的 HTML_PRINT <img> 展示）→ QUIT
+#   openDirectory test/example → sendInput -2 → sendInput 32（组32 的 HTML_PRINT <img> 展示）→ QUIT
 # 修正前 5 条：qrc:/…/ConsoleBlock.qml:235 QML Image: Failed to get image from provider:
 #   webp_stack2 / webp_atlas.webp / webp_atlas / anim_alpha_animated_lossy.webp / webp_base
 ```
@@ -1281,7 +1286,7 @@ C# 语义（`ConstantData.cs:597-604`、`VariableData.cs:252`、`VariableCode.cs
 `run_example.sh` 只能配 `test_cli` 跑完整流程的原因：
 
 ```bash
-./build/src/eraengine/test_cli test/example --script 0,0,0,0,0,0 --frames 400 --check
+./build/src/eraengine/test_cli test/example --script -2,0,0,0,0,0,0 --frames 400 --check
 ```
 
 `--script` 的每条命令（逗号分隔，按等待顺序消费）：
@@ -1317,7 +1322,7 @@ python3 test/gen_coverage.py --check    # 同 --check：只打印，不写文件
 python3 test/gen_doc_smoke.py       # 合成草稿 + 渲染 example/ERB/35_DOC_SMOKE.ERB
 python3 test/merge_doc_smoke.py     # 合并复核结果回 data/doc_smoke.tsv（--write 生效）
 python3 test/check_doc_smoke.py     # 静态校验（不执行）
-./test/run_example.sh 35            # 单跑（需注入输入，见下）
+./test/run_example.sh --case 35            # 单跑（需注入输入，见下）
 ```
 
 * 语义来源是 `data/commands/*.md` 与 `data/functions/*.md`（每条命令/函数的签名、用法示例、
@@ -1386,4 +1391,4 @@ DELDATA 41
 `ADDCHARA 0,1,0,1,0` 的顺序、`DELCHARA 1,3` 和 `3,1` 的原始下标语义，
 以及 `DELCHARA 0,CHARANUM-1` 的参数在删除前求值。名字直接赋值，
 不依赖外部游戏 CSV。组末清空角色并恢复模板0/1/2和 MASTER=TARGET=0、ASSI=-1。
-运行 `bash test/run_example.sh 72`，也纳入组0自动路径；无需游戏程序或DBus。
+运行 `bash test/run_example.sh --case 72`，也纳入组0自动路径；无需游戏程序或DBus。

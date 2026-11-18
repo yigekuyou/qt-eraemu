@@ -43,6 +43,7 @@
 #include "Content/erb_loader.h"
 #include "ast/expression_lexer.h"
 #include "ast/expression_parser.h"
+#include "ast/ast_builder.h"
 #include "eraengine.h"
 #include "Content/csv_loader.h"
 #include "GameView/resource_image_provider.h"
@@ -81,7 +82,7 @@ static void testEnginePathServices() {
     put("eRb/Main.ERB", "@SYSTEM_TITLE\nINPUT\n");
     // Distinct keys show that each file was found; one shared key checks precedence.
     put("cSv/_DeFaUlT.CoNfIg", "CaseDefault:default\nCasePriority:default\n");
-    put("EmUeRa.CoNfIg", "CaseMain:main\nCasePriority:main\nサブディレクトリを検索する:NO\nValidExtension:txt\n");
+    put("EmUeRa.CoNfIg", "CaseMain:main\nCasePriority:main\nサブディレクトリを検索する:NO\nValidExtension:txt,log\n");
     put("cSv/_FiXeD.CoNfIg", "CaseFixed:fixed\nCasePriority:fixed\n");
     put("cSv/vArExT.CsV", "SAVE_MAPS,ROOT_MAP\n");
     put("cSv/Sub/vaReXtMore.cSv", "GLOBAL_MAPS,NESTED_MAP\n");
@@ -134,6 +135,26 @@ static void testEnginePathServices() {
               && eval("EXISTFILE(\"assets/nested\")").toLongLong() == 0
               && eval("EXISTFILE(\"assets/nested/missing.txt\")").toLongLong() == 0,
           "script EXISTFILE restores case and rejects directories/missing files");
+    // OUTPUTLOG writes through ConsoleBackend rather than the script file APIs.
+    // Its new file must join the same snapshot immediately, without a reload.
+    const auto checkOutputLog = [&] {
+        check(QFileInfo::exists(tmp.filePath("emuera.log")), "OUTPUTLOG creates the physical log file");
+        check(eval("EXISTFILE(\"EMUERA.LOG\")").toLongLong() == 1
+                  && stringText(eval("LOADTEXT(\"emuera.log\")")).contains("OUTPUTLOG_TREE_FIXTURE")
+                  && eval("ENUMFILES(\".\", \"*.log\")").toLongLong() == 1,
+              "OUTPUTLOG file is immediately visible to script exists/read/enumeration");
+    };
+    engine.getConsole()->printPlain("OUTPUTLOG_TREE_FIXTURE");
+    engine.getConsole()->newline();
+    engine.getExecutionEngine()->executeLogicalLine(AstBuilder::build(
+        "OUTPUTLOG", ScriptPosition("outputlog.ERB", 0, 0), {}));
+    checkOutputLog();
+    check(QFile::remove(tmp.filePath("emuera.log")), "remove log before testing console command path");
+    engine.reload();
+    engine.getConsole()->printPlain("OUTPUTLOG_TREE_FIXTURE");
+    engine.getConsole()->newline();
+    check(engine.executeConsoleCommand("OUTPUTLOG"), "console OUTPUTLOG succeeds");
+    checkOutputLog();
     check(eval("ENUMFILES(\"assets/nested\", \"*.txt\")").toLongLong() == 2,
           "script ENUMFILES restores directory case and matches mixed-case extensions");
     QStringList enumerated;

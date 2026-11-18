@@ -9,7 +9,7 @@
 ; 用途：
 ;   1) 回归：画 1 张 + 连画 20 张不报错（--check 可查漏按钮/漏色）
 ;   2) 性能：外部计时，单张耗时突增即回归：
-;        time ./test/run_example.sh 22
+;        time ./test/run_example.sh --case 22
 ; 与 eraTW 的差异（不影响热路径指令构成）：
 ;   * 颜色常量（C_WOOD1 等）→ 字面量；TFLAG:地圖切換 → TFLAG:1
 ;   * GETMAP 略去居場所察知/KEHAI 分支，保留 SETCOLOR+PRINTBUTTON+RESETCOLOR
@@ -29,6 +29,8 @@ TFLAG:1 = 0
 ;---- 正确性：画一张，行数不小于 23 行地图（eraTW DRAW_MAP 逐行 PRINTL）----
 LINES_BEFORE = LINECOUNT
 CALL DRAW_MAP_TEST
+CALL ASSERT_TRUE, STRFIND(GETDISPLAYLINE(LINES_BEFORE), "■") >= 0, "MAP_FIRST_ROW_DRAWN"
+NONG += RESULT
 CALL ASSERT_EQ, LINECOUNT > LINES_BEFORE, 1, @"DRAW_MAP_TEST 产生输出行"
 NONG += RESULT
 CALL ASSERT_TRUE, LINECOUNT - LINES_BEFORE >= 23, @"一张图 ≥ 23 行（AA:00..AA:22 逐一 PRINTL）"
@@ -65,7 +67,7 @@ FOR LINENUM, 0, 23
 		CONTINUE
 	;行ごとに初期化
 	X_POINT = 0
-	RESULTS = "X"
+	RESULTS '= "X"
 	;行の終端までループ
 	WHILE RESULTS != "" && STRLENSU(RESULTS) < 3
 		;1文字取り出す

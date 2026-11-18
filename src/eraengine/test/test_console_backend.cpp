@@ -148,6 +148,39 @@ int main(int argc, char* argv[]) {
     qDebug() << "ConsoleBackend test";
     qDebug() << "===================";
 
+    // PRINTC uses force_button boundaries even beside ordinary PRINT text.
+    {
+        ConsoleBackend c;
+        c.print("prefix");
+        c.setColor(Qt::red);
+        c.printCell("   end[999]", /*defaultColor=*/true);
+        c.print("suffix"); c.newline();
+        const auto& segments = c.buffer().at(0).segments;
+        check(segments.size() == 3 && !segments.first().isButton && segments.at(1).isButton
+                  && segments.at(1).intValue == 999 && !segments.last().isButton,
+              "PRINTC seals both boundaries and makes only the bracketed cell clickable");
+        check(segments.size() == 3 && !segments.at(1).spans.first().style.color.isValid()
+                  && segments.last().spans.first().style.color == QColor(Qt::red),
+              "PRINTCD ignores SETCOLOR for the cell and restores it for following PRINT");
+        c.clearAll();
+        c.printCell(QString());
+        check(c.currentLineEmpty() && c.lineCount() == 0, "empty cell creates no pending spans or rows");
+    }
+    {
+        ConsoleBackend c;
+        c.setWrappingEnabled(true); c.setGridColumns(4);
+        c.newline();
+        check(c.buffer().count() == 1 && c.logicalLineCount() == 1,
+              "wrapped console preserves an explicit empty newline");
+        c.notifyReuseLastLine("123456789");
+        check(c.buffer().count() == 2 && c.buffer().at(1).plainText() == "123456789"
+                  && c.buffer().at(1).isTemporary && c.wrappingEnabled(),
+              "REUSELASTLINE remains a single temporary row when ordinary wrapping is enabled");
+        c.notifyReuseLastLine("replacement");
+        check(c.buffer().count() == 2 && c.buffer().at(1).plainText() == "replacement",
+              "unwrapped temporary row is replaced as one logical line");
+    }
+
     // C# PointingSring: buttons, ordinary spans, blank space and client exit.
     {
         ConsoleBackend c;

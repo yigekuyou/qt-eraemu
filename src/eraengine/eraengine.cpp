@@ -510,6 +510,10 @@ EraEngine::EraEngine(QObject *parent)
 			}
 			return { len, per };
 		});
+        // Share the live config source, including merged files and game reloads.
+        m_executionEngine.setPrintCLengthProvider([this]() {
+            return m_expressionEvaluator.printCLayout().first;
+        });
 		// SAVENOS()（式中函数）与语句 `SAVENOS <数值变量>`：C# Config.SaveDataNos
 		// —— 配置键是「表示するセーブデータ数」（Config.cs:75/153-161），默认 20、
 		// 加载后夹紧到 20..80。此前 C++ 侧查的是「セーブデータの数」/「SaveDataNos」，
@@ -553,6 +557,7 @@ EraEngine::EraEngine(QObject *parent)
 		// 会按错误的列数计算，宽度超过默认 80 列的图片/长行会被挤到左边
 		// （eraTW 标题图宽 130 列，正是被 80 列的网格压到 col 0 的）。
 		syncConsoleGrid();
+        m_console.setWrappingEnabled(true);
 		// 网格只有这一份来源（配置舞台 ÷ 单元格像素）：QML 读取 backend 的
 		// gridColumns 摊到舞台逻辑像素上，**不再按窗口视口反推**。列数一变，
 		// DRAWLINE 的铺满宽度与折行上限仍然必须同步，否则长行会越出右边被裁掉
@@ -629,6 +634,12 @@ EraEngine::EraEngine(QObject *parent)
 					m_console.print(text);
 					if (newline) m_console.newline();
 				});
+        connect(&m_executionEngine, &ExecutionEngine::consolePrintC,
+                &m_console, &ConsoleBackend::printCell);
+        connect(&m_executionEngine, &ExecutionEngine::consolePrintSingleLine, this,
+                [this](const QString& text, bool defaultColor) {
+                    m_console.printSingleLine(text, defaultColor);
+                });
         connect(&m_executionEngine, &ExecutionEngine::consolePrintPlain,
                 &m_console, &ConsoleBackend::printPlain);
         connect(&m_executionEngine, &ExecutionEngine::consoleFontName,
@@ -684,7 +695,10 @@ EraEngine::EraEngine(QObject *parent)
 		connect(&m_executionEngine, &ExecutionEngine::consoleClearHtmlIsland,
 				&m_console, &ConsoleBackend::clearHtmlIsland);
 		connect(&m_executionEngine, &ExecutionEngine::consoleOutputLog, this,
-				[this] { m_console.outputLog(m_gameDirectory + QStringLiteral("/emuera.log")); });
+				[this] {
+					const QString path = m_gameDirectory + QStringLiteral("/emuera.log");
+					if (m_console.outputLog(path)) m_fileSystem.recordFile(path);
+				});
 		connect(&m_executionEngine, &ExecutionEngine::consoleClearLines,
 				&m_console, &ConsoleBackend::clearLines);
 		connect(&m_executionEngine, &ExecutionEngine::consolePrintButton, this,
@@ -1502,7 +1516,9 @@ bool EraEngine::executeConsoleCommand(const QString& command)
     }
     if (op == QStringLiteral("OUTPUT") || op == QStringLiteral("OUTPUTLOG")) {
         const QString path = m_gameDirectory + QStringLiteral("/emuera.log");
-        return m_console.outputLog(path);
+        if (!m_console.outputLog(path)) return false;
+        m_fileSystem.recordFile(path);
+        return true;
     }
     if (op == QStringLiteral("DEBUG")) {
         if (!debugMode()) {
@@ -2226,13 +2242,12 @@ void EraEngine::buildSystemHost()
 
 		// ---- 输出 -> ConsoleBackend ----
 		host.printSingleLine = [this](const QString& text) {
-				m_console.print(text);
-				m_console.newline();
+				m_console.printSingleLine(text);
 		};
 		host.print = [this](const QString& text) { m_console.print(text); };
 		host.printC = [this](const QString& text, bool alignmentRight) {
 				if (!text.isEmpty())
-					m_console.print(m_executionEngine.padPrintC(text, alignmentRight));
+					m_console.printCell(m_executionEngine.padPrintC(text, alignmentRight));
 		};
 		host.printTemporaryLine = [this](const QString& text) {
 				// C# PrintTemporaryLine == PrintSingleLine(str, temporary: true)：

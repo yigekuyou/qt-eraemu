@@ -438,8 +438,8 @@ add_test(NAME test_segment_scope COMMAND test_segment_scope)
 # 数组形状的唯一事实（声明 -> VariableConfig）+ 各读者一致性（探针分歧表）
 eraengine_add_test(test_array_shape)
 add_test(NAME test_array_shape COMMAND test_array_shape)
-# 数组指令的系统数组分派已迁到 test/example 组 41（ERB）：
-#   $ test_cli test/example --script 41
+# 数组指令的系统数组分派在 test/example 主题2（内部场景41）：
+#   $ bash test/run_example.sh 2  # 精确复现：--case 41
 # 容器的单一形态：每个存储键一条扁平槽位序列 + 唯一取址公式 + 角色 stride
 eraengine_add_test(test_storage_form)
 add_test(NAME test_storage_form COMMAND test_storage_form)
@@ -652,6 +652,34 @@ add_test(NAME test_csv_switches COMMAND test_csv_switches)
 # test/data/erb_fixture_roles.tsv 并被至少一个断言文件引用。
 # ---------------------------------------------------------------------------
 find_program(EMUERA_PYTHON3 NAMES python3)
+find_program(EMUERA_BASH NAMES bash)
+if(BUILD_TESTING AND EMUERA_PYTHON3 AND EMUERA_BASH AND NOT ANDROID)
+    # Exactly 30 public themes. Each theme runs its legacy scenarios in separate
+    # CLI processes, retaining their input, configuration and completion checks.
+    foreach(example_theme RANGE 1 30)
+        add_test(NAME test_example_${example_theme}
+            COMMAND ${CMAKE_COMMAND} -E env
+                "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
+                ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh ${example_theme}
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+        set_tests_properties(test_example_${example_theme} PROPERTIES
+            LABELS "example" RESOURCE_LOCK example_fixture)
+    endforeach()
+    # Compatibility aggregate: original automatic path plus independent 74/75.
+    add_test(NAME test_example_0
+        COMMAND ${CMAKE_COMMAND} -E env
+            "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
+            ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh 0
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    set_tests_properties(test_example_0 PROPERTIES
+        LABELS "example_auto" RESOURCE_LOCK example_fixture)
+    add_test(NAME test_example_groups
+        COMMAND ${EMUERA_PYTHON3} ${CMAKE_SOURCE_DIR}/test/example_groups.py --check-groups
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    add_test(NAME test_example_runner
+        COMMAND ${EMUERA_PYTHON3} ${CMAKE_SOURCE_DIR}/test/test_example_runner.py $<TARGET_FILE:test_cli>
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+endif()
 if(EMUERA_PYTHON3)
     add_test(NAME test_erb_fixture_roles
              COMMAND ${EMUERA_PYTHON3} ${CMAKE_SOURCE_DIR}/test/check_erb_fixtures.py

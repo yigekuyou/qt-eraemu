@@ -524,9 +524,10 @@ TestCase {
         try {
             win.requestActivate();
             tryCompare(win, "active", true);
-            // The example launcher uses ONEINPUT: multi-digit choices must
-            // be selected by button (typing 70 would immediately select 7).
-            clickValue(70);
+            // Select the preserved training scenario through the internal
+            // channel; public theme 28 also includes the HTML preview scenario.
+            enter("-2");
+            enter("70");
             if (!data.buttons) {
                 const lines = backend.lineCount;
                 for (const text of ["", "abc", "9223372036854775808"]) {

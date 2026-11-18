@@ -34,7 +34,7 @@ RETURN 0
 ;       QUIT_AND_RESTART 另置重启标志（宿主 reload），见菜单 [36]/[37]；
 ;       FORCE_BEGIN 的 force 语义（跳过 __CAN_BEGIN__）由单测覆盖
 ;       （test_execution_chain：Shop_CallShowShop 状态下 BEGIN 失败 /
-;        FORCE_BEGIN 成功）；CLEARMEMORY 为式中函数（裸写静默跳过）。
+;        FORCE_BEGIN 成功）；CLEARMEMORY 为式中函数（裸写经 METHOD 写 RESULT）。
 ;   * DOTRAIN    仅训练流程状态合法（组19在标题流程中调用，属非法状态）——
 ;                预期「执行出错」，用 ./test/run_example.sh 19 单独跑。
 ;-------------------------------------------------------------
@@ -72,10 +72,12 @@ RESULT = 8642
 BREAKBUTTON
 CALL ASSERT_EQ, RESULT, 8642, @"BREAKBUTTON_PRESERVES_8642"
 NONG += RESULT
-; 命令形态的 CLEARMEMORY（裸写）在 C# 里是**式中函数**，非法写法；
-; 本移植按式中函数裸写静默跳过（不报错）。
+; C# FunctionIdentifier 把式中函数也注册为 METHOD_Instruction，裸写会将返回值
+; 写入 RESULT（Instraction.Child.cs:579）；本移植将 RSS 回收差值截为非负。
+; 单独重设哨兵，避免上一个 ASSERT_EQ 的 RETURN 0 掩盖未执行的命令。
+RESULT = -8642
 CLEARMEMORY
-CALL ASSERT_EQ, RESULT, 8642, @"CLEARMEMORY 裸写静默跳过（RESULT 仍是 8642）"
+CALL ASSERT_TRUE, RESULT >= 0, @"CLEARMEMORY_BARE_WRITES_RESULT"
 NONG += RESULT
 
 ;先出汇总 —— 下面是终止段，执行到 QUIT 命令后脚本立即结束

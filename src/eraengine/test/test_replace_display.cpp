@@ -69,6 +69,8 @@ static void displayConfiguration() {
     QList<QPair<QString, bool>> printed;
     auto connection = QObject::connect(engine.getExecutionEngine(), &ExecutionEngine::consolePrint,
         &engine, [&](const QString& text, bool newline) { printed.append({text, newline}); });
+    auto cellConnection = QObject::connect(engine.getExecutionEngine(), &ExecutionEngine::consolePrintC,
+        &engine, [&](const QString& text, bool) { printed.append({text, false}); });
     auto* machine = engine.getSystemStateMachine();
     machine->setPacingEnabled(false);
     std::function<void()> expire;
@@ -82,6 +84,7 @@ static void displayConfiguration() {
     check(printed.size() >= 3 && printed.at(2).first.contains(QStringLiteral("[0] Potion(12円)")),
           "PRINT_SHOPITEM reads replacement suffix position");
     QObject::disconnect(connection);
+    QObject::disconnect(cellConnection);
     check(bool(expire), "replacement fixture reaches timed input");
     if (expire) expire();
     check(consoleText(engine).contains(QStringLiteral("終了")) && engine.getConsole()->inputKind() == "WAIT",

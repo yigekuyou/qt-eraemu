@@ -80,7 +80,10 @@ public:
 
     // PRINTC / PRINTLC 的定宽（C# Config.PrintCLength，默认 25）
     void setPrintCLength(int n) { if (n > 0) m_printCLength = n; }
-    [[nodiscard]] int printCLength() const { return m_printCLength; }
+    void setPrintCLengthProvider(std::function<int()> provider) { m_printCLengthProvider = std::move(provider); }
+    [[nodiscard]] int printCLength() const {
+        return m_printCLengthProvider ? qMax(1, m_printCLengthProvider()) : m_printCLength;
+    }
     // Shared by script PRINTC and the system TRAIN/save menus.
     [[nodiscard]] QString padPrintC(const QString& text, bool padLeft) const;
 
@@ -153,6 +156,8 @@ signals:
     // ---- 显示输出（由 EraEngine 接到 ConsoleBackend）----
     void consolePrint(const QString& text, bool newline);
     void consolePrintPlain(const QString& text);
+    void consolePrintC(const QString& text, bool defaultColor);
+    void consolePrintSingleLine(const QString& text, bool defaultColor);
     void consoleFontName(const QString& fontName);
     // PRINTD 系（C# PRINT_Instruction 的 ISPRINTDFUNC）：**忽略 SETCOLOR**，
     // 用 Config.ForeColor 打印（字体样式/字体名照旧）。C# 见 EmueraConsole.Style
@@ -411,6 +416,7 @@ public:
     
     bool m_running;
     std::function<QPair<bool,bool>()> m_saveFormatProvider;
+    std::function<int()> m_printCLengthProvider;
     int m_printCLength = 25;      // PRINTC 一列的文字宽度（C# Config.PrintCLength）
     // SKIPDISP <n>：置位后所有 PRINT 输出被跳过（C# Process.SkipPrint）
     bool m_skipDisp = false;

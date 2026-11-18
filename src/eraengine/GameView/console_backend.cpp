@@ -409,6 +409,27 @@ void ConsoleBackend::print(const QString& text) {
     markDirty();
 }
 
+// C# PrintC uses Append(force_button: true): seal both sides of the cell.
+void ConsoleBackend::printCell(const QString& text, bool defaultColor) {
+    if (text.isEmpty()) return;
+    sealSpan();
+    if (defaultColor) printIgnoringSetColor(text);
+    else print(text);
+    sealSpan();
+}
+
+// C# PrintSingleLine flushes existing text normally, then commits one unwrapped line.
+void ConsoleBackend::printSingleLine(const QString& text, bool defaultColor, bool temporary) {
+    if (text.isEmpty()) return;
+    if (m_pendingOpen || !m_pendingParts.isEmpty() || !m_sealed.isEmpty()) newline();
+    const bool savedWrap = m_wrapLines;
+    m_wrapLines = false;
+    if (defaultColor) printIgnoringSetColor(text);
+    else print(text);
+    newlineInternal(temporary);
+    m_wrapLines = savedWrap;
+}
+
 // PRINTD 系：临时把「SETCOLOR 生效的颜色」摘掉再打印（span 不带 color ->
 // QML 落到 root.foreColor，即 Config.ForeColor），字体样式/字体名/背景色照旧。
 // SETCOLOR 的状态本身保留：C# 只在 Style 取值时分叉，userStyle.Color 不变。
@@ -1151,7 +1172,7 @@ void ConsoleBackend::newlineInternal(bool temporary) {
         m_pendingParts.clear();
         m_pendingDiv.clear();
         m_pendingOpen = false;
-        if (m_wrapLines) {
+        if (m_wrapLines && !line.segments.isEmpty()) {
             QList<ConsoleDisplayLine> wrapped =
                 m_layout.wrapSegments(std::move(line.segments), line.align);
             for (ConsoleDisplayLine& w : wrapped) {
@@ -1183,7 +1204,7 @@ void ConsoleBackend::newlineInternal(bool temporary) {
     m_tailDirty = false;
 
     QList<ConsoleDisplayLine> committed;
-    if (m_wrapLines) {
+    if (m_wrapLines && !line.segments.isEmpty()) {
         // wrapSegments 只负责切分逻辑行；绝对列/对齐仍由同一入口计算。
         committed = m_layout.wrapSegments(std::move(line.segments), line.align);
         if (temporary) {
@@ -2110,16 +2131,7 @@ void ConsoleBackend::updatePointer(double row, double col) {
 // 先定型未定型缓冲（PrintFlush），再把文本作为一条「一時行」加入。
 // 空文本不产生任何输出（C# IsNullOrEmpty 早退）。
 void ConsoleBackend::notifyReuseLastLine(const QString& text) {
-    if (text.isEmpty()) return;
-    // C# PrintSingleLine(str, temporary: true)：
-    //   1) PrintFlush(false) —— 挂着的未定型缓冲先定型成普通行；
-    //   2) printBuffer.Append(str) 并**立即成型**；
-    //   3) addDisplayLine —— 若尾行是「一時行」就 deleteLine(1) 顶掉它。
-    // 成型与「顶掉舊行」的顺序在 newlineInternal 里：先行成型、再删舊行。
-    if (m_pendingOpen || !m_pendingParts.isEmpty() || !m_sealed.isEmpty())
-        newline();
-    print(text);
-    newlineInternal(/*temporary=*/true);
+    printSingleLine(text, /*defaultColor=*/false, /*temporary=*/true);
 }
 
 // ---------------------------------------------------------------------------

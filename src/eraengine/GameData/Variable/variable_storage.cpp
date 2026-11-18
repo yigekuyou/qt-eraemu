@@ -1114,8 +1114,8 @@ VariableStorage::VariableAccess VariableStorage::resolveVariableAccess(
 }
 
 // ================= 名字级整数访问（唯一实现） =================
-// 维数来源：优先注入的 provider（ExpressionEvaluator::variableDimension，与旧
-// ExecutionEngine::lhsDimension 同源）；未接线时退回本类的声明表。
+// 维数来源：已解析键的声明、内建多维 token、注入的 provider，最后回落到形状表。
+// provider 对无脚本声明的内建 CSV 数组可能只返回默认值 1，不能覆盖 token 的维数。
 int VariableStorage::intDimension(const QString &name) const
 {
         // REF aliases carry their target's storage key across function scopes.
@@ -1131,6 +1131,9 @@ int VariableStorage::intDimension(const QString &name) const
             if (const auto* declaration = m_saveVariableTable->find(targetName, targetScope))
                 return qBound(1, declaration->dimension, 3);
         }
+        const auto builtin = sysvar::systemVariableMetadataDyn(name.toStdString());
+        if (!builtin.characterData && builtin.dimension >= 2)
+            return builtin.dimension;
 		if (m_intDimProvider) {
 				const int d = m_intDimProvider(name);
 				if (d >= 1 && d <= 3) return d;

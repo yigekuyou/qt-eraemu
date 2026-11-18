@@ -2193,14 +2193,14 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
     if (info.plain) {
         emit consolePrintPlain(text);
     } else if (info.clearPad) {
-        printText(padPrintC(text, info.padLeft), false);
+        if (!text.isEmpty()) emit consolePrintC(padPrintC(text, info.padLeft), info.debug);
     } else if (info.single) {
         // PRINTSINGLE 系：C# EmueraConsole.PrintSingleLine —— 作为**一行**输出，
         // 隐式换行；且不吃 L/W 的等键语义（OutputToConsole 的 SINGLE 分支直接
         // 早退）。此前按普通 PRINT 处理（不换行），eraTW 的
         // `PRINTSINGLEFORMS "== %MAPNAME% " + …` 信息行会与下一行粘连，
         // PANIMATION 的滚动文本也会挤在同一行。
-        printText(text, true);
+        if (!text.isEmpty()) emit consolePrintSingleLine(text, info.debug);
     } else {
         // N 后缀（PRINTN 系）：不换行 + 等键 —— 保持在未定型行，由后续输出接着写
         //（C# IsLineEnd=false 的 displayLine 合并），与 W 的「先换行再等键」不同。
@@ -2219,8 +2219,9 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
 // C# 用「当前字体下 ' ' 的显示宽度」做上界裁剪，这里用等宽近似：
 // 全角 = 2 列、半角 = 1 列。补空格后若超出定宽则从补出来的那一侧裁掉。
 QString ExecutionEngine::padPrintC(const QString& text, bool padLeft) const {
+    if (text.isEmpty()) return text;
     const int width = printCWidth(text);       // 当前文本占的列数
-    const int target = padLeft ? m_printCLength : m_printCLength + 1;
+    const int target = printCLength() + (padLeft ? 0 : 1);
     if (width >= target) {
         return text;
     }
@@ -2776,7 +2777,7 @@ bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
             const QString printStr = pname + QLatin1Char('[') + bar + QLatin1Char(']')
                                    + QString::number(param).rightJustified(6);
             if (!m_skipDisp) {
-                emit consolePrint(padPrintC(printStr, true), false);
+                emit consolePrintC(padPrintC(printStr, true), false);
                 ++printed;
                 if (perLine > 0 && printed % perLine == 0) emit consolePrint(QString(), true);
             }
@@ -2821,7 +2822,7 @@ bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
                 ? QStringLiteral("[%1] %2(%3%4)").arg(i).arg(n, label, price)
                 : QStringLiteral("[%1] %2(%3%4)").arg(i).arg(n, price, label);
             if (!m_skipDisp) {
-                emit consolePrint(padPrintC(printStr, true), false);
+                emit consolePrintC(padPrintC(printStr, false), false);
                 ++printed;
                 if (perLine > 0 && printed % perLine == 0) emit consolePrint(QString(), true);
             }

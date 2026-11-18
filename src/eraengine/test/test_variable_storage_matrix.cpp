@@ -40,6 +40,76 @@ VariableDecl arrayDecl(const QString& name, OperandType type, VarScope scope,
 }
 }
 
+static void builtinCsvIndices()
+{
+    for (const bool configured : {false, true}) {
+        VariableStorage storage;
+        if (configured)
+            check(storage.loadVariableSizesFromText(
+                      "DITEMTYPE,2,5\nDA,2,3\nDB,2,4\nDC,2,3\nDD,2,3\nDE,2,3\nTA,2,3,4\nTB,2,4,3\n",
+                      QStringLiteral("index regression")), QStringLiteral("load CSV index shapes"));
+        // The evaluator's provider reports one for builtins without #DIM.
+        // Reproduce that wiring even when testing the storage directly.
+        storage.setIntDimProvider([](const QString&) { return 1; });
+        storage.installPrivateScopeTable({});
+        const auto global = eravar::kGlobalScope;
+        for (const QString& name : {QStringLiteral("DITEMTYPE"), QStringLiteral("DA"),
+                                   QStringLiteral("DB"), QStringLiteral("DC"),
+                                   QStringLiteral("DD"), QStringLiteral("DE"),
+                                   QStringLiteral("TA"), QStringLiteral("TB")}) {
+            const bool cube = name == "TA" || name == "TB";
+            const int rank = cube ? 3 : 2;
+            const QList<int> expected = cube
+                ? (configured ? (name == "TA" ? QList<int>{2, 3, 4} : QList<int>{2, 4, 3})
+                              : QList<int>{100, 100, 100})
+                : (configured ? (name == "DITEMTYPE" ? QList<int>{2, 5}
+                                  : name == "DB" ? QList<int>{2, 4} : QList<int>{2, 3})
+                              : name == "DITEMTYPE" ? QList<int>{1000, 1000} : QList<int>{100, 100});
+            const QString label = QStringLiteral("%1 %2").arg(configured ? "CSV" : "default", name);
+            check(storage.intDimension(name) == rank
+                      && storage.shapeOf(name, global).lengths == expected
+                      && storage.allocatedSlots(name) == 0,
+                  label + " retains rank/shape before allocation with a 1D provider");
+            const QList<QList<int>> coordinates = cube
+                ? QList<QList<int>>{{0, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1, 0, 0}}
+                : QList<QList<int>>{{0, 0}, {0, 1}, {1, 0}};
+            for (int i = 0; i < coordinates.size(); ++i)
+                storage.writeIntByName(name, coordinates[i], 11 + i, global);
+            VariableTable variables;
+            VariableNode node(name, OperandType::Int);
+            VariableTable::applyTypes(node, variables);
+            for (int i = 0; i < coordinates.size(); ++i) {
+                const auto named = storage.resolveSlot(name, coordinates[i], global, OperandType::Int);
+                const auto ast = storage.resolveSlot(node, coordinates[i], global, OperandType::Int);
+                check(storage.readInt(named) == 11 + i && storage.readInt(ast) == 11 + i
+                          && named.integers.data() == ast.integers.data()
+                          && named.offset == ast.offset && ast.shape.lengths == expected,
+                      label + QStringLiteral(" independent coordinate %1").arg(i));
+            }
+            const auto untouched = cube ? QList<int>{0, 1, 1} : QList<int>{1, 1};
+            check(storage.readIntByName(name, untouched, global) == 0,
+                  label + " unwritten neighbor remains zero");
+            QList<int> edge = expected;
+            for (int& index : edge) --index;
+            storage.writeIntByName(name, edge, 97, global);
+            const qint64 raw = cube ? storage.getGlobalInt3DRaw(name, edge[0], edge[1], edge[2])
+                                    : storage.getGlobalInt2DRaw(name, edge[0], edge[1]);
+            check(raw == 97 && storage.readIntByName(name, edge, global) == 97,
+                  label + " last legal cell agrees with raw multidimensional access");
+            storage.setReference(QStringLiteral("CSV_ALIAS"), name);
+            check(storage.readIntByName(QStringLiteral("CSV_ALIAS"), coordinates[1], global) == 12,
+                  label + " REF uses target builtin rank");
+            QList<int> outside = edge;
+            outside[1] = expected[1];
+            storage.writeIntByName(name, outside, 99, global);
+            check(storage.readIntByName(name, outside, global) == 0
+                      && storage.readIntByName(name, edge, global) == 97
+                      && storage.shapeOf(name, global).lengths == expected,
+                  label + " bounds and shape survive writes");
+        }
+    }
+}
+
 static void scriptMatrix()
 {
     VariableStorage storage;
@@ -172,6 +242,7 @@ static void scriptMatrix()
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
+    builtinCsvIndices();
     VariableTable table;
 
     const auto addConstStrings = [&](const QString& name, VarScope scope, const QString& owner,

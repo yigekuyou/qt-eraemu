@@ -1,67 +1,21 @@
 #!/usr/bin/env bash
-# ---------------------------------------------------------------------------
-# run_example.sh —— 运行 test/example（era 全函数覆盖示例）
-#
-# 用法：
-#   ./test/run_example.sh          # 运行 MAIN.ERB 的 CASE 0 自动测试路径
-#   ./test/run_example.sh 5        # 只运行第 5 组
-#   ./test/run_example.sh 12       # 破坏性组（BEGIN TITLE，会回到标题画面）
-#   ./test/run_example.sh 13       # 破坏性组（THROW，预期「执行出错」）
-#   ./test/run_example.sh 15       # 鼠标组（INPUTMOUSEKEY：k 注入 + 超时两条路径）
-#   ./test/run_example.sh 18       # 破坏性组（RESTART + EE 破坏系：QUIT 族真实现）
-#   ./test/run_example.sh 19       # 破坏性组（DOTRAIN，预期「执行出错」）
-#   ./test/run_example.sh 36       # QUIT_AND_RESTART（重启请求·结构性判据）
-#   ./test/run_example.sh 37       # FORCE_QUIT_AND_RESTART（立即重启·结构性判据）
-#   ./test/run_example.sh 20       # RESTART 菜单复刻（eraTW NEWGAME_CUSTOM 回归）
-#   ./test/run_example.sh 21       # GOTO $标签 函数作用域（eraTW COMMON @CHOICE 回归）
-#   ./test/run_example.sh 23       # PRINTDATA/DATAFORM/ENDDATA（eraTW TW_TIPS 复现·特征化）
-#   ./test/run_example.sh 24       # CSV 名表与 STR 变量（ecd/docs 规范：Str.csv 值 / StrName.csv 名）
-#   ./test/run_example.sh 25       # RESULTS 下标/#FUNCTIONS 返回值/裸文本赋值（eraTW OPTION_SETTING 回归）
-#   ./test/run_example.sh 26       # 自然结束不清 RESULT/裸 RETURNF 空串（eraTW 農家設定选地主回归）
-#   ./test/run_example.sh 27       # 文档语义·表达式/字面量/声明（ecd/docs + ERH 宏/REF/参数初始值）
-#   ./test/run_example.sh 28       # 文档语义·SELECTCASE/循环/EE 与 eraTW 惯用法
-#   ./test/run_example.sh 29       # 破坏性组（BEGIN FIRST：@EVENTFIRST #PRI/#LATER/#SINGLE/#ONLY 流）
-#   ./test/run_example.sh 30       # 音频·图片（用命令随机生成素材：G* 图像命令 + EE 音频命令）
-#   ./test/run_example.sh 31       # GETCONFIG/GETCONFIGS（emuera.config 取值白名单/类型/默认）
-#   ./test/run_example.sh 73       # CSV/_Replace.csv 配置覆盖层（商店输入门槛：0/1 必须走 USERSHOP）
-#   ./test/run_example.sh 32       # 通用图像处理（G/SPRITE/CBG + 真实图像文件 webp：GDRAWSPRITE 落点/覆盖、libwebp）
-#   ./test/run_example.sh 33       # END 是变量（#DIM END）不是指令（eraTW 角色移動 死循环回归）
-#   ./test/run_example.sh 38       # EE 库 COLUMN_LIB（手写 CALL 用例；COLUMN* 是
-#                                  #   EmueraEE 附带的 ERB 库而非引擎命令，无注入输入）
-#   ./test/run_example.sh 39       # EM/Emuera.NET fork 族（MAP_/ENUM*/XML_/DT_ 手写断言）
-#   ./test/run_example.sh 40       # LOADDATA 往返（清空调用栈，加载钩子中断言）
-#   ./test/run_example.sh 16       # CLEARLINE 逻辑行计数与边界回归
-#   ./test/run_example.sh 59       # 输入分派变量结构（深目录树；需注入 b 左右中键+修饰）
-#   ./test/run_example.sh 60       # 输入交付契约（只观察 C#；需注入 b/c：按钮/空白）
-#   ./test/run_example.sh 61       # 入室整链（点相邻房间 → 移动 → 入室事件；无注入输入）
-#   ./test/run_example.sh 62       # ERB 加载顺序（同名函数的赢家按装载序，不是路径名字典序）
-#   ./test/run_example.sh 63       # 表情切换（情绪分档 -> 部件选择 + 字典覆盖；无注入输入）
-#   ./test/run_example.sh 64       # 声明作用域 / StrForm 未声明名（含负向 loader 夹具）
-#   ./test/run_example.sh 65       # 字面量转义 / 地图数据切行（含孤立反斜杠 loader 夹具）
-#   ./test/run_example.sh 66       # 未声明名诊断 / 动态名字 / PRINTL 原文合同
-#   ./test/run_example.sh 67       # 游戏用法语义边界（226条，含共享数组切片）
-#   ./test/run_example.sh 68       # Train.csv -> TRAIN -> SHOP -> SAVEDATA/LOADDATA
-#   ./test/run_example.sh 69       # eraTW USERCOM CSV角色下标/多维变量/真实按钮点击
-#   ./test/run_example.sh 70       # 稀疏训练真实点击、系统菜单列布局与 LOOK 粘行回归
-#   ./test/run_example.sh 71       # eraAkumaMaid 服装预览 HTML 行重排回归
-#   ./test/run_example.sh 72       # 主人公备份守卫/40次RESTART/批量ADDCHARA与DELCHARA（无注入）
-#
-# 注意：组 59 的脚本序列与 FLOW/INPUT/TREE/ROOT.ERB 的 B1..B9 一一对应，
-#       改顺序必须两边同时改（每个 CALL IN_FLOW_USERCOM 消耗一条注入）。
-#       组 60 同理，六个探针使用七条注入；探针6先尝试点按钮，再点空白。
-# 依赖：test_cli 可执行文件，按以下顺序解析
-#       $EMIERA_TEST_CLI / $ERA_TEST_CLI（直接指定文件）
-#       $ERA_BUILD_DIR/src/eraengine/test_cli（指定构建目录）
-#       仓库内 build/src/eraengine/test_cli（默认）
-#       例：ERA_BUILD_DIR=/tmp/build/Local_PC-Test ./test/run_example.sh 0
-# 退出码：0 = 全部断言通过且渲染自检无异常；非 0 = 有 FAIL / 渲染可疑项
-#
-# 自动路径中的 PRINTDATAW 和组11等等待指令由 --script 注入输入。
-# 单独运行组11或组14时也必须提供相应输入，不能只传菜单编号。
-# ---------------------------------------------------------------------------
+# 30个公开主题：run_example.sh [0|1..30]；--all 运行全部主题。
+# 精确复现旧场景：run_example.sh --case 74（旧编号>30的裸参数兼容，文档统一用--case）。
+# --list 列出主题及合并关系；--check-groups 静态检查覆盖与菜单。
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GAME="$ROOT/test/example"
+
+case "${1:-0}" in
+    --case)
+        if [ "$#" -ne 2 ]; then echo "用法：$0 --case <旧场景编号>" >&2; exit 2; fi
+        SELECTION="$2"
+        python3 "$ROOT/test/example_groups.py" --validate-case "$SELECTION" || exit 2
+        ;;
+    *)
+        exec python3 "$ROOT/test/example_groups.py" "$@"
+        ;;
+esac
 
 # CLI 解析顺序（都可覆盖，方便对任意构建目录跑同一套示例）：
 #   1. 环境变量 EMIERA_TEST_CLI / ERA_TEST_CLI —— 显式指定可执行文件
@@ -81,30 +35,42 @@ fi
 if [ ! -x "$CLI" ]; then
     echo "test_cli 不存在：$CLI"
     echo "先执行：cmake --build <build目录> --target test_cli"
-    echo "或指定：ERA_BUILD_DIR=/tmp/build/Local_PC-Test $0 ${1:-0}"
+    echo "或指定：ERA_BUILD_DIR=/tmp/build/Local_PC-Test $0 --case $SELECTION"
     exit 1
 fi
 
-SELECTION="${1:-0}"
+ISOLATED_GAME=""
+NEGATIVE_GAME=""
+trap 'rm -rf "$ISOLATED_GAME" "$NEGATIVE_GAME"' EXIT
 RUN_GAME="$GAME"
-if [ "$SELECTION" = "35" ] || [ "$SELECTION" = "0" ] || [ "$SELECTION" = "9" ] || [ "$SELECTION" = "40" ] || [ "$SELECTION" = "68" ] || [ "$SELECTION" = "32" ]; then
+if [ "$SELECTION" = "35" ] || [ "$SELECTION" = "0" ] || [ "$SELECTION" = "9" ] || [ "$SELECTION" = "40" ] || [ "$SELECTION" = "58" ] || [ "$SELECTION" = "68" ] || [ "$SELECTION" = "32" ] || [ "$SELECTION" = "74" ]; then
     # Save/global/image round trips write inside sav/; execute against a
     # disposable full copy so existing saves and generated image files in the
     # shared fixture cannot be changed.
-    ISOLATED_GAME="$(mktemp -d "${TMPDIR:-/tmp}/emuera-group35.XXXXXX")"
-    cp -a "$GAME/." "$ISOLATED_GAME/"
+    ISOLATED_GAME="$(mktemp -d "${TMPDIR:-/tmp}/emuera-example-case.XXXXXX")"
+    cp -a "$GAME/." "$ISOLATED_GAME/" || exit 1
     RUN_GAME="$ISOLATED_GAME"
-    trap 'rm -rf "$ISOLATED_GAME"' EXIT
 fi
 if [ "$SELECTION" = "40" ]; then
     # User-defined SAVEDATA (including private strings) requires binary saves.
     printf '\nSystemSaveInBinary:YES\nセーブデータをバイナリ形式で保存する:YES\n' >> "$RUN_GAME/emuera.config"
+fi
+if [ "$SELECTION" = "74" ]; then
+    # 实机 eraAkumaMaid 的显示配置：PRINTC 每格 28 列、一行 4 格。
+    # _default.config 是 25/3，必须由 emuera.config 覆盖（组74 断言配置与
+    # PRINTCLENGTH()/PRINTCPERLINE() 一致，并要求每格真的按 28 排）。
+    # 实机窗口 1100px / 字号 18 = 122 列；夹具默认 760px 只有 84 列，
+    # 放不下 4×28，会把「配置本身放不下」和「PRINTC 排错宽度」混在一起。
+    printf '\nPRINTCの文字数:28\nPRINTCを並べる数:4\nウィンドウ幅:1100\n' >> "$RUN_GAME/emuera.config"
 fi
 if [ "$SELECTION" = "0" ]; then
     # 全部自动：菜单选 0，随后 14 个填充值供「输入族」消费
     SCRIPT="0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"
 elif [ "$SELECTION" = "70" ]; then
     SCRIPT="70,b,b,b,166,440"
+elif [ "$SELECTION" = "74" ]; then
+    # 单格按钮b、纯文本b落空后c、最后折行按钮b
+    SCRIPT="74,b,b,c,b"
 elif [ "$SELECTION" = "69" ]; then
     SCRIPT="69,b,b,b"
 elif [ "$SELECTION" = "68" ]; then
@@ -165,12 +131,13 @@ elif [ "$SELECTION" = "64" ]; then
 elif [ "$SELECTION" = "22" ]; then
     # MAP 绘制复现组（eraTW DRAW_MAP 逐字符热路径）：无输入;
     # 帧预算放宽到 0（不限）保证 21 张图画完并出汇总。
-    # 计时：time ./test/run_example.sh 22（单张耗时突增即性能回归）
+    # 计时：time ./test/run_example.sh --case 22（单张耗时突增即性能回归）
     SCRIPT="22"
     FRAMES=0
 else
     SCRIPT="$SELECTION"
 fi
+SCRIPT="-2,$SCRIPT"
 FRAMES="${FRAMES:-400}"
 
 # --check：渲染自检（未展开的 %..%/{..}、漏按钮等）发现可疑即退出码 2
@@ -199,7 +166,6 @@ printf '%s\n' "$OUT"
 NEGATIVE_OK=1
 if [ "$SELECTION" = "64" ]; then
     NEGATIVE_GAME="$(mktemp -d "${TMPDIR:-/tmp}/emuera-decl.XXXXXX")"
-    trap 'rm -rf "$NEGATIVE_GAME"' EXIT
     mkdir -p "$NEGATIVE_GAME/CSV" "$NEGATIVE_GAME/ERB"
     printf '; minimal CSV directory for declaration diagnostics\n' > "$NEGATIVE_GAME/CSV/_default.config"
     printf '%s\n' '#DIMS ROOTSTR, 5' '@SYSTEM_TITLE' 'PRINTFORMW [%ROOTSTR + "x"%]' 'QUIT' > "$NEGATIVE_GAME/ERB/T.ERB"
@@ -224,12 +190,12 @@ if [ "$SELECTION" = "66" ] || [ "$SELECTION" = "0" ]; then
             INDEX) UNDECL_LINE='PRINTV UDECL66:0' ;;
             TOPLEVEL) UNDECL_LINE='UDECL66 = 1'; EXPECT_LINE=6 ;;
             SYSTEM_STR) UNDECL_LINE='S = "ab"'; EXPECT_TEXT='类型为 Int' ;;
-            VARSIZE_LITERAL) UNDECL_LINE='PRINTV VARSIZE("UDECL66")'; EXPECT_TEXT='VARSIZE：第1个参数("UDECL66")不是变量名'; EXPECT_PHASE='^表达式 '; EXPECT_LINE=6 ;;
-            VARSIZE_DYNAMIC) UNDECL_LINE='PRINTV VARSIZE(UNDECL_NAME66)'; EXPECT_TEXT='VARSIZE：第1个参数("UDECL66")不是变量名'; EXPECT_PHASE='^表达式 '; EXPECT_LINE=8 ;;
-            VARSIZE_FOR) UNDECL_LINE='FOR LOCAL, 0, VARSIZE("UDECL66")'; EXPECT_TEXT='VARSIZE：第1个参数("UDECL66")不是变量名'; EXPECT_PHASE='^表达式 '; EXPECT_LINE=6 ;;
-            VARSIZE_PRIVATE_OTHER) UNDECL_LINE='FOR LOCAL, 0, VARSIZE("UDECL66")'; EXPECT_TEXT='VARSIZE：第1个参数("UDECL66")不是变量名'; EXPECT_PHASE='^表达式 '; EXPECT_LINE=6 ;;
-            GETVAR) UNDECL_LINE='PRINTV GETVAR("UDECL66:0")'; EXPECT_TEXT='未声明的变量名"UDECL66"'; EXPECT_PHASE='^表达式 ' ;;
-            GETVARS) UNDECL_LINE='PRINTS GETVARS("UDECL66:0")'; EXPECT_TEXT='未声明的变量名"UDECL66"'; EXPECT_PHASE='^表达式 ' ;;
+            VARSIZE_LITERAL) UNDECL_LINE='PRINTV VARSIZE("UDECL66")'; EXPECT_TEXT='VARSIZE：第1个参数("UDECL66")不是变量名'; EXPECT_PHASE='\[era.error\] 表达式 '; EXPECT_LINE=6 ;;
+            VARSIZE_DYNAMIC) UNDECL_LINE='PRINTV VARSIZE(UNDECL_NAME66)'; EXPECT_TEXT='VARSIZE：第1个参数("UDECL66")不是变量名'; EXPECT_PHASE='\[era.error\] 表达式 '; EXPECT_LINE=8 ;;
+            VARSIZE_FOR) UNDECL_LINE='FOR LOCAL, 0, VARSIZE("UDECL66")'; EXPECT_TEXT='VARSIZE：第1个参数("UDECL66")不是变量名'; EXPECT_PHASE='\[era.error\] 表达式 '; EXPECT_LINE=6 ;;
+            VARSIZE_PRIVATE_OTHER) UNDECL_LINE='FOR LOCAL, 0, VARSIZE("UDECL66")'; EXPECT_TEXT='VARSIZE：第1个参数("UDECL66")不是变量名'; EXPECT_PHASE='\[era.error\] 表达式 '; EXPECT_LINE=6 ;;
+            GETVAR) UNDECL_LINE='PRINTV GETVAR("UDECL66:0")'; EXPECT_TEXT='未声明的变量名"UDECL66"'; EXPECT_PHASE='\[era.error\] 表达式 ' ;;
+            GETVARS) UNDECL_LINE='PRINTS GETVARS("UDECL66:0")'; EXPECT_TEXT='未声明的变量名"UDECL66"'; EXPECT_PHASE='\[era.error\] 表达式 ' ;;
             LITERAL) UNDECL_LINE='PRINTL VARSIZE("UDECL66")' ;;
         esac
         {
@@ -299,7 +265,6 @@ fi
 # C# ReadString / AnalyseFormattedString 均将孤立反斜杠视为 load 期 CodeEE。
 if [ "$SELECTION" = "65" ] || [ "$SELECTION" = "0" ]; then
     NEGATIVE_GAME="$(mktemp -d "${TMPDIR:-/tmp}/emuera-escape.XXXXXX")"
-    trap 'rm -rf "$NEGATIVE_GAME"' EXIT
     mkdir -p "$NEGATIVE_GAME/CSV" "$NEGATIVE_GAME/ERB"
     printf '; minimal CSV directory for literal escape diagnostics\n' > "$NEGATIVE_GAME/CSV/_default.config"
     for ESCAPE_KIND in LITERAL FORM_LITERAL PRINTFORM; do
@@ -626,8 +591,30 @@ if [ "$SELECTION" = "39" ] || [ "$SELECTION" = "0" ]; then
     fi
 fi
 
-# C# 宿主/缺失 API 的组内隔离契约：严格区分 XFAIL、XPASS 和设置失败。
-if ! python3 "$ROOT/test/run_interaction_contracts.py" "$CLI" "$RUN_GAME" "$SELECTION"; then
+# BEGIN TITLE / THROW / DOTRAIN terminate before TEST_SUMMARY.
+# Require the expected transition/error and reject assertion failures or fall-through.
+case "$SELECTION" in
+    12)
+        ASSERT_OK=0
+        if printf '%s\n' "$OUT" | awk '
+            /即将执行 BEGIN TITLE/ { entered=1; next }
+            entered && /请输入编号/ { returned=1 }
+            /不应执行到这里|^\[(FAIL|XPASS)\]|执行出错（Error）/ { bad=1 }
+            END { exit !(entered && returned && !bad) }
+        '; then ASSERT_OK=1; fi
+        ;;
+    13|19)
+        ASSERT_OK=0
+        EXPECTED_ERROR='THROW: THROW 的测试消息'
+        if [ "$SELECTION" = 19 ]; then EXPECTED_ERROR='DOTRAIN 命令不能在此位置执行'; fi
+        if printf '%s\n' "$OUT" | grep -Fq "$EXPECTED_ERROR" \
+           && printf '%s\n' "$OUT" | grep -q '执行出错（Error）' \
+           && ! printf '%s\n' "$OUT" | grep -Eq '不应执行到这里|^\[(FAIL|XPASS)\]'; then
+            ASSERT_OK=1
+        fi
+        ;;
+esac
+if [ "$SELECTION" = 18 ] && printf '%s\n' "$OUT" | grep -q '★不应出现在这里★'; then
     ASSERT_OK=0
 fi
 
@@ -644,6 +631,55 @@ if [ "$SELECTION" = "36" ] || [ "$SELECTION" = "37" ]; then
        && printf '%s' "$OUT" | awk '/\[restart\] 脚本请求重启/{f=1} f&&/请输入编号/{ok=1} END{exit ok?0:1}'; then
         ASSERT_OK=1
     fi
+fi
+
+
+# C# 宿主/缺失 API 的组内隔离契约：严格区分 XFAIL、XPASS 和设置失败。
+if ! python3 "$ROOT/test/run_interaction_contracts.py" "$CLI" "$RUN_GAME" "$SELECTION"; then
+    ASSERT_OK=0
+fi
+
+# The shared fixture intentionally contains these three load diagnostics. Any
+# other loader error or unexpected runtime error must fail even after a summary.
+if printf '%s\n' "$OUT" | grep '\[parse error\]' | grep -Ev '(/04_CALL_JUMP\.ERB:[0-9]+:1: TRYCJUMP に対応する CATCH が見つかりません|/14_MISC\.ERB:[0-9]+:1: TRYCJUMPFORM に対応する CATCH が見つかりません|/28_DOC_FLOW\.ERB:[0-9]+:1: 无法解析的行: CLEAR)$' | grep -q .; then
+    echo '[FAIL] unexpected fixture load error'
+    ASSERT_OK=0
+fi
+case "$SELECTION" in
+    13|19) ;; # Exact expected errors were checked above.
+    *)
+        if printf '%s\n' "$OUT" | grep -Eq '\[era.error\]|^== 执行出错（Error）'; then
+            echo '[FAIL] unexpected runtime error after scenario start'
+            ASSERT_OK=0
+        fi
+        ;;
+esac
+case "$SELECTION" in
+    12|13|19|36|37) ;; # These terminate through their explicit structural contracts.
+    *)
+        if ! printf '%s\n' "$OUT" | grep -q '^== 脚本结束（Halt）'; then
+            echo '[FAIL] scenario did not reach its terminal state'
+            ASSERT_OK=0
+        fi
+        ;;
+esac
+
+# LINECOUNT/GETDISPLAYLINE count logical lines, so check both physical rows here.
+if [ "$SELECTION" = "74" ]; then
+    if ! printf '%s\n' "$OUT" | awk '
+        /^──── / { first=0; second=0; done=0; bad=0 }
+        /^甲\[300\]/ { first++; if ($0 !~ /\[btn:300,301,302,303\]$/) bad=1 }
+        /^戊\[304\]/ { second++; if ($0 !~ /\[btn:304,305,306,307\]$/) bad=1 }
+        /^\[PRINTC74\] completed failures=0$/ { done++ }
+        END { exit (bad || first != 1 || second != 1 || done != 1) }
+    '; then
+        echo '[FAIL] PRINTC74: missing wrapped button rows or completion record'
+        ASSERT_OK=0
+    fi
+fi
+if [ "$SELECTION" = "75" ] && ! printf '%s\n' "$OUT" | grep -q '^\[CSV75\] completed failures=0$'; then
+    echo '[FAIL] CSV75: missing completion record'
+    ASSERT_OK=0
 fi
 
 echo

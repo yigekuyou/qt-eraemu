@@ -1050,6 +1050,109 @@ TestCase {
         compare(block.height, view.cellHeight);
     }
 
+    function test_edgeTextFitsItsCell() {
+        view.width = 80;
+        view.height = 55;
+        view.fontSize = 20;
+        view.lineHeight = 12;
+        backend.setGridColumns(8);
+        backend.stageMode = true;
+        const background = createTemporaryQmlObject(
+            'import QtQuick; Rectangle { anchors.fill: parent; color: "black"; z: -1 }', host);
+        verify(background !== null);
+        printLines(4);
+        const first = view.blockAt(0, 0);
+        const last = view.blockAt(3, 0);
+        verify(first !== null && last !== null);
+        const style = {
+            kind: "text", text: "jf", cols: 2, rows: 1,
+            fontName: "DejaVu Serif", color: "white", bold: true, italic: true
+        };
+        first.blockData = style;
+        last.blockData = Object.assign({ col: 6 }, style);
+        verify(first.mapToItem(view, 0, 0).y < 0);
+        verify(!findChild(first, "textCells").visible, "a partially visible row must not paint half a label");
+        const glyph = findChild(last, "gridGlyph");
+        verify(glyph !== null && glyph.visible);
+        const ink = glyph.ink;
+        const topLeft = glyph.mapToItem(view, ink.x, glyph.baselineOffset + ink.y);
+        const bottomRight = glyph.mapToItem(view, ink.x + ink.width,
+                                            glyph.baselineOffset + ink.y + ink.height);
+        verify(topLeft.x >= last.x - 0.01 && topLeft.y >= 43 - view.cellHeight - 0.01);
+        verify(bottomRight.x <= view.width + 0.01 && bottomRight.y <= view.stageCanvasHeight + 0.01);
+        const screenshot = grabImage(view);
+        for (let y = 0; y < 7; ++y)
+            for (let x = 0; x < first.width; ++x)
+                compare(screenshot.red(x, y), 0, "no text pixels in the clipped row");
+        let painted = false;
+        for (let y = 31; y < 43; ++y)
+            for (let x = 60; x < 80; ++x)
+                painted = painted || screenshot.red(x, y) > 0;
+        verify(painted, "complete text at the bottom-right edge still paints");
+    }
+
+    function test_automaticRefreshKeepsTextAndPixelsIndependent() {
+        const sprite = "pointer_blue";
+        backend.stageMode = true;
+        compare(backend.frameMs, 16, "default publication interval");
+        const changed = createTemporaryQmlObject('import QtTest; SignalSpy {}', tc);
+        changed.target = backend;
+        changed.signalName = "spriteImagesChanged";
+        const layoutChanged = createTemporaryQmlObject('import QtTest; SignalSpy {}', tc);
+        layoutChanged.target = backend;
+        layoutChanged.signalName = "stageImageBlocksChanged";
+        try {
+            consoleFixture.makePointerImage();
+            backend.printImage(sprite, 200, 100);
+            backend.newline();
+            backend.print("first");
+            // No flush or input request: both changes are published by the frame timer.
+            tryCompare(view, "rowCount", 2);
+            tryVerify(function() { return view.stageImageAt(0) && view.blockAt(1, 0); });
+            const textBlock = view.blockAt(1, 0);
+            const spriteBlock = view.stageImageAt(0);
+            const image = findChild(spriteBlock, "blockImage");
+            tryCompare(image, "status", Image.Ready);
+            changed.clear();
+            layoutChanged.clear();
+            backend.resetPerfCounters();
+            verify(consoleFixture.fillPointerImageSource("red"));
+            verify(consoleFixture.fillPointerImageSource("lime"));
+            changed.wait();
+            const pixel = spriteBlock.mapToItem(view, 1, 1);
+            tryVerify(function() {
+                return grabImage(view).green(Math.floor(pixel.x), Math.floor(pixel.y)) === 255;
+            });
+            compare(changed.count, 1, "same-frame pixel writes are coalesced");
+            compare(layoutChanged.count, 0);
+            verify(backend.perfReport().endsWith("documentRowBuilds=0"));
+            compare(view.blockAt(1, 0), textBlock);
+            compare(view.stageImageAt(0), spriteBlock);
+
+            backend.print(" second");
+            tryVerify(function() {
+                const first = view.blockAt(1, 0);
+                const second = view.blockAt(1, 1);
+                return first && (first.blockData.text === "first second"
+                    || (second && first.blockData.text + second.blockData.text === "first second"));
+            });
+            compare(view.stageImageAt(0), spriteBlock);
+            compare(changed.count, 1, "text-only publication does not reload sprite pixels");
+            compare(layoutChanged.count, 0);
+
+            consoleFixture.redraw(backend, 0);
+            verify(consoleFixture.fillPointerImageSource("red"));
+            wait(backend.frameMs * 3);
+            compare(changed.count, 1, "REDRAW 0 defers automatic sprite updates");
+            consoleFixture.redraw(backend, 1);
+            changed.wait(2);
+            compare(changed.count, 2, "resuming redraw publishes pending pixels");
+        } finally {
+            backend.clearAll();
+            consoleFixture.disposePointerImageSource(true);
+        }
+    }
+
     function test_spanStyleOverridesAndDefaults() {
         backend.clearAll();
         backend.print("A"); backend.newline(); backend.flush(); view.syncView();

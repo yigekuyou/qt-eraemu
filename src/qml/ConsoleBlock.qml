@@ -70,6 +70,7 @@ Item {
     property string focusColor: ""
     property string logColor: ""
     property bool isBacklog: false
+    property bool textInViewport: true
     // 舞台图片层由 Console.qml 独立 overlay 绘制；图片委托本身必须可见。
     property bool stageLayer: false
     property real fixedWidth: 0
@@ -312,33 +313,37 @@ Item {
         objectName: "textCells"
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
-        visible: block.kind === "text" && !block.inputEcho
+        visible: block.kind === "text" && !block.inputEcho && block.textInViewport
         Repeater {
             model: block.visible && block.kind === "text" && !block.inputEcho ? block.glyphRuns : []
             delegate: Item {
                 required property var modelData          // { text, units, count }
                 width: modelData.units * modelData.count * block.cellWidth
                 height: block.gridRows * block.cellHeight
-                // 不启用 clip（Qt 文档「Performance considerations」：Clipping inside
-                // a delegate is especially bad, avoid at all costs）。缩放原点用
-                // Left：绘制严格落在本格宽度内，不会溢到相邻 span。
                 Text {
                     id: glyph
                     objectName: "gridGlyph"
-                    anchors.verticalCenter: parent.verticalCenter
                     textFormat: Text.PlainText
                     text: parent.modelData.text
-                    // 空 family 交给 Qt 使用系统默认字体。
                     font.family: block.effectiveFontName
                     font.pixelSize: block.fontSize > 0 ? block.fontSize : undefined
-                    // 只**压缩**不拉伸：字号可能被 Console 调小（窗口很窄/很矮时
-                    // 保证行距 ≥ 字高+1），此时若把 glyph 放大回格宽，字会被横向
-                    // 撑开变形。implicitWidth 本来就是按配置字号量出来的格宽，
-                    // 正常情况下比例 ≈ 1。
+                    // Advance alone misses negative bearings and overhanging italic glyphs.
+                    readonly property rect ink: metrics.tightBoundingRect
+                    readonly property real inkLeft: Math.min(0, ink.x)
+                    readonly property real inkTop: Math.min(0, baselineOffset + ink.y)
+                    readonly property real fitWidth: Math.max(implicitWidth, ink.x + ink.width) - inkLeft
+                    readonly property real fitHeight: Math.max(implicitHeight, baselineOffset + ink.y + ink.height) - inkTop
+                    x: -inkLeft * fit.xScale
+                    y: (parent.height - fitHeight * fit.yScale) / 2 - inkTop * fit.yScale
                     transform: Scale {
-                        origin.x: 0
-                        xScale: glyph.implicitWidth > 0
-                                ? Math.min(1, glyph.parent.width / glyph.implicitWidth) : 1
+                        id: fit
+                        xScale: glyph.fitWidth > 0 ? Math.min(1, glyph.parent.width / glyph.fitWidth) : 1
+                        yScale: glyph.fitHeight > 0 ? Math.min(1, glyph.parent.height / glyph.fitHeight) : 1
+                    }
+                    TextMetrics {
+                        id: metrics
+                        font: glyph.font
+                        text: glyph.text
                     }
                     color: block.effectiveTextColor
                     font.bold: block.blockData ? block.blockData.bold === true : false
@@ -355,6 +360,7 @@ Item {
     Loader {
         anchors.fill: parent
         active: block.inputEcho
+        visible: block.textInViewport
         sourceComponent: TextField {
             objectName: "consoleInputEcho"
             text: block.inputEcho ? block.blockData.text : ""
@@ -391,9 +397,8 @@ Item {
     // 被当作「改了 URL」→ 重新加载；配 cache:false 必然真正回调 provider。
     property bool imagesUnloaded: false
     Connections {
-        target: block.backend
+        target: block.kind === "image" && block.visible ? block.backend : null
         function onSpriteImagesChanged(names) {
-            if (block.kind !== "image" || !block.blockData) return
             const n1 = String(block.blockData.text || "").toUpperCase()
             const n2 = String(block.blockData.imageButton || "").toUpperCase()
             if (names.length > 0 && names.indexOf(n1) < 0 && names.indexOf(n2) < 0) return

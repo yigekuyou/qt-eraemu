@@ -189,25 +189,27 @@ ConsoleBackend::ConsoleBackend(QObject* parent)
     m_historyModel.setSourceModel(this);
     // Source notifications delimit the suffix to publish at the next frame.
     // A head removal or reset deliberately invalidates all mutable addresses.
+    const auto invalidateDocumentFrom = [this](int first) {
+        m_documentDirtyFrom = qMin(m_documentDirtyFrom, first);
+        if (m_autoRedraw) scheduleFrame();
+    };
     connect(this, &QAbstractItemModel::rowsInserted, this,
-            [this](const QModelIndex&, int first, int) {
-                m_documentDirtyFrom = qMin(m_documentDirtyFrom, first);
-            });
+            [invalidateDocumentFrom](const QModelIndex&, int first, int) { invalidateDocumentFrom(first); });
     connect(this, &QAbstractItemModel::rowsRemoved, this,
-            [this](const QModelIndex&, int first, int) {
-                m_documentDirtyFrom = qMin(m_documentDirtyFrom, first);
-            });
+            [invalidateDocumentFrom](const QModelIndex&, int first, int) { invalidateDocumentFrom(first); });
     connect(this, &QAbstractItemModel::dataChanged, this,
-            [this](const QModelIndex& first, const QModelIndex&, const QList<int>&) {
-                m_documentDirtyFrom = qMin(m_documentDirtyFrom, first.row());
+            [invalidateDocumentFrom](const QModelIndex& first, const QModelIndex&, const QList<int>&) {
+                invalidateDocumentFrom(first.row());
             });
     connect(this, &QAbstractItemModel::modelReset, this,
             [this]() { m_documentDirtyFrom = 0; });
     m_timer.setInterval(m_frameMs);
-    m_timer.setTimerType(Qt::CoarseTimer);
+    m_timer.setSingleShot(true);
+    m_timer.setTimerType(Qt::PreciseTimer);
     connect(&m_timer, &QTimer::timeout, this, &ConsoleBackend::tick);
-    // 只在有待发布内容时运行；空闲时不让事件循环每帧唤醒。
-    // markDirty() 会按需启动，flush() 会在发布完成后停止。
+    connect(&GraphicsStore::instance(), &GraphicsStore::spritePixelsDirty, this, [this] {
+        if (m_autoRedraw) scheduleFrame();
+    });
     // 帧呈现应答的兜底（见 notifyInputRequested）：50ms 内没等到 QML 的
     // 呈现回报就自行放行，宁可少等待一点也不能让限时输入卡死。
     m_presentationFallback.setSingleShot(true);
@@ -1481,13 +1483,16 @@ void ConsoleBackend::markDirty() {
     ++m_tailRevision;
     m_dirty = true;
     m_tailDirty = true;
+    scheduleFrame();
+}
+
+void ConsoleBackend::scheduleFrame() {
     if (!m_timer.isActive())
         m_timer.start();
 }
 
 void ConsoleBackend::flush() {
     m_dirty = false;
-    m_timer.stop();
     const int n = m_buffer.count();
     if (m_pendingOpen && !m_tailRow) {
         // 未定型行首次入模：insert 1 行（print 打开行缓冲后，到帧才发布）
@@ -1504,12 +1509,16 @@ void ConsoleBackend::flush() {
         m_publishedLineCount = n;
         emit lineCountChanged();
     }
+    // Source notifications above may have scheduled these same changes again.
+    if (!m_dirty) m_timer.stop();
     // 帧边界统一发布舞台快照，避免 CLEARLINE 到 PRINT 中间状态被呈现。
     updateStageModels();
 }
 
 void ConsoleBackend::tick() {
-    if (m_dirty) flush();
+    if (m_dirty || (m_autoRedraw && (m_documentDirtyFrom != std::numeric_limits<int>::max()
+                                    || GraphicsStore::hasDirtySprites())))
+        flush();
 }
 
 QString ConsoleBackend::perfReport() const {
@@ -1629,14 +1638,23 @@ void ConsoleBackend::setMaxLog(int lines) {
 // ---------------------------------------------------------------------------
 
 void ConsoleBackend::setRedraw(qint64 mode) {
+    const bool wasAutoRedraw = m_autoRedraw;
     m_autoRedraw = (mode & 1) != 0;
     if ((mode & 2) != 0)
         updateStageModels(true);
+    else if (!wasAutoRedraw && m_autoRedraw
+             && (m_documentDirtyFrom != std::numeric_limits<int>::max()
+                 || GraphicsStore::hasDirtySprites()))
+        scheduleFrame();
 }
 
 void ConsoleBackend::updateStageModels(bool force) {
     // REDRAW 0 只保留当前舞台前帧；源模型仍遵守正常的 Qt 通知契约。
     if (!force && !m_autoRedraw) return;
+    if (!force && m_documentDirtyFrom == std::numeric_limits<int>::max()) {
+        publishSpriteChanges();
+        return;
+    }
     const int total = rowCount();
     const int visibleRows = m_stageInputRowReserved ? stageRows() : m_layout.gridRows();
     // 舞台快照 = **正文最后 visibleRows 行**（C# OnPaint：`pointY` 从
@@ -1770,7 +1788,12 @@ void ConsoleBackend::updateStageModels(bool force) {
         emit stageChanged();
     if (imagesChanged)
         emit stageImageBlocksChanged();
+    publishSpriteChanges();
+}
+
+void ConsoleBackend::publishSpriteChanges() {
     // 模型刷新完成 -> 把这一轮累计的精灵像素变更一次性推给 QML（缓冲区）。
+    if (!GraphicsStore::hasDirtySprites()) return;
     const QStringList changedSprites = GraphicsStore::takeDirtySpriteNames();
     if (!changedSprites.isEmpty())
         emit spriteImagesChanged(changedSprites);

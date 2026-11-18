@@ -3293,7 +3293,7 @@ int run_gui_manager(int argc, char* argv[]) {
         check(gui.fontSize() == 18, "fontSize 默认 18");
         check(gui.lineHeight() == 19, "lineHeight 默认 19");
         check(gui.tabWidth() == 8, "制表符默认 8 半角列");
-        check(gui.fps() == 5, "fps 默认 5");
+        check(gui.fps() == 60, "fps 默认 60");
         check(gui.maxLog() == 5000, "maxLog 默认 5000");
         check(gui.scrollLines() == 1, "scrollLines 默认 1");
         check(gui.windowWidth() == 760 && gui.windowHeight() == 480, "窗口默认 760x480");
@@ -3301,7 +3301,7 @@ int run_gui_manager(int argc, char* argv[]) {
         check(gui.backColor() == QColor(0, 0, 0), "背景色默认 #000000");
         check(gui.focusColor() == QColor(255, 255, 0), "选中色默认 #FFFF00");
         check(gui.sizableWindow(), "可调高默认 true");
-        check(gui.frameMs() == 200, "5 FPS -> 200ms 刷新间隔");
+        check(gui.frameMs() == 16, "60 FPS -> 16ms 刷新间隔");
     }
 
     // =====================================================================

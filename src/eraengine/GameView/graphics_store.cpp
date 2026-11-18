@@ -50,11 +50,22 @@ QHash<QString, QPoint>& spritePosOverrides() {
 }
 } // namespace
 
+GraphicsStore& GraphicsStore::instance() {
+    static GraphicsStore store;
+    return store;
+}
+
 void GraphicsStore::markSpriteDirty(int gId) {
+    const bool wasClean = dirtySprites().isEmpty();
     for (auto it = sprites().constBegin(); it != sprites().constEnd(); ++it) {
         if (it->sourceGId == gId)
             dirtySprites().insert(it.key());
     }
+    if (wasClean && hasDirtySprites()) emit instance().spritePixelsDirty();
+}
+
+bool GraphicsStore::hasDirtySprites() {
+    return !dirtySprites().isEmpty();
 }
 
 QStringList GraphicsStore::takeDirtySpriteNames() {
@@ -187,7 +198,9 @@ bool GraphicsStore::spriteCreate(const QString& name, int gId, const QRect& rect
     sprite.sourceRect = rect.isNull() ? src.rect() : rect;
     if (sprite.sourceRect.intersected(src.rect()).isEmpty()) return false;
     sprites().insert(name.toUpper(), sprite);
-    dirtySprites().insert(name.toUpper());   // 新建精灵本身就是要画的东西
+    const bool wasClean = dirtySprites().isEmpty();
+    dirtySprites().insert(name.toUpper());
+    if (wasClean) emit instance().spritePixelsDirty();
     return true;
 }
 

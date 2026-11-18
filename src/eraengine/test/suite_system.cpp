@@ -2602,8 +2602,8 @@ int run_getconfig(int argc, char* argv[]) {
         erbValue(loader, kHeight, &hit);
         check(hit && erbValue(loader, kHeight) == QStringLiteral("480"),
               "ウィンドウ高さ 可读且默认 480（与舞台缺省高同一事实）");
-        check(erbValue(loader, QString::fromUtf8("フレーム毎秒")) == QStringLiteral("5"),
-              "フレーム毎秒 可读，默认 5");
+        check(erbValue(loader, QString::fromUtf8("フレーム毎秒")) == QStringLiteral("60"),
+              "フレーム毎秒 可读，默认 60");
         check(erbValue(loader, QString::fromUtf8("履歴ログの行数")) == QStringLiteral("5000"),
               "履歴ログの行数 可读，默认 5000");
         check(erbValue(loader, QString::fromUtf8("スクロール行数")) == QStringLiteral("1"),

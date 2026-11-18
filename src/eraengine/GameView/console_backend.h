@@ -662,6 +662,8 @@ private:
     // （C# printBuffer）—— CLEARLINE 与「一時行替换」共用这一个实体。
     void deleteTailLogicalLines(int n, bool compensateShortfall = false);
     void markDirty();                                  // 内容变化：等 flush 发布
+    void scheduleFrame();
+    void publishSpriteChanges();
     // 摊平仅保存稳定的行内内容；投递给模型时绑定当前行地址。
     QString clickIdentity(const ConsoleDisplayLine& line) const;
     QVariantList flattenLine(const ConsoleDisplayLine& line) const;

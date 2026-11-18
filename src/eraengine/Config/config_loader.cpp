@@ -410,7 +410,7 @@ const QList<ConfigItem>& configItemTable() {
         {QStringLiteral("表示するセーブデータ数"),       QStringLiteral("20"),             ConfigType::Int,   {}},
         {QStringLiteral("販売アイテム数"),               QStringLiteral("100"),            ConfigType::Int,   {}},
         {QStringLiteral("COM_ABLE初期値"),               QStringLiteral("1"),              ConfigType::Int,   {}},
-        {QStringLiteral("フレーム毎秒"),                 QStringLiteral("5"),              ConfigType::Int,   {QStringLiteral("FPS")}},
+        {QStringLiteral("フレーム毎秒"),                 QStringLiteral("60"),              ConfigType::Int,   {QStringLiteral("FPS")}},
         {QStringLiteral("履歴ログの行数"),               QStringLiteral("5000"),           ConfigType::Int,   {QStringLiteral("MaxLog")}},
         {QStringLiteral("スクロール行数"),               QStringLiteral("1"),              ConfigType::Int,   {QStringLiteral("ScrollHeight")}},
         // ---- <Int64> ----

@@ -20,6 +20,7 @@
 
 #include <QHash>
 #include <QImage>
+#include <QObject>
 #include <QRect>
 #include <QString>
 #include <QStringList>
@@ -36,8 +37,11 @@
 //     ResourceImageProvider 的精灵回退直接显示。
 // 立绘合成（eraTW 的 リソース作成.ERB：素体×表情 → SPRITECREATE）全靠这条链。
 // ---------------------------------------------------------------------------
-class GraphicsStore {
+class GraphicsStore : public QObject {
+    Q_OBJECT
 public:
+    static GraphicsStore& instance();
+
     struct Sprite {
         // C# SpriteG references its source GraphicsImage, including after that G
         // is disposed/recreated. It never owns a frozen copy of the pixels.
@@ -74,8 +78,9 @@ public:
     // ---- 精灵像素变更通知（绘制点记账，模型更新完成时统一取走推送 QML）----
     // FL3.8 的合成像（FACE_*）是先把透明 dummy 建成精灵，再往同一个 G 上
     // 一层层 GDRAWSPRITE。QML 的 image:// 走 URL 级缓存，像素变了不会自己重取，
-    // 所以这里只做 O(1) 记账，由 ConsoleBackend 在模型刷新末尾发一次信号。
+    // 首次变更唤醒控制台，后续绘制在帧边界合并发布。
     static void markSpriteDirty(int gId);
+    [[nodiscard]] static bool hasDirtySprites();
     [[nodiscard]] static QStringList takeDirtySpriteNames();
     // Registration exists even when its source G is currently disposed.
     [[nodiscard]] static bool hasRuntimeSprite(const QString& name);
@@ -181,6 +186,9 @@ public:
 
     // RESETDATA / 重新装载时清空（G 图像与精灵都是运行期状态）
     static void clearAll();
+
+signals:
+    void spritePixelsDirty();
 };
 
 #endif // GRAPHICS_STORE_H

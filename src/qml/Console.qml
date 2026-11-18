@@ -49,10 +49,8 @@ FocusScope {
     focus: true
     readonly property bool isMobile: Qt.platform.os === "android" || Qt.platform.os === "ios"
 
-    // C++ ConsoleBackend.frameMs 是游戏配置的逻辑刷新节拍（C# FPS）。
-    // 它不能绑定屏幕刷新率：eraTetris 的 FPS=5 意味着 200ms 一帧，
-    // 若按显示器的 60Hz 改成 16ms，TONEINPUT/按钮循环会比原版快很多。
-    // Qt Quick 自己负责合成和屏幕刷新；控制台模型只按游戏节拍发布快照。
+    // ConsoleBackend 按游戏配置的 FPS 合并变更，未设置时默认 60 FPS。
+    // Qt Quick 自己负责合成和屏幕刷新。
 
     // ---- 帧节拍闸门（C# EmueraConsole.need_settimer）----
     // C++ 的限时输入不在语句处启动计时器：先请视图处理完这一帧（建委托、定位），
@@ -248,6 +246,7 @@ FocusScope {
         Repeater {
             model: lineItem.blocks
             delegate: ConsoleBlock {
+                id: lineBlock
                 required property var modelData
                 blockData: modelData
                 backend: root.backend
@@ -262,6 +261,12 @@ FocusScope {
                 logColor: root.logColor
                 isBacklog: !view.atYEnd
                 stageLayer: root.showingStage
+                textInViewport: {
+                    if (lineBlock.kind !== "text") return true;
+                    // Leave rows and graphics in place, but don't paint half a text row.
+                    const top = lineItem.y + lineBlock.y - view.contentY;
+                    return top >= -0.001 && top + lineBlock.height <= view.height + 0.001;
+                }
             }
         }
     }

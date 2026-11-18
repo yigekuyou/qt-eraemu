@@ -105,7 +105,7 @@ note right of Table
   A successful zero-byte read must install an empty version, not skip merge.
   Variable withdrawal has no C# equivalent (IdentifierDictionary.cs:431-438
   uses Dictionary.Add); retained to keep declarations and ScriptData at one version.
-  Replacement regressions: [[../../src/eraengine/test/test_load_contracts.cpp]].
+  Replacement regressions: [[../../src/eraengine/test/suite_loader.cpp]].
 end note
 
 legend bottom

@@ -6,8 +6,8 @@
 设计原则：**用例清单来自 C# 权威源码**（Emuera 原版 + EmueraEE），
 不依赖本移植的 C++ 表 —— 这样才能反过来发现移植缺了什么。
 
-编号约定：当前只有 **30个编号场景（1～30）**，编号与文件映射以 `example_groups.tsv` 为准。
-`MAIN.ERB` 将 1～30 直接分派到同号 `EXAMPLE_SCENE_01`～`EXAMPLE_SCENE_30`；
+编号约定：当前只有 **31个编号场景（1～31）**，编号与文件映射以 `example_groups.tsv` 为准。
+`MAIN.ERB` 将 1～31 直接分派到同号 `EXAMPLE_SCENE_01`～`EXAMPLE_SCENE_31`；
 旧场景入口、`--case`、`-2` 选择通道及旧编号别名均已移除。历史日志中的
 `TRAIN68`、`IMAGE32`、`LOAD40`、`group=67` 等是稳定断言标签，不是可运行编号；
 历史材料提到的“组35”即现有场景21的文档冒烟来源，也不构成兼容入口。
@@ -17,7 +17,7 @@
 | 路径 | 作用 |
 | --- | --- |
 | `example/` | 可运行的 era 游戏（CSV + ERB），测试载体 |
-| `example/ERB/01_*.ERB`～`30_*.ERB` | 30个实际场景（同号入口与语义断言） |
+| `example/ERB/01_*.ERB`～`31_*.ERB` | 31个实际场景（同号入口与语义断言） |
 | `example/CSV/CSTR.csv` | CSTR 的列名表（`自我介绍`）。缺它则 CSV 里的 `CSTR,自我介绍,…` 无处落名，按名字读 `CSTR:i:自我介绍` 取不到值 |
 | `example/CSV/Chara/Chara{0,1,2}.csv` | 三个角色模板。场景24 要求「三名角色来自三个不同模板」，否则会把「路径」问题和「逐角色变量按模板共享」的存储问题混在一起 |
 | `example/ERB/21_DOC_SMOKE.ERB` | **自动生成**的文档语义冒烟组（由 `data/doc_smoke.tsv` 渲染，勿手改） |
@@ -26,8 +26,8 @@
 | `data/emuera_ee_cmds.txt` | EmueraEE 扩展命令清单（**命令/桩与式中函数都在扩展侧** `src/eraengine/GameProc/ee_extension.cpp` 经 `ExtensionRegistry`（`reg`/`regExpr`）逐一登记，AST 声明经 `ExtensionAstAdapter` 注入；式中函数如 `EXISTFUNCTION`/`GETDOINGFUNCTION`/`GETDISPLAYLINE` 亦在此实现，声明由 `ExtensionAstAdapter` 注入运行期扩展函数表。**扩展系统变量**（`DAYNAME`/`TIMENAME`/`MONEYNAME` 及 `DAY`/`TIME`/`MONEY` 名表）亦在此经 `ast.declareVariable`/`ast.declareNameTable` 登记进运行期扩展变量表 `system_variables.h`。本文件仍为覆盖组名单来源） |
 | `data/coverage_report.txt` | 覆盖率报告（生成） |
 | `data/doc_smoke.tsv` | 文档语义清单：前 6 列兼容旧格式，第 7 列 `expected` 可填 `int:<值>`/`str:<值>` 生成语义断言 |
-| `run_example.sh` | 运行同号场景；默认、`0` 或 `--all` 运行完整30场景 |
-| `example_groups.tsv` / `example_groups.py` | 30场景编号/名称/文件注册表与全量调度；`--check-groups` 静态一致性检查 |
+| `run_example.sh` | 运行同号场景；默认、`0` 或 `--all` 运行完整31场景 |
+| `example_groups.tsv` / `example_groups.py` | 场景编号/名称/文件注册表与全量调度（当前 31 项）；`--check-groups` 静态一致性检查 |
 | `example/ERB/MIGRATED_CONTRACTS.ERB` / `MUTABILITY.ERB/.ERH` | C++ 可观察行为迁移契约与变量可变性 helpers |
 | `run_example_contracts.py` | 按具名函数隔离执行会终止、报错或重启的契约 |
 | `export_command_tables.py` | 从 C# 源码导出上述命令清单 |
@@ -41,9 +41,9 @@
 文档示例是事实源：先运行 `gen_doc_sections.py` 与 `gen_doc_examples.py`，再运行 `gen_doc_smoke.py` 和 `check_doc_smoke.py`。完整约定见 [`../docs/uml/23-test-pipeline.puml`](../docs/uml/23-test-pipeline.puml)。
 
 
-### 诊断的产量与出口（`test_diagnostic_limits`）
+### 诊断的产量与出口（`suite_parse`（原 `test_diagnostic_limits`））
 
-C++ 侧的门（`ctest`）：`src/eraengine/test/test_diagnostic_limits.cpp`
+C++ 侧的门（`ctest`）：`src/eraengine/test/suite_parse.cpp`
 
 - **产量**：`test/example` 自己装载后不许出现「函数声明之外使用了 # 行」与「变量未声明」
   两类诊断 —— 出现就说明夹具里有非法 ERB（C# `ErbLoader` 同样不认），症状是断言悄悄不跑。
@@ -51,7 +51,7 @@ C++ 侧的门（`ctest`）：`src/eraengine/test/test_diagnostic_limits.cpp`
 - **出口**：加载期已失效的行在运行期不许冒成「二元运算类型错误」「赋值左值必须为有效变量项」
   这类看不出病因的报错，提示必须带 `文件:行号`。
 - **报错探针**：`05_CONTROL.ERB` 里故意留了一条 `CLEAR`（C# 只有 `CLEARLINE`，没有 `CLEAR`），
-  用来验证「未知指令会被报出来」。`test_diagnostic_limits` 断言这里**恰好** 1 条
+  用来验证「未知指令会被报出来」。`suite_parse` 断言这里**恰好** 1 条
   `unknown-instruction` 且指向该行 —— 探针被误删、或检测坏掉都会红。**别改成 `CLEARLINE`**。
 - **限流**：`TRYC`/`TRYCALLFORM` 缺目标时，同一 `(脚本, 目标)` 只报首次，总量封顶，
   另有一行汇总（外部成品游戏实测曾刷出 79,026 行）。
@@ -68,18 +68,18 @@ C++ 游戏文件访问统一经 `src/eraengine/GameData/file_system_io.h` 解析
 引擎成功创建文件后登记到树，删除后移除；外部新增文件在重载时进入新快照。
 SAF 使用游戏目录外的本地存档目录时，外部目录走独立适配入口。
 
-`test_file_case` 覆盖混合大小写配置、VarExt、GameBase 精确文件名、LOADTEXT、SAVETEXT、
-EXISTFILE、ENUMFILES 和重载刷新；`test_dir_tree` 覆盖路径分隔符、同名大小写冲突、
-快照增删、原始 provider URI 以及 CSV 消费者共享文本。`test_loader_config_order`
+`suite_encoding`（原 `test_file_case`） 覆盖混合大小写配置、VarExt、GameBase 精确文件名、LOADTEXT、SAVETEXT、
+EXISTFILE、ENUMFILES 和重载刷新；`suite_loader`（原 `test_dir_tree`） 覆盖路径分隔符、同名大小写冲突、
+快照增删、原始 provider URI 以及 CSV 消费者共享文本。`suite_loader`（原 `test_loader_config_order`）
 继续检查文件加载顺序。资源 CSV 按文件/目录名称合并排序递归加载，精灵名转大写后
 按 C# 语义保留首次定义；每个重复项通过 `qWarning` 报告 CSV 路径、物理行号和精灵名。
-`test_resource_image` 覆盖同文件/跨目录/仅大小写不同的重名、首项像素/矩形/偏移保留、
+`suite_console`（原 `test_resource_image`） 覆盖同文件/跨目录/仅大小写不同的重名、首项像素/矩形/偏移保留、
 警告位置及重载重建；同名源图片仍按完整路径缓存，各目录的像素独立。
 
 CSV 加载与配置开关的修复、覆盖范围和仍存差异见
-[CSV加载与开关检查](change/CSV加载与开关检查.md)。`test_csv_switches` 验证 Rename、
-CALLNAME 和 CSV 子目录开关的同步/异步重载；`test_csv_loading` 验证值/名称表及商品价格
-实际进入存储；`test_variable_csv_config` 验证尺寸解析与主变量/名称数组联动。
+[CSV加载与开关检查](change/CSV加载与开关检查.md)。`suite_csv`（原 `test_csv_switches`） 验证 Rename、
+CALLNAME 和 CSV 子目录开关的同步/异步重载；`suite_csv`（原 `test_csv_loading`） 验证值/名称表及商品价格
+实际进入存储；`suite_csv`（原 `test_variable_csv_config`） 验证尺寸解析与主变量/名称数组联动。
 
 ## fork_qt ARGB 文字颜色扩展
 
@@ -106,7 +106,7 @@ QML 测试检查实际 Alpha 合成像素。接口、范围与 HTML `bgcolor` �
   已绘入另一 G 的像素不受源 G 或源精灵销毁影响。展示精灵的源 G 保留至游戏结束。
 
 `test_g_drawing` 补充裁剪、透明RGB字节、越界像素和刷新通知的底层检查；
-`test_resource_image` 检查源G销毁后不能回退到已钉住的旧像素。
+`suite_console` 检查源G销毁后不能回退到已钉住的旧像素。
 `test_qml_console` 的 `ConsoleView::test_spriteSourceDisposeRecreate` 分别从 PRINT_IMG 和
 HTML 图片入口检查同一delegate/URL在销毁后加载失败、重建后恢复，以及REDRAW发布时机；
 同时覆盖大小写资源名。销毁阶段的 `Failed to get image from provider` 是该测试预期的失效状态。
@@ -150,7 +150,7 @@ C#依据及移植实现说明见 [QML绘制移植差异](change/language/QML绘�
 C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向填充
 `TRAINNAME:n`，名称下标和 `GETNUM`/`GETNUMB` 反向查询同一张表。
 
-- `test_csv_name_tables` 使用混合大小写 `tRaIn.CsV`、稀疏编号 2/17 和冲突的
+- `suite_csv`（原 `test_csv_name_tables`） 使用混合大小写 `tRaIn.CsV`、稀疏编号 2/17 和冲突的
   `TRAINNAME.csv`，验证核心映射优先、未知名称返回 -1、清空后无残留。
 - `test/example/CSV/Train.csv` 使用编号 0..165、440、999，保留 2=`TrainAlpha`、
   17=`TrainBeta`。场景10检查名称值、稀疏空洞、容量、名称下标、`GETNUM`/`GETNUMB`
@@ -190,7 +190,7 @@ C++ 回归覆盖倒序逻辑行、折行、
 检查头像与腹部双图片、逗号字段、图片总数、非零位置、清占位空行及整条重排链。
 `VARSET LOCALS` 必须按当前函数帧长度清空：遗漏结束下标时不能取全局声明形状，
 否则逗号拆分残留的 `928`、`0`、标题会被后续 `+` 拆分误当成图片名称。
-`test_statements` 同时覆盖省略范围的 LOCAL/LOCALS/ARG/ARGS 及扩展帧尾部。
+`suite_language`（原 `test_statements`） 同时覆盖省略范围的 LOCAL/LOCALS/ARG/ARGS 及扩展帧尾部。
 同组还覆盖 eraAkumaMaid 的 `CHECK_HIGHLIGHT` 左右分支、`EXTSTR`、半目移除、
 异色瞳和连续 `%函数(...)%_%函数(...)%` 插值。左右选项不生效的游戏脚本复现：
 `TEXTS("左瞳色の種類")` 与左右眼形分支沿用 `EXTSTR(ARGS, "", "目の")`，
@@ -241,7 +241,7 @@ C++ 回归覆盖倒序逻辑行、折行、
 `RESULT`、`RESULTS` 是全局数组：普通 CALL、式中 RETURNF、离开函数后以
 `kGlobalScope` 读取都应看到相同槽值；全新存储中分别为 0 和空串。
 函数私有 `#DIM/#DIMS` 在全局作用域读取则为 0/空串，不泄露当前帧的值。
-`test_private_scope_table` 同时覆盖这两类边界。
+`suite_scope`（原 `test_private_scope_table`） 同时覆盖这两类边界。
 
 场景27 `27_TRAIN_STATE.ERB` 自建 eraTW 菜单缩微，运行
 `bash test/run_example.sh 27`（CTest：`test_example_27`）：
@@ -257,7 +257,7 @@ C++ 回归覆盖倒序逻辑行、折行、
 
 同次排查发现固定数组元素形参的绑定缺陷：式中整数调用只写第一个坐标，普通 CALL
 最多写两个坐标，字符串尾部省略也会丢失坐标。绑定现统一携带完整下标及被调段作用域；
-`test_bind_defaults` 覆盖二维/三维、整数/字符串、CALL/式中、实参/默认值/显式空位/
+`suite_scope`（原 `test_bind_defaults`） 覆盖二维/三维、整数/字符串、CALL/式中、实参/默认值/显式空位/
 尾部省略，并检查污染目标后的恢复、邻居和调用者隔离。修复前新增矩阵失败47条，
 场景27无法显示预期按钮；修复后两者通过。这是独立缩微回归，并不代替完整 eraTW
 存档状态下的现场复现；未改动外部游戏脚本。
@@ -269,15 +269,15 @@ C++ 回归覆盖倒序逻辑行、折行、
 
 | 场景 | 补充覆盖 | C++ 来源 |
 | --- | --- | --- |
-| 7、5 | TRY*LIST 动态目标与单次副作用、跨函数标签隔离、64位条件、COUNT、FOR 极值与调用后循环恢复 | `test_control_flow` |
-| 9 | RANDDATA 快照不被推进改写、INITRAND 精确重放、合法数学边界 | `test_builtin_functions` |
+| 7、5 | TRY*LIST 动态目标与单次副作用、跨函数标签隔离、64位条件、COUNT、FOR 极值与调用后循环恢复 | `suite_flow`（原 `test_control_flow`） |
+| 9 | RANDDATA 快照不被推进改写、INITRAND 精确重放、合法数学边界 | `suite_language`（原 `test_builtin_functions`） |
 | 19 | 画线/虚线、画笔/字体、文字像素与宽高返回、旋转 | `test_g_drawing` |
-| 22 | MAP 删除重插、空槽复用及枚举顺序；隔离的扩展对象生命周期 | `test_extension_roundtrip` |
-| 11 | SAVEDATA 多维数值/Unicode字符串及私有变量恢复、临时变量与初值复位、GLOBAL 保留当前值、LASTLOAD 元数据 | `test_load_snapshots`、`test_save_variable_map` |
-| 2 | ARRAYMSORT 多维载荷和短数组、ARRAYMSORTEX 范围、VARSETEX 多维/系统数组 | `test_runtime_ref_cache` |
-| 1 | 多维字符串复合赋值及邻居、CVARSET 多角色范围、HTML_TAGSPLIT 截断/错误保持 | `test_statements` |
-| 3 | NOR/XOR 单次副作用、下标绑定；补齐全角空格断言的失败累计 | `test_expression_types` |
-| 6 | 16种固定元素参数绑定组合、REF 字符串/系统变量、私有多维与动态引用隔离 | `test_bind_defaults`、`test_user_functions`、`test_runtime_ref_cache` |
+| 22 | MAP 删除重插、空槽复用及枚举顺序；隔离的扩展对象生命周期 | `suite_extension`（原 `test_extension_roundtrip`） |
+| 11 | SAVEDATA 多维数值/Unicode字符串及私有变量恢复、临时变量与初值复位、GLOBAL 保留当前值、LASTLOAD 元数据 | `suite_loader`（原 `test_load_snapshots`）、`test_save_variable_map` |
+| 2 | ARRAYMSORT 多维载荷和短数组、ARRAYMSORTEX 范围、VARSETEX 多维/系统数组 | `suite_scope`（原 `test_runtime_ref_cache`） |
+| 1 | 多维字符串复合赋值及邻居、CVARSET 多角色范围、HTML_TAGSPLIT 截断/错误保持 | `suite_language` |
+| 3 | NOR/XOR 单次副作用、下标绑定；补齐全角空格断言的失败累计 | `suite_language`（原 `test_expression_types`） |
+| 6 | 16种固定元素参数绑定组合、REF 字符串/系统变量、私有多维与动态引用隔离 | `suite_scope`、`suite_language`（原 `test_user_functions`）、`suite_scope` |
 | 23 | 24个排序场景：稳定性、字符串空键、MASTER 任意位置、TARGET/ASSI 跟随、完整多维载荷 | `test_sort_chara` |
 
 场景11运行存读档流程，runner 在临时副本中开启二进制存档；`LOADDATA` 后只在
@@ -292,14 +292,45 @@ LOADDATA、LOADGLOBAL。普通/全局存档均由独立 CLI 进程写入和读�
 二进制文件，验证 MAP 内容/顺序、XML 删除/恢复、DT 行内容/ID与列类型。
 所有存档及 ID 对照文本都在临时目录，完成后删除。
 
-CTest 注册 `test_example_1`～`test_example_30`（标签 `example`），每项运行同号场景。
+### C++ 用例的组织：一个子系统一个可执行
+
+引擎侧 CTest 的注册表在 `src/eraengine/tests.cmake`（唯一事实来源），不再把
+`add_test` 散落在库/QML/安装规则之间。用例按子系统合并成 12 个组，每组一个
+可执行、一个 CTest 条目、一个标签：
+
+| 组 | 标签 | 组成（原用例） |
+| --- | --- | --- |
+| `suite_storage` | 存储 | 数组形状、存储形态、角色 arena、变量表、名字/字符串定位、`VARSIZE` 视图 |
+| `suite_scope` | 作用域 | 作用域管线、默认值绑定、私有表、段作用域、条件作用域、缓存 |
+| `suite_flow` | 控制流 | 执行链、控制流、位置状态、GOTO 标签、跳转标记、结构配对、静态目标、表情流 |
+| `suite_language` | 语言语义 | 语句、表达式类型、内置/用户函数、参数类型、PRINT 模板与标签链 |
+| `suite_parse` | 解析诊断 | 解析表、AST、检查、下标越界、预处理、诊断限流 |
+| `suite_loader` | 装载 | 快照/契约装载、目录模式、加载顺序、目录树、新游戏、二进制数据、异步 |
+| `suite_encoding` | 编码 | 文本编码、SJIS、编码探测、文件大小写 |
+| `suite_csv` | CSV | CSV 装载、名表、开关、变量尺寸 |
+| `suite_console` | 控制台视图 | 控制台后端/按钮/平面、GUI 管理、资源图、图像布局、键位、无头测宽 |
+| `suite_system` | 系统流程 | 系统流程、输入、DBus、GETCONFIG、Replace 三件套 |
+| `suite_audio` | 音频 | 音频管线 + 播放契约 |
+| `suite_extension` | 扩展 | 扩展注册表、往返、ECD 命令覆盖 |
+
+合并只做三件事：把每个用例的函数体包进自己的 namespace（同名 `check`/夹具不再
+冲突）、把 `main` 改名 `run_<用例>`、在生成的 `main` 里顺序调用并在每组之间复位
+进程级状态（日志过滤器、消息处理器、工作目录）——这些是进程全局的，逐个进程跑
+时无所谓，合并后必须显式还原。断言文本、夹具与失败信息逐字未改，所以每组输出
+与合并前逐个跑完全一致。
+
+必须在独立进程里跑的用例仍是单文件：`test_cli`（需要游戏目录参数，由场景驱动）、
+`test_qml_console`（Quick Test）、`test_ast_span`/`test_parse_diagnostic`（`QTEST_MAIN`）、
+`test_g_drawing`（要 `QGuiApplication`）、`test_save_variable_map`（含第二个 hash 种子跑法）。
+
+CTest 注册 `test_example_1`～`test_example_31`（标签 `示例脚本`），每项运行同号场景。
 `test_example_runner` 合并检查场景注册表、MAIN 直接分派与 runner 契约；
 `test_erb_fixture_roles` 保留夹具角色闸门。CTest 不再注册重复全量的 `test_example_0`，
-也不单列 `test_example_groups`；完整运行只需选择 `example` 标签。
+也不单列 `test_example_groups`；完整运行只需选择 `示例脚本` 标签。
 
 ```sh
 cmake --build build --target test_cli
-ctest --test-dir build -L '^example$' --output-on-failure
+ctest --test-dir build -L '^示例脚本$' --output-on-failure
 ctest --test-dir build -R '^test_(example_runner|erb_fixture_roles)$' --output-on-failure
 ```
 
@@ -307,14 +338,14 @@ C++ 中等价的脚本结果断言迁入 ERB，保留 AST/PC/步数限制、错�
 AST 身份、显式作用域存储、角色 CSV 身份、存档格式/字节一致性、损坏载荷与失败原子性。
 `test_train_reset` 和 `test_variable_mutability` 已撤除独立目标：训练复位由场景27的
 生命周期具名断言覆盖；可变性由场景1的 `MUTABILITY.ERB/.ERH` 覆盖，存储接口交叉检查
-并入 `test_variable_storage_matrix`。`test_print_whitespace` 的 AST 检查并入
-`test_print_template`，无有效断言的 `test_execution_engine` 演示目标删除。
+并入 `suite_storage`（原 `test_variable_storage_matrix`）。`test_print_whitespace` 的 AST 检查并入
+`suite_language`（原 `test_print_template`），无有效断言的 `test_execution_engine` 演示目标删除。
 `MIGRATED_CONTRACTS.ERB` 集中承接排序、配置、训练复位和画像等迁移契约，
 与 `MUTABILITY` 一样作为场景调用的 helper，失败数须累计到所属场景。
 
 原 `test_expression_system` 只打印词法/解析/求值结果，失败也返回0，已删除独立目标；
-实际语义与类型断言由场景3及 `test_expression_types` 承担。
-`test_builtin_functions` 保留尚需底层交叉检查的断言；`test_save_variable_map_hashseed`
+实际语义与类型断言由场景3及 `suite_language` 承担。
+`suite_language` 保留尚需底层交叉检查的断言；`test_save_variable_map_hashseed`
 继续检查不同哈希种子下的存档稳定性。
 
 ## 加载期诊断
@@ -337,7 +368,7 @@ cmake --build build --target test_cli
 ./test/run_example.sh             # 默认0：完整运行30场景
 ./test/run_example.sh 0           # 与 --all 相同
 ./test/run_example.sh --all       # 包括输入、配置、终止和隔离契约
-./test/run_example.sh --list      # 列出30场景的编号、名称和文件
+./test/run_example.sh --list      # 列出31场景的编号、名称和文件
 ./test/run_example.sh 7           # TRY列表与FUNC
 ./test/run_example.sh 13          # 输入、等待与鼠标
 ./test/run_example.sh 29          # PRINTC定宽与按钮布局
@@ -369,9 +400,9 @@ ERB 入口累计四部分失败数，并核对 ASSERT helpers 实际执行的数
 这些测试固定了共享数组读取器的边界：多维 SUMARRAY/STRJOIN 保留固定前缀、按末维长度读取，
 REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达式只求值一次。
 
-## 30个编号场景与执行约定
+## 31个编号场景与执行约定
 
-`example_groups.tsv` 是编号、名称和文件映射的唯一来源。30个编号 ERB 文件各有一个
+`example_groups.tsv` 是编号、名称和文件映射的唯一来源。31个编号 ERB 文件各有一个
 同号 `@EXAMPLE_SCENE_NN` 入口，`MAIN.ERB` 直接调用该入口；普通 helper 在所属场景的
 同一 CLI 进程中依次执行并累计失败数，不再按历史片段另起进程。
 
@@ -407,10 +438,11 @@ REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达�
 | 28 | 稀疏训练按钮与服装HTML | `28_TRAIN_LAYOUT.ERB` |
 | 29 | PRINTC定宽与按钮布局 | `29_PRINTC_LAYOUT.ERB` |
 | 30 | CSV多维变量下标 | `30_CSV_INDEX.ERB` |
+| 31 | 角色排序（SORTCHARA） | `31_SORTCHARA.ERB` |
 
 `run_example.sh N` 为每个场景建立完整临时游戏副本，存档、图片和配置都在副本内读写；
-完成后清理。默认、`0` 与 `--all` 都按编号运行完整30场景，并继续收集其它场景的失败。
-原生菜单的0只提示使用 shell 全量入口；1～30直接分派，完整验收使用 runner，
+完成后清理。默认、`0` 与 `--all` 都按编号运行完整31场景，并继续收集其它场景的失败。
+原生菜单的0只提示使用 shell 全量入口；1～31直接分派，完整验收使用 runner，
 由它提供专用输入、配置、负向加载及隔离契约。
 
 场景11在副本中开启二进制存档，LOADDATA 清栈后的断言在加载钩子继续；
@@ -423,7 +455,7 @@ REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达�
 | 层次 | 入口 | 判据 |
 | --- | --- | --- |
 | ERB/CLI | 场景 12、19、28、29 | 文本展开、显示行回读、HTML 图层、系统菜单分组；场景 29 检查 122 列填充串、定宽文本与两行按钮值 |
-| C++ | `test_statements`、`test_console_backend`、`test_image_layout` | 逻辑行与物理行、超宽折行与 `PRINTSINGLE`、网格及命中坐标 |
+| C++ | `suite_language`、`suite_console`（原 `test_console_backend`）、`suite_console`（原 `test_image_layout`） | 逻辑行与物理行、超宽折行与 `PRINTSINGLE`、网格及命中坐标 |
 | QML | `test_qml_console` | 场景 29 在缩小后的真实舞台上验证两行四列、填充区命中、非按钮空白输入与续行点击；另用实际像素验证 HTML 图形定位不受渲染字号影响 |
 
 命令、函数与参考实现的排版规则见 [PRINT](data/commands/PRINT.md)、
@@ -458,7 +490,7 @@ Error 标记及终止后不可达行；场景17的 `TEST_RESTART_QUIT`、`TEST_F
 | `TRYCALLF` / `TRYCALLFORMF` | `CALLF` 的 TRY 版：目标是式中関数时调用并**丢弃返回值**；不存在（`GetFunctionMethod(..., try=true) == null`）则静默跳过（`Instraction.Child.cs:1284`） | `script_runner.cpp`（CALLF 族分支 + `functionExistsKind >= 2` 预判） | 场景5（存在→副作用生效 / 不存在→静默） |
 | `FORCE_QUIT` | 立即结束，不等输入（`Console.ForceQuit`） | `script_runner.cpp` QUIT 族 | 场景17 末尾（`★不应出现★` 未打印即通过） |
 | `QUIT_AND_RESTART` / `FORCE_QUIT_AND_RESTART` | `QUIT` + 重启标志（`Program.rebootFlag` → `Reboot()`）；本移植经 `ProcessState::requestRestart()` → `SystemStateMachine::restartRequestedByScript` → `EraEngine::restartRequested` → 宿主 `reload()`（GUI：`Main.qml` 的 `reloadAsync()`；CLI：`reload()+runSystem()`） | `process_state.h` / `system_state_machine.cpp` / `eraengine.cpp` / `Main.qml` / `test_cli.cpp` | 场景17（结构性判据：重启标记 + 标题重画） |
-| `FORCE_BEGIN` | `BEGIN` + `force`：跳过 `__CAN_BEGIN__` 状态检查，**关键字合法性仍先校验**（`Process.State.cs:181/207`） | `process_state.cpp` / `system_state_machine.*` / `script_runner.cpp` | 单测 `test_execution_chain`（`Shop_CallShowShop` 下 `BEGIN` 被拒 / `FORCE_BEGIN` 成功 / 非法关键字照错） |
+| `FORCE_BEGIN` | `BEGIN` + `force`：跳过 `__CAN_BEGIN__` 状态检查，**关键字合法性仍先校验**（`Process.State.cs:181/207`） | `process_state.cpp` / `system_state_machine.*` / `script_runner.cpp` | 单测 `suite_flow`（原 `test_execution_chain`）（`Shop_CallShowShop` 下 `BEGIN` 被拒 / `FORCE_BEGIN` 成功 / 非法关键字照错） |
 | `SKIPLOG` | 置「消息跳过中」（`console.MesSkip = n != 0`）。跳过中：`WAIT`/`WAITANYKEY`/`PRINT*W`/可跳过 `TWAIT` **自动放行**；`FORCEWAIT`（StopMesskip）与 `INPUT` 族（NeedValue）**不放行并清掉跳过状态**（`EmueraConsole.cs:1279` 的 `while (MesSkip && state == WaitInput)` 循环语义） | `execution_engine.h`（`m_mesSkip`）+ `script_runner.cpp` 各等待分支 + `eraengine.cpp` 的 `skipProvider(kind==1)` | 场景18（`MESSKIP()` 往返）、场景15的非终止 helper |
 | `INPUTANY` | 整数/字符串**双通道**：整数 → `RESULT`、字符串 → `RESULTS`，**另一者保持原值**；画面上两种按钮都可点 | `script_runner.cpp` + `console_backend.cpp`（`inputAcceptsAny`）+ `system_state_machine.cpp`（`resumeString` 不再清 `RESULT` —— 原实现复用 `resume(0)`，违反 C#「另一者保持原值」） | 场景13（哨兵值验证字符串分支不动 `RESULT`） |
 | `ONEBINPUT` / `ONEBINPUTS` | `BINPUT` 系的单字符版（C# `OneInput`）：等待/缺省/按钮白名单同 `BINPUT`，「只取首字符」属输入控件约束 | `script_runner.cpp`（BINPUT 族分支） | 场景21 冒烟（清单原为「未注册名」告警，现为真实现） |
@@ -544,7 +576,7 @@ Error 标记及终止后不可达行；场景17的 `TEST_RESTART_QUIT`、`TEST_F
 **只取第一个下标**写进 1 维表（`setGlobalStr1D`），而读侧按 2 维取值
 （`getGlobalStr2D`）——写读不同表，`X:i:j = …` 读回恒为空串（`COLUMNCREATE` 这类
 「每列一条字符串缓冲」的 ERB 库整个失效）。修：按声明维数 + 左值下标个数分派到
-`setGlobalStr2D`。回归：单测 `test_statements` §7（写入 2 维表 / 不落 1 维表 /
+`setGlobalStr2D`。回归：单测 `suite_language` §7（写入 2 维表 / 不落 1 维表 /
 写读两路径一致）、场景22 的缓冲断言。
 
 ## .NET 系 fork 扩展（`MAP_*` / `ENUM*` / `XML_*` / `DT_*` / `CALLSHARP`）
@@ -695,7 +727,7 @@ EmueraEE·私家改造版 readme**，不参考本移植实现：
   `@ForagePlaceName` 的 `LOCALS = 斜角的竹林`（地点名字符串）**同名碰撞**时，
   取到整数常量 430 → 「採集場所一覧」整列显示 430/460/470… 数字。
 
-回归：`test_user_functions`（§7 混大小写式子调用）、`test_statements`（§9
+回归：`suite_language`（§7 混大小写式子调用）、`suite_language`（§9
 整数名当字面量、字符串名当引用）。
 
 ## eraTW「画像表示設定」示例立絵回归（2026-10）
@@ -717,7 +749,7 @@ REF 别名机制（`VariableStorage::setReference`）只对**用户全局槽**�
 `test_cli eraTW --script 1,0,400,97,0 --model` 现可见
 `part image src=立絵_裸_笑顔_1`。
 
-回归：`test_user_functions`（§8 REF 形参 ← 系统变量 TARGET）。
+回归：`suite_language`（§8 REF 形参 ← 系统变量 TARGET）。
 
 ## eraTW「画像表示設定」的选项 4/5/6（2026-10 修正）
 
@@ -796,13 +828,13 @@ eraTW 的 `emuera.config`（フォントサイズ 16 / 一行の高さ 16 / ウ�
 | 16 | `INVERTBIT FLAG:挿入アニメ过滤器,0` | `[〇]`↔`[×]` |
 | 999 | `VARSET TARGET` + `RETURN 0` | 返回上一级 |
 
-回归：`test_getconfig`（白名单 / 类型 / 默认值 / eraTW 除零回归）。
+回归：`suite_system`（原 `test_getconfig`）（白名单 / 类型 / 默认值 / eraTW 除零回归）。
 
 `CSV/_Replace.csv` 在普通配置之后加载，`_Replace.csvを利用する` 默认启用，
 也接受汉化键 `启用_Replace.csv`。替换项覆盖 `_default.config` / `emuera.config`，
 `_fixed.config` 中显式锁定的值仍优先。文件只接受原版 `replaceArray` 的键及逗号/冒号
 分隔格式；值中后续的逗号、冒号与引号按原文保留。替换层不参加普通设置的写回。
-`test_replace_config` 覆盖解析、编码、大小写路径、白名单、保存不改写 CSV、同步/异步
+`suite_system`（原 `test_replace_config`） 覆盖解析、编码、大小写路径、白名单、保存不改写 CSV、同步/异步
 重新加载与真实 SHOP 输入分派；`./test/run_example.sh 20` 覆盖脚本侧 `GETCONFIG`
 及 `販売アイテム数,0` 的确认框输入门槛。
 
@@ -837,7 +869,7 @@ eraTW 的画像枠・時間停止・特效都是**另一张图叠在立絵上**�
 
 | 位置 | 断言 |
 | --- | --- |
-| `test_console_backend`「跨行图片：窗口裁剪 / ypos 图层叠加」 | `rows == 4` / `height == rows × 行高`；锚点行滚出窗口顶但仍有可见部分 → **必须产出区块**（`row == -1`）；整块在窗口外 → 不产出；`ypos=-800 → offsetRows == -8`；**框与立絵同一纵坐标**（叠加对齐） |
+| `suite_console`「跨行图片：窗口裁剪 / ypos 图层叠加」 | `rows == 4` / `height == rows × 行高`；锚点行滚出窗口顶但仍有可见部分 → **必须产出区块**（`row == -1`）；整块在窗口外 → 不产出；`ypos=-800 → offsetRows == -8`；**框与立絵同一纵坐标**（叠加对齐） |
 | `test_qml_console::test_imageBlockSpansRowsAndYpos` | QML 侧 `height == rows × cellHeight`（跨行）、`y == (row + offsetRows) × cellHeight` |
 
 用 `:geometry` 复核（`dy` = `offsetRows`）：
@@ -891,7 +923,7 @@ CALL 画像合成(GID, "55_A1")   ->  GDRAWSPRITE GID, "55_A1", 0, 0, SPRITEWIDT
 
 | 位置 | 断言 |
 | --- | --- |
-| `test_resource_image` §3/§4 | 第 7/8 列解析成 (3,2)／6 列旧写法 = (0,0)／非图集条目 = false；34 字节 webp `loadImageFile` 得 180×180 全透明、`intrinsicSize` 同值；**36 字节 4×4 纯品红 webp 解出真像素（= 图像内容没被回退丢掉）**；正常图不受影响 |
+| `suite_console` §3/§4 | 第 7/8 列解析成 (3,2)／6 列旧写法 = (0,0)／非图集条目 = false；34 字节 webp `loadImageFile` 得 180×180 全透明、`intrinsicSize` 同值；**36 字节 4×4 纯品红 webp 解出真像素（= 图像内容没被回退丢掉）**；正常图不受影响 |
 | `test/example/ERB/19_IMAGE.ERB`（场景19「通用图像处理」） | `SPRITEPOSX/Y` = CSV 列；`GDRAWSPRITE` 的落点 = 偏移（2 参与 6 参形态，放大时同比例）；**差分压在底图上的位置正确**；`SPRITEWIDTH("off_dummy")=180` 并能当合成画布；`SPRITESETPOS/SPRITEMOVE` 对静态资源生效；真实 webp（lossless 比色 / 有损只验尺寸）；颜色矩阵特效；`GDRAWG`/`GDRAWGWITHMASK`/`GSAVE`-`GLOAD`；精灵序列；`CBG*` 返回值 |
 | 反证 | 关掉偏移应用 → 场景19 多条 FAIL（`偏移原点没有东西`、`差分没覆盖到的 (0,0) 仍是底图红` …）；关掉尺寸头回退 → `解码失败也得从文件头拿到宽 180` FAIL；关掉 libwebp 直连 → `纯色4x4 VP8L 真解码` FAIL |
 
@@ -923,7 +955,7 @@ public static Sound bgm = new();               // 1 条独立 BGM 管线
   文件按 EE `Program.SoundDir`（`<游戏目录>/sound/`）解析；音量 `Math.Clamp(0,100)`；
   `PLAYSOUND` 全忙时用 0 号（对齐 EE `if (i >= sound.Length) i = 0`）。
 
-回归：`test_audio_pipeline`（管线布局 / BGM 不重启 / SE 全忙用 0 号 / 重复次数 /
+回归：`suite_audio`（原 `test_audio_pipeline`）（管线布局 / BGM 不重启 / SE 全忙用 0 号 / 重复次数 /
 音量夹取 / 扩展登记数量与命令）。
 
 ## 底部「红绿灯」状态条（QML · 2026-10）
@@ -996,7 +1028,7 @@ eraMegaten 的 `BTL_KOJO_RESULTS:0` 同样混用 —— 只有都剥引号才自
 `era_parse_table.cpp::applyStringAssignments` 把 `@"` 开头与 `"` 开头同等对待
 （都按**表达式**建节点，`@"…"` 由表达式词法解析成格式化字符串字面量）。
 
-回归：`test_statements`（§10 `"…"` / `@"…"` / 裸格式串三者）、场景19（精灵名改用
+回归：`suite_language`（§10 `"…"` / `@"…"` / 裸格式串三者）、场景19（精灵名改用
 `NAME = @"rand_sprite_%I%"`，图片 `src` 现在无引号）。
 
 ## GCLEAR 6 参（EM 私家版拡張 · 2026-10）
@@ -1017,7 +1049,7 @@ GCLEAR id, cARGB, x, y, w, h     ; 只清除该矩形（SetClip + Clear + ResetC
 `QPainter::fillRect` 自带裁剪，等价 SetClip+Clear+ResetClip）。
 登记住 `ee_extension.cpp`（`registerEeGraphics`）。
 
-回归：`test_extension_registry`（§9 2..6 参 / 2 参不变 / 7 参报错 /
+回归：`suite_extension`（原 `test_extension_registry`）（§9 2..6 参 / 2 参不变 / 7 参报错 /
 非核心拒绝 / first-wins）、场景19（GCLEAR 6 参矩形还原底色、矩形外不变）。
 
 ## eraTW「角色移動処理」无法退出：`END` 被当成指令（2026-10 修正）
@@ -1048,7 +1080,7 @@ IF END … RETURN     ; ← 恒假 → 早退失效
 修复：从清单里删掉 `"END"`（保留 `QUIT` 等真指令）。`END = 0` 恢复为**赋值**；
 `ENDIF/ENDSELECT/…` 不受影响（另有断言）。
 
-回归：`test_argument_types`（`static_assert(findInstructionSpec("END") == nullptr)`
+回归：`suite_language`（原 `test_argument_types`）（`static_assert(findInstructionSpec("END") == nullptr)`
 + `END = 0` 解析为 `=`）、场景4（`END` 作早退标志 / 循环退出标志 / WHILE 计数器；
 反证：把 `"END"` 加回清单，场景4 立刻 4 条 FAIL，含
 「`END` 作为循环退出标志（赋值被吞则跑满 1000 次）: got=1000 want=3」）。
@@ -1092,8 +1124,8 @@ HTML_PRINT @"<nobr><img src='%sRes_Name%' height='{iFont_Hei_mag}'>"   ; IMAGE.E
 ;   width  = 60*160/20 = 480px（60 列）  ← 旧实现得到 60×20（固有像素）
 ```
 
-回归：`test_image_layout`（新，6 组断言：都不写 / 只 height / 只 width / 都写 /
-ypos）、`test_print_template`（`<img width='200'>` 不变）、QML 侧
+回归：`suite_console`（新，6 组断言：都不写 / 只 height / 只 width / 都写 /
+ypos）、`suite_language`（`<img width='200'>` 不变）、QML 侧
 `tst_console.qml::test_imageLayer`（`source == image://emuera/<名>`、
 `fillMode`、非 ASCII 名 `encodeURIComponent`）。
 
@@ -1137,7 +1169,7 @@ Qt 日志体检（`qt-creator` 的 Application Output）修了两处：
 
 | 现象 | 根因 | 处理 |
 | --- | --- | --- |
-| `QML QQuickImage: Failed to get image from provider: image://emuera/0` ×51 | `PRINT_IMG` 一律走**整数上下文** `evaluate()`：字符串变量/裸名 → `0`。C# 的 PRINT_IMG 是 `FunctionArgType.STR_EXPRESSION`，取值 `func.Argument.IsConst ? ConstStr : Term.GetStrValue(exm)` | `execution_engine.cpp` 改走 `evaluateStr()`（字符串求值）；回归 `test_statements`「PRINT_IMG \<字符串变量\> 取变量内容」。测试夹具 `18_ENVIRONMENT.ERB` 的资源名加引号 |
+| `QML QQuickImage: Failed to get image from provider: image://emuera/0` ×51 | `PRINT_IMG` 一律走**整数上下文** `evaluate()`：字符串变量/裸名 → `0`。C# 的 PRINT_IMG 是 `FunctionArgType.STR_EXPRESSION`，取值 `func.Argument.IsConst ? ConstStr : Term.GetStrValue(exm)` | `execution_engine.cpp` 改走 `evaluateStr()`（字符串求值）；回归 `suite_language`「PRINT_IMG \<字符串变量\> 取变量内容」。测试夹具 `18_ENVIRONMENT.ERB` 的资源名加引号 |
 | `[exec] CALL …` 占日志 **70%**（718/1030 行） | `script_runner.cpp` / `system_state_machine.cpp` 用**无条件** `qDebug()`；每 CALL 一次，Debug 下还要经 Qt Creator 调试连接 | 改 `qCDebug(eraTrace)`（默认关，`QT_LOGGING_RULES="era.trace.debug=true"` 或 D-Bus `setLoggingRules` 打开）。全组日志 1030 → **454** 行 |
 
 日志里仍有（已知、非缺陷）：
@@ -1180,7 +1212,7 @@ C# 不是这样：`ConsoleImagePart` 的构造里就 `cImage = AppContents.GetSp
 | `resource_image_provider.{h,cpp}` | `pinImage()`（`GraphicsStore::spriteImage` → 图集/文件，取到即存入有界 `QCache`；`cacheKey` 相同不重复搬运）/ `clearPinnedImages()`；`requestImage` 先查钉住的副本。pin/clear 在游戏线程、request 在图像加载线程 → `QMutex` 保护 |
 | `console_backend.cpp` | `<img>`（含 `srcb`）与 `PRINT_IMG` 两条区块生成路径各调一次 `pinImage`；`clearAll()`（清屏/CLEAR/下一次装载）释放钉住的副本 |
 
-**回归**：`test_resource_image` 第 7 组（钉住 → `setRoot("")` → 仍取到原像素；
+**回归**：`suite_console` 第 7 组（钉住 → `setRoot("")` → 仍取到原像素；
 运行期精灵 → `GraphicsStore::clearAll()` → 仍取到；清屏后释放）、
 `tst_console.qml::test_imageSurvivesResourceTeardown`（QML 层：卸载资源根后
 `blockImage.status == Image.Ready` 且 `paintedWidth > 0`）。
@@ -1215,11 +1247,11 @@ eraTW 标题画面（立絵合成 + `<img>`）0 未命中、0 失败。
 
 | 指令 | 语义（对齐 C#） | 验证 |
 | --- | --- | --- |
-| `SETCOLORBYNAME <色名>` | `Color.FromName`；无效/透明 -> 报错（不静默） | `test_statements`（`consoleColor` 收到 "RED"） |
-| `BAR` / `BARL <值>,<最大>,<长度>` | `ExpressionMediator.CreateBar`：`[` + 实心×n + 空心×(len-n) + `]`，`BARL` 再换行；与 `BARSTR()` 共用 `ExpressionEvaluator::createBar()` | `test_statements`（`[*****.....]`、换行标志、max=0 空串） |
+| `SETCOLORBYNAME <色名>` | `Color.FromName`；无效/透明 -> 报错（不静默） | `suite_language`（`consoleColor` 收到 "RED"） |
+| `BAR` / `BARL <值>,<最大>,<长度>` | `ExpressionMediator.CreateBar`：`[` + 实心×n + 空心×(len-n) + `]`，`BARL` 再换行；与 `BARSTR()` 共用 `ExpressionEvaluator::createBar()` | `suite_language`（`[*****.....]`、换行标志、max=0 空串） |
 | `STRDATA <字符串变量>` | PRINTDATA 的**不显示**版：随机选段后把文本写进变量 | `12_PRINT.ERB`（`S == 随机串1/2`） |
 | `DATA` / `ENDDATA` / `DATALIST` / `ENDLIST` / `DATAFORM` | 段的成员行，宿主已整段跳过；单独落到分发时**静默忽略**（此前误报 [未完成]） | 日志（`02_PRINT` 不再报 DATA/ENDDATA） |
-| `CLEARTEXTBOX` | 清空输入栏：`ExecutionEngine::clearTextBox` → `ConsoleBackend::clearTextBoxRequested` → QML 清 `inputField` | `test_statements`（信号计数） |
+| `CLEARTEXTBOX` | 清空输入栏：`ExecutionEngine::clearTextBox` → `ConsoleBackend::clearTextBoxRequested` → QML 清 `inputField` | `suite_language`（信号计数） |
 
 剩余 14 个（eraTW 只用到其中 2 个，见下）：`ASSERT CALLEVENT HTML_TAGSPLIT LOADVAR SAVEVAR
 SORTCHARA UPCHECK PRINT_ABL PRINT_EXP PRINT_ITEM PRINT_MARK PRINT_PALAM PRINT_SHOPITEM
@@ -1234,7 +1266,7 @@ PRINT_TALENT`。
 
 | 回归 | 根因 | 修复 | 回归测试 |
 | --- | --- | --- | --- |
-| eraTW `CLEARLINE→重打印` 复用同一批**绝对行号**（如 `OPTION.ERB` 的 `CLEARLINE 10+LOCAL:1` 后 `RESTART`），点按钮后画面不刷新、按钮世代过期失效 | 模型只按「行号是否还在窗口里」判断复用，行号复用时不发任何信号 | 按**行内容版本**判定：`ConsoleBackend::lineBlocks(abs,&ver)` 回填版本；版本变了 → **行程不变则原地改写 + 一条有界 `dataChanged(起始行, 终止行)`**（Qt 文档：现有条目数据变化用 dataChanged，视图只重绑区间内委托，**不销毁/重建、行数不变、滚动不受扰动**——绝不用 remove+insert 表达内容变化，否则历史委托被拆）；行程变了才摘除重插。`clearLines`/容量裁剪/字号行高变化都会使版本失效 | `test_console_backend`「CLEARLINE 重印复用行号 / 容量裁剪 / 未提交行 / 整表重摊平也不拆历史（纯 dataChanged）」 |
+| eraTW `CLEARLINE→重打印` 复用同一批**绝对行号**（如 `OPTION.ERB` 的 `CLEARLINE 10+LOCAL:1` 后 `RESTART`），点按钮后画面不刷新、按钮世代过期失效 | 模型只按「行号是否还在窗口里」判断复用，行号复用时不发任何信号 | 按**行内容版本**判定：`ConsoleBackend::lineBlocks(abs,&ver)` 回填版本；版本变了 → **行程不变则原地改写 + 一条有界 `dataChanged(起始行, 终止行)`**（Qt 文档：现有条目数据变化用 dataChanged，视图只重绑区间内委托，**不销毁/重建、行数不变、滚动不受扰动**——绝不用 remove+insert 表达内容变化，否则历史委托被拆）；行程变了才摘除重插。`clearLines`/容量裁剪/字号行高变化都会使版本失效 | `suite_console`「CLEARLINE 重印复用行号 / 容量裁剪 / 未提交行 / 整表重摊平也不拆历史（纯 dataChanged）」 |
 | `RESETDATA` 后 `ADDCHARA`/`LOADCHARA` 的角色 NAME/ABL 全空（场景11 `LOADCHARA 后 NAME`、场景5 `ABL:技巧`） | `resetForNewGame()` 把存放 CSV 模板默认值的角色容器 `clear()` 了 | 改为从 CSV 模板快照恢复（`m_charaIntVars = m_csvIntVars` …） | 场景10（`10_CSV_CHARACTER.ERB`）、11（`11_SAVE_LOAD.ERB`）、5（`05_CONTROL.ERB`）回归 |
 
 实测（eraTW `1,0,400` 后点 [19]）：`modelSyncs=1 modelUpdates=42 modelInserts=3

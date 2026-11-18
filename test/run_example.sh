@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# 1..30 直接运行同号场景；0/--all 逐场景运行完整套件。
+# 1..31 直接运行同号场景；0/--all 逐场景运行完整套件。
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GAME="$ROOT/test/example"
 SELECTION="${1:-0}"
-if [ "$#" -gt 1 ]; then echo "用法：$0 [0|1..30|--all|--list|--check-groups]" >&2; exit 2; fi
+if [ "$#" -gt 1 ]; then echo "用法：$0 [0|1..31|--all|--list|--check-groups]" >&2; exit 2; fi
 case "$SELECTION" in
     0|--all) exec python3 "$ROOT/test/example_groups.py" --all ;;
     --list|--check-groups) exec python3 "$ROOT/test/example_groups.py" "$SELECTION" ;;
-    [1-9]|[12][0-9]|30) ;;
-    *) echo "场景编号必须为 0 或 1..30" >&2; exit 2 ;;
+    [1-9]|[12][0-9]|3[01]) ;;
+    *) echo "场景编号必须为 0 或 1..31" >&2; exit 2 ;;
 esac
 
 # CLI 解析顺序（都可覆盖，方便对任意构建目录跑同一套示例）：

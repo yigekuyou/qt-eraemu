@@ -1,0 +1,347 @@
+; 场景 31：角色排序（SORTCHARA）
+;
+; 迁自 src/eraengine/test/test_sort_chara.cpp。那份 C++ 用例做的事只有在
+; 「造角色 → 设键 → 排序 → 读回位置」这条链上是脚本可见的，其余（声明元数据、
+; 宿主 CSV 身份）已由 suite_storage 的数组形状护栏与场景 23 覆盖。放进 ERB
+; 之后，同样的用例还会被 test/gen_coverage.py 记成 SORTCHARA 的用例。
+;
+; 记身份的办法：CFLAG:位置:10 = 添加顺序编号。排序会搬动角色，这个编号跟着
+; 角色走，于是「谁挪到了第几位」可以直接读出来，不必依赖 NO/CSV 身份。
+;
+; 与 C++ 版的差异（都是语言可观察性，不是放宽）：
+;   * 无参 SORTCHARA 的键是 **CSV 身份（NO）**，不是可写的 NO 变量；
+;     所以默认排序用「按 CSV 号乱序 ADDCHARA」来造乱序，而不是写 NO。
+;   * MASTER/TARGET/ASSI 用赋值设置，与脚本作者看到的一致。
+;   * 期望顺序写在 SORT_WANT 里（TEST_HEADER.ERH 的广域数组），逐位 ASSERT_EQ。
+@EXAMPLE_SCENE_31
+#DIM FAILS
+PRINTL == 组31：角色排序（SORTCHARA）—— 迁自 test_sort_chara.cpp ==
+DELALLCHARA
+MASTER = -1
+
+FAILS = 0
+CALL TEST_SORT_DEFAULT
+FAILS += RESULT
+CALL TEST_SORT_KEYS
+FAILS += RESULT
+CALL TEST_SORT_MASTER
+FAILS += RESULT
+CALL TEST_SORT_REFS
+FAILS += RESULT
+CALL TEST_SORT_EDGE
+FAILS += RESULT
+
+CALL TEST_SUMMARY, FAILS
+RETURN FAILS
+
+;=============================================================
+; 夹具：清空 -> 加 CNT 个同一模板的角色 -> 写下身份标记
+;=============================================================
+@SORT_BUILD(CNT)
+#DIM CNT
+#DIM ZIDX
+DELALLCHARA
+MASTER = -1
+FOR ZIDX, 0, CNT
+	ADDCHARA 0
+NEXT
+FOR ZIDX, 0, CNT
+	CFLAG:ZIDX:10 = ZIDX
+NEXT
+RETURN 0
+
+; 逐位比对身份标记与 SORT_WANT；返回本次新增的失败数
+@CHECK_ORDER(CNT, SNAME)
+#DIM CNT
+#DIMS SNAME
+#DIM ZIDX
+#DIM ZBASELINE
+ZBASELINE = SORT_FAILS
+FOR ZIDX, 0, CNT
+	CALL ASSERT_EQ, CFLAG:ZIDX:10, SORT_WANT:ZIDX, SNAME
+	SORT_FAILS += RESULT
+NEXT
+RETURN SORT_FAILS - ZBASELINE
+
+;=============================================================
+; 1) 默认排序：键 = CSV 身份（NO）
+;=============================================================
+@TEST_SORT_DEFAULT
+#DIM FAILS
+FAILS = 0
+
+; 添加顺序 = CSV 号 2,0,1 -> 默认升序后应读出 CSV 身份 0,1,2，
+; 即原第 2 个（身份 1）、第 3 个（身份 2）、第 1 个（身份 0）。
+DELALLCHARA
+MASTER = -1
+ADDCHARA 2
+ADDCHARA 0
+ADDCHARA 1
+CFLAG:0:10 = 0
+CFLAG:1:10 = 1
+CFLAG:2:10 = 2
+SORTCHARA
+SORT_WANT:0 = 1
+SORT_WANT:1 = 2
+SORT_WANT:2 = 0
+CALL CHECK_ORDER, 3, "默认排序：按 CSV 身份升序（添加序 2,0,1）"
+FAILS += RESULT
+
+SORTCHARA BACK
+; 此时 CSV 身份序为 0,1,2（身份 1,2,0），降序后 = CSV 2,1,0 -> 身份 0,2,1
+SORT_WANT:0 = 0
+SORT_WANT:1 = 2
+SORT_WANT:2 = 1
+CALL CHECK_ORDER, 3, "默认排序：BACK 后按 CSV 身份降序"
+FAILS += RESULT
+
+; MASTER 钉在原位：此时顺序为 CSV 2,1,0（身份 0,2,1）；钉住第 1 位（身份 2），
+; 其余按 CSV 升序 -> 身份 1(CSV0)、身份 2、身份 0(CSV2)
+MASTER = 1
+SORTCHARA
+SORT_WANT:0 = 1
+SORT_WANT:1 = 2
+SORT_WANT:2 = 0
+CALL CHECK_ORDER, 3, "默认排序：MASTER 所在位钉住，其余升序"
+FAILS += RESULT
+MASTER = -1
+RETURN FAILS
+
+;=============================================================
+; 2) 索引排序：重复键的稳定性 / 字符串键
+;=============================================================
+@TEST_SORT_KEYS
+#DIM FAILS
+#DIM ZIDX
+FAILS = 0
+
+;--- 重复整数键 {2,1,2,1,2} FORWARD -> 身份 1,3,0,2,4 ---
+CALL SORT_BUILD, 5
+CFLAG:0:1 = 2
+CFLAG:1:1 = 1
+CFLAG:2:1 = 2
+CFLAG:3:1 = 1
+CFLAG:4:1 = 2
+SORTCHARA CFLAG:1, FORWARD
+SORT_WANT:0 = 1
+SORT_WANT:1 = 3
+SORT_WANT:2 = 0
+SORT_WANT:3 = 2
+SORT_WANT:4 = 4
+CALL CHECK_ORDER, 5, "重复键 FORWARD 稳定（1,3,0,2,4）"
+FAILS += RESULT
+
+;--- 同一组键 BACK -> 身份 0,2,4,1,3 ---
+CALL SORT_BUILD, 5
+CFLAG:0:1 = 2
+CFLAG:1:1 = 1
+CFLAG:2:1 = 2
+CFLAG:3:1 = 1
+CFLAG:4:1 = 2
+SORTCHARA CFLAG:1, BACK
+SORT_WANT:0 = 0
+SORT_WANT:1 = 2
+SORT_WANT:2 = 4
+SORT_WANT:3 = 1
+SORT_WANT:4 = 3
+CALL CHECK_ORDER, 5, "重复键 BACK 稳定（0,2,4,1,3）"
+FAILS += RESULT
+
+;--- 连续 FORWARD 再 BACK：等键者回到原相对次序 ---
+CALL SORT_BUILD, 5
+CFLAG:0:1 = 2
+CFLAG:1:1 = 1
+CFLAG:2:1 = 2
+CFLAG:3:1 = 1
+CFLAG:4:1 = 2
+SORTCHARA CFLAG:1, FORWARD
+SORTCHARA CFLAG:1, BACK
+SORT_WANT:0 = 0
+SORT_WANT:1 = 2
+SORT_WANT:2 = 4
+SORT_WANT:3 = 1
+SORT_WANT:4 = 3
+CALL CHECK_ORDER, 5, "FORWARD 后 BACK：等键者保持身份次序"
+FAILS += RESULT
+
+;--- 全部同值：BACK 仍是稳定（顺序不变）---
+CALL SORT_BUILD, 4
+CFLAG:0:1 = 7
+CFLAG:1:1 = 7
+CFLAG:2:1 = 7
+CFLAG:3:1 = 7
+SORTCHARA CFLAG:1, BACK
+SORT_WANT:0 = 0
+SORT_WANT:1 = 1
+SORT_WANT:2 = 2
+SORT_WANT:3 = 3
+CALL CHECK_ORDER, 4, "全同值 BACK 稳定"
+FAILS += RESULT
+
+;--- 全逆序键：FORWARD 后逐位反转 ---
+CALL SORT_BUILD, 6
+FOR ZIDX, 0, 6
+	CFLAG:ZIDX:1 = 5 - ZIDX
+NEXT
+SORTCHARA CFLAG:1, FORWARD
+FOR ZIDX, 0, 6
+	SORT_WANT:ZIDX = 5 - ZIDX
+NEXT
+CALL CHECK_ORDER, 6, "全逆序键 FORWARD 后逐位反转"
+FAILS += RESULT
+
+;--- 字符串键 {b,a,b,"",a} FORWARD -> 3,1,4,0,2 ---
+CALL SORT_BUILD, 5
+CSTR:0:1 = "b"
+CSTR:1:1 = "a"
+CSTR:2:1 = "b"
+CSTR:3:1 = ""
+CSTR:4:1 = "a"
+SORTCHARA CSTR:1, FORWARD
+SORT_WANT:0 = 3
+SORT_WANT:1 = 1
+SORT_WANT:2 = 4
+SORT_WANT:3 = 0
+SORT_WANT:4 = 2
+CALL CHECK_ORDER, 5, "字符串键 FORWARD（空串在前）"
+FAILS += RESULT
+
+;--- 同一组字符串键 BACK -> 0,2,1,4,3 ---
+CALL SORT_BUILD, 5
+CSTR:0:1 = "b"
+CSTR:1:1 = "a"
+CSTR:2:1 = "b"
+CSTR:3:1 = ""
+CSTR:4:1 = "a"
+SORTCHARA CSTR:1, BACK
+SORT_WANT:0 = 0
+SORT_WANT:1 = 2
+SORT_WANT:2 = 1
+SORT_WANT:3 = 4
+SORT_WANT:4 = 3
+CALL CHECK_ORDER, 5, "字符串键 BACK（等键保持身份次序）"
+FAILS += RESULT
+RETURN FAILS
+
+;=============================================================
+; 3) MASTER 钉位：中位 / 首位 / 末位 / 越界
+;=============================================================
+@TEST_SORT_MASTER
+#DIM FAILS
+FAILS = 0
+
+;--- MASTER 在中位：{3,1,-100,2,0} -> 4,1,2,3,0 ---
+CALL SORT_BUILD, 5
+CFLAG:0:1 = 3
+CFLAG:1:1 = 1
+CFLAG:2:1 = -100
+CFLAG:3:1 = 2
+CFLAG:4:1 = 0
+MASTER = 2
+SORTCHARA CFLAG:1, FORWARD
+SORT_WANT:0 = 4
+SORT_WANT:1 = 1
+SORT_WANT:2 = 2
+SORT_WANT:3 = 3
+SORT_WANT:4 = 0
+CALL CHECK_ORDER, 5, "MASTER 中位：钉住第 2 位，其余升序"
+FAILS += RESULT
+
+;--- MASTER 在首位：{99,3,1,2} -> 0,2,3,1 ---
+CALL SORT_BUILD, 4
+CFLAG:0:1 = 99
+CFLAG:1:1 = 3
+CFLAG:2:1 = 1
+CFLAG:3:1 = 2
+MASTER = 0
+SORTCHARA CFLAG:1, FORWARD
+SORT_WANT:0 = 0
+SORT_WANT:1 = 2
+SORT_WANT:2 = 3
+SORT_WANT:3 = 1
+CALL CHECK_ORDER, 4, "MASTER 首位：钉住第 0 位"
+FAILS += RESULT
+
+;--- MASTER 在末位：{3,1,2,-99} -> 1,2,0,3 ---
+CALL SORT_BUILD, 4
+CFLAG:0:1 = 3
+CFLAG:1:1 = 1
+CFLAG:2:1 = 2
+CFLAG:3:1 = -99
+MASTER = 3
+SORTCHARA CFLAG:1, FORWARD
+SORT_WANT:0 = 1
+SORT_WANT:1 = 2
+SORT_WANT:2 = 0
+SORT_WANT:3 = 3
+CALL CHECK_ORDER, 4, "MASTER 末位：钉住第 3 位"
+FAILS += RESULT
+
+;--- 越界 MASTER：不钉位，等同普通排序 ---
+CALL SORT_BUILD, 3
+CFLAG:0:1 = 2
+CFLAG:1:1 = 0
+CFLAG:2:1 = 1
+MASTER = 3
+SORTCHARA CFLAG:1, FORWARD
+SORT_WANT:0 = 1
+SORT_WANT:1 = 2
+SORT_WANT:2 = 0
+CALL CHECK_ORDER, 3, "越界 MASTER 不钉位（普通升序）"
+FAILS += RESULT
+MASTER = -1
+RETURN FAILS
+
+;=============================================================
+; 4) TARGET / ASSI 跟随角色，而不是跟随位置
+;=============================================================
+@TEST_SORT_REFS
+#DIM FAILS
+FAILS = 0
+CALL SORT_BUILD, 3
+CFLAG:0:1 = 2
+CFLAG:1:1 = 0
+CFLAG:2:1 = 1
+TARGET = 0
+ASSI = 2
+; 升序后位置 = 身份 1,2,0
+SORTCHARA CFLAG:1, FORWARD
+SORT_WANT:0 = 1
+SORT_WANT:1 = 2
+SORT_WANT:2 = 0
+CALL CHECK_ORDER, 3, "引用场景：升序结果"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:TARGET:10, 0, "TARGET 跟随原 0 号角色（现居第 1 位）"
+FAILS += RESULT
+CALL ASSERT_EQ, CFLAG:ASSI:10, 2, "ASSI 跟随原 2 号角色（现居第 2 位）"
+FAILS += RESULT
+; 两个引用指向同一角色时，排序后仍相等
+TARGET = 0
+ASSI = 0
+SORTCHARA CFLAG:1, BACK
+CALL ASSERT_EQ, CFLAG:TARGET:10, CFLAG:ASSI:10, "TARGET 与 ASSI 同时指向同一角色时仍相等"
+FAILS += RESULT
+RETURN FAILS
+
+;=============================================================
+; 5) 边界：0 个角色 / 1 个角色
+;=============================================================
+@TEST_SORT_EDGE
+#DIM FAILS
+FAILS = 0
+DELALLCHARA
+MASTER = -1
+SORTCHARA
+SORTCHARA CFLAG:1, BACK
+CALL ASSERT_EQ, CHARANUM, 0, "0 个角色：连续排序不崩溃、角色数仍为 0"
+FAILS += RESULT
+
+CALL SORT_BUILD, 1
+CFLAG:0:1 = 8
+SORTCHARA
+SORTCHARA CFLAG:1, BACK
+SORT_WANT:0 = 0
+CALL CHECK_ORDER, 1, "1 个角色：排序后仍在原位"
+FAILS += RESULT
+MASTER = -1
+RETURN FAILS

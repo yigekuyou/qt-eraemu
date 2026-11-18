@@ -56,20 +56,34 @@ foreach(tool IN ITEMS eralsp eramcp)
 endforeach()
 
 if(BUILD_TESTING)
-    add_executable(test_erbblocks test/test_erbblocks.cpp)
-    target_link_libraries(test_erbblocks PRIVATE erbblocks_project Qt6::Test)
-    add_test(NAME test_erbblocks COMMAND test_erbblocks)
-    list(APPEND era_tool_targets test_erbblocks)
-    foreach(test IN ITEMS test_eproto test_erb_workspace test_lsp test_mcp test_transport)
+    # 测试注册表（唯一事实来源）：名字 -> 标签。
+    # 全部用 Qt Test 框架（QTEST_MAIN 自带入口），因此保持一文件一可执行；
+    # 分组信息只在这里写一次，新增用例加一行即可。
+    set(ERA_TOOL_TESTS
+        test_erbblocks       "ERB 编辑器"
+        test_eproto          "协议"
+        test_erb_workspace   "工作区"
+        test_lsp             "LSP"
+        test_mcp             "MCP"
+        test_transport       "传输")
+    list(LENGTH ERA_TOOL_TESTS _tool_tests_len)
+    math(EXPR _tool_tests_last "${_tool_tests_len} - 1")
+    foreach(i RANGE 0 ${_tool_tests_last} 2)
+        math(EXPR j "${i} + 1")
+        list(GET ERA_TOOL_TESTS ${i} test)
+        list(GET ERA_TOOL_TESTS ${j} label)
         add_executable(${test} test/${test}.cpp)
         target_link_libraries(${test} PRIVATE eproto Qt6::Test)
         add_test(NAME ${test} COMMAND ${test})
-        if(test STREQUAL "test_transport")
+        set_tests_properties(${test} PROPERTIES LABELS "${label}")
+        if(test STREQUAL "test_erbblocks")
+            target_link_libraries(${test} PRIVATE erbblocks_project)
+        elseif(test STREQUAL "test_transport")
+            # 端到端：两个真实服务进程之间的传输
             add_dependencies(${test} eralsp eramcp)
-        endif()
-        # test_eproto 直接对照引擎侧（EraParseTable / VariableTable）：同一份夹具
-        # 既要走分析器，也要走引擎装载，两侧结论必须一致。
-        if(test STREQUAL "test_eproto")
+        elseif(test STREQUAL "test_eproto")
+            # 直接对照引擎侧（EraParseTable / VariableTable）：同一份夹具
+            # 既要走分析器，也要走引擎装载，两侧结论必须一致。
             target_include_directories(${test} PRIVATE
                 ${CMAKE_SOURCE_DIR}/src/eraengine/Content
                 ${CMAKE_SOURCE_DIR}/src/eraengine/Content/encoding

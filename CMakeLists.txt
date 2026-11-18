@@ -235,5 +235,7 @@ if(BUILD_TESTING AND NOT ANDROID)
     target_include_directories(test_game_library PRIVATE src/platform src/eraengine)
     target_link_libraries(test_game_library PRIVATE Qt6::Quick Qt6::Concurrent Qt6::Test eraengine)
     add_test(NAME test_game_library COMMAND test_game_library)
-    set_tests_properties(test_game_library PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    # 标签与其它用例一致：分组/筛选靠 LABELS，不靠名字前缀。
+    set_tests_properties(test_game_library PROPERTIES
+        LABELS "集成" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

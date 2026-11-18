@@ -12,7 +12,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def main():
-    check_groups(load_groups())
+    groups = load_groups()
+    check_groups(groups)
+    # 场景号来自注册表：超出范围的下一个号才是「不该存在的编号」。
+    out_of_range = str(max(groups) + 1)
     cli = pathlib.Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="emuera-runner-contract-") as directory:
         fixture = pathlib.Path(directory)
@@ -35,7 +38,7 @@ def main():
         ]
         failed = False
         # Old IDs and alternate dispatch protocols must fail before starting CLI.
-        for arguments in [["--case", "1"], ["31"], ["35"], ["75"], ["-2"], ["01"], ["1", "2"]]:
+        for arguments in [["--case", "1"], [out_of_range], ["-2"], ["01"], ["1", "2"]]:
             result = subprocess.run(
                 ["bash", str(ROOT / "test/run_example.sh"), *arguments],
                 env=env, cwd=ROOT, stdin=subprocess.DEVNULL,

@@ -162,8 +162,8 @@
       · SKIP WAITANYKEY —— 跳过：需要玩家交互
       · SKIP WEND —— 跳过：控制流语句本身
       · SKIP WHILE —— 跳过：控制流语句本身
-  已有用例执行      ：173
-  跳过（未执行）    ：36
+  已有用例执行      ：175
+  跳过（未执行）    ：35
       · BAR —— 跳过：需要图形/音频/宿主
       · BARL —— 跳过：需要图形/音频/宿主
       · DEBUGCLEAR —— 跳过：需要图形/音频/宿主
@@ -178,7 +178,6 @@
       · LOADGAME —— 跳过：需要玩家交互
       · PRINTCD —— 跳过：需要图形/音频/宿主
       · PRINTCK —— 跳过：需要图形/音频/宿主
-      · PRINTCPERLINE —— 跳过：需要图形/音频/宿主
       · PRINTDATAD —— 跳过：需要图形/音频/宿主
       · PRINTDATADL —— 跳过：需要图形/音频/宿主
       · PRINTDATAK —— 跳过：需要图形/音频/宿主
@@ -298,44 +297,26 @@
       · SKIP SPRITEPOSY —— 跳过：需要图形/音频/宿主
       · SKIP SPRITESETPOS —— 跳过：需要图形/音频/宿主
       · SKIP SPRITEWIDTH —— 跳过：需要图形/音频/宿主
-  已有用例执行      ：231
-  跳过（未执行）    ：38
+  已有用例执行      ：249
+  跳过（未执行）    ：20
       · BITMAP_CACHE_ENABLE —— 跳过：需要图形/音频/宿主
       · CHKFONT —— 跳过：需要图形/音频/宿主
       · CLIENTHEIGHT —— 跳过：需要图形/音频/宿主
       · CLIENTWIDTH —— 跳过：需要图形/音频/宿主
-      · GDASHSTYLE —— 跳过：需要图形/音频/宿主
-      · GDRAWGWITHROTATE —— 跳过：需要图形/音频/宿主
-      · GDRAWLINE —— 跳过：需要图形/音频/宿主
-      · GDRAWTEXT —— 跳过：需要图形/音频/宿主
       · GETBGCOLOR —— 跳过：需要图形/音频/宿主
       · GETDEFBGCOLOR —— 跳过：需要图形/音频/宿主
-      · GETDEFCOLOR —— 跳过：需要图形/音频/宿主
-      · GETDISPLAYLINE —— 跳过：需要图形/音频/宿主
       · GETFOCUSCOLOR —— 跳过：需要图形/音频/宿主
       · GETFONT —— 跳过：需要图形/音频/宿主
-      · GETLINESTR —— 跳过：需要图形/音频/宿主
       · GETSPCHARA —— 跳过：需要图形/音频/宿主
       · GETSTYLE —— 跳过：需要图形/音频/宿主
-      · GGETBRUSH —— 跳过：需要图形/音频/宿主
-      · GGETFONT —— 跳过：需要图形/音频/宿主
-      · GGETFONTSIZE —— 跳过：需要图形/音频/宿主
-      · GGETFONTSTYLE —— 跳过：需要图形/音频/宿主
-      · GGETPEN —— 跳过：需要图形/音频/宿主
-      · GGETPENWIDTH —— 跳过：需要图形/音频/宿主
-      · GGETTEXTSIZE —— 跳过：需要图形/音频/宿主
-      · GSETFONT —— 跳过：需要图形/音频/宿主
-      · GSETPEN —— 跳过：需要图形/音频/宿主
       · HOTKEY_STATE —— 跳过：需要玩家交互
       · HOTKEY_STATE_INIT —— 跳过：需要玩家交互
-      · HTML_GETPRINTEDSTR —— 跳过：需要图形/音频/宿主
       · HTML_POPPRINTINGSTR —— 跳过：需要图形/音频/宿主
       · HTML_STRINGLEN —— 跳过：需要图形/音频/宿主
       · HTML_STRINGLINES —— 跳过：需要图形/音频/宿主
       · HTML_SUBSTRING —— 跳过：需要图形/音频/宿主
       · MOUSEB —— 跳过：需要玩家交互
       · MOVETEXTBOX —— 跳过：需要玩家交互
-      · PRINTCPERLINE —— 跳过：需要图形/音频/宿主
       · RESUMETEXTBOX —— 跳过：需要玩家交互
       · SPRITEDISPOSEALL —— 跳过：需要图形/音频/宿主
   PRINT 族后缀变体  ：0（由基名规则覆盖，不逐个列）
@@ -439,6 +420,6 @@
   · asserted DOC_EXAMPLE_运算符_5
 
 ## 真实游戏用法的语义边界（手写具名断言）
-  组67：226 条；67_GAME_SEMANTICS.ERB；来源与契约见 test/data/README.md。
+  组67：226 条；26_LOAD_SEMANTICS.ERB；来源与契约见 test/data/README.md。
   口径：源码中的具名语义断言数；不是代码行/分支覆盖率。
   ERB入口核对实际执行数，runner检查恰好一次完成；纳入默认自动路径及独立CTest。

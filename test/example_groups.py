@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""List and validate the 30 real example scenes, or run the full suite."""
+"""List and validate the numbered example scenes, or run the full suite.
+
+The scene count is whatever test/example_groups.tsv declares: the registry is the
+single source of truth, so adding a scene needs no edit here.
+"""
 import argparse
 import pathlib
 import re
@@ -21,8 +25,9 @@ def load_groups():
         if number in groups:
             raise ValueError(f'duplicate scene: {number}')
         groups[number] = (name, filename)
-    if sorted(groups) != list(range(1, 31)):
-        raise ValueError('scenes must be exactly 1..30')
+    expected = list(range(1, len(groups) + 1))
+    if sorted(groups) != expected:
+        raise ValueError(f'scenes must be a contiguous 1..{len(groups)} range')
     return groups
 
 
@@ -30,7 +35,7 @@ def check_groups(groups):
     main = (ERB / 'MAIN.ERB').read_text(encoding='utf-8-sig')
     actual = {p.name for p in ERB.rglob('*.ERB') if re.match(r'^\d+_', p.name)}
     if actual != {filename for _, filename in groups.values()}:
-        raise ValueError('numbered ERB files must be exactly the 30 scene files')
+        raise ValueError(f'numbered ERB files must be exactly the {len(groups)} scene files')
     menu = [(int(n), name) for n, name in re.findall(r'^PRINTL  \[(\d+)\] (.+)$', main, re.M) if int(n)]
     if menu != [(n, name) for n, (name, _) in groups.items()]:
         raise ValueError('MAIN menu and scene registry differ')
@@ -47,7 +52,7 @@ def check_groups(groups):
         raise ValueError('each scene must have exactly one numbered entry')
     if 'EXAMPLE_LEGACY_CASE' in main or 'EXAMPLE_THEME' in main or 'RESULT == -2' in main:
         raise ValueError('obsolete scenario dispatch remains')
-    print('[OK] exactly 30 scene files and 30 direct scene entries', flush=True)
+    print(f'[OK] exactly {len(groups)} scene files and {len(groups)} direct scene entries', flush=True)
 
 
 def main():
@@ -73,7 +78,7 @@ def main():
             if failed:
                 print(f'[FAIL] scenes: {",".join(map(str, failed))}', flush=True)
                 return 1
-            print('[PASS] all 30 scenes completed', flush=True)
+            print(f'[PASS] all {len(groups)} scenes completed', flush=True)
         return 0
     except (OSError, ValueError) as error:
         parser.error(str(error))

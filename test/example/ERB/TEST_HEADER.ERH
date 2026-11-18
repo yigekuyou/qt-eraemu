@@ -43,3 +43,7 @@
 #DIM SL70_GN3, 2, 2, 5
 #DIMS SL70_GS2, 2, 5
 #DIMS SL70_GS3, 2, 2, 5
+
+;---- 组31 角色排序：期望顺序（CHECK_ORDER 逐位比对 CFLAG:位置:10）----
+#DIM SORT_WANT, 8
+#DIM SORT_FAILS

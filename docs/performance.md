@@ -59,14 +59,14 @@ build/gcc-release/src/eraengine/bench_sort_chara 20
 
 ## 回归边界
 
-新增 `test_sort_chara` 用真实命令链验证稳定顺序、前后排序、MASTER 位于首/中/尾、角色载荷和引用重映射，覆盖空/单角色及无效宽整数引用。`test_name_locus` 补充 ResolvedSlot 的 1D/2D/3D、角色数组、默认/多余/负数/越界坐标和写回断言。
+新增 ERB 场景 31（`31_SORTCHARA.ERB`，迁自 `test_sort_chara`）用真实命令链验证稳定顺序、前后排序、MASTER 位于首/中/尾、角色载荷和引用重映射，覆盖空/单角色及无效宽整数引用。`suite_storage`（原 `test_name_locus`）补充 ResolvedSlot 的 1D/2D/3D、角色数组、默认/多余/负数/越界坐标和写回断言。
 
 完整 Release 首轮 88 项 CTest 中存在两个基线失败，已在未优化的 `46a8add` 重现：
 
-- `test_load_contracts` 期待串行装载的 `qDebug` 计数日志，但 Release 定义 `QT_NO_DEBUG_OUTPUT`，实际捕获 0 条。
+- `suite_loader`（原 `test_load_contracts`）期待串行装载的 `qDebug` 计数日志，但 Release 定义 `QT_NO_DEBUG_OUTPUT`，实际捕获 0 条。
 - `test_xml_dt_variables` 中 `ENUMFILES` 对不存在目录返回 0，夹具期待 -1；宿主枚举回调不能区分不存在与空目录。
 
-这两个行为没有在性能改动中调整。后续已单独修复 `ENUMFILES`：宿主回调使用 `std::optional<QStringList>` 区分失败与空结果，目录存在性由共享文件系统的预加载树判断；不存在目录或传入文件路径返回 -1，存在的空目录或模式无匹配返回 0。`test_xml_dt_variables`、`test_file_case` 和 `test_dir_tree` 已通过 Release 验证。
+这两个行为没有在性能改动中调整。后续已单独修复 `ENUMFILES`：宿主回调使用 `std::optional<QStringList>` 区分失败与空结果，目录存在性由共享文件系统的预加载树判断；不存在目录或传入文件路径返回 -1，存在的空目录或模式无匹配返回 0。`test_xml_dt_variables`、`suite_encoding`（原 `test_file_case`）和 `suite_loader`（原 `test_dir_tree`）已通过 Release 验证。
 
 相关存储、角色、表达式测试以及图片/QML回归须继续运行，不能用基准代替正确性检查。
 
@@ -116,7 +116,7 @@ python3 test/bench_startup.py build/gcc-release/appemuera --runs 9 --game test/e
 取决于已保存目录的规模与存储延迟，不能用这张表推断大型库或 SAF 的扫描加速。
 
 验证：Release 应用构建成功；游戏库、音频管线、音频契约、完整 QML 控制台测试
-通过。完整 89 项 CTest 中，88 项通过，`test_load_contracts` 仍是上文记录的
+通过。完整 89 项 CTest 中，88 项通过，`suite_loader`（原 `test_load_contracts`）仍是上文记录的
 Release 日志计数失败（首次全量运行缺失的 test_erbblocks 可执行程序补建后通过）。
 `appemuera_qmllint` 对修改后的 AudioPlayers 无告警，但整体目标仍因已有的
 `Console.qml` 中 `id: layer` 遮蔽 Item.layer 告警而失败。

@@ -142,9 +142,9 @@ note bottom of ScriptRunner
 end note
 
 note bottom of EraDBusDebug
-  回归入口：[[../../src/eraengine/test/test_dbus_debug.cpp test_dbus_debug.cpp]]、
-  [[../../src/eraengine/test/test_runtime_ref_cache.cpp test_runtime_ref_cache.cpp]]、
-  [[../../src/eraengine/test/test_parse_table_ast.cpp test_parse_table_ast.cpp]]。
+  回归入口：[[../../src/eraengine/test/suite_system.cpp test_dbus_debug.cpp]]、
+  [[../../src/eraengine/test/suite_scope.cpp test_runtime_ref_cache.cpp]]、
+  [[../../src/eraengine/test/suite_parse.cpp test_parse_table_ast.cpp]]。
 end note
 
 legend bottom

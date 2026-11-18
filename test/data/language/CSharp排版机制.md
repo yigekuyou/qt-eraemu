@@ -89,6 +89,10 @@ Emuera 传 `NoPadding | NoPrefix`：前者去掉余量，后者避免把 `&` 当
 逐字节一致；同一串改用默认 flags 是 26 / 17，即每端多 4px。所以 `TEXTRENDERER` 的 `Width` 就是
 GDI 的整数推进宽，与绘制同源。
 
+顺带实测：`layoutSize` 对 `TEXTRENDERER` **不构成上限** —— `proposedSize` 只有在 flags 带
+`TextFormatFlags.WordBreak` 时才映射成 `DT_WORDBREAK`，而这里只传 `NoPadding | NoPrefix`，
+所以 200 个半角量出 1800（见 §九.5）。
+
 ### 2. `GRAPHICS` 模式的量化
 
 ```csharp
@@ -314,11 +318,11 @@ DPI 变小。比较两树截图时这一条会造成"同样 760×480 看着不�
 ## 九、实测（wine + 真 ＭＳ ゴシック）
 
 用一次性探针（`thoughts/research/2026-11-19-0011-wine-layout-probe.cs`，`thoughts/` 被 gitignore，不随仓库分发；
-同目录 `.out.txt` 是本次原始输出）按 `StringMeasure` / `GDI.MeasureText` 的原样逻辑复现，在 wine 下编译运行。环境：
+同目录 `.out.dotnet48.txt` / `.out.mono.txt` 是两份原始输出）按 `StringMeasure` / `GDI.MeasureText` 的原样逻辑复现，在 wine 下编译运行。环境：
 
 | 项 | 值 |
 |---|---|
-| 运行时 | wine 11.21（Wayland 后端），`csc.exe`（.NET Framework 4.0.30319 目录）+ **wine-mono 的 `System.Windows.Forms`** |
+| 运行时 | wine 11.21（Wayland 后端）；两种运行时各跑一遍：**wine-mono 11.3.0** 与 **真 MS .NET Framework 4.8**（`winetricks dotnet48` 单建 prefix，见 §九.6） |
 | DPI | `GetDeviceCaps(LOGPIXELSY)` = **96**（无 DPI 虚拟化） |
 | 字体 | 真 `msgothic.ttc`（`fc-match "MS Gothic"` 命中，非替换字体）；`new Font("ＭＳ ゴシック", 18, Regular, Pixel)` → `name="MS Gothic"`、`Height=18` |
 | 配置 | `WindowX=760`、`FontSize=18`、`LineHeight=19`、`PrintCLength=25` → `DrawableWidth=757` |
@@ -369,9 +373,9 @@ DPI 变小。比较两树截图时这一条会造成"同样 760×480 看着不�
 nTabPositions=1, stops={18})` = 27，说明显式 tab stop 时 TAB 落在 18 的倍数上。
 这就是两棵树对同一段含 TAB 脚本观感不同的来源。
 
-### 5. 长串饱和：`layoutRect` 是硬边界
+### 5. `layoutRect` 只对 GDI+ 是硬边界
 
-`layoutRect` = `1520 × 19`（`WindowX*2 × LineHeight`）。实测：
+`layoutRect` = `1520 × 19`（`WindowX*2 × LineHeight`）。实测（真 .NET 4.8 与 wine-mono 同值）：
 
 | 串 | `MeasureCharacterRanges` 原始宽 | `TextRenderer` |
 |---|---|---|
@@ -379,21 +383,40 @@ nTabPositions=1, stops={18})` = 27，说明显式 tab stop 时 TAB 落在 18 的
 | `A`×169 | **1512.00（饱和）** | 1521 |
 | `A`×200 | 1512.00（饱和） | 1800 |
 
-GDI+ 在矩形内按默认换行规则折行，只返回**第一行**的包围盒，于是饱和在 `168 × 9 = 1512`
-（84 个全角也正好 1512）。`TextRenderer` 这一侧在 wine-mono 下不饱和（Mono 的重载忽略
-`proposedSize` 的折行），**Windows 原生 .NET 会按 `DT_WORDBREAK` 折行、预计同样饱和在 1520 附近**。
-实践上无关紧要：1512px 远大于 757px 的折行阈值，一段文字走到 84 个字之前早被切开了。
+- **GDI+ 会饱和**：它在矩形内折行，只返回**第一行**的包围盒，卡在 `168 × 9 = 1512`
+  （84 个全角也正好 1512）。
+- **`TextRenderer` 不饱和**：`proposedSize` 只有 flags 里带 `TextFormatFlags.WordBreak` 时才映射成
+  `DT_WORDBREAK`，而 `StringMeasure` 只传 `NoPadding | NoPrefix`，于是 `layoutSize` 对测宽没有任何
+  封顶作用 —— 200 个半角量出 1800，把 `proposedSize` 改成 `(300,19)` 也仍是 1800。
 
-### 6. 这份实测的边界（哪些数不能直接搬到 Windows）
+结论：`TEXTRENDERER` 模式的 `Width` 可以超过 `WindowX * 2`；`MeasureCharacterRanges` 超过 1512 就失去
+分辨力。实践上都无关紧要（1512px = 84 个全角，早被 757px 的阈值切开了）。
 
-- `TextRenderer` / `System.Drawing` 跑的是 **wine-mono 的托管实现**，底层是 Wine 的 `gdi32` / `gdiplus`，
-  不是 MS 的 .NET Framework + GDI+。单字推进宽由字体决定（真 `msgothic.ttc`，18/9 精确整数），
-  这部分可直接采信；`TextRenderer` 对 `proposedSize` 的折行处理（§九.5）与默认 flags 的余量
-  （每端 4px）是 mono 的行为，**Windows 上仍需复核**。
-- 只有一个 DPI（96）。PerMonitorV2 下的缩放不影响这几条：`FontSize` 是像素、`DrawableWidth` 由
-  `WindowX` 减去常数，两者都不乘 DPI 系数（见 §七）。
-- TAB 是控制字符，其"单字推进宽"由 GDI 对未定义字形的处理决定，18px 是这台机器上的值；
-  代码从来没依赖它（`TEXTRENDERER` 不展开 TAB），只影响"看起来有多宽"。
+### 6. 两个运行时的 A/B：真 .NET 4.8 vs wine-mono
+
+同一份 IL 跑在两个 prefix 上：
+
+| prefix | `System.Windows.Forms` | 身份 |
+|---|---|---|
+| 默认 prefix | wine-mono 11.3.0（`Z:\usr\share\wine\mono\...`） | `filever 4.6.57.0`，Mono 托管实现 |
+| 专建 prefix + `winetricks dotnet48` | MS .NET Framework 4.8（`C:\windows\Microsoft.Net\assembly\GAC_MSIL\...`） | `filever 4.8.3761.0 built by: NET48REL1`，`mscoree=native` |
+
+**除下面两行外，两份输出逐格相同**（含 §九.1-§九.5 的全部数字）：
+
+| 差异 | wine-mono | 真 .NET 4.8 |
+|---|---|---|
+| `new Font("MS Gothic", …)` / `"MS PGothic"`（**ASCII 名**） | 一律回退成 `Liberation Sans`（height 21） | 正确命中（height 18） |
+| 屏幕尺寸 | 1646×926（Wayland 合成器） | 1920×1080 |
+
+第一条只影响"手写 ASCII 字体名"的配置 —— 全角名 `ＭＳ ゴシック` / `ＭＳ Ｐゴシック`（`ConfigData.cs` 的
+默认值就是全角名）两个运行时都能命中；反过来，脚本里用 `Fontname,MS Gothic` 在 wine-mono 上会**静默**
+变成 Liberation Sans，出现"半角不再等宽"的现象。第二条与排版无关。
+
+所以这份实测**不是 mono 的怪癖**：`NoPadding` 清零余量、默认 flags 每端 4px、`proposedSize` 不封顶
+（§九.5）、TAB = 18px、`MeasureCharacterRanges` 无余量、`MeasureString` 每端 3px，在 MS .NET 4.8 上
+全部复现。剩下的唯一外部变量是**底层 `gdi32` / `gdiplus` 是 Wine 的实现而非 Windows 的**；但推进宽来自
+真 `msgothic.ttc` 的整数度量（18/9 精确），且 `TextRenderer` 与 `GetTextExtentPoint32` 互证，
+这部分可以直接照用。
 
 ## 十、复现方法
 
@@ -427,16 +450,28 @@ Linux 上不必装 Windows，wine 里跑同一段代码即可（本次实测就�
 `GetTextExtentPoint32` / `GetTabbedTextExtent` 两条 P/Invoke 就能一次测完 §九 全表）：
 
 ```sh
-wine ~/.wine/drive_c/windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe      /nologo /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:probe.exe probe.cs
+wine ~/.wine/drive_c/windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe \
+     /nologo /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:probe.exe probe.cs
 wine probe.exe
 ```
 
-两个坑（本次踩到）：
+要在**真 MS .NET 4.8** 上复核（wine 默认只有 wine-mono），另建一个 prefix 即可，不动现有环境：
 
-- `System = wine-mono` 时 `TextRenderer` 走 Mono 的托管实现，`proposedSize` 的折行行为与 MS .NET 不同（§九.5）。
+```sh
+export WINEPREFIX=~/.local/share/wineprefixes/dotnet48 WINEARCH=win64
+winetricks -q -f dotnet48     # 先装 dotnet40 再装 ndp48，约 10 分钟；会把 prefix 设成 Win7
+wine "$WINEPREFIX/drive_c/windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe" ...
+```
+
+三个坑（本次踩到）：
+
 - 同一个 `Graphics` 一旦 `GetHdc()`（`GDI.GdiMesureTextStart` 做的就是这件事）就处于 busy 状态，
   再调 `TextRenderer.MeasureText` 会抛 `ObjectBusy` —— 这也解释了为什么一个 `StringMeasure` 实例
   只能二选一地当 `TEXTRENDERER` 或 `WINAPI` 用。测两者要开两个 `Graphics`。
+- `winetricks dotnet48` 用 `w_set_winver win7` 把 prefix 设成 Win7，`Environment.OSVersion` 会报
+  6.1.7601 —— 与排版无关，看日志别被误导。
+- `GetTabbedTextExtent` 的 `nTabPositions` 必须与数组长度一致；传 `nTabPositions=8` 配单元素数组
+  会读到栈外，返回值是垃圾。
 
 ## 相关文档
 

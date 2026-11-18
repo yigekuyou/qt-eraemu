@@ -2545,8 +2545,10 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         return true;
     }
     case BuiltinOp::GetLineStr: {
-        // GETLINESTR <行号> -> 该显示行的文本
-        out = m_lineStrProvider ? m_lineStrProvider(int(I(0))) : QString();
+        const QString pattern = S(0);
+        if (pattern.isEmpty())
+            throw std::runtime_error("GETLINESTR: argument must not be empty");
+        out = m_lineStrProvider ? m_lineStrProvider(pattern) : QString();
         return true;
     }
     case BuiltinOp::Extension: {

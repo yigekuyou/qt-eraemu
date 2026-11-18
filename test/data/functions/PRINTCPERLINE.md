@@ -8,7 +8,7 @@
 
 ## 语义
 
-无参数式中函数，返回当前配置中「PRINTC 并列数量」设置（即一行最多能并排显示多少个 `PRINTC` 项），存入 `RESULT:0`（以函数形态直接作为表达式值返回）。该设置默认值为 3。
+无参数式中函数，返回「PRINTC 并列数量」设置（默认 3），不直接写入 `RESULT:0`。这是系统菜单的分组配置，不是普通 `PRINTC` 的自动换行上限，详见[同名命令](../commands/PRINTCPERLINE.md)。
 
 同名命令形态：`PRINTCPERLINE` 既是式中函数也在 ecd/Command.md 中按指令小节记载，两者语义相同（读取同一配置值）。本仓库中它同时通过 `Runtime/Script/Statements/FunctionIdentifier.cs` 的 SP_GETINT 通道注册为命令形态（Process.ScriptProc.cs:554），本文档以式中函数形态为主。
 

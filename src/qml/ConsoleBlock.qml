@@ -60,6 +60,8 @@ Item {
     // 引擎侧「一行」的像素高（ConsoleLayout::lineHeight）：把 C++ 给的裁剪像素
     // 换算到本组件的格子系统时要用（cellHeight 是缩放后的行高）。
     property real lineHeightPx: 19
+    // 逻辑列宽来自舞台配置，不能从渲染字号反推。
+    required property real columnWidthPx
     // 空字体/颜色表示使用系统主题默认值；C++ 只在模板显式指定时提供覆盖值。
     property string fontName: ""
     // real：极端窗口下 Console 会按 cellHeight-1 给出非整数字号
@@ -172,9 +174,6 @@ Item {
     // （已含整行对齐平移），-1 表示没有 div 定位。
     readonly property real pxLeft: blockData && blockData.pxLeft !== undefined
                                    ? blockData.pxLeft : -1
-    // C++ ConsoleLayout::columnWidthPx()：像素坐标是按「半角字宽」定标出来的。
-    // 这里先折回**未取整**的列数，再乘 QML 自己的格宽，全程只有一次除法一次乘法。
-    readonly property real columnWidthPx: Math.max(1, fontSize / 2)
 
     // 位置与尺寸：网格坐标 × 单元格大小（QML 说了算）。
     // x = 绝对列 × 格宽（含对齐平移）；y = ypos 行数偏移。
@@ -494,15 +493,14 @@ Item {
         visible: block.kind === "shape"
         // C# rect coordinates are pixel offsets from the current line origin.
         // Convert them back to the logical grid used by the scaled QML stage.
+        // The block's offsetRows already includes shapeY.
         x: block.blockData && block.blockData.shapeWidth !== undefined
-           ? (block.blockData.shapeX / Math.max(1, block.fontSize / 2)) * block.cellWidth : 0
-        y: block.blockData && block.blockData.shapeHeight !== undefined
-           ? (block.blockData.shapeY / Math.max(1, block.cellHeight)) * block.cellHeight : 0
+           ? block.blockData.shapeX * block.cellWidth / block.columnWidthPx : 0
         width: block.blockData && block.blockData.shapeWidth !== undefined
-               ? (block.blockData.shapeWidth / Math.max(1, block.fontSize / 2)) * block.cellWidth
+               ? block.blockData.shapeWidth * block.cellWidth / block.columnWidthPx
                : block.width
         height: block.blockData && block.blockData.shapeHeight !== undefined
-                ? (block.blockData.shapeHeight / Math.max(1, block.cellHeight)) * block.cellHeight
+                ? block.blockData.shapeHeight * block.cellHeight / Math.max(1, block.lineHeightPx)
                 : block.height
         opacity: (block.blockData && block.blockData.shapeType === "space") ? 0 : 1
         color: block.effectiveTextColor

@@ -470,7 +470,7 @@ TestCase {
     // The CLI's numeric commands bypass ConsoleInput. Exercise the unchanged
     // five-round ERB through real pointer events and through the Return key.
     function test_train70FullPath(data) {
-        const engine = consoleFixture.createTrainButtonsEngine(tc);
+        const engine = consoleFixture.createExampleEngine(tc);
         verify(engine !== null);
         const previous = backend;
         const oldWidth = win.width;
@@ -569,6 +569,105 @@ TestCase {
             view.backend = previous;
             win.width = oldWidth;
             win.height = oldHeight;
+            engine.destroy();
+        }
+    }
+
+    function test_printcScene29OnScaledStage() {
+        const engine = consoleFixture.createExampleEngine(tc);
+        verify(engine !== null);
+        try {
+            verify(engine.setConfigValue("PRINTCの文字数", "28"));
+            verify(engine.setConfigValue("PRINTCを並べる数", "4"));
+            engine.gui.windowWidth = 1100;
+            const qml = "file://" + consoleQmlPath;
+            const stageComponent = Qt.createComponent(qml.replace("Console.qml", "Stage.qml"));
+            const renderComponent = Qt.createComponent(qml.replace("Console.qml", "EraRender.qml"));
+            compare(stageComponent.status, Component.Ready, stageComponent.errorString());
+            compare(renderComponent.status, Component.Ready, renderComponent.errorString());
+            const stage = createTemporaryObject(stageComponent, host, {
+                stageWidth: engine.gui.windowWidth, stageHeight: engine.gui.windowHeight
+            });
+            verify(stage !== null);
+            const render = createTemporaryObject(renderComponent, stage, {engine: engine});
+            verify(render !== null);
+            const console = findChild(render, "consoleRoot");
+            verify(console !== null);
+            const output = engine.console;
+            compare(console.gridColumns, 122);
+            compare(console.cellWidth, 9);
+            verify(stage.stageScale > 0 && stage.stageScale < 1);
+
+            function sync() {
+                output.flush();
+                console.syncView();
+            }
+            function clickAt(row, x) {
+                const line = console.lineItem(row);
+                verify(line !== null, "display row " + row + " exists");
+                const point = line.mapToItem(host, x, console.cellHeight / 2);
+                verify(point.x >= 0 && point.x < host.width && point.y >= 0 && point.y < host.height);
+                mouseClick(host, point.x, point.y);
+                sync();
+            }
+            function findRow(text, exact = false) {
+                for (let row = output.lineCount - 1; row >= 0; --row) {
+                    const line = output.lineText(row);
+                    if (exact ? line === text : line.includes(text))
+                        return row;
+                }
+                return -1;
+            }
+            win.requestActivate();
+            tryCompare(win, "active", true);
+            const field = findChild(console, "consoleInputField");
+            verify(field !== null);
+            field.forceActiveFocus();
+            tryCompare(field, "activeFocus", true);
+            keyClick("2"); keyClick("9"); keyClick(Qt.Key_Return);
+            sync();
+            compare(output.inputKind, "INPUT");
+            clickAt(findRow("结束调教[999]"), 24 * 9);
+
+            compare(output.inputKind, "INPUTS");
+            // Clicking the actual nonbutton text must deliver blank input.
+            clickAt(findRow(" ".repeat(25) + "abc", true), 26 * 9);
+            compare(output.inputKind, "INPUT");
+
+            const first = findRow("甲[300]");
+            const second = findRow("戊[304]");
+            verify(first >= 0);
+            compare(second, first + 1);
+            const firstLine = console.lineItem(first);
+            const secondLine = console.lineItem(second);
+            verify(firstLine !== null && secondLine !== null);
+            compare(secondLine.y - firstLine.y, console.cellHeight);
+            for (let row = first; row <= second; ++row) {
+                const blocks = output.lineBlocks(row);
+                for (let col = 0; col < 4; ++col) {
+                    const value = 300 + (row - first) * 4 + col;
+                    const index = blocks.findIndex(block => Number(block.btnValue) === value);
+                    verify(index >= 0, "missing button " + value);
+                    const cell = console.blockAt(row, index);
+                    verify(cell !== null && cell.clickable, "button " + value);
+                    compare(cell.x, col * 28 * 9);
+                    const point = cell.mapToItem(host, 4, cell.height / 2);
+                    mouseMove(host, point.x, point.y);
+                    compare(output.pointingButton(), String(value), "padding hit for " + value);
+                }
+            }
+            clickAt(second, (3 * 28 + 24) * 9);
+            const done = findRow("[PRINTC74] completed");
+            let failures = [];
+            for (let row = 0; row < output.lineCount; ++row) {
+                const line = output.lineText(row);
+                if (line.includes("[FAIL]"))
+                    failures.push(line);
+            }
+            verify(done >= 0, failures.join("\n"));
+            compare(output.lineText(done), "[PRINTC74] completed failures=0", failures.join("\n"));
+            compare(engine.hasError, false);
+        } finally {
             engine.destroy();
         }
     }
@@ -1349,6 +1448,41 @@ TestCase {
                    "image and source row use the same ListView origin after trimming");
         }
         backend.setMaxLog(5000);
+    }
+
+    function test_positionedShapeUsesLayoutPixels() {
+        // HTML uses the configured font size (19), but the glyphs are rendered
+        // at 12 px to fit the line. Neither font may rescale a pixel coordinate.
+        backend.setFontSize(19);
+        backend.setLineHeight(12);
+        view.fontSize = 19;
+        view.lineHeight = 12;
+        backend.clearAll();
+        const background = createTemporaryQmlObject(
+            'import QtQuick; Rectangle { anchors.fill: parent; color: "blue"; z: -1 }', host);
+        verify(background !== null);
+        try {
+            consoleFixture.printHtml(backend,
+                "<nobr><nonbutton pos='200'><shape type='rect' param='0,15,100,35' color='#ff0000'></nonbutton></nobr>");
+            backend.flush(); view.syncView();
+            compare(view.renderFontSize, 12);
+            const block = view.blockAt(0, 0);
+            verify(block !== null);
+            compare(block.x, 38);
+            const top = Math.round(view.lineItem(0).mapToItem(view, 0, 0).y);
+            const image = grabImage(view);
+            for (const x of [38, 56]) {
+                compare(image.red(x, top + 2), 255, "inside the rectangle's top edge");
+                compare(image.red(x, top + 7), 255, "inside the rectangle's bottom edge");
+            }
+            for (const x of [37, 57])
+                compare(image.blue(x, top + 4), 255, "outside the rectangle horizontally");
+            compare(image.blue(40, top + 1), 255, "above the rectangle");
+            compare(image.blue(40, top + 8), 255, "below the rectangle");
+        } finally {
+            backend.setFontSize(18);
+            backend.setLineHeight(20);
+        }
     }
 
     function test_positionedWindowBackgroundStaysBehindLabels() {
@@ -2973,7 +3107,7 @@ TestCase {
             "blockData": ({ kind: "image", text: "FACE_0", col: 0, row: 0,
                             cols: 1, rows: 1, pxLeft: 0, pxTop: 0,
                             pxWidth: 200, pxHeight: 200 }),
-            "cellWidth": 7, "cellHeight": 20, "fontSize": 14
+            "cellWidth": 7, "columnWidthPx": 7, "cellHeight": 20, "fontSize": 14
         });
         verify(blk !== null, "ConsoleBlock.qml 创建失败");
 

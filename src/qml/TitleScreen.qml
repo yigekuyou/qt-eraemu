@@ -96,6 +96,7 @@ Item {
     }
 
     Column {
+        id: titleColumn
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
         spacing: 2
@@ -171,7 +172,7 @@ Item {
             delegate: Text {
                 id: menuEntry                 // 子对象（MouseArea）引用委托自己的属性要走它的 id
                 required property var modelData
-                width: parent.width
+                width: titleColumn.width
                 textFormat: Text.PlainText
                 text: "[" + modelData.value + "] " + root.label(modelData.text)
                 color: itemMouse.containsMouse ? root.focusColor : root.fore

@@ -366,8 +366,8 @@ EraEngine::EraEngine(QObject *parent)
 			if (kind == 2) return m_executionEngine.mesSkip() ? 1 : 0;
 			return 0;
 		});
-		m_expressionEvaluator.setLineStrProvider([this](int lineNo) -> QString {
-			return m_console.lineText(lineNo);
+		m_expressionEvaluator.setLineStrProvider([this](const QString& pattern) {
+			return m_executionEngine.makeLineString(pattern);
 		});
 		// 扩展运行期能力（ExtensionContext）：装配期逐字段填，运行期只读。
 		// 扩展实现只拿 const&，因此不可能在运行期登记新名字。

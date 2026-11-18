@@ -107,6 +107,7 @@ public:
     // 一行最多几个「半角单位」（C# Config.DrawableWidth / 列宽）
     void setMaxLineUnits(int n) { if (n > 0) m_maxLineUnits = n; }
     [[nodiscard]] int maxLineUnits() const { return m_maxLineUnits; }
+    [[nodiscard]] QString makeLineString(const QString& pattern) const;
     // 当前文字颜色 / 字体样式（GETCOLOR / GETSTYLE）
     [[nodiscard]] qint64 currentColorValue() const { return (m_colorUsesDefault ? defaultColorValue() : m_colorValue) & 0xFFFFFF; }
     [[nodiscard]] qint64 currentStyleBits() const { return m_styleBits; }

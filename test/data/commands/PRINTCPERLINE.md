@@ -6,7 +6,7 @@
 
 ## 语义
 
-把 Emuera 设置中「PRINTC 并列数量」（即一行内允许并列排布多少个 `PRINTC` 系指令，超过后会自动折行）读取出来，写入指定的数值变量（惯例写入 `RESULT:0`）。该设置的默认值为 3（源码 `Runtime/Config/ConfigData.cs:64` 中 `ConfigItem<int>(..., 3)`）。
+把 Emuera 设置中「PRINTC 并列数量」写入指定的数值变量；只有把 `RESULT:0` 写成目标参数时才会赋值给它。默认值为 3（`Runtime/Config/ConfigData.cs:64`）。该值用于系统输出分组，不限制普通 `PRINTC` 指令一行能放几格。
 
 本命令是 EE 扩展：它同时存在同名式中函数形式 `PRINTCPERLINE()`，在表达式中直接返回该设置值。
 
@@ -48,7 +48,8 @@ GetIntValue(...):
 
 - zh 文档（Era-Chinese-Documentation）未收录该命令，语义仅以 ecd 为准。
 - ecd 文档说默认值为 3，与源码 `Runtime/Config/ConfigData.cs:64` 的默认值 3 一致。
-- 该设置实际生效位置：`Runtime/Script/Process.ScriptProc.cs:204/240` 与 `Runtime/Script/Loader/ErbLoader.cs:424` 中，每连续输出 `PrintCPerLine` 个 PRINTC 系指令后自动换行。
+- 正值用于 `PRINT_PALAM`、`PRINT_SHOPITEM`（`Runtime/Script/Process.ScriptProc.cs:204/240`）以及系统训练菜单（`Runtime/Script/Process.SystemProc.cs:371/393`）：计满一组就刷新打印缓冲。格子太宽时仍可能提前折行。
+- `Runtime/Script/Loader/ErbLoader.cs:424` 的计数仅作用于分析模式；普通脚本的 `PRINTC` 只负责补齐，运行时折行由 `UI/Game/PrintStringBuffer.cs` 按可绘制宽度决定。
 - 命令形式与式中函数形式并存，二者读取同一配置项；命令形式只能写变量，式中函数形式用于表达式。
 
 ## 结果输出

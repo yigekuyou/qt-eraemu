@@ -235,8 +235,8 @@ public:
         engine->runSystem();
         return engine;
     }
-    // Load group 70 unchanged; Qt Quick supplies every menu choice below.
-    Q_INVOKABLE QObject* createTrainButtonsEngine(QObject* parent) {
+    // Load the shared ERB examples; Qt Quick supplies menu choices.
+    Q_INVOKABLE QObject* createExampleEngine(QObject* parent) {
         auto* engine = new EraEngine(parent);
         engine->getSystemStateMachine()->setPacingEnabled(false);
         engine->setGameDirectory(QFileInfo(QStringLiteral(EXAMPLE_RESOURCES_DIR)).absolutePath());

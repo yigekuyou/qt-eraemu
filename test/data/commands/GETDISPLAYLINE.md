@@ -9,7 +9,9 @@
 
 ## 语义
 
-获取已由 `PRINT` 或 `HTML_PRINT` 显示出来的某一行的内容（字符串）。行号从 0 开始（显示行的内容保存在数组中），因此 `GETDISPLAYLINE(LINECOUNT)` 恒为空字符串；用 `LINECOUNT` 循环恰好能取到全部行。`HTML_PRINT` 显示的行返回带标签的原文，若只想要显示文本需与 `HTML_TOPLAINTEXT` 等函数组合。
+获取已显示行的字符串表示。C# 按显示缓冲中从 0 开始的物理行下标取值，包含自动折行产生的续行；`LINECOUNT` 则累计逻辑行。发生折行或历史裁剪时，不能用 `LINECOUNT` 当作显示缓冲的长度。
+
+Qt 移植目前保留原有的逻辑行索引，只回读首个物理行，不返回续行。要回读支持 HTML 标签和布局的结果，应使用 [`HTML_GETPRINTEDSTR`](../functions/HTML_GETPRINTEDSTR.md)，不要将本函数当作原始 HTML 的回读接口。
 
 行号越界（小于 0 或不小于已保存行数）时返回空字符串，不报错。
 
@@ -48,10 +50,10 @@ GetStrValue(exm, arguments):
 
 ## 备注
 
-- ecd 与 zh 两套文档均未收录；语义以 EmueraEE_readme.txt 为准，实现以本仓库 C# 源码为准，两者一致。
-- readme「=GETDISPLAYLINE(LINECOUNT)は常に空文字」对应源码的越界保护：`LINECOUNT` 正好等于行数上限，命中 `num >= Count` 分支返回 `""`。
+- ecd 与 zh 两套文档均未收录；折行与索引行为以本仓库 C# 源码为准。
+- readme 称 `GETDISPLAYLINE(LINECOUNT)` 恒为空，但源码的越界保护比较的是 `DisplayLineList.Count`。只有两套计数一致时，才能按该示例用 `LINECOUNT` 枚举。
 - 源码注释表明曾经实现过「把参数当作从当前画面顶部起的行号（自动扣除已删除行数）」的语义，后因修正失败回退为直接对 `DisplayLineList` 下标取值；引用本函数的脚本应按「显示缓冲数组的绝对下标」理解。
-- 返回的字符串是 `ConsoleDisplayLine.ToString()`：普通行为纯文本，`HTML_PRINT` 行含 HTML 标签。
+- 返回值由 `ConsoleDisplayLine.ToString()` 拼接各显示部件；样式和按钮标签不保证原样保留，图形部件可带替代文本。
 
 ## 结果输出
 

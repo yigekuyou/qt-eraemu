@@ -161,7 +161,7 @@ public:
     void setMouseButtonProvider(std::function<QString()> provider) { m_mouseButtonProvider = std::move(provider); }
     void setTextboxPositionHandler(std::function<void(bool, int, int, int)> handler) { m_textboxPositionHandler = std::move(handler); }
     void setSkipProvider(std::function<int(int)> provider) { m_skipProvider = std::move(provider); }   // 0=ISSKIP 1=MESSKIP 2=MOUSESKIP
-    void setLineStrProvider(std::function<QString(int)> provider) { m_lineStrProvider = std::move(provider); }
+    void setLineStrProvider(std::function<QString(const QString&)> provider) { m_lineStrProvider = std::move(provider); }
 
     // ---- 扩展式中函数（EE 等）的求值回调 ----
     // 求值归扩展侧：BuiltinOp::Extension 的节点交给此回调（实参已求值）。
@@ -448,7 +448,7 @@ private:
     std::function<QString()> m_mouseButtonProvider;
     std::function<void(bool, int, int, int)> m_textboxPositionHandler;
     std::function<int(int)> m_skipProvider;                  // ISSKIP/MESSKIP/MOUSESKIP
-    std::function<QString(int)> m_lineStrProvider;           // GETLINESTR
+    std::function<QString(const QString&)> m_lineStrProvider; // GETLINESTR
     ExtensionFunctionInvoker    m_extensionFnInvoker;        // 扩展式中函数（BuiltinOp::Extension）
     std::function<QString(int)> m_htmlGetProvider;           // HTML_GETPRINTEDSTR
     std::function<QString()> m_htmlPopProvider;              // HTML_POPPRINTINGSTR

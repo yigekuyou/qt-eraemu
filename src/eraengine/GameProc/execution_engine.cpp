@@ -1506,17 +1506,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 return true;
             }
         }
-        QString bar;
-        int units = 0;
-        while (units < m_maxLineUnits) {                 // 越过边界再逐字回裁
-            bar += barStr;
-            units += unitWidth(barStr);
-        }
-        while (units > m_maxLineUnits && !bar.isEmpty()) {
-            bar.chop(1);
-            units = unitWidth(bar);
-        }
-        emit consolePrint(bar, true);
+        emit consolePrint(makeLineString(barStr), true);
         return true;
     }
 
@@ -2227,6 +2217,17 @@ QString ExecutionEngine::padPrintC(const QString& text, bool padLeft) const {
     }
     const QString pad(int(target - width), QLatin1Char(' '));
     return padLeft ? (pad + text) : (text + pad);
+}
+
+QString ExecutionEngine::makeLineString(const QString& pattern) const {
+    if (pattern.isEmpty()) return {};
+    const int patternWidth = unitWidth(pattern);
+    QString line = pattern.repeated(m_maxLineUnits / patternWidth);
+    const int remaining = m_maxLineUnits % patternWidth;
+    QString tail = pattern.left(remaining);
+    while (unitWidth(tail) > remaining)
+        tail.chop(1);
+    return line + tail;
 }
 
 // 文本占几个半角单位（全角 2 / 半角 1）——与 ConsoleLayout / ConsolePlane 同一口径

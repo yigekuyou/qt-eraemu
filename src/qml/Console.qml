@@ -254,6 +254,7 @@ FocusScope {
                 cellWidth: root.cellWidth
                 cellHeight: root.cellHeight
                 lineHeightPx: root.lineHeight
+                columnWidthPx: root.cellWidth
                 fontName: root.fontName
                 fontSize: root.renderFontSize
                 foreColor: root.foreColor
@@ -450,6 +451,7 @@ FocusScope {
                             cellWidth: root.cellWidth
                             cellHeight: root.cellHeight
                             lineHeightPx: root.lineHeight
+                            columnWidthPx: root.cellWidth
                             fontName: root.fontName
                             fontSize: root.renderFontSize
                             foreColor: root.foreColor
@@ -537,6 +539,7 @@ FocusScope {
                     cellWidth: imageLayer.unitCol
                     cellHeight: imageLayer.unitRow
                     lineHeightPx: imageLayer.unitRow
+                    columnWidthPx: root.cellWidth
                     // 位置按格子、尺寸用图片原始尺寸（满格会把图拉伸几像素）。
                     fixedWidth: modelData.pxWidth !== undefined ? modelData.pxWidth : 0
                     fixedHeight: modelData.pxHeight !== undefined ? modelData.pxHeight : 0

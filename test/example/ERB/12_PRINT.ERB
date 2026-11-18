@@ -294,11 +294,11 @@ FIX_S = [%DOC_WIDE_S27 + "!"%]
 CALL ASSERT_SEQ, FIX_S, "[HEADER!]", @"ERH 广域字符串变量参与运算的 FORM 插值"
 NONG += RESULT
 PRINTFORML [%FORM_EQ * 2, 5, RIGHT%]（宽度/对齐）
-; 与 eraTW 同形的 FORMS 语句：不再原样打印（看屏即可，无断言）。
-; PRINTSINGLE 系在 C# 走 EmueraConsole.PrintSingleLine —— 作为**一行**输出
-;（隐含换行），所以下面这一行会独占一行，不与后续输出粘连（否则 --check 会
-; 报「区块越出 root 宽度」）。
+; 用最终显示行验证 FORMS 的展开和 PRINTSINGLE 自行收行。
 PRINTSINGLEFORMS "== %GAMEBASE_TITLE% " + "%(FORM_EQ * 3)%"
+FIX_S '= "== " + GAMEBASE_TITLE + " ==="
+CALL ASSERT_SEQ, HTML_TOPLAINTEXT(HTML_GETPRINTEDSTR(0)), FIX_S, "PRINTSINGLEFORMS_DISPLAY_TEXT"
+NONG += RESULT
 
 RETURN NONG
 

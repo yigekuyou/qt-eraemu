@@ -89,7 +89,7 @@ PRINTVL 'hello
 - 字色/字体无法创建时（`new Font(...)` 抛异常）直接原样返回、不填充（`:560-567`）。
 - 字符串长度已达阈值时**不填充也不截断**，原样输出。
 - `PRINTC` 输出时把行尾标记置为真（`printBuffer.Append(..., lineEnd: true)`，`:530`），但**本身不产生换行**：要配合 `PRINTL`（或 `PRINTCPERLINE` 的计数）自行收行；空串直接返回、什么都不输出（`:527-528`）。
-- 一行的 PRINTC 并列数量由设置「PRINTC を並べる数」（`Config.PrintCPerLine`，默认 3，`Runtime/Config/ConfigData.cs:64`）描述，可用 `PRINTCPERLINE` 读取（参见 `PRINTCPERLINE.md`）。
+- 普通 `PRINTC` 与其它普通打印一样按可绘制宽度折行，不按次数折行。`Config.PrintCPerLine` 是系统输出的分组配置，脚本也可用它自行计数并收行；见 [PRINTCPERLINE](PRINTCPERLINE.md)。
 
 ### 全局副作用与限制
 

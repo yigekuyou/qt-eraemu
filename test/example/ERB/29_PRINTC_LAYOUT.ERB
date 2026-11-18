@@ -33,7 +33,7 @@ RETURN SCENE_FAILURES
 ;     折成两行，不能留在窗口外。
 ;
 ; 回归必须严格通过，不再接受旧缺陷的 XFAIL。
-; 运行：bash test/run_example.sh 15
+; 运行：bash test/run_example.sh 29
 ; 临时配置28/4/1100，输入脚本注入按钮点击与空白点击。
 ;=============================================================
 @TEST_PRINTC_BUTTONS
@@ -168,13 +168,17 @@ CALL ASSERT_SEQ, RESULTS:0, "", "P74_PLAIN_NOT_BUTTON"
 FAILS += RESULT
 
 ;---- 9. 4 格 × 28 列的布局预算必须装得进一行 ----
-; GETLINESTR(" ") 按 test/data/functions/GETLINESTR.md：返回「恰好一行
-; 可绘制宽度」的填充串；半角空格 -> STRLEN 就是这一行的列数。
-P74_COLS = STRLEN(GETLINESTR(" "))
+; 1100px / 9px = 122 列。断言填充内容本身，避免误读一条同宽的显示行也通过。
+P74_LINE = %GETLINESTR(" ")%
+P74_COLS = STRLEN(P74_LINE)
+CALL ASSERT_EQ, P74_COLS, 122, "P74_LINESTR_WIDTH"
+FAILS += RESULT
+CALL ASSERT_SEQ, P74_LINE, " " * 122, "P74_LINESTR_CONTENT"
+FAILS += RESULT
 CALL ASSERT_EQ, PRINTCLENGTH() * PRINTCPERLINE() <= P74_COLS, 1, "P74_ROW_BUDGET_FITS"
 FAILS += RESULT
 
-;---- 10. 八格折为两条物理行（LINECOUNT/GETDISPLAYLINE 只计逻辑行）----
+;---- 10. 八格按宽度折为两条物理行（Qt 移植的 GETDISPLAYLINE 取首个物理行）----
 P74_BASE = LINECOUNT
 PRINTC 甲[300]
 PRINTC 乙[301]

@@ -149,6 +149,8 @@ int main(int argc, char* argv[]) {
         host.setConfigValue(QStringLiteral("PRINTCの文字数"), "28");
 
         console->clearAll();
+        // A system-menu grouping of two does not split ordinary PRINTC cells.
+        host.setConfigValue(QStringLiteral("PRINTCを並べる数"), "2");
         for (int i = 300; i < 308; ++i) run(QStringLiteral("PRINTC 甲[%1]").arg(i));
         run("PRINTL");
         check(console->buffer().count() == 2 && console->logicalLineCount() == 1,

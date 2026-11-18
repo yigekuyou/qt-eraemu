@@ -411,10 +411,9 @@ public:
     Q_INVOKABLE void printShape(const QString& type, const QList<int>& params);
     // OUTPUTLOG（C# Console.OutputLog）：把全部显示行文本写进 path
     Q_INVOKABLE bool outputLog(const QString& path) const;
-    // GETLINESTR：第 lineNo 逻辑行的文本
+    // 按物理显示行索引读取文本（含折行续行）。
     Q_INVOKABLE QString lineText(int lineNo) const;
-    // GETDISPLAYLINE：第 lineNo 逻辑行（跳过折行续行）的文本；越界为空串。
-    // 对齐 EE readme「0 起算、LINECOUNT 恒为空、LINECOUNT 次循环取全行」。
+    // Qt 移植的 GETDISPLAYLINE 保留逻辑行索引；C# 参考实现按物理行下标取值。
     [[nodiscard]] QString displayLineText(int lineNo) const;
     // BINPUT/BINPUTS：是否存在「当前屏幕刚打印的」可点击按钮（尾部按钮块 + 当前行）。
     [[nodiscard]] bool hasEnabledButton() const;

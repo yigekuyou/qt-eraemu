@@ -418,6 +418,18 @@ REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达�
 场景29追加 `PRINTCの文字数:28`、`PRINTCを並べる数:4`、`ウィンドウ幅:1100`，
 注入 `b,b,c,b`；场景29、30均要求严格通过，失败不分类为 XFAIL。
 
+### 打印与排版验收
+
+| 层次 | 入口 | 判据 |
+| --- | --- | --- |
+| ERB/CLI | 场景 12、19、28、29 | 文本展开、显示行回读、HTML 图层、系统菜单分组；场景 29 检查 122 列填充串、定宽文本与两行按钮值 |
+| C++ | `test_statements`、`test_console_backend`、`test_image_layout` | 逻辑行与物理行、超宽折行与 `PRINTSINGLE`、网格及命中坐标 |
+| QML | `test_qml_console` | 场景 29 在缩小后的真实舞台上验证两行四列、填充区命中、非按钮空白输入与续行点击；另用实际像素验证 HTML 图形定位不受渲染字号影响 |
+
+命令、函数与参考实现的排版规则见 [PRINT](data/commands/PRINT.md)、
+[PRINTCPERLINE](data/commands/PRINTCPERLINE.md)、[GETDISPLAYLINE](data/commands/GETDISPLAYLINE.md)
+和 [HTML 显示](data/language/HTML显示.md)。CLI 屏幕文本不能代替 QML 像素和鼠标测试。
+
 会结束或重启进程的契约由 `run_example_contracts.py` 按具名函数隔离：场景15的
 `TEST_BEGIN` 检查返回标题；场景16的 `TEST_THROW`、`TEST_DOTRAIN` 检查精确错误、
 Error 标记及终止后不可达行；场景17的 `TEST_RESTART_QUIT`、`TEST_FORCE_RESTART_QUIT`

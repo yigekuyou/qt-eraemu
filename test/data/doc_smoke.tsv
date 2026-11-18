@@ -1,24 +1,24 @@
 # name	kind	mode	snippet	note	input	expected	xfail
 UNDECLARED_STRFORM_X	error	call	PRINTFORMW [%NO_SUCH_SMOKE%]	C# IdentifierDictionary.ThrowException:667；emuera-zhs.xml:224 CanNotInterpreted		err:无法解析的标识符	
 UNDECLARED_EXPR_X	error	call	CVTMP = NO_SUCH_SMOKE + 1	C# IdentifierDictionary.ThrowException:667；emuera-zhs.xml:224 CanNotInterpreted		err:无法解析的标识符	
-TOPLEVEL_DIM_WARN	warning	call	#DIM TOP_SMOKE_DIM	ErbLoader：顶层 #DIM 警告并忽略		warn:声明被忽略
-TOPLEVEL_DIMS_WARN	warning	call	#DIMS TOP_SMOKE_DIMS	ErbLoader：顶层 #DIMS 警告并忽略		warn:忽略
-CONST_ASSIGN_X	error	call	VMTX_CI = 1	VariableData/VariableEvaluator：CONST 只读赋值；当前解析器仅警告而未触发必然错误，负向契约不满足		err:不能赋值const变量
-CONST_ELEMENT_ASSIGN_X	error	call	VMTX_CI1:0 = 1	VariableData/VariableEvaluator：CONST 元素只读赋值；当前解析器仅警告而未触发必然错误，负向契约不满足		err:不能赋值const变量
-ARRAY_INDEX_OOB_X	error	call	CVTMP = VMTX_I1:99	VariableEvaluator：数组下标越界		err:常量下标越界
-ARRAY_3D_INDEX_OOB_X	error	call	CVTMP = VMTX_I3:0:0:99	VariableEvaluator：三维数组第三维越界		err:常量下标越界
-ARRAY_3D_DIM2_OOB_X	error	call	CVTMP = VMTX_I3:0:4:0	VariableEvaluator：三维数组第二维越界（维度长度为 4）		err:常量下标越界
+TOPLEVEL_DIM_WARN	warning	call	#DIM TOP_SMOKE_DIM	ErbLoader：顶层 #DIM 警告并忽略		warn:声明被忽略	
+TOPLEVEL_DIMS_WARN	warning	call	#DIMS TOP_SMOKE_DIMS	ErbLoader：顶层 #DIMS 警告并忽略		warn:忽略	
+CONST_ASSIGN_X	error	call	VMTX_CI = 1	VariableData/VariableEvaluator：CONST 只读赋值；当前解析器仅警告而未触发必然错误，负向契约不满足		err:不能赋值const变量	
+CONST_ELEMENT_ASSIGN_X	error	call	VMTX_CI1:0 = 1	VariableData/VariableEvaluator：CONST 元素只读赋值；当前解析器仅警告而未触发必然错误，负向契约不满足		err:不能赋值const变量	
+ARRAY_INDEX_OOB_X	error	call	CVTMP = VMTX_I1:99	VariableEvaluator：数组下标越界		err:常量下标越界	
+ARRAY_3D_INDEX_OOB_X	error	call	CVTMP = VMTX_I3:0:0:99	VariableEvaluator：三维数组第三维越界		err:常量下标越界	
+ARRAY_3D_DIM2_OOB_X	error	call	CVTMP = VMTX_I3:0:4:0	VariableEvaluator：三维数组第二维越界（维度长度为 4）		err:常量下标越界	
 STR_TO_INT_ARG_X	error	call	CVTMP = ABS("x")	C# AbsMethod:3073 / FunctionMethod.CheckArgumentType:287–289；emuera-zhs.xml:891 ArgIsNotInt		err:不是整数	
 REF_CONST_TARGET_X	error	call	CALL REF_CONST_TARGET_SMOKE, VMTX_CI	emuera.em/Emuera/Runtime/Script/Statements/Function/FunctionMethod.cs:201：REF 形参检查拒绝 CONST 实参		err:REF 实参需要	
-ARRAYCOPY_TYPE_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_S1"	ArgumentBuilder/ARRAYCOPY：异类型数组名参数应触发 C# 类型不匹配检查		err:类型不一致
-ARRAYCOPY_DIM_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_I2"	ArgumentBuilder/ARRAYCOPY：一维与二维数组名参数应触发 C# 维数不匹配检查		err:维度不一致
+ARRAYCOPY_TYPE_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_S1"	ArgumentBuilder/ARRAYCOPY：异类型数组名参数应触发 C# 类型不匹配检查		err:类型不一致	
+ARRAYCOPY_DIM_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_I2"	ArgumentBuilder/ARRAYCOPY：一维与二维数组名参数应触发 C# 维数不匹配检查		err:维度不一致	
 ARRAYCOPY_CONST_TARGET_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_CI1"	Statements/ArgumentBuilder.cs:2405 静态参数只读检查（emuera-zhs.xml:513）		err:是一个只读变量	
 ARRAYCOPY_UNDEFINED_X	error	call	ARRAYCOPY "NO_ARRAY_SMOKE", "VMTX_I1"	Statements/ArgumentBuilder.cs:2373 静态名字查找（emuera-zhs.xml:510）		err:指定的变量名不存在	
 ABS_B1_1	func	call	CVTMP = ABS(7)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3076；期望来源：文档示例 functions/ABS.md		int:7	
 ABS	func	call	CVTMP = ABS(-5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3076；期望来源：文档示例 functions/ABS.md		int:5	
 ALLSAMES	func	call	CVTMP = ALLSAMES(1, 1, 1)	functions/ALLSAMES.md#语义		int:1	
-ARRAYMSORT	func	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nDOC_STATE_OLD_S:1 '= DOC_STATE_S:1\nDOC_STATE_OLD_S:2 '= DOC_STATE_S:2\nDOC_STATE_OLD_S:3 '= DOC_STATE_S:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nDOC_STATE_S:0 '= "张三"\nDOC_STATE_S:1 '= "李四"\nDOC_STATE_S:2 '= "王五"\nDOC_STATE_S:3 '= "尾"\nCVTMP = ARRAYMSORT(DOC_STATE_I, DOC_STATE_S)\nCVTMP = CVTMP == 1 && DOC_STATE_I:0 == 10 && DOC_STATE_I:1 == 20 && DOC_STATE_I:2 == 30 && DOC_STATE_I:3 == 0 && DOC_STATE_S:0 == "李四" && DOC_STATE_S:1 == "王五" && DOC_STATE_S:2 == "张三" && DOC_STATE_S:3 == "尾"\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nDOC_STATE_S:1 '= DOC_STATE_OLD_S:1\nDOC_STATE_S:2 '= DOC_STATE_OLD_S:2\nDOC_STATE_S:3 '= DOC_STATE_OLD_S:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3 && DOC_STATE_S:0 == DOC_STATE_OLD_S:0 && DOC_STATE_S:1 == DOC_STATE_OLD_S:1 && DOC_STATE_S:2 == DOC_STATE_OLD_S:2 && DOC_STATE_S:3 == DOC_STATE_OLD_S:3)	期望来源：文档示例；ARRAYMSORT.md；逐元素快照、还原并读回		int:1
-ARRAYMSORTEX	func	call	CVTMP = DOC_ARRAYMSORTEX_CONTRACT()	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:380；独立函数局部数组：按名字升序联动排序，离开作用域释放；隔离契约：未定义的函数 ARRAYMSORTEX		int:1
+ARRAYMSORT	func	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nDOC_STATE_OLD_S:1 '= DOC_STATE_S:1\nDOC_STATE_OLD_S:2 '= DOC_STATE_S:2\nDOC_STATE_OLD_S:3 '= DOC_STATE_S:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nDOC_STATE_S:0 '= "张三"\nDOC_STATE_S:1 '= "李四"\nDOC_STATE_S:2 '= "王五"\nDOC_STATE_S:3 '= "尾"\nCVTMP = ARRAYMSORT(DOC_STATE_I, DOC_STATE_S)\nCVTMP = CVTMP == 1 && DOC_STATE_I:0 == 10 && DOC_STATE_I:1 == 20 && DOC_STATE_I:2 == 30 && DOC_STATE_I:3 == 0 && DOC_STATE_S:0 == "李四" && DOC_STATE_S:1 == "王五" && DOC_STATE_S:2 == "张三" && DOC_STATE_S:3 == "尾"\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nDOC_STATE_S:1 '= DOC_STATE_OLD_S:1\nDOC_STATE_S:2 '= DOC_STATE_OLD_S:2\nDOC_STATE_S:3 '= DOC_STATE_OLD_S:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3 && DOC_STATE_S:0 == DOC_STATE_OLD_S:0 && DOC_STATE_S:1 == DOC_STATE_OLD_S:1 && DOC_STATE_S:2 == DOC_STATE_OLD_S:2 && DOC_STATE_S:3 == DOC_STATE_OLD_S:3)	期望来源：文档示例；ARRAYMSORT.md；逐元素快照、还原并读回		int:1	
+ARRAYMSORTEX	func	call	CVTMP = DOC_ARRAYMSORTEX_CONTRACT()	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:380；独立函数局部数组：按名字升序联动排序，离开作用域释放；隔离契约：未定义的函数 ARRAYMSORTEX		int:1	
 BARSTR	func	call	CVTMP_S '= BARSTR(50, 100, 10)	functions/BARSTR.md#用法		str:[*****.....]	
 BITMAP_CACHE_ENABLE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 CBGCLEAR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
@@ -123,9 +123,9 @@ EXPONENT_B1_1	func	call	CVTMP = EXPONENT(0)	期望来源：C# emuera.em/Emuera/R
 EXPONENT_B1_2	func	call	CVTMP = EXPONENT(1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3201；期望来源：文档示例 functions/EXPONENT.md		int:2	
 EXPONENT	func	call	CVTMP = EXPONENT(5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3201；期望来源：文档示例 functions/EXPONENT.md		int:148	
 FINDCHARA	func	call	SMOKE_I = DOC_STATE_I:0\nDOC_STATE_I:0 = CHARANUM\nADDVOIDCHARA\nNO:(DOC_STATE_I:0) = 9731001\nCVTMP = FINDCHARA(NO, 9731001) == DOC_STATE_I:0\nDELCHARA DOC_STATE_I:0\nCVTMP = CVTMP && CHARANUM == DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2286；新增专用编号角色，查询后删除并核对总数		int:1	
-FINDELEMENT	func	call	SMOKE_FLAG:0 = 5\nSMOKE_FLAG:1 = 7\nCVTMP = FINDELEMENT(SMOKE_FLAG, 7, 0, 2)	functions/FINDELEMENT.md#语义		int:1
+FINDELEMENT	func	call	SMOKE_FLAG:0 = 5\nSMOKE_FLAG:1 = 7\nCVTMP = FINDELEMENT(SMOKE_FLAG, 7, 0, 2)	functions/FINDELEMENT.md#语义		int:1	
 FINDLASTCHARA	func	call	SMOKE_I = DOC_STATE_I:0\nDOC_STATE_I:0 = CHARANUM\nADDVOIDCHARA\nNO:(DOC_STATE_I:0) = 9731001\nCVTMP = FINDLASTCHARA(NO, 9731001) == DOC_STATE_I:0\nDELCHARA DOC_STATE_I:0\nCVTMP = CVTMP && CHARANUM == DOC_STATE_I:0\nDOC_STATE_I:0 = SMOKE_I	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2286；新增专用编号角色，查询后删除并核对总数		int:1	
-FINDLASTELEMENT	func	call	SMOKE_FLAG:0 = 5\nSMOKE_FLAG:1 = 7\nCVTMP = FINDLASTELEMENT(SMOKE_FLAG, 5, 0, 2)	functions/FINDLASTELEMENT.md#语义		int:0
+FINDLASTELEMENT	func	call	SMOKE_FLAG:0 = 5\nSMOKE_FLAG:1 = 7\nCVTMP = FINDLASTELEMENT(SMOKE_FLAG, 5, 0, 2)	functions/FINDLASTELEMENT.md#语义		int:0	
 FIND_CHARADATA	func	call	CVTMP = FIND_CHARADATA("doc_contract*") == 0\nADDCHARA 0\nSAVECHARA "doc_contract", "角色契约", 0\nCVTMP = CVTMP && FIND_CHARADATA("doc_contract*") == 1 && RESULTS:0 == "doc_contract"\nCVTMP = CVTMP && FIND_CHARADATA("not_present*") == 0\nDELALLCHARA\nCVTMP = CVTMP && CHARANUM == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2514；已知空目录创建单个匹配文件，断言数量及去前后缀名称，另查不匹配模式；删除角色后核对初始空列表；独立临时游戏退出删除文件恢复不存在状态；隔离契约：仅值断言		int:1	
 FIND_VARDATA	func	call	CVTMP = FIND_VARDATA("doc_smoke_absent*")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2514；独立空目录夹具，不存在存档返回FILENOTFOUND=1（EraDataStream.cs:12），空枚举返回0；参考树注册被注释，按保留实现的契约断言；隔离契约：未定义的函数 FIND_VARDATA		int:0	
 FLOWINPUTS	func	skip		跳过：需要玩家交互；由组15覆盖（FLOWINPUTS(…) 恒返回 0）			
@@ -154,14 +154,14 @@ GETKEYTRIGGERED	func	skip		跳过：需要玩家交互；由组11覆盖（GETKEY
 GETLINESTR	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETMETH	func	call	CVTMP = GETMETH("DOC_STATE_NUMBER", -1) == 731 && GETMETH("DOC_STATE_UNDEFINED_METHOD", -9) == -9	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7480；助手返回常量731，缺失方法返回指定默认值；隔离契约：未定义的函数 GETMETH		int:1	
 GETMETHS	func	call	CVTMP_S '= GETMETHS("DOC_STATE_TEXT", "缺失") + GETMETHS("DOC_STATE_UNDEFINED_METHOD", "默认")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:7510；助手返回甲乙，缺失方法返回指定默认值；隔离契约：未定义的函数 GETMETHS		str:甲乙默认	
-GETMILLISECOND	func	call	CVTMP = GETMILLISECOND()\nCVTMP = CVTMP >= 63082281600000 && CVTMP < 66238041600000	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2929；测试宿主日期在2000至2099年；按DateTime.Ticks的公元1年纪元检查范围		int:1
+GETMILLISECOND	func	call	CVTMP = GETMILLISECOND()\nCVTMP = CVTMP >= 63082281600000 && CVTMP < 66238041600000	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2929；测试宿主日期在2000至2099年；按DateTime.Ticks的公元1年纪元检查范围		int:1	
 GETNUM	func	call	CVTMP = GETNUM(ABL, "技巧")	functions/GETNUM.md#语义		int:2	
 GETNUMB	func	call	CVTMP = GETNUMB("ABL", "技巧")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3803；夹具CSV/ABL.csv的技巧映射到下标2；隔离契约：GETNUMB 第 1 个参数需要变量，实得表达式		int:2	
 GETPALAMLV	func	call	DOC_STATE_OLD_I:0 = PALAMLV:1\nDOC_STATE_OLD_I:1 = PALAMLV:2\nPALAMLV:1 = 100\nPALAMLV:2 = 200\nCVTMP = GETPALAMLV(150, 2)\nPALAMLV:1 = DOC_STATE_OLD_I:0\nPALAMLV:2 = DOC_STATE_OLD_I:1\nCALL ASSERT_EQ, PALAMLV:1, DOC_STATE_OLD_I:0, "GETPALAMLV 还原阈值1"\nNONG += RESULT\nCALL ASSERT_EQ, PALAMLV:2, DOC_STATE_OLD_I:1, "GETPALAMLV 还原阈值2"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:67；两级阈值100/200，150返回1；快照并逐项还原		int:1	
-GETSECOND	func	call	CVTMP = GETSECOND()\nCVTMP = CVTMP >= 63082281600 && CVTMP < 66238041600	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2947；测试宿主日期在2000至2099年；按DateTime.Ticks的公元1年纪元检查范围		int:1
+GETSECOND	func	call	CVTMP = GETSECOND()\nCVTMP = CVTMP >= 63082281600 && CVTMP < 66238041600	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2947；测试宿主日期在2000至2099年；按DateTime.Ticks的公元1年纪元检查范围		int:1	
 GETSPCHARA	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETSTYLE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-GETTIME_CMD_FORMAT	cmd	call	GETTIME\nRESULT = STRLENSU(RESULTS) == 19 && SUBSTRINGU(RESULTS, 4, 1) == "/" && SUBSTRINGU(RESULTS, 13, 1) == ":"	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:383；断言日期字符串格式，不固定当前时刻；原函数区误置的命令片段保留独立断言，函数契约另见GETTIME_FUNC		int:1
+GETTIME_CMD_FORMAT	cmd	call	GETTIME\nRESULT = STRLENSU(RESULTS) == 19 && SUBSTRINGU(RESULTS, 4, 1) == "/" && SUBSTRINGU(RESULTS, 13, 1) == ":"	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:383；断言日期字符串格式，不固定当前时刻；原函数区误置的命令片段保留独立断言，函数契约另见GETTIME_FUNC		int:1	
 GETTIMES	func	call	CVTMP_S '= GETTIMES()\nCVTMP_S '= SUBSTRINGU(CVTMP_S, 4, 1) + SUBSTRINGU(CVTMP_S, 7, 1) + SUBSTRINGU(CVTMP_S, 10, 1) + SUBSTRINGU(CVTMP_S, 13, 1) + SUBSTRINGU(CVTMP_S, 16, 1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2913；只断言日期格式分隔符，不固定当前时刻		str:// ::	
 GETVAR	func	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:1 = 731\nCVTMP = GETVAR("DOC_STATE_I:1") == 731\nDOC_STATE_I:1 = -9\nCVTMP = CVTMP && GETVAR("DOC_STATE_I:1") == -9\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)	期望来源：读写自证；两次赋值后按名字读回，最后还原		int:1	
 GETVARS	func	call	DOC_STATE_OLD_S:0 '= DOC_STATE_S:0\nDOC_STATE_OLD_S:1 '= DOC_STATE_S:1\nDOC_STATE_OLD_S:2 '= DOC_STATE_S:2\nDOC_STATE_OLD_S:3 '= DOC_STATE_S:3\nDOC_STATE_S:1 '= "甲乙"\nCVTMP = GETVARS("DOC_STATE_S:1") == "甲乙"\nDOC_STATE_S:1 '= ""\nCVTMP = CVTMP && GETVARS("DOC_STATE_S:1") == ""\nDOC_STATE_S:0 '= DOC_STATE_OLD_S:0\nDOC_STATE_S:1 '= DOC_STATE_OLD_S:1\nDOC_STATE_S:2 '= DOC_STATE_OLD_S:2\nDOC_STATE_S:3 '= DOC_STATE_OLD_S:3\nCVTMP = CVTMP && (DOC_STATE_S:0 == DOC_STATE_OLD_S:0 && DOC_STATE_S:1 == DOC_STATE_OLD_S:1 && DOC_STATE_S:2 == DOC_STATE_OLD_S:2 && DOC_STATE_S:3 == DOC_STATE_OLD_S:3)\nCVTMP_S '= TOSTR(CVTMP)	期望来源：读写自证；字符串及空串分别写入读回，最后还原		str:1	
@@ -189,7 +189,7 @@ HTML_STRINGLINES	func	skip		跳过：需要图形/音频/宿主；无法在无�
 HTML_SUBSTRING	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 HTML_TOPLAINTEXT	func	call	CVTMP_S '= HTML_TOPLAINTEXT("<b>纯文本</b>")	functions/HTML_TOPLAINTEXT.md#语义		str:纯文本	
 INRANGE	func	call	CVTMP = INRANGE(5, 1, 10)	functions/INRANGE.md#用法		int:1	
-INRANGEARRAY	func	call	SMOKE_FLAG:0 = 10\nSMOKE_FLAG:1 = 15\nSMOKE_FLAG:2 = 20\nCVTMP = INRANGEARRAY(SMOKE_FLAG, 10, 20, 0, 3)	functions/INRANGEARRAY.md#语义		int:2
+INRANGEARRAY	func	call	SMOKE_FLAG:0 = 10\nSMOKE_FLAG:1 = 15\nSMOKE_FLAG:2 = 20\nCVTMP = INRANGEARRAY(SMOKE_FLAG, 10, 20, 0, 3)	functions/INRANGEARRAY.md#语义		int:2	
 INRANGECARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 50\nCVTMP = INRANGECARRAY(CFLAG:0, 0, 100, 0, 1)	functions/INRANGECARRAY.md#语义		int:1	
 ISACTIVE	func	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 ISDEFINED	func	call	CVTMP = ISDEFINED("DOC_STATE_MACRO") == 1 && ISDEFINED("DOC_STATE_UNDEFINED_MACRO") == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:148；ERH 宏及不存在的宏		int:1	
@@ -216,15 +216,15 @@ MAP_REMOVE	func	call	CVTMP = MAP_RELEASE("smoke_remove")\nCVTMP = MAP_CREATE("sm
 MAP_SET	func	call	CVTMP = MAP_RELEASE("smoke_set")\nCVTMP = MAP_CREATE("smoke_set")\nCVTMP = MAP_SET("smoke_set", "Alice", "100")\nCALL ASSERT_SEQ, MAP_GET("smoke_set", "Alice"), "100", "MAP_SET 写后读"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_RELEASE("smoke_set"), 1, "MAP_SET 释放"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_EXIST("smoke_set"), 0, "MAP_SET 还原不存在"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1826；独占map先释放、创建、断言、释放并确认不存在		int:1	
 MAP_SIZE	func	call	CVTMP = MAP_RELEASE("smoke_size")\nCVTMP = MAP_CREATE("smoke_size")\nCVTMP = MAP_SET("smoke_size", "Alice", "100")\nCVTMP = MAP_SIZE("smoke_size")\nCALL ASSERT_EQ, MAP_RELEASE("smoke_size"), 1, "MAP_SIZE 释放"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_EXIST("smoke_size"), 0, "MAP_SIZE 还原不存在"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1826；独占map先释放、创建、断言、释放并确认不存在		int:1	
 MAP_TOXML	func	call	CVTMP = MAP_RELEASE("smoke_toxml")\nCVTMP = MAP_CREATE("smoke_toxml")\nCVTMP = MAP_SET("smoke_toxml", "药水", "50")\nCVTMP_S '= MAP_TOXML("smoke_toxml")\nCALL ASSERT_EQ, MAP_RELEASE("smoke_toxml"), 1, "MAP_TOXML 释放"\nNONG += RESULT\nCALL ASSERT_EQ, MAP_EXIST("smoke_toxml"), 0, "MAP_TOXML 还原不存在"\nNONG += RESULT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:1870；独占map先释放、创建、断言、释放并确认不存在		str:<map><p><k>药水</k><v>50</v></p></map>	
-MATCH	func	call	SMOKE_FLAG:0 = 7\nSMOKE_FLAG:1 = 7\nCVTMP = MATCH(SMOKE_FLAG, 7, 0, 2)	functions/MATCH.md#语义		int:2
+MATCH	func	call	SMOKE_FLAG:0 = 7\nSMOKE_FLAG:1 = 7\nCVTMP = MATCH(SMOKE_FLAG, 7, 0, 2)	functions/MATCH.md#语义		int:2	
 MAX_B1_1	func	call	CVTMP = MAX(-2, 0, 5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3046；期望来源：文档示例 functions/MAX.md		int:5	
 MAX	func	call	CVTMP = MAX(3, 1, 4, 1, 5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3046；期望来源：文档示例 functions/MAX.md		int:5	
-MAXARRAY	func	call	SMOKE_FLAG:0 = 3\nSMOKE_FLAG:1 = 9\nSMOKE_FLAG:2 = 5\nCVTMP = MAXARRAY(SMOKE_FLAG, 0, 3)	functions/MAXARRAY.md#语义		int:9
+MAXARRAY	func	call	SMOKE_FLAG:0 = 3\nSMOKE_FLAG:1 = 9\nSMOKE_FLAG:2 = 5\nCVTMP = MAXARRAY(SMOKE_FLAG, 0, 3)	functions/MAXARRAY.md#语义		int:9	
 MAXCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 9\nCVTMP = MAXCARRAY(CFLAG:0, 0, 1)	functions/MAXCARRAY.md#语义		int:9	
 MESSKIP	func	skip		跳过：需要玩家交互；由组17覆盖（SKIPLOG 1 -> MESSKIP() = 1）			
 MIN_B1_1	func	call	CVTMP = MIN(-2, 0, 5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3046；期望来源：文档示例 functions/MIN.md		int:-2	
 MIN	func	call	CVTMP = MIN(3, 1, 4, 1, 5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3046；期望来源：文档示例 functions/MIN.md		int:1	
-MINARRAY	func	call	SMOKE_FLAG:0 = 3\nSMOKE_FLAG:1 = 9\nSMOKE_FLAG:2 = 5\nCVTMP = MINARRAY(SMOKE_FLAG, 0, 3)	functions/MINARRAY.md#语义		int:3
+MINARRAY	func	call	SMOKE_FLAG:0 = 3\nSMOKE_FLAG:1 = 9\nSMOKE_FLAG:2 = 5\nCVTMP = MINARRAY(SMOKE_FLAG, 0, 3)	functions/MINARRAY.md#语义		int:3	
 MINCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 9\nCFLAG:1 = 3\nCVTMP = MINCARRAY(CFLAG, 0, 1)	functions/MINCARRAY.md#语义		int:9	
 MONEYSTR	func	call	CVTMP_S '= MONEYSTR(10000)\nCVTMP = CVTMP_S == REPLACE(MONEYSTR(0), "0", "10000")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2822；用同一配置的0金额替换数字，保留单位及前后位置		int:1	
 MOUSEB	func	skip		跳过：需要玩家交互；由组15覆盖（MOUSEB_PRIMITIVE_NO_HOVER_EMPTY）			
@@ -272,7 +272,7 @@ STRFINDU	func	call	CVTMP = STRFINDU("あいう", "い")	期望来源：C# emuera
 STRFORM_B1_1	func	call	CVTMP_S '= STRFORM("plain")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4896		str:plain	
 STRFORM_B1_2	func	call	CVTMP_S '= STRFORM("")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4896		str:	
 STRFORM	func	call	CVTMP_S '= STRFORM("{1 + 2}")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4896		str:3	
-STRJOIN	func	call	SMOKE_STR:0 '= "a"\nSMOKE_STR:1 '= "b"\nSMOKE_STR:2 '= "c"\nCVTMP_S '= STRJOIN(SMOKE_STR, "-", 0, 3)	functions/STRJOIN.md#语义		str:a-b-c
+STRJOIN	func	call	SMOKE_STR:0 '= "a"\nSMOKE_STR:1 '= "b"\nSMOKE_STR:2 '= "c"\nCVTMP_S '= STRJOIN(SMOKE_STR, "-", 0, 3)	functions/STRJOIN.md#语义		str:a-b-c	
 STRLENS_B1_1	func	call	CVTMP = STRLENS("abc")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4236；期望来源：文档示例 functions/STRLENS.md		int:3	
 STRLENS_B1_2	func	call	CVTMP = STRLENS("あいう")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4236；期望来源：文档示例 functions/STRLENS.md		int:6	
 STRLENS	func	call	CVTMP = STRLENS("AB漢字")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4236；期望来源：文档示例 functions/STRLENS.md		int:6	
@@ -284,7 +284,7 @@ SUBSTRING	func	call	CVTMP_S '= SUBSTRING("ABCDEF", 1, 3)	期望来源：C# emuer
 SUBSTRINGU_B1_1	func	call	CVTMP_S '= SUBSTRINGU("あいう", 1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4333；期望来源：文档示例 functions/SUBSTRINGU.md		str:いう	
 SUBSTRINGU_B1_2	func	call	CVTMP_S '= SUBSTRINGU("あいう", 5)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4333；期望来源：文档示例 functions/SUBSTRINGU.md		str:	
 SUBSTRINGU	func	call	CVTMP_S '= SUBSTRINGU("ABCDEF", 2, 2)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4333；期望来源：文档示例 functions/SUBSTRINGU.md		str:CD	
-SUMARRAY	func	call	SMOKE_FLAG:0 = 3\nSMOKE_FLAG:1 = 5\nSMOKE_FLAG:2 = 7\nCVTMP = SUMARRAY(SMOKE_FLAG, 0, 3)	functions/SUMARRAY.md#语义		int:15
+SUMARRAY	func	call	SMOKE_FLAG:0 = 3\nSMOKE_FLAG:1 = 5\nSMOKE_FLAG:2 = 7\nCVTMP = SUMARRAY(SMOKE_FLAG, 0, 3)	functions/SUMARRAY.md#语义		int:15	
 SUMCARRAY	func	call	ADDCHARA 0\nCFLAG:0 = 3\nCVTMP = SUMCARRAY(CFLAG:0, 0, 1)	functions/SUMCARRAY.md#语义		int:3	
 TOFULL	func	call	CVTMP_S '= TOFULL("ABC123")	期望来源：文档示例 functions/TOFULL.md		str:ＡＢＣ１２３	
 TOHALF	func	call	CVTMP_S '= TOHALF("ＡＢＣ１２３")	期望来源：文档示例 functions/TOHALF.md		str:ABC123	
@@ -297,7 +297,7 @@ TOUPPER	func	call	CVTMP_S '= TOUPPER("aBc")	期望来源：C# emuera.em/Emuera/R
 UNICODE_B1_1	func	call	CVTMP_S '= UNICODE(65)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4688；期望来源：文档示例 functions/UNICODE.md		str:A	
 UNICODE	func	call	CVTMP_S '= UNICODE(0x2661)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4688；期望来源：文档示例 functions/UNICODE.md		str:♡	
 UNICODEBYTE	func	call	CVTMP = UNICODEBYTE("A")	期望来源：文档示例 functions/UNICODEBYTE.md		int:65	
-VARSETEX	func	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nCVTMP = VARSETEX("DOC_STATE_I", 7, 1, 1, 3)\nCVTMP = CVTMP == 1 && DOC_STATE_I:0 == 30 && DOC_STATE_I:1 == 7 && DOC_STATE_I:2 == 7 && DOC_STATE_I:3 == 0\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:541；检查边界、逐元素还原并读回；隔离契约：未定义的函数 VARSETEX		int:1
+VARSETEX	func	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nCVTMP = VARSETEX("DOC_STATE_I", 7, 1, 1, 3)\nCVTMP = CVTMP == 1 && DOC_STATE_I:0 == 30 && DOC_STATE_I:1 == 7 && DOC_STATE_I:2 == 7 && DOC_STATE_I:3 == 0\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:541；检查边界、逐元素还原并读回；隔离契约：未定义的函数 VARSETEX		int:1	
 VARSIZE	cmd	call	VARSIZE DOC_STATE_I	期望来源：读写自证；ERH 显式声明 DOC_STATE_I, 4		int:4	
 XML_ADDATTRIBUTE	func	call	CVTMP = XML_DOCUMENT(9001, "<root><a>old</a></root>")\nCVTMP = XML_ADDATTRIBUTE(9001, "//a", "key", "value")\nCVTMP = XML_GET(9001, "/root/a/@key", CVTMP_S, 0)	期望来源：读写自证；XML：添加属性		str:value	
 B2_XML_ADDATTRIBUTE_RELEASED	func	call	CVTMP = XML_RELEASE(9001)\nCVTMP = XML_EXIST(9001)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:786；释放后文档不存在		int:0	
@@ -405,7 +405,6 @@ B2_DT_COLUMN_OPTIONS_RELEASED	cmd	call	CVTMP = DT_RELEASE("DOC_B2_DT")\nCVTMP = 
 DUMPRAND	cmd	call	CALL DOC_RANDOM_CONTRACT, 0	期望来源：读写自证；C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:51；旧随机模式，保存/恢复状态后重放8个随机数；恢复进入前发生器状态并核对625项，另恢复原RANDDATA数组；独立进程执行，恢复缺陷不污染主组；隔离契约：仅值断言		int:1	
 ELSE	cmd	skip		跳过：控制流语句本身；由组3覆盖			
 ELSEIF	cmd	skip		跳过：控制流语句本身；由组3覆盖			
-ENCODETOUNI	cmd	call	ENCODETOUNI あA	期望来源：文档示例 commands/ENCODETOUNI.md；期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:727		int:2	
 ENDCATCH	cmd	skip		跳过：控制流语句本身；由组4覆盖			
 ENDDATA	cmd	skip		跳过：控制流语句本身；由组23覆盖			
 ENDFUNC	cmd	skip		跳过：控制流语句本身；由组5覆盖			
@@ -438,7 +437,7 @@ GETDOINGFUNCTION	cmd	call	CVTMP_S '= GETDOINGFUNCTION()\nRESULT = CVTMP_S == "TE
 GETMEMORYUSAGE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETTEXTBOX	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GETTEXTSIZE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-GETTIME	cmd	call	GETTIME\nRESULT = STRLENSU(RESULTS) == 19 && SUBSTRINGU(RESULTS, 4, 1) == "/" && SUBSTRINGU(RESULTS, 13, 1) == ":"	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:383；断言日期字符串格式，不固定当前时刻		int:1
+GETTIME	cmd	call	GETTIME\nRESULT = STRLENSU(RESULTS) == 19 && SUBSTRINGU(RESULTS, 4, 1) == "/" && SUBSTRINGU(RESULTS, 13, 1) == ":"	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:383；断言日期字符串格式，不固定当前时刻		int:1	
 GGETFONT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GGETFONTSIZE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 GGETPEN	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
@@ -477,14 +476,12 @@ OUTPUTLOG	cmd	call	PRINTL DOC_OUTPUTLOG_FIXTURE\nOUTPUTLOG\nRESULT = EXISTFILE("
 PICKUPCHARA	cmd	call	CVTMP = CHARANUM == 0\nADDCHARA 0\nADDCHARA 0\nADDCHARA 0\nCFLAG:0:0 = 31\nCFLAG:1:0 = 42\nCFLAG:2:0 = 53\nMASTER = -1\nTARGET = 2\nASSI = 1\nPICKUPCHARA 2, 1, 2\nCVTMP = CVTMP && CHARANUM == 2 && CFLAG:0:0 == 53 && CFLAG:1:0 == 42 && TARGET == 0 && ASSI == 1 && MASTER == -1\nDELALLCHARA\nRESULT = CVTMP && CHARANUM == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1113；写入不同标记后筛选、重排、去重并核对角色引用；删除夹具后核对空列表；独立临时游戏退出回收角色引用和所有文件；隔离契约：仅值断言		int:1	
 PLAYBGM	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖			
 PLAYSOUND	cmd	skip		跳过：需要图形/音频/宿主；由组30覆盖			
-POWER	cmd	call	POWER CVTMP, 2, 10\nRESULT = CVTMP	期望来源：文档示例 commands/POWER.md		int:1024	
 PRINT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 PRINTBUTTON	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 PRINTBUTTONC	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 PRINTBUTTONLC	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-PRINTCD	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-PRINTCK	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-PRINTCPERLINE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTCD	cmd	skip		跳过：需要图形/音频/宿主；由组12覆盖（PRINTCD_IGNORES_SETCOLOR）			
+PRINTCK	cmd	skip		跳过：需要图形/音频/宿主；由组12覆盖（PRINTCK_RIGHT_ALIGN）			
 PRINTDATA	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 PRINTDATAD	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 PRINTDATADL	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
@@ -494,25 +491,25 @@ PRINTDATAKL	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互�
 PRINTDATAKW	cmd	skip		跳过：需要玩家交互；由组23覆盖（PRINTDATAKW_SINGLE_INDEX_0）	1 个数值（回车确认，填 0 即可；W＝显示后换行再等一次回车）		
 PRINTDATAL	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 PRINTDATAW	cmd	skip		跳过：需要玩家交互；由组23覆盖（PRINTDATAW_SINGLE_INDEX_0）	1 个数值（回车确认，填 0 即可；W＝显示后换行再等一次回车）		
-PRINTFORMCD	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-PRINTFORMCK	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-PRINTFORMLCD	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-PRINTFORMLCK	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-PRINTLCD	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-PRINTLCK	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-PRINTPLAIN	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-PRINTPLAINFORM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-PRINTSINGLE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINTFORMCD	cmd	skip		跳过：需要图形/音频/宿主；由组12覆盖（PRINTFORMCD_FORM_VALUE）			
+PRINTFORMCK	cmd	skip		跳过：需要图形/音频/宿主；由组12覆盖（PRINTFORMCK_FORM_AND_RIGHT_ALIGN）			
+PRINTFORMLCD	cmd	skip		跳过：需要图形/音频/宿主；由组12覆盖（PRINTFORMLCD_LEFT_ALIGN_FORM_VALUE）			
+PRINTFORMLCK	cmd	skip		跳过：需要图形/音频/宿主；由组12覆盖（PRINTFORMLCK_FORM_AND_LEFT_ALIGN）			
+PRINTLCD	cmd	skip		跳过：需要图形/音频/宿主；由组12覆盖（PRINTLCD_LEFT_ALIGN_TEXT）			
+PRINTLCK	cmd	skip		跳过：需要图形/音频/宿主；由组12覆盖（PRINTLCK_LEFT_ALIGN）			
+PRINTPLAIN	cmd	skip		跳过：需要图形/音频/宿主；由组12覆盖（PRINTPLAIN_SKIPS_BUTTONIZATION）			
+PRINTPLAINFORM	cmd	skip		跳过：需要图形/音频/宿主；由组12覆盖（PRINTPLAINFORM_EXPANDS_FORM）			
+PRINTSINGLE	cmd	skip		跳过：需要图形/音频/宿主；由组12和 QML 套件覆盖（PRINTSINGLE_LITERAL_LINE / test_singleLineClipsAtViewportEdge）			
 PRINT_ABL	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-PRINT_EXP	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINT_EXP	cmd	skip		跳过：需要图形/音频/宿主；由组12覆盖（PRINT_EXP_NAME_THEN_VALUE_NO_LV）			
 PRINT_IMG	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 PRINT_ITEM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-PRINT_MARK	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINT_MARK	cmd	skip		跳过：需要图形/音频/宿主；由组12覆盖（PRINT_MARK_NAME_THEN_LV_VALUE）			
 PRINT_PALAM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 PRINT_RECT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 PRINT_SHOPITEM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 PRINT_SPACE	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
-PRINT_TALENT	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
+PRINT_TALENT	cmd	skip		跳过：需要图形/音频/宿主；由组12覆盖（PRINT_TALENT_BRACKETED_NAME）			
 PUTFORM	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互环境判定			
 QUIT	cmd	skip		跳过：控制流语句本身；由组12覆盖			
 QUIT_AND_RESTART	cmd	skip		跳过：控制流语句本身；由组12覆盖			
@@ -537,7 +534,6 @@ SAVECHARA	cmd	call	CVTMP = CHARANUM == 0\nADDCHARA 0\nCFLAG:0:0 = 731\nNAME:0 = 
 SAVEDATA	cmd	call	SAVEDATA 41, "smoke"\nCVTMP = CHKDATA(41)\nDELDATA 41\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2455；在runner临时游戏副本写入专用存档并删除		int:0	
 SAVEGAME	cmd	skip		跳过：需要玩家交互；由组9覆盖（SAVEGAME_CANCEL_100_RESUMES）			
 SAVEGLOBAL	cmd	call	LOADGLOBAL\nCVTMP = RESULT == 0 && GLOBAL:0 == 0 && GLOBALS:0 == ""\nGLOBAL:0 = 731\nGLOBALS:0 = 存档\nFLAG:0 = 41\nSAVEGLOBAL\nGLOBAL:0 = 0\nGLOBALS:0 =\nFLAG:0 = 99\nLOADGLOBAL\nCVTMP = CVTMP && RESULT == 1 && GLOBAL:0 == 731 && GLOBALS:0 == "存档" && FLAG:0 == 99\nGLOBAL:0 = 0\nGLOBALS:0 =\nFLAG:0 = 0\nRESULT = CVTMP && GLOBAL:0 == 0 && GLOBALS:0 == "" && FLAG:0 == 0	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1833；读写自证：初始无文件读取失败，保存数值及字符串后改写再读取；普通变量不回退；恢复内存并核对；独立临时游戏退出回收角色引用和所有文件；隔离契约：仅值断言		int:1	
-SAVENOS	cmd	call	SAVENOS CVTMP\nRESULT = CVTMP == SAVENOS()	期望来源：C# emuera.em/Emuera/Runtime/Script/Process.ScriptProc.cs:560；与Creator.Method.cs:2877读取同一SaveDataNos配置		int:1	
 SAVEVAR	cmd	call	CVTMP = GLOBAL:0\nCVTMP_S '= GLOBALS:0\nGLOBAL:0 = 731\nGLOBALS:0 '= "变量存档"\nSAVEVAR "doc_smoke_var.dat", "读写自证", GLOBAL, GLOBALS\nGLOBAL:0 = -9\nGLOBALS:0 '= "改写"\nLOADVAR "doc_smoke_var.dat"\nRESULT = GLOBAL:0 == 731 && GLOBALS:0 == "变量存档"\nGLOBAL:0 = CVTMP\nGLOBALS:0 '= CVTMP_S\nRESULT = RESULT && GLOBAL:0 == CVTMP && GLOBALS:0 == CVTMP_S	期望来源：读写自证；指定数值及字符串数组保存、改写、读回并恢复原值；独立临时游戏退出回收存档文件；C#当前禁用，测试移植扩展的往返性质，不声称恢复历史实现；隔离契约：仅值断言		int:1	
 SELECTCASE	cmd	skip		跳过：控制流语句本身；由组3覆盖			
 SET	cmd	call	CVTMP = DOC_STATE_I:0\nDOC_STATE_I:0 = 731\nRESULT = DOC_STATE_I:0 == 731\nDOC_STATE_I:0 = CVTMP\nRESULT = RESULT && DOC_STATE_I:0 == CVTMP	期望来源：读写自证；SET为赋值语句的内部名字，按commands/SET.md实际赋值语法写入、读回、还原		int:1	
@@ -608,29 +604,28 @@ UPDATECHECK	cmd	skip		跳过：需要图形/音频/宿主；无法在无交互�
 VARI	cmd	call	VARI SMOKE_V = 731\nRESULT = SMOKE_V	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:45；函数私有动态变量声明初值		int:731	
 VARS	cmd	call	VARS DOC_PUBLIC_S = "声明初值"\nRESULT = DOC_PUBLIC_S == "声明初值"	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:69；函数私有动态字符串声明初值		int:1	
 VARSET	cmd	call	DOC_STATE_OLD_I:0 = DOC_STATE_I:0\nDOC_STATE_OLD_I:1 = DOC_STATE_I:1\nDOC_STATE_OLD_I:2 = DOC_STATE_I:2\nDOC_STATE_OLD_I:3 = DOC_STATE_I:3\nDOC_STATE_I:0 = 30\nDOC_STATE_I:1 = 10\nDOC_STATE_I:2 = 20\nDOC_STATE_I:3 = 0\nVARSET DOC_STATE_I, 7, 1, 3\nCVTMP = DOC_STATE_I:0 == 30 && DOC_STATE_I:1 == 7 && DOC_STATE_I:2 == 7 && DOC_STATE_I:3 == 0\nDOC_STATE_I:0 = DOC_STATE_OLD_I:0\nDOC_STATE_I:1 = DOC_STATE_OLD_I:1\nDOC_STATE_I:2 = DOC_STATE_OLD_I:2\nDOC_STATE_I:3 = DOC_STATE_OLD_I:3\nCVTMP = CVTMP && (DOC_STATE_I:0 == DOC_STATE_OLD_I:0 && DOC_STATE_I:1 == DOC_STATE_OLD_I:1 && DOC_STATE_I:2 == DOC_STATE_OLD_I:2 && DOC_STATE_I:3 == DOC_STATE_OLD_I:3)\nRESULT = CVTMP	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:1672；检查边界、逐元素还原并读回		int:1	
-VARSIZE	cmd	call	VARSIZE DOC_STATE_I	期望来源：读写自证；ERH 显式声明 DOC_STATE_I, 4		int:4	
 WAIT	cmd	skip		跳过：需要玩家交互；由组11覆盖（WAIT_PRESERVES_2468）			
 WAITANYKEY	cmd	skip		跳过：需要玩家交互；由组11覆盖（WAITANYKEY_PRESERVES_2468）			
 WEND	cmd	skip		跳过：控制流语句本身；由组3覆盖			
 WHILE	cmd	skip		跳过：控制流语句本身；由组3覆盖			
-A1_DIMS_DEFAULT	language	call	CVTMP_S '= SMOKE_S:1:1	变量.md#用户自定义变量/初始值：未写元素初始为空串		str:
-A2_MULTIDIM_WRITE_READ	language	call	SMOKE_S:1:2 '= "A2"\nCVTMP_S '= SMOKE_S:1:2	变量.md#用户自定义变量/私有变量：多维数组		str:A2
-A3_INDEX_INDEPENDENCE	language	call	SMOKE_S:1:1 '= "A3"\nCVTMP_S '= SMOKE_S:1:2	变量.md#用户自定义变量/私有变量：多维数组下标独立		str:A2
-A4_CONST_INDEX	language	call	SMOKE_S:1:SMOKE_IDX '= "A4"\nCVTMP_S '= SMOKE_S:1:SMOKE_IDX	变量.md#用户自定义变量/CONST（常量）与下标		str:A4
-A5_INDEX_EXPRESSION	language	call	SMOKE_I = SMOKE_IDX + 1\nSMOKE_S:1:SMOKE_I '= "A5"\nCVTMP_S '= SMOKE_S:1:SMOKE_I	变量.md#表达式中的变量引用补充：变量表达式下标；内联 X:1:A+1 仅记为已知错误，不写入 snippet		str:A5
-C1_STRING_CONCAT	language	call	CVTMP_S '= "CC1" + "_通常"	运算符.md#字符串运算：字符串 + 连接		str:CC1_通常
-C2_STRING_REPEAT	language	call	CVTMP_S '= "ab" * 3	运算符.md#字符串运算：字符串 * 整数		str:ababab
-C3_OPERATOR_PRECEDENCE	language	call	CVTMP = 1 + 2 * 3	运算符.md#运算符优先级（真实值）：乘法高于加法		int:7
-C4_TERNARY_OPERATOR	language	call	CVTMP = 1 ? 8 # 9	运算符.md#三元运算符：条件为真分支		int:8
-C5_FORM_PERCENT_EXPRESSION	language	call	SMOKE_S:1:1 '= "左"\nSMOKE_S:1:2 '= "右"\nCVTMP_S '= @"%SMOKE_S:1:1%_%SMOKE_S:1:2%"	表达式.md#FORM 语法：%字符串表达式% 嵌入		str:左_右
-D1_FUNCTION_RETURN	language	call	CVTMP = SMOKE_DEFAULTS(5, 2)	预处理与定义.md## #FUNCTION / #FUNCTIONS（表达式内函数）：RETURNF 整数值		int:7
-D2_FUNCTION_DEFAULT_ARGUMENT	language	call	CVTMP = SMOKE_DEFAULTS(5)	运算符.md#自定义表达式内函数：参数默认值		int:12
-D3_FUNCTION_STRING_NESTING	language	call	CVTMP_S '= SMOKE_PICK("通常/笑い")	运算符.md#自定义表达式内函数：#FUNCTIONS 字符串返回与字符串参数		str:通常
-E1_FORM_CONDITIONAL	language	call	CVTMP_S '= @"\\@1 ? 通常 # 笑い\\@"	表达式.md#FORM 语法：\@ 字符串三元嵌入		str:通常
-E2_FORM_NESTED_CALL	language	call	SMOKE_S:1:1 '= "CC1"\nCVTMP_S '= @"%SMOKE_S:1:1%_%SMOKE_PICK("通常/笑い")%"	表达式.md#FORM 语法：%表达式% 内嵌 #FUNCTIONS，实参含斜杠		str:CC1_通常
-E3_FORM_CURLY_FUNCTION	language	call	CVTMP_S '= @"值：{SMOKE_DEFAULTS(1)}"	表达式.md#FORM 语法：{数值表达式} 内嵌式中函数		str:值：8
-E4_FORM_VARIABLE	language	call	SMOKE_S:1:1 '= "CC1"\nCVTMP_S '= @"%SMOKE_S:1:1%_目"	表达式.md#FORM 语法：变量字符串插值		str:CC1_目
-E5_FORM_CURLY_LITERAL	language	call	CVTMP_S '= @"括弧：{1 + 2}"	表达式.md#FORM 语法：{数值表达式} 与括号解析		str:括弧：3
+A1_DIMS_DEFAULT	language	call	CVTMP_S '= SMOKE_S:1:1	变量.md#用户自定义变量/初始值：未写元素初始为空串		str:	
+A2_MULTIDIM_WRITE_READ	language	call	SMOKE_S:1:2 '= "A2"\nCVTMP_S '= SMOKE_S:1:2	变量.md#用户自定义变量/私有变量：多维数组		str:A2	
+A3_INDEX_INDEPENDENCE	language	call	SMOKE_S:1:1 '= "A3"\nCVTMP_S '= SMOKE_S:1:2	变量.md#用户自定义变量/私有变量：多维数组下标独立		str:A2	
+A4_CONST_INDEX	language	call	SMOKE_S:1:SMOKE_IDX '= "A4"\nCVTMP_S '= SMOKE_S:1:SMOKE_IDX	变量.md#用户自定义变量/CONST（常量）与下标		str:A4	
+A5_INDEX_EXPRESSION	language	call	SMOKE_I = SMOKE_IDX + 1\nSMOKE_S:1:SMOKE_I '= "A5"\nCVTMP_S '= SMOKE_S:1:SMOKE_I	变量.md#表达式中的变量引用补充：变量表达式下标；内联 X:1:A+1 仅记为已知错误，不写入 snippet		str:A5	
+C1_STRING_CONCAT	language	call	CVTMP_S '= "CC1" + "_通常"	运算符.md#字符串运算：字符串 + 连接		str:CC1_通常	
+C2_STRING_REPEAT	language	call	CVTMP_S '= "ab" * 3	运算符.md#字符串运算：字符串 * 整数		str:ababab	
+C3_OPERATOR_PRECEDENCE	language	call	CVTMP = 1 + 2 * 3	运算符.md#运算符优先级（真实值）：乘法高于加法		int:7	
+C4_TERNARY_OPERATOR	language	call	CVTMP = 1 ? 8 # 9	运算符.md#三元运算符：条件为真分支		int:8	
+C5_FORM_PERCENT_EXPRESSION	language	call	SMOKE_S:1:1 '= "左"\nSMOKE_S:1:2 '= "右"\nCVTMP_S '= @"%SMOKE_S:1:1%_%SMOKE_S:1:2%"	表达式.md#FORM 语法：%字符串表达式% 嵌入		str:左_右	
+D1_FUNCTION_RETURN	language	call	CVTMP = SMOKE_DEFAULTS(5, 2)	预处理与定义.md## #FUNCTION / #FUNCTIONS（表达式内函数）：RETURNF 整数值		int:7	
+D2_FUNCTION_DEFAULT_ARGUMENT	language	call	CVTMP = SMOKE_DEFAULTS(5)	运算符.md#自定义表达式内函数：参数默认值		int:12	
+D3_FUNCTION_STRING_NESTING	language	call	CVTMP_S '= SMOKE_PICK("通常/笑い")	运算符.md#自定义表达式内函数：#FUNCTIONS 字符串返回与字符串参数		str:通常	
+E1_FORM_CONDITIONAL	language	call	CVTMP_S '= @"\\@1 ? 通常 # 笑い\\@"	表达式.md#FORM 语法：\@ 字符串三元嵌入		str:通常	
+E2_FORM_NESTED_CALL	language	call	SMOKE_S:1:1 '= "CC1"\nCVTMP_S '= @"%SMOKE_S:1:1%_%SMOKE_PICK("通常/笑い")%"	表达式.md#FORM 语法：%表达式% 内嵌 #FUNCTIONS，实参含斜杠		str:CC1_通常	
+E3_FORM_CURLY_FUNCTION	language	call	CVTMP_S '= @"值：{SMOKE_DEFAULTS(1)}"	表达式.md#FORM 语法：{数值表达式} 内嵌式中函数		str:值：8	
+E4_FORM_VARIABLE	language	call	SMOKE_S:1:1 '= "CC1"\nCVTMP_S '= @"%SMOKE_S:1:1%_目"	表达式.md#FORM 语法：变量字符串插值		str:CC1_目	
+E5_FORM_CURLY_LITERAL	language	call	CVTMP_S '= @"括弧：{1 + 2}"	表达式.md#FORM 语法：{数值表达式} 与括号解析		str:括弧：3	
 TOFULL_B1_ASCII	func	call	CVTMP_S '= TOFULL("漢字!")	期望来源：文档示例 functions/TOFULL.md		str:漢字！	
 TOHALF_B1_ASCII	func	call	CVTMP_S '= TOHALF("漢字！")	期望来源：文档示例 functions/TOHALF.md		str:漢字!	
 TOFULL_B1_EMPTY	func	call	CVTMP_S '= TOFULL("")	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:4568		str:	
@@ -641,8 +636,195 @@ ENCODETOUNI_B1_POSITION	func	call	CVTMP = ENCODETOUNI("AあB", 1)	期望来源�
 ENCODETOUNI_KANA	cmd	call	ENCODETOUNI あA\nRESULT = RESULT:1	期望来源：文档示例 commands/ENCODETOUNI.md		int:12354	
 ENCODETOUNI_ASCII	cmd	call	ENCODETOUNI あA\nRESULT = RESULT:2	期望来源：文档示例 commands/ENCODETOUNI.md		int:65	
 GETTIME_FUNC	func	call	CVTMP = STRLENSU(TOSTR(GETTIME())) == 17	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:2893；当前四位年份的时间数值为17位，不固定运行时刻		int:1	
-LOG_NONPOSITIVE_X	error	call	RESULT = LOG(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；非法输入必须报错，消息按emuera-zhs.xml:914		err:0或0以下的值
-LOG10_NONPOSITIVE_X	error	call	RESULT = LOG10(-1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；非法输入必须报错，消息按emuera-zhs.xml:914		err:0或0以下的值
+LOG_NONPOSITIVE_X	error	call	RESULT = LOG(0)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；非法输入必须报错，消息按emuera-zhs.xml:914		err:0或0以下的值	
+LOG10_NONPOSITIVE_X	error	call	RESULT = LOG10(-1)	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3170；非法输入必须报错，消息按emuera-zhs.xml:914		err:0或0以下的值	
+VAR_MATRIX_INT_SCALAR	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = 4242\nCVTMP = VMTX_I	自动生成：整数标量：赋值后读回		int:4242	
+VAR_MATRIX_INT_SCALAR_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：整数标量：赋值后读回（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_REF_SCALAR_WRITEBACK	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = 10\nCALL VMTX_REF_SCALAR, VMTX_I\nCVTMP = VMTX_I	自动生成：REF 整数标量形参写回调用者变量		int:15	
+VAR_MATRIX_REF_SCALAR_WRITEBACK_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：REF 整数标量形参写回调用者变量（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_REF_ARRAY_WRITEBACK	var	call	VMTX_SNAP_I = VMTX_I1:2\nVMTX_I1:2 = 10\nCALL VMTX_REF_ARRAY, VMTX_I1\nCVTMP = VMTX_I1:2	自动生成：REF 一维数组形参写回调用者元素		int:15	
+VAR_MATRIX_REF_ARRAY_WRITEBACK_RESTORED	var	call	VMTX_I1:2 = VMTX_SNAP_I\nCVTMP = VMTX_I1:2	自动生成：REF 一维数组形参写回调用者元素（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_REFBYNAME_WRITEBACK	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = 10\nCALL VMTX_REF_BYNAME, "VMTX_I"\nCVTMP = VMTX_I	自动生成：REFBYNAME 按字符串变量名绑定并写回调用者变量		int:15	
+VAR_MATRIX_REFBYNAME_WRITEBACK_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：REFBYNAME 按字符串变量名绑定并写回调用者变量（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_INT_SCALAR_NEGATIVE	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = -7\nCVTMP = VMTX_I	自动生成：整数标量：负值不被当成无符号		int:-7	
+VAR_MATRIX_INT_SCALAR_NEGATIVE_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：整数标量：负值不被当成无符号（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_INT_SCALAR_ARITH	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = 3\nVMTX_I += 4\nVMTX_I *= 2\nCVTMP = VMTX_I	自动生成：整数标量：复合赋值序列		int:14	
+VAR_MATRIX_INT_SCALAR_ARITH_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：整数标量：复合赋值序列（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_STR_SCALAR	var	call	VMTX_SNAP_S '= VMTX_S\nVMTX_S '= "字符赋值获取"\nCVTMP_S '= VMTX_S	自动生成：字符串标量：赋值后读回（'= 才是字符串赋值）		str:字符赋值获取	
+VAR_MATRIX_STR_SCALAR_RESTORED	var	call	VMTX_S '= VMTX_SNAP_S\nCVTMP_S '= VMTX_S	自动生成：字符串标量：赋值后读回（'= 才是字符串赋值）（还原后读回原值）		same:VMTX_SNAP_S	
+VAR_MATRIX_STR_SCALAR_CONCAT	var	call	VMTX_SNAP_S '= VMTX_S\nVMTX_S '= "甲"\nVMTX_S += "乙"\nCVTMP_S '= VMTX_S	自动生成：字符串标量：+= 拼接		str:甲乙	
+VAR_MATRIX_STR_SCALAR_CONCAT_RESTORED	var	call	VMTX_S '= VMTX_SNAP_S\nCVTMP_S '= VMTX_S	自动生成：字符串标量：+= 拼接（还原后读回原值）		same:VMTX_SNAP_S	
+VAR_MATRIX_INT_1D	var	call	VMTX_SNAP_I = VMTX_I1:3\nVMTX_I1:3 = 4242\nCVTMP = VMTX_I1:3	自动生成：1 维整数：按下标读写		int:4242	
+VAR_MATRIX_INT_1D_RESTORED	var	call	VMTX_I1:3 = VMTX_SNAP_I\nCVTMP = VMTX_I1:3	自动生成：1 维整数：按下标读写（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_INT_1D_NEIGHBOR	var	call	VMTX_SNAP_I = VMTX_I1:3\nVMTX_I1:3 = 4242\nCVTMP = VMTX_I1:4	自动生成：1 维整数：相邻下标不被污染		int:0	
+VAR_MATRIX_INT_1D_NEIGHBOR_RESTORED	var	call	VMTX_I1:3 = VMTX_SNAP_I\nCVTMP = VMTX_I1:3	自动生成：1 维整数：相邻下标不被污染（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_STR_1D	var	call	VMTX_SNAP_S '= VMTX_S1:3\nVMTX_S1:3 '= "一维"\nCVTMP_S '= VMTX_S1:3	自动生成：1 维字符串：按下标读写		str:一维	
+VAR_MATRIX_STR_1D_RESTORED	var	call	VMTX_S1:3 '= VMTX_SNAP_S\nCVTMP_S '= VMTX_S1:3	自动生成：1 维字符串：按下标读写（还原后读回原值）		same:VMTX_SNAP_S	
+VAR_MATRIX_INT_2D	var	call	VMTX_SNAP_I = VMTX_I2:1:2\nVMTX_I2:1:2 = 4242\nCVTMP = VMTX_I2:1:2	自动生成：2 维整数：按行列读写		int:4242	
+VAR_MATRIX_INT_2D_RESTORED	var	call	VMTX_I2:1:2 = VMTX_SNAP_I\nCVTMP = VMTX_I2:1:2	自动生成：2 维整数：按行列读写（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_INT_2D_TRANSPOSE	var	call	VMTX_SNAP_I = VMTX_I2:1:2\nVMTX_I2:1:2 = 4242\nCVTMP = VMTX_I2:2:1	自动生成：2 维整数：行列不得互换（(1,2) 写入不应出现在 (2,1)）		int:0	
+VAR_MATRIX_INT_2D_TRANSPOSE_RESTORED	var	call	VMTX_I2:1:2 = VMTX_SNAP_I\nCVTMP = VMTX_I2:1:2	自动生成：2 维整数：行列不得互换（(1,2) 写入不应出现在 (2,1)）（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_STR_2D	var	call	VMTX_SNAP_S '= VMTX_S2:3:4\nVMTX_S2:3:4 '= "二维"\nCVTMP_S '= VMTX_S2:3:4	自动生成：2 维字符串：按行列读写		str:二维	
+VAR_MATRIX_STR_2D_RESTORED	var	call	VMTX_S2:3:4 '= VMTX_SNAP_S\nCVTMP_S '= VMTX_S2:3:4	自动生成：2 维字符串：按行列读写（还原后读回原值）		same:VMTX_SNAP_S	
+VAR_MATRIX_INT_3D	var	call	VMTX_SNAP_I = VMTX_I3:1:2:3\nVMTX_I3:1:2:3 = 4242\nCVTMP = VMTX_I3:1:2:3	自动生成：3 维整数：按三维下标读写		int:4242	
+VAR_MATRIX_INT_3D_RESTORED	var	call	VMTX_I3:1:2:3 = VMTX_SNAP_I\nCVTMP = VMTX_I3:1:2:3	自动生成：3 维整数：按三维下标读写（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_INT_3D_NEIGHBOR	var	call	VMTX_SNAP_I = VMTX_I3:1:2:3\nVMTX_I3:1:2:3 = 4242\nCVTMP = VMTX_I3:1:3:2	自动生成：3 维整数：维度顺序不得错位		int:0	
+VAR_MATRIX_INT_3D_NEIGHBOR_RESTORED	var	call	VMTX_I3:1:2:3 = VMTX_SNAP_I\nCVTMP = VMTX_I3:1:2:3	自动生成：3 维整数：维度顺序不得错位（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_STR_3D	var	call	VMTX_SNAP_S '= VMTX_S3:1:2:3\nVMTX_S3:1:2:3 '= "三维"\nCVTMP_S '= VMTX_S3:1:2:3	自动生成：3 维字符串：按三维下标读写		str:三维	
+VAR_MATRIX_STR_3D_RESTORED	var	call	VMTX_S3:1:2:3 '= VMTX_SNAP_S\nCVTMP_S '= VMTX_S3:1:2:3	自动生成：3 维字符串：按三维下标读写（还原后读回原值）		same:VMTX_SNAP_S	
+VAR_MATRIX_GLOBAL_INT	var	call	VMTX_SNAP_I = VMTX_GI\nVMTX_GI = 4242\nCVTMP = VMTX_GI	自动生成：GLOBAL 整数：赋值后读回		int:4242	
+VAR_MATRIX_GLOBAL_INT_RESTORED	var	call	VMTX_GI = VMTX_SNAP_I\nCVTMP = VMTX_GI	自动生成：GLOBAL 整数：赋值后读回（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_GLOBAL_STR	var	call	VMTX_SNAP_S '= VMTX_GS\nVMTX_GS '= "全局"\nCVTMP_S '= VMTX_GS	自动生成：GLOBAL 字符串：赋值后读回		str:全局	
+VAR_MATRIX_GLOBAL_STR_RESTORED	var	call	VMTX_GS '= VMTX_SNAP_S\nCVTMP_S '= VMTX_GS	自动生成：GLOBAL 字符串：赋值后读回（还原后读回原值）		same:VMTX_SNAP_S	
+VAR_MATRIX_SAVEGLOBAL_ROUNDTRIP	var	call	VMTX_SNAP_I = VMTX_GI\nVMTX_GI = 731\nVMTX_I = 41\nSAVEGLOBAL\nVMTX_GI = 0\nVMTX_I = 99\nLOADGLOBAL\nCVTMP = (VMTX_GI == 731 && VMTX_I == 99)	自动生成：SAVEGLOBAL/LOADGLOBAL 恢复 GLOBAL，不恢复普通广域变量		int:1	
+VAR_MATRIX_SAVEGLOBAL_ROUNDTRIP_RESTORED	var	call	VMTX_GI = VMTX_SNAP_I\nCVTMP = VMTX_GI	自动生成：SAVEGLOBAL/LOADGLOBAL 恢复 GLOBAL，不恢复普通广域变量（还原后读回原值）		same:VMTX_SNAP_I	
+DYN_SCOPE	var	call	VMTX_SNAP_I = CVTMP\nCVTMP = VMTX_DYNAMIC_SCOPE_SMOKE()\nCVTMP += VMTX_DYNAMIC_SCOPE_SMOKE()	自动生成：C# DYNAMIC 局部变量每次调用初始化为 0；返回值为 1 的两次调用累加为 2		int:2	
+DYN_SCOPE_RESTORED	var	call	CVTMP = VMTX_SNAP_I\nCVTMP = CVTMP	自动生成：C# DYNAMIC 局部变量每次调用初始化为 0；返回值为 1 的两次调用累加为 2（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_CONST_SCALAR_READ	var	call	CVTMP = VMTX_CI	自动生成：常量标量：读回声明值		int:77	
+VAR_MATRIX_CONST_1D_READ	var	call	CVTMP = VMTX_CI1:2	自动生成：常量 1 维：逐元素读回（:2 = 第三个字面量）		int:33	
+VAR_MATRIX_CONST_STR_READ	var	call	CVTMP_S '= VMTX_CS:1	自动生成：常量字符串 1 维：逐元素读回		str:乙	
+VAR_MATRIX_VARSIZE_1D	var	call	CVTMP = VARSIZE("VMTX_I1")	自动生成：VARSIZE：字面量名字取尺寸		int:8	
+VAR_MATRIX_VARSIZE_2D	var	call	CVTMP = VARSIZE("VMTX_I2", 0)	自动生成：VARSIZE：二维数组按轴取尺寸		int:4	
+VAR_MATRIX_UNWRITTEN_READ	var	call	CVTMP = VMTX_I1:7	自动生成：未被写过的下标读回 0（不是脏值）		int:0	
+VAR_MATRIX_CASE_INSENSITIVE	var	call	VMTX_SNAP_I = vmtx_i\nvmtx_i = 4242\nCVTMP = VMTX_I	自动生成：标识符大小写不敏感：小写写入、大写读回		int:4242	
+VAR_MATRIX_CASE_INSENSITIVE_RESTORED	var	call	vmtx_i = VMTX_SNAP_I\nCVTMP = vmtx_i	自动生成：标识符大小写不敏感：小写写入、大写读回（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_DYNAMIC_INT	var	call	VMTX_SNAP_I = VMTX_DYN:5\nVMTX_DYN:5 = 4242\nCVTMP = VMTX_DYN:5	自动生成：DYNAMIC 整数数组：赋值后读回		int:4242	
+VAR_MATRIX_DYNAMIC_INT_RESTORED	var	call	VMTX_DYN:5 = VMTX_SNAP_I\nCVTMP = VMTX_DYN:5	自动生成：DYNAMIC 整数数组：赋值后读回（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_DYNAMIC_STR	var	call	VMTX_SNAP_S '= VMTX_DYNS:5\nVMTX_DYNS:5 '= "动态"\nCVTMP_S '= VMTX_DYNS:5	自动生成：DYNAMIC 字符串数组：赋值后读回		str:动态	
+VAR_MATRIX_DYNAMIC_STR_RESTORED	var	call	VMTX_DYNS:5 '= VMTX_SNAP_S\nCVTMP_S '= VMTX_DYNS:5	自动生成：DYNAMIC 字符串数组：赋值后读回（还原后读回原值）		same:VMTX_SNAP_S	
+VAR_MATRIX_DYNAMIC_VARSIZE	var	call	VMTX_SNAP_I = CVTMP\nCVTMP = VARSIZE("VMTX_DYN")	自动生成：DYNAMIC 数组：VARSIZE 反映声明尺寸		int:16	
+VAR_MATRIX_DYNAMIC_VARSIZE_RESTORED	var	call	CVTMP = VMTX_SNAP_I\nCVTMP = CVTMP	自动生成：DYNAMIC 数组：VARSIZE 反映声明尺寸（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_DYNAMIC_SCOPE_RESET	var	call	VMTX_SNAP_I = CVTMP\nCVTMP = VMTX_DYNAMIC_SCOPE_SMOKE()\nCVTMP += VMTX_DYNAMIC_SCOPE_SMOKE()\nCVTMP += (VARSIZE("VMTX_DYN") == 16)	自动生成：C# VariableToken ScopeIn/ScopeOut：DYNAMIC 函数局部数组每次进入重新初始化；声明尺寸固定，沒有 VARRESET/运行期缩放指令		int:3	
+VAR_MATRIX_DYNAMIC_SCOPE_RESET_RESTORED	var	call	CVTMP = VMTX_SNAP_I\nCVTMP = CVTMP	自动生成：C# VariableToken ScopeIn/ScopeOut：DYNAMIC 函数局部数组每次进入重新初始化；声明尺寸固定，沒有 VARRESET/运行期缩放指令（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_DYNAMIC_VARSET_RANGE	var	call	VMTX_SNAP_I = VMTX_DYN:5\nVMTX_DYN:5 = 4242\nVARSET VMTX_DYN, 7, 0, 4\nCVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 4242 && VMTX_DYN:2 == 7)	自动生成：C# VARSET 只填充指定半开区间，不改变 DYNAMIC 数组长度，区间外旧值保留		int:1	
+VAR_MATRIX_DYNAMIC_VARSET_RANGE_RESTORED	var	call	VMTX_DYN:5 = VMTX_SNAP_I\nCVTMP = VMTX_DYN:5	自动生成：C# VARSET 只填充指定半开区间，不改变 DYNAMIC 数组长度，区间外旧值保留（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_DYNAMIC_VARSET_ALL	var	call	VMTX_SNAP_I = VMTX_DYN:5\nVMTX_DYN:5 = 4242\nVARSET VMTX_DYN, 0\nCVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 0)	自动生成：C# VARSET 全范围置零，不会调整 DYNAMIC 数组尺寸；VARRESET 未在 C# FunctionIdentifier 注册，DYNAMIC 声明尺寸固定，不能运行期缩容或扩容		int:1	
+VAR_MATRIX_DYNAMIC_VARSET_ALL_RESTORED	var	call	VMTX_DYN:5 = VMTX_SNAP_I\nCVTMP = VMTX_DYN:5	自动生成：C# VARSET 全范围置零，不会调整 DYNAMIC 数组尺寸；VARRESET 未在 C# FunctionIdentifier 注册，DYNAMIC 声明尺寸固定，不能运行期缩容或扩容（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_DYNAMIC_FIXED_SIZE_READ	var	call	VMTX_SNAP_I = VMTX_DYN:5\nVMTX_DYN:5 = 4242\nVARSET VMTX_DYN, 7, 0, 4\nCVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 4242 && VMTX_DYN:2 == 7)	自动生成：C# UserDefinedVariableToken 尺寸来自声明 Lengths；VARSET 改值但不改尺寸，旧元素保留可读；没有 VARRESET 指令或运行期缩容操作		int:1	
+VAR_MATRIX_DYNAMIC_FIXED_SIZE_READ_RESTORED	var	call	VMTX_DYN:5 = VMTX_SNAP_I\nCVTMP = VMTX_DYN:5	自动生成：C# UserDefinedVariableToken 尺寸来自声明 Lengths；VARSET 改值但不改尺寸，旧元素保留可读；没有 VARRESET 指令或运行期缩容操作（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_VARSIZE_EXPR_NAME	var	call	CVTMP = VARSIZE(VMTX_I1)	自动生成：VARSIZE 以变量表达式作为名字实参		int:8	
+VAR_MATRIX_FORMATTED_NAME	var	call	VMTX_SNAP_I = VMTX_SELECTOR\nVMTX_SELECTOR = 2\nVMTX_I2:2:4 = 919\nCVTMP = VARSIZE(@"VMTX_I%VMTX_SELECTOR%") + (VMTX_I2:2:4 == 919)	自动生成：C# FormatPercent 用变量值替换 %VMTX_SELECTOR%，VARSIZE 查询 VMTX_I2 首维为 4，再加元素比较值 1		int:5	
+VAR_MATRIX_FORMATTED_NAME_RESTORED	var	call	VMTX_SELECTOR = VMTX_SNAP_I\nCVTMP = VMTX_SELECTOR	自动生成：C# FormatPercent 用变量值替换 %VMTX_SELECTOR%，VARSIZE 查询 VMTX_I2 首维为 4，再加元素比较值 1（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_VARSIZE_STRING_NAME	var	call	CVTMP = VARSIZE("VMTX_I1")	自动生成：VARSIZE 以字符串字面量作为名字实参		int:8	
+VAR_MATRIX_ARRAYCOPY_VAR_NAME	var	call	VMTX_SNAP_I = VMTX_I1:3\nVMTX_I1:3 = 731\nVMTX_ARRAY_NAME '= "VMTX_I1"\nARRAYCOPY VMTX_ARRAY_NAME, "VMTX_I1_COPY"\nCVTMP = VMTX_I1_COPY:3	自动生成：C# ARRAYCOPY 接受字符串变量名表达式；变量实参动态解析源和目标数组名		int:731	
+VAR_MATRIX_ARRAYCOPY_VAR_NAME_RESTORED	var	call	VMTX_I1:3 = VMTX_SNAP_I\nCVTMP = VMTX_I1:3	自动生成：C# ARRAYCOPY 接受字符串变量名表达式；变量实参动态解析源和目标数组名（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_ARRAYCOPY_EXPR_NAME	var	call	VMTX_SNAP_I = VMTX_I1:3\nVMTX_I1:3 = 732\nARRAYCOPY "VMTX_" + "I1", "VMTX_" + "I1_COPY"\nCVTMP = VMTX_I1_COPY:3	自动生成：C# ARRAYCOPY 对字符串表达式求值并按结果查找源与目标数组名		int:732	
+VAR_MATRIX_ARRAYCOPY_EXPR_NAME_RESTORED	var	call	VMTX_I1:3 = VMTX_SNAP_I\nCVTMP = VMTX_I1:3	自动生成：C# ARRAYCOPY 对字符串表达式求值并按结果查找源与目标数组名（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_ARRAYCOPY_FORMAT_NAME	var	call	VMTX_SNAP_I = VMTX_SELECTOR\nVMTX_SELECTOR = 2\nVMTX_I2:2:4 = 733\nARRAYCOPY @"VMTX_I%VMTX_SELECTOR%", @"VMTX_I%VMTX_SELECTOR%_COPY"\nCVTMP = VMTX_I2_COPY:2:4	自动生成：C# ARRAYCOPY 对格式化字符串执行 %VMTX_SELECTOR% 替换后查找源与目标数组名		int:733	
+VAR_MATRIX_ARRAYCOPY_FORMAT_NAME_RESTORED	var	call	VMTX_SELECTOR = VMTX_SNAP_I\nCVTMP = VMTX_SELECTOR	自动生成：C# ARRAYCOPY 对格式化字符串执行 %VMTX_SELECTOR% 替换后查找源与目标数组名（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_UNDERSCORE_DIGITS	var	call	VMTX_SNAP_I = VMTX_I2:2:4\nVMTX_I2:2:4 = 918\nCVTMP = VMTX_I2:2:4	自动生成：标识符下划线与数字组合及二维边界内访问		int:918	
+VAR_MATRIX_UNDERSCORE_DIGITS_RESTORED	var	call	VMTX_I2:2:4 = VMTX_SNAP_I\nCVTMP = VMTX_I2:2:4	自动生成：标识符下划线与数字组合及二维边界内访问（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_VARSET_RANGE	var	call	VMTX_SNAP_I = VMTX_I1:2\nVMTX_I1:2 = 91\nVARSET VMTX_I1, 0, 0, 8\nCVTMP = VMTX_I1:2	自动生成：VARSET 指定全数组填零		int:0	
+VAR_MATRIX_VARSET_RANGE_RESTORED	var	call	VMTX_I1:2 = VMTX_SNAP_I\nCVTMP = VMTX_I1:2	自动生成：VARSET 指定全数组填零（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_MATRIX_CHARACTER_FAMILY	var	call	VMTX_SNAP_I = VMTX_CHARCOUNT\nVMTX_CHARCOUNT = CHARANUM\nADDCHARA 0\nVMTX_CHARID = CHARANUM - 1\nTARGET = VMTX_CHARID\nBASE = 101\nMAXBASE = 102\nABL = 103\nTALENT = 104\nEXP = 105\nMARK = 106\nPALAM = 107\nCFLAG:1 = 108\nCSTR:1 '= "角色字符串"\nNAME '= "角色名"\nCALLNAME '= "呼び名"\nCDFLAG:VMTX_CHARID:0:0 = 109\nCVTMP = (BASE == 101 && MAXBASE == 102 && ABL == 103 && TALENT == 104 && EXP == 105 && MARK == 106 && PALAM == 107 && CFLAG:1 == 108 && CDFLAG:VMTX_CHARID:0:0 == 109 && CSTR:1 == "角色字符串" && NAME == "角色名" && CALLNAME == "呼び名")\nDELCHARA VMTX_CHARID\nCVTMP += (CHARANUM == VMTX_CHARCOUNT)	自动生成：角色变量全族与 CDFLAG 第二维；临时 ADDCHARA/DELCHARA 前后 CHARANUM 恢复；单下标使用 TARGET		int:2	
+VAR_MATRIX_CHARACTER_FAMILY_RESTORED	var	call	VMTX_CHARCOUNT = VMTX_SNAP_I\nCVTMP = VMTX_CHARCOUNT	自动生成：角色变量全族与 CDFLAG 第二维；临时 ADDCHARA/DELCHARA 前后 CHARANUM 恢复；单下标使用 TARGET（还原后读回原值）		same:VMTX_SNAP_I	
+VAR_STORE_DT_CREATE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：创建后可查询到存在		int:1	
+VAR_STORE_DT_CREATE_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：创建后可查询到存在（释放后状态还原）		int:0	
+VAR_STORE_DT_CREATE_AGAIN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_CREATE("VMTX_DT")	自动生成：数据表：重复创建返回 0（幂等）		int:0	
+VAR_STORE_DT_CREATE_AGAIN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：重复创建返回 0（幂等）（释放后状态还原）		int:0	
+VAR_STORE_DT_ROW	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_ROW_LENGTH("VMTX_DT")	自动生成：数据表：加一行后行数为 1		int:1	
+VAR_STORE_DT_ROW_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：加一行后行数为 1（释放后状态还原）		int:0	
+VST_CLEAR	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_CLEAR("VMTX_DT")\nCVTMP = DT_ROW_LENGTH("VMTX_DT")	自动生成：数据表：清空后行数为 0		int:0	
+VST_CLEAR_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：清空后行数为 0（释放后状态还原）		int:0	
+VST_DT_COLUMN_LENGTH	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_COLUMN_LENGTH("VMTX_DT")	自动生成：数据表：内置 id 列加自定义列共 2 列		int:2	
+VST_DT_COLUMN_LENGTH_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：内置 id 列加自定义列共 2 列（释放后状态还原）		int:0	
+VST_DT_COLUMN_NAMES	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_COLUMN_NAMES("VMTX_DT", SMOKE_STR)\nCVTMP_S '= SMOKE_STR:0	自动生成：数据表：列名 REF 数组首项为 id		str:id	
+VST_DT_COLUMN_NAMES_RELEASED	var	call	CVTMP = DT_COLUMN_NAMES("VMTX_DT", SMOKE_STR)\nCVTMP_S '= SMOKE_STR:0\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：列名 REF 数组首项为 id（释放后状态还原）		str:id	
+VST_DT_NOCASE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "Name", "string")\nCVTMP = DT_NOCASE("VMTX_DT", 1)\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "NAME")	数据表：NOCASE 开启后通过大写列名查得 string 类型码 5		int:5	
+VST_DT_NOCASE_RELEASED	var	call	CVTMP = DT_NOCASE("VMTX_DT", 0)\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "Name")\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：NOCASE 后列名查找忽略大小写（释放后状态还原）		int:1	
+VST_ROW_SET	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nSMOKE_FLAG:0 = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_ROW_SET("VMTX_DT", SMOKE_FLAG:0, "c0", 29)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：按行 id 更新单元格后读回新值		int:29	
+VST_ROW_SET_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：按行 id 更新单元格后读回新值（释放后状态还原）		int:0	
+VST_ROW_REMOVE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_ROW_REMOVE("VMTX_DT", CVTMP)\nCVTMP = DT_ROW_LENGTH("VMTX_DT")	自动生成：数据表：按行 id 删除后行数为 0		int:0	
+VST_ROW_REMOVE_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：按行 id 删除后行数为 0（释放后状态还原）		int:0	
+VST_DT_CELL_GETS	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "string")\nSMOKE_FLAG:0 = DT_ROW_ADD("VMTX_DT", "c0", "hello")\nCVTMP_S '= DT_CELL_GETS("VMTX_DT", SMOKE_FLAG:0, "c0", 1)	自动生成：数据表：按行 id 读取字符串单元格		str:hello	
+VST_DT_CELL_GETS_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：按行 id 读取字符串单元格（释放后状态还原）		int:1	
+VST_DT_CELL_ISNULL	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "string")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_ISNULL("VMTX_DT", 0, "c0")	自动生成：数据表：未写入单元格为 null		int:1	
+VST_DT_CELL_ISNULL_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：未写入单元格为 null（释放后状态还原）		int:1	
+VST_DT_SELECT	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 29)\nCVTMP = DT_SELECT("VMTX_DT", "c0 = 29", , LOCAL)	自动生成：数据表：筛选返回匹配行数		int:1	
+VST_DT_SELECT_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：筛选返回匹配行数（释放后状态还原）		int:1	
+VST_DT_COLUMN_OPTIONS	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nDT_COLUMN_OPTIONS "VMTX_DT", "c0", DEFAULT = 23\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：列默认值用于新行		int:23	
+VST_DT_COLUMN_OPTIONS_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：列默认值用于新行（释放后状态还原）		int:1	
+VST_DT_COLUMN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "c0")	数据表：省略类型时列默认为 string，C# TypeToInt 返回 5		int:5	
+VST_DT_COLUMN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	数据表：释放后数据表不存在		int:0	
+VAR_STORE_DT_COLUMN_REMOVE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_COLUMN_REMOVE("VMTX_DT", "c0")\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "c0")	自动生成：数据表：删列后不存在		int:0	
+VAR_STORE_DT_COLUMN_REMOVE_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：删列后不存在（释放后状态还原）		int:0	
+VST_DT_CELL_SET	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 4242)	自动生成：数据表：写单元格成功返回 1		int:1	
+VST_DT_CELL_SET_RELEASED	var	call	CVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 0)\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写单元格成功返回 1（释放后状态还原）		int:1	
+VST_DT_CELL_GET	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 4242)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：写后读回同一单元格		int:4242	
+VST_DT_CELL_GET_RELEASED	var	call	CVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 0)\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写后读回同一单元格（释放后状态还原）		int:1	
+VST_DT_CELL_SET_ID	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", CVTMP, "c0", 4242, 1)	自动生成：数据表：按行 id 写单元格		int:1	
+VST_DT_CELL_SET_ID_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：按行 id 写单元格（释放后状态还原）		int:1	
+VST_DT_CELL_GET_ID	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nSMOKE_FLAG:0 = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", SMOKE_FLAG:0, "c0", 4242, 1)\nCVTMP = DT_CELL_GET("VMTX_DT", SMOKE_FLAG:0, "c0", 1)	自动生成：数据表：按行 id 读单元格		int:4242	
+VST_DT_CELL_GET_ID_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：按行 id 读单元格（释放后状态还原）		int:1	
+VST_DT_CELL_SET_BAD_COLUMN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "missing", 4242)	自动生成：数据表：写入不存在的列返回 -3		int:-3	
+VST_DT_CELL_SET_BAD_COLUMN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写入不存在的列返回 -3（释放后状态还原）		int:1	
+VST_DT_CELL_SET_BAD_ROW	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_CELL_SET("VMTX_DT", 9, "c0", 4242)	自动生成：数据表：写入不存在的行返回 -3		int:-3	
+VST_DT_CELL_SET_BAD_ROW_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写入不存在的行返回 -3（释放后状态还原）		int:1	
+VST_DT_CELL_SET_ID_COLUMN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "id", 4242)	自动生成：数据表：id 列不可写，返回 0		int:0	
+VST_DT_CELL_SET_ID_COLUMN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：id 列不可写，返回 0（释放后状态还原）		int:1	
+VST_DT_CELL_SET_TYPE_MISMATCH	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", "wrong")	自动生成：数据表：值类型错误返回 -2		int:-2	
+VST_DT_CELL_SET_TYPE_MISMATCH_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：值类型错误返回 -2（释放后状态还原）		int:1	
+VAR_STORE_DT_CELL_RESTORE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 4242)\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 0)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：写回原值后读回 0（可还原）		int:0	
+VAR_STORE_DT_CELL_RESTORE_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写回原值后读回 0（可还原）（释放后状态还原）		int:1	
+VAR_STORE_XML_DOCUMENT	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>v0</a></root>")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：加载文档后可查询到存在		int:1	
+VAR_STORE_XML_DOCUMENT_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：加载文档后可查询到存在（释放后状态还原）		int:0	
+VST_XML_GET	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")\nCVTMP_S '= ""\nCVTMP = XML_GET(0, "/root/a", CVTMP_S, 1)	自动生成：XML：按路径读回原文本		str:v0	
+VST_XML_GET_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：按路径读回原文本（释放后状态还原）		int:1	
+VST_XML_SET	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")\nCVTMP = XML_SET(0, "/root/a", "v1")	自动生成：XML：写节点成功返回 1		int:1	
+VST_XML_SET_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：写节点成功返回 1（释放后状态还原）		int:1	
+VST_XML_RT	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")\nCVTMP = XML_SET(0, "/root/a", "v1")\nCVTMP = XML_GET(0, "/root/a", 1, 1)\nCVTMP_S '= RESULTS:0	自动生成：XML：写后读回新文本		str:v1	
+VST_XML_RT_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：写后读回新文本（释放后状态还原）		int:1	
+VST_XML_RESTORE	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")\nCVTMP = XML_SET(0, "/root/a", "v1")\nCVTMP = XML_SET(0, "/root/a", "v0")\nCVTMP = XML_GET(0, "/root/a", 1, 1)\nCVTMP_S '= RESULTS:0	自动生成：XML：写回原文本后读回原值（可还原）		str:v0	
+VST_XML_RESTORE_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：写回原文本后读回原值（可还原）（释放后状态还原）		int:1	
+VST_DT_XML_ROUNDTRIP	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 37)\nCVTMP_S '= DT_TOXML("VMTX_DT", SMOKE_STR:0)\nCVTMP = DT_CLEAR("VMTX_DT")\nCVTMP = DT_FROMXML("VMTX_DT", SMOKE_STR:0, CVTMP_S)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：导出 XML、清空并导入后读回单元格		int:37	
+VST_DT_XML_ROUNDTRIP_RELEASED	var	call	CVTMP = DT_CLEAR("VMTX_DT")\nCVTMP = DT_ROW_LENGTH("VMTX_DT")\nCVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：导出 XML、清空并导入后读回单元格（释放后状态还原）		int:0	
+VST_XML_ADDNODE	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>old</a></root>")\nCVTMP = XML_ADDNODE(0, "/root/a", "<b>new</b>")\nCVTMP = XML_GET(0, "/root/a/b", CVTMP_S, 1)	自动生成：XML：在目标节点后添加节点		str:new	
+VST_XML_ADDNODE_RELEASED	var	call	CVTMP = XML_RELEASE(0)\nCVTMP = XML_EXIST(0)	自动生成：XML：在目标节点后添加节点（释放后状态还原）		int:0	
+VST_XML_ADDNODE_BYNAME	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</a></root>")\nCVTMP = XML_ADDNODE_BYNAME("VMTX_XML", "/root/a", "<b>new</b>")\nCVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a/b", CVTMP_S, 1)	自动生成：XML：按文档名添加节点		str:new	
+VST_XML_ADDNODE_BYNAME_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：按文档名添加节点（释放后状态还原）		int:0	
+VST_XML_ADDATTRIBUTE_RETURN	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>old</a></root>")\nCVTMP = XML_ADDATTRIBUTE(0, "//a", "key", "value")	自动生成：XML：添加属性（返回值）		int:1	
+VST_XML_ADDATTRIBUTE	var	call	CVTMP = XML_GET(0, "/root/a/@key", CVTMP_S, 0)	自动生成：XML：添加属性		str:value	
+VST_XML_ADDATTRIBUTE_RELEASED	var	call	CVTMP = XML_RELEASE(0)\nCVTMP = XML_EXIST(0)	自动生成：XML：添加属性（释放后状态还原）		int:0	
+VST_XML_ADDATTRIBUTE_BYNAME_RETURN	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</a></root>")\nCVTMP = XML_ADDATTRIBUTE_BYNAME("VMTX_XML", "//a", "key", "value")	自动生成：XML：按文档名添加属性（返回值）		int:1	
+VST_XML_ADDATTRIBUTE_BYNAME	var	call	CVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a/@key", CVTMP_S, 0)	自动生成：XML：按文档名添加属性		str:value	
+VST_XML_ADDATTRIBUTE_BYNAME_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：按文档名添加属性（释放后状态还原）		int:0	
+VST_XML_GET_BYNAME	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>named</a></root>")\nCVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a", CVTMP_S, 1)	自动生成：XML：按文档名读取节点文本		str:named	
+VST_XML_GET_BYNAME_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")	自动生成：XML：按文档名读取节点文本（释放后状态还原）		int:1	
+VST_XML_SET_BYNAME	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</a></root>")\nCVTMP = XML_SET_BYNAME("VMTX_XML", "/root/a", "new")\nCVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a", CVTMP_S, 1)	自动生成：XML：按文档名写节点文本		str:new	
+VST_XML_SET_BYNAME_RELEASED	var	call	CVTMP = XML_SET_BYNAME("VMTX_XML", "/root/a", "old")\nCVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a", CVTMP_S, 1)\nCVTMP = XML_RELEASE("VMTX_XML")	自动生成：XML：按文档名写节点文本（释放后状态还原）		str:old	
+VST_XML_REMOVENODE_RETURN	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>old</a></root>")\nCVTMP = XML_REMOVENODE(0, "//a")	自动生成：XML：移除节点（返回值）		int:1	
+VST_XML_REMOVENODE	var	call	CVTMP = XML_GET(0, "/root/a")	自动生成：XML：移除节点		int:0	
+VST_XML_REMOVENODE_RELEASED	var	call	CVTMP = XML_RELEASE(0)\nCVTMP = XML_EXIST(0)	自动生成：XML：移除节点（释放后状态还原）		int:0	
+VST_XML_REMOVENODE_BYNAME_RETURN	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</a></root>")\nCVTMP = XML_REMOVENODE_BYNAME("VMTX_XML", "//a")	自动生成：XML：按文档名移除节点（返回值）		int:1	
+VST_XML_REMOVENODE_BYNAME	var	call	CVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a")	自动生成：XML：按文档名移除节点		int:0	
+VST_XML_REMOVENODE_BYNAME_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：按文档名移除节点（释放后状态还原）		int:0	
+VST_XML_REMOVEATTRIBUTE_RETURN	var	call	CVTMP = XML_DOCUMENT(0, "<root><a key='value'>old</a></root>")\nCVTMP = XML_REMOVEATTRIBUTE(0, "//a/@key")	自动生成：XML：移除属性（返回值）		int:1	
+VST_XML_REMOVEATTRIBUTE	var	call	CVTMP = XML_GET(0, "/root/a/@key")	自动生成：XML：移除属性		int:0	
+VST_XML_REMOVEATTRIBUTE_RELEASED	var	call	CVTMP = XML_RELEASE(0)\nCVTMP = XML_EXIST(0)	自动生成：XML：移除属性（释放后状态还原）		int:0	
+VST_XML_REMOVEATTRIBUTE_BYNAME_RETURN	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a key='value'>old</a></root>")\nCVTMP = XML_REMOVEATTRIBUTE_BYNAME("VMTX_XML", "//a/@key")	自动生成：XML：按文档名移除属性（返回值）		int:1	
+VST_XML_REMOVEATTRIBUTE_BYNAME	var	call	CVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a/@key")	自动生成：XML：按文档名移除属性		int:0	
+VST_XML_REMOVEATTRIBUTE_BYNAME_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：按文档名移除属性（释放后状态还原）		int:0	
+VST_XML_REPLACE	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>old</a></root>")\nCVTMP = XML_REPLACE(0, "/root/a", "<b>new</b>")\nCVTMP = XML_GET(0, "/root/b", CVTMP_S, 1)	自动生成：XML：替换目标节点		str:new	
+VST_XML_REPLACE_RELEASED	var	call	CVTMP = XML_RELEASE(0)\nCVTMP = XML_EXIST(0)	自动生成：XML：替换目标节点（释放后状态还原）		int:0	
+VST_XML_REPLACE_BYNAME	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</a></root>")\nCVTMP = XML_REPLACE_BYNAME("VMTX_XML", "/root/a", "<b>new</b>")\nCVTMP = XML_GET_BYNAME("VMTX_XML", "/root/b", CVTMP_S, 1)	自动生成：XML：按文档名替换目标节点		str:new	
+VST_XML_REPLACE_BYNAME_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：按文档名替换目标节点（释放后状态还原）		int:0	
+VST_XML_TOSTR	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>marker</a></root>")\nCVTMP_S '= XML_TOSTR(0)	自动生成：XML：整棵树序列化精确值		str:<root><a>marker</a></root>	
+VST_XML_TOSTR_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：整棵树序列化精确值（释放后状态还原）		int:1	
+BATTLE_TAG_SHAPE	func	call	CVTMP_S '= TAG_PRINT_SHAPE(@"@C:{1}@@B:7@[3] 斬撃@/B@@/C@", 20, 1)\nCVTMP = CVTMP_S != "" && FuncTagSetText_GetPrintLength(CVTMP_S) == 20 && STRFINDU(CVTMP_S, "@B:7@") >= 0	FL3.8 Function_TagSetText/Function_String ERB 原样夹具；C# StrForm/RETURNF/ARRAYCOPY 语义		int:1	
+BATTLE_TAG_HTML	func	call	CVTMP_S '= CONV_TAG2H(TAG_PRINT_SHAPE(@"@C:{1}@@B:7@[3] 斬撃@/B@@/C@", 20, 1))\nCVTMP = STRFINDU(CVTMP_S, "<button value='7'>[3] 斬撃</button>") >= 0	FL3.8 Function_TagSetText/Function_String ERB 原样夹具；C# StrForm/RETURNF/ARRAYCOPY 语义		int:1	
+BATTLE_TAG_NESTED	func	call	CVTMP_S '= BATTLE_TAG_SHAPE()\nCVTMP = CVTMP_S != "" && FuncTagSetText_GetPrintLength(CVTMP_S) == 20 && STRFINDU(CVTMP_S, "[3] 斬撃") >= 0	FL3.8 Function_TagSetText/Function_String ERB 原样夹具；C# StrForm/RETURNF/ARRAYCOPY 语义		int:1	
+BATTLE_DYNAMIC_NAME	var	call	CVTMP_S '= BATTLE_DYNAMIC_NAME()	FL3.8 Function_TagSetText/Function_String ERB 原样夹具；C# StrForm/RETURNF/ARRAYCOPY 语义		str:勇者の攻撃	
+BATTLE_CALL_SCOPE	var	call	CALL BATTLE_DRAW_CALL()\nCVTMP_S '= RESULTS:1	普通 CALL 首实参调用用户函数后，次实参仍读取调用者私有 DYNAMIC 字符串		str:勇者の攻撃	
+BATTLE_CALL_RESULTS	var	call	CALL BATTLE_DRAW_CALL()\nCVTMP = RESULTS:0 != "" && FuncTagSetText_GetPrintLength(RESULTS:0) == 20	嵌套 CALL 绘制链写回 RESULTS:0		int:1	
+BATTLE_ACCUMULATE	var	call	CALL BATTLE_DRAW_ACCUMULATE()\nCVTMP = RESULTS:0 != "" && STRFINDU(RESULTS:0, "<button value='7'>[3] 斬撃</button>") >= 0 && RESULTS:1 == "勇者の攻撃"	战斗普通 CALL 后私有 DYNAMIC 累加用户函数返回值并写回 RESULTS		int:1	
+BATTLE_TABLE_LABELS	func	call	CALL BATTLE_TABLE_DRAW()\nCVTMP = STRFINDU(RESULTS:0, "<button value='slot3'>[3] 突撃</button>") >= 0 && STRFINDU(RESULTS:0, "<button value='slot4'>[3] 斬撃</button>") >= 0 && STRFINDU(RESULTS:0, "除外") < 0 && RESULTS:2 == "描画完了"	战斗 DT_SELECT 私有数组、行ID传参、排序筛选与 RESULTS 写回		int:1	
+BATTLE_TABLE_NAME	var	call	CALL BATTLE_TABLE_DRAW()\nCVTMP_S '= RESULTS:1	战斗 DT_CELL_GETS 按行ID读取私有 DYNAMIC 主体名后插值		str:勇者の攻撃	
+BATTLE_ORDER_LABELS	func	call	CALL BATTLE_TABLE_DRAW(1)\nCVTMP = STRFINDU(RESULTS:0, "<button value='slot3'>[3] 突撃</button>") >= 0 && STRFINDU(RESULTS:0, "<button value='slot4'>[3] 斬撃</button>") >= 0 && RESULTS:2 == "描画完了"	实际 CLOSE_COMBAT_SET_ORDER 大写 ID 经 DIC_SET/GETINT 后传入绘制；C# DataColumnCollection 按精确名优先、唯一忽略大小写后备解析		int:1	
+BATTLE_ORDER_NAME	var	call	CALL BATTLE_TABLE_DRAW(1)\nCVTMP_S '= RESULTS:1	实际行动列表大写 ID 读取后，DT_CELL_GETS 与私有 DYNAMIC 名字插值必须完整		str:勇者の攻撃	
+BATTLE_COLUMN_LOOKUP	func	call	CALL BATTLE_COLUMN_LOOKUP()\nCVTMP = RESULT	C# DataColumnCollection 列名解析独立于 DT_NOCASE；大写 ID 读取主键，添加大小写别名列返回0，字符串列同样解析		int:1	
+BATTLE_MEMBER_WINDOW	func	call	CALL BATTLE_MEMBER_WINDOW()\nCVTMP = RESULT	原样 CLOSE_COMBAT_DRAW_SKILL_BUTTON 与 XML 技能名称读取；窗口 DT_SELECT 直接传行ID并复制三个 RESULTS，九个按钮及完整标签		int:1	
+BATTLE_XML_PREDICATE	func	call	CALL BATTLE_XML_PREDICATE()\nCVTMP = RESULT	C# SelectNodes 属性等值谓词：单双引号、空值与缺失属性、大小写、字面量内斜线和右括号；精确名称输出		int:1	
+LITERAL_WIDE_LEN	func	call	CVTMP = STRLEN("\\S")	期望来源：C# LangManager.GetStrlenLang（Creator.Method.cs:4239）非ASCII走GetByteCountLang，全角空格按编码=2字节；字符长度为STRLENU		int:2	
 DOC_EXAMPLE_CLEARBIT_1	cmd	call	Y = 255\nCLEARBIT Y, 0, 1   ; 把 Y 的第 0、1 位清零 → Y = 252\nRESULT = Y\n;等价于 Y &= ~(1 << 0)；Y &= ~(1 << 1)	test/data/commands/CLEARBIT.md 示例 1；期望来源：文档示例		int:252	
 DOC_EXAMPLE_INVERTBIT_1	cmd	call	X = 0\nINVERTBIT X, 3      ;X = 0b1000  （第 3 位 0→1）\nINVERTBIT X, 3      ;X = 0       （第 3 位 1→0）\nINVERTBIT X, 0, 2   ;第 0、2 位同时反转 → 0b101\nRESULT = X	test/data/commands/INVERTBIT.md 示例 1；期望来源：文档示例		int:5	
 DOC_EXAMPLE_STRLEN_1	cmd	call	STRLEN "abc"	test/data/commands/STRLEN.md 示例 1；期望来源：文档示例		int:3	
@@ -683,10 +865,10 @@ DOC_EXAMPLE_SUBSTRINGU_1	func	call	CVTMP_S '= SUBSTRINGU("あいうえお", 2, 2
 DOC_EXAMPLE_SUBSTRINGU_2	func	call	CVTMP_S '= SUBSTRINGU("あいう", 1)	test/data/functions/SUBSTRINGU.md 示例 2；期望来源：文档示例		str:いう	
 DOC_EXAMPLE_SUBSTRINGU_3	func	call	CVTMP_S '= SUBSTRINGU("あいう", 5)	test/data/functions/SUBSTRINGU.md 示例 3；期望来源：文档示例		str:	
 DOC_EXAMPLE_TOFULL_1	func	call	CVTMP_S '= TOFULL("ABC123")	test/data/functions/TOFULL.md 示例 1；期望来源：文档示例		str:ＡＢＣ１２３	
-DOC_EXAMPLE_TOFULL_2	func	call	CVTMP_S '= TOFULL("ｱｲｳ")	test/data/functions/TOFULL.md 示例 2；期望来源：文档示例		str:アイウ
+DOC_EXAMPLE_TOFULL_2	func	call	CVTMP_S '= TOFULL("ｱｲｳ")	test/data/functions/TOFULL.md 示例 2；期望来源：文档示例		str:アイウ	
 DOC_EXAMPLE_TOFULL_3	func	call	CVTMP_S '= TOFULL("漢字!")	test/data/functions/TOFULL.md 示例 3；期望来源：文档示例		str:漢字！	
 DOC_EXAMPLE_TOHALF_1	func	call	CVTMP_S '= TOHALF("ＡＢＣ１２３")	test/data/functions/TOHALF.md 示例 1；期望来源：文档示例		str:ABC123	
-DOC_EXAMPLE_TOHALF_2	func	call	CVTMP_S '= TOHALF("アイウ")	test/data/functions/TOHALF.md 示例 2；期望来源：文档示例		str:ｱｲｳ
+DOC_EXAMPLE_TOHALF_2	func	call	CVTMP_S '= TOHALF("アイウ")	test/data/functions/TOHALF.md 示例 2；期望来源：文档示例		str:ｱｲｳ	
 DOC_EXAMPLE_TOHALF_3	func	call	CVTMP_S '= TOHALF("漢字！")	test/data/functions/TOHALF.md 示例 3；期望来源：文档示例		str:漢字!	
 DOC_EXAMPLE_TOINT_1	func	call	CVTMP = TOINT("123")	test/data/functions/TOINT.md 示例 1；期望来源：文档示例		int:123	
 DOC_EXAMPLE_TOINT_2	func	call	CVTMP = TOINT("-45")	test/data/functions/TOINT.md 示例 2；期望来源：文档示例		int:-45	
@@ -752,190 +934,3 @@ DOC_EXAMPLE_表达式解析边界_2	language	call	CVTMP = ABS(-16)	test/data/lan
 DOC_EXAMPLE_表达式解析边界_3	language	call	CVTMP = LIMIT(-7, 0, 10)	test/data/language/表达式解析边界.md 示例 3；期望来源：文档示例		int:0	
 DOC_EXAMPLE_运算符_4	language	call	CVTMP = MAX(1 + 2 * 3, 6)	test/data/language/运算符.md 示例 4；期望来源：文档示例		int:7	
 DOC_EXAMPLE_运算符_5	language	call	CVTMP = MAX(7 / 2, 0)	test/data/language/运算符.md 示例 5；期望来源：文档示例		int:3	
-VAR_MATRIX_INT_SCALAR	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = 4242\nCVTMP = VMTX_I	自动生成：整数标量：赋值后读回		int:4242
-VAR_MATRIX_INT_SCALAR_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：整数标量：赋值后读回（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_REF_SCALAR_WRITEBACK	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = 10\nCALL VMTX_REF_SCALAR, VMTX_I\nCVTMP = VMTX_I	自动生成：REF 整数标量形参写回调用者变量		int:15
-VAR_MATRIX_REF_SCALAR_WRITEBACK_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：REF 整数标量形参写回调用者变量（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_REF_ARRAY_WRITEBACK	var	call	VMTX_SNAP_I = VMTX_I1:2\nVMTX_I1:2 = 10\nCALL VMTX_REF_ARRAY, VMTX_I1\nCVTMP = VMTX_I1:2	自动生成：REF 一维数组形参写回调用者元素		int:15
-VAR_MATRIX_REF_ARRAY_WRITEBACK_RESTORED	var	call	VMTX_I1:2 = VMTX_SNAP_I\nCVTMP = VMTX_I1:2	自动生成：REF 一维数组形参写回调用者元素（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_REFBYNAME_WRITEBACK	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = 10\nCALL VMTX_REF_BYNAME, "VMTX_I"\nCVTMP = VMTX_I	自动生成：REFBYNAME 按字符串变量名绑定并写回调用者变量		int:15
-VAR_MATRIX_REFBYNAME_WRITEBACK_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：REFBYNAME 按字符串变量名绑定并写回调用者变量（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_INT_SCALAR_NEGATIVE	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = -7\nCVTMP = VMTX_I	自动生成：整数标量：负值不被当成无符号		int:-7
-VAR_MATRIX_INT_SCALAR_NEGATIVE_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：整数标量：负值不被当成无符号（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_INT_SCALAR_ARITH	var	call	VMTX_SNAP_I = VMTX_I\nVMTX_I = 3\nVMTX_I += 4\nVMTX_I *= 2\nCVTMP = VMTX_I	自动生成：整数标量：复合赋值序列		int:14
-VAR_MATRIX_INT_SCALAR_ARITH_RESTORED	var	call	VMTX_I = VMTX_SNAP_I\nCVTMP = VMTX_I	自动生成：整数标量：复合赋值序列（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_STR_SCALAR	var	call	VMTX_SNAP_S '= VMTX_S\nVMTX_S '= "字符赋值获取"\nCVTMP_S '= VMTX_S	自动生成：字符串标量：赋值后读回（'= 才是字符串赋值）		str:字符赋值获取
-VAR_MATRIX_STR_SCALAR_RESTORED	var	call	VMTX_S '= VMTX_SNAP_S\nCVTMP_S '= VMTX_S	自动生成：字符串标量：赋值后读回（'= 才是字符串赋值）（还原后读回原值）		same:VMTX_SNAP_S
-VAR_MATRIX_STR_SCALAR_CONCAT	var	call	VMTX_SNAP_S '= VMTX_S\nVMTX_S '= "甲"\nVMTX_S += "乙"\nCVTMP_S '= VMTX_S	自动生成：字符串标量：+= 拼接		str:甲乙
-VAR_MATRIX_STR_SCALAR_CONCAT_RESTORED	var	call	VMTX_S '= VMTX_SNAP_S\nCVTMP_S '= VMTX_S	自动生成：字符串标量：+= 拼接（还原后读回原值）		same:VMTX_SNAP_S
-VAR_MATRIX_INT_1D	var	call	VMTX_SNAP_I = VMTX_I1:3\nVMTX_I1:3 = 4242\nCVTMP = VMTX_I1:3	自动生成：1 维整数：按下标读写		int:4242
-VAR_MATRIX_INT_1D_RESTORED	var	call	VMTX_I1:3 = VMTX_SNAP_I\nCVTMP = VMTX_I1:3	自动生成：1 维整数：按下标读写（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_INT_1D_NEIGHBOR	var	call	VMTX_SNAP_I = VMTX_I1:3\nVMTX_I1:3 = 4242\nCVTMP = VMTX_I1:4	自动生成：1 维整数：相邻下标不被污染		int:0
-VAR_MATRIX_INT_1D_NEIGHBOR_RESTORED	var	call	VMTX_I1:3 = VMTX_SNAP_I\nCVTMP = VMTX_I1:3	自动生成：1 维整数：相邻下标不被污染（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_STR_1D	var	call	VMTX_SNAP_S '= VMTX_S1:3\nVMTX_S1:3 '= "一维"\nCVTMP_S '= VMTX_S1:3	自动生成：1 维字符串：按下标读写		str:一维
-VAR_MATRIX_STR_1D_RESTORED	var	call	VMTX_S1:3 '= VMTX_SNAP_S\nCVTMP_S '= VMTX_S1:3	自动生成：1 维字符串：按下标读写（还原后读回原值）		same:VMTX_SNAP_S
-VAR_MATRIX_INT_2D	var	call	VMTX_SNAP_I = VMTX_I2:1:2\nVMTX_I2:1:2 = 4242\nCVTMP = VMTX_I2:1:2	自动生成：2 维整数：按行列读写		int:4242
-VAR_MATRIX_INT_2D_RESTORED	var	call	VMTX_I2:1:2 = VMTX_SNAP_I\nCVTMP = VMTX_I2:1:2	自动生成：2 维整数：按行列读写（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_INT_2D_TRANSPOSE	var	call	VMTX_SNAP_I = VMTX_I2:1:2\nVMTX_I2:1:2 = 4242\nCVTMP = VMTX_I2:2:1	自动生成：2 维整数：行列不得互换（(1,2) 写入不应出现在 (2,1)）		int:0
-VAR_MATRIX_INT_2D_TRANSPOSE_RESTORED	var	call	VMTX_I2:1:2 = VMTX_SNAP_I\nCVTMP = VMTX_I2:1:2	自动生成：2 维整数：行列不得互换（(1,2) 写入不应出现在 (2,1)）（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_STR_2D	var	call	VMTX_SNAP_S '= VMTX_S2:3:4\nVMTX_S2:3:4 '= "二维"\nCVTMP_S '= VMTX_S2:3:4	自动生成：2 维字符串：按行列读写		str:二维
-VAR_MATRIX_STR_2D_RESTORED	var	call	VMTX_S2:3:4 '= VMTX_SNAP_S\nCVTMP_S '= VMTX_S2:3:4	自动生成：2 维字符串：按行列读写（还原后读回原值）		same:VMTX_SNAP_S
-VAR_MATRIX_INT_3D	var	call	VMTX_SNAP_I = VMTX_I3:1:2:3\nVMTX_I3:1:2:3 = 4242\nCVTMP = VMTX_I3:1:2:3	自动生成：3 维整数：按三维下标读写		int:4242
-VAR_MATRIX_INT_3D_RESTORED	var	call	VMTX_I3:1:2:3 = VMTX_SNAP_I\nCVTMP = VMTX_I3:1:2:3	自动生成：3 维整数：按三维下标读写（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_INT_3D_NEIGHBOR	var	call	VMTX_SNAP_I = VMTX_I3:1:2:3\nVMTX_I3:1:2:3 = 4242\nCVTMP = VMTX_I3:1:3:2	自动生成：3 维整数：维度顺序不得错位		int:0
-VAR_MATRIX_INT_3D_NEIGHBOR_RESTORED	var	call	VMTX_I3:1:2:3 = VMTX_SNAP_I\nCVTMP = VMTX_I3:1:2:3	自动生成：3 维整数：维度顺序不得错位（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_STR_3D	var	call	VMTX_SNAP_S '= VMTX_S3:1:2:3\nVMTX_S3:1:2:3 '= "三维"\nCVTMP_S '= VMTX_S3:1:2:3	自动生成：3 维字符串：按三维下标读写		str:三维
-VAR_MATRIX_STR_3D_RESTORED	var	call	VMTX_S3:1:2:3 '= VMTX_SNAP_S\nCVTMP_S '= VMTX_S3:1:2:3	自动生成：3 维字符串：按三维下标读写（还原后读回原值）		same:VMTX_SNAP_S
-VAR_MATRIX_GLOBAL_INT	var	call	VMTX_SNAP_I = VMTX_GI\nVMTX_GI = 4242\nCVTMP = VMTX_GI	自动生成：GLOBAL 整数：赋值后读回		int:4242
-VAR_MATRIX_GLOBAL_INT_RESTORED	var	call	VMTX_GI = VMTX_SNAP_I\nCVTMP = VMTX_GI	自动生成：GLOBAL 整数：赋值后读回（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_GLOBAL_STR	var	call	VMTX_SNAP_S '= VMTX_GS\nVMTX_GS '= "全局"\nCVTMP_S '= VMTX_GS	自动生成：GLOBAL 字符串：赋值后读回		str:全局
-VAR_MATRIX_GLOBAL_STR_RESTORED	var	call	VMTX_GS '= VMTX_SNAP_S\nCVTMP_S '= VMTX_GS	自动生成：GLOBAL 字符串：赋值后读回（还原后读回原值）		same:VMTX_SNAP_S
-VAR_MATRIX_SAVEGLOBAL_ROUNDTRIP	var	call	VMTX_SNAP_I = VMTX_GI\nVMTX_GI = 731\nVMTX_I = 41\nSAVEGLOBAL\nVMTX_GI = 0\nVMTX_I = 99\nLOADGLOBAL\nCVTMP = (VMTX_GI == 731 && VMTX_I == 99)	自动生成：SAVEGLOBAL/LOADGLOBAL 恢复 GLOBAL，不恢复普通广域变量		int:1
-VAR_MATRIX_SAVEGLOBAL_ROUNDTRIP_RESTORED	var	call	VMTX_GI = VMTX_SNAP_I\nCVTMP = VMTX_GI	自动生成：SAVEGLOBAL/LOADGLOBAL 恢复 GLOBAL，不恢复普通广域变量（还原后读回原值）		same:VMTX_SNAP_I
-DYN_SCOPE	var	call	VMTX_SNAP_I = CVTMP\nCVTMP = VMTX_DYNAMIC_SCOPE_SMOKE()\nCVTMP += VMTX_DYNAMIC_SCOPE_SMOKE()	自动生成：C# DYNAMIC 局部变量每次调用初始化为 0；返回值为 1 的两次调用累加为 2		int:2
-DYN_SCOPE_RESTORED	var	call	CVTMP = VMTX_SNAP_I\nCVTMP = CVTMP	自动生成：C# DYNAMIC 局部变量每次调用初始化为 0；返回值为 1 的两次调用累加为 2（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_CONST_SCALAR_READ	var	call	CVTMP = VMTX_CI	自动生成：常量标量：读回声明值		int:77
-VAR_MATRIX_CONST_1D_READ	var	call	CVTMP = VMTX_CI1:2	自动生成：常量 1 维：逐元素读回（:2 = 第三个字面量）		int:33
-VAR_MATRIX_CONST_STR_READ	var	call	CVTMP_S '= VMTX_CS:1	自动生成：常量字符串 1 维：逐元素读回		str:乙
-VAR_MATRIX_VARSIZE_1D	var	call	CVTMP = VARSIZE("VMTX_I1")	自动生成：VARSIZE：字面量名字取尺寸		int:8
-VAR_MATRIX_VARSIZE_2D	var	call	CVTMP = VARSIZE("VMTX_I2", 0)	自动生成：VARSIZE：二维数组按轴取尺寸		int:4
-VAR_MATRIX_UNWRITTEN_READ	var	call	CVTMP = VMTX_I1:7	自动生成：未被写过的下标读回 0（不是脏值）		int:0
-VAR_MATRIX_CASE_INSENSITIVE	var	call	VMTX_SNAP_I = vmtx_i\nvmtx_i = 4242\nCVTMP = VMTX_I	自动生成：标识符大小写不敏感：小写写入、大写读回		int:4242
-VAR_MATRIX_CASE_INSENSITIVE_RESTORED	var	call	vmtx_i = VMTX_SNAP_I\nCVTMP = vmtx_i	自动生成：标识符大小写不敏感：小写写入、大写读回（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_DYNAMIC_INT	var	call	VMTX_SNAP_I = VMTX_DYN:5\nVMTX_DYN:5 = 4242\nCVTMP = VMTX_DYN:5	自动生成：DYNAMIC 整数数组：赋值后读回		int:4242
-VAR_MATRIX_DYNAMIC_INT_RESTORED	var	call	VMTX_DYN:5 = VMTX_SNAP_I\nCVTMP = VMTX_DYN:5	自动生成：DYNAMIC 整数数组：赋值后读回（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_DYNAMIC_STR	var	call	VMTX_SNAP_S '= VMTX_DYNS:5\nVMTX_DYNS:5 '= "动态"\nCVTMP_S '= VMTX_DYNS:5	自动生成：DYNAMIC 字符串数组：赋值后读回		str:动态
-VAR_MATRIX_DYNAMIC_STR_RESTORED	var	call	VMTX_DYNS:5 '= VMTX_SNAP_S\nCVTMP_S '= VMTX_DYNS:5	自动生成：DYNAMIC 字符串数组：赋值后读回（还原后读回原值）		same:VMTX_SNAP_S
-VAR_MATRIX_DYNAMIC_VARSIZE	var	call	VMTX_SNAP_I = CVTMP\nCVTMP = VARSIZE("VMTX_DYN")	自动生成：DYNAMIC 数组：VARSIZE 反映声明尺寸		int:16
-VAR_MATRIX_DYNAMIC_VARSIZE_RESTORED	var	call	CVTMP = VMTX_SNAP_I\nCVTMP = CVTMP	自动生成：DYNAMIC 数组：VARSIZE 反映声明尺寸（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_DYNAMIC_SCOPE_RESET	var	call	VMTX_SNAP_I = CVTMP\nCVTMP = VMTX_DYNAMIC_SCOPE_SMOKE()\nCVTMP += VMTX_DYNAMIC_SCOPE_SMOKE()\nCVTMP += (VARSIZE("VMTX_DYN") == 16)	自动生成：C# VariableToken ScopeIn/ScopeOut：DYNAMIC 函数局部数组每次进入重新初始化；声明尺寸固定，沒有 VARRESET/运行期缩放指令		int:3
-VAR_MATRIX_DYNAMIC_SCOPE_RESET_RESTORED	var	call	CVTMP = VMTX_SNAP_I\nCVTMP = CVTMP	自动生成：C# VariableToken ScopeIn/ScopeOut：DYNAMIC 函数局部数组每次进入重新初始化；声明尺寸固定，沒有 VARRESET/运行期缩放指令（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_DYNAMIC_VARSET_RANGE	var	call	VMTX_SNAP_I = VMTX_DYN:5\nVMTX_DYN:5 = 4242\nVARSET VMTX_DYN, 7, 0, 4\nCVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 4242 && VMTX_DYN:2 == 7)	自动生成：C# VARSET 只填充指定半开区间，不改变 DYNAMIC 数组长度，区间外旧值保留		int:1
-VAR_MATRIX_DYNAMIC_VARSET_RANGE_RESTORED	var	call	VMTX_DYN:5 = VMTX_SNAP_I\nCVTMP = VMTX_DYN:5	自动生成：C# VARSET 只填充指定半开区间，不改变 DYNAMIC 数组长度，区间外旧值保留（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_DYNAMIC_VARSET_ALL	var	call	VMTX_SNAP_I = VMTX_DYN:5\nVMTX_DYN:5 = 4242\nVARSET VMTX_DYN, 0\nCVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 0)	自动生成：C# VARSET 全范围置零，不会调整 DYNAMIC 数组尺寸；VARRESET 未在 C# FunctionIdentifier 注册，DYNAMIC 声明尺寸固定，不能运行期缩容或扩容		int:1
-VAR_MATRIX_DYNAMIC_VARSET_ALL_RESTORED	var	call	VMTX_DYN:5 = VMTX_SNAP_I\nCVTMP = VMTX_DYN:5	自动生成：C# VARSET 全范围置零，不会调整 DYNAMIC 数组尺寸；VARRESET 未在 C# FunctionIdentifier 注册，DYNAMIC 声明尺寸固定，不能运行期缩容或扩容（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_DYNAMIC_FIXED_SIZE_READ	var	call	VMTX_SNAP_I = VMTX_DYN:5\nVMTX_DYN:5 = 4242\nVARSET VMTX_DYN, 7, 0, 4\nCVTMP = (VARSIZE("VMTX_DYN") == 16 && VMTX_DYN:5 == 4242 && VMTX_DYN:2 == 7)	自动生成：C# UserDefinedVariableToken 尺寸来自声明 Lengths；VARSET 改值但不改尺寸，旧元素保留可读；没有 VARRESET 指令或运行期缩容操作		int:1
-VAR_MATRIX_DYNAMIC_FIXED_SIZE_READ_RESTORED	var	call	VMTX_DYN:5 = VMTX_SNAP_I\nCVTMP = VMTX_DYN:5	自动生成：C# UserDefinedVariableToken 尺寸来自声明 Lengths；VARSET 改值但不改尺寸，旧元素保留可读；没有 VARRESET 指令或运行期缩容操作（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_VARSIZE_EXPR_NAME	var	call	CVTMP = VARSIZE(VMTX_I1)	自动生成：VARSIZE 以变量表达式作为名字实参		int:8
-VAR_MATRIX_FORMATTED_NAME	var	call	VMTX_SNAP_I = VMTX_SELECTOR\nVMTX_SELECTOR = 2\nVMTX_I2:2:4 = 919\nCVTMP = VARSIZE(@"VMTX_I%VMTX_SELECTOR%") + (VMTX_I2:2:4 == 919)	自动生成：C# FormatPercent 用变量值替换 %VMTX_SELECTOR%，VARSIZE 查询 VMTX_I2 首维为 4，再加元素比较值 1		int:5
-VAR_MATRIX_FORMATTED_NAME_RESTORED	var	call	VMTX_SELECTOR = VMTX_SNAP_I\nCVTMP = VMTX_SELECTOR	自动生成：C# FormatPercent 用变量值替换 %VMTX_SELECTOR%，VARSIZE 查询 VMTX_I2 首维为 4，再加元素比较值 1（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_VARSIZE_STRING_NAME	var	call	CVTMP = VARSIZE("VMTX_I1")	自动生成：VARSIZE 以字符串字面量作为名字实参		int:8
-VAR_MATRIX_ARRAYCOPY_VAR_NAME	var	call	VMTX_SNAP_I = VMTX_I1:3\nVMTX_I1:3 = 731\nVMTX_ARRAY_NAME '= "VMTX_I1"\nARRAYCOPY VMTX_ARRAY_NAME, "VMTX_I1_COPY"\nCVTMP = VMTX_I1_COPY:3	自动生成：C# ARRAYCOPY 接受字符串变量名表达式；变量实参动态解析源和目标数组名		int:731
-VAR_MATRIX_ARRAYCOPY_VAR_NAME_RESTORED	var	call	VMTX_I1:3 = VMTX_SNAP_I\nCVTMP = VMTX_I1:3	自动生成：C# ARRAYCOPY 接受字符串变量名表达式；变量实参动态解析源和目标数组名（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_ARRAYCOPY_EXPR_NAME	var	call	VMTX_SNAP_I = VMTX_I1:3\nVMTX_I1:3 = 732\nARRAYCOPY "VMTX_" + "I1", "VMTX_" + "I1_COPY"\nCVTMP = VMTX_I1_COPY:3	自动生成：C# ARRAYCOPY 对字符串表达式求值并按结果查找源与目标数组名		int:732
-VAR_MATRIX_ARRAYCOPY_EXPR_NAME_RESTORED	var	call	VMTX_I1:3 = VMTX_SNAP_I\nCVTMP = VMTX_I1:3	自动生成：C# ARRAYCOPY 对字符串表达式求值并按结果查找源与目标数组名（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_ARRAYCOPY_FORMAT_NAME	var	call	VMTX_SNAP_I = VMTX_SELECTOR\nVMTX_SELECTOR = 2\nVMTX_I2:2:4 = 733\nARRAYCOPY @"VMTX_I%VMTX_SELECTOR%", @"VMTX_I%VMTX_SELECTOR%_COPY"\nCVTMP = VMTX_I2_COPY:2:4	自动生成：C# ARRAYCOPY 对格式化字符串执行 %VMTX_SELECTOR% 替换后查找源与目标数组名		int:733
-VAR_MATRIX_ARRAYCOPY_FORMAT_NAME_RESTORED	var	call	VMTX_SELECTOR = VMTX_SNAP_I\nCVTMP = VMTX_SELECTOR	自动生成：C# ARRAYCOPY 对格式化字符串执行 %VMTX_SELECTOR% 替换后查找源与目标数组名（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_UNDERSCORE_DIGITS	var	call	VMTX_SNAP_I = VMTX_I2:2:4\nVMTX_I2:2:4 = 918\nCVTMP = VMTX_I2:2:4	自动生成：标识符下划线与数字组合及二维边界内访问		int:918
-VAR_MATRIX_UNDERSCORE_DIGITS_RESTORED	var	call	VMTX_I2:2:4 = VMTX_SNAP_I\nCVTMP = VMTX_I2:2:4	自动生成：标识符下划线与数字组合及二维边界内访问（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_VARSET_RANGE	var	call	VMTX_SNAP_I = VMTX_I1:2\nVMTX_I1:2 = 91\nVARSET VMTX_I1, 0, 0, 8\nCVTMP = VMTX_I1:2	自动生成：VARSET 指定全数组填零		int:0
-VAR_MATRIX_VARSET_RANGE_RESTORED	var	call	VMTX_I1:2 = VMTX_SNAP_I\nCVTMP = VMTX_I1:2	自动生成：VARSET 指定全数组填零（还原后读回原值）		same:VMTX_SNAP_I
-VAR_MATRIX_CHARACTER_FAMILY	var	call	VMTX_SNAP_I = VMTX_CHARCOUNT\nVMTX_CHARCOUNT = CHARANUM\nADDCHARA 0\nVMTX_CHARID = CHARANUM - 1\nTARGET = VMTX_CHARID\nBASE = 101\nMAXBASE = 102\nABL = 103\nTALENT = 104\nEXP = 105\nMARK = 106\nPALAM = 107\nCFLAG:1 = 108\nCSTR:1 '= "角色字符串"\nNAME '= "角色名"\nCALLNAME '= "呼び名"\nCDFLAG:VMTX_CHARID:0:0 = 109\nCVTMP = (BASE == 101 && MAXBASE == 102 && ABL == 103 && TALENT == 104 && EXP == 105 && MARK == 106 && PALAM == 107 && CFLAG:1 == 108 && CDFLAG:VMTX_CHARID:0:0 == 109 && CSTR:1 == "角色字符串" && NAME == "角色名" && CALLNAME == "呼び名")\nDELCHARA VMTX_CHARID\nCVTMP += (CHARANUM == VMTX_CHARCOUNT)	自动生成：角色变量全族与 CDFLAG 第二维；临时 ADDCHARA/DELCHARA 前后 CHARANUM 恢复；单下标使用 TARGET		int:2
-VAR_MATRIX_CHARACTER_FAMILY_RESTORED	var	call	VMTX_CHARCOUNT = VMTX_SNAP_I\nCVTMP = VMTX_CHARCOUNT	自动生成：角色变量全族与 CDFLAG 第二维；临时 ADDCHARA/DELCHARA 前后 CHARANUM 恢复；单下标使用 TARGET（还原后读回原值）		same:VMTX_SNAP_I
-VAR_STORE_DT_CREATE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：创建后可查询到存在		int:1
-VAR_STORE_DT_CREATE_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：创建后可查询到存在（释放后状态还原）		int:0
-VAR_STORE_DT_CREATE_AGAIN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_CREATE("VMTX_DT")	自动生成：数据表：重复创建返回 0（幂等）		int:0
-VAR_STORE_DT_CREATE_AGAIN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：重复创建返回 0（幂等）（释放后状态还原）		int:0
-VAR_STORE_DT_ROW	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_ROW_LENGTH("VMTX_DT")	自动生成：数据表：加一行后行数为 1		int:1
-VAR_STORE_DT_ROW_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：加一行后行数为 1（释放后状态还原）		int:0
-VST_CLEAR	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_CLEAR("VMTX_DT")\nCVTMP = DT_ROW_LENGTH("VMTX_DT")	自动生成：数据表：清空后行数为 0		int:0
-VST_CLEAR_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：清空后行数为 0（释放后状态还原）		int:0
-VST_DT_COLUMN_LENGTH	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_COLUMN_LENGTH("VMTX_DT")	自动生成：数据表：内置 id 列加自定义列共 2 列		int:2
-VST_DT_COLUMN_LENGTH_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：内置 id 列加自定义列共 2 列（释放后状态还原）		int:0
-VST_DT_COLUMN_NAMES	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_COLUMN_NAMES("VMTX_DT", SMOKE_STR)\nCVTMP_S '= SMOKE_STR:0	自动生成：数据表：列名 REF 数组首项为 id		str:id
-VST_DT_COLUMN_NAMES_RELEASED	var	call	CVTMP = DT_COLUMN_NAMES("VMTX_DT", SMOKE_STR)\nCVTMP_S '= SMOKE_STR:0\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：列名 REF 数组首项为 id（释放后状态还原）		str:id
-VST_DT_NOCASE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "Name", "string")\nCVTMP = DT_NOCASE("VMTX_DT", 1)\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "NAME")	自动生成：数据表：NOCASE 后列名查找忽略大小写		int:1
-VST_DT_NOCASE_RELEASED	var	call	CVTMP = DT_NOCASE("VMTX_DT", 0)\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "Name")\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：NOCASE 后列名查找忽略大小写（释放后状态还原）		int:1
-VST_ROW_SET	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nSMOKE_FLAG:0 = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_ROW_SET("VMTX_DT", SMOKE_FLAG:0, "c0", 29)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：按行 id 更新单元格后读回新值		int:29
-VST_ROW_SET_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：按行 id 更新单元格后读回新值（释放后状态还原）		int:0
-VST_ROW_REMOVE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_ROW_REMOVE("VMTX_DT", CVTMP)\nCVTMP = DT_ROW_LENGTH("VMTX_DT")	自动生成：数据表：按行 id 删除后行数为 0		int:0
-VST_ROW_REMOVE_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：按行 id 删除后行数为 0（释放后状态还原）		int:0
-VST_DT_CELL_GETS	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "string")\nSMOKE_FLAG:0 = DT_ROW_ADD("VMTX_DT", "c0", "hello")\nCVTMP_S '= DT_CELL_GETS("VMTX_DT", SMOKE_FLAG:0, "c0", 1)	自动生成：数据表：按行 id 读取字符串单元格		str:hello
-VST_DT_CELL_GETS_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：按行 id 读取字符串单元格（释放后状态还原）		int:1
-VST_DT_CELL_ISNULL	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "string")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_ISNULL("VMTX_DT", 0, "c0")	自动生成：数据表：未写入单元格为 null		int:1
-VST_DT_CELL_ISNULL_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：未写入单元格为 null（释放后状态还原）		int:1
-VST_DT_SELECT	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 29)\nCVTMP = DT_SELECT("VMTX_DT", "c0 = 29", , LOCAL)	自动生成：数据表：筛选返回匹配行数		int:1
-VST_DT_SELECT_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：筛选返回匹配行数（释放后状态还原）		int:1
-VST_DT_COLUMN_OPTIONS	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nDT_COLUMN_OPTIONS "VMTX_DT", "c0", DEFAULT = 23\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：列默认值用于新行		int:23
-VST_DT_COLUMN_OPTIONS_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：列默认值用于新行（释放后状态还原）		int:1
-VST_DT_COLUMN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "c0")	自动生成：数据表：加列后该列存在（C# 返回 1）		int:1
-VST_DT_COLUMN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：加列后该列存在（C# 返回 1）（释放后状态还原）		int:0
-VAR_STORE_DT_COLUMN_REMOVE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_COLUMN_REMOVE("VMTX_DT", "c0")\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "c0")	自动生成：数据表：删列后不存在		int:0
-VAR_STORE_DT_COLUMN_REMOVE_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：删列后不存在（释放后状态还原）		int:0
-VST_DT_CELL_SET	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 4242)	自动生成：数据表：写单元格成功返回 1		int:1
-VST_DT_CELL_SET_RELEASED	var	call	CVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 0)\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写单元格成功返回 1（释放后状态还原）		int:1
-VST_DT_CELL_GET	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 4242)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：写后读回同一单元格		int:4242
-VST_DT_CELL_GET_RELEASED	var	call	CVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 0)\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写后读回同一单元格（释放后状态还原）		int:1
-VST_DT_CELL_SET_ID	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", CVTMP, "c0", 4242, 1)	自动生成：数据表：按行 id 写单元格		int:1
-VST_DT_CELL_SET_ID_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：按行 id 写单元格（释放后状态还原）		int:1
-VST_DT_CELL_GET_ID	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nSMOKE_FLAG:0 = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", SMOKE_FLAG:0, "c0", 4242, 1)\nCVTMP = DT_CELL_GET("VMTX_DT", SMOKE_FLAG:0, "c0", 1)	自动生成：数据表：按行 id 读单元格		int:4242
-VST_DT_CELL_GET_ID_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：按行 id 读单元格（释放后状态还原）		int:1
-VST_DT_CELL_SET_BAD_COLUMN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "missing", 4242)	自动生成：数据表：写入不存在的列返回 -3		int:-3
-VST_DT_CELL_SET_BAD_COLUMN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写入不存在的列返回 -3（释放后状态还原）		int:1
-VST_DT_CELL_SET_BAD_ROW	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_CELL_SET("VMTX_DT", 9, "c0", 4242)	自动生成：数据表：写入不存在的行返回 -3		int:-3
-VST_DT_CELL_SET_BAD_ROW_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写入不存在的行返回 -3（释放后状态还原）		int:1
-VST_DT_CELL_SET_ID_COLUMN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "id", 4242)	自动生成：数据表：id 列不可写，返回 0		int:0
-VST_DT_CELL_SET_ID_COLUMN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：id 列不可写，返回 0（释放后状态还原）		int:1
-VST_DT_CELL_SET_TYPE_MISMATCH	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", "wrong")	自动生成：数据表：值类型错误返回 -2		int:-2
-VST_DT_CELL_SET_TYPE_MISMATCH_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：值类型错误返回 -2（释放后状态还原）		int:1
-VAR_STORE_DT_CELL_RESTORE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 4242)\nCVTMP = DT_CELL_SET("VMTX_DT", 0, "c0", 0)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：写回原值后读回 0（可还原）		int:0
-VAR_STORE_DT_CELL_RESTORE_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：写回原值后读回 0（可还原）（释放后状态还原）		int:1
-VAR_STORE_XML_DOCUMENT	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>v0</a></root>")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：加载文档后可查询到存在		int:1
-VAR_STORE_XML_DOCUMENT_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：加载文档后可查询到存在（释放后状态还原）		int:0
-VST_XML_GET	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")\nCVTMP_S '= ""\nCVTMP = XML_GET(0, "/root/a", CVTMP_S, 1)	自动生成：XML：按路径读回原文本		str:v0
-VST_XML_GET_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：按路径读回原文本（释放后状态还原）		int:1
-VST_XML_SET	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")\nCVTMP = XML_SET(0, "/root/a", "v1")	自动生成：XML：写节点成功返回 1		int:1
-VST_XML_SET_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：写节点成功返回 1（释放后状态还原）		int:1
-VST_XML_RT	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")\nCVTMP = XML_SET(0, "/root/a", "v1")\nCVTMP = XML_GET(0, "/root/a", 1, 1)\nCVTMP_S '= RESULTS:0	自动生成：XML：写后读回新文本		str:v1
-VST_XML_RT_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：写后读回新文本（释放后状态还原）		int:1
-VST_XML_RESTORE	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>v0</a></root>")\nCVTMP = XML_SET(0, "/root/a", "v1")\nCVTMP = XML_SET(0, "/root/a", "v0")\nCVTMP = XML_GET(0, "/root/a", 1, 1)\nCVTMP_S '= RESULTS:0	自动生成：XML：写回原文本后读回原值（可还原）		str:v0
-VST_XML_RESTORE_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：写回原文本后读回原值（可还原）（释放后状态还原）		int:1
-VST_DT_XML_ROUNDTRIP	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 37)\nCVTMP_S '= DT_TOXML("VMTX_DT", SMOKE_STR:0)\nCVTMP = DT_CLEAR("VMTX_DT")\nCVTMP = DT_FROMXML("VMTX_DT", SMOKE_STR:0, CVTMP_S)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：导出 XML、清空并导入后读回单元格		int:37
-VST_DT_XML_ROUNDTRIP_RELEASED	var	call	CVTMP = DT_CLEAR("VMTX_DT")\nCVTMP = DT_ROW_LENGTH("VMTX_DT")\nCVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：导出 XML、清空并导入后读回单元格（释放后状态还原）		int:0
-VST_XML_ADDNODE	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>old</a></root>")\nCVTMP = XML_ADDNODE(0, "/root/a", "<b>new</b>")\nCVTMP = XML_GET(0, "/root/a/b", CVTMP_S, 1)	自动生成：XML：在目标节点后添加节点		str:new
-VST_XML_ADDNODE_RELEASED	var	call	CVTMP = XML_RELEASE(0)\nCVTMP = XML_EXIST(0)	自动生成：XML：在目标节点后添加节点（释放后状态还原）		int:0
-VST_XML_ADDNODE_BYNAME	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</a></root>")\nCVTMP = XML_ADDNODE_BYNAME("VMTX_XML", "/root/a", "<b>new</b>")\nCVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a/b", CVTMP_S, 1)	自动生成：XML：按文档名添加节点		str:new
-VST_XML_ADDNODE_BYNAME_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：按文档名添加节点（释放后状态还原）		int:0
-VST_XML_ADDATTRIBUTE_RETURN	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>old</a></root>")\nCVTMP = XML_ADDATTRIBUTE(0, "//a", "key", "value")	自动生成：XML：添加属性（返回值）		int:1
-VST_XML_ADDATTRIBUTE	var	call	CVTMP = XML_GET(0, "/root/a/@key", CVTMP_S, 0)	自动生成：XML：添加属性		str:value
-VST_XML_ADDATTRIBUTE_RELEASED	var	call	CVTMP = XML_RELEASE(0)\nCVTMP = XML_EXIST(0)	自动生成：XML：添加属性（释放后状态还原）		int:0
-VST_XML_ADDATTRIBUTE_BYNAME_RETURN	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</a></root>")\nCVTMP = XML_ADDATTRIBUTE_BYNAME("VMTX_XML", "//a", "key", "value")	自动生成：XML：按文档名添加属性（返回值）		int:1
-VST_XML_ADDATTRIBUTE_BYNAME	var	call	CVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a/@key", CVTMP_S, 0)	自动生成：XML：按文档名添加属性		str:value
-VST_XML_ADDATTRIBUTE_BYNAME_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：按文档名添加属性（释放后状态还原）		int:0
-VST_XML_GET_BYNAME	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>named</a></root>")\nCVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a", CVTMP_S, 1)	自动生成：XML：按文档名读取节点文本		str:named
-VST_XML_GET_BYNAME_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")	自动生成：XML：按文档名读取节点文本（释放后状态还原）		int:1
-VST_XML_SET_BYNAME	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</a></root>")\nCVTMP = XML_SET_BYNAME("VMTX_XML", "/root/a", "new")\nCVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a", CVTMP_S, 1)	自动生成：XML：按文档名写节点文本		str:new
-VST_XML_SET_BYNAME_RELEASED	var	call	CVTMP = XML_SET_BYNAME("VMTX_XML", "/root/a", "old")\nCVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a", CVTMP_S, 1)\nCVTMP = XML_RELEASE("VMTX_XML")	自动生成：XML：按文档名写节点文本（释放后状态还原）		str:old
-VST_XML_REMOVENODE_RETURN	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>old</a></root>")\nCVTMP = XML_REMOVENODE(0, "//a")	自动生成：XML：移除节点（返回值）		int:1
-VST_XML_REMOVENODE	var	call	CVTMP = XML_GET(0, "/root/a")	自动生成：XML：移除节点		int:0
-VST_XML_REMOVENODE_RELEASED	var	call	CVTMP = XML_RELEASE(0)\nCVTMP = XML_EXIST(0)	自动生成：XML：移除节点（释放后状态还原）		int:0
-VST_XML_REMOVENODE_BYNAME_RETURN	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</a></root>")\nCVTMP = XML_REMOVENODE_BYNAME("VMTX_XML", "//a")	自动生成：XML：按文档名移除节点（返回值）		int:1
-VST_XML_REMOVENODE_BYNAME	var	call	CVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a")	自动生成：XML：按文档名移除节点		int:0
-VST_XML_REMOVENODE_BYNAME_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：按文档名移除节点（释放后状态还原）		int:0
-VST_XML_REMOVEATTRIBUTE_RETURN	var	call	CVTMP = XML_DOCUMENT(0, "<root><a key='value'>old</a></root>")\nCVTMP = XML_REMOVEATTRIBUTE(0, "//a/@key")	自动生成：XML：移除属性（返回值）		int:1
-VST_XML_REMOVEATTRIBUTE	var	call	CVTMP = XML_GET(0, "/root/a/@key")	自动生成：XML：移除属性		int:0
-VST_XML_REMOVEATTRIBUTE_RELEASED	var	call	CVTMP = XML_RELEASE(0)\nCVTMP = XML_EXIST(0)	自动生成：XML：移除属性（释放后状态还原）		int:0
-VST_XML_REMOVEATTRIBUTE_BYNAME_RETURN	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a key='value'>old</a></root>")\nCVTMP = XML_REMOVEATTRIBUTE_BYNAME("VMTX_XML", "//a/@key")	自动生成：XML：按文档名移除属性（返回值）		int:1
-VST_XML_REMOVEATTRIBUTE_BYNAME	var	call	CVTMP = XML_GET_BYNAME("VMTX_XML", "/root/a/@key")	自动生成：XML：按文档名移除属性		int:0
-VST_XML_REMOVEATTRIBUTE_BYNAME_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：按文档名移除属性（释放后状态还原）		int:0
-VST_XML_REPLACE	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>old</a></root>")\nCVTMP = XML_REPLACE(0, "/root/a", "<b>new</b>")\nCVTMP = XML_GET(0, "/root/b", CVTMP_S, 1)	自动生成：XML：替换目标节点		str:new
-VST_XML_REPLACE_RELEASED	var	call	CVTMP = XML_RELEASE(0)\nCVTMP = XML_EXIST(0)	自动生成：XML：替换目标节点（释放后状态还原）		int:0
-VST_XML_REPLACE_BYNAME	var	call	CVTMP = XML_DOCUMENT("VMTX_XML", "<root><a>old</a></root>")\nCVTMP = XML_REPLACE_BYNAME("VMTX_XML", "/root/a", "<b>new</b>")\nCVTMP = XML_GET_BYNAME("VMTX_XML", "/root/b", CVTMP_S, 1)	自动生成：XML：按文档名替换目标节点		str:new
-VST_XML_REPLACE_BYNAME_RELEASED	var	call	CVTMP = XML_RELEASE("VMTX_XML")\nCVTMP = XML_EXIST("VMTX_XML")	自动生成：XML：按文档名替换目标节点（释放后状态还原）		int:0
-VST_XML_TOSTR	var	call	CVTMP = XML_DOCUMENT(0, "<root><a>marker</a></root>")\nCVTMP_S '= XML_TOSTR(0)	自动生成：XML：整棵树序列化精确值		str:<root><a>marker</a></root>
-VST_XML_TOSTR_RELEASED	var	call	CVTMP = XML_RELEASE(0)	自动生成：XML：整棵树序列化精确值（释放后状态还原）		int:1
-BATTLE_TAG_SHAPE	func	call	CVTMP_S '= TAG_PRINT_SHAPE(@"@C:{1}@@B:7@[3] 斬撃@/B@@/C@", 20, 1)\nCVTMP = CVTMP_S != "" && FuncTagSetText_GetPrintLength(CVTMP_S) == 20 && STRFINDU(CVTMP_S, "@B:7@") >= 0	FL3.8 Function_TagSetText/Function_String ERB 原样夹具；C# StrForm/RETURNF/ARRAYCOPY 语义		int:1
-BATTLE_TAG_HTML	func	call	CVTMP_S '= CONV_TAG2H(TAG_PRINT_SHAPE(@"@C:{1}@@B:7@[3] 斬撃@/B@@/C@", 20, 1))\nCVTMP = STRFINDU(CVTMP_S, "<button value='7'>[3] 斬撃</button>") >= 0	FL3.8 Function_TagSetText/Function_String ERB 原样夹具；C# StrForm/RETURNF/ARRAYCOPY 语义		int:1
-BATTLE_TAG_NESTED	func	call	CVTMP_S '= BATTLE_TAG_SHAPE()\nCVTMP = CVTMP_S != "" && FuncTagSetText_GetPrintLength(CVTMP_S) == 20 && STRFINDU(CVTMP_S, "[3] 斬撃") >= 0	FL3.8 Function_TagSetText/Function_String ERB 原样夹具；C# StrForm/RETURNF/ARRAYCOPY 语义		int:1
-BATTLE_DYNAMIC_NAME	var	call	CVTMP_S '= BATTLE_DYNAMIC_NAME()	FL3.8 Function_TagSetText/Function_String ERB 原样夹具；C# StrForm/RETURNF/ARRAYCOPY 语义		str:勇者の攻撃
-BATTLE_CALL_SCOPE	var	call	CALL BATTLE_DRAW_CALL()\nCVTMP_S '= RESULTS:1	普通 CALL 首实参调用用户函数后，次实参仍读取调用者私有 DYNAMIC 字符串		str:勇者の攻撃
-BATTLE_CALL_RESULTS	var	call	CALL BATTLE_DRAW_CALL()\nCVTMP = RESULTS:0 != "" && FuncTagSetText_GetPrintLength(RESULTS:0) == 20	嵌套 CALL 绘制链写回 RESULTS:0		int:1
-BATTLE_ACCUMULATE	var	call	CALL BATTLE_DRAW_ACCUMULATE()\nCVTMP = RESULTS:0 != "" && STRFINDU(RESULTS:0, "<button value='7'>[3] 斬撃</button>") >= 0 && RESULTS:1 == "勇者の攻撃"	战斗普通 CALL 后私有 DYNAMIC 累加用户函数返回值并写回 RESULTS		int:1
-BATTLE_TABLE_LABELS	func	call	CALL BATTLE_TABLE_DRAW()\nCVTMP = STRFINDU(RESULTS:0, "<button value='slot3'>[3] 突撃</button>") >= 0 && STRFINDU(RESULTS:0, "<button value='slot4'>[3] 斬撃</button>") >= 0 && STRFINDU(RESULTS:0, "除外") < 0 && RESULTS:2 == "描画完了"	战斗 DT_SELECT 私有数组、行ID传参、排序筛选与 RESULTS 写回		int:1
-BATTLE_TABLE_NAME	var	call	CALL BATTLE_TABLE_DRAW()\nCVTMP_S '= RESULTS:1	战斗 DT_CELL_GETS 按行ID读取私有 DYNAMIC 主体名后插值		str:勇者の攻撃
-BATTLE_ORDER_LABELS	func	call	CALL BATTLE_TABLE_DRAW(1)\nCVTMP = STRFINDU(RESULTS:0, "<button value='slot3'>[3] 突撃</button>") >= 0 && STRFINDU(RESULTS:0, "<button value='slot4'>[3] 斬撃</button>") >= 0 && RESULTS:2 == "描画完了"	实际 CLOSE_COMBAT_SET_ORDER 大写 ID 经 DIC_SET/GETINT 后传入绘制；C# DataColumnCollection 按精确名优先、唯一忽略大小写后备解析		int:1
-BATTLE_ORDER_NAME	var	call	CALL BATTLE_TABLE_DRAW(1)\nCVTMP_S '= RESULTS:1	实际行动列表大写 ID 读取后，DT_CELL_GETS 与私有 DYNAMIC 名字插值必须完整		str:勇者の攻撃
-BATTLE_COLUMN_LOOKUP	func	call	CALL BATTLE_COLUMN_LOOKUP()\nCVTMP = RESULT	C# DataColumnCollection 列名解析独立于 DT_NOCASE；大写 ID 读取主键，添加大小写别名列返回0，字符串列同样解析		int:1
-BATTLE_MEMBER_WINDOW	func	call	CALL BATTLE_MEMBER_WINDOW()\nCVTMP = RESULT	原样 CLOSE_COMBAT_DRAW_SKILL_BUTTON 与 XML 技能名称读取；窗口 DT_SELECT 直接传行ID并复制三个 RESULTS，九个按钮及完整标签		int:1
-BATTLE_XML_PREDICATE	func	call	CALL BATTLE_XML_PREDICATE()\nCVTMP = RESULT	C# SelectNodes 属性等值谓词：单双引号、空值与缺失属性、大小写、字面量内斜线和右括号；精确名称输出		int:1
-LITERAL_WIDE_LEN	func	call	CVTMP = STRLEN("\S")	期望来源：C# LangManager.GetStrlenLang（Creator.Method.cs:4239）非ASCII走GetByteCountLang，全角空格按编码=2字节；字符长度为STRLENU		int:2	

@@ -2369,7 +2369,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
             }
             const QList<int>& grp = line.printDataGroups().at(choice);
             for (int k = 0; k < grp.size(); ++k) {
-                if (m_engine) m_engine->printDataFormLine(sd->lines.at(grp.at(k)), flags.debug);
+                if (m_engine) m_engine->printDataFormLine(sd->lines.at(grp.at(k)), flags.debug, flags.kana);
                 if (k + 1 < grp.size() && m_engine) m_engine->printDataNewline();
             }
             if (flags.newline && m_engine) m_engine->printDataNewline();
@@ -2462,11 +2462,11 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
     if (m_engine) {
         m_engine->setCurrentScript(script);
         m_engine->setExecutionPosition(pc);
-        // A VARSIZE target without a token must stop the script, like
-        // C# Creator.Method.cs:2372-2375 CodeEE. Other instructions retain
-        // their existing error propagation contracts.
+        // C# throws CodeEE for VARSIZE without a variable token and for an
+        // out-of-range FORCEKANA mode. Stop the script on either error.
         const bool accepted = m_engine->executeInstruction(line, m_currentScopeId);
-        if (!accepted && line.functionName == QLatin1String("VARSIZE")) {
+        if (!accepted && (line.functionName == QLatin1String("VARSIZE")
+                          || line.functionName == QLatin1String("FORCEKANA"))) {
             m_state->setErrorState();
             reportError(QStringLiteral("指令执行失败：%1（%2）")
                             .arg(line.raw, line.position.toString()));

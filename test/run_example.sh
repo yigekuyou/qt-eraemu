@@ -49,7 +49,7 @@ fi
 case "$SELECTION" in
     5) INPUTS="3,i 1" ;;
     11) INPUTS="" ;;
-    12) INPUTS="0,0,0" ;;
+    12) INPUTS="0,0,0,0,0,0,0,0" ;;
     13) INPUTS="42,s INPUT_TEXT,7,s A,43,s TIMED_TEXT,8,s B,0,0,0,b,k 1 10 10 1 0,i 1,s 任意文本,b,b" ;;
     14) INPUTS="b,b 2,b 3 ctrl,b 3,b 3 shift,b 1 shift,s 151000,s 4000,s _,b 3 ctrl,b 1,c 1,b 1,b 1,b 1,c 1" ;;
     17) INPUTS="0,s TW名字,2000,9999,9999" ;;

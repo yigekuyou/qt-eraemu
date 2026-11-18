@@ -1845,14 +1845,16 @@ RETURN
     {
         const AstResolver resolveOne = [&table](const QString& e) { return compileFixture(table, e); };
         const ScriptPosition pos(QStringLiteral("t.ERB"), 0, 0);
-        QString plainText, defaultText;
+        QString continuingText, defaultText;
         bool plainNewline = false, defaultNewline = false;
         int plainCount = 0, defaultCount = 0, anyKeyCount = 0;
         QList<QMetaObject::Connection> conns;
         conns << QObject::connect(&engine, &ExecutionEngine::consolePrint,
-                                  [&](const QString& t, bool nl) {
-                                      plainText = t; plainNewline = nl; ++plainCount;
+                                  [&](const QString&, bool nl) {
+                                      plainNewline = nl; ++plainCount;
                                   });
+        conns << QObject::connect(&engine, &ExecutionEngine::consolePrintContinuing,
+                                  [&](const QString& t) { continuingText = t; });
         conns << QObject::connect(&engine, &ExecutionEngine::consolePrintDefaultColor,
                                   [&](const QString& t, bool nl) {
                                       defaultText = t; defaultNewline = nl; ++defaultCount;
@@ -1872,14 +1874,12 @@ RETURN
         check(defaultCount == 2 && !defaultNewline, "PRINTD 不换行");
         check(run("PRINTL 通常"), "PRINTL 可执行");
         check(plainCount == 1 && plainNewline, "无 D 后缀的 PRINTL 仍走 consolePrint");
-        // N 后缀：不换行 + 等键（C# isLineEnd=false + PRINT_WAITINPUT）
-        check(run("PRINTN 続き"), "PRINTN 可执行");
-        check(plainText == QStringLiteral("続き") && !plainNewline,
-              "PRINTN 不换行（保持在未定型行，后续输出接着写）");
-        check(anyKeyCount == 1, "PRINTN 打印后等一次按键");
-        check(run("PRINTFORMN {1 + 2}"), "PRINTFORMN 可执行");
-        check(plainText == QStringLiteral("3") && !plainNewline, "PRINTFORMN 展开格式化串且不换行");
-        check(anyKeyCount == 2, "PRINTFORMN 也等键");
+        check(run("PRINTN 続き") && continuingText == QStringLiteral("続き")
+                  && plainCount == 1 && anyKeyCount == 1,
+              "PRINTN publishes an unfinished line before waiting");
+        check(run("PRINTFORMN {1 + 2}") && continuingText == QStringLiteral("3")
+                  && plainCount == 1 && anyKeyCount == 2,
+              "PRINTFORMN expands FORM, publishes an unfinished line and waits");
         // PRINTDATA 后缀解析（K/D/L/W）
         const auto df = AstBuilder::printDataFlags(QStringLiteral("PRINTDATADW"));
         check(df.debug && df.newline && df.waitInput && !df.kana,
@@ -4980,26 +4980,106 @@ int run_print_template(int argc, char** argv) {
     check(rawForm && evaluator.evaluate(*rawForm, &storage).toString() == "raw {LOCAL}",
           "STRFORM variable reads raw text without runtime parsing");
     QString formsOutput;
+    bool formsNewline = false;
     const auto formsConnection = QObject::connect(&engine, &ExecutionEngine::consolePrint,
-        [&formsOutput](const QString& text, bool) { formsOutput = text; });
+        [&](const QString& text, bool newline) { formsOutput = text; formsNewline = newline; });
+    const auto runForms = [&](const QString& source) {
+        return engine.executeInstruction(AstBuilder::build(source, {}, compile));
+    };
     storage.setLocalInt(0, 42);
-    storage.setLocalStr(0, "value {LOCAL} %LOCALS%");
-    auto forms = AstBuilder::build("PRINTFORMSL \"score={LOCAL}; \" + LOCALS", {}, compile);
-    check(forms.arguments.first().ast && forms.arguments.first().ast->kind() == NodeKind::StrForm,
-          "FORMS concatenation compiles to static parts");
+    storage.setLocalStr(0, "LOCAL}; value=%LOCALS:1%");
+    storage.setLocalStr(1, "{LOCAL++}");
+    auto forms = AstBuilder::build(R"ERB(PRINTFORMSL "score={" + LOCALS)ERB", {}, compile);
+    check(forms.arguments.first().ast && forms.arguments.first().ast->kind() == NodeKind::BinaryOp,
+          "FORMS compiles only its input expression");
     forms.arguments.first().raw = "invalid source";
     engine.executeInstruction(forms);
-    check(formsOutput == "score=42; value {LOCAL} %LOCALS%",
-          "FORMS literal interpolates once and variable result remains text");
+    check(formsOutput == "score=42; value={LOCAL++}" && formsNewline && storage.getLocalInt(0) == 42,
+          "FORMS parses across concatenation boundaries and expands only once");
     storage.setLocalInt(0, 9);
-    storage.setLocalStr(0, "changed");
+    storage.setLocalStr(0, "LOCAL}; changed");
     engine.executeInstruction(forms);
-    check(formsOutput == "score=9; changed", "FORMS parts read current variable values without parsing");
-    engine.executeInstruction(AstBuilder::build("PRINTFORMS \"{LOCAL}\"", {}, compile));
-    check(formsOutput == "9", "FORMS quoted literal compiles interpolation at load time");
-    engine.executeInstruction(AstBuilder::build("PRINTFORMS LOCALS", {}, compile));
-    check(formsOutput == "changed", "FORMS variable is an independent AST operation");
+    check(formsOutput == "score=9; changed", "FORMS reparses the current string on each execution");
+    runForms(R"ERB(PRINTFORMS "{LOCAL}")ERB");
+    check(formsOutput == "9" && !formsNewline, "FORMS uses quoted literals as runtime FORM source");
+    storage.setLocalStr(0, "{LOCAL++}");
+    runForms(R"ERB(PRINTFORMS @"%LOCALS%:{LOCAL++}")ERB");
+    check(formsOutput == "10:9" && storage.getLocalInt(0) == 11,
+          "FORMS evaluates its FORM operand before the runtime expansion, once per pass");
+    storage.setLocalStr(0, QStringLiteral(R"ERB(\{LOCAL\} \%LOCALS\% C:\temp\name \\ \@1 ? yes # no\@ \)ERB"));
+    runForms("PRINTFORMS LOCALS");
+    check(formsOutput == QStringLiteral(R"ERB({LOCAL} %LOCALS% C:\temp\name \ yes \)ERB"),
+          "FORMS keeps FORM escapes and conditional syntax while protecting ordinary backslashes");
+    storage.setLocalStr(0, "{LOCAL}\n{LOCAL++}");
+    runForms("PRINTFORMS LOCALS");
+    check(formsOutput == "11" && storage.getLocalInt(0) == 11, "runtime FORM ends at the first newline");
+    runForms(R"ERB(PRINTFORMSW "{LOCAL}")ERB");
+    check(formsOutput == "11" && formsNewline && engine.consumePrintWaitKey(),
+          "FORMSW expands before printing and waiting");
+    QString pendingFormsOutput;
+    const auto pendingFormsConnection = QObject::connect(&engine, &ExecutionEngine::consolePrintContinuing,
+        [&](const QString& text) { pendingFormsOutput = text; });
+    runForms(R"ERB(PRINTFORMSN "{LOCAL}")ERB");
+    const bool formsNWaits = engine.consumePrintWaitKey();
+    check(pendingFormsOutput == "11" && formsNWaits,
+          "FORMSN expands and publishes the unfinished line before waiting");
+    QObject::disconnect(pendingFormsConnection);
+    runForms("FORCEKANA 1");
+    storage.setLocalStr(0, "%LOCALS:1%");
+    storage.setLocalStr(1, QStringLiteral("かな"));
+    runForms("PRINTFORMSKL LOCALS");
+    check(formsOutput == QStringLiteral("カナ") && formsNewline,
+          "FORMSKL converts kana in the expansion result");
+    runForms("FORCEKANA 0");
+    QString singleFormsOutput;
+    bool singleFormsDefaultColor = false;
+    const auto singleFormsConnection = QObject::connect(&engine, &ExecutionEngine::consolePrintSingleLine,
+        [&](const QString& text, bool defaultColor) {
+            singleFormsOutput = text;
+            singleFormsDefaultColor = defaultColor;
+        });
+    runForms(R"ERB(PRINTSINGLEFORMSD "{LOCAL}")ERB");
+    check(singleFormsOutput == "11" && singleFormsDefaultColor,
+          "PRINTSINGLEFORMSD shares expansion while retaining single-line and default-color output");
+    QObject::disconnect(singleFormsConnection);
+    runForms("SKIPDISP 1");
+    runForms(R"ERB(PRINTFORMSW "{LOCAL++}")ERB");
+    check(storage.getLocalInt(0) == 11 && !engine.consumePrintWaitKey(),
+          "skipped PRINTFORMSW does not expand or request input");
+    runForms("SKIPDISP 0");
     QObject::disconnect(formsConnection);
+    {
+        ProcessState scopedState;
+        EraParseTable scopedTable(&scopedState);
+        VariableStorage scopedStorage;
+        ExpressionEvaluator scopedEvaluator;
+        ExecutionEngine scopedEngine(&scopedStorage);
+        scopedTable.setVariableStorage(&scopedStorage);
+        scopedTable.setExpressionEvaluator(&scopedEvaluator);
+        scopedEngine.setParseTable(&scopedTable);
+        scopedEngine.setExpressionEvaluator(&scopedEvaluator);
+        ScriptRunner runner(&scopedTable, &scopedEngine, &scopedState, &scopedStorage);
+        runner.setExpressionEvaluator(&scopedEvaluator);
+        QStringList output;
+        QObject::connect(&scopedEngine, &ExecutionEngine::consolePrint,
+                         [&](const QString& text, bool) { output.append(text); });
+        scopedTable.loadScript("forms_scope", statements::buildLines(scopedTable, {
+            "@MAIN", "CALL FIRST(23)", "CALL SECOND", "RETURN",
+            "@FIRST(FORM_ARG)", "#DIM FORM_ARG", "#DIM FORM_PRIVATE", "FORM_PRIVATE = 7",
+            R"ERB(PRINTFORMS "{FORM_PRIVATE}:{FORM_ARG}")ERB", "RETURN",
+            "@SECOND", "#DIM FORM_PRIVATE", "FORM_PRIVATE = 92",
+            R"ERB(PRINTFORMS "{FORM_PRIVATE}")ERB", "RETURN",
+            "@BAD_FORM", R"ERB(PRINTFORMSW "{LOCAL++}{")ERB", "PRINTL unreachable", "RETURN"
+        }));
+        scopedTable.markLoadComplete();
+        scopedTable.setEntryPoint("MAIN");
+        check(runner.runToCompletion() == ExecState::Halt && output == QStringList{"7:23", "92"},
+              "FORMS runtime resolver uses the current function's private variables and parameters");
+        scopedTable.setEntryPoint("BAD_FORM");
+        check(runner.runToCompletion() == ExecState::Error && output == QStringList{"7:23", "92"}
+                  && !scopedEngine.consumePrintWaitKey(),
+              "malformed runtime FORM stops execution before printing or waiting");
+    }
     auto preloaded = compile("123 + 456");
     check(preloaded && evaluator.evaluate(*preloaded, &storage).toLongLong() == 579,
           "runtime evaluator consumes compiled node");

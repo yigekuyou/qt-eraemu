@@ -1164,7 +1164,12 @@ void ConsoleBackend::newline() {
     newlineInternal(false);
 }
 
-void ConsoleBackend::newlineInternal(bool temporary) {
+void ConsoleBackend::printContinuing(const QString& text) {
+    print(text);
+    newlineInternal(false, !text.isEmpty());
+}
+
+void ConsoleBackend::newlineInternal(bool temporary, bool continues) {
     // HTML_PRINT_ISLAND 期间（printHtmlIsland 借用同一走片循环）：行提交进
     // 岛层（C# _htmlElementList）—— 不进正文缓冲、不发模型信号；岛层按钮
     // 不可点（C# 的点击命中走主窗口的正文行列表，岛层只参与绘制）。
@@ -1218,17 +1223,33 @@ void ConsoleBackend::newlineInternal(bool temporary) {
         committed.append(line);
     }
 
-    const int firstRow = m_buffer.count();
+    const int pendingRow = m_buffer.count();
     // 尾行（未定型行）提交：摘除尾行 -> 追加进缓冲 -> 插入已提交行。
     // Qt 文档（QAbstractItemModel）：begin/end 必须括住数据变更。
     if (m_tailRow) {
-        beginRemoveRows(QModelIndex(), firstRow, firstRow);
+        beginRemoveRows(QModelIndex(), pendingRow, pendingRow);
         m_tailRow = false;
         endRemoveRows();
         ++m_removedRows;
     }
+    // Like C# addDisplayLine, append the first new physical row to the last
+    // unfinished one after wrapping. Keep the old segments and button generations.
+    if (!committed.isEmpty()) {
+        committed.last().continues = continues;
+        const int lastRow = m_buffer.count() - 1;
+        if (lastRow >= 0 && m_buffer.at(lastRow).continues) {
+            beginRemoveRows(QModelIndex(), lastRow, lastRow);
+            ConsoleDisplayLine previous = m_buffer.takeLastPhysicalLine();
+            endRemoveRows();
+            ++m_removedRows;
+            pruneTailCache();
+            ConsoleDisplayLine& next = committed.first();
+            previous.segments += next.segments;
+            next.segments = std::move(previous.segments);
+        }
+    }
     // 头部批量裁剪：先发信号再裁（appendLine 内部的 trim 不再触发，见 trimFront）
-    const int total = firstRow + committed.size();
+    const int total = m_buffer.count() + committed.size();
     const int trim = ConsoleBuffer::trimAmount(total, m_buffer.capacity());
     if (trim > 0) {
         beginRemoveRows(QModelIndex(), 0, trim - 1);
@@ -1382,8 +1403,7 @@ void ConsoleBackend::deleteTailLogicalLines(int n, bool compensateShortfall) {
     const int physical = m_buffer.physicalTailCount(n);
     if (physical <= 0) return;
     beginRemoveRows(QModelIndex(), oldCount - physical, oldCount - 1);
-    // 逻辑行计数（LINECOUNT）由缓冲按**实际删掉的**逻辑行递减：
-    // removeLastLogicalLines 每弹掉一行 IsLogicalLine 就 --m_logicalCount。
+    // 按实际删掉的已结束逻辑行递减 LINECOUNT。
     m_buffer.removeLastLogicalLines(n, compensateShortfall);
     endRemoveRows();
     // 预告的物理行数必须与实删一致（both 走同一个「只数逻辑行」的循环）

@@ -134,27 +134,6 @@ void parseQuotedOperand(Operand& operand, const QString& text) {
     operand.ast = QSharedPointer<LiteralNode>::create(operand.raw);
 }
 
-// FORMS: compile statically known string content; variable/function reads remain
-// independent expression operations. Never reinterpret their result as source.
-QSharedPointer<ExpressionNode> compileFormsParts(const QSharedPointer<ExpressionNode>& node,
-                                               const AstResolver& resolve, QString* error) {
-    if (!node) return {};
-    if (node->kind() == NodeKind::Literal && node->isString())
-        return StrFormParser::parse(static_cast<const LiteralNode&>(*node).strValue(), resolve, false, error);
-    if (node->kind() == NodeKind::BinaryOp) {
-        const auto& binary = static_cast<const BinaryOpNode&>(*node);
-        if (binary.op().type() == TokenType::PLUS && binary.valueType() == OperandType::Str) {
-            auto left = compileFormsParts(binary.left(), resolve, error);
-            auto right = compileFormsParts(binary.right(), resolve, error);
-            if (!left || !right) return {};
-            return QSharedPointer<StrFormNode>::create(QList<StrFormPart>{
-                StrFormPart::makeExpr(left), StrFormPart::makeExpr(right)});
-        }
-    }
-    if (node->kind() == NodeKind::StrForm) return node;
-    return QSharedPointer<StrFormNode>::create(QList<StrFormPart>{StrFormPart::makeExpr(node)});
-}
-
 bool isOperatorStart(QChar c) {
     static const QString ops = QStringLiteral("+-*/%=!<>&|^~?#");
     return ops.contains(c);
@@ -234,7 +213,7 @@ bool AstBuilder::isCallFamilyInstruction(const QString& name) {
 // PRINT 族的参数形态（对齐 C# PRINT_Instruction 扫描后缀选 ArgumentBuilder）：
 //   PRINT…(V)     -> SP_PRINTV        逗号分隔的整型表达式
 //   PRINT…(S)     -> STR_EXPRESSION   字符串表达式
-//   PRINT…(FORMS) -> STR_EXPRESSION   字符串表达式（装载期编译静态片段）
+//   PRINT…(FORMS) -> STR_EXPRESSION   字符串表达式（运行期将结果按 FORM 展开）
 //   PRINT…(FORM)  -> FORM_STR_NULLABLE 格式化串（文本 + {…}/%…%）
 //   PRINT…(其它)  -> STR_NULLABLE     整行**字面文本**（不是表达式！）
 // 最后一条很关键：eramaker 风格的 `PRINTL [0] 结缘(\1000)` 整行是文本。
@@ -314,13 +293,9 @@ AstBuilder::PrintArgInfo AstBuilder::printInfo(const QString& upperName) {
         info.debug = true;
         rest = rest.mid(1);
     }
-    // N 后缀（C# PRINT_Instruction：`if (st.CurrentEqualTo("N")) { isLineEnd = false;
-    // flag |= PRINT_WAITINPUT; }`）：**不收尾**地打印（后续输出继续接在这一行上）
-    // 并等待一次按键。C# 的 IsLineEnd=false 让下一行在 addDisplayLine 里
-    // `deleteLine(1) + ChangeStr` 合并进本行；本移植的「未定型行」
-    //（m_pendingParts/m_pendingOpen）就是同一语义，因此 N = 不换行 + 等待。
-    // 名字：PRINTN / PRINTVN / PRINTSN / PRINTFORMN / PRINTFORMSN。
+    // N publishes an unfinished display row before waiting (C# IsLineEnd=false).
     if (rest.startsWith(QLatin1Char('N'))) {
+        info.continueLine = true;
         info.waitInput = true;
         rest = rest.mid(1);
     }
@@ -1316,22 +1291,11 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             }
             return finalized(std::move(line), diagnostics);
         }
-        // StrExpression / FORMS：装载期生成独立的文本与求值片段
+        // FORMS compiles the same string expression as PRINTS. Its evaluated
+        // value becomes FORM source at runtime, even for a quoted literal.
         if (!expr.isEmpty()) {
             Operand operand(expr);
-            if (printInfo.forms) {
-                // PRINTFORMS 在装载期拆成文本片段与独立表达式片段。
-                // 有 FORM 标记时生成 StrForm AST；裸字符串变量/表达式则作为
-                // 一个独立 AST 运算，不把运行期结果再次当作源码解析。
-                if (resolve) {
-                    QString error;
-                    operand.ast = compileFormsParts(resolve(expr), resolve, &error);
-                    if (!error.isEmpty()) {
-                        line.isError = true;
-                        line.mutableErrMes() = error;
-                    }
-                }
-            } else if (isFormArgument(expr)) {
+            if (isFormArgument(expr)) {
                 parseFormOperand(operand, expr, resolve);
             } else if (wholeQuoted(expr)) {
                 parseQuotedOperand(operand, expr);
@@ -1339,6 +1303,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
                 operand.ast = resolve(expr);
             }
             line.arguments.append(operand);
+            if (printInfo.forms) return finalized(std::move(line), diagnostics);
             line.printTemplate = QSharedPointer<CompiledPrintTemplate>::create();
             CompiledPrintTemplatePart part;
             part.kind = operand.isString ? PrintTemplatePart::Kind::Text

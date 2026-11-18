@@ -626,7 +626,7 @@ STORE_CASES = [
         'CVTMP = DT_COLUMN_ADD("VMTX_DT", "Name", "string")',
         'CVTMP = DT_NOCASE("VMTX_DT", 1)',
         'CVTMP = DT_COLUMN_EXIST("VMTX_DT", "NAME")',
-    ], "int:1", "数据表：NOCASE 后列名查找忽略大小写",
+    ], "int:5", "数据表：NOCASE 开启后通过大写列名查得 string 类型码 5",
      ['CVTMP = DT_NOCASE("VMTX_DT", 0)',
       'CVTMP = DT_COLUMN_EXIST("VMTX_DT", "Name")',
       'CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
@@ -687,7 +687,7 @@ STORE_CASES = [
         'CVTMP = DT_CREATE("VMTX_DT")',
         'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")',
         'CVTMP = DT_COLUMN_EXIST("VMTX_DT", "c0")',
-    ], "int:1", "数据表：加列后该列存在（C# 返回 1）",
+    ], "int:5", "数据表：省略类型时列默认为 string，C# TypeToInt 返回 5",
      ['CVTMP = DT_RELEASE("VMTX_DT")', 'CVTMP = DT_EXIST("VMTX_DT")'], "int:0"),
 
     ("VAR_STORE_DT_COLUMN_REMOVE", [

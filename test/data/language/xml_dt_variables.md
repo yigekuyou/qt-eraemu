@@ -116,3 +116,9 @@ XML/DT 字典在 C# 的 VariableData 中持有，但不会因为某个键变量�
 | eraMegaten `SET_MASTER_DATA.ERB:32-34,60-61,586-596` | 双数组 REF 同槽写入并透传；属于共享数组绑定对照，没有直接 XML/DT 调用。 |
 
 FL 路径相对 `FL3.8/ERB/`，eraTW 相对 `eraTW/ERB/`，Megaten 相对 `eraMegaten/data/ERB/`。静态扫描三个游戏目录的 ERB/ERH 后，eraTW、eraMegaten 未发现已注册 XML/DT 函数调用；这不表示它们没有字符串、数组或 REF 用例。现有组67继续覆盖这些共享机制，不能把组67通过称作这两款游戏的 XML/DT 兼容性验证。
+
+## 可执行示例
+
+<!-- AUTO:BEGIN ex -->
+- 已抽取 0 个可执行示例，其中 0 个带期望断言。
+<!-- AUTO:END ex -->

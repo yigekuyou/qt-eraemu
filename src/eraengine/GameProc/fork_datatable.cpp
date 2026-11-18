@@ -53,7 +53,8 @@
 
 namespace forkdt {
 
-enum class DType { Int8, Int16, Int32, Int64, Str };
+// These values are the type codes shared by DT_COLUMN_ADD and DT_COLUMN_EXIST.
+enum class DType { Int8 = 1, Int16 = 2, Int32 = 3, Int64 = 4, Str = 5 };
 
 struct DColumn {
     QString name;
@@ -103,14 +104,9 @@ using namespace forksupport;
 // 类型（对齐 Utils.DataTable：内置类型与数值码 1..5）
 // ---------------------------------------------------------------------------
 bool codeToType(int code, DType& out) {
-    switch (code) {
-    case 1: out = DType::Int8;  return true;
-    case 2: out = DType::Int16; return true;
-    case 3: out = DType::Int32; return true;
-    case 4: out = DType::Int64; return true;
-    case 5: out = DType::Str;   return true;
-    default: return false;
-    }
+    if (code < static_cast<int>(DType::Int8) || code > static_cast<int>(DType::Str)) return false;
+    out = static_cast<DType>(code);
+    return true;
 }
 
 bool nameToType(const QString& n, DType& out) {
@@ -763,12 +759,12 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
 
     ext.regExpr(QStringLiteral("DT_COLUMN_EXIST"), OperandType::Int, 2, 2,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = ctx.storage->forkTables().objects;
-            const QString key = stringText(a.value(0));
-            if (!store.contains(key)) { out = QVariant::fromValue<qint64>(-1); return true; }
-            const DTable& t = store[key];
+            const auto& store = ctx.storage->forkTables().objects;
+            const auto table = store.constFind(stringText(a.value(0)));
+            if (table == store.cend()) { out = QVariant::fromValue<qint64>(-1); return true; }
+            const DTable& t = table.value();
             const int idx = t.columnIndex(stringText(a.value(1)));
-            out = QVariant::fromValue<qint64>(idx < 0 ? 0 : 1);
+            out = QVariant::fromValue<qint64>(idx < 0 ? 0 : static_cast<qint64>(t.columns.at(idx).type));
             return true;
         });
 

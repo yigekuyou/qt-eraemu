@@ -394,6 +394,7 @@ public:
     // PRINTC seals the cell separately so automatic buttons cannot absorb adjacent PRINTs.
     void printCell(const QString& text, bool defaultColor = false);
     void printSingleLine(const QString& text, bool defaultColor = false, bool temporary = false);
+    void printContinuing(const QString& text);
     Q_INVOKABLE void printPlain(const QString& text);             // 整段不可点击（PRINTPLAIN）
     // PRINTD 系（C# IsPrintDFunction / EmueraConsole.Style 的「SETCOLOR を無視」）：
     // 这一行用 Config.ForeColor（QML 的 root.foreColor），字体样式/字体名照旧；
@@ -656,7 +657,7 @@ private:
     // 提交当前待打包的行（C# addDisplayLine）。
     // temporary：本行是「一時行」（C# PrintSingleLine(str, temporary=true)），
     // 下一行显示输出会把它顶掉 —— 行缓冲里带 isTemporary。
-    void newlineInternal(bool temporary);
+    void newlineInternal(bool temporary, bool continues = false);
     // C# deleteLine：从尾部删 n 个**逻辑行**（连同折行续行）。
     // 只动已提交的显示行（m_buffer），**不碰**未定型的打印缓冲
     // （C# printBuffer）—— CLEARLINE 与「一時行替换」共用这一个实体。

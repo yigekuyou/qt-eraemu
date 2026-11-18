@@ -39,6 +39,7 @@
 #include "ast/script_time.h"
 #include "ast/function_types.h"   // 函数语句（isBuiltinFunction / builtinFunctionReturnType）
 #include "ast/print_template.h"
+#include "ast/strform_parser.h"
 #include "era_parse_table.h"
 #include "extension_catalog.h"
 #include "extension_registry.h"
@@ -54,6 +55,30 @@ QVariant evaluateOperand(ExpressionEvaluator& evaluator, const Operand& operand,
     const auto value = evaluator.evaluate(*operand.ast, storage, gameBaseData, scope);
     if (!value.isValid()) throw std::runtime_error("Invalid operand expression");
     return value;
+}
+
+// C# PRINTFORMS runs CheckEscape before reading FORM text to end of line.
+// Keep FORM escapes and conditional delimiters, and protect other backslashes
+// from being decoded a second time (e.g. a literal \n or a path separator).
+QString printFormsSource(QStringView text) {
+    QString source;
+    source.reserve(text.size());
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        const QChar ch = text.at(i);
+        if (ch.isNull() || ch == QLatin1Char('\n')) break;
+        source += ch;
+        if (ch != QLatin1Char('\\')) continue;
+
+        if (++i == text.size()) {
+            source += QLatin1Char('\\');
+            break;
+        }
+        const QChar next = text.at(i);
+        if (!QLatin1String("\\{}%@").contains(next)) source += QLatin1Char('\\');
+        if (next.isNull() || next == QLatin1Char('\n')) break;
+        source += next;
+    }
+    return source;
 }
 } // namespace
 
@@ -819,8 +844,6 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     }
     // FORCEKANA <n>（C# ExpressionMediator.ForceKana）：0 关闭 / 1 片假名 /
     // 2 平假名 / 3 平假名 + 半角转全角；PRINT…K 后缀对它生效。
-    // 本移植的字体/字符转换层还没有假名转换表（无对应 C# Strings.StrConv），
-    // 只做参数校验与状态记录（避免 `FORCEKANA 5` 之类越界静默通过）。
     if (name == QLatin1String("FORCEKANA")) {
         qint64 flag = 0;
         if (!args.isEmpty()) {
@@ -829,10 +852,10 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         }
         if (flag < 0 || flag > 3) {
             emit errorOccurred(QStringLiteral("FORCEKANA 的第 1 引数超出范围(0..3)：%1").arg(flag));
-            return true;
+            return false;
         }
         m_forceKana = static_cast<int>(flag);
-        qCDebug(eraTrace) << "[display] FORCEKANA" << m_forceKana << "(假名转换表尚未实现)";
+        qCDebug(eraTrace) << "[display] FORCEKANA" << m_forceKana;
         return true;
     }
 
@@ -1977,10 +2000,10 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
 // ---------------------------------------------------------------------------
 // 打印一条 DATAFORM/DATA 行：按 StrForm 求值后送入 console（不换行）。
 // 段内多行的换行、段后的换行（…L/…W）、以及 …W 的等键均由 ScriptRunner 驱动。
-void ExecutionEngine::printDataFormLine(const LogicalLine& line, bool defaultColor) {
+void ExecutionEngine::printDataFormLine(const LogicalLine& line, bool defaultColor, bool kana) {
     if (m_skipDisp) return;
     // PRINTDATAD 系（C# `UseSetColorStyle = !IsPrintDFunction()`）：忽略 SETCOLOR。
-    const QString text = printDataFormText(line);
+    const QString text = convertPrintKana(printDataFormText(line), kana);
     if (defaultColor) emit consolePrintDefaultColor(text, false);
     else emit consolePrint(text, false);
 }
@@ -2126,7 +2149,7 @@ bool ExecutionEngine::handleAssignment(const ExpressionNode* lhs, const QString&
 //   mode == PrintV         ：多个值直接拼接（不补分隔符）
 //   mode == StrExpression  ：求一个字符串表达式
 //   mode == FormStr        ：求一个 StrForm（文本 + {…}/%…%），装载期已建好节点
-//   forms  （FORMS 后缀）  ：装载期分片，变量读取为独立 AST 运算
+//   forms  （FORMS 后缀）  ：将字符串表达式的求值结果再按 FORM 展开一次
 //   clearPad（C/LC 后缀）  ：按 PRINTC 的定宽列布局补齐后打印
 //   newline L/W            ：打印后换行（W 还要等一次按键）
 bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
@@ -2152,8 +2175,35 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
     };
 
     QString text;
-    // 普通打印变量直接来自 Operand.ast；模板片段若已生成则优先按片段求值。
-    if (line.printTemplate && !line.printTemplate->parts.isEmpty()) {
+    if (info.forms) {
+        if (args.isEmpty()) throw std::runtime_error("PRINTFORMS requires a string expression");
+        const QVariant value = evaluateOperand(evaluator, args.first(), m_storage, m_gameBaseData, m_activeScope);
+        if (!isStringValue(value)) throw std::runtime_error("PRINTFORMS requires a string expression");
+
+        QString error;
+        const AstResolver resolve = [&](const QString& expression) -> QSharedPointer<ExpressionNode> {
+            if (!m_parseTable) return {};
+            ParseDiagnostics diagnostics;
+            auto ast = m_parseTable->runtimeExpression(expression, diagnostics);
+            for (const auto& diagnostic : diagnostics.all()) {
+                if (diagnostic.effect == DiagEffect::RejectLine) {
+                    error = diagnostic.message;
+                    return {};
+                }
+            }
+            return ast;
+        };
+        const auto form = StrFormParser::parse(printFormsSource(stringText(value)), resolve,
+                                               evaluator.ignoreTripleSymbols(), &error);
+        if (!form) {
+            QString message = QStringLiteral("%1: FORM expansion failed").arg(name);
+            if (!error.isEmpty()) message += QStringLiteral(": ") + error;
+            throw std::runtime_error(message.toStdString());
+        }
+        const QVariant expanded = evaluator.evaluate(*form, m_storage, m_gameBaseData, m_activeScope);
+        if (!expanded.isValid()) throw std::runtime_error("PRINTFORMS FORM evaluation failed");
+        text = stringText(expanded);
+    } else if (line.printTemplate && !line.printTemplate->parts.isEmpty()) {
         for (const CompiledPrintTemplatePart& part : line.printTemplate->parts) {
             if (part.kind == PrintTemplatePart::Kind::Text) text += part.text;
             else if (part.kind == PrintTemplatePart::Kind::Expression && part.expression)
@@ -2170,6 +2220,8 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
         if (!args.isEmpty()) text = valueOf(args.first());
         break;
     }
+
+    text = convertPrintKana(text, !info.plain && name.contains(QLatin1Char('K')));
 
     // PRINTD 系（D 后缀）：**忽略 SETCOLOR** —— 颜色取 Config.ForeColor，
     // 其余（字体样式/字体名/定宽布局）照旧。C# PRINT_Instruction.DoInstruction
@@ -2191,17 +2243,81 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
         // `PRINTSINGLEFORMS "== %MAPNAME% " + …` 信息行会与下一行粘连，
         // PANIMATION 的滚动文本也会挤在同一行。
         if (!text.isEmpty()) emit consolePrintSingleLine(text, info.debug);
+    } else if (info.continueLine) {
+        emit consolePrintContinuing(text);
     } else {
-        // N 后缀（PRINTN 系）：不换行 + 等键 —— 保持在未定型行，由后续输出接着写
-        //（C# IsLineEnd=false 的 displayLine 合并），与 W 的「先换行再等键」不同。
         printText(text, info.newline);
     }
-    // W 后缀（PRINTW / PRINTFORMW / …）：换行后再等一次任意键（C# PRINT_WAITINPUT）
+    // N and W publish the prompt before entering the same wait as WAIT.
     if (info.waitInput && !info.single) {
         emit requestAnyKey();
         m_printWaitKey = true;   // runner 在指令执行后消费并挂起（C# ReadAnyKey 阻塞）
     }
     return true;
+}
+
+// C# ExpressionMediator.ConvertStringType uses Japanese StrConv (LCID 0x0411).
+// Wide maps individual characters and composes voiced half-width kana pairs.
+// Applying NFKC to the whole string would also change unrelated characters (e.g. ①).
+namespace {
+QChar widenJapaneseChar(QChar ch) {
+    const ushort u = ch.unicode();
+    if (u >= 0x21 && u <= 0x7E && u != 0x5C) return QChar(u + 0xFEE0);
+    switch (u) {
+    case 0x0020: return QChar(0x3000);
+    case 0x00A2: return QChar(0xFFE0);
+    case 0x00A3: return QChar(0xFFE1);
+    case 0x00A5: return QChar(0xFFE5);
+    case 0x00A6: return QChar(0xFFE4);
+    case 0x00AC: return QChar(0xFFE2);
+    case 0x00AF: return QChar(0xFFE3);
+    case 0x20A9: return QChar(0xFFE6);
+    case 0x2985: return QChar(0xFF5F);
+    case 0x2986: return QChar(0xFF60);
+    case 0x309B: return QChar(0x3099);
+    case 0x309C: return QChar(0x309A);
+    default: break;
+    }
+    if (u >= 0xFF61 && u <= 0xFFDC && ch.decompositionTag() == QChar::Narrow)
+        return ch.decomposition().at(0);
+    return ch;
+}
+} // namespace
+
+QString ExecutionEngine::convertPrintKana(const QString& text, bool kana) const {
+    if (!kana || m_forceKana == 0 || text.isEmpty()) return text;
+
+    QString converted;
+    converted.reserve(text.size());
+    for (qsizetype i = 0; i < text.size(); ++i) {
+        QChar ch = text.at(i);
+        if (m_forceKana == 3) {
+            const ushort original = ch.unicode();
+            ch = widenJapaneseChar(ch);
+            if (original >= 0xFF66 && original <= 0xFF9D && i + 1 < text.size()) {
+                const ushort mark = text.at(i + 1).unicode();
+                if (mark == 0xFF9E || mark == 0xFF9F) {
+                    const QString pair = QString(ch) + widenJapaneseChar(text.at(i + 1));
+                    const QString composed = pair.normalized(QString::NormalizationForm_C);
+                    if (composed.size() == 1) {
+                        ch = composed.at(0);
+                        ++i;
+                    }
+                }
+            }
+        }
+
+        const ushort u = ch.unicode();
+        constexpr int kanaOffset = 0x60;
+        if (m_forceKana == 1) {
+            if ((u >= 0x3041 && u <= 0x3096) || u == 0x309D || u == 0x309E)
+                ch = QChar(u + kanaOffset);
+        } else if ((u >= 0x30A1 && u <= 0x30F6) || u == 0x30FD || u == 0x30FE) {
+            ch = QChar(u - kanaOffset);
+        }
+        converted.append(ch);
+    }
+    return converted;
 }
 
 // PRINTC / PRINTLC：按 PRINTCLENGTH 定宽补齐（对齐 C# CreateTypeCString）
@@ -2276,6 +2392,7 @@ void ExecutionEngine::clearForReload() {
     m_running = false;
     m_totalInstructionsExecuted = 0;
     m_skipDisp = false;
+    m_forceKana = 0;
     m_mesSkip = false;
     m_printWaitKey = false;
 }

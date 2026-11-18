@@ -150,6 +150,15 @@
 | `VARI`、`VARS` | 已实现，但仅在 `setting.json` 的 `UseScopedVariableInstruction` 开启时注册 |
 | `OUTPUTLOG` | 命令形式在文档树中停用，改为式中函数 `OUTPUTLOG(文件名{, hideInfo})` |
 
+### C# 兼容性回归
+
+`HTML_GETPRINTEDSTR(0)` 从已提交行的最新一行读取，与 C# `GetDisplayLines` 一致。
+`PRINTSINGLE` 保留整行文本供脚本读取，视图负责裁剪超出窗口的部分。
+
+示例场景 3、12、22 分别覆盖 DT 列类型码、XML 整篇替换、PRINT 的二次展开、
+假名转换和等待后续行。C++ 扩展套件覆盖 `XML_REPLACE` 多匹配时移动同一替换节点的行为，
+以及格式错误时的诊断。QML 套件验证 `PRINTSINGLE` 在窗口边界的实际绘制。
+
 ## XML/DT 与变量
 
 [`language/xml_dt_variables.md`](language/xml_dt_variables.md) 按 C# 参考树区分：

@@ -131,10 +131,11 @@ public:
         PrintArgMode mode = PrintArgMode::NotPrint;
         bool plain     = false;   // PRINTPLAIN*：不参与自动按钮解析
         bool newline   = false;   // L（或 W）
-        bool waitInput = false;   // W：换行后等待输入
+        bool waitInput = false;   // N / W：等待输入
+        bool continueLine = false; // N：提交行供显示，下一次提交接续
         bool clearPad  = false;   // C / LC：按 PRINTC 的定宽列布局打印
         bool padLeft   = false;   // C（右对齐补左）；LC 时 false（左对齐补右）
-        bool forms     = false;   // FORMS：装载期编译文本与独立表达式片段
+        bool forms     = false;   // FORMS：运行时二次展开字符串
         // D 后缀（C# FunctionIdentifier.IsPrintDFunction）：**忽略 SETCOLOR** ——
         // 颜色取 Config.ForeColor，字体样式/字体名照旧。C# 见
         // EmueraConsole.Style 的 `//PRINTD系(SETCOLORを無視する)` 分支。

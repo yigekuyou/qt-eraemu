@@ -111,6 +111,12 @@ public:
     Q_INVOKABLE void clearTextbox(QObject* object) {
         emit static_cast<ConsoleBackend*>(object)->clearTextBoxRequested();
     }
+    Q_INVOKABLE void printSingleLine(QObject* object, const QString& text) {
+        auto* console = static_cast<ConsoleBackend*>(object);
+        console->setWrappingEnabled(true);
+        console->printSingleLine(text);
+        console->setWrappingEnabled(false);
+    }
     Q_INVOKABLE void makePointerImage() {
         GraphicsStore::spriteDispose(QStringLiteral("pointer_blue"));
         GraphicsStore::gDispose(9876);

@@ -156,6 +156,7 @@ signals:
 
     // ---- 显示输出（由 EraEngine 接到 ConsoleBackend）----
     void consolePrint(const QString& text, bool newline);
+    void consolePrintContinuing(const QString& text);
     void consolePrintPlain(const QString& text);
     void consolePrintC(const QString& text, bool defaultColor);
     void consolePrintSingleLine(const QString& text, bool defaultColor);
@@ -282,6 +283,7 @@ private:
     // verified 的静态模板；动态值到打印期才拿得到最终字符串。同一位置只报一次，
     // 避免每帧刷屏。
     void reportMarkupProblems(const PrintTemplate& markup, const LogicalLine& line);
+    [[nodiscard]] QString convertPrintKana(const QString& text, bool kana) const;
     [[nodiscard]] static int printCWidth(const QString& text);
     // LOADGLOBAL / SAVEGLOBAL（对齐 C# VEvaluator.LoadGlobal / SaveGlobal）：
     // GLOBAL / GLOBALS 系统数组 + `#DIM SAVEDATA GLOBAL` 用户变量 -> sav/global.sav。
@@ -367,7 +369,7 @@ public:
     // ---- PRINTDATA 段（C# PRINT_DATA_Instruction / ErbLoader 的 dataList）----
     // 打印一条 DATAFORM/DATA 行（求值 StrForm，**不换行**）；段内换行 / 段后换行 /
     // 等键由 ScriptRunner 按指令后缀（…L / …W）驱动。
-    void printDataFormLine(const LogicalLine& line, bool defaultColor = false);
+    void printDataFormLine(const LogicalLine& line, bool defaultColor = false, bool kana = false);
     // 同上的「只求值不显示」版本：STRDATA 需要段文本本身（C# STRDATA 取所选段的字符串）
     [[nodiscard]] QString printDataFormText(const LogicalLine& line);
     void printDataNewline();

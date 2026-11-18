@@ -1199,6 +1199,21 @@ static void emExtensionFunctions() {
         "CHECK:18 = MAP_SIZE(\"RM\")",
         "CHECK:19 = TOINT(MAP_GET(\"RM\", \"k\"))",
         "CHECK:20 = XML_EXIST(\"RX\")",
+        // DT_COLUMN_EXIST reads the declared type, including restored and implicit columns.
+        "DT_COLUMN_ADD \"T\", \"tiny\", \"int8\"",
+        "DT_COLUMN_ADD \"T\", \"short\", 2",
+        "DT_COLUMN_ADD \"T\", \"Name\", \"string\"",
+        "DT_COLUMN_ADD \"T\", \"implicit\"",
+        "CHECK:21 = DT_COLUMN_EXIST(\"T\", \"tiny\")",
+        "CHECK:22 = DT_COLUMN_EXIST(\"T\", \"short\")",
+        "CHECK:23 = DT_COLUMN_EXIST(\"R\", \"v\")",
+        "CHECK:24 = DT_COLUMN_EXIST(\"T\", \"id\")",
+        "CHECK:25 = DT_COLUMN_EXIST(\"T\", \"NAME\")",
+        "CHECK:26 = DT_COLUMN_EXIST(\"T\", \"implicit\")",
+        "DT_COLUMN_REMOVE \"T\", \"tiny\"",
+        "CHECK:27 = DT_COLUMN_EXIST(\"T\", \"tiny\")",
+        "DT_RELEASE \"T\"",
+        "CHECK:28 = DT_COLUMN_EXIST(\"T\", \"id\")",
         "RETURN"};
     // 模拟「读一份带 EM 扩展段的老档」：decode() 交出的 Document::extensions 原样
     // 交给读档恢复函数（DT 的载荷就是 .NET 的 架构 XML + 数据 XML 这一对）。
@@ -1263,7 +1278,7 @@ static void emExtensionFunctions() {
     runner.runToCompletion();
     // RESULTS:0 = 整个匹配 "2026-10"（7 字符：模式只覆盖到月）
     const QList<qint64> expect = {5, 1, 2, 0, 3, 7, 2, 1, 9, 3, 1, 3, 7, 8, 2, 33,
-                                  1, 42, 2, 5, 1};
+                                  1, 42, 2, 5, 1, 1, 2, 3, 4, 5, 5, 0, -1};
     bool ok = true;
     for (int i = 0; i < expect.size(); ++i) {
         const qint64 actual = storage.getGlobalInt1DInCurrentFrame("CHECK", i);

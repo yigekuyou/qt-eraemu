@@ -162,8 +162,8 @@
       · SKIP WAITANYKEY —— 跳过：需要玩家交互
       · SKIP WEND —— 跳过：控制流语句本身
       · SKIP WHILE —— 跳过：控制流语句本身
-  已有用例执行      ：175
-  跳过（未执行）    ：35
+  已有用例执行      ：196
+  跳过（未执行）    ：20
       · BAR —— 跳过：需要图形/音频/宿主
       · BARL —— 跳过：需要图形/音频/宿主
       · DEBUGCLEAR —— 跳过：需要图形/音频/宿主
@@ -174,26 +174,11 @@
       · FONTITALIC —— 跳过：需要图形/音频/宿主
       · FONTREGULAR —— 跳过：需要图形/音频/宿主
       · FONTSTYLE —— 跳过：需要图形/音频/宿主
-      · FORCEKANA —— 跳过：需要图形/音频/宿主
       · LOADGAME —— 跳过：需要玩家交互
-      · PRINTCD —— 跳过：需要图形/音频/宿主
-      · PRINTCK —— 跳过：需要图形/音频/宿主
       · PRINTDATAD —— 跳过：需要图形/音频/宿主
       · PRINTDATADL —— 跳过：需要图形/音频/宿主
       · PRINTDATAK —— 跳过：需要图形/音频/宿主
       · PRINTDATAKL —— 跳过：需要图形/音频/宿主
-      · PRINTFORMCD —— 跳过：需要图形/音频/宿主
-      · PRINTFORMCK —— 跳过：需要图形/音频/宿主
-      · PRINTFORMLCD —— 跳过：需要图形/音频/宿主
-      · PRINTFORMLCK —— 跳过：需要图形/音频/宿主
-      · PRINTLCD —— 跳过：需要图形/音频/宿主
-      · PRINTLCK —— 跳过：需要图形/音频/宿主
-      · PRINTPLAIN —— 跳过：需要图形/音频/宿主
-      · PRINTPLAINFORM —— 跳过：需要图形/音频/宿主
-      · PRINTSINGLE —— 跳过：需要图形/音频/宿主
-      · PRINT_EXP —— 跳过：需要图形/音频/宿主
-      · PRINT_MARK —— 跳过：需要图形/音频/宿主
-      · PRINT_TALENT —— 跳过：需要图形/音频/宿主
       · RETURNFORM —— 跳过：控制流语句本身
       · SAVEGAME —— 跳过：需要玩家交互
       · TOOLTIP_SETCOLOR —— 跳过：需要图形/音频/宿主
@@ -372,7 +357,7 @@
       · SKIP TRYCALLFORMF —— 跳过：控制流语句本身
       · SKIP UPDATECHECK —— 跳过：需要图形/音频/宿主
   独立诊断契约（含xfail，不计成功值断言）：LCSVISASSI
-  已有用例执行      ：40
+  已有用例执行      ：45
   跳过（未执行）    ：13
     其中引擎桩（仅登记名字·留痕跳过，真实现待补全）：1
     其中 ERB 库（EE 附带 ERB 实现·引擎无需实现）：11 -> COLUMNBGCOLOR COLUMNCLEAR COLUMNCOLOR COLUMNCREATE COLUMNDIRECTION COLUMNMOVE COLUMNPRINT COLUMNPRINTL COLUMNPRINTW COLUMNRESIZE COLUMNWAIT

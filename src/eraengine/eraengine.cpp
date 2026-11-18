@@ -634,6 +634,8 @@ EraEngine::EraEngine(QObject *parent)
 					m_console.print(text);
 					if (newline) m_console.newline();
 				});
+        connect(&m_executionEngine, &ExecutionEngine::consolePrintContinuing,
+                &m_console, &ConsoleBackend::printContinuing);
         connect(&m_executionEngine, &ExecutionEngine::consolePrintC,
                 &m_console, &ConsoleBackend::printCell);
         connect(&m_executionEngine, &ExecutionEngine::consolePrintSingleLine, this,

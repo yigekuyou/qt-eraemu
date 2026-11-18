@@ -735,6 +735,78 @@ int run_extension_registry(int argc, char* argv[]) {
         }
     }
 
+    // XML_REPLACE 重载与多节点替换后的子树所有权。
+    {
+        VariableStorage storage;
+        ExpressionEvaluator evaluator;
+        ExecutionEngine engine(&storage);
+        engine.setExpressionEvaluator(&evaluator);
+        evaluator.setExtensionFunctionInvoker(
+            [&](const QString& name, const QList<QVariant>& args,
+                const QList<const ExpressionNode*>& nodes, QVariant& out) {
+                return engine.extensionDispatcher().runExpression(name, args, nodes, out);
+            });
+        const auto eval = [&](const QString& text) -> QVariant {
+            const auto ast = parseExpr(text);
+            return ast ? evaluator.evaluate(*ast, &storage) : QVariant{};
+        };
+        const auto intIs = [&](const QString& text, qint64 expected) {
+            bool ok = false;
+            const qint64 result = eval(text).toLongLong(&ok);
+            return ok && result == expected;
+        };
+        check(intIs(R"(XML_DOCUMENT(41, "<old/>"))", 1)
+                  && intIs(R"(XML_REPLACE(41, "<!--kept--><new/>"))", 1)
+                  && eval(R"(XML_TOSTR(41))").toString() == "<!--kept--><new />",
+              "XML_REPLACE with an integer key replaces the whole document");
+        storage.setLocalStr(2, "replace-fixture");
+        check(intIs(R"(XML_DOCUMENT("replace-fixture", "<old/>"))", 1)
+                  && intIs(R"(XML_REPLACE(LOCALS:2, "<named/>"))", 1)
+                  && eval(R"(XML_TOSTR("replace-fixture"))").toString() == "<named />"
+                  && storage.getLocalStr(2) == "replace-fixture",
+              "two-argument XML_REPLACE treats string values as keys without writeback");
+        check(intIs(R"(XML_REPLACE(49, "<new/>"))", -1)
+                  && intIs(R"(XML_REPLACE("missing", "<new/>"))", -1)
+                  && intIs(R"(XML_EXIST(49))", 0) && intIs(R"(XML_EXIST("missing"))", 0),
+              "whole-document XML_REPLACE does not create missing keys");
+
+        const auto tooFew = parseExpr(R"(XML_REPLACE_BYNAME("replace-fixture", "<ignored/>"))");
+        const auto* call = dynamic_cast<const FunctionNode*>(tooFew.data());
+        QStringList errors;
+        engine.extensionContext().runtimeError = [&](const QString& message) { errors.append(message); };
+        const auto statement = AstBuilder::build(
+            R"(XML_REPLACE_BYNAME "replace-fixture", "<ignored/>")", {}, parseExpr);
+        check(call && !call->arityError().isEmpty() && engine.executeInstruction(statement)
+                  && !errors.isEmpty() && eval(R"(XML_TOSTR("replace-fixture"))").toString() == "<named />",
+              "XML_REPLACE_BYNAME rejects the two-argument form without modifying the document");
+        check(intIs(R"(XML_REPLACE_BYNAME("missing", "/root", "<new/>"))", -1)
+                  && intIs(R"(XML_REPLACE_BYNAME("replace-fixture", "/missing", "<new/>"))", 0)
+                  && intIs(R"(XML_REPLACE_BYNAME("replace-fixture", "/", "<new/>"))", 0)
+                  && eval(R"(XML_TOSTR("replace-fixture"))").toString() == "<named />",
+              "XPath XML_REPLACE distinguishes a missing key, no matches, and a parentless match");
+
+        check(intIs(R"(XML_REPLACE("replace-fixture", "<root><left><a/></left><right><a/></right></root>"))", 1)
+                  && intIs(R"(XML_REPLACE_BYNAME("replace-fixture", "//a", "<b/>"))", 2)
+                  && intIs(R"(XML_REPLACE_BYNAME("replace-fixture", "//a", "<b/>", 0))", 2)
+                  && eval(R"(XML_TOSTR("replace-fixture"))").toString()
+                      == "<root><left><a /></left><right><a /></right></root>",
+              "multiple XPath matches return the match count without replacing when setall is omitted or zero");
+        check(intIs(R"(XML_REPLACE_BYNAME("replace-fixture", "//a", "<!--skip--><b k='v'><leaf>original</leaf></b>", -1))", 2)
+                  && eval(R"(XML_TOSTR("replace-fixture"))").toString()
+                      == "<root><left /><right><b k=\"v\"><leaf>original</leaf></b></right></root>",
+              "setall moves the same replacement element between matches and returns the match count");
+        check(intIs(R"(XML_REPLACE_BYNAME("replace-fixture", "/root/right/b/leaf/..", "<c/>"))", 1)
+                  && eval(R"(XML_TOSTR("replace-fixture"))").toString()
+                      == "<root><left /><right><c /></right></root>",
+              "XML_REPLACE keeps descendant parent links when moving the replacement");
+        check(!eval(R"(XML_REPLACE("replace-fixture", "<bad"))").isValid()
+                  && !eval(R"(XML_REPLACE("<bad", "/root", "<new/>"))").isValid()
+                  && !eval(R"(XML_REPLACE_BYNAME("replace-fixture", "/root[", "<new/>"))").isValid()
+                  && eval(R"(XML_TOSTR("replace-fixture"))").toString()
+                      == "<root><left /><right><c /></right></root>",
+              "XML_REPLACE reports parse errors and preserves the stored document");
+    }
+
     // ---- 8) EM/Emuera.NET fork 族（MAP_/ENUM*/XML_/DT_/CALLSHARP）----
     // 「仿照语义」自研：这些名字经 regExpr/reg 登记，**不是桩**；
     // 且式中函数的「裸写」形态（`MAP_SET "m", "k", "v"`）必须真执行 ——

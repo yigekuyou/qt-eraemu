@@ -82,9 +82,15 @@ public:
     void appendLine(const ConsoleDisplayLine& line) {
         ConsoleDisplayLine committed = line;
         committed.serial = ++m_nextSerial;
-        if (committed.isLogicalLine) ++m_logicalCount;
+        if (committed.isLogicalLine && !committed.continues) ++m_logicalCount;
         m_lines.append(committed);
         trim();
+    }
+
+    ConsoleDisplayLine takeLastPhysicalLine() {
+        ConsoleDisplayLine line = m_lines.takeLast();
+        if (line.isLogicalLine && !line.continues) --m_logicalCount;
+        return line;
     }
 
     // 删除尾部 n 个**逻辑行**（连同折行续行）。返回本次实际删掉的**逻辑**行数：
@@ -98,13 +104,7 @@ public:
     int removeLastLogicalLines(int n, bool compensateShortfall = false) {
         int logical = 0;
         while (logical < n && !m_lines.isEmpty()) {
-            const bool isLogical = m_lines.last().isLogicalLine;
-            m_lines.removeLast();
-            if (isLogical) {
-                ++logical;
-                // 计数可能已经是负数（上一次短删补偿留下的），继续按删除递减
-                --m_logicalCount;
-            }
+            if (takeLastPhysicalLine().isLogicalLine) ++logical;
         }
         if (compensateShortfall && logical < n) m_logicalCount -= (n - logical);
         return logical;

@@ -248,6 +248,29 @@ int run_console_backend(int argc, char* argv[]) {
               "unwrapped temporary row is replaced as one logical line");
     }
 
+    {
+        ConsoleBackend c;
+        c.printContinuing("prompt:");
+        c.notifyInputRequested("ANYKEY", {});
+        check(c.buffer().count() == 1 && c.currentLineEmpty() && c.logicalLineCount() == 0
+                  && c.htmlPrintedStr(0).contains("prompt:"),
+              "PRINTN prompt is visible while waiting and does not count as an ended line");
+        c.printContinuing("middle:");
+        check(c.buffer().count() == 1 && c.logicalLineCount() == 0
+                  && c.buffer().at(0).plainText() == "prompt:middle:",
+              "successive PRINTN outputs extend the same unfinished row");
+        c.print("done");
+        c.newline();
+        check(c.buffer().count() == 1 && c.logicalLineCount() == 1
+                  && c.buffer().at(0).plainText() == "prompt:middle:done",
+              "ending the continued row increments LINECOUNT once");
+        c.printContinuing("discarded");
+        c.clearLines(1);
+        check(c.buffer().count() == 1 && c.logicalLineCount() == 1
+                  && c.buffer().at(0).plainText() == "prompt:middle:done",
+              "CLEARLINE removes the unfinished row without decrementing LINECOUNT");
+    }
+
     // C# PointingSring: buttons, ordinary spans, blank space and client exit.
     {
         ConsoleBackend c;

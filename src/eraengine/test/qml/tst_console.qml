@@ -1050,6 +1050,33 @@ TestCase {
         compare(block.height, view.cellHeight);
     }
 
+    function test_singleLineClipsAtViewportEdge() {
+        view.width = 80;
+        view.fontSize = 20;
+        view.foreColor = "white";
+        backend.setGridColumns(8);
+        const background = createTemporaryQmlObject(
+            'import QtQuick; Rectangle { anchors.fill: parent; color: "black"; z: -1 }', host);
+        verify(background !== null);
+        consoleFixture.printSingleLine(backend, "1234567890123456");
+        backend.flush(); view.syncView();
+        tryVerify(() => view.blockAt(0, 0) !== null);
+        compare(backend.lineCount, 1);
+        const block = view.blockAt(0, 0);
+        compare(block.blockData.text, "1234567890123456");
+        verify(block.width > view.width);
+        const image = grabImage(host);
+        const origin = block.mapToItem(host, 0, 0);
+        let painted = false;
+        for (let y = Math.round(origin.y); y < Math.round(origin.y + block.height); ++y) {
+            for (let x = 0; x < 80; ++x)
+                painted = painted || image.red(x, y) > 0;
+            for (let x = 80; x < 160; ++x)
+                compare(image.red(x, y), 0, "no glyph is painted beyond the viewport");
+        }
+        verify(painted);
+    }
+
     function test_edgeTextFitsItsCell() {
         view.width = 80;
         view.height = 55;

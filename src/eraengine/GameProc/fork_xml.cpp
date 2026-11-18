@@ -35,6 +35,7 @@
 #include <QString>
 #include <QStringList>
 #include <QXmlStreamReader>
+#include <algorithm>
 #include <memory>
 #include <stdexcept>
 
@@ -540,15 +541,16 @@ bool removeNode(const XNodePtr& n) {
 
 bool replaceNode(const XNodePtr& oldNode, const XNodePtr& newNode) {
     if (oldNode->parent == nullptr) return false;
-    XNode* p = oldNode->parent;
-    for (int i = 0; i < p->children.size(); ++i) {
-        if (p->children.at(i).get() == oldNode.get()) {
-            newNode->parent = p;
-            p->children.replace(i, newNode);
-            return true;
-        }
-    }
-    return false;
+    XNode* parent = oldNode->parent;
+    if (!parent->children.contains(oldNode)) return false;
+    // XmlNode.ReplaceChild moves an already attached replacement node.
+    if (XNode* previousParent = newNode->parent)
+        previousParent->children.removeOne(newNode);
+    const qsizetype index = parent->children.indexOf(oldNode);
+    newNode->parent = parent;
+    oldNode->parent = nullptr;
+    parent->children.replace(index, newNode);
+    return true;
 }
 
 } // namespace
@@ -857,47 +859,52 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     auto xmlReplace = [](bool byName) {
         return [byName](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
                         QVariant& out, const ExtensionContext* ctx) {
-            // 2 参形态：XML_REPLACE(id, xml) —— 整份文档替换
-            if (a.size() == 2 && (byName || (nodes.value(0) && nodes.at(0)->valueType() != OperandType::Int))) {
+            // 裸写语句也走这里，不经过式中函数的参数个数校验。
+            if (byName && a.size() < 3)
+                throw std::runtime_error("XML_REPLACE_BYNAME requires at least 3 arguments");
+
+            const bool wholeDocument = a.size() == 2;
+            bool parsed = false;
+            XNodePtr replacement = parseXml(stringText(a.value(wholeDocument ? 1 : 2)), parsed);
+            if (!parsed) throw std::runtime_error("XML_REPLACE: invalid replacement XML");
+
+            // 2 参形态的整数和字符串都作为字典键，不读取 XPath 或回写参数。
+            if (wholeDocument) {
                 auto& store = ctx->storage->forkDocuments().objects;
-                const QString id = stringText(a.value(0));
-                if (!store.contains(id)) { out = QVariant::fromValue<qint64>(-1); return; }
-                bool ok = false;
-                XNodePtr doc = parseXml(stringText(a.value(1)), ok);
-                if (!ok) { out = QVariant::fromValue<qint64>(0); return; }
-                store[id] = doc;
+                const auto it = store.find(stringText(a.value(0)));
+                if (it == store.end()) { out = QVariant::fromValue<qint64>(-1); return; }
+                it.value() = std::move(replacement);
                 out = QVariant::fromValue<qint64>(1);
                 return;
             }
-            const QString xml = stringText(a.value(a.size() > 2 ? 2 : 1));
-            bool parsed = false;
-            XNodePtr frag = parseXml(xml, parsed);
-            if (!parsed || frag->children.isEmpty()) { out = QVariant::fromValue<qint64>(0); return; }
 
             QString docId;
             const ExpressionNode* saveToVar = nullptr;
             XNodePtr temp;
             bool ok = true;
             const bool byId = resolveDocArg(a, nodes, byName, docId, saveToVar, temp, ok);
-            if (!ok) { out = QVariant::fromValue<qint64>(0); return; }
+            if (!ok) throw std::runtime_error("XML_REPLACE: invalid source XML");
             XNodePtr doc = byId ? ctx->storage->forkDocuments().objects.value(docId) : temp;
             if (!doc) { out = QVariant::fromValue<qint64>(-1); return; }
             bool pathOk = false;
             const QList<XNodePtr> hits = selectNodes(doc, stringText(a.value(1)), pathOk);
-            if (!pathOk) { out = QVariant::fromValue<qint64>(0); return; }
+            if (!pathOk) throw std::runtime_error("XML_REPLACE: invalid XPath");
             if (!hits.isEmpty()) {
-                const XNodePtr src = frag->children.at(0);
-                XNodePtr child = std::make_shared<XNode>();
-                child->kind = src->kind;
-                child->name = src->name;
-                child->attrs = src->attrs;
-                child->text = src->text;
-                for (const XNodePtr& c : src->children) { c->parent = child.get(); child->children.append(c); }
                 const bool setAll = a.size() >= 4 && a.value(3).toLongLong() != 0;
-                bool failed = false;
-                if (hits.size() == 1) { if (!replaceNode(hits.at(0), child)) failed = true; }
-                else if (setAll) for (const XNodePtr& n : hits) replaceNode(n, child);
-                if (failed) { out = QVariant::fromValue<qint64>(0); return; }
+                if (hits.size() == 1 || setAll) {
+                    const auto& children = replacement->children;
+                    const auto root = std::find_if(children.cbegin(), children.cend(),
+                                                   [](const XNodePtr& child) { return child->isElement(); });
+                    if (root == children.cend()) { out = QVariant::fromValue<qint64>(0); return; }
+
+                    const XNodePtr child = *root;
+                    for (const XNodePtr& hit : hits) {
+                        if (!replaceNode(hit, child) && hits.size() == 1) {
+                            out = QVariant::fromValue<qint64>(0);
+                            return;
+                        }
+                    }
+                }
                 saveDocToVariable(*ctx, saveToVar, doc);
             }
             out = QVariant::fromValue<qint64>(hits.size());
@@ -909,7 +916,7 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             [f, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
                 f(a, nodes, out, &ctx); return true; });
         auto g = xmlReplace(true);
-        ext.regExpr(QStringLiteral("XML_REPLACE_BYNAME"), OperandType::Int, 2, 4,
+        ext.regExpr(QStringLiteral("XML_REPLACE_BYNAME"), OperandType::Int, 3, 4,
             [g, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
                 g(a, nodes, out, &ctx); return true; });
     }

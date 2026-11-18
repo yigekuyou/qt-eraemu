@@ -77,6 +77,11 @@ EXISTFILE、ENUMFILES 和重载刷新；`suite_loader`（原 `test_dir_tree`） 
 `suite_console`（原 `test_resource_image`） 覆盖同文件/跨目录/仅大小写不同的重名、首项像素/矩形/偏移保留、
 警告位置及重载重建；同名源图片仍按完整路径缓存，各目录的像素独立。
 
+`test_game_library`（QtTest，`ctest -R test_game_library`）覆盖 Android SAF 的交接面：
+不透明 tree/document URI 上的 CSV 与资源图片解析（必须取 provider 给回的 URI，不能由根目录拼串）、
+库选定游戏根后的 `Resources/*.csv` 图集（源图相对 CSV 所在目录解析、重复名保首项、第 7/8 列偏移、
+未写扩展名时逐个探测）、`CSV/*.csv` 经树解析后只解码一次，以及 QUIT 卸载游戏根后钉住的最后一屏图片仍可取图。
+
 CSV 加载与配置开关的修复、覆盖范围和仍存差异见
 [CSV加载与开关检查](change/CSV加载与开关检查.md)。`suite_csv`（原 `test_csv_switches`） 验证 Rename、
 CALLNAME 和 CSV 子目录开关的同步/异步重载；`suite_csv`（原 `test_csv_loading`） 验证值/名称表及商品价格

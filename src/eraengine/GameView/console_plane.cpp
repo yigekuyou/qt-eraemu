@@ -27,17 +27,7 @@ struct PlaneCell {
     int units = 0;      // > 0: glyph origin; 0: empty; -1: wide-glyph continuation
 };
 
-// 半角 1 格 / 全角 2 格（与 ConsoleLayout 的度量同一套单位）
-inline bool isHalfWidthChar(QChar c) {
-    const ushort u = c.unicode();
-    return (u < 0x80) || (u >= 0xFF61 && u <= 0xFF9F);
-}
-
-inline int unitWidth(QChar c) {
-    return isHalfWidthChar(c) ? 1 : 2;
-}
-
-// 歧义宽度符号 → 2 个 ASCII 字符（保证终端里恒为 2 格）
+// Use ASCII substitutions with the same width as the model cell.
 QString ambiguousSubstitute(QChar c) {
     switch (c.unicode()) {
     case 0x25A0: return QStringLiteral("##");   // ■ 实心（方块/墙）
@@ -67,25 +57,12 @@ QString ambiguousSubstitute(QChar c) {
     return QStringLiteral("??");
 }
 
-// 图片/图形在平面里的单个占位符；栅格化时按 part.cols 填满。
-QString blockGlyphs(const ConsoleSpan& part, const ConsolePlaneOptions& opt) {
-    switch (part.kind) {
-    case ConsoleSpanKind::Image:
-        return opt.imageMark;
-    case ConsoleSpanKind::Shape:
-        return opt.shapeMark;
-    default:
-        return part.displayText();
-    }
+QString terminalSubstitute(QChar c, int units) {
+    return ambiguousSubstitute(c).left(units);
 }
 
-QString debugSubstitute(QChar c, int col, bool withColor) {
-    QString text;
-    switch (c.unicode()) {
-    case 0x25A0: text = QStringLiteral("##"); break;
-    case 0x25A1: text = QStringLiteral(".."); break;
-    default:     text = ambiguousSubstitute(c); break;
-    }
+QString debugSubstitute(QChar c, int units, int col, bool withColor) {
+    const QString text = terminalSubstitute(c, units);
     if (!withColor) return text;
 
     static constexpr int colors[] = {31, 32, 34, 33};
@@ -119,14 +96,14 @@ void putPart(QVector<PlaneCell>& row, const ConsoleSpan& part,
     const int end = start + width;
     int col = start;
 
-    const QString glyphs = blockGlyphs(part, opt);
-    const auto displayText = [&](QChar c, int glyphCol) {
-        QString text = QString(c);
+    const auto displayText = [&](QStringView glyph, int units, int glyphCol) {
+        const QChar c = glyph.front();
+        QString text = glyph.toString();
         if (opt.debugCompare && ConsolePlane::isAmbiguousWidth(c)) {
-            text = debugSubstitute(c, glyphCol, opt.debugColor);
+            text = debugSubstitute(c, units, glyphCol, opt.debugColor);
         }
         if (opt.terminalSafe && ConsolePlane::isAmbiguousWidth(c)) {
-            text = ambiguousSubstitute(c);
+            text = terminalSubstitute(c, units);
         }
         if (opt.ansiColors && part.style.color.isValid()) {
             const QColor color = part.style.color;
@@ -136,32 +113,34 @@ void putPart(QVector<PlaneCell>& row, const ConsoleSpan& part,
         return text;
     };
 
-    for (const QChar c : glyphs) {
-        const int units = unitWidth(c);
-        if (col + units > end) break;
-        putGlyph(row, col, units, displayText(c, col));
-        col += units;
-    }
-
-    // 图片和图形表示矩形区块，需要用单个标记铺满模型声明的宽度。
-    if (part.kind != ConsoleSpanKind::Text && !glyphs.isEmpty()) {
-        const QChar marker = glyphs.at(0);
-        while (col < end) {
-            const int units = qMin(unitWidth(marker), end - col);
-            const QString text = units == unitWidth(marker)
-                                     ? displayText(marker, col)
-                                     : QStringLiteral("?");
-            putGlyph(row, col, units, text);
+    if (part.kind == ConsoleSpanKind::Text) {
+        const QString text = part.displayText();
+        QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, text);
+        for (qsizetype from = 0, to; col < end && (to = boundary.toNextBoundary()) >= 0; from = to) {
+            const auto glyph = QStringView(text).sliced(from, to - from);
+            const int units = ConsoleText::glyphColumns(glyph);
+            if (col + units > end) break;
+            putGlyph(row, col, units, displayText(glyph, units, col));
             col += units;
         }
+        return;
+    }
+
+    // Synthetic image/shape markers fill the space reserved by the layout.
+    const QString& mark = part.kind == ConsoleSpanKind::Image ? opt.imageMark : opt.shapeMark;
+    if (mark.isEmpty() || (part.kind != ConsoleSpanKind::Image && part.kind != ConsoleSpanKind::Shape)) return;
+    QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, mark);
+    const auto marker = QStringView(mark).first(boundary.toNextBoundary());
+    const int markerWidth = ConsoleText::glyphColumns(marker);
+    while (col < end) {
+        const int units = qMin(markerWidth, end - col);
+        const QString text = units == markerWidth ? displayText(marker, units, col) : QStringLiteral("?");
+        putGlyph(row, col, units, text);
+        col += units;
     }
 }
 
 } // namespace
-
-bool ConsolePlane::isWideChar(QChar c) {
-    return !isHalfWidthChar(c);
-}
 
 // East-Asian Ambiguous：常见区间是「一般标点 / 箭头 / 几何图形 / 制表符」
 bool ConsolePlane::isAmbiguousWidth(QChar c) {
@@ -171,13 +150,12 @@ bool ConsolePlane::isAmbiguousWidth(QChar c) {
 
 QString ConsolePlane::toTerminalSafe(const QString& text) {
     QString out;
-    out.reserve(text.size() * 2);
-    for (const QChar c : text) {
-        if (isAmbiguousWidth(c)) {
-            out += ambiguousSubstitute(c);      // 2 个 ASCII 字符 = 2 格
-        } else {
-            out += c;                            // 半角 / CJK 全角（终端可靠地按 1/2 格）
-        }
+    out.reserve(text.size());
+    QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, text);
+    for (qsizetype start = 0, end; (end = boundary.toNextBoundary()) >= 0; start = end) {
+        const QChar c = text.at(start);
+        if (isAmbiguousWidth(c)) out += terminalSubstitute(c, ConsoleText::glyphColumns(QStringView(text).sliced(start, end - start)));
+        else out += QStringView(text).sliced(start, end - start);
     }
     return out;
 }

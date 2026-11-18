@@ -25,6 +25,7 @@
 #include <QVariantMap>
 #include <QVariantList>
 #include <QSizeF>
+#include <QTextBoundaryFinder>
 
 // ---------------------------------------------------------------------------
 // 控制台显示数据模型 —— 与 C# GameView 一一对应
@@ -68,22 +69,38 @@ struct ConsoleStyle {
     bool operator!=(const ConsoleStyle& o) const { return !(*this == o); }
 };
 
-// Tabs belong to the logical line grid, independent of font metrics and QML.
+// Approximate the default MS Gothic advances in half-em columns.
+// Grapheme boundaries keep combining sequences and surrogate pairs intact.
 namespace ConsoleText {
 inline constexpr int tabColumns = 8;
-inline int advance(QChar c, int column, int tabWidth = tabColumns) {
-    if (c == QLatin1Char('\t')) return tabWidth - column % tabWidth;
-    const ushort u = c.unicode();
-    return (u < 0x80 || (u >= 0xFF61 && u <= 0xFF9F)) ? 1 : 2;
+inline int glyphColumns(QStringView glyph) {
+    const QChar first = glyph.front();
+    const ushort ch = first.unicode();
+    if (ch < 0x80 || (ch >= 0xff61 && ch <= 0xff9f)) return 1;
+    // Fullwidth Latin letters belong to Script_Latin too.
+    if (ch < 0xff00 && first.script() == QChar::Script_Latin) return 1;
+    return 2;
+}
+inline int columns(QStringView text) {
+    QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, text);
+    int count = 0;
+    for (qsizetype start = 0, end; (end = boundary.toNextBoundary()) >= 0; start = end)
+        count += glyphColumns(text.sliced(start, end - start));
+    return count;
+}
+inline int advance(QStringView glyph, int column, int tabWidth = tabColumns) {
+    return glyph.front() == QLatin1Char('\t') ? tabWidth - column % tabWidth : glyphColumns(glyph);
 }
 inline QString expandTabs(const QString& text, int column, int tabWidth = tabColumns) {
     if (!text.contains(QLatin1Char('\t'))) return text;
     QString result;
     result.reserve(text.size());
-    for (QChar c : text) {
-        const int units = advance(c, column, tabWidth);
-        if (c == QLatin1Char('\t')) result += QString(units, QLatin1Char(' '));
-        else result += c;
+    QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, text);
+    for (qsizetype start = 0, end; (end = boundary.toNextBoundary()) >= 0; start = end) {
+        const auto glyph = QStringView(text).sliced(start, end - start);
+        const int units = advance(glyph, column, tabWidth);
+        if (glyph.front() == QLatin1Char('\t')) result += QString(units, QLatin1Char(' '));
+        else result += glyph;
         column += units;
     }
     return result;
@@ -114,7 +131,7 @@ struct ConsoleSpan {
     QString  altText;           // Image/Shape 取不到资源时的替代文本（C# AltText）
 
     // ---- 相对网格坐标（单位：区块长 / 区块高）----
-    //   「区块长」= 一个半角字符宽，「区块高」= 一行高。
+    //   「区块长」= 一列（字号 / 2），「区块高」= 一行高。
     //   C++ 只给**网格坐标与格子数**；**最终像素大小由 QML 决定**
     //   （QML 用自己的 cell 宽高换算：px = col * cellW, py = row * cellH）。
     //
@@ -122,7 +139,7 @@ struct ConsoleSpan {
     //   相对坐标：relCol / relRow  —— 相对所属「行」（QML 想按行容器摆放时用）
     //   格子数  ：cols / rows      —— 区块占几个单位（动态测量：文本按字符宽度，
     //                                 图片按目标尺寸、图形按百分比参数）
-    int   col     = -1;         // 绝对列（单位 = 半角字符宽；<0 = 未布局）
+    int   col     = -1;         // 绝对列（<0 = 未布局）
     int   row     = 0;          // 绝对行（单位 = 行高）
     int   relCol  = -1;         // 行内相对列
     int   relRow  = 0;          // 行内相对行（恒 0）

@@ -46,6 +46,8 @@
 #include "constant_table.h"
 #include "eraengine_log.h"
 #include "GameView/graphics_store.h"
+#include "GameView/console_types.h"
+#include "text_encoding.h"
 
 namespace {
 QVariant evaluateOperand(ExpressionEvaluator& evaluator, const Operand& operand,
@@ -2336,46 +2338,38 @@ QString ExecutionEngine::convertPrintKana(const QString& text, bool kana) const 
 
 // PRINTC / PRINTLC：按 PRINTCLENGTH 定宽补齐（对齐 C# CreateTypeCString）
 //
-// C# 用「当前字体下 ' ' 的显示宽度」做上界裁剪，这里用等宽近似：
-// 全角 = 2 列、半角 = 1 列。补空格后若超出定宽则从补出来的那一侧裁掉。
+// EMv18 uses Shift-JIS for the initial padding and the same field width
+// for both alignments. Limit the padding using the projected display width.
 QString ExecutionEngine::padPrintC(const QString& text, bool padLeft) const {
     if (text.isEmpty()) return text;
-    const int width = printCWidth(text);       // 当前文本占的列数
-    const int target = printCLength() + (padLeft ? 0 : 1);
-    if (width >= target) {
-        return text;
-    }
-    const QString pad(int(target - width), QLatin1Char(' '));
-    return padLeft ? (pad + text) : (text + pad);
+    const int target = printCLength();
+    const int width = ConsoleText::columns(text);
+    if (width >= target) return text;
+
+    bool encoded = false;
+    const auto bytes = TextCodecUtil::encode(text, TextEncoding::ShiftJis, &encoded, /*report=*/false);
+    const int initialWidth = encoded ? int(bytes.size()) : width;
+    const int initialPadding = target + (padLeft ? 0 : 1) - initialWidth;
+    const QString pad(qBound(0, initialPadding, target - width), QLatin1Char(' '));
+    return padLeft ? pad + text : text + pad;
 }
 
 QString ExecutionEngine::makeLineString(const QString& pattern) const {
     if (pattern.isEmpty()) return {};
-    const int patternWidth = unitWidth(pattern);
+    const int patternWidth = ConsoleText::columns(pattern);
     QString line = pattern.repeated(m_maxLineUnits / patternWidth);
     const int remaining = m_maxLineUnits % patternWidth;
-    QString tail = pattern.left(remaining);
-    while (unitWidth(tail) > remaining)
-        tail.chop(1);
-    return line + tail;
-}
+    if (remaining == 0) return line;
 
-// 文本占几个半角单位（全角 2 / 半角 1）——与 ConsoleLayout / ConsolePlane 同一口径
-int ExecutionEngine::unitWidth(const QString& text) {
-    int units = 0;
-    for (const QChar c : text) {
-        const ushort u = c.unicode();
-        units += ((u < 0x80) || (u >= 0xFF61 && u <= 0xFF9F)) ? 1 : 2;
+    QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, pattern);
+    int used = 0;
+    qsizetype start = 0;
+    for (qsizetype end; (end = boundary.toNextBoundary()) >= 0; start = end) {
+        used += ConsoleText::glyphColumns(QStringView(pattern).sliced(start, end - start));
+        if (used > remaining) break;
     }
-    return units;
-}
-
-int ExecutionEngine::printCWidth(const QString& text) {
-    int w = 0;
-    for (const QChar c : text) {
-        w += (c.unicode() < 0x80 || (c.unicode() >= 0xFF61 && c.unicode() <= 0xFF9F)) ? 1 : 2;
-    }
-    return w;
+    line += QStringView(pattern).left(start);
+    return line;
 }
 
 // 打印期是 HTML 结构问题的权威判定点。装载期只能证明 verified（整串一次分词）

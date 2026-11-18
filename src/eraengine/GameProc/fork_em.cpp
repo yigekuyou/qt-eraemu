@@ -43,11 +43,7 @@
 // 与 LOADTEXT/SAVETEXT 共用一处实现：GameData/ast/text_path.h。
 //
 // 与 C# 的已知差异（都在**度量**这一层，语义/接口一致）：
-//   · C# 用真实字体度量（`GlobalStatic.Console.StrMeasure`）量像素；本移植没有
-//     在这条路径上持有字体度量器，改用**字符宽模型**：半角 1、全角 2
-//     （「半角字符宽」单位）。这正是 C# 把行宽参数 `length * FontSize / 2`
-//     换算成像素时隐含的模型（默认字体下半角 = FontSize/2 像素、全角 = FontSize 像素），
-//     对等宽字体的 era 游戏一致；比例字体会偏。
+//   · C# 用真实字体度量像素；Qt 按控制台的半角/全角列宽估算。
 //   · `<img>` / `<shape>` 的宽度在 C# 里来自图像本身；离线求值拿不到，按**零宽**
 //     处理（只影响这两个标签参与的折行位置，不影响文本行数）。
 // ---------------------------------------------------------------------------
@@ -67,6 +63,7 @@
 #include "text_path.h"
 #include "file_system_io.h"
 #include "variable_storage.h"
+#include "GameView/console_types.h"
 
 namespace forkem {
 
@@ -117,23 +114,11 @@ QString htmlUnescape(const QString& input) {
     return out;
 }
 
-// 字符的显示宽度（「半角字符宽」单位）：半角 1 / 全角 2。
-// 与 C# `StrMeasure`（半角 = FontSize/2 px、全角 = FontSize px）同一模型。
-int charWidth(QChar c) {
-    const ushort u = c.unicode();
-    // ASCII / 半角片假名 / 半角标点：1；其余（含 CJK、全角标点、汉字）按 2。
-    if (u < 0x0080) return 1;
-    if (u >= 0xFF61 && u <= 0xFF9F) return 1;    // 半角片假名
-    if (u >= 0xFF00 && u <= 0xFF60) return 2;    // 全角标点/全角形
-    if (u < 0x02B0) return 1;                    // 拉丁扩展（é 等）按半角
-    return 2;
-}
-
 // ---------------------------------------------------------------------------
 // HtmlManager.HtmlSubString 的最小实现（HTML_STRINGLEN/SUBSTRING/STRINGLINES 共用）
 //
 // 对齐要点（UI/Game/HtmlManager.cs:83）：
-//   · 行宽单位是**半角字符宽**；正文逐字符累计，放不下就在该字符前断行；
+//   · 行宽单位是列；正文按字素累计，放不下就在该字素前断行；
 //   · `<br>` 强制断行（该标签本身不留在本行、也不留给下一行 —— C# 用 `delbr` 跳过它）；
 //   · `<b>/<i>/<s>` 等样式标签只在行尾补闭合、在下一行开头补开始
 //     （C# 用 beginStack/endStack 保存，其余标签只入栈不入样式栈）；
@@ -150,6 +135,7 @@ HtmlLine htmlSubString(const QString& input, int length) {
     if (input.isEmpty() || length <= 0) return result;
 
     const QString str = htmlUnescape(input);
+    QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, str);
     QStringList openTags;      // 仍未闭合的标签（原样保存，含属性）
     QStringList openNames;     // 对应的标签名（判断 </x> 配对只需名字）
     int remaining = length;
@@ -195,15 +181,17 @@ HtmlLine htmlSubString(const QString& input, int length) {
             pos = close + 1;
             continue;
         }
-        const int w = charWidth(str.at(pos));
-        if (w > remaining) {                                     // 放不下：本行在此结束
+        boundary.setPosition(pos);
+        const auto end = boundary.toNextBoundary();
+        const int width = ConsoleText::glyphColumns(QStringView(str).sliced(pos, end - pos));
+        if (width > remaining) {                                 // 放不下：本行在此结束
             consumedEnd = pos;
             broke = true;
             brokeByChar = true;
             break;
         }
-        remaining -= w;
-        ++pos;
+        remaining -= width;
+        pos = end;
     }
     if (!broke) consumedEnd = str.size();                        // 全部装进本行
 
@@ -220,22 +208,25 @@ HtmlLine htmlSubString(const QString& input, int length) {
     return result;
 }
 
-// HTML 串**第一行**的显示宽度（半角字符宽单位）。
-// C# `HtmlLength` 量的是 `Html2DisplayLine(s)[0]`（第一显示行）的像素宽；
-// 本移植按字符宽模型给出一致的结果（见文件头）。
+// C# HtmlLength measures the first display line. Count the same columns
+// consumed by htmlSubString, skipping markup.
 int htmlFirstLineWidth(const QString& input) {
     const QString str = htmlUnescape(input);
+    QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, str);
     int width = 0;
-    for (int i = 0; i < str.size(); ++i) {
-        if (str.at(i) == QLatin1Char('<')) {
-            const int close = str.indexOf(QLatin1Char('>'), i);
+    for (qsizetype pos = 0; pos < str.size();) {
+        if (str.at(pos) == QLatin1Char('<')) {
+            const auto close = str.indexOf(QLatin1Char('>'), pos);
             if (close < 0) break;
-            const QString tag = str.mid(i + 1, qMax(0, close - i - 1)).trimmed().toLower();
-            if (tag == QLatin1String("br")) break;               // 第一行到此为止
-            i = close;
+            const auto tag = QStringView(str).sliced(pos + 1, close - pos - 1).trimmed();
+            if (tag.compare(QLatin1String("br"), Qt::CaseInsensitive) == 0) break;
+            pos = close + 1;
             continue;
         }
-        width += charWidth(str.at(i));
+        boundary.setPosition(pos);
+        const auto end = boundary.toNextBoundary();
+        width += ConsoleText::glyphColumns(QStringView(str).sliced(pos, end - pos));
+        pos = end;
     }
     return width;
 }
@@ -601,7 +592,7 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
         }, {"ssi", "sswS"});
 
     // ---- HTML_STRINGLEN（Creator.cs:218 / Creator.Method.cs:31）----
-    //   第 2 实参 == 0 -> 「半角字符宽」单位（C#：`2*len/FontSize`，进位）
+    //   第 2 实参 == 0 -> 列数（C#：`2*len/FontSize`，进位）
     //   第 2 实参 != 0 -> **像素**（C#：`HtmlLength` 的返回值）
     ext.regExpr(QStringLiteral("HTML_STRINGLEN"), OperandType::Int, 1, 2,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
@@ -612,8 +603,8 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
                 return true;
             }
             const int font = (ctx.fontSize ? ctx.fontSize() : 14);
-            // 半角 = FontSize/2 像素、全角 = FontSize 像素（字符宽模型的一半就是字号）
-            out = QVariant::fromValue<qint64>(static_cast<qint64>(units) * (font / 2));
+            // 一列宽度为 FontSize / 2 像素。
+            out = QVariant::fromValue<qint64>(static_cast<qint64>(units) * qMax(1, font / 2));
             return true;
         }, {"si", {}});
 

@@ -25,8 +25,8 @@
 // ---------------------------------------------------------------------------
 // ConsoleLayout —— 行内排版（单位 = 区块长 / 区块高）
 //
-//   * 坐标系是**相对网格坐标**：列（单位 = 一个半角字符宽）/ 行（单位 = 一行高）；
-//   * 区块大小（cols/rows）由 C++ **动态测量**：文本按字符宽度（全角 2、半角 1），
+//   * 坐标系是**相对网格坐标**：列（字号 / 2）/ 行（行高）；
+//   * 区块大小（cols/rows）由 C++ 计算：文本按半角一列、全角两列估算，制表符推进到下个制表位，
 //     图片/图形按 <img>、<shape> 的百分比参数；
 //   * **像素大小由 QML/容器决定**：QML 用自己的 cell 宽高换算
 //     （px = col × cellW…）。逻辑网格（列/行数）只来自 emuera.config 推导
@@ -35,10 +35,6 @@
 // ---------------------------------------------------------------------------
 class ConsoleLayout {
 public:
-    // 可选：注入「像素 → 单位」的换算后端。默认用等宽估算
-    // （半角 = FontSize/2 px）。注入后 cols 仍以单位计，只影响窗口列数与像素参考值。
-    using MeasureFn = int (*)(const QString&, const ConsoleStyle&, int fontSize);
-
     void setFontSize(int px) { if (px > 0) m_fontSize = px; }
     [[nodiscard]] int fontSize() const { return m_fontSize; }
 

@@ -1347,7 +1347,7 @@ static void scriptPathFunctions() {
         "CHECK:8 = STRLENS(DOC)",                                       // round-trip -> 5
         "CHECK:9 = SAVETEXT(\"x\", \"xml/other.bin\")",                 // 扩展名不合法 -> 改 .txt 后仍成功
         "CHECK:10 = HTML_STRINGLEN(\"AB<b>CD</b>\", 0)",                // 标签零宽 -> 4
-        "CHECK:11 = HTML_STRINGLEN(\"あい\", 0)",                        // 全角 2 个 -> 4
+        "CHECK:11 = HTML_STRINGLEN(\"あ😀e\u0301\", 0)",                  // 两宽一窄 -> 5 列
         "CHECK:12 = HTML_STRINGLINES(\"ABCDE\", 2)",                    // 宽 2 -> 3 行
         "CHECK:13 = HTML_STRINGLINES(\"A<br>B\", 50)",                  // <br> 也断行 -> 2
         // **语句形态**：C# METHOD_Instruction 把返回值写 RESULTS（字符串）/ RESULT（整型）
@@ -1357,6 +1357,9 @@ static void scriptPathFunctions() {
         "CHECK:14 = STRLENS(RESULTS)",
         "SAVETEXT \"xyz\", \"xml/stmt.txt\"",
         "CHECK:15 = RESULT",
+        "CHECK:16 = HTML_STRINGLINES(\"あ😀e\u0301\", 4)",
+        "HTML_SUBSTRING \"<b>あ😀e\u0301</b>\", 4",
+        "CHECK:17 = RESULTS:0 == \"<b>あ😀</b>\" && RESULTS:1 == \"<b>e\u0301</b>\"",
         "RETURN"};
     QList<LogicalLine> lines;
     for (int i = 0; i < source.size(); ++i)
@@ -1366,7 +1369,7 @@ static void scriptPathFunctions() {
     table.markLoadComplete();
     table.setEntryPoint("MAIN");
     runner.runToCompletion();
-    const QList<qint64> expect = {15, 0, 0, 15, 1, 0, 0, 1, 5, 1, 4, 4, 3, 2, 15, 1};
+    const QList<qint64> expect = {15, 0, 0, 15, 1, 0, 0, 1, 5, 1, 4, 5, 3, 2, 15, 1, 2, 1};
     bool ok = true;
     for (int i = 0; i < expect.size(); ++i) {
         const qint64 actual = storage.getGlobalInt1DInCurrentFrame("CHECK", i);

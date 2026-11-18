@@ -3094,8 +3094,40 @@ int run_console_plane(int argc, char** argv) {
         layout.setGridColumns(84);            // 760px ÷ 9px ≈ 84 列（列数只由配置网格决定）
         check(layout.columnWidthPx() == 9, "列宽 = FontSize/2 = 9px");
         check(layout.maxCols() == 84, "网格 84 列");
-        check(layout.measureUnits(QString::fromUtf8("あ")) == 2, "全角 1 字 = 2 单位");
-        check(layout.measureUnits(QStringLiteral("ab")) == 2, "半角 2 字 = 2 单位");
+        check(layout.measureUnits(QStringLiteral("A·—♥▪█■あＡｶ😀e\u0301")) == 21,
+              "mixed half-width and full-width grapheme advances");
+
+        ConsoleBackend wrapped;
+        wrapped.setFontSize(18);
+        wrapped.setGridColumns(84);
+        wrapped.setWrappingEnabled(true);
+        for (const auto& [glyph, capacity] : {std::pair{QStringLiteral("A"), 84},
+                                               std::pair{QStringLiteral("あ"), 42}}) {
+            wrapped.clearAll();
+            wrapped.printPlain(glyph.repeated(capacity + 1));
+            wrapped.newline();
+            const auto& buffer = wrapped.buffer();
+            check(buffer.count() == 2 && buffer.at(0).plainText() == glyph.repeated(capacity)
+                      && buffer.at(1).plainText() == glyph,
+                  "default wrapping matches the measured 84 ASCII / 42 CJK limits");
+            check(wrapped.lineBlocks(0).first().toMap().value("width").toInt() == 756,
+                  "both full display lines advance 756 px at font size 18");
+        }
+        wrapped.clearAll();
+        wrapped.setGridColumns(5);
+        wrapped.print(QStringLiteral("Ae\u0301😀Ａ"));
+        wrapped.newline();
+        const auto& buffer = wrapped.buffer();
+        check(buffer.count() == 2 && buffer.at(0).plainText() == QStringLiteral("Ae\u0301😀")
+                  && buffer.at(1).plainText() == QStringLiteral("Ａ"),
+              "mixed-width wrapping never splits a grapheme");
+        ConsolePlaneOptions options;
+        options.terminalSafe = false;
+        check(ConsolePlane::render(buffer, wrapped.layout(), options)
+                  == QStringList{QStringLiteral("Ae\u0301😀"), QStringLiteral("Ａ")},
+              "console plane uses the same widths as line wrapping");
+        check(ConsolePlane::toTerminalSafe(QStringLiteral("—▪■")) == QStringLiteral("--[]##"),
+              "terminal substitutions preserve the layout advance");
 
         ConsoleSpan text;
         text.kind = ConsoleSpanKind::Text;
@@ -3119,7 +3151,7 @@ int run_console_plane(int argc, char** argv) {
         c.setLineHeight(19);
         c.setGridColumns(84);                 // 760px ÷ 9px ≈ 84 列
 
-        // 第 1 行：文本 + 5 个全角空格 + 文本（用空格把第 2 个区块推到第 11 列）
+        // 第 1 行：文本 + 三个全角空格 + 文本
         c.print(QStringLiteral("A"));
         c.print(QString::fromUtf8("　　　"));
         c.print(QStringLiteral("B"));
@@ -3138,12 +3170,12 @@ int run_console_plane(int argc, char** argv) {
         const QStringList plane = ConsolePlane::render(c.buffer(), c.layout(), opt);
         check(plane.size() == 2, "2 行 -> 平面 2 行");
         if (plane.size() == 2) {
-            // "A" + 5 全角空格 + "B" = 1 + 10 + 1 = 12 列
+            // A + 三个全角空格 + B，共八列。
             check(plane.at(0) == QStringLiteral("A") + QString::fromUtf8("　　　")
                                       + QStringLiteral("B"),
                   QStringLiteral("平面第 1 行 = A+全角空格+B"));
             check(plane.at(1).startsWith(QString(QChar(0x25A8))), "平面第 2 行是图片占位符 ▨");
-            // 终端安全模式：歧义宽度符号 → 2 个 ASCII 字符（保证终端里 2 格）
+            // 终端安全模式：图片标记填满自己的网格空间
             ConsolePlaneOptions safe = opt;
             safe.terminalSafe = true;
             const QStringList safePlane = ConsolePlane::render(c.buffer(), c.layout(), safe);
@@ -3153,8 +3185,6 @@ int run_console_plane(int argc, char** argv) {
                   "□ -> ..（空心格）");
             check(ConsolePlane::toTerminalSafe(QString(QChar(0x25A0))) == QStringLiteral("##"),
                   "■ -> ##（实心块）");
-            check(ConsolePlane::isWideChar(QChar(0x25A1)) && ConsolePlane::isAmbiguousWidth(QChar(0x25A1)),
-                  "□ 是「宽且有歧义」的字符");
         }
 
         const QList<ConsolePlaneIssue> issues =
@@ -3175,7 +3205,6 @@ int run_console_plane(int argc, char** argv) {
         ConsoleSpan wide;
         wide.kind = ConsoleSpanKind::Text;
         wide.text = QString(QChar(0x25A0));
-        wide.cols = 2;
         wide.style.color = QColor("#ff1abd");   // ANSI 输出用（非 ANSI 渲染不看颜色）
         left.spans.append(wide);
 

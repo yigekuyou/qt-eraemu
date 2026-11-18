@@ -140,37 +140,6 @@ Item {
     // eraTW 的画像枠/時間停止/特效各自在被打印的那一行，靠它拉回来盖在立絵边缘。
     readonly property real offsetRows: blockData && blockData.offsetRows ? blockData.offsetRows : 0
 
-    // 文本按「等宽段」切分后渲染（性能）：
-    // 以前**每个字符**一个 Item+Text+Scale —— 一屏 80×38 就是数千个 QQuickText，
-    // 而每次窗口重排（滚动一步 / 输出一行 / 换字号）C++ 都会重发模型，Instantiator
-    // 把整屏区块对象销毁重建 -> 数千个 Text 反复创建，快速滚动直接卡死。
-    // 现在把**相邻、同格宽**的字符并成一段（run）：半角行 = 1 个 Text、全角行 = 1 个
-    // Text，混排才切段（通常 1~3 段），对象数降一到两个数量级。
-    // 缩放仍按「段宽 = 字数 × 格宽」做，与逐字缩放等价（且不会有字间漂移）。
-    readonly property var glyphRuns: {
-        const d = block.blockData;
-        if (!d || !d.text) return [];
-        const t = d.text;
-        const runs = [];
-        let buf = "";
-        let wide = null;
-        for (let i = 0; i < t.length; ++i) {
-            const u = t.charCodeAt(i);
-            const w = !(u < 128 || (u >= 0xff61 && u <= 0xff9f));   // 与逐字版同判定
-            if (wide === null || w === wide) {
-                buf += t[i];
-                wide = w;
-            } else {
-                runs.push({ text: buf, units: wide ? 2 : 1, count: buf.length });
-                buf = t[i];
-                wide = w;
-            }
-        }
-        if (buf !== "")
-            runs.push({ text: buf, units: wide ? 2 : 1, count: buf.length });
-        return runs;
-    }
-
     // `<div rect='Xpx,...'>` 的累计像素左边界：C++ 在 flattenLine 里给出
     // （已含整行对齐平移），-1 表示没有 div 定位。
     readonly property real pxLeft: blockData && blockData.pxLeft !== undefined
@@ -234,13 +203,13 @@ Item {
                                                 : fixedWidth > 0
                                                 ? fixedWidth
                                                 : (divImageWidth > 0 ? divImageWidth
-                                                   : Math.max(gridCols * cellWidth, contentRow.implicitWidth))
+                                                   : gridCols * cellWidth)
     readonly property real naturalLayoutHeight: isBox
                                                  ? boxHeightPx * cellHeight / Math.max(1, lineHeightPx)
                                                  : fixedHeight > 0
                                                  ? fixedHeight
                                                  : (divImageWidth > 0 && blockData.pxHeight > 0 ? blockData.pxHeight
-                                                    : Math.max(gridRows * cellHeight, contentRow.implicitHeight))
+                                                    : gridRows * cellHeight)
     clip: divClipped
     width: clipWidthLimit >= 0
            ? Math.max(0, Math.min(naturalLayoutWidth, clipWidthLimit))
@@ -265,9 +234,6 @@ Item {
         radius: 2
     }
 
-    // A Text.width constrains layout, not glyph advance. Render each grid
-    // character in its assigned cells so font fallback/proportional fonts cannot
-    // move later characters or paint over the following span.
     // div 自身的盒子（背景填充 / 一条边框）：C# BoxBorder.DrawBorder 画在子内容
     // 之前，所以这里也先于内容绘制（同 z 下按声明顺序）。
     Rectangle {
@@ -308,49 +274,46 @@ Item {
         z: -1
     }
 
-    Row {
-        id: contentRow
+    // Shape the full span at the configured size and fit fallback ink to its layout width.
+    Loader {
         objectName: "textCells"
-        anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
+        width: block.gridCols * block.cellWidth
+        height: block.gridRows * block.cellHeight
         visible: block.kind === "text" && !block.inputEcho && block.textInViewport
-        Repeater {
-            model: block.visible && block.kind === "text" && !block.inputEcho ? block.glyphRuns : []
-            delegate: Item {
-                required property var modelData          // { text, units, count }
-                width: modelData.units * modelData.count * block.cellWidth
-                height: block.gridRows * block.cellHeight
-                Text {
-                    id: glyph
-                    objectName: "gridGlyph"
-                    textFormat: Text.PlainText
-                    text: parent.modelData.text
-                    font.family: block.effectiveFontName
-                    font.pixelSize: block.fontSize > 0 ? block.fontSize : undefined
-                    // Advance alone misses negative bearings and overhanging italic glyphs.
-                    readonly property rect ink: metrics.tightBoundingRect
-                    readonly property real inkLeft: Math.min(0, ink.x)
-                    readonly property real inkTop: Math.min(0, baselineOffset + ink.y)
-                    readonly property real fitWidth: Math.max(implicitWidth, ink.x + ink.width) - inkLeft
-                    readonly property real fitHeight: Math.max(implicitHeight, baselineOffset + ink.y + ink.height) - inkTop
-                    x: -inkLeft * fit.xScale
-                    y: (parent.height - fitHeight * fit.yScale) / 2 - inkTop * fit.yScale
-                    transform: Scale {
-                        id: fit
-                        xScale: glyph.fitWidth > 0 ? Math.min(1, glyph.parent.width / glyph.fitWidth) : 1
-                        yScale: glyph.fitHeight > 0 ? Math.min(1, glyph.parent.height / glyph.fitHeight) : 1
-                    }
-                    TextMetrics {
-                        id: metrics
-                        font: glyph.font
-                        text: glyph.text
-                    }
-                    color: block.effectiveTextColor
-                    font.bold: block.blockData ? block.blockData.bold === true : false
-                    font.italic: block.blockData ? block.blockData.italic === true : false
-                    font.underline: block.blockData ? block.blockData.underline === true : false
-                    font.strikeout: block.blockData ? block.blockData.strike === true : false
+        active: visible && block.blockData && !!block.blockData.text
+        sourceComponent: Item {
+            Text {
+                id: glyph
+                objectName: "gridGlyph"
+                textFormat: Text.PlainText
+                text: block.blockData.text
+                font.family: block.effectiveFontName
+                font.pixelSize: block.fontSize > 0 ? block.fontSize : undefined
+                // Include overhang and negative bearings when fitting the span.
+                readonly property rect ink: metrics.tightBoundingRect
+                readonly property real inkLeft: Math.min(0, ink.x)
+                readonly property real inkTop: baselineOffset + ink.y
+                readonly property real fitWidth: Math.max(implicitWidth, ink.x + ink.width) - inkLeft
+                transformOrigin: Item.TopLeft
+                scale: Math.min(1,
+                                fitWidth > 0 ? parent.width / fitWidth : 1,
+                                ink.height > 0 ? parent.height / ink.height : 1)
+                x: -inkLeft * scale
+                // Keep the normal baseline unless the painted glyphs would cross an edge.
+                y: Math.max(-inkTop * scale,
+                            Math.min((parent.height - implicitHeight * scale) / 2,
+                                     parent.height - (inkTop + ink.height) * scale))
+                TextMetrics {
+                    id: metrics
+                    font: glyph.font
+                    text: glyph.text
                 }
+                color: block.effectiveTextColor
+                font.bold: block.blockData ? block.blockData.bold === true : false
+                font.italic: block.blockData ? block.blockData.italic === true : false
+                font.underline: block.blockData ? block.blockData.underline === true : false
+                font.strikeout: block.blockData ? block.blockData.strike === true : false
             }
         }
     }

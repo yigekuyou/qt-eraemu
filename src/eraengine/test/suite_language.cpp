@@ -197,9 +197,9 @@ int run_statements(int argc, char* argv[]) {
         check(console->displayLineText(0) == QString(25, QLatin1Char(' ')) + "abc",
               "PRINTC right-aligns ASCII to configured width 28");
         run("PRINTLC abc"); run("PRINTLC de"); run("PRINTL");
-        check(console->displayLineText(1) == "abc" + QString(26, QLatin1Char(' '))
-                  + "de" + QString(27, QLatin1Char(' ')),
-              "PRINTLC left-aligns consecutive cells to width 29");
+        check(console->displayLineText(1) == "abc" + QString(25, QLatin1Char(' '))
+                  + "de" + QString(26, QLatin1Char(' ')),
+              "PRINTLC left-aligns consecutive cells to width 28");
         run(QStringLiteral("PRINTC 能力表示[400]")); run("PRINTL");
         check(console->displayLineText(2) == QString(15, QLatin1Char(' ')) + QStringLiteral("能力表示[400]"),
               "PRINTC counts CJK as two columns");
@@ -355,7 +355,7 @@ int run_statements(int argc, char* argv[]) {
         };
         host.setConfigValue(QStringLiteral("PRINTCの文字数"), "10");
         verifyCells("PRINT_SHOPITEM", "PRINTLC",
-                    {"[0] A($1)", "[1] B($2)", "[2] C($3)", "[3] D($4)"}, 11, true);
+                    {"[0] A($1)", "[1] B($2)", "[2] C($3)", "[3] D($4)"}, 10, true);
         host.setConfigValue(QStringLiteral("PRINTCの文字数"), "24");
         verifyCells("PRINT_PALAM 0", "PRINTC",
                     {"A[..........]     0", "B[..........]     0",
@@ -4605,6 +4605,7 @@ int run_print_template(int argc, char** argv) {
         {QString::fromUtf8(R"ERB(@"\@1 ? " # 否\@")ERB"), "\""},
         {QString::fromUtf8(R"ERB(@"\@0 ? " # 否\@")ERB"), QString::fromUtf8("否")},
         {QString::fromUtf8(R"ERB(@"%"a%b",6,LEFT%")ERB"), "a%b   "},
+        {QStringLiteral(R"ERB(@"%"あ😀é",6,RIGHT%")ERB"), QStringLiteral(" あ😀é")},
         {QString::fromUtf8(R"ERB(@"{STRLEN("}"),3}")ERB"), "  1"},
         {QString::fromUtf8(R"ERB(@"\@1 ? {1 ? 2 # 3} # no\@")ERB"), "2"}}) {
         auto ast = table.expressionAst(sample.first);

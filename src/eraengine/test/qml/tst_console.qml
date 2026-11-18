@@ -746,34 +746,39 @@ TestCase {
         compare(view.cellWidth, Math.floor(view.fontSize / 2));
         const block = view.blockAt(0, 0);
         const row = findChild(block, "textCells");
-        let total = 0;
-        let chars = 0;
-        for (let i = 0; i < row.children.length; ++i) {
-            const cell = row.children[i];
-            const glyph = findChild(cell, "gridGlyph");
-            if (!glyph) continue;
-            // 一个「段」承载相邻同格宽的若干字符（ConsoleBlock.glyphRuns）。
-            // 不变式：段宽 == 字数 × 格宽、缩放**绝不超过**段宽（不外溢到
-            // 相邻 span —— 取代 delegate 内 clip：Qt 文档「Performance
-            // considerations」明确禁止在 delegate 里用 clip）。
-            // 契约变化（2026-10-25）：不再强制「放大铺满」。窗口变矮/变窄时
-            // Console 会把渲染字号降到 cellHeight-1，此时若把 glyph 横向拉回
-            // 格宽会把字撑变形；现在只允许压缩（xScale ≤ 1），宁可留亚像素
-            // 空隙。
-            const run = cell.modelData;
-            verify(glyph.implicitWidth * glyph.transform[0].xScale <= cell.width + 0.01);
-            verify(glyph.transform[0].xScale <= 1.0);
-            verify(Math.abs(cell.width - run.count * run.units * view.cellWidth) < 0.01);
-            verify(glyph.transform[0].origin.x === 0);
-            verify(!cell.clip);
-            total += cell.width;
-            chars += run.count;
-        }
-        compare(chars, 9);
-        compare(total, block.width);
+        const glyph = findChild(row, "gridGlyph");
+        verify(glyph !== null);
+        const start = glyph.mapToItem(glyph.parent, 0, 0);
+        const end = glyph.mapToItem(glyph.parent, 1, 1);
+        const scaleX = end.x - start.x;
+        const scaleY = end.y - start.y;
+        verify(Math.abs(scaleX - scaleY) < 0.001, "text keeps its aspect ratio");
+        verify(scaleX > 0 && scaleX <= 1.001);
+        verify(start.x + glyph.implicitWidth * scaleX <= row.width + 0.01);
+        compare(glyph.text, "WWiii■■□　");
+        compare(row.width, 13 * view.cellWidth);
+        compare(row.width, block.width);
         const next = view.blockAt(0, 1);
         verify(next !== null, "同一行还有第二个区块（按钮）");
         compare(next.x, block.x + block.width);
+    }
+
+    function test_textKeepsSizeWhenInkFits() {
+        view.fontName = "DejaVu Serif";
+        view.fontSize = 18;
+        view.lineHeight = 19;
+        backend.clearAll();
+        backend.print("I");
+        backend.newline(); backend.flush(); view.syncView();
+
+        const glyph = findChild(view.blockAt(0, 0), "gridGlyph");
+        verify(glyph !== null);
+        const ink = glyph.ink;
+        verify(ink.height > 0 && ink.height <= view.cellHeight);
+        const origin = glyph.mapToItem(glyph.parent, 0, 0);
+        const end = glyph.mapToItem(glyph.parent, 1, 1);
+        compare(end.x - origin.x, 1, "text fits without horizontal scaling");
+        compare(end.y - origin.y, 1, "font line spacing alone must not shrink the ink");
     }
 
     // 契约（2026-10-25 二次修正）：舞台是 C++ 的事实，窗口只决定呈现缩放。
@@ -997,36 +1002,24 @@ TestCase {
         settings.close(); settings.destroy(); gui.destroy();
     }
 
-    // 文本按「段」渲染（性能回归）：相邻同格宽的字符合成一个 Text。
-    function test_glyphRunsAreBatched() {
-        backend.clearAll();
-        backend.print("ABCDEFGHIJ");                       // 10 个半角 -> 1 段
-        backend.newline();
-        backend.print("あいうえお");                        // 5 个全角 -> 1 段
-        backend.newline();
-        backend.print("AあB");                              // 混排 -> 3 段
+    function test_mixedCharactersAdvanceByLayoutWidth() {
+        backend.setGridColumns(22);
+        const text = "A·—♥▪█■あＡｶ😀e\u0301";
+        backend.print(text);
+        backend.printButton("X", 42);
         backend.newline(); backend.flush(); view.syncView();
 
-        const ascii = view.blockAt(0, 0);
-        compare(ascii.glyphRuns.length, 1);
-        compare(ascii.glyphRuns[0].count, 10);
-        compare(ascii.glyphRuns[0].units, 1);
-
-        const wide = view.blockAt(1, 0);
-        compare(wide.glyphRuns.length, 1);
-        compare(wide.glyphRuns[0].units, 2);
-
-        const mixed = view.blockAt(2, 0);
-        compare(mixed.glyphRuns.length, 3);
-        compare(mixed.glyphRuns[0].text, "A");
-        compare(mixed.glyphRuns[1].text, "あ");
-        compare(mixed.glyphRuns[2].text, "B");
-
-        // 段宽之和 == 区块宽（布局不变式，与逐字版一致）
-        let sum = 0;
-        for (let i = 0; i < mixed.glyphRuns.length; ++i)
-            sum += mixed.glyphRuns[i].units * mixed.glyphRuns[i].count * view.cellWidth;
-        compare(sum, mixed.width);
+        const block = view.blockAt(0, 0);
+        compare(block.blockData.cols, 21);
+        compare(block.width, 21 * view.cellWidth);
+        const glyph = findChild(block, "gridGlyph");
+        verify(glyph !== null);
+        compare(glyph.text, text, "mixed text is shaped and drawn as one span");
+        const button = view.blockAt(0, 1);
+        compare(button.x, 21 * view.cellWidth);
+        compare(button.width, view.cellWidth);
+        mouseMove(button, button.width / 2, button.height / 2);
+        tryVerify(() => backend.pointingButton() === "42");
     }
 
     // 按钮 span 按「网格文字」渲染（不用原生 Button —— 对不齐）。
@@ -1039,13 +1032,7 @@ TestCase {
         verify(block !== null && block.blockData.isButton === true, "按钮区块");
         const row = findChild(block, "textCells");
         verify(row !== null && row.visible, "按钮 span 用网格文字容器渲染");
-        let chars = 0;
-        for (let i = 0; i < row.children.length; ++i) {
-            const cell = row.children[i];
-            if (findChild(cell, "gridGlyph"))
-                chars += cell.modelData.count;   // 段内的字符数
-        }
-        compare(chars, block.blockData.text.length);
+        compare(findChild(row, "gridGlyph").text, block.blockData.text);
         compare(block.width, block.blockData.cols * view.cellWidth);
         compare(block.height, view.cellHeight);
     }
@@ -1079,43 +1066,66 @@ TestCase {
 
     function test_edgeTextFitsItsCell() {
         view.width = 80;
-        view.height = 55;
+        view.height = 90;
         view.fontSize = 20;
-        view.lineHeight = 12;
+        view.lineHeight = 19;
         backend.setGridColumns(8);
         backend.stageMode = true;
         const background = createTemporaryQmlObject(
             'import QtQuick; Rectangle { anchors.fill: parent; color: "black"; z: -1 }', host);
         verify(background !== null);
-        printLines(4);
+        backend.setFontName("DejaVu Serif");
+        backend.setColor("white");
+        backend.setFontStyle(true, true, false, false);
+        try {
+            for (const indent of ["", "", "  ", "     "]) {
+                if (indent) backend.print(indent);
+                backend.print("jWf");
+                backend.newline();
+            }
+            backend.flush(); view.syncView();
+        } finally {
+            backend.setFontName("");
+            backend.resetColor();
+            backend.setFontStyle(false, false, false, false);
+        }
         const first = view.blockAt(0, 0);
-        const last = view.blockAt(3, 0);
-        verify(first !== null && last !== null);
-        const style = {
-            kind: "text", text: "jf", cols: 2, rows: 1,
-            fontName: "DejaVu Serif", color: "white", bold: true, italic: true
-        };
-        first.blockData = style;
-        last.blockData = Object.assign({ col: 6 }, style);
+        const left = view.blockAt(1, 0);
+        const middle = view.blockAt(2, 1);
+        const right = view.blockAt(3, 1);
+        verify(first !== null && left !== null && middle !== null && right !== null);
         verify(first.mapToItem(view, 0, 0).y < 0);
         verify(!findChild(first, "textCells").visible, "a partially visible row must not paint half a label");
-        const glyph = findChild(last, "gridGlyph");
-        verify(glyph !== null && glyph.visible);
-        const ink = glyph.ink;
-        const topLeft = glyph.mapToItem(view, ink.x, glyph.baselineOffset + ink.y);
-        const bottomRight = glyph.mapToItem(view, ink.x + ink.width,
-                                            glyph.baselineOffset + ink.y + ink.height);
-        verify(topLeft.x >= last.x - 0.01 && topLeft.y >= 43 - view.cellHeight - 0.01);
-        verify(bottomRight.x <= view.width + 0.01 && bottomRight.y <= view.stageCanvasHeight + 0.01);
+        for (const block of [left, middle, right]) {
+            const glyph = findChild(block, "gridGlyph");
+            verify(glyph !== null && glyph.visible);
+            const ink = glyph.ink;
+            const topLeft = glyph.mapToItem(block, ink.x, glyph.baselineOffset + ink.y);
+            const bottomRight = glyph.mapToItem(block, ink.x + ink.width,
+                                                glyph.baselineOffset + ink.y + ink.height);
+            verify(topLeft.x >= -0.01 && topLeft.y >= -0.01);
+            verify(bottomRight.x <= block.width + 0.01 && bottomRight.y <= block.height + 0.01);
+        }
         const screenshot = grabImage(view);
-        for (let y = 0; y < 7; ++y)
+        const leftTop = Math.round(left.mapToItem(view, 0, 0).y);
+        for (let y = 0; y < leftTop; ++y)
             for (let x = 0; x < first.width; ++x)
                 compare(screenshot.red(x, y), 0, "no text pixels in the clipped row");
         let painted = false;
-        for (let y = 31; y < 43; ++y)
-            for (let x = 60; x < 80; ++x)
-                painted = painted || screenshot.red(x, y) > 0;
-        verify(painted, "complete text at the bottom-right edge still paints");
+        const middleTop = Math.round(middle.mapToItem(view, 0, 0).y);
+        const rightTop = Math.round(right.mapToItem(view, 0, 0).y);
+        for (let y = 0; y < view.cellHeight; ++y) {
+            // Include one column of the interior run's surroundings to catch overhangs.
+            compare(screenshot.red(middle.x - 1, middleTop + y), 0);
+            compare(screenshot.red(middle.x + middle.width, middleTop + y), 0);
+            for (let x = 0; x < middle.width; ++x) {
+                const pixel = screenshot.red(middle.x + x, middleTop + y);
+                painted = painted || pixel > 0;
+                compare(screenshot.red(x, leftTop + y), pixel, "left edge keeps the full glyphs");
+                compare(screenshot.red(right.x + x, rightTop + y), pixel, "right edge keeps the full glyphs");
+            }
+        }
+        verify(painted, "the edge text still paints");
     }
 
     function test_automaticRefreshKeepsTextAndPixelsIndependent() {
@@ -1185,11 +1195,10 @@ TestCase {
         backend.print("A"); backend.newline(); backend.flush(); view.syncView();
         const block = view.blockAt(0, 0);
         const original = block.blockData;
-        block.blockData = {
-            kind: "text", text: "A", cols: 1, rows: 1,
+        block.blockData = Object.assign({}, original, {
             fontName: "DejaVu Serif", color: "#123456", buttonColor: "#abcdef",
             bold: true, italic: true, underline: true, strike: true
-        };
+        });
         const glyph = findChild(block, "gridGlyph");
         verify(glyph !== null);
         compare(glyph.font.family, "DejaVu Serif");

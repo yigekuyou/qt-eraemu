@@ -213,7 +213,7 @@ FocusScope {
     // 渲染字号：常规情况下 == 配置字号（舞台网格就是按它算出来的）。
     // 只有当配置自相矛盾（行高 < 字号）时才压到行距能容纳的大小 —— 这是
     // 「极端配置不重叠」的兜底，不参与窗口缩放（窗口缩放由 Stage 统一做）。
-    // 横向不重叠不靠缩字号：每个字形按 xScale ≤ 1 压进自己的格宽（ConsoleBlock）。
+    // ConsoleBlock 在笔画或文本宽度超出网格时等比缩小。
     readonly property real renderFontSize: Math.max(1, Math.min(fontSize,
                                                      Math.max(cellHeight, lineHeight)))
 

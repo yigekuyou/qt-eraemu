@@ -24,19 +24,18 @@
 // ---------------------------------------------------------------------------
 // 单位（网格）坐标
 //
-//   「区块长」= 一个半角字符宽；「区块高」= 一行高。
+//   「区块长」= 一列（字号 / 2）；「区块高」= 一行高。
 //   区块的 cols/rows 是**单位数**（动态测量），col/row 是**单位坐标**。
 //   像素大小由 QML/容器决定（px = col × cellW 等），所以这里只在需要
 //   折行判定时把窗口宽度换算成列数。
-//
-//   C# 的度量基准（TextDrawingMode=TEXTRENDERER + 等宽日文字体）：
-//     半角 = FontSize/2 px，全角 = FontSize px  →  一列 = FontSize/2 px
 // ---------------------------------------------------------------------------
 
-// 文本占几个半角单位（全角 2，半角 1）
 int ConsoleLayout::measureUnits(const QString& text, int startColumn) const {
+    if (!text.contains(QLatin1Char('\t'))) return ConsoleText::columns(text);
     int column = startColumn;
-    for (const QChar c : text) column += ConsoleText::advance(c, column, m_tabWidth);
+    QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, text);
+    for (qsizetype start = 0, end; (end = boundary.toNextBoundary()) >= 0; start = end)
+        column += ConsoleText::advance(QStringView(text).sliced(start, end - start), column, m_tabWidth);
     return column - startColumn;
 }
 
@@ -198,11 +197,11 @@ int ConsoleLayout::divideIndex(const ConsoleSpan& part, int col) const {
     if (limit <= 0) return 0;
     int best = 0;
     int used = 0;
-    const int n = part.text.size();
-    for (int i = 1; i <= n; ++i) {
-        used += ConsoleText::advance(part.text.at(i - 1), col + used, m_tabWidth);
-        if (used <= limit) best = i;
-        else break;
+    QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, part.text);
+    for (qsizetype start = 0, end; (end = boundary.toNextBoundary()) >= 0; start = end) {
+        used += ConsoleText::advance(QStringView(part.text).sliced(start, end - start), col + used, m_tabWidth);
+        if (used > limit) break;
+        best = end;
     }
     return best;
 }

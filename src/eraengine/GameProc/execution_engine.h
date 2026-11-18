@@ -139,8 +139,6 @@ public:
     [[nodiscard]] QString currentFontName() const {
         return m_fontName.isEmpty() && m_defaultFontProvider ? m_defaultFontProvider() : m_fontName;
     }
-    // 文本占几个半角单位（全角 2 / 半角 1）
-    [[nodiscard]] static int unitWidth(const QString& text);
 
     // Get ErbLoader for signal connections
     ErbLoader& getErbLoader() { return m_erbLoader; }
@@ -284,7 +282,6 @@ private:
     // 避免每帧刷屏。
     void reportMarkupProblems(const PrintTemplate& markup, const LogicalLine& line);
     [[nodiscard]] QString convertPrintKana(const QString& text, bool kana) const;
-    [[nodiscard]] static int printCWidth(const QString& text);
     // LOADGLOBAL / SAVEGLOBAL（对齐 C# VEvaluator.LoadGlobal / SaveGlobal）：
     // GLOBAL / GLOBALS 系统数组 + `#DIM SAVEDATA GLOBAL` 用户变量 -> sav/global.sav。
     // LOADGLOBAL 成功置 RESULT=1，文件缺失 / 校验失败置 RESULT=0。

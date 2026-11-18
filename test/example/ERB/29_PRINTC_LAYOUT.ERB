@@ -17,11 +17,10 @@ RETURN SCENE_FAILURES
 ;     落在 122 列窗口之外 —— 按钮还在输入候选表里，却看不见也点不到。
 ;   ⇒ 变量说 28、排版按 25：配置没传到定宽排版这一层。
 ;
-; 断言口径全部来自 test/data（不引用移植实现）：
+; 定宽、折行和按钮语义参照 test/data：
 ;   commands/PRINT.md「C / LC（定宽对齐）」：
-;     · PRINTC 右对齐：Shift-JIS 字节长度 < PRINTCLength 时左侧补
-;       (PRINTCLength - 字节长度) 个半角空格；
-;     · PRINTLC 左对齐：补到 PRINTCLength + 1；
+;     · PRINTC 右对齐：先按 Shift-JIS 字节数补左侧空格，再按显示宽度限制；
+;     · PRINTLC 左对齐：按 EMv18 的 PRINTCLength 限制显示宽度；
 ;     · 已达阈值不填充也不截断；空串什么都不输出。
 ;   functions/PRINTCLENGTH.md / functions/PRINTCPERLINE.md：
 ;     分别返回配置「PRINTCの文字数」「PRINTCを並べる数」。
@@ -71,32 +70,30 @@ CALL ASSERT_EQ, STRFIND(P74_LINE, "abc"), 25, "P74_PRINTC_ALIGN_POS"
 P74_OA = RESULT
 FAILS += P74_OA
 
-;---- 3. PRINTLC 左对齐到 PRINTCLength + 1（两格连排）----
-; 正确：每格 29 列，两格 58 列，第二格 "de" 从第 29 列起。
-; 缺陷签名：每格 26 列 -> 总宽 52，"de" 从第 26 列起。
+;---- 3. PRINTLC 左对齐到 PRINTCLength（两格连排）----
+; 正确：每格 28 列，两格 56 列，第二格 "de" 从第 28 列起。
+; 缺陷签名：每格 25 列 -> 总宽 50，"de" 从第 25 列起。
 P74_BASE = LINECOUNT
 PRINTLC abc
 PRINTLC de
 PRINTL
 P74_LINE = %GETDISPLAYLINE(P74_BASE)%
-CALL ASSERT_EQ, STRLEN(P74_LINE), 58, "P74_PRINTLC_TWO_58"
+CALL ASSERT_EQ, STRLEN(P74_LINE), 56, "P74_PRINTLC_TWO_56"
 P74_OA = RESULT
 FAILS += P74_OA
 CALL ASSERT_EQ, STRFIND(P74_LINE, "abc"), 0, "P74_PRINTLC_FIRST_AT_0"
 FAILS += RESULT
-CALL ASSERT_EQ, STRFIND(P74_LINE, "de"), 29, "P74_PRINTLC_2ND_29"
+CALL ASSERT_EQ, STRFIND(P74_LINE, "de"), 28, "P74_PRINTLC_2ND_28"
 P74_OA = RESULT
 FAILS += P74_OA
 
-;---- 4. 全角按 Shift-JIS 字节计宽（能力表示[400] = 13 字节）----
-; 正确：15 个空格 + 能力表示[400]（13 列）= 28 列；实机是 12 个空格（按 25 排）。
-; STRLEN 按显示列计数：全角 2 列，所以正确值是 28 而不是 9 个字符。
-; 缺陷签名：总宽 25、文本从第 12 列起（25 - 13 = 12）。
+;---- 4. 中日韩全角字占两列 ----
+; 15 个空格 + 能力表示[400]（13 列）= 28 列。
 P74_BASE = LINECOUNT
 PRINTC 能力表示[400]
 PRINTL
 P74_LINE = %GETDISPLAYLINE(P74_BASE)%
-CALL ASSERT_EQ, STRLEN(P74_LINE), 28, "P74_PRINTC_CJK_WIDTH"
+CALL ASSERT_EQ, HTML_STRINGLEN(P74_LINE), 28, "P74_PRINTC_CJK_WIDTH"
 P74_OA = RESULT
 FAILS += P74_OA
 CALL ASSERT_EQ, STRFIND(P74_LINE, "能力表示"), 15, "P74_PRINTC_CJK_PAD"
@@ -193,7 +190,7 @@ P74_OA = LINECOUNT - P74_BASE
 CALL ASSERT_EQ, P74_OA, 1, "P74_WRAP_ONE_LOGICAL"
 FAILS += RESULT
 P74_LINE = %GETDISPLAYLINE(P74_BASE)%
-CALL ASSERT_EQ, STRLEN(P74_LINE), 112, "P74_WRAP_FIRST_WIDTH"
+CALL ASSERT_EQ, HTML_STRINGLEN(P74_LINE), 112, "P74_WRAP_FIRST_WIDTH"
 FAILS += RESULT
 CALL ASSERT_EQ, STRFIND(P74_LINE, "丁[303]") >= 0, 1, "P74_WRAP_FIRST_LAST"
 FAILS += RESULT

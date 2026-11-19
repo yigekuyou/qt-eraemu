@@ -1869,6 +1869,7 @@ static LogicalLine instr(const QString& script, int segmentStart, const QString&
     ll.functionName = name;
     ll.ownerFunction = owner;
     ll.scopeKey = eravar::segmentKeyText(script, segmentStart);
+    ll.scopeId = eravar::internName(ll.scopeKey);
     return ll;
 }
 
@@ -1878,6 +1879,7 @@ static LogicalLine funcLabel(const QString& label, const QString& script, int se
     ll.labelName = label;
     ll.ownerFunction = label;
     ll.scopeKey = eravar::segmentKeyText(script, segmentStart);
+    ll.scopeId = eravar::internName(ll.scopeKey);
     return ll;
 }
 
@@ -1888,6 +1890,7 @@ static LogicalLine gotoLabel(const QString& label, const QString& script, int se
     ll.labelName = label;
     ll.ownerFunction = owner;
     ll.scopeKey = eravar::segmentKeyText(script, segmentStart);
+    ll.scopeId = eravar::internName(ll.scopeKey);
     return ll;
 }
 
@@ -2561,12 +2564,12 @@ int run_position_state(int argc, char** argv) {
     }
 
     // -----------------------------------------------------------------------
-    // 14) executionScopeId 只读位置：每次调用都按当前行现算（没有缓存）
+    // 14) executionScopeId 从当前行直接读取装载期 ScopeId
     //
-    // 段身份由装载期写好的 LogicalLine::scopeKey 决定；函数只读 PositionState。
-    // 这节把「每次现算、跟着位置走」钉住：不缓存返回值，也不回写 state。
+    // 段身份由装载期写好的 LogicalLine::scopeId 决定；函数只读 PositionState。
+    // 跟着位置读取已定型的 ID，不回写 state。
     // -----------------------------------------------------------------------
-    qDebug() << "\n14) executionScopeId 每次现算（位置决定段身份）";
+    qDebug() << "\n14) executionScopeId 读取当前位置的段 ID";
     {
         // (a) 同一行连续取两次：结果相同，且都等于对当前行 scopeKey 现 intern 的结果。
         PositionState s;
@@ -2576,7 +2579,7 @@ int run_position_state(int argc, char** argv) {
         const auto idMainAgain = position::executionScopeId(s, view);
         check(idMain == idMainAgain, "同一行取两次：结果相同");
         check(idMain == eravar::internName(makeScriptA().lines.at(1).scopeKey),
-              "取值 == internName(当前行 scopeKey)（每次现算）");
+              "读取的 ID 与该段身份一致");
 
         // (b) 换到另一个 @ 标签（SUB）后 id 改变；回到原行后复原。
         fx = {};
@@ -2598,6 +2601,7 @@ int run_position_state(int argc, char** argv) {
             ll.labelName = QStringLiteral("MAIN");
             ll.ownerFunction = QStringLiteral("MAIN");
             ll.scopeKey = eravar::segmentKeyText(script, 0);   // 段身份 = (脚本, 0)
+            ll.scopeId = eravar::internName(ll.scopeKey);
             ScriptData d;
             d.lines = {ll};
             return d;
@@ -2626,6 +2630,7 @@ int run_position_state(int argc, char** argv) {
         header.kind = LineKind::Instruction;
         header.functionName = QStringLiteral("PRINT");
         header.scopeKey = eravar::segmentKeyText(QStringLiteral("HDR.ERH"), -1);
+        header.scopeId = eravar::internName(header.scopeKey);
         QHash<QString, ScriptData> hdrScripts;
         ScriptData hdrData;
         hdrData.lines = {header};
@@ -3377,6 +3382,44 @@ static void testD() {
     checkStr(backward, forward, "逆序装载 -> 完全相同（与 QHash / 装载序无关）");
 }
 
+static void testStaticTransfersAfterReload() {
+    Harness h;
+    const QString main = QStringLiteral("main.ERB");
+    const QString first = QStringLiteral("a.ERB");
+    const QString second = QStringLiteral("b.ERB");
+    h.load(main, {"@MAIN", "TRYCALL mIxEd(4)", "RESULT:1 = RESULT",
+                  "GOTOFORM %\"Done\"%", "THROW should have jumped", "$DONE", "RETURN"});
+    h.load(second, {"@MIXED(ARG)", "GOTO Go", "THROW should have jumped", "$GO", "RETURN ARG + 20"});
+    h.load(first, {"@MIXED(ARG)", "RETURN ARG + 10"});
+    h.table.markLoadComplete();
+    const auto* call = h.table.lineAt(main, 1);
+    check(call && call->staticCallBound && call->staticCallee()
+              && call->staticCallee()->script == first,
+          "静态调用按装载表选中胜出的声明");
+    const auto* form = h.table.lineAt(main, 3);
+    check(form && form->staticGotoLine == LogicalLine::kUnboundGoto, "FORM 跳转保留运行期目标");
+    const auto* jump = h.table.lineAt(second, 1);
+    check(jump && jump->staticGotoLine == 3, "GOTO 在装载期绑定段内行号");
+    const auto run = [&](qint64 expected) {
+        h.table.setEntryPoint(QStringLiteral("MAIN"));
+        check(h.runner.runToCompletion() == ExecState::Halt && h.errors.isEmpty(),
+              "调用及 FORM 跳转执行成功");
+        checkInt(h.storage.getResult(1), expected, "执行当前获胜声明");
+    };
+    run(14);
+    check(h.table.beginIncrementalLoad() && h.table.loadScript(first, QList<LogicalLine>{}),
+          "撤销原先获胜的函数声明");
+    h.table.markLoadComplete();
+    run(24);
+    check(h.table.beginIncrementalLoad() && h.table.loadScript(second, QList<LogicalLine>{}),
+          "撤销所有可调用声明");
+    h.table.markLoadComplete();
+    call = h.table.lineAt(main, 1);
+    check(call && call->staticCallBound && !call->staticCallee(), "静态 TRY 记录缺失");
+    h.storage.setResult(0, 7);
+    run(7);
+}
+
 int run_goto_label_lookup(int argc, char** argv) {
     QCoreApplication app(argc, argv);
 
@@ -3385,6 +3428,7 @@ int run_goto_label_lookup(int argc, char** argv) {
 
     testFirstGotoLabelUnit();
     testTableAndExecution();
+    testStaticTransfersAfterReload();
     testSameNameAcrossScripts();
     testA();
     testB();

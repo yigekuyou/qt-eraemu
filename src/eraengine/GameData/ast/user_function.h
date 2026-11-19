@@ -24,6 +24,7 @@
 
 class FunctionNode;
 #include "operand_type.h"
+#include "name_interner.h"
 
 // ---------------------------------------------------------------------------
 // 用户自定义函数的 AST 声明（对齐 C# FunctionLabelLine + ErbLoader.parseLabel）
@@ -82,6 +83,8 @@ struct UserFunctionDecl {
     QString      name;                 // 大写函数名（C# Config.ICVariable 默认开启）
     QString      originalName;         // 声明处的原始大小写（EXISTFUNCTION 区分大小写用）
     QString      script;               // 所在脚本
+    QString      scopeKey;             // declared segment, with original script case
+    eravar::ScopeId scopeId = eravar::kGlobalScope;
     qint64       loadIndex = -1;       // 目录装载序号；-1 = 直接装载回退路径
     int          labelLine = -1;       // @label 的行号
     int          endLine = -1;         // 函数体结束（下一函数标签前一行）

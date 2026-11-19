@@ -608,6 +608,9 @@ public slots:
                                              int& targetLine) const;
     // 函数私有变量初值（#DIM X = 7）——进入函数时由执行侧调用
     void applyPrivateVariableDefaults(const QString& scopeKey);
+    // Enter an already resolved @label while preserving CALL/JUMP frame semantics.
+    void transferToCallable(const QString& label, const QString& script, int line,
+                            bool jump, int returnLine = -1);
     // 每函数的形参名集合（大写）；键 = 段身份文本，装载期一次建好，只查不插。
     // 「变量分词」的形参判定用：
     // 形参的值绑定（Parameter）/ ARG 别名 / REF 引用绑定都是运行期语义，

@@ -183,11 +183,8 @@ private:
     void unwindCallContexts();
     bool restoreLastCallContext();
     bool returnFromCall();
-    // scopeKey = 被调**段身份原文**（eravar::segmentKeyText(script, labelLine)，
-    // 空串 = 广域）。私有名字表按这份原文查（大小写敏感）；存储用的 ScopeId 在
-    // enterCall 内部 intern（internName 会转大写）。function 只用于函数名事实
-    //（#LOCALSIZE / userFunctions 查询 / 错误文案）。
-    void enterCall(const QString& function, const QString& scopeKey);
+    void enterCall(const QString& function, const QString& scopeKey,
+                   eravar::ScopeId scope, const UserFunctionDecl* decl);
 
     // CALLEVENT 事件链（对齐 C# CALLEVENT_Instruction + CalledFunction.CallEventFunction
     // + Process.Return 的事件函数分组推进）：
@@ -240,16 +237,17 @@ private:
     // 运行期不扫行、不解析、不逐行比较。同一脚本里不同函数的同名 $ 标签
     // （eraTW COMMON.ERB 有 4 个 $INPUT_LOOP）互不干扰。
     [[nodiscard]] int findGotoLabelInFunction(const QString& label) const;
+    ExecState doGotoLine(const LogicalLine& line, const ScriptData* scriptData,
+                         bool isForm, bool isTry);
     // 标签/函数
     int  labelLine(const QString& label) const;
     // GAMEBASE_* 等需要 GameBase 数据（经 ExecutionEngine 取得）
     [[nodiscard]] GameBaseData* baseData() const;
     // 绑定实参到 LOCAL，并把形参名注册为局部别名（供表达式解析）。
-    // scopeKey = 被调**段身份文本**（与 enterCall/applyPrivateVariableDefaults 同一个
-    // 事实，由调用方算一次传进来）：元素形参写私有数组时要按它查声明。
+    // bindScope 是被调段的 ID，元素形参用它定位私有数组。
     // snapshots：与 callArgs 对齐的「调用者上下文已求值」运输值（可空）。
     // 只由 doCallLine 传入；装载后的 AST 操作数不带值（见 Operand 的说明）。
-    void bindArguments(const UserFunctionDecl* info, const QString& scopeKey,
+    void bindArguments(const UserFunctionDecl* info, eravar::ScopeId bindScope,
                        const QList<Operand>& callArgs,
                        const QHash<QString, QString>& references = {},
                        const QList<QVariant>* snapshots = nullptr);
@@ -283,9 +281,8 @@ private:
     ExpressionEvaluator* m_evaluator = nullptr;
     std::unique_ptr<ExpressionEvaluator> m_fallbackEvaluator;
     // perf：stepOnce 只在**段身份**变化时重算私有作用域（见 stepOnce）。
-    // 存文本而非 id：换段时要按名字表取 localNamesOfRef(scopeKey)。
-    QString m_lastScopeKey;
-    // 与 m_lastPrivateScope 同步的 intern id（求值入口的显式作用域参数）。
+    eravar::ScopeId m_lastScopeId = eravar::kInvalidScope;
+    // 求值入口的显式作用域参数。
     // 只在换函数时更新 —— 绝不每步 intern。
     eravar::ScopeId m_currentScopeId = eravar::kGlobalScope;
     qint64 m_steps = 0;

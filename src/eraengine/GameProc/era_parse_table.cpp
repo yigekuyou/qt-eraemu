@@ -702,6 +702,8 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
 
     QString currentFunction;   // **函数名**事实（形参/事件/RETURNF/展示）
     int currentFunctionLine = -1;   // 段起点（预处理后行序里的 @ 标签下标；文件头 = -1）
+    QString segmentKey;
+    eravar::ScopeId segmentScopeId = eravar::kGlobalScope;
     QSet<QString> labelNames;  // 仅用于装载日志的「本脚本标签名个数」，不保留
     // 本脚本的函数声明贡献（大写名 -> 第一份声明）。装载收尾把整份表按脚本名
     // 换进 m_functionDeclsByScript —— 替换脚本时旧表随之整份消失。
@@ -714,18 +716,24 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
         // LabelRef::functionLine 同一事实）。写入是**唯一**的：这里的值来自
         // currentFunctionLine，不来自任何名字回查。
         const int segmentForLine = (line.kind == LineKind::FunctionLabel) ? i : currentFunctionLine;
-        const QString expectedScope = eravar::segmentKeyText(scriptName, segmentForLine);
+        if (i == 0 || line.kind == LineKind::FunctionLabel) {
+            segmentKey = eravar::segmentKeyText(scriptName, segmentForLine);
+            segmentScopeId = eravar::internName(segmentKey);
+        }
         // 自检：解析线程（parseOneFileReadOnly）已写过同一字段 —— 两路必须同值。
         // 只在非空时比较（单测手工构造的 LogicalLine 不带这个字段）。
-        if (!line.scopeKey.isEmpty() && line.scopeKey != expectedScope) {
+        if (!line.scopeKey.isEmpty() && line.scopeKey != segmentKey) {
             ++m_segmentIdentityMismatches;
             if (m_segmentIdentityMismatches <= 5) {
                 qWarning().noquote() << "[parse] 段身份两侧不一致:" << scriptName
                                      << "line" << i << "parse=" << line.scopeKey
-                                     << "load=" << expectedScope;
+                                     << "load=" << segmentKey;
             }
         }
-        line.scopeKey = expectedScope;
+        line.scopeKey = segmentKey;
+        line.scopeId = segmentScopeId;
+        line.staticCallBound = false;
+        line.staticGotoLine = LogicalLine::kUnboundGoto;
         line.segmentStart = segmentForLine;
         line.ownerFunction = currentFunction;   // 函数名事实（不是作用域键）
 
@@ -790,6 +798,8 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
                 decl.name = line.labelName.toUpper();
                 decl.originalName = line.labelName;
                 decl.script = scriptName;
+                decl.scopeKey = line.scopeKey;
+                decl.scopeId = line.scopeId;
                 decl.loadIndex = loadIndex;
                 decl.labelLine = i;
 
@@ -886,7 +896,7 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
                 for (const UserParamDecl& p : decl.params)
                     paramNames.insert(p.name.toUpper());
                 m_paramNamesBySegment.insert(
-                    eravar::segmentKeyText(decl.script, decl.labelLine), std::move(paramNames));
+                    decl.scopeKey, std::move(paramNames));
                 // 同一个脚本内重复定义同名函数：真实游戏（eraTW 的各个「口上」）普遍
                 // 存在，C# 也是 first-wins（按 (FileIndex, LineNo) 排序后取第一条），
                 // 所以这里的局部表也留行号最小的一份、静默忽略后者。跨脚本的并列
@@ -1306,6 +1316,19 @@ bool EraParseTable::jumpLabel(const QString& label) {
     const bool ok = position::jumpLabel(m_position, makeScriptView(), label, fx);
     emitEffects(fx);
     return ok;
+}
+
+void EraParseTable::transferToCallable(const QString& label, const QString& script, int line,
+                                       bool jump, int returnLine) {
+    PositionEffects fx;
+    if (jump) {
+        position::jumpToCallable(m_position, makeScriptView(), label, script, line, fx);
+    } else {
+        position::callCallable(m_position, label, script, line,
+                               returnLine >= 0 ? returnLine : m_position.line + 1, fx);
+    }
+    // The name-based jumpLabel API emits an empty label for a top-level JUMP.
+    emitEffects(fx);
 }
 
 bool EraParseTable::returnFromCall() {

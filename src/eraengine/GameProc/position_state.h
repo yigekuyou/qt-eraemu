@@ -116,6 +116,12 @@ bool callLabel(PositionState& state, const ScriptView& view, const QString& labe
 bool callLabelWithReturn(PositionState& state, const ScriptView& view, const QString& label,
                          int returnLine, PositionEffects& fx);
 
+// State transitions for a target already selected by the callable-label index.
+void callCallable(PositionState& state, const QString& label, const QString& script,
+                  int line, int returnLine, PositionEffects& fx);
+void jumpToCallable(PositionState& state, const ScriptView& view, const QString& label,
+                    const QString& script, int line, PositionEffects& fx);
+
 // 以「被调脚本内的行号」直接调用（事件分组导航）：压帧的 callLabel 取自
 // 目标行的 labelName（原样，与旧实现一致），entryLine = 该行号。
 // returnsToSystem 标记系统入口；普通语句/事件调用默认保留脚本续点。
@@ -143,6 +149,8 @@ bool jumpLabel(PositionState& state, const ScriptView& view, const QString& labe
 bool returnFromCall(PositionState& state, const ScriptView& view, PositionEffects& fx);
 
 // ---- 只读查询 / 解析 ----
+
+QString normalizeGotoLabel(QString label);
 
 // 「裸标签属于哪个脚本」的**唯一**入口，也是**唯一**的择一规则：
 // 在唯一那张索引（ScriptView::labelIndex）里取全序第一条满足条件的声明。
@@ -193,10 +201,7 @@ bool resolveJumpToScript(PositionState& state, const ScriptView& view, const QSt
                          const QString& label, int& position, PositionEffects& fx);
 
 // 当前执行行所属的**段身份**（eravar::ScopeId；kGlobalScope = 顶层）。
-// 直接读 LogicalLine::scopeKey（装载期写入的 (脚本名, 段起点) 文本）再 intern；
-// **没有任何按函数名的回查**。装载期尚未开始执行（无位置/越界）时返回
-// kGlobalScope —— 此时只有广域常量可见，正是 #DIM 维数之类查询想要的语义。
-// 只读位置：每次调用都按当前行现算（不缓存）。
+// 直接读当前行的装载期 ScopeId，无位置或越界时返回 kGlobalScope。
 eravar::ScopeId executionScopeId(const PositionState& state, const ScriptView& view);
 
 }  // namespace position

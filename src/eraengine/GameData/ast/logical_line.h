@@ -287,15 +287,15 @@ struct CaseClause {
 };
 
 struct TypedArgument {
-    ArgKind kind = ArgKind::Raw;
     QList<Operand> operands;                          // 原始操作数（raw + ast）
     QList<Operand> params;                            // Call: name+实参；ForNext: var/start/end/step
     QList<QSharedPointer<ExpressionNode>> exprs;      // 归约后的表达式
     QList<Operand> cases;                             // Case
+    QString typeError;
     int  minArgs = 0;
     int  maxArgs = -1;                                // -1 表示不限
+    ArgKind kind = ArgKind::Raw;
     bool typeOk = true;                               // 解析期类型/个数校验结果
-    QString typeError;
 
     [[nodiscard]] bool hasError() const { return !typeOk; }
 };
@@ -310,6 +310,8 @@ struct TypedArgument {
 // 副本语义：extras 是 shared_ptr + **写时复制**（见 ensureExtras）——
 // 拷贝 LogicalLine 时共享同一份 extras，任一副本一旦「写」就各自分离。
 // 这与原本 QString/QList 的 COW 语义一致：拷贝后互不影响。
+struct UserFunctionDecl;
+
 struct LineExtras {
     QList<QSharedPointer<ExpressionNode>> columnDefaults; // ordered DEFAULT expressions
     QStringList labelArgs;        // 形参名 @NAME(a, b)（用户自定义函数）
@@ -322,6 +324,7 @@ struct LineExtras {
     // 但内联要付 24 B/行。写侧按「先收集到局部容器，最后只对有段的行写入」。
     QList<QList<int>> printDataGroups;
     int printDataEndLine = -1;
+    const UserFunctionDecl* staticCallee = nullptr; // owned by the finalized function table
 };
 
 struct LogicalLine {
@@ -347,6 +350,7 @@ struct LogicalLine {
     QString        scopeKey;
     // 段起点行（@ 标签行；文件头段 = -1）。运行期 GOTO/段判定只读这个字段。
     int            segmentStart = -1;
+    eravar::ScopeId scopeId = eravar::kGlobalScope;  // interned once per installed segment
 
     QList<Operand> arguments;
     // DT_COLUMN_OPTIONS 的 DEFAULT 表达式表：冷字段，见 LineExtras（columnDefaults()）
@@ -362,6 +366,9 @@ struct LogicalLine {
     int  lineIndex      = -1;
     int  nextLine       = -1;
     int  jumpTo         = -1;
+    // Static GOTO target in this segment. -1 = missing, -2 = not bound.
+    static constexpr int kUnboundGoto = -2;
+    int  staticGotoLine = kUnboundGoto;
 
     LineKind       kind = LineKind::Null;
     RunnerInstruction runnerInstruction = RunnerInstruction::Other; // 装载期指令分派
@@ -394,6 +401,13 @@ struct LogicalLine {
 
     // CASE 臂解析缓存就绪标记（见 caseCache 注释）
     mutable bool caseCacheReady = false;
+
+    // Bound even when the target is missing. The pointer is usable only in the
+    // parse table's Bound/Finalized phases and is replaced on incremental load.
+    bool staticCallBound = false;
+    const UserFunctionDecl* staticCallee() const {
+        return m_extras ? m_extras->staticCallee : nullptr;
+    }
 
     // ---- 冷字段（见 LineExtras）：空 extras 与旧的空容器完全等价 ----
     // 读访问器返回引用；无 extras 时返回进程级静态空容器（只读，勿写入）。

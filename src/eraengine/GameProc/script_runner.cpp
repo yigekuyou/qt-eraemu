@@ -23,6 +23,7 @@
 #include <optional>
 #include "era_parse_table.h"
 #include "jump_markings.h"   // 标记区读侧（跳转表查表，输入只有 ScriptData*）
+#include "position_state.h"
 #include "execution_engine.h"
 #include "variable_storage.h"
 #include "system_state_machine.h"
@@ -295,7 +296,7 @@ bool ScriptRunner::restoreLastCallContext() {
     if (context.dynamicScope)
         m_storage->leaveDynamicPrivateScope(context.scope);
     m_storage->setLocalContext(context.locals);
-    m_lastScopeKey.clear();
+    m_lastScopeId = eravar::kInvalidScope;
     m_currentScopeId = eravar::kGlobalScope;
     return true;
 }
@@ -329,7 +330,7 @@ QVariant ScriptRunner::runDiagnostic(const std::function<QVariant()>& probe, QSt
     QScopedValueRollback<bool> running(m_running, true);
     QScopedValueRollback<qint64> steps(m_steps, 0);
     QScopedValueRollback<qint64> limit(m_stepLimit, 100000);
-    QScopedValueRollback<QString> scopeKey(m_lastScopeKey);
+    QScopedValueRollback<eravar::ScopeId> lastScope(m_lastScopeId);
     QScopedValueRollback<eravar::ScopeId> scope(m_currentScopeId, m_table->executionScopeId());
     QScopedValueRollback<QVariant> lastReturn(m_lastReturnValue);
     QScopedValueRollback<QString> waitKind(m_waitKind);
@@ -426,7 +427,7 @@ void ScriptRunner::saveCurrentState() {
     m_callContexts.clear();
     m_eventChain = {};
     m_storage->setLocalContext(VariableStorage::LocalContext{});
-    m_lastScopeKey.clear();
+    m_lastScopeId = eravar::kInvalidScope;
     m_currentScopeId = eravar::kGlobalScope;
 }
 
@@ -439,7 +440,7 @@ void ScriptRunner::loadPrevState() {
     m_eventChain = saved.eventChain;
     m_storage->setLocalContext(saved.locals);
     m_lastReturnValue = saved.lastReturnValue;
-    m_lastScopeKey.clear();
+    m_lastScopeId = eravar::kInvalidScope;
     m_currentScopeId = eravar::kGlobalScope;
 }
 
@@ -463,7 +464,7 @@ void ScriptRunner::clearForReload() {
     while (m_table && m_table->depth() > 0)
         m_table->returnFromCall();
     m_functionLocals.clear();
-    m_lastScopeKey.clear(); m_currentScopeId = eravar::kGlobalScope;
+    m_lastScopeId = eravar::kInvalidScope; m_currentScopeId = eravar::kGlobalScope;
     m_waitKind.clear();
     m_waitDefault = {};
     m_lastReturnValue = {};
@@ -489,14 +490,8 @@ QList<ScriptRunner::StackFrame> ScriptRunner::callStack() const {
     return frames;
 }
 
-void ScriptRunner::enterCall(const QString& function, const QString& scopeKey) {
-    // scopeKey = 段身份**原文**（装载期写进行上的 line.scopeKey /
-    // eravar::segmentKeyText 的产物，大小写照写）。存储层的 ScopeId 由它 intern
-    // 得到（internName 按 ICVariable 语义转大写）；但私有名字表的键是**原文**，
-    // 大小写敏感 —— 曾经这里用 nameOf(scope)（已大写）去查 localNamesOfRef，
-    // 脚本名含小写字母时必然 miss，装进存储的是一张空名表（安装期名表会把这次
-    // 错误掩盖，卸载后就是私有变量退化成广域裸名）。
-    const eravar::ScopeId scope = eravar::internName(scopeKey);
+void ScriptRunner::enterCall(const QString& function, const QString& scopeKey,
+                             eravar::ScopeId scope, const UserFunctionDecl* decl) {
     // `#DIM DYNAMIC`：C# 在进入函数时重建这些私有变量（LogicalLine.ScopeIn）。
     // 必须在**取 LocalContext 之前**做，因为它只动私有存储槽，不动 ARG/LOCAL。
     const bool dynamicScope = m_storage->hasDynamicPrivateVars(scope);
@@ -517,17 +512,10 @@ void ScriptRunner::enterCall(const QString& function, const QString& scopeKey) {
         locals.aliases.clear();
         m_storage->setLocalContext(locals);
     }
-    // #LOCALSIZE：本函数声明的 LOCAL/LOCALS 尺寸（只扩不缩，静态值保留）
-    //（userFunctions().value() 同样是「默认构造 + 拷贝」，UserFunctionInfo
-    //  带 QString/QList 成员；此处只要 localSize 一个字段）
-    const auto fit = m_table->userFunctions().constFind(function.toUpper());
-    if (fit != m_table->userFunctions().constEnd() && fit.value().localSize > 0)
-        m_storage->ensureLocalSize(fit.value().localSize);
-    // perf：私有名字表按段缓存（localNamesOfRef），免去每次调用重建 QStringList。
-    // 名字表直接用段身份原文查（不再 intern -> nameOf -> 查表绕一圈）；存储层只认 ScopeId。
-    m_storage->setPrivateScope(scope,
-                               m_table->variableTable().localNamesOfRef(scopeKey));
-    m_lastScopeKey = scopeKey;   // 与 stepOnce 的缓存 guard 同步
+    if (decl && decl->localSize > 0) m_storage->ensureLocalSize(decl->localSize);
+    m_storage->setPrivateScope(scope, m_storage->privateScopeTableInstalled()
+        ? QStringList{} : m_table->variableTable().localNamesOfRef(scopeKey));
+    m_lastScopeId = scope;   // 与 stepOnce 的缓存 guard 同步
     m_currentScopeId = scope;    // 求值入口的显式作用域
 }
 
@@ -542,7 +530,7 @@ bool ScriptRunner::returnFromCall() {
             if (context.dynamicScope) m_storage->leaveDynamicPrivateScope(context.scope);
             m_functionLocals.insert(context.scope, m_storage->localContext());
             m_storage->setLocalContext(context.locals);
-            m_lastScopeKey.clear(); m_currentScopeId = eravar::kGlobalScope;   // 上下文被恢复 -> 强制重算私有作用域
+            m_lastScopeId = eravar::kInvalidScope; m_currentScopeId = eravar::kGlobalScope;   // 上下文被恢复 -> 强制重算私有作用域
             m_loops.resize(context.loops);
         }
         m_table->returnFromCall();
@@ -554,7 +542,7 @@ bool ScriptRunner::returnFromCall() {
         if (context.dynamicScope) m_storage->leaveDynamicPrivateScope(context.scope);
         m_functionLocals.insert(context.scope, m_storage->localContext());
         m_storage->setLocalContext(context.locals);
-        m_lastScopeKey.clear(); m_currentScopeId = eravar::kGlobalScope;   // 上下文被恢复 -> 强制重算私有作用域
+        m_lastScopeId = eravar::kInvalidScope; m_currentScopeId = eravar::kGlobalScope;   // 上下文被恢复 -> 强制重算私有作用域
         m_loops.resize(context.loops);
     }
     // A system entry has no script continuation. Running its synthetic EOF
@@ -684,13 +672,11 @@ bool ScriptRunner::stepOnce() {
     // perf：本函数每条指令都会进来 —— 私有作用域只在**换函数**时才需要重算
     // （声明表装载后不可变；enterCall/returnFromCall 换上下文时 owner 必然变化）。
     // 段身份直接来自行（装载期写入），不按函数名回查。
-    if (line.scopeKey != m_lastScopeKey) {
-        const eravar::ScopeId scope = eravar::internName(line.scopeKey);
-        m_storage->setPrivateScope(
-            scope,
-            m_table->variableTable().localNamesOfRef(line.scopeKey));
-        m_lastScopeKey = line.scopeKey;
-        m_currentScopeId = scope;
+    if (line.scopeId != m_lastScopeId) {
+        m_storage->setPrivateScope(line.scopeId, m_storage->privateScopeTableInstalled()
+            ? QStringList{} : m_table->variableTable().localNamesOfRef(line.scopeKey));
+        m_lastScopeId = line.scopeId;
+        m_currentScopeId = line.scopeId;
     }
     const quint64 errorEpochBefore = m_errorEpoch;
     ExecState r = ExecState::Continue;
@@ -1305,28 +1291,18 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
     }
 
     // ---- 跳转 / 调用 ----
-    case RunnerInstruction::GOTO: {
-        QString label = line.arguments.isEmpty() ? QString() : line.arguments.first().raw;
-        label = label.trimmed();
-        if (label.startsWith(QLatin1Char('$'))) label.remove(0, 1);
-        // $ 标签只在**当前函数**内解析（对齐 C# LabelDictionary.GetLabelDollar）。
-        // 此前走 jumpToLabel（脚本级 labelPositions 表）：同一脚本里多个函数
-        // 都有同名 $ 标签时（eraTW COMMON.ERB 有 4 个 $INPUT_LOOP），后注册的
-        // 覆盖先注册的 —— GOTO 跳进**别的函数**继续执行（「进入了错误的内存」，
-        // 强くてニューゲーム.ERB 的 @CHOICE 非法输入路径实测触发）。
-        const int pos = label.isEmpty() ? -1 : findGotoLabelInFunction(label);
-        if (pos < 0) {
-            m_state->setErrorState();
-            reportError(QStringLiteral("GOTO label not found: %1").arg(label));
-            return ExecState::Error;
-        }
-        m_table->setPosition(script, pos, true);
-        // [qdbug] GOTO 跳转跟踪（保留的调试桩）：追查 eraTW 口上选择之后
-        // 「ADD_ALL_CHARACTERS 的 FOR 循环未继续、执行直接落到 CHARA_STATE@69」
-        // 之类的跳转异常；QT_LOGGING_RULES="era.trace.debug=true" 打开。
-        qCDebug(eraTrace) << "[qdbug] GOTO" << label << "from" << line.position.toString();
-        return ExecState::Continue;
-    }
+    case RunnerInstruction::GOTO:
+    case RunnerInstruction::GOTOFORM:
+    case RunnerInstruction::TRYGOTO:
+    case RunnerInstruction::TRYGOTOFORM:
+    case RunnerInstruction::TRYCGOTO:
+    case RunnerInstruction::TRYCGOTOFORM:
+        return doGotoLine(line, sd,
+            line.runnerInstruction == RunnerInstruction::GOTOFORM
+                || line.runnerInstruction == RunnerInstruction::TRYGOTOFORM
+                || line.runnerInstruction == RunnerInstruction::TRYCGOTOFORM,
+            line.runnerInstruction != RunnerInstruction::GOTO
+                && line.runnerInstruction != RunnerInstruction::GOTOFORM);
     // ---- CALLEVENT / TRYCALLEVENT（对齐 C# CALLEVENT_Instruction）----
     // 依次调用同名事件函数（#PRI -> 普通 -> #LATER；#SINGLE 且 RETURN 1 跳过
     // 剩余；#ONLY 返回后终止），全部返回后回到 CALLEVENT 的下一行。
@@ -1342,100 +1318,18 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
         return ExecState::Continue;
     }
 
-    // ---- 调用族：CALL / TRYCALL / CALLFORM / TRYCALLFORM / TRYCCALLFORM ----
-    // 以前这里**只认 CALL**：CALLFORM / TRYCALL / TRYCALLFORM 都落到
-    // 「其它指令」被静默跳过。后果（eraTW 实测）：
-    //   * `CALLFORM CUSTOM_%ARGS%_MENU(ARG)` 不执行 -> 「能力/素質/経験の編集」
-    //     菜单一片空白（点按钮像没反应）；
-    //   * 大量 `TRYCALLFORM 口上_%…%`（956 处）口上全都不显示。
-    // 语义对齐 C# CALL_Instruction(form, isJump, isTry, isTryCatch)。
-    case RunnerInstruction::CALL:
+    case RunnerInstruction::CALL:          return doCallLine(line, false, false);
+    case RunnerInstruction::CALLFORM:      return doCallLine(line, true,  false);
     case RunnerInstruction::TRYCALL:
-    case RunnerInstruction::CALLFORM:
+    case RunnerInstruction::TRYCCALL:      return doCallLine(line, false, true);
     case RunnerInstruction::TRYCALLFORM:
-    case RunnerInstruction::TRYCCALL:
-    case RunnerInstruction::TRYCCALLFORM: {
-        const bool isForm = name.contains(QLatin1String("FORM"));
-        const bool isTry  = name.startsWith(QLatin1String("TRY"));
-        return doCallLine(line, isForm, isTry);
-    }
-
-    // ---- JUMP 系：JUMP / JUMPFORM / TRYJUMP / TRYJUMPFORM ----
-    // 对齐 C# CALL_Instruction(isJump=true)：跳转但**不产生新的返回地址**，
-    // 目标函数 RETURN 时直接回到当前函数的调用者。此前这四条完全未实现，
-    // 落到「其它指令」被静默跳过。
-    case RunnerInstruction::JUMP:
+    case RunnerInstruction::TRYCCALLFORM:  return doCallLine(line, true,  true);
+    case RunnerInstruction::JUMP:          return doCallLine(line, false, false, true);
+    case RunnerInstruction::JUMPFORM:      return doCallLine(line, true,  false, true);
     case RunnerInstruction::TRYJUMP:
-    case RunnerInstruction::JUMPFORM:
-    case RunnerInstruction::TRYJUMPFORM: {
-        const bool isForm = name.contains(QLatin1String("FORM"));
-        const bool isTry  = name.startsWith(QLatin1String("TRY"));
-        return doCallLine(line, isForm, isTry, true);
-    }
-
-    // ---- GOTOFORM / TRYGOTO / TRYGOTOFORM（C# GOTO_Instruction：$ 标签跳转）----
-    // GOTO 家族的变体：FORM 系的标签名可以是格式化串；目标只在**当前函数内**
-    // 的 $ 标签里找（C# LabelDictionary.GetLabelDollar(func.ParentLabelLine)）。
-    // TRY 系找不到目标时静默跳过（有配对 CATCH 则落到 CATCH 下一行）。
-    // 跳转不压栈 —— 没有返回地址。
-    case RunnerInstruction::GOTOFORM:
-    case RunnerInstruction::TRYGOTO:
-    case RunnerInstruction::TRYGOTOFORM: {
-        QString label = line.arguments.isEmpty() ? QString() : line.arguments.first().raw;
-        if (name != QLatin1String("TRYGOTO") && !line.arguments.isEmpty() && line.arguments.first().ast)
-            label = stringText(getEvaluator().evaluate(*line.arguments.first().ast, m_storage, baseData(), m_currentScopeId));
-        else if (name != QLatin1String("TRYGOTO")) throw std::runtime_error("FORM label has no load-time AST");
-        label = label.trimmed();
-        if (label.startsWith(QLatin1Char('$'))) label.remove(0, 1);
-        const int pos = label.isEmpty() ? -1 : findGotoLabelInFunction(label);
-        if (pos >= 0) {
-            m_table->setPosition(script, pos, true);
-            return ExecState::Continue;
-        }
-        const int catchLine = jumpmark::catchTarget(sd, pc);
-        if (catchLine >= 0) {
-            m_table->setPosition(script, catchLine + 1, false);
-        } else if (name == QLatin1String("GOTOFORM")) {
-            m_state->setErrorState();
-            reportError(QStringLiteral("GOTO label not found: %1").arg(label));
-            return ExecState::Error;
-        } else {
-            advance();
-        }
-        return ExecState::Continue;
-    }
-
-    // ---- TRYCJUMP / TRYCJUMPFORM / TRYCGOTO / TRYCGOTOFORM 的 C 变体 ----
-    // 对齐 C# CALL_Instruction(isJump/isTry=true, isTryCatch=true)：JUMP/GOTO 的
-    // TRYC 版本，目标不存在时落到配对 CATCH。此前未分发、被静默跳过。
-    case RunnerInstruction::TRYCJUMP:
-    case RunnerInstruction::TRYCJUMPFORM: {
-        const bool isForm = name.contains(QLatin1String("FORM"));
-        return doCallLine(line, isForm, true, true);
-    }
-    case RunnerInstruction::TRYCGOTO:
-    case RunnerInstruction::TRYCGOTOFORM: {
-        // 语法/跳转语义与 TRYGOTO(FORM) 相同（TRYCGOTO 的 CATCH 配对在
-        // findGotoLabelInFunction 失败分支里处理）。
-        QString label = line.arguments.isEmpty() ? QString() : line.arguments.first().raw;
-        if (name == QLatin1String("TRYCGOTOFORM") && !line.arguments.isEmpty() && line.arguments.first().ast)
-            label = stringText(getEvaluator().evaluate(*line.arguments.first().ast, m_storage, baseData(), m_currentScopeId));
-        else if (name == QLatin1String("TRYCGOTOFORM")) throw std::runtime_error("FORM label has no load-time AST");
-        label = label.trimmed();
-        if (label.startsWith(QLatin1Char('$'))) label.remove(0, 1);
-        const int pos = label.isEmpty() ? -1 : findGotoLabelInFunction(label);
-        if (pos >= 0) {
-            m_table->setPosition(script, pos, true);
-            return ExecState::Continue;
-        }
-        const int catchLine = jumpmark::catchTarget(sd, pc);
-        if (catchLine >= 0) {
-            m_table->setPosition(script, catchLine + 1, false);
-        } else {
-            advance();
-        }
-        return ExecState::Continue;
-    }
+    case RunnerInstruction::TRYCJUMP:      return doCallLine(line, false, true,  true);
+    case RunnerInstruction::TRYJUMPFORM:
+    case RunnerInstruction::TRYCJUMPFORM:  return doCallLine(line, true,  true,  true);
 
     // ---- TRYCALLLIST / TRYJUMPLIST / TRYGOTOLIST（GOTOLIST 为宽松别名）----
     // 依次尝试体内 FUNC 条目，命中即去；全部失败 -> ENDFUNC 之后
@@ -2572,9 +2466,14 @@ bool ScriptRunner::advanceEventChain()
     qCDebug(eraTrace) << "[exec] CALLEVENT @" << m_eventChain.label
                       << "组" << m_eventChain.group << "条目" << m_eventChain.counter
                       << ref.script << ref.line;
-    // 段身份只构造一次（enterCall 与私有初值计划同一个事实）。
-    const QString scopeKey = eravar::segmentKeyText(ref.script, ref.functionLine);
-    enterCall(m_eventChain.label, scopeKey);
+    const LogicalLine* entry = m_table->lineAt(ref.script, ref.line);
+    if (!entry) {
+        m_eventChain.active = false;
+        return false;
+    }
+    const QString& scopeKey = entry->scopeKey;
+    enterCall(m_eventChain.label, scopeKey, entry->scopeId,
+              m_table->userFunction(m_eventChain.label));
     m_table->applyPrivateVariableDefaults(scopeKey);
     // 每个事件函数的返回地址都是续点：返回后 maybeContinueEventChain 在续点接手
     if (!m_table->callLabelAt(ref.script, ref.line,
@@ -2666,11 +2565,9 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
     // 行为差异：只命中 $ 标签的名字，旧路径走到 callLabel 才失败（还在
     // m_privateScopeCache 里留下每个失败名字的空作用域条目），现在直接
     // 静默跳过 —— 净结果相同（TRY 的 CATCH/跳过语义不变）。
-    if (isTry && !m_table->hasCallableLabel(label)) {
-        return tryFail();
-    }
-
-    const UserFunctionDecl* info = m_table->userFunction(label);
+    const bool bound = !isForm && line.staticCallBound && m_table->isBoundOrLater();
+    const UserFunctionDecl* info = bound ? line.staticCallee() : m_table->userFunction(label);
+    if (isTry && (bound ? !info : !m_table->hasCallableLabel(label))) return tryFail();
     QList<Operand> evaluated;
     // 与 evaluated 对齐的 transport 值（下标 0 = 调用目标名，恒无效）。
     QList<QVariant> evaluatedValues;
@@ -2771,24 +2668,28 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
             evaluatedValues = QList<QVariant>(expanded.size());
         }
     }
-    // 段身份只构造一次：enterCall / 私有初值 / 实参绑定是**同一个**事实。
-    const QString scopeKey = info ? eravar::segmentKeyText(info->script, info->labelLine)
-                                  : QString();
+    const QString scopeKey = info ? info->scopeKey : QString();
+    const eravar::ScopeId scope = info ? info->scopeId : eravar::kGlobalScope;
     if (m_testBindBeforeEnter) {
         // 测试专用（默认关）：私有初值 + 实参绑定都在**进入被调帧之前**完成。
         // applyPrivateDefault 与绑定都吃显式段身份，不读「谁是当前帧」；若这条
         // 路径红，说明某处又退回了隐式作用域。
         m_table->applyPrivateVariableDefaults(scopeKey);
-        bindArguments(info, scopeKey, evaluated, references, &evaluatedValues);
-        enterCall(label, scopeKey);
+        bindArguments(info, scope, evaluated, references, &evaluatedValues);
+        enterCall(label, scopeKey, scope, info);
     } else {
-        enterCall(label, scopeKey);   // 无声明信息时 scopeKey 为空 = 广域
+        enterCall(label, scopeKey, scope, info);
         // 顺序对齐 C#：先初始化函数私有变量的初值（#DIM X = 7），再写实参
         m_table->applyPrivateVariableDefaults(scopeKey);
-        bindArguments(info, scopeKey, evaluated, references, &evaluatedValues);
+        bindArguments(info, scope, evaluated, references, &evaluatedValues);
     }
     bool entered = false;
-    if (isJump) {
+    if (bound) {
+        if (info) {
+            m_table->transferToCallable(label, info->script, info->labelLine, isJump, returnLine);
+            entered = true;
+        }
+    } else if (isJump) {
         entered = m_table->jumpLabel(label);            // JUMP 系：继承当前帧返回地址
     } else if (returnLine >= 0) {
         entered = m_table->callLabelWithReturn(label, returnLine);   // TRY*LIST：ENDFUNC 之后
@@ -2867,6 +2768,47 @@ ExecState ScriptRunner::doTryListLine(const LogicalLine& line) {
     // 没有候选命中（或体内无 FUNC 条目）-> ENDFUNC 之后
     m_table->setPosition(script, afterEnd, false);
     return ExecState::Continue;
+}
+
+ExecState ScriptRunner::doGotoLine(const LogicalLine& line, const ScriptData* scriptData,
+                                  bool isForm, bool isTry) {
+    const QString script = m_table->currentScript();
+    QString label;
+    int target = line.staticGotoLine;
+    if (isForm || !m_table->isBoundOrLater() || target == LogicalLine::kUnboundGoto
+        || (m_table->depth() > 0 && m_table->currentFunctionSegment() != line.segmentStart)) {
+        label = line.arguments.isEmpty() ? QString() : line.arguments.first().raw;
+        if (isForm) {
+            if (line.arguments.isEmpty() || !line.arguments.first().ast)
+                throw std::runtime_error("FORM label has no load-time AST");
+            label = stringText(getEvaluator().evaluate(*line.arguments.first().ast,
+                                                       m_storage, baseData(), m_currentScopeId));
+        }
+        label = position::normalizeGotoLabel(label);
+        target = label.isEmpty() ? -1 : m_table->firstGotoLabelPosition(
+            m_table->currentScript(), m_table->currentFunctionSegment(), label);
+    }
+    if (target >= 0) {
+        m_table->setPosition(script, target, true);
+        qCDebug(eraTrace) << "[qdbug] GOTO" << script << target << "from" << line.position.toString();
+        return ExecState::Continue;
+    }
+    if (line.runnerInstruction != RunnerInstruction::GOTO) {
+        const int catchLine = jumpmark::catchTarget(scriptData, m_table->currentLine());
+        if (catchLine >= 0) {
+            m_table->setPosition(script, catchLine + 1, false);
+            return ExecState::Continue;
+        }
+    }
+    if (isTry) {
+        m_table->advance();
+        return ExecState::Continue;
+    }
+    if (!isForm && label.isEmpty() && !line.arguments.isEmpty())
+        label = position::normalizeGotoLabel(line.arguments.first().raw);
+    m_state->setErrorState();
+    reportError(QStringLiteral("GOTO label not found: %1").arg(label));
+    return ExecState::Error;
 }
 
 // $ 标签只在本函数体内有效（对齐 C# state.CurrentCalled.CallLabel 的查找范围）。
@@ -3034,16 +2976,11 @@ void ScriptRunner::writeLoopCounter(const Operand& counter, qint64 value) {
     writeIntVarAccess(variable, indices, value);
 }
 
-void ScriptRunner::bindArguments(const UserFunctionDecl* info, const QString& scopeKey,
+void ScriptRunner::bindArguments(const UserFunctionDecl* info, eravar::ScopeId bindScope,
                                  const QList<Operand>& callArgs,
                                  const QHash<QString, QString>& references,
                                  const QList<QVariant>* snapshots) {
-    // **顺序无关**：绑定用的作用域是形参 scopeKey（被调段身份），每个写入都在
-    // 调用点上写着它，不读「谁是当前帧」。因此 doCallLine 先 enterCall 还是先
-    // bindArguments 不影响结果（test_scope_plumbing 的第 8 组用测试开关钉住）。
-    // 以前的 Q_ASSERT(privateScopeId() == intern(scopeKey)) 是「顺序即正确性」
-    // 的前提断言；显式化之后它只会禁止颠倒顺序（而颠倒已无害），故删除。
-    const eravar::ScopeId bindScope = eravar::internName(scopeKey);
+    // 元素形参按被调段写入，与 enterCall 的执行顺序无关。
     const auto bindOne = [this, &references, bindScope](const UserParamDecl* p, int position,
                                 bool argIsString, const QString& strValue, qint64 intValue, const QVariant& snapshot = {}) {
         switch (p ? p->target : UserParamTarget::Unknown) {
@@ -3219,12 +3156,9 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
                               m_storage->resolvedStorageName(v->name(), m_currentScopeId));
     }
     // 绑定实参（按声明的形参表：ARG/ARGS/私有变量）
-    // 段身份只构造一次（enterCall 与私有初值计划同一个事实）。
-    const QString scopeKey = eravar::segmentKeyText(info->script, info->labelLine);
-    // 被调段的段身份：下面所有形参写入都显式带它（不读「谁是当前帧」）。
-    const eravar::ScopeId callScope = eravar::internName(scopeKey);
-    enterCall(name, scopeKey);
-    m_table->applyPrivateVariableDefaults(scopeKey);
+    const eravar::ScopeId callScope = info->scopeId;
+    enterCall(name, info->scopeKey, callScope, info);
+    m_table->applyPrivateVariableDefaults(info->scopeKey);
     m_storage->clearLocalAliases();
     for (auto it = refTargets.constBegin(); it != refTargets.constEnd(); ++it)
         m_storage->setReference(it.key(), it.value());

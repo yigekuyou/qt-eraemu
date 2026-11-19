@@ -41,6 +41,7 @@
 #include "ast/strform_parser.h"
 #include "ast/variable_table.h"
 #include "constant_table.h"
+#include "position_state.h"
 #include "variable_storage.h"
 
 // ---------------------------------------------------------------------------
@@ -543,7 +544,7 @@ void resolveUserFunctionTypes(LoadContext& ctx) {
             case UserParamTarget::LocalVar: {
                 // 形参所属私有变量的声明按**段身份**查（与运行期 bindArguments
                 // 同一个键；函数名只是展示/事件事实）。
-                const QString scopeKey = eravar::segmentKeyText(decl.script, decl.labelLine);
+                const QString& scopeKey = decl.scopeKey;
                 const VariableDecl* variable = ctx.variables.find(p.varName, scopeKey);
                 const OperandType t = variable ? variable->type
                                                : ctx.variables.typeOf(p.varName, scopeKey);
@@ -752,28 +753,59 @@ void resolveFunctionNodes(LoadContext& ctx) {
         if (ast) bindExpressionFunctions(ctx, *ast);
     };
 
-    // 并行装载时 worker 的 AST 不在主缓存里，需按行再走一遍。
-    // **按脚本并行**：每个脚本的行走的是自己的 AST，互不相干；resolveNode 只读
-    // ctx.functions / 静态表，写入的是本脚本节点的字段 —— 无共享写。
-    QList<ScriptData*> scripts;
+    // Each worker binds only its own script against the finalized declarations.
+    QList<QPair<QString, ScriptData*>> scripts;
     scripts.reserve(ctx.scripts.size());
     for (auto it = ctx.scripts.begin(); it != ctx.scripts.end(); ++it) {
-        scripts.append(&it.value());
+        scripts.append({it.key(), &it.value()});
     }
 
-    const auto processScript = [&resolveAst](ScriptData* sd) {
+    const ScriptView view{&ctx.scripts, &ctx.labelIndex};
+    const auto& functions = std::as_const(ctx.functions);
+    const auto processScript = [&resolveAst, &view, &functions](const QPair<QString, ScriptData*>& script) {
+        const auto& [lineScript, sd] = script;
         for (LogicalLine& line : sd->lines) {
             for (const Operand& op : line.arguments) resolveAst(op.ast);
             for (const auto& ast : line.assignmentAsts) resolveAst(ast);
             for (const auto& e : line.argument.exprs) resolveAst(e);
             for (const Operand& c : line.argument.cases) resolveAst(c.ast);
             resolveAst(line.condition);
+            switch (line.runnerInstruction) {
+            case RunnerInstruction::CALL:
+            case RunnerInstruction::TRYCALL:
+            case RunnerInstruction::TRYCCALL:
+            case RunnerInstruction::JUMP:
+            case RunnerInstruction::TRYJUMP:
+            case RunnerInstruction::TRYCJUMP: {
+                const QString name = line.arguments.isEmpty() ? QString()
+                    : line.arguments.first().raw.toUpper();
+                const auto callee = functions.constFind(name);
+                if (callee != functions.constEnd() || line.staticCallee()) {
+                    line.ensureExtras().staticCallee = callee != functions.constEnd()
+                        ? &callee.value() : nullptr;
+                }
+                line.staticCallBound = true;
+                break;
+            }
+            case RunnerInstruction::GOTO:
+            case RunnerInstruction::TRYGOTO:
+            case RunnerInstruction::TRYCGOTO: {
+                const QString label = position::normalizeGotoLabel(line.arguments.isEmpty() ? QString()
+                    : line.arguments.first().raw);
+                const LabelRef* target = label.isEmpty() ? nullptr
+                    : position::firstGotoLabel(view, label, lineScript, line.segmentStart);
+                line.staticGotoLine = target ? target->line : -1;
+                break;
+            }
+            default:
+                break;
+            }
         }
     };
     if (canParallelize(scripts.size())) {
         QtConcurrent::blockingMap(scripts, processScript);
     } else {
-        for (ScriptData* sd : scripts) processScript(sd);
+        for (const auto& script : scripts) processScript(script);
     }
 }
 

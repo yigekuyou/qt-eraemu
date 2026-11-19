@@ -153,13 +153,7 @@ bool callLabel(PositionState& state, const ScriptView& view, const QString& labe
     }
 
     const int returnLine = advanceWasCalled ? state.line : state.line + 1;
-    pushFrame(state, Frame(state.script, returnLine, label, target), fx);
-
-    if (targetScript != state.script) {
-        switchToMemorySpace(state, targetScript, fx);
-    }
-    state.jumped = true;
-    setLineInternal(state, target, /*forceEmit=*/true, fx);
+    callCallable(state, label, targetScript, target, returnLine, fx);
     return true;
 }
 
@@ -171,13 +165,18 @@ bool callLabelWithReturn(PositionState& state, const ScriptView& view, const QSt
         return false;
     }
 
+    callCallable(state, label, targetScript, target, returnLine, fx);
+    return true;
+}
+
+void callCallable(PositionState& state, const QString& label, const QString& targetScript,
+                  int target, int returnLine, PositionEffects& fx) {
     pushFrame(state, Frame(state.script, returnLine, label, target), fx);
     if (targetScript != state.script) {
         switchToMemorySpace(state, targetScript, fx);
     }
     state.jumped = true;
     setLineInternal(state, target, /*forceEmit=*/true, fx);
-    return true;
 }
 
 bool callLabelAt(PositionState& state, const ScriptView& view, const QString& script, int line,
@@ -205,11 +204,17 @@ bool jumpLabel(PositionState& state, const ScriptView& view, const QString& labe
     if (!resolveCallableLabel(state, view, label, targetScript, target)) {
         return false;
     }
+    jumpToCallable(state, view, label, targetScript, target, fx);
+    return true;
+}
+
+void jumpToCallable(PositionState& state, const ScriptView& view, const QString& label,
+                    const QString& targetScript, int target, PositionEffects& fx) {
     if (state.callStack.isEmpty()) {
         // 顶层没有返回帧，但 JUMP 仍只查全局 @函数，不能退到 @/$ 通吃的入口。
         setPosition(state, view, targetScript, target, /*jumped=*/true, fx);
         fx.jumpRequested = true;
-        return true;
+        return;
     }
 
     // 新帧继承当前帧的返回地址（对齐 C# IsJump + Return 的递归语义）
@@ -220,7 +225,6 @@ bool jumpLabel(PositionState& state, const ScriptView& view, const QString& labe
     }
     state.jumped = true;
     setLineInternal(state, target, /*forceEmit=*/true, fx);
-    return true;
 }
 
 bool returnFromCall(PositionState& state, const ScriptView&, PositionEffects& fx) {
@@ -253,6 +257,12 @@ const LabelRef* firstLabel(const ScriptView& view, const QString& name, bool cal
         return &ref;   // 索引已按全序固化 —— 第一条就是答案（唯一择一规则）
     }
     return nullptr;
+}
+
+QString normalizeGotoLabel(QString label) {
+    label = label.trimmed();
+    if (label.startsWith(QLatin1Char('$'))) label.remove(0, 1);
+    return label;
 }
 
 const LabelRef* firstGotoLabel(const ScriptView& view, const QString& name,
@@ -303,10 +313,8 @@ bool resolveJumpToScript(PositionState& state, const ScriptView& view, const QSt
 }
 
 eravar::ScopeId executionScopeId(const PositionState& state, const ScriptView& view) {
-    // 段身份只在装载期写入 line->scopeKey；这里每次调用都做一次 intern（无名字回查）。
-    // 空 scopeKey（手工构造的行 / 尚未装载）= 顶层。
     const auto* line = lineAt(view, state.script, state.line);
-    return line ? eravar::internName(line->scopeKey) : eravar::kGlobalScope;
+    return line ? line->scopeId : eravar::kGlobalScope;
 }
 
 }  // namespace position

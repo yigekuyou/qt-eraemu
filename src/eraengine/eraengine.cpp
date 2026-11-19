@@ -873,8 +873,10 @@ void EraEngine::reportExecutionError(const QString& message)
 	// ScriptRunner::stepOnce 还会把 Error 状态再报一次（两份报告，一个事实）。
 	if (message != m_lastReportedError) {
 		m_lastReportedError = message;
-		m_console.printPlain(message);
-		m_console.newline();
+		for (const QString& line : message.split(QLatin1Char('\n'))) {
+			m_console.printPlain(line);
+			m_console.newline();
+		}
 		m_console.flush();
 	}
 	setHasError(true);
@@ -1755,10 +1757,10 @@ void EraEngine::loadFinishedHook()
         int shownErrors = 0;
         for (const ParseDiagnostic& diagnostic : m_parseTable.parseDiagnostics().all()) {
                 if (diagnostic.severity == DiagSeverity::Warning && shownWarnings < 12) {
-                        qWarning().noquote() << "  [parse warn]" << diagnostic.toString();
+                        qWarning().noquote() << "  [parse warn]" << diagnostic.toDisplayString();
                         ++shownWarnings;
                 } else if (diagnostic.severity == DiagSeverity::Error && shownErrors < 12) {
-                        qWarning().noquote() << "  [parse error]" << diagnostic.toString();
+                        qWarning().noquote() << "  [parse error]" << diagnostic.toDisplayString();
                         ++shownErrors;
                 }
                 if (shownWarnings >= 12 && shownErrors >= 12) break;
@@ -2034,7 +2036,7 @@ QStringList EraEngine::parseDiagnosticTexts() const
         result.reserve(diagnostics.size() + 1);
         if (!m_loadFailure.isEmpty()) result.append(m_loadFailure);
         for (const ParseDiagnostic& diagnostic : diagnostics)
-                result.append(diagnostic.toString());
+                result.append(diagnostic.toDisplayString());
         return result;
 }
 

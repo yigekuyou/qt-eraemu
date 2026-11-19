@@ -170,7 +170,14 @@ struct ParseDiagnostic {
         const QString p = positionText();
         return p.isEmpty() ? message : (p + QStringLiteral(": ") + message);
     }
+
+    // Human-facing output includes the source while the compatibility view
+    // and protocol fields keep the message and snippet separate.
+    [[nodiscard]] QString toDisplayString() const;
 };
+
+struct LogicalLine;
+[[nodiscard]] QString formatLineDiagnostic(const QString& message, const LogicalLine* line);
 
 class ParseDiagnostics {
 public:

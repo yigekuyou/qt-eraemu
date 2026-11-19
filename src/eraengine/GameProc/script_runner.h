@@ -178,7 +178,7 @@ private:
     bool stepOnce();
     // 报一条**具体**错误：推进 m_errorEpoch，让 stepOnce 不再补发泛化的
     // "execution error"（一次失败只留一条有用消息）。
-    void reportError(const QString& message);
+    void reportError(const QString& message, const LogicalLine* source = nullptr);
     void reportEvaluationError(const QString& expression, const QString& message);
     void unwindCallContexts();
     bool restoreLastCallContext();
@@ -291,6 +291,7 @@ private:
     // 用单调计数而不是「每步清零的 bool」：式中调用会递归进 stepOnce，
     // 清零会把外层的「已报过」抹掉。执行前取快照，执行后未变才发兜底。
     quint64 m_errorEpoch = 0;
+    const LogicalLine* m_activeLine = nullptr;
     QStringList* m_diagnosticErrors = nullptr;
     SystemStateMachine*  m_machine = nullptr;
     std::function<bool()> m_buttonAvailable;   // BINPUT/BINPUTS 按钮判定

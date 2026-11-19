@@ -3095,6 +3095,51 @@ WAIT
     }
 }
 
+static void diagnosticSourceLines(bool async) {
+    QTemporaryDir temp;
+    const QString html = QStringLiteral(R"erb(HTML_PRINT @"<font>[broken]")erb");
+    const QString assignment = QStringLiteral("  RESULT = DIAG_MISSING_VAR + 1");
+    const QString function = QStringLiteral("  RESULT = DIAG_MISSING_FN(2)");
+    const QString source = QStringList{QStringLiteral("@SYSTEM_TITLE"), html, assignment,
+                                      function, QStringLiteral("WAIT")}.join(QLatin1Char('\n'));
+    const bool prepared = temp.isValid()
+        && writeText(temp.filePath("CSV/GameBase.csv"), QStringLiteral("コード,1\nタイトル,Diagnostics\n"))
+        && writeText(temp.filePath("ERB/MAIN.ERB"), source);
+    check(prepared, "write source diagnostics fixture");
+    if (!prepared) return;
+
+    EraEngine engine;
+    engine.getSystemStateMachine()->setPacingEnabled(false);
+    const bool loaded = load(engine, temp.path(), async);
+    check(loaded, async ? "load diagnostics fixture asynchronously" : "load diagnostics fixture synchronously");
+    if (!loaded) return;
+    const auto diagnostics = engine.parseDiagnosticTexts();
+    const auto containsDiagnostic = [&diagnostics](const QString& location, const QString& reason,
+                                                   const QString& code) {
+        for (const auto& text : diagnostics) {
+            if (text.contains(location) && text.section(QLatin1Char('\n'), 0, 0).contains(reason)
+                && text.endsWith(QStringLiteral("\n    ") + code)) return true;
+        }
+        return false;
+    };
+    check(containsDiagnostic(QStringLiteral("MAIN.ERB:2:"), QStringLiteral("UnclosedTag"), html),
+          "load dialog shows HTML warning with file, line and literal ERB source");
+    check(containsDiagnostic(QStringLiteral("MAIN.ERB:3:"), QStringLiteral("DIAG_MISSING_VAR"), assignment),
+          "load dialog shows undefined variable with file, line and original indentation");
+    check(containsDiagnostic(QStringLiteral("MAIN.ERB:4:"), QStringLiteral("DIAG_MISSING_FN"), function),
+          "load dialog shows undefined expression function with the calling instruction");
+
+    auto* console = engine.getConsole();
+    console->setWrappingEnabled(false);
+    engine.runSystem();
+    check(engine.hasError(), "reaching the rejected assignment halts with an error");
+    const int count = console->lineCount();
+    check(count >= 2 && console->lineText(count - 2).contains(QStringLiteral("MAIN.ERB:3:"))
+              && console->lineText(count - 2).contains(QStringLiteral("DIAG_MISSING_VAR"))
+              && console->lineText(count - 1) == QStringLiteral("    ") + assignment,
+          "runtime console shows the error and source on separate plain-text lines");
+}
+
 int run_replace_config(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     parserAndPersistence();
@@ -3107,6 +3152,8 @@ int run_replace_config(int argc, char** argv) {
     invalidDimensions(true);
     formTripleSymbolConfig(false);
     formTripleSymbolConfig(true);
+    diagnosticSourceLines(false);
+    diagnosticSourceLines(true);
     return failures ? 1 : 0;
 }
 } // namespace

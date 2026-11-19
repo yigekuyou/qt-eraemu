@@ -3221,8 +3221,9 @@ static void testC() {
     // "execution error"）。
     checkInt(int(h.errors.size()), 1, "恰好一条 errorOccurred（不补发泛化 execution error）");
     if (!h.errors.isEmpty()) {
-        check(h.errors.first().contains(QStringLiteral("GOTO label not found: NOPE")),
-              "错误消息含 \"GOTO label not found: NOPE\"");
+        check(h.errors.first().startsWith(QStringLiteral("b.ERB:11: GOTO label not found: NOPE"))
+                  && h.errors.first().endsWith(QStringLiteral("\n    GOTO NOPE")),
+              "GOTO 错误包含实际位置与触发指令");
         check(!h.errors.contains(QStringLiteral("execution error")),
               "没有泛化的 \"execution error\"");
     }
@@ -3386,7 +3387,7 @@ static void testD() {
                             "a.ERB:7,a.ERB:9,a.ERB:10,a.ERB:11] aApi[3|9] "
                             "b[1|0|Halt|3|b.ERB:1,b.ERB:3,b.ERB:4,b.ERB:5,b.ERB:8,b.ERB:9|2] "
                             "eHit[7|Halt|h.ERB:1,h.ERB:2,h.ERB:3|1|-1] "
-                            "eMiss[Error|5|GOTO label not found: HEADER]"),
+                            "eMiss[Error|5|h.ERB:5: GOTO label not found: HEADER\n    GOTO HEADER]"),
              "正序装载：a/b/e 的全部断言值");
     checkStr(backward, forward, "逆序装载 -> 完全相同（与 QHash / 装载序无关）");
 }

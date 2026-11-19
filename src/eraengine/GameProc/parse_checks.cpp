@@ -258,7 +258,7 @@ void resolveStaticTargetsInScript(const ParseIrView& view, const QString& script
                 "指定的标签名\"$%1\"在当前函数内不存在（运行到该行会失败）").arg(target);
         }
         diags.add(DiagSeverity::Error, DiagCode::kLabelNotFound,
-            line.position.filename, line.position.lineNumber, line.position.column, 0, message);
+            line.position.filename, line.position.lineNumber, line.position.column, 0, message, line.raw);
     }
 }
 

@@ -2547,10 +2547,13 @@ int run_load_contracts(int argc, char* argv[]) {
               "13) 未声明诊断带文件名、行号和变量名");
         bool orphanUseExplained = false;
         for (const auto& diagnostic : unknown) {
+            check(diagnostic.line > 0 && diagnostic.line <= source.size()
+                      && diagnostic.snippet == source.at(diagnostic.line - 1)
+                      && diagnostic.effect == DiagEffect::RejectLine,
+                  "13) 未声明诊断附上完整触发指令");
             if (diagnostic.message.contains(QStringLiteral("ORPHAN"))
                 && diagnostic.message.contains(QStringLiteral("diagnostics.ERB:1"))) {
                 orphanUseExplained = true;
-                break;
             }
         }
         check(orphanUseExplained,

@@ -359,6 +359,7 @@ private:
     
     // Helper methods
     void setError(const QString& message);
+    void reportError(const QString& message);
     
     // Function system for execution
     

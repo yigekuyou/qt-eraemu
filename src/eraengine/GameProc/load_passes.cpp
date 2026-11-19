@@ -611,17 +611,14 @@ void applyStringAssignmentsInScript(const LoadContext& ctx, ScriptData& script,
             && l.functionName != QLatin1String("HTML_PRINT_ISLAND")) return;
         for (const QString& problem : l.printTemplate->problems)
             sink.add(DiagSeverity::Warning, DiagCode::kArgCheck,
-                     l.position.filename, l.position.lineNumber, l.position.column, 0, problem);
+                     l.position.filename, l.position.lineNumber, l.position.column, 0, problem, l.raw);
     };
     for (LogicalLine& line : script.lines) {
-        // 静态模板在构建期定型，needsCompletion=false —— 必须在下面的收尾过滤**之前**
-        // 检查，否则恰恰漏掉唯一可静态证明的那一类。
-        reportMarkupProblems(line);
-        // 只处理构建期未定型的行：构建期已按声明视图定型的字符串/FORM/CASE
-        // 不再重解析（收尾只扫描未定型项）。
-        // 字符串赋值的「FORM 还是表达式」在构建期由声明视图定死
-        //（AstBuilder::build 的 declaredType）—— 没有「类型表没确认」的第三态。
-        if (!line.needsCompletion) continue;
+        // 已定型的模板直接检查，未定型的先重建再检查。每行只检查最终模板一次。
+        if (!line.needsCompletion || line.kind != LineKind::Instruction) {
+            reportMarkupProblems(line);
+            continue;
+        }
         const QString owner = line.scopeKey;
         // &line 是每行局部量、&sink 是本任务独占的 sink —— 两者都不会跨任务。
         const AstResolver resolve = [ctx, owner, &line, &sink, &reportedNumbers](const QString& e) {
@@ -629,7 +626,6 @@ void applyStringAssignmentsInScript(const LoadContext& ctx, ScriptData& script,
                 line.position.column + qMax(0, int(line.raw.indexOf(e))), sink, reportedNumbers);
             return expressionAstInScope(ctx, e, owner);
         };
-        if (line.kind != LineKind::Instruction) continue;
         // FORM construction may need private string types unavailable in a worker.
         // Recompile the source in its owner scope while compilation is permitted.
         if (line.assignOperator.isEmpty() && (line.raw.contains("@\"")
@@ -641,8 +637,8 @@ void applyStringAssignmentsInScript(const LoadContext& ctx, ScriptData& script,
             line.condition = compiled.condition;
             line.printTemplate = compiled.printTemplate;
             ArgumentParser::build(line);
-            reportMarkupProblems(line);   // 收尾重建出来的模板同样检查一次
         }
+        reportMarkupProblems(line);
         if (line.argument.kind == ArgKind::Case) {
             line.caseCache.clear();
             AstBuilder::buildCaseClauses(line, resolve);
@@ -1016,7 +1012,7 @@ bool firstArgumentIsTargetName(RunnerInstruction instruction) {
 struct WarningCollector {
     QList<QString> warnings;
     QList<QString> keys;
-    QList<ScriptPosition> positions;
+    QList<const LogicalLine*> sources;
     QSet<QString> seen;
 };
 
@@ -1134,7 +1130,7 @@ void validateArguments(QList<LogicalLine>& lines, ParseDiagnostics& sink) {
             collectFunctionWarnings(c.ast, pos, out, sink);
         }
         for (qsizetype i = before; i < out.warnings.size(); ++i)
-            out.positions.append(line.position);
+            out.sources.append(&line);
     }
     // 脚本内有序去重后写 sink：只有第一次出现的 key 会被保留。
     QSet<QString> seen;
@@ -1144,10 +1140,10 @@ void validateArguments(QList<LogicalLine>& lines, ParseDiagnostics& sink) {
             if (seen.contains(key)) continue;
             seen.insert(key);
         }
-        const auto& pos = out.positions.at(i);
+        const LogicalLine& line = *out.sources.at(i);
         sink.add(DiagSeverity::Warning, DiagCode::kArgCheck,
-                 pos.filename, pos.lineNumber, pos.column, 0,
-                 out.warnings.at(i));
+                 line.position.filename, line.position.lineNumber, line.position.column, 0,
+                 out.warnings.at(i), key.isEmpty() ? QString() : line.raw);
     }
 }
 
@@ -1292,9 +1288,9 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
             line.argument.typeError = message;
             line.isError = true;
             line.mutableErrMes() = message;
-            sink.add(DiagSeverity::Error, DiagCode::kIdentifierUndefined,
-                     line.position.filename, line.position.lineNumber,
-                     line.position.column, 0, message, QString(), DiagEffect::RejectLine);
+            sink.addRejectLine(DiagSeverity::Error, DiagCode::kIdentifierUndefined,
+                line.position.filename, line.position.lineNumber, line.position.column, 0,
+                message, line.raw);
         };
         const auto inspect = [&](const QSharedPointer<ExpressionNode>& ast) {
             if (!ast || (rawTextArgs && !isStrForm(ast))) return;
@@ -1616,7 +1612,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                 sink.add(severity,
                     scopeError ? DiagCode::kIdentifierScope : DiagCode::kArgCheck,
                     line.position.filename, line.position.lineNumber, line.position.column, 0, error,
-                    QString(), effect);
+                    line.raw, effect);
             }
         };
         // Increment/decrement statements have one LHS, unlike assignments.

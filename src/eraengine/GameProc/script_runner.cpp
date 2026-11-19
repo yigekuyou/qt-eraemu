@@ -163,6 +163,7 @@ ScriptRunner::ScriptRunner(EraParseTable* table,
     , m_storage(storage)
 {
     if (m_engine) {
+        connect(m_engine, &ExecutionEngine::errorOccurred, this, [this] { ++m_errorEpoch; });
         connect(m_engine, &ExecutionEngine::unsupportedInstruction, this, [this](const QString& message) {
             captureDiagnosticError(message);
         });
@@ -553,14 +554,14 @@ bool ScriptRunner::returnFromCall() {
 }
 
 void ScriptRunner::reportEvaluationError(const QString& expression, const QString& message) {
-    if (captureDiagnosticError(QStringLiteral("表达式 %1：%2").arg(expression, message))) return;
     if (m_state) m_state->setErrorState();
     reportError(QStringLiteral("表达式 %1：%2").arg(expression, message));
 }
 
-void ScriptRunner::reportError(const QString& message) {
-    if (captureDiagnosticError(message)) return;
+void ScriptRunner::reportError(const QString& message, const LogicalLine* source) {
+    const QString diagnostic = formatLineDiagnostic(message, source ? source : m_activeLine);
     ++m_errorEpoch;
+    if (captureDiagnosticError(diagnostic)) return;
     // 把函数栈一起写进日志：错误消息只带最终位置（THROW 的那一行），
     // 「这个坏参数是谁传进来的」只能靠跨 CALL 的调用链看出来。
     // 例：WindowDrawer.ERB 的 `THROW ... ウィンドウ（nWndId=-1）は未生成です`
@@ -575,11 +576,11 @@ void ScriptRunner::reportError(const QString& message) {
                           .arg(stack.at(i).getLabelName(),
                                stack.at(i).getPosition().toString());
         }
-        qWarning().noquote() << "[era.error]" << message
+        qWarning().noquote() << "[era.error]" << diagnostic
                              << "\n  stack:\n         "
                                 + frames.join(QStringLiteral("\n         "));
     }
-    emit errorOccurred(message);
+    emit errorOccurred(diagnostic);
 }
 
 bool ScriptRunner::stepOnce() {
@@ -689,12 +690,11 @@ bool ScriptRunner::stepOnce() {
         // 异常不能静默吞掉。这里补上脚本位置和原始异常，便于定位 REF/FORM 等
         // 运行期契约破坏；此前异常直接越过执行循环，宿主只看到立绘停在 dummy。
         m_state->setErrorState();
-        reportError(QStringLiteral("脚本执行异常：%1（%2）")
-                       .arg(QString::fromUtf8(error.what()), line.position.toString()));
+        reportError(QStringLiteral("脚本执行异常：%1").arg(QString::fromUtf8(error.what())), &line);
         r = ExecState::Error;
     } catch (...) {
         m_state->setErrorState();
-        reportError(QStringLiteral("脚本执行异常：未知异常（%1）").arg(line.position.toString()));
+        reportError(QStringLiteral("脚本执行异常：未知异常"), &line);
         r = ExecState::Error;
     }
     if (m_state->getExecState() == ExecState::Error) r = ExecState::Error;
@@ -720,7 +720,7 @@ bool ScriptRunner::stepOnce() {
         // 具体失败点（GOTO/ASSERT/THROW/参数检查/...）已经发过 message，重复发
         // 只会让宿主 UI 的最后一条变成没有信息量的 "execution error"。
         if (m_errorEpoch == errorEpochBefore)
-            emit errorOccurred(QStringLiteral("execution error"));
+            reportError(QStringLiteral("execution error"), &line);
     }
     emit suspended(r);
     return false;
@@ -815,16 +815,16 @@ bool ScriptRunner::evalCondition(const LogicalLine& line, bool& out) {
 ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* sd) {
     const QString script = m_table->currentScript();
     const int pc = m_table->currentLine();
+    const QScopedValueRollback<const LogicalLine*> activeLine(m_activeLine, &line);
     if (line.isError || !line.argument.typeOk) {
         m_state->setErrorState();
-        reportError(QStringLiteral("%1：%2").arg(line.position.toString(),
-            line.errMes().isEmpty() ? line.argument.typeError : line.errMes()));
+        reportError(line.errMes().isEmpty() ? line.argument.typeError : line.errMes());
         return ExecState::Error;
     }
     if (m_diagnosticErrors) {
         const auto policy = diagnosticExecutionRestriction(line);
         if (!policy.reason.isEmpty()) {
-            captureDiagnosticError(policy.reason);
+            captureDiagnosticError(formatLineDiagnostic(policy.reason, &line));
             return ExecState::Error;
         }
     }
@@ -986,8 +986,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         if (!line.arguments.isEmpty()) evalInt(line.arguments.first().ast, line.arguments.first().raw, value);
         if (value == 0) {
             m_state->setErrorState();
-            reportError(QStringLiteral("ASSERT 的条件不成立：%1（%2）")
-                                   .arg(line.raw.trimmed(), line.position.toString()));
+            reportError(QStringLiteral("ASSERT 的条件不成立"));
             return ExecState::Error;
         }
         advance();
@@ -1017,7 +1016,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             message = op.ast ? stringText(ev.evaluate(*op.ast, m_storage, baseData(), m_currentScopeId)) : op.raw;
         }
         m_state->setErrorState();
-        reportError(QStringLiteral("THROW: %1（%2）").arg(message, line.position.toString()));
+        reportError(QStringLiteral("THROW: %1").arg(message));
         return ExecState::Error;
     }
 
@@ -1702,7 +1701,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         // over the per-axis intersection without resizing either declaration.
         const auto failCopy = [&](const QString& reason) {
             m_state->setErrorState();
-            reportError(QStringLiteral("ARRAYCOPY (%1): %2").arg(line.position.toString(), reason));
+            reportError(QStringLiteral("ARRAYCOPY: %1").arg(reason));
             return ExecState::Error;
         };
         if (ops.size() != 2) return failCopy(QStringLiteral("需要两个字符串参数"));
@@ -2367,14 +2366,15 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         m_engine->setExecutionPosition(pc);
         // C# throws CodeEE for VARSIZE without a variable token and for an
         // out-of-range FORCEKANA mode. Stop the script on either error.
+        const quint64 errorEpochBefore = m_errorEpoch;
         const bool accepted = m_engine->executeInstruction(line, m_currentScopeId);
         if (!accepted && line.functionName == QLatin1String("ENCODETOUNI"))
             return ExecState::Error; // executeInstruction already emitted the diagnostic.
         if (!accepted && (line.functionName == QLatin1String("VARSIZE")
                           || line.functionName == QLatin1String("FORCEKANA"))) {
             m_state->setErrorState();
-            reportError(QStringLiteral("指令执行失败：%1（%2）")
-                            .arg(line.raw, line.position.toString()));
+            if (m_errorEpoch == errorEpochBefore)
+                reportError(QStringLiteral("指令执行失败：%1").arg(line.functionName));
             return ExecState::Error;
         }
         // PRINTW / PRINTFORMW / PRINTFORMLW…（W 后缀）：打印后等任意键。

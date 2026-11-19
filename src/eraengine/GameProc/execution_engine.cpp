@@ -228,9 +228,8 @@ ExecutionEngine::LhsRef ExecutionEngine::resolveLhsRef(const ExpressionNode* ast
             line = m_parseTable->lineAt(m_parseTable->currentScript(), m_parseTable->currentLine());
         QStringList parameters;
         if (line) for (const auto& operand : line->arguments) parameters.append(operand.raw);
-        emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "变量引用缺少装载期 VariableNode；指令 %1；位置 %2；参数 [%3]；节点 %4")
+        reportError(QCoreApplication::translate("ExecutionWarnings", "变量引用缺少装载期 VariableNode；指令 %1；参数 [%2]；节点 %3")
             .arg(line ? line->functionName : QStringLiteral("<unknown>"),
-                 line ? line->position.toString() : QStringLiteral("<unknown>"),
                  parameters.join(QStringLiteral(" | ")),
                  ast ? ast->toString() : QStringLiteral("<null>")));
         return ref;
@@ -247,7 +246,7 @@ ExecutionEngine::LhsRef ExecutionEngine::resolveLhsRef(const ExpressionNode* ast
         if (ref.indices.isEmpty()) ref.indices.append(0);
         ref.valid = true;
     } catch (const std::exception& error) {
-        emit errorOccurred(QString::fromUtf8(error.what()));
+        reportError(QString::fromUtf8(error.what()));
     }
     return ref;
 }
@@ -604,14 +603,14 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         }
         if (operands.size() != 2 || !operands.at(0)->ast || !operands.at(1)->ast
             || operands.at(0)->ast->kind() != NodeKind::Variable) {
-            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "%1 需要引用变量和变量名字符串").arg(name));
+            reportError(QCoreApplication::translate("ExecutionWarnings", "%1 需要引用变量和变量名字符串").arg(name));
             return true;
         }
         const auto& refNode = static_cast<const VariableNode&>(*operands.at(0)->ast);
         const VariableDecl* refDecl = m_parseTable
             ? m_parseTable->variableTable().find(refNode.name(), line.scopeKey) : nullptr;
         if (!refDecl || (!refDecl->isReference && !refDecl->isReferenceByName)) {
-            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "%1 第一个参数不是引用型变量").arg(name));
+            reportError(QCoreApplication::translate("ExecutionWarnings", "%1 第一个参数不是引用型变量").arg(name));
             return true;
         }
         QString targetName;
@@ -653,13 +652,13 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                                                 m_gameBaseData, m_activeScope).toLongLong();
             if (value < 0 || value > std::numeric_limits<int>::max()
                 || (name == "DELCHARA" && value >= m_storage->charaNum())) {
-                emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "%1 的角色番号无效: %2").arg(name).arg(value));
+                reportError(QCoreApplication::translate("ExecutionWarnings", "%1 的角色番号无效: %2").arg(name).arg(value));
                 return true;
             }
             if (name == "DELCHARA") {
                 const int index = static_cast<int>(value);
                 if (deletions.contains(index)) {
-                    emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "DELCHARA 的角色番号重复: %1").arg(value));
+                    reportError(QCoreApplication::translate("ExecutionWarnings", "DELCHARA 的角色番号重复: %1").arg(value));
                     return true;
                 }
                 deletions.append(index);
@@ -699,7 +698,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         if (!m_storage) return true;
         const auto& ops = line.argument.params;
         if (!line.argument.typeOk || ops.size() != 2 || !ops.at(1).realValue) {
-            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "TIMES 的实数参数未通过装载期校验"));
+            reportError(QCoreApplication::translate("ExecutionWarnings", "TIMES 的实数参数未通过装载期校验"));
             return true;
         }
         const LhsRef ref = resolveLhsRef(ops.first().ast.data());
@@ -711,7 +710,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 : mode == RealRounding::Ceil ? std::ceil(product) : std::round(product);
             // double(qint64::max()) 等于 2^63，所以用严格上界，避免未定义转换。
             if (!std::isfinite(rounded) || rounded < -0x1p63 || rounded >= 0x1p63) {
-                emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "TIMES 的计算结果超出 qint64 范围"));
+                reportError(QCoreApplication::translate("ExecutionWarnings", "TIMES 的计算结果超出 qint64 范围"));
                 return true;
             }
             writeLhs(ref, mode == RealRounding::Round ? qRound64(product) : static_cast<qint64>(rounded));
@@ -742,10 +741,10 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 const double pow = std::pow(static_cast<double>(x), static_cast<double>(y));
                 if (std::isnan(pow)) {
                     m_state.setErrorState();
-                    emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "幂运算结果不是数值（POWER %1, %2）").arg(x).arg(y));
+                    reportError(QCoreApplication::translate("ExecutionWarnings", "幂运算结果不是数值（POWER %1, %2）").arg(x).arg(y));
                 } else if (std::isinf(pow) || pow >= 9223372036854775807.0 || pow <= -9223372036854775808.0) {
                     m_state.setErrorState();
-                    emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "幂运算结果(%1)超出 64 位有符号整数范围（POWER %2, %3）")
+                    reportError(QCoreApplication::translate("ExecutionWarnings", "幂运算结果(%1)超出 64 位有符号整数范围（POWER %2, %3）")
                                            .arg(QString::number(pow, 'g', 17)).arg(x).arg(y));
                 } else {
                     writeLhs(ref, static_cast<qint64>(pow));
@@ -860,7 +859,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             flag = evaluateOperand(ev, args.first(), m_storage, m_gameBaseData, m_activeScope).toLongLong();
         }
         if (flag < 0 || flag > 3) {
-            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "FORCEKANA 的第 1 引数超出范围(0..3)：%1").arg(flag));
+            reportError(QCoreApplication::translate("ExecutionWarnings", "FORCEKANA 的第 1 引数超出范围(0..3)：%1").arg(flag));
             return false;
         }
         m_forceKana = static_cast<int>(flag);
@@ -986,7 +985,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         const int capacity = variableLength1D(QStringLiteral("RESULT"), QString());
         if (text.size() > capacity - 1) {
             m_state.setErrorState();
-            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "ENCODETOUNI 的参数过长（当前 %1 个字符，最多 %2 个字符）")
+            reportError(QCoreApplication::translate("ExecutionWarnings", "ENCODETOUNI 的参数过长（当前 %1 个字符，最多 %2 个字符）")
                                .arg(text.size()).arg(capacity - 1));
             return false;
         }
@@ -998,7 +997,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             if (c.isLowSurrogate() || (c.isHighSurrogate()
                 && (i + 1 == text.size() || !text.at(i + 1).isLowSurrogate()))) {
                 m_state.setErrorState();
-                emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "ENCODETOUNI 的 UTF-16 代理字符无效"));
+                reportError(QCoreApplication::translate("ExecutionWarnings", "ENCODETOUNI 的 UTF-16 代理字符无效"));
                 return false;
             }
             codes.append(c.isHighSurrogate() ? QChar::surrogateToUcs4(c, text.at(i + 1))
@@ -1024,7 +1023,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             if (a.ast) {
                 text = stringText(ev.evaluate(*a.ast, m_storage, m_gameBaseData, m_activeScope));
             } else {
-                emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "REUSELASTLINE 缺少装载期字符串 AST"));
+                reportError(QCoreApplication::translate("ExecutionWarnings", "REUSELASTLINE 缺少装载期字符串 AST"));
                 return true;
             }
         }
@@ -1061,7 +1060,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 ? ev.evaluate(*ops.at(i)->ast, m_storage, m_gameBaseData, m_activeScope).toLongLong()
                 : ops.at(i)->raw.toLongLong();
             if (x < 0 || x > 63) {
-                emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "SETBIT 的第 %1 引数超出位范围(0..63)：%2")
+                reportError(QCoreApplication::translate("ExecutionWarnings", "SETBIT 的第 %1 引数超出位范围(0..63)：%2")
                                        .arg(i + 1).arg(x));
                 continue;
             }
@@ -1088,7 +1087,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         // The function-call AST is produced by AstBuilder during script load.
         // There is deliberately no first-execution tokenizer or expression fallback.
         if (line.arguments.isEmpty() || !line.arguments.first().ast) {
-            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "字符串内置命令缺少装载期 AST"));
+            reportError(QCoreApplication::translate("ExecutionWarnings", "字符串内置命令缺少装载期 AST"));
             return true;
         }
         const QVariant value = getEvaluator().evaluate(*line.arguments.first().ast,
@@ -1105,7 +1104,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     if (name == QLatin1String("VARSIZE")) {
         if (!m_storage || args.isEmpty() || !args.first().ast
             || args.first().ast->kind() != NodeKind::Variable) {
-            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "VARSIZE 的参数必须是装载期变量节点"));
+            reportError(QCoreApplication::translate("ExecutionWarnings", "VARSIZE 的参数必须是装载期变量节点"));
             return true;
         }
         const auto& variable = static_cast<const VariableNode&>(*args.first().ast);
@@ -1122,7 +1121,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         // CodeEE(trerror.NotVariableName). Check the REF target before writing RESULT;
         // cells/geometry alone do not make a variable. Do not evaluate indices.
         if (!m_storage->isDeclaredVariable(variable.name(), sizeScope)) {
-            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "VARSIZE：第1个参数(\"%1\")不是变量名")
+            reportError(QCoreApplication::translate("ExecutionWarnings", "VARSIZE：第1个参数(\"%1\")不是变量名")
                                    .arg(m_storage->resolvedStorageName(variable.name(), sizeScope)));
             return false;
         }
@@ -1240,7 +1239,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         } else if (operand.ast) {
             if (!ev.evaluateStr(*operand.ast, m_storage, resName, m_activeScope)) resName = operand.raw;
         } else {
-            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "PRINT_IMG 的字符串参数缺少装载期 AST"));
+            reportError(QCoreApplication::translate("ExecutionWarnings", "PRINT_IMG 的字符串参数缺少装载期 AST"));
             return true;
         }
         emit consolePrintImage(resName, 0, 0, 0);
@@ -1342,7 +1341,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         }
         const QColor c(nm);
         if (!c.isValid() || c.alpha() == 0) {
-            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "SETCOLORBYNAME: 无效的颜色名 \"%1\"（行 %2）")
+            reportError(QCoreApplication::translate("ExecutionWarnings", "SETCOLORBYNAME: 无效的颜色名 \"%1\"（行 %2）")
                                    .arg(nm, line.position.toString()));
             return true;
         }
@@ -1371,7 +1370,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         // Emuera/GameProc/Process.ScriptProc.cs：单值拆 RGB，三分量逐一求值并检查范围。
         const auto& parts = line.argument.params;
         if (!line.argument.typeOk || (parts.size() != 1 && parts.size() != 3)) {
-            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "SETCOLOR 需要 1 个 RGB 参数或 3 个颜色分量（%1）")
+            reportError(QCoreApplication::translate("ExecutionWarnings", "SETCOLOR 需要 1 个 RGB 参数或 3 个颜色分量（%1）")
                                    .arg(line.position.toString()));
             return true;
         }
@@ -1382,7 +1381,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 rgb[i] = evaluateOperand(ev, parts.at(i), m_storage, m_gameBaseData, m_activeScope).toLongLong();
             for (const qint64 component : rgb) {
                 if (component < 0 || component > 255) {
-                    emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "SETCOLOR 的颜色分量必须在 0～255 范围内（%1）")
+                    reportError(QCoreApplication::translate("ExecutionWarnings", "SETCOLOR 的颜色分量必须在 0～255 范围内（%1）")
                                            .arg(line.position.toString()));
                     return true;
                 }
@@ -1503,7 +1502,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 m_fontName = stringText(getEvaluator().evaluate(
                     *font.ast, m_storage, m_gameBaseData, m_activeScope));
             else
-                emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "SETFONT 的字符串参数缺少装载期 AST"));
+                reportError(QCoreApplication::translate("ExecutionWarnings", "SETFONT 的字符串参数缺少装载期 AST"));
         }
         emit consoleFontName(m_fontName);
         return true;
@@ -1527,13 +1526,13 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 // `=` 解析失败，分隔线成了 "0000…" 或空行。
                 const auto& ast = args.first().ast;
                 if (!ast) {
-                    emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "DRAWLINEFORM 缺少装载期字符串 AST"));
+                    reportError(QCoreApplication::translate("ExecutionWarnings", "DRAWLINEFORM 缺少装载期字符串 AST"));
                     return true;
                 }
                 barStr = stringText(getEvaluator().evaluate(*ast, m_storage, m_gameBaseData, m_activeScope));
             }
             if (barStr.isEmpty()) {
-                emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "对空字符串执行了 DRAWLINE"));
+                reportError(QCoreApplication::translate("ExecutionWarnings", "对空字符串执行了 DRAWLINE"));
                 return true;
             }
         }
@@ -1543,7 +1542,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
 
     // ---- 赋值 ----
     if (!line.argument.typeOk && !line.assignOperator.isEmpty()) {
-        emit errorOccurred(line.argument.typeError);
+        reportError(line.argument.typeError);
         return false;
     }
     if (name == "=") {
@@ -1626,7 +1625,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 : m_storage->arraySize(ref.name, eravar::internName(line.scopeKey));
             if ((decl && decl->isConst) || (values.size() > 1 && size > 0
                 && (start < 0 || qint64(start)+values.size() > size))) {
-                emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "字符串数组赋值越界或const左值")); return false;
+                reportError(QCoreApplication::translate("ExecutionWarnings", "字符串数组赋值越界或const左值")); return false;
             }
             if (values.size() == 1) {
                 // 单元素形式保留带类型的左值，否则重建 LhsRef 会丢掉私有键与 REF 别名
@@ -1891,7 +1890,7 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
         }
         if (!v) {
             m_state.setErrorState();
-            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "ASSERT 断言失败：%1").arg(line.raw.trimmed()));
+            reportError(QCoreApplication::translate("ExecutionWarnings", "ASSERT 断言失败：%1").arg(line.raw.trimmed()));
         }
         return true;
     }
@@ -2071,10 +2070,9 @@ void ExecutionEngine::assignPrintDataString(const Operand& lhs, const QString& v
 // 未实现接口的运行期留痕（同名只报一次，避免刷屏）
 void ExecutionEngine::reportRuntimeError(const QString& message)
 {
-    // 扩展侧（fork_em 等）在语句形态下抛出的语义错误：没有求值器的 try/catch
-    // 兜底，必须在这里落地成「错误状态 + 报错」，与 ASSERT 的处理一致。
+    // 扩展语句出错时保留当前指令，供控制台和诊断执行定位。
     m_state.setErrorState();
-    emit errorOccurred(message);
+    reportError(message);
 }
 
 void ExecutionEngine::reportUnfinished(const QString& what, const QString& name,
@@ -2097,7 +2095,7 @@ bool ExecutionEngine::handleStringAssignment(const ExpressionNode* lhs, const QS
     }
     ExpressionEvaluator& evaluator = getEvaluator();
     Q_UNUSED(rhs);
-    if (!ast) { emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "字符串赋值缺少装载期 AST")); return false; }
+    if (!ast) { reportError(QCoreApplication::translate("ExecutionWarnings", "字符串赋值缺少装载期 AST")); return false; }
     const eravar::ScopeId scope = eravar::internName(scopeKey);
     const QVariant result = evaluator.evaluate(*ast, m_storage, m_gameBaseData, scope);
     if (!result.isValid() || !isStringValue(result)) return false;
@@ -2148,9 +2146,9 @@ bool ExecutionEngine::handleAssignment(const ExpressionNode* lhs, const QString&
     int size = decl && !decl->lengths.isEmpty() ? decl->lengths.last()
         : m_storage->arraySize(ref.name, eravar::internName(scopeKey));
     if (values.size() > 1 && size > 0 && (start < 0 || qint64(start)+values.size() > size)) {
-        emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "连续数组赋值越界")); return false;
+        reportError(QCoreApplication::translate("ExecutionWarnings", "连续数组赋值越界")); return false;
     }
-    if (decl && decl->isConst) { emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "不能赋值const变量")); return false; }
+    if (decl && decl->isConst) { reportError(QCoreApplication::translate("ExecutionWarnings", "不能赋值const变量")); return false; }
     if (ref.indices.isEmpty()) ref.indices.append(0);
     for (int i = 0; i < values.size(); ++i) {
         ref.indices.last() = start+i;
@@ -2385,7 +2383,7 @@ void ExecutionEngine::reportMarkupProblems(const PrintTemplate& markup, const Lo
     if (m_markupProblemsReported.contains(position)) return;   // 同一行只报一次
     m_markupProblemsReported.insert(position);
     for (const QString& problem : markup.problems)
-        qWarning().noquote() << "[html]" << position << problem;
+        qWarning().noquote() << "[html]" << formatLineDiagnostic(problem, &line);
 }
 
 void ExecutionEngine::clearForReload() {
@@ -2593,7 +2591,7 @@ bool ExecutionEngine::writeSaveSnapshot(qint64 index,const QString& description)
     const auto format=m_saveFormatProvider ? m_saveFormatProvider() : QPair<bool,bool>{true,false};
     QByteArray bytes; QString error;
     const bool encoded=format.first ? EraBinaryData::encode(snapshot,bytes,&error,format.second) : EraBinaryData::encodeText(snapshot,bytes,&error);
-    if(!encoded) { emit errorOccurred(error); return false; }
+    if(!encoded) { reportError(error); return false; }
     const QString path = savePathForWrite(GamePaths::join(m_gameDataDir,
         QStringLiteral("sav/save%1.sav").arg(index,2,10,QLatin1Char('0'))));
     if (path.isEmpty() || !QDir().mkpath(QFileInfo(path).absolutePath())) return false;
@@ -2635,16 +2633,20 @@ bool ExecutionEngine::handleSaveGlobal() {
     if (ok) {
         if (m_fileSystem) m_fileSystem->recordFile(path);
         m_globalSnapshot=std::move(captured); m_globalSnapshotValid=true; m_globalSnapshotExists=true;
-    } else emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "SAVEGLOBAL 写入失败"));
+    } else reportError(QCoreApplication::translate("ExecutionWarnings", "SAVEGLOBAL 写入失败"));
     return true;
 }
 
 qint64 ExecutionEngine::globalUniqueCode() const { return m_gameBaseData ? m_gameBaseData->scriptUniqueCode() : 0; }
 
+void ExecutionEngine::reportError(const QString& message) {
+    emit errorOccurred(formatLineDiagnostic(message, m_activeInstruction));
+}
+
 void ExecutionEngine::setError(const QString& message) {
     qDebug() << "Execution error:" << message;
     m_running = false;
-    emit errorOccurred(message);
+    reportError(message);
 }
 
 // Receive instruction from ParseTable
@@ -2679,7 +2681,7 @@ void ExecutionEngine::handleSaveData(const LogicalLine& line)
     const QString saveText = stringText(evalOp(parts[1]));
     if (idx < 0) {
         m_state.setErrorState();
-        emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "SAVEDATA 的参数指定了负值(%1)").arg(idx));
+        reportError(QCoreApplication::translate("ExecutionWarnings", "SAVEDATA 的参数指定了负值(%1)").arg(idx));
         return;
     }
     if (saveText.contains(QLatin1Char('\n')))
@@ -2850,7 +2852,7 @@ bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
         const qint64 target = evalOp(ops.first()).toLongLong();
         if (target < 0 || target >= m_storage->charaNum()) {
             m_state.setErrorState();
-            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "尝试引用不存在的已注册角色（%1 %2）")
+            reportError(QCoreApplication::translate("ExecutionWarnings", "尝试引用不存在的已注册角色（%1 %2）")
                                    .arg(name).arg(target));
             return true;
         }
@@ -2879,7 +2881,7 @@ bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
         const qint64 target = evalOp(ops.first()).toLongLong();
         if (target < 0 || target >= m_storage->charaNum()) {
             m_state.setErrorState();
-            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "尝试引用不存在的已注册角色（%1 %2）")
+            reportError(QCoreApplication::translate("ExecutionWarnings", "尝试引用不存在的已注册角色（%1 %2）")
                                    .arg(name).arg(target));
             return true;
         }
@@ -2970,7 +2972,7 @@ bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
         if (first->isString) str = first->raw;
         else if (first->ast) str = stringText(ev.evaluate(*first->ast, m_storage, m_gameBaseData, m_activeScope));
         else {
-            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "HTML_TAGSPLIT 的字符串参数缺少装载期 AST"));
+            reportError(QCoreApplication::translate("ExecutionWarnings", "HTML_TAGSPLIT 的字符串参数缺少装载期 AST"));
             return true;
         }
         QStringList parts;
@@ -3058,7 +3060,7 @@ bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
         }
         if (!m_storage->isCharaDataVariable(keyName)) {
             m_state.setErrorState();
-            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "SORTCHARA 的第 1 参数必须是角色变量：%1").arg(keyName));
+            reportError(QCoreApplication::translate("ExecutionWarnings", "SORTCHARA 的第 1 参数必须是角色变量：%1").arg(keyName));
             return true;
         }
         const bool keyIsStr = m_storage->isCharaDataString(keyName);
@@ -3214,7 +3216,7 @@ bool ExecutionEngine::handleSaveVarCommand(const LogicalLine& line)
     const QString path = savePathForWrite(GamePaths::join(directory, key));
     if (path.isEmpty()) return true;
     if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
-        emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "SAVEVAR 写入失败 %1").arg(path));
+        reportError(QCoreApplication::translate("ExecutionWarnings", "SAVEVAR 写入失败 %1").arg(path));
         return true;
     }
     QSaveFile file(path);
@@ -3222,7 +3224,7 @@ bool ExecutionEngine::handleSaveVarCommand(const LogicalLine& line)
     const auto format=m_saveFormatProvider ? m_saveFormatProvider() : QPair<bool,bool>{true,false};
     if(!EraBinaryData::encode(snapshot,bytes,nullptr,format.first && format.second)) return true;
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
-        emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "SAVEVAR 写入失败 %1").arg(path));
+        reportError(QCoreApplication::translate("ExecutionWarnings", "SAVEVAR 写入失败 %1").arg(path));
         return true;
     }
     if (m_fileSystem) m_fileSystem->recordFile(path);

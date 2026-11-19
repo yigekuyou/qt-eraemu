@@ -16,12 +16,29 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "parse_diagnostic.h"
+#include "logical_line.h"
 #include <QCoreApplication>
 
 #include <QRegularExpression>
 #include <QStringList>
 #include <algorithm>
 #include <utility>
+
+QString ParseDiagnostic::toDisplayString() const {
+    const QString text = toString();
+    return snippet.isEmpty() ? text : text + QStringLiteral("\n    ") + snippet;
+}
+
+QString formatLineDiagnostic(const QString& message, const LogicalLine* line) {
+    if (!line) return message;
+    ParseDiagnostic diagnostic;
+    diagnostic.file = line->position.filename;
+    diagnostic.line = line->position.lineNumber;
+    diagnostic.column = line->position.column;
+    diagnostic.message = message;
+    diagnostic.snippet = line->raw;
+    return diagnostic.toDisplayString();
+}
 
 void ParseDiagnostics::replaceOrigin(DiagOrigin origin, QList<ParseDiagnostic> items) {
     // 盖章点唯一：调用方只给 origin，不逐条改字段。

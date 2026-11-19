@@ -898,8 +898,9 @@ int run_parse_checks(int argc, char* argv[]) {
     check(labelHits.size() == 1,
           QString("resolveStaticTargets(view, diags) 单独调用 -> 1 条（得到 %1）").arg(labelHits.size()));
     check(labelHits.size() == 1 && labelHits.first().line == 4
-              && labelHits.first().message.contains(QStringLiteral("@MISSING_FN")),
-          "定位到第 4 行、消息含目标名");
+              && labelHits.first().message.contains(QStringLiteral("@MISSING_FN"))
+              && labelHits.first().snippet == QStringLiteral("CALL MISSING_FN"),
+          "定位到第 4 行，包含目标名和触发指令");
 
     // ---- 3) 可静态判定的运行期错误：直接调自由函数 ----
     ParseDiagnostics values;
@@ -1044,25 +1045,30 @@ int run_parse_checks(int argc, char* argv[]) {
     {
         ProcessState state;
         EraParseTable table(&state);
+        // The unresolved buffer flag forces completion of an already compiled template.
         loadInto(table, QStringLiteral("H.ERB"),
-                 QStringLiteral("HTML_PRINT @\"<font>x\"\n"          // 未闭合
-                                "HTML_PRINT @\"<b>y</b></font>\"\n"    // 栈空闭合
-                                "HTML_PRINT @\"<font>z</font>\"\n"    // 合法
-                                "LOCALS =  <font>\n"                   // 动态写链：不报
+                 QStringLiteral("HTML_PRINT @\"<font>x\", MISSING_FLAG()\n"
+                                "HTML_PRINT_ISLAND @\"<b>y</b></font>\"\n"
+                                "HTML_PRINT @\"<font>z</font>\"\n"
+                                "LOCALS =  <font>\n"
                                 "HTML_PRINT LOCALS\n"));
-        QStringList html;
+        QList<ParseDiagnostic> html;
         for (const ParseDiagnostic& d : table.parseDiagnostics().all())
             if (d.message.contains(QLatin1String("UnclosedTag"))
                 || d.message.contains(QLatin1String("UnexpectedCloseTag")))
-                html.append(QStringLiteral("%1:%2 %3").arg(d.file).arg(d.line).arg(d.message));
-        check(html.size() == 2, QStringLiteral("装载期只报可静态证明的 HTML 结构问题（实得 %1 条：%2）")
-                                    .arg(html.size()).arg(html.join(QLatin1String(" | "))));
-        check(html.size() == 2 && html.at(0).contains(QLatin1String("H.ERB:1"))
-                  && html.at(0).contains(QLatin1String("UnclosedTag <font>")),
-              "未闭合 -> UnclosedTag，定位到行");
-        check(html.size() == 2 && html.at(1).contains(QLatin1String("H.ERB:2"))
-                  && html.at(1).contains(QLatin1String("UnexpectedCloseTag </font>")),
-              "栈空闭合 -> UnexpectedCloseTag，定位到行");
+                html.append(d);
+        check(html.size() == 2, QStringLiteral("装载期只报可静态证明的 HTML 结构问题（实得 %1 条）")
+                                    .arg(html.size()));
+        check(html.size() == 2 && html.at(0).positionText() == QLatin1String("H.ERB:1:1")
+                  && html.at(0).message.contains(QLatin1String("UnclosedTag <font>"))
+                  && html.at(0).snippet == QLatin1String("HTML_PRINT @\"<font>x\", MISSING_FLAG()")
+                  && html.at(0).severity == DiagSeverity::Warning
+                  && html.at(0).effect == DiagEffect::ReportOnly,
+              "未闭合标签只报一次，含位置和源码");
+        check(html.size() == 2 && html.at(1).positionText() == QLatin1String("H.ERB:2:1")
+                  && html.at(1).message.contains(QLatin1String("UnexpectedCloseTag </font>"))
+                  && html.at(1).snippet == QLatin1String("HTML_PRINT_ISLAND @\"<b>y</b></font>\""),
+              "HTML_PRINT_ISLAND 同样含位置和源码");
     }
 
     // 9) 反向追踪链：这是装载期**唯一**能拿到整串（骨架）的地方 —— 写链在装载期

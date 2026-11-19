@@ -11,11 +11,11 @@
 
 | 目录 | 文件数 | 内容 | 命名 |
 |---|---|---|---|
-| `commands/` | 276 | 引擎命令（语句） | `<命令名>.md`，如 `PRINT.md`、`ADDCHARA.md` |
-| `functions/` | 163 | 式中函数（表达式内调用的函数） | `<函数名>.md`，如 `MAX.md`、`STRFIND.md` |
-| `language/` | 12 | 语言层主题（跨命令的语法与机制） | 中文主题名，如 `变量.md`、`预处理与定义.md` |
+| `commands/` | 276 | 引擎命令（语句）；另含 20 个与语句同名的式中函数（`SETTEXTBOX`、`GETTEXTBOX`、`GDRAWLINE`、`GDRAWTEXT`、`OUTPUTLOG`、`CLEARMEMORY`、`EXISTFUNCTION`、`FLOWINPUT`、`GETMEMORYUSAGE` 等） | `<命令名>.md`，如 `PRINT.md`、`ADDCHARA.md` |
+| `functions/` | 251 | 式中函数（表达式内调用的函数）；249 个函数名 + `GROTATE` + 聚合示例 `文档冒烟示例.md` | `<函数名>.md`，如 `MAX.md`、`STRFIND.md` |
+| `language/` | 17 | 语言层主题（跨命令的语法与机制） | 中文主题名，如 `变量.md`、`预处理与定义.md` |
 
-合计 451 篇、约 2.8 万行、1.6 MB。命令列表覆盖 `BuiltInFunctionCode.cs` 枚举的**全部 304 个成员**
+合计 544 篇、约 4.7 万行、约 3.8 MB。命令列表覆盖 `BuiltInFunctionCode.cs` 枚举的**全部 304 个成员**
 （PRINT / PRINTSINGLE 族的 69 个后缀变体由 `PRINT.md`、`PRINTSINGLE.md` 两个基名文档统一覆盖，
 其余每个成员一篇）。
 
@@ -55,6 +55,10 @@
 | `调试与错误.md` | 调试模式、调试命令、错误分类与消息索引 |
 | `兼容性与版本.md` | 与 Eramaker/旧版的差异、版本特性时间线、术语表 |
 | `CSharp排版机制.md` | 打印文字的测宽（GDI / GDI+ / WINAPI 三模式与量化公式）、折行判定、对齐、`PRINTC` 定宽；两棵 C# 树的排版差异与 Windows 侧依据 |
+| `表达式解析边界.md` | 普通表达式、FORM、语句赋值三个解析入口的分界、错误阶段与边界输入；含参考实现缺陷 |
+| `CSharp绘制机制.md` | C# 绘制对象与数据流（G 绘制、图片、精灵、缓冲）的语义，供移植对照 |
+| `CSharp默认配置.md` | `Runtime/Config/ConfigData.cs` 的默认配置键、类型与默认值（移植语义基线） |
+| `xml_dt_variables.md` | XML / DT 对象、键、文本元素、整数组与 ERB 变量的读写关系，`ref` 与隐式 `RESULT` 顺序 |
 
 ## 相关文档
 
@@ -86,8 +90,8 @@
 | 类别 | 权威来源 | 文档数 | 覆盖 |
 |---|---|---|---|
 | `BuiltInFunctionCode.cs` 枚举成员 | 枚举 + `FunctionIdentifier.cs` 注册 | 304 | 100% |
-| 式中函数 | `Creator.cs` methodList | 163 | 100% |
-| 语言层主题 | 两套站点文档全部参考页 | 12 | — |
+| 式中函数 | `Creator.cs` methodList（`emuera_standard_funcs.txt` 并集 269 名） | 269 | 100%（249 篇在 `functions/`，20 个同名语句在 `commands/`） |
+| 语言层主题 | 两套站点文档全部参考页 + C# 机制专题 | 17 | — |
 
 权威命令表由 `test/export_command_tables.py` 导出（`emuera_standard_cmds.txt`、
 `emuera_ee_cmds.txt`、`emuera_standard_funcs.txt`）。当前导出结果：
@@ -95,7 +99,7 @@
 | 清单 | 条数 | 含义 |
 |---|---|---|
 | `emuera_standard_cmds.txt` | 263 | 原版（经典布局基线树）枚举 − 内部值；**含 PRINT 族全部后缀变体** |
-| `emuera_standard_funcs.txt` | 163 | 各棵树的 `Creator.cs` methodList 并集 |
+| `emuera_standard_funcs.txt` | 269 | 各棵树的 `Creator.cs` methodList 并集 |
 | `emuera_ee_cmds.txt` | 59 | (超集树 `emuera.em/Emuera` 枚举 − 原版枚举) ∪ EE 文档独有名字 |
 
 导出脚本自带自检：两清单的并集必须覆盖全部树的枚举成员且彼此不相交，运行时打印
@@ -220,9 +224,10 @@ SUMARRAY/STRJOIN 的多维固定前缀、帧字符串和角色列读取由
 因为大量命令**共用同一个 C# 实现类**（一个误读会同时污染多篇），复核没有逐篇重写，而是三层交叉检验：
 
 1. **机器校验**（脚本）：
-   - 文件覆盖 451/451；模板七节齐全；代码围栏配对；无占位符遗留。
-   - **2198 处 `文件:行号` 引用**逐条验证：路径可达、行号不越界、并做「引用行内容是否真是被引用的东西」的
-     内容级回读（据此发现并修正了索引来源的 off-by-one）。所有引用已全量规范化为唯一相对路径。
+   - 文件覆盖 544/544；模板七节齐全；代码围栏配对；无占位符遗留。
+   - **全部 `文件:行号` 引用**逐条验证：路径可达、行号不越界，并做「引用行内容是否真是被引用的东西」的
+     内容级回读（2026-10 审计时为 2198 处，并据此修正了索引来源的 off-by-one）；此后新增文档按同一方法核对。
+     所有引用已全量规范化为唯一相对路径。
    - 签名令牌覆盖：命令签名对照 ecd 的 243 个 `### 名字 <签名>` 小节；函数签名对照 `Expression.md` 的
      91 条目录签名，不一致 0 处。
    - `doc_smoke.tsv` 的 `err:`/`warn:` 负向条目不再只做静态核对：`test/run_doc_negative.py`

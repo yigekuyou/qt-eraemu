@@ -1,1 +1,5 @@
+# 已知缺陷登记：doc_smoke 的 err:/warn: 与 interaction 契约的 xfail 必须与本表双向对应。
+# 空表 = 当前没有未修复的登记缺陷（2026-11 全部修复后保持为空）。
+# 修复某条时用 `python3 test/gen_known_defects.py --remove <name>` 同步清掉清单里的 xfail；
+# `--check` 在「有 xfail 无登记」或「有登记无 xfail」时判红。
 # doc	name	reason	C# evidence file:line	reproduction command

@@ -5,14 +5,14 @@
 #   · 登记为 library 的文件必须被至少一个「带断言的文件」引用其导出函数，否则红；
 #   · library 文件一旦自己长出断言，登记就过期，必须删行，否则红。
 # 格式：<相对 test/example/ERB 的路径> \t library \t <为什么它不该自己断言>
-COLUMN_LIB.ERB	library	EmueraEE カラム機能試作ライブラリ 的 ERB 实现；调用方是组38，断言在 38_COLUMN_LIB.ERB
-FLOW/ENTER/LIB.ERB	library	组61 的 LIST_*/DIC_* 转写；断言在 61_ENTER.ERB，本文件只提供容器语义
-BATTLE_TAG/LIBRARY.ERB	library	FL3.8 ERB 库的只读摘录（函数体未改）；断言在引用它的组38/61 与 BATTLE_TAG/PROBE.ERB
-FLOW/INPUT/ORACLE/PROBE.ERB	library	组60 的六个观察探针，功能就是被组60 注入序列驱动并回写观察值；断言在 60_*.ERB
-FLOW/INPUT/TREE/ENTRY.ERB	library	组59 的入口层（抽象 @FL_USERCOM），断言在 59_INPUT_TREE.ERB 的落点检查
-FLOW/INPUT/TREE/DISPATCH.ERB	library	组59 的分派 IF 链，只做落点标记；断言在 59_INPUT_TREE.ERB
-FLOW/INPUT/TREE/COMMAND/ROLE.ERB	library	组59 训练侧叶子，只记录 CODE/VALUE；断言在 59_INPUT_TREE.ERB
-FLOW/INPUT/TREE/COMMAND/HOUSING.ERB	library	组59 居住区分派，只转发到叶子；断言在 59_INPUT_TREE.ERB
-FLOW/INPUT/TREE/COMMAND/HOUSING/PANEL.ERB	library	组59 居住区叶子（编号 30..53 的事实源）；断言在 59_INPUT_TREE.ERB
-A_LOAD_DEEP/DEEP_LAYER.ERB	library	组62 装载序里「按路径在前、按装载在后」的深层定义；断言在 62_LOAD_ORDER.ERB
-Z_LOAD_LAYER.ERB	library	组62 装载序里「按路径在后、按装载在前」的浅层定义；断言在 62_LOAD_ORDER.ERB
+COLUMN_LIB.ERB	library	EmueraEE カラム機能試作ライブラリ 的 ERB 实现；调用方是场景 22（22_EXTENSION.ERB），断言在场景 22
+FLOW/ENTER/LIB.ERB	library	场景 25/26 的 LIST_*/DIC_* 转写；断言在 FLOW/ENTER/ENTER.ERB 与 26_LOAD_SEMANTICS.ERB 的 FL 容器段，本文件只提供容器语义
+BATTLE_TAG/LIBRARY.ERB	library	FL3.8 ERB 库的只读摘录（函数体未改）；断言在场景 21 的 BATTLE_TAG_* 文档冒烟条目与 BATTLE_TAG/PROBE.ERB
+FLOW/INPUT/ORACLE/PROBE.ERB	library	场景 14 的六个观察探针，由场景 14 的注入序列驱动并回写观察值；断言在 FLOW/INPUT/ORACLE/CHECK/ASSERT.ERB
+FLOW/INPUT/TREE/ENTRY.ERB	library	场景 14 的入口层（抽象 @FL_USERCOM），断言在 FLOW/INPUT/TREE/ROOT.ERB 的落点检查
+FLOW/INPUT/TREE/DISPATCH.ERB	library	场景 14 的分派 IF 链，只做落点标记；断言在 FLOW/INPUT/TREE/ROOT.ERB
+FLOW/INPUT/TREE/COMMAND/ROLE.ERB	library	场景 14 训练侧叶子，只记录 CODE/VALUE；断言在 FLOW/INPUT/TREE/ROOT.ERB
+FLOW/INPUT/TREE/COMMAND/HOUSING.ERB	library	场景 14 居住区分派，只转发到叶子；断言在 FLOW/INPUT/TREE/ROOT.ERB
+FLOW/INPUT/TREE/COMMAND/HOUSING/PANEL.ERB	library	场景 14 居住区叶子（编号 30..53 的事实源）；断言在 FLOW/INPUT/TREE/ROOT.ERB
+A_LOAD_DEEP/DEEP_LAYER.ERB	library	场景 26 装载序里「按路径在前、按装载在后」的深层定义；断言在 26_LOAD_SEMANTICS.ERB 的 TEST_LOAD_ORDER
+Z_LOAD_LAYER.ERB	library	场景 26 装载序里「按路径在后、按装载在前」的浅层定义；断言在 26_LOAD_SEMANTICS.ERB 的 TEST_LOAD_ORDER

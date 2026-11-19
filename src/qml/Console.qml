@@ -374,6 +374,8 @@ FocusScope {
             model: root.backend ? root.backend.backgroundImages : []
             delegate: Image {
                 required property var modelData
+                // 后处理层按资源名接管这一张图（见 EffectHost.findTarget）
+                readonly property string resourceName: modelData.name
                 anchors.fill: parent
                 source: "image://emuera/" + encodeURIComponent(modelData.name)
                 // 舞台图片层同样是运行期精灵（合成像/背景）：不吃 URL 缓存

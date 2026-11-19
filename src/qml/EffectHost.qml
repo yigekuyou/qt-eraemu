@@ -1,0 +1,101 @@
+/*
+ * emuera —— Emuera（ERB 脚本引擎）的 Qt6 + QML/C++ 移植
+ * Copyright (C) 2026  yigekuyou
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+import QtQuick
+import io.yigekuoyou.eraengine
+
+// ---------------------------------------------------------------------------
+// EffectHost —— 后处理层的**容器**（接口在这一层汇合）
+//
+//   C++ EffectController（状态）  →  EffectHost（实例化）  →  EffectLayer（渲染）
+//
+// 位置约束（Qt 的硬约束，不是风格问题）：
+//   本项必须是 contentRoot 的**兄弟**，不能是它的后代 —— 否则后处理层捕获到
+//   自己的输出，形成反馈。
+//
+// 降级：
+//   * mode === "off"           → 全部不建；
+//   * 软件后端（GraphicsInfo.Software）→ ShaderEffect/MultiEffect 都不渲染，
+//     自动跳过（forceEnabled 仅供测试/调试强制打开）。
+//
+// 图片目标解析：
+//   在内容树里递归查找 `resourceName === <资源名>` 的项（委托暴露一个
+//   readonly property string resourceName 即可被后处理层接管）；为兼容也接受
+//   `objectName === "emueraImage:<资源名>"`。都匹配不到就静默跳过、不报错 ——
+//   加后处理不需要一次性改完所有委托。
+// ---------------------------------------------------------------------------
+Item {
+    id: host
+
+    property Item contentRoot: null
+    property EffectController controller: null
+    property string mode: "stub"        // "stub" | "shader" | "off"
+    property real renderScale: 1.0      // 舞台 → 设备的缩放系数（封顶 2，由调用方给）
+    property bool forceEnabled: false   // 测试/调试：忽略后端检测
+
+    // 软件渲染后端没有可编程管线；ShaderEffect 在那里根本不渲染。
+    readonly property bool effectAllowed: mode !== "off"
+                                          && (forceEnabled
+                                              || GraphicsInfo.api !== GraphicsInfo.Software)
+    readonly property int layerCount: repeater.count
+
+    function layerAt(index) {
+        return repeater.itemAt(index);
+    }
+
+    // 内容树里按资源名找图片项（深度优先）。找不到返回 null。
+    function findTarget(name) {
+        if (!contentRoot || !name)
+            return null;
+        const wantedObjectName = "emueraImage:" + name;
+        const stack = [contentRoot];
+        while (stack.length > 0) {
+            const item = stack.pop();
+            if (!item)
+                continue;
+            if (item.resourceName === name || item.objectName === wantedObjectName)
+                return item;
+            const kids = item.children;
+            for (let i = 0; i < kids.length; ++i)
+                stack.push(kids[i]);
+        }
+        return null;
+    }
+
+    // live=false 的层需要显式重捕获：新文本落地、精灵帧更新时调用。
+    function refreshAll() {
+        for (let i = 0; i < layerCount; ++i) {
+            const item = layerAt(i);
+            if (item)
+                item.refresh();
+        }
+    }
+
+    Repeater {
+        id: repeater
+        model: (host.controller && host.controller.enabled && host.effectAllowed)
+               ? host.controller.layers : []
+        delegate: EffectLayer {
+            objectName: "effectLayer:" + layerId
+            descriptor: modelData
+            contentRoot: host.contentRoot
+            imageResolver: host.findTarget
+            renderScale: host.renderScale
+            mode: host.mode
+        }
+    }
+}

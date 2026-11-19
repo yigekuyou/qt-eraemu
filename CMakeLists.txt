@@ -132,6 +132,8 @@ qt_add_qml_module(appemuera
         src/qml/Console.qml
         src/qml/ConsoleInput.qml
         src/qml/ConsoleBlock.qml
+        src/qml/EffectHost.qml
+        src/qml/EffectLayer.qml
         src/qml/AudioPlayers.qml
         src/qml/SettingsDialog.qml
         src/qml/ConfigDialog.qml

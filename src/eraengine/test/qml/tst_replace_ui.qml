@@ -178,4 +178,19 @@ TestCase {
         }
         dialog.close();
     }
+
+    // 配置项显示名：键名保持 emuera.config 的日文原文（读写都用它，不翻译），
+    // 界面文本一律走 qsTr —— 未装 .qm 时即下方中文源文本。
+    function test_configItemLabels() {
+        const dialog = createUiObject("ConfigDialog.qml", { engine: engine });
+        compare(dialog.labelFor("ウィンドウ幅"), qsTr("窗口宽度"));
+        compare(dialog.labelFor("RealRounding"), qsTr("浮点结果取整方式（TIMES）"));
+        compare(dialog.labelFor("DirectoryLoadMode"), qsTr("目录装载顺序（引擎扩展）"));
+        // 未登记的键回落到键名，界面才不会出现空白行
+        compare(dialog.labelFor("未登録の鍵"), "未登録の鍵");
+
+        const items = engine.configItems();
+        verify(items.length > 0);
+        compare(items[0].key, "大文字小文字の違いを無視する");
+    }
 }

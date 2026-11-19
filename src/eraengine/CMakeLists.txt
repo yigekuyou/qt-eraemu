@@ -180,6 +180,8 @@ GameView/console_plane.cpp
 GameView/console_plane.h
 GameView/console_backend.cpp
 GameView/console_backend.h
+GameView/effect_controller.cpp
+GameView/effect_controller.h
 GameView/dbus_debug.cpp
 GameView/dbus_debug_semantics.cpp
 GameView/dbus_debug_csv.cpp

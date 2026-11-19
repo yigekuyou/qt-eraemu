@@ -105,6 +105,7 @@ if(TARGET Qt6::QuickTest)
     target_compile_definitions(test_qml_console PRIVATE
         QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/qml"
         CONSOLE_QML_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../qml/Console.qml"
+        EFFECT_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../qml"
         EXAMPLE_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../test/example/resources")
     add_test(NAME test_qml_console
              COMMAND test_qml_console -input ${CMAKE_CURRENT_SOURCE_DIR}/test/qml)

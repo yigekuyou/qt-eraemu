@@ -50,6 +50,7 @@
 #include "era_parse_table.h"
 #include "script_runner.h"
 #include "console_backend.h"
+#include "effect_controller.h"
 #include "gui_manager.h"
 #include "resource_image_provider.h"
 #include "audio_pipeline_pool.h"
@@ -81,6 +82,8 @@ public:
         Q_PROPERTY(VariableStorage* variableStorage READ getVariableStorage CONSTANT)
         Q_PROPERTY(ExpressionEvaluator* expressionEvaluator READ getExpressionEvaluator CONSTANT)
 		Q_PROPERTY(GuiManager* gui READ getGuiManager CONSTANT)
+		// 后处理层的状态接口（QML 侧 EffectHost 消费）。层怎么渲染与这里无关。
+		Q_PROPERTY(EffectController* effects READ getEffects CONSTANT)
 		// 音频播放管线池（C++ 控制端）：QML 按 capacity() 维护播放器并监听其信号
 		Q_PROPERTY(AudioPipelinePool* audio READ getAudio CONSTANT)
 		// 最近一次执行是否出错（底部状态灯用；装载/重新运行会复位）
@@ -139,6 +142,7 @@ public:
     ScriptRunner* getScriptRunner() { return &m_scriptRunner; }
     ConsoleBackend* getConsole() { return &m_console; }
     GuiManager* getGuiManager() { return &m_guiManager; }
+    EffectController* getEffects() { return &m_effects; }
     AudioPipelinePool* getAudio() { return &m_audio; }
     [[nodiscard]] bool hasError() const { return m_hasError; }
     void setHasError(bool on) {
@@ -361,6 +365,8 @@ private:
     // 只在 m_console 的 imageResolutionFailed 连接里读写，与装载期告警无关。
     QSet<QString> m_reportedMissingImages;
     GuiManager m_guiManager;
+    // 后处理层状态（无父对象：随 EraEngine 生命周期）
+    EffectController m_effects;
     AudioPipelinePool m_audio;   // 音频播放管线池（扩展登记数量，QML 维护播放）
     
     // Phase 6: Missing features

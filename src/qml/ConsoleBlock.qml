@@ -376,6 +376,9 @@ Item {
     Image {
         id: imageItemB
         objectName: "blockImageButton"   // 供 QML 测试 findChild 命中
+        // 后处理层按资源名接管（srcb）；objectName 留给测试，不复用。
+        readonly property string resourceName: (block.kind === "image" && block.blockData)
+                                               ? (block.blockData.imageButton || "") : ""
         visible: block.showImageButton
         anchors.left: parent.left
         anchors.top: parent.top
@@ -412,6 +415,9 @@ Item {
     Image {
         id: imageItem
         objectName: "blockImage"          // 供 QML 测试 findChild 命中
+        // 后处理层按资源名接管（src）。
+        readonly property string resourceName: (block.kind === "image" && block.blockData)
+                                               ? (block.blockData.text || "") : ""
         visible: block.kind === "image" && !block.showImageButton
         anchors.left: parent.left
         anchors.top: parent.top

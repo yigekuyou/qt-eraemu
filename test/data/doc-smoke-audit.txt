@@ -2,7 +2,7 @@
 
 本表由当前 `test/data/doc_smoke.tsv` 逐条展开。状态依据该清单，不把‘已调用’等同于‘已断言’。
 
-当前实际清单：func call 351（其中已断言 351），cmd call 73；任务上下文中提及的 func 194 / cmd 389 与当前清单不符。
+当前实际清单：func call 351（其中已断言 351），cmd call 71；两者合计 422 条，均有确定期望（仅调用/未断言的条目已清零）。
 
 ## 函数
 
@@ -393,7 +393,6 @@
 | `DUMPRAND` | 已断言 | 有确定期望 | 清单第 7 列 `int:1`；组 35 生成同名 ASSERT。 |
 | `ENDNOSKIP` | 已断言 | 有确定期望 | 清单第 7 列 `int:1`；组 35 生成同名 ASSERT。 |
 | `EXISTFUNCTION` | 已断言 | 有确定期望 | 清单第 7 列 `int:1`；组 35 生成同名 ASSERT。 |
-| `FSTRJOIN` | 已断言 | 有确定期望 | 清单第 7 列 `int:1`；组 35 生成同名 ASSERT。 |
 | `GETDOINGFUNCTION` | 已断言 | 有确定期望 | 清单第 7 列 `int:1`；组 35 生成同名 ASSERT。 |
 | `GETTIME` | 已断言 | 有确定期望 | 清单第 7 列 `int:1`；组 35 生成同名 ASSERT。 |
 | `INITRAND` | 已断言 | 有确定期望 | 清单第 7 列 `int:1`；组 35 生成同名 ASSERT。 |
@@ -418,7 +417,6 @@
 | `SORTCHARA` | 已断言 | 有确定期望 | 清单第 7 列 `int:1`；组 35 生成同名 ASSERT。 |
 | `SPLIT` | 已断言 | 有确定期望 | 清单第 7 列 `int:1`；组 35 生成同名 ASSERT。 |
 | `STRDATA` | 已断言 | 有确定期望 | 清单第 7 列 `int:1`；组 35 生成同名 ASSERT。 |
-| `STRJOIN1` | 已断言 | 有确定期望 | 清单第 7 列 `int:1`；组 35 生成同名 ASSERT。 |
 | `STRLEN_B1_1` | 已断言 | 有确定期望 | 清单第 7 列 `int:6`；组 35 生成同名 ASSERT。 |
 | `STRLEN` | 已断言 | 有确定期望 | 清单第 7 列 `int:3`；组 35 生成同名 ASSERT。 |
 | `STRLENFORM` | 已断言 | 有确定期望 | 清单第 7 列 `int:3`；组 35 生成同名 ASSERT。 |
@@ -443,8 +441,8 @@
 ## 汇总
 
 - func call：351，已断言 351，仅调用 0。
-- cmd call：73，已断言 73，仅调用 0。
+- cmd call：71，已断言 71，仅调用 0。
 - func skip：77，理由逐条在清单 note。
-- cmd skip：211，理由逐条在清单 note。
+- cmd skip：206，理由逐条在清单 note。
 - language：40 条，已断言 36，仅调用 0，跳过 4。
 - 本表的函数未断言理由分类是审计说明，不自动将条目降级为 skip；模式仍由 TSV 控制。

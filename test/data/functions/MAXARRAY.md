@@ -95,7 +95,7 @@ function GetMaxArray(p, start, end, isMax):
 - 返回 C# 类型：`long`（按注册实参推导）。
 - 求值实现：GetIntValue（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3671-3689`）。
 - 正常返回：`VariableEvaluator.GetMaxArray(p, start, end, isMax)`（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3680`）。
-- 边界/异常：`IsArrayRangeValid` 检查原变量下标和范围边界。`start` 等于数组长度时，初值读取越界。
+- 边界/异常：`IsArrayRangeValid` 检查原变量下标和范围边界（`Function/Creator.Method.cs:3679`）；`start` 等于数组长度时，`VariableEvaluator.GetMaxArray` 的初值读取越界。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:95`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:3598`。
 - 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:95`、`Runtime/Script/Statements/Function/Creator.Method.cs:3598`、`Runtime/Script/Statements/Variable/VariableEvaluator.cs:457`。

@@ -464,7 +464,6 @@ void registerEeExtensions(ExtensionRegistry& ext, ExtensionAstAdapter& ast,
         //    SETBGIMAGE / CLEARBGIMAGE / REMOVEBGIMAGE / HTML_PRINT_ISLAND(_CLEAR)
         //    已真实现（指令表 + ConsoleBackend 的 toolTip*/backgroundImages/
         //    htmlIsland 属性 + GraphicsStore），不再登记桩。
-        QStringLiteral("TOOLTIP_EXTENSION"),   // 无 C# 出处（仅清单收录）
         // CALLSHARP / DT_COLUMN_OPTIONS：**已在 fork_extension.cpp 真实现**
         // （原生插件 ABI + `DEFAULT =` 解析），不再在此登记桩 —— 避免
         // first-wins 抢註（注册类后者会被拒绝）。
@@ -475,13 +474,10 @@ void registerEeExtensions(ExtensionRegistry& ext, ExtensionAstAdapter& ast,
         //    GGETPENWIDTH / GGETTEXTSIZE 已在核心表真实现（GraphicsStore 的
         //    QImage 上直接 QPainter；G 系全家族本就在核心表/GraphicsStore），
         //    不再登记桩（fail-fast 会拒绝核心名重复注册）。
-        // 清单收录但**无据可考 / 疑似伪名**（文档已在 test/data/commands/ 记录）：
-        QStringLiteral("GETTEXTSIZE"),          // EE readme 的笔误（实为 GETTEXTBOX）
-        QStringLiteral("OCLEARLINE"),           // 仅名字，语义无权威来源
-        QStringLiteral("FSTRJOIN"),             // 「F+STRJOIN」伪名（分栏场景）
-        QStringLiteral("STRJOIN1"),             // 同上
-        QStringLiteral("FTOOLTIP_SETDURATION"), // 「F+TOOLTIP_SETDURATION」伪名
-        QStringLiteral("TINPUTAWAIT"),          // 「TINPUT+AWAIT」伪名
+        // 2026-11 更新：清单里曾收录的幻影名 GETTEXTSIZE（EE readme 对 GETTEXTBOX 的笔误）、
+        // OCLEARLINE、LCSVISASSI、FSTRJOIN、STRJOIN1、FTOOLTIP_SETDURATION、
+        // TINPUTAWAIT 在 C# 全树（含注释/字符串）均无出现，已连同说明文档从清单删除；
+        // 不再登记桩——写成这些名字会按「未识别的指令」报警告，与任何 Emuera 一致。
     };
     for (const QString& name : kStubs) {
         ext.reg(name);

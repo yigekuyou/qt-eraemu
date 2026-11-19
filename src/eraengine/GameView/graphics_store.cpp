@@ -382,7 +382,7 @@ QFont GraphicsStore::makeFont(const QString& name, int size, int style) {
 QSize GraphicsStore::measureText(const QString& text, const QString& fontName,
                                  int size, int style) {
     // 无 GUI 应用时 QFont/QFontMetrics 会 qFatal（"no QGuiApplication instance"）——
-    // test_cli、编辑器工具这类纯控制台宿主里 `GGETTEXTSIZE`/`GETTEXTSIZE` 会直接
+    // test_cli、编辑器工具这类纯控制台宿主里 `GGETTEXTSIZE` 会直接
     // 核心转储。这里给一条**确定性**回退：按字号留出等宽近似，宽随字数与字号
     // 单调、高 = 字号（行高 ≈ 字号），让排版逻辑（TOOLTIP/HTML 预计算）在无字体
     // 环境下仍能跑完并保持可断言的性质。

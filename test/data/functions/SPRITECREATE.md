@@ -86,7 +86,7 @@ SPRITECREATE("CUT", 0, 10, 10, 50, 50)
 - 边界/异常：条件 `Config.TextDrawingMode == TextDrawingMode.WINAPI` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6106`）；条件 `(arguments.Count == 6) && (!rect.IntersectsWith(new Rectangle(0, 0, g.Width, g.Height)))` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6127`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:192`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:6062`。
-- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:192`、`Runtime/Script/Statements/Function/Creator.Method.cs:6062`、`UI/Game/Image/AppContents.cs:44`。
+- 文档源码引用：`UI/Game/Image/CroppedImage.cs:44-75`、`Runtime/Script/Statements/Function/Creator.cs:192`、`Runtime/Script/Statements/Function/Creator.Method.cs:6062`、`UI/Game/Image/AppContents.cs:44`。
 <!-- AUTO:END ret -->
 
 ## 可执行示例

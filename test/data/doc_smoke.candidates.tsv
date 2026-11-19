@@ -96,8 +96,6 @@ DOC_EXAMPLE_FORCEWAIT_1	cmd	candidate		test/data/commands/FORCEWAIT.md 示例 1�
 DOC_EXAMPLE_FORCE_BEGIN_1	cmd	candidate		test/data/commands/FORCE_BEGIN.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 3cbf0655ade8）	
 DOC_EXAMPLE_FORCE_QUIT_1	cmd	candidate		test/data/commands/FORCE_QUIT.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 5102083804eb）	
 DOC_EXAMPLE_FORCE_QUIT_AND_RESTART_1	cmd	candidate		test/data/commands/FORCE_QUIT_AND_RESTART.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 48afd907bcc0）	
-DOC_EXAMPLE_FSTRJOIN_1	cmd	candidate		test/data/commands/FSTRJOIN.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 322b70850b42）	
-DOC_EXAMPLE_FTOOLTIP_SETDURATION_1	cmd	candidate		test/data/commands/FTOOLTIP_SETDURATION.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 53b5e1cd8fd6）	
 DOC_EXAMPLE_FUNC_1	cmd	candidate		test/data/commands/FUNC.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 c58aa2b9bbbf）	
 DOC_EXAMPLE_FUNC_2	cmd	candidate		test/data/commands/FUNC.md 示例 2：豁免（多语句需前文或含未声明变量；摘要 057edb15c68e）	
 DOC_EXAMPLE_GDASHSTYLE_1	cmd	candidate		test/data/commands/GDASHSTYLE.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 a33fa26919c7）	
@@ -108,7 +106,6 @@ DOC_EXAMPLE_GETDISPLAYLINE_1	cmd	candidate		test/data/commands/GETDISPLAYLINE.md
 DOC_EXAMPLE_GETDOINGFUNCTION_1	cmd	candidate		test/data/commands/GETDOINGFUNCTION.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 268c35468f92）	
 DOC_EXAMPLE_GETMEMORYUSAGE_1	cmd	candidate		test/data/commands/GETMEMORYUSAGE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 1b33df02ebb8）	
 DOC_EXAMPLE_GETTEXTBOX_1	cmd	candidate		test/data/commands/GETTEXTBOX.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 ed2676e71747）	
-DOC_EXAMPLE_GETTEXTSIZE_1	cmd	candidate		test/data/commands/GETTEXTSIZE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 3f10f843d427）	
 DOC_EXAMPLE_GETTIME_1	cmd	candidate		test/data/commands/GETTIME.md 示例 1：豁免（依赖游戏状态变量；摘要 6b0d212820eb）	
 DOC_EXAMPLE_GGETFONT_1	cmd	candidate		test/data/commands/GGETFONT.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 58eee89e173b）	
 DOC_EXAMPLE_GGETFONTSIZE_1	cmd	candidate		test/data/commands/GGETFONTSIZE.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 d7b7f4216785）	
@@ -132,7 +129,6 @@ DOC_EXAMPLE_INVERTBIT_1	cmd	call	X = 0\nINVERTBIT X, 3      ;X = 0b1000  （第 
 DOC_EXAMPLE_INVERTBIT_2	cmd	candidate		test/data/commands/INVERTBIT.md 示例 2：豁免（多语句需前文或含未声明变量；摘要 89e33dca9137）	
 DOC_EXAMPLE_JUMP_1	cmd	candidate		test/data/commands/JUMP.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 076fa2505a21）	
 DOC_EXAMPLE_JUMPFORM_1	cmd	candidate		test/data/commands/JUMPFORM.md 示例 1：豁免（依赖游戏状态变量；摘要 916cb20caf43）	
-DOC_EXAMPLE_LCSVISASSI_1	cmd	candidate		test/data/commands/LCSVISASSI.md 示例 1：豁免（多语句需前文或含未声明变量；摘要 55e4c3c69884）	
 DOC_EXAMPLE_LOADCHARA_1	cmd	candidate		test/data/commands/LOADCHARA.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 9fd3e03f36ff）	
 DOC_EXAMPLE_LOADDATA_1	cmd	candidate		test/data/commands/LOADDATA.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 417ce451bb5b）	
 DOC_EXAMPLE_LOADGAME_1	cmd	candidate		test/data/commands/LOADGAME.md 示例 1：豁免（含流程或输出语句，需上下文；摘要 52240a46fa58）	

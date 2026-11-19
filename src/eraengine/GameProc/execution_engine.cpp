@@ -946,7 +946,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 emit consoleToolTipColors(fore, back);
             }
         } else {
-            // TOOLTIP_EXTENSION 等无 C# 出处 / 未明语义的：只留痕（同名一次）
+            // 其余未实现的 TOOLTIP 指令：只留痕（同名一次）
             if (!m_reportedUnfinished.contains(name)) {
                 m_reportedUnfinished.insert(name);
                 qWarning() << QCoreApplication::translate("ExecutionWarnings", "[未完成] 未知的 TOOLTIP 指令（忽略）:") << name

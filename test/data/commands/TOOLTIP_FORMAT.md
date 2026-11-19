@@ -2,9 +2,9 @@
 
 > 来源范围：本文的“本仓库”“当前实现”在描述语义、注册或源码行为时，指 C# 参考树 `emuera.em/Emuera/`；其他 C# 版本另按文中路径标注。资料收录范围仍指仓库内的参考材料。
 
-- **类别**：EE 扩展命令（Emuera 枚举成员；EE 扩展；两套中文文档未收录，语义据 EM 文档站 TOOLTIP_EXTENSION 页转述与源码）
+- **类别**：EE 扩展命令（Emuera 枚举成员；EE 扩展；两套中文文档未收录，语义据 EM 文档站「ツールチップ機能拡張」参考页转述与源码）
 - **签名**：`TOOLTIP_FORMAT <TextFormatFlags 数值表达式>`
-- **文档来源**：无中文文档收录；语义要点（参数为 C# `System.Windows.Forms.TextFormatFlags` 枚举值）转引自同组文档 `TOOLTIP_EXTENSION.md:28`；`EmueraEE_changelog.txt:94`（v26「ツールチップ機能拡張命令追加」）；实现依据本仓库源码。
+- **文档来源**：无中文文档收录；语义要点（参数为 C# `System.Windows.Forms.TextFormatFlags` 枚举值）转引自 EM 文档站「ツールチップ機能拡張」参考页；`EmueraEE_changelog.txt:94`（v26「ツールチップ機能拡張命令追加」）；实现依据本仓库源码。
 
 ## 语义
 
@@ -63,7 +63,7 @@ DoInstruction(exm, func, state):
 
 ## 备注
 
-- 两套中文文档均未收录本命令；「参数是 TextFormatFlags」这一要点来自 `TOOLTIP_EXTENSION.md:28` 对 EM 文档站页面的转述，本文件补全实现细节。
+- 两套中文文档均未收录本命令；「参数是 TextFormatFlags」这一要点来自 EM 文档站「ツールチップ機能拡張」参考页的转述，本文件补全实现细节。
 - 源码对参数不做任何范围校验：传入负数或超出枚举定义范围的位组合不会被拒绝，会原样进入 `TextRenderer`（推定：由 GDI+ 忽略未知位）。
 - 与 `TOOLTIP_IMG` 的交互：图像分支命中时本标志不参与绘制与度量。
 - 与 `TOOLTIP_SETFONT`/`TOOLTIP_SETFONTSIZE` 同属字体度量组：三者共同决定「文字路径」的绘制方式，且都需 `TOOLTIP_CUSTOM 1` 才生效。

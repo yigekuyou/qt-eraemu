@@ -8,7 +8,7 @@
 
 ## 语义
 
-设置扩展工具提示（自绘 tooltip）使用的字体名。属于「工具提示功能扩展」命令组（见 `TOOLTIP_EXTENSION.md`），**必须先 `TOOLTIP_CUSTOM 1` 打开自绘模式才可见效果**——否则 ToolTip 走系统默认绘制，本命令设置的字段不被使用。
+设置扩展工具提示（自绘 tooltip）使用的字体名。属于「工具提示功能扩展」命令组（组索引见 `TOOLTIP_CUSTOM.md`），**必须先 `TOOLTIP_CUSTOM 1` 打开自绘模式才可见效果**——否则 ToolTip 走系统默认绘制，本命令设置的字段不被使用。
 
 - 只写入控制台字段 `tooltip_fontname`（默认值为 CONFIG 的主字体 `Config.FontName`），不立即重画画面；下一次 tooltip 弹出（`ToolTip_Popup` 量尺寸）与绘制（`ToolTip_Draw` 画文字）时生效。
 - 字体名解析顺序（绘制端）：先在 `GlobalStatic.Pfc`（PrivateFontCollection，装载 Emuera 目录下 `font` 文件夹的 ttf/otf，`GlobalStatic.cs:48`）中按名称**精确匹配**；找不到则直接 `new Font(名称, 字号)`（GDI+ 找不到时回退系统默认字体，不报错）。
@@ -59,7 +59,7 @@ DoInstruction(exm, func, state):
 - 变更史：`EmueraEE_changelog.txt:94`（v26）「ツールチップ機能拡張命令追加」即含本命令（未逐个列名）；v36（`:39` 前后）加入 ttf/otf 字体支持。
 - 与 `GSETFONT` 的分工：`GSETFONT` 设置 g 图文字（GDRAWTEXT）用字体，本命令设置 tooltip 用字体，两者共用同一套字体族解析（`Pfc` 优先）。
 - 与 `TOOLTIP_IMG` 的交互：图像分支命中时直接画图，本命令设置的字体不参与该次绘制。
-- 本命令只改字段、不刷新画面，且需 `TOOLTIP_CUSTOM 1`；详见 `TOOLTIP_CUSTOM.md`、`TOOLTIP_IMG.md`、`TOOLTIP_EXTENSION.md`。
+- 本命令只改字段、不刷新画面，且需 `TOOLTIP_CUSTOM 1`；详见 `TOOLTIP_CUSTOM.md`、`TOOLTIP_IMG.md`。
 
 ## 结果输出
 

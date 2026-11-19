@@ -40,7 +40,7 @@ def cmd_reason(name):
         return "写 RESULT 数组/状态", "命令以 RESULT/RESULTS 或状态写入作为结果，而不是通用函数返回槽。"
     return "有副作用", "命令执行输出、改变变量/运行时状态或调用控制逻辑；本条只登记可调用性。"
 
-out = ["# doc_smoke 逐条期望审计", "", "本表由当前 `test/data/doc_smoke.tsv` 逐条展开。状态依据该清单，不把‘已调用’等同于‘已断言’。", "", f"当前实际清单：func call {len(funcs)}（其中已断言 {sum(n in asserted for n in (r[0] for r in funcs))}），cmd call {len(cmds)}；任务上下文中提及的 func 194 / cmd 389 与当前清单不符。", "", "## 函数", "", "| 名称 | 状态 | 理由类别 | 理由 |", "|---|---|---|---|"]
+out = ["# doc_smoke 逐条期望审计", "", "本表由当前 `test/data/doc_smoke.tsv` 逐条展开。状态依据该清单，不把‘已调用’等同于‘已断言’。", "", f"当前实际清单：func call {len(funcs)}（其中已断言 {sum(n in asserted for n in (r[0] for r in funcs))}），cmd call {len(cmds)}；两者合计 {len(funcs)+len(cmds)} 条，均有确定期望（仅调用/未断言的条目已清零）。", "", "## 函数", "", "| 名称 | 状态 | 理由类别 | 理由 |", "|---|---|---|---|"]
 for r in funcs:
     name = r[0]
     if name in asserted:

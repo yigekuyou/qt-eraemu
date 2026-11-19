@@ -67,7 +67,7 @@ GetIntValue(exm, args):
 - 边界/异常：条件 `Config.TextDrawingMode == TextDrawingMode.WINAPI` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5949`）；条件 `width <= 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5958`）；条件 `!(width <= 0) && (width > AbstractImage.MAX_IMAGESIZE)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5961`）；条件 `height <= 0` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5964`）；条件 `!(height <= 0) && (height > AbstractImage.MAX_IMAGESIZE)` 时抛 CodeEE（`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5967`）。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:178`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs:5937`。
-- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:178`、`Runtime/Script/Statements/Function/Creator.Method.cs:5937`、`UI/Game/Image/GraphicsImage.cs:79`、`UI/Game/Image/AImage.cs:8`。
+- 文档源码引用：`Creator.Method.cs:5950-5954`、`Runtime/Script/Statements/Function/Creator.cs:178`、`Runtime/Script/Statements/Function/Creator.Method.cs:5937`、`UI/Game/Image/GraphicsImage.cs:79`、`UI/Game/Image/AImage.cs:8`。
 <!-- AUTO:END ret -->
 
 ## 可执行示例

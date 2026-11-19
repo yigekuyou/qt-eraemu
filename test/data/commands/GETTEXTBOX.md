@@ -49,7 +49,7 @@ class GetTextBoxMethod : FunctionMethod
 - RESULTS:1：未定位到明确写入；间接调用未知。
 - 角色/全局状态：未发现 SetValue 调用；其他赋值及间接调用的影响未解析。
 - 权威源码：名录无此条目。
-- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:327`、`Runtime/Script/Statements/Function/Creator.Method.cs:7318`。
+- 文档源码引用：`Runtime/Script/Statements/Function/Creator.cs:327`、`Runtime/Script/Statements/Function/Creator.Method.cs:7318`、`FunctionIdentifier.cs:452-459`、`Instraction.Child.cs:586-593`、`ArgumentBuilder.cs:1232-1241`。
 <!-- AUTO:END ret -->
 
 ## 可执行示例

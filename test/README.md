@@ -512,7 +512,9 @@ Error 标记及终止后不可达行；场景17的 `TEST_RESTART_QUIT`、`TEST_F
 其余**保持桩**（并在 `ee_extension.cpp` / `fork_extension.cpp` 注明原因）：
 `SETBGIMAGE` 族 / `TOOLTIP_*` / `HTML_PRINT_ISLAND*` / `BREAKBUTTON`（GUI 后端专属）、
 `VARI`/`VARS`（C# 默认关闭的作用域变量声明）、
-`GETTEXTSIZE`（readme 笔误名）、`LCSVISASSI`/`OCLEARLINE`/`TINPUTAWAIT`（无据可考/伪名）。
+`GETTEXTSIZE`/`LCSVISASSI`/`OCLEARLINE`/`TINPUTAWAIT` 等幻影名已连同文档从清单与
+桩表删除，写成这些名字现在按「未识别的指令」报警告（判据见 `test/data/README.md`
+「已删除的伪名」）。
 `CALLSHARP` 是**明确标记为「不可能实现」**的一条（qtcpp 跨平台 + 目标是 C# 托管 DLL），
 见下文「.NET 系 fork 扩展」与 `test/change/commands.md` 的 CALLSHARP 节；
 `DT_COLUMN_OPTIONS` 已随 .NET 族**真实现**（不再是桩）。

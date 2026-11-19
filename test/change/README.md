@@ -43,7 +43,6 @@
 | `test/data/language/预处理与定义.md`（宏展开防护） | [`language/预处理与定义.md`](language/预处理与定义.md) |
 | `test/data/_smoke_fix/{GUIDE,INPUT_GUIDE}.md` | [工具指南](tooling.md)（原路径保留链接） |
 | `test/data/coverage_report.txt` | [历史覆盖快照](coverage_report.txt) |
-| `OCLEARLINE` / `LCSVISASSI` 的测试桩推测 | [工具说明](tooling.md#未确证名字的测试推测) |
 
 迁移日期：2026-10。
 

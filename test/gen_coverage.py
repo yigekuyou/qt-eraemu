@@ -61,10 +61,9 @@ EXCLUDE_REASON_EXTRA: dict[str, str] = {}
 #   UPDATECHECK（RESULT = 3/4 的确定性路径）
 # 余下的项 = 「无后端 / 无据可考」，见 ee_extension.cpp 的 kStubs 注释；
 # ERB 库形态的项见下方 EE_ERB_LIBRARY（引擎无需实现，不计入完成度刻度）。
-EE_STUB = {
-    "GETTEXTSIZE", "LCSVISASSI",
-    "OCLEARLINE", "TINPUTAWAIT",
-}
+# 幻影名（GETTEXTSIZE/LCSVISASSI/OCLEARLINE/TINPUTAWAIT）已从清单与桩表删除，
+# 现无「清单收录但引擎只登记名字」的条目；保留空集合以维持下面的统计口径。
+EE_STUB: set[str] = set()
 
 # EE 扩展里**是 ERB 库、不是引擎命令**的项：引擎侧没有任何东西要「实现」，
 # 故不计入「引擎桩/待补全」。COLUMN 族 = EmueraEE 发行版附带的 COLUMN_LIB
@@ -221,7 +220,7 @@ def main() -> int:
         "# 口径（三条并存，读数时不要互相替换）：",
         "#   ① doc_smoke.tsv 行数 = **文档条目**数（call/skip），同一命令/函数可出现多行，",
         "#      且含命令、式中函数、变量、语言特性、诊断五类；组35 按它生成用例。",
-        "#   ② 本节标题里的条数 = **C# 权威表去重名字**数（263 命令/269 式中函数/59 EE 扩展）。",
+        f"#   ② 本节标题里的条数 = **C# 权威表去重名字**数（{len(std_cmds)} 命令/{len(std_funcs)} 式中函数/{len(ee_cmds)} EE 扩展）。",
         "#      故 asserted 数小于 doc_smoke 的 call 数是正常的：它表示「该名字至少有一条",
         "#      带期望值的用例」，不是文档条目计数。",
         "#   ③ `已有用例执行` 只看名字是否出现在 example/ERB 的代码行（注释行不算），",

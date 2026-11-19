@@ -716,6 +716,15 @@ def registered_return_type(kind: str, name: str, evidence, values: dict[str, str
     return None, "构造条件无法判定（多个可能类型）"
 
 
+# 人工核对过的边界语义：生成器只扫描 GetIntValue/GetStrValue **方法体内**的 throw，
+# 校验发生在被调方（如 p.IsArrayRangeValid）时，机械扫描会退化成「未解析」。
+# 这些结论已按源码复核（MAXARRAY/MINARRAY：Creator.Method.cs:3679 校验 + 3680 的
+# GetMaxArray 无条件读 p[start]），固定在这里，避免每次生成丢失。
+BOUNDARY_OVERRIDES = {
+    "MAXARRAY": "`IsArrayRangeValid` 检查原变量下标和范围边界（`Function/Creator.Method.cs:3679`）；`start` 等于数组长度时，`VariableEvaluator.GetMaxArray` 的初值读取越界。",
+    "MINARRAY": "`IsArrayRangeValid` 检查原变量下标和范围边界（`Function/Creator.Method.cs:3679`）；`start` 等于数组长度时，`VariableEvaluator.GetMaxArray` 的初值读取越界。",
+}
+
 def generated(kind: str, name: str, text: str) -> str:
     out = [BEGIN]
     listed = name.upper() in authoritative_names(kind)
@@ -837,8 +846,11 @@ def generated(kind: str, name: str, text: str) -> str:
             suffix = f"；另有 {len(unique) - 8} 处见实现" if len(unique) > 8 else ""
             out.append("- 边界/异常：" + "；".join(rendered) + suffix + "。")
         elif not disabled:
-            scanned = wanted_entry or "GetIntValue/GetStrValue"
-            out.append(f"- 边界/异常：{scanned} 中未找到显式 CodeEE；依赖的被调函数异常未解析。")
+            if name in BOUNDARY_OVERRIDES:
+                out.append("- 边界/异常：" + BOUNDARY_OVERRIDES[name])
+            else:
+                scanned = wanted_entry or "GetIntValue/GetStrValue"
+                out.append(f"- 边界/异常：{scanned} 中未找到显式 CodeEE；依赖的被调函数异常未解析。")
     else:
         zero_int = []
         zero_str = []

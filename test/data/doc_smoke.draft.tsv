@@ -340,8 +340,6 @@ FORCEWAIT	cmd	skip		文档未给出可合成的调用
 FORCE_BEGIN	cmd	call	FORCE_BEGIN SHOP
 FORCE_QUIT	cmd	skip		需要交互输入
 FORCE_QUIT_AND_RESTART	cmd	skip		需要交互输入
-FSTRJOIN	cmd	skip		文档未给出可合成的调用
-FTOOLTIP_SETDURATION	cmd	skip		文档未给出可合成的调用
 FUNC	cmd	skip		文档未给出可合成的调用
 GDASHSTYLE	cmd	skip		文档未给出可合成的调用
 GDRAWGWITHROTATE	cmd	skip		文档未给出可合成的调用
@@ -351,7 +349,6 @@ GETDISPLAYLINE	cmd	skip		文档未给出可合成的调用
 GETDOINGFUNCTION	cmd	skip		文档未给出可合成的调用
 GETMEMORYUSAGE	cmd	skip		文档未给出可合成的调用
 GETTEXTBOX	cmd	skip		文档未给出可合成的调用
-GETTEXTSIZE	cmd	skip		本仓库无实现
 GETTIME	cmd	call	GETTIME
 GGETFONT	cmd	skip		文档未给出可合成的调用
 GGETFONTSIZE	cmd	skip		文档未给出可合成的调用
@@ -373,7 +370,6 @@ INPUTS	cmd	skip		文档未给出可合成的调用
 INVERTBIT	cmd	skip		文档未给出可合成的调用
 JUMP	cmd	call	JUMP FOO
 JUMPFORM	cmd	call	JUMPFORM KOJO_{NO:TARGET}_{SELECTCOM}
-LCSVISASSI	cmd	skip		本仓库无实现
 LOADCHARA	cmd	call	LOADCHARA "CHARA_01.dat"
 LOADDATA	cmd	skip		文档未给出可合成的调用
 LOADGAME	cmd	skip		文档未给出可合成的调用
@@ -382,7 +378,6 @@ LOADVAR	cmd	skip	LOADVAR "vars.dat"	本仓库无实现
 LOOP	cmd	skip		可能陷入无限循环
 NEXT	cmd	skip		文档未给出可合成的调用
 NOSKIP	cmd	skip		文档未给出可合成的调用
-OCLEARLINE	cmd	skip		文档未给出可合成的调用
 ONEBINPUT	cmd	skip		需要交互输入
 ONEBINPUTS	cmd	skip		需要交互输入
 ONEINPUT	cmd	skip		需要交互输入
@@ -475,7 +470,6 @@ STOPBGM	cmd	skip		依赖音频后端
 STOPCALLTRAIN	cmd	skip		文档未给出可合成的调用
 STOPSOUND	cmd	skip		文档未给出可合成的调用
 STRDATA	cmd	call	STRDATA LOCALS
-STRJOIN1	cmd	skip		文档未给出可合成的调用
 STRLEN	cmd	call	STRLEN "abc"
 STRLENFORM	cmd	call	STRLENFORM 名字是%CALLNAME:MASTER%
 STRLENFORMU	cmd	call	STRLENFORMU 名字是%CALLNAME:MASTER%
@@ -485,12 +479,10 @@ SWAPCHARA	cmd	skip		文档未给出可合成的调用
 THROW	cmd	skip		文档未给出可合成的调用
 TIMES	cmd	skip		文档未给出可合成的调用
 TINPUT	cmd	skip		需要交互输入
-TINPUTAWAIT	cmd	skip		文档未给出可合成的调用
 TINPUTS	cmd	skip		本仓库无实现
 TONEINPUT	cmd	skip		文档未给出可合成的调用
 TONEINPUTS	cmd	skip		文档未给出可合成的调用
 TOOLTIP_CUSTOM	cmd	call	TOOLTIP_CUSTOM 1
-TOOLTIP_EXTENSION	cmd	skip		依赖 GUI 控件
 TOOLTIP_FORMAT	cmd	skip		文档未给出可合成的调用
 TOOLTIP_IMG	cmd	skip		文档未给出可合成的调用
 TOOLTIP_SETCOLOR	cmd	call	TOOLTIP_SETCOLOR 0x000000, 0xFFFFFF

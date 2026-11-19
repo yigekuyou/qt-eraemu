@@ -95,8 +95,6 @@ commands/FORCEWAIT.md	1	含流程或输出语句，需上下文	71ee6da63c18
 commands/FORCE_BEGIN.md	1	多语句需前文或含未声明变量	3cbf0655ade8
 commands/FORCE_QUIT.md	1	含流程或输出语句，需上下文	5102083804eb
 commands/FORCE_QUIT_AND_RESTART.md	1	含流程或输出语句，需上下文	48afd907bcc0
-commands/FSTRJOIN.md	1	含流程或输出语句，需上下文	322b70850b42
-commands/FTOOLTIP_SETDURATION.md	1	多语句需前文或含未声明变量	53b5e1cd8fd6
 commands/FUNC.md	1	多语句需前文或含未声明变量	c58aa2b9bbbf
 commands/FUNC.md	2	多语句需前文或含未声明变量	057edb15c68e
 commands/GDASHSTYLE.md	1	多语句需前文或含未声明变量	a33fa26919c7
@@ -107,7 +105,6 @@ commands/GETDISPLAYLINE.md	1	含流程或输出语句，需上下文	2402e93d4b4
 commands/GETDOINGFUNCTION.md	1	含流程或输出语句，需上下文	268c35468f92
 commands/GETMEMORYUSAGE.md	1	含流程或输出语句，需上下文	1b33df02ebb8
 commands/GETTEXTBOX.md	1	含流程或输出语句，需上下文	ed2676e71747
-commands/GETTEXTSIZE.md	1	含流程或输出语句，需上下文	3f10f843d427
 commands/GETTIME.md	1	依赖游戏状态变量	6b0d212820eb
 commands/GGETFONT.md	1	含流程或输出语句，需上下文	58eee89e173b
 commands/GGETFONTSIZE.md	1	含流程或输出语句，需上下文	d7b7f4216785
@@ -130,7 +127,6 @@ commands/INPUTS.md	1	含流程或输出语句，需上下文	a085eb72eab4
 commands/INVERTBIT.md	2	多语句需前文或含未声明变量	89e33dca9137
 commands/JUMP.md	1	多语句需前文或含未声明变量	076fa2505a21
 commands/JUMPFORM.md	1	依赖游戏状态变量	916cb20caf43
-commands/LCSVISASSI.md	1	多语句需前文或含未声明变量	55e4c3c69884
 commands/LOADCHARA.md	1	含流程或输出语句，需上下文	9fd3e03f36ff
 commands/LOADDATA.md	1	含流程或输出语句，需上下文	417ce451bb5b
 commands/LOADGAME.md	1	含流程或输出语句，需上下文	52240a46fa58

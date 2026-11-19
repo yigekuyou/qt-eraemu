@@ -8,7 +8,7 @@
 
 ## 语义
 
-设置扩展工具提示（自绘 tooltip）绘制文字时使用的字号。属于「工具提示功能扩展」命令组（见 `TOOLTIP_EXTENSION.md`），**需先 `TOOLTIP_CUSTOM 1` 打开自绘模式**才可见效果。
+设置扩展工具提示（自绘 tooltip）绘制文字时使用的字号。属于「工具提示功能扩展」命令组（组索引见 `TOOLTIP_CUSTOM.md`），**需先 `TOOLTIP_CUSTOM 1` 打开自绘模式**才可见效果。
 
 - 只写入控制台字段 `tooltip_fontsize`（默认值为 CONFIG 的主字号 `Config.FontSize`，字段类型 `long`），不立即重画；下一次 tooltip 弹出/绘制时生效。
 - 字号用于 `new Font(tooltip_fontname, tooltip_fontsize)`（绘制、量尺寸两处都会新建 Font）：按 .NET `System.Drawing.Font(string, float)` 的语义解释为**磅（emSize，point）**，源码未做任何单位换算（推定：依 .NET API 定义）。
@@ -55,7 +55,7 @@ DoInstruction(exm, func, state):
 ## 备注
 
 - 两套中文文档均未收录本命令（ecd「工具提示系」只有 `TOOLTIP_SETCOLOR`/`TOOLTIP_SETDELAY`/`TOOLTIP_SETDURATION`）。
-- readme 未单列本命令，字号语义出自 EM 文档站 Reference/TOOLTIP_EXTENSION 页（见 `TOOLTIP_EXTENSION.md` 的梳理）；「参数为单个数值表达式」据 `FunctionArgType.INT_EXPRESSION` 推定。
+- readme 未单列本命令，字号语义出自 EM 文档站 Reference「ツールチップ機能拡張」页；「参数为单个数值表达式」据 `FunctionArgType.INT_EXPRESSION` 推定。
 - 与 `TOOLTIP_SETFONT` 成对使用：字体名与字号分别设置，默认值取自 CONFIG 的主字体设置。
 - 与 `TOOLTIP_IMG` 的交互：图像分支命中时字号不参与该次绘制；`TOOLTIP_IMG.md` 中 ToolTipSize 走图像宽高，文字度量被跳过。
 

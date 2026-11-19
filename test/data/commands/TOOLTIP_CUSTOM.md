@@ -2,9 +2,9 @@
 
 > 来源范围：本文的“本仓库”“当前实现”在描述语义、注册或源码行为时，指 C# 参考树 `emuera.em/Emuera/`；其他 C# 版本另按文中路径标注。资料收录范围仍指仓库内的参考材料。
 
-- **类别**：EE 扩展命令（Emuera 枚举成员；EE 扩展；两套中文文档未收录，语义据 EM 文档站 TOOLTIP_EXTENSION 页转述与源码）
+- **类别**：EE 扩展命令（Emuera 枚举成员；EE 扩展；两套中文文档未收录，语义据 EM 文档站「ツールチップ機能拡張」参考页转述与源码）
 - **签名**：`TOOLTIP_CUSTOM <数值表达式>`
-- **文档来源**：无中文文档收录；`eraTW/README集/EmueraEE Readme/EmueraEE_readme.txt:227-228`（「・ツールチップ機能拡張 詳しくは→https://evilmask.gitlab.io/emuera.em.doc/Reference/TOOLTIP_EXTENSION/」）；`EmueraEE_changelog.txt:94`（v26「ツールチップ機能拡張命令追加」）；语义要点（非 0 开启、0 关闭）转引自同组文档 `TOOLTIP_EXTENSION.md:24`，实现依据本仓库源码。
+- **文档来源**：无中文文档收录；`eraTW/README集/EmueraEE Readme/EmueraEE_readme.txt:227-228`（「・ツールチップ機能拡張 詳しくは→https://evilmask.gitlab.io/emuera.em.doc/Reference/TOOLTIP_EXTENSION/」）；`EmueraEE_changelog.txt:94`（v26「ツールチップ機能拡張命令追加」）；语义要点（非 0 开启、0 关闭）转引自 EM 文档站「ツールチップ機能拡張」参考页，实现依据本仓库源码。
 
 ## 语义
 
@@ -60,9 +60,27 @@ EmueraConsole.CustomToolTip(b)（EmueraConsole.cs:1935）:
     window.ToolTip.OwnerDraw = b            # 注意：这一行无条件执行
 ```
 
+## 工具提示扩展命令组
+
+「工具提示功能扩展」是 EE v26 加入的一组命令，本命令是总开关，其余成员只写字段、必须 `TOOLTIP_CUSTOM 1` 后才生效：
+
+| 命令 | 作用 |
+|---|---|
+| `TOOLTIP_CUSTOM <数值表达式>` | 总开关：非 0 开启自绘（OwnerDraw），0 关闭 |
+| `TOOLTIP_SETCOLOR <前景色>, <背景色>` | `0xRRGGBB` 设置前景/背景色 |
+| `TOOLTIP_SETDELAY <毫秒>` | 显示前等待，默认 500，最大 32767 |
+| `TOOLTIP_SETDURATION <毫秒>` | 最大显示时间，0 为默认行为 |
+| `TOOLTIP_SETFONT <字体名>` / `TOOLTIP_SETFONTSIZE <字号>` | 字体与字号 |
+| `TOOLTIP_FORMAT <TextFormatFlags 数值>` | 排版标志（C# `System.Windows.Forms.TextFormatFlags`） |
+| `TOOLTIP_IMG <数值表达式>` | 用图像代替文字（见 `TOOLTIP_IMG.md`） |
+
+- 实现集中在 `Runtime/Script/Statements/Instraction.Child.cs:2932` 的 `#region EE_TOOLTIP拡張`，注册于 `Runtime/Script/Statements/FunctionIdentifier.cs:424-426`；绘制端在 `UI/Game/EmueraConsole.cs:1875-1987`（`ToolTip_Draw`/`ToolTip_Popup`/`CustomToolTip`）。
+- 两套中文文档只收录 `TOOLTIP_SETCOLOR`/`TOOLTIP_SETDELAY`/`TOOLTIP_SETDURATION`（ecd「工具提示系」）；其余成员的语义出自 EM 文档站 Reference 的「ツールチップ機能拡張」页。
+- 该页的页面路径是 `.../Reference/TOOLTIP_EXTENSION/`，`TOOLTIP_EXTENSION` 本身**不是命令**，EE readme 引用的是链接；不要据此写成 ERB 语句。
+
 ## 备注
 
-- 两套中文文档均未收录本命令；其语义（开启自绘扩展）散见于 `TOOLTIP_EXTENSION.md:24` 的转述与 `TOOLTIP_IMG.md` 的说明，本文件补全实现细节。
+- 两套中文文档均未收录本命令；其语义（开启自绘扩展）散见于 EM 文档站「ツールチップ機能拡張」参考页的转述与 `TOOLTIP_IMG.md` 的说明，本文件补全实现细节。
 - 本命令是工具提示扩展组的**前置条件**：`TOOLTIP_IMG.md` 已确认「Draw/Popup 只在 `TOOLTIP_CUSTOM 1` 时挂接，不先开扩展则 TOOLTIP_IMG 完全无效」；字体/颜色/格式同理。
 - 注意 `OwnerDraw = b` 在函数末尾无条件执行：关闭时先退订再置 false，因此关闭后即使字段仍保留旧值，也不会再走自绘路径。
 - 与 `TOOLTIP_SETCOLOR.md`、`TOOLTIP_SETDELAY`/`TOOLTIP_SETDURATION`（有独立文档）配合：它们只写字段，都属于「开了扩展才有意义」的一组。
@@ -78,7 +96,7 @@ EmueraConsole.CustomToolTip(b)（EmueraConsole.cs:1935）:
 - 角色/全局状态：未发现 SetValue 调用；其他赋值及间接调用的影响未解析。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/FunctionIdentifier.cs:424`。
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2965`。
-- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:377`、`Runtime/Script/Statements/FunctionIdentifier.cs:424`、`Runtime/Script/Statements/Instraction.Child.cs:2965`、`Runtime/Script/Statements/ArgumentBuilder.cs:1328`、`UI/Game/EmueraConsole.cs:1935`、`UI/Game/HtmlManager.cs:1310`。
+- 文档源码引用：`Runtime/Script/Statements/BuiltInFunctionCode.cs:377`、`Runtime/Script/Statements/FunctionIdentifier.cs:424`、`Runtime/Script/Statements/Instraction.Child.cs:2965`、`Runtime/Script/Statements/ArgumentBuilder.cs:1328`、`UI/Game/EmueraConsole.cs:1935`、`Runtime/Script/Statements/Instraction.Child.cs:2932`、`Runtime/Script/Statements/FunctionIdentifier.cs:424-426`、`UI/Game/EmueraConsole.cs:1875-1987`、`UI/Game/HtmlManager.cs:1310`。
 <!-- AUTO:END ret -->
 
 ## 可执行示例

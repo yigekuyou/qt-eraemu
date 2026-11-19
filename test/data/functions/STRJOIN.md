@@ -69,7 +69,6 @@ GetJoinedStr(p, delimiter, index1, length):
 ## 备注
 
 - 本批中 `ecd` 与 `zh` 两套文档均未收录此函数，语义完全依据源码补写。
-- EE 发行版有同名扩展 `STRJOIN1`（`source_index.md` 标注 ABSENT，本仓库未实现），注意区分：本条只覆盖标准 `STRJOIN`。
 - 2/3 维数组的连接是"固定前维下标、沿最后一维取段"，第 1 参数形如 `ARY:1` 时 `1` 就是那个固定下标。
 
 ## 返回值

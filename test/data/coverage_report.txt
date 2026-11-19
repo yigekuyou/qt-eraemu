@@ -6,7 +6,7 @@
 # 口径（三条并存，读数时不要互相替换）：
 #   ① doc_smoke.tsv 行数 = **文档条目**数（call/skip），同一命令/函数可出现多行，
 #      且含命令、式中函数、变量、语言特性、诊断五类；组35 按它生成用例。
-#   ② 本节标题里的条数 = **C# 权威表去重名字**数（263 命令/269 式中函数/59 EE 扩展）。
+#   ② 本节标题里的条数 = **C# 权威表去重名字**数（263 命令/269 式中函数/56 EE 扩展）。
 #      故 asserted 数小于 doc_smoke 的 call 数是正常的：它表示「该名字至少有一条
 #      带期望值的用例」，不是文档条目计数。
 #   ③ `已有用例执行` 只看名字是否出现在 example/ERB 的代码行（注释行不算），
@@ -187,7 +187,7 @@
       · SKIP CLEARMEMORY —— 跳过：需要图形/音频/宿主
       · SKIP CLIENTHEIGHT —— 跳过：需要图形/音频/宿主
       · SKIP CLIENTWIDTH —— 跳过：需要图形/音频/宿主
-      · SKIP CURRENTALIGN —— 跳过：需要图形/音频/宿主
+      · SKIP CURRENTALIGN —— 跳过：需要图形/音频/宿主；引擎侧不测（参考树 Creator.cs:315 注册行与 Creator.Method.cs:…
       · SKIP CURRENTREDRAW —— 跳过：需要图形/音频/宿主
       · SKIP EXISTSOUND —— 跳过：需要图形/音频/宿主
       · SKIP FLOWINPUT —— 跳过：需要玩家交互
@@ -287,8 +287,8 @@
       · SPRITEDISPOSEALL —— 跳过：需要图形/音频/宿主
   PRINT 族后缀变体  ：0（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
-## EmueraEE 扩展命令（59 条）
-  doc_smoke asserted/called/skip：7/0/47
+## EmueraEE 扩展命令（56 条）
+  doc_smoke asserted/called/skip：6/0/45
       · SKIP BINPUT —— 跳过：需要玩家交互
       · SKIP BINPUTS —— 跳过：需要玩家交互
       · SKIP BREAKBUTTON —— 跳过：需要玩家交互
@@ -312,11 +312,9 @@
       · SKIP FORCE_QUIT —— 跳过：控制流语句本身
       · SKIP FORCE_QUIT_AND_RESTART —— 跳过：控制流语句本身
       · SKIP GETMEMORYUSAGE —— 跳过：需要图形/音频/宿主
-      · SKIP GETTEXTSIZE —— 跳过：需要图形/音频/宿主
       · SKIP HTML_PRINT_ISLAND —— 跳过：需要图形/音频/宿主
       · SKIP HTML_PRINT_ISLAND_CLEAR —— 跳过：需要图形/音频/宿主
       · SKIP INPUTANY —— 跳过：需要玩家交互
-      · SKIP OCLEARLINE —— 跳过：非 C# 命令的伪名
       · SKIP ONEBINPUT —— 跳过：需要玩家交互
       · SKIP ONEBINPUTS —— 跳过：需要玩家交互
       · SKIP PLAYBGM —— 跳过：需要图形/音频/宿主
@@ -336,16 +334,14 @@
       · SKIP TRYCALLF —— 跳过：控制流语句本身
       · SKIP TRYCALLFORMF —— 跳过：控制流语句本身
       · SKIP UPDATECHECK —— 跳过：需要图形/音频/宿主
-  独立诊断契约（含xfail，不计成功值断言）：LCSVISASSI TOOLTIP_IMG
-  已有用例执行      ：50
-  跳过（未执行）    ：8
-    其中引擎桩（仅登记名字·留痕跳过，真实现待补全）：1
+  独立诊断契约（含xfail，不计成功值断言）：TOOLTIP_IMG
+  已有用例执行      ：49
+  跳过（未执行）    ：7
     其中 ERB 库（EE 附带 ERB 实现·引擎无需实现）：11 -> COLUMNBGCOLOR COLUMNCLEAR COLUMNCOLOR COLUMNCREATE COLUMNDIRECTION COLUMNMOVE COLUMNPRINT COLUMNPRINTL COLUMNPRINTW COLUMNRESIZE COLUMNWAIT
       （COLUMN 族 = COLUMN_LIB：CALL 形态由手写组 38 覆盖）
       · CALLSHARP —— 跳过：控制流语句本身
       · CLEARBGIMAGE —— 跳过：需要图形/音频/宿主
       · FORCE_BEGIN —— 跳过：控制流语句本身
-      · GETTEXTSIZE —— 跳过：需要图形/音频/宿主
       · HTML_PRINT_ISLAND —— 跳过：需要图形/音频/宿主
       · HTML_PRINT_ISLAND_CLEAR —— 跳过：需要图形/音频/宿主
       · REMOVEBGIMAGE —— 跳过：需要图形/音频/宿主

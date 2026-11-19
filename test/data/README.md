@@ -5,17 +5,17 @@
 
 命令与函数文档的 `## 结果输出` / `## 返回值` 可包含 `AUTO:BEGIN/END ret` 区域，由 `python3 test/gen_doc_sections.py` 依据 C# Creator/注册/指令实现和文档语义维护；`--check` 检查生成内容是否同步。源码找不到同名注册时明确标为未找到，不为伪名伪造实现。
 
-文档 `erb` 示例是事实源：`gen_doc_examples.py` 把所有非空示例纳入 `doc_smoke.tsv` 并放入组35执行；带 `; ==> int:`/`str:` 的赋值示例生成断言，无标注示例只执行不校验，不支持的期望形式会报错。`--check` 同步核对文档、清单、生成 ERB 并运行组35。详见 [`../../docs/uml/23-test-pipeline.puml`](../../docs/uml/23-test-pipeline.puml)。
+文档 `erb` 示例是事实源：`gen_doc_examples.py` 把可独立运行的示例纳入 `doc_smoke.tsv` 并放入组35执行；带 `; ==> int:`/`str:` 的赋值示例生成断言，无标注示例只执行不校验。依赖游戏状态或上下文的片段进入 `doc_examples.exceptions.tsv`（doc + 块序号 + 原因），不执行；当前 775 个示例中 109 个执行、666 个登记豁免，因此**同名条目的语义仍以 `doc_smoke.tsv` 的手写断言为准**。`--check` 同步核对文档、清单、生成 ERB 并运行组35。详见 [`../../docs/uml/23-test-pipeline.puml`](../../docs/uml/23-test-pipeline.puml)。
 
 ## 文档构成
 
 | 目录 | 文件数 | 内容 | 命名 |
 |---|---|---|---|
-| `commands/` | 276 | 引擎命令（语句）；另含 20 个与语句同名的式中函数（`SETTEXTBOX`、`GETTEXTBOX`、`GDRAWLINE`、`GDRAWTEXT`、`OUTPUTLOG`、`CLEARMEMORY`、`EXISTFUNCTION`、`FLOWINPUT`、`GETMEMORYUSAGE` 等） | `<命令名>.md`，如 `PRINT.md`、`ADDCHARA.md` |
+| `commands/` | 268 | 引擎命令（语句）；另含 20 个与语句同名的式中函数（`SETTEXTBOX`、`GETTEXTBOX`、`GDRAWLINE`、`GDRAWTEXT`、`OUTPUTLOG`、`CLEARMEMORY`、`EXISTFUNCTION`、`FLOWINPUT`、`GETMEMORYUSAGE` 等） | `<命令名>.md`，如 `PRINT.md`、`ADDCHARA.md` |
 | `functions/` | 251 | 式中函数（表达式内调用的函数）；249 个函数名 + `GROTATE` + 聚合示例 `文档冒烟示例.md` | `<函数名>.md`，如 `MAX.md`、`STRFIND.md` |
 | `language/` | 17 | 语言层主题（跨命令的语法与机制） | 中文主题名，如 `变量.md`、`预处理与定义.md` |
 
-合计 544 篇、约 4.7 万行、约 3.8 MB。命令列表覆盖 `BuiltInFunctionCode.cs` 枚举的**全部 304 个成员**
+合计 536 篇、约 4.6 万行、约 3.7 MB。命令列表覆盖 `BuiltInFunctionCode.cs` 枚举的**全部 304 个成员**
 （PRINT / PRINTSINGLE 族的 69 个后缀变体由 `PRINT.md`、`PRINTSINGLE.md` 两个基名文档统一覆盖，
 其余每个成员一篇）。
 
@@ -126,18 +126,27 @@
 `mode=skip` 的条目 = 仍跳过、note 即原因。要「消除」某条理由，就在复核清单/`_smoke_fix`
 批处理里把它改成 `call` 并给出可执行 snippet。
 
-### EE 清单中的伪名（已从清单移除）
+### 已删除的伪名（连同说明文档）
 
-早期版本的 `emuera_ee_cmds.txt` 里有 5 个名字并非真实命令，源自 Shift-JIS 编码下的文本切分；
-已从清单移除，对应的说明文档保留在 `commands/` 下：
+下列名字在 C# 参考树（`emuera.em/Emuera`，含注释与字符串）全树 **0 次出现**，
+不属于任何 Emuera 版本；早期清单/文档把它们当命令收录过。现已从 `emuera_ee_cmds.txt`、
+`doc_smoke.tsv`、`doc_examples.exceptions.tsv`、`_smoke_fix/*.out.tsv`、
+引擎的容忍桩（`ee_extension.cpp` 的 `kStubs`）和 `commands/` 里一并删除，
+判定依据留在此表，不再单独立文档：
 
-| 伪名 | 真实指向 |
+| 伪名 | 来源与真实指向 |
 |---|---|
-| `FSTRJOIN` | `STRJOIN`（式中函数） |
-| `FTOOLTIP_SETDURATION` | `TOOLTIP_SETDURATION` |
-| `STRJOIN1` | `STRJOIN`（同上的另一种切分） |
-| `TINPUTAWAIT` | 无此命令，来自「TINPUT 与 AWAIT 的挙動変更」一句 |
-| `TOOLTIP_EXTENSION` | 无此命令，是 EM 文档站的参考页名 |
+| `FSTRJOIN` | Shift-JIS 全角冒号被切成 `F` + `STRJOIN`；真实答案是式中函数 `STRJOIN` |
+| `STRJOIN1` | 「`STRJOIN` の第1引数」被误粘连；真实功能同 `STRJOIN` |
+| `FTOOLTIP_SETDURATION` | 同上一种切分；真实命令是 `TOOLTIP_SETDURATION` |
+| `TINPUTAWAIT` | readme「TINPUTとAWAITの挙動変更」一句被粘连；真实命令是 `TINPUT` 与 `AWAIT` |
+| `TOOLTIP_EXTENSION` | EM 文档站的**参考页名**（链接路径），不是命令；组内真实命令见 `TOOLTIP_CUSTOM.md` |
+| `GETTEXTSIZE` | EE readme 对 `GETTEXTBOX` 的笔误；文本测量是式中函数 `GGETTEXTSIZE` |
+| `LCSVISASSI` | 只在旧清单里，无权威签名与语义 |
+| `OCLEARLINE` | 同上；清行是 `CLEARLINE` |
+
+`emuera_std_*.txt` / `emuera_ee_cmds.txt` 由 `export_command_tables.py` 生成，
+`EE_DOC_ONLY` 现只保留 C# 确有同名注册的条目；这些幻影名不再计入覆盖名单。
 
 ### doc_smoke.tsv 语义期望列
 
@@ -151,7 +160,6 @@
 | 条目 | 状态 |
 |---|---|
 | `COLUMN*` 系列 11 条（`COLUMNCREATE`/`COLUMNPRINT` 等） | 本仓库无实现（EE 发行版以 ERB 库形式提供） |
-| `LCSVISASSI`、`OCLEARLINE`、`GETTEXTSIZE` | 无实现；`GETTEXTSIZE` 疑为 `GETTEXTBOX` 的文档笔误 |
 | `SAVEVAR`、`LOADVAR` | 已注册，但 `DoInstruction` 直接抛 `NotImplCodeEE` |
 | `REF`、`REFBYNAME` | 双重失效：实现抛 `NotImplCodeEE`，且解析侧同样不可用（1.815 起移除） |
 | `CHKVARDATA`、`CHKGLOBALDATA`、`FIND_VARDATA` | 注册行被注释，未注册 |

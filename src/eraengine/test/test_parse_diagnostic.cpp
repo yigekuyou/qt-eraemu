@@ -94,7 +94,7 @@ void TestParseDiagnostic::astBuilderEmitsUnknownInstruction() {
     QCOMPARE(line.errMes(), QStringLiteral("未识别的指令: NOTACOMMAND"));
 
     ParseDiagnostics bareDiagnostics;
-    const LogicalLine bare = AstBuilder::build(QStringLiteral("LCSVISASSI"), pos,
+    const LogicalLine bare = AstBuilder::build(QStringLiteral("NOT_A_STATEMENT"), pos,
                                                nullptr, {}, &bareDiagnostics);
     QVERIFY(bare.isError);
     QCOMPARE(bareDiagnostics.all().first().severity, DiagSeverity::Error);

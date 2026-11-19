@@ -100,7 +100,7 @@ TestCase {
         const lines = drawLines(screen);
         for (const line of lines) {
             compare(line.textFormat, Text.PlainText);
-            compare(line.font.family, engine.gui.fontName);
+            compare(line.font.family, engine.gui.consoleFontName);
             compare(line.font.pixelSize, engine.gui.fontSize);
             compare(line.height, screen.lineH);
             compare(line.width, line.parent.width);
@@ -146,6 +146,21 @@ TestCase {
             tryCompare(line, "width", 0);
             tryCompare(line, "text", "");
         }
+    }
+
+    // 网格字体：配置的字体在本机存在就原样用，不存在（Android 上没有 ＭＳ ゴシック）
+    // 退回 Monospace —— 等宽族的半角推进量一致，表格/制表位/按钮框才不会错位。
+    // SETFONT 是脚本显式加载字体，走 ConsoleBackend::setFontName，不经过这里。
+    function test_consoleFontFallsBackToMonospace() {
+        engine.gui.fontName = "DejaVu Sans";
+        compare(engine.gui.consoleFontName, "DejaVu Sans", "本机存在的字体原样使用");
+        engine.gui.fontName = "No Such Console Font 12345";
+        compare(engine.gui.consoleFontName, "Monospace", "缺失字体退回 Monospace");
+        engine.gui.fontName = "";
+        compare(engine.gui.consoleFontName, "Monospace", "空字体名也退回 Monospace");
+        // 设置对话框读写的是配置值本身，不受回退影响
+        engine.gui.fontName = "ＭＳ ゴシック";
+        compare(engine.gui.fontName, "ＭＳ ゴシック", "配置值保持原样");
     }
 
     function test_directoryLoadMode_data() {

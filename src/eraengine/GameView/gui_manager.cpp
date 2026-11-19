@@ -25,6 +25,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFontDatabase>
+#include <QGuiApplication>
 #include <QSaveFile>
 #include <QStringConverter>
 #include <QTextStream>
@@ -33,6 +34,14 @@
 namespace {
 // 窗口宽高的健全性上限（只挡荒唐值；下限是窗口的事，见 WindowController::targetWindowSize）
 constexpr int kMaxWindowSide = 20000;
+
+// 配置里的字体名在本机是否真的装了。QFontDatabase 必须在 QGuiApplication 之后
+// 访问（只有 QCoreApplication 时会 qFatal 中止进程），所以核心测试里不做判断、
+// 原样放行。
+bool fontFamilyAvailable(const QString& family) {
+    if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()) == nullptr) return true;
+    return QFontDatabase::families().contains(family, Qt::CaseInsensitive);
+}
 }  // namespace
 
 GuiManager::GuiManager(QObject* parent)
@@ -104,6 +113,15 @@ int GuiManager::saveToConfig(ConfigLoader& cfg) const {
     put(QStringLiteral("ウィンドウ幅"), QString::number(m_windowWidth));
     put(QStringLiteral("ウィンドウ高さ"), QString::number(m_windowHeight));
     return n;
+}
+
+// 网格字体：配置的字体（フォント名）本机存在就用它；不存在（Android 上没有
+// ＭＳ ゴシック）退回 Monospace —— 等宽族名的半角推进量一致，表格/制表位/按钮框
+// 才不会因为比例字体而错位。`SETFONT` 是脚本显式加载某字体的指令，走
+// ConsoleBackend::setFontName，不经过这里。
+QString GuiManager::consoleFontName() const {
+    if (m_fontName.isEmpty()) return QStringLiteral("Monospace");
+    return fontFamilyAvailable(m_fontName) ? m_fontName : QStringLiteral("Monospace");
 }
 
 // ---------------------------------------------------------------------------

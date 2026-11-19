@@ -3379,6 +3379,9 @@ int run_gui_manager(int argc, char* argv[]) {
         gui.loadFromConfig(cfg);
 
         check(gui.fontName() == QStringLiteral("Noto Sans CJK JP"), "字体从日文键读入");
+        // 无 QGuiApplication 时不查字体表（QFontDatabase 会中止进程），原样放行
+        check(gui.consoleFontName() == QStringLiteral("Noto Sans CJK JP"),
+              "无 GUI 时 consoleFontName 原样返回配置字体");
         check(gui.fontSize() == 24, "字号 24");
         check(gui.lineHeight() == 30, "行高 30");
         check(gui.tabWidth() == 4, "制表符宽度支持英文别名 TabWidth");

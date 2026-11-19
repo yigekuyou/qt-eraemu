@@ -52,7 +52,8 @@ Item {
     readonly property GuiManager  gui:  root.engine ? root.engine.gui : null
     readonly property color fore:  gui ? gui.foreColor : "#c0c0c0"
     readonly property color focusColor: gui ? gui.focusColor : "#ffff00"
-    readonly property string family: gui ? gui.fontName : ""
+    // 与控制台同源：配置字体本机不存在时退回 Monospace（GuiManager::consoleFontName）
+    readonly property string family: gui ? gui.consoleFontName : "Monospace"
     readonly property int  px:     gui ? gui.fontSize : 18
     readonly property real lineH:  px + 4
 

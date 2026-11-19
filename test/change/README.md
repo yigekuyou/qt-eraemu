@@ -57,3 +57,5 @@ CSV 加载、目录模式、Replace 消费与角色模板的修复及边界见 [
 Qt 以半角列近似 C# 默认 ＭＳ ゴシック 的推进量。ASCII、半角片假名和拉丁字母占一列，全角字占两列。折行沿字素边界切分，整段由 QML 排字。`PRINTC`、`PRINTLC`、FORM 宽度和 HTML 文本测宽使用同一套列宽。`PRINTC` 系列按 Shift-JIS 字节数计算初始填充，转码失败时按显示列补齐。左右对齐的字段上限都取 `PRINTCLENGTH`，与 EMv18 一致。
 
 Qt 保留可配置的制表位。比例字体、`GRAPHICS` 的宽度量化和 HTML 测宽里的图片尺寸仍有兼容差异。C# 的测宽实测见 [CSharp排版机制.md](../data/language/CSharp排版机制.md)。
+
+网格字体取配置的 `フォント名`；本机装了这个字体就用它，没有（Android 上就没有 ＭＳ ゴシック）就退回 `Monospace`：等宽族的半角推进量一致，靠空格对齐的表格、制表位和按钮框才不会因为比例字体而错位。回退只影响渲染，写回配置的仍是原字体名；`SETFONT` 是脚本显式加载某字体，走 `ConsoleBackend::setFontName`，不受这个回退影响。

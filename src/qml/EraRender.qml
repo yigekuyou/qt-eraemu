@@ -68,7 +68,7 @@ Item {
                 stageWidth: eraRender.stageWidth
                 stageHeight: eraRender.stageHeight
                 lineHeight: eraRender.engine ? eraRender.engine.gui.lineHeight : 22
-                fontName: eraRender.engine ? eraRender.engine.gui.fontName : ""
+                fontName: eraRender.engine ? eraRender.engine.gui.consoleFontName : "Monospace"
                 fontSize: eraRender.engine ? eraRender.engine.gui.fontSize : 16
                 foreColor: eraRender.engine ? eraRender.engine.gui.foreColor : "#e0e0e0"
                 focusColor: eraRender.engine ? eraRender.engine.gui.focusColor : "#ffff00"

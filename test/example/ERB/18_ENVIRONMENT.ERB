@@ -203,6 +203,7 @@ RETURN 17
 @TEST_ENV
 #DIM NONG
 #DIM PROBE
+#DIM TP_BEFORE
 
 PRINTL == 组17：环境 / 桩命令 ==
 
@@ -265,6 +266,34 @@ SKIPLOG 0
 CALL ASSERT_EQ, MESSKIP(), 0, @"SKIPLOG 0 -> MESSKIP() = 0"
 NONG += RESULT
 CALL ASSERT_EQ, MOUSESKIP(), 0, @"MOUSESKIP_RESET_0"
+NONG += RESULT
+
+;---- EE 工具提示族（TOOLTIP_*）：引擎只把值转给宿主 ----
+; C# Instraction.Child.cs:2858-3010 全是「设定 WinForms ToolTip 的属性」，
+; 气泡本身由宿主窗口绘制，ERB 侧不可见。可在 ERB 侧锁定的只有：
+;   ① 指令被接受并执行完毕 —— 不改显示行、脚本继续往下走；
+;   ② 参数个数在运行期校验 —— 负向夹具见 doc_smoke 的 err: 行
+;      （TOOLTIP_IMG 0 参「参数过少」、TOOLTIP_SETCOLOR 3 参「参数过多」）。
+; 这里锁 ①，顺带把整族（含 TOOLTIP_IMG）从「零执行」变成「执行过」；
+; 宿主属性值本身仍只能由 QML/console_backend 层断言。
+TP_BEFORE = LINECOUNT
+TOOLTIP_IMG 1
+TOOLTIP_IMG 0
+TOOLTIP_IMG 123456
+TOOLTIP_IMG -7
+TOOLTIP_FORMAT 1
+TOOLTIP_CUSTOM 1
+TOOLTIP_SETDELAY 100
+TOOLTIP_SETDURATION 500
+TOOLTIP_SETFONTSIZE 12
+TOOLTIP_SETFONT "Noto Sans"
+TOOLTIP_SETCOLOR 0, 0
+CALL ASSERT_EQ, LINECOUNT - TP_BEFORE, 0, @"TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE"
+NONG += RESULT
+; 工具提示状态不得污染后续普通输出
+CLEARLINE LINECOUNT + 1
+PRINTL 工具提示之后仍可正常输出
+CALL ASSERT_EQ, STRFIND(HTML_GETPRINTEDSTR(0), "工具提示之后仍可正常输出") >= 0, 1, @"TOOLTIP_DOES_NOT_AFFECT_PRINT"
 NONG += RESULT
 RETURN NONG
 

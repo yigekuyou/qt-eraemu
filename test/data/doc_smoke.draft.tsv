@@ -527,6 +527,7 @@ WAITANYKEY	cmd	skip		文档未给出可合成的调用
 WEND	cmd	skip		可能陷入无限循环
 WHILE	cmd	skip		可能陷入无限循环
 CSV文件	language	skip		文档未给出可合成的调用
+CSharp排版机制	language	skip		文档未给出可合成的调用
 CSharp绘制机制	language	skip		文档未给出可合成的调用
 CSharp默认配置	language	skip		文档未给出可合成的调用
 ERB结构与函数	language	skip		文档未给出可合成的调用

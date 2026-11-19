@@ -502,7 +502,7 @@ PRINTCD	cmd	skip		跳过：需要图形/音频/宿主；由组12覆盖（PRINTCD
 PRINTCK	cmd	skip		跳过：需要图形/音频/宿主；由组12覆盖（PRINTCK_RIGHT_ALIGN）			
 PRINTDATA	cmd	skip		跳过：需要图形/音频/宿主；由组23覆盖（PRINTDATA 不自动换行（+PRINTL 恰 1 逻辑行））			
 PRINTDATAD	cmd	skip		跳过：需要图形/音频/宿主；由组2V覆盖（PRINTDATAD_IGNORES_SETCOLOR）			
-PRINTDATADL	cmd	skip		跳过：需要图形/音频/宿主；引擎侧不测（D 与 L 两个成员已分别由组2V 的 PRINTDATAD / PRINTDATAKL 断言，组合成员本身无独立语义）			
+PRINTDATADL	cmd	skip		跳过：需要图形/音频/宿主；由组2覆盖（PRINTDATADL_ADDS_ONE_LOGICAL_LINE）			
 PRINTDATADW	cmd	skip		跳过：需要玩家交互；由组23覆盖（PRINTDATADW_SINGLE_INDEX_0）	1 个数值（回车确认，填 0 即可；W＝显示后换行再等一次回车）		
 PRINTDATAK	cmd	skip		跳过：需要图形/音频/宿主；由组2V覆盖（PRINTDATAK_WITHOUT_L_KEEPS_LINE_COUNT）			
 PRINTDATAKL	cmd	skip		跳过：需要图形/音频/宿主；由组2V覆盖（PRINTDATAKL_ADDS_ONE_LOGICAL_LINE）			
@@ -590,15 +590,15 @@ TINPUTAWAIT	cmd	skip		跳过：非 C# 命令的伪名；无对应实现
 TINPUTS	cmd	skip		跳过：需要玩家交互；由组11覆盖（TINPUTS_TIMEOUT_DEFVAL）			
 TONEINPUT	cmd	skip		跳过：需要玩家交互；由组11覆盖（TONEINPUT_TIMEOUT_NEG1）			
 TONEINPUTS	cmd	skip		跳过：需要玩家交互；由组11覆盖（TONEINPUTS_TIMEOUT_D）			
-TOOLTIP_CUSTOM	cmd	skip		跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）			
-TOOLTIP_EXTENSION	cmd	skip		跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）			
-TOOLTIP_FORMAT	cmd	skip		跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）			
-TOOLTIP_IMG	cmd	skip		跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）			
-TOOLTIP_SETCOLOR	cmd	skip		跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）			
-TOOLTIP_SETDELAY	cmd	skip		跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）			
-TOOLTIP_SETDURATION	cmd	skip		跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）			
-TOOLTIP_SETFONT	cmd	skip		跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）			
-TOOLTIP_SETFONTSIZE	cmd	skip		跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）			
+TOOLTIP_CUSTOM	cmd	skip		跳过：需要图形/音频/宿主；由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）			
+TOOLTIP_EXTENSION	cmd	skip		跳过：需要图形/音频/宿主；由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）			
+TOOLTIP_FORMAT	cmd	skip		跳过：需要图形/音频/宿主；由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）			
+TOOLTIP_IMG	error	call	TOOLTIP_IMG	TOOLTIP_IMG 至少 1 个参数（C# 参数检查）；正路径由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）		err:参数过少	
+TOOLTIP_SETCOLOR	cmd	skip		跳过：需要图形/音频/宿主；由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）			
+TOOLTIP_SETDELAY	cmd	skip		跳过：需要图形/音频/宿主；由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）			
+TOOLTIP_SETDURATION	cmd	skip		跳过：需要图形/音频/宿主；由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）			
+TOOLTIP_SETFONT	cmd	skip		跳过：需要图形/音频/宿主；由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）			
+TOOLTIP_SETFONTSIZE	cmd	skip		跳过：需要图形/音频/宿主；由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）			
 TRYCALL	cmd	skip		跳过：控制流语句本身；由组4覆盖			
 TRYCALLF	cmd	skip		跳过：控制流语句本身；由组55覆盖			
 TRYCALLFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖			
@@ -858,6 +858,7 @@ LANG_CONFIG_FILE	language	skip		配置文件.md：装载期语义；配置装载
 LANG_COMPAT_TIMELINE	language	skip		兼容性与版本.md：差异清单/版本时间线/术语表没有独立的可执行语义；提到的行为分散在 变量、表达式、语句与复合语句、内置流程 各篇，由组35 对应条目断言			
 LANG_CSHARP_DRAWING	language	skip		CSharp绘制机制.md：描述 C# 参考树的 System.Drawing/TextRenderer 绘制路径；本移植用 QML 渲染，无一一对应的可观察语义			
 LANG_CSHARP_DEFAULT_CONFIG	language	skip		CSharp默认配置.md：C# 参考树 ConfigData.setDefault 的默认值清单；移植侧由宿主 config 决定，ERB 侧不可观察			
+LANG_CSHARP_LAYOUT_HALFWIDTH_UNIT	language	call	CVTMP = HTML_STRINGLEN("A全") == 3	CSharp排版机制.md#一、量纲：C# 内部按像素排版；Qt 侧折算为半角字符宽（全角 = 2），同组 6C 的 HTML_STRINGLEN_CJK_IS_TWO_HALFWIDTH		int:1	
 LANG_BEGIN_UNKNOWN_KEYWORD	error	call	BEGIN NOSUCH_STATE	data/language/内置流程.md#BEGIN 与流程切换：关键字限 {SHOP,TRAIN,AFTERTRAIN,ABLUP,TURNEND,FIRST,TITLE}，否则抛 InvalidBeginArg		err:未定义	
 LANG_DOTRAIN_OUTSIDE_TRAIN	error	call	DOTRAIN 1	data/language/内置流程.md#连续调教 CALLTRAIN / DOTRAIN：只在训练流程的特定状态可用，否则抛 CanNotUseDotrainHere		err:不能在此位置执行	
 DOC_EXAMPLE_CLEARBIT_1	cmd	call	Y = 255\nCLEARBIT Y, 0, 1   ; 把 Y 的第 0、1 位清零 → Y = 252\nRESULT = Y\n;等价于 Y &= ~(1 << 0)；Y &= ~(1 << 1)	test/data/commands/CLEARBIT.md 示例 1；期望来源：文档示例		int:252	

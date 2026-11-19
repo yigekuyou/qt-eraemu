@@ -2923,7 +2923,7 @@ NONG += RESULT
 ; DOC_SMOKE PRINTDATAD cmd skip
 ; SKIP PRINTDATAD —— 跳过：需要图形/音频/宿主；由组2V覆盖（PRINTDATAD_IGNORES_SETCOLOR）
 ; DOC_SMOKE PRINTDATADL cmd skip
-; SKIP PRINTDATADL —— 跳过：需要图形/音频/宿主；引擎侧不测（D 与 L 两个成员已分别由组2V 的 PRINTDATAD / PRINTDATAKL 断言，组合成员本身无独立语义）
+; SKIP PRINTDATADL —— 跳过：需要图形/音频/宿主；由组2覆盖（PRINTDATADL_ADDS_ONE_LOGICAL_LINE）
 ; DOC_SMOKE PRINTDATADW cmd skip
 ; SKIP PRINTDATADW —— 跳过：需要玩家交互；由组23覆盖（PRINTDATADW_SINGLE_INDEX_0）
 ; DOC_SMOKE PRINTDATAK cmd skip
@@ -3253,23 +3253,21 @@ NONG += RESULT
 ; DOC_SMOKE TONEINPUTS cmd skip
 ; SKIP TONEINPUTS —— 跳过：需要玩家交互；由组11覆盖（TONEINPUTS_TIMEOUT_D）
 ; DOC_SMOKE TOOLTIP_CUSTOM cmd skip
-; SKIP TOOLTIP_CUSTOM —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
+; SKIP TOOLTIP_CUSTOM —— 跳过：需要图形/音频/宿主；由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）
 ; DOC_SMOKE TOOLTIP_EXTENSION cmd skip
-; SKIP TOOLTIP_EXTENSION —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
+; SKIP TOOLTIP_EXTENSION —— 跳过：需要图形/音频/宿主；由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）
 ; DOC_SMOKE TOOLTIP_FORMAT cmd skip
-; SKIP TOOLTIP_FORMAT —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
-; DOC_SMOKE TOOLTIP_IMG cmd skip
-; SKIP TOOLTIP_IMG —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
+; SKIP TOOLTIP_FORMAT —— 跳过：需要图形/音频/宿主；由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）
 ; DOC_SMOKE TOOLTIP_SETCOLOR cmd skip
-; SKIP TOOLTIP_SETCOLOR —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
+; SKIP TOOLTIP_SETCOLOR —— 跳过：需要图形/音频/宿主；由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）
 ; DOC_SMOKE TOOLTIP_SETDELAY cmd skip
-; SKIP TOOLTIP_SETDELAY —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
+; SKIP TOOLTIP_SETDELAY —— 跳过：需要图形/音频/宿主；由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）
 ; DOC_SMOKE TOOLTIP_SETDURATION cmd skip
-; SKIP TOOLTIP_SETDURATION —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
+; SKIP TOOLTIP_SETDURATION —— 跳过：需要图形/音频/宿主；由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）
 ; DOC_SMOKE TOOLTIP_SETFONT cmd skip
-; SKIP TOOLTIP_SETFONT —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
+; SKIP TOOLTIP_SETFONT —— 跳过：需要图形/音频/宿主；由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）
 ; DOC_SMOKE TOOLTIP_SETFONTSIZE cmd skip
-; SKIP TOOLTIP_SETFONTSIZE —— 跳过：需要图形/音频/宿主；引擎侧不测（tooltip 是宿主窗口的自绘气泡，引擎侧只把这些值转给宿主）
+; SKIP TOOLTIP_SETFONTSIZE —— 跳过：需要图形/音频/宿主；由组17覆盖（TOOLTIP_FAMILY_TOUCHES_NO_DISPLAY_LINE）
 ; DOC_SMOKE TRYCALL cmd skip
 ; SKIP TRYCALL —— 跳过：控制流语句本身；由组4覆盖
 ; DOC_SMOKE TRYCALLF cmd skip
@@ -3580,6 +3578,11 @@ NONG += RESULT
 ; DOC_SMOKE LANG_CSHARP_DEFAULT_CONFIG language skip
 ; SOURCE test/data/language/CSharp默认配置.md# C# 参考树 ConfigData.setDefault 的默认值清单；移植侧由宿主 config 决定，ERB 侧不可观察
 ; SKIP LANG_CSHARP_DEFAULT_CONFIG —— CSharp默认配置.md：C# 参考树 ConfigData.setDefault 的默认值清单；移植侧由宿主 config 决定，ERB 侧不可观察
+; DOC_SMOKE LANG_CSHARP_LAYOUT_HALFWIDTH_UNIT language call
+; SOURCE test/data/language/CSharp排版机制.md# 一、量纲：C# 内部按像素排版；Qt 侧折算为半角字符宽（全角 = 2），同组 6C 的 HTML_STRINGLEN_CJK_IS_TWO_HALFWIDTH
+CVTMP = HTML_STRINGLEN("A全") == 3
+CALL ASSERT_EQ(CVTMP, 1, "LANG_CSHARP_LAYOUT_HALFWIDTH_UNIT")
+NONG += RESULT
 ; DOC_EXAMPLE DOC_EXAMPLE_表达式_5 language call
 ; SOURCE test/data/language/表达式.md# test/data/language/表达式.md 示例 5；期望来源：文档示例
 CVTMP = ABS(-5)
@@ -4762,6 +4765,10 @@ NONG += RESULT
 ; NEGATIVE REFBYNAME: expected error containing 格式错误
 ; ISOLATED_FIXTURE REFBYNAME err:格式错误
 ;   REFBYNAME DOC_REF, "DOC_SRC"
+; DOC_SMOKE TOOLTIP_IMG error call
+; NEGATIVE TOOLTIP_IMG: expected error containing 参数过少
+; ISOLATED_FIXTURE TOOLTIP_IMG err:参数过少
+;   TOOLTIP_IMG
 ; DOC_SMOKE LOG_NONPOSITIVE_X error call
 ; NEGATIVE LOG_NONPOSITIVE_X: expected error containing 0或0以下的值
 ; ISOLATED_FIXTURE LOG_NONPOSITIVE_X err:0或0以下的值

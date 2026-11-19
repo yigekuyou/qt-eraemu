@@ -162,18 +162,14 @@
       · SKIP WAITANYKEY —— 跳过：需要玩家交互
       · SKIP WEND —— 跳过：控制流语句本身
       · SKIP WHILE —— 跳过：控制流语句本身
-  已有用例执行      ：210
-  跳过（未执行）    ：10
+  已有用例执行      ：242
+  跳过（未执行）    ：6
       · BAR —— 跳过：需要图形/音频/宿主
       · BARL —— 跳过：需要图形/音频/宿主
       · DRAWLINEFORM —— 跳过：需要图形/音频/宿主
       · LOADGAME —— 跳过：需要玩家交互
-      · PRINTDATADL —— 跳过：需要图形/音频/宿主
       · RETURNFORM —— 跳过：控制流语句本身
       · SAVEGAME —— 跳过：需要玩家交互
-      · TOOLTIP_SETCOLOR —— 跳过：需要图形/音频/宿主
-      · TOOLTIP_SETDELAY —— 跳过：需要图形/音频/宿主
-      · TOOLTIP_SETDURATION —— 跳过：需要图形/音频/宿主
   PRINT 族后缀变体  ：72（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## Emuera 原版式中函数（269 条）
@@ -292,7 +288,7 @@
   PRINT 族后缀变体  ：0（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## EmueraEE 扩展命令（59 条）
-  doc_smoke asserted/called/skip：6/0/48
+  doc_smoke asserted/called/skip：7/0/47
       · SKIP BINPUT —— 跳过：需要玩家交互
       · SKIP BINPUTS —— 跳过：需要玩家交互
       · SKIP BREAKBUTTON —— 跳过：需要玩家交互
@@ -335,15 +331,14 @@
       · SKIP STOPSOUND —— 跳过：需要图形/音频/宿主
       · SKIP TOOLTIP_CUSTOM —— 跳过：需要图形/音频/宿主
       · SKIP TOOLTIP_FORMAT —— 跳过：需要图形/音频/宿主
-      · SKIP TOOLTIP_IMG —— 跳过：需要图形/音频/宿主
       · SKIP TOOLTIP_SETFONT —— 跳过：需要图形/音频/宿主
       · SKIP TOOLTIP_SETFONTSIZE —— 跳过：需要图形/音频/宿主
       · SKIP TRYCALLF —— 跳过：控制流语句本身
       · SKIP TRYCALLFORMF —— 跳过：控制流语句本身
       · SKIP UPDATECHECK —— 跳过：需要图形/音频/宿主
-  独立诊断契约（含xfail，不计成功值断言）：LCSVISASSI
-  已有用例执行      ：45
-  跳过（未执行）    ：13
+  独立诊断契约（含xfail，不计成功值断言）：LCSVISASSI TOOLTIP_IMG
+  已有用例执行      ：50
+  跳过（未执行）    ：8
     其中引擎桩（仅登记名字·留痕跳过，真实现待补全）：1
     其中 ERB 库（EE 附带 ERB 实现·引擎无需实现）：11 -> COLUMNBGCOLOR COLUMNCLEAR COLUMNCOLOR COLUMNCREATE COLUMNDIRECTION COLUMNMOVE COLUMNPRINT COLUMNPRINTL COLUMNPRINTW COLUMNRESIZE COLUMNWAIT
       （COLUMN 族 = COLUMN_LIB：CALL 形态由手写组 38 覆盖）
@@ -355,15 +350,10 @@
       · HTML_PRINT_ISLAND_CLEAR —— 跳过：需要图形/音频/宿主
       · REMOVEBGIMAGE —— 跳过：需要图形/音频/宿主
       · SETBGIMAGE —— 跳过：需要图形/音频/宿主
-      · TOOLTIP_CUSTOM —— 跳过：需要图形/音频/宿主
-      · TOOLTIP_FORMAT —— 跳过：需要图形/音频/宿主
-      · TOOLTIP_IMG —— 跳过：需要图形/音频/宿主
-      · TOOLTIP_SETFONT —— 跳过：需要图形/音频/宿主
-      · TOOLTIP_SETFONTSIZE —— 跳过：需要图形/音频/宿主
   PRINT 族后缀变体  ：5（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## 语言特性（doc_smoke）
-  asserted/called/skip：35/0/4
+  asserted/called/skip：36/0/4
   · asserted A1_DIMS_DEFAULT
   · asserted A2_MULTIDIM_WRITE_READ
   · asserted A3_INDEX_INDEPENDENCE
@@ -393,6 +383,7 @@
   · asserted LANG_XML_TOSTR_OUTERXML
   · asserted LANG_XML_KEY_INT_STRING_SAME
   · asserted LANG_XML_GET_COUNT
+  · asserted LANG_CSHARP_LAYOUT_HALFWIDTH_UNIT
   · asserted DOC_EXAMPLE_表达式_5
   · asserted DOC_EXAMPLE_表达式_6
   · asserted DOC_EXAMPLE_表达式解析边界_2

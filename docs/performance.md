@@ -120,3 +120,61 @@ python3 test/bench_startup.py build/gcc-release/appemuera --runs 9 --game test/e
 Release 日志计数失败（首次全量运行缺失的 test_erbblocks 可执行程序补建后通过）。
 `appemuera_qmllint` 对修改后的 AudioPlayers 无告警，但整体目标仍因已有的
 `Console.qml` 中 `id: layer` 遮蔽 Item.layer 告警而失败。
+
+## PRINT：AST、C++ 控制台与 UI 模型（2026-11-20）
+
+打印链路为 `ScriptRunner → ExecutionEngine → consolePrint → ConsoleBackend →
+文档/舞台模型 → Console.qml / ConsoleBlock.qml`。这轮保留输出信号、模型通知、
+按钮世代、等待输入和 Unicode 字素语义，缩短前半段：
+
+- PRINT 提前分派，后缀只解析一次；解析用 QStringView 切片，避免创建子字符串。
+  单片段打印模板直接取得结果，字面量打印不再设置表达式求值器。
+- 普通单 span、无左方括号的文本直接形成非按钮段；多 span 仍整体分析，
+  允许按钮的 `[7]` 分散在多条 PRINT 中。
+- 可打印 ASCII 使用一字符一列的测量路径；中文、组合字符、代理对、控制字符
+  继续走原有字素边界计算，tab 继续按当前位置展开。
+- 区块生成时直接填好模型行地址，缓存仅保存一份投影，避免先构造内容 map、
+  再为添加地址触发整份 map 的写时复制。历史裁剪时仍重新绑定地址，旧快照不变。
+  普通非按钮行不再生成点击身份字符串。
+
+新增可复现基准：
+
+```sh
+cmake --build --preset gcc-release --target bench_print
+build/gcc-release/src/eraengine/bench_print 15
+```
+
+每项打印 10,000 行，预热一次、取 15 次中位数；开启生产使用的自动折行。
+AST 案例先完成装载、解析和绑定，计时包含真实 REPEAT/REND、PRINT 和 RETURN；
+纯 C++ 案例直接调用控制台。所有案例检查每次输出文本和输出次数，控制台案例
+还核对首末行与总行数。UI 模型案例每 128 行发布一次，最后补一次 flush，
+历史容量大于输出量。**这不是实际 QML 绘制或首帧延迟基准，也没有覆盖历史满容量滚动。**
+
+基线 `18c7533`，本机 GCC 16.2.1、Qt 6.12.0、Release `-O3 -DNDEBUG`，LTO 关闭。
+基线库在修改前构建保存；同一份基准分别用各自版本的头文件编译并链接对应库。
+两者绑定同一 CPU 核，按基线/候选/候选/基线顺序运行。以下为第一对中位数，
+第二对结果方向一致；本机仍运行其他桌面程序，数值只代表这个工作负载。
+
+| 路径（10,000 行） | 基线 ms | 优化后 ms |
+| --- | ---: | ---: |
+| AST PRINTL → 信号接收 | 12.793 | 10.033 |
+| AST PRINTFORML → 信号接收 | 38.600 | 35.188 |
+| C++ 控制台，ASCII | 11.057 | 6.816 |
+| C++ 控制台，中文混排 | 10.049 | 9.538 |
+| C++ 控制台 + UI 模型 | 81.638 | 58.954 |
+| AST PRINTL + UI 模型 | 95.318 | 70.550 |
+| AST PRINTFORML + UI 模型 | 121.386 | 96.227 |
+
+PRINTFORML 使用 `Status {123 + COUNT - COUNT}: ready`，保留运行时变量求值；
+普通文本为 `Status 123: ready`，中文文本为 `状态 123：准备就绪`。
+动态 PRINTFORMS 的二次 FORM 解析没有在这轮缓存，避免改变动态值和求值语义。
+
+验证：Release 构建通过；suite_console、suite_language、suite_flow、test_qml_console
+通过；test_unified 的全部 32 个脚本场景通过。新增 C++ 回归检查跨 PRINT 的按钮核、
+裁头后的行地址、稳定点击身份及旧投影快照不被改写。现有测试覆盖 tab、Unicode、
+折行、HTML、图片、PRINTN、PRINTW、SKIPDISP 与 DEBUGPRINT。
+
+后续值得单独测量：满容量日志裁剪仍会从首行重建模型地址，QML 每个可见文本
+span 仍有 Text / TextMetrics 对象。当前 QML 已有 ListView 委托复用和延迟跟随滚动，
+不能把 C++ 模型加速直接换算成帧率提升。重复排版测量也仍存在，但需要连同 tab、
+绝对定位 span、字号变化及续行失效规则一起设计，未在本轮引入几何缓存。

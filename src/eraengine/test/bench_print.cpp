@@ -1,0 +1,128 @@
+/*
+ * emuera —— Emuera（ERB 脚本引擎）的 Qt6 + QML/C++ 移植
+ * Copyright (C) 2026  yigekuyou
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#include <QCoreApplication>
+#include <QDebug>
+#include <QElapsedTimer>
+#include <algorithm>
+#include <cstdio>
+#include <vector>
+
+#include "ast/expression_evaluator.h"
+#include "console_backend.h"
+#include "era_parse_table.h"
+#include "execution_engine.h"
+#include "process_state.h"
+#include "script_runner.h"
+#include "variable_storage.h"
+
+// One warmup followed by the requested number of samples; report the median.
+// AST cases include the real REPEAT/REND runner, but exclude loading and entry
+// selection. UI-model cases publish every 128 lines and once at the end; they
+// do not instantiate QML or measure rendering. No wall-clock threshold is used.
+namespace {
+constexpr int lineCount = 10000;
+constexpr int frameLines = 128;
+
+bool run(const char* label, const QString& command, const QString& text,
+         bool useConsole, bool publish, int samples)
+{
+    VariableStorage storage;
+    ProcessState state;
+    EraParseTable table(&state);
+    ExpressionEvaluator evaluator;
+    ExecutionEngine engine(&storage);
+    table.setVariableStorage(&storage);
+    table.setExpressionEvaluator(&evaluator);
+    engine.setParseTable(&table);
+    engine.setExpressionEvaluator(&evaluator);
+    ScriptRunner runner(&table, &engine, &state, &storage);
+    runner.setExpressionEvaluator(&evaluator);
+    runner.setStepLimit(lineCount * 4);
+    const auto script = QStringLiteral("BENCH_PRINT.ERB");
+    const auto entry = QStringLiteral("BENCH_PRINT");
+    if (!command.isEmpty()) {
+        const QStringList source{QStringLiteral("@BENCH_PRINT"),
+                                 QStringLiteral("REPEAT %1").arg(lineCount), command,
+                                 QStringLiteral("REND"), QStringLiteral("RETURN")};
+        if (!table.loadScript(script, table.buildScriptAst(script, source))) return false;
+        table.markLoadComplete();
+        const auto* loaded = table.script(script);
+        if (!loaded || std::any_of(loaded->lines.cbegin(), loaded->lines.cend(),
+                                   [](const auto& line) { return line.isError; })) return false;
+    }
+
+    std::vector<qint64> durations;
+    for (int sample = 0; sample <= samples; ++sample) {
+        ConsoleBackend console;
+        console.setWrappingEnabled(true);
+        console.setMaxLog(lineCount + 100);
+        console.setStageMode(publish);
+        int emitted = 0;
+        bool valid = true;
+        const auto output = [&](const QString& body, bool newline) {
+            ++emitted;
+            if (!newline || body != text) valid = false;
+            if (useConsole) {
+                console.print(body);
+                console.newline();
+                if (publish && emitted % frameLines == 0) console.flush();
+            }
+        };
+        QObject::connect(&engine, &ExecutionEngine::consolePrint, &console, output);
+        QObject::connect(&engine, &ExecutionEngine::errorOccurred, &console,
+                         [&](const QString& error) { valid = false; qCritical() << error; });
+        QObject::connect(&runner, &ScriptRunner::errorOccurred, &console,
+                         [&](const QString& error) { valid = false; qCritical() << error; });
+
+        if (!command.isEmpty()) table.setEntryPoint(entry);
+        QElapsedTimer timer;
+        timer.start();
+        if (command.isEmpty()) {
+            for (int row = 0; row < lineCount; ++row) output(text, true);
+        } else if (runner.runToCompletion() != ExecState::Halt) {
+            valid = false;
+        }
+        if (publish) console.flush();
+        const qint64 elapsed = timer.nsecsElapsed();
+        if (!valid || emitted != lineCount) return false;
+        if (useConsole && (console.lineCount() != lineCount
+                           || console.lineText(0) != text
+                           || console.lineText(lineCount - 1) != text)) return false;
+        if (publish && console.documentModel()->rowCount() != lineCount) return false;
+        if (sample > 0) durations.push_back(elapsed);
+    }
+    std::sort(durations.begin(), durations.end());
+    std::printf("%-27s %8.3f ms / %d lines\n", label,
+                durations[durations.size() / 2] / 1e6, lineCount);
+    return true;
+}
+} // namespace
+
+int main(int argc, char** argv)
+{
+    QCoreApplication app(argc, argv);
+    bool ok = true;
+    const int samples = argc == 2 ? app.arguments().at(1).toInt(&ok) : 7;
+    if (argc > 2 || !ok || samples <= 0) {
+        qCritical() << "Usage: bench_print [positive samples]";
+        return 1;
+    }
+    const auto text = QStringLiteral("Status 123: ready");
+    const auto cjk = QStringLiteral("状态 123：准备就绪");
+    const auto literal = QStringLiteral("PRINTL ") + text;
+    const auto form = QStringLiteral("PRINTFORML Status {123 + COUNT - COUNT}: ready");
+    if (!run("AST PRINTL, signal", literal, text, false, false, samples)
+        || !run("AST PRINTFORML, signal", form, text, false, false, samples)
+        || !run("C++ console, ASCII", {}, text, true, false, samples)
+        || !run("C++ console, CJK", {}, cjk, true, false, samples)
+        || !run("C++ console + UI model", {}, text, true, true, samples)
+        || !run("AST PRINTL + UI model", literal, text, true, true, samples)
+        || !run("AST PRINTFORML + UI model", form, text, true, true, samples)) {
+        qCritical() << "Benchmark output verification failed";
+        return 1;
+    }
+    return 0;
+}

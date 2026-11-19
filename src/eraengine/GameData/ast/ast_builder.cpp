@@ -234,22 +234,22 @@ AstBuilder::PrintArgInfo AstBuilder::printInfo(const QString& upperName) {
     }
 
     // C#: StringStream st(name); st.Jump(5/*PRINT*/);
-    QString rest;
+    QStringView rest(upperName);
     if (upperName.startsWith(QLatin1String("PRINTSINGLE"))) {
         info.mode = PrintArgMode::Literal;      // PRINT_SINGLE + EXTENDED
         info.single = true;
-        rest = upperName.mid(11);
+        rest = rest.sliced(11);
     } else if (upperName.startsWith(QLatin1String("PRINT"))) {
-        rest = upperName.mid(5);
+        rest = rest.sliced(5);
     } else if (upperName.startsWith(QLatin1String("DEBUGPRINTSINGLE"))) {
         info.mode = PrintArgMode::Literal;      // DEBUGPRINT_SINGLE + EXTENDED
-        rest = upperName.mid(16);
+        rest = rest.sliced(16);
     } else if (upperName.startsWith(QLatin1String("DEBUGPRINT"))) {
         // DEBUGPRINT 族与 PRINT 族同一套后缀规则（DEBUGPRINT[V|S|FORM|FORMS][L|W|C|K|D]）。
         // 不识别的话实参会被当**表达式**归约：`DEBUGPRINTL 米吉多拉翁モードon(フラグ)`
         // 这种纯调试文本会被判成「未定义的函数」，且 DEBUGPRINTFORML {…} 的
         // 格式化串语义也拿不到。
-        rest = upperName.mid(10);
+        rest = rest.sliced(10);
     } else {
         return info;                            // NotPrint
     }
@@ -264,16 +264,16 @@ AstBuilder::PrintArgInfo AstBuilder::printInfo(const QString& upperName) {
     if (rest.startsWith(QLatin1String("FORMS"))) {
         info.mode = PrintArgMode::StrExpression;
         info.forms = true;
-        rest = rest.mid(5);
+        rest = rest.sliced(5);
     } else if (rest.startsWith(QLatin1String("FORM"))) {
         info.mode = PrintArgMode::FormStr;
-        rest = rest.mid(4);
+        rest = rest.sliced(4);
     } else if (rest.startsWith(QLatin1Char('V'))) {
         info.mode = PrintArgMode::PrintV;
-        rest = rest.mid(1);
+        rest = rest.sliced(1);
     } else if (rest.startsWith(QLatin1Char('S'))) {
         info.mode = PrintArgMode::StrExpression;
-        rest = rest.mid(1);
+        rest = rest.sliced(1);
     } else {
         info.mode = PrintArgMode::Literal;
     }
@@ -282,30 +282,30 @@ AstBuilder::PrintArgInfo AstBuilder::printInfo(const QString& upperName) {
     if (rest.startsWith(QLatin1String("LC"))) {
         info.clearPad = true;
         info.padLeft = false;
-        rest = rest.mid(2);
+        rest = rest.sliced(2);
     } else if (rest.startsWith(QLatin1Char('C'))) {
         info.clearPad = true;
         info.padLeft = true;
-        rest = rest.mid(1);
+        rest = rest.sliced(1);
     }
-    if (rest.startsWith(QLatin1Char('K'))) rest = rest.mid(1);
+    if (rest.startsWith(QLatin1Char('K'))) rest = rest.sliced(1);
     if (rest.startsWith(QLatin1Char('D'))) {
         info.debug = true;
-        rest = rest.mid(1);
+        rest = rest.sliced(1);
     }
     // N publishes an unfinished display row before waiting (C# IsLineEnd=false).
     if (rest.startsWith(QLatin1Char('N'))) {
         info.continueLine = true;
         info.waitInput = true;
-        rest = rest.mid(1);
+        rest = rest.sliced(1);
     }
     if (rest.startsWith(QLatin1Char('L'))) {
         info.newline = true;
-        rest = rest.mid(1);
+        rest = rest.sliced(1);
     } else if (rest.startsWith(QLatin1Char('W'))) {
         info.newline = true;
         info.waitInput = true;
-        rest = rest.mid(1);
+        rest = rest.sliced(1);
     }
     if (!rest.isEmpty()) return PrintArgInfo{};   // 后缀没吃干净 -> 不是 PRINT 族
     return info;

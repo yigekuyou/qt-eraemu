@@ -216,6 +216,26 @@ int run_console_backend(int argc, char* argv[]) {
     qDebug() << "ConsoleBackend test";
     qDebug() << "===================";
 
+    // Cached model projections must not mutate snapshots held by QML on trim.
+    {
+        ConsoleBackend c;
+        c.setMaxLog(2);
+        c.setStageMode(true);
+        c.print("discard"); c.newline();
+        c.print("["); c.setColor(Qt::red); c.print("7] choice"); c.newline();
+        c.flush();
+        const QVariantMap oldBlock = c.lineBlocks(1).first().toMap();
+        const QString identity = oldBlock.value("clickIdentity").toString();
+        check(oldBlock.value("isButton").toBool() && oldBlock.value("btnValue").toLongLong() == 7,
+              "button core spanning separate PRINT calls retains its value");
+        c.print("replacement"); c.newline(); c.flush();
+        const QVariantMap moved = c.lineBlocks(0).first().toMap();
+        check(oldBlock.value("lineIndex").toInt() == 1 && oldBlock.value("row").toInt() == 1
+                  && moved.value("lineIndex").toInt() == 0 && moved.value("row").toInt() == 0
+                  && moved.value("clickIdentity").toString() == identity,
+              "head trim readdresses cached blocks without changing old snapshots or identity");
+    }
+
     // PRINTC uses force_button boundaries even beside ordinary PRINT text.
     {
         ConsoleBackend c;

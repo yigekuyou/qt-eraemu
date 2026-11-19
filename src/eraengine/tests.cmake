@@ -154,6 +154,7 @@ eraengine_test_target(test_async_load)
 if(EMUERA_BUILD_BENCHMARKS)
     eraengine_test_target(bench_variable_storage)
     eraengine_test_target(bench_sort_chara)
+    eraengine_test_target(bench_print)
 endif()
 # 导出全部装载告警（被 suite_loader 以 QProcess 调用，必须存在）
 eraengine_test_target(dump_warnings)

@@ -26,6 +26,7 @@
 #include <QVariantList>
 #include <QSizeF>
 #include <QTextBoundaryFinder>
+#include <algorithm>
 
 // ---------------------------------------------------------------------------
 // 控制台显示数据模型 —— 与 C# GameView 一一对应
@@ -82,6 +83,10 @@ inline int glyphColumns(QStringView glyph) {
     return 2;
 }
 inline int columns(QStringView text) {
+    // Each printable ASCII code unit is its own one-column grapheme.
+    if (std::all_of(text.begin(), text.end(), [](QChar ch) {
+            return ch.unicode() >= 0x20 && ch.unicode() <= 0x7e;
+        })) return static_cast<int>(text.size());
     QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, text);
     int count = 0;
     for (qsizetype start = 0, end; (end = boundary.toNextBoundary()) >= 0; start = end)

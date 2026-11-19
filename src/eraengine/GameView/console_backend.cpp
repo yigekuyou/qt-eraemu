@@ -269,10 +269,18 @@ void ConsoleBackend::appendPart(const ConsoleSpan& part) {
 void ConsoleBackend::flushPendingToSegments(QList<ConsoleSegment>& out) const {
     if (m_pendingParts.isEmpty()) return;
 
-    QString text;
-    for (const ConsoleSpan& p : m_pendingParts) {
-        text += (p.kind == ConsoleSpanKind::Text) ? p.text : p.altText;
+    const auto buttonText = [](const ConsoleSpan& part) -> const QString& {
+        return part.kind == ConsoleSpanKind::Text ? part.text : part.altText;
+    };
+    QString text = buttonText(m_pendingParts.first());
+    if (m_pendingParts.size() == 1 && !text.contains(QLatin1Char('['))) {
+        ConsoleSegment seg;
+        seg.spans = m_pendingParts;
+        out.append(std::move(seg));
+        return;
     }
+    for (qsizetype i = 1; i < m_pendingParts.size(); ++i)
+        text += buttonText(m_pendingParts.at(i));
 
     const QList<ButtonPrimitive> prims = ButtonStringCreator::split(text);
     if (prims.size() == 1) {
@@ -1120,7 +1128,7 @@ QVariantList ConsoleBackend::htmlIsland() const {
     for (int i = 0; i < m_islandLines.size(); ++i) {
         QVariantMap row;
         row.insert(QStringLiteral("blocks"),
-                   addressLineBlocks(flattenLine(m_islandLines.at(i)), i));
+                   flattenLine(m_islandLines.at(i), i));
         rows.append(row);
     }
     return rows;
@@ -2247,7 +2255,7 @@ QVariantList ConsoleBackend::lineBlocks(int row) const {
         if (it != m_lineCache.end()) {
             // 裁头只改变地址；只为本次请求的行重绑，不重摊或复制全历史。
             if (it->projectionRow != row) {
-                it->projection = addressLineBlocks(it->content, row);
+                it->projection = addressLineBlocks(it->projection, row);
                 it->projectionRow = row;
             }
             return it->projection;
@@ -2256,12 +2264,11 @@ QVariantList ConsoleBackend::lineBlocks(int row) const {
 
     QElapsedTimer timer;
     timer.start();
-    const QVariantList content = flattenLine(displayLine(row));
-    const QVariantList projection = addressLineBlocks(content, row);
+    const QVariantList projection = flattenLine(displayLine(row), row);
     ++m_lineCacheBuilds;
     m_lineCacheMs += timer.elapsed();
     if (cacheable)
-        m_lineCache.insert(m_buffer.at(row).serial, CachedLine{content, projection, row});
+        m_lineCache.insert(m_buffer.at(row).serial, CachedLine{projection, row});
     return projection;
 }
 
@@ -2277,12 +2284,12 @@ QVariantList ConsoleBackend::addressLineBlocks(const QVariantList& content, int 
     return projection;
 }
 
-QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line) const {
+QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row) const {
     // pointOffset 与 relCol 都是字符列单位；newline() 已经完成布局。
     const int offset = line.pointOffset;
     QVariantList out;
     int idx = 0;
-    const QString identity = clickIdentity(line);
+    QString identity;
     for (int si = 0; si < line.segments.size(); ++si) {
         const ConsoleSegment& seg = line.segments.at(si);
         const auto appendBlock = [&](const ConsoleSpan& part, bool identityOnly) {
@@ -2337,7 +2344,12 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line) const {
             m.insert("height", spanRows * m_lineHeight);
             // 段的点击信息（同一个段的所有区块共享）
             m.insert("segmentIndex", si);
-            if (seg.isButton) m.insert("clickIdentity", identity);
+            m.insert(QStringLiteral("row"), row);
+            m.insert(QStringLiteral("lineIndex"), row);
+            if (seg.isButton) {
+                if (identity.isNull()) identity = clickIdentity(line);
+                m.insert(QStringLiteral("clickIdentity"), identity);
+            }
             m.insert("isButton", seg.isButton);
             m.insert("isInteger", seg.isInteger);
             // 绘制缓存只保存按钮自身状态；输入权限由 NOTIFY 属性绑定控制。

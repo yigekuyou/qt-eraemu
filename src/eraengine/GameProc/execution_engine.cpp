@@ -589,6 +589,11 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     m_totalInstructionsExecuted++;
     m_executionPosition++;
 
+    // PRINT is frequent and its suffix parser excludes other PRINT* commands.
+    // DEBUGPRINT has its own dispatch below and never goes to the console.
+    if (name.startsWith(QLatin1String("PRINT")) && handlePrintInstruction(line))
+        return true;
+
     // 只处理「非控制流」指令：控制流（IF/SIF/REPEAT/LOOP/WHILE/WEND/FOR/NEXT/
     // GOTO/CALL/RETURN/BEGIN/INPUT/…）已由 ScriptRunner 依据拍平 AST + 标记区执行。
     if (name == QLatin1String("REF") || name == QLatin1String("REFBYNAME")) {
@@ -1214,12 +1219,6 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         return true;
     }
 
-    // ---- 输出（PRINT 族，对齐 C# PRINT_Instruction.DoInstruction）----
-    // 形态由后缀决定：PRINT / PRINTL / PRINTS / PRINTFORM / PRINTFORML /
-    // PRINTFORMS / PRINTV / PRINTC / PRINTLC / PRINTPLAIN* …
-    if (AstBuilder::isPrintFamily(name)) {
-        return handlePrintInstruction(line);
-    }
     if (name == QLatin1String("PRINT_IMG")) {
         if (m_skipDisp) return true;
         if (args.isEmpty()) return true;
@@ -2182,11 +2181,9 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
         return true;
     }
 
-    ExpressionEvaluator& evaluator = getEvaluator();
-
     const auto valueOf = [&](const Operand& a) -> QString {
         if (a.ast) {
-            return stringText(evaluator.evaluate(*a.ast, m_storage, m_gameBaseData, m_activeScope));
+            return stringText(getEvaluator().evaluate(*a.ast, m_storage, m_gameBaseData, m_activeScope));
         }
         return a.raw;
     };
@@ -2194,6 +2191,7 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
     QString text;
     if (info.forms) {
         if (args.isEmpty()) throw std::runtime_error("PRINTFORMS requires a string expression");
+        ExpressionEvaluator& evaluator = getEvaluator();
         const QVariant value = evaluateOperand(evaluator, args.first(), m_storage, m_gameBaseData, m_activeScope);
         if (!isStringValue(value)) throw std::runtime_error("PRINTFORMS requires a string expression");
 
@@ -2221,11 +2219,15 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
         if (!expanded.isValid()) throw std::runtime_error("PRINTFORMS FORM evaluation failed");
         text = stringText(expanded);
     } else if (line.printTemplate && !line.printTemplate->parts.isEmpty()) {
-        for (const CompiledPrintTemplatePart& part : line.printTemplate->parts) {
-            if (part.kind == PrintTemplatePart::Kind::Text) text += part.text;
-            else if (part.kind == PrintTemplatePart::Kind::Expression && part.expression)
-                text += stringText(evaluator.evaluate(*part.expression, m_storage, m_gameBaseData, m_activeScope));
-        }
+        const auto& parts = line.printTemplate->parts;
+        const auto partText = [&](const CompiledPrintTemplatePart& part) -> QString {
+            if (part.kind == PrintTemplatePart::Kind::Text) return part.text;
+            if (part.kind == PrintTemplatePart::Kind::Expression && part.expression)
+                return stringText(getEvaluator().evaluate(*part.expression, m_storage, m_gameBaseData, m_activeScope));
+            return {};
+        };
+        if (parts.size() == 1) text = partText(parts.first());
+        else for (const auto& part : parts) text += partText(part);
     } else switch (info.mode) {
     case AstBuilder::PrintArgMode::PrintV:
         for (const Operand& a : args) text += valueOf(a);

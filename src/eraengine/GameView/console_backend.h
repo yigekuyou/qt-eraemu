@@ -665,9 +665,9 @@ private:
     void markDirty();                                  // 内容变化：等 flush 发布
     void scheduleFrame();
     void publishSpriteChanges();
-    // 摊平仅保存稳定的行内内容；投递给模型时绑定当前行地址。
+    // 模型区块携带当前行地址，裁剪后可只重绑地址。
     QString clickIdentity(const ConsoleDisplayLine& line) const;
-    QVariantList flattenLine(const ConsoleDisplayLine& line) const;
+    QVariantList flattenLine(const ConsoleDisplayLine& line, int row) const;
     static QVariantList addressLineBlocks(const QVariantList& content, int row);
     // 该行最高的区块行距（立絵行 > 1；委托高度恒为一格，此值供诊断/测试）
     int lineSpanRows(const ConsoleDisplayLine& line) const;
@@ -818,7 +818,6 @@ private:
     // 失效：clearAll 全清；字号/行高/网格变化（区块尺寸被烘焙进缓存值）全清。
     // 头部裁剪/CLEARLINE 只按 [firstSerial, lastSerial] 区间清理孤儿条目。
     struct CachedLine {
-        QVariantList content;       // 稳定内容：不含模型行地址
         QVariantList projection;    // 最近一次读取该行时的带地址投影
         int projectionRow = -1;
     };

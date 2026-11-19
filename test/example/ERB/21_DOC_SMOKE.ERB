@@ -340,7 +340,7 @@ CVTMP_S '= BARSTR(50, 100, 10)
 CALL ASSERT_SEQ(CVTMP_S, "[*****.....]", "BARSTR")
 NONG += RESULT
 ; DOC_SMOKE BITMAP_CACHE_ENABLE func skip
-; SKIP BITMAP_CACHE_ENABLE —— 跳过：需要图形/音频/宿主；引擎侧不测（位图缓存开关只影响宿主绘制性能，没有可观察的 ERB 结果）
+; SKIP BITMAP_CACHE_ENABLE —— 跳过：需要图形/音频/宿主；引擎侧不测（Qt 行缓存恒开且无开关，本移植有意不注册此名；调用只得「未定义的函数」警告，差异仅限「关闭缓存」请求被忽略）
 ; DOC_SMOKE CBGCLEAR func skip
 ; SKIP CBGCLEAR —— 跳过：需要图形/音频/宿主；由组32覆盖（CBGCLEAR = 1）
 ; DOC_SMOKE CBGCLEARBUTTON func skip

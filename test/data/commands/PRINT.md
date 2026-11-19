@@ -38,6 +38,10 @@ PRINT [值类型: 无|V|S|FORM|FORMS] [对齐: 无|C|LC] [配色: 无|K|D] [N] [
 | `FORMS` | `<FORM格式字符串表达式>` | `STR_EXPRESSION` + 运行期二次解析（`Runtime/Script/Statements/Instraction.Child.cs:113-118`） | 先求值出字符串，再对该字符串**做转义处理（`CheckEscape`）后当作 FORM 文本解析执行**（`Runtime/Script/Statements/Instraction.Child.cs:205-211`；`ExpressionMediator.CheckEscape` 在 `:80-116`，把 `\`→`\\`、`\{`/`\}`/`\%`/`\@` 保护成字面量） |
 
 > 注：`PRINTS <字符串表达式>` 与 `PRINT <文本>` 的差别正在于前者走表达式求值（`PRINTS "abc" + TOSTR(X)` 合法），后者是字面文本（`PRINT 1 + 2` 原样显示 `1 + 2`）。
+>
+> 但要注意「求值」只发生一次：`S` 求的是**整个表达式**，双引号里的内容在词法阶段就已经是字符串字面量，不会再被解析。所以
+> `PRINTSD "1 + 2"` 输出的是 `1 + 2`，不是 `3`；要得到 `3`，写 `PRINTSD 1 + 2` 或 `PRINTSD TOSTR(1 + 2)`。
+> 组2 `TEST_PRINT_SUFFIX_MATRIX` 的后缀矩阵按这个口径写断言（`PRINTSD_EVALUATES_EXPRESSION` / `PRINTSDL_EVALUATES_EXPRESSION`）。
 
 ### PRINTV 的单引号文本前缀
 

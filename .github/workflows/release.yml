@@ -1,0 +1,237 @@
+# emuera —— Emuera（ERB 脚本引擎）的 Qt6 + QML/C++ 移植
+# Copyright (C) 2026  yigekuyou
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+# ---------------------------------------------------------------------------
+# 只在「释出」时打包 Release（普通 push / PR 只跑 build.yml，不会产生 Release）
+#
+# 触发：
+#   * 推 tag —— build.yml 先出三平台产物，本工作流在它**成功**后把产物取回来
+#     统一命名、生成校验和，挂到 GitHub Release 上；
+#   * workflow_dispatch —— 手动补发（给 tag，可选给 run_id）。
+#
+# 两种版本形态（版本号固定 X.Y.Z）：
+#   v0.0.1       正式版    prerelease=false  标题「emuera v0.0.1」
+#   pre-0.0.1    预发布    prerelease=true   标题「emuera pre-0.0.1（预发布）」
+# 资产文件名带完整 tag，所以 pre-0.0.1 与 v0.0.1 的 zip/dmg/apk 不会互相覆盖；
+# 预发布也永远不占用 Latest（GitHub 对 prerelease=true 不设 latest）。
+#
+# 本工作流**不编译**任何东西：产物来自 build.yml（同一 tag 的 workflow_run），
+# 所以发版的耗时只等于「下载 + 校验 + 上传」。
+# ---------------------------------------------------------------------------
+name: release
+
+on:
+  workflow_run:
+    workflows: [build]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '版本 tag：v0.0.1（正式）或 pre-0.0.1（预发布）'
+        required: true
+        type: string
+      run_id:
+        description: '取产物的 build run id（留空则用该 tag 最近一次成功的 build）'
+        required: false
+        type: string
+
+permissions:
+  contents: write   # 建/更新 Release 与资产
+  actions: read     # 跨 run 下载 Artifacts
+
+# 同一个 tag 的发布串行；不取消已开始的发布（半截资产比慢更难收拾）
+concurrency:
+  group: release-${{ github.event.workflow_run.head_branch || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: 打包并发布
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # 释出闸门：tag 推送且 build 成功，或手动 dispatch。其它情况（分支 push、
+    # PR、build 失败）本 job 直接跳过，不会误发 Release。
+    # head_branch 对 tag 触发就是 tag 名；要求带点的版本形态，顺带把
+    # `verify-*` 这类分支挡在门外（真发错形态时下面的解析会明确报错）。
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       contains(github.event.workflow_run.head_branch, '.') &&
+       (startsWith(github.event.workflow_run.head_branch, 'v') ||
+        startsWith(github.event.workflow_run.head_branch, 'pre-')))
+    steps:
+      # 只为拿到工作目录（softprops 用它解析 body_path）；不编译、不用源码。
+      - name: 检出（仅取工作目录）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # ---------------------------------------------------------------- 版本形态
+      - name: 解析版本（vX.Y.Z 正式 / pre-X.Y.Z 预发布）
+        id: ver
+        env:
+          TAG: ${{ github.event.workflow_run.head_branch || inputs.tag }}
+          RUN_ID_INPUT: ${{ inputs.run_id }}
+          RUN_ID_EVENT: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          tag="$(printf '%s' "${TAG}" | tr -d '[:space:]')"
+          if [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            kind='正式版'
+            prerelease='false'
+            version="${BASH_REMATCH[1]}"
+            label="emuera ${tag}"
+          elif [[ "$tag" =~ ^pre-([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            kind='预发布'
+            prerelease='true'
+            version="${BASH_REMATCH[1]}"
+            label="emuera ${tag}（预发布）"
+          else
+            echo "::error::tag 必须是 vX.Y.Z（正式版）或 pre-X.Y.Z（预发布），收到：'${tag}'"
+            exit 1
+          fi
+          run_id="${RUN_ID_INPUT:-${RUN_ID_EVENT}}"
+          {
+            echo "tag=${tag}"
+            echo "version=${version}"
+            echo "kind=${kind}"
+            echo "prerelease=${prerelease}"
+            echo "label=${label}"
+            echo "run_id=${run_id}"
+          } >> "$GITHUB_OUTPUT"
+          echo "发布形态：${kind}  tag=${tag}  version=${version}  prerelease=${prerelease}"
+
+      # 手动 dispatch 没给 run_id 时，回查该 tag 最近一次成功的 build
+      - name: 查该 tag 最近一次成功的 build
+        if: steps.ver.outputs.run_id == ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          set -euo pipefail
+          run_id="$(gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/build.yml/runs?branch=${TAG}&status=success&per_page=1" \
+            --jq '.workflow_runs[0].id // empty')"
+          if [ -z "$run_id" ]; then
+            echo "::error::tag ${TAG} 没有成功的 build run：先推 tag 让 build.yml 出包，或用 run_id 指定"
+            exit 1
+          fi
+          echo "run_id=${run_id}" >> "$GITHUB_OUTPUT"
+        id: find
+
+      # ---------------------------------------------------------------- 取产物
+      - name: 取回 build 产物
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.ver.outputs.run_id || steps.find.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: dist
+          merge-multiple: true
+
+      - name: 清点产物（缺平台直接失败，不发半套）
+        run: |
+          set -euo pipefail
+          find dist -type f -printf '%P\t%s bytes\n' | sort
+          # 三个平台缺一不发：半套资产比不发更难收拾。
+          # 用 wc 而不是 `| grep -q`，免得 pipefail 把 SIGPIPE 当成失败。
+          for pattern in '*.zip' '*.dmg' '*.apk'; do
+            count="$(find dist -type f -name "$pattern" | wc -l)"
+            if [ "$count" -eq 0 ]; then
+              echo "::error::产物里缺少 ${pattern}：build.yml 的三个平台没全成功？"
+              exit 1
+            fi
+          done
+
+      # ---------------------------------------------------------------- 打包
+      - name: 统一命名 + 校验和 + 整包
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+          KIND: ${{ steps.ver.outputs.kind }}
+        run: |
+          set -euo pipefail
+          # 重跑时清干净：避免上一次的旧命名混进资产
+          rm -rf out
+          mkdir -p out
+          # 资产名一律带完整 tag：pre-0.0.1 与 v0.0.1 的同类文件不会互相覆盖。
+          while IFS= read -r -d '' file; do
+            base="$(basename "$file")"
+            case "$base" in
+              emuera-windows-x64.zip)              name="emuera-windows-x64-${TAG}.zip" ;;
+              emuera-android-*.apk)                name="emuera-android-arm64-v8a-${TAG}.apk" ;;
+              *.dmg)                               name="emuera-macos-${TAG}.dmg" ;;
+              *)                                   name="emuera-${TAG}-${base}" ;;
+            esac
+            cp "$file" "out/${name}"
+          done < <(find dist -type f \( -name '*.zip' -o -name '*.dmg' -o -name '*.apk' \) -print0)
+
+          cd out
+          ls -lh
+          sha256sum ./* > SHA256SUMS
+          cat SHA256SUMS
+          # 一个压缩包带走全部平台（含校验和），下载页只需点一次
+          tar --zstd -cf "emuera-${TAG}.tar.zst" ./*
+
+      - name: 生成 Release 说明
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          KIND: ${{ steps.ver.outputs.kind }}
+          PRERELEASE: ${{ steps.ver.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## emuera ${TAG}"
+            echo
+            echo "**${KIND}**　版本号 \`${VERSION}\`"
+            echo
+            if [ "${PRERELEASE}" = "true" ]; then
+              echo "> 这是预发布：功能与安装包都还可能变，正式版见同版本的 \`v${VERSION}\`。"
+              echo
+            fi
+            echo '| 平台 | 文件 | 说明 |'
+            echo '| --- | --- | --- |'
+            echo "| Windows x64 | \`emuera-windows-x64-${TAG}.zip\` | 解压即用，内含 Qt 运行库与 \`eraengine.dll\` |"
+            echo "| macOS | \`emuera-macos-${TAG}.dmg\` | 拖进「应用程序」即可 |"
+            echo "| Android arm64-v8a | \`emuera-android-arm64-v8a-${TAG}.apk\` | debug 签名，可直接安装 |"
+            echo "| 全平台 | \`emuera-${TAG}.tar.zst\` | 上面全部文件 + \`SHA256SUMS\` |"
+            echo
+            echo "<details><summary>SHA256 校验和</summary>"
+            echo
+            echo '```'
+            cat out/SHA256SUMS
+            echo '```'
+            echo
+            echo "</details>"
+            echo
+            echo "构建产物取自 \`build\` 工作流 run [${{ steps.ver.outputs.run_id }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ steps.ver.outputs.run_id }})。"
+          } > body.md
+          cat body.md
+
+      # ---------------------------------------------------------------- 发布
+      - name: 发布 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: ${{ steps.ver.outputs.label }}
+          body_path: body.md
+          # 形态开关：pre-X.Y.Z → 预发布；vX.Y.Z → 正式版（预发布不会被设为 Latest）
+          prerelease: ${{ steps.ver.outputs.prerelease == 'true' }}
+          files: |
+            out/*.zip
+            out/*.dmg
+            out/*.apk
+            out/*.tar.zst
+            out/SHA256SUMS
+          fail_on_unmatched_files: true

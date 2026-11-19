@@ -20,6 +20,11 @@
 # 每个 job 在自己的 runner 上装 Qt（jurplel/install-qt-action，用 codeload
 # 缓存），再 qt-cmake 配置 → 编译 appemuera → 收运行库 → 传 Artifacts。
 #
+# 发布：本文件只负责**出包**（Artifacts）。Release 的打包与发布在
+# `.github/workflows/release.yml` —— 它在 tag（v0.0.1 / pre-0.0.1）的 build
+# 成功后取回产物，按正式/预发布两种形态挂到 GitHub Release 上。
+# 所以这里的 push/PR 永远不会创建 Release。
+#
 # 几点说明（改这个文件前值得一看）：
 #   * Qt 版本与本地开发环境对齐（作者本机 Qt 6.11.2，三平台同版本）。
 #     注意项目实际下限就是 6.11（text_encoding.cpp 用了 Qt 6.11 才有的
@@ -42,13 +47,15 @@ on:
       - 'feat/**'
     tags:
       - 'v*.*.*'
+      # 预发布：pre-0.0.1 这类 tag 也要出包，由 release.yml 标成 prerelease
+      - 'pre-*'
   pull_request:
   release:
     types: [published]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read   # Release 的写入权限在 release.yml（本文件只上传 Artifacts）
 
 # 同一分支连着推时，取消上一次还没跑完的构建
 concurrency:
@@ -355,33 +362,4 @@ jobs:
           path: dist/android/SHA256SUMS
           if-no-files-found: error
 
-  release:
-    name: Publish release assets
-    needs: [windows, macos, android]
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release'
-    runs-on: ubuntu-latest
-    steps:
-      - name: 下载构建产物
-        uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
-      - name: 生成校验和与抗干扰压缩包
-        run: |
-          set -euo pipefail
-          find dist -type f -print
-          cd dist
-          sha256sum *.apk *.zip *.dmg > SHA256SUMS
-          tar --zstd -cf "emuera-${GITHUB_REF_NAME}.tar.zst" *.apk *.zip *.dmg SHA256SUMS
-      - name: 发布 GitHub Release 资产
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          files: |
-            dist/*.apk
-            dist/*.zip
-            dist/*.dmg
-            dist/*.tar.zst
-            dist/SHA256SUMS
-          generate_release_notes: true
-          prerelease: ${{ github.ref_name != 'v0.0.1' }}
+

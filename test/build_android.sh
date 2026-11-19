@@ -130,7 +130,14 @@ ADQ="$(find_host_tool androiddeployqt || ls /usr/lib64/qt6/bin/androiddeployqt 2
     || die "宿主 Qt 缺 androiddeployqt"
 
 TOOLS_FLAGS=""
-for t in Qt6CoreTools Qt6GuiTools Qt6QmlTools Qt6WidgetsTools; do
+# 宿主工具包：跨编译时 CMake 用**宿主**的 Tools 包（moc/rcc/uic/qmlcachegen/
+# androiddeployqt/qsb）。发行版布局下 QT_HOST_PATH 里没有 lib/cmake（工具在
+# /usr/lib64/cmake、可执行在 /usr/libexec/qt6），Qt 的自动查找会落空：
+#   * Qt6CoreTools 等缺失 → 找不到 moc；
+#   * Qt6ShaderToolsTools 缺失 → Qt6ShaderTools 整个判定为 NOT FOUND
+#     （Qt6ShaderToolsDependencies 里是 find_dependency(Qt6ShaderToolsTools)），
+#     于是 qt_add_shaders 被静默跳过 —— 显式给 _DIR 才稳。
+for t in Qt6CoreTools Qt6GuiTools Qt6QmlTools Qt6WidgetsTools Qt6ShaderToolsTools; do
     [ -d "$QT_HOST_PATH_CMAKE_DIR/$t" ] && TOOLS_FLAGS="$TOOLS_FLAGS -D${t}_DIR=$QT_HOST_PATH_CMAKE_DIR/$t"
 done
 [ -n "$TOOLS_FLAGS" ] || die "宿主 Qt 的 Qt6*Tools cmake 包缺失（$QT_HOST_PATH_CMAKE_DIR）"
@@ -273,6 +280,7 @@ if [ "$DO_CONFIGURE" = "1" ]; then
     "$QT_ANDROID/bin/qt-cmake" -S "$ROOT" -B "$BUILD_DIR" -G Ninja \
         -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
         -DEMUERA_WARNINGS_AS_ERRORS=OFF \
+        -DEMUERA_REQUIRE_SHADER_TOOLS=ON \
         -DCMAKE_DISABLE_FIND_PACKAGE_OpenMP=TRUE \
         -DQT_HOST_PATH="$QT_HOST_PATH" \
         -DQT_HOST_PATH_CMAKE_DIR="$QT_HOST_PATH_CMAKE_DIR" \
@@ -296,10 +304,15 @@ APK="$BUILD_DIR/android-build/build/outputs/apk/debug/android-build-debug.apk"
 
 # 图片解码器必须真的进包（eraTW/FL3.8 的资源几乎全是 *.webp）。缺 qwebp 时
 # ResourceImageProvider 只会退化成「同尺寸全透明图」，真机全空白却没有任何告警。
+# 注意：脚本开了 pipefail，`unzip -l | grep -q` 在 grep 命中后 unzip 会吃
+# SIGPIPE（141），pipefail 于是把「命中」判成失败 —— 先整表取出来再匹配。
+APK_ENTRIES="$(unzip -Z1 "$APK")"
 for plugin in qwebp qjpeg qgif; do
-    unzip -l "$APK" | grep -q "libplugins_imageformats_${plugin}_" || die \
-        "APK 缺少 imageformats 插件 ${plugin}：Qt for Android 套件没装 qtimageformats，
-         或 androiddeployqt 没部署该插件（.webp 会全部变成空白）。"
+    case "$APK_ENTRIES" in
+        *"libplugins_imageformats_${plugin}_"*) ;;
+        *) die "APK 缺少 imageformats 插件 ${plugin}：Qt for Android 套件没装 qtimageformats，
+         或 androiddeployqt 没部署该插件（.webp 会全部变成空白）。" ;;
+    esac
 done
 
 AAPT2="$(ls "$SDK"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)"

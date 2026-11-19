@@ -296,6 +296,17 @@ jobs:
           modules: ${{ env.QT_MODULES }}
           cache: true
 
+      - name: 校验宿主 Qt 带 qsb（Qt6ShaderToolsTools）
+        run: |
+          set -euo pipefail
+          # 跨编译时 Qt6ShaderTools 的依赖是**宿主**的 Qt6ShaderToolsTools（qsb 可执行）：
+          # 只把 qtshadertools 装进目标套件还不够，宿主缺它时 Qt6ShaderTools 整个
+          # 判定为 NOT FOUND -> qt_add_shaders 被跳过（后处理层静默失效）。
+          if [ -z "${QT_HOST_PATH:-}" ] || [ ! -d "$QT_HOST_PATH/lib/cmake/Qt6ShaderToolsTools" ]; then
+            echo "::error::宿主 Qt 缺 Qt6ShaderToolsTools（qsb）；QT_HOST_PATH=${QT_HOST_PATH:-<未设置>}。给 install-qt-action 的 modules 加 qtshadertools。"
+            exit 1
+          fi
+
       - name: 准备 Android SDK / NDK
         run: |
           set -euo pipefail
@@ -352,9 +363,14 @@ jobs:
           # 「同尺寸全透明图」（只有 qCDebug(eraTrace) 一行，默认级别看不见），
           # 真机表现为立绘/背景全空白但 CI 全绿 —— 所以这里做成硬失败。
           # 其它格式同样断言，避免 imageformats 整个类别漏部署。
+          # 注意本 step 是 `set -euo pipefail`：`unzip -l | grep -q` 命中后
+          # unzip 会吃 SIGPIPE（141），pipefail 把「命中」判成失败 —— 先整表取出。
+          APK_ENTRIES="$(unzip -Z1 "$APK")"
           for plugin in qwebp qjpeg qgif; do
-            unzip -l "$APK" | grep -q "libplugins_imageformats_${plugin}_" \
-              || { echo "::error::APK 缺少 imageformats 插件 ${plugin}（qtimageformats 没装或 androiddeployqt 没部署）"; exit 1; }
+            case "$APK_ENTRIES" in
+              *"libplugins_imageformats_${plugin}_"*) ;;
+              *) echo "::error::APK 缺少 imageformats 插件 ${plugin}（qtimageformats 没装或 androiddeployqt 没部署）"; exit 1 ;;
+            esac
           done
           mkdir -p dist/android
           cp "$APK" dist/android/emuera-android-arm64-v8a-debug.apk

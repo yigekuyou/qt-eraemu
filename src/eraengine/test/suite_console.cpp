@@ -49,6 +49,7 @@
 #include "graphics_store.h"
 #include "key_map.h"
 #include "resource_image_provider.h"
+#include "text_encoding.h"
 #include "dbus_debug.h"
 #include "eraengine.h"
 #include "print_template.h"
@@ -3825,6 +3826,22 @@ int run_resource_image(int argc, char* argv[]) {
             atlas.write("transparent,transparent.webp\n");       // 尺寸头回退
         }
     }
+    // Shift-JIS 的图集清单（日文游戏/补丁里很常见）。图集清单必须和 CSV 装载
+    // 走同一套编码处理（TextCodecUtil::readFile/Auto），否则精灵名会被读成
+    // 乱码：查表失败 -> 立绘"读不到"，且不会有任何直接报错。
+    const QString sjisSprite = QStringLiteral("文字化けなし");
+    const bool hasSjis = TextCodecUtil::canEncode(TextEncoding::ShiftJis);
+    if (hasSjis) {
+        QFile sjisCsv(QDir(root).filePath(QStringLiteral("resources/sjis.csv")));
+        if (sjisCsv.open(QIODevice::WriteOnly)) {
+            bool encodeOk = false;
+            const QByteArray bytes = TextCodecUtil::encode(
+                sjisSprite + QStringLiteral(",title.webp,0,0,2,2\n"),
+                TextEncoding::ShiftJis, &encodeOk, false);
+            check(encodeOk, "写出 Shift-JIS 图集清单");
+            sjisCsv.write(bytes);
+        }
+    }
 
     qDebug() << "\n1) 资源名解析";
     check(ResourceImageProvider::resolvePath(QStringLiteral("face_01"), root)
@@ -3871,6 +3888,16 @@ int run_resource_image(int argc, char* argv[]) {
         const QImage atlasImage = prov.requestImage(QStringLiteral("TW_title004"), &atlasSize, QSize());
         check(!atlasImage.isNull(), "list.csv 图集资源返回有效图片");
         check(atlasSize == QSize(2, 2), "图集资源按 CSV 裁剪尺寸");
+    }
+    if (hasSjis) {
+        // 与 CSV 装载同一套解码（嗅探到 Shift-JIS）后，日文精灵名必须命中；
+        // 以前按 UTF-8 读会变成 U+FFFD 乱码，查表必然失败。
+        ResourceImageProvider::setRoot(root);
+        ResourceImageProvider prov;
+        QSize sjisSize;
+        const QImage sjisImage = prov.requestImage(sjisSprite, &sjisSize, QSize());
+        check(!sjisImage.isNull() && sjisSize == QSize(2, 2),
+              "Shift-JIS 图集清单按嗅探编码解码后精灵名可命中");
     }
     {
         // 固有尺寸：`<img src='X'>` 不带 width/height 时排版要用它，否则图片会被

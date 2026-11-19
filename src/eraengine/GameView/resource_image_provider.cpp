@@ -23,6 +23,7 @@
 
 #include "graphics_store.h"
 #include "eraengine_log.h"
+#include "../Content/encoding/text_encoding.h"
 #include <QDir>
 #include <QFileInfo>
 #include <QImage>
@@ -162,13 +163,21 @@ void ResourceImageProvider::reloadAtlas() {
     };
     collect(*resourceTree);
     for (const auto& csv : csvFiles) {
-        QFile file(csv.first);
-        if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) continue;
-
-        int lineNumber = 0;
-        while (!file.atEnd()) {
-            ++lineNumber;
-            QString line = QString::fromUtf8(file.readLine()).trimmed();
+        // 与引擎的 CSV 装载**同一套处理**（CsvTextTable → TextCodecUtil::readFile）：
+        // 按文件嗅探编码（UTF-8 / UTF-8-BOM / Shift-JIS / GBK …），BOM 由解码层剥离。
+        // 以前这里是 QString::fromUtf8(file.readLine())：日文游戏里 Shift-JIS 的
+        // 资源清单（例：eraTW/パッチ/eraTW用クラピ裸絵/resources/顔.csv）会把精灵名
+        // 读成乱码 → 名字查不到 → 立绘"读不到"，而且只在查表失败时才间接暴露。
+        bool csvOk = false;
+        const QString text = TextCodecUtil::readFile(csv.first, TextEncoding::Auto, nullptr, &csvOk);
+        if (!csvOk) {
+            qWarning().noquote() << QCoreApplication::translate("ViewWarnings", "[load] 图片清单读取失败: %1").arg(csv.first);
+            continue;
+        }
+        const QStringList lines = text.split(QLatin1Char('\n'));
+        for (int index = 0; index < lines.size(); ++index) {
+            const int lineNumber = index + 1;
+            QString line = lines.at(index).trimmed();   // 含 CRLF 的 '\r'
             if (line.startsWith(QChar(0xFEFF))) line.remove(0, 1);
             if (line.isEmpty() || line.startsWith(QLatin1Char(';'))
                 || line.startsWith(QLatin1Char('#'))) continue;
@@ -389,13 +398,17 @@ QImage ResourceImageProvider::loadImageFile(const QString& requestedPath) {
     }
 
     // 仍失败 -> 按文件头补一个同尺寸的全透明图（见头文件里的 ダミー.webp 说明）。
+    // 这是「排版正确、像素为空」的静默降级：QML 侧 status 是 Ready，不会报错，
+    // 所以必须留一条**默认可见**的告警（qCDebug(eraTrace) 默认级别是 Warning，
+    // 在 Android logcat 里根本不会出现）。同一路径每个 setRoot 周期只走一次。
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) return QImage();
     const QByteArray head = file.read(64);   // 头解析最多用到 ~30 字节
     int w = 0, h = 0;
     if (!parseImageSizeFromHeader(head, w, h) || w <= 0 || h <= 0 || w > 8192 || h > 8192)
         return QImage();
-    qCDebug(eraTrace) << "[load] 图片解码失败，按文件头尺寸回退" << path << QSize(w, h);
+    qWarning().noquote() << QCoreApplication::translate("ViewWarnings",
+        "[load] 图片解码失败，按文件头尺寸回退为全透明图: %1 (%2x%3)").arg(path).arg(w).arg(h);
     image = QImage(w, h, QImage::Format_ARGB32);
     image.fill(Qt::transparent);
     decodedCache().insert(key, new QImage(image), image.sizeInBytes());

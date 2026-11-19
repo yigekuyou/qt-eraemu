@@ -157,6 +157,7 @@
 | `CHKVARDATA`、`CHKGLOBALDATA`、`FIND_VARDATA` | 注册行被注释，未注册 |
 | `VARI`、`VARS` | 已实现，但仅在 `setting.json` 的 `UseScopedVariableInstruction` 开启时注册 |
 | `OUTPUTLOG` | 命令形式在文档树中停用，改为式中函数 `OUTPUTLOG(文件名{, hideInfo})` |
+| `BITMAP_CACHE_ENABLE` | 本移植有意不注册：Qt 行缓存（`console_backend` 的 `m_lineCache`）恒开且无开关，调用只得 `未定义的函数` 解析警告；差异仅限「关闭缓存」请求被忽略 |
 
 ### 暂存语义用例复核
 

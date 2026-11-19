@@ -2,17 +2,12 @@
 
 > 由 `test/data/functions/*.md` 的「备注」迁出（2026-10）。规则见 [`README.md`](README.md)。
 
-## 核对口径（2026-10-08）
+## 核对口径（2026-11-19）
 
-旧记录将 12 个单项和 DT/ENUM 家族统称“未实现”，与当前注册不符，本轮逐名只读核对
-`src/eraengine` 的核心表、扩展注册及回调。下文“实现入口已存在”仅确认注册和处理代码，
-不表示与 C# 完全语义等价；“登记桩”指只有名字登记；“未找到”指本轮未见内建注册或入口，
-不推断所有调用场景必定产生哪一种诊断或返回值。没有运行引擎测试。
+按 `src/eraengine` 的核心函数表、扩展注册及求值入口核对实现状态。`regExpr` 登记式中函数，
+`reg(name, callback)` 登记语句入口。源码核对之外的运行观察另行注明。
 
-`GameProc/extension_registry.h` 构造函数调用 EE/Fork 注册；`regExpr` 登记式中函数及回调，
-`reg(name, callback)` 仅登记语句处理入口，两者不能混为一谈。
-
-## 实现入口已存在（式中函数，39 条）
+## 已实现的式中函数
 
 ### DT_*（21 条）
 
@@ -52,26 +47,32 @@
 这是旧测试环境记录，本轮未重跑。`test/data/doc_smoke.tsv` 有这 7 个调用用例，
 用例的存在不等于当前执行结果已验证。
 
-## 未找到注册或实现入口（12 条）
+### 旧待办中的单项（11 条）
 
-`ERDNAME`、`EXISTFILE`、`EXISTMETH`、`EXISTVAR`、`GETMETH`、`GETMETHS`、`GETVAR`、`GETVARS`、
-`BITMAP_CACHE_ENABLE`、`GGETBRUSH`、`GGETFONTSTYLE`、`ARRAYMSORTEX`。
+| 函数 | 实现位置与行为 |
+| --- | --- |
+| `ERDNAME` | 核心函数，按变量、下标和轴查询 ERD 名称。 |
+| `EXISTMETH`、`GETMETH`、`GETMETHS` | 核心函数，检查或动态调用用户定义的行内函数。 |
+| `EXISTVAR`、`GETVAR`、`GETVARS` | `GameProc/fork_em.cpp` 注册，按字符串名称查询变量或读取其值。 |
+| `EXISTFILE` | `GameProc/fork_em.cpp` 注册，解析脚本文件路径并检查是否为文件。 |
+| `GGETBRUSH`、`GGETFONTSTYLE` | 核心函数，读取绘图对象的画刷颜色和字体样式。 |
+| `ARRAYMSORTEX` | `GameProc/fork_em.cpp` 注册，对指定数组联动排序。 |
 
-以上逐名检索 `src/eraengine`（排除测试目录），未找到对应名字；同时核对核心函数表与扩展注册。
-这 12 项由旧单项列表中移除已有入口的 `FLOWINPUTS`，再合入原“其它”中的 `ARRAYMSORTEX` 得出。
-`ARRAYMSORTEX` 的 C# EM 扩展语义仍见 `test/data/functions/ARRAYMSORTEX.md`。
-本页核对的式中函数中未发现只有名字登记的桩；语句登记不能代替式中函数注册。
+核心表位于 `GameData/ast/function_types.h`，求值分支位于 `GameData/ast/expression_evaluator.cpp`。
 
-## 同名语句入口已存在，式中函数注册未找到（3 条）
+### 存档辅助函数（3 条）
 
-`FIND_VARDATA`、`CHKVARDATA`、`CHKGLOBALDATA` 在 `GameProc/ee_extension.cpp` 中
-用 `ext.reg(name, callback)` 分别接入 `findVarData`、`chkVarData`、`chkGlobalData`。
-这是语句处理实现，不能沿用原来的“式中函数已实现”结论；本轮未找到这三个名字的
-`regExpr` 登记或核心式中函数表项。
+`FIND_VARDATA`、`CHKVARDATA`、`CHKGLOBALDATA` 均已进入核心函数表，并由求值器处理。
+应使用 `FIND_VARDATA()`、`CHKVARDATA("文件名")`、`CHKGLOBALDATA(0)` 等表达式形式。
+三个名字均无同名裸指令注册。旧 `ee_extension.cpp` 文件头的语句形式属于历史说明。
 
-## 历史计数校正
+## 有意不注册
 
-原“未实现函数族（32 条）”实际列出 DT 21 条 + ENUM 10 条，共 **31 条**。
-原未实现名单为单项 12 + 家族 31 + `ARRAYMSORTEX` 1，共 **44 个名字**，
-不是当前未实现数量。本页总计核对 54 个名字：39 个式中函数入口、12 个未找到、
-3 个仅发现同名语句入口；没有据此声明完整 C# 语义等价。
+`BITMAP_CACHE_ENABLE` 控制 C# 下一行是否缓存。Qt 的行缓存（`GameView/console_backend.*`
+中的 `m_lineCache`）恒开，没有对应开关。该取舍影响缓存和重绘性能。
+一次临时 `test_cli` 脚本中，`BITMAP_CACHE_ENABLE(0)` 返回 `0`，脚本继续执行，未观察到相关警告。
+
+## 历史计数
+
+旧名单共 44 个名字（单项 12、DT/ENUM 31、`ARRAYMSORTEX` 1）。其中 43 个现有式中函数实现，
+其余为有意不注册的 `BITMAP_CACHE_ENABLE`。本页还记录 7 个 CSV 函数和 3 个存档辅助函数。

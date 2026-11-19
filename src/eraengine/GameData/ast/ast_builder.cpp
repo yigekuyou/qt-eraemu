@@ -715,7 +715,8 @@ LogicalLine AstBuilder::build(const QString& rawLine,
                               const AstResolver& resolveQuiet,
                               ParseDiagnostics* diagnostics,
                               const std::function<OperandType(const QString&)>& declaredType,
-                              const AstResolver& foldedResolve) {
+                              const AstResolver& foldedResolve,
+                              bool ignoreTripleSymbols) {
     LogicalLine line;
     line.raw = rawLine;
     line.position = position;
@@ -734,7 +735,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     // back to raw text when no AST was produced (C# AnalyseFormattedString).
     const auto parseForm = [&](const QString& text, const AstResolver& resolver) {
         QString error;
-        auto ast = StrFormParser::parse(text, resolver, false, &error);
+        auto ast = StrFormParser::parse(text, resolver, ignoreTripleSymbols, &error);
         if (!error.isEmpty()) {
             line.isError = true;
             line.mutableErrMes() = error;

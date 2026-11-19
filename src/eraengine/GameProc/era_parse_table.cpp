@@ -220,7 +220,7 @@ LogicalLine EraParseTable::runtimeCommand(const QString& text, ParseDiagnostics&
         resolve, resolve, &diagnostics,
         [this, scope](const QString& lhs) {
             return m_variables.typeOf(VariableTable::baseName(lhs), scope);
-        }, resolve);
+        }, resolve, ignoreTripleSymbols());
     line.scopeKey = scope;
     line.lineIndex = 0; // A real compiled line, including strict identifier validation.
     if (const auto* current = lineAt(currentScript(), currentLine())) {
@@ -1018,6 +1018,7 @@ declscan::BuiltScript EraParseTable::buildScriptAst(const QString& scriptName,
         return expressionAstInScope(e, currentScope, quiet);
     };
 
+    const bool ignoreTriples = ignoreTripleSymbols();
     out.reserve(lines.size());
     for (int i = 0; i < lines.size(); ++i) {
         currentScope = eravar::segmentKeyText(scriptName, scan.segmentStartOfLine.at(i));
@@ -1033,7 +1034,8 @@ declscan::BuiltScript EraParseTable::buildScriptAst(const QString& scriptName,
             line.position = pos;
             line.skipDebugExecution = true;
         } else {
-            line = AstBuilder::build(source.text, pos, plain, quiet, diagnostics, declaredType, quiet);
+            line = AstBuilder::build(source.text, pos, plain, quiet, diagnostics,
+                                     declaredType, quiet, ignoreTriples);
         }
         line.lineIndex = i;
         line.segmentStart = scan.segmentStartOfLine.at(i);

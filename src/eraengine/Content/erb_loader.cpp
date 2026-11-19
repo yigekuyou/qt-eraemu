@@ -471,7 +471,7 @@ OperandType LoadTimeVarTypes::typeOf(const QString& name, const QString& scopeKe
 QSharedPointer<ExpressionNode> ErbLoader::resolveExpr(
     const QString& expr, const FunctionTypes& types,
     bool quiet, const LoadTimeVarTypes* varTypes, const QString& scope,
-    bool foldConstants) const {
+    bool ignoreTripleSymbols, bool foldConstants) const {
     const QString key = expr.trimmed();
     if (key.isEmpty()) return nullptr;
 
@@ -481,6 +481,7 @@ QSharedPointer<ExpressionNode> ErbLoader::resolveExpr(
     if (tokens.isEmpty()) return nullptr;
 
     ExpressionParser parser;
+    parser.setIgnoreTripleSymbols(ignoreTripleSymbols);
     parser.setQuiet(quiet);   // 赋值右值的临时解析：不刷「表达式语法错误」
     // 只回答「用户自定义函数」——即为本文件里声明过 #FUNCTION/#FUNCTIONS 的 @label
     // 提供返回类型。未命中一律 Unknown，让 ExpressionParser 走内置函数目录
@@ -510,12 +511,12 @@ QSharedPointer<ExpressionNode> ErbLoader::resolveExpr(
     // （loadpass::expressionAstInScope 的 form provider）一样要把 `#DIM CONST`
     // 折成字面量 —— 否则「成品 AST」在构建期与收尾两个答案（FL3.8 的
     // `'= @"…{颜色_赤}…"` 共 1113 行就是这么分叉的）。
-    const AstResolver self = [this, &types, varTypes, &scope, foldConstants](const QString& e) {
-        return resolveExpr(e, types, /*quiet=*/false, varTypes, scope, foldConstants);
+    const AstResolver self = [this, &types, varTypes, &scope, ignoreTripleSymbols, foldConstants](const QString& e) {
+        return resolveExpr(e, types, /*quiet=*/false, varTypes, scope, ignoreTripleSymbols, foldConstants);
     };
-    parser.setFormProvider([this, self](const QString& text, bool yenAt) -> QSharedPointer<ExpressionNode> {
-        if (yenAt) return StrFormParser::parseYenAt(text, self, m_parseTable && m_parseTable->ignoreTripleSymbols());
-        return QSharedPointer<ExpressionNode>(StrFormParser::parse(text, self, m_parseTable && m_parseTable->ignoreTripleSymbols()));
+    parser.setFormProvider([self, ignoreTripleSymbols](const QString& text, bool yenAt) -> QSharedPointer<ExpressionNode> {
+        if (yenAt) return StrFormParser::parseYenAt(text, self, ignoreTripleSymbols);
+        return StrFormParser::parse(text, self, ignoreTripleSymbols);
     });
     // 常量名下标：CFLAG:ARG:現在位置（对齐 C# ConstantData.isDefined）
     if (m_constantTable) {
@@ -701,9 +702,10 @@ ParsedErbFile ErbLoader::parseOneFileReadOnly(const QString& filePath,
         // 用同一个 eravar::segmentKeyText。文件头段 = -1，也是独立身份。
         int segmentStart = -1;
         QString currentScope = eravar::segmentKeyText(pf.scriptName, segmentStart);
+        const bool ignoreTriples = m_parseTable && m_parseTable->ignoreTripleSymbols();
         const AstResolver resolver = [this, &types, &pf, &exprFailed, &currentPhysicalLine,
-                                     &filePath, &currentScope, varTypes](const QString& e) {
-            auto ast = resolveExpr(e, types, /*quiet=*/false, varTypes, currentScope);
+                                     &filePath, &currentScope, varTypes, ignoreTriples](const QString& e) {
+            auto ast = resolveExpr(e, types, /*quiet=*/false, varTypes, currentScope, ignoreTriples);
             if (!ast) {
                 const QString key = e.trimmed();
                 if (!key.isEmpty() && !exprFailed.contains(key)) {
@@ -716,15 +718,15 @@ ParsedErbFile ErbLoader::parseOneFileReadOnly(const QString& filePath,
             return ast;
         };
         // 赋值右值的临时归约：静默（字符串左值的右值随后由 StrFormParser 接管）
-        const AstResolver quietResolver = [this, &types, &pf, &currentScope, varTypes](const QString& e) {
-            return resolveExpr(e, types, /*quiet*/ true, varTypes, currentScope);
+        const AstResolver quietResolver = [this, &types, &currentScope, varTypes, ignoreTriples](const QString& e) {
+            return resolveExpr(e, types, /*quiet*/ true, varTypes, currentScope, ignoreTriples);
         };
         // 「成品 AST」的归约器：赋值左值、`++/--` 目标、赋值右值清单（assignmentAsts）
         // 在构建期就要与收尾（loadpass::expressionAstInScope）逐节点相同，所以启用
         // 同一份常量折叠。这三类 AST 在收尾不再重解 —— 这一趟是唯一来源；
         // 构建期不是变量项的行由收尾按最终声明表兜底（只判不重建）。
-        const AstResolver foldedResolver = [this, &types, &currentScope, varTypes](const QString& e) {
-            return resolveExpr(e, types, /*quiet*/ true, varTypes, currentScope,
+        const AstResolver foldedResolver = [this, &types, &currentScope, varTypes, ignoreTriples](const QString& e) {
+            return resolveExpr(e, types, /*quiet*/ true, varTypes, currentScope, ignoreTriples,
                                /*foldConstants=*/true);
         };
         for (int i = 0; i < source.size(); ++i) {
@@ -756,7 +758,7 @@ ParsedErbFile ErbLoader::parseOneFileReadOnly(const QString& filePath,
                 line.skipDebugExecution = true;
             } else {
                 line = AstBuilder::build(text, pos, resolver, quietResolver,
-                                         &pf.diagnostics, declaredType, foldedResolver);
+                                         &pf.diagnostics, declaredType, foldedResolver, ignoreTriples);
             }
             line.lineIndex = i;
             // 作用域切换在构建**之后**（与 loadScript 的顺序一致：行自身先按

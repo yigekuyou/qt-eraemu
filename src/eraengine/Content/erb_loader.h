@@ -330,9 +330,8 @@ private:
     //   走 VariableTable::constantValue）。赋值左值必须以它解析 —— 左值在收尾
     //   不再重解析，构建期就必须与收尾那趟逐节点相同。
     QSharedPointer<ExpressionNode> resolveExpr(const QString& expr, const FunctionTypes& types,
-                                               bool quiet = false,
-                                               const LoadTimeVarTypes* varTypes = nullptr,
-                                               const QString& scope = QString(),
+                                               bool quiet, const LoadTimeVarTypes* varTypes,
+                                               const QString& scope, bool ignoreTripleSymbols,
                                                bool foldConstants = false) const;
 
     // 预扫描：收集函数返回类型（#FUNCTION → Int，#FUNCTIONS → Str）

@@ -3035,6 +3035,66 @@ static void invalidDimensions(bool async) {
           "corrected dimensions reload successfully and clear the previous failure");
 }
 
+static void formTripleSymbolConfig(bool async) {
+    QTemporaryDir temp;
+    check(temp.isValid()
+              && writeText(temp.filePath("CSV/GameBase.csv"), QStringLiteral("コード,1\nバージョン,1\nタイトル,FORM fixture\n"))
+              && writeText(temp.filePath("CSV/Chara0.csv"), "NO,0\nNAME,Name\nCALLNAME,Call\n")
+              && writeText(temp.filePath("ERB/MAIN.ERB"), QStringLiteral(R"erb(@SYSTEM_TITLE
+ADDCHARA 0
+TARGET = 0
+MASTER = 0
+PLAYER = 0
+ASSI = 0
+PRINTFORML command=[***+++===///$$$/{1 + 2}]
+STR:0 = ***+++===///$$$/{1 + 2}
+PRINTFORM [%STR:0%]
+PRINTSL @"at=[***+++===///$$$/{1 + 2}]"
+PRINTSL STRFORM("strform=[***+++===///$$$/{1 + 2}]")
+STR:1 '= "forms=[***+++===///$$$/{1 + 2}]"
+PRINTFORMSL STR:1
+WAIT
+)erb")), "write FORM triple-symbol fixture");
+    EraEngine engine;
+    engine.getSystemStateMachine()->setPacingEnabled(false);
+    QStringList printed;
+    QObject::connect(engine.getExecutionEngine(), &ExecutionEngine::consolePrint, &engine,
+                     [&](const QString& text, bool) { printed.append(text); });
+    for (const bool ignore : {false, true, false}) {
+        check(writeText(temp.filePath("emuera.config"),
+                        QStringLiteral("FORM中の三連記号を展開しない:") + (ignore ? "YES\n" : "NO\n")),
+              "write triple-symbol configuration");
+        const bool loaded = load(engine, temp.path(), async);
+        check(loaded, async ? "load triple-symbol fixture asynchronously" : "load triple-symbol fixture synchronously");
+        if (!loaded) return;
+        auto* table = engine.getParseTable();
+        check(table->ignoreTripleSymbols() == ignore, "configured triple-symbol policy is loaded");
+        printed.clear();
+        engine.runSystem();
+        check(!engine.hasError() && engine.getConsole()->inputKind() == "WAIT", "all FORM instructions reach WAIT");
+        const QString expected = ignore ? "***+++===///$$$/3" : "NameCallCallNameCall/3";
+        check(engine.getVariableStorage()->getGlobalStr1D("STR", 0, eravar::kGlobalScope) == expected,
+              "string assignment follows the FORM setting and interpolates braces");
+        for (const QString& entry : {QStringLiteral("command"), QStringLiteral("at"),
+                                     QStringLiteral("strform"), QStringLiteral("forms")}) {
+            const QString output = entry + "=[" + expected + "]";
+            check(printed.contains(output), qPrintable("FORM output matches configuration: " + output));
+        }
+        ParseDiagnostics diagnostics;
+        const auto command = table->runtimeCommand("PRINTFORML cmd=***{3}", diagnostics);
+        check(!command.isError && command.printTemplate && diagnostics.all().isEmpty(),
+              "runtime FORM command compiles without diagnostics");
+        if (!command.arguments.isEmpty() && command.arguments.first().ast) {
+            const auto value = engine.getExpressionEvaluator()->evaluate(*command.arguments.first().ast,
+                engine.getVariableStorage());
+            check(value.toString() == (ignore ? "cmd=***3" : "cmd=Name3"),
+                  "runtime command uses the configured triple-symbol policy");
+        } else {
+            check(false, "runtime command retains its FORM operand");
+        }
+    }
+}
+
 int run_replace_config(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     parserAndPersistence();
@@ -3045,6 +3105,8 @@ int run_replace_config(int argc, char** argv) {
     directoryLoading(true);
     invalidDimensions(false);
     invalidDimensions(true);
+    formTripleSymbolConfig(false);
+    formTripleSymbolConfig(true);
     return failures ? 1 : 0;
 }
 } // namespace

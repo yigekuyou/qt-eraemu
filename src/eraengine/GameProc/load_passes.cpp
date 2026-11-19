@@ -251,7 +251,9 @@ QSharedPointer<ExpressionNode> parseScopedExpression(const LoadContext& ctx, con
         return nullptr;
     }
 
+    const bool ignoreTriples = ctx.evaluator && ctx.evaluator->ignoreTripleSymbols();
     ExpressionParser parser;
+    parser.setIgnoreTripleSymbols(ignoreTriples);
     parser.setQuiet(quiet);
     parser.setVariableTypeProvider([ctx, scope](const QString& name) { return ctx.variables.typeOf(name, scope); });   // 赋值右值的临时解析：不刷「表达式语法错误」
     // 强类型：仅用户自定义函数由 Provider 决定；内置函数（内部命令）由
@@ -264,15 +266,15 @@ QSharedPointer<ExpressionNode> parseScopedExpression(const LoadContext& ctx, con
     });
 
     // 格式化串：@"..." / \@...#...\@
-    parser.setFormProvider([ctx, scope](const QString& text, bool yenAt) -> QSharedPointer<ExpressionNode> {
+    parser.setFormProvider([ctx, scope, ignoreTriples](const QString& text, bool yenAt) -> QSharedPointer<ExpressionNode> {
         const AstResolver resolve = [ctx, scope](const QString& e) {
             // Keep interpolated variable references intact. Folding a private CONST array
             // element here loses its scoped array identity; the runtime evaluator resolves
             // the same reference through the scoped VariableTable provider.
             return parseScopedExpression(ctx, e, scope, false, false);
         };
-        if (yenAt) return StrFormParser::parseYenAt(text, resolve, ctx.evaluator && ctx.evaluator->ignoreTripleSymbols());
-        return QSharedPointer<ExpressionNode>(StrFormParser::parse(text, resolve, ctx.evaluator && ctx.evaluator->ignoreTripleSymbols()));
+        if (yenAt) return StrFormParser::parseYenAt(text, resolve, ignoreTriples);
+        return StrFormParser::parse(text, resolve, ignoreTriples);
     });
     if (ctx.constantTable) {
         const ConstantTable* ct = ctx.constantTable;
@@ -591,6 +593,7 @@ void resolveUserFunctionTypes(LoadContext& ctx) {
 // sink；ctx 是只读视图（variables 查类型 / evaluator 读配置 / constantTable 折叠）。
 void applyStringAssignmentsInScript(const LoadContext& ctx, ScriptData& script,
                                     ParseDiagnostics& sink) {
+    const bool ignoreTriples = ctx.evaluator && ctx.evaluator->ignoreTripleSymbols();
     // FORM 里的插值表达式也要用**行的作用域**解析：否则 `%PNAME%`（函数内私有
     // 字符串变量）会按无作用域解析失败，整行报「字符串赋值FORM无效」。
     // 数字字面量去重键属于**本次运行**（这个脚本任务）：跨行重复的位置只报一次，
@@ -632,7 +635,8 @@ void applyStringAssignmentsInScript(const LoadContext& ctx, ScriptData& script,
         if (line.assignOperator.isEmpty() && (line.raw.contains("@\"")
             || AstBuilder::printInfo(line.functionName).mode == AstBuilder::PrintArgMode::FormStr
             || line.argument.kind == ArgKind::FormStr)) {
-            const auto compiled = AstBuilder::build(line.raw, line.position, resolve, resolve);
+            const auto compiled = AstBuilder::build(line.raw, line.position, resolve, resolve,
+                                                    nullptr, {}, {}, ignoreTriples);
             line.arguments = compiled.arguments;
             line.condition = compiled.condition;
             line.printTemplate = compiled.printTemplate;
@@ -1214,6 +1218,7 @@ void finalizeBindings(LoadContext& ctx, ParseDiagnostics& diagnostics) {
 namespace {
 
 void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagnostics& sink) {
+    const bool ignoreTriples = ctx.evaluator && ctx.evaluator->ignoreTripleSymbols();
     // C# IdentifierDictionary.ThrowException reports an unknown variable while the
     // expression is reduced. Static unknown names reject the line at load time;
     // names classified as genuinely dynamic remain on the runtime path.
@@ -1414,7 +1419,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                 while (commandEnd < line.raw.size() && !line.raw.at(commandEnd).isSpace()) ++commandEnd;
                 rawForm = commandEnd < line.raw.size() ? line.raw.mid(commandEnd).trimmed() : QString();
             }
-            inspect(StrFormParser::parse(rawForm, resolveForm));
+            inspect(StrFormParser::parse(rawForm, resolveForm, ignoreTriples));
             inspectRawStrForm(rawForm);
         }
     };

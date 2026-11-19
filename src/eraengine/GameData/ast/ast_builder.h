@@ -77,7 +77,8 @@ public:
                              const AstResolver& resolveQuiet = {},
                              ParseDiagnostics* diagnostics = nullptr,
                              const std::function<OperandType(const QString&)>& declaredType = {},
-                             const AstResolver& foldedResolve = {});
+                             const AstResolver& foldedResolve = {},
+                             bool ignoreTripleSymbols = false);
 
     // CASE has its own IS / TO grammar, shared by loading and lazy cache restore.
     static void buildCaseClauses(const LogicalLine& line, const AstResolver& resolve);

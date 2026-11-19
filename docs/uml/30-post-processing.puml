@@ -1,0 +1,67 @@
+@startuml 30-post-processing
+!pragma layout smetana
+' 来源：GameView/{gui_manager,effect_controller}.*、eraengine.cpp、
+'       src/qml/{SettingsDialog,DebugDialog,EraRender,EffectHost,EffectLayer,Console,ConsoleBlock}.qml
+title 舞台后处理的设置、目标绑定与合成顺序
+
+component "SettingsDialog / DebugDialog" as Settings
+component GuiManager as Gui
+component EraEngine as Engine
+component EffectController as Controller
+component EffectHost as Host
+component EffectLayer as Layer
+rectangle "EraRender" {
+  rectangle "stageComposite" as Stage {
+    rectangle "sceneContent" as Content {
+      component "目标项与相邻的局部效果输出" as Local
+    }
+    component "Rect 覆盖层" as Rect
+  }
+  component "Whole 最终输出" as Whole
+}
+
+Settings --> Gui : postEffectMode
+Gui --> Engine : postEffectModeChanged
+Engine --> Controller : setMode / setGlobalStage\n初始化、设置变化、配置重载
+Settings --> Controller : 调试预设、开关、层编辑
+Controller --> Host : enabled / layersChanged
+Host --> Layer : descriptor / targetResolver / inputItem
+Layer --> Local : Item 或 Image
+Layer --> Rect : Rect
+Layer --> Whole : Whole
+Content --> Rect : sourceItem / sourceRect
+Stage --> Whole : sourceItem
+
+note left of Gui
+  emuera.config 的 PostEffectMode 持久化模式。
+  off 删除 global-stage。stub 与 shader 只更新这一层，
+  目标为 Whole，z = -1，shader 默认使用 CRT。
+  DebugDialog 的清空与层编辑保留设置管理的层。
+end note
+
+note right of Host
+  软件后端直接显示原舞台。硬件后端按 z 升序实例化层。
+  效果按实际项身份、区域 ID、矩形几何或 Whole 串联。
+  每层捕获同目标的上一有效输出，链首捕获原始来源。
+  params.render 选择路径，缺省使用宿主的 stub。
+  调试着色器预设显式声明 render=shader。
+end note
+
+note bottom of Local
+  名称来自 effectName、resourceName 或约定的 objectName。
+  精确名或末尾 * 前缀取深度优先的第一个可见匹配。
+  舞台提供 background、console、input、title、
+  button:<文字>、image:<资源名>。池化的行暂不参与解析。
+  子树、可见性或名字变化触发重新解析，随后更新捕获来源。
+  输出与目标同父同 z，紧随目标保留裁剪、滚动与绘制顺序。
+end note
+
+note bottom of Whole
+  先在目标原位合成局部效果，再合成 Rect 覆盖，最后处理 Whole。
+  Whole 输出位于 stageComposite 外，避免捕获自身。
+  ShaderEffectSource 只提供纹理。透传层不绘制也不隐藏来源。
+  有效替换用 hideSource 隐去上游像素，保留原项接收输入。
+  Rect 链首保留内容根，只覆盖指定的舞台逻辑矩形。
+  舞台 QML 结构见 [[04-runtime-console-qml.puml]]。
+end note
+@enduml

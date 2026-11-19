@@ -25,7 +25,7 @@ import io.yigekuoyou.eraengine
 // 覆盖三部分：
 //   1. C++ EffectController 的契约（描述符字段、z 排序、覆盖/删除、模式白名单、
 //      上下移动）
-//   2. QML EffectHost/EffectLayer 能否把三种目标正确实例化并定位
+//   2. QML EffectHost/EffectLayer 能否把四种目标正确实例化并定位
 //   3. 着色器接线与多层叠加：params.kind → *.frag.qsb 的 URL 解析、uniform 槽位、
 //      同目标的层按 z 串成链（后一层捕获前一层输出）
 //
@@ -36,6 +36,7 @@ TestCase {
     id: tc
     name: "EffectLayerInterface"
     when: windowShown
+    visible: true
 
     // 可独立创建（QML_ELEMENT），不需要引擎实例。
     EffectController { id: ctl }
@@ -45,77 +46,85 @@ TestCase {
         width: 400
         height: 300
 
-        // 被捕获的「整个输出」
         Item {
-            id: content
+            id: composite
             anchors.fill: parent
 
-            Rectangle {
-                id: backgroundRect
+            // 被捕获的「整个输出」
+            Item {
+                id: content
                 anchors.fill: parent
-                color: "#102030"
-                readonly property string effectName: "background"
-            }
 
-            // 「按钮」：不必是 Image，任何声明 effectName 的项都能被绑定。
-            Rectangle {
-                id: buttonOk
-                readonly property string effectName: "button:ok"
-                x: 200
-                y: 120
-                width: 80
-                height: 28
-                color: "#405060"
-            }
+                Rectangle {
+                    id: backgroundRect
+                    anchors.fill: parent
+                    color: "#102030"
+                    readonly property string effectName: "background"
+                }
 
-            // 未绑定的对象：没有 effectName / resourceName —— 后处理不该碰它。
-            Rectangle {
-                id: unbound
-                x: 300
-                y: 200
-                width: 50
-                height: 20
-                color: "#203040"
-            }
+                // 「按钮」：不必是 Image，任何声明 effectName 的项都能被绑定。
+                Rectangle {
+                    id: buttonOk
+                    readonly property string effectName: "button:ok"
+                    x: 200
+                    y: 120
+                    width: 80
+                    height: 28
+                    color: "#405060"
+                }
 
-            // 给「委托回收后重解析」用例专用（会被销毁/重建）。
-            Rectangle {
-                id: tempTarget
-                readonly property string effectName: "temp"
-                x: 10
-                y: 10
-                width: 40
-                height: 20
-                color: "#304050"
-            }
+                // 未绑定的对象：没有 effectName / resourceName —— 后处理不该碰它。
+                Rectangle {
+                    id: unbound
+                    x: 300
+                    y: 200
+                    width: 50
+                    height: 20
+                    color: "#203040"
+                }
 
-            // 「指定图片」：委托暴露 resourceName 即可被后处理层接管
-            Image {
-                id: pic
-                property string resourceName: "sample"
-                x: 16
-                y: 24
-                width: 64
-                height: 48
-                source: ""
-            }
+                // 「指定图片」：委托暴露 resourceName 即可被后处理层接管
+                Image {
+                    id: pic
+                    property string resourceName: "sample"
+                    x: 16
+                    y: 24
+                    width: 64
+                    height: 48
+                    source: ""
+                }
 
-            // 兼容路径：老写法（objectName 约定）也应能解析
-            Image {
-                id: picCompat
-                objectName: "emueraImage:compat"
-                x: 100
-                y: 24
-                width: 32
-                height: 32
-                source: ""
+                // 兼容路径：老写法（objectName 约定）也应能解析
+                Image {
+                    id: picCompat
+                    objectName: "emueraImage:compat"
+                    x: 100
+                    y: 24
+                    width: 32
+                    height: 32
+                    source: ""
+                }
             }
         }
     }
 
+    Component {
+        id: temporaryTarget
+        Rectangle {
+            property string effectName: "temp"
+            width: 40
+            height: 20
+            color: "#304050"
+        }
+    }
+
+    Component {
+        id: engineComponent
+        EraEngine {}
+    }
+
     property var hostComponent: null
     property var fx: null
-    property var rectLayer: null
 
     function initTestCase() {
         hostComponent = Qt.createComponent("file://" + effectQmlPath + "/EffectHost.qml");
@@ -137,6 +146,7 @@ TestCase {
     function makeHost(extra) {
         const props = {
             contentRoot: content,
+            stageRoot: composite,
             controller: ctl,
             mode: "stub",
             forceEnabled: true,     // 测试环境是 offscreen/software，强制打开
@@ -241,6 +251,29 @@ TestCase {
 
     // ---------------- 2. QML 接线 ----------------
 
+    function test_engine_setting_reaches_stage_host() {
+        const engine = createTemporaryObject(engineComponent, scene);
+        verify(engine);
+        const component = Qt.createComponent("file://" + effectQmlPath + "/EraRender.qml");
+        compare(component.status, Component.Ready, component.errorString());
+        const render = createTemporaryObject(component, scene, { engine: engine });
+        verify(render);
+        const host = findChild(render, "stageEffectHost");
+        verify(host);
+        host.forceEnabled = true;
+
+        engine.effects.setLayer("local", EffectController.Item, "background", Qt.rect(0, 0, 0, 0), {});
+        engine.gui.postEffectMode = "stub";
+        tryCompare(host, "layerCount", 2);
+        compare(host.layerAt(0).layerId, "global-stage");
+        compare(host.layerAt(0).captureItem.sourceItem, host.stageRoot);
+        tryCompare(host.layerAt(1).visualItem, "parent", host.contentRoot);
+        engine.gui.postEffectMode = "off";
+        tryCompare(host, "layerCount", 1);
+        compare(host.layerAt(0).layerId, "local");
+        compare(host.layerAt(0).renderMode, "stub");
+    }
+
     function test_host_builds_three_targets() {
         makeHost();
         compare(fx.layerCount, 0, "没有层时不实例化");
@@ -256,22 +289,22 @@ TestCase {
         compare(ids, ["whole", "img", "zone"]);
 
         // Whole：铺满宿主
-        compare(fx.layerAt(0).width, scene.width);
-        compare(fx.layerAt(0).height, scene.height);
+        compare(fx.layerAt(0).visualItem.width, scene.width);
+        compare(fx.layerAt(0).visualItem.height, scene.height);
 
         // Image：解析到具体图片并跟随它的几何
-        compare(fx.layerAt(1).targetItem, pic);
-        compare(fx.layerAt(1).x, 16);
-        compare(fx.layerAt(1).y, 24);
-        compare(fx.layerAt(1).width, 64);
-        compare(fx.layerAt(1).height, 48);
+        tryCompare(fx.layerAt(1), "targetItem", pic);
+        compare(fx.layerAt(1).visualItem.x, 16);
+        compare(fx.layerAt(1).visualItem.y, 24);
+        compare(fx.layerAt(1).visualItem.width, 64);
+        compare(fx.layerAt(1).visualItem.height, 48);
 
         // Rect：按舞台坐标落到矩形上，且捕获区就是该矩形
         const zoneLayer = fx.layerAt(2);
-        compare(zoneLayer.x, 40);
-        compare(zoneLayer.y, 50);
-        compare(zoneLayer.width, 120);
-        compare(zoneLayer.height, 60);
+        compare(zoneLayer.visualItem.x, 40);
+        compare(zoneLayer.visualItem.y, 50);
+        compare(zoneLayer.visualItem.width, 120);
+        compare(zoneLayer.visualItem.height, 60);
         compare(zoneLayer.captureRect, Qt.rect(40, 50, 120, 60));
     }
 
@@ -284,13 +317,13 @@ TestCase {
         const bg = fx.layerAt(0);
         const btn = fx.layerAt(1);
         compare(bg.targetKind, EffectController.Item);
-        compare(bg.targetItem, backgroundRect);
-        compare(bg.width, scene.width, "背景项按自身几何捕获");
-        compare(btn.targetItem, buttonOk);
-        compare(btn.x, 200);
-        compare(btn.y, 120);
-        compare(btn.width, 80);
-        compare(btn.height, 28);
+        tryCompare(bg, "targetItem", backgroundRect);
+        compare(bg.visualItem.width, scene.width, "背景项按自身几何捕获");
+        tryCompare(btn, "targetItem", buttonOk);
+        compare(btn.visualItem.x, 200);
+        compare(btn.visualItem.y, 120);
+        compare(btn.visualItem.width, 80);
+        compare(btn.visualItem.height, 28);
         verify(bg.outputItem !== null, "绑定项在 stub 下正常渲染");
     }
 
@@ -298,7 +331,7 @@ TestCase {
         makeHost();
         ctl.setLayer("btn", EffectController.Item, "button:*", Qt.rect(0, 0, 0, 0), {});
         tryCompare(fx, "layerCount", 1);
-        compare(fx.layerAt(0).targetItem, buttonOk, "前缀匹配到第一个按钮");
+        tryCompare(fx.layerAt(0), "targetItem", buttonOk);
     }
 
     function test_only_bound_objects_are_processed() {
@@ -309,47 +342,52 @@ TestCase {
         // 只绑定按钮：未绑定的对象不受影响（targetItem 指向按钮本身）。
         ctl.setLayer("btn", EffectController.Item, "button:ok", Qt.rect(0, 0, 0, 0), {});
         tryCompare(fx, "layerCount", 1);
-        compare(fx.layerAt(0).targetItem, buttonOk);
+        tryCompare(fx.layerAt(0), "targetItem", buttonOk);
         verify(fx.layerAt(0).targetItem !== unbound, "未绑定对象不会被捕获");
 
         // 绑定一个不存在的名字：层存在但不渲染（宁可不画，也不画错对象）。
         ctl.setLayer("missing", EffectController.Item, "button:nope", Qt.rect(0, 0, 0, 0), {});
         tryCompare(fx, "layerCount", 2);
         compare(fx.layerAt(1).targetItem, null);
-        compare(fx.layerAt(1).visible, false);
+        compare(fx.layerAt(1).visualItem.visible, false);
         compare(fx.layerAt(1).outputItem, null);
     }
 
     function test_item_target_follows_geometry_and_survives_rebuild() {
         makeHost();
+        const tempTarget = temporaryTarget.createObject(content, { x: 10, y: 10 });
         ctl.setLayer("temp", EffectController.Item, "temp", Qt.rect(0, 0, 0, 0), {});
         tryCompare(fx, "layerCount", 1);
         const layer = fx.layerAt(0);
-        compare(layer.targetItem, tempTarget);
-        compare(layer.x, 10);
+        tryCompare(layer, "targetItem", tempTarget);
+        compare(layer.visualItem.x, 10);
 
         tempTarget.x = 24;
-        tryCompare(layer, "x", 24);
+        tryCompare(layer.visualItem, "x", 24);
+
+        tempTarget.effectName = "reused";
+        tryCompare(layer, "targetItem", null);
+        tempTarget.effectName = "temp";
+        tryCompare(layer, "targetItem", tempTarget);
 
         // 模拟委托回收：旧项销毁后重新解析到新建的同名项。
         tempTarget.destroy();
-        const replacement = Qt.createQmlObject(
-            'import QtQuick; Rectangle { readonly property string effectName: "temp";'
-            + ' x: 12; y: 34; width: 56; height: 20; color: "#606060" }',
-            content, "replacement");
+        const replacement = createTemporaryObject(temporaryTarget, content,
+                                                  { x: 12, y: 34, width: 56 });
         tryVerify(function() { return layer.targetItem === replacement; }, 3000,
                   "旧目标销毁后重解析到新项");
-        compare(layer.x, 12);
+        compare(layer.visualItem.x, 12);
     }
 
     function test_item_layers_stack_by_identity() {
         makeHost();
         ctl.setLayer("a", EffectController.Item, "button:ok", Qt.rect(0, 0, 0, 0), {});
-        ctl.setLayer("b", EffectController.Item, "button:ok", Qt.rect(0, 0, 0, 0), {});
+        ctl.setLayer("b", EffectController.Item, "button:*", Qt.rect(0, 0, 0, 0), {});
         ctl.setLayer("c", EffectController.Item, "background", Qt.rect(0, 0, 0, 0), {});
         tryCompare(fx, "layerCount", 3);
 
-        compare(fx.layerAt(1).inputItem, fx.layerAt(0).outputItem, "同一按钮的两层串联");
+        tryCompare(fx.layerAt(0), "targetItem", buttonOk);
+        tryCompare(fx.layerAt(1), "inputItem", fx.layerAt(0).outputItem);
         compare(fx.layerAt(2).inputItem, null, "不同按钮/背景不串联");
     }
 
@@ -357,8 +395,8 @@ TestCase {
         makeHost();
         ctl.setLayer("img", EffectController.Image, "compat", Qt.rect(0, 0, 0, 0), {});
         tryCompare(fx, "layerCount", 1);
-        compare(fx.layerAt(0).targetItem, picCompat);
-        compare(fx.layerAt(0).x, 100);
+        tryCompare(fx.layerAt(0), "targetItem", picCompat);
+        compare(fx.layerAt(0).visualItem.x, 100);
     }
 
     function test_unresolved_image_is_skipped() {
@@ -367,7 +405,7 @@ TestCase {
         tryCompare(fx, "layerCount", 1);
         const layer = fx.layerAt(0);
         compare(layer.targetItem, null);
-        compare(layer.visible, false, "解析不到图片时不渲染，也不报错");
+        compare(layer.visualItem.visible, false, "解析不到图片时不渲染，也不报错");
     }
 
     function test_enabled_and_mode_gate() {
@@ -403,7 +441,7 @@ TestCase {
         ctl.setLayer("w", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), {});
         tryCompare(fx, "layerCount", 1);
         // 捕获纹理按 renderScale 放大，避免大窗口下文字被位图放大
-        const tex = fx.layerAt(0).children[0].textureSize;
+        const tex = fx.layerAt(0).captureItem.textureSize;
         compare(tex.width, Math.round(scene.width * 2));
         compare(tex.height, Math.round(scene.height * 2));
     }
@@ -420,7 +458,7 @@ TestCase {
     }
 
     function test_shader_url_explicit_and_base() {
-        makeHost({ mode: "shader", shaderBase: "/tmp/emuera-fx" });
+        makeHost({ shaderBase: "/tmp/emuera-fx" });
         ctl.setLayer("tint", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), { kind: "tint" });
         ctl.setLayer("custom", EffectController.Whole, "", Qt.rect(0, 0, 0, 0),
                      { kind: "crt", shader: "file:///tmp/hot/foo.frag.qsb" });
@@ -441,7 +479,7 @@ TestCase {
         tryCompare(fx, "layerCount", 1);
 
         const layer = fx.layerAt(0);
-        // 参数走固定槽位；测试二进制里没有 qrc:/shaders，但槽位本身必须接上
+        // 参数走固定槽位，即使未构建内置着色器也要正确绑定。
         fuzzyCompare(layer.uniformIntensity, 0.2, 0.0001);
         fuzzyCompare(layer.uniformAmount, 0.5, 0.0001);
         fuzzyCompare(layer.uniformAux0, 1, 0.0001);
@@ -471,7 +509,8 @@ TestCase {
         compare(ctl.layer("demo-tint").params.vec0.length, 4);
 
         tryCompare(fx, "layerCount", 2);
-        verify(fx.layerAt(1).inputItem !== null, "demo 的两层叠成一条链");
+        compare(fx.layerAt(0).renderMode, "shader");
+        compare(fx.layerAt(1).renderMode, "shader");
     }
 
     // ---------------- 4. 多层叠加 ----------------
@@ -598,15 +637,15 @@ TestCase {
         compare(layer.shaderUrl, "qrc:/shaders/crt.frag.qsb");
 
         // 几何 = 区域（舞台逻辑像素），着色器项本身就被限制在区域内
-        compare(layer.x, 120);
-        compare(layer.y, 80);
-        compare(layer.width, 300);
-        compare(layer.height, 200);
+        compare(layer.visualItem.x, 120);
+        compare(layer.visualItem.y, 80);
+        compare(layer.visualItem.width, 300);
+        compare(layer.visualItem.height, 200);
         compare(layer.shaderEffectItem.width, 300);
         compare(layer.shaderEffectItem.height, 200);
 
         // 区域内是「覆盖」不是「替换」：不能把整个内容根藏掉
-        const capture = layer.children[0];
+        const capture = layer.captureItem;
         verify(!capture.hideSource, "区域层不隐藏内容根");
         compare(capture.sourceRect.x, 120);
         compare(capture.sourceRect.y, 80);
@@ -619,12 +658,12 @@ TestCase {
         ctl.defineRegion("zone", Qt.rect(10, 20, 100, 50));
         ctl.setRegionLayer("fx", "zone", {});
         tryCompare(fx, "layerCount", 1);
-        compare(fx.layerAt(0).x, 10);
+        compare(fx.layerAt(0).visualItem.x, 10);
 
         verify(ctl.defineRegion("zone", Qt.rect(30, 40, 120, 60)), "同 id 覆盖 = 移动区域");
         compare(ctl.layer("fx").rect.x, 30);
         tryVerify(function() {
-            return fx.layerAt(0).x === 30 && fx.layerAt(0).height === 60;
+            return fx.layerAt(0).visualItem.x === 30 && fx.layerAt(0).visualItem.height === 60;
         }, 2000, "区域动，绑定它的层跟着动（几何只存区域一处）");
     }
 
@@ -664,6 +703,7 @@ TestCase {
         compare(ctl.layerIds(), ["region-crt", "region-tint"]);
         compare(ctl.layer("region-crt").rect.width, 200);
         tryCompare(fx, "layerCount", 2);
-        verify(fx.layerAt(1).inputItem !== null, "区域示例同样是叠加链");
+        compare(fx.layerAt(0).renderMode, "shader");
+        compare(fx.layerAt(1).renderMode, "shader");
     }
 }

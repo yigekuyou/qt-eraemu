@@ -22,58 +22,21 @@ import io.yigekuoyou.eraengine
 // ---------------------------------------------------------------------------
 // EffectLayer —— 一个后处理层的**渲染实现**
 //
-// 三个目标统一成同一条管线（因此只有一套代码）：
-//
-//   ShaderEffectSource{ sourceItem, sourceRect, live, hideSource } → 效果项
-//
-//   * Whole：sourceItem = 内容根，sourceRect 空（整块），hideSource = true
-//   * Image：sourceItem = 解析到的图片，sourceRect 空，hideSource = true
-//   * Item ：sourceItem = 解析到的任意绑定项（按钮/背景/标题……），语义同 Image
-//   * Rect ：sourceItem = 内容根，sourceRect = 目标矩形，hideSource = false
-//            （Qt 只能整项隐藏，不能只隐藏一块 —— 所以矩形层是「覆盖」而不是
-//              「替换」，底下那份原图仍会画一次，属于可接受的重复绘制。）
-//
-// 区域（descriptor.region）就是 Rect 的一个特例：几何来自
-// EffectController::defineRegion 定义的区域，QML 只按名字认流。区域移动时
-// C++ 把新的 rect 投影到层上，这里跟着 syncGeometry() 走，不需要额外代码。
-//
-// 为什么不直接用 Item.layer.effect：layer 捕获的是**整项**，没有 sourceRect，
-// 表达不了 Rect；统一走 ShaderEffectSource 可以让三种目标共用一个实现。
-//
-// 叠加（inputItem）：
-//   同一个目标（stackKey 相同）的多层按 z 串成一条链 —— 后一层捕获前一层
-//   **效果项**的输出来代替内容根，所以是真正的逐层叠加（crt → tint），
-//   而不是各自拿原图各画一遍。链的解析在 EffectHost.previousOutput()。
-//   inputItem === null 表示链首：直接捕获 targetItem。
-//
-// 坐标：本项由 EffectHost 注入几何，全部是**舞台逻辑像素**。
-// 分辨率：textureSize = 舞台尺寸 × renderScale（renderScale 由调用方按窗口
-//         缩放系数给，封顶 2），所以窗口放大不会把文字糊掉，窗口缩小也不浪费。
-//
-// 渲染路径（params.render，缺省取宿主 mode）：
-//   "stub"   —— 用 MultiEffect（Qt 自带，无需 qsb）验证管线，肉眼可辨（去色）
-//   "shader" —— 用 ShaderEffect + .qsb（构建期由 qt_add_shaders 烘好）
-//   "off"    —— 本层透传（不渲染、不隐藏来源；其它层照常）
-// 设置里的「后处理（全局舞台）」只写 global-stage 这一层的 render，
-// 不会改到按钮/图片/背景的绑定层。
-//
-// shader 解析（params）：
-//   params.shader —— 显式 URL（可以是 file: 热调目录），优先
-//   params.kind   —— 内置名：拼成 shaderBase + "/" + kind + ".frag.qsb"
-//                    例如 kind: "crt" → qrc:/shaders/crt.frag.qsb
-// 都没给（或 kind 拼错）时本层是「透传」：不渲染、不隐藏上游，链路跳过它。
-//
-// 目标（descriptor.targetName）解析：
-//   Image / Item 都通过 EffectHost.findTarget() 在内容树里按名字找项；
-//   项被回收/重建（ListView 委托）时本层会重新解析，绝不抓着已销毁的 Item。
+// 一条管线处理四种目标：ShaderEffectSource → MultiEffect / ShaderEffect。
+// Item / Image 的输出在目标旁绘制，保留原有变换、裁剪和兄弟项绘制顺序。
+// Rect 将内容根的一块区域绘到矩形覆盖层，Whole 捕获含这些覆盖的舞台。
+// 同目标串联时，当前层捕获前一层的效果项并隐藏它；链首捕获原目标。
+// 捕获纹理按 renderScale 调整分辨率。params.render 选择渲染路径，缺省取宿主 mode。
+// shader 使用 params.shader 或 shaderBase + "/" + params.kind + ".frag.qsb"。
 // ---------------------------------------------------------------------------
 Item {
     id: layer
 
     // ---- 接口（EffectHost 注入）----
     property var descriptor: ({})       // EffectController 的描述符
-    property Item contentRoot: null     // 被捕获的内容根
-    property var imageResolver: null    // function(name) -> Item
+    property Item sourceRoot: null     // Whole 捕获舞台，Rect 捕获内容根
+    property Item rectParent: null
+    property var targetResolver: null
     property real renderScale: 1.0
     property string mode: "stub"          // 宿主默认渲染路径（层可被 params.render 覆盖）
     // 链式叠加：上一层（同 stackKey）的效果项；null = 链首，直接捕获目标。
@@ -107,16 +70,13 @@ Item {
         return shaderKind !== "" ? shaderBase + "/" + shaderKind + ".frag.qsb" : "";
     }
 
-    // 叠加的「流」：只有目标完全相同（同一区域 / 同一整块 / 同一图片 / 同一项 /
-    // 同一矩形）才串成一条链，否则上一层输出的几何与本层对不上。Item 的最终
-    // 判断由 EffectHost.sameTarget() 按项身份做（同名项可能被回收重建）。
+    readonly property bool namedTarget: targetKind === EffectController.Image
+                                        || targetKind === EffectController.Item
     readonly property string stackKey: {
         if (regionId !== "")
             return "region:" + regionId;
-        if (targetKind === EffectController.Item)
-            return "item:" + targetName;
-        if (targetKind === EffectController.Image)
-            return "image:" + targetName;
+        if (namedTarget)
+            return (targetKind === EffectController.Item ? "item:" : "image:") + targetName;
         if (targetKind === EffectController.Rect) {
             const r = descriptor.rect;
             return r ? ["rect", r.x, r.y, r.width, r.height].join(":") : "rect:";
@@ -125,23 +85,13 @@ Item {
     }
 
     readonly property bool chained: inputItem !== null
-
-    // ---- 目标项解析（Image / Item）----
-    // 用属性 + 函数而不是纯绑定：委托被回收后需要**重新解析**，而函数式绑定
-    // 不会因为内容树变化自动重跑。destroyed 时清空并排一次重解析。
+    readonly property Item match: namedTarget && targetResolver ? targetResolver(targetName) : null
     property Item resolvedItem: null
+    readonly property Item targetItem: namedTarget ? resolvedItem : sourceRoot
 
-    function resolveTarget() {
-        if (targetKind !== EffectController.Image && targetKind !== EffectController.Item) {
-            resolvedItem = contentRoot;
-            return;
-        }
-        const item = imageResolver && targetName !== "" ? imageResolver(targetName) : null;
-        if (item !== resolvedItem)
-            resolvedItem = item;
-    }
-
-    readonly property Item targetItem: resolvedItem
+    // 目标树的绑定求值期间不能移动输出项，否则同步触发 childrenChanged。
+    onMatchChanged: Qt.callLater(commitMatch)
+    function commitMatch() { resolvedItem = match; }
 
     // 空 rect（宽高 <= 0）在 ShaderEffectSource 里表示「整项」。
     readonly property rect captureRect: {
@@ -162,7 +112,8 @@ Item {
     readonly property int shaderStatus: shaderEffect.status
     // 测试/调试用：着色器项本身（确认它被限制在区域几何内）
     readonly property Item shaderEffectItem: shaderEffect
-    readonly property bool renders: targetItem !== null
+    readonly property bool renders: targetItem !== null && targetItem.visible
+                                    && visual.parent !== null && visual.width > 0 && visual.height > 0
                                     && renderItem !== null
                                     && (renderMode !== "shader"
                                         || shaderStatus !== ShaderEffect.Error)
@@ -175,131 +126,64 @@ Item {
     readonly property real uniformAux1: shaderEffect.aux1
     readonly property vector4d uniformVec0: shaderEffect.vec0
 
-    z: layerZ
-    visible: targetItem !== null && width > 0 && height > 0
+    readonly property alias visualItem: visual
+    readonly property alias visualParent: visual.parent
+    readonly property alias captureItem: capture
 
-    // ---- 几何：三种目标各自的定位 ----
-    function syncGeometry() {
-        if (!parent)
-            return;
-        if (targetKind === EffectController.Rect) {
-            const r = descriptor.rect;
-            if (r && r.width > 0 && r.height > 0) {
-                x = r.x; y = r.y; width = r.width; height = r.height;
-                return;
-            }
-        }
-        if (targetKind === EffectController.Image || targetKind === EffectController.Item) {
-            const item = targetItem;
-            if (item) {
-                const p = item.mapToItem(parent, 0, 0);
-                x = p.x; y = p.y;
-                width = item.width;
-                height = item.height;
-                return;
-            }
-        }
-        // Whole：铺满宿主（宿主与内容根同尺寸）
-        x = 0; y = 0;
-        width = parent.width;
-        height = parent.height;
-    }
-
-    onTargetItemChanged: syncGeometry()
-    onInputItemChanged: syncGeometry()
-    onContentRootChanged: {
-        resolveTarget();
-        syncGeometry();
-    }
-    onDescriptorChanged: resolveTarget()
-    Component.onCompleted: {
-        resolveTarget();
-        syncGeometry();
+    // 保留 delegate 的归属，只有实际画图的 Item 移进原有场景的合成位置。
+    // 捕获的是兄弟项或上一层输出，避免捕获自己的子树。
+    Item {
+        id: visual
+        objectName: "effectOutput"
+        parent: layer.namedTarget ? (layer.targetItem ? layer.targetItem.parent : null)
+                                 : (layer.targetKind === EffectController.Rect
+                                    ? layer.rectParent : layer.parent)
+        visible: layer.renders
+        x: layer.namedTarget ? (layer.targetItem ? layer.targetItem.x : 0) : layer.captureRect.x
+        y: layer.namedTarget ? (layer.targetItem ? layer.targetItem.y : 0) : layer.captureRect.y
+        width: layer.namedTarget ? (layer.targetItem ? layer.targetItem.width : 0)
+                                 : (layer.targetKind === EffectController.Rect
+                                    ? layer.captureRect.width : (parent ? parent.width : 0))
+        height: layer.namedTarget ? (layer.targetItem ? layer.targetItem.height : 0)
+                                  : (layer.targetKind === EffectController.Rect
+                                     ? layer.captureRect.height : (parent ? parent.height : 0))
+        z: layer.namedTarget && layer.targetItem ? layer.targetItem.z : layer.layerZ
+        scale: layer.namedTarget && layer.targetItem ? layer.targetItem.scale : 1
+        rotation: layer.namedTarget && layer.targetItem ? layer.targetItem.rotation : 0
+        transformOrigin: layer.namedTarget && layer.targetItem
+                         ? layer.targetItem.transformOrigin : Item.Center
+        opacity: layer.namedTarget && layer.targetItem ? layer.targetItem.opacity : 1
     }
 
-    // 目标项被回收/重建（ListView 委托、舞台刷新）：不要抓着一个已销毁的项。
-    // 先清空再排一次重解析 —— 委托通常在同一轮事件循环里重建。
-    Connections {
-        target: layer.resolvedItem
-        ignoreUnknownSignals: true
-        function onDestroyed() {
-            layer.resolvedItem = null;
-            Qt.callLater(layer.resolveTarget);
-        }
-    }
-
-    // 目标项可能晚于本层出现（新舞台的委托、异步建的按钮）：解析不到时
-    // 低频重试，直到绑定到真正的对象。只对 Image / Item 生效 —— Whole/Rect
-    // 不需要找项。这让「只处理绑定的对象」在委托回收后仍然成立。
-    Timer {
-        interval: 500
-        repeat: true
-        running: (layer.targetKind === EffectController.Image
-                  || layer.targetKind === EffectController.Item)
-                 && layer.targetName !== "" && layer.resolvedItem === null
-        onTriggered: layer.resolveTarget()
-    }
-
-    // 图片目标的几何会随委托回收/滚动改变；内容根尺寸变化（窗口缩放）同理。
-    // 链式叠加时上一层与本层同几何，所以同样盯住它。
-    Connections {
-        target: layer.targetItem
-        ignoreUnknownSignals: true
-        function onXChanged() { layer.syncGeometry(); }
-        function onYChanged() { layer.syncGeometry(); }
-        function onWidthChanged() { layer.syncGeometry(); }
-        function onHeightChanged() { layer.syncGeometry(); }
-    }
-    Connections {
-        target: layer.contentRoot
-        ignoreUnknownSignals: true
-        function onWidthChanged() { layer.syncGeometry(); }
-        function onHeightChanged() { layer.syncGeometry(); }
-    }
-    // 宿主尺寸变化（窗口缩放、布局）也要重定位：Whole 是铺满宿主。
-    Connections {
-        target: layer.parent
-        ignoreUnknownSignals: true
-        function onWidthChanged() { layer.syncGeometry(); }
-        function onHeightChanged() { layer.syncGeometry(); }
-    }
-
-    // live=false 时由调用方显式触发重捕获（例如新文本落地、精灵帧变化）。
-    // 链式叠加的上游也是 live=false 的话，需要一并刷新（上层刷新会重新读下层纹理）。
     function refresh() {
         capture.scheduleUpdate();
-        if (inputItem && inputItem.refresh)
-            inputItem.refresh();
     }
 
-    // ---- 唯一的捕获源 ----
-    // 链首（inputItem === null）捕获目标本身；链中捕获上一层效果项（整块，无 sourceRect）。
     ShaderEffectSource {
         id: capture
         objectName: "effectCapture:" + layer.layerId
-        anchors.fill: parent
-        sourceItem: layer.chained ? layer.inputItem : layer.targetItem
+        visible: false  // 只作纹理，透传时也不额外画一份原图。
+        anchors.fill: visual
+        parent: visual
+        sourceItem: layer.renders ? (layer.chained ? layer.inputItem : layer.targetItem) : null
         sourceRect: layer.chained ? Qt.rect(0, 0, 0, 0) : layer.captureRect
         live: layer.layerLive
-        // Rect 不能只隐藏一块内容，只能覆盖；Whole/Image 用替换语义。
-        // 本层不渲染（透传/编译失败）时别隐藏来源，否则上游就被藏没了。
         hideSource: layer.renders
                     && (layer.chained || layer.targetKind !== EffectController.Rect)
     }
 
-    // 捕获分辨率：renderScale==1 时不设，交给 Qt 用源尺寸（显式 Qt.size(0,0)
-    // 会被当成字面 0×0，得到空纹理 —— 效果就是整块黑）。
     Binding {
         target: capture
         property: "textureSize"
-        when: layer.renderScale !== 1 && layer.width > 0 && layer.height > 0
-        value: Qt.size(Math.max(1, Math.round(layer.width * layer.renderScale)),
-                       Math.max(1, Math.round(layer.height * layer.renderScale)))
+        when: layer.renderScale !== 1 && visual.width > 0 && visual.height > 0
+        value: Qt.size(Math.max(1, Math.round(visual.width * layer.renderScale)),
+                       Math.max(1, Math.round(visual.height * layer.renderScale)))
     }
 
     // ---- 效果：stub 用 MultiEffect（无需 qsb）----
     MultiEffect {
         id: stubEffect
+        parent: visual
         anchors.fill: parent
         source: capture
         visible: layer.renderMode === "stub"
@@ -315,10 +199,11 @@ Item {
     // shader 没声明某个名字也无害，Qt 忽略多余属性（找不到 uniform 位置就跳过）。
     ShaderEffect {
         id: shaderEffect
+        parent: visual
         anchors.fill: parent
         visible: layer.renderMode === "shader" && layer.shaderUrl !== ""
                  && layer.shaderStatus !== ShaderEffect.Error
-        fragmentShader: layer.shaderUrl
+        fragmentShader: layer.renderMode === "shader" ? layer.shaderUrl : ""
         property variant source: capture
 
         // 用声明式绑定而不是 onCompleted 里赋值：delegate 的 descriptor 可能晚于

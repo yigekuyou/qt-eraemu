@@ -28,7 +28,7 @@ import io.yigekuoyou.eraengine
 //               删除，以及「叠加测试」（整屏 crt → tint）和「区域测试」
 //               （先定义区域，再把 crt → tint 绑到区域上）。
 //
-// 上下层 = z 顺序 = 叠加顺序：列表里越靠上越先生效，后一层吃前一层的结果。
+// 同目标按列表的 z 顺序串联，跨目标按舞台合成顺序处理。
 // 移动按钮走 EffectController::moveLayer()，它会把 z 按新顺序重新编号。
 // 区域列表显示「区域 id @ x,y 宽×高」；区域一动，绑定它的层跟着动。
 // ---------------------------------------------------------------------------
@@ -96,9 +96,15 @@ Dialog {
         return qsTr("整屏");
     }
 
+    function isGlobalStage(d) {
+        return d && d.params && d.params.scope === "global";
+    }
+
     function describeParams(d) {
         const p = (d && d.params) ? d.params : ({});
         const parts = [];
+        if (p.render !== undefined)
+            parts.push("render=" + p.render);
         if (p.kind !== undefined)
             parts.push("kind=" + p.kind);
         if (p.shader !== undefined)
@@ -167,7 +173,7 @@ Dialog {
                             }
                         }
                     }
-                    Label { text: qsTr("模式") }
+                    Label { text: qsTr("全局舞台") }
                     ComboBox {
                         id: modeBox
                         model: dlg.modeModel
@@ -212,9 +218,13 @@ Dialog {
                     Button {
                         text: qsTr("清空")
                         enabled: dlg.effects !== null
-                                 && (dlg.effects.layers.length > 0 || dlg.effects.regions.length > 0)
+                                 && (dlg.effects.layers.some(d => !dlg.isGlobalStage(d))
+                                     || dlg.effects.regions.length > 0)
                         onClicked: if (dlg.effects) {
-                            dlg.effects.clearLayers();
+                            for (const d of dlg.effects.layers) {
+                                if (!dlg.isGlobalStage(d))
+                                    dlg.effects.removeLayer(d.id);
+                            }
                             dlg.effects.clearRegions();
                         }
                     }
@@ -236,7 +246,7 @@ Dialog {
                         onClicked: if (dlg.effects)
                             dlg.effects.setLayer("bind-bg", EffectController.Item, "background",
                                                  Qt.rect(0, 0, 0, 0),
-                                                 { kind: "tint", amount: 0.5,
+                                                 { render: "shader", kind: "tint", amount: 0.5,
                                                    vec0: [0.4, 0.7, 1.0, 1.0] }, true, 10)
                     }
                     Button {
@@ -245,7 +255,7 @@ Dialog {
                         onClicked: if (dlg.effects)
                             dlg.effects.setLayer("bind-console", EffectController.Item, "console",
                                                  Qt.rect(0, 0, 0, 0),
-                                                 { kind: "crt", intensity: 0.35,
+                                                 { render: "shader", kind: "crt", intensity: 0.35,
                                                    amount: 0.45 }, true, 11)
                     }
                     Button {
@@ -254,7 +264,7 @@ Dialog {
                         onClicked: if (dlg.effects)
                             dlg.effects.setLayer("bind-button", EffectController.Item, "button:*",
                                                  Qt.rect(0, 0, 0, 0),
-                                                 { kind: "tint", amount: 0.6,
+                                                 { render: "shader", kind: "tint", amount: 0.6,
                                                    vec0: [1.0, 1.0, 0.3, 1.0] }, true, 12)
                     }
                     Item { Layout.fillWidth: true }
@@ -272,7 +282,7 @@ Dialog {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     color: palette.mid
-                    text: qsTr("顺序 = 叠加顺序：列表从上到下依次生效，后一层吃前一层的输出。") + " "
+                    text: qsTr("同一目标按列表顺序串联。先合成局部效果，再处理整块舞台。") + " "
                           + dlg.orderText
                 }
 
@@ -322,18 +332,21 @@ Dialog {
                             Button {
                                 text: "↑"
                                 implicitWidth: 34
-                                enabled: index > 0
+                                enabled: index > 0 && !dlg.isGlobalStage(modelData)
+                                         && !dlg.isGlobalStage(dlg.effects.layers[index - 1])
                                 onClicked: dlg.effects.moveLayer(modelData.id, -1)
                             }
                             Button {
                                 text: "↓"
                                 implicitWidth: 34
-                                enabled: index < layerList.count - 1
+                                enabled: index < layerList.count - 1 && !dlg.isGlobalStage(modelData)
+                                         && !dlg.isGlobalStage(dlg.effects.layers[index + 1])
                                 onClicked: dlg.effects.moveLayer(modelData.id, 1)
                             }
                             Button {
                                 text: "✕"
                                 implicitWidth: 34
+                                enabled: !dlg.isGlobalStage(modelData)
                                 onClicked: dlg.effects.removeLayer(modelData.id)
                             }
                         }

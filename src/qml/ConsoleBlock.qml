@@ -98,6 +98,7 @@ Item {
 
     readonly property bool inputEcho: blockData && blockData.inputEcho === true
     readonly property string kind: blockData ? (blockData.kind || "text") : "text"
+    readonly property bool effectAvailable: kind !== "text" || textInViewport
     // 后处理绑定名（opt-in）：按钮 = "button:<按钮文字>"，图片 = "image:<资源名>"。
     // 没有这一项的区块永远是空串 —— 后处理层只会绑定到真正声明了名字的对象，
     // 不会把效果扩散到整块控制台。
@@ -391,6 +392,7 @@ Item {
         // 后处理层按资源名接管（srcb）；objectName 留给测试，不复用。
         readonly property string resourceName: (block.kind === "image" && block.blockData)
                                                ? (block.blockData.imageButton || "") : ""
+        readonly property string effectName: resourceName !== "" ? "image:" + resourceName : ""
         visible: block.showImageButton
         anchors.left: parent.left
         anchors.top: parent.top
@@ -430,6 +432,7 @@ Item {
         // 后处理层按资源名接管（src）。
         readonly property string resourceName: (block.kind === "image" && block.blockData)
                                                ? (block.blockData.text || "") : ""
+        readonly property string effectName: resourceName !== "" ? "image:" + resourceName : ""
         visible: block.kind === "image" && !block.showImageButton
         anchors.left: parent.left
         anchors.top: parent.top

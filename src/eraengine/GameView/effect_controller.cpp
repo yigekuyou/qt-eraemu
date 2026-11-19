@@ -48,12 +48,14 @@ void EffectController::installStackDemo()
 
     // 两层整屏效果：crt 先做扫描线/暗角，tint 再在它的**输出**上混色。
     QVariantMap crt;
+    crt.insert(QStringLiteral("render"), QStringLiteral("shader"));
     crt.insert(QStringLiteral("kind"), QStringLiteral("crt"));
     crt.insert(QStringLiteral("intensity"), 0.35);
     crt.insert(QStringLiteral("amount"), 0.45);
     setLayer(QStringLiteral("demo-crt"), Whole, QString(), QRectF(), crt, true, 0);
 
     QVariantMap tint;
+    tint.insert(QStringLiteral("render"), QStringLiteral("shader"));
     tint.insert(QStringLiteral("kind"), QStringLiteral("tint"));
     tint.insert(QStringLiteral("amount"), 0.55);
     tint.insert(QStringLiteral("aux0"), 1.0);
@@ -73,12 +75,14 @@ void EffectController::installRegionDemo(const QRectF& rect)
 
     // 同一区域两层：crt 压暗 + tint 混色。区域内的叠加链与整屏走同一条管线。
     QVariantMap crt;
+    crt.insert(QStringLiteral("render"), QStringLiteral("shader"));
     crt.insert(QStringLiteral("kind"), QStringLiteral("crt"));
     crt.insert(QStringLiteral("intensity"), 0.3);
     crt.insert(QStringLiteral("amount"), 0.5);
     setRegionLayer(QStringLiteral("region-crt"), QStringLiteral("demo-region"), crt, true, 0);
 
     QVariantMap tint;
+    tint.insert(QStringLiteral("render"), QStringLiteral("shader"));
     tint.insert(QStringLiteral("kind"), QStringLiteral("tint"));
     tint.insert(QStringLiteral("amount"), 0.5);
     tint.insert(QStringLiteral("aux0"), 1.0);
@@ -139,6 +143,13 @@ void EffectController::setGlobalStage(const QString& mode)
     setLayer(id, Whole, QString(), QRectF(), params, true, -1);
 }
 
+void EffectController::stackOutputAfter(QQuickItem* output, QQuickItem* source) const
+{
+    if (output && source && output != source && source->parentItem()
+        && output->parentItem() == source->parentItem())
+        output->stackAfter(source);
+}
+
 int EffectController::indexOf(const QString& id) const
 {
     for (int i = 0; i < m_layers.size(); ++i) {
@@ -178,10 +189,13 @@ void EffectController::putLayer(const QVariantMap& descriptor)
         return;
 
     const int at = indexOf(id);
-    if (at >= 0)
+    if (at >= 0) {
+        if (m_layers.at(at) == descriptor)
+            return;
         m_layers[at] = descriptor;
-    else
+    } else {
         m_layers.append(descriptor);
+    }
 
     sortByZ();
     emit layersChanged();

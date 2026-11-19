@@ -233,6 +233,9 @@ FocusScope {
         id: lineItem
         required property var model
         required property int index
+        property bool effectAvailable: true
+        ListView.onPooled: effectAvailable = false
+        ListView.onReused: effectAvailable = true
         readonly property var blocks: {
             // 订阅内容角色；历史行的 index 也会在裁头时变化，但 Qt 不会
             // 为仅移动地址的存活行重新发布 blocks 角色。按当前 index 取投影，
@@ -378,6 +381,7 @@ FocusScope {
                 required property var modelData
                 // 后处理层按资源名接管这一张图（见 EffectHost.findTarget）
                 readonly property string resourceName: modelData.name
+                readonly property string effectName: "image:" + resourceName
                 anchors.fill: parent
                 source: "image://emuera/" + encodeURIComponent(modelData.name)
                 // 舞台图片层同样是运行期精灵（合成像/背景）：不吃 URL 缓存

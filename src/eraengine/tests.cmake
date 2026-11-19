@@ -96,6 +96,10 @@ endif()
 # QML 侧（Qt Quick Test）：Console/ConsoleLine 的接线与呈现
 if(TARGET Qt6::QuickTest)
     add_executable(test_qml_console test/test_qml_console.cpp)
+    emuera_add_effect_shaders(test_qml_console)
+    if(TARGET Qt6::ShaderTools)
+        target_compile_definitions(test_qml_console PRIVATE EMUERA_TEST_HAS_EFFECT_SHADERS)
+    endif()
     # eraengine 是**动态** QML 模块：链接后端库即完成类型注册，模块资源
     # （qmldir/typeinfo 的 qrc）随库一起加载，于是「按路径加载的 QML」也能
     # `import io.yigekuoyou.eraengine`。静态构建那套 Q_IMPORT_QML_PLUGIN 在

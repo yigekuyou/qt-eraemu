@@ -42,6 +42,7 @@
 #pragma once
 
 #include <QObject>
+#include <QQuickItem>
 #include <QRectF>
 #include <QVariantList>
 #include <QVariantMap>
@@ -56,10 +57,7 @@ class EffectController : public QObject
 
     // 总开关。软件后端由 QML 侧用 GraphicsInfo 判掉，这里只管「用户/引擎是否启用」。
     Q_PROPERTY(bool enabled READ isEnabled WRITE setEnabled NOTIFY enabledChanged)
-    // 渲染模式："off"（默认）/ "stub"（MultiEffect 验证管线，无需 qsb）/
-    // "shader"（自写 .qsb）。这是**全局舞台**的一个设置项（设置窗口 →
-    // GuiManager.postEffectMode → 本属性），不读环境变量：同一个构建跑不同
-    // 模式应该改配置，而不是改启动脚本。
+    // 全局舞台设置的兼容镜像。渲染路径取每层 params.render。
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
     // 描述符列表（按 z 升序）。每项是 QVariantMap：
     //   id(QString) target(int) targetName(QString) rect(QRectF)
@@ -120,6 +118,9 @@ public:
     Q_INVOKABLE void setGlobalStage(const QString& mode);
     static constexpr const char* globalStageId() { return "global-stage"; }
 
+    // QML Item 没有暴露 stackAfter()，局部输出用它保留绘制位置。
+    Q_INVOKABLE void stackOutputAfter(QQuickItem* output, QQuickItem* source) const;
+
     // 上下移动一层（delta < 0 上移 / > 0 下移），给调试窗口的「上下层列表」用。
     // 移动后按新顺序把 z 重新编号成 0..n-1：顺序才是真相，z 只是排序键 ——
     // 否则同 z 的相邻层交换后 stable_sort 仍然保持原序，看起来「点了没反应」。
@@ -127,8 +128,7 @@ public:
     Q_INVOKABLE bool moveLayer(const QString& id, int delta);
 
     // 一键装好「多层叠加」示例（crt → tint，两层整屏，z 0/1）。
-    // 调试窗口的「叠加测试」按钮直接调用；不带任何环境变量开关 ——
-    // 模式（要不要画）由设置里的「后处理模式」决定，这里只管「画什么」。
+    // 调试窗口的「叠加测试」按钮直接调用，示例层显式使用 shader 路径。
     Q_INVOKABLE void installStackDemo();
 
     // 取一层的描述符（不存在返回空 map）。测试与调试用。

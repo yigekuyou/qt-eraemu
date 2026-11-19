@@ -102,6 +102,7 @@ legend right
   · 输入与呈现：04 Console-QML / 15 握手 / 20 等待与输入的 RESULT 语义
                   / [[20c-mouse-input.puml 20c 五槽鼠标输入与附加槽]]
                   / 21 输入原语 / 22 版面与滚动 / 29 空span身份与提交门控
+                  / [[30-post-processing.puml 30 舞台后处理]]
   · 存档：05 集成 / 11 字节布局 / 26 写出管线
            / [[26b-save-read-migration.puml 26b 版本读取、全批校验与应用顺序]]
            / [[20b-saveload-return.puml 20b 独立菜单栈与快照恢复/丢弃]]

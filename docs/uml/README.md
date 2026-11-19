@@ -37,6 +37,7 @@
 | [28-room-click-fl-trace](28-room-click-fl-trace.puml) | 仓库ENTER夹具的地图移动主链 |
 | [28b-enter-event-dispatch](28b-enter-event-dispatch.puml) | 仓库ENTER夹具的逐行事件筛选、早退与调用 |
 | [29-battle-empty-button](29-battle-empty-button.puml) | 空按钮span身份、几何与有效性/提交边界 |
+| [30-post-processing](30-post-processing.puml) | 全局舞台设置、局部目标解析、裁剪与效果合成顺序 |
 
 ## 共享契约入口与唯一责任
 
@@ -64,6 +65,7 @@ AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bu
 - `test_runtime_ref_cache`、`test_parse_table_ast`：运行期表达式编译、缓存与装载AST契约。
 - `test_load_contracts`：装载阶段与脚本替换时的声明/AST/诊断一致性。
 - `test_input`、`test_array_shape`、`test_extension_roundtrip`：输入握手、数组身份与扩展生命周期。
+- `suite_console` 的 `gui_manager` 和 `test_qml_console` 的 `EffectLayerInterface` 覆盖后处理设置、层描述符和目标生命周期。`EffectPixels` 在可编程图形后端验证实际合成，软件后端跳过像素用例。
 
 ## 渲染与检查
 

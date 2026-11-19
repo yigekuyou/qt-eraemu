@@ -45,55 +45,58 @@ Item {
         return Math.min(2, Math.max(1, s));
     }
 
-    // ---- 被后处理捕获的「整个输出」：背景 + 控制台 + 标准标题画面 ----
-    // 后处理层必须是本项的**兄弟**，不能是它的后代：否则后处理会捕获到自己的
-    // 输出，形成反馈（Qt 对 ShaderEffectSource 的硬约束）。
+    // 局部效果在 sceneContent 内合成，矩形覆盖与它一起进入整舞台捕获。
     Item {
-        id: sceneContent
+        id: stageComposite
         anchors.fill: parent
 
-        Rectangle {
+        Item {
+            id: sceneContent
             anchors.fill: parent
-            color: eraRender.engine ? eraRender.engine.gui.backColor : "#101010"
-            // 后处理绑定名：任何层的 targetName 写 "background" 就绑定到这块背景。
-            readonly property string effectName: "background"
-        }
 
-        Console {
-            // 与 stage 同尺寸：网格行数按「配置高 / 行高」推导，控制台必须拿到
-            // 整块 stage 高度，否则最后一行的行距会被 margin 吃掉（底部削字）。
-            anchors.fill: parent
-            stageWidth: eraRender.stageWidth
-            stageHeight: eraRender.stageHeight
-            lineHeight: eraRender.engine ? eraRender.engine.gui.lineHeight : 22
-            fontName: eraRender.engine ? eraRender.engine.gui.fontName : ""
-            fontSize: eraRender.engine ? eraRender.engine.gui.fontSize : 16
-            foreColor: eraRender.engine ? eraRender.engine.gui.foreColor : "#e0e0e0"
-            focusColor: eraRender.engine ? eraRender.engine.gui.focusColor : "#ffff00"
-            logColor: eraRender.engine ? eraRender.engine.gui.logColor : "#9a9a9a"
-            backend: eraRender.engine ? eraRender.engine.console : null
-            // 当前舞台与历史日志使用独立模型；舞台快照在 C++ flush 帧边界发布。
-            // stageMode 属于 ConsoleBackend，Console 通过 backend.stageMode 读取。
-            // 输入框在 Console 视口覆盖层；正文画布仍预留底部一行。
-            onBackendChanged: if (backend) {
-                // C++ gridRows 含覆盖输入行，正文画布少用一行。
-                backend.stageInputRowReserved = true;
-                backend.stageMode = true;
+            Rectangle {
+                anchors.fill: parent
+                color: eraRender.engine ? eraRender.engine.gui.backColor : "#101010"
+                // 后处理绑定名：任何层的 targetName 写 "background" 就绑定到这块背景。
+                readonly property string effectName: "background"
             }
-            Component.onCompleted: if (backend) {
-                // C++ gridRows 含覆盖输入行，正文画布少用一行。
-                backend.stageInputRowReserved = true;
-                backend.stageMode = true;
-            }
-            engine: eraRender.engine
-            // 标准标题画面的输入由 TitleScreen 交付。
-            titleActive: eraRender.engine ? eraRender.engine.defaultTitleVisible : false
-        }
 
-        // 标准标题画面（无 @SYSTEM_TITLE 时）：画在控制台之上，由 QML 全权渲染。
-        TitleScreen {
-            anchors.fill: parent
-            engine: eraRender.engine
+            Console {
+                // 与 stage 同尺寸：网格行数按「配置高 / 行高」推导，控制台必须拿到
+                // 整块 stage 高度，否则最后一行的行距会被 margin 吃掉（底部削字）。
+                anchors.fill: parent
+                stageWidth: eraRender.stageWidth
+                stageHeight: eraRender.stageHeight
+                lineHeight: eraRender.engine ? eraRender.engine.gui.lineHeight : 22
+                fontName: eraRender.engine ? eraRender.engine.gui.fontName : ""
+                fontSize: eraRender.engine ? eraRender.engine.gui.fontSize : 16
+                foreColor: eraRender.engine ? eraRender.engine.gui.foreColor : "#e0e0e0"
+                focusColor: eraRender.engine ? eraRender.engine.gui.focusColor : "#ffff00"
+                logColor: eraRender.engine ? eraRender.engine.gui.logColor : "#9a9a9a"
+                backend: eraRender.engine ? eraRender.engine.console : null
+                // 当前舞台与历史日志使用独立模型；舞台快照在 C++ flush 帧边界发布。
+                // stageMode 属于 ConsoleBackend，Console 通过 backend.stageMode 读取。
+                // 输入框在 Console 视口覆盖层；正文画布仍预留底部一行。
+                onBackendChanged: if (backend) {
+                    // C++ gridRows 含覆盖输入行，正文画布少用一行。
+                    backend.stageInputRowReserved = true;
+                    backend.stageMode = true;
+                }
+                Component.onCompleted: if (backend) {
+                    // C++ gridRows 含覆盖输入行，正文画布少用一行。
+                    backend.stageInputRowReserved = true;
+                    backend.stageMode = true;
+                }
+                engine: eraRender.engine
+                // 标准标题画面的输入由 TitleScreen 交付。
+                titleActive: eraRender.engine ? eraRender.engine.defaultTitleVisible : false
+            }
+
+            // 标准标题画面（无 @SYSTEM_TITLE 时）：画在控制台之上，由 QML 全权渲染。
+            TitleScreen {
+                anchors.fill: parent
+                engine: eraRender.engine
+            }
         }
     }
 
@@ -103,8 +106,10 @@ Item {
     // 「层没写 render」时的默认路径。设置的「后处理（全局舞台）」只增删/改
     // global-stage 这一层，不再当全局开关用。
     EffectHost {
+        objectName: "stageEffectHost"
         anchors.fill: parent
         contentRoot: sceneContent
+        stageRoot: stageComposite
         controller: eraRender.engine ? eraRender.engine.effects : null
         mode: "stub"
         renderScale: eraRender.effectScale

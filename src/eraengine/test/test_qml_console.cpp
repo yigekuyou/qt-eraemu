@@ -283,6 +283,11 @@ public slots:
         // 测试二进制没有链接 appemuera，只能按路径加载）。
         engine->rootContext()->setContextProperty(
             "effectQmlPath", QStringLiteral(EFFECT_QML_DIR));
+#ifdef EMUERA_TEST_HAS_EFFECT_SHADERS
+        engine->rootContext()->setContextProperty("hasEffectShaders", true);
+#else
+        engine->rootContext()->setContextProperty("hasEffectShaders", false);
+#endif
         // 图片 provider：让 ConsoleBlock 的 `Image { source: "image://emuera/…" }`
         // 真的走一遍解码并画出像素（否则只有 AltText 回退，测不到“渲染”）。
         // 根目录指向 test/example/resources（里面有 offset_atlas.png 等夹具）。

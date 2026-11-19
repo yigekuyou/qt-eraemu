@@ -138,6 +138,7 @@ qt_add_qml_module(appemuera
         src/qml/EffectHost.qml
         src/qml/EffectLayer.qml
         src/qml/AudioPlayers.qml
+        src/qml/FontFamilyComboBox.qml
         src/qml/SettingsDialog.qml
         src/qml/ConfigDialog.qml
         src/qml/DebugDialog.qml

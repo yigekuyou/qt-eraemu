@@ -25,6 +25,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFontDatabase>
+#include <QFontInfo>
 #include <QGuiApplication>
 #include <QSaveFile>
 #include <QStringConverter>
@@ -35,12 +36,19 @@ namespace {
 // 窗口宽高的健全性上限（只挡荒唐值；下限是窗口的事，见 WindowController::targetWindowSize）
 constexpr int kMaxWindowSide = 20000;
 
-// 配置里的字体名在本机是否真的装了。QFontDatabase 必须在 QGuiApplication 之后
-// 访问（只有 QCoreApplication 时会 qFatal 中止进程），所以核心测试里不做判断、
-// 原样放行。
-bool fontFamilyAvailable(const QString& family) {
-    if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()) == nullptr) return true;
-    return QFontDatabase::families().contains(family, Qt::CaseInsensitive);
+constexpr auto kMonospace = QLatin1String("Monospace");
+
+QString fixedFontFamily(const QStringList& families) {
+    const QFontInfo systemFixed(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    if (systemFixed.fixedPitch())
+        return systemFixed.family();
+
+    // 平台推荐字体也可能解析成比例字体。优先查本机登记的等宽族。
+    for (const QString& family : families) {
+        if (QFontDatabase::isFixedPitch(family))
+            return family;
+    }
+    return kMonospace;
 }
 }  // namespace
 
@@ -115,13 +123,20 @@ int GuiManager::saveToConfig(ConfigLoader& cfg) const {
     return n;
 }
 
-// 网格字体：配置的字体（フォント名）本机存在就用它；不存在（Android 上没有
-// ＭＳ ゴシック）退回 Monospace —— 等宽族名的半角推进量一致，表格/制表位/按钮框
-// 才不会因为比例字体而错位。`SETFONT` 是脚本显式加载某字体的指令，走
-// ConsoleBackend::setFontName，不经过这里。
+// 网格字体使用本机登记的字体族名，缺失时选等宽族。SETFONT 的逐段覆盖由 ConsoleBackend 管理。
 QString GuiManager::consoleFontName() const {
-    if (m_fontName.isEmpty()) return QStringLiteral("Monospace");
-    return fontFamilyAvailable(m_fontName) ? m_fontName : QStringLiteral("Monospace");
+    // 只有 QCoreApplication 的核心测试无法访问 QFontDatabase。
+    if (!qobject_cast<QGuiApplication*>(QCoreApplication::instance()))
+        return m_fontName.isEmpty() ? QString(kMonospace) : m_fontName;
+
+    const auto families = QFontDatabase::families();
+    if (m_fontName.compare(kMonospace, Qt::CaseInsensitive) != 0) {
+        for (const QString& family : families) {
+            if (family.compare(m_fontName, Qt::CaseInsensitive) == 0)
+                return family;
+        }
+    }
+    return fixedFontFamily(families);
 }
 
 // ---------------------------------------------------------------------------
@@ -273,7 +288,18 @@ bool GuiManager::saveLog(const QString& path) {
 }
 
 QStringList GuiManager::availableFontFamilies() const {
-    return QFontDatabase::families();
+    if (!qobject_cast<QGuiApplication*>(QCoreApplication::instance()))
+        return {};
+
+    auto families = QFontDatabase::families();
+    const QString fallback = fixedFontFamily(families);
+    // Monospace 在配置中表示自动选等宽字体，下拉列表显示实际使用的字体。
+    families.removeIf([](const QString& family) {
+        return family.compare(kMonospace, Qt::CaseInsensitive) == 0;
+    });
+    if (!families.contains(fallback))
+        families.prepend(fallback);
+    return families;
 }
 
 QString GuiManager::colorToString(const QColor& color) const {

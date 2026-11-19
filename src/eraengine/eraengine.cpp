@@ -1592,7 +1592,7 @@ QVariantList EraEngine::configItems() const
         {QStringLiteral("履歴ログの行数"),QStringLiteral("int"),QStringLiteral("システム")},
         {QStringLiteral("PRINTCを並べる数"),QStringLiteral("int"),QStringLiteral("システム")},
         {QStringLiteral("PRINTCの文字数"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("フォント名"),QStringLiteral("string"),QStringLiteral("システム")},
+        {QStringLiteral("フォント名"),QStringLiteral("font"),QStringLiteral("システム")},
         {QStringLiteral("フォントサイズ"),QStringLiteral("int"),QStringLiteral("システム")},
         {QStringLiteral("一行の高さ"),QStringLiteral("int"),QStringLiteral("システム")},
         {QStringLiteral("文字色"),QStringLiteral("string"),QStringLiteral("システム")},

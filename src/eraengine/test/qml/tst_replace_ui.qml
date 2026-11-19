@@ -148,19 +148,62 @@ TestCase {
         }
     }
 
-    // 网格字体：配置的字体在本机存在就原样用，不存在（Android 上没有 ＭＳ ゴシック）
-    // 退回 Monospace —— 等宽族的半角推进量一致，表格/制表位/按钮框才不会错位。
-    // SETFONT 是脚本显式加载字体，走 ConsoleBackend::setFontName，不经过这里。
     function test_consoleFontFallsBackToMonospace() {
-        engine.gui.fontName = "DejaVu Sans";
-        compare(engine.gui.consoleFontName, "DejaVu Sans", "本机存在的字体原样使用");
-        engine.gui.fontName = "No Such Console Font 12345";
-        compare(engine.gui.consoleFontName, "Monospace", "缺失字体退回 Monospace");
+        const missing = "No Such Console Font 12345";
+        engine.gui.fontName = missing;
+        const fallback = engine.gui.consoleFontName;
+        verify(engine.gui.availableFontFamilies().includes(fallback));
+        compare(engine.gui.fontName, missing);
+
+        const screen = titleScreen();
+        const line = drawLines(screen)[0];
+        compare(line.font.family, fallback);
+        textMetrics.font = line.font;
+        textMetrics.text = "iiii";
+        const narrow = textMetrics.advanceWidth;
+        textMetrics.text = "WWWW";
+        compare(textMetrics.advanceWidth, narrow, "回退字体的半角字符等宽");
+
         engine.gui.fontName = "";
-        compare(engine.gui.consoleFontName, "Monospace", "空字体名也退回 Monospace");
-        // 设置对话框读写的是配置值本身，不受回退影响
-        engine.gui.fontName = "ＭＳ ゴシック";
-        compare(engine.gui.fontName, "ＭＳ ゴシック", "配置值保持原样");
+        compare(engine.gui.consoleFontName, fallback);
+        engine.gui.fontName = "monospace";
+        compare(engine.gui.consoleFontName, fallback);
+    }
+
+    function test_fontSettingOnlyAcceptsListedFonts_data() {
+        return [
+            { tag: "settings", filename: "SettingsDialog.qml" },
+            { tag: "config", filename: "ConfigDialog.qml" }
+        ];
+    }
+
+    function test_fontSettingOnlyAcceptsListedFonts(data) {
+        const gui = engine.gui;
+        const missing = "No Such Console Font 12345";
+        gui.fontName = missing;
+        const dialog = createUiObject(data.filename, { engine: engine, gui: gui });
+        dialog.open();
+        tryVerify(() => dialog.opened);
+        const combo = findChild(dialog.contentItem, "fontFamilyComboBox");
+        verify(combo !== null);
+        verify(combo.visible);
+        verify(!combo.editable);
+        compare(combo.currentText, gui.consoleFontName);
+        compare(gui.fontName, missing);
+
+        const index = combo.currentIndex === 0 ? 1 : 0;
+        verify(index < combo.count);
+        const selected = combo.textAt(index);
+        combo.activated(index);
+        tryCompare(combo, "currentText", selected);
+        compare(gui.fontName, selected);
+        compare(gui.consoleFontName, selected);
+
+        gui.fontName = selected.toLowerCase();
+        compare(combo.currentText, selected);
+        gui.resetToDefaults();
+        compare(combo.currentText, gui.consoleFontName);
+        dialog.close();
     }
 
     function test_directoryLoadMode_data() {

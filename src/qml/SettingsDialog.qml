@@ -187,18 +187,10 @@ Dialog {
                 Label {
                     text: qsTr("字体")
                 }
-                ComboBox {
-                    id: fontBox
+                FontFamilyComboBox {
+                    gui: dlg.gui
                     width: Math.max(0, Math.min(240, settingsGrid.columns === 1
                                                  ? settingsGrid.width : settingsGrid.width - 100))
-                    editable: true
-                    model: dlg.gui ? dlg.gui.availableFontFamilies() : []
-                    Component.onCompleted: if (dlg.gui)
-                        editText = dlg.gui.fontName
-                    onActivated: if (dlg.gui)
-                        dlg.gui.fontName = currentText
-                    onAccepted: if (dlg.gui)
-                        dlg.gui.fontName = editText
                 }
             }
 

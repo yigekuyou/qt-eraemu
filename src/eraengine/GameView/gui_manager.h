@@ -64,7 +64,7 @@ class EMUERA_GUI_EXPORT GuiManager : public QObject {
 
     Q_PROPERTY(QString fontName READ fontName WRITE setFontName NOTIFY settingsChanged)
     // 只读：控制台/标题画面**实际**用的字体族。配置的字体本机存在就用它，
-    // 不存在退回 Monospace（见 consoleFontName()）。写回配置的仍是 fontName。
+    // 不存在时退回系统等宽字体（见 consoleFontName()）。写回配置的仍是 fontName。
     Q_PROPERTY(QString consoleFontName READ consoleFontName NOTIFY settingsChanged)
     Q_PROPERTY(int fontSize READ fontSize WRITE setFontSize NOTIFY settingsChanged)
     Q_PROPERTY(int lineHeight READ lineHeight WRITE setLineHeight NOTIFY settingsChanged)

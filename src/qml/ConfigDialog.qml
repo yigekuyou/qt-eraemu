@@ -6,11 +6,11 @@ import QtQuick.Layouts
 import io.yigekuoyou.eraengine
 
 // C# ConfigDialog 的 QML 实现：数据定义由 EraEngine::configItems() 提供，
-// 控件只编辑字符串值；保存统一走 ConfigLoader，保证读写路径一致。
+// 字体由 GuiManager 管理，保存统一走 ConfigLoader。
 Dialog {
     id: dlg
     required property EraEngine engine
-    property GuiManager gui: null
+    property GuiManager gui: engine.gui
     title: qsTr("配置 / 设置")
     modal: true
     parent: Overlay.overlay
@@ -208,6 +208,12 @@ Dialog {
                         currentIndex: row.modelData.value === "ShallowFirst" ? 1
                                       : row.modelData.value === "Configured" ? 2 : 0
                         onActivated: dlg.engine.setConfigValue(row.modelData.key, currentValue)
+                    }
+                    Loader {
+                        active: row.modelData.type === "font"
+                        visible: active
+                        Layout.preferredWidth: 230
+                        sourceComponent: FontFamilyComboBox { gui: dlg.gui }
                     }
                     TextField {
                         visible: row.modelData.type === "string"

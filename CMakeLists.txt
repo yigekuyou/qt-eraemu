@@ -62,6 +62,10 @@ find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 Core Widgets Concurren
 # window_controller.cpp）。Android 的 Qt 不保证带这个模块，因此设为可选：
 # 找到就定义 EMUERA_HAS_DBUS，源码按该宏裁剪 D-Bus 实现（缺失时静默降级）。
 find_package(Qt6 OPTIONAL_COMPONENTS DBus)
+# 后处理 shader 的构建期烘焙（qt_add_shaders 会调 qsb）。官方 Qt 都带这个模块，
+# 但缺了不该让配置失败：没有 ShaderTools 就跳过内置 shader，EffectLayer 的
+# mode=shader 自然拿不到 URL（表现为"无效果"），不影响其它功能。
+find_package(Qt6 OPTIONAL_COMPONENTS ShaderTools)
 # OpenMP 目前没有任何使用点（源码里没有 #pragma omp），设为可选：macOS
 # （AppleClang 默认不带 libomp）与 Android NDK 上找不到也不会配置失败。
 #find_package(OpenMP)
@@ -140,6 +144,23 @@ qt_add_qml_module(appemuera
         src/qml/DebugDialog.qml
         src/qml/AboutDialog.qml
 )
+# 内置后处理 shader：构建时用 qsb 把 .frag 烘成 .qsb 并打进 qrc。
+# 产物路径 = PREFIX + 源文件名 + ".qsb"，即 "qrc:/shaders/crt.frag.qsb"。
+# 与"运行时从目录加载"互不冲突：内置永远可用，目录用于热调/第三方。
+if(TARGET Qt6::ShaderTools)
+    qt_add_shaders(appemuera "emuera_shaders"
+        PREFIX "/shaders"
+        # BASE 决定资源别名：不写会按 CMAKE_CURRENT_SOURCE_DIR 算，别名变成
+        # "src/qml/shaders/crt.frag.qsb"，URL 也得跟着带目录。写在这里，
+        # 别名就是 "crt.frag.qsb" → "qrc:/shaders/crt.frag.qsb"。
+        BASE "src/qml/shaders"
+        FILES
+            src/qml/shaders/crt.frag
+    )
+else()
+    message(WARNING "Qt6::ShaderTools 未找到：跳过内置后处理 shader（qt6-shadertools-devel）")
+endif()
+
 set_target_properties(appemuera PROPERTIES
 #    MACOSX_BUNDLE_GUI_IDENTIFIER com.example.appemuera
     MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}

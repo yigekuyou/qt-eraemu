@@ -132,6 +132,13 @@ public:
     [[nodiscard]] qint64 defaultColorValue() const {
         return m_defaultColorProvider ? m_defaultColorProvider() : 0xFFFFFF;
     }
+    void setDefaultBgColorProvider(std::function<qint64()> provider) {
+        m_defaultBgColorProvider = std::move(provider);
+    }
+    [[nodiscard]] qint64 currentBgColorValue() const {
+        if (m_bgColorValue >= 0) return m_bgColorValue & 0xFFFFFF;
+        return m_defaultBgColorProvider ? m_defaultBgColorProvider() : 0;
+    }
     [[nodiscard]] qint64 currentAlign() const { return m_currentAlign; }
     void setDefaultFontProvider(std::function<QString()> provider) {
         m_defaultFontProvider = std::move(provider);
@@ -440,6 +447,7 @@ public:
     bool m_colorUsesDefault = true; // 尚未设置或 RESETCOLOR：惰性读取配置色
     // 文字背景色（SETBGCOLOR）。-1 = 未设置/已 RESETBGCOLOR（跟随主题默认）
     qint64 m_bgColorValue = -1;
+    std::function<qint64()> m_defaultBgColorProvider;
     qint64 m_styleBits = 0;       // 1=粗体 2=斜体 4=删除线 8=下划线
     static qint64 colorValueOf(const QString& name);   // 颜色名/常量 -> 0xRRGGBB
     // 打印系 W 后缀的等待标记（打印 + 等任意键；runner 消费后挂起）

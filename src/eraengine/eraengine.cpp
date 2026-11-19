@@ -344,6 +344,16 @@ EraEngine::EraEngine(QObject *parent)
 		};
 		m_executionEngine.setDefaultColorProvider(defaultForeColor);
 		m_expressionEvaluator.setDefaultColorProvider(defaultForeColor);
+		const auto defaultBackColor = [this]() -> qint64 {
+			const QString text = m_configLoader.configText(QStringLiteral("背景色"));
+			const QColor color = m_guiManager.colorFromString(text);
+			return color.isValid() ? (color.rgb() & 0xFFFFFF) : 0;
+		};
+		m_executionEngine.setDefaultBgColorProvider(defaultBackColor);
+		m_expressionEvaluator.setDefaultBgColorProvider(defaultBackColor);
+		m_expressionEvaluator.setBgColorProvider([this]() {
+			return m_executionEngine.currentBgColorValue();
+		});
 		// CLIENTWIDTH / CLIENTHEIGHT = C# 的主画布像素尺寸
 		// （EmueraConsole.ClientWidth => MainPicBox.Width、ClientHeight =>
 		//  MainPicBox.Height）。C# MainWindow：

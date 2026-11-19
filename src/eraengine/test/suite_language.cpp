@@ -461,6 +461,45 @@ int run_statements(int argc, char* argv[]) {
               "reload resets future spans to configured fallback and preserves pending snapshots");
     }
 
+    // Exercise the production background color providers with a non-black default.
+    {
+        EraEngine host;
+        auto* colors = host.getExecutionEngine();
+        const AstResolver resolve = [&host](const QString& expr) {
+            return compileFixture(*host.getParseTable(), expr);
+        };
+        const auto run = [&](const QString& command) {
+            check(colors->executeInstruction(AstBuilder::build(command, {}, resolve)), command);
+        };
+        const auto current = resolve("GETBGCOLOR()");
+        const auto defaultColor = resolve("GETDEFBGCOLOR()");
+        const auto value = [&](const QSharedPointer<ExpressionNode>& ast) -> qint64 {
+            if (!ast) return -1;
+            bool ok = false;
+            const qint64 rgb = host.getExpressionEvaluator()->evaluate(*ast, host.getVariableStorage()).toLongLong(&ok);
+            return ok ? rgb : -1;
+        };
+        check(host.setConfigValue("BackColor", "18,52,86"), "set default background using English config alias");
+        check(value(current) == 0x123456 && value(defaultColor) == 0x123456,
+              "both background getters initially return the configured color");
+        run("SETBGCOLOR 4, 5, 6");
+        check(value(current) == 0x040506 && value(defaultColor) == 0x123456,
+              "SETBGCOLOR changes only the current background getter");
+        run("SETBGCOLOR 0x000000");
+        check(value(current) == 0, "explicit black does not fall back to the default background");
+        run("SETBGCOLORBYNAME BLUE");
+        check(value(current) == 0x0000FF, "SETBGCOLORBYNAME updates GETBGCOLOR");
+        run("SETBGCOLORARGB 0x00445566");
+        check(value(current) == 0x445566, "GETBGCOLOR strips alpha from an explicit ARGB color");
+        run("RESETBGCOLOR");
+        check(value(current) == 0x123456, "RESETBGCOLOR restores the configured background");
+        check(host.setConfigValue(QStringLiteral("背景色"), "#abcdef"), "set background in the Qt config format");
+        check(value(defaultColor) == 0xABCDEF, "GETDEFBGCOLOR accepts the Qt config format");
+        run("SETBGCOLOR 0x654321");
+        colors->clearForReload();
+        check(value(current) == 0xABCDEF, "game reload clears the explicit background");
+    }
+
     // Invalid batch deletes must leave the list intact; positive game paths
     // and original-index ordering are exercised by test/example group 72.
     {

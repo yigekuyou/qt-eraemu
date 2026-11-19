@@ -1932,7 +1932,7 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
     //   此前注册于 kBuiltinFunctions 但 BuiltinOp::None 无求值分支，
     //   运行期报「内置函数尚未实现求值（返回 0）」。
     if (upper == QLatin1String("RESETBGCOLOR")) {
-        // 还原背景色（C# RESETBGCOLOR_Instruction -> Console.ResetBgColor）
+        // 清除显式背景色，GETBGCOLOR() 恢复读取配置默认值。
         m_bgColorValue = -1;
         emit consoleResetBgColor();
         qCDebug(eraTrace) << "[display] RESETBGCOLOR" << "行" << line.position.toString();
@@ -2390,6 +2390,8 @@ void ExecutionEngine::clearForReload() {
     m_markupProblemsReported.clear();
     m_fontName.clear();
     emit consoleFontName(m_fontName);
+    m_bgColorValue = -1;
+    emit consoleResetBgColor();
     m_saveSnapshots.clear(); m_invalidSavePayloads.clear();
     m_globalSnapshot = {};
     m_globalSnapshotValid = false;

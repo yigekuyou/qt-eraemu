@@ -2305,7 +2305,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         return true;
     }
     case BuiltinOp::GetBgColor: {
-        // GETBGCOLOR() -> 当前背景色（C# Console.BackColor）。
+        // GETBGCOLOR() -> 当前背景色（C# Console.bgColor）。
         out = QVariant::fromValue<qint64>(m_bgColorProvider ? m_bgColorProvider() : 0);
         return true;
     }

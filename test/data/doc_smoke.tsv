@@ -9,25 +9,25 @@ ARRAY_INDEX_OOB_X	error	call	CVTMP = VMTX_I1:99	VariableEvaluator：数组下标
 ARRAY_3D_INDEX_OOB_X	error	call	CVTMP = VMTX_I3:0:0:99	VariableEvaluator：三维数组第三维越界		err:常量下标越界	
 ARRAY_3D_DIM2_OOB_X	error	call	CVTMP = VMTX_I3:0:4:0	VariableEvaluator：三维数组第二维越界（维度长度为 4）		err:常量下标越界	
 STR_TO_INT_ARG_X	error	call	CVTMP = ABS("x")	C# AbsMethod:3073 / FunctionMethod.CheckArgumentType:287–289；emuera-zhs.xml:891 ArgIsNotInt		err:不是整数	
-REF_CONST_TARGET_X	error	call	CVTMP_S '= "REF_CONST_TARGET_SMOKE"\nCALLFORM %CVTMP_S%, VMTX_CI1	C# CalledFunction.ConvertArg / ReferenceToken.MatchType 拒绝 CONST 数组实参		err:runtime:定数は参照できません	
+REF_CONST_TARGET_X	error	call	CVTMP_S '= "REF_CONST_TARGET_SMOKE"\nCALLFORM %CVTMP_S%, VMTX_CI1	C# CalledFunction.ConvertArg / ReferenceToken.MatchType 拒绝 CONST 数组实参		err:runtime:不能引用常量	
 DELDATA_NEGATIVE_X	error	call	DELDATA -1	data/commands/DELDATA.md：编号必须 ≥0，负数抛 CodeEE		err:无效编号	
-SAVEDATA_NEGATIVE_X	error	call	SAVEDATA -1, "注释"	data/commands/SAVEDATA.md：编号为负数抛 CodeEE		err:負の値	
+SAVEDATA_NEGATIVE_X	error	call	SAVEDATA -1, "注释"	data/commands/SAVEDATA.md：编号为负数抛 CodeEE		err:负值	
 SETBIT_RUNTIME_BIT_X	error	call	SETBIT FLAG:0, 60 + 4	data/commands/SETBIT.md：位序号超出 0～63 报错（非常量表达式走运行期分支）		err:超出位范围	
-POWER_OVERFLOW_X	error	call	POWER FLAG:1, 2, 70	data/commands/POWER.md：结果超出 64 位有符号整数范围时报错		err:範囲外	
+POWER_OVERFLOW_X	error	call	POWER FLAG:1, 2, 70	data/commands/POWER.md：结果超出 64 位有符号整数范围时报错		err:超出 64 位有符号整数范围	
 REGEXPMATCH_PATTERN_X	error	call	FLAG:2 = REGEXPMATCH("a", "(")	data/functions/REGEXPMATCH.md：模式非法抛 CodeEE		err:runtime:正则表达式	
 REGEXPMATCH_FORM2_LITERAL_X	error	call	CVTMP = REGEXPMATCH("a1", "(\\d)", 1, 2)	functions/REGEXPMATCH.md：形式2 的输出参数在装载期检查		err:load:必须是变量	
-ENCODETOUNI_NEG_POSITION_X	error	call	CVTMP = ENCODETOUNI("abc", -1)	data/functions/ENCODETOUNI.md：式中形态 position 为负抛 CodeEE		err:runtime:負の値	
+ENCODETOUNI_NEG_POSITION_X	error	call	CVTMP = ENCODETOUNI("abc", -1)	data/functions/ENCODETOUNI.md：式中形态 position 为负抛 CodeEE		err:runtime:负值	
 ARRAYCOPY_TYPE_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_S1"	ArgumentBuilder/ARRAYCOPY：异类型数组名参数应触发 C# 类型不匹配检查		err:类型不一致	
-ENCODETOUNI_END_POSITION_X	error	call	CVTMP = ENCODETOUNI("abc", 3)	functions/ENCODETOUNI.md：位置等于长度报错		err:runtime:文字数を超えています	
-ENCODETOUNI_COMMAND_LENGTH_X	error	call	ENCODETOUNI %"A" * VARSIZE(RESULT)%	commands/ENCODETOUNI.md：RESULT:0 保留给长度，恰好占满时溢出		err:runtime:引数が長すぎます	
+ENCODETOUNI_END_POSITION_X	error	call	CVTMP = ENCODETOUNI("abc", 3)	functions/ENCODETOUNI.md：位置等于长度报错		err:runtime:的字符数	
+ENCODETOUNI_COMMAND_LENGTH_X	error	call	ENCODETOUNI %"A" * VARSIZE(RESULT)%	commands/ENCODETOUNI.md：RESULT:0 保留给长度，恰好占满时溢出		err:runtime:参数过长	
 REGEXPMATCH_FORM2_DIM_X	error	call	CVTMP = REGEXPMATCH("a", "(a)", CVTMP, VMTX_S2)	functions/REGEXPMATCH.md：第 4 参数须是一维数组		err:load:第 4 个实参必须是可写一维字符串数组变量	
 SETTEXTBOX_COMMAND_TYPE_X	error	call	SETTEXTBOX 0	commands/SETTEXTBOX.md：命令形式须接收字符串表达式		err:load:需要字符串表达式	
-MAXARRAY_NEG_START_X	error	call	CVTMP = MAXARRAY(VMTX_I1, -1, 1)	functions/MAXARRAY.md：负起点越界		err:runtime:配列"VMTX_I1"の範囲外	
-MINARRAY_LARGE_END_X	error	call	CVTMP = MINARRAY(VMTX_I1, 0, 4294967297)	functions/MINARRAY.md：按 64 位检查终点后才能缩窄		err:runtime:配列"VMTX_I1"の範囲外	
-MAXCARRAY_START_AT_COUNT_X	error	call	ADDCHARA 0\nCVTMP = MAXCARRAY(CFLAG:1, CHARANUM, CHARANUM)	functions/MAXCARRAY.md：起点必须小于角色数		err:runtime:キャラクタ配列の範囲を超えています	
-MINCARRAY_EMPTY_ROSTER_X	error	call	CVTMP = MINCARRAY(CFLAG:1)	functions/MINCARRAY.md：无角色时没有起点元素		err:runtime:キャラクタ配列の範囲を超えています	
-SET_STRING_NUMERIC_RHS_X	error	call	CVTMP_S '= 7	字符串赋值 '= 的右侧必须是字符串式		err:runtime:文字列変数に数値型は代入できません	
-SAVEDATA_LF_X	error	call	SAVEDATA 41, "first" + UNICODE(10) + "second"	commands/SAVEDATA.md：换行使脚本中断		err:runtime:セーブテキストに改行文字	
+MAXARRAY_NEG_START_X	error	call	CVTMP = MAXARRAY(VMTX_I1, -1, 1)	functions/MAXARRAY.md：负起点越界		err:runtime:数组"VMTX_I1"	
+MINARRAY_LARGE_END_X	error	call	CVTMP = MINARRAY(VMTX_I1, 0, 4294967297)	functions/MINARRAY.md：按 64 位检查终点后才能缩窄		err:runtime:数组"VMTX_I1"	
+MAXCARRAY_START_AT_COUNT_X	error	call	ADDCHARA 0\nCVTMP = MAXCARRAY(CFLAG:1, CHARANUM, CHARANUM)	functions/MAXCARRAY.md：起点必须小于角色数		err:runtime:超出角色数组范围	
+MINCARRAY_EMPTY_ROSTER_X	error	call	CVTMP = MINCARRAY(CFLAG:1)	functions/MINCARRAY.md：无角色时没有起点元素		err:runtime:超出角色数组范围	
+SET_STRING_NUMERIC_RHS_X	error	call	CVTMP_S '= 7	字符串赋值 '= 的右侧必须是字符串式		err:runtime:不能把数值赋给字符串变量	
+SAVEDATA_LF_X	error	call	SAVEDATA 41, "first" + UNICODE(10) + "second"	commands/SAVEDATA.md：换行使脚本中断		err:runtime:存档文本中	
 GETSPCHARA_DISABLED_X	error	call	CVTMP = GETSPCHARA(0)	functions/GETSPCHARA.md：默认关闭 SP 兼容选项		err:runtime:不能在标准设置下使用SP角色相关功能	
 ARRAYCOPY_DIM_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_I2"	ArgumentBuilder/ARRAYCOPY：一维与二维数组名参数应触发 C# 维数不匹配检查		err:维度不一致	
 ARRAYCOPY_CONST_TARGET_X	error	call	ARRAYCOPY "VMTX_I1", "VMTX_CI1"	Statements/ArgumentBuilder.cs:2405 静态参数只读检查（emuera-zhs.xml:513）		err:是一个只读变量	

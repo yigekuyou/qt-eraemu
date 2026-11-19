@@ -37,6 +37,7 @@
 #include <QScopedValueRollback>
 #include <bit>
 #include "system_variables.h"
+#include <QCoreApplication>
 
 namespace {
 QVariant evaluateLoadedOperand(ExpressionEvaluator& evaluator, const Operand& operand,
@@ -124,7 +125,7 @@ void flushTryFailureSummary() {
     auto& diagnostics = tryFailureDiagnostics();
     if (diagnostics.attempts == 0 || diagnostics.summaryReported) return;
     diagnostics.summaryReported = true;
-    qWarning().noquote() << QStringLiteral("[TRYC] 缺目标告警汇总：共 %1 次、%2 个不同目标")
+    qWarning().noquote() << QCoreApplication::translate("ExecutionWarnings", "[TRYC] 缺目标告警汇总：共 %1 次、%2 个不同目标")
                                 .arg(diagnostics.attempts)
                                 .arg(diagnostics.reportedKeys.size());
 }
@@ -138,8 +139,8 @@ bool reportTryFailureOnce(const QString& key, const QString& label,
     // Keep one slot for the aggregate line, so the process-wide cap is 30.
     if (diagnostics.detailLines >= 29) return false;
     ++diagnostics.detailLines;
-    qWarning().noquote() << (entersCatch ? QStringLiteral("[TRYC] 目标不存在，进入 CATCH：")
-                                         : QStringLiteral("[TRYC] 目标不存在，跳过："))
+    qWarning().noquote() << (entersCatch ? QCoreApplication::translate("ExecutionWarnings", "[TRYC] 目标不存在，进入 CATCH：")
+                                         : QCoreApplication::translate("ExecutionWarnings", "[TRYC] 目标不存在，跳过："))
                          << label << QStringLiteral("（") << source << QStringLiteral("）");
     return true;
 }
@@ -738,9 +739,9 @@ ScriptRunner::LoopFrame* ScriptRunner::topLoop(LoopFrame::Kind kind) {
         // 每次「回到循环头」时计数：超过阈值只告警一次，报出循环位置与状态。
         if (++f.iterations == kLoopIterationWarn && !f.warned) {
             f.warned = true;
-            qWarning() << "[exec] 循环迭代异常偏多:" << f.script << "行" << f.startLine
-                       << "种类" << static_cast<int>(f.kind) << "变量" << f.varName
-                       << "当前值" << f.value << "终值" << f.end << "已迭代" << f.iterations;
+            qWarning() << QCoreApplication::translate("ExecutionWarnings", "[exec] 循环迭代异常偏多:") << f.script << QCoreApplication::translate("ExecutionWarnings", "行") << f.startLine
+                       << QCoreApplication::translate("ExecutionWarnings", "种类") << static_cast<int>(f.kind) << QCoreApplication::translate("ExecutionWarnings", "变量") << f.varName
+                       << QCoreApplication::translate("ExecutionWarnings", "当前值") << f.value << QCoreApplication::translate("ExecutionWarnings", "终值") << f.end << QCoreApplication::translate("ExecutionWarnings", "已迭代") << f.iterations;
         }
         return &f;
     }
@@ -2418,7 +2419,7 @@ bool ScriptRunner::startEventCallChain(const QString& label)
         if (anyNonEvent) {
             // C#：对普通函数做 EVENT 调用是错误（CompatiCallEvent 兼容项）
             m_state->setErrorState();
-            reportError(QStringLiteral("イベント関数でない関数@%1に対しEVENT呼び出しが行われました").arg(label));
+            reportError(QStringLiteral("对非事件函数 @%1 执行了 EVENT 调用").arg(label));
         }
         return false;
     }
@@ -2611,7 +2612,7 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
                 // CONST before the callee frame is initialized or the reference bound.
                 if (actual.readOnly) {
                     m_state->setErrorState();
-                    reportError(QStringLiteral("函数 @%1 的第 %2 个 REF 实参需要可写的数组变量（定数は参照できません）")
+                    reportError(QStringLiteral("函数 @%1 的第 %2 个 REF 实参需要可写的数组变量（不能引用常量）")
                                     .arg(label).arg(i));
                     return ExecState::Error;
                 }

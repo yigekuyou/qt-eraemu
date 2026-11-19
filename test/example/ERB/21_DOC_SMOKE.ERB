@@ -4657,8 +4657,8 @@ NONG += RESULT
 ; ISOLATED_FIXTURE STR_TO_INT_ARG_X err:不是整数
 ;   CVTMP = ABS("x")
 ; DOC_SMOKE REF_CONST_TARGET_X error call
-; NEGATIVE REF_CONST_TARGET_X: expected error containing runtime:定数は参照できません
-; ISOLATED_FIXTURE REF_CONST_TARGET_X err:runtime:定数は参照できません
+; NEGATIVE REF_CONST_TARGET_X: expected error containing runtime:不能引用常量
+; ISOLATED_FIXTURE REF_CONST_TARGET_X err:runtime:不能引用常量
 ;   CVTMP_S '= "REF_CONST_TARGET_SMOKE"
 ;   CALLFORM %CVTMP_S%, VMTX_CI1
 ; DOC_SMOKE DELDATA_NEGATIVE_X error call
@@ -4666,16 +4666,16 @@ NONG += RESULT
 ; ISOLATED_FIXTURE DELDATA_NEGATIVE_X err:无效编号
 ;   DELDATA -1
 ; DOC_SMOKE SAVEDATA_NEGATIVE_X error call
-; NEGATIVE SAVEDATA_NEGATIVE_X: expected error containing 負の値
-; ISOLATED_FIXTURE SAVEDATA_NEGATIVE_X err:負の値
+; NEGATIVE SAVEDATA_NEGATIVE_X: expected error containing 负值
+; ISOLATED_FIXTURE SAVEDATA_NEGATIVE_X err:负值
 ;   SAVEDATA -1, "注释"
 ; DOC_SMOKE SETBIT_RUNTIME_BIT_X error call
 ; NEGATIVE SETBIT_RUNTIME_BIT_X: expected error containing 超出位范围
 ; ISOLATED_FIXTURE SETBIT_RUNTIME_BIT_X err:超出位范围
 ;   SETBIT FLAG:0, 60 + 4
 ; DOC_SMOKE POWER_OVERFLOW_X error call
-; NEGATIVE POWER_OVERFLOW_X: expected error containing 範囲外
-; ISOLATED_FIXTURE POWER_OVERFLOW_X err:範囲外
+; NEGATIVE POWER_OVERFLOW_X: expected error containing 超出 64 位有符号整数范围
+; ISOLATED_FIXTURE POWER_OVERFLOW_X err:超出 64 位有符号整数范围
 ;   POWER FLAG:1, 2, 70
 ; DOC_SMOKE REGEXPMATCH_PATTERN_X error call
 ; NEGATIVE REGEXPMATCH_PATTERN_X: expected error containing runtime:正则表达式
@@ -4686,20 +4686,20 @@ NONG += RESULT
 ; ISOLATED_FIXTURE REGEXPMATCH_FORM2_LITERAL_X err:load:必须是变量
 ;   CVTMP = REGEXPMATCH("a1", "(\d)", 1, 2)
 ; DOC_SMOKE ENCODETOUNI_NEG_POSITION_X error call
-; NEGATIVE ENCODETOUNI_NEG_POSITION_X: expected error containing runtime:負の値
-; ISOLATED_FIXTURE ENCODETOUNI_NEG_POSITION_X err:runtime:負の値
+; NEGATIVE ENCODETOUNI_NEG_POSITION_X: expected error containing runtime:负值
+; ISOLATED_FIXTURE ENCODETOUNI_NEG_POSITION_X err:runtime:负值
 ;   CVTMP = ENCODETOUNI("abc", -1)
 ; DOC_SMOKE ARRAYCOPY_TYPE_X error call
 ; NEGATIVE ARRAYCOPY_TYPE_X: expected error containing 类型不一致
 ; ISOLATED_FIXTURE ARRAYCOPY_TYPE_X err:类型不一致
 ;   ARRAYCOPY "VMTX_I1", "VMTX_S1"
 ; DOC_SMOKE ENCODETOUNI_END_POSITION_X error call
-; NEGATIVE ENCODETOUNI_END_POSITION_X: expected error containing runtime:文字数を超えています
-; ISOLATED_FIXTURE ENCODETOUNI_END_POSITION_X err:runtime:文字数を超えています
+; NEGATIVE ENCODETOUNI_END_POSITION_X: expected error containing runtime:的字符数
+; ISOLATED_FIXTURE ENCODETOUNI_END_POSITION_X err:runtime:的字符数
 ;   CVTMP = ENCODETOUNI("abc", 3)
 ; DOC_SMOKE ENCODETOUNI_COMMAND_LENGTH_X error call
-; NEGATIVE ENCODETOUNI_COMMAND_LENGTH_X: expected error containing runtime:引数が長すぎます
-; ISOLATED_FIXTURE ENCODETOUNI_COMMAND_LENGTH_X err:runtime:引数が長すぎます
+; NEGATIVE ENCODETOUNI_COMMAND_LENGTH_X: expected error containing runtime:参数过长
+; ISOLATED_FIXTURE ENCODETOUNI_COMMAND_LENGTH_X err:runtime:参数过长
 ;   ENCODETOUNI %"A" * VARSIZE(RESULT)%
 ; DOC_SMOKE REGEXPMATCH_FORM2_DIM_X error call
 ; NEGATIVE REGEXPMATCH_FORM2_DIM_X: expected error containing load:第 4 个实参必须是可写一维字符串数组变量
@@ -4710,29 +4710,29 @@ NONG += RESULT
 ; ISOLATED_FIXTURE SETTEXTBOX_COMMAND_TYPE_X err:load:需要字符串表达式
 ;   SETTEXTBOX 0
 ; DOC_SMOKE MAXARRAY_NEG_START_X error call
-; NEGATIVE MAXARRAY_NEG_START_X: expected error containing runtime:配列"VMTX_I1"の範囲外
-; ISOLATED_FIXTURE MAXARRAY_NEG_START_X err:runtime:配列"VMTX_I1"の範囲外
+; NEGATIVE MAXARRAY_NEG_START_X: expected error containing runtime:数组"VMTX_I1"
+; ISOLATED_FIXTURE MAXARRAY_NEG_START_X err:runtime:数组"VMTX_I1"
 ;   CVTMP = MAXARRAY(VMTX_I1, -1, 1)
 ; DOC_SMOKE MINARRAY_LARGE_END_X error call
-; NEGATIVE MINARRAY_LARGE_END_X: expected error containing runtime:配列"VMTX_I1"の範囲外
-; ISOLATED_FIXTURE MINARRAY_LARGE_END_X err:runtime:配列"VMTX_I1"の範囲外
+; NEGATIVE MINARRAY_LARGE_END_X: expected error containing runtime:数组"VMTX_I1"
+; ISOLATED_FIXTURE MINARRAY_LARGE_END_X err:runtime:数组"VMTX_I1"
 ;   CVTMP = MINARRAY(VMTX_I1, 0, 4294967297)
 ; DOC_SMOKE MAXCARRAY_START_AT_COUNT_X error call
-; NEGATIVE MAXCARRAY_START_AT_COUNT_X: expected error containing runtime:キャラクタ配列の範囲を超えています
-; ISOLATED_FIXTURE MAXCARRAY_START_AT_COUNT_X err:runtime:キャラクタ配列の範囲を超えています
+; NEGATIVE MAXCARRAY_START_AT_COUNT_X: expected error containing runtime:超出角色数组范围
+; ISOLATED_FIXTURE MAXCARRAY_START_AT_COUNT_X err:runtime:超出角色数组范围
 ;   ADDCHARA 0
 ;   CVTMP = MAXCARRAY(CFLAG:1, CHARANUM, CHARANUM)
 ; DOC_SMOKE MINCARRAY_EMPTY_ROSTER_X error call
-; NEGATIVE MINCARRAY_EMPTY_ROSTER_X: expected error containing runtime:キャラクタ配列の範囲を超えています
-; ISOLATED_FIXTURE MINCARRAY_EMPTY_ROSTER_X err:runtime:キャラクタ配列の範囲を超えています
+; NEGATIVE MINCARRAY_EMPTY_ROSTER_X: expected error containing runtime:超出角色数组范围
+; ISOLATED_FIXTURE MINCARRAY_EMPTY_ROSTER_X err:runtime:超出角色数组范围
 ;   CVTMP = MINCARRAY(CFLAG:1)
 ; DOC_SMOKE SET_STRING_NUMERIC_RHS_X error call
-; NEGATIVE SET_STRING_NUMERIC_RHS_X: expected error containing runtime:文字列変数に数値型は代入できません
-; ISOLATED_FIXTURE SET_STRING_NUMERIC_RHS_X err:runtime:文字列変数に数値型は代入できません
+; NEGATIVE SET_STRING_NUMERIC_RHS_X: expected error containing runtime:不能把数值赋给字符串变量
+; ISOLATED_FIXTURE SET_STRING_NUMERIC_RHS_X err:runtime:不能把数值赋给字符串变量
 ;   CVTMP_S '= 7
 ; DOC_SMOKE SAVEDATA_LF_X error call
-; NEGATIVE SAVEDATA_LF_X: expected error containing runtime:セーブテキストに改行文字
-; ISOLATED_FIXTURE SAVEDATA_LF_X err:runtime:セーブテキストに改行文字
+; NEGATIVE SAVEDATA_LF_X: expected error containing runtime:存档文本中
+; ISOLATED_FIXTURE SAVEDATA_LF_X err:runtime:存档文本中
 ;   SAVEDATA 41, "first" + UNICODE(10) + "second"
 ; DOC_SMOKE GETSPCHARA_DISABLED_X error call
 ; NEGATIVE GETSPCHARA_DISABLED_X: expected error containing runtime:不能在标准设置下使用SP角色相关功能

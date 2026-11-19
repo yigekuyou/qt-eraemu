@@ -45,6 +45,7 @@
 #include "expression_ast.h"
 #include "variable_storage.h"
 #include "era_binary_data.h"
+#include <QCoreApplication>
 
 namespace forkxml {
 
@@ -431,7 +432,7 @@ void saveDocToVariable(const ExtensionContext& ctx, const ExpressionNode* target
 {
     if (!target) return;
     if (!ctx.assignVariable || !ctx.assignVariable(*target, serialize(doc)))
-        throw std::runtime_error("XML 无法回写字符串变量");
+        throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "XML 无法回写字符串变量").toStdString());
 }
 
 // XML_GET 的样式取值

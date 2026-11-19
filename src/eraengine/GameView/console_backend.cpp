@@ -30,6 +30,7 @@
 #include <QRegularExpression>
 #include <QFile>
 #include <QTextStream>
+#include <QCoreApplication>
 
 namespace {
 // 当前等待的输入是否为**字符串型**（INPUTS/SINPUTS/TONEINPUTS/ARGS 系）。
@@ -1376,7 +1377,7 @@ void ConsoleBackend::printShape(const QString& type, const QList<int>& params) {
 bool ConsoleBackend::outputLog(const QString& path) const {
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
-        qWarning() << "[console] OUTPUTLOG 无法写入：" << path;
+        qWarning() << QCoreApplication::translate("ViewWarnings", "[console] OUTPUTLOG 无法写入：") << path;
         return false;
     }
     QTextStream out(&file);
@@ -2448,8 +2449,8 @@ void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
     }
 
     qDebug() << "[input] 点击按钮 行" << lineIndex << "段" << segmentIndex
-             << (seg->isInteger ? QStringLiteral("整数=") + QString::number(seg->intValue)
-                                : QStringLiteral("字符串=") + seg->strValue);
+             << (seg->isInteger ? "整数=" + QString::number(seg->intValue)
+                                : "字符串=" + seg->strValue);
     // 依据：私家版 fork `emuera.em/Emuera/UI/Framework/Forms/MainWindow.cs:633-663`
     // （EM_私家版_INPUT系機能拡張 分支）：点了按钮，SelectedString != null。
     // 三个槽的顺序与条件都要照抄：
@@ -2507,7 +2508,7 @@ void ConsoleBackend::submitButton(const ConsoleSegment& button) {
 
 void ConsoleBackend::submitMouseKey(int type, int r1, int r2, int r3, int r4) {
     if (!m_waitingInput || m_inputKind != QLatin1String("INPUTMOUSEKEY")) {
-        qWarning() << "[input] 鼠标键提交被拒：kind" << m_inputKind << "等待中" << m_waitingInput;
+        qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 鼠标键提交被拒：kind") << m_inputKind << QCoreApplication::translate("ViewWarnings", "等待中") << m_waitingInput;
         return;
     }
     if (type == 1 || type == 2)
@@ -2564,8 +2565,8 @@ void ConsoleBackend::submitIntegerValue(qint64 value, const QString& text) {
     // 类型分支限制：整数提交只在等待整数型输入（INPUT/TINPUT/ONEINPUT…）时有效。
     // 同一等待只能交付一次；按钮命中和直接 QML/DBus 入口共享这一契约。
     if (!m_waitingInput || m_inputSubmitted || inputExpectsString(m_inputKind)) {
-        qWarning() << "[input] 整数提交被拒：kind" << m_inputKind << "等待中" << m_waitingInput
-                   << "已提交" << m_inputSubmitted;
+        qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 整数提交被拒：kind") << m_inputKind << QCoreApplication::translate("ViewWarnings", "等待中") << m_waitingInput
+                   << QCoreApplication::translate("ViewWarnings", "已提交") << m_inputSubmitted;
         return;
     }
     qDebug() << "[input] 提交整数" << value << "kind" << m_inputKind;
@@ -2588,8 +2589,8 @@ void ConsoleBackend::submitIntegerValue(qint64 value, const QString& text) {
 // `ELSEIF RESULT == MAIN_MAP` 变成「从外面回家」，也就是「没操作就自动返回」。
 void ConsoleBackend::submitIntegerText(const QString& text) {
     if (!m_waitingInput || m_inputSubmitted || inputExpectsString(m_inputKind)) {
-        qWarning() << "[input] 整数文本提交被拒：kind" << m_inputKind
-                   << "等待中" << m_waitingInput;
+        qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 整数文本提交被拒：kind") << m_inputKind
+                   << QCoreApplication::translate("ViewWarnings", "等待中") << m_waitingInput;
         return;
     }
     // C# doInputToEmueraProgram：OneInput 时键盘输入只取**第 1 个字符**
@@ -2614,7 +2615,7 @@ void ConsoleBackend::submitIntegerText(const QString& text) {
     const qint64 v = t.toLongLong(&ok);
     if (!ok) {
         clearTextboxForSubmission();
-        qWarning() << "[input] 不是整数，忽略:" << t << "kind" << m_inputKind;
+        qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 不是整数，忽略:") << t << "kind" << m_inputKind;
         return;   // C#：Int64.TryParse 失败 -> return false，不交付
     }
     submitIntegerValue(v, t);
@@ -2623,8 +2624,8 @@ void ConsoleBackend::submitIntegerText(const QString& text) {
 void ConsoleBackend::submitStringText(const QString& text) {
     if (!m_waitingInput
         || !(inputExpectsString(m_inputKind) || inputAcceptsAny(m_inputKind))) {
-        qWarning() << "[input] 字符串文本提交被拒：kind" << m_inputKind
-                   << "等待中" << m_waitingInput;
+        qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 字符串文本提交被拒：kind") << m_inputKind
+                   << QCoreApplication::translate("ViewWarnings", "等待中") << m_waitingInput;
         return;
     }
     if (text.isEmpty() && !m_inputDefault.isValid()) {
@@ -2647,8 +2648,8 @@ void ConsoleBackend::submitInputString(const QString& value) {
     // 同一等待只能交付一次；按钮命中和直接 QML/DBus 入口共享这一契约。
     if (!m_waitingInput || m_inputSubmitted
         || !(inputExpectsString(m_inputKind) || inputAcceptsAny(m_inputKind))) {
-        qWarning() << "[input] 字符串提交被拒：kind" << m_inputKind
-                   << "等待中" << m_waitingInput << "已提交" << m_inputSubmitted;
+        qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 字符串提交被拒：kind") << m_inputKind
+                   << QCoreApplication::translate("ViewWarnings", "等待中") << m_waitingInput << QCoreApplication::translate("ViewWarnings", "已提交") << m_inputSubmitted;
         return;
     }
     qDebug() << "[input] 提交字符串" << value << "kind" << m_inputKind;

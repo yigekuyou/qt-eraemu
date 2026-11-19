@@ -212,7 +212,7 @@ QString unknownStringIndexMessage(const QString& name, const QString& text) {
 
 QString divisionByZeroMessage() {
     return QCoreApplication::translate("ParseDiagnostics",
-        "0 による除算が行われました（运行到该行会失败）");
+        "发生了除以 0（运行到该行会失败）");
 }
 
 QString constantEvalFailedMessage() {

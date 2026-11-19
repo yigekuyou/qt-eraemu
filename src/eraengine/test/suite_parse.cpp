@@ -887,9 +887,9 @@ int run_parse_checks(int argc, char* argv[]) {
               && structureHits.at(1).line == 5,
           "定位到第 2 行（ELSE 在 IF 外）与第 5 行（IF 未闭合）");
     check(structureHits.size() == 2
-              && structureHits.at(0).message.contains(QStringLiteral("IF～ENDIFの外"))
+              && structureHits.at(0).message.contains(QStringLiteral("在 IF～ENDIF 之外"))
               && structureHits.at(1).message.contains(QStringLiteral("ENDIF")),
-          "消息与改造前同源（IF～ENDIFの外 / 対応する ENDIF…）");
+          "消息说清了位置（在 IF～ENDIF 之外 / 找不到与 IF 对应的 ENDIF）");
 
     // ---- 2) 静态目标：直接调自由函数 ----
     ParseDiagnostics targets;
@@ -1367,7 +1367,7 @@ int run_index_bounds(int argc, char* argv[]) {
     qDebug() << "\n1) 形态 × 两处判定";
 
     const QString kArrOob = QStringLiteral("变量 ARR 常量下标越界");
-    const QString kDivZero = QStringLiteral("0 による除算が行われました（运行到该行会失败）");
+    const QString kDivZero = QStringLiteral("发生了除以 0（运行到该行会失败）");
     const QString kNegArr = QStringLiteral("变量 ARR 的常量下标 -1 为负（下标下界恒为 0；运行期该访问静默失败）");
     const QString kNegItem = QStringLiteral("变量 ITEM 的常量下标 -1 为负（下标下界恒为 0；运行期该访问静默失败）");
     const QString kArrStr = QStringLiteral("变量 ARR 的字符串下标 \"x\" 未在常数名表中定义（运行到该行会失败）");

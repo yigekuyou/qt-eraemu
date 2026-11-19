@@ -30,6 +30,7 @@
 #include "ast/system_variables.h"
 #include "ast/name_interner.h"
 #include "extension_save_adapter.h"
+#include <QCoreApplication>
 
 namespace {
 
@@ -326,14 +327,14 @@ bool VariableStorage::writeIntSlot(const QString& storageKey, const QList<int>& 
             && (it == m_geometries.constEnd() || !it.value().authoritative)) {
             offset = extendExtents(m_geometries, storageKey, indices, m_intSlots[storageKey]);
         } else {
-            qWarning().noquote() << "[var] 变量" << storageKey << operation
-                                 << "越界（忽略）: indices=" << indices;
+            qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 变量") << storageKey << operation
+                                 << QCoreApplication::translate("LoadWarnings", "越界（忽略）: indices=") << indices;
         }
     }
     if (offset < 0 || offset >= kMaxMultiDimElements) {
         if (offset >= kMaxMultiDimElements)
-            qWarning().noquote() << "[var] 变量" << storageKey << operation
-                                 << "下标超过上限" << kMaxMultiDimElements << "，拒绝分配";
+            qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 变量") << storageKey << operation
+                                 << QCoreApplication::translate("LoadWarnings", "下标超过上限") << kMaxMultiDimElements << QCoreApplication::translate("LoadWarnings", "，拒绝分配");
         return false;
     }
     auto& cells = m_intSlots[storageKey];
@@ -356,14 +357,14 @@ bool VariableStorage::writeStrSlot(const QString& storageKey, const QList<int>& 
             && (it == m_geometries.constEnd() || !it.value().authoritative)) {
             offset = extendExtents(m_geometries, storageKey, indices, m_strSlots[storageKey]);
         } else {
-            qWarning().noquote() << "[var] 变量" << storageKey << operation
-                                 << "越界（忽略）: indices=" << indices;
+            qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 变量") << storageKey << operation
+                                 << QCoreApplication::translate("LoadWarnings", "越界（忽略）: indices=") << indices;
         }
     }
     if (offset < 0 || offset >= kMaxMultiDimElements) {
         if (offset >= kMaxMultiDimElements)
-            qWarning().noquote() << "[var] 变量" << storageKey << operation
-                                 << "下标超过上限" << kMaxMultiDimElements << "，拒绝分配";
+            qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 变量") << storageKey << operation
+                                 << QCoreApplication::translate("LoadWarnings", "下标超过上限") << kMaxMultiDimElements << QCoreApplication::translate("LoadWarnings", "，拒绝分配");
         return false;
     }
     auto& cells = m_strSlots[storageKey];
@@ -440,14 +441,14 @@ qint64 VariableStorage::charaWriteSlot(QHash<QString, CharaArena<Cell>>& map,
     const SlotGeometry& geometry = charaGeometry(storageKey);
     const qint64 elementCount = geometry.elementCount;
     if (elementCount <= 0 || elementCount > kMaxMultiDimElements) {
-        qWarning().noquote() << "[var] 角色变量" << storageKey << "元素数" << elementCount
-                             << "超过上限" << kMaxMultiDimElements << "，拒绝分配";
+        qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 角色变量") << storageKey << QCoreApplication::translate("LoadWarnings", "元素数") << elementCount
+                             << QCoreApplication::translate("LoadWarnings", "超过上限") << kMaxMultiDimElements << QCoreApplication::translate("LoadWarnings", "，拒绝分配");
         return -1;
     }
     CharaArena<Cell>& arena = map[storageKey];
     if (arena.ensureBlock(charaSlot, elementCount) < 0) {
-        qWarning().noquote() << "[var] 角色变量" << storageKey
-                             << "越界（忽略）: chara=" << charaSlot << "元素=" << elements;
+        qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 角色变量") << storageKey
+                             << QCoreApplication::translate("LoadWarnings", "越界（忽略）: chara=") << charaSlot << QCoreApplication::translate("LoadWarnings", "元素=") << elements;
         return -1;
     }
     return arena.slotOf(charaSlot, elementOffset);
@@ -497,9 +498,9 @@ void VariableStorage::writeCharaIntSlot(const QString& storageKey, int charaSlot
         const auto invalid = m_charaGeometries.constFind(storageKey);
         if (invalid != m_charaGeometries.constEnd() && invalid.value().authoritative
             && invalid.value().elementCount <= 0) {
-            qWarning().noquote() << "[var] 角色变量" << storageKey << "元素数"
-                                 << invalid.value().elementCount << "超过上限"
-                                 << kMaxMultiDimElements << "，拒绝分配";
+            qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 角色变量") << storageKey << QCoreApplication::translate("LoadWarnings", "元素数")
+                                 << invalid.value().elementCount << QCoreApplication::translate("LoadWarnings", "超过上限")
+                                 << kMaxMultiDimElements << QCoreApplication::translate("LoadWarnings", "，拒绝分配");
             return;
         }
         // 无几何/运行期外接几何才扩边界（每角色 stride 随 elementCount 一起变）。
@@ -507,8 +508,8 @@ void VariableStorage::writeCharaIntSlot(const QString& storageKey, int charaSlot
         if (elements.size() >= 2 && (it == m_charaGeometries.constEnd() || !it.value().authoritative))
             offset = extendExtents(m_charaGeometries, storageKey, elements, m_charaIntSlots[storageKey]);
         if (offset < 0) {
-            qWarning().noquote() << "[var] 角色变量" << storageKey
-                                 << "越界（忽略）: chara=" << charaSlot << "元素=" << elements;
+            qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 角色变量") << storageKey
+                                 << QCoreApplication::translate("LoadWarnings", "越界（忽略）: chara=") << charaSlot << QCoreApplication::translate("LoadWarnings", "元素=") << elements;
             return;
         }
     }
@@ -531,9 +532,9 @@ void VariableStorage::writeCharaStrSlot(const QString& storageKey, int charaSlot
         const auto invalid = m_charaGeometries.constFind(storageKey);
         if (invalid != m_charaGeometries.constEnd() && invalid.value().authoritative
             && invalid.value().elementCount <= 0) {
-            qWarning().noquote() << "[var] 角色变量" << storageKey << "元素数"
-                                 << invalid.value().elementCount << "超过上限"
-                                 << kMaxMultiDimElements << "，拒绝分配";
+            qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 角色变量") << storageKey << QCoreApplication::translate("LoadWarnings", "元素数")
+                                 << invalid.value().elementCount << QCoreApplication::translate("LoadWarnings", "超过上限")
+                                 << kMaxMultiDimElements << QCoreApplication::translate("LoadWarnings", "，拒绝分配");
             return;
         }
         // 无几何/运行期外接几何才扩边界（每角色 stride 随 elementCount 一起变）。
@@ -541,8 +542,8 @@ void VariableStorage::writeCharaStrSlot(const QString& storageKey, int charaSlot
         if (elements.size() >= 2 && (it == m_charaGeometries.constEnd() || !it.value().authoritative))
             offset = extendExtents(m_charaGeometries, storageKey, elements, m_charaStrSlots[storageKey]);
         if (offset < 0) {
-            qWarning().noquote() << "[var] 角色变量" << storageKey
-                                 << "越界（忽略）: chara=" << charaSlot << "元素=" << elements;
+            qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 角色变量") << storageKey
+                                 << QCoreApplication::translate("LoadWarnings", "越界（忽略）: chara=") << charaSlot << QCoreApplication::translate("LoadWarnings", "元素=") << elements;
             return;
         }
     }
@@ -595,13 +596,13 @@ void VariableStorage::installMultiDimArray(const QString& storageKey, const QLis
     if (existing != m_geometries.constEnd()) {
         // 同键同形状：幂等（装载 pass 与按需分配都可能调用）。
         if (existing.value().lengths == lengths) return;
-        qWarning().noquote() << "[var] 多维变量" << storageKey << "形状冲突，保留首次声明";
+        qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 多维变量") << storageKey << QCoreApplication::translate("LoadWarnings", "形状冲突，保留首次声明");
         return;
     }
     if (count > kMaxMultiDimElements) {
         // 不分配，但保留声明形状：越界判定/VARSIZE 仍与声明一致。
-        qWarning().noquote() << "[var] 多维变量" << storageKey << "元素数" << count
-                             << "超过上限" << kMaxMultiDimElements << "，拒绝分配";
+        qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 多维变量") << storageKey << QCoreApplication::translate("LoadWarnings", "元素数") << count
+                             << QCoreApplication::translate("LoadWarnings", "超过上限") << kMaxMultiDimElements << QCoreApplication::translate("LoadWarnings", "，拒绝分配");
         installGeometry(m_geometries, storageKey, lengths,
                         QList<int>(lengths.size(), 0), 0,
                         /*allocated=*/false, /*authoritative=*/true);
@@ -720,7 +721,7 @@ void VariableStorage::clearForReload()
 bool VariableStorage::loadVariableSizesFromText(const QString& text, const QString& label)
 {
 		if (!m_variableConfig.loadFromText(text)) {
-				qWarning() << "[var] VariableSize 加载失败:" << label;
+				qWarning() << QCoreApplication::translate("LoadWarnings", "[var] VariableSize 加载失败:") << label;
 				return false;
 		}
 		applyVariableSizes();
@@ -780,8 +781,8 @@ void VariableStorage::applyVariableSizes()
 				const int n = m_variableConfig.getSize1D(name);
 				if (n > 0 && n <= kMaxMultiDimElements) vec.resize(n);
 				else if (n > kMaxMultiDimElements)
-					qWarning().noquote() << "[var] 变量" << name << "元素数" << n
-					                     << "超过上限" << kMaxMultiDimElements << "，拒绝分配";
+					qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 变量") << name << QCoreApplication::translate("LoadWarnings", "元素数") << n
+					                     << QCoreApplication::translate("LoadWarnings", "超过上限") << kMaxMultiDimElements << QCoreApplication::translate("LoadWarnings", "，拒绝分配");
 		};
 		resize1D(QStringLiteral("DAY"), m_day);
 		resize1D(QStringLiteral("MONEY"), m_money);
@@ -979,7 +980,7 @@ QList<int> VariableStorage::arrayLengths(const QString& name, eravar::ScopeId sc
 {
     // Same token validation as C# VarsizeMethod, Creator.Method.cs:2372-2375.
     if (!isDeclaredVariable(name, scope))
-        throw std::runtime_error(QStringLiteral("数组长度查询：\"%1\"不是变量名")
+        throw std::runtime_error(QCoreApplication::translate("LoadWarnings", "数组长度查询：\"%1\"不是变量名")
                                      .arg(name).toStdString());
     const QString key = storageName(name, scope);
     if (key == QLatin1String("LOCAL") || key == QLatin1String("LOCALS")
@@ -998,8 +999,8 @@ void VariableStorage::ensureArraySize(const QString& name, int size, bool string
 {
 		if (size <= 0 || size > kMaxMultiDimElements) {
             if (size > kMaxMultiDimElements)
-                qWarning().noquote() << "[var] 变量" << name << "元素数" << size
-                                     << "超过上限" << kMaxMultiDimElements << "，拒绝分配";
+                qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 变量") << name << QCoreApplication::translate("LoadWarnings", "元素数") << size
+                                     << QCoreApplication::translate("LoadWarnings", "超过上限") << kMaxMultiDimElements << QCoreApplication::translate("LoadWarnings", "，拒绝分配");
             return;
         }
 		// 多维变量的容量由声明决定，不允许「第一次写时偷偷扩容」。
@@ -2940,7 +2941,7 @@ qint64 VariableStorage::getCharaInt3D(const QString &name, int charaId, int x, i
 // ================= Save/Load Methods =================
 bool VariableStorage::saveVariables(const QString &path) const
 {
-		qWarning() << "[var] saveVariables 是未实现的占位（Phase 6）:" << path;
+		qWarning() << QCoreApplication::translate("LoadWarnings", "[var] saveVariables 是未实现的占位（Phase 6）:") << path;
 		// Implementation will be added in Phase 6
 		// For now, just return true to indicate it's a placeholder
 		return true;
@@ -2948,7 +2949,7 @@ bool VariableStorage::saveVariables(const QString &path) const
 
 bool VariableStorage::loadVariables(const QString &path)
 {
-		qWarning() << "[var] loadVariables 是未实现的占位（Phase 6）:" << path;
+		qWarning() << QCoreApplication::translate("LoadWarnings", "[var] loadVariables 是未实现的占位（Phase 6）:") << path;
 		// Implementation will be added in Phase 6
 		// For now, just return true to indicate it's a placeholder
 		return true;
@@ -3205,11 +3206,11 @@ bool VariableStorage::checkSaveReadiness(const char* operation) const {
         return true;
     case SaveReadiness::NoDeclarationTable:
         qWarning().noquote() << "[save]" << operation
-                             << "：没有接上声明表 —— 存档只含内建条目（用户 SAVEDATA 变量不会写入）";
+                             << QCoreApplication::translate("LoadWarnings", "：没有接上声明表 —— 存档只含内建条目（用户 SAVEDATA 变量不会写入）");
         return false;
     case SaveReadiness::DeclarationsNotResolved:
         qWarning().noquote() << "[save]" << operation
-                             << "：声明尚未定稿（resolveDimensions 未跑）—— 存档形状可能按声明文本猜";
+                             << QCoreApplication::translate("LoadWarnings", "：声明尚未定稿（resolveDimensions 未跑）—— 存档形状可能按声明文本猜");
         return false;
     }
     return false;
@@ -3427,8 +3428,8 @@ void VariableStorage::installDynamicPrivateVars(const QList<VariableDecl>& decls
         const qint64 elements = decl.elementCount > 0 ? decl.elementCount
                                                       : (decl.lengths.isEmpty() ? 1 : decl.lengths.first());
         if (elements <= 0 || elements > kMaxMultiDimElements) {
-            qWarning().noquote() << "[var] 动态变量" << decl.name << "元素数" << elements
-                                 << "超过上限" << kMaxMultiDimElements << "，拒绝分配";
+            qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 动态变量") << decl.name << QCoreApplication::translate("LoadWarnings", "元素数") << elements
+                                 << QCoreApplication::translate("LoadWarnings", "超过上限") << kMaxMultiDimElements << QCoreApplication::translate("LoadWarnings", "，拒绝分配");
             continue;
         }
         var.length = int(elements);

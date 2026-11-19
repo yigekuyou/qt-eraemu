@@ -49,6 +49,7 @@
 #include <climits>
 #include <functional>
 #include <utility>
+#include <QCoreApplication>
 
 namespace {
 
@@ -157,8 +158,8 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
                 // C# loadCharacterDataFile ignores a second NO in the same file,
                 // even if its value is invalid; later fields still belong to the first NO.
                 if (tmpl.number >= 0) {
-                    qWarning().noquote() << "[load] 角色 CSV 番号が二重に定義されました:"
-                        << location << "NO" << tmpl.number << "首次定义:" << tmpl.location;
+                    qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[load] 角色 CSV 编号重复定义：")
+                        << location << "NO" << tmpl.number << QCoreApplication::translate("LoadWarnings", "首次定义:") << tmpl.location;
                     continue;
                 }
                 bool okNo = false;
@@ -199,8 +200,8 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
                 // 整个条目被丢掉却毫无痕迹 —— 至少留痕一次（同名去重）。
                 if (!reportedUnknownTypes.contains(type)) {
                     reportedUnknownTypes.insert(type);
-                    qWarning() << "[未完成] 角色 CSV 的未知类型（条目被跳过）:" << type
-                               << "行:" << line;
+                    qWarning() << QCoreApplication::translate("LoadWarnings", "[未完成] 角色 CSV 的未知类型（条目被跳过）:") << type
+                               << QCoreApplication::translate("LoadWarnings", "行:") << line;
                 }
                 continue;
             }
@@ -243,9 +244,9 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
         if (first != firstDefinitions.cend()) {
             // Both C# loadCharacterData implementations issue a level-1 warning
             // for every additional definition. Include both physical NO locations.
-            qWarning().noquote() << "[load] 角色 CSV 番号" << tmpl.number
-                << "のキャラが複数回定義されています:" << tmpl.location
-                << "首次定义:" << first.value() << "保留首次定义的完整模板";
+            qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[load] 角色 CSV 番号") << tmpl.number
+                << QCoreApplication::translate("LoadWarnings", "的角色被多次定义：") << tmpl.location
+                << QCoreApplication::translate("LoadWarnings", "首次定义:") << first.value() << QCoreApplication::translate("LoadWarnings", "保留首次定义的完整模板");
         } else {
             firstDefinitions.insert(tmpl.number, tmpl.location);
             for (auto var = tmpl.integers.cbegin(); var != tmpl.integers.cend(); ++var)

@@ -21,6 +21,7 @@
 #include <QFile>
 #include <QStringConverter>
 #include <atomic>
+#include <QCoreApplication>
 
 namespace {
 
@@ -363,8 +364,8 @@ QString decode(const QByteArray& data, TextEncoding hint, TextEncoding* detected
         static bool warned = false;
         if (!warned) {
             warned = true;
-            qWarning() << "[TextCodecUtil] 本机 Qt 不支持编码" << name(enc)
-                       << "（无转换器）；将回退到 SHIFT-JIS / LATIN1。可用编解码器数:"
+            qWarning() << QCoreApplication::translate("LoadWarnings", "[TextCodecUtil] 本机 Qt 不支持编码") << name(enc)
+                       << QCoreApplication::translate("LoadWarnings", "（无转换器）；将回退到 SHIFT-JIS / LATIN1。可用编解码器数:")
                        << availableCodecs().size() << " backendFor:"
                        << backendFor(TextEncoding::ShiftJis);
         }
@@ -424,8 +425,8 @@ QByteArray encode(const QString& text, TextEncoding enc, bool* ok, bool report) 
         static bool warned = false;
         if (report && !warned) {
             warned = true;
-            qWarning() << "[TextCodecUtil] 本机 Qt 不支持编码" << name(enc) << "（无转换器）；"
-                       << "已退化为 UTF-8。可用编解码器数:" << availableCodecs().size();
+            qWarning() << QCoreApplication::translate("LoadWarnings", "[TextCodecUtil] 本机 Qt 不支持编码") << name(enc) << QCoreApplication::translate("LoadWarnings", "（无转换器）；")
+                       << QCoreApplication::translate("LoadWarnings", "已退化为 UTF-8。可用编解码器数:") << availableCodecs().size();
         }
         return text.toUtf8();
     }
@@ -440,7 +441,7 @@ QByteArray encode(const QString& text, TextEncoding enc, bool* ok, bool report) 
     // report=false：调用方（运行期求值，如 LangManager 的字节长度）只是拿不到该字符的
     // 宽度，不是「编码故障」，不该刷 stderr —— 编码只在装载/读取期间转换，之后不存在编码问题。
     if (report) {
-        qWarning() << "[TextCodecUtil] 编码" << name(enc) << "无法表示部分字符（已用替代字符）";
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[TextCodecUtil] 编码") << name(enc) << QCoreApplication::translate("LoadWarnings", "无法表示部分字符（已用替代字符）");
     }
     return out;
 }
@@ -459,15 +460,15 @@ QString readFile(const QString& filePath, TextEncoding hint, TextEncoding* detec
 bool writeFile(const QString& filePath, const QString& text, TextEncoding enc) {
     if (enc == TextEncoding::Auto) enc = TextEncoding::Utf8;
     if (!canEncode(enc)) {
-        qWarning() << "[TextCodecUtil] 拒绝写入" << filePath << "：本机 Qt 无编码"
-                   << name(enc) << "的转换器（绝不写出与声明编码不符的内容）";
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[TextCodecUtil] 拒绝写入") << filePath << QCoreApplication::translate("LoadWarnings", "：本机 Qt 无编码")
+                   << name(enc) << QCoreApplication::translate("LoadWarnings", "的转换器（绝不写出与声明编码不符的内容）");
         return false;
     }
     bool encodeOk = true;
     const QByteArray data = encode(text, enc, &encodeOk);
     if (!encodeOk) {
-        qWarning() << "[TextCodecUtil] 拒绝写入" << filePath << "：文本无法用"
-                   << name(enc) << "完整表示（避免写出被悄悄改坏的文件）";
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[TextCodecUtil] 拒绝写入") << filePath << QCoreApplication::translate("LoadWarnings", "：文本无法用")
+                   << name(enc) << QCoreApplication::translate("LoadWarnings", "完整表示（避免写出被悄悄改坏的文件）");
         return false;
     }
     QFile file(filePath);

@@ -5,6 +5,7 @@
 #include <limits>
 #include <stdexcept>
 #include <zlib.h>
+#include <QCoreApplication>
 
 namespace EraBinaryData {
 namespace {
@@ -21,7 +22,7 @@ constexpr qsizetype MaxCells = 16 * 1024 * 1024;
 // 旧档判废的统一出口：文案是**契约**（要求用户删除旧档并给出双方版本号）。
 // 判废是原子的：这里只会抛出，decode()/decodeText() 的 document 在成功前不写。
 [[noreturn]] void failOldVersion(quint32 actual) {
-    throw std::runtime_error(QStringLiteral("存档格式版本不兼容：本版本 %1，旧存档（版本 %2）请删除")
+    throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "存档格式版本不兼容：本版本 %1，旧存档（版本 %2）请删除")
                                  .arg(Version).arg(actual).toStdString());
 }
 qsizetype count(const Variable& v) {

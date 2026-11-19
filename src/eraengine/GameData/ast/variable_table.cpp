@@ -24,6 +24,7 @@
 #include "csharp_identifier_names.h"
 #include <QDebug>
 #include <QStringList>
+#include <QCoreApplication>
 
 namespace {
 

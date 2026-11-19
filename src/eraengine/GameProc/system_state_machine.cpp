@@ -25,6 +25,7 @@
 #include <QDebug>
 #include <QTimer>
 #include <QElapsedTimer>
+#include <QCoreApplication>
 
 namespace {
 
@@ -406,7 +407,7 @@ bool SystemStateMachine::callFunction(const QString& name, bool force, bool isEv
         if (events.isEmpty()) {
             if (force) {
                 m_state->setErrorState();
-                emit errorOccurred(QStringLiteral("找不到函数\"@%1\"").arg(name));
+                emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "找不到函数\"@%1\"").arg(name));
             }
             return false;
         }
@@ -448,12 +449,12 @@ bool SystemStateMachine::callFunction(const QString& name, bool force, bool isEv
     }
     if (!found) {
         if (onlyEvent && !boolConfig(m_host.compatiCallEvent, false)) {
-            emit errorOccurred(QStringLiteral("事件函数@%1不能作为普通函数调用").arg(name));
+            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "事件函数@%1不能作为普通函数调用").arg(name));
             return false;
         }
         if (force) {
             m_state->setErrorState();
-            emit errorOccurred(QStringLiteral("找不到函数\"@%1\"").arg(name));
+            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "找不到函数\"@%1\"").arg(name));
         }
         return false;
     }
@@ -794,7 +795,7 @@ ExecState SystemStateMachine::pump() {
             break;
         }
         if (++guard > kMaxPumpIterations) {
-            emit errorOccurred(QStringLiteral("系统状态机似乎进入了无限循环"));
+            emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "系统状态机似乎进入了无限循环"));
             m_state->setErrorState();
             break;
         }
@@ -901,8 +902,7 @@ ExecState SystemStateMachine::pump() {
             continue;   // 状态推进：继续处理下一个状态
         }
         // 既没调用脚本、也没切换状态、也没挂起 —— 视为停滞（C# 会死循环）
-        emit errorOccurred(
-            QStringLiteral("系统状态 %1 没有产生任何进展").arg(stateName(before)));
+        emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "系统状态 %1 没有产生任何进展").arg(stateName(before)));
         m_state->setErrorState();
         break;
     }
@@ -916,7 +916,7 @@ void SystemStateMachine::runSystemProc() {
     const SystemStateCode state = m_state->getSystemState();
     const auto it = m_handlers.constFind(state);
     if (it == m_handlers.constEnd()) {
-        emit errorOccurred(QStringLiteral("未定义的系统状态 %1").arg(stateName(state)));
+        emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "未定义的系统状态 %1").arg(stateName(state)));
         m_state->setErrorState();
         return;
     }
@@ -1623,7 +1623,7 @@ void SystemStateMachine::loadGameWaitInput() {
     }
 
     if (!(m_host.loadFrom && m_host.loadFrom(static_cast<int>(m_systemResult)))) {
-        emit errorOccurred(QStringLiteral("读取文件时发生意外错误"));
+        emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "读取文件时发生意外错误"));
         m_state->setErrorState();
         return;
     }
@@ -1639,7 +1639,7 @@ void SystemStateMachine::loadGameWaitInput() {
 }
 
 void SystemStateMachine::endNormal() {
-    emit errorOccurred(QStringLiteral("意外的脚本终结点"));
+    emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "意外的脚本终结点"));
     m_state->setErrorState();
 }
 

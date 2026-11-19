@@ -19,6 +19,7 @@
 #include "string_literal.h"
 
 #include <QDebug>
+#include <QCoreApplication>
 
 int StrFormParser::expressionSpanEnd(const QString& text, int start) {
     if (start >= text.size()) return start;
@@ -154,7 +155,7 @@ QSharedPointer<ExpressionNode> StrFormParser::parseYenAt(const QString& inner,
         // 对齐 C# LexicalAnalyzer.cs:1287-1293 -> StrForm.cs:103-104：
         // `\@ cond ? left \@` 缺 `#` **只产生警告**，假值按空串处理
         // （表达式.md 已注明这与「`#` 不能省略」的表述有出入）。
-        qWarning() << "[parse] \\@…?…\\@ 缺少 '#'：假值按空串处理：" << inner.left(120);
+        qWarning() << QCoreApplication::translate("ExecutionWarnings", "[parse] \\@…?…\\@ 缺少 '#'：假值按空串处理：") << inner.left(120);
     }
 
     const QString condText = inner.left(q).trimmed();

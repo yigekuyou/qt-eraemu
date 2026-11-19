@@ -6,7 +6,7 @@ import io.yigekuoyou.eraengine
 Dialog {
     id: dlg
     required property EraEngine engine
-    title: qsTr("デバッグウインドウ / 调试")
+    title: qsTr("调试窗口")
     modal: false
     parent: Overlay.overlay
     anchors.centerIn: parent

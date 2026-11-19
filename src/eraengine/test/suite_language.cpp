@@ -1261,7 +1261,7 @@ RETURN
         pt.markLoadComplete();
         pt.setEntryPoint("MAIN");
         check(run.runToCompletion() == ExecState::Error, assignment + " halts script");
-        check(errors.size() == 1 && errors.first().contains(QStringLiteral("文字列変数に数値型は代入できません")),
+        check(errors.size() == 1 && errors.first().contains(QStringLiteral("不能把数值赋给字符串变量")),
               "numeric RHS reports the C# diagnostic exactly once");
         check(vs.getStringSlot(QStringLiteral("RESULTS"), {0}, eravar::kGlobalScope).text == "original"
                   && vs.getSystemVariable("FLAG", 0) == 0 && vs.getSystemVariable("FLAG", 1) == 0,
@@ -1294,7 +1294,7 @@ RETURN
             pt.markLoadComplete();
             pt.setEntryPoint("MAIN");
             check(run.runToCompletion() == ExecState::Error, "SAVEDATA LF halts script");
-            check(errors.size() == 1 && errors.first().contains(QStringLiteral("SAVEDATAのセーブテキストに改行文字が与えられました")),
+            check(errors.size() == 1 && errors.first().contains(QStringLiteral("SAVEDATA 的存档文本中包含换行符")),
                   "SAVEDATA LF reports the C# diagnostic exactly once");
             QFile savedFile(savedir.filePath("sav/save03.sav"));
             EraBinaryData::Document header;

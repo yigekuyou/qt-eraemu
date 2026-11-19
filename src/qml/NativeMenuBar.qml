@@ -167,7 +167,7 @@ MenuBar {
     }
 
     Menu {
-        title: qsTr("マクロ")
+        title: qsTr("宏")
         MenuItem { text: root.actions.macro01.text; onTriggered: root.actions.macro01.trigger() }
         MenuItem { text: root.actions.macro02.text; onTriggered: root.actions.macro02.trigger() }
         MenuItem { text: root.actions.macro03.text; onTriggered: root.actions.macro03.trigger() }

@@ -40,38 +40,38 @@
 // 行号；源文件位置由 lines[line].position 取。
 // ---------------------------------------------------------------------------
 enum class StructureIssueKind : quint8 {
-    // 「X に対応する Y が見つかりません」——开块在函数末尾仍未闭合。
+    // 「找不到与 X 对应的 Y」——开块在函数末尾仍未闭合。
     //   name = 开块名（可能已被改写：TRYC* 配到 CATCH 后，P 语义里名字是 "CATCH"）
     UnresolvedOpener,
-    // 「IF～ENDIFの外で%1文が使われました」—— name = ELSEIF / ELSE
+    // 「在 IF～ENDIF 之外使用了 %1 语句」—— name = ELSEIF / ELSE
     OrphanIfBranch,
-    // 「SELECTCASE～ENDSELECTの外で%1文が使われました」—— name = CASE / CASEELSE
+    // 「在 SELECTCASE～ENDSELECT 之外使用了 %1 语句」—— name = CASE / CASEELSE
     OrphanCaseBranch,
-    // 「対応する%1の無い%2文です」—— name = 要求的开块名，closer 名从 lines[line] 取
+    // 「%2 语句没有对应的 %1」—— name = 要求的开块名，closer 名从 lines[line] 取
     OrphanCloser,
-    // 「対応するREPEATの無い%1文です」—— LOOP（对应 DO 或 REPEAT，文案固定 REPEAT）
+    // 「%1 语句没有对应的 REPEAT」—— LOOP（对应 DO 或 REPEAT，文案固定 REPEAT）
     OrphanLoop,
-    // 「対応するPRINTDATA系命令もしくはSTRDATAのない%1です」—— ENDDATA
+    // 「%1 没有对应的 PRINTDATA 系命令或 STRDATA」—— ENDDATA
     OrphanEndData,
-    // 「対応するTRYCALLLIST系命令のない%1です」—— FUNC
+    // 「%1 没有对应的 TRYCALLLIST 系命令」—— FUNC
     OrphanFunc,
-    // 「対応するPRINTDATA系命令のない%1です」—— DATA / DATAFORM / DATALIST
+    // 「%1 没有对应的 PRINTDATA 系命令」—— DATA / DATAFORM / DATALIST
     OrphanData,
-    // 「対応するTRYC系命令がありません」—— CATCH
+    // 「没有对应的 TRYC 系命令」—— CATCH
     OrphanCatch,
-    // 「%1 構文に使用できない命令'%2'が含まれています」—— name = 体内开块名
+    // 「%1 语法中包含了不能使用的命令“%2”」—— name = 体内开块名
     IllegalInBody,
-    // 「DATALIST 構文に使用できない命令'%1'が含まれています」
+    // 「DATALIST 语法中包含了不能使用的命令“%1”」
     IllegalInDataList,
-    // 「SELECTCASE 構文の分岐の外に命令'%1'が含まれています」
+    // 「命令“%1”出现在 SELECTCASE 语法分支之外」
     IllegalBeforeCase,
-    // 「%1 構文中に $ラベルを定義することはできません」—— name = 体内开块名
+    // 「不能在 %1 语法中定义 $ 标签」—— name = 体内开块名
     LabelInBody,
-    // 「REPEAT, FOR, WHILE, DOの中以外で%1文が使われました」—— name = BREAK / CONTINUE
+    // 「在 REPEAT、FOR、WHILE、DO 之外使用了 %1 语句」—— name = BREAK / CONTINUE
     BreakOutsideLoop,
-    // 「SIF文の次の行がありません」
+    // 「SIF 语句没有下一行」
     SifNoNextLine,
-    // 「SIF文の次の行を%1文にすることはできません」—— name = 次行的指令名
+    // 「SIF 语句的下一行不能是 %1 语句」—— name = 次行的指令名
     SifNextForbidden,
     // 「RETURNF」行：具体文案（位置/返回类型）由读取侧按函数签名定 —— 见
     // parse_checks.cpp 的同名分支（那里需要 UserFunctionInfo，是视图数据）。

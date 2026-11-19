@@ -195,7 +195,7 @@ void ErbLoader::tryAutoLoadRename(const QString& dirPath) {
             bool ok = false;
             const QString text = TextCodecUtil::readFile(renamePath, m_readEncoding, nullptr, &ok);
             if (!ok) {
-                qWarning() << "[load] _Rename.csv 读取失败:" << renamePath;
+                qWarning() << QCoreApplication::translate("LoadWarnings", "[load] _Rename.csv 读取失败:") << renamePath;
                 continue;
             }
             const ErbPreprocessor::RenameMap map = ErbPreprocessor::parseRenameCsv(text);
@@ -216,13 +216,13 @@ QStringList ErbLoader::collectFiles(const QString& dirPath, int depth) const {
     if (m_fileSystem) {
         if (const DirNode* tree = m_fileSystem->treeDirectory(dirPath))
             return collectFiles(*tree, depth);
-        qWarning() << "[load] ERB 子目录不可读，跳过:" << dirPath;
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[load] ERB 子目录不可读，跳过:") << dirPath;
         return out;
     }
 
     QDir dir(dirPath);
     if (!dir.exists()) {
-        qWarning() << "[load] ERB 子目录不可读，跳过:" << dirPath;
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[load] ERB 子目录不可读，跳过:") << dirPath;
         return out;
     }
 
@@ -835,7 +835,7 @@ bool ErbLoader::loadFile(const QString& filePath, const QString& root,
     bool readOk = false;
     const QString body = scanned ? QString() : readFileContent(filePath, &readOk);
     if (!scanned && !readOk) {
-        qWarning() << "[load] ERB 读取失败:" << filePath;
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[load] ERB 读取失败:") << filePath;
         return false;
     }
 
@@ -859,7 +859,7 @@ bool ErbLoader::loadFile(const QString& filePath, const QString& root,
 bool ErbLoader::loadDirectory(const QString& dirPath, int depth) {
     if (dirPath.isEmpty() || (m_fileSystem ? !m_fileSystem->treeDirectory(dirPath)
                                           : !QFileInfo(dirPath).isDir())) {
-        qWarning() << "[load] ERB 目录无效:" << dirPath;
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[load] ERB 目录无效:") << dirPath;
         return false;
     }
     if (depth > kMaxScanDepth) return true;
@@ -1086,7 +1086,7 @@ ErbLoader::LoadPrep ErbLoader::prepareLoad(const QString& dirPath, int depth) co
         r.text = readFileContent(h, &r.ok);
         if (!r.ok) {
             noteReadFailure();
-            qWarning() << "[load] 头文件读取失败（宏表/全局 #DIM 可能缺失）:" << h;
+            qWarning() << QCoreApplication::translate("LoadWarnings", "[load] 头文件读取失败（宏表/全局 #DIM 可能缺失）:") << h;
         }
         prep.macros.unite(ErbPreprocessor::collectDefines(r.text));
         const ErbPreprocessor::MacroTable t = ErbPreprocessor::collectMacroTable(r.text);
@@ -1142,7 +1142,7 @@ ErbLoader::LoadPrep ErbLoader::prepareLoad(const QString& dirPath, int depth) co
         if (!readOk) {
             noteReadFailure();
             if (failed.fetch_add(1, std::memory_order_relaxed) < kMaxReadFailureLogs)
-                qWarning() << "[load] ERB/ERH 读取失败，已跳过:" << f;
+                qWarning() << QCoreApplication::translate("LoadWarnings", "[load] ERB/ERH 读取失败，已跳过:") << f;
         }
         scan.functionTypes = scanFunctionTypes(content);
         // 预处理一次 + 声明扫描一次：类型快照、预登记、构建、loadScript 共用这一份。
@@ -1161,8 +1161,8 @@ ErbLoader::LoadPrep ErbLoader::prepareLoad(const QString& dirPath, int depth) co
         // 线程池只有 1 个线程（拿不到并行度时）：退化为顺序执行。
         // 注意这会显著变慢（eraTW 82MB × 单线程），心跳日志里的进度会一直前进，
         // 但不会「卡住」——真机上看到的就是这条线。
-        qWarning() << "[load] 线程池只有 1 个线程，读+解码退化为串行"
-                   << prep.files.size() << "个文件（Android 上会明显变慢）";
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[load] 线程池只有 1 个线程，读+解码退化为串行")
+                   << prep.files.size() << QCoreApplication::translate("LoadWarnings", "个文件（Android 上会明显变慢）");
         scans.reserve(prep.files.size());
         for (const QString& f : filesForScan) scans.append(scanOne(f));
     }
@@ -1203,7 +1203,7 @@ void ErbLoader::finishAsync(bool ok) {
                       << " 登记声明" << m_async.registerMs
                       << " 解析" << m_async.parseMs << "]" << "ms";
     if (!ok) {
-        qWarning() << "[ErbLoader] 异步装载失败（ok=false），主线程将按失败收尾:" << m_async.dirPath;
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[ErbLoader] 异步装载失败（ok=false），主线程将按失败收尾:") << m_async.dirPath;
     }
     stopHeartbeat();
     // 全部脚本已合并：HTML 字符串反向追踪（与同步路径同一入口，见 loadDirectory）。
@@ -1336,16 +1336,16 @@ void ErbLoader::loadDirectoryAsync(const QString& dirPath, int depth) {
     if (m_async.active) {
         // 正常调用链（loadAsync/reloadAsync）都会先 stopAsyncLoad() 复位 active，
         // 能走到这里只可能是旁路调用 —— 大声报错并按失败收尾，绝不悬挂界面。
-        qWarning() << "[load] 上一轮异步装载仍在进行，拒绝装载:" << dirPath;
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[load] 上一轮异步装载仍在进行，拒绝装载:") << dirPath;
         emit loadCompleted(false);
         return;
     }
     if (dirPath.isEmpty() || (m_fileSystem ? !m_fileSystem->treeDirectory(dirPath)
                                           : !QFileInfo(dirPath).isDir())) {
-        qWarning() << "[load] ERB 目录无效:" << dirPath
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[load] ERB 目录无效:") << dirPath
                    << (GamePaths::isContent(dirPath)
-                           ? QStringLiteral("（content URI 可能已失效/权限被收回：请重新选择游戏目录）")
-                           : QStringLiteral("（目录不存在或不可读）"));
+                           ? QCoreApplication::translate("LoadWarnings", "（content URI 可能已失效/权限被收回：请重新选择游戏目录）")
+                           : QCoreApplication::translate("LoadWarnings", "（目录不存在或不可读）"));
         emit loadCompleted(false);
         return;
     }
@@ -1538,8 +1538,8 @@ void ErbLoader::onChunkFinished() {
     // 进度按「后台解析完成」的文件数单调推进（合并步不回收它）
     setLoadStage(StageParse, m_async.parsed, m_async.total);
     if (n == 0) {
-        qWarning() << "[ErbLoader] 分块解析 #" << m_async.chunkIndex
-                   << "返回 0 个结果（future 结果丢失），提前结束装载";
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[ErbLoader] 分块解析 #") << m_async.chunkIndex
+                   << QCoreApplication::translate("LoadWarnings", "返回 0 个结果（future 结果丢失），提前结束装载");
         finishAsync(m_async.ok);
         return;
     }

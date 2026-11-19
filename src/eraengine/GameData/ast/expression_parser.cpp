@@ -22,6 +22,7 @@
 #include "system_variables.h"
 #include "strform_parser.h"
 #include <QDebug>
+#include <QCoreApplication>
 
 namespace {
 constexpr int kMaxDepth = 2048;   // 防止畸形输入导致栈溢出
@@ -502,14 +503,14 @@ ExpressionToken ExpressionParser::consume(TokenType type, const QString& message
         const ExpressionToken at = peek();
         // 位置：表达式文本内的列（1 基）。绝对定位由调用方按行的 ScriptPosition 换算。
         if (at.column() >= 0) {
-            qWarning() << "[parse] 表达式语法错误:" << message
-                       << "第" << at.column() << "列"
-                       << "实际 token:" << at.value()
-                       << "表达式:" << text.left(160);
+            qWarning() << QCoreApplication::translate("LoadWarnings", "[parse] 表达式语法错误:") << message
+                       << QCoreApplication::translate("LoadWarnings", "第 %1 列").arg(at.column())
+                       << QCoreApplication::translate("LoadWarnings", "实际 token:") << at.value()
+                       << QCoreApplication::translate("LoadWarnings", "表达式:") << text.left(160);
         } else {
-            qWarning() << "[parse] 表达式语法错误:" << message
-                       << "实际 token:" << at.value()
-                       << "表达式:" << text.left(160);
+            qWarning() << QCoreApplication::translate("LoadWarnings", "[parse] 表达式语法错误:") << message
+                       << QCoreApplication::translate("LoadWarnings", "实际 token:") << at.value()
+                       << QCoreApplication::translate("LoadWarnings", "表达式:") << text.left(160);
         }
     }
     return ExpressionToken(TokenType::END_OF_FILE, "", -1, -1);

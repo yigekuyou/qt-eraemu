@@ -3257,13 +3257,13 @@ static void testIndependentCharacterTemplates() {
               "两个跨文件重复及一个同文件二次 NO 分别诊断");
         check(g_charaWarnings.value(0).contains(second + ":3")
                   && g_charaWarnings.value(0).contains(second + ":1")
-                  && g_charaWarnings.value(0).contains(QStringLiteral("番号が二重に定義されました")),
+                  && g_charaWarnings.value(0).contains(QStringLiteral("编号重复定义")),
               "同文件二次 NO 诊断包含两个物理行位置");
         for (int duplicate = 0; duplicate < 2; ++duplicate) {
             const QString diagnostic = g_charaWarnings.value(duplicate + 1);
             check(diagnostic.contains((duplicate == 0 ? second : third) + ":1")
                       && diagnostic.contains(first + ":3") && diagnostic.contains("41")
-                      && diagnostic.contains(QStringLiteral("のキャラが複数回定義されています")),
+                      && diagnostic.contains(QStringLiteral("的角色被多次定义")),
                   "每个跨文件重复 NO 警告均指明重复位置和首个定义");
         }
         check(storage.getCharaStr("NAME", 41, 0) == "First"

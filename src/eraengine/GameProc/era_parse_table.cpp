@@ -577,7 +577,7 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
     // 就能继续用，实际是「只读区已经定型、新脚本还没被重绑」的半成品状态。
     if (m_phase == LoadPhase::Finalized) {
         qWarning().noquote()
-            << "[parse] loadScript 在定型（Finalized）之后调用：先 beginIncrementalLoad()，忽略"
+            << QCoreApplication::translate("LoadWarnings", "[parse] loadScript 在定型（Finalized）之后调用：先 beginIncrementalLoad()，忽略")
             << scriptName;
         return false;
     }
@@ -725,7 +725,7 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
         if (!line.scopeKey.isEmpty() && line.scopeKey != segmentKey) {
             ++m_segmentIdentityMismatches;
             if (m_segmentIdentityMismatches <= 5) {
-                qWarning().noquote() << "[parse] 段身份两侧不一致:" << scriptName
+                qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[parse] 段身份两侧不一致:") << scriptName
                                      << "line" << i << "parse=" << line.scopeKey
                                      << "load=" << segmentKey;
             }
@@ -983,7 +983,7 @@ declscan::BuiltScript EraParseTable::buildScriptAst(const QString& scriptName,
     if (scriptName.isEmpty() || lines.isEmpty()) return built;
     if (m_phase == LoadPhase::Finalized) {
         // 与 loadScript 同一协议：定型之后不再编译源码。
-        qWarning().noquote() << "[parse] buildScriptAst 在定型（Finalized）之后调用，忽略"
+        qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[parse] buildScriptAst 在定型（Finalized）之后调用，忽略")
                              << scriptName;
         return built;
     }
@@ -1059,8 +1059,8 @@ declscan::BuiltScript EraParseTable::buildScriptAst(const QString& scriptName,
 
 bool EraParseTable::beginIncrementalLoad() {
     if (m_phase != LoadPhase::Finalized) {
-        qWarning().noquote() << "[parse] beginIncrementalLoad 要求已定型（当前阶段"
-                             << loadPhaseName(m_phase) << "），忽略";
+        qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[parse] beginIncrementalLoad 要求已定型（当前阶段")
+                             << loadPhaseName(m_phase) << QCoreApplication::translate("LoadWarnings", "），忽略");
         return false;
     }
     // 失效点②：新的装载会话开始 —— 下面可能替换脚本、新增声明、改常数，
@@ -1586,7 +1586,7 @@ void EraParseTable::checkCallStatementArgs(const LogicalLine& line, const QStrin
     // 只要求同一个阶段，不单独计数。诊断直接进容器、origin 保持 Load ——
     // 这是公开的单条校验入口，不属于任何可重跑切片（见报告「未改的隐患」）。
     if (!isBoundOrLater()) {
-        qWarning().noquote() << "[parse] checkCallStatementArgs 在装载完成绑定之前调用，忽略（当前阶段"
+        qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[parse] checkCallStatementArgs 在装载完成绑定之前调用，忽略（当前阶段")
                              << loadPhaseName(m_phase) << "）";
         return;
     }
@@ -1749,7 +1749,7 @@ void EraParseTable::runCheckNotCalledFunctions(ParseDiagnostics& sink) const {
             sink.add(DiagSeverity::Warning, DiagCode::kNotCalled,
                 line->position.filename, line->position.lineNumber, line->position.column, 0,
                 QCoreApplication::translate("ParseDiagnostics",
-                    "関数@%1は定義されていますが一度も呼び出されません").arg(line->labelName));
+                    "函数 @%1 已定义但从未被调用").arg(line->labelName));
         }
     }
 }
@@ -1825,7 +1825,7 @@ bool EraParseTable::isGateOpen(LoadPassGate gate) const {
 bool EraParseTable::readOnlyPassAllowed(const char* entryName) const {
     if (!isBoundOrLater()) {
         qWarning().noquote() << "[parse]" << entryName
-                             << "在装载完成绑定之前调用，忽略（当前阶段"
+                             << QCoreApplication::translate("LoadWarnings", "在装载完成绑定之前调用，忽略（当前阶段")
                              << loadPhaseName(m_phase) << "）";
         return false;
     }
@@ -1839,7 +1839,7 @@ void EraParseTable::markLoadComplete() {
     // Android 更久），逐步留痕以便真机上定位「卡在收尾的哪一步」。
     if (m_phase == LoadPhase::Finalized) {
         // 定义好的越界行为：no-op（不重复产出诊断）。
-        qWarning().noquote() << "[parse] markLoadComplete 重复调用：已定型，忽略";
+        qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[parse] markLoadComplete 重复调用：已定型，忽略");
         return;
     }
     QElapsedTimer completeTimer;

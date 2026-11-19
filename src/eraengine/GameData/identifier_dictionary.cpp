@@ -18,6 +18,7 @@
 #include "identifier_dictionary.h"
 #include <QDebug>
 #include <QSet>
+#include <QCoreApplication>
 
 // Static initialization
 const QList<QString> IdentifierDictionary::RESERVED_WORDS = {

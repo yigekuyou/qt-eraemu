@@ -64,6 +64,7 @@
 #include "file_system_io.h"
 #include "variable_storage.h"
 #include "GameView/console_types.h"
+#include <QCoreApplication>
 
 namespace forkem {
 
@@ -263,16 +264,16 @@ namespace {
 QSharedPointer<ExpressionNode> resolveVariableReference(const ExtensionContext& sv,
                                                         const QString& name) {
     if (!sv.parseVariableReference) {
-        throw std::runtime_error(QStringLiteral("GETVAR/SETVAR 缺少变量名解析服务").toStdString());
+        throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "GETVAR/SETVAR 缺少变量名解析服务").toStdString());
     }
     const QSharedPointer<ExpressionNode> node = sv.parseVariableReference(name);
     if (!node || node->kind() != NodeKind::Variable) {
         // C# CodeEE(trerror.IsNotVar)：`"{0}"が変数ではありません`
-        throw std::runtime_error(QStringLiteral("\"%1\"不是变量").arg(name).toStdString());
+        throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "\"%1\"不是变量").arg(name).toStdString());
     }
     const QString variableName = static_cast<const VariableNode&>(*node).name();
     if (sv.variableFlags && sv.variableFlags(variableName) == 0) {
-        throw std::runtime_error(QStringLiteral("未声明的变量名\"%1\"")
+        throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "未声明的变量名\"%1\"")
                                      .arg(variableName).toStdString());
     }
     return node;
@@ -315,7 +316,7 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             const QSharedPointer<ExpressionNode> ref = resolveVariableReference(sv, name);
             const int flags = variableFlagsOf(sv, static_cast<const VariableNode*>(ref.data())->name());
             if (flags >= 0 && (flags & 1) == 0) {
-                throw std::runtime_error(QStringLiteral("\"%1\"不是整数型变量").arg(name).toStdString());
+                throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "\"%1\"不是整数型变量").arg(name).toStdString());
             }
             if (!sv.evaluateNode) { out = QVariant::fromValue<qint64>(0); return true; }
             out = QVariant::fromValue<qint64>(sv.evaluateNode(ref.data()).toLongLong());
@@ -329,7 +330,7 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             const QSharedPointer<ExpressionNode> ref = resolveVariableReference(sv, name);
             const int flags = variableFlagsOf(sv, static_cast<const VariableNode*>(ref.data())->name());
             if (flags >= 0 && (flags & 2) == 0) {
-                throw std::runtime_error(QStringLiteral("\"%1\"不是字符串型变量").arg(name).toStdString());
+                throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "\"%1\"不是字符串型变量").arg(name).toStdString());
             }
             out = sv.evaluateNode ? sv.evaluateNode(ref.data()) : QVariant(QString());
             return true;
@@ -349,7 +350,7 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             const int flags = variableFlagsOf(sv, static_cast<const VariableNode*>(ref.data())->name());
             if (flags >= 0 && (flags == 0 || (flags & 4) != 0)) {
                 // 不存在 / 常量：C# 对两者都走 IsNotVar（`Identifier == null || IsConst`）
-                throw std::runtime_error(QStringLiteral("\"%1\"不是变量").arg(name).toStdString());
+                throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "\"%1\"不是变量").arg(name).toStdString());
             }
             const bool valueIsStr = isStringValue(a.value(1));
             const bool targetIsStr = flags >= 0 ? (flags & 2) != 0
@@ -373,9 +374,9 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             const auto ref = resolveVariableReference(ctx, stringText(a[0]));
             const auto var = shapedArray(ctx, static_cast<const VariableNode&>(*ref));
             if (var.readOnly || variableFlagsOf(ctx, var.name()) == 0)
-                throw std::runtime_error("VARSETEX 目标不是可写变量");
+                throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "VARSETEX 目标不是可写变量").toStdString());
             if (var.isString() != isStringValue(a[1]))
-                throw std::runtime_error("VARSETEX 赋值类型不一致");
+                throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "VARSETEX 赋值类型不一致").toStdString());
             const int dims = var.lengths.size();
             const int start = a.size() >= 4 ? int(a[3].toLongLong()) : 0;
             // C# repeats IsArray2D in the third branch: 3D defaults to end=0.
@@ -389,10 +390,10 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             const auto put = [&](const QList<int>& ids) {
                 for (int d = 0; d < ids.size(); ++d)
                     if (ids[d] < 0 || ids[d] >= var.lengths[d])
-                        throw std::runtime_error("VARSETEX 数组下标越界");
+                        throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "VARSETEX 数组下标越界").toStdString());
                 const auto target = eraarray::element(var, ids);
                 if (!ctx.assignVariable || !ctx.assignVariable(target, a[1]))
-                    throw std::runtime_error("VARSETEX 无法写入变量");
+                    throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "VARSETEX 无法写入变量").toStdString());
             };
             if (dims == 1) {
                 for (int i = start; i < end; ++i) put({i});
@@ -435,11 +436,11 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             const auto* names = nodes.value(1) && nodes[1]->kind() == NodeKind::Variable
                 ? static_cast<const VariableNode*>(nodes[1]) : nullptr;
             if (!names || !names->isString())
-                throw std::runtime_error("ARRAYMSORTEX 第二参数需要字符串一维数组");
+                throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "ARRAYMSORTEX 第二参数需要字符串一维数组").toStdString());
             const auto shapedNames = shapedArray(ctx, *names);
             names = &shapedNames;
             if (names->lengths.size() != 1)
-                throw std::runtime_error("ARRAYMSORTEX 第二参数需要字符串一维数组");
+                throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "ARRAYMSORTEX 第二参数需要字符串一维数组").toStdString());
             eraarray::requireArray(*base, true);
             // A missing string key aborts before even parsing the target names.
             if (base->isString() && length == -1) {
@@ -464,7 +465,7 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
                 [&](const VariableNode& var) { return ctx.evaluateNode(&var); },
                 [&](const VariableNode& var, const QVariant& value) {
                     if (!ctx.assignVariable || !ctx.assignVariable(var, value))
-                        throw std::runtime_error("ARRAYMSORTEX 无法写入数组");
+                        throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "ARRAYMSORTEX 无法写入数组").toStdString());
                 }));
             return true;
         });
@@ -528,10 +529,10 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
                 arrayOutput = nodes.size() >= 4 ? dynamic_cast<const VariableNode*>(nodes[3]) : nullptr;
                 // Normal script calls validate these references after declaration binding.
                 if (!groupOutput || groupOutput->readOnly || groupOutput->valueType() != OperandType::Int)
-                    throw std::runtime_error("REGEXPMATCH 第 3 个实参必须是变量（可写整数）");
+                    throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "REGEXPMATCH 第 3 个实参必须是变量（可写整数）").toStdString());
                 if (!arrayOutput || arrayOutput->readOnly || arrayOutput->valueType() != OperandType::Str
                     || (arrayOutput->dimension >= 0 && arrayOutput->dimension != 1))
-                    throw std::runtime_error("REGEXPMATCH 第 4 个实参必须是变量（可写一维字符串数组）");
+                    throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "REGEXPMATCH 第 4 个实参必须是变量（可写一维字符串数组）").toStdString());
             }
 
             const QString subject = stringText(a.value(0));
@@ -551,14 +552,14 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
                 const int groupCount = re.captureCount() + 1;
                 if (groupOutput) {
                     if (!ctx.assignVariable || !ctx.assignVariable(*groupOutput, QVariant::fromValue<qint64>(groupCount)))
-                        throw std::runtime_error("REGEXPMATCH 无法写入分组数变量");
+                        throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "REGEXPMATCH 无法写入分组数变量").toStdString());
                 } else {
                     st->setSystemVariable(QStringLiteral("RESULT"), 1, groupCount);
                 }
                 if (count > 0) {
                     // C# Identifier.GetArray() does not select a character or evaluate indices.
                     if (arrayOutput && arrayOutput->characterData)
-                        throw std::runtime_error(QStringLiteral("角色变量\"%1\"被当作非角色变量调用")
+                        throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "角色变量\"%1\"被当作非角色变量调用")
                             .arg(arrayOutput->name()).toStdString());
                     const QString name = arrayOutput ? arrayOutput->name() : QStringLiteral("RESULTS");
                     const auto scope = currentFrameScope(st);

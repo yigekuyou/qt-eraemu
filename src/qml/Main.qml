@@ -412,8 +412,8 @@ ApplicationWindow {
             lines.push(eraEngine.console.lineText(i));
         eraEngine.copyTextToClipboard(lines.join("\n"));
     }
-    Action { id: actConfig; text: qsTr("設定…"); onTriggered: mainWindow.openConfig() }
-    Action { id: actDebug; text: qsTr("デバッグウインドウを開く"); enabled: eraEngine.debugMode(); onTriggered: mainWindow.openDebug() }
+    Action { id: actConfig; text: qsTr("配置…"); onTriggered: mainWindow.openConfig() }
+    Action { id: actDebug; text: qsTr("打开调试窗口"); enabled: eraEngine.debugMode(); onTriggered: mainWindow.openDebug() }
     Action {
         id: actTitle
         text: qsTr("返回标题")

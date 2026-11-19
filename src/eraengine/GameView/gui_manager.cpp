@@ -28,6 +28,7 @@
 #include <QSaveFile>
 #include <QStringConverter>
 #include <QTextStream>
+#include <QCoreApplication>
 
 namespace {
 // 窗口宽高的健全性上限（只挡荒唐值；下限是窗口的事，见 WindowController::targetWindowSize）

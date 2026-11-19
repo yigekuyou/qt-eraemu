@@ -38,6 +38,7 @@
 #include <QMutex>
 #include <QPointer>
 #include <memory>
+#include <QCoreApplication>
 
 QString ResourceImageProvider::s_root;
 QHash<QString, ResourceImageProvider::Sprite> ResourceImageProvider::s_atlas;
@@ -181,7 +182,7 @@ void ResourceImageProvider::reloadAtlas() {
             // Source image paths retain their original spelling and directory identity.
             const QString spriteKey = name.toUpper();
             if (s_atlas.contains(spriteKey)) {
-                qWarning().noquote() << QStringLiteral("[load] %1:%2: 重复的图片资源名 \"%3\"，保留首次定义，跳过此项")
+                qWarning().noquote() << QCoreApplication::translate("ViewWarnings", "[load] %1:%2: 重复的图片资源名 \"%3\"，保留首次定义，跳过此项")
                     .arg(csv.first).arg(lineNumber).arg(spriteKey);
                 continue;
             }

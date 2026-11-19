@@ -402,78 +402,78 @@ void checkStructuresInScript(const ParseIrView& view, const ScriptData& data,
         switch (issue.kind) {
         case StructureIssueKind::UnresolvedOpener:
             add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "%1 に対応する %2 が見つかりません")
+                "找不到与 %1 对应的 %2")
                 .arg(issue.name, jumpmark::requiredCloser(issue.name)));
             break;
         case StructureIssueKind::OrphanIfBranch:
             add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "IF～ENDIFの外で%1文が使われました").arg(issue.name));
+                "在 IF～ENDIF 之外使用了 %1 语句").arg(issue.name));
             break;
         case StructureIssueKind::OrphanCaseBranch:
             add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "SELECTCASE～ENDSELECTの外で%1文が使われました").arg(issue.name));
+                "在 SELECTCASE～ENDSELECT 之外使用了 %1 语句").arg(issue.name));
             break;
         case StructureIssueKind::OrphanCloser:
             add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "対応する%1の無い%2文です").arg(issue.name, line->functionName));
+                "%2 语句没有对应的 %1").arg(issue.name, line->functionName));
             break;
         case StructureIssueKind::OrphanLoop:
             add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "対応するREPEATの無い%1文です").arg(issue.name));
+                "%1 语句没有对应的 REPEAT").arg(issue.name));
             break;
         case StructureIssueKind::OrphanEndData:
             add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "対応するPRINTDATA系命令もしくはSTRDATAのない%1です").arg(issue.name));
+                "%1 没有对应的 PRINTDATA 系命令或 STRDATA").arg(issue.name));
             break;
         case StructureIssueKind::OrphanFunc:
             add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "対応するTRYCALLLIST系命令のない%1です").arg(issue.name));
+                "%1 没有对应的 TRYCALLLIST 系命令").arg(issue.name));
             break;
         case StructureIssueKind::OrphanData:
             add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "対応するPRINTDATA系命令のない%1です").arg(issue.name));
+                "%1 没有对应的 PRINTDATA 系命令").arg(issue.name));
             break;
         case StructureIssueKind::OrphanCatch:
             add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "対応するTRYC系命令がありません"));
+                "没有对应的 TRYC 系命令"));
             break;
         case StructureIssueKind::IllegalInBody:
             add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "%1 構文に使用できない命令'%2'が含まれています")
+                "%1 语法中包含了不能使用的命令“%2”")
                 .arg(issue.name, line->functionName));
             break;
         case StructureIssueKind::IllegalInDataList:
             add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "DATALIST 構文に使用できない命令'%1'が含まれています")
+                "DATALIST 语法中包含了不能使用的命令“%1”")
                 .arg(line->functionName));
             break;
         case StructureIssueKind::IllegalBeforeCase:
             add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "SELECTCASE 構文の分岐の外に命令'%1'が含まれています")
+                "命令“%1”出现在 SELECTCASE 语法分支之外")
                 .arg(line->functionName));
             break;
         case StructureIssueKind::LabelInBody:
             add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "%1 構文中に $ラベルを定義することはできません").arg(issue.name));
+                "不能在 %1 语法中定义 $ 标签").arg(issue.name));
             break;
         case StructureIssueKind::BreakOutsideLoop:
             add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "REPEAT, FOR, WHILE, DOの中以外で%1文が使われました").arg(issue.name));
+                "在 REPEAT、FOR、WHILE、DO 之外使用了 %1 语句").arg(issue.name));
             break;
         case StructureIssueKind::SifNoNextLine:
             add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "SIF文の次の行がありません"));
+                "SIF 语句没有下一行"));
             break;
         case StructureIssueKind::SifNextForbidden:
             add(*line, QCoreApplication::translate("ParseDiagnostics",
-                "SIF文の次の行を%1文にすることはできません").arg(issue.name));
+                "SIF 语句的下一行不能是 %1 语句").arg(issue.name));
             break;
         case StructureIssueKind::Returnf: {
             // RETURNF：必须在 #FUNCTION(S) 内，且返回类型要一致（判据未动）。
             const UserFunctionDecl* decl = userFunctionIn(view, line->ownerFunction.toUpper());
             if (!decl || !decl->isMethod) {
                 add(*line, QCoreApplication::translate("ParseDiagnostics",
-                    "RETURNFは#FUNCTION以外では使用できません"));
+                    "RETURNF 只能用在 #FUNCTION 系函数内"));
                 break;
             }
             if (line->arguments.isEmpty()) break;
@@ -485,9 +485,9 @@ void checkStructuresInScript(const ParseIrView& view, const ScriptData& data,
                 add(*line,
                     decl->returnType == OperandType::Int
                         ? QCoreApplication::translate("ParseDiagnostics",
-                              "#FUNCTIONで始まる関数の戻り値に文字列型が指定されました")
+                              "以 #FUNCTION 开头的函数返回了字符串型（应为整数）")
                         : QCoreApplication::translate("ParseDiagnostics",
-                              "#FUNCTIONSで始まる関数の戻り値に数値型が指定されました"));
+                              "以 #FUNCTIONS 开头的函数返回了数值型（应为字符串）"));
             }
             break;
         }

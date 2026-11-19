@@ -788,7 +788,7 @@ EraEngine::EraEngine(QObject *parent)
 			if (m_reportedMissingImages.contains(key)) return;
 			m_reportedMissingImages.insert(key);
 			// 单词 .arg(name, at)：位置里出现 %2/%3 也只会被当成字面量。
-			qWarning().noquote() << QStringLiteral("[img] 未找到资源 \"%1\" 位置 %2")
+			qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[img] 未找到资源 \"%1\" 位置 %2")
 			                            .arg(resourceName, at);
 		});
 
@@ -849,7 +849,7 @@ void EraEngine::reportExecutionError(const QString& message)
 {
 	if (message.isEmpty()) return;
     if (m_scriptRunner.captureDiagnosticError(message)) return;
-	qWarning().noquote() << "[EraEngine] 执行错误:" << message;
+	qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[EraEngine] 执行错误:") << message;
 	// 同一条消息连续上报只落一行：ExecutionEngine::setError 记过之后，
 	// ScriptRunner::stepOnce 还会把 Error 状态再报一次（两份报告，一个事实）。
 	if (message != m_lastReportedError) {
@@ -1075,10 +1075,10 @@ bool EraEngine::resolveGameDirs(bool rootTreeReady)
 		m_csvDir = m_fileSystem.resolveSubDir(m_gameDirectory, QStringList{"CSV", "csv"});
 		m_erbDir = m_fileSystem.resolveSubDir(m_gameDirectory, QStringList{"ERB", "erb"});
 		if (m_csvDir.isEmpty()) {
-				qWarning() << "[EraEngine] CSV 目录未找到：" << m_gameDirectory;
+				qWarning() << QCoreApplication::translate("LoadWarnings", "[EraEngine] CSV 目录未找到：") << m_gameDirectory;
 		}
 		if (m_erbDir.isEmpty()) {
-				qWarning() << "[EraEngine] ERB 目录未找到：" << m_gameDirectory;
+				qWarning() << QCoreApplication::translate("LoadWarnings", "[EraEngine] ERB 目录未找到：") << m_gameDirectory;
 		}
 		if (m_csvDir.isEmpty() || m_erbDir.isEmpty()) {
 				setHasError(true);
@@ -1251,7 +1251,7 @@ QString EraEngine::loadConstantData(CsvTextTable* texts)
                 bool ok = false;
                 const QString text = csvText.get(file.path, &ok);
                 if (ok) extensionTexts.append(text);
-                else qWarning() << "[load] VarExt 读取失败:" << file.path;
+                else qWarning() << QCoreApplication::translate("LoadWarnings", "[load] VarExt 读取失败:") << file.path;
             }
             for (const DirNode& child : node.subdirs) loadVarExt(child);
         };
@@ -1276,7 +1276,7 @@ QString EraEngine::loadConstantData(CsvTextTable* texts)
 				const QString itemText = csvText.get(itemCandidates.first(), &itemTextOk);
 				CsvLoader itemLoader;
 				if (!itemTextOk) {
-					qWarning() << "[load] CSV 读取失败:" << itemCandidates.first();
+					qWarning() << QCoreApplication::translate("LoadWarnings", "[load] CSV 读取失败:") << itemCandidates.first();
 				} else {
 					itemLoader.loadContent(QStringLiteral("Item.csv"), itemText);
 					const QString table = QStringLiteral("ITEM");
@@ -1721,7 +1721,7 @@ void EraEngine::loadFinishedHook()
                  << "个，告警" << m_parseTable.parseWarningCount()
                  << "条，变量" << m_parseTable.variableTable().count() << "个";
         if (loader.loadedFileCount() > 0 && !m_parseTable.hasLabel(QStringLiteral("SYSTEM_TITLE"))) {
-                qWarning() << "[EraEngine] 已装载脚本但未找到 @SYSTEM_TITLE：请检查游戏目录和 SYSTEM_TITLE 所在 ERB"
+                qWarning() << QCoreApplication::translate("LoadWarnings", "[EraEngine] 已装载脚本但未找到 @SYSTEM_TITLE：请检查游戏目录和 SYSTEM_TITLE 所在 ERB")
                            << "ERB=" << m_erbDir;
         }
 		// 随机种子：启动时自动产生；`--seed` / setRandomSeed 固定后可整局复现
@@ -1822,7 +1822,7 @@ void EraEngine::reloadAsync()
                         return;
                 }
 				if (!ok) {
-						qWarning() << "[EraEngine] 异步装载失败：脚本装载未完成（详见上面的 [ErbLoader]/[load] 日志）";
+						qWarning() << QCoreApplication::translate("LoadWarnings", "[EraEngine] 异步装载失败：脚本装载未完成（详见上面的 [ErbLoader]/[load] 日志）");
 						loadFinishedHook();
 						completeAsyncLoad(false);
 						return;
@@ -1938,8 +1938,8 @@ void EraEngine::completeAsyncLoad(bool ok)
 {
 		const quint64 generation = m_loadGeneration;
 		if (m_loadCompletionGen == generation) {
-				qWarning() << "[EraEngine] 重复的装载完成请求（世代" << generation
-				           << "），已忽略：每代装载只发布一次 scriptsLoaded";
+				qWarning() << QCoreApplication::translate("LoadWarnings", "[EraEngine] 重复的装载完成请求（世代") << generation
+				           << QCoreApplication::translate("LoadWarnings", "），已忽略：每代装载只发布一次 scriptsLoaded");
 				return;
 		}
 		m_loadCompletionGen = generation;
@@ -1975,8 +1975,8 @@ void EraEngine::startErbLoadAsync(quint64 generation)
         } else {
                 // 走到这里说明本次装载已被更新的一代接管（正常调用链不会发生）。
                 // 旧代码静默跳过 → UI 停在「正在装载脚本」且日志再无输出。
-                qWarning() << "[EraEngine] 装载世代已变化（" << generation << "≠"
-                           << m_loadGeneration << "），跳过本轮 ERB 目录装载";
+                qWarning() << QCoreApplication::translate("LoadWarnings", "[EraEngine] 装载世代已变化（") << generation << "≠"
+                           << m_loadGeneration << QCoreApplication::translate("LoadWarnings", "），跳过本轮 ERB 目录装载");
         }
 }
 
@@ -2150,7 +2150,7 @@ void EraEngine::runSystem()
 		qDebug() << "[EraEngine] Running system...";
 
 		if (m_parseTable.scriptNames().isEmpty()) {
-				qWarning() << "[EraEngine] 未装载脚本，无法启动系统";
+				qWarning() << QCoreApplication::translate("LoadWarnings", "[EraEngine] 未装载脚本，无法启动系统");
 				emit systemFinished();
 				return;
 		}

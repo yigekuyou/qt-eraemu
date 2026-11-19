@@ -19,6 +19,7 @@
 #include <QRegularExpression>
 #include <QException>
 #include "ast/expression_ast.h"
+#include <QCoreApplication>
 
 namespace {
 
@@ -82,14 +83,14 @@ UserDefinedVariableData UserDefinedVariableData::create(QString streamContent, b
 				QString keyword = match.captured(1).toUpper();
 
 				if (keyword == "CONST") {
-						if (data.reference || !data.isStatic) throw std::runtime_error("CONST与REF/DYNAMIC冲突");
+						if (data.reference || !data.isStatic) throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "CONST与REF/DYNAMIC冲突").toStdString());
 						data.isConst = true;
 				} else if (keyword == "REF" || keyword == "REFBYNAME") {
 						data.reference = true;
 						data.referenceByName = keyword == "REFBYNAME";
 						data.isStatic = false;
 				} else if (keyword == "DYNAMIC") {
-						if (!isPrivate) throw std::runtime_error("全局变量不能指定 DYNAMIC");
+						if (!isPrivate) throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "全局变量不能指定 DYNAMIC").toStdString());
 						// C# UserDefinedVariableData：DYNAMIC 与 STATIC 互斥，
 						// 且 IsStatic=false —— 进入函数时重新分配（ScopeIn）。
 						data.isStatic = false;
@@ -115,7 +116,7 @@ UserDefinedVariableData UserDefinedVariableData::create(QString streamContent, b
 		}
 
 		if (data.name.isEmpty()) {
-				throw std::runtime_error("无效的变量名");
+				throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "无效的变量名").toStdString());
 		}
 
 		// 2. 解析维数与长度指定 (如: , 10, 20)
@@ -182,7 +183,7 @@ UserDefinedVariableData UserDefinedVariableData::create(QString streamContent, b
 						}
 				}
 		} else if (data.isConst) {
-				throw std::runtime_error("CONST 变量必须赋予初始值");
+				throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "CONST 变量必须赋予初始值").toStdString());
 		}
 
 		// 4. 未显式给尺寸时，数组长度 = 初值个数（对齐 C# UserDefinedVariableData.Create:
@@ -202,7 +203,7 @@ UserDefinedVariableData UserDefinedVariableData::create(QString streamContent, b
 		data.lengths = sizeNum;
 
 		if (data.dimension > 3) {
-				throw std::runtime_error("不支持 4 维以上的数组");
+				throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "不支持 4 维以上的数组").toStdString());
 		}
 
 		return data;

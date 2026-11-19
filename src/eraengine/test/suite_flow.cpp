@@ -4008,19 +4008,19 @@ int run_structure_pairing(int argc, char* argv[]) {
         check(d.ifBranches.isEmpty() && rebuild::jumpFields(d).isEmpty() && rebuild::endifLines(d).isEmpty(),
               "IF 缺 ENDIF：ifBranches/jumpTo/endifLines 全空（静默丢弃）");
         checkInt(jumpmark::jumpTarget(&d, 0), -1, "IF 缺 ENDIF：jumpTarget(IF) = -1");
-        expectDiags(p, {{1, "IF に対応する ENDIF が見つかりません"}}, "IF 缺 ENDIF");
+        expectDiags(p, {{1, "找不到与 IF 对应的 ENDIF"}}, "IF 缺 ENDIF");
         checkNoJumpRuntime();
 
         // 多 ENDIF：第二个被静默忽略。
         d = build({"IF", "NOP", "ENDIF", "ENDIF"}, &p);
         checkInt(jumpmark::jumpTarget(&d, 0), 3, "多 ENDIF：jumpTarget(IF) = 第一个 ENDIF+1");
-        expectDiags(p, {{4, "対応するIFの無いENDIF文です"}}, "多 ENDIF");
+        expectDiags(p, {{4, "ENDIF 语句没有对应的 IF"}}, "多 ENDIF");
 
         // ELSEIF 在 IF 之外：标记区不认；P 报「IF～ENDIFの外」。
         d = build({"ELSEIF", "NOP"}, &p);
         check(rebuild::jumpFields(d).isEmpty() && d.ifBranches.isEmpty(),
               "ELSEIF 在 IF 之外：jumpTo/ifBranches 为空");
-        expectDiags(p, {{1, "IF～ENDIFの外でELSEIF文が使われました"}}, "ELSEIF 在 IF 之外");
+        expectDiags(p, {{1, "在 IF～ENDIF 之外使用了 ELSEIF 语句"}}, "ELSEIF 在 IF 之外");
 
         // ELSE 重复：两份实现都**不报**（P 只认栈顶是 IF）；运行期第二个 ELSE
         // 成为第一个 ELSE 的下一分支。
@@ -4034,7 +4034,7 @@ int run_structure_pairing(int argc, char* argv[]) {
         // SIF 后无行：标记区跳到 lines.size()（越过末尾 = 结束），P 报错。
         d = build({"SIF", "<null>"}, &p);
         checkInt(jumpmark::jumpTarget(&d, 0), 2, "SIF 后无行：jumpTarget(SIF) = lines.size() = 2");
-        expectDiags(p, {{1, "SIF文の次の行がありません"}}, "SIF 后无行");
+        expectDiags(p, {{1, "SIF 语句没有下一行"}}, "SIF 后无行");
     }
 
     // =====================================================================
@@ -4055,13 +4055,13 @@ int run_structure_pairing(int argc, char* argv[]) {
         check(d.ifBranches.isEmpty(), "缺 ENDSELECT：ifBranches 为空（未定型）");
         checkInt(jumpmark::jumpTarget(&d, 1), -1, "缺 ENDSELECT：jumpTarget(CASE1) = -1");
         checkInt(jumpmark::jumpTarget(&d, 3), -1, "缺 ENDSELECT：jumpTarget(CASEELSE) = -1（无条目）");
-        expectDiags(p, {{1, "SELECTCASE に対応する ENDSELECT が見つかりません"}},
+        expectDiags(p, {{1, "找不到与 SELECTCASE 对应的 ENDSELECT"}},
                     "SELECTCASE 缺 ENDSELECT");
 
         // CASE 在 SELECTCASE 之外：标记区不认；P 报「SELECTCASE～ENDSELECTの外」。
         d = build({"CASE", "NOP"}, &p);
         check(rebuild::jumpFields(d).isEmpty(), "CASE 在 SELECTCASE 之外：jumpTo 为空");
-        expectDiags(p, {{1, "SELECTCASE～ENDSELECTの外でCASE文が使われました"}},
+        expectDiags(p, {{1, "在 SELECTCASE～ENDSELECT 之外使用了 CASE 语句"}},
                     "CASE 在 SELECTCASE 之外");
 
         // CASEELSE 重复：两实现都不报；两条都进 caseLines。
@@ -4084,14 +4084,14 @@ int run_structure_pairing(int argc, char* argv[]) {
             bool atOpener;          // 诊断落在开块行（1）还是收尾行（2）
         };
         const One cases[] = {
-            {"REPEAT 缺 REND", {"REPEAT", "NOP"}, "REPEAT に対応する REND が見つかりません", true},
-            {"REND 多余", {"REND"}, "対応するREPEATの無いREND文です", true},
-            {"WHILE 缺 WEND", {"WHILE", "NOP"}, "WHILE に対応する WEND が見つかりません", true},
-            {"WEND 多余", {"WEND"}, "対応するWHILEの無いWEND文です", true},
-            {"FOR 缺 NEXT", {"FOR", "NOP"}, "FOR に対応する NEXT が見つかりません", true},
-            {"NEXT 多余", {"NEXT"}, "対応するFORの無いNEXT文です", true},
-            {"DO 缺 LOOP", {"DO", "NOP"}, "DO に対応する LOOP が見つかりません", true},
-            {"LOOP 多余", {"LOOP"}, "対応するREPEATの無いLOOP文です", true},
+            {"REPEAT 缺 REND", {"REPEAT", "NOP"}, "找不到与 REPEAT 对应的 REND", true},
+            {"REND 多余", {"REND"}, "REND 语句没有对应的 REPEAT", true},
+            {"WHILE 缺 WEND", {"WHILE", "NOP"}, "找不到与 WHILE 对应的 WEND", true},
+            {"WEND 多余", {"WEND"}, "WEND 语句没有对应的 WHILE", true},
+            {"FOR 缺 NEXT", {"FOR", "NOP"}, "找不到与 FOR 对应的 NEXT", true},
+            {"NEXT 多余", {"NEXT"}, "NEXT 语句没有对应的 FOR", true},
+            {"DO 缺 LOOP", {"DO", "NOP"}, "找不到与 DO 对应的 LOOP", true},
+            {"LOOP 多余", {"LOOP"}, "LOOP 语句没有对应的 REPEAT", true},
         };
         for (const One& c : cases) {
             ParseDiagnostics p;
@@ -4110,7 +4110,7 @@ int run_structure_pairing(int argc, char* argv[]) {
         checkInt(d.loopEndLines.value(0, -1), 2, "WHILE/LOOP/WEND：loopEndLines[WHILE] = WEND");
         checkInt(jumpmark::jumpTarget(&d, 2), 0, "WHILE/LOOP/WEND：WEND 回边到 WHILE");
         checkInt(rebuild::jumpFields(d).value(1, 12345), 12345, "WHILE/LOOP/WEND：LOOP 行无 jumpTo 条目");
-        expectDiags(p, {{2, "対応するREPEATの無いLOOP文です"}}, "WHILE/LOOP 混配");
+        expectDiags(p, {{2, "LOOP 语句没有对应的 REPEAT"}}, "WHILE/LOOP 混配");
     }
 
     // =====================================================================
@@ -4123,19 +4123,19 @@ int run_structure_pairing(int argc, char* argv[]) {
         ScriptData d = build({"TRYCCALL", "NOP", "CATCH", "NOP"}, &p);
         checkInt(jumpmark::catchTarget(&d, 0), 2, "缺 ENDCATCH：catchTarget(TRYC) = CATCH 行");
         checkInt(jumpmark::endCatchTarget(&d, 2), -1, "缺 ENDCATCH：endCatchTarget(CATCH) = -1");
-        expectDiags(p, {{1, "CATCH に対応する ENDCATCH が見つかりません"}}, "TRYC 缺 ENDCATCH");
+        expectDiags(p, {{1, "找不到与 CATCH 对应的 ENDCATCH"}}, "TRYC 缺 ENDCATCH");
 
         // CATCH 重复：第二个 CATCH 标记区忽略；P 报「対応するTRYC系命令がありません」。
         d = build({"TRYCCALL", "CATCH", "CATCH", "ENDCATCH"}, &p);
         checkInt(jumpmark::catchTarget(&d, 0), 1, "CATCH 重复：catchTarget(TRYC) = CATCH1");
         checkInt(jumpmark::endCatchTarget(&d, 1), 3, "CATCH 重复：endCatchTarget(CATCH1) = ENDCATCH");
         checkInt(jumpmark::endCatchTarget(&d, 2), -1, "CATCH 重复：CATCH2 无配对");
-        expectDiags(p, {{3, "対応するTRYC系命令がありません"}}, "CATCH 重复");
+        expectDiags(p, {{3, "没有对应的 TRYC 系命令"}}, "CATCH 重复");
 
         // ENDCATCH 多余。
         d = build({"ENDCATCH"}, &p);
         check(d.endCatchLines.isEmpty(), "ENDCATCH 多余：endCatchLines 为空");
-        expectDiags(p, {{1, "対応するCATCHの無いENDCATCH文です"}}, "ENDCATCH 多余");
+        expectDiags(p, {{1, "ENDCATCH 语句没有对应的 CATCH"}}, "ENDCATCH 多余");
 
         // 嵌套（合法）：两份实现都配好。
         d = build({"TRYCCALL", "TRYCGOTO", "CATCH", "ENDCATCH", "CATCH", "ENDCATCH"}, &p);
@@ -4148,7 +4148,7 @@ int run_structure_pairing(int argc, char* argv[]) {
         // eraTW 主流形态：TRYC 没有 CATCH —— 标记区空、P 报「TRYCCALL に対応する CATCH」。
         d = build({"TRYCCALL", "NOP"}, &p);
         check(d.catchLines.isEmpty() && d.endCatchLines.isEmpty(), "无 CATCH 的 TRYCCALL：标记区空");
-        expectDiags(p, {{1, "TRYCCALL に対応する CATCH が見つかりません"}}, "TRYC 无 CATCH");
+        expectDiags(p, {{1, "找不到与 TRYCCALL 对应的 CATCH"}}, "TRYC 无 CATCH");
 
         // TRYCALL 不是异常开块（eraTW 用了 288 次）：两实现都不管。
         d = build({"TRYCALL", "NOP"}, &p);
@@ -4166,23 +4166,23 @@ int run_structure_pairing(int argc, char* argv[]) {
         ScriptData d = build({"TRYCALLLIST", "FUNC", "FUNC"}, &p);
         check(d.funcEntries.isEmpty() && d.endFuncLines.isEmpty(),
               "缺 ENDFUNC：funcEntries/endFuncLines 为空（FUNC 条目也不进表）");
-        expectDiags(p, {{1, "TRYCALLLIST に対応する ENDFUNC が見つかりません"}},
+        expectDiags(p, {{1, "找不到与 TRYCALLLIST 对应的 ENDFUNC"}},
                     "TRY*LIST 缺 ENDFUNC");
 
         // ENDFUNC 多余。
         d = build({"ENDFUNC"}, &p);
         check(d.endFuncLines.isEmpty(), "ENDFUNC 多余：endFuncLines 为空");
-        expectDiags(p, {{1, "対応するTRYCALLLISTの無いENDFUNC文です"}}, "ENDFUNC 多余");
+        expectDiags(p, {{1, "ENDFUNC 语句没有对应的 TRYCALLLIST"}}, "ENDFUNC 多余");
 
         // FUNC 在列表之外。
         d = build({"FUNC"}, &p);
         check(d.funcEntries.isEmpty(), "FUNC 在列表之外：funcEntries 为空");
-        expectDiags(p, {{1, "対応するTRYCALLLIST系命令のないFUNCです"}}, "FUNC 在列表之外");
+        expectDiags(p, {{1, "FUNC 没有对应的 TRYCALLLIST 系命令"}}, "FUNC 在列表之外");
 
         // 体内非 FUNC 指令：标记区照旧只收 FUNC，P 报「使用できない命令」。
         d = build({"TRYJUMPLIST", "NOP", "FUNC", "ENDFUNC"}, &p);
         checkList(jumpmark::funcEntryLines(&d, 0), {2}, "体内 NOP：只收 FUNC 条目");
-        expectDiags(p, {{2, "TRYJUMPLIST 構文に使用できない命令'NOP'が含まれています"}},
+        expectDiags(p, {{2, "TRYJUMPLIST 语法中包含了不能使用的命令“NOP”"}},
                     "TRY*LIST 体内非法指令");
 
         // GOTOLIST 宽松别名同样收 FUNC。
@@ -4202,8 +4202,8 @@ int run_structure_pairing(int argc, char* argv[]) {
         check(rebuild::endifLines(d).isEmpty() && rebuild::jumpFields(d).isEmpty()
                   && d.ifBranches.isEmpty(),
               "IF 跨 @label：不配对");
-        expectDiags(p, {{1, "IF に対応する ENDIF が見つかりません"},
-                        {3, "対応するIFの無いENDIF文です"}}, "IF 跨 @label");
+        expectDiags(p, {{1, "找不到与 IF 对应的 ENDIF"},
+                        {3, "ENDIF 语句没有对应的 IF"}}, "IF 跨 @label");
 
         // 交叉嵌套 IF / REPEAT / ENDIF / REND：
         //   标记区按「族内栈顶」各自配对（IF 与 REPEAT 都配上）；
@@ -4212,14 +4212,14 @@ int run_structure_pairing(int argc, char* argv[]) {
         checkInt(jumpmark::jumpTarget(&d, 0), 3, "交叉嵌套：jumpTarget(IF) = ENDIF+1（标记区仍配对）");
         checkInt(jumpmark::jumpTarget(&d, 3), 1, "交叉嵌套：jumpTarget(REND) = REPEAT（标记区仍配对）");
         checkInt(d.loopEndLines.value(1, -1), 3, "交叉嵌套：loopEndLines[REPEAT] = REND");
-        expectDiags(p, {{3, "対応するIFの無いENDIF文です"},
-                        {1, "IF に対応する ENDIF が見つかりません"}},
+        expectDiags(p, {{3, "ENDIF 语句没有对应的 IF"},
+                        {1, "找不到与 IF 对应的 ENDIF"}},
                     "交叉嵌套 IF/REPEAT/ENDIF/REND");
 
         // SELECTCASE 分岐の外に命令。
         d = build({"SELECTCASE", "NOP", "CASE", "ENDSELECT"}, &p);
         checkList(d.ifBranches.value(0), {2}, "SELECTCASE 分岐前 NOP：caseLines = [2]");
-        expectDiags(p, {{2, "SELECTCASE 構文の分岐の外に命令'NOP'が含まれています"}},
+        expectDiags(p, {{2, "命令“NOP”出现在 SELECTCASE 语法分支之外"}},
                     "SELECTCASE 分岐の外");
     }
 
@@ -4562,7 +4562,7 @@ int run_static_targets(int argc, char* argv[]) {
             {QStringLiteral("a.ERB"), QStringLiteral("@MAIN\nIF 1\nPRINTL a\nRETURN\n")}});
         const auto hits = withCode(d, DiagCode::kStructure);
         check(hits.size() == 1 && hits.first().message.contains(QStringLiteral("ENDIF"))
-              && hits.first().message.contains(QStringLiteral("見つかりません")),
+              && hits.first().message.contains(QStringLiteral("找不到")),
               "IF 没有 ENDIF -> 报");
     }
     {
@@ -4610,7 +4610,7 @@ int run_static_targets(int argc, char* argv[]) {
             {QStringLiteral("a.ERB"),
              QStringLiteral("@F\n#FUNCTIONS\nRETURNF 1\n@MAIN\nPRINTV F()\nRETURN\n")}});
         const auto hits = withCode(d, DiagCode::kStructure);
-        check(hits.size() == 1 && hits.first().message.contains(QStringLiteral("数値型")),
+        check(hits.size() == 1 && hits.first().message.contains(QStringLiteral("数值型")),
               "#FUNCTIONS 返回整型 -> 报类型不符");
     }
     {

@@ -23,6 +23,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <algorithm>
+#include <QCoreApplication>
 
 namespace EncodingProbe {
 

@@ -1038,7 +1038,7 @@ void collectFunctionWarnings(const QSharedPointer<ExpressionNode>& ast,
                                    && (tt != et || (tt != OperandType::Int && tt != OperandType::Str));
             if (condBad || branchBad) {
                 const QString err = QCoreApplication::translate("ParseDiagnostics", 
-                    "三項演算子の使用法が不正です"
+                    "三目运算符用法不正确"
                     "（条件须为整数；真/假分支须同为整数或同为字符串）");
                 const QString key = position.toString() + QStringLiteral("\x1fternary\x1f") + err;
                 if (!out.seen.contains(key)) {

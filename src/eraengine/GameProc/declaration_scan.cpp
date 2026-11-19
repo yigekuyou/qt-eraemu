@@ -375,7 +375,7 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
                 // `#DIM CONST X, N =` + 紧随其后的 `{ … }` 多行初值块：
                 // 本移植尚未支持该写法（常量数组的初值会丢），明确留痕。
                 if (d.dimension > 1)
-                    qWarning() << "[未完成] #DIM CONST 的多行初值块（{ }）尚未实现:"
+                    qWarning() << QCoreApplication::translate("ExecutionWarnings", "[未完成] #DIM CONST 的多行初值块（{ }）尚未实现:")
                                << d.name << position.toString();
             } else if (!d.defaultInt.isEmpty()) {
                 // 常数**数组**（`#DIM CONST NAME, N = v0, v1, …`）也要存下来，

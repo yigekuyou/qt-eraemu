@@ -491,7 +491,7 @@ QString validateBuiltinCall(const BuiltinFunctionSpec& spec,
         if (want == BuiltinArg::Any) continue;
         QString why;
         if (!argMatches(want, arg, why)) {
-            return QCoreApplication::translate("ParseDiagnostics", "%1 第 %2 个参数%3").arg(funcName).arg(i + 1).arg(why);
+            return QCoreApplication::translate("ParseDiagnostics", "%1 第 %2 个参数：%3").arg(funcName).arg(i + 1).arg(why);
         }
     }
     return QString();

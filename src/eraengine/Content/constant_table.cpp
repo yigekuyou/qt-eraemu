@@ -33,6 +33,7 @@
 #include <string>
 #include <string_view>
 #include "system_variables.h"   // sysvar::extensionNameTableCsvOf（扩展名表映射）
+#include <QCoreApplication>
 
 namespace {
 
@@ -138,7 +139,7 @@ int ConstantTable::loadCsvDirectory(const QString& csvDir, bool recursive,
     // 保留原「目录不存在」告警语义。
     QDir dir(csvDir);
     if (!dir.exists()) {
-        qWarning() << "[load] 常量名表目录不存在:" << csvDir;
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[load] 常量名表目录不存在:") << csvDir;
         return 0;
     }
     return loadCsvDirectory(FileSystem::collectTree(csvDir), recursive, {}, nullptr, order);
@@ -399,7 +400,7 @@ bool ConstantTable::loadErdDirectory(const DirNode& erbTree, const DirNode& csvT
                 bool ok = false;
                 QString text = texts.get(path, &ok);
                 if (!ok) {
-                    qWarning() << "[load] 无法读取 ERD:" << path;
+                    qWarning() << QCoreApplication::translate("LoadWarnings", "[load] 无法读取 ERD:") << path;
                     return false;
                 }
                 if (text.startsWith(QChar(0xFEFF))) text.remove(0, 1);
@@ -418,7 +419,7 @@ bool ConstantTable::loadErdDirectory(const DirNode& erbTree, const DirNode& csvT
                 for (auto it = fileNames.cbegin(); it != fileNames.cend(); ++it) {
                     if (it.value().isEmpty()) continue;
                     if (keywords.contains(it.value())) {
-                        qWarning() << "[load] ERD关键字重复:" << key << it.value() << path;
+                        qWarning() << QCoreApplication::translate("LoadWarnings", "[load] ERD关键字重复:") << key << it.value() << path;
                         return false;
                     }
                     keywords.insert(it.value(), it.key());

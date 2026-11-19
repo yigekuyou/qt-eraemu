@@ -53,6 +53,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <utility>
+#include <QCoreApplication>
 
 namespace {
 // 运行期类型探测（仅当 AST 类型未知时使用）
@@ -479,7 +480,7 @@ QVariant ExpressionEvaluator::evaluateStrBinary(TokenType op, const QVariant& le
         const qint64 count = intSide.toLongLong();
         if (count < 0 || count >= 10000) {
             emit evaluationError(QStringLiteral("Int"),
-                                 QStringLiteral("文字列に負の値または10000以上の値(%1)を乗算しようとしました").arg(count));
+                                 QStringLiteral("尝试用负值或 10000 以上的值(%1)乘字符串").arg(count));
             return QVariant();
         }
         return QVariant(stringText(strSide).repeated(static_cast<int>(count)));
@@ -1691,12 +1692,12 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         const double r = std::pow(double(I(0)), double(I(1)));
         // C# PowerMethod.GetIntValue: reject before converting double to Int64.
         if (std::isnan(r))
-            throw std::runtime_error("POWER函数: 计算结果不是数值");
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "POWER函数: 计算结果不是数值").toStdString());
         if (std::isinf(r))
-            throw std::runtime_error("POWER函数: 计算结果为无限大");
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "POWER函数: 计算结果为无限大").toStdString());
         // C# rejects both endpoints; double(long.MaxValue) rounds up to 2^63.
         if (r >= 0x1p63 || r <= -0x1p63)
-            throw std::runtime_error(QStringLiteral("POWER函数: 计算结果(%1)超出64位带符号整数的范围")
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "POWER函数: 计算结果(%1)超出64位带符号整数的范围")
                                          .arg(r, 0, 'g', 17).toStdString());
         out = QVariant::fromValue<qint64>(static_cast<qint64>(r));
         return true;
@@ -1704,7 +1705,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     case BuiltinOp::Sqrt: {
         const qint64 v = I(0);
         if (v < 0)
-            throw std::runtime_error(QStringLiteral("SQRT函数: 第1个参数被是负值(%1)").arg(v).toStdString());
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "SQRT函数: 第1个参数被是负值(%1)").arg(v).toStdString());
         out = QVariant::fromValue<qint64>(static_cast<qint64>(std::sqrt(double(v))));
         return true;
     }
@@ -1713,7 +1714,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     case BuiltinOp::Log10: {
         const qint64 v = I(0);
         if (v <= 0)
-            throw std::runtime_error(QStringLiteral("%1函数: 第1个参数被是0或0以下的值(%2)")
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "%1函数: 第1个参数被是0或0以下的值(%2)")
                                          .arg(op == BuiltinOp::Log ? "LOG" : "LOG10").arg(v).toStdString());
         const double r = op == BuiltinOp::Log ? std::log(double(v)) : std::log10(double(v));
         out = QVariant::fromValue<qint64>(static_cast<qint64>(r));
@@ -1815,7 +1816,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         const QRegularExpression re = node.literalRegex ? *node.literalRegex : QRegularExpression(pattern);
         if (!re.isValid()) {
             // 对齐 C# 的 CodeEE（"第２引数が正規表現として不正です"）：留痕并保持原样
-            qWarning() << "[exec] REPLACE 的第 2 引数不是合法正则：" << pattern
+            qWarning() << QCoreApplication::translate("ExecutionWarnings", "[exec] REPLACE 的第 2 引数不是合法正则：") << pattern
                        << re.errorString();
             out = QVariant(s);
             return true;
@@ -1859,16 +1860,16 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         if (s.isEmpty()) { out = QVariant::fromValue<qint64>(-1); return true; }
         const qint64 pos = node.arguments().size() > 1 && !node.isArgOmitted(1) ? I(1) : 0;
         if (pos < 0)
-            throw std::runtime_error(QStringLiteral("ENCODETOUNI関数: 第2引数に負の値(%1)が指定されました")
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "ENCODETOUNI 函数：第 2 个参数指定了负值(%1)")
                                          .arg(pos).toStdString());
         if (pos >= s.size())
-            throw std::runtime_error(QStringLiteral("ENCODETOUNI関数: 第2引数(%1)が第1引数の文字列(%2)の文字数を超えています")
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "ENCODETOUNI 函数：第 2 个参数(%1)超出第 1 个参数字符串(%2)的字符数")
                                          .arg(pos).arg(s).toStdString());
         // C# checks UTF-16 indices and calls char.ConvertToUtf32 at that index.
         const QChar ch = s.at(pos);
         if (ch.isLowSurrogate() || (ch.isHighSurrogate()
             && (pos + 1 == s.size() || !s.at(pos + 1).isLowSurrogate())))
-            throw std::runtime_error("ENCODETOUNI 的 UTF-16 代理字符无效");
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "ENCODETOUNI 的 UTF-16 代理字符无效").toStdString());
         const qint64 codePoint = ch.isHighSurrogate() ? QChar::surrogateToUcs4(ch, s.at(pos + 1))
                                                       : ch.unicode();
         out = QVariant::fromValue<qint64>(codePoint);
@@ -2004,7 +2005,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
             : charaRange ? charaCount(storage) : lengthOfArray();
         const qsizetype indexCount = var->indices().size();
         if (indexCount > (characterData ? 2 : 1))
-            throw std::runtime_error(QStringLiteral("%1 的变量 %2 下标过多").arg(functionName, name).toStdString());
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "%1 的变量 %2 下标过多").arg(functionName, name).toStdString());
         // The first subscript is a character ID only when a column also follows it.
         const bool explicitChara = characterData && indexCount == 2;
         const qint64 charaId = explicitChara ? resolveIndex(*var, 0, storage, gameBaseData, scope)
@@ -2015,13 +2016,13 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         const auto checkIndex = [&](int arg, qint64 value, int size) {
             if (value >= 0 && value < size) return;
             const QString message = characterData
-                ? QStringLiteral("キャラクタ配列変数\"%1\"の第%2引数(%3)はキャラ登録番号または配列の範囲外です")
-                : QStringLiteral("配列変数\"%1\"の第%2引数(%3)は配列の範囲外です");
+                ? QStringLiteral("角色数组变量\"%1\"的第 %2 个参数(%3)超出角色注册号或数组范围")
+                : QStringLiteral("数组变量\"%1\"的第 %2 个参数(%3)超出数组范围");
             throw std::runtime_error(message.arg(name).arg(arg).arg(value).toStdString());
         };
         if (charaRange) {
             if (start < 0 || start >= count || end < 0 || end > count)
-                throw std::runtime_error(QStringLiteral("%1関数: 範囲指定がキャラクタ配列の範囲を超えています(%2～%3)")
+                throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "%1 函数：范围指定超出角色数组范围(%2～%3)")
                     .arg(functionName).arg(start).arg(end).toStdString());
             checkIndex(2, column, length);
         } else {
@@ -2030,7 +2031,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
             checkIndex(elementArg, column, length);
             const auto checkBound = [&](int arg, qint64 value) {
                 if (value < 0 || value > length)
-                    throw std::runtime_error(QStringLiteral("\"%1\"命令の第%2引数(%3)は配列\"%4\"の範囲外です")
+                    throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "\"%1\" 命令的第 %2 个参数(%3)超出数组\"%4\"的范围")
                         .arg(functionName).arg(arg).arg(value).arg(name).toStdString());
             };
             checkBound(2, start);
@@ -2044,7 +2045,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
             if (constArray) {
                 QVariant value;
                 if (!m_constArrayProvider(name, index, scope, value))
-                    throw std::runtime_error(QStringLiteral("%1 无法读取常数数组 %2").arg(functionName, name).toStdString());
+                    throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "%1 无法读取常数数组 %2").arg(functionName, name).toStdString());
                 return value.toLongLong();
             }
             const QList<int> indices = characterData ? QList<int>{static_cast<int>(charaId), index}
@@ -2146,7 +2147,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
             // 正则非法时退化为字面比较（C# 会抛 CodeEE；这里容错并留痕）。
             const QRegularExpression re(target);
             const bool useRegex = re.isValid();
-            if (!useRegex) qWarning() << "[exec] FINDELEMENT 的模式不是合法正则，按字面比较：" << target;
+            if (!useRegex) qWarning() << QCoreApplication::translate("ExecutionWarnings", "[exec] FINDELEMENT 的模式不是合法正则，按字面比较：") << target;
             const auto matches = [&](const QString& s) -> bool {
                 if (!useRegex) return s == target;
                 const QRegularExpressionMatch m = re.match(s);
@@ -2197,11 +2198,11 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
             return true;
         }
         if (method && !method->isMethod)
-            throw std::runtime_error(QStringLiteral("%1不是行内函数").arg(name).toStdString());
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "%1不是行内函数").arg(name).toStdString());
         const OperandType type = method ? method->returnType : OperandType::Unknown;
         if (type == OperandType::Unknown) {
             if (node.arguments().size() < 2 || node.isArgOmitted(1))
-                throw std::runtime_error(QStringLiteral("没有找到行内函数\"%1\"").arg(name).toStdString());
+                throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "没有找到行内函数\"%1\"").arg(name).toStdString());
             out = evaluateNode(*node.arguments().at(1), storage, gameBaseData, scope);
             return true;
         }
@@ -2213,7 +2214,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         if (!error.isEmpty()) throw std::runtime_error(error.toStdString());
         const OperandType expected = op == BuiltinOp::GetMethS ? OperandType::Str : OperandType::Int;
         if (type != expected)
-            throw std::runtime_error(QStringLiteral("%1函数返回值的类型不正确").arg(name).toStdString());
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "%1函数返回值的类型不正确").arg(name).toStdString());
         call.setUserFunction(true);
         call.setValueType(type);
         QList<bool> refs;
@@ -2229,7 +2230,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         const VariableNode* var = argVar(node, 0);
         const QString variableName = op == BuiltinOp::GetNumB ? S(0) : (var ? var->name() : QString());
         if (op == BuiltinOp::GetNumB && !storage->isDeclaredVariable(variableName, scope))
-            throw std::runtime_error(QStringLiteral("GETNUMB的第1参数\"%1\"不是变量名").arg(variableName).toStdString());
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "GETNUMB的第1参数\"%1\"不是变量名").arg(variableName).toStdString());
         const int index = m_constantTable ? m_constantTable->indexForVariable(variableName, S(1)) : -1;
         out = QVariant::fromValue<qint64>(index);
         return true;
@@ -2349,7 +2350,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         // GetVariableToken(...) == null -> CodeEE(trerror.NotVariableName).
         // Validate before querying shape/configuration: allocated cells are not tokens.
         if (storage && !storage->isDeclaredVariable(name, scope))
-            throw std::runtime_error(QStringLiteral("VARSIZE：第1个参数(\"%1\")不是变量名")
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "VARSIZE：第1个参数(\"%1\")不是变量名")
                                          .arg(name).toStdString());
         const int dim = node.arguments().size() >= 2 ? static_cast<int>(I(1)) : 0;
         // 各维长度 = 形状（**唯一**入口：声明 lengths -> 装载期尺寸表），按 C# 的
@@ -2733,7 +2734,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     case BuiltinOp::GetSpChara: {
         // C# GetspcharaMethod checks CompatiSPChara before evaluating the argument.
         if (!m_spCharaEnabledProvider || !m_spCharaEnabledProvider()) {
-            throw std::runtime_error(QStringLiteral("GETSPCHARA: 不能在标准设置下使用SP角色相关功能(请打开兼容性选项「使用SP角色」)").toStdString());
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "GETSPCHARA: 不能在标准设置下使用SP角色相关功能(请打开兼容性选项「使用SP角色」)").toStdString());
         }
         const qint64 no = I(0);
         const int count = storage->charaNum();
@@ -2862,7 +2863,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     case BuiltinOp::ChkGlobalData: {
         const bool global = op == BuiltinOp::ChkGlobalData;
         if (global && (I(0) < 0 || I(0) > std::numeric_limits<int>::max()))
-            throw std::runtime_error("CHKGLOBALDATA参数超出范围");
+            throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "CHKGLOBALDATA参数超出范围").toStdString());
         const QString path = resolveFilePath(global ? GamePaths::join(m_saveDirectory, QStringLiteral("global.sav"))
             : GamePaths::join(m_characterDirectory, QStringLiteral("var_") + S(0) + QStringLiteral(".dat")));
         qint64 state = 1, version = 0;
@@ -3099,7 +3100,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         QList<VariableNode> arrays;
         for (int i = 0; i < node.arguments().size(); ++i) {
             const auto* var = argVar(node, i);
-            if (!var) throw std::runtime_error("ARRAYMSORT 需要数组变量");
+            if (!var) throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "ARRAYMSORT 需要数组变量").toStdString());
             arrays.append(*var);
             if (arrays.last().lengths.isEmpty())
                 arrays.last().lengths = storage->arrayLengths(var->name(), scope);
@@ -3108,7 +3109,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
             [&](const VariableNode& var) { return evaluateNode(var, storage, gameBaseData, scope); },
             [&](const VariableNode& var, const QVariant& value) {
                 if (!assignNodeValue(var, storage, gameBaseData, value, scope))
-                    throw std::runtime_error("ARRAYMSORT 无法写入数组");
+                    throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "ARRAYMSORT 无法写入数组").toStdString());
             }));
         return true;
     }
@@ -3406,7 +3407,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         // 同一个名字只报一次（eraTW 里有在内层循环里调用的用例，避免刷屏）。
         if (!m_reportedUnfinished.contains(node.name())) {
             m_reportedUnfinished.insert(node.name());
-            qWarning() << "[未完成] 内置函数尚未实现求值（返回 0）:" << node.name();
+            qWarning() << QCoreApplication::translate("ExecutionWarnings", "[未完成] 内置函数尚未实现求值（返回 0）:") << node.name();
         }
         break;
     }

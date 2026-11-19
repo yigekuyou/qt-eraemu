@@ -29,6 +29,7 @@
 #include "expression_ast.h"
 #include "print_template.h"        // flatString / isStringValue
 #include "variable_storage.h"      // RESULT / RESULTS 回写
+#include <QCoreApplication>
 
 // ---------------------------------------------------------------------------
 // 式中函数求值入口
@@ -58,14 +59,14 @@ bool ExtensionDispatcher::runStatement(const QString& upperName, const LogicalLi
             if (m_context.runtimeError)
                 m_context.runtimeError(message);
             else
-                qWarning() << "[ext] 语句执行出错:" << upperName << message;
+                qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 语句执行出错:") << upperName << message;
             return true;
         } catch (...) {
             const QString message = QStringLiteral("Unknown extension statement error");
             if (m_context.runtimeError)
                 m_context.runtimeError(message);
             else
-                qWarning() << "[ext] 语句执行出错:" << upperName << message;
+                qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 语句执行出错:") << upperName << message;
             return true;
         }
     }
@@ -79,8 +80,8 @@ bool ExtensionDispatcher::runStatement(const QString& upperName, const LogicalLi
             // 「静默跳过」的桩一律按**未实现**留痕（与 ExecutionEngine 的
             // [未完成] 同一口径、同名只报一次）：此前只走 eraTrace 调试级，
             // 默认运行时等于静默丢失功能。
-            qWarning() << "[未完成] 扩展命令尚未实现（运行期跳过）:" << upperName
-                       << "行:" << line.position.toString();
+            qWarning() << QCoreApplication::translate("LoadWarnings", "[未完成] 扩展命令尚未实现（运行期跳过）:") << upperName
+                       << QCoreApplication::translate("LoadWarnings", "行:") << line.position.toString();
         }
         return true;
     }
@@ -131,12 +132,12 @@ bool ExtensionDispatcher::runStatement(const QString& upperName, const LogicalLi
         // 求值和实现调用必须共用这个错误出口。
         const QString message = QString::fromUtf8(error.what());
         if (m_context.runtimeError) m_context.runtimeError(message);
-        else qWarning() << "[ext] 语句执行出错:" << upperName << message;
+        else qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 语句执行出错:") << upperName << message;
         return true;
     } catch (...) {
         const QString message = QStringLiteral("Unknown extension statement error");
         if (m_context.runtimeError) m_context.runtimeError(message);
-        else qWarning() << "[ext] 语句执行出错:" << upperName << message;
+        else qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 语句执行出错:") << upperName << message;
         return true;
     }
 }

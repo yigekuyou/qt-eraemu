@@ -29,6 +29,7 @@
 #include "ast_builder.h"        // registerExtensionStatement / registerFormArgFunction …
 #include "constant_table.h"     // ConstantTable::coreCsvForVariable
 #include "system_variables.h"   // sysvar::registerExtensionSystemVariable / NameTable
+#include <QCoreApplication>
 
 // ---------------------------------------------------------------------------
 // 语句 / 形态声明：直接转交 AstBuilder（本类只做策略，不做解析）
@@ -61,12 +62,12 @@ void ExtensionAstAdapter::declareVariable(const QString& name, OperandType type,
 {
     const QString upper = name.toUpper();
     if (sysvar::systemVariableType(upper.toStdString()) != OperandType::Unknown) {
-        qWarning() << "[ext] 拒绝注册：" << name
-                   << "属原生系统变量（system_variables.h），扩展不得覆盖";
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝注册：") << name
+                   << QCoreApplication::translate("LoadWarnings", "属原生系统变量（system_variables.h），扩展不得覆盖");
         return;
     }
     if (m_variables.contains(upper)) {
-        qWarning() << "[ext] 拒绝注册：" << name << "已被其他扩展注册（first-wins）";
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝注册：") << name << QCoreApplication::translate("LoadWarnings", "已被其他扩展注册（first-wins）");
         return;
     }
     m_variables.insert(upper);
@@ -81,13 +82,13 @@ void ExtensionAstAdapter::declareNameTable(const QString& variableName, const QS
 {
     const QString upper = variableName.toUpper();
     if (!ConstantTable::coreCsvForVariable(upper).isEmpty()) {
-        qWarning() << "[ext] 拒绝注册名表：" << variableName
-                   << "核心已映射（扩展不得改写核心名表）";
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝注册名表：") << variableName
+                   << QCoreApplication::translate("LoadWarnings", "核心已映射（扩展不得改写核心名表）");
         return;
     }
     if (m_nameTables.contains(upper)) {
-        qWarning() << "[ext] 拒绝注册名表：" << variableName
-                   << "已被其他扩展注册（first-wins）";
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝注册名表：") << variableName
+                   << QCoreApplication::translate("LoadWarnings", "已被其他扩展注册（first-wins）");
         return;
     }
     m_nameTables.insert(upper);
@@ -101,11 +102,11 @@ void ExtensionAstAdapter::widenCoreArgs(const QString& name, int minArgs, int ma
 {
     const QString upper = name.toUpper();
     if (!isBuiltinFunction(upper.toStdString())) {
-        qWarning() << "[ext] 拒绝放宽实参个数：" << name << "不是核心函数";
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝放宽实参个数：") << name << QCoreApplication::translate("LoadWarnings", "不是核心函数");
         return;
     }
     if (m_argWidens.contains(upper)) {
-        qWarning() << "[ext] 拒绝放宽实参个数：" << name << "已被其他扩展登记（first-wins）";
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[ext] 拒绝放宽实参个数：") << name << QCoreApplication::translate("LoadWarnings", "已被其他扩展登记（first-wins）");
         return;
     }
     m_argWidens.insert(upper);

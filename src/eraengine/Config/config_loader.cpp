@@ -21,6 +21,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QDebug>
+#include <QCoreApplication>
 
 namespace {
 
@@ -650,7 +651,7 @@ bool ConfigLoader::saveConfigFile(const QString& filePath, TextEncoding enc)
         }
     }
     if (!TextCodecUtil::writeFile(target, serialize(merged), writeEnc)) {
-        qWarning() << "[ConfigLoader] 写回失败:" << target;
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[ConfigLoader] 写回失败:") << target;
         return false;
     }
     qDebug() << "[ConfigLoader] 写回" << QFileInfo(target).fileName()
@@ -696,7 +697,7 @@ bool ConfigLoader::setConfigValueInFile(const QString& filePath, const QString& 
     QString out = lines.join(QLatin1Char('\n'));
     if (!out.isEmpty()) out += QLatin1Char('\n');
     if (!TextCodecUtil::writeFile(filePath, out, writeEnc)) {
-        qWarning() << "[ConfigLoader] 无法写入配置项:" << filePath << key;
+        qWarning() << QCoreApplication::translate("LoadWarnings", "[ConfigLoader] 无法写入配置项:") << filePath << key;
         return false;
     }
     // 同步内存视图（若该文件已加载）

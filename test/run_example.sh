@@ -437,7 +437,7 @@ fi
 
 # The shared fixture intentionally contains these three load diagnostics. Any
 # other loader error or unexpected runtime error must fail even after a summary.
-if printf '%s\n' "$OUT" | grep '\[parse error\]' | grep -Ev '(/06_FUNCTION\.ERB:[0-9]+:1: TRYCJUMP に対応する CATCH が見つかりません|/18_ENVIRONMENT\.ERB:[0-9]+:1: TRYCJUMPFORM に対応する CATCH が見つかりません|/05_CONTROL\.ERB:[0-9]+:1: 无法解析的行: CLEAR)$' | grep -q .; then
+if printf '%s\n' "$OUT" | grep '\[parse error\]' | grep -Ev '(/06_FUNCTION\.ERB:[0-9]+:1: 找不到与 TRYCJUMP 对应的 CATCH|/18_ENVIRONMENT\.ERB:[0-9]+:1: 找不到与 TRYCJUMPFORM 对应的 CATCH|/05_CONTROL\.ERB:[0-9]+:1: 无法解析的行: CLEAR)$' | grep -q .; then
     echo '[FAIL] unexpected fixture load error'
     ASSERT_OK=0
 fi

@@ -42,7 +42,7 @@ def run(cli, game, function, expected):
         elif expected == 'restart':
             passed = passed and '[restart] 脚本请求重启' in output and 'CONTRACT_TITLE' in output.split('[restart] 脚本请求重启', 1)[-1]
     # Shared intentional diagnostics must still be the exact fixture allowlist.
-    allowed = re.compile(r'/(06_FUNCTION\.ERB:\d+:1: TRYCJUMP に対応する CATCH が見つかりません|18_ENVIRONMENT\.ERB:\d+:1: TRYCJUMPFORM に対応する CATCH が見つかりません|05_CONTROL\.ERB:\d+:1: 无法解析的行: CLEAR)$')
+    allowed = re.compile(r'/(06_FUNCTION\.ERB:\d+:1: 找不到与 TRYCJUMP 对应的 CATCH|18_ENVIRONMENT\.ERB:\d+:1: 找不到与 TRYCJUMPFORM 对应的 CATCH|05_CONTROL\.ERB:\d+:1: 无法解析的行: CLEAR)$')
     bad = bad or any(not allowed.search(line) for line in output.splitlines() if '[parse error]' in line)
     if result.returncode or bad or not passed:
         print(f'[FAIL] {function}: isolated {expected} contract\n{output}')

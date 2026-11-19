@@ -62,6 +62,11 @@ eraMegaten/
 eraTetris/
 webp/
 mkprd.txt
+
+# ---- 本地思考草稿（不入库）----
+# thoughts/：design/ plans/ research/ 三类工作笔记，只留本地。
+# 曾误提交过 thoughts/research/2026-11-11-uml-source-audit.txt，已用 filter-branch
+# 从本地历史中清除，故此处整目录忽略。
 thoughts/
 
 # 本地游戏：无名深潜（era 游戏数据，不入库）

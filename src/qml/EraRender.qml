@@ -55,6 +55,8 @@ Item {
         Rectangle {
             anchors.fill: parent
             color: eraRender.engine ? eraRender.engine.gui.backColor : "#101010"
+            // 后处理绑定名：任何层的 targetName 写 "background" 就绑定到这块背景。
+            readonly property string effectName: "background"
         }
 
         Console {
@@ -97,13 +99,14 @@ Item {
 
     // ---- 后处理层 ----
     // 状态由 C++ 提供（EraEngine.effects），渲染在 EffectHost/EffectLayer。
-    // 模式是设置项（设置窗口 → 后处理模式，全局舞台），存进 emuera.config；
-    // 调试窗口的「后处理层」页签可以装叠加/区域示例、上下移动层、删除层。
+    // 每层自带 params.render（global-stage 层由设置写入）；宿主 mode 只是
+    // 「层没写 render」时的默认路径。设置的「后处理（全局舞台）」只增删/改
+    // global-stage 这一层，不再当全局开关用。
     EffectHost {
         anchors.fill: parent
         contentRoot: sceneContent
         controller: eraRender.engine ? eraRender.engine.effects : null
-        mode: controller ? controller.mode : "off"
+        mode: "stub"
         renderScale: eraRender.effectScale
     }
 }

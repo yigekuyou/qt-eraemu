@@ -44,31 +44,47 @@ import io.yigekuoyou.eraengine
 //   * 软件后端（GraphicsInfo.Software）→ ShaderEffect/MultiEffect 都不渲染，
 //     自动跳过（forceEnabled 仅供测试/调试强制打开）。
 //
-// 图片目标解析：
-//   在内容树里递归查找 `resourceName === <资源名>` 的项（委托暴露一个
-//   readonly property string resourceName 即可被后处理层接管）；为兼容也接受
-//   `objectName === "emueraImage:<资源名>"`。都匹配不到就静默跳过、不报错 ——
-//   加后处理不需要一次性改完所有委托。
+// 按钮/图片/背景目标解析：
+//   在内容树里递归查找 `effectName === <名字>` 的项 —— 任何 QML 项都能被绑定
+//   （按钮是 ConsoleBlock、背景是 Rectangle、图片是 Image，名称由各自组件声明）。
+//   为兼容旧写法也接受 `resourceName === <名字>` 与
+//   `objectName === "emueraEffect:<名字>"` / `"emueraImage:<名字>"`。
+//   名字以 `*` 结尾时按前缀匹配**第一个**项（调试窗口用它演示「绑定任意按钮」）。
+//   都匹配不到就静默跳过、不报错 —— 加后处理不需要一次性改完所有委托。
 // ---------------------------------------------------------------------------
 Item {
     id: host
 
     property Item contentRoot: null
     property EffectController controller: null
-    property string mode: "stub"        // "stub" | "shader" | "off"
+    property string mode: "stub"        // 层未声明 params.render 时的默认渲染路径
     property real renderScale: 1.0      // 舞台 → 设备的缩放系数（封顶 2，由调用方给）
     property bool forceEnabled: false   // 测试/调试：忽略后端检测
     property bool stacking: true        // 同一目标的多层是否逐层叠加
     property string shaderBase: "qrc:/shaders"  // 内置 .frag.qsb 的位置（热调可换成目录）
 
     // 软件渲染后端没有可编程管线；ShaderEffect 在那里根本不渲染。
-    readonly property bool effectAllowed: mode !== "off"
-                                          && (forceEnabled
-                                              || GraphicsInfo.api !== GraphicsInfo.Software)
+    // 注意：这里**不再**看 mode —— 设置里的「后处理（全局舞台）」只包含
+    // global-stage 一层，不能顺手把按钮/图片/背景的绑定层一起关掉。
+    readonly property bool effectAllowed: forceEnabled
+                                          || GraphicsInfo.api !== GraphicsInfo.Software
     readonly property int layerCount: repeater.count
 
     function layerAt(index) {
         return repeater.itemAt(index);
+    }
+
+    // 两个层是不是同一个目标。Item（按钮/图片/背景）按**项身份**判断：
+    // 同名项可能被回收重建，只有当前解析到的同一个 Item 才能串成一条链。
+    function sameTarget(a, b) {
+        if (!a || !b)
+            return false;
+        const aItem = a.targetKind === EffectController.Item;
+        const bItem = b.targetKind === EffectController.Item;
+        if (aItem || bItem)
+            return aItem && bItem && a.targetItem !== null
+                   && a.targetItem === b.targetItem;
+        return a.stackKey === b.stackKey;
     }
 
     // 链：本层该捕获谁。往回找同一目标的最近一个**真的会渲染**的层
@@ -77,10 +93,9 @@ Item {
         const self = layerAt(index);
         if (!self)
             return null;
-        const key = self.stackKey;
         for (let i = index - 1; i >= 0; --i) {
             const prev = layerAt(i);
-            if (!prev || prev.stackKey !== key)
+            if (!prev || !sameTarget(prev, self))
                 continue;
             if (prev.outputItem)
                 return prev.outputItem;
@@ -99,18 +114,35 @@ Item {
         return ids;
     }
 
-    // 内容树里按资源名找图片项（深度优先）。找不到返回 null。
+    // 内容树里按名字找可绑定项（深度优先）。找不到返回 null。
+    // 顺序：effectName（新）→ resourceName（旧）→ objectName 约定（兼容）。
     function findTarget(name) {
         if (!contentRoot || !name)
             return null;
-        const wantedObjectName = "emueraImage:" + name;
+        const raw = String(name);
+        const wildcard = raw.endsWith("*");
+        const wanted = wildcard ? raw.slice(0, -1) : raw;
+        if (wanted === "")
+            return null;
+        const wantedEffectObject = "emueraEffect:" + wanted;
+        const wantedImageObject = "emueraImage:" + wanted;
         const stack = [contentRoot];
         while (stack.length > 0) {
             const item = stack.pop();
             if (!item)
                 continue;
-            if (item.resourceName === name || item.objectName === wantedObjectName)
+            const effectName = item.effectName !== undefined ? String(item.effectName) : "";
+            const resourceName = item.resourceName !== undefined ? String(item.resourceName) : "";
+            const objectName = item.objectName !== undefined ? String(item.objectName) : "";
+            if (wildcard) {
+                if ((effectName !== "" && effectName.startsWith(wanted))
+                    || (resourceName !== "" && resourceName.startsWith(wanted)))
+                    return item;
+            } else if (effectName === wanted || resourceName === wanted
+                       || objectName === wantedEffectObject
+                       || objectName === wantedImageObject) {
                 return item;
+            }
             const kids = item.children;
             for (let i = 0; i < kids.length; ++i)
                 stack.push(kids[i]);

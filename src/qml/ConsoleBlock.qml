@@ -98,6 +98,18 @@ Item {
 
     readonly property bool inputEcho: blockData && blockData.inputEcho === true
     readonly property string kind: blockData ? (blockData.kind || "text") : "text"
+    // 后处理绑定名（opt-in）：按钮 = "button:<按钮文字>"，图片 = "image:<资源名>"。
+    // 没有这一项的区块永远是空串 —— 后处理层只会绑定到真正声明了名字的对象，
+    // 不会把效果扩散到整块控制台。
+    readonly property string effectName: {
+        if (!blockData)
+            return "";
+        if (blockData.isButton === true)
+            return "button:" + String(blockData.text || "");
+        if (kind === "image")
+            return "image:" + String(blockData.text || "");
+        return "";
+    }
     readonly property int gridCol: blockData && blockData.col !== undefined ? blockData.col : 0
     readonly property int gridRow: blockData && blockData.row !== undefined ? blockData.row : 0
     readonly property int gridCols: blockData && blockData.cols > 0 ? blockData.cols : 1

@@ -39,6 +39,8 @@ import io.yigekuoyou.eraengine
 Item {
     id: root
     objectName: "titleScreen"
+    // 后处理绑定名：targetName 写 "title" 就绑定到标准标题画面。
+    readonly property string effectName: "title"
 
     // 由 EraRender 注入的引擎
     property EraEngine engine: null

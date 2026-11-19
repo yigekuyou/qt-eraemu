@@ -577,10 +577,13 @@ EraEngine::EraEngine(QObject *parent)
 		m_guiManager.setStartDirectory(m_gameDirectory);
 		m_guiManager.setWindowTitle(m_gameBaseData.windowTitle());
 		// ---- 后处理模式：设置项是唯一来源，EffectController 只做运行期镜像 ----
-		// 反过来（调试窗口改 EffectController::mode）不会回写配置，避免两个真相。
+		// 设置项只管理 global-stage 这一层（整块舞台）；按钮/图片/背景的绑定层
+		// 由调用方单独管理，不受这里影响。
 		m_effects.setMode(m_guiManager.postEffectMode());
+		m_effects.setGlobalStage(m_guiManager.postEffectMode());
 		connect(&m_guiManager, &GuiManager::postEffectModeChanged, this, [this]() {
 			m_effects.setMode(m_guiManager.postEffectMode());
+			m_effects.setGlobalStage(m_guiManager.postEffectMode());
 		});
 		connect(&m_gameBaseData, &GameBaseData::dataChanged, this, [this]() {
 			m_guiManager.setWindowTitle(m_gameBaseData.windowTitle());
@@ -1150,6 +1153,7 @@ void EraEngine::loadConfigFiles()
 		m_guiManager.loadFromConfig(m_configLoader);
 		// 配置里可能改了后处理模式：值没变时上面的信号不会发，这里显式同步一次。
 		m_effects.setMode(m_guiManager.postEffectMode());
+		m_effects.setGlobalStage(m_guiManager.postEffectMode());
         m_executionEngine.setDrawLineString(drawLineText());
         emit replacementDisplayChanged();
 }

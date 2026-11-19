@@ -51,8 +51,42 @@ TestCase {
             anchors.fill: parent
 
             Rectangle {
+                id: backgroundRect
                 anchors.fill: parent
                 color: "#102030"
+                readonly property string effectName: "background"
+            }
+
+            // 「按钮」：不必是 Image，任何声明 effectName 的项都能被绑定。
+            Rectangle {
+                id: buttonOk
+                readonly property string effectName: "button:ok"
+                x: 200
+                y: 120
+                width: 80
+                height: 28
+                color: "#405060"
+            }
+
+            // 未绑定的对象：没有 effectName / resourceName —— 后处理不该碰它。
+            Rectangle {
+                id: unbound
+                x: 300
+                y: 200
+                width: 50
+                height: 20
+                color: "#203040"
+            }
+
+            // 给「委托回收后重解析」用例专用（会被销毁/重建）。
+            Rectangle {
+                id: tempTarget
+                readonly property string effectName: "temp"
+                x: 10
+                y: 10
+                width: 40
+                height: 20
+                color: "#304050"
             }
 
             // 「指定图片」：委托暴露 resourceName 即可被后处理层接管
@@ -175,6 +209,36 @@ TestCase {
         compare(ctl.layers.length, 0);
     }
 
+    // ---------------- 1b. 设置只作用于全局舞台层 ----------------
+
+    function test_global_stage_only_touches_its_own_layer() {
+        // 先绑一个按钮层（模拟调用方/调试窗口的绑定）。
+        ctl.setLayer("btn", EffectController.Item, "button:ok", Qt.rect(0, 0, 0, 0),
+                     { kind: "tint", amount: 0.4 }, true, 5);
+        const before = ctl.layer("btn");
+
+        ctl.setGlobalStage("stub");
+        compare(ctl.layerIds().indexOf("global-stage") >= 0, true);
+        compare(ctl.layer("global-stage").params.render, "stub");
+        compare(ctl.layer("global-stage").target, EffectController.Whole);
+        // 绑定层原封不动：参数、顺序、目标都没被设置项改掉。
+        compare(JSON.stringify(ctl.layer("btn")), JSON.stringify(before), "设置不改绑定层");
+
+        ctl.setGlobalStage("shader");
+        compare(ctl.layer("global-stage").params.render, "shader");
+        compare(ctl.layer("global-stage").params.kind, "crt");
+        compare(JSON.stringify(ctl.layer("btn")), JSON.stringify(before), "切换样式也不改绑定层");
+
+        ctl.setGlobalStage("off");
+        compare(ctl.layerIds().indexOf("global-stage"), -1, "关闭只删全局舞台层");
+        compare(JSON.stringify(ctl.layer("btn")), JSON.stringify(before), "绑定层仍在");
+        compare(ctl.layerIds(), ["btn"]);
+
+        // 非法模式不改动任何东西。
+        ctl.setGlobalStage("nonsense");
+        compare(ctl.layerIds(), ["btn"]);
+    }
+
     // ---------------- 2. QML 接线 ----------------
 
     function test_host_builds_three_targets() {
@@ -211,6 +275,84 @@ TestCase {
         compare(zoneLayer.captureRect, Qt.rect(40, 50, 120, 60));
     }
 
+    function test_item_target_binds_button_background() {
+        makeHost();
+        ctl.setLayer("bg", EffectController.Item, "background", Qt.rect(0, 0, 0, 0), {});
+        ctl.setLayer("btn", EffectController.Item, "button:ok", Qt.rect(0, 0, 0, 0), {});
+        tryCompare(fx, "layerCount", 2);
+
+        const bg = fx.layerAt(0);
+        const btn = fx.layerAt(1);
+        compare(bg.targetKind, EffectController.Item);
+        compare(bg.targetItem, backgroundRect);
+        compare(bg.width, scene.width, "背景项按自身几何捕获");
+        compare(btn.targetItem, buttonOk);
+        compare(btn.x, 200);
+        compare(btn.y, 120);
+        compare(btn.width, 80);
+        compare(btn.height, 28);
+        verify(bg.outputItem !== null, "绑定项在 stub 下正常渲染");
+    }
+
+    function test_item_target_wildcard_is_debug_only_but_resolves() {
+        makeHost();
+        ctl.setLayer("btn", EffectController.Item, "button:*", Qt.rect(0, 0, 0, 0), {});
+        tryCompare(fx, "layerCount", 1);
+        compare(fx.layerAt(0).targetItem, buttonOk, "前缀匹配到第一个按钮");
+    }
+
+    function test_only_bound_objects_are_processed() {
+        makeHost();
+        // 没有绑定任何名字 → 后处理层一个都不存在。
+        compare(fx.layerCount, 0);
+
+        // 只绑定按钮：未绑定的对象不受影响（targetItem 指向按钮本身）。
+        ctl.setLayer("btn", EffectController.Item, "button:ok", Qt.rect(0, 0, 0, 0), {});
+        tryCompare(fx, "layerCount", 1);
+        compare(fx.layerAt(0).targetItem, buttonOk);
+        verify(fx.layerAt(0).targetItem !== unbound, "未绑定对象不会被捕获");
+
+        // 绑定一个不存在的名字：层存在但不渲染（宁可不画，也不画错对象）。
+        ctl.setLayer("missing", EffectController.Item, "button:nope", Qt.rect(0, 0, 0, 0), {});
+        tryCompare(fx, "layerCount", 2);
+        compare(fx.layerAt(1).targetItem, null);
+        compare(fx.layerAt(1).visible, false);
+        compare(fx.layerAt(1).outputItem, null);
+    }
+
+    function test_item_target_follows_geometry_and_survives_rebuild() {
+        makeHost();
+        ctl.setLayer("temp", EffectController.Item, "temp", Qt.rect(0, 0, 0, 0), {});
+        tryCompare(fx, "layerCount", 1);
+        const layer = fx.layerAt(0);
+        compare(layer.targetItem, tempTarget);
+        compare(layer.x, 10);
+
+        tempTarget.x = 24;
+        tryCompare(layer, "x", 24);
+
+        // 模拟委托回收：旧项销毁后重新解析到新建的同名项。
+        tempTarget.destroy();
+        const replacement = Qt.createQmlObject(
+            'import QtQuick; Rectangle { readonly property string effectName: "temp";'
+            + ' x: 12; y: 34; width: 56; height: 20; color: "#606060" }',
+            content, "replacement");
+        tryVerify(function() { return layer.targetItem === replacement; }, 3000,
+                  "旧目标销毁后重解析到新项");
+        compare(layer.x, 12);
+    }
+
+    function test_item_layers_stack_by_identity() {
+        makeHost();
+        ctl.setLayer("a", EffectController.Item, "button:ok", Qt.rect(0, 0, 0, 0), {});
+        ctl.setLayer("b", EffectController.Item, "button:ok", Qt.rect(0, 0, 0, 0), {});
+        ctl.setLayer("c", EffectController.Item, "background", Qt.rect(0, 0, 0, 0), {});
+        tryCompare(fx, "layerCount", 3);
+
+        compare(fx.layerAt(1).inputItem, fx.layerAt(0).outputItem, "同一按钮的两层串联");
+        compare(fx.layerAt(2).inputItem, null, "不同按钮/背景不串联");
+    }
+
     function test_image_target_objectname_compat() {
         makeHost();
         ctl.setLayer("img", EffectController.Image, "compat", Qt.rect(0, 0, 0, 0), {});
@@ -239,8 +381,11 @@ TestCase {
         ctl.enabled = true;
         tryCompare(fx, "layerCount", 1);
 
+        // mode 只是「层没写 params.render」时的默认路径，不再是全局总开关：
+        // 设置里的后处理关闭不能顺手把绑定层也删掉/关掉。
         fx.mode = "off";
-        tryCompare(fx, "layerCount", 0);
+        tryCompare(fx, "layerCount", 1);
+        verify(fx.layerAt(0).outputItem === null, "默认路径 off → 本层透传");
     }
 
     function test_live_flag_and_refresh() {
@@ -513,7 +658,7 @@ TestCase {
     }
 
     function test_install_region_demo() {
-        makeHost({ mode: "shader" });
+        makeHost();
         ctl.installRegionDemo(Qt.rect(50, 60, 200, 120));
         compare(ctl.regionIds(), ["demo-region"]);
         compare(ctl.layerIds(), ["region-crt", "region-tint"]);

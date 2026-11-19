@@ -25,8 +25,9 @@ import QtQuick.Dialogs
 import io.yigekuoyou.eraengine
 
 // 设置对话框：字号 / 行高 / 制表符宽度 / 字体 / 颜色（文字/背景/选中/历史）。
-// 另外一项「后处理（全局舞台）」：off / 验证(去色) / 着色器 —— 舞台级渲染模式，
-// 不是每层的参数（层的参数在 EffectController 的层描述符里）。
+// 另外一项「后处理（全局舞台）」：off / 验证(去色) / 着色器 —— 只作用于
+// **global-stage 这一层**（整块舞台），按钮/图片/背景各自的绑定层不受它影响
+// （绑定层由调用方用 EffectController.setLayer(..., Target.Item, 名字, ...) 管理）。
 // 直接绑定 GuiManager 的属性（改即生效，控制台实时预览）；
 // 「恢复默认」调 gui.resetToDefaults()，「保存」写回 emuera.config。
 Dialog {
@@ -156,7 +157,8 @@ Dialog {
                 }
                 ComboBox {
                     id: effectModeBox
-                    // 舞台级设置：所有后处理层共用一条渲染路径。
+                    // 只管理全局舞台那一层（id=global-stage）：
+                    // 改这里不会动按钮/图片/背景的绑定层。
                     // off = 关闭；stub = MultiEffect（无需 .qsb，用来验证管线）；
                     // shader = 自写 .frag.qsb。
                     readonly property var modes: ["off", "stub", "shader"]

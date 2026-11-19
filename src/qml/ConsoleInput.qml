@@ -22,6 +22,8 @@ import io.yigekuoyou.eraengine
 // 控制台视口覆盖层：逻辑客户区坐标，不随正文 contentY 移动。
 FocusScope {
     id: root
+    // 后处理绑定名：targetName 写 "input" 就绑定到输入栏。
+    readonly property string effectName: "input"
     property ConsoleBackend backend: null
     property EraEngine engine: null
     property bool titleActive: false

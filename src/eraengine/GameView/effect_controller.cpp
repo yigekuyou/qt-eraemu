@@ -107,6 +107,38 @@ void EffectController::setEnabled(bool on)
     emit enabledChanged();
 }
 
+void EffectController::setGlobalStage(const QString& mode)
+{
+    // 与 setMode 同一条白名单：拼错就当没发生，绝不留「未知模式」。
+    if (mode != QLatin1String("off")
+        && mode != QLatin1String("stub")
+        && mode != QLatin1String("shader"))
+        return;
+
+    const QString id = QString::fromLatin1(globalStageId());
+
+    if (mode == QLatin1String("off")) {
+        // 只删全局舞台这一层；按钮/图片/背景的绑定层不受影响。
+        removeLayer(id);
+        return;
+    }
+
+    QVariantMap params;
+    // render 是**每层**的渲染路径（EffectLayer 读取），不是全局开关 ——
+    // 设置项改它，只改这一层，别的绑定层仍按自己的 params.render 渲染。
+    params.insert(QStringLiteral("render"), mode);
+    params.insert(QStringLiteral("scope"), QStringLiteral("global"));
+    if (mode == QLatin1String("shader")) {
+        // shader 模式需要一个具体样式；内置 crt 是构建期一定会烘出来的那个。
+        params.insert(QStringLiteral("kind"), QStringLiteral("crt"));
+        params.insert(QStringLiteral("intensity"), 0.35);
+        params.insert(QStringLiteral("amount"), 0.45);
+    }
+
+    // z = -1：整屏层在叠加链最前面（先处理整屏，再叠其它同目标层）。
+    setLayer(id, Whole, QString(), QRectF(), params, true, -1);
+}
+
 int EffectController::indexOf(const QString& id) const
 {
     for (int i = 0; i < m_layers.size(); ++i) {

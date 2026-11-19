@@ -46,6 +46,8 @@ import io.yigekuoyou.eraengine
 FocusScope {
     id: root
     objectName: "consoleRoot"     // D-Bus diagBlocks 读取实际 cell/font 用
+    // 后处理绑定名：targetName 写 "console" 就能绑定整个控制台视图。
+    readonly property string effectName: "console"
     focus: true
     readonly property bool isMobile: Qt.platform.os === "android" || Qt.platform.os === "ios"
 

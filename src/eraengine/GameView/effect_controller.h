@@ -24,9 +24,11 @@
 //     （EffectHost.qml / EffectLayer.qml）。
 //   这样换渲染机制（stub → 自写 shader → 换后端）不需要动 C++。
 //
-// 目标三态：
+// 目标四态：
 //   Whole —— 整个输出（整个渲染场景根）
-//   Image —— 指定的图片（按资源名解析到具体 Image 项）
+//   Image —— 指定的图片（按资源名解析到具体 Image 项；兼容旧调用）
+//   Item  —— 任意已绑定的 QML 项（按钮 / 图片 / 背景 / 标题……）：
+//            内容树里 `effectName === <名字>` 的项就是绑定对象。
 //   Rect  —— 指定的矩形（舞台逻辑坐标，不是窗口像素）
 //
 // 区域（Region）是 Rect 的命名版本：先 defineRegion(id, rect) 定义一块区域，
@@ -68,11 +70,15 @@ class EffectController : public QObject
     Q_PROPERTY(QVariantList regions READ regions NOTIFY regionsChanged)
 
 public:
-    // 与 QML 侧 EffectController.Whole / .Image / .Rect 对应。
+    // 与 QML 侧 EffectController.Whole / .Image / .Item / .Rect 对应。
+    // Item 是 Image 的泛化：目标不限于 Image，任何在内容树里声明了
+    // `effectName`（或沿用 `resourceName`）的 QML 项都可以被绑定 ——
+    // 按钮（ConsoleBlock）、背景（Rectangle/Image）、标题画面都走这一种。
     enum Target {
         Whole = 0,
         Image = 1,
         Rect = 2,
+        Item = 3,
     };
     Q_ENUM(Target)
 
@@ -100,6 +106,19 @@ public:
 
     Q_INVOKABLE void removeLayer(const QString& id);
     Q_INVOKABLE void clearLayers();
+
+    // ---- 全局舞台 ----
+    // 设置窗口的「后处理（全局舞台）」只管理**这一层**：id 固定为
+    // "global-stage"、目标 Whole。mode 取值与 EffectController::mode 相同
+    // （off / stub / shader）：
+    //   off    —— 删除这一层（其它绑定层原样保留）；
+    //   stub   —— 整屏 MultiEffect 去色（无需 .qsb，验证管线）；
+    //   shader —— 整屏自写着色器（默认 kind=crt）。
+    // 注意：本方法**只增删这一个 id**，不碰按钮/图片/背景的绑定层，也不改
+    // 它们的参数 —— 设置项的作用域就是全局舞台本身。
+    // 层的 params 带 render(=mode)/scope(=global)，EffectLayer 据此选渲染路径。
+    Q_INVOKABLE void setGlobalStage(const QString& mode);
+    static constexpr const char* globalStageId() { return "global-stage"; }
 
     // 上下移动一层（delta < 0 上移 / > 0 下移），给调试窗口的「上下层列表」用。
     // 移动后按新顺序把 z 重新编号成 0..n-1：顺序才是真相，z 只是排序键 ——

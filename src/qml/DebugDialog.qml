@@ -85,6 +85,8 @@ Dialog {
         if (d.region)
             return qsTr("区域 %1").arg(d.region);
         const target = Number(d.target);
+        if (target === EffectController.Item)
+            return qsTr("绑定项 %1").arg(d.targetName || "");
         if (target === EffectController.Image)
             return qsTr("图片 %1").arg(d.targetName || "");
         if (target === EffectController.Rect) {
@@ -215,6 +217,52 @@ Dialog {
                             dlg.effects.clearLayers();
                             dlg.effects.clearRegions();
                         }
+                    }
+                }
+
+                // 绑定演示：绑定层只处理**被点名的对象**（见各自组件的
+                // effectName）。取消绑定 = 删除对应 id 的层。
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    Layout.rightMargin: 8
+                    Label {
+                        text: qsTr("绑定：")
+                        color: palette.mid
+                    }
+                    Button {
+                        text: qsTr("背景")
+                        enabled: dlg.effects !== null
+                        onClicked: if (dlg.effects)
+                            dlg.effects.setLayer("bind-bg", EffectController.Item, "background",
+                                                 Qt.rect(0, 0, 0, 0),
+                                                 { kind: "tint", amount: 0.5,
+                                                   vec0: [0.4, 0.7, 1.0, 1.0] }, true, 10)
+                    }
+                    Button {
+                        text: qsTr("控制台")
+                        enabled: dlg.effects !== null
+                        onClicked: if (dlg.effects)
+                            dlg.effects.setLayer("bind-console", EffectController.Item, "console",
+                                                 Qt.rect(0, 0, 0, 0),
+                                                 { kind: "crt", intensity: 0.35,
+                                                   amount: 0.45 }, true, 11)
+                    }
+                    Button {
+                        text: qsTr("任意按钮")
+                        enabled: dlg.effects !== null
+                        onClicked: if (dlg.effects)
+                            dlg.effects.setLayer("bind-button", EffectController.Item, "button:*",
+                                                 Qt.rect(0, 0, 0, 0),
+                                                 { kind: "tint", amount: 0.6,
+                                                   vec0: [1.0, 1.0, 0.3, 1.0] }, true, 12)
+                    }
+                    Item { Layout.fillWidth: true }
+                    Label {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        color: palette.mid
+                        text: qsTr("只处理绑定的对象；未解析到目标时该层不渲染。")
                     }
                 }
 

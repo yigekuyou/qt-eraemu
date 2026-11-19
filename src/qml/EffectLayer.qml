@@ -27,7 +27,8 @@ import io.yigekuoyou.eraengine
 //   ShaderEffectSource{ sourceItem, sourceRect, live, hideSource } → 效果项
 //
 //   * Whole：sourceItem = 内容根，sourceRect 空（整块），hideSource = true
-//   * Image：sourceItem = 解析到的 Image，sourceRect 空，hideSource = true
+//   * Image：sourceItem = 解析到的图片，sourceRect 空，hideSource = true
+//   * Item ：sourceItem = 解析到的任意绑定项（按钮/背景/标题……），语义同 Image
 //   * Rect ：sourceItem = 内容根，sourceRect = 目标矩形，hideSource = false
 //            （Qt 只能整项隐藏，不能只隐藏一块 —— 所以矩形层是「覆盖」而不是
 //              「替换」，底下那份原图仍会画一次，属于可接受的重复绘制。）
@@ -49,16 +50,22 @@ import io.yigekuoyou.eraengine
 // 分辨率：textureSize = 舞台尺寸 × renderScale（renderScale 由调用方按窗口
 //         缩放系数给，封顶 2），所以窗口放大不会把文字糊掉，窗口缩小也不浪费。
 //
-// mode：
+// 渲染路径（params.render，缺省取宿主 mode）：
 //   "stub"   —— 用 MultiEffect（Qt 自带，无需 qsb）验证管线，肉眼可辨（去色）
 //   "shader" —— 用 ShaderEffect + .qsb（构建期由 qt_add_shaders 烘好）
-//   "off"    —— 不渲染（EffectHost 不会实例化本项）
+//   "off"    —— 本层透传（不渲染、不隐藏来源；其它层照常）
+// 设置里的「后处理（全局舞台）」只写 global-stage 这一层的 render，
+// 不会改到按钮/图片/背景的绑定层。
 //
 // shader 解析（params）：
 //   params.shader —— 显式 URL（可以是 file: 热调目录），优先
 //   params.kind   —— 内置名：拼成 shaderBase + "/" + kind + ".frag.qsb"
 //                    例如 kind: "crt" → qrc:/shaders/crt.frag.qsb
 // 都没给（或 kind 拼错）时本层是「透传」：不渲染、不隐藏上游，链路跳过它。
+//
+// 目标（descriptor.targetName）解析：
+//   Image / Item 都通过 EffectHost.findTarget() 在内容树里按名字找项；
+//   项被回收/重建（ListView 委托）时本层会重新解析，绝不抓着已销毁的 Item。
 // ---------------------------------------------------------------------------
 Item {
     id: layer
@@ -68,7 +75,7 @@ Item {
     property Item contentRoot: null     // 被捕获的内容根
     property var imageResolver: null    // function(name) -> Item
     property real renderScale: 1.0
-    property string mode: "stub"
+    property string mode: "stub"          // 宿主默认渲染路径（层可被 params.render 覆盖）
     // 链式叠加：上一层（同 stackKey）的效果项；null = 链首，直接捕获目标。
     property Item inputItem: null
     // 内置 shader 的前缀（qrc:/shaders 或热调目录）
@@ -83,8 +90,15 @@ Item {
     // 绑定到哪个区域（空 = 不是区域层）。区域由 EffectController::defineRegion 定义，
     // 几何（rect）由 C++ 同步投影过来，QML 不再自己算。
     readonly property string regionId: descriptor.region ? String(descriptor.region) : ""
+    // 绑定目标的名字（Image / Item）；用于重新解析与诊断。
+    readonly property string targetName: descriptor.targetName !== undefined
+                                         ? String(descriptor.targetName) : ""
 
     readonly property var fxParams: descriptor.params || ({})
+    // 每层渲染路径：描述符显式给 render 就用它（设置/调用方可以只改一层），
+    // 否则用宿主默认值。设置项不再作为全局开关影响所有绑定层。
+    readonly property string renderMode: fxParams.render !== undefined
+                                         ? String(fxParams.render) : mode
     readonly property string shaderKind: fxParams.kind ? String(fxParams.kind) : ""
     readonly property string shaderUrl: {
         const explicit = fxParams.shader ? String(fxParams.shader) : "";
@@ -93,13 +107,16 @@ Item {
         return shaderKind !== "" ? shaderBase + "/" + shaderKind + ".frag.qsb" : "";
     }
 
-    // 叠加的「流」：只有目标完全相同（同一区域 / 同一整块 / 同一图片 / 同一矩形）
-    // 才串成一条链，否则上一层输出的几何与本层对不上。
+    // 叠加的「流」：只有目标完全相同（同一区域 / 同一整块 / 同一图片 / 同一项 /
+    // 同一矩形）才串成一条链，否则上一层输出的几何与本层对不上。Item 的最终
+    // 判断由 EffectHost.sameTarget() 按项身份做（同名项可能被回收重建）。
     readonly property string stackKey: {
         if (regionId !== "")
             return "region:" + regionId;
+        if (targetKind === EffectController.Item)
+            return "item:" + targetName;
         if (targetKind === EffectController.Image)
-            return "image:" + String(descriptor.targetName || "");
+            return "image:" + targetName;
         if (targetKind === EffectController.Rect) {
             const r = descriptor.rect;
             return r ? ["rect", r.x, r.y, r.width, r.height].join(":") : "rect:";
@@ -109,11 +126,22 @@ Item {
 
     readonly property bool chained: inputItem !== null
 
-    readonly property Item targetItem: {
-        if (targetKind === EffectController.Image)
-            return imageResolver ? imageResolver(String(descriptor.targetName || "")) : null;
-        return contentRoot;
+    // ---- 目标项解析（Image / Item）----
+    // 用属性 + 函数而不是纯绑定：委托被回收后需要**重新解析**，而函数式绑定
+    // 不会因为内容树变化自动重跑。destroyed 时清空并排一次重解析。
+    property Item resolvedItem: null
+
+    function resolveTarget() {
+        if (targetKind !== EffectController.Image && targetKind !== EffectController.Item) {
+            resolvedItem = contentRoot;
+            return;
+        }
+        const item = imageResolver && targetName !== "" ? imageResolver(targetName) : null;
+        if (item !== resolvedItem)
+            resolvedItem = item;
     }
+
+    readonly property Item targetItem: resolvedItem
 
     // 空 rect（宽高 <= 0）在 ShaderEffectSource 里表示「整项」。
     readonly property rect captureRect: {
@@ -128,14 +156,16 @@ Item {
     //   * shader + 有 URL → ShaderEffect
     //   * shader + 无 URL → null（透传，链路跳过本层）
     //   * 编译失败        → null（同上，画面保持上一层/原图，不会黑屏）
-    readonly property Item renderItem: mode === "shader"
+    readonly property Item renderItem: renderMode === "shader"
                                        ? (shaderUrl !== "" ? shaderEffect : null)
-                                       : (mode === "stub" ? stubEffect : null)
+                                       : (renderMode === "stub" ? stubEffect : null)
     readonly property int shaderStatus: shaderEffect.status
     // 测试/调试用：着色器项本身（确认它被限制在区域几何内）
     readonly property Item shaderEffectItem: shaderEffect
-    readonly property bool renders: renderItem !== null
-                                    && (mode !== "shader" || shaderStatus !== ShaderEffect.Error)
+    readonly property bool renders: targetItem !== null
+                                    && renderItem !== null
+                                    && (renderMode !== "shader"
+                                        || shaderStatus !== ShaderEffect.Error)
     readonly property Item outputItem: renders ? renderItem : null
 
     // ---- shader uniform 的诊断镜像（测试用；见下方槽位说明）----
@@ -159,7 +189,7 @@ Item {
                 return;
             }
         }
-        if (targetKind === EffectController.Image) {
+        if (targetKind === EffectController.Image || targetKind === EffectController.Item) {
             const item = targetItem;
             if (item) {
                 const p = item.mapToItem(parent, 0, 0);
@@ -177,7 +207,38 @@ Item {
 
     onTargetItemChanged: syncGeometry()
     onInputItemChanged: syncGeometry()
-    Component.onCompleted: syncGeometry()
+    onContentRootChanged: {
+        resolveTarget();
+        syncGeometry();
+    }
+    onDescriptorChanged: resolveTarget()
+    Component.onCompleted: {
+        resolveTarget();
+        syncGeometry();
+    }
+
+    // 目标项被回收/重建（ListView 委托、舞台刷新）：不要抓着一个已销毁的项。
+    // 先清空再排一次重解析 —— 委托通常在同一轮事件循环里重建。
+    Connections {
+        target: layer.resolvedItem
+        ignoreUnknownSignals: true
+        function onDestroyed() {
+            layer.resolvedItem = null;
+            Qt.callLater(layer.resolveTarget);
+        }
+    }
+
+    // 目标项可能晚于本层出现（新舞台的委托、异步建的按钮）：解析不到时
+    // 低频重试，直到绑定到真正的对象。只对 Image / Item 生效 —— Whole/Rect
+    // 不需要找项。这让「只处理绑定的对象」在委托回收后仍然成立。
+    Timer {
+        interval: 500
+        repeat: true
+        running: (layer.targetKind === EffectController.Image
+                  || layer.targetKind === EffectController.Item)
+                 && layer.targetName !== "" && layer.resolvedItem === null
+        onTriggered: layer.resolveTarget()
+    }
 
     // 图片目标的几何会随委托回收/滚动改变；内容根尺寸变化（窗口缩放）同理。
     // 链式叠加时上一层与本层同几何，所以同样盯住它。
@@ -241,7 +302,7 @@ Item {
         id: stubEffect
         anchors.fill: parent
         source: capture
-        visible: layer.mode === "stub"
+        visible: layer.renderMode === "stub"
         // 验证用：整块去色。管线一通，画面立刻变灰；关掉 enabled 恢复。
         saturation: -1.0
     }
@@ -255,7 +316,7 @@ Item {
     ShaderEffect {
         id: shaderEffect
         anchors.fill: parent
-        visible: layer.mode === "shader" && layer.shaderUrl !== ""
+        visible: layer.renderMode === "shader" && layer.shaderUrl !== ""
                  && layer.shaderStatus !== ShaderEffect.Error
         fragmentShader: layer.shaderUrl
         property variant source: capture

@@ -3426,6 +3426,42 @@ int run_gui_manager(int argc, char* argv[]) {
     }
 
     // =====================================================================
+    // 2d) 全局舞台层：设置只增删/修改 global-stage，不碰绑定层。
+    qDebug() << "\n2d) 后处理：设置作用域只到全局舞台层";
+    {
+        EffectController fx;
+        QVariantMap tint;
+        tint.insert(QStringLiteral("kind"), QStringLiteral("tint"));
+        tint.insert(QStringLiteral("amount"), 0.4);
+        fx.setLayer(QStringLiteral("btn"), EffectController::Item,
+                    QStringLiteral("button:ok"), QRectF(), tint, true, 5);
+        check(fx.layerIds() == QStringList{QStringLiteral("btn")}, "先有一个按钮绑定层");
+        const QVariantMap before = fx.layer(QStringLiteral("btn"));
+
+        fx.setGlobalStage(QStringLiteral("stub"));
+        check(fx.layerIds() == QStringList{QStringLiteral("global-stage"), QStringLiteral("btn")},
+              "stub 只新增 global-stage（z 最前）");
+        check(fx.layer(QStringLiteral("global-stage")).value("target").toInt()
+                  == int(EffectController::Whole), "全局舞台目标是 Whole");
+        check(fx.layer(QStringLiteral("global-stage")).value("params").toMap()
+                  .value("render").toString() == QStringLiteral("stub"), "render=stub");
+        check(fx.layer(QStringLiteral("btn")) == before, "绑定层参数原封不动");
+
+        fx.setGlobalStage(QStringLiteral("shader"));
+        check(fx.layer(QStringLiteral("global-stage")).value("params").toMap()
+                  .value("kind").toString() == QStringLiteral("crt"), "shader 使用内置 crt");
+        check(fx.layer(QStringLiteral("btn")) == before, "换样式不改绑定层");
+
+        fx.setGlobalStage(QStringLiteral("bogus"));
+        check(fx.layer(QStringLiteral("global-stage")).value("params").toMap()
+                  .value("render").toString() == QStringLiteral("shader"), "非法值不改动");
+
+        fx.setGlobalStage(QStringLiteral("off"));
+        check(fx.layerIds() == QStringList{QStringLiteral("btn")}, "off 只删全局舞台层");
+        check(fx.layer(QStringLiteral("btn")) == before, "绑定层仍在");
+    }
+
+    // =====================================================================
     // 回归（2026-10-25 键表合并）：别名命中后**用命中的那个名字**取值。
     // 旧实现先 lookup 别名、再用别名列表的**第一个**名字（拼错的
     // WindowMaximixed）重新 hasConfig/getBool，于是写正确拼写时值被静默丢弃。

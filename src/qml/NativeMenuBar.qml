@@ -180,6 +180,11 @@ MenuBar {
     Menu {
         title: qsTr("帮助")
         MenuItem {
+            text: root.actions.diagnostics.text
+            enabled: root.actions.diagnostics.enabled
+            onTriggered: root.actions.diagnostics.trigger()
+        }
+        MenuItem {
             text: root.actions.about.text
             enabled: root.actions.about.enabled
             onTriggered: root.actions.about.trigger()

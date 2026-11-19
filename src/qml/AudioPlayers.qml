@@ -32,7 +32,6 @@ Item {
     height: 0
 
     property AudioPipelinePool audio: null
-    readonly property int activeChannels: audio ? audio.activeChannels : 0
 
     function toUrl(s) {
         if (!s)

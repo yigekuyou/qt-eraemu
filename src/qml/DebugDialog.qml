@@ -35,7 +35,8 @@ import io.yigekuoyou.eraengine
 Dialog {
     id: dlg
     required property EraEngine engine
-    title: qsTr("调试窗口")
+    property bool diagnosticsOnly: false
+    title: diagnosticsOnly ? qsTr("装载诊断") : qsTr("调试窗口")
     modal: false
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -123,13 +124,14 @@ Dialog {
 
         TabBar {
             id: tabs
+            visible: !dlg.diagnosticsOnly
             Layout.fillWidth: true
             TabButton { text: qsTr("装载诊断") }
             TabButton { text: qsTr("后处理层") }
         }
 
         StackLayout {
-            currentIndex: tabs.currentIndex
+            currentIndex: dlg.diagnosticsOnly ? 0 : tabs.currentIndex
             Layout.fillWidth: true
             Layout.fillHeight: true
 
@@ -139,12 +141,18 @@ Dialog {
                 Column {
                     width: parent.width
                     spacing: 4
+                    Label {
+                        visible: diagnostics.count === 0
+                        text: qsTr("没有装载诊断。")
+                    }
                     Repeater {
+                        id: diagnostics
                         model: dlg.engine.parseDiagnosticTexts()
                         delegate: Label {
                             required property string modelData
                             width: parent.width
                             text: modelData
+                            textFormat: Text.PlainText
                             wrapMode: Text.Wrap
                         }
                     }

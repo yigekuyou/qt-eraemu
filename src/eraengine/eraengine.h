@@ -86,9 +86,9 @@ public:
 		Q_PROPERTY(EffectController* effects READ getEffects CONSTANT)
 		// 音频播放管线池（C++ 控制端）：QML 按 capacity() 维护播放器并监听其信号
 		Q_PROPERTY(AudioPipelinePool* audio READ getAudio CONSTANT)
-		// 最近一次执行是否出错（底部状态灯用；装载/重新运行会复位）
+		// 最近一次执行是否出错（装载/重新运行会复位）
 		Q_PROPERTY(bool hasError READ hasError NOTIFY hasErrorChanged)
-		// ---- 装载心跳快照（QML 的装载遮罩/状态灯直接绑这几个属性）----
+		// ---- 装载心跳快照（QML 的装载遮罩直接绑定这几个属性）----
 		// 数据源是 ErbLoader 的 loadHeartbeat（主线程 1s 一次的快照，见该信号注释）：
 		// 真机上装载是分钟级（OnePlus/Android 16 实测 eraH：920 文件 / 18MB ≈ 64s，
 		// 其中约 53s 花在 SAF 元数据往返上），UI 必须能看出「在哪个阶段、做到第几个、
@@ -99,6 +99,7 @@ public:
 		Q_PROPERTY(int loadTotal READ loadTotal NOTIFY loadHeartbeatChanged)
 		Q_PROPERTY(qint64 loadElapsedMs READ loadElapsedMs NOTIFY loadHeartbeatChanged)
 		Q_PROPERTY(bool loadStalled READ loadStalled NOTIFY loadHeartbeatChanged)
+        Q_PROPERTY(QString loadFailure READ loadFailure NOTIFY loadFailureChanged)
 		// ---- 标准标题画面（QML 渲染）----
 		// 无 @SYSTEM_TITLE 时，状态机翻开 defaultTitleVisible，由 QML 的
 		// TitleScreen 组件画标准标题（标题/版本/作者/年份/说明 + [0]/[1] 菜单）；
@@ -153,7 +154,7 @@ public:
     }
 
     // 致命执行错误的唯一收件人（ExecutionEngine / ScriptRunner / SystemStateMachine
-    // 三个 errorOccurred 都接在这里）：qWarning + 状态灯 + 控制台一行（对齐 C#
+    // 三个 errorOccurred 都接在这里）：qWarning + 错误状态 + 控制台一行（对齐 C#
     // handleException / handleExceptionInSystemProc -> console.PrintError）。
     void reportExecutionError(const QString& message);
 
@@ -163,6 +164,7 @@ public:
 		[[nodiscard]] int loadTotal() const { return m_loadTotal; }
 		[[nodiscard]] qint64 loadElapsedMs() const { return m_loadElapsedMs; }
 		[[nodiscard]] bool loadStalled() const { return m_loadStalled; }
+    [[nodiscard]] QString loadFailure() const { return m_loadFailure; }
 
     // ---- 标准标题画面（QML 渲染）----
     [[nodiscard]] bool defaultTitleVisible() const { return m_defaultTitleVisible; }
@@ -321,6 +323,7 @@ signals:
     // 装载心跳快照变化（loadStage/loadProcessed/loadTotal/loadElapsedMs/loadStalled
     // 五个属性共用一条通知：它们永远来自同一份心跳快照，分开通知只会让 QML 多刷新几次）
     void loadHeartbeatChanged();
+    void loadFailureChanged();
     // 标准标题画面（QML）的显示状态变化
     void defaultTitleVisibleChanged();
     void replacementDisplayChanged();
@@ -402,7 +405,7 @@ private:
     QFutureWatcher<QString> m_csvPrepWatcher;
     QMetaObject::Connection m_csvPrepConn;
     qint64 m_loadChainStartMs = 0;   // 本轮装载起点（进度「已耗时」的时间基准）
-    bool m_hasError = false;   // 最近一次执行出错（状态灯）
+    bool m_hasError = false;   // 最近一次执行出错
     bool m_defaultTitleVisible = false;   // 标准标题画面（QML）是否显示    // ---- 内部：目录解析与分批装载 ----
     bool resolveGameDirs(bool rootTreeReady = false);          // 解析 CSV/ERB 目录（绝对路径 + 实际大小写）
     [[nodiscard]] const DirNode& csvTree();   // 借用根目录快照中的 CSV 子树
@@ -422,9 +425,10 @@ private:
     // 于是「目录里没有 ERB」这类零工作量装载会把调用方永久挂住（刀 56 修的就是它）。
     // m_loadCompletionGen 记录已登记完成的世代：同一代第二次调用是显式错误（只
     // 留痕、不重发），新的一代由 stopAsyncLoad() 推进世代自然作废旧的一次。
-    void completeAsyncLoad(bool ok);
+    void completeAsyncLoad(const QString& failure = {});
+    void setLoadFailure(const QString& failure);
 
-    // ---- 装载心跳（QML 装载遮罩/状态灯的数据源，见 Q_PROPERTY loadStage 等）----
+    // ---- 装载心跳（QML 装载遮罩的数据源，见 Q_PROPERTY loadStage 等）----
     void applyLoadHeartbeat(int stage, const QString& name, int done, int total,
                             qint64 elapsedMs, bool stalled);
     void resetLoadHeartbeat();        // 装载开始/结束复位快照（不留上一局文案）
@@ -437,6 +441,7 @@ private:
     int m_loadProcessed = 0;          // 心跳快照：已处理（口径随阶段单调）
     int m_loadTotal = 0;              // 心跳快照：总数（0 = 未知）
     qint64 m_loadElapsedMs = 0;       // 心跳快照：本轮装载已耗时
+    QString m_loadFailure;            // 最近一次异步装载的失败原因
     bool m_loadStalled = false;       // 心跳快照：阶段/进度停滞
 };
 

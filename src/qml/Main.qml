@@ -276,6 +276,11 @@ ApplicationWindow {
                       : qsTr("从已授权的扫描目录选择游戏"))
                 wrapMode: Text.WordWrap
             }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("游戏中，从靠近右上角的位置向左滑可打开菜单。")
+                wrapMode: Text.WordWrap
+            }
             ListView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -317,6 +322,9 @@ ApplicationWindow {
     // 调用点只用到 .open()/.closed/.destroy()。
     property var activeDialog: null
     property bool hasPresentedGame: false
+    property bool scriptsLoading: false
+    readonly property bool preparingGame: scriptsLoading || gameLibrary.busy
+    property int loadDiagnosticCount: 0
 
     function openLazyDialog(url, props) {
         if (activeDialog) {
@@ -362,7 +370,7 @@ ApplicationWindow {
             openLazyDialog("DebugDialog.qml", { "engine": eraEngine });
     }
     function openDiagnostics(): void {
-        openLazyDialog("DebugDialog.qml", { "engine": eraEngine });
+        openLazyDialog("DebugDialog.qml", { "engine": eraEngine, "diagnosticsOnly": true });
     }
     Connections {
         target: eraEngine
@@ -414,6 +422,15 @@ ApplicationWindow {
     }
     Action { id: actConfig; text: qsTr("配置…"); onTriggered: mainWindow.openConfig() }
     Action { id: actDebug; text: qsTr("打开调试窗口"); enabled: eraEngine.debugMode(); onTriggered: mainWindow.openDebug() }
+    Action {
+        id: actDiagnostics
+        text: mainWindow.loadDiagnosticCount > 0
+              ? qsTr("装载诊断（%1 条）").arg(mainWindow.loadDiagnosticCount)
+              : qsTr("装载诊断")
+        enabled: !mainWindow.preparingGame
+                 && (eraEngine.gameDirectory !== "" || eraEngine.loadFailure !== "")
+        onTriggered: mainWindow.openDiagnostics()
+    }
     Action {
         id: actTitle
         text: qsTr("返回标题")
@@ -504,7 +521,7 @@ ApplicationWindow {
     readonly property var menuActions: ({
         open: actOpen, reload: actReload, reloadFolder: actReloadFolder, reloadFile: actReloadFile,
         saveLog: actSaveLog, copyLog: actCopyLog,
-        config: actConfig, debug: actDebug,
+        config: actConfig, debug: actDebug, diagnostics: actDiagnostics,
         macro01: actMacro01, macro02: actMacro02, macro03: actMacro03,
         macro04: actMacro04, macro05: actMacro05, macro06: actMacro06, macro07: actMacro07,
         title: actTitle,
@@ -574,6 +591,7 @@ ApplicationWindow {
 
             Menu {
                 title: qsTr("帮助(&H)")
+                MenuItem { action: mainWindow.menuActions.diagnostics }
                 MenuItem { action: mainWindow.menuActions.about }
             }
         }
@@ -581,8 +599,7 @@ ApplicationWindow {
 
     // 工具栏占据 header 空间，舞台只缩放到剩余的 contentItem。
     // 移动端顶栏：左侧标题 + 右侧 ☰ 按钮（打开侧滑栏 appDrawer）。
-    // **只在「未呈现游戏」时显示**：游戏跑起来后顶栏只剩占地方（横屏尤甚），
-    // 此时改由右上角半透明 ☰ 浮钮（drawerHandle）+ 右缘滑动打开抽屉。
+    // 游戏呈现后隐藏顶栏。Android 从右侧向内滑打开抽屉，iOS 保留浮钮。
     header: ToolBar {
         id: mobileToolbar
         visible: mainWindow.isMobile && !mainWindow.hasPresentedGame
@@ -607,16 +624,15 @@ ApplicationWindow {
             text: qsTr("☰")
             font.pixelSize: 24
             Accessible.name: qsTr("菜单")
-            enabled: !statusStrip.loading && appDrawer.enabled
+            enabled: appDrawer.enabled
             onClicked: appDrawer.open()
         }
     }
-    // 游戏运行中：顶栏已隐藏，右上角留一个半透明 ☰ 浮钮开抽屉（位置与
-    // 顶栏 ☰ 同角，操作习惯连续）；抽屉打开/装载遮罩在屏时隐藏。
+    // iOS 游戏中保留菜单浮钮。
     ToolButton {
         id: drawerHandle
-        visible: mainWindow.isMobile && mainWindow.hasPresentedGame && !statusStrip.loading
-                 && !appDrawer.visible
+        visible: mainWindow.isMobile && !mainWindow.isAndroid && mainWindow.hasPresentedGame
+                 && appDrawer.enabled && !appDrawer.visible
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 8
@@ -637,19 +653,41 @@ ApplicationWindow {
         }
     }
 
+    // Android 从右上侧向左滑打开菜单。由透明区域接收整次手势，避免脚本在
+    // Drawer 识别滑动前就收到按下事件（如 WAIT、INPUTMOUSEKEY 和脚本按钮）。
+    MouseArea {
+        id: drawerSwipeArea
+        visible: mainWindow.isAndroid && mainWindow.hasPresentedGame && appDrawer.enabled
+                 && !appDrawer.visible && !loadingOverlay.visible && !gamePicker.visible
+        anchors.top: parent.top
+        anchors.right: parent.right
+        width: 56
+        height: 72
+        z: 100
+        preventStealing: true
+
+        property real pressX: 0
+        property real pressY: 0
+        onPressed: event => {
+            pressX = event.x;
+            pressY = event.y;
+        }
+        onReleased: event => {
+            const distance = pressX - event.x;
+            if (distance >= 36 && distance > Math.abs(event.y - pressY))
+                appDrawer.open();
+        }
+    }
+
     // ---- 移动端侧滑栏（导航抽屉）----
-    // 顶栏 ☰ 按钮从右缘整个滑出（取代从前的弹出 Menu）：触屏上条目高、可拖
-    // 边缘关闭、Overlay 遮罩防误触；「设置…」与桌面菜单同为 openSettings()
-    // （SettingsDialog.qml 内容），Android 上不再需要长按/精确定位小弹出菜单。
-    // Drawer 的尺寸/位置由 edge 决定，这里只约束宽度；关闭策略用默认
-    // （点遮罩 / Esc / 拖边缘），条目触发后统一 close()。
     Drawer {
         id: appDrawer
         width: Math.max(0, Math.min(mainWindow.width * 0.84, 360))
         height: mainWindow.height
         edge: Qt.RightEdge
         modal: true
-        interactive: true
+        interactive: enabled
+        dragMargin: mainWindow.isAndroid ? 0 : Application.styleHints.startDragDistance
         padding: 0
 
         contentItem: Flickable {
@@ -665,45 +703,46 @@ ApplicationWindow {
                 width: parent.width
                 spacing: 0
 
-            // 抽屉头：窗口标题（与顶栏同源，装载中显示阶段文案）
-            Label {
-                Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                Layout.topMargin: 14
-                Layout.bottomMargin: 14
-                text: eraEngine.gui.windowTitle || qsTr("Emuera 引擎")
-                color: eraEngine.gui.foreColor
-                font.bold: true
-                elide: Text.ElideRight
-                wrapMode: Text.WordWrap
-            }
-            MenuSeparator { Layout.fillWidth: true }
-            component TouchMenuItem: MenuItem {
-                Layout.fillWidth: true
-                implicitHeight: Math.max(48, implicitContentHeight + topPadding + bottomPadding)
-                onTriggered: appDrawer.close()
-            }
+                // 抽屉头：窗口标题（与顶栏同源，装载中显示阶段文案）
+                Label {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 16
+                    Layout.rightMargin: 16
+                    Layout.topMargin: 14
+                    Layout.bottomMargin: 14
+                    text: eraEngine.gui.windowTitle || qsTr("Emuera 引擎")
+                    color: eraEngine.gui.foreColor
+                    font.bold: true
+                    elide: Text.ElideRight
+                    wrapMode: Text.WordWrap
+                }
+                MenuSeparator { Layout.fillWidth: true }
+                component TouchMenuItem: MenuItem {
+                    Layout.fillWidth: true
+                    implicitHeight: Math.max(48, implicitContentHeight + topPadding + bottomPadding)
+                    onTriggered: appDrawer.close()
+                }
 
-            TouchMenuItem { action: mainWindow.menuActions.open }
-            TouchMenuItem { action: mainWindow.menuActions.reload; enabled: eraEngine.gameDirectory !== "" }
-            TouchMenuItem { action: mainWindow.menuActions.title; enabled: eraEngine.gameDirectory !== "" }
-            MenuSeparator { Layout.fillWidth: true }
-            // 设置入口：SettingsDialog（字体/颜色/帧率…），与桌面菜单同源
-            TouchMenuItem { action: mainWindow.menuActions.settings }
-            TouchMenuItem { action: mainWindow.menuActions.config }
-            TouchMenuItem { action: mainWindow.menuActions.debug; visible: !mainWindow.isAndroid }
-            TouchMenuItem { action: mainWindow.menuActions.about }
-            MenuSeparator { Layout.fillWidth: true }
-            TouchMenuItem { action: mainWindow.menuActions.history }
-            TouchMenuItem { action: mainWindow.menuActions.bottom }
-            TouchMenuItem { action: mainWindow.menuActions.saveLog; visible: !mainWindow.isAndroid }
-            TouchMenuItem { action: mainWindow.menuActions.quit }
+                TouchMenuItem { action: mainWindow.menuActions.open }
+                TouchMenuItem { action: mainWindow.menuActions.reload; enabled: eraEngine.gameDirectory !== "" }
+                TouchMenuItem { action: mainWindow.menuActions.title; enabled: eraEngine.gameDirectory !== "" }
+                MenuSeparator { Layout.fillWidth: true }
+                // 设置入口：SettingsDialog（字体/颜色/帧率…），与桌面菜单同源
+                TouchMenuItem { action: mainWindow.menuActions.settings }
+                TouchMenuItem { action: mainWindow.menuActions.config }
+                TouchMenuItem { action: mainWindow.menuActions.debug; visible: !mainWindow.isAndroid }
+                TouchMenuItem { action: mainWindow.menuActions.diagnostics }
+                TouchMenuItem { action: mainWindow.menuActions.about }
+                MenuSeparator { Layout.fillWidth: true }
+                TouchMenuItem { action: mainWindow.menuActions.history }
+                TouchMenuItem { action: mainWindow.menuActions.bottom }
+                TouchMenuItem { action: mainWindow.menuActions.saveLog; visible: !mainWindow.isAndroid }
+                TouchMenuItem { action: mainWindow.menuActions.quit }
             }
         }
 
         // 侧滑栏在装载期间禁止拉开（与原弹出菜单一致：避免装载途中重载/换游戏）
-        enabled: !statusStrip.loading
+        enabled: mainWindow.isMobile && !mainWindow.preparingGame
     }
 
     // ---- 控制台（渲染层）：逻辑舞台 + 等比缩放呈现 ----
@@ -714,37 +753,31 @@ ApplicationWindow {
     //   * 舞台 > 窗口（Android 竖屏、小窗）：整体缩小显示，内容不重排、不丢行；
     //   * 舞台 < 窗口（桌面放大/平板）：整体放大（不设上限）。
     // 窗口尺寸本身只由 C++ WindowController 设置（QML 不绑 width/height）。
-    ColumnLayout {
+    Item {
+        id: gameViewport
         anchors.fill: parent
-        spacing: 0
-        Item {
-            id: gameViewport
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            // Android normally resizes the window above the keyboard. Keep the
-            // viewport clipped so the scaled stage cannot draw over the chrome.
-            clip: true
+        // Android 键盘弹出时，舞台缩放到剩余视口。
+        clip: true
 
-            // 逻辑舞台：尺寸与位置都由 C++ 配置 + 本视口推导，绝不按窗口重排
-            Stage {
-                id: gameStage
-                objectName: "gameStage"
-                stageWidth: windowController.stageWidth
-                stageHeight: windowController.stageHeight
+        Stage {
+            id: gameStage
+            objectName: "gameStage"
+            stageWidth: windowController.stageWidth
+            stageHeight: windowController.stageHeight
 
-                EraRender {
-                    id: eraRender
-                    anchors.fill: parent
-                    engine: eraEngine
-                }
+            EraRender {
+                id: eraRender
+                anchors.fill: parent
+                engine: eraEngine
             }
+        }
 
         // 未装载时在屏幕空间显示操作，不随游戏舞台缩小。
         Column {
             anchors.centerIn: parent
             width: Math.max(0, Math.min(gameViewport.width - 32, 360))
             spacing: 16
-            visible: eraEngine.gameDirectory === "" && !statusStrip.loading
+            visible: eraEngine.gameDirectory === "" && !mainWindow.preparingGame
                      && !mainWindow.hasPresentedGame
             Label {
                 width: parent.width
@@ -760,131 +793,11 @@ ApplicationWindow {
                 onClicked: actOpen.trigger()
             }
         }
+    }
 
-
-        }
-
-        // ---- 音频播放维护层（QML 按 C++ 登记的管线数量维护播放器）----
-        AudioPlayers {
-            id: audioPlayers
-            audio: eraEngine.audio
-        }
-
-        // ---- 底部「红绿灯」状态条 ----
-        // 状态条占据布局最下方；每个灯一个含义，
-        // 悬浮（Hover）弹出 ToolTip 说明。灯亮/灭 = 该状态此刻是否成立。
-        Item {
-            id: statusStrip
-            Layout.fillWidth: true
-            Layout.preferredHeight: mainWindow.isAndroid ? 24 : 12
-            Layout.alignment: Qt.AlignBottom
-            implicitHeight: 12
-
-            property bool loading: false      // 脚本装载中
-            property bool errorState: eraEngine.hasError
-            property int warningCount: 0      // 装载告警条数
-            // 装载进度/阶段：**直接绑 C++ 的装载心跳快照**（EraEngine 的
-            // loadStage/loadProcessed/loadTotal/loadElapsedMs/loadStalled）。
-            // 心跳每秒一次、阶段名与计数同源，因此 UI 不会自相矛盾，也不会
-            // 在「解析/合并」交错时来回闪。真机上装载是分钟级（SAF 元数据往返
-            // 每次约 50ms），没有这份快照时整段只能显示一行不动的「正在装载脚本…」。
-            readonly property int loadDone: eraEngine.loadProcessed
-            readonly property int loadTotal: eraEngine.loadTotal
-            readonly property bool loadStalled: eraEngine.loadStalled
-            readonly property bool waiting: eraEngine.console.waitingInput
-            readonly property int audioChannels: audioPlayers.activeChannels
-
-            Rectangle {
-                anchors.fill: parent
-                radius: height / 2
-                color: Qt.rgba(0, 0, 0, 0.5)
-                border.width: 1
-                border.color: Qt.rgba(1, 1, 1, 0.15)
-            }
-
-            Row {
-                id: lightRow
-                anchors.centerIn: parent
-                spacing: 5
-
-                // ① 错误：最近一次执行/装载出错
-                StatusLight {
-                    litColor: "#e0483c"
-                    lit: statusStrip.errorState
-                    label: qsTr("错误")
-                    detail: lit ? qsTr("最近一次执行出错") : qsTr("正常")
-                }
-                // ② 载入：正在装载脚本
-                StatusLight {
-                    litColor: "#e0c040"
-                    lit: statusStrip.loading
-                    label: qsTr("载入")
-                    detail: lit
-                            ? (eraEngine.loadStage !== ""
-                               ? qsTr("装载：%1").arg(eraEngine.loadStage)
-                               : qsTr("正在装载脚本"))
-                            : qsTr("空闲")
-                }
-                // ③ 等待输入：脚本停在 INPUT 等玩家操作
-                StatusLight {
-                    litColor: "#48c048"
-                    lit: statusStrip.waiting
-                    label: qsTr("等待输入")
-                    detail: lit ? qsTr("等待：%1").arg(eraEngine.console.inputKind)
-                                : qsTr("脚本运行中")
-                }
-                // ④ 音频：有音频管线正在出声
-                StatusLight {
-                    litColor: "#48a0e0"
-                    lit: statusStrip.audioChannels > 0
-                    label: qsTr("音频")
-                    detail: lit ? qsTr("播放中：%1 路").arg(statusStrip.audioChannels)
-                                : qsTr("静音")
-                }
-                // ⑤ 装载告警：解析期告警条数；点击可查看完整的文件/行/列文本
-                StatusLight {
-                    id: warningLight
-                    litColor: "#e08a30"
-                    lit: statusStrip.warningCount > 0
-                    label: qsTr("装载告警")
-                    detail: statusStrip.warningCount > 0
-                            ? qsTr("%1 条（点击查看）").arg(statusStrip.warningCount) : qsTr("无")
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: statusStrip.warningCount > 0
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: mainWindow.openDiagnostics()
-                    }
-                }
-            }
-        }
-
-
-
-
-    } // ColumnLayout：状态条始终位于游戏视口下方
-
-    // 状态灯（最小尺寸圆点；悬浮显示含义 + 当前状态）
-    component StatusLight: Rectangle {
-        id: light
-        property color litColor: "#48c048"
-        property bool lit: false
-        property string label: ""
-        property string detail: ""
-
-        width: 7
-        height: 7
-        radius: width / 2
-        color: lit ? litColor : Qt.rgba(1, 1, 1, 0.16)
-        border.width: 1
-        border.color: lit ? Qt.rgba(1, 1, 1, 0.6) : Qt.rgba(1, 1, 1, 0.22)
-
-        HoverHandler {
-            id: hover
-        }
-        ToolTip.visible: hover.hovered
-        ToolTip.delay: 200
-        ToolTip.text: light.label + "：" + light.detail
+    // ---- 音频播放维护层（QML 按 C++ 登记的管线数量维护播放器）----
+    AudioPlayers {
+        audio: eraEngine.audio
     }
 
     // ---- 快捷键：全屏/窗口化切换（执行在 C++ WindowController）----
@@ -935,14 +848,16 @@ ApplicationWindow {
     Connections {
         target: eraEngine
         // 装载「阶段 / 进度 / 已耗时 / 停滞」全部由 C++ 心跳快照驱动
-        // （见 statusStrip 的只读属性与 EraEngine 的 loadStage/… 属性），
-        // 这里只维护 UI 的开关与装载完成后要发生的事。
+        function onGameDirectoryChanged() {
+            mainWindow.loadDiagnosticCount = 0;
+        }
         function onScriptsLoadStarted() {
-            statusStrip.loading = true;
+            mainWindow.scriptsLoading = true;
+            mainWindow.loadDiagnosticCount = 0;
         }
         function onScriptsLoaded(ok) {
-            statusStrip.loading = false;
-            statusStrip.warningCount = eraEngine.parseWarnings().length;
+            mainWindow.loadDiagnosticCount = eraEngine.parseWarnings().length;
+            mainWindow.scriptsLoading = false;
             if (ok) {
                 mainWindow.hasPresentedGame = true;
                 eraEngine.runSystem();
@@ -953,23 +868,27 @@ ApplicationWindow {
     // ---- 装载进度遮罩 ----
     // 异步装载期间 GUI 线程是活的（可以在后台解析的同时重绘），但仍然需要
     // 明确告知「正在装载 + 进度」，否则用户面对黑屏会以为卡死。
-    // 遮罩只在装载时出现，装载完成后自动消失（statusStrip.loading）。
+    // 装载失败时原位展示原因和恢复入口。
     Rectangle {
         id: loadingOverlay
         anchors.fill: parent
         z: 5000
-        visible: statusStrip.loading || gameLibrary.busy
+        readonly property bool failed: !mainWindow.preparingGame && eraEngine.loadFailure !== ""
+        visible: mainWindow.preparingGame || failed
         color: Qt.rgba(0, 0, 0, 0.55)
+
+        MouseArea { anchors.fill: parent }
 
         Column {
             anchors.centerIn: parent
             width: Math.max(0, Math.min(parent.width - 32, 320))
             spacing: 12
+            visible: mainWindow.preparingGame
 
             Text {
                 objectName: "loadingMessage"
                 width: parent.width
-                visible: statusStrip.loading && text !== ""
+                visible: mainWindow.scriptsLoading && text !== ""
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
@@ -1013,12 +932,52 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 text: {
                     let s = qsTr("已耗时 %1 秒").arg(Math.floor(eraEngine.loadElapsedMs / 1000))
-                    if (statusStrip.loadStalled)
+                    if (eraEngine.loadStalled)
                         s += "\n" + qsTr("进度长时间无变化：可能卡在文件访问，或被系统冻结（请保持屏幕点亮）")
                     return s
                 }
-                color: statusStrip.loadStalled ? "#e0c040" : "#999999"
+                color: eraEngine.loadStalled ? "#e0c040" : "#999999"
                 font.pixelSize: 13
+            }
+        }
+
+        Column {
+            anchors.centerIn: parent
+            width: Math.max(0, Math.min(parent.width - 32, 480))
+            spacing: 12
+            visible: loadingOverlay.failed
+
+            Text {
+                width: parent.width
+                text: qsTr("装载失败")
+                horizontalAlignment: Text.AlignHCenter
+                color: "white"
+                font.pixelSize: 20
+            }
+            Text {
+                width: parent.width
+                text: eraEngine.loadFailure
+                textFormat: Text.PlainText
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                elide: Text.ElideRight
+                maximumLineCount: 3
+                color: "white"
+            }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 8
+
+                Button {
+                    text: actOpen.text
+                    height: mainWindow.isMobile ? Math.max(48, implicitHeight) : implicitHeight
+                    onClicked: actOpen.trigger()
+                }
+                Button {
+                    text: qsTr("查看诊断")
+                    height: mainWindow.isMobile ? Math.max(48, implicitHeight) : implicitHeight
+                    onClicked: actDiagnostics.trigger()
+                }
             }
         }
     }

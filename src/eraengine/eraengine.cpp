@@ -492,7 +492,7 @@ EraEngine::EraEngine(QObject *parent)
 		// 扩展（C++ 控制端），QML 按 pool.capacity() 维护对应数量的播放器。
 		extCtx.audio.pool = &m_audio;
 		m_audio.setSoundPipelines(extCtx.audio.soundPipelines);
-		// 执行错误 -> 状态灯（QML 读 hasError）+ 控制台一行（见 reportExecutionError）
+		// 执行错误 -> 错误状态 + 控制台一行（见 reportExecutionError）
 		connect(&m_executionEngine, &ExecutionEngine::errorOccurred,
 		        this, &EraEngine::reportExecutionError);
 		m_expressionEvaluator.setHtmlPrintedProvider(
@@ -976,7 +976,8 @@ void EraEngine::reload()
 {
         stopAsyncLoad();
         clearLoadedGame();
-		setHasError(false);   // 重新装载 -> 清掉上一次的错误灯
+        setLoadFailure({});
+		setHasError(false);   // 重新装载 -> 清掉上一次的错误状态
 		// 上一局脚本可能 QUIT 过：不清掉会残留 Halt/quitRequested 把新局锁死
 		m_processState.clearQuitRequest();
 		// QUIT_AND_RESTART 系的重启标志同理：本次 reload 就是「重启」本身的执行，
@@ -1043,6 +1044,7 @@ void EraEngine::closeGame()
 				return;
 		}
         stopAsyncLoad();
+        setLoadFailure({});
 		qInfo() << "[EraEngine] closeGame: 卸载当前游戏并释放内存";
 		setHasError(false);
 		m_processState.requestHalt();        // 停掉执行链（若还在跑）
@@ -1758,8 +1760,9 @@ void EraEngine::reloadAsync()
         // 新会话必须先完整终止旧 loader/语义任务，再清空旧 AST 和变量表。
         stopAsyncLoad();
         clearLoadedGame();
+        setLoadFailure({});
 		if (m_gameDirectory.isEmpty()) {
-				completeAsyncLoad(false);
+				completeAsyncLoad(tr("未选择游戏目录。"));
 				return;
 		}
 		// ---- 与同步 reload() 完全对齐的「重新开始」复位 ----
@@ -1769,7 +1772,7 @@ void EraEngine::reloadAsync()
 		//   ② execState 停在 Halt —— 上一局 QUIT/closeGame 后 run() 第一圈
 		//      isRunning()==false 直接退出，标题永不出现，控制台也不请求输入，
 		//      于是输入被拒（ConsoleBackend::submitInput 报 kind "" / 等待中 false）。
-		setHasError(false);                  // 清掉上一次的错误灯
+		setHasError(false);                  // 清掉上一次的错误状态
 		m_processState.clearQuitRequest();   // 清掉上一局的 QUIT 请求
         m_processState.clearRestartRequest();
         // 构建期间保持 Halt；完整发布后再允许脚本执行。
@@ -1787,7 +1790,7 @@ void EraEngine::reloadAsync()
                 m_csvDir.clear();
                 m_erbDir.clear();
                 setHasError(true);
-                completeAsyncLoad(false);
+                completeAsyncLoad(tr("游戏目录缺少 CSV 或 ERB 子目录。"));
                 return;
             }
         }
@@ -1796,7 +1799,7 @@ void EraEngine::reloadAsync()
         const qint64 prepStartMs = QDateTime::currentMSecsSinceEpoch();
         m_loadChainStartMs = prepStartMs;
         m_asyncLoadActive = true; // Includes root scan, main-thread setup and CSV preparation.
-		// 装载遮罩（loadingOverlay）的 visible 是 statusStrip.loading，而它只在
+		// 装载遮罩由 QML 的 scriptsLoading 控制，而它只在
 		// scriptsLoadStarted 时打开 —— CSV 准备现在跑在后台、紧接着才是 ERB，
 		// 这个信号必须**提前到准备开始时**发，否则这几十秒是全黑屏（此前同步版
 		// 主线程被占住同样看不到遮罩）。startErbLoadAsync 里不再重复发。
@@ -1836,7 +1839,7 @@ void EraEngine::reloadAsync()
 				if (!ok) {
 						qWarning() << QCoreApplication::translate("LoadWarnings", "[EraEngine] 异步装载失败：脚本装载未完成（详见上面的 [ErbLoader]/[load] 日志）");
 						loadFinishedHook();
-						completeAsyncLoad(false);
+						completeAsyncLoad(tr("无法读取或装载 ERB 脚本。"));
 						return;
 				}
 				// 收尾（声明定稿 → 全体脚本就地定型/重绑 → 诊断）由 markLoadComplete
@@ -1859,7 +1862,7 @@ void EraEngine::reloadAsync()
 				// 负责）：期间若有新的 loadAsync（世代 +1），本次完成即被丢弃 ——
 				// 与原「语义阶段」相同的取消语义，只是不再有后台线程/future。
 				// m_completingLoad 让 isLoadingScripts() 在收尾窗口内仍报「正在装载」。
-				completeAsyncLoad(true);
+				completeAsyncLoad();
 		});
 
         emit scriptsLoadStarted();
@@ -1879,7 +1882,7 @@ void EraEngine::reloadAsync()
             // resource consumers and must remain on the main thread. Reuse the
             // snapshot instead of scanning again in resolveGameDirs().
             if (!resolveGameDirs(true)) {
-                completeAsyncLoad(false);
+                completeAsyncLoad(tr("找不到游戏的 CSV 或 ERB 子目录，请检查目录和访问权限。"));
                 return;
             }
             loadConfigFiles();
@@ -1897,7 +1900,7 @@ void EraEngine::reloadAsync()
                 const QString csvError = m_csvPrepWatcher.result();
                 if (!csvError.isEmpty()) {
                     reportExecutionError(csvError);
-                    completeAsyncLoad(false);
+                    completeAsyncLoad(csvError);
                     return;
                 }
                 m_scriptProcessor.clear();
@@ -1930,6 +1933,13 @@ void EraEngine::updateRootScanProgress(quint64 generation)
     });
 }
 
+void EraEngine::setLoadFailure(const QString& failure)
+{
+    if (m_loadFailure == failure) return;
+    m_loadFailure = failure;
+    emit loadFailureChanged();
+}
+
 // ---------------------------------------------------------------------------
 // 异步装载的完成发布（唯一入口）
 //
@@ -1946,7 +1956,7 @@ void EraEngine::updateRootScanProgress(quint64 generation)
 // 丢弃 —— 所以「谁来发完成信号」由状态（世代 + 已登记世代）保证，而不是靠每
 // 个 return 前记得发一次。
 // ---------------------------------------------------------------------------
-void EraEngine::completeAsyncLoad(bool ok)
+void EraEngine::completeAsyncLoad(const QString& failure)
 {
 		const quint64 generation = m_loadGeneration;
 		if (m_loadCompletionGen == generation) {
@@ -1956,10 +1966,13 @@ void EraEngine::completeAsyncLoad(bool ok)
 		}
 		m_loadCompletionGen = generation;
 		m_completingLoad = true;
-		QTimer::singleShot(0, this, [this, generation, ok]() {
+		QTimer::singleShot(0, this, [this, generation, failure]() {
 				if (generation != m_loadGeneration) return;   // 新的一代接管：丢弃
                 m_completingLoad = false;
                 m_asyncLoadActive = false;
+                const bool ok = failure.isEmpty();
+                setLoadFailure(failure);
+                if (generation != m_loadGeneration) return;
 				if (ok) m_processState.setExecState(ExecState::Continue);
 				emit scriptsLoaded(ok);
 				// QML 的 onScriptsLoaded 已把遮罩收起，这里复位快照不会闪
@@ -2008,7 +2021,8 @@ QStringList EraEngine::parseDiagnosticTexts() const
         if (isLoadingScripts()) return {};
         QStringList result;
         const auto& diagnostics = m_parseTable.parseDiagnostics().all();
-        result.reserve(diagnostics.size());
+        result.reserve(diagnostics.size() + 1);
+        if (!m_loadFailure.isEmpty()) result.append(m_loadFailure);
         for (const ParseDiagnostic& diagnostic : diagnostics)
                 result.append(diagnostic.toString());
         return result;

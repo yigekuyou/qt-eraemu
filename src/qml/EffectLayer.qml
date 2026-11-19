@@ -123,6 +123,13 @@ Item {
         function onWidthChanged() { layer.syncGeometry(); }
         function onHeightChanged() { layer.syncGeometry(); }
     }
+    // 宿主尺寸变化（窗口缩放、布局）也要重定位：Whole 是铺满宿主。
+    Connections {
+        target: layer.parent
+        ignoreUnknownSignals: true
+        function onWidthChanged() { layer.syncGeometry(); }
+        function onHeightChanged() { layer.syncGeometry(); }
+    }
 
     // live=false 时由调用方显式触发重捕获（例如新文本落地、精灵帧变化）。
     function refresh() {
@@ -139,10 +146,16 @@ Item {
         live: layer.layerLive
         // Rect 不能只隐藏一块内容，只能覆盖；Whole/Image 用替换语义。
         hideSource: layer.targetKind !== EffectController.Rect
-        textureSize: layer.renderScale === 1
-                     ? Qt.size(0, 0)
-                     : Qt.size(Math.max(1, Math.round(layer.width * layer.renderScale)),
-                               Math.max(1, Math.round(layer.height * layer.renderScale)))
+    }
+
+    // 捕获分辨率：renderScale==1 时不设，交给 Qt 用源尺寸（显式 Qt.size(0,0)
+    // 会被当成字面 0×0，得到空纹理 —— 效果就是整块黑）。
+    Binding {
+        target: capture
+        property: "textureSize"
+        when: layer.renderScale !== 1 && layer.width > 0 && layer.height > 0
+        value: Qt.size(Math.max(1, Math.round(layer.width * layer.renderScale)),
+                       Math.max(1, Math.round(layer.height * layer.renderScale)))
     }
 
     // ---- 效果：stub 用 MultiEffect（无需 qsb）----
@@ -155,12 +168,32 @@ Item {
         saturation: -1.0
     }
 
-    // ---- 效果：自写 shader（需要 .qsb；工具链未就绪时保持不可见）----
+    // ---- 效果：自写 shader（需要 .qsb）----
+    // 通用 uniform 槽位：QML 无法在运行时新增属性，而 ShaderEffect 只把**已声明的**
+    // 属性映射成 uniform，所以参数化 shader 必须用这几个固定名字：
+    //   float intensity / amount / aux0 / aux1，vec4 vec0
+    // 描述符 params 里的同名键会写进这些槽位（见 Component.onCompleted）。
+    // shader 没声明某个名字也无害，Qt 忽略多余属性。
     ShaderEffect {
         id: shaderEffect
         anchors.fill: parent
         visible: layer.mode === "shader" && layer.shaderUrl !== ""
         fragmentShader: layer.shaderUrl
         property variant source: capture
+
+        // 用声明式绑定而不是 onCompleted 里赋值：delegate 的 descriptor 可能晚于
+        // ShaderEffect 完成才赋值，命令式写法会读到默认空 map（且不会再重试）。
+        readonly property var fxParams: layer.descriptor.params || ({})
+
+        property real intensity: fxParams.intensity !== undefined ? Number(fxParams.intensity) : 0
+        property real amount: fxParams.amount !== undefined ? Number(fxParams.amount) : 0
+        property real aux0: fxParams.aux0 !== undefined ? Number(fxParams.aux0) : 0
+        property real aux1: fxParams.aux1 !== undefined ? Number(fxParams.aux1) : 0
+        property vector4d vec0: {
+            const v = fxParams.vec0;
+            if (v && v.length === 4)
+                return Qt.vector4d(Number(v[0]), Number(v[1]), Number(v[2]), Number(v[3]));
+            return Qt.vector4d(0, 0, 0, 0);
+        }
     }
 }

@@ -1740,6 +1740,15 @@ int run_control_flow(int argc, char** argv) {
     run("CASE string relation", {"SELECTCASE \"abc\"", "CASE IS > \"zzz\"", "CHECK = 999", "CASE IS < \"def\"", "CHECK = 1", "ENDSELECT"}, 1);
     run("CASE quoted TO", {"SELECTCASE \"A TO B\"", "CASE \"X TO Y\"", "CHECK = 999", "CASE \"A TO B\"", "CHECK = 1", "ENDSELECT"}, 1);
     run("CASE string range", {"SELECTCASE \"m\"", "CASE \"a\" TO \"c\"", "CHECK = 999", "CASE \"j\" TO \"z\"", "CHECK = 1", "ENDSELECT"}, 1);
+    run("bound IF/ELSEIF preserves string index side effects and short circuit", {
+        "LOCALS:0 '= \"字😀\"", "LOCAL = 0",
+        "IF LOCALS:(LOCAL++) == \"miss\" && LOCAL++", "CHECK = 999",
+        "ELSEIF LOCALS:0 == \"字😀\" || LOCAL++", "CHECK = LOCAL", "ENDIF"}, 1);
+    run("literal and dynamic regex patterns preserve replacement and counts", {
+        "LOCALS:0 '= \"猫犬猫\"", "LOCALS:1 '= \"犬\"",
+        "LOCALS:2 '= REPLACE(LOCALS:0, \"猫\", \"羊\")",
+        "IF LOCALS:2 == \"羊犬羊\"",
+        "CHECK = STRCOUNT(LOCALS:0, \"[猫]\") * 10 + STRCOUNT(LOCALS:0, LOCALS:1)", "ENDIF"}, 21);
     run("bare RETURN clears RESULT", {"CALL FIRST", "CALL SECOND", "CHECK = RESULT", "RETURN", "@FIRST", "RETURN 9", "@SECOND", "RETURN"}, 0);
     // C# ordinary CALL natural return writes RESULT = 0; only method frames
     // preserve the caller's RESULT while returning their typed default value.
@@ -3420,6 +3429,38 @@ static void testStaticTransfersAfterReload() {
     run(7);
 }
 
+static void testLiteralSelectAfterReload() {
+    Harness h;
+    const QString script = QStringLiteral("select.ERB");
+    const auto load = [&](bool dynamic) {
+        h.load(script, {"@MAIN", "SELECTCASE RESULTS",
+            dynamic ? "CASE RESULTS:1" : "CASE \"字😀\", \"\"",
+            "RETURN 10", "CASE \"字😀\"", "RETURN 20",
+            "CASE \"A\"", "RETURN 30", "CASE \"b\"", "RETURN 40",
+            "CASE \"c\"", "RETURN 50", "CASE \"d\"", "RETURN 60",
+            "CASE \"e\"", "RETURN 70", "CASEELSE", "RETURN 80", "ENDSELECT"});
+        h.table.markLoadComplete();
+    };
+    const auto expect = [&](const QString& value, int expected) {
+        h.storage.setGlobalStr1D("RESULTS", 0, value, eravar::kGlobalScope);
+        h.table.setEntryPoint(QStringLiteral("MAIN"));
+        check(h.runner.runToCompletion() == ExecState::Halt && h.errors.isEmpty(),
+              "SELECTCASE completes");
+        checkInt(h.storage.getResult(0), expected, "SELECTCASE matches the first applicable arm");
+    };
+    load(false);
+    const auto* select = h.table.lineAt(script, 1);
+    check(select && select->literalSelect(), "large literal SELECTCASE has a load-time lookup");
+    expect(QStringLiteral("字😀"), 10);
+    expect(QString(), 10);
+    expect(QStringLiteral("a"), 80);
+    check(h.table.beginIncrementalLoad(), "reopen literal SELECTCASE script");
+    load(true);
+    select = h.table.lineAt(script, 1);
+    check(select && !select->literalSelect(), "replacement with a dynamic CASE uses ordered evaluation");
+    expect(QStringLiteral("字😀"), 20);
+}
+
 int run_goto_label_lookup(int argc, char** argv) {
     QCoreApplication app(argc, argv);
 
@@ -3429,6 +3470,7 @@ int run_goto_label_lookup(int argc, char** argv) {
     testFirstGotoLabelUnit();
     testTableAndExecution();
     testStaticTransfersAfterReload();
+    testLiteralSelectAfterReload();
     testSameNameAcrossScripts();
     testA();
     testB();

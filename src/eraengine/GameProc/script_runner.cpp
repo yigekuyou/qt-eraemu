@@ -413,11 +413,12 @@ bool ScriptRunner::executeDiagnosticCommand(const LogicalLine& line) {
     }
     if (line.runnerInstruction == RunnerInstruction::Other)
         return m_engine->executeInstruction(line, m_table->executionScopeId());
-    if (!m_table->script(m_table->currentScript())) {
+    const ScriptData* sd = m_table->script(m_table->currentScript());
+    if (!sd) {
         captureDiagnosticError(QStringLiteral("Runner instruction requires a loaded current script"));
         return false;
     }
-    return executeLine(line) == ExecState::Continue;
+    return executeLine(line, sd) == ExecState::Continue;
 }
 
 void ScriptRunner::saveCurrentState() {
@@ -681,7 +682,7 @@ bool ScriptRunner::stepOnce() {
     const quint64 errorEpochBefore = m_errorEpoch;
     ExecState r = ExecState::Continue;
     try {
-        r = executeLine(line);
+        r = executeLine(line, sd);
     } catch (const std::exception& error) {
         // 对齐 C# DoScript 的 CodeEE 出口：TRY 只捕获「目标不存在」，其余运行期
         // 异常不能静默吞掉。这里补上脚本位置和原始异常，便于定位 REF/FORM 等
@@ -788,8 +789,10 @@ bool ScriptRunner::evalCondition(const LogicalLine& line, bool& out) {
     // 错误地按全局域查询。
     const eravar::ScopeId scope = line.conditionNeedsScope
         ? m_currentScopeId : eravar::kGlobalScope;
-    const QVariant value = getEvaluator().evaluate(*line.condition, m_storage,
-                                                     baseData(), scope);
+    auto& evaluator = getEvaluator();
+    const QVariant value = line.conditionValidated && m_table->isBoundOrLater()
+        ? evaluator.evaluateValidated(*line.condition, m_storage, baseData(), scope)
+        : evaluator.evaluate(*line.condition, m_storage, baseData(), scope);
     if (!value.isValid()) {
         m_state->setErrorState();
         reportError(QStringLiteral("条件表达式求值失败：%1").arg(line.raw.trimmed()));
@@ -808,12 +811,8 @@ bool ScriptRunner::evalCondition(const LogicalLine& line, bool& out) {
 // ---------------------------------------------------------------------------
 
 
-ExecState ScriptRunner::executeLine(const LogicalLine& line) {
+ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* sd) {
     const QString script = m_table->currentScript();
-    const ScriptData* sd = m_table->script(script);
-    if (!sd) {
-        return ExecState::Error;
-    }
     const int pc = m_table->currentLine();
     if (line.isError || !line.argument.typeOk) {
         m_state->setErrorState();
@@ -905,22 +904,21 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
     // 指令名在装载期已经分类；执行期只消费 enum，避免重复字符串比较。
     switch (line.runnerInstruction) {
     case RunnerInstruction::If: {
-        const QList<int> branches = jumpmark::ifBranches(sd, pc);
         bool taken = false, condition = false;
         if (evalCondition(line, condition) && condition) {
             taken = true;
             advance();
         } else {
-            for (const int branch : branches) {
-                const auto* candidate = m_table->lineAt(script, branch);
-                if (!candidate) continue;
-                if (candidate->runnerInstruction == RunnerInstruction::Else) {
+            for (const int branch : jumpmark::ifBranches(sd, pc)) {
+                if (branch < 0 || branch >= sd->lines.size()) continue;
+                const LogicalLine& candidate = sd->lines.at(branch);
+                if (candidate.runnerInstruction == RunnerInstruction::Else) {
                     taken = true;
                     gotoLine(branch + 1);
                     break;
                 }
                 bool branchCondition = false;
-                if (evalCondition(*candidate, branchCondition) && branchCondition) {
+                if (evalCondition(candidate, branchCondition) && branchCondition) {
                     taken = true;
                     gotoLine(branch + 1);
                     break;
@@ -938,18 +936,28 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line) {
         advance();
         return ExecState::Continue;
     case RunnerInstruction::SelectCase: {
-        QVariant value;
         auto& evaluator = getEvaluator();
-        const auto ast = line.condition ? line.condition
-            : (!line.arguments.isEmpty() ? line.arguments.first().ast : QSharedPointer<ExpressionNode>());
+        const auto* ast = line.condition ? line.condition.data()
+            : (!line.arguments.isEmpty() ? line.arguments.first().ast.data() : nullptr);
         if (!ast) throw std::runtime_error("SELECTCASE operand has no load-time AST");
-        value = evaluator.evaluate(*ast, m_storage, baseData(), m_currentScopeId);
+        const bool bound = m_table->isBoundOrLater();
+        const QVariant value = line.conditionValidated && bound
+            ? evaluator.evaluateValidated(*ast, m_storage, baseData(), m_currentScopeId)
+            : evaluator.evaluate(*ast, m_storage, baseData(), m_currentScopeId);
         const bool stringValue = isStringValue(value);
+        const QString text = stringValue ? stringText(value) : QString();
+        const qint64 number = stringValue ? 0 : value.toLongLong();
+        if (stringValue && bound) {
+            if (const LineExtras* lookup = line.literalSelect()) {
+                gotoLine(lookup->literalSelectTargets.value(text, lookup->literalSelectDefault));
+                return ExecState::Continue;
+            }
+        }
         for (const int caseLine : jumpmark::ifBranches(sd, pc)) {
-            const auto* candidate = m_table->lineAt(script, caseLine);
-            if (!candidate) continue;
-            if (candidate->runnerInstruction == RunnerInstruction::CaseElse
-                || caseMatches(*candidate, value, stringValue)) {
+            if (caseLine < 0 || caseLine >= sd->lines.size()) continue;
+            const LogicalLine& candidate = sd->lines.at(caseLine);
+            if (candidate.runnerInstruction == RunnerInstruction::CaseElse
+                || caseMatches(candidate, stringValue, text, number)) {
                 gotoLine(caseLine + 1);
                 return ExecState::Continue;
             }
@@ -2846,14 +2854,12 @@ int ScriptRunner::findGotoLabelInFunction(const QString& label) const {
 // 字符串 SELECTCASE 走字符串比较；数值走整数比较。
 // ---------------------------------------------------------------------------
 
-bool ScriptRunner::caseMatches(const LogicalLine& caseLine,
-                               const QVariant& valueVar, bool valueIsStr)
+bool ScriptRunner::caseMatches(const LogicalLine& caseLine, bool valueIsStr,
+                               const QString& valueStr, qint64 valueInt)
 {
     if (!caseLine.caseCacheReady) throw std::runtime_error("CASE has no load-time clauses");
 
     ExpressionEvaluator& ev = getEvaluator();
-    // perf：SELECTCASE 值只转一次字符串（此前每个 CASE 臂都 toString 一次）
-    const QString valueStr = valueIsStr ? stringText(valueVar) : QString();
     const auto evalClause = [&](const CaseClause& clause, bool right) -> QVariant {
         const auto& ast = right ? clause.astB : clause.astA;
         if (!ast) throw std::runtime_error("CASE clause has no load-time AST");
@@ -2862,23 +2868,29 @@ bool ScriptRunner::caseMatches(const LogicalLine& caseLine,
         return value;
     };
 
-    const auto compare = [&](const QVariant& lhs, const QVariant& rhs) {
-        if (valueIsStr) return QString::compare(stringText(lhs), stringText(rhs), Qt::CaseSensitive);
-        const qint64 l = lhs.toLongLong(), r = rhs.toLongLong();
-        return l < r ? -1 : l > r ? 1 : 0;
+    const auto compare = [&](const QVariant& rhs) {
+        if (valueIsStr) return QString::compare(valueStr, stringText(rhs), Qt::CaseSensitive);
+        const qint64 number = rhs.toLongLong();
+        return valueInt < number ? -1 : valueInt > number ? 1 : 0;
     };
     for (const CaseClause& clause : caseLine.caseCache) {
         switch (clause.kind) {
         case CaseClause::Kind::IsOp: {
-            const int cmp = compare(valueVar, evalClause(clause, false));
-            if ((clause.op == "<=" && cmp <= 0) || (clause.op == ">=" && cmp >= 0)
-                || (clause.op == "==" && cmp == 0) || (clause.op == "!=" && cmp != 0)
-                || (clause.op == "<" && cmp < 0) || (clause.op == ">" && cmp > 0)) return true;
+            const int cmp = compare(evalClause(clause, false));
+            switch (clause.op) {
+            case TokenType::LESS_EQUAL:    if (cmp <= 0) return true; break;
+            case TokenType::GREATER_EQUAL: if (cmp >= 0) return true; break;
+            case TokenType::EQUALS:        if (cmp == 0) return true; break;
+            case TokenType::NOT_EQUALS:    if (cmp != 0) return true; break;
+            case TokenType::LESS_THAN:     if (cmp < 0) return true; break;
+            case TokenType::GREATER_THAN:  if (cmp > 0) return true; break;
+            default: break;
+            }
             break;
         }
         case CaseClause::Kind::Range:
-            if (compare(evalClause(clause, false), valueVar) <= 0
-                && compare(valueVar, evalClause(clause, true)) <= 0) return true;
+            if (compare(evalClause(clause, false)) >= 0
+                && compare(evalClause(clause, true)) <= 0) return true;
             break;
         case CaseClause::Kind::Equal:
             if (valueIsStr) {
@@ -2888,7 +2900,7 @@ bool ScriptRunner::caseMatches(const LogicalLine& caseLine,
                 } else if (valueStr == stringText(evalClause(clause, false))) {
                     return true;
                 }
-            } else if (compare(valueVar, evalClause(clause, false)) == 0) {
+            } else if (compare(evalClause(clause, false)) == 0) {
                 return true;
             }
             break;

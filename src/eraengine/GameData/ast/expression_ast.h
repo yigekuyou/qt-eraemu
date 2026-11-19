@@ -24,6 +24,8 @@
 #include <functional>
 #include <variant>
 #include <optional>
+#include <memory>
+#include <QRegularExpression>
 #include <bit>
 #include <QJsonObject>
 #include <QJsonDocument>
@@ -329,9 +331,9 @@ public:
         return inferBinaryType(m_op.type(), lt, rt).has_value();
     }
 
-    [[nodiscard]] QSharedPointer<ExpressionNode> left() const { return m_left; }
-    [[nodiscard]] ExpressionToken op() const { return m_op; }
-    [[nodiscard]] QSharedPointer<ExpressionNode> right() const { return m_right; }
+    [[nodiscard]] const QSharedPointer<ExpressionNode>& left() const { return m_left; }
+    [[nodiscard]] const ExpressionToken& op() const { return m_op; }
+    [[nodiscard]] const QSharedPointer<ExpressionNode>& right() const { return m_right; }
 
 private:
     QSharedPointer<ExpressionNode> m_left;
@@ -410,6 +412,9 @@ public:
     }
 
     // 解析期参数校验错误（对齐 C# CheckArgumentType 的返回消息）；空串 = 通过
+    // Bound only for a plain literal pattern in a regex builtin.
+    std::unique_ptr<QRegularExpression> literalRegex;
+
     [[nodiscard]] const QString& arityError() const noexcept { return m_arityError; }
     void setArityError(const QString& error) { m_arityError = error; }
 

@@ -515,6 +515,9 @@ public:
         [[nodiscard]] qint64 readInt(const ResolvedSlot& slot) const;
         void writeInt(const ResolvedSlot& slot, qint64 value);
         [[nodiscard]] FlatStringValue readString(const ResolvedSlot& slot) const;
+        // Fast path for classified LOCALS/ARGS. False means the caller must resolve the slot.
+        [[nodiscard]] bool tryReadFrameString(VariableNode::AccessKind kind, int index,
+                                             eravar::ScopeId scope, FlatStringValue& out) const;
         bool writeString(const ResolvedSlot& slot, const FlatStringValue& value);
         [[nodiscard]] ArrayShape shapeOf(const QString& name, eravar::ScopeId scope) const;
         // 已解析存储键版本（调用方已经做过 storageName 解析时用）。

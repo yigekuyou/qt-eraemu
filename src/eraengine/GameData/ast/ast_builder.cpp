@@ -1564,13 +1564,17 @@ void AstBuilder::buildCaseClauses(const LogicalLine& caseLine, const AstResolver
             && !t.at(2).isLetterOrNumber();
         if (startsWithIs) {
             const QString rest = t.mid(2).trimmed();
-            static const QStringList ops = {"<=", ">=", "==", "!=", "<", ">"};
+            static constexpr std::pair<QLatin1StringView, TokenType> ops[] = {
+                {QLatin1StringView("<="), TokenType::LESS_EQUAL}, {QLatin1StringView(">="), TokenType::GREATER_EQUAL},
+                {QLatin1StringView("=="), TokenType::EQUALS}, {QLatin1StringView("!="), TokenType::NOT_EQUALS},
+                {QLatin1StringView("<"), TokenType::LESS_THAN}, {QLatin1StringView(">"), TokenType::GREATER_THAN},
+            };
             bool opMatched = false;
-            for (const QString& op : ops) {
-                if (!rest.startsWith(op)) continue;
+            for (const auto& [text, op] : ops) {
+                if (!rest.startsWith(text)) continue;
                 clause.kind = CaseClause::Kind::IsOp;
                 clause.op = op;
-                clause.textA = rest.mid(op.size()).trimmed();
+                clause.textA = rest.mid(text.size()).trimmed();
                 opMatched = true;
                 break;
             }

@@ -57,6 +57,9 @@ public:
     QVariant evaluate(const ExpressionNode &node, VariableStorage *storage,
                       GameBaseData *gameBaseData = nullptr,
                       eravar::ScopeId scope = eravar::kGlobalScope);
+    // For installed AST roots that passed load-time structural validation.
+    QVariant evaluateValidated(const ExpressionNode& node, VariableStorage* storage,
+                               GameBaseData* gameBaseData, eravar::ScopeId scope);
     bool evaluateInt(const ExpressionNode &node, VariableStorage *storage, qint64 &result,
                      eravar::ScopeId scope = eravar::kGlobalScope);
     bool evaluateStr(const ExpressionNode &node, VariableStorage *storage, QString &result,
@@ -108,7 +111,7 @@ public:
     [[nodiscard]] TextEncoding languageEncoding() const { return m_langEncoding; }
     // 语言相关的字节长度（对齐 C# LangManager.GetStrlenLang）。公开给
     // 语句形式的 STRLENFORM（FORM_STR 实参）复用 —— 见 ExecutionEngine。
-    [[nodiscard]] int langByteCount(const QString& s) const;
+    [[nodiscard]] int langByteCount(QStringView s) const;
 
     // GETCONFIG / GETCONFIGS 的配置取值回调（返回 false = 未命中）。
     using IntegerConfigProvider = std::function<bool(const QString& key, qint64& value)>;
@@ -300,8 +303,7 @@ private:
     QVariant evaluateLiteral(const LiteralNode &node);
     // 二元求值的两条路径（整数快路径 / 字符串慢路径）
     QVariant evaluateIntBinary(TokenType op, qint64 l, qint64 r);
-    QVariant evaluateStrBinary(TokenType op, const QString& ls, const QString& rs,
-                               const QVariant& left, const QVariant& right);
+    QVariant evaluateStrBinary(TokenType op, const QVariant& left, const QVariant& right);
     QVariant evaluateStrForm(const StrFormNode &node, VariableStorage *storage,
                              GameBaseData *gameBaseData, eravar::ScopeId scope);
     QVariant evaluateVariable(const VariableNode &node, VariableStorage *storage,

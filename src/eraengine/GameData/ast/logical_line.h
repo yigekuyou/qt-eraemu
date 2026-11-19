@@ -275,7 +275,7 @@ struct CompiledPrintTemplate {
 struct CaseClause {
     enum class Kind : quint8 { Equal, IsOp, Range };
     Kind kind = Kind::Equal;
-    QString op;                                   // IsOp：<= >= == != < >
+    TokenType op = TokenType::EQUALS;              // IsOp: comparison operator
     QString textA;                                // Equal：比较文本；IsOp：操作数；Range：左端
     QString textB;                                // Range：右端
     QSharedPointer<ExpressionNode> astA;          // 装载期表达式节点（缺失为错误）
@@ -325,6 +325,9 @@ struct LineExtras {
     QList<QList<int>> printDataGroups;
     int printDataEndLine = -1;
     const UserFunctionDecl* staticCallee = nullptr; // owned by the finalized function table
+    // Complete lookup for large SELECTCASE blocks with only string literal clauses.
+    QHash<QString, int> literalSelectTargets;      // value -> first matching body line
+    int literalSelectDefault = -1;
 };
 
 struct LogicalLine {
@@ -384,6 +387,7 @@ struct LogicalLine {
     //   true  -> 取 executionScopeId()（Param/Chara/Const/Dynamic 按名解析要 scope）
     //   false -> 直接用 eravar::kGlobalScope（键自足/忽略 scope 的 kind）
     bool conditionNeedsScope = false;
+    bool conditionValidated = false;             // structural validation succeeded at load time
 
     // 诊断（errMes 是冷字段，见 LineExtras；isError 常与热路径判定同行，留内联）
     bool    isError = false;
@@ -407,6 +411,10 @@ struct LogicalLine {
     bool staticCallBound = false;
     const UserFunctionDecl* staticCallee() const {
         return m_extras ? m_extras->staticCallee : nullptr;
+    }
+
+    const LineExtras* literalSelect() const {
+        return m_extras && m_extras->literalSelectDefault >= 0 ? m_extras.get() : nullptr;
     }
 
     // ---- 冷字段（见 LineExtras）：空 extras 与旧的空容器完全等价 ----

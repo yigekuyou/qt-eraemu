@@ -210,7 +210,7 @@ private:
     EventChainCall m_eventChain;
 
     // 执行一行；返回中心执行状态（Continue 表示可继续）
-    ExecState executeLine(const LogicalLine& line);
+    ExecState executeLine(const LogicalLine& line, const ScriptData* scriptData);
 
     // 循环帧辅助
     LoopFrame* topLoop(LoopFrame::Kind kind);
@@ -264,8 +264,8 @@ private:
     [[nodiscard]] qint64 readIntVarAccess(const VariableNode& node, const QList<int>& indices) const;
     void writeIntVarAccess(const VariableNode& node, const QList<int>& indices, qint64 value);
     // SELECTCASE 的 CASE 匹配：支持 `v1, v2` / `IS >= n` / `a TO b`
-    [[nodiscard]] bool caseMatches(const LogicalLine& caseLine,
-                                   const QVariant& valueVar, bool valueIsStr);
+    [[nodiscard]] bool caseMatches(const LogicalLine& caseLine, bool valueIsStr,
+                                   const QString& valueStr, qint64 valueInt);
     void writeIntVar(const QString& name, int index, qint64 value);
     // 从实参取「变量名 + 下标」（SWAP 用；下标可为表达式）
     // 非 const：要复用 getEvaluator() 的注入求值器 —— 旧实现在这里构造临时

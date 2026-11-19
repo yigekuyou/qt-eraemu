@@ -51,7 +51,11 @@ inline bool isFlatStringValue(const QVariant& value) {
 
 // Explicit conversions. There is intentionally no QMetaType converter.
 inline QString stringText(const QVariant& value) {
-    return isFlatStringValue(value) ? value.value<FlatStringValue>().text : value.toString();
+    if (value.typeId() == QMetaType::QString)
+        return *static_cast<const QString*>(value.constData());
+    if (isFlatStringValue(value))
+        return static_cast<const FlatStringValue*>(value.constData())->text;
+    return value.toString();
 }
 inline FlatStringValue flatString(const QVariant& value) {
     if (isFlatStringValue(value)) return value.value<FlatStringValue>();

@@ -1151,6 +1151,8 @@ void VariableStorage::installPrivateScopeTable(
     m_privateNames = std::move(table);
     m_privateTableInstalled = true;
     QSet<QString> keys = sysvar::systemStorageNames();
+    keys.insert(QStringLiteral("LOCALS"));
+    keys.insert(QStringLiteral("ARGS"));
     for (const auto& names : std::as_const(m_privateNames))
         for (const QString& key : names) keys.insert(key);
     if (m_saveVariableTable) {
@@ -1423,7 +1425,7 @@ VariableStorage::ResolvedSlot VariableStorage::resolveSlot(
             slot.strings = {cells.constData(), size_t(cells.size())};
     };
     if (type == OperandType::Str) {
-        slot.string = resolveStrLocus(name, indices, scope, StrKeyState::Name);
+        slot.string = resolveStrLocus(key, indices, scope, StrKeyState::ResolvedKey);
         const auto& l = slot.string;
         slot.access = accessForStorageKey(l.key);
         slot.shape = shapeOfKey(l.key);
@@ -1506,6 +1508,23 @@ FlatStringValue VariableStorage::readString(const ResolvedSlot& slot) const
     if (slot.offset >= 0 && slot.offset < qint64(slot.strings.size()))
         return slot.strings[size_t(slot.offset)];
     return readStrLocus(slot.string, slot.indices);
+}
+
+bool VariableStorage::tryReadFrameString(VariableNode::AccessKind kind, int index,
+                                         eravar::ScopeId scope, FlatStringValue& out) const
+{
+    if (!m_privateTableInstalled || !m_parameters.isEmpty() || !m_references.isEmpty()) return false;
+    const bool local = kind == VariableNode::AccessKind::LocalStr;
+    const QString name = local ? QStringLiteral("LOCALS") : QStringLiteral("ARGS");
+    if (scope != eravar::kGlobalScope) {
+        const auto names = m_privateNames.constFind(scope);
+        if (names != m_privateNames.cend() && names->contains(name)) return false;
+    }
+    const auto it = m_compiledSlots.constFind(name);
+    if (it == m_compiledSlots.cend() || it->elementType != OperandType::Str || it->access.kind != kind)
+        return false;
+    out = (local ? m_localStrVars : m_argStrVars).value(index);
+    return true;
 }
 
 bool VariableStorage::writeString(const ResolvedSlot& slot, const FlatStringValue& value)

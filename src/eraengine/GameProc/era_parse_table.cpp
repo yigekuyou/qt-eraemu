@@ -733,6 +733,11 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
         line.scopeKey = segmentKey;
         line.scopeId = segmentScopeId;
         line.staticCallBound = false;
+        line.conditionValidated = false;
+        if (line.literalSelect()) {
+            line.ensureExtras().literalSelectTargets.clear();
+            line.ensureExtras().literalSelectDefault = -1;
+        }
         line.staticGotoLine = LogicalLine::kUnboundGoto;
         line.segmentStart = segmentForLine;
         line.ownerFunction = currentFunction;   // 函数名事实（不是作用域键）

@@ -291,10 +291,22 @@ QVariant ExpressionEvaluator::evaluate(const ExpressionNode &node, VariableStora
     try {
         const QString error = validateExpression(node);
         if (!error.isEmpty()) throw std::runtime_error(error.toStdString());
-        return evaluateNode(node, storage, gameBaseData, scope);
     } catch (const std::exception& error) {
         emit evaluationError(node.toString(), QString::fromUtf8(error.what()));
         return QVariant();
+    }
+    return evaluateValidated(node, storage, gameBaseData, scope);
+}
+
+QVariant ExpressionEvaluator::evaluateValidated(const ExpressionNode& node, VariableStorage* storage,
+                                                GameBaseData* gameBaseData, eravar::ScopeId scope)
+{
+    if (!storage) return {};
+    try {
+        return evaluateNode(node, storage, gameBaseData, scope);
+    } catch (const std::exception& error) {
+        emit evaluationError(node.toString(), QString::fromUtf8(error.what()));
+        return {};
     }
 }
 
@@ -457,13 +469,10 @@ QVariant ExpressionEvaluator::evaluateIntBinary(TokenType op, qint64 l, qint64 r
     return QVariant();
 }
 
-QVariant ExpressionEvaluator::evaluateStrBinary(TokenType op, const QString& ls, const QString& rs,
-                                                const QVariant& left, const QVariant& right)
+QVariant ExpressionEvaluator::evaluateStrBinary(TokenType op, const QVariant& left, const QVariant& right)
 {
-    switch (op) {
-    case TokenType::PLUS:
-        return concatenateStrings(left, right);
-    case TokenType::MULTIPLY: {
+    if (op == TokenType::PLUS) return concatenateStrings(left, right);
+    if (op == TokenType::MULTIPLY) {
         // C# MultStrInt：str * n 与 n * str 均为字符串重复（双向）
         const QVariant& strSide  = isRuntimeString(left) ? left : right;
         const QVariant& intSide  = isRuntimeString(left) ? right : left;
@@ -475,6 +484,8 @@ QVariant ExpressionEvaluator::evaluateStrBinary(TokenType op, const QString& ls,
         }
         return QVariant(stringText(strSide).repeated(static_cast<int>(count)));
     }
+    const QString ls = stringText(left), rs = stringText(right);
+    switch (op) {
     case TokenType::EQUALS:        return QVariant::fromValue<qint64>(ls == rs ? 1 : 0);
     case TokenType::NOT_EQUALS:    return QVariant::fromValue<qint64>(ls != rs ? 1 : 0);
     case TokenType::LESS_THAN:     return QVariant::fromValue<qint64>(ls <  rs ? 1 : 0);
@@ -483,7 +494,6 @@ QVariant ExpressionEvaluator::evaluateStrBinary(TokenType op, const QString& ls,
     case TokenType::GREATER_EQUAL: return QVariant::fromValue<qint64>(ls >= rs ? 1 : 0);
     default: break;
     }
-    Q_UNUSED(left);
     return QVariant();
 }
 
@@ -684,7 +694,19 @@ bool ExpressionEvaluator::readKeyedLocalArgInt(DynamicContext& ctx, QVariant& ou
 
 bool ExpressionEvaluator::readKeyedLocalArgStr(DynamicContext& ctx, QVariant& out)
 {
-    return readKeyedStr(ctx, out);
+    if (ctx.count > 1) return readKeyedStr(ctx, out);
+    const int index = ctx.count == 0 ? 0
+        : static_cast<int>(resolveIndex(*ctx.node, 0, ctx.storage, ctx.gameBaseData, ctx.scope));
+    // The index can call a script, so inspect the frame only after evaluating it.
+    FlatStringValue value;
+    if (ctx.storage->tryReadFrameString(ctx.kind, index, ctx.scope, value)) {
+        out = toVariant(value);
+    } else {
+        const QList<int> indices = ctx.count == 0 ? QList<int>() : QList<int>{index};
+        out = toVariant(ctx.storage->readString(
+            ctx.storage->resolveSlot(*ctx.node, indices, ctx.scope, OperandType::Str)));
+    }
+    return true;
 }
 
 // ---- 旧 if 链逐块（顺序 = 表顺序）----
@@ -1067,7 +1089,8 @@ QVariant ExpressionEvaluator::evaluateVariable(const VariableNode &node, Variabl
 QVariant ExpressionEvaluator::evaluateBinaryOp(const BinaryOpNode &node, VariableStorage *storage,
                                                GameBaseData *gameBaseData, eravar::ScopeId scope)
 {
-    const bool rightFirst = node.op().type() == TokenType::DIVIDE || node.op().type() == TokenType::MODULO;
+    const TokenType op = node.op().type();
+    const bool rightFirst = op == TokenType::DIVIDE || op == TokenType::MODULO;
     QVariant right;
     if (rightFirst) {
         right = evaluateNode(*node.right(), storage, gameBaseData, scope);
@@ -1078,26 +1101,23 @@ QVariant ExpressionEvaluator::evaluateBinaryOp(const BinaryOpNode &node, Variabl
     if (!left.isValid()) return QVariant();
     // Match OperatorMethod.cs: logical operators short-circuit before evaluating
     // the RHS, including its function calls and increment/decrement side effects.
-    const TokenType logicalOp = node.op().type();
-    if (node.left()->valueType() == OperandType::Int) {
+    const OperandType leftType = node.left()->valueType();
+    if (leftType == OperandType::Int && (op == TokenType::AND || op == TokenType::OR
+        || op == TokenType::LOGICAL_NAND || op == TokenType::LOGICAL_NOR)) {
         const bool truth = left.toLongLong() != 0;
         // C# NAND uses || and NOR uses && internally, so both short-circuit.
-        if ((!truth && logicalOp == TokenType::AND)
-            || (truth && logicalOp == TokenType::LOGICAL_NOR))
+        if ((!truth && op == TokenType::AND)
+            || (truth && op == TokenType::LOGICAL_NOR))
             return QVariant::fromValue<qint64>(0);
-        if ((truth && logicalOp == TokenType::OR)
-            || (!truth && logicalOp == TokenType::LOGICAL_NAND))
+        if ((truth && op == TokenType::OR)
+            || (!truth && op == TokenType::LOGICAL_NAND))
             return QVariant::fromValue<qint64>(1);
     }
     if (!rightFirst) right = evaluateNode(*node.right(), storage, gameBaseData, scope);
-    if (!left.isValid() || !right.isValid()) [[unlikely]] {
-        return QVariant();
-    }
-
-    const TokenType op = node.op().type();
+    if (!right.isValid()) [[unlikely]] return {};
 
     // 强类型 AST：优先使用解析期已确定的类型；未知时才做运行期探测。
-    OperandType lt = node.left()->valueType();
+    OperandType lt = leftType;
     OperandType rt = node.right()->valueType();
     if (!isKnown(lt)) [[unlikely]] { lt = isRuntimeString(left) ? OperandType::Str : OperandType::Int; }
     if (!isKnown(rt)) [[unlikely]] { rt = isRuntimeString(right) ? OperandType::Str : OperandType::Int; }
@@ -1107,7 +1127,6 @@ QVariant ExpressionEvaluator::evaluateBinaryOp(const BinaryOpNode &node, Variabl
         return evaluateIntBinary(op, left.toLongLong(), right.toLongLong());
     }
 
-    // 类型校验（运算符表）——慢路径
     if (!inferBinaryType(op, lt, rt)) [[unlikely]] {
         emit evaluationError(QString::fromLatin1(operandTypeName(lt)),
                              QStringLiteral("operator %1 不支持 %2,%3")
@@ -1116,7 +1135,7 @@ QVariant ExpressionEvaluator::evaluateBinaryOp(const BinaryOpNode &node, Variabl
                                       QString::fromLatin1(operandTypeName(rt))));
         return QVariant();
     }
-    return evaluateStrBinary(op, stringText(left), stringText(right), left, right);
+    return evaluateStrBinary(op, left, right);
 }
 
 QVariant ExpressionEvaluator::evaluateUnaryOp(const UnaryOpNode &node, VariableStorage *storage,
@@ -1454,11 +1473,23 @@ int ExpressionEvaluator::charaCount(VariableStorage *storage) const {
 }
 
 // ---- 语言相关字节长度（对齐 C# LangManager）----
+namespace {
+bool usesUtf8Widths(TextEncoding encoding) {
+    return encoding == TextEncoding::Utf8 || encoding == TextEncoding::Auto;
+}
+
+int utf8UnitWidth(QChar c) {
+    const ushort u = c.unicode();
+    if (u < 0x80) return 1;
+    // Keep Qt's handling of isolated surrogates (including at substring boundaries).
+    if (c.isSurrogate()) return QString(c).toUtf8().size();
+    return u < 0x800 ? 2 : 3;
+}
+}
+
 int ExpressionEvaluator::langByteCountOfChar(QChar c) const {
     if (c.unicode() < 0x80) return 1;   // ASCII 在所有目标编码下都是 1 字节
-    if (m_langEncoding == TextEncoding::Utf8 || m_langEncoding == TextEncoding::Auto) {
-        return QString(c).toUtf8().size();
-    }
+    if (usesUtf8Widths(m_langEncoding)) return utf8UnitWidth(c);
     // 缓存**按线程私有**：收尾第 3 步（finalizeValidation，逐脚本并行）会在任务里
     // 调 evaluate -> evaluateStrForm -> langByteCount，而并行任务共用**同一个**
     // ExpressionEvaluator。共享 static QHash 上的并发 insert 会破坏表内部结构：
@@ -1480,13 +1511,24 @@ int ExpressionEvaluator::langByteCountOfChar(QChar c) const {
     return width;
 }
 
-int ExpressionEvaluator::langByteCount(const QString &s) const {
-    if (s.isEmpty()) return 0;
+int ExpressionEvaluator::langByteCount(QStringView s) const {
     int total = 0;
+    if (usesUtf8Widths(m_langEncoding)) {
+        for (qsizetype i = 0; i < s.size(); ++i) {
+            const QChar c = s.at(i);
+            if (c.isHighSurrogate() && i + 1 < s.size() && s.at(i + 1).isLowSurrogate()) {
+                total += 4;
+                ++i;
+            } else {
+                total += utf8UnitWidth(c);
+            }
+        }
+        return total;
+    }
     for (int i = 0; i < s.size();) {
         // 代理对：一次处理两个 UTF-16 码元，避免孤立代理字符
         if (s.at(i).isHighSurrogate() && i + 1 < s.size() && s.at(i + 1).isLowSurrogate()) {
-            const QString pair = s.mid(i, 2);
+            const QString pair = s.mid(i, 2).toString();
             bool ok = true;
             const QByteArray bytes = TextCodecUtil::encode(pair, m_langEncoding, &ok, /*report=*/false);
             total += (ok && !bytes.isEmpty()) ? bytes.size() : 1;
@@ -1519,16 +1561,13 @@ QString ExpressionEvaluator::langSubstring(const QString &s, int startIndex, int
         if (utf >= s.size()) return QString();
     }
 
-    QString ret;
+    const int start = utf;
     bytes = 0;
-    while (true) {
-        if (utf >= s.size()) break;
-        ret.append(s.at(utf));
-        bytes += langByteCountOfChar(s.at(utf));
-        ++utf;
+    while (utf < s.size()) {
+        bytes += langByteCountOfChar(s.at(utf++));
         if (bytes >= length) break;
     }
-    return ret;
+    return s.mid(start, utf - start);
 }
 
 // 对齐 C# LangManager.GetUFTIndex + string.IndexOf：返回「语言字节位置」
@@ -1550,7 +1589,7 @@ int ExpressionEvaluator::langIndexOf(const QString &target, const QString &word,
     if (utfStart < 0 || utfStart >= target.size()) return -1;
     const int index = target.indexOf(word, utfStart);
     if (index < 0) return -1;
-    return langByteCount(target.left(index));   // 换回语言字节位置
+    return langByteCount(QStringView(target).left(index));   // 换回语言字节位置
 }
 
 // ---------------------------------------------------------------------------
@@ -1736,7 +1775,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     }
     case BuiltinOp::StrCount: {
         const QString target = S(0);
-        const QRegularExpression re(S(1));
+        const QRegularExpression re = node.literalRegex ? *node.literalRegex : QRegularExpression(S(1));
         int count = 0;
         if (re.isValid()) {
             auto it = re.globalMatch(target);
@@ -1767,13 +1806,13 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         // 注意：ERB 字符串先做转义（`\s`=空格、`\+`=`+`…），到这里已经是
         // 干净的 .NET 风格正则；QRegularExpression 与其语法基本一致。
         QString s = S(0);
-        const QString pattern = S(1);
+        const QString pattern = node.literalRegex ? node.literalRegex->pattern() : S(1);
         const QString to = S(2);
         if (pattern.isEmpty()) {
             out = QVariant(s);   // 空模式：保持原样（C# 会抛，这里容错）
             return true;
         }
-        const QRegularExpression re(pattern);
+        const QRegularExpression re = node.literalRegex ? *node.literalRegex : QRegularExpression(pattern);
         if (!re.isValid()) {
             // 对齐 C# 的 CodeEE（"第２引数が正規表現として不正です"）：留痕并保持原样
             qWarning() << "[exec] REPLACE 的第 2 引数不是合法正则：" << pattern

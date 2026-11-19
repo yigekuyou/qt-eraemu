@@ -2740,6 +2740,18 @@ int run_builtin_functions(int argc, char* argv[]) {
         return n ? ev.evaluate(*n, &storage).toString() : QStringLiteral("<null>");
     };
 
+    for (const auto encoding : {TextEncoding::Utf8, TextEncoding::Auto}) {
+        ev.setLanguageEncoding(encoding);
+        const QString mixed = QStringLiteral("Aé林😀");
+        const QString isolatedSurrogate = QString(QChar(0xd800));
+        check(ev.langByteCount(mixed) == mixed.toUtf8().size()
+                  && ev.langByteCount(isolatedSurrogate) == isolatedSurrogate.toUtf8().size(),
+              "UTF-8 byte count handles BMP characters, surrogate pairs and lone surrogates");
+        check(num("STRFIND(\"Aé林😀\", \"😀\", 3)") == 6
+                  && str("SUBSTRING(\"Aé林😀\", 1, 5)") == QStringLiteral("é林"),
+              "UTF-8 STRFIND and SUBSTRING preserve byte offsets");
+    }
+    ev.setLanguageEncoding(TextEncoding::ShiftJis);
     check(num("LIMIT(2, 0, 5)") == 2, "LIMIT preserves a value within bounds");
     check(num("TOINT(\"１２３\")") == 0, "TOINT rejects fullwidth digits");
     check(!str("ESCAPE(\"a.b\")").isEmpty(), "ESCAPE handles regex metacharacters");

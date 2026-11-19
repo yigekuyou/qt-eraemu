@@ -170,6 +170,7 @@ void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast) {
     const auto resolveNode = [ctx, &userType](ExpressionNode& node) {
         if (node.kind() != NodeKind::Function) return;
         auto& fn = static_cast<FunctionNode&>(node);
+        fn.literalRegex.reset();
         fn.setReferenceArguments({});
         fn.setUserFunction(false);
         fn.setBuiltinIndex(-1);
@@ -192,6 +193,17 @@ void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast) {
             fn.setValueType(res.returnType);
             if (const BuiltinFunctionSpec* spec = fn.builtinSpec()) {
                 fn.setArityError(validateBuiltinCall(*spec, fn.arguments(), &fn));
+                if ((spec->op == BuiltinOp::StrCount || spec->op == BuiltinOp::Replace)
+                    && fn.arguments().size() > 1 && !fn.isArgOmitted(1)) {
+                    const auto& pattern = fn.arguments().at(1);
+                    if (pattern && pattern->kind() == NodeKind::Literal && pattern->isString()
+                        && !pattern->markupTemplate) {
+                        fn.literalRegex = std::make_unique<QRegularExpression>(
+                            static_cast<const LiteralNode&>(*pattern).strValue());
+                        // Compile before publishing the bound AST. Invalid patterns retain runtime behavior.
+                        (void)fn.literalRegex->isValid();
+                    }
+                }
             }
         } else if (const UserFunctionDecl* decl = userFunction(ctx.functions, fn.name().toUpper())) {
             // 有同名 @label 但既非内置也无 #FUNCTION：按宽容语义当作返回 Int 的用户函数
@@ -1409,6 +1421,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
     // 数字字面量去重键属于**本次运行**（这个脚本任务）：见 diagnoseIntegerLiterals。
     QSet<QString> reportedNumbers;
     for (auto& line : lines) {
+        line.conditionValidated = false;
         if (line.skipDebugExecution) continue;
         const QSet<QString>* lineParams = nullptr;
         if (!line.scopeKey.isEmpty()) lineParams = paramNamesOf(ctx.paramNames, line.scopeKey);
@@ -1507,13 +1520,14 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
             }
         }
         const auto validate = [&](const QSharedPointer<ExpressionNode>& ast,
-                                  bool requireIndices = true) {
+                                  bool requireIndices = true, bool* structurallyValid = nullptr) {
             // Keep the precise identifier diagnostic as the executable line error.
             // The same malformed AST may also yield a generic type error; that
             // secondary check must not overwrite the root cause.
             if (line.argument.typeError.contains(QStringLiteral("未定义标识符"))) return;
             if (!ast) return;
             ExpressionIssue issue = validateExpressionIssue(*ast, requireIndices);
+            if (structurallyValid) *structurallyValid = issue.ok();
             QString error = issue.message;
             std::optional<indexbounds::Kind> issueKind = issue.indexKind;
             // Current C# VarsizeMethod validates the string argument's variable
@@ -1662,7 +1676,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                 continue;
             }
         }
-        validate(line.condition);
+        validate(line.condition, true, &line.conditionValidated);
         // DT_COLUMN_OPTIONS 的 DEFAULT 表达式（columnDefaults）是运行期求值的
         // 普通表达式，此前从不校验 —— 类型/边界问题同样应当装载期就报出来。
         for (const auto& ast : line.columnDefaults()) validate(ast);
@@ -1821,6 +1835,45 @@ void validateLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagn
 void finalizeValidation(LoadContext& ctx, ParseDiagnostics& diagnostics) {
     runPerScript(ctx, diagnostics, [](const LoadContext& view, ScriptData& sd, ParseDiagnostics& sink) {
         validateLines(view, sd.lines, sink);
+        // Only build a lookup if every reachable clause is a literal equality.
+        // Dynamic expressions and ranges must still run in their original order.
+        for (auto it = sd.ifBranches.cbegin(); it != sd.ifBranches.cend(); ++it) {
+            LogicalLine& opener = sd.lines[it.key()];
+            if (opener.runnerInstruction != RunnerInstruction::SelectCase) continue;
+            if (opener.literalSelect()) {
+                opener.ensureExtras().literalSelectTargets.clear();
+                opener.ensureExtras().literalSelectDefault = -1;
+            }
+            if (it.value().size() < 8 || opener.jumpTo < 0) continue;
+            QHash<QString, int> targets;
+            int defaultLine = opener.jumpTo;
+            bool allLiteral = true;
+            for (const int branch : it.value()) {
+                const LogicalLine& arm = sd.lines.at(branch);
+                if (arm.runnerInstruction == RunnerInstruction::CaseElse) {
+                    defaultLine = branch + 1;
+                    break;
+                }
+                if (!arm.caseCacheReady) {
+                    allLiteral = false;
+                    break;
+                }
+                for (const CaseClause& clause : arm.caseCache) {
+                    if (!clause.isSimpleStr) {
+                        allLiteral = false;
+                        break;
+                    }
+                    if (!targets.contains(clause.strLiteral))
+                        targets.insert(clause.strLiteral, branch + 1);
+                }
+                if (!allLiteral) break;
+            }
+            if (allLiteral) {
+                auto& select = opener.ensureExtras();
+                select.literalSelectTargets = std::move(targets);
+                select.literalSelectDefault = defaultLine;
+            }
+        }
     });
 }
 

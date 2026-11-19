@@ -207,6 +207,15 @@ if(ANDROID)
     set_property(TARGET appemuera APPEND PROPERTY QT_ANDROID_EXTRA_LIBS
         "$<TARGET_FILE:eraengine>"
         "$<TARGET_FILE:eraengineplugin>")
+    # CI 用：把额外 .so 塞进 APK。默认空 —— 本地构建行为不变；CI 传
+    #   -DEMUERA_ANDROID_EXTRA_LIBS="/path/libwebp.so;/path/libsharpyuv.so.0"
+    # 目前唯一用途是 resource_image_provider 的 libwebp 直连兜底：
+    # QLibrary("libwebp.so") 在 Android 上找不到系统库（不在 NDK 公开库集合里），
+    # 只有把交叉编译的 libwebp 打包进 lib/<abi>/ 才能 dlopen 到。
+    if(EMUERA_ANDROID_EXTRA_LIBS)
+        set_property(TARGET appemuera APPEND PROPERTY QT_ANDROID_EXTRA_LIBS
+            ${EMUERA_ANDROID_EXTRA_LIBS})
+    endif()
 endif()
 # D-Bus 可用时才链（实际只有桌面 Linux 用到），同时打开 EMUERA_HAS_DBUS
 if(TARGET Qt6::DBus)

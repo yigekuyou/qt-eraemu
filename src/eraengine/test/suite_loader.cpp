@@ -4458,11 +4458,13 @@ void checkCompletionExactlyOnce(const Fixture& fx) {
     EraEngine engine;
     int scriptsLoadedCount = 0;
     bool scriptsLoadedOk = false;
+    QString publishedFailure;
     int loaderCompletions = 0;
     auto& loader = engine.getExecutionEngine()->getErbLoader();
     QObject::connect(&engine, &EraEngine::scriptsLoaded, &engine, [&](bool ok) {
         ++scriptsLoadedCount;
         scriptsLoadedOk = ok;
+        publishedFailure = engine.loadFailure();
     });
     QObject::connect(&loader, &ErbLoader::loadCompleted, &engine,
                      [&](bool) { ++loaderCompletions; });
@@ -4490,6 +4492,12 @@ void checkCompletionExactlyOnce(const Fixture& fx) {
     check(scriptsLoadedOk == fx.expectOk,
           QStringLiteral("%1: 完成结果 ok=%2（期望 %3）")
               .arg(fx.name).arg(scriptsLoadedOk).arg(fx.expectOk));
+    check(publishedFailure.isEmpty() == fx.expectOk,
+          QStringLiteral("%1: 完成回调已能读取失败原因，成功时为空").arg(fx.name));
+    if (!fx.expectOk) {
+        check(engine.parseDiagnosticTexts().contains(publishedFailure),
+              QStringLiteral("%1: 失败原因可在装载诊断中查看").arg(fx.name));
+    }
     check(loaderCompletions == fx.expectLoaderCompletions,
           QStringLiteral("%1: ErbLoader::loadCompleted %2 次（期望 %3）")
               .arg(fx.name).arg(loaderCompletions).arg(fx.expectLoaderCompletions));

@@ -32,7 +32,8 @@ note bottom of CI
   stageModel is a separate tail snapshot; ListView uses the full document.
   Source model signals record the earliest changed row. At publication, only
   that suffix is projected into documentModel and an ordered image-row index.
-  Head trims/reset/metric changes invalidate mutable row addresses from row 0.
+  Head trims/reset/metric changes invalidate the document from row 0.
+  Per-line projection and rebinding are shown in [[31-print-path.puml]].
   REDRAW 0 retains both published rows and image index until a forced frame.
   Each image layer queries visible rows plus a four-row margin; the query also
   includes offscreen anchors whose pixel rectangles overlap that range.

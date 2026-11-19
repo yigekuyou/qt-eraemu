@@ -114,6 +114,7 @@ note left of ExecutionEngine
   普通脚本与 D-Bus 使用同一求值器，不在协议层解释 AST。
   executeDiagnosticCommand(line) 委托正常 runner/ExecutionEngine 指令路径，
   不在 D-Bus 重写赋值、命令或用户函数语义。
+  PRINT 分派、求值到模型发布见 [[31-print-path.puml]]。
   编译入口契约见 [[06-expression-ast.puml]]；诊断宿主的现场保护和限制
   仅见 [[09-diagnostics.puml]]，不改变普通脚本控制流的能力。
 end note

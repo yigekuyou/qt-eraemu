@@ -1,0 +1,84 @@
+@startuml 31-print-path
+!pragma layout smetana
+' 来源：src/eraengine/GameProc/{script_runner,execution_engine}.cpp,
+'       GameData/ast/ast_builder.cpp, GameView/{console_backend,console_layout}.cpp,
+'       GameView/console_types.h, src/eraengine/eraengine.cpp,
+'       src/qml/{Console,ConsoleBlock}.qml
+
+title PRINT 输出从 AST 和 C++ 到 QML
+participant ScriptRunner as Runner
+participant ExecutionEngine as Exec
+participant AstBuilder as AST
+participant EraEngine as Host
+participant ConsoleBackend as Backend
+participant ConsoleLayout as Layout
+participant "文档 / 舞台快照" as Snapshot
+participant "Console.qml / ConsoleBlock.qml" as QML
+
+alt ERB 脚本执行 PRINT 族
+  Runner -> Exec : executeInstruction(line, scope)
+  Exec -> Exec : PRINT 前缀提前分派到 handlePrintInstruction(line)
+  Exec -> AST : printInfo(name)
+  AST --> Exec : 用 QStringView 切片解析一次后缀
+  note right of Exec
+    正常分派继续处理 PRINTBUTTON、PRINT_IMG 等独立命令。
+    DEBUGPRINT 走独立日志分支。
+    SKIPDISP 在求值、输出和等待之前返回。
+  end note
+  Exec -> Exec : 取文本或按当前作用域求值
+  note right of Exec
+    单片段直接取值。字面量无需表达式求值器。
+    PRINTFORM 使用装载期 AST。
+    PRINTFORMS 在运行时对求得的字符串再次展开 FORM。
+    此处展示普通输出信号。定宽、默认色、纯文本等走各自入口。
+  end note
+  Exec -> Host : consolePrint(text, newline)
+  Host -> Backend : print(text)
+else C++ 直接输出
+  [-> Backend : print(text)
+end
+Backend -> Backend : 非空文本追加待提交 span 并标记帧脏
+
+opt 按换行标志或由 C++ 调用 newline()
+  [-> Backend : newline()
+  Backend -> Backend : buildLine() / flushPendingToSegments()
+  note right of Backend
+    单个待提交 span 的按钮检测文本无 [ 时，直接生成非按钮段。
+    多个 span 拼接后共同检测，支持跨 PRINT 的按钮核。
+  end note
+  Backend -> Layout : 按配置折行并定位
+  note right of Layout
+    可打印 ASCII 每字符一列。
+    Unicode 字素及 tab 继续按原规则测量。
+  end note
+  Backend -> Backend : 提交显示行并通知源模型
+end
+note over Runner,Backend
+  对需要等待的 PRINT，runner 在指令完成输出后消费等待标志。
+  输入与呈现握手见 [[15-console-qml-handshake.puml]]。
+end note
+
+Backend -> Backend : flush() 发布尚未提交的尾行（如有变化）
+alt 舞台模式更新快照
+  Backend -> Backend : updateStageModels()
+  Backend -> Backend : lineBlocks(row) 投影文档脏后缀
+  Backend -> Snapshot : 更新文档、图片索引和舞台尾部快照
+  QML -> Snapshot : 读取 documentModel 的区块角色
+else 普通日志模式取行
+  QML -> Backend : lineModel 与当前索引 / lineBlocks(row)
+  Backend --> QML : 区块投影
+end
+note over Backend,Snapshot
+  flattenLine(line, row) 直接填入 row / lineIndex，按需生成按钮身份。
+  可缓存的提交行按 serial 保留一份带地址投影。
+  行号变化时重绑地址，保留按钮身份和已发布快照的旧值。
+  未定型尾行与临时尾行需要重新投影。
+  文档发布及裁剪边界见 [[22-stage-history-scroll.puml]]。
+end note
+QML -> QML : ListView 复用行委托，ConsoleBlock 呈现区块
+
+legend bottom
+  bench_print 分别测量 AST 到输出信号、C++ 控制台提交、提交加 UI 模型发布。
+  QML 委托和实际绘制位于计时范围之外。见 [[../performance.md PRINT 基准]]。
+endlegend
+@enduml

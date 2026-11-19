@@ -71,6 +71,7 @@ note right of Console
   Presentation timing, pending timer, acknowledgement and fallback:
   [[15-console-qml-handshake.puml]].
   Document / viewport geometry: [[22-stage-history-scroll.puml]].
+  PRINT dispatch, console layout and model projection in [[31-print-path.puml]].
   Stage post-processing: [[30-post-processing.puml]].
 end note
 note bottom of ConsoleBackend

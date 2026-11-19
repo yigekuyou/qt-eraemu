@@ -11,10 +11,12 @@ CALLSHARP 的跳过背景见 [移植取舍](commands.md#callsharp)。
 
 ## 当前执行入口
 
-编号和文件映射只读 `test/example_groups.tsv`：当前为30个实际编号 ERB 场景，
-`MAIN.ERB` 将1～30直接分派到同号 `EXAMPLE_SCENE_NN`。运行
-`bash test/run_example.sh N` 选择场景；默认、`0` 或 `--all` 都执行完整30场景。
-旧场景入口、`--case`、`-2` 通道与旧编号别名已经移除。
+编号和文件映射只读 `test/example_groups.tsv`：当前为32个实际编号 ERB 场景，
+`MAIN.ERB` 将1～32直接分派到同号 `EXAMPLE_SCENE_NN`。场景驱动与全部断言逻辑在
+`src/eraengine/test/test_unified.cpp`：它**同进程**持有 `local::test_cli` 逐场景跑引擎，
+`--scene N` 单跑、默认跑完整场景加脚本闸门、`--check-groups` 查清单/菜单/直接分派。
+旧的 `test/run_example.sh`、`test/example_groups.py`、`test/test_example_runner.py`
+已删除；`--case`、`-2` 通道与旧编号别名仍然拒绝（并入 `runner_contract` 子任务）。
 历史“组35”、`TRAIN68`、`IMAGE32`、`LOAD40`、`group=67` 等说明或输出保留为
 来源记录与稳定断言标签，不代表可运行入口。
 
@@ -24,10 +26,9 @@ BEGIN/THROW/DOTRAIN/退出重启等终止契约按具名函数另建临时夹具
 由 `run_example_contracts.py` 检查预期标题、错误或重启；文档隔离与交互契约随所属场景运行。
 存档、图片与配置修改都留在临时副本。
 
-CTest 保留 `test_example_1`～`test_example_30`、`test_example_runner` 和
-`test_erb_fixture_roles`；注册表检查合入 runner，不再单列 `test_example_groups`，
-也不注册重复全量的 `test_example_0`。全套场景运行命令为
-`ctest --test-dir build -L '^example$' --output-on-failure`。
+CTest 只保留一个条目 `test_unified`（LABEL `示例脚本`）：32个场景、注册表检查、
+运行器协议与文档/夹具闸门都在里面，细分见 `test_unified --list`。全套运行命令为
+`ctest --test-dir build -R '^test_unified$' --output-on-failure`。
 
 C++ 独立目标 `test_train_reset`、`test_variable_mutability` 撤除；训练复位与可变性
 分别进入场景27、1，可变性的存储接口交叉检查并入 `test_variable_storage_matrix`。

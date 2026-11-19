@@ -12,7 +12,7 @@ RETURN SCENE_FAILURES
 
 ; [68] Real Train.csv -> system menu -> COM17 -> source reset -> SHOP -> save/load.
 ; Oracle: emuera.em Process.SystemProc.cs, VariableEvaluator.cs, save_variable_map.cpp.
-; FLAG:680 active; :681 failures; :682 stage. Run alone: bash test/run_example.sh 27.
+; FLAG:680 active; :681 failures; :682 stage. Run alone: ./build/src/eraengine/test_unified --scene 27.
 @TEST_TRAIN_SAVE(PRIOR_FAILURES)
 #DIM PRIOR_FAILURES
 FLAG:680 = 1
@@ -293,7 +293,7 @@ RETURN RESULT
 ; 私有二维对象/字符串返回链、PRINTFORMC 的文字+原始指令号以及真实按钮点击。
 ; 原型：USERCOM_コマンド表示処理.ERB:27-82,245-246 / USERCOM.ERB:15-31。
 ; RESULT/RESULTS 是全局；LOCAL/LOCALS 和 #DIM/#DIMS 私有数据按函数隔离。
-; 运行：bash test/run_example.sh 27（注入三个 b，实际点击每轮最后一个按钮）。
+; 运行：./build/src/eraengine/test_unified --scene 27（注入三个 b，实际点击每轮最后一个按钮）。
 @TEST_USERCOM_VARIABLES
 #DIM FAILS
 #DIM BEFORE_COUNT

@@ -26,8 +26,8 @@
 | `data/emuera_ee_cmds.txt` | EmueraEE 扩展命令清单（**命令/桩与式中函数都在扩展侧** `src/eraengine/GameProc/ee_extension.cpp` 经 `ExtensionRegistry`（`reg`/`regExpr`）逐一登记，AST 声明经 `ExtensionAstAdapter` 注入；式中函数如 `EXISTFUNCTION`/`GETDOINGFUNCTION`/`GETDISPLAYLINE` 亦在此实现，声明由 `ExtensionAstAdapter` 注入运行期扩展函数表。**扩展系统变量**（`DAYNAME`/`TIMENAME`/`MONEYNAME` 及 `DAY`/`TIME`/`MONEY` 名表）亦在此经 `ast.declareVariable`/`ast.declareNameTable` 登记进运行期扩展变量表 `system_variables.h`。本文件仍为覆盖组名单来源） |
 | `data/coverage_report.txt` | 覆盖率报告（生成） |
 | `data/doc_smoke.tsv` | 文档语义清单：前 6 列兼容旧格式，第 7 列 `expected` 可填 `int:<值>`/`str:<值>` 生成语义断言 |
-| `run_example.sh` | 运行同号场景；默认、`0` 或 `--all` 运行完整32场景 |
-| `example_groups.tsv` / `example_groups.py` | 场景编号/名称/文件注册表与全量调度（当前 32 项）；`--check-groups` 静态一致性检查 |
+| `../src/eraengine/test/test_unified.cpp` | 统一入口：**同一进程**持有 `local::test_cli` 驱动引擎，默认跑完整32场景 + 全部脚本闸门；`--scene N` 单跑、`--list` 列子任务、`--check-groups` 静态一致性检查 |
+| `example_groups.tsv` | 场景编号/名称/文件注册表（当前 32 项），清单的唯一事实来源 |
 | `example/ERB/MIGRATED_CONTRACTS.ERB` / `MUTABILITY.ERB/.ERH` | C++ 可观察行为迁移契约与变量可变性 helpers |
 | `run_example_contracts.py` | 按具名函数隔离执行会终止、报错或重启的契约 |
 | `export_command_tables.py` | 从 C# 源码导出上述命令清单 |
@@ -96,7 +96,7 @@ QML 测试检查实际 Alpha 合成像素。接口、范围与 HTML `bgcolor` �
 
 ## 图片合成、清除和源 G 生命周期回归
 
-运行 `bash test/run_example.sh 19`，或 `ctest --test-dir build -R '^test_unified$'`（只跑该场景：`./test/run_example.sh 19`）。
+运行 `./build/src/eraengine/test_unified --scene 19`（`ERA_TEST_CLI` 指向同构建目录的 `test_cli`），或 `ctest --test-dir build -R '^test_unified$'`。
 场景19在临时游戏副本中执行 GSAVE/GLOAD，不改共享夹具的存档；必须完成303条语义断言、
 执行数量校验并输出 `[IMAGE32] completed assertions=303 expected=303 failures=0`。
 其中54条补充画笔/字体状态、实线与虚线像素、文字实际落像素与测量返回通道、
@@ -170,14 +170,14 @@ C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向
   SELECTCOM/PREVCOM/NEXTCOM、各阶段复位时机、双角色数值与字符串，以及存档后污染内存再读回。
   C# 在 SOURCE_CHECK 返回后清空全角色 SOURCE，不能提前清，也不能把它保存成上一轮残值。
   普通存档恢复变量数据；LOADDATA 清除原调用栈并转入加载钩子，不恢复训练菜单的执行位置。
-- 运行 `bash test/run_example.sh 10` 或 `bash test/run_example.sh 27`；
-  CTest 侧统一走 `test_unified`（只跑该场景用 `./test/run_example.sh 10` / `27`）。场景27的 TRAIN68 契约必须到达零失败完成记录并完成74条具名断言，
+- 运行 `./build/src/eraengine/test_unified --scene 10` 或 `--scene 27`；
+  CTest 侧统一走 `test_unified`。场景27的 TRAIN68 契约必须到达零失败完成记录并完成74条具名断言，
   存档写入临时复制的游戏目录并在测试后删除，不触碰已有存档。场景11同样隔离执行。
 - 场景27先执行 USERCOM 变量检查，再进入真实训练与存读档流程；场景10检查 Train.csv 查表。
   场景16以具名隔离函数检验标题流程中非法调用 DOTRAIN，与有无 Train.csv 无关。
 
 场景28 `28_TRAIN_LAYOUT.ERB` 检查服装预览的 HTML 回读与行重排，运行
-`bash test/run_example.sh 28`（CTest：`test_unified`；`./test/run_example.sh 28`）。使用自包含的原创服装正反图后，
+`./build/src/eraengine/test_unified --scene 28`（CTest：`test_unified`）。使用自包含的原创服装正反图后，
 按 `HTML_GETPRINTEDSTR(0) → CLEARLINE → 拼入 nonbutton 文字 → HTML_PRINT`
 重排，检查图片保留、背面直接输出对照和资源像素。
 `example/resources/clothes71_atlas.png` 是 448×280 PNG；同名 CSV 将其裁为
@@ -210,7 +210,7 @@ C++ 回归覆盖倒序逻辑行、折行、
 资源存在但不显示，以及支持组合仍能生成图像 HTML；不要求游戏为不支持组合强制绘图。
 
 场景28 `28_TRAIN_LAYOUT.ERB` 复用真实系统训练流程，运行
-`bash test/run_example.sh 28`（CTest：`test_unified`；`./test/run_example.sh 28`，注入 `28,b,b,b,166,440`）：
+`./build/src/eraengine/test_unified --scene 28`（CTest：`test_unified`；输入表内置 `28,b,b,b,166,440`）：
 
 - 第一轮只显示系统按钮 `等待[166]`；真实点击后直接执行 `COM440`，不经过 USERCOM。
 - 第二轮另显示脚本按钮 `等待[440]`；真实点击后由 USERCOM 备档 `TFLAG:3`，
@@ -250,7 +250,7 @@ C++ 回归覆盖倒序逻辑行、折行、
 `suite_scope`（原 `test_private_scope_table`） 同时覆盖这两类边界。
 
 场景27 `27_TRAIN_STATE.ERB` 自建 eraTW 菜单缩微，运行
-`bash test/run_example.sh 27`（CTest：`test_unified`；`./test/run_example.sh 27`）：
+`./build/src/eraengine/test_unified --scene 27`（CTest：`test_unified`）：
 
 - 稀疏 CSV 编号 `CFLAG:現在位置=300`、`TEQUIP:体位=110`、`TALENT:幼稚=151`，
   比较数字/名称下标、省略 TARGET、非零且不同的 MASTER/TARGET 及切换角色。
@@ -337,9 +337,9 @@ LOADDATA、LOADGLOBAL。普通/全局存档均由独立 CLI 进程写入和读�
 |---|---|
 | `doc_smoke` / `doc_sections` / `doc_coverage` / `doc_audit` / `doc_examples` | 文档清单、章节一致性、覆盖率、审计、示例注解 |
 | `erb_fixture_roles` / `known_defects` | 夹具角色登记、已知缺陷 XFAIL 双向校验 |
-| `examples` | 场景 1..32（`run_example.sh 0`），清单事实源仍是 `test/example_groups.tsv` |
-| `example_runner` | 场景注册表、MAIN 直接分派与 runner 契约 |
-| `dbus_channel` | 起 `test_cli --dbus`，用 `screen()`/`input()`/`sendCommand()` 验证统一输入通道 |
+| `scenes` | 场景 1..32，**同进程**持有 `local::test_cli` 逐场景跑（`--scene N` 单跑），清单事实源仍是 `test/example_groups.tsv` |
+| `runner_contract` | 场景号合法性（拒绝 `--case`/前导零/越界/多参数）与终态闸门 |
+| `input_channel` | 同进程直接调 `input()`/`sendCommand()`/`screen()`/`debugInfo()` 验证统一输入通道 |
 
 ```sh
 cmake --build build --target test_unified
@@ -378,22 +378,21 @@ C# 参考依据：`Emuera/GameProc/ErbLoader.cs:345-352`（函数标签后才接
 ## 快速开始
 
 ```bash
-cmake --build build --target test_cli
-./test/run_example.sh             # 默认0：完整运行32场景
-./test/run_example.sh 0           # 与 --all 相同
-./test/run_example.sh --all       # 包括输入、配置、终止和隔离契约
-./test/run_example.sh --list      # 列出32场景的编号、名称和文件
-./test/run_example.sh 7           # TRY列表与FUNC
-./test/run_example.sh 13          # 输入、等待与鼠标
-./test/run_example.sh 29          # PRINTC定宽与按钮布局
-./test/run_example.sh 30          # CSV多维变量下标
-./test/run_example.sh 32          # FINDCHARA 命名元素下标
-./test/run_example.sh --check-groups  # 无需编译，检查文件/菜单/直接分派
+cmake --build build --target test_unified
+./build/src/eraengine/test_unified                 # 默认：32场景 + 全部脚本闸门
+./build/src/eraengine/test_unified --list          # 列出全部子任务
+./build/src/eraengine/test_unified --scene 7       # 只跑一个场景：TRY列表与FUNC
+./build/src/eraengine/test_unified --scene 13      # 输入、等待与鼠标
+./build/src/eraengine/test_unified --scene 29      # PRINTC定宽与按钮布局
+./build/src/eraengine/test_unified --scene 30      # CSV多维变量下标
+./build/src/eraengine/test_unified --scene 32      # FINDCHARA 命名元素下标
+./build/src/eraengine/test_unified --check-groups  # 不跑引擎，检查文件/菜单/直接分派
+./build/src/eraengine/test_unified --emit-scene 21 # 单跑并打印原始输出（文档实测通路）
 ```
 
 退出码：`0` 表示请求的每个场景都通过自己的断言与完成判据；任一场景失败则总结果非0，
-其余场景继续执行以收集完整结果。`EMIERA_TEST_CLI` / `ERA_TEST_CLI` 可直接指定 CLI，
-也可设置 `ERA_BUILD_DIR` 使用指定构建目录。
+其余场景继续执行以收集完整结果。`test_unified` 需要 `ERA_TEST_CLI` 指向同构建目录的
+`test_cli` 可执行文件（`ctest` 会自动传入；组35的隔离/负向驱动也用它）。
 
 ## 真实游戏用法的语义边界回归
 
@@ -402,11 +401,12 @@ FL 容器 64 条、eraTW 控制流与字符串 56 条、eraMegaten 名单与聚�
 来源与参考契约见 [数据说明](data/README.md#真实游戏用法的边界断言)。夹具自包含，无外部游戏运行依赖。
 
 ```bash
-QT_QPA_PLATFORM=offscreen ERA_BUILD_DIR=/tmp/build/Local_PC-Release ./test/run_example.sh 26
+QT_QPA_PLATFORM=offscreen ERA_TEST_CLI=/tmp/build/Local_PC-Release/src/eraengine/test_cli \
+  /tmp/build/Local_PC-Release/src/eraengine/test_unified --scene 26
 ctest --test-dir /tmp/build/Local_PC-Release -R '^test_unified$' --output-on-failure
 ```
 
-本场景进入默认完整32场景，沿用现有 `run_example.sh` 与 `check_erb_fixtures.py`。
+本场景进入默认完整32场景，沿用现有 `test_unified` 与 `check_erb_fixtures.py`。
 ERB 入口累计四部分失败数，并核对 ASSERT helpers 实际执行的数量；runner 要求恰好一次
 `[SEMANTICS] group=67 assertions=226 expected=226 failures=0` 完成记录，防止少跑、重复或提前退出。
 静态夹具检查核对唯一断言名、数量及失败数累加，覆盖报告直接从 ERB 统计，无独立清单或校验脚本。
@@ -456,7 +456,7 @@ REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达�
 | 31 | 角色排序（SORTCHARA） | `31_SORTCHARA.ERB` |
 | 32 | FINDCHARA命名元素下标 | `32_FINDCHARA_NAMED_INDEX.ERB` |
 
-`run_example.sh N` 为每个场景建立完整临时游戏副本，存档、图片和配置都在副本内读写；
+`test_unified --scene N` 为每个场景建立完整临时游戏副本，存档、图片和配置都在副本内读写；
 完成后清理。默认、`0` 与 `--all` 都按编号运行完整32场景，并继续收集其它场景的失败。
 原生菜单的0只提示使用 shell 全量入口；1～32直接分派，完整验收使用 runner，
 由它提供专用输入、配置、负向加载及隔离契约。
@@ -626,7 +626,7 @@ Error 标记及终止后不可达行；场景17的 `TEST_RESTART_QUIT`、`TEST_F
 场景22 的 XML 部分还覆盖 FL3.8 用语集空白的回归：字符串数组元素作为
 `XML_SET`、`XML_ADDATTRIBUTE`、`XML_ADDNODE` 的第一个实参时，回写必须保留
 非零下标（含变量和表达式下标），同时验证返回值、修改内容、第零项与相邻元素未变。
-运行：`ERA_BUILD_DIR=<构建目录> ./test/run_example.sh 22`；该回归按正确行为断言，
+运行：`./<构建目录>/src/eraengine/test_unified --scene 22`；该回归按正确行为断言，
 未登记为 XFAIL，存在下标丢失问题的引擎会直接报 FAIL。
 
 ### XML/DT 变量关系回归
@@ -651,7 +651,7 @@ C# 逐项说明与游戏来源见 [`data/language/xml_dt_variables.md`](data/lan
 FL 的连续 XPath 谓词、`text()`、并集以及外部 XSD 不属于这次变量回归的通过结论。
 `XML_GET` 的属性等值谓词已有回归，但仍不代表完整 XPath 支持。
 
-运行 `ERA_BUILD_DIR=<构建目录> ./test/run_example.sh 22`，或
+运行 `./<构建目录>/src/eraengine/test_unified --scene 22`，或
 `ctest --test-dir <构建目录> -R '^test_(example_22|extension_registry|extension_roundtrip)$' --output-on-failure`。
 场景22包含在默认完整32场景中；数量断言位于调用者，检查 helper 返回后实际执行的断言数，避免整体漏调或提前返回后假绿。
 
@@ -853,7 +853,7 @@ eraTW 的 `emuera.config`（フォントサイズ 16 / 一行の高さ 16 / ウ�
 `_fixed.config` 中显式锁定的值仍优先。文件只接受原版 `replaceArray` 的键及逗号/冒号
 分隔格式；值中后续的逗号、冒号与引号按原文保留。替换层不参加普通设置的写回。
 `suite_system`（原 `test_replace_config`） 覆盖解析、编码、大小写路径、白名单、保存不改写 CSV、同步/异步
-重新加载与真实 SHOP 输入分派；`./test/run_example.sh 20` 覆盖脚本侧 `GETCONFIG`
+重新加载与真实 SHOP 输入分派；`./build/src/eraengine/test_unified --scene 20` 覆盖脚本侧 `GETCONFIG`
 及 `販売アイテム数,0` 的确认框输入门槛。
 
 > 备注：`--check` 对 eraTW 的**开头几帧**会报「屏幕空行过多（36/45）」，
@@ -1016,7 +1016,7 @@ ToolTip 说明：
 | `GSETBRUSH` | `QColor(int)`（当 RGB，丢 alpha） | ARGB（`Color.FromArgb` 同义） |
 | `GFILLRECTANGLE` | 把第 2 实参当颜色、矩形整体后移一位 | `GFILLRECTANGLE id, x, y, w, h`（**无颜色实参**），用 `GSETBRUSH` 的画刷填充 |
 
-运行：`./test/run_example.sh 19`；包含在默认、`0` 和 `--all` 的完整32场景中。
+运行：`./build/src/eraengine/test_unified --scene 19`；默认完整运行也包含它。
 
 ## 字符串 `=` 赋值的「带引号字面量」（2026-10 修正）
 
@@ -1343,10 +1343,10 @@ C# 语义（`ConstantData.cs:597-604`、`VariableData.cs:252`、`VariableCode.cs
 
 `INPUT` / `INPUTS` / `ONEINPUT` / `TINPUT` / `WAITANYKEY` / `AWAIT` 在 GUI 下会
 挂起等玩家点击，**只有 `test_cli` 能用 `--script` 序列自动喂入**。这正是
-`run_example.sh` 只能配 `test_cli` 跑完整流程的原因：
+`test_unified` 只能配 `test_cli` 跑完整流程的原因：
 
 ```bash
-./test/run_example.sh 13  # runner 在临时游戏副本中按等待顺序注入全部输入
+./build/src/eraengine/test_unified --scene 13  # runner 在临时游戏副本中按等待顺序注入全部输入
 ```
 
 `--script` 的每条命令（逗号分隔，按等待顺序消费）：
@@ -1383,7 +1383,7 @@ python3 test/gen_coverage.py --check    # 同 --check：只打印，不写文件
 python3 test/gen_doc_smoke.py       # 合成草稿 + 渲染 example/ERB/21_DOC_SMOKE.ERB
 python3 test/merge_doc_smoke.py     # 合并复核结果回 data/doc_smoke.tsv（--write 生效）
 python3 test/check_doc_smoke.py     # 静态校验（不执行）
-./test/run_example.sh 21            # 单跑，所需输入由 runner 注入
+./build/src/eraengine/test_unified --scene 21   # 单跑，所需输入由 runner 注入
 ```
 
 * 语义来源是 `data/commands/*.md` 与 `data/functions/*.md`（每条命令/函数的签名、用法示例、
@@ -1452,4 +1452,4 @@ DELDATA 41
 `ADDCHARA 0,1,0,1,0` 的顺序、`DELCHARA 1,3` 和 `3,1` 的原始下标语义，
 以及 `DELCHARA 0,CHARANUM-1` 的参数在删除前求值。名字直接赋值，
 不依赖外部游戏 CSV。组末清空角色并恢复模板0/1/2和 MASTER=TARGET=0、ASSI=-1。
-运行 `bash test/run_example.sh 23`，也纳入默认完整32场景；无需游戏程序或DBus。
+运行 `./build/src/eraengine/test_unified --scene 23`，也纳入默认完整32场景；无需游戏程序或DBus。

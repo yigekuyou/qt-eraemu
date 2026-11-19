@@ -28,7 +28,7 @@ RETURN 0
 ;       （test_execution_chain：Shop_CallShowShop 状态下 BEGIN 失败 /
 ;        FORCE_BEGIN 成功）；CLEARMEMORY 为式中函数（裸写经 METHOD 写 RESULT）。
 ;   * DOTRAIN    仅训练流程状态合法（组19在标题流程中调用，属非法状态）——
-;                预期「执行出错」，用 ./test/run_example.sh 16 单独跑。
+;                预期「执行出错」，用 ./build/src/eraengine/test_unified --scene 16 单独跑。
 ;-------------------------------------------------------------
 
 @TEST_DOTRAIN
@@ -48,8 +48,8 @@ RETURN 0
 ;   * test_cli：收到后 reload() + runSystem()，于是**标题画面重新出现**
 ;     （观察点：重启后菜单再次绘制，且不再有脚本输入 -> 「输入源用尽，退出」）。
 ; 这两条是**终止类**命令（和 QUIT 一样不返回），所以单独成组、各自单跑：
-;     ./test/run_example.sh 17   # QUIT_AND_RESTART
-;     ./test/run_example.sh 17   # FORCE_QUIT_AND_RESTART
+;     ./build/src/eraengine/test_unified --scene 17   # QUIT_AND_RESTART
+;     ./build/src/eraengine/test_unified --scene 17   # FORCE_QUIT_AND_RESTART
 ; 通过判据（结构性）：[标记] 行之后【没有】★不应出现★ 行，且外壳输出里能看到
 ; 「[restart] 脚本请求重启」与重启后的标题菜单。
 ;=============================================================

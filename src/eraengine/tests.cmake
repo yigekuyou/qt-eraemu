@@ -86,6 +86,8 @@ eraengine_test_suite(extension "扩展")
 # --- 独立用例：进程语义不可合并 --------------------------------------------
 # 应用入口 / 完整流程（DBus 外部输入通道：qdbus io.yigekuyou.emuera.testcli /testcli input 0）
 eraengine_test_target(test_cli)
+# 会话类声明在 test/test_cli.h（Q_OBJECT），test_unified 也直接编入同一份源码。
+target_sources(test_cli PRIVATE test/test_cli.h)
 if(TARGET Qt6::DBus)
     target_link_libraries(test_cli PRIVATE Qt6::DBus)
     target_compile_definitions(test_cli PRIVATE EMUERA_HAS_DBUS)
@@ -176,9 +178,13 @@ find_program(EMUERA_PYTHON3 NAMES python3)
 find_program(EMUERA_BASH NAMES bash)
 if(BUILD_TESTING AND EMUERA_PYTHON3 AND EMUERA_BASH AND NOT ANDROID)
     # 脚本级检查的**唯一** ctest 条目：文档闸门（doc_smoke / 章节 / 覆盖率 /
-    # 示例注解 / 夹具角色 / 已知缺陷）+ 场景 1..N + D-Bus 通道，一次跑完。
+    # 示例注解 / 夹具角色 / 已知缺陷）+ 场景 1..N + 输入通道，一次跑完。
     # 细分见 test_unified --list；只跑一部分用 --only <名字片段>。
     eraengine_test_target(test_unified)
+    # 统一入口直接持有 local::test_cli：同一进程里跑场景，不起子进程、不走 D-Bus。
+    # 因此把 test_cli.cpp 编进本目标（用 EMUERA_TEST_CLI_NO_MAIN 去掉它的 main）。
+    target_sources(test_unified PRIVATE test/test_cli.cpp test/test_cli.h)
+    target_compile_definitions(test_unified PRIVATE EMUERA_TEST_CLI_NO_MAIN)
     if(TARGET Qt6::DBus)
         target_link_libraries(test_unified PRIVATE Qt6::DBus)
         target_compile_definitions(test_unified PRIVATE EMUERA_HAS_DBUS)

@@ -7,7 +7,7 @@
 `test/example` 由 `test_cli --script "第一个是菜单选项,后续值按顺序被各等待指令消费"` 驱动。
 所以它们可以改成 `call`，只需在清单的第 6 列写清「该喂什么」。
 
-## 注入语法（取自 test/run_example.sh 的既有用法）
+## 注入语法（取自 test_unified 的场景输入表）
 | 喂入值 | 写法 | 例 |
 |---|---|---|
 | 数值 | 直接写数字 | `7` |
@@ -28,7 +28,7 @@
 
 ## 参考
 - 组 11 的既有做法：`test/example/ERB/11_INPUT.ERB`（会挂起等待，由 `--script` 的填充值恢复）
-- 组 15 的鼠标注入：`test/run_example.sh` 里 `SCRIPT="15,k 1 10 10 1 0"` 及其注释
+- 组 15 的鼠标注入：`test_unified` 里 `SCRIPT="15,k 1 10 10 1 0"` 及其注释
 - 跳过中的危险项不要再改成 call：`FORCE_QUIT*`、`QUIT_AND_RESTART`、`SAVEGAME`、`SETTEXTBOX`、
   `TOOLTIP_IMG`、`TOOLTIP_SETCOLOR` 不在本批清单内。
 

@@ -436,7 +436,7 @@ RETURN NONG
 ;=============================================================
 ; 组64 —— 声明作用域与 StrForm 未声明名回归
 ;
-; 负向 loader 场景由 test_load_contracts.cpp 锁定，并由 run_example.sh 4 的
+; 负向 loader 场景由 test_load_contracts.cpp 锁定，并由 test_unified --scene 4 的
 ; 临时最小目录实测：顶层 #DIMS 会在文件:行:列给出 warning，随后 StrForm
 ; 使用该名会报「变量 ROOTSTR 未声明」并让该行失效。
 ;
@@ -481,7 +481,7 @@ RETURN FAILS
 
 
 ; C#：A..Z 是系统整型变量；PRINTL 后面是原文，不做表达式求值。
-; 真正未声明名的装载/运行期错误由 run_example.sh 4 的隔离夹具断言。
+; 真正未声明名的装载/运行期错误由 test_unified --scene 4 的隔离夹具断言。
 @TEST_UNDECLARED(ARG)
 #DIM FAILS
 #DIM ARR66, 4

@@ -22,7 +22,7 @@ RETURN SCENE_FAILURES
 ; :704 COM0 count, :705 COM440 count, :706 dummy count, :707 USERCOM count,
 ; :708 SOURCE_CHECK count, :709 EVENTCOMEND count, :710/711 EVENTCOM values,
 ; :712 raw input, :713 menu start; :714/715 SOURCE entry ID/backup, :716/717 print row/text.
-; Run alone: bash test/run_example.sh 28 (70,b,b,b,166,440).
+; Run alone: ./build/src/eraengine/test_unified --scene 28 (70,b,b,b,166,440).
 ; Layout oracle: emuera.em/Emuera/UI/Game/EmueraConsole.Print.cs:525-595,674-689.
 ; Live eraTW evidence and error path: test/data/train70-live-dbus.md.
 @TEST_TRAIN_BUTTONS(PRIOR_FAILURES)

@@ -11,7 +11,7 @@ SCENE_FAILURES += RESULT
 CALL TEST_SUMMARY, SCENE_FAILURES
 RETURN SCENE_FAILURES
 
-; [11] 确定输入与等待契约；run_example.sh 的注入 1..11 与下面编号一一对应。
+; [11] 确定输入与等待契约；test_unified 的注入 1..11 与下面编号一一对应。
 ; C# emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:
 ; ONEINPUT 使用 IntValue（数字 7 -> 7，不是字符码）；新版 TINPUT 保留负缺省。
 @TEST_INPUT
@@ -149,7 +149,7 @@ RETURN NONG
 ;   `1` -> 第一个 INPUTANY 的整数分支；`s 任意文本` -> 第二个的字符串分支。
 ; 注入1=b INPUT/4101，2=k 原始五槽，3=1 INPUTANY，4=s 任意文本 INPUTANY。
 ; 注入5=b ONEBINPUT/9，6=b ONEBINPUTS/Z；之后无注入，仅超时。
-; 运行：./test/run_example.sh 13
+; 运行：./build/src/eraengine/test_unified --scene 13
 ;=============================================================
 @TEST_MOUSE
 #DIM BUTTON_RESULT

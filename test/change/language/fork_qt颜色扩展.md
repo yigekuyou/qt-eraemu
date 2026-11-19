@@ -42,7 +42,7 @@ HTML 打印支持 `#AARRGGBB`（同 Qt，Alpha 在前，非 CSS 的 RGBA 顺序�
 `HTML_GETPRINTEDSTR` / `HTML_POPPRINTINGSTR` 为非不透明颜色输出八位十六进制，
 不透明颜色保留六位格式。回交 `HTML_PRINT` 后保留颜色和 Alpha；C# 旧引擎不支持此新增背景属性。
 
-验证：`bash test/run_example.sh 2`（同时被 CTest 组0覆盖）；
+验证：`./build/src/eraengine/test_unified --scene 2`（同时被 CTest 组0覆盖）；
 `test_extension_registry` 检查扩展注册、信号、非法实参和状态不变；
 `test_console_backend` 检查 HTML 透明颜色往返、嵌套背景继承；
 `test_qml_console` 的 `ConsoleView::test_forkQtArgb` 检查生产接线和 Alpha 0/128/255 的实际合成像素。

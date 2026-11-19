@@ -1,7 +1,7 @@
-; 32 个实际场景；输入脚本和隔离契约由 test/run_example.sh 驱动。
+; 32 个实际场景；输入脚本和隔离契约由 src/eraengine/test/test_unified.cpp 驱动。
 @SYSTEM_TITLE
 DRAWLINE
-PRINTL  [0] 全部32场景：bash test/run_example.sh 0
+PRINTL  [0] 全部32场景：ctest -R test_unified
 PRINTL  [1] 变量、赋值与语句
 PRINTL  [2] 系统数组与数组形状
 PRINTL  [3] 表达式、类型与字面量
@@ -39,7 +39,7 @@ PRINTL 请输入编号
 INPUT
 SELECTCASE RESULT
 	CASE 0
-		PRINTL 请运行 bash test/run_example.sh 0（含输入、配置与隔离契约）
+		PRINTL 请运行 ctest -R test_unified（含输入、配置与隔离契约）
 	CASE 1
 		CALL EXAMPLE_SCENE_01
 	CASE 2

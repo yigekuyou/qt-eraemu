@@ -86,6 +86,8 @@
 #include "resource_image_provider.h"
 #include "graphics_store.h"
 
+#include "test_cli.h"
+
 // 段 -> span 摊平（行结构是「行 -> 段 -> span」两层；断言按最小单位读）
 static QList<ConsoleSpan> flatSpansOf(const ConsoleDisplayLine& line) {
     QList<ConsoleSpan> flat;
@@ -357,78 +359,69 @@ bool isStringInput(const QString& kind) {
 //     :state :vars :screen :model :check :ast EXPR -> 调试命令
 //     q                -> 退出
 // ---------------------------------------------------------------------------
-class ControlObject : public QObject {
-    Q_OBJECT
-public:
-    explicit ControlObject(QObject* parent = nullptr) : QObject(parent) {}
-    std::function<void(const QString&)> onCommand;
-    std::function<QStringList()> screenProvider;
-    std::function<QStringList()> debugProvider;
-    std::function<QStringList()> suspectsProvider;
-    bool stderrDebug = true;
-
-public slots:
-    Q_SCRIPTABLE void input(int value) { if (onCommand) onCommand(QString::number(value)); }
-    Q_SCRIPTABLE void inputString(const QString& value) {
-        if (onCommand) onCommand(QStringLiteral("s ") + value);
-    }
-    Q_SCRIPTABLE void mouseKey(int type, int r1, int r2, int r3, int r4) {
-        if (onCommand)
-            onCommand(QStringLiteral("k %1 %2 %3 %4 %5").arg(type).arg(r1).arg(r2).arg(r3).arg(r4));
-    }
-    Q_SCRIPTABLE void sendCommand(const QString& command) { if (onCommand) onCommand(command); }
-    Q_SCRIPTABLE QStringList screen() const { return screenProvider ? screenProvider() : QStringList(); }
-    Q_SCRIPTABLE QStringList debugInfo() const { return debugProvider ? debugProvider() : QStringList(); }
-    Q_SCRIPTABLE QStringList suspects() const { return suspectsProvider ? suspectsProvider() : QStringList(); }
-    Q_SCRIPTABLE void quit() { if (onCommand) onCommand(QStringLiteral("q")); }
-
-signals:
-    Q_SCRIPTABLE void screenChanged(const QStringList& lines);
-    Q_SCRIPTABLE void debugMessage(const QString& message);
-
-public:
-    void notifyScreen(const QStringList& lines) { emit screenChanged(lines); }
-    void debug(const QString& message) {
-        if (stderrDebug) std::cerr << "[test_cli] " << message.toStdString() << '\n';
-        emit debugMessage(message);
-    }
-};
-
+// 通道实现见文件末尾：local::test_cli 直接持有引擎与命令队列，槽就是入口。
 } // namespace
 
-int main(int argc, char* argv[]) {
-    // Script graphics include font drawing/measurement. Initialize the font
-    // database without opening a window; callers may still select another QPA.
-    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
-        qputenv("QT_QPA_PLATFORM", "offscreen");
-    QGuiApplication app(argc, argv);
-    std::cout << std::unitbuf;      // 终端输出不缓冲
-    std::cerr << std::unitbuf;      // stderr 调试流不缓冲，便于外部 harness 实时读取
+namespace local {
 
-    QString directory;
-    QStringList scripted;      // --script 0,1,0
-    bool interactive = true;
-    bool appendLog = false;    // --log：追加式（不反映 CLEARLINE）
-    bool withModel = false;    // --model：打印 span/button 结构
-    bool withPlane = false;    // --plane：用二维字符平面呈现（分层模型）
-    bool withDebug = false;    // --debug：调试对比模式（方块替换为 [ ]）
-    bool withColor = false;    // --color：调试颜色模式（用 ANSI 颜色表示位置矩阵）
-    bool withAnsi = false;     // --ansi：按 span 样式输出 ANSI 真彩色
-    bool stderrDebug = true;   // stderr 默认开启，便于外部调试器实时读取
-    quint32 seedValue = 0;     // --seed 的值
-    bool checkMode = false;    // --check：渲染自检
-    int  frameLimit = 30;      // 屏幕快照最多打印多少帧
-    bool useDBus = false;      // --dbus：注册 DBus 服务
-    QString socketPath;        // --socket [路径]：Unix socket
-    int  tcpPort = 0;          // --tcp <端口>：TCP socket
-    bool paced = false;
-    int frameMs = 16;
-    int  runMs = 0;            // --run-ms N：输入用尽后继续跑 N 毫秒（供外部注入）
-    bool hasSeed = false;      // --seed N：固定 MT19937 随机种子（复现整局）
-    bool autoBranch = false;   // --auto-branch：分支输入处按 seed 随机挑「合法分支」
-    std::mt19937 branchRng;    // 分支选择的随机源（--seed 播种，可复现）
-    int  branchSeedValue = 0;  // --branch-seed N：分支选择的种子（与 --seed 分开设置）
-    bool hasBranchSeed = false;
+test_cli::test_cli(QObject* parent) : QObject(parent) {}
+
+void test_cli::debug(const QString& message) {
+    if (m_stderrDebug) std::cerr << "[test_cli] " << message.toStdString() << '\n';
+    emit debugMessage(message);
+}
+
+void test_cli::input(int value) {
+    m_pending.append(QString::number(value));
+    debug(QStringLiteral("command queued: %1").arg(value));
+}
+
+void test_cli::inputString(const QString& value) {
+    m_pending.append(QStringLiteral("s ") + value);
+    debug(QStringLiteral("command queued: s <text>"));
+}
+
+void test_cli::mouseKey(int type, int r1, int r2, int r3, int r4) {
+    m_pending.append(QStringLiteral("k %1 %2 %3 %4 %5")
+                         .arg(type).arg(r1).arg(r2).arg(r3).arg(r4));
+    debug(QStringLiteral("command queued: mouseKey"));
+}
+
+void test_cli::sendCommand(const QString& command) {
+    m_pending.append(command);
+    debug(QStringLiteral("command queued: %1").arg(command));
+}
+
+void test_cli::quit() {
+    m_pending.append(QStringLiteral("q"));
+    debug(QStringLiteral("command queued: q"));
+}
+
+QStringList test_cli::screen() {
+    if (!m_console) return m_lastScreen;
+    const QList<QString> snap = screenLines(m_console, true, m_withModel);
+    return QStringList(snap.begin(), snap.end());
+}
+
+QStringList test_cli::debugInfo() {
+    return QStringList{
+        QStringLiteral("systemState=%1").arg(m_state ? SystemStateMachine::stateName(m_state->getSystemState()) : QStringLiteral("-")),
+        QStringLiteral("execState=%1").arg(m_state ? int(m_state->getExecState()) : -1),
+        QStringLiteral("inputKind=%1").arg(m_console ? m_console->inputKind() : QString()),
+        QStringLiteral("script=%1").arg(m_engine.getParseTable() ? m_engine.getParseTable()->currentScript() : QString()),
+        QStringLiteral("line=%1").arg(m_engine.getParseTable() ? m_engine.getParseTable()->currentLine() : -1),
+        QStringLiteral("depth=%1").arg(m_engine.getParseTable() ? m_engine.getParseTable()->depth() : -1),
+        QStringLiteral("screenLines=%1").arg(m_console ? m_console->buffer().count() : 0),
+        QStringLiteral("logicalLines=%1").arg(m_console ? m_console->logicalLineCount() : 0),
+        QStringLiteral("pendingCommands=%1").arg(m_pending.size())
+    };
+}
+
+QStringList test_cli::suspects() {
+    return m_console ? renderSuspects(m_console) : QStringList();
+}
+
+std::optional<int> test_cli::parseArguments(int argc, char* argv[], Config& config) {
     for (int i = 1; i < argc; ++i) {
         const QString a = QString::fromLocal8Bit(argv[i]);
         if (a == QLatin1String("--help") || a == QLatin1String("-h")) {
@@ -458,108 +451,131 @@ int main(int argc, char* argv[]) {
                 << "  输入源：stdin / --script / DBus / socket，行协议见文件头注释";
             return 0;
         }
-        if (a == QLatin1String("--paced")) { paced = true; continue; }
+        if (a == QLatin1String("--paced")) { config.paced = true; continue; }
         if (a == QLatin1String("--auto-branch")) {
-            autoBranch = true;
-            interactive = false;   // 自动行走模式（交互模式留给手输）
+            config.autoBranch = true;
+            config.interactive = false;   // 自动行走模式（交互模式留给手输）
             continue;
         }
         if (a == QLatin1String("--frame-ms") && i + 1 < argc) {
-            frameMs = qMax(1, QString::fromLocal8Bit(argv[++i]).toInt()); continue;
+            config.frameMs = qMax(1, QString::fromLocal8Bit(argv[++i]).toInt()); continue;
         }
         if (a == QLatin1String("--dbus")) {
 #ifdef EMUERA_HAS_DBUS
-            useDBus = true;
+            config.useDBus = true;
 #else
             std::cerr << "本平台的 Qt 未提供 QtDBus，--dbus 被忽略\n";
 #endif
             continue;
         }
         if (a == QLatin1String("--stderr-debug")) {
-            stderrDebug = true;
+            config.stderrDebug = true;
             continue;
         }
         if (a == QLatin1String("--no-stderr-debug")) {
-            stderrDebug = false;
+            config.stderrDebug = false;
             continue;
         }
         if (a == QLatin1String("--socket")) {
-            socketPath = (i + 1 < argc) ? QString::fromLocal8Bit(argv[++i])
+            config.socketPath = (i + 1 < argc) ? QString::fromLocal8Bit(argv[++i])
                                         : QStringLiteral("/tmp/emuera-test-cli.sock");
             continue;
         }
         if (a == QLatin1String("--tcp")) {
-            if (i + 1 < argc) tcpPort = QString::fromLocal8Bit(argv[++i]).toInt();
+            if (i + 1 < argc) config.tcpPort = QString::fromLocal8Bit(argv[++i]).toInt();
             continue;
         }
         if (a == QLatin1String("--run-ms")) {
-            if (i + 1 < argc) runMs = QString::fromLocal8Bit(argv[++i]).toInt();
+            if (i + 1 < argc) config.runMs = QString::fromLocal8Bit(argv[++i]).toInt();
             continue;
         }
         if (a == QLatin1String("--seed")) {   // 固定随机种子（复现/回归）
             if (i + 1 < argc) {
-                seedValue = static_cast<quint32>(QString::fromLocal8Bit(argv[++i]).toUInt());
-                hasSeed = true;
+                config.seed = static_cast<quint32>(QString::fromLocal8Bit(argv[++i]).toUInt());
+                config.hasSeed = true;
             }
             continue;
         }
         if (a == QLatin1String("--branch-seed") && i + 1 < argc) {
-            branchSeedValue = QString::fromLocal8Bit(argv[++i]).toInt();
-            hasBranchSeed = true;
+            config.branchSeed = QString::fromLocal8Bit(argv[++i]).toInt();
+            config.hasBranchSeed = true;
             continue;
         }
         if (a == QLatin1String("--log")) {   // 追加式日志（旧行为）
-            appendLog = true;
+            config.appendLog = true;
             continue;
         }
         if (a == QLatin1String("--model")) { // 屏幕快照同时打印显示模型
-            withModel = true;
+            config.withModel = true;
             continue;
         }
         if (a == QLatin1String("--plane")) { // 用「二维字符平面」呈现屏幕（分层模型 → 平面）
-            withPlane = true;
+            config.withPlane = true;
             continue;
         }
         if (a == QLatin1String("--debug")) { // 调试对比模式：方块替换为 [ ]
-            withDebug = true;
+            config.withDebug = true;
             continue;
         }
         if (a == QLatin1String("--color")) { // 调试颜色模式：用 ANSI 颜色表示位置矩阵
-            withColor = true;
+            config.withColor = true;
             continue;
         }
         if (a == QLatin1String("--ansi")) { // 按实际 span 颜色呈现终端平面
-            withAnsi = true;
-            withPlane = true;
+            config.withAnsi = true;
+            config.withPlane = true;
             continue;
         }
         if (a == QLatin1String("--check")) { // 渲染自检；发现可疑退出码 2
-            checkMode = true;
+            config.checkMode = true;
             continue;
         }
         if (a == QLatin1String("--frames")) {
-            if (i + 1 < argc) frameLimit = QString::fromLocal8Bit(argv[++i]).toInt();
+            if (i + 1 < argc) config.frameLimit = QString::fromLocal8Bit(argv[++i]).toInt();
             continue;
         }
         if (a == QLatin1String("--script")) {
             if (i + 1 < argc) {
-                scripted = QString::fromLocal8Bit(argv[++i]).split(QLatin1Char(','), Qt::SkipEmptyParts);
-                interactive = false;
+                config.scripted = QString::fromLocal8Bit(argv[++i]).split(QLatin1Char(','), Qt::SkipEmptyParts);
+                config.interactive = false;
             }
             continue;
         }
-        if (directory.isEmpty()) directory = a;
+        if (config.directory.isEmpty()) config.directory = a;
     }
-    if (directory.isEmpty()) directory = QStringLiteral(".");
+    if (config.directory.isEmpty()) config.directory = QStringLiteral(".");
+    return std::nullopt;
+}
+int test_cli::run() {
+    // 选项从 config 摊平成局部量：主体逻辑只认这些名字，进程内宿主与 CLI 同路。
+    const QString directory = config.directory;
+    QStringList scripted = config.scripted;   // 逐个消费，用副本
+    const bool interactive = config.interactive;
+    const bool appendLog = config.appendLog;
+    const bool withDebug = config.withDebug;
+    const bool withColor = config.withColor;
+    const bool withAnsi = config.withAnsi;
+    bool& withModel = m_withModel;            // :model 会翻转，读同一份快照
+    bool& withPlane = m_withPlane;            // :plane 同上
+    const bool checkMode = config.checkMode;
+    const int frameLimit = config.frameLimit;
+    const int runMs = config.runMs;
+    const bool autoBranch = config.autoBranch;
+    const bool hasBranchSeed = config.hasBranchSeed;
+    const int branchSeedValue = config.branchSeed;
+    const quint32 seedValue = config.seed;
+    const QString& socketPath = config.socketPath;
+    const int tcpPort = config.tcpPort;
     // 分支选择的随机源：--branch-seed 单独设置；未给时回落 --seed（默认 0）
-    branchRng.seed(hasBranchSeed ? branchSeedValue : seedValue);
+    std::mt19937 branchRng;
+    branchRng.seed(config.hasBranchSeed ? config.branchSeed : config.seed);
 
     if (!QDir(directory).exists()) {
         qWarning().noquote() << "目录不存在:" << directory;
         return 2;
     }
 
-    EraEngine engine;
+    EraEngine& engine = m_engine;
     std::cout << "== 装载 " << directory.toStdString() << " ==\n";
     engine.setGameDirectory(directory);   // 与 appemuera 相同：装载并停在等待输入
     // CLI is also a user-facing loader: retain the full structured diagnostic
@@ -577,53 +593,35 @@ int main(int argc, char* argv[]) {
     ConsoleBackend* console = engine.getConsole();
     ProcessState* state = engine.getProcessState();
     SystemStateMachine* machine = engine.getSystemStateMachine();
-    machine->setPacingEnabled(paced); // deterministic synchronous headless fallback
-    console->setFrameMs(frameMs);
+    m_console = console;
+    m_state = state;
+    m_withModel = config.withModel;
+    m_withPlane = config.withPlane;
+    m_stderrDebug = config.stderrDebug;
+    machine->setPacingEnabled(config.paced); // deterministic synchronous headless fallback
+    console->setFrameMs(config.frameMs);
     // 死循环诊断：超限即报错并给出位置。
     // 上限要足够大——eraTW 的新开局（145 个角色的房间/服装/初始化）单批就超过
     // 200 万条指令；真死循环会无限跑下去，所以高上限仍能捕获，只是晚一点。
     engine.getScriptRunner()->setStepLimit(200000000);
-    if (hasSeed) engine.setRandomSeed(seedValue);      // 固定随机种子 -> 整局可复现
+    if (config.hasSeed) engine.setRandomSeed(config.seed);   // 固定随机种子 -> 整局可复现
 
-    // ---- 外部输入通道：stdin / --script / DBus / socket 统一走「命令队列」----
-    QList<QString> pending;
+    // ---- 外部输入通道：stdin / --script / DBus / socket / 同进程槽 统一走「命令队列」----
+    QList<QString>& pending = m_pending;
     bool stdinOpen = interactive;
-    // Servers are children of control. Keep their callback state alive until
-    // after control destroys the servers and their connected sockets.
+    // 服务器与客户端挂在 this 下：本局结束（run() 返回）后随之析构，不会漏到下一局。
     QList<QLocalSocket*> localClients;
     QList<QTcpSocket*> tcpClients;
-    ControlObject control;
-    control.stderrDebug = stderrDebug;
-    control.onCommand = [&pending, &control](const QString& cmd) {
-        pending.append(cmd);
-        control.debug(QStringLiteral("command queued: %1").arg(cmd));
-    };
-    control.screenProvider = [&]() {
-        QList<QString> snap = screenLines(console, true, withModel);
-        return QStringList(snap.begin(), snap.end());
-    };
-    control.debugProvider = [&]() {
-        return QStringList{
-            QStringLiteral("systemState=%1").arg(state ? SystemStateMachine::stateName(state->getSystemState()) : QStringLiteral("-")),
-            QStringLiteral("execState=%1").arg(state ? int(state->getExecState()) : -1),
-            QStringLiteral("inputKind=%1").arg(console ? console->inputKind() : QString()),
-            QStringLiteral("script=%1").arg(engine.getParseTable() ? engine.getParseTable()->currentScript() : QString()),
-            QStringLiteral("line=%1").arg(engine.getParseTable() ? engine.getParseTable()->currentLine() : -1),
-            QStringLiteral("depth=%1").arg(engine.getParseTable() ? engine.getParseTable()->depth() : -1),
-            QStringLiteral("screenLines=%1").arg(console ? console->buffer().count() : 0),
-            QStringLiteral("logicalLines=%1").arg(console ? console->logicalLineCount() : 0),
-            QStringLiteral("pendingCommands=%1").arg(pending.size())
-        };
-    };
-    control.suspectsProvider = [&]() { return renderSuspects(console); };
-    control.debug(QStringLiteral("loaded %1; external input and terminal input ready").arg(directory));
-    QObject::connect(machine, &SystemStateMachine::errorOccurred, [&control](const QString& m) {
+    debug(QStringLiteral("loaded %1; external input and terminal input ready").arg(directory));
+    QObject::connect(machine, &SystemStateMachine::errorOccurred, this, [this](const QString& m) {
         std::cout << "[状态机错误] " << m.toStdString() << "\n";
-        control.debug(QStringLiteral("state machine error: %1").arg(m));
+        debug(QStringLiteral("state machine error: %1").arg(m));
     });
 
     // stdin（管道/终端）：非阻塞读，统一进 pending —— 这样管道 `printf 'i 0\nq\n' | test_cli` 也能驱动
-    auto* stdinNotifier = new QSocketNotifier(STDIN_FILENO, QSocketNotifier::Read, &control);
+    // 进程内宿主（test_unified）必须关掉：否则会抢走调用者的标准输入。
+    if (config.openStdin) {
+    auto* stdinNotifier = new QSocketNotifier(STDIN_FILENO, QSocketNotifier::Read, this);
     QObject::connect(stdinNotifier, &QSocketNotifier::activated, [&pending, stdinNotifier]() {
         char buf[4096];
         while (true) {
@@ -641,24 +639,25 @@ int main(int argc, char* argv[]) {
             if (n < static_cast<ssize_t>(sizeof(buf) - 1)) return;
         }
     });
+    }   // config.openStdin
 
     // socket 客户端（可选）
     if (!socketPath.isEmpty()) {
         QLocalServer::removeServer(socketPath);
-        auto* srv = new QLocalServer(&control);
+        auto* srv = new QLocalServer(this);
         if (srv->listen(socketPath)) {
             std::cout << "== Unix socket: " << socketPath.toStdString() << " ==\n";
-            control.debug(QStringLiteral("Unix socket ready: %1").arg(socketPath));
-            QObject::connect(srv, &QLocalServer::newConnection, &control, [&, srv]() {
+            debug(QStringLiteral("Unix socket ready: %1").arg(socketPath));
+            QObject::connect(srv, &QLocalServer::newConnection, this, [&, srv]() {
                 while (QLocalSocket* c = srv->nextPendingConnection()) {
                     localClients.append(c);
-                    QObject::connect(c, &QLocalSocket::readyRead, &control, [&pending, c]() {
+                    QObject::connect(c, &QLocalSocket::readyRead, this, [&pending, c]() {
                         while (c->canReadLine()) {
                             const QString line = QString::fromUtf8(c->readLine()).trimmed();
                             if (!line.isEmpty()) pending.append(line);
                         }
                     });
-                    QObject::connect(c, &QLocalSocket::disconnected, &control, [&localClients, c]() {
+                    QObject::connect(c, &QLocalSocket::disconnected, this, [&localClients, c]() {
                         localClients.removeAll(c);
                         c->deleteLater();
                     });
@@ -669,19 +668,19 @@ int main(int argc, char* argv[]) {
         }
     }
     if (tcpPort > 0) {
-        auto* srv = new QTcpServer(&control);
+        auto* srv = new QTcpServer(this);
         if (srv->listen(QHostAddress::LocalHost, static_cast<quint16>(tcpPort))) {
             std::cout << "== TCP socket: 127.0.0.1:" << tcpPort << " ==\n";
-            QObject::connect(srv, &QTcpServer::newConnection, &control, [&, srv]() {
+            QObject::connect(srv, &QTcpServer::newConnection, this, [&, srv]() {
                 while (QTcpSocket* c = srv->nextPendingConnection()) {
                     tcpClients.append(c);
-                    QObject::connect(c, &QTcpSocket::readyRead, &control, [&pending, c]() {
+                    QObject::connect(c, &QTcpSocket::readyRead, this, [&pending, c]() {
                         while (c->canReadLine()) {
                             const QString line = QString::fromUtf8(c->readLine()).trimmed();
                             if (!line.isEmpty()) pending.append(line);
                         }
                     });
-                    QObject::connect(c, &QTcpSocket::disconnected, &control, [&tcpClients, c]() {
+                    QObject::connect(c, &QTcpSocket::disconnected, this, [&tcpClients, c]() {
                         tcpClients.removeAll(c);
                         c->deleteLater();
                     });
@@ -692,14 +691,14 @@ int main(int argc, char* argv[]) {
         }
     }
 #ifdef EMUERA_HAS_DBUS
-    if (useDBus) {
+    if (config.useDBus) {
         QDBusConnection bus = QDBusConnection::sessionBus();
-        if (bus.registerObject(QStringLiteral("/testcli"), &control,
+        if (bus.registerObject(QStringLiteral("/testcli"), this,
                                QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllSignals)
             && bus.registerService(QStringLiteral("io.yigekuyou.emuera.testcli"))) {
             std::cout << "== DBus: io.yigekuyou.emuera.testcli /testcli"
                          "（qdbus io.yigekuyou.emuera.testcli /testcli input 0）==\n";
-            control.debug(QStringLiteral("DBus ready: io.yigekuyou.emuera.testcli /testcli"));
+            debug(QStringLiteral("DBus ready: io.yigekuyou.emuera.testcli /testcli"));
         } else {
             std::cout << "== DBus 注册失败（是否已有实例？）==\n";
         }
@@ -845,9 +844,9 @@ int main(int argc, char* argv[]) {
                                           tag, withPlane, withDebug, withColor, withAnsi);
         if (!changed) return;
         ++framesShown;
-        const QStringList dbusScreen = control.screenProvider ? control.screenProvider() : QStringList();
-        control.notifyScreen(dbusScreen);
-        control.debug(QStringLiteral("screen changed: %1, lines=%2, frame=%3")
+        const QStringList dbusScreen = screen();
+        emit screenChanged(dbusScreen);
+        debug(QStringLiteral("screen changed: %1, lines=%2, frame=%3")
                           .arg(tag).arg(dbusScreen.size()).arg(framesShown));
     };
     auto drainLog = [&]() {
@@ -873,7 +872,7 @@ int main(int argc, char* argv[]) {
     // 语义等价 C# 的 Program.Reboot()：重载本目录（reload）+ 重新驱动系统状态机
     // （runSystem）—— 与 GUI 侧 Main.qml 的 `onRestartRequested: reloadAsync()`
     // 走同一条通路（那里 scriptsLoaded -> runSystem 由 QML 负责）。
-    // 打印标记行，供 run_example.sh / 人工观察「重启请求已受理 + 标题重新出现」。
+    // 打印标记行，供 test_unified / 人工观察「重启请求已受理 + 标题重新出现」。
     bool scriptRestarted = false;   // 重启后主循环继续（观察标题重画）
     QObject::connect(&engine, &EraEngine::restartRequested, &engine, [&engine, &scriptRestarted]() {
         std::cout << "\n[restart] 脚本请求重启（QUIT_AND_RESTART / FORCE_QUIT_AND_RESTART）"
@@ -1171,7 +1170,7 @@ int main(int argc, char* argv[]) {
                                || kind.contains(QLatin1String("TONEINPUT"))
                                || kind.contains(QLatin1String("TINPUT"))
                                || kind == QLatin1String("TWAIT");
-        const bool hasExternal = !localClients.isEmpty() || !tcpClients.isEmpty() || useDBus;
+        const bool hasExternal = !localClients.isEmpty() || !tcpClients.isEmpty() || config.useDBus;
         if (timerWait) {
             // 实时等待：AWAIT / TONEINPUT / INPUTMOUSEKEY 本身不需要用户操作，
             // 必须**真的跑事件循环**让 QTimer 到点（EraEngine 用 QTimer::singleShot）。
@@ -1342,7 +1341,30 @@ endMainLoop:
         }
     }
     std::cout << "== 结束 ==\n";
+    // 末屏 / 自检结果留在对象上：进程内宿主（test_unified）在 run() 返回后读它们。
+    m_lastScreen = screen();
+    m_suspects = suspects;
+    m_console = nullptr;
+    m_state = nullptr;
     return (checkMode && !suspects.isEmpty()) ? 2 : 0;
 }
 
-#include "test_cli.moc"
+} // namespace local
+
+#ifndef EMUERA_TEST_CLI_NO_MAIN
+int main(int argc, char* argv[]) {
+    // 脚本图形含字体绘制/测量：先建字体库但不建窗口；调用方仍可另选 QPA。
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+    QGuiApplication app(argc, argv);
+    std::cout << std::unitbuf;      // 终端输出不缓冲
+    std::cerr << std::unitbuf;      // stderr 调试流不缓冲，便于外部 harness 实时读取
+
+    local::test_cli::Config config;
+    if (const std::optional<int> early = local::test_cli::parseArguments(argc, argv, config))
+        return *early;
+    local::test_cli cli;
+    cli.config = config;
+    return cli.run();
+}
+#endif

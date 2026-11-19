@@ -769,7 +769,7 @@ RETURN
 ; 有 bug 时 GOTO INPUT_LOOP 会跳进 GOTO_TRAP（返回 99），断言失败；
 ; 修复后回到 @CHOICE_REPLICA 自己的 $INPUT_LOOP，最终返回 1。
 ;
-; 由 test_cli --script 自动喂入（run_example.sh 5）：
+; 由 test_cli --script 自动喂入（test_unified --scene 5）：
 ;   21 -> 3（越界，走 CASEELSE + GOTO 循环）-> 1（合法，返回 1）
 ;=============================================================
 @TEST_GOTO_LABEL_SCOPE

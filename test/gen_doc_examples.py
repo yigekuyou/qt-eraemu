@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import pathlib
 import re
 import subprocess
@@ -262,18 +263,44 @@ def write_manifest(rows):
         "\n".join("\t".join([row[0], row[1], row[2], tsv_field(row[3]), row[4], row[5], row[6], row[7] if len(row) > 7 else ""]) for row in rows) + "\n", encoding="utf-8")
 
 
+def find_runner() -> pathlib.Path:
+    """Locate test_unified (the in-process scene runner) and its sibling test_cli."""
+    for key in ("EMIERA_TEST_UNIFIED", "ERA_TEST_UNIFIED"):
+        value = os.environ.get(key)
+        if value:
+            return pathlib.Path(value)
+    candidates = []
+    build = os.environ.get("ERA_BUILD_DIR")
+    if build:
+        candidates.append(pathlib.Path(build) / "src/eraengine/test_unified")
+    candidates.append(ROOT / "build" / "src/eraengine/test_unified")
+    candidates.extend(sorted(ROOT.glob("build*/src/eraengine/test_unified")))
+    for candidate in candidates:
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return candidate
+    raise ValueError(
+        "找不到 test_unified：先 cmake --build <build> --target test_unified，"
+        "或用 ERA_BUILD_DIR / ERA_TEST_UNIFIED 指定"
+    )
+
+
 def run_engine() -> tuple[int, str]:
-    runner = ROOT / "test/run_example.sh"
+    """Run group 35 with MEASURE_ON enabled and return (exit code, full output)."""
+    runner = find_runner()
+    cli = runner.parent / "test_cli"
     erb = ROOT / "test/example/ERB/21_DOC_SMOKE.ERB"
     original = erb.read_bytes()
     anchor = 'PRINTL == 组35'.encode('utf-8')
     if original.count(anchor) != 1:
         raise ValueError("generated group 35 body not found uniquely")
+    env = dict(os.environ)
+    # 组35的隔离/负向契约由 test_unified 起 python 驱动，它们要 test_cli。
+    env.setdefault("ERA_TEST_CLI", str(cli))
     try:
         erb.write_bytes(original.replace(anchor, b"MEASURE_ON = 1\n" + anchor, 1))
         completed = subprocess.run(
-            [str(runner), "21"], cwd=ROOT, text=True,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            [str(runner), "--emit-scene", "--scene", "21"], cwd=ROOT, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
         )
     finally:
         erb.write_bytes(original)

@@ -73,9 +73,15 @@ env:
   # 现在会拉到 3.14，而它的自查提示正好推荐 >=3.14：低版本在处理
   # zipfile/7z 时有文件类型识别 bug，见 aqtinstall#1042）。
   # qmlimportscanner 会在部署阶段读 QML 的 import：
-  #   * QtMultimedia —— AudioPlayers.qml（MediaPlayer / SoundEffect）
-  #   * qtimageformats —— eraTW 的 *.webp（libqwebp 插件）
-  QT_MODULES: 'qtimageformats qtmultimedia'
+  #   * qtmultimedia   —— AudioPlayers.qml（MediaPlayer / SoundEffect）
+  #   * qtimageformats —— eraTW / FL3.8 的 *.webp（libqwebp 插件）。
+  #                       缺它时 Android 上 Qt 没有 webp 解码器，图片会**静默**
+  #                       退化成同尺寸全透明图（resource_image_provider 的
+  #                       文件头兜底），所以 android job 会断言 qwebp 进包。
+  #   * qtshadertools  —— src/qml/shaders/*.frag（qt_add_shaders 的 qsb），
+  #                       缺它时后处理层静默跳过；配 EMUERA_REQUIRE_SHADER_TOOLS=ON
+  #                       让三平台在配置期就失败。
+  QT_MODULES: 'qtimageformats qtmultimedia qtshadertools'
   # 告警照打，但不因告警失败（见文件头说明）
   WARNINGS_FLAG: '-DEMUERA_WARNINGS_AS_ERRORS=OFF'
 
@@ -137,7 +143,8 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE="$env:RUNNER_TEMP\vcpkg\scripts\buildsystems\vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET=x64-windows `
             -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR" `
-            -DEMUERA_WARNINGS_AS_ERRORS=OFF
+            -DEMUERA_WARNINGS_AS_ERRORS=OFF `
+            -DEMUERA_REQUIRE_SHADER_TOOLS=ON
 
       - name: 编译 appemuera
         shell: pwsh
@@ -232,7 +239,8 @@ jobs:
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
-            -DEMUERA_WARNINGS_AS_ERRORS=OFF
+            -DEMUERA_WARNINGS_AS_ERRORS=OFF \
+            -DEMUERA_REQUIRE_SHADER_TOOLS=ON
 
       # QML 静态检查（qmllint）：零告警是项目口径（根目录 .qmllint.ini 的
       # MaxWarnings=0），所以出现新告警会在这里失败。用 Qt 自己生成的
@@ -323,6 +331,7 @@ jobs:
             -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Debug \
             -DEMUERA_WARNINGS_AS_ERRORS=OFF \
+            -DEMUERA_REQUIRE_SHADER_TOOLS=ON \
             -DCMAKE_DISABLE_FIND_PACKAGE_OpenMP=TRUE \
             -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
             -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
@@ -338,6 +347,15 @@ jobs:
           APK="$(find build -type f -path '*/outputs/apk/*/*.apk' | head -n 1)"
           [ -n "$APK" ] && [ -f "$APK" ] || { echo '未找到 APK' >&2; find build -type f -name '*.apk' -print; exit 1; }
           echo "APK=$APK"
+          # 图片解码器必须真的进包：eraTW / FL3.8 的游戏资源几乎全是 *.webp。
+          # 缺 qwebp 时 Qt 没有 webp 解码器，ResourceImageProvider 会退化成
+          # 「同尺寸全透明图」（只有 qCDebug(eraTrace) 一行，默认级别看不见），
+          # 真机表现为立绘/背景全空白但 CI 全绿 —— 所以这里做成硬失败。
+          # 其它格式同样断言，避免 imageformats 整个类别漏部署。
+          for plugin in qwebp qjpeg qgif; do
+            unzip -l "$APK" | grep -q "libplugins_imageformats_${plugin}_" \
+              || { echo "::error::APK 缺少 imageformats 插件 ${plugin}（qtimageformats 没装或 androiddeployqt 没部署）"; exit 1; }
+          done
           mkdir -p dist/android
           cp "$APK" dist/android/emuera-android-arm64-v8a-debug.apk
           # APK 本身是 ZIP：先验证目录结构和中央目录完整，再验证 debug 签名。

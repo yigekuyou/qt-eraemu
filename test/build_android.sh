@@ -97,8 +97,10 @@ fi
 [ -n "$QT_ANDROID" ] && [ -x "$QT_ANDROID/bin/qt-cmake" ] || die \
     "找不到 Qt for Android 套件（缺 $QT_ANDROID/bin/qt-cmake）。
     装法：python3 -m venv ~/.aqt-venv && ~/.aqt-venv/bin/pip install aqtinstall
-          ~/.aqt-venv/bin/aqt install-qt linux android 6.11.2 android_arm64_v8a \
-              -O ~/Qt -m qtimageformats qtmultimedia"
+          ~/.aqt-venv/bin/aqt install-qt linux android 6.12.0 android_arm64_v8a \
+              -O \"$ROOT/QT\" -m qtimageformats qtshadertools qtmultimedia
+    说明：qtimageformats 提供 qwebp（eraTW/FL3.8 的 *.webp 全靠它；缺了只会
+          退化成同尺寸全透明图），qtshadertools 提供 qt_add_shaders 的 qsb。"
 
 # 宿主 Qt：只提供 moc/rcc/uic/qmlcachegen/qmltyperegistrar/qmlimportscanner/androiddeployqt
 QT_HOST_PATH="${QT_HOST_PATH:-/usr/lib64/qt6}"
@@ -291,6 +293,14 @@ fi
 APK="$BUILD_DIR/android-build/build/outputs/apk/debug/android-build-debug.apk"
 [ -f "$APK" ] || APK="$BUILD_DIR/android-build/appemuera.apk"
 [ -f "$APK" ] || die "构建结束但找不到 APK"
+
+# 图片解码器必须真的进包（eraTW/FL3.8 的资源几乎全是 *.webp）。缺 qwebp 时
+# ResourceImageProvider 只会退化成「同尺寸全透明图」，真机全空白却没有任何告警。
+for plugin in qwebp qjpeg qgif; do
+    unzip -l "$APK" | grep -q "libplugins_imageformats_${plugin}_" || die \
+        "APK 缺少 imageformats 插件 ${plugin}：Qt for Android 套件没装 qtimageformats，
+         或 androiddeployqt 没部署该插件（.webp 会全部变成空白）。"
+done
 
 AAPT2="$(ls "$SDK"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)"
 c_info "APK: $APK ($(du -h "$APK" | cut -f1))"

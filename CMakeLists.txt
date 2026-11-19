@@ -156,8 +156,15 @@ function(emuera_add_effect_shaders target)
     endif()
 endfunction()
 emuera_add_effect_shaders(appemuera)
+# CI 用：shader 是「后处理（CRT/色调）」的唯一实现，缺了它应用能跑但效果层
+# 全部静默跳过。默认 OFF（本地只装最小 Qt 也能配），CI 传 ON 把「缺模块」
+# 从一条容易淹没在日志里的 WARNING 变成配置期失败。
+option(EMUERA_REQUIRE_SHADER_TOOLS "缺少 Qt6::ShaderTools 时配置失败（CI 用）" OFF)
 if(NOT TARGET Qt6::ShaderTools)
-    message(WARNING "Qt6::ShaderTools 未找到：跳过内置后处理 shader（qt6-shadertools-devel）")
+    if(EMUERA_REQUIRE_SHADER_TOOLS)
+        message(FATAL_ERROR "Qt6::ShaderTools 未找到：内置后处理 shader 无法编译（装 qt6-shadertools-devel，或 aqt -m qtshadertools）")
+    endif()
+    message(WARNING "Qt6::ShaderTools 未找到：跳过内置后处理 shader（qt6-shadertools-devel / aqt -m qtshadertools）")
 endif()
 
 set_target_properties(appemuera PROPERTIES

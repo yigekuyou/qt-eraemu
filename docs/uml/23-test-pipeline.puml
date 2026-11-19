@@ -26,7 +26,7 @@ component "run_interaction_contracts.py" as Isolated
 component "test/interaction/<group>/<name>.ERB\n历史目录标识" as Fixtures
 component "run_extension_lifetimes.py" as Lifetimes
 component "fixtures/extension_lifetimes\nVarExt.csv + MAIN.ERB" as LifetimeFixture
-component "CTest\ntest_example_1..30\ntest_example_runner\ntest_erb_fixture_roles" as CTest
+component "CTest\ntest_unified\n(文档闸门 + 场景 1..32 + D-Bus)" as CTest
 component "known-defects.tsv" as Defects
 component "gen_known_defects.py" as DefectCheck
 component "gen_coverage.py" as Coverage

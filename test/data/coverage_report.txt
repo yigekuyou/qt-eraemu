@@ -288,24 +288,13 @@
   PRINT 族后缀变体  ：0（由基名规则覆盖，不逐个列）
   未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
 ## EmueraEE 扩展命令（56 条）
-  doc_smoke asserted/called/skip：6/0/45
+  doc_smoke asserted/called/skip：6/0/34
       · SKIP BINPUT —— 跳过：需要玩家交互
       · SKIP BINPUTS —— 跳过：需要玩家交互
       · SKIP BREAKBUTTON —— 跳过：需要玩家交互
       · SKIP CALLSHARP —— 跳过：控制流语句本身
       · SKIP CLEARBGIMAGE —— 跳过：需要图形/音频/宿主
       · SKIP CLEARMEMORY —— 跳过：需要图形/音频/宿主
-      · SKIP COLUMNBGCOLOR —— 跳过：需要图形/音频/宿主
-      · SKIP COLUMNCLEAR —— 跳过：需要图形/音频/宿主
-      · SKIP COLUMNCOLOR —— 跳过：需要图形/音频/宿主
-      · SKIP COLUMNCREATE —— 跳过：需要图形/音频/宿主
-      · SKIP COLUMNDIRECTION —— 跳过：需要图形/音频/宿主
-      · SKIP COLUMNMOVE —— 跳过：需要图形/音频/宿主
-      · SKIP COLUMNPRINT —— 跳过：需要图形/音频/宿主
-      · SKIP COLUMNPRINTL —— 跳过：需要图形/音频/宿主
-      · SKIP COLUMNPRINTW —— 跳过：需要图形/音频/宿主
-      · SKIP COLUMNRESIZE —— 跳过：需要图形/音频/宿主
-      · SKIP COLUMNWAIT —— 跳过：需要图形/音频/宿主
       · SKIP EXISTSOUND —— 跳过：需要图形/音频/宿主
       · SKIP FLOWINPUT —— 跳过：需要玩家交互
       · SKIP FORCE_BEGIN —— 跳过：控制流语句本身

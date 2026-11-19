@@ -284,17 +284,6 @@ CLEARBIT	cmd	skip		文档未给出可合成的调用
 CLEARLINE	cmd	skip		文档未给出可合成的调用
 CLEARMEMORY	cmd	skip		文档未给出可合成的调用
 CLEARTEXTBOX	cmd	skip		文档未给出可合成的调用
-COLUMNBGCOLOR	cmd	skip		文档未给出可合成的调用
-COLUMNCLEAR	cmd	skip		文档未给出可合成的调用
-COLUMNCOLOR	cmd	skip		文档未给出可合成的调用
-COLUMNCREATE	cmd	skip		文档未给出可合成的调用
-COLUMNDIRECTION	cmd	skip		文档未给出可合成的调用
-COLUMNMOVE	cmd	skip		文档未给出可合成的调用
-COLUMNPRINT	cmd	skip		文档未给出可合成的调用
-COLUMNPRINTL	cmd	skip		文档未给出可合成的调用
-COLUMNPRINTW	cmd	skip		文档未给出可合成的调用
-COLUMNRESIZE	cmd	skip		文档未给出可合成的调用
-COLUMNWAIT	cmd	skip		文档未给出可合成的调用
 CONTINUE	cmd	skip		文档未给出可合成的调用
 COPYCHARA	cmd	call	COPYCHARA 0, 3
 CUPCHECK	cmd	skip		文档未给出可合成的调用

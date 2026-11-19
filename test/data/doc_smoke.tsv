@@ -387,17 +387,6 @@ CLEARBIT	cmd	call	CVTMP = 255\nCLEARBIT CVTMP, 0, 1\nRESULT = CVTMP	期望来源
 CLEARLINE	cmd	skip		跳过：需要玩家交互；由组16覆盖（CLEARLINE 2 删掉 2 行）			
 CLEARMEMORY	cmd	skip		跳过：需要图形/音频/宿主；由组12覆盖（CLEARMEMORY() >= 0（返回释放字节数））			
 CLEARTEXTBOX	cmd	skip		跳过：需要玩家交互；由组16覆盖（CLEARTEXTBOX_PRESERVES_1357）			
-COLUMNBGCOLOR	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
-COLUMNCLEAR	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
-COLUMNCOLOR	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
-COLUMNCREATE	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
-COLUMNDIRECTION	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
-COLUMNMOVE	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
-COLUMNPRINT	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
-COLUMNPRINTL	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
-COLUMNPRINTW	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
-COLUMNRESIZE	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
-COLUMNWAIT	cmd	skip		跳过：需要图形/音频/宿主；由组38覆盖			
 CONTINUE	cmd	skip		跳过：控制流语句本身；由组3覆盖			
 COPYCHARA	cmd	call	CALL DOC_COPYCHARA_CONTRACT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1179；复制后修改目标，核对源角色保持独立；删除新增角色并核对CHARANUM恢复		int:1	
 CUPCHECK	cmd	call	CALL DOC_CUPCHECK_CONTRACT	期望来源：C# emuera.em/Emuera/Runtime/Script/Statements/Variable/VariableEvaluator.cs:1608；验证角色增减量结算、清零及再次结算不重复应用；删除新增角色并核对CHARANUM恢复		int:1	

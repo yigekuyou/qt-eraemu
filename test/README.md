@@ -96,7 +96,7 @@ QML 测试检查实际 Alpha 合成像素。接口、范围与 HTML `bgcolor` �
 
 ## 图片合成、清除和源 G 生命周期回归
 
-运行 `bash test/run_example.sh 19`，或 `ctest --test-dir build -R '^test_example_19$' --output-on-failure`。
+运行 `bash test/run_example.sh 19`，或 `ctest --test-dir build -R '^test_unified$'`（只跑该场景：`./test/run_example.sh 19`）。
 场景19在临时游戏副本中执行 GSAVE/GLOAD，不改共享夹具的存档；必须完成303条语义断言、
 执行数量校验并输出 `[IMAGE32] completed assertions=303 expected=303 failures=0`。
 其中54条补充画笔/字体状态、实线与虚线像素、文字实际落像素与测量返回通道、
@@ -171,13 +171,13 @@ C# `ConstantData.cs:638,934-938` 明确规定 `TRAIN.CSV → TRAINNAME`：正向
   C# 在 SOURCE_CHECK 返回后清空全角色 SOURCE，不能提前清，也不能把它保存成上一轮残值。
   普通存档恢复变量数据；LOADDATA 清除原调用栈并转入加载钩子，不恢复训练菜单的执行位置。
 - 运行 `bash test/run_example.sh 10` 或 `bash test/run_example.sh 27`；
-  对应 CTest 入口为 `test_example_10` / `test_example_27`。场景27的 TRAIN68 契约必须到达零失败完成记录并完成74条具名断言，
+  CTest 侧统一走 `test_unified`（只跑该场景用 `./test/run_example.sh 10` / `27`）。场景27的 TRAIN68 契约必须到达零失败完成记录并完成74条具名断言，
   存档写入临时复制的游戏目录并在测试后删除，不触碰已有存档。场景11同样隔离执行。
 - 场景27先执行 USERCOM 变量检查，再进入真实训练与存读档流程；场景10检查 Train.csv 查表。
   场景16以具名隔离函数检验标题流程中非法调用 DOTRAIN，与有无 Train.csv 无关。
 
 场景28 `28_TRAIN_LAYOUT.ERB` 检查服装预览的 HTML 回读与行重排，运行
-`bash test/run_example.sh 28`（CTest：`test_example_28`）。使用自包含的原创服装正反图后，
+`bash test/run_example.sh 28`（CTest：`test_unified`；`./test/run_example.sh 28`）。使用自包含的原创服装正反图后，
 按 `HTML_GETPRINTEDSTR(0) → CLEARLINE → 拼入 nonbutton 文字 → HTML_PRINT`
 重排，检查图片保留、背面直接输出对照和资源像素。
 `example/resources/clothes71_atlas.png` 是 448×280 PNG；同名 CSV 将其裁为
@@ -210,7 +210,7 @@ C++ 回归覆盖倒序逻辑行、折行、
 资源存在但不显示，以及支持组合仍能生成图像 HTML；不要求游戏为不支持组合强制绘图。
 
 场景28 `28_TRAIN_LAYOUT.ERB` 复用真实系统训练流程，运行
-`bash test/run_example.sh 28`（CTest：`test_example_28`，注入 `28,b,b,b,166,440`）：
+`bash test/run_example.sh 28`（CTest：`test_unified`；`./test/run_example.sh 28`，注入 `28,b,b,b,166,440`）：
 
 - 第一轮只显示系统按钮 `等待[166]`；真实点击后直接执行 `COM440`，不经过 USERCOM。
 - 第二轮另显示脚本按钮 `等待[440]`；真实点击后由 USERCOM 备档 `TFLAG:3`，
@@ -250,7 +250,7 @@ C++ 回归覆盖倒序逻辑行、折行、
 `suite_scope`（原 `test_private_scope_table`） 同时覆盖这两类边界。
 
 场景27 `27_TRAIN_STATE.ERB` 自建 eraTW 菜单缩微，运行
-`bash test/run_example.sh 27`（CTest：`test_example_27`）：
+`bash test/run_example.sh 27`（CTest：`test_unified`；`./test/run_example.sh 27`）：
 
 - 稀疏 CSV 编号 `CFLAG:現在位置=300`、`TEQUIP:体位=110`、`TALENT:幼稚=151`，
   比较数字/名称下标、省略 TARGET、非零且不同的 MASTER/TARGET 及切换角色。
@@ -329,15 +329,23 @@ LOADDATA、LOADGLOBAL。普通/全局存档均由独立 CLI 进程写入和读�
 `test_qml_console`（Quick Test）、`test_ast_span`/`test_parse_diagnostic`（`QTEST_MAIN`）、
 `test_g_drawing`（要 `QGuiApplication`）、`test_save_variable_map`（含第二个 hash 种子跑法）。
 
-CTest 注册 `test_example_1`～`test_example_32`（标签 `示例脚本`），每项运行同号场景。
-`test_example_runner` 合并检查场景注册表、MAIN 直接分派与 runner 契约；
-`test_erb_fixture_roles` 保留夹具角色闸门。CTest 不再注册重复全量的 `test_example_0`，
-也不单列 `test_example_groups`；完整运行只需选择 `示例脚本` 标签。
+脚本级检查只有**一个** CTest 条目 `test_unified`（标签 `示例脚本`）。它由
+`src/eraengine/test/test_unified.cpp` 驱动，一次跑完原先散在 ctest 之外的 python 闸门
+与 32 个场景：
+
+| 子任务 | 内容 |
+|---|---|
+| `doc_smoke` / `doc_sections` / `doc_coverage` / `doc_audit` / `doc_examples` | 文档清单、章节一致性、覆盖率、审计、示例注解 |
+| `erb_fixture_roles` / `known_defects` | 夹具角色登记、已知缺陷 XFAIL 双向校验 |
+| `examples` | 场景 1..32（`run_example.sh 0`），清单事实源仍是 `test/example_groups.tsv` |
+| `example_runner` | 场景注册表、MAIN 直接分派与 runner 契约 |
+| `dbus_channel` | 起 `test_cli --dbus`，用 `screen()`/`input()`/`sendCommand()` 验证统一输入通道 |
 
 ```sh
-cmake --build build --target test_cli
-ctest --test-dir build -L '^示例脚本$' --output-on-failure
-ctest --test-dir build -R '^test_(example_runner|erb_fixture_roles)$' --output-on-failure
+cmake --build build --target test_unified
+ctest --test-dir build -R '^test_unified$' --output-on-failure
+./build/src/eraengine/test_unified --list          # 子任务清单
+./build/src/eraengine/test_unified --only doc -j 4 # 只跑文档闸门
 ```
 
 C++ 中等价的脚本结果断言迁入 ERB，保留 AST/PC/步数限制、错误信号、缓存容量及共享
@@ -395,7 +403,7 @@ FL 容器 64 条、eraTW 控制流与字符串 56 条、eraMegaten 名单与聚�
 
 ```bash
 QT_QPA_PLATFORM=offscreen ERA_BUILD_DIR=/tmp/build/Local_PC-Release ./test/run_example.sh 26
-ctest --test-dir /tmp/build/Local_PC-Release -R '^test_example_26$' --output-on-failure
+ctest --test-dir /tmp/build/Local_PC-Release -R '^test_unified$' --output-on-failure
 ```
 
 本场景进入默认完整32场景，沿用现有 `run_example.sh` 与 `check_erb_fixtures.py`。

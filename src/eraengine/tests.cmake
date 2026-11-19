@@ -175,27 +175,23 @@ set(EMUERA_EXAMPLE_SCENES 32)
 find_program(EMUERA_PYTHON3 NAMES python3)
 find_program(EMUERA_BASH NAMES bash)
 if(BUILD_TESTING AND EMUERA_PYTHON3 AND EMUERA_BASH AND NOT ANDROID)
-    # 每个场景跑一次；手工的 0/--all 聚合不重复注册，ctest 不会跑整套两遍。
-    foreach(example_scene RANGE 1 ${EMUERA_EXAMPLE_SCENES})
-        add_test(NAME test_example_${example_scene}
-            COMMAND ${CMAKE_COMMAND} -E env
-                "ERA_TEST_CLI=$<TARGET_FILE:test_cli>" "QT_QPA_PLATFORM=offscreen"
-                ${EMUERA_BASH} ${CMAKE_SOURCE_DIR}/test/run_example.sh ${example_scene}
-            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-        set_tests_properties(test_example_${example_scene} PROPERTIES
-            LABELS "示例脚本" RESOURCE_LOCK example_fixture)
-    endforeach()
-    add_test(NAME test_example_runner
-        COMMAND ${EMUERA_PYTHON3} ${CMAKE_SOURCE_DIR}/test/test_example_runner.py $<TARGET_FILE:test_cli>
-        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-    set_tests_properties(test_example_runner PROPERTIES LABELS "示例脚本")
-
-    # ERB 夹具角色闸门（test/check_erb_fixtures.py）：不写断言的库文件必须登记
-    # 在 test/data/erb_fixture_roles.tsv 并被至少一个断言文件引用。
-    add_test(NAME test_erb_fixture_roles
-             COMMAND ${EMUERA_PYTHON3} ${CMAKE_SOURCE_DIR}/test/check_erb_fixtures.py
-             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-    set_tests_properties(test_erb_fixture_roles PROPERTIES LABELS "示例脚本")
+    # 脚本级检查的**唯一** ctest 条目：文档闸门（doc_smoke / 章节 / 覆盖率 /
+    # 示例注解 / 夹具角色 / 已知缺陷）+ 场景 1..N + D-Bus 通道，一次跑完。
+    # 细分见 test_unified --list；只跑一部分用 --only <名字片段>。
+    eraengine_test_target(test_unified)
+    if(TARGET Qt6::DBus)
+        target_link_libraries(test_unified PRIVATE Qt6::DBus)
+        target_compile_definitions(test_unified PRIVATE EMUERA_HAS_DBUS)
+    endif()
+    target_compile_definitions(test_unified PRIVATE
+        EMUERA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    add_test(NAME test_unified
+        COMMAND ${CMAKE_COMMAND} -E env
+            "ERA_TEST_CLI=$<TARGET_FILE:test_cli>"
+            "QT_QPA_PLATFORM=offscreen"
+            $<TARGET_FILE:test_unified>)
+    set_tests_properties(test_unified PROPERTIES
+        LABELS "示例脚本" TIMEOUT 3600)
 else()
     message(WARNING "未找到 python3/bash：跳过 ERB 场景与夹具角色闸门")
 endif()

@@ -35,17 +35,6 @@ commands/CLEARBGIMAGE.md	1	含流程或输出语句，需上下文	7505928c2994
 commands/CLEARLINE.md	1	含流程或输出语句，需上下文	577bc1f9d9a0
 commands/CLEARMEMORY.md	1	含流程或输出语句，需上下文	224ace0b9424
 commands/CLEARTEXTBOX.md	1	含流程或输出语句，需上下文	93f08a534902
-commands/COLUMNBGCOLOR.md	1	含流程或输出语句，需上下文	83090d8b9295
-commands/COLUMNCLEAR.md	1	含流程或输出语句，需上下文	eef3d1040a3c
-commands/COLUMNCOLOR.md	1	含流程或输出语句，需上下文	7bc774c9a250
-commands/COLUMNCREATE.md	1	含流程或输出语句，需上下文	0fc76e81835a
-commands/COLUMNDIRECTION.md	1	含流程或输出语句，需上下文	de2d3be86c30
-commands/COLUMNMOVE.md	1	含流程或输出语句，需上下文	47b540ec09cc
-commands/COLUMNPRINT.md	1	含流程或输出语句，需上下文	9aa9953f2ca6
-commands/COLUMNPRINTL.md	1	含流程或输出语句，需上下文	b3bf2b3ef990
-commands/COLUMNPRINTW.md	1	含流程或输出语句，需上下文	4cddf4d4979e
-commands/COLUMNRESIZE.md	1	含流程或输出语句，需上下文	1205eba7f8c5
-commands/COLUMNWAIT.md	1	含流程或输出语句，需上下文	11dc9bf581ab
 commands/CONTINUE.md	1	含流程或输出语句，需上下文	fc93b1480edf
 commands/COPYCHARA.md	1	多语句需前文或含未声明变量	3ffb4a3afaba
 commands/CUPCHECK.md	1	依赖游戏状态变量	0dd50ea2d51d

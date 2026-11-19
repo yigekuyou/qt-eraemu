@@ -11,11 +11,11 @@
 
 | 目录 | 文件数 | 内容 | 命名 |
 |---|---|---|---|
-| `commands/` | 268 | 引擎命令（语句）；另含 20 个与语句同名的式中函数（`SETTEXTBOX`、`GETTEXTBOX`、`GDRAWLINE`、`GDRAWTEXT`、`OUTPUTLOG`、`CLEARMEMORY`、`EXISTFUNCTION`、`FLOWINPUT`、`GETMEMORYUSAGE` 等） | `<命令名>.md`，如 `PRINT.md`、`ADDCHARA.md` |
+| `commands/` | 257 | 引擎命令（语句）；另含 20 个与语句同名的式中函数（`SETTEXTBOX`、`GETTEXTBOX`、`GDRAWLINE`、`GDRAWTEXT`、`OUTPUTLOG`、`CLEARMEMORY`、`EXISTFUNCTION`、`FLOWINPUT`、`GETMEMORYUSAGE` 等） | `<命令名>.md`，如 `PRINT.md`、`ADDCHARA.md` |
 | `functions/` | 251 | 式中函数（表达式内调用的函数）；249 个函数名 + `GROTATE` + 聚合示例 `文档冒烟示例.md` | `<函数名>.md`，如 `MAX.md`、`STRFIND.md` |
 | `language/` | 17 | 语言层主题（跨命令的语法与机制） | 中文主题名，如 `变量.md`、`预处理与定义.md` |
 
-合计 536 篇、约 4.6 万行、约 3.7 MB。命令列表覆盖 `BuiltInFunctionCode.cs` 枚举的**全部 304 个成员**
+合计 525 篇、约 4.5 万行、约 3.7 MB。命令列表覆盖 `BuiltInFunctionCode.cs` 枚举的**全部 304 个成员**
 （PRINT / PRINTSINGLE 族的 69 个后缀变体由 `PRINT.md`、`PRINTSINGLE.md` 两个基名文档统一覆盖，
 其余每个成员一篇）。
 
@@ -159,7 +159,7 @@
 
 | 条目 | 状态 |
 |---|---|
-| `COLUMN*` 系列 11 条（`COLUMNCREATE`/`COLUMNPRINT` 等） | 本仓库无实现（EE 发行版以 ERB 库形式提供） |
+| `COLUMN*` 系列（`COLUMNCREATE`/`COLUMNPRINT` 等 11 条） | **已从本目录移除**：C# 未注册，EE 发行版以 ERB 库（`test/example/ERB/COLUMN_LIB.ERB`）提供；本目录只收 C# 侧注册的条目 |
 | `SAVEVAR`、`LOADVAR` | 已注册，但 `DoInstruction` 直接抛 `NotImplCodeEE` |
 | `REF`、`REFBYNAME` | 双重失效：实现抛 `NotImplCodeEE`，且解析侧同样不可用（1.815 起移除） |
 | `CHKVARDATA`、`CHKGLOBALDATA`、`FIND_VARDATA` | 注册行被注释，未注册 |

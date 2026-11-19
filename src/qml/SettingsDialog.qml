@@ -25,6 +25,8 @@ import QtQuick.Dialogs
 import io.yigekuoyou.eraengine
 
 // 设置对话框：字号 / 行高 / 制表符宽度 / 字体 / 颜色（文字/背景/选中/历史）。
+// 另外一项「后处理（全局舞台）」：off / 验证(去色) / 着色器 —— 舞台级渲染模式，
+// 不是每层的参数（层的参数在 EffectController 的层描述符里）。
 // 直接绑定 GuiManager 的属性（改即生效，控制台实时预览）；
 // 「恢复默认」调 gui.resetToDefaults()，「保存」写回 emuera.config。
 Dialog {
@@ -147,6 +149,37 @@ Dialog {
                     value: dlg.gui ? dlg.gui.maxLog : 5000
                     onValueModified: if (dlg.gui)
                         dlg.gui.maxLog = value
+                }
+
+                Label {
+                    text: qsTr("后处理（全局舞台）")
+                }
+                ComboBox {
+                    id: effectModeBox
+                    // 舞台级设置：所有后处理层共用一条渲染路径。
+                    // off = 关闭；stub = MultiEffect（无需 .qsb，用来验证管线）；
+                    // shader = 自写 .frag.qsb。
+                    readonly property var modes: ["off", "stub", "shader"]
+                    readonly property var labels: [
+                        qsTr("关闭"),
+                        qsTr("验证（去色）"),
+                        qsTr("着色器")
+                    ]
+                    width: Math.max(0, Math.min(240, settingsGrid.columns === 1
+                                                 ? settingsGrid.width : settingsGrid.width - 100))
+                    model: labels
+                    Component.onCompleted: syncFromGui()
+                    function syncFromGui() {
+                        const mode = dlg.gui ? dlg.gui.postEffectMode : "off";
+                        currentIndex = Math.max(0, modes.indexOf(mode));
+                    }
+                    onActivated: if (dlg.gui)
+                        dlg.gui.postEffectMode = modes[index]
+                    Connections {
+                        target: dlg.gui
+                        ignoreUnknownSignals: true
+                        function onPostEffectModeChanged() { effectModeBox.syncFromGui(); }
+                    }
                 }
 
                 Label {

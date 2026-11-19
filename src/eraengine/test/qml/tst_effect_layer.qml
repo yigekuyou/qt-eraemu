@@ -20,13 +20,17 @@ import QtTest
 import io.yigekuoyou.eraengine
 
 // ---------------------------------------------------------------------------
-// 后处理接口的验证（第一阶段：只验证「接口形状 + 接线」，不验证像素）
+// 后处理接口的验证（接口形状 + 接线 + 叠加链，不验证像素）
 //
-// 覆盖两部分：
-//   1. C++ EffectController 的契约（描述符字段、z 排序、覆盖/删除、模式白名单）
+// 覆盖三部分：
+//   1. C++ EffectController 的契约（描述符字段、z 排序、覆盖/删除、模式白名单、
+//      上下移动）
 //   2. QML EffectHost/EffectLayer 能否把三种目标正确实例化并定位
+//   3. 着色器接线与多层叠加：params.kind → *.frag.qsb 的 URL 解析、uniform 槽位、
+//      同目标的层按 z 串成链（后一层捕获前一层输出）
 //
-// 像素正确性要等 .qsb 工具链就绪后用真后端跑截图对比，不在这里做。
+// 像素正确性要真后端 + 截图对比，不在这里做；.frag 能否编译由构建期的
+// qt_add_shaders（qsb）保证。
 // ---------------------------------------------------------------------------
 TestCase {
     id: tc
@@ -91,6 +95,7 @@ TestCase {
             fx = null;
         }
         ctl.clearLayers();
+        ctl.clearRegions();
         ctl.enabled = true;
         ctl.mode = "stub";
     }
@@ -256,5 +261,264 @@ TestCase {
         const tex = fx.layerAt(0).children[0].textureSize;
         compare(tex.width, Math.round(scene.width * 2));
         compare(tex.height, Math.round(scene.height * 2));
+    }
+
+    // ---------------- 3. 着色器接线 ----------------
+
+    function test_shader_url_from_kind() {
+        makeHost({ mode: "shader" });
+        ctl.setLayer("crt", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), { kind: "crt" });
+        tryCompare(fx, "layerCount", 1);
+        compare(fx.layerAt(0).shaderKind, "crt");
+        compare(fx.layerAt(0).shaderUrl, "qrc:/shaders/crt.frag.qsb",
+                "params.kind 拼成内置 .qsb 的 URL（构建期 qt_add_shaders 的产物）");
+    }
+
+    function test_shader_url_explicit_and_base() {
+        makeHost({ mode: "shader", shaderBase: "/tmp/emuera-fx" });
+        ctl.setLayer("tint", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), { kind: "tint" });
+        ctl.setLayer("custom", EffectController.Whole, "", Qt.rect(0, 0, 0, 0),
+                     { kind: "crt", shader: "file:///tmp/hot/foo.frag.qsb" });
+        tryCompare(fx, "layerCount", 2);
+
+        compare(fx.layerAt(0).shaderUrl, "/tmp/emuera-fx/tint.frag.qsb",
+                "shaderBase 可换成热调目录");
+        compare(fx.layerAt(1).shaderUrl, "file:///tmp/hot/foo.frag.qsb",
+                "params.shader 显式 URL 优先于 kind");
+    }
+
+    function test_shader_mode_maps_uniforms() {
+        makeHost({ mode: "shader" });
+        ctl.setLayer("tint", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), {
+            kind: "tint", intensity: 0.2, amount: 0.5, aux0: 1, aux1: -0.5,
+            vec0: [0.1, 0.2, 0.3, 0.4]
+        });
+        tryCompare(fx, "layerCount", 1);
+
+        const layer = fx.layerAt(0);
+        // 参数走固定槽位；测试二进制里没有 qrc:/shaders，但槽位本身必须接上
+        fuzzyCompare(layer.uniformIntensity, 0.2, 0.0001);
+        fuzzyCompare(layer.uniformAmount, 0.5, 0.0001);
+        fuzzyCompare(layer.uniformAux0, 1, 0.0001);
+        fuzzyCompare(layer.uniformAux1, -0.5, 0.0001);
+        fuzzyCompare(layer.uniformVec0.x, 0.1, 0.0001);
+        fuzzyCompare(layer.uniformVec0.y, 0.2, 0.0001);
+        fuzzyCompare(layer.uniformVec0.z, 0.3, 0.0001);
+        fuzzyCompare(layer.uniformVec0.w, 0.4, 0.0001);
+    }
+
+    function test_vec0_accepts_rgb_only() {
+        makeHost({ mode: "shader" });
+        ctl.setLayer("tint", EffectController.Whole, "", Qt.rect(0, 0, 0, 0),
+                     { kind: "tint", vec0: [1, 0.5, 0.25] });
+        tryCompare(fx, "layerCount", 1);
+        const v = fx.layerAt(0).uniformVec0;
+        fuzzyCompare(v.x, 1, 0.0001);
+        fuzzyCompare(v.w, 1, 0.0001);
+    }
+
+    function test_install_stack_demo() {
+        makeHost();
+        ctl.installStackDemo();
+        compare(ctl.layerIds(), ["demo-crt", "demo-tint"]);
+        compare(ctl.layer("demo-crt").params.kind, "crt");
+        compare(ctl.layer("demo-tint").params.kind, "tint");
+        compare(ctl.layer("demo-tint").params.vec0.length, 4);
+
+        tryCompare(fx, "layerCount", 2);
+        verify(fx.layerAt(1).inputItem !== null, "demo 的两层叠成一条链");
+    }
+
+    // ---------------- 4. 多层叠加 ----------------
+
+    function test_stack_chains_whole_layers() {
+        makeHost();
+        ctl.setLayer("crt", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), { kind: "crt" });
+        ctl.setLayer("tint", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), { kind: "tint" });
+        ctl.setLayer("grain", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), { kind: "tint" });
+        tryCompare(fx, "layerCount", 3);
+
+        const first = fx.layerAt(0);
+        const second = fx.layerAt(1);
+        const third = fx.layerAt(2);
+
+        compare(first.inputItem, null, "链首直接捕获内容根");
+        verify(first.outputItem !== null, "stub 模式下每层都有输出项");
+        compare(second.inputItem, first.outputItem, "第二层吃第一层的输出");
+        compare(third.inputItem, second.outputItem, "第三层吃第二层的输出");
+        compare(first.stackKey, "whole");
+    }
+
+    function test_stack_isolated_by_target() {
+        makeHost();
+        ctl.setLayer("whole", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), {});
+        ctl.setLayer("img", EffectController.Image, "sample", Qt.rect(0, 0, 0, 0), {});
+        ctl.setLayer("zone", EffectController.Rect, "", Qt.rect(40, 50, 120, 60), {});
+        ctl.setLayer("zone2", EffectController.Rect, "", Qt.rect(40, 50, 120, 60), {});
+        tryCompare(fx, "layerCount", 4);
+
+        compare(fx.layerAt(0).stackKey, "whole");
+        compare(fx.layerAt(1).stackKey, "image:sample");
+        compare(fx.layerAt(2).stackKey, "rect:40:50:120:60");
+        compare(fx.layerAt(1).inputItem, null, "不同目标不串联");
+        compare(fx.layerAt(2).inputItem, null);
+        compare(fx.layerAt(3).inputItem, fx.layerAt(2).outputItem,
+                "目标完全相同（同一矩形）才串成一条链");
+    }
+
+    function test_stack_skips_passthrough_layer() {
+        makeHost({ mode: "shader" });
+        // shader 模式下「没有 URL」= 整层透传（kind 拼错时的降级）
+        ctl.setLayer("broken", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), {});
+        ctl.setLayer("tint", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), { kind: "tint" });
+        tryCompare(fx, "layerCount", 2);
+
+        const broken = fx.layerAt(0);
+        compare(broken.shaderUrl, "");
+        tryVerify(function() { return broken.outputItem === null; }, 2000,
+                  "没有 URL 的层是透传，不隐藏上游");
+        compare(fx.layerAt(1).inputItem, null, "链路跳过透传层，回到链首");
+    }
+
+    function test_stacking_can_be_disabled() {
+        makeHost();
+        ctl.setLayer("a", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), {});
+        ctl.setLayer("b", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), {});
+        tryCompare(fx, "layerCount", 2);
+        verify(fx.layerAt(1).inputItem !== null);
+
+        fx.stacking = false;
+        tryVerify(function() { return fx.layerAt(1).inputItem === null; }, 2000,
+                  "关掉叠加后各层独立捕获原图（A/B 对比用）");
+    }
+
+    function test_move_layer_reorders_chain() {
+        makeHost();
+        ctl.setLayer("a", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), {}, true, 5);
+        ctl.setLayer("b", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), {}, true, 1);
+        tryCompare(fx, "layerCount", 2);
+
+        compare(ctl.layerIds(), ["b", "a"], "先按 z 排序");
+        compare(fx.layerAt(0).layerId, "b");
+        compare(fx.layerAt(0).inputItem, null);
+        compare(fx.layerAt(1).inputItem, fx.layerAt(0).outputItem);
+
+        verify(ctl.moveLayer("b", 1), "下移一层");
+        compare(ctl.layerIds(), ["a", "b"]);
+        // 链方向跟着新顺序变：a 变成链首
+        tryVerify(function() {
+            return fx.layerAt(0).layerId === "a"
+                && fx.layerAt(0).inputItem === null
+                && fx.layerAt(1).layerId === "b"
+                && fx.layerAt(1).inputItem === fx.layerAt(0).outputItem;
+        }, 2000, "调换上下层后叠加方向也跟着换");
+    }
+
+    function test_move_layer_bounds_and_renumber() {
+        ctl.setLayer("a", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), {}, true, 0);
+        ctl.setLayer("b", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), {}, true, 0);
+        ctl.setLayer("c", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), {}, true, 0);
+        compare(ctl.layerIds(), ["a", "b", "c"], "同 z 保持加入顺序");
+
+        verify(!ctl.moveLayer("a", -1), "已经在顶端的不能再上移");
+        verify(!ctl.moveLayer("c", 1), "已经在底端的不能再下移");
+        verify(!ctl.moveLayer("nope", 1), "不存在的 id 不改动");
+        compare(ctl.layerIds(), ["a", "b", "c"]);
+
+        verify(ctl.moveLayer("a", 1));
+        compare(ctl.layerIds(), ["b", "a", "c"]);
+        compare(ctl.layer("b").z, 0, "移动后 z 按新顺序重新编号");
+        compare(ctl.layer("a").z, 1);
+        compare(ctl.layer("c").z, 2);
+
+        verify(ctl.moveLayer("a", 1));
+        compare(ctl.layerIds(), ["b", "c", "a"]);
+    }
+
+    // ---------------- 5. 区域：先定义区域，再绑着色器 ----------------
+
+    function test_region_define_and_bind() {
+        makeHost({ mode: "shader" });
+        const area = Qt.rect(120, 80, 300, 200);
+        verify(ctl.defineRegion("zone", area));
+        compare(ctl.regionIds(), ["zone"]);
+        verify(ctl.setRegionLayer("zone-crt", "zone", { kind: "crt" }), "区域存在才建层");
+        tryCompare(fx, "layerCount", 1);
+
+        const layer = fx.layerAt(0);
+        compare(layer.layerId, "zone-crt");
+        compare(layer.regionId, "zone");
+        compare(layer.targetKind, EffectController.Rect, "区域层在渲染侧就是 Rect");
+        compare(layer.stackKey, "region:zone", "同区域才算同一条叠加流");
+        compare(layer.shaderUrl, "qrc:/shaders/crt.frag.qsb");
+
+        // 几何 = 区域（舞台逻辑像素），着色器项本身就被限制在区域内
+        compare(layer.x, 120);
+        compare(layer.y, 80);
+        compare(layer.width, 300);
+        compare(layer.height, 200);
+        compare(layer.shaderEffectItem.width, 300);
+        compare(layer.shaderEffectItem.height, 200);
+
+        // 区域内是「覆盖」不是「替换」：不能把整个内容根藏掉
+        const capture = layer.children[0];
+        verify(!capture.hideSource, "区域层不隐藏内容根");
+        compare(capture.sourceRect.x, 120);
+        compare(capture.sourceRect.y, 80);
+        compare(capture.sourceRect.width, 300);
+        compare(capture.sourceRect.height, 200);
+    }
+
+    function test_region_moves_bound_layers() {
+        makeHost();
+        ctl.defineRegion("zone", Qt.rect(10, 20, 100, 50));
+        ctl.setRegionLayer("fx", "zone", {});
+        tryCompare(fx, "layerCount", 1);
+        compare(fx.layerAt(0).x, 10);
+
+        verify(ctl.defineRegion("zone", Qt.rect(30, 40, 120, 60)), "同 id 覆盖 = 移动区域");
+        compare(ctl.layer("fx").rect.x, 30);
+        tryVerify(function() {
+            return fx.layerAt(0).x === 30 && fx.layerAt(0).height === 60;
+        }, 2000, "区域动，绑定它的层跟着动（几何只存区域一处）");
+    }
+
+    function test_region_stacking_and_removal() {
+        makeHost();
+        ctl.defineRegion("zone", Qt.rect(0, 0, 200, 100));
+        ctl.defineRegion("other", Qt.rect(0, 0, 200, 100));  // 同几何，不同区域
+        verify(ctl.setRegionLayer("a", "zone", {}, true, 0));
+        verify(ctl.setRegionLayer("b", "zone", {}, true, 1));
+        verify(ctl.setRegionLayer("c", "other", {}, true, 2));
+        tryCompare(fx, "layerCount", 3);
+
+        compare(fx.layerAt(1).inputItem, fx.layerAt(0).outputItem, "同一区域叠成一条链");
+        compare(fx.layerAt(2).inputItem, null, "几何相同但区域不同：不串联");
+        compare(fx.layerAt(2).stackKey, "region:other");
+
+        verify(!ctl.setRegionLayer("d", "missing", {}), "区域不存在时拒绝建层");
+        compare(ctl.layerIds(), ["a", "b", "c"]);
+
+        ctl.removeRegion("zone");
+        compare(ctl.regionIds(), ["other"]);
+        compare(ctl.layerIds(), ["c"], "绑定被删区域的层一起删掉");
+        tryCompare(fx, "layerCount", 1);
+    }
+
+    function test_region_rejects_bad_input() {
+        verify(!ctl.defineRegion("", Qt.rect(0, 0, 10, 10)), "空 id 不建区域");
+        verify(!ctl.defineRegion("zero", Qt.rect(0, 0, 0, 10)), "零宽度不建区域");
+        verify(!ctl.defineRegion("neg", Qt.rect(0, 0, -5, 10)), "负尺寸不建区域");
+        compare(ctl.regionIds(), []);
+    }
+
+    function test_install_region_demo() {
+        makeHost({ mode: "shader" });
+        ctl.installRegionDemo(Qt.rect(50, 60, 200, 120));
+        compare(ctl.regionIds(), ["demo-region"]);
+        compare(ctl.layerIds(), ["region-crt", "region-tint"]);
+        compare(ctl.layer("region-crt").rect.width, 200);
+        tryCompare(fx, "layerCount", 2);
+        verify(fx.layerAt(1).inputItem !== null, "区域示例同样是叠加链");
     }
 }

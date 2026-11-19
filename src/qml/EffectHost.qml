@@ -27,6 +27,18 @@ import io.yigekuoyou.eraengine
 //   本项必须是 contentRoot 的**兄弟**，不能是它的后代 —— 否则后处理层捕获到
 //   自己的输出，形成反馈。
 //
+// 叠加（stacking）：
+//   同一目标（EffectLayer.stackKey 相同）的多层按 z 升序串成一条链：
+//   链首捕获 contentRoot / 目标图片 / 区域，之后每一层捕获**前一层效果项**的输出。
+//   所以「crt 然后 tint」是真的逐层叠加；把 z 改一改，链序跟着变（见
+//   EffectController::moveLayer 与调试窗口的上下层列表）。
+//   stacking=false 时各层互相独立（都捕获原图），用于 A/B 对比排查。
+//
+// 区域：
+//   矩形层可以直接给 rect，也可以先 defineRegion(id, rect) 再 setRegionLayer()
+//   绑定 —— 后者只存区域 id，几何由 C++ 同步过来，改区域时所有绑定层一起动。
+//   本容器不需要区分二者：两者都是 Rect 层，只是 stackKey 用区域 id 而不是几何。
+//
 // 降级：
 //   * mode === "off"           → 全部不建；
 //   * 软件后端（GraphicsInfo.Software）→ ShaderEffect/MultiEffect 都不渲染，
@@ -46,6 +58,8 @@ Item {
     property string mode: "stub"        // "stub" | "shader" | "off"
     property real renderScale: 1.0      // 舞台 → 设备的缩放系数（封顶 2，由调用方给）
     property bool forceEnabled: false   // 测试/调试：忽略后端检测
+    property bool stacking: true        // 同一目标的多层是否逐层叠加
+    property string shaderBase: "qrc:/shaders"  // 内置 .frag.qsb 的位置（热调可换成目录）
 
     // 软件渲染后端没有可编程管线；ShaderEffect 在那里根本不渲染。
     readonly property bool effectAllowed: mode !== "off"
@@ -55,6 +69,34 @@ Item {
 
     function layerAt(index) {
         return repeater.itemAt(index);
+    }
+
+    // 链：本层该捕获谁。往回找同一目标的最近一个**真的会渲染**的层
+    // （透传层没有 outputItem，直接跳过），都没有就是 null（链首）。
+    function previousOutput(index) {
+        const self = layerAt(index);
+        if (!self)
+            return null;
+        const key = self.stackKey;
+        for (let i = index - 1; i >= 0; --i) {
+            const prev = layerAt(i);
+            if (!prev || prev.stackKey !== key)
+                continue;
+            if (prev.outputItem)
+                return prev.outputItem;
+        }
+        return null;
+    }
+
+    // 诊断/调试用：当前实例化出来的层 id（顺序 = z 顺序）。
+    function layerIds() {
+        const ids = [];
+        for (let i = 0; i < layerCount; ++i) {
+            const item = layerAt(i);
+            if (item)
+                ids.push(item.layerId);
+        }
+        return ids;
     }
 
     // 内容树里按资源名找图片项（深度优先）。找不到返回 null。
@@ -96,6 +138,9 @@ Item {
             imageResolver: host.findTarget
             renderScale: host.renderScale
             mode: host.mode
+            shaderBase: host.shaderBase
+            // index 来自 Repeater：链首为 null，其余指向同目标上一层。
+            inputItem: host.stacking ? host.previousOutput(index) : null
         }
     }
 }

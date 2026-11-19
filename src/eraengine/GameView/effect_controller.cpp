@@ -26,6 +26,7 @@ constexpr auto kId = "id";
 constexpr auto kTarget = "target";
 constexpr auto kTargetName = "targetName";
 constexpr auto kRect = "rect";
+constexpr auto kRegion = "region";
 constexpr auto kParams = "params";
 constexpr auto kLive = "live";
 constexpr auto kZ = "z";
@@ -34,11 +35,55 @@ constexpr auto kZ = "z";
 EffectController::EffectController(QObject* parent)
     : QObject(parent)
 {
-    // 不重编译就能验证：EMUERA_EFFECT_MODE=stub 时启动即用 MultiEffect 走一遍管线。
-    const QByteArray mode = qgetenv("EMUERA_EFFECT_MODE").trimmed().toLower();
-    if (mode == "stub" || mode == "shader" || mode == "off") {
-        m_mode = QString::fromLatin1(mode);
+    // 模式不在这里读环境变量：它是设置项（GuiManager.postEffectMode），
+    // 由 EraEngine 在装载配置后同步进来。本类的默认值只是「还没读到配置」。
+}
+
+void EffectController::installStackDemo()
+{
+    if (!m_enabled) {
+        m_enabled = true;
+        emit enabledChanged();
     }
+
+    // 两层整屏效果：crt 先做扫描线/暗角，tint 再在它的**输出**上混色。
+    QVariantMap crt;
+    crt.insert(QStringLiteral("kind"), QStringLiteral("crt"));
+    crt.insert(QStringLiteral("intensity"), 0.35);
+    crt.insert(QStringLiteral("amount"), 0.45);
+    setLayer(QStringLiteral("demo-crt"), Whole, QString(), QRectF(), crt, true, 0);
+
+    QVariantMap tint;
+    tint.insert(QStringLiteral("kind"), QStringLiteral("tint"));
+    tint.insert(QStringLiteral("amount"), 0.55);
+    tint.insert(QStringLiteral("aux0"), 1.0);
+    tint.insert(QStringLiteral("aux1"), 0.0);
+    tint.insert(QStringLiteral("vec0"), QVariantList{0.35, 0.65, 1.0, 1.0});
+    setLayer(QStringLiteral("demo-tint"), Whole, QString(), QRectF(), tint, true, 1);
+}
+
+void EffectController::installRegionDemo(const QRectF& rect)
+{
+    if (!m_enabled) {
+        m_enabled = true;
+        emit enabledChanged();
+    }
+
+    defineRegion(QStringLiteral("demo-region"), rect);
+
+    // 同一区域两层：crt 压暗 + tint 混色。区域内的叠加链与整屏走同一条管线。
+    QVariantMap crt;
+    crt.insert(QStringLiteral("kind"), QStringLiteral("crt"));
+    crt.insert(QStringLiteral("intensity"), 0.3);
+    crt.insert(QStringLiteral("amount"), 0.5);
+    setRegionLayer(QStringLiteral("region-crt"), QStringLiteral("demo-region"), crt, true, 0);
+
+    QVariantMap tint;
+    tint.insert(QStringLiteral("kind"), QStringLiteral("tint"));
+    tint.insert(QStringLiteral("amount"), 0.5);
+    tint.insert(QStringLiteral("aux0"), 1.0);
+    tint.insert(QStringLiteral("vec0"), QVariantList{1.0, 0.55, 0.35, 1.0});
+    setRegionLayer(QStringLiteral("region-tint"), QStringLiteral("demo-region"), tint, true, 1);
 }
 
 void EffectController::setMode(const QString& mode)
@@ -87,9 +132,18 @@ void EffectController::setLayer(const QString& id,
     descriptor.insert(QString::fromLatin1(kTarget), int(target));
     descriptor.insert(QString::fromLatin1(kTargetName), targetName);
     descriptor.insert(QString::fromLatin1(kRect), rect);
+    descriptor.insert(QString::fromLatin1(kRegion), QString());
     descriptor.insert(QString::fromLatin1(kParams), params);
     descriptor.insert(QString::fromLatin1(kLive), live);
     descriptor.insert(QString::fromLatin1(kZ), z);
+    putLayer(descriptor);
+}
+
+void EffectController::putLayer(const QVariantMap& descriptor)
+{
+    const QString id = descriptor.value(QString::fromLatin1(kId)).toString();
+    if (id.isEmpty())
+        return;
 
     const int at = indexOf(id);
     if (at >= 0)
@@ -101,6 +155,136 @@ void EffectController::setLayer(const QString& id,
     emit layersChanged();
 }
 
+bool EffectController::setRegionLayer(const QString& id,
+                                      const QString& region,
+                                      const QVariantMap& params,
+                                      bool live,
+                                      int z)
+{
+    if (id.isEmpty())
+        return false;
+
+    const QVariantMap regionDescriptor = this->region(region);
+    if (regionDescriptor.isEmpty())
+        return false;
+
+    QVariantMap descriptor;
+    descriptor.insert(QString::fromLatin1(kId), id);
+    // 区域层在渲染侧就是 Rect：几何来自区域，语义靠 region 字段区分
+    // （两个矩形相同的区域仍然是两条不同的叠加流）。
+    descriptor.insert(QString::fromLatin1(kTarget), int(Rect));
+    descriptor.insert(QString::fromLatin1(kTargetName), QString());
+    descriptor.insert(QString::fromLatin1(kRect),
+                      regionDescriptor.value(QString::fromLatin1(kRect)));
+    descriptor.insert(QString::fromLatin1(kRegion), region);
+    descriptor.insert(QString::fromLatin1(kParams), params);
+    descriptor.insert(QString::fromLatin1(kLive), live);
+    descriptor.insert(QString::fromLatin1(kZ), z);
+    putLayer(descriptor);
+    return true;
+}
+
+int EffectController::indexOfRegion(const QString& id) const
+{
+    for (int i = 0; i < m_regions.size(); ++i) {
+        if (m_regions.at(i).toMap().value(QString::fromLatin1(kId)).toString() == id)
+            return i;
+    }
+    return -1;
+}
+
+QVariantMap EffectController::region(const QString& id) const
+{
+    const int at = indexOfRegion(id);
+    return at >= 0 ? m_regions.at(at).toMap() : QVariantMap();
+}
+
+QStringList EffectController::regionIds() const
+{
+    QStringList ids;
+    ids.reserve(m_regions.size());
+    for (const QVariant& raw : m_regions)
+        ids.append(raw.toMap().value(QString::fromLatin1(kId)).toString());
+    return ids;
+}
+
+bool EffectController::defineRegion(const QString& id, const QRectF& rect)
+{
+    const QString key = id.trimmed();
+    if (key.isEmpty() || rect.width() <= 0 || rect.height() <= 0)
+        return false;
+
+    QVariantMap descriptor;
+    descriptor.insert(QString::fromLatin1(kId), key);
+    descriptor.insert(QString::fromLatin1(kRect), rect);
+
+    const int at = indexOfRegion(key);
+    if (at >= 0)
+        m_regions[at] = descriptor;
+    else
+        m_regions.append(descriptor);
+
+    // 绑定该区域的层跟着移动：rect 只是区域几何的投影，层不自己存几何。
+    bool layersMoved = false;
+    for (int i = 0; i < m_layers.size(); ++i) {
+        QVariantMap layer = m_layers.at(i).toMap();
+        if (layer.value(QString::fromLatin1(kRegion)).toString() != key)
+            continue;
+        if (layer.value(QString::fromLatin1(kRect)).toRectF() == rect)
+            continue;
+        layer.insert(QString::fromLatin1(kRect), rect);
+        m_layers[i] = layer;
+        layersMoved = true;
+    }
+
+    emit regionsChanged();
+    if (layersMoved)
+        emit layersChanged();
+    return true;
+}
+
+void EffectController::removeRegion(const QString& id)
+{
+    const int at = indexOfRegion(id);
+    if (at < 0)
+        return;
+
+    m_regions.removeAt(at);
+
+    // 绑定它的层一并删除：没有区域就没有几何，留着只会画到错的位置。
+    bool layersRemoved = false;
+    for (int i = m_layers.size() - 1; i >= 0; --i) {
+        if (m_layers.at(i).toMap().value(QString::fromLatin1(kRegion)).toString() != id)
+            continue;
+        m_layers.removeAt(i);
+        layersRemoved = true;
+    }
+
+    emit regionsChanged();
+    if (layersRemoved)
+        emit layersChanged();
+}
+
+void EffectController::clearRegions()
+{
+    if (m_regions.isEmpty())
+        return;
+
+    m_regions.clear();
+
+    bool layersRemoved = false;
+    for (int i = m_layers.size() - 1; i >= 0; --i) {
+        if (m_layers.at(i).toMap().value(QString::fromLatin1(kRegion)).toString().isEmpty())
+            continue;
+        m_layers.removeAt(i);
+        layersRemoved = true;
+    }
+
+    emit regionsChanged();
+    if (layersRemoved)
+        emit layersChanged();
+}
+
 void EffectController::removeLayer(const QString& id)
 {
     const int at = indexOf(id);
@@ -108,6 +292,37 @@ void EffectController::removeLayer(const QString& id)
         return;
     m_layers.removeAt(at);
     emit layersChanged();
+}
+
+bool EffectController::moveLayer(const QString& id, int delta)
+{
+    const int at = indexOf(id);
+    if (at < 0 || delta == 0)
+        return false;
+
+    const int to = qBound(0, at + delta, m_layers.size() - 1);
+    if (to == at)
+        return false; // 已经在顶端/底端：不改动，调用方据此禁用按钮
+
+    // 先按「当前顺序」重编号，再搬动 —— 同 z 的层也能可靠换位。
+    for (int i = 0; i < m_layers.size(); ++i) {
+        QVariantMap descriptor = m_layers.at(i).toMap();
+        descriptor.insert(QString::fromLatin1(kZ), i);
+        m_layers[i] = descriptor;
+    }
+
+    const QVariant moved = m_layers.takeAt(at);
+    m_layers.insert(to, moved);
+
+    // z = 下标，保证下一次 sortByZ() 不会把顺序改回去。
+    for (int i = 0; i < m_layers.size(); ++i) {
+        QVariantMap descriptor = m_layers.at(i).toMap();
+        descriptor.insert(QString::fromLatin1(kZ), i);
+        m_layers[i] = descriptor;
+    }
+
+    emit layersChanged();
+    return true;
 }
 
 void EffectController::clearLayers()

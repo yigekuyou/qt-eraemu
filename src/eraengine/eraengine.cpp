@@ -576,6 +576,12 @@ EraEngine::EraEngine(QObject *parent)
 		});
 		m_guiManager.setStartDirectory(m_gameDirectory);
 		m_guiManager.setWindowTitle(m_gameBaseData.windowTitle());
+		// ---- 后处理模式：设置项是唯一来源，EffectController 只做运行期镜像 ----
+		// 反过来（调试窗口改 EffectController::mode）不会回写配置，避免两个真相。
+		m_effects.setMode(m_guiManager.postEffectMode());
+		connect(&m_guiManager, &GuiManager::postEffectModeChanged, this, [this]() {
+			m_effects.setMode(m_guiManager.postEffectMode());
+		});
 		connect(&m_gameBaseData, &GameBaseData::dataChanged, this, [this]() {
 			m_guiManager.setWindowTitle(m_gameBaseData.windowTitle());
 		});
@@ -1142,6 +1148,8 @@ void EraEngine::loadConfigFiles()
             QStringLiteral("読み込み順をファイル名順にソートする"), true));
 		// 界面设置（字体/字号/行高/颜色/帧率/窗口…）从配置读入（对齐 C# ConfigData）
 		m_guiManager.loadFromConfig(m_configLoader);
+		// 配置里可能改了后处理模式：值没变时上面的信号不会发，这里显式同步一次。
+		m_effects.setMode(m_guiManager.postEffectMode());
         m_executionEngine.setDrawLineString(drawLineText());
         emit replacementDisplayChanged();
 }

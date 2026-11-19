@@ -73,6 +73,10 @@ class EMUERA_GUI_EXPORT GuiManager : public QObject {
     Q_PROPERTY(int fps READ fps WRITE setFps NOTIFY settingsChanged)
     Q_PROPERTY(int maxLog READ maxLog WRITE setMaxLog NOTIFY settingsChanged)
     Q_PROPERTY(int scrollLines READ scrollLines WRITE setScrollLines NOTIFY settingsChanged)
+    // 全局舞台的后处理模式："off" / "stub" / "shader"。
+    // 它是**舞台级**设置（不是每层的参数）：所有后处理层共用同一条渲染路径。
+    // EffectController::mode 的唯一持久化来源就是这一项（见 EraEngine 的同步）。
+    Q_PROPERTY(QString postEffectMode READ postEffectMode WRITE setPostEffectMode NOTIFY postEffectModeChanged)
     Q_PROPERTY(bool sizableWindow READ sizableWindow WRITE setSizableWindow NOTIFY settingsChanged)
     Q_PROPERTY(bool maximized READ maximized WRITE setMaximized NOTIFY settingsChanged)
     Q_PROPERTY(int windowWidth READ windowWidth WRITE setWindowWidth NOTIFY settingsChanged)
@@ -105,6 +109,7 @@ public:
     [[nodiscard]] int fps() const { return m_fps; }
     [[nodiscard]] int maxLog() const { return m_maxLog; }
     [[nodiscard]] int scrollLines() const { return m_scrollLines; }
+    [[nodiscard]] QString postEffectMode() const { return m_postEffectMode; }
     [[nodiscard]] bool sizableWindow() const { return m_sizableWindow; }
     [[nodiscard]] bool maximized() const { return m_maximized; }
     // 舞台（逻辑画布）尺寸 / 窗口目标几何：同一对配置值（ウィンドウ幅/高さ）。
@@ -127,6 +132,8 @@ public:
     void setFps(int v);
     void setMaxLog(int v);
     void setScrollLines(int v);
+    // 非法值（拼错/留空）一律回落到 "off"，不留「未知模式」在配置里。
+    void setPostEffectMode(const QString& v);
     void setSizableWindow(bool v);
     void setMaximized(bool v);
     void setWindowWidth(int v);
@@ -158,6 +165,7 @@ signals:
     void windowTitleChanged();
     void gameDirectoryChanged();
     void startDirectoryChanged();
+    void postEffectModeChanged();
     void logSaved(const QString& path);
     void logSaveFailed(const QString& path, const QString& reason);
 
@@ -179,6 +187,7 @@ private:
     int     m_fps           = 0;
     int     m_maxLog        = 0;
     int     m_scrollLines   = 0;
+    QString m_postEffectMode;
     bool    m_sizableWindow = false;
     bool    m_maximized     = false;
     int     m_windowWidth   = 0;

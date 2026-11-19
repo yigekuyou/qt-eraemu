@@ -3354,6 +3354,7 @@ int run_gui_manager(int argc, char* argv[]) {
         check(gui.focusColor() == QColor(255, 255, 0), "选中色默认 #FFFF00");
         check(gui.sizableWindow(), "可调高默认 true");
         check(gui.frameMs() == 16, "60 FPS -> 16ms 刷新间隔");
+        check(gui.postEffectMode() == QStringLiteral("off"), "后处理模式默认 off");
     }
 
     // =====================================================================
@@ -3387,6 +3388,41 @@ int run_gui_manager(int argc, char* argv[]) {
         check(gui.fps() == 10, "fps 10");
         check(gui.maxLog() == 1234, "maxLog 1234");
         check(gui.windowWidth() == 1024 && gui.windowHeight() == 900, "窗口 1024x900（英文别名）");
+    }
+
+    // =====================================================================
+    // 后处理模式（全局舞台设置）：中文键 / 英文键都认，非法值回落到 off。
+    qDebug() << "\n2c) 后处理模式（设置项，不读环境变量）";
+    {
+        ConfigLoader cfg;
+        cfg.setConfig(QStringLiteral("后处理模式"), QStringLiteral("shader"));
+        GuiManager gui;
+        gui.loadFromConfig(cfg);
+        check(gui.postEffectMode() == QStringLiteral("shader"), "中文键 后处理模式=shader");
+
+        ConfigLoader cfg2;
+        cfg2.setConfig(QStringLiteral("PostEffectMode"), QStringLiteral("stub"));
+        GuiManager gui2;
+        gui2.loadFromConfig(cfg2);
+        check(gui2.postEffectMode() == QStringLiteral("stub"), "英文键 PostEffectMode=stub");
+
+        ConfigLoader cfg3;
+        cfg3.setConfig(QStringLiteral("PostEffectMode"), QStringLiteral("Shader-Please"));
+        GuiManager gui3;
+        gui3.loadFromConfig(cfg3);
+        check(gui3.postEffectMode() == QStringLiteral("off"), "非法值回落到 off");
+
+        gui3.setPostEffectMode(QStringLiteral("  SHADER "));
+        check(gui3.postEffectMode() == QStringLiteral("shader"), "大小写/空白归一");
+
+        ConfigLoader out;
+        gui.setPostEffectMode(QStringLiteral("shader"));
+        gui.saveToConfig(out);
+        check(out.getConfig(QStringLiteral("PostEffectMode")) == QStringLiteral("shader"),
+              "回写到 PostEffectMode");
+        GuiManager roundTrip;
+        roundTrip.loadFromConfig(out);
+        check(roundTrip.postEffectMode() == QStringLiteral("shader"), "配置往返一致");
     }
 
     // =====================================================================

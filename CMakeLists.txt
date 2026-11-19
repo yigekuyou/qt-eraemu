@@ -146,6 +146,7 @@ qt_add_qml_module(appemuera
 )
 # 内置后处理 shader：构建时用 qsb 把 .frag 烘成 .qsb 并打进 qrc。
 # 产物路径 = PREFIX + 源文件名 + ".qsb"，即 "qrc:/shaders/crt.frag.qsb"。
+# 新增 shader 只需在这里加一行 FILES，QML 侧按 kind 名找同名的 .frag.qsb。
 # 与"运行时从目录加载"互不冲突：内置永远可用，目录用于热调/第三方。
 if(TARGET Qt6::ShaderTools)
     qt_add_shaders(appemuera "emuera_shaders"
@@ -156,6 +157,7 @@ if(TARGET Qt6::ShaderTools)
         BASE "src/qml/shaders"
         FILES
             src/qml/shaders/crt.frag
+            src/qml/shaders/tint.frag
     )
 else()
     message(WARNING "Qt6::ShaderTools 未找到：跳过内置后处理 shader（qt6-shadertools-devel）")

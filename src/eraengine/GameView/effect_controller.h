@@ -29,6 +29,10 @@
 //   Image —— 指定的图片（按资源名解析到具体 Image 项）
 //   Rect  —— 指定的矩形（舞台逻辑坐标，不是窗口像素）
 //
+// 区域（Region）是 Rect 的命名版本：先 defineRegion(id, rect) 定义一块区域，
+// 再用 setRegionLayer(id, region, …) 把层绑上去。区域是几何的唯一出处 ——
+// 改区域，所有绑定它的层一起动；同一区域的多层串成一条叠加链。
+//
 // 坐标约定：rect 与几何一律是**舞台逻辑像素**（与 ConsoleBackend 的网格同源），
 // 不是窗口像素。缩放由 Stage 的一个 Item.scale 统一负责，本类不参与。
 // ---------------------------------------------------------------------------
@@ -51,12 +55,17 @@ class EffectController : public QObject
     // 总开关。软件后端由 QML 侧用 GraphicsInfo 判掉，这里只管「用户/引擎是否启用」。
     Q_PROPERTY(bool enabled READ isEnabled WRITE setEnabled NOTIFY enabledChanged)
     // 渲染模式："off"（默认）/ "stub"（MultiEffect 验证管线，无需 qsb）/
-    // "shader"（自写 .qsb）。默认取环境变量 EMUERA_EFFECT_MODE，便于不重编译就验证。
+    // "shader"（自写 .qsb）。这是**全局舞台**的一个设置项（设置窗口 →
+    // GuiManager.postEffectMode → 本属性），不读环境变量：同一个构建跑不同
+    // 模式应该改配置，而不是改启动脚本。
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY modeChanged)
     // 描述符列表（按 z 升序）。每项是 QVariantMap：
     //   id(QString) target(int) targetName(QString) rect(QRectF)
-    //   params(QVariantMap) live(bool) z(int)
+    //   region(QString，可为空) params(QVariantMap) live(bool) z(int)
     Q_PROPERTY(QVariantList layers READ layers NOTIFY layersChanged)
+    // 已定义的区域（每项 {id, rect}，舞台逻辑坐标）。**先定义区域，再让层绑定**
+    // ——区域是几何的唯一出处，绑定它的层只存 region id，rect 由本类同步投影。
+    Q_PROPERTY(QVariantList regions READ regions NOTIFY regionsChanged)
 
 public:
     // 与 QML 侧 EffectController.Whole / .Image / .Rect 对应。
@@ -76,6 +85,7 @@ public:
     void setMode(const QString& mode);
 
     QVariantList layers() const { return m_layers; }
+    QVariantList regions() const { return m_regions; }
 
     // 声明/更新一层（同 id 覆盖）。params 是给渲染侧的自由字段（效果类型、强度等），
     // 本类不解释。live=false 表示「内容不变时不重捕获」，由 QML 侧映射到
@@ -91,20 +101,65 @@ public:
     Q_INVOKABLE void removeLayer(const QString& id);
     Q_INVOKABLE void clearLayers();
 
+    // 上下移动一层（delta < 0 上移 / > 0 下移），给调试窗口的「上下层列表」用。
+    // 移动后按新顺序把 z 重新编号成 0..n-1：顺序才是真相，z 只是排序键 ——
+    // 否则同 z 的相邻层交换后 stable_sort 仍然保持原序，看起来「点了没反应」。
+    // 到顶/到底或 id 不存在时返回 false，且不改动任何东西。
+    Q_INVOKABLE bool moveLayer(const QString& id, int delta);
+
+    // 一键装好「多层叠加」示例（crt → tint，两层整屏，z 0/1）。
+    // 调试窗口的「叠加测试」按钮直接调用；不带任何环境变量开关 ——
+    // 模式（要不要画）由设置里的「后处理模式」决定，这里只管「画什么」。
+    Q_INVOKABLE void installStackDemo();
+
     // 取一层的描述符（不存在返回空 map）。测试与调试用。
     Q_INVOKABLE QVariantMap layer(const QString& id) const;
     Q_INVOKABLE QStringList layerIds() const;
+
+    // ---- 区域：先定义，再绑定 ----
+    // 「区域内用着色器」的做法不是给层再塞一个 rect，而是先把舞台上的某块
+    // 定义成有名字的区域，层只引用名字。好处：区域移动/缩放时所有绑定它的层
+    // 一起动，几何只有一处事实；同一区域的多层也能正常串成叠加链。
+    //
+    // 定义/更新区域（同 id 覆盖）。rect 是舞台逻辑像素，宽高必须 > 0，
+    // id 不能为空 —— 否则返回 false 且不改动任何东西。
+    // 绑定到它的层会立刻同步 rect（emit layersChanged）。
+    Q_INVOKABLE bool defineRegion(const QString& id, const QRectF& rect);
+    // 删除区域，连同**绑定它的层**一起删除（层离开区域没有意义）。
+    Q_INVOKABLE void removeRegion(const QString& id);
+    // 清空全部区域及其绑定层（调试窗口「清空」与测试复位用）。
+    Q_INVOKABLE void clearRegions();
+    Q_INVOKABLE QVariantMap region(const QString& id) const;
+    Q_INVOKABLE QStringList regionIds() const;
+
+    // 声明/更新「绑定区域」的一层（同 id 覆盖）。target 固定为 Rect，
+    // rect 取区域当前的几何；区域不存在时返回 false 且不建层
+    // （与「图片解析不到就跳过」同一原则：宁可不画，也不画到错的几何上）。
+    Q_INVOKABLE bool setRegionLayer(const QString& id,
+                                    const QString& region,
+                                    const QVariantMap& params,
+                                    bool live = true,
+                                    int z = 0);
+
+    // 一键装好「区域着色器」示例：在舞台中央定义 demo-region，
+    // 并把 crt → tint 两层绑到它上面（用来验证区域内着色器 + 区域内叠加）。
+    Q_INVOKABLE void installRegionDemo(const QRectF& rect = QRectF(180, 120, 400, 240));
 
 signals:
     void enabledChanged();
     void modeChanged();
     void layersChanged();
+    void regionsChanged();
 
 private:
     int indexOf(const QString& id) const;
+    int indexOfRegion(const QString& id) const;
+    // 写入/覆盖一层并排序、发信号（setLayer 与 setRegionLayer 共用）。
+    void putLayer(const QVariantMap& descriptor);
     void sortByZ();
 
     bool m_enabled = true;
     QString m_mode = QStringLiteral("off");
     QVariantList m_layers;
+    QVariantList m_regions;
 };

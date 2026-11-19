@@ -67,6 +67,7 @@ void GuiManager::loadFromConfig(const ConfigLoader& cfg) {
     setFps(cfg.configInt(QStringLiteral("フレーム毎秒")));
     setMaxLog(cfg.configInt(QStringLiteral("履歴ログの行数")));
     setScrollLines(cfg.configInt(QStringLiteral("スクロール行数")));
+    setPostEffectMode(cfg.configText(QStringLiteral("PostEffectMode")));
     setSizableWindow(cfg.configBool(QStringLiteral("ウィンドウの高さを可変にする")));
     setMaximized(cfg.configBool(QStringLiteral("起動時にウィンドウを最大化する")));
     setWindowWidth(cfg.configInt(QStringLiteral("ウィンドウ幅")));
@@ -95,6 +96,7 @@ int GuiManager::saveToConfig(ConfigLoader& cfg) const {
     put(QStringLiteral("フレーム毎秒"), QString::number(m_fps));
     put(QStringLiteral("履歴ログの行数"), QString::number(m_maxLog));
     put(QStringLiteral("スクロール行数"), QString::number(m_scrollLines));
+    put(QStringLiteral("PostEffectMode"), m_postEffectMode);
     put(QStringLiteral("ウィンドウの高さを可変にする"),
         m_sizableWindow ? QStringLiteral("YES") : QStringLiteral("NO"));
     put(QStringLiteral("起動時にウィンドウを最大化する"),
@@ -156,6 +158,16 @@ void GuiManager::setScrollLines(int v) {
     if (m_scrollLines == v) return;
     m_scrollLines = v;
     emit settingsChanged();
+}
+// 后处理模式：只认三个值。拼错/空值回落到 off —— 配置里绝不留「未知模式」，
+// 否则 EffectController 的 setMode 会静默拒绝、用户却以为设置生效了。
+void GuiManager::setPostEffectMode(const QString& v) {
+    const QString mode = v.trimmed().toLower();
+    const QString normalized = (mode == QLatin1String("stub") || mode == QLatin1String("shader"))
+                               ? mode : QStringLiteral("off");
+    if (m_postEffectMode == normalized) return;
+    m_postEffectMode = normalized;
+    emit postEffectModeChanged();
 }
 void GuiManager::setSizableWindow(bool v) { if (m_sizableWindow == v) return; m_sizableWindow = v; emit settingsChanged(); }
 void GuiManager::setMaximized(bool v) { if (m_maximized == v) return; m_maximized = v; emit settingsChanged(); }

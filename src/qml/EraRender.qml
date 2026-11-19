@@ -97,8 +97,8 @@ Item {
 
     // ---- 后处理层 ----
     // 状态由 C++ 提供（EraEngine.effects），渲染在 EffectHost/EffectLayer。
-    // 默认 "off"；验证时用 EMUERA_EFFECT_MODE=stub 启动（MultiEffect 去色），
-    // 等 .qsb 工具链就绪再切 "shader"。
+    // 模式是设置项（设置窗口 → 后处理模式，全局舞台），存进 emuera.config；
+    // 调试窗口的「后处理层」页签可以装叠加/区域示例、上下移动层、删除层。
     EffectHost {
         anchors.fill: parent
         contentRoot: sceneContent

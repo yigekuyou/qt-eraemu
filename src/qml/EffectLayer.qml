@@ -32,8 +32,18 @@ import io.yigekuoyou.eraengine
 //            （Qt 只能整项隐藏，不能只隐藏一块 —— 所以矩形层是「覆盖」而不是
 //              「替换」，底下那份原图仍会画一次，属于可接受的重复绘制。）
 //
+// 区域（descriptor.region）就是 Rect 的一个特例：几何来自
+// EffectController::defineRegion 定义的区域，QML 只按名字认流。区域移动时
+// C++ 把新的 rect 投影到层上，这里跟着 syncGeometry() 走，不需要额外代码。
+//
 // 为什么不直接用 Item.layer.effect：layer 捕获的是**整项**，没有 sourceRect，
 // 表达不了 Rect；统一走 ShaderEffectSource 可以让三种目标共用一个实现。
+//
+// 叠加（inputItem）：
+//   同一个目标（stackKey 相同）的多层按 z 串成一条链 —— 后一层捕获前一层
+//   **效果项**的输出来代替内容根，所以是真正的逐层叠加（crt → tint），
+//   而不是各自拿原图各画一遍。链的解析在 EffectHost.previousOutput()。
+//   inputItem === null 表示链首：直接捕获 targetItem。
 //
 // 坐标：本项由 EffectHost 注入几何，全部是**舞台逻辑像素**。
 // 分辨率：textureSize = 舞台尺寸 × renderScale（renderScale 由调用方按窗口
@@ -41,7 +51,14 @@ import io.yigekuoyou.eraengine
 //
 // mode：
 //   "stub"   —— 用 MultiEffect（Qt 自带，无需 qsb）验证管线，肉眼可辨（去色）
-//   "shader" —— 用 ShaderEffect + .qsb（等工具链就绪后启用）
+//   "shader" —— 用 ShaderEffect + .qsb（构建期由 qt_add_shaders 烘好）
+//   "off"    —— 不渲染（EffectHost 不会实例化本项）
+//
+// shader 解析（params）：
+//   params.shader —— 显式 URL（可以是 file: 热调目录），优先
+//   params.kind   —— 内置名：拼成 shaderBase + "/" + kind + ".frag.qsb"
+//                    例如 kind: "crt" → qrc:/shaders/crt.frag.qsb
+// 都没给（或 kind 拼错）时本层是「透传」：不渲染、不隐藏上游，链路跳过它。
 // ---------------------------------------------------------------------------
 Item {
     id: layer
@@ -52,6 +69,10 @@ Item {
     property var imageResolver: null    // function(name) -> Item
     property real renderScale: 1.0
     property string mode: "stub"
+    // 链式叠加：上一层（同 stackKey）的效果项；null = 链首，直接捕获目标。
+    property Item inputItem: null
+    // 内置 shader 的前缀（qrc:/shaders 或热调目录）
+    property string shaderBase: "qrc:/shaders"
 
     // ---- 只读诊断（测试/调试用）----
     readonly property int targetKind: descriptor.target !== undefined
@@ -59,8 +80,34 @@ Item {
     readonly property string layerId: descriptor.id !== undefined ? String(descriptor.id) : ""
     readonly property real layerZ: descriptor.z !== undefined ? Number(descriptor.z) : 0
     readonly property bool layerLive: descriptor.live === undefined ? true : Boolean(descriptor.live)
-    readonly property string shaderUrl: (descriptor.params && descriptor.params.shader)
-                                        ? String(descriptor.params.shader) : ""
+    // 绑定到哪个区域（空 = 不是区域层）。区域由 EffectController::defineRegion 定义，
+    // 几何（rect）由 C++ 同步投影过来，QML 不再自己算。
+    readonly property string regionId: descriptor.region ? String(descriptor.region) : ""
+
+    readonly property var fxParams: descriptor.params || ({})
+    readonly property string shaderKind: fxParams.kind ? String(fxParams.kind) : ""
+    readonly property string shaderUrl: {
+        const explicit = fxParams.shader ? String(fxParams.shader) : "";
+        if (explicit !== "")
+            return explicit;
+        return shaderKind !== "" ? shaderBase + "/" + shaderKind + ".frag.qsb" : "";
+    }
+
+    // 叠加的「流」：只有目标完全相同（同一区域 / 同一整块 / 同一图片 / 同一矩形）
+    // 才串成一条链，否则上一层输出的几何与本层对不上。
+    readonly property string stackKey: {
+        if (regionId !== "")
+            return "region:" + regionId;
+        if (targetKind === EffectController.Image)
+            return "image:" + String(descriptor.targetName || "");
+        if (targetKind === EffectController.Rect) {
+            const r = descriptor.rect;
+            return r ? ["rect", r.x, r.y, r.width, r.height].join(":") : "rect:";
+        }
+        return "whole";
+    }
+
+    readonly property bool chained: inputItem !== null
 
     readonly property Item targetItem: {
         if (targetKind === EffectController.Image)
@@ -74,6 +121,29 @@ Item {
         return (targetKind === EffectController.Rect && r && r.width > 0 && r.height > 0)
                ? r : Qt.rect(0, 0, 0, 0);
     }
+
+    // ---- 效果项：本层真正画出来的东西 ----
+    // outputItem 是下游（以及 EffectHost 的链）能捕获的东西：
+    //   * stub            → MultiEffect
+    //   * shader + 有 URL → ShaderEffect
+    //   * shader + 无 URL → null（透传，链路跳过本层）
+    //   * 编译失败        → null（同上，画面保持上一层/原图，不会黑屏）
+    readonly property Item renderItem: mode === "shader"
+                                       ? (shaderUrl !== "" ? shaderEffect : null)
+                                       : (mode === "stub" ? stubEffect : null)
+    readonly property int shaderStatus: shaderEffect.status
+    // 测试/调试用：着色器项本身（确认它被限制在区域几何内）
+    readonly property Item shaderEffectItem: shaderEffect
+    readonly property bool renders: renderItem !== null
+                                    && (mode !== "shader" || shaderStatus !== ShaderEffect.Error)
+    readonly property Item outputItem: renders ? renderItem : null
+
+    // ---- shader uniform 的诊断镜像（测试用；见下方槽位说明）----
+    readonly property real uniformIntensity: shaderEffect.intensity
+    readonly property real uniformAmount: shaderEffect.amount
+    readonly property real uniformAux0: shaderEffect.aux0
+    readonly property real uniformAux1: shaderEffect.aux1
+    readonly property vector4d uniformVec0: shaderEffect.vec0
 
     z: layerZ
     visible: targetItem !== null && width > 0 && height > 0
@@ -106,9 +176,11 @@ Item {
     }
 
     onTargetItemChanged: syncGeometry()
+    onInputItemChanged: syncGeometry()
     Component.onCompleted: syncGeometry()
 
     // 图片目标的几何会随委托回收/滚动改变；内容根尺寸变化（窗口缩放）同理。
+    // 链式叠加时上一层与本层同几何，所以同样盯住它。
     Connections {
         target: layer.targetItem
         ignoreUnknownSignals: true
@@ -132,20 +204,26 @@ Item {
     }
 
     // live=false 时由调用方显式触发重捕获（例如新文本落地、精灵帧变化）。
+    // 链式叠加的上游也是 live=false 的话，需要一并刷新（上层刷新会重新读下层纹理）。
     function refresh() {
         capture.scheduleUpdate();
+        if (inputItem && inputItem.refresh)
+            inputItem.refresh();
     }
 
     // ---- 唯一的捕获源 ----
+    // 链首（inputItem === null）捕获目标本身；链中捕获上一层效果项（整块，无 sourceRect）。
     ShaderEffectSource {
         id: capture
         objectName: "effectCapture:" + layer.layerId
         anchors.fill: parent
-        sourceItem: layer.targetItem
-        sourceRect: layer.captureRect
+        sourceItem: layer.chained ? layer.inputItem : layer.targetItem
+        sourceRect: layer.chained ? Qt.rect(0, 0, 0, 0) : layer.captureRect
         live: layer.layerLive
         // Rect 不能只隐藏一块内容，只能覆盖；Whole/Image 用替换语义。
-        hideSource: layer.targetKind !== EffectController.Rect
+        // 本层不渲染（透传/编译失败）时别隐藏来源，否则上游就被藏没了。
+        hideSource: layer.renders
+                    && (layer.chained || layer.targetKind !== EffectController.Rect)
     }
 
     // 捕获分辨率：renderScale==1 时不设，交给 Qt 用源尺寸（显式 Qt.size(0,0)
@@ -172,28 +250,31 @@ Item {
     // 通用 uniform 槽位：QML 无法在运行时新增属性，而 ShaderEffect 只把**已声明的**
     // 属性映射成 uniform，所以参数化 shader 必须用这几个固定名字：
     //   float intensity / amount / aux0 / aux1，vec4 vec0
-    // 描述符 params 里的同名键会写进这些槽位（见 Component.onCompleted）。
-    // shader 没声明某个名字也无害，Qt 忽略多余属性。
+    // 描述符 params 里的同名键会写进这些槽位。
+    // shader 没声明某个名字也无害，Qt 忽略多余属性（找不到 uniform 位置就跳过）。
     ShaderEffect {
         id: shaderEffect
         anchors.fill: parent
         visible: layer.mode === "shader" && layer.shaderUrl !== ""
+                 && layer.shaderStatus !== ShaderEffect.Error
         fragmentShader: layer.shaderUrl
         property variant source: capture
 
         // 用声明式绑定而不是 onCompleted 里赋值：delegate 的 descriptor 可能晚于
         // ShaderEffect 完成才赋值，命令式写法会读到默认空 map（且不会再重试）。
-        readonly property var fxParams: layer.descriptor.params || ({})
-
-        property real intensity: fxParams.intensity !== undefined ? Number(fxParams.intensity) : 0
-        property real amount: fxParams.amount !== undefined ? Number(fxParams.amount) : 0
-        property real aux0: fxParams.aux0 !== undefined ? Number(fxParams.aux0) : 0
-        property real aux1: fxParams.aux1 !== undefined ? Number(fxParams.aux1) : 0
+        // 注意：这里不能再声明一个 var 型的辅助属性 —— ShaderEffect 把**所有**
+        // 声明属性都当 uniform，var 类型会被判为非法 uniform。直接读 layer.fxParams。
+        property real intensity: layer.fxParams.intensity !== undefined ? Number(layer.fxParams.intensity) : 0
+        property real amount: layer.fxParams.amount !== undefined ? Number(layer.fxParams.amount) : 0
+        property real aux0: layer.fxParams.aux0 !== undefined ? Number(layer.fxParams.aux0) : 0
+        property real aux1: layer.fxParams.aux1 !== undefined ? Number(layer.fxParams.aux1) : 0
         property vector4d vec0: {
-            const v = fxParams.vec0;
-            if (v && v.length === 4)
-                return Qt.vector4d(Number(v[0]), Number(v[1]), Number(v[2]), Number(v[3]));
-            return Qt.vector4d(0, 0, 0, 0);
+            const v = layer.fxParams.vec0;
+            if (!v || v.length < 3)
+                return Qt.vector4d(0, 0, 0, 0);
+            // 允许只给 rgb：[r,g,b] 时 a 按 1 处理（当作「有这个颜色」）。
+            return Qt.vector4d(Number(v[0]), Number(v[1]), Number(v[2]),
+                               v.length > 3 ? Number(v[3]) : 1);
         }
     }
 }

@@ -113,6 +113,9 @@ const QHash<QString, QString>& configKeyAliases() {
         {QStringLiteral("显示eramaker兼容性相关警告"), QStringLiteral("eramaker互換性に関する警告を表示する")},
         {QStringLiteral("重复定义非事件函数时显示警告"), QStringLiteral("同名の非イベント関数が複数定義されたとき警告する")},
         {QStringLiteral("最低显示警告等级"),  QStringLiteral("表示する最低警告レベル")},
+        // 本移植新增（不属于汉化键集）：后处理模式的两种写法都认。
+        {QStringLiteral("后处理模式"),        QStringLiteral("PostEffectMode")},
+        {QStringLiteral("後処理モード"),      QStringLiteral("PostEffectMode")},
     };
     return m;
 }
@@ -449,6 +452,9 @@ const QList<ConfigItem>& configItemTable() {
         {QStringLiteral("履歴文字色"),                    QStringLiteral("192,192,192"),   ConfigType::Color, {QStringLiteral("LogColor")}},
         // Engine directory policy; independent of the C# GETCONFIG whitelist.
         {QStringLiteral("DirectoryLoadMode"),             QStringLiteral("ShallowFirst"), ConfigType::Text, {}},
+        // 后处理（全局舞台）：off / stub / shader。本移植新增，不属于 C# 键集；
+        // 只影响整块舞台的渲染路径，不参与 ERB 的 GETCONFIG。
+        {QStringLiteral("PostEffectMode"),                QStringLiteral("off"),            ConfigType::Text, {}},
         // ---- <string> ----
         {QStringLiteral("フォント名"),                   QStringLiteral("ＭＳ ゴシック"),  ConfigType::Text,  {QStringLiteral("FontName")}},
         {QStringLiteral("お金の単位"),                   QStringLiteral("$"),              ConfigType::Text,  {}},

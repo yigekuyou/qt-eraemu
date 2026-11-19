@@ -142,6 +142,7 @@ qt_add_qml_module(appemuera
         src/qml/ConfigDialog.qml
         src/qml/DebugDialog.qml
         src/qml/AboutDialog.qml
+        src/qml/DrawerHandle.qml
 )
 # 应用和像素回归使用同一批 .qsb 资源。
 function(emuera_add_effect_shaders target)

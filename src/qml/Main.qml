@@ -599,7 +599,7 @@ ApplicationWindow {
 
     // 工具栏占据 header 空间，舞台只缩放到剩余的 contentItem。
     // 移动端顶栏：左侧标题 + 右侧 ☰ 按钮（打开侧滑栏 appDrawer）。
-    // 游戏呈现后隐藏顶栏。Android 从右侧向内滑打开抽屉，iOS 保留浮钮。
+    // 游戏呈现后隐藏顶栏，改由右缘的 DrawerHandle 握把开抽屉（见下）。
     header: ToolBar {
         id: mobileToolbar
         visible: mainWindow.isMobile && !mainWindow.hasPresentedGame
@@ -628,57 +628,6 @@ ApplicationWindow {
             onClicked: appDrawer.open()
         }
     }
-    // iOS 游戏中保留菜单浮钮。
-    ToolButton {
-        id: drawerHandle
-        visible: mainWindow.isMobile && !mainWindow.isAndroid && mainWindow.hasPresentedGame
-                 && appDrawer.enabled && !appDrawer.visible
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.margins: 8
-        z: 100
-        width: 48
-        height: 48
-        text: qsTr("☰")
-        font.pixelSize: 22
-        opacity: 0.75
-        Accessible.name: qsTr("菜单")
-        onClicked: appDrawer.open()
-
-        background: Rectangle {
-            color: Qt.rgba(0, 0, 0, 0.45)
-            radius: 24
-            border.width: 1
-            border.color: Qt.rgba(1, 1, 1, 0.2)
-        }
-    }
-
-    // Android 从右上侧向左滑打开菜单。由透明区域接收整次手势，避免脚本在
-    // Drawer 识别滑动前就收到按下事件（如 WAIT、INPUTMOUSEKEY 和脚本按钮）。
-    MouseArea {
-        id: drawerSwipeArea
-        visible: mainWindow.isAndroid && mainWindow.hasPresentedGame && appDrawer.enabled
-                 && !appDrawer.visible && !loadingOverlay.visible && !gamePicker.visible
-        anchors.top: parent.top
-        anchors.right: parent.right
-        width: 56
-        height: 72
-        z: 100
-        preventStealing: true
-
-        property real pressX: 0
-        property real pressY: 0
-        onPressed: event => {
-            pressX = event.x;
-            pressY = event.y;
-        }
-        onReleased: event => {
-            const distance = pressX - event.x;
-            if (distance >= 36 && distance > Math.abs(event.y - pressY))
-                appDrawer.open();
-        }
-    }
-
     // ---- 移动端侧滑栏（导航抽屉）----
     Drawer {
         id: appDrawer
@@ -769,6 +718,34 @@ ApplicationWindow {
                 id: eraRender
                 anchors.fill: parent
                 engine: eraEngine
+            }
+
+            // 游戏中（顶栏已隐藏）开侧滑栏的唯一入口：贴**舞台**右缘、垂直居中的
+            // 可见握把。
+            //
+            // 为什么画在舞台里而不是窗口里：Stage 是「逻辑画布 + 一次等比缩放
+            // （contain）」，窗口和画布之间会留出信箱黑边（横屏左右、竖屏上下）。
+            // 挂在窗口坐标上的把手在缩放后既会跑到黑边上（不在游戏画布边缘），
+            // 又**不跟随缩放**，和画布脱节；放进 Stage 当子项，坐标是画布逻辑
+            // 像素、随 Stage 一起缩放，和游戏内容始终在同一个坐标系里。
+            //
+            // 旧的安卓实现是一块隐形热区（窗口右上角 56×72，只认左滑 ≥36px）：
+            // 看不见，又在游戏右上角把按下事件吞掉（脚本按钮/WAIT/INPUTMOUSEKEY
+            // 都收不到），成为静默死区。现在判定区落到看得见的握把上，点按或
+            // 左拖都能开。只占垂直居中一小段：舞台右缘其余高度仍然归控制台滚动
+            // 条（见 DrawerHandle.qml 头部注释：整条右缘判定会和 scrollBarSlot
+            // 抢手势）。
+            DrawerHandle {
+                id: drawerHandle
+                objectName: "drawerHandle"
+                drawer: appDrawer
+                z: 100
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                visible: mainWindow.isMobile && mainWindow.hasPresentedGame && appDrawer.enabled
+                         && !appDrawer.visible && !loadingOverlay.visible && !gamePicker.visible
+                // 不可见时一并停掉热区，避免藏在浮层/装载遮罩下面继续吃按下事件。
+                enabled: visible
             }
         }
 

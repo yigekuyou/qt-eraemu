@@ -127,3 +127,49 @@ python3 test/data/扩展/screen_names.py \
   它们恰好证明了探针在起作用——真实现对错误参数会**具体地**报错，未实现只会报“未定义”。
 - **ERB 里根本没用到的名字**（如 `SQL_ESCAPE`、`MAP_VALUES`）：42 条里有 2 条属于这种，
   引擎不认不影响运行，但补文档时优先级要按 [`空位.md`](空位.md) 的实际调用次数排。
+## 六、在真实目录上跑一遍
+
+合成探针只覆盖我挑出来的名字；真跑一遍 `ERB/` 全量才知道**它自己**会撞上什么。
+
+```bash
+QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-modding \
+    --frames 0 --no-stderr-debug > /tmp/eratw_screen.log 2>&1
+```
+
+70 秒，`exit=0`：
+
+| 项 | 值 |
+|---|---|
+| 装载 | 4396 个 ERB 文件、39286 个变量、**告警 2688 条** |
+| 首屏 | 直接出错：`ERB/魔改内容/QOL_IMAGE.ERB:2539:1：无法解析的行: TEXT_BGC_OFF` |
+| 结局 | `execution finished, state=5`，到不了标题菜单 |
+
+告警里与扩展有关的两类（其余约 2000 条是未定义变量、赋值右值、`UnexpectedCloseTag` 之类）：
+
+**未识别的指令，13 个名字**（数字是警告条数，即命中的行数，不等于调用次数）
+
+| 名字 | 条 | | 名字 | 条 |
+|---|---:|---|---|---:|
+| `SQL_EXECUTE_NONQUERY` | 59 | | `SETIMAGELAYERL` | 4 |
+| `SQL_READER_CLOSE` | 29 | | `GETSOUNDORBGMINFO` | 4 |
+| `SQL_P_EXECUTE_NONQUERY` | 21 | | `TEXT_BGC_ON` | 3 |
+| `SQL_CONNECT` | 12 | | `SQL_IMPORT_MAP_XML` | 2 |
+| `TINPUTSNF` | 10 | | `TEXT_BGC_OFF` / `TINPUTNF` / `SEQUENCEINPUT` / `BGMCONTROL` | 各 1 |
+| `BITMAP_CACHE_ENABLE` | 8 | | | |
+
+**未定义的函数，17 个名字**：`SQL_READER_GET_LONG` 74、`SQL_P_EXECUTE_SCALAR_LONG` 54、
+`SQL_P_EXECUTE_SCALAR_STRING` 52、`SQL_READER_GET_STRING` 40、`SQL_READER_READ` 27、
+`GETSOUNDORBGMINFO` 27、`SQL_EXECUTE_SCALAR_STRING` 21、`SQL_P_EXECUTE_READER` 14、
+`SQL_EXECUTE_READER` 13、`GETANIMETIMER` 6、`SQL_READER_ISNULL` 5、`UNCHECKED_MUL` 3、
+`UNCHECKED_ADD` 1、`ROUND` 1、`GETPLATFORM` 1，外加 `ModelSet` 和 `Chat` 各 1。
+
+### 与合成探针的差
+
+| 差 | 内容 |
+|---|---|
+| 真实目录**多**出来的 7 个 | `BITMAP_CACHE_ENABLE`、`TEXT_BGC_ON`、`TEXT_BGC_OFF`、`TINPUTNF`、`SEQUENCEINPUT`、`BGMCONTROL`、`SQL_IMPORT_MAP_XML`——探针没猜到的蛇版命令 |
+| 真实目录**少**掉的 6 个 | `MAP_MERGE`/`MAP_TOSTRING`/`MAP_REMOVEIF`/`MAP_FINDKEY`/`MAP_VALUES`/`MAP_FROMSTRING`：它们只出现在 `CN_GRAPHIC/_List.ERB` 的 **注释**里，引擎不解析注释。合成探针把它们算作“在用”是错的，`变化的命令与表达式.md` 的计数已按此修正 |
+| 两边都漏 / 都放过 | `HTML_PRINTC`、`HTML_PRINTLC`、`TRYCALLSTR` 靠前缀放行，两处都不报；`SQL_ESCAPE` 等零引用名字只在合成探针里出现 |
+| 只有真实目录暴露的一类 | `未定义的函数 ModelSet` / `Chat`——`DLC/AI对话补丁/对话调用.erb:35,36,53` 写的是 `CALLSHARP ModelSet(…)`，本移植没有 `CALLSHARP` 实现，于是把方法名当式中函数解析。这是「命令有、语法不支持」，比单纯缺命令更难从名字表看出来 |
+
+一句话：**合成探针适合做“已知名字的确认”，真实目录才是“未知未知”的来源**。两者都要跑。

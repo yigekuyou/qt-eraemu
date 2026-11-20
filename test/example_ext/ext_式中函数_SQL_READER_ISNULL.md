@@ -16,14 +16,33 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 SIF SQL_READER_ISNULL(reader, COL_ITEM_ID)
 	SIF SQL_READER_ISNULL(reader, COL_ITEM_NAME)
 ```
 
-- 出处：ERB/魔改内容/qol/qol_item.ERB:530-531（非注释行）
+- 出处：ERB/魔改内容/qol/qol_item.ERB:530-531
+
+### NULL 行直接跳过（SIF + CONTINUE）
+
+`SIF` 后面只跟一条语句；这里靠 `CONTINUE` 跳过整行。
+
+```erb
+WHILE SQL_READER_READ(reader)
+	SIF SQL_READER_ISNULL(reader, COL_META_ITEM_ID)
+		CONTINUE
+	row_count ++
+	PRINTFORM #{SQL_READER_GET_LONG(reader, COL_META_ITEM_ID), 5}
+WEND
+```
+
+- 出处：ERB/魔改内容/qol/qol_PHARMACY.ERB:1080-1085
 
 ## 源码实现
 

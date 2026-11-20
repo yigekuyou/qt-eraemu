@@ -20,7 +20,11 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 L_TIMER = GETANIMETIMER()
@@ -30,7 +34,25 @@ SETANIMETIMER 30
 SETANIMETIMER L_TIMER
 ```
 
-- 出处：ERB/魔改内容/PRINT系/Toolkits.ERB:316-326、ERB/キャラデータ/Chara_data_25_藍.ERB:268（非注释行）
+- 出处：ERB/魔改内容/PRINT系/Toolkits.ERB:316-326、ERB/キャラデータ/Chara_data_25_藍.ERB:268
+
+### 存旧值 → 临时改帧间隔 → 还原
+
+动图播放期间把重绘间隔压到 30ms，播放完 `SETANIMETIMER` 回旧值；`GETANIMETIMER()` 读的就是这个间隔。
+
+```erb
+LOCAL = CURRENTREDRAW()
+L_TIMER = GETANIMETIMER()
+REDRAW 0
+SETANIMETIMER 30
+CALL PRINT_IMAGE,ARGS,1000*默认角色画像横幅/180
+WAIT
+CLEARLINE 10*默认角色画像横幅/180
+REDRAW LOCAL
+SETANIMETIMER L_TIMER
+```
+
+- 出处：ERB/魔改内容/PRINT系/Toolkits.ERB:315-326
 
 ## 源码实现
 

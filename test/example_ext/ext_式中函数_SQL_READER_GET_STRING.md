@@ -17,14 +17,29 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 PRINTFORM Cond:%SQL_READER_GET_STRING(reader, COL_META_COND_TYPE)%
 CARD_EFFECT_FUNCS:L_ID '= SQL_READER_GET_STRING(L_READER, 1)
 ```
 
-- 出处：ERB/魔改内容/qol/qol_PHARMACY.ERB:1086、ERB/魔改内容/qol/qol_card.ERB:84（非注释行）
+- 出处：ERB/魔改内容/qol/qol_PHARMACY.ERB:1086、ERB/魔改内容/qol/qol_card.ERB:84
+
+### 嵌在 PRINTFORM 里按列输出
+
+字符串列可以直接 `%…%` 输出，也可以 `'=` 赋值。
+
+```erb
+PRINTFORM  %SQL_READER_GET_STRING(reader, COL_RECIPE_INGREDIENTS), 30%
+PRINTFORM  Cond:%SQL_READER_GET_STRING(reader, COL_META_COND_TYPE)%
+```
+
+- 出处：ERB/魔改内容/qol/qol_PHARMACY.ERB:1063、:1086
 
 ## 源码实现
 

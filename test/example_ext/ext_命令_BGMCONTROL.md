@@ -23,14 +23,33 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 BGMCONTROL 3, 200, 0
 ; 3 = 变速，200 = 200%，第三参数给出 => 按 changelog 字面「音调随速度改变」
 ```
 
-- 出处：ERB/SHOP関連/TEST.ERB:200（非注释行）
+- 出处：ERB/SHOP関連/TEST.ERB:200
+
+### 变速 200%，再用 GETSOUNDORBGMINFO 验证
+
+第 4 行读到的 `speedpct` 应与设置值对应（200）；第三参数给出，按 changelog 字面「音调随速度改变」。
+
+```erb
+L_速率百分比 = GETSOUNDORBGMINFO(-1,5)
+PRINTFORML AUDIO5:SPEED:APPLY speedpct={L_速率百分比}
+WAIT
+BGMCONTROL 3, 200, 0
+L_速率百分比 = GETSOUNDORBGMINFO(-1,5)
+PRINTFORML AUDIO5:SPEED:AFTER speedpct={L_速率百分比}
+```
+
+- 出处：ERB/SHOP関連/TEST.ERB:199-203
 
 ## 源码实现
 

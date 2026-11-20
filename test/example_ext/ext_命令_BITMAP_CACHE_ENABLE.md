@@ -21,7 +21,11 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 BITMAP_CACHE_ENABLE 1
@@ -29,7 +33,21 @@ BITMAP_CACHE_ENABLE 1
 BITMAP_CACHE_ENABLE 0
 ```
 
-- 出处：ERB/COLOREDMAPS/DRAW_COLOREDMAP.ERB:36,156；同形见 ERB/fromEN/NEW_UPDATE/MISC/●KOJO_COLOR.ERB:148,157（非注释行）
+- 出处：ERB/COLOREDMAPS/DRAW_COLOREDMAP.ERB:36,156；同形见 ERB/fromEN/NEW_UPDATE/MISC/●KOJO_COLOR.ERB:148,157
+
+### 包住一段地图绘制（开 → 绘制 → 关）
+
+前后配对，作用范围就是中间那段绘制；位图缓存只影响重绘性能，不改游戏状态。
+
+```erb
+VARSET MAP, "NULL"
+VARSET COLOR, "0"
+BITMAP_CACHE_ENABLE 1
+; …地图绘制…
+BITMAP_CACHE_ENABLE 0
+```
+
+- 出处：ERB/COLOREDMAPS/DRAW_COLOREDMAP.ERB:34-37,156
 
 ## 源码实现
 

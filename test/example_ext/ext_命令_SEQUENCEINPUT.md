@@ -18,13 +18,28 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 SEQUENCEINPUT @"-1\n%MACRO_PRESET:MACRO_INDEX%"
 ```
 
-- 出处：ERB/コマンド関連/USERCOM.ERB:177（非注释行）
+- 出处：ERB/コマンド関連/USERCOM.ERB:177
+
+### 一次送两条输入：先 -1 再宏预设
+
+调用后回到主循环，下一次 `INPUT` 先拿到 `-1`（退出/返回），再拿到宏文本 —— 正好是两次输入（推定：`\n` 分隔、按序入队）。
+
+```erb
+ELSEIF 实用设置开关 && RESULT == -811 && Setting_FLAG:快速施法 && INRANGE(MACRO_INDEX, 1, 5)
+	SEQUENCEINPUT @"-1\n%MACRO_PRESET:MACRO_INDEX%"
+```
+
+- 出处：ERB/コマンド関連/USERCOM.ERB:176-177
 
 ## 源码实现
 

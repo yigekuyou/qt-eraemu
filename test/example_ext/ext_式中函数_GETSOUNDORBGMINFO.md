@@ -19,13 +19,33 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 L_速率百分比 = GETSOUNDORBGMINFO(-1,5)
 ```
 
-- 出处：ERB/SHOP関連/TEST.ERB:196（`BGMCONTROL` 前后各读一次速度，用于验证变速生效）（非注释行）
+- 出处：ERB/SHOP関連/TEST.ERB:196（`BGMCONTROL` 前后各读一次速度，用于验证变速生效）
+
+### 变速前后各读一次速度（验证生效）
+
+`(-1,5)` 读 BGM 速度；`BGMCONTROL` 之后同一个读数变了，说明变速真的落到通道上。
+
+```erb
+L_总时长 = GETSOUNDORBGMINFO(-1,1)
+L_当前进度 = GETSOUNDORBGMINFO(-1,2)
+L_播放中 = GETSOUNDORBGMINFO(-1,3)
+L_速率百分比 = GETSOUNDORBGMINFO(-1,5)
+PRINTFORML AUDIO5:SPEED:PLAY dur={L_总时长} cur={L_当前进度} playing={L_播放中} speedpct={L_速率百分比}
+BGMCONTROL 3, 200, 0
+L_速率百分比 = GETSOUNDORBGMINFO(-1,5)
+```
+
+- 出处：ERB/SHOP関連/TEST.ERB:193-201
 
 ## 源码实现
 

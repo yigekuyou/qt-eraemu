@@ -22,7 +22,11 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 GETSOUNDORBGMINFO -1,(ARG+1)
@@ -31,7 +35,24 @@ L_总时长 = GETSOUNDORBGMINFO(-1,1)
 L_播放中 = GETSOUNDORBGMINFO(-1,3)
 ```
 
-- 出处：ERB/DLC/音乐补丁/音乐播放.ERB:469（语句）、ERB/SHOP関連/TEST.ERB:71-73（函数）（非注释行）
+- 出处：ERB/DLC/音乐补丁/音乐播放.ERB:469（语句）、ERB/SHOP関連/TEST.ERB:71-73（函数）
+
+### 语句形态 + RESULT：包成查询函数
+
+语句形态把值写进 `RESULT`，调用点再 `RETURNF RESULT` 把它变成函数；`ARG+1` 就是信息类 1..5。BGM 用通道 `-1`，SOUND 用通道 `0`。
+
+```erb
+@BGM_PLAYING_INFO(ARG)
+#FUNCTION
+IF 循环模式
+	GETSOUNDORBGMINFO -1,(ARG+1)
+ELSE
+	GETSOUNDORBGMINFO 0,(ARG+1)
+ENDIF
+RETURNF RESULT
+```
+
+- 出处：ERB/DLC/音乐补丁/音乐播放.ERB:464-472
 
 ## 源码实现
 

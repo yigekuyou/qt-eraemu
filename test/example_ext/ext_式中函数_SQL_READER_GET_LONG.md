@@ -17,14 +17,32 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 L_CHARA = SQL_READER_GET_LONG(L_READER, 0)
 L_POS   = SQL_READER_GET_LONG(L_READER, 1)
 ```
 
-- 出处：ERB/DLC/实用设置补丁/CharaImg_GroupIndex.ERB:300-301（非注释行）
+- 出处：ERB/DLC/实用设置补丁/CharaImg_GroupIndex.ERB:300-301
+
+### 按列号取整数并写进数组
+
+列号从 0 起；同一行可以先取 ID，再用 ID 当数组下标。
+
+```erb
+L_ID = SQL_READER_GET_LONG(L_READER, 0)
+IF L_ID >= 0 && L_ID < CARD_EFFECT_ID_MAX
+	CARD_EFFECT_MASK:L_ID = SQL_READER_GET_LONG(L_READER, 2)
+	CARD_EFFECT_PRIORITY:L_ID = SQL_READER_GET_LONG(L_READER, 3)
+ENDIF
+```
+
+- 出处：ERB/魔改内容/qol/qol_card.ERB:85-90（节选，略去第 87 行的 GET_STRING）
 
 ## 源码实现
 

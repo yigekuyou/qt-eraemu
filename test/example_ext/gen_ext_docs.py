@@ -528,6 +528,398 @@ ENABLE_INPUT_MACRO""",
     ),
 ]
 
+# 逐篇「用法」里的补充示例：key = (名字, 形态)。每项
+# (小标题, 说明, erb 代码, 出处)；第一段（最短调用）来自 ENTRIES[*]["usage"]。
+# 代码一律从真实目录的非注释行摘录（缩进/注释保留），并注明文件:行。
+EXAMPLES = {
+    ("SQL_CONNECT", "命令"): [
+        ("建连后建表、再读版本（初始化链）",
+         "一次建连，紧接着用**同一个连接名**建表与查询 —— 连接名就是后续所有 `SQL_*` 的句柄。",
+         r'''SQL_CONNECT "QOL_CARD", "Data Source=plugins/qol_card.db"
+SQL_EXECUTE_NONQUERY "QOL_CARD", "CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT)"
+L_VER '= SQL_P_EXECUTE_SCALAR_STRING("QOL_CARD", "SELECT value FROM _meta WHERE key = 'card_schema_version'")''',
+         "ERB/魔改内容/qol/qol_card.ERB:49-51"),
+        ("同一连接名再次调用（重进设置界面）",
+         "重复调用不报错，后续查询继续用同名连接（推定：等价于重开/复用）。",
+         r'''SQL_CONNECT "QOL_CARD", "Data Source=plugins/qol_card.db"''',
+         "ERB/魔改内容/qol/qol_card.ERB:159"),
+    ],
+    ("SQL_EXECUTE_NONQUERY", "命令"): [
+        ("用事务包住批量注册，最后 VACUUM",
+         "非查询语句的典型组合：`BEGIN TRANSACTION` → 多次注册 → `COMMIT` → `VACUUM`。",
+         r'''SQL_EXECUTE_NONQUERY "QOL_DISH_DB", "BEGIN TRANSACTION"
+CALL QOL_PHARMA_RANK_REGISTER
+CALL QOL_CRAFT_COND_REGISTER
+CALL QOL_RECIPE_DATA_REGISTER
+SQL_P_EXECUTE_NONQUERY "QOL_DISH_DB", @"INSERT OR REPLACE INTO _meta (key, value) VALUES ('pharma_schema_version', '{NOW_VERSION}')"
+SQL_EXECUTE_NONQUERY "QOL_DISH_DB", "COMMIT"
+SQL_EXECUTE_NONQUERY "QOL_DISH_DB", "VACUUM"''',
+         "ERB/魔改内容/qol/qol_PHARMACY.ERB:208-213"),
+    ],
+    ("SQL_P_EXECUTE_NONQUERY", "命令"): [
+        ("真实写法：ERB 侧先展开 FORM，再整条交给 P 版",
+         "调用点全部是 `@\"…{VAR}…\"`：`{}` 在进 SQL 之前就被 ERB 展开了，所以这一段等价于拼接式。",
+         r'''SQL_P_EXECUTE_NONQUERY "QOL_DISH_DB", @"INSERT OR REPLACE INTO _meta (key, value) VALUES ('pharma_schema_version', '{NOW_VERSION}')"''',
+         "ERB/魔改内容/qol/qol_PHARMACY.ERB:212；同文件 :113/:169/:196 同形"),
+        ("参数化写法（按 2026-04-26 的绑定语义，推定）",
+         "`@0` 由第二个实参绑定；真实目录没有这种写法，但同族的 "
+         "`SQL_P_EXECUTE_SCALAR_LONG` 有（见该篇）。",
+         r'''SQL_P_EXECUTE_NONQUERY "QOL_DISH_DB", "INSERT INTO _meta (key, value) VALUES (@0, @1)", "pharma_schema_version", NOW_VERSION''',
+         "推定；绑定形态的真实依据见 ERB/DLC/生活系统大修/生活系统_隙间渔获.ERB:308"),
+    ],
+    ("SQL_EXECUTE_READER", "式中函数"): [
+        ("遍历整表：READ → GET_* → CLOSE",
+         "游标句柄存普通变量；`WHILE` 里按列号取，结束后关闭。这段是 SQL 族最常见的一屏代码。",
+         r'''L_READER = SQL_EXECUTE_READER("QOL_CARD", "SELECT effect_id, func_name, trigger_mask, priority FROM QOL_CARD_EFFECT_DB ORDER BY effect_id")
+WHILE SQL_READER_READ(L_READER)
+	L_ID = SQL_READER_GET_LONG(L_READER, 0)
+	IF L_ID >= 0 && L_ID < CARD_EFFECT_ID_MAX
+		CARD_EFFECT_FUNCS:L_ID '= SQL_READER_GET_STRING(L_READER, 1)
+		CARD_EFFECT_MASK:L_ID = SQL_READER_GET_LONG(L_READER, 2)
+		CARD_EFFECT_PRIORITY:L_ID = SQL_READER_GET_LONG(L_READER, 3)
+	ENDIF
+WEND
+SQL_READER_CLOSE L_READER''',
+         "ERB/魔改内容/qol/qol_card.ERB:84-92"),
+    ],
+    ("SQL_P_EXECUTE_READER", "式中函数"): [
+        ("带两个绑定参数的游标（寻路批量加载）",
+         "`@0/@1/@2` 依次对应后三个实参；实参先 `TOSTR`。",
+         r'''L_READER = SQL_P_EXECUTE_READER(GRAPH_DB_NAME, "SELECT target, distance, previous FROM GRAPH_DISTANCE WHERE map_id = @0 AND source = @1 AND distance != @2", TOSTR(L_MAPID), TOSTR(L_SOURCE_IDX), TOSTR(GRAPH_UNREACHABLE))
+WHILE SQL_READER_READ(L_READER)
+	L_CURRENT_IDX = SQL_READER_GET_LONG(L_READER, 0)
+	L_DIST_ARR:L_CURRENT_IDX = SQL_READER_GET_LONG(L_READER, 1)
+	L_PREV_ARR:L_CURRENT_IDX = SQL_READER_GET_LONG(L_READER, 2)
+WEND
+SQL_READER_CLOSE L_READER''',
+         "ERB/魔改内容/qol/qol_graph_query.ERB:93-99"),
+    ],
+    ("SQL_EXECUTE_SCALAR_STRING", "式中函数"): [
+        ("按主键取一个字符串（汉化词表）",
+         "单值查询直接进字符串变量；取不到时按调用点看是空串（这里用 `%SAFE_NAME%` 拼键）。",
+         r'''TR_RESULT '= SQL_EXECUTE_SCALAR_STRING("TR_DB", @"SELECT v FROM CSV_MAP WHERE k = '%SAFE_NAME%';")
+IF TR_RESULT == ""
+	; 词表没命中
+ENDIF''',
+         "ERB/魔改内容/TRANSLATION/CSV.ERB:9-11"),
+    ],
+    ("SQL_P_EXECUTE_SCALAR_STRING", "式中函数"): [
+        ("不带绑定参数也合法（读 schema 版本）",
+         "P 版的绑定参数是可选尾巴；两参数形态在初始化里当下标量查询用。",
+         r'''L_VER '= SQL_P_EXECUTE_SCALAR_STRING("QOL_CARD", "SELECT value FROM _meta WHERE key = 'card_schema_version'")''',
+         "ERB/魔改内容/qol/qol_card.ERB:51"),
+        ("带绑定参数（取配方材料串）",
+         "`@0` 由 `PRODUCT_ID` 绑定，`@1` 由 `RECIPE_NUM` 绑定。",
+         r'''INGS '= SQL_P_EXECUTE_SCALAR_STRING("QOL_DISH_DB", "SELECT ingredients FROM QOL_CRAFT_RECIPE WHERE product_id = @0 AND recipe_num = @1", PRODUCT_ID, RECIPE_NUM)''',
+         "推定形态；真实调用点用 FORM 展开：ERB/魔改内容/qol/qol_PHARMACY.ERB:385"),
+    ],
+    ("SQL_P_EXECUTE_SCALAR_LONG", "式中函数"): [
+        ("两次读取，再用结果算尺寸区间",
+         "同一连接、同一张表各取一列；返回值直接进 `LOCAL`/`LOCAL:1`，随后参与算术。",
+         r'''LOCAL = SQL_P_EXECUTE_SCALAR_LONG("QOL_DISH_DB", "SELECT size_a FROM QOL_FISH_DB WHERE fish_id = @0", TOSTR(评鱼种))
+LOCAL:1 = SQL_P_EXECUTE_SCALAR_LONG("QOL_DISH_DB", "SELECT size_b FROM QOL_FISH_DB WHERE fish_id = @0", TOSTR(评鱼种))
+;可能尺寸区间：[size_b, size_a-1]；比例=相对位置
+LOCAL:2 = LOCAL - 1 - LOCAL:1
+SIF LOCAL:2 <= 0
+	LOCAL:2 = 1
+LOCAL = (评尺寸 - LOCAL:1) * 100 / LOCAL:2''',
+         "ERB/DLC/生活系统大修/生活系统_隙间渔获.ERB:308-314"),
+    ],
+    ("SQL_READER_READ", "式中函数"): [
+        ("行循环 + 计数 + 按列打印",
+         "`WHILE SQL_READER_READ(reader)` 一行一次；循环体里混用 GET_LONG/GET_STRING。",
+         r'''row_count = 0
+WHILE SQL_READER_READ(reader)
+	row_count ++
+	PRINTFORM #{SQL_READER_GET_LONG(reader, COL_RECIPE_PRODUCT_ID), 5}
+	PRINTFORM  %SQL_READER_GET_STRING(reader, COL_RECIPE_INGREDIENTS), 30%
+	PRINTFORM  x{SQL_READER_GET_LONG(reader, COL_RECIPE_AMOUNT)}
+	PRINTL 
+WEND
+SQL_READER_CLOSE reader''',
+         "ERB/魔改内容/qol/qol_PHARMACY.ERB:1059-1070"),
+    ],
+    ("SQL_READER_GET_LONG", "式中函数"): [
+        ("按列号取整数并写进数组",
+         "列号从 0 起；同一行可以先取 ID，再用 ID 当数组下标。",
+         r'''L_ID = SQL_READER_GET_LONG(L_READER, 0)
+IF L_ID >= 0 && L_ID < CARD_EFFECT_ID_MAX
+	CARD_EFFECT_MASK:L_ID = SQL_READER_GET_LONG(L_READER, 2)
+	CARD_EFFECT_PRIORITY:L_ID = SQL_READER_GET_LONG(L_READER, 3)
+ENDIF''',
+         "ERB/魔改内容/qol/qol_card.ERB:85-90（节选，略去第 87 行的 GET_STRING）"),
+    ],
+    ("SQL_READER_GET_STRING", "式中函数"): [
+        ("嵌在 PRINTFORM 里按列输出",
+         "字符串列可以直接 `%…%` 输出，也可以 `'=` 赋值。",
+         r'''PRINTFORM  %SQL_READER_GET_STRING(reader, COL_RECIPE_INGREDIENTS), 30%
+PRINTFORM  Cond:%SQL_READER_GET_STRING(reader, COL_META_COND_TYPE)%''',
+         "ERB/魔改内容/qol/qol_PHARMACY.ERB:1063、:1086"),
+    ],
+    ("SQL_READER_ISNULL", "式中函数"): [
+        ("NULL 行直接跳过（SIF + CONTINUE）",
+         "`SIF` 后面只跟一条语句；这里靠 `CONTINUE` 跳过整行。",
+         r'''WHILE SQL_READER_READ(reader)
+	SIF SQL_READER_ISNULL(reader, COL_META_ITEM_ID)
+		CONTINUE
+	row_count ++
+	PRINTFORM #{SQL_READER_GET_LONG(reader, COL_META_ITEM_ID), 5}
+WEND''',
+         "ERB/魔改内容/qol/qol_PHARMACY.ERB:1080-1085"),
+    ],
+    ("SQL_READER_CLOSE", "命令"): [
+        ("循环结束后关闭游标",
+         "`WEND` 之后立刻关；句柄不再复用。",
+         r'''WHILE SQL_READER_READ(L_READER)
+	L_ID = SQL_READER_GET_LONG(L_READER, 0)
+WEND
+SQL_READER_CLOSE L_READER''',
+         "ERB/魔改内容/qol/qol_card.ERB:85-92"),
+    ],
+    ("SQL_IMPORT_MAP_XML", "命令"): [
+        ("建连后导入两张词表",
+         "两条导入共用一个连接；MAP 名（`CSV_MAP`/`TASTE_MAP`）是后续 `MAP_*` 读的键。",
+         r'''SQL_CONNECT "TR_DB"
+SQL_IMPORT_MAP_XML "TR_DB", "CSV_MAP", "plugins/tw_csv_chs.xml"
+SQL_IMPORT_MAP_XML "TR_DB", "TASTE_MAP", "plugins/tw_taste_chs.xml"''',
+         "ERB/魔改内容/qol/qol_db.ERB:61-63"),
+    ],
+    ("GETSOUNDORBGMINFO", "命令"): [
+        ("语句形态 + RESULT：包成查询函数",
+         "语句形态把值写进 `RESULT`，调用点再 `RETURNF RESULT` 把它变成函数；"
+         "`ARG+1` 就是信息类 1..5。BGM 用通道 `-1`，SOUND 用通道 `0`。",
+         r'''@BGM_PLAYING_INFO(ARG)
+#FUNCTION
+IF 循环模式
+	GETSOUNDORBGMINFO -1,(ARG+1)
+ELSE
+	GETSOUNDORBGMINFO 0,(ARG+1)
+ENDIF
+RETURNF RESULT''',
+         "ERB/DLC/音乐补丁/音乐播放.ERB:464-472"),
+    ],
+    ("GETSOUNDORBGMINFO", "式中函数"): [
+        ("变速前后各读一次速度（验证生效）",
+         "`(-1,5)` 读 BGM 速度；`BGMCONTROL` 之后同一个读数变了，说明变速真的落到通道上。",
+         r'''L_总时长 = GETSOUNDORBGMINFO(-1,1)
+L_当前进度 = GETSOUNDORBGMINFO(-1,2)
+L_播放中 = GETSOUNDORBGMINFO(-1,3)
+L_速率百分比 = GETSOUNDORBGMINFO(-1,5)
+PRINTFORML AUDIO5:SPEED:PLAY dur={L_总时长} cur={L_当前进度} playing={L_播放中} speedpct={L_速率百分比}
+BGMCONTROL 3, 200, 0
+L_速率百分比 = GETSOUNDORBGMINFO(-1,5)''',
+         "ERB/SHOP関連/TEST.ERB:193-201"),
+    ],
+    ("BGMCONTROL", "命令"): [
+        ("变速 200%，再用 GETSOUNDORBGMINFO 验证",
+         "第 4 行读到的 `speedpct` 应与设置值对应（200）；第三参数给出，按 changelog "
+         "字面「音调随速度改变」。",
+         r'''L_速率百分比 = GETSOUNDORBGMINFO(-1,5)
+PRINTFORML AUDIO5:SPEED:APPLY speedpct={L_速率百分比}
+WAIT
+BGMCONTROL 3, 200, 0
+L_速率百分比 = GETSOUNDORBGMINFO(-1,5)
+PRINTFORML AUDIO5:SPEED:AFTER speedpct={L_速率百分比}''',
+         "ERB/SHOP関連/TEST.ERB:199-203"),
+    ],
+    ("SETIMAGELAYERL", "命令"): [
+        ("图形帧贴到当前行（7 参数）",
+         "xpos/ypos 是**相对当前行**的偏移；xpos 额外扣掉 `ShapePositionShift` 才能和 "
+         "HTML `div` 的可见内容对齐（调用点自己的注释）。",
+         r'''; SETIMAGELAYERL 始终锚定当前行（LINECOUNT），xpos/ypos 为相对行位置的偏移
+SPRITECREATE @"flan_frame_{L_FRAME_GID}", L_FRAME_GID
+SETIMAGELAYERL @"flan_frame_{L_FRAME_GID}", 1, (0 - L_FRAME_PAD_X - L_SHAPE_SHIFT), (0 - L_FRAME_PAD_Y), L_FRAME_W, L_FRAME_H, 255''',
+         "ERB/魔改内容/PRINT系/Flan_UI.ERB:163-167"),
+        ("6 参数（省略 opacity）+ 负 depth",
+         "宽高传 0 表示用 sprite 原尺寸（推定，来自调用点）；负 depth 把图层压到基准层下面。",
+         r'''SETIMAGELAYERL L_SPRITE_NAME, -11, 0, L_LINE_NO, 0, 0
+SETIMAGELAYERL L_SPRITE_NAME, -12, 200, L_LINE_NO, 0, 0''',
+         "ERB/魔改内容/PRINT系/Flan_UI.ERB:343-354"),
+    ],
+    ("BITMAP_CACHE_ENABLE", "命令"): [
+        ("包住一段地图绘制（开 → 绘制 → 关）",
+         "前后配对，作用范围就是中间那段绘制；位图缓存只影响重绘性能，不改游戏状态。",
+         r'''VARSET MAP, "NULL"
+VARSET COLOR, "0"
+BITMAP_CACHE_ENABLE 1
+; …地图绘制…
+BITMAP_CACHE_ENABLE 0''',
+         "ERB/COLOREDMAPS/DRAW_COLOREDMAP.ERB:34-37,156"),
+    ],
+    ("TEXT_BGC_ON", "命令"): [
+        ("按天气色和衬底透明度打开",
+         "颜色来自 `GET_MAP_WEATHER_BGCOLOR()`，不透明度由设置项换算后 `LIMIT` 到 1..100。",
+         r'''IF 背景展示开关 && 高亮背景图开关
+	CALL 背景展示
+	TEXT_BGC_ON GET_MAP_WEATHER_BGCOLOR(), LIMIT(衬底透明度 * 10 + 1, 1, 100)
+ELSE
+	CALL 背景展示
+ENDIF''',
+         "ERB/DLC/背景图补丁/地点转换.ERB:53-58"),
+    ],
+    ("TEXT_BGC_OFF", "命令"): [
+        ("每次重绘前先关掉（首屏这一行就是断点）",
+         "背景图函数开头先 `TEXT_BGC_OFF` 清掉上一次的颜色，需要时再按开关重新 `ON`。",
+         r'''CBGCLEAR
+GDISPOSE LAST_BGI_GID
+TEXT_BGC_OFF
+; …重建背景图…
+SIF 高亮背景图开关
+	TEXT_BGC_ON GET_MAP_WEATHER_BGCOLOR(), LIMIT(衬底透明度 * 10 + 1, 1, 100)''',
+         "ERB/魔改内容/QOL_IMAGE.ERB:2537-2539,2566-2568"),
+    ],
+    ("TINPUTSNF", "命令"): [
+        ("帧循环：超时 → RESULTS=UPDATE → 查 MOUSEB 决定暂停/推进",
+         "超时不是错误，是动画时钟：`RESULTS` 等于默认串就说明这一帧到点了。",
+         r'''IF ANIMATERECOLOREDMAPS > 0 && !QOL_TIMESTOP_IS_ACTIVE()
+	IF HOVER_PAUSE
+		TINPUTSNF 2000, "UPDATE", 0, ""
+	ELSE
+		TINPUTSNF ANIMATERECOLOREDMAPS, "UPDATE", 0, ""
+	ENDIF
+ELSE
+	INPUTS
+ENDIF
+
+; 悬停状态检测（仅超时时更新标志，不跳过输入处理）
+IF RESULTS == "UPDATE"
+	IF MOUSEB() != ""
+		; 鼠标在按钮上 → 暂停动画
+		HOVER_PAUSE = 1
+	ELSE
+		HOVER_PAUSE = 0
+	ENDIF
+ENDIF''',
+         "ERB/魔改内容/qol/qol_MAP.ERB:50-66"),
+        ("5 参数：带鼠标标志",
+         "第 5 参传 1，表示这段等待接受鼠标输入（与 `TINPUTS` 的第 5 参同位置）。",
+         r'''TINPUTSNF 2000, "UPDATE", 0, "", 1''',
+         "ERB/魔改内容/qol/qol_MAP.ERB:711"),
+    ],
+    ("TINPUTNF", "命令"): [
+        ("标题画面按平台二选一",
+         "`GETPLATFORM()==0` 走 20 秒超时的数值输入（默认值 2 = 菜单「DEMO」），否则普通 `INPUT`。",
+         r'''check_platform = GETPLATFORM()
+IF check_platform == 0
+	TINPUTNF 20000,2,0,"开始播放DEMO"
+ELSE
+	INPUT
+ENDIF
+SELECTCASE RESULT
+	CASE 0
+		; 继续游戏
+	CASE 2
+		CALL BADAPPLE
+ENDSELECT''',
+         "ERB/TITLE.ERB:86-92"),
+    ],
+    ("SEQUENCEINPUT", "命令"): [
+        ("一次送两条输入：先 -1 再宏预设",
+         "调用后回到主循环，下一次 `INPUT` 先拿到 `-1`（退出/返回），再拿到宏文本 —— "
+         "正好是两次输入（推定：`\\n` 分隔、按序入队）。",
+         r'''ELSEIF 实用设置开关 && RESULT == -811 && Setting_FLAG:快速施法 && INRANGE(MACRO_INDEX, 1, 5)
+	SEQUENCEINPUT @"-1\n%MACRO_PRESET:MACRO_INDEX%"
+''',
+         "ERB/コマンド関連/USERCOM.ERB:176-177"),
+    ],
+    ("GETANIMETIMER", "式中函数"): [
+        ("存旧值 → 临时改帧间隔 → 还原",
+         "动图播放期间把重绘间隔压到 30ms，播放完 `SETANIMETIMER` 回旧值；"
+         "`GETANIMETIMER()` 读的就是这个间隔。",
+         r'''LOCAL = CURRENTREDRAW()
+L_TIMER = GETANIMETIMER()
+REDRAW 0
+SETANIMETIMER 30
+CALL PRINT_IMAGE,ARGS,1000*默认角色画像横幅/180
+WAIT
+CLEARLINE 10*默认角色画像横幅/180
+REDRAW LOCAL
+SETANIMETIMER L_TIMER''',
+         "ERB/魔改内容/PRINT系/Toolkits.ERB:315-326"),
+    ],
+    ("ROUND", "式中函数"): [
+        ("取整后再转 int",
+         "`ROUND` 的结果不是整数型：调用点先 `ROUND` 再 `TOINT`。",
+         r'''锻税_值_整数 = TOINT(ROUND(值))
+值 = TOINT(ROUND(值 * 1.4))
+锻税_当前_固定值 += TOINT(ROUND(值 * 1.0 * 锻税_累_损伤加值 / 100))''',
+         "ERB/DLC/小游戏/锻税.ERB:3137、:3250-3251"),
+        ("直接赋给浮点变量",
+         "也有一处不 `TOINT`：结果参与后续浮点运算。",
+         r'''值 = ROUND(锻税_贡品基额 * POWER(1.4, ARG - 1))''',
+         "ERB/DLC/小游戏/锻税.ERB:3322"),
+    ],
+    ("UNCHECKED_ADD", "式中函数"): [
+        ("哈希：回绕乘加后取非负",
+         "`UNCHECKED_*` 只在这段哈希里出现；最后 `& 0x7fffffff` 把 32 位结果压成非负。",
+         r'''L_VAL = UNCHECKED_ADD(UNCHECKED_MUL(L_VAL, UNCHECKED_ADD(UNCHECKED_MUL(UNCHECKED_MUL(L_VAL, L_VAL), 60493), 19990303)), 1376312589) & 0x7fffffff''',
+         "ERB/COMMON.ERB:3116"),
+    ],
+    ("UNCHECKED_MUL", "式中函数"): [
+        ("回绕乘后按有符号 32 位归一",
+         "`/ 0x80000000` 要求乘法结果按有符号 32 位解释，否则归一化会恒为 0。",
+         r'''RETURNF UNCHECKED_MUL(L_VAL, L_SCALE) / 0x80000000''',
+         "ERB/COMMON.ERB:3117"),
+    ],
+    ("GETPLATFORM", "式中函数"): [
+        ("按平台选择输入指令",
+         "唯一的调用点：平台 0 才用 `TINPUTNF`，其他平台退回普通 `INPUT`（推定：0 = 该分支针对的平台）。",
+         r'''check_platform = GETPLATFORM()
+IF check_platform == 0
+	TINPUTNF 20000,2,0,"开始播放DEMO"
+ELSE
+	INPUT
+ENDIF''',
+         "ERB/TITLE.ERB:86-90"),
+    ],
+    ("ModelSet", "式中函数"): [
+        ("先检查三项配置，再设置模型",
+         "模型 API/Key/名称任一为空只打提示，随后仍然调用；插件方法自己承担参数校验。",
+         r'''SIF 模型API == "" || 模型Key == "" || 模型名称 == ""
+	PRINTFORML 模型API, 模型Key, 模型名称不能为空, 你必须先行设置
+CALLSHARP ModelSet(模型API, 模型Key, 模型名称)
+CALLSHARP Chat(AI对话返回信息,返回对话)''',
+         "ERB/DLC/AI对话补丁/对话调用.erb:32-36"),
+    ],
+    ("Chat", "式中函数"): [
+        ("两参形态：拿一段对话",
+         "第二个实参是**输出参数**（插件的引用回写），调用后 `返回对话` 才有值。",
+         r'''CALLSHARP Chat(AI对话返回信息,返回对话)
+PRINTFORML %返回对话%''',
+         "ERB/DLC/AI对话补丁/对话调用.erb:36-38"),
+        ("9 参形态：多轮 + 选项 + 评分",
+         "在循环里反复调用；`返回对话`/`选择支`/`评分管理` 都是被回写的变量。",
+         r'''WHILE 选择支:0 != ""
+	PRINTFORML [%选择支:0%]
+	INPUTS
+	CALLSHARP Chat(AI对话返回信息,对话次数,返回对话,选择支:0,选择支:1,选择支:2,评分管理:0,评分管理:1,评分管理:2)
+WEND''',
+         "ERB/DLC/AI对话补丁/对话调用.erb:50-55"),
+    ],
+    ("ENABLE_INPUT_MACRO", "命令"): [
+        ("关宏 → 读原始输入 → 开宏",
+         "`DISABLE_INPUT_MACRO` 与 `ENABLE_INPUT_MACRO` 把一次 `INPUTS` 夹在中间，"
+         "这样读进来的是原文（预设宏串），保存后才恢复宏展开。",
+         r'''DISABLE_INPUT_MACRO
+INPUTS
+ENABLE_INPUT_MACRO
+SIF RESULTS != ""
+	MACRO_PRESET:预设序号 '= RESULTS''',
+         "ERB/DLC/实用设置补丁/实用设置.ERB:822-827"),
+    ],
+    ("DISABLE_INPUT_MACRO", "命令"): [
+        ("把一次输入关进「不展开宏」的窗口",
+         "与 `ENABLE_INPUT_MACRO` 成对；窗口内只有 `INPUTS`，所以作用范围只有这一次输入。",
+         r'''PRINTL 请输入预设宏：
+DISABLE_INPUT_MACRO
+INPUTS
+ENABLE_INPUT_MACRO
+SIF RESULTS != ""
+	MACRO_PRESET:预设序号 '= RESULTS''',
+         "ERB/DLC/实用设置补丁/实用设置.ERB:821-827"),
+    ],
+}
+
 # 每个名字在场景文件里的调用形态（用于文档「测试」段与 README 对照）
 SCENE = "ERB/06_ERATW_COMMANDS.ERB"
 DOC_FORMS = {"cmd": ["cmd"], "func": ["func"], "bare": ["bare"], "cmd+func": ["cmd", "func"]}
@@ -584,17 +976,23 @@ def render(row, entry, form):
     lines.append("")
     lines.append("## 用法")
     lines.append("")
-    if row["in_scene"]:
-        lines.append("真实调用点（本移植装载期报未识别，**不能直接跑**）：")
-    else:
-        lines.append("真实调用点（写进场景会中断脚本，**不能直接跑**）：")
+    lines.append("真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；"
+                 "实现后按同样的形态写断言）：")
     lines.append("")
-    lines.append("```erb")
-    lines.append(entry["usage"][0])
-    lines.append("```")
-    lines.append("")
-    lines.append("- 出处：%s（非注释行）" % entry["usage"][1])
-    lines.append("")
+    blocks = [("最小调用", "调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。",
+               entry["usage"][0], entry["usage"][1])]
+    blocks += EXAMPLES[(row["name"], form)]
+    for title, note, code, src in blocks:
+        lines.append("### %s" % title)
+        lines.append("")
+        lines.append(note)
+        lines.append("")
+        lines.append("```erb")
+        lines.extend(code.splitlines())
+        lines.append("```")
+        lines.append("")
+        lines.append("- 出处：%s" % src)
+        lines.append("")
     lines.append("## 源码实现")
     lines.append("")
     if entry.get("impl"):
@@ -635,6 +1033,9 @@ def build(tsv_path=TSV):
                              % (entry["name"], entry["form"], row["kind"]))
         form = "命令" if entry["form"] in ("cmd", "bare") else "式中函数"
         path = "%s_%s.md" % (FORM_DIR[form], entry["name"])
+        if not EXAMPLES.get((entry["name"], form)):
+            raise SystemExit("缺用例：%s（%s）—— 每篇文档至少要有一段上下文示例"
+                             % (entry["name"], form))
         if path in docs:
             raise SystemExit("重复文档：%s" % path)
         docs[path] = render(row, entry, form)

@@ -20,14 +20,34 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 SQL_EXECUTE_NONQUERY "QOL_DISH_DB", "BEGIN TRANSACTION"
 SQL_EXECUTE_NONQUERY "QOL_DISH_DB", @"CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT)"
 ```
 
-- 出处：ERB/魔改内容/qol/qol_PHARMACY.ERB:208、:92（非注释行）
+- 出处：ERB/魔改内容/qol/qol_PHARMACY.ERB:208、:92
+
+### 用事务包住批量注册，最后 VACUUM
+
+非查询语句的典型组合：`BEGIN TRANSACTION` → 多次注册 → `COMMIT` → `VACUUM`。
+
+```erb
+SQL_EXECUTE_NONQUERY "QOL_DISH_DB", "BEGIN TRANSACTION"
+CALL QOL_PHARMA_RANK_REGISTER
+CALL QOL_CRAFT_COND_REGISTER
+CALL QOL_RECIPE_DATA_REGISTER
+SQL_P_EXECUTE_NONQUERY "QOL_DISH_DB", @"INSERT OR REPLACE INTO _meta (key, value) VALUES ('pharma_schema_version', '{NOW_VERSION}')"
+SQL_EXECUTE_NONQUERY "QOL_DISH_DB", "COMMIT"
+SQL_EXECUTE_NONQUERY "QOL_DISH_DB", "VACUUM"
+```
+
+- 出处：ERB/魔改内容/qol/qol_PHARMACY.ERB:208-213
 
 ## 源码实现
 

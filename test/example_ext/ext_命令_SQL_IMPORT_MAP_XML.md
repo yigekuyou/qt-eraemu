@@ -17,14 +17,30 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 SQL_IMPORT_MAP_XML "TR_DB", "CSV_MAP", "plugins/tw_csv_chs.xml"
 SQL_IMPORT_MAP_XML "TR_DB", "TASTE_MAP", "plugins/tw_taste_chs.xml"
 ```
 
-- 出处：ERB/魔改内容/qol/qol_db.ERB:62-63（非注释行）
+- 出处：ERB/魔改内容/qol/qol_db.ERB:62-63
+
+### 建连后导入两张词表
+
+两条导入共用一个连接；MAP 名（`CSV_MAP`/`TASTE_MAP`）是后续 `MAP_*` 读的键。
+
+```erb
+SQL_CONNECT "TR_DB"
+SQL_IMPORT_MAP_XML "TR_DB", "CSV_MAP", "plugins/tw_csv_chs.xml"
+SQL_IMPORT_MAP_XML "TR_DB", "TASTE_MAP", "plugins/tw_taste_chs.xml"
+```
+
+- 出处：ERB/魔改内容/qol/qol_db.ERB:61-63
 
 ## 源码实现
 

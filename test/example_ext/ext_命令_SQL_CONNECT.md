@@ -23,14 +23,40 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 SQL_CONNECT "QOL_CARD", "Data Source=plugins/qol_card.db"
 SQL_CONNECT "TR_DB"
 ```
 
-- 出处：ERB/魔改内容/qol/qol_card.ERB:49、ERB/魔改内容/qol/qol_db.ERB:61（非注释行）
+- 出处：ERB/魔改内容/qol/qol_card.ERB:49、ERB/魔改内容/qol/qol_db.ERB:61
+
+### 建连后建表、再读版本（初始化链）
+
+一次建连，紧接着用**同一个连接名**建表与查询 —— 连接名就是后续所有 `SQL_*` 的句柄。
+
+```erb
+SQL_CONNECT "QOL_CARD", "Data Source=plugins/qol_card.db"
+SQL_EXECUTE_NONQUERY "QOL_CARD", "CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT)"
+L_VER '= SQL_P_EXECUTE_SCALAR_STRING("QOL_CARD", "SELECT value FROM _meta WHERE key = 'card_schema_version'")
+```
+
+- 出处：ERB/魔改内容/qol/qol_card.ERB:49-51
+
+### 同一连接名再次调用（重进设置界面）
+
+重复调用不报错，后续查询继续用同名连接（推定：等价于重开/复用）。
+
+```erb
+SQL_CONNECT "QOL_CARD", "Data Source=plugins/qol_card.db"
+```
+
+- 出处：ERB/魔改内容/qol/qol_card.ERB:159
 
 ## 源码实现
 

@@ -18,7 +18,11 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 reader = SQL_EXECUTE_READER("QOL_DISH_DB", "SELECT item_id, types FROM QOL_ITEM_DB ORDER BY item_id")
@@ -28,7 +32,26 @@ WEND
 SQL_READER_CLOSE reader
 ```
 
-- 出处：ERB/魔改内容/qol/qol_item.ERB:524；循环形态见 ERB/fromEN/QOL/Qol_DishTaste.ERB:31-34（非注释行）
+- 出处：ERB/魔改内容/qol/qol_item.ERB:524；循环形态见 ERB/fromEN/QOL/Qol_DishTaste.ERB:31-34
+
+### 遍历整表：READ → GET_* → CLOSE
+
+游标句柄存普通变量；`WHILE` 里按列号取，结束后关闭。这段是 SQL 族最常见的一屏代码。
+
+```erb
+L_READER = SQL_EXECUTE_READER("QOL_CARD", "SELECT effect_id, func_name, trigger_mask, priority FROM QOL_CARD_EFFECT_DB ORDER BY effect_id")
+WHILE SQL_READER_READ(L_READER)
+	L_ID = SQL_READER_GET_LONG(L_READER, 0)
+	IF L_ID >= 0 && L_ID < CARD_EFFECT_ID_MAX
+		CARD_EFFECT_FUNCS:L_ID '= SQL_READER_GET_STRING(L_READER, 1)
+		CARD_EFFECT_MASK:L_ID = SQL_READER_GET_LONG(L_READER, 2)
+		CARD_EFFECT_PRIORITY:L_ID = SQL_READER_GET_LONG(L_READER, 3)
+	ENDIF
+WEND
+SQL_READER_CLOSE L_READER
+```
+
+- 出处：ERB/魔改内容/qol/qol_card.ERB:84-92
 
 ## 源码实现
 

@@ -18,7 +18,11 @@
 
 ## 用法
 
-真实调用点（写进场景会中断脚本，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 DISABLE_INPUT_MACRO
@@ -26,7 +30,21 @@ DISABLE_INPUT_MACRO
 ENABLE_INPUT_MACRO
 ```
 
-- 出处：ERB/DLC/实用设置补丁/实用设置.ERB:823,825（非注释行）
+- 出处：ERB/DLC/实用设置补丁/实用设置.ERB:823,825
+
+### 关宏 → 读原始输入 → 开宏
+
+`DISABLE_INPUT_MACRO` 与 `ENABLE_INPUT_MACRO` 把一次 `INPUTS` 夹在中间，这样读进来的是原文（预设宏串），保存后才恢复宏展开。
+
+```erb
+DISABLE_INPUT_MACRO
+INPUTS
+ENABLE_INPUT_MACRO
+SIF RESULTS != ""
+	MACRO_PRESET:预设序号 '= RESULTS
+```
+
+- 出处：ERB/DLC/实用设置补丁/实用设置.ERB:822-827
 
 ## 源码实现
 

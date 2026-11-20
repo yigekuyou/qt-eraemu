@@ -21,13 +21,40 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 SETIMAGELAYERL @"flan_frame_{L_FRAME_GID}", 1, (0 - L_FRAME_PAD_X - L_SHAPE_SHIFT), (0 - L_FRAME_PAD_Y), L_FRAME_W, L_FRAME_H, 255
 ```
 
-- 出处：ERB/魔改内容/PRINT系/Flan_UI.ERB:167；行锚定用法见同文件 :325/:343（非注释行）
+- 出处：ERB/魔改内容/PRINT系/Flan_UI.ERB:167；行锚定用法见同文件 :325/:343
+
+### 图形帧贴到当前行（7 参数）
+
+xpos/ypos 是**相对当前行**的偏移；xpos 额外扣掉 `ShapePositionShift` 才能和 HTML `div` 的可见内容对齐（调用点自己的注释）。
+
+```erb
+; SETIMAGELAYERL 始终锚定当前行（LINECOUNT），xpos/ypos 为相对行位置的偏移
+SPRITECREATE @"flan_frame_{L_FRAME_GID}", L_FRAME_GID
+SETIMAGELAYERL @"flan_frame_{L_FRAME_GID}", 1, (0 - L_FRAME_PAD_X - L_SHAPE_SHIFT), (0 - L_FRAME_PAD_Y), L_FRAME_W, L_FRAME_H, 255
+```
+
+- 出处：ERB/魔改内容/PRINT系/Flan_UI.ERB:163-167
+
+### 6 参数（省略 opacity）+ 负 depth
+
+宽高传 0 表示用 sprite 原尺寸（推定，来自调用点）；负 depth 把图层压到基准层下面。
+
+```erb
+SETIMAGELAYERL L_SPRITE_NAME, -11, 0, L_LINE_NO, 0, 0
+SETIMAGELAYERL L_SPRITE_NAME, -12, 200, L_LINE_NO, 0, 0
+```
+
+- 出处：ERB/魔改内容/PRINT系/Flan_UI.ERB:343-354
 
 ## 源码实现
 

@@ -17,13 +17,30 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 TR_RESULT '= SQL_EXECUTE_SCALAR_STRING("TR_DB", @"SELECT v FROM CSV_MAP WHERE k = '%SAFE_NAME%';")
 ```
 
-- 出处：ERB/魔改内容/TRANSLATION/CSV.ERB:9；同形 4 处（非注释行）
+- 出处：ERB/魔改内容/TRANSLATION/CSV.ERB:9；同形 4 处
+
+### 按主键取一个字符串（汉化词表）
+
+单值查询直接进字符串变量；取不到时按调用点看是空串（这里用 `%SAFE_NAME%` 拼键）。
+
+```erb
+TR_RESULT '= SQL_EXECUTE_SCALAR_STRING("TR_DB", @"SELECT v FROM CSV_MAP WHERE k = '%SAFE_NAME%';")
+IF TR_RESULT == ""
+	; 词表没命中
+ENDIF
+```
+
+- 出处：ERB/魔改内容/TRANSLATION/CSV.ERB:9-11
 
 ## 源码实现
 

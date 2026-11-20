@@ -20,7 +20,11 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 ; 真实写法（FORM 展开）
@@ -29,7 +33,27 @@ SQL_P_EXECUTE_NONQUERY "QOL_DISH_DB", @"INSERT INTO _meta (key, value) VALUES ('
 SQL_P_EXECUTE_NONQUERY "QOL_DISH_DB", "INSERT INTO _meta (key, value) VALUES ('pharma_schema_version', @0)", NOW_VERSION
 ```
 
-- 出处：ERB/魔改内容/qol/qol_PHARMACY.ERB:212（真实）、同族 `SQL_P_EXECUTE_SCALAR_LONG` 的 `@0` 写法见 `隙间渔获.ERB:308`（非注释行）
+- 出处：ERB/魔改内容/qol/qol_PHARMACY.ERB:212（真实）、同族 `SQL_P_EXECUTE_SCALAR_LONG` 的 `@0` 写法见 `隙间渔获.ERB:308`
+
+### 真实写法：ERB 侧先展开 FORM，再整条交给 P 版
+
+调用点全部是 `@"…{VAR}…"`：`{}` 在进 SQL 之前就被 ERB 展开了，所以这一段等价于拼接式。
+
+```erb
+SQL_P_EXECUTE_NONQUERY "QOL_DISH_DB", @"INSERT OR REPLACE INTO _meta (key, value) VALUES ('pharma_schema_version', '{NOW_VERSION}')"
+```
+
+- 出处：ERB/魔改内容/qol/qol_PHARMACY.ERB:212；同文件 :113/:169/:196 同形
+
+### 参数化写法（按 2026-04-26 的绑定语义，推定）
+
+`@0` 由第二个实参绑定；真实目录没有这种写法，但同族的 `SQL_P_EXECUTE_SCALAR_LONG` 有（见该篇）。
+
+```erb
+SQL_P_EXECUTE_NONQUERY "QOL_DISH_DB", "INSERT INTO _meta (key, value) VALUES (@0, @1)", "pharma_schema_version", NOW_VERSION
+```
+
+- 出处：推定；绑定形态的真实依据见 ERB/DLC/生活系统大修/生活系统_隙间渔获.ERB:308
 
 ## 源码实现
 

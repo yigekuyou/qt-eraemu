@@ -17,13 +17,33 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 LOCAL = SQL_P_EXECUTE_SCALAR_LONG("QOL_DISH_DB", "SELECT size_a FROM QOL_FISH_DB WHERE fish_id = @0", TOSTR(评鱼种))
 ```
 
-- 出处：ERB/DLC/生活系统大修/生活系统_隙间渔获.ERB:308（非注释行）
+- 出处：ERB/DLC/生活系统大修/生活系统_隙间渔获.ERB:308
+
+### 两次读取，再用结果算尺寸区间
+
+同一连接、同一张表各取一列；返回值直接进 `LOCAL`/`LOCAL:1`，随后参与算术。
+
+```erb
+LOCAL = SQL_P_EXECUTE_SCALAR_LONG("QOL_DISH_DB", "SELECT size_a FROM QOL_FISH_DB WHERE fish_id = @0", TOSTR(评鱼种))
+LOCAL:1 = SQL_P_EXECUTE_SCALAR_LONG("QOL_DISH_DB", "SELECT size_b FROM QOL_FISH_DB WHERE fish_id = @0", TOSTR(评鱼种))
+;可能尺寸区间：[size_b, size_a-1]；比例=相对位置
+LOCAL:2 = LOCAL - 1 - LOCAL:1
+SIF LOCAL:2 <= 0
+	LOCAL:2 = 1
+LOCAL = (评尺寸 - LOCAL:1) * 100 / LOCAL:2
+```
+
+- 出处：ERB/DLC/生活系统大修/生活系统_隙间渔获.ERB:308-314
 
 ## 源码实现
 

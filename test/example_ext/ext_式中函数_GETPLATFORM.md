@@ -18,7 +18,11 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 check_platform = GETPLATFORM()
@@ -29,7 +33,22 @@ ELSE
 ENDIF
 ```
 
-- 出处：ERB/TITLE.ERB:86（非注释行）
+- 出处：ERB/TITLE.ERB:86
+
+### 按平台选择输入指令
+
+唯一的调用点：平台 0 才用 `TINPUTNF`，其他平台退回普通 `INPUT`（推定：0 = 该分支针对的平台）。
+
+```erb
+check_platform = GETPLATFORM()
+IF check_platform == 0
+	TINPUTNF 20000,2,0,"开始播放DEMO"
+ELSE
+	INPUT
+ENDIF
+```
+
+- 出处：ERB/TITLE.ERB:86-90
 
 ## 源码实现
 

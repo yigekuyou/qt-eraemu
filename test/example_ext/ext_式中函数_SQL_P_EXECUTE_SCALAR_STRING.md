@@ -17,13 +17,37 @@
 
 ## 用法
 
-真实调用点（本移植装载期报未识别，**不能直接跑**）：
+真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+
+### 最小调用
+
+调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。
 
 ```erb
 LOCALS '= SQL_P_EXECUTE_SCALAR_STRING("QOL_DISH_DB", "SELECT value FROM _meta WHERE key = 'pharma_schema_version'")
 ```
 
-- 出处：ERB/魔改内容/qol/qol_PHARMACY.ERB:93；带绑定值见同文件 :385（非注释行）
+- 出处：ERB/魔改内容/qol/qol_PHARMACY.ERB:93；带绑定值见同文件 :385
+
+### 不带绑定参数也合法（读 schema 版本）
+
+P 版的绑定参数是可选尾巴；两参数形态在初始化里当下标量查询用。
+
+```erb
+L_VER '= SQL_P_EXECUTE_SCALAR_STRING("QOL_CARD", "SELECT value FROM _meta WHERE key = 'card_schema_version'")
+```
+
+- 出处：ERB/魔改内容/qol/qol_card.ERB:51
+
+### 带绑定参数（取配方材料串）
+
+`@0` 由 `PRODUCT_ID` 绑定，`@1` 由 `RECIPE_NUM` 绑定。
+
+```erb
+INGS '= SQL_P_EXECUTE_SCALAR_STRING("QOL_DISH_DB", "SELECT ingredients FROM QOL_CRAFT_RECIPE WHERE product_id = @0 AND recipe_num = @1", PRODUCT_ID, RECIPE_NUM)
+```
+
+- 出处：推定形态；真实调用点用 FORM 展开：ERB/魔改内容/qol/qol_PHARMACY.ERB:385
 
 ## 源码实现
 

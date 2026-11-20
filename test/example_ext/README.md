@@ -84,6 +84,9 @@ in_scene(1=场景里调得动) / status(xfail: 原因 | ok) / note`。
 - 语义**不编**：这些名字在四棵 C# 参考树里都没有实现（`BITMAP_CACHE_ENABLE` 例外，
   它指向 `test/data/functions/BITMAP_CACHE_ENABLE.md`），能写的只有
   `test/data/扩展/` 的登记、作者 changelog 与真实调用点；没有依据的地方标「推定」。
+- 「用法」不是一句话：**最短调用 + 至少一段实际上下文**（初始化链、游标行循环、
+  开关配对、帧循环等），全部摘自真实目录并注明 `文件:行`；生成器强制每篇都有上下文示例
+  （缺了直接拒绝生成）。
 - 文档由 `gen_ext_docs.py` 从 tsv 渲染（计数/首见不手抄）：
 
 ```bash

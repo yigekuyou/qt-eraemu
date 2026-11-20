@@ -4,6 +4,7 @@
 #include "print_template.h"
 #include "variable_storage.h"
 #include "audio_pipeline_pool.h"
+#include "extension_save_adapter.h"
 
 namespace {
 
@@ -92,6 +93,29 @@ void ExtensionApiRegistrar::registerExpression(
 void ExtensionApiRegistrar::registerStub(const QString& name)
 {
     m_registry.reg(name);
+}
+
+void ExtensionApiRegistrar::registerSaveCodec(emuera::extension::SaveCodec codec)
+{
+    ExtensionSaveAdapter::registerCodec(std::move(codec));
+}
+
+void ExtensionApiRegistrar::importLegacy(ExtensionRegistry& legacy)
+{
+    for (const QString& name : legacy.statementNames()) {
+        if (legacy.isStub(name)) {
+            m_registry.reg(name);
+            continue;
+        }
+        if (const auto* fn = legacy.findStatement(name)) m_registry.reg(name, *fn);
+    }
+    for (const QString& name : legacy.expressionNames()) {
+        const auto* fn = legacy.findExpression(name);
+        const auto* spec = findExtensionFunction(name.toStdString());
+        if (!fn || !spec) continue;
+        m_registry.regExpr(name, spec->ret, spec->minArgs, spec->maxArgs, *fn,
+                           {spec->argPattern, spec->maxArityPattern});
+    }
 }
 
 emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)

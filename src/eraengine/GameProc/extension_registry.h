@@ -130,6 +130,15 @@ public:
         return m_stubs.contains(upperName);
     }
 
+    [[nodiscard]] QStringList statementNames() const {
+        QSet<QString> names = m_stubs;
+        for (auto it = m_functions.cbegin(); it != m_functions.cend(); ++it) names.insert(it.key());
+        for (auto it = m_exprFunctions.cbegin(); it != m_exprFunctions.cend(); ++it) names.insert(it.key());
+        return names.values();
+    }
+
+    [[nodiscard]] QStringList expressionNames() const { return m_exprFunctions.keys(); }
+
 private:
     // fail-fast + first-wins（Xorg：核心段保留 / opcode 已被占用 -> AddExtension 失败）。
     // 返回规范化大写名；被拒绝返回空串 —— 复杂度由本类承担，扩展侧无感知。

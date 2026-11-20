@@ -16,6 +16,8 @@ public:
                             int minArgs, int maxArgs, Expression implementation,
                             emuera::extension::ArgumentShape shape = {}) override;
     void registerStub(const QString& name) override;
+    void registerSaveCodec(emuera::extension::SaveCodec codec) override;
+    void importLegacy(ExtensionRegistry& legacy);
 
 private:
     ExtensionRegistry& m_registry;

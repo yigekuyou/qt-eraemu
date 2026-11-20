@@ -23,6 +23,7 @@
 // ---------------------------------------------------------------------------
 #include "extension_catalog.h"
 #include "extension_api_adapter.h"
+#include "extension_save_adapter.h"
 
 #include "ee_extension.h"       // registerEeExtensions
 #include "fork_extension.h"     // registerForkExtensions
@@ -31,9 +32,13 @@
 void ExtensionCatalog::install(ExtensionRegistry& registry, ExtensionAstAdapter& ast,
                                ExtensionContext& context)
 {
-    registerEeExtensions(registry, ast, context);
-    registerForkExtensions(registry, context);
+    ExtensionRegistry legacy(ast);
+    registerEeExtensions(legacy, ast, context);
+    registerForkExtensions(legacy, context);
+
     emuera::extension::Runtime runtime = makeExtensionRuntime(context);
     ExtensionApiRegistrar publicRegistry(registry, context);
+    publicRegistry.importLegacy(legacy);
     registerQtExtensions(publicRegistry, runtime);
+    ExtensionSaveAdapter::installDefaultCodecs();
 }

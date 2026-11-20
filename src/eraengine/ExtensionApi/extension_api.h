@@ -13,18 +13,12 @@
 
 namespace emuera::extension {
 
-// Values exposed at the extension boundary.  The implementation may keep an
-// internal AST node behind these callbacks, but that node never crosses this
-// header boundary.
 struct Argument {
     QString raw;
     QVariant value;
     QString referenceName;
     bool omitted = false;
     bool stringLiteral = false;
-    // Lazy evaluation is needed by statement extensions whose arguments are
-    // parsed as source text.  Assignment is present only for a writable
-    // variable reference.
     std::function<QVariant()> evaluate;
     std::function<bool(const QVariant&)> assign;
 };
@@ -36,9 +30,21 @@ struct Call {
     QList<Argument> arguments;
 };
 
-// Host services deliberately use values and callbacks.  No AST, storage,
-// save-container, QWidget, or engine implementation type is part of this ABI.
+struct SaveRecord {
+    quint8 tag = 0;
+    QString key;
+    QList<QPair<QString, QString>> pairs;
+    QStringList strings;
+};
+
 struct Runtime {
+    struct Save {
+        std::function<QList<SaveRecord>(quint8, const QStringList&)> capture;
+        std::function<bool(quint8, const SaveRecord&)> validate;
+        std::function<bool(quint8, const SaveRecord&)> restore;
+        std::function<void(quint8, const QStringList&)> clear;
+    } save;
+
     std::function<QVariant(const Argument&)> evaluate;
     std::function<bool(const Argument&, const QVariant&)> assign;
     std::function<void(const QVariant&, bool stringResult)> setResult;
@@ -91,6 +97,15 @@ struct ArgumentShape {
     QString maxArityPattern;
 };
 
+struct SaveCodec {
+    quint8 tag = 0;
+    QString family;
+    std::function<bool(Runtime&, const SaveRecord&)> validate;
+    std::function<bool(Runtime&, const SaveRecord&)> restore;
+    std::function<QList<SaveRecord>(Runtime&, const QStringList&)> capture;
+    std::function<void(Runtime&, const QStringList&)> clear;
+};
+
 class Registrar {
 public:
     using Statement = std::function<bool(const Call&, Runtime&)>;
@@ -103,23 +118,7 @@ public:
                                     Expression implementation,
                                     ArgumentShape shape = {}) = 0;
     virtual void registerStub(const QString& name) = 0;
-};
-
-// Portable save payload.  A codec can use one of the three payload forms
-// without exposing EraBinaryData or VariableStorage to extension code.
-struct SaveRecord {
-    quint8 tag = 0;
-    QString key;
-    QList<QPair<QString, QString>> pairs;
-    QStringList strings;
-};
-
-struct SaveCodec {
-    quint8 tag = 0;
-    std::function<bool(const SaveRecord&)> validate;
-    std::function<bool(const SaveRecord&)> restore;
-    std::function<QList<SaveRecord>()> capture;
-    std::function<void()> clear;
+    virtual void registerSaveCodec(SaveCodec codec) = 0;
 };
 
 using InstallFunction = void (*)(Registrar&, Runtime&);

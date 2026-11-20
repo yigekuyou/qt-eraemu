@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Qt 移植专有扩展；仅由 ExtensionCatalog 装配。
+// Qt 移植专有扩展的公共注册入口。
 #pragma once
 
-class ExtensionRegistry;
-struct ExtensionContext;
+#include "ExtensionApi/extension_api.h"
 
-void registerQtExtensions(ExtensionRegistry& registry, const ExtensionContext& context);
+void registerQtExtensions(emuera::extension::Registrar& registry,
+                          emuera::extension::Runtime& runtime);

@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // fork_qt —— Qt 移植专有的 ARGB 文字颜色扩展。
-// SETCOLORARGB / SETBGCOLORARGB：一个 0xAARRGGBB 或四个 A,R,G,B（0..255）。
-// GETCOLORARGB() / GETBGCOLORARGB()：无符号 32 位色值，以 ERB int64 返回。
 #include "fork_qt.h"
 
 #include <stdexcept>
 
-#include "extension_context.h"
-#include "extension_registry.h"
-#include "print_template.h"
-
 namespace {
 qint64 integer(const QVariant& value) {
-    if (!value.isValid() || isStringValue(value))
+    if (!value.isValid() || value.typeId() == QMetaType::QString)
         throw std::runtime_error("ARGB color arguments must be integer expressions");
     bool ok = false;
     const qint64 result = value.toLongLong(&ok);
@@ -40,42 +34,50 @@ quint32 argb(const QList<QVariant>& values) {
 }
 } // namespace
 
-void registerQtExtensions(ExtensionRegistry& registry, const ExtensionContext& context) {
+void registerQtExtensions(emuera::extension::Registrar& registry,
+                          emuera::extension::Runtime&) {
     for (const bool background : {false, true}) {
         const QString setter = background ? QStringLiteral("SETBGCOLORARGB") : QStringLiteral("SETCOLORARGB");
-        registry.reg(setter, [&context, background](const LogicalLine& line, const QList<Operand>& args) {
-            try {
-                QList<QVariant> values;
-                bool fieldEmpty = true;
-                for (const Operand& operand : args) {
-                    if (!operand.isString && operand.raw == QLatin1String(",")) {
-                        if (fieldEmpty) throw std::runtime_error("ARGB component cannot be omitted");
-                        fieldEmpty = true;
-                        continue;
+        registry.registerStatement(setter,
+            [background](const emuera::extension::Call& call,
+                         emuera::extension::Runtime& runtime) {
+                try {
+                    QList<QVariant> values;
+                    bool fieldEmpty = true;
+                    for (const auto& argument : call.arguments) {
+                        if (!argument.stringLiteral && argument.raw == QLatin1String(",")) {
+                            if (fieldEmpty) throw std::runtime_error("ARGB component cannot be omitted");
+                            fieldEmpty = true;
+                            continue;
+                        }
+                        if (argument.omitted || !argument.evaluate)
+                            throw std::runtime_error("ARGB argument requires a load-time expression");
+                        values.append(runtime.evaluate(argument));
+                        fieldEmpty = false;
                     }
-                    if (operand.omitted || !operand.ast || !context.evaluateNode)
-                        throw std::runtime_error("ARGB argument requires a load-time expression AST");
-                    values.append(context.evaluateNode(operand.ast.get()));
-                    fieldEmpty = false;
+                    if (fieldEmpty && !call.arguments.isEmpty())
+                        throw std::runtime_error("ARGB component cannot be omitted");
+                    if (!runtime.setConsoleArgb)
+                        throw std::runtime_error("ARGB console service unavailable");
+                    runtime.setConsoleArgb(background, argb(values));
+                    return true;
+                } catch (const std::exception& error) {
+                    const QString message = call.name + QStringLiteral(" (")
+                        + call.location + QStringLiteral("): ")
+                        + QString::fromUtf8(error.what());
+                    throw std::runtime_error(message.toStdString());
                 }
-                if (fieldEmpty && !args.isEmpty()) throw std::runtime_error("ARGB component cannot be omitted");
-                const quint32 value = argb(values);
-                if (!context.setConsoleArgb)
-                    throw std::runtime_error("ARGB console service unavailable");
-                context.setConsoleArgb(background, value);
-            } catch (const std::exception& error) {
-                const QString message = line.functionName + QStringLiteral(" (")
-                    + line.position.toString() + QStringLiteral("): ") + QString::fromUtf8(error.what());
-                throw std::runtime_error(message.toStdString());
-            }
-            return true;
-        });
+            });
+
         const QString getter = background ? QStringLiteral("GETBGCOLORARGB") : QStringLiteral("GETCOLORARGB");
-        registry.regExpr(getter, OperandType::Int, 0, 0,
-            [&context, background](const QList<QVariant>& args, const QList<const ExpressionNode*>&, QVariant& out) {
-                if (!args.isEmpty()) throw std::runtime_error("ARGB color getter takes no arguments");
-                if (!context.consoleArgb) throw std::runtime_error("ARGB console service unavailable");
-                out = QVariant::fromValue<qint64>(context.consoleArgb(background));
+        registry.registerExpression(getter, emuera::extension::ValueType::Int, 0, 0,
+            [background](const emuera::extension::Call& call,
+                         emuera::extension::Runtime& runtime, QVariant& out) {
+                if (!call.arguments.isEmpty())
+                    throw std::runtime_error("ARGB color getter takes no arguments");
+                if (!runtime.consoleArgb)
+                    throw std::runtime_error("ARGB console service unavailable");
+                out = QVariant::fromValue<qint64>(runtime.consoleArgb(background));
                 return true;
             });
     }

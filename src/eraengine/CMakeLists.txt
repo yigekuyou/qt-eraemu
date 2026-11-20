@@ -134,6 +134,7 @@ GameProc/position_state.h
 GameProc/execution_engine.cpp
 GameProc/execution_engine.h
 # 扩展体系：五个单一职责组件 + 目录装配点
+ExtensionApi/extension_api.h
 GameProc/extension_context.h
 GameProc/extension_registry.h
 GameProc/extension_ast_adapter.h
@@ -144,6 +145,8 @@ GameProc/extension_save_adapter.h
 GameProc/extension_save_adapter.cpp
 GameProc/extension_catalog.h
 GameProc/extension_catalog.cpp
+GameProc/extension_api_adapter.h
+GameProc/extension_api_adapter.cpp
 GameProc/ee_extension.h
 GameProc/ee_extension.cpp
 GameProc/fork_extension.h
@@ -218,6 +221,8 @@ endif()
 if(TARGET OpenMP::OpenMP_CXX AND NOT ANDROID)
     target_link_libraries(eraengine PRIVATE OpenMP::OpenMP_CXX)
 endif()
+include(GNUInstallDirs)
+
 target_include_directories(eraengine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Config
     ${CMAKE_CURRENT_SOURCE_DIR}/Content
@@ -229,7 +234,10 @@ target_include_directories(eraengine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/GameProc
     ${CMAKE_CURRENT_SOURCE_DIR}/GameView
 )
-target_include_directories(eraengine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(eraengine PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/eraengine>
+)
 
 # ---- 安装：把 io.yigekuoyou.eraengine 装成「可被其它 QML 应用 import」的模块 ----
 # 依据 Qt 文档《qt_query_qml_module》（Example 一节）：一个 QML 模块的可部署部件是
@@ -241,7 +249,6 @@ target_include_directories(eraengine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 #   * 环境变量：QML_IMPORT_PATH=<prefix>/<libdir>/qml
 #   * 或 CMake：qt_generate_deploy_qml_app_script() 默认就取 qml/ 这一层
 #     （见 QT_DEPLOY_QML_DIR / QT_DEPLOY_PREFIX）。
-include(GNUInstallDirs)
 set(EMUERA_QML_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/qml"
     CACHE STRING "QML 模块安装目录（相对安装前缀；即使用方的 QML 导入路径根）")
 
@@ -266,6 +273,11 @@ install(TARGETS eraengine
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+
+# Public extension ABI. Internal GameProc headers stay private to the engine.
+install(FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/ExtensionApi/extension_api.h"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/eraengine/ExtensionApi")
 
 # ② 插件库：与 qmldir 同目录（QML 引擎在这一层找 plugin）
 if(module_plugin_target AND NOT module_plugin_target STREQUAL eraengine)

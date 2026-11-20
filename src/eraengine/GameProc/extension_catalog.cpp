@@ -22,6 +22,7 @@
 // 头文件只在本文件（和它们自己的 .cpp）里出现，注册表/引擎看不到它们。
 // ---------------------------------------------------------------------------
 #include "extension_catalog.h"
+#include "extension_api_adapter.h"
 
 #include "ee_extension.h"       // registerEeExtensions
 #include "fork_extension.h"     // registerForkExtensions
@@ -32,5 +33,7 @@ void ExtensionCatalog::install(ExtensionRegistry& registry, ExtensionAstAdapter&
 {
     registerEeExtensions(registry, ast, context);
     registerForkExtensions(registry, context);
-    registerQtExtensions(registry, context);
+    emuera::extension::Runtime runtime = makeExtensionRuntime(context);
+    ExtensionApiRegistrar publicRegistry(registry, context);
+    registerQtExtensions(publicRegistry, runtime);
 }

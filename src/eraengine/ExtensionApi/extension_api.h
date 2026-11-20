@@ -49,6 +49,46 @@ struct Runtime {
     std::function<bool(const Argument&, const QVariant&)> assign;
     std::function<void(const QVariant&, bool stringResult)> setResult;
 
+    struct Variables {
+        std::function<int(const QString&)> arrayCapacity;
+        std::function<void(const QString&, int, qint64)> writeInt;
+        std::function<void(const QString&, int, const QString&)> writeString;
+    } variables;
+
+    struct Map {
+        std::function<bool(const QString&)> create;
+        std::function<bool(const QString&)> exists;
+        std::function<void(const QString&)> release;
+        std::function<bool(const QString&, const QString&, const QString&)> set;
+        std::function<int(const QString&, const QString&)> has;
+        std::function<int(const QString&, const QString&)> remove;
+        std::function<int(const QString&)> clear;
+        std::function<int(const QString&)> size;
+        std::function<QString(const QString&, const QString&)> get;
+        std::function<QString(const QString&)> toXml;
+        std::function<bool(const QString&, const QString&)> fromXml;
+        std::function<QStringList(const QString&)> keys;
+    } map;
+
+    struct Xml {
+        std::function<bool(const QString&, const QString&)> document;
+        std::function<bool(const QString&)> exists;
+        std::function<bool(const QString&)> release;
+        std::function<QString(const QString&)> toString;
+    } xml;
+
+    struct DataTable {
+        std::function<bool(const QString&)> create;
+        std::function<bool(const QString&)> exists;
+        std::function<void(const QString&)> release;
+        std::function<int(const QString&)> clear;
+        std::function<int(const QString&, bool)> setCase;
+        std::function<int(const QString&)> columnCount;
+        std::function<int(const QString&)> rowCount;
+    } dataTable;
+
+    std::function<int(const QString&)> variableFlags;
+
     std::function<QString()> saveDirectory;
     std::function<int(const QString&, bool)> functionExists;
     std::function<QString()> currentFunction;
@@ -118,6 +158,7 @@ public:
                                     Expression implementation,
                                     ArgumentShape shape = {}) = 0;
     virtual void registerStub(const QString& name) = 0;
+    virtual void registerOpaque(const QString& name) = 0;
     virtual void registerSaveCodec(SaveCodec codec) = 0;
 };
 

@@ -32,12 +32,19 @@
 void ExtensionCatalog::install(ExtensionRegistry& registry, ExtensionAstAdapter& ast,
                                ExtensionContext& context)
 {
-    ExtensionRegistry legacy(ast);
-    registerEeExtensions(legacy, ast, context);
-    registerForkExtensions(legacy, context);
-
     emuera::extension::Runtime runtime = makeExtensionRuntime(context);
     ExtensionApiRegistrar publicRegistry(registry, context);
+    registerEeExtensions(publicRegistry, runtime, ast);
+    registerMapExtensions(publicRegistry);
+    registerEnumExtensions(publicRegistry);
+    forkem::registerBasicForkExtensions(publicRegistry);
+    forkxml::registerBasicXmlExtensions(publicRegistry);
+    forkdt::registerBasicDataTableExtensions(publicRegistry);
+    publicRegistry.registerStub(QStringLiteral("CALLSHARP"));
+    context.audio.soundPipelines = runtime.audio.soundPipelines;
+
+    ExtensionRegistry legacy(ast);
+    registerForkExtensions(legacy, context);
     publicRegistry.importLegacy(legacy);
     registerQtExtensions(publicRegistry, runtime);
     ExtensionSaveAdapter::installDefaultCodecs();

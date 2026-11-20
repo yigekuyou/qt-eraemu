@@ -19,6 +19,7 @@
 
 #include <QList>
 
+#include "ExtensionApi/extension_api.h"
 #include "GameData/era_binary_data.h"
 
 class VariableStorage;
@@ -44,6 +45,28 @@ struct ExtensionContext;     // 前置声明（运行期能力，只读）
 
 // EM/Emuera.NET fork 扩展登记入口（定义在 fork_extension.cpp；只由 ExtensionCatalog 调用）
 void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context);
+void registerMapExtensions(emuera::extension::Registrar& registrar);
+void registerEnumExtensions(emuera::extension::Registrar& registrar);
+namespace forkem {
+void registerBasicForkExtensions(emuera::extension::Registrar& registrar);
+}
+namespace forkxml {
+void registerBasicXmlExtensions(emuera::extension::Registrar& registrar);
+bool document(VariableStorage& owner, const QString& id, const QString& xml);
+bool exists(const VariableStorage& owner, const QString& id);
+bool release(VariableStorage& owner, const QString& id);
+QString toString(const VariableStorage& owner, const QString& id);
+}
+namespace forkdt {
+void registerBasicDataTableExtensions(emuera::extension::Registrar& registrar);
+bool create(VariableStorage& owner, const QString& name);
+bool exists(const VariableStorage& owner, const QString& name);
+void release(VariableStorage& owner, const QString& name);
+int clear(VariableStorage& owner, const QString& name);
+int setCase(VariableStorage& owner, const QString& name, bool caseSensitive);
+int columnCount(const VariableStorage& owner, const QString& name);
+int rowCount(const VariableStorage& owner, const QString& name);
+}
 
 // ---------------------------------------------------------------------------
 // 读档：把存档里的 MAP 段写回 MAP_* 的运行期 store。
@@ -54,4 +77,16 @@ void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context);
 // ---------------------------------------------------------------------------
 namespace forkmap {
 void restoreMap(VariableStorage& owner, const QString& key, const QList<QPair<QString, QString>>& pairs);
+bool create(VariableStorage& owner, const QString& key);
+bool exists(const VariableStorage& owner, const QString& key);
+void release(VariableStorage& owner, const QString& key);
+bool set(VariableStorage& owner, const QString& key, const QString& name, const QString& value);
+int has(const VariableStorage& owner, const QString& key, const QString& name);
+int remove(VariableStorage& owner, const QString& key, const QString& name);
+int clear(VariableStorage& owner, const QString& key);
+int size(const VariableStorage& owner, const QString& key);
+QString get(const VariableStorage& owner, const QString& key, const QString& name);
+QString toXml(const VariableStorage& owner, const QString& key);
+bool fromXml(VariableStorage& owner, const QString& key, const QString& xml);
+QStringList keys(const VariableStorage& owner, const QString& key);
 }

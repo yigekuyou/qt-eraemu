@@ -55,6 +55,7 @@
 #include <QStringList>
 
 #include "fork_extension.h"
+#include "ExtensionApi/extension_api.h"
 #include "fork_support.h"
 #include "extension_context.h"
 #include "extension_registry.h"
@@ -249,7 +250,7 @@ QRegularExpression cachedRegex(const QString& pattern, bool& ok) {
 } // namespace
 
 // ---------------------------------------------------------------------------
-// 注册入口（只由 registerForkExtensions 调用）
+// Legacy 注册入口。需要 AST/内部数组布局的变量操作和 REGEXPMATCH 暂由内部适配器导入。
 // ---------------------------------------------------------------------------
 namespace {
 
@@ -470,53 +471,6 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             return true;
         });
 
-    // ---- EXISTVAR（Creator.cs:223 / Creator.Method.cs:322）----
-    //   位掩码 1 整型 / 2 字符串 / 4 常量 / 8 二维 / 16 三维（0 = 不存在）。
-    ext.regExpr(QStringLiteral("EXISTVAR"), OperandType::Int, 1, 1,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const int flags = variableFlagsOf(ctx, stringText(a.value(0)));
-            out = QVariant::fromValue<qint64>(flags < 0 ? 0 : flags);
-            return true;
-        });
-
-    // ---- EXISTFILE（Creator.cs:222 / Creator.Method.cs:1255）----
-    // GetValidPath 路径（相对游戏目录、'/'→'\'、删 "..\["、绝对路径拒绝）+
-    // File.Exists（**目录不算存在**：C# File.Exists 对目录返回 false）。
-    ext.regExpr(QStringLiteral("EXISTFILE"), OperandType::Int, 1, 1,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const ExtensionContext& sv = ctx;
-            const QString base = sv.exeDir ? sv.exeDir() : QString();
-            QString candidate;
-            if (sv.resolveScriptPath) {
-                candidate = sv.resolveScriptPath(stringText(a.value(0)));
-            } else {
-                candidate = erapath::resolveUnderBase(base, stringText(a.value(0)));
-                if (!candidate.isEmpty()) candidate = FileSystem::resolvePathCase(candidate);
-            }
-            out = QVariant::fromValue<qint64>(
-                !candidate.isEmpty() && QFileInfo(candidate).isFile() ? 1 : 0);
-            return true;
-        });
-
-    // ---- ISDEFINED（Creator.cs:224 / Creator.Method.cs:137）----
-    // 只查宏（`#DEFINE`），不查变量/函数。C# 按 Config.IgnoreCase 决定比较方式；
-    // 本移植的变量/函数名一律大小写不敏感（见 variable_storage.h 的说明），
-    // 宏这里同样按大小写不敏感的子集匹配（配置为「区分大小写」时可能多命中，
-    // 属已知偏差，错误方向安全）。
-    ext.regExpr(QStringLiteral("ISDEFINED"), OperandType::Int, 1, 1,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const QString name = stringText(a.value(0));
-            qint64 found = 0;
-            const ExtensionContext& sv = ctx;
-            if (sv.enumMacroNames) {
-                for (const QString& macro : sv.enumMacroNames()) {
-                    if (macro.compare(name, Qt::CaseInsensitive) == 0) { found = 1; break; }
-                }
-            }
-            out = QVariant::fromValue<qint64>(found);
-            return true;
-        });
-
     // ---- REGEXPMATCH（Creator.cs:244 / Creator.Method.cs:689）----
     // 形式 1：REGEXPMATCH(str, pattern{, int 输出到 RESULTS})      —— 2~3 参
     // 形式 2：REGEXPMATCH(str, pattern, int 分组数变量, str 数组)  —— 恰好 4 参
@@ -592,53 +546,74 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             return true;
         }, {"ssi", "sswS"});
 
-    // ---- HTML_STRINGLEN（Creator.cs:218 / Creator.Method.cs:31）----
-    //   第 2 实参 == 0 -> 列数（C#：`2*len/FontSize`，进位）
-    //   第 2 实参 != 0 -> **像素**（C#：`HtmlLength` 的返回值）
-    ext.regExpr(QStringLiteral("HTML_STRINGLEN"), OperandType::Int, 1, 2,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const int units = htmlFirstLineWidth(stringText(a.value(0)));
-            const qint64 mode = a.value(1).toLongLong();
-            if (mode == 0) {
-                out = QVariant::fromValue<qint64>(units);
-                return true;
+}
+
+
+void registerBasicForkExtensions(emuera::extension::Registrar& registrar)
+{
+    using emuera::extension::ValueType;
+    registrar.registerExpression(QStringLiteral("EXISTVAR"), ValueType::Int, 1, 1,
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+            const QString name = call.arguments.at(0).value.toString();
+            const int flags = runtime.variableFlags ? runtime.variableFlags(name) : -1;
+            out = QVariant::fromValue<qint64>(flags < 0 ? 0 : flags);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("EXISTFILE"), ValueType::Int, 1, 1,
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+            const QString path = call.arguments.at(0).value.toString();
+            const QString resolved = runtime.resolveScriptPath ? runtime.resolveScriptPath(path) : QString();
+            out = QVariant::fromValue<qint64>(!resolved.isEmpty() && QFileInfo(resolved).isFile() ? 1 : 0);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("ISDEFINED"), ValueType::Int, 1, 1,
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+            const QString wanted = call.arguments.at(0).value.toString();
+            qint64 found = 0;
+            if (runtime.macroNames) {
+                for (const QString& name : runtime.macroNames()) {
+                    if (name.compare(wanted, Qt::CaseInsensitive) == 0) { found = 1; break; }
+                }
             }
-            const int font = (ctx.fontSize ? ctx.fontSize() : 14);
-            // 一列宽度为 FontSize / 2 像素。
+            out = QVariant::fromValue<qint64>(found);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("HTML_STRINGLEN"), ValueType::Int, 1, 2,
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+            const int units = htmlFirstLineWidth(call.arguments.at(0).value.toString());
+            const qint64 mode = call.arguments.size() > 1 ? call.arguments.at(1).value.toLongLong() : 0;
+            if (mode == 0) { out = QVariant::fromValue<qint64>(units); return true; }
+            const int font = runtime.fontSize ? runtime.fontSize() : 14;
             out = QVariant::fromValue<qint64>(static_cast<qint64>(units) * qMax(1, font / 2));
             return true;
-        }, {"si", {}});
-
-    // ---- HTML_SUBSTRING（Creator.cs:219 / Creator.Method.cs:647）----
-    //   按行宽切出**第一行**：RESULTS:0 = 本行、RESULTS:1 = 剩余，返回本行。
-    ext.regExpr(QStringLiteral("HTML_SUBSTRING"), OperandType::Str, 2, 2,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const HtmlLine parts = htmlSubString(stringText(a.value(0)),
-                                                static_cast<int>(a.value(1).toLongLong()));
-            VariableStorage* st = ctx.storage;
-            if (st) {
-                const int cap = arrayCapacity(st, QStringLiteral("RESULTS"));
-                if (cap <= 0 || cap >= 1) writeStr(st, QStringLiteral("RESULTS"), 0, parts.line);
-                if (cap <= 0 || cap >= 2) writeStr(st, QStringLiteral("RESULTS"), 1, parts.rest);
+        }, {QStringLiteral("si"), {}});
+    registrar.registerExpression(QStringLiteral("HTML_SUBSTRING"), ValueType::Str, 2, 2,
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+            const HtmlLine parts = htmlSubString(call.arguments.at(0).value.toString(),
+                                                  static_cast<int>(call.arguments.at(1).value.toLongLong()));
+            const int capacity = runtime.variables.arrayCapacity
+                ? runtime.variables.arrayCapacity(QStringLiteral("RESULTS")) : 0;
+            if (capacity <= 0 || capacity >= 1) {
+                if (runtime.variables.writeString) runtime.variables.writeString(QStringLiteral("RESULTS"), 0, parts.line);
+            }
+            if (capacity <= 0 || capacity >= 2) {
+                if (runtime.variables.writeString) runtime.variables.writeString(QStringLiteral("RESULTS"), 1, parts.rest);
             }
             out = parts.line;
             return true;
         });
-
-    // ---- HTML_STRINGLINES（Creator.cs:220 / Creator.Method.cs:666）----
-    //   反复切分直到剩余为空，统计行数（`<br>` 也计一次）。
-    ext.regExpr(QStringLiteral("HTML_STRINGLINES"), OperandType::Int, 2, 2,
-        [](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            QString str = stringText(a.value(0));
-            if (str.isEmpty()) { out = QVariant::fromValue<qint64>(0); return true; }
-            const int length = static_cast<int>(a.value(1).toLongLong());
+    registrar.registerExpression(QStringLiteral("HTML_STRINGLINES"), ValueType::Int, 2, 2,
+        [](const emuera::extension::Call& call, emuera::extension::Runtime&, QVariant& out) {
+            QString remaining = call.arguments.at(0).value.toString();
+            if (remaining.isEmpty()) { out = QVariant::fromValue<qint64>(0); return true; }
+            const int length = static_cast<int>(call.arguments.at(1).value.toLongLong());
             qint64 lines = 0;
-            while (!str.isEmpty()) {
-                const HtmlLine parts = htmlSubString(str, length);
-                if (parts.rest == str) break;      // 放不下任何字符：C# 会死循环，这里停下
-                str = parts.rest;
+            while (!remaining.isEmpty()) {
+                const HtmlLine parts = htmlSubString(remaining, length);
+                if (parts.rest == remaining) break;
+                remaining = parts.rest;
                 ++lines;
-                if (lines > 1000000) break;        // 安全网
+                if (lines > 1000000) break;
             }
             out = QVariant::fromValue<qint64>(lines);
             return true;

@@ -44,6 +44,7 @@
 #include <climits>
 
 #include "fork_support.h"
+#include "ExtensionApi/extension_api.h"
 #include "extension_context.h"
 #include "extension_registry.h"
 #include "expression_ast.h"
@@ -678,6 +679,92 @@ bool restoreTable(VariableStorage& owner, const QString& key, const QString& sch
     if (!parseTableXml(key, schemaXml, dataXml, t)) return false;
     owner.forkTables().objects[key] = std::move(t);
     return true;
+}
+
+bool create(VariableStorage& owner, const QString& name)
+{
+    auto& objects = owner.forkTables().objects;
+    if (objects.contains(name)) return false;
+    DTable table;
+    table.name = name;
+    table.columns.append(DColumn{QStringLiteral("id"), DType::Int64, false, QVariant(), false});
+    objects.insert(name, table);
+    return true;
+}
+
+bool exists(const VariableStorage& owner, const QString& name)
+{
+    return owner.forkTables().objects.contains(name);
+}
+
+void release(VariableStorage& owner, const QString& name)
+{
+    owner.forkTables().objects.remove(name);
+}
+
+int clear(VariableStorage& owner, const QString& name)
+{
+    auto& objects = owner.forkTables().objects;
+    const auto it = objects.find(name);
+    if (it == objects.end()) return -1;
+    it->rows.clear();
+    return 1;
+}
+
+int setCase(VariableStorage& owner, const QString& name, bool caseSensitive)
+{
+    auto& objects = owner.forkTables().objects;
+    const auto it = objects.find(name);
+    if (it == objects.end()) return -1;
+    it->caseSensitive = caseSensitive;
+    return 1;
+}
+
+int columnCount(const VariableStorage& owner, const QString& name)
+{
+    const auto& objects = owner.forkTables().objects;
+    return objects.contains(name) ? objects.value(name).columns.size() : -1;
+}
+
+int rowCount(const VariableStorage& owner, const QString& name)
+{
+    const auto& objects = owner.forkTables().objects;
+    return objects.contains(name) ? objects.value(name).rows.size() : -1;
+}
+
+void registerBasicDataTableExtensions(emuera::extension::Registrar& registrar)
+{
+    using emuera::extension::ValueType;
+    registrar.registerExpression(QStringLiteral("DT_CREATE"), ValueType::Int, 1, 1,
+        [](const emuera::extension::Call& c, emuera::extension::Runtime& r, QVariant& out) {
+            out = QVariant::fromValue<qint64>(r.dataTable.create && r.dataTable.create(c.arguments.at(0).value.toString()) ? 1 : 0); return true;
+        });
+    registrar.registerExpression(QStringLiteral("DT_EXIST"), ValueType::Int, 1, 1,
+        [](const emuera::extension::Call& c, emuera::extension::Runtime& r, QVariant& out) {
+            out = QVariant::fromValue<qint64>(r.dataTable.exists && r.dataTable.exists(c.arguments.at(0).value.toString()) ? 1 : 0); return true;
+        });
+    registrar.registerExpression(QStringLiteral("DT_RELEASE"), ValueType::Int, 1, 1,
+        [](const emuera::extension::Call& c, emuera::extension::Runtime& r, QVariant& out) {
+            if (r.dataTable.release) r.dataTable.release(c.arguments.at(0).value.toString());
+            out = QVariant::fromValue<qint64>(1);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("DT_CLEAR"), ValueType::Int, 1, 1,
+        [](const emuera::extension::Call& c, emuera::extension::Runtime& r, QVariant& out) {
+            out = QVariant::fromValue<qint64>(r.dataTable.clear ? r.dataTable.clear(c.arguments.at(0).value.toString()) : -1); return true;
+        });
+    registrar.registerExpression(QStringLiteral("DT_NOCASE"), ValueType::Int, 2, 2,
+        [](const emuera::extension::Call& c, emuera::extension::Runtime& r, QVariant& out) {
+            out = QVariant::fromValue<qint64>(r.dataTable.setCase ? r.dataTable.setCase(c.arguments.at(0).value.toString(), c.arguments.at(1).value.toLongLong() == 0) : -1); return true;
+        });
+    registrar.registerExpression(QStringLiteral("DT_COLUMN_LENGTH"), ValueType::Int, 1, 1,
+        [](const emuera::extension::Call& c, emuera::extension::Runtime& r, QVariant& out) {
+            out = QVariant::fromValue<qint64>(r.dataTable.columnCount ? r.dataTable.columnCount(c.arguments.at(0).value.toString()) : -1); return true;
+        });
+    registrar.registerExpression(QStringLiteral("DT_ROW_LENGTH"), ValueType::Int, 1, 1,
+        [](const emuera::extension::Call& c, emuera::extension::Runtime& r, QVariant& out) {
+            out = QVariant::fromValue<qint64>(r.dataTable.rowCount ? r.dataTable.rowCount(c.arguments.at(0).value.toString()) : -1); return true;
+        });
 }
 
 // ---------------------------------------------------------------------------

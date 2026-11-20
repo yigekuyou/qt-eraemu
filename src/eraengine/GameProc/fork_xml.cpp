@@ -40,6 +40,7 @@
 #include <stdexcept>
 
 #include "fork_support.h"
+#include "ExtensionApi/extension_api.h"
 #include "extension_context.h"
 #include "extension_registry.h"
 #include "expression_ast.h"
@@ -590,6 +591,59 @@ bool restoreDocument(VariableStorage& owner, const QString& id, const QString& o
     if (!ok) return false;
     owner.forkDocuments().objects.insert(id, doc);
     return true;
+}
+
+bool document(VariableStorage& owner, const QString& id, const QString& xml)
+{
+    auto& objects = owner.forkDocuments().objects;
+    if (objects.contains(id)) return false;
+    bool ok = false;
+    XNodePtr parsed = parseXml(xml, ok);
+    if (!ok) return false;
+    objects.insert(id, parsed);
+    return true;
+}
+
+bool exists(const VariableStorage& owner, const QString& id)
+{
+    return owner.forkDocuments().objects.contains(id);
+}
+
+bool release(VariableStorage& owner, const QString& id)
+{
+    return owner.forkDocuments().objects.remove(id) > 0;
+}
+
+QString toString(const VariableStorage& owner, const QString& id)
+{
+    const auto& objects = owner.forkDocuments().objects;
+    return objects.contains(id) ? serialize(objects.value(id)) : QString();
+}
+
+void registerBasicXmlExtensions(emuera::extension::Registrar& registrar)
+{
+    using emuera::extension::ValueType;
+    registrar.registerExpression(QStringLiteral("XML_DOCUMENT"), ValueType::Int, 2, 2,
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+            const auto& a = call.arguments;
+            out = QVariant::fromValue<qint64>(runtime.xml.document && runtime.xml.document(a.at(0).value.toString(), a.at(1).value.toString()) ? 1 : 0);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("XML_EXIST"), ValueType::Int, 1, 1,
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+            out = QVariant::fromValue<qint64>(runtime.xml.exists && runtime.xml.exists(call.arguments.at(0).value.toString()) ? 1 : 0);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("XML_RELEASE"), ValueType::Int, 1, 1,
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+            out = QVariant::fromValue<qint64>(runtime.xml.release && runtime.xml.release(call.arguments.at(0).value.toString()) ? 1 : 0);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("XML_TOSTR"), ValueType::Str, 1, 1,
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+            out = runtime.xml.toString ? runtime.xml.toString(call.arguments.at(0).value.toString()) : QString();
+            return true;
+        });
 }
 
 // ---------------------------------------------------------------------------

@@ -5,6 +5,10 @@
 #include "variable_storage.h"
 #include "audio_pipeline_pool.h"
 #include "extension_save_adapter.h"
+#include "fork_extension.h"
+#include "fork_support.h"
+
+#include <stdexcept>
 
 namespace {
 
@@ -37,11 +41,12 @@ emuera::extension::Argument makeArgument(const Operand& operand,
     argument.stringLiteral = operand.isString;
 
     const QSharedPointer<ExpressionNode> ast = operand.ast;
-    argument.evaluate = [ast, &context] {
-        if (!ast || !context.evaluateNode) return QVariant();
-        return context.evaluateNode(ast.data());
-    };
-    const QVariant evaluated = argument.evaluate();
+    if (ast && context.evaluateNode) {
+        argument.evaluate = [ast, &context] {
+            return context.evaluateNode(ast.data());
+        };
+    }
+    const QVariant evaluated = argument.evaluate ? argument.evaluate() : QVariant();
     argument.value = publicValue(evaluated);
 
     if (ast && ast->kind() == NodeKind::Variable) {
@@ -95,6 +100,11 @@ void ExtensionApiRegistrar::registerStub(const QString& name)
     m_registry.reg(name);
 }
 
+void ExtensionApiRegistrar::registerOpaque(const QString& name)
+{
+    m_registry.regOpaque(name);
+}
+
 void ExtensionApiRegistrar::registerSaveCodec(emuera::extension::SaveCodec codec)
 {
     ExtensionSaveAdapter::registerCodec(std::move(codec));
@@ -122,7 +132,7 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
 {
     emuera::extension::Runtime runtime;
     runtime.evaluate = [](const emuera::extension::Argument& argument) {
-        return argument.evaluate ? publicValue(argument.evaluate()) : argument.value;
+        return publicValue(argument.value);
     };
     runtime.assign = [](const emuera::extension::Argument& argument, const QVariant& value) {
         return argument.assign && argument.assign(value);
@@ -138,6 +148,86 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
         }
     };
 
+    runtime.variables.arrayCapacity = [storage = context.storage](const QString& name) {
+        return forksupport::arrayCapacity(storage, name);
+    };
+    runtime.variables.writeInt = [storage = context.storage](const QString& name, int index, qint64 value) {
+        forksupport::writeInt(storage, name, index, value);
+    };
+    runtime.variables.writeString = [storage = context.storage](const QString& name, int index, const QString& value) {
+        forksupport::writeStr(storage, name, index, value);
+    };
+    runtime.map.create = [storage = context.storage](const QString& key) {
+        return storage && forkmap::create(*storage, key);
+    };
+    runtime.map.exists = [storage = context.storage](const QString& key) {
+        return storage && forkmap::exists(*storage, key);
+    };
+    runtime.map.release = [storage = context.storage](const QString& key) {
+        if (storage) forkmap::release(*storage, key);
+    };
+    runtime.map.set = [storage = context.storage](const QString& key, const QString& name, const QString& value) {
+        return storage && forkmap::set(*storage, key, name, value);
+    };
+    runtime.map.has = [storage = context.storage](const QString& key, const QString& name) {
+        return storage ? forkmap::has(*storage, key, name) : -1;
+    };
+    runtime.map.remove = [storage = context.storage](const QString& key, const QString& name) {
+        return storage ? forkmap::remove(*storage, key, name) : -1;
+    };
+    runtime.map.clear = [storage = context.storage](const QString& key) {
+        return storage ? forkmap::clear(*storage, key) : -1;
+    };
+    runtime.map.size = [storage = context.storage](const QString& key) {
+        return storage ? forkmap::size(*storage, key) : -1;
+    };
+    runtime.map.get = [storage = context.storage](const QString& key, const QString& name) {
+        return storage ? forkmap::get(*storage, key, name) : QString();
+    };
+    runtime.map.toXml = [storage = context.storage](const QString& key) {
+        return storage ? forkmap::toXml(*storage, key) : QString();
+    };
+    runtime.map.fromXml = [storage = context.storage](const QString& key, const QString& xml) {
+        return storage && forkmap::fromXml(*storage, key, xml);
+    };
+    runtime.map.keys = [storage = context.storage](const QString& key) {
+        return storage ? forkmap::keys(*storage, key) : QStringList();
+    };
+
+    runtime.variableFlags = context.variableFlags;
+    runtime.xml.document = [storage = context.storage](const QString& id, const QString& xml) {
+        return storage && forkxml::document(*storage, id, xml);
+    };
+    runtime.xml.exists = [storage = context.storage](const QString& id) {
+        return storage && forkxml::exists(*storage, id);
+    };
+    runtime.xml.release = [storage = context.storage](const QString& id) {
+        return storage && forkxml::release(*storage, id);
+    };
+    runtime.xml.toString = [storage = context.storage](const QString& id) {
+        return storage ? forkxml::toString(*storage, id) : QString();
+    };
+    runtime.dataTable.create = [storage = context.storage](const QString& name) {
+        return storage && forkdt::create(*storage, name);
+    };
+    runtime.dataTable.exists = [storage = context.storage](const QString& name) {
+        return storage && forkdt::exists(*storage, name);
+    };
+    runtime.dataTable.release = [storage = context.storage](const QString& name) {
+        if (storage) forkdt::release(*storage, name);
+    };
+    runtime.dataTable.clear = [storage = context.storage](const QString& name) {
+        return storage ? forkdt::clear(*storage, name) : -1;
+    };
+    runtime.dataTable.setCase = [storage = context.storage](const QString& name, bool caseSensitive) {
+        return storage ? forkdt::setCase(*storage, name, caseSensitive) : -1;
+    };
+    runtime.dataTable.columnCount = [storage = context.storage](const QString& name) {
+        return storage ? forkdt::columnCount(*storage, name) : -1;
+    };
+    runtime.dataTable.rowCount = [storage = context.storage](const QString& name) {
+        return storage ? forkdt::rowCount(*storage, name) : -1;
+    };
     runtime.saveDirectory = context.savDirectory;
     runtime.functionExists = context.functionExists;
     runtime.currentFunction = context.doingFunction;
@@ -163,20 +253,27 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     runtime.unsupportedInstruction = context.unsupportedInstruction;
 
     runtime.audio.soundPipelines = context.audio.soundPipelines;
-    if (context.audio.pool) {
-        AudioPipelinePool* pool = context.audio.pool;
-        runtime.audio.playBgm = [pool](const QString& source) { pool->playBgm(source); };
-        runtime.audio.playSound = [pool](const QString& source, int repeat) {
-            pool->playSound(source, repeat);
-        };
-        runtime.audio.stopBgm = [pool] { pool->stopBgm(); };
-        runtime.audio.stopSounds = [pool] { pool->stopSounds(); };
-        runtime.audio.setBgmVolume = [pool](int volume) { pool->setBgmVolume(volume); };
-        runtime.audio.setSoundVolume = [pool](int volume) { pool->setSoundVolume(volume); };
-        runtime.audio.sourceExists = [pool](const QString& source) {
-            return pool->sourceExists(source);
-        };
-    }
+    runtime.audio.playBgm = [&context](const QString& source) {
+        if (context.audio.pool) context.audio.pool->playBgm(source);
+    };
+    runtime.audio.playSound = [&context](const QString& source, int repeat) {
+        if (context.audio.pool) context.audio.pool->playSound(source, repeat);
+    };
+    runtime.audio.stopBgm = [&context] {
+        if (context.audio.pool) context.audio.pool->stopBgm();
+    };
+    runtime.audio.stopSounds = [&context] {
+        if (context.audio.pool) context.audio.pool->stopSounds();
+    };
+    runtime.audio.setBgmVolume = [&context](int volume) {
+        if (context.audio.pool) context.audio.pool->setBgmVolume(volume);
+    };
+    runtime.audio.setSoundVolume = [&context](int volume) {
+        if (context.audio.pool) context.audio.pool->setSoundVolume(volume);
+    };
+    runtime.audio.sourceExists = [&context](const QString& source) {
+        return context.audio.pool && context.audio.pool->sourceExists(source);
+    };
     return runtime;
 }
 
@@ -203,7 +300,7 @@ emuera::extension::Call makeExtensionExpressionCall(
     const int count = qMax(values.size(), nodes.size());
     for (int i = 0; i < count; ++i) {
         emuera::extension::Argument argument;
-        argument.value = values.value(i);
+        argument.value = publicValue(values.value(i));
         const ExpressionNode* node = nodes.value(i);
         if (node && node->kind() == NodeKind::Variable) {
             const auto& variable = static_cast<const VariableNode&>(*node);

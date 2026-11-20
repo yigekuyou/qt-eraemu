@@ -19,9 +19,9 @@
 
 #include <QString>
 
+#include "ExtensionApi/extension_api.h"
+
 class ExtensionAstAdapter;   // 前置声明（解析期声明注入）
-class ExtensionRegistry;     // 前置声明（运行期函数表）
-struct ExtensionContext;     // 前置声明（运行期能力，只读）
 
 // ---------------------------------------------------------------------------
 // EE 扩展（单独一个头文件 = 扩展函数）
@@ -65,5 +65,6 @@ struct ExtensionContext;     // 前置声明（运行期能力，只读）
 // ---------------------------------------------------------------------------
 
 // EE 扩展登记入口（定义在 ee_extension.cpp；只由 ExtensionCatalog::install 调用）
-void registerEeExtensions(ExtensionRegistry& ext, ExtensionAstAdapter& ast,
-                          ExtensionContext& context);
+void registerEeExtensions(emuera::extension::Registrar& registrar,
+                          emuera::extension::Runtime& runtime,
+                          ExtensionAstAdapter& ast);

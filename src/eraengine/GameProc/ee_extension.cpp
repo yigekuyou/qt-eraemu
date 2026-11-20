@@ -38,8 +38,6 @@
 
 #include "ee_extension.h"
 #include "extension_ast_adapter.h"
-#include "extension_context.h"
-#include "extension_registry.h"
 #include "eraengine_log.h"   // eraTrace（EE 留痕）
 #include "variable_storage.h"
 #include "audio_pipeline_pool.h"
@@ -110,19 +108,6 @@ void eeTrimHeap() {
 //   · URL 未配置 -> 3（C# url == null || url == "" 分支）；
 //   · URL 有配置 -> 本移植**未接入网络栈**，无法取版本文件，按 C# 的失败路径
 //     记 3（C# 里这对应 catch 块）——并把原因留痕，便于将来接网络后替换。
-int updateCheck(const ExtensionContext& sv) {
-    if (sv.forbidUpdateCheck && sv.forbidUpdateCheck()) return 4;
-
-    const QString url = sv.gameBaseValue ? sv.gameBaseValue(QStringLiteral("バージョン情報URL"))
-                                         : QString();
-    if (url.isEmpty()) {
-        qCDebug(eraTrace) << "[ee-ext] UPDATECHECK: GameBase.csv 未配置「バージョン情報URL」-> RESULT=3";
-        return 3;
-    }
-    qCDebug(eraTrace) << "[ee-ext] UPDATECHECK: 已配置 URL 但本移植未接入网络栈 -> RESULT=3（C# 的失败路径）";
-    return 3;
-}
-
 // ---------------------------------------------------------------------------
 // EE 音频（C# 原版没有音频，整块能力住在扩展）------------------------------
 //
@@ -143,89 +128,88 @@ int updateCheck(const ExtensionContext& sv) {
 // ---------------------------------------------------------------------------
 constexpr quint32 kEeAudioPipelines = 10;   // 对齐 EE `Sound[10]`（4 字节无符号）
 
-QVariant audioOperand(const Operand& operand, const ExtensionContext& ctx) {
-    if (!operand.ast || !ctx.evaluateNode)
-        throw std::runtime_error("Audio operand has no load-time AST");
-    const QVariant value = ctx.evaluateNode(operand.ast.data());
-    if (!value.isValid()) throw std::runtime_error("Invalid audio operand");
-    return value;
+bool isPublicString(const QVariant& value)
+{
+    return value.isValid() && value.typeId() == QMetaType::QString;
 }
 
-bool audioPlayBgm(const LogicalLine&, const QList<Operand>& args, const ExtensionContext& ctx) {
-    if (args.isEmpty()) throw std::runtime_error("Missing PLAYBGM operand");
-    const auto source = audioOperand(args.first(), ctx);
-    if (!isStringValue(source)) throw std::runtime_error("PLAYBGM needs a string");
-    if (auto* pool = ctx.audio.pool) pool->playBgm(stringText(source));
-    return true;
+const emuera::extension::Argument& publicArgumentAt(
+    const emuera::extension::Call& call, int index)
+{
+    int actual = 0;
+    for (const auto& argument : call.arguments) {
+        if (!argument.stringLiteral && argument.raw == QLatin1String(",")) continue;
+        if (actual++ == index) return argument;
+    }
+    throw std::runtime_error("Missing extension operand");
 }
 
-bool audioPlaySound(const LogicalLine& line, const QList<Operand>&, const ExtensionContext& ctx) {
-    const auto& args = line.argument.operands;
-    if (args.isEmpty()) throw std::runtime_error("Missing PLAYSOUND operand");
-    const auto source = audioOperand(args.first(), ctx);
-    if (!isStringValue(source)) throw std::runtime_error("PLAYSOUND needs a string");
-    const auto repeat = args.size() > 1 ? audioOperand(args[1], ctx) : QVariant::fromValue<qint64>(1);
-    if (isStringValue(repeat)) throw std::runtime_error("PLAYSOUND repeat needs an integer");
-    if (auto* pool = ctx.audio.pool) pool->playSound(stringText(source), int(repeat.toLongLong()));
-    return true;
+QVariant publicArgument(const emuera::extension::Call& call,
+                        emuera::extension::Runtime& runtime, int index)
+{
+    const auto& argument = publicArgumentAt(call, index);
+    if (argument.omitted)
+        throw std::runtime_error("Missing extension operand");
+    if (argument.evaluate) return runtime.evaluate(argument);
+    if (argument.value.isValid()) return argument.value;
+    throw std::runtime_error("Extension operand has no load-time AST");
 }
 
-// STOPBGM：停止 BGM。
-bool audioStopBgm(const LogicalLine&, const QList<Operand>&, const ExtensionContext& ctx) {
-    AudioPipelinePool* pool = ctx.audio.pool;
-    if (pool) pool->stopBgm();
-    return true;
-}
+// ---------------------------------------------------------------------------
+// EE 音频 --------------------------------------------------------------------
+void registerEeAudio(emuera::extension::Registrar& registrar,
+                     emuera::extension::Runtime& runtime)
+{
+    runtime.audio.soundPipelines = kEeAudioPipelines;
 
-// STOPSOUND：停掉全部音效（EE 语义；不带资源名）。
-bool audioStopSound(const LogicalLine&, const QList<Operand>&, const ExtensionContext& ctx) {
-    AudioPipelinePool* pool = ctx.audio.pool;
-    if (pool) pool->stopSounds();
-    return true;
-}
+    registrar.registerStatement(QStringLiteral("PLAYBGM"),
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
+            const QVariant source = publicArgument(call, runtime, 0);
+            if (!isPublicString(source)) throw std::runtime_error("PLAYBGM needs a string");
+            if (runtime.audio.playBgm) runtime.audio.playBgm(source.toString());
+            return true;
+        });
+    registrar.registerStatement(QStringLiteral("PLAYSOUND"),
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
+            const QVariant source = publicArgument(call, runtime, 0);
+            if (!isPublicString(source)) throw std::runtime_error("PLAYSOUND needs a string");
+            const QVariant repeat = call.arguments.size() > 1
+                ? publicArgument(call, runtime, 1) : QVariant::fromValue<qint64>(1);
+            if (isPublicString(repeat)) throw std::runtime_error("PLAYSOUND repeat needs an integer");
+            if (runtime.audio.playSound)
+                runtime.audio.playSound(source.toString(), static_cast<int>(repeat.toLongLong()));
+            return true;
+        });
+    registrar.registerStatement(QStringLiteral("STOPBGM"),
+        [](const emuera::extension::Call&, emuera::extension::Runtime& runtime) {
+            if (runtime.audio.stopBgm) runtime.audio.stopBgm();
+            return true;
+        });
+    registrar.registerStatement(QStringLiteral("STOPSOUND"),
+        [](const emuera::extension::Call&, emuera::extension::Runtime& runtime) {
+            if (runtime.audio.stopSounds) runtime.audio.stopSounds();
+            return true;
+        });
+    registrar.registerStatement(QStringLiteral("SETBGMVOLUME"),
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
+            const QVariant value = publicArgument(call, runtime, 0);
+            if (isPublicString(value)) throw std::runtime_error("Audio volume needs an integer");
+            if (runtime.audio.setBgmVolume) runtime.audio.setBgmVolume(static_cast<int>(value.toLongLong()));
+            return true;
+        });
+    registrar.registerStatement(QStringLiteral("SETSOUNDVOLUME"),
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
+            const QVariant value = publicArgument(call, runtime, 0);
+            if (isPublicString(value)) throw std::runtime_error("Audio volume needs an integer");
+            if (runtime.audio.setSoundVolume) runtime.audio.setSoundVolume(static_cast<int>(value.toLongLong()));
+            return true;
+        });
 
-// SETBGMVOLUME / SETSOUNDVOLUME <整数式>：设置音量（EE Math.Clamp 在池内做）。
-bool audioSetVolume(const LogicalLine& line, const ExtensionContext& ctx, bool bgm) {
-    AudioPipelinePool* pool = ctx.audio.pool;
-    if (line.arguments.isEmpty()) throw std::runtime_error("Missing audio volume operand");
-    const QVariant v = audioOperand(line.arguments.first(), ctx);
-    if (isStringValue(v)) throw std::runtime_error("Audio volume needs an integer");
-    const int volume = int(v.toLongLong());
-    if (!pool) return true;
-    if (bgm) pool->setBgmVolume(volume);
-    else pool->setSoundVolume(volume);
-    return true;
-}
-
-// 音频扩展登记：声明维护数量（EE Sound[10]）+ 注册命令实现 + 式中函数 EXISTSOUND。
-void registerEeAudio(ExtensionRegistry& ext, ExtensionContext& context) {
-    const ExtensionContext& ctx = context;
-    context.audio.soundPipelines = kEeAudioPipelines;
-
-    ext.reg(QStringLiteral("PLAYBGM"),
-            [&ctx](const LogicalLine& l, const QList<Operand>& a) { return audioPlayBgm(l, a, ctx); });
-    ext.reg(QStringLiteral("PLAYSOUND"),
-            [&ctx](const LogicalLine& l, const QList<Operand>& a) { return audioPlaySound(l, a, ctx); });
-    ext.reg(QStringLiteral("STOPBGM"),
-            [&ctx](const LogicalLine& l, const QList<Operand>& a) { return audioStopBgm(l, a, ctx); });
-    ext.reg(QStringLiteral("STOPSOUND"),
-            [&ctx](const LogicalLine& l, const QList<Operand>& a) { return audioStopSound(l, a, ctx); });
-    ext.reg(QStringLiteral("SETBGMVOLUME"),
-            [&ctx](const LogicalLine& l, const QList<Operand>&) {
-                return audioSetVolume(l, ctx, true);
-            });
-    ext.reg(QStringLiteral("SETSOUNDVOLUME"),
-            [&ctx](const LogicalLine& l, const QList<Operand>&) {
-                return audioSetVolume(l, ctx, false);
-            });
-
-    // EXISTSOUND(<字符串式>)：sound 目录下是否存在该资源（0/1）。
-    // 对齐 EE ExistSoundMethod（ReturnType=long，实参 string）。
-    ext.regExpr(QStringLiteral("EXISTSOUND"), OperandType::Int, 1, 1,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            AudioPipelinePool* pool = ctx.audio.pool;
-            const QString name = a.isEmpty() ? QString() : stringText(a.at(0));
-            out = QVariant::fromValue<qint64>(pool && pool->sourceExists(name) ? 1 : 0);
+    registrar.registerExpression(QStringLiteral("EXISTSOUND"), emuera::extension::ValueType::Int, 1, 1,
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+            const QVariant value = publicArgument(call, runtime, 0);
+            const QString source = value.toString();
+            out = QVariant::fromValue<qint64>(runtime.audio.sourceExists && runtime.audio.sourceExists(source) ? 1 : 0);
             return true;
         });
 }
@@ -260,88 +244,68 @@ void registerEeGraphics(ExtensionAstAdapter& ast) {
 // 三者都经注册类 regExpr() 登记：声明（返回类型/参数个数）注入运行期扩展函数表，
 // 求值经 ExpressionEvaluator 的扩展回调转回 ExtensionRegistry::runExpression。
 // ---------------------------------------------------------------------------
-static void registerEeExpressionFunctions(ExtensionRegistry& ext, const ExtensionContext& ctx)
+static void registerEeExpressionFunctions(emuera::extension::Registrar& registrar)
 {
-    ext.regExpr(QStringLiteral("EXISTFUNCTION"), OperandType::Int, 1, 2,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const QString name = a.isEmpty() ? QString() : stringText(a.at(0));
-            const bool caseInsensitive = a.size() >= 2 && a.at(1).toLongLong() != 0;
-            const int kind = ctx.functionExists ? ctx.functionExists(name, caseInsensitive) : 0;
+    registrar.registerExpression(QStringLiteral("EXISTFUNCTION"), emuera::extension::ValueType::Int, 1, 2,
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+            const QString name = publicArgument(call, runtime, 0).toString();
+            const bool insensitive = call.arguments.size() >= 2
+                && publicArgument(call, runtime, 1).toLongLong() != 0;
+            const int kind = runtime.functionExists ? runtime.functionExists(name, insensitive) : 0;
             out = QVariant::fromValue<qint64>(kind);
             return true;
         });
-
-    ext.regExpr(QStringLiteral("GETDOINGFUNCTION"), OperandType::Str, 0, 0,
-        [&ctx](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant& out) {
-            out = ctx.doingFunction ? ctx.doingFunction() : QString();
+    registrar.registerExpression(QStringLiteral("GETDOINGFUNCTION"), emuera::extension::ValueType::Str, 0, 0,
+        [](const emuera::extension::Call&, emuera::extension::Runtime& runtime, QVariant& out) {
+            out = runtime.currentFunction ? runtime.currentFunction() : QString();
             return true;
         });
-
-    ext.regExpr(QStringLiteral("GETDISPLAYLINE"), OperandType::Str, 1, 1,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const int lineNo = a.isEmpty() ? 0 : static_cast<int>(a.at(0).toLongLong());
-            out = ctx.displayLine ? ctx.displayLine(lineNo) : QString();
+    registrar.registerExpression(QStringLiteral("GETDISPLAYLINE"), emuera::extension::ValueType::Str, 1, 1,
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+            const int line = static_cast<int>(publicArgument(call, runtime, 0).toLongLong());
+            out = runtime.displayLine ? runtime.displayLine(line) : QString();
             return true;
         });
-
-    // ---- EE 内存族（C# Creator.Method.cs:7277/7294）--------------------------------
-    // GETMEMORYUSAGE()：当前进程**工作集**字节数（C# Process.WorkingSet64）。
-    //   本移植在 Linux 上取 /proc/self/statm 的驻留页数 × 页大小（RSS，语义最接近
-    //   工作集）；其他平台回退 0（Qt 无跨平台工作集 API）。
-    ext.regExpr(QStringLiteral("GETMEMORYUSAGE"), OperandType::Int, 0, 0,
-        [](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant& out) {
+    registrar.registerExpression(QStringLiteral("GETMEMORYUSAGE"), emuera::extension::ValueType::Int, 0, 0,
+        [](const emuera::extension::Call&, emuera::extension::Runtime&, QVariant& out) {
             out = QVariant::fromValue<qint64>(eeCurrentMemoryUsage());
             return true;
         });
-
-    // CLEARMEMORY()：强制回收并返回**释放掉的字节数**
-    //   （C#：GC.Collect() 前后各取 WorkingSet64 相减）。
-    //   本移植用 glibc 的 malloc_trim(0) 把空闲堆还给 OS，再取 RSS 差值；
-    //   无 malloc_trim 的平台回退 0（语义仍成立：**没有可释放的内存**）。
-    ext.regExpr(QStringLiteral("CLEARMEMORY"), OperandType::Int, 0, 0,
-        [](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant& out) {
+    registrar.registerExpression(QStringLiteral("CLEARMEMORY"), emuera::extension::ValueType::Int, 0, 0,
+        [](const emuera::extension::Call&, emuera::extension::Runtime&, QVariant& out) {
             const qint64 before = eeCurrentMemoryUsage();
             eeTrimHeap();
             const qint64 after = eeCurrentMemoryUsage();
             out = QVariant::fromValue<qint64>(qMax<qint64>(0, before - after));
             return true;
         });
-
-    // ---- EE 文本框族（C# Creator.Method.cs:7318/7331）------------------------------
-    // GETTEXTBOX：输入框当前内容（执行时点读一次）。
-    ext.regExpr(QStringLiteral("GETTEXTBOX"), OperandType::Str, 0, 0,
-        [&ctx](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant& out) {
-            out = ctx.textboxText ? ctx.textboxText() : QString();
+    registrar.registerExpression(QStringLiteral("GETTEXTBOX"), emuera::extension::ValueType::Str, 0, 0,
+        [](const emuera::extension::Call&, emuera::extension::Runtime& runtime, QVariant& out) {
+            out = runtime.textBox ? runtime.textBox() : QString();
             return true;
         });
-    // SETTEXTBOX(s)：整体替换输入框内容，**恒返回 1**（C# ChangeTextBoxMethod）。
-    ext.regExpr(QStringLiteral("SETTEXTBOX"), OperandType::Int, 1, 1,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const QString text = a.isEmpty() ? QString() : stringText(a.at(0));
-            if (ctx.setTextbox) ctx.setTextbox(text);
-            out = QVariant::fromValue<qint64>(1);   // C# 恒 1
+    registrar.registerExpression(QStringLiteral("SETTEXTBOX"), emuera::extension::ValueType::Int, 1, 1,
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+            if (runtime.setTextBox) runtime.setTextBox(publicArgument(call, runtime, 0).toString());
+            out = QVariant::fromValue<qint64>(1);
             return true;
-        }, {"s", {}});
-
-    // ---- EE 系统输入扩展：FLOWINPUT / FLOWINPUTS（C# Creator.Method.cs:7423/7446）--
-    // FLOWINPUT(<缺省值>{, <启用>, <MesSkip 可跳过>, <强制跳过>}) -> 恒返回 0；
-    // FLOWINPUTS(<是否字符串模式>{, "<缺省字符串>"})             -> 恒返回 0。
-    // 选项写进 ProcessState 的 flowinput*（**不自动复位**），由系统层输入消费。
-    ext.regExpr(QStringLiteral("FLOWINPUT"), OperandType::Int, 1, 4,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const qint64 def = a.isEmpty() ? 0 : a.at(0).toLongLong();
-            const bool enable  = a.size() > 1 && a.at(1).toLongLong() != 0;
-            const bool canSkip = a.size() > 2 && a.at(2).toLongLong() != 0;
-            const bool forceSkip = a.size() > 3 && a.at(3).toLongLong() != 0;
-            if (ctx.setFlowInput) ctx.setFlowInput(def, enable, canSkip, forceSkip);
+        }, {QStringLiteral("s"), {}});
+    registrar.registerExpression(QStringLiteral("FLOWINPUT"), emuera::extension::ValueType::Int, 1, 4,
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+            const qint64 def = publicArgument(call, runtime, 0).toLongLong();
+            const bool enable = call.arguments.size() > 1 && publicArgument(call, runtime, 1).toLongLong() != 0;
+            const bool canSkip = call.arguments.size() > 2 && publicArgument(call, runtime, 2).toLongLong() != 0;
+            const bool forceSkip = call.arguments.size() > 3 && publicArgument(call, runtime, 3).toLongLong() != 0;
+            if (runtime.setFlowInput) runtime.setFlowInput(def, enable, canSkip, forceSkip);
             out = QVariant::fromValue<qint64>(0);
             return true;
         });
-    ext.regExpr(QStringLiteral("FLOWINPUTS"), OperandType::Int, 1, 2,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const bool isString = !a.isEmpty() && a.at(0).toLongLong() != 0;
-            const QString defStr = a.size() > 1 ? stringText(a.at(1)) : QString();
-            if (ctx.setFlowInputString) ctx.setFlowInputString(isString, defStr);
+    registrar.registerExpression(QStringLiteral("FLOWINPUTS"), emuera::extension::ValueType::Int, 1, 2,
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
+            const bool stringMode = publicArgument(call, runtime, 0).toLongLong() != 0;
+            const QString value = call.arguments.size() > 1
+                ? publicArgument(call, runtime, 1).toString() : QString();
+            if (runtime.setFlowInputString) runtime.setFlowInputString(stringMode, value);
             out = QVariant::fromValue<qint64>(0);
             return true;
         });
@@ -375,122 +339,46 @@ static void registerEeVariables(ExtensionAstAdapter& ast)
 // ---------------------------------------------------------------------------
 // EE 扩展登记（注册类构造时一次调用；默认全启用）
 // ---------------------------------------------------------------------------
-void registerEeExtensions(ExtensionRegistry& ext, ExtensionAstAdapter& ast,
-                          ExtensionContext& context)
+void registerEeExtensions(emuera::extension::Registrar& registrar,
+                          emuera::extension::Runtime& runtime,
+                          ExtensionAstAdapter& ast)
 {
-    // 运行期只读视图（lambda 只捕获这个 const 引用 —— 类型上禁止再登记）
-    const ExtensionContext& ctx = context;
-
-    // fork 专有 CSV 系统变量（DAYNAME/TIMENAME/MONEYNAME + 基础变量名表）
     registerEeVariables(ast);
-
-    // 式中函数（实现住本文件；见上）
-    registerEeExpressionFunctions(ext, ctx);
-
-    // 音频（C# 原版没有；C++ 控制 + QML 维护播放，数量由扩展登记不硬编码）
-    registerEeAudio(ext, context);
-
-    // EM 私家版拡張（GCLEAR 2/6 参：放宽核心命令的实参个数区间）
+    registerEeExpressionFunctions(registrar);
+    registerEeAudio(registrar, runtime);
     registerEeGraphics(ast);
 
-    // 存档查询的语句/表达式形式统一由核心求值器处理。
+    registrar.registerStatement(QStringLiteral("UPDATECHECK"),
+        [](const emuera::extension::Call&, emuera::extension::Runtime& runtime) {
+            int result = 3;
+            if (runtime.forbidUpdateCheck && runtime.forbidUpdateCheck()) {
+                result = 4;
+            } else if (runtime.gameBaseValue
+                       && runtime.gameBaseValue(QStringLiteral("バージョン情報URL")).isEmpty()) {
+                qCDebug(eraTrace) << "[ee-ext] UPDATECHECK: URL 未配置 -> RESULT=3";
+            }
+            if (runtime.setResult) runtime.setResult(QVariant::fromValue<qint64>(result), false);
+            return true;
+        });
 
-    // ---- UPDATECHECK：真实现（结果写 RESULT；见 updateCheck）----
-    ext.reg(QStringLiteral("UPDATECHECK"),
-            [&ctx](const LogicalLine&, const QList<Operand>&) -> bool {
-                const int result = updateCheck(ctx);
-                if (ctx.storage) {
-                    ctx.storage->setSystemVariable(QStringLiteral("RESULT"), 0, result);
-                }
-                return true;
-            });
-
-    // ---- EE 扩展命令（源: test/data/emuera_ee_cmds.txt，C# 权威源码导出）----
-    //
-    // 分两组登记（本轮的实现状态盘点）：
-    //   ① kRunnerImplemented：名字在此登记（解析期认名 + 运行期兜底桩），
-    //      **真实现住 ScriptRunner**（语句级流程/输入/内存语义，需要挂起/改
-    //      执行状态，注册类拿不到那些能力，所以在 ScriptRunner 的指令分派里）。
-    //      经 regExpr 登记过的名字不在此列（regExpr 自带解析登记）。
-    //   ② kStubs：只有名字、真实现待补全 —— 统一「留痕一次 + 跳过」，不报错。
-    //      （对齐 EE 的容错语义：未知/未实现的 EE 名字不应中断脚本。）
     static const QStringList kRunnerImplemented = {
-        // BINPUT 族（组15/35）：EE v31fix 的「只接受已按钮化值」输入
-        QStringLiteral("BINPUT"),
-        QStringLiteral("BINPUTS"),
-        QStringLiteral("ONEBINPUT"),        // BINPUT 的单字符版（C# OneInput）
-        QStringLiteral("ONEBINPUTS"),
-        // 流程控制（组12/12c/18/29）
-        QStringLiteral("FORCE_BEGIN"),      // BEGIN + force（跳过 __CAN_BEGIN__）
-        QStringLiteral("FORCE_QUIT"),       // 立即结束
-        QStringLiteral("FORCE_QUIT_AND_RESTART"),
-        QStringLiteral("QUIT_AND_RESTART"),
-        // 输入（组15）
-        QStringLiteral("INPUTANY"),         // 整数/字符串双通道输入
-        // 显示/日志（组17）
-        QStringLiteral("SKIPLOG"),          // MesSkip（MESSKIP()/WAIT 自动放行）
-        // 调用族（组14/35）：TRY 版 CALLF
-        QStringLiteral("TRYCALLF"),
+        QStringLiteral("BINPUT"), QStringLiteral("BINPUTS"), QStringLiteral("ONEBINPUT"),
+        QStringLiteral("ONEBINPUTS"), QStringLiteral("FORCE_BEGIN"), QStringLiteral("FORCE_QUIT"),
+        QStringLiteral("FORCE_QUIT_AND_RESTART"), QStringLiteral("QUIT_AND_RESTART"),
+        QStringLiteral("INPUTANY"), QStringLiteral("SKIPLOG"), QStringLiteral("TRYCALLF"),
         QStringLiteral("TRYCALLFORMF"),
     };
-    for (const QString& name : kRunnerImplemented) {
-        ext.reg(name);
-    }
+    for (const QString& name : kRunnerImplemented) registrar.registerStub(name);
 
     static const QStringList kStubs = {
-        // COLUMN 族（11 条）：EE 发行版附带的 **ERB 库 COLUMN_LIB** 的函数
-        // （作者 Enter，基于 GDRAWTEXT），不是引擎内建命令 —— 真实游戏用
-        // `CALL COLUMNCREATE, …` 调用自己附带的 ERB 实现（loader 像普通脚本一样
-        // 扫描 ERB/ 目录，引擎不必登记）；`CALL` 找不到函数就报 label not found，
-        // 与本登记无关。此处登记只为**裸写**形态（`COLUMNCREATE 0`）不报未知命令。
-        // 语义见 test/data/commands/COLUMN*.md；CALL 形态的手写回归见**组 38**
-        // （test/example/ERB/38_COLUMN_LIB.ERB + 夹具 COLUMN_LIB.ERB/ERH），
-        // 覆盖报告把它单列「ERB 库（引擎无需实现）」，不计入引擎桩完成度。
-        QStringLiteral("COLUMNBGCOLOR"),
-        QStringLiteral("COLUMNCLEAR"),
-        QStringLiteral("COLUMNCOLOR"),
-        QStringLiteral("COLUMNCREATE"),
-        QStringLiteral("COLUMNDIRECTION"),
-        QStringLiteral("COLUMNMOVE"),
-        QStringLiteral("COLUMNPRINT"),
-        QStringLiteral("COLUMNPRINTL"),
-        QStringLiteral("COLUMNPRINTW"),
-        QStringLiteral("COLUMNRESIZE"),
+        QStringLiteral("COLUMNBGCOLOR"), QStringLiteral("COLUMNCLEAR"),
+        QStringLiteral("COLUMNCOLOR"), QStringLiteral("COLUMNCREATE"),
+        QStringLiteral("COLUMNDIRECTION"), QStringLiteral("COLUMNMOVE"),
+        QStringLiteral("COLUMNPRINT"), QStringLiteral("COLUMNPRINTL"),
+        QStringLiteral("COLUMNPRINTW"), QStringLiteral("COLUMNRESIZE"),
         QStringLiteral("COLUMNWAIT"),
-        // GUI 专属（本移植暂无对应后端：背景图 / 按钮世代 / 工具提示自绘 /
-        // HTML 浮岛）。真实现需要 QML 侧能力，登记为桩以保持解析期容忍。
-        // —— 2026-10 更新：BREAKBUTTON / TOOLTIP_SETFONT / TOOLTIP_SETFONTSIZE /
-        //    TOOLTIP_CUSTOM / TOOLTIP_FORMAT / TOOLTIP_IMG / SPRITEDISPOSEALL /
-        //    SETBGIMAGE / CLEARBGIMAGE / REMOVEBGIMAGE / HTML_PRINT_ISLAND(_CLEAR)
-        //    已真实现（指令表 + ConsoleBackend 的 toolTip*/backgroundImages/
-        //    htmlIsland 属性 + GraphicsStore），不再登记桩。
-        // CALLSHARP / DT_COLUMN_OPTIONS：**已在 fork_extension.cpp 真实现**
-        // （原生插件 ABI + `DEFAULT =` 解析），不再在此登记桩 —— 避免
-        // first-wins 抢註（注册类后者会被拒绝）。
-        // 图形族里尚未实现的部分（G 系画笔/字体/虚线与 G 绘图；见 test/data/commands/
-        // GDRAWLINE.md 等）。真实现需要 Graphics 画布后端 + QML 绘制。
-        // —— 2026-10 更新：GDRAWTEXT / GDRAWLINE / GDASHSTYLE / GDRAWGWITHROTATE /
-        //    GGETFONT / GGETFONTSIZE / GGETFONTSTYLE / GGETBRUSH / GGETPEN /
-        //    GGETPENWIDTH / GGETTEXTSIZE 已在核心表真实现（GraphicsStore 的
-        //    QImage 上直接 QPainter；G 系全家族本就在核心表/GraphicsStore），
-        //    不再登记桩（fail-fast 会拒绝核心名重复注册）。
-        // 2026-11 更新：清单里曾收录的幻影名 GETTEXTSIZE（EE readme 对 GETTEXTBOX 的笔误）、
-        // OCLEARLINE、LCSVISASSI、FSTRJOIN、STRJOIN1、FTOOLTIP_SETDURATION、
-        // TINPUTAWAIT 在 C# 全树（含注释/字符串）均无出现，已连同说明文档从清单删除；
-        // 不再登记桩——写成这些名字会按「未识别的指令」报警告，与任何 Emuera 一致。
     };
-    for (const QString& name : kStubs) {
-        ext.reg(name);
-    }
-
-    // 作用域变量声明（EM/emuera.net：VARI/VARS 在当前函数里声明私有变量）。
-    // 语义见 test/data/commands/VARI.md / VARS.md；C# 由 setting.json 的
-    // UseScopedVariableInstruction 门控（默认关闭，FL3.8 显式开启）。
-    // **真正的实现在别处**：声明走 EraParseTable::registerScopedVariableLine
-    //（与 #DIM/#DIMS 同一条登记路径），初值走 ExecutionEngine 的 VARI/VARS
-    // 分支。登记用 regOpaque（不是 reg）：对齐 C# LogicalLineParser.ParseLine
-    // 的 VARI/VARS 专用分支 —— 实参整体取**原文**、不做词法；装载期的 Raw 逐
-    // token 归约只会刷「表达式无法归约: =」这类噪音（FL3.8 曾 70 条）。
-    ext.regOpaque(QStringLiteral("VARI"));
-    ext.regOpaque(QStringLiteral("VARS"));
+    for (const QString& name : kStubs) registrar.registerStub(name);
+    registrar.registerOpaque(QStringLiteral("VARI"));
+    registrar.registerOpaque(QStringLiteral("VARS"));
 }

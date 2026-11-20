@@ -11,9 +11,12 @@ build/src/eraengine/test_cli "$PWD/test/example_ext" --script 0 --frames 0 --no-
 # 单场景
 build/src/eraengine/test_cli "$PWD/test/example_ext" --script 3 --frames 0 --no-stderr-debug
 
-# ctest：跑一局 + 按 ext_commands.tsv 结算 xfail（未实现的名字打 [XFAIL]）
-ctest -R '^example_ext$'
-# 同上，手工跑：
+# 闸门（场景 + tsv xfail 结算 + 逐名文档）：test_unified 的子任务 example_ext
+./build/src/eraengine/test_unified --only example_ext
+# 或者跑整个统一入口
+ctest --test-dir build -R '^test_unified$' --output-on-failure
+
+# 手工等价命令
 python3 test/example_ext/check_ext_commands.py --cli build/src/eraengine/test_cli
 ```
 
@@ -56,7 +59,7 @@ python3 test/example_ext/collect_commands.py \
 in_scene(1=场景里调得动) / status(xfail: 原因 | ok) / note`。
 重跑只刷新 `hits` 与 `first_site`，`status` 与 `note` 保留手写内容。
 
-结算在 `check_ext_commands.py`（也就是 `ctest -R example_ext` 干的事）：
+结算在 `check_ext_commands.py`（也就是 `test_unified --only example_ext` 干的事）：
 
 - `status=xfail` 且 `in_scene=1` → 本局装载期**必须**报出这个名字，打 `[XFAIL] NAME`；
   报不出来 = 已经实现 → 打 `[XPASS]` 并**判失败**，提示把 `status` 改成 `ok`；
@@ -64,7 +67,34 @@ in_scene(1=场景里调得动) / status(xfail: 原因 | ok) / note`。
 - `status=ok` → 装载期不许再报；
 - 装载期冒出的名字不在表里 → 判失败（说明场景里多写了一条，或收集脚本没跑过）。
 
-当前结算：**32 个名字 → xfail 27、只登记 5、已实现 0**。
+当前结算：**32 个名字 → xfail 27、只登记 5、已实现 0；逐名文档 33 篇**。
+
+## 逐名文档：`ext_{命令|式中函数}_{名称}.md`
+
+每个 tsv 名字一篇（`kind=cmd+func` 的 `GETSOUNDORBGMINFO` 两篇），文件名按
+`ext_命令_<NAME>.md` / `ext_式中函数_<NAME>.md`；`kind=bare` 归「命令」。
+结构照 `test/data/commands|functions` 的篇目（类别 / 签名 / 文档来源 / 语义 / 用法 /
+源码实现 / 备注），另加两行机器可读字段：
+
+```markdown
+- **形态**：命令 | 式中函数
+- **登记**：kind=cmd hits=12 first_site=ERB/...:89 in_scene=1 status=xfail
+```
+
+- 语义**不编**：这些名字在四棵 C# 参考树里都没有实现（`BITMAP_CACHE_ENABLE` 例外，
+  它指向 `test/data/functions/BITMAP_CACHE_ENABLE.md`），能写的只有
+  `test/data/扩展/` 的登记、作者 changelog 与真实调用点；没有依据的地方标「推定」。
+- 文档由 `gen_ext_docs.py` 从 tsv 渲染（计数/首见不手抄）：
+
+```bash
+python3 test/example_ext/gen_ext_docs.py          # 写出 33 篇
+python3 test/example_ext/gen_ext_docs.py --check  # 只核对是否与 tsv 同步
+```
+
+- `check_ext_commands.py` 把文档当**夹具**核对：每行 tsv 都要有对应形态的文档、
+  不许有孤儿文档、`# name` 与「登记」行逐字段等于 tsv、四个必需章节都在；
+  另外 `in_scene=1` 的名字必须在场景 6 的非注释行里出现，`in_scene=0` 的不许出现。
+  文档漂了、场景少调一条、或 tsv 改了没重渲染，`--only example_ext` 都会红。
 
 `in_scene=0` 的 5 个为什么调不动（不是「降级」，是这一行发不出诊断）：
 
@@ -91,11 +121,12 @@ in_scene(1=场景里调得动) / status(xfail: 原因 | ok) / note`。
 | | `test/example` | `test/example_ext` |
 |---|---|---|
 | 场景数 | 32（`test/example_groups.tsv` 登记） | 6（菜单顺序即编号，无 tsv） |
-| 驱动 | `test_unified` 的 `scenes` 子任务，逐场景输入 `i N` | `check_ext_commands.py`（ctest 名 `example_ext`），输入一次 `0` |
+| 驱动 | `test_unified` 的 `scenes` 子任务，逐场景输入 `i N` | `test_unified` 的 `example_ext` 子任务 → `check_ext_commands.py`，输入一次 `0` |
 | CSV | 完整角色/常量夹具 | 只有 `GameBase.csv` + `_default.config` |
 | 装载期诊断 | 3 条登记在案（`CLEAR` / `TRYCCJUMP` 相关） | 27 条 `[XFAIL]`（场景 6 的清单，逐条对照 tsv） |
+| 逐名文档 | 无（语义在 `test/data/{commands,functions}/`） | 33 篇 `ext_{命令|式中函数}_{名称}.md`，由 tsv 渲染并当夹具核对 |
 | 断言口径 | `ASSERT_EQ`/`ASSERT_SEQ`/`ASSERT_TRUE` + `TEST_SUMMARY` | 同 |
 
 扩展**语义**的出处是 [`test/data/扩展/`](../data/扩展/)（`空位.md` 排优先级、
-`变化的命令与表达式.md` 分差异类、`test_cli筛查.md` 记实测）；本目录提供**能跑的断言**
-与**会过期的 xfail 清单**。
+`变化的命令与表达式.md` 分差异类、`test_cli筛查.md` 记实测）；本目录提供**能跑的断言**、
+**会过期的 xfail 清单**，以及每个未实现名字的**逐篇登记**（`ext_*` 文档）。

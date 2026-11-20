@@ -4,7 +4,7 @@
 //
 // 背景：脚本级断言此前散在两处，`ctest` 里只看得到 32 个场景条目和两个 python
 // 条目，而 `test/*.py` 的文档闸门（doc_smoke / 章节一致性 / 覆盖率 / 夹具角色 /
-// 已知缺陷 / 示例注解）**根本不在 ctest 里**，只能手工敲。这里把它们收成一个
+// 已知缺陷 / 示例注解 / 扩展清单 example_ext）**根本不在 ctest 里**，只能手工敲。这里把它们收成一个
 // 可执行、一个 ctest 条目：
 //
 //   ctest -R test_unified
@@ -696,7 +696,7 @@ int main(int argc, char* argv[]) {
         for (const QString& name : {QStringLiteral("doc_smoke"), QStringLiteral("doc_sections"),
                                     QStringLiteral("doc_coverage"), QStringLiteral("doc_audit"),
                                     QStringLiteral("doc_examples"), QStringLiteral("erb_fixture_roles"),
-                                    QStringLiteral("known_defects")}) {
+                                    QStringLiteral("known_defects"), QStringLiteral("example_ext")}) {
             jobs.append(NamedJob{name, []() { return Result{}; }});
         }
     }
@@ -1466,6 +1466,15 @@ int main(int argc, char* argv[]) {
             else if (script == QLatin1String("doc_examples")) arguments << QStringLiteral("test/gen_doc_examples.py") << QStringLiteral("--check");
             else if (script == QLatin1String("erb_fixture_roles")) arguments << QStringLiteral("test/check_erb_fixtures.py");
             else if (script == QLatin1String("known_defects")) arguments << QStringLiteral("test/gen_known_defects.py") << QStringLiteral("--check");
+            else if (script == QLatin1String("example_ext")) {
+                // 扩展场景：一局 test/example_ext（场景 0）+ tsv xfail 结算 + 逐名文档闸门。
+                // 自己解析 test_cli：ctest 会给 ERA_TEST_CLI，手工跑时退到同目录。
+                QString cli = qEnvironmentVariable("ERA_TEST_CLI");
+                if (cli.isEmpty())
+                    cli = QCoreApplication::applicationDirPath() + QStringLiteral("/test_cli");
+                arguments << QStringLiteral("test/example_ext/check_ext_commands.py")
+                          << QStringLiteral("--cli") << cli;
+            }
             else if (QFileInfo::exists(QStringLiteral("test/%1.py").arg(script)))
                 arguments << QStringLiteral("test/%1.py").arg(script);
             else continue;

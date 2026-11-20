@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""跑 test/example_ext 一局，按 ext_commands.tsv 结算 xfail。
+"""跑 test/example_ext 一局，按 ext_commands.tsv 结算 xfail，并核对逐名文档。
 
 口径：
   · tsv 里 status=`ok` 的名字 —— 引擎必须认得（装载期不许再报）；
@@ -10,6 +10,14 @@
 
 除 xfail 结算外，还要要求这一局自身成立：退出码 0、渲染自检无嫌疑、
 打到「★ 全部断言通过」、终态是脚本结束（Halt）。
+
+逐名文档（`ext_命令_<NAME>.md` / `ext_式中函数_<NAME>.md`）同时在这里当夹具核对：
+  · 每行 tsv 都要有对应形态的文档（cmd+func 两篇），不许有孤儿文档；
+  · `# <NAME>` 与 `- **登记**：kind=… hits=… first_site=… in_scene=… status=…`
+    必须与 tsv 逐字段一致（文档由 gen_ext_docs.py 从 tsv 渲染）；
+  · 四个必需章节（语义/用法/源码实现/备注）都在；
+  · in_scene=1 的名字必须在场景 6 的非注释行里出现，in_scene=0 的不许出现
+    （让「只登记、不调用」这个理由可执行地成立）。
 
 用法：
     python3 test/example_ext/check_ext_commands.py \
@@ -22,11 +30,24 @@ import re
 import subprocess
 import sys
 
+# 逐名文档由同目录的 gen_ext_docs.py 渲染；导入时别在仓库里留下 __pycache__。
+sys.dont_write_bytecode = True
+
 # 装载期三类诊断都指向「这个名字引擎不认」
 RE_REPORTED = re.compile(
     r"\[parse (?:warn|error)\] \S+?:(\d+):\d+: "
     r"(?:未识别的指令: |未定义的函数 |无法解析的行: )([A-Za-z0-9_]+)")
 RE_SITE = re.compile(r"\[parse (?:warn|error)\] (\S+?):(\d+):\d+: ")
+
+# 逐名文档：文件名形态 <- tsv 的 kind；cmd+func 两种形态各一篇
+DOC_FORMS = {"cmd": ["命令"], "func": ["式中函数"], "bare": ["命令"],
+             "cmd+func": ["命令", "式中函数"]}
+RE_DOC_FILE = re.compile(r"^ext_(命令|式中函数)_([A-Za-z0-9_]+)\.md$")
+RE_DOC_REG = re.compile(
+    r"^- \*\*登记\*\*：kind=(\S+) hits=(\d+) first_site=(\S+) "
+    r"in_scene=([01]) status=(xfail|ok)$", re.M)
+DOC_SECTIONS = ("## 语义", "## 用法", "## 源码实现", "## 备注")
+SCENE_FILE = os.path.join("ERB", "06_ERATW_COMMANDS.ERB")
 
 
 def read_table(path):
@@ -48,6 +69,104 @@ def read_table(path):
                 "note": cols[6] if len(cols) > 6 else "",
             })
     return rows
+
+
+def scene_calls(path):
+    """场景文件里**非注释行**出现的标识符。ERB 的 `;` 起为注释（行内同理）。"""
+    names = set()
+    with io.open(path, encoding="utf-8") as fh:
+        for line in fh:
+            code = line.split(";", 1)[0]
+            names.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", code))
+    return names
+
+
+def check_docs(here, rows, problems):
+    """逐名文档当夹具核对：存在性、命名形态、登记字段、章节、场景调用与否。"""
+    expected = {}
+    for row in rows:
+        if row["kind"] not in DOC_FORMS:
+            problems.append("tsv 的 kind=%s（%s）没有文档形态约定" % (row["kind"], row["name"]))
+            continue
+        for form in DOC_FORMS[row["kind"]]:
+            expected["ext_%s_%s.md" % (form, row["name"])] = (row, form)
+
+    actual = sorted(n for n in os.listdir(here) if RE_DOC_FILE.match(n))
+    for name in sorted(set(expected) - set(actual)):
+        problems.append("缺文档 %s（%s）" % (name, expected[name][0]["name"]))
+    for name in actual:
+        if name not in expected:
+            m = RE_DOC_FILE.match(name)
+            problems.append("孤儿文档 %s：tsv 里没有 %s 的 %s 形态"
+                            % (name, m.group(2), m.group(1)))
+
+    for name, (row, form) in sorted(expected.items()):
+        path = os.path.join(here, name)
+        if not os.path.exists(path):
+            continue
+        with io.open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        first = text.splitlines()[0].strip() if text.splitlines() else ""
+        if first != "# " + row["name"]:
+            problems.append("%s：首行不是 `# %s`" % (name, row["name"]))
+        for section in DOC_SECTIONS:
+            if section not in text:
+                problems.append("%s：缺章节 %s" % (name, section))
+        m = RE_DOC_REG.search(text)
+        if not m:
+            problems.append("%s：缺 `- **登记**：kind=… hits=… first_site=… "
+                            "in_scene=… status=…` 行" % name)
+            continue
+        want = (row["kind"], row["hits"], row["first_site"],
+                1 if row["in_scene"] else 0,
+                "ok" if not row["status"].startswith("xfail") else "xfail")
+        got = (m.group(1), m.group(2), m.group(3),
+               int(m.group(4)), m.group(5))
+        if got != want:
+            problems.append("%s：登记行与 tsv 不一致（文档 %r / tsv %r）"
+                            % (name, got, want))
+
+    scene = scene_calls(os.path.join(here, SCENE_FILE))
+    for row in rows:
+        if row["in_scene"] and row["name"] not in scene:
+            problems.append("in_scene=1 的 %s 没在 %s 的非注释行里调用"
+                            % (row["name"], SCENE_FILE))
+        if not row["in_scene"] and row["name"] in scene:
+            problems.append("in_scene=0 的 %s 不该出现在 %s（写进场景会中断脚本）"
+                            % (row["name"], SCENE_FILE))
+    return len(expected)
+
+
+def check_generated(here, tsv, problems):
+    """文档是生成物：正文必须等于 gen_ext_docs.py 从 tsv 渲染的结果。
+
+    `check_docs` 只核对登记字段与结构，改了语义正文却不重跑生成器它看不出来；
+    这一步把「文档 = 生成器的输出」也钉住（与 gen_doc_sections.py --check 同口径）。
+    """
+    sys.path.insert(0, here)
+    try:
+        import gen_ext_docs
+    except Exception as exc:                      # 生成器本身坏了也要报，不是跳过
+        problems.append("无法导入 gen_ext_docs.py：%s" % exc)
+        return 0
+    try:
+        docs = gen_ext_docs.build(tsv)
+    except SystemExit as exc:
+        problems.append("gen_ext_docs.py 拒绝生成：%s" % exc)
+        return 0
+    finally:
+        sys.path.pop(0)
+    stale = 0
+    for name, text in sorted(docs.items()):
+        path = os.path.join(here, name)
+        if not os.path.exists(path):
+            continue                              # 缺文件由 check_docs 报
+        with io.open(path, encoding="utf-8") as fh:
+            if fh.read() != text:
+                stale += 1
+                problems.append("%s：与 gen_ext_docs.py 的渲染结果不一致"
+                                "（改正文请改生成器，改完重跑）" % name)
+    return stale
 
 
 def run(cli, game):
@@ -74,8 +193,11 @@ def main():
     if not rows:
         sys.exit("表是空的：%s" % args.table)
 
-    code, out = run(args.cli, args.game)
     problems = []
+    doc_count = check_docs(here, rows, problems)
+    check_generated(here, args.table, problems)
+
+    code, out = run(args.cli, args.game)
     if code != 0:
         problems.append("test_cli 退出码 %d（--check 渲染自检或装载失败）" % code)
     if "★ 全部断言通过" not in out:
@@ -121,10 +243,11 @@ def main():
         if name not in known:
             problems.append("未登记的扩展名 %s（%s）：跑一遍 collect_commands.py" % (name, site))
 
-    print("[PASS] ext_commands %d 个名字：xfail %d、只登记 %d、实现（ok）%d"
+    print("[PASS] ext_commands %d 个名字：xfail %d、只登记 %d、实现（ok）%d；文档 %d 篇"
           % (len(rows), xfails,
              sum(1 for r in rows if not r["in_scene"]),
-             sum(1 for r in rows if not r["status"].startswith("xfail"))))
+             sum(1 for r in rows if not r["status"].startswith("xfail")),
+             doc_count))
     if problems:
         print("\n失败：")
         for p in problems:

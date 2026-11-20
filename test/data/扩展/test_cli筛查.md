@@ -230,7 +230,7 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 
 “首见”是装载告警里第一次命中的位置（相对 `ERB/`）；“现状”是它在
 [`test/example_ext/ext_commands.tsv`](../../example_ext/ext_commands.tsv) 里的登记状态
-（`xfail` = 未实现，ctest 条目 `example_ext` 会给它打 `[XFAIL]`；`in_scene=0` = 脚本里调不到、
+（`xfail` = 未实现，`test_unified --only example_ext` 会给它打 `[XFAIL]`；`in_scene=0` = 脚本里调不到、
 只登记）。这张表就是由 `collect_commands.py` 跑 `test_cli` 生成的：
 
 | 条 | 形态 | 名字 | 首见 | 现状 |
@@ -274,7 +274,7 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 `CALLSHARP` 的方法调用语法，不是名字）。清单落在
 [`ext_commands.tsv`](../../example_ext/ext_commands.tsv)，由
 [`collect_commands.py`](../../example_ext/collect_commands.py) 生成；
-`ctest -R '^example_ext$'` 每跑一次就把这 27 个名字调一遍，未实现的打 `[XFAIL]`，
+`test_unified --only example_ext` 每跑一次就把这 27 个名字调一遍，未实现的打 `[XFAIL]`，
 哪天实现了则打 `[XPASS]` **并判失败**，逼着把 `status` 改成 `ok`。
 
 ### §9 注：两处「名字有了、行为没齐」的扩展
@@ -292,7 +292,7 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 |---|---|
 | [`空位.md`](空位.md) | 每个族的**优先级**（P1 SQL / P2 制表·图层 / P3 其余）与文档补写计划 |
 | [`变化的命令与表达式.md`](变化的命令与表达式.md) | A/B/C/D 四类差异（蛇版自增 / 基线外来源未定 / 语义变化 / 设计稿未实装） |
-| `test/example_ext/`（[README](../../example_ext/README.md)） | **可执行的**扩展场景：EE + FORK 真实现逐条断言（场景 1–5）；蛇版 32 个命令名收在 `ext_commands.tsv`，未实现标 `xfail`（场景 6 + ctest 结算） |
+| `test/example_ext/`（[README](../../example_ext/README.md)） | **可执行的**扩展场景：EE + FORK 真实现逐条断言（场景 1–5）；蛇版 32 个命令名收在 `ext_commands.tsv`，未实现标 `xfail`（场景 6 + `example_ext` 子任务结算），每个名字另有逐篇 `ext_*` 文档 |
 | 本文件 | 筛查方法、未实现清单、实测数字 |
 
 复跑（改了 `src/eraengine` 的扩展表或 `ERB/` 目录之后）：
@@ -306,7 +306,7 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
     --frames 0 --no-stderr-debug > /tmp/eratw_screen.log 2>&1
 
 # 3. 扩展场景：真实现语义 + 命令清单 xfail 结算（1 秒内，进 ctest）
-ctest -R '^example_ext$'
+./build/src/eraengine/test_unified --only example_ext
 #    重新收集清单（改过 src/eraengine 的扩展表之后）：
 python3 test/example_ext/collect_commands.py --cli ./build/src/eraengine/test_cli \
     --game /tmp/logs/eratw-sub-modding --out test/example_ext/ext_commands.tsv

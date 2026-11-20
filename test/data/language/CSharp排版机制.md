@@ -200,26 +200,34 @@ calcPrintCWidth():                        // 只算一次，缓存在 printCWidt
 
 CreateTypeCString(str, alignmentRight):
     length = Encoding.GetEncoding("Shift-JIS").GetByteCount(str);   // 全角 2 字节
-    右对齐且 length < 25：左侧补 (25 - length) 个空格
+    printcLength = Config.PrintCLength;                             // 默认 25，可配置
+    右对齐且 length < printcLength：左侧补 (printcLength - length) 个空格
         量宽 → while (宽 > printCWidth && 首字符是空格) 去掉首空格
-    左对齐且 length < 26：右侧补 (26 - length) 个空格
+    左对齐且 length < printcLength + 1：右侧补 (printcLength + 1 - length) 个空格
         量宽 → while (宽 > printCWidthL && 末字符是空格) 去掉末空格
 ```
 
-- **字段宽 = 25 个半角空格的实测像素宽**，不是 25 个字符宽，也不是 25 个字节宽。
+- **字段宽 = `Config.PrintCLength` 个半角空格的实测像素宽**（默认 25），不是「N 个字符宽」，也不是「N 个字节宽」。
 - 字节数只决定先补多少空格；补完再按实际测宽修剪，所以换成比例字体（空格比半角窄）时，
-  最终留下的空格数会变，字段宽度仍锁在 `25 × 空格宽`。
+  最终留下的空格数会变，字段宽度仍锁在 `Config.PrintCLength × 空格宽`。
+- **量的是尺，不是数**：`printCWidth` 就是「N 个半角空格」这把尺的实测像素长。等宽字体（`ＭＳ ゴシック` 等，见 §一）
+  里每个半角推进 = `FontSize/2` 像素、按 §七 的定义正好 **1 格**，全角 **2 格**，于是尺长 = `N × FontSize/2` 像素，
+  像素字段退化成「补齐到 N 格」，上表的修剪循环一次也不进。只有比例字体（空格宽 ≠ 半角宽）才靠修剪把字段拉回尺长。
+- 这条退化要求**字节数 == 格数**：ASCII／半角片假名 1 字节 ↔ 1 格，汉字／假名／全角字母 2 字节 ↔ 2 格，
+  此时 `length` 恰好是内容格数，补齐量 = `N − 格数`、总宽恰 N 格（`PRINTLC` 则是先补到 N+1 再裁回 N）。
+  脱离该字族（结合字符、符号/emoji —— Shift-JIS 记账与显示格数不一致）才看得到「字节只是初始估计」这层含义：
+  抬得过头会被修剪吃掉空格，抬得不够就是**欠填**（补不回空格，只能短一格）。
 - 字体来自 `Style.Fontname`（可能被 `<font>` 覆盖），而 `printCWidth` 用 `Config.DefaultFont` 计算；
   两处字体不一致时字段宽按默认字体算，文字按样式字体画。
 - `PRINTCPERLINE`（默认 3）只是脚本侧"一行摆几列"的约定，不参与引擎排版。
 
-实测（§九.3）：25 个半角空格在 `TEXTRENDERER` 下 225px、`GRAPHICS` 量化后 224px，
+实测（§九.3，默认 N = 25）：25 个半角空格在 `TEXTRENDERER` 下 225px、`GRAPHICS` 量化后 224px，
 即字段宽约为 **12.5 个全角**（12 全角 = 216px 放得下，13 全角 = 234px 放不下）。
 两模式差 1px，只影响"补空格后修剪"的边界，3 列并排看不出差别。
 
 两树差异：经典树 `calcPrintCWidth` 里 `str += " "` 是**生效**的，所以
-`printCWidth = 25 空格宽`、`printCWidthL = 26 空格宽`、`printCWidthL2 = 27 空格宽`；
-重构树把这两行注释掉了（`EmueraConsole.Print.cs:539-544`），三者都等于 25 空格宽
+`printCWidth = N 空格宽`、`printCWidthL = (N+1) 空格宽`、`printCWidthL2 = (N+2) 空格宽`；
+重构树把这两行注释掉了（`EmueraConsole.Print.cs:539-544`），三者都等于 `N 空格宽`
 （`printCWidthL2` 在两棵树里都只赋值、无人使用，是死代码）。
 后果是**重构树的 `PRINTLC` 会比经典树多裁掉一个尾随空格**（左对齐字段窄一个半角）。
 

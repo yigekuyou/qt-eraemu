@@ -54,7 +54,7 @@ public:
 
     // 式中函数的形态（返回类型 + 实参个数区间）—— 注入运行期扩展函数表
     void declareExpression(const QString& name, OperandType ret, int minArgs, int maxArgs,
-                           ExtensionArgPatterns patterns);
+                           ExtensionArgPatterns patterns, bool numericPromotion = false);
 
     // 扩展系统变量（EE 的 DAYNAME/TIMENAME/MONEYNAME…）：size1D <= 0 不指定
     void declareVariable(const QString& name, OperandType type, int size1D = 0);

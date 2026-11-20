@@ -122,11 +122,11 @@ bool mapMatch(const QString& key, const QString& value,
 void registerMath(emuera::extension::Registrar& registrar)
 {
     const auto unary = [&registrar](const QString& name, double (*fn)(double)) {
-        registrar.registerExpression(name, ValueType::Float, 1, 1,
+        registrar.registerExpression(name, ValueType::Int, 1, 1,
             [fn](const Call& call, Runtime&, QVariant& out) {
                 out = numericUnary(call.arguments.at(0).value, fn);
                 return true;
-            });
+            }, {}, emuera::extension::ResultTypePolicy::NumericPromotion);
     };
     unary(QStringLiteral("SIN"), std::sin);
     unary(QStringLiteral("COS"), std::cos);

@@ -190,7 +190,7 @@ void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast) {
         } else if (res.isBuiltin) {
             if (res.extensionSpec) fn.setExtensionSpec(res.extensionSpec);
             else fn.setBuiltinIndex(res.builtinIndex);
-            fn.setValueType(res.returnType);
+            fn.setValueType(resolvedFunctionReturnType(res, fn.arguments()));
             if (const BuiltinFunctionSpec* spec = fn.builtinSpec()) {
                 fn.setArityError(validateBuiltinCall(*spec, fn.arguments(), &fn));
                 if ((spec->op == BuiltinOp::StrCount || spec->op == BuiltinOp::Replace)

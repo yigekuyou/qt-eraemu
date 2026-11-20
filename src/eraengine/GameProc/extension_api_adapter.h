@@ -14,7 +14,9 @@ public:
     void registerStatement(const QString& name, Statement implementation) override;
     void registerExpression(const QString& name, emuera::extension::ValueType result,
                             int minArgs, int maxArgs, Expression implementation,
-                            emuera::extension::ArgumentShape shape = {}) override;
+                            emuera::extension::ArgumentShape shape = {},
+                            emuera::extension::ResultTypePolicy resultPolicy =
+                                emuera::extension::ResultTypePolicy::Fixed) override;
     void registerStub(const QString& name) override;
     void registerOpaque(const QString& name) override;
     void registerSaveCodec(emuera::extension::SaveCodec codec) override;

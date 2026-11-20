@@ -83,8 +83,11 @@ void ExtensionApiRegistrar::registerStatement(const QString& name,
 void ExtensionApiRegistrar::registerExpression(
     const QString& name, emuera::extension::ValueType result,
     int minArgs, int maxArgs, Expression implementation,
-    emuera::extension::ArgumentShape shape)
+    emuera::extension::ArgumentShape shape,
+    emuera::extension::ResultTypePolicy resultPolicy)
 {
+    const bool numericPromotion =
+        resultPolicy == emuera::extension::ResultTypePolicy::NumericPromotion;
     m_registry.regExpr(name, internalType(result), minArgs, maxArgs,
         [name, implementation = std::move(implementation), context = &m_context]
         (const QList<QVariant>& values, const QList<const ExpressionNode*>& nodes,
@@ -93,7 +96,7 @@ void ExtensionApiRegistrar::registerExpression(
                 makeExtensionExpressionCall(name, values, nodes, *context);
             emuera::extension::Runtime runtime = makeExtensionRuntime(*context);
             return implementation(call, runtime, out);
-        }, internalShape(shape));
+        }, internalShape(shape), numericPromotion);
 }
 
 void ExtensionApiRegistrar::registerStub(const QString& name)

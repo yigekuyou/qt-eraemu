@@ -50,9 +50,11 @@ void ExtensionAstAdapter::declareFormArg(const QString& name)
 }
 
 void ExtensionAstAdapter::declareExpression(const QString& name, OperandType ret,
-                                            int minArgs, int maxArgs, ExtensionArgPatterns patterns)
+                                            int minArgs, int maxArgs, ExtensionArgPatterns patterns,
+                                            bool numericPromotion)
 {
-    AstBuilder::registerExtensionFunction(name.toUpper(), ret, minArgs, maxArgs, patterns);
+    AstBuilder::registerExtensionFunction(name.toUpper(), ret, minArgs, maxArgs, patterns,
+                                           numericPromotion);
 }
 
 // ---------------------------------------------------------------------------

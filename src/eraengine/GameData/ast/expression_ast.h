@@ -478,6 +478,11 @@ struct FunctionResolution {
     const QString& name,
     const std::function<OperandType(const QString&)>& userTypeProvider);
 
+// 扩展注册的数值函数可根据已定型实参选择 Int 或 Float 返回类型。
+[[nodiscard]] OperandType resolvedFunctionReturnType(
+    const FunctionResolution& resolution,
+    const QList<QSharedPointer<ExpressionNode>>& args);
+
 // ---------------------------------------------------------------------------
 // AST 遍历（前序深度优先）——用于解析期校验/类型回填等全局扫描。
 // ---------------------------------------------------------------------------

@@ -1424,7 +1424,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         });
         if (resolution.isUserFunction) { call.setUserFunction(true); call.setValueType(resolution.returnType); }
         else if (resolution.isBuiltin) {
-            call.setValueType(resolution.returnType);
+            call.setValueType(resolvedFunctionReturnType(resolution, arguments));
             if (resolution.extensionSpec) call.setExtensionSpec(resolution.extensionSpec);
             else call.setBuiltinIndex(resolution.builtinIndex);
         }

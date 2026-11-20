@@ -136,6 +136,11 @@ enum class ValueType : quint8 {
     Str,
 };
 
+enum class ResultTypePolicy : quint8 {
+    Fixed,
+    NumericPromotion,
+};
+
 struct ArgumentShape {
     QString defaultPattern;
     QString maxArityPattern;
@@ -160,7 +165,8 @@ public:
     virtual void registerExpression(const QString& name, ValueType result,
                                     int minArgs, int maxArgs,
                                     Expression implementation,
-                                    ArgumentShape shape = {}) = 0;
+                                    ArgumentShape shape = {},
+                                    ResultTypePolicy resultPolicy = ResultTypePolicy::Fixed) = 0;
     virtual void registerStub(const QString& name) = 0;
     virtual void registerOpaque(const QString& name) = 0;
     virtual void registerSaveCodec(SaveCodec codec) = 0;

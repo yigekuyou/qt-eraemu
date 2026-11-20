@@ -222,7 +222,7 @@ QSharedPointer<ExpressionNode> ExpressionParser::parsePrimary() {
             } else if (res.isBuiltin) {
                 if (res.extensionSpec) fn->setExtensionSpec(res.extensionSpec);
                 else fn->setBuiltinIndex(res.builtinIndex);
-                fn->setValueType(res.returnType);
+                fn->setValueType(resolvedFunctionReturnType(res, noArgs));
             } else {
                 fn->setValueType(OperandType::Unknown);
                 fn->setArityError(QStringLiteral("未定义的函数 %1").arg(token.value()));
@@ -441,7 +441,7 @@ QSharedPointer<ExpressionNode> ExpressionParser::parseFunctionCall() {
     } else if (res.isBuiltin) {
         if (res.extensionSpec) fn->setExtensionSpec(res.extensionSpec);
         else fn->setBuiltinIndex(res.builtinIndex);
-        fn->setValueType(res.returnType);
+        fn->setValueType(resolvedFunctionReturnType(res, args));
         // 解析期先做一次校验（此时变量类型多为 Unknown，类型检查宽松；
         // markLoadComplete 会在类型回填后再校验一遍）
         if (const BuiltinFunctionSpec* s = fn->builtinSpec()) {

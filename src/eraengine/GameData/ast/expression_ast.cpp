@@ -335,6 +335,19 @@ FunctionResolution resolveFunctionCall(const QString& name,
     return out;
 }
 
+OperandType resolvedFunctionReturnType(
+    const FunctionResolution& resolution,
+    const QList<QSharedPointer<ExpressionNode>>& args)
+{
+    if (!resolution.extensionSpec || !resolution.extensionSpec->numericPromotion)
+        return resolution.returnType;
+    for (const auto& arg : args) {
+        if (arg && arg->valueType() == OperandType::Float)
+            return OperandType::Float;
+    }
+    return OperandType::Int;
+}
+
 namespace {
 
 // 单个实参是否满足位置形态约束；ok=false 时写出期望/实得的说明。

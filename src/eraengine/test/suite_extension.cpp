@@ -309,6 +309,22 @@ int run_extension_registry(int argc, char* argv[]) {
                   && findBuiltinFunction("FIND_VARDATA"),
               "存档查询函数由核心函数表提供");
 
+        const auto sinInt = parseExpr(QStringLiteral("SIN(1)"));
+        const auto sinFloat = parseExpr(QStringLiteral("SIN(1.25)"));
+        const auto sinMixed = parseExpr(QStringLiteral("SIN(1 + 0.25)"));
+        const auto sinResultF = parseExpr(QStringLiteral("SIN(RESULTF)"));
+        const auto sinNested = parseExpr(QStringLiteral("SIN(SIN(1.25))"));
+        check(sinInt && sinInt->valueType() == OperandType::Int,
+              "SK 同名数学函数整数实参返回 Int");
+        check(sinFloat && sinFloat->valueType() == OperandType::Float,
+              "SK 同名数学函数浮点实参返回 Float");
+        check(sinMixed && sinMixed->valueType() == OperandType::Float,
+              "SK 同名数学函数混合数值表达式返回 Float");
+        check(sinResultF && sinResultF->valueType() == OperandType::Float,
+              "SK 同名数学函数浮点变量实参返回 Float");
+        check(sinNested && sinNested->valueType() == OperandType::Float,
+              "SK 同名数学函数嵌套调用保持 Float");
+
         VariableStorage storage;
         ExecutionEngine engine(&storage, nullptr);   // 构造 -> 注册类装入 EE 扩展 + 填服务
         ExpressionEvaluator evaluator;

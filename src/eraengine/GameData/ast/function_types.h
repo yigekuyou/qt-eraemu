@@ -167,6 +167,7 @@ struct BuiltinFunctionSpec {
     bool             canRestructure;// C# CanRestructure（常量折叠候选）
     BuiltinOp        op;            // 求值 opcode（None = 尚未实现求值）
     std::string_view maxArityPattern{}; // 可选：恰好 maxArgs 个实参时改用此形态
+    bool              numericPromotion = false; // 数值扩展按实参 Int/Float 定型
 
     [[nodiscard]] constexpr std::string_view patternFor(qsizetype count) const noexcept {
         return count == maxArgs && !maxArityPattern.empty() ? maxArityPattern : argPattern;
@@ -568,7 +569,8 @@ inline ExtensionFunctionStore& extensionFunctionStore() {
 
 // 注册（first-wins 且幂等；名字规范为大写）。
 inline void registerExtensionFunctionSpec(const std::string& upperName, OperandType ret,
-                                          int minArgs, int maxArgs, ExtensionArgPatterns patterns = {}) {
+                                          int minArgs, int maxArgs, ExtensionArgPatterns patterns = {},
+                                          bool numericPromotion = false) {
     ExtensionFunctionStore& store = extensionFunctionStore();
     if (store.specs.contains(upperName)) return;
     store.names.push_back(upperName);
@@ -581,6 +583,7 @@ inline void registerExtensionFunctionSpec(const std::string& upperName, OperandT
     spec.maxArityPattern = patterns.maxArityPattern;
     spec.canRestructure = false;
     spec.op = BuiltinOp::Extension;
+    spec.numericPromotion = numericPromotion;
     store.specs.insert_or_assign(upperName, spec);
 }
 

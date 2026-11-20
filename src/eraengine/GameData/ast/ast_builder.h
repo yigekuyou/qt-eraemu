@@ -109,8 +109,10 @@ public:
     // （function_types.h），解析期即可拿到返回类型/参数个数；求值 opcode 统一
     // BuiltinOp::Extension，实际求值住扩展侧（ExtensionDispatcher 持有的回调）。
     static void registerExtensionFunction(const QString& upperName, OperandType ret,
-                                          int minArgs, int maxArgs, ExtensionArgPatterns patterns = {}) {
-        registerExtensionFunctionSpec(upperName.toStdString(), ret, minArgs, maxArgs, patterns);
+                                          int minArgs, int maxArgs, ExtensionArgPatterns patterns = {},
+                                          bool numericPromotion = false) {
+        registerExtensionFunctionSpec(upperName.toStdString(), ret, minArgs, maxArgs, patterns,
+                                      numericPromotion);
     }
 
     // 放宽**核心命令**的实参个数区间（EM 私家版拡張：GCLEAR 2/6 参等）——

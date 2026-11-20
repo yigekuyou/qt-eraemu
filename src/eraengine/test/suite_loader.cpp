@@ -2576,6 +2576,41 @@ int run_load_contracts(int argc, char* argv[]) {
         t.setVariableStorage(&vars);
         t.setStrictLoadDiagnostics(true);
         const QStringList source{
+            QStringLiteral("#DIMF DYNAMIC TOP_LEVEL_UNKNOWN"),
+            QStringLiteral("@MAIN"),
+            QStringLiteral("#DIMF DYNAMIC UNKNOWN_DECL"),
+            QStringLiteral("RETURN"),
+        };
+        const auto built = t.buildScriptAst(QStringLiteral("unknown-decl.ERB"), source,
+                                             QStringLiteral("unknown-decl.ERB"));
+        check(t.loadScript(QStringLiteral("unknown-decl.ERB"), built, false,
+                           QStringLiteral("unknown-decl.ERB")),
+              "13) 未知变量声明指令脚本可装载");
+        t.markLoadComplete();
+        const auto unknownInstruction =
+            withCode(t.parseDiagnostics().all(), DiagCode::kSharpLine);
+        check(unknownInstruction.size() == 2
+                  && unknownInstruction.at(0).severity == DiagSeverity::Error
+                  && unknownInstruction.at(0).effect == DiagEffect::RejectLine
+                  && unknownInstruction.at(0).line == 1
+                  && unknownInstruction.at(0).message.contains(QStringLiteral("#DIMF"))
+                  && unknownInstruction.at(1).line == 3,
+              "13) 未知变量声明指令在声明行直接抛出拒绝型错误");
+        const auto* topLevelDeclaration = t.lineAt(QStringLiteral("unknown-decl.ERB"), 0);
+        const auto* declarationLine = t.lineAt(QStringLiteral("unknown-decl.ERB"), 2);
+        check(topLevelDeclaration && topLevelDeclaration->isError
+                  && declarationLine && declarationLine->isError,
+              "13) 未知变量声明行被标记为失效");
+        check(withCode(t.parseDiagnostics().all(), DiagCode::kIdentifierUndefined).isEmpty(),
+              "13) 未知变量声明路径本身不产生变量未定义错误");
+    }
+    {
+        ProcessState st;
+        VariableStorage vars;
+        EraParseTable t(&st);
+        t.setVariableStorage(&vars);
+        t.setStrictLoadDiagnostics(true);
+        const QStringList source{
             QStringLiteral("@MAIN"),
             QStringLiteral("PRINTFORMW [%FORM_MISSING%]"),
             QStringLiteral("PRINTFORMW {FORM_MISSING + 1}"),

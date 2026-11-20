@@ -1420,7 +1420,11 @@ void EraParseTable::prepareScriptDeclarations(const QString& scriptName) {
 void EraParseTable::applyDeclarationErrors(QList<LogicalLine>& lines) const {
     QHash<QString, QHash<int, QString>> errors;
     for (const auto& diagnostic : m_diagnostics.all()) {
-        if (diagnostic.code == QLatin1String(DiagCode::kDeclError)
+        const bool declarationError = diagnostic.code == QLatin1String(DiagCode::kDeclError);
+        const bool unknownDeclarationInstruction =
+            diagnostic.code == QLatin1String(DiagCode::kSharpLine)
+            && diagnostic.message.startsWith(QStringLiteral("未识别的变量声明指令 #"));
+        if ((declarationError || unknownDeclarationInstruction)
             && diagnostic.effect == DiagEffect::RejectLine)
             errors[diagnostic.file].insert(diagnostic.line, diagnostic.message);
     }

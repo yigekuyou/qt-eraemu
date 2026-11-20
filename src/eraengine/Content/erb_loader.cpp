@@ -612,6 +612,9 @@ bool ErbLoader::preRegisterDeclarations(const QStringList& files,
             if (it == scanned.constEnd()) continue;
             for (const declscan::DeclarationSite& site : it.value().scan.declarations)
                 m_parseTable->preRegisterDeclaration(site);
+            ParseDiagnostics declarationDiagnostics;
+            declscan::registerUnknownDeclarationDiagnostics(declarationDiagnostics, it.value().scan);
+            m_parseTable->addParseDiagnostics(declarationDiagnostics);
             ++processed;
             if (processed % reportEvery == 0) {
                 qInfo().noquote() << "[ErbLoader] 登记声明进行中:" << processed << "/" << files.size()

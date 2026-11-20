@@ -132,14 +132,31 @@ Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
         }
         if (t.startsWith(QLatin1Char('#'))) {
             out.segmentStartOfLine.append(segmentStart);
-            if (!isHeaderFile && !afterLabel) {
-                out.orphanSharpLines.insert(i, raw);
-                continue;   // 函数声明之外：loadScript 告警并忽略
-            }
             QString s = t.mid(1);
             int k = 0;
             while (k < s.size() && !s.at(k).isSpace()) ++k;
-            if (!classifySharpDirective(s.left(k).toUpper()).isDeclaration) continue;
+            const QString directive = s.left(k).toUpper();
+            const bool unknownDimDirective =
+                !classifySharpDirective(directive).isDeclaration
+                && directive.startsWith(QLatin1String("DIM"));
+            if (!isHeaderFile && !afterLabel) {
+                if (unknownDimDirective) {
+                    out.unknownDimDirectives.insert(i, directive);
+                    out.unknownDimDirectivePositions.insert(i, posOf(i));
+                } else {
+                    out.orphanSharpLines.insert(i, raw);
+                }
+                continue;   // 函数声明之外：loadScript 告警并忽略
+            }
+            if (!classifySharpDirective(directive).isDeclaration) {
+                // `#DIM` 族之外的 `#DIMx`（蛇版 #DIMF 等）：保留位置，
+                // 由声明登记阶段在声明行直接报告错误。
+                if (unknownDimDirective) {
+                    out.unknownDimDirectives.insert(i, directive);
+                    out.unknownDimDirectivePositions.insert(i, posOf(i));
+                }
+                continue;
+            }
             DeclarationSite site;
             site.kind = DeclarationKind::SharpDirective;
             site.rawLine = raw;
@@ -472,10 +489,25 @@ void registerDeclaration(VariableTable& variables, ParseDiagnostics& diagnostics
     variables.add(decl);
 }
 
+void registerUnknownDeclarationDiagnostics(ParseDiagnostics& diagnostics, const Scan& scan) {
+    for (auto it = scan.unknownDimDirectives.cbegin();
+         it != scan.unknownDimDirectives.cend(); ++it) {
+        const ScriptPosition position = scan.unknownDimDirectivePositions.value(it.key());
+        diagnostics.addRejectLine(
+            DiagSeverity::Error, DiagCode::kSharpLine,
+            position.filename, position.lineNumber, position.column, it.value().size(),
+            QCoreApplication::translate("ParseDiagnostics",
+                "未识别的变量声明指令 #%1")
+                .arg(it.value()),
+            QStringLiteral("#") + it.value());
+    }
+}
+
 void registerScannedDeclarations(VariableTable& variables, ParseDiagnostics& diagnostics,
                                  VariableStorage* storage, const Scan& scan) {
     for (const DeclarationSite& site : scan.declarations)
         registerDeclaration(variables, diagnostics, storage, site);
+    registerUnknownDeclarationDiagnostics(diagnostics, scan);
 }
 
 }  // namespace declscan

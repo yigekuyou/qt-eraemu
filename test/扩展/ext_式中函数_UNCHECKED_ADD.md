@@ -1,8 +1,8 @@
 # UNCHECKED_ADD
 
-> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义分两层写：
-> **文档记载**（`emuera.sk.doc` 的 Reference 页，权威）与**调用点观察**（`/tmp/logs/eratw-sub-modding` 的真实 ERB，说的是这个游戏怎么用）。
-> 两层冲突时以文档为准，冲突本身写进「备注」—— 四棵 C# 参考树里都没有实现，所以没有源码可对，只能这样摆事实。
+> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义只有一个事实源：
+> **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。
+> 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。
 
 - **类别**：式中函数
 - **形态**：式中函数
@@ -30,14 +30,9 @@
 - 同族 `UNCHECKED_SUB` / `UNCHECKED_MUL` / `UNCHECKED_NEG`。〔UNCHECKED.md 表〕
 - 文档警告：它们**不报**溢出，别拿它当普通加法。〔UNCHECKED.md §注意〕
 
-### 调用点观察（eratw 真实 ERB）
+### 文档示例（sk_examples）
 
-- C# `unchecked` 语义的加法：溢出**回绕**、不抛不告警（文档）。普通 `+`/`*` 在蛇版里被
-  SafeArithmetic 保护（溢出告警并 clamp 到 `Long.Max/Min`），所以要回绕才用这一族。
-- ⚠ **位宽有冲突**：文档说普通运算的边界是 `Long.MaxValue`/`Long.MinValue`（即 64 位），
-  而调用点那段哈希用 `& 0x7fffffff` / `/ 0x80000000`，只有 **32 位有符号回绕**才成立。
-  实现前必须实测（或按 64 位实现并接受哈希结果与 eratw 不同）。
-- 调用点只出现在一段哈希里：与 `UNCHECKED_MUL` 嵌套后 `& 0x7fffffff` 取非负。
+- `test/扩展/sk_examples/UNCHECKED_ADD.erb`：**有**（10 行，`emuera.sk.doc` 该页 `!!! example` 块的原样落盘）—— 全文见下面「用法 → 文档示例」。
 
 ## 用法
 

@@ -1,8 +1,8 @@
 # SEQUENCEINPUT
 
-> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义分两层写：
-> **文档记载**（`emuera.sk.doc` 的 Reference 页，权威）与**调用点观察**（`/tmp/logs/eratw-sub-modding` 的真实 ERB，说的是这个游戏怎么用）。
-> 两层冲突时以文档为准，冲突本身写进「备注」—— 四棵 C# 参考树里都没有实现，所以没有源码可对，只能这样摆事实。
+> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义只有一个事实源：
+> **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。
+> 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。
 
 - **类别**：命令
 - **形态**：命令
@@ -30,12 +30,9 @@
 - `WaitInput` 与 `WaitInputNoFocus`（NF 后缀命令）**都生效**。〔SEQUENCEINPUT.md〕
 - `CanRestructure=false`：不参与常量折叠（所以别指望编译期求值）。〔SEQUENCEINPUT.md §注意〕
 
-### 调用点观察（eratw 真实 ERB）
+### 文档示例（sk_examples）
 
-- 一次送入**多条输入**：文档确认 `\n` 会分段，每段各对应**一次**输入等待（唯一调用点送
-  `"-1"` + 一段宏预设文本，正好是两次输入）；`\e` 被识别成 MesSkip（跳过等待）。
-- 返回恒 `0`；`WaitInput` 与 `WaitInputNoFocus`（NF 后缀）都生效；`CanRestructure=false`，
-  不参与常量折叠。
+- `test/扩展/sk_examples/SEQUENCEINPUT.erb`：**没有** —— 文档页 `docs/Reference/SEQUENCEINPUT.md` 没有 `!!! example` 块（`extract_sk_docs.py` 提取不到示例），这一篇只剩签名与参数表，示例不编造。
 
 ## 用法
 

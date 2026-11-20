@@ -1,8 +1,8 @@
 # SQL_CONNECT
 
-> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义分两层写：
-> **文档记载**（`emuera.sk.doc` 的 Reference 页，权威）与**调用点观察**（`/tmp/logs/eratw-sub-modding` 的真实 ERB，说的是这个游戏怎么用）。
-> 两层冲突时以文档为准，冲突本身写进「备注」—— 四棵 C# 参考树里都没有实现，所以没有源码可对，只能这样摆事实。
+> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义只有一个事实源：
+> **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。
+> 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。
 
 - **类别**：命令
 - **形态**：命令
@@ -33,15 +33,9 @@
   回标题画面 / `RESETDATA` 时全部连接自动关闭。〔SQL_CONNECT.md §注意〕
 - 文档没写：连不上时的错误形态、同名重复 `SQL_CONNECT` 的连接串会不会被换掉。
 
-### 调用点观察（eratw 真实 ERB）
+### 文档示例（sk_examples）
 
-- 给一个**命名连接**登记 SQLite 数据源；后续 `SQL_*` 的第一个参数就是这个名字。
-  真实目录里连接串固定写成 `"Data Source=plugins/<库>.db"`（`qol_data` /
-  `qol_card` / `portrait_map` / `img_index` 四个库）。
-- `qol_db.ERB:61` 只给名字不给连接串 —— 文档说省略 `connectionString` 就是**内存库**
-  （`Data Source=:memory:`），所以那一处连的是临时库（同名连接已存在时也返回 1）。
-- 同名连接在 `qol_card.ERB:49` 与 `:159` 各调一次：返回 1 不代表「新开」，文档说同名已存在也返 1。
-- 所有调用点都是语句形态、都不看返回值；文档给了返回值（成功 1、失败抛错）。
+- `test/扩展/sk_examples/SQL_CONNECT.erb`：**有**（22 行，`emuera.sk.doc` 该页 `!!! example` 块的原样落盘）—— 全文见下面「用法 → 文档示例」。
 
 ## 用法
 

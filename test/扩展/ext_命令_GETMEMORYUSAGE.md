@@ -1,15 +1,15 @@
 # GETMEMORYUSAGE
 
-> 来源范围：本文说的是**本移植**（`src/eraengine`）的状态。语义分两层写：
-> **文档记载**（`emuera.sk.doc` 的 Reference 页，权威）与**调用点观察**（`/tmp/logs/eratw-sub-modding` 的真实 ERB，说的是这个游戏怎么用）。
-> 两层冲突时以文档为准，冲突本身写进「备注」—— 四棵 C# 参考树里都没有实现，所以没有源码可对，只能这样摆事实。
+> 来源范围：本文说的是**本移植**（`src/eraengine`）的状态。语义只有一个事实源：
+> **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。
+> 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。
 
 - **类别**：命令
 - **形态**：命令
 - **归属**：蛇版新增（类 A：作者 changelog 明写新增，基线无此名）
 - **签名**：
   - （文档无签名记录）
-- **文档来源**：`test/data/{commands,functions}/` 与 `emuera.sk.doc` **都没有**这篇名字（`emuera.em` 等四棵 C# 树亦无实现）；依据只剩 `test/data/扩展/` 的登记与真实调用点。
+- **文档来源**：`test/data/{commands,functions}/` 与 `emuera.sk.doc` **都没有**这篇名字（`emuera.em` 等四棵 C# 树亦无实现）；依据只剩 `test/data/扩展/` 的登记与 `sk_examples/`。
 - **登记**：kind=cmd hits=0 first_site=doc:- in_scene=0 status=ok
 - **测试**：**不在场景里调用** —— 文档未收录（名单表有、没有专页）；eratw 零调用。只在本表登记，结算时打 `[SKIP]`。
 
@@ -17,13 +17,13 @@
 
 ### 文档记载（emuera.sk.doc）
 
-**emuera.sk.doc 没有这一页。** 下面的语义没有文档可引，只能来自调用点与`test/data/扩展/` 的登记（这就是早先标「推定」的原因）。
+**emuera.sk.doc 没有这一页。** 下面的语义没有文档可引，只剩 `test/data/扩展/` 的登记（这就是早先标「推定」的原因）。
 
 - 无（文档未收录这个名字）。
 
-### 调用点观察（eratw 真实 ERB）
+### 文档示例（sk_examples）
 
-- 真实目录里**一次都没调用过** —— 这一篇的存在理由是「同一族里缺的那几个」：只看 eratw 的命中数会漏，实现时必须一起补。
+- `test/扩展/sk_examples/GETMEMORYUSAGE.erb`：**没有** —— `emuera.sk.doc` 没有这一页（名单表有名字、没有专页），自然也没有示例。
 
 ## 用法
 

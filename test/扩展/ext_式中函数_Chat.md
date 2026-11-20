@@ -1,8 +1,8 @@
 # Chat
 
-> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义分两层写：
-> **文档记载**（`emuera.sk.doc` 的 Reference 页，权威）与**调用点观察**（`/tmp/logs/eratw-sub-modding` 的真实 ERB，说的是这个游戏怎么用）。
-> 两层冲突时以文档为准，冲突本身写进「备注」—— 四棵 C# 参考树里都没有实现，所以没有源码可对，只能这样摆事实。
+> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义只有一个事实源：
+> **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。
+> 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。
 
 - **类别**：式中函数
 - **形态**：式中函数
@@ -10,7 +10,7 @@
 - **签名**：
   - `CALLSHARP Chat(<返回信息>, <返回对话>)`
   - `CALLSHARP Chat(<返回信息>, <对话次数>, <返回对话>, <选择支1..3>, <评分1..3>)`
-- **文档来源**：`test/data/{commands,functions}/` 与 `emuera.sk.doc` **都没有**这篇名字（`emuera.em` 等四棵 C# 树亦无实现）；依据只剩 `test/data/扩展/` 的登记与真实调用点。
+- **文档来源**：`test/data/{commands,functions}/` 与 `emuera.sk.doc` **都没有**这篇名字（`emuera.em` 等四棵 C# 树亦无实现）；依据只剩 `test/data/扩展/` 的登记与 `sk_examples/`。
 - **登记**：kind=func hits=1 first_site=ERB/DLC/AI对话补丁/对话调用.erb:36 in_scene=0 status=xfail
 - **测试**：**不在场景里调用** —— CALLSHARP 方法调用语法未实现，同上。只在本表登记，结算时打 `[SKIP]`。
 
@@ -18,16 +18,13 @@
 
 ### 文档记载（emuera.sk.doc）
 
-**emuera.sk.doc 没有这一页。** 下面的语义没有文档可引，只能来自调用点与`test/data/扩展/` 的登记（这就是早先标「推定」的原因）。
+**emuera.sk.doc 没有这一页。** 下面的语义没有文档可引，只剩 `test/data/扩展/` 的登记（这就是早先标「推定」的原因）。
 
 - 无（文档未收录这个名字）。
 
-### 调用点观察（eratw 真实 ERB）
+### 文档示例（sk_examples）
 
-- 同样是 `ChatCallSharp.dll` 的插件方法，不是引擎名。
-- 两参形态：拿一段对话返回信息，写回对话串；9 参形态（`:53`）额外带对话次数、
-  三个选择支与三个评分，用于多轮/带选项的对话（参数含义推定自实参名）。
-- 本移植的报错与 `ModelSet` 相同：缺 `CALLSHARP` 方法调用语法，不是缺名字。
+- `test/扩展/sk_examples/Chat.erb`：**没有** —— `emuera.sk.doc` 没有这一页（名单表有名字、没有专页），自然也没有示例。
 
 ## 用法
 

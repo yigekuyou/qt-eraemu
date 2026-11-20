@@ -1,8 +1,8 @@
 # SQL_EXECUTE_NONQUERY
 
-> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义分两层写：
-> **文档记载**（`emuera.sk.doc` 的 Reference 页，权威）与**调用点观察**（`/tmp/logs/eratw-sub-modding` 的真实 ERB，说的是这个游戏怎么用）。
-> 两层冲突时以文档为准，冲突本身写进「备注」—— 四棵 C# 参考树里都没有实现，所以没有源码可对，只能这样摆事实。
+> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义只有一个事实源：
+> **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。
+> 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。
 
 - **类别**：命令
 - **形态**：命令
@@ -30,13 +30,9 @@
   `SQL_P_EXECUTE_*` 系（`@0,@1…`），否则就是自己拼串。〔SQL_EXECUTE.md §注意〕
 - 文档没说这条命令能不能当式中函数：hint 写「命令、式中関数両方対応」。
 
-### 调用点观察（eratw 真实 ERB）
+### 文档示例（sk_examples）
 
-- 执行**不返回结果集**的 SQL：`CREATE TABLE` / `INSERT` / `BEGIN TRANSACTION` /
-  `COMMIT` 等。连接名第一参数，SQL 第二参数。
-- 调用点的 SQL 多用 `@"…"` FORM 串拼表名/数值（ERB 侧展开，不是参数绑定），
-  也见纯字面量。
-- 语句形态，返回值未使用。
+- `test/扩展/sk_examples/SQL_EXECUTE_NONQUERY.erb`：**有**（25 行，`emuera.sk.doc` 该页 `!!! example` 块的原样落盘）—— 全文见下面「用法 → 文档示例」。
 
 ## 用法
 

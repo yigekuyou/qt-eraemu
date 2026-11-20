@@ -1,8 +1,8 @@
 # SQL_P_EXECUTE_READER
 
-> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义分两层写：
-> **文档记载**（`emuera.sk.doc` 的 Reference 页，权威）与**调用点观察**（`/tmp/logs/eratw-sub-modding` 的真实 ERB，说的是这个游戏怎么用）。
-> 两层冲突时以文档为准，冲突本身写进「备注」—— 四棵 C# 参考树里都没有实现，所以没有源码可对，只能这样摆事实。
+> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义只有一个事实源：
+> **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。
+> 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。
 
 - **类别**：式中函数
 - **形态**：式中函数
@@ -28,10 +28,9 @@
 - 绑定规则与 `SQL_P_EXECUTE_NONQUERY` 相同：`@0,@1…` 按位置、值全按字符串。〔SQL_PARAM.md〕
 - 例：`SELECT * FROM users WHERE age > @0` + `"26"`。〔SQL_PARAM.md 例〕
 
-### 调用点观察（eratw 真实 ERB）
+### 文档示例（sk_examples）
 
-- 参数化游标：`@0,@1…` 按位置绑定；实参在调用点统一用 `TOSTR(...)` 转成串。
-- 返回游标句柄，后续同样走 `SQL_READER_*`。
+- `test/扩展/sk_examples/SQL_P_EXECUTE_READER.erb`：**有**（22 行，`emuera.sk.doc` 该页 `!!! example` 块的原样落盘）—— 全文见下面「用法 → 文档示例」。
 
 ## 用法
 

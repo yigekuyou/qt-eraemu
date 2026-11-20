@@ -16,12 +16,13 @@
   · `doc_facts.py`      → 文档正文的**散文转录**（规格、参数表含义、返回码、Skia 变更），
     每条带〔页名〕出处；另有 `CONFLICTS` 记「文档 vs eratw 写法」的真冲突。
 
-语义因此分两层渲染：「### 文档记载」（权威）在前，「### 调用点观察」（这个游戏怎么用）
-在后；冲突在「## 备注」里用 ⚠ 标出。四棵 C# 参考树里都没有这些名字，所以没有源码可引 ——
-这也是为什么文档层必须单独存在，而不是把两者混成一段「推定」。
+语义只用文档：`## 语义` 下先「### 文档记载」（签名/参数/返回/形态，权威），再
+「### 文档示例（sk_examples）」—— 这里只回答「文档给没给 example」，有就指向「用法」，没有就
+直说没有。eratw 的调用点不再当语义来源（它只说明那个游戏怎么用，不构成规格）；文档与 eratw
+写法真冲突的地方在「## 备注」里用 ⚠ 标出。四棵 C# 参考树里都没有这些名字，所以没有源码可引。
 
-「用法」至少三段：场景里那一行 + 最短调用 + 文档示例 + 真实上下文（有的话），
-真实片段一律注明 `文件:行`。本移植**装载期就报未识别**，所以都标「不能直接跑」，
+「用法」至少三段：场景里那一行 + 最短调用（eratw 摘录）+ 文档示例 + 真实上下文
+（有的话），真实片段一律注明 `文件:行`。本移植**装载期就报未识别**，所以都标「不能直接跑」，
 不冒充可执行示例（`test/data/**` 的 erb 块会被 gen_doc_examples.py 收进场景 21，
 本目录不在其扫描范围）。
 
@@ -70,22 +71,13 @@ KLASS_EXTRA = {
 FORM = {"cmd": "命令", "func": "式中函数", "bare": "命令", "cmd+func": "命令 + 式中函数"}
 
 # ---------------------------------------------------------------------------
-# 元数据：语义与调用点。计数/首见不写在这里 —— 由 tsv 渲染。
+# 元数据：签名与用法摘录。计数/首见不写在这里 —— 由 tsv 渲染。
 # ---------------------------------------------------------------------------
 ENTRIES = [
     dict(
         name="SQL_CONNECT", form="cmd", klass="A",
         sig=["`SQL_CONNECT <连接名>, <连接字符串>`",
              "`SQL_CONNECT <连接名>`（省略连接串）"],
-        semantics="""
-- 给一个**命名连接**登记 SQLite 数据源；后续 `SQL_*` 的第一个参数就是这个名字。
-  真实目录里连接串固定写成 `"Data Source=plugins/<库>.db"`（`qol_data` /
-  `qol_card` / `portrait_map` / `img_index` 四个库）。
-- `qol_db.ERB:61` 只给名字不给连接串 —— 文档说省略 `connectionString` 就是**内存库**
-  （`Data Source=:memory:`），所以那一处连的是临时库（同名连接已存在时也返回 1）。
-- 同名连接在 `qol_card.ERB:49` 与 `:159` 各调一次：返回 1 不代表「新开」，文档说同名已存在也返 1。
-- 所有调用点都是语句形态、都不看返回值；文档给了返回值（成功 1、失败抛错）。
-""",
         usage=("""SQL_CONNECT "QOL_CARD", "Data Source=plugins/qol_card.db"
 SQL_CONNECT "TR_DB\"""", "ERB/魔改内容/qol/qol_card.ERB:49、ERB/魔改内容/qol/qol_db.ERB:61"),
         notes=["SQL 族 15 个名字在真实目录约 422 处调用，是本目录最大的一块空位（`空位.md` P1）。",
@@ -94,13 +86,6 @@ SQL_CONNECT "TR_DB\"""", "ERB/魔改内容/qol/qol_card.ERB:49、ERB/魔改内�
     dict(
         name="SQL_EXECUTE_NONQUERY", form="cmd", klass="A",
         sig=["`SQL_EXECUTE_NONQUERY <连接名>, <SQL>`"],
-        semantics="""
-- 执行**不返回结果集**的 SQL：`CREATE TABLE` / `INSERT` / `BEGIN TRANSACTION` /
-  `COMMIT` 等。连接名第一参数，SQL 第二参数。
-- 调用点的 SQL 多用 `@"…"` FORM 串拼表名/数值（ERB 侧展开，不是参数绑定），
-  也见纯字面量。
-- 语句形态，返回值未使用。
-""",
         usage=("""SQL_EXECUTE_NONQUERY "QOL_DISH_DB", "BEGIN TRANSACTION"
 SQL_EXECUTE_NONQUERY "QOL_DISH_DB", @"CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT)\"""",
                "ERB/魔改内容/qol/qol_PHARMACY.ERB:208、:92"),
@@ -109,13 +94,6 @@ SQL_EXECUTE_NONQUERY "QOL_DISH_DB", @"CREATE TABLE IF NOT EXISTS _meta (key TEXT
     dict(
         name="SQL_P_EXECUTE_NONQUERY", form="cmd", klass="A",
         sig=["`SQL_P_EXECUTE_NONQUERY <连接名>, <SQL>, <绑定值>…`（`@0,@1…`）"],
-        semantics="""
-- 参数化的 `SQL_EXECUTE_NONQUERY`：SQL 里的 `@0,@1…` 由后续实参绑定
-  （蛇版 2026-04-26「SQL 参数化绑定 + 转义」）。
-- 真实调用点全部写 `@"…{VAR}…"`，那是 ERB 侧 FORM 展开后再把整条 SQL 传进去；
-  与 `@0` 绑定并存（同一批文件里两种写法都有），不能因为看到 `{}` 就判定它不是 P 版。
-- 语句形态，返回值未使用。
-""",
         usage=("""; 真实写法（FORM 展开）
 SQL_P_EXECUTE_NONQUERY "QOL_DISH_DB", @"INSERT INTO _meta (key, value) VALUES ('pharma_schema_version', '{NOW_VERSION}')"
 ; 按参数化语义的等价写法（推定）
@@ -127,11 +105,6 @@ SQL_P_EXECUTE_NONQUERY "QOL_DISH_DB", "INSERT INTO _meta (key, value) VALUES ('p
     dict(
         name="SQL_EXECUTE_READER", form="func", klass="A",
         sig=["`SQL_EXECUTE_READER(<连接名>, <SQL>)` → 游标句柄（整数）"],
-        semantics="""
-- 执行查询，返回一个**游标句柄**（整数，存普通变量），交给 `SQL_READER_*` 消费。
-- 标准用法是 `WHILE SQL_READER_READ(reader)` 逐行读，读完 `SQL_READER_CLOSE`。
-- 句柄本身没有类型，能当整数存进普通变量（`reader = …`）。
-""",
         usage=("""reader = SQL_EXECUTE_READER("QOL_DISH_DB", "SELECT item_id, types FROM QOL_ITEM_DB ORDER BY item_id")
 WHILE SQL_READER_READ(reader)
 	; SQL_READER_GET_LONG / _GET_STRING / _ISNULL 取列
@@ -144,10 +117,6 @@ SQL_READER_CLOSE reader""",
     dict(
         name="SQL_P_EXECUTE_READER", form="func", klass="A",
         sig=["`SQL_P_EXECUTE_READER(<连接名>, <SQL>, <绑定值>…)` → 游标句柄"],
-        semantics="""
-- 参数化游标：`@0,@1…` 按位置绑定；实参在调用点统一用 `TOSTR(...)` 转成串。
-- 返回游标句柄，后续同样走 `SQL_READER_*`。
-""",
         usage=("""L_READER = SQL_P_EXECUTE_READER(GRAPH_DB_NAME, "SELECT from_node, to_node FROM GRAPH_EDGE WHERE map_id = @0 AND can_move = 1", TOSTR(MAPID))""",
                "ERB/魔改内容/qol/qol_graph_init.ERB:181；同形见 ERB/DLC/实用设置补丁/CharaImg_GroupIndex.ERB:298"),
         notes=["绑定值个数与 SQL 里 `@N` 个数不一致时的行为无依据（推定：报错或全 NULL，实现前需定）。"],
@@ -155,10 +124,6 @@ SQL_READER_CLOSE reader""",
     dict(
         name="SQL_EXECUTE_SCALAR_STRING", form="func", klass="A",
         sig=["`SQL_EXECUTE_SCALAR_STRING(<连接名>, <SQL>)` → 字符串"],
-        semantics="""
-- 单值查询：取第一行第一列，按**字符串**返回。
-- 调用点全部是 `'=`（字符串赋值）或 `RETURNF`。
-""",
         usage=("""TR_RESULT '= SQL_EXECUTE_SCALAR_STRING("TR_DB", @"SELECT v FROM CSV_MAP WHERE k = '%SAFE_NAME%';")""",
                "ERB/魔改内容/TRANSLATION/CSV.ERB:9；同形 4 处"),
         notes=["无结果行时返回空串还是报错无依据。"],
@@ -166,10 +131,6 @@ SQL_READER_CLOSE reader""",
     dict(
         name="SQL_READER_READ", form="func", klass="A",
         sig=["`SQL_READER_READ(<游标句柄>)` → 0/1"],
-        semantics="""
-- 游标前进一行；成功返回非 0，越过末行返回 0 —— 所以直接写在 `WHILE` 条件里。
-- 首次调用即可读到第一行（调用点没有「先 READ 再取列」的额外动作）。
-""",
         usage=("""WHILE SQL_READER_READ(reader)
 	L_ID = SQL_READER_GET_LONG(reader, 0)
 WEND""",
@@ -179,11 +140,6 @@ WEND""",
     dict(
         name="SQL_READER_GET_LONG", form="func", klass="A",
         sig=["`SQL_READER_GET_LONG(<游标句柄>, <列号>)` → 整数"],
-        semantics="""
-- 取**当前行**第 N 列（列号 0 起）的整数；文档规定判 NULL 要用 `SQL_READER_ISNULL` 先问，
-  `GET_LONG` 遇 NULL 返回什么它没写。
-- 真实目录里 74 处调用，是 SQL 族里最频繁的一条。
-""",
         usage=("""L_CHARA = SQL_READER_GET_LONG(L_READER, 0)
 L_POS   = SQL_READER_GET_LONG(L_READER, 1)""",
                "ERB/DLC/实用设置补丁/CharaImg_GroupIndex.ERB:300-301"),
@@ -192,10 +148,6 @@ L_POS   = SQL_READER_GET_LONG(L_READER, 1)""",
     dict(
         name="SQL_READER_GET_STRING", form="func", klass="A",
         sig=["`SQL_READER_GET_STRING(<游标句柄>, <列号>)` → 字符串"],
-        semantics="""
-- 取当前行第 N 列（0 起）的字符串。
-- 可嵌在 `PRINTFORM` 的 `%…%` 里直接输出，也可 `'=` 赋值。
-""",
         usage=("""PRINTFORM Cond:%SQL_READER_GET_STRING(reader, COL_META_COND_TYPE)%
 CARD_EFFECT_FUNCS:L_ID '= SQL_READER_GET_STRING(L_READER, 1)""",
                "ERB/魔改内容/qol/qol_PHARMACY.ERB:1086、ERB/魔改内容/qol/qol_card.ERB:84"),
@@ -204,9 +156,6 @@ CARD_EFFECT_FUNCS:L_ID '= SQL_READER_GET_STRING(L_READER, 1)""",
     dict(
         name="SQL_READER_ISNULL", form="func", klass="A",
         sig=["`SQL_READER_ISNULL(<游标句柄>, <列号>)` → 0/1"],
-        semantics="""
-- 判断当前行第 N 列是否 NULL；调用点都配 `SIF` 用：真则跳过后面的取值。
-""",
         usage=("""SIF SQL_READER_ISNULL(reader, COL_ITEM_ID)
 	SIF SQL_READER_ISNULL(reader, COL_ITEM_NAME)""",
                "ERB/魔改内容/qol/qol_item.ERB:530-531"),
@@ -215,10 +164,6 @@ CARD_EFFECT_FUNCS:L_ID '= SQL_READER_GET_STRING(L_READER, 1)""",
     dict(
         name="SQL_READER_CLOSE", form="cmd", klass="A",
         sig=["`SQL_READER_CLOSE <游标句柄>`"],
-        semantics="""
-- 关闭游标、释放句柄。语句形态，无返回值使用。
-- 调用点都在 `WEND` 之后，与 `SQL_EXECUTE_READER`/`SQL_P_EXECUTE_READER` 成对。
-""",
         usage=("""SQL_READER_CLOSE L_READER""",
                "ERB/DLC/实用设置补丁/CharaImg_GroupIndex.ERB:309；同形见 ERB/魔改内容/qol/qol_PHARMACY.ERB:1071"),
         notes=["重复关闭、关闭已越界游标的行为无依据。"],
@@ -226,10 +171,6 @@ CARD_EFFECT_FUNCS:L_ID '= SQL_READER_GET_STRING(L_READER, 1)""",
     dict(
         name="SQL_IMPORT_MAP_XML", form="cmd", klass="A",
         sig=["`SQL_IMPORT_MAP_XML <连接名>, <MAP 名>, <XML 路径>`"],
-        semantics="""
-- 把 XML 导入到指定 MAP（三参数：连接名、MAP 名、文件路径）。
-- 真实用途是汉化词表：`tw_csv_chs.xml` → `CSV_MAP`，`tw_taste_chs.xml` → `TASTE_MAP`。
-""",
         usage=("""SQL_IMPORT_MAP_XML "TR_DB", "CSV_MAP", "plugins/tw_csv_chs.xml"
 SQL_IMPORT_MAP_XML "TR_DB", "TASTE_MAP", "plugins/tw_taste_chs.xml\"""",
                "ERB/魔改内容/qol/qol_db.ERB:62-63"),
@@ -240,10 +181,6 @@ SQL_IMPORT_MAP_XML "TR_DB", "TASTE_MAP", "plugins/tw_taste_chs.xml\"""",
     dict(
         name="SQL_P_EXECUTE_SCALAR_LONG", form="func", klass="A",
         sig=["`SQL_P_EXECUTE_SCALAR_LONG(<连接名>, <SQL>, <绑定值>…)` → 整数"],
-        semantics="""
-- 参数化单值查询，按整数返回；`@0,@1…` 按位置绑定，实参多用 `TOSTR(...)`。
-- 调用点用于取尺寸/数量一类小整数（`size_a`、`amount`、`water`）。
-""",
         usage=("""LOCAL = SQL_P_EXECUTE_SCALAR_LONG("QOL_DISH_DB", "SELECT size_a FROM QOL_FISH_DB WHERE fish_id = @0", TOSTR(评鱼种))""",
                "ERB/DLC/生活系统大修/生活系统_隙间渔获.ERB:308"),
         notes=["实参既然都 `TOSTR`，绑定层显然是按字符串传的；整型列怎么转回整数（截断/四舍五入）无依据。"],
@@ -251,10 +188,6 @@ SQL_IMPORT_MAP_XML "TR_DB", "TASTE_MAP", "plugins/tw_taste_chs.xml\"""",
     dict(
         name="SQL_P_EXECUTE_SCALAR_STRING", form="func", klass="A",
         sig=["`SQL_P_EXECUTE_SCALAR_STRING(<连接名>, <SQL>, <绑定值>…)` → 字符串"],
-        semantics="""
-- 参数化的 `SQL_EXECUTE_SCALAR_STRING`：单值、按字符串返回。
-- 调用点全部 `'=` 赋给字符串变量/局部字符串。
-""",
         usage=("""LOCALS '= SQL_P_EXECUTE_SCALAR_STRING("QOL_DISH_DB", "SELECT value FROM _meta WHERE key = 'pharma_schema_version'")""",
                "ERB/魔改内容/qol/qol_PHARMACY.ERB:93；带绑定值见同文件 :385"),
         notes=["无绑定值也合法（真实调用点就是两参数）。"],
@@ -263,14 +196,6 @@ SQL_IMPORT_MAP_XML "TR_DB", "TASTE_MAP", "plugins/tw_taste_chs.xml\"""",
         name="GETSOUNDORBGMINFO", form="cmd", klass="A",
         sig=["`GETSOUNDORBGMINFO <通道>, <信息类>`（语句，结果写 `RESULT:0`）",
              "`GETSOUNDORBGMINFO <通道>`（语句，`RESULT:0..4` 一次写全）"],
-        semantics="""
-- 读取 SOUND 通道或 BGM 通道的播放状态；命令 / 行内函数两种写法均有效
-  （`画蛇又添足版自改emuera相关说明.txt`「GETSOUNDORBGMINFO(新增)」）。
-- 第二参数 1..5：1 音频总长度、2 当前播放进度、3 是否在放、4 音量、5 速度。
-  省略第二参数时 `RESULT:0..4` 依次写这五项。
-- 第一参数是 SOUND 通道号 0..9；**`-1` = BGM 通道**（文档明写；changelog 只写了 SOUND，
-  `-1` 这件事是文档补上的，调用点里也确实紧跟 `BGM_PLAY`）。
-""",
         usage=("""GETSOUNDORBGMINFO -1,(ARG+1)
 
 L_总时长 = GETSOUNDORBGMINFO(-1,1)
@@ -283,11 +208,6 @@ L_播放中 = GETSOUNDORBGMINFO(-1,3)""",
         name="GETSOUNDORBGMINFO", form="func", klass="A",
         sig=["`GETSOUNDORBGMINFO(<通道>, <信息类>)` → 整数",
              "`GETSOUNDORBGMINFO(<通道>)` → 整数，同时写 `RESULT:0..4`"],
-        semantics="""
-- 函数形态返回所请求的那一项。第二参数**省略时**：文档说 `RESULT:0..4` 依次写全 5 项、
-  返回值是 `RESULT:0`（总时长）—— 也就是说省略第二参数时它照样有副作用。
-- 信息类含义与语句形态相同：1 总长度、2 进度、3 是否在放、4 音量、5 速度。
-""",
         usage=("""L_速率百分比 = GETSOUNDORBGMINFO(-1,5)""",
                "ERB/SHOP関連/TEST.ERB:196（`BGMCONTROL` 前后各读一次速度，用于验证变速生效）"),
         notes=["函数形态与语句形态都在同一行文件名下登记（tsv 的 `kind=cmd+func` 就是两侧都报过）。"],
@@ -296,14 +216,6 @@ L_播放中 = GETSOUNDORBGMINFO(-1,3)""",
         name="BGMCONTROL", form="cmd", klass="A",
         sig=["`BGMCONTROL <控制类型>`（0 暂停 / 1 继续 / 2 停止）",
              "`BGMCONTROL 3, <变速倍率>[, <变速类型>]`（1 只支持 3 = 变速）"],
-        semantics="""
-- 控制 BGM 通道（BGM 只有一个通道，无需通道号）。据 changelog：
-  ① 参数为控制类型：0 暂停、1 继续、2 停止；
-  ② 第一参数为变速操控编号（仅支持 3），第二参数倍率，第三参数变速类型；
-  第三参数**存在**时音调随速度改变，不存在时音调不变。
-- 返回：成功 `1`、非法 `action` 时 `-2`（文档；`SOUNDCONTROL` 才多一个非法通道的 `-1`）。
-- 命令 / 行内函数两种写法均有效。
-""",
         usage=("""BGMCONTROL 3, 200, 0
 ; 3 = 变速，200 = 200%，第三参数给出 => 按 changelog 字面「音调随速度改变」""",
                "ERB/SHOP関連/TEST.ERB:200"),
@@ -313,14 +225,6 @@ L_播放中 = GETSOUNDORBGMINFO(-1,3)""",
     dict(
         name="SETIMAGELAYERL", form="cmd", klass="A",
         sig=["`SETIMAGELAYERL <sprite 名>, <depth>, <xpos>, <ypos>[, <width>, <height>, <opacity>]`"],
-        semantics="""
-- `SETIMAGELAYER` 的后缀指令（v7.3.1+）：**始终锚定当前显示行**（`GetLineNo`，
-  v7.3.1 从 `LineCount` 改过来以修 Y 轴偏移），自动跟随滚动；`xpos`/`ypos` 是
-  相对行位置的偏移（`Flan_UI.ERB:164` 的行内注释）。
-- 调用点都是 8 个实参全给（`L_FRAME_W, L_FRAME_H, 255`），没见过用空参吃默认值的写法；
-  另有一处专门用负深度把图层压到文字前面（`Flan_UI.ERB:343` 用 `-11`）。
-- sprite 必须先 `SPRITECREATE`（调用点都在同一段绘制流程里先建后设）。
-""",
         usage=("""SETIMAGELAYERL @"flan_frame_{L_FRAME_GID}", 1, (0 - L_FRAME_PAD_X - L_SHAPE_SHIFT), (0 - L_FRAME_PAD_Y), L_FRAME_W, L_FRAME_H, 255""",
                "ERB/魔改内容/PRINT系/Flan_UI.ERB:167；行锚定用法见同文件 :325/:343"),
         notes=["负 depth、width/height 为 0 的精确含义以 `图层渲染应用TODO手册.md` 与 changelog 为准；"
@@ -330,16 +234,6 @@ L_播放中 = GETSOUNDORBGMINFO(-1,3)""",
         name="BITMAP_CACHE_ENABLE", form="cmd", klass="etc",
         sig=["`BITMAP_CACHE_ENABLE <0|1>`（语句形态，返回值忽略）",
              "`BITMAP_CACHE_ENABLE(<0|1>)` → 整数（式中函数形态，恒返 0）"],
-        semantics="""
-- 位图缓存开关：非 0 打开、0 关闭。**语义与源码在 `test/data` 已有完整一篇** ——
-  见 [`../../data/functions/BITMAP_CACHE_ENABLE.md`](../../data/functions/BITMAP_CACHE_ENABLE.md)
-  （`emuera.em` 独有；设置写在 `bitmapCacheEnabledForNextLine`，而该字段从不清零，
-  所以实际是「此后所有行」）。
-- 真实目录只作**语句**用（前后配对 `1` / `0` 包住一段绘制）。
-- 文档（`BITMAP_CACHE_ENABLE.md`，作者 JukesBouver99，图标 `Iconetc`）补了两件本地没有的事：
-  ① 副作用「文本显示位置可能偏移」；② **Skia 把它从式中関数改成了命令**（返回なし），
-  所以 `RESULT = BITMAP_CACHE_ENABLE(1)` 这种 EM+EE 老写法在蛇版下编译不过。
-""",
         usage=("""BITMAP_CACHE_ENABLE 1
 ; …一段地图绘制…
 BITMAP_CACHE_ENABLE 0""",
@@ -361,15 +255,6 @@ BITMAP_CACHE_ENABLE 0""",
         name="TEXT_BGC_ON", form="cmd", klass="A",
         sig=["`TEXT_BGC_ON <颜色>, <不透明度>`（eratw 的 2 参写法）",
              "`TEXT_BGC_ON R, G, B, Alpha%`（文档的 4 参写法）"],
-        semantics="""
-- 打开**文本背景色**，对其后所有行生效，直到 `TEXT_BGC_OFF`；只能整行（span 级背景得走
-  HTML 内联样式），且没有 save/restore 嵌套 —— 设新色就是覆盖旧色。
-- 不透明度文档写的是 **0..100**（0 全透明、100 不透明），与调用点的
-  `LIMIT(衬底透明度 * 10 + 1, 1, 100)` 值域一致（那是脚本自己夹在 1..100）。
-- **参数个数与文档冲突**：文档是 `R, G, B, Alpha%` 四个参数，eratw 只传两个
-  （`颜色整数, 不透明度`）。实现前必须定：吃 2 参（eratw 的写法）还是 4 参（文档的写法），
-  或者两者都认。⚠
-""",
         usage=("""TEXT_BGC_ON GET_MAP_WEATHER_BGCOLOR(), LIMIT(衬底透明度 * 10 + 1, 1, 100)""",
                "ERB/DLC/背景图补丁/地点转换.ERB:55、ERB/魔改内容/QOL_IMAGE.ERB:2567"),
         notes=["颜色是 ARGB 还是 0xRRGGBB 无依据；`GET_MAP_WEATHER_BGCOLOR()` 的返回值范围也没文档。"],
@@ -377,11 +262,6 @@ BITMAP_CACHE_ENABLE 0""",
     dict(
         name="TEXT_BGC_OFF", form="bare", klass="B",
         sig=["`TEXT_BGC_OFF`（裸写，无实参）"],
-        semantics="""
-- 关闭文本背景色（`TEXT_BGC_ON` 的反操作）；**无参数**。
-- 真实目录里就是裸写一行；本移植装载期报「无法解析的行: TEXT_BGC_OFF」，
-  而且这行在首屏路径上（`QOL_IMAGE.ERB:2539`）——`test_cli筛查.md` 称它「首屏杀手」。
-""",
         usage=("""TEXT_BGC_OFF""",
                "ERB/魔改内容/QOL_IMAGE.ERB:2539"),
         notes=["裸写被报「无法解析的行」而不是「未识别的指令」，说明解析器连语句头都没认出来；"
@@ -390,16 +270,6 @@ BITMAP_CACHE_ENABLE 0""",
     dict(
         name="TINPUTSNF", form="cmd", klass="B",
         sig=["`TINPUTSNF <限制时间ms>, <默认串>, <显示剩余时间>, <超时串>[, <鼠标标志>]`"],
-        semantics="""
-- 带超时的**字符串**输入，参数形状与 `TINPUTS` 一致（时间, 默认串, 是否显示剩余, 超时串,
-  第 5 参鼠标标志）。
-- **NF = NoFocus**（文档定义）：进 `WaitInputNoFocus`，不做文本框位置对齐、**不强推滚动**，
-  玩家可以自由回看历史；超时机制、按钮高亮、原生输入管线与 `TINPUTS` 完全一致。
-- 本地更新记录 `更新内容 4.956~汉化.erb:265`（「新增 INPUT 系 NF 后缀指令族」）只给了名字，
-  含义是文档补上的 —— 这条记录与文档**不冲突**，只是不完整。
-- 调用点的用途是「帧间隔超时」：超时后 `RESULTS` 得到 `"UPDATE"`，再查 `MOUSEB()`
-  决定推进动画还是暂停（HOVER_PAUSE）。
-""",
         usage=("""TINPUTSNF 2000, "UPDATE", 0, ""
 IF RESULTS == "UPDATE"
 	; 超时分支：查 MOUSEB() 决定下一帧
@@ -411,12 +281,6 @@ ENDIF""",
     dict(
         name="TINPUTNF", form="cmd", klass="B",
         sig=["`TINPUTNF <限制时间ms>, <默认值>, <显示剩余时间>, <超时串>`"],
-        semantics="""
-- `TINPUT` 的 NF 后缀版（默认值是整数）。参数形状与 `TINPUT` 一致：时间、超时默认值、
-  是否显示剩余时间、超时串。
-- **NF = NoFocus**（文档）：与 `TINPUT` 同参同返回，只是不强推滚动；文档明确「命令のみ対応」。
-- 调用点只有一个：标题画面按平台二选一（`GETPLATFORM()==0` 走它，否则 `INPUT`）。
-""",
         usage=("""IF GETPLATFORM() == 0
 	TINPUTNF 20000,2,0,"开始播放DEMO"
 ELSE
@@ -429,12 +293,6 @@ ENDIF""",
     dict(
         name="SEQUENCEINPUT", form="cmd", klass="B",
         sig=["`SEQUENCEINPUT <字符串表达式>`"],
-        semantics="""
-- 一次送入**多条输入**：文档确认 `\\n` 会分段，每段各对应**一次**输入等待（唯一调用点送
-  `"-1"` + 一段宏预设文本，正好是两次输入）；`\\e` 被识别成 MesSkip（跳过等待）。
-- 返回恒 `0`；`WaitInput` 与 `WaitInputNoFocus`（NF 后缀）都生效；`CanRestructure=false`，
-  不参与常量折叠。
-""",
         usage=("""SEQUENCEINPUT @"-1\\n%MACRO_PRESET:MACRO_INDEX%\"""",
                "ERB/コマンド関連/USERCOM.ERB:177"),
         notes=["推定：队列为空时行为、单条无 `\\n` 时是否等价于一次 `INPUT`，都要实现时定。"],
@@ -442,16 +300,6 @@ ENDIF""",
     dict(
         name="GETANIMETIMER", form="func", klass="B",
         sig=["`GETANIMETIMER()` → 整数"],
-        semantics="""
-- 读取当前的**动画重绘间隔**（毫秒），与 `SETANIMETIMER` 成对：调用点先存旧值，
-  改成 `30` 让动画在 `WAIT` 期间继续跑，结束后再 `SETANIMETIMER L_TIMER` 还原。
-- 单位是**毫秒**（文档），返回的就是 `SETANIMETIMER` 设的那个间隔；`SETANIMETIMER` 侧有
-  完整文档（[`../../data/functions/SETANIMETIMER.md`](../../data/functions/SETANIMETIMER.md)），
-  两边现在对得上。
-- 文档还写了三件调用点看不出来的事：`TINPUT` 这类**带超时**的命令期间不重绘；不受配置
-  「フレーム毎秒」影响；不受 `REDRAW` 抑止影响；实际间隔比设定略慢，所以设定值要比动画
-  `delay` 小得多。
-""",
         usage=("""L_TIMER = GETANIMETIMER()
 REDRAW 0
 SETANIMETIMER 30
@@ -463,12 +311,6 @@ SETANIMETIMER L_TIMER""",
     dict(
         name="ROUND", form="func", klass="A",
         sig=["`ROUND(<值>)` → 数值"],
-        semantics="""
-- 四舍五入。调用点一律在外面再套 `TOINT`（`TOINT(ROUND(值))`），说明返回值不是整数型；
-  也有一处直接 `值 = ROUND(…)`（`值` 是浮点）。
-- 舍入方向文档明写 `MidpointRounding.AwayFromZero`：0.5 向**远离 0** 的方向进位
-  （`2.5→3`、`-2.5→-3`）；同组还有 `FLOOR`/`CEIL`。
-""",
         usage=("""锻税_值_整数 = TOINT(ROUND(值))
 值 = ROUND(锻税_贡品基额 * POWER(1.4, ARG - 1))""",
                "ERB/DLC/小游戏/锻税.ERB:3137、:3322"),
@@ -478,14 +320,6 @@ SETANIMETIMER L_TIMER""",
     dict(
         name="UNCHECKED_ADD", form="func", klass="A",
         sig=["`UNCHECKED_ADD(<a>, <b>)` → 整数（32 位回绕）"],
-        semantics="""
-- C# `unchecked` 语义的加法：溢出**回绕**、不抛不告警（文档）。普通 `+`/`*` 在蛇版里被
-  SafeArithmetic 保护（溢出告警并 clamp 到 `Long.Max/Min`），所以要回绕才用这一族。
-- ⚠ **位宽有冲突**：文档说普通运算的边界是 `Long.MaxValue`/`Long.MinValue`（即 64 位），
-  而调用点那段哈希用 `& 0x7fffffff` / `/ 0x80000000`，只有 **32 位有符号回绕**才成立。
-  实现前必须实测（或按 64 位实现并接受哈希结果与 eratw 不同）。
-- 调用点只出现在一段哈希里：与 `UNCHECKED_MUL` 嵌套后 `& 0x7fffffff` 取非负。
-""",
         usage=("""L_VAL = UNCHECKED_ADD(UNCHECKED_MUL(L_VAL, UNCHECKED_ADD(UNCHECKED_MUL(UNCHECKED_MUL(L_VAL, L_VAL), 60493), 19990303)), 1376312589) & 0x7fffffff""",
                "ERB/COMMON.ERB:3116"),
         notes=["嵌套表达式的中间值按几位回绕，直接决定哈希结果 —— 32 位与 64 位算出来是两个不同的数，"
@@ -494,11 +328,6 @@ SETANIMETIMER L_TIMER""",
     dict(
         name="UNCHECKED_MUL", form="func", klass="A",
         sig=["`UNCHECKED_MUL(<a>, <b>)` → 整数（32 位回绕）"],
-        semantics="""
-- 32 位有符号回绕乘法，与 `UNCHECKED_ADD` 同族。
-- 调用点 `RETURNF UNCHECKED_MUL(L_VAL, L_SCALE) / 0x80000000`：结果按**有符号** 32 位
-  解释后参与除法（否则 `/ 0x80000000` 恒为 0）。
-""",
         usage=("""RETURNF UNCHECKED_MUL(L_VAL, L_SCALE) / 0x80000000""",
                "ERB/COMMON.ERB:3117；嵌套形态见 :3116"),
         notes=["返回值是 32 位有符号还是无符号，调用点的 `& 0x7fffffff` 与 `/ 0x80000000` 组合推定前者。"],
@@ -506,12 +335,6 @@ SETANIMETIMER L_TIMER""",
     dict(
         name="GETPLATFORM", form="func", klass="A",
         sig=["`GETPLATFORM()` → 整数"],
-        semantics="""
-- 返回运行平台编号，文档给了完整表：`0` Windows / `1` Android / `2` iOS / `3` macOS /
-  `4` Linux / `5` Unknown；`CanRestructure=true`（可常量折叠）。
-- 唯一调用点用它二选一：`==0` 走 `TINPUTNF`，否则走 `INPUT` —— 也就是**只在 Windows
-  用 TINPUTNF**（其它平台退回不带超时的 `INPUT`）。
-""",
         usage=("""check_platform = GETPLATFORM()
 IF check_platform == 0
 	TINPUTNF 20000,2,0,"开始播放DEMO"
@@ -524,13 +347,6 @@ ENDIF""",
     dict(
         name="ModelSet", form="func", klass="PLUGIN",
         sig=["`CALLSHARP ModelSet(<模型API>, <模型Key>, <模型名称>)`"],
-        semantics="""
-- **不是引擎命令**，是 `plugins/ChatCallSharp.dll` 的插件方法名（`空位.md` 2.3 的导出表：
-  类 `ChatCallSharp` 的 `Chat` / `ModelSet` / `JsonGet` / `RegexGet` / `SplitGet` / `Between`）。
-- 作用（推定）：设置 AI 对话要用的模型 API 地址、Key 与模型名；需要联网。
-- 本移植报的是「未定义的函数 ModelSet」：`CALLSHARP` 语句本身有桩，缺的是
-  **方法调用语法**（`CALLSHARP 名字(...)`）。
-""",
         usage=("""CALLSHARP ModelSet(模型API, 模型Key, 模型名称)
 CALLSHARP Chat(AI对话返回信息,返回对话)""",
                "ERB/DLC/AI对话补丁/对话调用.erb:35-36"),
@@ -542,12 +358,6 @@ CALLSHARP Chat(AI对话返回信息,返回对话)""",
         name="Chat", form="func", klass="PLUGIN",
         sig=["`CALLSHARP Chat(<返回信息>, <返回对话>)`",
              "`CALLSHARP Chat(<返回信息>, <对话次数>, <返回对话>, <选择支1..3>, <评分1..3>)`"],
-        semantics="""
-- 同样是 `ChatCallSharp.dll` 的插件方法，不是引擎名。
-- 两参形态：拿一段对话返回信息，写回对话串；9 参形态（`:53`）额外带对话次数、
-  三个选择支与三个评分，用于多轮/带选项的对话（参数含义推定自实参名）。
-- 本移植的报错与 `ModelSet` 相同：缺 `CALLSHARP` 方法调用语法，不是缺名字。
-""",
         usage=("""CALLSHARP Chat(AI对话返回信息,返回对话)
 CALLSHARP Chat(AI对话返回信息,对话次数,返回对话,选择支:0,选择支:1,选择支:2,评分管理:0,评分管理:1,评分管理:2)""",
                "ERB/DLC/AI对话补丁/对话调用.erb:36,53"),
@@ -557,11 +367,6 @@ CALLSHARP Chat(AI对话返回信息,对话次数,返回对话,选择支:0,选择
     dict(
         name="ENABLE_INPUT_MACRO", form="bare", klass="B",
         sig=["`ENABLE_INPUT_MACRO`（裸写，无实参）"],
-        semantics="""
-- **恢复输入宏解析**（文档）：也就是默认状态。恢复的是 `PressEnterKey` 原本那套 ——
-  `(...)` 重复宏、`\\n` 分段、`\\e` MesSkip；无参，返回恒 `0`，`CanRestructure=false`。
-- 真实目录里与 `DISABLE_INPUT_MACRO` 成对包住一段输入（`:823` 关、`:825` 开）。
-""",
         usage=("""DISABLE_INPUT_MACRO
 ; …一次不希望展开宏的输入…
 ENABLE_INPUT_MACRO""",
@@ -572,11 +377,6 @@ ENABLE_INPUT_MACRO""",
     dict(
         name="DISABLE_INPUT_MACRO", form="bare", klass="B",
         sig=["`DISABLE_INPUT_MACRO`（裸写，无实参）"],
-        semantics="""
-- 关掉**所有输入**（文本框 + `SEQUENCEINPUT`）的宏解析（文档）：输入原样当一段文本收下，
-  `(...)` 重复、`\\n` 分段、`\\e` 跳过统统不做；无参，返回恒 `0`。
-- 默认状态是**开**（与 `PressEnterKey` 原行为一致），用 `ENABLE_INPUT_MACRO` 回到默认。
-""",
         usage=("""DISABLE_INPUT_MACRO""",
                "ERB/DLC/实用设置补丁/实用设置.ERB:823"),
         notes=["`in_scene=0`（裸写会中断脚本）；与 `ENABLE_INPUT_MACRO` 同篇互补。"],
@@ -1048,7 +848,7 @@ def doc_block(doc):
     """`### 文档记载` 的结构化部分：签名 / 返回值 / 形态 / 出处。"""
     out = []
     if not doc or doc["page"] == "-":
-        out.append("**emuera.sk.doc 没有这一页。** 下面的语义没有文档可引，只能来自调用点与"
+        out.append("**emuera.sk.doc 没有这一页。** 下面的语义没有文档可引，只剩 "
                    "`test/data/扩展/` 的登记（这就是早先标「推定」的原因）。")
         return out
     out.append("- **出处**：`emuera.sk.doc` → `docs/Reference/%s.md`（%s）"
@@ -1081,12 +881,11 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
     L = []
     L.append("# %s" % row["name"])
     L.append("")
-    L.append("> 来源范围：本文说的是**本移植**（`src/eraengine`）的%s。语义分两层写："
+    L.append("> 来源范围：本文说的是**本移植**（`src/eraengine`）的%s。语义只有一个事实源："
              % ("状态" if implemented else "缺口"))
-    L.append("> **文档记载**（`emuera.sk.doc` 的 Reference 页，权威）与**调用点观察**"
-             "（`/tmp/logs/eratw-sub-modding` 的真实 ERB，说的是这个游戏怎么用）。")
-    L.append("> 两层冲突时以文档为准，冲突本身写进「备注」—— 四棵 C# 参考树里都没有实现，"
-             "所以没有源码可对，只能这样摆事实。")
+    L.append("> **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；"
+             "文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。")
+    L.append("> 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。")
     L.append("")
     L.append("- **类别**：%s" % FORM[entry["form"]])
     L.append("- **形态**：%s" % form)
@@ -1105,7 +904,7 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
     else:
         L.append("- **文档来源**：`test/data/{commands,functions}/` 与 `emuera.sk.doc` **都没有**"
                  "这篇名字（`emuera.em` 等四棵 C# 树亦无实现）；依据只剩 "
-                 "`test/data/扩展/` 的登记与真实调用点。")
+                 "`test/data/扩展/` 的登记与 `sk_examples/`。")
     L.append("- **登记**：kind=%s hits=%s first_site=%s in_scene=%d status=%s"
              % (row["kind"], row["hits"], row["first_site"],
                 1 if row["in_scene"] else 0, status))
@@ -1141,17 +940,21 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
         L.append("- 无（文档未收录这个名字）。")
         L.append("")
 
-    if entry.get("semantics"):
-        L.append("### 调用点观察（eratw 真实 ERB）")
-        L.append("")
-        L.append(entry["semantics"].strip("\n"))
-        L.append("")
+    # 第二层证据：文档示例。不再写「eratw 调用点观察」—— 文档没给示例的就直说没有。
+    L.append("### 文档示例（sk_examples）")
+    L.append("")
+    if doc_example:
+        L.append("- `test/扩展/sk_examples/%s.erb`：**有**（%d 行，`emuera.sk.doc` 该页 "
+                 "`!!! example` 块的原样落盘）—— 全文见下面「用法 → 文档示例」。"
+                 % (row["name"], len(doc_example.strip("\n").splitlines())))
+    elif has_doc:
+        L.append("- `test/扩展/sk_examples/%s.erb`：**没有** —— 文档页 `docs/Reference/%s.md` "
+                 "没有 `!!! example` 块（`extract_sk_docs.py` 提取不到示例），这一篇只剩签名与"
+                 "参数表，示例不编造。" % (row["name"], doc["page"]))
     else:
-        L.append("### 调用点观察（eratw 真实 ERB）")
-        L.append("")
-        L.append("- 真实目录里**一次都没调用过** —— 这一篇的存在理由是「同一族里缺的那几个」："
-                 "只看 eratw 的命中数会漏，实现时必须一起补。")
-        L.append("")
+        L.append("- `test/扩展/sk_examples/%s.erb`：**没有** —— `emuera.sk.doc` 没有这一页"
+                 "（名单表有名字、没有专页），自然也没有示例。" % row["name"])
+    L.append("")
 
     # ---------------- 用法 ----------------
     L.append("## 用法")
@@ -1269,7 +1072,6 @@ def auto_entry(doc, call, row):
         form="func" if row["kind"] == "func" else "cmd",
         klass=klass,
         sig=sig,
-        semantics=None,
         usage=(call or "（未登记调用形态）",
                "`test/扩展/ext_calls.tsv`（本名字只有文档、没有真实调用点）"),
         notes=[

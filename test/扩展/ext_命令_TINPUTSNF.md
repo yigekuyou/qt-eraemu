@@ -1,8 +1,8 @@
 # TINPUTSNF
 
-> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义分两层写：
-> **文档记载**（`emuera.sk.doc` 的 Reference 页，权威）与**调用点观察**（`/tmp/logs/eratw-sub-modding` 的真实 ERB，说的是这个游戏怎么用）。
-> 两层冲突时以文档为准，冲突本身写进「备注」—— 四棵 C# 参考树里都没有实现，所以没有源码可对，只能这样摆事实。
+> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义只有一个事实源：
+> **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。
+> 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。
 
 - **类别**：命令
 - **形态**：命令
@@ -31,16 +31,9 @@
 - 文档示例的帧循环里就是 `TINPUTSNF ANIM_INTERVAL, "UPDATE", 0, ""` 配 `SELECTCASE RESULTS`。
   〔TINPUTNF.md §典型的な用途〕
 
-### 调用点观察（eratw 真实 ERB）
+### 文档示例（sk_examples）
 
-- 带超时的**字符串**输入，参数形状与 `TINPUTS` 一致（时间, 默认串, 是否显示剩余, 超时串,
-  第 5 参鼠标标志）。
-- **NF = NoFocus**（文档定义）：进 `WaitInputNoFocus`，不做文本框位置对齐、**不强推滚动**，
-  玩家可以自由回看历史；超时机制、按钮高亮、原生输入管线与 `TINPUTS` 完全一致。
-- 本地更新记录 `更新内容 4.956~汉化.erb:265`（「新增 INPUT 系 NF 后缀指令族」）只给了名字，
-  含义是文档补上的 —— 这条记录与文档**不冲突**，只是不完整。
-- 调用点的用途是「帧间隔超时」：超时后 `RESULTS` 得到 `"UPDATE"`，再查 `MOUSEB()`
-  决定推进动画还是暂停（HOVER_PAUSE）。
+- `test/扩展/sk_examples/TINPUTSNF.erb`：**没有** —— 文档页 `docs/Reference/TINPUTNF.md` 没有 `!!! example` 块（`extract_sk_docs.py` 提取不到示例），这一篇只剩签名与参数表，示例不编造。
 
 ## 用法
 

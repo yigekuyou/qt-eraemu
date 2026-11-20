@@ -1,8 +1,8 @@
 # GETSOUNDORBGMINFO
 
-> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义分两层写：
-> **文档记载**（`emuera.sk.doc` 的 Reference 页，权威）与**调用点观察**（`/tmp/logs/eratw-sub-modding` 的真实 ERB，说的是这个游戏怎么用）。
-> 两层冲突时以文档为准，冲突本身写进「备注」—— 四棵 C# 参考树里都没有实现，所以没有源码可对，只能这样摆事实。
+> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义只有一个事实源：
+> **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。
+> 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。
 
 - **类别**：命令
 - **形态**：命令
@@ -33,14 +33,9 @@
 - 文档把这族归成「すべて式中関数として使用します」，但 eratw 的真实写法是语句
   `GETSOUNDORBGMINFO -1, 5` —— 两种形态都得认（本移植两种诊断都报过）。
 
-### 调用点观察（eratw 真实 ERB）
+### 文档示例（sk_examples）
 
-- 读取 SOUND 通道或 BGM 通道的播放状态；命令 / 行内函数两种写法均有效
-  （`画蛇又添足版自改emuera相关说明.txt`「GETSOUNDORBGMINFO(新增)」）。
-- 第二参数 1..5：1 音频总长度、2 当前播放进度、3 是否在放、4 音量、5 速度。
-  省略第二参数时 `RESULT:0..4` 依次写这五项。
-- 第一参数是 SOUND 通道号 0..9；**`-1` = BGM 通道**（文档明写；changelog 只写了 SOUND，
-  `-1` 这件事是文档补上的，调用点里也确实紧跟 `BGM_PLAY`）。
+- `test/扩展/sk_examples/GETSOUNDORBGMINFO.erb`：**有**（17 行，`emuera.sk.doc` 该页 `!!! example` 块的原样落盘）—— 全文见下面「用法 → 文档示例」。
 
 ## 用法
 

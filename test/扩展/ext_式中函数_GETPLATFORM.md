@@ -1,8 +1,8 @@
 # GETPLATFORM
 
-> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义分两层写：
-> **文档记载**（`emuera.sk.doc` 的 Reference 页，权威）与**调用点观察**（`/tmp/logs/eratw-sub-modding` 的真实 ERB，说的是这个游戏怎么用）。
-> 两层冲突时以文档为准，冲突本身写进「备注」—— 四棵 C# 参考树里都没有实现，所以没有源码可对，只能这样摆事实。
+> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义只有一个事实源：
+> **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。
+> 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。
 
 - **类别**：式中函数
 - **形态**：式中函数
@@ -28,12 +28,9 @@
 - `CanRestructure=true`：可以参与常量折叠（编译期就能定值）。〔GETPLATFORM.md〕
 - 文档的用例是跨平台分支：移动端跳过某段处理。〔GETPLATFORM.md §ヒント〕
 
-### 调用点观察（eratw 真实 ERB）
+### 文档示例（sk_examples）
 
-- 返回运行平台编号，文档给了完整表：`0` Windows / `1` Android / `2` iOS / `3` macOS /
-  `4` Linux / `5` Unknown；`CanRestructure=true`（可常量折叠）。
-- 唯一调用点用它二选一：`==0` 走 `TINPUTNF`，否则走 `INPUT` —— 也就是**只在 Windows
-  用 TINPUTNF**（其它平台退回不带超时的 `INPUT`）。
+- `test/扩展/sk_examples/GETPLATFORM.erb`：**有**（8 行，`emuera.sk.doc` 该页 `!!! example` 块的原样落盘）—— 全文见下面「用法 → 文档示例」。
 
 ## 用法
 

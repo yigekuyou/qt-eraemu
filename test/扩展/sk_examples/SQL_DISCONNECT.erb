@@ -1,0 +1,25 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/SQL_CONNECT.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    ; SQL_CONNECTION_OPEN で簡単接続（DBファイルは sav/sql/mydb.db に配置）
+    SQL_CONNECTION_OPEN "mydb"
+    PRINTFORML 接続成功：{RESULT}
+
+    ; テーブル作成
+    SQL_EXECUTE_NONQUERY "mydb", "CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, name TEXT, price INTEGER)"
+
+    ; SQL_CONNECT でメモリデータベースに接続（一時データ処理用）
+    SQL_CONNECT "memdb"
+    PRINTFORML メモリDB接続成功：{RESULT}
+
+    ; SQL_CONNECT でカスタムパスのデータベースに接続（プラグインデータディレクトリなど）
+    SQL_CONNECT "QOL_DATA", "Data Source=plugins/qol_data.db"
+    PRINTFORML プラグインDB接続成功：{RESULT}
+
+    ; 接続切断
+    SQL_DISCONNECT "mydb"
+    SQL_DISCONNECT "memdb"
+    SQL_DISCONNECT "QOL_DATA"
+
+    WAIT

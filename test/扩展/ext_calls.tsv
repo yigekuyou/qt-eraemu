@@ -1,0 +1,52 @@
+# 场景 6 里每个名字的**调用形态**（一行一次调用）。由 gen_ext_scene.py 渲染成
+# test/example_ext/ERB/06_ERATW_COMMANDS.ERB，不再手写场景。
+#
+# 为什么单独一张表：`ext_commands.tsv` 是「装载诊断收集物」（跑 collect_commands.py
+# 覆盖 hits/first_site），里面没有可执行的调用行；场景又必须每行都能被装载器吃下去
+# （裸写/实参个数错了会变成别的诊断、甚至整行作废），所以调用形态得单独登记、
+# 单独改。三条实测约束决定了这张表的形状：
+#   · 指令形态：写错实参只会 warn，脚本继续 → 可以写；
+#   · 函数形态：**只能裸写** `NAME(args)`，写成赋值/`%…%` 会在运行期抛「未定义的函数」；
+#   · 不带参数、只能裸写的（TEXT_BGC_OFF 之类）根本发不出诊断，in_scene=0，不进本表。
+#
+# 列：name / form(cmd|func) / group / call（单行、装载期不会中断） / note（出处或注意事项）
+#name	form	group	call	note
+SQL_CONNECT	cmd	sql-eratw	SQL_CONNECT "EXT_DB", "Data Source=:memory:"	doc: SQL_CONNECT dbName(, connectionString)
+SQL_EXECUTE_NONQUERY	cmd	sql-eratw	SQL_EXECUTE_NONQUERY "EXT_DB", "CREATE TABLE IF NOT EXISTS ext_t (k TEXT, v INTEGER)"	doc: SQL_EXECUTE_NONQUERY dbName, sql
+SQL_P_EXECUTE_NONQUERY	cmd	sql-eratw	SQL_P_EXECUTE_NONQUERY "EXT_DB", "INSERT INTO ext_t VALUES (@0, @1)", "k", 1	doc: @0,@1 位置绑定
+SQL_READER_CLOSE	cmd	sql-eratw	SQL_READER_CLOSE 0	doc: SQL_READER_CLOSE readerId
+SQL_IMPORT_MAP_XML	cmd	sql-eratw	SQL_IMPORT_MAP_XML "EXT_DB", "EXT_MAP", "plugins/ext_map.xml"	doc: SQL_IMPORT_MAP_XML dbName, tableName, filePath
+SQL_EXECUTE_READER	func	sql-eratw	SQL_EXECUTE_READER("EXT_DB", "SELECT k, v FROM ext_t")	doc: 返回游标句柄
+SQL_EXECUTE_SCALAR_STRING	func	sql-eratw	SQL_EXECUTE_SCALAR_STRING("EXT_DB", "SELECT k FROM ext_t LIMIT 1")	doc: 结果首行首列
+SQL_P_EXECUTE_READER	func	sql-eratw	SQL_P_EXECUTE_READER("EXT_DB", "SELECT k FROM ext_t WHERE v = @0", 1)	doc: 参数化游标
+SQL_P_EXECUTE_SCALAR_LONG	func	sql-eratw	SQL_P_EXECUTE_SCALAR_LONG("EXT_DB", "SELECT COUNT(*) FROM ext_t WHERE v = @0", 1)	doc: 参数化标量
+SQL_P_EXECUTE_SCALAR_STRING	func	sql-eratw	SQL_P_EXECUTE_SCALAR_STRING("EXT_DB", "SELECT k FROM ext_t WHERE v = @0", 1)	doc: 参数化标量
+SQL_READER_GET_LONG	func	sql-eratw	SQL_READER_GET_LONG(0, 1)	doc: readerId, columnIndex(0 起)
+SQL_READER_GET_STRING	func	sql-eratw	SQL_READER_GET_STRING(0, 0)	doc: readerId, columnIndex
+SQL_READER_ISNULL	func	sql-eratw	SQL_READER_ISNULL(0, 1)	doc: NULL -> 1
+SQL_READER_READ	func	sql-eratw	SQL_READER_READ(0)	doc: 有行 1 / 无行 0
+SQL_CONNECTION_OPEN	cmd	sql-doc-only	SQL_CONNECTION_OPEN "EXT_DB"	sav/sql/EXT_DB.db 便利连接（dotnet 版）
+SQL_DISCONNECT	cmd	sql-doc-only	SQL_DISCONNECT "EXT_DB"	断开并按名字释放连接
+SQL_ESCAPE	func	sql-doc-only	SQL_ESCAPE("a'b")	单引号加倍，手工拼 SQL 的兜底
+SQL_EXECUTE_SCALAR_LONG	func	sql-doc-only	SQL_EXECUTE_SCALAR_LONG("EXT_DB", "SELECT 1")	整数标量（eratw 零调用）
+SQL_EXECUTE_SCALAR_FLOAT	func	sql-doc-only	SQL_EXECUTE_SCALAR_FLOAT("EXT_DB", "SELECT 1.0")	浮点标量（Skia 私有）
+SQL_P_EXECUTE_SCALAR_FLOAT	func	sql-doc-only	SQL_P_EXECUTE_SCALAR_FLOAT("EXT_DB", "SELECT @0", 1)	参数化浮点标量
+SQL_READER_GET_FLOAT	func	sql-doc-only	SQL_READER_GET_FLOAT(0, 2)	浮点列（Skia 私有）
+SQL_IMPORT_DT_XML	cmd	sql-doc-only	SQL_IMPORT_DT_XML "EXT_DB", "EXT_DT", "plugins/ext_schema.xml", "plugins/ext_data.xml"	DataTable 两文件导入
+SQL_EXPORT_MAP_XML	cmd	sql-doc-only	SQL_EXPORT_MAP_XML "EXT_DB", "EXT_MAP", "plugins/ext_map_out.xml"	MAP -> XML（自建 k/v 表）
+SQL_EXPORT_DT_XML	cmd	sql-doc-only	SQL_EXPORT_DT_XML "EXT_DB", "EXT_DT", "plugins/ext_schema.xml", "plugins/ext_data.xml"	DataTable 两文件导出
+SQL_IMPORT_XML_CUSTOM	cmd	sql-doc-only	SQL_IMPORT_XML_CUSTOM "EXT_DB", "EXT_C", "plugins/ext_custom.xml", "//row", "k=@id,v=child"	列映射写成 "列=@属性" / "列=子节点"
+SETIMAGELAYERL	cmd	render	SETIMAGELAYERL 0, 0, 0	doc: spriteName, depth(, xpos, ypos, w, h, opacity, colorMatrix)
+BITMAP_CACHE_ENABLE	cmd	render	BITMAP_CACHE_ENABLE 1	doc: bool；Skia 版改成命令（返回 1 的旧写法会编译错）
+TEXT_BGC_ON	cmd	render	TEXT_BGC_ON 0, 50	真实形态只有 2 参（颜色, 不透明度）；文档写 4 参 R,G,B,Alpha —— 冲突见备注
+BGMCONTROL	cmd	audio	BGMCONTROL 3, 200, 0	doc: action 0 暂停/1 继续/2 停止/3 变速, speed%, preservePitch
+GETSOUNDORBGMINFO	cmd	audio	GETSOUNDORBGMINFO -1, 5	真实目录的语句形态（channelId -1 = BGM）
+GETSOUNDORBGMINFO	func	audio	GETSOUNDORBGMINFO(0, 0)	doc 说「すべて式中関数」，与上面那句真实写法冲突
+GETANIMETIMER	func	audio	GETANIMETIMER()	doc: 无参，返回当前动画间隔(ms)
+TINPUTNF	cmd	input	TINPUTNF 0, 0	doc: 同 TINPUT，NF=NoFocus（不强推滚动）
+TINPUTSNF	cmd	input	TINPUTSNF 0, ""	doc: 同 TINPUTS，NF=NoFocus
+SEQUENCEINPUT	cmd	input	SEQUENCEINPUT @"-1"	doc: 下次输入等待时把这一串当用户输入送进去
+UNCHECKED_ADD	func	math	UNCHECKED_ADD(1, 2)	doc: unchecked 加法（溢出回绕，不告警）
+UNCHECKED_MUL	func	math	UNCHECKED_MUL(1, 2)	doc: unchecked 乘法
+ROUND	func	math	ROUND(1.5)	doc: MidpointRounding.AwayFromZero
+GETPLATFORM	func	math	GETPLATFORM()	doc: 0 Win/1 Android/2 iOS/3 macOS/4 Linux/5 Unknown

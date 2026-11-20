@@ -1,75 +1,93 @@
-; 场景 6: eraTW 扩展命令清单（用 test_cli 收集来的）
+; 场景 6: eraTW 扩展命令清单
 ;
-; 这里是**清单**，不是语义验证：表里每个「引擎不认」的扩展名字，按真实目录里的写法
-; 调一次。名字清单来自 test_cli 自己的装载诊断，不是手抄：
+; ★ 本文件是生成物：python3 test/扩展/gen_ext_scene.py
+;   名字与状态来自 test/扩展/ext_commands.tsv（test_cli 的装载诊断收集来的），
+;   每个名字的调用形态来自 test/扩展/ext_calls.tsv，文档出处来自 sk_docs.tsv。
+;   改这里没用 —— check_ext_commands.py 会拿生成结果对一遍。
 ;
-;   python3 test/example_ext/collect_commands.py \
-;       --cli build/src/eraengine/test_cli \
-;       --game /tmp/logs/eratw-sub-modding \
-;       --out test/example_ext/ext_commands.tsv
-;
-; 收集口径：`[parse warn|error] 未识别的指令: NAME` / `未定义的函数 NAME` /
-; `无法解析的行: NAME`（最后一种只登记、不在本场景调用，见 tsv 的 in_scene=0）。
-; 表在 ../ext_commands.tsv，带命中行数与首次出现位置。
-;
-; 断言方式：本场景**不写断言**。未实现的名字由 test_unified 的 example_ext 子任务
-; 从装载诊断里认出来，对照 tsv 打 [XFAIL] NAME；哪天实现了，诊断消失，子任务改打
-; [XPASS] 并要求把 tsv 的 status 改成 ok —— 所以这里不需要随实现进度改。
+; 这一局是**清单**，不是语义验证：表里每个「引擎不认」的扩展名字，按文档/真实
+; 用法各调一次。装载期会为每一行报一条诊断，由 test_unified 的 example_ext
+; 子任务认出来、对照 tsv 打 [XFAIL] NAME；哪天实现了，诊断消失，子任务改打
+; [XPASS] 并要求把 tsv 的 status 改成 ok —— 所以场景不随实现进度改。
 ;
 ; 写法约束（实测）：
-;   · 指令形态（有实参）：未识别只是 warn，运行期忽略，脚本继续；
-;   · 函数形态：**只能裸写**（`NAME(0)`）。写进赋值或 %…% 会在运行期抛
+;   · 指令形态：未识别只是 warn，运行期忽略，脚本继续；
+;   · 函数形态：**只能裸写** `NAME(...)`；写进赋值或 %…% 会在运行期抛
 ;     「未定义的函数」把脚本打断，裸写则整行在装载期作废、跳过；
-;   · 实参是占位（真实目录里的类型/个数），实现之后要按语义改成本场景的断言。
+;   · 不带实参、只能裸写的名字（Chat、DISABLE_INPUT_MACRO、ENABLE_INPUT_MACRO、ModelSet、TEXT_BGC_OFF）发不出诊断，
+;     登记成 in_scene=0，本文件里一行都不许出现。
+;
+; 本文件当前列了 39 次调用、43 个名字（SQL 族 14 个 eratw 在用 + 11 个只有文档）。
 @EXAMPLE_EXT_SCENE_06
 #DIM FAILS
 
-PRINTL == 场景6：eraTW 扩展命令清单（32 个名字，来自 test_cli 收集） ==
+PRINTL == 场景6：eraTW 扩展命令清单（43 个名字，test_cli 收集 + 文档提取） ==
 DRAWLINE
 
-;---- SQL 族（12）：真实目录里 300+ 处调用，本移植一条都没有 ----
-SQL_CONNECT "EXT_DB"
-SQL_EXECUTE_NONQUERY "SELECT 1"
-SQL_P_EXECUTE_NONQUERY "SELECT @0", 1
-SQL_READER_CLOSE 0
-SQL_IMPORT_MAP_XML "EXT_DB", "EXT_MAP", "plugins/ext.xml"
-SQL_EXECUTE_READER("SELECT 1")
-SQL_EXECUTE_SCALAR_STRING("SELECT 'x'")
-SQL_P_EXECUTE_READER("SELECT @0", 1)
-SQL_P_EXECUTE_SCALAR_LONG("SELECT 1")
-SQL_P_EXECUTE_SCALAR_STRING("SELECT 'x'")
-SQL_READER_GET_LONG(0, 0)
-SQL_READER_GET_STRING(0, 0)
-SQL_READER_ISNULL(0, 0)
-SQL_READER_READ(0)
+;---- SQL 族（eratw 在用）（14）----
+; 真实目录里 400+ 处调用，本移植一条都没有；写法照 emuera.sk.doc 的签名。
+SQL_CONNECT "EXT_DB", "Data Source=:memory:"  ; 文档：docs/Reference/SQL_CONNECT.md
+SQL_EXECUTE_NONQUERY "EXT_DB", "CREATE TABLE IF NOT EXISTS ext_t (k TEXT, v INTEGER)"  ; 文档：docs/Reference/SQL_EXECUTE.md
+SQL_P_EXECUTE_NONQUERY "EXT_DB", "INSERT INTO ext_t VALUES (@0, @1)", "k", 1  ; 文档：docs/Reference/SQL_PARAM.md
+SQL_READER_CLOSE 0  ; 文档：docs/Reference/SQL_READER.md
+SQL_IMPORT_MAP_XML "EXT_DB", "EXT_MAP", "plugins/ext_map.xml"  ; 文档：docs/Reference/SQL_XML.md
+SQL_EXECUTE_READER("EXT_DB", "SELECT k, v FROM ext_t")  ; 文档：docs/Reference/SQL_EXECUTE.md
+SQL_EXECUTE_SCALAR_STRING("EXT_DB", "SELECT k FROM ext_t LIMIT 1")  ; 文档：docs/Reference/SQL_EXECUTE.md
+SQL_P_EXECUTE_READER("EXT_DB", "SELECT k FROM ext_t WHERE v = @0", 1)  ; 文档：docs/Reference/SQL_PARAM.md
+SQL_P_EXECUTE_SCALAR_LONG("EXT_DB", "SELECT COUNT(*) FROM ext_t WHERE v = @0", 1)  ; 文档：docs/Reference/SQL_PARAM.md
+SQL_P_EXECUTE_SCALAR_STRING("EXT_DB", "SELECT k FROM ext_t WHERE v = @0", 1)  ; 文档：docs/Reference/SQL_PARAM.md
+SQL_READER_GET_LONG(0, 1)  ; 文档：docs/Reference/SQL_READER.md
+SQL_READER_GET_STRING(0, 0)  ; 文档：docs/Reference/SQL_READER.md
+SQL_READER_ISNULL(0, 1)  ; 文档：docs/Reference/SQL_READER.md
+SQL_READER_READ(0)  ; 文档：docs/Reference/SQL_READER.md
 
-;---- 绘制 / 图层 / 渲染开关（6）----
-SETIMAGELAYERL 0, 0, 0
-BITMAP_CACHE_ENABLE 1
-TEXT_BGC_ON 0, 50
-BGMCONTROL 3, 200, 0
-TINPUTNF 0
-TINPUTSNF 0
+;---- SQL 族（只有文档记载，eratw 零调用）（11）----
+; 从 emuera.sk.doc 的 Reference 提取出来的同一族成员：连接管理、浮点变体、转义、XML 进出四件套。实现 SQL 族时这些要一起做，只做 eratw 用到的会漏。
+SQL_CONNECTION_OPEN "EXT_DB"  ; 文档：docs/Reference/SQL_CONNECT.md
+SQL_DISCONNECT "EXT_DB"  ; 文档：docs/Reference/SQL_CONNECT.md
+SQL_ESCAPE("a'b")  ; 文档：docs/Reference/SQL_PARAM.md
+SQL_EXECUTE_SCALAR_LONG("EXT_DB", "SELECT 1")  ; 文档：docs/Reference/SQL_EXECUTE.md
+SQL_EXECUTE_SCALAR_FLOAT("EXT_DB", "SELECT 1.0")  ; 文档：docs/Reference/SQL_EXECUTE.md
+SQL_P_EXECUTE_SCALAR_FLOAT("EXT_DB", "SELECT @0", 1)  ; 文档：docs/Reference/SQL_PARAM.md
+SQL_READER_GET_FLOAT(0, 2)  ; 文档：docs/Reference/SQL_READER.md
+SQL_IMPORT_DT_XML "EXT_DB", "EXT_DT", "plugins/ext_schema.xml", "plugins/ext_data.xml"  ; 文档：docs/Reference/SQL_XML.md
+SQL_EXPORT_MAP_XML "EXT_DB", "EXT_MAP", "plugins/ext_map_out.xml"  ; 文档：docs/Reference/SQL_XML.md
+SQL_EXPORT_DT_XML "EXT_DB", "EXT_DT", "plugins/ext_schema.xml", "plugins/ext_data.xml"  ; 文档：docs/Reference/SQL_XML.md
+SQL_IMPORT_XML_CUSTOM "EXT_DB", "EXT_C", "plugins/ext_custom.xml", "//row", "k=@id,v=child"  ; 文档：docs/Reference/SQL_XML.md
 
-;---- 音频 / 动画查询（2）----
-GETSOUNDORBGMINFO(0, 0)
-GETSOUNDORBGMINFO -1, 5
-GETANIMETIMER(0)
+;---- 绘制 / 文本背景 / 位图缓存（3）----
+; 全部是「设了就一直生效」的状态型命令，所以每行只是一次开关，不是语义验证。
+SETIMAGELAYERL 0, 0, 0  ; 文档：docs/Reference/SETIMAGELAYERL.md
+BITMAP_CACHE_ENABLE 1  ; 文档：docs/Reference/BITMAP_CACHE_ENABLE.md
+TEXT_BGC_ON 0, 50  ; 文档：docs/Reference/TEXT_BGC.md
 
-;---- 输入序列（1）----
-SEQUENCEINPUT @"-1"
+;---- 音频 / 动画计时（4）----
+; BGMCONTROL 与 GETSOUNDORBGMINFO 的真实用法都在这里；文档说音效族「すべて式中関数」，而 eratw 把 GETSOUNDORBGMINFO 写成语句，两种形态都列一行。
+BGMCONTROL 3, 200, 0  ; 文档：docs/Reference/SOUNDCONTROL.md
+GETSOUNDORBGMINFO -1, 5  ; 文档：docs/Reference/SOUNDCONTROL.md
+GETSOUNDORBGMINFO(0, 0)  ; 文档：docs/Reference/SOUNDCONTROL.md
+GETANIMETIMER()  ; 文档：docs/Reference/SETANIMETIMER.md
 
-;---- EM 基线里本移植缺的数值函数（3）----
-UNCHECKED_ADD(1, 2)
-UNCHECKED_MUL(1, 2)
-ROUND(1)
-GETPLATFORM()
+;---- 输入 / 输入序列（3）----
+; TINPUTNF/TINPUTSNF 是 Emuera 基线（NF = NoFocus，不强推滚动），SEQUENCEINPUT 是蛇版：下次输入等待时把这一串当用户输入送进去。
+TINPUTNF 0, 0  ; 文档：docs/Reference/TINPUTNF.md
+TINPUTSNF 0, ""  ; 文档：docs/Reference/TINPUTNF.md
+SEQUENCEINPUT @"-1"  ; 文档：docs/Reference/SEQUENCEINPUT.md
 
-;---- 清单里 in_scene=0、本场景调不动的 5 个 ----
-; TEXT_BGC_OFF / ENABLE_INPUT_MACRO / DISABLE_INPUT_MACRO：裸写无实参，
-;   装载期就是「无法解析的行」，写在这里会中断脚本；
-; ModelSet / Chat：缺的是 CALLSHARP 的方法调用语法，写在这里会运行期抛
-;   「未定义的函数」。五条都在 ext_commands.tsv 里登记（in_scene=0）。
+;---- 数值（EM 基线缺失 + Skia 扩展）（4）----
+; UNCHECKED_* 是溢出回绕版；ROUND 是 MidpointRounding.AwayFromZero；GETPLATFORM 返回 0..5 的平台号。
+UNCHECKED_ADD(1, 2)  ; 文档：docs/Reference/UNCHECKED.md
+UNCHECKED_MUL(1, 2)  ; 文档：docs/Reference/UNCHECKED.md
+ROUND(1.5)  ; 文档：docs/Reference/MATH_EXTENSION.md
+GETPLATFORM()  ; 文档：docs/Reference/GETPLATFORM.md
+
+;---- 清单里 in_scene=0、本场景调不动的名字（5 个）----
+; Chat：CALLSHARP 方法调用语法未实现，同上
+; DISABLE_INPUT_MACRO：裸写无实参 -> 装载期「无法解析的行」，写进场景会中断脚本
+; ENABLE_INPUT_MACRO：裸写无实参 -> 装载期「无法解析的行」，写进场景会中断脚本
+; ModelSet：CALLSHARP 方法调用语法未实现，写进场景会运行期抛「未定义的函数」
+; TEXT_BGC_OFF：裸写无实参 -> 装载期「无法解析的行」，写进场景会中断脚本
+; 这些都在 ext_commands.tsv 里登记（in_scene=0），结算时打 [SKIP]。
 
 PRINTL 清单调用完毕（未实现的名字由 test_unified 按装载诊断标 XFAIL）
 

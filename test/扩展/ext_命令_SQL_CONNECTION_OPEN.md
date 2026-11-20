@@ -1,0 +1,102 @@
+# SQL_CONNECTION_OPEN
+
+> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义分两层写：
+> **文档记载**（`emuera.sk.doc` 的 Reference 页，权威）与**调用点观察**（`/tmp/logs/eratw-sub-modding` 的真实 ERB，说的是这个游戏怎么用）。
+> 两层冲突时以文档为准，冲突本身写进「备注」—— 四棵 C# 参考树里都没有实现，所以没有源码可对，只能这样摆事实。
+
+- **类别**：命令
+- **形态**：命令
+- **归属**：dotnet 版新增（类 A'：`emuera.sk.doc` 标 Icondotnet，蛇版之外的另一条来源）
+- **签名**：
+  - `int SQL_CONNECTION_OPEN name`（文档签名，返回 `int`）
+- **文档来源**：`emuera.sk.doc` 有专页 `docs/Reference/SQL_CONNECT.md`（dotnet 版（Icondotnet））—— 签名/参数/返回/形态以它为准。
+  `test/data/{commands,functions}/` 未收录（`emuera.em` 等四棵 C# 树无实现，无源码可引）。
+- **登记**：kind=cmd hits=0 first_site=doc:Reference/SQL_CONNECT.md in_scene=1 status=xfail
+- **测试**：`test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 里调用一次（该文件由 `gen_ext_scene.py` 从 `ext_calls.tsv` 生成）；装载期诊断由 `check_ext_commands.py` 按本行结算（`[XFAIL]` / `[XPASS]`）。
+
+## 语义
+
+### 文档记载（emuera.sk.doc）
+
+- **出处**：`emuera.sk.doc` → `docs/Reference/SQL_CONNECT.md`（dotnet 版（Icondotnet））
+- **文档签名**：`int SQL_CONNECTION_OPEN name`
+- **文档参数**：`string` → 返回 `int`
+- **文档形态**：命令 + 式中函数（hint 原话：「命令、式中関数両方対応しています。」）
+
+- 这一页是**连接管理**三件：`SQL_CONNECTION_OPEN`（dotnet 版便利函数）、`SQL_CONNECT`（Skia 低层）、
+  `SQL_DISCONNECT`。〔SQL_CONNECT.md〕
+- 三者**共用一个连接池**，同一个名字不能两种方式同时连；回标题 / `RESETDATA` 时全部自动关闭。
+  〔SQL_CONNECT.md §注意〕
+- `SQL_CONNECTION_OPEN name`：在 `sav/sql/` 下自动建/开 `name.db`，同名先关再连，成功 `1`；
+  DotNet 原版为性能把 `PRAGMA journal_mode=OFF; synchronous=OFF;` 且**不校验 name 路径**
+  （可被 `../../` 穿越）；Skia 改为 `WAL` + `NORMAL`，并禁止路径分隔符与 `..`。
+  〔SQL_CONNECT.md §注意〕
+- `SQL_DISCONNECT dbName`：断开并释放，返回 `1`。〔SQL_CONNECT.md〕
+
+- 本名字一句话定位：dotnet 版的便利连接：`sav/sql/<name>.db`，自动建库、自动 PRAGMA。
+
+### 调用点观察（eratw 真实 ERB）
+
+- 真实目录里**一次都没调用过** —— 这一篇的存在理由是「同一族里缺的那几个」：只看 eratw 的命中数会漏，实现时必须一起补。
+
+## 用法
+
+文档给的写法（照 `emuera.sk.doc` 的示例/签名，**本移植还不能跑**：这些名字装载期就报「未识别」，照抄只会得到诊断；实现后按同样形态写断言）：
+
+### 最小调用（场景里的那一行）
+
+`test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 里就是这一行，形态取自文档签名。
+
+```erb
+SQL_CONNECTION_OPEN "EXT_DB"
+```
+
+- 出处：`test/扩展/ext_calls.tsv`（SQL_CONNECTION_OPEN）
+
+### 文档示例（emuera.sk.doc）
+
+文档页 `!!! example` 块原样搬过来：完整的初始化 + 使用 + 收尾，比最短调用更能说明这个 API 的用法。
+
+```erb
+@SYSTEM_TITLE
+    ; SQL_CONNECTION_OPEN で簡単接続（DBファイルは sav/sql/mydb.db に配置）
+    SQL_CONNECTION_OPEN "mydb"
+    PRINTFORML 接続成功：{RESULT}
+
+    ; テーブル作成
+    SQL_EXECUTE_NONQUERY "mydb", "CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, name TEXT, price INTEGER)"
+
+    ; SQL_CONNECT でメモリデータベースに接続（一時データ処理用）
+    SQL_CONNECT "memdb"
+    PRINTFORML メモリDB接続成功：{RESULT}
+
+    ; SQL_CONNECT でカスタムパスのデータベースに接続（プラグインデータディレクトリなど）
+    SQL_CONNECT "QOL_DATA", "Data Source=plugins/qol_data.db"
+    PRINTFORML プラグインDB接続成功：{RESULT}
+
+    ; 接続切断
+    SQL_DISCONNECT "mydb"
+    SQL_DISCONNECT "memdb"
+    SQL_DISCONNECT "QOL_DATA"
+
+    WAIT
+```
+
+- 出处：`emuera.sk.doc` → `docs/Reference/SQL_CONNECT.md` 的 example 块
+
+## 源码实现
+
+- 本移植（`src/eraengine`）：**无实现** —— 全树 `rg -w SQL_CONNECTION_OPEN` 为空；装载期报「未识别的指令（语句形态）」。
+- C# 参考树（`emuera.em/`、`Emuera/`）：**无此名**（`rg -w` 零命中）。
+- 文档（`emuera.sk.doc`）：有专页，**规格是齐的** —— 缺的不是语义而是实现。
+
+```text
+状态：未实现（xfail）
+实现顺序：照文档定语义 → 注册 → 把 ext_commands.tsv 的 status 改成 ok → 场景 6 换成真断言
+```
+
+## 备注
+- eratw 真实目录**零调用** —— 它是 `emuera.sk.doc` 里与 eratw 在用名字同页、同族的成员，登记进表是为了让「SQL 族要么整族补、要么整族不补」这条判断可执行。
+- 文档图标 `Icondotnet`：**不是蛇版私有**，别按「作者自己加的」处理。
+- 文档形态是「命令 + 式中函数」，本篇按 tsv 的 `kind=cmd` 登记（场景里只调这一种形态；另一种等实现时补断言）。
+- 文档没写的部分（错误码、越界、重复调用）在本篇里明确标「文档没写」，不是漏抄 —— 实现前若要定这些，得自己立规矩并写进 `test/data/`。

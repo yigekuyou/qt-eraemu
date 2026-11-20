@@ -1,0 +1,20 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/SQL_XML.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    SQL_CONNECTION_OPEN "mydb"
+
+    ; MAP XML からインポート
+    SQL_IMPORT_MAP_XML "mydb", "config", "data/config_map.xml"
+
+    ; DT XML からインポート
+    SQL_IMPORT_DT_XML "mydb", "items", "data/items_schema.xml", "data/items_data.xml"
+
+    ; MAP XML へエクスポート
+    SQL_EXPORT_MAP_XML "mydb", "config", "output/config_export.xml"
+
+    ; DT XML へエクスポート
+    SQL_EXPORT_DT_XML "mydb", "items", "output/items_schema.xml", "output/items_data.xml"
+
+    SQL_DISCONNECT "mydb"
+    WAIT

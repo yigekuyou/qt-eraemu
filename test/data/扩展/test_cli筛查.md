@@ -229,7 +229,7 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 ## 九、未实现清单（test_cli 实测，按命中排序）
 
 “首见”是装载告警里第一次命中的位置（相对 `ERB/`）；“现状”是它在
-[`test/example_ext/ext_commands.tsv`](../../example_ext/ext_commands.tsv) 里的登记状态
+[`test/扩展/ext_commands.tsv`](../../%E6%89%A9%E5%B1%95/ext_commands.tsv) 里的登记状态
 （`xfail` = 未实现，`test_unified --only example_ext` 会给它打 `[XFAIL]`；`in_scene=0` = 脚本里调不到、
 只登记）。这张表就是由 `collect_commands.py` 跑 `test_cli` 生成的：
 
@@ -270,10 +270,11 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 `ENABLE_INPUT_MACRO` / `DISABLE_INPUT_MACRO`（`DLC/实用设置补丁/实用设置.ERB:823,825`）。
 它们进表时 `in_scene=0`：写进场景会中断脚本，只能登记。
 
-合计 **32 个名字 → xfail 27、in_scene=0 的 5 个**（含 `ModelSet`/`Chat`：缺的是
+合计 **43 个名字 → xfail 38、in_scene=0 的 5 个**（其中 32 个是 eratw 真在用的，
+11 个是文档提取登记的「同族但零调用」，见 `sk_docs.tsv`）（含 `ModelSet`/`Chat`：缺的是
 `CALLSHARP` 的方法调用语法，不是名字）。清单落在
-[`ext_commands.tsv`](../../example_ext/ext_commands.tsv)，由
-[`collect_commands.py`](../../example_ext/collect_commands.py) 生成；
+[`ext_commands.tsv`](../../%E6%89%A9%E5%B1%95/ext_commands.tsv)，由
+[`collect_commands.py`](../../%E6%89%A9%E5%B1%95/collect_commands.py) 生成；
 `test_unified --only example_ext` 每跑一次就把这 27 个名字调一遍，未实现的打 `[XFAIL]`，
 哪天实现了则打 `[XPASS]` **并判失败**，逼着把 `status` 改成 `ok`。
 
@@ -308,6 +309,6 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 # 3. 扩展场景：真实现语义 + 命令清单 xfail 结算（1 秒内，进 ctest）
 ./build/src/eraengine/test_unified --only example_ext
 #    重新收集清单（改过 src/eraengine 的扩展表之后）：
-python3 test/example_ext/collect_commands.py --cli ./build/src/eraengine/test_cli \
-    --game /tmp/logs/eratw-sub-modding --out test/example_ext/ext_commands.tsv
+python3 test/扩展/collect_commands.py --cli ./build/src/eraengine/test_cli \
+    --game /tmp/logs/eratw-sub-modding --out test/扩展/ext_commands.tsv
 ```

@@ -1,23 +1,54 @@
 # SQL_IMPORT_MAP_XML
 
-> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口与真实调用点。这些名字在四棵 C# 参考树里都没有实现，语义只能取自 `test/data/扩展/` 的登记、作者 changelog 与调用点；没有依据的地方明确标「推定」。
+> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义分两层写：
+> **文档记载**（`emuera.sk.doc` 的 Reference 页，权威）与**调用点观察**（`/tmp/logs/eratw-sub-modding` 的真实 ERB，说的是这个游戏怎么用）。
+> 两层冲突时以文档为准，冲突本身写进「备注」—— 四棵 C# 参考树里都没有实现，所以没有源码可对，只能这样摆事实。
 
 - **类别**：命令
 - **形态**：命令
 - **归属**：蛇版新增（类 A：作者 changelog 明写新增，基线无此名）
 - **签名**：
   - `SQL_IMPORT_MAP_XML <连接名>, <MAP 名>, <XML 路径>`
-- **文档来源**：`test/data/commands/`、`functions/` 未收录本篇名字（`emuera.em` 参考树亦无对应实现）；依据 `test/data/扩展/空位.md`、`变化的命令与表达式.md`、`test_cli筛查.md` 与 `/tmp/logs/eratw-sub-modding` 的真实调用点。
+- **文档来源**：`emuera.sk.doc` 有专页 `docs/Reference/SQL_XML.md`（蛇版私有（IconSK））—— 签名/参数/返回/形态以它为准。
+  `test/data/{commands,functions}/` 未收录（`emuera.em` 等四棵 C# 树无实现，无源码可引）。
 - **登记**：kind=cmd hits=2 first_site=ERB/魔改内容/qol/qol_db.ERB:62 in_scene=1 status=xfail
-- **测试**：`test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 里调用一次；装载期诊断由 `check_ext_commands.py` 按本行结算（`[XFAIL]` / `[XPASS]`）。
+- **测试**：`test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 里调用一次（该文件由 `gen_ext_scene.py` 从 `ext_calls.tsv` 生成）；装载期诊断由 `check_ext_commands.py` 按本行结算（`[XFAIL]` / `[XPASS]`）。
 
 ## 语义
+
+### 文档记载（emuera.sk.doc）
+
+- **出处**：`emuera.sk.doc` → `docs/Reference/SQL_XML.md`（蛇版私有（IconSK））
+- **文档签名**：`int SQL_IMPORT_MAP_XML dbName, tableName, filePath`
+- **文档参数**：`string, string, string` → 返回 `int`
+- **文档形态**：命令 + 式中函数（hint 原话：「命令、式中関数両方対応しています。」）
+
+- 签名 `int SQL_IMPORT_MAP_XML dbName, tableName, filePath`：把 MAP 形式 XML
+  （`<map><p><k>键</k><v>值</v></p></map>`）导进表，成功 `1`。〔SQL_XML.md〕
+- **自动建表**：`k TEXT PRIMARY KEY, v TEXT`；写入用 `INSERT OR REPLACE`（所以重复导入是覆盖）。
+  〔SQL_XML.md〕
+- 用 `XmlReader` 流式解析，大文件也能吃；导出/导入路径相对程序目录。〔SQL_XML.md §注意〕
+- 同族：`SQL_IMPORT_DT_XML` / `SQL_EXPORT_MAP_XML` / `SQL_EXPORT_DT_XML` /
+  `SQL_IMPORT_XML_CUSTOM`（见 `doc_facts.FAMILY['SQL_XML']`）。
+
+### 调用点观察（eratw 真实 ERB）
+
 - 把 XML 导入到指定 MAP（三参数：连接名、MAP 名、文件路径）。
 - 真实用途是汉化词表：`tw_csv_chs.xml` → `CSV_MAP`，`tw_taste_chs.xml` → `TASTE_MAP`。
 
 ## 用法
 
-真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；实现后按同样的形态写断言）：
+文档给的写法（照 `emuera.sk.doc` 的示例/签名，**本移植还不能跑**：这些名字装载期就报「未识别」，照抄只会得到诊断；实现后按同样形态写断言）：
+
+### 最小调用（场景里的那一行）
+
+`test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 里就是这一行，形态取自文档签名。
+
+```erb
+SQL_IMPORT_MAP_XML "EXT_DB", "EXT_MAP", "plugins/ext_map.xml"
+```
+
+- 出处：`test/扩展/ext_calls.tsv`（SQL_IMPORT_MAP_XML）
 
 ### 最小调用
 
@@ -29,6 +60,32 @@ SQL_IMPORT_MAP_XML "TR_DB", "TASTE_MAP", "plugins/tw_taste_chs.xml"
 ```
 
 - 出处：ERB/魔改内容/qol/qol_db.ERB:62-63
+
+### 文档示例（emuera.sk.doc）
+
+文档页 `!!! example` 块原样搬过来：完整的初始化 + 使用 + 收尾，比最短调用更能说明这个 API 的用法。
+
+```erb
+@SYSTEM_TITLE
+    SQL_CONNECTION_OPEN "mydb"
+
+    ; MAP XML からインポート
+    SQL_IMPORT_MAP_XML "mydb", "config", "data/config_map.xml"
+
+    ; DT XML からインポート
+    SQL_IMPORT_DT_XML "mydb", "items", "data/items_schema.xml", "data/items_data.xml"
+
+    ; MAP XML へエクスポート
+    SQL_EXPORT_MAP_XML "mydb", "config", "output/config_export.xml"
+
+    ; DT XML へエクスポート
+    SQL_EXPORT_DT_XML "mydb", "items", "output/items_schema.xml", "output/items_data.xml"
+
+    SQL_DISCONNECT "mydb"
+    WAIT
+```
+
+- 出处：`emuera.sk.doc` → `docs/Reference/SQL_XML.md` 的 example 块
 
 ### 建连后导入两张词表
 
@@ -44,13 +101,16 @@ SQL_IMPORT_MAP_XML "TR_DB", "TASTE_MAP", "plugins/tw_taste_chs.xml"
 
 ## 源码实现
 
-- 本移植（`src/eraengine`）：**无实现** —— 全树 `rg -w SQL_IMPORT_MAP_XML` 为空；装载期报「未识别的指令」。
-- C# 参考树（`emuera.em/`、`Emuera/`）：**无此名**（`rg -w` 零命中），无注册处与实现可引。
+- 本移植（`src/eraengine`）：**无实现** —— 全树 `rg -w SQL_IMPORT_MAP_XML` 为空；装载期报「未识别的指令（语句形态）」。
+- C# 参考树（`emuera.em/`、`Emuera/`）：**无此名**（`rg -w` 零命中）。
+- 文档（`emuera.sk.doc`）：有专页，**规格是齐的** —— 缺的不是语义而是实现。
 
 ```text
 状态：未实现（xfail）
-实现顺序：先定语义（补 test/data/扩展 或 language/ 篇）→ 注册 → 把 ext_commands.tsv 的 status 改成 ok → 场景 6 换成真断言
+实现顺序：照文档定语义 → 注册 → 把 ext_commands.tsv 的 status 改成 ok → 场景 6 换成真断言
 ```
 
 ## 备注
-- XML 结构（行/列的键名约定）本地无依据；同族还有 `SQL_IMPORT_DT_XML` / `SQL_EXPORT_*`，ERB 零调用。
+- XML 结构文档给了：`<map><p><k>键</k><v>值</v></p></map>`，导入时**自动建表** `k TEXT PRIMARY KEY, v TEXT` 并 `INSERT OR REPLACE`（所以重复导入是覆盖）；同页还有 `SQL_IMPORT_DT_XML` / `SQL_EXPORT_*` / `SQL_IMPORT_XML_CUSTOM`，eratw 零调用。
+- 文档形态是「命令 + 式中函数」，本篇按 tsv 的 `kind=cmd` 登记（场景里只调这一种形态；另一种等实现时补断言）。
+- 文档没写的部分（错误码、越界、重复调用）在本篇里明确标「文档没写」，不是漏抄 —— 实现前若要定这些，得自己立规矩并写进 `test/data/`。

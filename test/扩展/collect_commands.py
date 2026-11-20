@@ -8,12 +8,17 @@
 不命中的名字（引擎认得）不进表 —— 认得的那些由 ERB 场景直接断言语义。
 
 用法：
-    python3 test/example_ext/collect_commands.py \
+    python3 test/扩展/collect_commands.py \
         --cli build/src/eraengine/test_cli \
         --game /tmp/logs/eratw-sub-modding \
-        --out test/example_ext/ext_commands.tsv
+        --out test/扩展/ext_commands.tsv
 
 重跑时**保留手写列**（in_scene / status / note）：只更新 hits 与 first_site。
+
+表里还有一批 `first_site` 以 `doc:` 开头的行 —— 那些不是收集物，是
+`extract_sk_docs.py` 从 emuera.sk.doc 提取出来的「同族但 eratw 零调用」的名字
+（SQL 族的连接管理、浮点变体、转义、XML 进出）。本脚本**原样保留**这些行，
+否则重跑一次就把它们抹掉了。
 """
 import argparse
 import collections
@@ -64,11 +69,26 @@ def read_existing(path):
     return kept
 
 
+def read_rows(path):
+    """原样读出已有 tsv 的数据行（用于保留 doc: 行）。"""
+    rows = []
+    if not os.path.exists(path):
+        return rows
+    with io.open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if line.startswith("#") or not line.strip():
+                continue
+            cols = line.rstrip("\n").split("\t")
+            if len(cols) >= 7:
+                rows.append(cols)
+    return rows
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cli", required=True)
     ap.add_argument("--game", required=True)
-    ap.add_argument("--out", default="test/example_ext/ext_commands.tsv")
+    ap.add_argument("--out", default="test/扩展/ext_commands.tsv")
     args = ap.parse_args()
 
     out = run_cli(args.cli, args.game)
@@ -89,6 +109,8 @@ def main():
         sys.exit("没有收集到任何未识别的扩展命令（先确认目录与 cli 参数）")
 
     kept = read_existing(args.out)
+    # 文档提取登记的行（first_site 以 doc: 开头）：既不来自装载诊断，也不该被重跑抹掉
+    doc_rows = [r for r in read_rows(args.out) if r[3].startswith("doc:")]
     rows = []
     for name in sorted(hits, key=lambda n: -(hits[n]["cmd"] + hits[n]["func"] + hits[n]["bare"])):
         row = hits[name]
@@ -112,6 +134,13 @@ def main():
         fh.write("\t".join(HEADER) + "\n")
         for row in rows:
             fh.write("\t".join(row) + "\n")
+        if doc_rows:
+            fh.write("#\n")
+            fh.write("# 以下 %d 行不是收集物：文档（emuera.sk.doc/docs/Reference）有记载、"
+                     "eratw 零调用、\n" % len(doc_rows))
+            fh.write("# 本移植也没有。first_site 以 `doc:` 开头即表示出处是文档不是 ERB。\n")
+            for row in doc_rows:
+                fh.write("\t".join(row) + "\n")
     print("写入 %s：%d 个名字" % (args.out, len(rows)))
     for row in rows:
         print("  %-28s %-4s %4s  %s" % (row[0], row[1], row[2], row[3]))

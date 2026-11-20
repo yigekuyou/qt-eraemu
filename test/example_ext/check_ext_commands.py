@@ -11,7 +11,11 @@
 除 xfail 结算外，还要要求这一局自身成立：退出码 0、渲染自检无嫌疑、
 打到「★ 全部断言通过」、终态是脚本结束（Halt）。
 
-逐名文档（`ext_命令_<NAME>.md` / `ext_式中函数_<NAME>.md`）同时在这里当夹具核对：
+资料（表、逐名文档、两个生成器）都在 `test/扩展/`，本目录只放**能跑的东西**：
+`ERB/06_ERATW_COMMANDS.ERB` 由 `test/扩展/gen_ext_scene.py` 生成，名字与状态的唯一
+事实源是 `test/扩展/ext_commands.tsv`。
+
+逐名文档（`ext_命令_<NAME>.md` / `ext_式中函数_<NAME>.md`，在 `test/扩展/`）同时在这里当夹具核对：
   · 每行 tsv 都要有对应形态的文档（cmd+func 两篇），不许有孤儿文档；
   · `# <NAME>` 与 `- **登记**：kind=… hits=… first_site=… in_scene=… status=…`
     必须与 tsv 逐字段一致（文档由 gen_ext_docs.py 从 tsv 渲染）；
@@ -48,6 +52,9 @@ RE_DOC_REG = re.compile(
     r"in_scene=([01]) status=(xfail|ok)$", re.M)
 DOC_SECTIONS = ("## 语义", "## 用法", "## 源码实现", "## 备注")
 SCENE_FILE = os.path.join("ERB", "06_ERATW_COMMANDS.ERB")
+# 资料目录（表、逐名文档、生成器）相对本目录
+DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "扩展")
+DATA_DIR = os.path.normpath(DATA_DIR)
 
 
 def read_table(path):
@@ -81,8 +88,11 @@ def scene_calls(path):
     return names
 
 
-def check_docs(here, rows, problems):
-    """逐名文档当夹具核对：存在性、命名形态、登记字段、章节、场景调用与否。"""
+def check_docs(docs_dir, here, rows, problems):
+    """逐名文档当夹具核对：存在性、命名形态、登记字段、章节、场景调用与否。
+
+    `docs_dir` 是文档所在地（test/扩展），`here` 是场景所在地（test/example_ext）。
+    """
     expected = {}
     for row in rows:
         if row["kind"] not in DOC_FORMS:
@@ -91,7 +101,7 @@ def check_docs(here, rows, problems):
         for form in DOC_FORMS[row["kind"]]:
             expected["ext_%s_%s.md" % (form, row["name"])] = (row, form)
 
-    actual = sorted(n for n in os.listdir(here) if RE_DOC_FILE.match(n))
+    actual = sorted(n for n in os.listdir(docs_dir) if RE_DOC_FILE.match(n))
     for name in sorted(set(expected) - set(actual)):
         problems.append("缺文档 %s（%s）" % (name, expected[name][0]["name"]))
     for name in actual:
@@ -101,7 +111,7 @@ def check_docs(here, rows, problems):
                             % (name, m.group(2), m.group(1)))
 
     for name, (row, form) in sorted(expected.items()):
-        path = os.path.join(here, name)
+        path = os.path.join(docs_dir, name)
         if not os.path.exists(path):
             continue
         with io.open(path, encoding="utf-8") as fh:
@@ -137,13 +147,13 @@ def check_docs(here, rows, problems):
     return len(expected)
 
 
-def check_generated(here, tsv, problems):
+def check_generated(docs_dir, tsv, problems):
     """文档是生成物：正文必须等于 gen_ext_docs.py 从 tsv 渲染的结果。
 
     `check_docs` 只核对登记字段与结构，改了语义正文却不重跑生成器它看不出来；
     这一步把「文档 = 生成器的输出」也钉住（与 gen_doc_sections.py --check 同口径）。
     """
-    sys.path.insert(0, here)
+    sys.path.insert(0, docs_dir)
     try:
         import gen_ext_docs
     except Exception as exc:                      # 生成器本身坏了也要报，不是跳过
@@ -158,7 +168,7 @@ def check_generated(here, tsv, problems):
         sys.path.pop(0)
     stale = 0
     for name, text in sorted(docs.items()):
-        path = os.path.join(here, name)
+        path = os.path.join(docs_dir, name)
         if not os.path.exists(path):
             continue                              # 缺文件由 check_docs 报
         with io.open(path, encoding="utf-8") as fh:
@@ -167,6 +177,48 @@ def check_generated(here, tsv, problems):
                 problems.append("%s：与 gen_ext_docs.py 的渲染结果不一致"
                                 "（改正文请改生成器，改完重跑）" % name)
     return stale
+
+
+def check_artifacts(docs_dir, here, problems):
+    """两件生成物也钉住：场景 6（gen_ext_scene.py）与文档提取（extract_sk_docs.py）。
+
+    「场景少调一条」「tsv 改了没重跑提取」都属于**资料漂移**，不是引擎行为，
+    放在这里一起红，省得去猜。
+    """
+    sys.path.insert(0, docs_dir)
+    try:
+        import gen_ext_scene
+    except Exception as exc:
+        problems.append("无法导入 gen_ext_scene.py：%s" % exc)
+        return
+    try:
+        text = gen_ext_scene.build()
+    except SystemExit as exc:
+        problems.append("gen_ext_scene.py 拒绝生成：%s" % exc)
+        text = None
+    finally:
+        sys.path.pop(0)
+    if text is not None:
+        path = os.path.join(here, SCENE_FILE)
+        old = None
+        if os.path.exists(path):
+            with io.open(path, encoding="utf-8") as fh:
+                old = fh.read()
+        if old != text:
+            problems.append("%s 与 gen_ext_scene.py 的渲染结果不一致"
+                            "（改调用形态请改 test/扩展/ext_calls.tsv，改完重跑）"
+                            % SCENE_FILE)
+
+    # 文档提取：源目录不在就跳过（这台机器没有 emuera.sk.doc 时不该红）
+    env = dict(os.environ)
+    proc = subprocess.run([sys.executable, os.path.join(docs_dir, "extract_sk_docs.py"),
+                           "--check"], capture_output=True, text=True, env=env)
+    out = (proc.stdout or "") + (proc.stderr or "")
+    if proc.returncode != 0:
+        problems.append("文档提取与 emuera.sk.doc 不一致：\n    "
+                        + "\n    ".join(l for l in out.strip().splitlines() if l.strip()))
+    elif "[SKIP]" in out:
+        print("[SKIP] 文档提取核对 —— %s" % out.strip().splitlines()[-1])
 
 
 def run(cli, game):
@@ -182,7 +234,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cli", default=os.environ.get("ERA_TEST_CLI", ""))
     ap.add_argument("--game", default=here)
-    ap.add_argument("--table", default=os.path.join(here, "ext_commands.tsv"))
+    ap.add_argument("--docs", default=DATA_DIR)
+    ap.add_argument("--table", default=os.path.join(DATA_DIR, "ext_commands.tsv"))
     args = ap.parse_args()
     if not args.cli:
         sys.exit("缺少 --cli（或用 ERA_TEST_CLI 指定 test_cli）")
@@ -194,8 +247,9 @@ def main():
         sys.exit("表是空的：%s" % args.table)
 
     problems = []
-    doc_count = check_docs(here, rows, problems)
-    check_generated(here, args.table, problems)
+    doc_count = check_docs(args.docs, here, rows, problems)
+    check_generated(args.docs, args.table, problems)
+    check_artifacts(args.docs, here, problems)
 
     code, out = run(args.cli, args.game)
     if code != 0:

@@ -1,0 +1,21 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/SETIMAGELAYERL.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    ; 基本レンダリング：現在の行にスプライトを表示（xpos=0, ypos=0、HTML imgと同じ位置）
+    SETIMAGELAYERL "pet_1", 1
+
+    ; Xオフセットを指定
+    SETIMAGELAYERL "pet_2", 2, 100
+
+    ; X/Yオフセットとサイズを指定
+    SETIMAGELAYERL "pet_3", 3, 0, 0, 150, 150, 200
+
+    ; カラーマトリクス付き
+    #DIM CM_GRAY, 5, 5
+    CM_GRAY:0:0 =  77, 150,  29,   0,   0
+    CM_GRAY:1:0 =  77, 150,  29,   0,   0
+    CM_GRAY:2:0 =  77, 150,  29,   0,   0
+    CM_GRAY:3:0 =   0,   0,   0, 256,   0
+    CM_GRAY:4:0 =   0,   0,   0,   0, 256
+    SETIMAGELAYERL "pet_4", 4, , , 150, 150, 255, CM_GRAY:0:0

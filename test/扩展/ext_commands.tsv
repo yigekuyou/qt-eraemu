@@ -35,3 +35,19 @@ GETPLATFORM	func	1	ERB/TITLE.ERB:86	1	xfail: 未实现
 TINPUTNF	cmd	1	ERB/TITLE.ERB:88	1	xfail: 未实现	
 SEQUENCEINPUT	cmd	1	ERB/コマンド関連/USERCOM.ERB:177	1	xfail: 未实现	
 TEXT_BGC_OFF	bare	1	ERB/魔改内容/QOL_IMAGE.ERB:2539	0	xfail: 未实现	裸写无实参 -> 装载期「无法解析的行」，写进场景会中断脚本
+#
+# 下面 11 行不是收集物：文档（emuera.sk.doc/docs/Reference）里有记载、eratw 零调用、
+# 本移植也没有。first_site 以 `doc:` 开头即表示「出处是文档不是 ERB」。
+# 为什么进表：SQL 族是「缺就必须整族补」的一块，只看 eratw 的命中数会漏掉连接管理、
+# 浮点变体、转义和 XML 进出四件套；登记进来，场景 6 才会把它们调到引擎面前。
+SQL_CONNECTION_OPEN	cmd	0	doc:Reference/SQL_CONNECT.md	1	xfail: 未实现	文档：sav/sql/<name>.db 便利连接，同名先关；eratw 零调用
+SQL_DISCONNECT	cmd	0	doc:Reference/SQL_CONNECT.md	1	xfail: 未实现	文档：按名字断开并释放；eratw 零调用
+SQL_ESCAPE	func	0	doc:Reference/SQL_PARAM.md	1	xfail: 未实现	文档：单引号加倍；实现 SQL 族时与 @N 绑定一起定
+SQL_EXECUTE_SCALAR_LONG	func	0	doc:Reference/SQL_EXECUTE.md	1	xfail: 未实现	文档：整数标量，NULL/无行返回 0；eratw 零调用
+SQL_EXECUTE_SCALAR_FLOAT	func	0	doc:Reference/SQL_EXECUTE.md	1	xfail: 未实现	文档：浮点标量（Skia 私有）；本移植连 Float 都没有
+SQL_P_EXECUTE_SCALAR_FLOAT	func	0	doc:Reference/SQL_PARAM.md	1	xfail: 未实现	文档：参数化浮点标量（Skia 私有）
+SQL_READER_GET_FLOAT	func	0	doc:Reference/SQL_READER.md	1	xfail: 未实现	文档：按列号取浮点（Skia 私有）
+SQL_IMPORT_DT_XML	cmd	0	doc:Reference/SQL_XML.md	1	xfail: 未实现	文档：Schema+Data 两文件导入，列型从 Schema 推
+SQL_EXPORT_MAP_XML	cmd	0	doc:Reference/SQL_XML.md	1	xfail: 未实现	文档：建 k/v 表后 INSERT OR REPLACE，再导出
+SQL_EXPORT_DT_XML	cmd	0	doc:Reference/SQL_XML.md	1	xfail: 未实现	文档：DataTable 两文件导出
+SQL_IMPORT_XML_CUSTOM	cmd	0	doc:Reference/SQL_XML.md	1	xfail: 未实现	文档：行 XPath + "列=@属性/子节点" 映射，全 TEXT

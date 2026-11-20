@@ -1,38 +1,70 @@
 #!/usr/bin/env python3
-"""按 ext_commands.tsv 生成 test/example_ext 的逐名文档。
+"""按 ext_commands.tsv（+ sk_docs.tsv + doc_facts.py）生成逐名文档。
 
-每行 tsv 一篇（`cmd+func` 两篇）：
+每行 tsv 一篇（`cmd+func` 两篇），共 44 篇：
 
     ext_命令_<NAME>.md          kind=cmd / bare / cmd+func
     ext_式中函数_<NAME>.md      kind=func / cmd+func
 
-口径：
-  · 文档的「登记」行由 tsv 直接渲染（kind/hits/first_site/in_scene/status），
-    `--check` 用它和表对齐 —— 本脚本不手抄计数；
-  · 语义没有 C# 源码可引（这些名字在四棵参考树里都不存在），能写的只有
-    `test/data/扩展/*.md` 的登记、作者 changelog 和真实调用点；每篇都标出
-    依据与「推定」，不替未实现的名字编行为；
-  · 「用法」引真实调用点（`/tmp/logs/eratw-sub-modding`，非注释行）。这些
-    片段在本移植里**装载期就会报未识别**，所以标注「不能直接跑」，不冒充可执行示例
-    （`test/data/**` 的 erb 块会被 gen_doc_examples.py 收进场景21，本目录不在其扫描范围）。
+三个事实源，各管一段：
+
+  · `ext_commands.tsv`  → 「登记」行（kind/hits/first_site/in_scene/status），
+    `--check` 拿它对表，本脚本不手抄计数；
+  · `sk_docs.tsv`       → 文档的**结构化事实**：签名、参数、返回、形态、出处页、
+    文档示例文件（`sk_examples/<NAME>.erb`）。由 extract_sk_docs.py 从
+    `emuera.sk.doc/docs/Reference/*.md` 提取，不手抄；
+  · `doc_facts.py`      → 文档正文的**散文转录**（规格、参数表含义、返回码、Skia 变更），
+    每条带〔页名〕出处；另有 `CONFLICTS` 记「文档 vs eratw 写法」的真冲突。
+
+语义因此分两层渲染：「### 文档记载」（权威）在前，「### 调用点观察」（这个游戏怎么用）
+在后；冲突在「## 备注」里用 ⚠ 标出。四棵 C# 参考树里都没有这些名字，所以没有源码可引 ——
+这也是为什么文档层必须单独存在，而不是把两者混成一段「推定」。
+
+「用法」至少三段：场景里那一行 + 最短调用 + 文档示例 + 真实上下文（有的话），
+真实片段一律注明 `文件:行`。本移植**装载期就报未识别**，所以都标「不能直接跑」，
+不冒充可执行示例（`test/data/**` 的 erb 块会被 gen_doc_examples.py 收进场景 21，
+本目录不在其扫描范围）。
 
 用法：
-    python3 test/example_ext/gen_ext_docs.py            # 写盘
-    python3 test/example_ext/gen_ext_docs.py --check    # 只核对，不写
+    python3 test/扩展/gen_ext_docs.py            # 写盘
+    python3 test/扩展/gen_ext_docs.py --check    # 只核对，不写
 """
 import argparse
 import io
 import os
 import sys
 
+sys.dont_write_bytecode = True      # 导入 doc_facts 时别在仓库里留下 __pycache__
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 TSV = os.path.join(HERE, "ext_commands.tsv")
+# 文档提取物（extract_sk_docs.py 生成）与调用形态 (ext_calls.tsv)
+SK_DOCS = os.path.join(HERE, "sk_docs.tsv")
+CALLS = os.path.join(HERE, "ext_calls.tsv")
+sys.path.insert(0, HERE)
+import doc_facts                                        # noqa: E402  (同目录的手写转录)
+import extract_sk_docs                                  # noqa: E402  (复用它的形态判定)
 
 KLASS = {
+    "DOTNET": "dotnet 版新增（类 A'：`emuera.sk.doc` 标 Icondotnet，蛇版之外的另一条来源）",
     "A": "蛇版新增（类 A：作者 changelog 明写新增，基线无此名）",
     "B": "基线外·来源未定（类 B：四棵 C# 参考树都没有，作者未声称新增）",
     "EM": "基线外·来源未定（类 B；`test/data/扩展/test_cli筛查.md` §9 另归为「EM 基线但本移植缺」）",
     "PLUGIN": "插件方法名（不是引擎命令；缺的是 `CALLSHARP` 的方法调用语法）",
+    "etc": "第三方贡献（类 A'：文档图标 `Iconetc`，既不是蛇版也不是 dotnet）",
+}
+
+# 文档图标 → 归属。文档比本目录早先的「类 B：来源未定」权威：图标就是来源。
+ICON_KLASS = {
+    "SK": "A",
+    "dotnet": "DOTNET",
+    "Emuera": "EM",
+    "EM": "EM",
+    "EE": "EE",
+    "etc": "etc",
+}
+KLASS_EXTRA = {
+    "EE": "EE 版（`IconEE`：Enter's Edition）",
 }
 
 FORM = {"cmd": "命令", "func": "式中函数", "bare": "命令", "cmd+func": "命令 + 式中函数"}
@@ -49,10 +81,10 @@ ENTRIES = [
 - 给一个**命名连接**登记 SQLite 数据源；后续 `SQL_*` 的第一个参数就是这个名字。
   真实目录里连接串固定写成 `"Data Source=plugins/<库>.db"`（`qol_data` /
   `qol_card` / `portrait_map` / `img_index` 四个库）。
-- `qol_db.ERB:61` 只给名字不给连接串，说明第二参数可省略（推定：省略时用已有配置，
-  具体规则无依据）。
-- 同名连接在 `qol_card.ERB:49` 与 `:159` 各调一次，推定重复调用等价于重开/复用。
-- 所有调用点都是语句形态、都不看返回值，返回值语义无依据。
+- `qol_db.ERB:61` 只给名字不给连接串 —— 文档说省略 `connectionString` 就是**内存库**
+  （`Data Source=:memory:`），所以那一处连的是临时库（同名连接已存在时也返回 1）。
+- 同名连接在 `qol_card.ERB:49` 与 `:159` 各调一次：返回 1 不代表「新开」，文档说同名已存在也返 1。
+- 所有调用点都是语句形态、都不看返回值；文档给了返回值（成功 1、失败抛错）。
 """,
         usage=("""SQL_CONNECT "QOL_CARD", "Data Source=plugins/qol_card.db"
 SQL_CONNECT "TR_DB\"""", "ERB/魔改内容/qol/qol_card.ERB:49、ERB/魔改内容/qol/qol_db.ERB:61"),
@@ -89,7 +121,8 @@ SQL_P_EXECUTE_NONQUERY "QOL_DISH_DB", @"INSERT INTO _meta (key, value) VALUES ('
 ; 按参数化语义的等价写法（推定）
 SQL_P_EXECUTE_NONQUERY "QOL_DISH_DB", "INSERT INTO _meta (key, value) VALUES ('pharma_schema_version', @0)", NOW_VERSION""",
                "ERB/魔改内容/qol/qol_PHARMACY.ERB:212（真实）、同族 `SQL_P_EXECUTE_SCALAR_LONG` 的 `@0` 写法见 `隙间渔获.ERB:308`"),
-        notes=["绑定值的类型规则（整型/串是否自动转换）本地无依据；`SQL_ESCAPE` 是配套的转义命令，ERB 零调用。"],
+        notes=["绑定值的类型规则文档给了：**所有参数按字符串传**，SQLite 按列型自己转 —— "
+               "这就是调用点到处 `TOSTR(...)` 的原因；`SQL_ESCAPE`（单引号加倍）是同页的兜底函数。"],
     ),
     dict(
         name="SQL_EXECUTE_READER", form="func", klass="A",
@@ -105,7 +138,8 @@ WHILE SQL_READER_READ(reader)
 WEND
 SQL_READER_CLOSE reader""",
                "ERB/魔改内容/qol/qol_item.ERB:524；循环形态见 ERB/fromEN/QOL/Qol_DishTaste.ERB:31-34"),
-        notes=["句柄是不是「按连接分配的槽位」还是「结果集指针」，本地无依据；跨连接复用同一句柄的行为未定义。"],
+        notes=["文档示例把 ID 直接存进普通整数变量（`LOCAL = SQL_EXECUTE_READER(...)`），"
+               "说明它就是个槽位号，不是对象；跨连接复用同一 ID 文档没写（推定不合法）。"],
     ),
     dict(
         name="SQL_P_EXECUTE_READER", form="func", klass="A",
@@ -146,7 +180,8 @@ WEND""",
         name="SQL_READER_GET_LONG", form="func", klass="A",
         sig=["`SQL_READER_GET_LONG(<游标句柄>, <列号>)` → 整数"],
         semantics="""
-- 取**当前行**第 N 列（列号 0 起）的整数；NULL 的读法无依据（另有 `SQL_READER_ISNULL` 先判）。
+- 取**当前行**第 N 列（列号 0 起）的整数；文档规定判 NULL 要用 `SQL_READER_ISNULL` 先问，
+  `GET_LONG` 遇 NULL 返回什么它没写。
 - 真实目录里 74 处调用，是 SQL 族里最频繁的一条。
 """,
         usage=("""L_CHARA = SQL_READER_GET_LONG(L_READER, 0)
@@ -198,7 +233,9 @@ CARD_EFFECT_FUNCS:L_ID '= SQL_READER_GET_STRING(L_READER, 1)""",
         usage=("""SQL_IMPORT_MAP_XML "TR_DB", "CSV_MAP", "plugins/tw_csv_chs.xml"
 SQL_IMPORT_MAP_XML "TR_DB", "TASTE_MAP", "plugins/tw_taste_chs.xml\"""",
                "ERB/魔改内容/qol/qol_db.ERB:62-63"),
-        notes=["XML 结构（行/列的键名约定）本地无依据；同族还有 `SQL_IMPORT_DT_XML` / `SQL_EXPORT_*`，ERB 零调用。"],
+        notes=["XML 结构文档给了：`<map><p><k>键</k><v>值</v></p></map>`，导入时**自动建表** "
+               "`k TEXT PRIMARY KEY, v TEXT` 并 `INSERT OR REPLACE`（所以重复导入是覆盖）；"
+               "同页还有 `SQL_IMPORT_DT_XML` / `SQL_EXPORT_*` / `SQL_IMPORT_XML_CUSTOM`，eratw 零调用。"],
     ),
     dict(
         name="SQL_P_EXECUTE_SCALAR_LONG", form="func", klass="A",
@@ -231,23 +268,24 @@ SQL_IMPORT_MAP_XML "TR_DB", "TASTE_MAP", "plugins/tw_taste_chs.xml\"""",
   （`画蛇又添足版自改emuera相关说明.txt`「GETSOUNDORBGMINFO(新增)」）。
 - 第二参数 1..5：1 音频总长度、2 当前播放进度、3 是否在放、4 音量、5 速度。
   省略第二参数时 `RESULT:0..4` 依次写这五项。
-- 第一参数是 SOUND 通道号；BGM 用 `-1`（推定 —— changelog 只说「第一参数读取 SOUND
-  通道」，`-1` 的用法来自 `TEST.ERB` 里紧跟 `BGM_PLAY` 的调用点）。
+- 第一参数是 SOUND 通道号 0..9；**`-1` = BGM 通道**（文档明写；changelog 只写了 SOUND，
+  `-1` 这件事是文档补上的，调用点里也确实紧跟 `BGM_PLAY`）。
 """,
         usage=("""GETSOUNDORBGMINFO -1,(ARG+1)
 
 L_总时长 = GETSOUNDORBGMINFO(-1,1)
 L_播放中 = GETSOUNDORBGMINFO(-1,3)""",
                "ERB/DLC/音乐补丁/音乐播放.ERB:469（语句）、ERB/SHOP関連/TEST.ERB:71-73（函数）"),
-        notes=["没在放的通道、越界通道返回什么（0 / -1）无依据；返回值的单位（毫秒?）changelog 未写。"],
+        notes=["单位与值域文档给了：时长/位置是毫秒，音量 0–100，速度是百分比（100=原速），"
+               "状态 0=暂停/1=在放。没在放的通道、越界通道返回什么，文档没写。"],
     ),
     dict(
         name="GETSOUNDORBGMINFO", form="func", klass="A",
         sig=["`GETSOUNDORBGMINFO(<通道>, <信息类>)` → 整数",
              "`GETSOUNDORBGMINFO(<通道>)` → 整数，同时写 `RESULT:0..4`"],
         semantics="""
-- 函数形态返回所请求的那一项；第二参数省略时返回什么、`RESULT` 是否仍写全，
-  本地无依据（`TEST.ERB` 只用了两参数形态）。
+- 函数形态返回所请求的那一项。第二参数**省略时**：文档说 `RESULT:0..4` 依次写全 5 项、
+  返回值是 `RESULT:0`（总时长）—— 也就是说省略第二参数时它照样有副作用。
 - 信息类含义与语句形态相同：1 总长度、2 进度、3 是否在放、4 音量、5 速度。
 """,
         usage=("""L_速率百分比 = GETSOUNDORBGMINFO(-1,5)""",
@@ -263,14 +301,14 @@ L_播放中 = GETSOUNDORBGMINFO(-1,3)""",
   ① 参数为控制类型：0 暂停、1 继续、2 停止；
   ② 第一参数为变速操控编号（仅支持 3），第二参数倍率，第三参数变速类型；
   第三参数**存在**时音调随速度改变，不存在时音调不变。
-- 返回：通道不存在 -1、控制类型不存在 -2、成功 1（changelog 原文；BGM 无通道号，
-  前两条对 BGM 是否适用无依据）。
+- 返回：成功 `1`、非法 `action` 时 `-2`（文档；`SOUNDCONTROL` 才多一个非法通道的 `-1`）。
 - 命令 / 行内函数两种写法均有效。
 """,
         usage=("""BGMCONTROL 3, 200, 0
 ; 3 = 变速，200 = 200%，第三参数给出 => 按 changelog 字面「音调随速度改变」""",
                "ERB/SHOP関連/TEST.ERB:200"),
-        notes=["`200` 是百分比还是千分比，changelog 未写；`GETSOUNDORBGMINFO(-1,5)` 前后对照暗示它是百分比。"],
+        notes=["`200` 是百分比（文档：`speed` パーセント、100=原速），不是千分比。",
+               "第三参数是 `preservePitch`：0=变调、1=保持音调，**省略时为 1**。"],
     ),
     dict(
         name="SETIMAGELAYERL", form="cmd", klass="A",
@@ -279,9 +317,9 @@ L_播放中 = GETSOUNDORBGMINFO(-1,3)""",
 - `SETIMAGELAYER` 的后缀指令（v7.3.1+）：**始终锚定当前显示行**（`GetLineNo`，
   v7.3.1 从 `LineCount` 改过来以修 Y 轴偏移），自动跟随滚动；`xpos`/`ypos` 是
   相对行位置的偏移（`Flan_UI.ERB:164` 的行内注释）。
-- 其余参数与 `SETIMAGELAYER` 同：depth 参与统一 depth 排序，opacity 0..255，
-  width/height 为 0 时用 sprite 原尺寸（推定，来自调用点`0,0`的用法）。
-- sprite 必须先 `SPRITECREATE`；深度可用负值（`Flan_UI.ERB:343` 用 `-11`）。
+- 调用点都是 8 个实参全给（`L_FRAME_W, L_FRAME_H, 255`），没见过用空参吃默认值的写法；
+  另有一处专门用负深度把图层压到文字前面（`Flan_UI.ERB:343` 用 `-11`）。
+- sprite 必须先 `SPRITECREATE`（调用点都在同一段绘制流程里先建后设）。
 """,
         usage=("""SETIMAGELAYERL @"flan_frame_{L_FRAME_GID}", 1, (0 - L_FRAME_PAD_X - L_SHAPE_SHIFT), (0 - L_FRAME_PAD_Y), L_FRAME_W, L_FRAME_H, 255""",
                "ERB/魔改内容/PRINT系/Flan_UI.ERB:167；行锚定用法见同文件 :325/:343"),
@@ -289,7 +327,7 @@ L_播放中 = GETSOUNDORBGMINFO(-1,3)""",
                "本移植连 `SETIMAGELAYER` 都没有（`rg -w` 在 `src/eraengine` 为空）。"],
     ),
     dict(
-        name="BITMAP_CACHE_ENABLE", form="cmd", klass="B",
+        name="BITMAP_CACHE_ENABLE", form="cmd", klass="etc",
         sig=["`BITMAP_CACHE_ENABLE <0|1>`（语句形态，返回值忽略）",
              "`BITMAP_CACHE_ENABLE(<0|1>)` → 整数（式中函数形态，恒返 0）"],
         semantics="""
@@ -298,6 +336,9 @@ L_播放中 = GETSOUNDORBGMINFO(-1,3)""",
   （`emuera.em` 独有；设置写在 `bitmapCacheEnabledForNextLine`，而该字段从不清零，
   所以实际是「此后所有行」）。
 - 真实目录只作**语句**用（前后配对 `1` / `0` 包住一段绘制）。
+- 文档（`BITMAP_CACHE_ENABLE.md`，作者 JukesBouver99，图标 `Iconetc`）补了两件本地没有的事：
+  ① 副作用「文本显示位置可能偏移」；② **Skia 把它从式中関数改成了命令**（返回なし），
+  所以 `RESULT = BITMAP_CACHE_ENABLE(1)` 这种 EM+EE 老写法在蛇版下编译不过。
 """,
         usage=("""BITMAP_CACHE_ENABLE 1
 ; …一段地图绘制…
@@ -317,14 +358,17 @@ BITMAP_CACHE_ENABLE 0""",
               "→ 在 `function_types.h` 注册 → status 改 ok → 场景 6 换成返回值断言",
     ),
     dict(
-        name="TEXT_BGC_ON", form="cmd", klass="B",
-        sig=["`TEXT_BGC_ON <颜色>, <不透明度>`"],
+        name="TEXT_BGC_ON", form="cmd", klass="A",
+        sig=["`TEXT_BGC_ON <颜色>, <不透明度>`（eratw 的 2 参写法）",
+             "`TEXT_BGC_ON R, G, B, Alpha%`（文档的 4 参写法）"],
         semantics="""
-- 打开**文本背景色**：第一参数颜色（ARGB 整数，调用点用 `GET_MAP_WEATHER_BGCOLOR()`），
-  第二参数不透明度。
-- 不透明度范围从调用点 `LIMIT(衬底透明度 * 10 + 1, 1, 100)` 推定为 **1..100**；
-  0 是否等价于关闭无依据。
-- 与 `TEXT_BGC_OFF` 成对；本地没有任何文档或 C# 源码可对照（类 B）。
+- 打开**文本背景色**，对其后所有行生效，直到 `TEXT_BGC_OFF`；只能整行（span 级背景得走
+  HTML 内联样式），且没有 save/restore 嵌套 —— 设新色就是覆盖旧色。
+- 不透明度文档写的是 **0..100**（0 全透明、100 不透明），与调用点的
+  `LIMIT(衬底透明度 * 10 + 1, 1, 100)` 值域一致（那是脚本自己夹在 1..100）。
+- **参数个数与文档冲突**：文档是 `R, G, B, Alpha%` 四个参数，eratw 只传两个
+  （`颜色整数, 不透明度`）。实现前必须定：吃 2 参（eratw 的写法）还是 4 参（文档的写法），
+  或者两者都认。⚠
 """,
         usage=("""TEXT_BGC_ON GET_MAP_WEATHER_BGCOLOR(), LIMIT(衬底透明度 * 10 + 1, 1, 100)""",
                "ERB/DLC/背景图补丁/地点转换.ERB:55、ERB/魔改内容/QOL_IMAGE.ERB:2567"),
@@ -349,9 +393,10 @@ BITMAP_CACHE_ENABLE 0""",
         semantics="""
 - 带超时的**字符串**输入，参数形状与 `TINPUTS` 一致（时间, 默认串, 是否显示剩余, 超时串,
   第 5 参鼠标标志）。
-- 本地只有一行依据：`更新内容 4.956~汉化.erb:265`「新增INPUT系NF后缀指令族：
-  TINPUTNF / TINPUTSNF / TONEINPUTNF / TONEINPUTSNF」。**NF 的确切含义没有任何说明**
-  （候选：默认值/超时串按字面量、不做 FORM 展开）——实现前必须先定语义。
+- **NF = NoFocus**（文档定义）：进 `WaitInputNoFocus`，不做文本框位置对齐、**不强推滚动**，
+  玩家可以自由回看历史；超时机制、按钮高亮、原生输入管线与 `TINPUTS` 完全一致。
+- 本地更新记录 `更新内容 4.956~汉化.erb:265`（「新增 INPUT 系 NF 后缀指令族」）只给了名字，
+  含义是文档补上的 —— 这条记录与文档**不冲突**，只是不完整。
 - 调用点的用途是「帧间隔超时」：超时后 `RESULTS` 得到 `"UPDATE"`，再查 `MOUSEB()`
   决定推进动画还是暂停（HOVER_PAUSE）。
 """,
@@ -369,7 +414,7 @@ ENDIF""",
         semantics="""
 - `TINPUT` 的 NF 后缀版（默认值是整数）。参数形状与 `TINPUT` 一致：时间、超时默认值、
   是否显示剩余时间、超时串。
-- 与 `TINPUTSNF` 同一个更新记录条目，NF 含义同样**无依据**。
+- **NF = NoFocus**（文档）：与 `TINPUT` 同参同返回，只是不强推滚动；文档明确「命令のみ対応」。
 - 调用点只有一个：标题画面按平台二选一（`GETPLATFORM()==0` 走它，否则 `INPUT`）。
 """,
         usage=("""IF GETPLATFORM() == 0
@@ -385,9 +430,10 @@ ENDIF""",
         name="SEQUENCEINPUT", form="cmd", klass="B",
         sig=["`SEQUENCEINPUT <字符串表达式>`"],
         semantics="""
-- 一次送入**多条输入**：字符串里以 `\\n` 分隔，推定按顺序进入输入队列，供后续
-  `INPUT` 依次消费（唯一调用点送 `"−1"` + 一段宏预设文本，正好是两次输入）。
-- 本地无文档、无 C# 源码（类 B）；`\\n` 的转义与 `@"…"` 的 FORM 展开都在调用点里出现。
+- 一次送入**多条输入**：文档确认 `\\n` 会分段，每段各对应**一次**输入等待（唯一调用点送
+  `"-1"` + 一段宏预设文本，正好是两次输入）；`\\e` 被识别成 MesSkip（跳过等待）。
+- 返回恒 `0`；`WaitInput` 与 `WaitInputNoFocus`（NF 后缀）都生效；`CanRestructure=false`，
+  不参与常量折叠。
 """,
         usage=("""SEQUENCEINPUT @"-1\\n%MACRO_PRESET:MACRO_INDEX%\"""",
                "ERB/コマンド関連/USERCOM.ERB:177"),
@@ -399,9 +445,12 @@ ENDIF""",
         semantics="""
 - 读取当前的**动画重绘间隔**（毫秒），与 `SETANIMETIMER` 成对：调用点先存旧值，
   改成 `30` 让动画在 `WAIT` 期间继续跑，结束后再 `SETANIMETIMER L_TIMER` 还原。
-- 返回单位推定毫秒（`SETANIMETIMER 30` 是 30ms）。
-- 本地无文档、无 C# 源码；`SETANIMETIMER` 侧有完整文档
-  （[`../../data/functions/SETANIMETIMER.md`](../../data/functions/SETANIMETIMER.md)）。
+- 单位是**毫秒**（文档），返回的就是 `SETANIMETIMER` 设的那个间隔；`SETANIMETIMER` 侧有
+  完整文档（[`../../data/functions/SETANIMETIMER.md`](../../data/functions/SETANIMETIMER.md)），
+  两边现在对得上。
+- 文档还写了三件调用点看不出来的事：`TINPUT` 这类**带超时**的命令期间不重绘；不受配置
+  「フレーム毎秒」影响；不受 `REDRAW` 抑止影响；实际间隔比设定略慢，所以设定值要比动画
+  `delay` 小得多。
 """,
         usage=("""L_TIMER = GETANIMETIMER()
 REDRAW 0
@@ -412,12 +461,13 @@ SETANIMETIMER L_TIMER""",
         notes=["未设置过时返回什么（0 / 配置默认帧间隔）无依据；返回 0 时 `SETANIMETIMER 0` 是否等于关闭也无依据。"],
     ),
     dict(
-        name="ROUND", form="func", klass="EM",
+        name="ROUND", form="func", klass="A",
         sig=["`ROUND(<值>)` → 数值"],
         semantics="""
 - 四舍五入。调用点一律在外面再套 `TOINT`（`TOINT(ROUND(值))`），说明返回值不是整数型；
   也有一处直接 `值 = ROUND(…)`（`值` 是浮点）。
-- 半值（x.5）与负数的舍入方向本地无依据。
+- 舍入方向文档明写 `MidpointRounding.AwayFromZero`：0.5 向**远离 0** 的方向进位
+  （`2.5→3`、`-2.5→-3`）；同组还有 `FLOOR`/`CEIL`。
 """,
         usage=("""锻税_值_整数 = TOINT(ROUND(值))
 值 = ROUND(锻税_贡品基额 * POWER(1.4, ARG - 1))""",
@@ -426,19 +476,23 @@ SETANIMETIMER L_TIMER""",
                "但四棵 C# 参考树里都 `rg -w` 不到这个名字 —— 两种口径不一致，实现时按 Emuera 文档补。"],
     ),
     dict(
-        name="UNCHECKED_ADD", form="func", klass="EM",
+        name="UNCHECKED_ADD", form="func", klass="A",
         sig=["`UNCHECKED_ADD(<a>, <b>)` → 整数（32 位回绕）"],
         semantics="""
-- 32 位**有符号回绕**加法（C# `unchecked` 语义）：溢出按 2³² 取模，再按 int 解释。
+- C# `unchecked` 语义的加法：溢出**回绕**、不抛不告警（文档）。普通 `+`/`*` 在蛇版里被
+  SafeArithmetic 保护（溢出告警并 clamp 到 `Long.Max/Min`），所以要回绕才用这一族。
+- ⚠ **位宽有冲突**：文档说普通运算的边界是 `Long.MaxValue`/`Long.MinValue`（即 64 位），
+  而调用点那段哈希用 `& 0x7fffffff` / `/ 0x80000000`，只有 **32 位有符号回绕**才成立。
+  实现前必须实测（或按 64 位实现并接受哈希结果与 eratw 不同）。
 - 调用点只出现在一段哈希里：与 `UNCHECKED_MUL` 嵌套后 `& 0x7fffffff` 取非负。
 """,
         usage=("""L_VAL = UNCHECKED_ADD(UNCHECKED_MUL(L_VAL, UNCHECKED_ADD(UNCHECKED_MUL(UNCHECKED_MUL(L_VAL, L_VAL), 60493), 19990303)), 1376312589) & 0x7fffffff""",
                "ERB/COMMON.ERB:3116"),
-        notes=["参数先按 64 位求值再截到 32 位，还是逐次回绕，对嵌套表达式有影响 —— 调用点要求前者"
-               "（否则中间值溢出行为不同，哈希结果会变），但无源码可证。"],
+        notes=["嵌套表达式的中间值按几位回绕，直接决定哈希结果 —— 32 位与 64 位算出来是两个不同的数，"
+               "这是本族唯一必须实测的点（文档只说了「unchecked」，没说位宽）。"],
     ),
     dict(
-        name="UNCHECKED_MUL", form="func", klass="EM",
+        name="UNCHECKED_MUL", form="func", klass="A",
         sig=["`UNCHECKED_MUL(<a>, <b>)` → 整数（32 位回绕）"],
         semantics="""
 - 32 位有符号回绕乘法，与 `UNCHECKED_ADD` 同族。
@@ -450,12 +504,13 @@ SETANIMETIMER L_TIMER""",
         notes=["返回值是 32 位有符号还是无符号，调用点的 `& 0x7fffffff` 与 `/ 0x80000000` 组合推定前者。"],
     ),
     dict(
-        name="GETPLATFORM", form="func", klass="EM",
+        name="GETPLATFORM", form="func", klass="A",
         sig=["`GETPLATFORM()` → 整数"],
         semantics="""
-- 返回运行平台编号。唯一调用点用它二选一：`==0` 走 `TINPUTNF`，否则走 `INPUT`
-  （推定：0 = 该分支针对的平台，具体映射表本地无依据）。
-- 名字在四棵 C# 参考树里都 `rg -w` 不到，语义只能从调用点推定。
+- 返回运行平台编号，文档给了完整表：`0` Windows / `1` Android / `2` iOS / `3` macOS /
+  `4` Linux / `5` Unknown；`CanRestructure=true`（可常量折叠）。
+- 唯一调用点用它二选一：`==0` 走 `TINPUTNF`，否则走 `INPUT` —— 也就是**只在 Windows
+  用 TINPUTNF**（其它平台退回不带超时的 `INPUT`）。
 """,
         usage=("""check_platform = GETPLATFORM()
 IF check_platform == 0
@@ -464,7 +519,7 @@ ELSE
 	INPUT
 ENDIF""",
                "ERB/TITLE.ERB:86"),
-        notes=["平台编号是「0=Windows / 1=Android」这类约定还是位标志，无依据；实现前按 Emuera 文档补。"],
+        notes=["编号不是位标志，是枚举（0..5），文档与调用点互不矛盾。"],
     ),
     dict(
         name="ModelSet", form="func", klass="PLUGIN",
@@ -503,8 +558,8 @@ CALLSHARP Chat(AI对话返回信息,对话次数,返回对话,选择支:0,选择
         name="ENABLE_INPUT_MACRO", form="bare", klass="B",
         sig=["`ENABLE_INPUT_MACRO`（裸写，无实参）"],
         semantics="""
-- 打开**输入框的宏展开**：推定打开后玩家输入里的宏（`%…%` 一类）会被展开再交给脚本。
-  本地无文档、无 C# 源码，语义只能从名字与调用上下文推定。
+- **恢复输入宏解析**（文档）：也就是默认状态。恢复的是 `PressEnterKey` 原本那套 ——
+  `(...)` 重复宏、`\\n` 分段、`\\e` MesSkip；无参，返回恒 `0`，`CanRestructure=false`。
 - 真实目录里与 `DISABLE_INPUT_MACRO` 成对包住一段输入（`:823` 关、`:825` 开）。
 """,
         usage=("""DISABLE_INPUT_MACRO
@@ -518,9 +573,9 @@ ENABLE_INPUT_MACRO""",
         name="DISABLE_INPUT_MACRO", form="bare", klass="B",
         sig=["`DISABLE_INPUT_MACRO`（裸写，无实参）"],
         semantics="""
-- 关闭输入框的宏展开（`ENABLE_INPUT_MACRO` 的反操作）；无参数。
-- 用途推定：设置里让玩家输入原始文本（如密钥/正则），不希望被当成宏。
-- 本地无文档、无 C# 源码。
+- 关掉**所有输入**（文本框 + `SEQUENCEINPUT`）的宏解析（文档）：输入原样当一段文本收下，
+  `(...)` 重复、`\\n` 分段、`\\e` 跳过统统不做；无参，返回恒 `0`。
+- 默认状态是**开**（与 `PressEnterKey` 原行为一致），用 `ENABLE_INPUT_MACRO` 回到默认。
 """,
         usage=("""DISABLE_INPUT_MACRO""",
                "ERB/DLC/实用设置补丁/实用设置.ERB:823"),
@@ -943,87 +998,269 @@ def read_tsv(path):
     return rows
 
 
-def render(row, entry, form):
+
+def load_sk_docs(path=SK_DOCS):
+    """emuera.sk.doc 的提取物（extract_sk_docs.py 生成）。没有就当没有。"""
+    rows = {}
+    if not os.path.exists(path):
+        return rows
+    with io.open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if line.startswith("#") or not line.strip():
+                continue
+            cols = line.rstrip("\n").split("\t")
+            if len(cols) < 9:
+                continue
+            rows[cols[0]] = {
+                "name": cols[0], "page": cols[1], "icon": cols[2], "forms": cols[3],
+                "args": cols[4], "returns": cols[5], "sig": cols[6],
+                "example": cols[7], "used": cols[8].strip() != "0",
+                "skia": cols[9] if len(cols) > 9 else "",
+                "hint": cols[10] if len(cols) > 10 else "",
+            }
+    return rows
+
+
+def load_calls(path=CALLS):
+    """ext_calls.tsv：每个名字在场景里的调用形态（场景 6 由 gen_ext_scene.py 生成）。"""
+    rows = {}
+    if not os.path.exists(path):
+        return rows
+    with io.open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if line.startswith("#") or not line.strip():
+                continue
+            cols = line.rstrip("\n").split("\t")
+            if len(cols) < 4:
+                continue
+            rows.setdefault(cols[0], []).append(cols[3])
+    return rows
+
+
+FORM_NAME = {"both": "命令 + 式中函数", "cmd": "仅命令", "func": "仅式中函数"}
+ICON_NAME = {"SK": "蛇版私有（IconSK）", "dotnet": "dotnet 版（Icondotnet）",
+             "Emuera": "Emuera 基线（IconEmuera）", "EM": "EM 版（IconEM）",
+             "EE": "EE 版（IconEE）", "etc": "第三方贡献（Iconetc）",
+             "eramaker": "eramaker 基线（Iconeramaker）", "-": "文档未收录"}
+
+
+def doc_block(doc):
+    """`### 文档记载` 的结构化部分：签名 / 返回值 / 形态 / 出处。"""
+    out = []
+    if not doc or doc["page"] == "-":
+        out.append("**emuera.sk.doc 没有这一页。** 下面的语义没有文档可引，只能来自调用点与"
+                   "`test/data/扩展/` 的登记（这就是早先标「推定」的原因）。")
+        return out
+    out.append("- **出处**：`emuera.sk.doc` → `docs/Reference/%s.md`（%s）"
+               % (doc["page"], ICON_NAME.get(doc["icon"], doc["icon"])))
+    if doc["sig"] and doc["sig"] != "-":
+        for sig in doc["sig"].split(" ; "):
+            out.append("- **文档签名**：`%s`" % sig)
+    if doc["args"]:
+        out.append("- **文档参数**：`%s` → 返回 `%s`" % (doc["args"], doc["returns"]))
+    if doc["forms"] != "-":
+        # 只有 hint 本身就是形态声明时才引原话 —— 有些页的 hint 是用法提示
+        # （SETIMAGELAYERL 的「和 <img> 对齐」、GETPLATFORM 的「按平台分支」），
+        # 把那种话当形态依据会误导。
+        quote = ""
+        if doc["hint"] and extract_sk_docs.forms_from(doc["hint"]):
+            quote = "（hint 原话：「%s」）" % doc["hint"]
+        out.append("- **文档形态**：%s%s" % (FORM_NAME.get(doc["forms"], doc["forms"]), quote))
+    if doc["skia"]:
+        out.append("- **Skia 变更（类 C）**：%s" % doc["skia"])
+    return out
+
+
+def render(row, entry, form, doc=None, doc_example=None, call=None):
     status = "ok" if not row["status"].startswith("xfail") else "xfail"
-    lines = []
-    lines.append("# %s" % row["name"])
-    lines.append("")
-    lines.append("> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口与真实调用点。"
-                 "这些名字在四棵 C# 参考树里都没有实现，语义只能取自 "
-                 "`test/data/扩展/` 的登记、作者 changelog 与调用点；没有依据的地方明确标「推定」。")
-    lines.append("")
-    lines.append("- **类别**：%s" % FORM[entry["form"]])
-    lines.append("- **形态**：%s" % form)
-    lines.append("- **归属**：%s" % KLASS[entry["klass"]])
-    lines.append("- **签名**：")
+    facts = doc_facts.DOC_SEM.get(row["name"])
+    family = doc_facts.FAMILY.get(doc["page"]) if doc and doc["page"] != "-" else None
+    has_doc = bool(doc and doc["page"] != "-")
+
+    L = []
+    L.append("# %s" % row["name"])
+    L.append("")
+    L.append("> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义分两层写：")
+    L.append("> **文档记载**（`emuera.sk.doc` 的 Reference 页，权威）与**调用点观察**"
+             "（`/tmp/logs/eratw-sub-modding` 的真实 ERB，说的是这个游戏怎么用）。")
+    L.append("> 两层冲突时以文档为准，冲突本身写进「备注」—— 四棵 C# 参考树里都没有实现，"
+             "所以没有源码可对，只能这样摆事实。")
+    L.append("")
+    L.append("- **类别**：%s" % FORM[entry["form"]])
+    L.append("- **形态**：%s" % form)
+    icon = doc["icon"] if doc else "-"
+    kkey = ICON_KLASS.get(icon) or entry["klass"]
+    L.append("- **归属**：%s" % (KLASS_EXTRA.get(kkey) or KLASS.get(kkey, kkey)))
+    L.append("- **签名**：")
     for sig in entry["sig"]:
-        lines.append("  - %s" % sig)
-    lines.append("- **文档来源**：`test/data/commands/`、`functions/` 未收录本篇名字"
-                 "（`emuera.em` 参考树亦无对应实现）；依据 `test/data/扩展/空位.md`、"
-                 "`变化的命令与表达式.md`、`test_cli筛查.md` 与 `/tmp/logs/eratw-sub-modding` 的真实调用点。")
-    lines.append("- **登记**：kind=%s hits=%s first_site=%s in_scene=%d status=%s"
-                 % (row["kind"], row["hits"], row["first_site"],
-                    1 if row["in_scene"] else 0, status))
-    if row["in_scene"]:
-        lines.append("- **测试**：`test/example_ext/%s` 里调用一次；装载期诊断由 "
-                     "`check_ext_commands.py` 按本行结算（`[XFAIL]` / `[XPASS]`）。" % SCENE)
+        L.append("  - %s" % sig)
+    if has_doc:
+        L.append("- **文档来源**：`emuera.sk.doc` 有专页 `docs/Reference/%s.md`"
+                 "（%s）—— 签名/参数/返回/形态以它为准。" %
+                 (doc["page"], ICON_NAME.get(doc["icon"], doc["icon"])))
+        L.append("  `test/data/{commands,functions}/` 未收录（`emuera.em` 等四棵 C# 树无实现，"
+                 "无源码可引）。")
     else:
-        lines.append("- **测试**：**不在场景里调用** —— %s。只在本表登记，结算时打 `[SKIP]`。"
-                     % (row["note"] or "脚本里调不到"))
-    lines.append("")
-    lines.append("## 语义")
-    lines.append(entry["semantics"].strip("\n"))
-    lines.append("")
-    lines.append("## 用法")
-    lines.append("")
-    lines.append("真实调用点摘录（本移植还不能执行这些名字，**不能直接跑**；"
-                 "实现后按同样的形态写断言）：")
-    lines.append("")
-    blocks = [("最小调用", "调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。",
-               entry["usage"][0], entry["usage"][1])]
-    blocks += EXAMPLES[(row["name"], form)]
+        L.append("- **文档来源**：`test/data/{commands,functions}/` 与 `emuera.sk.doc` **都没有**"
+                 "这篇名字（`emuera.em` 等四棵 C# 树亦无实现）；依据只剩 "
+                 "`test/data/扩展/` 的登记与真实调用点。")
+    L.append("- **登记**：kind=%s hits=%s first_site=%s in_scene=%d status=%s"
+             % (row["kind"], row["hits"], row["first_site"],
+                1 if row["in_scene"] else 0, status))
+    if row["in_scene"]:
+        L.append("- **测试**：`test/example_ext/%s` 里调用一次（该文件由 "
+                 "`gen_ext_scene.py` 从 `ext_calls.tsv` 生成）；装载期诊断由 "
+                 "`check_ext_commands.py` 按本行结算（`[XFAIL]` / `[XPASS]`）。" % SCENE)
+    else:
+        L.append("- **测试**：**不在场景里调用** —— %s。只在本表登记，结算时打 `[SKIP]`。"
+                 % (row["note"] or "脚本里调不到"))
+    L.append("")
+
+    # ---------------- 语义 ----------------
+    L.append("## 语义")
+    L.append("")
+    L.append("### 文档记载（emuera.sk.doc）")
+    L.append("")
+    facts_lines = doc_block(doc)
+    for line in facts_lines:
+        L.append(line)
+    L.append("")
+    if facts:
+        L.append(facts.strip("\n"))
+        L.append("")
+    elif family:
+        L.append(family.strip("\n"))
+        L.append("")
+        one = doc_facts.DOC_ONLY_ONE_LINE.get(row["name"])
+        if one:
+            L.append("- 本名字一句话定位：%s" % one)
+            L.append("")
+    elif not has_doc:
+        L.append("- 无（文档未收录这个名字）。")
+        L.append("")
+
+    if entry.get("semantics"):
+        L.append("### 调用点观察（eratw 真实 ERB）")
+        L.append("")
+        L.append(entry["semantics"].strip("\n"))
+        L.append("")
+    else:
+        L.append("### 调用点观察（eratw 真实 ERB）")
+        L.append("")
+        L.append("- 真实目录里**一次都没调用过** —— 这一篇的存在理由是「同一族里缺的那几个」："
+                 "只看 eratw 的命中数会漏，实现时必须一起补。")
+        L.append("")
+
+    # ---------------- 用法 ----------------
+    L.append("## 用法")
+    L.append("")
+    L.append("文档给的写法（照 `emuera.sk.doc` 的示例/签名，**本移植还不能跑**：这些名字装载期就报"
+             "「未识别」，照抄只会得到诊断；实现后按同样形态写断言）：")
+    L.append("")
+    blocks = []
+    if call:
+        blocks.append(("最小调用（场景里的那一行）",
+                       "`test/example_ext/%s` 里就是这一行，形态取自文档签名。" % SCENE,
+                       call,
+                       "`test/扩展/ext_calls.tsv`（%s）" % row["name"]))
+    if (call or "").strip() != (entry["usage"][0] or "").strip():
+        blocks.append(("最小调用",
+                       "调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。",
+                       entry["usage"][0], entry["usage"][1]))
+    if doc_example:
+        blocks.append(("文档示例（emuera.sk.doc）",
+                       "文档页 `!!! example` 块原样搬过来：完整的初始化 + 使用 + 收尾，"
+                       "比最短调用更能说明这个 API 的用法。",
+                       doc_example.strip("\n"),
+                       "`emuera.sk.doc` → `docs/Reference/%s.md` 的 example 块"
+                       % (doc["page"] if has_doc else "?")))
+    blocks += EXAMPLES.get((row["name"], form), [])
     for title, note, code, src in blocks:
-        lines.append("### %s" % title)
-        lines.append("")
-        lines.append(note)
-        lines.append("")
-        lines.append("```erb")
-        lines.extend(code.splitlines())
-        lines.append("```")
-        lines.append("")
-        lines.append("- 出处：%s" % src)
-        lines.append("")
-    lines.append("## 源码实现")
-    lines.append("")
+        L.append("### %s" % title)
+        L.append("")
+        L.append(note)
+        L.append("")
+        L.append("```erb")
+        L.extend(code.splitlines())
+        L.append("```")
+        L.append("")
+        L.append("- 出处：%s" % src)
+        L.append("")
+
+    # ---------------- 源码实现 ----------------
+    L.append("## 源码实现")
+    L.append("")
     if entry.get("impl"):
         for line in entry["impl"]:
-            lines.append("- %s" % line)
+            L.append("- %s" % line)
     else:
-        lines.append("- 本移植（`src/eraengine`）：**无实现** —— 全树 `rg -w %s` 为空；"
-                     "装载期报「%s」。"
-                     % (row["name"],
-                        {"命令": "未识别的指令", "式中函数": "未定义的函数"}.get(form, "未识别的指令")
-                        if row["kind"] != "bare" else "无法解析的行"))
-        lines.append("- C# 参考树（`emuera.em/`、`Emuera/`）：**无此名**（`rg -w` 零命中），"
-                     "无注册处与实现可引。")
-    lines.append("")
-    lines.append("```text")
-    lines.append("状态：未实现（xfail）")
-    lines.append("实现顺序：" + (entry.get("order") or
-                                "先定语义（补 test/data/扩展 或 language/ 篇）→ 注册 → "
-                                "把 ext_commands.tsv 的 status 改成 ok → 场景 6 换成真断言"))
-    lines.append("```")
-    lines.append("")
-    lines.append("## 备注")
-    for note in entry["notes"]:
-        lines.append("- %s" % note)
-    lines.append("")
-    return "\n".join(lines)
+        how = {"cmd": "未识别的指令（语句形态）",
+               "func": "未识别的指令（场景里裸写）/ 未定义的函数（写进表达式时）",
+               "bare": "无法解析的行", "cmd+func": "未识别的指令 + 未定义的函数（两种形态都报过）"}
+        L.append("- 本移植（`src/eraengine`）：**无实现** —— 全树 `rg -w %s` 为空；装载期报「%s」。"
+                 % (row["name"], how.get(row["kind"], "未识别的指令")))
+        L.append("- C# 参考树（`emuera.em/`、`Emuera/`）：**无此名**（`rg -w` 零命中）。")
+        if has_doc:
+            L.append("- 文档（`emuera.sk.doc`）：有专页，**规格是齐的** —— 缺的不是语义而是实现。")
+    L.append("")
+    L.append("```text")
+    L.append("状态：未实现（xfail）")
+    L.append("实现顺序：" + (entry.get("order") or
+                            "照文档定语义 → 注册 → 把 ext_commands.tsv 的 status 改成 ok → "
+                            "场景 6 换成真断言"))
+    L.append("```")
+    L.append("")
+
+    # ---------------- 备注 ----------------
+    L.append("## 备注")
+    for note in entry.get("notes") or []:
+        L.append("- %s" % note)
+    if has_doc and doc["icon"] != "-" and doc["icon"] not in ("SK",):
+        L.append("- 文档图标 `Icon%s`：**不是蛇版私有**，别按「作者自己加的」处理。"
+                 % doc["icon"])
+    for line in doc_facts.CONFLICTS.get(row["name"], []):
+        L.append("- ⚠ **文档与调用点冲突**：%s" % line)
+    doc_forms = doc["forms"] if has_doc else "-"
+    if doc_forms == "both" and row["kind"] in ("cmd", "func"):
+        L.append("- 文档形态是「命令 + 式中函数」，本篇按 tsv 的 `kind=%s` 登记"
+                 "（场景里只调这一种形态；另一种等实现时补断言）。" % row["kind"])
+    if has_doc:
+        L.append("- 文档没写的部分（错误码、越界、重复调用）在本篇里明确标「文档没写」，"
+                 "不是漏抄 —— 实现前若要定这些，得自己立规矩并写进 `test/data/`。")
+    L.append("")
+    return "\n".join(L)
+
+
+def auto_entry(doc, call, row):
+    """只有文档记载、eratw 零调用的名字：元数据全部来自文档，不手写。"""
+    sig = []
+    if doc and doc["sig"] and doc["sig"] != "-":
+        sig = ["`%s`（文档签名，返回 `%s`）" % (s, doc["returns"])
+               for s in doc["sig"].split(" ; ")]
+    if not sig:
+        sig = ["（文档无签名记录）"]
+    klass = "DOTNET" if doc and doc["icon"] == "dotnet" else "A"
+    return dict(
+        name=row["name"],
+        form="func" if row["kind"] == "func" else "cmd",
+        klass=klass,
+        sig=sig,
+        semantics=None,
+        usage=(call or "（未登记调用形态）",
+               "`test/扩展/ext_calls.tsv`（本名字只有文档、没有真实调用点）"),
+        notes=[
+            "eratw 真实目录**零调用** —— 它是 `emuera.sk.doc` 里与 eratw 在用名字同页、同族的成员，"
+            "登记进表是为了让「SQL 族要么整族补、要么整族不补」这条判断可执行。",
+        ],
+        doc_only=True,
+    )
 
 
 def build(tsv_path=TSV):
     rows = read_tsv(tsv_path)
-    docs = {}
+    docs = load_sk_docs()
+    calls = load_calls()
+    out = {}
     for entry in ENTRIES:
         row = rows.get(entry["name"])
         if row is None:
@@ -1033,19 +1270,48 @@ def build(tsv_path=TSV):
                              % (entry["name"], entry["form"], row["kind"]))
         form = "命令" if entry["form"] in ("cmd", "bare") else "式中函数"
         path = "%s_%s.md" % (FORM_DIR[form], entry["name"])
-        if not EXAMPLES.get((entry["name"], form)):
+        call = (calls.get(entry["name"]) or [None])[0]
+        ex_files = [p for p in (calls_examples(entry["name"], docs)) if p]
+        if not EXAMPLES.get((entry["name"], form)) and not ex_files:
             raise SystemExit("缺用例：%s（%s）—— 每篇文档至少要有一段上下文示例"
                              % (entry["name"], form))
-        if path in docs:
+        if path in out:
             raise SystemExit("重复文档：%s" % path)
-        docs[path] = render(row, entry, form)
-    # 反向：tsv 每行都要有文档
-    covered = set(e["name"] for e in ENTRIES)
-    missing = sorted(set(rows) - covered)
-    if missing:
-        raise SystemExit("tsv 这些名字还没有文档元数据：%s" % ", ".join(missing))
-    return docs
+        out[path] = render(row, entry, form, docs.get(entry["name"]),
+                           (ex_files[0] if ex_files else None), call)
 
+    covered = set(e["name"] for e in ENTRIES)
+    # 只有文档、eratw 零调用的名字：元数据由文档 + ext_calls.tsv 自动渲染
+    for name, row in sorted(rows.items()):
+        if name in covered:
+            continue
+        doc = docs.get(name)
+        if not doc or doc["page"] == "-":
+            raise SystemExit("tsv 这些名字还没有文档元数据：%s" % name)
+        form = "式中函数" if row["kind"] == "func" else "命令"
+        call = (calls.get(name) or [None])[0]
+        ex_files = calls_examples(name, docs)
+        if not call and not ex_files:
+            raise SystemExit("%s：既没有 ext_calls.tsv 的调用行，也没有文档示例" % name)
+        entry = auto_entry(doc, call, row)
+        path = "%s_%s.md" % (FORM_DIR[form], name)
+        out[path] = render(row, entry, form, doc, (ex_files[0] if ex_files else None), call)
+    return out
+
+
+def calls_examples(name, docs):
+    """该名字的文档示例（sk_examples/<NAME>.erb 的内容）。"""
+    doc = docs.get(name)
+    if not doc or not doc["example"]:
+        return []
+    path = os.path.join(HERE, doc["example"])
+    if not os.path.exists(path):
+        return []
+    with io.open(path, encoding="utf-8") as fh:
+        raw = fh.read()
+    # 落盘文件头三行是出处注释，渲染时由出处行负责，不要重复
+    lines = [l for l in raw.splitlines() if not l.startswith(";")]
+    return ["\n".join(lines)]
 
 def main():
     ap = argparse.ArgumentParser()

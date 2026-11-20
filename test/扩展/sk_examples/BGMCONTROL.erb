@@ -1,0 +1,26 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/SOUNDCONTROL.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+; BGM の再生情報を取得
+GETSOUNDORBGMINFO -1
+PRINTFORML 総時間: {RESULT:0}ms  現在位置: {RESULT:1}ms
+
+; BGM が再生中か確認
+IF ISPLAYINGBGM
+PRINTFORML BGM 再生中
+; BGM を一時停止
+BGMCONTROL 0
+ENDIF
+
+; チャンネル0を2倍速（音調保持）に設定
+SOUNDCONTROL 0, 3, 200, 1
+
+; チャンネル0の再生速度を取得
+GETSOUNDORBGMINFO 0, 5
+PRINTFORML 速度: {RESULT}%
+
+; 再生中のサウンドチャンネルを検索
+LOCALS = ISPLAYINGSOUND()
+PRINTFORML 再生中チャンネル: {LOCAL}
+WAIT

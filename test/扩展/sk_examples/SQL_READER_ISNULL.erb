@@ -1,0 +1,29 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/SQL_READER.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    SQL_CONNECTION_OPEN "test"
+    SQL_EXECUTE_NONQUERY "test", "CREATE TABLE IF NOT EXISTS data (k TEXT, v INTEGER, f REAL)"
+    SQL_EXECUTE_NONQUERY "test", "INSERT INTO data VALUES ('a', 10, 3.14)"
+    SQL_EXECUTE_NONQUERY "test", "INSERT INTO data VALUES ('b', NULL, NULL)"
+
+    LOCAL = SQL_EXECUTE_READER("test", "SELECT * FROM data")
+    REPEAT 100
+        SIF !SQL_READER_READ(LOCAL)
+            BREAK
+        PRINTFORM %SQL_READER_GET_STRING(LOCAL, 0)%: 
+        SIF SQL_READER_ISNULL(LOCAL, 1)
+            PRINT NULL
+        SIF !SQL_READER_ISNULL(LOCAL, 1)
+            PRINTFORM {SQL_READER_GET_LONG(LOCAL, 1)}
+        PRINTFORM  / 
+        SIF SQL_READER_ISNULL(LOCAL, 2)
+            PRINT NULL
+        SIF !SQL_READER_ISNULL(LOCAL, 2)
+            PRINTFORM {SQL_READER_GET_FLOAT(LOCAL, 2)}
+        PRINTL
+    REND
+    SQL_READER_CLOSE LOCAL
+
+    SQL_DISCONNECT "test"
+    WAIT

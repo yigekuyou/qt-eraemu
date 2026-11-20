@@ -1,0 +1,25 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/SQL_PARAM.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    SQL_CONNECTION_OPEN "test"
+    SQL_EXECUTE_NONQUERY "test", "CREATE TABLE IF NOT EXISTS users (name TEXT, age INTEGER)"
+
+    ; パラメータ化挿入（安全）
+    SQL_P_EXECUTE_NONQUERY "test", "INSERT INTO users VALUES (@0, @1)", "Alice", "25"
+    SQL_P_EXECUTE_NONQUERY "test", "INSERT INTO users VALUES (@0, @1)", "Bob", "30"
+
+    ; パラメータ化クエリ
+    LOCAL = SQL_P_EXECUTE_READER("test", "SELECT * FROM users WHERE age > @0", "26")
+    REPEAT 100
+        SIF !SQL_READER_READ(LOCAL)
+            BREAK
+        PRINTFORML %SQL_READER_GET_STRING(LOCAL, 0)%: {SQL_READER_GET_LONG(LOCAL, 1)}歳
+    REND
+    SQL_READER_CLOSE LOCAL
+
+    ; パラメータ化スカラークエリ
+    PRINTFORML 25歳以上の人数：{SQL_P_EXECUTE_SCALAR_LONG("test", "SELECT COUNT(*) FROM users WHERE age > @0", "25")}
+
+    SQL_DISCONNECT "test"
+    WAIT

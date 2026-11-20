@@ -241,7 +241,7 @@ CreateTypeCString(str, alignmentRight):
 | 4 | 折行宽度 | 固定 `Config.DrawableWidth` | 可传 `divWidth`（`<div>` 内按 div 宽折） |
 | 5 | 续行 | 靠 print buffer 拼接 | 新增 `IsLineEnd` + `addDisplayLine` 合并 |
 | 6 | 对齐基准 | `Config.WindowX` | `Config.DrawableWidth` / `customWidth` |
-| 7 | `PRINTLC` 字段宽 | 26 空格宽 | 25 空格宽（`str += " "` 被注释） |
+| 7 | `PRINTLC` 字段宽 | `(N+1)` 空格宽 | `N` 空格宽（`str += " "` 被注释） |
 | 8 | 逐字宽度表 | 无 | 开 Rikaichan 时对每个前缀测一遍（`ConsoleStyledString.cs:82-95`，O(n²)，按 UTF-16 code unit 切分） |
 | 9 | 运行环境 | .NET Framework 4.5，无 DPI manifest | net10.0-windows，`PerMonitorV2`（`emuera.manifest:50`） |
 | 10 | "格"的显式定义 | 只有 `GRAPHICS` 量化 | 新增 `HTML_STRINGLEN` / `HtmlSubString`：**1 格 = `FontSize/2` 像素**（见本节末） |

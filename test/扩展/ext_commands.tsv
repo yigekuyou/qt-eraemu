@@ -20,18 +20,18 @@ TINPUTSNF	cmd	10	ERB/魔改内容/qol/qol_MAP.ERB:54	1	xfail: 未实现
 BITMAP_CACHE_ENABLE	cmd	8	ERB/COLOREDMAPS/DRAW_COLOREDMAP.ERB:36	1	xfail: 未实现	
 SQL_READER_ISNULL	func	5	ERB/魔改内容/qol/qol_PHARMACY.ERB:1081	1	xfail: 未实现	
 SETIMAGELAYERL	cmd	4	ERB/魔改内容/PRINT系/Flan_UI.ERB:167	1	xfail: 未实现	
-UNCHECKED_MUL	func	3	ERB/COMMON.ERB:3116	1	xfail: 未实现	
+UNCHECKED_MUL	func	3	ERB/COMMON.ERB:3116	1	ok	fork_sk.cpp
 TEXT_BGC_ON	cmd	3	ERB/DLC/背景图补丁/地点转换.ERB:55	1	xfail: 未实现	
 GETANIMETIMER	func	3	ERB/キャラデータ/Chara_data_25_藍.ERB:268	1	xfail: 未实现	
 SQL_IMPORT_MAP_XML	cmd	2	ERB/魔改内容/qol/qol_db.ERB:62	1	xfail: 未实现	
-UNCHECKED_ADD	func	1	ERB/COMMON.ERB:3116	1	xfail: 未实现	
+UNCHECKED_ADD	func	1	ERB/COMMON.ERB:3116	1	ok	fork_sk.cpp
 ModelSet	func	1	ERB/DLC/AI对话补丁/对话调用.erb:35	0	xfail: 未实现	CALLSHARP 方法调用语法未实现，写进场景会运行期抛「未定义的函数」
 Chat	func	1	ERB/DLC/AI对话补丁/对话调用.erb:36	0	xfail: 未实现	CALLSHARP 方法调用语法未实现，同上
 DISABLE_INPUT_MACRO	bare	1	ERB/DLC/实用设置补丁/实用设置.ERB:823	0	xfail: 未实现	裸写无实参 -> 装载期「无法解析的行」，写进场景会中断脚本
 ENABLE_INPUT_MACRO	bare	1	ERB/DLC/实用设置补丁/实用设置.ERB:825	0	xfail: 未实现	裸写无实参 -> 装载期「无法解析的行」，写进场景会中断脚本
-ROUND	func	1	ERB/DLC/小游戏/锻税.ERB:3137	1	xfail: 未实现	
+ROUND	func	1	ERB/DLC/小游戏/锻税.ERB:3137	1	ok	fork_sk.cpp
 BGMCONTROL	cmd	1	ERB/SHOP関連/TEST.ERB:200	1	xfail: 未实现	
-GETPLATFORM	func	1	ERB/TITLE.ERB:86	1	xfail: 未实现	
+GETPLATFORM	func	1	ERB/TITLE.ERB:86	1	ok	fork_sk.cpp
 TINPUTNF	cmd	1	ERB/TITLE.ERB:88	1	xfail: 未实现	
 SEQUENCEINPUT	cmd	1	ERB/コマンド関連/USERCOM.ERB:177	1	xfail: 未实现	
 TEXT_BGC_OFF	bare	1	ERB/魔改内容/QOL_IMAGE.ERB:2539	0	xfail: 未实现	裸写无实参 -> 装载期「无法解析的行」，写进场景会中断脚本
@@ -49,11 +49,11 @@ SQL_IMPORT_XML_CUSTOM	cmd	0	doc:Reference/SQL_XML.md	1	xfail: 未实现	文档�
 # ---- 以下由 sync_doc_rows.py 追加：文档有、eratw 零调用的名字 ----
 # 列同上面；first_site=doc:<页> 表示出处是文档页而不是调用点；in_scene=0 表示
 # 场景 6 不调用（结算打 [SKIP]）。这些行由 sk_docs.tsv 推导，别手改。
-ACOS	func	0	doc:Reference/MATH_EXTENSION.md	0	xfail: 未实现	文档记载（MATH_EXTENSION.md）；eratw 零调用
+ACOS	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
 ARGLEN	func	0	doc:Reference/ARGLEN.md	0	xfail: 未实现	文档记载（ARGLEN.md）；eratw 零调用
 ARRAYMSORTEX	cmd+func	0	doc:Reference/ARRAYMSORTEX.md	0	ok	文档记载（ARRAYMSORTEX.md）；eratw 零调用
-ASIN	func	0	doc:Reference/MATH_EXTENSION.md	0	xfail: 未实现	文档记载（MATH_EXTENSION.md）；eratw 零调用
-ATAN	func	0	doc:Reference/MATH_EXTENSION.md	0	xfail: 未实现	文档记载（MATH_EXTENSION.md）；eratw 零调用
+ASIN	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
+ATAN	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
 AUDIO_BUS	func	0	doc:Reference/AUDIO_BUS.md	0	xfail: 未实现	文档记载（AUDIO_BUS.md）；eratw 零调用
 AUDIO_BUS_QUERY	func	0	doc:Reference/AUDIO_BUS_QUERY.md	0	xfail: 未实现	文档记载（AUDIO_BUS_QUERY.md）；eratw 零调用
 AUDIO_CTL	func	0	doc:Reference/AUDIO_CTL.md	0	xfail: 未实现	文档记载（AUDIO_CTL.md）；eratw 零调用
@@ -62,19 +62,19 @@ AUDIO_PLAY	func	0	doc:Reference/AUDIO_PLAY.md	0	xfail: 未实现	文档记载（
 AUDIO_QUERY	func	0	doc:Reference/AUDIO_QUERY.md	0	xfail: 未实现	文档记载（AUDIO_QUERY.md）；eratw 零调用
 BINPUT	func	0	doc:Reference/BINPUT.md	0	ok	文档记载（BINPUT.md）；eratw 零调用
 BINPUTS	func	0	doc:Reference/BINPUT.md	0	ok	文档记载（BINPUT.md）；eratw 零调用
-BITGET	cmd+func	0	doc:Reference/BITARRAY.md	0	xfail: 未实现	文档记载（BITARRAY.md）；eratw 零调用
-BITINDEXOFFIRST	cmd+func	0	doc:Reference/BITARRAY.md	0	xfail: 未实现	文档记载（BITARRAY.md）；eratw 零调用
-BITSET	cmd+func	0	doc:Reference/BITARRAY.md	0	xfail: 未实现	文档记载（BITARRAY.md）；eratw 零调用
-BITTOGGLE	cmd+func	0	doc:Reference/BITARRAY.md	0	xfail: 未实现	文档记载（BITARRAY.md）；eratw 零调用
+BITGET	cmd+func	0	doc:Reference/BITARRAY.md	0	ok	文档记载（BITARRAY.md）；eratw 零调用
+BITINDEXOFFIRST	cmd+func	0	doc:Reference/BITARRAY.md	0	ok	文档记载（BITARRAY.md）；eratw 零调用
+BITSET	cmd+func	0	doc:Reference/BITARRAY.md	0	ok	文档记载（BITARRAY.md）；eratw 零调用
+BITTOGGLE	cmd+func	0	doc:Reference/BITARRAY.md	0	ok	文档记载（BITARRAY.md）；eratw 零调用
 BREAKBUTTON	func	0	doc:Reference/BREAKBUTTON.md	0	ok	文档记载（BREAKBUTTON.md）；eratw 零调用
 CALLSHARP	func	0	doc:Reference/CALLSHARP.md	0	ok	文档记载（CALLSHARP.md）；eratw 零调用
 CALLSTR	cmd	0	doc:Reference/CALLSTR.md	0	xfail: 未实现	文档记载（CALLSTR.md）；eratw 零调用
-CEIL	func	0	doc:Reference/MATH_EXTENSION.md	0	xfail: 未实现	文档记载（MATH_EXTENSION.md）；eratw 零调用
+CEIL	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
 CLEARBGIMAGE	cmd	0	doc:Reference/BACKGROUND.md	0	ok	文档记载（BACKGROUND.md）；eratw 零调用
 CLEARIMAGELAYER	cmd	0	doc:Reference/CLEARIMAGELAYER.md	0	xfail: 未实现	文档记载（CLEARIMAGELAYER.md）；eratw 零调用
 CLEARIMAGELAYER_ALL	cmd	0	doc:Reference/CLEARIMAGELAYER.md	0	xfail: 未实现	文档记载（CLEARIMAGELAYER.md）；eratw 零调用
 CLEARMEMORY	cmd+func	0	doc:Reference/CLEARMEMORY.md	0	ok	文档记载（CLEARMEMORY.md）；eratw 零调用
-COS	func	0	doc:Reference/MATH_EXTENSION.md	0	xfail: 未实现	文档记载（MATH_EXTENSION.md）；eratw 零调用
+COS	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
 DT_CELL_GET	cmd+func	0	doc:Reference/DT_CELL.md	0	ok	文档记载（DT_CELL.md）；eratw 零调用
 DT_CELL_GETF	cmd+func	0	doc:Reference/DT_CELL.md	0	xfail: 未实现	文档记载（DT_CELL.md）；eratw 零调用
 DT_CELL_GETS	cmd+func	0	doc:Reference/DT_CELL.md	0	ok	文档记载（DT_CELL.md）；eratw 零调用
@@ -118,7 +118,7 @@ EXISTMETH	cmd+func	0	doc:Reference/EXISTMETH.md	0	ok	文档记载（EXISTMETH.md
 EXISTSIMAGELAYER	cmd+func	0	doc:Reference/EXISTSIMAGELAYER.md	0	xfail: 未实现	文档记载（EXISTSIMAGELAYER.md）；eratw 零调用
 EXISTSOUND	cmd+func	0	doc:Reference/EXISTSOUND.md	0	ok	文档记载（EXISTSOUND.md）；eratw 零调用
 EXISTVAR	cmd+func	0	doc:Reference/EXISTVAR.md	0	ok	文档记载（EXISTVAR.md）；eratw 零调用
-FLOOR	func	0	doc:Reference/MATH_EXTENSION.md	0	xfail: 未实现	文档记载（MATH_EXTENSION.md）；eratw 零调用
+FLOOR	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
 FLOWINPUT	cmd+func	0	doc:Reference/FLOWINPUT.md	0	ok	文档记载（FLOWINPUT.md）；eratw 零调用
 FLOWINPUTS	cmd+func	0	doc:Reference/FLOWINPUT.md	0	ok	文档记载（FLOWINPUT.md）；eratw 零调用
 FORCE_BEGIN	cmd	0	doc:Reference/FORCE_BEGIN.md	0	ok	文档记载（FORCE_BEGIN.md）；eratw 零调用
@@ -175,21 +175,21 @@ LOADTEXT	cmd+func	0	doc:Reference/LOADTEXT.md	0	ok	文档记载（LOADTEXT.md）
 MAP_CLEAR	cmd+func	0	doc:Reference/MAP_OPERATION.md	0	ok	文档记载（MAP_OPERATION.md）；eratw 零调用
 MAP_CREATE	cmd+func	0	doc:Reference/MAP_MANAGE.md	0	ok	文档记载（MAP_MANAGE.md）；eratw 零调用
 MAP_EXIST	cmd+func	0	doc:Reference/MAP_MANAGE.md	0	ok	文档记载（MAP_MANAGE.md）；eratw 零调用
-MAP_FINDKEY	cmd+func	0	doc:Reference/MAP_ENHANCED.md	0	xfail: 未实现	文档记载（MAP_ENHANCED.md）；eratw 零调用
-MAP_FROMSTRING	cmd+func	0	doc:Reference/MAP_SERIALIZATION.md	0	xfail: 未实现	文档记载（MAP_SERIALIZATION.md）；eratw 零调用
+MAP_FINDKEY	cmd+func	0	doc:Reference/MAP_ENHANCED.md	0	ok	文档记载（MAP_ENHANCED.md）；eratw 零调用
+MAP_FROMSTRING	cmd+func	0	doc:Reference/MAP_SERIALIZATION.md	0	ok	文档记载（MAP_SERIALIZATION.md）；eratw 零调用
 MAP_FROMXML	cmd+func	0	doc:Reference/MAP_SERIALIZATION.md	0	ok	文档记载（MAP_SERIALIZATION.md）；eratw 零调用
 MAP_GET	cmd+func	0	doc:Reference/MAP_OPERATION.md	0	ok	文档记载（MAP_OPERATION.md）；eratw 零调用
 MAP_GETKEYS	cmd+func	0	doc:Reference/MAP_GETKEYS.md	0	ok	文档记载（MAP_GETKEYS.md）；eratw 零调用
 MAP_HAS	cmd+func	0	doc:Reference/MAP_OPERATION.md	0	ok	文档记载（MAP_OPERATION.md）；eratw 零调用
-MAP_MERGE	cmd+func	0	doc:Reference/MAP_ENHANCED.md	0	xfail: 未实现	文档记载（MAP_ENHANCED.md）；eratw 零调用
+MAP_MERGE	cmd+func	0	doc:Reference/MAP_ENHANCED.md	0	ok	文档记载（MAP_ENHANCED.md）；eratw 零调用
 MAP_RELEASE	cmd+func	0	doc:Reference/MAP_MANAGE.md	0	ok	文档记载（MAP_MANAGE.md）；eratw 零调用
 MAP_REMOVE	cmd+func	0	doc:Reference/MAP_OPERATION.md	0	ok	文档记载（MAP_OPERATION.md）；eratw 零调用
-MAP_REMOVEIF	cmd+func	0	doc:Reference/MAP_ENHANCED.md	0	xfail: 未实现	文档记载（MAP_ENHANCED.md）；eratw 零调用
+MAP_REMOVEIF	cmd+func	0	doc:Reference/MAP_ENHANCED.md	0	ok	文档记载（MAP_ENHANCED.md）；eratw 零调用
 MAP_SET	cmd+func	0	doc:Reference/MAP_OPERATION.md	0	ok	文档记载（MAP_OPERATION.md）；eratw 零调用
 MAP_SIZE	cmd+func	0	doc:Reference/MAP_OPERATION.md	0	ok	文档记载（MAP_OPERATION.md）；eratw 零调用
-MAP_TOSTRING	cmd+func	0	doc:Reference/MAP_SERIALIZATION.md	0	xfail: 未实现	文档记载（MAP_SERIALIZATION.md）；eratw 零调用
+MAP_TOSTRING	cmd+func	0	doc:Reference/MAP_SERIALIZATION.md	0	ok	文档记载（MAP_SERIALIZATION.md）；eratw 零调用
 MAP_TOXML	cmd+func	0	doc:Reference/MAP_SERIALIZATION.md	0	ok	文档记载（MAP_SERIALIZATION.md）；eratw 零调用
-MAP_VALUES	cmd+func	0	doc:Reference/MAP_GETKEYS.md	0	xfail: 未实现	文档记载（MAP_GETKEYS.md）；eratw 零调用
+MAP_VALUES	cmd+func	0	doc:Reference/MAP_GETKEYS.md	0	ok	文档记载（MAP_GETKEYS.md）；eratw 零调用
 MATCHALL	cmd+func	0	doc:Reference/MATCHALL.md	0	xfail: 未实现	文档记载（MATCHALL.md）；eratw 零调用
 MATCHALLEX	cmd+func	0	doc:Reference/MATCHALL.md	0	xfail: 未实现	文档记载（MATCHALL.md）；eratw 零调用
 MOUSEB	func	0	doc:Reference/MOUSEB.md	0	ok	文档记载（MOUSEB.md）；eratw 零调用
@@ -217,7 +217,7 @@ SETTEXTBOX	cmd+func	0	doc:Reference/TEXTBOX.md	0	ok	文档记载（TEXTBOX.md）
 SETVAR	cmd+func	0	doc:Reference/GETSETVAR.md	0	ok	文档记载（GETSETVAR.md）；eratw 零调用
 SET_SKIA_QUALITY	func	0	doc:Reference/SKIA_RENDER.md	0	xfail: 未实现	文档记载（SKIA_RENDER.md）；eratw 零调用
 SET_TEXT_DRAWING_MODE	func	0	doc:Reference/SKIA_RENDER.md	0	xfail: 未实现	文档记载（SKIA_RENDER.md）；eratw 零调用
-SIN	func	0	doc:Reference/MATH_EXTENSION.md	0	xfail: 未实现	文档记载（MATH_EXTENSION.md）；eratw 零调用
+SIN	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
 SKIPLOG	cmd	0	doc:Reference/SKIPLOG.md	0	ok	文档记载（SKIPLOG.md）；eratw 零调用
 SOUNDCONTROL	func	0	doc:Reference/SOUNDCONTROL.md	0	xfail: 未实现	文档记载（SOUNDCONTROL.md）；eratw 零调用
 SPRITECREATEFROMFILE	cmd+func	0	doc:Reference/SPRITECREATEFROMFILE.md	0	xfail: 未实现	文档记载（SPRITECREATEFROMFILE.md）；eratw 零调用
@@ -225,21 +225,21 @@ SPRITEDISPOSEALL	cmd+func	0	doc:Reference/SPRITEDISPOSEALL.md	0	ok	文档记载�
 STOPBGM	cmd	0	doc:Reference/STOPBGM.md	0	ok	文档记载（STOPBGM.md）；eratw 零调用
 STOPSOUND	cmd	0	doc:Reference/STOPSOUND.md	0	ok	文档记载（STOPSOUND.md）；eratw 零调用
 STRICT_FONT_FALLBACK	cmd+func	0	doc:Reference/STRICT_FONT_FALLBACK.md	0	xfail: 未实现	文档记载（STRICT_FONT_FALLBACK.md）；eratw 零调用
-TAN	func	0	doc:Reference/MATH_EXTENSION.md	0	xfail: 未实现	文档记载（MATH_EXTENSION.md）；eratw 零调用
-TOFLOAT	cmd+func	0	doc:Reference/TOINT.md	0	xfail: 未实现	文档记载（TOINT.md）；eratw 零调用
+TAN	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
+TOFLOAT	cmd+func	0	doc:Reference/TOINT.md	0	ok	文档记载（TOINT.md）；eratw 零调用
 TOOLTIP_CUSTOM	cmd	0	doc:Reference/TOOLTIP_EXTENSION.md	0	ok	文档记载（TOOLTIP_EXTENSION.md）；eratw 零调用
 TOOLTIP_FORMAT	cmd	0	doc:Reference/TOOLTIP_EXTENSION.md	0	ok	文档记载（TOOLTIP_EXTENSION.md）；eratw 零调用
 TOOLTIP_SETFONT	cmd	0	doc:Reference/TOOLTIP_EXTENSION.md	0	ok	文档记载（TOOLTIP_EXTENSION.md）；eratw 零调用
 TOOLTIP_SETFONTSIZE	cmd	0	doc:Reference/TOOLTIP_EXTENSION.md	0	ok	文档记载（TOOLTIP_EXTENSION.md）；eratw 零调用
-TOSTRF	cmd+func	0	doc:Reference/TOSTR.md	0	xfail: 未实现	文档记载（TOSTR.md）；eratw 零调用
+TOSTRF	cmd+func	0	doc:Reference/TOSTR.md	0	ok	文档记载（TOSTR.md）；eratw 零调用
 TRYCALLF	cmd	0	doc:Reference/TRYCALLF.md	0	ok	文档记载（TRYCALLF.md）；eratw 零调用
 TRYCALLFORMF	cmd	0	doc:Reference/TRYCALLFORMF.md	0	ok	文档记载（TRYCALLFORMF.md）；eratw 零调用
 TRYCALLSTR	cmd	0	doc:Reference/CALLSTR.md	0	xfail: 未实现	文档记载（CALLSTR.md）；eratw 零调用
 TRYCCALLSTR	cmd	0	doc:Reference/CALLSTR.md	0	xfail: 未实现	文档记载（CALLSTR.md）；eratw 零调用
 TRYCJUMPSTR	cmd	0	doc:Reference/CALLSTR.md	0	xfail: 未实现	文档记载（CALLSTR.md）；eratw 零调用
 TRYJUMPSTR	cmd	0	doc:Reference/CALLSTR.md	0	xfail: 未实现	文档记载（CALLSTR.md）；eratw 零调用
-UNCHECKED_NEG	func	0	doc:Reference/UNCHECKED.md	0	xfail: 未实现	文档记载（UNCHECKED.md）；eratw 零调用
-UNCHECKED_SUB	func	0	doc:Reference/UNCHECKED.md	0	xfail: 未实现	文档记载（UNCHECKED.md）；eratw 零调用
+UNCHECKED_NEG	func	0	doc:Reference/UNCHECKED.md	0	ok	文档记载（UNCHECKED.md）；eratw 零调用
+UNCHECKED_SUB	func	0	doc:Reference/UNCHECKED.md	0	ok	文档记载（UNCHECKED.md）；eratw 零调用
 UPDATECHECK	func	0	doc:Reference/UPDATECHECK.md	0	ok	文档记载（UPDATECHECK.md）；eratw 零调用
 VARI	cmd	0	doc:Reference/VAR.md	0	ok	文档记载（VAR.md）；eratw 零调用
 VARS	cmd	0	doc:Reference/VAR.md	0	ok	文档记载（VAR.md）；eratw 零调用

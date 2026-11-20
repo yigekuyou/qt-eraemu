@@ -151,6 +151,9 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     runtime.variables.arrayCapacity = [storage = context.storage](const QString& name) {
         return forksupport::arrayCapacity(storage, name);
     };
+    runtime.variables.readInt = [storage = context.storage](const QString& name, int index) {
+        return storage ? storage->readIntByName(name, {index}, forksupport::currentFrameScope(storage)) : 0;
+    };
     runtime.variables.writeInt = [storage = context.storage](const QString& name, int index, qint64 value) {
         forksupport::writeInt(storage, name, index, value);
     };

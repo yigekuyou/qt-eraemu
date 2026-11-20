@@ -51,6 +51,7 @@ struct Runtime {
 
     struct Variables {
         std::function<int(const QString&)> arrayCapacity;
+        std::function<qint64(const QString&, int)> readInt;
         std::function<void(const QString&, int, qint64)> writeInt;
         std::function<void(const QString&, int, const QString&)> writeString;
     } variables;

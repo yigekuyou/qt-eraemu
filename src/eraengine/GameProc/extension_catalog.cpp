@@ -28,6 +28,7 @@
 #include "ee_extension.h"       // registerEeExtensions
 #include "fork_extension.h"     // registerForkExtensions
 #include "fork_qt.h"
+#include "fork_sk.h"
 
 void ExtensionCatalog::install(ExtensionRegistry& registry, ExtensionAstAdapter& ast,
                                ExtensionContext& context)
@@ -38,6 +39,7 @@ void ExtensionCatalog::install(ExtensionRegistry& registry, ExtensionAstAdapter&
     registerMapExtensions(publicRegistry);
     registerEnumExtensions(publicRegistry);
     forkem::registerBasicForkExtensions(publicRegistry);
+    registerSkExtensions(publicRegistry);
     forkxml::registerBasicXmlExtensions(publicRegistry);
     forkdt::registerBasicDataTableExtensions(publicRegistry);
     publicRegistry.registerStub(QStringLiteral("CALLSHARP"));

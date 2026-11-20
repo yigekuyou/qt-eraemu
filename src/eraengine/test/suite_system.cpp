@@ -3095,6 +3095,70 @@ WAIT
     }
 }
 
+static void liveHtmlDiagnostics(bool async) {
+    QTemporaryDir temp;
+    const QString file = temp.filePath("ERB/MAIN.ERB");
+    const QString badLine = QStringLiteral("  HTML_PRINT HTML_SUFFIX(), BUFFER_FLAG()");
+    const QString goodLine = QStringLiteral("  HTML_PRINT_ISLAND PREFIX_TEXT + HTML_SUFFIX()");
+    const QStringList source{
+        "@SYSTEM_TITLE", "CALL HTML_CASE", "WAIT", "HTML_PRINT HTML_SUFFIX()",
+        "@HTML_CASE", "#DIMS DYNAMIC PREFIX_TEXT", "PREFIX_TEXT '= \"<font>\"", "INPUT",
+        badLine, goodLine, "FLAG:72 = RESULT", "RETURN",
+        "@HTML_SUFFIX()", "#FUNCTIONS", "FLAG:70 += 1", "RETURNF \"</font>\"",
+        "@BUFFER_FLAG()", "#FUNCTION", "FLAG:71 += 1", "RETURNF 1"
+    };
+    if (!temp.isValid() || !writeText(file, source.join(QLatin1Char('\n')))
+        || !writeText(temp.filePath("CSV/GameBase.csv"), "コード,1\nタイトル,HTML probe\n")) {
+        check(false, "write live HTML fixture");
+        return;
+    }
+    EraEngine engine;
+    engine.getSystemStateMachine()->setPacingEnabled(false);
+    if (!load(engine, temp.path(), async)) {
+        check(false, "load live HTML fixture");
+        return;
+    }
+    const auto staticList = engine.parseDiagnosticTexts();
+    check(!staticList.join(QLatin1Char('\n')).contains("CloseTag")
+              && !staticList.join(QLatin1Char('\n')).contains("UnclosedTag"),
+          "dynamic HTML has no static tag warning");
+    EraDBusDebug debug(&engine);
+    const auto inspect = [&](const QString& script, int line) {
+        return QJsonDocument::fromJson(debug.inspectHtml(script, line).toUtf8()).object();
+    };
+    check(inspect(file, 9).value("error").toString() == "busy", "probe rejects the unpaused interpreter");
+    int prints = 0;
+    auto* executor = engine.getExecutionEngine();
+    QObject::connect(executor, &ExecutionEngine::consolePrintTemplate, &engine, [&] { ++prints; });
+    QObject::connect(executor, &ExecutionEngine::consolePrintTemplateBuffered, &engine, [&] { ++prints; });
+    QObject::connect(executor, &ExecutionEngine::consolePrintHtmlIsland, &engine, [&] { ++prints; });
+    engine.runSystem();
+    check(engine.getConsole()->inputKind() == "INPUT" && !engine.hasError(), "wait before either HTML instruction");
+    const QString state = debug.state(), stack = debug.stack();
+    check(inspect(file, 4).value("error").toString() == "inactive_frame", "do not borrow caller's frame");
+    check(inspect(file, 8).value("error").toString() == "not_html", "reject non-HTML instruction");
+    const auto bad = inspect("MAIN.ERB", 9);
+    const auto warnings = bad.value("warnings").toArray();
+    const auto warning = warnings.isEmpty() ? QJsonObject{} : warnings.first().toObject();
+    check(bad.value("ok").toBool() && warnings.size() == 1
+              && warning.value("message").toString() == "UnexpectedCloseTag </font>"
+              && warning.value("file").toString() == file && warning.value("line").toInt() == 9
+              && warning.value("source").toString() == badLine,
+          "broken live value reports its tag and original ERB instruction before printing");
+    const auto good = inspect(file, 10);
+    check(good.value("ok").toBool() && good.value("warnings").isArray() && good.value("warnings").toArray().isEmpty(),
+          "balanced final string assembled from private prefix and unmatched suffix has no warning");
+    auto* storage = engine.getVariableStorage();
+    check(storage->getFlag(70) == 2 && storage->getFlag(71) == 0 && prints == 0,
+          "each HTML operand evaluated once; no print or buffer-flag evaluation");
+    check(engine.parseDiagnosticTexts() == staticList && debug.state() == state && debug.stack() == stack,
+          "probe leaves load diagnostics and input continuation unchanged");
+    debug.sendInput(7);
+    check(!engine.hasError() && engine.getConsole()->inputKind() == "WAIT" && prints == 2
+              && storage->getFlag(70) == 4 && storage->getFlag(71) == 1 && storage->getFlag(72) == 7,
+          "normal execution resumes, evaluates both HTML instructions and prints");
+}
+
 static void diagnosticSourceLines(bool async) {
     QTemporaryDir temp;
     const QString html = QStringLiteral(R"erb(HTML_PRINT @"<font>[broken]")erb");
@@ -3154,6 +3218,8 @@ int run_replace_config(int argc, char** argv) {
     formTripleSymbolConfig(true);
     diagnosticSourceLines(false);
     diagnosticSourceLines(true);
+    liveHtmlDiagnostics(false);
+    liveHtmlDiagnostics(true);
     return failures ? 1 : 0;
 }
 } // namespace

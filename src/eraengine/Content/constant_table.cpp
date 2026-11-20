@@ -43,6 +43,24 @@ QString tableKeyOf(const QString& fileName) {
     return key;
 }
 
+// ConstantData.loadAliases splits on literal commas. Field two is the exact
+// keyword, extra columns are ignored, and the first occurrence of a keyword wins.
+QHash<QString, int> readAliases(const QString& path, CsvTextTable& texts) {
+    QHash<QString, int> aliases;
+    QString text = texts.get(path);
+    if (text.startsWith(QChar(0xFEFF))) text.remove(0, 1);
+    for (QString line : text.split(QLatin1Char('\n'))) {
+        if (line.endsWith(QLatin1Char('\r'))) line.chop(1);
+        const auto fields = line.split(QLatin1Char(','));
+        if (fields.size() < 2 || fields[1].isEmpty()) continue;
+        bool ok = false;
+        const int index = fields[0].toInt(&ok);
+        if (ok && index >= 0 && index < erasave::kMaxVariableElements
+            && !aliases.contains(fields[1])) aliases.insert(fields[1], index);
+    }
+    return aliases;
+}
+
 } // namespace
 
 QStringList ConstantTable::parseCsvLine(const QString& line) {
@@ -68,7 +86,8 @@ QStringList ConstantTable::parseCsvLine(const QString& line) {
     return out;
 }
 
-bool ConstantTable::loadCsvFile(const QString& filePath, const QString& tableKey, CsvTextTable& texts) {
+bool ConstantTable::loadCsvFile(const QString& filePath, const QString& tableKey,
+                                const QString& aliasPath, CsvTextTable& texts) {
     // CSV 名表：字节来自 CSV 文本表（同一文件只被读一次；角色 CSV 随后还要被
     // CsvLoader 解析成角色变量，共用这一份）。编码嗅探在表里做。
     bool ok = false;
@@ -124,9 +143,12 @@ bool ConstantTable::loadCsvFile(const QString& filePath, const QString& tableKey
         }
         names.append(cols.first());
     }
-    if (names.isEmpty()) {
-        return false;
+    // STR.CSV contains values; its keyword table is STRNAME.CSV.
+    if (!aliasPath.isEmpty() && tableKey != QLatin1String("STR")) {
+        auto aliases = readAliases(aliasPath, texts);
+        if (!aliases.isEmpty()) m_aliases.insert(tableKey, std::move(aliases));
     }
+    if (names.isEmpty() && !m_aliases.contains(tableKey)) return false;
     m_nameCount += names.size();
     m_tables.insert(tableKey, names);
     m_loadedFiles.append(filePath);
@@ -155,12 +177,22 @@ int ConstantTable::loadCsvDirectory(const DirNode& tree, bool recursive,
     // SAF paths can contain opaque IDs: table keys must use the provider's
     // display name, never QFileInfo(path). File order comes from the shared
     // traversal so constant tables and character templates select identically.
-    QHash<QString, QString> keys;
+    struct TableFiles { QString key, aliasPath; };
+    QHash<QString, TableFiles> candidates;
     const auto collectKeys = [&](const DirNode& node, const auto& self) -> void {
+        // Match sibling display names, not paths: SAF URIs may contain opaque IDs.
+        QHash<QString, DirEntry> siblings;
+        for (const DirEntry& file : node.files) {
+            if (!file.name.endsWith(QLatin1String(".als"), Qt::CaseInsensitive)) continue;
+            const QString key = tableKeyOf(file.name);
+            const auto old = siblings.constFind(key);
+            if (old == siblings.cend() || file.name < old->name) siblings.insert(key, file);
+        }
         for (const DirEntry& file : node.files) {
             if (!file.name.endsWith(QLatin1String(".csv"), Qt::CaseInsensitive)) continue;
             const QString key = tableKeyOf(file.name);
-            if (!key.startsWith(QLatin1Char('_'))) keys.insert(file.path, key);
+            if (!key.startsWith(QLatin1Char('_')))
+                candidates.insert(file.path, {key, siblings.value(key).path});
         }
         if (recursive)
             for (const DirNode& child : node.subdirs) self(child, self);
@@ -168,17 +200,17 @@ int ConstantTable::loadCsvDirectory(const DirNode& tree, bool recursive,
     collectKeys(tree, collectKeys);
     const QStringList files = FileSystem::listFilesFromTree(tree, {QStringLiteral(".csv")},
                                                           recursive, order);
-    const int total = keys.size();
+    const int total = candidates.size();
     int done = 0;
     int loaded = 0;
     for (const QString& path : files) {
-        const auto key = keys.constFind(path);
-        if (key == keys.cend()) continue; // _Rename/_Replace/_default/_fixed
+        const auto file = candidates.constFind(path);
+        if (file == candidates.cend()) continue; // _Rename/_Replace/_default/_fixed
         ++done;
         if (onProgress) onProgress(done, total);
-        if (m_tables.contains(key.value())) continue; // Same-name tables: first wins.
+        if (m_tables.contains(file->key)) continue; // Same-name tables: first wins.
         // Chara*.csv remains included, sharing its bytes with the character loader.
-        if (loadCsvFile(path, key.value(), src)) ++loaded;
+        if (loadCsvFile(path, file->key, file->aliasPath, src)) ++loaded;
     }
     qDebug() << "[load] 常量名表" << tree.path << ":" << loaded
              << "张（累计" << m_tables.size() << "张/" << m_nameCount << "名）";
@@ -194,7 +226,8 @@ int ConstantTable::indexOf(const QString& csvFileName, const QString& name) cons
     for (int i = 0; i < names.size(); ++i) {
         if (names.at(i) == name) return i;
     }
-    return -1;
+    const auto aliases = m_aliases.constFind(key);
+    return aliases == m_aliases.cend() ? -1 : aliases->value(name, -1);
 }
 
 QString ConstantTable::nameAt(const QString& csvFileName, int index) const {
@@ -225,6 +258,7 @@ void ConstantTable::clear() {
     m_erdIndices.clear();
     m_erdVariables.clear();
     m_tables.clear();
+    m_aliases.clear();
     m_loadedFiles.clear();
     m_nameCount = 0;
 }

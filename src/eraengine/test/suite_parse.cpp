@@ -1051,7 +1051,9 @@ int run_parse_checks(int argc, char* argv[]) {
                                 "HTML_PRINT_ISLAND @\"<b>y</b></font>\"\n"
                                 "HTML_PRINT @\"<font>z</font>\"\n"
                                 "LOCALS =  <font>\n"
-                                "HTML_PRINT LOCALS\n"));
+                                "HTML_PRINT LOCALS\n"
+                                "HTML_PRINT @\"<b>%LOCALS:0%text</font></b>\"\n"
+                                "HTML_PRINT_ISLAND @\"<b>%LOCALS:0%text</font></b>\", MISSING_FLAG()\n"));
         QList<ParseDiagnostic> html;
         for (const ParseDiagnostic& d : table.parseDiagnostics().all())
             if (d.message.contains(QLatin1String("UnclosedTag"))
@@ -1071,9 +1073,7 @@ int run_parse_checks(int argc, char* argv[]) {
               "HTML_PRINT_ISLAND 同样含位置和源码");
     }
 
-    // 9) 反向追踪链：这是装载期**唯一**能拿到整串（骨架）的地方 —— 写链在装载期
-    //    拼成一棵 PLUS 树，字面量是静态文本、`%变量%` 是洞。对整棵树分词一次后，
-    //    标签配对在装载期即可判定，打印期也不必再对最终值重扫。
+    // 9) Reverse tracing can prove tag pairing only for fully literal write chains.
     {
         const auto htmlProblemsOf = [](EraParseTable& t) {
             int n = 0;
@@ -1136,7 +1136,7 @@ int run_parse_checks(int argc, char* argv[]) {
         check(sameIfLine && sameIfLine->printTemplate,
               "IF 两个分支写入相同片段 -> 装载期合流");
 
-        // 参数不同但 HTML 骨架相同：差异提升成局部 IfNode 洞，仍可装载期分词。
+        // Same tag skeleton, but choosing its attribute again would replay the IF.
         ProcessState parameterIfState;
         EraParseTable parameterIf(&parameterIfState);
         loadStaged(parameterIf, QStringLiteral("PARAMETER_IF.ERB"),
@@ -1145,12 +1145,15 @@ int run_parse_checks(int argc, char* argv[]) {
                                   "ELSE\n"
                                   "LOCALS = @\"<button value='2'>x</button>\"\n"
                                   "ENDIF\n"
+                                  "LOCALS += @\"<br>\"\n"
                                   "HTML_PRINT LOCALS\n"));
         parameterIf.traceHtmlStringArguments();
         parameterIf.markLoadComplete();
-        const auto parameterIfLine = parameterIf.lineAt(QStringLiteral("PARAMETER_IF.ERB"), 5);
-        check(parameterIfLine && parameterIfLine->printTemplate,
-              "IF 参数不同但结构相同 -> 参数局部化后装载期合流");
+        const auto parameterIfLine = parameterIf.lineAt(QStringLiteral("PARAMETER_IF.ERB"), 6);
+        check(parameterIfLine && !parameterIfLine->arguments.isEmpty()
+                  && parameterIfLine->arguments.first().ast
+                  && parameterIfLine->arguments.first().ast->kind() == NodeKind::Variable,
+              "differing literal branch attributes keep the stored value instead of replaying IF");
 
         // 标签结构不同仍拒绝：不能把两个互斥标签拼成一个不存在的字符串。
         ProcessState differentIfState;

@@ -69,7 +69,7 @@ note right of ParseDiagnostics
   HTML structure problems (UnexpectedCloseTag / UnclosedTag) sit on this
   same boundary: they enter a load slice only for a verified HTML_PRINT
   template, where the IR is the whole final string and the problem is a
-  static fact. Dynamic values are reported at print time instead, because
+  static fact. Dynamic values are checked at print time or by an explicit live probe, because
   a fragment (a lone `</font>` appended by `+=`) is unbalanced by itself.
   Reverse tracing records static definition facts; it is not runtime AST rebuilding.
 end note
@@ -80,6 +80,7 @@ package "Runtime diagnostics" {
     + evalVar(text) : QString
     + evalExpression(text) : QString
     + evalFunction(call) : QString
+    + inspectHtml(script, sourceLine) : QString
     + inspectCommand(text) : QString
     + executeCommand(text) : QString
     + csvTables() : QString
@@ -113,6 +114,14 @@ note right of EraDBusDebug
   后者要求完整函数调用。兼容文本 evalVar 也复用 evaluate 内部 JSON 入口，
   只适配原有文本与变量声明 flags；flags 不能判断表达式求值是否成功。
   eval 可能执行用户函数，变量与显示副作用保留，失败也不回滚。
+  inspectHtml 检查当前帧所在段内的 HTML_PRINT / HTML_PRINT_ISLAND：
+  busctl --user call io.yigekuyou.emuera /debug io.yigekuyou.emuera.Debug inspectHtml si MAIN.ERB 42
+  参数是精确的装载脚本名（含子目录）或装载路径，以及从 1 起的 ERB 源码行号（不是 PC）。
+  在目标段暂停（如 INPUT）后调用；不创建或切换帧。只求值第一个已装载实参一次，
+  不执行打印指令或缓冲参数；用户函数自身的副作用仍保留。对最终文本调用 parseRuntimeMarkup。
+  成功时 ok=true；warnings 为空表示此刻无结构问题。每条告警含 file、script、line、source 与 message；
+  仅返回给调用者，不加入装载诊断。无活动帧、段不匹配或求值失败时 ok=false。
+
   inspectCommand 只编译/校验并报告分派信息和 executable/restriction，
   不求值实参、不执行命令；executeCommand 执行获准的单行命令或赋值。
   JSON 区分解析/求值错误与合法零值、空串；整数以十进制字符串保留 int64。

@@ -4905,6 +4905,28 @@ int run_print_template(int argc, char** argv) {
                   .problems.isEmpty(),
               "structural closing tags are not style-stack problems");
     }
+    {
+        QList<PrintTemplate> printed;
+        const auto capture = QObject::connect(&engine, &ExecutionEngine::consolePrintTemplate,
+            [&](const PrintTemplate& output) { printed.append(output); });
+        const auto form = AstBuilder::build(R"ERB(HTML_PRINT @"<b>%LOCALS:0%text</font></b>")ERB", {}, resolve);
+        for (const QString& local : QStringList{QStringLiteral("<font>"), QString()}) {
+            console.clearAll();
+            storage.setLocalStr(0, local);
+            engine.executeInstruction(form);
+            check(console.buffer().count() == 1 && console.buffer().at(0).plainText() == "text",
+                  "eraTW dynamic FORM prints the same body with or without a font opener");
+        }
+        QObject::disconnect(capture);
+        int ends = 0;
+        if (!printed.isEmpty())
+            for (const auto& part : printed.first().parts)
+                if (part.kind == PrintTemplatePart::Kind::EndStyle) ++ends;
+        check(printed.size() == 2 && printed.first().problems.isEmpty() && ends == 2,
+              "HTML_PRINT pairs the local font opener and both literal closes without a warning");
+        check(printed.size() == 2 && printed.last().problems == QStringList{QStringLiteral("UnexpectedCloseTag </font>")},
+              "HTML_PRINT reports the unmatched font close when the same local is empty");
+    }
     console.clearAll();
     printHtmlFixture("<font color='red'><b>inner</font>after</b>");
     if (console.buffer().count()) {
@@ -5016,6 +5038,9 @@ int run_print_template(int argc, char** argv) {
                  QStringLiteral("LOCALS += @\"<img src='clock_07_00' height='500'\""),
                  QStringLiteral("LOCALS += @\"ypos='201'>\""),
                  QStringLiteral("LOCALS += @\"</p>\""),
+                 QStringLiteral("HTML_PRINT LOCALS"),
+                 QStringLiteral("LOCALS = <b>"),
+                 QStringLiteral("LOCALS += @\"{LOCAL++}</b>\""),
                  QStringLiteral("HTML_PRINT LOCALS")}) {
             clockLines.append(AstBuilder::build(source,
                 ScriptPosition(QStringLiteral("clock.ERB"), ++clockLine, 1),
@@ -5025,10 +5050,14 @@ int run_print_template(int argc, char** argv) {
         // 装载器在装载期做的同一步：HTML 字符串反向追踪（把写链拼成一棵 PLUS 树）
         clockTable.traceHtmlStringArguments();
         clockTable.markLoadComplete();
+        storage.setLocalInt(0, 7);
         console.clearAll();
         for (int i = 0; i < clockLines.size(); ++i)
             clockEngine.executeInstruction(*clockTable.lineAt(QStringLiteral("CLOCK.ERB"), i));
-        if (console.buffer().count() == 1) {
+        check(console.buffer().count() == 2 && console.buffer().at(1).plainText() == "7"
+                  && storage.getLocalInt(0) == 8,
+              "traced HTML_PRINT reads the stored result; assignment interpolation runs only once");
+        if (console.buffer().count() >= 1) {
             bool image = false;
             for (const auto& span : flatSpansOf(console.buffer().at(0))) {
                 if (span.kind == ConsoleSpanKind::Image && span.text == "clock_07_00"
@@ -5117,6 +5146,13 @@ int run_print_template(int argc, char** argv) {
           && console.buffer().at(0).plainText() == "<b>literal</b>&amp;"
           && !flatSpansOf(console.buffer().at(0)).first().style.bold,
           "literal interpolation stays opaque text including markup and entities");
+    console.clearAll();
+    storage.setLocalStr(0, "<font>");
+    storage.setLocalStr(1, "<u>");
+    line = AstBuilder::build(R"ERB(HTML_PRINT @"<b>%LOCALS:0%%"<i>&amp;</i>"%[%LOCALS:1,5,LEFT%]</font></b>")ERB", {}, resolve);
+    engine.executeInstruction(line);
+    check(console.buffer().count() == 1 && console.buffer().at(0).plainText() == "<i>&amp;</i>[<u>  ]",
+          "pairing dynamic markup does not lex sibling literal or padded interpolation values");
     console.clearAll();
     line = AstBuilder::build(R"ERB(HTML_PRINT @"<b%LOCALS%>tail<br>")ERB", {}, resolve);
     storage.setLocalStr(0, "r");

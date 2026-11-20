@@ -8,8 +8,10 @@ class PrintTemplateCompiler {
 public:
     static void prepare(const QSharedPointer<ExpressionNode>& node);
     static QSharedPointer<CompiledPrintTemplate> compile(const QSharedPointer<ExpressionNode>& string);
+    [[nodiscard]] static bool isFullyLiteral(const CompiledPrintTemplate& source);
+    // lookup returns the already evaluated value of a source occurrence.
     static PrintTemplate evaluateOccurrences(const CompiledPrintTemplate& source,
-        const std::function<QVariant(const ExpressionNode&, int)>& evaluate);
+        const std::function<QVariant(const ExpressionNode&, int)>& lookup);
 
     // ---- 打印期标签解析（对齐 C# EmueraConsole.PrintHtml → HtmlManager.Html2DisplayLine）----
     // C# 是在**打印时**从最终字符串解析 HTML 的；构建期编译只覆盖「静态可见」的标签。

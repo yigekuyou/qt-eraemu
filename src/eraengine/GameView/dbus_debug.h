@@ -81,6 +81,7 @@ public Q_SLOTS:  // ---- 检查 ----
     QString evalFunction(const QString& call); // complete call, e.g. GETNUM("ABL", "skill")
     QString inspectCommand(const QString& text); // parse/type/dispatch without executing
     QString executeCommand(const QString& text); // one non-blocking instruction
+    QString inspectHtml(const QString& script, int sourceLine); // loaded script and 1-based ERB line
     QString csvTables();
     QString csvIndex(const QString& table, const QString& name);
     QString csvName(const QString& table, int index);
@@ -126,6 +127,7 @@ Q_SIGNALS:
 
 private:
     QString inspectionError() const;
+    QString semanticInspectionError() const;
     QString evaluate(const QString& text, bool functionOnly);
     QString command(const QString& text, bool execute);
     EraEngine* m_engine = nullptr;

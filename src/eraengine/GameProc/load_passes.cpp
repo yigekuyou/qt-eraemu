@@ -609,6 +609,7 @@ void applyStringAssignmentsInScript(const LoadContext& ctx, ScriptData& script,
         if (!l.printTemplate || l.printTemplate->problems.isEmpty()) return;
         if (l.functionName != QLatin1String("HTML_PRINT")
             && l.functionName != QLatin1String("HTML_PRINT_ISLAND")) return;
+        if (!PrintTemplateCompiler::isFullyLiteral(*l.printTemplate)) return;
         for (const QString& problem : l.printTemplate->problems)
             sink.add(DiagSeverity::Warning, DiagCode::kArgCheck,
                      l.position.filename, l.position.lineNumber, l.position.column, 0, problem, l.raw);

@@ -7,6 +7,7 @@
 #include "eraengine.h"
 #include "ast/ast_builder.h"
 #include "ast/expression_ast.h"
+#include "ast/print_template.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -45,7 +46,7 @@ QString EraDBusDebug::inspectionError() const {
 QString EraDBusDebug::evalExpression(const QString& text) { return evaluate(text, false); }
 QString EraDBusDebug::evalFunction(const QString& call) { return evaluate(call, true); }
 
-QString EraDBusDebug::evaluate(const QString& text, bool functionOnly) {
+QString EraDBusDebug::semanticInspectionError() const {
     if (const QString error = inspectionError(); !error.isEmpty()) return error;
     auto* runner = m_engine->getScriptRunner();
     auto* table = m_engine->getParseTable();
@@ -56,6 +57,13 @@ QString EraDBusDebug::evaluate(const QString& text, bool functionOnly) {
     // with its scheduled continuation; waiting/halted/error states are inspectable.
     if (runner->isRunning() || m_engine->getProcessState()->isRunning())
         return failure("busy", "Interpreter must be waiting, halted or in error");
+    return {};
+}
+
+QString EraDBusDebug::evaluate(const QString& text, bool functionOnly) {
+    if (const QString error = semanticInspectionError(); !error.isEmpty()) return error;
+    auto* runner = m_engine->getScriptRunner();
+    auto* table = m_engine->getParseTable();
     QStringList errors;
     QSharedPointer<ExpressionNode> ast;
     const QVariant value = runner->runDiagnostic([&]() -> QVariant {
@@ -85,6 +93,63 @@ QString EraDBusDebug::evaluate(const QString& text, bool functionOnly) {
         result.insert("message", errors.join(QLatin1Char('\n')));
         result.insert("errors", QJsonArray::fromStringList(errors));
     } else valueFields(result, value);
+    return json(result);
+}
+
+QString EraDBusDebug::inspectHtml(const QString& script, int sourceLine) {
+    if (const QString error = semanticInspectionError(); !error.isEmpty()) return error;
+    const auto* table = m_engine->getParseTable();
+    if (!table->isFinalized()) return failure("not_ready", "Script loading must be complete");
+    if (script.isEmpty() || sourceLine < 1)
+        return failure("invalid_location", "Expected a script and a 1-based ERB source line");
+
+    const QString active = table->currentScript();
+    const auto* data = table->script(active);
+    if (!data || table->depth() == 0 || (active != script && data->path != script))
+        return failure("inactive_frame", "The requested script must own the active frame");
+
+    const LogicalLine* target = nullptr;
+    for (const auto& line : data->lines) {
+        if (line.position.lineNumber != sourceLine) continue;
+        if (target) return failure("ambiguous_line", "Multiple loaded lines have this source location");
+        target = &line;
+    }
+    if (!target) return failure("line_not_found", "No loaded line at this source location");
+    if (!target->is("HTML_PRINT") && !target->is("HTML_PRINT_ISLAND"))
+        return failure("not_html", "Expected HTML_PRINT or HTML_PRINT_ISLAND");
+    auto* storage = m_engine->getVariableStorage();
+    if (target->segmentStart < 0 || target->segmentStart != table->currentFunctionSegment()
+        || target->scopeId != table->executionScopeId() || target->scopeId != storage->privateScopeId())
+        return failure("inactive_frame", "The HTML instruction must belong to the active function scope");
+    if (target->isError || !target->argument.typeOk || target->arguments.isEmpty() || !target->arguments.first().ast)
+        return failure("invalid_operand", "The loaded instruction has no valid HTML operand");
+
+    const QJsonObject location{{"script", active}, {"file", target->position.filename}, {"line", sourceLine},
+                               {"source", target->raw}};
+    QJsonObject result = location;
+    result.insert("instruction", target->functionName);
+    result.insert("sideEffects", "retained");
+    QStringList errors;
+    const QVariant value = m_engine->getScriptRunner()->runDiagnostic([&] {
+        return m_engine->getExpressionEvaluator()->evaluate(*target->arguments.first().ast, storage,
+                                                            m_engine->gameBaseData(), target->scopeId);
+    }, errors);
+    if (errors.isEmpty() && !isStringValue(value)) errors.append(QStringLiteral("Expected a string value"));
+    result.insert("ok", errors.isEmpty());
+    if (!errors.isEmpty()) {
+        result.insert("error", "evaluation_error");
+        result.insert("message", errors.join(QLatin1Char('\n')));
+        return json(result);
+    }
+    // A tagged fragment carried by the value need not describe the final string.
+    const auto markup = PrintTemplateCompiler::parseRuntimeMarkup(stringText(value));
+    QJsonArray warnings;
+    for (const QString& problem : markup.problems) {
+        QJsonObject warning = location;
+        warning.insert("message", problem);
+        warnings.append(warning);
+    }
+    result.insert("warnings", warnings);
     return json(result);
 }
 

@@ -1942,8 +1942,7 @@ EraParseTable::privateDefaultPlan(const QString& scopeKey) {
 // 可靠性优先（追踪不到**完整**的链就放弃，绝不半拼）：
 //   · 只在同一函数作用域内回溯（函数体外不会执行）；
 //   · 普通控制流、循环、调用和未知写入都会停止；唯一例外是已证明的简单 IF/ELSE：
-//     每条路径都写入目标变量且公共 HTML 骨架一致时，参数差异提升为局部洞；
-//     ELSEIF、缺少 ELSE、结构不同或嵌套/未知路径仍交运行期；
+//     每条路径都写入相同的字面量才合流；参数不同也保留原变量读取；
 //   · 必须回溯到一个整赋值作为基；基的右值是**简单字符串变量**时再递归一层
 //     （`save = markup` 这种中转）；
 //   · 片段数 < 2 不重建（单片段构建期已经编译好）。
@@ -2008,57 +2007,11 @@ void EraParseTable::traceHtmlStringArguments() {
     // 合并一个 IF 的安全子集：每个可达分支都必须有 ELSE，且对同一变量
     // 产生逐节点相同的写链。分支内遇到调用、循环或嵌套控制流立即拒绝。
     // 这不是把 IF 当成顺序代码，而是证明所有路径的字符串骨架相同。
-    const auto staticString = [](const QSharedPointer<ExpressionNode>& node, bool& ok) -> QString {
-        ok = false;
-        if (!node) return {};
-        if (node->kind() == NodeKind::Literal && node->isString()) {
-            ok = true;
-            return static_cast<const LiteralNode&>(*node).strValue();
-        }
-        if (node->kind() == NodeKind::StrForm) {
-            QString out;
-            for (const auto& part : static_cast<const StrFormNode&>(*node).parts()) {
-                if (part.expression) return {};
-                out += part.text;
-            }
-            ok = true;
-            return out;
-        }
-        return {};
+    const auto literalText = [](const QSharedPointer<ExpressionNode>& node) -> std::optional<QString> {
+        const auto compiled = PrintTemplateCompiler::compile(node);
+        if (!compiled || !PrintTemplateCompiler::isFullyLiteral(*compiled)) return std::nullopt;
+        return compiled->rawParts.first().text; // no occurrences: one raw text part
     };
-    // 将两个分支参数提升为一个局部洞。公共前后缀负责 HTML 结构，
-    // 差异部分由 IfNode 在运行期求值；差异跨越 < 或 > 时拒绝，避免把标签
-    // 名称/边界变成不透明参数。这样 value='1' / value='2' 可以合并，
-    // <b> / <i> 则必须留给运行期整串解析。
-    const auto mergeParameter = [&](const QSharedPointer<ExpressionNode>& left,
-                                    const QSharedPointer<ExpressionNode>& right,
-                                    const QSharedPointer<ExpressionNode>& condition,
-                                    QSharedPointer<ExpressionNode>& out) -> bool {
-        bool leftOk = false, rightOk = false;
-        const QString a = staticString(left, leftOk);
-        const QString b = staticString(right, rightOk);
-        if (!leftOk || !rightOk) return false;
-        if (a == b) { out = left; return true; }
-        int prefix = 0;
-        while (prefix < a.size() && prefix < b.size() && a.at(prefix) == b.at(prefix)) ++prefix;
-        int suffix = 0;
-        while (suffix < a.size() - prefix && suffix < b.size() - prefix
-               && a.at(a.size() - 1 - suffix) == b.at(b.size() - 1 - suffix)) ++suffix;
-        const QString am = a.mid(prefix, a.size() - prefix - suffix);
-        const QString bm = b.mid(prefix, b.size() - prefix - suffix);
-        if (am.contains(QLatin1Char('<')) || am.contains(QLatin1Char('>'))
-            || bm.contains(QLatin1Char('<')) || bm.contains(QLatin1Char('>')))
-            return false;
-        QList<StrFormPart> parts;
-        if (prefix) parts.append(StrFormPart::makeText(a.left(prefix)));
-        parts.append(StrFormPart::makeExpr(QSharedPointer<IfNode>::create(
-            condition, QSharedPointer<LiteralNode>::create(am),
-            QSharedPointer<LiteralNode>::create(bm))));
-        if (suffix) parts.append(StrFormPart::makeText(a.right(suffix)));
-        out = QSharedPointer<StrFormNode>::create(std::move(parts));
-        return true;
-    };
-
     const auto sameIfWriteChain = [&](const QList<LogicalLine>& lines, int endIf,
                                       const QString& var,
                                       QList<QSharedPointer<ExpressionNode>>& merged,
@@ -2109,17 +2062,13 @@ void EraParseTable::traceHtmlStringArguments() {
         }
         if (paths.isEmpty()) return false;
         merged = paths.first();
-        // 先保守地合并分支参数：条件使用 IF 开头的条件；多级 ELSEIF
-        // 仍在结构不同/条件表达式复杂时拒绝，避免制造错误路径。
-        const auto condition = lines.at(opener).condition;
-        if (!condition) return false;
+        // Never reconstruct the IF at the consumer. Only an identical literal
+        // value is independent of which branch actually executed.
         for (int b = 1; b < paths.size(); ++b) {
             if (paths.at(b).size() != merged.size()) return false;
             for (int k = 0; k < merged.size(); ++k) {
-                if (merged.at(k)->toString() == paths.at(b).at(k)->toString()) continue;
-                QSharedPointer<ExpressionNode> parameter;
-                if (!mergeParameter(merged.at(k), paths.at(b).at(k), condition, parameter)) return false;
-                merged[k] = parameter;
+                const auto text = literalText(merged.at(k));
+                if (!text || text != literalText(paths.at(b).at(k))) return false;
             }
         }
         openerOut = opener;
@@ -2205,15 +2154,13 @@ void EraParseTable::traceHtmlStringArguments() {
             for (int k = 1; k < fragments.size(); ++k)
                 joined = QSharedPointer<BinaryOpNode>::create(
                     joined, ExpressionToken(TokenType::PLUS, QStringLiteral("+")), fragments.at(k));
-            lines[i].arguments[0].ast = joined;              // 实参换成装载期拼好的节点
-            // 整条链此刻就是**一棵** PLUS 树：字面量是静态文本，`%变量%` 是洞
-            //（洞按既有契约当纯文本，运行期不拆标签）。对整棵树分词一次，得到的
-            // 就是「最终字符串的骨架」—— 标签位置与配对在装载期即可判定，打印期
-            // 也不必再对最终值重扫。这是本流程唯一能拿到完整字符串的地方：
-            // 拿到的是骨架（洞除外），不是变量的运行期取值。
-            PrintTemplateCompiler::prepare(joined);
-            if (joined->markupTemplate)
-                lines[i].printTemplate = joined->markupTemplate;   // 交给装载期结构诊断
+            // Assignments have already evaluated their holes. Replacing the variable read
+            // with a dynamic RHS here would repeat side effects or observe later values.
+            const auto compiled = PrintTemplateCompiler::compile(joined);
+            if (!PrintTemplateCompiler::isFullyLiteral(*compiled)) continue;
+            joined->markupTemplate = compiled;
+            lines[i].arguments[0].ast = joined;
+            lines[i].printTemplate = compiled;
             ++traced;
             if (tracedAt.size() < 8)
                 tracedAt.append(QStringLiteral("%1:%2 %3(%4段)")

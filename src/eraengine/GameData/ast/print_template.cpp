@@ -261,7 +261,14 @@ QSharedPointer<CompiledPrintTemplate> PrintTemplateCompiler::compile(const QShar
     result->rawParts.append(StrFormPart::makeText(markup.mid(pos)));
     return result;
 }
-PrintTemplate PrintTemplateCompiler::evaluateOccurrences(const CompiledPrintTemplate& source,
+bool PrintTemplateCompiler::isFullyLiteral(const CompiledPrintTemplate& source) {
+    for (const auto& part : source.rawParts)
+        if (part.expression) return false;
+    return true;
+}
+
+namespace {
+PrintTemplate evaluateParts(const CompiledPrintTemplate& source,
     const std::function<QVariant(const ExpressionNode&, int)>& eval) {
     PrintTemplate out;
     out.alignment = source.alignment; out.noWrap = source.noWrap;
@@ -270,17 +277,7 @@ PrintTemplate PrintTemplateCompiler::evaluateOccurrences(const CompiledPrintTemp
         PrintTemplatePart part = compiled;
         if (compiled.expression) {
             const auto value = flatString(eval(*compiled.expression, compiled.occurrenceId));
-            // 正文位置的插值（`<` `>` 之外）：外层字面量不重分词，只把取到的
-            // 这一串内容做「运行时抽取」—— 变量读出来本身就是一整串文本，
-            // 里面若有标签（`%PORTRAIT%` = `<img …>`）就在这里成为结构。
-            // FORM 字符串产出的值带结构（verified），直接并入，不再解释。
-            if (isPlainRead(compiled.expression) && !value.markup.verified
-                && value.text.contains(QLatin1Char('<'))) {
-                for (const auto& nested : parseRuntimeMarkup(value.text).parts)
-                    out.parts.append(nested);
-            } else {
-                out.parts.append(value.markup.parts);
-            }
+            out.parts.append(value.markup.parts);
             continue;
         }
         QHash<QString, QString> attrs;
@@ -460,7 +457,6 @@ PrintTemplate PrintTemplateCompiler::evaluateOccurrences(const CompiledPrintTemp
     return out;
 }
 
-namespace {
 // 文本里是否存在「未闭合的 '<'」：被 `+=` 拼断的标签（`<img src='x' height='500'`
 // 接 `ypos='201'>`）、或字符串函数拼出来的半截标签。这类 '<' 是编译期没能解释掉的
 // 标签材料（compile 会把它当普通文本片段保留）。
@@ -471,6 +467,38 @@ bool hasUnterminatedTag(const QString& text) {
     return false;
 }
 } // namespace
+
+PrintTemplate PrintTemplateCompiler::evaluateOccurrences(const CompiledPrintTemplate& source,
+    const std::function<QVariant(const ExpressionNode&, int)>& lookup) {
+    // Plain reads in the body may introduce tags that pair with the surrounding
+    // literal markup. Keep attribute and formatted/opaque holes as occurrences:
+    // lexing their text would turn data (including entity spelling) into syntax.
+    QHash<int, QString> markupReads;
+    if (!isFullyLiteral(source)) {
+        for (const auto& part : source.parts) {
+            if (!isPlainRead(part.expression)) continue;
+            const QVariant value = lookup(*part.expression, part.occurrenceId);
+            if (isFlatStringValue(value) && valueMarkup(value).verified) continue;
+            QString text = stringText(value);
+            if (text.contains(QLatin1Char('<'))) {
+                // A runtime string cannot introduce an occurrence marker.
+                text.replace(QChar(0xfdd0), QStringLiteral("&#xfdd0;"));
+                markupReads.insert(part.occurrenceId, text);
+            }
+        }
+    }
+    if (markupReads.isEmpty()) return evaluateParts(source, lookup);
+
+    QString markup;
+    QList<QSharedPointer<ExpressionNode>> expressions;
+    for (const auto& part : source.rawParts) {
+        if (!part.expression) { markup += part.text; continue; }
+        expressions.append(part.expression); // retain original occurrence IDs
+        const auto found = markupReads.constFind(part.occurrenceId);
+        markup += found == markupReads.constEnd() ? marker(part.occurrenceId) : found.value();
+    }
+    return evaluateParts(*compileMarkup(markup, expressions), lookup);
+}
 
 PrintTemplate PrintTemplateCompiler::parseRuntimeMarkup(const QString& text) {
     // 同一 compileMarkup 词法；表达式集为空 -> fragments() 把全文当字面量，

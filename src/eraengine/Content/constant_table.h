@@ -110,13 +110,15 @@ public:
 private:
     // 解析单个 CSV 为名字表（取每行第 0 列；跳过空行与 ';' 注释）。
     // 字节从 texts 取（同一文件只读一次），解析语义只在这里。
-    bool loadCsvFile(const QString& filePath, const QString& tableKey, CsvTextTable& texts);
+    bool loadCsvFile(const QString& filePath, const QString& tableKey,
+                     const QString& aliasPath, CsvTextTable& texts);
     // 解析单行（支持引号包裹与 \" 转义）
     static QStringList parseCsvLine(const QString& line);
 
     // 表键：CSV 文件名（大写、不含扩展名）
     QHash<QString, int> m_characterNames;
     QHash<QString, QStringList> m_tables;
+    QHash<QString, QHash<QString, int>> m_aliases; // Reverse lookup only; never published as *NAME.
     struct ErdVariable {
         int dimension;
         bool characterData;

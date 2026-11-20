@@ -2655,6 +2655,53 @@ int run_load_contracts(int argc, char* argv[]) {
               "13) 合法 ERH/函数内声明、CONST、CSV 下标、动态访问、系统名、自由文本和合法 StrForm 不误报");
     }
     {
+        QTemporaryDir dir;
+        ConstantTable constants;
+        check(dir.isValid()
+                  && writeUtf8(dir.filePath("Talent.csv"), QStringLiteral("84,嫉妒\n"))
+                  && writeUtf8(dir.filePath("talent.ALS"),
+                               QStringLiteral("84,嫉妬,comment\r\n84,Jealous\n3,嫉妬\n3,嫉妒\n"))
+                  && writeUtf8(dir.filePath("Flag.als"), QStringLiteral("2,嫉妬\n"))
+                  && constants.loadCsvDirectory(dir.path(), false) == 1,
+              "Load TALENT table with a paired alias file");
+        check(constants.indexOf("TALENT", QStringLiteral("嫉妒")) == 84
+                  && constants.indexOf("TALENT", "Jealous") == 84 && !constants.hasTable("FLAG"),
+              "Canonical names take precedence; multiple aliases share a slot; orphan ALS is ignored");
+        ProcessState st;
+        VariableStorage vars;
+        EraParseTable t(&st);
+        t.setVariableStorage(&vars);
+        t.setConstantTable(&constants);
+        t.setStrictLoadDiagnostics(true);
+        const QString file = QStringLiteral("talent-alias.ERB");
+        const QStringList source{
+            QStringLiteral("@OTHER"), QStringLiteral("#DIM 嫉妬"), QStringLiteral("RETURN"),
+            QStringLiteral("@MAIN"), QStringLiteral("#DIM CHARA"),
+            QStringLiteral("IF TALENT:CHARA:嫉妬"), QStringLiteral("ENDIF"),
+            QStringLiteral("IF FLAG:嫉妬"), QStringLiteral("ENDIF"),
+            QStringLiteral("IF 嫉妬"), QStringLiteral("ENDIF"), QStringLiteral("RETURN"),
+        };
+        check(t.loadScript(file, t.buildScriptAst(file, source, file), false, file),
+              "Load script with an index alias also declared private elsewhere");
+        t.markLoadComplete();
+        const auto* valid = t.lineAt(file, 5);
+        check(valid && !valid->isError && valid->raw == source.at(5)
+                  && constants.indexForVariable("TALENT", QStringLiteral("嫉妬"), 1, 2) == 84
+                  && constants.nameAt("TALENT", 84) == QStringLiteral("嫉妒"),
+              "Loaded TALENT alias resolves to its slot without changing the canonical name or source");
+        const auto errors = withCode(t.parseDiagnostics().all(), DiagCode::kIdentifierScope);
+        check(errors.size() == 2, "Only wrong-table and standalone private references are rejected");
+        for (int i : {7, 9}) {
+            const auto* line = t.lineAt(file, i);
+            const auto found = std::find_if(errors.cbegin(), errors.cend(), [&](const auto& d) {
+                return d.file == file && d.line == i + 1 && d.snippet == source.at(i)
+                    && d.effect == DiagEffect::RejectLine;
+            });
+            check(line && line->isError && found != errors.cend(),
+                  "Real out-of-scope references retain their rejected line and original source");
+        }
+    }
+    {
         ErbPreprocessor preprocessor;
         const QString header = QStringLiteral("#DEFINE CONTRACT_MACRO 7\n");
         preprocessor.setMacroTable(ErbPreprocessor::collectMacroTable(header));

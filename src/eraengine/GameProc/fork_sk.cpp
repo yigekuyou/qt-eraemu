@@ -9,6 +9,8 @@
 #include <limits>
 #include <stdexcept>
 
+#include <QRegularExpression>
+
 #include "fork_extension.h"
 #include "variable_storage.h"
 #include "fork_support.h"
@@ -28,6 +30,12 @@ QString stringArgument(const Call& call, int index)
     if (index < 0 || index >= call.arguments.size())
         throw std::runtime_error("SK extension argument is missing");
     return call.arguments.at(index).value.toString();
+}
+
+QString sqlEscape(const QString& value)
+{
+    QString escaped = value;
+    return escaped.replace(QLatin1Char('\''), QStringLiteral("''"));
 }
 
 qint64 intArgument(const Call& call, int index)
@@ -117,6 +125,69 @@ bool mapMatch(const QString& key, const QString& value,
     if (m == QLatin1String("VAL_EQ")) return value == wanted;
     if (allowNotEqual && m == QLatin1String("VAL_NE")) return value != wanted;
     throw std::runtime_error("Unknown MAP match mode");
+}
+
+void registerVariableFunctions(emuera::extension::Registrar& registrar)
+{
+    registrar.registerExpression(QStringLiteral("GETVARF"), ValueType::Float, 1, 1,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
+            const QString name = stringArgument(call, 0);
+            if (runtime.isFloatVariable && !runtime.isFloatVariable(name))
+                throw std::runtime_error("GETVARF requires a floating-point variable");
+            if (!runtime.variables.readFloat)
+                throw std::runtime_error("GETVARF floating-point storage is unavailable");
+            out = QVariant(runtime.variables.readFloat(name, 0));
+            return true;
+        });
+
+    registrar.registerExpression(QStringLiteral("SQL_ESCAPE"), ValueType::Str, 1, 1,
+        [](const Call& call, Runtime&, QVariant& out) {
+            out = sqlEscape(stringArgument(call, 0));
+            return true;
+        });
+}
+
+void registerMatchAll(emuera::extension::Registrar& registrar)
+{
+    const auto registerSearch = [&registrar](const QString& name, bool named) {
+        registrar.registerExpression(name, ValueType::Int, 2, 5,
+            [named](const Call& call, Runtime& runtime, QVariant& out) {
+                const QString arrayName = named ? stringArgument(call, 0)
+                                                : call.arguments.at(0).referenceName;
+                if (arrayName.isEmpty() || !runtime.variables.arrayCapacity)
+                    throw std::runtime_error("MATCHALL requires an array variable");
+                const int capacity = runtime.variables.arrayCapacity(arrayName);
+                const qint64 wanted = call.arguments.at(1).value.toLongLong();
+                const int begin = call.arguments.size() > 2 ? intArgument(call, 2) : 0;
+                const int end = call.arguments.size() > 3 ? intArgument(call, 3) : capacity;
+                const int first = qBound(0, begin, capacity);
+                const int last = qBound(first, end, capacity);
+                const QString output = call.arguments.size() > 4
+                    ? call.arguments.at(4).referenceName : QString();
+                const int outputCapacity = output.isEmpty() ? 0 : runtime.variables.arrayCapacity(output);
+                int matches = 0;
+                int written = 0;
+                for (int index = first; index < last; ++index) {
+                    bool equal = false;
+                    const QVariant sample = call.arguments.at(1).value;
+                    if (sample.typeId() == QMetaType::Double && runtime.variables.readFloat)
+                        equal = runtime.variables.readFloat(arrayName, index) == sample.toDouble();
+                    else if (sample.typeId() == QMetaType::QString && runtime.variables.readString)
+                        equal = runtime.variables.readString(arrayName, index) == sample.toString();
+                    else if (runtime.variables.readInt)
+                        equal = runtime.variables.readInt(arrayName, index) == wanted;
+                    if (!equal) continue;
+                    ++matches;
+                    if (!output.isEmpty() && written < outputCapacity && runtime.variables.writeInt)
+                        runtime.variables.writeInt(output, written++, index);
+                }
+                out = integer(matches);
+                return true;
+            }, named ? emuera::extension::ArgumentShape{"sa", "saiiw"}
+                    : emuera::extension::ArgumentShape{"va", "vaiiw"});
+    };
+    registerSearch(QStringLiteral("MATCHALL"), false);
+    registerSearch(QStringLiteral("MATCHALLEX"), true);
 }
 
 void registerMath(emuera::extension::Registrar& registrar)
@@ -340,6 +411,8 @@ void registerBitArray(emuera::extension::Registrar& registrar)
 
 void registerSkExtensions(emuera::extension::Registrar& registrar)
 {
+    registerVariableFunctions(registrar);
+    registerMatchAll(registrar);
     registerMath(registrar);
     registerMapSk(registrar);
     registerBitArray(registrar);

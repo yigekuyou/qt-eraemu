@@ -169,6 +169,11 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     runtime.variables.writeFloat = [storage = context.storage](const QString& name, int index, double value) {
         forksupport::writeFloat(storage, name, index, value);
     };
+    runtime.variables.readString = [storage = context.storage](const QString& name, int index) {
+        if (!storage || name.isEmpty() || index < 0) return QString();
+        return storage->getStringSlot(name, {index},
+                                      forksupport::currentFrameScope(storage)).text;
+    };
     runtime.variables.writeString = [storage = context.storage](const QString& name, int index, const QString& value) {
         forksupport::writeStr(storage, name, index, value);
     };
@@ -210,6 +215,9 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     };
 
     runtime.variableFlags = context.variableFlags;
+    runtime.isFloatVariable = [type = context.variableType](const QString& name) {
+        return type && type(name) == OperandType::Float;
+    };
     runtime.xml.document = [storage = context.storage](const QString& id, const QString& xml) {
         return storage && forkxml::document(*storage, id, xml);
     };

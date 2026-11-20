@@ -55,6 +55,7 @@ struct Runtime {
         std::function<void(const QString&, int, qint64)> writeInt;
         std::function<double(const QString&, int)> readFloat;
         std::function<void(const QString&, int, double)> writeFloat;
+        std::function<QString(const QString&, int)> readString;
         std::function<void(const QString&, int, const QString&)> writeString;
     } variables;
 
@@ -91,6 +92,7 @@ struct Runtime {
     } dataTable;
 
     std::function<int(const QString&)> variableFlags;
+    std::function<bool(const QString&)> isFloatVariable;
 
     std::function<QString()> saveDirectory;
     std::function<int(const QString&, bool)> functionExists;

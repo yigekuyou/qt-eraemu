@@ -485,6 +485,7 @@ EraEngine::EraEngine(QObject *parent)
 		// 写入由求值器提供（与 ++/-- 的写回同一路径）。
 		extCtx.parseVariableReference = [this](const QString& text) { return m_parseTable.runtimeVariableReference(text); };
 		extCtx.variableFlags = [this](const QString& name) { return m_parseTable.variableFlags(name); };
+		extCtx.variableType = [this](const QString& name) { return m_parseTable.variableTable().typeOf(name, m_parseTable.executionScopeKey()); };
 		extCtx.assignVariable = [this](const ExpressionNode& target, const QVariant& value) {
 			return m_expressionEvaluator.assignNodeValue(target, &m_variableStorage, &m_gameBaseData,
 			                                             value, m_parseTable.executionScopeId());

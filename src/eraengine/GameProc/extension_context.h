@@ -24,6 +24,8 @@
 #include <functional>
 #include <optional>
 
+#include "ast/operand_type.h"
+
 // ---------------------------------------------------------------------------
 // ExtensionContext —— 扩展的**运行期能力**（唯一通道）
 //
@@ -65,6 +67,7 @@ struct ExtensionContext {
     // ---- 变量名 → 变量（GETVAR/GETVARS/SETVAR/EXISTVAR）------------------
     std::function<QSharedPointer<ExpressionNode>(const QString&)> parseVariableReference;
     std::function<int(const QString&)> variableFlags;
+    std::function<OperandType(const QString&)> variableType;
     std::function<bool(const ExpressionNode&, const QVariant&)> assignVariable;
 
     // ---- 宿主（控制台文本框 / 流程状态 / GameBase / 配置）----------------

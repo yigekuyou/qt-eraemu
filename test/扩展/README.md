@@ -90,6 +90,33 @@ python3 test/扩展/collect_commands.py \
 **当前结算：43 个名字 → xfail 38、只登记 5、已实现 0；逐名文档 44 篇。**
 其中 32 个来自 eratw 的真实调用，11 个来自文档提取。
 
+## 文档覆盖面：还有哪里没记录（`文档缺口.md`）
+
+上面那条采集口径有个盲区：`collect_commands.py` 只收**装载诊断**，`extract_sk_docs.py`
+的 `DOC_ONLY` 又是手写白名单（原先只有 11 个 SQL 名字）。于是「文档里有、eratw 不用、
+移植也没有」的整族名字谁都不会想起 —— **MAP_ 族就是这么漏掉的**：文档 5 页 18 个名字，
+一个都没进过 `sk_docs.tsv` / `ext_commands.tsv`，而端口其实已经实现了其中 12 个
+（缺 `MAP_VALUES` `MAP_TOSTRING` `MAP_FROMSTRING` `MAP_MERGE` `MAP_REMOVEIF` `MAP_FINDKEY`）。
+
+`scan_doc_coverage.py` 把这条口径摊开：拿 `docs/Reference/README.md` 的名单表（按图标分
+`SK`/`EM`/`EE`/`dotnet`/`etc` = 扩展）减去本目录的记录，再减去 `src/` 里已有的
+`"NAME"` 字面量，剩下的就是缺口。产出 `文档缺口.md`，三类：
+
+| 类 | 含义 | 处置 |
+|---|---|---|
+| **A** 真缺口 | 文档有 / 端口无 / 记录无 | 按族决定：整族进 `DOC_ONLY`，或明确写「不做」 |
+| **B** 记录缺 | 文档有 / 端口有 / 记录无 | 等该族有实现动作时一起补语义，别单开一轮 |
+| **C** 反向核对 | 记录的 43 名 → 文档查不到 4 个、SQL 25/25 整族齐 | 只需留意 4 个非引擎名 |
+
+```bash
+python3 test/扩展/scan_doc_coverage.py          # 写 文档缺口.md
+python3 test/扩展/scan_doc_coverage.py --check  # 源变了没重跑 → 返回 1（源目录不在则 SKIP）
+```
+
+**本次核对（2026-11-20，文档 645 个名字 / 扩展 252 个）：** 记录覆盖 39 个，
+**A 67 个 / B 146 个**。A 里 eraTW 一个都没在用（说明采集口径对「eratw 在用」这一半是完整的），
+B 里 eraTW 在用 4 个：`LOADTEXT` `SAVETEXT` `SAVEDATA` `PRINT_IMG`。
+
 ## 场景 6 是生成的
 
 `test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 不手写：`ext_calls.tsv` 一行一次调用

@@ -1028,12 +1028,18 @@ int main(int argc, char* argv[]) {
                                     QStringLiteral("ROOTSTR 未声明诊断缺失"));
                 }
 
+                // expectPhase 是诊断行前缀，judge 时与 expectText 同一条正则：
+                //   · 装载期：[parse error] <文件>:<行>:<列>: <文本>
+                //   · 运行期：[era.error] <文件>:<行>:<列>: 表达式 <AST>：<文本>
+                // 运行期行首不止「表达式」——1e3502b 起报告先带位置前缀（便于和
+                // 装载期同形排错），所以前缀只锚到 [era.error]。
                 struct Undeclared {
                     const char* kind;
                     QString line;
                     int expectLine = 5;
                     QString expectText = QStringLiteral("未定义标识符");
                     QString expectPhase = QStringLiteral("[parse error]");
+                    bool runtime = false;   // 运行期诊断：额外要求位置前缀
                 };
                 const QVector<Undeclared> kinds{
                     {Undeclared{.kind = "INT", .line = QStringLiteral("UDECL66 = 1")}},
@@ -1045,25 +1051,25 @@ int main(int argc, char* argv[]) {
                     {Undeclared{.kind = "VARSIZE_LITERAL", .line = QStringLiteral("PRINTV VARSIZE(\"UDECL66\")"),
                      .expectLine = 6,
                      .expectText = QStringLiteral("VARSIZE：第1个参数(\"UDECL66\")不是变量名"),
-                     .expectPhase = QStringLiteral("[era.error] 表达式 ")}},
+                     .expectPhase = QStringLiteral("[era.error]"), .runtime = true}},
                     {Undeclared{.kind = "VARSIZE_DYNAMIC", .line = QStringLiteral("PRINTV VARSIZE(UNDECL_NAME66)"),
                      .expectLine = 8,
                      .expectText = QStringLiteral("VARSIZE：第1个参数(\"UDECL66\")不是变量名"),
-                     .expectPhase = QStringLiteral("[era.error] 表达式 ")}},
+                     .expectPhase = QStringLiteral("[era.error]"), .runtime = true}},
                     {Undeclared{.kind = "VARSIZE_FOR", .line = QStringLiteral("FOR LOCAL, 0, VARSIZE(\"UDECL66\")"),
                      .expectLine = 6,
                      .expectText = QStringLiteral("VARSIZE：第1个参数(\"UDECL66\")不是变量名"),
-                     .expectPhase = QStringLiteral("[era.error] 表达式 ")}},
+                     .expectPhase = QStringLiteral("[era.error]"), .runtime = true}},
                     {Undeclared{.kind = "VARSIZE_PRIVATE_OTHER", .line = QStringLiteral("FOR LOCAL, 0, VARSIZE(\"UDECL66\")"),
                      .expectLine = 6,
                      .expectText = QStringLiteral("VARSIZE：第1个参数(\"UDECL66\")不是变量名"),
-                     .expectPhase = QStringLiteral("[era.error] 表达式 ")}},
+                     .expectPhase = QStringLiteral("[era.error]"), .runtime = true}},
                     {Undeclared{.kind = "GETVAR", .line = QStringLiteral("PRINTV GETVAR(\"UDECL66:0\")"),
                      .expectText = QStringLiteral("未声明的变量名\"UDECL66\""),
-                     .expectPhase = QStringLiteral("[era.error] 表达式 ")}},
+                     .expectPhase = QStringLiteral("[era.error]"), .runtime = true}},
                     {Undeclared{.kind = "GETVARS", .line = QStringLiteral("PRINTS GETVARS(\"UDECL66:0\")"),
                      .expectText = QStringLiteral("未声明的变量名\"UDECL66\""),
-                     .expectPhase = QStringLiteral("[era.error] 表达式 ")}},
+                     .expectPhase = QStringLiteral("[era.error]"), .runtime = true}},
                     {Undeclared{.kind = "LITERAL", .line = QStringLiteral("PRINTL VARSIZE(\"UDECL66\")")}},
                 };
                 for (const Undeclared& kind : kinds) {
@@ -1104,7 +1110,7 @@ int main(int argc, char* argv[]) {
                                                        QStringLiteral("1")})
                             ok = ok && hasLine(text, literal);
                         ok = ok && !text.contains(QStringLiteral("[parse error]"))
-                             && !matchesAnywhere(text, QStringLiteral("^表达式 "));
+                             && !text.contains(QStringLiteral("[era.error]"));
                         verdict.require(ok, QStringLiteral("66_LITERAL：未声明名被当成原文"));
                     } else {
                         const QString phasePattern =
@@ -1112,7 +1118,7 @@ int main(int argc, char* argv[]) {
                             + QRegularExpression::escape(kind.expectText);
                         verdict.require(matchesAnywhere(text, phasePattern),
                                         QStringLiteral("66_%1：缺少 %2").arg(k, kind.expectText));
-                        if (kind.expectPhase == QStringLiteral("[parse error]")) {
+                        if (!kind.runtime) {
                             verdict.require(matchesAnywhere(
                                                 text, QStringLiteral("\\[parse error\\].*T\\.ERB:%1:1.*%2")
                                                           .arg(kind.expectLine)
@@ -1123,6 +1129,15 @@ int main(int argc, char* argv[]) {
                                             QStringLiteral("66_%1：不应出现装载错误").arg(k));
                             verdict.require(text.contains(QStringLiteral("执行出错（Error）")),
                                             QStringLiteral("66_%1：缺少执行出错").arg(k));
+                            // 运行期诊断也要指到出错那一行：只锚「表达式」会漏掉位置
+                            // 前缀，出错行号就没人核对了。
+                            verdict.require(
+                                matchesAnywhere(
+                                    text, QStringLiteral("\\[era\\.error\\] [^\\n]*T\\.ERB:%1:1: .*%2")
+                                              .arg(kind.expectLine)
+                                              .arg(QRegularExpression::escape(kind.expectText))),
+                                QStringLiteral("66_%1：运行期诊断缺少 T.ERB:%2:1 位置")
+                                    .arg(k).arg(kind.expectLine));
                         }
                         if (k.startsWith(QStringLiteral("VARSIZE_"))) {
                             verdict.require(hasLine(text, QStringLiteral("66_VARSIZE_ENTERED")),
@@ -1150,7 +1165,7 @@ int main(int argc, char* argv[]) {
                     const RunOutcome neg = runGame(negative.path(), {QStringLiteral("0")}, false);
                     bool ok = hasLine(neg.output, QStringLiteral("66_VARSIZE_UNCALLED_OK"));
                     ok = ok && !neg.output.contains(QStringLiteral("[parse error]"))
-                         && !matchesAnywhere(neg.output, QStringLiteral("^表达式 "))
+                         && !neg.output.contains(QStringLiteral("[era.error]"))
                          && !neg.output.contains(QStringLiteral("执行出错"));
                     verdict.require(ok, QStringLiteral("66_VARSIZE_UNCALLED：未调用的 VARSIZE 不应报错"));
                     out << neg.output;

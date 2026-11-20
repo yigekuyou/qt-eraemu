@@ -97,6 +97,8 @@ public:
     int column() const { return m_column; }
 
     bool integerValid() const { return m_integerValid; }
+    bool floatValid() const { return m_floatValid; }
+    double floatValue() const { return m_floatValue; }
     qint64 integerValue() const { return std::bit_cast<qint64>(m_integerBits); }
     quint64 integerBits() const { return m_integerBits; }
 
@@ -109,6 +111,8 @@ private:
     QString m_value;
     quint64 m_integerBits = 0;
     bool m_integerValid = false;
+    double m_floatValue = 0.0;
+    bool m_floatValid = false;
     int m_line;
     int m_column;
 };

@@ -67,7 +67,7 @@ int findTopLevelEquals(const QString& text) {
 
 } // namespace
 
-UserDefinedVariableData UserDefinedVariableData::create(QString streamContent, bool isDims, bool isPrivate, const ScriptPosition&) {
+UserDefinedVariableData UserDefinedVariableData::create(QString streamContent, bool isDims, bool isPrivate, const ScriptPosition&, bool isFloat) {
 		UserDefinedVariableData data;
 		data.typeIsStr = isDims;
 		data.isPrivate = isPrivate;
@@ -167,20 +167,21 @@ UserDefinedVariableData UserDefinedVariableData::create(QString streamContent, b
 				initialValues = splitTopLevel(stream, QLatin1Char(','));
 
 				for (QString val : initialValues) {
-						val = val.trimmed();
-						if (isDims) {
-								// 清理字符串前后引号
-								if (val.startsWith('"') && val.endsWith('"') && val.length() >= 2) {
-										val = val.mid(1, val.length() - 2);
-								}
-								data.defaultStr.append(val);
-						} else {
-								qint64 num = 0;
-								// 宽松：无法解析的初值按 0（真实脚本存在如 "= 1p0" / "= " 之类写法，
-								// 此处对齐 C# ReadInt64 支持 0x/0b/p/e）
-								if (!parseIntegerLiteral(val, num)) num = 0;
-								data.defaultInt.append(num);
-						}
+					val = val.trimmed();
+					if (isDims) {
+						if (val.startsWith('"') && val.endsWith('"') && val.length() >= 2)
+							val = val.mid(1, val.length() - 2);
+						data.defaultStr.append(val);
+					} else if (isFloat) {
+						bool ok = false;
+						const double number = val.toDouble(&ok);
+						if (!ok) throw std::runtime_error("Invalid floating-point initializer");
+						data.defaultFloat.append(number);
+					} else {
+						qint64 num = 0;
+						if (!parseIntegerLiteral(val, num)) throw std::runtime_error("Invalid integer initializer");
+						data.defaultInt.append(num);
+					}
 				}
 		} else if (data.isConst) {
 				throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "CONST 变量必须赋予初始值").toStdString());

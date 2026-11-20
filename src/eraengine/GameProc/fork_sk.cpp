@@ -71,7 +71,7 @@ QVariant numericUnary(const QVariant& value, double (*fn)(double))
     if (isString(value))
         throw std::runtime_error("SK numeric extension requires a number");
     if (value.typeId() == QMetaType::Double)
-        return fn(value.toDouble());
+        return QVariant(fn(value.toDouble()));
     return integer(static_cast<qint64>(fn(static_cast<double>(value.toLongLong()))));
 }
 
@@ -122,7 +122,7 @@ bool mapMatch(const QString& key, const QString& value,
 void registerMath(emuera::extension::Registrar& registrar)
 {
     const auto unary = [&registrar](const QString& name, double (*fn)(double)) {
-        registrar.registerExpression(name, ValueType::Int, 1, 1,
+        registrar.registerExpression(name, ValueType::Float, 1, 1,
             [fn](const Call& call, Runtime&, QVariant& out) {
                 out = numericUnary(call.arguments.at(0).value, fn);
                 return true;
@@ -138,7 +138,7 @@ void registerMath(emuera::extension::Registrar& registrar)
     unary(QStringLiteral("CEIL"), std::ceil);
     unary(QStringLiteral("ROUND"), [](double value) { return std::round(value); });
 
-    registrar.registerExpression(QStringLiteral("TOFLOAT"), ValueType::Int, 1, 1,
+    registrar.registerExpression(QStringLiteral("TOFLOAT"), ValueType::Float, 1, 1,
         [](const Call& call, Runtime&, QVariant& out) {
             bool ok = false;
             const double value = stringArgument(call, 0).toDouble(&ok);

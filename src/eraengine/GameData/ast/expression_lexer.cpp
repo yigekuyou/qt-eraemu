@@ -45,7 +45,13 @@ bool isIdentifierStart(QChar ch) {
 ExpressionToken::ExpressionToken(TokenType type, const QString& value, int line, int column)
     : m_type(type), m_value(value), m_line(line), m_column(column) {
     if (type == TokenType::NUMBER) {
-        m_integerValid = parseIntegerLiteralBits(value, m_integerBits);
+        if (value.contains(QLatin1Char('.'))) {
+            bool ok = false;
+            m_floatValue = value.toDouble(&ok);
+            m_floatValid = ok;
+        } else {
+            m_integerValid = parseIntegerLiteralBits(value, m_integerBits);
+        }
     }
 }
 
@@ -211,47 +217,32 @@ ExpressionToken ExpressionLexer::readNextToken() {
 
 ExpressionToken ExpressionLexer::readNumber() {
     const int start = m_position;
-
-    // 进制前缀：0x/0X（16）、0b/0B（2）—— 对齐 C# LexicalAnalyzer.ReadInt64
     int base = 10;
     if (m_input[m_position] == '0' && m_position + 1 < m_input.length()
         && (m_input[m_position + 1] == 'x' || m_input[m_position + 1] == 'X'
             || m_input[m_position + 1] == 'b' || m_input[m_position + 1] == 'B')) {
         base = (m_input[m_position + 1] == 'x' || m_input[m_position + 1] == 'X') ? 16 : 2;
-        m_position += 2;
-        m_column += 2;
+        m_position += 2; m_column += 2;
     }
-
     const auto digitOk = [base](QChar c) {
         if (c.isDigit()) return base == 2 ? (c == '0' || c == '1') : true;
-        if (base == 16) return c.isLetter() && c.toLower() >= 'a' && c.toLower() <= 'f';
-        return false;
+        return base == 16 && c.isLetter() && c.toLower() >= 'a' && c.toLower() <= 'f';
     };
-
-    while (m_position < m_input.length() && digitOk(m_input[m_position])) {
-        m_position++;
-        m_column++;
+    while (m_position < m_input.length() && digitOk(m_input[m_position])) { ++m_position; ++m_column; }
+    bool floating = false;
+    if (base == 10 && m_position < m_input.length() && m_input[m_position] == QLatin1Char('.')) {
+        floating = true; ++m_position; ++m_column;
+        while (m_position < m_input.length() && m_input[m_position].isDigit()) { ++m_position; ++m_column; }
     }
-
-    // 指数：p/P 为 2 的幂、e/E 为 10 的幂（C# 支持 "1p0" 这种 2 进制指数写法）
-    if (m_position < m_input.length()
-        && (m_input[m_position] == 'p' || m_input[m_position] == 'P'
-            || m_input[m_position] == 'e' || m_input[m_position] == 'E')) {
-        m_position++;
-        m_column++;
-        if (m_position < m_input.length()
-            && (m_input[m_position] == '+' || m_input[m_position] == '-')) {
-            m_position++;
-            m_column++;
-        }
-        while (m_position < m_input.length() && digitOk(m_input[m_position])) {
-            m_position++;
-            m_column++;
-        }
+    if (m_position < m_input.length() &&
+        ((floating && (m_input[m_position] == 'e' || m_input[m_position] == 'E'))
+         || (!floating && (m_input[m_position] == 'p' || m_input[m_position] == 'P'
+                            || m_input[m_position] == 'e' || m_input[m_position] == 'E')))) {
+        ++m_position; ++m_column;
+        if (m_position < m_input.length() && (m_input[m_position] == '+' || m_input[m_position] == '-')) { ++m_position; ++m_column; }
+        while (m_position < m_input.length() && m_input[m_position].isDigit()) { ++m_position; ++m_column; }
     }
-
-    QString value = m_input.mid(start, m_position - start);
-    return ExpressionToken(TokenType::NUMBER, value, m_line, m_column);
+    return ExpressionToken(TokenType::NUMBER, m_input.mid(start, m_position - start), m_line, m_column);
 }
 
 ExpressionToken ExpressionLexer::readString() {

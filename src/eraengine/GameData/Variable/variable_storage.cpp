@@ -582,7 +582,7 @@ void VariableStorage::ensureGeometry(const QString& storageKey) const
 
 void VariableStorage::installMultiDimArray(const QString& storageKey, const QList<int>& lengths,
                                            const QList<int>& strides, bool stringArray,
-                                           bool allocate)
+                                           bool allocate, bool floatArray)
 {
     if (storageKey.isEmpty() || lengths.size() < 2) return;
     qint64 count = 1;
@@ -613,6 +613,8 @@ void VariableStorage::installMultiDimArray(const QString& storageKey, const QLis
     if (!allocate) return;   // 只登记几何（CHARADATA：元素在角色容器里）
     if (stringArray)
         m_strSlots.insert(storageKey, QList<FlatStringValue>(qsizetype(count), FlatStringValue{}));
+    else if (floatArray)
+        m_floatSlots.insert(storageKey, QList<double>(qsizetype(count), 0.0));
     else
         m_intSlots.insert(storageKey, QList<qint64>(qsizetype(count), 0));
 }
@@ -654,6 +656,7 @@ void VariableStorage::clearForReload()
     m_forkTables.reset();
     VariableStorage defaults;
     std::swap(m_intSlots, defaults.m_intSlots);
+    std::swap(m_floatSlots, defaults.m_floatSlots);
     std::swap(m_strSlots, defaults.m_strSlots);
     std::swap(m_charaIntSlots, defaults.m_charaIntSlots);
     std::swap(m_charaStrSlots, defaults.m_charaStrSlots);
@@ -1422,6 +1425,8 @@ VariableStorage::ResolvedSlot VariableStorage::resolveSlot(
         using Cell = typename std::decay_t<decltype(cells)>::value_type;
         if constexpr (std::is_same_v<Cell, qint64>)
             slot.integers = {cells.constData(), size_t(cells.size())};
+        else if constexpr (std::is_same_v<Cell, double>)
+            slot.floats = {cells.constData(), size_t(cells.size())};
         else
             slot.strings = {cells.constData(), size_t(cells.size())};
     };
@@ -1453,6 +1458,21 @@ VariableStorage::ResolvedSlot VariableStorage::resolveSlot(
         }
         case StrLocusKind::NegativeIndex:
         case StrLocusKind::SavedataText: break;
+        }
+    } else if (type == OperandType::Float) {
+        slot.integer = resolveIntLocus(name, indices, scope);
+        const auto& l = slot.integer;
+        slot.access = l.kind == IntLocusKind::Parameter ? VariableAccess{VariableNode::AccessKind::Param, {}} : accessForStorageKey(l.key);
+        slot.shape = shapeOfKey(l.key);
+        slot.offset = l.e0;
+        if (l.kind == IntLocusKind::Global1D || l.kind == IntLocusKind::Global2D || l.kind == IntLocusKind::Global3D) {
+            ensureGeometry(l.key);
+            const auto geometry = m_geometries.constFind(l.key);
+            const int coordinates[] = {l.e0, l.e1, l.e2};
+            const size_t rank = l.kind == IntLocusKind::Global3D ? 3 : (l.kind == IntLocusKind::Global2D ? 2 : 1);
+            slot.offset = addressOf(geometry == m_geometries.constEnd() ? nullptr : &geometry.value(), std::span<const int>(coordinates, rank));
+            const auto cells = m_floatSlots.constFind(l.key);
+            if (cells != m_floatSlots.constEnd()) bind(cells.value());
         }
     } else {
         slot.integer = resolveIntLocus(name, indices, scope);
@@ -1559,6 +1579,49 @@ bool VariableStorage::writeString(const ResolvedSlot& slot, const FlatStringValu
         return true;
     }
     return false;   // 编译器兜底：switch 已穷尽所有枚举值
+}
+
+double VariableStorage::readFloat(const ResolvedSlot& slot) const
+{
+    if (slot.requestedType != OperandType::Float || slot.elementType != OperandType::Float) return 0.0;
+    if (slot.access.kind == VariableNode::AccessKind::Param) return parameter(slot.parameterName).toDouble();
+    if (slot.offset >= 0 && slot.offset < qint64(slot.floats.size())) return slot.floats[size_t(slot.offset)];
+    return 0.0;
+}
+
+void VariableStorage::writeFloat(const ResolvedSlot& slot, double value)
+{
+    if (slot.requestedType != OperandType::Float || slot.elementType != OperandType::Float) return;
+    if (slot.access.kind == VariableNode::AccessKind::Param) { setParameter(slot.parameterName, value); return; }
+    const auto& l = slot.integer;
+    switch (l.kind) {
+    case IntLocusKind::Global1D: case IntLocusKind::Global2D: case IntLocusKind::Global3D: {
+        ensureGeometry(l.key);
+        const auto it = m_geometries.constFind(l.key);
+        const int coords[] = {l.e0, l.e1, l.e2};
+        const size_t rank = l.kind == IntLocusKind::Global3D ? 3 : (l.kind == IntLocusKind::Global2D ? 2 : 1);
+        const qint64 offset = addressOf(it == m_geometries.constEnd() ? nullptr : &it.value(), std::span<const int>(coords, rank));
+        if (offset < 0 || offset >= kMaxMultiDimElements) return;
+        auto& cells = m_floatSlots[l.key];
+        if (offset >= cells.size()) cells.resize(qsizetype(offset) + 1);
+        cells[qsizetype(offset)] = value;
+        return;
+    }
+    case IntLocusKind::System: return;
+    case IntLocusKind::Parameter: case IntLocusKind::CharaInt1D: case IntLocusKind::CharaInt2D:
+    case IntLocusKind::CharaStrAsInt: case IntLocusKind::Arg: case IntLocusKind::Local:
+    case IntLocusKind::StringSlot: return;
+    }
+}
+
+double VariableStorage::readFloatByName(const QString& name, const QList<int>& indices, eravar::ScopeId scope) const
+{
+    return readFloat(resolveSlot(name, indices, scope, OperandType::Float));
+}
+
+void VariableStorage::writeFloatByName(const QString& name, const QList<int>& indices, double value, eravar::ScopeId scope)
+{
+    writeFloat(resolveSlot(name, indices, scope, OperandType::Float), value);
 }
 
 qint64 VariableStorage::readIntByName(const QString& name, const QList<int>& indices,
@@ -2194,22 +2257,28 @@ void VariableStorage::restoreDeclaredDefaults()
 		// key 已经是存储键（私有名 = FUNC\x1fNAME 复合键）：不再按当前帧解析。
 		const QString storageKey = resolvedStorageName(key, eravar::kGlobalScope);
 		const int count = int(declaredCount);
-		const int defaultCount = d.type == OperandType::Str ? int(d.defaultStr.size())
-		                                                    : int(d.defaultInt.size());
+        const int defaultCount = d.type == OperandType::Str ? int(d.defaultStr.size())
+            : d.type == OperandType::Float ? int(d.defaultFloat.size()) : int(d.defaultInt.size());
 		// 声明过的变量（1D 与多维同一容器）：整条扁平序列 = dims 的乘积。
-		if (d.type == OperandType::Str) {
-			auto& vec = m_strSlots[storageKey];
+        if (d.type == OperandType::Str) {
+            auto& vec = m_strSlots[storageKey];
 			if (vec.size() < count) vec.resize(count);
 			std::fill_n(vec.begin(), count, FlatStringValue{});
 			const int n = qMin(count, defaultCount);
 			for (int i = 0; i < n; ++i) vec[i] = FlatStringValue(d.defaultStr.at(i));
-		} else {
-			auto& vec = m_intSlots[storageKey];
-			if (vec.size() < count) vec.resize(count, 0);
-			if (count > 0) std::memset(vec.data(), 0, size_t(count) * sizeof(qint64));
-			const int n = qMin(count, defaultCount);
-			for (int i = 0; i < n; ++i) vec[i] = d.defaultInt.at(i);
-		}
+        } else if (d.type == OperandType::Float) {
+            auto& vec = m_floatSlots[storageKey];
+            if (vec.size() < count) vec.resize(count, 0.0);
+            std::fill(vec.begin(), vec.end(), 0.0);
+            const int n = qMin(count, defaultCount);
+            for (int i = 0; i < n; ++i) vec[i] = d.defaultFloat.at(i);
+        } else {
+            auto& vec = m_intSlots[storageKey];
+            if (vec.size() < count) vec.resize(count, 0);
+            if (count > 0) std::memset(vec.data(), 0, size_t(count) * sizeof(qint64));
+            const int n = qMin(count, defaultCount);
+            for (int i = 0; i < n; ++i) vec[i] = d.defaultInt.at(i);
+        }
 	}
 }
 
@@ -2236,6 +2305,7 @@ void VariableStorage::resetForNewGame()
 			return result;
 		};
 		const auto keptInt = keep(m_intSlots);
+		const auto keptFloat = keep(m_floatSlots);
 		const auto keptStr = keep(m_strSlots);
 		// m_existCsv describes the loaded CharacterTemplate set, which survives
 		// RESETDATA and is only cleared by clearForReload().
@@ -3261,7 +3331,7 @@ void VariableStorage::applyBinarySave(const EraBinaryData::Document& document) {
             if (!globalKeys.contains(it.key().toUpper())) it = kept.erase(it); else ++it;
         return kept;
     };
-    const auto keptInt=preserve(m_intSlots); const auto keptStr=preserve(m_strSlots);
+    const auto keptInt=preserve(m_intSlots); const auto keptFloat=preserve(m_floatSlots); const auto keptStr=preserve(m_strSlots);
     if(normal) {
         resetForNewGame(); setLocalContext({});
         // 声明初值恢复 = resetForNewGame 的同一件事，走同一个批量实现
@@ -3270,7 +3340,7 @@ void VariableStorage::applyBinarySave(const EraBinaryData::Document& document) {
         restoreDeclaredDefaults();
         applyBinarySave(globals);
         const auto restore=[](auto& map,const auto& kept) { for(auto it=kept.begin();it!=kept.end();++it) map.insert(it.key(),it.value()); };
-        restore(m_intSlots,keptInt); restore(m_strSlots,keptStr);
+        restore(m_intSlots,keptInt); restore(m_floatSlots,keptFloat); restore(m_strSlots,keptStr);
     }
     const erasave::Map charaMap=erasave::Map::build(m_variableConfig,m_saveVariableTable,EraBinaryData::FileType::Character);
     const erasave::Map variableMap=erasave::Map::build(m_variableConfig,m_saveVariableTable,

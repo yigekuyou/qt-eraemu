@@ -60,6 +60,8 @@ public:
     // For installed AST roots that passed load-time structural validation.
     QVariant evaluateValidated(const ExpressionNode& node, VariableStorage* storage,
                                GameBaseData* gameBaseData, eravar::ScopeId scope);
+    bool evaluateFloat(const ExpressionNode &node, VariableStorage *storage, double &result,
+                       eravar::ScopeId scope = eravar::kGlobalScope);
     bool evaluateInt(const ExpressionNode &node, VariableStorage *storage, qint64 &result,
                      eravar::ScopeId scope = eravar::kGlobalScope);
     bool evaluateStr(const ExpressionNode &node, VariableStorage *storage, QString &result,

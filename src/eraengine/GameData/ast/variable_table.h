@@ -44,7 +44,7 @@ enum class VarScope : quint8 { Global, Local };
 struct VariableDecl {
     QString     name;
     QString     sourceScript;                // 声明贡献的脚本身份（不等同于诊断路径）
-    OperandType type = OperandType::Int;     // Int / Str
+    OperandType type = OperandType::Int;     // Int / Float / Str
     VarScope    scope = VarScope::Global;
     QString     function;                    // Local 时所属函数（标签名，仅展示/形参语义）
     QString     scopeKey;                    // Local 时的段身份文本（私有域的唯一键）
@@ -73,6 +73,7 @@ struct VariableDecl {
     bool        isGlobal = false;
     bool        isGlobalSave = false;        // #DIM SAVEDATA GLOBAL：随 SAVEGLOBAL 持久化
     QList<qint64> defaultInt;   // #DIM X = 1,2 的初值（进入函数时写入）
+    QList<double> defaultFloat; // #DIMF X = 1.5,2.5 的初值
     QStringList   defaultStr;   // #DIMS S = "a" 的初值
 };
 

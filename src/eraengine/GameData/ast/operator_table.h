@@ -189,6 +189,21 @@ struct BindingPower {
 // 二元结果类型推断：返回 nullopt 表示类型不匹配（解析期类型错误）
 [[nodiscard]] constexpr std::optional<OperandType>
 inferBinaryType(TokenType op, OperandType lhs, OperandType rhs) noexcept {
+    const bool numeric = (lhs == OperandType::Int || lhs == OperandType::Float || lhs == OperandType::Unknown)
+                      && (rhs == OperandType::Int || rhs == OperandType::Float || rhs == OperandType::Unknown);
+    if (numeric) {
+        switch (op) {
+        case TokenType::PLUS: case TokenType::MINUS: case TokenType::MULTIPLY:
+        case TokenType::DIVIDE: case TokenType::MODULO:
+            return (lhs == OperandType::Float || rhs == OperandType::Float)
+                ? OperandType::Float : OperandType::Int;
+        case TokenType::LESS_THAN: case TokenType::LESS_EQUAL:
+        case TokenType::GREATER_THAN: case TokenType::GREATER_EQUAL:
+        case TokenType::EQUALS: case TokenType::NOT_EQUALS:
+            return OperandType::Int;
+        default: break;
+        }
+    }
     const OperatorDef* d = findOperator(op);
     if (!d) return std::nullopt;
     for (std::uint8_t i = 0; i < d->binaryCount; ++i) {
@@ -202,6 +217,9 @@ inferBinaryType(TokenType op, OperandType lhs, OperandType rhs) noexcept {
 
 [[nodiscard]] constexpr std::optional<OperandType>
 inferUnaryType(TokenType op, OperandType operand) noexcept {
+    if (operand == OperandType::Float
+        && (op == TokenType::PLUS || op == TokenType::MINUS))
+        return OperandType::Float;
     const OperatorDef* d = findOperator(op);
     if (!d || d->unaryArity == 0) return std::nullopt;
     const bool ok = (d->unaryOperand == OperandType::Unknown)

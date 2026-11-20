@@ -31,6 +31,7 @@
 enum class OperandType : quint8 {
     Unknown = 0,   // 尚未推断
     Int,           // 整数（C# Int64）
+    Float,         // 双精度浮点（SK 扩展）
     Str,           // 字符串（C# string）
     Void           // 无返回值（C# void）
 };
@@ -38,6 +39,7 @@ enum class OperandType : quint8 {
 [[nodiscard]] constexpr std::string_view operandTypeName(OperandType t) noexcept {
     switch (t) {
     case OperandType::Int:  return "Int";
+    case OperandType::Float: return "Float";
     case OperandType::Str:  return "Str";
     case OperandType::Void: return "Void";
     case OperandType::Unknown: break;
@@ -46,6 +48,8 @@ enum class OperandType : quint8 {
 }
 
 [[nodiscard]] constexpr bool isInteger(OperandType t) noexcept { return t == OperandType::Int; }
+[[nodiscard]] constexpr bool isFloat(OperandType t) noexcept { return t == OperandType::Float; }
+[[nodiscard]] constexpr bool isNumeric(OperandType t) noexcept { return t == OperandType::Int || t == OperandType::Float; }
 [[nodiscard]] constexpr bool isString(OperandType t) noexcept { return t == OperandType::Str; }
 [[nodiscard]] constexpr bool isKnown(OperandType t) noexcept { return t != OperandType::Unknown; }
 

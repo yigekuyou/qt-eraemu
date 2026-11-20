@@ -498,6 +498,7 @@ public:
             OperandType elementType = OperandType::Unknown;
             ArrayShape shape;
             std::span<const qint64> integers;
+            std::span<const double> floats;
             std::span<const FlatStringValue> strings;
             qint64 offset = -1;
         private:
@@ -514,6 +515,10 @@ public:
                                                eravar::ScopeId scope, OperandType type) const;
         [[nodiscard]] qint64 readInt(const ResolvedSlot& slot) const;
         void writeInt(const ResolvedSlot& slot, qint64 value);
+        [[nodiscard]] double readFloat(const ResolvedSlot& slot) const;
+        void writeFloat(const ResolvedSlot& slot, double value);
+        [[nodiscard]] double readFloatByName(const QString& name, const QList<int>& indices, eravar::ScopeId scope) const;
+        void writeFloatByName(const QString& name, const QList<int>& indices, double value, eravar::ScopeId scope);
         [[nodiscard]] FlatStringValue readString(const ResolvedSlot& slot) const;
         // Fast path for classified LOCALS/ARGS. False means the caller must resolve the slot.
         [[nodiscard]] bool tryReadFrameString(VariableNode::AccessKind kind, int index,
@@ -559,7 +564,7 @@ public:
         // 一份；这里登记是为了让 VARSIZE/尺寸口径与声明一致，并给角色 stride）。
         void installMultiDimArray(const QString& storageKey, const QList<int>& lengths,
                                   const QList<int>& strides, bool stringArray,
-                                  bool allocate = true);
+                                  bool allocate = true, bool floatArray = false);
         // 声明各维长度的**唯一运行时视图**（装载期从 VariableDecl 拷入）。未登记返回空。
         [[nodiscard]] QList<int> multiDimLengths(const QString& storageKey) const;
         // 扁平槽位序列实际占用的元素数 / 字节数（装载期诊断用：确认「真实分配」
@@ -797,6 +802,7 @@ private:
 		// ---- 扁平槽位序列：一个存储键 = 一条序列，形态只有这一种 ----
 		// 全局/私有（1D 与多维同一容器）：
 		QHash<QString, QList<qint64>>         m_intSlots;
+		QHash<QString, QList<double>>          m_floatSlots;
 		QHash<QString, QList<FlatStringValue>> m_strSlots;
 
 		// `#DIM DYNAMIC` 私有变量（见 installDynamicPrivateVars 的说明）。

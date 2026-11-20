@@ -328,6 +328,16 @@ bool ExpressionEvaluator::evaluateInt(const ExpressionNode &node, VariableStorag
     return false;
 }
 
+bool ExpressionEvaluator::evaluateFloat(const ExpressionNode &node, VariableStorage *storage, double &result,
+                                         eravar::ScopeId scope)
+{
+    if (!storage) return false;
+    const QVariant value = evaluate(node, storage, nullptr, scope);
+    if (value.isValid() && value.typeId() == QMetaType::Double) { result = value.toDouble(); return true; }
+    if (value.isValid() && value.canConvert<qint64>()) { result = value.toDouble(); return true; }
+    return false;
+}
+
 bool ExpressionEvaluator::evaluateStr(const ExpressionNode &node, VariableStorage *storage,
                                       QString &result, eravar::ScopeId scope)
 {
@@ -423,9 +433,8 @@ QVariant ExpressionEvaluator::evaluateUnstructuredNode(const ExpressionNode &nod
 QVariant ExpressionEvaluator::evaluateLiteral(const LiteralNode &node)
 {
     // 强类型字面量：整数返回 qint64，字符串返回 QString
-    if (node.valueType() == OperandType::Str) {
-        return QVariant(node.strValue());
-    }
+    if (node.valueType() == OperandType::Str) return QVariant(node.strValue());
+    if (node.valueType() == OperandType::Float) return QVariant(node.floatValue());
     return QVariant::fromValue<qint64>(node.intValue());
 }
 
@@ -1050,6 +1059,10 @@ QVariant ExpressionEvaluator::evaluateVariable(const VariableNode &node, Variabl
     // 与 key.scope 对账」的守卫 1。
     const eravar::VariableKey& nodeKey = node.accessKey;
     VariableNode::AccessKind access = node.accessKind;
+    if (node.valueType() == OperandType::Float) {
+        const QList<int> indices = resolveIndices(node, storage, gameBaseData, scope);
+        return QVariant(storage->readFloat(storage->resolveSlot(node, indices, scope, OperandType::Float)));
+    }
     // 守卫 2（镜像旧路的维数检查）：旧路只对**非重映射名**（裸键 = 全局声明/
     // 未声明/槽位名）在「下标个数 != 声明维数」时 throw「Missing variable
     // parameters or invalid index dimension」；私有名经 resolvedStorageName
@@ -1123,6 +1136,23 @@ QVariant ExpressionEvaluator::evaluateBinaryOp(const BinaryOpNode &node, Variabl
     if (!isKnown(lt)) [[unlikely]] { lt = isRuntimeString(left) ? OperandType::Str : OperandType::Int; }
     if (!isKnown(rt)) [[unlikely]] { rt = isRuntimeString(right) ? OperandType::Str : OperandType::Int; }
 
+    if ((lt == OperandType::Float || rt == OperandType::Float) && lt != OperandType::Str && rt != OperandType::Str) {
+        const double l = left.toDouble(), r = right.toDouble();
+        switch (op) {
+        case TokenType::PLUS: return QVariant(l + r);
+        case TokenType::MINUS: return QVariant(l - r);
+        case TokenType::MULTIPLY: return QVariant(l * r);
+        case TokenType::DIVIDE: if (r == 0.0) throw std::runtime_error("Division by zero"); return QVariant(l / r);
+        case TokenType::MODULO: if (r == 0.0) throw std::runtime_error("Remainder by zero"); return QVariant(std::fmod(l, r));
+        case TokenType::LESS_THAN: return QVariant::fromValue<qint64>(l < r);
+        case TokenType::LESS_EQUAL: return QVariant::fromValue<qint64>(l <= r);
+        case TokenType::GREATER_THAN: return QVariant::fromValue<qint64>(l > r);
+        case TokenType::GREATER_EQUAL: return QVariant::fromValue<qint64>(l >= r);
+        case TokenType::EQUALS: return QVariant::fromValue<qint64>(l == r);
+        case TokenType::NOT_EQUALS: return QVariant::fromValue<qint64>(l != r);
+        default: break;
+        }
+    }
     // 分支预测：整数运算（绝对主流）走快路径
     if (lt == OperandType::Int && rt == OperandType::Int) [[likely]] {
         return evaluateIntBinary(op, left.toLongLong(), right.toLongLong());
@@ -1142,6 +1172,12 @@ QVariant ExpressionEvaluator::evaluateBinaryOp(const BinaryOpNode &node, Variabl
 QVariant ExpressionEvaluator::evaluateUnaryOp(const UnaryOpNode &node, VariableStorage *storage,
                                               GameBaseData *gameBaseData, eravar::ScopeId scope)
 {
+    if (node.operand()->valueType() == OperandType::Float) {
+        const double value = evaluateNode(*node.operand(), storage, gameBaseData, scope).toDouble();
+        if (node.op().type() == TokenType::PLUS) return QVariant(value);
+        if (node.op().type() == TokenType::MINUS) return QVariant(-value);
+        throw std::runtime_error("Unsupported floating-point unary operator");
+    }
     if (node.operand()->valueType() != OperandType::Int) throw std::runtime_error("Unary operand must be integer");
     QSharedPointer<VariableNode> fixedTarget;
     const bool increment = node.op().type() == TokenType::INCREMENT || node.op().type() == TokenType::DECREMENT;
@@ -3486,8 +3522,12 @@ bool ExpressionEvaluator::assignNodeValue(const ExpressionNode& target, Variable
                                           eravar::ScopeId scope) {
     if (!storage || target.kind() != NodeKind::Variable) return false;
     const auto& var = static_cast<const VariableNode&>(target);
-    if (isStringValue(value)) {
-        return assignStringVariable(var, storage, gameBaseData, stringText(value), scope);
+    if (isStringValue(value)) return assignStringVariable(var, storage, gameBaseData, stringText(value), scope);
+    if (var.valueType() == OperandType::Float || value.typeId() == QMetaType::Double) {
+        const QList<int> ids = resolveIndices(var, storage, gameBaseData, scope);
+        const auto slot = storage->resolveSlot(var, ids, scope, OperandType::Float);
+        storage->writeFloat(slot, value.toDouble());
+        return slot.elementType == OperandType::Float;
     }
     return assignVariable(var, storage, gameBaseData, value.toLongLong(), scope);
 }

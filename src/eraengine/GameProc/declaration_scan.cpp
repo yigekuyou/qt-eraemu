@@ -70,6 +70,7 @@ QStringList constValueExpressions(const QString& declRest) {
 struct SharpDirective {
     bool isDeclaration = false;
     bool isStr = false;
+    bool isFloat = false;
     bool isGlobal = false;
     bool isPrivate = false;
 };
@@ -82,6 +83,9 @@ SharpDirective classifySharpDirective(const QString& directive) {
     } else if (directive == QLatin1String("DIMS")) {
         out.isDeclaration = true;
         out.isStr = true;
+    } else if (directive == QLatin1String("DIMF")) {
+        out.isDeclaration = true;
+        out.isFloat = true;
     } else if (directive == QLatin1String("GLOBAL")) {
         out.isDeclaration = true;
         out.isGlobal = true;
@@ -249,6 +253,7 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
     const SharpDirective kind = classifySharpDirective(directive);
     if (!kind.isDeclaration) return;   // 其它 # 行（#FUNCTION/#SINGLE/…）不在此处理
     const bool isStr = kind.isStr;
+    const bool isFloat = kind.isFloat;
     const bool isGlobal = kind.isGlobal;
     const bool isPrivate = kind.isPrivate;
 
@@ -262,19 +267,21 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
     const int priorDiagnostics = diagnostics.size();
     // 去重键是本次调用的局部集合（同一位置只报一次；不读共享容器）。
     QSet<QString> reportedNumbers;
-    diagnoseIntegerLiterals(rest, position.filename, position.lineNumber,
-                            position.column + qMax(0, int(rawLine.indexOf(rest))), diagnostics,
-                            reportedNumbers);
-    if (diagnostics.size() != priorDiagnostics) return; // 错误初值不得登记成 0。
+    if (!isFloat) {
+        diagnoseIntegerLiterals(rest, position.filename, position.lineNumber,
+                                position.column + qMax(0, int(rawLine.indexOf(rest))), diagnostics,
+                                reportedNumbers);
+        if (diagnostics.size() != priorDiagnostics) return; // 错误初值不得登记成 0。
+    }
     try {
         const UserDefinedVariableData d =
-            UserDefinedVariableData::create(rest, isStr, /*isPrivate=*/true, position);
+            UserDefinedVariableData::create(rest, isStr, /*isPrivate=*/true, position, isFloat);
         // 非 CONST 数组的初值也可以由已登记的常量名组成。UserDefinedVariableData
         // 负责推导数组长度，但它只能把这类表达式的 defaultInt 暂存为 0；在
         // 装载阶段写入 VariableStorage 前必须把每个常量名解析成实际整数。
         // 这是 FL3.8 的 `#DIM IMG_PARTS_ORDER = IMG_後髪, ...` 形式。
         QList<qint64> resolvedDefaultInt = d.defaultInt;
-        if (!d.isConst && !d.typeIsStr && d.dimension == 1) {
+        if (!isFloat && !d.isConst && !d.typeIsStr && d.dimension == 1) {
             const QStringList valueExprs = constValueExpressions(rest);
             if (valueExprs.size() > 1) {
                 resolvedDefaultInt.clear();
@@ -295,7 +302,7 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
         VariableDecl decl;
         decl.name = d.name;
         decl.sourceScript = sourceScript;
-        decl.type = d.typeIsStr ? OperandType::Str : OperandType::Int;
+        decl.type = d.typeIsStr ? OperandType::Str : (isFloat ? OperandType::Float : OperandType::Int);
         // 全局判定：GLOBAL 关键字 / 头文件文件级 / 不在任何函数内
         decl.scope = (isGlobal || d.global || isHeaderFile || scopeKey.isEmpty())
                          ? VarScope::Global : VarScope::Local;
@@ -323,6 +330,7 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
 
         if (!d.isConst) {                 // 初值（非 CONST）：进入函数/装载时写入
             decl.defaultInt = resolvedDefaultInt;
+            decl.defaultFloat = d.defaultFloat;
             decl.defaultStr = d.defaultStr;
         }
 
@@ -415,7 +423,7 @@ QString declarationName(const QString& rawLine) {
     int headEnd = 0;
     while (headEnd < text.size() && !text.at(headEnd).isSpace()) ++headEnd;
     const QString directive = text.left(headEnd).toUpper();
-    if (directive != QLatin1String("DIM") && directive != QLatin1String("DIMS")
+    if (directive != QLatin1String("DIM") && directive != QLatin1String("DIMS") && directive != QLatin1String("DIMF")
         && directive != QLatin1String("GLOBAL") && directive != QLatin1String("GLOBALS")
         && directive != QLatin1String("PRIVATE")) return {};
     QString rest = loadpass::stripDirectiveComment(text.mid(headEnd)).trimmed();

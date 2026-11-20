@@ -64,7 +64,7 @@ QSharedPointer<ExpressionNode> ExpressionParser::parse(const QList<ExpressionTok
 
     for (const auto& token : tokens) {
         if (token.type() == TokenType::UNKNOWN
-            || (token.type() == TokenType::NUMBER && !token.integerValid())) return nullptr;
+            || (token.type() == TokenType::NUMBER && !token.integerValid() && !token.floatValid())) return nullptr;
     }
     QSharedPointer<ExpressionNode> ast = parseExpression();
     // 容忍尾随的 END_OF_FILE；其余多余 token 视为解析失败。
@@ -271,7 +271,8 @@ QSharedPointer<ExpressionNode> ExpressionParser::parseVariable() {
     const QString name = token.value();
     if (name.compare(QLatin1String("TO"), Qt::CaseInsensitive) == 0
         || name.compare(QLatin1String("IS"), Qt::CaseInsensitive) == 0) return nullptr;
-    OperandType varType = OperandType::Int;
+    OperandType varType = name.compare(QLatin1String("RESULTF"), Qt::CaseInsensitive) == 0
+        ? OperandType::Float : OperandType::Int;
     if (name.startsWith(QLatin1Char('$'))) {
         varType = OperandType::Str;
     } else {

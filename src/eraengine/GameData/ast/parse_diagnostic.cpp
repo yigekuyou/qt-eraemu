@@ -177,7 +177,7 @@ void diagnoseIntegerLiterals(const QString& expression, const QString& file, int
             // FORM 文本本身不是数值表达式；只在插值 resolver 中检查数字。
             continue;
         }
-        if (token.type() != TokenType::NUMBER || token.integerValid()) continue;
+        if (token.type() != TokenType::NUMBER || token.integerValid() || token.floatValid()) continue;
         const int tokenColumn = column + token.column() - token.value().size();
         // 键含文件名：不同脚本的同一行号/列号不互相吞掉。
         // （本函数只产 kNumericConversion，键里不必再带 code。）

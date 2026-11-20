@@ -491,9 +491,11 @@ void applyVariableDefaults(LoadContext& ctx, const QList<VariableDecl>& decls) {
         if (!d.lengths.isEmpty())
             ctx.storage->ensureArraySize(d.name, d.lengths.first(), d.type == OperandType::Str, scope);
         if (d.type == OperandType::Str) {
-            for (int i = 0; i < d.defaultStr.size(); ++i) {
+            for (int i = 0; i < d.defaultStr.size(); ++i)
                 ctx.storage->setGlobalStr1D(d.name, i, d.defaultStr.at(i), scope);
-            }
+        } else if (d.type == OperandType::Float) {
+            for (int i = 0; i < d.defaultFloat.size(); ++i)
+                ctx.storage->writeFloatByName(d.name, {i}, d.defaultFloat.at(i), scope);
         } else {
             for (int i = 0; i < d.defaultInt.size(); ++i) {
                 ctx.storage->setGlobalInt1D(d.name, i, d.defaultInt.at(i), scope);
@@ -524,7 +526,8 @@ void installDeclaredMultiDimArrays(LoadContext& ctx) {
         // key 是存储键（私有名 = 复合键）：键自足，不经作用域解析。
         ctx.storage->installMultiDimArray(ctx.storage->resolvedStorageName(key, eravar::kGlobalScope),
                                          d.lengths, d.strides, d.type == OperandType::Str,
-                                         /*allocate=*/!d.isCharaData);
+                                         /*allocate=*/!d.isCharaData,
+                                         /*floatArray=*/d.type == OperandType::Float);
         ++installed;
     }
     qInfo().noquote() << "[parse] 多维数组安装:" << installed << "个声明，扁平分配"
@@ -1753,7 +1756,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                     const auto& ast = line.assignmentAsts[valueIndex];
                     if (ast) {
                         validate(ast);
-                        if (target && target->valueType() == OperandType::Int
+                        if (target && isNumeric(target->valueType())
                             && ast->valueType() == OperandType::Str) {
                             const QString message = QCoreApplication::translate("ParseDiagnostics",
                                 "赋值左值 %1 的类型为 Int，右值为字符串")

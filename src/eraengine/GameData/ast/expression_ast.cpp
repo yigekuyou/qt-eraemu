@@ -129,6 +129,7 @@ QString nodeKindName(NodeKind kind) {
 QString typeName(OperandType type) {
     switch (type) {
     case OperandType::Int: return QStringLiteral("Int");
+    case OperandType::Float: return QStringLiteral("Float");
     case OperandType::Str: return QStringLiteral("Str");
     case OperandType::Void: return QStringLiteral("Void");
     default: return QStringLiteral("Unknown");
@@ -208,10 +209,13 @@ LiteralNode::LiteralNode(const ExpressionToken& token)
     if (token.type() == TokenType::STRING) {
         m_type = OperandType::Str;
         m_str = token.value();
+    } else if (token.floatValid()) {
+        m_type = OperandType::Float;
+        m_float = token.floatValue();
     } else {
         m_type = OperandType::Int;
         if (!token.integerValid())
-            throw std::invalid_argument("Invalid or overflowing integer literal");
+            throw std::invalid_argument("Invalid or overflowing numeric literal");
         if (token.integerBits() > quint64(std::numeric_limits<qint64>::max()))
             m_integer = token.integerBits();
         else
@@ -225,6 +229,7 @@ LiteralNode::LiteralNode(const QString& value) : m_type(OperandType::Str), m_str
 
 QString LiteralNode::toString() const {
     if (m_type == OperandType::Str) return QStringLiteral("Literal(\"%1\")").arg(m_str);
+    if (m_type == OperandType::Float) return QStringLiteral("Literal(%1)").arg(m_float, 0, 'g', 17);
     return QStringLiteral("Literal(%1)").arg(intValue());
 }
 

@@ -53,6 +53,8 @@ struct Runtime {
         std::function<int(const QString&)> arrayCapacity;
         std::function<qint64(const QString&, int)> readInt;
         std::function<void(const QString&, int, qint64)> writeInt;
+        std::function<double(const QString&, int)> readFloat;
+        std::function<void(const QString&, int, double)> writeFloat;
         std::function<void(const QString&, int, const QString&)> writeString;
     } variables;
 
@@ -130,6 +132,7 @@ struct Runtime {
 enum class ValueType : quint8 {
     Unknown,
     Int,
+    Float,
     Str,
 };
 

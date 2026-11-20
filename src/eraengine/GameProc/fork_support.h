@@ -47,6 +47,8 @@ namespace forksupport {
 
 // 写入一维数组元素（系统变量 -> 系统槽，用户变量 -> 全局槽）。
 void writeInt(VariableStorage* storage, const QString& name, int index, qint64 value);
+double readFloat(VariableStorage* storage, const QString& name, int index);
+void writeFloat(VariableStorage* storage, const QString& name, int index, double value);
 void writeStr(VariableStorage* storage, const QString& name, int index, const QString& value);
 
 // 实参缺省判定（求值器把「省略实参」表示成无效 QVariant）

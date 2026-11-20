@@ -76,6 +76,16 @@ int arrayCapacity(VariableStorage* storage, const QString& name) {
     return live > 0 ? live : 0;
 }
 
+double readFloat(VariableStorage* storage, const QString& name, int index) {
+    if (storage == nullptr || name.isEmpty() || index < 0) return 0.0;
+    return storage->readFloatByName(name, {index}, currentFrameScope(storage));
+}
+
+void writeFloat(VariableStorage* storage, const QString& name, int index, double value) {
+    if (storage == nullptr || name.isEmpty() || index < 0) return;
+    storage->writeFloatByName(name, {index}, value, currentFrameScope(storage));
+}
+
 void writeInt(VariableStorage* storage, const QString& name, int index, qint64 value) {
     if (storage == nullptr || name.isEmpty() || index < 0) return;
     // 走「名字 + 下标 -> 整数存储」的**唯一原语**（resolveIntLocus 的判定只在

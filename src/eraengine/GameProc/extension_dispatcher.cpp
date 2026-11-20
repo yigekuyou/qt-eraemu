@@ -121,6 +121,8 @@ bool ExtensionDispatcher::runStatement(const QString& upperName, const LogicalLi
             if (returnsStr) {
                 m_context.storage->setGlobalStr1D(QStringLiteral("RESULTS"), 0,
                                                   flatString(value).text, eravar::kGlobalScope);
+            } else if (value.typeId() == QMetaType::Double) {
+                m_context.storage->writeFloatByName(QStringLiteral("RESULTF"), {0}, value.toDouble(), eravar::kGlobalScope);
             } else if (value.isValid()) {
                 m_context.storage->setSystemVariable(QStringLiteral("RESULT"), 0,
                                                      value.toLongLong());

@@ -121,6 +121,8 @@ public:
     [[nodiscard]] OperandType valueType() const override { return m_type; }
 
     enum class IntegerRepresentation { Signed64, Bits64 };
+    [[nodiscard]] bool isFloat() const { return m_type == OperandType::Float; }
+    [[nodiscard]] double floatValue() const { return m_float; }
     [[nodiscard]] IntegerRepresentation integerRepresentation() const {
         return std::holds_alternative<quint64>(m_integer) ? IntegerRepresentation::Bits64 : IntegerRepresentation::Signed64;
     }
@@ -136,6 +138,7 @@ private:
     ExpressionToken m_token;
     OperandType m_type = OperandType::Int;
     std::variant<qint64, quint64> m_integer = qint64(0);
+    double m_float = 0.0;
     QString m_str;
 };
 

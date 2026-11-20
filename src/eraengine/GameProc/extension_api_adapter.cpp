@@ -16,6 +16,7 @@ OperandType internalType(emuera::extension::ValueType type)
 {
     switch (type) {
     case emuera::extension::ValueType::Int: return OperandType::Int;
+    case emuera::extension::ValueType::Float: return OperandType::Float;
     case emuera::extension::ValueType::Str: return OperandType::Str;
     case emuera::extension::ValueType::Unknown: break;
     }
@@ -142,6 +143,8 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
         if (stringResult) {
             context.storage->setGlobalStr1D(QStringLiteral("RESULTS"), 0,
                                             flatString(value).text, eravar::kGlobalScope);
+        } else if (value.typeId() == QMetaType::Double) {
+            context.storage->writeFloatByName(QStringLiteral("RESULTF"), {0}, value.toDouble(), eravar::kGlobalScope);
         } else {
             context.storage->setSystemVariable(QStringLiteral("RESULT"), 0,
                                                value.toLongLong());
@@ -156,6 +159,12 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     };
     runtime.variables.writeInt = [storage = context.storage](const QString& name, int index, qint64 value) {
         forksupport::writeInt(storage, name, index, value);
+    };
+    runtime.variables.readFloat = [storage = context.storage](const QString& name, int index) {
+        return storage ? storage->readFloatByName(name, {index}, forksupport::currentFrameScope(storage)) : 0.0;
+    };
+    runtime.variables.writeFloat = [storage = context.storage](const QString& name, int index, double value) {
+        forksupport::writeFloat(storage, name, index, value);
     };
     runtime.variables.writeString = [storage = context.storage](const QString& name, int index, const QString& value) {
         forksupport::writeStr(storage, name, index, value);

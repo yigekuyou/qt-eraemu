@@ -32,6 +32,7 @@ struct UserDefinedVariableData {
 		QList<int> lengths;
 		QList<QString> lengthExprs;   // 维数的原始表达式（用于常数求值）
 		QList<qlonglong> defaultInt;
+		QList<double> defaultFloat;
 		QList<QString> defaultStr;
 		bool global = false;
 		bool save = false;
@@ -45,7 +46,7 @@ struct UserDefinedVariableData {
 		bool isConst = false;
 
 		// 解析主入口
-		static UserDefinedVariableData create(QString streamContent, bool isDims, bool isPrivate, const ScriptPosition& pos);
+		static UserDefinedVariableData create(QString streamContent, bool isDims, bool isPrivate, const ScriptPosition& pos, bool isFloat = false);
 };
 
 #endif // USER_DEFINED_VARIABLE_DATA_H

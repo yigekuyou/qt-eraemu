@@ -76,7 +76,14 @@
   另有 6 处“名字不变但语义被改”的条目。复现脚本 `扩展/extract_delta.py`。
 - [`扩展/test_cli筛查.md`](扩展/test_cli筛查.md) —— 上述名字逐个喂 `test_cli` 的结果：
   42 个解析期未识别、3 个被前缀启发式放行后在运行期忽略、没有一个真正实现；真跑一遍
-  `/tmp/logs/eratw-sub-modding` 还要多出 7 个名字，且首屏就断在 `TEXT_BGC_OFF`。复现脚本 `扩展/screen_names.py`。
+  `/tmp/logs/eratw-sub-modding`（4396 文件、706 条告警）还要多出 7 个名字，且首屏就断在
+  `TEXT_BGC_OFF`。第七至九节把该目录**使用的**扩展（10 族、按实测命中数）与**加入的**
+  扩展（蛇版自改 42 个名字 + `<font>` 的 size/render/edging/hinting）逐条对到本移植状态，
+  并给出未实现清单（32 个名字，带命中数与首见位置）。复现脚本 `扩展/screen_names.py`。
+- [`../example_ext/`](../example_ext/README.md) —— 上面这些扩展的**可执行**那一半：
+  EE/FORK 真实现逐条断言（6 个场景、109 条），蛇版命令清单由 `collect_commands.py`
+  用 `test_cli` 收集进 `ext_commands.tsv`，未实现的名字由 ctest 条目 `example_ext`
+  逐条打 `[XFAIL]`（实现了就变 `[XPASS]`，逼着摘掉）。
 - [`language/CSharp排版机制.md`](language/CSharp排版机制.md) —— 一行文字能放多少字、在哪折行、
   `PRINTC` 的定宽字段到底多宽。写对齐表格（`%STR:70,25,RIGHT%`、`PRINTC` 多列并排）或核对
   `HTML_STRINGLEN` 返回值前先看它。

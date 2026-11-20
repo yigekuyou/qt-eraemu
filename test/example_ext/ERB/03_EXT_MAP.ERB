@@ -1,0 +1,103 @@
+; 场景 3: FORK MAP_* 关联数组
+;
+; 覆盖 EM/emuera.net fork 的 MAP_* 族（本移植自研实现，见 fork_extension.cpp）：
+;   MAP_CREATE/EXIST/RELEASE, MAP_SET/GET/HAS/REMOVE/CLEAR/SIZE,
+;   MAP_GETKEYS（三种形态）, MAP_TOXML/FROMXML。
+;
+; 语义要点（C# Creator.Method.cs）：
+;   · 未创建的 map：SET=-1、SIZE=-1、GET=""、GETKEYS=""（都不抛异常）；
+;   · CREATE 已存在返回 0；SET 新键返回 1；
+;   · TOXML 输出无换行无缩进、**不做 XML 转义**：<map><p><k>k</k><v>v</v></p></map>。
+@EXAMPLE_EXT_SCENE_03
+#DIM FAILS
+
+PRINTL == 场景3：FORK MAP_* 关联数组 ==
+DRAWLINE
+
+EXT_S = "ext_map"
+
+;---- 生命周期 ----
+CALL ASSERT_EQ, MAP_EXIST(EXT_S), 0, @"MAP_EXIST 未创建=0"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_CREATE(EXT_S), 1, @"MAP_CREATE 新建=1"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_CREATE(EXT_S), 0, @"MAP_CREATE 已存在=0"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_EXIST(EXT_S), 1, @"MAP_EXIST 已创建=1"
+FAILS += RESULT
+
+;---- 未创建时的四个「安静」返回值 ----
+CALL ASSERT_EQ, MAP_SET("ext_no_map", "a", "1"), -1, @"MAP_SET 无此 map=-1"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE("ext_no_map"), -1, @"MAP_SIZE 无此 map=-1"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GET("ext_no_map", "a"), "", @"MAP_GET 无此 map 空串"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GETKEYS("ext_no_map"), "", @"MAP_GETKEYS 无此 map 空串"
+FAILS += RESULT
+
+;---- 写入/读取 ----
+CALL ASSERT_EQ, MAP_SET(EXT_S, "a", "1"), 1, @"MAP_SET 新键=1"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SET(EXT_S, "b", "2"), 1, @"MAP_SET 第二个键=1"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SET(EXT_S, "a", "9"), 1, @"MAP_SET 覆盖已有键=1"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE(EXT_S), 2, @"MAP_SIZE=2（覆盖不增条目）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GET(EXT_S, "a"), "9", @"MAP_GET 覆盖后的值=9"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GET(EXT_S, "zz"), "", @"MAP_GET 缺键空串"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_HAS(EXT_S, "a"), 1, @"MAP_HAS 有键=1"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_HAS(EXT_S, "zz"), 0, @"MAP_HAS 缺键=0"
+FAILS += RESULT
+
+;---- 键枚举：插入顺序（Dictionary 内部顺序，本实现按 entry 索引）----
+CALL ASSERT_SEQ, MAP_GETKEYS(EXT_S), "a,b", @"MAP_GETKEYS 逗号拼接"
+FAILS += RESULT
+; 形式 2 是**语句形态**：写 RESULTS + RESULT:0。RESULT 会被下一次 CALL 的
+; 返回值覆盖，所以先抓进变量再断言。
+MAP_GETKEYS EXT_S, 1
+EXT_N = RESULT:0
+CALL ASSERT_EQ, EXT_N, 2, @"MAP_GETKEYS(名,1) -> RESULT:0 = 2"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "a", @"MAP_GETKEYS(名,1) -> RESULTS:0 是第一个键"
+FAILS += RESULT
+
+;---- 序列化 / 反序列化 ----
+; 字符串变量的 `=` 是字面量赋值，求值必须用 `'=`
+EXT_S2 '= MAP_TOXML(EXT_S)
+CALL ASSERT_SEQ, EXT_S2, "<map><p><k>a</k><v>9</v></p><p><k>b</k><v>2</v></p></map>", @"MAP_TOXML 精确格式"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_CREATE("ext_map_copy"), 1, @"MAP_CREATE 第二个 map"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_FROMXML("ext_map_copy", EXT_S2), 1, @"MAP_FROMXML 成功=1"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE("ext_map_copy"), 2, @"MAP_FROMXML 恢复 2 条"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GET("ext_map_copy", "b"), "2", @"MAP_FROMXML 值正确"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_FROMXML("ext_no_map", EXT_S2), 0, @"MAP_FROMXML 无此 map=0"
+FAILS += RESULT
+
+;---- 删除 / 清空 / 释放 ----
+CALL ASSERT_EQ, MAP_REMOVE(EXT_S, "a"), 1, @"MAP_REMOVE 有键=1"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE(EXT_S), 1, @"MAP_REMOVE 后 SIZE=1"
+FAILS += RESULT
+; C# 忽略 Dictionary.Remove 的返回值：键不存在也返回 1
+CALL ASSERT_EQ, MAP_REMOVE(EXT_S, "zz"), 1, @"MAP_REMOVE 缺键仍=1（无法从返回值判断）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_CLEAR(EXT_S), 1, @"MAP_CLEAR=1"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE(EXT_S), 0, @"MAP_CLEAR 后 SIZE=0"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_RELEASE(EXT_S), 1, @"MAP_RELEASE=1"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_EXIST(EXT_S), 0, @"MAP_RELEASE 后不存在"
+FAILS += RESULT
+
+CALL TEST_SUMMARY, FAILS
+RETURN FAILS

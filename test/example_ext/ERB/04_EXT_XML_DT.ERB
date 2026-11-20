@@ -1,0 +1,109 @@
+; 场景 4: FORK XML_* 与 DT_*
+;
+; 覆盖 EM/emuera.net fork 的 XML（小 DOM + XPath 子集）与 DT（内存类型化表）两族。
+;
+; 已实现的写入面：XML_DOCUMENT / XML_EXIST / XML_SET / XML_ADDNODE / XML_TOSTR /
+; XML_RELEASE；DT_CREATE / DT_COLUMN_ADD / DT_COLUMN_LENGTH / DT_ROW_ADD /
+; DT_CELL_SET / DT_CELL_GET(S) / DT_ROW_LENGTH / DT_SELECT / DT_TOXML / DT_RELEASE。
+;
+; 已知空位（本场景不假装覆盖）：XML_GET 只返回命中**个数**，命中值目前不写
+; RESULTS / 输出数组（`XML_GET(2,"/r/a")` 后 RESULTS:0 仍是空）—— 见
+; test/data/扩展/空位.md 的「XML 取值」条。多命中 XML_SET 的返回值对、
+; 替换结果未生效，同属该条。
+@EXAMPLE_EXT_SCENE_04
+#DIM FAILS
+#DIM ROWID
+
+PRINTL == 场景4：FORK XML_* 与 DT_* ==
+DRAWLINE
+
+;---- XML：文档生命周期 ----
+CALL ASSERT_EQ, XML_EXIST(1), 0, @"XML_EXIST 未载入=0"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_DOCUMENT(1, "<r><a>1</a><c x='y'>t</c></r>"), 1, @"XML_DOCUMENT=1"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_DOCUMENT(1, "<r/>"), 0, @"XML_DOCUMENT 同 id 重复=0"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_EXIST(1), 1, @"XML_EXIST 已载入=1"
+FAILS += RESULT
+
+;---- XML：命中计数与写入 ----
+CALL ASSERT_EQ, XML_GET(1, "/r/a"), 1, @"XML_GET 单命中返回 1"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(1, "/r/zz"), 0, @"XML_GET 无命中返回 0"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_SET(1, "/r/a", "9"), 1, @"XML_SET 单命中返回 1"
+FAILS += RESULT
+CALL ASSERT_TRUE, STRFIND(XML_TOSTR(1), "<a>9</a>", 1) > 0, @"XML_SET 写进文档"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_ADDNODE(1, "/r", "<b>2</b>"), 1, @"XML_ADDNODE 追加子节点=1"
+FAILS += RESULT
+CALL ASSERT_TRUE, STRFIND(XML_TOSTR(1), "<b>2</b>", 1) > 0, @"XML_ADDNODE 出现在文档里"
+FAILS += RESULT
+
+;---- XML：释放 ----
+CALL ASSERT_EQ, XML_RELEASE(1), 1, @"XML_RELEASE=1"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_EXIST(1), 0, @"XML_RELEASE 后不存在"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(1), "", @"XML_TOSTR 释放后空串"
+FAILS += RESULT
+
+;---- DT：建表与列 ----
+CALL ASSERT_EQ, DT_CREATE("ext_dt"), 1, @"DT_CREATE=1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_ADD("ext_dt", "name", "string"), 1, @"DT_COLUMN_ADD 字符串列=1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_ADD("ext_dt", "lv", "int32"), 1, @"DT_COLUMN_ADD 整数列=1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_ADD("ext_dt", "name", "string"), 0, @"DT_COLUMN_ADD 重名列=0"
+FAILS += RESULT
+; id 列由 CreateTable 隐式建立，所以 2 + id = 3
+CALL ASSERT_EQ, DT_COLUMN_LENGTH("ext_dt"), 3, @"DT_COLUMN_LENGTH=3（id 隐式）"
+FAILS += RESULT
+
+;---- DT：行与单元格 ----
+CALL ASSERT_EQ, DT_ROW_LENGTH("ext_dt"), 0, @"DT_ROW_LENGTH 新建=0"
+FAILS += RESULT
+DT_ROW_ADD "ext_dt", "name", "甲", "lv", 10
+ROWID = RESULT:0
+CALL ASSERT_TRUE, ROWID > 0, @"DT_ROW_ADD 返回行 id"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_LENGTH("ext_dt"), 1, @"DT_ROW_LENGTH=1"
+FAILS += RESULT
+CALL ASSERT_SEQ, DT_CELL_GETS("ext_dt", 0, "name"), "甲", @"DT_CELL_GETS 字符串列"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("ext_dt", 0, "lv"), 10, @"DT_CELL_GET 整数列"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_SET("ext_dt", 0, "lv", 20), 1, @"DT_CELL_SET=1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("ext_dt", 0, "lv"), 20, @"DT_CELL_SET 后的值"
+FAILS += RESULT
+
+;---- DT：筛选（DataTable.Select 语法：lv > 5）----
+; RESULT 会被下一次 CALL 的返回值覆盖：先抓行数与首个 id 再断言
+CALL ASSERT_EQ, DT_SELECT("ext_dt", "lv > 5"), 1, @"DT_SELECT 命中 1 行"
+FAILS += RESULT
+DT_SELECT "ext_dt", "lv > 5"
+EXT_N = RESULT:0
+EXT_N2 = RESULT:1
+CALL ASSERT_EQ, EXT_N, 1, @"DT_SELECT -> RESULT:0 = 行数"
+FAILS += RESULT
+CALL ASSERT_EQ, EXT_N2, ROWID, @"DT_SELECT -> RESULT:1 = 行 id"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_SELECT("ext_dt", "lv > 100"), 0, @"DT_SELECT 无命中=0"
+FAILS += RESULT
+
+;---- DT：XML 形状（schema 走 RESULTS:1，数据走返回值）----
+CALL ASSERT_SEQ, SUBSTRINGU(DT_TOXML("ext_dt"), 0, 5), "<?xml", @"DT_TOXML 返回 XML 文档"
+FAILS += RESULT
+CALL ASSERT_TRUE, STRFIND(DT_TOXML("ext_dt"), "DocumentElement", 1) > 0, @"DT_TOXML 含 DocumentElement"
+FAILS += RESULT
+
+CALL ASSERT_EQ, DT_RELEASE("ext_dt"), 1, @"DT_RELEASE=1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_LENGTH("ext_dt"), -1, @"DT_RELEASE 后表不存在=-1"
+FAILS += RESULT
+
+CALL TEST_SUMMARY, FAILS
+RETURN FAILS

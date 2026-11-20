@@ -1,40 +1,132 @@
 ;=============================================================
-; EE 扩展验证 —— 自建 test 目录（test/ 就是怎么来的）
+; 扩展场景目录 —— test/example_ext
 ;
-; 运行：build/src/eraengine/test_cli test/example_ext
+; test/example 覆盖「ERB 语言与内置命令」；本目录只覆盖**引擎扩展**：
+;   · EE 扩展（EmueraEE：存档查询 / 运行能力查询）
+;   · EM/emuera.net fork 扩展（MAP_* / XML_* / DT_* / ENUM*）
+;   · 蛇版（eraTW 画蛇又添足）私有命令的**清单**：由 test_cli 的装载诊断收集
+;     （test/example_ext/ext_commands.tsv），未实现的名字标 xfail。
 ;
-; 验证点（对应扩展机制重构）：
-;   1. 扩展默认全启用：本目录没有 emuera_extensions.txt 清单文件，
-;      EE 存档系（CHKVARDATA/CHKGLOBALDATA/FIND_VARDATA）由 ee_extension.h
-;      在引擎构造时经注册类 reg() 一次注册；
-;   2. 扩展语句真正分发：普通语句形态在 executeInstruction 尾部查注册类，
-;      真实现（EE 存档系）命中即执行；其余为「留痕跳过」桩；
-;   3. 注册类可以插入 AST：PUTFORM 实参按 StrForm 解析
-;      （declareFormArg 声明 -> AstBuilder 查表按格式串解析；ast_builder 零函数名）。
+; 运行：
+;   build/src/eraengine/test_cli test/example_ext --script 0    # 全部场景
+;   build/src/eraengine/test_cli test/example_ext --script 3    # 只跑场景 3
+;   ctest -R test_unified                                        # 由 test_unified 驱动
+;
+; 约定与 test/example 相同：
+;   · 场景 N 的入口函数固定为 EXAMPLE_EXT_SCENE_NN，写在 NN_*.ERB 里；
+;   · 每个场景用 ASSERT_* 逐条断言，末尾 CALL TEST_SUMMARY 打出
+;     「★ 全部断言通过（ALL PASS）★」；
+;   · 场景 0 = 顺序跑完 1..6（无人值守跑用它）。
+;
+; 空位（未实现的蛇版扩展）不在这里假装能跑：见 test/data/扩展/空位.md
+; 与 test/data/扩展/test_cli筛查.md。
 ;=============================================================
 @SYSTEM_TITLE
-#DIM I
-
 DRAWLINE
-PRINTFORML EE 拡張検証（自建 test 目录，无清单文件）
-
-;---- 1) 扩展语句：注册类真实现（EE 存档系：对齐 C# CheckdataStrMethod 等）----
-;   RESULT = EraDataState（0=OK / 1=FILENOTFOUND），RESULTS = 状态说明
-CHKVARDATA "save1.sav"
-CHKGLOBALDATA 0
-FIND_VARDATA
-PRINTL [1] 扩展语句 3 条执行完毕（RESULT/RESULTS 已写入，无报错）
-
-;---- 2) PUTFORM：实参按 StrForm 解析（核心表 kCoreFormArgFunctions -> 插入 AST）----
-PUTFORM {1 + 2}日目
-PRINTL [2] PUTFORM StrForm 展开完毕（SAVEDATA_TEXT = 3日目）
-
-;---- 3) 扩展语句在循环里反复出现：真实现重复执行、留痕不刷屏 ----
-FOR I, 0, 10
-	CHKVARDATA "save1.sav"
-NEXT
-PRINTL [3] 循环 10 次 CHKVARDATA 完毕（真实现，无报错）
-
-DRAWLINE
-PRINTFORML 完成：扩展默认全启用 + 扩展语句真分发 + PUTFORM 走注册类声明
+PRINTL  [0] 全部扩展场景
+PRINTL  [1] EE 存档查询与变量读取
+PRINTL  [2] EE 运行能力查询
+PRINTL  [3] FORK MAP_* 关联数组
+PRINTL  [4] FORK XML_* 与 DT_*
+PRINTL  [5] FORK ENUM* 名字枚举
+PRINTL  [6] eraTW 扩展命令清单（test_cli 收集，未实现 xfail）
+PRINTL  [-1] 退出
+PRINTL  请输入编号
+INPUT
+SELECTCASE RESULT
+	CASE 0
+		CALL EXAMPLE_EXT_ALL
+	CASE 1
+		CALL EXAMPLE_EXT_SCENE_01
+	CASE 2
+		CALL EXAMPLE_EXT_SCENE_02
+	CASE 3
+		CALL EXAMPLE_EXT_SCENE_03
+	CASE 4
+		CALL EXAMPLE_EXT_SCENE_04
+	CASE 5
+		CALL EXAMPLE_EXT_SCENE_05
+	CASE 6
+		CALL EXAMPLE_EXT_SCENE_06
+	CASE -1
+	CASEELSE
+		PRINTL 无效场景编号（有效范围 0..6）
+ENDSELECT
 QUIT
+
+;-------------------------------------------------------------
+; 场景 0：顺序跑完所有场景，汇总失败数
+;-------------------------------------------------------------
+@EXAMPLE_EXT_ALL
+#DIM FAILS
+
+TEST_ASSERT_COUNT = 0
+CALL EXAMPLE_EXT_SCENE_01
+FAILS += RESULT
+CALL EXAMPLE_EXT_SCENE_02
+FAILS += RESULT
+CALL EXAMPLE_EXT_SCENE_03
+FAILS += RESULT
+CALL EXAMPLE_EXT_SCENE_04
+FAILS += RESULT
+CALL EXAMPLE_EXT_SCENE_05
+FAILS += RESULT
+CALL EXAMPLE_EXT_SCENE_06
+FAILS += RESULT
+
+; 断言跑过的条数：0 条说明场景被跳过（比「没失败」更值得警惕）
+PRINTFORML 断言条数 TEST_ASSERT_COUNT = {TEST_ASSERT_COUNT}
+CALL ASSERT_TRUE, TEST_ASSERT_COUNT >= 60, @"全部场景断言条数 >= 60"
+
+CALL TEST_SUMMARY, FAILS
+RETURN FAILS
+
+@TEST_SUMMARY(FAILS)
+#DIM FAILS
+DRAWLINE
+IF FAILS == 0
+	SETCOLOR 0,255,0
+	PRINTL ★ 全部断言通过（ALL PASS）★
+	RESETCOLOR
+ELSE
+	SETCOLOR 255,0,0
+	PRINTFORML ★ 有 {FAILS} 条断言失败（ALL PASS 未达成）★
+	RESETCOLOR
+ENDIF
+DRAWLINE
+RETURN FAILS
+
+;-------------------------------------------------------------
+; 断言辅助（与 test/example 同形）：返回值 = 失败记数
+;-------------------------------------------------------------
+@ASSERT_EQ(GOT, WANT, SNAME)
+#DIMS SNAME
+TEST_ASSERT_COUNT += 1
+IF GOT == WANT
+	DEBUGPRINTL [PASS] %SNAME%
+	RETURN 0
+ENDIF
+PRINTFORML  [FAIL] {SUBSTRINGU(SNAME, 0, 40)} : got={GOT} want={WANT}
+RETURN 1
+
+@ASSERT_SEQ(GOT, WANT, SNAME)
+#DIMS GOT
+#DIMS WANT
+#DIMS SNAME
+TEST_ASSERT_COUNT += 1
+IF GOT == WANT
+	DEBUGPRINTL [PASS] %SNAME%
+	RETURN 0
+ENDIF
+PRINTFORML  [FAIL] {SUBSTRINGU(SNAME, 0, 40)} : got=%GOT% want=%WANT%
+RETURN 1
+
+@ASSERT_TRUE(COND, SNAME)
+#DIMS SNAME
+TEST_ASSERT_COUNT += 1
+IF COND
+	DEBUGPRINTL [PASS] %SNAME%
+	RETURN 0
+ENDIF
+PRINTFORML  [FAIL] %SNAME% : 条件不成立
+RETURN 1

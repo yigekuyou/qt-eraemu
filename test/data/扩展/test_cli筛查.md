@@ -136,32 +136,39 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
     --frames 0 --no-stderr-debug > /tmp/eratw_screen.log 2>&1
 ```
 
-70 秒，`exit=0`：
+70 秒，`exit=0`（装载成功，运行期中断）：
 
 | 项 | 值 |
 |---|---|
-| 装载 | 4396 个 ERB 文件、39286 个变量、**告警 2688 条** |
+| 装载 | 4396 个 ERB 文件、39286 个变量、**告警 706 条** |
+| 诊断级别 | 554 条 `[parse error]` / 176 条 `[parse warn]`（同一行会在装载块与汇总清单各打一次） |
 | 首屏 | 直接出错：`ERB/魔改内容/QOL_IMAGE.ERB:2539:1：无法解析的行: TEXT_BGC_OFF` |
 | 结局 | `execution finished, state=5`，到不了标题菜单 |
 
-告警里与扩展有关的两类（其余约 2000 条是未定义变量、赋值右值、`UnexpectedCloseTag` 之类）：
+这 706 条里跟扩展有关的是**两类、共 496 条**（其余 210 条是赋值右值、`TOINT` 实参类型、
+`IF/SIF` 操作数、`DT_COLUMN_OPTIONS` 选项等与本主题无关的旧账）：
 
-**未识别的指令，13 个名字**（数字是警告条数，即命中的行数，不等于调用次数）
+**未识别的指令：13 个名字 / 155 条**（条数 = 命中的行数，不等于调用次数）
 
 | 名字 | 条 | | 名字 | 条 |
 |---|---:|---|---|---:|
 | `SQL_EXECUTE_NONQUERY` | 59 | | `SETIMAGELAYERL` | 4 |
-| `SQL_READER_CLOSE` | 29 | | `GETSOUNDORBGMINFO` | 4 |
-| `SQL_P_EXECUTE_NONQUERY` | 21 | | `TEXT_BGC_ON` | 3 |
-| `SQL_CONNECT` | 12 | | `SQL_IMPORT_MAP_XML` | 2 |
-| `TINPUTSNF` | 10 | | `TEXT_BGC_OFF` / `TINPUTNF` / `SEQUENCEINPUT` / `BGMCONTROL` | 各 1 |
-| `BITMAP_CACHE_ENABLE` | 8 | | | |
+| `SQL_READER_CLOSE` | 29 | | `TINPUTSNF` | 10 |
+| `SQL_P_EXECUTE_NONQUERY` | 21 | | `BITMAP_CACHE_ENABLE` | 8 |
+| `SQL_CONNECT` | 12 | | `GETSOUNDORBGMINFO` | 4 |
+| `TEXT_BGC_ON` | 3 | | `SQL_IMPORT_MAP_XML` | 2 |
+| `TEXT_BGC_OFF` / `TINPUTNF` / `SEQUENCEINPUT` / `BGMCONTROL` | 各 1 | | | |
 
-**未定义的函数，17 个名字**：`SQL_READER_GET_LONG` 74、`SQL_P_EXECUTE_SCALAR_LONG` 54、
-`SQL_P_EXECUTE_SCALAR_STRING` 52、`SQL_READER_GET_STRING` 40、`SQL_READER_READ` 27、
-`GETSOUNDORBGMINFO` 27、`SQL_EXECUTE_SCALAR_STRING` 21、`SQL_P_EXECUTE_READER` 14、
-`SQL_EXECUTE_READER` 13、`GETANIMETIMER` 6、`SQL_READER_ISNULL` 5、`UNCHECKED_MUL` 3、
-`UNCHECKED_ADD` 1、`ROUND` 1、`GETPLATFORM` 1，外加 `ModelSet` 和 `Chat` 各 1。
+（`TEXT_BGC_OFF` 在表里只有 1 条，是因为它同时是**装不进去**的那一条：裸写无参数 →
+`无法解析的行` 是 `[parse error]`，见 §8.2。）
+
+**未定义的函数：17 个名字 / 341 条**
+
+`SQL_READER_GET_LONG` 74、`SQL_P_EXECUTE_SCALAR_LONG` 54、`SQL_P_EXECUTE_SCALAR_STRING` 52、
+`SQL_READER_GET_STRING` 40、`SQL_READER_READ` 27、`GETSOUNDORBGMINFO` 27、
+`SQL_EXECUTE_SCALAR_STRING` 21、`SQL_P_EXECUTE_READER` 14、`SQL_EXECUTE_READER` 13、
+`GETANIMETIMER` 6、`SQL_READER_ISNULL` 5、`UNCHECKED_MUL` 3、`UNCHECKED_ADD` 1、
+`ROUND` 1、`GETPLATFORM` 1，外加 `ModelSet`、`Chat` 各 1。
 
 ### 与合成探针的差
 
@@ -173,3 +180,134 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 | 只有真实目录暴露的一类 | `未定义的函数 ModelSet` / `Chat`——`DLC/AI对话补丁/对话调用.erb:35,36,53` 写的是 `CALLSHARP ModelSet(…)`，本移植没有 `CALLSHARP` 实现，于是把方法名当式中函数解析。这是「命令有、语法不支持」，比单纯缺命令更难从名字表看出来 |
 
 一句话：**合成探针适合做“已知名字的确认”，真实目录才是“未知未知”的来源**。两者都要跑。
+
+## 七、这个目录**使用**的扩展（实测）
+
+“使用”＝ `ERB/` 里真的写了（非注释、非字符串）；“命中”列是**装载期诊断命中的行数**
+（0 = 这个名字装载期一条都没报，也就是引擎认了它）；括号里的“调用”取自
+[`空位.md`](空位.md) 的非注释计数口径（`rg -c "^[^;]*\bNAME\b"`，4396 文件）。
+
+| 族 | 名字 | 命中 | 本移植状态 | 结论 |
+|---|---|---:|---|---|
+| EE 标准扩展 | `CHKVARDATA` `CHKGLOBALDATA` `FIND_VARDATA` `EXISTVAR` `SETVAR` `GETVAR` `GETVARS` `EXISTFILE` `GETMEMORYUSAGE` `CLEARMEMORY` `GETTEXTBOX` `SETTEXTBOX` `EXISTFUNCTION` `GETDOINGFUNCTION` `GETDISPLAYLINE` `SKIPLOG` `BINPUT` 族 | 0 | **真实现** | 由 [`test/example_ext`](../../example_ext) 场景 1–2 覆盖 |
+| EM/FORK 标准 | `MAP_*`（12 条）`XML_*`（12 条）`DT_*`（19 条）`ENUM*`（10 条）`ENUMFILES` | 0 | **真实现**（`XML_GET` 的取值面除外，见 §9 注） | 场景 3–5 覆盖 |
+| 蛇版 SQL 族 | `SQL_CONNECT` `SQL_EXECUTE_NONQUERY` `SQL_EXECUTE_READER` `SQL_EXECUTE_SCALAR_*` `SQL_READER_*` `SQL_P_EXECUTE_*` `SQL_IMPORT_MAP_XML` | **423**（调用约 422） | **空位** | §9 P1 |
+| 蛇版 HTML 制表 | `HTML_PRINTC` `HTML_PRINTLC` | 0——**前缀误放行** | **空位**（调用 5 处，运行期忽略） | §9 P2 |
+| 蛇版图像 | `SETIMAGELAYERL`（`SETIMAGELAYER` 零实调用） | 4（调用 12） | **空位** | §9 P2 |
+| 蛇版渲染开关 | `BITMAP_CACHE_ENABLE` 8 `TEXT_BGC_ON` 3 `TEXT_BGC_OFF` 1 `BGMCONTROL` 1 `SEQUENCEINPUT` 1 | 14 | **空位** | §9 P3；`TEXT_BGC_OFF` 是首屏杀手 |
+| 蛇版输入 | `TINPUTNF` 1 `TINPUTSNF` 10 | 11 | **空位** | §9 P3 |
+| 蛇版音频/动画查询 | `GETSOUNDORBGMINFO` 27+4 `GETANIMETIMER` 6 | 37 | **空位** | §9 P3 |
+| EM 基线但本移植缺 | `UNCHECKED_MUL` 3 `UNCHECKED_ADD` 1 `ROUND` 1 `GETPLATFORM` 1 | 6 | **空位（自家缺口，不是蛇版）** | §9 末尾 |
+| `CALLSHARP` 方法名 | `ModelSet` `Chat` | 2 | **语法不支持**（命令名有、式中函数语法没有） | §9 末尾 |
+
+> `MAP_*` 增强（`MAP_VALUES`/`MAP_MERGE`/…）在本目录**零实调用**（只在注释里出现），
+> 别把它算进“使用”——这正是 `空位.md` 把它从 P1 降到 P3 的原因。
+
+## 八、这个目录**加入**的扩展（蛇版自改）
+
+依据目录内的 `魔改版更新记录文档/画蛇又添足版自改emuera相关说明.txt`（逐条带日期），
+“加入”＝ 蛇版 fork 自己在 EmueraEE 之上**新增**的东西。共 42 个名字 + 3 组 HTML 属性扩展，
+本移植**一个都没有**（`rg -w` 在 `src/eraengine` 全空）：
+
+| 日期 | 加入内容 | 名字 | 本移植 |
+|---|---|---|---|
+| 2026-04-13 | 动态执行命令式函数语句 | `CALLSTR` `JUMPSTR` `TRYCALLSTR` `TRYJUMPSTR` `TRYCCALLSTR` `TRYCJUMPSTR` | 空位（`TRYCALLSTR` 被 `TRYCALL` 前缀误放行） |
+| 2026-04-16 | 动态求值 | `EVAL` `EVALS` | 空位 |
+| 2026-04-18 | SQL 数据库操作（15 条） | `SQL_CONNECT` `SQL_DISCONNECT` `SQL_EXECUTE_NONQUERY` `SQL_EXECUTE_READER` `SQL_READER_READ` `SQL_READER_GET_LONG` `SQL_READER_GET_STRING` `SQL_READER_ISNULL` `SQL_READER_CLOSE` `SQL_EXECUTE_SCALAR_LONG` `SQL_EXECUTE_SCALAR_STRING` `SQL_IMPORT_MAP_XML` `SQL_IMPORT_DT_XML` `SQL_EXPORT_MAP_XML` `SQL_EXPORT_DT_XML` `SQL_IMPORT_XML_CUSTOM` | 空位（1 条笔记：本移植 `emuera.em` 树无 `SqlManager`，C# 侧也没有，**基线无来源可对照**） |
+| 2026-04-21 | 动画帧查询 | `SPRITEANIMEFRAME` | 空位 |
+| 2026-04-23 | 文本绘制模式 / Skia 质量 | `SET_TEXT_DRAWING_MODE` `GET_TEXT_DRAWING_MODE` `SET_SKIA_QUALITY` `GET_SKIA_QUALITY` | 空位 |
+| 2026-04-25 | `<font>` 新增 `size` 属性（px 后缀、嵌套继承） | —（标签属性） | 空位：本移植 `print_template.cpp` 不认 `size` |
+| 2026-04-23 | `<font>` 新增 `render` / `edging` / `hinting` | —（标签属性） | 空位 |
+| 2026-04-26 | 像素制表 | `HTML_PRINTC` `HTML_PRINTLC` | 空位（前缀误放行） |
+| 2026-04-26 | SQL 参数化绑定 + 转义 | `SQL_ESCAPE` `SQL_P_EXECUTE_NONQUERY` `SQL_P_EXECUTE_READER` `SQL_P_EXECUTE_SCALAR_LONG` `SQL_P_EXECUTE_SCALAR_STRING` | 空位 |
+| 2026-04-26 | MAP 增强（`KEY_*`/`VAL_*` 条件删除、查找、序列化） | `MAP_VALUES` `MAP_MERGE` `MAP_REMOVEIF` `MAP_FINDKEY` `MAP_TOSTRING` `MAP_FROMSTRING` | 空位（本目录零实调用） |
+
+三组**只改语义、不加名字**的改动（本移植无从对照，记在
+[`变化的命令与表达式.md`](变化的命令与表达式.md) C 类）：彩色文字渲染偏细修复、
+`div` 换行丢字体回退、`div` 按钮高亮延迟重构。
+
+## 九、未实现清单（test_cli 实测，按命中排序）
+
+“首见”是装载告警里第一次命中的位置（相对 `ERB/`）；“现状”是它在
+[`test/example_ext/ext_commands.tsv`](../../example_ext/ext_commands.tsv) 里的登记状态
+（`xfail` = 未实现，ctest 条目 `example_ext` 会给它打 `[XFAIL]`；`in_scene=0` = 脚本里调不到、
+只登记）。这张表就是由 `collect_commands.py` 跑 `test_cli` 生成的：
+
+| 条 | 形态 | 名字 | 首见 | 现状 |
+|---:|---|---|---|---|
+| 74 | 函数 | `SQL_READER_GET_LONG` | `DLC/实用设置补丁/CharaImg_GroupIndex.ERB:300` | xfail |
+| 59 | 指令 | `SQL_EXECUTE_NONQUERY` | `魔改内容/qol/qol_PHARMACY.ERB:90` | xfail |
+| 54 | 函数 | `SQL_P_EXECUTE_SCALAR_LONG` | `DLC/生活系统大修/生活系统_隙间渔获.ERB:308` | xfail |
+| 52 | 函数 | `SQL_P_EXECUTE_SCALAR_STRING` | `コマンド関連/COMF/日常系/DISHDATA.ERB:70` | xfail |
+| 40 | 函数 | `SQL_READER_GET_STRING` | `fromEN/QOL/Qol_DishTaste.ERB:34` | xfail |
+| 29 | 指令 | `SQL_READER_CLOSE` | `DLC/实用设置补丁/CharaImg_GroupIndex.ERB:309` | xfail |
+| 27 | 函数 | `SQL_READER_READ` | `DLC/实用设置补丁/CharaImg_GroupIndex.ERB:299` | xfail |
+| 27 | 函数 | `GETSOUNDORBGMINFO` | `SHOP関連/TEST.ERB:71` | xfail |
+| 21 | 函数 | `SQL_EXECUTE_SCALAR_STRING` | `魔改内容/TRANSLATION/CSV.ERB:9` | xfail |
+| 21 | 指令 | `SQL_P_EXECUTE_NONQUERY` | `魔改内容/qol/qol_PHARMACY.ERB:113` | xfail |
+| 14 | 函数 | `SQL_P_EXECUTE_READER` | `DLC/实用设置补丁/CharaImg_GroupIndex.ERB:298` | xfail |
+| 13 | 函数 | `SQL_EXECUTE_READER` | `fromEN/QOL/Qol_DishTaste.ERB:31` | xfail |
+| 12 | 指令 | `SQL_CONNECT` | `魔改内容/qol/qol_PHARMACY.ERB:89` | xfail |
+| 10 | 指令 | `TINPUTSNF` | `魔改内容/qol/qol_MAP.ERB:54` | xfail |
+| 8 | 指令 | `BITMAP_CACHE_ENABLE` | `COLOREDMAPS/DRAW_COLOREDMAP.ERB:36` | xfail |
+| 5 | 函数 | `SQL_READER_ISNULL` | `魔改内容/qol/qol_PHARMACY.ERB:1081` | xfail |
+| 4 | 指令/函数 | `GETSOUNDORBGMINFO` | `DLC/音乐补丁/音乐播放.ERB:469` | xfail |
+| 4 | 指令 | `SETIMAGELAYERL` | `魔改内容/PRINT系/Flan_UI.ERB:167` | xfail |
+| 3 | 函数 | `UNCHECKED_MUL` | `COMMON.ERB:3116` | xfail |
+| 3 | 指令 | `TEXT_BGC_ON` | `DLC/背景图补丁/地点转换.ERB:55` | xfail |
+| 3 | 函数 | `GETANIMETIMER` | `キャラデータ/Chara_data_25_藍.ERB:268` | xfail |
+| 2 | 指令 | `SQL_IMPORT_MAP_XML` | `魔改内容/qol/qol_db.ERB:62` | xfail |
+| 1 | 函数 | `UNCHECKED_ADD` | `COMMON.ERB:3116` | xfail |
+| 1 | 函数 | `ROUND` | `DLC/小游戏/锻税.ERB:3137` | xfail |
+| 1 | 函数 | `GETPLATFORM` | `TITLE.ERB:86` | xfail |
+| 1 | 函数 | `ModelSet` / `Chat` | `DLC/AI对话补丁/对话调用.erb:35` | xfail（in_scene=0：缺 `CALLSHARP` 语法） |
+| 1 | 指令 | `BGMCONTROL` | `SHOP関連/TEST.ERB:200` | xfail |
+| 1 | 指令 | `TINPUTNF` | `TITLE.ERB:88` | xfail |
+| 1 | 指令 | `SEQUENCEINPUT` | `コマンド関連/USERCOM.ERB:177` | xfail |
+
+另补 3 个**裸写**的名字（真实目录里就这么写，所以只出现在 `无法解析的行` 里）：
+`TEXT_BGC_OFF`（`魔改内容/QOL_IMAGE.ERB:2539`，首屏就断在这一行）、
+`ENABLE_INPUT_MACRO` / `DISABLE_INPUT_MACRO`（`DLC/实用设置补丁/实用设置.ERB:823,825`）。
+它们进表时 `in_scene=0`：写进场景会中断脚本，只能登记。
+
+合计 **32 个名字 → xfail 27、in_scene=0 的 5 个**（含 `ModelSet`/`Chat`：缺的是
+`CALLSHARP` 的方法调用语法，不是名字）。清单落在
+[`ext_commands.tsv`](../../example_ext/ext_commands.tsv)，由
+[`collect_commands.py`](../../example_ext/collect_commands.py) 生成；
+`ctest -R '^example_ext$'` 每跑一次就把这 27 个名字调一遍，未实现的打 `[XFAIL]`，
+哪天实现了则打 `[XPASS]` **并判失败**，逼着把 `status` 改成 `ok`。
+
+### §9 注：两处「名字有了、行为没齐」的扩展
+
+场景 4 落地时逐条试出来的，**不是**未识别，但也**不能**算真实现：
+
+| 名字 | 现象 | 影响 |
+|---|---|---|
+| `XML_GET` | 返回命中**个数**正确（`XML_GET(1,"/r/a")` → 1），但命中值不写 `RESULTS`、也不写输出数组（`RESULT:0` / 数组元素始终是空串占位 `----`） | 取值只能绕 `XML_TOSTR` + 自己解析；`test/example_ext` 场景 4 只断言个数与 `XML_TOSTR` |
+| `XML_SET`（多命中） | 返回 2，但两个节点都没改（单命中正常） | 多节点批量写入未实现，文档里 `setall` 参数暂无意义 |
+
+## 十、登记去处与复跑命令
+
+| 去处 | 内容 |
+|---|---|
+| [`空位.md`](空位.md) | 每个族的**优先级**（P1 SQL / P2 制表·图层 / P3 其余）与文档补写计划 |
+| [`变化的命令与表达式.md`](变化的命令与表达式.md) | A/B/C/D 四类差异（蛇版自增 / 基线外来源未定 / 语义变化 / 设计稿未实装） |
+| `test/example_ext/`（[README](../../example_ext/README.md)） | **可执行的**扩展场景：EE + FORK 真实现逐条断言（场景 1–5）；蛇版 32 个命令名收在 `ext_commands.tsv`，未实现标 `xfail`（场景 6 + ctest 结算） |
+| 本文件 | 筛查方法、未实现清单、实测数字 |
+
+复跑（改了 `src/eraengine` 的扩展表或 `ERB/` 目录之后）：
+
+```bash
+# 1. 合成探针：已知名字的“认不认识”（3 秒，逐名给依据）
+python3 test/data/扩展/screen_names.py --cli ./build/src/eraengine/test_cli --example test/example
+
+# 2. 真实目录：未知未知（70 秒）
+QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-modding \
+    --frames 0 --no-stderr-debug > /tmp/eratw_screen.log 2>&1
+
+# 3. 扩展场景：真实现语义 + 命令清单 xfail 结算（1 秒内，进 ctest）
+ctest -R '^example_ext$'
+#    重新收集清单（改过 src/eraengine 的扩展表之后）：
+python3 test/example_ext/collect_commands.py --cli ./build/src/eraengine/test_cli \
+    --game /tmp/logs/eratw-sub-modding --out test/example_ext/ext_commands.tsv
+```

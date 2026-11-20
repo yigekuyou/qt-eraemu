@@ -1,0 +1,27 @@
+;=============================================================
+; test/example_ext 的广域变量与宏
+;
+; 头文件只允许 #DIM / #DIMS / #DEFINE（对齐 ecd/docs「ERB 文件结构」）。
+; 这里的名字故意统一带 EXT_ 前缀，供 05 号场景的 ENUMVAR/ENUMMACRO
+; 用前缀枚举时能算准个数（别的场景别再用 EXT_ 开头声明）。
+;=============================================================
+
+;---- 断言计数：ASSERT 辅助每次 +1，场景入口检查它确实跑过 ----
+#DIM TEST_ASSERT_COUNT
+
+;---- 场景 1/2 的临时变量 ----
+#DIM EXT_N
+#DIM EXT_N2
+#DIMS EXT_S
+#DIMS EXT_S2
+
+;---- 场景 3（MAP_*）的键缓存与串 ----
+#DIM EXT_I
+#DIMS EXT_KEYS, 8
+
+;---- 场景 5（ENUM*）的枚举个数 ----
+#DIM EXT_COUNT
+
+;---- 宏：ENUMMACRO 的枚举目标（两个：对象宏 + 带参宏）----
+#DEFINE EXT_MAC_ONE 1
+#DEFINE EXT_MAC_TWO(x) ((x) + 1)

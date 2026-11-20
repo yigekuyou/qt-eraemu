@@ -1,0 +1,77 @@
+; 场景 6: eraTW 扩展命令清单（用 test_cli 收集来的）
+;
+; 这里是**清单**，不是语义验证：表里每个「引擎不认」的扩展名字，按真实目录里的写法
+; 调一次。名字清单来自 test_cli 自己的装载诊断，不是手抄：
+;
+;   python3 test/example_ext/collect_commands.py \
+;       --cli build/src/eraengine/test_cli \
+;       --game /tmp/logs/eratw-sub-modding \
+;       --out test/example_ext/ext_commands.tsv
+;
+; 收集口径：`[parse warn|error] 未识别的指令: NAME` / `未定义的函数 NAME` /
+; `无法解析的行: NAME`（最后一种只登记、不在本场景调用，见 tsv 的 in_scene=0）。
+; 表在 ../ext_commands.tsv，带命中行数与首次出现位置。
+;
+; 断言方式：本场景**不写断言**。未实现的名字由 test_unified 的 example_ext 子任务
+; 从装载诊断里认出来，对照 tsv 打 [XFAIL] NAME；哪天实现了，诊断消失，子任务改打
+; [XPASS] 并要求把 tsv 的 status 改成 ok —— 所以这里不需要随实现进度改。
+;
+; 写法约束（实测）：
+;   · 指令形态（有实参）：未识别只是 warn，运行期忽略，脚本继续；
+;   · 函数形态：**只能裸写**（`NAME(0)`）。写进赋值或 %…% 会在运行期抛
+;     「未定义的函数」把脚本打断，裸写则整行在装载期作废、跳过；
+;   · 实参是占位（真实目录里的类型/个数），实现之后要按语义改成本场景的断言。
+@EXAMPLE_EXT_SCENE_06
+#DIM FAILS
+
+PRINTL == 场景6：eraTW 扩展命令清单（32 个名字，来自 test_cli 收集） ==
+DRAWLINE
+
+;---- SQL 族（12）：真实目录里 300+ 处调用，本移植一条都没有 ----
+SQL_CONNECT "EXT_DB"
+SQL_EXECUTE_NONQUERY "SELECT 1"
+SQL_P_EXECUTE_NONQUERY "SELECT @0", 1
+SQL_READER_CLOSE 0
+SQL_IMPORT_MAP_XML "EXT_DB", "EXT_MAP", "plugins/ext.xml"
+SQL_EXECUTE_READER("SELECT 1")
+SQL_EXECUTE_SCALAR_STRING("SELECT 'x'")
+SQL_P_EXECUTE_READER("SELECT @0", 1)
+SQL_P_EXECUTE_SCALAR_LONG("SELECT 1")
+SQL_P_EXECUTE_SCALAR_STRING("SELECT 'x'")
+SQL_READER_GET_LONG(0, 0)
+SQL_READER_GET_STRING(0, 0)
+SQL_READER_ISNULL(0, 0)
+SQL_READER_READ(0)
+
+;---- 绘制 / 图层 / 渲染开关（6）----
+SETIMAGELAYERL 0, 0, 0
+BITMAP_CACHE_ENABLE 1
+TEXT_BGC_ON 0, 50
+BGMCONTROL 3, 200, 0
+TINPUTNF 0
+TINPUTSNF 0
+
+;---- 音频 / 动画查询（2）----
+GETSOUNDORBGMINFO(0, 0)
+GETSOUNDORBGMINFO -1, 5
+GETANIMETIMER(0)
+
+;---- 输入序列（1）----
+SEQUENCEINPUT @"-1"
+
+;---- EM 基线里本移植缺的数值函数（3）----
+UNCHECKED_ADD(1, 2)
+UNCHECKED_MUL(1, 2)
+ROUND(1)
+GETPLATFORM()
+
+;---- 清单里 in_scene=0、本场景调不动的 5 个 ----
+; TEXT_BGC_OFF / ENABLE_INPUT_MACRO / DISABLE_INPUT_MACRO：裸写无实参，
+;   装载期就是「无法解析的行」，写在这里会中断脚本；
+; ModelSet / Chat：缺的是 CALLSHARP 的方法调用语法，写在这里会运行期抛
+;   「未定义的函数」。五条都在 ext_commands.tsv 里登记（in_scene=0）。
+
+PRINTL 清单调用完毕（未实现的名字由 test_unified 按装载诊断标 XFAIL）
+
+CALL TEST_SUMMARY, FAILS
+RETURN FAILS

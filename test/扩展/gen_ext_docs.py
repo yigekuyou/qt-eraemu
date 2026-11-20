@@ -1073,6 +1073,7 @@ def doc_block(doc):
 
 def render(row, entry, form, doc=None, doc_example=None, call=None):
     status = "ok" if not row["status"].startswith("xfail") else "xfail"
+    implemented = status == "ok"
     facts = doc_facts.DOC_SEM.get(row["name"])
     family = doc_facts.FAMILY.get(doc["page"]) if doc and doc["page"] != "-" else None
     has_doc = bool(doc and doc["page"] != "-")
@@ -1080,7 +1081,8 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
     L = []
     L.append("# %s" % row["name"])
     L.append("")
-    L.append("> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义分两层写：")
+    L.append("> 来源范围：本文说的是**本移植**（`src/eraengine`）的%s。语义分两层写："
+             % ("状态" if implemented else "缺口"))
     L.append("> **文档记载**（`emuera.sk.doc` 的 Reference 页，权威）与**调用点观察**"
              "（`/tmp/logs/eratw-sub-modding` 的真实 ERB，说的是这个游戏怎么用）。")
     L.append("> 两层冲突时以文档为准，冲突本身写进「备注」—— 四棵 C# 参考树里都没有实现，"
@@ -1154,8 +1156,13 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
     # ---------------- 用法 ----------------
     L.append("## 用法")
     L.append("")
-    L.append("文档给的写法（照 `emuera.sk.doc` 的示例/签名，**本移植还不能跑**：这些名字装载期就报"
-             "「未识别」，照抄只会得到诊断；实现后按同样形态写断言）：")
+    if implemented:
+        L.append("本移植**已实现**这个名字（核心名表 / 扩展注册表里有它），但**没写过运行期断言**；"
+                 "下面的写法取自 `emuera.sk.doc` 的签名与示例。要钉住行为得先写进 "
+                 "`test/扩展/ext_calls.tsv`、重跑 `gen_ext_scene.py`，再在场景里断言返回值。")
+    else:
+        L.append("文档给的写法（照 `emuera.sk.doc` 的示例/签名，**本移植还不能跑**：这些名字装载期就报"
+                 "「未识别」，照抄只会得到诊断；实现后按同样形态写断言）：")
     L.append("")
     blocks = []
     if call:
@@ -1163,7 +1170,8 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
                        "`test/example_ext/%s` 里就是这一行，形态取自文档签名。" % SCENE,
                        call,
                        "`test/扩展/ext_calls.tsv`（%s）" % row["name"]))
-    if (call or "").strip() != (entry["usage"][0] or "").strip():
+    if (call or "").strip() != (entry["usage"][0] or "").strip() \
+            and not (entry["usage"][0] or "").strip().startswith("（未登记"):
         blocks.append(("最小调用",
                        "调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。",
                        entry["usage"][0], entry["usage"][1]))
@@ -1187,10 +1195,24 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
         L.append("- 出处：%s" % src)
         L.append("")
 
+    if not blocks:
+        where = ("该文档页没有 `!!! example` 块" if has_doc
+                 else "文档里没有这一篇（名单表有名字、没有专页）")
+        L.append("**没有可引的写法。** %s，eratw 真实目录也零调用 —— "
+                 "硬编一段「示例」就是编造。要补证据时：先把一行调用写进 "
+                 "`test/扩展/ext_calls.tsv`，重跑 `gen_ext_scene.py`，本篇的「用法」就会多出"
+                 "「最小调用（场景里的那一行）」一节。" % where)
+        L.append("")
+
     # ---------------- 源码实现 ----------------
     L.append("## 源码实现")
     L.append("")
-    if entry.get("impl"):
+    if implemented:
+        L.append("- 本移植（`src/eraengine`）：**已注册**（`rg -w %s src/eraengine` 有登记点）；"
+                 "本篇不抄指令地址，语义以「文档记载」为准。" % row["name"])
+        L.append("- 运行期断言：**没有**（`in_scene=0`，场景 6 里没有它的调用行）——"
+                 "这一篇是**语义记录**，不是行为证据。")
+    elif entry.get("impl"):
         for line in entry["impl"]:
             L.append("- %s" % line)
     else:
@@ -1204,10 +1226,12 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
             L.append("- 文档（`emuera.sk.doc`）：有专页，**规格是齐的** —— 缺的不是语义而是实现。")
     L.append("")
     L.append("```text")
-    L.append("状态：未实现（xfail）")
-    L.append("实现顺序：" + (entry.get("order") or
-                            "照文档定语义 → 注册 → 把 ext_commands.tsv 的 status 改成 ok → "
-                            "场景 6 换成真断言"))
+    L.append("状态：已实现（ok）—— 缺的是运行期证据" if implemented
+             else "状态：未实现（xfail）")
+    L.append(("补证据顺序：" if implemented else "实现顺序：") + (entry.get("order") or
+              ("写进 ext_calls.tsv → 重跑 gen_ext_scene.py → 场景里断言返回值 → 出错再回来改本篇"
+               if implemented else
+               "照文档定语义 → 注册 → 把 ext_commands.tsv 的 status 改成 ok → 场景 6 换成真断言")))
     L.append("```")
     L.append("")
 
@@ -1286,16 +1310,19 @@ def build(tsv_path=TSV):
         if name in covered:
             continue
         doc = docs.get(name)
-        if not doc or doc["page"] == "-":
+        if not doc:
             raise SystemExit("tsv 这些名字还没有文档元数据：%s" % name)
-        form = "式中函数" if row["kind"] == "func" else "命令"
+        # page="-" = 名单表里有、但没有专页（`PRINTN` 族 / `GETMEMORYUSAGE`）：
+        # 照旧出文档，正文按「文档未收录」渲染（render 的 has_doc 分支）。
+        entry_doc = doc if doc["page"] != "-" else None
         call = (calls.get(name) or [None])[0]
-        ex_files = calls_examples(name, docs)
-        if not call and not ex_files:
-            raise SystemExit("%s：既没有 ext_calls.tsv 的调用行，也没有文档示例" % name)
-        entry = auto_entry(doc, call, row)
-        path = "%s_%s.md" % (FORM_DIR[form], name)
-        out[path] = render(row, entry, form, doc, (ex_files[0] if ex_files else None), call)
+        ex_files = calls_examples(name, docs) if entry_doc else []
+        entry = auto_entry(entry_doc, call, row)
+        for form in DOC_FORMS[row["kind"]]:
+            form_name = "命令" if form in ("cmd", "bare") else "式中函数"
+            path = "%s_%s.md" % (FORM_DIR[form_name], name)
+            out[path] = render(row, entry, form_name, entry_doc,
+                               (ex_files[0] if ex_files else None), call)
     return out
 
 

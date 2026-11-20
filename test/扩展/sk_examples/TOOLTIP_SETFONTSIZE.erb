@@ -1,0 +1,25 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/TOOLTIP_EXTENSION.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE 
+TOOLTIP_CUSTOM 1
+TOOLTIP_SETCOLOR 0x00AA00, 0x00FF00
+TOOLTIP_SETFONT "Ariel"
+TOOLTIP_SETFONTSIZE 24
+TOOLTIP_FORMAT 2;Right Alignment
+
+HTML_PRINT "<nonbutton title='tooltip<br>123'>テキスト1</nonbutton>"
+PRINTL 
+PRINTL 
+PRINTL 
+WAIT
+
+TOOLTIP_SETCOLOR 0x333333, 0xAAAAAA
+TOOLTIP_SETFONT "ＭＳ 明朝"
+TOOLTIP_SETFONTSIZE 12
+TOOLTIP_FORMAT 1;Center
+HTML_PRINT "<nonbutton title='古池や<br>蛙飛びこむ<br>水の音'>テキスト2</nonbutton>"
+PRINTL 
+PRINTL 
+PRINTL 
+WAIT

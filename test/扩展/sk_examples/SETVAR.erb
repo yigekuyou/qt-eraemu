@@ -1,0 +1,19 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/GETSETVAR.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    #DIMS ローカル文字列 = "local"
+
+    ; エラー："Foo"は解釈できない識別子です
+    ; PRINTFORML {GETVAR("Foo")} 
+    PRINTFORM {GETVAR("整数型変数")} %GETVARS("ローカル文字列")% 
+    PRINTSL GETVARS("定数文字列")
+
+    ; エラー："定数文字列"が変数ではありません
+    ; SETVAR "定数文字列", "Apple"
+    ; エラー："整数型変数"が文字列型ではありません
+    ; SETVAR "整数型変数", "Apple"
+    SETVAR "ローカル文字列", "Apple"
+    PRINTSL ローカル文字列
+
+    ONEINPUT

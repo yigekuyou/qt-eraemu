@@ -1,0 +1,23 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/TRYCALLFORMF.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+
+REPEAT 5
+TRYCALLFORMF TEST{COUNT}
+SIF !LINEISEMPTY()
+PRINTL 
+REND
+WAIT
+
+@TEST1
+#FUNCTION
+
+PRINT Called "TEST1" function.
+RETURNF 0
+
+@TEST3
+#FUNCTIONS
+
+PRINT Called "TEST3" function.
+RETURNF "HOGE"

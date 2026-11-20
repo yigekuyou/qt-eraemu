@@ -30,17 +30,17 @@ python3 test/example_ext/check_ext_commands.py --cli build/src/eraengine/test_cl
 /tmp/logs/emuera.sk.doc/docs/Reference/*.md      ← 蛇版官方文档（仓库外，可换源）
         │  extract_sk_docs.py                      结构化：签名/返回/形态/出处/示例
         ▼
-sk_docs.tsv + sk_examples/*.erb                  ← 43 个名字的机读事实 + 34 段文档示例
+sk_docs.tsv + sk_examples/*.erb                  ← 256 个名字的机读事实 + 195 段文档示例
         │  doc_facts.py                            散文：手写转录（每条带出处）
+        │  sync_doc_rows.py                        文档有、eratw 零调用的名字补成登记行
         ▼
-ext_commands.tsv  ──┐
-ext_calls.tsv     ──┼→ gen_ext_docs.py  → 44 篇 ext_{命令|式中函数}_<NAME>.md
-                    └→ gen_ext_scene.py → ../example_ext/ERB/06_ERATW_COMMANDS.ERB
+ext_commands.tsv  ──┬→ gen_ext_docs.py  → 384 篇 ext_{命令|式中函数}_<NAME>.md
+ext_calls.tsv     ──┘   gen_ext_scene.py → ../example_ext/ERB/06_ERATW_COMMANDS.ERB
                                               │
-                    check_ext_commands.py ←───┘  四道闸门（见下）
+                    check_ext_commands.py ←───┘  五道闸门（见下）
 ```
 
-三个生成器都带 `--check`（只核对不写盘），四道闸门都在 `test_unified --only example_ext` 里：
+生成器与提取器都带 `--check`（只核对不写盘），五道闸门都在 `test_unified --only example_ext` 里：
 
 | 闸门 | 钉住什么 | 漂了会怎样 |
 |---|---|---|
@@ -48,6 +48,7 @@ ext_calls.tsv     ──┼→ gen_ext_docs.py  → 44 篇 ext_{命令|式中函
 | `gen_ext_docs.py` | 文档正文 = 生成器渲染结果 | 「改了正文没重跑」红 |
 | `gen_ext_scene.py` | 场景 6 = `ext_calls.tsv` 的渲染结果 | 「改了调用形态没重跑」红 |
 | `extract_sk_docs.py` | `sk_docs.tsv` / `sk_examples/` = 文档源的提取结果 | 「文档更新了没重跑提取」红（源目录不在则 `[SKIP]`） |
+| `sync_doc_rows.py` | `ext_commands.tsv` 的 doc: 行 = `sk_docs.tsv` 推导的结果 | 「文档补登记没重跑」红 |
 
 ## 名字表：先收集，再从文档补族
 
@@ -79,6 +80,13 @@ python3 test/扩展/collect_commands.py \
 `SQL_CONNECTION_OPEN` / `SQL_ESCAPE` / `SQL_READER_GET_FLOAT` / 四个 XML 导出导入 —— 实现到一半
 才发现缺，等于把返工写进计划。
 
+- **文档补登记**（`first_site` 以 `doc:` 开头，`sync_doc_rows.py` 追加）：**213 个名字**。
+  `extract_sk_docs.py` 现在把 `docs/Reference/README.md` 里**所有**带扩展图标的名字都提取进来
+  （`SK`/`EM`/`EE`/`dotnet`/`etc` = 252 个），`sync_doc_rows.py` 再把「有文档、表里还没有」的
+  名字补成登记行：`hits=0`、`in_scene=0`、`status` 按端口有没有这个名字写成 `ok` 或
+  `xfail: 未实现`。逐名文档因此从 44 篇长到 **384 篇** —— `MAP_` / `XML_` / `DT_` / `AUDIO_`
+  这些「文档有、eratw 不用」的族，全部有自己的一篇了，不再是「缺口报告里的一个名字」。
+
 结算：
 
 - `status=xfail` 且 `in_scene=1` → 本局装载期**必须**报出这个名字，打 `[XFAIL] NAME`；
@@ -87,35 +95,34 @@ python3 test/扩展/collect_commands.py \
 - `status=ok` → 装载期不许再报；
 - 装载期冒出的名字不在表里 → 判失败（场景多写了一条，或收集脚本没跑过）。
 
-**当前结算：43 个名字 → xfail 38、只登记 5、已实现 0；逐名文档 44 篇。**
+**当前结算：256 个名字 → xfail 38、只登记 218、已实现 133；逐名文档 384 篇。**
 其中 32 个来自 eratw 的真实调用，11 个来自文档提取。
 
-## 文档覆盖面：还有哪里没记录（`文档缺口.md`）
+## 文档缺口：已经没有单独的缺口报告
 
-上面那条采集口径有个盲区：`collect_commands.py` 只收**装载诊断**，`extract_sk_docs.py`
-的 `DOC_ONLY` 又是手写白名单（原先只有 11 个 SQL 名字）。于是「文档里有、eratw 不用、
-移植也没有」的整族名字谁都不会想起 —— **MAP_ 族就是这么漏掉的**：文档 5 页 18 个名字，
-一个都没进过 `sk_docs.tsv` / `ext_commands.tsv`，而端口其实已经实现了其中 12 个
-（缺 `MAP_VALUES` `MAP_TOSTRING` `MAP_FROMSTRING` `MAP_MERGE` `MAP_REMOVEIF` `MAP_FINDKEY`）。
+旧的那份 `文档缺口.md` 报的是「文档点了名、`ext_commands.tsv` 里却没有」的名字 ——
+A 类 67 个（文档有 / 端口无 / 记录无）、B 类 146 个（文档有 / 端口有 / 记录无）。
+这两类现在都**落成了登记行 + 逐名文档**（见上面「文档补登记」）：名字在表里、
+语义在 `ext_<形态>_<NAME>.md` 里、状态在 `status` 列里 —— 缺口不再需要一份单独的清单，
+所以那份报告连同它的生成器一起删掉了。
 
-`scan_doc_coverage.py` 把这条口径摊开：拿 `docs/Reference/README.md` 的名单表（按图标分
-`SK`/`EM`/`EE`/`dotnet`/`etc` = 扩展）减去本目录的记录，再减去 `src/` 里已有的
-`"NAME"` 字面量，剩下的就是缺口。产出 `文档缺口.md`，三类：
+补登记之后，**每个文档名字都有归属**：
 
-| 类 | 含义 | 处置 |
-|---|---|---|
-| **A** 真缺口 | 文档有 / 端口无 / 记录无 | 按族决定：整族进 `DOC_ONLY`，或明确写「不做」 |
-| **B** 记录缺 | 文档有 / 端口有 / 记录无 | 等该族有实现动作时一起补语义，别单开一轮 |
-| **C** 反向核对 | 记录的 43 名 → 文档查不到 4 个、SQL 25/25 整族齐 | 只需留意 4 个非引擎名 |
+| 问题 | 去哪儿看 |
+|---|---|
+| 这个名字在蛇版注册了吗？ | `sk_source.tsv`（`extract_sk_source.py` 从 C# 注册表提取，668 名字） |
+| 端口的定位是什么（没实现 / 已实现没断言）？ | `ext_commands.tsv` 的 `status` 列 + 逐名文档的「源码实现」节 |
+| 文档怎么说（签名 / 参数 / 返回 / 形态 / 示例）？ | 逐名文档的「语义 → 文档记载」节，机读字段在 `sk_docs.tsv` |
+| eratw 怎么用？ | 逐名文档的「调用点观察」节（有调用点时） |
+| 下一步该补什么？ | `status=xfail` 的行按族补实现；`status=ok` 且 `in_scene=0` 的行补断言 |
 
 ```bash
-python3 test/扩展/scan_doc_coverage.py          # 写 文档缺口.md
-python3 test/扩展/scan_doc_coverage.py --check  # 源变了没重跑 → 返回 1（源目录不在则 SKIP）
+python3 test/扩展/extract_sk_docs.py     # 文档 → sk_docs.tsv + sk_examples/（252 个扩展名字全量）
+python3 test/扩展/sync_doc_rows.py       # sk_docs.tsv → ext_commands.tsv 的 doc: 行
+python3 test/扩展/gen_ext_docs.py        # tsv → 384 篇逐名文档
 ```
 
-**本次核对（2026-11-20，文档 645 个名字 / 扩展 252 个）：** 记录覆盖 39 个，
-**A 67 个 / B 146 个**。A 里 eraTW 一个都没在用（说明采集口径对「eratw 在用」这一半是完整的），
-B 里 eraTW 在用 4 个：`LOADTEXT` `SAVETEXT` `SAVEDATA` `PRINT_IMG`。
+三者的 `--check` 都在 `check_ext_commands.py` 里（见下面闸门表），任何一环没重跑都直接红。
 
 ## 场景 6 是生成的
 
@@ -134,7 +141,7 @@ python3 test/扩展/gen_ext_scene.py --check  # 只核对
 
 ## 逐名文档：`ext_{命令|式中函数}_{名称}.md`
 
-每个 tsv 名字一篇（`kind=cmd+func` 的 `GETSOUNDORBGMINFO` 两篇），共 44 篇。结构照
+每个 tsv 名字一篇（`kind=cmd+func` 的两篇），共 384 篇。结构照
 `test/data/{commands,functions}` 的篇目，但**语义分两层**：
 
 ```markdown
@@ -151,7 +158,7 @@ python3 test/扩展/gen_ext_scene.py --check  # 只核对
   开关配对、帧循环），真实片段一律注明 `文件:行`。生成器强制每篇至少有一段上下文示例。
 
 ```bash
-python3 test/扩展/gen_ext_docs.py          # 写出 44 篇
+python3 test/扩展/gen_ext_docs.py          # 写出 384 篇
 python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs 同步
 ```
 
@@ -228,7 +235,7 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 | 3 | `03_EXT_MAP.ERB` | FORK `MAP_*`：生命周期、读写、`MAP_GETKEYS` 三形态、`MAP_TOXML`/`MAP_FROMXML` 往返 | 真实现 |
 | 4 | `04_EXT_XML_DT.ERB` | FORK `XML_*`（文档/命中计数/写入/追加/释放）与 `DT_*`（建表、行列、`DT_SELECT`、`DT_TOXML`） | 真实现（`XML_GET` 取值面缺） |
 | 5 | `05_EXT_ENUM.ERB` | FORK `ENUMFUNC*/ENUMVAR*/ENUMMACRO*` 三动作 + `ENUMFILES` | 真实现 |
-| 6 | `06_ERATW_COMMANDS.ERB` | **清单**（生成物）：43 个未实现名字各按文档/真实用法调一次 | 未实现 → `[XFAIL]` |
+| 6 | `06_ERATW_COMMANDS.ERB` | **清单**（生成物）：in_scene=1 的名字各按文档/真实用法调一次（eratw 零调用的 218 个只列注释） | 未实现 → `[XFAIL]` |
 
 场景 1–5 共 109 条断言，场景 0 跑完打印 `断言条数 TEST_ASSERT_COUNT` 与
 `★ 全部断言通过（ALL PASS）★`；场景 6 没有断言（它只负责把名字调到引擎面前）。
@@ -241,7 +248,7 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 | 驱动 | `test_unified` 的 `scenes` 子任务，逐场景输入 `i N` | `test_unified` 的 `example_ext` 子任务 → `check_ext_commands.py`，输入一次 `0` |
 | CSV | 完整角色/常量夹具 | 只有 `GameBase.csv` + `_default.config` |
 | 装载期诊断 | 3 条登记在案（`CLEAR` / `TRYCCJUMP` 相关） | 38 条 `[XFAIL]`，逐条对照 tsv |
-| 逐名文档 | 无（语义在 `test/data/{commands,functions}/`） | 44 篇，由 tsv + `sk_docs.tsv` 渲染并当夹具核对 |
+| 逐名文档 | 无（语义在 `test/data/{commands,functions}/`） | 384 篇，由 tsv + `sk_docs.tsv` 渲染并当夹具核对 |
 | 断言口径 | `ASSERT_EQ`/`ASSERT_SEQ`/`ASSERT_TRUE` + `TEST_SUMMARY` | 同 |
 
 扩展**语义**的出处是 [`test/data/扩展/`](../data/扩展/)（`空位.md` 排优先级、

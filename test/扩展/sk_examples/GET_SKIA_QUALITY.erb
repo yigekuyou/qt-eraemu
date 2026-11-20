@@ -1,0 +1,21 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/SKIA_RENDER.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    ; 現在のレンダリングモードを確認
+    PRINTFORML 現在のモード: {GET_TEXT_DRAWING_MODE()}
+
+    ; 高品質モードに設定
+    SET_SKIA_QUALITY 3, 2, 2
+    PRINTFORML ImageQuality: {GET_SKIA_QUALITY(0)}
+
+    ; ピクセル風レンダリング
+    SET_SKIA_QUALITY 3, 0, 0
+    HTML_PRINT "ピクセル風テキスト"
+
+    ; GDI+モードに切り替え
+    SET_TEXT_DRAWING_MODE 1
+    PRINTFORML 切り替え後モード: {GET_TEXT_DRAWING_MODE()}
+
+    ; SkiaSharpモードに戻す
+    SET_TEXT_DRAWING_MODE 3

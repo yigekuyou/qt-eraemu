@@ -1,0 +1,47 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/MAP_ENHANCED.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    ; === MAP_MERGE ===
+    MAP_CREATE "baseDB"
+    MAP_SET "baseDB", "name", "无名"
+    MAP_SET "baseDB", "level", "1"
+
+    MAP_CREATE "overrideDB"
+    MAP_SET "overrideDB", "name", "勇者"
+    MAP_SET "overrideDB", "class", "戦士"
+
+    MAP_MERGE "baseDB", "overrideDB"
+    PRINTFORML マージ後: %MAP_TOSTRING("baseDB")%
+
+    ; === MAP_FINDKEY ===
+    MAP_CREATE "itemDB"
+    MAP_SET "itemDB", "sword", "鉄剣"
+    MAP_SET "itemDB", "potion_hp", "薬水"
+    MAP_SET "itemDB", "potion_mp", "薬水"
+    MAP_SET "itemDB", "shield", "木盾"
+
+    LOCALS = MAP_FINDKEY("itemDB", "potion_", "KEY_PREFIX")
+    PRINTFORML potion_プレフィックスのキー: %LOCALS% (計{RESULT}個)
+
+    LOCALS = MAP_FINDKEY("itemDB", "薬水", "VAL_CONTAINS")
+    PRINTFORML 値に「薬水」を含むキー: %LOCALS% (計{RESULT}個)
+
+    ; === MAP_REMOVEIF ===
+    MAP_CREATE "tempDB"
+    MAP_SET "tempDB", "a", "1"
+    MAP_SET "tempDB", "b", "2"
+    MAP_SET "tempDB", "c", "1"
+    MAP_SET "tempDB", "d", "3"
+
+    LOCAL = MAP_REMOVEIF("tempDB", "1", "VAL_EQ")
+    PRINTFORML 値が1のエントリを{LOCAL}個削除
+    PRINTFORML 残り: %MAP_TOSTRING("tempDB")%
+
+    ; === クリーンアップ ===
+    MAP_RELEASE "baseDB"
+    MAP_RELEASE "overrideDB"
+    MAP_RELEASE "itemDB"
+    MAP_RELEASE "tempDB"
+
+    ONEINPUT

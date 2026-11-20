@@ -1,0 +1,22 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/MATH_EXTENSION.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    ; 三角関数（ラジアン，Int引数→Int戻り値）
+    PRINTFORML SIN(1) = {SIN(1)}
+    PRINTFORML COS(1) = {COS(1)}
+
+    ; Float版（Float引数→Float戻り値）
+    #DIMF rad = 0.7853981633974483
+    PRINTFORML SIN(rad) = {SIN(rad)}
+    PRINTFORML COS(rad) = {COS(rad)}
+
+    ; 反三角関数
+    PRINTFORML ASIN(0) = {ASIN(0)}
+    PRINTFORML ACOS(0) = {ACOS(0)}
+
+    ; 端数処理
+    #DIMF val = 3.7
+    PRINTFORML FLOOR(val) = {FLOOR(val)}
+    PRINTFORML CEIL(val) = {CEIL(val)}
+    PRINTFORML ROUND(val) = {ROUND(val)}

@@ -1,0 +1,45 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/VARSETEX.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    #DIMS ローカル文字列 = "Cat1", "Cat2", "Cat3"
+    #DIM i
+    #DIM j
+
+    ; 第二引数の省略：v8に実装予定
+    ; VARSETEX "ローカル文字列"
+    VARSETEX "ローカル文字列", "dog"
+    FOR i, 0, 3
+        PRINTS ローカル文字列:i+" "
+    NEXT
+    PRINTL
+    ; 一元配列に対して，第三引数はいくつでもいい
+    VARSETEX "整数配列", -1, 0, 3, 5
+    FOR i, 0, 6
+        PRINTFORM {整数配列:i} 
+    NEXT
+    PRINTL
+    ; 開始位置は1行の位置2だから、第四引数が1ですが2から始まる
+    ; 第三引は0だから配列1だけ有効
+    VARSETEX "整数配列2D:1:2", -1, 0, 1
+    FOR j, 0, 3
+        PRINTFORM 配列{j} -> 
+        FOR i, 0, 4
+            PRINTFORM {整数配列2D:j:i, 2, RIGHT} 
+        NEXT
+        PRINTL
+    NEXT
+    PRINTL
+    VARSET 整数配列2D
+
+    ; 第三引は省略した場合
+    VARSETEX "整数配列2D:1:2", -1
+    FOR j, 0, 3
+        PRINTFORM 配列{j} -> 
+        FOR i, 0, 4
+            PRINTFORM {整数配列2D:j:i, 2, RIGHT} 
+        NEXT
+        PRINTL
+    NEXT
+
+    ONEINPUT

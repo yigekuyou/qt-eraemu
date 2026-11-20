@@ -1,0 +1,21 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/ARRAYMSORTEX.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE 
+    #DIM idx = 4,2,3,1
+    #DIMS idxStr = "1","2","3","4"
+    #DIM AA = 1,2,3,4
+    #DIM BB = 5,3,1,2
+    #DIMS Arrays = "idx", "AA", "BB" ; idxを入れないとidxを並び替えしない
+
+    ARRAYMSORTEX idx, Arrays      ;正順
+    PRINTFORML > idx == {idx},{idx:1},{idx:2},{idx:3}
+    PRINTFORML > AA == {AA},{AA:1},{AA:2},{AA:3}
+    PRINTFORML > BB == {BB},{BB:1},{BB:2},{BB:3}
+    PRINTL
+    ARRAYMSORTEX "idxStr", Arrays, 0   ;逆順
+    PRINTFORML > idxStr == %idxStr%,%idxStr:1%,%idxStr:2%,%idxStr:3%
+    PRINTFORML > AA == {AA},{AA:1},{AA:2},{AA:3}
+    PRINTFORML > BB == {BB},{BB:1},{BB:2},{BB:3}
+
+    ONEINPUT

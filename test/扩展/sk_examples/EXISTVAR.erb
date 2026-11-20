@@ -1,0 +1,20 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/EXISTVAR.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    #DIM キャラデータ, 2, 2
+    #DIMS 名前
+
+    ; 「キャラデータ」は2次元整数型配列だから setbit 1、4
+    PRINTFORML {EXISTVAR("キャラデータ")} {BIT:1|BIT:4}
+    ; 「BIT」は整数型定数配列だから setbit 1、3
+    PRINTFORML {EXISTVAR("BIT")} {BIT:1|BIT:3}
+    ; 「名前」は文字列型だから setbit 2
+    PRINTFORML {EXISTVAR("名前")} {BIT:2}
+    ; 今のコンテキストに「性別」が存在しない
+    PRINTFORML {EXISTVAR("性別")}
+
+    ONEINPUT
+
+@Foo
+    #DIMS 性別

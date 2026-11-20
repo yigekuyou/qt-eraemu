@@ -1,0 +1,17 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/XML_SET.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    #DIMS xml = "<test><file name='A.txt'>InnerText内容A</file><a>A</a></test>"
+
+    ; 直接文字列から探索
+    PRINTFORML 結果数：{XML_SET(xml, "/test/*", "B", 1, 1)}
+    PRINTSL xml
+    XML_DOCUMENT 0, xml
+
+    ; XmlDocumentから探索
+    PRINTFORML 結果数：{XML_SET(0, "/test/file/@name", "X.xml")}
+    XML_GET 0, "/test/file/@name", 1
+    PRINTSL RESULTS
+
+    ONEINPUT

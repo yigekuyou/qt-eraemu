@@ -1,0 +1,31 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/BITARRAY.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    ; ビットマップ配列を作成（4要素 = 256ビット）
+    #DIM DYNAMIC BIT_ARRAY, 4
+
+    ; BITSET - ビットを設定
+    BITSET BIT_ARRAY, 5, 1, 1
+    PRINTFORML BITGET(BIT_ARRAY, 5) = {BITGET(BIT_ARRAY, 5)}
+
+    ; BITGET - ビットを読み取り
+    PRINTFORML BITGET(BIT_ARRAY, 4) = {BITGET(BIT_ARRAY, 4)}
+    PRINTFORML BITGET(BIT_ARRAY, 6) = {BITGET(BIT_ARRAY, 6)}
+
+    ; BITTOGGLE - ビットを反転
+    BITTOGGLE BIT_ARRAY, 5
+    PRINTFORML BITGET(BIT_ARRAY, 5) = {BITGET(BIT_ARRAY, 5)} (0になるはず)
+
+    ; 一括設定
+    BITSET BIT_ARRAY, 10, 1, 6
+    PRINTFORML BITINDEXOFFIRST(BIT_ARRAY, 1) = {BITINDEXOFFIRST(BIT_ARRAY, 1)}
+
+    ; ビットをクリア
+    BITSET BIT_ARRAY, 5, 0, 1
+    PRINTFORML BITINDEXOFFIRST(BIT_ARRAY, 1) = {BITINDEXOFFIRST(BIT_ARRAY, 1)}
+
+    ; 範囲外アクセス
+    PRINTFORML BITGET(BIT_ARRAY, 300) = {BITGET(BIT_ARRAY, 300)} (-1を返す)
+
+    ONEINPUT

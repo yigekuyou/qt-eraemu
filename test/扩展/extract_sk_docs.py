@@ -63,6 +63,9 @@ DOC_ONLY = [
     "SQL_IMPORT_XML_CUSTOM",
 ]
 
+# 扩展图标 = 扩展命令（Emuera 基线由端口核心承担，不进「扩展」口径）。
+EXT_ICONS = ("SK", "EM", "EE", "dotnet", "etc")
+
 HEADER = ["#name", "page", "icon", "forms", "args", "returns", "sig",
           "example", "used", "skia", "hint"]
 
@@ -90,6 +93,50 @@ def forms_from(text):
     if "式中関数として" in flat:
         return "func"
     return ""
+
+
+def explode(name):
+    """把名单表里的多形态写法展开成具体名字。
+
+    `HTML_PRINT(C|LC)` → HTML_PRINTC / HTML_PRINTLC；
+    `PRINT(|V|S|FORM|FORMS)N` → PRINTN / PRINTVN / …（组内可空 = 该形态可省）。
+    """
+    m = re.search(r"\(([^()]*)\)", name)
+    if not m:
+        return [name]
+    out = []
+    for alt in m.group(1).split("|"):
+        out += explode(name[:m.start()] + alt + name[m.end():])
+    return out
+
+
+RE_ROW_LINK = re.compile(r"\[(?:<code>(.*?)</code>|`([^`]*)`)\]\(\./([^)]*)\)")
+
+
+def readme_ext_names(src):
+    """`docs/Reference/README.md` 里带扩展图标的名字（**全部**，不只 eratw 在用 / DOC_ONLY）。
+
+    为什么要全量：`ext_commands.tsv` 的采集口径是装载诊断，只有「eratw 在用、端口不认」
+    的名字才进表；`DOC_ONLY` 又是手写白名单。于是「文档有、eratw 不用」的整族名字
+    （MAP_ / XML_ / DT_ / AUDIO_ …）谁都不会想起 —— 逐名文档也就永远缺一篇。
+    这里按名单表的图标一次性把**所有**扩展名字捞进来，逐名文档由 gen_ext_docs.py 渲染。
+    """
+    path = os.path.join(src, REF_DIR, "README.md")
+    names = set()
+    if not os.path.exists(path):
+        return names
+    with io.open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if not line.startswith("|") or "](" not in line:
+                continue
+            if not any("Icon%s.webp" % i in line for i in EXT_ICONS):
+                continue
+            found = RE_ROW_LINK.findall(line)
+            if not found:
+                continue
+            code, tick, _page = found[-1]
+            names.update(explode((code or tick).replace("\\|", "|").strip()))
+    return names
 
 
 def read_table_names(path):
@@ -329,7 +376,12 @@ def main():
     args = ap.parse_args()
 
     used = set(read_table_names(args.table))
-    names = sorted(used | set(DOC_ONLY))
+    # 三个来源并起来：eratw 真在用 + SQL 手写白名单 + 名单表里**所有**扩展图标名字。
+    # 第三条是「补齐逐名文档」的关键：缺口族（MAP_/XML_/DT_/AUDIO_…）全部由此进记录。
+    ext_names = readme_ext_names(args.src)
+    names = sorted(used | set(DOC_ONLY) | ext_names)
+    print("[info] 名字来源：eratw 在用 %d / DOC_ONLY %d / 名单表扩展 %d → 合计 %d"
+          % (len(used), len(DOC_ONLY), len(ext_names), len(names)))
     got = collect(args.src, names)
     if got is None:
         msg = ("[SKIP] 没有文档源 %s —— 提取跳过（设 ERA_SK_DOCS 指向 emuera.sk.doc 可启用）"

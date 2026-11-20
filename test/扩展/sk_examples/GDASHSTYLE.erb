@@ -1,0 +1,24 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/GDASHSTYLE.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+#DIM DYNAMIC LCOUNT
+FOR LCOUNT, 0, 5
+GCREATE LCOUNT, 100, 100
+
+GSETPEN LCOUNT, 0xFFFF0000, 5
+
+GDASHSTYLE LCOUNT, 1, 3
+GSETPEN LCOUNT, 0xFFFF0000, 4
+
+GCLEAR LCOUNT, 0xFFFFFFFF
+
+GDRAWLINE LCOUNT, 0, 0, 100, (LCOUNT+1)*20
+
+SPRITECREATE @"LINE{LCOUNT}", LCOUNT
+HTML_PRINT @"<img src='LINE{LCOUNT}' srcb='' height='500'>"
+REPEAT 4
+PRINTL
+REND
+NEXT
+WAIT

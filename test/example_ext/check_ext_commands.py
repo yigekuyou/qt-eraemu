@@ -209,16 +209,18 @@ def check_artifacts(docs_dir, here, problems):
                             "（改调用形态请改 test/扩展/ext_calls.tsv，改完重跑）"
                             % SCENE_FILE)
 
-    # 文档提取：源目录不在就跳过（这台机器没有 emuera.sk.doc 时不该红）
+    # 文档提取 / 文档补登记：源目录不在就跳过（这台机器没有 emuera.sk.doc 时不该红）
     env = dict(os.environ)
-    proc = subprocess.run([sys.executable, os.path.join(docs_dir, "extract_sk_docs.py"),
-                           "--check"], capture_output=True, text=True, env=env)
-    out = (proc.stdout or "") + (proc.stderr or "")
-    if proc.returncode != 0:
-        problems.append("文档提取与 emuera.sk.doc 不一致：\n    "
-                        + "\n    ".join(l for l in out.strip().splitlines() if l.strip()))
-    elif "[SKIP]" in out:
-        print("[SKIP] 文档提取核对 —— %s" % out.strip().splitlines()[-1])
+    for script, label in (("extract_sk_docs.py", "文档提取"),
+                          ("sync_doc_rows.py", "文档补登记")):
+        proc = subprocess.run([sys.executable, os.path.join(docs_dir, script),
+                               "--check"], capture_output=True, text=True, env=env)
+        out = (proc.stdout or "") + (proc.stderr or "")
+        if proc.returncode != 0:
+            problems.append("%s不一致：\n    " % label
+                            + "\n    ".join(l for l in out.strip().splitlines() if l.strip()))
+        elif "[SKIP]" in out:
+            print("[SKIP] %s核对 —— %s" % (label, out.strip().splitlines()[-1]))
 
 
 def run(cli, game):

@@ -1,0 +1,19 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/MAP_MANAGE.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE 
+    PRINTFORML MAP「MyMap」の存否：{MAP_EXIST("MyMap")}
+    MAP_CREATE "MyMap"
+    PRINTSL RESULT ? "成功した" # "すでに存在している"
+    MAP_CREATE "MyMap"
+    PRINTSL RESULT ? "成功した" # "すでに存在している"
+
+    RESETDATA ; すべてのMAPが自動的に削除される
+
+    MAP_CREATE "MyMap"
+    PRINTSL RESULT ? "成功した" # "すでに存在している"
+    PRINTFORML MAP「MyMap」の存否：{MAP_EXIST("MyMap")}
+    MAP_RELEASE "MyMap"
+    PRINTFORML MAP「MyMap」の存否：{MAP_EXIST("MyMap")}
+
+    ONEINPUT

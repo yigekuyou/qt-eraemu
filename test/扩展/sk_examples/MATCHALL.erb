@@ -1,0 +1,16 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/MATCHALL.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    #DIM ARR, 10 = 1, 2, 3, 2, 5, 2, 7, 8, 2, 10
+    #DIM IDX, 10
+
+    ; カウントのみ
+    LOCAL = MATCHALL(ARR, 2)
+    PRINTFORML {LOCAL} 個の 2 が見つかりました
+
+    ; インデックスを IDX に出力
+    LOCAL = MATCHALL(ARR, 2, 0, 10, IDX)
+    FOR I, 0, LOCAL
+        PRINTFORML IDX:{I} = {IDX:I}
+    NEXT

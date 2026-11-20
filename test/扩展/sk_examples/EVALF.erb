@@ -1,0 +1,21 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/EVAL.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    LOCAL:0 = 10
+    LOCAL:1 = 20
+
+    ; 1. 通常の数学演算
+    PRINTFORML EVAL("LOCAL:0 + LOCAL:1 * 2") = {EVAL("LOCAL:0 + LOCAL:1 * 2")}
+
+    ; 2. 三項演算子を含む複雑なロジック
+    PRINTFORML EVAL("LOCAL:0 > 5 ? 100 # 50") = {EVAL("LOCAL:0 > 5 ? 100 # 50")}
+
+    ; 3. セーフフェイル機構（スペルミスの変数名、デフォルト値 -1 を返す）
+    PRINTFORML EVAL("LOOOOCAL:0 + 1", -1) = {EVAL("LOOOOCAL:0 + 1", -1)}
+
+    ; 4. 文字列の動的評価
+    LOCALS:0 = 剣士
+    PRINTFORML EVALS("\"職業は: \" + LOCALS:0") = %EVALS("\"職業は: \" + LOCALS:0", "不明")%
+
+    ONEINPUT

@@ -1,0 +1,21 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/TOINT.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE 
+#DIMS HOGES
+REPEAT 3
+SELECTCASE COUNT
+CASE 0
+HOGES = 123
+CASE 1
+HOGES = 一二三
+CASE 2
+HOGES = １２３
+ENDSELECT
+IF ISNUMERIC(HOGES)
+PRINTFORML 変数HOGESは数値型に変換可能です({TOINT(HOGES)})
+ELSE
+PRINTFORML 変数HOGESは数値型に変換できません(%HOGES%)
+ENDIF
+REND
+WAIT

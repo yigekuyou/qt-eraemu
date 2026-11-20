@@ -1,0 +1,16 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/MAP_OPERATION.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE 
+
+    MAP_CREATE "MyMap"
+    PRINTFORML 「MyMap」のサイズ：{MAP_SIZE("MyMap")}
+    MAP_SET "MyMap", "Id", "username"
+    MAP_SET "MyMap", "PassWord", "123456"
+    PRINTFORML ID：%MAP_GET("MyMap", "Id")% Password：%MAP_GET("MyMap", "PassWord")%
+    PRINTFORML Name?:{MAP_HAS("MyMap", "Name")}
+    PRINTFORML 「MyMap」のサイズ：{MAP_SIZE("MyMap")}
+    MAP_CLEAR "MyMap"
+    PRINTFORML 「MyMap」のサイズ：{MAP_SIZE("MyMap")}
+
+    ONEINPUT

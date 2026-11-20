@@ -1,0 +1,10 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/EXISTFILE.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE 
+    PRINT csv/VariableSize.csv: 存在
+    PRINTSL EXISTFILE("csv/VariableSize.csv") ? "する" # "しない"
+    PRINT erb/!@#$%^%^.txt: 存在
+    PRINTSL EXISTFILE("erb/!@#$%^%^.txt") ? "する" # "しない"
+
+    ONEINPUT

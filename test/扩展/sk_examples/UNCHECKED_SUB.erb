@@ -1,0 +1,13 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/UNCHECKED.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    ; 通常の加算（SafeArithmetic）：オーバーフロー時はクランプ
+    ; 9223372036854775807 + 1 → Long.MaxValue（クランプ、警告あり）
+
+    ; UNCHECKED_ADD：オーバーフロー時はラップアラウンド
+    ; 9223372036854775807 + 1 → -9223372036854775808（折り返し、警告なし）
+
+    ; ハッシュ計算での使用例
+    #DIM hash = 0
+    hash = UNCHECKED_ADD(hash, UNCHECKED_MUL(31, someValue))

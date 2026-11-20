@@ -1,0 +1,8 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/GGETPEN.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+GCREATE 0, 100, 100
+GSETPEN 0, 0xFF00FF00, 5
+
+PRINTFORMW Color:{GGETPEN(0)}(%CONVERT(GGETPEN(0), 16)%) Width:{GGETPENWIDTH(0)}

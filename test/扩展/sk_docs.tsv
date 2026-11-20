@@ -5,18 +5,191 @@
 #     / sig(erbapi 签名行) / example(sk_examples/ 下的落盘文件) / used(1=eratw 真在用)
 #     / skia(文档写明的 Skia 变更，类 C) / hint(该页 hint 原话)
 #name	page	icon	forms	args	returns	sig	example	used	skia	hint
+ACOS	MATH_EXTENSION	SK	func	int/float	int/float（同型）	int/float ACOS value	sk_examples/ACOS.erb	0		基本数学関数は命令・式中関数両方対応。三角関数・端数処理は式中関数のみ（式内で使用）。
+ARGLEN	ARGLEN	SK	-	なし	int	int ARGLEN	sk_examples/ARGLEN.erb	0		
+ARRAYMSORTEX	ARRAYMSORTEX	EM	both	string, ref string[](, int, int)	1	-	sk_examples/ARRAYMSORTEX.erb	0		命令、式中関数両方対応しています。
+ASIN	MATH_EXTENSION	SK	func	int/float	int/float（同型）	int/float ASIN value	sk_examples/ASIN.erb	0		基本数学関数は命令・式中関数両方対応。三角関数・端数処理は式中関数のみ（式内で使用）。
+ATAN	MATH_EXTENSION	SK	func	int/float	int/float（同型）	int/float ATAN value	sk_examples/ATAN.erb	0		基本数学関数は命令・式中関数両方対応。三角関数・端数処理は式中関数のみ（式内で使用）。
+AUDIO_BUS	AUDIO_BUS	SK	-	string, int, int, int	int	AUDIO_BUS Bus, Op, Value, DurMs		0		- `Bus` は `master` / `bgm` / `se` / `voice`。`bgm`/`se` は常時、`master`/`voice` は `audio.bus` が必要。 - `Op`: VOLUME=0 / MUTE=1 / STOP_ALL=2。 - `STOP_ALL` の `Value` は 
+AUDIO_BUS_QUERY	AUDIO_BUS_QUERY	SK	-	string, int	int	AUDIO_BUS_QUERY Bus, Field		0		- `Field`: VOLUME=0 / EFFECTIVE_VOLUME=1 / MUTE=2 / DUCK_DB=3 / VOICES=4。 - `DUCK_DB` は VM の意図値（十分の一 dB、120＝-12.0 dB）で、FE の回供に依存しない。 - `VOICES` は終態でない全インスタンス（旧 
+AUDIO_CTL	AUDIO_CTL	SK	-	int, int, any, int(, int, string)	int	AUDIO_CTL Handle, Op, Value, DurMs(, PreservePitch, Curve)		0		- `Op`: STOP=0 / PAUSE=1 / RESUME=2 / SEEK=3 / VOLUME=4 / FADE=5 / RATE=6 / PRIORITY=7 / LOOP=8。 - `SEEK` は `audio.transitions` が必要（無い場合は -2）。`FADE` は `DurMs` 必
+AUDIO_DUCK	AUDIO_DUCK	SK	-	string, string, int(, int, int)	int	AUDIO_DUCK SourceBus, TargetBus, DuckDb(, AttackMs, ReleaseMs)		0		- `SourceBus` / `TargetBus` は `bgm` / `se` / `voice`。`target=master` と `source=target` は -1。 - `DuckDb` は -80〜0 の整数 dB。0 はそのルールを無効化する。 - 複数ルールが同じ target に当たる場合は
+AUDIO_PLAY	AUDIO_PLAY	SK	-	string, string, int, int, int(, int, int, int, int, int, int, real)	int	AUDIO_PLAY MediaFile, Bus, Volume, Loop, FadeMs(, Priority, MaxInstances, Flags, CrossfadeFrom, CrossfadeMs, PreservePitch, Rate)		0		- ハンドルは 1 以上・単調増加・セッション内で再利用しない。0 は拒否。 - `Bus` は `bgm` / `se` / `voice`。`voice` は `audio.bus` が必要。`master` は不可。 - `Flags`: bit0=`AUDIO_FLAG_STEAL_NONE`(1)、bit1=
+AUDIO_QUERY	AUDIO_QUERY	SK	-	int, int	int	AUDIO_QUERY Handle, Field		0		- `Field`: STATE=0 / POS=1 / DUR=2 / RATE=3 / VOLUME=4 / EFFECTIVE_VOLUME=5 / PRIORITY=6 / STOLEN_BY=7 / PITCH_PRESERVED=8 / LATENCY=9 / BUS=10 / LOOP=11。 - `ST
 BGMCONTROL	SOUNDCONTROL	SK	func	int{, int, int}	int	int BGMCONTROL action {, speed, preservePitch}	sk_examples/BGMCONTROL.erb	1		すべて式中関数として使用します。 変速機能は SoundTouch ライブラリを使用しています。
+BINPUT	BINPUT	EE	func	(int, int, int)	int	BINPUT (defaultValue, AllowClick, CanSkip)		0		命令なので式中関数としては使用できません
+BINPUTS	BINPUT	EE	func	(string, int, int)	string	BINPUTS (defaultValue, AllowClick, CanSkip)		0		命令なので式中関数としては使用できません
+BITGET	BITARRAY	SK	both	ref int[], int	int	int BITGET arrayRef, idxID	sk_examples/BITGET.erb	0		命令、式中関数両方対応しています。
+BITINDEXOFFIRST	BITARRAY	SK	both	ref int[](, int)	int	int BITINDEXOFFIRST arrayRef{, val}	sk_examples/BITINDEXOFFIRST.erb	0		命令、式中関数両方対応しています。
 BITMAP_CACHE_ENABLE	BITMAP_CACHE_ENABLE	etc	both	int	void	BITMAP_CACHE_ENABLE bool		1	| 項目 | EM+EE | Skia版 | |:---|:---|:---| | `BITMAP_CACHE_ENABLE` | 式中関数（戻り値あり） | 命令（戻り値なし） | EM+EEでは式中関数として実装されていましたが、Skia版では命令に再実装されました。機能自体に変更はありません。	命令、式中関数両方対応しています。
+BITSET	BITARRAY	SK	both	ref int[], int(, int, int)	int	int BITSET arrayRef, idxID{, val, length}	sk_examples/BITSET.erb	0		命令、式中関数両方対応しています。
+BITTOGGLE	BITARRAY	SK	both	ref int[], int	int	int BITTOGGLE arrayRef, idxID	sk_examples/BITTOGGLE.erb	0		命令、式中関数両方対応しています。
+BREAKBUTTON	BREAKBUTTON	EE	func	()	無	BREAKBUTTON		0		命令なので式中関数としては使用できません。 引数はありません。
+CALLSHARP	CALLSHARP	etc	-	functionName	void¹	CALLSHARP funcName		0		
+CALLSTR	CALLSTR	SK	cmd	stringVariable	void¹	CALLSTR stringVariable	sk_examples/CALLSTR.erb	0		命令構文のみ対応しています。
+CEIL	MATH_EXTENSION	SK	func	int/float	int/float（同型）	int/float CEIL value	sk_examples/CEIL.erb	0		基本数学関数は命令・式中関数両方対応。三角関数・端数処理は式中関数のみ（式内で使用）。
+CLEARBGIMAGE	BACKGROUND	etc	cmd	なし	なし	CLEARBGIMAGE		0		
+CLEARIMAGELAYER	CLEARIMAGELAYER	SK	cmd	int	なし	CLEARIMAGELAYER depth	sk_examples/CLEARIMAGELAYER.erb	0		命令構文のみ対応しています。
+CLEARIMAGELAYER_ALL	CLEARIMAGELAYER	SK	cmd	なし	なし	CLEARIMAGELAYER_ALL	sk_examples/CLEARIMAGELAYER_ALL.erb	0		命令構文のみ対応しています。
+CLEARMEMORY	CLEARMEMORY	EE	both	void	int	int CLEARMEMORY	sk_examples/CLEARMEMORY.erb	0		命令、式中関数両方対応しています。 `LOADDATA`、`DELCHARA`、Emueraの再起動を行った後などに実行すると効果的ですが、それ以外の場面では大きな効果はありません
+COS	MATH_EXTENSION	SK	func	int/float	int/float（同型）	int/float COS angle	sk_examples/COS.erb	0		基本数学関数は命令・式中関数両方対応。三角関数・端数処理は式中関数のみ（式内で使用）。
 Chat	-	-	-			-		1		
 DISABLE_INPUT_MACRO	DISABLE_INPUT_MACRO	SK	-	なし	integer	int DISABLE_INPUT_MACRO		1		
+DT_CELL_GET	DT_CELL	EM	both	string, int, string(, int)	int	int DT_CELL_GET dataTableName, row, columnName(, asId)	sk_examples/DT_CELL_GET.erb	0		命令、式中関数両方対応しています。
+DT_CELL_GETF	DT_CELL	SK	both	string, int, string(, int)	float	float DT_CELL_GETF dataTableName, row, columnName(, asId)	sk_examples/DT_CELL_GETF.erb	0		命令、式中関数両方対応しています。
+DT_CELL_GETS	DT_CELL	EM	both	string, int, string(, int)	string	string DT_CELL_GETS dataTableName, row, columnName(, asId)	sk_examples/DT_CELL_GETS.erb	0		命令、式中関数両方対応しています。
+DT_CELL_ISNULL	DT_CELL	EM	both	string, int, string(, int)	int	int DT_CELL_ISNULL dataTableName, row, columnName(, asId)	sk_examples/DT_CELL_ISNULL.erb	0		命令、式中関数両方対応しています。
+DT_CELL_SET	DT_CELL	EM	both	string, int, string(, any, int)	int	int DT_CELL_SET dataTableName, row, columnName(, value, asId)	sk_examples/DT_CELL_SET.erb	0		命令、式中関数両方対応しています。
+DT_CLEAR	DT_MANAGE	EM	both	string	int	int DT_CLEAR dataTableName	sk_examples/DT_CLEAR.erb	0		命令、式中関数両方対応しています。
+DT_COLUMN_ADD	DT_COLUMN	EM	cmd	string, string(, any, int)	int	int DT_COLUMN_ADD dataTableName, columnName(, type, nullable)	sk_examples/DT_COLUMN_ADD.erb	0		命令、式中関数両方対応しています。`DT_COLUMN_OPTIONS`は命令のみです。
+DT_COLUMN_EXIST	DT_COLUMN	EM	cmd	string, string	int	int DT_COLUMN_EXIST dataTableName, columnName	sk_examples/DT_COLUMN_EXIST.erb	0		命令、式中関数両方対応しています。`DT_COLUMN_OPTIONS`は命令のみです。
+DT_COLUMN_LENGTH	DT_COLUMN	EM	cmd	string	int	int DT_COLUMN_LENGTH dataTableName	sk_examples/DT_COLUMN_LENGTH.erb	0		命令、式中関数両方対応しています。`DT_COLUMN_OPTIONS`は命令のみです。
+DT_COLUMN_NAMES	DT_COLUMN	EM	cmd	string(, ref string[])	int	int DT_COLUMN_NAMES dataTableName(, outputArray)	sk_examples/DT_COLUMN_NAMES.erb	0		命令、式中関数両方対応しています。`DT_COLUMN_OPTIONS`は命令のみです。
+DT_COLUMN_OPTIONS	DT_COLUMN	EM	cmd	string, string, keyword, any([,keyword, any] ...)	無し	int DT_COLUMN_OPTIONS dataTableName, columnName, option, optionValue([, option, optionValue] ...)	sk_examples/DT_COLUMN_OPTIONS.erb	0		命令、式中関数両方対応しています。`DT_COLUMN_OPTIONS`は命令のみです。
+DT_COLUMN_REMOVE	DT_COLUMN	EM	cmd	string, string	int	int DT_COLUMN_REMOVE dataTableName, columnName	sk_examples/DT_COLUMN_REMOVE.erb	0		命令、式中関数両方対応しています。`DT_COLUMN_OPTIONS`は命令のみです。
+DT_CREATE	DT_MANAGE	EM	both	string	int	int DT_CREATE dataTableName	sk_examples/DT_CREATE.erb	0		命令、式中関数両方対応しています。
+DT_EXIST	DT_MANAGE	EM	both	string	int	int DT_EXIST dataTableName	sk_examples/DT_EXIST.erb	0		命令、式中関数両方対応しています。
+DT_FROMXML	DT_SERIALIZATION	EM	both	string, string, string	int	-	sk_examples/DT_FROMXML.erb	0		命令、式中関数両方対応しています。
+DT_NOCASE	DT_MANAGE	EM	both	string, int	int	int DT_NOCASE dataTableName, ignoreCase	sk_examples/DT_NOCASE.erb	0		命令、式中関数両方対応しています。
+DT_RELEASE	DT_MANAGE	EM	both	string	1	-	sk_examples/DT_RELEASE.erb	0		命令、式中関数両方対応しています。
+DT_ROW_ADD	DT_ROW	EM	both	string([, string, any] ...)	int	-	sk_examples/DT_ROW_ADD.erb	0		命令、式中関数両方対応しています。
+DT_ROW_LENGTH	DT_ROW	EM	both	string	int	int DT_ROW_LENGTH dataTableName	sk_examples/DT_ROW_LENGTH.erb	0		命令、式中関数両方対応しています。
+DT_ROW_REMOVE	DT_ROW	EM	both	string, int	int	-	sk_examples/DT_ROW_REMOVE.erb	0		命令、式中関数両方対応しています。
+DT_ROW_SET	DT_ROW	EM	both	string, int, string, any([, string, any] ...)	int	-	sk_examples/DT_ROW_SET.erb	0		命令、式中関数両方対応しています。
+DT_SELECT	DT_SELECT	EM	both	string(, string, string, ref int[])	int	int DT_SELECT dataTableName(, filterExpression, sortRule, output)	sk_examples/DT_SELECT.erb	0		命令、式中関数両方対応しています。
+DT_TOXML	DT_SERIALIZATION	EM	both	string(, ref string)	string	-	sk_examples/DT_TOXML.erb	0		命令、式中関数両方対応しています。
 ENABLE_INPUT_MACRO	ENABLE_INPUT_MACRO	SK	-	なし	integer	int ENABLE_INPUT_MACRO		1		
+ENUMFILES	ENUMFILES	EM	both	string(, string, int)	int	int ENUMFILES dir, pattern, option	sk_examples/ENUMFILES.erb	0		命令、式中関数両方対応しています。
+ENUMFUNCBEGINSWITH	ENUMFUNC	EM	both	string	int	int ENUMFUNCBEGINSWITH keyword	sk_examples/ENUMFUNCBEGINSWITH.erb	0		命令、式中関数両方対応しています。
+ENUMFUNCENDSWITH	ENUMFUNC	EM	both	string	int	int ENUMFUNCENDSWITH keyword	sk_examples/ENUMFUNCENDSWITH.erb	0		命令、式中関数両方対応しています。
+ENUMFUNCWITH	ENUMFUNC	EM	both	string	int	int ENUMFUNCWITH keyword	sk_examples/ENUMFUNCWITH.erb	0		命令、式中関数両方対応しています。
+ENUMMACROBEGINSWITH	ENUMMACRO	EM	both	string	int	int ENUMMACROBEGINSWITH keyword	sk_examples/ENUMMACROBEGINSWITH.erb	0		命令、式中関数両方対応しています。
+ENUMMACROENDSWITH	ENUMMACRO	EM	both	string	int	int ENUMMACROENDSWITH keyword	sk_examples/ENUMMACROENDSWITH.erb	0		命令、式中関数両方対応しています。
+ENUMMACROWITH	ENUMMACRO	EM	both	string	int	int ENUMMACROWITH keyword	sk_examples/ENUMMACROWITH.erb	0		命令、式中関数両方対応しています。
+ENUMVARBEGINSWITH	ENUMVAR	EM	both	string	int	int ENUMVARBEGINSWITH keyword	sk_examples/ENUMVARBEGINSWITH.erb	0		命令、式中関数両方対応しています。
+ENUMVARENDSWITH	ENUMVAR	EM	both	string	int	int ENUMVARENDSWITH keyword	sk_examples/ENUMVARENDSWITH.erb	0		命令、式中関数両方対応しています。
+ENUMVARWITH	ENUMVAR	EM	both	string	int	int ENUMVARWITH keyword	sk_examples/ENUMVARWITH.erb	0		命令、式中関数両方対応しています。
+ERDNAME	ERDNAME	EE	both	variable, int(, int)	string	string ERDNAME variableName, index(, dimension)	sk_examples/ERDNAME.erb	0		命令、式中関数両方対応しています。
+EVAL	EVAL	SK	both	string(, int)	int	int EVAL expressionString{, defaultValue}	sk_examples/EVAL.erb	0		命令、式中関数両方対応しています。 命令構文： ``` EVAL "LOCAL + 10" EVALS "\"文字列結果\"" ``` 式中関数構文： ``` LOCAL = EVAL("LOCAL + 10") RESULTS:0 '= EVALS("\"文字列結果\"") ``` 式内の変数は**現在この関数を実行
+EVALF	EVAL	SK	both	string(, float)	float	float EVALF expressionString{, defaultValue}	sk_examples/EVALF.erb	0		命令、式中関数両方対応しています。 命令構文： ``` EVAL "LOCAL + 10" EVALS "\"文字列結果\"" ``` 式中関数構文： ``` LOCAL = EVAL("LOCAL + 10") RESULTS:0 '= EVALS("\"文字列結果\"") ``` 式内の変数は**現在この関数を実行
+EVALS	EVAL	SK	both	string(, string)	string	string EVALS expressionString{, defaultValue}	sk_examples/EVALS.erb	0		命令、式中関数両方対応しています。 命令構文： ``` EVAL "LOCAL + 10" EVALS "\"文字列結果\"" ``` 式中関数構文： ``` LOCAL = EVAL("LOCAL + 10") RESULTS:0 '= EVALS("\"文字列結果\"") ``` 式内の変数は**現在この関数を実行
+EXISTFILE	EXISTFILE	EM	both	string	int	int EXISTFILE relativePath	sk_examples/EXISTFILE.erb	0		命令、式中関数両方対応しています。
+EXISTFUNCTION	EXISTFUNCTION	EE	both	string	int	int EXISTFUNCTION funcName	sk_examples/EXISTFUNCTION.erb	0		命令、式中関数両方対応しています。
+EXISTMETH	EXISTMETH	etc	both	string	int	int EXISTMETH functionName		0		命令、式中関数両方対応しています。
+EXISTSIMAGELAYER	EXISTSIMAGELAYER	SK	both	int	int	int EXISTSIMAGELAYER(depth)	sk_examples/EXISTSIMAGELAYER.erb	0		命令、式中関数両方対応しています。
+EXISTSOUND	EXISTSOUND	EE	both	string	int	EXISTSOUND MediaFile		0		命令、式中関数両方対応しています。
+EXISTVAR	EXISTVAR	EM	both	string	int	int EXISTVAR varName	sk_examples/EXISTVAR.erb	0		命令、式中関数両方対応しています。
+FLOOR	MATH_EXTENSION	SK	func	int/float	int/float（同型）	int/float FLOOR value	sk_examples/FLOOR.erb	0		基本数学関数は命令・式中関数両方対応。三角関数・端数処理は式中関数のみ（式内で使用）。
+FLOWINPUT	FLOWINPUT	EE	both	int(, int, int, int)	void	FLOWINPUT default(, AllowLeftClick, AllowSkip, ForceSkip)		0		命令、式中関数両方対応しています
+FLOWINPUTS	FLOWINPUT	EE	both	int(, string)	void	FLOWINPUTS toggle(, default)		0		命令、式中関数両方対応しています
+FORCE_BEGIN	FORCE_BEGIN	EE	cmd	string	void	FORCE_BEGIN SystemFuncName	sk_examples/FORCE_BEGIN.erb	0		命令でのみ使用可能
+FORCE_QUIT	FORCE_QUIT	EE	cmd	void	void	FORCE_QUIT		0		命令としてのみ使用可能
+FORCE_QUIT_AND_RESTART	FORCE_QUIT_AND_RESTART	EE	cmd	void	void	FORCE_QUIT_AND_RESTART	sk_examples/FORCE_QUIT_AND_RESTART.erb	0		命令としてのみ使用可能 プレイヤーの入力待ちを挟まずに連続実行された場合は、ダイアログボックスで警告を出す
+GDASHSTYLE	GDASHSTYLE	EE	both	int, int, int	1	-	sk_examples/GDASHSTYLE.erb	0		命令、式中関数両方対応しています。
+GDRAWGWITHROTATE	GDRAWGWITHROTATE	EE	both	int, int, int(, int, int)	int	int GDRAWGWITHROTATE gID, destID, Angle(, x, y)	sk_examples/GDRAWGWITHROTATE.erb	0		命令、式中関数両方対応しています。
+GDRAWLINE	GDRAWLINE	EE	both	int, int, int, int, int	1	-	sk_examples/GDRAWLINE.erb	0		命令、式中関数両方対応しています。
+GDRAWTEXT	GDRAWTEXT	EE	both	int, string(, int, int)	int	int GDRAWTEXT gID, text(, x, y)	sk_examples/GDRAWTEXT.erb	0		命令、式中関数両方対応しています。
 GETANIMETIMER	SETANIMETIMER	SK	both	なし	int	int GETANIMETIMER		1	| 項目 | EM+EE | Skia版 | |:---|:---|:---| | `SETANIMETIMER` | 式中関数（戻り値: 常に`1`） | 命令（戻り値なし） | | `GETANIMETIMER` | ❌ 存在しない | ✅ 式中関数（現在のタイマー値を返す） | EM+EEでは`SETANIMETIMER`は式中関数として実装されており、`RESULT = SETANIMETIMER(100)`のように呼び出すことができました。Skia版では命令に再実装されたため、このような使い方はコンパイルエラーになります。	`SETANIMETIMER`は命令のみ対応。`GETANIMETIMER`は命令・式中関数の両方に対応しています。
+GETCSVNOBYCALLNAME	GETCSVNOBY	dotnet	both	string	int	GETCSVNOBYCALLNAME callname	sk_examples/GETCSVNOBYCALLNAME.erb	0		命令構文（`GETCSVNOBYNAME "絵夢 江良"`）と式構文（`LOCAL = GETCSVNOBYNAME("絵夢 江良")`）の両方に対応しています。命令として呼び出した場合、結果は `RESULT` に格納されます。検索は O(1) の計算量です。
+GETCSVNOBYMASTERNAME	GETCSVNOBY	dotnet	both	string	int	GETCSVNOBYMASTERNAME mastername	sk_examples/GETCSVNOBYMASTERNAME.erb	0		命令構文（`GETCSVNOBYNAME "絵夢 江良"`）と式構文（`LOCAL = GETCSVNOBYNAME("絵夢 江良")`）の両方に対応しています。命令として呼び出した場合、結果は `RESULT` に格納されます。検索は O(1) の計算量です。
+GETCSVNOBYNAME	GETCSVNOBY	dotnet	both	string	int	GETCSVNOBYNAME name	sk_examples/GETCSVNOBYNAME.erb	0		命令構文（`GETCSVNOBYNAME "絵夢 江良"`）と式構文（`LOCAL = GETCSVNOBYNAME("絵夢 江良")`）の両方に対応しています。命令として呼び出した場合、結果は `RESULT` に格納されます。検索は O(1) の計算量です。
+GETCSVNOBYNICKNAME	GETCSVNOBY	dotnet	both	string	int	GETCSVNOBYNICKNAME nickname	sk_examples/GETCSVNOBYNICKNAME.erb	0		命令構文（`GETCSVNOBYNAME "絵夢 江良"`）と式構文（`LOCAL = GETCSVNOBYNAME("絵夢 江良")`）の両方に対応しています。命令として呼び出した場合、結果は `RESULT` に格納されます。検索は O(1) の計算量です。
+GETDISPLAYLINE	GETDISPLAYLINE	EE	both	int	istring	string GETDISPLAYLINE lineNumber	sk_examples/GETDISPLAYLINE.erb	0		命令、式中関数両方対応しています。 表示行は配列で管理されているため、0からのスタートとなる。`LINECOUNT`変数でループを回すと全行取得できる 注意：`LINECOUNT`は論理行数、`GETDISPLAYLINE`は表示行インデックスであり、両者は整合しない場合がある。負数インデックスで下から直接カウントする
+GETDOINGFUNCTION	GETDOINGFUNCTION	EE	-	なし	string	string GETDOINGFUNCTION	sk_examples/GETDOINGFUNCTION.erb	0		
+GETLINEY	GETLINEY	SK	-	int	int	int GETLINEY(lineNo)	sk_examples/GETLINEY.erb	0		[`SETIMAGELAYER`](./SETIMAGELAYER.md)の画像をHTMLテキストフローと同じ行に配置する際に使用します。`GETLINEY(LINECOUNT)`で現在の行のY座標を取得し、`SETIMAGELAYER`の`y`引数に渡すことで、画像レイヤーとテキストを正確に配置できます。
+GETMEMORYUSAGE	-	-	-			-		0		
+GETMETH	GETMETH	etc	both	string(, int, argument...)	int	int GETMETH functionName(, defaultValue, argument...)		0		命令、式中関数両方対応しています。
+GETMETHF	GETMETH	SK	both	string(, float, argument...)	float	float GETMETHF functionName(, defaultValue, argument...)		0		命令、式中関数両方対応しています。
+GETMETHS	GETMETH	etc	both	string(, string, argument...)	string	-		0		命令、式中関数両方対応しています。
 GETPLATFORM	GETPLATFORM	SK	func	なし	int	int GETPLATFORM	sk_examples/GETPLATFORM.erb	1		ERBスクリプトでプラットフォームごとの条件分岐が可能になります。 例えば、モバイル環境でのみ特定の処理をスキップする場合に使用します。
 GETSOUNDORBGMINFO	SOUNDCONTROL	SK	func	int{, int}	int	int GETSOUNDORBGMINFO channelId {, infoType}	sk_examples/GETSOUNDORBGMINFO.erb	1		すべて式中関数として使用します。 変速機能は SoundTouch ライブラリを使用しています。
+GETTEXTBOX	TEXTBOX	EE	both	なし	string	string GETTEXTBOX		0		命令、式中関数両方対応しています。
+GETVAR	GETSETVAR	EM	both	string	int	int GETVAR varName	sk_examples/GETVAR.erb	0		命令、式中関数両方対応しています。
+GETVARF	GETSETVAR	SK	both	string	float	float GETVARF varName	sk_examples/GETVARF.erb	0		命令、式中関数両方対応しています。
+GETVARS	GETSETVAR	EM	both	string	string	string GETVARS varName	sk_examples/GETVARS.erb	0		命令、式中関数両方対応しています。
+GET_SKIA_QUALITY	SKIA_RENDER	SK	-	int	int	int GET_SKIA_QUALITY typeID	sk_examples/GET_SKIA_QUALITY.erb	0		`SET_TEXT_DRAWING_MODE`と`SET_SKIA_QUALITY`は命令専用。`GET_TEXT_DRAWING_MODE`と`GET_SKIA_QUALITY`は命令・式中関数両対応。
+GET_TEXT_DRAWING_MODE	SKIA_RENDER	SK	-	なし	int	int GET_TEXT_DRAWING_MODE	sk_examples/GET_TEXT_DRAWING_MODE.erb	0		`SET_TEXT_DRAWING_MODE`と`SET_SKIA_QUALITY`は命令専用。`GET_TEXT_DRAWING_MODE`と`GET_SKIA_QUALITY`は命令・式中関数両対応。
+GGETBRUSH	GGETBRUSH	EE	both	int	int	int GGETBRUSH gID	sk_examples/GGETBRUSH.erb	0		命令、式中関数両方対応しています。
+GGETFONT	GGETFONT	EE	both	int	string	string GGETFONT gID	sk_examples/GGETFONT.erb	0		命令、式中関数両方対応しています。
+GGETFONTSIZE	GGETFONTSIZE	EE	both	int	int	int GGETFONTSIZE gID	sk_examples/GGETFONTSIZE.erb	0		命令、式中関数両方対応しています。
+GGETFONTSTYLE	GGETFONTSTYLE	EE	both	int	int	int GGETFONTSTYLE gID	sk_examples/GGETFONTSTYLE.erb	0		命令、式中関数両方対応しています。
+GGETPEN	GGETPEN	EE	both	int	int	int GGETPEN gID	sk_examples/GGETPEN.erb	0		命令、式中関数両方対応しています。
+GGETPENWIDTH	GGETPENWIDTH	EE	both	int	int	int GGETPENWIDTH gID	sk_examples/GGETPENWIDTH.erb	0		命令、式中関数両方対応しています。
+GGETTEXTSIZE	GGETTEXTSIZE	EE	both	string, string, int(, int)	int, int	int GGETTEXTSIZE text, fontName, fontSize(, fontStyle)	sk_examples/GGETTEXTSIZE.erb	0		命令、式中関数両方に対応していますが、式中関数は別途RESULT:1を処理する必要があるため、命令としての使用を推奨します
+G_POLYGON_DRAW	G_POLYGON	dotnet	both	int	int	int G_POLYGON_DRAW gID	sk_examples/G_POLYGON_DRAW.erb	0		命令、式中関数両方対応しています。
+G_POLYGON_FILL	G_POLYGON	dotnet	both	int	int	int G_POLYGON_FILL gID	sk_examples/G_POLYGON_FILL.erb	0		命令、式中関数両方対応しています。
+G_POLYGON_POINT_ADD	G_POLYGON	dotnet	both	int, int, int	int	int G_POLYGON_POINT_ADD gID, x, y	sk_examples/G_POLYGON_POINT_ADD.erb	0		命令、式中関数両方対応しています。
+G_POLYGON_POINT_CLEAR	G_POLYGON	dotnet	both	int	int	int G_POLYGON_POINT_CLEAR gID	sk_examples/G_POLYGON_POINT_CLEAR.erb	0		命令、式中関数両方対応しています。
+HOTKEY_STATE	HOTKEY_STATE	etc	-	int(, int)	int	int HOTKEY_STATE keyCode(, state)		0		
+HOTKEY_STATE_INIT	HOTKEY_STATE	etc	-	int	int	int HOTKEY_STATE_INIT mode		0		
+HTML_PRINTC	HTML_PRINTC	SK	cmd	string {, int}	なし	HTML_PRINTC htmlString {, cellWidth}	sk_examples/HTML_PRINTC.erb	0		命令のみ対応しています。
+HTML_PRINTLC	HTML_PRINTC	SK	cmd	string {, int}	なし	HTML_PRINTLC htmlString {, cellWidth}	sk_examples/HTML_PRINTLC.erb	0		命令のみ対応しています。
+HTML_PRINT_ISLAND	HTML_PRINT_ISLAND	dotnet	cmd	string	なし	HTML_PRINT_ISLAND htmlStyleString		0		命令のみ対応しています。
+HTML_PRINT_ISLAND_CLEAR	HTML_PRINT_ISLAND	dotnet	cmd	string	なし	-		0		命令のみ対応しています。
+HTML_STRINGLEN	HTML_STRINGLEN	EM	both	string(, int)	int	int HTML_STRINGLEN html(, returnPixel)	sk_examples/HTML_STRINGLEN.erb	0		命令、式中関数両方対応しています。
+HTML_STRINGLINES	HTML_STRINGLINES	EM	both	string, int	int	int HTML_STRINGLINES html, width	sk_examples/HTML_STRINGLINES.erb	0		命令、式中関数両方対応しています。
+HTML_SUBSTRING	HTML_SUBSTRING	EM	both	string, int	string	int HTML_SUBSTRING html, width	sk_examples/HTML_SUBSTRING.erb	0		命令、式中関数両方対応しています。
+INPUTANY	INPUTANY	EE	func	無し	int / string	INPUTANY	sk_examples/INPUTANY.erb	0		命令なので式中関数としては使用できません
+ISDEFINED	ISDEFINED	EM	both	string	int	int ISDEFINED macroName	sk_examples/ISDEFINED.erb	0		命令、式中関数両方対応しています。
+ISPLAYINGBGM	SOUNDCONTROL	SK	func	なし	int	int ISPLAYINGBGM	sk_examples/ISPLAYINGBGM.erb	0		すべて式中関数として使用します。 変速機能は SoundTouch ライブラリを使用しています。
+ISPLAYINGSOUND	SOUNDCONTROL	SK	func	{int}	int	int ISPLAYINGSOUND {channelId}	sk_examples/ISPLAYINGSOUND.erb	0		すべて式中関数として使用します。 変速機能は SoundTouch ライブラリを使用しています。
+JUMPSTR	CALLSTR	SK	cmd	stringVariable	void¹	JUMPSTR stringVariable	sk_examples/JUMPSTR.erb	0		命令構文のみ対応しています。
+LOADDATA	LOADDATA	Emuera	cmd	int	なし	LOADDATA saveID		0		命令のみ対応しています。
+LOADTEXT	LOADTEXT	Emuera	both	int(, int, int)	string	LOADTEXT fileNo{, force_savdir, int force_UTF8} ; LOADTEXT filePath ; LOADTEXT 0		0		命令、式中関数両方対応しています。
+MAP_CLEAR	MAP_OPERATION	EM	both	string	int	int MAP_CLEAR mapName	sk_examples/MAP_CLEAR.erb	0		命令、式中関数両方対応しています。
+MAP_CREATE	MAP_MANAGE	EM	both	string	int	int MAP_CREATE mapName	sk_examples/MAP_CREATE.erb	0		命令、式中関数両方対応しています。
+MAP_EXIST	MAP_MANAGE	EM	both	string	int	int MAP_EXIST mapName	sk_examples/MAP_EXIST.erb	0		命令、式中関数両方対応しています。
+MAP_FINDKEY	MAP_ENHANCED	SK	both	string, string, string	string	string MAP_FINDKEY mapName, matchValue, mode	sk_examples/MAP_FINDKEY.erb	0		命令、式中関数両方対応しています。
+MAP_FROMSTRING	MAP_SERIALIZATION	SK	both	string, string(, string, string)	int	-	sk_examples/MAP_FROMSTRING.erb	0		命令、式中関数両方対応しています。
+MAP_FROMXML	MAP_SERIALIZATION	EM	both	string, string	int	-	sk_examples/MAP_FROMXML.erb	0		命令、式中関数両方対応しています。
+MAP_GET	MAP_OPERATION	EM	both	string, string	string	string MAP_GET mapName, key	sk_examples/MAP_GET.erb	0		命令、式中関数両方対応しています。
+MAP_GETKEYS	MAP_GETKEYS	EM	both	string	string	-	sk_examples/MAP_GETKEYS.erb	0		命令、式中関数両方対応しています。
+MAP_HAS	MAP_OPERATION	EM	both	string, string	int	int MAP_HAS mapName, key	sk_examples/MAP_HAS.erb	0		命令、式中関数両方対応しています。
+MAP_MERGE	MAP_ENHANCED	SK	both	string, string	int	int MAP_MERGE destMapName, srcMapName	sk_examples/MAP_MERGE.erb	0		命令、式中関数両方対応しています。
+MAP_RELEASE	MAP_MANAGE	EM	both	string	1	-	sk_examples/MAP_RELEASE.erb	0		命令、式中関数両方対応しています。
+MAP_REMOVE	MAP_OPERATION	EM	both	string, string	int	int MAP_REMOVE mapName, key	sk_examples/MAP_REMOVE.erb	0		命令、式中関数両方対応しています。
+MAP_REMOVEIF	MAP_ENHANCED	SK	both	string, string, string	int	int MAP_REMOVEIF mapName, matchValue, mode	sk_examples/MAP_REMOVEIF.erb	0		命令、式中関数両方対応しています。
+MAP_SET	MAP_OPERATION	EM	both	string, string, string	int	int MAP_SET mapName, key, value	sk_examples/MAP_SET.erb	0		命令、式中関数両方対応しています。
+MAP_SIZE	MAP_OPERATION	EM	both	string	int	int MAP_SIZE mapName	sk_examples/MAP_SIZE.erb	0		命令、式中関数両方対応しています。
+MAP_TOSTRING	MAP_SERIALIZATION	SK	both	string(, string, string)	string	-	sk_examples/MAP_TOSTRING.erb	0		命令、式中関数両方対応しています。
+MAP_TOXML	MAP_SERIALIZATION	EM	both	string	string	-	sk_examples/MAP_TOXML.erb	0		命令、式中関数両方対応しています。
+MAP_VALUES	MAP_GETKEYS	SK	both	string	string	-	sk_examples/MAP_VALUES.erb	0		命令、式中関数両方対応しています。
+MATCHALL	MATCHALL	dotnet	both	variable, any(, int, int, variable)	int	MATCHALL var, value[, beg, end[, outArr]]	sk_examples/MATCHALL.erb	0		命令構文（`MATCHALL ARR, 2`）と式構文（`LOCAL = MATCHALL(ARR, 2)`）の両方に対応しています。命令として呼び出した場合、結果は `RESULT` に格納されます。[MATCH](MATCH.md) とは異なり、MATCHALL はすべての一致位置を返します。 `MATCHALL`
+MATCHALLEX	MATCHALL	dotnet	both	string, any(, int, int, variable)	int	MATCHALLEX "varName", value[, beg, end[, outArr]]	sk_examples/MATCHALLEX.erb	0		命令構文（`MATCHALL ARR, 2`）と式構文（`LOCAL = MATCHALL(ARR, 2)`）の両方に対応しています。命令として呼び出した場合、結果は `RESULT` に格納されます。[MATCH](MATCH.md) とは異なり、MATCHALL はすべての一致位置を返します。 `MATCHALL`
+MOUSEB	MOUSEB	EE	-	なし	string	string MOUSEB		0		式中関数対応 AWAITと組み合わせて使う 実行時点では`INPUT`か`INPUTS`か確定していないため、文字列型で返される
+MOVETEXTBOX	TEXTBOX	EM	both	int, int, int	1	-		0		命令、式中関数両方対応しています。
 ModelSet	-	-	-			-		1		
+OUTPUTLOG	OUTPUTLOG	Emuera	cmd	(string)	なし	OUTPUTLOG (filePath)		0		命令のみ対応しています。
+PLAYBGM	PLAYBGM	EE	cmd	string	void	PLAYBGM MediaFile		0		命令としてのみ使用可能 最大10個の音声ファイルを同時再生可能 WMPLibを使用しているため、WMPで再生できる形式に対応
+PLAYSOUND	PLAYSOUND	EE	cmd	string	void	PLAYSOUND MediaFile		0		命令としてのみ使用可能 最大10個の音声ファイルを同時再生可能 WMPLibを使用しているため、WMPで再生できる形式に対応
+PRINTFORMN	-	-	-			-		0		
+PRINTFORMSN	-	-	-			-		0		
+PRINTN	-	-	-			-		0		
+PRINTSN	-	-	-			-		0		
+PRINTVN	-	-	-			-		0		
+PRINT_IMG	PRINT_IMG	Emuera	cmd	string	なし	PRINT_IMG spriteName ; PRINT_IMG spriteName, width, height, ypos ; PRINT_IMG spriteName, spriteNameBack, width, height, ypos ; PRINT_IMG spriteName, spriteNameBack, colorMatrix, width, height, ypos		0		命令のみ対応しています。
+QUIT_AND_RESTART	QUIT_AND_RESTART	EE	func	void	void	QUIT_AND_RESTART		0		命令なので式中関数としては使用できません
+REGEXPMATCH	REGEXPMATCH	EM	both	string, string(, int)	int	-	sk_examples/REGEXPMATCH.erb	0		命令、式中関数両方対応しています。
+REMOVEBGIMAGE	BACKGROUND	etc	cmd	string	なし	REMOVEBGIMAGE resourceName		0		
+RESUMETEXTBOX	TEXTBOX	EM	both	なし	1	-		0		命令、式中関数両方対応しています。
 ROUND	MATH_EXTENSION	SK	func	int/float	int/float（同型）	int/float ROUND value	sk_examples/ROUND.erb	1		基本数学関数は命令・式中関数両方対応。三角関数・端数処理は式中関数のみ（式内で使用）。
+SAVEDATA	SAVEDATA	Emuera	cmd	int, string	なし	SAVEDATA saveID, saveInfo ; SAVEDATA 14, STR:0 ; SAVEDATA 15, RESULTS:0 + " " + @"{DAY+1}日目"		0		命令のみ対応しています。
+SAVETEXT	SAVETEXT	Emuera	both	string, int(, int, int)	int	int SAVETEXT text, fileNo(, forceSavdir, forceUTF8) ; int SAVETEXT text, filePath ; SAVETEXT "Hello", 0 ; SAVETEXT "設定データ", "plugins/config.json" ; SAVETEXT "ログ", "log/output.txt"		0		命令、式中関数両方対応しています。
 SEQUENCEINPUT	SEQUENCEINPUT	SK	both	string	integer	int SEQUENCEINPUT inputString		1		命令、式中関数両方対応しています。
+SETBGIMAGE	BACKGROUND	etc	cmd	string(, int, int)	なし	SETBGIMAGE resourceName(, depth, opacity)		0		
+SETBGMVOLUME	SETBGMVOLUME	EE	cmd	int	void	SETBGMVOLUME int(0～100)		0		命令としてのみ使用可能
+SETIMAGELAYER	SETIMAGELAYER	SK	cmd	str, int, int, int, int, int, int, var, int	なし	SETIMAGELAYER spriteName, depth(, x, y, width, height, opacity, colorMatrix, followScroll)	sk_examples/SETIMAGELAYER.erb	0		命令構文のみ対応しています。
 SETIMAGELAYERL	SETIMAGELAYERL	SK	cmd	str, int, int, int, int, int, int, var	なし	SETIMAGELAYERL spriteName, depth(, xpos, ypos, width, height, opacity, colorMatrix)	sk_examples/SETIMAGELAYERL.erb	1		HTML imgと同じ位置にレイヤーを配置したい場合、`SETIMAGELAYERL`で`xpos=0, ypos=0`を設定するだけでよく、手動で`GETLINEY`を計算したり`ShapePositionShift`を補正したりする必要はありません。
+SETSOUNDVOLUME	SETSOUNDVOLUME	EE	cmd	int	void	SETSOUNDVOLUME int(0～100)		0		命令としてのみ使用可能
+SETTEXTBOX	TEXTBOX	EE	both	string	1	-		0		命令、式中関数両方対応しています。
+SETVAR	GETSETVAR	EM	both	string, any	1	-	sk_examples/SETVAR.erb	0		命令、式中関数両方対応しています。
+SET_SKIA_QUALITY	SKIA_RENDER	SK	-	int(, int, int)	int	SET_SKIA_QUALITY qualityID{, hintingID, edgingID}	sk_examples/SET_SKIA_QUALITY.erb	0		`SET_TEXT_DRAWING_MODE`と`SET_SKIA_QUALITY`は命令専用。`GET_TEXT_DRAWING_MODE`と`GET_SKIA_QUALITY`は命令・式中関数両対応。
+SET_TEXT_DRAWING_MODE	SKIA_RENDER	SK	-	int	int	SET_TEXT_DRAWING_MODE modeID	sk_examples/SET_TEXT_DRAWING_MODE.erb	0		`SET_TEXT_DRAWING_MODE`と`SET_SKIA_QUALITY`は命令専用。`GET_TEXT_DRAWING_MODE`と`GET_SKIA_QUALITY`は命令・式中関数両対応。
+SIN	MATH_EXTENSION	SK	func	int/float	int/float（同型）	int/float SIN angle	sk_examples/SIN.erb	0		基本数学関数は命令・式中関数両方対応。三角関数・端数処理は式中関数のみ（式内で使用）。
+SKIPLOG	SKIPLOG	EE	cmd	int	void	SKIPLOG bool		0		命令としてのみ使用可能
+SOUNDCONTROL	SOUNDCONTROL	SK	func	int, int{, int, int}	int	int SOUNDCONTROL channelId, action {, speed, preservePitch}	sk_examples/SOUNDCONTROL.erb	0		すべて式中関数として使用します。 変速機能は SoundTouch ライブラリを使用しています。
+SPRITECREATEFROMFILE	SPRITECREATEFROMFILE	SK	both	string, string(, int, int, int, int)	int	int SPRITECREATEFROMFILE spriteName, filePath(, x, y, width, height)	sk_examples/SPRITECREATEFROMFILE.erb	0		命令、式中関数両方対応しています。
+SPRITEDISPOSEALL	SPRITEDISPOSEALL	EE	both	int	int	int SPRITEDISPOSEALL, containCsvSprite	sk_examples/SPRITEDISPOSEALL.erb	0		命令、式中関数両方対応しています。
 SQL_CONNECT	SQL_CONNECT	SK	both	string(, string)	int	int SQL_CONNECT dbName(, connectionString)	sk_examples/SQL_CONNECT.erb	1		命令、式中関数両方対応しています。
 SQL_CONNECTION_OPEN	SQL_CONNECT	dotnet	both	string	int	int SQL_CONNECTION_OPEN name	sk_examples/SQL_CONNECTION_OPEN.erb	0		命令、式中関数両方対応しています。
 SQL_DISCONNECT	SQL_CONNECT	SK	both	string	int	int SQL_DISCONNECT dbName	sk_examples/SQL_DISCONNECT.erb	0		命令、式中関数両方対応しています。
@@ -42,9 +215,49 @@ SQL_READER_GET_LONG	SQL_READER	dotnet	both	int, int	int	int SQL_READER_GET_LONG 
 SQL_READER_GET_STRING	SQL_READER	dotnet	both	int, int	string	str SQL_READER_GET_STRING readerId, columnIndex	sk_examples/SQL_READER_GET_STRING.erb	1		命令、式中関数両方対応しています。
 SQL_READER_ISNULL	SQL_READER	dotnet	both	int, int	int	int SQL_READER_ISNULL readerId, columnIndex	sk_examples/SQL_READER_ISNULL.erb	1		命令、式中関数両方対応しています。
 SQL_READER_READ	SQL_READER	dotnet	both	int	int	int SQL_READER_READ readerId	sk_examples/SQL_READER_READ.erb	1		命令、式中関数両方対応しています。
+STOPBGM	STOPBGM	EE	cmd	void	void	STOPBGM		0		命令としてのみ使用可能
+STOPSOUND	STOPSOUND	EE	cmd	void	void	STOPSOUND		0		命令としてのみ使用可能
+STRICT_FONT_FALLBACK	STRICT_FONT_FALLBACK	SK	both	int	void	STRICT_FONT_FALLBACK value	sk_examples/STRICT_FONT_FALLBACK.erb	0		命令、式中関数両方対応しています。
+TAN	MATH_EXTENSION	SK	func	int/float	int/float（同型）	int/float TAN angle	sk_examples/TAN.erb	0		基本数学関数は命令・式中関数両方対応。三角関数・端数処理は式中関数のみ（式内で使用）。
 TEXT_BGC_OFF	TEXT_BGC	SK	cmd	なし	void	TEXT_BGC_OFF	sk_examples/TEXT_BGC_OFF.erb	1		
 TEXT_BGC_ON	TEXT_BGC	SK	cmd	int, int, int, int	void	TEXT_BGC_ON R, G, B, Alpha%	sk_examples/TEXT_BGC_ON.erb	1		
 TINPUTNF	TINPUTNF	Emuera	cmd	int, int(, int, string, int)	int	TINPUTNF timeLimit, defaultValue(, displayTimeRemain, timeOverMessage, allowClick)		1		命令のみ対応しています。
 TINPUTSNF	TINPUTNF	Emuera	cmd	int, int(, int, string, int)	string	TINPUTSNF timeLimit, defaultValue(, displayTimeRemain, timeOverMessage, allowClick)		1		命令のみ対応しています。
+TOFLOAT	TOINT	SK	both	string	float	float TOFLOAT string	sk_examples/TOFLOAT.erb	0		命令、式中関数両方対応しています。
+TOOLTIP_CUSTOM	TOOLTIP_EXTENSION	EE	cmd	int		TOOLTIP_CUSTOM bool	sk_examples/TOOLTIP_CUSTOM.erb	0		命令のみの機能です
+TOOLTIP_FORMAT	TOOLTIP_EXTENSION	EE	cmd	int		TOOLTIP_FORMAT formatFlags	sk_examples/TOOLTIP_FORMAT.erb	0		命令のみの機能です
+TOOLTIP_SETFONT	TOOLTIP_EXTENSION	EE	cmd	string		TOOLTIP_SETFONT fontName	sk_examples/TOOLTIP_SETFONT.erb	0		命令のみの機能です
+TOOLTIP_SETFONTSIZE	TOOLTIP_EXTENSION	EE	cmd	int		TOOLTIP_SETFONTSIZE fontSize	sk_examples/TOOLTIP_SETFONTSIZE.erb	0		命令のみの機能です
+TOSTRF	TOSTR	SK	both	float{, option}	string	string TOSTRF float, option	sk_examples/TOSTRF.erb	0		命令、式中関数両方対応しています。
+TRYCALLF	TRYCALLF	EE	cmd	string	void¹	TRYCALLF funcName	sk_examples/TRYCALLF.erb	0		命令のみの機能となります。
+TRYCALLFORMF	TRYCALLFORMF	EE	cmd	string	void¹	TRYCALLFORMF funcName	sk_examples/TRYCALLFORMF.erb	0		命令のみの機能となります。
+TRYCALLSTR	CALLSTR	SK	cmd	stringVariable	void¹	TRYCALLSTR stringVariable	sk_examples/TRYCALLSTR.erb	0		命令構文のみ対応しています。
+TRYCCALLSTR	CALLSTR	SK	cmd	stringVariable	void¹	TRYCCALLSTR stringVariable	sk_examples/TRYCCALLSTR.erb	0		命令構文のみ対応しています。
+TRYCJUMPSTR	CALLSTR	SK	cmd	stringVariable	void¹	TRYCJUMPSTR stringVariable	sk_examples/TRYCJUMPSTR.erb	0		命令構文のみ対応しています。
+TRYJUMPSTR	CALLSTR	SK	cmd	stringVariable	void¹	TRYJUMPSTR stringVariable	sk_examples/TRYJUMPSTR.erb	0		命令構文のみ対応しています。
 UNCHECKED_ADD	UNCHECKED	SK	-	int, int	int	int UNCHECKED_ADD a, b	sk_examples/UNCHECKED_ADD.erb	1		
 UNCHECKED_MUL	UNCHECKED	SK	-	int, int	int	int UNCHECKED_MUL a, b	sk_examples/UNCHECKED_MUL.erb	1		
+UNCHECKED_NEG	UNCHECKED	SK	-	int	int	int UNCHECKED_NEG a	sk_examples/UNCHECKED_NEG.erb	0		
+UNCHECKED_SUB	UNCHECKED	SK	-	int, int	int	int UNCHECKED_SUB a, b	sk_examples/UNCHECKED_SUB.erb	0		
+UPDATECHECK	UPDATECHECK	EE	-	void	int	UPDATECHECK	sk_examples/UPDATECHECK.erb	0		命令としてのみ使用可能
+VARI	VAR	dotnet	cmd	string(, int)	なし	VARI variableName = intValue ; VARI variableName(, arraySize) ; VARI ANSWER = 42 ; VARI INTEGER, 3		0		命令のみ対応しています。
+VARS	VAR	dotnet	cmd	string(, int)	なし	VARS variableName = strValue ; VARS variableName(, arraySize) ; VARS QUESTION = "生命、宇宙、そして万物についての究極の疑問の答え"		0		命令のみ対応しています。
+VARSETEX	VARSETEX	EM	both	string, any(, int, int, int)	1	-	sk_examples/VARSETEX.erb	0		命令、式中関数両方対応しています。
+XML_ADDATTRIBUTE	XML_ADDATTRIBUTE	EM	both	int, string, string(, string, int, int)	int	-	sk_examples/XML_ADDATTRIBUTE.erb	0		命令、式中関数両方対応しています。
+XML_ADDATTRIBUTE_BYNAME	XML_ADDATTRIBUTE	EM	both	string, string, string(, string, int, int)	int	-	sk_examples/XML_ADDATTRIBUTE_BYNAME.erb	0		命令、式中関数両方対応しています。
+XML_ADDNODE	XML_ADDNODE	EM	both	int, string, string(, int, int)	int	-	sk_examples/XML_ADDNODE.erb	0		命令、式中関数両方対応しています。
+XML_ADDNODE_BYNAME	XML_ADDNODE	EM	both	string, string, string(, int, int)	int	-	sk_examples/XML_ADDNODE_BYNAME.erb	0		命令、式中関数両方対応しています。
+XML_DOCUMENT	XML_MANAGE	EM	both	any, string	int	int XML_DOCUMENT xmlId, xmlContent	sk_examples/XML_DOCUMENT.erb	0		命令、式中関数両方対応しています。
+XML_EXIST	XML_MANAGE	EM	both	any	int	int XML_EXIST xmlId	sk_examples/XML_EXIST.erb	0		命令、式中関数両方対応しています。
+XML_GET	XML_GET	EM	both	any, string(, int, int)	int	-	sk_examples/XML_GET.erb	0		命令、式中関数両方対応しています。
+XML_GET_BYNAME	XML_GET	EM	both	string, string(, int, int)	int	-	sk_examples/XML_GET_BYNAME.erb	0		命令、式中関数両方対応しています。
+XML_RELEASE	XML_MANAGE	EM	both	any	1	-	sk_examples/XML_RELEASE.erb	0		命令、式中関数両方対応しています。
+XML_REMOVEATTRIBUTE	XML_REMOVEATTRIBUTE	EM	both	int, string(, int)	int	-	sk_examples/XML_REMOVEATTRIBUTE.erb	0		命令、式中関数両方対応しています。
+XML_REMOVEATTRIBUTE_BYNAME	XML_REMOVEATTRIBUTE	EM	both	string, string(, int)	int	-	sk_examples/XML_REMOVEATTRIBUTE_BYNAME.erb	0		命令、式中関数両方対応しています。
+XML_REMOVENODE	XML_REMOVENODE	EM	both	int, string(, int)	int	-	sk_examples/XML_REMOVENODE.erb	0		命令、式中関数両方対応しています。
+XML_REMOVENODE_BYNAME	XML_REMOVENODE	EM	both	string, string(, int)	int	-	sk_examples/XML_REMOVENODE_BYNAME.erb	0		命令、式中関数両方対応しています。
+XML_REPLACE	XML_REPLACE	EM	both	any, string	int	-	sk_examples/XML_REPLACE.erb	0		命令、式中関数両方対応しています。
+XML_REPLACE_BYNAME	XML_REPLACE	EM	both	string, string, string(, int)	int	-	sk_examples/XML_REPLACE_BYNAME.erb	0		命令、式中関数両方対応しています。
+XML_SET	XML_SET	EM	both	int, string, string(, int, int)	int	-	sk_examples/XML_SET.erb	0		命令、式中関数両方対応しています。
+XML_SET_BYNAME	XML_SET	EM	both	string, string, string(, int, int)	int	-	sk_examples/XML_SET_BYNAME.erb	0		命令、式中関数両方対応しています。
+XML_TOSTR	XML_TOSTR	EM	both	any	string	string XML_TOSTR xmlId	sk_examples/XML_TOSTR.erb	0		命令、式中関数両方対応しています。

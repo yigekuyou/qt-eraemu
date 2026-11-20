@@ -1,0 +1,8 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/STRICT_FONT_FALLBACK.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+; 厳格モードを有効化（フォールバックなし）
+STRICT_FONT_FALLBACK 1
+PRINTL このテキストはフォールバックしません
+; 厳格モードを無効化（デフォルトのフォールバック動作）
+STRICT_FONT_FALLBACK 0

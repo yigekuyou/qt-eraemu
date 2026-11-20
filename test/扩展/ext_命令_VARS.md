@@ -1,0 +1,53 @@
+# VARS
+
+> 来源范围：本文说的是**本移植**（`src/eraengine`）的状态。语义分两层写：
+> **文档记载**（`emuera.sk.doc` 的 Reference 页，权威）与**调用点观察**（`/tmp/logs/eratw-sub-modding` 的真实 ERB，说的是这个游戏怎么用）。
+> 两层冲突时以文档为准，冲突本身写进「备注」—— 四棵 C# 参考树里都没有实现，所以没有源码可对，只能这样摆事实。
+
+- **类别**：命令
+- **形态**：命令
+- **归属**：dotnet 版新增（类 A'：`emuera.sk.doc` 标 Icondotnet，蛇版之外的另一条来源）
+- **签名**：
+  - `VARS variableName = strValue`（文档签名，返回 `なし`）
+  - `VARS variableName(, arraySize)`（文档签名，返回 `なし`）
+  - `VARS QUESTION = "生命、宇宙、そして万物についての究極の疑問の答え"`（文档签名，返回 `なし`）
+- **文档来源**：`emuera.sk.doc` 有专页 `docs/Reference/VAR.md`（dotnet 版（Icondotnet））—— 签名/参数/返回/形态以它为准。
+  `test/data/{commands,functions}/` 未收录（`emuera.em` 等四棵 C# 树无实现，无源码可引）。
+- **登记**：kind=cmd hits=0 first_site=doc:Reference/VAR.md in_scene=0 status=ok
+- **测试**：**不在场景里调用** —— 文档记载（VAR.md）；eratw 零调用。只在本表登记，结算时打 `[SKIP]`。
+
+## 语义
+
+### 文档记载（emuera.sk.doc）
+
+- **出处**：`emuera.sk.doc` → `docs/Reference/VAR.md`（dotnet 版（Icondotnet））
+- **文档签名**：`VARS variableName = strValue`
+- **文档签名**：`VARS variableName(, arraySize)`
+- **文档签名**：`VARS QUESTION = "生命、宇宙、そして万物についての究極の疑問の答え"`
+- **文档参数**：`string(, int)` → 返回 `なし`
+- **文档形态**：仅命令（hint 原话：「命令のみ対応しています。」）
+
+### 调用点观察（eratw 真实 ERB）
+
+- 真实目录里**一次都没调用过** —— 这一篇的存在理由是「同一族里缺的那几个」：只看 eratw 的命中数会漏，实现时必须一起补。
+
+## 用法
+
+本移植**已实现**这个名字（核心名表 / 扩展注册表里有它），但**没写过运行期断言**；下面的写法取自 `emuera.sk.doc` 的签名与示例。要钉住行为得先写进 `test/扩展/ext_calls.tsv`、重跑 `gen_ext_scene.py`，再在场景里断言返回值。
+
+**没有可引的写法。** 该文档页没有 `!!! example` 块，eratw 真实目录也零调用 —— 硬编一段「示例」就是编造。要补证据时：先把一行调用写进 `test/扩展/ext_calls.tsv`，重跑 `gen_ext_scene.py`，本篇的「用法」就会多出「最小调用（场景里的那一行）」一节。
+
+## 源码实现
+
+- 本移植（`src/eraengine`）：**已注册**（`rg -w VARS src/eraengine` 有登记点）；本篇不抄指令地址，语义以「文档记载」为准。
+- 运行期断言：**没有**（`in_scene=0`，场景 6 里没有它的调用行）——这一篇是**语义记录**，不是行为证据。
+
+```text
+状态：已实现（ok）—— 缺的是运行期证据
+补证据顺序：写进 ext_calls.tsv → 重跑 gen_ext_scene.py → 场景里断言返回值 → 出错再回来改本篇
+```
+
+## 备注
+- eratw 真实目录**零调用** —— 它是 `emuera.sk.doc` 里与 eratw 在用名字同页、同族的成员，登记进表是为了让「SQL 族要么整族补、要么整族不补」这条判断可执行。
+- 文档图标 `Icondotnet`：**不是蛇版私有**，别按「作者自己加的」处理。
+- 文档没写的部分（错误码、越界、重复调用）在本篇里明确标「文档没写」，不是漏抄 —— 实现前若要定这些，得自己立规矩并写进 `test/data/`。

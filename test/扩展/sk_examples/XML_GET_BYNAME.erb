@@ -1,0 +1,21 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/XML_GET.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    #DIMS xml = "<test><dir readonly='false'><file name='A.txt'>InnerText内容A</file></dir><file name='B.txt'>InnerText内容B</file></test>"
+    #DIMS nodes, 10
+    XML_DOCUMENT 0, xml
+
+    ; 直接文字列から探索
+    PRINTFORML 結果数：{XML_GET(xml, "/test//file", 1, 3)}
+    PRINTFORML InnerXml(1)：%RESULTS:0%
+    PRINTFORML InnerXml(2)：%RESULTS:1%
+
+    ; XmlDocumentから探索
+    PRINTFORML 結果数：{XML_GET(0, "/test//file/@name", 1)}
+    PRINTFORML Value(1)：%RESULTS:0%
+    PRINTFORML Value(2)：%RESULTS:1%
+    PRINTFORML 結果数：{XML_GET(0, "/test/dir/*[1]", nodes, 1)}
+    PRINTFORML InnerText：%nodes:0%
+
+    ONEINPUT

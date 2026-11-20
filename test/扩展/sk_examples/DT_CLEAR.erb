@@ -1,0 +1,39 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/DT_MANAGE.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE 
+    PRINTFORML DataTable「db」の存否：{DT_EXIST("db")}
+    DT_CREATE "db"
+    PRINTSL RESULT ? "成功した" # "すでに存在している"
+    DT_CREATE "db"
+    PRINTSL RESULT ? "成功した" # "すでに存在している"
+
+    CALL GEN_DB_DATA
+    
+    PRINTFORML DataTable「db」のデータ数：{DT_ROW_LENGTH("db")}行ｘ{DT_COLUMN_LENGTH("db")}列
+    PRINTFORML 「name」の頭文字が「n」の列の数：{DT_SELECT("db", "name LIKE 'n%'")}
+    DT_NOCASE "db", 1
+    PRINTFORML 「name」の頭文字が「n」の列の数：{DT_SELECT("db", "name LIKE 'n%'")}
+    DT_CLEAR "db"
+    PRINTFORML DataTable「db」のデータ数：{DT_ROW_LENGTH("db")}行ｘ{DT_COLUMN_LENGTH("db")}列
+
+    RESETDATA ; すべてのDataTableが自動的に削除される
+
+    DT_CREATE "db"
+    PRINTSL RESULT ? "成功した" # "すでに存在している"
+    PRINTFORML DataTable「db」の存否：{DT_EXIST("db")}
+    DT_RELEASE "db"
+    PRINTFORML DataTable「db」の存否：{DT_EXIST("db")}
+
+    ONEINPUT
+
+@GEN_DB_DATA
+    DT_COLUMN_ADD "db", "name"
+    DT_COLUMN_ADD "db", "height", "int16"
+    DT_COLUMN_ADD "db", "age", "int16"
+
+    DT_ROW_ADD "db", "name", "Name1", "age", 11, "height", 132
+    DT_ROW_ADD "db", "name", "Name2", "age", 21, "height", 164
+    DT_ROW_ADD "db", "name", "Name3", "age", 18, "height", 159
+    DT_ROW_ADD "db", "name", "Name4", "age", 33, "height", 180
+    DT_ROW_ADD "db", "name", "Name5", "age", 18, "height", 172

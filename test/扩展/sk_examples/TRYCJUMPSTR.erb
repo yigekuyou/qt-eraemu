@@ -1,0 +1,18 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/CALLSTR.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    #DIMS DYNAMIC COMMAND
+    ; 動的に呼び出し文字列を構築
+    COMMAND '= "TEST_FUNC" + "(100, 200)"
+    CALLSTR COMMAND
+
+    ; 引数を含む文字列を直接渡す
+    LOCALS = SHOW_STATUS, 1, "READY"
+    TRYCALLSTR LOCALS
+
+@TEST_FUNC(ARG:0, ARG:1)
+    PRINTFORML 受信した引数: {ARG:0} と {ARG:1}
+
+@SHOW_STATUS(ARG, ARGS)
+    PRINTFORML ID:{ARG} モード:%ARGS%

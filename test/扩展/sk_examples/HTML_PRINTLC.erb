@@ -1,0 +1,15 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/HTML_PRINTC.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    ; 右揃えでHTML描画
+    HTML_PRINTC "<b>右揃えテキスト</b>"
+
+    ; 左揃えでHTML描画
+    HTML_PRINTLC "<b>左揃えテキスト</b>"
+
+    ; セル幅を指定（200ピクセル）
+    HTML_PRINTC "<b>右揃えテキスト</b>", 200
+
+    ; 通常のHTML_PRINT（ALIGNMENT設定に従う）
+    HTML_PRINT "<b>デフォルト配置</b>"

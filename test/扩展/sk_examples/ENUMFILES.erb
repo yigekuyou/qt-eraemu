@@ -1,0 +1,21 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/ENUMFILES.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    #DIM i
+    #DIM total
+
+    total = ENUMFILES("csv")
+    PRINTFORML 全ファイル数（サブフォルダを除く）：{total}
+    FOR i, 0, total
+        PRINTSL RESULTS:i
+    NEXT
+    PRINTL
+
+    total = ENUMFILES("csv", "*.csv", 1)
+    PRINTFORML CSVファイル数：{total}
+    FOR i, 0, total
+        PRINTSL RESULTS:i
+    NEXT
+
+    ONEINPUT

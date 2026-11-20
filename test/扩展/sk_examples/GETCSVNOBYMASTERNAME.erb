@@ -1,0 +1,6 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/GETCSVNOBY.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    LOCAL = GETCSVNOBYNAME("絵夢 江良")
+    PRINTFORMW 番号={LOCAL} 呼び名番号={GETCSVNOBYCALLNAME("江良")}

@@ -1,0 +1,16 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/CLEARIMAGELAYER.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+    SETIMAGELAYER "pet_1", 1
+    SETIMAGELAYER "pet_2", 2
+
+    ; 指定レイヤーをクリア
+    CLEARIMAGELAYER 1
+
+    ; クリアされたか確認
+    PRINTVL EXISTSIMAGELAYER(1)
+    PRINTVL EXISTSIMAGELAYER(2)
+
+    ; 全レイヤーをクリア
+    CLEARIMAGELAYER_ALL

@@ -1,0 +1,26 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/DT_CELL.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+#DIM id
+
+DT_CREATE "db"
+DT_COLUMN_ADD "db", "name"
+DT_COLUMN_ADD "db", "height", "int16"
+DT_COLUMN_ADD "db", "age", "int16"
+
+id = DT_ROW_ADD("db", "name", "Name1", "age", 11)
+DT_ROW_ADD "db", "name", "Name2", "age", 21, "height", 164
+DT_ROW_ADD "db", "name", "Name3", "age", 18, "height", 159
+DT_ROW_ADD "db", "name", "Name4", "age", 33, "height", 180
+DT_ROW_ADD "db", "name", "Name5", "age", 18, "height", 172
+
+PRINTFORML 第1行の列heightの値は\@DT_CELL_ISNULL("db", id, "height", 1)==1?空き#空きではない\@
+
+DT_CELL_SET "db", 0, "height", 132
+
+PRINTFORM 第1行 - 名前：%DT_CELL_GETS("db", 0, "name")%
+PRINTFORM 年齢：{DT_CELL_GET("db", 0, "age")}
+PRINTFORML 身長：{DT_CELL_GET("db", 0, "height")}
+
+ONEINPUT

@@ -1,0 +1,14 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/TOSTR.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE 
+A = 438765
+PRINTSL TOSTR(A)
+PRINTSL TOSTR(A, "x")
+PRINTSL TOSTR(A, "X")
+PRINTSL TOSTR(A, "D8")
+PRINTSL TOSTR(A, "X8")
+PRINTSL TOSTR(A, "00000000")
+PRINTSL TOSTR(A, "########")
+PRINTSL TOSTR(A, "#,###")
+PRINTSL TOSTR(A, "0000万0000")

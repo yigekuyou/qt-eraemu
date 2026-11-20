@@ -1,0 +1,24 @@
+; 摘自 emuera.sk.doc 的 docs/Reference/G_POLYGON.md 的 `!!! example` 块
+; 这是文档作者给的写法，不是本移植能跑的东西：这些名字在本移植里
+; 装载期就报「未识别」，照抄只会得到诊断。
+@SYSTEM_TITLE
+; 400x300のキャンバスを作成
+GCREATE 0, 400, 300
+GCLEAR 0, 0xFFFFFF
+
+; 赤いペンと青いブラシを設定
+GSETPEN 0, 0xFF0000, 3
+GSETBRUSH 0, 0x0000FF
+
+; 三角形の頂点を追加
+G_POLYGON_POINT_ADD 0, 50, 50
+G_POLYGON_POINT_ADD 0, 350, 50
+G_POLYGON_POINT_ADD 0, 200, 250
+
+; 塗りつぶしてから描画
+G_POLYGON_FILL 0
+G_POLYGON_DRAW 0
+
+; 表示
+CBGSETG 0, 0, 0, 0
+WAIT

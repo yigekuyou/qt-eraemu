@@ -42,7 +42,7 @@
 `test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 里就是这一行，形态取自文档签名。
 
 ```erb
-SQL_EXECUTE_READER("EXT_DB", "SELECT k, v FROM ext_t")
+SQL_EXECUTE_READER("EXT_DB", "SELECT k, v, f FROM ext_t")
 ```
 
 - 出处：`test/扩展/ext_calls.tsv`（SQL_EXECUTE_READER）

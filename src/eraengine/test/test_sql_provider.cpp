@@ -4,6 +4,7 @@
  */
 #include <QCoreApplication>
 #include <QTemporaryDir>
+#include <QFile>
 #include <QDebug>
 
 #include "sql_provider.h"
@@ -31,6 +32,21 @@ int main(int argc, char** argv)
     check(provider.executeNonQuery(QStringLiteral("memory"),
           QStringLiteral("INSERT INTO items VALUES ('a', 7, 3.5)")) == 1,
           QStringLiteral("inserts one row"));
+    const qint64 parameterRows = provider.executeParamNonQuery(QStringLiteral("memory"),
+          QStringLiteral("INSERT INTO items VALUES (@0, @1, @2)"),
+          {QStringLiteral("b"), QStringLiteral("11"), QStringLiteral("4.25")});
+    if (parameterRows < 0) qCritical() << "parameter error:" << provider.lastError();
+    check(parameterRows == 1, QStringLiteral("binds positional string parameters"));
+    const auto parameterScalar = provider.executeParamScalar(QStringLiteral("memory"),
+        QStringLiteral("SELECT ratio FROM items WHERE name = @0"), {QStringLiteral("b")});
+    check(parameterScalar.hasValue && qFuzzyCompare(parameterScalar.value.toDouble(), 4.25),
+          QStringLiteral("reads a parameterized scalar"));
+    const int parameterReader = provider.executeParamReader(QStringLiteral("memory"),
+        QStringLiteral("SELECT value FROM items WHERE name = @0"), {QStringLiteral("b")});
+    check(parameterReader >= 0 && provider.readerRead(parameterReader)
+          && provider.readerValue(parameterReader, 0).toLongLong() == 11,
+          QStringLiteral("reads a parameterized reader"));
+    check(provider.readerClose(parameterReader), QStringLiteral("closes a parameterized reader"));
     const auto scalar = provider.executeScalar(QStringLiteral("memory"),
                                                 QStringLiteral("SELECT value FROM items"));
     check(scalar.hasValue && scalar.value.toLongLong() == 7,
@@ -47,6 +63,7 @@ int main(int argc, char** argv)
     check(provider.readerValue(reader, 2).toDouble() == 3.5,
           QStringLiteral("reads a real column"));
     check(provider.readerIsNull(reader, 3), QStringLiteral("detects NULL"));
+    check(provider.readerRead(reader), QStringLiteral("advances to the second reader row"));
     check(!provider.readerRead(reader), QStringLiteral("reaches the end of a reader"));
     check(provider.readerClose(reader), QStringLiteral("closes a reader"));
 
@@ -69,6 +86,62 @@ int main(int argc, char** argv)
                                                     QStringLiteral("SELECT COUNT(*) FROM t"));
     check(persisted.hasValue && persisted.value.toLongLong() == 0,
           QStringLiteral("keeps the file database after closeAll"));
+    check(provider.connect(QStringLiteral("xml"), QStringLiteral(":memory:")),
+          QStringLiteral("opens the XML database"));
+    QTemporaryDir xmlDirectory;
+    const QString mapInput = xmlDirectory.filePath(QStringLiteral("map.xml"));
+    const QString mapOutput = xmlDirectory.filePath(QStringLiteral("map-out.xml"));
+    QFile mapFile(mapInput);
+    check(mapFile.open(QIODevice::WriteOnly) && mapFile.write(
+        QByteArray("<map><p><k>a</k><v>one</v></p><p><k>b</k><v>two</v></p></map>")) > 0,
+        QStringLiteral("writes MAP XML input"));
+    mapFile.close();
+    const bool mapImported = provider.importMapXml(QStringLiteral("xml"), QStringLiteral("settings"), mapInput);
+    if (!mapImported) qCritical() << "MAP import error:" << provider.lastError();
+    check(mapImported, QStringLiteral("imports MAP XML"));
+    const auto mapValue = provider.executeScalar(QStringLiteral("xml"),
+        QStringLiteral("SELECT v FROM settings WHERE k = 'b'"));
+    check(mapValue.hasValue && mapValue.value.toString() == QStringLiteral("two"),
+          QStringLiteral("reads imported MAP value"));
+    check(provider.exportMapXml(QStringLiteral("xml"), QStringLiteral("settings"), mapOutput),
+          QStringLiteral("exports MAP XML"));
+
+    const QString schemaInput = xmlDirectory.filePath(QStringLiteral("schema.xml"));
+    const QString dataInput = xmlDirectory.filePath(QStringLiteral("data.xml"));
+    QFile schemaFile(schemaInput);
+    QFile dataFile(dataInput);
+    check(schemaFile.open(QIODevice::WriteOnly) && schemaFile.write(
+        QByteArray("<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"item\" type=\"xs:string\"/><xs:element name=\"count\" type=\"xs:int\"/></xs:schema>")) > 0,
+        QStringLiteral("writes DataTable schema XML"));
+    schemaFile.close();
+    check(dataFile.open(QIODevice::WriteOnly) && dataFile.write(
+        QByteArray("<DocumentElement><item><item>apple</item><count>3</count></item></DocumentElement>")) > 0,
+        QStringLiteral("writes DataTable data XML"));
+    dataFile.close();
+    check(provider.importDataTableXml(QStringLiteral("xml"), QStringLiteral("items"), schemaInput, dataInput),
+          QStringLiteral("imports DataTable XML"));
+    const auto itemValue = provider.executeScalar(QStringLiteral("xml"),
+        QStringLiteral("SELECT count FROM items WHERE item = 'apple'"));
+    check(itemValue.hasValue && itemValue.value.toLongLong() == 3,
+          QStringLiteral("reads imported DataTable row"));
+    check(provider.exportDataTableXml(QStringLiteral("xml"), QStringLiteral("items"),
+                                      xmlDirectory.filePath(QStringLiteral("schema-out.xml")),
+                                      xmlDirectory.filePath(QStringLiteral("data-out.xml"))),
+          QStringLiteral("exports DataTable XML"));
+
+    const QString customInput = xmlDirectory.filePath(QStringLiteral("custom.xml"));
+    QFile customFile(customInput);
+    check(customFile.open(QIODevice::WriteOnly) && customFile.write(
+        QByteArray("<root><row id=\"x\"><child>value</child></row></root>")) > 0,
+        QStringLiteral("writes custom XML input"));
+    customFile.close();
+    check(provider.importXmlCustom(QStringLiteral("xml"), QStringLiteral("custom"), customInput,
+                                   QStringLiteral("//row"), QStringLiteral("key=@id,value=child")),
+          QStringLiteral("imports custom XML"));
+    const auto customValue = provider.executeScalar(QStringLiteral("xml"),
+        QStringLiteral("SELECT value FROM custom WHERE key = 'x'"));
+    check(customValue.hasValue && customValue.value.toString() == QStringLiteral("value"),
+          QStringLiteral("reads imported custom XML row"));
     provider.closeAll();
 
     return failures == 0 ? 0 : 1;

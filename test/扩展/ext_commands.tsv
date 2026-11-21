@@ -5,15 +5,15 @@
 #name	kind	hits	first_site	in_scene	status	note
 SQL_READER_GET_LONG	func	74	ERB/DLC/实用设置补丁/CharaImg_GroupIndex.ERB:300	1	ok
 SQL_EXECUTE_NONQUERY	cmd	59	ERB/魔改内容/qol/qol_PHARMACY.ERB:90	1	ok
-SQL_P_EXECUTE_SCALAR_LONG	func	54	ERB/DLC/生活系统大修/生活系统_隙间渔获.ERB:308	1	xfail: 未实现
-SQL_P_EXECUTE_SCALAR_STRING	func	52	ERB/コマンド関連/COMF/日常系/DISHDATA.ERB:70	1	xfail: 未实现
+SQL_P_EXECUTE_SCALAR_LONG	func	54	ERB/DLC/生活系统大修/生活系统_隙间渔获.ERB:308	1	ok
+SQL_P_EXECUTE_SCALAR_STRING	func	52	ERB/コマンド関連/COMF/日常系/DISHDATA.ERB:70	1	ok
 SQL_READER_GET_STRING	func	40	ERB/fromEN/QOL/Qol_DishTaste.ERB:34	1	ok
 GETSOUNDORBGMINFO	cmd+func	31	ERB/DLC/音乐补丁/音乐播放.ERB:469	1	xfail: 未实现
 SQL_READER_CLOSE	cmd	29	ERB/DLC/实用设置补丁/CharaImg_GroupIndex.ERB:309	1	ok
 SQL_READER_READ	func	27	ERB/DLC/实用设置补丁/CharaImg_GroupIndex.ERB:299	1	ok
 SQL_EXECUTE_SCALAR_STRING	func	21	ERB/魔改内容/TRANSLATION/CSV.ERB:9	1	ok
-SQL_P_EXECUTE_NONQUERY	cmd	21	ERB/魔改内容/qol/qol_PHARMACY.ERB:113	1	xfail: 未实现
-SQL_P_EXECUTE_READER	func	14	ERB/DLC/实用设置补丁/CharaImg_GroupIndex.ERB:298	1	xfail: 未实现
+SQL_P_EXECUTE_NONQUERY	cmd	21	ERB/魔改内容/qol/qol_PHARMACY.ERB:113	1	ok
+SQL_P_EXECUTE_READER	func	14	ERB/DLC/实用设置补丁/CharaImg_GroupIndex.ERB:298	1	ok
 SQL_EXECUTE_READER	func	13	ERB/fromEN/QOL/Qol_DishTaste.ERB:31	1	ok
 SQL_CONNECT	cmd	12	ERB/魔改内容/qol/qol_PHARMACY.ERB:89	1	ok
 TINPUTSNF	cmd	10	ERB/魔改内容/qol/qol_MAP.ERB:54	1	xfail: 未实现
@@ -23,7 +23,7 @@ SETIMAGELAYERL	cmd	4	ERB/魔改内容/PRINT系/Flan_UI.ERB:167	1	xfail: 未实�
 UNCHECKED_MUL	func	3	ERB/COMMON.ERB:3116	1	ok	fork_sk.cpp
 TEXT_BGC_ON	cmd	3	ERB/DLC/背景图补丁/地点转换.ERB:55	1	ok
 GETANIMETIMER	func	3	ERB/キャラデータ/Chara_data_25_藍.ERB:268	1	xfail: 未实现
-SQL_IMPORT_MAP_XML	cmd	2	ERB/魔改内容/qol/qol_db.ERB:62	1	xfail: 未实现
+SQL_IMPORT_MAP_XML	cmd	2	ERB/魔改内容/qol/qol_db.ERB:62	1	ok
 UNCHECKED_ADD	func	1	ERB/COMMON.ERB:3116	1	ok	fork_sk.cpp
 ModelSet	func	1	ERB/DLC/AI对话补丁/对话调用.erb:35	0	xfail: 未实现	CALLSHARP 方法调用语法未实现，写进场景会运行期抛「未定义的函数」
 Chat	func	1	ERB/DLC/AI对话补丁/对话调用.erb:36	0	xfail: 未实现	CALLSHARP 方法调用语法未实现，同上
@@ -39,13 +39,13 @@ SQL_CONNECTION_OPEN	cmd	0	doc:Reference/SQL_CONNECT.md	1	ok	文档：sav/sql/<na
 SQL_DISCONNECT	cmd	0	doc:Reference/SQL_CONNECT.md	1	ok	文档：按名字断开并释放；eratw 零调用
 SQL_ESCAPE	func	0	doc:Reference/SQL_PARAM.md	1	ok	文档：单引号加倍；实现 SQL 族时与 @N 绑定一起定
 SQL_EXECUTE_SCALAR_LONG	func	0	doc:Reference/SQL_EXECUTE.md	1	ok	文档：整数标量，NULL/无行返回 0；eratw 零调用
-SQL_EXECUTE_SCALAR_FLOAT	func	0	doc:Reference/SQL_EXECUTE.md	1	xfail: 未实现	文档：浮点标量（Skia 私有）；本移植连 Float 都没有
-SQL_P_EXECUTE_SCALAR_FLOAT	func	0	doc:Reference/SQL_PARAM.md	1	xfail: 未实现	文档：参数化浮点标量（Skia 私有）
-SQL_READER_GET_FLOAT	func	0	doc:Reference/SQL_READER.md	1	xfail: 未实现	文档：按列号取浮点（Skia 私有）
-SQL_IMPORT_DT_XML	cmd	0	doc:Reference/SQL_XML.md	1	xfail: 未实现	文档：Schema+Data 两文件导入，列型从 Schema 推
-SQL_EXPORT_MAP_XML	cmd	0	doc:Reference/SQL_XML.md	1	xfail: 未实现	文档：建 k/v 表后 INSERT OR REPLACE，再导出
-SQL_EXPORT_DT_XML	cmd	0	doc:Reference/SQL_XML.md	1	xfail: 未实现	文档：DataTable 两文件导出
-SQL_IMPORT_XML_CUSTOM	cmd	0	doc:Reference/SQL_XML.md	1	xfail: 未实现	文档：行 XPath + "列=@属性/子节点" 映射，全 TEXT
+SQL_EXECUTE_SCALAR_FLOAT	func	0	doc:Reference/SQL_EXECUTE.md	1	ok	文档：浮点标量（Skia 私有）；通过独立 Float 结果链实现
+SQL_P_EXECUTE_SCALAR_FLOAT	func	0	doc:Reference/SQL_PARAM.md	1	ok	文档：参数化浮点标量（Skia 私有）
+SQL_READER_GET_FLOAT	func	0	doc:Reference/SQL_READER.md	1	ok	文档：按列号取浮点（Skia 私有）
+SQL_IMPORT_DT_XML	cmd	0	doc:Reference/SQL_XML.md	1	ok	文档：Schema+Data 两文件导入，列型从 Schema 推
+SQL_EXPORT_MAP_XML	cmd	0	doc:Reference/SQL_XML.md	1	ok	文档：建 k/v 表后 INSERT OR REPLACE，再导出
+SQL_EXPORT_DT_XML	cmd	0	doc:Reference/SQL_XML.md	1	ok	文档：DataTable 两文件导出
+SQL_IMPORT_XML_CUSTOM	cmd	0	doc:Reference/SQL_XML.md	1	ok	文档：行 XPath + "列=@属性/子节点" 映射，全 TEXT
 # ---- 以下由 sync_doc_rows.py 追加：文档有、eratw 零调用的名字 ----
 # 列同上面；first_site=doc:<页> 表示出处是文档页而不是调用点；in_scene=0 表示
 # 场景 6 不调用（结算打 [SKIP]）。这些行由 sk_docs.tsv 推导，别手改。

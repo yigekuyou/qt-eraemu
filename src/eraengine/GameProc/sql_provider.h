@@ -31,6 +31,25 @@ public:
     qint64 executeNonQuery(const QString& name, const QString& sql, QString* error = nullptr);
     int executeReader(const QString& name, const QString& sql, QString* error = nullptr);
     ScalarResult executeScalar(const QString& name, const QString& sql, QString* error = nullptr);
+    qint64 executeParamNonQuery(const QString& name, const QString& sql,
+                                const QList<QVariant>& parameters, QString* error = nullptr);
+    int executeParamReader(const QString& name, const QString& sql,
+                           const QList<QVariant>& parameters, QString* error = nullptr);
+    ScalarResult executeParamScalar(const QString& name, const QString& sql,
+                                    const QList<QVariant>& parameters, QString* error = nullptr);
+    bool importMapXml(const QString& name, const QString& table, const QString& path,
+                      QString* error = nullptr);
+    bool importDataTableXml(const QString& name, const QString& table,
+                            const QString& schemaPath, const QString& dataPath,
+                            QString* error = nullptr);
+    bool exportMapXml(const QString& name, const QString& table, const QString& path,
+                      QString* error = nullptr);
+    bool exportDataTableXml(const QString& name, const QString& table,
+                            const QString& schemaPath, const QString& dataPath,
+                            QString* error = nullptr);
+    bool importXmlCustom(const QString& name, const QString& table, const QString& path,
+                         const QString& rowPath, const QString& mappings,
+                         QString* error = nullptr);
 
     bool readerRead(int readerId, QString* error = nullptr);
     bool readerIsNull(int readerId, int column, QString* error = nullptr);

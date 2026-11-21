@@ -43,7 +43,7 @@
 `test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 里就是这一行，形态取自文档签名。
 
 ```erb
-SQL_EXECUTE_NONQUERY "EXT_DB", "CREATE TABLE IF NOT EXISTS ext_t (k TEXT, v INTEGER)"
+SQL_EXECUTE_NONQUERY "EXT_DB", "CREATE TABLE IF NOT EXISTS ext_t (k TEXT, v INTEGER, f REAL)"
 ```
 
 - 出处：`test/扩展/ext_calls.tsv`（SQL_EXECUTE_NONQUERY）

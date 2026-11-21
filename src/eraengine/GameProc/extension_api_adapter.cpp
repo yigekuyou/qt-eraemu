@@ -273,6 +273,14 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     runtime.sql.executeNonQuery = context.sql.executeNonQuery;
     runtime.sql.executeReader = context.sql.executeReader;
     runtime.sql.executeScalar = context.sql.executeScalar;
+    runtime.sql.executeParamNonQuery = context.sql.executeParamNonQuery;
+    runtime.sql.executeParamReader = context.sql.executeParamReader;
+    runtime.sql.executeParamScalar = context.sql.executeParamScalar;
+    runtime.sql.importMapXml = context.sql.importMapXml;
+    runtime.sql.importDataTableXml = context.sql.importDataTableXml;
+    runtime.sql.exportMapXml = context.sql.exportMapXml;
+    runtime.sql.exportDataTableXml = context.sql.exportDataTableXml;
+    runtime.sql.importXmlCustom = context.sql.importXmlCustom;
     runtime.sql.readerRead = context.sql.readerRead;
     runtime.sql.readerIsNull = context.sql.readerIsNull;
     runtime.sql.readerValue = context.sql.readerValue;

@@ -144,6 +144,44 @@ ExecutionEngine::ExecutionEngine(VariableStorage* storage, GameBaseData* gameBas
         const auto result = m_sqlProvider.executeScalar(name, sql);
         return result.hasValue ? result.value : QVariant();
     };
+    m_extensionContext.sql.executeParamNonQuery = [this](const QString& name, const QString& sql,
+                                                          const QList<QVariant>& parameters) {
+        return m_sqlProvider.executeParamNonQuery(name, sql, parameters);
+    };
+    m_extensionContext.sql.executeParamReader = [this](const QString& name, const QString& sql,
+                                                        const QList<QVariant>& parameters) {
+        return m_sqlProvider.executeParamReader(name, sql, parameters);
+    };
+    m_extensionContext.sql.executeParamScalar = [this](const QString& name, const QString& sql,
+                                                        const QList<QVariant>& parameters) {
+        const auto result = m_sqlProvider.executeParamScalar(name, sql, parameters);
+        return result.hasValue ? result.value : QVariant();
+    };
+    const auto resolveSqlPath = [this](const QString& path) {
+        return path.isEmpty() ? QString() : resolveSavePath(path);
+    };
+    m_extensionContext.sql.importMapXml = [this, resolveSqlPath](const QString& name, const QString& table,
+                                                                  const QString& path) {
+        return m_sqlProvider.importMapXml(name, table, resolveSqlPath(path));
+    };
+    m_extensionContext.sql.importDataTableXml = [this, resolveSqlPath](const QString& name, const QString& table,
+                                                                        const QString& schema, const QString& data) {
+        return m_sqlProvider.importDataTableXml(name, table, resolveSqlPath(schema), resolveSqlPath(data));
+    };
+    m_extensionContext.sql.exportMapXml = [this](const QString& name, const QString& table,
+                                                  const QString& path) {
+        return m_sqlProvider.exportMapXml(name, table, savePathForWrite(path));
+    };
+    m_extensionContext.sql.exportDataTableXml = [this](const QString& name, const QString& table,
+                                                        const QString& schema, const QString& data) {
+        return m_sqlProvider.exportDataTableXml(name, table, savePathForWrite(schema),
+                                                savePathForWrite(data));
+    };
+    m_extensionContext.sql.importXmlCustom = [this, resolveSqlPath](const QString& name, const QString& table,
+                                                                     const QString& path, const QString& rowPath,
+                                                                     const QString& mappings) {
+        return m_sqlProvider.importXmlCustom(name, table, resolveSqlPath(path), rowPath, mappings);
+    };
     m_extensionContext.sql.readerRead = [this](int id) { return m_sqlProvider.readerRead(id); };
     m_extensionContext.sql.readerIsNull = [this](int id, int column) {
         return m_sqlProvider.readerIsNull(id, column);

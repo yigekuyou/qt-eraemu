@@ -141,6 +141,14 @@ struct Runtime {
         std::function<qint64(const QString&, const QString&)> executeNonQuery;
         std::function<int(const QString&, const QString&)> executeReader;
         std::function<QVariant(const QString&, const QString&)> executeScalar;
+        std::function<qint64(const QString&, const QString&, const QList<QVariant>&)> executeParamNonQuery;
+        std::function<int(const QString&, const QString&, const QList<QVariant>&)> executeParamReader;
+        std::function<QVariant(const QString&, const QString&, const QList<QVariant>&)> executeParamScalar;
+        std::function<bool(const QString&, const QString&, const QString&)> importMapXml;
+        std::function<bool(const QString&, const QString&, const QString&, const QString&)> importDataTableXml;
+        std::function<bool(const QString&, const QString&, const QString&)> exportMapXml;
+        std::function<bool(const QString&, const QString&, const QString&, const QString&)> exportDataTableXml;
+        std::function<bool(const QString&, const QString&, const QString&, const QString&, const QString&)> importXmlCustom;
         std::function<bool(int)> readerRead;
         std::function<bool(int, int)> readerIsNull;
         std::function<QVariant(int, int)> readerValue;
@@ -204,6 +212,6 @@ public:
 };
 
 using InstallFunction = void (*)(Registrar&, Runtime&);
-inline constexpr int kApiVersion = 1;
+inline constexpr int kApiVersion = 2;
 
 } // namespace emuera::extension

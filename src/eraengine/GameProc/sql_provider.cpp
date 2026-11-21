@@ -7,6 +7,11 @@
 #include <QRegularExpression>
 #include <QSqlError>
 #include <QSqlRecord>
+#include <QFile>
+#include <QFileInfo>
+#include <QDir>
+#include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 
 namespace {
 QString connectionError(const QSqlDatabase& database)
@@ -143,6 +148,106 @@ qint64 SqlProvider::executeNonQuery(const QString& name, const QString& sql, QSt
     return query.numRowsAffected();
 }
 
+namespace {
+QString rewriteParameterPlaceholders(const QString& sql)
+{
+    QString rewritten;
+    rewritten.reserve(sql.size());
+    bool inString = false;
+    for (int i = 0; i < sql.size(); ++i) {
+        const QChar c = sql.at(i);
+        if (c == QLatin1Char('\'')) {
+            rewritten += c;
+            if (inString && i + 1 < sql.size() && sql.at(i + 1) == c) {
+                rewritten += sql.at(++i);
+            } else {
+                inString = !inString;
+            }
+            continue;
+        }
+        if (!inString && c == QLatin1Char('@')) {
+            int end = i + 1;
+            while (end < sql.size() && sql.at(end).isDigit()) ++end;
+            if (end > i + 1) {
+                rewritten += QStringLiteral(":p") + sql.mid(i + 1, end - i - 1);
+                i = end - 1;
+                continue;
+            }
+        }
+        rewritten += c;
+    }
+    return rewritten;
+}
+
+void bindStringParameters(QSqlQuery& query, const QList<QVariant>& parameters)
+{
+    for (int i = 0; i < parameters.size(); ++i)
+        query.bindValue(QStringLiteral(":p%1").arg(i), parameters.at(i).toString());
+}
+
+QString quotedIdentifier(const QString& name)
+{
+    QString escaped = name;
+    escaped.replace(QLatin1Char('\"'), QStringLiteral("\"\""));
+    return QStringLiteral("\"") + escaped + QStringLiteral("\"");
+}
+
+QString quotedIdentifiers(const QStringList& names)
+{
+    QStringList quoted;
+    for (const QString& name : names) quoted.append(quotedIdentifier(name));
+    return quoted.join(QStringLiteral(", "));
+}
+
+bool readTextFile(const QString& path, QString& text, QString& error)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        error = QStringLiteral("Cannot read XML file: %1").arg(path);
+        return false;
+    }
+    text = QString::fromUtf8(file.readAll());
+    return true;
+}
+
+bool writeTextFile(const QString& path, const QString& text, QString& error)
+{
+    const QFileInfo info(path);
+    if (!QDir().mkpath(info.absolutePath())) {
+        error = QStringLiteral("Cannot create XML directory: %1").arg(info.absolutePath());
+        return false;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        error = QStringLiteral("Cannot write XML file: %1").arg(path);
+        return false;
+    }
+    file.write(text.toUtf8());
+    return true;
+}
+
+}
+
+qint64 SqlProvider::executeParamNonQuery(const QString& name, const QString& sql,
+                                         const QList<QVariant>& parameters, QString* error)
+{
+    m_lastError.clear();
+    QSqlDatabase db = database(name, error);
+    if (!db.isValid()) return -1;
+    QSqlQuery query(db);
+    const QString rewritten = rewriteParameterPlaceholders(sql);
+    if (!query.prepare(rewritten)) {
+        failQuery(error, query);
+        return -1;
+    }
+    bindStringParameters(query, parameters);
+    if (!query.exec()) {
+        failQuery(error, query);
+        return -1;
+    }
+    return query.numRowsAffected();
+}
+
 int SqlProvider::executeReader(const QString& name, const QString& sql, QString* error)
 {
     m_lastError.clear();
@@ -156,6 +261,54 @@ int SqlProvider::executeReader(const QString& name, const QString& sql, QString*
     const int readerId = m_nextReaderId++;
     m_readers.insert(readerId, Reader{qtConnectionName(name), query, false});
     return readerId;
+}
+
+int SqlProvider::executeParamReader(const QString& name, const QString& sql,
+                                    const QList<QVariant>& parameters, QString* error)
+{
+    m_lastError.clear();
+    QSqlDatabase db = database(name, error);
+    if (!db.isValid()) return -1;
+    auto query = QSharedPointer<QSqlQuery>::create(db);
+    const QString rewritten = rewriteParameterPlaceholders(sql);
+    if (!query->prepare(rewritten)) {
+        failQuery(error, *query);
+        return -1;
+    }
+    bindStringParameters(*query, parameters);
+    if (!query->exec()) {
+        failQuery(error, *query);
+        return -1;
+    }
+    const int readerId = m_nextReaderId++;
+    const auto connection = m_connectionNames.value(name);
+    m_readers.insert(readerId, Reader{connection, query, false});
+    return readerId;
+}
+
+SqlProvider::ScalarResult SqlProvider::executeParamScalar(const QString& name, const QString& sql,
+                                                          const QList<QVariant>& parameters,
+                                                          QString* error)
+{
+    m_lastError.clear();
+    QSqlDatabase db = database(name, error);
+    if (!db.isValid()) return {};
+    QSqlQuery query(db);
+    const QString rewritten = rewriteParameterPlaceholders(sql);
+    if (!query.prepare(rewritten)) {
+        failQuery(error, query);
+        return {};
+    }
+    bindStringParameters(query, parameters);
+    if (!query.exec()) {
+        failQuery(error, query);
+        return {};
+    }
+    if (!query.next()) {
+        if (query.lastError().isValid()) failQuery(error, query);
+        return {};
+    }
+    return {query.value(0), true};
 }
 
 SqlProvider::ScalarResult SqlProvider::executeScalar(const QString& name, const QString& sql,
@@ -174,6 +327,236 @@ SqlProvider::ScalarResult SqlProvider::executeScalar(const QString& name, const 
         return {};
     }
     return {query.value(0), true};
+}
+
+bool SqlProvider::importMapXml(const QString& name, const QString& table, const QString& path,
+                               QString* error)
+{
+    m_lastError.clear();
+    QString xml;
+    QString fileError;
+    if (!readTextFile(path, xml, fileError)) return fail(error, fileError);
+    QSqlDatabase db = database(name, error);
+    if (!db.isValid()) return false;
+    QSqlQuery query(db);
+    if (!query.exec(QStringLiteral("CREATE TABLE IF NOT EXISTS %1 (k TEXT PRIMARY KEY, v TEXT)")
+                    .arg(quotedIdentifier(table))))
+        return failQuery(error, query);
+    if (!db.transaction()) return fail(error, db.lastError().text());
+    QXmlStreamReader reader(xml);
+    QSqlQuery insert(db);
+    const QString sql = QStringLiteral("INSERT OR REPLACE INTO %1 (k, v) VALUES (:k, :v)")
+        .arg(quotedIdentifier(table));
+    if (!insert.prepare(sql)) { db.rollback(); return failQuery(error, insert); }
+    while (!reader.atEnd()) {
+        reader.readNext();
+        if (!reader.isStartElement() || reader.name() != QLatin1String("p")) continue;
+        QString key;
+        QString value;
+        while (reader.readNextStartElement()) {
+            if (reader.name() == QLatin1String("k")) key = reader.readElementText();
+            else if (reader.name() == QLatin1String("v")) value = reader.readElementText();
+            else reader.skipCurrentElement();
+        }
+        insert.bindValue(QStringLiteral(":k"), key);
+        insert.bindValue(QStringLiteral(":v"), value);
+        if (!insert.exec()) { db.rollback(); return failQuery(error, insert); }
+    }
+    if (reader.hasError()) {
+        db.rollback();
+        return fail(error, reader.errorString());
+    }
+    if (reader.hasError() || !db.commit()) {
+        db.rollback();
+        return fail(error, reader.hasError() ? reader.errorString() : db.lastError().text());
+    }
+    return true;
+}
+
+bool SqlProvider::exportMapXml(const QString& name, const QString& table, const QString& path,
+                               QString* error)
+{
+    m_lastError.clear();
+    QSqlDatabase db = database(name, error);
+    if (!db.isValid()) return false;
+    QSqlQuery query(db);
+    if (!query.exec(QStringLiteral("SELECT k, v FROM %1").arg(quotedIdentifier(table))))
+        return failQuery(error, query);
+    QString xml;
+    QXmlStreamWriter writer(&xml);
+    writer.writeStartDocument();
+    writer.writeStartElement(QStringLiteral("map"));
+    while (query.next()) {
+        writer.writeStartElement(QStringLiteral("p"));
+        writer.writeTextElement(QStringLiteral("k"), query.value(0).toString());
+        if (!query.value(1).isNull()) writer.writeTextElement(QStringLiteral("v"), query.value(1).toString());
+        writer.writeEndElement();
+    }
+    if (query.lastError().isValid()) return failQuery(error, query);
+    writer.writeEndElement();
+    writer.writeEndDocument();
+    QString fileError;
+    return writeTextFile(path, xml, fileError) ? true : fail(error, fileError);
+}
+
+bool SqlProvider::importDataTableXml(const QString& name, const QString& table,
+                                     const QString& schemaPath, const QString& dataPath,
+                                     QString* error)
+{
+    m_lastError.clear();
+    QString schemaXml;
+    QString dataXml;
+    QString fileError;
+    if (!readTextFile(schemaPath, schemaXml, fileError) || !readTextFile(dataPath, dataXml, fileError))
+        return fail(error, fileError);
+    struct Column { QString name; QString type; };
+    QList<Column> columns;
+    QXmlStreamReader schema(schemaXml);
+    while (!schema.atEnd()) {
+        schema.readNext();
+        if (!schema.isStartElement() || schema.name() != QLatin1String("element")) continue;
+        const auto attrs = schema.attributes();
+        if (!attrs.hasAttribute(QStringLiteral("type"))) continue;
+        columns.append({attrs.value(QStringLiteral("name")).toString(), attrs.value(QStringLiteral("type")).toString()});
+    }
+    if (schema.hasError() || columns.isEmpty()) return fail(error, QStringLiteral("Invalid DataTable schema XML"));
+    QSqlDatabase db = database(name, error);
+    if (!db.isValid()) return false;
+    QStringList definitions;
+    for (const Column& column : columns) {
+        const QString type = column.type.endsWith(QLatin1String("string"), Qt::CaseInsensitive)
+            ? QStringLiteral("TEXT") : QStringLiteral("INTEGER");
+        definitions.append(QStringLiteral("%1 %2").arg(quotedIdentifier(column.name), type));
+    }
+    QSqlQuery query(db);
+    if (!query.exec(QStringLiteral("CREATE TABLE IF NOT EXISTS %1 (%2)")
+                    .arg(quotedIdentifier(table), definitions.join(QStringLiteral(", ")))))
+        return failQuery(error, query);
+    if (!db.transaction()) return fail(error, db.lastError().text());
+    const QStringList placeholders = [&columns] {
+        QStringList result;
+        for (int i = 0; i < columns.size(); ++i) result.append(QStringLiteral(":p%1").arg(i));
+        return result;
+    }();
+    QSqlQuery insert(db);
+    const QString insertSql = QStringLiteral("INSERT INTO %1 (%2) VALUES (%3)")
+        .arg(quotedIdentifier(table), [&columns] { QStringList v; for (const Column& c : columns) v.append(quotedIdentifier(c.name)); return v.join(QStringLiteral(", ")); }(), placeholders.join(QStringLiteral(", ")));
+    if (!insert.prepare(insertSql)) { db.rollback(); return failQuery(error, insert); }
+    QXmlStreamReader data(dataXml);
+    while (!data.atEnd()) {
+        data.readNext();
+        if (!data.isStartElement() || data.name() == QLatin1String("DocumentElement")) continue;
+        QHash<QString, QString> values;
+        while (data.readNextStartElement()) {
+            values.insert(data.name().toString(), data.readElementText());
+        }
+        for (int i = 0; i < columns.size(); ++i) {
+            const QString key = columns.at(i).name;
+            insert.bindValue(placeholders.at(i), values.contains(key) ? QVariant(values.value(key)) : QVariant());
+        }
+        if (!insert.exec()) { db.rollback(); return failQuery(error, insert); }
+    }
+    if (data.hasError() || !db.commit()) {
+        db.rollback();
+        return fail(error, data.hasError() ? data.errorString() : db.lastError().text());
+    }
+    return true;
+}
+
+bool SqlProvider::exportDataTableXml(const QString& name, const QString& table,
+                                     const QString& schemaPath, const QString& dataPath,
+                                     QString* error)
+{
+    m_lastError.clear();
+    QSqlDatabase db = database(name, error);
+    if (!db.isValid()) return false;
+    QSqlQuery info(db);
+    if (!info.exec(QStringLiteral("PRAGMA table_info(%1)").arg(quotedIdentifier(table)))) return failQuery(error, info);
+    struct Column { QString name; QString type; };
+    QList<Column> columns;
+    while (info.next()) columns.append({info.value(1).toString(), info.value(2).toString()});
+    if (columns.isEmpty()) return fail(error, QStringLiteral("SQL table does not exist: %1").arg(table));
+    QString schema;
+    QXmlStreamWriter sw(&schema);
+    sw.writeStartDocument(); sw.writeStartElement(QStringLiteral("xs:schema"));
+    sw.writeNamespace(QStringLiteral("http://www.w3.org/2001/XMLSchema"), QStringLiteral("xs"));
+    sw.writeAttribute(QStringLiteral("id"), table);
+    sw.writeStartElement(QStringLiteral("xs:element")); sw.writeAttribute(QStringLiteral("name"), table);
+    sw.writeStartElement(QStringLiteral("xs:complexType")); sw.writeStartElement(QStringLiteral("xs:sequence"));
+    for (const Column& column : columns) {
+        sw.writeStartElement(QStringLiteral("xs:element"));
+        sw.writeAttribute(QStringLiteral("name"), column.name);
+        sw.writeAttribute(QStringLiteral("type"), column.type.contains(QLatin1String("INT"), Qt::CaseInsensitive) ? QStringLiteral("xs:long") : QStringLiteral("xs:string"));
+        sw.writeEndElement();
+    }
+    sw.writeEndElement(); sw.writeEndElement(); sw.writeEndElement(); sw.writeEndElement(); sw.writeEndDocument();
+    QString fileError;
+    if (!writeTextFile(schemaPath, schema, fileError)) return fail(error, fileError);
+    QSqlQuery query(db);
+    if (!query.exec(QStringLiteral("SELECT * FROM %1").arg(quotedIdentifier(table)))) return failQuery(error, query);
+    QString data;
+    QXmlStreamWriter dw(&data);
+    dw.writeStartDocument(); dw.writeStartElement(QStringLiteral("DocumentElement"));
+    while (query.next()) {
+        dw.writeStartElement(table);
+        for (int i = 0; i < columns.size(); ++i)
+            if (!query.value(i).isNull()) dw.writeTextElement(columns.at(i).name, query.value(i).toString());
+        dw.writeEndElement();
+    }
+    if (query.lastError().isValid()) return failQuery(error, query);
+    dw.writeEndElement(); dw.writeEndDocument();
+    return writeTextFile(dataPath, data, fileError) ? true : fail(error, fileError);
+}
+
+bool SqlProvider::importXmlCustom(const QString& name, const QString& table, const QString& path,
+                                  const QString& rowPath, const QString& mappings,
+                                  QString* error)
+{
+    m_lastError.clear();
+    QString xml;
+    QString fileError;
+    if (!readTextFile(path, xml, fileError)) return fail(error, fileError);
+    QStringList columns;
+    QStringList sources;
+    for (const QString& mapping : mappings.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+        const int equals = mapping.indexOf(QLatin1Char('='));
+        if (equals <= 0) return fail(error, QStringLiteral("Invalid XML column mapping: %1").arg(mapping));
+        columns.append(mapping.left(equals).trimmed());
+        sources.append(mapping.mid(equals + 1).trimmed());
+    }
+    if (columns.isEmpty()) return fail(error, QStringLiteral("XML column mappings are empty"));
+    const QString rowName = rowPath.section(QLatin1Char('/'), -1);
+    if (rowName.isEmpty()) return fail(error, QStringLiteral("XML row XPath is empty"));
+    QSqlDatabase db = database(name, error);
+    if (!db.isValid()) return false;
+    QStringList defs;
+    for (const QString& column : columns) defs.append(QStringLiteral("%1 TEXT").arg(quotedIdentifier(column)));
+    QSqlQuery query(db);
+    if (!query.exec(QStringLiteral("CREATE TABLE IF NOT EXISTS %1 (%2)")
+                    .arg(quotedIdentifier(table), defs.join(QStringLiteral(", ")))))
+        return failQuery(error, query);
+    QStringList placeholders;
+    for (int i = 0; i < columns.size(); ++i) placeholders.append(QStringLiteral(":p%1").arg(i));
+    QSqlQuery insert(db);
+    if (!insert.prepare(QStringLiteral("INSERT INTO %1 (%2) VALUES (%3)")
+                       .arg(quotedIdentifier(table), quotedIdentifiers(columns),
+                            placeholders.join(QStringLiteral(", ")))))
+        return failQuery(error, insert);
+    QXmlStreamReader reader(xml);
+    while (!reader.atEnd()) {
+        reader.readNext();
+        if (!reader.isStartElement() || reader.name().toString() != rowName) continue;
+        const auto attrs = reader.attributes();
+        QHash<QString, QString> childValues;
+        while (reader.readNextStartElement()) childValues.insert(reader.name().toString(), reader.readElementText());
+        for (int i = 0; i < sources.size(); ++i) {
+            const QString source = sources.at(i);
+            insert.bindValue(placeholders.at(i), source.startsWith(QLatin1Char('@'))
+                ? attrs.value(source.mid(1)).toString() : childValues.value(source));
+        }
+        if (!insert.exec()) return failQuery(error, insert);
+    }
+    return reader.hasError() ? fail(error, reader.errorString()) : true;
 }
 
 bool SqlProvider::readerRead(int readerId, QString* error)

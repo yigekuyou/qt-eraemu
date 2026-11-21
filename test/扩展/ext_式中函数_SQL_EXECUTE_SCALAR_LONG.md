@@ -45,7 +45,7 @@
 `test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 里就是这一行，形态取自文档签名。
 
 ```erb
-SQL_EXECUTE_SCALAR_LONG("EXT_DB", "SELECT 1")
+SQL_EXECUTE_SCALAR_LONG("EXT_DOC_DB", "SELECT 1")
 ```
 
 - 出处：`test/扩展/ext_calls.tsv`（SQL_EXECUTE_SCALAR_LONG）

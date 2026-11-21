@@ -106,7 +106,10 @@ if(TARGET Qt6::QuickTest)
     # （qmldir/typeinfo 的 qrc）随库一起加载，于是「按路径加载的 QML」也能
     # `import io.yigekuoyou.eraengine`。静态构建那套 Q_IMPORT_QML_PLUGIN 在
     # 非静态 Qt 下不生效（Qt 文档《qt_import_qml_plugins》）。
-    target_link_libraries(test_qml_console PRIVATE eraengine Qt6::QuickTest Qt6::Quick Qt6::Qml)
+    # eraengine 把 Qt6::Sql 链成 PRIVATE，而 test_qml_console 经 eraengine.h →
+    # execution_engine.h → sql_provider.h 间接含 <QSqlDatabase>，必须显式补上
+    # （eraengine_test_target() 里所有测试目标本来就都显式链了 Qt6::Sql）。
+    target_link_libraries(test_qml_console PRIVATE eraengine Qt6::QuickTest Qt6::Quick Qt6::Qml Qt6::Sql)
     target_include_directories(test_qml_console PRIVATE ${ERAENGINE_TEST_INCLUDE_DIRS})
     target_compile_definitions(test_qml_console PRIVATE
         QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/qml"

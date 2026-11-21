@@ -34,6 +34,23 @@ DOC_SEM = {
   回标题画面 / `RESETDATA` 时全部连接自动关闭。〔SQL_CONNECT.md §注意〕
 - 文档没写：连不上时的错误形态、同名重复 `SQL_CONNECT` 的连接串会不会被换掉。
 """,
+    "SQL_CONNECTION_OPEN": """
+- 签名 `int SQL_CONNECTION_OPEN name`：dotnet 版便利连接，自动在 `sav/sql/<name>.db` 建/开库；
+  同名连接已存在时先关再连，成功返回 `1`。〔SQL_CONNECT.md〕
+- 文档形态：命令 + 式中函数。**本移植只实现命令形态**——`L = SQL_CONNECTION_OPEN("x")`
+  报 `未定义的函数 SQL_CONNECTION_OPEN`（2026-11-21 test_cli 探针实测）。
+- **本移植实测对照**（最小游戏目录、CWD=游戏目录）：
+  建库位置 ✓ `SQL_CONNECTION_OPEN "EXTDOC"` → `sav/sql/EXTDOC.db` 自动创建、`RESULT:0 = 1`；
+  同名先关再连 ✓（建表插数据后再次 open 同名，`RESULT=1`、旧数据查得回）；
+  与 `SQL_CONNECT` 共用连接池 ✓（顶替式：open 后 `SQL_CONNECT "S", "Data Source=:memory:"`
+  同名不报错，后续操作走新连接）；
+  `RESETDATA` 自动关闭 ✓（open 后 `RESETDATA`，再执行报 `SQL connection is not open`）；
+  PRAGMA ✗ 实测 `journal_mode=delete`、`synchronous=2(FULL)`（Qt QSQLITE 默认），
+  既不是 dotnet 版的 `OFF/OFF` 也不是 Skia 版的 `WAL/NORMAL`——文档记载的两套自动 PRAGMA 都没实现；
+  路径校验 ✗ 文档说 Skia 版禁止路径分隔符与 `..`，实测 `SQL_CONNECTION_OPEN "../x"`
+  silently 建到 `sav/x.db`、`"../../x"` 建到**游戏目录根** `x.db`——`..` 逃逸未被拒绝
+  （可写出游戏目录，WAL/OFF 差异也影响性能与崩溃恢复）。
+""",
     "SQL_EXECUTE_NONQUERY": """
 - 签名 `int SQL_EXECUTE_NONQUERY dbName, sql`：跑**不返回结果集**的 SQL
   （`INSERT` / `UPDATE` / `DELETE` / `CREATE TABLE` …），返回**受影响行数**。〔SQL_EXECUTE.md〕

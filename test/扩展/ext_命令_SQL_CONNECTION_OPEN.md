@@ -23,17 +23,21 @@
 - **文档参数**：`string` → 返回 `int`
 - **文档形态**：命令 + 式中函数（hint 原话：「命令、式中関数両方対応しています。」）
 
-- 这一页是**连接管理**三件：`SQL_CONNECTION_OPEN`（dotnet 版便利函数）、`SQL_CONNECT`（Skia 低层）、
-  `SQL_DISCONNECT`。〔SQL_CONNECT.md〕
-- 三者**共用一个连接池**，同一个名字不能两种方式同时连；回标题 / `RESETDATA` 时全部自动关闭。
-  〔SQL_CONNECT.md §注意〕
-- `SQL_CONNECTION_OPEN name`：在 `sav/sql/` 下自动建/开 `name.db`，同名先关再连，成功 `1`；
-  DotNet 原版为性能把 `PRAGMA journal_mode=OFF; synchronous=OFF;` 且**不校验 name 路径**
-  （可被 `../../` 穿越）；Skia 改为 `WAL` + `NORMAL`，并禁止路径分隔符与 `..`。
-  〔SQL_CONNECT.md §注意〕
-- `SQL_DISCONNECT dbName`：断开并释放，返回 `1`。〔SQL_CONNECT.md〕
-
-- 本名字一句话定位：dotnet 版的便利连接：`sav/sql/<name>.db`，自动建库、自动 PRAGMA。
+- 签名 `int SQL_CONNECTION_OPEN name`：dotnet 版便利连接，自动在 `sav/sql/<name>.db` 建/开库；
+  同名连接已存在时先关再连，成功返回 `1`。〔SQL_CONNECT.md〕
+- 文档形态：命令 + 式中函数。**本移植只实现命令形态**——`L = SQL_CONNECTION_OPEN("x")`
+  报 `未定义的函数 SQL_CONNECTION_OPEN`（2026-11-21 test_cli 探针实测）。
+- **本移植实测对照**（最小游戏目录、CWD=游戏目录）：
+  建库位置 ✓ `SQL_CONNECTION_OPEN "EXTDOC"` → `sav/sql/EXTDOC.db` 自动创建、`RESULT:0 = 1`；
+  同名先关再连 ✓（建表插数据后再次 open 同名，`RESULT=1`、旧数据查得回）；
+  与 `SQL_CONNECT` 共用连接池 ✓（顶替式：open 后 `SQL_CONNECT "S", "Data Source=:memory:"`
+  同名不报错，后续操作走新连接）；
+  `RESETDATA` 自动关闭 ✓（open 后 `RESETDATA`，再执行报 `SQL connection is not open`）；
+  PRAGMA ✗ 实测 `journal_mode=delete`、`synchronous=2(FULL)`（Qt QSQLITE 默认），
+  既不是 dotnet 版的 `OFF/OFF` 也不是 Skia 版的 `WAL/NORMAL`——文档记载的两套自动 PRAGMA 都没实现；
+  路径校验 ✗ 文档说 Skia 版禁止路径分隔符与 `..`，实测 `SQL_CONNECTION_OPEN "../x"`
+  silently 建到 `sav/x.db`、`"../../x"` 建到**游戏目录根** `x.db`——`..` 逃逸未被拒绝
+  （可写出游戏目录，WAL/OFF 差异也影响性能与崩溃恢复）。
 
 ### 文档示例（sk_examples）
 
@@ -48,7 +52,7 @@
 `test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 里就是这一行，形态取自文档签名。
 
 ```erb
-SQL_CONNECTION_OPEN "EXT_DB"
+SQL_CONNECTION_OPEN "EXT_DOC_DB"
 ```
 
 - 出处：`test/扩展/ext_calls.tsv`（SQL_CONNECTION_OPEN）

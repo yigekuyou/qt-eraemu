@@ -328,6 +328,34 @@ int run_extension_registry(int argc, char* argv[]) {
         VariableStorage storage;
         ExecutionEngine engine(&storage, nullptr);   // 构造 -> 注册类装入 EE 扩展 + 填服务
         ExpressionEvaluator evaluator;
+        engine.setExpressionEvaluator(&evaluator);
+        evaluator.setExtensionFunctionInvoker(
+            [&](const QString& name, const QList<QVariant>& args,
+                const QList<const ExpressionNode*>& nodes, QVariant& out) {
+                return engine.extensionDispatcher().runExpression(name, args, nodes, out);
+            });
+        const auto load = [](const QString& text) {
+            return AstBuilder::build(text, {}, parseExpr);
+        };
+        const auto execute = [&](const QString& text) {
+            return engine.executeInstruction(load(text));
+        };
+        const auto evaluate = [&](const QString& text) {
+            const auto ast = parseExpr(text);
+            return ast ? evaluator.evaluate(*ast, &storage) : QVariant{};
+        };
+        check(execute(QStringLiteral("SQL_CONNECT \"parameter-bridge\", \"Data Source=:memory:\"")),
+              "SQL parameter bridge opens a database");
+        check(execute(QStringLiteral("SQL_EXECUTE_NONQUERY \"parameter-bridge\", \"CREATE TABLE t (k TEXT, v TEXT, n INTEGER)\"")),
+              "SQL parameter bridge creates a table");
+        check(execute(QStringLiteral("SQL_P_EXECUTE_NONQUERY \"parameter-bridge\", \"INSERT INTO t VALUES (@0, @1, @2)\", \"keyA\", \"valueA\", 7")),
+              "SQL statement bridge keeps all bound parameters after comma operands");
+        const QVariant boundString = evaluate(QStringLiteral("SQL_P_EXECUTE_SCALAR_STRING(\"parameter-bridge\", \"SELECT v FROM t WHERE k = @0 AND v = @1 AND n = @2\", \"keyA\", \"valueA\", 7)"));
+        check(boundString.toString() == QStringLiteral("valueA"),
+              "SQL expression bridge skips only connection and SQL arguments");
+        const QVariant unboundCount = evaluate(QStringLiteral("SQL_P_EXECUTE_SCALAR_LONG(\"parameter-bridge\", \"SELECT COUNT(*) FROM t\")"));
+        check(unboundCount.toLongLong() == 1,
+              "SQL expression bridge preserves zero bound parameters");
         QTemporaryDir saves;
         check(saves.isValid(), "存档测试临时目录创建成功");
         evaluator.setSaveDirectory(saves.path());

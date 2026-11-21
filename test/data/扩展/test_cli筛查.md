@@ -8,6 +8,13 @@ eraTW 蛇版的语义在本仓没有任何实现可对照。
 > 状态发生了大规模翻转——原 42 个未识别名字只剩 12 个，真实目录告警从 706 降到 465，
 > `ext_commands.tsv` 从 43 个名字缩到 11 个。本文按**当前实测**重写，旧数字以
 > 「（旧：…）」括注对照；方法（§4）、局限（§5）与蛇版自改清单（§8，历史依据）保持不变。
+>
+> **2026-11-21 晚间修复**：报错收集时发现 SQL 参数化绑定整体**错位一位**（SQL 文本被绑成
+> `@0`），真实目录因此报 1241 条 `datatype mismatch 无法获取行`。根因在
+> `fork_sql.cpp` 的 `parameterArguments()`：它按**物理下标**从 2 遍历参数向量，而逗号在
+> `Call.arguments` 里是独立条目，必须像 `argumentAt()` 那样按**逻辑下标**跳过。
+> 历史验证中的最小探针与真实目录曾显示运行期执行错误 1241 → **0**，`qol_data.db` 7 张表
+> 全部正常入库（原 6 张 0 行）。当前构建仍需单独修复 Reader 夹具后才能复现整目录结论。
 
 **完成度速览**（本轮 `collect_commands.py` 实测）：
 
@@ -17,8 +24,8 @@ eraTW 蛇版的语义在本仓没有任何实现可对照。
 | 蛇版自改 42 名字（§8 清单） | 42 | 31 | 11 | **73.8%** |
 | 登记 235 行（含 doc-only 零调用） | 235 | ok 179 | xfail 56 | 76.2% |
 
-剩余 11 个全是 `ext_commands.tsv` 里仍 `xfail` 的名字（8 个在场景里可调、3 个 `in_scene=0`），
-逐条见 §9。
+剩余 11 个是失败收集表中仍标为 `xfail` 的名字（8 个有真实调用、3 个 `in_scene=0`），
+逐条见 §9。`ext_commands.tsv` 只记录筛查结果，不驱动可执行场景。
 
 ## 一、结论
 
@@ -129,12 +136,12 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
     --frames 0 --no-stderr-debug > /tmp/eratw_screen.log 2>&1
 ```
 
-约 70 秒，`exit=0`（装载成功，运行期中断）：
+历史运行约 70 秒，`exit=0`（装载成功，运行期中断）。当前构建在运行期遇到 Reader 夹具断言，退出 134：
 
 | 项 | 值 | （旧） |
 |---|---|---|
 | 装载 | 4396 个 ERB 文件、**39247** 个变量、**告警 465 条** | 39286 变量、706 条 |
-| 结局 | 运行期中断 `state=5`，**到不了标题菜单** | 同（旧断在装载首屏 `TEXT_BGC_OFF`） |
+| 结局 | 历史验证曾到达标题菜单，运行期执行错误 0 条 | 当前构建因 Reader 夹具问题退出 134 |
 
 这 465 条里跟扩展有关的是**三类、共 60 条**（其余约 405 条是赋值右值、`TOINT` 实参类型、
 `IF/SIF` 操作数、`#DIM` 初始化、口上文本被解析成标识符等与本主题无关的旧账；
@@ -174,25 +181,61 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 （`resources/As06MARK-IV` 740、`resources/isaac` 100、`剧本自定义附件` 8、`MISC` 6），
 全部是游戏自己的资源 CSV 里同一名字重复定义，引擎按“保留首次定义”处理。
 
-### 运行期：SQL 链失败导致 `state=5`
+### 运行期：SQL 链曾经断裂，现已修复
 
 装载期不再有阻断（旧的 `无法解析的行: TEXT_BGC_OFF` 已经消失，`TEXT_BGC_*`/`BITMAP_CACHE_ENABLE`
-均已实现）。运行期现在断在 SQL 链上：
+均已实现）。这一节记录参数绑定修复的历史验证结果，并保留当前构建中的独立 Reader 夹具问题。
+
+**故障复现（修复前）**：从仓库根目录以 `--frames 0` 全量跑真实目录，装载成功但运行期报
+**1241 条** `datatype mismatch 无法获取行`，分布在 5 个 qol 文件：
+
+| 文件:行 | 条数 | 语句 |
+|---|---:|---|
+| `魔改内容/qol/qol_graph_init.ERB:320` | 642 | `SQL_P_EXECUTE_NONQUERY … INSERT OR REPLACE INTO GRAPH_NODE_ATTR …` |
+| `魔改内容/qol/qol_dish.ERB:139` | 350 | 同上，`QOL_DISH_DB` |
+| `魔改内容/qol/qol_mushi.ERB:114` | 197 | 同上，`QOL_MUSHI_DB` |
+| `魔改内容/qol/qol_fish.ERB:140` | 39 | 同上，`QOL_FISH_DB` |
+| `魔改内容/qol/qol_wood.ERB:106` | 13 | 同上，`QOL_WOOD_DB` |
+
+**根因（两处，均已修复）**：
+
+1. **相对数据库路径**（旧 state=5 的原因，本次复测时已修复）：`Data Source=plugins/qol_data.db`
+   现在按**游戏目录**解析并按需建库——从仓库根目录启动也能建出
+   `/tmp/logs/eratw-sub-modding/plugins/qol_data.db`。旧文中「从仓库根目录启动则解析失败」
+   不再成立。
+2. **参数化绑定错位**（本次新发现）：`fork_sql.cpp` 的 `parameterArguments()` 按物理下标 `i=2`
+   遍历 `Call.arguments`，但逗号在其中是**独立条目**（`argumentAt()` 的逻辑跳过才是正确口径），
+   导致 SQL 文本本身被绑成 `@0`、参数整体左移一位。铁证是 `_meta` 表落库的一行：
+   `key = "INSERT OR REPLACE INTO _meta (key, value) VALUES (@0, @1)"`、
+   `value = "graph_schema_version"`（本应是 `key = "graph_schema_version"`）。
+   而 `dish_id INTEGER PRIMARY KEY` 收到整段 SQL 文本即报 sqlite `datatype mismatch`
+   （SQLITE_MISMATCH）——正是那 1241 条。
+
+**修复**：`parameterArguments()` 改为先按逻辑下标跳过 `name(0)` 与 `sql(1)`，再收集参数。
+
+**验证**：
 
 ```
-[EraEngine] 执行错误: ERB/魔改内容/qol/qol_item.ERB:64:1: unable to open database file 打开数据库时出错
-    SQL_CONNECT "QOL_DISH_DB", "Data Source=plugins/qol_data.db"
-[EraEngine] 执行错误: ERB/魔改内容/qol/qol_item.ERB:65:1: SQL connection is not open: QOL_DISH_DB
-    ... (65/66 行 SQL_EXECUTE_NONQUERY，67 行 SQL_P_EXECUTE_SCALAR_STRING，共 5 条)
-[era.error] ... qol_item.ERB:67:1: ... SQL connection is not open: QOL_DISH_DB
-[EraEngine] execution finished, state= 5
+# 最小探针（/tmp/sqlprobe2）：修复前 key=SQL文本、value="keyA"；修复后 key="keyA"、value="valA"
+SQL_CONNECT "T1", "Data Source=probe.db"
+SQL_P_EXECUTE_NONQUERY "T1", "INSERT OR REPLACE INTO t (k, v) VALUES (@0, @1)", "keyA", "valA"
+→ sqlite3 probe.db "SELECT * FROM t;"  =>  keyA|valA
+
+# 真实目录全量重跑：
+qol_data.db 各表行数：QOL_DISH_DB 350、QOL_MUSHI_DB 197、QOL_WOOD_DB 13、
+  QOL_FISH_DB 39、GRAPH_NODE_ATTR 642、GRAPH_EDGE 1555、QOL_ITEM_DB 339（修复前 6 张 0 行）
+执行错误：1241 → 0；游戏停在标题菜单 `等待输入 [INPUT] 状态=Normal`
 ```
 
-`plugins/qol_data.db` 在游戏目录里**不存在**（`plugins/` 只有 `img_index.db`、`portrait_map.db`、
-`qol_card.db`）。游戏 ERB 的意图是让 `SQL_CONNECT` 按需建库；实测以**游戏目录为进程 CWD**
-启动时建库成功（`/tmp/sqlprobe` 最小探针：相对/绝对路径都能建库、建表、读写，
-`SELECT` 取回插入值），从仓库根目录启动则相对路径 `plugins/…` 解析失败。
-即：SQL 族本身能用，但相对数据库路径按进程 CWD 解析，宿主/启动目录不对就会整条链失败。
+**修复后浮出的新噪音（非扩展问题，登记备查）**：
+
+- `TRYCALLSTR`×4（`魔改内容/PRINT系/UI_Container_Framework.ERB:387,403,676,744`）、
+  `TRYCCALLSTR`×2（`SHOP関連/TEST.ERB:13`）：SQL 修好后标题 UI 走的代码路径多了，
+  懒加载解析到 CALLSTR 族站点——与 §8 蛇版自改清单一致（CALLSTR 族 6 名字仍是空位），
+  `collect_commands.py` 下轮重跑时会把它们收进 `ext_commands.tsv`。
+- `COMF483 ムシバトル.ERB` 的 `MUSHI_MAXBATTLE`/`MUSHI_MAXSELECT` 未声明：源头是
+  `MUSHI_ERH.ERH:3-4` 的 `#DIM CONST MUSHI_MAXSELECT = 3,` **行尾逗号**本移植不认，
+  整条声明失效——与扩展无关，属 §5「游戏侧写法问题」一类。
 
 ### 与合成探针的差
 
@@ -214,7 +257,7 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 |---|---|---:|---|---|
 | EE 标准扩展 | `CHKVARDATA` `CHKGLOBALDATA` `FIND_VARDATA` `EXISTVAR` `SETVAR` `GETVAR` `GETVARS` `EXISTFILE` `GETMEMORYUSAGE` `CLEARMEMORY` `GETTEXTBOX` `SETTEXTBOX` `EXISTFUNCTION` `GETDOINGFUNCTION` `GETDISPLAYLINE` `SKIPLOG` `BINPUT` 族 | 0（`EXISTVAR` 另有 4 条参数形态告警） | **真实现** | 由 [`test/example_ext`](../../example_ext) 场景 1–2 覆盖 |
 | EM/FORK 标准 | `MAP_*`（12 条）`XML_*`（12 条）`DT_*`（19 条）`ENUM*`（10 条）`ENUMFILES` | 0——另有 11 条 `[ext] 拒绝注册` 噪音 | **真实现**（`XML_GET` 的取值面除外，见 §9 注） | 场景 3–5 覆盖 |
-| 蛇版 SQL 族 | `SQL_CONNECT` `SQL_DISCONNECT` `SQL_EXECUTE_NONQUERY` `SQL_EXECUTE_READER` `SQL_EXECUTE_SCALAR_*` `SQL_READER_*` `SQL_P_EXECUTE_*` `SQL_IMPORT_*` `SQL_EXPORT_*` `SQL_ESCAPE` | **0——全部登记成功** | **已实现**（`fork_sql.cpp` + `sql_provider.cpp`） | 剩下的只是运行期 `plugins/qol_data.db` 建库路径问题，见 §6 |
+| 蛇版 SQL 族 | `SQL_CONNECT` `SQL_DISCONNECT` `SQL_EXECUTE_NONQUERY` `SQL_EXECUTE_READER` `SQL_EXECUTE_SCALAR_*` `SQL_READER_*` `SQL_P_EXECUTE_*` `SQL_IMPORT_*` `SQL_EXPORT_*` `SQL_ESCAPE` | **0——全部登记成功** | **已实现**（`fork_sql.cpp` + `sql_provider.cpp`，含参数化绑定） | 历史验证中 7 张 qol 表正常入库，当前整目录验证受 Reader 夹具阻塞，见 §6 |
 | 蛇版 HTML 制表 | `HTML_PRINTC` `HTML_PRINTLC` | 0——合法变体规则已识别 | **已进入 HTML_PRINT 解析路径**（调用 5 处） | §9 |
 | 蛇版图像 | `SETIMAGELAYERL`（`SETIMAGELAYER` 零实调用） | 4（调用 12） | **空位** | §9 |
 | 蛇版渲染开关 | `BITMAP_CACHE_ENABLE` `TEXT_BGC_ON` `TEXT_BGC_OFF` | 0 | **已实现**（`fork_sk.cpp`） | 旧首屏杀手 `TEXT_BGC_OFF` 已消除 |
@@ -240,7 +283,7 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 |---|---|---|---|
 | 2026-04-13 | 动态执行命令式函数语句 | `CALLSTR` `JUMPSTR` `TRYCALLSTR` `TRYJUMPSTR` `TRYCCALLSTR` `TRYCJUMPSTR` | 空位（字符串动态调用族未实现，按合法 TRYCALL 变体规则拒绝） |
 | 2026-04-16 | 动态求值 | `EVAL` `EVALS` | 空位 |
-| 2026-04-18 | SQL 数据库操作（15 条） | `SQL_CONNECT` … `SQL_IMPORT_XML_CUSTOM` | **已实现**（运行期仅剩建库路径问题） |
+| 2026-04-18 | SQL 数据库操作（15 条） | `SQL_CONNECT` … `SQL_IMPORT_XML_CUSTOM` | **已实现**（参数化绑定错位于 2026-11-21 修复） |
 | 2026-04-21 | 动画帧查询 | `SPRITEANIMEFRAME` | 空位 |
 | 2026-04-23 | 文本绘制模式 / Skia 质量 | `SET_TEXT_DRAWING_MODE` `GET_TEXT_DRAWING_MODE` `SET_SKIA_QUALITY` `GET_SKIA_QUALITY` | **已实现** |
 | 2026-04-25 | `<font>` 新增 `size` 属性（px 后缀、嵌套继承） | —（标签属性） | 空位：本移植 `print_template.cpp` 不认 `size` |
@@ -255,10 +298,9 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 
 ## 九、未实现清单（test_cli 实测，按命中排序）
 
-“首见”是装载告警里第一次命中的位置（相对 `ERB/`）；“现状”是它在
-[`test/扩展/ext_commands.tsv`](../../%E6%89%A9%E5%B1%95/ext_commands.tsv) 里的登记状态
-（`xfail` = 未实现，`test_unified --only example_ext` 会给它打 `[XFAIL]`；`in_scene=0` = 脚本里调不到、
-只登记）。这张表就是由 `collect_commands.py` 跑 `test_cli` 生成的：
+“首见”是装载告警里第一次命中的位置（相对 `ERB/`）；“现状”来自失败收集表中的登记状态。
+`xfail` 表示当前筛查仍未实现，`in_scene=0` 表示脚本里没有可执行调用。失败收集表由
+`collect_commands.py` 跑 `test_cli` 生成，不参与 `example_ext` 的运行期判定：
 
 | 条 | 形态 | 名字 | 首见 | 现状 |
 |---:|---|---|---|---|
@@ -277,16 +319,15 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 （旧：43 个名字 → xfail 38、in_scene=0 的 5 个；已实现的 32-11=21 个名字随 `collect_commands.py`
 重跑自然掉出表格——认得的名字不进表，由 `test/example_ext` 的 ERB 场景直接断言语义。）
 清单落在 [`ext_commands.tsv`](../../%E6%89%A9%E5%B1%95/ext_commands.tsv)，由
-[`collect_commands.py`](../../%E6%89%A9%E5%B1%95/collect_commands.py) 生成；
-`test_unified --only example_ext` 每跑一次就把在场景里的 8 个名字调一遍，未实现的打 `[XFAIL]`，
-哪天实现了则打 `[XPASS]` **并判失败**，逼着把 `status` 改成 `ok`。
+[`collect_commands.py`](../../%E6%89%A9%E5%B1%95/collect_commands.py) 生成。可执行扩展调用单独登记在
+[`ext_calls.tsv`](../../%E6%89%A9%E5%B1%95/ext_calls.tsv)，由 `gen_ext_scene.py` 生成场景 6。
+`check_ext_commands.py` 只运行场景并检查退出码、ALL PASS 标记和 `[FAIL]` 行，不读取
+`ext_commands.tsv`。
 
-> **记账漂移警告（本次复测发现）**：因为 21 个名字一夜之间从“未实现”变成“已实现”，
-> `test_unified --only example_ext` 目前 **FAIL**，原因是**资料漂移**而非引擎问题：
-> 13 篇 `ext_式中函数_*.md` 变成孤儿文档（SQL/ROUND/GETPLATFORM/UNCHECKED_* 等）；
-> 3 篇 `ext_命令_{BGMCONTROL,SEQUENCEINPUT,TINPUTNF}.md` 的 hits 字段过期（1 → 2）；
-> `gen_ext_docs.py` / `gen_ext_scene.py` 拒绝生成（`SQL_CONNECT` 已不在 tsv）；
-> `sk_docs.tsv` 与文档源不再一致。修法见 §10 第 3、4 条。
+> **当前测试状态**：`example_ext` 的场景 6 仍有独立的 Reader 夹具问题。
+> 场景硬编码使用 Reader ID `0`，当 Reader 创建失败或实际 ID 不为 `0` 时，后续
+> `SQL_READER_*` 调用会触发 Qt 容器断言并退出 134。这个问题与 SQL 参数化绑定修复无关，
+> 暂不能把整个 `example_ext` 运行结果作为 SQL 回归通过条件。
 
 ### §9 注：两处「名字有了、行为没齐」的扩展
 
@@ -303,7 +344,7 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 |---|---|
 | [`空位.md`](空位.md) | 每个族的**优先级**与文档补写计划（P1 SQL 已落地，剩余按命中重排） |
 | [`变化的命令与表达式.md`](变化的命令与表达式.md) | A/B/C/D 四类差异（蛇版自增 / 基线外来源未定 / 语义变化 / 设计稿未实装） |
-| `test/example_ext/`（[README](../../example_ext/README.md)） | **可执行的**扩展场景：EE + FORK 真实现逐条断言；蛇版命令清单收在 `ext_commands.tsv`，未实现标 `xfail`，每个名字另有逐篇 `ext_*` 文档 |
+| `test/example_ext/`（[README](../../example_ext/README.md)） | **可执行的**扩展场景：EE + FORK 真实现逐条断言；场景 6 的调用来自 `ext_calls.tsv`，失败收集结果保存在 `ext_commands.tsv` |
 | 本文件 | 筛查方法、未实现清单、实测数字 |
 
 复跑（改了 `src/eraengine` 的扩展表或 `ERB/` 目录之后）：
@@ -319,14 +360,14 @@ python3 test/data/扩展/screen_names.py --cli ./build/src/eraengine/test_cli --
 QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-modding \
     --frames 0 --no-stderr-debug > /tmp/eratw_screen.log 2>&1
 
-# 3. 重新收集清单（改过 src/eraengine 的扩展表之后）：
+# 3. 重新收集失败资料（改过 src/eraengine 的扩展表之后）：
 python3 test/扩展/collect_commands.py --cli ./build/src/eraengine/test_cli \
     --game /tmp/logs/eratw-sub-modding --out test/扩展/ext_commands.tsv
-#    收掉已实现名字后，还要把孤儿文档/场景同步掉（不然 example_ext 结算 FAIL）：
-python3 test/扩展/gen_ext_docs.py        # 重渲染逐篇 ext_*.md（删掉已不在 tsv 的）
-python3 test/扩展/gen_ext_scene.py       # 重渲染场景 6（ERB/06_ERATW_COMMANDS.ERB）
 
-# 4. 扩展场景：真实现语义 + 命令清单 xfail 结算（进 ctest）
+# 4. 修改可执行调用后，重新生成场景 6：
+python3 test/扩展/gen_ext_scene.py
+
+# 5. 扩展场景：运行期语义验证
 ./build/src/eraengine/test_unified --only example_ext
-#    未实现的名字打 [XFAIL]；实现了打 [XPASS] 并判失败，逼着摘掉 xfail
+#    checker 只检查 test_cli 退出码、ALL PASS 标记和 [FAIL] 行
 ```

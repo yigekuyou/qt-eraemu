@@ -40,9 +40,13 @@ qint64 integerArgument(const Call& call, int index)
 QList<QVariant> parameterArguments(const Call& call)
 {
     QList<QVariant> parameters;
-    for (int i = 2; i < call.arguments.size(); ++i) {
-        const auto& argument = call.arguments.at(i);
+    int logicalIndex = 0;
+    for (const auto& argument : call.arguments) {
         if (!argument.stringLiteral && argument.raw == QLatin1String(",")) continue;
+        if (logicalIndex < 2) {
+            ++logicalIndex;
+            continue;
+        }
         parameters.append(argument.value);
     }
     return parameters;

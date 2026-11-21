@@ -374,7 +374,7 @@ $<$<NOT:$<CONFIG:Debug>>:QT_NO_DEBUG_OUTPUT>)
 #       ninja eraengine_lrelease    # 编译 i18n/*.qm
 #   生成的 .qm 打进 :/i18n/ 资源，installTranslators() 会自动加载。
 # ---------------------------------------------------------------------------
-option(EMUERA_BUILD_TRANSLATIONS "生成 i18n 翻译（需要 Qt Linguist 的 lupdate/lrelease）" OFF)
+option(EMUERA_BUILD_TRANSLATIONS "生成 i18n 翻译（需要 Qt Linguist 的 lupdate/lrelease）" ON)
 if(EMUERA_BUILD_TRANSLATIONS)
     find_package(Qt6 REQUIRED COMPONENTS LinguistTools)
     set(EMUERA_TS_FILES

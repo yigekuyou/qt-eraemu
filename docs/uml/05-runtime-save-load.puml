@@ -1,5 +1,6 @@
 @startuml 05-runtime-save-load
 !pragma layout smetana
+allowmixing
 ' 运行时责任 4/4：系统存档画面、指令存档和变量快照
 ' 来源：GameProc/system_state_machine.h, execution_engine.h,
 '       GameData/Variable/variable_storage.h, GameData/era_binary_data.h, eraengine.cpp
@@ -84,6 +85,7 @@ package "GameData" {
     + decodeText()
   }
   class SaveFile <<sav/*.sav>>
+  artifact "SQL database files\nsav/sql/<name>.db" as SqlFiles
 }
 
 ScriptRunner --> SystemStateMachine : SAVEGAME / LOADGAME
@@ -110,6 +112,7 @@ end note
 VariableStorage --> SaveMap : entries and loci
 SaveMap --> VariableTable : SAVEDATA declarations
 Document --> SaveFile
+ExecutionEngine --> SqlFiles : SQL_CONNECTION_OPEN creates/opens
 
 note right of SystemStateMachine
   SavedState holds ProcessState + parse position and event/floor navigation;

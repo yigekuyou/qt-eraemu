@@ -5,9 +5,12 @@
 #include <QCoreApplication>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QDebug>
 
 #include "sql_provider.h"
+#include "execution_engine.h"
+#include "variable_storage.h"
 
 namespace {
 int failures = 0;
@@ -73,9 +76,13 @@ int main(int argc, char** argv)
           QStringLiteral("rejects queries after disconnect"));
 
     QTemporaryDir directory;
-    const QString databasePath = directory.filePath(QStringLiteral("persistent.db"));
+    const QString databasePath = directory.filePath(QStringLiteral("nested/sql/persistent.db"));
+    check(!QFileInfo::exists(databasePath),
+          QStringLiteral("file database does not exist before opening"));
     check(provider.openFileConnection(QStringLiteral("file"), databasePath),
-          QStringLiteral("opens a file database"));
+          QStringLiteral("creates parent directories and opens a file database"));
+    check(QFileInfo::exists(databasePath),
+          QStringLiteral("creates a missing SQLite database file"));
     check(provider.executeNonQuery(QStringLiteral("file"),
           QStringLiteral("CREATE TABLE t (value INTEGER)")) == 0,
           QStringLiteral("creates a file table"));
@@ -88,6 +95,27 @@ int main(int argc, char** argv)
           QStringLiteral("keeps the file database after closeAll"));
     check(provider.connect(QStringLiteral("xml"), QStringLiteral(":memory:")),
           QStringLiteral("opens the XML database"));
+
+    QTemporaryDir gameDirectory;
+    VariableStorage storage;
+    ExecutionEngine engine(&storage);
+    engine.setSqlBaseDirectory(gameDirectory.path());
+    const QString pluginDatabasePath = gameDirectory.filePath(QStringLiteral("plugins/qol_data.db"));
+    check(!QFileInfo::exists(pluginDatabasePath),
+          QStringLiteral("relative SQL_CONNECT database does not exist before opening"));
+    check(engine.extensionContext().sql.connect
+              && engine.extensionContext().sql.connect(
+                  QStringLiteral("QOL_DISH_DB"),
+                  QStringLiteral("Data Source=plugins/qol_data.db")),
+          QStringLiteral("SQL_CONNECT resolves Data Source relative to the game root"));
+    check(QFileInfo::exists(pluginDatabasePath),
+          QStringLiteral("SQL_CONNECT creates the database below the game root"));
+    check(engine.extensionContext().sql.executeNonQuery
+              && engine.extensionContext().sql.executeNonQuery(
+                  QStringLiteral("QOL_DISH_DB"), QStringLiteral("CREATE TABLE t (value INTEGER)")) == 0,
+          QStringLiteral("SQL_CONNECT opens the resolved plugin database"));
+    engine.extensionContext().sql.closeAll();
+
     QTemporaryDir xmlDirectory;
     const QString mapInput = xmlDirectory.filePath(QStringLiteral("map.xml"));
     const QString mapOutput = xmlDirectory.filePath(QStringLiteral("map-out.xml"));

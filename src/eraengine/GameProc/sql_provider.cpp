@@ -75,11 +75,21 @@ bool SqlProvider::connect(const QString& name, const QString& connectionString, 
     if (name.trimmed().isEmpty()) return fail(error, QStringLiteral("SQL connection name is empty"));
     if (m_connectionNames.contains(name)) return true;
 
+    const QString databasePath = sqliteDatabaseName(connectionString.isEmpty()
+        ? QStringLiteral(":memory:") : connectionString).trimmed();
+    if (databasePath.isEmpty()) return fail(error, QStringLiteral("SQL database path is empty"));
+    if (databasePath != QLatin1String(":memory:")) {
+        const QFileInfo databaseInfo(databasePath);
+        QDir parentDirectory = databaseInfo.absoluteDir();
+        if (!parentDirectory.exists() && !parentDirectory.mkpath(QStringLiteral(".")))
+            return fail(error, QStringLiteral("Cannot create SQL database directory: %1")
+                .arg(parentDirectory.absolutePath()));
+    }
+
     const QString qtName = qtConnectionName(name);
     QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), qtName);
     db.setConnectOptions(QString());
-    db.setDatabaseName(sqliteDatabaseName(connectionString.isEmpty()
-        ? QStringLiteral(":memory:") : connectionString));
+    db.setDatabaseName(databasePath);
     if (!db.open()) {
         const QString message = connectionError(db);
         db = {};
@@ -92,10 +102,33 @@ bool SqlProvider::connect(const QString& name, const QString& connectionString, 
 
 bool SqlProvider::openFileConnection(const QString& name, const QString& filePath, QString* error)
 {
+    m_lastError.clear();
+    const QString databasePath = sqliteDatabaseName(filePath).trimmed();
+    if (databasePath.isEmpty() || databasePath == QLatin1String(":memory:"))
+        return fail(error, QStringLiteral("SQL file database path is empty"));
+
+    // QSQLITE creates the database file on open, but it does not create missing
+    // parent directories. SQL_CONNECTION_OPEN owns a directory below the game
+    // storage root, so make that directory part of the connection contract.
+    const QFileInfo databaseInfo(databasePath);
+    QDir parentDirectory = databaseInfo.absoluteDir();
+    if (!parentDirectory.exists() && !parentDirectory.mkpath(QStringLiteral(".")))
+        return fail(error, QStringLiteral("Cannot create SQL database directory: %1")
+            .arg(parentDirectory.absolutePath()));
+
     if (m_connectionNames.contains(name)) {
         if (!disconnect(name, error)) return false;
     }
-    return connect(name, filePath, error);
+    if (!connect(name, databasePath, error)) return false;
+
+    // Opening a SQLite file creates it. Keep the explicit check here so a
+    // successful extension connection cannot silently point at a non-file
+    // backend or a path that was not materialized by the driver.
+    if (!QFileInfo::exists(databasePath)) {
+        disconnect(name);
+        return fail(error, QStringLiteral("SQLite database file was not created: %1").arg(databasePath));
+    }
+    return true;
 }
 
 bool SqlProvider::disconnect(const QString& name, QString* error)

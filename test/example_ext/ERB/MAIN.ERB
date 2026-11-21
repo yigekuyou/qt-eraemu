@@ -4,8 +4,8 @@
 ; test/example 覆盖「ERB 语言与内置命令」；本目录只覆盖**引擎扩展**：
 ;   · EE 扩展（EmueraEE：存档查询 / 运行能力查询）
 ;   · EM/emuera.net fork 扩展（MAP_* / XML_* / DT_* / ENUM*）
-;   · 蛇版（eraTW 画蛇又添足）私有命令的**清单**：由 test_cli 的装载诊断收集
-;     （test/example_ext/ext_commands.tsv），未实现的名字标 xfail。
+;   · 蛇版（eraTW 画蛇又添足）私有命令的可执行场景：由
+;     test/扩展/ext_calls.tsv 生成，场景自身的断言决定通过或失败。
 ;
 ; 运行：
 ;   build/src/eraengine/test_cli test/example_ext --script 0    # 全部场景
@@ -29,7 +29,7 @@ PRINTL  [2] EE 运行能力查询
 PRINTL  [3] FORK MAP_* 关联数组
 PRINTL  [4] FORK XML_* 与 DT_*
 PRINTL  [5] FORK ENUM* 名字枚举
-PRINTL  [6] eraTW 扩展命令清单（test_cli 收集，未实现 xfail）
+PRINTL  [6] eraTW 扩展可执行场景
 PRINTL  [-1] 退出
 PRINTL  请输入编号
 INPUT

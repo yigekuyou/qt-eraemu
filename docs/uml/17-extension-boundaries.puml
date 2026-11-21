@@ -54,6 +54,14 @@ package "运行期" {
     - m_traced
   }
   class ExecutionEngine
+  class SqlProvider {
+    + connect(name, connectionString)
+    + openFileConnection(name, filePath)
+    + closeAll()
+    - m_connectionNames
+    - m_readers
+  }
+  artifact "sav/sql/<name>.db" as SqlDatabase
   class EraEngine
   class ConsoleBackend {
     + bitmapCacheEnabled : bool = true
@@ -95,6 +103,10 @@ Directory --> Facts : function / variable / name table facts
 ExecutionEngine *-- ExtensionRegistry
 ExecutionEngine *-- ExtensionContext
 ExecutionEngine *-- ExtensionDispatcher
+ExecutionEngine *-- SqlProvider
+EraEngine --> ExecutionEngine : injects storage root
+ExtensionContext --> SqlProvider : SQL callbacks
+SqlProvider --> SqlDatabase : creates/opens in storage root sav/sql
 ExtensionDispatcher --> ExtensionRegistry : read-only lookup
 ExtensionDispatcher --> ExtensionContext : evaluate / error / result
 EraEngine --> ExtensionContext : inject host callbacks
@@ -123,6 +135,16 @@ note right of Directory
   The directory is process-wide because parser facts are consumed by
   static AST and expression lookup APIs. Every registration is idempotent
   and first-wins; repeated engine construction cannot overwrite facts.
+end note
+
+note right of SqlProvider
+  SQL_CONNECTION_OPEN maps a logical name to
+  <storage root>/sav/sql/<name>.db. The provider creates the sav/sql
+  directory and missing SQLite file before the connection is reported open.
+  A same-name connection is closed before it is reopened. SQL_CONNECT
+  resolves a relative Data Source path from the game content root and
+  creates missing parent directories and the SQLite file there. Absolute
+  paths remain absolute, and :memory: remains an in-memory database.
 end note
 
 note bottom of ExtensionDispatcher

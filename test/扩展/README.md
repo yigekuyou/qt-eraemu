@@ -1,5 +1,7 @@
 # test/扩展 —— 扩展命令的**资料**；test/example_ext —— 它们的**可跑场景**
 
+`ext_commands.tsv` 是 test_cli 收集的失败资料。可执行回归场景由 `ext_calls.tsv` 生成，运行期测试不依赖 `ext_commands.tsv`。
+
 两个目录分工：
 
 | 目录 | 放什么 | 谁用 |
@@ -14,12 +16,16 @@ dotnet 版新增，以及本移植缺的基线命令）。
 # 全部场景（无人值守；菜单 [0] = 顺序跑完 1..6）
 build/src/eraengine/test_cli "$PWD/test/example_ext" --script 0 --frames 0 --no-stderr-debug
 
-# 闸门（场景 + tsv 结算 + 逐名文档 + 两个生成物）：test_unified 的子任务 example_ext
+# 可执行扩展场景：test_unified 的子任务 example_ext
 ./build/src/eraengine/test_unified --only example_ext
 ctest --test-dir build -R '^test_unified$' --output-on-failure
 
 # 手工等价命令
 python3 test/example_ext/check_ext_commands.py --cli build/src/eraengine/test_cli
+
+# 资料检查单独运行
+python3 test/扩展/sync_doc_rows.py --check
+python3 test/扩展/gen_ext_docs.py --check
 ```
 
 > `test_cli` 要求**绝对路径**（相对路径按 exe 所在目录解析），所以上面用 `$PWD`。

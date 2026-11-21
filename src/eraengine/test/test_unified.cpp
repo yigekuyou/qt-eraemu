@@ -1467,7 +1467,8 @@ int main(int argc, char* argv[]) {
             else if (script == QLatin1String("erb_fixture_roles")) arguments << QStringLiteral("test/check_erb_fixtures.py");
             else if (script == QLatin1String("known_defects")) arguments << QStringLiteral("test/gen_known_defects.py") << QStringLiteral("--check");
             else if (script == QLatin1String("example_ext")) {
-                // 扩展场景：一局 test/example_ext（场景 0）+ tsv xfail 结算 + 逐名文档闸门。
+                // 扩展场景：一局 test/example_ext（场景 0）。
+                // 运行期测试不读取失败收集表 ext_commands.tsv。
                 // 自己解析 test_cli：ctest 会给 ERA_TEST_CLI，手工跑时退到同目录。
                 QString cli = qEnvironmentVariable("ERA_TEST_CLI");
                 if (cli.isEmpty())

@@ -1,22 +1,13 @@
 #!/usr/bin/env python3
-"""把 ext_commands.tsv + ext_calls.tsv 渲染成场景 6（`test/example_ext/ERB/06_*.ERB`）。
+"""把 ext_calls.tsv 渲染成场景 6（`test/example_ext/ERB/06_*.ERB`）。
 
-为什么场景也要生成：这张清单改一次就要跟着改三处（tsv、场景、文档），手写场景
-迟早少一行 —— 而「少一行」的表现是 `[XPASS] 已过期` 和 `in_scene=1 的 X 没在场景里
-调用`，看起来像引擎问题，其实是漏抄。生成之后，场景 6 只有一种合法形态：
-
-    test/扩展/ext_commands.tsv   名字、命中数、首见、in_scene、status（收集物）
-    test/扩展/ext_calls.tsv      每个名字的调用形态（装载期不会中断的一行）
-    test/扩展/sk_docs.tsv        文档出处（写进文件头的注释）
-                ↓ gen_ext_scene.py
-    test/example_ext/ERB/06_ERATW_COMMANDS.ERB
+场景调用清单独立于 test_cli 的失败收集结果。每个调用形态由 ext_calls.tsv
+提供，文档出处由 sk_docs.tsv 提供。场景自身负责运行期断言。
 
 口径：
-  · `in_scene=1` 的每个名字都必须有调用行（缺了直接拒绝生成，不写半张清单）；
-  · `in_scene=0` 的名字**一行都不许出现**（写进去会中断脚本，见 README 那张表）；
-  · `kind=cmd+func` 的名字两种形态各调一次（`GETSOUNDORBGMINFO`）；
-  · 调用行按 group 分段，段标题写清「eratw 在用」还是「只有文档记载」——
-    后者是本轮从 emuera.sk.doc 提取出来的（`used=0`），实现 SQL 族时一起做。
+  · 同一个名字的同一种调用形态不能重复；
+  · 调用行按 group 分段；
+  · 生成物不读取 ext_commands.tsv。
 
 用法：
     python3 test/扩展/gen_ext_scene.py            # 写场景
@@ -30,7 +21,6 @@ import sys
 sys.dont_write_bytecode = True
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TABLE = os.path.join(HERE, "ext_commands.tsv")
 CALLS = os.path.join(HERE, "ext_calls.tsv")
 DOCS = os.path.join(HERE, "sk_docs.tsv")
 OUT = os.path.join(HERE, os.pardir, "example_ext", "ERB", "06_ERATW_COMMANDS.ERB")
@@ -70,14 +60,7 @@ def read_rows(path, min_cols):
     return rows
 
 
-def load(table, calls, docs):
-    names = {}
-    for cols in read_rows(table, 6):
-        names[cols[0]] = {
-            "name": cols[0], "kind": cols[1], "hits": cols[2], "first_site": cols[3],
-            "in_scene": cols[4].strip() != "0", "status": cols[5],
-            "note": cols[6] if len(cols) > 6 else "",
-        }
+def load(calls, docs):
     call_rows = []
     for cols in read_rows(calls, 4):
         call_rows.append({"name": cols[0], "form": cols[1], "group": cols[2],
@@ -85,63 +68,45 @@ def load(table, calls, docs):
     doc = {}
     for cols in read_rows(docs, 9):
         doc[cols[0]] = {"page": cols[1], "icon": cols[2], "used": cols[8]}
-    return names, call_rows, doc
+    return call_rows, doc
 
 
-def build(table=TABLE, calls=CALLS, docs=DOCS):
-    names, call_rows, doc = load(table, calls, docs)
-    if not names:
-        raise SystemExit("表是空的：%s" % table)
+def build(calls=CALLS, docs=DOCS):
+    call_rows, doc = load(calls, docs)
+    if not call_rows:
+        raise SystemExit("ext_calls.tsv 是空的：%s" % calls)
 
-    # 覆盖检查：in_scene=1 必须有调用行；in_scene=0 不许有
-    have = {}
-    for row in call_rows:
-        if row["name"] not in names:
-            raise SystemExit("ext_calls.tsv 里的 %s 不在 ext_commands.tsv" % row["name"])
-        have.setdefault(row["name"], []).append(row["form"])
-    for name, row in sorted(names.items()):
-        if row["in_scene"] and name not in have:
-            raise SystemExit("%s 是 in_scene=1，但 ext_calls.tsv 没有它的调用行" % name)
-        if not row["in_scene"] and name in have:
-            raise SystemExit("%s 是 in_scene=0（%s），却在 ext_calls.tsv 里登记了调用"
-                             % (name, row["note"] or "脚本里调不到"))
-        if row["kind"] == "cmd+func" and name in have and sorted(have[name]) != ["cmd", "func"]:
-            raise SystemExit("%s 的 kind=cmd+func，但只有 %s 一种调用形态"
-                             % (name, ",".join(sorted(have[name]))))
+    # ext_calls.tsv 是可执行场景的调用事实源。它可以覆盖已实现扩展，
+    # 也可以包含尚未进入失败收集表的新扩展，因此不依赖 ext_commands.tsv。
     for row in call_rows:
         if row["group"] not in dict((g, 1) for g, _, _ in GROUPS):
             raise SystemExit("%s 的 group=%s 没有段标题" % (row["name"], row["group"]))
 
     sql_doc_only = [r for r in call_rows if r["group"] == "sql-doc-only"]
     sql_used = sorted(set(r["name"] for r in call_rows if r["group"] == "sql-eratw"))
-    skipped = [n for n, r in sorted(names.items()) if not r["in_scene"]]
+    names = sorted(set(r["name"] for r in call_rows))
 
     L = []
     L.append("; 场景 6: eraTW 扩展命令清单")
     L.append(";")
     L.append("; ★ 本文件是生成物：python3 test/扩展/gen_ext_scene.py")
-    L.append(";   名字与状态来自 test/扩展/ext_commands.tsv（test_cli 的装载诊断收集来的），")
     L.append(";   每个名字的调用形态来自 test/扩展/ext_calls.tsv，文档出处来自 sk_docs.tsv。")
-    L.append(";   改这里没用 —— check_ext_commands.py 会拿生成结果对一遍。")
+    L.append(";   ext_commands.tsv 是失败收集资料，不参与本场景生成。")
     L.append(";")
-    L.append("; 这一局是**清单**，不是语义验证：表里每个「引擎不认」的扩展名字，按文档/真实")
-    L.append("; 用法各调一次。装载期会为每一行报一条诊断，由 test_unified 的 example_ext")
-    L.append("; 子任务认出来、对照 tsv 打 [XFAIL] NAME；哪天实现了，诊断消失，子任务改打")
-    L.append("; [XPASS] 并要求把 tsv 的 status 改成 ok —— 所以场景不随实现进度改。")
+    L.append("; 这一局按 ext_calls.tsv 的调用逐条执行，并由场景自身的断言验证行为。")
+    L.append("; 解析诊断只作为引擎输出观察，不作为本场景的通过条件。")
     L.append(";")
     L.append("; 写法约束（实测）：")
     L.append(";   · 指令形态：未识别只是 warn，运行期忽略，脚本继续；")
     L.append(";   · 函数形态：**只能裸写** `NAME(...)`；写进赋值或 %…% 会在运行期抛")
     L.append(";     「未定义的函数」把脚本打断，裸写则整行在装载期作废、跳过；")
-    L.append(";   · 不带实参、只能裸写的名字（%s）发不出诊断，" % "、".join(skipped))
-    L.append(";     登记成 in_scene=0，本文件里一行都不许出现。")
     L.append(";")
     L.append("; 本文件当前列了 %d 次调用、%d 个名字（SQL 族 %d 个 eratw 在用 + %d 个只有文档）。"
              % (len(call_rows), len(names), len(sql_used), len(set(r["name"] for r in sql_doc_only))))
     L.append("@EXAMPLE_EXT_SCENE_06")
     L.append("#DIM FAILS")
     L.append("")
-    L.append("PRINTL == 场景6：eraTW 扩展命令清单（%d 个名字，test_cli 收集 + 文档提取） =="
+    L.append("PRINTL == 场景6：eraTW 扩展可执行调用（%d 个名字） =="
              % len(names))
     L.append("DRAWLINE")
     L.append("")
@@ -160,13 +125,7 @@ def build(table=TABLE, calls=CALLS, docs=DOCS):
             L.append("%s%s" % (r["call"], trail))
         L.append("")
 
-    L.append(";---- 清单里 in_scene=0、本场景调不动的名字（%d 个）----" % len(skipped))
-    for name in skipped:
-        row = names[name]
-        L.append("; %s：%s" % (name, row["note"] or "脚本里调不到"))
-    L.append("; 这些都在 ext_commands.tsv 里登记（in_scene=0），结算时打 [SKIP]。")
-    L.append("")
-    L.append("PRINTL 清单调用完毕（未实现的名字由 test_unified 按装载诊断标 XFAIL）")
+    L.append("PRINTL 扩展调用完毕，结果由场景断言汇总")
     L.append("")
     L.append("CALL TEST_SUMMARY, FAILS")
     L.append("RETURN FAILS")
@@ -175,14 +134,13 @@ def build(table=TABLE, calls=CALLS, docs=DOCS):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--table", default=TABLE)
     ap.add_argument("--calls", default=CALLS)
     ap.add_argument("--docs", default=DOCS)
     ap.add_argument("--out", default=OUT)
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
 
-    text = build(args.table, args.calls, args.docs)
+    text = build(args.calls, args.docs)
     old = None
     if os.path.exists(args.out):
         with io.open(args.out, encoding="utf-8") as fh:

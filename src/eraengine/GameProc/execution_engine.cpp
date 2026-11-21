@@ -26,6 +26,7 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -47,6 +48,7 @@
 #include "eraengine_log.h"
 #include "GameView/graphics_store.h"
 #include "GameView/console_types.h"
+#include "../GameData/ast/text_path.h"
 #include "text_encoding.h"
 #include <QCoreApplication>
 
@@ -121,7 +123,18 @@ ExecutionEngine::ExecutionEngine(VariableStorage* storage, GameBaseData* gameBas
         return getEvaluator().evaluate(*node, m_storage, m_gameBaseData, m_activeScope);
     };
     m_extensionContext.sql.connect = [this](const QString& name, const QString& connection) {
-        return m_sqlProvider.connect(name, connection);
+        QString resolvedConnection = connection;
+        const QString prefix = QStringLiteral("Data Source=");
+        if (connection.startsWith(prefix, Qt::CaseInsensitive)) {
+            const QString path = connection.mid(prefix.size()).trimmed();
+            if (!path.isEmpty() && path != QLatin1String(":memory:")
+                && !QFileInfo(path).isAbsolute()) {
+                const QString resolvedPath = erapath::resolveUnderBase(m_sqlBaseDirectory, path);
+                if (resolvedPath.isEmpty()) return false;
+                resolvedConnection = prefix + resolvedPath;
+            }
+        }
+        return m_sqlProvider.connect(name, resolvedConnection);
     };
     m_extensionContext.sql.openFileConnection = [this](const QString& name, const QString& path) {
         const QString sav = m_gameDirectory.isEmpty() ? QString() : GamePaths::join(m_gameDirectory, QStringLiteral("sav"));

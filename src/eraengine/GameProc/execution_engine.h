@@ -91,6 +91,8 @@ public:
     // Borrowed shared filesystem; the owner must outlive this engine.
     void setFileSystem(FileSystem* fileSystem) { m_fileSystem = fileSystem; }
 
+    // SQL_CONNECT 相对路径的基准目录（游戏内容根目录；由 EraEngine 接线）。
+    void setSqlBaseDirectory(const QString& dir) { m_sqlBaseDirectory = dir; }
     // SAVEGLOBAL / LOADGLOBAL 的落盘目录（游戏根目录；由 EraEngine 接线）
     void setGameDataDir(const QString& dir) { m_gameDataDir = dir; reloadSaveSnapshots(); }
     // Return {binary, gzip}; native text must never silently produce binary bytes.
@@ -370,6 +372,8 @@ private:
     FileSystem* m_fileSystem = nullptr; // borrowed
     ErbLoader m_erbLoader;
     ProcessState m_state;
+    // SQL_CONNECT 的相对数据库路径基准（由 EraEngine 注入的游戏内容根目录）。
+    QString m_sqlBaseDirectory;
     // 游戏目录（SAVEDATA/LOADDATA/DELDATA 的存档目录由它决定；EraEngine::setGameDirectory 注入）
     QString m_gameDirectory;
 public:

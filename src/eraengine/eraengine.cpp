@@ -931,6 +931,7 @@ void EraEngine::loadAsync(const QString& directory)
 		// 这里若不设，SAVEGLOBAL / SAVETEXT / SAVECHARA / GSAVE 会落到空目录
 		// （或上一个游戏），存档静默丢失。
 		m_storageRoot = GamePaths::storageRoot(dir);
+		m_executionEngine.setSqlBaseDirectory(m_gameDirectory);
 		m_executionEngine.setGameDataDir(m_storageRoot);
 		m_expressionEvaluator.setSaveDirectory(GamePaths::join(m_storageRoot, QStringLiteral("sav")));
         m_expressionEvaluator.setCharacterDirectory(GamePaths::join(m_storageRoot, QStringLiteral("dat")));
@@ -961,6 +962,7 @@ void EraEngine::setGameDirectory(const QString& directory)
 				m_audio.setSoundDirectory(dir);   // 音频资源检索目录（PLAYBGM/PLAYSOUND）
 				// SAVEGLOBAL / LOADGLOBAL 的落盘目录（对齐 C# getSaveDataPathG）
 				m_storageRoot = GamePaths::storageRoot(dir);
+				m_executionEngine.setSqlBaseDirectory(m_gameDirectory);
 		m_executionEngine.setGameDataDir(m_storageRoot);
 				// SAVETEXT / LOADTEXT / SAVECHARA / LOADCHARA / GSAVE / GLOAD 的落盘目录
 				m_expressionEvaluator.setSaveDirectory(GamePaths::join(m_storageRoot, QStringLiteral("sav")));
@@ -1088,6 +1090,7 @@ void EraEngine::closeGame()
 		m_gameDirectory.clear();
         m_fileSystem.setRootDir(QString());
         m_storageRoot.clear();
+        m_executionEngine.setSqlBaseDirectory(QString());
         m_executionEngine.setGameDataDir(QString());
         m_configLoader.clearFiles();
 		m_csvDir.clear();
@@ -1107,6 +1110,7 @@ bool EraEngine::resolveGameDirs(bool rootTreeReady)
         if (!rootTreeReady) m_fileSystem.setRootDir(m_gameDirectory);
         ResourceImageProvider::setFileSystem(&m_fileSystem);
         ResourceImageProvider::setRoot(m_gameDirectory);
+        m_executionEngine.setSqlBaseDirectory(m_gameDirectory);
         m_executionEngine.setGameDataDir(m_storageRoot);
         m_expressionEvaluator.reloadCharacterSnapshots();
 		// 与 C# 的 Program.CsvDir / Program.ErbDir 对齐：大小写不敏感地定位子目录

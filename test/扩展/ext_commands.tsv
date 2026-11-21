@@ -197,11 +197,11 @@ MOVETEXTBOX	cmd+func	0	doc:Reference/TEXTBOX.md	0	ok	文档记载（TEXTBOX.md�
 OUTPUTLOG	cmd	0	doc:Reference/OUTPUTLOG.md	0	ok	文档记载（OUTPUTLOG.md）；eratw 零调用
 PLAYBGM	cmd	0	doc:Reference/PLAYBGM.md	0	ok	文档记载（PLAYBGM.md）；eratw 零调用
 PLAYSOUND	cmd	0	doc:Reference/PLAYSOUND.md	0	ok	文档记载（PLAYSOUND.md）；eratw 零调用
-PRINTFORMN	cmd	0	doc:-	0	xfail: 未实现	文档未收录（名单表有、没有专页）；eratw 零调用
-PRINTFORMSN	cmd	0	doc:-	0	xfail: 未实现	文档未收录（名单表有、没有专页）；eratw 零调用
-PRINTN	cmd	0	doc:-	0	xfail: 未实现	文档未收录（名单表有、没有专页）；eratw 零调用
-PRINTSN	cmd	0	doc:-	0	xfail: 未实现	文档未收录（名单表有、没有专页）；eratw 零调用
-PRINTVN	cmd	0	doc:-	0	xfail: 未实现	文档未收录（名单表有、没有专页）；eratw 零调用
+PRINTFORMN	cmd	0	doc:-	0	ok	文档未收录（名单表有、没有专页）；eratw 零调用
+PRINTFORMSN	cmd	0	doc:-	0	ok	文档未收录（名单表有、没有专页）；eratw 零调用
+PRINTN	cmd	0	doc:-	0	ok	文档未收录（名单表有、没有专页）；eratw 零调用
+PRINTSN	cmd	0	doc:-	0	ok	文档未收录（名单表有、没有专页）；eratw 零调用
+PRINTVN	cmd	0	doc:-	0	ok	文档未收录（名单表有、没有专页）；eratw 零调用
 PRINT_IMG	cmd	0	doc:Reference/PRINT_IMG.md	0	ok	文档记载（PRINT_IMG.md）；eratw 零调用
 QUIT_AND_RESTART	func	0	doc:Reference/QUIT_AND_RESTART.md	0	ok	文档记载（QUIT_AND_RESTART.md）；eratw 零调用
 REGEXPMATCH	cmd+func	0	doc:Reference/REGEXPMATCH.md	0	ok	文档记载（REGEXPMATCH.md）；eratw 零调用

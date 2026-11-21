@@ -222,12 +222,12 @@ AstBuilder::PrintArgInfo AstBuilder::printInfo(const QString& upperName) {
 
     // PRINTPLAIN / PRINTPLAINFORM：C# 里是独立注册的函数（STR_NULLABLE /
     // FORM_STR_NULLABLE），参数形态与 PRINT / PRINTFORM 相同
-    if (upperName.startsWith(QLatin1String("PRINTPLAINFORM"))) {
+    if (upperName == QLatin1String("PRINTPLAINFORM")) {
         info.mode = PrintArgMode::FormStr;
         info.plain = true;
         return info;
     }
-    if (upperName.startsWith(QLatin1String("PRINTPLAIN"))) {
+    if (upperName == QLatin1String("PRINTPLAIN")) {
         info.mode = PrintArgMode::Literal;
         info.plain = true;
         return info;
@@ -235,6 +235,9 @@ AstBuilder::PrintArgInfo AstBuilder::printInfo(const QString& upperName) {
 
     // C#: StringStream st(name); st.Jump(5/*PRINT*/);
     QStringView rest(upperName);
+    bool debugFamily = false;
+    bool kanaSuffix = false;
+    bool nSuffix = false;
     if (upperName.startsWith(QLatin1String("PRINTSINGLE"))) {
         info.mode = PrintArgMode::Literal;      // PRINT_SINGLE + EXTENDED
         info.single = true;
@@ -243,12 +246,11 @@ AstBuilder::PrintArgInfo AstBuilder::printInfo(const QString& upperName) {
         rest = rest.sliced(5);
     } else if (upperName.startsWith(QLatin1String("DEBUGPRINTSINGLE"))) {
         info.mode = PrintArgMode::Literal;      // DEBUGPRINT_SINGLE + EXTENDED
-        rest = rest.sliced(16);
+        return PrintArgInfo{};
     } else if (upperName.startsWith(QLatin1String("DEBUGPRINT"))) {
-        // DEBUGPRINT 族与 PRINT 族同一套后缀规则（DEBUGPRINT[V|S|FORM|FORMS][L|W|C|K|D]）。
-        // 不识别的话实参会被当**表达式**归约：`DEBUGPRINTL 米吉多拉翁モードon(フラグ)`
-        // 这种纯调试文本会被判成「未定义的函数」，且 DEBUGPRINTFORML {…} 的
-        // 格式化串语义也拿不到。
+        // DEBUGPRINT 与 PRINT 共用实参形态解析。它仍禁止 N/C/LC 等
+        // 未登记的组合，但保留 DEBUGPRINTV 等运行时兼容形态。
+        debugFamily = true;
         rest = rest.sliced(10);
     } else {
         return info;                            // NotPrint
@@ -288,13 +290,17 @@ AstBuilder::PrintArgInfo AstBuilder::printInfo(const QString& upperName) {
         info.padLeft = true;
         rest = rest.sliced(1);
     }
-    if (rest.startsWith(QLatin1Char('K'))) rest = rest.sliced(1);
+    if (rest.startsWith(QLatin1Char('K'))) {
+        kanaSuffix = true;
+        rest = rest.sliced(1);
+    }
     if (rest.startsWith(QLatin1Char('D'))) {
         info.debug = true;
         rest = rest.sliced(1);
     }
     // N publishes an unfinished display row before waiting (C# IsLineEnd=false).
     if (rest.startsWith(QLatin1Char('N'))) {
+        nSuffix = true;
         info.continueLine = true;
         info.waitInput = true;
         rest = rest.sliced(1);
@@ -308,6 +314,22 @@ AstBuilder::PrintArgInfo AstBuilder::printInfo(const QString& upperName) {
         rest = rest.sliced(1);
     }
     if (!rest.isEmpty()) return PrintArgInfo{};   // 后缀没吃干净 -> 不是 PRINT 族
+
+    // 构造器的后缀扫描是共享的，但核心登记名只开放一部分组合。
+    // 这里保留共享语义，同时拒绝把任意字符排列误认成合法 PRINT 名。
+    if (debugFamily && (info.clearPad || info.waitInput || nSuffix)) return PrintArgInfo{};
+    if (kanaSuffix && info.debug) return PrintArgInfo{};       // K 与 D 互斥
+    if (nSuffix && (info.clearPad || info.debug || kanaSuffix || info.newline)) {
+        return PrintArgInfo{};                                 // N 只有五个基础变体
+    }
+    if (info.single && (info.clearPad || info.newline || nSuffix)) {
+        return PrintArgInfo{};                                 // PRINTSINGLE 没有 C/L/W/N
+    }
+    if (info.clearPad && (info.mode != PrintArgMode::Literal
+                          && info.mode != PrintArgMode::FormStr)) {
+        return PrintArgInfo{};                                 // C/LC 只用于 PRINT/PRINTFORM
+    }
+    if (info.clearPad && info.newline) return PrintArgInfo{};  // C/LC 不与 L/W 组合
     return info;
 }
 

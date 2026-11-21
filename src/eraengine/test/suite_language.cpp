@@ -1987,6 +1987,52 @@ RETURN
         check(run("PRINTFORMN {1 + 2}") && continuingText == QStringLiteral("3")
                   && plainCount == 1 && anyKeyCount == 2,
               "PRINTFORMN expands FORM, publishes an unfinished line and waits");
+
+        const QStringList validPrintNames = {
+            QStringLiteral("PRINT"), QStringLiteral("PRINTL"), QStringLiteral("PRINTW"),
+            QStringLiteral("PRINTN"), QStringLiteral("PRINTV"), QStringLiteral("PRINTVL"),
+            QStringLiteral("PRINTVW"), QStringLiteral("PRINTVN"), QStringLiteral("PRINTS"),
+            QStringLiteral("PRINTSL"), QStringLiteral("PRINTSW"), QStringLiteral("PRINTSN"),
+            QStringLiteral("PRINTFORM"), QStringLiteral("PRINTFORML"), QStringLiteral("PRINTFORMW"),
+            QStringLiteral("PRINTFORMN"), QStringLiteral("PRINTFORMS"), QStringLiteral("PRINTFORMSL"),
+            QStringLiteral("PRINTFORMSW"), QStringLiteral("PRINTFORMSN"),
+            QStringLiteral("PRINTC"), QStringLiteral("PRINTLC"), QStringLiteral("PRINTFORMC"),
+            QStringLiteral("PRINTFORMLC"), QStringLiteral("PRINTD"), QStringLiteral("PRINTDL"),
+            QStringLiteral("PRINTDW"), QStringLiteral("PRINTVD"), QStringLiteral("PRINTVDL"),
+            QStringLiteral("PRINTVDW"), QStringLiteral("PRINTSD"), QStringLiteral("PRINTSDL"),
+            QStringLiteral("PRINTSDW"), QStringLiteral("PRINTFORMD"), QStringLiteral("PRINTFORMDL"),
+            QStringLiteral("PRINTFORMDW"), QStringLiteral("PRINTFORMSD"),
+            QStringLiteral("PRINTFORMSDL"), QStringLiteral("PRINTFORMSDW"),
+            QStringLiteral("PRINTK"), QStringLiteral("PRINTKL"), QStringLiteral("PRINTKW"),
+            QStringLiteral("PRINTVK"), QStringLiteral("PRINTVKL"), QStringLiteral("PRINTVKW"),
+            QStringLiteral("PRINTSK"), QStringLiteral("PRINTSKL"), QStringLiteral("PRINTSKW"),
+            QStringLiteral("PRINTFORMK"), QStringLiteral("PRINTFORMKL"), QStringLiteral("PRINTFORMKW"),
+            QStringLiteral("PRINTFORMSK"), QStringLiteral("PRINTFORMSKL"), QStringLiteral("PRINTFORMSKW"),
+            QStringLiteral("PRINTCK"), QStringLiteral("PRINTCD"), QStringLiteral("PRINTLCD"),
+            QStringLiteral("PRINTLCK"), QStringLiteral("PRINTFORMCK"), QStringLiteral("PRINTFORMCD"),
+            QStringLiteral("PRINTFORMLCK"), QStringLiteral("PRINTFORMLCD"),
+            QStringLiteral("PRINTSINGLE"), QStringLiteral("PRINTSINGLEV"), QStringLiteral("PRINTSINGLES"),
+            QStringLiteral("PRINTSINGLEFORM"), QStringLiteral("PRINTSINGLEFORMS"),
+            QStringLiteral("PRINTSINGLEK"), QStringLiteral("PRINTSINGLEVK"),
+            QStringLiteral("PRINTSINGLESK"), QStringLiteral("PRINTSINGLEFORMK"),
+            QStringLiteral("PRINTSINGLEFORMSK"), QStringLiteral("PRINTSINGLED"),
+            QStringLiteral("PRINTSINGLEVD"), QStringLiteral("PRINTSINGLESD"),
+            QStringLiteral("PRINTSINGLEFORMD"), QStringLiteral("PRINTSINGLEFORMSD"),
+            QStringLiteral("DEBUGPRINT"), QStringLiteral("DEBUGPRINTFORM"),
+            QStringLiteral("DEBUGPRINTL"), QStringLiteral("DEBUGPRINTFORML")
+        };
+        for (const QString& name : validPrintNames) {
+            check(AstBuilder::printInfo(name).mode != AstBuilder::PrintArgMode::NotPrint,
+                  name + QStringLiteral(" 是合法 PRINT 后缀"));
+        }
+        for (const QString& name : {QStringLiteral("PRINTKD"), QStringLiteral("PRINTDK"),
+                                    QStringLiteral("PRINTSNL"), QStringLiteral("PRINTVNW"),
+                                    QStringLiteral("PRINTFORMNC"), QStringLiteral("PRINTSINGLEL"),
+                                    QStringLiteral("PRINTSINGLEW"), QStringLiteral("PRINTSINGLEC"),
+                                    QStringLiteral("DEBUGPRINTN"), QStringLiteral("DEBUGPRINTSINGLE")}) {
+            check(AstBuilder::printInfo(name).mode == AstBuilder::PrintArgMode::NotPrint,
+                  name + QStringLiteral(" 不是合法 PRINT 后缀"));
+        }
         // PRINTDATA 后缀解析（K/D/L/W）
         const auto df = AstBuilder::printDataFlags(QStringLiteral("PRINTDATADW"));
         check(df.debug && df.newline && df.waitInput && !df.kana,

@@ -91,7 +91,14 @@ def name_of(line):
 
 
 def implemented(names):
-    """端口有没有这个名字（字面量判据；只在 C# 名清单里的不算）。"""
+    """端口有没有这个名字（字面量判据；只在 C# 名清单里的不算）。
+
+    标准 PRINT 后缀由 AstBuilder::printInfo 按组合规则识别，源码不需要为
+    每个变体重复写名字。因此这些核心变体也必须纳入同步判据。
+    """
+    print_suffixes = {
+        "PRINTFORMN", "PRINTFORMSN", "PRINTN", "PRINTSN", "PRINTVN",
+    }
     if not names:
         return set()
     dirs = [os.path.join(ROOT, d) for d in ("src/eraengine", "src/eraqt")
@@ -110,9 +117,11 @@ def implemented(names):
             continue
         path, _, hit = line.rpartition(":")
         hits.setdefault(hit.strip('"'), set()).add(path)
-    # 只在 csharp_identifier_names.h 里出现的 = 认名不实现
-    return {n for n, ps in hits.items()
-            if not all(os.path.basename(p) == CSHARP_NAMES for p in ps)}
+    # 只在 csharp_identifier_names.h 里出现的 = 认名不实现。
+    # PRINT 后缀的实现位于 AstBuilder::printInfo，不依赖逐名字面量。
+    return ({n for n, ps in hits.items()
+             if not all(os.path.basename(p) == CSHARP_NAMES for p in ps)}
+            | (print_suffixes & set(names)))
 
 
 def kind_of(info):

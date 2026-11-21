@@ -1,6 +1,6 @@
 # PRINTFORMN
 
-> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义只有一个事实源：
+> 来源范围：本文说的是**本移植**（`src/eraengine`）的状态。语义只有一个事实源：
 > **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。
 > 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。
 
@@ -10,7 +10,7 @@
 - **签名**：
   - （文档无签名记录）
 - **文档来源**：`test/data/{commands,functions}/` 与 `emuera.sk.doc` **都没有**这篇名字（`emuera.em` 等四棵 C# 树亦无实现）；依据只剩 `test/data/扩展/` 的登记与 `sk_examples/`。
-- **登记**：kind=cmd hits=0 first_site=doc:- in_scene=0 status=xfail
+- **登记**：kind=cmd hits=0 first_site=doc:- in_scene=0 status=ok
 - **测试**：**不在场景里调用** —— 文档未收录（名单表有、没有专页）；eratw 零调用。只在本表登记，结算时打 `[SKIP]`。
 
 ## 语义
@@ -27,18 +27,18 @@
 
 ## 用法
 
-文档给的写法（照 `emuera.sk.doc` 的示例/签名，**本移植还不能跑**：这些名字装载期就报「未识别」，照抄只会得到诊断；实现后按同样形态写断言）：
+本移植**已实现**这个名字（核心名表 / 扩展注册表里有它），但**没写过运行期断言**；下面的写法取自 `emuera.sk.doc` 的签名与示例。要钉住行为得先写进 `test/扩展/ext_calls.tsv`、重跑 `gen_ext_scene.py`，再在场景里断言返回值。
 
 **没有可引的写法。** 文档里没有这一篇（名单表有名字、没有专页），eratw 真实目录也零调用 —— 硬编一段「示例」就是编造。要补证据时：先把一行调用写进 `test/扩展/ext_calls.tsv`，重跑 `gen_ext_scene.py`，本篇的「用法」就会多出「最小调用（场景里的那一行）」一节。
 
 ## 源码实现
 
-- 本移植（`src/eraengine`）：**无实现** —— 全树 `rg -w PRINTFORMN` 为空；装载期报「未识别的指令（语句形态）」。
-- C# 参考树（`emuera.em/`、`Emuera/`）：**无此名**（`rg -w` 零命中）。
+- 本移植（`src/eraengine`）：**已注册**（`rg -w PRINTFORMN src/eraengine` 有登记点）；本篇不抄指令地址，语义以「文档记载」为准。
+- 运行期断言：**没有**（`in_scene=0`，场景 6 里没有它的调用行）——这一篇是**语义记录**，不是行为证据。
 
 ```text
-状态：未实现（xfail）
-实现顺序：照文档定语义 → 注册 → 把 ext_commands.tsv 的 status 改成 ok → 场景 6 换成真断言
+状态：已实现（ok）—— 缺的是运行期证据
+补证据顺序：写进 ext_calls.tsv → 重跑 gen_ext_scene.py → 场景里断言返回值 → 出错再回来改本篇
 ```
 
 ## 备注

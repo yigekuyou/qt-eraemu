@@ -151,6 +151,17 @@ public:
     };
     static PrintArgInfo printInfo(const QString& upperName);
 
+    // ---- HTML_PRINT 族后缀 ----------------------------------------------
+    // HTML_PRINT* 的变体只改变行的对齐方式，模板解析与 HTML_PRINT 共用。
+    enum class HtmlPrintMode { NotHtml, Default, Right, Left, Island, IslandClear };
+    struct HtmlPrintInfo {
+        HtmlPrintMode mode = HtmlPrintMode::NotHtml;
+        bool isCellVariant() const {
+            return mode == HtmlPrintMode::Right || mode == HtmlPrintMode::Left;
+        }
+    };
+    static HtmlPrintInfo htmlPrintInfo(const QString& upperName);
+
     // ---- PRINTDATA 族后缀（C# PRINT_DATA_Instruction：PRINTDATA(|K)(|D)(|L|W)）----
     // 段结构与 PRINTDATA 共用；后缀只决定「怎么打印」：K = 强制假名，
     // D = 忽略 SETCOLOR，L/W = 换行（W 再等键）。

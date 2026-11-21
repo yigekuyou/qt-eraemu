@@ -1216,13 +1216,22 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         return true;
     }
 
-    if (name == QLatin1String("HTML_PRINT")) {
+    const AstBuilder::HtmlPrintInfo htmlInfo = AstBuilder::htmlPrintInfo(name);
+    if (htmlInfo.mode == AstBuilder::HtmlPrintMode::Default
+        || htmlInfo.mode == AstBuilder::HtmlPrintMode::Right
+        || htmlInfo.mode == AstBuilder::HtmlPrintMode::Left) {
+        // HTML_PRINTC/HTML_PRINTLC use the same template pipeline. Their
+        // optional second argument is a cell width and is intentionally not
+        // interpreted as HTML_PRINT's buffer flag until alignment rendering is
+        // available in the console backend.
         // 第 2 实参（EM 私家版_HTML_PRINT拡張，test/data/commands/HTML_PRINT.md）：
         // 非 0 -> 输出进**打印缓冲**（C# PrintHtml(str, toPrintBuffer) ->
         // printBuffer.AppendButton：不冲刷当前行、不收尾，与后续 PRINT 合成同一行，
         // 由下一次 newline()/非缓冲输出统一发布 —— 后端本就有 C# PrintStringBuffer
         // 的等价物（m_pendingParts/m_sealed/m_pendingOpen），此前只是没接这条路径）。
-        const bool toBuffer = line.arguments.size() >= 2 && line.arguments.at(1).ast
+        const bool cellVariant = htmlInfo.isCellVariant();
+        const bool toBuffer = !cellVariant && line.arguments.size() >= 2
+            && line.arguments.at(1).ast
             && getEvaluator()
                    .evaluate(*line.arguments.at(1).ast, m_storage, m_gameBaseData, m_activeScope)
                    .toLongLong() != 0;

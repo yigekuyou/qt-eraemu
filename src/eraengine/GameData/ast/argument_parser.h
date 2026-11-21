@@ -251,6 +251,9 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"TOOLTIP_IMG",         ArgKind::IntExpression, 1, 1},   // C# SetToolTipImg
     // BREAKBUTTON：C# FunctionArgType.EXPRESSION_NULLABLE（0~1 参，值被忽略）
     {"BREAKBUTTON",         ArgKind::Expression,    0, 1},
+    // HTML_PRINT 族共享字符串式解析；HTML_PRINTC/LC 的第 2 参数是可选单元宽度。
+    {"HTML_PRINTC",          ArgKind::Raw, 1, 2},
+    {"HTML_PRINTLC",         ArgKind::Raw, 1, 2},
     // HTML_PRINT_ISLAND（Emuera.NET 区扩展）：实参构造与 HTML_PRINT 共用
     // SP_HTML_PRINT（1~2 参：字符串式 + 可选整数，本命令**不读**第 2 参）；
     // CLEAR 无参。走片逻辑与 HTML_PRINT 同一分支（ast_builder）。

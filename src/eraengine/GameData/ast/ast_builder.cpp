@@ -184,7 +184,6 @@ bool AstBuilder::isConditionInstruction(const QString& upperName) {
 bool AstBuilder::isCallFamilyInstruction(const QString& name) {
     static const char* kNames[] = {
         "CALL", "CALLFORM", "CALLF", "CALLFORMF",
-        "TRYCALL", "TRYCALLFORM", "TRYCALLF", "TRYCALLFORMF",
         // TRYC* 系（C# CALL_Instruction(isTry=true, isTryCatch=true)）：
         // eraTW 的 口上 大量使用 TRYCCALLFORM UNIQUE_FA_{CHARA}(…)。
         "TRYCCALL", "TRYCCALLFORM", "TRYCJUMP", "TRYCJUMPFORM",
@@ -193,19 +192,23 @@ bool AstBuilder::isCallFamilyInstruction(const QString& name) {
         "CALLEVENT", "TRYCALLEVENT",
         "BEGIN",
         // FUNC：TRYCALLLIST/TRYJUMPLIST/TRYGOTOLIST 体内的单行条目
-        // `FUNC 関数名式(実引数…)` —— 参数形态对齐 C# SP_CALLFORM
-        // （ErbLoader 只允许 FUNC 出现在 TRY*LIST 体内）。
         "FUNC",
     };
     if (name.isEmpty()) return false;
-    // 快速排除：全部名字都以这 6 个字母开头（C/T/J/G/B/F）。名字是热路径输入，
-    // 绝大多数行首字符不在其中 —— 一次比较就能挡掉。
-    const QChar head = name.at(0).toUpper();   // QChar 折叠，无分配
-    if (head != QLatin1Char('C') && head != QLatin1Char('T') && head != QLatin1Char('J')
-        && head != QLatin1Char('G') && head != QLatin1Char('B') && head != QLatin1Char('F'))
-        return false;
     for (const char* n : kNames) {
         if (name.compare(QLatin1String(n), Qt::CaseInsensitive) == 0) return true;
+    }
+
+    // TRYCALL 的后缀与 PRINT 一样由一个共享扫描规则决定。只开放 CALL
+    // 实际拥有的四种形态，CALLSTR / CALLFORMSTR 等字符串动态调用不会被
+    // 共享前缀误判成 CALL。
+    const QString upper = name.toUpper();
+    if (upper.startsWith(QLatin1String("TRYCALL"))) {
+        const QString suffix = upper.mid(7);
+        return suffix.isEmpty()
+            || suffix == QLatin1String("FORM")
+            || suffix == QLatin1String("F")
+            || suffix == QLatin1String("FORMF");
     }
     return false;
 }
@@ -337,6 +340,20 @@ AstBuilder::PrintArgMode AstBuilder::classifyPrintArg(const QString& upperName) 
     return printInfo(upperName).mode;
 }
 
+AstBuilder::HtmlPrintInfo AstBuilder::htmlPrintInfo(const QString& upperName) {
+    if (upperName == QLatin1String("HTML_PRINT"))
+        return {HtmlPrintMode::Default};
+    if (upperName == QLatin1String("HTML_PRINTC"))
+        return {HtmlPrintMode::Right};
+    if (upperName == QLatin1String("HTML_PRINTLC"))
+        return {HtmlPrintMode::Left};
+    if (upperName == QLatin1String("HTML_PRINT_ISLAND"))
+        return {HtmlPrintMode::Island};
+    if (upperName == QLatin1String("HTML_PRINT_ISLAND_CLEAR"))
+        return {HtmlPrintMode::IslandClear};
+    return {};
+}
+
 // PRINTDATA 族后缀（C# PRINT_DATA_Instruction 的构造：st.Jump(9/*PRINTDATA*/)
 // 之后依次识别 K / D / L|W；没吃干净就是非法名）。
 AstBuilder::PrintDataFlags AstBuilder::printDataFlags(const QString& upperName) {
@@ -380,7 +397,7 @@ bool AstBuilder::isExactInstructionName(const QString& upperName) {
     static const char* kExtra[] = {
         "FORM", "CHKFONT", "SETCOLOR", "RESETCOLOR", "ALIGNMENT", "REDRAW",
         "NEWLINE", "PRINTDATA", "PRINTDATAL", "PRINTDATAW", "PRINTBUTTONLC",
-        "DOUBLEPRINT", "DEBUGPRINT", "HTML_PRINT", "HTML_TAGSPLIT",
+        "DOUBLEPRINT", "DEBUGPRINT", "HTML_TAGSPLIT",
         "PRINT_IMG", "PRINTBUTTONC",
         // 控制流 / 结构化指令（由执行链与状态机处理，不在指令规范表里）
         "RESTART", "RESETDATA", "LOADGLOBAL", "SAVEGLOBAL", "DATALIST", "ENDLIST",
@@ -426,13 +443,17 @@ bool AstBuilder::isExactInstructionName(const QString& upperName) {
     return false;
 }
 
-// 前缀启发式：以 PRINT / DEBUGPRINT / HTML_PRINT / CALL / JUMP / TRY / GOTO 开头。
-// 目的只是兜住规范表没登记的变体（PRINTFORMD 之类）；命中不等于「这行就是指令」。
+// 前缀启发式只负责兼容 PRINT/DEBUGPRINT 的合法后缀。CALL 族与 HTML_PRINT
+// 族必须先通过各自的完整变体判定，否则 CALLSTR / HTML_PRINTC 这类名字会被
+// 共享前缀误放行，随后落入运行期桩或错误路径。
 bool AstBuilder::hasInstructionPrefix(const QString& upperName) {
-    static const char* kPrefixes[] = {"PRINT", "DEBUGPRINT", "HTML_PRINT",
-                                      "CALL", "JUMP", "TRYCALL", "TRYJUMP",
-                                      "TRYC",   // TRYCCALL / TRYCCALLFORM / TRYCJUMP…
-                                      "GOTO", "TRYGOTO", "CALLEVENT", "TRYCALLEVENT"};
+    if (printInfo(upperName).mode != PrintArgMode::NotPrint) return true;
+    if (upperName.startsWith(QLatin1String("PRINT"))
+        || upperName.startsWith(QLatin1String("DEBUGPRINT"))) return true;
+    if (htmlPrintInfo(upperName).mode != HtmlPrintMode::NotHtml) return true;
+    if (isCallFamilyInstruction(upperName)) return true;
+    static const char* kPrefixes[] = {"JUMP", "TRYJUMP", "GOTO", "TRYGOTO",
+                                      "CALLEVENT", "TRYCALLEVENT"};
     for (const char* p : kPrefixes) {
         if (upperName.startsWith(QLatin1String(p))) return true;
     }
@@ -1233,8 +1254,11 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         }
         return finalized(std::move(line), diagnostics);
     }
-    if (line.functionName == QLatin1String("HTML_PRINT")
-        || line.functionName == QLatin1String("HTML_PRINT_ISLAND")) {
+    const HtmlPrintInfo htmlInfo = AstBuilder::htmlPrintInfo(line.functionName);
+    if (htmlInfo.mode == HtmlPrintMode::Default
+        || htmlInfo.mode == HtmlPrintMode::Right
+        || htmlInfo.mode == HtmlPrintMode::Left
+        || htmlInfo.mode == HtmlPrintMode::Island) {
         // C# SP_HTML_PRINT（ArgumentBuilder.cs:355）：1~2 个实参 ——
         //   第 1 实参 = HTML 字符串式（FORM 展开，必填、必须字符串型）；
         //   第 2 实参 = 可选数值（EM 私家版_HTML_PRINT拡張）：非 0 时输出进

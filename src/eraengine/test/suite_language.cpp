@@ -1668,6 +1668,44 @@ RETURN
               "PRINT* 仍属于 PRINT 族（守卫不过度收窄）");
         check(AstBuilder::isKnownInstructionName(QStringLiteral("DEBUGPRINTFORML")),
               "DEBUGPRINTFORML 仍被认作已知指令名");
+
+        const auto htmlDefault = AstBuilder::htmlPrintInfo(QStringLiteral("HTML_PRINT"));
+        const auto htmlRight = AstBuilder::htmlPrintInfo(QStringLiteral("HTML_PRINTC"));
+        const auto htmlLeft = AstBuilder::htmlPrintInfo(QStringLiteral("HTML_PRINTLC"));
+        check(htmlDefault.mode == AstBuilder::HtmlPrintMode::Default
+                  && htmlRight.mode == AstBuilder::HtmlPrintMode::Right
+                  && htmlLeft.mode == AstBuilder::HtmlPrintMode::Left,
+              "HTML_PRINT* 合法变体由统一后缀解析器识别");
+        check(AstBuilder::isKnownInstructionName(QStringLiteral("HTML_PRINTC"))
+                  && AstBuilder::isKnownInstructionName(QStringLiteral("HTML_PRINTLC")),
+              "HTML_PRINTC/HTML_PRINTLC 不再依赖无条件前缀放行");
+        {
+            const auto resolve = [&table](const QString& expression) {
+                return compileFixture(table, expression);
+            };
+            const LogicalLine cell = AstBuilder::build(
+                QStringLiteral("HTML_PRINTC \"<b>x</b>\", 200"), {}, resolve);
+            check(cell.arguments.size() == 2 && cell.functionName == QStringLiteral("HTML_PRINTC"),
+                  "HTML_PRINTC 接受字符串和可选 cellWidth");
+        }
+        check(!AstBuilder::isKnownInstructionName(QStringLiteral("HTML_PRINTXYZ")),
+              "HTML_PRINTXYZ 不被 HTML_PRINT 前缀误放行");
+
+        const QStringList validTryCallNames = {
+            QStringLiteral("TRYCALL"), QStringLiteral("TRYCALLFORM"),
+            QStringLiteral("TRYCALLF"), QStringLiteral("TRYCALLFORMF")};
+        for (const QString& name : validTryCallNames) {
+            check(AstBuilder::isCallFamilyInstruction(name)
+                      && AstBuilder::isKnownInstructionName(name),
+                  name + QStringLiteral(" 由 TRYCALL 族统一解析并放行"));
+        }
+        for (const QString& name : {QStringLiteral("TRYCALLSTR"),
+                                    QStringLiteral("TRYCCALLSTR"),
+                                    QStringLiteral("TRYCJUMPSTR")}) {
+            check(!AstBuilder::isCallFamilyInstruction(name)
+                      && !AstBuilder::isKnownInstructionName(name),
+                  name + QStringLiteral(" 不被 TRYCALL 前缀误放行"));
+        }
     }
 
     // Standalone increment statements used by both real games must carry a

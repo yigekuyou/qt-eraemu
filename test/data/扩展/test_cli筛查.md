@@ -200,7 +200,7 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 |---|---|
 | 真实目录**多**出来的 | `BGMCONTROL`、`SEQUENCEINPUT`、`TINPUTNF`、`ModelSet`/`Chat`、`ENABLE/DISABLE_INPUT_MACRO`——蛇版命令；合成探针已含其余 |
 | 真实目录**少**掉的 | `MAP_MERGE`/`MAP_TOSTRING`/`MAP_REMOVEIF`/`MAP_FINDKEY`/`MAP_VALUES`/`MAP_FROMSTRING`：它们只出现在 `CN_GRAPHIC/_List.ERB` 的 **注释**里，引擎不解析注释——现在它们也都已实现 |
-| 两边都漏 / 都放过 | `HTML_PRINTC`、`HTML_PRINTLC`、`TRYCALLSTR` 靠前缀放行，两处都不报 |
+| 变体规则已覆盖 | `HTML_PRINTC`、`HTML_PRINTLC` 按 HTML_PRINT 族解析；`TRYCALLSTR` 不属于合法 TRYCALL 变体 |
 
 一句话：**合成探针适合做“已知名字的确认”，真实目录才是“未知未知”的来源**。两者都要跑。
 
@@ -215,7 +215,7 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 | EE 标准扩展 | `CHKVARDATA` `CHKGLOBALDATA` `FIND_VARDATA` `EXISTVAR` `SETVAR` `GETVAR` `GETVARS` `EXISTFILE` `GETMEMORYUSAGE` `CLEARMEMORY` `GETTEXTBOX` `SETTEXTBOX` `EXISTFUNCTION` `GETDOINGFUNCTION` `GETDISPLAYLINE` `SKIPLOG` `BINPUT` 族 | 0（`EXISTVAR` 另有 4 条参数形态告警） | **真实现** | 由 [`test/example_ext`](../../example_ext) 场景 1–2 覆盖 |
 | EM/FORK 标准 | `MAP_*`（12 条）`XML_*`（12 条）`DT_*`（19 条）`ENUM*`（10 条）`ENUMFILES` | 0——另有 11 条 `[ext] 拒绝注册` 噪音 | **真实现**（`XML_GET` 的取值面除外，见 §9 注） | 场景 3–5 覆盖 |
 | 蛇版 SQL 族 | `SQL_CONNECT` `SQL_DISCONNECT` `SQL_EXECUTE_NONQUERY` `SQL_EXECUTE_READER` `SQL_EXECUTE_SCALAR_*` `SQL_READER_*` `SQL_P_EXECUTE_*` `SQL_IMPORT_*` `SQL_EXPORT_*` `SQL_ESCAPE` | **0——全部登记成功** | **已实现**（`fork_sql.cpp` + `sql_provider.cpp`） | 剩下的只是运行期 `plugins/qol_data.db` 建库路径问题，见 §6 |
-| 蛇版 HTML 制表 | `HTML_PRINTC` `HTML_PRINTLC` | 0——**前缀误放行** | **空位**（调用 5 处，运行期忽略） | §9 |
+| 蛇版 HTML 制表 | `HTML_PRINTC` `HTML_PRINTLC` | 0——合法变体规则已识别 | **已进入 HTML_PRINT 解析路径**（调用 5 处） | §9 |
 | 蛇版图像 | `SETIMAGELAYERL`（`SETIMAGELAYER` 零实调用） | 4（调用 12） | **空位** | §9 |
 | 蛇版渲染开关 | `BITMAP_CACHE_ENABLE` `TEXT_BGC_ON` `TEXT_BGC_OFF` | 0 | **已实现**（`fork_sk.cpp`） | 旧首屏杀手 `TEXT_BGC_OFF` 已消除 |
 | 蛇版渲染开关 | `BGMCONTROL` `SEQUENCEINPUT` | 3 | **空位** | §9 |
@@ -238,14 +238,14 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 
 | 日期 | 加入内容 | 名字 | 本移植 |
 |---|---|---|---|
-| 2026-04-13 | 动态执行命令式函数语句 | `CALLSTR` `JUMPSTR` `TRYCALLSTR` `TRYJUMPSTR` `TRYCCALLSTR` `TRYCJUMPSTR` | 空位（`TRYCALLSTR` 被 `TRYCALL` 前缀误放行） |
+| 2026-04-13 | 动态执行命令式函数语句 | `CALLSTR` `JUMPSTR` `TRYCALLSTR` `TRYJUMPSTR` `TRYCCALLSTR` `TRYCJUMPSTR` | 空位（字符串动态调用族未实现，按合法 TRYCALL 变体规则拒绝） |
 | 2026-04-16 | 动态求值 | `EVAL` `EVALS` | 空位 |
 | 2026-04-18 | SQL 数据库操作（15 条） | `SQL_CONNECT` … `SQL_IMPORT_XML_CUSTOM` | **已实现**（运行期仅剩建库路径问题） |
 | 2026-04-21 | 动画帧查询 | `SPRITEANIMEFRAME` | 空位 |
 | 2026-04-23 | 文本绘制模式 / Skia 质量 | `SET_TEXT_DRAWING_MODE` `GET_TEXT_DRAWING_MODE` `SET_SKIA_QUALITY` `GET_SKIA_QUALITY` | **已实现** |
 | 2026-04-25 | `<font>` 新增 `size` 属性（px 后缀、嵌套继承） | —（标签属性） | 空位：本移植 `print_template.cpp` 不认 `size` |
 | 2026-04-23 | `<font>` 新增 `render` / `edging` / `hinting` | —（标签属性） | 空位 |
-| 2026-04-26 | 像素制表 | `HTML_PRINTC` `HTML_PRINTLC` | 空位（前缀误放行） |
+| 2026-04-26 | 像素制表 | `HTML_PRINTC` `HTML_PRINTLC` | 已进入 HTML_PRINT 解析路径，像素对齐渲染仍待补齐 |
 | 2026-04-26 | SQL 参数化绑定 + 转义 | `SQL_ESCAPE` `SQL_P_EXECUTE_*`（4） | **已实现** |
 | 2026-04-26 | MAP 增强（`KEY_*`/`VAL_*` 条件删除、查找、序列化） | `MAP_VALUES` `MAP_MERGE` `MAP_REMOVEIF` `MAP_FINDKEY` `MAP_TOSTRING` `MAP_FROMSTRING` | **已实现**（本目录零实调用） |
 

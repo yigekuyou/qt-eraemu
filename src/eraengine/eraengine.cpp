@@ -480,6 +480,18 @@ EraEngine::EraEngine(QObject *parent)
 		// HTML_STRINGLEN 的像素形态（`HtmlLength`）用字号：半角 = FontSize/2 像素。
 		// 取值口径与 CLIENTWIDTH/CLIENTHEIGHT 的排版参数一致（GUI 侧的字号）。
 		extCtx.fontSize = [this]() -> int { return m_guiManager.fontSize(); };
+        extCtx.rendering.setBitmapCacheEnabled = [this](bool on) { m_console.setBitmapCacheEnabled(on); };
+        extCtx.rendering.bitmapCacheEnabled = [this]() { return m_console.bitmapCacheEnabled(); };
+        extCtx.rendering.setTextBackground = [this](const QColor& color) { m_console.setTextBackground(color); };
+        extCtx.rendering.clearTextBackground = [this]() { m_console.clearTextBackground(); };
+        extCtx.rendering.setTextDrawingMode = [this](int mode) { m_console.setTextDrawingMode(mode); };
+        extCtx.rendering.textDrawingMode = [this]() { return m_console.textDrawingMode(); };
+        extCtx.rendering.setSkiaQuality = [this](int quality, int hinting, int edging) {
+            m_console.setSkiaQuality(quality, hinting, edging);
+        };
+        extCtx.rendering.skiaQuality = [this](int type) { return m_console.skiaQuality(type); };
+        extCtx.rendering.setStrictFontFallback = [this](bool on) { m_console.setStrictFontFallback(on); };
+        extCtx.rendering.strictFontFallback = [this]() { return m_console.strictFontFallback(); };
 		// EM 私family「变量名字符串化」（GETVAR/GETVARS/SETVAR/EXISTVAR）：
 		// 解析与存在性判定由解析表提供（变量表/常数表/作用域都在那边），
 		// 写入由求值器提供（与 ++/-- 的写回同一路径）。
@@ -561,6 +573,7 @@ EraEngine::EraEngine(QObject *parent)
 
 		// ---- 界面管理：控制台 + 窗口标题 ----
 		m_guiManager.setConsole(&m_console);
+        m_console.setDefaultFontName(m_guiManager.consoleFontName());
 		// 显示层的排版口径：DRAWLINE 用字符（C# 「DRAWLINE文字」，默认 "-"）与
 		// 一行最大单位数（DrawableWidth / 列宽）—— 与 GuiManager 的窗口宽保持同步
 		m_executionEngine.setDrawLineString(drawLineText());
@@ -581,6 +594,7 @@ EraEngine::EraEngine(QObject *parent)
 		});
 		// 窗口宽/字号变化后同步（DRAWLINE 的铺满宽度由它决定）
 		connect(&m_guiManager, &GuiManager::settingsChanged, this, [this]() {
+            m_console.setDefaultFontName(m_guiManager.consoleFontName());
 			m_executionEngine.setMaxLineUnits(
 				qMax(1, m_guiManager.windowWidth() / qMax(1, m_guiManager.fontSize() / 2)));
 			syncConsoleGrid();

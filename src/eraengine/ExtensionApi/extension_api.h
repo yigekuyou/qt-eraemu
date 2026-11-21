@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <QColor>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -118,6 +119,19 @@ struct Runtime {
 
     std::function<void(const QString&)> runtimeError;
     std::function<void(const QString&)> unsupportedInstruction;
+
+    struct Rendering {
+        std::function<void(bool)> setBitmapCacheEnabled;
+        std::function<bool()> bitmapCacheEnabled;
+        std::function<void(const QColor&)> setTextBackground;
+        std::function<void()> clearTextBackground;
+        std::function<void(int)> setTextDrawingMode;
+        std::function<int()> textDrawingMode;
+        std::function<void(int, int, int)> setSkiaQuality;
+        std::function<int(int)> skiaQuality;
+        std::function<void(bool)> setStrictFontFallback;
+        std::function<bool()> strictFontFallback;
+    } rendering;
 
     struct Audio {
         quint32 soundPipelines = 0;

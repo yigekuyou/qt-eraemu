@@ -87,6 +87,9 @@ note bottom of ConsoleBackend
   ConsoleView::test_clothes71HtmlReplayImage (QML Image.Ready and dimensions).
   QML selects documentModel in stage mode, lineModel otherwise.
   stageModel is a separate tail snapshot, not the scrolling document.
+  ConsoleBackend defaults bitmapCacheEnabled to true. QML Image keeps cache disabled
+  for mutable runtime sprites and ResourceImageProvider owns decoded/sprite/pinned
+  pixel caches, so animation refreshes do not reuse stale image:// URLs.
   Button acceptance uses clickableGeneration, input kind and submitted state.
   generation is an output/state version; presentation uses a separate token.
 end note

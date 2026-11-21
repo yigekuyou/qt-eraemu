@@ -31,8 +31,30 @@
 #include <QFile>
 #include <QTextStream>
 #include <QCoreApplication>
+#include <QFont>
+#include <QFontMetrics>
 
 namespace {
+QString strictFontText(const QString& text, const QString& family, int pixelSize, bool strict)
+{
+    if (!strict || family.isEmpty() || text.isEmpty()) return text;
+    QFont font(family);
+    if (pixelSize > 0) font.setPixelSize(pixelSize);
+    const QFontMetrics metrics(font);
+    QString result;
+    result.reserve(text.size());
+    for (qsizetype i = 0; i < text.size();) {
+        const uint codePoint = text.at(i).isHighSurrogate() && i + 1 < text.size()
+            && text.at(i + 1).isLowSurrogate()
+            ? QChar::surrogateToUcs4(text.at(i), text.at(i + 1))
+            : text.at(i).unicode();
+        const int units = codePoint > 0xFFFF ? 2 : 1;
+        result += metrics.inFontUcs4(codePoint) ? text.mid(i, units) : QString(QChar(0x25A1));
+        i += units;
+    }
+    return result;
+}
+
 // 当前等待的输入是否为**字符串型**（INPUTS/SINPUTS/TONEINPUTS/ARGS 系）。
 // 其余（INPUT/TINPUT/ONEINPUT/INPUTMOUSEKEY/系统菜单…）一律按整数型裁决。
 bool inputExpectsString(const QString& kind) {
@@ -234,6 +256,7 @@ QHash<int, QByteArray> ConsoleBackend::roleNames() const {
         { BlocksRole,    "blocks" },
         { LineIndexRole, "lineIndex" },
         { SpanRowsRole,  "spanRows" },
+        { TextBackgroundRole, "textBackground" },
     };
 }
 
@@ -244,6 +267,10 @@ QVariant ConsoleBackend::data(const QModelIndex& index, int role) const {
     case BlocksRole:    return lineBlocks(row);
     case LineIndexRole: return row;
     case SpanRowsRole:  return lineSpanRows(displayLine(row));
+    case TextBackgroundRole: {
+        const QColor color = displayLine(row).textBackground;
+        return color.isValid() ? color.name(QColor::HexArgb) : QString();
+    }
     default:            return {};
     }
 }
@@ -253,12 +280,17 @@ QVariant ConsoleBackend::data(const QModelIndex& index, int role) const {
 // ---------------------------------------------------------------------------
 
 void ConsoleBackend::ensureLineOpen() {
+    if (!m_pendingOpen)
+        m_lineTextBackground = m_textBackground;
     m_pendingOpen = true;
 }
 
 // Keep each print operation as a separate span, even when styles match.
 void ConsoleBackend::appendPart(const ConsoleSpan& part) {
-    m_pendingParts.append(part);
+    ConsoleSpan normalized = part;
+    const QString family = part.style.fontName.isEmpty() ? m_defaultFontName : part.style.fontName;
+    normalized.text = strictFontText(part.text, family, m_layout.fontSize(), m_strictFontFallback);
+    m_pendingParts.append(std::move(normalized));
 }
 
 // 「未定型」的 part 串 → 已定型的段（C# fromCssToButton）
@@ -390,6 +422,7 @@ ConsoleDisplayLine ConsoleBackend::buildLine() const {
         if (seg.divDepth <= 0) line.segments.append(seg);
     flushPendingToSegments(line.segments);
     line.align = m_align;
+    line.textBackground = m_lineTextBackground;
     return line;
 }
 
@@ -963,7 +996,9 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
             if (wasButton) { button = continued; button.spans.clear(); inButton = true; }
             continue;
         }
-        ConsoleSpan span; span.text = part.text; span.raw = part.text;
+        ConsoleSpan span;
+        span.text = strictFontText(part.text, style.fontName, m_layout.fontSize(), m_strictFontFallback);
+        span.raw = part.text;
         span.style = style;
         if (part.style.color.isValid()) { span.style.color = part.style.color; span.style.colorChanged = true; }
         if (part.style.bgColor.isValid()) span.style.bgColor = part.style.bgColor;
@@ -1594,6 +1629,56 @@ void ConsoleBackend::setTabWidth(int columns) {
     updateStageModels(true);
 }
 
+void ConsoleBackend::setBitmapCacheEnabled(bool enabled) {
+    if (m_bitmapCacheEnabled == enabled) return;
+    m_bitmapCacheEnabled = enabled;
+    if (!enabled) invalidateLineCache();
+    emit renderingChanged();
+}
+
+void ConsoleBackend::setTextBackground(const QColor& color) {
+    if (m_textBackground == color) return;
+    m_textBackground = color;
+    m_lineTextBackground = color;
+    emit renderingChanged();
+}
+
+void ConsoleBackend::clearTextBackground() {
+    if (!m_textBackground.isValid()) return;
+    m_textBackground = QColor();
+    m_lineTextBackground = QColor();
+    emit renderingChanged();
+}
+
+void ConsoleBackend::setTextDrawingMode(int mode) {
+    if (mode != 1 && mode != 3) return;
+    m_textDrawingMode = mode;
+    invalidateLineCache();
+    emit renderingChanged();
+}
+
+int ConsoleBackend::skiaQuality(int type) const {
+    if (type == 0) return m_skiaImageQuality;
+    if (type == 1) return m_skiaFontHinting;
+    if (type == 2) return m_skiaFontEdging;
+    return -1;
+}
+
+void ConsoleBackend::setSkiaQuality(int quality, int hinting, int edging) {
+    if (quality >= 0) m_skiaImageQuality = qBound(0, quality, 3);
+    if (hinting >= 0) m_skiaFontHinting = qBound(0, hinting, 3);
+    if (edging >= 0) m_skiaFontEdging = qBound(0, edging, 2);
+    invalidateLineCache();
+    emit renderingChanged();
+}
+
+void ConsoleBackend::setStrictFontFallback(bool enabled) {
+    if (m_strictFontFallback == enabled) return;
+    m_strictFontFallback = enabled;
+    invalidateLineCache();
+    emit renderingChanged();
+}
+
 void ConsoleBackend::setFontSize(int px) {
     // 字号决定「区块长」像素（columnWidthPx = 字号/2），区块宽被烘焙进按行缓存
     // —— 变了就整表作废，否则改字号后画面（尤其图片尺寸档位）不更新。
@@ -1766,6 +1851,9 @@ void ConsoleBackend::updateStageModels(bool force) {
             item.insert(BlocksRole, blocks);
             item.insert(LineIndexRole, row);
             item.insert(SpanRowsRole, lineSpanRows(displayLine(row)));
+            const QColor background = displayLine(row).textBackground;
+            item.insert(TextBackgroundRole, background.isValid()
+                ? background.name(QColor::HexArgb) : QString());
             documentRows.append(item);
             PublishedImages images;
             for (const QVariant& value : blocks) {
@@ -1793,7 +1881,7 @@ void ConsoleBackend::updateStageModels(bool force) {
         rows.reserve(total - start);
         for (int row = start; row < total; ++row) {
             QHash<int, QVariant> item;
-            for (int role = BlocksRole; role <= SpanRowsRole; ++role)
+            for (int role = BlocksRole; role <= TextBackgroundRole; ++role)
                 item.insert(role, m_documentSnapshot.data(m_documentSnapshot.index(row), role));
             rows.append(item);
         }
@@ -2248,7 +2336,7 @@ QVariantList ConsoleBackend::lineBlocks(int row) const {
     if (row < 0 || row >= rowCount()) return {};
     const bool isTail = m_tailRow && row == m_buffer.count();
     const bool temporaryTail = row == m_buffer.count() - 1 && lastLineIsTemporary();
-    const bool cacheable = !isTail && !temporaryTail;
+    const bool cacheable = m_bitmapCacheEnabled && !isTail && !temporaryTail;
     if (cacheable) {
         pruneHeadCacheIfNeeded();
         auto it = m_lineCache.find(m_buffer.at(row).serial);

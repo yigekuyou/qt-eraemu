@@ -24,6 +24,12 @@ package "装配" {
     + evaluateNode
     + runtimeError
     + audio
+    + rendering
+      bitmapCacheEnabled : bool = true
+      textBackground
+      textDrawingMode
+      skiaQuality
+      strictFontFallback
   }
 }
 
@@ -49,6 +55,23 @@ package "运行期" {
   }
   class ExecutionEngine
   class EraEngine
+  class ConsoleBackend {
+    + bitmapCacheEnabled : bool = true
+    + textBackground
+    + textDrawingMode
+    + skiaQuality
+    + strictFontFallback
+  }
+  class ResourceImageProvider {
+    + decodedCache
+    + spriteCache
+    + pinnedCache
+  }
+  class QMLConsole {
+    + line delegates
+    + Image.cache policy
+    + text renderType
+  }
 }
 
 package "存档恢复" {
@@ -75,6 +98,10 @@ ExecutionEngine *-- ExtensionDispatcher
 ExtensionDispatcher --> ExtensionRegistry : read-only lookup
 ExtensionDispatcher --> ExtensionContext : evaluate / error / result
 EraEngine --> ExtensionContext : inject host callbacks
+ExtensionContext --> ConsoleBackend : rendering state callbacks
+ConsoleBackend --> ResourceImageProvider : image cache policy
+ConsoleBackend --> QMLConsole : line roles / rendering state
+ResourceImageProvider --> QMLConsole : image:// provider
 ExecutionEngine --> ExtensionSaveAdapter : restore decoded Document.extensions
 EraEngine *-- VariableStorage
 VariableStorage *-- Stores : owns mutable objects

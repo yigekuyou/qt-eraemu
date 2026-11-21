@@ -246,6 +246,13 @@ FocusScope {
         }
         width: ListView.view.width
         height: root.cellHeight
+        Rectangle {
+            anchors.fill: parent
+            color: model.textBackground !== undefined && model.textBackground !== ""
+                   ? model.textBackground : "transparent"
+            visible: model.textBackground !== undefined && model.textBackground !== ""
+            z: -2
+        }
         // 行内区块：文本在行首（col 从 0 算），跨行图/ypos 图层溢出本行绘制，
         // 委托不 clip（Qt 文档禁止 delegate 内 clip），交给 ListView 的 clip。
         Repeater {

@@ -102,7 +102,7 @@ public:
     }
     QHash<int, QByteArray> roleNames() const override {
         return {{Qt::UserRole + 1, "blocks"}, {Qt::UserRole + 2, "lineIndex"},
-                {Qt::UserRole + 3, "spanRows"}};
+                {Qt::UserRole + 3, "spanRows"}, {Qt::UserRole + 4, "textBackground"}};
     }
     // Only the dirty suffix is materialized. Unchanged historical rows are neither
     // copied nor compared on append. All data is readable before dataChanged.
@@ -163,7 +163,7 @@ public:
         // back 此时保存上一帧。新帧在首个 dataChanged 前已完整可见。
         for (int row = 0; row < common; ++row) {
             QList<int> roles;
-            for (int role = Qt::UserRole + 1; role <= Qt::UserRole + 3; ++role) {
+            for (int role = Qt::UserRole + 1; role <= Qt::UserRole + 4; ++role) {
                 if (m_frontRows.at(row).value(role) != m_backRows.at(row).value(role))
                     roles.append(role);
             }
@@ -240,6 +240,12 @@ class ConsoleBackend : public QAbstractListModel {
     Q_PROPERTY(QVariantList stageBackImageBlocks READ stageBackImageBlocks NOTIFY stageImageBlocksChanged)
     Q_PROPERTY(int stageStart READ stageStart NOTIFY stageChanged)
     Q_PROPERTY(bool stageMode READ stageMode WRITE setStageMode NOTIFY stageChanged)
+    Q_PROPERTY(bool bitmapCacheEnabled READ bitmapCacheEnabled NOTIFY renderingChanged)
+    Q_PROPERTY(int textDrawingMode READ textDrawingMode NOTIFY renderingChanged)
+    Q_PROPERTY(int skiaImageQuality READ skiaImageQuality NOTIFY renderingChanged)
+    Q_PROPERTY(int skiaFontHinting READ skiaFontHinting NOTIFY renderingChanged)
+    Q_PROPERTY(int skiaFontEdging READ skiaFontEdging NOTIFY renderingChanged)
+    Q_PROPERTY(bool strictFontFallback READ strictFontFallback NOTIFY renderingChanged)
     // ---- 工具提示样式（C# TOOLTIP_* 族；WinForms ToolTip 的 InitialDelay /
     //      AutoPopDelay / AutoPopDelay / Font / TextFormatFlags / OwnerDraw）----
     // QML 侧把这些绑到**共享 ToolTip 实例**（Qt 文档 qml-qtquick-controls-tooltip
@@ -267,6 +273,7 @@ public:
         BlocksRole = Qt::UserRole + 1,   // QVariantList：该行的最小单位区块列表
         LineIndexRole,                   // int：行号（= 模型行 = 缓冲下标）
         SpanRowsRole,                    // int：该行最高的区块行距（立絵 = 跨行数）
+        TextBackgroundRole,
     };
 
     explicit ConsoleBackend(QObject* parent = nullptr);
@@ -285,6 +292,20 @@ public:
     [[nodiscard]] bool stageMode() const { return m_stageMode; }
     void setRedraw(qint64 mode);
     [[nodiscard]] qint64 currentRedraw() const { return m_autoRedraw ? 1 : 0; }
+    [[nodiscard]] bool bitmapCacheEnabled() const { return m_bitmapCacheEnabled; }
+    void setBitmapCacheEnabled(bool enabled);
+    void setTextBackground(const QColor& color);
+    void clearTextBackground();
+    [[nodiscard]] QColor textBackground() const { return m_textBackground; }
+    [[nodiscard]] int textDrawingMode() const { return m_textDrawingMode; }
+    void setTextDrawingMode(int mode);
+    [[nodiscard]] int skiaQuality(int type) const;
+    [[nodiscard]] int skiaImageQuality() const { return m_skiaImageQuality; }
+    [[nodiscard]] int skiaFontHinting() const { return m_skiaFontHinting; }
+    [[nodiscard]] int skiaFontEdging() const { return m_skiaFontEdging; }
+    void setSkiaQuality(int quality, int hinting, int edging);
+    [[nodiscard]] bool strictFontFallback() const { return m_strictFontFallback; }
+    void setStrictFontFallback(bool enabled);
     void setStageMode(bool on) { if (m_stageMode == on) return; m_stageMode = on; updateStageModels(true); emit stageChanged(); }
 
     // ---- 工具提示样式（TOOLTIP_SET*：C# EmueraConsole.SetToolTip*）----
@@ -433,6 +454,7 @@ public:
     Q_INVOKABLE void resetBgColor();
     // Applies to future spans; pending spans retain their captured style.
     Q_INVOKABLE void setFontName(const QString& fontName);
+    void setDefaultFontName(const QString& fontName) { m_defaultFontName = fontName; }
     Q_INVOKABLE void setFontStyle(bool bold, bool italic, bool underline, bool strike);
 
     void printTemplate(const PrintTemplate& output);
@@ -622,6 +644,7 @@ signals:
     // 舞台变更呈现完毕：限时输入的计时器到这一刻才开始倒计时
     void framePresented();
     void framePacingAttachedChanged();
+    void renderingChanged();
 
 private:
     int displayLineCount() const { return m_buffer.count() + (m_pendingOpen ? 1 : 0); }
@@ -723,6 +746,7 @@ private:
     quint64      m_documentEpoch = 1;   // Distinguishes serials across clearAll().
     quint64      m_tailRevision = 0;    // Distinguishes mutable tail snapshots.
     bool         m_pendingOpen = false;
+    QColor       m_lineTextBackground;
     bool         m_dirty = false;
     bool         m_wrapLines = false;         // 容器自由 → 默认不折行
 
@@ -746,6 +770,16 @@ private:
     // C# lastInputLine：上一次输入等待所在的脚本行（`文件:行号`）。同一行原地
     // 重等（ASK_YN 的非法值循环）不作废旧按钮；换行才强制推进。
     QString m_lastInputLine;
+
+    // ---- SK 渲染状态 ------------------------------------------------------
+    bool m_bitmapCacheEnabled = true;
+    QColor m_textBackground;
+    int m_textDrawingMode = 3;
+    int m_skiaImageQuality = 3;
+    int m_skiaFontHinting = 0;
+    int m_skiaFontEdging = 2;
+    bool m_strictFontFallback = false;
+    QString m_defaultFontName;
 
     // ---- 工具提示样式（TOOLTIP_*；默认值对齐 WinForms ToolTip 的缺省）----
     QString m_toolTipFontFamily;         // 空 = 跟随应用默认字体

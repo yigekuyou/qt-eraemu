@@ -351,6 +351,73 @@ void registerMapSk(emuera::extension::Registrar& registrar)
         });
 }
 
+void registerRendering(emuera::extension::Registrar& registrar)
+{
+    registrar.registerStatement(QStringLiteral("BITMAP_CACHE_ENABLE"),
+        [](const Call& call, Runtime& runtime) {
+            if (call.arguments.size() != 1) throw std::runtime_error("BITMAP_CACHE_ENABLE requires one integer");
+            if (runtime.rendering.setBitmapCacheEnabled)
+                runtime.rendering.setBitmapCacheEnabled(call.arguments.first().value.toLongLong() != 0);
+            return true;
+        });
+
+    registrar.registerStatement(QStringLiteral("TEXT_BGC_ON"),
+        [](const Call& call, Runtime& runtime) {
+            if (call.arguments.size() != 4) throw std::runtime_error("TEXT_BGC_ON requires R,G,B,Alpha%");
+            const int r = qBound(0, int(call.arguments.at(0).value.toLongLong()), 255);
+            const int g = qBound(0, int(call.arguments.at(1).value.toLongLong()), 255);
+            const int b = qBound(0, int(call.arguments.at(2).value.toLongLong()), 255);
+            const int a = qBound(0, int(call.arguments.at(3).value.toLongLong()), 100);
+            if (runtime.rendering.setTextBackground)
+                runtime.rendering.setTextBackground(QColor(r, g, b, a * 255 / 100));
+            return true;
+        });
+    registrar.registerStatement(QStringLiteral("TEXT_BGC_OFF"),
+        [](const Call&, Runtime& runtime) {
+            if (runtime.rendering.clearTextBackground) runtime.rendering.clearTextBackground();
+            return true;
+        });
+
+    registrar.registerExpression(QStringLiteral("SET_TEXT_DRAWING_MODE"), ValueType::Int, 1, 1,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
+            const int mode = int(call.arguments.first().value.toLongLong());
+            const bool valid = mode == 1 || mode == 3;
+            if (valid && runtime.rendering.setTextDrawingMode) runtime.rendering.setTextDrawingMode(mode);
+            out = integer(valid ? 1 : 0);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("GET_TEXT_DRAWING_MODE"), ValueType::Int, 0, 0,
+        [](const Call&, Runtime& runtime, QVariant& out) {
+            out = integer(runtime.rendering.textDrawingMode ? runtime.rendering.textDrawingMode() : 3);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("SET_SKIA_QUALITY"), ValueType::Int, 1, 3,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
+            const int quality = int(call.arguments.at(0).value.toLongLong());
+            const int hinting = call.arguments.size() > 1 ? int(call.arguments.at(1).value.toLongLong()) : -1;
+            const int edging = call.arguments.size() > 2 ? int(call.arguments.at(2).value.toLongLong()) : -1;
+            const bool valid = quality >= 0 && quality <= 3
+                && (hinting < 0 || hinting <= 3) && (edging < 0 || edging <= 2);
+            if (valid && runtime.rendering.setSkiaQuality)
+                runtime.rendering.setSkiaQuality(quality, hinting, edging);
+            out = integer(valid ? 1 : 0);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("GET_SKIA_QUALITY"), ValueType::Int, 1, 1,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
+            const int type = int(call.arguments.first().value.toLongLong());
+            out = integer(runtime.rendering.skiaQuality ? runtime.rendering.skiaQuality(type) : -1);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("STRICT_FONT_FALLBACK"), ValueType::Int, 1, 1,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
+            const bool enabled = call.arguments.first().value.toLongLong() != 0;
+            if (runtime.rendering.setStrictFontFallback) runtime.rendering.setStrictFontFallback(enabled);
+            out = integer(enabled ? 1 : 0);
+            return true;
+        });
+}
+
 void registerBitArray(emuera::extension::Registrar& registrar)
 {
     registrar.registerExpression(QStringLiteral("BITGET"), ValueType::Int, 2, 2,
@@ -416,4 +483,5 @@ void registerSkExtensions(emuera::extension::Registrar& registrar)
     registerMath(registrar);
     registerMapSk(registrar);
     registerBitArray(registrar);
+    registerRendering(registrar);
 }

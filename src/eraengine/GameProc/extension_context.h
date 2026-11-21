@@ -17,6 +17,7 @@
  */
 #pragma once
 
+#include <QColor>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
@@ -85,6 +86,20 @@ struct ExtensionContext {
     // ---- 诊断（扩展内部的 CodeEE 等价物）--------------------------------
     std::function<void(const QString&)> runtimeError;
     std::function<void(const QString&)> unsupportedInstruction; // observe skipped stubs without changing normal runtime policy
+
+    // ---- 渲染（SK/QML 宿主能力）------------------------------------------
+    struct Rendering {
+        std::function<void(bool)> setBitmapCacheEnabled;
+        std::function<bool()> bitmapCacheEnabled;
+        std::function<void(const QColor&)> setTextBackground;
+        std::function<void()> clearTextBackground;
+        std::function<void(int)> setTextDrawingMode;
+        std::function<int()> textDrawingMode;
+        std::function<void(int, int, int)> setSkiaQuality;
+        std::function<int(int)> skiaQuality;
+        std::function<void(bool)> setStrictFontFallback;
+        std::function<bool()> strictFontFallback;
+    } rendering;
 
     // ---- 音频（扩展能力：C# 原版没有音频）--------------------------------
     // 装配期：扩展登记管线数量、引擎注入播放池；运行期只读。

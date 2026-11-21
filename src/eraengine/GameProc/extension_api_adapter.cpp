@@ -251,6 +251,17 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     runtime.dataTable.rowCount = [storage = context.storage](const QString& name) {
         return storage ? forkdt::rowCount(*storage, name) : -1;
     };
+    runtime.rendering.setBitmapCacheEnabled = context.rendering.setBitmapCacheEnabled;
+    runtime.rendering.bitmapCacheEnabled = context.rendering.bitmapCacheEnabled;
+    runtime.rendering.setTextBackground = context.rendering.setTextBackground;
+    runtime.rendering.clearTextBackground = context.rendering.clearTextBackground;
+    runtime.rendering.setTextDrawingMode = context.rendering.setTextDrawingMode;
+    runtime.rendering.textDrawingMode = context.rendering.textDrawingMode;
+    runtime.rendering.setSkiaQuality = context.rendering.setSkiaQuality;
+    runtime.rendering.skiaQuality = context.rendering.skiaQuality;
+    runtime.rendering.setStrictFontFallback = context.rendering.setStrictFontFallback;
+    runtime.rendering.strictFontFallback = context.rendering.strictFontFallback;
+
     runtime.saveDirectory = context.savDirectory;
     runtime.functionExists = context.functionExists;
     runtime.currentFunction = context.doingFunction;

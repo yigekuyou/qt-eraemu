@@ -303,6 +303,8 @@ Item {
                 text: block.blockData.text
                 font.family: block.effectiveFontName
                 font.pixelSize: block.fontSize > 0 ? block.fontSize : undefined
+                renderType: block.backend && block.backend.textDrawingMode === 1
+                            ? Text.NativeRendering : Text.QtRendering
                 // Include overhang and negative bearings when fitting the span.
                 readonly property rect ink: metrics.tightBoundingRect
                 readonly property real inkLeft: Math.min(0, ink.x)
@@ -346,6 +348,8 @@ Item {
             background: null
             font.family: block.effectiveFontName
             font.pixelSize: block.fontSize > 0 ? block.fontSize : undefined
+            renderType: block.backend && block.backend.textDrawingMode === 1
+                        ? Text.NativeRendering : Text.QtRendering
             font.bold: block.blockData ? block.blockData.bold === true : false
             font.italic: block.blockData ? block.blockData.italic === true : false
             font.underline: block.blockData ? block.blockData.underline === true : false

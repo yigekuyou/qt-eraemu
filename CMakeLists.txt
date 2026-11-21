@@ -57,7 +57,7 @@ if(EMUERA_ENABLE_LTO)
 endif()
 
 # 必需模块：Android / Windows / macOS / Linux 的官方 Qt 都提供。
-find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 Core Widgets Concurrent Test QuickTest)
+find_package(Qt6 REQUIRED COMPONENTS Quick QuickControls2 Core Widgets Concurrent Test QuickTest Sql)
 # QtDBus 只用于桌面 Linux（单实例唤起 + 全局菜单宿主探测，见 main.cpp 与
 # window_controller.cpp）。Android 的 Qt 不保证带这个模块，因此设为可选：
 # 找到就定义 EMUERA_HAS_DBUS，源码按该宏裁剪 D-Bus 实现（缺失时静默降级）。

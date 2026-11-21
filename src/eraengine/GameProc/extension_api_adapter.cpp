@@ -42,13 +42,17 @@ emuera::extension::Argument makeArgument(const Operand& operand,
     argument.stringLiteral = operand.isString;
 
     const QSharedPointer<ExpressionNode> ast = operand.ast;
-    if (ast && context.evaluateNode) {
-        argument.evaluate = [ast, &context] {
-            return context.evaluateNode(ast.data());
-        };
+    if (operand.isString) {
+        argument.value = operand.raw;
+    } else {
+        if (ast && context.evaluateNode) {
+            argument.evaluate = [ast, &context] {
+                return context.evaluateNode(ast.data());
+            };
+        }
+        const QVariant evaluated = argument.evaluate ? argument.evaluate() : QVariant();
+        argument.value = publicValue(evaluated);
     }
-    const QVariant evaluated = argument.evaluate ? argument.evaluate() : QVariant();
-    argument.value = publicValue(evaluated);
 
     if (ast && ast->kind() == NodeKind::Variable) {
         const auto& variable = static_cast<const VariableNode&>(*ast);
@@ -261,6 +265,19 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     runtime.rendering.skiaQuality = context.rendering.skiaQuality;
     runtime.rendering.setStrictFontFallback = context.rendering.setStrictFontFallback;
     runtime.rendering.strictFontFallback = context.rendering.strictFontFallback;
+
+    runtime.sql.connect = context.sql.connect;
+    runtime.sql.openFileConnection = context.sql.openFileConnection;
+    runtime.sql.disconnect = context.sql.disconnect;
+    runtime.sql.closeAll = context.sql.closeAll;
+    runtime.sql.executeNonQuery = context.sql.executeNonQuery;
+    runtime.sql.executeReader = context.sql.executeReader;
+    runtime.sql.executeScalar = context.sql.executeScalar;
+    runtime.sql.readerRead = context.sql.readerRead;
+    runtime.sql.readerIsNull = context.sql.readerIsNull;
+    runtime.sql.readerValue = context.sql.readerValue;
+    runtime.sql.readerClose = context.sql.readerClose;
+    runtime.sql.lastError = context.sql.lastError;
 
     runtime.saveDirectory = context.savDirectory;
     runtime.functionExists = context.functionExists;

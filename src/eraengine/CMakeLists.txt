@@ -157,6 +157,10 @@ GameProc/fork_qt.h
 GameProc/fork_qt.cpp
 GameProc/fork_sk.h
 GameProc/fork_sk.cpp
+GameProc/fork_sql.h
+GameProc/fork_sql.cpp
+GameProc/sql_provider.h
+GameProc/sql_provider.cpp
 GameProc/fork_xml.cpp
 GameProc/fork_datatable.cpp
 GameProc/script_runner.cpp
@@ -211,7 +215,7 @@ if(ANDROID)
     target_include_directories(eraengine PRIVATE ${CMAKE_SOURCE_DIR}/src/platform)
 endif()
 target_link_libraries(eraengine
-    PRIVATE Qt6::Quick Qt6::Core Qt6::Quick Qt6::Widgets Qt6::Concurrent)
+    PRIVATE Qt6::Quick Qt6::Core Qt6::Quick Qt6::Widgets Qt6::Concurrent Qt6::Sql)
 # 可选依赖（见顶层 CMakeLists.txt 的说明）：有则用，没有就静默降级。
 if(TARGET Qt6::DBus)
     target_link_libraries(eraengine PRIVATE Qt6::DBus)

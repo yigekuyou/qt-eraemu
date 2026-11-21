@@ -29,7 +29,7 @@ set(ERAENGINE_TEST_INCLUDE_DIRS
 # 一个测试可执行文件的编译设置（用例、组、诊断工具共用）
 function(eraengine_test_target target)
     add_executable(${target} test/${target}.cpp)
-    target_link_libraries(${target} PRIVATE eraengine Qt6::Core Qt6::Qml Qt6::Quick Qt6::Widgets)
+    target_link_libraries(${target} PRIVATE eraengine Qt6::Core Qt6::Qml Qt6::Quick Qt6::Widgets Qt6::Sql)
     target_include_directories(${target} PRIVATE ${ERAENGINE_TEST_INCLUDE_DIRS})
     if(EMUERA_WARNINGS_AS_ERRORS)
         if(MSVC)
@@ -131,6 +131,11 @@ eraengine_test_single(test_parse_diagnostic "解析诊断")
 eraengine_test_target(test_g_drawing)
 eraengine_test_single(test_g_drawing "绘图")
 set_tests_properties(test_g_drawing PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# SQL provider 只覆盖数据库状态机，不经过 ERB 解析，作为独立进程运行。
+eraengine_test_target(test_sql_provider)
+target_link_libraries(test_sql_provider PRIVATE Qt6::Sql)
+eraengine_test_single(test_sql_provider "SQL")
 
 # 存档变量映射：单跑 70 s 量级，且要以第二个 hash 种子再跑一遍同一二进制
 eraengine_test_target(test_save_variable_map)

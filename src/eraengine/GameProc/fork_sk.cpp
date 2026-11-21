@@ -32,12 +32,6 @@ QString stringArgument(const Call& call, int index)
     return call.arguments.at(index).value.toString();
 }
 
-QString sqlEscape(const QString& value)
-{
-    QString escaped = value;
-    return escaped.replace(QLatin1Char('\''), QStringLiteral("''"));
-}
-
 qint64 intArgument(const Call& call, int index)
 {
     if (index < 0 || index >= call.arguments.size())
@@ -140,11 +134,6 @@ void registerVariableFunctions(emuera::extension::Registrar& registrar)
             return true;
         });
 
-    registrar.registerExpression(QStringLiteral("SQL_ESCAPE"), ValueType::Str, 1, 1,
-        [](const Call& call, Runtime&, QVariant& out) {
-            out = sqlEscape(stringArgument(call, 0));
-            return true;
-        });
 }
 
 void registerMatchAll(emuera::extension::Registrar& registrar)

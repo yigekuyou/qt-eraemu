@@ -32,6 +32,7 @@
 #include "ast/name_interner.h"
 #include "erb_loader.h"
 #include "extension_dispatcher.h"   // 含 Registry（函数表）+ Context（运行期能力）
+#include "sql_provider.h"
 #include "process_state.h"
 #include "game_base_data.h"
 
@@ -262,6 +263,7 @@ private:
     ExtensionAstAdapter m_extensionAst;
     ExtensionRegistry m_extensions{m_extensionAst};
     ExtensionDispatcher m_extensionDispatcher{m_extensions, m_extensionContext};
+    SqlProvider m_sqlProvider;
     // SPLIT：核心函数专用分支（对齐 C# FunctionCode.SPLIT / SpSplitArgument）
     bool handleSplit(const LogicalLine& line);
     // 存档系（C# 原版全量）：SAVEDATA/LOADDATA/DELDATA/CHKDATA 的实现

@@ -120,6 +120,39 @@ ExecutionEngine::ExecutionEngine(VariableStorage* storage, GameBaseData* gameBas
         if (node == nullptr) return QVariant();
         return getEvaluator().evaluate(*node, m_storage, m_gameBaseData, m_activeScope);
     };
+    m_extensionContext.sql.connect = [this](const QString& name, const QString& connection) {
+        return m_sqlProvider.connect(name, connection);
+    };
+    m_extensionContext.sql.openFileConnection = [this](const QString& name, const QString& path) {
+        const QString sav = m_gameDirectory.isEmpty() ? QString() : GamePaths::join(m_gameDirectory, QStringLiteral("sav"));
+        const QString sqlDir = sav.isEmpty() ? QString() : GamePaths::join(sav, QStringLiteral("sql"));
+        if (sqlDir.isEmpty()) return false;
+        QDir().mkpath(sqlDir);
+        return m_sqlProvider.openFileConnection(name, GamePaths::join(sqlDir, path + QStringLiteral(".db")));
+    };
+    m_extensionContext.sql.disconnect = [this](const QString& name) {
+        return m_sqlProvider.disconnect(name);
+    };
+    m_extensionContext.sql.closeAll = [this] { m_sqlProvider.closeAll(); };
+    m_extensionContext.sql.executeNonQuery = [this](const QString& name, const QString& sql) {
+        return m_sqlProvider.executeNonQuery(name, sql);
+    };
+    m_extensionContext.sql.executeReader = [this](const QString& name, const QString& sql) {
+        return m_sqlProvider.executeReader(name, sql);
+    };
+    m_extensionContext.sql.executeScalar = [this](const QString& name, const QString& sql) {
+        const auto result = m_sqlProvider.executeScalar(name, sql);
+        return result.hasValue ? result.value : QVariant();
+    };
+    m_extensionContext.sql.readerRead = [this](int id) { return m_sqlProvider.readerRead(id); };
+    m_extensionContext.sql.readerIsNull = [this](int id, int column) {
+        return m_sqlProvider.readerIsNull(id, column);
+    };
+    m_extensionContext.sql.readerValue = [this](int id, int column) {
+        return m_sqlProvider.readerValue(id, column);
+    };
+    m_extensionContext.sql.readerClose = [this](int id) { return m_sqlProvider.readerClose(id); };
+    m_extensionContext.sql.lastError = [this] { return m_sqlProvider.lastError(); };
 
     m_extensionContext.setConsoleArgb = [this](bool background, quint32 argb) {
         const QString color = QColor::fromRgba(argb).name(QColor::HexArgb);
@@ -148,6 +181,7 @@ ExecutionEngine::ExecutionEngine(VariableStorage* storage, GameBaseData* gameBas
 }
 
 ExecutionEngine::~ExecutionEngine() {
+    m_sqlProvider.closeAll();
 }
 
 void ExecutionEngine::setParseTable(EraParseTable* parseTable) {
@@ -2387,6 +2421,7 @@ void ExecutionEngine::reportMarkupProblems(const PrintTemplate& markup, const Lo
 }
 
 void ExecutionEngine::clearForReload() {
+    m_sqlProvider.closeAll();
     m_markupProblemsReported.clear();
     m_fontName.clear();
     emit consoleFontName(m_fontName);
@@ -2409,6 +2444,7 @@ void ExecutionEngine::clearForReload() {
 }
 
 bool ExecutionEngine::handleResetData() {
+    m_sqlProvider.closeAll();
     // 对齐 C# VariableEvaluator.ResetData：
     //   SetDefaultValue(全部变量回默认) / SetDefaultLocalValue / CharacterList.Clear()
     // 角色列表必须清空 —— 否则 RESETDATA 之后残留旧角色（eraTW 新开游戏时

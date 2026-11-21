@@ -133,6 +133,21 @@ struct Runtime {
         std::function<bool()> strictFontFallback;
     } rendering;
 
+    struct Sql {
+        std::function<bool(const QString&, const QString&)> connect;
+        std::function<bool(const QString&, const QString&)> openFileConnection;
+        std::function<bool(const QString&)> disconnect;
+        std::function<void()> closeAll;
+        std::function<qint64(const QString&, const QString&)> executeNonQuery;
+        std::function<int(const QString&, const QString&)> executeReader;
+        std::function<QVariant(const QString&, const QString&)> executeScalar;
+        std::function<bool(int)> readerRead;
+        std::function<bool(int, int)> readerIsNull;
+        std::function<QVariant(int, int)> readerValue;
+        std::function<bool(int)> readerClose;
+        std::function<QString()> lastError;
+    } sql;
+
     struct Audio {
         quint32 soundPipelines = 0;
         std::function<void(const QString&)> playBgm;

@@ -101,6 +101,22 @@ struct ExtensionContext {
         std::function<bool()> strictFontFallback;
     } rendering;
 
+    // ---- SQL provider -----------------------------------------------------
+    struct Sql {
+        std::function<bool(const QString&, const QString&)> connect;
+        std::function<bool(const QString&, const QString&)> openFileConnection;
+        std::function<bool(const QString&)> disconnect;
+        std::function<void()> closeAll;
+        std::function<qint64(const QString&, const QString&)> executeNonQuery;
+        std::function<int(const QString&, const QString&)> executeReader;
+        std::function<QVariant(const QString&, const QString&)> executeScalar;
+        std::function<bool(int)> readerRead;
+        std::function<bool(int, int)> readerIsNull;
+        std::function<QVariant(int, int)> readerValue;
+        std::function<bool(int)> readerClose;
+        std::function<QString()> lastError;
+    } sql;
+
     // ---- 音频（扩展能力：C# 原版没有音频）--------------------------------
     // 装配期：扩展登记管线数量、引擎注入播放池；运行期只读。
     struct Audio {

@@ -90,6 +90,7 @@ struct UserFunctionDecl {
     int          endLine = -1;         // 函数体结束（下一函数标签前一行）
 
     QList<UserParamDecl> params;       // 形参表（顺序 = 调用实参位置）
+    int          variadicIndex = -1;   // 最后一个 VARIADIC 形参的位置
     int          maxArgIndex = -1;     // C# ArgLength：ARG:n 的最大 n
     int          maxArgsIndex = -1;    // C# ArgsLength：ARGS:n 的最大 n
 

@@ -7,7 +7,7 @@
 #   warns = 装载告警行数（该行被引擎丢弃，语义静默丢失）
 example	doc	lines	status	file_line	cause	missing	warns	detail
 ACOS	MATH_EXTENSION	22	RUNTIME_ERROR	11:1	未识别标识符	rad,val	4	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/ACOS.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略（装载告警 4 行被丢弃）
-ARGLEN	ARGLEN	9	RUNTIME_ERROR	5:1	实参语义	ARGLEN	0	函数 MYFUNC 的实参过多（形参 1 个，实得 3 个）
+ARGLEN	ARGLEN	9	NO_TERMINATOR		示例未自终止		0	
 ARRAYMSORTEX	ARRAYMSORTEX	21	NO_TERMINATOR		示例未自终止		0	
 ASIN	MATH_EXTENSION	22	RUNTIME_ERROR	11:1	未识别标识符	rad,val	4	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/ASIN.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略（装载告警 4 行被丢弃）
 ATAN	MATH_EXTENSION	22	RUNTIME_ERROR	11:1	未识别标识符	rad,val	4	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/ATAN.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略（装载告警 4 行被丢弃）
@@ -56,9 +56,9 @@ ENUMVARBEGINSWITH	ENUMVAR	24	RUNTIME_ERROR	18:1	保留字冲突		0	变量名 i �
 ENUMVARENDSWITH	ENUMVAR	24	RUNTIME_ERROR	18:1	保留字冲突		0	变量名 i 已被用作Emuera 的变量名
 ENUMVARWITH	ENUMVAR	24	RUNTIME_ERROR	18:1	保留字冲突		0	变量名 i 已被用作Emuera 的变量名
 ERDNAME	ERDNAME	6	RUNTIME_ERROR		系统事件缺函数		6	找不到函数"@EVENTFIRST"（装载告警 6 行被丢弃）
-EVAL	EVAL	21	RUNTIME_ERROR	9:1	未实现的函数		0	未定义的函数 EVAL
-EVALF	EVAL	21	RUNTIME_ERROR	9:1	未实现的函数		0	未定义的函数 EVAL
-EVALS	EVAL	21	RUNTIME_ERROR	9:1	未实现的函数		0	未定义的函数 EVAL
+EVAL	EVAL	21	NO_TERMINATOR		示例未自终止		0	
+EVALF	EVAL	21	NO_TERMINATOR		示例未自终止		0	
+EVALS	EVAL	21	NO_TERMINATOR		示例未自终止		0	
 EXISTFILE	EXISTFILE	10	NO_TERMINATOR		示例未自终止		0	
 EXISTFUNCTION	EXISTFUNCTION	20	NO_TERMINATOR		示例未自终止		0	
 EXISTSIMAGELAYER	EXISTSIMAGELAYER	17	RUNTIME_ERROR	7:1	未实现的函数	L_COUNT	4	未定义的函数 EXISTSIMAGELAYER（装载告警 4 行被丢弃）

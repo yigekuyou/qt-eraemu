@@ -494,7 +494,8 @@ QList<ScriptRunner::StackFrame> ScriptRunner::callStack() const {
 }
 
 void ScriptRunner::enterCall(const QString& function, const QString& scopeKey,
-                             eravar::ScopeId scope, const UserFunctionDecl* decl) {
+                             eravar::ScopeId scope, const UserFunctionDecl* decl,
+                             int variadicArgumentCount) {
     // `#DIM DYNAMIC`：C# 在进入函数时重建这些私有变量（LogicalLine.ScopeIn）。
     // 必须在**取 LocalContext 之前**做，因为它只动私有存储槽，不动 ARG/LOCAL。
     const bool dynamicScope = m_storage->hasDynamicPrivateVars(scope);
@@ -502,6 +503,7 @@ void ScriptRunner::enterCall(const QString& function, const QString& scopeKey,
     // 调用点：进段之前的位置就是「谁调用了它」，供调试接口的 stack() 用。
     m_callContexts.append({m_table->depth(), int(m_loops.size()), scope,
                            m_storage->localContext(), dynamicScope,
+                           m_variadicArgumentCount,
                            function, m_table->currentScript(),
                            m_table->currentLine()});
     // QHash::value() 会先默认构造再拷贝（LocalContext 带 4 个容器成员）——
@@ -518,6 +520,7 @@ void ScriptRunner::enterCall(const QString& function, const QString& scopeKey,
     if (decl && decl->localSize > 0) m_storage->ensureLocalSize(decl->localSize);
     m_storage->setPrivateScope(scope, m_storage->privateScopeTableInstalled()
         ? QStringList{} : m_table->variableTable().localNamesOfRef(scopeKey));
+    m_variadicArgumentCount = variadicArgumentCount;
     m_lastScopeId = scope;   // 与 stepOnce 的缓存 guard 同步
     m_currentScopeId = scope;    // 求值入口的显式作用域
 }
@@ -534,6 +537,7 @@ bool ScriptRunner::returnFromCall() {
             m_functionLocals.insert(context.scope, m_storage->localContext());
             m_storage->setLocalContext(context.locals);
             m_lastScopeId = eravar::kInvalidScope; m_currentScopeId = eravar::kGlobalScope;   // 上下文被恢复 -> 强制重算私有作用域
+            m_variadicArgumentCount = context.previousVariadicArgumentCount;
             m_loops.resize(context.loops);
         }
         m_table->returnFromCall();
@@ -546,6 +550,7 @@ bool ScriptRunner::returnFromCall() {
         m_functionLocals.insert(context.scope, m_storage->localContext());
         m_storage->setLocalContext(context.locals);
         m_lastScopeId = eravar::kInvalidScope; m_currentScopeId = eravar::kGlobalScope;   // 上下文被恢复 -> 强制重算私有作用域
+        m_variadicArgumentCount = context.previousVariadicArgumentCount;
         m_loops.resize(context.loops);
     }
     // A system entry has no script continuation. Running its synthetic EOF
@@ -2679,15 +2684,17 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
     }
     const QString scopeKey = info ? info->scopeKey : QString();
     const eravar::ScopeId scope = info ? info->scopeId : eravar::kGlobalScope;
+    const int variadicCount = info && info->variadicIndex >= 0
+        ? qMax(0, evaluated.size() - 1 - info->variadicIndex) : 0;
     if (m_testBindBeforeEnter) {
         // 测试专用（默认关）：私有初值 + 实参绑定都在**进入被调帧之前**完成。
         // applyPrivateDefault 与绑定都吃显式段身份，不读「谁是当前帧」；若这条
         // 路径红，说明某处又退回了隐式作用域。
         m_table->applyPrivateVariableDefaults(scopeKey);
         bindArguments(info, scope, evaluated, references, &evaluatedValues);
-        enterCall(label, scopeKey, scope, info);
+        enterCall(label, scopeKey, scope, info, variadicCount);
     } else {
-        enterCall(label, scopeKey, scope, info);
+        enterCall(label, scopeKey, scope, info, variadicCount);
         // 顺序对齐 C#：先初始化函数私有变量的初值（#DIM X = 7），再写实参
         m_table->applyPrivateVariableDefaults(scopeKey);
         bindArguments(info, scope, evaluated, references, &evaluatedValues);
@@ -3045,8 +3052,15 @@ void ScriptRunner::bindArguments(const UserFunctionDecl* info, eravar::ScopeId b
         const QVariant snap = (snapshots && position + 1 < snapshots->size())
                                   ? snapshots->at(position + 1) : QVariant();
         qint64 intValue = 0;
+        UserParamDecl variadicParam;
         const UserParamDecl* param = nullptr;
-        if (info && position < info->params.size()) param = &info->params.at(position);
+        if (info && info->variadicIndex >= 0 && position >= info->variadicIndex) {
+            variadicParam = info->params.at(info->variadicIndex);
+            variadicParam.index += position - info->variadicIndex;
+            param = &variadicParam;
+        } else if (info && position < info->params.size()) {
+            param = &info->params.at(position);
+        }
         // 省略实参（`CALL F(a,,b)` 中间那位）：对齐 C# —— 声明了缺省值就取缺省值，
         // 否则取零值/空串；**不能**把空文本当表达式求值（那会落成字面量 0 或报错）。
         if (a.omitted) {
@@ -3170,7 +3184,9 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
     }
     // 绑定实参（按声明的形参表：ARG/ARGS/私有变量）
     const eravar::ScopeId callScope = info->scopeId;
-    enterCall(name, info->scopeKey, callScope, info);
+    const int variadicCount = info->variadicIndex >= 0
+        ? qMax(0, args.size() - info->variadicIndex) : 0;
+    enterCall(name, info->scopeKey, callScope, info, variadicCount);
     m_table->applyPrivateVariableDefaults(info->scopeKey);
     m_storage->clearLocalAliases();
     for (auto it = refTargets.constBegin(); it != refTargets.constEnd(); ++it)
@@ -3217,7 +3233,15 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
         const QVariant& v = args.at(i);
         const bool isStr = (isStringValue(v));
         const bool omitted = !v.isValid();   // 省略实参（evaluateFunction 记为无效 QVariant）
-        const UserParamDecl* param = (i < info->params.size()) ? &info->params.at(i) : nullptr;
+        UserParamDecl variadicParam;
+        const UserParamDecl* param = nullptr;
+        if (info->variadicIndex >= 0 && i >= info->variadicIndex) {
+            variadicParam = info->params.at(info->variadicIndex);
+            variadicParam.index += i - info->variadicIndex;
+            param = &variadicParam;
+        } else if (i < info->params.size()) {
+            param = &info->params.at(i);
+        }
         // 省略实参（`F(a, , c)` / `F(a,)`）：声明了缺省值就取缺省值，
         // 否则零值/空串（下面的 switch 会把 omitted 记成 0 / 空串）。
         if (omitted && param && param->hasDefault) {

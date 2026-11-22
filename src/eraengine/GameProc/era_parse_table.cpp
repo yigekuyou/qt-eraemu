@@ -811,7 +811,11 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
                 // 形参表：把标签里写的名字归类为 ARG / ARGS / 私有变量
                 for (const QString& argName : line.labelArgs()) {
                     UserParamDecl p = classifyUserParam(argName);
-                    const QString defaultValue = line.labelDefaults().value(decl.params.size());
+                    const int paramIndex = decl.params.size();
+                    if (line.labelVariadic().value(paramIndex, false)) {
+                        decl.variadicIndex = paramIndex;
+                    }
+                    const QString defaultValue = line.labelDefaults().value(paramIndex);
                     p.hasDefault = !defaultValue.isEmpty();
                     if (p.hasDefault) {
                         bool ok = false;

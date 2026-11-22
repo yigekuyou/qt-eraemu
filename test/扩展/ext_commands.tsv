@@ -26,7 +26,7 @@ SQL_EXPORT_MAP_XML	cmd	0	doc:Reference/SQL_XML.md	1	ok	文档：建 k/v 表后 I
 SQL_EXPORT_DT_XML	cmd	0	doc:Reference/SQL_XML.md	1	ok	文档：DataTable 两文件导出
 SQL_IMPORT_XML_CUSTOM	cmd	0	doc:Reference/SQL_XML.md	1	ok	文档：行 XPath + "列=@属性/子节点" 映射，全 TEXT
 ACOS	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
-ARGLEN	func	0	doc:Reference/ARGLEN.md	0	xfail: 未实现	文档记载（ARGLEN.md）；eratw 零调用
+ARGLEN	func	0	doc:Reference/ARGLEN.md	0	ok	已实现；支持 VARIADIC ARG/ARGS/ARGF 和当前函数可变参数计数
 ARRAYMSORTEX	cmd+func	0	doc:Reference/ARRAYMSORTEX.md	0	ok	文档记载（ARRAYMSORTEX.md）；eratw 零调用
 ASIN	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
 ATAN	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
@@ -52,7 +52,7 @@ CLEARIMAGELAYER_ALL	cmd	0	doc:Reference/CLEARIMAGELAYER.md	0	xfail: 未实现	�
 CLEARMEMORY	cmd+func	0	doc:Reference/CLEARMEMORY.md	0	ok	文档记载（CLEARMEMORY.md）；eratw 零调用
 COS	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
 DT_CELL_GET	cmd+func	0	doc:Reference/DT_CELL.md	0	ok	文档记载（DT_CELL.md）；eratw 零调用
-DT_CELL_GETF	cmd+func	0	doc:Reference/DT_CELL.md	0	xfail: 未实现	文档记载（DT_CELL.md）；eratw 零调用
+DT_CELL_GETF	cmd+func	0	doc:Reference/DT_CELL.md	0	ok	已实现；DataTable 数值单元格支持浮点读取，命令/函数两形态共用
 DT_CELL_GETS	cmd+func	0	doc:Reference/DT_CELL.md	0	ok	文档记载（DT_CELL.md）；eratw 零调用
 DT_CELL_ISNULL	cmd+func	0	doc:Reference/DT_CELL.md	0	ok	文档记载（DT_CELL.md）；eratw 零调用
 DT_CELL_SET	cmd+func	0	doc:Reference/DT_CELL.md	0	ok	文档记载（DT_CELL.md）；eratw 零调用
@@ -85,9 +85,9 @@ ENUMVARBEGINSWITH	cmd+func	0	doc:Reference/ENUMVAR.md	0	ok	文档记载（ENUMVA
 ENUMVARENDSWITH	cmd+func	0	doc:Reference/ENUMVAR.md	0	ok	文档记载（ENUMVAR.md）；eratw 零调用
 ENUMVARWITH	cmd+func	0	doc:Reference/ENUMVAR.md	0	ok	文档记载（ENUMVAR.md）；eratw 零调用
 ERDNAME	cmd+func	0	doc:Reference/ERDNAME.md	0	ok	文档记载（ERDNAME.md）；eratw 零调用
-EVAL	cmd+func	0	doc:Reference/EVAL.md	0	xfail: 未实现	文档记载（EVAL.md）；eratw 零调用
-EVALF	cmd+func	0	doc:Reference/EVAL.md	0	xfail: 未实现	文档记载（EVAL.md）；eratw 零调用
-EVALS	cmd+func	0	doc:Reference/EVAL.md	0	xfail: 未实现	文档记载（EVAL.md）；eratw 零调用
+EVAL	cmd+func	0	doc:Reference/EVAL.md	0	ok	已实现；通过 ExtensionContext 动态表达式解析，失败返回默认整数值
+EVALF	cmd+func	0	doc:Reference/EVAL.md	0	ok	已实现；通过 ExtensionContext 动态表达式解析，失败返回默认浮点值
+EVALS	cmd+func	0	doc:Reference/EVAL.md	0	ok	已实现；通过 ExtensionContext 动态表达式解析，失败返回默认字符串值
 EXISTFILE	cmd+func	0	doc:Reference/EXISTFILE.md	0	ok	文档记载（EXISTFILE.md）；eratw 零调用
 EXISTFUNCTION	cmd+func	0	doc:Reference/EXISTFUNCTION.md	0	ok	文档记载（EXISTFUNCTION.md）；eratw 零调用
 EXISTMETH	cmd+func	0	doc:Reference/EXISTMETH.md	0	ok	文档记载（EXISTMETH.md）；eratw 零调用

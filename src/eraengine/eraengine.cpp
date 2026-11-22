@@ -391,6 +391,18 @@ EraEngine::EraEngine(QObject *parent)
 		extCtx.functionExists = [this](const QString& name, bool caseInsensitive) -> int {
 			return m_parseTable.functionExistsKind(name, caseInsensitive);
 		};
+        extCtx.variadicArgumentCount = [this]() { return m_scriptRunner.variadicArgumentCount(); };
+        extCtx.evaluateExpression = [this](const QString& text, QString& error) -> QVariant {
+            ParseDiagnostics diagnostics;
+            const auto ast = m_parseTable.runtimeExpression(text, diagnostics);
+            if (!ast) {
+                error = diagnostics.texts().join(QStringLiteral("; "));
+                return {};
+            }
+            return m_expressionEvaluator.evaluate(*ast, &m_variableStorage,
+                                                   &m_gameBaseData,
+                                                   m_parseTable.executionScopeId());
+        };
 		extCtx.doingFunction = [this]() -> QString {
 			// 当前执行中的函数名：调用帧栈顶的 callLabel（EE：__FUNCTION__ 同义）。
 			// 深度 0（入口函数直接执行）时回退到入口标签。

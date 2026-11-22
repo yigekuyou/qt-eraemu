@@ -599,6 +599,13 @@ int run_extension_registry(int argc, char* argv[]) {
                          {actorTable, attackerDid, QStringLiteral("CHARA_NAME"), 1}, {}, actorName)
                   && actorName.toString() == QStringLiteral("艾露"),
               "ATTACKER_DID resolves the CC_ACTOR CHARA_NAME by id");
+        QVariant actorFloat;
+        check(engine.extensionDispatcher().runExpression(
+                  QStringLiteral("DT_CELL_GETF"),
+                  {actorTable, attackerDid, QStringLiteral("MAX_HP"), 1}, {}, actorFloat)
+                  && actorFloat.typeId() == QMetaType::Double
+                  && qFuzzyCompare(actorFloat.toDouble() + 1.0, 4.0),
+              "DT_CELL_GETF returns a floating-point DataTable value");
 
         // Match CLOSE_COMBAT's production path: CALL CC_PRINT(TEXT) receives a FORM
         // whose DT_CELL_GETS lookup supplies the actor name, then CC_PRINT sends TEXT

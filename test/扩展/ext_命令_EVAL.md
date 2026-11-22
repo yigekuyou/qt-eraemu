@@ -11,7 +11,7 @@
   - `int EVAL expressionString{, defaultValue}`（文档签名，返回 `int`）
 - **文档来源**：`emuera.sk.doc` 有专页 `docs/Reference/EVAL.md`（蛇版私有（IconSK））—— 签名/参数/返回/形态以它为准。
   `test/data/{commands,functions}/` 未收录（`emuera.em` 等四棵 C# 树无实现，无源码可引）。
-- **登记**：kind=cmd+func hits=0 first_site=doc:Reference/EVAL.md in_scene=0 status=xfail
+- **登记**：kind=cmd+func hits=0 first_site=doc:Reference/EVAL.md in_scene=0 status=ok
 - **测试**：**不在场景里调用** —— 文档记载（EVAL.md）；eratw 零调用。只在本表登记，结算时打 `[SKIP]`。
 
 ## 语义
@@ -60,13 +60,13 @@
 
 ## 源码实现
 
-- 本移植（`src/eraengine`）：**无实现** —— 全树 `rg -w EVAL` 为空；装载期报「未识别的指令 + 未定义的函数（两种形态都报过）」。
+- 本移植（`src/eraengine`）：已实现于 `fork_sk.cpp`。通过 `ExtensionContext::evaluateExpression` 复用运行时表达式解析和求值，解析失败返回文档规定的默认值。
 - C# 参考树（`emuera.em/`、`Emuera/`）：**无此名**（`rg -w` 零命中）。
 - 文档（`emuera.sk.doc`）：有专页，**规格是齐的** —— 缺的不是语义而是实现。
 
 ```text
-状态：未实现（xfail）
-实现顺序：照文档定语义 → 注册 → 把 ext_commands.tsv 的 status 改成 ok → 场景 6 换成真断言
+状态：已实现（ok）
+实现位置：`src/eraengine/GameProc/fork_sk.cpp` 和 `ExtensionContext`。原样 `sk_examples` 已验证主体执行通过
 ```
 
 ## 备注

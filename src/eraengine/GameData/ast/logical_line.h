@@ -316,6 +316,7 @@ struct LineExtras {
     QList<QSharedPointer<ExpressionNode>> columnDefaults; // ordered DEFAULT expressions
     QStringList labelArgs;        // 形参名 @NAME(a, b)（用户自定义函数）
     QStringList labelDefaults;    // 同位置的默认值；无默认值为空串
+    QList<bool> labelVariadic;    // 同位置是否带 VARIADIC 修饰
     // 装载期错误文本：总使用行数约 0（eraTW 实测 0 行），内联在每行上要付 24 B
     //（≈48 MiB @2.11M 行）。写侧只在**错误/告警分支**里发生，不会懒建成灾。
     QString errMes;
@@ -431,6 +432,10 @@ struct LogicalLine {
         static const QStringList kEmpty;
         return m_extras ? m_extras->labelDefaults : kEmpty;
     }
+    const QList<bool>& labelVariadic() const {
+        static const QList<bool> kEmpty;
+        return m_extras ? m_extras->labelVariadic : kEmpty;
+    }
     const QString& errMes() const {
         static const QString kEmpty;
         return m_extras ? m_extras->errMes : kEmpty;
@@ -456,6 +461,7 @@ struct LogicalLine {
     }
     QStringList& mutableLabelArgs() { return ensureExtras().labelArgs; }
     QStringList& mutableLabelDefaults() { return ensureExtras().labelDefaults; }
+    QList<bool>& mutableLabelVariadic() { return ensureExtras().labelVariadic; }
     QString& mutableErrMes() { return ensureExtras().errMes; }
     QList<QList<int>>& mutablePrintDataGroups() { return ensureExtras().printDataGroups; }
     int& mutablePrintDataEndLine() { return ensureExtras().printDataEndLine; }

@@ -51,6 +51,8 @@ struct ExtensionContext {
     VariableStorage* storage = nullptr;
     std::function<QString()> savDirectory;                        // 存档目录（惰性 provider）
     std::function<QVariant(const ExpressionNode*)> evaluateNode;   // 语句形实参求值
+    std::function<QVariant(const QString&, QString&)> evaluateExpression; // 动态表达式求值
+    std::function<int()> variadicArgumentCount;                   // 当前函数的 VARIADIC 实参数量
 
     // ---- 引擎内省（ENUM* / EXISTFUNCTION / GETDOINGFUNCTION …）----------
     std::function<int(const QString&, bool)> functionExists;

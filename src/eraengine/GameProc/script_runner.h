@@ -76,6 +76,7 @@ public:
     // 深度与 EraParseTable::depth() 一致（两者都由 CALL/RETURN 同步推进）。
     struct StackFrame { QString label; QString script; int line = -1; };
     QList<StackFrame> callStack() const;
+    [[nodiscard]] int variadicArgumentCount() const { return m_variadicArgumentCount; }
 
     // Runtime probes reuse normal execution, restore continuation on every exit,
     // and collect errors without marking the running game as failed.
@@ -184,7 +185,8 @@ private:
     bool restoreLastCallContext();
     bool returnFromCall();
     void enterCall(const QString& function, const QString& scopeKey,
-                   eravar::ScopeId scope, const UserFunctionDecl* decl);
+                   eravar::ScopeId scope, const UserFunctionDecl* decl,
+                   int variadicArgumentCount = 0);
 
     // CALLEVENT 事件链（对齐 C# CALLEVENT_Instruction + CalledFunction.CallEventFunction
     // + Process.Return 的事件函数分组推进）：
@@ -306,6 +308,7 @@ private:
     // ProcessState::m_functionList 从来没被 push 过，frames 恒为 0。
     struct CallContext { int depth; int loops; eravar::ScopeId scope; VariableStorage::LocalContext locals;
                          bool dynamicScope = false;
+                         int previousVariadicArgumentCount = 0;
                          QString label; QString script; int line = -1; };
     // 本轮挂起是否为「需要用户输入」的等待（AWAIT / TWAIT skip!=0 的纯计时不算，
     // 不发 inputRequested：C# InputType.Void 不是用户输入请求，UI 不显示）
@@ -336,6 +339,7 @@ private:
     bool m_testBindBeforeEnter = false;   // 测试专用（见 setTestBindBeforeEnter）
     bool m_continuingSlice = false;
     QVariant m_lastReturnValue;
+    int m_variadicArgumentCount = 0;
 };
 
 #endif // SCRIPT_RUNNER_H

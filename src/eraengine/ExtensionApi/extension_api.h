@@ -47,6 +47,8 @@ struct Runtime {
     } save;
 
     std::function<QVariant(const Argument&)> evaluate;
+    std::function<QVariant(const QString&, QString&)> evaluateExpression;
+    std::function<int()> variadicArgumentCount;
     std::function<bool(const Argument&, const QVariant&)> assign;
     std::function<void(const QVariant&, bool stringResult)> setResult;
     std::function<void(int, const QVariant&, bool stringResult)> setResultAt;

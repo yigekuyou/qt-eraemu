@@ -93,9 +93,10 @@ UserParamDecl classifyUserParam(const QString& rawName) {
 QString checkUserCallArgs(const UserFunctionDecl& decl,
                           const FunctionNode& call, bool legacyCompatibility) {
     const auto& arguments = call.arguments();
-    if (arguments.size() > decl.paramCount())
+    const int fixedCount = decl.variadicIndex >= 0 ? decl.variadicIndex : decl.paramCount();
+    if (arguments.size() > decl.paramCount() && decl.variadicIndex < 0)
         return QCoreApplication::translate("ParseDiagnostics", "函数 %1 的实参过多（形参 %2 个，实得 %3 个）")
-            .arg(decl.name).arg(decl.paramCount()).arg(arguments.size());
+            .arg(decl.name).arg(fixedCount).arg(arguments.size());
     for (int i = 0; i < decl.params.size(); ++i) {
         const auto& formal = decl.params[i];
         const auto actual = arguments.value(i);

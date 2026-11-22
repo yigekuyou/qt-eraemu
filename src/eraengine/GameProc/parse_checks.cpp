@@ -292,16 +292,17 @@ void checkCallStatementArgs(const ParseIrView& view, const LogicalLine& line,
         actuals.append(&o);
     }
     const int want = decl->paramCount();
-    if (actuals.size() > want) {
+    const int fixedCount = decl->variadicIndex >= 0 ? decl->variadicIndex : want;
+    if (decl->variadicIndex < 0 && actuals.size() > want) {
         diags.add(DiagSeverity::Error, DiagCode::kArgCheck,
             line.position.filename, line.position.lineNumber, line.position.column, 0,
             QCoreApplication::translate("ParseDiagnostics",
                 "函数 @%1 的实参过多（形参 %2 个，实得 %3 个；运行到该行会失败）")
                 .arg(decl->originalName.isEmpty() ? decl->name : decl->originalName)
-                .arg(want).arg(actuals.size()));
+                .arg(fixedCount).arg(actuals.size()));
         return;
     }
-    for (int i = 0; i < want; ++i) {
+    for (int i = 0; i < fixedCount; ++i) {
         const UserParamDecl& formal = decl->params.at(i);
         const QString shown = decl->originalName.isEmpty() ? decl->name : decl->originalName;
         // 形参多于实参时（i >= actuals.size()）等价于 C# 的 term == null（实参省略）。

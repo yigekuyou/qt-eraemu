@@ -858,9 +858,16 @@ LogicalLine AstBuilder::build(const QString& rawLine,
                     const int eq = topLevelEquals(item);
                     const QString defaultValue = eq >= 0 ? item.mid(eq + 1).trimmed() : QString();
                     if (eq >= 0) item = item.left(eq).trimmed();
+                    bool variadic = false;
+                    const QStringList words = item.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+                    if (!words.isEmpty() && words.first().compare(QStringLiteral("VARIADIC"), Qt::CaseInsensitive) == 0) {
+                        variadic = true;
+                        item = words.mid(1).join(QLatin1Char(' ')).trimmed();
+                    }
                     if (!item.isEmpty()) {
                         line.mutableLabelArgs().append(item);
                         line.mutableLabelDefaults().append(defaultValue);
+                        line.mutableLabelVariadic().append(variadic);
                     }
                 }
             }

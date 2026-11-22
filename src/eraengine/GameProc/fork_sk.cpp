@@ -136,6 +136,54 @@ bool mapMatch(const QString& key, const QString& value,
     throw std::runtime_error("Unknown MAP match mode");
 }
 
+void registerDynamicEvaluation(emuera::extension::Registrar& registrar)
+{
+    registrar.registerExpression(QStringLiteral("ARGLEN"), ValueType::Int, 0, 0,
+        [](const Call&, Runtime& runtime, QVariant& out) {
+            out = integer(runtime.variadicArgumentCount ? runtime.variadicArgumentCount() : 0);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("EVAL"), ValueType::Int, 1, 2,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
+            const qint64 fallback = argumentCount(call) > 1 ? intArgument(call, 1) : 0;
+            if (!runtime.evaluateExpression) { out = integer(fallback); return true; }
+            QString error;
+            const QVariant value = runtime.evaluateExpression(stringArgument(call, 0), error);
+            if (!error.isEmpty() || !value.isValid() || value.typeId() == QMetaType::QString) {
+                out = integer(fallback);
+                return true;
+            }
+            out = integer(value.toLongLong());
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("EVALF"), ValueType::Float, 1, 2,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
+            const double fallback = argumentCount(call) > 1 ? argumentAt(call, 1).value.toDouble() : 0.0;
+            if (!runtime.evaluateExpression) { out = QVariant(fallback); return true; }
+            QString error;
+            const QVariant value = runtime.evaluateExpression(stringArgument(call, 0), error);
+            if (!error.isEmpty() || !value.isValid() || value.typeId() == QMetaType::QString) {
+                out = QVariant(fallback);
+                return true;
+            }
+            out = QVariant(value.toDouble());
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("EVALS"), ValueType::Str, 1, 2,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
+            const QString fallback = argumentCount(call) > 1 ? stringArgument(call, 1) : QString();
+            if (!runtime.evaluateExpression) { out = fallback; return true; }
+            QString error;
+            const QVariant value = runtime.evaluateExpression(stringArgument(call, 0), error);
+            if (!error.isEmpty() || !value.isValid() || value.typeId() != QMetaType::QString) {
+                out = fallback;
+                return true;
+            }
+            out = value.toString();
+            return true;
+        });
+}
+
 void registerVariableFunctions(emuera::extension::Registrar& registrar)
 {
     registrar.registerExpression(QStringLiteral("GETVARF"), ValueType::Float, 1, 1,
@@ -534,6 +582,7 @@ void registerBitArray(emuera::extension::Registrar& registrar)
 
 void registerSkExtensions(emuera::extension::Registrar& registrar)
 {
+    registerDynamicEvaluation(registrar);
     registerVariableFunctions(registrar);
     registerMatchAll(registrar);
     registerMath(registrar);

@@ -1030,6 +1030,24 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
             return true;
         });
 
+    ext.regExpr(QStringLiteral("DT_CELL_GETF"), OperandType::Float, 3, 4,
+        [cellIndex, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
+            const auto& store = ctx.storage->forkTables().objects;
+            const QString key = stringText(a.value(0));
+            const auto table = store.constFind(key);
+            if (table == store.cend()) { out = QVariant(0.0); return true; }
+            const DTable& t = table.value();
+            const bool asId = a.size() == 4 && a.value(3).toLongLong() != 0;
+            const int row = cellIndex(t, a.value(1).toLongLong(), asId);
+            const int col = t.columnIndex(stringText(a.value(2)));
+            if (row < 0 || col < 0) { out = QVariant(0.0); return true; }
+            const QVariant& value = t.rows.at(row).value(col);
+            bool ok = false;
+            const double result = value.toDouble(&ok);
+            out = QVariant(value.isValid() && ok ? result : 0.0);
+            return true;
+        });
+
     ext.regExpr(QStringLiteral("DT_CELL_ISNULL"), OperandType::Int, 3, 4,
         [cellIndex, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             auto& store = ctx.storage->forkTables().objects;

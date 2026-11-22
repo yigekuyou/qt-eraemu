@@ -92,10 +92,31 @@ bool ExtensionDispatcher::runStatement(const QString& upperName, const LogicalLi
     if (exprFn == nullptr) return false;
 
     try {
+        const auto* spec = findExtensionFunction(upperName.toStdString());
+        if (line.arguments.size() == 1 && line.arguments.first().ast
+            && line.arguments.first().ast->kind() == NodeKind::Function) {
+            const QVariant value = m_context.evaluateNode
+                ? m_context.evaluateNode(line.arguments.first().ast.data()) : QVariant();
+            if (m_context.storage && value.isValid()) {
+                const bool returnsStr = spec && spec->ret == OperandType::Str;
+                if (returnsStr) {
+                    m_context.storage->setGlobalStr1D(QStringLiteral("RESULTS"), 0,
+                                                      flatString(value).text, eravar::kGlobalScope);
+                } else if ((spec && spec->ret == OperandType::Float)
+                           || value.typeId() == QMetaType::Double) {
+                    m_context.storage->writeFloatByName(QStringLiteral("RESULTF"), {0},
+                                                        value.toDouble(), eravar::kGlobalScope);
+                } else {
+                    m_context.storage->setSystemVariable(QStringLiteral("RESULT"), 0,
+                                                         value.toLongLong());
+                }
+            }
+            return true;
+        }
+
         QList<QVariant> args;
         QList<const ExpressionNode*> nodes;
         const auto operands = extensionStatementArguments(line, true);
-        const auto* spec = findExtensionFunction(upperName.toStdString());
         args.reserve(operands.size());
         nodes.reserve(operands.size());
         for (qsizetype i = 0; i < operands.size(); ++i) {

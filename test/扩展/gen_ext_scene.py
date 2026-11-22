@@ -105,6 +105,8 @@ def build(calls=CALLS, docs=DOCS):
              % (len(call_rows), len(names), len(sql_used), len(set(r["name"] for r in sql_doc_only))))
     L.append("@EXAMPLE_EXT_SCENE_06")
     L.append("#DIM FAILS")
+    L.append("#DIM E6RID")
+    L.append("#DIM E6RID2")
     L.append("")
     L.append("PRINTL == 场景6：eraTW 扩展可执行调用（%d 个名字） =="
              % len(names))
@@ -122,7 +124,28 @@ def build(calls=CALLS, docs=DOCS):
             trail = ""
             if d.get("page") and d["page"] != "-":
                 trail = "  ; 文档：docs/Reference/%s.md" % d["page"]
-            L.append("%s%s" % (r["call"], trail))
+            call = r["call"]
+            if r["name"] == "SQL_EXECUTE_READER" and r["group"] == "sql-eratw":
+                call = "E6RID = " + call
+            elif r["name"] == "SQL_P_EXECUTE_READER" and r["group"] == "sql-eratw":
+                call = "E6RID2 = " + call
+            elif r["group"] == "sql-eratw" and r["name"] == "SQL_READER_READ":
+                call = "SQL_READER_READ(E6RID)"
+            elif r["group"] == "sql-eratw" and r["name"] == "SQL_READER_GET_LONG":
+                call = "SQL_READER_GET_LONG(E6RID, 1)"
+            elif r["group"] == "sql-eratw" and r["name"] == "SQL_READER_GET_STRING":
+                call = "SQL_READER_GET_STRING(E6RID, 0)"
+            elif r["group"] == "sql-eratw" and r["name"] == "SQL_READER_GET_FLOAT":
+                call = "SQL_READER_GET_FLOAT(E6RID, 2)"
+            elif r["group"] == "sql-eratw" and r["name"] == "SQL_READER_ISNULL":
+                call = "SQL_READER_ISNULL(E6RID, 1)"
+            elif r["group"] == "sql-eratw" and r["name"] == "SQL_READER_CLOSE":
+                call = "SQL_READER_CLOSE E6RID"
+            elif r["group"] == "sql-doc-only" and r["name"] == "SQL_READER_GET_FLOAT":
+                call = "SQL_READER_GET_FLOAT(E6RID2, 0)"
+            elif r["name"] == "SQL_READER_CLOSE" and r["group"] == "sql-doc-only":
+                call = "SQL_READER_CLOSE E6RID"
+            L.append("%s%s" % (call, trail))
         L.append("")
 
     L.append("PRINTL 扩展调用完毕，结果由场景断言汇总")

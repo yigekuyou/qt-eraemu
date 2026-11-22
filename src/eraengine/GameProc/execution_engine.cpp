@@ -2090,12 +2090,15 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
     value = ev.evaluate(*line.arguments.first().ast, m_storage, m_gameBaseData, m_activeScope);
 
     // 返回类型决定写哪个寄存器（对齐 C#：Int64 -> RESULT，string -> RESULTS）
-    const OperandType ret = builtinFunctionReturnType(upper.toStdString());
+    const BuiltinFunctionSpec* functionSpec = findFunctionSpec(upper.toStdString());
+    const OperandType ret = functionSpec ? functionSpec->ret : OperandType::Unknown;
     const bool returnsStr = (ret == OperandType::Str)
                             || (ret == OperandType::Unknown && isStringValue(value));
     if (returnsStr) {
         // [qdbug] 修复：RESULTS 全局（C# VariableData.cs:202，跨函数共享）
         m_storage->setGlobalStr1D(QStringLiteral("RESULTS"), 0, stringText(value), eravar::kGlobalScope);
+    } else if (ret == OperandType::Float || value.typeId() == QMetaType::Double) {
+        m_storage->writeFloatByName(QStringLiteral("RESULTF"), {0}, value.toDouble(), eravar::kGlobalScope);
     } else {
         m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, value.toLongLong());
     }

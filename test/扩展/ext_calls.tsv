@@ -22,24 +22,24 @@ SQL_READER_GET_LONG	func	sql-eratw	SQL_READER_GET_LONG(0, 1)	readerId, columnInd
 SQL_READER_GET_STRING	func	sql-eratw	SQL_READER_GET_STRING(0, 0)	readerId, columnIndex
 SQL_READER_GET_FLOAT	func	sql-eratw	SQL_READER_GET_FLOAT(0, 2)	浮点列
 SQL_READER_ISNULL	func	sql-eratw	SQL_READER_ISNULL(0, 1)	NULL -> 1
-SQL_READER_CLOSE	cmd	sql-eratw	SQL_READER_CLOSE 0	关闭游标
 SQL_P_EXECUTE_READER	func	sql-eratw	SQL_P_EXECUTE_READER("EXT_DB", "SELECT k FROM ext_t WHERE v = @0", 1)	参数化游标
 SQL_P_EXECUTE_SCALAR_LONG	func	sql-eratw	SQL_P_EXECUTE_SCALAR_LONG("EXT_DB", "SELECT COUNT(*) FROM ext_t WHERE v = @0", 1)	参数化标量
 SQL_P_EXECUTE_SCALAR_STRING	func	sql-eratw	SQL_P_EXECUTE_SCALAR_STRING("EXT_DB", "SELECT k FROM ext_t WHERE v = @0", 1)	参数化标量
 SQL_EXECUTE_SCALAR_STRING	func	sql-eratw	SQL_EXECUTE_SCALAR_STRING("EXT_DB", "SELECT k FROM ext_t LIMIT 1")	结果首行首列
+SQL_READER_CLOSE	cmd	sql-eratw	SQL_READER_CLOSE 0	关闭游标
 SQL_CONNECTION_OPEN	cmd	sql-doc-only	SQL_CONNECTION_OPEN "EXT_DOC_DB"	sav/sql/EXT_DOC_DB.db 便利连接
 SQL_ESCAPE	func	sql-doc-only	SQL_ESCAPE("a'b")	单引号加倍
 SQL_EXECUTE_SCALAR_LONG	func	sql-doc-only	SQL_EXECUTE_SCALAR_LONG("EXT_DOC_DB", "SELECT 1")	整数标量
 SQL_EXECUTE_SCALAR_FLOAT	func	sql-doc-only	SQL_EXECUTE_SCALAR_FLOAT("EXT_DOC_DB", "SELECT 1.0")	浮点标量
 SQL_P_EXECUTE_SCALAR_FLOAT	func	sql-doc-only	SQL_P_EXECUTE_SCALAR_FLOAT("EXT_DOC_DB", "SELECT @0", 1)	参数化浮点标量
 SQL_READER_GET_FLOAT	func	sql-doc-only	SQL_READER_GET_FLOAT(0, 2)	浮点列
-SQL_EXPORT_MAP_XML	cmd	sql-doc-only	SQL_EXPORT_MAP_XML "EXT_DOC_DB", "EXT_MAP", "plugins/ext_map_out.xml"	MAP -> XML
-SQL_EXPORT_DT_XML	cmd	sql-doc-only	SQL_EXPORT_DT_XML "EXT_DOC_DB", "EXT_DT", "plugins/ext_schema_out.xml", "plugins/ext_data_out.xml"	DataTable 两文件导出
-SQL_IMPORT_XML_CUSTOM	cmd	sql-doc-only	SQL_IMPORT_XML_CUSTOM "EXT_DOC_DB", "EXT_C", "plugins/ext_custom.xml", "//row", "k=@id,v=child"	自定义 XML 导入
+SQL_EXPORT_MAP_XML	cmd	sql-doc-only	SQL_EXPORT_MAP_XML "EXT_DB", "EXT_MAP", "plugins/ext_map_out.xml"	MAP -> XML
+SQL_EXPORT_DT_XML	cmd	sql-doc-only	SQL_EXPORT_DT_XML "EXT_DB", "EXT_DT", "plugins/ext_schema_out.xml", "plugins/ext_data_out.xml"	DataTable 两文件导出
+SQL_IMPORT_XML_CUSTOM	cmd	sql-doc-only	SQL_IMPORT_XML_CUSTOM "EXT_DB", "EXT_C", "plugins/ext_custom.xml", "//row", "k=@id,v=child"	自定义 XML 导入
 SQL_DISCONNECT	cmd	sql-doc-only	SQL_DISCONNECT "EXT_DOC_DB"	断开连接
 SETIMAGELAYERL	cmd	render	SETIMAGELAYERL 0, 0, 0	doc: spriteName, depth(, xpos, ypos, w, h, opacity, colorMatrix)
 BITMAP_CACHE_ENABLE	cmd	render	BITMAP_CACHE_ENABLE 1	doc: bool；Skia 版改成命令（返回 1 的旧写法会编译错）
-TEXT_BGC_ON	cmd	render	TEXT_BGC_ON 0, 50	真实形态只有 2 参（颜色, 不透明度）；文档写 4 参 R,G,B,Alpha —— 冲突见备注
+TEXT_BGC_ON	cmd	render	TEXT_BGC_ON 0, 0, 0, 50	颜色 R,G,B 与不透明度 Alpha%
 BGMCONTROL	cmd	audio	BGMCONTROL 3, 200, 0	doc: action 0 暂停/1 继续/2 停止/3 变速, speed%, preservePitch
 GETSOUNDORBGMINFO	cmd	audio	GETSOUNDORBGMINFO -1, 5	真实目录的语句形态（channelId -1 = BGM）
 GETSOUNDORBGMINFO	func	audio	GETSOUNDORBGMINFO(0, 0)	doc 说「すべて式中関数」，与上面那句真实写法冲突

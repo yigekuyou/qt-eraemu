@@ -25,18 +25,33 @@ QVariant integer(qint64 value)
     return QVariant::fromValue<qint64>(value);
 }
 
+int argumentCount(const Call& call)
+{
+    int count = 0;
+    for (const auto& argument : call.arguments)
+        if (argument.stringLiteral || argument.raw != QLatin1String(",")) ++count;
+    return count;
+}
+
+const emuera::extension::Argument& argumentAt(const Call& call, int index)
+{
+    int logicalIndex = 0;
+    for (const auto& argument : call.arguments) {
+        if (!argument.stringLiteral && !argument.raw.isEmpty()
+            && argument.raw == QLatin1String(",")) continue;
+        if (logicalIndex++ == index) return argument;
+    }
+    throw std::runtime_error("SK extension argument is missing");
+}
+
 QString stringArgument(const Call& call, int index)
 {
-    if (index < 0 || index >= call.arguments.size())
-        throw std::runtime_error("SK extension argument is missing");
-    return call.arguments.at(index).value.toString();
+    return argumentAt(call, index).value.toString();
 }
 
 qint64 intArgument(const Call& call, int index)
 {
-    if (index < 0 || index >= call.arguments.size())
-        throw std::runtime_error("SK extension argument is missing");
-    const auto& value = call.arguments.at(index).value;
+    const auto& value = argumentAt(call, index).value;
     if (value.typeId() == QMetaType::QString)
         throw std::runtime_error("SK extension argument must be an integer");
     return value.toLongLong();
@@ -142,23 +157,23 @@ void registerMatchAll(emuera::extension::Registrar& registrar)
         registrar.registerExpression(name, ValueType::Int, 2, 5,
             [named](const Call& call, Runtime& runtime, QVariant& out) {
                 const QString arrayName = named ? stringArgument(call, 0)
-                                                : call.arguments.at(0).referenceName;
+                                                : argumentAt(call, 0).referenceName;
                 if (arrayName.isEmpty() || !runtime.variables.arrayCapacity)
                     throw std::runtime_error("MATCHALL requires an array variable");
                 const int capacity = runtime.variables.arrayCapacity(arrayName);
-                const qint64 wanted = call.arguments.at(1).value.toLongLong();
-                const int begin = call.arguments.size() > 2 ? intArgument(call, 2) : 0;
-                const int end = call.arguments.size() > 3 ? intArgument(call, 3) : capacity;
+                const qint64 wanted = argumentAt(call, 1).value.toLongLong();
+                const int begin = argumentCount(call) > 2 ? intArgument(call, 2) : 0;
+                const int end = argumentCount(call) > 3 ? intArgument(call, 3) : capacity;
                 const int first = qBound(0, begin, capacity);
                 const int last = qBound(first, end, capacity);
-                const QString output = call.arguments.size() > 4
-                    ? call.arguments.at(4).referenceName : QString();
+                const QString output = argumentCount(call) > 4
+                    ? argumentAt(call, 4).referenceName : QString();
                 const int outputCapacity = output.isEmpty() ? 0 : runtime.variables.arrayCapacity(output);
                 int matches = 0;
                 int written = 0;
                 for (int index = first; index < last; ++index) {
                     bool equal = false;
-                    const QVariant sample = call.arguments.at(1).value;
+                    const QVariant sample = argumentAt(call, 1).value;
                     if (sample.typeId() == QMetaType::Double && runtime.variables.readFloat)
                         equal = runtime.variables.readFloat(arrayName, index) == sample.toDouble();
                     else if (sample.typeId() == QMetaType::QString && runtime.variables.readString)
@@ -184,7 +199,7 @@ void registerMath(emuera::extension::Registrar& registrar)
     const auto unary = [&registrar](const QString& name, double (*fn)(double)) {
         registrar.registerExpression(name, ValueType::Int, 1, 1,
             [fn](const Call& call, Runtime&, QVariant& out) {
-                out = numericUnary(call.arguments.at(0).value, fn);
+                out = numericUnary(argumentAt(call, 0).value, fn);
                 return true;
             }, {}, emuera::extension::ResultTypePolicy::NumericPromotion);
     };
@@ -207,8 +222,8 @@ void registerMath(emuera::extension::Registrar& registrar)
         });
     registrar.registerExpression(QStringLiteral("TOSTRF"), ValueType::Str, 1, 2,
         [](const Call& call, Runtime&, QVariant& out) {
-            out = formatFloat(call.arguments.at(0).value.toDouble(),
-                              call.arguments.size() == 2 ? stringArgument(call, 1) : QString());
+            out = formatFloat(argumentAt(call, 0).value.toDouble(),
+                              argumentCount(call) == 2 ? stringArgument(call, 1) : QString());
             return true;
         });
 
@@ -294,8 +309,8 @@ void registerMapSk(emuera::extension::Registrar& registrar)
     registrar.registerExpression(QStringLiteral("MAP_TOSTRING"), ValueType::Str, 1, 3,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString map = stringArgument(call, 0);
-            const QString sep = call.arguments.size() > 1 ? stringArgument(call, 1) : QStringLiteral(",");
-            const QString kv = call.arguments.size() > 2 ? stringArgument(call, 2) : QStringLiteral("=");
+            const QString sep = argumentCount(call) > 1 ? stringArgument(call, 1) : QStringLiteral(",");
+            const QString kv = argumentCount(call) > 2 ? stringArgument(call, 2) : QStringLiteral("=");
             QStringList entries;
             if (runtime.map.exists && runtime.map.exists(map))
                 for (const QString& key : runtime.map.keys(map)) entries.append(key + kv + runtime.map.get(map, key));
@@ -306,8 +321,8 @@ void registerMapSk(emuera::extension::Registrar& registrar)
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString map = stringArgument(call, 0);
             if (!runtime.map.exists || !runtime.map.exists(map)) { out = integer(0); return true; }
-            const QString sep = call.arguments.size() > 2 ? stringArgument(call, 2) : QStringLiteral(",");
-            const QString kv = call.arguments.size() > 3 ? stringArgument(call, 3) : QStringLiteral("=");
+            const QString sep = argumentCount(call) > 2 ? stringArgument(call, 2) : QStringLiteral(",");
+            const QString kv = argumentCount(call) > 3 ? stringArgument(call, 3) : QStringLiteral("=");
             int count = 0;
             for (const QString& entry : stringArgument(call, 1).split(sep, Qt::KeepEmptyParts)) {
                 const int split = entry.indexOf(kv);
@@ -327,15 +342,15 @@ void registerMapSk(emuera::extension::Registrar& registrar)
     registrar.registerExpression(QStringLiteral("MAP_VALUES"), ValueType::Str, 1, 3,
         [values](const Call& call, Runtime& runtime, QVariant& out) {
             const QStringList items = values(stringArgument(call, 0), runtime);
-            if (call.arguments.size() == 1) { out = items.join(QLatin1Char(',')); return true; }
-            const int flag = call.arguments.size() == 2 ? 1 : 2;
+            if (argumentCount(call) == 1) { out = items.join(QLatin1Char(',')); return true; }
+            const int flag = argumentCount(call) == 2 ? 1 : 2;
             if (intArgument(call, flag) == 0) { out = QString(); return true; }
-            const QString target = call.arguments.size() == 2 ? QStringLiteral("RESULTS") : call.arguments.at(1).referenceName;
+            const QString target = argumentCount(call) == 2 ? QStringLiteral("RESULTS") : argumentAt(call, 1).referenceName;
             const int capacity = runtime.variables.arrayCapacity ? runtime.variables.arrayCapacity(target) : 0;
             const int count = capacity > 0 ? qMin(capacity, items.size()) : items.size();
             for (int i = 0; i < count; ++i) if (runtime.variables.writeString) runtime.variables.writeString(target, i, items.at(i));
             if (runtime.setResult) runtime.setResult(integer(items.size()), false);
-            out = call.arguments.size() == 2 && !items.isEmpty() ? QVariant(items.first()) : QVariant(QString());
+            out = argumentCount(call) == 2 && !items.isEmpty() ? QVariant(items.first()) : QVariant(QString());
             return true;
         });
 }
@@ -344,7 +359,7 @@ void registerRendering(emuera::extension::Registrar& registrar)
 {
     registrar.registerStatement(QStringLiteral("BITMAP_CACHE_ENABLE"),
         [](const Call& call, Runtime& runtime) {
-            if (call.arguments.size() != 1) throw std::runtime_error("BITMAP_CACHE_ENABLE requires one integer");
+            if (argumentCount(call) != 1) throw std::runtime_error("BITMAP_CACHE_ENABLE requires one integer");
             if (runtime.rendering.setBitmapCacheEnabled)
                 runtime.rendering.setBitmapCacheEnabled(call.arguments.first().value.toLongLong() != 0);
             return true;
@@ -352,11 +367,11 @@ void registerRendering(emuera::extension::Registrar& registrar)
 
     registrar.registerStatement(QStringLiteral("TEXT_BGC_ON"),
         [](const Call& call, Runtime& runtime) {
-            if (call.arguments.size() != 4) throw std::runtime_error("TEXT_BGC_ON requires R,G,B,Alpha%");
-            const int r = qBound(0, int(call.arguments.at(0).value.toLongLong()), 255);
-            const int g = qBound(0, int(call.arguments.at(1).value.toLongLong()), 255);
-            const int b = qBound(0, int(call.arguments.at(2).value.toLongLong()), 255);
-            const int a = qBound(0, int(call.arguments.at(3).value.toLongLong()), 100);
+            if (argumentCount(call) != 4) throw std::runtime_error("TEXT_BGC_ON requires R,G,B,Alpha%");
+            const int r = qBound(0, int(intArgument(call, 0)), 255);
+            const int g = qBound(0, int(intArgument(call, 1)), 255);
+            const int b = qBound(0, int(intArgument(call, 2)), 255);
+            const int a = qBound(0, int(intArgument(call, 3)), 100);
             if (runtime.rendering.setTextBackground)
                 runtime.rendering.setTextBackground(QColor(r, g, b, a * 255 / 100));
             return true;
@@ -382,9 +397,9 @@ void registerRendering(emuera::extension::Registrar& registrar)
         });
     registrar.registerExpression(QStringLiteral("SET_SKIA_QUALITY"), ValueType::Int, 1, 3,
         [](const Call& call, Runtime& runtime, QVariant& out) {
-            const int quality = int(call.arguments.at(0).value.toLongLong());
-            const int hinting = call.arguments.size() > 1 ? int(call.arguments.at(1).value.toLongLong()) : -1;
-            const int edging = call.arguments.size() > 2 ? int(call.arguments.at(2).value.toLongLong()) : -1;
+            const int quality = int(argumentAt(call, 0).value.toLongLong());
+            const int hinting = argumentCount(call) > 1 ? int(argumentAt(call, 1).value.toLongLong()) : -1;
+            const int edging = argumentCount(call) > 2 ? int(argumentAt(call, 2).value.toLongLong()) : -1;
             const bool valid = quality >= 0 && quality <= 3
                 && (hinting < 0 || hinting <= 3) && (edging < 0 || edging <= 2);
             if (valid && runtime.rendering.setSkiaQuality)
@@ -411,7 +426,7 @@ void registerBitArray(emuera::extension::Registrar& registrar)
 {
     registrar.registerExpression(QStringLiteral("BITGET"), ValueType::Int, 2, 2,
         [](const Call& call, Runtime& runtime, QVariant& out) {
-            const QString name = call.arguments.at(0).referenceName;
+            const QString name = argumentAt(call, 0).referenceName;
             const qint64 bit = intArgument(call, 1);
             const int capacity = runtime.variables.arrayCapacity ? runtime.variables.arrayCapacity(name) : 0;
             if (name.isEmpty() || bit < 0 || bit >= static_cast<qint64>(capacity) * 64) { out = integer(-1); return true; }
@@ -421,10 +436,10 @@ void registerBitArray(emuera::extension::Registrar& registrar)
         });
     registrar.registerExpression(QStringLiteral("BITSET"), ValueType::Int, 2, 4,
         [](const Call& call, Runtime& runtime, QVariant& out) {
-            const QString name = call.arguments.at(0).referenceName;
+            const QString name = argumentAt(call, 0).referenceName;
             const qint64 first = intArgument(call, 1);
-            const qint64 value = call.arguments.size() > 2 ? intArgument(call, 2) : 1;
-            const qint64 length = call.arguments.size() > 3 ? intArgument(call, 3) : 1;
+            const qint64 value = argumentCount(call) > 2 ? intArgument(call, 2) : 1;
+            const qint64 length = argumentCount(call) > 3 ? intArgument(call, 3) : 1;
             const int capacity = runtime.variables.arrayCapacity ? runtime.variables.arrayCapacity(name) : 0;
             if (name.isEmpty() || first < 0 || length < 0 || first + length > static_cast<qint64>(capacity) * 64) { out = integer(-1); return true; }
             for (qint64 bit = first; bit < first + length; ++bit) {
@@ -439,7 +454,7 @@ void registerBitArray(emuera::extension::Registrar& registrar)
         });
     registrar.registerExpression(QStringLiteral("BITTOGGLE"), ValueType::Int, 2, 2,
         [](const Call& call, Runtime& runtime, QVariant& out) {
-            const QString name = call.arguments.at(0).referenceName;
+            const QString name = argumentAt(call, 0).referenceName;
             const qint64 bit = intArgument(call, 1);
             const int capacity = runtime.variables.arrayCapacity ? runtime.variables.arrayCapacity(name) : 0;
             if (name.isEmpty() || bit < 0 || bit >= static_cast<qint64>(capacity) * 64) { out = integer(-1); return true; }
@@ -452,8 +467,8 @@ void registerBitArray(emuera::extension::Registrar& registrar)
         });
     registrar.registerExpression(QStringLiteral("BITINDEXOFFIRST"), ValueType::Int, 1, 2,
         [](const Call& call, Runtime& runtime, QVariant& out) {
-            const QString name = call.arguments.at(0).referenceName;
-            const qint64 wanted = call.arguments.size() > 1 ? intArgument(call, 1) : 1;
+            const QString name = argumentAt(call, 0).referenceName;
+            const qint64 wanted = argumentCount(call) > 1 ? intArgument(call, 1) : 1;
             const int capacity = runtime.variables.arrayCapacity ? runtime.variables.arrayCapacity(name) : 0;
             for (qint64 bit = 0; bit < static_cast<qint64>(capacity) * 64; ++bit) {
                 const qint64 word = runtime.variables.readInt(name, int(bit / 64));

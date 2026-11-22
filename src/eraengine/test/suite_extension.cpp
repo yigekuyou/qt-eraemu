@@ -2004,7 +2004,7 @@ int run_ecd_command_coverage(int argc, char* argv[]) {
         QStringLiteral("LOOP"), QStringLiteral("BREAK"), QStringLiteral("CONTINUE"),
         QStringLiteral("SELECTCASE"), QStringLiteral("CASE"), QStringLiteral("CASEELSE"),
         QStringLiteral("ENDSELECT"), QStringLiteral("CATCH"), QStringLiteral("ENDCATCH"),
-        QStringLiteral("DO"), QStringLiteral("TO"), QStringLiteral("IS"),
+        QStringLiteral("DO"), QStringLiteral("TO"), QStringLiteral("IS"), QStringLiteral("TRYC"),
         QStringLiteral("DIM"), QStringLiteral("DIMS"), QStringLiteral("ERH"),
         QStringLiteral("FUNC"), QStringLiteral("ENDFUNC"), QStringLiteral("DITEMTYPE"),
         // 变量名（非指令）

@@ -17,11 +17,20 @@ QVariant integer(qint64 value)
     return QVariant::fromValue<qint64>(value);
 }
 
+int argumentCount(const Call& call)
+{
+    int count = 0;
+    for (const auto& argument : call.arguments)
+        if (argument.stringLiteral || argument.raw != QLatin1String(",")) ++count;
+    return count;
+}
+
 const emuera::extension::Argument& argumentAt(const Call& call, int index)
 {
     int logicalIndex = 0;
     for (const auto& argument : call.arguments) {
-        if (!argument.stringLiteral && argument.raw == QLatin1String(",")) continue;
+        if (!argument.stringLiteral && !argument.raw.isEmpty()
+            && argument.raw == QLatin1String(",")) continue;
         if (logicalIndex++ == index) return argument;
     }
     throw std::runtime_error("SQL extension argument is missing");
@@ -42,7 +51,8 @@ QList<QVariant> parameterArguments(const Call& call)
     QList<QVariant> parameters;
     int logicalIndex = 0;
     for (const auto& argument : call.arguments) {
-        if (!argument.stringLiteral && argument.raw == QLatin1String(",")) continue;
+        if (!argument.stringLiteral && !argument.raw.isEmpty()
+            && argument.raw == QLatin1String(",")) continue;
         if (logicalIndex < 2) {
             ++logicalIndex;
             continue;
@@ -65,7 +75,7 @@ void registerConnection(Registrar& registrar)
     registrar.registerStatement(QStringLiteral("SQL_CONNECT"),
         [](const Call& call, Runtime& runtime) {
             const QString name = stringArgument(call, 0);
-            const QString connection = call.arguments.size() > 1
+            const QString connection = argumentCount(call) > 1
                 ? stringArgument(call, 1) : QStringLiteral(":memory:");
             if (!runtime.sql.connect || !runtime.sql.connect(name, connection))
                 requireSql(runtime, {});

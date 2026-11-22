@@ -15,6 +15,8 @@
 ; 本文件当前列了 40 次调用、38 个名字（SQL 族 16 个 eratw 在用 + 10 个只有文档）。
 @EXAMPLE_EXT_SCENE_06
 #DIM FAILS
+#DIM E6RID
+#DIM E6RID2
 
 PRINTL == 场景6：eraTW 扩展可执行调用（38 个名字） ==
 DRAWLINE
@@ -26,17 +28,17 @@ SQL_EXECUTE_NONQUERY "EXT_DB", "CREATE TABLE IF NOT EXISTS ext_t (k TEXT, v INTE
 SQL_P_EXECUTE_NONQUERY "EXT_DB", "INSERT INTO ext_t VALUES (@0, @1, @2)", "k", 1, "2.5"  ; 文档：docs/Reference/SQL_PARAM.md
 SQL_IMPORT_MAP_XML "EXT_DB", "EXT_MAP", "plugins/ext_map.xml"  ; 文档：docs/Reference/SQL_XML.md
 SQL_IMPORT_DT_XML "EXT_DB", "EXT_DT", "plugins/ext_schema.xml", "plugins/ext_data.xml"  ; 文档：docs/Reference/SQL_XML.md
-SQL_EXECUTE_READER("EXT_DB", "SELECT k, v, f FROM ext_t")  ; 文档：docs/Reference/SQL_EXECUTE.md
-SQL_READER_READ(0)  ; 文档：docs/Reference/SQL_READER.md
-SQL_READER_GET_LONG(0, 1)  ; 文档：docs/Reference/SQL_READER.md
-SQL_READER_GET_STRING(0, 0)  ; 文档：docs/Reference/SQL_READER.md
-SQL_READER_GET_FLOAT(0, 2)  ; 文档：docs/Reference/SQL_READER.md
-SQL_READER_ISNULL(0, 1)  ; 文档：docs/Reference/SQL_READER.md
-SQL_READER_CLOSE 0  ; 文档：docs/Reference/SQL_READER.md
-SQL_P_EXECUTE_READER("EXT_DB", "SELECT k FROM ext_t WHERE v = @0", 1)  ; 文档：docs/Reference/SQL_PARAM.md
+E6RID = SQL_EXECUTE_READER("EXT_DB", "SELECT k, v, f FROM ext_t")  ; 文档：docs/Reference/SQL_EXECUTE.md
+SQL_READER_READ(E6RID)  ; 文档：docs/Reference/SQL_READER.md
+SQL_READER_GET_LONG(E6RID, 1)  ; 文档：docs/Reference/SQL_READER.md
+SQL_READER_GET_STRING(E6RID, 0)  ; 文档：docs/Reference/SQL_READER.md
+SQL_READER_GET_FLOAT(E6RID, 2)  ; 文档：docs/Reference/SQL_READER.md
+SQL_READER_ISNULL(E6RID, 1)  ; 文档：docs/Reference/SQL_READER.md
+E6RID2 = SQL_P_EXECUTE_READER("EXT_DB", "SELECT k FROM ext_t WHERE v = @0", 1)  ; 文档：docs/Reference/SQL_PARAM.md
 SQL_P_EXECUTE_SCALAR_LONG("EXT_DB", "SELECT COUNT(*) FROM ext_t WHERE v = @0", 1)  ; 文档：docs/Reference/SQL_PARAM.md
 SQL_P_EXECUTE_SCALAR_STRING("EXT_DB", "SELECT k FROM ext_t WHERE v = @0", 1)  ; 文档：docs/Reference/SQL_PARAM.md
 SQL_EXECUTE_SCALAR_STRING("EXT_DB", "SELECT k FROM ext_t LIMIT 1")  ; 文档：docs/Reference/SQL_EXECUTE.md
+SQL_READER_CLOSE E6RID  ; 文档：docs/Reference/SQL_READER.md
 
 ;---- SQL 族（只有文档记载，eratw 零调用）（10）----
 ; 从 emuera.sk.doc 的 Reference 提取出来的同一族成员：连接管理、浮点变体、转义、XML 进出四件套。实现 SQL 族时这些要一起做，只做 eratw 用到的会漏。
@@ -45,17 +47,17 @@ SQL_ESCAPE("a'b")  ; 文档：docs/Reference/SQL_PARAM.md
 SQL_EXECUTE_SCALAR_LONG("EXT_DOC_DB", "SELECT 1")  ; 文档：docs/Reference/SQL_EXECUTE.md
 SQL_EXECUTE_SCALAR_FLOAT("EXT_DOC_DB", "SELECT 1.0")  ; 文档：docs/Reference/SQL_EXECUTE.md
 SQL_P_EXECUTE_SCALAR_FLOAT("EXT_DOC_DB", "SELECT @0", 1)  ; 文档：docs/Reference/SQL_PARAM.md
-SQL_READER_GET_FLOAT(0, 2)  ; 文档：docs/Reference/SQL_READER.md
-SQL_EXPORT_MAP_XML "EXT_DOC_DB", "EXT_MAP", "plugins/ext_map_out.xml"  ; 文档：docs/Reference/SQL_XML.md
-SQL_EXPORT_DT_XML "EXT_DOC_DB", "EXT_DT", "plugins/ext_schema_out.xml", "plugins/ext_data_out.xml"  ; 文档：docs/Reference/SQL_XML.md
-SQL_IMPORT_XML_CUSTOM "EXT_DOC_DB", "EXT_C", "plugins/ext_custom.xml", "//row", "k=@id,v=child"  ; 文档：docs/Reference/SQL_XML.md
+SQL_READER_GET_FLOAT(E6RID2, 0)  ; 文档：docs/Reference/SQL_READER.md
+SQL_EXPORT_MAP_XML "EXT_DB", "EXT_MAP", "plugins/ext_map_out.xml"  ; 文档：docs/Reference/SQL_XML.md
+SQL_EXPORT_DT_XML "EXT_DB", "EXT_DT", "plugins/ext_schema_out.xml", "plugins/ext_data_out.xml"  ; 文档：docs/Reference/SQL_XML.md
+SQL_IMPORT_XML_CUSTOM "EXT_DB", "EXT_C", "plugins/ext_custom.xml", "//row", "k=@id,v=child"  ; 文档：docs/Reference/SQL_XML.md
 SQL_DISCONNECT "EXT_DOC_DB"  ; 文档：docs/Reference/SQL_CONNECT.md
 
 ;---- 绘制 / 文本背景 / 位图缓存（3）----
 ; 全部是「设了就一直生效」的状态型命令，所以每行只是一次开关，不是语义验证。
 SETIMAGELAYERL 0, 0, 0  ; 文档：docs/Reference/SETIMAGELAYERL.md
 BITMAP_CACHE_ENABLE 1  ; 文档：docs/Reference/BITMAP_CACHE_ENABLE.md
-TEXT_BGC_ON 0, 50  ; 文档：docs/Reference/TEXT_BGC.md
+TEXT_BGC_ON 0, 0, 0, 50  ; 文档：docs/Reference/TEXT_BGC.md
 
 ;---- 音频 / 动画计时（4）----
 ; BGMCONTROL 与 GETSOUNDORBGMINFO 的真实用法都在这里；文档说音效族「すべて式中関数」，而 eratw 把 GETSOUNDORBGMINFO 写成语句，两种形态都列一行。

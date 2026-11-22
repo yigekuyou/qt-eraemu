@@ -1669,7 +1669,8 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
             }
         }
         if (const auto* spec = findExtensionFunction(line.functionName.toStdString());
-            spec && !spec->argPattern.empty() && line.assignOperator.isEmpty()) {
+            spec && !spec->argPattern.empty() && line.assignOperator.isEmpty()
+            && !line.isFunctionCall) {
             const QString error = validateBuiltinCall(*spec, extensionStatementArguments(line));
             if (!error.isEmpty()) {
                 line.argument.typeOk = false;

@@ -108,11 +108,14 @@ python3 test/扩展/collect_commands.py \
 - `status=ok` → 装载期不许再报；
 - 装载期冒出的名字不在表里 → 判失败（场景多写了一条，或收集脚本没跑过）。
 
-**当前结算（HEAD 994e97fe）：256 个名字 → xfail 41、ok 215；其中有形态文档的 224 个
-名字按装载期实测 178 个认得、46 个缺至少一种文档形态（`G_POLYGON_*`、`EVAL*`、
-`GETCSVNOBY*`、`SETIMAGELAYER*`、`ISPLAYINGBGM` 的无括号引用、`SQL_*` 的函数形
-等，逐条见 `场景缺口_*.tsv`）；逐名文档 384 篇。**
-其中 32 个来自 eratw 的真实调用，11 个来自文档提取。
+**当前结算（复测 2026-11-23，HEAD 4c2eef19）：256 个名字 → xfail 20、ok 236
+（xfail 里 8 个来自 eratw 的真实调用、12 个来自文档登记）。按 `ext_commands.tsv`
+登记的形态逐名探测，33 个名字缺至少一种形态：20 个整体未实现；13 个只实现了
+其中一种（`BINPUT`/`BINPUTS`/`BITMAP_CACHE_ENABLE`/`BREAKBUTTON`/`CALLSHARP`/
+`INPUTANY`/`QUIT_AND_RESTART`/`SQL_CONNECT`/`SQL_EXECUTE_NONQUERY`/
+`SQL_IMPORT_MAP_XML`/`SQL_P_EXECUTE_NONQUERY`/`SQL_READER_CLOSE`/`UPDATECHECK`）。
+零参函数的有/无括号引用不等价（`GETDOINGFUNCTION`、`ISPLAYINGBGM` 的 `%NAME%`
+仍不认），逐条见 `场景缺口_*.tsv`；逐名文档 384 篇。**
 
 ## 文档缺口：已经没有单独的缺口报告
 

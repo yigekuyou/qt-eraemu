@@ -124,7 +124,7 @@ MAP_TOSTRING	MAP_SERIALIZATION	27	RUNTIME_ERROR	5:1	保留字冲突		0	变量名
 MAP_TOXML	MAP_SERIALIZATION	27	RUNTIME_ERROR	5:1	保留字冲突		0	变量名 i 已被用作Emuera 的变量名
 MAP_VALUES	MAP_GETKEYS	23	RUNTIME_ERROR	5:1	保留字冲突		0	变量名 i 已被用作Emuera 的变量名
 MATCHALL	MATCHALL	16	NO_TERMINATOR		示例未自终止		0	
-MATCHALLEX	MATCHALL	16	UNSTABLE		引擎不确定			同一条 MATCHALLEX 调用在 3 次运行里分别报「第 2/3/4 个参数：需要变量，实得表达式」或完全不报
+MATCHALLEX	MATCHALL	16	NO_TERMINATOR		示例未自终止		0	
 REGEXPMATCH	REGEXPMATCH	24	RUNTIME_ERROR	7:1	保留字冲突		0	变量名 i 已被用作Emuera 的变量名
 ROUND	MATH_EXTENSION	22	RUNTIME_ERROR	11:1	未识别标识符	rad,val	4	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/ROUND.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略（装载告警 4 行被丢弃）
 SETIMAGELAYER	SETIMAGELAYER	32	RUNTIME_ERROR	16:1	未识别标识符	CM_GRAY	2	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略（装载告警 2 行被丢弃）

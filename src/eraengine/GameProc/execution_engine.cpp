@@ -675,8 +675,10 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
 
     // PRINT is frequent and its suffix parser excludes other PRINT* commands.
     // DEBUGPRINT has its own dispatch below and never goes to the console.
-    if (name.startsWith(QLatin1String("PRINT")) && handlePrintInstruction(line))
+    if (AstBuilder::printInfo(name).mode != AstBuilder::PrintArgMode::NotPrint
+        && handlePrintInstruction(line)) {
         return true;
+    }
 
     // 只处理「非控制流」指令：控制流（IF/SIF/REPEAT/LOOP/WHILE/WEND/FOR/NEXT/
     // GOTO/CALL/RETURN/BEGIN/INPUT/…）已由 ScriptRunner 依据拍平 AST + 标记区执行。
@@ -1803,7 +1805,8 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     // 跳过，调试信息完全丢失。对齐 C#：输出到调试端（不进游戏控制台），
     // 这里映射到 eraTrace 调试日志（EMUERA_QDBUG_TRACE=1 可见）。
     // 后缀语义与 PRINT 族一致：V/S=变量求值、FORM=格式串、L/W=换行。
-    if (name.startsWith(QLatin1String("DEBUGPRINT"))) {
+    if (name.startsWith(QLatin1String("DEBUGPRINT"))
+        && AstBuilder::printInfo(name).mode != AstBuilder::PrintArgMode::NotPrint) {
         ExpressionEvaluator& ev = getEvaluator();
         QString text;
         for (const Operand& operand : args) {

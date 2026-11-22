@@ -392,7 +392,17 @@ bool AstBuilder::isExactInstructionName(const QString& upperName) {
     // 会先被 splitAssignment 判成赋值语句，永远到不了扩展语句分派。
     if (s_extensionStatements.contains(upperName)) return true;
     if (findInstructionSpec(upperName.toStdString())) return true;      // 指令规范表
-    if (printInfo(upperName).mode != PrintArgMode::NotPrint) return true; // PRINT 族
+    if (printInfo(upperName).mode != PrintArgMode::NotPrint) return true; // PRINT/DEBUGPRINT 族
+    if (htmlPrintInfo(upperName).mode != HtmlPrintMode::NotHtml) return true;
+    if (upperName == QLatin1String("PRINTDATA")
+        || upperName == QLatin1String("PRINTDATAL")
+        || upperName == QLatin1String("PRINTDATAW")
+        || upperName == QLatin1String("PRINTDATAD")
+        || upperName == QLatin1String("PRINTDATADL")
+        || upperName == QLatin1String("PRINTDATADW")
+        || upperName == QLatin1String("PRINTDATAK")
+        || upperName == QLatin1String("PRINTDATAKL")
+        || upperName == QLatin1String("PRINTDATAKW")) return true;
     if (isCallFamilyInstruction(upperName)) return true;                // CALL/JUMP/BEGIN
     static const char* kExtra[] = {
         "FORM", "CHKFONT", "SETCOLOR", "RESETCOLOR", "ALIGNMENT", "REDRAW",
@@ -411,6 +421,7 @@ bool AstBuilder::isExactInstructionName(const QString& upperName) {
         // 但必须算「已知」，否则装载期会刷「未识别的指令」。
         "DOTRAIN", "CALLTRAIN", "STOPCALLTRAIN", "FORCEWAIT", "SKIPDISP",
         "REUSELASTLINE", "NOSKIP", "ENDNOSKIP", "CLEARTEXTBOX", "OUTPUTLOG",
+        "TRYGOTO", "PRINT_RECT", "PRINT_SPACE",
         "RESETGLOBAL", "DELALLCHARA", "ADDSPCHARA", "ADDDEFCHARA",
         "ADDVOIDCHARA", "UPCHECK", "CUPCHECK", "FORCEKANA", "TRYCGOTO",
         "TRYCGOTOFORM", "TRYCCALL", "TRYCCALLFORM", "TRYCJUMP", "TRYCJUMPFORM",
@@ -443,21 +454,16 @@ bool AstBuilder::isExactInstructionName(const QString& upperName) {
     return false;
 }
 
-// 前缀启发式只负责兼容 PRINT/DEBUGPRINT 的合法后缀。CALL 族与 HTML_PRINT
-// 族必须先通过各自的完整变体判定，否则 CALLSTR / HTML_PRINTC 这类名字会被
-// 共享前缀误放行，随后落入运行期桩或错误路径。
+// 前缀启发式只负责把合法的族变体纳入命令判定。族扫描器必须完整消费
+// 后缀，未实现的同前缀名字要保留为未识别指令，不能在运行期静默丢弃。
 bool AstBuilder::hasInstructionPrefix(const QString& upperName) {
-    if (printInfo(upperName).mode != PrintArgMode::NotPrint) return true;
-    if (upperName.startsWith(QLatin1String("PRINT"))
-        || upperName.startsWith(QLatin1String("DEBUGPRINT"))) return true;
-    if (htmlPrintInfo(upperName).mode != HtmlPrintMode::NotHtml) return true;
-    if (isCallFamilyInstruction(upperName)) return true;
-    static const char* kPrefixes[] = {"JUMP", "TRYJUMP", "GOTO", "TRYGOTO",
-                                      "CALLEVENT", "TRYCALLEVENT"};
-    for (const char* p : kPrefixes) {
-        if (upperName.startsWith(QLatin1String(p))) return true;
-    }
-    return false;
+    return printInfo(upperName).mode != PrintArgMode::NotPrint
+        || htmlPrintInfo(upperName).mode != HtmlPrintMode::NotHtml
+        || printDataFlags(upperName).newline
+        || printDataFlags(upperName).kana
+        || printDataFlags(upperName).debug
+        || printDataFlags(upperName).waitInput
+        || isCallFamilyInstruction(upperName);
 }
 
 bool AstBuilder::isKnownInstructionName(const QString& upperName) {

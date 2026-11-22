@@ -272,7 +272,8 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     return nullptr;
 }
 
-// 指令分类：显式规范表优先，未命中按名字前缀宽松回退（保证「至少能解析」）
+// 指令分类：显式规范表优先。未知名字不能因为共享前缀而获得某个已实现
+// 指令的参数语义，否则它会绕过统一的未识别/未实现诊断并在运行期被吞掉。
 [[nodiscard]] constexpr ArgKind classifyInstructionKind(std::string_view upperName,
                                                         int& minArgs, int& maxArgs) noexcept {
     if (const InstructionSpec* s = findInstructionSpec(upperName)) {
@@ -280,17 +281,8 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
         maxArgs = s->maxArgs;
         return s->kind;
     }
-    const auto startsWith = [upperName](std::string_view p) noexcept {
-        return upperName.size() >= p.size() && upperName.substr(0, p.size()) == p;
-    };
     minArgs = 0;
     maxArgs = -1;
-    if (startsWith("PRINT") || startsWith("DEBUGPRINT") || startsWith("HTML_PRINT")) {
-        return ArgKind::PrintV;
-    }
-    if (startsWith("SAVE") || startsWith("LOAD")) {
-        return ArgKind::SaveData;
-    }
     return ArgKind::Raw;
 }
 

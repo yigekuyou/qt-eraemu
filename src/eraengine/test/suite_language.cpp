@@ -1706,6 +1706,27 @@ RETURN
                       && !AstBuilder::isKnownInstructionName(name),
                   name + QStringLiteral(" 不被 TRYCALL 前缀误放行"));
         }
+
+        // 任何族的前缀启发式都必须在完整后缀校验后才放行。未实现的
+        // JUMP/GOTO/CALLEVENT/PRINTDATA 变体要留下装载期未识别诊断，不能
+        // 因为共享前缀而在运行期静默落入“未完成”桩。
+        for (const QString& name : {QStringLiteral("JUMPSTR"),
+                                    QStringLiteral("TRYJUMPSTR"),
+                                    QStringLiteral("GOTOXYZ"),
+                                    QStringLiteral("CALLEVENTXYZ"),
+                                    QStringLiteral("PRINTXYZ"),
+                                    QStringLiteral("DEBUGPRINTXYZ"),
+                                    QStringLiteral("HTML_PRINTXYZ"),
+                                    QStringLiteral("PRINTDATAQ")}) {
+            check(!AstBuilder::isKnownInstructionName(name),
+                  name + QStringLiteral(" 不被未知前缀变体放行"));
+        }
+        for (const QString& name : {QStringLiteral("PRINTDATAD"),
+                                    QStringLiteral("PRINTDATAKL"),
+                                    QStringLiteral("PRINTDATAKW")}) {
+            check(AstBuilder::isKnownInstructionName(name),
+                  name + QStringLiteral(" 的合法后缀仍被放行"));
+        }
     }
 
     // Standalone increment statements used by both real games must carry a

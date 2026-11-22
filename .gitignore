@@ -78,3 +78,6 @@ thoughts/
 test/example_ext/sav/sql/*.db
 !test/example_ext/sav/sql/EXT_DB.db
 test/example_ext/plugins/p10_*.xml
+# 场景 6 的 SQL_EXPORT_*_XML 产物（ext_map.xml / ext_schema.xml / ext_data.xml
+# 是入库的只读夹具，带 _out 后缀的才是导出结果）
+test/example_ext/plugins/ext_*_out.xml

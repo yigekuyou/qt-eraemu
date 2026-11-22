@@ -225,15 +225,13 @@ EXISTSIMAGELAYER	1	parse warn	5	5	未识别的指令: SETIMAGELAYER
 EXISTSIMAGELAYER	2	parse error	7	1	未定义的函数 EXISTSIMAGELAYER
 EXISTSIMAGELAYER	3	parse warn	14	1	函数声明之外使用了 # 行 (#DIM L_COUNT)：变量 L_COUNT 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
 EXISTSIMAGELAYER	4	parse error	15	1	无法解析的标识符"L_COUNT"（未定义标识符；该行已失效）；该名字曾在 ERB/EXISTSIMAGELAYER.ERB:14 被顶层 #DIM 声明过，但按 C# 语义已忽略
-EXISTSIMAGELAYER	5	parse warn	16	1	未定义的函数 EXISTSIMAGELAYER [Function(EXISTSIMAGELAYER, Variable(L_COUNT))]
-EXISTSIMAGELAYER	6	parse error	16	1	无法解析的标识符"L_COUNT"（未定义标识符；该行已失效）；该名字曾在 ERB/EXISTSIMAGELAYER.ERB:14 被顶层 #DIM 声明过，但按 C# 语义已忽略
-EXISTSIMAGELAYER	7	parse warn	5	5	未识别的指令: SETIMAGELAYER
-EXISTSIMAGELAYER	8	parse error	7	1	未定义的函数 EXISTSIMAGELAYER
-EXISTSIMAGELAYER	9	parse warn	14	1	函数声明之外使用了 # 行 (#DIM L_COUNT)：变量 L_COUNT 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
-EXISTSIMAGELAYER	10	parse error	15	1	无法解析的标识符"L_COUNT"（未定义标识符；该行已失效）；该名字曾在 ERB/EXISTSIMAGELAYER.ERB:14 被顶层 #DIM 声明过，但按 C# 语义已忽略
-EXISTSIMAGELAYER	11	parse warn	16	1	未定义的函数 EXISTSIMAGELAYER [Function(EXISTSIMAGELAYER, Variable(L_COUNT))]
-EXISTSIMAGELAYER	12	parse error	16	1	无法解析的标识符"L_COUNT"（未定义标识符；该行已失效）；该名字曾在 ERB/EXISTSIMAGELAYER.ERB:14 被顶层 #DIM 声明过，但按 C# 语义已忽略
-EXISTSIMAGELAYER	13	era.error	7	1	未定义的函数 EXISTSIMAGELAYER
+EXISTSIMAGELAYER	5	parse error	16	1	未定义的函数 EXISTSIMAGELAYER
+EXISTSIMAGELAYER	6	parse warn	5	5	未识别的指令: SETIMAGELAYER
+EXISTSIMAGELAYER	7	parse error	7	1	未定义的函数 EXISTSIMAGELAYER
+EXISTSIMAGELAYER	8	parse warn	14	1	函数声明之外使用了 # 行 (#DIM L_COUNT)：变量 L_COUNT 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
+EXISTSIMAGELAYER	9	parse error	15	1	无法解析的标识符"L_COUNT"（未定义标识符；该行已失效）；该名字曾在 ERB/EXISTSIMAGELAYER.ERB:14 被顶层 #DIM 声明过，但按 C# 语义已忽略
+EXISTSIMAGELAYER	10	parse error	16	1	未定义的函数 EXISTSIMAGELAYER
+EXISTSIMAGELAYER	11	era.error	7	1	未定义的函数 EXISTSIMAGELAYER
 EXISTVAR	1	parse error	9	1	无法解析的标识符"BIT"（未定义标识符；该行已失效）；变量 BIT 未声明
 EXISTVAR	2	parse error	11	1	无法解析的标识符"BIT"（未定义标识符；该行已失效）；变量 BIT 未声明
 EXISTVAR	3	parse error	13	1	无法解析的标识符"BIT"（未定义标识符；该行已失效）；变量 BIT 未声明

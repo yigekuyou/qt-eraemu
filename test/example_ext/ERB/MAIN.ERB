@@ -16,7 +16,13 @@
 ;   · 场景 N 的入口函数固定为 EXAMPLE_EXT_SCENE_NN，写在 NN_*.ERB 里；
 ;   · 每个场景用 ASSERT_* 逐条断言，末尾 CALL TEST_SUMMARY 打出
 ;     「★ 全部断言通过（ALL PASS）★」；
-;   · 场景 0 = 顺序跑完 1..6（无人值守跑用它）。
+;   · 场景 0 = 顺序跑完 1..12（无人值守跑用它）。
+;
+; 场景 1..6 是「扩展本身」的回归；场景 7..12 是**文档语义补全**：把
+; test/扩展/sk_examples 里那些上下文不全的示例片段，按文档正文补齐声明与
+; 前置对象后，逐条断言文档写明的行为。做不到的部分不在这里假装能跑，
+; 一律记进 test/data/扩展/场景缺口_NN_*.tsv（含 test_cli 实跑的诊断原文），
+; 由 test/扩展/run_sk_examples.py --check 逐条复现。
 ;
 ; 空位（未实现的蛇版扩展）不在这里假装能跑：见 test/data/扩展/空位.md
 ; 与 test/data/扩展/test_cli筛查.md。
@@ -30,6 +36,12 @@ PRINTL  [3] FORK MAP_* 关联数组
 PRINTL  [4] FORK XML_* 与 DT_*
 PRINTL  [5] FORK ENUM* 名字枚举
 PRINTL  [6] eraTW 扩展可执行场景
+PRINTL  [7] 文档语义：数学 / 位运算 / 匹配
+PRINTL  [8] 文档语义：MAP_* 关联数组
+PRINTL  [9] 文档语义：XML_* 与 DT_*
+PRINTL  [10] 文档语义：SQL_*
+PRINTL  [11] 文档语义：绘制 / 图像 / 提示框 / 音频
+PRINTL  [12] 文档语义：元信息 / 反射 / 控制流
 PRINTL  [-1] 退出
 PRINTL  请输入编号
 INPUT
@@ -48,9 +60,21 @@ SELECTCASE RESULT
 		CALL EXAMPLE_EXT_SCENE_05
 	CASE 6
 		CALL EXAMPLE_EXT_SCENE_06
+	CASE 7
+		CALL EXAMPLE_EXT_SCENE_07
+	CASE 8
+		CALL EXAMPLE_EXT_SCENE_08
+	CASE 9
+		CALL EXAMPLE_EXT_SCENE_09
+	CASE 10
+		CALL EXAMPLE_EXT_SCENE_10
+	CASE 11
+		CALL EXAMPLE_EXT_SCENE_11
+	CASE 12
+		CALL EXAMPLE_EXT_SCENE_12
 	CASE -1
 	CASEELSE
-		PRINTL 无效场景编号（有效范围 0..6）
+		PRINTL 无效场景编号（有效范围 0..12）
 ENDSELECT
 QUIT
 
@@ -72,6 +96,18 @@ FAILS += RESULT
 CALL EXAMPLE_EXT_SCENE_05
 FAILS += RESULT
 CALL EXAMPLE_EXT_SCENE_06
+FAILS += RESULT
+CALL EXAMPLE_EXT_SCENE_07
+FAILS += RESULT
+CALL EXAMPLE_EXT_SCENE_08
+FAILS += RESULT
+CALL EXAMPLE_EXT_SCENE_09
+FAILS += RESULT
+CALL EXAMPLE_EXT_SCENE_10
+FAILS += RESULT
+CALL EXAMPLE_EXT_SCENE_11
+FAILS += RESULT
+CALL EXAMPLE_EXT_SCENE_12
 FAILS += RESULT
 
 ; 断言跑过的条数：0 条说明场景被跳过（比「没失败」更值得警惕）

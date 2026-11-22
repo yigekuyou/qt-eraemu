@@ -1,0 +1,437 @@
+; 场景 10: SQL_*（25 名）—— 文档示例的语义补全（建库→建表→写→读→NULL→转义→参数化→XML 进出）
+;
+; 覆盖的名字（文档页见 test/扩展/sk_docs.tsv）：
+;   SQL_CONNECT.md   SQL_CONNECT  SQL_CONNECTION_OPEN  SQL_DISCONNECT
+;   SQL_EXECUTE.md   SQL_EXECUTE_NONQUERY  SQL_EXECUTE_READER
+;                    SQL_EXECUTE_SCALAR_LONG  SQL_EXECUTE_SCALAR_FLOAT  SQL_EXECUTE_SCALAR_STRING
+;   SQL_PARAM.md     SQL_ESCAPE
+;                    SQL_P_EXECUTE_NONQUERY  SQL_P_EXECUTE_READER
+;                    SQL_P_EXECUTE_SCALAR_LONG  SQL_P_EXECUTE_SCALAR_FLOAT
+;                    SQL_P_EXECUTE_SCALAR_STRING
+;   SQL_READER.md    SQL_READER_READ  SQL_READER_GET_LONG  SQL_READER_GET_FLOAT
+;                    SQL_READER_GET_STRING  SQL_READER_ISNULL  SQL_READER_CLOSE
+;   SQL_XML.md       SQL_IMPORT_MAP_XML  SQL_IMPORT_DT_XML  SQL_IMPORT_XML_CUSTOM
+;                    SQL_EXPORT_MAP_XML  SQL_EXPORT_DT_XML
+;
+; 与场景 06 的分工：06 把 SQL_* 当「eraTW 在用的命令」逐条调用（只看不 halt，
+; 断言只有「没被中止」）；本场景按文档断言**真实值**：
+;   · 连接：SQL_CONNECT 省略连接串 = :memory:（重连即空库）、同名连接再连仍返回 1、
+;     SQL_CONNECTION_OPEN 打开 sav/sql/<name>.db 返回 1 且可查询、SQL_DISCONNECT 返回 1；
+;   · 写：SQL_EXECUTE_NONQUERY 返回**影响行数**（DDL=0、单行 INSERT/UPDATE/DELETE=1、
+;     多值 INSERT=3、无命中 UPDATE=0）；
+;   · 读：SQL_EXECUTE_SCALAR_* 的「最初の行の最初の列」、NULL/无行 → 0 / "" / 0.0、
+;     SCALAR_STRING 取整数列 → "42"；
+;   · reader：READ 的 1/0 行推进（第 1/2/3 行 + 越界仍 0）、GET_LONG/GET_FLOAT/GET_STRING
+;     逐列取值、ISNULL 对 NULL 列=1 / 非 NULL=0（空串 '' 不算 NULL）、CLOSE 返回 1、
+;     两次 EXECUTE_READER 的 id 递增不同、空结果集首次 READ 即 0；
+;   · 转义：SQL_ESCAPE 把 ' 变成 ''（不加引号、已有的 '' 再翻倍），并真的用它拼出
+;     可执行 UPDATE（文档「手動で SQL を組み立てる場合に使用」）；
+;   · 参数化：@0/@1 顺序绑定、'@0' 在字符串字面量里**不被**替换、参数一律按字符串
+;     传入（typeof(@0)='text'）、注入串当值、同一 @0 出现两次、参数化 reader 逐行；
+;   · XML：import MAP（k TEXT PRIMARY KEY, v TEXT，重复导入 INSERT OR REPLACE 只剩 1 行）、
+;     import DT（schema 的 xs:int → INTEGER、xs:string → TEXT 由 typeof() 证实）、
+;     import CUSTOM（"k=@id,v=child"：属性 + 子节点两种取法）、export MAP/DT 返回 1。
+;
+; 判定口径：期望值取自 docs/Reference/SQL_*.md 的 API 正文与「結果」块。
+;   · ERB 陷阱（本例刻意避开）：`#DIM` 紧跟 @标签；变量名不用 i/j/count/data/P/Q/S/X
+;     （均被引擎预占）；`%…%` 里不能套 `{}`（`%{X}%` 原样输出）；语句形命令
+;     （SQL_CONNECT / SQL_EXECUTE_NONQUERY / SQL_READER_CLOSE / import/export）
+;     **不能**写成 `FUNC(...)` 当表达式用（装载期 `表达式无法归约`），
+;     函数形（SCALAR_* / READER_READ / GET_* / ISNULL / ESCAPE / P_SCALAR_*）
+;     **不能**裸写成命令；
+;   · 文档没规定的返回值/顺序，条目标注「本移植口径」，值取实跑输出；
+;   · 文档**有**规定但本移植不符的（SQL_CONNECTION_OPEN 的 WAL/NORMAL、导出 XML 内容
+;     无法在 ERB 内读回、失败调用不置 RESULT、浮点返回值无法 `{}` 插值）
+;     **不在本文件断言**，只登记缺口表。
+;
+; 未覆盖（细节见 test/data/扩展/场景缺口_10_SQL.tsv）：
+;   · SQL_CONNECTION_OPEN 的 PRAGMA：文档说 Skia 变体设 `journal_mode = WAL;
+;     synchronous = NORMAL`，实测 `PRAGMA journal_mode` = "delete"、`synchronous` = 2
+;     （QSQLITE 默认，本移植没设 PRAGMA）；
+;   · 导出 XML 的**内容**：进程内的 FileSystem 树在装载时定稿，导出的新文件不在树里，
+;     再 `SQL_IMPORT_*` 读回得到 `Cannot read XML file: `（路径解析成空串），
+;     ERB 侧也没有读文本文件的命令 —— 只能断言返回 1；文件形状另用外部 cat 记录；
+;   · 失败路径：`SQL_DISCONNECT "不存在"` / `SQL_CONNECT "x", "Data Source="` /
+;     关闭后查询 / `SQL_READER_CLOSE <不存在>` 全是扩展抛错（脚本中止）或只记诊断，
+;     且**不置 RESULT**（沿用上一条的值，容易误判成功）—— 无法在场景内断言；
+;   · reader 的「未 READ 就取列」「列号越界」：本移植返回 0 / "" / ISNULL=1，
+;     文档只说「READ を少なくとも1回呼び出す必要があります」，未规定值；
+;   · 浮点返回值无法打印（`{SQL_EXECUTE_SCALAR_FLOAT(...)}` 原样输出 `{…}`），
+;     只能用 `==` / `*10` 比较断言；SCALAR_LONG 对 REAL（7.9→8）、GET_LONG 对 REAL
+;     （2.5→3）是「四舍五入」，文档未规定；
+;   · XML 夹具的**边界形态**（MAP 缺 <v> / DT 缺列→NULL / CUSTOM 缺属性）没有夹具，
+;     需要新增夹具才能断言（本场景只用 plugins/ 下现有 4 个只读夹具）；
+;   · SQL_EXECUTE_NONQUERY 喂 SELECT 时返回行数（实测 3），文档只说「影響を受けた行数」；
+;   · DDL 的「影响行数」：QSQLITE 的 numRowsAffected 走 sqlite3_changes()，CREATE TABLE 不会
+;     清零，所以 CREATE TABLE 紧跟一条 INSERT 之后会返回那条 INSERT 的行数（实测 1）；
+;     本场景因此不断言 DDL 的返回值，只断言「建好空表（SELECT COUNT(*) = 0）」；
+;   · 命令/式双重形态：文档 `!!! hint` 写「命令、式中関数両方対応」，本移植按注册表
+;     分成语句与表达式两半，写错形态装载期就告警（见缺口表）。
+@EXAMPLE_EXT_SCENE_10
+#DIM FAILS
+#DIM E10RID
+#DIM E10RID2
+#DIM E10B
+#DIM E10N
+#DIMS E10SQL
+
+PRINTL == 场景10：SQL_* 文档语义 ==
+DRAWLINE
+
+;-------------------------------------------------------------
+; 1. SQL_CONNECT / SQL_DISCONNECT / SQL_CONNECTION_OPEN
+;    判定口径：SQL_CONNECT.md の API 正文
+;      SQL_CONNECT：connectionString 省略 → :memory:，同名既存 → 1，成功 1
+;      SQL_CONNECTION_OPEN：sav/sql/<name>.db 自動作成/打開，成功 1
+;      SQL_DISCONNECT：1
+;-------------------------------------------------------------
+SQL_CONNECT "e10db"
+CALL ASSERT_EQ, RESULT, 1, "SQL_CONNECT 省略连接串（=Data Source=:memory:）返回 1"
+FAILS += RESULT
+SQL_EXECUTE_NONQUERY "e10db", "CREATE TABLE probe (v INTEGER)"
+CALL ASSERT_EQ, RESULT, 0, "SQL_CONNECT 的内存库可用：CREATE TABLE 影响 0 行"
+FAILS += RESULT
+SQL_CONNECT "e10db", "Data Source=:memory:"
+CALL ASSERT_EQ, RESULT, 1, "同名连接再连仍返回 1（文档：同名の接続が既に存在する場合は 1）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM probe"), 0, "同名再连不换库（表 probe 还在，0 行）"
+FAILS += RESULT
+SQL_DISCONNECT "e10db"
+CALL ASSERT_EQ, RESULT, 1, "SQL_DISCONNECT 返回 1"
+FAILS += RESULT
+SQL_CONNECT "e10db"
+CALL ASSERT_EQ, RESULT, 1, "断开后重连返回 1"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM sqlite_master"), 0, "断开后重连 = 新的内存库（sqlite_master 0 项）"
+FAILS += RESULT
+
+; SQL_CONNECTION_OPEN：落盘路径 sav/sql/<name>.db。用仓库里已入库的空占位
+; EXT_DB.db（"测试占位"，见 test/example_ext/sav/sql/），只做「打开 + 只读查询」，
+; 不建表不写行，所以不新增文件、不改文件内容（实跑后仍是 0 字节）。
+SQL_CONNECTION_OPEN "EXT_DB"
+CALL ASSERT_EQ, RESULT, 1, "SQL_CONNECTION_OPEN 打开 sav/sql/EXT_DB.db 返回 1"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("EXT_DB", "SELECT 1"), 1, "文件库连接可查询（SELECT 1 = 1）"
+FAILS += RESULT
+SQL_CONNECTION_OPEN "EXT_DB"
+CALL ASSERT_EQ, RESULT, 1, "SQL_CONNECTION_OPEN 同名再开返回 1（文档：先に閉じてから再接続）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("EXT_DB", "SELECT 1"), 1, "重开后可查询"
+FAILS += RESULT
+SQL_DISCONNECT "EXT_DB"
+CALL ASSERT_EQ, RESULT, 1, "SQL_DISCONNECT 文件库返回 1"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 2. SQL_EXECUTE_NONQUERY —— 返回**影响行数**
+;    判定口径：SQL_EXECUTE.md「影響を受けた行数を返します」
+;    数据集取自同一页的例子（scores: Alice 95 / Bob 82）
+;-------------------------------------------------------------
+SQL_EXECUTE_NONQUERY "e10db", "CREATE TABLE scores (name TEXT, score INTEGER)"
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM scores"), 0, "CREATE TABLE 建好空表（0 行）"
+FAILS += RESULT
+SQL_EXECUTE_NONQUERY "e10db", "INSERT INTO scores VALUES ('Alice', 95)"
+CALL ASSERT_EQ, RESULT, 1, "INSERT 单行影响 1 行（例：INSERT INTO scores VALUES ('Alice', 95)）"
+FAILS += RESULT
+SQL_EXECUTE_NONQUERY "e10db", "INSERT INTO scores VALUES ('Bob', 82)"
+CALL ASSERT_EQ, RESULT, 1, "INSERT 第 2 行影响 1 行"
+FAILS += RESULT
+SQL_EXECUTE_NONQUERY "e10db", "INSERT INTO scores VALUES ('c', 1), ('d', 2), ('e', 3)"
+CALL ASSERT_EQ, RESULT, 3, "多值 INSERT 影响 3 行"
+FAILS += RESULT
+SQL_EXECUTE_NONQUERY "e10db", "UPDATE scores SET score = 100 WHERE name = 'Alice'"
+CALL ASSERT_EQ, RESULT, 1, "UPDATE 命中 1 行影响 1 行"
+FAILS += RESULT
+SQL_EXECUTE_NONQUERY "e10db", "UPDATE scores SET score = 0 WHERE name = 'Zed'"
+CALL ASSERT_EQ, RESULT, 0, "UPDATE 无命中影响 0 行"
+FAILS += RESULT
+SQL_EXECUTE_NONQUERY "e10db", "DELETE FROM scores WHERE name = 'Bob'"
+CALL ASSERT_EQ, RESULT, 1, "DELETE 命中 1 行影响 1 行"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM scores"), 4, "净剩 4 行（Alice/c/d/e）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 3. SQL_EXECUTE_SCALAR_LONG / _FLOAT / _STRING
+;    判定口径：SQL_EXECUTE.md「結果の最初の行の最初の列」
+;      NULL または無い場合 → 0 / 空文字列 / 0.0
+;-------------------------------------------------------------
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT MAX(score) FROM scores"), 100, "SCALAR_LONG MAX(score)=100（例：最高得点：95 的同形）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT name FROM scores ORDER BY score DESC LIMIT 1"), "Alice", "SCALAR_STRING 排序首行 = Alice（例：1位の名前）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT 7, 8"), 7, "SCALAR_LONG 只取**第 1 列**（SELECT 7, 8 → 7）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT 42"), "42", "SCALAR_STRING 取整数列 → \"42\"（文档：文字列で返します）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT NULL"), 0, "结果 NULL → SCALAR_LONG 返回 0（文档明写）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT NULL"), "", "结果 NULL → SCALAR_STRING 返回空串（文档明写）"
+FAILS += RESULT
+CALL ASSERT_TRUE, SQL_EXECUTE_SCALAR_FLOAT("e10db", "SELECT NULL") == 0.0, "结果 NULL → SCALAR_FLOAT 返回 0.0（文档明写）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT score FROM scores WHERE name = 'Zed'"), 0, "无行 → SCALAR_LONG 0（文档：結果が無い場合は 0）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT name FROM scores WHERE name = 'Zed'"), "", "无行 → SCALAR_STRING 空串"
+FAILS += RESULT
+CALL ASSERT_TRUE, SQL_EXECUTE_SCALAR_FLOAT("e10db", "SELECT score FROM scores WHERE name = 'Zed'") == 0.0, "无行 → SCALAR_FLOAT 0.0"
+FAILS += RESULT
+CALL ASSERT_TRUE, SQL_EXECUTE_SCALAR_FLOAT("e10db", "SELECT 2.5") == 2.5, "SCALAR_FLOAT 返回浮点 2.5（若被截成整数则 == 2.5 不成立）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_FLOAT("e10db", "SELECT 2.5") * 10, 25, "浮点值参与算术：2.5*10 = 25"
+FAILS += RESULT
+CALL ASSERT_TRUE, SQL_EXECUTE_SCALAR_FLOAT("e10db", "SELECT score FROM scores WHERE name = 'Alice'") == 100.0, "SCALAR_FLOAT 取 INTEGER 列 → 100.0"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 4. SQL_ESCAPE —— 单引号翻倍，不加引号
+;    判定口径：SQL_PARAM.md「シングルクォート ' を '' に変換」
+;-------------------------------------------------------------
+CALL ASSERT_SEQ, SQL_ESCAPE("a'b"), "a''b", "SQL_ESCAPE(\"a'b\") = a''b（文档例：a'b）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_ESCAPE("O'Brien"), "O''Brien", "SQL_ESCAPE(\"O'Brien\") = O''Brien"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_ESCAPE("plain"), "plain", "无引号原样返回（不加外层引号）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_ESCAPE(""), "", "空串 → 空串"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_ESCAPE("a''b"), "a''''b", "已转义的串再转义：每个 ' 都翻倍（a''b → a''''b）"
+FAILS += RESULT
+
+; 真的用它拼 SQL：文档「手動で SQL を組み立てる場合に使用します」
+SQL_EXECUTE_NONQUERY "e10db", "CREATE TABLE esc_t (k TEXT, v INTEGER)"
+SQL_EXECUTE_NONQUERY "e10db", "INSERT INTO esc_t VALUES ('x', 10)"
+E10SQL '= "UPDATE esc_t SET k = '" + SQL_ESCAPE("O'Brien") + "' WHERE v = 10"
+SQL_EXECUTE_NONQUERY "e10db", E10SQL
+CALL ASSERT_EQ, RESULT, 1, "SQL_ESCAPE 拼出的 UPDATE 可执行且命中 1 行"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT k FROM esc_t WHERE v = 10"), "O'Brien", "转义拼串写进去读回来仍是 O'Brien"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 5. SQL_EXECUTE_READER + SQL_READER_* —— 逐行读、NULL 语义、关掉
+;    数据集与判定口径取自 SQL_READER.md 的例子（a: 10/3.14、b: NULL/NULL）
+;    READ：データがある場合 1、これ以上行がない場合 0
+;    ISNULL：NULL なら 1、そうでない場合 0
+;-------------------------------------------------------------
+SQL_EXECUTE_NONQUERY "e10db", "CREATE TABLE data (k TEXT, v INTEGER, f REAL)"
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM data"), 0, "CREATE TABLE data 建好空表（0 行）"
+FAILS += RESULT
+SQL_EXECUTE_NONQUERY "e10db", "INSERT INTO data VALUES ('a', 10, 3.14)"
+SQL_EXECUTE_NONQUERY "e10db", "INSERT INTO data VALUES ('b', NULL, NULL)"
+SQL_EXECUTE_NONQUERY "e10db", "INSERT INTO data VALUES ('c', 20, 2.5)"
+E10RID = SQL_EXECUTE_READER("e10db", "SELECT * FROM data")
+CALL ASSERT_TRUE, E10RID >= 0, "SQL_EXECUTE_READER 返回 reader id（>= 0）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_READ(E10RID), 1, "READ 第 1 行 = 1（データがある場合 1）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_READER_GET_STRING(E10RID, 0), "a", "第 1 行第 0 列 = a（列号 0 起）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_GET_LONG(E10RID, 1), 10, "第 1 行第 1 列 = 10"
+FAILS += RESULT
+CALL ASSERT_TRUE, SQL_READER_GET_FLOAT(E10RID, 2) == 3.14, "第 1 行第 2 列 = 3.14（浮点）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_ISNULL(E10RID, 1), 0, "有值列 ISNULL = 0"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_ISNULL(E10RID, 2), 0, "REAL 有值列 ISNULL = 0"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_READER_GET_STRING(E10RID, 1), "10", "GET_STRING 取 INTEGER 列 → \"10\""
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_READ(E10RID), 1, "READ 第 2 行 = 1"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_READER_GET_STRING(E10RID, 0), "b", "第 2 行第 0 列 = b"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_ISNULL(E10RID, 1), 1, "NULL 列 ISNULL = 1（文档例的 SIF SQL_READER_ISNULL → PRINT NULL）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_ISNULL(E10RID, 2), 1, "NULL REAL 列 ISNULL = 1"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_GET_LONG(E10RID, 1), 0, "NULL 列 GET_LONG = 0"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_READER_GET_STRING(E10RID, 1), "", "NULL 列 GET_STRING = 空串"
+FAILS += RESULT
+CALL ASSERT_TRUE, SQL_READER_GET_FLOAT(E10RID, 2) == 0.0, "NULL 列 GET_FLOAT = 0.0"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_READ(E10RID), 1, "READ 第 3 行 = 1"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_READER_GET_STRING(E10RID, 0), "c", "第 3 行第 0 列 = c"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_GET_LONG(E10RID, 1), 20, "第 3 行第 1 列 = 20"
+FAILS += RESULT
+CALL ASSERT_TRUE, SQL_READER_GET_FLOAT(E10RID, 2) == 2.5, "第 3 行第 2 列 = 2.5"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_READER_GET_STRING(E10RID, 2), "2.5", "REAL 列 GET_STRING → \"2.5\""
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_READ(E10RID), 0, "READ 越界 = 0（これ以上行がない場合 0）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_READ(E10RID), 0, "再 READ 仍是 0（读尽后保持）"
+FAILS += RESULT
+SQL_READER_CLOSE E10RID
+CALL ASSERT_EQ, RESULT, 1, "SQL_READER_CLOSE 返回 1"
+FAILS += RESULT
+
+; 两个 reader 的 id 不同且递增；空结果集首次 READ 就 0
+E10RID = SQL_EXECUTE_READER("e10db", "SELECT 1")
+E10RID2 = SQL_EXECUTE_READER("e10db", "SELECT 2")
+CALL ASSERT_TRUE, E10RID2 > E10RID, "两次 EXECUTE_READER 的 id 递增（不同 reader 不混）"
+FAILS += RESULT
+SQL_READER_CLOSE E10RID
+SQL_READER_CLOSE E10RID2
+CALL ASSERT_EQ, RESULT, 1, "第二个 reader 也能 CLOSE = 1"
+FAILS += RESULT
+E10RID = SQL_EXECUTE_READER("e10db", "SELECT k FROM data WHERE k = 'zz'")
+CALL ASSERT_EQ, SQL_READER_READ(E10RID), 0, "空结果集首次 READ = 0"
+FAILS += RESULT
+SQL_READER_CLOSE E10RID
+
+; 空串不是 NULL：'d' 行的 v 显式插 ''
+SQL_EXECUTE_NONQUERY "e10db", "INSERT INTO data VALUES ('d', '', NULL)"
+E10RID = SQL_EXECUTE_READER("e10db", "SELECT k, v FROM data WHERE k = 'd'")
+E10B = SQL_READER_READ(E10RID)
+CALL ASSERT_EQ, E10B, 1, "空串行也能读到（READ=1）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_ISNULL(E10RID, 1), 0, "空串 '' 不算 NULL（ISNULL=0）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_READER_GET_STRING(E10RID, 1), "", "空串列 GET_STRING = 空串"
+FAILS += RESULT
+SQL_READER_CLOSE E10RID
+
+;-------------------------------------------------------------
+; 6. SQL_P_EXECUTE_* / 参数化
+;    判定口径：SQL_PARAM.md
+;      @0/@1…（0 始まり）順次置換、すべてのパラメータ値は文字列として渡され
+;      SQLite が列型に応じて自動変換
+;-------------------------------------------------------------
+SQL_EXECUTE_NONQUERY "e10db", "CREATE TABLE users (name TEXT, age INTEGER)"
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM users"), 0, "CREATE TABLE users 建好空表（0 行）"
+FAILS += RESULT
+SQL_P_EXECUTE_NONQUERY "e10db", "INSERT INTO users VALUES (@0, @1)", "Alice", "25"
+CALL ASSERT_EQ, RESULT, 1, "P_NONQUERY 插 Alice/25 影响 1 行（文档例）"
+FAILS += RESULT
+SQL_P_EXECUTE_NONQUERY "e10db", "INSERT INTO users VALUES (@0, @1)", "Bob", "30"
+CALL ASSERT_EQ, RESULT, 1, "P_NONQUERY 插 Bob/30 影响 1 行"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_P_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM users WHERE age > @0", "25"), 1, "P_SCALAR_LONG 25歳以上の人数 = 1（文档例：25歳以上）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_P_EXECUTE_SCALAR_STRING("e10db", "SELECT name FROM users WHERE name = @0", "Bob"), "Bob", "P_SCALAR_STRING 按参数命中 Bob"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_P_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(@0)", "5"), "text", "参数一律按字符串传入（typeof(@0)=text）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_P_EXECUTE_SCALAR_STRING("e10db", "SELECT '@0'", "x"), "@0", "字符串字面量里的 '@0' 不被替换"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_P_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM users WHERE name = @0", "x' OR '1'='1"), 0, "注入串当普通值（COUNT=0，不是 2）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_P_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM users WHERE age > @0", 25), 1, "参数写整数（不带引号）也按字符串绑定"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_P_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM users WHERE age > @0 AND age < @0 + 100", "25"), 1, "同一个 @0 出现两次都能绑定"
+FAILS += RESULT
+CALL ASSERT_TRUE, SQL_P_EXECUTE_SCALAR_FLOAT("e10db", "SELECT @0 + 0.5", "2") == 2.5, "P_SCALAR_FLOAT 2 + 0.5 = 2.5"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_P_EXECUTE_SCALAR_FLOAT("e10db", "SELECT @0 + 0.5", "2") * 10, 25, "P_SCALAR_FLOAT 参与算术：2.5*10 = 25"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_P_EXECUTE_SCALAR_LONG("e10db", "SELECT NULL WHERE @0 = @0", "z"), 0, "P_SCALAR_LONG 结果 NULL → 0"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_P_EXECUTE_SCALAR_STRING("e10db", "SELECT NULL WHERE @0 = @0", "z"), "", "P_SCALAR_STRING 结果 NULL → 空串"
+FAILS += RESULT
+SQL_P_EXECUTE_NONQUERY "e10db", "INSERT INTO data VALUES (@0, @1, @2)", "e", "30", "4.5"
+CALL ASSERT_EQ, RESULT, 1, "P_NONQUERY 三参数插一行影响 1 行"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_P_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(v) FROM data WHERE k = @0", "e"), "integer", "字符串参数写 INTEGER 列 → SQLite 亲和性转成 integer（文档：自動変換）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_P_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(f) FROM data WHERE k = @0", "e"), "real", "字符串参数写 REAL 列 → real"
+FAILS += RESULT
+E10RID = SQL_P_EXECUTE_READER("e10db", "SELECT name, age FROM users WHERE age > @0 ORDER BY age", "26")
+CALL ASSERT_TRUE, E10RID >= 0, "P_EXECUTE_READER 返回 reader id"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_READ(E10RID), 1, "P_READER 命中 1 行（age>26 只有 Bob）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_READER_GET_STRING(E10RID, 0), "Bob", "P_READER 第 1 行第 0 列 = Bob"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_GET_LONG(E10RID, 1), 30, "P_READER 第 1 行第 1 列 = 30"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_READ(E10RID), 0, "P_READER 读尽 = 0"
+FAILS += RESULT
+SQL_READER_CLOSE E10RID
+CALL ASSERT_EQ, RESULT, 1, "P_READER 关闭返回 1"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 7. SQL_IMPORT_MAP_XML / SQL_EXPORT_MAP_XML
+;    判定口径：SQL_XML.md
+;      import：MAP 形式 <map><p><k/><v/></p></map>，自動作成 k TEXT PRIMARY KEY, v TEXT，
+;              用 INSERT OR REPLACE，成功 1
+;      export：表格 → MAP 形式文件，成功 1
+;    夹具：plugins/ext_map.xml = <map><p><k>seed</k><v>value</v></p></map>
+;-------------------------------------------------------------
+SQL_IMPORT_MAP_XML "e10db", "ext_cfg", "plugins/ext_map.xml"
+CALL ASSERT_EQ, RESULT, 1, "SQL_IMPORT_MAP_XML 成功返回 1"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM ext_cfg"), 1, "导入 1 行（<p> 一项）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT k FROM ext_cfg"), "seed", "k = seed（<k> 文本）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT v FROM ext_cfg"), "value", "v = value（<v> 文本）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(k) || '/' || typeof(v) FROM ext_cfg"), "text/text", "两列都是 TEXT（文档：k TEXT PRIMARY KEY, v TEXT）"
+FAILS += RESULT
+SQL_IMPORT_MAP_XML "e10db", "ext_cfg", "plugins/ext_map.xml"
+CALL ASSERT_EQ, RESULT, 1, "重复导入同一 MAP 仍返回 1"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM ext_cfg"), 1, "INSERT OR REPLACE：重复导入后仍是 1 行"
+FAILS += RESULT
+SQL_EXPORT_MAP_XML "e10db", "ext_cfg", "plugins/p10_map_export.xml"
+CALL ASSERT_EQ, RESULT, 1, "SQL_EXPORT_MAP_XML 成功返回 1（文件写到 <游戏目录>/plugins/）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 8. SQL_IMPORT_DT_XML / SQL_EXPORT_DT_XML
+;    判定口径：SQL_XML.md「Schema から列型（INTEGER / TEXT）を自動推論」
+;    夹具：plugins/ext_schema.xml（name xs:string / count xs:int）
+;          plugins/ext_data.xml  （<DocumentElement><row><name>seed</name><count>1</count></row>）
+;-------------------------------------------------------------
+SQL_IMPORT_DT_XML "e10db", "ext_items", "plugins/ext_schema.xml", "plugins/ext_data.xml"
+CALL ASSERT_EQ, RESULT, 1, "SQL_IMPORT_DT_XML 成功返回 1"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM ext_items"), 1, "导入 1 行（<row> 一项）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT name FROM ext_items"), "seed", "name = seed"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT count FROM ext_items"), 1, "count = 1"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(name) FROM ext_items"), "text", "xs:string 列 → TEXT"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(count) FROM ext_items"), "integer", "xs:int 列 → INTEGER（文档：列型を自動推論）"
+FAILS += RESULT
+SQL_EXPORT_DT_XML "e10db", "ext_items", "plugins/p10_schema_export.xml", "plugins/p10_data_export.xml"
+CALL ASSERT_EQ, RESULT, 1, "SQL_EXPORT_DT_XML 成功返回 1（schema + data 两个文件）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 9. SQL_IMPORT_XML_CUSTOM
+;    判定口径：SQL_XML.md「rowXPath で行ノードのパス、columnMappings で
+;      列マッピング（"ColName1=childNode,ColName2=@attr"）、すべての列型は TEXT」
+;    夹具：plugins/ext_custom.xml = <root><row id="seed"><child>value</child></row></root>
+;-------------------------------------------------------------
+SQL_IMPORT_XML_CUSTOM "e10db", "ext_cust", "plugins/ext_custom.xml", "//row", "k=@id,v=child"
+CALL ASSERT_EQ, RESULT, 1, "SQL_IMPORT_XML_CUSTOM 成功返回 1"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM ext_cust"), 1, "按 //row 取到 1 行"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT k FROM ext_cust"), "seed", "k 取**属性** @id = seed"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT v FROM ext_cust"), "value", "v 取**子节点** child 的文本 = value"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(k) || '/' || typeof(v) FROM ext_cust"), "text/text", "自定义导入的所有列型都是 TEXT"
+FAILS += RESULT
+
+; 收尾：断开所有连接（内存库随之消失）
+SQL_DISCONNECT "e10db"
+CALL ASSERT_EQ, RESULT, 1, "收尾 SQL_DISCONNECT 返回 1"
+FAILS += RESULT
+
+; 断言条数：0 条说明场景被跳过（比「没失败」更值得警惕）
+CALL ASSERT_TRUE, TEST_ASSERT_COUNT >= 90, "本场景断言条数 >= 90（下面打印实际条数）"
+FAILS += RESULT
+PRINTFORML 断言条数 TEST_ASSERT_COUNT = {TEST_ASSERT_COUNT}
+
+CALL TEST_SUMMARY, FAILS
+RETURN FAILS

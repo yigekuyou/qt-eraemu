@@ -7,13 +7,13 @@
 | 目录 | 放什么 | 谁用 |
 |---|---|---|
 | `test/扩展/`（本目录） | 名字表、逐名文档、文档提取物、三个生成器 | 人读；`check_ext_commands.py` 当夹具核对 |
-| `test/example_ext/` | `MAIN.ERB` 菜单、场景 1–6、`check_ext_commands.py` | `test_unified --only example_ext` |
+| `test/example_ext/` | `MAIN.ERB` 菜单、场景 1–12、`check_ext_commands.py` | `test_unified --only example_ext` |
 
 `test/example` 覆盖「ERB 语言 + 内置命令」；这两个目录只覆盖**引擎扩展**（蛇版 / EM+EE /
 dotnet 版新增，以及本移植缺的基线命令）。
 
 ```bash
-# 全部场景（无人值守；菜单 [0] = 顺序跑完 1..6）
+# 全部场景（无人值守；菜单 [0] = 顺序跑完 1..12）
 build/src/eraengine/test_cli "$PWD/test/example_ext" --script 0 --frames 0 --no-stderr-debug
 
 # 可执行扩展场景：test_unified 的子任务 example_ext
@@ -43,7 +43,12 @@ sk_docs.tsv + sk_examples/*.erb                  ← 256 个名字的机读事�
 ext_commands.tsv  ──┬→ gen_ext_docs.py  → 384 篇 ext_{命令|式中函数}_<NAME>.md
 ext_calls.tsv     ──┘   gen_ext_scene.py → ../example_ext/ERB/06_ERATW_COMMANDS.ERB
                                               │
-                    check_ext_commands.py ←───┘  五道闸门（见下）
+sk_examples/*.erb ──→ run_sk_examples.py ──┬→ test/data/扩展/sk_examples_status.tsv
+   （原样装载，一字不改）                   ├→ test/data/扩展/sk_examples_diagnostics.tsv
+                                            └→ sk_examples_unstable.tsv（引擎自己不确定的段）
+                                              │
+                    场景 7–12 的语义断言 ←── 人工按文档补全上下文（见「场景 7–12」）
+                    check_ext_commands.py ←──┘  场景 + 一对一复现两道闸门
 ```
 
 生成器与提取器都带 `--check`（只核对不写盘），五道闸门都在 `test_unified --only example_ext` 里：
@@ -55,6 +60,8 @@ ext_calls.tsv     ──┘   gen_ext_scene.py → ../example_ext/ERB/06_ERATW_C
 | `gen_ext_scene.py` | 场景 6 = `ext_calls.tsv` 的渲染结果 | 「改了调用形态没重跑」红 |
 | `extract_sk_docs.py` | `sk_docs.tsv` / `sk_examples/` = 文档源的提取结果 | 「文档更新了没重跑提取」红（源目录不在则 `[SKIP]`） |
 | `sync_doc_rows.py` | `ext_commands.tsv` 的 doc: 行 = `sk_docs.tsv` 推导的结果 | 「文档补登记没重跑」红 |
+| 场景数守卫（`check_ext_commands.py`） | 12 个场景各打一次「★ 全部断言通过」，加汇总共 13 次 | 少跑一个场景（比如新场景忘了接线）红 |
+| `run_sk_examples.py --check` | sk_examples 195 段原样装载的诊断 = `sk_examples_diagnostics.tsv`（逐条：级别 / 行 / 列 / 原文） | 少一条=修复、多一条=回归、改字句=漂移，都要重登基线 |
 
 ## 名字表：先收集，再从文档补族
 
@@ -243,15 +250,39 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 | 4 | `04_EXT_XML_DT.ERB` | FORK `XML_*`（文档/命中计数/写入/追加/释放）与 `DT_*`（建表、行列、`DT_SELECT`、`DT_TOXML`） | 真实现（`XML_GET` 取值面缺） |
 | 5 | `05_EXT_ENUM.ERB` | FORK `ENUMFUNC*/ENUMVAR*/ENUMMACRO*` 三动作 + `ENUMFILES` | 真实现 |
 | 6 | `06_ERATW_COMMANDS.ERB` | **清单**（生成物）：in_scene=1 的名字各按文档/真实用法调一次（eratw 零调用的 218 个只列注释） | 未实现 → `[XFAIL]` |
+| 7 | `07_MATH_BIT.ERB` | 数学/位/匹配：`SIN COS TAN ASIN ACOS ATAN FLOOR CEIL ROUND TOFLOAT TOSTRF UNCHECKED_* BIT* ARRAYMSORTEX ARGLEN MATCHALL MATCHALLEX REGEXPMATCH SETVAR` | 116 条断言 |
+| 8 | `08_MAP.ERB` | `MAP_*` 全族：缺失/释放时的返回值全表、键序（含空槽复用）、三形态取值、TOSTRING 无转义、FROMXML 只覆写不清空、MERGE 冲突、FINDKEY/REMOVEIF 谓词 | 148 条 |
+| 9 | `09_XML_DT.ERB` | `XML_*` 18 + `DT_*` 23：属性/节点增删改查、TOSTR 形状、NOCASE、行/列/单元、SELECT、TOXML/FROMXML 往返 | 249 条 |
+| 10 | `10_SQL.ERB` | `SQL_*` 25：连接、执行、参数绑定、reader 逐行、NULL、转义、XML 导入导出 | 115 条 |
+| 11 | `11_DRAW_AUDIO.ERB` | 绘制/图像/HTML/提示框/音频：可查询的返回值与文本运算（像素级差异登记缺口） | 88 条 |
+| 12 | `12_META.ERB` | 元信息/反射/控制流：`EXIST* ISDEFINED GETVAR SETVAR GETVARS ENUMFILES GETCSVNOBY*` 等 | 67 条 |
 
-场景 1–5 共 109 条断言，场景 0 跑完打印 `断言条数 TEST_ASSERT_COUNT` 与
+场景 1–12 共 891 条断言（场景 0 汇总），跑完打印 `断言条数 TEST_ASSERT_COUNT` 与
 `★ 全部断言通过（ALL PASS）★`；场景 6 没有断言（它只负责把名字调到引擎面前）。
+
+## 场景 7–12：文档示例的语义补全
+
+`sk_examples/*.erb` 是文档作者写的**片段**：上下文可能不全（缺声明、缺前置对象、
+末尾没有 QUIT），所以「原样照抄」得到的诊断里混着两类东西——引擎真缺的能力，和
+片段自己缺的上下文。这一层的做法是把两类分开：
+
+1. **补全上下文后能跑的** → 场景 7–12 里逐条断言文档写明的行为（值、返回码、顺序）。
+   声明放在函数首行，前置对象由场景自己建，末尾自己收尾。这些断言的值必须来自
+   文档正文 / `eratw_*.log` 的真实屏幕输出 / 实跑，不许写恒真断言。
+2. **引擎确实做不到的** → `test/data/扩展/场景缺口_NN_*.tsv`，一行一条：
+   `name · kind(error|warn|semantic) · snippet（可复现的一行 ERB） · expect（依据） · actual（test_cli 实跑原文）`。
+3. **原样装载的行为本身** → `run_sk_examples.py` 的基线（状态表 + 诊断清单）。
+   这是「报错与警告一对一复现」：每条 `parse error` / `parse warn` / `era.error`
+   都在清单里占一行，少一条说明修好了，多一条说明回归了。
+
+引擎自己**不确定**的段（同一段多次运行给出不同诊断）不进清单，单独登记在
+`sk_examples_unstable.tsv`——那本身也是缺口（诊断不该依赖未初始化的内存或遍历顺序）。
 
 ## 与 test/example 的关系
 
 | | `test/example` | `test/扩展` + `test/example_ext` |
 |---|---|---|
-| 场景数 | 32（`test/example_groups.tsv` 登记） | 6（菜单顺序即编号，场景 6 生成） |
+| 场景数 | 32（`test/example_groups.tsv` 登记） | 12（菜单顺序即编号，场景 6 生成，7–12 是文档语义） |
 | 驱动 | `test_unified` 的 `scenes` 子任务，逐场景输入 `i N` | `test_unified` 的 `example_ext` 子任务 → `check_ext_commands.py`，输入一次 `0` |
 | CSV | 完整角色/常量夹具 | 只有 `GameBase.csv` + `_default.config` |
 | 装载期诊断 | 3 条登记在案（`CLEAR` / `TRYCCJUMP` 相关） | 38 条 `[XFAIL]`，逐条对照 tsv |

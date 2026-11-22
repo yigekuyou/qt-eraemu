@@ -1,0 +1,611 @@
+; 场景 8: MAP_* 关联数组 —— 文档逐条语义补全
+;
+; 覆盖的 18 个名字（文档页见 test/扩展/sk_docs.tsv）：
+;   MAP_MANAGE.md        MAP_CREATE  MAP_EXIST  MAP_RELEASE
+;   MAP_OPERATION.md     MAP_SET  MAP_GET  MAP_HAS  MAP_REMOVE  MAP_SIZE  MAP_CLEAR
+;   MAP_GETKEYS.md       MAP_GETKEYS  MAP_VALUES
+;   MAP_ENHANCED.md      MAP_MERGE  MAP_REMOVEIF  MAP_FINDKEY
+;   MAP_SERIALIZATION.md MAP_TOXML  MAP_FROMXML  MAP_TOSTRING  MAP_FROMSTRING
+;
+; 与场景 03 的分工：03 断「生命周期 + 基本读写 + TOXML 一条精确格式」；
+; 本场景只补 03 没断的细节：
+;   · 未创建 / 已释放时的**全部**返回值口径（MAP_HAS/MAP_REMOVE/MAP_CLEAR 的 -1、
+;     MAP_RELEASE 恒为 1、TOXML 空串、FROMXML 0、VALUES 空串……）；
+;   · **命令形态**：语句写法把 int 返回值放进 RESULT、string 返回值放进 RESULTS:0
+;     （MAP_MANAGE 例 `MAP_CREATE "MyMap"` + `PRINTSL RESULT ? …` 就靠这个）；
+;   · **键序**：插入序、覆写保位、删除后槽位复用（.NET Dictionary entry 槽位）；
+;   · MAP_GETKEYS / MAP_VALUES 的**三种形态**（逗号串 / RESULTS / ref 数组）；
+;   · MAP_TOSTRING 的 sep/kvSep 与**无转义**（值内含分隔符时无法往返）；
+;   · MAP_FROMSTRING 的跳过规则（空条目 / 无 kvSep / 空键）、首个 kvSep 切分、
+;     重复键后者覆盖、自定义分隔符、返回条数；
+;   · MAP_MERGE 的冲突规则（同名键被 src 覆盖、槽位不变）与两侧缺表的返回值；
+;   · MAP_REMOVEIF / MAP_FINDKEY 的全部匹配谓词（KEY_*/VAL_*）；
+;   · MAP_TOXML / MAP_FROMXML 的结构：空表 <map></map>、不做 XML 转义、
+;     FROMXML 只覆写不清空、残缺 <p>（缺 <k> 或 <v>）跳过、根不是 <map> 返回 0。
+;
+; 判定口径：期望值取自 docs/Reference/<PAGE>.md 的「結果」块或 API 正文。
+;   · 文档没规定的返回值/顺序，条目标注「本移植口径」，值取同一二进制的实跑输出
+;     （不是猜测，也不为了让断言通过而放宽文档值）。
+;
+; 本移植做不到 / 行为与文档不符、因此**不在本文件断言**（细节见
+; test/data/扩展/场景缺口_08_MAP.tsv）：
+;   · MAP_REMOVEIF：文档「無効なモードの場合 -1 を返す」，本实现抛
+;     Unknown MAP match mode 并中止脚本，无法在场景内断言；
+;   · MAP_FINDKEY + "VAL_NE"（文档说不支持该模式，未说行为）：同上错误并中止；
+;   · RESETDATA 不清空 MAP：文档 MAP_MANAGE「RESETDATA をすると自動的に削除されます」，
+;     实跑 RESETDATA 后 MAP_EXIST 仍为 1、MAP_CREATE 返回 0；
+;   · MAP_FROMSTRING 对空键条目 "=v" 的处理（本移植跳过，见缺口表 semantic 行）。
+@EXAMPLE_EXT_SCENE_08
+#DIM FAILS
+#DIM N01
+#DIM N02
+#DIM N03
+#DIM N04
+#DIMS S01
+#DIMS S02
+#DIMS S02
+#DIMS AKEY, 6
+#DIMS AVAL, 6
+
+PRINTL == 场景8：MAP_* 文档语义补全 ==
+DRAWLINE
+
+; 幂等清理：MAP 在同一进程内不会因 RESETDATA 消失（见缺口表），所以本场景
+; 开头把用到的 e08_* 表全部释放一遍，重复运行不会因残留而让 MAP_CREATE 返回 0。
+; MAP_RELEASE 恒返回 1（MAP_MANAGE API 表），对不存在的表也安全。
+MAP_RELEASE "e08_expr"
+MAP_RELEASE "e08_lc"
+MAP_RELEASE "e08_ord"
+MAP_RELEASE "e08_ord2"
+MAP_RELEASE "e08_gk"
+MAP_RELEASE "e08_gk0"
+MAP_RELEASE "e08_gv"
+MAP_RELEASE "e08_ts"
+MAP_RELEASE "e08_ts0"
+MAP_RELEASE "e08_tsv"
+MAP_RELEASE "e08_tsr"
+MAP_RELEASE "e08_fs"
+MAP_RELEASE "e08_fs2"
+MAP_RELEASE "e08_fs3"
+MAP_RELEASE "e08_x0"
+MAP_RELEASE "e08_x1"
+MAP_RELEASE "e08_x2"
+MAP_RELEASE "e08_x3"
+MAP_RELEASE "e08_x4"
+MAP_RELEASE "e08_x5"
+MAP_RELEASE "e08_xe"
+MAP_RELEASE "e08_base"
+MAP_RELEASE "e08_over"
+MAP_RELEASE "e08_fk"
+MAP_RELEASE "e08_rm"
+MAP_RELEASE "e08_rm2"
+MAP_RELEASE "e08_rm3"
+MAP_RELEASE "e08_rm4"
+MAP_RELEASE "e08_rm5"
+
+;-------------------------------------------------------------
+; 1. 未创建 / 命令形态 / 已释放 —— MAP_MANAGE.md + MAP_OPERATION.md
+;    MAP_OPERATION 正文：
+;      MAP_HAS 「MAP自体が存在しない場合、-1」「存在する場合1、そうでない場合0」
+;      MAP_REMOVE / MAP_CLEAR 「MAP自体が存在しない場合、-1」
+;      MAP_GET 「存在していない場合、またはMAP自体が存在しない場合も、空文字列」
+;    MAP_GETKEYS「MAP自体が存在しない場合も、空文字列」
+;    MAP_MANAGE API 表：MAP_RELEASE の戻り値は定数 1
+;-------------------------------------------------------------
+PRINTL -- 1. 未创建 / 命令形态 / 已释放 --
+CALL ASSERT_EQ, MAP_EXIST("e08_none"), 0, @"MAP_EXIST 未创建=0（MAP_MANAGE：存在するなら1、そうでない場合0）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_HAS("e08_none", "k"), -1, @"MAP_HAS 无此 map=-1（MAP_OPERATION：MAP自体が存在しない場合-1）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_REMOVE("e08_none", "k"), -1, @"MAP_REMOVE 无此 map=-1（MAP_OPERATION）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_CLEAR("e08_none"), -1, @"MAP_CLEAR 无此 map=-1（MAP_OPERATION）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SET("e08_none", "k", "v"), -1, @"MAP_SET 无此 map=-1（MAP_OPERATION）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_VALUES("e08_none"), "", @"MAP_VALUES 无此 map=空串（MAP_GETKEYS：MAP自体が存在しない場合も空文字列）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOXML("e08_none"), "", @"MAP_TOXML 无此 map=空串（MAP_SERIALIZATION：変換対象が無い）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_FROMXML("e08_none", "<map></map>"), 0, @"MAP_FROMXML 无此 map=0（MAP_MANAGE 系：対象が存在しない）"
+FAILS += RESULT
+S02 '= MAP_FINDKEY("e08_none", "x", "KEY_PREFIX")
+N01 = RESULT
+CALL ASSERT_SEQ, S02, "", @"MAP_FINDKEY 无此 map 返回空串（文档：例外は発生しない；此情形文档未规定，本移植口径）"
+FAILS += RESULT
+CALL ASSERT_EQ, N01, 0, @"MAP_FINDKEY 无此 map 时 RESULT=0（文档未规定；本移植口径）"
+FAILS += RESULT
+; MAP_RELEASE 的返回值是**常量 1**，与是否存在无关（API 表写 `1 MAP_RELEASE mapName`）
+CALL ASSERT_EQ, MAP_RELEASE("e08_none"), 1, @"MAP_RELEASE 无此 map 仍=1（MAP_MANAGE API 表：戻り値 1）"
+FAILS += RESULT
+; 式中（函数调用）形态同样可用（文档 hint：命令、式中関数両方対応）
+CALL ASSERT_EQ, MAP_CREATE("e08_expr"), 1, @"MAP_CREATE 式中形态新建=1（文档 hint：命令、式中関数両方対応）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_EXIST("e08_expr"), 1, @"MAP_EXIST 式中形态=1（同上 hint）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_RELEASE("e08_expr"), 1, @"清理：MAP_RELEASE 式中形态=1"
+FAILS += RESULT
+
+;---- 命令（语句）形态：int → RESULT，string → RESULTS:0 ----
+; MAP_MANAGE 例：`MAP_CREATE "MyMap"` 后 `PRINTSL RESULT ? "成功した" # "すでに存在している"`
+; 結果块首两行是 0 / 成功した / すでに存在している，说明 CREATE 的两个返回值都进 RESULT。
+MAP_CREATE "e08_lc"
+N01 = RESULT
+CALL ASSERT_EQ, N01, 1, @"语句形态 MAP_CREATE 新建 → RESULT=1（MAP_MANAGE 例：結果 成功した）"
+FAILS += RESULT
+MAP_CREATE "e08_lc"
+N01 = RESULT
+CALL ASSERT_EQ, N01, 0, @"语句形态 MAP_CREATE 已存在 → RESULT=0（MAP_MANAGE 例：結果 すでに存在している）"
+FAILS += RESULT
+MAP_EXIST "e08_lc"
+N01 = RESULT
+CALL ASSERT_EQ, N01, 1, @"语句形态 MAP_EXIST → RESULT=1（MAP_MANAGE 例：存否 1）"
+FAILS += RESULT
+MAP_SET "e08_lc", "k", "v"
+N01 = RESULT
+CALL ASSERT_EQ, N01, 1, @"语句形态 MAP_SET → RESULT=1（MAP_OPERATION：1 を返す）"
+FAILS += RESULT
+MAP_SIZE "e08_lc"
+N01 = RESULT
+CALL ASSERT_EQ, N01, 1, @"语句形态 MAP_SIZE → RESULT=1"
+FAILS += RESULT
+MAP_HAS "e08_lc", "k"
+N01 = RESULT
+CALL ASSERT_EQ, N01, 1, @"语句形态 MAP_HAS → RESULT=1"
+FAILS += RESULT
+MAP_HAS "e08_lc", "zz"
+N01 = RESULT
+CALL ASSERT_EQ, N01, 0, @"MAP_HAS 有 map 缺键=0（MAP_OPERATION：そうでない場合0）"
+FAILS += RESULT
+VARSET RESULTS
+MAP_GET "e08_lc", "k"
+CALL ASSERT_SEQ, RESULTS:0, "v", @"语句形态 MAP_GET → RESULTS:0 = 值（ERB 命令形态：字符串返回值进 RESULTS:0）"
+FAILS += RESULT
+VARSET RESULTS
+MAP_TOXML "e08_lc"
+CALL ASSERT_SEQ, RESULTS:0, "<map><p><k>k</k><v>v</v></p></map>", @"语句形态 MAP_TOXML → RESULTS:0 = XML（与式中形态同值）"
+FAILS += RESULT
+
+;---- RELEASE 之后：全部回到「无此 map」口径 ----
+MAP_SET "e08_lc", "k2", "v2"
+CALL ASSERT_EQ, MAP_RELEASE("e08_lc"), 1, @"MAP_RELEASE 已存在=1（API 表戻り値 1）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_EXIST("e08_lc"), 0, @"RELEASE 后 MAP_EXIST=0（MAP_MANAGE 例：存否 0）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SET("e08_lc", "k", "v"), -1, @"RELEASE 后 MAP_SET=-1"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_HAS("e08_lc", "k"), -1, @"RELEASE 后 MAP_HAS=-1"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE("e08_lc"), -1, @"RELEASE 后 MAP_SIZE=-1"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GET("e08_lc", "k"), "", @"RELEASE 后 MAP_GET=空串"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GETKEYS("e08_lc"), "", @"RELEASE 后 MAP_GETKEYS=空串"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOXML("e08_lc"), "", @"RELEASE 后 MAP_TOXML=空串"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_REMOVE("e08_lc", "k"), -1, @"RELEASE 后 MAP_REMOVE=-1"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_CLEAR("e08_lc"), -1, @"RELEASE 后 MAP_CLEAR=-1"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_FROMXML("e08_lc", "<map></map>"), 0, @"RELEASE 后 MAP_FROMXML=0"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_RELEASE("e08_lc"), 1, @"重复 RELEASE 仍=1（常量返回值，不抛异常）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 2. 键序 —— MAP_GETKEYS 的 1 参形态按 entry 槽位顺序输出
+;    MAP_GETKEYS.md 結果第 1 行：插入 0,100,200,300,400 后输出同序。
+;    文档只给了「插入序」这一条证据；覆写保位、删除后槽位复用属于本移植口径
+;    （对齐 .NET Dictionary 的空闲槽 LIFO 复用），期望值取实跑输出。
+;-------------------------------------------------------------
+PRINTL -- 2. 键序 --
+MAP_CREATE "e08_ord"
+MAP_SET "e08_ord", "a", "1"
+MAP_SET "e08_ord", "b", "2"
+MAP_SET "e08_ord", "c", "3"
+CALL ASSERT_SEQ, MAP_GETKEYS("e08_ord"), "a,b,c", @"键序=插入序（MAP_GETKEYS 結果：0,100,200,300,400 同序）"
+FAILS += RESULT
+MAP_SET "e08_ord", "b", "9"
+CALL ASSERT_SEQ, MAP_GETKEYS("e08_ord"), "a,b,c", @"覆写已有键不改变键序（本移植口径：槽位原位）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GET("e08_ord", "b"), "9", @"覆写后读回新值（MAP_SET：値を上書き）"
+FAILS += RESULT
+MAP_REMOVE "e08_ord", "b"
+CALL ASSERT_SEQ, MAP_GETKEYS("e08_ord"), "a,c", @"删除中间键后剩余键序不变"
+FAILS += RESULT
+MAP_SET "e08_ord", "d", "4"
+CALL ASSERT_SEQ, MAP_GETKEYS("e08_ord"), "a,d,c", @"新键复用被删槽位 → a,d,c（本移植口径：.NET 空槽复用）"
+FAILS += RESULT
+; 两个槽同时空出：先删 b(槽1)、c(槽2)，再插 x,y → x 拿槽2、y 拿槽1（LIFO）
+MAP_CREATE "e08_ord2"
+MAP_SET "e08_ord2", "a", "1"
+MAP_SET "e08_ord2", "b", "2"
+MAP_SET "e08_ord2", "c", "3"
+MAP_SET "e08_ord2", "d", "4"
+MAP_REMOVE "e08_ord2", "b"
+MAP_REMOVE "e08_ord2", "c"
+CALL ASSERT_SEQ, MAP_GETKEYS("e08_ord2"), "a,d", @"连删两键后剩 a,d"
+FAILS += RESULT
+MAP_SET "e08_ord2", "x", "9"
+MAP_SET "e08_ord2", "y", "8"
+CALL ASSERT_SEQ, MAP_GETKEYS("e08_ord2"), "a,y,x,d", @"空槽 LIFO 复用 → a,y,x,d（本移植口径）"
+FAILS += RESULT
+; CLEAR 后重新插入：槽位从头开始
+MAP_CLEAR "e08_ord2"
+MAP_SET "e08_ord2", "m", "1"
+MAP_SET "e08_ord2", "n", "2"
+CALL ASSERT_SEQ, MAP_GETKEYS("e08_ord2"), "m,n", @"CLEAR 后键序从头开始（m,n）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE("e08_ord2"), 2, @"CLEAR 后重新插入 2 条（MAP_SIZE）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 3. MAP_GETKEYS 三种形态 —— MAP_GETKEYS.md
+;    ～例～ 用 keys 0,100,200,300,400（值都为空串）：
+;      形1 返回 "0,100,200,300,400"
+;      形2 doOutput≠0：写 RESULTS，返回 RESULTS:0（= 第一个键）
+;      形3 ref 数组：写 outputArray，返回空字符串
+;    文档没规定 RESULT 的内容；本移植在 RESULT 里放条数（场景 03 同口径），
+;    这类断言一律标注「本移植口径」。
+;-------------------------------------------------------------
+PRINTL -- 3. MAP_GETKEYS 三形态 --
+MAP_CREATE "e08_gk"
+FOR N01, 0, 5
+	MAP_SET "e08_gk", TOSTR(N01 * 100), ""
+NEXT
+CALL ASSERT_SEQ, MAP_GETKEYS("e08_gk"), "0,100,200,300,400", @"MAP_GETKEYS 形1 → 逗号串（MAP_GETKEYS.md 結果第 1 行原样）"
+FAILS += RESULT
+VARSET RESULTS
+MAP_GETKEYS "e08_gk", 1
+N02 = RESULT
+CALL ASSERT_SEQ, MAP_GETKEYS("e08_gk", 1), "0", @"形2 返回 RESULTS:0 = 第一个键（MAP_GETKEYS：RESULTS:0を返します；結果 2 行目 0）"
+FAILS += RESULT
+CALL ASSERT_EQ, N02, 5, @"形2 的 RESULT=条数 5（文档未规定 RESULT；本移植口径）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "0", @"形2 把键写进 RESULTS:0（MAP_GETKEYS：RESULTSにキーを順次代入）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:1, "100", @"形2 RESULTS:1=100"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:4, "400", @"形2 RESULTS:4=400"
+FAILS += RESULT
+VARSET RESULTS
+CALL ASSERT_SEQ, MAP_GETKEYS("e08_gk", 0), "", @"形2 doOutput=0 → 返回空串（MAP_GETKEYS：0ではない場合のみ出力、故 0 时不输出）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "", @"形2 doOutput=0 → 不写 RESULTS"
+FAILS += RESULT
+; 形3：ref 数组
+VARSET AKEY
+S01 '= MAP_GETKEYS("e08_gk", AKEY, 1)
+N03 = RESULT
+CALL ASSERT_SEQ, S01, "", @"形3 返回空字符串（MAP_GETKEYS：空文字列を返します）"
+FAILS += RESULT
+CALL ASSERT_EQ, N03, 5, @"形3 RESULT=条数 5（本移植口径）"
+FAILS += RESULT
+CALL ASSERT_SEQ, AKEY:0, "0", @"形3 outputArray:0=0"
+FAILS += RESULT
+CALL ASSERT_SEQ, AKEY:2, "200", @"形3 outputArray:2=200"
+FAILS += RESULT
+CALL ASSERT_SEQ, AKEY:4, "400", @"形3 outputArray:4=400"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "", @"形3 不写 RESULTS（只写 outputArray）"
+FAILS += RESULT
+; 空表：形1 空串，形2 RESULT=0
+MAP_CREATE "e08_gk0"
+CALL ASSERT_SEQ, MAP_GETKEYS("e08_gk0"), "", @"空 MAP 形1=空串"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GETKEYS("e08_gk0", 1), "", @"空 MAP 形2 返回 RESULTS:0 = 空串"
+FAILS += RESULT
+CALL ASSERT_EQ, RESULT, 0, @"空 MAP 形2 RESULT=0（本移植口径）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 4. MAP_VALUES 三种形态 —— MAP_VALUES 与 MAP_GETKEYS 对称（MAP_GETKEYS.md）
+;-------------------------------------------------------------
+PRINTL -- 4. MAP_VALUES 三形态 --
+MAP_CREATE "e08_gv"
+MAP_SET "e08_gv", "k1", "v1"
+MAP_SET "e08_gv", "k2", "v2"
+MAP_SET "e08_gv", "k3", "v3"
+CALL ASSERT_SEQ, MAP_VALUES("e08_gv"), "v1,v2,v3", @"MAP_VALUES 形1 → 值逗号串（与 GETKEYS 对称）"
+FAILS += RESULT
+VARSET RESULTS
+MAP_VALUES "e08_gv", 1
+N01 = RESULT
+CALL ASSERT_SEQ, MAP_VALUES("e08_gv", 1), "v1", @"形2 返回 RESULTS:0 = 第一个值"
+FAILS += RESULT
+CALL ASSERT_EQ, N01, 3, @"形2 RESULT=条数 3（本移植口径）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:1, "v2", @"形2 RESULTS:1=v2"
+FAILS += RESULT
+VARSET RESULTS
+CALL ASSERT_SEQ, MAP_VALUES("e08_gv", 0), "", @"形2 doOutput=0 → 空串"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "", @"形2 doOutput=0 → 不写 RESULTS"
+FAILS += RESULT
+VARSET AVAL
+S01 '= MAP_VALUES("e08_gv", AVAL, 1)
+CALL ASSERT_SEQ, S01, "", @"形3 返回空字符串"
+FAILS += RESULT
+CALL ASSERT_SEQ, AVAL:0, "v1", @"形3 outputArray:0=v1"
+FAILS += RESULT
+CALL ASSERT_SEQ, AVAL:2, "v3", @"形3 outputArray:2=v3"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 5. MAP_TOSTRING —— MAP_SERIALIZATION.md
+;    「key=value 形式。sep は条目区切り（デフォルト ","）、kvSep はキー値区切り
+;     （デフォルト "="）。例："k1=v1,k2=v2,k3=v3"」
+;    文档未提供任何转义方案，故值内含分隔符时往返会丢数据（本条为本移植口径 +
+;    文档缺转义规定的直接后果）。
+;-------------------------------------------------------------
+PRINTL -- 5. MAP_TOSTRING / MAP_FROMSTRING --
+MAP_CREATE "e08_ts"
+MAP_SET "e08_ts", "a", "1"
+MAP_SET "e08_ts", "b", "2"
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_ts"), "a=1,b=2", @"MAP_TOSTRING 默认 sep 是逗号 kvSep 是等号 → a=1,b=2"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_ts", ";", ":"), "a:1;b:2", @"MAP_TOSTRING 自定义 sep/kvSep → a:1;b:2"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_none"), "", @"MAP_TOSTRING 无此 map=空串"
+FAILS += RESULT
+MAP_CREATE "e08_ts0"
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_ts0"), "", @"空 MAP TOSTRING=空串"
+FAILS += RESULT
+; 无转义：值里的 "," 会破坏往返
+MAP_CREATE "e08_tsv"
+MAP_SET "e08_tsv", "a", "x,y"
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_tsv"), "a=x,y", @"值内含逗号时原样输出（TOSTRING 无转义）"
+FAILS += RESULT
+MAP_CREATE "e08_tsr"
+CALL ASSERT_EQ, MAP_FROMSTRING("e08_tsr", MAP_TOSTRING("e08_tsv")), 1, @"无转义往返：只剩 1 条（y 无 kvSep 被跳过）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE("e08_tsr"), 1, @"无转义往返：SIZE=1（数据丢失，文档无转义方案）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GET("e08_tsr", "a"), "x", @"无转义往返：a 的值被截到 x"
+FAILS += RESULT
+
+;---- MAP_FROMSTRING ----
+; 「最初の kvSep でキーと値を分割し、空のエントリや kvSep のないエントリは
+;   スキップされます」
+MAP_CREATE "e08_fs"
+CALL ASSERT_EQ, MAP_FROMSTRING("e08_fs", "x=1,y=2"), 2, @"MAP_FROMSTRING 读入 2 条（返回值=条数：文档只写 int，本移植口径）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_fs"), "x=1,y=2", @"读入后 TOSTRING 还原 x=1,y=2"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_FROMSTRING("e08_fs", ""), 0, @"空串 → 0 条（空エントリはスキップ）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE("e08_fs"), 2, @"空串不改变已有内容（SIZE 仍 2，MAP_FROMSTRING 只上書き）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_FROMSTRING("e08_fs", "noeq,z=9"), 1, @"无 kvSep 的条目跳过，只读入 z=9 → 1"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GET("e08_fs", "noeq"), "", @"被跳过的 noeq 没有键"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_FROMSTRING("e08_fs", ",a=1,,"), 1, @"首尾/连续空条目跳过 → 只读入 a=1"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_FROMSTRING("e08_fs", "r=1=2"), 1, @"首个 kvSep 切分：r 的值是 1=2"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GET("e08_fs", "r"), "1=2", @"r 的值=1=2（最初のkvSepで分割）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_FROMSTRING("e08_fs", "q="), 1, @"空值条目 q= 仍算一条（文档只跳过空条目与无 kvSep 条目）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GET("e08_fs", "q"), "", @"q 的值=空串"
+FAILS += RESULT
+MAP_CREATE "e08_fs2"
+CALL ASSERT_EQ, MAP_FROMSTRING("e08_fs2", "m:3;n:4", ";", ":"), 2, @"自定义 sep 分号 kvSep 冒号 → 2 条"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_fs2"), "m=3,n=4", @"自定义分隔符读入后按默认分隔符输出 m=3,n=4"
+FAILS += RESULT
+MAP_CREATE "e08_fs3"
+CALL ASSERT_EQ, MAP_FROMSTRING("e08_fs3", "a=1,b=2,a=3"), 3, @"重复键：3 个条目都处理（返回值=处理条数，本移植口径）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE("e08_fs3"), 2, @"重复键只占 1 个槽 → SIZE=2"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GET("e08_fs3", "a"), "3", @"重复键后者覆盖 → a=3"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_fs3"), "a=3,b=2", @"重复键不改变键序 → a=3,b=2"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_FROMSTRING("e08_none", "a=1"), 0, @"MAP_FROMSTRING 无此 map=0"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 6. MAP_TOXML / MAP_FROMXML —— MAP_SERIALIZATION.md
+;    結果第 1 行（例：键 0,1,2 值 0,100,200）：
+;    <map><p><k>0</k><v>0</v></p><p><k>1</k><v>100</v></p><p><k>2</k><v>200</v></p></map>
+;    无换行、无缩进；本移植（与 C# 同）**不做 XML 转义**。
+;    FROMXML 「キー・値ペアを読み取り上書きします」→ 清空重写，只覆盖同键。
+;-------------------------------------------------------------
+PRINTL -- 6. MAP_TOXML / MAP_FROMXML --
+MAP_CREATE "e08_x1"
+MAP_SET "e08_x1", "0", "0"
+MAP_SET "e08_x1", "1", "100"
+MAP_SET "e08_x1", "2", "200"
+S01 '= MAP_TOXML("e08_x1")
+CALL ASSERT_SEQ, S01, "<map><p><k>0</k><v>0</v></p><p><k>1</k><v>100</v></p><p><k>2</k><v>200</v></p></map>", @"MAP_TOXML 精确格式（MAP_SERIALIZATION 結果第 1 行原样）"
+FAILS += RESULT
+MAP_CREATE "e08_x0"
+CALL ASSERT_SEQ, MAP_TOXML("e08_x0"), "<map></map>", @"空 MAP → <map></map>（不是空串；无此 map 才是空串）"
+FAILS += RESULT
+; 无转义：键/值里的 < > & 原样进入 XML
+MAP_CREATE "e08_xe"
+MAP_SET "e08_xe", "k<1>", "v&2"
+MAP_SET "e08_xe", "plain", "5"
+CALL ASSERT_SEQ, MAP_TOXML("e08_xe"), "<map><p><k>k<1></k><v>v&2</v></p><p><k>plain</k><v>5</v></p></map>", @"MAP_TOXML 不做 XML 转义（< > & 原样；与 C# 实现一致，文档未要求转义）"
+FAILS += RESULT
+; 往返
+MAP_CREATE "e08_x2"
+CALL ASSERT_EQ, MAP_FROMXML("e08_x2", S01), 1, @"MAP_FROMXML 成功=1"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_x2"), "0=0,1=100,2=200", @"FROMXML 后键序/值与原表一致（往返）"
+FAILS += RESULT
+; 只覆写不清空
+MAP_CREATE "e08_x3"
+MAP_SET "e08_x3", "a", "9"
+MAP_SET "e08_x3", "b", "2"
+CALL ASSERT_EQ, MAP_FROMXML("e08_x3", "<map><p><k>a</k><v>1</v></p><p><k>c</k><v>3</v></p></map>"), 1, @"MAP_FROMXML 覆盖式读入=1"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_x3"), "a=1,b=2,c=3", @"FROMXML 只覆写同名键（a 9→1），不清空 b，并追加 c"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE("e08_x3"), 3, @"FROMXML 覆写后 SIZE=3"
+FAILS += RESULT
+; 残缺 <p>（缺 <v>）跳过
+MAP_CREATE "e08_x4"
+CALL ASSERT_EQ, MAP_FROMXML("e08_x4", "<map><p><k>a</k><v>1</v></p><p><k>b</k></p></map>"), 1, @"残缺 <p> 不影响整体返回值 1"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_x4"), "a=1", @"缺 <v> 的 <p> 被跳过（文档要求 <p><k>k</k><v>v</v></p> 结构）"
+FAILS += RESULT
+; 根不是 <map>
+MAP_CREATE "e08_x5"
+MAP_SET "e08_x5", "z", "1"
+CALL ASSERT_EQ, MAP_FROMXML("e08_x5", "notxml"), 0, @"非 <map> 根 → 0"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_x5"), "z=1", @"非 <map> 根时目标表不被改动"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_FROMXML("e08_x5", "<map></map>"), 1, @"空 <map></map> 仍算成功=1"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_x5"), "z=1", @"空 <map></map> 不清空已有条目（只覆写）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 7. MAP_MERGE —— MAP_ENHANCED.md
+;    「src のすべてのキー・値ペアを dest にマージ。同名キーは src の値で上書き。
+;      成功時 1、いずれかの MAP が存在しない場合 0」
+;    結果块：マージ後: name=勇者,level=1,class=戦士
+;-------------------------------------------------------------
+PRINTL -- 7. MAP_MERGE --
+MAP_CREATE "e08_base"
+MAP_SET "e08_base", "name", "无名"
+MAP_SET "e08_base", "level", "1"
+MAP_CREATE "e08_over"
+MAP_SET "e08_over", "name", "勇者"
+MAP_SET "e08_over", "class", "戦士"
+CALL ASSERT_EQ, MAP_MERGE("e08_base", "e08_over"), 1, @"MAP_MERGE 成功=1"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_base"), "name=勇者,level=1,class=戦士", @"合并结果与顺序（MAP_ENHANCED 結果第 1 行原样）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GET("e08_base", "name"), "勇者", @"同名键被 src 覆盖（文档：同名キーはsrcの値で上書き）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE("e08_base"), 3, @"合并后 SIZE=3（level 保留、class 追加）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_over"), "name=勇者,class=戦士", @"MAP_MERGE 不改动 src"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_MERGE("e08_base", "e08_none"), 0, @"src 不存在 → 0（文档：いずれかのMAPが存在しない場合0）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_base"), "name=勇者,level=1,class=戦士", @"src 不存在时 dest 不变"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_MERGE("e08_none", "e08_over"), 0, @"dest 不存在 → 0（同上）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_MERGE("e08_over", "e08_over"), 1, @"自合并仍返回 1（两侧都存在）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_over"), "name=勇者,class=戦士", @"自合并内容不变"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 8. MAP_FINDKEY —— MAP_ENHANCED.md 匹配模式表
+;    KEY_CONTAINS / KEY_PREFIX / KEY_SUFFIX / VAL_CONTAINS / VAL_EQ
+;    「カンマ区切りのキーリストを返し、RESULT にマッチ数が設定されます」
+;    結果块：potion_プレフィックスのキー: potion_hp,potion_mp (計2個)
+;-------------------------------------------------------------
+PRINTL -- 8. MAP_FINDKEY --
+MAP_CREATE "e08_fk"
+MAP_SET "e08_fk", "sword", "鉄剣"
+MAP_SET "e08_fk", "potion_hp", "薬水"
+MAP_SET "e08_fk", "potion_mp", "薬水"
+MAP_SET "e08_fk", "shield", "木盾"
+S01 '= MAP_FINDKEY("e08_fk", "potion_", "KEY_PREFIX")
+N01 = RESULT
+CALL ASSERT_SEQ, S01, "potion_hp,potion_mp", @"KEY_PREFIX（MAP_ENHANCED 結果第 2 行：計2個）"
+FAILS += RESULT
+CALL ASSERT_EQ, N01, 2, @"MAP_FINDKEY 把マッチ数放进 RESULT（文档明写）"
+FAILS += RESULT
+S01 '= MAP_FINDKEY("e08_fk", "薬水", "VAL_CONTAINS")
+N02 = RESULT
+CALL ASSERT_SEQ, S01, "potion_hp,potion_mp", @"VAL_CONTAINS（結果第 3 行：計2個）"
+FAILS += RESULT
+CALL ASSERT_EQ, N02, 2, @"VAL_CONTAINS 的 RESULT=2"
+FAILS += RESULT
+S01 '= MAP_FINDKEY("e08_fk", "o", "KEY_CONTAINS")
+N03 = RESULT
+CALL ASSERT_SEQ, S01, "sword,potion_hp,potion_mp", @"KEY_CONTAINS 字母 o → sword/potion_hp/potion_mp（键序即匹配序）"
+FAILS += RESULT
+CALL ASSERT_EQ, N03, 3, @"KEY_CONTAINS 的 RESULT=3"
+FAILS += RESULT
+S01 '= MAP_FINDKEY("e08_fk", "d", "KEY_SUFFIX")
+CALL ASSERT_SEQ, S01, "sword,shield", @"KEY_SUFFIX 字母 d → sword,shield"
+FAILS += RESULT
+S01 '= MAP_FINDKEY("e08_fk", "鉄剣", "VAL_EQ")
+N04 = RESULT
+CALL ASSERT_SEQ, S01, "sword", @"VAL_EQ 鉄剣 → sword"
+FAILS += RESULT
+CALL ASSERT_EQ, N04, 1, @"VAL_EQ 的 RESULT=1"
+FAILS += RESULT
+S01 '= MAP_FINDKEY("e08_fk", "ない", "VAL_EQ")
+N01 = RESULT
+CALL ASSERT_SEQ, S01, "", @"无匹配 → 空串"
+FAILS += RESULT
+CALL ASSERT_EQ, N01, 0, @"无匹配 → RESULT=0"
+FAILS += RESULT
+S01 '= MAP_FINDKEY("e08_fk", "potion_", "key_prefix")
+CALL ASSERT_SEQ, S01, "potion_hp,potion_mp", @"模式名不区分大小写 key_prefix 同 KEY_PREFIX（文档未规定；本移植口径）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GETKEYS("e08_fk"), "sword,potion_hp,potion_mp,shield", @"MAP_FINDKEY 不修改目标表（4 个键原样）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE("e08_fk"), 4, @"MAP_FINDKEY 只查不删（文档 note：検索のみ）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 9. MAP_REMOVEIF —— MAP_ENHANCED.md
+;    「実際に削除された数を返し、無効なモードの場合 -1 を返す」
+;    結果块：値が1のエントリを2個削除 / 残り: b=2,d=3
+;    无效 mode 的 -1 在本移植做不到（抛 Unknown MAP match mode，见缺口表）。
+;-------------------------------------------------------------
+PRINTL -- 9. MAP_REMOVEIF --
+MAP_CREATE "e08_rm"
+MAP_SET "e08_rm", "a", "1"
+MAP_SET "e08_rm", "b", "2"
+MAP_SET "e08_rm", "c", "1"
+MAP_SET "e08_rm", "d", "3"
+CALL ASSERT_EQ, MAP_REMOVEIF("e08_rm", "1", "VAL_EQ"), 2, @"VAL_EQ 删 2 条（MAP_ENHANCED 結果第 4 行：2個削除）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_rm"), "b=2,d=3", @"剩余 b=2,d=3（結果第 5 行原样，键序不变）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE("e08_rm"), 2, @"REMOVEIF 后 SIZE=2"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_REMOVEIF("e08_rm", "2", "VAL_NE"), 1, @"VAL_NE 值 2 删掉不等于 2 的 d（仅 REMOVEIF 支持该模式）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_rm"), "b=2", @"VAL_NE 后只剩 b=2"
+FAILS += RESULT
+MAP_CREATE "e08_rm2"
+MAP_SET "e08_rm2", "hp_potion", "x"
+MAP_SET "e08_rm2", "mp_potion", "y"
+MAP_SET "e08_rm2", "sword", "z"
+CALL ASSERT_EQ, MAP_REMOVEIF("e08_rm2", "potion", "KEY_CONTAINS"), 2, @"KEY_CONTAINS 删 2 条"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_rm2"), "sword=z", @"KEY_CONTAINS 后只剩 sword=z"
+FAILS += RESULT
+MAP_CREATE "e08_rm3"
+MAP_SET "e08_rm3", "pre_a", "1"
+MAP_SET "e08_rm3", "b", "2"
+CALL ASSERT_EQ, MAP_REMOVEIF("e08_rm3", "pre_", "KEY_PREFIX"), 1, @"KEY_PREFIX 删 1 条"
+FAILS += RESULT
+MAP_CREATE "e08_rm4"
+MAP_SET "e08_rm4", "a_suf", "1"
+MAP_SET "e08_rm4", "b", "2"
+CALL ASSERT_EQ, MAP_REMOVEIF("e08_rm4", "_suf", "KEY_SUFFIX"), 1, @"KEY_SUFFIX 删 1 条"
+FAILS += RESULT
+MAP_CREATE "e08_rm5"
+MAP_SET "e08_rm5", "a", "hit"
+MAP_SET "e08_rm5", "b", "miss"
+CALL ASSERT_EQ, MAP_REMOVEIF("e08_rm5", "hit", "VAL_CONTAINS"), 1, @"VAL_CONTAINS 删 1 条"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE("e08_rm5"), 1, @"VAL_CONTAINS 后 SIZE=1"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_REMOVEIF("e08_none", "x", "VAL_EQ"), 0, @"无此 map=0 条（文档未规定；本移植口径）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_REMOVEIF("e08_rm5", "zzz", "VAL_EQ"), 0, @"无匹配时返回 0（文档：実際に削除された数）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE("e08_rm5"), 1, @"无匹配时表不变"
+FAILS += RESULT
+
+CALL TEST_SUMMARY, FAILS
+RETURN FAILS

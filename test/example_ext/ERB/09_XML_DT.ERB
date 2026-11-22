@@ -1,0 +1,748 @@
+; 场景 9: XML_*（18 名）与 DT_*（23 名）—— 文档示例的语义补全
+;
+; 覆盖的名字（文档页见 test/扩展/sk_docs.tsv）：
+;   XML_MANAGE.md        XML_DOCUMENT  XML_EXIST  XML_RELEASE
+;   XML_GET.md           XML_GET  XML_GET_BYNAME
+;   XML_SET.md           XML_SET  XML_SET_BYNAME
+;   XML_ADDATTRIBUTE.md  XML_ADDATTRIBUTE  XML_ADDATTRIBUTE_BYNAME
+;   XML_REMOVEATTRIBUTE.md XML_REMOVEATTRIBUTE XML_REMOVEATTRIBUTE_BYNAME
+;   XML_ADDNODE.md       XML_ADDNODE  XML_ADDNODE_BYNAME
+;   XML_REMOVENODE.md    XML_REMOVENODE  XML_REMOVENODE_BYNAME
+;   XML_REPLACE.md       XML_REPLACE  XML_REPLACE_BYNAME
+;   XML_TOSTR.md         XML_TOSTR
+;   DT_MANAGE.md         DT_CREATE  DT_EXIST  DT_RELEASE  DT_CLEAR  DT_NOCASE
+;   DT_ROW.md            DT_ROW_ADD  DT_ROW_SET  DT_ROW_REMOVE  DT_ROW_LENGTH
+;   DT_CELL.md           DT_CELL_SET  DT_CELL_GET  DT_CELL_GETS  DT_CELL_ISNULL
+;   DT_COLUMN.md         DT_COLUMN_ADD  DT_COLUMN_REMOVE  DT_COLUMN_EXIST
+;                        DT_COLUMN_LENGTH  DT_COLUMN_NAMES  DT_COLUMN_OPTIONS
+;   DT_SELECT.md         DT_SELECT
+;   DT_SERIALIZATION.md  DT_TOXML  DT_FROMXML
+;
+; 与场景 04 的分工：04 只打通「生命周期 + 一条读写 + TOXML 是 XML」；
+; 本场景补 04 没断言的全部细节：
+;   · XML 的**返回值口径**：命中数 / 无命中 0 / 文档不存在 -1 / doSetAll=0 多命中
+;     「不写但返回命中数」/ 属性节点的 methodType 0|1|2 插入位置；
+;   · XML 的**完整增删改查**：属性改（InnerText/InnerXml/Value 三种 outputType）、
+;     子节点 append/prepend/after、节点删除、整文档替换 + 单节点替换；
+;   · XML_TOSTR 的**输出形状**：属性一律双引号、空元素写成 `<e />`（含空格）；
+;   · XML_GET 的五种 outputType（0/1/2/3/4）、ref 数组与 RESULTS 两种落地、
+;     doOutput=0 时**不写** RESULTS、位置谓词与属性等值谓词；
+;   · DT 的**列语义**：隐式 id 列、类型名/类型码两种写法、DT_COLUMN_EXIST 返回
+;     类型码、id 列不可删、DT_COLUMN_OPTIONS 的 DEFAULT 生效于「未给值的行」；
+;   · DT 的**行/单元语义**：DT_ROW_ADD 返回时间点 id、asId=1 按 id 定位、
+;     DT_ROW_SET 返回写入个数、DT_ROW_REMOVE 返回删除行数、DT_CELL_SET 的
+;     1/0/-1/-2/-3 全码表、省略 value 写空值、DT_CELL_ISNULL 的 1/0/-1/-2；
+;   · **DT_SELECT**：filter+多键排序（age ASC, height DESC 的稳定序）、
+;     ref 数组形态、RESULT:1 起的 id 序列、省略 filter = 全部行；
+;   · **DT_TOXML / DT_FROMXML 往返**：数据 XML 根 DocumentElement、schema 走
+;     第 2 参或 RESULTS:1、int16→xs:short、release 后 FROMXML 复原单元格值。
+;
+; 判定口径：期望值取自 docs/Reference/<PAGE>.md 的「結果」块或 API 正文。
+;   · ERB 陷阱（本例刻意避开）：`S = "文本"` 与 `S = FUNC(...)` 的 `=` 是**代入**，
+;     会把右值原文（连引号）存进变量；要取值必须用 `'=`（字符串表达式赋值）——
+;     本场景的 `S9DAT '= DT_TOXML(...)` 即此；
+;   · 文档没规定的返回值/顺序，条目标注「本移植口径」，值取实跑输出；
+;   · 文档**有**规定但本移植不符的（DT_CELL_GETF、DT_COLUMN_OPTIONS 的
+;     `DEFAULT, 5` 写法、DT_NOCASE 对 DT_SELECT 无效、XML_REMOVENODE 能删根、XML_SET 写属性不落地、
+;     XML_GET 的 doOutput 无效、
+;     XML_RELEASE 删不存在返回 0）**不在本文件断言**，只登记缺口表。
+;
+; 未覆盖（细节见 test/data/扩展/场景缺口_09_XML_DT.tsv）：
+;   · DT_CELL_GETF —— 本移植未注册该名字（表达式求值报「未定义的函数」）；
+;   · DT_COLUMN_OPTIONS 的**文档写法** `DT_COLUMN_OPTIONS "t","c", DEFAULT, 5`
+;     —— 本移植要求 `DEFAULT = 5`（裸关键字 + 逗号会报
+;     「DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项」，eraTW 里就是这种写法）；
+;   · DT_NOCASE —— 只改了表上 CaseSensitive 标志（TOXML 的 msdata 可见），
+;     但 DataView 子集的 LIKE / 比较**不看该标志**，故文档例的 0→5 不会发生；
+;   · XML_SET / XML_SET_BYNAME 的**属性目标**（xpath 以 `@attr` 结尾）——
+;     返回命中数正确，但属性值不会被写（XPath 属性步现造临时节点）；
+;     元素目标正常，故本场景只断言属性目标的返回值；
+;   · XML_GET 的 doOutput —— 只要第 3 参是 int（哪怕 0）就写 RESULTS
+;     （文档：0 或省略＝只返个数）；outputType=1 取**属性**的 InnerText 得空串
+;     （C# 给属性值），取属性请用默认 style（Value）或 4（Name）；
+;   · XML_ADDNODE methodType=1/2 对**根元素** —— 本移植当普通节点插进
+;     Document 子列（双根、非法 XML）并返回 1（文档：ルートノード以外）；
+;   · DT_SERIALIZATION 例的 `#DIMS data` —— `data` 在本移植是命令名（DATA），
+;     装载期报「变量名 data 已被用作Emuera 的命令名」，例原文不可执行；
+;   · DT_SELECT 例的 `#DIM count` —— 同理（count 是内置变量名）；
+;   · XML_REMOVENODE 的「ルートノードは無効」—— 本移植能删掉根元素（返回 1，
+;     文档后 XML_TOSTR 变空串）；
+;   · XML_RELEASE —— 文档戻り値恒 1，本移植对不存在的 id 返回 0；
+;   · XML_GET/SET 的 xpath 只支持子集（`[n]`、`[@a='v']`、`//`、`*`、`@a`、
+;     `.`、`..`）—— 位置函数/`text()`/`contains()` 等未实现，不在本场景断言；
+;   · 非法参数的**报错方式**：C# 抛 CodeEE（脚本中止），本移植多记 0/-1
+;     —— 下面凡「非法输入」条都标注了本移植口径。
+@EXAMPLE_EXT_SCENE_09
+#DIM FAILS
+#DIM S9ID
+#DIM S9RID
+#DIM S9N
+#DIM S9VALS = 11, 132
+#DIM S9IDX, 10
+#DIM S9IDS, 8
+#DIMS S9XML = "<test><dir readonly='false'><file name='A.txt'>InnerText内容A</file></dir><file name='B.txt'>InnerText内容B</file></test>"
+#DIMS S9NODES, 8
+#DIMS S9NAMES, 8
+#DIMS S9COLS = "age", "height"
+#DIMS S9SCHEMA, 2
+#DIMS S9DAT
+#DIMS S9SET = "<test><file name='A.txt'>InnerText内容A</file><a>A</a></test>"
+#DIMS S9AT = "<xml/>"
+#DIMS S9RM = "<xml id='1' name='foo'/>"
+#DIMS S9AN = "<xml/>"
+#DIMS S9RN = "<xml><brother/><brother/><sister/></xml>"
+
+PRINTL == 场景9：XML_* 文档语义 ==
+DRAWLINE
+
+;-------------------------------------------------------------
+; 1. XML_DOCUMENT / XML_EXIST / XML_RELEASE / XML_TOSTR
+;    判定口径：XML_MANAGE の「結果」块（0/成功した/すでに存在している…）
+;-------------------------------------------------------------
+CALL ASSERT_EQ, XML_EXIST(901), 0, "XML_EXIST 未建=0（XML_MANAGE 例：0番XmlDocumentの存否：0）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_DOCUMENT(901, "<xml/>"), 1, "XML_DOCUMENT 成功=1（例：成功した）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_DOCUMENT(901, "<xml/>"), 0, "XML_DOCUMENT 同 id 重复=0（例：すでに存在している）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_EXIST(901), 1, "XML_EXIST 已建=1（例：存否：1）"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(901), "<xml />", "XML_TOSTR 形状：空元素写成 <xml />（XML_TOSTR 例結果）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_RELEASE(901), 1, "XML_RELEASE=1（XML_MANAGE 戻り値 1）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_EXIST(901), 0, "XML_RELEASE 后存否=0（例：存否：0）"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(901), "", "XML_TOSTR 释放后空串（文档未规定；本移植口径）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(901, "/x"), -1, "XML_GET 文档不存在=-1（XML_GET API：存在していない場合-1）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_SET(901, "/x", "1"), -1, "XML_SET 文档不存在=-1（XML_SET API 同句）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_DOCUMENT("e09xml", "<xml/>"), 1, "XML_DOCUMENT 字符串键 e09xml=1"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_EXIST("e09xml"), 1, "XML_EXIST 字符串键=1"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR("e09xml"), "<xml />", "XML_TOSTR 字符串键也认（xmlId 非整数＝按原文）"
+FAILS += RESULT
+
+; XML_TOSTR 的完整形状：属性顺序保持、值用双引号、无子元素写 <e />、文本原样
+CALL ASSERT_EQ, XML_DOCUMENT(902, "<r a='1' b='2'>t<e/></r>"), 1, "XML_DOCUMENT 带属性/文本/子元素=1"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(902), "<r a=\"1\" b=\"2\">t<e /></r>", "XML_TOSTR 形状：属性一律双引号、属性序不变、空元素 <e />（含空格）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_DOCUMENT(903, "<a><b>"), 0, "XML_DOCUMENT 非法 XML=0（C# 抛 CodeEE；本移植容错记 0）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_EXIST(903), 0, "XML_DOCUMENT 解析失败不留下文档"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 2. XML_GET / XML_GET_BYNAME —— 命中数、五种 outputType、两种落地
+;    判定口径：XML_GET の「結果」块
+;-------------------------------------------------------------
+XML_DOCUMENT 904, S9XML
+XML_DOCUMENT "e09bn", S9XML
+CALL ASSERT_EQ, XML_GET(S9XML, "/test//file", 1, 3), 2, "XML_GET 字符串XML /test//file=2（例：結果数：2）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "<file name=\"A.txt\">InnerText内容A</file>", "outputType=3 取 OuterXml(1)（例：InnerXml(1) 行）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:1, "<file name=\"B.txt\">InnerText内容B</file>", "outputType=3 取 OuterXml(2)"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(904, "/test//file", 1, 2), 2, "XML_GET 整数 id 形态 + outputType=2"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "InnerText内容A", "outputType=2 取 InnerXml：子节点序列化（不含元素自身标签；文档例把它标成 InnerXml 却传 3）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(904, "/test//file", 1, 1), 2, "outputType=1 取 InnerText"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "InnerText内容A", "InnerText(1)=InnerText内容A"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(904, "/test//file", 1, 4), 2, "outputType=4 取 Name"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "file", "Name(1)=file"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(904, "/test//file", 1, 0), 2, "outputType=0（省略）=Value"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "", "元素的 Value 是空串（XmlNode.Value==null → \"\"）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(904, "/test//file/@name", 1), 2, "属性命中 2（例：結果数：2）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "A.txt", "属性 Value(1)=A.txt（例：Value(1)：A.txt）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:1, "B.txt", "属性 Value(2)=B.txt"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(904, "/test/dir/*[1]", S9NODES, 1), 1, "ref 数组形态 + 位置谓词=1（例：結果数：1）"
+FAILS += RESULT
+CALL ASSERT_SEQ, S9NODES:0, "InnerText内容A", "ref 数组拿到 InnerText（例：InnerText：InnerText内容A）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(904, "/test/*[@name='B.txt']", 1, 4), 1, "属性等值谓词 [@name='B.txt'] 命中 1"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "file", "属性等值谓词取到 file"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(904, "/test/dir/@readonly", 1), 1, "属性步单命中=1（doc 例的 readonly='false'）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "false", "属性值 false"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(904, "/test/zz"), 0, "未命中=0"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(904, "!!!"), 0, "非法 xpath=0（C# 抛 CodeEE；本移植口径）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(904, "/test//file", 1), 2, "doOutput 非 0：返回个数并写 RESULTS"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET_BYNAME("e09bn", "/test//file", 1, 4), 2, "XML_GET_BYNAME 个数=2"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:1, "file", "XML_GET_BYNAME 也写 RESULTS"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET_BYNAME("e09bn", "/test//file", S9NODES, 1), 2, "XML_GET_BYNAME ref 数组=2"
+FAILS += RESULT
+CALL ASSERT_SEQ, S9NODES:1, "InnerText内容B", "ref 数组第 2 个元素"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET_BYNAME("e09missing", "/x"), -1, "XML_GET_BYNAME 名字不存在=-1"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 3. XML_SET / XML_SET_BYNAME —— 单命中/多命中/doSetAll/三种 outputType
+;    判定口径：XML_SET の「結果」块
+;-------------------------------------------------------------
+CALL ASSERT_EQ, XML_SET(S9SET, "/test/*", "B", 1, 1), 2, "XML_SET 字符串XML 多命中=2（例：結果数：2）"
+FAILS += RESULT
+CALL ASSERT_SEQ, S9SET, "<test><file name=\"A.txt\">B</file><a>B</a></test>", "例結果第 2 行（outputType=1 InnerText，并回写变量）"
+FAILS += RESULT
+XML_DOCUMENT 906, S9SET
+CALL ASSERT_EQ, XML_SET(906, "/test/file/@name", "X.xml"), 1, "XML_SET 属性目标返回命中数 1（例：結果数：1；写入不生效见缺口表）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(906, "/test/file/@name", 1), 1, "属性路径仍命中 1"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_SET(906, "/test/zz", "Q"), 0, "未命中=0（API：失敗した場合 0）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_SET(906, "/test/*", "Q", 0), 2, "doSetAll=0 且命中 2：不写入、返回命中数"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(906), "<test><file name=\"A.txt\">B</file><a>B</a></test>", "doSetAll=0 确实没写（属性名仍是 A.txt）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_SET(906, "/test/*", "Q", 1), 2, "doSetAll=1 命中 2 → 两个都写"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(906), "<test><file name=\"A.txt\">Q</file><a>Q</a></test>", "两个元素都被替换成文本 Q（属性名不变）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_SET(906, "/test", "<z/>", 0, 2), 1, "outputType=2 写 InnerXml"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(906), "<test><z /></test>", "InnerXml 替换掉全部子节点"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_SET_BYNAME("e09bn", "/test/file/@name", "Y.xml"), 1, "XML_SET_BYNAME 属性目标返回命中数 1（写入不生效见缺口表）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET_BYNAME("e09bn", "/test//file/@name", S9NODES), 2, "XML_GET_BYNAME 属性命中 2（两个 file）把 Value 写进 ref 数组"
+FAILS += RESULT
+CALL ASSERT_SEQ, S9NODES:0, "A.txt", "属性值仍是文本里那个 A.txt（XML_SET_BYNAME 未写入，见缺口表）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 4. XML_ADDATTRIBUTE / XML_ADDATTRIBUTE_BYNAME —— methodType 0|1|2
+;    判定口径：XML_ADDATTRIBUTE の「結果」块（1 -> <xml foo="" /> / id="1" foo=""）
+;-------------------------------------------------------------
+CALL ASSERT_EQ, XML_ADDATTRIBUTE(S9AT, "/xml", "foo"), 1, "XML_ADDATTRIBUTE 空属性=1（例：1 -> <xml foo=\"\" />）"
+FAILS += RESULT
+CALL ASSERT_SEQ, S9AT, "<xml foo=\"\" />", "例結果第 1 行（省略 attrValue = 空串，并回写变量）"
+FAILS += RESULT
+XML_DOCUMENT 907, S9AT
+CALL ASSERT_EQ, XML_ADDATTRIBUTE(907, "/xml/@foo", "id", "1", 1), 1, "methodType=1：在被选属性之**前**插入=1"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(907), "<xml id=\"1\" foo=\"\" />", "例結果第 2 行（id 在 foo 前）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_ADDATTRIBUTE(907, "/xml", "z", "9"), 1, "methodType 省略=追加到属性表末尾"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(907), "<xml id=\"1\" foo=\"\" z=\"9\" />", "z 在最后"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_ADDATTRIBUTE(907, "/xml/@id", "y", "8", 2), 1, "methodType=2：在被选属性之**后**插入"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(907), "<xml id=\"1\" y=\"8\" foo=\"\" z=\"9\" />", "y 紧跟 id"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_ADDATTRIBUTE(907, "/xml/zz", "q"), 0, "未命中=0（API：失敗した場合 0）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_ADDATTRIBUTE(999, "/xml", "q"), -1, "文档不存在=-1"
+FAILS += RESULT
+XML_DOCUMENT "e09at", "<xml a='1'/>"
+CALL ASSERT_EQ, XML_ADDATTRIBUTE_BYNAME("e09at", "/xml/@a", "b", "2", 2), 1, "XML_ADDATTRIBUTE_BYNAME methodType=2=1"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR("e09at"), "<xml a=\"1\" b=\"2\" />", "b 插在 a 之后"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 5. XML_REMOVEATTRIBUTE / _BYNAME
+;    判定口径：XML_REMOVEATTRIBUTE の「結果」块（1 -> <xml name="foo" /> / <xml />）
+;-------------------------------------------------------------
+CALL ASSERT_EQ, XML_REMOVEATTRIBUTE(S9RM, "/xml/@id"), 1, "XML_REMOVEATTRIBUTE=1（例：1 -> <xml name=\"foo\" />）"
+FAILS += RESULT
+CALL ASSERT_SEQ, S9RM, "<xml name=\"foo\" />", "例結果第 1 行（并回写变量）"
+FAILS += RESULT
+XML_DOCUMENT 909, S9RM
+CALL ASSERT_EQ, XML_REMOVEATTRIBUTE(909, "/xml/@name"), 1, "删最后一个属性=1"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(909), "<xml />", "例結果第 2 行"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_REMOVEATTRIBUTE(909, "/xml/@name"), 0, "属性已不存在=0（未命中）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_REMOVEATTRIBUTE(999, "/xml/@a"), -1, "文档不存在=-1"
+FAILS += RESULT
+XML_DOCUMENT 910, "<r><a x='1'/><a x='2'/></r>"
+CALL ASSERT_EQ, XML_REMOVEATTRIBUTE(910, "/r/a/@x", 0), 2, "命中 2 且 doSetAll=0：不删、返回 2"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(910), "<r><a x=\"1\" /><a x=\"2\" /></r>", "doSetAll=0 属性都还在"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_REMOVEATTRIBUTE(910, "/r/a/@x", 1), 2, "doSetAll=1：删掉 2 个属性"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(910), "<r><a /><a /></r>", "两个 a 的属性都清了"
+FAILS += RESULT
+XML_DOCUMENT "e09rma", "<xml id='1' name='foo'/>"
+CALL ASSERT_EQ, XML_REMOVEATTRIBUTE_BYNAME("e09rma", "/xml/@id"), 1, "XML_REMOVEATTRIBUTE_BYNAME=1"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR("e09rma"), "<xml name=\"foo\" />", "效果同整数 id 形态"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 6. XML_ADDNODE / _BYNAME —— 子节点末尾 / 兄弟前 / 兄弟后
+;    判定口径：XML_ADDNODE の「結果」块（1 -> <xml><child /></xml> / <brother /><child />）
+;-------------------------------------------------------------
+CALL ASSERT_EQ, XML_ADDNODE(S9AN, "/xml", "<child/>"), 1, "XML_ADDNODE 追加子节点=1（例：1 -> <xml><child /></xml>）"
+FAILS += RESULT
+CALL ASSERT_SEQ, S9AN, "<xml><child /></xml>", "例結果第 1 行（并回写变量）"
+FAILS += RESULT
+XML_DOCUMENT 911, S9AN
+CALL ASSERT_EQ, XML_ADDNODE(911, "/xml/child", "<brother/>", 1), 1, "methodType=1：作为兄弟插到**前**面=1（例：1）"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(911), "<xml><brother /><child /></xml>", "例結果第 3 行"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_ADDNODE(911, "/xml/child", "<sister/>", 2), 1, "methodType=2：作为兄弟插到**后**面"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(911), "<xml><brother /><child /><sister /></xml>", "sister 在 child 之后"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_ADDNODE(911, "/xml/zz", "<x/>"), 0, "未命中=0"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_ADDNODE(911, "/xml", "<bad"), 0, "nodeXml 非法=0（C# 抛 CodeEE；本移植口径）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_ADDNODE(999, "/xml", "<x/>"), -1, "文档不存在=-1"
+FAILS += RESULT
+XML_DOCUMENT 912, "<r><a/><a/></r>"
+CALL ASSERT_EQ, XML_ADDNODE(912, "/r/a", "<k/>", 0, 0), 2, "命中 2 且 doSetAll=0：不追加、返回 2"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(912), "<r><a /><a /></r>", "doSetAll=0 文档未变"
+FAILS += RESULT
+XML_DOCUMENT "e09an", "<xml/>"
+CALL ASSERT_EQ, XML_ADDNODE_BYNAME("e09an", "/xml", "<child/>"), 1, "XML_ADDNODE_BYNAME=1"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR("e09an"), "<xml><child /></xml>", "效果同整数 id 形态"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 7. XML_REMOVENODE / _BYNAME
+;    判定口径：XML_REMOVENODE の「結果」块（2 -> <xml><sister /></xml> / 1 -> <xml><brother /><brother /></xml>）
+;    注意例子的顺序：XML_DOCUMENT 0 吃的是**改之前**的 xml 字符串，
+;    所以 0 号文档里还是 2 个 brother + 1 个 sister。
+;-------------------------------------------------------------
+XML_DOCUMENT 913, S9RN
+CALL ASSERT_EQ, XML_REMOVENODE(S9RN, "/xml/brother", 1), 2, "XML_REMOVENODE 多命中 setAll=1 → 2（例：2）"
+FAILS += RESULT
+CALL ASSERT_SEQ, S9RN, "<xml><sister /></xml>", "例結果第 1 行（并回写变量）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_REMOVENODE(913, "/xml/sister", 1), 1, "整数 id 形态删 sister=1（例：1）"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(913), "<xml><brother /><brother /></xml>", "例結果第 3 行（0 号文档留着 2 个 brother）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_REMOVENODE(913, "/xml/brother", 0), 2, "命中 2 且 doSetAll=0：不删、返回 2"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_REMOVENODE(999, "/x"), -1, "文档不存在=-1"
+FAILS += RESULT
+XML_DOCUMENT "e09rn", "<xml><brother/><brother/><sister/></xml>"
+CALL ASSERT_EQ, XML_REMOVENODE_BYNAME("e09rn", "/xml/brother", 1), 2, "XML_REMOVENODE_BYNAME=2"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR("e09rn"), "<xml><sister /></xml>", "效果同整数 id 形态"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 8. XML_REPLACE / _BYNAME —— 2 参整文档 / 3 参单节点
+;    判定口径：XML_REPLACE の「結果」块（1 -> <xml><boy /></xml> / 1 -> <xml><girl /></xml>）
+;-------------------------------------------------------------
+XML_DOCUMENT 915, "<xml/>"
+CALL ASSERT_EQ, XML_REPLACE(915, "<xml><boy/></xml>"), 1, "XML_REPLACE 2 参：整文档替换=1（例：1 -> <xml><boy /></xml>）"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(915), "<xml><boy /></xml>", "例結果第 1 行"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_REPLACE(915, "/xml/boy", "<girl/>"), 1, "3 参：替换命中的节点=1（例：1 -> <xml><girl /></xml>）"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(915), "<xml><girl /></xml>", "例結果第 2 行"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_REPLACE(915, "/xml/zz", "<x/>"), 0, "未命中=0（API：失敗した場合 0）"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_REPLACE(999, "<xml/>"), -1, "2 参形态、文档不存在=-1"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_REPLACE(999, "/x", "<y/>"), -1, "3 参形态、文档不存在=-1"
+FAILS += RESULT
+XML_DOCUMENT "e09rp", "<xml><boy/></xml>"
+CALL ASSERT_EQ, XML_REPLACE_BYNAME("e09rp", "/xml/boy", "<girl/>"), 1, "XML_REPLACE_BYNAME=1"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR("e09rp"), "<xml><girl /></xml>", "效果同整数 id 形态"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_REPLACE_BYNAME("e09missing", "/x", "<y/>"), -1, "XML_REPLACE_BYNAME 名字不存在=-1"
+FAILS += RESULT
+
+DRAWLINE
+PRINTL == 场景9：DT_* 文档语义 ==
+DRAWLINE
+
+;-------------------------------------------------------------
+; 9. DT_CREATE / DT_EXIST / DT_RELEASE / DT_CLEAR / DT_NOCASE
+;    判定口径：DT_MANAGE の「結果」块 + API 正文
+;-------------------------------------------------------------
+CALL ASSERT_EQ, DT_EXIST("e09db"), 0, "DT_EXIST 未建=0（DT_MANAGE 例：DataTable「db」の存否：0）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CREATE("e09db"), 1, "DT_CREATE=1（例：成功した）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CREATE("e09db"), 0, "DT_CREATE 重名=0（例：すでに存在している）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_EXIST("e09db"), 1, "DT_EXIST 已建=1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_LENGTH("e09db"), 1, "新建表自带隐式 id 列（DT_MANAGE 注意：自動的に列 id が追加）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_LENGTH("e09db"), 0, "新建表 0 行"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CLEAR("e09none"), -1, "DT_CLEAR 表不存在=-1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_NOCASE("e09none", 1), -1, "DT_NOCASE 表不存在=-1"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 10. DT_COLUMN_ADD / EXIST / LENGTH / NAMES / REMOVE / OPTIONS
+;     判定口径：DT_COLUMN の「結果」块 + API 本文（型番号 1..5）
+;-------------------------------------------------------------
+CALL ASSERT_EQ, DT_COLUMN_ADD("e09db", "name"), 1, "DT_COLUMN_ADD 省略 type=字符串列，成功 1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_EXIST("e09db", "name"), 5, "DT_COLUMN_EXIST 返回类型码 5=string（API：型に当たる数値）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_ADD("e09db", "height", "int16"), 1, "DT_COLUMN_ADD int16 列=1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_EXIST("e09db", "height"), 2, "类型码 2=int16"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_ADD("e09db", "age", "int16"), 1, "DT_COLUMN_ADD age=1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_ADD("e09db", "level", 3), 1, "type 也能写数字码 3=int32（API：3(整数)/int32）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_EXIST("e09db", "level"), 3, "数字码写进去仍是 3"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_ADD("e09db", "name"), 0, "重名列=0（API：すでに存在している場合 0）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_ADD("e09db", "f", "float"), 0, "未知类型名=0（文档只列 5 种；本移植口径）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_LENGTH("e09db"), 5, "列数 5 = id+name+height+age+level"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_EXIST("e09db", "zzz"), 0, "列不存在=0"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_EXIST("e09none", "name"), -1, "表不存在=-1（本移植口径；文档只说「存在なら型の数値」）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_ADD("e09none", "c"), -1, "表不存在建列=-1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_NAMES("e09db"), 5, "DT_COLUMN_NAMES 返回列数"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "id", "第 0 个列名是 id（例：列の名前：id name height age）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:1, "name", "第 1 个列名 name"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:4, "level", "第 4 个列名 level（顺序 = 建列顺序）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_NAMES("e09db", S9NAMES), 5, "ref 数组形态也返回列数"
+FAILS += RESULT
+CALL ASSERT_SEQ, S9NAMES:2, "height", "ref 数组第 3 个是 height"
+FAILS += RESULT
+; DT_COLUMN_OPTIONS：文档写法 `DEFAULT, 5` 在本移植不可解析（进缺口表），
+; 这里用本移植要求的 `DEFAULT = 5` 形态验证 DEFAULT 的**效果**。
+DT_COLUMN_OPTIONS "e09db", "age", DEFAULT = 5
+CALL ASSERT_EQ, DT_COLUMN_EXIST("e09db", "age"), 2, "DT_COLUMN_OPTIONS 不改列类型"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_REMOVE("e09db", "level"), 1, "DT_COLUMN_REMOVE=1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_LENGTH("e09db"), 4, "删 level 后 4 列（与 DT_MANAGE 例的 4 列一致）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_EXIST("e09db", "level"), 0, "删掉的列=0"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_REMOVE("e09db", "level"), 0, "再删同一个=0（未命中）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_REMOVE("e09db", "id"), 0, "id 列不可删（DT_COLUMN 注意）=0"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_REMOVE("e09none", "x"), -1, "表不存在=-1"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 11. DT_ROW_ADD / DT_ROW_SET / DT_ROW_REMOVE / DT_ROW_LENGTH
+;     判定口径：DT_ROW / DT_CELL の「結果」块
+;-------------------------------------------------------------
+S9ID = DT_ROW_ADD("e09db", "name", "Name1", "age", 11, "height", 132)
+S9RID = S9ID
+CALL ASSERT_TRUE, S9ID > 0, "DT_ROW_ADD 返回行 id（正整数时间点；API：行の列 id の値を返す）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_LENGTH("e09db"), 1, "DT_ROW_LENGTH=1（DT_ROW 例：行数：5 的前一步）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("e09db", 0, "age"), 11, "DT_CELL_GET 按行下标（0 起）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("e09db", 0, "height"), 132, "高度 132（DT_ROW 例：身長：132）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("e09db", S9RID, "age", 1), 11, "asId=1：第 2 参当 id 用（DT_CELL API）"
+FAILS += RESULT
+CALL ASSERT_SEQ, DT_CELL_GETS("e09db", S9RID, "name", 1), "Name1", "DT_CELL_GETS asId=1"
+FAILS += RESULT
+DT_ROW_ADD "e09db", "name", "Name2", "height", 164
+CALL ASSERT_EQ, DT_CELL_GET("e09db", 1, "age"), 5, "没给 age 的行取 DT_COLUMN_OPTIONS 的 DEFAULT=5（DT_COLUMN 例：Name2の年齢は5）"
+FAILS += RESULT
+DT_ROW_ADD "e09db", "name", "Name3", "age", 18, "height", 159
+DT_ROW_ADD "e09db", "name", "Name4", "age", 33, "height", 180
+DT_ROW_ADD "e09db", "name", "Name5", "age", 18, "height", 172
+CALL ASSERT_EQ, DT_ROW_LENGTH("e09db"), 5, "DT_ROW_LENGTH=5（DT_MANAGE 例：5行ｘ4列）"
+FAILS += RESULT
+CALL ASSERT_SEQ, DT_CELL_GETS("e09db", 3, "name"), "Name4", "第 4 行 name=Name4"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_ADD("e09none", "x", 1), -1, "DT_ROW_ADD 表不存在=-1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_ADD("e09db", "nope", 1), 0, "未知列=0（文档未规定；本移植口径）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_LENGTH("e09db"), 5, "失败的 DT_ROW_ADD 不加行"
+FAILS += RESULT
+
+; DT_ROW_SET：成对形态 / 数组形态，返回「編集した値の数」
+CALL ASSERT_EQ, DT_ROW_SET("e09db", S9RID, "age", 0, "height", 50), 2, "DT_ROW_SET 成对形态返回写入个数 2（DT_ROW 例：年齢：0 身長：50）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("e09db", 0, "age"), 0, "第 1 行 age 变 0"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("e09db", 0, "height"), 50, "第 1 行 height 变 50"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_SET("e09db", S9RID, S9COLS, S9VALS, 2), 2, "DT_ROW_SET 数组形态也返回 2"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("e09db", 0, "age"), 11, "数组形态把 age 写回 11"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("e09db", 0, "height"), 132, "数组形态把 height 写回 132"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_LENGTH("e09db"), 5, "DT_ROW_SET 不改行数"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_SET("e09none", 1, "age", 1), -1, "表不存在=-1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_SET("e09db", 987654321, "age", 1), -2, "id 不存在=-2（文档未规定；本移植口径）"
+FAILS += RESULT
+
+; DT_ROW_ADD 的数组形态（4 参：表名、列名数组、值数组、个数）
+DT_CREATE "e09arr"
+DT_COLUMN_ADD "e09arr", "age", "int16"
+DT_COLUMN_ADD "e09arr", "height", "int16"
+CALL ASSERT_TRUE, DT_ROW_ADD("e09arr", S9COLS, S9VALS, 2) > 0, "DT_ROW_ADD 数组形态返回新行 id（DT_ROW API b）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("e09arr", 0, "age"), 11, "数组形态写入 age=11"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("e09arr", 0, "height"), 132, "数组形态写入 height=132"
+FAILS += RESULT
+DT_ROW_ADD "e09arr", S9COLS, S9VALS, 1
+CALL ASSERT_EQ, DT_CELL_GET("e09arr", 1, "age"), 11, "count=1 只写第 1 对"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_ISNULL("e09arr", 1, "height"), 1, "count=1 时第 2 对没写 → 空值"
+FAILS += RESULT
+
+; DT_ROW_REMOVE：单个 id / id 数组，返回删除行数
+DT_CREATE "e09del"
+DT_COLUMN_ADD "e09del", "v", "int16"
+S9ID = DT_ROW_ADD("e09del", "v", 1)
+DT_ROW_ADD "e09del", "v", 2
+DT_ROW_ADD "e09del", "v", 3
+CALL ASSERT_EQ, DT_ROW_LENGTH("e09del"), 3, "准备 3 行"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_REMOVE("e09del", S9ID), 1, "DT_ROW_REMOVE 单个 id=1（API a：成功した場合 1）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_LENGTH("e09del"), 2, "删掉 1 行后 2 行"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_REMOVE("e09del", S9ID), 0, "同一个 id 再删=0（已不存在）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_REMOVE("e09none", 1), -1, "表不存在=-1"
+FAILS += RESULT
+DT_ROW_ADD "e09del", "v", 4
+S9IDS:0 = RESULT:0
+DT_ROW_ADD "e09del", "v", 5
+S9IDS:1 = RESULT:0
+CALL ASSERT_EQ, DT_ROW_LENGTH("e09del"), 4, "再补两行 = 4 行"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_REMOVE("e09del", S9IDS, 2), 2, "数组形态删 2 行（API b：削除した行の数を返す）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_LENGTH("e09del"), 2, "剩 2 行"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 12. DT_CELL_SET / DT_CELL_GET / DT_CELL_GETS / DT_CELL_ISNULL
+;     判定口径：DT_CELL API 正文的返回值表
+;-------------------------------------------------------------
+CALL ASSERT_EQ, DT_CELL_SET("e09db", 0, "height", 140), 1, "DT_CELL_SET 成功=1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("e09db", 0, "height"), 140, "写进去读出来 140"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_SET("e09db", 0, "id", 7), 0, "写 id 列=0（DT_CELL：列 id に値を代入しようとした）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_SET("e09none", 0, "x", 1), -1, "表不存在=-1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_SET("e09db", 0, "age", "文字"), -2, "类型不符=-2（int16 列塞字符串）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_SET("e09db", 0, "age", 11), 1, "改回整数=1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_SET("e09db", 99, "age", 1), -3, "行不存在=-3"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_SET("e09db", 0, "nope", 1), -3, "列不存在=-3"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_SET("e09db", 2, "height"), 1, "省略 value = 写空值，仍算成功 1（DT_CELL 例）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_ISNULL("e09db", 2, "height"), 1, "第 3 行 height 现在是空き（DT_CELL 例：第1行の列heightの値は空き）"
+FAILS += RESULT
+CALL ASSERT_SEQ, DT_CELL_GETS("e09db", 2, "height"), "", "空值取字符串=空串（API：失敗した場合 空文字列）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("e09db", 2, "height"), 0, "空值取整数=0"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_ISNULL("e09db", 0, "height"), 0, "有值=0（API：空きではない）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_ISNULL("e09db", 0, "name"), 0, "字符串有值=0"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_ISNULL("e09none", 0, "x"), -1, "表不存在=-1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_ISNULL("e09db", 99, "age"), -2, "行不存在=-2"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_ISNULL("e09db", 0, "nope"), -2, "列不存在=-2"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("e09db", 0, "name"), 0, "字符串列取整数=0（本移植口径）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("e09db", 99, "age"), 0, "行越界取整数=0"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("e09none", 0, "age"), 0, "表不存在取整数=0"
+FAILS += RESULT
+CALL ASSERT_SEQ, DT_CELL_GETS("e09db", 99, "name"), "", "行越界取字符串=空串"
+FAILS += RESULT
+CALL ASSERT_SEQ, DT_CELL_GETS("e09none", 0, "name"), "", "表不存在取字符串=空串"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_SET("e09db", S9RID, "name", "Name1b", 1), 1, "DT_CELL_SET asId=1 写单元格=1"
+FAILS += RESULT
+CALL ASSERT_SEQ, DT_CELL_GETS("e09db", 0, "name"), "Name1b", "asId 写命中第 1 行"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 13. DT_SELECT —— filter + 多键排序 + ref 数组 + RESULT:1 起
+;     判定口径：DT_SELECT の「結果」块（Name5 / Name3 / Name2 / Name4 的顺序）
+;-------------------------------------------------------------
+DT_CREATE "e09sel"
+DT_COLUMN_ADD "e09sel", "name"
+DT_COLUMN_ADD "e09sel", "height", "int16"
+DT_COLUMN_ADD "e09sel", "age", "int16"
+DT_ROW_ADD "e09sel", "name", "Name1", "age", 11, "height", 132
+DT_ROW_ADD "e09sel", "name", "Name2", "age", 21, "height", 164
+DT_ROW_ADD "e09sel", "name", "Name3", "age", 18, "height", 159
+DT_ROW_ADD "e09sel", "name", "Name4", "age", 33, "height", 180
+DT_ROW_ADD "e09sel", "name", "Name5", "age", 18, "height", 172
+CALL ASSERT_EQ, DT_SELECT("e09sel", "age >= 18", "age ASC, height DESC", S9IDX), 4, "DT_SELECT 命中 4 行（例：18以上の人 4 行）"
+FAILS += RESULT
+CALL ASSERT_SEQ, DT_CELL_GETS("e09sel", S9IDX:0, "name", 1), "Name5", "排序第 1 行 Name5（18,172）"
+FAILS += RESULT
+CALL ASSERT_SEQ, DT_CELL_GETS("e09sel", S9IDX:1, "name", 1), "Name3", "排序第 2 行 Name3（18,159）"
+FAILS += RESULT
+CALL ASSERT_SEQ, DT_CELL_GETS("e09sel", S9IDX:2, "name", 1), "Name2", "排序第 3 行 Name2（21）"
+FAILS += RESULT
+CALL ASSERT_SEQ, DT_CELL_GETS("e09sel", S9IDX:3, "name", 1), "Name4", "排序第 4 行 Name4（33）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_SELECT("e09sel"), 5, "省略 filter = 全部行（API：すべての行にあたる）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_SELECT("e09sel", "age < 20"), 3, "age<20 命中 3（11/18/18）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_SELECT("e09sel", "name = 'Name3'"), 1, "等值过滤命中 1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_SELECT("e09sel", "age > 100"), 0, "无命中=0"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_SELECT("e09sel", "age >= 18", "height DESC", S9IDX), 4, "只按 height DESC 排序仍 4 行"
+FAILS += RESULT
+CALL ASSERT_SEQ, DT_CELL_GETS("e09sel", S9IDX:0, "name", 1), "Name4", "height DESC 第 1 行 Name4（180）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_SELECT("e09none"), -1, "表不存在=-1"
+FAILS += RESULT
+DT_SELECT "e09sel", "age >= 18"
+S9N = RESULT:0
+S9ID = RESULT:1
+CALL ASSERT_EQ, S9N, 4, "命令形态：命中 4 行（age>=18 = Name2..Name5），RESULT:0=个数（文档只说 RESULT:1 起；RESULT:0 属本移植口径）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_SELECT("e09sel", "name = 'Name2'", "", S9IDX), 1, "命中表序第一个匹配行 Name2 取它的 id"
+FAILS += RESULT
+CALL ASSERT_EQ, S9ID, S9IDX:0, "RESULT:1 = 第 1 个命中行的 id（API：RESULT:1 から順次代入；无 sort 时按表序）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 14. DT_NOCASE —— 返回值面（对 DT_SELECT 的影响见缺口表）
+;-------------------------------------------------------------
+DT_CREATE "e09nc"
+DT_COLUMN_ADD "e09nc", "name"
+DT_ROW_ADD "e09nc", "name", "Name1"
+DT_ROW_ADD "e09nc", "name", "Name2"
+CALL ASSERT_EQ, DT_SELECT("e09nc", "name LIKE 'n%'"), 0, "区分大小写时 LIKE 'n%' 命中 0（DT_MANAGE 例第 5 行：0）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_NOCASE("e09nc", 1), 1, "DT_NOCASE(...,1)=1（API：1 を返す）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_NOCASE("e09nc", 0), 1, "DT_NOCASE(...,0) 也=1（ignoreCase=0 → 不忽略）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 15. DT_TOXML / DT_FROMXML —— 形状 + 往返
+;     判定口径：DT_SERIALIZATION API（データ XML 返回值、schema 走第 2 参/RESULTS:1）
+;-------------------------------------------------------------
+DT_CREATE "e09ser"
+DT_COLUMN_ADD "e09ser", "name"
+DT_COLUMN_ADD "e09ser", "height", "int16"
+DT_COLUMN_ADD "e09ser", "age", "int16"
+DT_ROW_ADD "e09ser", "name", "Name1", "age", 11, "height", 132
+S9DAT '= DT_TOXML("e09ser", S9SCHEMA)
+CALL ASSERT_TRUE, STRFIND(S9DAT, "<DocumentElement>", 1) > 0, "DT_TOXML 返回数据 XML（根 DocumentElement）"
+FAILS += RESULT
+CALL ASSERT_TRUE, STRFIND(S9DAT, "<name>Name1</name>", 1) > 0, "数据 XML 含单元格 <name>Name1</name>"
+FAILS += RESULT
+CALL ASSERT_TRUE, STRFIND(S9SCHEMA:0, "xs:schema", 1) > 0, "第 2 参（schemaOutput）拿到架构 XML"
+FAILS += RESULT
+CALL ASSERT_TRUE, STRFIND(S9SCHEMA:0, "xs:short", 1) > 0, "int16 列在架构里是 xs:short"
+FAILS += RESULT
+CALL ASSERT_TRUE, STRFIND(S9SCHEMA:0, "xs:string", 1) > 0, "字符串列在架构里是 xs:string"
+FAILS += RESULT
+CALL ASSERT_TRUE, STRFIND(DT_TOXML("e09ser"), "DocumentElement", 1) > 0, "省略第 2 参也返回数据 XML"
+FAILS += RESULT
+CALL ASSERT_TRUE, STRFIND(RESULTS:1, "xs:schema", 1) > 0, "省略第 2 参时架构写 RESULTS:1（API：省略した場合 RESULTS:1）"
+FAILS += RESULT
+CALL ASSERT_SEQ, DT_TOXML("e09none"), "", "表不存在=空串（文档未规定；本移植口径）"
+FAILS += RESULT
+DT_RELEASE "e09ser"
+CALL ASSERT_EQ, DT_EXIST("e09ser"), 0, "DT_RELEASE 后表不存在"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_FROMXML("e09ser", S9SCHEMA:0, S9DAT), 1, "DT_FROMXML 用 schema+data 重建=1（API：成功した場合 1）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_LENGTH("e09ser"), 1, "往返后 1 行"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_LENGTH("e09ser"), 4, "往返后 4 列（id 由架构里的 id 列恢复）"
+FAILS += RESULT
+CALL ASSERT_SEQ, DT_CELL_GETS("e09ser", 0, "name"), "Name1", "往返后 name=Name1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("e09ser", 0, "age"), 11, "往返后 age=11（DT_SERIALIZATION 例：Name1の年齢は11）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CELL_GET("e09ser", 0, "height"), 132, "往返后 height=132"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_FROMXML("e09bad", "<a/>", "<b/>"), 0, "架构根不是 xs:schema → 0"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CLEAR("e09ser"), 1, "DT_CLEAR=1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_LENGTH("e09ser"), 0, "DT_CLEAR 清空所有行"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_LENGTH("e09ser"), 4, "DT_CLEAR 不动列（DT_MANAGE：列の設定は変化しない）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_RELEASE("e09ser"), 1, "DT_RELEASE=1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_RELEASE("e09ser"), 1, "DT_RELEASE 恒返回 1（DT_MANAGE 戻り値 1）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_ROW_LENGTH("e09ser"), -1, "释放后 DT_ROW_LENGTH=-1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_LENGTH("e09ser"), -1, "释放后 DT_COLUMN_LENGTH=-1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_CLEAR("e09ser"), -1, "释放后 DT_CLEAR=-1"
+FAILS += RESULT
+
+; 断言条数：0 条说明场景被跳过（比「没失败」更值得警惕）
+CALL ASSERT_TRUE, TEST_ASSERT_COUNT >= 240, "本场景断言条数 >= 240（下面打印实际条数）"
+FAILS += RESULT
+PRINTFORML 断言条数 TEST_ASSERT_COUNT = {TEST_ASSERT_COUNT}
+
+CALL TEST_SUMMARY, FAILS
+RETURN FAILS

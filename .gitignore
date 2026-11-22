@@ -71,3 +71,10 @@ thoughts/
 
 # 本地游戏：无名深潜（era 游戏数据，不入库）
 无名深潜/
+
+# ---- test/example_ext 的运行期产物 ----
+# 场景 6/10 与 SQL 族会落盘连接文件、场景 10 会导出 XML 到 plugins/。
+# sav/sql/EXT_DB.db 是入库的空占位（保住目录结构），其余一律不追。
+test/example_ext/sav/sql/*.db
+!test/example_ext/sav/sql/EXT_DB.db
+test/example_ext/plugins/p10_*.xml

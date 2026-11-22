@@ -1,0 +1,303 @@
+; 场景 12: 元信息 / 反射 / 控制流 —— 文档示例的语义补全
+;
+; 覆盖的名字（文档页在 test/扩展/emuera.sk.doc/docs/Reference/ 下）：
+;   EXISTFUNCTION.md   EXISTFUNCTION
+;   EXISTVAR.md        EXISTVAR
+;   ISDEFINED.md       ISDEFINED
+;   GETSETVAR.md       GETVAR  GETVARS  SETVAR（GETVARF 见缺口表）
+;   VARSETEX.md        VARSETEX（文档例的形态见缺口表）
+;   GETDOINGFUNCTION.md GETDOINGFUNCTION
+;   GETPLATFORM.md     GETPLATFORM
+;   ENUMFILES.md       ENUMFILES
+;   CLEARMEMORY.md     CLEARMEMORY
+;   UPDATECHECK.md     UPDATECHECK
+;   GETDISPLAYLINE.md  GETDISPLAYLINE
+;   TRYCALLF.md        TRYCALLF
+;   TRYCALLFORMF.md    TRYCALLFORMF
+;
+; 未覆盖、只登记进 test/data/扩展/场景缺口_12_META.tsv 的名字：
+;   EVAL / EVALF / EVALS           装载期「未定义的函数」，三个都没实现；
+;   CALLSTR / TRYCALLSTR / TRYCCALLSTR / TRYCJUMPSTR
+;                                  装载期「未识别的指令」（整行作废）；
+;   JUMPSTR / TRYJUMPSTR           **更坏**：被 JUMP/TRYJUMP 前缀启发式放行，
+;                                  装载期不报，运行期整行被忽略并留痕；
+;   GETVARF                        Float 存储：私有浮点初值/赋值都不生效
+;                                  （见场景 07 缺口表），没有可断言的值；
+;   EXISTSIMAGELAYER / GETLINEY    未实现（SETIMAGELAYER 族整体缺失）；
+;   GETCSVNOBYNAME / …CALLNAME / …NICKNAME / …MASTERNAME
+;                                  未实现；本目录 CSV 也没有角色表夹具；
+;   ERDNAME                        实现存在但需要 .ERD 夹具（本场景不能写夹具）；
+;   SOUNDCONTROL                   未实现（同页 BGMCONTROL/GETSOUNDORBGMINFO
+;                                  已是场景 06 的登记范围）；
+;   INPUTANY                       运行期阻塞等输入，会吃掉驱动脚本的输入；
+;   FORCE_BEGIN / FORCE_QUIT_AND_RESTART
+;                                  接管/重启系统状态机，场景内不可断言。
+;
+; 判定口径（与文档逐条对齐）：
+;   · EXISTFUNCTION：通常関数=1 / #FUNCTION=2 / #FUNCTIONS=3 / 未定義=0；
+;     第 2 引数（大小文字無視）走的是 C# 的 GetNonEventLabel，**两者结果集合相同**
+;     （本文件的第 7/8 条正是这两条路的对照）；
+;   · EXISTVAR：setbit 1=整数 / 2=文字列 / 4=定数 / 8=2次元 / 16=3次元；
+;     名字**带下标**时 C# 查不到 → 0（本文件显式断言这一条）；
+;   · ISDEFINED 只认 #DEFINE 宏（变量不算），大小写不敏感（C# 默认比较）；
+;   · GETVAR/GETVARS/SETVAR 的 varName 是**运行期重新解析的变量项**，可带下标；
+;   · TRYCALLF/TRYCALLFORMF 与 CALLF/CALLFORMF 同形，但 **RETURNF 的返回值丢弃**
+;     ——本文件用被调函数改写 RESULT 的方式证明「函数跑了、但 RETURNF 没落到 RESULT」；
+;   · ENUMFILES 的 RESULTS 是**相对游戏目录**的路径（本移植用 '/' 分隔，文档例写 '\'），
+;     option≠0 递归；`..` 无效（本移植返回 -1，文档未规定返回值）；
+;   · CLEARMEMORY 返回释放的字节数（文档例的 840MB 是 1 万空角色的规模效应，
+;     本场景只断言「非负」）；
+;   · UPDATECHECK：GameBase.csv 没有「バージョン情報URL」→ 按文档「失敗時 RESULT=3」。
+;
+; 本移植与文档的口径差（不进断言，见缺口表）：
+;   · GETDISPLAYLINE 只读**已提交帧**的显示行：场景执行中自己 PRINTL 的行还没
+;     提交，因此读不到；负索引（Skia 的 -1=最后一行）也未实现，返回空串；
+;   · #DIMF 私有浮点初值不生效，导致 GETVARF 无从取证；
+;   · VARSETEX 本身可用（本文件断言 1D 区间/全维/2D 三种形态），但文档例的
+;     `#DIM i` / `#DIM j` / DEFINE.ERH 里那两个数组在本目录没有对应声明方。
+@EXAMPLE_EXT_SCENE_12
+#DIM FAILS
+#DIM ARR = 1,2,3,4,5,6
+#DIM ARR6 = 1,2,3,4,5,6
+#DIM ARR2D, 3, 4
+#DIMS LOCS = "Cat1","Cat2","Cat3"
+#DIM CONST PCONST = 5
+
+PRINTL == 场景12：元信息 / 反射 / 控制流 ==
+DRAWLINE
+
+;-------------------------------------------------------------
+; 1. EXISTFUNCTION —— 1=通常関数 / 2=#FUNCTION / 3=#FUNCTIONS / 0=未定義
+;    文档例：TEST1=1 / TEST2=2 / TEST3=3 / SYSTEM_TITLE=1 / SHOP=0
+;-------------------------------------------------------------
+CALL ASSERT_EQ, EXISTFUNCTION("EXAMPLE_EXT_SCENE_12"), 1, @"EXISTFUNCTION(场景自身)=1（通常関数，文档結果 1）"
+FAILS += RESULT
+CALL ASSERT_EQ, EXISTFUNCTION("META_FN_INT"), 2, @"EXISTFUNCTION(#FUNCTION)=2（文档 TEST2=2）"
+FAILS += RESULT
+CALL ASSERT_EQ, EXISTFUNCTION("META_FN_STR"), 3, @"EXISTFUNCTION(#FUNCTIONS)=3（文档 TEST3=3）"
+FAILS += RESULT
+CALL ASSERT_EQ, EXISTFUNCTION("SYSTEM_TITLE"), 1, @"EXISTFUNCTION(SYSTEM_TITLE)=1（ERB 内記述あり，文档結果 1）"
+FAILS += RESULT
+CALL ASSERT_EQ, EXISTFUNCTION("SHOP"), 0, @"EXISTFUNCTION(SHOP)=0（ERB 未記述のシステム関数，文档結果 0）"
+FAILS += RESULT
+CALL ASSERT_EQ, EXISTFUNCTION("NOSUCHFNXYZ"), 0, @"EXISTFUNCTION(不存在名)=0"
+FAILS += RESULT
+; 第 2 引数（大小文字無視）：省略与 =1 走 C# 的两条路，结果集合相同
+CALL ASSERT_EQ, EXISTFUNCTION("meta_fn_int"), 2, @"EXISTFUNCTION(小写名,省略第2引数)=2（默认大小文字無視）"
+FAILS += RESULT
+CALL ASSERT_EQ, EXISTFUNCTION("META_FN_INT", 1), 2, @"EXISTFUNCTION(大写名,1)=2（第2引数路径同结果）"
+FAILS += RESULT
+CALL ASSERT_EQ, EXISTFUNCTION("Meta_Fn_Str", 0), 3, @"EXISTFUNCTION(大小混写,0)=3"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 2. GETDOINGFUNCTION —— 現在実行中の関数ラベル名
+;    文档例：@EVENTSHOP 内で %GETDOINGFUNCTION% -> EVENTSHOP
+;-------------------------------------------------------------
+CALL ASSERT_SEQ, GETDOINGFUNCTION(), "EXAMPLE_EXT_SCENE_12", @"GETDOINGFUNCTION()=场景函数名（文档例返回所在函数名）"
+FAILS += RESULT
+CALL ASSERT_SEQ, META_DOING(), "META_DOING", @"被调 #FUNCTIONS 内部 GETDOINGFUNCTION()=META_DOING（随帧切换）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 3. ISDEFINED —— macroName 是 #DEFINE 宏名（不含变量）
+;    文档例：体力/気力=1、攻撃力=0
+;-------------------------------------------------------------
+CALL ASSERT_EQ, ISDEFINED("EXT_MAC_ONE"), 1, @"ISDEFINED(EXT_HEADER 的 #DEFINE EXT_MAC_ONE)=1（文档結果 1）"
+FAILS += RESULT
+CALL ASSERT_EQ, ISDEFINED("EXT_MAC_TWO"), 1, @"ISDEFINED(带参宏 #DEFINE EXT_MAC_TWO(x))=1（宏表含带参宏）"
+FAILS += RESULT
+CALL ASSERT_EQ, ISDEFINED("NO_SUCH_MACRO"), 0, @"ISDEFINED(未定義宏)=0（文档結果 0）"
+FAILS += RESULT
+CALL ASSERT_EQ, ISDEFINED("ARR"), 0, @"ISDEFINED(变量名)=0（文档：マクロのみ）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 4. EXISTVAR —— setbit 1=int / 2=str / 4=const / 8=2D / 16=3D
+;    文档例：2次元整数配列=9、int 定数配列=5、文字列=2、無し=0
+;-------------------------------------------------------------
+CALL ASSERT_EQ, EXISTVAR("RESULT"), 1, @"EXISTVAR(RESULT)=1（系统整数型变量）"
+FAILS += RESULT
+CALL ASSERT_EQ, EXISTVAR("RESULTS"), 2, @"EXISTVAR(RESULTS)=2（系统文字列型变量）"
+FAILS += RESULT
+CALL ASSERT_EQ, EXISTVAR("ARR"), 1, @"EXISTVAR(私有 1D 整数数组)=1"
+FAILS += RESULT
+CALL ASSERT_EQ, EXISTVAR("ARR2D"), 9, @"EXISTVAR(私有 2D 整数数组)=9（1|8，文档結果 9）"
+FAILS += RESULT
+CALL ASSERT_EQ, EXISTVAR("LOCS"), 2, @"EXISTVAR(私有 1D 文字列数组)=2（文档結果 2）"
+FAILS += RESULT
+CALL ASSERT_EQ, EXISTVAR("PCONST"), 5, @"EXISTVAR(整数定数)=5（1|4，文档結果 5）"
+FAILS += RESULT
+CALL ASSERT_EQ, EXISTVAR("CFLAG"), 1, @"EXISTVAR(CFLAG)=1（角色变量不升维：1D 元素）"
+FAILS += RESULT
+CALL ASSERT_EQ, EXISTVAR("CDFLAG"), 9, @"EXISTVAR(CDFLAG)=9（元素维数 2 → 1|8）"
+FAILS += RESULT
+CALL ASSERT_EQ, EXISTVAR("NOSUCHVAR"), 0, @"EXISTVAR(不存在)=0（文档結果 0）"
+FAILS += RESULT
+CALL ASSERT_EQ, EXISTVAR("ARR:1"), 0, @"EXISTVAR(带下标名)=0（C# 字典键是裸名，带下标查不到）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 5. GETVAR / GETVARS / SETVAR —— varName 是运行期解析的变量项（可带下标）
+;    文档例：{GETVAR("整数型変数")}=10、%GETVARS("ローカル文字列")%=local
+;-------------------------------------------------------------
+RESULT = 77
+CALL ASSERT_EQ, GETVAR("RESULT"), 77, @"GETVAR(RESULT)=77（文档例：读整数型变量的值）"
+FAILS += RESULT
+CALL ASSERT_EQ, GETVAR("ARR:3"), 4, @"GETVAR(ARR:3)=4（带下标的变量项也能解析）"
+FAILS += RESULT
+CALL ASSERT_EQ, GETVAR("FLAG"), 0, @"GETVAR(FLAG)=0（系统整数变量，初值 0）"
+FAILS += RESULT
+CALL ASSERT_SEQ, GETVARS("LOCS:1"), "Cat2", @"GETVARS(私有字符串:1)=Cat2（文档例 local 同形）"
+FAILS += RESULT
+CALL ASSERT_EQ, SETVAR("RESULTS:0", "probe"), 1, @"先写入 RESULTS:0（字符串的 = 是代入，会把引号一起存）"
+FAILS += RESULT
+CALL ASSERT_SEQ, GETVARS("RESULTS"), "probe", @"GETVARS(RESULTS)=RESULTS:0（省略下标取元素 0）"
+FAILS += RESULT
+; SETVAR：写单个变量，返回 1；文档例 SETVAR "ローカル文字列", "Apple"
+CALL ASSERT_EQ, SETVAR("LOCS:2", "dog"), 1, @"SETVAR(私有字符串:2, dog)=1（文档戻り値 1）"
+FAILS += RESULT
+CALL ASSERT_SEQ, LOCS:2, "dog", @"SETVAR 之后 LOCS:2=dog（文档例 PRINTSL ローカル文字列 -> Apple）"
+FAILS += RESULT
+CALL ASSERT_EQ, SETVAR("ARR:0", 42), 1, @"SETVAR(私有整数:0,42)=1"
+FAILS += RESULT
+CALL ASSERT_EQ, ARR:0, 42, @"SETVAR 之后 ARR:0=42（写回读得出）"
+FAILS += RESULT
+CALL ASSERT_EQ, SETVAR("FLAG:1", 63), 1, @"SETVAR(系统整数 FLAG:1,63)=1（系统变量同样可按名写）"
+FAILS += RESULT
+CALL ASSERT_EQ, FLAG:1, 63, @"SETVAR 之后 FLAG:1=63（写回读得出）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 6. VARSETEX —— 按变量名整段赋值
+;    文档：1D 的 setAllDim 无所谓；省略 to 则到末位；省略 setAllDim 则所有维都写
+;    文档結果：整数配列（1,2,3,4,5,6）+ VARSETEX "整数配列", -1, 0, 3, 5 -> 1 2 3 -1 -1 6
+;-------------------------------------------------------------
+VARSETEX "ARR6", -1, 0, 3, 5
+CALL ASSERT_EQ, ARR6:0, 1, @"VARSETEX 区间前段不动：ARR6:0=1（文档結果 1 2 3 -1 -1 6）"
+FAILS += RESULT
+CALL ASSERT_EQ, ARR6:2, 3, @"VARSETEX 区间前段不动：ARR6:2=3"
+FAILS += RESULT
+CALL ASSERT_EQ, ARR6:3, -1, @"VARSETEX [from,to)=[3,5) 写入：ARR6:3=-1"
+FAILS += RESULT
+CALL ASSERT_EQ, ARR6:4, -1, @"VARSETEX [3,5) 写入：ARR6:4=-1"
+FAILS += RESULT
+CALL ASSERT_EQ, ARR6:5, 6, @"VARSETEX to 之后不动：ARR6:5=6"
+FAILS += RESULT
+; 文档例：VARSETEX "ローカル文字列", "dog" -> dog dog dog
+VARSETEX "LOCS", "dog"
+CALL ASSERT_SEQ, LOCS:0, "dog", @"VARSETEX 省略 from/to/setAllDim：LOCS:0=dog（文档結果 dog dog dog）"
+FAILS += RESULT
+CALL ASSERT_SEQ, LOCS:2, "dog", @"VARSETEX 省略范围：LOCS:2=dog"
+FAILS += RESULT
+; 文档例最后一段：省略 setAllDim 时对 2D 的**所有**维都写
+VARSETEX "ARR2D", 7
+CALL ASSERT_EQ, ARR2D:0:0, 7, @"VARSETEX(2D,省略 setAllDim)：全部元素=7 —— ARR2D:0:0"
+FAILS += RESULT
+CALL ASSERT_EQ, ARR2D:2:3, 7, @"VARSETEX(2D)：ARR2D:2:3 也被写"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 7. GETPLATFORM —— 0=Windows 1=Android 2=iOS 3=macOS 4=Linux 5=Unknown
+;    本测试目录在 Linux 上跑 → 4
+;-------------------------------------------------------------
+CALL ASSERT_TRUE, GETPLATFORM() >= 0 && GETPLATFORM() <= 5, @"GETPLATFORM() 落在文档表的 0..5"
+FAILS += RESULT
+CALL ASSERT_EQ, GETPLATFORM(), 4, @"GETPLATFORM()=4（Linux 分支；文档表 4=Linux）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 8. ENUMFILES —— 匹配文件写 RESULTS，返回个数；option≠0 递归
+;    文档：RESULTS 是「相対パス」、`..` は無効
+;-------------------------------------------------------------
+CALL ASSERT_EQ, ENUMFILES("CSV"), 2, @"ENUMFILES(CSV)=2（GameBase.csv + _default.config，不递归）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "CSV/GameBase.csv", @"RESULTS:0=CSV/GameBase.csv（相对游戏目录；本移植用 '/'）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:1, "CSV/_default.config", @"RESULTS:1=CSV/_default.config（文件名字典序）"
+FAILS += RESULT
+CALL ASSERT_EQ, ENUMFILES("CSV", "*.csv"), 1, @"ENUMFILES(CSV, *.csv)=1（pattern 过滤）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "CSV/GameBase.csv", @"pattern 过滤后 RESULTS:0 仍是 GameBase.csv"
+FAILS += RESULT
+CALL ASSERT_EQ, ENUMFILES("ERB", "*.ERH"), 1, @"ENUMFILES(ERB, *.ERH)=1（只有 EXT_HEADER.ERH）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "ERB/EXT_HEADER.ERH", @"RESULTS:0=ERB/EXT_HEADER.ERH（子目录名同样相对）"
+FAILS += RESULT
+CALL ASSERT_EQ, ENUMFILES("sav"), 0, @"ENUMFILES(sav)=0（option 默认 0：不搜子目录）"
+FAILS += RESULT
+CALL ASSERT_TRUE, ENUMFILES("sav", "*", 1) >= ENUMFILES("sav", "*", 0) + 1, @"ENUMFILES(sav,*,1) 递归到 sav/sql/（绝对数随运行产物变化，只断言递归多出文件）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "sav/sql/EXT_DB.db", @"递归命中 RESULTS:0=sav/sql/EXT_DB.db（文档例的 csv\Chara\Chara001.csv 同形）"
+FAILS += RESULT
+CALL ASSERT_EQ, ENUMFILES("../x"), -1, @"ENUMFILES(../x)=-1（文档：.. は無効；文档未规定返回值，实测 -1）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 9. CLEARMEMORY —— 解放したメモリ量（byte）
+;    文档例 840MB 是 1 万 CHARACTER 的规模效应，这里只断言「非负」
+;-------------------------------------------------------------
+CALL ASSERT_TRUE, CLEARMEMORY() >= 0, @"CLEARMEMORY() >= 0（返回释放的字节数）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 10. UPDATECHECK —— GameBase.csv 无「バージョン情報URL」→ 失敗時 RESULT=3
+;-------------------------------------------------------------
+UPDATECHECK
+CALL ASSERT_EQ, RESULT, 3, @"UPDATECHECK 失败 -> RESULT=3（文档：何らかの理由で失敗した場合 3）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 11. GETDISPLAYLINE —— 表示済み行の内容（0 起算）
+;     场景执行中自己 PRINTL 的行还没提交到显示缓冲，故只断言**上一帧**的行
+;-------------------------------------------------------------
+CALL ASSERT_SEQ, SUBSTRINGU(GETDISPLAYLINE(0), 0, 6), "------", @"GETDISPLAYLINE(0) 首行是标题 DRAWLINE（'------' 前缀）"
+FAILS += RESULT
+CALL ASSERT_SEQ, GETDISPLAYLINE(999), "", @"GETDISPLAYLINE(越界)=空串（文档：範囲外は空文字列）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 12. TRYCALLF / TRYCALLFORMF —— CALLF 的 TRY 版，**RETURNF 的返回值丢弃**
+;     证明方式：被调函数改写 RESULT（=1234），RETURNF 99 不该落到 RESULT
+;-------------------------------------------------------------
+RESULT = 7
+TRYCALLF NOSUCHFNXYZ
+CALL ASSERT_EQ, RESULT, 7, @"TRYCALLF(不存在函数) 静默跳过：RESULT 保持 7（文档：無くてもエラーにならない）"
+FAILS += RESULT
+TRYCALLF META_FN_INT
+CALL ASSERT_EQ, RESULT, 1234, @"TRYCALLF(存在函数) 真的执行了（函数内改写 RESULT=1234）"
+FAILS += RESULT
+CALL ASSERT_TRUE, RESULT != 99, @"TRYCALLF 的 RETURNF 99 被丢弃（文档：返り値は破棄される）"
+FAILS += RESULT
+RESULT = 7
+TRYCALLFORMF META_FN_{1}
+CALL ASSERT_EQ, RESULT, 4321, @"TRYCALLFORMF 按格式化名调用 META_FN_1（函数内改写 RESULT=4321）"
+FAILS += RESULT
+RESULT = 7
+TRYCALLFORMF META_GONE_{9}
+CALL ASSERT_EQ, RESULT, 7, @"TRYCALLFORMF(不存在目标) 静默跳过：RESULT 保持 7"
+FAILS += RESULT
+
+CALL TEST_SUMMARY, FAILS
+RETURN FAILS
+
+;-------------------------------------------------------------
+; 场景内的小夹具（写在本文件里，不占用 EXT_HEADER）
+;-------------------------------------------------------------
+@META_DOING
+#FUNCTIONS
+RETURNF GETDOINGFUNCTION()
+
+@META_FN_INT
+#FUNCTION
+RESULT = 1234
+RETURNF 99
+
+@META_FN_STR
+#FUNCTIONS
+RETURNF "S"
+
+@META_FN_1
+#FUNCTION
+RESULT = 4321
+RETURNF 98

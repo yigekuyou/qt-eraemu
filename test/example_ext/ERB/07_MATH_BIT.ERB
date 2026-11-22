@@ -1,0 +1,398 @@
+; 场景 7: 数学 / 位运算 / 匹配 / 名字读写
+;
+; 覆盖 test/扩展/sk_examples 里这一组片段写明的语义：
+;   MATH_EXTENSION  SIN COS TAN ASIN ACOS ATAN FLOOR CEIL ROUND
+;   TOINT           TOFLOAT
+;   TOSTR           TOSTRF
+;   UNCHECKED       UNCHECKED_ADD/SUB/MUL/NEG
+;   BITARRAY        BITSET BITGET BITTOGGLE BITINDEXOFFIRST
+;   ARRAYMSORTEX    ARRAYMSORTEX
+;   ARGLEN          ARGLEN
+;   MATCHALL        MATCHALL MATCHALLEX
+;   REGEXPMATCH     REGEXPMATCH
+;   GETSETVAR       SETVAR（+ GETVAR/GETVARS 的读回）
+;   另补 05 未断言的 ENUM* 细节：不区分大小写、ENDSWITH、WITH（子串）。
+;
+; 判定口径
+;   · 期望值一律取自 docs/Reference/<PAGE>.md 的「結果」块或 API 正文
+;     （MATH_EXTENSION / TOINT / TOSTR / UNCHECKED / BITARRAY /
+;      ARRAYMSORTEX / ARGLEN / MATCHALL / REGEXPMATCH / GETSETVAR）。
+;   · 本例的三角/端数函数按文档「同名オーバーロード」断言：
+;     Int 实参 → Int 返回值（小数部切り捨て），Float 实参 → Float。
+;
+; 本移植做不到、因此**不在本文件断言**（细节见
+; test/data/扩展/场景缺口_07_MATH_BIT.tsv）：
+;   · Float 值不能直接放进 {} / %%：{SIN(0.5)} 整行原样输出，故 Float 结果
+;     一律经 TOSTRF 取串后比较；
+;   · #DIMF 变量：函数私有声明取不到初值、全局/私有的 Float 赋值都不生效，
+;     故不照抄文档例里的 `#DIMF rad = ...`，直接用 Float 字面量；
+;   · SIN 的末位：TOSTRF(SIN(0.7853981633974483),"F15") = ...547，
+;     文档結果写 ...548（本地 libm 的 sin 末位差异）；
+;   · ASIN/ACOS 越界不报错，返回 Long.MinValue（文档：範囲外はエラー）；
+;   · TOSTRF 的自定义格式 "0.00" 抛 Unsupported TOSTRF format；
+;   · MATCHALL/MATCHALLEX 的第 5 参（outArr）不定时报
+;     「第 N 个参数：需要变量，实得表达式」，故只断言 2/4 参形态；
+;   · BITTOGGLE 越界返回 -1（文档：0）、BITINDEXOFFIRST 省略 val 时按 1 搜
+;     （文档：デフォルト0）、BITARRAY 例自身的 BITINDEXOFFIRST 期望 5 与它
+;     上一行 BITGET(5)=0 矛盾（本移植给 10，与 BITGET 一致）；
+;   · ARGLEN：VARIADIC 关键字未实现（按固定形参报「实参过多」），
+;     ARGLEN 本身也未识别。
+@EXAMPLE_EXT_SCENE_07
+#DIM FAILS
+#DIM TIDX = 4,2,3,1
+#DIMS TIDXS = "1","2","3","4"
+#DIM TAA = 1,2,3,4
+#DIM TBB = 5,3,1,2
+#DIMS TLIST = "TIDX","TAA","TBB"
+#DIM DYNAMIC BITMAP, 4
+#DIM GCNT
+#DIMS MATCHES, 12
+#DIM LOCINT = 10
+#DIMS LOCSTR = "local"
+#DIMS OUTS = ""
+
+PRINTL == 场景7：数学 / 位运算 / 匹配 ==
+DRAWLINE
+
+;-------------------------------------------------------------
+; 1. 三角関数 Int 版 —— MATH_EXTENSION.md「Int版は小数部を切り捨てた整数値を返します」
+;    結果例：SIN(1)=0, COS(1)=0, ASIN(0)=0, ACOS(0)=1
+;-------------------------------------------------------------
+CALL ASSERT_EQ, SIN(1), 0, @"SIN(1)=0（MATH_EXTENSION：Int版は切り捨て、sin1=0.84→0）"
+FAILS += RESULT
+CALL ASSERT_EQ, COS(1), 0, @"COS(1)=0（同頁結果、cos1=0.54→0）"
+FAILS += RESULT
+; tan(1)=1.5574 → 切り捨て 1（同頁は TAN の例示値のみ、切り捨て規則は同一）
+CALL ASSERT_EQ, TAN(1), 1, @"TAN(1)=1（Int版切り捨て、tan1=1.557→1）"
+FAILS += RESULT
+CALL ASSERT_EQ, ASIN(0), 0, @"ASIN(0)=0（MATH_EXTENSION 結果块）"
+FAILS += RESULT
+CALL ASSERT_EQ, ACOS(0), 1, @"ACOS(0)=1（同結果：acos0=1.5708 を切り捨て）"
+FAILS += RESULT
+; atan(1)=0.7853 → 0（同頁只列 API，切り捨て規則同三角関数）
+CALL ASSERT_EQ, ATAN(1), 0, @"ATAN(1)=0（atan1=0.785→切り捨て 0）"
+FAILS += RESULT
+CALL ASSERT_EQ, ATAN(0), 0, @"ATAN(0)=0"
+FAILS += RESULT
+CALL ASSERT_EQ, SIN(0), 0, @"SIN(0)=0"
+FAILS += RESULT
+CALL ASSERT_EQ, TAN(0), 0, @"TAN(0)=0"
+FAILS += RESULT
+; asin(1)=π/2=1.5708 → 1
+CALL ASSERT_EQ, ASIN(1), 1, @"ASIN(1)=1（π/2 を切り捨て）"
+FAILS += RESULT
+CALL ASSERT_EQ, ACOS(1), 0, @"ACOS(1)=0（acos1=0）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 2. 三角関数 Float 版 —— 引数が Float なら Float を返す（ラジアン）
+;    Float は {} に入れられないので TOSTRF で文字列化して比較する
+;-------------------------------------------------------------
+CALL ASSERT_SEQ, TOSTRF(COS(0.7853981633974483), "F15"), "0.707106781186548", @"COS(rad)=0.707106781186548（MATH_EXTENSION 結果块，rad=π/4）"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(SIN(0.7853981633974483), "F6"), "0.707107", @"SIN(rad)=0.707107（同結果的前 6 位，末位差异见缺口表）"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(SIN(0.7853981633974483), "F2"), "0.71", @"SIN(rad) 两位小数=0.71"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(TAN(0.7853981633974483), "F6"), "1.000000", @"TAN(π/4)=1.000000"
+FAILS += RESULT
+; 度数→ラジアン換算の根拠：MATH_EXTENSION「パラメータはラジアン、angle*PI()/180」
+CALL ASSERT_SEQ, TOSTRF(SIN(90 * 3.14159265358979 / 180), "F2"), "1.00", @"SIN(90°)=1.00（ラジアン指定の裏取り）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 3. 端数処理 —— FLOOR 負の無限大方向 / CEIL 正の無限大方向 /
+;    ROUND 四捨五入（MidpointRounding.AwayFromZero）
+;    結果例：FLOOR(3.7)=3, CEIL(3.7)=4, ROUND(3.7)=4
+;-------------------------------------------------------------
+CALL ASSERT_SEQ, TOSTRF(FLOOR(3.7)), "3", @"FLOOR(3.7)=3（MATH_EXTENSION 結果块）"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(CEIL(3.7)), "4", @"CEIL(3.7)=4（同結果）"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(ROUND(3.7)), "4", @"ROUND(3.7)=4（同結果）"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(FLOOR(-3.5)), "-4", @"FLOOR(-3.5)=-4（負の無限大方向）"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(CEIL(-3.5)), "-3", @"CEIL(-3.5)=-3（正の無限大方向）"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(ROUND(2.5)), "3", @"ROUND(2.5)=3（0.5 はゼロから遠い方へ）"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(ROUND(-2.5)), "-3", @"ROUND(-2.5)=-3（同上，負値）"
+FAILS += RESULT
+; Int 版は整数引数に実質効果なし（文档：整数自体が既に整数）
+CALL ASSERT_EQ, FLOOR(7), 7, @"FLOOR(Int)=同値（Int版に効果なし）"
+FAILS += RESULT
+CALL ASSERT_EQ, CEIL(7), 7, @"CEIL(Int)=同値"
+FAILS += RESULT
+CALL ASSERT_EQ, ROUND(7), 7, @"ROUND(Int)=同値"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 4. TOFLOAT —— TOINT.md「引数を数値として解釈できない場合、0.0」
+;    文档例：TOFLOAT("3.14")→3.14, TOFLOAT("-1.5e2")→-150.0, TOFLOAT("abc")→0.0
+;-------------------------------------------------------------
+CALL ASSERT_SEQ, TOSTRF(TOFLOAT("3.14")), "3.14", @"TOFLOAT(「3.14」)=3.14（TOINT.md 例）"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(TOFLOAT("-1.5e2")), "-150", @"TOFLOAT(「-1.5e2」)=-150.0（同例，指数形式）"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(TOFLOAT("abc")), "0", @"TOFLOAT(「abc」)=0.0（解析失敗）"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(TOFLOAT("0.5")), "0.5", @"TOFLOAT(「0.5」)=0.5"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(TOFLOAT("123")), "123", @"TOFLOAT(「123」)=123（整数串也接受）"
+FAILS += RESULT
+; 全角数字は数値化できない（TOINT.md の ISNUMERIC 例と同じ扱い）
+CALL ASSERT_SEQ, TOSTRF(TOFLOAT("１２３")), "0", @"TOFLOAT(「１２３」)=0.0（全角数字は解析失敗）"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(TOFLOAT("")), "0", @"TOFLOAT 空串=0.0（解析失敗）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 5. TOSTRF —— TOSTR.md 的格式表
+;    "F2"→"3.14" / "F4"→"3.1400" / "E"→"3.140000E+000" / "G4"→"3.14"
+;-------------------------------------------------------------
+CALL ASSERT_SEQ, TOSTRF(3.14), "3.14", @"TOSTRF 省略格式=单纯数值串"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(3.14, "F2"), "3.14", @"TOSTRF(「F2」)=3.14（TOSTR.md 格式表）"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(3.14, "F4"), "3.1400", @"TOSTRF(「F4」)=3.1400（同表）"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(3.14, "E"), "3.140000E+000", @"TOSTRF(「E」)=3.140000E+000（同表，三位指数）"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(3.14, "G4"), "3.14", @"TOSTRF(「G4」)=3.14（同表，4 位有效数字）"
+FAILS += RESULT
+; 精度+幅は FORM %...% と組み合わせる（文档 TOSTR.md 示例）
+OUTS = %TOSTRF(3.14159265358979, "F2"),10%
+CALL ASSERT_SEQ, OUTS, "      3.14", @"TOSTRF 精度+幅：PRINTFORML 里整宽 10 右詰め（TOSTR.md 示例）"
+FAILS += RESULT
+OUTS = %TOSTRF(3.14159265358979, "F2"),10,LEFT%
+CALL ASSERT_SEQ, OUTS, "3.14      ", @"TOSTRF 精度+幅：整宽 10,LEFT 左詰め（同示例）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 6. UNCHECKED 系 —— UNCHECKED.md「unchecked コンテキスト、ラップアラウンド」
+;    Long.MaxValue + 1 → Long.MinValue（文档例）
+;    （Long.MinValue 字面量在本移植解析不了，用「< 0 且 +1 = -MaxValue」两段证明）
+;-------------------------------------------------------------
+CALL ASSERT_TRUE, UNCHECKED_ADD(9223372036854775807, 1) < 0, @"UNCHECKED_ADD(Max,1) 折返为负（文档：→ Long.MinValue）"
+FAILS += RESULT
+CALL ASSERT_EQ, UNCHECKED_ADD(UNCHECKED_ADD(9223372036854775807, 1), 1), -9223372036854775807, @"折返值 +1 = -9223372036854775807（即 MinValue+1，绝非 clamp）"
+FAILS += RESULT
+CALL ASSERT_EQ, UNCHECKED_SUB(-9223372036854775807, 2), 9223372036854775807, @"UNCHECKED_SUB(-Max,2) 下溢回绕到 Max"
+FAILS += RESULT
+CALL ASSERT_EQ, UNCHECKED_MUL(9223372036854775807, 2), -2, @"UNCHECKED_MUL(Max,2)=-2（2^64-2 折返）"
+FAILS += RESULT
+CALL ASSERT_EQ, UNCHECKED_NEG(9223372036854775807), -9223372036854775807, @"UNCHECKED_NEG(Max)=-Max"
+FAILS += RESULT
+CALL ASSERT_EQ, UNCHECKED_NEG(0), 0, @"UNCHECKED_NEG(0)=0"
+FAILS += RESULT
+CALL ASSERT_EQ, UNCHECKED_ADD(1, 2), 3, @"UNCHECKED_ADD 普通相加=3"
+FAILS += RESULT
+CALL ASSERT_EQ, UNCHECKED_SUB(3, 5), -2, @"UNCHECKED_SUB 普通相减=-2"
+FAILS += RESULT
+CALL ASSERT_EQ, UNCHECKED_MUL(31, 7), 217, @"UNCHECKED_MUL(31,7)=217（UNCHECKED.md 哈希例的乘法）"
+FAILS += RESULT
+CALL ASSERT_EQ, UNCHECKED_ADD(0, UNCHECKED_MUL(31, 7)), 217, @"hash 例：UNCHECKED_ADD(0, UNCHECKED_MUL(31,v))=217（v=7）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 7. BITARRAY —— 4 要素 = 256 ビット、リトルエンディアン、0 起点
+;    BITSET 成功=1 / BITGET 範囲外=-1 / BITINDEXOFFIRST 見つからない=-1
+;-------------------------------------------------------------
+CALL ASSERT_EQ, BITGET(BITMAP, 0), 0, @"BITGET 新数组位 0=0"
+FAILS += RESULT
+CALL ASSERT_EQ, BITINDEXOFFIRST(BITMAP, 0), 0, @"BITINDEXOFFIRST(,0) 全零时=0（首个 0 位）"
+FAILS += RESULT
+CALL ASSERT_EQ, BITSET(BITMAP, 5, 1, 1), 1, @"BITSET 成功=1（BITARRAY.md）"
+FAILS += RESULT
+CALL ASSERT_EQ, BITGET(BITMAP, 5), 1, @"BITGET(5)=1（BITARRAY.md 結果第 1 行）"
+FAILS += RESULT
+CALL ASSERT_EQ, BITGET(BITMAP, 4), 0, @"BITGET(4)=0（同結果第 2 行）"
+FAILS += RESULT
+CALL ASSERT_EQ, BITGET(BITMAP, 6), 0, @"BITGET(6)=0（同結果第 3 行）"
+FAILS += RESULT
+CALL ASSERT_EQ, BITTOGGLE(BITMAP, 5), 1, @"BITTOGGLE 成功=1（BITARRAY.md）"
+FAILS += RESULT
+CALL ASSERT_EQ, BITGET(BITMAP, 5), 0, @"反転后 BITGET(5)=0（同結果第 4 行「0になるはず」）"
+FAILS += RESULT
+CALL ASSERT_EQ, BITSET(BITMAP, 10, 1, 6), 1, @"BITSET 一括設定(10,1,6) 成功=1"
+FAILS += RESULT
+; 文档結果第 5 行写 5，但同页第 4 行已把 bit5 反転成 0 —— 文档自相矛盾，
+; 这里断言与「BITGET(5)=0」一致的语义；文档那两行已登记进缺口表。
+CALL ASSERT_EQ, BITINDEXOFFIRST(BITMAP, 1), 10, @"BITINDEXOFFIRST(,1)=10（bit5 已为 0，首个 1 位是 10）"
+FAILS += RESULT
+CALL ASSERT_EQ, BITSET(BITMAP, 5, 0, 1), 1, @"BITSET 清除(5,0,1) 成功=1（文档「ビットをクリア」）"
+FAILS += RESULT
+CALL ASSERT_EQ, BITINDEXOFFIRST(BITMAP, 1), 10, @"清 bit5 后仍是 10（同結果第 6 行）"
+FAILS += RESULT
+CALL ASSERT_EQ, BITGET(BITMAP, 300), -1, @"BITGET 位 300 越界=-1（同結果第 7 行）"
+FAILS += RESULT
+; 4 要素 × 64 ビット = 256，故 255 在界内、256 在界外
+CALL ASSERT_EQ, BITSET(BITMAP, 255, 1, 1), 1, @"BITSET(255) 在界内（4 要素=256 ビット）"
+FAILS += RESULT
+CALL ASSERT_EQ, BITGET(BITMAP, 255), 1, @"BITGET(255)=1"
+FAILS += RESULT
+CALL ASSERT_EQ, BITGET(BITMAP, 256), -1, @"BITGET(256) 越界=-1（验证 256 ビット上限）"
+FAILS += RESULT
+; 命令形：结果落 RESULT
+BITSET BITMAP, 200, 1, 1
+CALL ASSERT_EQ, RESULT, 1, @"命令形 BITSET 结果入 RESULT=1（文档「命令、式中関数両方対応」）"
+FAILS += RESULT
+CALL ASSERT_EQ, BITGET(BITMAP, 200), 1, @"命令形 BITSET 后 BITGET(200)=1"
+FAILS += RESULT
+BITTOGGLE BITMAP, 200
+CALL ASSERT_EQ, BITGET(BITMAP, 200), 0, @"命令形 BITTOGGLE 后 BITGET(200)=0"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 8. MATCHALL / MATCHALLEX —— MATCHALL.md
+;    「一致するすべての要素のインデックスを検索し、一致数を返す」
+;    範囲は [beg, end)，找不到返回 0。用全局 FLAG（1 维 int）避免局部数组的
+;    不定时形状校验（见缺口表）；本段末尾把用到的 FLAG 复原为 0。
+;-------------------------------------------------------------
+FLAG:0 = 1
+FLAG:1 = 2
+FLAG:2 = 3
+FLAG:3 = 2
+FLAG:4 = 5
+FLAG:5 = 2
+CALL ASSERT_EQ, MATCHALL(FLAG, 2), 3, @"MATCHALL(FLAG,2)=3（1,3,5 三处）"
+FAILS += RESULT
+CALL ASSERT_EQ, MATCHALL(FLAG, 2, 0, 6), 3, @"MATCHALL(FLAG,2,0,6)=3（显式 beg/end）"
+FAILS += RESULT
+CALL ASSERT_EQ, MATCHALL(FLAG, 2, 0, 5), 2, @"MATCHALL(FLAG,2,0,5)=2（end 不含 5）"
+FAILS += RESULT
+CALL ASSERT_EQ, MATCHALL(FLAG, 2, 4, 6), 1, @"MATCHALL(FLAG,2,4,6)=1（beg 起点）"
+FAILS += RESULT
+CALL ASSERT_EQ, MATCHALL(FLAG, 99), 0, @"MATCHALL 无匹配=0（同页 API）"
+FAILS += RESULT
+CALL ASSERT_EQ, MATCHALLEX("FLAG", 2), 3, @"MATCHALLEX(「FLAG」,2)=3（变量名运行期解析）"
+FAILS += RESULT
+CALL ASSERT_EQ, MATCHALLEX("FLAG", 2, 0, 6), 3, @"MATCHALLEX(「FLAG」,2,0,6)=3"
+FAILS += RESULT
+CALL ASSERT_EQ, MATCHALLEX("FLAG", 99), 0, @"MATCHALLEX 无匹配=0"
+FAILS += RESULT
+; 文档例的「命令として呼び出した場合、結果は RESULT に格納」
+MATCHALL FLAG, 2, 0, 6
+CALL ASSERT_EQ, RESULT, 3, @"命令形 MATCHALL 结果入 RESULT=3（MATCHALL.md ヒント）"
+FAILS += RESULT
+FLAG:0 = 0
+FLAG:1 = 0
+FLAG:2 = 0
+FLAG:3 = 0
+FLAG:4 = 0
+FLAG:5 = 0
+
+;-------------------------------------------------------------
+; 9. REGEXPMATCH —— REGEXPMATCH.md
+;    返回合致数；形 2 把分组数写入 ref int、各匹配写入 ref string[]
+;-------------------------------------------------------------
+REGEXPMATCH "Apple Banana Car", "(.{2})\\b"
+CALL ASSERT_EQ, RESULT, 3, @"REGEXPMATCH 命令形合致数=3（REGEXPMATCH.md 結果第 1 行）"
+FAILS += RESULT
+CALL ASSERT_EQ, REGEXPMATCH("Apple Banana Car", ".(.{2})\\b", GCNT, MATCHES), 3, @"形 2 返回合致数=3（同結果第 2 行）"
+FAILS += RESULT
+CALL ASSERT_EQ, GCNT, 2, @"形 2 分组数=2（「グループ数:2」）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MATCHES:0, "ple", @"matches:0=ple（結果「グループ0:ple」）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MATCHES:1, "le", @"matches:1=le（「グループ1:le」）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MATCHES:2, "ana", @"matches:2=ana（第 2 个結果「グループ0」）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MATCHES:3, "na", @"matches:3=na（第 2 个結果「グループ1」）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MATCHES:4, "Car", @"matches:4=Car（第 3 个結果「グループ0」）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MATCHES:5, "ar", @"matches:5=ar（第 3 个結果「グループ1」）"
+FAILS += RESULT
+CALL ASSERT_EQ, REGEXPMATCH("abc", "^z"), 0, @"合致しない場合 0（同页 API）"
+FAILS += RESULT
+; 形 1 的 output≠0：分组数入 RESULT:1、各匹配入 RESULTS
+CALL ASSERT_EQ, REGEXPMATCH("abc123", "([a-z]+)", 1), 1, @"形 1 (output=1) 返回 1 个合致"
+FAILS += RESULT
+CALL ASSERT_EQ, RESULT:1, 2, @"形 1：グループ数を RESULT:1=2（整匹配+1 组）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "abc", @"形 1：RESULTS:0=abc"
+FAILS += RESULT
+; 两组的情形：匹配串 + 两个组依次排
+CALL ASSERT_EQ, REGEXPMATCH("abc123", "([a-z]+)([0-9]+)", GCNT, MATCHES), 1, @"两组模式合致数=1"
+FAILS += RESULT
+CALL ASSERT_EQ, GCNT, 3, @"两组模式分组数=3（整匹配+2 组）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MATCHES:0, "abc123", @"matches:0=abc123（整匹配）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MATCHES:1, "abc", @"matches:1=abc（第 1 组）"
+FAILS += RESULT
+CALL ASSERT_SEQ, MATCHES:2, "123", @"matches:2=123（第 2 组）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 10. ARRAYMSORTEX —— ARRAYMSORTEX.md（結果块逐行）
+;     idx=4,2,3,1 / AA=1,2,3,4 / BB=5,3,1,2，随 idx 同步重排
+;-------------------------------------------------------------
+CALL ASSERT_EQ, ARRAYMSORTEX(TIDX, TLIST), 1, @"ARRAYMSORTEX 返回 1（ARRAYMSORTEX.md 戻り値）"
+FAILS += RESULT
+OUTS = %TIDX%,%TIDX:1%,%TIDX:2%,%TIDX:3%
+CALL ASSERT_SEQ, OUTS, "1,2,3,4", @"> idx == 1,2,3,4（結果第 1 行）"
+FAILS += RESULT
+OUTS = %TAA%,%TAA:1%,%TAA:2%,%TAA:3%
+CALL ASSERT_SEQ, OUTS, "4,2,3,1", @"> AA == 4,2,3,1（結果第 2 行）"
+FAILS += RESULT
+OUTS = %TBB%,%TBB:1%,%TBB:2%,%TBB:3%
+CALL ASSERT_SEQ, OUTS, "2,3,1,5", @"> BB == 2,3,1,5（結果第 3 行）"
+FAILS += RESULT
+; 第二段：键改成字符串数组 TIDXS，sortAscending=0 → 降顺
+CALL ASSERT_EQ, ARRAYMSORTEX("TIDXS", TLIST, 0), 1, @"ARRAYMSORTEX(字符串键, ,0) 返回 1"
+FAILS += RESULT
+OUTS = %TIDXS%,%TIDXS:1%,%TIDXS:2%,%TIDXS:3%
+CALL ASSERT_SEQ, OUTS, "1,2,3,4", @"> idxStr == 1,2,3,4（結果第 5 行）"
+FAILS += RESULT
+OUTS = %TAA%,%TAA:1%,%TAA:2%,%TAA:3%
+CALL ASSERT_SEQ, OUTS, "1,3,2,4", @"> AA == 1,3,2,4（結果第 6 行）"
+FAILS += RESULT
+OUTS = %TBB%,%TBB:1%,%TBB:2%,%TBB:3%
+CALL ASSERT_SEQ, OUTS, "5,1,3,2", @"> BB == 5,1,3,2（結果第 7 行）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 11. SETVAR / GETVAR / GETVARS —— GETSETVAR.md
+;     SETVAR 返回 1；读回值随之改变（文档結果：10 local Banana → Apple）
+;-------------------------------------------------------------
+CALL ASSERT_EQ, GETVAR("LOCINT"), 10, @"GETVAR 读整数变量=10（GETSETVAR.md 例）"
+FAILS += RESULT
+CALL ASSERT_SEQ, GETVARS("LOCSTR"), "local", @"GETVARS 读字符串变量=local（同例）"
+FAILS += RESULT
+CALL ASSERT_EQ, SETVAR("LOCINT", 42), 1, @"SETVAR 返回 1（同页 API）"
+FAILS += RESULT
+CALL ASSERT_EQ, LOCINT, 42, @"SETVAR 后变量本身=42（按名字写入生效）"
+FAILS += RESULT
+CALL ASSERT_EQ, SETVAR("LOCSTR", "Apple"), 1, @"SETVAR 写字符串返回 1（GETSETVAR.md 例：SETVAR ローカル文字列 → Apple）"
+FAILS += RESULT
+CALL ASSERT_SEQ, LOCSTR, "Apple", @"SETVAR 后 PRINTSL 得 Apple（同結果第 2 行）"
+FAILS += RESULT
+CALL ASSERT_SEQ, GETVARS("LOCSTR"), "Apple", @"GETVARS 读回 SETVAR 后的值=Apple"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 12. ENUM* 的补充细节（05 已断言个数，这里补它没断言的「比较方式」）
+;     判定口径：一律 ToUpper 后比较 → 大小写不敏感；WITH = 子串
+;-------------------------------------------------------------
+CALL ASSERT_EQ, ENUMFUNCBEGINSWITH("example_ext_scene_"), ENUMFUNCBEGINSWITH("EXAMPLE_EXT_SCENE_"), @"ENUMFUNC* 前缀不区分大小写（C# EnumMethod: ToUpper 后比较）"
+FAILS += RESULT
+CALL ASSERT_TRUE, ENUMFUNCBEGINSWITH("EXAMPLE_EXT_SCENE_") >= 7, @"ENUMFUNC* 场景入口 >= 7（01..07）"
+FAILS += RESULT
+CALL ASSERT_EQ, ENUMFUNCENDSWITH("_06"), 1, @"ENUMFUNCENDSWITH(「_06」)=1（后缀精确到尾）"
+FAILS += RESULT
+CALL ASSERT_EQ, ENUMMACROWITH("MAC"), 2, @"ENUMMACROWITH(「MAC」)=2（EXT_MAC_ONE/TWO 子串命中）"
+FAILS += RESULT
+CALL ASSERT_EQ, ENUMVARENDSWITH("_N"), 1, @"ENUMVARENDSWITH(「_N」)=1（仅 EXT_N）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; ARGLEN：文档要求的 VARIADIC 形态在本移植跑不起来，
+; 本场景不断言、只登记缺口（见 test/data/扩展/场景缺口_07_MATH_BIT.tsv）。
+;-------------------------------------------------------------
+
+CALL TEST_SUMMARY, FAILS
+RETURN FAILS

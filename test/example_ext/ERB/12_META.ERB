@@ -4,7 +4,7 @@
 ;   EXISTFUNCTION.md   EXISTFUNCTION
 ;   EXISTVAR.md        EXISTVAR
 ;   ISDEFINED.md       ISDEFINED
-;   GETSETVAR.md       GETVAR  GETVARS  SETVAR（GETVARF 见缺口表）
+;   GETSETVAR.md       GETVAR  GETVARS  SETVAR  GETVARF
 ;   VARSETEX.md        VARSETEX（文档例的形态见缺口表）
 ;   GETDOINGFUNCTION.md GETDOINGFUNCTION
 ;   GETPLATFORM.md     GETPLATFORM
@@ -22,7 +22,6 @@
 ;   JUMPSTR / TRYJUMPSTR           装载期「未识别的指令」（21294cd 时被 JUMP/
 ;                                  TRYJUMP 前缀启发式放行、装载期不报；HEAD
 ;                                  994e97fe 起已补上 warn），运行期整行被忽略并留痕；
-;   GETVARF                        Float 存储：私有浮点初值/赋值都不生效
 ;                                  （见场景 07 缺口表），没有可断言的值；
 ;   EXISTSIMAGELAYER / GETLINEY    未实现（SETIMAGELAYER 族整体缺失）；
 ;   GETCSVNOBYNAME / …CALLNAME / …NICKNAME / …MASTERNAME
@@ -54,7 +53,6 @@
 ; 本移植与文档的口径差（不进断言，见缺口表）：
 ;   · GETDISPLAYLINE 只读**已提交帧**的显示行：场景执行中自己 PRINTL 的行还没
 ;     提交，因此读不到；负索引（Skia 的 -1=最后一行）也未实现，返回空串；
-;   · #DIMF 私有浮点初值不生效，导致 GETVARF 无从取证；
 ;   · VARSETEX 本身可用（本文件断言 1D 区间/全维/2D 三种形态），但文档例的
 ;     `#DIM i` / `#DIM j` / DEFINE.ERH 里那两个数组在本目录没有对应声明方。
 @EXAMPLE_EXT_SCENE_12
@@ -64,6 +62,7 @@
 #DIM ARR2D, 3, 4
 #DIMS LOCS = "Cat1","Cat2","Cat3"
 #DIM CONST PCONST = 5
+#DIMF META_FLOAT = 1.5
 
 PRINTL == 场景12：元信息 / 反射 / 控制流 ==
 DRAWLINE
@@ -145,6 +144,12 @@ FAILS += RESULT
 ;-------------------------------------------------------------
 RESULT = 77
 CALL ASSERT_EQ, GETVAR("RESULT"), 77, @"GETVAR(RESULT)=77（文档例：读整数型变量的值）"
+FAILS += RESULT
+CALL ASSERT_TRUE, GETVARF("META_FLOAT") == 1.5, "GETVARF 读取私有浮点初值"
+FAILS += RESULT
+CALL ASSERT_EQ, SETVAR("META_FLOAT", 2.75), 1, "SETVAR 写入私有浮点变量"
+FAILS += RESULT
+CALL ASSERT_TRUE, META_FLOAT == 2.75 && GETVARF("META_FLOAT") == 2.75, "AST 与扩展读回相同的浮点值"
 FAILS += RESULT
 CALL ASSERT_EQ, GETVAR("ARR:3"), 4, @"GETVAR(ARR:3)=4（带下标的变量项也能解析）"
 FAILS += RESULT

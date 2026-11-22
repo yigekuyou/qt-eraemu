@@ -328,7 +328,9 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
         decl.isGlobal = d.global || isGlobal;
         decl.isGlobalSave = decl.isSavedata && decl.isGlobal;
 
-        if (!d.isConst) {                 // 初值（非 CONST）：进入函数/装载时写入
+        if (d.isConst && isFloat) {
+            decl.defaultFloat = d.defaultFloat;
+        } else if (!d.isConst) {       // 初值（非 CONST）：进入函数/装载时写入
             decl.defaultInt = resolvedDefaultInt;
             decl.defaultFloat = d.defaultFloat;
             decl.defaultStr = d.defaultStr;
@@ -371,7 +373,7 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
         // LogicalLine.AddPrivateVariable，查询经 GetVariableToken 只查当前函数）。
         const QString constOwner = (isGlobal || d.global || isHeaderFile || scopeKey.isEmpty())
                                        ? QString() : scopeKey;
-        if (d.isConst) {
+        if (d.isConst && !isFloat) {
             // 非常量字面量的初值（`#DIM CONST OBJ_ID_LAST = 人物数量上限`）：
             // 按字面量解析只会得到 0（曾因此 INRANGE(…, OBJ_ID_LAST) 恒假，
             // eraTW 的 EXISTOBJ 抛 THROW），而声明顺序又不可靠（跨文件！），

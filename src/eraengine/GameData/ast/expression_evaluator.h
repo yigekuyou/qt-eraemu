@@ -205,9 +205,8 @@ public:
     // Uses the same live configuration provider as GETCONFIGS.
     [[nodiscard]] QString timeupLabel() const;
 
-    // fork 扩展（EM 的 SETVAR）用的写入原语：把**已求值**的值写进变量节点指代的
-    // 变量（整数/字符串都走这里）。解析「变量名文本 -> 变量节点」是扩展侧经
-    // 解析表服务做的（那边有变量表/常数表/作用域）；求值器只负责最后一步写回。
+    // Write an evaluated value through the AST target's scope, indices and type.
+    // Dynamic names such as SETVAR are parsed into VariableNodes by EraParseTable.
     bool assignNodeValue(const ExpressionNode& target, VariableStorage* storage,
                          GameBaseData* gameBaseData, const QVariant& value,
                          eravar::ScopeId scope = eravar::kGlobalScope);
@@ -332,7 +331,6 @@ private:
         // 两者在存储层是同一形态）。置位后终局读必须走 *Raw / ResolvedKey 入口
         // ——把键当名字再解析一次，当前帧的私有名表会把目标名改道到本段的同名
         // 私有变量（目标叫 RG、本段又有私有 RG 时，读到的就是本段那份）。
-        bool varNameIsKey = false;
         // 旧链的局部量（逐字沿用）：varName 可被 REF 别名重映射。
         QString varName;
         int count = 0;
@@ -357,9 +355,7 @@ private:
                                                     bool withAlias,
                                                     eravar::ScopeId scope) const;
     // 已定型 kind 的快路径（旧 switch 的 4 块：键直取）
-    bool readKeyedInt(DynamicContext& ctx, QVariant& out);
-    bool readKeyedStr(DynamicContext& ctx, QVariant& out);
-    bool readKeyedLocalArgInt(DynamicContext& ctx, QVariant& out);
+    bool readStorageVariable(DynamicContext& ctx, QVariant& out);
     bool readKeyedLocalArgStr(DynamicContext& ctx, QVariant& out);
     // 旧 Dynamic if 链逐块（顺序 = 表顺序 = 旧链顺序）
     bool readStringParameterAlias(DynamicContext& ctx, QVariant& out);   // 旧 823-836
@@ -376,14 +372,8 @@ private:
     bool readConst(DynamicContext& ctx, QVariant& out);                  // 旧 985-1000
     bool readStringVariable(DynamicContext& ctx, QVariant& out);         // 旧 1004-1035
     bool readLastLoad(DynamicContext& ctx, QVariant& out);               // 旧 1037-1038
-    bool readIndexedArray(DynamicContext& ctx, QVariant& out);           // 旧 1041-1078（终局）
-    bool readSimpleVariable(DynamicContext& ctx, QVariant& out);         // 旧 1080-1088（终局）
-    // 写路径里**确实存在**的 3 块（旧 assignVariable 尾部的顺序）
     QVariant evaluateBinaryOp(const BinaryOpNode &node, VariableStorage *storage,
                               GameBaseData *gameBaseData, eravar::ScopeId scope);
-    // 变量写入（整型）：++/-- 的副作用
-    bool assignVariable(const VariableNode& node, VariableStorage* storage,
-                        GameBaseData* gameBaseData, qint64 value, eravar::ScopeId scope);
 
     QVariant evaluateUnaryOp(const UnaryOpNode &node, VariableStorage *storage,
                              GameBaseData *gameBaseData, eravar::ScopeId scope);
@@ -407,11 +397,6 @@ private:
                    eravar::ScopeId scope);
     [[nodiscard]] const VariableNode* argVar(const FunctionNode &node, int i) const;
     [[nodiscard]] static bool hasArg(const FunctionNode &node, int i);
-
-    // 字符串变量写入（系统槽/用户槽/角色变量/参数一律按已解析下标路由）。
-    bool assignStringVariable(const VariableNode& node, VariableStorage* storage,
-                              GameBaseData* gameBaseData, const QString& value,
-                              eravar::ScopeId scope);
 
     // 数组：读一维整型数组内容 / 取长度（对齐 C# VariableTerm 的数组访问）
     QList<qint64> readIntArray(const VariableNode &var, VariableStorage *storage,

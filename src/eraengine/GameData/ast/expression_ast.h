@@ -114,6 +114,7 @@ class LiteralNode : public ExpressionNode {
 public:
     explicit LiteralNode(const ExpressionToken& token);
     LiteralNode(qint64 value);
+    [[nodiscard]] static LiteralNode floating(double value);
     LiteralNode(const QString& value);
 
     [[nodiscard]] NodeKind kind() const noexcept override { return NodeKind::Literal; }
@@ -123,6 +124,9 @@ public:
     enum class IntegerRepresentation { Signed64, Bits64 };
     [[nodiscard]] bool isFloat() const { return m_type == OperandType::Float; }
     [[nodiscard]] double floatValue() const { return m_float; }
+    [[nodiscard]] bool isNumericZero() const {
+        return isFloat() ? m_float == 0.0 : isInteger() && intValue() == 0;
+    }
     [[nodiscard]] IntegerRepresentation integerRepresentation() const {
         return std::holds_alternative<quint64>(m_integer) ? IntegerRepresentation::Bits64 : IntegerRepresentation::Signed64;
     }

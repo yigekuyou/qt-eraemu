@@ -22,10 +22,6 @@
 ;
 ; 本移植做不到、因此**不在本文件断言**（细节见
 ; test/data/扩展/场景缺口_07_MATH_BIT.tsv）：
-;   · Float 值不能直接放进 {} / %%：{SIN(0.5)} 整行原样输出，故 Float 结果
-;     一律经 TOSTRF 取串后比较；
-;   · #DIMF 变量：函数私有声明取不到初值、全局/私有的 Float 赋值都不生效，
-;     故不照抄文档例里的 `#DIMF rad = ...`，直接用 Float 字面量；
 ;   · SIN 的末位：TOSTRF(SIN(0.7853981633974483),"F15") = ...547，
 ;     文档結果写 ...548（本地 libm 的 sin 末位差异）；
 ;   · ASIN/ACOS 越界不报错，返回 Long.MinValue（文档：範囲外はエラー）；
@@ -35,10 +31,14 @@
 ;   · BITTOGGLE 越界返回 -1（文档：0）、BITINDEXOFFIRST 省略 val 时按 1 搜
 ;     （文档：デフォルト0）、BITARRAY 例自身的 BITINDEXOFFIRST 期望 5 与它
 ;     上一行 BITGET(5)=0 矛盾（本移植给 10，与 BITGET 一致）；
-;   · ARGLEN：VARIADIC 关键字未实现（按固定形参报「实参过多」），
-;     ARGLEN 本身也未识别。
 @EXAMPLE_EXT_SCENE_07
 #DIM FAILS
+#DIM MATH_INDEX
+#DIM MATH_INT, 3
+#DIMF MATH_FLOAT = 3.75, 1.5, 2.5
+#DIMF MATH_MATRIX, 2, 3 = 1.5, 2.5, 3.5, 4.5, 5.5, 6.5
+#DIMF CONST MATH_SCALAR = 0.25
+#DIMF CONST MATH_CONSTANTS = 1.25, 2.75
 #DIM TIDX = 4,2,3,1
 #DIMS TIDXS = "1","2","3","4"
 #DIM TAA = 1,2,3,4
@@ -86,7 +86,7 @@ FAILS += RESULT
 
 ;-------------------------------------------------------------
 ; 2. 三角関数 Float 版 —— 引数が Float なら Float を返す（ラジアン）
-;    Float は {} に入れられないので TOSTRF で文字列化して比較する
+;    TOSTRF 指定输出精度
 ;-------------------------------------------------------------
 CALL ASSERT_SEQ, TOSTRF(COS(0.7853981633974483), "F15"), "0.707106781186548", @"COS(rad)=0.707106781186548（MATH_EXTENSION 結果块，rad=π/4）"
 FAILS += RESULT
@@ -105,11 +105,11 @@ FAILS += RESULT
 ;    ROUND 四捨五入（MidpointRounding.AwayFromZero）
 ;    結果例：FLOOR(3.7)=3, CEIL(3.7)=4, ROUND(3.7)=4
 ;-------------------------------------------------------------
-CALL ASSERT_SEQ, TOSTRF(FLOOR(3.7)), "3", @"FLOOR(3.7)=3（MATH_EXTENSION 結果块）"
+CALL ASSERT_SEQ, TOSTRF(FLOOR(MATH_FLOAT:0)), "3", @"FLOOR(3.7)=3（MATH_EXTENSION 結果块）"
 FAILS += RESULT
-CALL ASSERT_SEQ, TOSTRF(CEIL(3.7)), "4", @"CEIL(3.7)=4（同結果）"
+CALL ASSERT_SEQ, TOSTRF(CEIL(MATH_FLOAT:0)), "4", @"CEIL(3.7)=4（同結果）"
 FAILS += RESULT
-CALL ASSERT_SEQ, TOSTRF(ROUND(3.7)), "4", @"ROUND(3.7)=4（同結果）"
+CALL ASSERT_SEQ, TOSTRF(ROUND(MATH_FLOAT:0)), "4", @"ROUND(3.7)=4（同結果）"
 FAILS += RESULT
 CALL ASSERT_SEQ, TOSTRF(FLOOR(-3.5)), "-4", @"FLOOR(-3.5)=-4（負の無限大方向）"
 FAILS += RESULT
@@ -390,9 +390,57 @@ CALL ASSERT_EQ, ENUMVARENDSWITH("_N"), 1, @"ENUMVARENDSWITH(「_N」)=1（仅 EX
 FAILS += RESULT
 
 ;-------------------------------------------------------------
-; ARGLEN：文档要求的 VARIADIC 形态在本移植跑不起来，
-; 本场景不断言、只登记缺口（见 test/data/扩展/场景缺口_07_MATH_BIT.tsv）。
+; 整数和浮点使用同一组变量操作，保持声明类型和下标副作用。
 ;-------------------------------------------------------------
-
+CALL ASSERT_TRUE, MATH_GLOBAL_FLOAT == 3.5, "#DIMF 全局初值"
+FAILS += RESULT
+MATH_GLOBAL_FLOAT = TOFLOAT("2.5")
+CALL ASSERT_TRUE, MATH_GLOBAL_FLOAT == 2.5, "#DIMF 全局赋值保留小数"
+FAILS += RESULT
+CALL ASSERT_TRUE, MATH_MATRIX:1:2 == 6.5, "#DIMF 多维初值按扁平顺序写入"
+FAILS += RESULT
+CALL ASSERT_TRUE, MATH_SCALAR == 0.25 && MATH_CONSTANTS:1 == 2.75, "浮点常量与常量数组"
+FAILS += RESULT
+MATH_INDEX = 0
+MATH_INT:(MATH_INDEX++) = 10, 20, 30
+MATH_FLOAT:(MATH_INDEX++) = 0.5, 1.25
+CALL ASSERT_TRUE, MATH_INDEX == 2 && MATH_INT:2 == 30 && MATH_FLOAT:2 == 1.25, "连续赋值按目标类型写入，下标各执行一次"
+FAILS += RESULT
+MATH_MATRIX:1:1 = 3, 3.75
+MATH_MATRIX:1:2 /= 0.25
+MATH_FLOAT:1++
+CALL ASSERT_TRUE, MATH_MATRIX:1:1 == 3.0 && MATH_MATRIX:1:2 == 15.0 && MATH_FLOAT:1 == 1.5, "多维赋值、复合除法与自增"
+FAILS += RESULT
+MATH_INT:0 = -3.75
+CALL ASSERT_EQ, MATH_INT:0, -3, "浮点写入整数按目标类型截断"
+FAILS += RESULT
+CALL ASSERT_SEQ, @"{MATH_FLOAT:1,5}/{MATH_SCALAR}", "  1.5/0.25", "FORM 数值插值与对齐"
+FAILS += RESULT
+VARSET MATH_FLOAT, 0.875, 1, 3
+VARSET MATH_MATRIX, 2.5
+CALL ASSERT_TRUE, MATH_FLOAT:1 == 0.875 && MATH_FLOAT:2 == 0.875 && MATH_MATRIX:1:2 == 2.5, "VARSET 保留浮点区间与多维值"
+FAILS += RESULT
+CALL ASSERT_EQ, MATH_ARG_COUNT(1, 2, 3), 3, "ARGLEN 返回可变参数数量"
+FAILS += RESULT
+CALL MATH_DYNAMIC_FRAME, 1
+CALL ASSERT_TRUE, RESULT:1 == 1, "递归返回后恢复整数和浮点 DYNAMIC 私有变量"
+FAILS += RESULT
 CALL TEST_SUMMARY, FAILS
 RETURN FAILS
+
+@MATH_DYNAMIC_FRAME(ARG:0)
+#DIM DYNAMIC MATH_DYN_INT = 2
+#DIMF DYNAMIC MATH_DYN_FLOAT = 2.5
+IF ARG:0
+    MATH_DYN_INT = 9
+    MATH_DYN_FLOAT = 9.5
+    CALL MATH_DYNAMIC_FRAME, 0
+    RESULT:1 = RESULT:1 && MATH_DYN_INT == 9 && MATH_DYN_FLOAT == 9.5
+ELSE
+    RESULT:1 = MATH_DYN_INT == 2 && MATH_DYN_FLOAT == 2.5
+ENDIF
+RETURN
+
+@MATH_ARG_COUNT(VARIADIC ARG:0)
+#FUNCTION
+RETURNF ARGLEN

@@ -225,6 +225,13 @@ LiteralNode::LiteralNode(const ExpressionToken& token)
 
 LiteralNode::LiteralNode(qint64 value) : m_type(OperandType::Int), m_integer(value) {}
 
+LiteralNode LiteralNode::floating(double value) {
+    LiteralNode node(qint64{0});
+    node.m_type = OperandType::Float;
+    node.m_float = value;
+    return node;
+}
+
 LiteralNode::LiteralNode(const QString& value) : m_type(OperandType::Str), m_str(value) {}
 
 QString LiteralNode::toString() const {

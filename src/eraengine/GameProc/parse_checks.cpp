@@ -595,7 +595,7 @@ void checkStaticValuesInScript(const ParseIrView& view, const ScriptData& data,
                 const auto& right = op.right();
                 if (!right || right->kind() != NodeKind::Literal) return;
                 const auto& lit = static_cast<const LiteralNode&>(*right);
-                if (lit.valueType() != OperandType::Int || lit.intValue() != 0) return;
+                if (!lit.isNumericZero()) return;
                 // 常量被除数 -> 3/6 的装载期求值已经产事实（RejectLine）；
                 // 含变量的被除数 -> 只有本趟能看见（ReportOnly）。
                 const indexbounds::Kind kind = indexbounds::isConstantSubtree(node)

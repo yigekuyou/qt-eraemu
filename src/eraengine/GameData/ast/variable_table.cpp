@@ -107,7 +107,7 @@ void fillConstantIndex(ExpressionNode& idx,
     // 到同一个字段，两趟判定因此永远只读字段，不再看 AST 形态。
     if (idx.kind() == NodeKind::Literal) {
         const auto& lit = static_cast<const LiteralNode&>(idx);
-        if (lit.isString()) {
+        if (!lit.isInteger()) {
             idx.constantIndex = {};
             return;
         }
@@ -121,7 +121,7 @@ void fillConstantIndex(ExpressionNode& idx,
         if (!un.isPostfix() && un.op().type() == TokenType::MINUS && un.operand()
             && un.operand()->kind() == NodeKind::Literal) {
             const auto& lit = static_cast<const LiteralNode&>(*un.operand());
-            if (lit.isString()) {
+            if (!lit.isInteger()) {
                 idx.constantIndex = {};
                 return;
             }
@@ -663,6 +663,8 @@ QVariant VariableTable::constantValue(const QString& name, const QString& scope)
     if (constInt(name, iv, scope)) return QVariant::fromValue<qint64>(iv);
     QString sv;
     if (constStr(name, sv, scope)) return QVariant(sv);
+    if (const auto* d = find(name, scope); d && d->isConst && d->type == OperandType::Float
+        && d->defaultFloat.size() == 1) return QVariant(d->defaultFloat.first());
     return QVariant();
 }
 
@@ -811,6 +813,11 @@ bool VariableTable::resolveNamedElement(const QString& name, int index, OperandT
 {
     const VariableDecl* decl = find(name, scope);
     if (!decl || !decl->isConst) return false;
+    if (type == OperandType::Float && decl->type == OperandType::Float) {
+        if (index < 0 || index >= decl->defaultFloat.size()) return false;
+        out = QVariant(decl->defaultFloat.at(index));
+        return true;
+    }
     if (type == OperandType::Str) {
         QString value;
         if (!constStrArrayAt(name, index, value, scope)) return false;
@@ -830,6 +837,7 @@ int VariableTable::resolveNamedArraySize(const QString& name, const QString& sco
 {
     const VariableDecl* decl = find(name, scope);
     if (!decl || !decl->isConst) return 0;
+    if (decl->type == OperandType::Float) return int(decl->defaultFloat.size());
     const int intSize = constArraySize(name, scope);
     return intSize > 0 ? intSize : constStrArraySize(name, scope);
 }

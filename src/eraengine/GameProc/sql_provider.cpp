@@ -214,8 +214,17 @@ QString rewriteParameterPlaceholders(const QString& sql)
 
 void bindStringParameters(QSqlQuery& query, const QList<QVariant>& parameters)
 {
-    for (int i = 0; i < parameters.size(); ++i)
-        query.bindValue(QStringLiteral(":p%1").arg(i), parameters.at(i).toString());
+    for (int i = 0; i < parameters.size(); ++i) {
+        const QString placeholder = QStringLiteral(":p%1").arg(i);
+        const QVariant& value = parameters.at(i);
+        // emuera.sk binds omitted slots as SQL NULL and supplied values as text.
+        if (!value.isValid()) {
+            query.bindValue(placeholder, QVariant());
+        } else {
+            const QString text = value.toString();
+            query.bindValue(placeholder, text.isNull() ? QStringLiteral("") : text);
+        }
+    }
 }
 
 QString quotedIdentifier(const QString& name)

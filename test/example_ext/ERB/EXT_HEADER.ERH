@@ -19,6 +19,8 @@
 #DIM EXT_I
 #DIMS EXT_KEYS, 8
 
+#DIMF MATH_GLOBAL_FLOAT = 3.5
+
 ;---- 场景 5（ENUM*）的枚举个数 ----
 #DIM EXT_COUNT
 

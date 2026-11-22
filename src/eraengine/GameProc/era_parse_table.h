@@ -638,10 +638,11 @@ private:
     // + ensureArraySize（又一次解析），CALL 密集的游戏每个函数调用都付。
     struct PrivateDefaultEntry {
         QString     storageKey;   // 复合键；复合键不在作用域映射表里，解析恒等
-        bool        isString = false;
-        int         ensureSize = 0;      // 声明尺寸（只扩不缩）
+        OperandType type = OperandType::Int;
+        int ensureSize = 0;
         QList<qint64> defaultInt;
-        QStringList   defaultStr;
+        QList<double> defaultFloat;
+        QStringList defaultStr;
     };
     [[nodiscard]] const QList<PrivateDefaultEntry>& privateDefaultPlan(const QString& scopeKey);
 

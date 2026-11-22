@@ -1908,8 +1908,8 @@ void EraParseTable::applyPrivateVariableDefaults(const QString& scopeKey) {
     // 复合键解析与作用域无关（恒等），计划与旧路径结果一致。
     if (!m_variableStorage) return;
     for (const PrivateDefaultEntry& e : privateDefaultPlan(scopeKey))
-        m_variableStorage->applyPrivateDefault(e.storageKey, e.isString, e.ensureSize,
-                                               e.defaultInt, e.defaultStr);
+        m_variableStorage->applyDeclaredDefault(e.storageKey, e.type, e.ensureSize,
+                                                e.defaultInt, e.defaultFloat, e.defaultStr);
 }
 
 const QList<EraParseTable::PrivateDefaultEntry>&
@@ -1921,9 +1921,10 @@ EraParseTable::privateDefaultPlan(const QString& scopeKey) {
         if (d.isConst || !d.isPrivate || d.isReference || d.isCharaData) continue;
         PrivateDefaultEntry e;
         e.storageKey = eravar::makePrivateStorageKey(scopeKey, d.name);
-        e.isString = (d.type == OperandType::Str);
+        e.type = d.type;
         e.ensureSize = d.lengths.isEmpty() ? 0 : d.lengths.first();
         e.defaultInt = d.defaultInt;
+        e.defaultFloat = d.defaultFloat;
         e.defaultStr = d.defaultStr;
         plan.append(std::move(e));
     }

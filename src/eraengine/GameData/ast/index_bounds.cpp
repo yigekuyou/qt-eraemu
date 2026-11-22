@@ -129,7 +129,7 @@ bool hasDivisionByZero(const ExpressionNode& node) {
             const auto& right = b.right();
             if (right && right->kind() == NodeKind::Literal) {
                 const auto& lit = static_cast<const LiteralNode&>(*right);
-                if (lit.valueType() == OperandType::Int && lit.intValue() == 0) return true;
+                if (lit.isNumericZero()) return true;
             }
         }
         return (b.left() && hasDivisionByZero(*b.left()))

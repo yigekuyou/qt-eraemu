@@ -244,10 +244,13 @@ QSharedPointer<ExpressionNode> ExpressionParser::parsePrimary() {
             const QVariant cv = m_constantValueProvider(m_tokens[m_current].value());
             if (cv.isValid() && !hasIndex) {
                 advance();
-                QSharedPointer<ExpressionNode> n =
-                    (cv.typeId() == QMetaType::QString)
-                        ? QSharedPointer<ExpressionNode>(QSharedPointer<LiteralNode>::create(cv.toString()))
-                        : QSharedPointer<ExpressionNode>(QSharedPointer<LiteralNode>::create(cv.toLongLong()));
+                QSharedPointer<LiteralNode> n;
+                if (cv.typeId() == QMetaType::QString)
+                    n = QSharedPointer<LiteralNode>::create(cv.toString());
+                else if (cv.typeId() == QMetaType::Double)
+                    n = QSharedPointer<LiteralNode>::create(LiteralNode::floating(cv.toDouble()));
+                else
+                    n = QSharedPointer<LiteralNode>::create(cv.toLongLong());
                 stampSpan(n, startTok);
                 return n;
             }

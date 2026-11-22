@@ -80,10 +80,8 @@
   `TEXT_BGC_OFF`。第七至九节把该目录**使用的**扩展（10 族、按实测命中数）与**加入的**
   扩展（蛇版自改 42 个名字 + `<font>` 的 size/render/edging/hinting）逐条对到本移植状态，
   并给出未实现清单（32 个名字，带命中数与首见位置）。复现脚本 `扩展/screen_names.py`。
-- [`../example_ext/`](../example_ext/README.md) —— 上面这些扩展的**可执行**那一半：
-  EE/FORK 真实现逐条断言（6 个场景、109 条），蛇版命令清单由 `collect_commands.py`
-  用 `test_cli` 收集进 `ext_commands.tsv`，未实现的名字由 ctest 条目 `example_ext`
-  逐条打 `[XFAIL]`（实现了就变 `[XPASS]`，逼着摘掉）。
+- [`../example_ext/`](../example_ext/) 运行 12 个扩展场景。场景 6 从 `ext_calls.tsv` 生成，
+  `sk_examples` 的原样运行结果通过诊断基线核对。[`ext_commands.tsv`](../扩展/ext_commands.tsv) 保存名字和装载筛查资料。
 - [`language/CSharp排版机制.md`](language/CSharp排版机制.md) —— 一行文字能放多少字、在哪折行、
   `PRINTC` 的定宽字段到底多宽。写对齐表格（`%STR:70,25,RIGHT%`、`PRINTC` 多列并排）或核对
   `HTML_STRINGLEN` 返回值前先看它。

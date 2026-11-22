@@ -17,11 +17,16 @@ QVariant integer(qint64 value)
     return QVariant::fromValue<qint64>(value);
 }
 
+bool isSeparator(const emuera::extension::Argument& argument)
+{
+    return !argument.omitted && !argument.stringLiteral && argument.raw == QLatin1String(",");
+}
+
 int argumentCount(const Call& call)
 {
     int count = 0;
     for (const auto& argument : call.arguments)
-        if (argument.stringLiteral || argument.raw != QLatin1String(",")) ++count;
+        if (!isSeparator(argument)) ++count;
     return count;
 }
 
@@ -29,8 +34,7 @@ const emuera::extension::Argument& argumentAt(const Call& call, int index)
 {
     int logicalIndex = 0;
     for (const auto& argument : call.arguments) {
-        if (!argument.stringLiteral && !argument.raw.isEmpty()
-            && argument.raw == QLatin1String(",")) continue;
+        if (isSeparator(argument)) continue;
         if (logicalIndex++ == index) return argument;
     }
     throw std::runtime_error("SQL extension argument is missing");
@@ -50,14 +54,20 @@ QList<QVariant> parameterArguments(const Call& call)
 {
     QList<QVariant> parameters;
     int logicalIndex = 0;
+    bool slotEmpty = true;
+    constexpr int firstParameter = 2; // Skip connection name and SQL text.
     for (const auto& argument : call.arguments) {
-        if (!argument.stringLiteral && !argument.raw.isEmpty()
-            && argument.raw == QLatin1String(",")) continue;
-        if (logicalIndex < 2) {
-            ++logicalIndex;
+        // Statement separators terminate a slot, including an empty one.
+        // Expression calls already contain an entry for every omitted slot.
+        if (isSeparator(argument)) {
+            if (slotEmpty && logicalIndex++ >= firstParameter)
+                parameters.append(QVariant());
+            slotEmpty = true;
             continue;
         }
-        parameters.append(argument.value);
+        if (logicalIndex++ >= firstParameter)
+            parameters.append(argument.omitted ? QVariant() : argument.value);
+        slotEmpty = false;
     }
     return parameters;
 }

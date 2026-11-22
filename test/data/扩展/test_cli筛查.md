@@ -324,10 +324,7 @@ qol_data.db 各表行数：QOL_DISH_DB 350、QOL_MUSHI_DB 197、QOL_WOOD_DB 13�
 `check_ext_commands.py` 只运行场景并检查退出码、ALL PASS 标记和 `[FAIL]` 行，不读取
 `ext_commands.tsv`。
 
-> **当前测试状态**：`example_ext` 的场景 6 仍有独立的 Reader 夹具问题。
-> 场景硬编码使用 Reader ID `0`，当 Reader 创建失败或实际 ID 不为 `0` 时，后续
-> `SQL_READER_*` 调用会触发 Qt 容器断言并退出 134。这个问题与 SQL 参数化绑定修复无关，
-> 暂不能把整个 `example_ext` 运行结果作为 SQL 回归通过条件。
+场景 10 通过实际返回的 Reader ID 验证 SQL 查询，并覆盖整数与浮点变量的绑定、显式空串和省略参数。
 
 ### §9 注：两处「名字有了、行为没齐」的扩展
 

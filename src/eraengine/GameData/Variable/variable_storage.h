@@ -30,6 +30,7 @@
 #include <memory>
 #include <utility>
 #include <span>
+#include <variant>
 #include <QtQml/qqmlregistration.h>
 
 #include "variable_types.h"
@@ -146,12 +147,11 @@ public:
 		Q_INVOKABLE qint64 getGlobalInt1DInCurrentFrame(const QString &name, int x) const;
 		Q_INVOKABLE void setGlobalInt1D(const QString& name, int x, qint64 val, eravar::ScopeId scope);
 		Q_INVOKABLE qint64 getGlobalInt1D(const QString& name, int x, eravar::ScopeId scope) const;
-        // 私有初值直写（EraParseTable 的「调用计划」用）：storageKey 是装载期
-        // 算好的 FUNC\x1fNAME 复合键，绕开每次调用的 storageName 作用域解析。
-        // 语义与「作用域内裸名走 setGlobal{Int,Str}1D + ensureArraySize」等价：
-        // 尺寸只扩不缩、初值逐项写（必要时顺带扩容）。
-        void applyPrivateDefault(const QString& storageKey, bool isString, int ensureSize,
-                                 const QList<qint64>& defaultInt, const QStringList& defaultStr);
+        // Apply initializers in flat order to a resolved declaration key.
+        // Grow to the declared capacity and preserve cells outside the initializer list.
+        void applyDeclaredDefault(const QString& storageKey, OperandType type, int ensureSize,
+                                  const QList<qint64>& integers, const QList<double>& floats,
+                                  const QStringList& strings);
 		Q_INVOKABLE void setGlobalInt2DInCurrentFrame(const QString &name, int x, int y, qint64 val);
 		Q_INVOKABLE qint64 getGlobalInt2DInCurrentFrame(const QString &name, int x, int y) const;
 		Q_INVOKABLE void setGlobalInt3DInCurrentFrame(const QString &name, int x, int y, int z, qint64 val);
@@ -513,10 +513,14 @@ public:
                                                eravar::ScopeId scope, OperandType type) const;
         [[nodiscard]] ResolvedSlot resolveSlot(const VariableNode& node, const QList<int>& indices,
                                                eravar::ScopeId scope, OperandType type) const;
+        // AST and extension callers retain the evaluated coordinates and use the
+        // declared slot type for value conversion.
+        [[nodiscard]] QVariant readValue(const ResolvedSlot& slot) const;
+        bool writeValue(const ResolvedSlot& slot, const QVariant& value);
         [[nodiscard]] qint64 readInt(const ResolvedSlot& slot) const;
         void writeInt(const ResolvedSlot& slot, qint64 value);
         [[nodiscard]] double readFloat(const ResolvedSlot& slot) const;
-        void writeFloat(const ResolvedSlot& slot, double value);
+        bool writeFloat(const ResolvedSlot& slot, double value);
         [[nodiscard]] double readFloatByName(const QString& name, const QList<int>& indices, eravar::ScopeId scope) const;
         void writeFloatByName(const QString& name, const QList<int>& indices, double value, eravar::ScopeId scope);
         [[nodiscard]] FlatStringValue readString(const ResolvedSlot& slot) const;
@@ -809,20 +813,17 @@ private:
 		// 键 = 段身份（ScopeId）；值 = 该段声明过的 DYNAMIC 变量（装载期一次性建表）。
 		struct DynamicPrivateVar {
 			QString         storageKey;    // "段身份\x1fNAME"
-			bool            isStr = false;
-			int             length = 1;    // 声明元素数（C# ScopeIn 的 sizes[0]）
-			QList<qint64>   defaultInt;    // 声明初值（缺省 = 0）
-			QStringList     defaultStr;
+            OperandType type = OperandType::Int;
+            int length = 1;
+            QList<qint64> defaultInt;
+            QList<double> defaultFloat;
+            QStringList defaultStr;
 		};
 		// 每次进入函数压一层快照，RETURN 时弹回（同名函数递归各自一层）。
-		struct DynamicPrivateSnapshot {
-			QList<QList<qint64>>          ints;   // 与 m_dynamicPrivateVars[scope] 同序
-			QList<QList<FlatStringValue>> strs;
-			// 空容器也可能是已存在的槽位；不能用 value.isEmpty()
-			// 推断“进入前不存在”，必须保存键存在性。
-			QList<bool> intPresent;
-			QList<bool> strPresent;
-		};
+        // monostate denotes an absent key. An empty list denotes an existing slot.
+        using DynamicPrivateValue = std::variant<std::monostate, QList<qint64>, QList<double>,
+                                                 QList<FlatStringValue>>;
+        using DynamicPrivateSnapshot = QList<DynamicPrivateValue>;
 		QHash<eravar::ScopeId, QList<DynamicPrivateVar>> m_dynamicPrivateVars;
 		QHash<eravar::ScopeId, QVector<DynamicPrivateSnapshot>> m_dynamicPrivateStack;
 		// CHARADATA：**运行时角色实例号 → 连续 arena**。

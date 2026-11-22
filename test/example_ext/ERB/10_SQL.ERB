@@ -41,7 +41,7 @@
 ;     **不能**裸写成命令；
 ;   · 文档没规定的返回值/顺序，条目标注「本移植口径」，值取实跑输出；
 ;   · 文档**有**规定但本移植不符的（SQL_CONNECTION_OPEN 的 WAL/NORMAL、导出 XML 内容
-;     无法在 ERB 内读回、失败调用不置 RESULT、浮点返回值无法 `{}` 插值）
+;     无法在 ERB 内读回、失败调用不置 RESULT）
 ;     **不在本文件断言**，只登记缺口表。
 ;
 ; 未覆盖（细节见 test/data/扩展/场景缺口_10_SQL.tsv）：
@@ -56,9 +56,6 @@
 ;     且**不置 RESULT**（沿用上一条的值，容易误判成功）—— 无法在场景内断言；
 ;   · reader 的「未 READ 就取列」「列号越界」：本移植返回 0 / "" / ISNULL=1，
 ;     文档只说「READ を少なくとも1回呼び出す必要があります」，未规定值；
-;   · 浮点返回值无法打印（`{SQL_EXECUTE_SCALAR_FLOAT(...)}` 原样输出 `{…}`），
-;     只能用 `==` / `*10` 比较断言；SCALAR_LONG 对 REAL（7.9→8）、GET_LONG 对 REAL
-;     （2.5→3）是「四舍五入」，文档未规定；
 ;   · XML 夹具的**边界形态**（MAP 缺 <v> / DT 缺列→NULL / CUSTOM 缺属性）没有夹具，
 ;     需要新增夹具才能断言（本场景只用 plugins/ 下现有 4 个只读夹具）；
 ;   · SQL_EXECUTE_NONQUERY 喂 SELECT 时返回行数（实测 3），文档只说「影響を受けた行数」；
@@ -73,6 +70,7 @@
 #DIM E10RID2
 #DIM E10B
 #DIM E10N
+#DIMF E10FLOAT
 #DIMS E10SQL
 
 PRINTL == 场景10：SQL_* 文档语义 ==
@@ -177,6 +175,8 @@ FAILS += RESULT
 CALL ASSERT_TRUE, SQL_EXECUTE_SCALAR_FLOAT("e10db", "SELECT score FROM scores WHERE name = 'Zed'") == 0.0, "无行 → SCALAR_FLOAT 0.0"
 FAILS += RESULT
 CALL ASSERT_TRUE, SQL_EXECUTE_SCALAR_FLOAT("e10db", "SELECT 2.5") == 2.5, "SCALAR_FLOAT 返回浮点 2.5（若被截成整数则 == 2.5 不成立）"
+FAILS += RESULT
+CALL ASSERT_SEQ, @"{SQL_EXECUTE_SCALAR_FLOAT("e10db", "SELECT 2.5")}", "2.5", "SQL 浮点返回值可直接 FORM 插值"
 FAILS += RESULT
 CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_FLOAT("e10db", "SELECT 2.5") * 10, 25, "浮点值参与算术：2.5*10 = 25"
 FAILS += RESULT
@@ -315,6 +315,17 @@ FAILS += RESULT
 CALL ASSERT_SEQ, SQL_P_EXECUTE_SCALAR_STRING("e10db", "SELECT name FROM users WHERE name = @0", "Bob"), "Bob", "P_SCALAR_STRING 按参数命中 Bob"
 FAILS += RESULT
 CALL ASSERT_SEQ, SQL_P_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(@0)", "5"), "text", "参数一律按字符串传入（typeof(@0)=text）"
+FAILS += RESULT
+; 省略位绑定 NULL 并保留参数编号。引号内的逗号和显式空串都是文本。
+SQL_EXECUTE_NONQUERY "e10db", "CREATE TABLE param_slots (a, b, c, d, e, f)"
+E10N = 40
+E10FLOAT = 1.25
+SQL_P_EXECUTE_NONQUERY "e10db", "INSERT INTO param_slots VALUES (@0, @1, @2, @3, @4, @5)", ",", , E10N + 2, E10FLOAT + 2.5, "", ,
+CALL ASSERT_EQ, RESULT, 1, "P_NONQUERY 保留引号内逗号和省略位"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT quote(a) || '/' || typeof(b) || '/' || quote(c) || '/' || quote(d) || '/' || quote(e) || '/' || typeof(f) FROM param_slots"), "','/null/'42'/'3.75'/''/null", "P_NONQUERY 参数保序，数字和空串按文本绑定，省略位按 NULL 绑定"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_P_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(@0) || '/' || quote(@1) || '/' || quote(@2) || '/' || quote(@3) || '/' || quote(@4)", , ",", E10N + 2, E10FLOAT + 2.5, ""), "null/','/'42'/'3.75'/''", "P_SCALAR_STRING 保留表达式实参的省略位和类型"
 FAILS += RESULT
 CALL ASSERT_SEQ, SQL_P_EXECUTE_SCALAR_STRING("e10db", "SELECT '@0'", "x"), "@0", "字符串字面量里的 '@0' 不被替换"
 FAILS += RESULT

@@ -476,36 +476,6 @@ namespace {
 
 
 
-// 把 #DIM/#DIMS 的初值写入存储（对齐 C#：全局变量装载时取初值；
-// 函数私有变量每次进入函数时取初值）。ScriptRunner 在进入函数时选择
-// 私有名字空间，因此同名数组的初值不会覆盖调用者。
-void applyVariableDefaults(LoadContext& ctx, const QList<VariableDecl>& decls) {
-    if (!ctx.storage) return;
-    for (const VariableDecl& d : decls) {
-        if (d.isConst || !d.isPrivate || d.isReference || d.isCharaData) continue;
-        // 初值写进**声明自己的段**（私有名 = 该段的 FUNC\x1fNAME 槽），不再落到
-        // 装载期「当前帧」这个不存在的概念上（旧写法在装载期 scope 恒为广域，
-        // 于是私有声明在裸名下留下一份永远没人读的副本）。
-        const eravar::ScopeId scope = d.scope == VarScope::Local ? eravar::internName(d.scopeKey)
-                                                                : eravar::kGlobalScope;
-        if (!d.lengths.isEmpty())
-            ctx.storage->ensureArraySize(d.name, d.lengths.first(), d.type == OperandType::Str, scope);
-        if (d.type == OperandType::Str) {
-            for (int i = 0; i < d.defaultStr.size(); ++i)
-                ctx.storage->setGlobalStr1D(d.name, i, d.defaultStr.at(i), scope);
-        } else if (d.type == OperandType::Float) {
-            for (int i = 0; i < d.defaultFloat.size(); ++i)
-                ctx.storage->writeFloatByName(d.name, {i}, d.defaultFloat.at(i), scope);
-        } else {
-            for (int i = 0; i < d.defaultInt.size(); ++i) {
-                ctx.storage->setGlobalInt1D(d.name, i, d.defaultInt.at(i), scope);
-            }
-        }
-    }
-}
-
-
-
 // 多维数组（dimension >= 2）在装载期按声明乘积真实分配。
 // 单维不经过这里（仍是 m_globalInt1D/m_globalStr1D 的轻量容器）。
 // 形状/strides 由 VariableTable::resolveDimensions 一次算好；这里只把声明
@@ -536,9 +506,12 @@ void installDeclaredMultiDimArrays(LoadContext& ctx) {
 }
 
 void applyGlobalVariableDefaults(LoadContext& ctx) {
-    for (const VariableDecl& d : ctx.variables.declarations()) {
-        if (d.scope != VarScope::Global || d.isConst) continue;
-        applyVariableDefaults(ctx, {d});
+    if (!ctx.storage) return;
+    for (const VariableDecl& d : ctx.variables.declarationsRef()) {
+        if (d.scope != VarScope::Global || !d.isPrivate || d.isConst || d.isReference || d.isCharaData)
+            continue;
+        ctx.storage->applyDeclaredDefault(d.name.toUpper(), d.type, d.lengths.value(0),
+                                          d.defaultInt, d.defaultFloat, d.defaultStr);
     }
 }
 
@@ -922,11 +895,8 @@ void resolveGlobalDeclarations(LoadContext& ctx) {
                                             const QString& name, eravar::ScopeId scope,
                                             QVariant& out) -> bool {
             const QString& owner = eravar::nameOf(scope);
-            qint64 iv = 0;
-            if (vt->constInt(name, iv, owner)) { out = QVariant::fromValue<qint64>(iv); return true; }
-            QString sv;
-            if (vt->constStr(name, sv, owner)) { out = QVariant(sv); return true; }
-            return evalLazyConst(name, owner, 0, out);
+            out = vt->constantValue(name, owner);
+            return out.isValid() || evalLazyConst(name, owner, 0, out);
         });
         // 常数数组（`#DIM CONST X, N = …`）：先判名（避免下标副作用被求两遍）
         ctx.evaluator->setConstArrayChecker([vt](const QString& name,

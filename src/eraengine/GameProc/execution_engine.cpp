@@ -362,9 +362,19 @@ bool ExecutionEngine::handleCompoundAssignment(const ExpressionNode* lhs, const 
         : throw std::runtime_error("Missing compound RHS AST");
     if (!rhsVar.isValid() || isStringValue(rhsVar)) return false;
     const LhsRef ref = resolveLhsRef(lhs);
-    if (!ref.valid) return false;
-    auto left = QSharedPointer<LiteralNode>::create(readLhs(ref));
-    auto right = QSharedPointer<LiteralNode>::create(rhsVar.toLongLong());
+    if (!ref.valid || !m_storage) return false;
+    const auto& target = static_cast<const VariableNode&>(*lhs);
+    if (target.readOnly) return false;
+    const auto slot = m_storage->resolveSlot(target, ref.indices, m_activeScope, asNumeric(target.valueType()));
+    const QVariant current = m_storage->readValue(slot);
+    const auto numericLiteral = [](const QVariant& value) {
+        if (value.typeId() == QMetaType::Double) {
+            return QSharedPointer<LiteralNode>::create(LiteralNode::floating(value.toDouble()));
+        }
+        return QSharedPointer<LiteralNode>::create(value.toLongLong());
+    };
+    auto left = numericLiteral(current);
+    auto right = numericLiteral(rhsVar);
     // Fixed instruction opcode dispatch; no runtime lexer.
     static const QHash<QString, TokenType> operators = {
         {"+=", TokenType::PLUS}, {"-=", TokenType::MINUS},
@@ -377,9 +387,8 @@ bool ExecutionEngine::handleCompoundAssignment(const ExpressionNode* lhs, const 
     if (token == operators.constEnd()) return false;
     BinaryOpNode operation(left, ExpressionToken(token.value(), op), right);
     const QVariant result = evaluator.evaluate(operation, m_storage, m_gameBaseData, m_activeScope);
-    if (!result.isValid()) return false;
-    writeLhs(ref, result.toLongLong());
-    return true;
+    // The borrowed slot stays valid because the arithmetic above uses literals.
+    return m_storage->writeValue(slot, result);
 }
 
 // ===========================================================================
@@ -507,12 +516,16 @@ bool ExecutionEngine::handleVarSet(const LogicalLine& line, bool eachChara) {
     }
 
     // ---------------- VARSET：一个变量的区间赋值 ----------------
-    const qint64 value = a.size() >= 2 ? evalInt(*a[1]) : 0;
-    const QString svalue = a.size() >= 2 ? evalStr(*a[1]) : QString();
-    const bool hasStart = a.size() >= 3;
-    const bool hasEnd = a.size() >= 4;
-    int start = hasStart ? static_cast<int>(evalInt(*a[2])) : 0;
-    int end = hasEnd ? static_cast<int>(evalInt(*a[3])) : -1;   // -1 = 未指定
+    const auto& target = static_cast<const VariableNode&>(*a[0]->ast);
+    const OperandType type = asNumeric(target.valueType());
+    const QVariant fill = a.size() >= 2
+        ? evaluateOperand(ev, *a[1], m_storage, m_gameBaseData, m_activeScope)
+        : type == OperandType::Str ? QVariant(QString()) : QVariant::fromValue<qint64>(0);
+    if (!fill.isValid() || target.readOnly) return false;
+    const qint64 value = type == OperandType::Float ? 0 : fill.toLongLong();
+    const QString svalue = stringText(fill);
+    int start = a.size() >= 3 ? static_cast<int>(evalInt(*a[2])) : 0;
+    int end = a.size() >= 4 ? static_cast<int>(evalInt(*a[3])) : -1;
 
     // ---- 角色变量 ----
     if (isChara) {
@@ -553,8 +566,8 @@ bool ExecutionEngine::handleVarSet(const LogicalLine& line, bool eachChara) {
 
     // ---- 引用变量（参数别名）----
     if (m_storage->hasParameter(name)) {
-        m_storage->setParameter(name, isString ? toVariant(FlatStringValue(svalue)) : QVariant(value));
-        return true;
+        const auto slot = m_storage->resolveSlot(target, {}, varScope, OperandType::Unknown);
+        return m_storage->writeValue(slot, isString ? QVariant(svalue) : fill);
     }
 
     // ---- LOCAL / LOCALS / ARG / ARGS ----
@@ -586,46 +599,35 @@ bool ExecutionEngine::handleVarSet(const LogicalLine& line, bool eachChara) {
         return true;
     }
 
-    // ---- 用户变量：按声明维数分派 ----
-    const VariableDecl* decl = m_parseTable ? m_parseTable->variableTable().find(name, fn) : nullptr;
-    const int dim = decl ? decl->dimension : 1;
-    if (dim >= 2) {
-        // 2/3 次元数组：整体赋值（忽略范围）
-        const QList<int> lens = declaredLengths(name, fn);
-        if (lens.size() < 2) {
-            qWarning() << QCoreApplication::translate("ExecutionWarnings", "[varset] 多维变量缺少维数声明，忽略:") << name;
-            return true;
-        }
-        const int n0 = qMax(1, lens.value(0, 1));
-        const int n1 = qMax(1, lens.value(1, 1));
-        qCDebug(eraTrace) << "[varset] VARSET 全局多维" << (isString ? "字符串" : "整数") << name
-                 << "维数" << lens;
-        if (dim >= 3) {
-            const int n2 = qMax(1, lens.value(2, 1));
-            for (int x = 0; x < n0; ++x)
-                for (int y = 0; y < n1; ++y)
-                    for (int z = 0; z < n2; ++z)
-                        m_storage->setGlobalInt3D(name, x, y, z, value, varScope);
-        } else {
-            for (int x = 0; x < n0; ++x)
-                for (int y = 0; y < n1; ++y) {
-                    if (isString) m_storage->setGlobalStr2D(name, x, y, svalue, varScope);
-                    else m_storage->setGlobalInt2D(name, x, y, value, varScope);
+    // User arrays share the typed slot lookup with assignment and expression reads.
+    const auto write = [&](const QList<int>& indices) {
+        const auto slot = m_storage->resolveSlot(target, indices, varScope, type);
+        return m_storage->writeValue(slot, type == OperandType::Str ? QVariant(svalue) : fill);
+    };
+    const auto lengths = m_storage->shapeOf(name, varScope).lengths;
+    if (lengths.size() >= 2) {
+        // 2D/3D arrays fill their whole declared shape.
+        QList<int> indices(lengths.size(), 0);
+        for (int x = 0; x < lengths.at(0); ++x) {
+            indices[0] = x;
+            for (int y = 0; y < lengths.at(1); ++y) {
+                indices[1] = y;
+                if (lengths.size() == 2) {
+                    if (!write(indices)) return false;
+                    continue;
                 }
+                for (int z = 0; z < lengths.at(2); ++z) {
+                    indices[2] = z;
+                    if (!write(indices)) return false;
+                }
+            }
         }
         return true;
     }
-
-    // ---- 用户一维变量 ----
-    if (end < 0) end = variableLength1D(name, fn);
+    if (end < 0) end = lengths.value(0);
     if (start > end) std::swap(start, end);
-    qCDebug(eraTrace) << "[varset] VARSET 全局" << (isString ? "字符串" : "整数") << name
-             << "区间[" << start << "," << end << ") 值"
-             << (isString ? svalue : QString::number(value));
-    for (int i = start; i < end; ++i) {
-        if (isString) m_storage->setStringSlot(name, {i}, FlatStringValue(svalue), varScope);
-        else m_storage->writeIntByName(name, {i}, value, varScope);
-    }
+    for (int i = start; i < end; ++i)
+        if (!write({i})) return false;
     return true;
 }
 
@@ -1402,11 +1404,8 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     // 后缀自增/自减语句：`I++` / `BAG:COUNT--`
     if (name == "++" || name == "--") {
         if (args.isEmpty()) return true;
-        const LhsRef ref = resolveLhsRef(args.first().ast.data());
-        if (!ref.valid) return true;
-        const qint64 v = readLhs(ref);
-        writeLhs(ref, v + (name == "++" ? 1 : -1));
-        return true;
+        const auto one = QSharedPointer<LiteralNode>::create(qint64{1});
+        return handleCompoundAssignment(args.first().ast.data(), name == "++" ? "+=" : "-=", {}, one);
     }
 
     if (name == "RANDOMIZE") {
@@ -1693,10 +1692,9 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         if (args.size() >= 2) {
             const OperandType destType =
                 args[0].ast ? args[0].ast->valueType() : OperandType::Unknown;
-            if (destType == OperandType::Int) {
-                // C# 同样拒绝：整数型变量没有 '= 语义
-                qWarning() << QCoreApplication::translate("ExecutionWarnings", "[exec] 整数型变量不能使用 '= 赋值，已忽略：") << args[0].raw;
-                return true;
+            if (isNumeric(destType)) {
+                reportError(QCoreApplication::translate("ExecutionWarnings", "数值型变量不能使用 '= 赋值"));
+                return false;
             }
             const auto nodes = line.assignmentAsts.isEmpty()
                 ? QList<QSharedPointer<ExpressionNode>>{args[1].ast} : line.assignmentAsts;
@@ -2231,14 +2229,15 @@ bool ExecutionEngine::handleAssignment(const ExpressionNode* lhs, const QString&
     Q_UNUSED(rhs);
     ExpressionEvaluator& evaluator = getEvaluator();
     const auto expressions = nodes.isEmpty() ? QList<QSharedPointer<ExpressionNode>>{ast} : nodes;
-    QList<qint64> values;
+    QList<QVariant> values;
     for (const auto& node : expressions) {
         const QVariant value = node ? evaluator.evaluate(*node, m_storage, m_gameBaseData, m_activeScope) : QVariant();
         if (!value.isValid() || isStringValue(value)) return false;
-        values.append(value.toLongLong());
+        values.append(value);
     }
     LhsRef ref = resolveLhsRef(lhs);
-    if (!ref.valid) return false;
+    if (!ref.valid || !m_storage) return false;
+    const auto& target = static_cast<const VariableNode&>(*lhs);
     // 声明查询带作用域：函数内的同名私有变量优先于广域 CONST（否则 `#DIM SHADOW`
     // 会被广域的 `#DIM CONST SHADOW` 判成常量，赋值被丢弃且变量永远读不到写入）。
     const auto* decl = m_parseTable
@@ -2249,11 +2248,13 @@ bool ExecutionEngine::handleAssignment(const ExpressionNode* lhs, const QString&
     if (values.size() > 1 && size > 0 && (start < 0 || qint64(start)+values.size() > size)) {
         reportError(QCoreApplication::translate("ExecutionWarnings", "连续数组赋值越界")); return false;
     }
-    if (decl && decl->isConst) { reportError(QCoreApplication::translate("ExecutionWarnings", "不能赋值const变量")); return false; }
+    if (target.readOnly || (decl && decl->isConst)) { reportError(QCoreApplication::translate("ExecutionWarnings", "不能赋值const变量")); return false; }
     if (ref.indices.isEmpty()) ref.indices.append(0);
+    const OperandType type = asNumeric(target.valueType());
     for (int i = 0; i < values.size(); ++i) {
-        ref.indices.last() = start+i;
-        writeLhs(ref, values[i]);
+        ref.indices.last() = start + i;
+        const auto slot = m_storage->resolveSlot(target, ref.indices, m_activeScope, type);
+        if (!m_storage->writeValue(slot, values.at(i))) return false;
     }
     return true;
 }

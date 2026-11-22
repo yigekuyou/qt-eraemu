@@ -8,6 +8,10 @@ title GameData/Variable：变量存储与存档条目
 
 package "GameData/Variable" {
   class VariableStorage {
+    + resolveSlot(node, indices, scope, type) : ResolvedSlot
+    + readValue(slot) : QVariant
+    + writeValue(slot, value) : bool
+    + applyDeclaredDefault(key, type, size, defaults)
     + readIntByName(name, indices, scope) : qint64
     + writeIntByName(name, indices, value, scope)
     + getStringSlot(name, indices, scope) : FlatStringValue
@@ -77,8 +81,10 @@ SaveMap *-- Entry
 Entry *-- VariableKey
 
 note right of VariableStorage
-  Scalar and multidimensional access share flat slots and address geometry.
-  Ordinary int/string slots grow via resize; character arena blocks grow
+  AST numeric access resolves a typed slot before reading or writing.
+  Integer and float arrays share the same address geometry.
+  Declaration defaults and dynamic frame snapshots preserve the element type.
+  Ordinary int/float/string slots grow via resize; character arena blocks grow
   through ensureBlock(). Reads may register geometry without allocating cells.
   `shapeOf()` is the only shape source for runtime consumers: declared
   VariableTable lengths win, then VariableConfig defaults, and a missing

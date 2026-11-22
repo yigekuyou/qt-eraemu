@@ -506,6 +506,33 @@ int run_extension_registry(int argc, char* argv[]) {
               "GCLEAR 重复登记被拒（first-wins 不覆盖：7 参仍报过多）");
     }
 
+    qDebug() << "\n10) 扩展函数规格地址在后续注册后保持稳定";
+    {
+        ExtHost host;
+        host.registry.regExpr(QStringLiteral("STABLE_EXT_FN"), OperandType::Int, 2, 5,
+            [](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant& out) {
+                out = QVariant::fromValue<qint64>(0);
+                return true;
+            }, {"saiiw", "saiiw"});
+        const auto parsed = parseExpr(QStringLiteral("STABLE_EXT_FN(\"ARR\", 1, 0, 4)"));
+        const auto* function = parsed && parsed->kind() == NodeKind::Function
+            ? static_cast<const FunctionNode*>(parsed.data()) : nullptr;
+        check(function && function->builtinSpec()
+                  && validateBuiltinCall(*function->builtinSpec(), function->arguments(), function).isEmpty(),
+              "扩展函数初次解析的多参形态通过");
+        for (int i = 0; i < 64; ++i) {
+            const QString name = QStringLiteral("STABLE_EXT_FILL_%1").arg(i);
+            host.registry.regExpr(name, OperandType::Int, 0, 0,
+                [](const QList<QVariant>&, const QList<const ExpressionNode*>&, QVariant& out) {
+                    out = QVariant::fromValue<qint64>(0);
+                    return true;
+                });
+        }
+        check(function && function->builtinSpec()
+                  && validateBuiltinCall(*function->builtinSpec(), function->arguments(), function).isEmpty(),
+              "后续注册扩展函数后原多参规格仍有效");
+    }
+
 
     {
         VariableStorage storage;

@@ -20,6 +20,7 @@
 
 #include <cstddef>
 #include <deque>
+#include <map>
 #include <string>
 #include <string_view>
 #include <optional>
@@ -182,8 +183,8 @@ struct BuiltinFunctionSpec {
 // Typed extensions opt into positional validation, including command syntax.
 // Both views refer to static signature strings.
 struct ExtensionArgPatterns {
-    std::string_view defaultPattern;
-    std::string_view maxArityPattern;
+    std::string defaultPattern;
+    std::string maxArityPattern;
 };
 
 inline constexpr BuiltinFunctionSpec kBuiltinFunctions[] = {
@@ -559,7 +560,11 @@ inline void mergeCoreArgWiden(const std::string_view upperName, int& minArgs, in
 // ---------------------------------------------------------------------------
 struct ExtensionFunctionStore {
     std::deque<std::string> names;                             // 稳定存储（spec.name 指向它）
-    std::unordered_map<std::string, BuiltinFunctionSpec> specs; // 名字（大写）-> 声明
+    std::deque<std::string> patterns;                          // 稳定存储（spec.argPattern 指向它）
+    // FunctionNode 保存 BuiltinFunctionSpec*。unordered_map 的 rehash 会使
+    // value 地址失效，导致已解析调用偶尔读到另一份参数形态。用 map 保证
+    // 节点生命周期内规格地址稳定。
+    std::map<std::string, BuiltinFunctionSpec> specs;           // 名字（大写）-> 声明
 };
 
 inline ExtensionFunctionStore& extensionFunctionStore() {
@@ -574,13 +579,17 @@ inline void registerExtensionFunctionSpec(const std::string& upperName, OperandT
     ExtensionFunctionStore& store = extensionFunctionStore();
     if (store.specs.contains(upperName)) return;
     store.names.push_back(upperName);
+    store.patterns.emplace_back(patterns.defaultPattern);
+    const std::size_t defaultPatternIndex = store.patterns.size() - 1;
+    store.patterns.emplace_back(patterns.maxArityPattern);
+    const std::size_t maxPatternIndex = store.patterns.size() - 1;
     BuiltinFunctionSpec spec{};
     spec.name = store.names.back();
     spec.ret = ret;
     spec.minArgs = static_cast<qint8>(minArgs);
     spec.maxArgs = static_cast<qint8>(maxArgs);
-    spec.argPattern = patterns.defaultPattern;
-    spec.maxArityPattern = patterns.maxArityPattern;
+    spec.argPattern = store.patterns.at(defaultPatternIndex);
+    spec.maxArityPattern = store.patterns.at(maxPatternIndex);
     spec.canRestructure = false;
     spec.op = BuiltinOp::Extension;
     spec.numericPromotion = numericPromotion;

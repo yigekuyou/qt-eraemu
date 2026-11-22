@@ -132,7 +132,7 @@ void ExtensionApiRegistrar::importLegacy(ExtensionRegistry& legacy)
         const auto* spec = findExtensionFunction(name.toStdString());
         if (!fn || !spec) continue;
         m_registry.regExpr(name, spec->ret, spec->minArgs, spec->maxArgs, *fn,
-                           {spec->argPattern, spec->maxArityPattern});
+                           {std::string(spec->argPattern), std::string(spec->maxArityPattern)});
     }
 }
 

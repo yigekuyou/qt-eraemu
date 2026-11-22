@@ -70,6 +70,7 @@ package "运行期" {
     + SE channels 1..N / SK channels 0..N-1
     + channelPlay / channelPause / channelRate
     + updateChannelInfo from QML
+    + AUDIO v1 instances and bus mixer
   }
   class ConsoleBackend {
     + bitmapCacheEnabled : bool = true
@@ -77,6 +78,11 @@ package "运行期" {
     + textDrawingMode
     + skiaQuality
     + strictFontFallback
+    + imageLayers: viewport and row-relative sprites
+  }
+  class ConstantTable {
+    + csvNoByName(field, name)
+    - CSV character name indexes
   }
   class ResourceImageProvider {
     + decodedCache
@@ -118,12 +124,13 @@ SqlProvider --> SqlDatabase : creates/opens in storage root sav/sql
 ExtensionDispatcher --> ExtensionRegistry : read-only lookup
 ExtensionDispatcher --> ExtensionContext : evaluate / error / result
 EraEngine --> ExtensionContext : inject host callbacks
-ExtensionContext --> ConsoleBackend : rendering state callbacks
+ExtensionContext --> ConsoleBackend : rendering state and SK image layers
+ExtensionContext --> ConstantTable : GETCSVNOBY queries
 ExtensionContext --> AudioPipelinePool : audio callbacks
 EraEngine *-- AudioPipelinePool : owns audio state
 AudioPipelinePool --> QMLConsole : QML AudioPlayers / MediaPlayer
 ConsoleBackend --> ResourceImageProvider : image cache policy
-ConsoleBackend --> QMLConsole : line roles / rendering state
+ConsoleBackend --> QMLConsole : line roles / rendering state / image layers
 ResourceImageProvider --> QMLConsole : image:// provider
 ExecutionEngine --> ExtensionSaveAdapter : restore decoded Document.extensions
 EraEngine *-- VariableStorage

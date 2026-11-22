@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "fork_sk.h"
+#include "fork_sk_audio.h"
+#include "fork_sk_csv.h"
 
 #include <cmath>
 #include <cstdint>
@@ -403,8 +405,71 @@ void registerMapSk(emuera::extension::Registrar& registrar)
         });
 }
 
+qint64 layerInteger(const Call& call, int index, qint64 fallback = 0)
+{
+    if (index >= call.arguments.size() || call.arguments.at(index).omitted) return fallback;
+    const QVariant& value = call.arguments.at(index).value;
+    if (value.typeId() != QMetaType::LongLong && value.typeId() != QMetaType::Int)
+        throw std::runtime_error("Image layer argument must be an integer");
+    return value.toLongLong();
+}
+
+void registerImageLayers(emuera::extension::Registrar& registrar)
+{
+    for (const bool lineRelative : {false, true}) {
+        registrar.registerStatement(lineRelative ? QStringLiteral("SETIMAGELAYERL") : QStringLiteral("SETIMAGELAYER"),
+            [lineRelative](const Call& call, Runtime& runtime) {
+                if (call.arguments.size() < 2 || call.arguments.size() > (lineRelative ? 8 : 9)
+                    || call.arguments[0].value.typeId() != QMetaType::QString || call.arguments[1].omitted)
+                    throw std::runtime_error("SETIMAGELAYER requires a sprite name and depth");
+                emuera::extension::ImageLayer layer;
+                layer.sprite = call.arguments[0].value.toString();
+                layer.depth = layerInteger(call, 1);
+                layer.x = static_cast<int>(layerInteger(call, 2));
+                layer.y = static_cast<int>(layerInteger(call, 3));
+                layer.width = static_cast<int>(layerInteger(call, 4));
+                layer.height = static_cast<int>(layerInteger(call, 5));
+                layer.opacity = static_cast<int>(qBound(qint64{0}, layerInteger(call, 6, 255), qint64{255}));
+                if (const auto matrix = call.arguments.value(7).readColorMatrix) layer.colorMatrix = matrix();
+                layer.followScroll = lineRelative || layerInteger(call, 8) != 0;
+                layer.lineRelative = lineRelative;
+                if (runtime.rendering.addImageLayer) runtime.rendering.addImageLayer(layer);
+                return true;
+            });
+    }
+    registrar.registerStatement(QStringLiteral("CLEARIMAGELAYER"),
+        [](const Call& call, Runtime& runtime) {
+            if (call.arguments.size() != 1 || call.arguments[0].omitted)
+                throw std::runtime_error("CLEARIMAGELAYER requires one depth");
+            if (runtime.rendering.clearImageLayers) runtime.rendering.clearImageLayers(layerInteger(call, 0));
+            return true;
+        });
+    registrar.registerStatement(QStringLiteral("CLEARIMAGELAYER_ALL"),
+        [](const Call& call, Runtime& runtime) {
+            if (!call.arguments.isEmpty()) throw std::runtime_error("CLEARIMAGELAYER_ALL takes no arguments");
+            if (runtime.rendering.clearImageLayers) runtime.rendering.clearImageLayers(std::nullopt);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("EXISTSIMAGELAYER"), ValueType::Int, 1, 1,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
+            out = integer(runtime.rendering.hasImageLayer && runtime.rendering.hasImageLayer(intArgument(call, 0)));
+            return true;
+        }, {"i", {}});
+    registrar.registerExpression(QStringLiteral("GETLINEY"), ValueType::Int, 1, 1,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
+            const qint64 line = intArgument(call, 0);
+            if (line < 0) throw std::runtime_error("GETLINEY line number cannot be negative");
+            out = integer(runtime.rendering.lineY ? runtime.rendering.lineY(line) : 0);
+            return true;
+        }, {"i", {}});
+}
+
 void registerAudio(emuera::extension::Registrar& registrar)
 {
+    SkAudio::registerExpressions(registrar,
+        [](Runtime& runtime, SkAudio::Command command, const QList<QVariant>& args) {
+            return runtime.audio.skCommand ? runtime.audio.skCommand(command, args) : SkAudio::unavailable(command);
+        });
     registrar.registerExpression(QStringLiteral("SOUNDCONTROL"), ValueType::Int, 2, 4,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const int channel = static_cast<int>(intArgument(call, 0));
@@ -587,6 +652,8 @@ void registerSkExtensions(emuera::extension::Registrar& registrar)
     registerMatchAll(registrar);
     registerMath(registrar);
     registerAudio(registrar);
+    registerSkCsvExtensions(registrar);
+    registerImageLayers(registrar);
     registerMapSk(registrar);
     registerBitArray(registrar);
     registerRendering(registrar);

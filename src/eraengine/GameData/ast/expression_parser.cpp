@@ -20,6 +20,7 @@
 #include "operator_table.h"
 #include "function_types.h"
 #include "system_variables.h"
+#include "sk_audio_constants.h"
 #include "strform_parser.h"
 #include <QDebug>
 #include <QCoreApplication>
@@ -229,6 +230,12 @@ QSharedPointer<ExpressionNode> ExpressionParser::parsePrimary() {
             }
             stampSpan(fn, startTok);
             return fn;
+        }
+        if (const auto value = SkAudio::constant(m_tokens[m_current].value())) {
+            advance();
+            auto literal = QSharedPointer<LiteralNode>::create(*value);
+            stampSpan(literal, startTok);
+            return literal;
         }
         // `#DIM CONST NAME = value`：在解析期折叠为字面量（对齐 C# 的常数）
         if (m_constantValueProvider) {

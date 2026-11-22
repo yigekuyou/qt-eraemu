@@ -253,6 +253,80 @@ void checkDuplicateCharacters(bool async, const QString& mode) {
           mode + ": ADDCHARA after reload uses only the newly selected file");
 }
 
+void checkCsvReverseLookup() {
+    QTemporaryDir game;
+    if (!game.isValid() || !QDir().mkpath(game.filePath("CSV"))
+        || !QDir().mkpath(game.filePath("ERB"))
+        || !writeFile(game.filePath("emuera.config"),
+                      QStringLiteral("CALLNAMEが空文字列の時にNAMEを代入する:YES\n").toUtf8())
+        || !writeFile(game.filePath("CSV/CharaA.csv"),
+                      "NO,5\nNAME,Shared\nCALLNAME,Shared\nNICKNAME,Nick\nMASTERNAME,Master\n")
+        || !writeFile(game.filePath("CSV/CharaB.csv"),
+                      "NO,40\nNAME,Shared\nNICKNAME,Other\n")
+        || !writeFile(game.filePath("CSV/CharaC.csv"),
+                      QStringLiteral("番号,0\n名前,海\nNICKNAME,\n").toUtf8())
+        || !writeFile(game.filePath("ERB/MAIN.ERB"), QStringLiteral(R"erb(@SYSTEM_TITLE
+RESULT:1 = GETCSVNOBYNAME("Shared")
+RESULT:2 = GETCSVNOBYCALLNAME("Sha" + "red")
+RESULT:3 = GETCSVNOBYNICKNAME("Nick")
+RESULT:4 = GETCSVNOBYMASTERNAME("Master")
+GETCSVNOBYNAME "海"
+RESULT:5 = RESULT
+GETCSVNOBYCALLNAME "Shared"
+RESULT:6 = RESULT
+GETCSVNOBYNICKNAME "Other"
+RESULT:7 = RESULT
+GETCSVNOBYMASTERNAME "Master"
+RESULT:8 = RESULT
+RESULT:9 = GETCSVNOBYNAME("shared")
+RESULT:10 = GETCSVNOBYNAME("Nick")
+RESULT:11 = GETCSVNOBYCALLNAME("海")
+RESULT:12 = GETCSVNOBYNICKNAME("")
+RETURN
+)erb").toUtf8())) {
+        check(false, "SK: create CSV reverse lookup fixture");
+        return;
+    }
+
+    EraEngine engine;
+    const auto run = [&](int sharedNo, int otherNo) {
+        auto* storage = engine.getVariableStorage();
+        check(storage->charaNum() == 0, "SK: reverse lookup needs no registered characters");
+        engine.getParseTable()->setEntryPoint(QStringLiteral("SYSTEM_TITLE"));
+        engine.getScriptRunner()->setStepLimit(1000);
+        if (engine.getScriptRunner()->runToCompletion() != ExecState::Halt || engine.hasError()) {
+            check(false, "SK: CSV reverse lookup script completes");
+            return;
+        }
+        check(storage->getResult(1) == sharedNo && storage->getResult(2) == 5
+                  && storage->getResult(3) == 5 && storage->getResult(4) == 5,
+              "SK: expressions use field-specific names and lowest duplicate CSV NO");
+        check(storage->getResult(5) == 0 && storage->getResult(6) == 5
+                  && storage->getResult(7) == otherNo && storage->getResult(8) == 5,
+              "SK: all four commands write the CSV NO or -1 to RESULT");
+        check(storage->getResult(9) == -1 && storage->getResult(10) == -1,
+              "SK: missing or differently cased names return -1 without searching other fields");
+        check(storage->csvCharaStr("CALLNAME", 0, 0) == QStringLiteral("海")
+                  && storage->getResult(11) == -1 && storage->getResult(12) == 0,
+              "SK: reverse lookup sees explicit empty fields and precedes CALLNAME fallback");
+    };
+    if (!load(engine, game.path(), false)) {
+        check(false, "SK: load CSV reverse lookup fixture");
+        return;
+    }
+    run(5, 40);
+    if (!QFile::remove(game.filePath("CSV/CharaB.csv"))) {
+        check(false, "SK: remove the last character template before reloading");
+        return;
+    }
+    engine.reload();
+    if (engine.hasError()) {
+        check(false, "SK: reload CSV reverse lookup fixture");
+        return;
+    }
+    run(5, -1);
+}
+
 void checkStorage(EraEngine& engine, const QString& mode) {
     const auto* storage = engine.getVariableStorage();
     const auto stringAt = [&](const QString& name, int index) {
@@ -319,6 +393,7 @@ int run_csv_loading(int argc, char** argv) {
         if (loaded) checkStorage(engine, mode);
         checkDuplicateCharacters(async, mode);
     }
+    checkCsvReverseLookup();
     return failures == 0 ? 0 : 1;
 }
 } // namespace

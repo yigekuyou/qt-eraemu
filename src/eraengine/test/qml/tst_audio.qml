@@ -60,4 +60,32 @@ TestCase {
             audio.destroy();
         }
     }
+
+    function test_instanceEntryOptionsAndCleanup() {
+        const audio = consoleFixture.createAudio(tc);
+        const component = Qt.createComponent("../../../qml/AudioPlayers.qml");
+        verify(component.status === Component.Ready, component.errorString());
+        const players = component.createObject(tc, { audio: audio });
+        verify(players !== null);
+        try {
+            const token = "test-instance";
+            audio.instancePlay(token, "file:///nonexistent-emuera-audio-file.wav",
+                               0.36, -1, 1.25, false, true, -1);
+            const player = players.instancePlayers[token];
+            verify(player !== undefined);
+            compare(player.playbackRate, 1.25);
+            compare(player.loops, -1);
+            fuzzyCompare(player.audioOutput.volume, 0.36, 0.00001);
+            audio.instanceGain(token, 0.7);
+            fuzzyCompare(player.audioOutput.volume, 0.7, 0.00001);
+            audio.instanceRate(token, 0.75, true);
+            compare(player.playbackRate, 0.75);
+            audio.instanceStop(token);
+            compare(players.instancePlayers[token], undefined);
+        } finally {
+            players.destroy();
+            audio.destroy();
+        }
+    }
+
 }

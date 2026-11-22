@@ -36,6 +36,9 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QStringList>
+#include <QTemporaryDir>
+#include <QFile>
+#include <QDir>
 #include <QtTest/QTest>
 #include "console_backend.h"
 #include "gui_manager.h"
@@ -240,6 +243,49 @@ public:
         }
         engine->runSystem();
         return engine;
+    }
+    Q_INVOKABLE QObject* createImageLayerEngine(QObject* parent) {
+        QTemporaryDir game;
+        if (!game.isValid() || !QDir().mkpath(game.filePath("ERB")) || !QDir().mkpath(game.filePath("CSV")))
+            return nullptr;
+        QFile csv(game.filePath("CSV/GameBase.csv"));
+        if (!csv.open(QIODevice::WriteOnly)) return nullptr;
+        csv.write(QStringLiteral("コード,1\nタイトル,SK image layer\n").toUtf8());
+        csv.close();
+        QFile file(game.filePath("ERB/TEST.ERB"));
+        if (!file.open(QIODevice::WriteOnly)) return nullptr;
+        file.write(R"erb(@SYSTEM_TITLE
+#DIM SK_MATRIX, 5, 5
+SK_MATRIX:0:2 = 256
+SK_MATRIX:3:3 = 256
+PRINTL First line
+GCREATE(9876, 160, 80)
+GCLEAR(9876, 0xFF0000FF)
+SPRITECREATE("pointer_blue", 9876)
+SETIMAGELAYER "pointer_blue", 8, , , 40, 25, 64
+SETIMAGELAYER "pointer_blue", -8, 45, -20, 40, 25, , SK_MATRIX:0:0, 1
+SETIMAGELAYERL "pointer_blue", -8, 100, -40, 40, 25
+SETIMAGELAYER "no-such-sprite", 88
+RESULT:1 = EXISTSIMAGELAYER(-8)
+RESULT:2 = GETLINEY(0)
+RESULT:3 = EXISTSIMAGELAYER(88)
+SETIMAGELAYER "pointer_blue", 12
+SETIMAGELAYER "pointer_blue", 12
+CLEARIMAGELAYER 12
+RESULT:4 = EXISTSIMAGELAYER(12)
+WAIT
+CLEARIMAGELAYER_ALL
+WAIT
+)erb");
+        file.close();
+        auto* engine = new EraEngine(parent);
+        engine->getSystemStateMachine()->setPacingEnabled(false);
+        engine->setGameDirectory(game.path());
+        engine->runSystem();
+        return engine;
+    }
+    Q_INVOKABLE int intResult(QObject* object, int index) {
+        return static_cast<int>(static_cast<EraEngine*>(object)->getVariableStorage()->getResult(index));
     }
     // Load the shared ERB examples; Qt Quick supplies menu choices.
     Q_INVOKABLE QObject* createExampleEngine(QObject* parent) {

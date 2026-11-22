@@ -1,8 +1,6 @@
 # GETCSVNOBYNICKNAME
 
-> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义只有一个事实源：
-> **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。
-> 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。
+> 语义参考 `emuera.sk` 源码与 `emuera.sk.doc` Reference。
 
 - **类别**：命令
 - **形态**：命令
@@ -10,9 +8,8 @@
 - **签名**：
   - `GETCSVNOBYNICKNAME nickname`（文档签名，返回 `int`）
 - **文档来源**：`emuera.sk.doc` 有专页 `docs/Reference/GETCSVNOBY.md`（dotnet 版（Icondotnet））—— 签名/参数/返回/形态以它为准。
-  `test/data/{commands,functions}/` 未收录（`emuera.em` 等四棵 C# 树无实现，无源码可引）。
-- **登记**：kind=cmd+func hits=0 first_site=doc:Reference/GETCSVNOBY.md in_scene=0 status=xfail
-- **测试**：**不在场景里调用** —— 文档记载（GETCSVNOBY.md）；eratw 零调用。只在本表登记，结算时打 `[SKIP]`。
+- **登记**：kind=cmd+func hits=0 first_site=doc:Reference/GETCSVNOBY.md in_scene=0 status=ok
+- **回归**：`suite_csv`。
 
 ## 语义
 
@@ -29,7 +26,7 @@
 
 ## 用法
 
-文档给的写法（照 `emuera.sk.doc` 的示例/签名，**本移植还不能跑**：这些名字装载期就报「未识别」，照抄只会得到诊断；实现后按同样形态写断言）：
+调用签名和原样示例见下文。
 
 ### 文档示例（emuera.sk.doc）
 
@@ -45,16 +42,8 @@
 
 ## 源码实现
 
-- 本移植（`src/eraengine`）：**无实现** —— 全树 `rg -w GETCSVNOBYNICKNAME` 为空；装载期报「未识别的指令 + 未定义的函数（两种形态都报过）」。
-- C# 参考树（`emuera.em/`、`Emuera/`）：**无此名**（`rg -w` 零命中）。
-- 文档（`emuera.sk.doc`）：有专页，**规格是齐的** —— 缺的不是语义而是实现。
-
-```text
-状态：未实现（xfail）
-实现顺序：照文档定语义 → 注册 → 把 ext_commands.tsv 的 status 改成 ok → 场景 6 换成真断言
-```
+- `fork_sk_csv.h` → `ConstantTable` 的 CSV 模板反查索引。同字段重名时按 `emuera.sk` 源码取最小 CSV NO。
 
 ## 备注
-- eratw 真实目录**零调用** —— 它是 `emuera.sk.doc` 里与 eratw 在用名字同页、同族的成员，登记进表是为了让「SQL 族要么整族补、要么整族不补」这条判断可执行。
 - 文档图标 `Icondotnet`：**不是蛇版私有**，别按「作者自己加的」处理。
 - 文档没写的部分（错误码、越界、重复调用）在本篇里明确标「文档没写」，不是漏抄 —— 实现前若要定这些，得自己立规矩并写进 `test/data/`。

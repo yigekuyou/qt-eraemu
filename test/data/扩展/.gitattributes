@@ -1,0 +1,2 @@
+# The status TSV keeps its final delimiter when the detail field is empty.
+sk_examples_status.tsv whitespace=-blank-at-eol

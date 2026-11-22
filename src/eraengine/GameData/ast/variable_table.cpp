@@ -22,6 +22,7 @@
 #include <limits>
 #include <atomic>
 #include "system_variables.h"
+#include "sk_audio_constants.h"
 #include "csharp_identifier_names.h"
 #include <QDebug>
 #include <QStringList>
@@ -273,7 +274,7 @@ VariableTable::NameConflict VariableTable::userNameConflict(const QString& name)
     const QString key = name.toUpper();
     static const QSet<QString> reserved = {"IS", "TO", "INT", "STR", "REFFUNC", "STATIC",
         "DYNAMIC", "GLOBAL", "PRIVATE", "SAVEDATA", "CHARADATA", "REF", "__DEBUG__", "__SKIP__", "_"};
-    if (reserved.contains(key)) return NameConflict::Reserved;
+    if (reserved.contains(key) || SkAudio::constant(key)) return NameConflict::Reserved;
     if (csharpnames::contains(csharpnames::methods, key.toStdString()))
         return NameConflict::SystemMethod;
     // 私家 VariableData.cs:149-351 实际 token 注册，而非 VariableCode 枚举。

@@ -122,7 +122,12 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
     const QStringList files = FileSystem::listFilesFromTree(
         tree, QStringList{QStringLiteral("Chara*.csv")}, recursive, order);
 
-    if (constants) constants->clearCharacterNames();
+    if (constants) {
+        constants->clearCharacterNames();
+        constants->clearCsvCharacterNames();
+    }
+    const QString nameFields[] = {QStringLiteral("NAME"), QStringLiteral("CALLNAME"),
+                                  QStringLiteral("NICKNAME"), QStringLiteral("MASTERNAME")};
     int loadedChars = 0;
     QList<CharacterTemplate> templates;
     QHash<int, QString> firstDefinitions;
@@ -236,6 +241,15 @@ int CsvLoader::loadCharaDirectory(const DirNode& tree,
         }
         if (tmpl.number < 0) continue;
         ++loadedChars; // Count valid files, including diagnosed duplicate definitions.
+        // Index explicit fields by CSV number. SK looks up each field
+        // independently, including an explicitly empty field, before CALLNAME fallback.
+        if (constants) {
+            for (const QString& field : nameFields) {
+                const auto values = tmpl.strings.constFind(field);
+                if (values != tmpl.strings.cend())
+                    constants->addCsvCharacterName(field, values.value().value(0), tmpl.number);
+            }
+        }
         if (fillEmptyCallname && tmpl.strings.value(QStringLiteral("CALLNAME")).value(0).isEmpty())
             tmpl.strings[QStringLiteral("CALLNAME")].insert(0,
                 tmpl.strings.value(QStringLiteral("NAME")).value(0));

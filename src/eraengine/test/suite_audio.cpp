@@ -37,9 +37,11 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
+#include <QtCore/qtestsupport_core.h>
 #include <cmath>
 #include <random>
 #include "audio_pipeline_pool.h"
+#include "fork_sk_audio.h"
 #include "extension_ast_adapter.h"
 #include "extension_catalog.h"
 #include "extension_context.h"
@@ -623,6 +625,174 @@ int run_audio_pipeline_contracts(int argc, char* argv[]) {
 }
 } // namespace
 
+namespace sk_audio {
+
+int run_sk_audio(int argc, char* argv[]) {
+    QCoreApplication app(argc, argv);
+    using SkAudio::Command;
+    using audio_pipeline_contracts::check;
+    QTemporaryDir tmp;
+    QFile wave(tmp.filePath(QStringLiteral("voice clip.wav")));
+    if (!wave.open(QIODevice::WriteOnly)) return 1;
+    wave.write(audio_pipeline_contracts::tinyWav());
+    wave.close();
+
+    AudioPipelinePool pool;
+    pool.setSoundPipelines(10);
+    pool.setSoundDirectory(tmp.path());
+    ExtensionContext context;
+    ExtensionAstAdapter ast;
+    ExtensionRegistry registry(ast);
+    ExtensionCatalog::install(registry, ast, context);
+    context.audio.pool = &pool;
+    ExtensionDispatcher dispatcher(registry, context);
+    VariableStorage storage;
+    ExpressionEvaluator evaluator;
+    context.storage = &storage;
+    evaluator.setExtensionFunctionInvoker([&dispatcher](const QString& name, const QList<QVariant>& values,
+        const QList<const ExpressionNode*>& nodes, QVariant& out) {
+        return dispatcher.runExpression(name, values, nodes, out);
+    });
+    context.evaluateNode = [&](const ExpressionNode* node) { return evaluator.evaluate(*node, &storage, nullptr); };
+    auto args = audio_pipeline::stmtLine("AUDIO_PLAY", "\"voice clip.wav\", \"se\", 70, 0, 0, , , AUDIO_FLAG_STEAL_NONE, , , , 1.25");
+    check(dispatcher.runStatement("AUDIO_PLAY", args) && storage.getResult(0) > 0,
+          "registered AUDIO_PLAY accepts symbolic flags and omitted arguments");
+    const auto bridgeHandle = storage.getResult(0);
+    args = audio_pipeline::stmtLine("AUDIO_QUERY", QStringLiteral("%1, AUDIO_QF_RATE").arg(bridgeHandle));
+    check(dispatcher.runStatement("AUDIO_QUERY", args) && storage.getResult(0) == 125,
+          "registered AUDIO_QUERY writes the admitted speed to RESULT");
+    pool.resetSkAudio();
+    const auto call = [&](Command command, const QList<QVariant>& args) {
+        return pool.skCommand(command, args);
+    };
+    const auto query = [&](qint64 handle, int field) {
+        return call(Command::Query, {handle, field});
+    };
+    const auto busQuery = [&](const QString& bus, int field) {
+        return call(Command::BusQuery, {bus, field});
+    };
+    const auto play = [&](const QString& bus, qint64 priority = 0, qint64 max = 0,
+                          qint64 flags = 0, qint64 crossfade = 0, int fade = 0) {
+        return call(Command::Play, {wave.fileName(), bus, 80, 0, fade, priority, max, flags, crossfade});
+    };
+
+    check(call(Command::Play, {tmp.filePath("missing.wav"), "se", 100, 0, 0}) == 0
+              && play("master") == 0, "AUDIO_PLAY rejects missing media and master bus");
+    pool.playSound(wave.fileName());
+    const auto a = play("voice", 3);
+    check(a > 0 && query(a, 0) == 4 && query(a, 10) == 3 && busQuery("master", 4) == 2,
+          "v1 handle and deferred state, with legacy slots counted by bus queries");
+    check(busQuery("bgm", 3) == 120, "voice triggers the default BGM duck rule");
+    check(call(Command::Duck, {"se", "bgm", -18, 0, 0}) == 1 && busQuery("bgm", 3) == 180
+              && busQuery("bgm", 1) == 13 && call(Command::Duck, {"se", "bgm", -18, 0, 0}) == 0,
+          "strongest duck rule wins and applies its gain");
+    check(call(Command::Duck, {"se", "bgm", 0, 0, 0}) == 1 && busQuery("bgm", 3) == 120,
+          "zero dB disables an installed rule");
+    check(play("voice", 1, 1) == 0 && play("voice", 9, 1, 1) == 0,
+          "admission rejects lower priority and STEAL_NONE");
+    check(play("voice", 0, 0, 2) == a && play("voice", 0, 0, 2, -1) == 0,
+          "IF_CHANGED reuses same asset and cannot be combined with crossfade");
+    const auto b = play("voice", 4, 1);
+    check(b > a && query(a, 0) == 8 && query(a, 7) == b && pool.isPlayingSound() == 0,
+          "new handle steals a lower-priority matching instance and never steals legacy slots");
+    check(call(Command::Control, {b, 6, 125.5, 0, 0}) == 1
+              && call(Command::Control, {b, 8, 1, 0}) == 1
+              && call(Command::Control, {b, 4, 42, 0}) == 1
+              && call(Command::Control, {b, 1, 0, 0}) == 1
+              && busQuery("bgm", 3) == 0,
+          "deferred control updates rate, loop, volume and pause intent");
+
+    QObject transport;
+    QString bToken;
+    qreal lastGain = -1;
+    int playCount = 0;
+    QObject::connect(&pool, &AudioPipelinePool::instancePlay, &transport,
+        [&](const QString& token, const QUrl& url, qreal gain, int loops, qreal rate,
+            bool preservePitch, bool paused, qint64) {
+            if (++playCount == 1) {
+                bToken = token;
+                check(url.toLocalFile() == wave.fileName() && qFuzzyCompare(gain, 0.42) && loops == -1
+                          && qFuzzyCompare(rate, 1.255) && !preservePitch && paused,
+                      "late QML attach transports deferred intent atomically");
+            }
+        });
+    QObject::connect(&pool, &AudioPipelinePool::instanceGain, &transport,
+        [&](const QString& token, qreal gain) {
+            if (token == bToken) lastGain = gain;
+        });
+    pool.attachInstanceTransport(&transport);
+    check(query(b, 0) == 3 && query(b, 3) == 126 && query(b, 5) == -1,
+          "attached paused voice retains intent and reports unknown effective volume before feedback");
+    check(call(Command::Control, {b, 2, 0, 0}) == 1 && query(b, 0) == 1,
+          "resume waits for playback feedback");
+    pool.updateInstanceInfo(bToken, 1000, 120, true, false, true);
+    check(query(b, 0) == 2 && query(b, 1) == 120 && query(b, 2) == 1000
+              && query(b, 5) == 42 && query(b, 8) == 0 && query(b, 9) == -1,
+          "transport feedback updates state, timeline and pitch");
+    check(call(Command::Control, {b, 3, 1020, 0}) == 1 && query(b, 1) == 1000
+              && call(Command::Control, {b, 7, 9, 0}) == 1 && query(b, 6) == 9,
+          "seek clamps to playback duration and priority is mutable");
+    check(call(Command::Bus, {"master", 1, 1, 90}) == 1 && lastGain == 0
+              && pool.legacyGain(1) == 0 && busQuery("master", 2) == 1,
+          "master mute immediately reaches both transports");
+    check(call(Command::Bus, {"master", 1, 0, 0}) == 1
+              && call(Command::Bus, {"voice", 0, 50, 0}) == 1 && query(b, 5) == 21,
+          "master and voice bus gains compose with instance volume");
+    check(call(Command::Control, {b, 5, 60, 40, 0, "sine"}) == 1 && query(b, 4) == 60,
+          "fade records target volume and accepts the sine curve");
+    check(QTest::qWaitFor([&] { return qFuzzyCompare(lastGain, 0.3); }, 1000),
+          "fade reaches target output gain");
+
+    const auto c = play("voice", 0, 0, 0, -1, 35);
+    check(c > b && query(b, 0) == 2 && query(c, 0) == 1,
+          "crossfade keeps the outgoing instance live during fade-out");
+    check(QTest::qWaitFor([&] { return query(b, 0) == 7; }, 1000) && lastGain < 0.3,
+          "crossfade stops the outgoing handle after its ramp");
+    pool.reportInstanceFinished(bToken, true);
+    check(query(b, 0) == 7 && query(c, 0) == 1, "terminal feedback is ignored for retired players");
+    pool.detachInstanceTransport(&transport);
+    check(query(c, 0) == 4, "detaching transport defers live handles");
+    check(call(Command::Control, {c, 1, 0, 0}) == 1
+              && call(Command::Bus, {"master", 2, 0, 0}) == 1
+              && query(c, 0) == 4 && pool.isPlayingSound() == -1,
+          "stop-all with includePaused=0 preserves paused v1 instances");
+    check(call(Command::Bus, {"master", 2, 1, 0}) == 1 && query(c, 0) == 7,
+          "includePaused=1 stops queued paused instances");
+    pool.resetSkAudio();
+    const auto ended = play("se");
+    check(query(c, 0) == -1 && ended > c, "session reset clears ledger and never aliases a stale handle");
+    QString endToken;
+    QObject::connect(&pool, &AudioPipelinePool::instancePlay, &transport,
+        [&](const QString& token) { endToken = token; });
+    pool.attachInstanceTransport(&transport);
+    const QString oldToken = endToken;
+    pool.detachInstanceTransport(&transport);
+    pool.attachInstanceTransport(&transport);
+    pool.reportInstanceFinished(oldToken, true);
+    check(endToken != oldToken && query(ended, 0) == 1,
+          "reattach rejects reports from the previous transport generation");
+    pool.reportInstanceFinished(endToken, false);
+    check(query(ended, 0) == 5 && call(Command::Control, {ended, 0, 0, 0}) == -1,
+          "natural end retains a queryable terminal handle");
+    const auto failed = play("se");
+    pool.reportInstanceFinished(endToken, true);
+    check(query(failed, 0) == 6, "transport error retains a failed terminal handle");
+    pool.detachInstanceTransport(&transport);
+
+    pool.setSkCapabilities({.buses = false, .transitions = false, .meta = false});
+    const auto limited = play("se");
+    check(limited > 0 && play("voice") == 0 && busQuery("master", 0) == -2
+              && call(Command::Duck, {"voice", "bgm", -12}) == -2
+              && call(Command::Control, {limited, 3, 20, 0}) == -2,
+          "negotiated bus and transition restrictions return reference errors");
+    pool.setSkCapabilities({.instances = false});
+    check(play("se") == 0 && busQuery("se", 0) == -2 && pool.activeChannels() == 0,
+          "v0.2 mode fails closed without activating legacy channels");
+    return audio_pipeline_contracts::g_failures != 0;
+}
+
+} // namespace sk_audio
+
 } // namespace
 
 // 进程级状态是按进程存在的，不按用例存在：有的用例会把日志过滤器改成
@@ -643,5 +813,6 @@ int main(int argc, char** argv) {
     failures += suite_audio::audio_pipeline_contracts::run_audio_pipeline_contracts(argc, argv);
     resetProcessState();
     QDir::setCurrent(startDir);
+    failures += suite_audio::sk_audio::run_sk_audio(argc, argv);
     return failures == 0 ? 0 : 1;
 }

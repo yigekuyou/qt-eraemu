@@ -401,6 +401,60 @@ TestCase {
         }
     }
 
+    function test_skImageLayers() {
+        const engine = consoleFixture.createImageLayerEngine(tc);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        try {
+            backend.stageMode = true;
+            backend.flush(); view.syncView();
+            verify(!engine.hasError);
+            compare(consoleFixture.intResult(engine, 1), 1);
+            compare(consoleFixture.intResult(engine, 2), 0);
+            compare(consoleFixture.intResult(engine, 3), 0);
+            compare(consoleFixture.intResult(engine, 4), 0);
+            compare(backend.imageLayers.length, 3);
+            compare(backend.imageLayers[0].depth, 8);
+            compare(backend.imageLayers[1].depth, -8);
+            compare(backend.imageLayers[2].depth, -8);
+            compare(backend.imageLayers[0].x, 0);
+            compare(backend.imageLayers[0].opacity, 64);
+            verify(backend.imageLayers[1].followScroll && backend.imageLayers[2].followScroll);
+            const front = findChild(view, "stageImageLayer");
+            const back = findChild(view, "stageBackImageLayer");
+            verify(front.z > 0 && back.z < 0);
+            const tinted = findChild(front, "skImageLayerSprite");
+            verify(tinted !== null);
+            tryCompare(tinted, "status", Image.Ready);
+            fuzzyCompare(tinted.x, 45, 0.01);
+            tryVerify(() => {
+                const at = tinted.mapToItem(view, tinted.width / 2, tinted.height / 2);
+                if (at.y < 0 || at.y >= view.stageCanvasHeight) return false;
+                const pixels = grabImage(view);
+                return pixels.red(Math.floor(at.x), Math.floor(at.y)) === 255;
+            });
+            const fixed = findChild(back, "skImageLayerSprite");
+            verify(fixed !== null);
+            const fixedY = fixed.y;
+            const tintY = tinted.y;
+            backend.setMaxLog(1);
+            backend.print("Next line");
+            backend.newline();
+            backend.flush(); view.syncView();
+            tryVerify(() => Math.abs(tinted.y - (tintY - view.lineHeight)) < 0.01);
+            compare(fixed.y, fixedY);
+            backend.submitAnyKey();
+            tryVerify(() => backend.imageLayers.length === 0);
+        } finally {
+            view.backend = previous;
+            backend = previous;
+            engine.destroy();
+            consoleFixture.loadResources();
+        }
+    }
+
     function test_forkQtArgb_data() {
         return [{tag: "transparent", alpha: 0}, {tag: "half", alpha: 128}, {tag: "opaque", alpha: 255}];
     }

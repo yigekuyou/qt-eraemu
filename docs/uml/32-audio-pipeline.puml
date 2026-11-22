@@ -14,6 +14,8 @@ package "脚本扩展" {
     + GETSOUNDORBGMINFO(channel, infoType)
     + ISPLAYINGSOUND(channel?)
     + ISPLAYINGBGM()
+    + AUDIO_PLAY / AUDIO_CTL / AUDIO_QUERY
+    + AUDIO_BUS / AUDIO_BUS_QUERY / AUDIO_DUCK
   }
   class "EE audio extensions" as EeAudio {
     + PLAYBGM(source)
@@ -35,6 +37,8 @@ package "GameView" {
     + channelInfo(channel, infoType)
     + isPlayingBgm() / isPlayingSound(channel?)
     + updateChannelInfo(channel, duration, position, playing)
+    + skCommand(command, args)
+    - instance handles, mixer buses, duck and fade ramps
     - BGM channel 0
     - SE channels 1..N
   }
@@ -47,7 +51,7 @@ package "GameView" {
 package "QML / Qt Multimedia" {
   class AudioPlayers {
     + Repeater(totalPipelines)
-    + one MediaPlayer per channel
+    + lazy MediaPlayer per channel or instance
     + pause / playbackRate / stop
     + duration / position / playbackState
   }
@@ -66,6 +70,8 @@ AudioPlayers *-- MediaPlayer : lazy channel player
 MediaPlayer *-- AudioOutput
 AudioPlayers --> AudioPipelinePool : reportFinished
 AudioPlayers --> AudioPipelinePool : updateChannelInfo
+AudioPipelinePool --> AudioPlayers : instancePlay / instanceStop / gain / seek
+AudioPlayers --> AudioPipelinePool : instance playback feedback and terminal status
 
 note right of AudioPipelinePool
   Channel numbering is split by API family.
@@ -84,9 +90,10 @@ note bottom of AudioPlayers
   request, forwards playback state and position changes, and reports
   EndOfMedia or InvalidMedia to return a SE channel or clear BGM.
 
-  Qt playbackRate is the available speed control. preservePitch is carried
-  through the extension contract, but pitch-preserving time stretch needs a
-  backend capability that Qt Multimedia does not expose here.
+  AUDIO_PLAY uses session-scoped handles independent of legacy channels.
+  The pool computes bus and instance gain and applies duck and fade ramps.
+  Pitch compensation depends on the Qt Multimedia backend.
+  Device latency is unavailable and queries return -1.
 end note
 
 legend bottom

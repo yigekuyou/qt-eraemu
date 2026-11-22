@@ -17,12 +17,22 @@
  */
 #pragma once
 
+#include <QElapsedTimer>
+#include <QHash>
+#include <QMap>
 #include <QObject>
+#include <QPointer>
+#include <QQueue>
 #include <QStringList>
-#include <QtGlobal>
+#include <QTimer>
+#include <QUrl>
+#include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
+#include <array>
 #include <vector>
+
+namespace SkAudio { enum class Command; }
 
 // ---------------------------------------------------------------------------
 // AudioPipelinePool —— 音频播放「管线池」（C++ 侧控制端）
@@ -72,6 +82,14 @@ class AudioPipelinePool : public QObject {
                    NOTIFY soundDirectoryChanged)
 
 public:
+    struct SkCapabilities {
+        bool instances = true;
+        bool buses = true;
+        bool transitions = true;
+        bool meta = true;
+        bool feedback = true;
+    };
+
     explicit AudioPipelinePool(QObject* parent = nullptr);
 
     [[nodiscard]] quint32 soundPipelines() const { return m_soundPipelines; }
@@ -114,6 +132,20 @@ public:
     [[nodiscard]] int isPlayingSound(int channelId = -1) const;
     [[nodiscard]] int isPlayingBgm() const { return m_bgm.playing && !m_bgm.paused ? 1 : 0; }
 
+    // The in-process QML transport offers v1 by default. A host can set the
+    // negotiated subset before starting a session.
+    void setSkCapabilities(SkCapabilities capabilities);
+    void resetSkAudio();
+    [[nodiscard]] qint64 skCommand(SkAudio::Command command, const QList<QVariant>& args);
+
+    // Opaque tokens distinguish players for the same handle on reattach.
+    Q_INVOKABLE void attachInstanceTransport(QObject* owner);
+    Q_INVOKABLE void detachInstanceTransport(QObject* owner);
+    Q_INVOKABLE void updateInstanceInfo(const QString& token, qint64 duration, qint64 position,
+                                        bool playing, bool pitchPreserved, bool seekable);
+    Q_INVOKABLE void reportInstanceFinished(const QString& token, bool failed);
+    Q_INVOKABLE qreal legacyGain(quint32 channel) const;
+
     // QML 播放层回调：某条 SE 管线播完了（归还空闲池）
     Q_INVOKABLE void reportFinished(quint32 channel);
     // QML 播放器状态回传，单位为毫秒。
@@ -129,12 +161,69 @@ signals:
     void channelRate(quint32 channel, int speed, bool preservePitch);
     void channelVolume(quint32 channel, int volume);
 
+    void legacyGainChanged(quint32 channel, qreal gain);
+
+    void instancePlay(const QString& token, const QUrl& source, qreal gain, int loops,
+                      qreal rate, bool preservePitch, bool paused, qint64 position);
+    void instanceStop(const QString& token);
+    void instancePause(const QString& token, bool paused);
+    void instanceSeek(const QString& token, qint64 position);
+    void instanceGain(const QString& token, qreal gain);
+    void instanceRate(const QString& token, qreal rate, bool preservePitch);
+    void instanceLoop(const QString& token, int loops);
+
     void capacityChanged();
     void stateChanged();
     void volumeChanged();
     void soundDirectoryChanged();
 
 private:
+    enum BusId { Master, Bgm, Se, Voice, BusCount, InvalidBus = -1 };
+    enum class State { Pending = 1, Playing, Paused, Deferred, Ended, Failed, Stopped, Stolen };
+    enum class Curve { Linear, Log, Sine };
+    struct Ramp {
+        qreal from = 1;
+        qreal to = 1;
+        qint64 start = 0;
+        qint64 duration = 0;
+        Curve curve = Curve::Linear;
+        [[nodiscard]] bool running(qint64 now) const { return now - start < duration; }
+        [[nodiscard]] qreal value(qint64 now) const;
+        void retarget(qreal target, qint64 now, qint64 duration, Curve curve = Curve::Linear);
+    };
+    struct Bus {
+        int volume = 100;
+        bool muted = false;
+    };
+    struct DuckRule {
+        int db = 0;
+        qint64 attack = 80;
+        qint64 release = 300;
+        Ramp gain;
+    };
+    struct Instance {
+        BusId bus = Se;
+        State state = State::Deferred;
+        QUrl source;
+        QString token;
+        qint64 priority = 0;
+        qint64 stolenBy = 0;
+        qint64 position = -1;
+        qint64 duration = -1;
+        qreal ratePercent = 100;
+        int volume = 100;
+        int loop = 0;
+        bool preservePitch = true;
+        bool paused = false;
+        int reportedPitch = -1;
+        bool seekable = false;
+        bool reported = false;
+        bool stopping = false;
+        Ramp gain;
+        qint64 pendingFade = 0;
+        Curve pendingCurve = Curve::Linear;
+        [[nodiscard]] bool live() const { return state < State::Ended; }
+    };
     struct Channel {
         QString source;
         bool playing = false;
@@ -142,7 +231,45 @@ private:
         qint64 duration = 0;
         qint64 position = 0;
         int speed = 100;
+        Ramp gain;
+        bool stopping = false;
     };
+
+    static BusId parseBus(const QString& name);
+    [[nodiscard]] qint64 playInstance(const QList<QVariant>& args);
+    [[nodiscard]] qint64 controlInstance(const QList<QVariant>& args);
+    [[nodiscard]] qint64 queryInstance(qint64 handle, qint64 field) const;
+    [[nodiscard]] qint64 controlBus(BusId bus, qint64 op, qint64 value, qint64 duration);
+    [[nodiscard]] qint64 queryBus(BusId bus, qint64 field) const;
+    [[nodiscard]] qint64 configureDuck(BusId source, BusId target, qint64 db,
+                                       qint64 attack, qint64 release);
+    [[nodiscard]] bool busAvailable(BusId bus) const;
+    [[nodiscard]] bool busPlaying(BusId bus) const;
+    [[nodiscard]] qreal busGain(BusId bus, qint64 now) const;
+    [[nodiscard]] qreal instanceGainAt(const Instance& instance, qint64 now) const;
+    void refreshMixer();
+    void advanceMixer();
+    void startTransport(qint64 handle);
+    void deferTransport();
+    void finishInstance(qint64 handle, State end, qint64 stolenBy = 0);
+    void stopInstance(qint64 handle, qint64 duration, Curve curve = Curve::Linear);
+    void stopLegacyChannel(quint32 channel);
+
+    // The admission limit applies only to v1 instances.
+    static constexpr int kMaxVoices = 64;
+    static constexpr int kMaxTerminal = 256;
+    SkCapabilities m_skCapabilities;
+    std::array<Bus, BusCount> m_buses{};
+    std::array<std::array<DuckRule, BusCount>, BusCount> m_duckRules{};
+    QMap<qint64, Instance> m_instances;
+    QQueue<qint64> m_terminal;
+    QHash<QString, qint64> m_transportHandles;
+    QPointer<QObject> m_transportOwner;
+    QMetaObject::Connection m_transportDestroyed;
+    qint64 m_lastHandle = 0;
+    quint64 m_lastTransportToken = 0;
+    QElapsedTimer m_clock;
+    QTimer m_mixerTimer;
 
     [[nodiscard]] int findFreeSoundChannel() const;
     [[nodiscard]] QString resolveInDirectory(const QString& source) const;

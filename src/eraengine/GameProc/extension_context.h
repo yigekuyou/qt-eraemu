@@ -42,6 +42,8 @@
 // 音频。新增能力 = 加一个字段，不改任何注册逻辑。
 // ---------------------------------------------------------------------------
 
+namespace emuera::extension { struct ImageLayer; }
+
 class AudioPipelinePool;
 class ExpressionNode;
 class VariableStorage;
@@ -58,6 +60,7 @@ struct ExtensionContext {
     std::function<int(const QString&, bool)> functionExists;
     std::function<QString()> doingFunction;
     std::function<QString(int)> displayLine;
+    std::function<int(const QString&, const QString&)> csvNoByName;
     std::function<QStringList()> enumFunctionNames;   // 非事件函数名（原样大小写）
     std::function<QStringList()> enumVariableNames;   // 系统变量 + 广域用户变量名
     std::function<QStringList()> enumMacroNames;      // #DEFINE 宏名
@@ -101,6 +104,11 @@ struct ExtensionContext {
         std::function<int(int)> skiaQuality;
         std::function<void(bool)> setStrictFontFallback;
         std::function<bool()> strictFontFallback;
+        std::function<void(const emuera::extension::ImageLayer&)> addImageLayer;
+        std::function<void(std::optional<qint64>)> clearImageLayers;
+        std::function<bool(qint64)> hasImageLayer;
+        std::function<qint64(qint64)> lineY;
+        std::function<QList<float>(const ExpressionNode&)> readColorMatrix;
     } rendering;
 
     // ---- SQL provider -----------------------------------------------------

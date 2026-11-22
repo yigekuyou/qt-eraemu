@@ -146,6 +146,8 @@ void EraEngine::clearLoadedGame() {
         m_console.clearAll();
         m_audio.stopBgm();
         m_audio.stopSounds();
+        m_audio.resetSkAudio();
+        m_console.clearImageLayers();
         GraphicsStore::clearAll();
 }
 
@@ -385,6 +387,9 @@ EraEngine::EraEngine(QObject *parent)
 		// 扩展运行期能力（ExtensionContext）：装配期逐字段填，运行期只读。
 		// 扩展实现只拿 const&，因此不可能在运行期登记新名字。
 		ExtensionContext& extCtx = m_executionEngine.extensionContext();
+        extCtx.csvNoByName = [this](const QString& field, const QString& name) {
+            return m_constantTable.csvNoByName(field, name);
+        };
 		// 扩展（EE 等）的式中函数：实现住扩展侧（ee_extension.cpp）。
 		// 引擎只提供「服务」（函数存在性 / 当前函数名 / 显示行）与「求值回调」——
 		// 原生归原生、扩展归扩展，引擎不内联任何扩展名/实现。
@@ -504,6 +509,41 @@ EraEngine::EraEngine(QObject *parent)
         extCtx.rendering.skiaQuality = [this](int type) { return m_console.skiaQuality(type); };
         extCtx.rendering.setStrictFontFallback = [this](bool on) { m_console.setStrictFontFallback(on); };
         extCtx.rendering.strictFontFallback = [this]() { return m_console.strictFontFallback(); };
+        extCtx.rendering.addImageLayer = [this](const emuera::extension::ImageLayer& layer) {
+            m_console.addImageLayer(layer);
+        };
+        extCtx.rendering.clearImageLayers = [this](std::optional<qint64> depth) { m_console.clearImageLayers(depth); };
+        extCtx.rendering.hasImageLayer = [this](qint64 depth) { return m_console.hasImageLayer(depth); };
+        extCtx.rendering.lineY = [this](qint64 line) { return m_console.imageLayerLineY(line); };
+        extCtx.rendering.readColorMatrix = [this](const ExpressionNode& node) -> QList<float> {
+            const auto* variable = dynamic_cast<const VariableNode*>(&node);
+            if (!variable || variable->valueType() != OperandType::Int) return {};
+            const auto scope = m_parseTable.executionScopeId();
+            const bool character = variable->characterData;
+            auto indices = m_expressionEvaluator.resolveIndices(*variable, &m_variableStorage, &m_gameBaseData, scope);
+            const auto slot = m_variableStorage.resolveSlot(*variable, indices, scope, OperandType::Int);
+            const int dimensions = slot.shape.dimension();
+            if (dimensions != 2 && (dimensions != 3 || character)) return {};
+            const int indexCount = dimensions + (character ? 1 : 0);
+            if (indices.size() != indexCount) return {};
+            if (dimensions == 3 && (indices[0] < 0 || indices[0] >= slot.shape.lengthOf(0))) return {};
+            const int rowIndex = indexCount - 2;
+            const int colIndex = indexCount - 1;
+            const int startRow = indices[rowIndex], startCol = indices[colIndex];
+            if (startRow < 0 || startRow > slot.shape.lengthOf(dimensions - 2) - 5
+                || startCol < 0 || startCol > slot.shape.lengthOf(dimensions - 1) - 5) return {};
+            QList<float> coefficients;
+            coefficients.reserve(20);
+            for (int row = 0; row < 4; ++row) {
+                indices[rowIndex] = startRow + row;
+                for (int column = 0; column < 5; ++column) {
+                    indices[colIndex] = startCol + column;
+                    const auto cell = m_variableStorage.resolveSlot(*variable, indices, scope, OperandType::Int);
+                    coefficients.append(static_cast<float>(m_variableStorage.readInt(cell)) / 256.0f);
+                }
+            }
+            return coefficients;
+        };
 		// EM 私family「变量名字符串化」（GETVAR/GETVARS/SETVAR/EXISTVAR）：
 		// 解析与存在性判定由解析表提供（变量表/常数表/作用域都在那边），
 		// 写入由求值器提供（与 ++/-- 的写回同一路径）。
@@ -1091,8 +1131,6 @@ void EraEngine::closeGame()
 		m_processState.requestHalt();        // 停掉执行链（若还在跑）
 		m_processState.clearQuitRequest();   // 消费掉 QUIT 请求
 		m_processState.clearRestartRequest();// 关闭游戏不走重启路径（restart 由宿主 reload 消费）
-		m_audio.stopBgm();
-		m_audio.stopSounds();
 		// 控制台不清屏：QUIT 后最后一屏（测试汇总等）留在窗口上供查看，
 		// 真正清屏发生在下一次装载（reload），届时新游戏从空控制台开始。
 		// 变量/角色运行时数据回默认（释放内建数组与角色容器）
@@ -2533,6 +2571,8 @@ void EraEngine::gotoTitle()
 		m_console.clearAll();
 		m_audio.stopBgm();
 		m_audio.stopSounds();
+		m_audio.resetSkAudio();
+		m_console.clearImageLayers();
 		GraphicsStore::clearAll();
 		m_processState.setSystemState(SystemStateCode::Title_Begin);
 		m_statusManager.transitionToTitle();

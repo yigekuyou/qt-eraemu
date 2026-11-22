@@ -105,6 +105,11 @@ public:
         if (!name.isEmpty() && !m_characterNames.contains(name)) m_characterNames.insert(name, number);
     }
 
+    // SK GETCSVNOBY* uses a case-sensitive index for each CSV name field.
+    void clearCsvCharacterNames() { m_csvCharacterNames.clear(); }
+    void addCsvCharacterName(const QString& field, const QString& name, int number);
+    [[nodiscard]] int csvNoByName(const QString& field, const QString& name) const;
+
     void clear();
 
 private:
@@ -128,6 +133,7 @@ private:
     QHash<QString, QHash<QString, int>> m_erdIndices;
     QStringList m_loadedFiles;
     int m_nameCount = 0;
+    QHash<QString, QHash<QString, int>> m_csvCharacterNames;
 };
 
 #endif // CONSTANT_TABLE_H

@@ -17,6 +17,7 @@
  */
 #include "console_backend.h"
 #include "graphics_store.h"
+#include "ExtensionApi/extension_api.h"
 #include "button_string_creator.h"
 #include "resource_image_provider.h"
 #include "key_map.h"
@@ -1127,6 +1128,66 @@ QVariantList ConsoleBackend::backgroundImages() const {
     return out;
 }
 
+double ConsoleBackend::imageLayerScrollOrigin() const {
+    // SK measures scroll at the bottom of the viewport. At the tail the
+    // position stays invariant when the window resizes or QML attaches.
+    const double trimmed = m_imageLayerTrimmedRows * double(m_lineHeight);
+    if (m_atDisplayEnd || !m_pointerViewportAttached)
+        return trimmed + m_buffer.count() * double(m_lineHeight);
+    return trimmed + m_pointerFirstRow * m_lineHeight + m_clientSize.height();
+}
+
+qint64 ConsoleBackend::imageLayerLineY(qint64 line) const {
+    const auto row = static_cast<int>(line); // SK's underlying display index is int32.
+    return qRound64((qint64(row) + 1) * m_lineHeight - imageLayerScrollOrigin());
+}
+
+void ConsoleBackend::addImageLayer(const emuera::extension::ImageLayer& spec) {
+    int spriteWidth = 0, spriteHeight = 0;
+    if (!ResourceImageProvider::intrinsicSize(spec.sprite, spriteWidth, spriteHeight)) return;
+    const int width = spec.width > 0 ? spec.width : spriteWidth;
+    const int height = spec.height > 0 ? spec.height : spriteHeight;
+    const auto x = qint64(spec.x) + (spec.lineRelative ? qMax(2, fontSize() / 6) : 0);
+    const auto y = qint64(spec.y) + (spec.lineRelative
+        ? imageLayerLineY(m_imageLayerTrimmedRows + m_buffer.count()) + height - m_lineHeight : 0);
+    QStringList coefficients;
+    for (float value : spec.colorMatrix) coefficients.append(QString::number(value, 'g', 9));
+    QVariantMap layer{
+        {QStringLiteral("sprite"), spec.sprite}, {QStringLiteral("depth"), spec.depth},
+        {QStringLiteral("x"), x}, {QStringLiteral("y"), y},
+        {QStringLiteral("width"), width}, {QStringLiteral("height"), height},
+        {QStringLiteral("opacity"), coefficients.isEmpty() ? spec.opacity : 255},
+        {QStringLiteral("matrix"), coefficients.join(QLatin1Char(','))},
+        {QStringLiteral("followScroll"), spec.followScroll},
+        {QStringLiteral("initialScroll"), imageLayerScrollOrigin()}
+    };
+    const auto position = std::find_if(m_imageLayers.cbegin(), m_imageLayers.cend(), [&](const QVariant& entry) {
+        return entry.toMap().value(QStringLiteral("depth")).toLongLong() < spec.depth;
+    });
+    m_imageLayers.insert(position - m_imageLayers.cbegin(), layer);
+    emit imageLayersChanged();
+}
+
+void ConsoleBackend::clearImageLayers(std::optional<qint64> depth) {
+    if (m_imageLayers.isEmpty()) return;
+    if (depth) {
+        if (!m_imageLayers.removeIf([depth](const QVariant& entry) {
+            return entry.toMap().value(QStringLiteral("depth")).toLongLong() == *depth;
+        })) return;
+    } else {
+        m_imageLayers.clear();
+    }
+    emit imageLayersChanged();
+}
+
+bool ConsoleBackend::hasImageLayer(qint64 depth) const {
+    return std::any_of(m_imageLayers.cbegin(), m_imageLayers.cend(), [depth](const QVariant& entry) {
+        return entry.toMap().value(QStringLiteral("depth")).toLongLong() == depth;
+    });
+}
+
+QVariantList ConsoleBackend::imageLayers() const { return m_imageLayers; }
+
 // ---- HTML_PRINT_ISLAND（C# EmueraConsole.PrintHTMLIsland / _htmlElementList）----
 void ConsoleBackend::printHtmlIsland(const PrintTemplate& markup) {
     // 岛层借用**同一走片循环**（风格/图片/按钮/<br> 全部同一套），但正文缓冲的
@@ -1298,6 +1359,7 @@ void ConsoleBackend::newlineInternal(bool temporary, bool continues) {
     if (trim > 0) {
         beginRemoveRows(QModelIndex(), 0, trim - 1);
         m_buffer.trimFront(trim);
+        m_imageLayerTrimmedRows += trim;
         endRemoveRows();
         m_removedRows += trim;
         pruneHeadCacheIfNeeded();
@@ -1473,7 +1535,16 @@ void ConsoleBackend::clearLines(int n) {
 void ConsoleBackend::clearAll() {
     qDebug() << "[render] clearAll（清屏，行数" << m_buffer.count() << "）";
     beginResetModel();
+    // Keep existing scroll-following layers at the same position when a
+    // clear resets the display row index to zero.
+    const double oldScroll = m_imageLayers.isEmpty() ? 0 : imageLayerScrollOrigin();
     m_buffer.clear();
+    m_imageLayerTrimmedRows = 0;
+    for (QVariant& entry : m_imageLayers) {
+        auto layer = entry.toMap();
+        layer[QStringLiteral("initialScroll")] = layer.value(QStringLiteral("initialScroll")).toDouble() - oldScroll;
+        entry = std::move(layer);
+    }
     ++m_documentEpoch;   // Buffer serials restart; old published addresses must not.
     m_pendingParts.clear();
     m_sealed.clear();
@@ -1502,6 +1573,7 @@ void ConsoleBackend::clearAll() {
     m_lastInputLine.clear();
     m_inputSubmitted = false;
     endResetModel();
+    if (!m_imageLayers.isEmpty()) emit imageLayersChanged();
     emit generationChanged();
     emit clickableGenerationChanged();
     emit cleared();
@@ -1738,6 +1810,7 @@ void ConsoleBackend::setMaxLog(int lines) {
     if (removing > 0) {
         beginRemoveRows(QModelIndex(), 0, removing - 1);
         m_buffer.setCapacity(cap);
+        m_imageLayerTrimmedRows += removing;
         endRemoveRows();
         m_removedRows += removing;
         emit lineCountChanged();

@@ -5,7 +5,7 @@
 #name	kind	hits	first_site	in_scene	status	note
 GETSOUNDORBGMINFO	cmd+func	31	ERB/DLC/音乐补丁/音乐播放.ERB:469	1	ok	已实现（HEAD 994e97fe）；语句/函数两形态均可，GETSOUNDORBGMINFO(0,5)=100
 TINPUTSNF	cmd	10	ERB/魔改内容/qol/qol_MAP.ERB:54	1	xfail: 未实现	
-SETIMAGELAYERL	cmd	4	ERB/魔改内容/PRINT系/Flan_UI.ERB:167	1	xfail: 未实现	
+SETIMAGELAYERL	cmd	4	ERB/魔改内容/PRINT系/Flan_UI.ERB:167	1	ok	QML 图层回归覆盖行定位与清除
 GETANIMETIMER	func	3	ERB/キャラデータ/Chara_data_25_藍.ERB:268	1	xfail: 未实现	
 BGMCONTROL	cmd	2	ERB/SHOP関連/TEST.ERB:200	1	ok	已实现（HEAD 994e97fe）；语句形与 {BGMCONTROL(...)} 均可，返回 1 / -2
 TINPUTNF	cmd	2	ERB/TITLE.ERB:88	1	xfail: 未实现	
@@ -30,12 +30,12 @@ ARGLEN	func	0	doc:Reference/ARGLEN.md	0	ok	已实现；支持 VARIADIC ARG/ARGS/
 ARRAYMSORTEX	cmd+func	0	doc:Reference/ARRAYMSORTEX.md	0	ok	文档记载（ARRAYMSORTEX.md）；eratw 零调用
 ASIN	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
 ATAN	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
-AUDIO_BUS	func	0	doc:Reference/AUDIO_BUS.md	0	xfail: 未实现	文档记载（AUDIO_BUS.md）；eratw 零调用
-AUDIO_BUS_QUERY	func	0	doc:Reference/AUDIO_BUS_QUERY.md	0	xfail: 未实现	文档记载（AUDIO_BUS_QUERY.md）；eratw 零调用
-AUDIO_CTL	func	0	doc:Reference/AUDIO_CTL.md	0	xfail: 未实现	文档记载（AUDIO_CTL.md）；eratw 零调用
-AUDIO_DUCK	func	0	doc:Reference/AUDIO_DUCK.md	0	xfail: 未实现	文档记载（AUDIO_DUCK.md）；eratw 零调用
-AUDIO_PLAY	func	0	doc:Reference/AUDIO_PLAY.md	0	xfail: 未实现	文档记载（AUDIO_PLAY.md）；eratw 零调用
-AUDIO_QUERY	func	0	doc:Reference/AUDIO_QUERY.md	0	xfail: 未实现	文档记载（AUDIO_QUERY.md）；eratw 零调用
+AUDIO_BUS	func	0	doc:Reference/AUDIO_BUS.md	0	ok	文档记载（AUDIO_BUS.md）；eratw 零调用
+AUDIO_BUS_QUERY	func	0	doc:Reference/AUDIO_BUS_QUERY.md	0	ok	文档记载（AUDIO_BUS_QUERY.md）；eratw 零调用
+AUDIO_CTL	func	0	doc:Reference/AUDIO_CTL.md	0	ok	文档记载（AUDIO_CTL.md）；eratw 零调用
+AUDIO_DUCK	func	0	doc:Reference/AUDIO_DUCK.md	0	ok	文档记载（AUDIO_DUCK.md）；eratw 零调用
+AUDIO_PLAY	func	0	doc:Reference/AUDIO_PLAY.md	0	ok	文档记载（AUDIO_PLAY.md）；eratw 零调用
+AUDIO_QUERY	func	0	doc:Reference/AUDIO_QUERY.md	0	ok	文档记载（AUDIO_QUERY.md）；eratw 零调用
 BINPUT	func	0	doc:Reference/BINPUT.md	0	ok	文档记载（BINPUT.md）；eratw 零调用
 BINPUTS	func	0	doc:Reference/BINPUT.md	0	ok	文档记载（BINPUT.md）；eratw 零调用
 BITGET	cmd+func	0	doc:Reference/BITARRAY.md	0	ok	文档记载（BITARRAY.md）；eratw 零调用
@@ -47,8 +47,8 @@ CALLSHARP	func	0	doc:Reference/CALLSHARP.md	0	ok	文档记载（CALLSHARP.md）�
 CALLSTR	cmd	0	doc:Reference/CALLSTR.md	0	xfail: 未实现	文档记载（CALLSTR.md）；eratw 零调用
 CEIL	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
 CLEARBGIMAGE	cmd	0	doc:Reference/BACKGROUND.md	0	ok	文档记载（BACKGROUND.md）；eratw 零调用
-CLEARIMAGELAYER	cmd	0	doc:Reference/CLEARIMAGELAYER.md	0	xfail: 未实现	文档记载（CLEARIMAGELAYER.md）；eratw 零调用
-CLEARIMAGELAYER_ALL	cmd	0	doc:Reference/CLEARIMAGELAYER.md	0	xfail: 未实现	文档记载（CLEARIMAGELAYER.md）；eratw 零调用
+CLEARIMAGELAYER	cmd	0	doc:Reference/CLEARIMAGELAYER.md	0	ok	文档记载（CLEARIMAGELAYER.md）；eratw 零调用
+CLEARIMAGELAYER_ALL	cmd	0	doc:Reference/CLEARIMAGELAYER.md	0	ok	文档记载（CLEARIMAGELAYER.md）；eratw 零调用
 CLEARMEMORY	cmd+func	0	doc:Reference/CLEARMEMORY.md	0	ok	文档记载（CLEARMEMORY.md）；eratw 零调用
 COS	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
 DT_CELL_GET	cmd+func	0	doc:Reference/DT_CELL.md	0	ok	文档记载（DT_CELL.md）；eratw 零调用
@@ -91,7 +91,7 @@ EVALS	cmd+func	0	doc:Reference/EVAL.md	0	ok	已实现；通过 ExtensionContext 
 EXISTFILE	cmd+func	0	doc:Reference/EXISTFILE.md	0	ok	文档记载（EXISTFILE.md）；eratw 零调用
 EXISTFUNCTION	cmd+func	0	doc:Reference/EXISTFUNCTION.md	0	ok	文档记载（EXISTFUNCTION.md）；eratw 零调用
 EXISTMETH	cmd+func	0	doc:Reference/EXISTMETH.md	0	ok	文档记载（EXISTMETH.md）；eratw 零调用
-EXISTSIMAGELAYER	cmd+func	0	doc:Reference/EXISTSIMAGELAYER.md	0	xfail: 未实现	文档记载（EXISTSIMAGELAYER.md）；eratw 零调用
+EXISTSIMAGELAYER	cmd+func	0	doc:Reference/EXISTSIMAGELAYER.md	0	ok	文档记载（EXISTSIMAGELAYER.md）；eratw 零调用
 EXISTSOUND	cmd+func	0	doc:Reference/EXISTSOUND.md	0	ok	文档记载（EXISTSOUND.md）；eratw 零调用
 EXISTVAR	cmd+func	0	doc:Reference/EXISTVAR.md	0	ok	文档记载（EXISTVAR.md）；eratw 零调用
 FLOOR	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
@@ -104,13 +104,13 @@ GDASHSTYLE	cmd+func	0	doc:Reference/GDASHSTYLE.md	0	ok	文档记载（GDASHSTYLE
 GDRAWGWITHROTATE	cmd+func	0	doc:Reference/GDRAWGWITHROTATE.md	0	ok	文档记载（GDRAWGWITHROTATE.md）；eratw 零调用
 GDRAWLINE	cmd+func	0	doc:Reference/GDRAWLINE.md	0	ok	文档记载（GDRAWLINE.md）；eratw 零调用
 GDRAWTEXT	cmd+func	0	doc:Reference/GDRAWTEXT.md	0	ok	文档记载（GDRAWTEXT.md）；eratw 零调用
-GETCSVNOBYCALLNAME	cmd+func	0	doc:Reference/GETCSVNOBY.md	0	xfail: 未实现	文档记载（GETCSVNOBY.md）；eratw 零调用
-GETCSVNOBYMASTERNAME	cmd+func	0	doc:Reference/GETCSVNOBY.md	0	xfail: 未实现	文档记载（GETCSVNOBY.md）；eratw 零调用
-GETCSVNOBYNAME	cmd+func	0	doc:Reference/GETCSVNOBY.md	0	xfail: 未实现	文档记载（GETCSVNOBY.md）；eratw 零调用
-GETCSVNOBYNICKNAME	cmd+func	0	doc:Reference/GETCSVNOBY.md	0	xfail: 未实现	文档记载（GETCSVNOBY.md）；eratw 零调用
+GETCSVNOBYCALLNAME	cmd+func	0	doc:Reference/GETCSVNOBY.md	0	ok	文档记载（GETCSVNOBY.md）；eratw 零调用
+GETCSVNOBYMASTERNAME	cmd+func	0	doc:Reference/GETCSVNOBY.md	0	ok	文档记载（GETCSVNOBY.md）；eratw 零调用
+GETCSVNOBYNAME	cmd+func	0	doc:Reference/GETCSVNOBY.md	0	ok	文档记载（GETCSVNOBY.md）；eratw 零调用
+GETCSVNOBYNICKNAME	cmd+func	0	doc:Reference/GETCSVNOBY.md	0	ok	文档记载（GETCSVNOBY.md）；eratw 零调用
 GETDISPLAYLINE	cmd+func	0	doc:Reference/GETDISPLAYLINE.md	0	ok	文档记载（GETDISPLAYLINE.md）；eratw 零调用
 GETDOINGFUNCTION	func	0	doc:Reference/GETDOINGFUNCTION.md	0	ok	文档记载（GETDOINGFUNCTION.md）；eratw 零调用
-GETLINEY	func	0	doc:Reference/GETLINEY.md	0	xfail: 未实现	文档记载（GETLINEY.md）；eratw 零调用
+GETLINEY	func	0	doc:Reference/GETLINEY.md	0	ok	文档记载（GETLINEY.md）；eratw 零调用
 GETMEMORYUSAGE	cmd	0	doc:-	0	ok	文档未收录（名单表有、没有专页）；eratw 零调用
 GETMETH	cmd+func	0	doc:Reference/GETMETH.md	0	ok	文档记载（GETMETH.md）；eratw 零调用
 GETMETHF	cmd+func	0	doc:Reference/GETMETH.md	0	xfail: 未实现	文档记载（GETMETH.md）；eratw 零调用
@@ -187,7 +187,7 @@ SAVEDATA	cmd	0	doc:Reference/SAVEDATA.md	0	ok	文档记载（SAVEDATA.md）；er
 SAVETEXT	cmd+func	0	doc:Reference/SAVETEXT.md	0	ok	文档记载（SAVETEXT.md）；eratw 零调用
 SETBGIMAGE	cmd	0	doc:Reference/BACKGROUND.md	0	ok	文档记载（BACKGROUND.md）；eratw 零调用
 SETBGMVOLUME	cmd	0	doc:Reference/SETBGMVOLUME.md	0	ok	文档记载（SETBGMVOLUME.md）；eratw 零调用
-SETIMAGELAYER	cmd	0	doc:Reference/SETIMAGELAYER.md	0	xfail: 未实现	文档记载（SETIMAGELAYER.md）；eratw 零调用
+SETIMAGELAYER	cmd	0	doc:Reference/SETIMAGELAYER.md	0	ok	文档记载（SETIMAGELAYER.md）；eratw 零调用
 SETSOUNDVOLUME	cmd	0	doc:Reference/SETSOUNDVOLUME.md	0	ok	文档记载（SETSOUNDVOLUME.md）；eratw 零调用
 SETTEXTBOX	cmd+func	0	doc:Reference/TEXTBOX.md	0	ok	文档记载（TEXTBOX.md）；eratw 零调用
 SETVAR	cmd+func	0	doc:Reference/GETSETVAR.md	0	ok	文档记载（GETSETVAR.md）；eratw 零调用

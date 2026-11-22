@@ -1481,6 +1481,20 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         return finalized(std::move(line), diagnostics);
     }
 
+    // SK image layers have optional slots in the middle of the argument list.
+    if (line.functionName == QLatin1String("SETIMAGELAYER")
+        || line.functionName == QLatin1String("SETIMAGELAYERL")) {
+        for (const QString& text : splitTopLevelComma(remainder.trimmed())) {
+            Operand operand(text);
+            if (text.isEmpty()) operand.omitted = true;
+            else if (isFormArgument(text)) parseFormOperand(operand, text, resolve);
+            else if (wholeQuoted(text)) parseQuotedOperand(operand, text);
+            else if (resolve) operand.ast = resolve(text);
+            line.arguments.append(std::move(operand));
+        }
+        return finalized(std::move(line), diagnostics);
+    }
+
     // 单表达式参数（INT/STR/EXPRESSION/FORM_STR）：整行作为一个表达式
     // （C# 也是「取剩余全部词」），避免把 "LINECOUNT + 1" 拆成 3 个 token。
     if (argKind == ArgKind::IntExpression || argKind == ArgKind::StrExpression

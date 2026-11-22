@@ -30,6 +30,8 @@
 #include <QSize>
 #include <QStringList>
 #include <QUrl>
+#include <QUrlQuery>
+#include <cmath>
 #include <QFile>
 #include <QTextStream>
 #include <QRegularExpression>
@@ -575,17 +577,34 @@ void ResourceImageProvider::clearPinnedImages() {
 
 QImage ResourceImageProvider::requestImage(const QString& id, QSize* size, const QSize& requestedSize) {
     const QString normalizedId = normalizeId(id);
+    const auto queryAt = id.indexOf(QLatin1Char('?'));
+    const QString matrix = queryAt >= 0 ? QUrlQuery(id.mid(queryAt + 1)).queryItemValue(QStringLiteral("cm")) : QString();
+    const auto finish = [&](QImage image) {
+        if (!matrix.isEmpty() && !image.isNull()) {
+            const auto coefficients = matrix.split(QLatin1Char(','));
+            if (coefficients.size() == 20) {
+                float transform[5][5]{};
+                for (int i = 0; i < 20; ++i) {
+                    bool valid = false;
+                    const float value = coefficients.at(i).toFloat(&valid);
+                    if (!valid || !std::isfinite(value)) return QImage{};
+                    // SK supplies output rows. GraphicsStore uses the transposed GDI+ layout.
+                    transform[i % 5][i / 5] = value;
+                }
+                GraphicsStore::applyColorMatrix(image, transform);
+            }
+        }
+        if (size) *size = image.size();
+        if (!image.isNull() && requestedSize.isValid() && !requestedSize.isEmpty())
+            image = image.scaled(requestedSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        return image;
+    };
 
     QImage image;
     // 运行期精灵优先：合成像（FL3.8 的
     // FACE_*）会往源 G 上反复画，这里必须拿**当前**像素，不能被 pin 的旧快照挡住。
     image = GraphicsStore::spriteImage(normalizedId);
-    if (!image.isNull()) {
-        if (size) *size = image.size();
-        if (requestedSize.isValid() && !requestedSize.isEmpty())
-            image = image.scaled(requestedSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        return image;
-    }
+    if (!image.isNull()) return finish(image);
     // An existing SpriteG with a disposed source is invalid, not a missing
     // registration. Neither a pinned copy nor a same-name CSV may revive it.
     if (GraphicsStore::hasRuntimeSprite(normalizedId)) {
@@ -598,12 +617,7 @@ QImage ResourceImageProvider::requestImage(const QString& id, QSize* size, const
         QMutexLocker lock(&pinnedMutex());
         if (const QImage* pinned = pinnedCache().object(normalizedId)) image = *pinned;
     }
-    if (!image.isNull()) {
-        if (size) *size = image.size();
-        if (requestedSize.isValid() && !requestedSize.isEmpty())
-            image = image.scaled(requestedSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        return image;
-    }
+    if (!image.isNull()) return finish(image);
 
     image = loadResourceImage(normalizedId);
 
@@ -613,8 +627,5 @@ QImage ResourceImageProvider::requestImage(const QString& id, QSize* size, const
         return QImage();
     }
     qCDebug(eraTrace) << "[render] 图片" << normalizedId << image.size();
-    if (size) *size = image.size();
-    if (requestedSize.isValid() && !requestedSize.isEmpty())
-        image = image.scaled(requestedSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    return image;
+    return finish(image);
 }

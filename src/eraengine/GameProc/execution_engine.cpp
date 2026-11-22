@@ -47,6 +47,7 @@
 #include "constant_table.h"
 #include "eraengine_log.h"
 #include "GameView/graphics_store.h"
+#include "GameView/audio_pipeline_pool.h"
 #include "GameView/console_types.h"
 #include "../GameData/ast/text_path.h"
 #include "text_encoding.h"
@@ -2511,6 +2512,13 @@ void ExecutionEngine::clearForReload() {
 
 bool ExecutionEngine::handleResetData() {
     m_sqlProvider.closeAll();
+    if (auto* pool = m_extensionContext.audio.pool) {
+        pool->stopBgm();
+        pool->stopSounds();
+        pool->resetSkAudio();
+    }
+    if (m_extensionContext.rendering.clearImageLayers)
+        m_extensionContext.rendering.clearImageLayers(std::nullopt);
     // 对齐 C# VariableEvaluator.ResetData：
     //   SetDefaultValue(全部变量回默认) / SetDefaultLocalValue / CharacterList.Clear()
     // 角色列表必须清空 —— 否则 RESETDATA 之后残留旧角色（eraTW 新开游戏时

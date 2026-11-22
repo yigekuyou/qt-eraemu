@@ -12,6 +12,8 @@
 #include <functional>
 #include <optional>
 
+namespace SkAudio { enum class Command; }
+
 namespace emuera::extension {
 
 struct Argument {
@@ -21,6 +23,7 @@ struct Argument {
     bool omitted = false;
     bool stringLiteral = false;
     std::function<QVariant()> evaluate;
+    std::function<QList<float>()> readColorMatrix;
     std::function<bool(const QVariant&)> assign;
 };
 
@@ -36,6 +39,21 @@ struct SaveRecord {
     QString key;
     QList<QPair<QString, QString>> pairs;
     QStringList strings;
+};
+
+// Coordinates use the console's unscaled pixels, with y relative to the
+// viewport bottom (or to the current line for SETIMAGELAYERL).
+struct ImageLayer {
+    QString sprite;
+    qint64 depth = 0;
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+    int opacity = 255;
+    QList<float> colorMatrix; // Four RGBA output rows, five coefficients each.
+    bool followScroll = false;
+    bool lineRelative = false;
 };
 
 struct Runtime {
@@ -102,6 +120,7 @@ struct Runtime {
     std::function<int(const QString&, bool)> functionExists;
     std::function<QString()> currentFunction;
     std::function<QString(int)> displayLine;
+    std::function<int(const QString&, const QString&)> csvNoByName;
     std::function<QStringList()> functionNames;
     std::function<QStringList()> variableNames;
     std::function<QStringList()> macroNames;
@@ -134,6 +153,10 @@ struct Runtime {
         std::function<int(int)> skiaQuality;
         std::function<void(bool)> setStrictFontFallback;
         std::function<bool()> strictFontFallback;
+        std::function<void(const ImageLayer&)> addImageLayer;
+        std::function<void(std::optional<qint64>)> clearImageLayers;
+        std::function<bool(qint64)> hasImageLayer;
+        std::function<qint64(qint64)> lineY;
     } rendering;
 
     struct Sql {
@@ -173,6 +196,7 @@ struct Runtime {
         std::function<qint64(int, int)> channelInfo;
         std::function<int(int)> isPlayingSound;
         std::function<int()> isPlayingBgm;
+        std::function<qint64(SkAudio::Command, const QList<QVariant>&)> skCommand;
     } audio;
 };
 
@@ -220,6 +244,6 @@ public:
 };
 
 using InstallFunction = void (*)(Registrar&, Runtime&);
-inline constexpr int kApiVersion = 2;
+inline constexpr int kApiVersion = 3;
 
 } // namespace emuera::extension

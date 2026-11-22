@@ -68,32 +68,6 @@ CEIL	12	parse error	20	1	无法解析的标识符"val"（未定义标识符；�
 CEIL	13	parse error	21	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/CEIL.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 CEIL	14	parse error	22	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/CEIL.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 CEIL	15	era.error	11	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/CEIL.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
-CLEARIMAGELAYER	1	parse warn	5	5	未识别的指令: SETIMAGELAYER
-CLEARIMAGELAYER	2	parse warn	6	5	未识别的指令: SETIMAGELAYER
-CLEARIMAGELAYER	3	parse warn	9	5	未识别的指令: CLEARIMAGELAYER
-CLEARIMAGELAYER	4	parse error	12	1	未定义的函数 EXISTSIMAGELAYER
-CLEARIMAGELAYER	5	parse error	13	1	未定义的函数 EXISTSIMAGELAYER
-CLEARIMAGELAYER	6	parse error	16	5	无法解析的行: CLEARIMAGELAYER_ALL
-CLEARIMAGELAYER	7	parse warn	5	5	未识别的指令: SETIMAGELAYER
-CLEARIMAGELAYER	8	parse warn	6	5	未识别的指令: SETIMAGELAYER
-CLEARIMAGELAYER	9	parse warn	9	5	未识别的指令: CLEARIMAGELAYER
-CLEARIMAGELAYER	10	parse error	12	1	未定义的函数 EXISTSIMAGELAYER
-CLEARIMAGELAYER	11	parse error	13	1	未定义的函数 EXISTSIMAGELAYER
-CLEARIMAGELAYER	12	parse error	16	5	无法解析的行: CLEARIMAGELAYER_ALL
-CLEARIMAGELAYER	13	era.error	12	1	未定义的函数 EXISTSIMAGELAYER
-CLEARIMAGELAYER_ALL	1	parse warn	5	5	未识别的指令: SETIMAGELAYER
-CLEARIMAGELAYER_ALL	2	parse warn	6	5	未识别的指令: SETIMAGELAYER
-CLEARIMAGELAYER_ALL	3	parse warn	9	5	未识别的指令: CLEARIMAGELAYER
-CLEARIMAGELAYER_ALL	4	parse error	12	1	未定义的函数 EXISTSIMAGELAYER
-CLEARIMAGELAYER_ALL	5	parse error	13	1	未定义的函数 EXISTSIMAGELAYER
-CLEARIMAGELAYER_ALL	6	parse error	16	5	无法解析的行: CLEARIMAGELAYER_ALL
-CLEARIMAGELAYER_ALL	7	parse warn	5	5	未识别的指令: SETIMAGELAYER
-CLEARIMAGELAYER_ALL	8	parse warn	6	5	未识别的指令: SETIMAGELAYER
-CLEARIMAGELAYER_ALL	9	parse warn	9	5	未识别的指令: CLEARIMAGELAYER
-CLEARIMAGELAYER_ALL	10	parse error	12	1	未定义的函数 EXISTSIMAGELAYER
-CLEARIMAGELAYER_ALL	11	parse error	13	1	未定义的函数 EXISTSIMAGELAYER
-CLEARIMAGELAYER_ALL	12	parse error	16	5	无法解析的行: CLEARIMAGELAYER_ALL
-CLEARIMAGELAYER_ALL	13	era.error	12	1	未定义的函数 EXISTSIMAGELAYER
 COS	1	parse warn	10	1	函数声明之外使用了 # 行 (#DIMF rad = 0.7853981633974483)：变量 rad 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
 COS	2	parse error	11	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/COS.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
 COS	3	parse error	12	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/COS.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
@@ -168,17 +142,11 @@ ERDNAME	3	parse warn	6	1	未识别的指令: 2
 ERDNAME	4	parse warn	4	1	未识别的指令: 0
 ERDNAME	5	parse warn	5	1	未识别的指令: 1
 ERDNAME	6	parse warn	6	1	未识别的指令: 2
-EXISTSIMAGELAYER	1	parse warn	5	5	未识别的指令: SETIMAGELAYER
-EXISTSIMAGELAYER	2	parse error	7	1	未定义的函数 EXISTSIMAGELAYER
+EXISTSIMAGELAYER	1	parse warn	14	1	函数声明之外使用了 # 行 (#DIM L_COUNT)：变量 L_COUNT 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
+EXISTSIMAGELAYER	2	parse error	15	1	无法解析的标识符"L_COUNT"（未定义标识符；该行已失效）；该名字曾在 ERB/EXISTSIMAGELAYER.ERB:14 被顶层 #DIM 声明过，但按 C# 语义已忽略
 EXISTSIMAGELAYER	3	parse warn	14	1	函数声明之外使用了 # 行 (#DIM L_COUNT)：变量 L_COUNT 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
 EXISTSIMAGELAYER	4	parse error	15	1	无法解析的标识符"L_COUNT"（未定义标识符；该行已失效）；该名字曾在 ERB/EXISTSIMAGELAYER.ERB:14 被顶层 #DIM 声明过，但按 C# 语义已忽略
-EXISTSIMAGELAYER	5	parse error	16	1	未定义的函数 EXISTSIMAGELAYER
-EXISTSIMAGELAYER	6	parse warn	5	5	未识别的指令: SETIMAGELAYER
-EXISTSIMAGELAYER	7	parse error	7	1	未定义的函数 EXISTSIMAGELAYER
-EXISTSIMAGELAYER	8	parse warn	14	1	函数声明之外使用了 # 行 (#DIM L_COUNT)：变量 L_COUNT 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
-EXISTSIMAGELAYER	9	parse error	15	1	无法解析的标识符"L_COUNT"（未定义标识符；该行已失效）；该名字曾在 ERB/EXISTSIMAGELAYER.ERB:14 被顶层 #DIM 声明过，但按 C# 语义已忽略
-EXISTSIMAGELAYER	10	parse error	16	1	未定义的函数 EXISTSIMAGELAYER
-EXISTSIMAGELAYER	11	era.error	7	1	未定义的函数 EXISTSIMAGELAYER
+EXISTSIMAGELAYER	5	era.error	15	1	无法解析的标识符"L_COUNT"（未定义标识符；该行已失效）；该名字曾在 ERB/EXISTSIMAGELAYER.ERB:14 被顶层 #DIM 声明过，但按 C# 语义已忽略
 EXISTVAR	1	parse error	9	1	无法解析的标识符"BIT"（未定义标识符；该行已失效）；变量 BIT 未声明
 EXISTVAR	2	parse error	11	1	无法解析的标识符"BIT"（未定义标识符；该行已失效）；变量 BIT 未声明
 EXISTVAR	3	parse error	13	1	无法解析的标识符"BIT"（未定义标识符；该行已失效）；变量 BIT 未声明
@@ -201,37 +169,13 @@ FLOOR	12	parse error	20	1	无法解析的标识符"val"（未定义标识符；�
 FLOOR	13	parse error	21	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/FLOOR.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 FLOOR	14	parse error	22	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/FLOOR.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 FLOOR	15	era.error	11	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/FLOOR.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
-GETCSVNOBYCALLNAME	1	parse error	5	1	未定义的函数 GETCSVNOBYNAME
-GETCSVNOBYCALLNAME	2	parse error	6	1	未定义的函数 GETCSVNOBYCALLNAME
-GETCSVNOBYCALLNAME	3	parse error	5	1	未定义的函数 GETCSVNOBYNAME
-GETCSVNOBYCALLNAME	4	parse error	6	1	未定义的函数 GETCSVNOBYCALLNAME
-GETCSVNOBYCALLNAME	5	era.error	5	1	未定义的函数 GETCSVNOBYNAME
-GETCSVNOBYMASTERNAME	1	parse error	5	1	未定义的函数 GETCSVNOBYNAME
-GETCSVNOBYMASTERNAME	2	parse error	6	1	未定义的函数 GETCSVNOBYCALLNAME
-GETCSVNOBYMASTERNAME	3	parse error	5	1	未定义的函数 GETCSVNOBYNAME
-GETCSVNOBYMASTERNAME	4	parse error	6	1	未定义的函数 GETCSVNOBYCALLNAME
-GETCSVNOBYMASTERNAME	5	era.error	5	1	未定义的函数 GETCSVNOBYNAME
-GETCSVNOBYNAME	1	parse error	5	1	未定义的函数 GETCSVNOBYNAME
-GETCSVNOBYNAME	2	parse error	6	1	未定义的函数 GETCSVNOBYCALLNAME
-GETCSVNOBYNAME	3	parse error	5	1	未定义的函数 GETCSVNOBYNAME
-GETCSVNOBYNAME	4	parse error	6	1	未定义的函数 GETCSVNOBYCALLNAME
-GETCSVNOBYNAME	5	era.error	5	1	未定义的函数 GETCSVNOBYNAME
-GETCSVNOBYNICKNAME	1	parse error	5	1	未定义的函数 GETCSVNOBYNAME
-GETCSVNOBYNICKNAME	2	parse error	6	1	未定义的函数 GETCSVNOBYCALLNAME
-GETCSVNOBYNICKNAME	3	parse error	5	1	未定义的函数 GETCSVNOBYNAME
-GETCSVNOBYNICKNAME	4	parse error	6	1	未定义的函数 GETCSVNOBYCALLNAME
-GETCSVNOBYNICKNAME	5	era.error	5	1	未定义的函数 GETCSVNOBYNAME
 GETDOINGFUNCTION	1	parse error	5	1	无法解析的标识符"GETDOINGFUNCTION"（未定义标识符；该行已失效）；变量 GETDOINGFUNCTION 未声明
 GETDOINGFUNCTION	2	parse error	5	1	无法解析的标识符"GETDOINGFUNCTION"（未定义标识符；该行已失效）；变量 GETDOINGFUNCTION 未声明
 GETLINEY	1	parse warn	13	1	函数声明之外使用了 # 行 (#DIM L_Y)：变量 L_Y 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
-GETLINEY	2	parse warn	14	1	未定义的函数 GETLINEY [Function(GETLINEY, Variable(L_LINE))]
-GETLINEY	3	parse error	14	1	无法解析的标识符"L_Y"（未定义标识符；该行已失效）；该名字曾在 ERB/GETLINEY.ERB:13 被顶层 #DIM 声明过，但按 C# 语义已忽略
-GETLINEY	4	parse warn	15	5	未识别的指令: SETIMAGELAYER
-GETLINEY	5	parse warn	13	1	函数声明之外使用了 # 行 (#DIM L_Y)：变量 L_Y 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
-GETLINEY	6	parse warn	14	1	未定义的函数 GETLINEY [Function(GETLINEY, Variable(L_LINE))]
-GETLINEY	7	parse error	14	1	无法解析的标识符"L_Y"（未定义标识符；该行已失效）；该名字曾在 ERB/GETLINEY.ERB:13 被顶层 #DIM 声明过，但按 C# 语义已忽略
-GETLINEY	8	parse warn	15	5	未识别的指令: SETIMAGELAYER
-GETLINEY	9	era.error	14	1	无法解析的标识符"L_Y"（未定义标识符；该行已失效）；该名字曾在 ERB/GETLINEY.ERB:13 被顶层 #DIM 声明过，但按 C# 语义已忽略
+GETLINEY	2	parse error	14	1	无法解析的标识符"L_Y"（未定义标识符；该行已失效）；该名字曾在 ERB/GETLINEY.ERB:13 被顶层 #DIM 声明过，但按 C# 语义已忽略
+GETLINEY	3	parse warn	13	1	函数声明之外使用了 # 行 (#DIM L_Y)：变量 L_Y 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
+GETLINEY	4	parse error	14	1	无法解析的标识符"L_Y"（未定义标识符；该行已失效）；该名字曾在 ERB/GETLINEY.ERB:13 被顶层 #DIM 声明过，但按 C# 语义已忽略
+GETLINEY	5	era.error	14	1	无法解析的标识符"L_Y"（未定义标识符；该行已失效）；该名字曾在 ERB/GETLINEY.ERB:13 被顶层 #DIM 声明过，但按 C# 语义已忽略
 GETVAR	1	era.error	9	1	表达式 StrForm(Function(GETVAR, Literal("整数型変数")) + " " + Function(GETVARS, Literal("ローカル文字列")) + " ")：未声明的变量名"整数型変数"
 GETVARF	1	era.error	9	1	表达式 StrForm(Function(GETVAR, Literal("整数型変数")) + " " + Function(GETVARS, Literal("ローカル文字列")) + " ")：未声明的变量名"整数型変数"
 GETVARS	1	era.error	9	1	表达式 StrForm(Function(GETVAR, Literal("整数型変数")) + " " + Function(GETVARS, Literal("ローカル文字列")) + " ")：未声明的变量名"整数型変数"
@@ -319,54 +263,32 @@ ROUND	12	parse error	20	1	无法解析的标识符"val"（未定义标识符；�
 ROUND	13	parse error	21	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/ROUND.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 ROUND	14	parse error	22	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/ROUND.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 ROUND	15	era.error	11	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/ROUND.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYER	1	parse warn	6	5	未识别的指令: SETIMAGELAYER
-SETIMAGELAYER	2	parse warn	9	5	未识别的指令: SETIMAGELAYER
-SETIMAGELAYER	3	parse warn	12	5	未识别的指令: SETIMAGELAYER
-SETIMAGELAYER	4	parse warn	15	1	函数声明之外使用了 # 行 (#DIM CM_GRAY, 5, 5)：变量 CM_GRAY 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
-SETIMAGELAYER	5	parse error	16	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYER	6	parse error	17	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYER	7	parse error	18	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYER	8	parse error	19	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYER	9	parse error	20	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYER	10	parse warn	21	5	未识别的指令: SETIMAGELAYER
-SETIMAGELAYER	11	parse error	24	1	未定义的函数 EXISTSIMAGELAYER
-SETIMAGELAYER	12	parse warn	29	5	未识别的指令: CLEARIMAGELAYER
-SETIMAGELAYER	13	parse error	32	5	无法解析的行: CLEARIMAGELAYER_ALL
-SETIMAGELAYER	14	parse warn	6	5	未识别的指令: SETIMAGELAYER
-SETIMAGELAYER	15	parse warn	9	5	未识别的指令: SETIMAGELAYER
-SETIMAGELAYER	16	parse warn	12	5	未识别的指令: SETIMAGELAYER
-SETIMAGELAYER	17	parse warn	15	1	函数声明之外使用了 # 行 (#DIM CM_GRAY, 5, 5)：变量 CM_GRAY 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
-SETIMAGELAYER	18	parse error	16	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYER	19	parse error	17	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYER	20	parse error	18	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYER	21	parse error	19	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYER	22	parse error	20	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYER	23	parse warn	21	5	未识别的指令: SETIMAGELAYER
-SETIMAGELAYER	24	parse error	24	1	未定义的函数 EXISTSIMAGELAYER
-SETIMAGELAYER	25	parse warn	29	5	未识别的指令: CLEARIMAGELAYER
-SETIMAGELAYER	26	parse error	32	5	无法解析的行: CLEARIMAGELAYER_ALL
-SETIMAGELAYER	27	era.error	16	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYERL	1	parse warn	6	5	未识别的指令: SETIMAGELAYERL
-SETIMAGELAYERL	2	parse warn	9	5	未识别的指令: SETIMAGELAYERL
-SETIMAGELAYERL	3	parse warn	12	5	未识别的指令: SETIMAGELAYERL
-SETIMAGELAYERL	4	parse warn	15	1	函数声明之外使用了 # 行 (#DIM CM_GRAY, 5, 5)：变量 CM_GRAY 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
-SETIMAGELAYERL	5	parse error	16	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYERL	6	parse error	17	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYERL	7	parse error	18	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYERL	8	parse error	19	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYERL	9	parse error	20	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYERL	10	parse warn	21	5	未识别的指令: SETIMAGELAYERL
-SETIMAGELAYERL	11	parse warn	6	5	未识别的指令: SETIMAGELAYERL
-SETIMAGELAYERL	12	parse warn	9	5	未识别的指令: SETIMAGELAYERL
-SETIMAGELAYERL	13	parse warn	12	5	未识别的指令: SETIMAGELAYERL
-SETIMAGELAYERL	14	parse warn	15	1	函数声明之外使用了 # 行 (#DIM CM_GRAY, 5, 5)：变量 CM_GRAY 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
-SETIMAGELAYERL	15	parse error	16	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYERL	16	parse error	17	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYERL	17	parse error	18	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYERL	18	parse error	19	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYERL	19	parse error	20	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SETIMAGELAYERL	20	parse warn	21	5	未识别的指令: SETIMAGELAYERL
-SETIMAGELAYERL	21	era.error	16	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYER	1	parse warn	15	1	函数声明之外使用了 # 行 (#DIM CM_GRAY, 5, 5)：变量 CM_GRAY 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
+SETIMAGELAYER	2	parse error	16	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYER	3	parse error	17	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYER	4	parse error	18	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYER	5	parse error	19	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYER	6	parse error	20	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYER	7	parse warn	15	1	函数声明之外使用了 # 行 (#DIM CM_GRAY, 5, 5)：变量 CM_GRAY 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
+SETIMAGELAYER	8	parse error	16	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYER	9	parse error	17	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYER	10	parse error	18	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYER	11	parse error	19	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYER	12	parse error	20	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYER	13	era.error	16	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYER.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYERL	1	parse warn	15	1	函数声明之外使用了 # 行 (#DIM CM_GRAY, 5, 5)：变量 CM_GRAY 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
+SETIMAGELAYERL	2	parse error	16	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYERL	3	parse error	17	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYERL	4	parse error	18	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYERL	5	parse error	19	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYERL	6	parse error	20	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYERL	7	parse warn	15	1	函数声明之外使用了 # 行 (#DIM CM_GRAY, 5, 5)：变量 CM_GRAY 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
+SETIMAGELAYERL	8	parse error	16	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYERL	9	parse error	17	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYERL	10	parse error	18	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYERL	11	parse error	19	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYERL	12	parse error	20	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
+SETIMAGELAYERL	13	era.error	16	1	无法解析的标识符"CM_GRAY"（未定义标识符；该行已失效）；该名字曾在 ERB/SETIMAGELAYERL.ERB:15 被顶层 #DIM 声明过，但按 C# 语义已忽略
 SETVAR	1	era.error	9	1	表达式 StrForm(Function(GETVAR, Literal("整数型変数")) + " " + Function(GETVARS, Literal("ローカル文字列")) + " ")：未声明的变量名"整数型変数"
 SIN	1	parse warn	10	1	函数声明之外使用了 # 行 (#DIMF rad = 0.7853981633974483)：变量 rad 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
 SIN	2	parse error	11	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/SIN.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略

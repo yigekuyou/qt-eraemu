@@ -41,6 +41,160 @@ Item {
         return "file://" + s;
     }
 
+    property AudioPipelinePool attachedAudio: null
+    property var instancePlayers: Object.create(null)
+
+    function bindInstanceTransport(): void {
+        if (attachedAudio === audio)
+            return;
+        if (attachedAudio)
+            attachedAudio.detachInstanceTransport(root);
+        for (const token of Object.keys(instancePlayers))
+            closeInstance(token);
+        attachedAudio = audio;
+        if (attachedAudio)
+            attachedAudio.attachInstanceTransport(root);
+    }
+
+    function closeInstance(token: string): void {
+        const player = instancePlayers[token];
+        if (!player)
+            return;
+        delete instancePlayers[token];
+        player.stop();
+        player.destroy();
+    }
+
+    onAudioChanged: Qt.callLater(bindInstanceTransport)
+    Component.onCompleted: bindInstanceTransport()
+    Component.onDestruction: {
+        if (attachedAudio)
+            attachedAudio.detachInstanceTransport(root);
+    }
+
+    component InstancePlayer: MediaPlayer {
+        id: instance
+        objectName: "audioInstancePlayer"
+        required property string token
+        property real pendingPosition: -1
+        property bool readyToReport: false
+        audioOutput: AudioOutput {}
+
+        function setPitchPreservation(wanted: bool): void {
+            if (pitchCompensationAvailability === MediaPlayer.Available)
+                pitchCompensation = wanted;
+        }
+
+        function report(): void {
+            if (!readyToReport || !root.attachedAudio || root.instancePlayers[token] !== instance)
+                return;
+            root.attachedAudio.updateInstanceInfo(token, duration, position,
+                playbackState === MediaPlayer.PlayingState,
+                pitchCompensationAvailability === MediaPlayer.AlwaysOn
+                || (pitchCompensationAvailability === MediaPlayer.Available && pitchCompensation),
+                seekable);
+        }
+
+        function seekWhenReady(positionMs: real): void {
+            pendingPosition = positionMs;
+            applySeek();
+        }
+
+        function applySeek(): void {
+            if (!seekable || pendingPosition < 0)
+                return;
+            const target = pendingPosition;
+            pendingPosition = -1;
+            position = target;
+        }
+
+        function finish(failed: bool): void {
+            if (root.attachedAudio && root.instancePlayers[token] === instance)
+                root.attachedAudio.reportInstanceFinished(token, failed);
+        }
+
+        onSeekableChanged: {
+            applySeek();
+            report();
+        }
+        onPlaybackStateChanged: report()
+        onPositionChanged: report()
+        onDurationChanged: report()
+        onMediaStatusChanged: function(status) {
+            if (status === MediaPlayer.InvalidMedia || status === MediaPlayer.EndOfMedia) {
+                report();
+                finish(status === MediaPlayer.InvalidMedia);
+            }
+        }
+        onErrorOccurred: function(error, message) {
+            finish(true);
+        }
+    }
+
+    Component {
+        id: instancePlayerFactory
+        InstancePlayer {}
+    }
+
+    Connections {
+        target: root.attachedAudio
+        function onInstancePlay(token, source, gain, loops, rate, preservePitch, paused, position) {
+            const player = instancePlayerFactory.createObject(root, { token: token }) as InstancePlayer;
+            if (!player) {
+                root.attachedAudio.reportInstanceFinished(token, true);
+                return;
+            }
+            root.instancePlayers[token] = player;
+            player.loops = loops;
+            player.playbackRate = rate;
+            player.setPitchPreservation(preservePitch);
+            player.audioOutput.volume = gain;
+            player.readyToReport = true;
+            player.source = source;
+            if (root.instancePlayers[token] !== player)
+                return;
+            player.seekWhenReady(position);
+            if (!paused)
+                player.play();
+            player.report();
+        }
+        function onInstanceStop(token) {
+            root.closeInstance(token);
+        }
+        function onInstancePause(token, paused) {
+            const player = root.instancePlayers[token];
+            if (!player)
+                return;
+            if (paused)
+                player.pause();
+            else
+                player.play();
+        }
+        function onInstanceSeek(token, position) {
+            const player = root.instancePlayers[token];
+            if (player)
+                player.seekWhenReady(position);
+        }
+        function onInstanceGain(token, gain) {
+            const player = root.instancePlayers[token];
+            if (player)
+                player.audioOutput.volume = gain;
+        }
+        function onInstanceRate(token, rate, preservePitch) {
+            const player = root.instancePlayers[token];
+            if (player) {
+                player.setPitchPreservation(preservePitch);
+                player.playbackRate = rate;
+                player.report();
+            }
+        }
+        function onInstanceLoop(token, loops) {
+            const player = root.instancePlayers[token];
+            if (player)
+                player.loops = loops;
+        }
+    }
+
     Repeater {
         model: root.audio ? root.audio.totalPipelines : 0
         delegate: Item {
@@ -49,6 +203,7 @@ Item {
             required property int index
             width: 0
             height: 0
+            property real gain: 1
 
             Loader {
                 id: playerLoader
@@ -56,10 +211,7 @@ Item {
                 sourceComponent: MediaPlayer {
                     id: player
                     objectName: "audioPlayer"
-                    audioOutput: AudioOutput {
-                        // 声明式跟随音量属性，避免命令式赋值打断绑定。
-                        volume: root.audio ? (slot.index === 0 ? root.audio.bgmVolume : root.audio.soundVolume) / 100 : 1
-                    }
+                    audioOutput: AudioOutput { volume: slot.gain }
                     onMediaStatusChanged: function(status) {
                         if (!root.audio)
                             return;
@@ -91,16 +243,25 @@ Item {
 
             Connections {
                 target: root.audio
+                function onLegacyGainChanged(channel, gain) {
+                    if (channel === slot.index)
+                        slot.gain = gain;
+                }
                 function onChannelPlay(channel, source, volume, loops) {
                     if (channel !== slot.index)
                         return;
                     // Synchronous activation keeps the first play request intact.
                     // Idle channels never initialize the multimedia backend/device.
+                    slot.gain = root.audio.legacyGain(channel);
                     playerLoader.active = true;
                     const player = playerLoader.item as MediaPlayer;
                     if (!player)
                         return;
                     const url = root.toUrl(source);
+                    player.stop();
+                    player.playbackRate = 1;
+                    if (player.pitchCompensationAvailability === MediaPlayer.Available)
+                        player.pitchCompensation = true;
                     player.loops = loops === -1 ? MediaPlayer.Infinite : Math.max(1, loops);
                     // 同一文件再次 PLAY（EE：每次 play() 都先 stop() 再从头播）：
                     // 只把 source 赋成同一个 URL，MediaPlayer 视为「没变化」而不重载，
@@ -126,6 +287,8 @@ Item {
                     if (channel !== slot.index || !playerLoader.item)
                         return;
                     const player = playerLoader.item as MediaPlayer;
+                    if (player.pitchCompensationAvailability === MediaPlayer.Available)
+                        player.pitchCompensation = preservePitch;
                     player.playbackRate = speed / 100.0;
                 }
                 function onChannelStop(channel) {

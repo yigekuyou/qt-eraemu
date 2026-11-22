@@ -219,6 +219,11 @@ FocusScope {
     readonly property real renderFontSize: Math.max(1, Math.min(fontSize,
                                                      Math.max(cellHeight, lineHeight)))
 
+    readonly property var skImageLayers: backend ? backend.imageLayers : []
+    readonly property real documentScrollOrigin: view.contentY - view.originY - view.y
+    readonly property real imageLayerScrollOrigin: (backend ? backend.imageLayerTrimmedRows : 0) * cellHeight
+        + (view.atYEnd ? (backend ? backend.lineCount : 0) * cellHeight
+                       : documentScrollOrigin + stageCanvasHeight)
     // One scroll document. atYEnd is also the input-box placement state.
     function syncPointerViewport(): void {
         if (!backend) return;
@@ -303,6 +308,8 @@ FocusScope {
         cacheBuffer: displayMarginBeginning
         delegate: LineDelegate {}
         onContentYChanged: root.syncPointerViewport()
+        onOriginYChanged: root.syncPointerViewport()
+        onYChanged: root.syncPointerViewport()
         onAtYEndChanged: root.syncPointerViewport()
     }
 
@@ -495,13 +502,14 @@ FocusScope {
         //   stageBackImageLayer z = -0.5 正文之下、背景之上（depth > 0 的 div）
         component StageImageLayer: Item {
             id: imageLayer
-            // Both image planes belong to the ListView content item. Its transform
-            // supplies scrolling; only the model origin is needed after head trims.
-            parent: view.contentItem
+            // Share depth order with SK sprites when present. In that case
+            // apply the document scroll yourself in a viewport-clipped plane.
+            readonly property bool composite: root.skImageLayers.length > 0
+            parent: composite ? viewport : view.contentItem
             x: 0
-            y: view.originY
+            y: composite ? 0 : view.originY
             width: view.width
-            height: view.contentHeight
+            height: composite ? root.stageCanvasHeight : view.contentHeight
             clip: true
             property var images: []
             property bool behind: false
@@ -512,7 +520,7 @@ FocusScope {
             readonly property int lastRow: Math.ceil((view.contentY - view.originY + view.height)
                                                      / root.cellHeight) + 4
             function refreshImages(): void {
-                const next = root.backend && visible
+                const next = root.backend && root.backend.stageMode && visible
                     ? root.backend.imageBlocksInRange(firstRow, lastRow, behind) : [];
                 // Keep actual delegates when scrolling leaves the selected images unchanged.
                 if (JSON.stringify(next) !== JSON.stringify(images)) images = next;
@@ -525,12 +533,13 @@ FocusScope {
             Connections {
                 target: root.backend
                 function onStageImageBlocksChanged() { imageLayer.refreshImages(); }
+                function onStageChanged() { imageLayer.refreshImages(); }
             }
             // 测试/诊断入口：委托按需实例化（顺序 = C++ 发布顺序）
             property alias imagesRepeater: layerRepeater
             // 不依赖 view.count：换帧/清屏期间 ListView 可能暂时为空，
             // 但 C++ 已经发布了图片快照。舞台模式本身才是显示条件。
-            visible: root.backend && root.backend.stageMode
+            visible: root.backend && (root.backend.stageMode || composite)
             // 图片层「全体缩放」：子项一律用**未缩放的配置像素坐标**摆放
             // （1 行 = root.lineHeight，1 列 = root.fontSize/2，与 C++
             // ConsoleLayout::columnWidthPx() 同一基准），整层只套一个 Scale。
@@ -550,7 +559,7 @@ FocusScope {
                 delegate: ConsoleBlock {
                     required property var modelData
                     required property int index
-                    z: index
+                    z: imageLayer.composite ? -modelData.divDepth + 0.5 : index
                     blockData: modelData
                     stageLayer: true
                     imageOverlay: true
@@ -572,6 +581,34 @@ FocusScope {
                     y: modelData.sourceRow * imageLayer.unitRow
                        + (modelData.pxTop !== undefined
                           ? modelData.pxTop : offsetRows * imageLayer.unitRow)
+                       - (imageLayer.composite ? root.documentScrollOrigin : 0)
+                }
+            }
+            Repeater {
+                model: root.skImageLayers.filter(layer => (layer.depth > 0) === imageLayer.behind)
+                delegate: Image {
+                    id: skImage
+                    objectName: "skImageLayerSprite"
+                    required property var modelData
+                    property int spriteRevision: 0
+                    x: modelData.x
+                    y: root.stageCanvasHeight - height + modelData.y
+                       - (modelData.followScroll ? root.imageLayerScrollOrigin - modelData.initialScroll : 0)
+                    width: modelData.width
+                    height: modelData.height
+                    z: -modelData.depth
+                    opacity: modelData.opacity / 255
+                    source: "image://emuera/" + encodeURIComponent(modelData.sprite) + "?v=" + spriteRevision
+                            + (modelData.matrix ? "&cm=" + modelData.matrix : "")
+                    cache: false
+                    asynchronous: false
+                    Connections {
+                        target: root.backend
+                        function onSpriteImagesChanged(names) {
+                            if (names.includes(skImage.modelData.sprite.trim().toUpperCase()))
+                                ++skImage.spriteRevision;
+                        }
+                    }
                 }
             }
         }

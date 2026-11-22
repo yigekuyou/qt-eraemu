@@ -6,6 +6,7 @@
 #include "audio_pipeline_pool.h"
 #include "extension_save_adapter.h"
 #include "fork_extension.h"
+#include "fork_sk_audio.h"
 #include "fork_support.h"
 
 #include <stdexcept>
@@ -277,6 +278,10 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     runtime.rendering.skiaQuality = context.rendering.skiaQuality;
     runtime.rendering.setStrictFontFallback = context.rendering.setStrictFontFallback;
     runtime.rendering.strictFontFallback = context.rendering.strictFontFallback;
+    runtime.rendering.addImageLayer = context.rendering.addImageLayer;
+    runtime.rendering.clearImageLayers = context.rendering.clearImageLayers;
+    runtime.rendering.hasImageLayer = context.rendering.hasImageLayer;
+    runtime.rendering.lineY = context.rendering.lineY;
 
     runtime.sql.connect = context.sql.connect;
     runtime.sql.openFileConnection = context.sql.openFileConnection;
@@ -302,6 +307,7 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     runtime.saveDirectory = context.savDirectory;
     runtime.functionExists = context.functionExists;
     runtime.currentFunction = context.doingFunction;
+    runtime.csvNoByName = context.csvNoByName;
     runtime.displayLine = context.displayLine;
     runtime.functionNames = context.enumFunctionNames;
     runtime.variableNames = context.enumVariableNames;
@@ -360,6 +366,9 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     runtime.audio.isPlayingBgm = [&context] {
         return context.audio.pool ? context.audio.pool->isPlayingBgm() : 0;
     };
+    runtime.audio.skCommand = [&context](SkAudio::Command command, const QList<QVariant>& args) {
+        return context.audio.pool ? context.audio.pool->skCommand(command, args) : SkAudio::unavailable(command);
+    };
     return runtime;
 }
 
@@ -371,8 +380,23 @@ emuera::extension::Call makeExtensionCall(const LogicalLine& line,
     call.source = line.raw;
     call.location = line.position.toString();
     call.arguments.reserve(line.arguments.size());
-    for (const Operand& operand : line.arguments)
-        call.arguments.append(makeArgument(operand, context));
+    const bool imageLayer = call.name == QLatin1String("SETIMAGELAYER")
+                         || call.name == QLatin1String("SETIMAGELAYERL");
+    for (qsizetype i = 0; i < line.arguments.size(); ++i) {
+        const Operand& operand = line.arguments.at(i);
+        if (imageLayer && i == 7) {
+            emuera::extension::Argument reference;
+            reference.omitted = operand.omitted;
+            if (operand.ast && !operand.omitted && context.rendering.readColorMatrix) {
+                reference.readColorMatrix = [ast = operand.ast, &context] {
+                    return context.rendering.readColorMatrix(*ast);
+                };
+            }
+            call.arguments.append(std::move(reference));
+        } else {
+            call.arguments.append(makeArgument(operand, context));
+        }
+    }
     return call;
 }
 
@@ -387,6 +411,7 @@ emuera::extension::Call makeExtensionExpressionCall(
     for (int i = 0; i < count; ++i) {
         emuera::extension::Argument argument;
         argument.value = publicValue(values.value(i));
+        argument.omitted = !argument.value.isValid() && !nodes.value(i);
         const ExpressionNode* node = nodes.value(i);
         if (node && node->kind() == NodeKind::Variable) {
             const auto& variable = static_cast<const VariableNode&>(*node);

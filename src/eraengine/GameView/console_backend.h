@@ -30,6 +30,7 @@
 #include <QSet>
 #include <QMap>
 #include <limits>
+#include <optional>
 #include <set>
 #include <QRect>
 #include <QtQml/qqmlregistration.h>
@@ -38,6 +39,8 @@
 #include "GameData/ast/logical_line.h"
 #include "console_buffer.h"
 #include "console_layout.h"
+
+namespace emuera::extension { struct ImageLayer; }
 
 // ---------------------------------------------------------------------------
 // ConsoleBackend —— 显示层 C++ 后端，**同时就是行模型**（QAbstractListModel）
@@ -263,6 +266,8 @@ class ConsoleBackend : public QAbstractListModel {
     // [{name, depth, alpha}]，深度降序（C# AddBackgroundImage 的排序 +
     // BakeBackground 从头往后画 -> 深度大的在底下）；QML 按序叠放即得同一结果。
     Q_PROPERTY(QVariantList backgroundImages READ backgroundImages NOTIFY backgroundImagesChanged)
+    Q_PROPERTY(QVariantList imageLayers READ imageLayers NOTIFY imageLayersChanged)
+    Q_PROPERTY(qint64 imageLayerTrimmedRows READ imageLayerTrimmedRows NOTIFY lineCountChanged)
     // ---- HTML_PRINT_ISLAND（C# _htmlElementList：完全独立的 HTML 层）----
     // [{blocks: [...]}]：每岛行一组已摊平区块（与正文行同一 ConsoleBlock 形状），
     // QML 从渲染区顶端 y=0 起按行高排列，不随正文滚动。
@@ -342,6 +347,12 @@ public:
     void clearBackgroundImages();
     void removeBackgroundImage(const QString& upperName);
     [[nodiscard]] QVariantList backgroundImages() const;
+    void addImageLayer(const emuera::extension::ImageLayer& layer);
+    void clearImageLayers(std::optional<qint64> depth = std::nullopt);
+    [[nodiscard]] bool hasImageLayer(qint64 depth) const;
+    [[nodiscard]] qint64 imageLayerLineY(qint64 line) const;
+    [[nodiscard]] QVariantList imageLayers() const;
+    [[nodiscard]] qint64 imageLayerTrimmedRows() const { return m_imageLayerTrimmedRows; }
 
     // ---- HTML_PRINT_ISLAND（C# PrintHTMLIsland / _htmlElementList）----
     // 与正文完全独立的 HTML 层：借用同一走片循环（renderTemplate），但行提交
@@ -593,6 +604,7 @@ public slots:
 signals:
     void toolTipStyleChanged();
     void backgroundImagesChanged();
+    void imageLayersChanged();
     void stageImageBlocksChanged();
     // 运行期精灵的像素变了（GDRAWSPRITE/GFILLRECTANGLE…）。
     // QML 的 image:// 有 URL 级缓存，收到本信号后要主动重载对应 <img>。
@@ -827,6 +839,9 @@ private:
     QRect m_defaultTextboxRect;
     QRect m_pendingTextboxRect;
     QSize m_clientSize;
+    QVariantList m_imageLayers;
+    qint64 m_imageLayerTrimmedRows = 0;
+    [[nodiscard]] double imageLayerScrollOrigin() const;
     bool m_textboxOverride = false;
     bool m_atDisplayEnd = true;
     QString m_pointingButton;

@@ -252,8 +252,22 @@ QStringList ConstantTable::tableNames() const {
     return m_tables.keys();
 }
 
+void ConstantTable::addCsvCharacterName(const QString& field, const QString& name, int number) {
+    auto& names = m_csvCharacterNames[field];
+    auto existing = names.find(name);
+    // SK walks the NO-sorted templates backwards, so the lowest NO wins.
+    if (existing == names.end()) names.insert(name, number);
+    else if (number < existing.value()) existing.value() = number;
+}
+
+int ConstantTable::csvNoByName(const QString& field, const QString& name) const {
+    const auto names = m_csvCharacterNames.constFind(field);
+    return names == m_csvCharacterNames.cend() ? -1 : names.value().value(name, -1);
+}
+
 void ConstantTable::clear() {
-    m_characterNames.clear();
+    clearCharacterNames();
+    clearCsvCharacterNames();
     m_erdNames.clear();
     m_erdIndices.clear();
     m_erdVariables.clear();

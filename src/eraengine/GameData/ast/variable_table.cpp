@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "variable_table.h"
+#include "ast_builder.h"
 #include "save_variable_map.h"
 #include "variable_storage.h"
 #include <limits>
@@ -284,6 +285,11 @@ VariableTable::NameConflict VariableTable::userNameConflict(const QString& name)
     // FunctionIdentifier.cs:89,97,348 registers PRINTVL/PRINTFORML/TRYCCALL.
     // The argument spec table is partial and cannot define instruction identity.
     if (csharpnames::contains(csharpnames::instructions, key.toStdString()))
+        return NameConflict::SystemInstrument;
+    // ExtensionRegistry installs its statement names before script loading.
+    // C# and EM put all instruction identities in IdentifierDictionary, so an
+    // extension command must reject an identically named user variable too.
+    if (AstBuilder::isExtensionStatement(key))
         return NameConflict::SystemInstrument;
     if (m_macroNames.contains(key)) return NameConflict::UserMacro;
     if (m_globals.contains(key)) return NameConflict::UserGlobalVariable;

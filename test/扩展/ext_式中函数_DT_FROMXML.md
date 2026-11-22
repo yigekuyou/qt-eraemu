@@ -37,7 +37,7 @@
 ```erb
 @SYSTEM_TITLE 
     #DIMS schema
-    #DIMS data
+    #DIMS dataXml
 
     DT_CREATE "db"
     DT_COLUMN_ADD "db", "name"
@@ -46,11 +46,11 @@
 
     DT_ROW_ADD "db", "name", "Name1", "age", 11, "height", 132
 
-    data '= DT_TOXML("db", schema)
+    dataXml '= DT_TOXML("db", schema)
 
     DT_RELEASE "db"
 
-    DT_FROMXML "db", schema, data
+    DT_FROMXML "db", schema, dataXml
     PRINTFORML %DT_CELL_GETS("db", 0, "name")%の年齢は{DT_CELL_GET("db", 0, "age")}
 
     ONEINPUT

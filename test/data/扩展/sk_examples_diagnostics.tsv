@@ -143,21 +143,11 @@ DT_COLUMN_OPTIONS	3	era.error	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项
 DT_COLUMN_REMOVE	1	parse warn	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项 (DT_COLUMN_OPTIONS "db", "age", DEFAULT, 5)
 DT_COLUMN_REMOVE	2	parse warn	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项 (DT_COLUMN_OPTIONS "db", "age", DEFAULT, 5)
 DT_COLUMN_REMOVE	3	era.error	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项
-DT_FROMXML	1	parse error	6	1	变量名 data 已被用作Emuera 的命令名
-DT_FROMXML	2	parse error	15	1	DATA 没有对应的 PRINTDATA 系命令
-DT_FROMXML	3	parse error	6	1	变量名 data 已被用作Emuera 的命令名
-DT_FROMXML	4	parse error	15	1	DATA 没有对应的 PRINTDATA 系命令
-DT_FROMXML	5	era.error	6	1	变量名 data 已被用作Emuera 的命令名
 DT_SELECT	1	parse error	6	1	变量名 count 已被用作Emuera 的变量名
 DT_SELECT	2	parse error	7	1	变量名 i 已被用作Emuera 的变量名
 DT_SELECT	3	parse error	6	1	变量名 count 已被用作Emuera 的变量名
 DT_SELECT	4	parse error	7	1	变量名 i 已被用作Emuera 的变量名
 DT_SELECT	5	era.error	6	1	变量名 count 已被用作Emuera 的变量名
-DT_TOXML	1	parse error	6	1	变量名 data 已被用作Emuera 的命令名
-DT_TOXML	2	parse error	15	1	DATA 没有对应的 PRINTDATA 系命令
-DT_TOXML	3	parse error	6	1	变量名 data 已被用作Emuera 的命令名
-DT_TOXML	4	parse error	15	1	DATA 没有对应的 PRINTDATA 系命令
-DT_TOXML	5	era.error	6	1	变量名 data 已被用作Emuera 的命令名
 ENUMFILES	1	parse error	5	1	变量名 i 已被用作Emuera 的变量名
 ENUMFILES	2	parse error	5	1	变量名 i 已被用作Emuera 的变量名
 ENUMFILES	3	era.error	5	1	变量名 i 已被用作Emuera 的变量名

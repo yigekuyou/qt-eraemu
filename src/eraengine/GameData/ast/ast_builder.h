@@ -105,6 +105,14 @@ public:
         return s_opaqueStatements.contains(upperName);
     }
 
+    // Variable declarations use the same exact command identity as line
+    // classification. Extension commands are installed before scripts load,
+    // so their names must participate in the C#/EM variable-name conflict
+    // check as well.
+    [[nodiscard]] static bool isExtensionStatement(const QString& upperName) {
+        return s_extensionStatements.contains(upperName);
+    }
+
     // ExtensionRegistry::regExpr() 登记的扩展式中函数：注入运行期「扩展函数表」
     // （function_types.h），解析期即可拿到返回类型/参数个数；求值 opcode 统一
     // BuiltinOp::Extension，实际求值住扩展侧（ExtensionDispatcher 持有的回调）。

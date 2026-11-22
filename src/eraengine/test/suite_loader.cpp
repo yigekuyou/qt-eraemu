@@ -954,6 +954,13 @@ static void savedataBuiltinCollisionIsRejected(bool preRegister = false) {
 }
 
 static void declarationNameCollisions(bool preRegister) {
+    // ExtensionRegistry::reg/regExpr feed these names into the same exact
+    // instruction identity used by the C#/EM IdentifierDictionary. Verify
+    // declaration scanning sees both extension statement forms as commands.
+    AstBuilder::registerExtensionStatement(QStringLiteral("EXT_COLLISION_COMMAND"));
+    AstBuilder::registerExtensionFunction(QStringLiteral("EXT_COLLISION_FUNCTION"),
+                                          OperandType::Int, 0, 0);
+    AstBuilder::registerExtensionStatement(QStringLiteral("EXT_COLLISION_FUNCTION"));
     struct Case { QString name; QString declaration; QString category; };
     const QList<Case> cases{
         {"I", "#DIM I", "Emuera 的变量名"},
@@ -967,6 +974,8 @@ static void declarationNameCollisions(bool preRegister) {
         {"TRYCCALL", "#DIM TRYCCALL, 2", "命令名"},
         {"HOTKEY_STATE_INIT", "#DIM HOTKEY_STATE_INIT, 2", "命令名"},
         {"ABS", "#DIM ABS", "命令名"},
+        {"EXT_COLLISION_COMMAND", "#DIM EXT_COLLISION_COMMAND", "命令名"},
+        {"EXT_COLLISION_FUNCTION", "#DIM EXT_COLLISION_FUNCTION", "命令名"},
         {"GAMEBASE_URL", "#DIMS GAMEBASE_URL", "Emuera 的变量名"},
         {"GAMEBASE_VERSIONNAME", "#DIMS GAMEBASE_VERSIONNAME", "Emuera 的变量名"},
         {"DAYNAME", "#DIMS DAYNAME", "Emuera 的变量名"},

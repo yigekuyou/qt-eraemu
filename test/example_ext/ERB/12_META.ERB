@@ -19,16 +19,18 @@
 ;   EVAL / EVALF / EVALS           装载期「未定义的函数」，三个都没实现；
 ;   CALLSTR / TRYCALLSTR / TRYCCALLSTR / TRYCJUMPSTR
 ;                                  装载期「未识别的指令」（整行作废）；
-;   JUMPSTR / TRYJUMPSTR           **更坏**：被 JUMP/TRYJUMP 前缀启发式放行，
-;                                  装载期不报，运行期整行被忽略并留痕；
+;   JUMPSTR / TRYJUMPSTR           装载期「未识别的指令」（21294cd 时被 JUMP/
+;                                  TRYJUMP 前缀启发式放行、装载期不报；HEAD
+;                                  994e97fe 起已补上 warn），运行期整行被忽略并留痕；
 ;   GETVARF                        Float 存储：私有浮点初值/赋值都不生效
 ;                                  （见场景 07 缺口表），没有可断言的值；
 ;   EXISTSIMAGELAYER / GETLINEY    未实现（SETIMAGELAYER 族整体缺失）；
 ;   GETCSVNOBYNAME / …CALLNAME / …NICKNAME / …MASTERNAME
 ;                                  未实现；本目录 CSV 也没有角色表夹具；
 ;   ERDNAME                        实现存在但需要 .ERD 夹具（本场景不能写夹具）；
-;   SOUNDCONTROL                   未实现（同页 BGMCONTROL/GETSOUNDORBGMINFO
-;                                  已是场景 06 的登记范围）；
+;   SOUNDCONTROL                   自 HEAD 994e97fe 起已实现（同页 BGMCONTROL /
+;                                  GETSOUNDORBGMINFO 亦已实现，属场景 06 的登记
+;                                  范围）；本场景仍不断言其返回码（依赖本机音频后端）；
 ;   INPUTANY                       运行期阻塞等输入，会吃掉驱动脚本的输入；
 ;   FORCE_BEGIN / FORCE_QUIT_AND_RESTART
 ;                                  接管/重启系统状态机，场景内不可断言。

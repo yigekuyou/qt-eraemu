@@ -93,7 +93,7 @@ python3 test/扩展/collect_commands.py \
 `SQL_CONNECTION_OPEN` / `SQL_ESCAPE` / `SQL_READER_GET_FLOAT` / 四个 XML 导出导入 —— 实现到一半
 才发现缺，等于把返工写进计划。
 
-- **文档补登记**（`first_site` 以 `doc:` 开头，`sync_doc_rows.py` 追加）：**213 个名字**。
+- **文档补登记**（`first_site` 以 `doc:` 开头，`sync_doc_rows.py` 追加）：**234 个名字**。
   `extract_sk_docs.py` 现在把 `docs/Reference/README.md` 里**所有**带扩展图标的名字都提取进来
   （`SK`/`EM`/`EE`/`dotnet`/`etc` = 252 个），`sync_doc_rows.py` 再把「有文档、表里还没有」的
   名字补成登记行：`hits=0`、`in_scene=0`、`status` 按端口有没有这个名字写成 `ok` 或
@@ -108,7 +108,10 @@ python3 test/扩展/collect_commands.py \
 - `status=ok` → 装载期不许再报；
 - 装载期冒出的名字不在表里 → 判失败（场景多写了一条，或收集脚本没跑过）。
 
-**当前结算：256 个名字 → xfail 38、只登记 218、已实现 133；逐名文档 384 篇。**
+**当前结算（HEAD 994e97fe）：256 个名字 → xfail 41、ok 215；其中有形态文档的 224 个
+名字按装载期实测 178 个认得、46 个缺至少一种文档形态（`G_POLYGON_*`、`EVAL*`、
+`GETCSVNOBY*`、`SETIMAGELAYER*`、`ISPLAYINGBGM` 的无括号引用、`SQL_*` 的函数形
+等，逐条见 `场景缺口_*.tsv`）；逐名文档 384 篇。**
 其中 32 个来自 eratw 的真实调用，11 个来自文档提取。
 
 ## 文档缺口：已经没有单独的缺口报告
@@ -285,7 +288,7 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 | 场景数 | 32（`test/example_groups.tsv` 登记） | 12（菜单顺序即编号，场景 6 生成，7–12 是文档语义） |
 | 驱动 | `test_unified` 的 `scenes` 子任务，逐场景输入 `i N` | `test_unified` 的 `example_ext` 子任务 → `check_ext_commands.py`，输入一次 `0` |
 | CSV | 完整角色/常量夹具 | 只有 `GameBase.csv` + `_default.config` |
-| 装载期诊断 | 3 条登记在案（`CLEAR` / `TRYCCJUMP` 相关） | 38 条 `[XFAIL]`，逐条对照 tsv |
+| 装载期诊断 | 3 条登记在案（`CLEAR` / `TRYCCJUMP` 相关） | 41 条 `[XFAIL]`，逐条对照 tsv |
 | 逐名文档 | 无（语义在 `test/data/{commands,functions}/`） | 384 篇，由 tsv + `sk_docs.tsv` 渲染并当夹具核对 |
 | 断言口径 | `ASSERT_EQ`/`ASSERT_SEQ`/`ASSERT_TRUE` + `TEST_SUMMARY` | 同 |
 

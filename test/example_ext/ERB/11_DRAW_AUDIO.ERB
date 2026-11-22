@@ -38,8 +38,12 @@
 ;   · SETIMAGELAYER / SETIMAGELAYERL / CLEARIMAGELAYER / CLEARIMAGELAYER_ALL
 ;     —— 同样未登记；文档例还依赖 EXISTSIMAGELAYER（也未实现）；
 ;   · SPRITECREATEFROMFILE —— 未登记（命令形 warn，函数形 parse error）；
-;   · BGMCONTROL / GETSOUNDORBGMINFO / ISPLAYINGBGM / ISPLAYINGSOUND
-;     —— 音频族一个都没有（ISPLAYINGBGM 连标识符都不存在）；
+;   · 音频族（BGMCONTROL / GETSOUNDORBGMINFO / ISPLAYINGBGM / ISPLAYINGSOUND /
+;     SOUNDCONTROL / PLAYBGM 系）自 HEAD 994e97fe 起已实现，但本场景仍未逐条断言
+;     ——返回码依赖本机音频后端，写死会把无音频设备的机器判红。手工探针：
+;     SOUNDCONTROL(0,1)=1 / (99,1)=-1 / (0,9)=-2、GETSOUNDORBGMINFO(0,5)=100、
+;     ISPLAYINGSOUND()=-1、IF ISPLAYINGBGM 成立；只剩 `{ISPLAYINGBGM}` 不带
+;     括号时解析不了（见同一 tsv 的 ISPLAYINGBGM 行）；
 ;   · HTML_PRINTC/HTML_PRINTLC 的**函数形态**：文档写明「命令構文のみ」，
 ;     本移植也是函数形 parse error（与文档一致，不算缺口）；
 ;   · TEXT_BGC_ON 在**任何**参数个数下都抛「TEXT_BGC_ON requires R,G,B,Alpha%」

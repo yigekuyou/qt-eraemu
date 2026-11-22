@@ -54,17 +54,6 @@ ATAN	12	parse error	20	1	无法解析的标识符"val"（未定义标识符；�
 ATAN	13	parse error	21	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/ATAN.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 ATAN	14	parse error	22	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/ATAN.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 ATAN	15	era.error	11	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/ATAN.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
-BGMCONTROL	1	parse warn	6	1	未识别的指令: GETSOUNDORBGMINFO
-BGMCONTROL	2	parse error	10	1	无法解析的标识符"ISPLAYINGBGM"（未定义标识符；该行已失效）
-BGMCONTROL	3	parse warn	13	1	未识别的指令: BGMCONTROL
-BGMCONTROL	4	parse warn	17	1	未识别的指令: SOUNDCONTROL
-BGMCONTROL	5	parse warn	20	1	未识别的指令: GETSOUNDORBGMINFO
-BGMCONTROL	6	parse warn	6	1	未识别的指令: GETSOUNDORBGMINFO
-BGMCONTROL	7	parse error	10	1	无法解析的标识符"ISPLAYINGBGM"（未定义标识符；该行已失效）
-BGMCONTROL	8	parse warn	13	1	未识别的指令: BGMCONTROL
-BGMCONTROL	9	parse warn	17	1	未识别的指令: SOUNDCONTROL
-BGMCONTROL	10	parse warn	20	1	未识别的指令: GETSOUNDORBGMINFO
-BGMCONTROL	11	era.error	10	1	无法解析的标识符"ISPLAYINGBGM"（未定义标识符；该行已失效）
 CALLSTR	1	parse warn	8	5	未识别的指令: CALLSTR
 CALLSTR	2	parse warn	12	5	未识别的指令: TRYCALLSTR
 CALLSTR	3	parse warn	8	5	未识别的指令: CALLSTR
@@ -275,17 +264,6 @@ GETLINEY	6	parse warn	14	1	未定义的函数 GETLINEY [Function(GETLINEY, Varia
 GETLINEY	7	parse error	14	1	无法解析的标识符"L_Y"（未定义标识符；该行已失效）；该名字曾在 ERB/GETLINEY.ERB:13 被顶层 #DIM 声明过，但按 C# 语义已忽略
 GETLINEY	8	parse warn	15	5	未识别的指令: SETIMAGELAYER
 GETLINEY	9	era.error	14	1	无法解析的标识符"L_Y"（未定义标识符；该行已失效）；该名字曾在 ERB/GETLINEY.ERB:13 被顶层 #DIM 声明过，但按 C# 语义已忽略
-GETSOUNDORBGMINFO	1	parse warn	6	1	未识别的指令: GETSOUNDORBGMINFO
-GETSOUNDORBGMINFO	2	parse error	10	1	无法解析的标识符"ISPLAYINGBGM"（未定义标识符；该行已失效）
-GETSOUNDORBGMINFO	3	parse warn	13	1	未识别的指令: BGMCONTROL
-GETSOUNDORBGMINFO	4	parse warn	17	1	未识别的指令: SOUNDCONTROL
-GETSOUNDORBGMINFO	5	parse warn	20	1	未识别的指令: GETSOUNDORBGMINFO
-GETSOUNDORBGMINFO	6	parse warn	6	1	未识别的指令: GETSOUNDORBGMINFO
-GETSOUNDORBGMINFO	7	parse error	10	1	无法解析的标识符"ISPLAYINGBGM"（未定义标识符；该行已失效）
-GETSOUNDORBGMINFO	8	parse warn	13	1	未识别的指令: BGMCONTROL
-GETSOUNDORBGMINFO	9	parse warn	17	1	未识别的指令: SOUNDCONTROL
-GETSOUNDORBGMINFO	10	parse warn	20	1	未识别的指令: GETSOUNDORBGMINFO
-GETSOUNDORBGMINFO	11	era.error	10	1	无法解析的标识符"ISPLAYINGBGM"（未定义标识符；该行已失效）
 GETVAR	1	era.error	9	1	表达式 StrForm(Function(GETVAR, Literal("整数型変数")) + " " + Function(GETVARS, Literal("ローカル文字列")) + " ")：未声明的变量名"整数型変数"
 GETVARF	1	era.error	9	1	表达式 StrForm(Function(GETVAR, Literal("整数型変数")) + " " + Function(GETVARS, Literal("ローカル文字列")) + " ")：未声明的变量名"整数型変数"
 GETVARS	1	era.error	9	1	表达式 StrForm(Function(GETVAR, Literal("整数型変数")) + " " + Function(GETVARS, Literal("ローカル文字列")) + " ")：未声明的变量名"整数型変数"
@@ -329,28 +307,6 @@ G_POLYGON_POINT_CLEAR	7	parse warn	15	1	未识别的指令: G_POLYGON_POINT_ADD
 G_POLYGON_POINT_CLEAR	8	parse warn	16	1	未识别的指令: G_POLYGON_POINT_ADD
 G_POLYGON_POINT_CLEAR	9	parse warn	19	1	未识别的指令: G_POLYGON_FILL
 G_POLYGON_POINT_CLEAR	10	parse warn	20	1	未识别的指令: G_POLYGON_DRAW
-ISPLAYINGBGM	1	parse warn	6	1	未识别的指令: GETSOUNDORBGMINFO
-ISPLAYINGBGM	2	parse error	10	1	无法解析的标识符"ISPLAYINGBGM"（未定义标识符；该行已失效）
-ISPLAYINGBGM	3	parse warn	13	1	未识别的指令: BGMCONTROL
-ISPLAYINGBGM	4	parse warn	17	1	未识别的指令: SOUNDCONTROL
-ISPLAYINGBGM	5	parse warn	20	1	未识别的指令: GETSOUNDORBGMINFO
-ISPLAYINGBGM	6	parse warn	6	1	未识别的指令: GETSOUNDORBGMINFO
-ISPLAYINGBGM	7	parse error	10	1	无法解析的标识符"ISPLAYINGBGM"（未定义标识符；该行已失效）
-ISPLAYINGBGM	8	parse warn	13	1	未识别的指令: BGMCONTROL
-ISPLAYINGBGM	9	parse warn	17	1	未识别的指令: SOUNDCONTROL
-ISPLAYINGBGM	10	parse warn	20	1	未识别的指令: GETSOUNDORBGMINFO
-ISPLAYINGBGM	11	era.error	10	1	无法解析的标识符"ISPLAYINGBGM"（未定义标识符；该行已失效）
-ISPLAYINGSOUND	1	parse warn	6	1	未识别的指令: GETSOUNDORBGMINFO
-ISPLAYINGSOUND	2	parse error	10	1	无法解析的标识符"ISPLAYINGBGM"（未定义标识符；该行已失效）
-ISPLAYINGSOUND	3	parse warn	13	1	未识别的指令: BGMCONTROL
-ISPLAYINGSOUND	4	parse warn	17	1	未识别的指令: SOUNDCONTROL
-ISPLAYINGSOUND	5	parse warn	20	1	未识别的指令: GETSOUNDORBGMINFO
-ISPLAYINGSOUND	6	parse warn	6	1	未识别的指令: GETSOUNDORBGMINFO
-ISPLAYINGSOUND	7	parse error	10	1	无法解析的标识符"ISPLAYINGBGM"（未定义标识符；该行已失效）
-ISPLAYINGSOUND	8	parse warn	13	1	未识别的指令: BGMCONTROL
-ISPLAYINGSOUND	9	parse warn	17	1	未识别的指令: SOUNDCONTROL
-ISPLAYINGSOUND	10	parse warn	20	1	未识别的指令: GETSOUNDORBGMINFO
-ISPLAYINGSOUND	11	era.error	10	1	无法解析的标识符"ISPLAYINGBGM"（未定义标识符；该行已失效）
 JUMPSTR	1	parse warn	8	5	未识别的指令: CALLSTR
 JUMPSTR	2	parse warn	12	5	未识别的指令: TRYCALLSTR
 JUMPSTR	3	parse warn	8	5	未识别的指令: CALLSTR
@@ -459,17 +415,6 @@ SIN	12	parse error	20	1	无法解析的标识符"val"（未定义标识符；该
 SIN	13	parse error	21	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/SIN.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 SIN	14	parse error	22	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/SIN.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 SIN	15	era.error	11	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/SIN.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SOUNDCONTROL	1	parse warn	6	1	未识别的指令: GETSOUNDORBGMINFO
-SOUNDCONTROL	2	parse error	10	1	无法解析的标识符"ISPLAYINGBGM"（未定义标识符；该行已失效）
-SOUNDCONTROL	3	parse warn	13	1	未识别的指令: BGMCONTROL
-SOUNDCONTROL	4	parse warn	17	1	未识别的指令: SOUNDCONTROL
-SOUNDCONTROL	5	parse warn	20	1	未识别的指令: GETSOUNDORBGMINFO
-SOUNDCONTROL	6	parse warn	6	1	未识别的指令: GETSOUNDORBGMINFO
-SOUNDCONTROL	7	parse error	10	1	无法解析的标识符"ISPLAYINGBGM"（未定义标识符；该行已失效）
-SOUNDCONTROL	8	parse warn	13	1	未识别的指令: BGMCONTROL
-SOUNDCONTROL	9	parse warn	17	1	未识别的指令: SOUNDCONTROL
-SOUNDCONTROL	10	parse warn	20	1	未识别的指令: GETSOUNDORBGMINFO
-SOUNDCONTROL	11	era.error	10	1	无法解析的标识符"ISPLAYINGBGM"（未定义标识符；该行已失效）
 SPRITECREATEFROMFILE	1	parse error	6	1	未定义的函数 SPRITECREATEFROMFILE
 SPRITECREATEFROMFILE	2	parse warn	8	1	PRINT_IMG 需要字符串表达式，实得 Int (PRINT_IMG my_img)
 SPRITECREATEFROMFILE	3	parse warn	14	5	未识别的指令: SPRITECREATEFROMFILE

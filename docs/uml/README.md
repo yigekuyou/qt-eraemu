@@ -39,6 +39,7 @@
 | [29-battle-empty-button](29-battle-empty-button.puml) | 空按钮span身份、几何与有效性/提交边界 |
 | [30-post-processing](30-post-processing.puml) | 全局舞台设置、局部目标解析、裁剪与效果合成顺序 |
 | [31-print-path](31-print-path.puml) | AST 和 C++ 打印、行排版、区块投影缓存与 UI 模型发布 |
+| [32-audio-pipeline](32-audio-pipeline.puml) | SK/EE 音频扩展、AudioPipelinePool、QML MediaPlayer 与生命周期 |
 
 ## 共享契约入口与唯一责任
 

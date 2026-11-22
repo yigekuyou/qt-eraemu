@@ -1,0 +1,98 @@
+@startuml 32-audio-pipeline
+!pragma layout smetana
+allowmixing
+' 音频扩展与播放后端的唯一责任图。
+' 来源：GameProc/fork_sk.cpp, ee_extension.cpp, extension_api_adapter.cpp,
+'       GameView/audio_pipeline_pool.{h,cpp}, qml/AudioPlayers.qml
+
+title 音频扩展：SK 控制、管线池与 QML 播放边界
+
+package "脚本扩展" {
+  class "SK audio extensions" as SkAudio {
+    + SOUNDCONTROL(channel, action, speed, preservePitch)
+    + BGMCONTROL(action, speed, preservePitch)
+    + GETSOUNDORBGMINFO(channel, infoType)
+    + ISPLAYINGSOUND(channel?)
+    + ISPLAYINGBGM()
+  }
+  class "EE audio extensions" as EeAudio {
+    + PLAYBGM(source)
+    + PLAYSOUND(source, repeat?)
+    + STOPBGM / STOPSOUND
+    + SETBGMVOLUME / SETSOUNDVOLUME
+    + EXISTSOUND(source)
+  }
+  class ExtensionDispatcher
+  class ExtensionContext
+}
+
+package "GameView" {
+  class AudioPipelinePool {
+    + playBgm(source)
+    + playSound(source, repeat)
+    + controlBgm(action, speed, preservePitch)
+    + controlSound(channel, action, speed, preservePitch)
+    + channelInfo(channel, infoType)
+    + isPlayingBgm() / isPlayingSound(channel?)
+    + updateChannelInfo(channel, duration, position, playing)
+    - BGM channel 0
+    - SE channels 1..N
+  }
+  class EraEngine {
+    + audio : AudioPipelinePool
+    + RESETDATA / reload / closeGame -> stop audio
+  }
+}
+
+package "QML / Qt Multimedia" {
+  class AudioPlayers {
+    + Repeater(totalPipelines)
+    + one MediaPlayer per channel
+    + pause / playbackRate / stop
+    + duration / position / playbackState
+  }
+  class MediaPlayer
+  class AudioOutput
+}
+
+SkAudio --> ExtensionDispatcher : expression function call
+EeAudio --> ExtensionDispatcher : statement / expression call
+ExtensionDispatcher --> ExtensionContext : audio callbacks
+ExtensionContext --> AudioPipelinePool : instance-owned pool
+EraEngine *-- AudioPipelinePool : owns
+AudioPipelinePool --> AudioPlayers : channelPlay / channelStop
+AudioPipelinePool --> AudioPlayers : channelPause / channelRate
+AudioPlayers *-- MediaPlayer : lazy channel player
+MediaPlayer *-- AudioOutput
+AudioPlayers --> AudioPipelinePool : reportFinished
+AudioPlayers --> AudioPipelinePool : updateChannelInfo
+
+note right of AudioPipelinePool
+  Channel numbering is split by API family.
+  EE/QML use 0 for BGM and 1..N for SE.
+  SK uses -1 for BGM and 0..N-1 for SE.
+  The pool translates between the two forms.
+
+  infoType 1..5 means duration, position, playing,
+  volume and playback speed. Values are milliseconds,
+  0/1, percent and percent of normal speed.
+end note
+
+note bottom of AudioPlayers
+  C++ never owns a media backend. It publishes commands and stores the
+  last state reported by QML. QML creates a MediaPlayer only after a play
+  request, forwards playback state and position changes, and reports
+  EndOfMedia or InvalidMedia to return a SE channel or clear BGM.
+
+  Qt playbackRate is the available speed control. preservePitch is carried
+  through the extension contract, but pitch-preserving time stretch needs a
+  backend capability that Qt Multimedia does not expose here.
+end note
+
+legend bottom
+  Extension registration belongs to GameProc. Runtime state belongs to the
+  EraEngine-owned pool. Device playback belongs to QML/Qt Multimedia.
+  RESETDATA, reload, title return and closeGame stop the pool before the
+  execution context is replaced.
+endlegend
+@enduml

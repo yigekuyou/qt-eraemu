@@ -113,5 +113,6 @@ legend right
   · 平台与实例：25 Android SAF / 17 扩展边界
   · 游戏链路：28 地图移动主链
                / [[28b-enter-event-dispatch.puml 28b 入室事件筛选、早退与调用]]
+  · 音频：[[32-audio-pipeline.puml 32 音频扩展、管线池、QML 播放与状态回传]]
 endlegend
 @enduml

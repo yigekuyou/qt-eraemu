@@ -105,14 +105,28 @@ public:
     [[nodiscard]] bool sourceExists(const QString& source) const;   // EXISTSOUND
     [[nodiscard]] QString resolveSource(const QString& source) const;
 
+    // SK 音频控制与查询。channelId 使用 SK 的编号，0..N-1 为 SE，BGM 单独使用。
+    [[nodiscard]] int controlSound(int channelId, int action, int speed = 100,
+                                    bool preservePitch = true);
+    [[nodiscard]] int controlBgm(int action, int speed = 100,
+                                 bool preservePitch = true);
+    [[nodiscard]] qint64 channelInfo(int channelId, int infoType) const;
+    [[nodiscard]] int isPlayingSound(int channelId = -1) const;
+    [[nodiscard]] int isPlayingBgm() const { return m_bgm.playing && !m_bgm.paused ? 1 : 0; }
+
     // QML 播放层回调：某条 SE 管线播完了（归还空闲池）
     Q_INVOKABLE void reportFinished(quint32 channel);
+    // QML 播放器状态回传，单位为毫秒。
+    Q_INVOKABLE void updateChannelInfo(quint32 channel, qint64 duration,
+                                       qint64 position, bool playing);
 
 signals:
     // 交给 QML 播放维护层（由 QML 真正驱动音频后端）。
     // loops：-1 = 无限循环（BGM / 长音效），否则为播放次数（>=1）。
     void channelPlay(quint32 channel, const QString& source, int volume, int loops);
     void channelStop(quint32 channel);
+    void channelPause(quint32 channel, bool paused);
+    void channelRate(quint32 channel, int speed, bool preservePitch);
     void channelVolume(quint32 channel, int volume);
 
     void capacityChanged();
@@ -124,6 +138,10 @@ private:
     struct Channel {
         QString source;
         bool playing = false;
+        bool paused = false;
+        qint64 duration = 0;
+        qint64 position = 0;
+        int speed = 100;
     };
 
     [[nodiscard]] int findFreeSoundChannel() const;

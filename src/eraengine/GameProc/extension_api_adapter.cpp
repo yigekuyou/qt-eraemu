@@ -157,6 +157,16 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
                                                value.toLongLong());
         }
     };
+    runtime.setResultAt = [&context](int index, const QVariant& value, bool stringResult) {
+        if (!context.storage || index < 0) return;
+        if (stringResult) {
+            context.storage->setGlobalStr1D(QStringLiteral("RESULTS"), index,
+                                            flatString(value).text, eravar::kGlobalScope);
+        } else {
+            context.storage->setSystemVariable(QStringLiteral("RESULT"), index,
+                                               value.toLongLong());
+        }
+    };
 
     runtime.variables.arrayCapacity = [storage = context.storage](const QString& name) {
         return forksupport::arrayCapacity(storage, name);
@@ -332,6 +342,21 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     };
     runtime.audio.sourceExists = [&context](const QString& source) {
         return context.audio.pool && context.audio.pool->sourceExists(source);
+    };
+    runtime.audio.controlSound = [&context](int channel, int action, int speed, bool preservePitch) {
+        return context.audio.pool ? context.audio.pool->controlSound(channel, action, speed, preservePitch) : -1;
+    };
+    runtime.audio.controlBgm = [&context](int action, int speed, bool preservePitch) {
+        return context.audio.pool ? context.audio.pool->controlBgm(action, speed, preservePitch) : -1;
+    };
+    runtime.audio.channelInfo = [&context](int channel, int infoType) {
+        return context.audio.pool ? context.audio.pool->channelInfo(channel, infoType) : -1;
+    };
+    runtime.audio.isPlayingSound = [&context](int channel) {
+        return context.audio.pool ? context.audio.pool->isPlayingSound(channel) : -1;
+    };
+    runtime.audio.isPlayingBgm = [&context] {
+        return context.audio.pool ? context.audio.pool->isPlayingBgm() : 0;
     };
     return runtime;
 }

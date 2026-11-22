@@ -24,6 +24,8 @@ package "装配" {
     + evaluateNode
     + runtimeError
     + audio
+      SK controls / EE playback
+      AudioPipelinePool -> QML callbacks
     + rendering
       bitmapCacheEnabled : bool = true
       textBackground
@@ -63,6 +65,12 @@ package "运行期" {
   }
   artifact "sav/sql/<name>.db" as SqlDatabase
   class EraEngine
+  class AudioPipelinePool {
+    + BGM channel 0 / SK BGM channel -1
+    + SE channels 1..N / SK channels 0..N-1
+    + channelPlay / channelPause / channelRate
+    + updateChannelInfo from QML
+  }
   class ConsoleBackend {
     + bitmapCacheEnabled : bool = true
     + textBackground
@@ -111,6 +119,9 @@ ExtensionDispatcher --> ExtensionRegistry : read-only lookup
 ExtensionDispatcher --> ExtensionContext : evaluate / error / result
 EraEngine --> ExtensionContext : inject host callbacks
 ExtensionContext --> ConsoleBackend : rendering state callbacks
+ExtensionContext --> AudioPipelinePool : audio callbacks
+EraEngine *-- AudioPipelinePool : owns audio state
+AudioPipelinePool --> QMLConsole : QML AudioPlayers / MediaPlayer
 ConsoleBackend --> ResourceImageProvider : image cache policy
 ConsoleBackend --> QMLConsole : line roles / rendering state
 ResourceImageProvider --> QMLConsole : image:// provider

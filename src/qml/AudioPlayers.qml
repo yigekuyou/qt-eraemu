@@ -76,6 +76,19 @@ Item {
                 }
             }
 
+            Timer {
+                interval: 50
+                repeat: true
+                running: playerLoader.active
+                onTriggered: {
+                    if (!root.audio || !playerLoader.item)
+                        return;
+                    const player = playerLoader.item as MediaPlayer;
+                    root.audio.updateChannelInfo(slot.index, player.duration, player.position,
+                                                 player.playbackState === MediaPlayer.PlayingState);
+                }
+            }
+
             Connections {
                 target: root.audio
                 function onChannelPlay(channel, source, volume, loops) {
@@ -99,6 +112,21 @@ Item {
                     }
                     player.source = url;
                     player.play();
+                }
+                function onChannelPause(channel, paused) {
+                    if (channel !== slot.index || !playerLoader.item)
+                        return;
+                    const player = playerLoader.item as MediaPlayer;
+                    if (paused)
+                        player.pause();
+                    else
+                        player.play();
+                }
+                function onChannelRate(channel, speed, preservePitch) {
+                    if (channel !== slot.index || !playerLoader.item)
+                        return;
+                    const player = playerLoader.item as MediaPlayer;
+                    player.playbackRate = speed / 100.0;
                 }
                 function onChannelStop(channel) {
                     if (channel !== slot.index || !playerLoader.item)

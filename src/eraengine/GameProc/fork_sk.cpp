@@ -355,6 +355,58 @@ void registerMapSk(emuera::extension::Registrar& registrar)
         });
 }
 
+void registerAudio(emuera::extension::Registrar& registrar)
+{
+    registrar.registerExpression(QStringLiteral("SOUNDCONTROL"), ValueType::Int, 2, 4,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
+            const int channel = static_cast<int>(intArgument(call, 0));
+            const int action = static_cast<int>(intArgument(call, 1));
+            const int speed = argumentCount(call) > 2 ? static_cast<int>(intArgument(call, 2)) : 100;
+            const bool preservePitch = argumentCount(call) <= 3 || intArgument(call, 3) != 0;
+            out = integer(runtime.audio.controlSound
+                ? runtime.audio.controlSound(channel, action, speed, preservePitch) : -1);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("BGMCONTROL"), ValueType::Int, 1, 3,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
+            const int action = static_cast<int>(intArgument(call, 0));
+            const int speed = argumentCount(call) > 1 ? static_cast<int>(intArgument(call, 1)) : 100;
+            const bool preservePitch = argumentCount(call) <= 2 || intArgument(call, 2) != 0;
+            out = integer(runtime.audio.controlBgm
+                ? runtime.audio.controlBgm(action, speed, preservePitch) : -1);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("GETSOUNDORBGMINFO"), ValueType::Int, 1, 2,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
+            const int channel = static_cast<int>(intArgument(call, 0));
+            const int infoType = argumentCount(call) > 1 ? static_cast<int>(intArgument(call, 1)) : 0;
+            if (infoType == 0) {
+                for (int i = 1; i <= 5; ++i)
+                    if (runtime.setResultAt)
+                        runtime.setResultAt(i - 1, integer(runtime.audio.channelInfo
+                            ? runtime.audio.channelInfo(channel, i) : -1), false);
+                out = integer(runtime.audio.channelInfo
+                    ? runtime.audio.channelInfo(channel, 1) : -1);
+                return true;
+            }
+            out = integer(runtime.audio.channelInfo
+                ? runtime.audio.channelInfo(channel, infoType) : -1);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("ISPLAYINGSOUND"), ValueType::Int, 0, 1,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
+            const int channel = argumentCount(call) == 0 ? -1 : static_cast<int>(intArgument(call, 0));
+            out = integer(runtime.audio.isPlayingSound
+                ? runtime.audio.isPlayingSound(channel) : -1);
+            return true;
+        });
+    registrar.registerExpression(QStringLiteral("ISPLAYINGBGM"), ValueType::Int, 0, 0,
+        [](const Call&, Runtime& runtime, QVariant& out) {
+            out = integer(runtime.audio.isPlayingBgm ? runtime.audio.isPlayingBgm() : 0);
+            return true;
+        });
+}
+
 void registerRendering(emuera::extension::Registrar& registrar)
 {
     registrar.registerStatement(QStringLiteral("BITMAP_CACHE_ENABLE"),
@@ -485,6 +537,7 @@ void registerSkExtensions(emuera::extension::Registrar& registrar)
     registerVariableFunctions(registrar);
     registerMatchAll(registrar);
     registerMath(registrar);
+    registerAudio(registrar);
     registerMapSk(registrar);
     registerBitArray(registrar);
     registerRendering(registrar);

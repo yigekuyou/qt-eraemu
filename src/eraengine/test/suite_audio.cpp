@@ -236,6 +236,7 @@ int run_audio_pipeline(int argc, char* argv[]) {
         ExtensionDispatcher dispatcher(ext, ctx);
         ExtensionCatalog::install(ext, ast, ctx);
         VariableStorage storage;
+        ctx.storage = &storage;
         // The old fixture treated builtin integer F as a string, contrary to
         // C# VariableCode.cs:63 (F) and :103 (STR). Keep AST evaluation and
         // poisoned-raw coverage with the actual string token.
@@ -309,6 +310,60 @@ int run_audio_pipeline(int argc, char* argv[]) {
         check(dispatcher.runExpression(QStringLiteral("EXISTSOUND"),
                                 {QVariant(QStringLiteral("nope"))}, {}, out)
                   && out.toLongLong() == 0, "式中 EXISTSOUND(\"nope\") -> 0");
+
+        check(AstBuilder::isKnownInstructionName(QStringLiteral("SOUNDCONTROL"))
+                  && AstBuilder::isKnownInstructionName(QStringLiteral("BGMCONTROL"))
+                  && AstBuilder::isKnownInstructionName(QStringLiteral("GETSOUNDORBGMINFO"))
+                  && AstBuilder::isKnownInstructionName(QStringLiteral("ISPLAYINGSOUND"))
+                  && AstBuilder::isKnownInstructionName(QStringLiteral("ISPLAYINGBGM")),
+              "SK 音频控制与查询函数已注册为可解析扩展");
+        dispatcher.runStatement(QStringLiteral("PLAYBGM"),
+                                stmtLine(QStringLiteral("PLAYBGM"), QStringLiteral("\"bgm\"")));
+        out = QVariant();
+        check(dispatcher.runExpression(QStringLiteral("ISPLAYINGBGM"), {}, {}, out)
+                  && out.toLongLong() == 1, "ISPLAYINGBGM -> 1");
+        out = QVariant();
+        check(dispatcher.runExpression(QStringLiteral("BGMCONTROL"),
+                                       {QVariant::fromValue<qint64>(0)}, {}, out)
+                  && out.toLongLong() == 1 && pool.isPlayingBgm() == 0,
+              "BGMCONTROL 0 -> 暂停 BGM");
+        out = QVariant();
+        check(dispatcher.runExpression(QStringLiteral("ISPLAYINGBGM"), {}, {}, out)
+                  && out.toLongLong() == 0, "暂停后的 ISPLAYINGBGM -> 0");
+        out = QVariant();
+        check(dispatcher.runExpression(QStringLiteral("BGMCONTROL"),
+                                       {QVariant::fromValue<qint64>(1)}, {}, out)
+                  && out.toLongLong() == 1 && pool.isPlayingBgm() == 1,
+              "BGMCONTROL 1 -> 恢复 BGM");
+        out = QVariant();
+        check(dispatcher.runExpression(QStringLiteral("BGMCONTROL"), {QVariant::fromValue<qint64>(3),
+                                                                        QVariant::fromValue<qint64>(200),
+                                                                        QVariant::fromValue<qint64>(1)}, {}, out)
+                  && out.toLongLong() == 1 && pool.channelInfo(-1, 5) == 200,
+              "BGMCONTROL 3, 200, 1 -> 设置速度");
+        out = QVariant();
+        check(dispatcher.runExpression(QStringLiteral("GETSOUNDORBGMINFO"),
+                                       {QVariant::fromValue<qint64>(-1)}, {}, out)
+                  && out.toLongLong() == 0
+                  && storage.getIntElement1D("RESULT", 0, eravar::kGlobalScope) == 0
+                  && storage.getIntElement1D("RESULT", 2, eravar::kGlobalScope) == 1
+                  && storage.getIntElement1D("RESULT", 4, eravar::kGlobalScope) == 200,
+              "GETSOUNDORBGMINFO -1 -> 返回总时长并写 RESULT:0..4");
+
+        out = QVariant();
+        check(dispatcher.runExpression(QStringLiteral("ISPLAYINGSOUND"), {}, {}, out)
+                  && out.toLongLong() == -1, "无播放中的 SE 时 ISPLAYINGSOUND() -> -1");
+        out = QVariant();
+        check(dispatcher.runExpression(QStringLiteral("SOUNDCONTROL"),
+                                       {QVariant::fromValue<qint64>(99), QVariant::fromValue<qint64>(0)}, {}, out)
+                  && out.toLongLong() == -1, "SOUNDCONTROL 无效频道 -> -1");
+        out = QVariant();
+        check(dispatcher.runExpression(QStringLiteral("BGMCONTROL"),
+                                       {QVariant::fromValue<qint64>(9)}, {}, out)
+                  && out.toLongLong() == -2, "BGMCONTROL 无效动作 -> -2");
+        dispatcher.runExpression(QStringLiteral("BGMCONTROL"),
+                                 {QVariant::fromValue<qint64>(2)}, {}, out);
+        check(pool.activeChannels() == 0, "BGMCONTROL 2 -> 停止 BGM");
     }
 
     qDebug() << "\n========================";

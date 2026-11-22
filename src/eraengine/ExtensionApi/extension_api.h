@@ -49,6 +49,7 @@ struct Runtime {
     std::function<QVariant(const Argument&)> evaluate;
     std::function<bool(const Argument&, const QVariant&)> assign;
     std::function<void(const QVariant&, bool stringResult)> setResult;
+    std::function<void(int, const QVariant&, bool stringResult)> setResultAt;
 
     struct Variables {
         std::function<int(const QString&)> arrayCapacity;
@@ -165,6 +166,11 @@ struct Runtime {
         std::function<void(int)> setBgmVolume;
         std::function<void(int)> setSoundVolume;
         std::function<bool(const QString&)> sourceExists;
+        std::function<int(int, int, int, bool)> controlSound;
+        std::function<int(int, int, bool)> controlBgm;
+        std::function<qint64(int, int)> channelInfo;
+        std::function<int(int)> isPlayingSound;
+        std::function<int()> isPlayingBgm;
     } audio;
 };
 

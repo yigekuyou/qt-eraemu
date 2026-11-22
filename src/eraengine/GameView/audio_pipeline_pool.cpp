@@ -122,6 +122,10 @@ QString AudioPipelinePool::playBgm(const QString& source) {
     // `PLAYBGM "theme"` 回到标题曲时，期望的是从头播，不是接着上一半。
     m_bgm.source = resolved;
     m_bgm.playing = true;
+    m_bgm.paused = false;
+    m_bgm.position = 0;
+    m_bgm.duration = 0;
+    m_bgm.speed = 100;
     emit channelPlay(kBgmChannel, resolved, m_bgmVolume, /*loops*/ -1);   // EE: repeat=-1
     touch();
     return resolved;
@@ -130,7 +134,10 @@ QString AudioPipelinePool::playBgm(const QString& source) {
 void AudioPipelinePool::stopBgm() {
     if (!m_bgm.playing && m_bgm.source.isEmpty()) return;
     m_bgm.playing = false;
+    m_bgm.paused = false;
     m_bgm.source.clear();
+    m_bgm.position = 0;
+    m_bgm.duration = 0;
     emit channelStop(kBgmChannel);
     touch();
 }
@@ -152,6 +159,10 @@ QString AudioPipelinePool::playSound(const QString& source, int repeat) {
     Channel& c = m_sounds.at(slot);
     c.source = resolved;
     c.playing = true;
+    c.paused = false;
+    c.position = 0;
+    c.duration = 0;
+    c.speed = 100;
     const int loops = repeat < 1 ? 1 : repeat;   // EE: Math.Max(opt, 1)
     emit channelPlay(channel, resolved, m_soundVolume, loops);
     touch();
@@ -162,7 +173,10 @@ void AudioPipelinePool::stopSounds() {
     for (int i = 0; i < static_cast<int>(m_sounds.size()); ++i) {
         if (!m_sounds.at(i).playing) continue;
         m_sounds.at(i).playing = false;
+        m_sounds.at(i).paused = false;
         m_sounds.at(i).source.clear();
+        m_sounds.at(i).position = 0;
+        m_sounds.at(i).duration = 0;
         emit channelStop(static_cast<quint32>(i) + 1);
     }
     touch();
@@ -191,6 +205,92 @@ void AudioPipelinePool::reportFinished(quint32 channel) {
     Channel& c = m_sounds.at(idx);
     if (!c.playing) return;
     c.playing = false;
+    c.paused = false;
     c.source.clear();
+    c.position = 0;
+    c.duration = 0;
+    touch();
+}
+
+int AudioPipelinePool::controlSound(int channelId, int action, int speed, bool preservePitch) {
+    if (channelId < 0 || channelId >= static_cast<int>(m_sounds.size())) return -1;
+    if (action < 0 || action > 3) return -2;
+    Channel& channel = m_sounds.at(channelId);
+    const quint32 qmlChannel = static_cast<quint32>(channelId) + 1;
+    if (action == 0 || action == 1) {
+        channel.paused = action == 0;
+        emit channelPause(qmlChannel, channel.paused);
+    } else if (action == 2) {
+        channel.playing = false;
+        channel.paused = false;
+        channel.source.clear();
+        channel.position = 0;
+        channel.duration = 0;
+        emit channelStop(qmlChannel);
+    } else {
+        if (speed <= 0) return -2;
+        channel.speed = speed;
+        emit channelRate(qmlChannel, speed, preservePitch);
+    }
+    touch();
+    return 1;
+}
+
+int AudioPipelinePool::controlBgm(int action, int speed, bool preservePitch) {
+    if (action < 0 || action > 3) return -2;
+    if (action == 0 || action == 1) {
+        m_bgm.paused = action == 0;
+        emit channelPause(kBgmChannel, m_bgm.paused);
+    } else if (action == 2) {
+        stopBgm();
+        return 1;
+    } else {
+        if (speed <= 0) return -2;
+        m_bgm.speed = speed;
+        emit channelRate(kBgmChannel, speed, preservePitch);
+    }
+    touch();
+    return 1;
+}
+
+qint64 AudioPipelinePool::channelInfo(int channelId, int infoType) const {
+    const Channel* channel = nullptr;
+    if (channelId < -1) return -1;
+    if (channelId == -1) channel = &m_bgm;
+    else if (channelId < static_cast<int>(m_sounds.size())) channel = &m_sounds.at(channelId);
+    else return -1;
+    if (infoType < 1 || infoType > 5) return -1;
+    switch (infoType) {
+    case 1: return channel->duration;
+    case 2: return channel->position;
+    case 3: return channel->playing && !channel->paused ? 1 : 0;
+    case 4: return channelId < 0 ? m_bgmVolume : m_soundVolume;
+    case 5: return channel->speed;
+    }
+    return -1;
+}
+
+int AudioPipelinePool::isPlayingSound(int channelId) const {
+    if (channelId >= 0) {
+        if (channelId >= static_cast<int>(m_sounds.size())) return -1;
+        const Channel& channel = m_sounds.at(channelId);
+        return channel.playing && !channel.paused ? channelId : -1;
+    }
+    for (int i = 0; i < static_cast<int>(m_sounds.size()); ++i) {
+        const Channel& channel = m_sounds.at(i);
+        if (channel.playing && !channel.paused) return i;
+    }
+    return -1;
+}
+
+void AudioPipelinePool::updateChannelInfo(quint32 channel, qint64 duration,
+                                          qint64 position, bool playing) {
+    Channel* target = nullptr;
+    if (channel == kBgmChannel) target = &m_bgm;
+    else if (channel - 1 < static_cast<quint32>(m_sounds.size())) target = &m_sounds.at(channel - 1);
+    if (!target) return;
+    target->duration = qMax<qint64>(0, duration);
+    target->position = qMax<qint64>(0, position);
+    if (playing) target->playing = true;
     touch();
 }

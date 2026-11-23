@@ -54,6 +54,10 @@ BindingPower ExpressionParser::binaryBindingPower(TokenType type) {
     return operatorBindingPower(type);
 }
 
+QSharedPointer<ExpressionNode> ExpressionParser::parseSource(const QString& text) {
+    return parse(ExpressionLexer().tokenize(text));
+}
+
 QSharedPointer<ExpressionNode> ExpressionParser::parse(const QList<ExpressionToken>& tokens) {
     m_tokens = tokens;
     m_current = 0;
@@ -390,16 +394,19 @@ QSharedPointer<ExpressionNode> ExpressionParser::parseIndexTerm() {
 QSharedPointer<ExpressionNode> ExpressionParser::parseFormTerm() {
     const bool yenAt = check(TokenType::YEN_AT);
     const ExpressionToken tok = advance();
-    if (m_formProvider) {
-        return m_formProvider(tok.value(), yenAt);
-    }
+    return parseFormSource(tok.value(), yenAt);
+}
+
+QSharedPointer<ExpressionNode> ExpressionParser::parseFormSource(const QString& source, bool yenAt) {
+    if (m_formProvider) return m_formProvider(source, yenAt);
     const auto resolve = [this](const QString& text) {
-        ExpressionLexer lexer;
         ExpressionParser nested = *this;
-        return nested.parse(lexer.tokenize(text));
+        // Script FORM retains scoped variable references, as at runtime.
+        if (m_keepFormReferences) nested.setConstantValueProvider({});
+        return nested.parseSource(text);
     };
-    return yenAt ? StrFormParser::parseYenAt(tok.value(), resolve, m_ignoreTripleSymbols)
-                 : QSharedPointer<ExpressionNode>(StrFormParser::parse(tok.value(), resolve, m_ignoreTripleSymbols));
+    return yenAt ? StrFormParser::parseYenAt(source, resolve, m_ignoreTripleSymbols)
+                 : QSharedPointer<ExpressionNode>(StrFormParser::parse(source, resolve, m_ignoreTripleSymbols));
 }
 
 QSharedPointer<ExpressionNode> ExpressionParser::parseFunctionCall() {
@@ -470,15 +477,7 @@ QSharedPointer<ExpressionNode> ExpressionParser::parseFunctionCall() {
     }
     if (res.isBuiltin && fn->builtinSpec() && fn->builtinSpec()->op == BuiltinOp::StrForm
         && args.size() == 1 && args.first()->kind() == NodeKind::Literal && args.first()->isString()) {
-        const auto resolve = [this](const QString& text) {
-            ExpressionLexer lexer;
-            ExpressionParser nested = *this;
-            return nested.parse(lexer.tokenize(text));
-        };
-        auto form = StrFormParser::parse(static_cast<const LiteralNode&>(*args.first()).strValue(),
-                                         resolve, m_ignoreTripleSymbols);
-        if (!form) return nullptr;
-        return form;
+        return parseFormSource(static_cast<const LiteralNode&>(*args.first()).strValue(), false);
     }
     return fn;
 }

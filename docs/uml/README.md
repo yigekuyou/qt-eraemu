@@ -47,7 +47,7 @@ AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bu
 
 | 具体符号 / 入口 | 唯一责任图 |
 | --- | --- |
-| `loadpass::parseScopedExpression`、`bindExpressionFunctions(const LoadContext&, ExpressionNode&)`、`resolveFunctionNodes`；`EraParseTable::runtimeExpression` / `runtimeVariableReference` / `runtimeCommand`；与 `finalizeValidation` 共用的 `loadpass::validateLines` | [06-expression-ast](06-expression-ast.puml)：共享编译、定型、函数绑定与校验契约 |
+| `loadpass::parseExpressionSource` / `parseScopedExpression`、`bindExpressionFunctions(const LoadContext&, ExpressionNode&)`、`resolveFunctionNodes`；`EraParseTable::runtimeExpression` / `runtimeForm` / `runtimeVariableReference` / `runtimeCommand`；与 `finalizeValidation` 共用的 `loadpass::validateLines` | [06-expression-ast](06-expression-ast.puml)：共享编译、定型、函数绑定与校验契约 |
 | `ExpressionEvaluator::evaluate`、`ScriptRunner::executeDiagnosticCommand`、`ExecutionEngine::executeLogicalLine` / `executeInstruction`；`ScriptRunner::callStack` / `m_callContexts` | [02-runtime-step](02-runtime-step.puml)：共享取值、指令执行与调用上下文 |
 | `ConstantTable::indexForVariable`、`ExpressionParser::parseVariable`；`resolveIntLocus` / `resolveStrLocus`；D-Bus `csvIndex` / `csvName` / `csvResolve` 的查询语义 | [07-variable-resolution](07-variable-resolution.puml)：CSV/ERD关键词与名字解析规则 |
 | `VariableStorage::snapshotCharaTemplates`、`existCsv`、`csvCharaInt` / `csvCharaStr`、`m_csvIntSlots` / `m_csvStrSlots`；D-Bus `csvChara` / `csvItemPrice` 的存储来源 | [08-variable-storage](08-variable-storage.puml)：角色模板快照与实例存储 |

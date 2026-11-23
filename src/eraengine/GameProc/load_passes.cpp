@@ -238,68 +238,41 @@ void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast) {
 
 }
 
+QSharedPointer<ExpressionNode> parseExpressionSource(const QString& text, const QString& scope,
+    const VariableTable* variables, const ConstantTable* constants,
+    const std::function<OperandType(const QString&)>& functionType,
+    const std::function<OperandType(const QString&)>& fallbackVariableType,
+    bool quiet, bool ignoreTriples, bool foldConstants, bool keepFormReferences) {
+    if (text.isEmpty()) return {};
+    ExpressionParser parser;
+    parser.setQuiet(quiet);
+    parser.setIgnoreTripleSymbols(ignoreTriples);
+    if (keepFormReferences) parser.keepFormReferences();
+    parser.setFunctionTypeProvider(functionType);
+    parser.setVariableTypeProvider([&](const QString& name) {
+        const auto type = variables ? variables->typeOf(name, scope) : OperandType::Unknown;
+        return isKnown(type) || !fallbackVariableType ? type : fallbackVariableType(name);
+    });
+    if (constants) {
+        parser.setConstantNameProvider([constants](const QString& var, const QString& name, int pos, int count) {
+            return constants->indexForVariable(var, name, pos, count) >= 0;
+        });
+    }
+    if (foldConstants && variables) {
+        parser.setConstantValueProvider([&](const QString& name) {
+            return variables->constantValue(name, scope);
+        });
+    }
+    return parser.parseSource(text);
+}
+
 QSharedPointer<ExpressionNode> parseScopedExpression(const LoadContext& ctx, const QString& expr,
                                                      const QString& scope, bool quiet,
                                                      bool foldConstants) {
-    const QString key = expr.trimmed();
-    if (key.isEmpty()) {
-        return nullptr;
-    }
-
-    ExpressionLexer lexer;
-    const QList<ExpressionToken> tokens = lexer.tokenize(key, 1);
-    if (tokens.isEmpty()) {
-        return nullptr;
-    }
-
     const bool ignoreTriples = ctx.evaluator && ctx.evaluator->ignoreTripleSymbols();
-    ExpressionParser parser;
-    parser.setIgnoreTripleSymbols(ignoreTriples);
-    parser.setQuiet(quiet);
-    parser.setVariableTypeProvider([ctx, scope](const QString& name) { return ctx.variables.typeOf(name, scope); });   // 赋值右值的临时解析：不刷「表达式语法错误」
-    // 强类型：仅用户自定义函数由 Provider 决定；内置函数（内部命令）由
-    // ExpressionParser 内部的 kBuiltinFunctions 目录解析（对齐 C# methodDic）。
-    // 装载期间用户函数可能尚未 merge，markLoadComplete 会再统一重绑一次。
-    parser.setFunctionTypeProvider([ctx](const QString& name) -> OperandType {
-        // #FUNCTIONS -> Str；#FUNCTION -> Int；无 # 行的 @label 按 Int（宽容语义）。
-        // 与内置函数同名的、无 #FUNCTION 的 @label **不覆盖**内置函数（见 userCallReturnType）。
-        return userCallReturnType(ctx.functions, name);
-    });
-
-    // 格式化串：@"..." / \@...#...\@
-    parser.setFormProvider([ctx, scope, ignoreTriples](const QString& text, bool yenAt) -> QSharedPointer<ExpressionNode> {
-        const AstResolver resolve = [ctx, scope](const QString& e) {
-            // Keep interpolated variable references intact. Folding a private CONST array
-            // element here loses its scoped array identity; the runtime evaluator resolves
-            // the same reference through the scoped VariableTable provider.
-            return parseScopedExpression(ctx, e, scope, false, false);
-        };
-        if (yenAt) return StrFormParser::parseYenAt(text, resolve, ignoreTriples);
-        return StrFormParser::parse(text, resolve, ignoreTriples);
-    });
-    if (ctx.constantTable) {
-        const ConstantTable* ct = ctx.constantTable;
-        parser.setConstantNameProvider([ct](const QString& var, const QString& name, int position, int count) {
-            return ct->indexForVariable(var, name, position, count) >= 0;
-        });
-    }
-    // `#DIM CONST NAME = value`：解析期折叠为字面量（与 CSV 常数名区分：这里返回**值**）。
-    // 按 (名字, 作用域) 查常数表 —— 常数表本身按「归属作用域」分离（见
-    // VariableTable），因此：
-    //   * 函数内的私有常量只在本函数内折叠（C#：函数内 `#DIM CONST` 是该函数的
-    //     私有常量，UserDefinedVariableData.Private）；
-    //   * 本作用域的可写私有变量（`#DIM 色_RED7`）遮蔽别处的同名常量 ——
-    //     否则会把这个可写变量的**左值**折成字面量（eraTW 的 CASINO 色_* 26 行
-    //     就是这么整行报「赋值左值必须为有效变量项」并失效的）。
-    // 运行期变量名解析（GETVAR 族）走 foldConstants=false：C# 的 ReduceExpressionTerm
-    // 对常量也返回 VariableTerm，GETVAR 要能**识别**常量（见 runtimeVariableReference）。
-    if (foldConstants) {
-        const VariableTable* vt = &ctx.variables;
-        parser.setConstantValueProvider([vt, scope](const QString& name) -> QVariant {
-            return vt->constantValue(name, scope);
-        });
-    }
-    QSharedPointer<ExpressionNode> ast = parser.parse(tokens);
+    auto ast = parseExpressionSource(expr.trimmed(), scope, &ctx.variables, ctx.constantTable,
+        [&ctx](const QString& name) { return userCallReturnType(ctx.functions, name); }, {},
+        quiet, ignoreTriples, foldConstants);
     if (ast) {
         // 立即按变量表定型（新解析的 AST 也保持强类型）。**带形参表**：
         // 「变量分词」的描述符在这里就算 —— 收尾定型（applyVariableTypes）之后
@@ -340,6 +313,13 @@ const QSet<QString>* paramNamesOf(const QHash<QString, QSet<QString>>& paramName
 }
 
 
+OperandType methodDirectiveType(const QString& upperDirective) {
+    if (upperDirective.startsWith(QLatin1String("#FUNCTIONS"))) return OperandType::Str;
+    if (upperDirective.startsWith(QLatin1String("#FUNCTIONF"))) return OperandType::Float;
+    if (upperDirective.startsWith(QLatin1String("#FUNCTION"))) return OperandType::Int;
+    return OperandType::Unknown;
+}
+
 // 用户函数在**表达式调用**里的返回类型；返回 Unknown 表示「按内置函数解析」。
 //
 // 对齐 C# IdentifierDictionary.GetFunctionMethod（装配顺序**无关**：标签表全局唯一，
@@ -372,21 +352,6 @@ OperandType userCallReturnType(const QHash<QString, UserFunctionInfo>& functions
 // 行/声明文本工具（装载期解析与收尾共用）
 // ---------------------------------------------------------------------------
 
-// 去掉指令行的 ';' 注释（尊重引号）；#DIM CONST X = 0 ;说明 需要它
-QString stripDirectiveComment(const QString& text) {
-    QChar quote;
-    for (int i = 0; i < text.size(); ++i) {
-        const QChar c = text.at(i);
-        if (!quote.isNull()) {
-            if (c == quote) quote = QChar();
-            continue;
-        }
-        if (c == QLatin1Char('"') || c == QLatin1Char('\'')) { quote = c; continue; }
-        if (c == QLatin1Char(';')) return text.left(i);
-    }
-    return text;
-}
-
 
 namespace {
 
@@ -405,7 +370,7 @@ bool isVariableName(const QString& name) {
 ScopedVarSpec parseScopedVarSpec(const QString& rawLine) {
     ScopedVarSpec spec;
     // 快路径：指令头必须是 VARI / VARS（不区分大小写），所以首字符必然是 V。
-    // 普通指令行（占绝大多数）在这里就返回，省掉下面的 stripDirectiveComment /
+    // 普通指令行（占绝大多数）在这里就返回，省掉下面的 StrFormParser::stripComment /
     // trimmed / toUpper 三处按行分配 —— 本函数在装载期**按行**调用（声明扫描
     // 与 loadScript 的行循环各一遍），eraTW 2.1M 行实测这里曾是主要开销。
     // 判据没有第二份：能走到下面的仍由同一段代码判定。
@@ -415,7 +380,7 @@ ScopedVarSpec parseScopedVarSpec(const QString& rawLine) {
     const QChar initial = rawLine.at(lead);
     if (initial != QLatin1Char('v') && initial != QLatin1Char('V')) return spec;
 
-    const QString text = stripDirectiveComment(rawLine).trimmed();
+    const QString text = StrFormParser::stripComment(rawLine).trimmed();
     int i = 0;
     while (i < text.size() && !text.at(i).isSpace()) ++i;
     const QString head = text.left(i).toUpper();
@@ -1219,114 +1184,6 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                 reportUnknownName(var.name());
             });
         };
-        const auto inspectRawStrForm = [&](const QString& text) {
-            // The AST may be absent when an unknown name makes a formatted
-            // expression ill-typed. Recovery must still follow StrForm syntax:
-            // escaped delimiters are text, and `{value,width,alignment}` has only
-            // its first two fields as expressions. Scanning every identifier in
-            // the source turns prose and RIGHT into false variables.
-            ExpressionLexer lexer;
-            const auto splitFields = [](const QString& body) {
-                QList<QString> fields;
-                int begin = 0;
-                while (begin <= body.size()) {
-                    const int comma = StrFormParser::findTopLevel(body, QLatin1Char(','), begin, -1);
-                    if (comma < 0) { fields.append(body.mid(begin)); break; }
-                    fields.append(body.mid(begin, comma - begin));
-                    begin = comma + 1;
-                }
-                return fields;
-            };
-            const auto escapedAt = [](const QString& value, int index) {
-                int slashes = 0;
-                for (int i = index - 1; i >= 0 && value.at(i) == QLatin1Char('\\'); --i) ++slashes;
-                return (slashes % 2) != 0;
-            };
-            const auto inspectExpression = [&](const QString& source) {
-                const QString expression = source.trimmed();
-                if (expression.isEmpty()) return;
-                const QList<ExpressionToken> tokens = lexer.tokenize(expression, 1);
-                for (int i = 0; i < tokens.size(); ++i) {
-                    const ExpressionToken& token = tokens.at(i);
-                    if (token.type() != TokenType::IDENTIFIER) continue;
-                    const QString name = token.value();
-                    if (i + 1 < tokens.size() && tokens.at(i + 1).type() == TokenType::LEFT_PAREN)
-                        continue; // function name; its arguments are checked below
-                    const auto* spec = findFunctionSpec(name.toUpper().toStdString());
-                    if (spec && (spec->op != BuiltinOp::Extension || spec->minArgs == 0)) continue;
-                    if (i > 0 && tokens.at(i - 1).type() == TokenType::COLON) {
-                        // Every identifier after ':' is an index term of the
-                        // preceding variable (`BASE:MASTER:体力`). The parser
-                        // validates these nodes separately; treating them as
-                        // top-level variables here falsely rejects dynamic
-                        // character selectors and ConstantData names.
-                        continue;
-                    }
-                    reportUnknownName(name);
-                }
-            };
-            const auto inspectBody = [&](const QString& body) {
-                const QList<QString> fields = splitFields(body);
-                // Alignment is metadata, not an expression. Width is the only
-                // optional expression after the value field.
-                inspectExpression(fields.value(0));
-                if (fields.size() > 1) inspectExpression(fields.at(1));
-            };
-            // `\@ cond ? A # B \@`：cond 是**普通表达式**，两个分支才是 FORM 文本
-            // （C# LexicalAnalyzer.AnalyseYenAt：cond 走 Analyse(LexEndWith.Question)，
-            // 分支走 AnalyseFormattedString）。条件里的 `%` 是取模，**不是**插值起点；
-            // 按 `%` 配对去扫会把条件的 `%` 和分支里 `%VAR%` 的首个 `%` 配成一对，
-            // 于是 `AAA%CALLNAME:MASTER%BBB` 的散文段被当成变量名报「未声明」——
-            // eraTW 的 Meiling 口上（M_KOJO_K58_1_イベント.ERB:9125/9129）正是这个形态。
-            std::function<void(const QString&)> inspectYenAt;
-            const auto inspectFormText = [&](const QString& text) {
-                for (int i = 0; i < text.size(); ++i) {
-                    const QChar ch = text.at(i);
-                    if (ch == QLatin1Char('\\') && i + 1 < text.size()
-                        && text.at(i + 1) == QLatin1Char('@') && !escapedAt(text, i)) {
-                        const int end = text.indexOf(QLatin1String("\\@"), i + 2);
-                        if (end < 0) return;
-                        inspectYenAt(text.mid(i + 2, end - i - 2));
-                        i = end + 1;
-                        continue;
-                    }
-                    if ((ch == QLatin1Char('%') || ch == QLatin1Char('{')) && !escapedAt(text, i)) {
-                        const QChar close = ch == QLatin1Char('%') ? QLatin1Char('%') : QLatin1Char('}');
-                        const int end = ch == QLatin1Char('%')
-                            ? StrFormParser::findPercentEnd(text, i + 1)
-                            : StrFormParser::findTopLevel(text, close, i + 1, -1);
-                        if (end > i && !escapedAt(text, end)) {
-                            inspectBody(text.mid(i + 1, end - i - 1));
-                            i = end;
-                        }
-                    }
-                }
-            };
-            inspectYenAt = [&](const QString& inner) {
-                // `?` 只在括号/字符串之外找：条件里允许 `%`（取模）与 `?:` 式括号。
-                const int question = StrFormParser::findTopLevel(inner, QLatin1Char('?'), 0, -1);
-                if (question < 0) {
-                    inspectFormText(inner);   // 缺 `?` 的坏形：按纯文本扫，不猜表达式
-                    return;
-                }
-                // 分支分隔符 `#`：跳过分支里的 %…% / {…} 跨度（与 parseYenAt 同规则）。
-                int sharp = -1;
-                for (int i = question + 1; i < inner.size(); ++i) {
-                    if (inner.at(i) == QLatin1Char('#')) { sharp = i; break; }
-                    if (inner.at(i) == QLatin1Char('%') || inner.at(i) == QLatin1Char('{')) {
-                        const int end = inner.at(i) == QLatin1Char('%')
-                            ? StrFormParser::findPercentEnd(inner, i + 1)
-                            : StrFormParser::findTopLevel(inner, QLatin1Char('}'), i + 1, -1);
-                        if (end > i) i = end;
-                    } else if (inner.at(i) == QLatin1Char('\\')) {
-                        ++i;
-                    }
-                }
-                inspectFormText(inner.mid(question + 1, sharp < 0 ? -1 : sharp - question - 1));
-                if (sharp >= 0) inspectFormText(inner.mid(sharp + 1));
-            };
-            inspectFormText(text);
-        };
         for (const auto& operand : line.arguments) inspect(operand.ast);
         for (const auto& ast : line.argument.exprs) inspect(ast);
         for (const auto& operand : line.argument.cases) inspect(operand.ast);
@@ -1349,20 +1206,15 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
         const bool formArgument = AstBuilder::printInfo(line).mode
                                       == AstBuilder::PrintArgMode::FormStr
                                   || line.argument.kind == ArgKind::FormStr;
-        if (formArgument) {
-            const auto resolveForm = [&ctx, &line](const QString& text) {
-                return expressionAstInScope(ctx, text, line.scopeKey, true);
+        if (formArgument && !line.arguments.isEmpty() && !line.arguments.first().ast) {
+            // Recovery uses the same FORM parser. Inspect each operand it managed
+            // to reduce before a syntax or type failure prevented a complete AST.
+            const AstResolver resolveForm = [&](const QString& text) {
+                auto ast = parseScopedExpression(ctx, text, line.scopeKey, true, false);
+                inspect(ast);
+                return ast;
             };
-            QString rawForm;
-            if (!line.arguments.isEmpty()) {
-                rawForm = line.arguments.first().raw;
-            } else {
-                int commandEnd = 0;
-                while (commandEnd < line.raw.size() && !line.raw.at(commandEnd).isSpace()) ++commandEnd;
-                rawForm = commandEnd < line.raw.size() ? line.raw.mid(commandEnd).trimmed() : QString();
-            }
-            inspect(StrFormParser::parse(rawForm, resolveForm, ignoreTriples));
-            inspectRawStrForm(rawForm);
+            (void)StrFormParser::parse(line.arguments.first().raw, resolveForm, ignoreTriples);
         }
     };
     // 数字字面量去重键属于**本次运行**（这个脚本任务）：见 diagnoseIntegerLiterals。
@@ -1466,6 +1318,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                 continue;
             }
         }
+        bool reportedFormWarning = false;
         const auto validate = [&](const QSharedPointer<ExpressionNode>& ast,
                                   bool requireIndices = true, bool* structurallyValid = nullptr) {
             // Keep the precise identifier diagnostic as the executable line error.
@@ -1473,6 +1326,14 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
             // secondary check must not overwrite the root cause.
             if (line.argument.typeError.contains(QStringLiteral("未定义标识符"))) return;
             if (!ast) return;
+            walkExpression(*ast, [&](ExpressionNode& node) {
+                if (reportedFormWarning || node.kind() != NodeKind::If
+                    || !static_cast<const IfNode&>(node).missingFormElse) return;
+                reportedFormWarning = true;
+                sink.add(DiagSeverity::Warning, DiagCode::kFormMissingElse,
+                    line.position.filename, line.position.lineNumber, line.position.column, 0,
+                    QCoreApplication::translate("ParseDiagnostics", "\\@…?…\\@ 缺少 '#'：假值按空串处理"), line.raw);
+            });
             ExpressionIssue issue = validateExpressionIssue(*ast, requireIndices);
             if (structurallyValid) *structurallyValid = issue.ok();
             QString error = issue.message;
@@ -1696,7 +1557,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                     diagnoseIntegerLiterals(text, line.position.filename, line.position.lineNumber,
                         line.position.column + qMax(0, int(line.raw.indexOf(text))), sink,
                         reportedNumbers);
-                    const auto& ast = line.assignmentAsts[valueIndex];
+                    const auto ast = line.assignmentAsts.value(valueIndex);
                     if (ast) {
                         validate(ast);
                         if (target && isNumeric(target->valueType())

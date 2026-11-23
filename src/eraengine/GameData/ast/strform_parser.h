@@ -50,11 +50,22 @@ public:
     // 是否含有内嵌表达式（用于判断要不要走 StrForm）
     [[nodiscard]] static bool hasForm(const QString& text);
 
+    [[nodiscard]] static QString stripComment(const QString& text);
+
     // 在 text[from, end) 中查找顶层（跳过引号/({[]嵌套）的字符 c；找不到返回 -1
     [[nodiscard]] static int findTopLevel(const QString& text, QChar c, int from, int end);
     // Exclusive end of a quoted string, @"FORM", or \@ conditional at start.
-    // Returns start for ordinary characters. Shared by argument/clause scanners.
-    [[nodiscard]] static int expressionSpanEnd(const QString& text, int start);
+    // Returns start for ordinary characters and text.size() for an unclosed span.
+    [[nodiscard]] static int expressionSpanEnd(const QString& text, int start, bool* closed = nullptr);
+    // Closing delimiter of an interpolation beginning at '{' or '%'.
+    [[nodiscard]] static int interpolationEnd(const QString& text, int start);
+    struct YenAtSpan {
+        int question = -1;
+        int sharp = -1;
+        int close = -1;
+    };
+    // begin points immediately after the opening \@.
+    [[nodiscard]] static YenAtSpan scanYenAt(const QString& text, int begin);
     // `%expr%` 的右端 `%`（跳过表达式中的括号、引号及 FORM）
     [[nodiscard]] static int findPercentEnd(const QString& text, int from);
 };

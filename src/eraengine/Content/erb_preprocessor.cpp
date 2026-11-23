@@ -62,35 +62,6 @@ QString readIdentifier(const QString& s, int& i) {
 //
 // 语义需与 ast_builder.cpp 的 stripLineComment 保持一致：宏体展开到使用处
 // 后仍要过那一关，两处判定必须同源（含 `'=` 不是引号的特例）。
-QString stripMacroBodyComment(const QString& text) {
-    QChar quote;
-    for (int i = 0; i < text.size(); ++i) {
-        const QChar c = text.at(i);
-        if (!quote.isNull()) {
-            // Escaped quotes belong to the literal; they cannot expose an
-            // entity semicolon or the remaining HTML to comment stripping.
-            if (c == QLatin1Char('\\') && i + 1 < text.size()) { ++i; continue; }
-            if (c == quote) quote = QChar();
-            continue;
-        }
-        // FORM contains its own quoted expressions. Skip the whole load-time
-        // span so their delimiters never expose entity/comment semicolons.
-        if (c == QLatin1Char('@') && i + 1 < text.size() && text.at(i + 1) == QLatin1Char('"')) {
-            i = StrFormParser::expressionSpanEnd(text, i) - 1;
-            continue;
-        }
-        if (c == QLatin1Char('"')) { quote = c; continue; }
-        if (c == QLatin1Char('\'')) {
-            // `'=` 是字符串赋值运算符，不是引号
-            if (i + 1 < text.size() && text.at(i + 1) == QLatin1Char('=')) continue;
-            quote = c;
-            continue;
-        }
-        if (c == QLatin1Char(';')) return text.left(i);
-    }
-    return text;
-}
-
 // 预处理状态机（对齐 C# ErbLoader.PPState）
 struct PPState {
     bool skip = false;
@@ -257,7 +228,7 @@ ErbPreprocessor::MacroTable ErbPreprocessor::collectMacroTable(const QString& co
             s = s.mid(i);
         }
         // 行尾 `;注释` 不属于替换体（见 stripMacroBodyComment 的说明）。
-        def.body = stripMacroBodyComment(s).trimmed();
+        def.body = StrFormParser::stripComment(s).trimmed();
         table.insert(name, def);
     }
     return table;
@@ -284,9 +255,7 @@ QVector<bool> macroExpressionCharacters(const QString& text) {
         suppress(begin, end);
         for (int i = begin; i < end; ++i) {
             if (text[i] == '{' || text[i] == '%') {
-                const int close = text[i] == '%'
-                    ? StrFormParser::findPercentEnd(text, i + 1)
-                    : StrFormParser::findTopLevel(text, '}', i + 1, end);
+                const int close = StrFormParser::interpolationEnd(text, i);
                 if (close >= 0 && close < end) {
                     expression(i + 1, close);
                     i = close;
@@ -309,12 +278,17 @@ QVector<bool> macroExpressionCharacters(const QString& text) {
                 form(i + 2, qMax(i + 2, close - 1));
                 i = close - 1;
             } else if (text.mid(i, 2) == QLatin1String("\\@")) {
-                const int close = qMin(StrFormParser::expressionSpanEnd(text, i), end);
-                const int question = StrFormParser::findTopLevel(text, '?', i + 2, close);
+                const auto span = StrFormParser::scanYenAt(text, i + 2);
+                const int close = span.close < 0 ? end : qMin(end, span.close + 2);
                 suppress(i, close);
-                if (question >= 0) {
-                    expression(i + 2, question);
-                    form(question + 1, qMax(question + 1, close - 2));
+                if (span.close >= 0 && span.close + 2 <= end) {
+                    expression(i + 2, span.question);
+                    if (span.sharp >= 0) {
+                        form(span.question + 1, span.sharp);
+                        form(span.sharp + 1, span.close);
+                    } else {
+                        form(span.question + 1, span.close);
+                    }
                 }
                 i = close - 1;
             } else if (text[i] == '"') {

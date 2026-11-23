@@ -28,38 +28,6 @@
 namespace {
 
 // 剥离行尾 ';' 注释（Emuera 注释语义），尊重引号
-QString stripLineComment(const QString& text) {
-    QChar quote;
-    for (int i = 0; i < text.size(); ++i) {
-        const QChar c = text.at(i);
-        if (!quote.isNull()) {
-            // Escaped quotes belong to the literal; they cannot expose an
-            // entity semicolon or the remaining HTML to comment stripping.
-            if (c == QLatin1Char('\\') && i + 1 < text.size()) { ++i; continue; }
-            if (c == quote) quote = QChar();
-            continue;
-        }
-        // FORM contains its own quoted expressions. Skip the whole load-time
-        // span so their delimiters never expose entity/comment semicolons.
-        if (c == QLatin1Char('@') && i + 1 < text.size() && text.at(i + 1) == QLatin1Char('"')) {
-            i = StrFormParser::expressionSpanEnd(text, i) - 1;
-            continue;
-        }
-        if (c == QLatin1Char('"')) { quote = c; continue; }
-        if (c == QLatin1Char('\'')) {
-            // `'=` 是字符串赋值运算符，**不是**引号（对齐 C# LexicalAnalyzer：`'` 只在
-            // AllowSingleQuotationStr 上下文里才是字符串界符）。此前一律把 `'` 当引号，
-            // 于是 `X '= SUBSTRINGU(…); 说明` 的 ';' 被吞进"字符串"，注释没被剥掉，
-            // 右值整段解析失败 ->「赋值右值无法解析或包含空项」。
-            if (i + 1 < text.size() && text.at(i + 1) == QLatin1Char('=')) continue;
-            quote = c;
-            continue;
-        }
-        if (c == QLatin1Char(';')) return text.left(i);
-    }
-    return text;
-}
-
 // 构建完成后做「语句参数类型化 + 解析期校验」
 LogicalLine finalized(LogicalLine line, ParseDiagnostics* diagnostics) {
     line.runnerInstruction = classifyRunnerInstruction(line.functionName, line.instructionToken);
@@ -175,7 +143,7 @@ QString parseCallSharpOperands(LogicalLine& line, const QString& text, const Ast
     target.isString = true;
     line.arguments.append(std::move(target));
 
-    QString rest = stripLineComment(text.mid(nameEnd)).trimmed();
+    QString rest = StrFormParser::stripComment(text.mid(nameEnd)).trimmed();
     if (rest.startsWith('[')) {
         const int end = StrFormParser::findTopLevel(rest, ']', 1, -1);
         if (end < 0) return QStringLiteral("CALLSHARP missing closing ']'");
@@ -863,7 +831,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     // 注意：行尾空白**不能**在这里就丢掉 —— PRINT 族的字面文本参数是
     // 「命令名之后原样到行尾」（C# STR_ArgumentBuilder -> StringStream.Substring），
     // eraTetris/eraTW 用 `PRINT 　　　　SCORE 　　　　　　　　` 这类尾随全角空格做列对齐。
-    const QString source = stripLineComment(raw);
+    const QString source = StrFormParser::stripComment(raw);
     const QString trimmed = source.trimmed();
 
     // 空行 / 注释（C# NullLine）
@@ -1715,7 +1683,7 @@ QStringList splitCaseArgs(const QString& text) {
 void AstBuilder::buildCaseClauses(const LogicalLine& caseLine, const AstResolver& resolve)
 {
     caseLine.caseCache.clear();
-    QString spec = stripLineComment(caseLine.raw).trimmed();
+    QString spec = StrFormParser::stripComment(caseLine.raw).trimmed();
     // 去掉前导 'CASE'
     if (spec.left(4).compare(QLatin1String("CASE"), Qt::CaseInsensitive) == 0) {
         spec = spec.mid(4);

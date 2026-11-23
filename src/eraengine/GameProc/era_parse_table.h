@@ -419,6 +419,8 @@ public:
     [[nodiscard]] QSharedPointer<ExpressionNode> runtimeExpression(const QString& text,
                                                                  ParseDiagnostics& diagnostics,
                                                                  bool foldConstants = true);
+    [[nodiscard]] QSharedPointer<ExpressionNode> runtimeForm(const QString& text,
+        ParseDiagnostics& diagnostics, QString* error = nullptr);
     // Dynamic command compilation uses the real frontend and validation in the
     // current scope, without registering declarations or appending script lines.
     [[nodiscard]] LogicalLine runtimeCommand(const QString& text, ParseDiagnostics& diagnostics);
@@ -781,6 +783,8 @@ private:
     // 收尾写步骤（1/2/3 号 pass）的视图构造：只打包引用/指针，不读取内容。
     // 三个步骤的实现是 load_passes.cpp 里的自由函数，成员入口只做转发。
     [[nodiscard]] loadpass::LoadContext makeLoadContext();
+    void validateRuntimeExpression(const QSharedPointer<ExpressionNode>& ast,
+        const QString& source, const QString& scope, ParseDiagnostics& diagnostics);
 
     // 位置区转移（实现全部在 position_state.cpp 的自由函数里）。
     // 位置区的唯一成员状态是 m_position；本类不再有 setCurrentLineInternal /

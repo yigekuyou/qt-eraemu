@@ -86,9 +86,11 @@ end note
 
 note right of Builder
   Declarations are registered before AST construction.
+  Function method type pre-scan uses the preprocessed rows and the same
+  directive rules as script registration.
   AstBuilder builds LogicalLine nodes; EraParseTable is the sole script-level
-  entry point and delegates to it. Reverse tracing may produce static
-  definition/trace facts, but does not rebuild runtime assignmentAsts.
+  entry point and delegates to it. HTML reverse tracing reads the executable
+  assignment ASTs and checks proven strings with parseRuntimeMarkup.
   共享编译契约（单树函数绑定、变量定型、模板准备与逐行校验）
   唯一说明见 [[06-expression-ast.puml]]。装载收尾 resolveFunctionNodes
   与 parseScopedExpression 共用 bindExpressionFunctions；

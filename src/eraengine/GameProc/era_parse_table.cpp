@@ -198,10 +198,29 @@ QSharedPointer<ExpressionNode> EraParseTable::runtimeExpression(const QString& t
     // silently truncate a diagnostic expression or function call.
     const QString scope = executionScopeKey();
     auto ast = parseScopedExpression(text, scope, true, foldConstants, true);
-    if (!ast) return {};
-    const AstResolver resolve = [&ast](const QString&) { return ast; };
-    auto line = AstBuilder::build(QStringLiteral("RETURNF ") + text,
-        ScriptPosition(QStringLiteral("<runtime>"), 1, 1), resolve, resolve);
+    if (ast) validateRuntimeExpression(ast, text, scope, diagnostics);
+    return ast;
+}
+
+QSharedPointer<ExpressionNode> EraParseTable::runtimeForm(const QString& text,
+                                                         ParseDiagnostics& diagnostics,
+                                                         QString* error) {
+    const QString scope = executionScopeKey();
+    const AstResolver resolve = [this, &scope](const QString& expression) {
+        return parseScopedExpression(expression, scope, true, false, true);
+    };
+    const auto ast = StrFormParser::parse(text, resolve, ignoreTripleSymbols(), error);
+    if (ast) validateRuntimeExpression(ast, text, scope, diagnostics);
+    return ast;
+}
+
+void EraParseTable::validateRuntimeExpression(const QSharedPointer<ExpressionNode>& ast,
+                                              const QString& text, const QString& scope,
+                                              ParseDiagnostics& diagnostics) {
+    auto line = AstBuilder::build(QStringLiteral("RETURNF 0"),
+        ScriptPosition(QStringLiteral("<runtime>"), 1, 1),
+        [&ast](const QString&) { return ast; });
+    line.raw = text;
     line.scopeKey = scope;
     line.lineIndex = 0;
     if (const auto* current = lineAt(currentScript(), currentLine())) {
@@ -210,7 +229,6 @@ QSharedPointer<ExpressionNode> EraParseTable::runtimeExpression(const QString& t
     }
     QList<LogicalLine> lines{std::move(line)};
     loadpass::validateLines(makeLoadContext(), lines, diagnostics);
-    return ast;
 }
 
 LogicalLine EraParseTable::runtimeCommand(const QString& text, ParseDiagnostics& diagnostics) {
@@ -848,14 +866,8 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
                 for (int j = i + 1; j < lines.size()
                      && (lines.at(j).kind == LineKind::Preprocessor || lines.at(j).kind == LineKind::Null); ++j) {
                     const QString dir = lines.at(j).raw.trimmed().toUpper();
-                    if (dir.startsWith("#FUNCTIONS")) {
-                        decl.isMethod = true;
-                        decl.returnType = OperandType::Str;
-                    } else if (dir.startsWith("#FUNCTIONF")) {
-                        decl.isMethod = true;
-                        decl.returnType = OperandType::Float;
-                    } else if (dir.startsWith("#FUNCTION")) {
-                        if (!decl.isMethod) decl.returnType = OperandType::Int;
+                    if (const auto type = loadpass::methodDirectiveType(dir); isKnown(type)) {
+                        if (!decl.isMethod || type != OperandType::Int) decl.returnType = type;
                         decl.isMethod = true;
                     } else if (dir.startsWith("#SINGLE")) {
                         decl.isSingle = true;
@@ -1946,247 +1958,249 @@ EraParseTable::privateDefaultPlan(const QString& scopeKey) {
 //     X += f3
 //     HTML_PRINT X           ← 消费者（本行）
 //
-// 把整条链在装载期拼成一棵 **PLUS 树**装回该行的实参。`PrintTemplateCompiler::
-// compile` 会把 PLUS 链与 FORM 一起压平成**一整条 markup**（见 print_template.cpp
-// 的 append：「FORM 可以补全加法两侧开始的标签」），于是跨片段的标签在装载期即闭合、
-// `prepare()` 把分词结果附着到节点上，运行期只按既有路径求值 —— 不做任何标签解析。
-// eraTW 的 INFO_CLOCK_IMAGE 正是把 `<img src='…' height='…'` 与 `ypos='…'>` 分两次
-// `+=`：单个片段里标签不闭合，此前只能原样打成文本。
-//
-// 可靠性优先（追踪不到**完整**的链就放弃，绝不半拼）：
-//   · 只在同一函数作用域内回溯（函数体外不会执行）；
-//   · 普通控制流、循环、调用和未知写入都会停止；唯一例外是已证明的简单 IF/ELSE：
-//     每条路径都写入相同的字面量才合流；参数不同也保留原变量读取；
-//   · 必须回溯到一个整赋值作为基；基的右值是**简单字符串变量**时再递归一层
-//     （`save = markup` 这种中转）；
-//   · 片段数 < 2 不重建（单片段构建期已经编译好）。
+// 只跟踪可证明的字面字符串写链，使用运行期 HTML 解析器检查拼接值。
+// 诊断模板与运行期实参独立。HTML_PRINT 执行时仍读取当前变量值。
 // ---------------------------------------------------------------------------
 void EraParseTable::traceHtmlStringArguments() {
-    // 简单变量名（不带下标/属性/函数调用）：追踪只认这种形态
-    const auto simpleName = [](const QString& raw) -> QString {
-        const QString t = raw.trimmed();
-        if (t.isEmpty()) return {};
-        for (const QChar c : t) {
-            if (!(c.isLetterOrNumber() || c == QLatin1Char('_') || c == QLatin1Char('$'))) return {};
-        }
-        return t;
+    // The trace contributes load diagnostics only. The consumer still reads the
+    // assigned value, and HTML_PRINT still decides how to parse it at runtime.
+    const auto simpleStringName = [this](const QSharedPointer<ExpressionNode>& ast,
+                                         const QString& scope) -> QString {
+        if (!ast || ast->kind() != NodeKind::Variable || !ast->isString()) return {};
+        const auto& var = static_cast<const VariableNode&>(*ast);
+        if (var.isArray() || var.characterData || var.readOnly) return {};
+        const auto* decl = m_variables.find(var.name(), scope);
+        if (decl && (decl->isReference || decl->isReferenceByName || decl->isCharaData
+                     || decl->isConst)) return {};
+        return eraUpperKey(var.name());
     };
-    // 一条「片段写」：`VAR = f` / `VAR += f`（左值简单名 + 右值是字符串 AST）
-    const auto fragmentWrite = [this, &simpleName](const LogicalLine& line, QString& name,
-                                                   bool& append,
-                                                   QSharedPointer<ExpressionNode>& value) -> bool {
-        append = false;
-        if (line.kind != LineKind::Instruction) return false;
-        if (line.arguments.size() != 2) return false;
-        const QString op = line.assignOperator;
-        if (op != QLatin1String("=") && op != QLatin1String("+=")) return false;
-        const QString lhs = simpleName(line.arguments[0].raw);
-        if (lhs.isEmpty()) return false;
-        if (!line.arguments[1].ast || !line.arguments[1].ast->isString()) return false;
-        const OperandType nodeType = line.arguments[0].ast ? line.arguments[0].ast->valueType()
-                                                           : OperandType::Unknown;
-        if (nodeType != OperandType::Str
-            && m_variables.typeOf(lhs, line.scopeKey) != OperandType::Str) return false;
-        name = lhs;
+    const auto fragmentWrite = [&](const LogicalLine& line, QString& name, bool& append)
+        -> QSharedPointer<ExpressionNode> {
+        if (line.kind != LineKind::Instruction || line.isError || !line.argument.typeOk
+            || line.arguments.size() != 2) return {};
+        const QString& op = line.assignOperator;
+        if (op != QLatin1String("=") && op != QLatin1String("+=") && op != QLatin1String("'="))
+            return {};
+        name = simpleStringName(line.arguments[0].ast, line.scopeKey);
+        if (name.isEmpty()) return {};
         append = op == QLatin1String("+=");
-        value = line.arguments[1].ast;
-        return true;
+        // Mirror execution: = and += use the second operand (a FORM for string =).
+        // '= uses the RHS list when present. A multi-cell write is outside this trace.
+        if (op == QLatin1String("'=") && !line.assignmentAsts.isEmpty()) {
+            if (line.assignmentAsts.size() != 1) return {};
+            return line.assignmentAsts.first();
+        }
+        return line.arguments[1].ast;
     };
-    // 消费者：`HTML_PRINT <简单字符串变量>`
-    const auto htmlPrintTarget = [&](const LogicalLine& line, QString& var) -> bool {
-        if (line.kind != LineKind::Instruction) return false;
-        if (line.functionName != QLatin1String("HTML_PRINT")) return false;
-        if (line.arguments.size() != 1) return false;
-        var = simpleName(line.arguments[0].raw);
-        return !var.isEmpty();
+    const auto htmlPrintTarget = [&](const LogicalLine& line) -> QString {
+        if (line.kind != LineKind::Instruction || line.isError || !line.argument.typeOk
+            || line.functionName != QLatin1String("HTML_PRINT") || line.arguments.size() != 1)
+            return {};
+        return simpleStringName(line.arguments[0].ast, line.scopeKey);
     };
 
-    // 反向追踪的**策略边界**（留个判断，之后再说）：暂不跨越控制流与函数调用。
-    // 跨 IF 分支意味着同一个打印点不止一套骨架，装载期该报什么、运行期还留多少
-    // 解析余地，都要重新评估；现在见到就停，交回运行期整串解析（结果等价，
-    // 只是装载期少了这几条的结构诊断）。停下多少条、首个停在哪，都写进装载日志，
-    // 之后要重估时先看这两个数。
-    constexpr bool kTraceAcrossControlFlow = false;
-    enum class Stop { None, ControlFlow, ScopeBreak, NoBase };
-    Stop chainStop = Stop::None;
-    int stoppedAtControl = 0;   // 写链被控制流/调用打断
-    int stoppedAtScope = 0;     // 跨作用域（函数体边界）
-    int stoppedAtBase = 0;      // 追不到链的基（本段没有整赋值）
-    int singlePiece = 0;        // 只有一段：构建期已编译，无需追踪
-    QString firstStop;          // 首个停下的位置
-
-    // 反向回溯 var 在 scope 内、第 before 行之前的写链；成功时给出**程序顺序**的片段。
-    // depth：中转变量（`X = Y`）再追一层的余量。
-    const ScriptData* activeScript = nullptr;
-    // 合并一个 IF 的安全子集：每个可达分支都必须有 ELSE，且对同一变量
-    // 产生逐节点相同的写链。分支内遇到调用、循环或嵌套控制流立即拒绝。
-    // 这不是把 IF 当成顺序代码，而是证明所有路径的字符串骨架相同。
-    const auto literalText = [](const QSharedPointer<ExpressionNode>& node) -> std::optional<QString> {
-        const auto compiled = PrintTemplateCompiler::compile(node);
-        if (!compiled || !PrintTemplateCompiler::isFullyLiteral(*compiled)) return std::nullopt;
-        return compiled->rawParts.first().text; // no occurrences: one raw text part
+    // Read only AST shapes whose text is fixed. Interpolations, including their
+    // widths, stay with the assignment that evaluates them.
+    const auto appendLiteral = [](const auto& self, const ExpressionNode& node, QString& text) -> bool {
+        if (!node.isString()) return false;
+        switch (node.kind()) {
+        case NodeKind::Literal:
+            text += static_cast<const LiteralNode&>(node).strValue();
+            return true;
+        case NodeKind::BinaryOp: {
+            const auto& sum = static_cast<const BinaryOpNode&>(node);
+            return sum.op().type() == TokenType::PLUS && sum.left() && sum.right()
+                && self(self, *sum.left(), text) && self(self, *sum.right(), text);
+        }
+        case NodeKind::StrForm:
+            for (const auto& part : static_cast<const StrFormNode&>(node).parts()) {
+                if (part.type == StrFormPartType::Text) {
+                    text += part.text;
+                } else if (!part.expression || part.width || isKnown(part.expectedType)
+                           || part.expression->kind() != NodeKind::StrForm
+                           || !self(self, *part.expression, text)) {
+                    return false;
+                }
+            }
+            return true;
+        default:
+            return false;
+        }
     };
-    const auto sameIfWriteChain = [&](const QList<LogicalLine>& lines, int endIf,
-                                      const QString& var,
-                                      QList<QSharedPointer<ExpressionNode>>& merged,
-                                      int& openerOut) -> bool {
-        if (!activeScript || endIf < 0 || endIf >= lines.size()
-            || lines.at(endIf).functionName != QLatin1String("ENDIF")) return false;
+    const auto literalText = [&](const ExpressionNode& node) -> std::optional<QString> {
+        QString text;
+        if (!appendLiteral(appendLiteral, node, text)) return std::nullopt;
+        return text;
+    };
+
+    enum class Stop { Dynamic, ControlFlow, ScopeBreak, NoBase };
+    Stop chainStop = Stop::Dynamic;
+    int stoppedAtControl = 0;
+    int stoppedAtScope = 0;
+    int stoppedAtBase = 0;
+    int singlePiece = 0;
+    QString firstStop;
+
+    const auto ignorable = [](const LogicalLine& line) {
+        return line.kind == LineKind::Null || line.kind == LineKind::Preprocessor;
+    };
+    // Accept a two-arm IF only when both paths establish the same literal chain.
+    const auto sameIfWriteChain = [&](const ScriptData& script, int endIf, const QString& var,
+                                      QStringList& merged) -> bool {
+        const auto& lines = script.lines;
         int opener = -1;
-        for (auto it = activeScript->ifBranches.constBegin();
-             it != activeScript->ifBranches.constEnd(); ++it) {
-            if (it.key() >= 0 && it.key() < lines.size()
-                && lines.at(it.key()).jumpTo == endIf + 1) {
-                opener = it.key(); break;
+        for (auto it = script.ifBranches.constBegin(); it != script.ifBranches.constEnd(); ++it) {
+            if (it.key() >= 0 && it.key() < lines.size() && lines.at(it.key()).jumpTo == endIf + 1) {
+                opener = it.key();
+                break;
             }
         }
-        if (opener < 0) return false;
-        const QList<int> branchMarks = activeScript->ifBranches.value(opener);
-        // 当前局部参数化只使用 IF/ELSE 两条路径；ELSEIF 需要为每个
-        // 差异洞构造分支条件，不能错误复用第一个 IF 条件。
+        if (opener < 0 || lines.at(opener).scopeKey != lines.at(endIf).scopeKey) return false;
+        const auto branchMarks = script.ifBranches.value(opener);
         if (branchMarks.size() != 1) return false;
-        bool hasElse = false;
-        for (const int mark : branchMarks)
-            if (mark >= 0 && mark < lines.size()
-                && lines.at(mark).functionName == QLatin1String("ELSE")) hasElse = true;
-        if (!hasElse) return false; // IF 的 false 路径没有写入证明，不能合流。
+        const int elseLine = branchMarks.first();
+        if (elseLine <= opener || elseLine >= endIf
+            || lines.at(elseLine).functionName != QLatin1String("ELSE")) return false;
 
-        QList<QList<QSharedPointer<ExpressionNode>>> paths;
-        QList<int> starts;
-        starts.append(opener + 1);
-        for (const int mark : branchMarks) starts.append(mark + 1);
-        for (int b = 0; b < starts.size(); ++b) {
-            const int begin = starts.at(b);
-            const int finish = b + 1 < starts.size() ? branchMarks.at(b) - 1 : endIf - 1;
-            if (begin > finish) return false;
-            QList<QSharedPointer<ExpressionNode>> path;
+        const auto collect = [&](int begin, int end, QStringList& path) {
             bool hasBase = false;
-            for (int k = begin; k <= finish; ++k) {
-                const LogicalLine& candidate = lines.at(k);
-                if (candidate.kind == LineKind::Null || candidate.kind == LineKind::Preprocessor
-                   ) continue;
-                QString name; bool append = false; QSharedPointer<ExpressionNode> value;
-                if (!fragmentWrite(candidate, name, append, value)) return false;
-                if (name.compare(var, Qt::CaseInsensitive) != 0) continue;
-                if (!append) { path.clear(); hasBase = true; }
-                path.append(value);
+            for (int k = begin; k < end; ++k) {
+                const auto& candidate = lines.at(k);
+                if (ignorable(candidate)) continue;
+                QString name;
+                bool append = false;
+                const auto value = fragmentWrite(candidate, name, append);
+                if (!value || candidate.scopeKey != lines.at(endIf).scopeKey) return false;
+                const auto text = literalText(*value);
+                if (!text) return false;
+                if (name != var) continue;
+                if (!append) {
+                    path.clear();
+                    hasBase = true;
+                }
+                path.append(*text);
             }
-            if (!hasBase || path.isEmpty()) return false;
-            paths.append(path);
-        }
-        if (paths.isEmpty()) return false;
-        merged = paths.first();
-        // Never reconstruct the IF at the consumer. Only an identical literal
-        // value is independent of which branch actually executed.
-        for (int b = 1; b < paths.size(); ++b) {
-            if (paths.at(b).size() != merged.size()) return false;
-            for (int k = 0; k < merged.size(); ++k) {
-                const auto text = literalText(merged.at(k));
-                if (!text || text != literalText(paths.at(b).at(k))) return false;
-            }
-        }
-        openerOut = opener;
-        return true;
+            return hasBase;
+        };
+        QStringList other;
+        return collect(opener + 1, elseLine, merged) && collect(elseLine + 1, endIf, other)
+            && merged == other;
     };
 
-    std::function<bool(const QList<LogicalLine>&, const QString&, const QString&, int, int,
-                       QList<QSharedPointer<ExpressionNode>>&)> traceChain;
-    traceChain = [&](const QList<LogicalLine>& lines, const QString& scope, const QString& var,
-                     int before, int depth,
-                     QList<QSharedPointer<ExpressionNode>>& out) -> bool {
-        QList<QSharedPointer<ExpressionNode>> reversed;      // 逆序收集
+    const auto traceChain = [&](const auto& self, const ScriptData& script, const QString& scope,
+                                const QString& var, int before, bool allowTransfer,
+                                QStringList& out) -> bool {
+        const auto& lines = script.lines;
+        QStringList tail;
         for (int j = before - 1; j >= 0; --j) {
-            const LogicalLine& line = lines.at(j);
-            if (line.kind == LineKind::Null || line.kind == LineKind::Preprocessor) continue;
-            if (line.scopeKey != scope) {                // 跨段：链断，放弃
+            const auto& line = lines.at(j);
+            if (ignorable(line)) continue;
+            if (line.scopeKey != scope) {
                 chainStop = Stop::ScopeBreak;
                 return false;
             }
             if (line.functionName == QLatin1String("ENDIF")) {
-                QList<QSharedPointer<ExpressionNode>> branch;
-                int opener = -1;
-                if (!sameIfWriteChain(lines, j, var, branch, opener)) {
+                if (!sameIfWriteChain(script, j, var, out)) {
                     chainStop = Stop::ControlFlow;
                     return false;
                 }
-                // 各分支都包含整赋值，因此合并结果就是当前链的基；
-                // 不再越过 IF 向前寻找另一条可能不相关的写链。
-                reversed = branch + reversed;
-                out = reversed;
+                out += tail;
                 return true;
             }
-            QString name; bool append = false; QSharedPointer<ExpressionNode> value;
-            if (!fragmentWrite(line, name, append, value)) {
-                // 控制流/调用/其它形态：**停下**，不跨越（见上面的策略边界）。
-                if (kTraceAcrossControlFlow) continue;   // 跨过去：跳过该行继续回溯
+            QString name;
+            bool append = false;
+            const auto value = fragmentWrite(line, name, append);
+            if (!value) {
                 chainStop = Stop::ControlFlow;
                 return false;
             }
-            if (name.compare(var, Qt::CaseInsensitive) != 0) continue;     // 别的变量：透过
-            if (append) { reversed.prepend(value); continue; }             // 追加片段
-            // 整赋值 = 链的基（`X = Y` 的中转可再追一层）
-            QList<QSharedPointer<ExpressionNode>> head;
-            const QString via = (depth == 0 && value->kind() == NodeKind::Variable)
-                ? simpleName(static_cast<const VariableNode&>(*value).name()) : QString();
-            if (!via.isEmpty()) {
-                if (!traceChain(lines, scope, via, j, depth + 1, head)) return false;
-            } else {
-                head.append(value);
+            if (name != var) {
+                // Even an assignment to a different variable can call a method.
+                if (literalText(*value)) continue;
+                chainStop = Stop::ControlFlow;
+                return false;
             }
-            head += reversed;
-            out = head;
+            if (!append) {
+                // A SIF immediately before this base can skip the write.
+                int previous = j - 1;
+                while (previous >= 0 && lines.at(previous).kind == LineKind::Null) --previous;
+                if (previous >= 0 && lines.at(previous).runnerInstruction == RunnerInstruction::SIF
+                    && lines.at(previous).jumpTo == j + 1) {
+                    chainStop = Stop::ControlFlow;
+                    return false;
+                }
+                const QString via = allowTransfer ? simpleStringName(value, scope) : QString();
+                if (!via.isEmpty()) {
+                    if (!self(self, script, scope, via, j, false, out)) return false;
+                    out += tail;
+                    return true;
+                }
+            }
+            const auto text = literalText(*value);
+            if (!text) return false;
+            if (append) {
+                tail.prepend(*text);
+                continue;
+            }
+            out.append(*text);
+            out += tail;
             return true;
         }
-        chainStop = Stop::NoBase;                            // 找不到基：放弃
+        chainStop = Stop::NoBase;
         return false;
     };
 
     int traced = 0;
-    QStringList tracedAt;                    // 留痕（便于核对到底重建了哪些打印点）
+    QStringList tracedAt;
     for (auto it = m_scripts.begin(); it != m_scripts.end(); ++it) {
         const QString& scriptName = it.key();
-        QList<LogicalLine>& lines = it.value().lines;
-        activeScript = &it.value();
-        for (int i = 0; i < lines.size(); ++i) {
-            QString var;
-            if (!htmlPrintTarget(lines.at(i), var)) continue;
-            QList<QSharedPointer<ExpressionNode>> fragments;
-            chainStop = Stop::None;
-            if (!traceChain(lines, lines.at(i).scopeKey, var, i, 0, fragments)) {
+        ScriptData& script = it.value();
+        for (int i = 0; i < script.lines.size(); ++i) {
+            const auto& line = script.lines.at(i);
+            const QString var = htmlPrintTarget(line);
+            if (var.isEmpty()) continue;
+            QStringList fragments;
+            chainStop = Stop::Dynamic;
+            if (!traceChain(traceChain, script, line.scopeKey, var, i, true, fragments)) {
                 switch (chainStop) {
+                case Stop::Dynamic: continue;
                 case Stop::ControlFlow: ++stoppedAtControl; break;
                 case Stop::ScopeBreak: ++stoppedAtScope; break;
-                default: ++stoppedAtBase; break;
+                case Stop::NoBase: ++stoppedAtBase; break;
                 }
                 if (firstStop.isEmpty())
-                    firstStop = QStringLiteral("%1:%2 %3")
-                                    .arg(scriptName).arg(lines.at(i).position.lineNumber).arg(var);
+                    firstStop = QStringLiteral("%1:%2 %3").arg(scriptName).arg(line.position.lineNumber).arg(var);
                 continue;
             }
-            if (fragments.size() < 2) { ++singlePiece; continue; }   // 单片段：构建期已编译
-            QSharedPointer<ExpressionNode> joined = fragments.first();
-            for (int k = 1; k < fragments.size(); ++k)
-                joined = QSharedPointer<BinaryOpNode>::create(
-                    joined, ExpressionToken(TokenType::PLUS, QStringLiteral("+")), fragments.at(k));
-            // Assignments have already evaluated their holes. Replacing the variable read
-            // with a dynamic RHS here would repeat side effects or observe later values.
-            const auto compiled = PrintTemplateCompiler::compile(joined);
-            if (!PrintTemplateCompiler::isFullyLiteral(*compiled)) continue;
-            joined->markupTemplate = compiled;
-            lines[i].arguments[0].ast = joined;
-            lines[i].printTemplate = compiled;
+            if (fragments.size() < 2) { ++singlePiece; continue; }
+            const QString text = fragments.join(QString());
+            auto markup = PrintTemplateCompiler::parseRuntimeMarkup(text);
+            // Store the complete static IR for the load diagnostic pass. It has
+            // no expression occurrences and is never attached to the consumer AST.
+            auto compiled = QSharedPointer<CompiledPrintTemplate>::create();
+            compiled->rawParts.append(StrFormPart::makeText(text));
+            compiled->alignment = markup.alignment;
+            compiled->noWrap = markup.noWrap;
+            compiled->problems = std::move(markup.problems);
+            compiled->parts.reserve(markup.parts.size());
+            for (auto& part : markup.parts) {
+                CompiledPrintTemplatePart templatePart;
+                static_cast<PrintTemplatePart&>(templatePart) = std::move(part);
+                compiled->parts.append(std::move(templatePart));
+            }
+            const auto sourceLine = line.position.lineNumber;
+            script.lines[i].printTemplate = std::move(compiled);
             ++traced;
             if (tracedAt.size() < 8)
                 tracedAt.append(QStringLiteral("%1:%2 %3(%4段)")
-                                    .arg(scriptName).arg(lines.at(i).position.lineNumber)
-                                    .arg(var).arg(fragments.size()));
+                                    .arg(scriptName).arg(sourceLine).arg(var).arg(fragments.size()));
         }
     }
     const int stopped = stoppedAtControl + stoppedAtScope + stoppedAtBase;
     if (traced > 0 || stopped > 0) {
-        QString message = QStringLiteral("[parse] HTML_PRINT 字符串反向追踪： %1 条实参在装载期重建，"
+        QString message = QStringLiteral("[parse] HTML_PRINT 字符串反向追踪： %1 条写链在装载期确认，"
                                          "%2 条停下（控制流/调用 %3，跨作用域 %4，无基 %5，"
-                                         "单片段 %6）→ 停下的交运行期整串解析")
+                                         "单片段 %6）→ 打印时使用实际字符串")
                               .arg(traced).arg(stopped)
                               .arg(stoppedAtControl).arg(stoppedAtScope).arg(stoppedAtBase)
                               .arg(singlePiece);

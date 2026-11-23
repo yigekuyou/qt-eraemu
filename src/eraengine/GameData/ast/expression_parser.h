@@ -44,6 +44,8 @@ public:
     void setIgnoreTripleSymbols(bool ignore) { m_ignoreTripleSymbols = ignore; }
 
     QSharedPointer<ExpressionNode> parse(const QList<ExpressionToken>& tokens);
+    QSharedPointer<ExpressionNode> parseSource(const QString& text);
+    void keepFormReferences() { m_keepFormReferences = true; }
 
     // 解析诊断输出开关（默认关闭；装载期批量解析时避免噪音）。
     void setVerbose(bool verbose) { m_verbose = verbose; }
@@ -90,6 +92,7 @@ private:
     QSharedPointer<ExpressionNode> parsePrimary();
     QSharedPointer<ExpressionNode> parseIndexTerm();
     QSharedPointer<ExpressionNode> parseFormTerm();
+    QSharedPointer<ExpressionNode> parseFormSource(const QString& text, bool yenAt);
     QSharedPointer<ExpressionNode> parseVariable();
     QSharedPointer<ExpressionNode> parseFunctionCall();
 
@@ -106,6 +109,7 @@ private:
     int m_current = 0;
     int m_depth = 0;
     bool m_ignoreTripleSymbols = false;
+    bool m_keepFormReferences = false;
     bool m_verbose = false;
     bool m_quiet = false;
     FunctionTypeProvider m_functionTypeProvider;

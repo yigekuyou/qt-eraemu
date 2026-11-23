@@ -82,7 +82,11 @@ note right of ParseDiagnostics
   template, where the IR is the whole final string and the problem is a
   static fact. Dynamic values are checked at print time or by an explicit live probe, because
   a fragment (a lone `</font>` appended by `+=`) is unbalanced by itself.
-  Reverse tracing records static definition facts; it is not runtime AST rebuilding.
+  HTML reverse tracing uses parseRuntimeMarkup on the proven string and
+  stores the resulting diagnostics on the print line. Execution reads the
+  current operand value each time.
+  A missing FORM false branch is a ReportOnly warning once per source line.
+  Dynamic PRINTFORMS reports the same warning at the executing line.
 end note
 
 package "Runtime diagnostics" {

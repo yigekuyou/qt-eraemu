@@ -43,7 +43,11 @@
 #include <QDebug>
 #include <QEventLoop>
 #include <QTimer>
+#include "ast/ast_builder.h"
+#include "ast/expression_evaluator.h"
 #include "ast/print_template.h"
+#include "execution_engine.h"
+#include "process_state.h"
 #include "console_backend.h"
 #include "console_plane.h"
 #include "graphics_store.h"
@@ -1684,6 +1688,55 @@ int run_console_backend(int argc, char* argv[]) {
         check(d.lineCount() == 2 && d.lineText(0) == "1" && d.lineText(1) == "23",
               QString("缓冲模板内的 <br> 照常断行，尾段留在当前行（实得 %1|%2）")
                   .arg(d.lineText(0)).arg(d.lineText(1)));
+    }
+
+    {
+        const QString script = QStringLiteral("HTML_TRACE.ERB");
+        ProcessState state;
+        ExpressionEvaluator evaluator;
+        VariableStorage storage;
+        EraParseTable table(&state);
+        table.setExpressionEvaluator(&evaluator);
+        table.setVariableStorage(&storage);
+        ExecutionEngine engine(&storage);
+        engine.setParseTable(&table);
+        engine.setExpressionEvaluator(&evaluator);
+        ConsoleBackend console;
+        QObject::connect(&engine, &ExecutionEngine::consolePrintTemplate,
+                         &console, &ConsoleBackend::printTemplate);
+
+        const AstResolver resolve = [&table](const QString& text) { return table.expressionAst(text); };
+        const QStringList source = {
+            QStringLiteral(R"ERB(LOCALS '= "<font color='red'")ERB"),
+            QStringLiteral(R"ERB(LOCALS += ">&amp;</font>")ERB"),
+            QStringLiteral("HTML_PRINT LOCALS"),
+        };
+        QList<LogicalLine> lines;
+        for (int i = 0; i < source.size(); ++i)
+            lines.append(AstBuilder::build(source.at(i), ScriptPosition(script, i + 1, 1), resolve));
+        // Give the representative operand a different value from the executed '= RHS.
+        lines[0].arguments[1].ast = QSharedPointer<LiteralNode>::create(QStringLiteral("<b>"));
+        const auto printAst = lines.at(2).arguments.first().ast;
+        check(table.loadScript(script, lines), "load HTML reverse trace fixture");
+        table.traceHtmlStringArguments();
+        table.markLoadComplete();
+
+        const auto* base = table.lineAt(script, 0);
+        const auto* append = table.lineAt(script, 1);
+        const auto* print = table.lineAt(script, 2);
+        check(print && printAst && print->arguments.first().ast == printAst && print->printTemplate
+                  && PrintTemplateCompiler::isFullyLiteral(*print->printTemplate)
+                  && print->printTemplate->problems.isEmpty(),
+              "reverse trace uses the executable '= RHS and keeps the consumer AST");
+        const bool printed = base && append && print && engine.executeInstruction(*base)
+            && engine.executeInstruction(*append) && engine.executeInstruction(*print);
+        check(printed && console.lineCount() == 1 && console.lineText(0) == "&",
+              "HTML_PRINT parses the stored split tag and decodes the entity");
+
+        storage.setLocalStr(0, QStringLiteral("<b>current</b>"));
+        check(print && engine.executeInstruction(*print) && console.lineCount() == 2
+                  && console.lineText(1) == "current",
+              "HTML_PRINT reads the current stored value after tracing a literal chain");
     }
 
     // ---- 6. 空输入语义（对齐 C# doInputToEmueraProgram）----

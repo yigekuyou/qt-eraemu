@@ -90,11 +90,7 @@ FAILS += RESULT
 PRINTFORMDL \@ E15_CONT % 2 ? 打印路径条件含取模走真分支%E15_HDR_TEXT% # 打印路径走假分支 \@
 ; 上面这一行必须是**静默**装载：多一条诊断就由 load_diagnostics.tsv 的「多一条」抓到
 
-; A3c 缺 `#` 的 `\@ cond ? 左 \@`：C# AnalyseYenAt 在 `#` 缺席时只 Warn(level 1)
-;     「'\@','?'が使われましたが対応する'#'が見つかりません」，假值按**空串**处理、
-;     取真分支（emuera.sk LexicalAnalyzer.cs:1326-1333）。注意本移植目前把这条告警
-;     打在 qWarning（stderr）而不是 parse warn 通道 —— 通道偏差记在
-;     test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv，不进 load_diagnostics.tsv。
+; A3c 缺 `#` 只报一条装载告警，假值按空串处理（LexicalAnalyzer.cs:1326-1333）。
 E15_S '= \@ 1 ? 只有真分支 \@
 CALL ASSERT_SEQ, E15_S, "只有真分支", @"缺 # 的三項式只告警并取真分支（AnalyseYenAt 的 Warn 分支）"
 FAILS += RESULT
@@ -105,6 +101,13 @@ FAILS += RESULT
 ;     回归时会切成两半：左分支的百分号失去收尾 ⇒ 整行 parse error（装载期就能看到）。
 E15_S '= \@ 1 ? 花括号{1 + 1}百分%2 * 3 == 6 ? "三元" # "反例"%尾 # 假分支 \@
 CALL ASSERT_SEQ, E15_S, "花括号2百分三元尾", @"分支里的插值跨度内出现 # 时不切分支（AnalyseFormattedString 先吃整段）"
+FAILS += RESULT
+
+; A3e 转义反斜杠、分支内分号和逗号都留在同一 FORM 跨度里。
+E15_S '= \@ E15_CONT % 2 ? 反斜杠\\@不结束;{1 + 1},尾 # 假分支 \@ ; 行尾注释
+CALL ASSERT_SEQ, E15_S, "反斜杠\\@不结束;2,尾", "三項式转义收尾和分支内标点"
+FAILS += RESULT
+CALL ASSERT_SEQ, @"\@ 1 ? 反斜杠\\@不结束;{1 + 1},尾 # 假分支 \@", E15_S, "表达式词法和 FORM 文本使用相同边界"
 FAILS += RESULT
 
 ; A4 #DIM 私有 1 次元内联初值（文档：1 次元のみ・サイズ自動推論）
@@ -353,18 +356,6 @@ RETURN
 @E15_FIX_EMPTY_SLOT
 #DIMS E15_S9
 E15_S9 = ,
-RETURN
-
-; C12 分支文本里的 `\\@`（转义反斜杠 + `@`）**不是** `\@` 的收尾：C# AnalyseFormattedString
-;     的 `\` 分支 default 取下一个字符本身（emuera.sk LexicalAnalyzer.cs:1262-1290），
-;     所以 `A\\@B` 渲染成 `A\@B`，收尾仍然靠后面的 `\@`。
-;     本移植 StrFormParser::parse 的收尾扫描只比对 `\`+`@` 两个字符、不判转义 ⇒ 在 `\\@`
-;     处提前截断，左分支留下孤立 `\` ⇒ parse error「赋值右值无法解析或包含空项」，整行失效。
-;     夹具先放永不调用区：修好后本行诊断消失（删基线里那条 false-positive），
-;     再把同形断言搬进 A3 段（目标值＝「反斜杠\@不结束」）。
-@E15_FIX_YENAT_ESCAPED_CLOSE
-#DIMS E15_C12
-E15_C12 '= \@ 1 ? 反斜杠\\@不结束 # 假分支 \@
 RETURN
 
 ; C8 无效初值仅忽略对应的 ERB 声明：保留三条诊断。

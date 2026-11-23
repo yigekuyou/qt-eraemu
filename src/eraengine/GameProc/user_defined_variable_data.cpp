@@ -16,57 +16,26 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "user_defined_variable_data.h"
+#include "ast/strform_parser.h"
 #include <QRegularExpression>
 #include <stdexcept>
 #include <QCoreApplication>
 
 namespace {
 
-// 顶层切分（尊重引号与 ()/[]/{} 嵌套）—— 维数表达式里会出现
-// VARSIZE("X", 1) 这种带逗号的调用，不能简单 split(',')
+// Keep the last field even when empty so the declaration can distinguish
+// a trailing separator from an omitted value in the middle.
 QStringList splitTopLevel(const QString& text, QChar separator) {
-		QStringList out;
-		QString current;
-		int depth = 0;
-		QChar quote;
-		for (int i = 0; i < text.length(); ++i) {
-				const QChar c = text.at(i);
-				if (!quote.isNull()) {
-						current += c;
-						if (c == QLatin1Char('\\') && i + 1 < text.size()) {
-								current += text.at(++i);
-								continue;
-						}
-						if (c == quote) quote = QChar();
-						continue;
-				}
-				if (c == QLatin1Char('"') || c == QLatin1Char('\'')) { quote = c; current += c; continue; }
-				if (c == QLatin1Char('(') || c == QLatin1Char('[') || c == QLatin1Char('{')) { ++depth; current += c; continue; }
-				if (c == QLatin1Char(')') || c == QLatin1Char(']') || c == QLatin1Char('}')) { if (depth > 0) --depth; current += c; continue; }
-				if (depth == 0 && c == separator) { out.append(current); current.clear(); continue; }
-				current += c;
+		QStringList parts;
+		int start = 0;
+		while (true) {
+				const int end = StrFormParser::findTopLevel(text, separator, start, -1);
+				if (end < 0) break;
+				parts.append(text.mid(start, end - start));
+				start = end + 1;
 		}
-		out.append(current);
-		return out;
-}
-
-// 第一个顶层 '=' 的位置（找不到返回 -1）
-int findTopLevelEquals(const QString& text) {
-		int depth = 0;
-		QChar quote;
-		for (int i = 0; i < text.length(); ++i) {
-				const QChar c = text.at(i);
-				if (!quote.isNull()) {
-						if (c == QLatin1Char('\\') && i + 1 < text.size()) { ++i; continue; }
-						if (c == quote) quote = QChar();
-						continue;
-				}
-				if (c == QLatin1Char('"') || c == QLatin1Char('\'')) { quote = c; continue; }
-				if (c == QLatin1Char('(') || c == QLatin1Char('[') || c == QLatin1Char('{')) { ++depth; continue; }
-				if (c == QLatin1Char(')') || c == QLatin1Char(']') || c == QLatin1Char('}')) { if (depth > 0) --depth; continue; }
-				if (depth == 0 && c == QLatin1Char('=')) return i;
-		}
-		return -1;
+		parts.append(text.mid(start));
+		return parts;
 }
 
 } // namespace
@@ -133,7 +102,7 @@ UserDefinedVariableData UserDefinedVariableData::create(QString streamContent, b
 				stream.remove(0, 1);
 
 				// 分割维度与初始值部分（顶层 '='，避免 VARSIZE("X=Y",1) 之类误切）
-				const int eq = findTopLevelEquals(stream);
+				const int eq = StrFormParser::findTopLevel(stream, '=', 0, -1);
 				QString dimPart = (eq >= 0) ? stream.left(eq) : stream;
 
 				const QStringList dims = splitTopLevel(dimPart, QLatin1Char(','));

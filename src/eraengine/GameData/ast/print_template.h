@@ -81,8 +81,7 @@ inline QVariant concatenateStrings(const QVariant& left, const QVariant& right) 
     //（`+= @"<font …>"` 与 `+= @"</font>"` 是两条语句），而每个片段单独看是
     // 平衡的或空栈的 —— 拼出来的 IR 无法证明配对，因此一律作废：
     // 打印期按 C# PrintHtml 对最终字符串重新分词一次（同一个 compileMarkup）。
-    // 装载期能证明的只有**整条写链**（EraParseTable 反向追踪把 += 拼成一棵
-    // PLUS 树后由 compile() 一次分词），那条路径不经过这里。
+    // 装载期反向追踪把可证明的字面量写链拼接后交给同一个 HTML 解析器做诊断。
     out.markup.verified = false;
     return toVariant(out);
 }

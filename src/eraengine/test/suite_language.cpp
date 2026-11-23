@@ -5415,6 +5415,20 @@ int run_print_template(int argc, char** argv) {
     runForms("PRINTFORMS LOCALS");
     check(formsOutput == QStringLiteral(R"ERB({LOCAL} %LOCALS% C:\temp\name \ yes \)ERB"),
           "FORMS keeps FORM escapes and conditional syntax while protecting ordinary backslashes");
+    const QString conditional = QStringLiteral(R"ERB(\@ LOCAL % 2 ? A\\@;%1 ? "x" # "y"%,{1 + 1} # no \@)ERB");
+    storage.setLocalStr(0, conditional);
+    runForms("PRINTFORMS LOCALS");
+    const QString expectedConditional = QStringLiteral(R"ERB(A\@;x,2)ERB");
+    check(formsOutput == expectedConditional, "runtime FORMS preserves escaped YenAt and inner separators");
+    runForms(QStringLiteral("PRINTFORM ") + conditional);
+    check(formsOutput == expectedConditional, "loaded PRINTFORM and runtime FORMS share conditional syntax");
+    ParseDiagnostics conditionalDiagnostics;
+    const auto noElse = table.runtimeForm(QStringLiteral(R"ERB(\@ 0 ? yes \@)ERB"), conditionalDiagnostics);
+    const auto warnings = conditionalDiagnostics.all();
+    check(noElse && evaluator.evaluate(*noElse, &storage).toString().isEmpty()
+          && warnings.size() == 1 && warnings.first().code == QLatin1String(DiagCode::kFormMissingElse)
+          && warnings.first().effect == DiagEffect::ReportOnly,
+          "runtime FORM with no false branch yields empty text and one structured warning");
     storage.setLocalStr(0, "{LOCAL}\n{LOCAL++}");
     runForms("PRINTFORMS LOCALS");
     check(formsOutput == "11" && storage.getLocalInt(0) == 11, "runtime FORM ends at the first newline");

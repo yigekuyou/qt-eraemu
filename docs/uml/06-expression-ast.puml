@@ -68,6 +68,7 @@ package "GameData/ast" {
     + buildScriptAst(name, lines) : BuiltScript
     + lineAt(script, line) : LogicalLine*
     + runtimeExpression(text, diagnostics) : QSharedPointer<ExpressionNode>
+    + runtimeForm(text, diagnostics) : QSharedPointer<ExpressionNode>
     + runtimeVariableReference(text) : QSharedPointer<ExpressionNode>
     + runtimeCommand(text, diagnostics) : LogicalLine
   }
@@ -110,7 +111,12 @@ end note
 note left of EraParseTable
   共享编译契约的唯一责任在本图：
   loadpass::parseScopedExpression(ctx, text, scope, quiet, foldConstants)
-  统一词法/语法、变量定型、函数绑定和 PrintTemplateCompiler::prepare。
+  负责装载收尾及运行时的变量定型、函数绑定和 PrintTemplateCompiler::prepare。
+  loadpass::parseExpressionSource 是声明初值、AST 工作线程和 parseScopedExpression
+  共用的语法入口。调用者提供可见声明，ExpressionParser 统一归约。
+  StrFormParser 负责 FORM 边界，词法器、宏预处理和参数扫描共用这套边界。
+  条件部分按表达式读取，分支按 FORM 文本读取。后处理遍历执行 AST；缺失 AST 时
+  由同一 FORM 解析器归约可供诊断的子表达式。
   loadpass::bindExpressionFunctions(const LoadContext&, ExpressionNode&)
   对单树自底向上绑定：用户/内置/扩展函数身份、返回类型、实参数量/类型、
   REF 实参标志与未知函数错误；装载收尾和动态解析均调用它。
@@ -119,6 +125,8 @@ note left of EraParseTable
   EraParseTable::runtimeExpression 先完整解析表达式，再作为表达式行
   委托 loadpass::validateLines，复用装载的名字、作用域和类型校验；
   字符串外的分号/多余 token 不可被行注释截断而绕过完整解析。
+  EraParseTable::runtimeForm 将 PRINTFORMS 得到的字符串编译为 FORM AST，
+  交由同一逐行校验入口检查后再求值。
   EraParseTable::runtimeVariableReference 供 GETVAR 族保留变量项身份，
   不折叠 CONST，以保留变量项身份；缓存只复用编译结果，不缓存求值结果。
   EraParseTable::runtimeCommand 通过 AstBuilder::build 编译单行，

@@ -23,8 +23,7 @@
 #include <QCoreApplication>
 #include "era_parse_table.h"
 #include "GameData/file_system_io.h"   // FileSystem::resolvePathCase（加载前还原真实大小写）
-#include "ast/expression_lexer.h"
-#include "ast/expression_parser.h"
+#include "load_passes.h"
 #include "ast/function_types.h"
 #include "ast/strform_parser.h"
 #include "constant_table.h"
@@ -472,70 +471,12 @@ QSharedPointer<ExpressionNode> ErbLoader::resolveExpr(
     const QString& expr, const FunctionTypes& types,
     bool quiet, const LoadTimeVarTypes* varTypes, const QString& scope,
     bool ignoreTripleSymbols, bool foldConstants) const {
-    const QString key = expr.trimmed();
-    if (key.isEmpty()) return nullptr;
-
-
-    ExpressionLexer lexer;
-    const QList<ExpressionToken> tokens = lexer.tokenize(key, 1);
-    if (tokens.isEmpty()) return nullptr;
-
-    ExpressionParser parser;
-    parser.setIgnoreTripleSymbols(ignoreTripleSymbols);
-    parser.setQuiet(quiet);   // 赋值右值的临时解析：不刷「表达式语法错误」
-    // 只回答「用户自定义函数」——即为本文件里声明过 #FUNCTION/#FUNCTIONS 的 @label
-    // 提供返回类型。未命中一律 Unknown，让 ExpressionParser 走内置函数目录
-    // （kBuiltinFunctions）：resolveFunctionCall 只有在提供者给出「已知类型」时才
-    // 把调用当用户函数，若此处把内置函数的返回类型也报出来，内置调用会被误判成
-    // 用户函数 —— 装载期的 StrForm 特化（`STRFORM("<FORM 文本>")` 在解析期换成
-    // StrFormNode）就永远不会命中，于是 `STRFORM("{123,5,RIGHT}")` 只能交给
-    // 普通字符串实参处理，拿不到装载期拆好的插值/宽度部件。
-    // 非内置名同样返回 Unknown（markLoadComplete 的 resolveFunctionNodes 会按宽容语义重绑）。
-    parser.setFunctionTypeProvider([&types](const QString& name) -> OperandType {
-        const auto fit = types.constFind(name.toUpper());
-        return fit == types.constEnd() ? OperandType::Unknown : fit.value();
-    });
-    // 用户变量类型：优先查**已登记**的变量表（「先登记 #DIM/#DIMS 再构造 AST」
-    // 之后它是完整的，含函数私有作用域），查不到再退回预扫描类型表；
-    // 仍未命中一律 Unknown，交给系统变量表兜底（parseVariable 里的
-    // systemVariableTypeDyn）。
-    parser.setVariableTypeProvider([this, varTypes, scope](const QString& name) -> OperandType {
-        if (m_parseTable) {
-            const OperandType t = m_parseTable->variableTable().typeOf(name, scope);
-            if (t != OperandType::Unknown) return t;
-        }
-        return varTypes ? varTypes->typeOf(name, scope) : OperandType::Unknown;
-    });
-    // 格式化串：@"..." / \@...#...\@（内部表达式继续使用同一函数/变量类型表）
-    // **foldConstants 必须透传**：FORM 里的插值表达式（`@"{颜色_赤}"`）与收尾
-    // （loadpass::expressionAstInScope 的 form provider）一样要把 `#DIM CONST`
-    // 折成字面量 —— 否则「成品 AST」在构建期与收尾两个答案（FL3.8 的
-    // `'= @"…{颜色_赤}…"` 共 1113 行就是这么分叉的）。
-    const AstResolver self = [this, &types, varTypes, &scope, ignoreTripleSymbols, foldConstants](const QString& e) {
-        return resolveExpr(e, types, /*quiet=*/false, varTypes, scope, ignoreTripleSymbols, foldConstants);
-    };
-    parser.setFormProvider([self, ignoreTripleSymbols](const QString& text, bool yenAt) -> QSharedPointer<ExpressionNode> {
-        if (yenAt) return StrFormParser::parseYenAt(text, self, ignoreTripleSymbols);
-        return StrFormParser::parse(text, self, ignoreTripleSymbols);
-    });
-    // 常量名下标：CFLAG:ARG:現在位置（对齐 C# ConstantData.isDefined）
-    if (m_constantTable) {
-        const ConstantTable* ct = m_constantTable;
-        parser.setConstantNameProvider([ct](const QString& var, const QString& name, int position, int count) {
-            return ct->indexForVariable(var, name, position, count) >= 0;
-        });
-    }
-    // `#DIM CONST NAME = value`：与收尾流水线同一份折叠实现（唯一查值入口
-    // VariableTable::constantValue）。声明预登记在 AST 构建之前结算，因此
-    // 此刻常数（含函数私有常数）已经就绪，与收尾重解析的答案相同。
-    if (foldConstants && m_parseTable) {
-        const VariableTable* vt = &m_parseTable->variableTable();
-        parser.setConstantValueProvider([vt, scope](const QString& name) -> QVariant {
-            return vt->constantValue(name, scope);
-        });
-    }
-    QSharedPointer<ExpressionNode> ast = parser.parse(tokens);
-    return ast;
+    return loadpass::parseExpressionSource(expr.trimmed(), scope,
+        m_parseTable ? &m_parseTable->variableTable() : nullptr, m_constantTable,
+        [&types](const QString& name) { return types.value(name.toUpper(), OperandType::Unknown); },
+        [varTypes, &scope](const QString& name) {
+            return varTypes ? varTypes->typeOf(name, scope) : OperandType::Unknown;
+        }, quiet, ignoreTripleSymbols, foldConstants);
 }
 
 // ---------------------------------------------------------------------------
@@ -636,33 +577,24 @@ bool ErbLoader::preRegisterDeclarations(const QStringList& files,
 // ---------------------------------------------------------------------------
 // 预扫描：函数返回类型（#FUNCTION → Int，#FUNCTIONS → Str）
 // ---------------------------------------------------------------------------
-ErbLoader::FunctionTypes ErbLoader::scanFunctionTypes(const QString& content) const {
+ErbLoader::FunctionTypes ErbLoader::scanFunctionTypes(const ErbPreprocessed& lines) const {
     FunctionTypes types;
-    const QStringList lines = content.split(QLatin1Char('\n'));
     for (int i = 0; i < lines.size(); ++i) {
-        const QString trimmed = lines.at(i).trimmed();
+        const QString trimmed = lines.textAt(i).trimmed();
         if (!trimmed.startsWith(QLatin1Char('@'))) continue;
-
-        QString label = trimmed.mid(1);
-        const int paren = label.indexOf(QLatin1Char('('));
-        if (paren > 0) label = label.left(paren);
-        label = label.trimmed();
+        const QString labelText = StrFormParser::stripComment(trimmed.mid(1)).trimmed();
+        const QString label = labelText.left(AstBuilder::labelNameEnd(labelText)).toUpper();
         if (label.isEmpty()) continue;
 
-        // 紧随其后的 #FUNCTION / #FUNCTIONS 决定返回类型；注释/空行不结束声明区
+        OperandType returnType = OperandType::Unknown;
         for (int j = i + 1; j < lines.size(); ++j) {
-            const QString dir = lines.at(j).trimmed();
+            const QString dir = lines.textAt(j).trimmed();
             if (dir.isEmpty() || dir.startsWith(QLatin1Char(';'))) continue;
             if (!dir.startsWith(QLatin1Char('#'))) break;
-            const QString upper = dir.toUpper();
-            if (upper.startsWith(QLatin1String("#FUNCTIONS"))) {
-                types.insert(label.toUpper(), OperandType::Str);
-            } else if (upper.startsWith(QLatin1String("#FUNCTIONF"))) {
-                types.insert(label.toUpper(), OperandType::Float);
-            } else if (upper.startsWith(QLatin1String("#FUNCTION"))) {
-                types.insert(label.toUpper(), OperandType::Int);
-            }
+            const auto type = loadpass::methodDirectiveType(dir.toUpper());
+            if (isKnown(type) && (!isKnown(returnType) || type != OperandType::Int)) returnType = type;
         }
+        if (isKnown(returnType) && !types.contains(label)) types.insert(label, returnType);
     }
     return types;
 }
@@ -983,10 +915,10 @@ bool ErbLoader::loadDirectory(const QString& dirPath, int depth) {
                 // 头文件在宏表阶段已经读过这份字节：直接复用（同一个文件不读第二次）。
                 const auto pre = headerText.constFind(f);
                 const QString content = pre != headerText.constEnd() ? pre.value() : readFileContent(f);
-                scan.functionTypes = scanFunctionTypes(content);
                 scan.file = scanFileDeclarations(content, headerSet.contains(f),
                                                  scriptNameFor(dirPath, f), f, m_preprocessor,
                                                  &scan.varTypes);
+                if (!headerSet.contains(f)) scan.functionTypes = scanFunctionTypes(scan.file.pre);
                 return scan;
             });
         scanned.reserve(s2.size());
@@ -1155,13 +1087,13 @@ ErbLoader::LoadPrep ErbLoader::prepareLoad(const QString& dirPath, int depth) co
             if (failed.fetch_add(1, std::memory_order_relaxed) < kMaxReadFailureLogs)
                 qWarning() << QCoreApplication::translate("LoadWarnings", "[load] ERB/ERH 读取失败，已跳过:") << f;
         }
-        scan.functionTypes = scanFunctionTypes(content);
         // 预处理一次 + 声明扫描一次：类型快照、预登记、构建、loadScript 共用这一份。
         // 预处理的行随 scan.file 常驻到分块解析期（不再在构建期重新预处理）；
         // 原文在本次工作项结束时就释放（它的两份用途都已在上面用完）。
         scan.file = scanFileDeclarations(content, headerSet.contains(f),
                                          scriptNameFor(dirPath, f), f, scanPP,
                                          &scan.varTypes);
+        if (!headerSet.contains(f)) scan.functionTypes = scanFunctionTypes(scan.file.pre);
         bumpLoadStage(1);
         return scan;
     };

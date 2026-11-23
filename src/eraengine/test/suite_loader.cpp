@@ -2775,6 +2775,17 @@ int run_load_contracts(int argc, char* argv[]) {
 
     {
         ErbPreprocessor pp;
+        pp.setMacroTable(ErbPreprocessor::collectMacroTable("#DEFINE FORM_MAC 7\n"));
+        const auto expanded = pp.process(QStringLiteral(
+            R"ERB(PRINTFORM \@ FORM_MAC % 2 ? FORM_MAC\\@{FORM_MAC}; # FORM_MAC \@)ERB"),
+            nullptr, QStringLiteral("form-macro.ERB"));
+        check(expanded.size() == 1 && expanded.textAt(0) == QStringLiteral(
+            R"ERB(PRINTFORM \@ 7 % 2 ? FORM_MAC\\@{7}; # FORM_MAC \@)ERB"),
+            "FORM preprocessing expands only the condition and interpolation after escaped YenAt");
+    }
+
+    {
+        ErbPreprocessor pp;
         pp.setMacroTable(ErbPreprocessor::collectMacroTable("#DEFINE FIX_MACRO 42\n"));
         const auto expanded = pp.process("@MAIN\n#DIMS FIX_OUT\nFIX_OUT '= @\"{C8_UNDEFINED}\"\nRETURN\n",
                                          nullptr, "c8-undefined.ERB");

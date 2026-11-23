@@ -109,6 +109,7 @@ inline constexpr auto kPreprocess         = "preprocess";          // 预处理�
 inline constexpr auto kUnknownInstruction = "unknown-instruction"; // 未登记的指令名
 inline constexpr auto kNumericConversion  = "numeric-conversion"; // 非法或超范围整数字面量
 inline constexpr auto kExprParse          = "expr-parse";          // 表达式归约失败
+inline constexpr auto kFormMissingElse   = "form-missing-else";  // FORM conditional with implicit empty false branch
 inline constexpr auto kArgCheck           = "arg-check";           // 参数个数/类型校验
 inline constexpr auto kSharpLine          = "sharp-line";          // # 行非法位置/缺名
 inline constexpr auto kDeclError          = "decl-error";          // 变量声明错误/重复定义

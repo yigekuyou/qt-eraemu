@@ -335,7 +335,7 @@ private:
                                                bool foldConstants = false) const;
 
     // 预扫描：收集函数返回类型（#FUNCTION → Int，#FUNCTIONS → Str）
-    FunctionTypes scanFunctionTypes(const QString& content) const;
+    FunctionTypes scanFunctionTypes(const ErbPreprocessed& lines) const;
 
     // 预扫描一个文件：预处理**一次** + 声明扫描**一次**，返回这份 Scan。
     // 判据只有 declscan::scanScript 一份（.ERH 的文件级 # 行是广域；.ERB 里

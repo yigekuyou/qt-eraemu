@@ -18,35 +18,97 @@
 #include "strform_parser.h"
 #include "string_literal.h"
 
-#include <QDebug>
-#include <QCoreApplication>
+#include <QScopedValueRollback>
 
-int StrFormParser::expressionSpanEnd(const QString& text, int start) {
+namespace {
+
+bool isYenAt(const QString& text, int i) {
+    return i + 1 < text.size() && text[i] == '\\' && text[i + 1] == '@';
+}
+
+// FORM text has escapes and interpolation spans. Only the caller's own
+// delimiter can end it. Quotes and parentheses in branch text are literal.
+int formEnd(const QString& text, int from, QChar delimiter, bool yenAtEnds) {
+    for (int i = from; i < text.size(); ++i) {
+        const QChar ch = text[i];
+        if (ch == delimiter || (yenAtEnds && isYenAt(text, i))) return i;
+        if (isYenAt(text, i)) {
+            const auto span = StrFormParser::scanYenAt(text, i + 2);
+            if (span.close < 0) return -1;
+            i = span.close + 1;
+        } else if (ch == '\\') {
+            ++i;
+        } else if (ch == '%' || ch == '{') {
+            const int close = StrFormParser::interpolationEnd(text, i);
+            if (close >= 0) i = close;
+            else if (ch != '%' || i + 1 >= text.size() || text[i + 1] != '=') return -1;
+        }
+    }
+    return -1;
+}
+
+} // namespace
+
+StrFormParser::YenAtSpan StrFormParser::scanYenAt(const QString& text, int begin) {
+    YenAtSpan span;
+    // The condition is an expression: '%' is modulo here.
+    span.question = findTopLevel(text, '?', begin, -1);
+    if (span.question < 0) return span;
+    const int leftEnd = formEnd(text, span.question + 1, '#', true);
+    if (leftEnd < 0) return span;
+    if (text[leftEnd] == '#') {
+        span.sharp = leftEnd;
+        span.close = formEnd(text, leftEnd + 1, QChar(), true);
+    } else {
+        span.close = leftEnd;
+    }
+    return span;
+}
+
+int StrFormParser::expressionSpanEnd(const QString& text, int start, bool* closed) {
+    if (closed) *closed = false;
     if (start >= text.size()) return start;
     const QChar ch = text[start];
-    if (ch == '\\' && text.mid(start, 2) == QLatin1String("\\@")) {
-        const int close = text.indexOf(QLatin1String("\\@"), start + 2);
-        return close < 0 ? text.size() : close + 2;
-    }
+    const bool yenAt = isYenAt(text, start);
     const bool form = ch == '@' && start + 1 < text.size() && text[start + 1] == '"';
-    if (!form && ch != '"' && ch != '\'') return start;
-    const QChar quote = form ? QChar('"') : ch;
-    for (int i = start + (form ? 2 : 1); i < text.size(); ++i) {
-        if (text[i] == quote) return i + 1;
+    if (yenAt || form) {
+        // Span discovery can recurse before the expression parser's depth guard.
+        static thread_local int depth = 0;
+        if (depth >= 128) return text.size();
+        const QScopedValueRollback nesting(depth, depth + 1);
         if (form) {
-            if (text.mid(i, 2) == QLatin1String("\\@")) {
-                i = expressionSpanEnd(text, i) - 1;
-                continue;
-            }
-            if (text[i] == '%' || text[i] == '{') {
-                const int end = text[i] == '%' ? findPercentEnd(text, i + 1)
-                    : findTopLevel(text, '}', i + 1, -1);
-                if (end >= 0) { i = end; continue; }
-            }
+            const int end = formEnd(text, start + 2, '"', false);
+            if (closed) *closed = end >= 0;
+            return end < 0 ? text.size() : end + 1;
+        }
+        const auto span = scanYenAt(text, start + 2);
+        if (closed) *closed = span.close >= 0;
+        return span.close < 0 ? text.size() : span.close + 2;
+    }
+    if (ch != '"' && ch != '\'') return start;
+    for (int i = start + 1; i < text.size(); ++i) {
+        if (text[i] == ch) {
+            if (closed) *closed = true;
+            return i + 1;
         }
         if (text[i] == '\\') ++i;
     }
     return text.size();
+}
+
+QString StrFormParser::stripComment(const QString& text) {
+    for (int i = 0; i < text.size(); ++i) {
+        if (text[i] == ';') return text.left(i);
+        if (text[i] == '\'' && i + 1 < text.size() && text[i + 1] == '=') continue;
+        bool closed = false;
+        const int after = expressionSpanEnd(text, i, &closed);
+        if (after > i && (closed || !isYenAt(text, i))) i = after - 1;
+    }
+    return text;
+}
+
+int StrFormParser::interpolationEnd(const QString& text, int start) {
+    return findTopLevel(text, text[start] == '%' ? QChar('%') : QChar('}'), start + 1, -1);
 }
 
 bool StrFormParser::hasForm(const QString& text) {
@@ -134,29 +196,10 @@ struct PartBuilder {
 
 QSharedPointer<ExpressionNode> StrFormParser::parseYenAt(const QString& inner,
                                                          const ExprResolver& resolve, bool ignoreTripleSymbols, QString* error) {
-    // \@ cond ? left # right \@
-    const int q = findTopLevel(inner, QLatin1Char('?'), 0, -1);
-    if (q < 0) {
-        // 缺少 '?'：C# 视为错误；这里退化为普通文本串
-        return nullptr;
-    }
-    // Branches are FORM text: quotes and parentheses are literal. Only
-    // interpolation spans hide a branch separator.
-    int h = -1;
-    for (int i = q + 1; i < inner.size(); ++i) {
-        if (inner[i] == '#') { h = i; break; }
-        if (inner[i] == '%' || inner[i] == '{') {
-            const int end = inner[i] == '%' ? findPercentEnd(inner, i + 1)
-                : findTopLevel(inner, '}', i + 1, -1);
-            if (end >= 0) i = end;
-        } else if (inner[i] == '\\') ++i;
-    }
-    if (h < 0) {
-        // 对齐 C# LexicalAnalyzer.cs:1287-1293 -> StrForm.cs:103-104：
-        // `\@ cond ? left \@` 缺 `#` **只产生警告**，假值按空串处理
-        // （表达式.md 已注明这与「`#` 不能省略」的表述有出入）。
-        qWarning() << QCoreApplication::translate("ExecutionWarnings", "[parse] \\@…?…\\@ 缺少 '#'：假值按空串处理：") << inner.left(120);
-    }
+    const auto span = scanYenAt(inner, 0);
+    const int q = span.question;
+    if (q < 0) return nullptr;
+    const int h = span.sharp;
 
     const QString condText = inner.left(q).trimmed();
     QString leftText = (h >= 0) ? inner.mid(q + 1, h - q - 1) : inner.mid(q + 1);
@@ -189,7 +232,9 @@ QSharedPointer<ExpressionNode> StrFormParser::parseYenAt(const QString& inner,
     QSharedPointer<ExpressionNode> right = branch(rightText);
 
     if (!left || !right) return nullptr;
-    return QSharedPointer<IfNode>::create(cond, left, right);
+    auto node = QSharedPointer<IfNode>::create(cond, left, right);
+    node->missingFormElse = h < 0;
+    return node;
 }
 
 QSharedPointer<StrFormNode> StrFormParser::parse(const QString& text, const ExprResolver& resolve, bool ignoreTripleSymbols, QString* error) {
@@ -248,13 +293,9 @@ QSharedPointer<StrFormNode> StrFormParser::parse(const QString& text, const Expr
 
         // \@ cond ? A # B \@ —— 条件三元（对齐 C# AnalyseYenAt）
         if (ch == QLatin1Char('\\') && i + 1 < n && text.at(i + 1) == QLatin1Char('@')) {
-            int j = i + 2;
-            int end = -1;
-            while (j + 1 < n) {
-                if (text.at(j) == QLatin1Char('\\') && text.at(j + 1) == QLatin1Char('@')) { end = j; break; }
-                ++j;
-            }
-            if (end < 0) return nullptr;   // 未闭合 -> 普通文本
+            const auto span = scanYenAt(text, i + 2);
+            const int end = span.close;
+            if (end < 0) return nullptr;
             auto conditional = parseYenAt(text.mid(i + 2, end - i - 2), resolve, ignoreTripleSymbols, error);
             if (!conditional) return nullptr;
             b.addExpr(conditional);
@@ -263,7 +304,7 @@ QSharedPointer<StrFormNode> StrFormParser::parse(const QString& text, const Expr
         }
 
         if (ch == QLatin1Char('{')) {
-            const int j = findTopLevel(text, '}', i + 1, -1);
+            const int j = interpolationEnd(text, i);
             if (j < 0 || j >= n) return nullptr;   // 未闭合 -> 普通文本
             // An interpolation must be an expression at its lexical position. Do
             // not let the leading STRFORM(...) parentheses hide this brace from
@@ -281,7 +322,7 @@ QSharedPointer<StrFormNode> StrFormParser::parse(const QString& text, const Expr
                 continue;
             }
 
-            const int end = findPercentEnd(text, i + 1);
+            const int end = interpolationEnd(text, i);
             if (end < 0) return nullptr;  // Other unclosed '%' remains an error.
             if (!addExpr(text.mid(i + 1, end - i - 1), OperandType::Str)) return nullptr;
             i = end;

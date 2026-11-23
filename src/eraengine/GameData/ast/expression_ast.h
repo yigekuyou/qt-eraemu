@@ -515,6 +515,9 @@ public:
         return OperandType::Int;
     }
 
+    // A FORM conditional without '#' has an empty false branch and a warning.
+    bool missingFormElse = false;
+
     [[nodiscard]] QSharedPointer<ExpressionNode> condition() const { return m_condition; }
     [[nodiscard]] QSharedPointer<ExpressionNode> thenExpr() const { return m_thenExpr; }
     [[nodiscard]] QSharedPointer<ExpressionNode> elseExpr() const { return m_elseExpr; }

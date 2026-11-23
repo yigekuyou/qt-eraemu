@@ -98,6 +98,13 @@ struct LoadContext {
 };
 
 // ---- 表达式解析 -----------------------------------------------------------
+// Syntax frontend shared by AST workers, declaration folding and the runtime
+// interpreter. Callers supply the declarations available in their phase.
+QSharedPointer<ExpressionNode> parseExpressionSource(const QString& text, const QString& scope,
+    const VariableTable* variables, const ConstantTable* constants,
+    const std::function<OperandType(const QString&)>& functionType,
+    const std::function<OperandType(const QString&)>& fallbackVariableType,
+    bool quiet, bool ignoreTriples, bool foldConstants, bool keepFormReferences = true);
 // parseScopedExpression 是装载和动态源码共享的表达式解析/定型/函数绑定流水线
 // （expressionAst / runtimeVariableReference / runtimeCommand 均委托这里）。
 // 阶段检查（finalized 后不再编译源码）留在解析表的 forwarder 里 ——
@@ -113,6 +120,8 @@ QSharedPointer<ExpressionNode> expressionAstInScope(const LoadContext& ctx, cons
 void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast);
 // Finalized script lines and dynamic commands share semantic validation.
 void validateLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagnostics& diagnostics);
+
+OperandType methodDirectiveType(const QString& upperDirective);
 
 // 用户 @label 在式子调用里的返回类型；Unknown = 交给内置函数解析。
 OperandType userCallReturnType(const QHash<QString, UserFunctionInfo>& functions,
@@ -141,7 +150,6 @@ void finalizeLabelIndex(LoadContext& ctx);
 
 // ---- 行/声明文本工具（装载期解析与收尾共用） -------------------
 // 去掉指令行的 ';' 注释（尊重引号）；#DIM CONST X = 0 ;说明 需要它。
-QString stripDirectiveComment(const QString& text);
 
 // VARI / VARS 声明文本的解析结果（见 era_parse_table.cpp 的用法说明）。
 struct ScopedVarSpec {

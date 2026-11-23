@@ -306,8 +306,8 @@ ExpressionToken ExpressionLexer::readCurlyBracedIdentifier() {
 // @"..." —— 终止引号由「顶层」的引号决定：括号/引号内出现的 " 不算（如 @"%A+(" "*(B))%"）
 ExpressionToken ExpressionLexer::readStrFormAt() {
     const int start = m_position + 2;
-    const int after = StrFormParser::expressionSpanEnd(m_input, m_position);
-    const bool closed = after > start && m_input[after - 1] == '"';
+    bool closed = false;
+    const int after = StrFormParser::expressionSpanEnd(m_input, m_position, &closed);
     const QString value = m_input.mid(start, after - start - (closed ? 1 : 0));
     m_column += after - m_position;
     m_position = after;
@@ -319,33 +319,15 @@ ExpressionToken ExpressionLexer::readStrFormAt() {
     return ExpressionToken(closed ? TokenType::STRFORM_AT : TokenType::UNKNOWN, value, m_line, m_column);
 }
 
-// \@ cond ? A # B \@ —— 取到下一个 \@ 为止的内部文本
+// \@ cond ? A # B \@ —— 与 FORM 文本共用边界扫描
 ExpressionToken ExpressionLexer::readYenAt() {
-    m_position += 2;   // 跳过 \@
-    m_column += 2;
-
-    const int start = m_position;
-    int end = -1;
-    while (m_position + 1 < m_input.length()) {
-        if (m_input.at(m_position) == QLatin1Char('\\')
-            && m_input.at(m_position + 1) == QLatin1Char('@')) {
-            end = m_position;
-            break;
-        }
-        ++m_position;
-        ++m_column;
-    }
-
-    QString value;
-    if (end >= 0) {
-        value = m_input.mid(start, end - start);
-        m_position = end + 2;
-        m_column += 2;
-    } else {
-        value = m_input.mid(start);
-        m_position = m_input.length();
-    }
-    return ExpressionToken(end >= 0 ? TokenType::YEN_AT : TokenType::UNKNOWN, value, m_line, m_column);
+    const int start = m_position + 2;
+    bool closed = false;
+    const int after = StrFormParser::expressionSpanEnd(m_input, m_position, &closed);
+    const QString value = m_input.mid(start, after - start - (closed ? 2 : 0));
+    m_column += after - m_position;
+    m_position = after;
+    return ExpressionToken(closed ? TokenType::YEN_AT : TokenType::UNKNOWN, value, m_line, m_column);
 }
 
 

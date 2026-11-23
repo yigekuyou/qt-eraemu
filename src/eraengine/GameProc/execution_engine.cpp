@@ -2302,20 +2302,19 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
         if (!isStringValue(value)) throw std::runtime_error("PRINTFORMS requires a string expression");
 
         QString error;
-        const AstResolver resolve = [&](const QString& expression) -> QSharedPointer<ExpressionNode> {
-            if (!m_parseTable) return {};
-            ParseDiagnostics diagnostics;
-            auto ast = m_parseTable->runtimeExpression(expression, diagnostics);
-            for (const auto& diagnostic : diagnostics.all()) {
-                if (diagnostic.effect == DiagEffect::RejectLine) {
-                    error = diagnostic.message;
-                    return {};
-                }
+        ParseDiagnostics diagnostics;
+        auto form = m_parseTable
+            ? m_parseTable->runtimeForm(printFormsSource(stringText(value)), diagnostics, &error)
+            : nullptr;
+        for (const auto& diagnostic : diagnostics.all()) {
+            if (diagnostic.effect == DiagEffect::RejectLine) {
+                error = diagnostic.message;
+                form.clear();
+                break;
             }
-            return ast;
-        };
-        const auto form = StrFormParser::parse(printFormsSource(stringText(value)), resolve,
-                                               evaluator.ignoreTripleSymbols(), &error);
+            if (diagnostic.code == QLatin1String(DiagCode::kFormMissingElse))
+                qWarning().noquote() << formatLineDiagnostic(diagnostic.message, &line);
+        }
         if (!form) {
             QString message = QStringLiteral("%1: FORM expansion failed").arg(name);
             if (!error.isEmpty()) message += QStringLiteral(": ") + error;

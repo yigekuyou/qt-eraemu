@@ -670,7 +670,10 @@ QSharedPointer<ExpressionNode> cloneExpression(const QSharedPointer<ExpressionNo
     }
     case NodeKind::If: {
         const auto& n = static_cast<const IfNode&>(*node);
-        return QSharedPointer<IfNode>::create(cloneExpression(n.condition()), cloneExpression(n.thenExpr()), cloneExpression(n.elseExpr()));
+        auto copy = QSharedPointer<IfNode>::create(cloneExpression(n.condition()),
+            cloneExpression(n.thenExpr()), cloneExpression(n.elseExpr()));
+        copy->missingFormElse = n.missingFormElse;
+        return copy;
     }
     case NodeKind::StrForm: {
         const auto& form = static_cast<const StrFormNode&>(*node);

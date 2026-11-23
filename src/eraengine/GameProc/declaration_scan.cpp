@@ -27,13 +27,12 @@
 
 #include "ast/ast_builder.h"          // labelNameEnd（@标签名的唯一判据）
 #include "ast/expression_evaluator.h"
-#include "ast/expression_lexer.h"
-#include "ast/expression_parser.h"
+#include "ast/strform_parser.h"
 #include "ast/name_interner.h"        // eravar::segmentKeyText
 #include "ast/parse_diagnostic.h"
 #include "user_defined_variable_data.h"
 #include "ast/variable_table.h"
-#include "load_passes.h"              // stripDirectiveComment / parseScopedVarSpec
+#include "load_passes.h"              // shared expression parser / parseScopedVarSpec
 #include "variable_storage.h"
 
 namespace declscan {
@@ -45,11 +44,6 @@ void foldInitializers(VariableDecl& decl, const QStringList& sources, const Vari
                       const ConstantTable* constantTable) {
     if (sources.isEmpty()) return;
     const QString& scope = decl.scopeKey;
-    ExpressionLexer lexer;
-    ExpressionParser parser;
-    parser.setQuiet(true);
-    parser.setVariableTypeProvider([&](const QString& name) { return variables.typeOf(name, scope); });
-    parser.setConstantValueProvider([&](const QString& name) { return variables.constantValue(name, scope); });
     std::unique_ptr<VariableStorage> scratch;
     ExpressionEvaluator evaluator;
     evaluator.setConstantTable(constantTable);
@@ -65,7 +59,8 @@ void foldInitializers(VariableDecl& decl, const QStringList& sources, const Vari
     QObject::connect(&evaluator, &ExpressionEvaluator::evaluationError, &evaluator,
                      [&](const QString&, const QString& error) { evaluationError = error; });
     const auto fold = [&](const QString& source) -> QVariant {
-        const auto ast = parser.parse(lexer.tokenize(source));
+        const auto ast = loadpass::parseExpressionSource(source, scope, &variables, constantTable, {}, {},
+            /*quiet=*/true, /*ignoreTriples=*/false, /*foldConstants=*/true, /*keepFormReferences=*/false);
         if (!ast) fail(QCoreApplication::translate("ParseDiagnostics", "无法解析声明初值表达式"), source);
         if (ast->kind() == NodeKind::Literal) {
             const auto& literal = static_cast<const LiteralNode&>(*ast);
@@ -334,7 +329,7 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
     int i = 0;
     while (i < s.size() && !s.at(i).isSpace()) ++i;
     const QString directive = s.left(i).toUpper();
-    const QString rest = loadpass::stripDirectiveComment(s.mid(i)).trimmed();
+    const QString rest = StrFormParser::stripComment(s.mid(i)).trimmed();
 
     // 指令 -> 语义：唯一映射（classifySharpDirective，扫描器也用同一份）。
     const SharpDirective kind = classifySharpDirective(directive);
@@ -456,7 +451,7 @@ QString declarationName(const QString& rawLine) {
     if (directive != QLatin1String("DIM") && directive != QLatin1String("DIMS") && directive != QLatin1String("DIMF")
         && directive != QLatin1String("GLOBAL") && directive != QLatin1String("GLOBALS")
         && directive != QLatin1String("PRIVATE")) return {};
-    QString rest = loadpass::stripDirectiveComment(text.mid(headEnd)).trimmed();
+    QString rest = StrFormParser::stripComment(text.mid(headEnd)).trimmed();
     const auto modifier = [](const QString& token) {
         return token.compare(QLatin1String("DYNAMIC"), Qt::CaseInsensitive) == 0
             || token.compare(QLatin1String("STATIC"), Qt::CaseInsensitive) == 0

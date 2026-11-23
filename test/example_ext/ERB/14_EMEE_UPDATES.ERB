@@ -3,7 +3,7 @@
 ; 出处：test/扩展/emuera.sk.doc/docs/Changelog/README.md（Emuera.EM 的 v9–v18）
 ;   v18  HTML_STRINGLINES            ここでは幅折り返しの行数だけを見る
 ;   v16  DT_COLUMN_NAMES / DT_COLUMN_OPTIONS（DT 系 v15 起）
-;   v16  ARRAYMSORTEX の size 指定（本移植は names 配列の長さで代用）
+;   v16  ARRAYMSORTEX の size 指定
 ;   v16  MOVETEXTBOX / RESUMETEXTBOX（TEXTBOX.md）
 ;   v17  DT_COLUMN_NAMES（列名一覧）
 ;
@@ -18,7 +18,7 @@
 #DIM E14A, 4 = 4,2,3,1
 #DIM E14B = 1,2,3,4
 #DIM E14C = 5,3,1,2
-#DIMS E14L, 3 = "E14B", "E14C", "E14A"
+#DIMS E14L, 6 = "E14B", "E14C", "E14A", "", "UNDECLARED_AFTER_SENTINEL"
 #DIMS E14O, 4
 
 PRINTL == 场景14：EM/EMEE 新增方法 + 反向失败语义 ==
@@ -27,9 +27,11 @@ DRAWLINE
 ;-------------------------------------------------------------
 ; 1. HTML_STRINGLINES —— EMEE v18：按半角宽度折行后的**行数**
 ;    文档例：HTML_STRINGLINES("AB<b>CD</b>",4) = 2（粗体更宽）
-;    实测：纯文本按宽度折（ABCD/4=1、ABCDE/4=2），但 <b> 的宽度未被计入
-;    （得 1，文档 2）—— 文档差异记缺口表，本场景只断言已成立的纯文本路径。
 ;-------------------------------------------------------------
+CALL ASSERT_EQ, HTML_STRINGLINES("AB<b>CD</b>", 4), 2, "HTML_STRINGLINES：计入粗体字宽"
+FAILS += RESULT
+CALL ASSERT_EQ, HTML_STRINGLINES("<b>AB</b>", 1), 2, "HTML_STRINGLINES：窄行也能逐字折行"
+FAILS += RESULT
 CALL ASSERT_EQ, HTML_STRINGLINES("ABCD", 4), 1, "HTML_STRINGLINES：4 个半角字符 / 宽 4 = 1 行"
 FAILS += RESULT
 CALL ASSERT_EQ, HTML_STRINGLINES("ABCDE", 4), 2, "HTML_STRINGLINES：5 个字符 / 宽 4 = 2 行"
@@ -72,14 +74,19 @@ CALL ASSERT_SEQ, RESULTS:1, "name", "DT_COLUMN_NAMES：RESULTS:1 = 第二列名 
 FAILS += RESULT
 CALL ASSERT_EQ, DT_COLUMN_NAMES("e14_none"), -1, "DT_COLUMN_NAMES：表不存在 → -1（负向，文档未写，本移植口径与 LENGTH 一致）"
 FAILS += RESULT
+RESULT:0 = 123
 DT_COLUMN_OPTIONS "e14db", "name", DEFAULT, "x"
-E14N = 1
-E14N += 1
-CALL ASSERT_EQ, E14N, 2, "DT_COLUMN_OPTIONS：正常路径无返回值、不打断脚本（表不存在的情形见缺口表）"
+CALL ASSERT_EQ, RESULT:0, 123, "DT_COLUMN_OPTIONS：成功时保留 RESULT:0"
+FAILS += RESULT
+DT_COLUMN_OPTIONS "e14_none", "name", DEFAULT, "x"
+CALL ASSERT_EQ, RESULT:0, -1, "DT_COLUMN_OPTIONS：缺表时写入 -1"
+FAILS += RESULT
+DT_COLUMN_OPTIONS "e14db", "missing", DEFAULT, "x"
+CALL ASSERT_EQ, RESULT:0, 0, "DT_COLUMN_OPTIONS：缺列时写入 0"
 FAILS += RESULT
 
 ;-------------------------------------------------------------
-; 3. ARRAYMSORTEX —— EMEE v16（size 指定）／本移植靠 names 数组长度界定
+; 3. ARRAYMSORTEX —— names 列表在第一个空串处结束
 ;    语义：按第一个数组升序排，整个排列同步套用到 names 里的每个数组
 ;-------------------------------------------------------------
 E14N = ARRAYMSORTEX(E14A, E14L)
@@ -96,9 +103,13 @@ FAILS += RESULT
 
 ;-------------------------------------------------------------
 ; 4. MOVETEXTBOX —— EMEE v16；文档：戻り値 1（次の INPUT で位置/幅を変える）
-;    RESUMETEXTBOX 的签名差异见缺口表（文档无参，本移植声明 3 参）。
 ;-------------------------------------------------------------
 CALL ASSERT_EQ, MOVETEXTBOX(0, 0, 200), 1, "MOVETEXTBOX：返回 1（文档：戻り値 1）"
+FAILS += RESULT
+RESUMETEXTBOX
+CALL ASSERT_EQ, RESULT:0, 1, "RESUMETEXTBOX：无参命令写入 1"
+FAILS += RESULT
+CALL ASSERT_EQ, RESUMETEXTBOX(), 1, "RESUMETEXTBOX()：无参函数返回 1"
 FAILS += RESULT
 
 ; 断言条数守卫

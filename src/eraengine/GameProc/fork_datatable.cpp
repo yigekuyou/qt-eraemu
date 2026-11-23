@@ -1180,11 +1180,17 @@ void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& conte
             if (!isStringValue(tableName) || !isStringValue(columnName))
                 throw std::runtime_error("Data table and column names need strings");
             auto& store = ctx.storage->forkTables().objects;
-            if (!store.contains(stringText(tableName))) throw std::runtime_error("Unknown data table");
-            DTable& table = store[stringText(tableName)];
-            const int col = table.columnIndex(stringText(columnName));
-            if (col < 0) throw std::runtime_error("Unknown data table column");
-            DColumn& column = table.columns[col];
+            const auto table = store.find(stringText(tableName));
+            if (table == store.end()) {
+                writeInt(ctx.storage, QStringLiteral("RESULT"), 0, -1);
+                return true;
+            }
+            const int col = table->columnIndex(stringText(columnName));
+            if (col < 0) {
+                writeInt(ctx.storage, QStringLiteral("RESULT"), 0, 0);
+                return true;
+            }
+            DColumn& column = table->columns[col];
             for (const auto& ast : line.columnDefaults()) {
                 const auto value = evaluate(ast);
                 if ((column.type == DType::Str) != isStringValue(value))

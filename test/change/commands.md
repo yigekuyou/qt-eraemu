@@ -57,5 +57,4 @@ C# 的 `PluginManager.LoadPlugins` 使用 `Assembly.LoadFrom` 并查找 `PluginM
 
 ## DT_COLUMN_OPTIONS 返回状态
 
-`fork_datatable.cpp` 按顺序求值 `DEFAULT` 选项并写入列默认值。表或列不存在时抛出运行错误。
-成功时不写 `RESULT`。C# 参考行为另见 [DT_COLUMN_OPTIONS](../data/commands/DT_COLUMN_OPTIONS.md)。
+`fork_datatable.cpp` 按顺序求值 `DEFAULT` 选项并写入列默认值。表不存在时写入 `RESULT:0 = -1`，列不存在时写入 `RESULT:0 = 0`，这两种情况都直接返回。成功时保留 `RESULT:0`。C# 参考行为另见 [DT_COLUMN_OPTIONS](../data/commands/DT_COLUMN_OPTIONS.md)。

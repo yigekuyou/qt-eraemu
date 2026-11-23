@@ -47,7 +47,7 @@
 ;     本移植也是函数形 parse error（与文档一致，不算缺口）；
 ;   · TEXT_BGC_ON 在**任何**参数个数下都抛「TEXT_BGC_ON requires R,G,B,Alpha%」
 ;     —— 见缺口表 error 行；本场景照文档写 4 参形态，只断言「抛错后脚本继续」；
-;   · HTML_STRINGLINES / HTML_SUBSTRING 仍按等宽列折行，暂不计粗体的实际像素宽；
+;   · HTML_SUBSTRING 仍按列宽折行；HTML_STRINGLINES 的粗体折行由场景 14 验证；
 ;   · HTML_SUBSTRING 的 RESULTS:1：文档会在断行处重新补 <br>，
 ;     本移植只补开始标签；
 ;   · TOOLTIP_* / TEXT_BGC_OFF / STRICT_FONT_FALLBACK 没有 ERB 侧可读回的状态

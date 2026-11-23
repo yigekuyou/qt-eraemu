@@ -221,7 +221,7 @@ inline constexpr BuiltinFunctionSpec kBuiltinFunctions[] = {
     {"CHKDATA"             , OperandType::Int, 1, 1, "i", false, BuiltinOp::ChkData},
     {"MOUSEB"              , OperandType::Str, 0, 0, "", false, BuiltinOp::MouseButton},
     {"MOVETEXTBOX"         , OperandType::Int, 3, 3, "iii", false, BuiltinOp::MoveTextbox},
-    {"RESUMETEXTBOX"       , OperandType::Int, 3, 3, "iii", false, BuiltinOp::ResumeTextbox},
+    {"RESUMETEXTBOX"       , OperandType::Int, 0, 0, "", false, BuiltinOp::ResumeTextbox},
     {"HOTKEY_STATE_INIT"   , OperandType::Int, 1, 1, "i", false, BuiltinOp::HotkeyStateInit},
     {"HOTKEY_STATE"        , OperandType::Int, 2, 2, "ii", false, BuiltinOp::HotkeyState},
     {"ISSKIP"              , OperandType::Int, 0, 0, """", false, BuiltinOp::Isskip},

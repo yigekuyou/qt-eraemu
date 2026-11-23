@@ -44,7 +44,7 @@
 //
 // 与 C# 的已知差异（都在**度量**这一层，语义/接口一致）：
 //   · HTML_STRINGLEN 使用 Qt 字体度量像素；无 GUI 时回退到半角/全角列宽。
-//   · HTML_SUBSTRING / HTML_STRINGLINES 仍按半角/全角列宽折行。
+//   · HTML_SUBSTRING 按列宽折行，HTML_STRINGLINES 在列宽基础上计入粗体附加宽度。
 //   · `<img>` / `<shape>` 的宽度在 C# 里来自图像本身；离线求值拿不到，按**零宽**
 //     处理（只影响这两个标签参与的折行位置，不影响文本行数）。
 // ---------------------------------------------------------------------------
@@ -56,6 +56,7 @@
 #include <QGuiApplication>
 #include <QRegularExpression>
 #include <QStringList>
+#include <optional>
 
 #include "fork_extension.h"
 #include "ExtensionApi/extension_api.h"
@@ -125,7 +126,7 @@ QString htmlUnescape(const QString& input) {
 // 对齐要点（UI/Game/HtmlManager.cs:83）：
 //   · 行宽单位是列；正文按字素累计，放不下就在该字素前断行；
 //   · `<br>` 强制断行（该标签本身不留在本行、也不留给下一行 —— C# 用 `delbr` 跳过它）；
-//   · `<b>/<i>/<s>` 等样式标签只在行尾补闭合、在下一行开头补开始
+//   · `<b>/<i>/<s>` 等样式标签在行尾补闭合、在下一行开头补开始
 //     （C# 用 beginStack/endStack 保存，其余标签只入栈不入样式栈）；
 //   · 本行一个字符都放不下时返回 ["", 原串]（调用方据此停止，不会死循环）。
 // ---------------------------------------------------------------------------
@@ -134,7 +135,33 @@ struct HtmlLine {
     QString rest;    // 剩余（已补上开始标签）
 };
 
-HtmlLine htmlSubString(const QString& input, int length) {
+// Keep regular text on the column grid. Add the measured bold advance
+// difference in fractional columns, with a small allowance for equal-advance
+// fonts and runs where font metrics are unavailable.
+struct HtmlBoldWidth {
+    static constexpr int unitsPerColumn = 64;
+    static constexpr int fallback = unitsPerColumn / 8;
+    std::optional<QFontMetricsF> normal;
+    std::optional<QFontMetricsF> bold;
+    int fontSize;
+
+    HtmlBoldWidth(const QString& family, int size) : fontSize(size) {
+        if (!qobject_cast<QGuiApplication*>(QCoreApplication::instance())) return;
+        QFont font(family);
+        font.setPixelSize(fontSize);
+        normal.emplace(font);
+        font.setBold(true);
+        bold.emplace(font);
+    }
+
+    int extra(const QString& glyph) const {
+        if (!bold) return fallback;
+        const qreal delta = bold->horizontalAdvance(glyph) - normal->horizontalAdvance(glyph);
+        return delta > 0 ? qMax(1, qRound(delta * (2 * unitsPerColumn) / fontSize)) : fallback;
+    }
+};
+
+HtmlLine htmlSubString(const QString& input, int length, const HtmlBoldWidth* boldWidth = nullptr) {
     HtmlLine result;
     result.rest = input;
     if (input.isEmpty() || length <= 0) return result;
@@ -143,7 +170,8 @@ HtmlLine htmlSubString(const QString& input, int length) {
     QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, str);
     QStringList openTags;      // 仍未闭合的标签（原样保存，含属性）
     QStringList openNames;     // 对应的标签名（判断 </x> 配对只需名字）
-    int remaining = length;
+    const qint64 lineWidth = qint64(length) * HtmlBoldWidth::unitsPerColumn;
+    qint64 remaining = lineWidth;
     int pos = 0;
     int consumedEnd = -1;      // 本行在 str 中的结束位置（不含）
     bool broke = false;
@@ -188,7 +216,10 @@ HtmlLine htmlSubString(const QString& input, int length) {
         }
         boundary.setPosition(pos);
         const auto end = boundary.toNextBoundary();
-        const int width = ConsoleText::glyphColumns(QStringView(str).sliced(pos, end - pos));
+        const auto glyph = QStringView(str).sliced(pos, end - pos);
+        qint64 width = qint64(ConsoleText::glyphColumns(glyph)) * HtmlBoldWidth::unitsPerColumn;
+        if (boldWidth && width > 0 && width <= lineWidth && openNames.contains(QStringLiteral("b")))
+            width = qMin(lineWidth, width + boldWidth->extra(glyph.toString()));
         if (width > remaining) {                                 // 放不下：本行在此结束
             consumedEnd = pos;
             broke = true;
@@ -479,7 +510,9 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             QList<VariableNode> targets;
             for (int i = 0; i < names->lengths.first(); ++i) {
                 const auto item = eraarray::element(*names, {i});
-                const auto ref = resolveVariableReference(ctx, stringText(ctx.evaluateNode(&item)));
+                const QString name = stringText(ctx.evaluateNode(&item));
+                if (name.isEmpty()) break;
+                const auto ref = resolveVariableReference(ctx, name);
                 const auto target = shapedArray(ctx, static_cast<const VariableNode&>(*ref));
                 eraarray::requireArray(target);
                 targets.append(target);
@@ -627,13 +660,18 @@ void registerBasicForkExtensions(emuera::extension::Registrar& registrar)
             return true;
         });
     registrar.registerExpression(QStringLiteral("HTML_STRINGLINES"), ValueType::Int, 2, 2,
-        [](const emuera::extension::Call& call, emuera::extension::Runtime&, QVariant& out) {
+        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             QString remaining = call.arguments.at(0).value.toString();
             if (remaining.isEmpty()) { out = QVariant::fromValue<qint64>(0); return true; }
             const int length = static_cast<int>(call.arguments.at(1).value.toLongLong());
+            std::optional<HtmlBoldWidth> boldWidth;
+            if (remaining.contains(QLatin1String("<b"), Qt::CaseInsensitive)) {
+                const int size = qMax(1, runtime.fontSize ? runtime.fontSize() : 14);
+                boldWidth.emplace(runtime.consoleFontName ? runtime.consoleFontName() : QString(), size);
+            }
             qint64 lines = 0;
             while (!remaining.isEmpty()) {
-                const HtmlLine parts = htmlSubString(remaining, length);
+                const HtmlLine parts = htmlSubString(remaining, length, boldWidth ? &*boldWidth : nullptr);
                 if (parts.rest == remaining) break;
                 remaining = parts.rest;
                 ++lines;

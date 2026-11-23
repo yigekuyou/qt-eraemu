@@ -299,7 +299,7 @@ InstructionToken AstBuilder::tokenizeInstruction(QStringView name) {
         name = name.chopped(2);
     }
     QStringView rest = name;
-    if (strip(rest, QLatin1String("TINPUT"))) {
+    if (strip(rest, QLatin1String("TINPUT")) || strip(rest, QLatin1String("TONEINPUT"))) {
         token.keyword = InstructionKeyword::TimedInput;
         if (strip(rest, QLatin1String("S"))) token.add(Suffix::String);
         return rest.isEmpty() ? token : InstructionToken{};

@@ -258,9 +258,8 @@ EraEngine::EraEngine(QObject *parent)
 		// 对齐 C# EraDataState：0=OK（可载入） / 1=FILENOTFOUND（不存在）。
 		// eraMegaten 用 `CHKDATA n` + `SIF !RESULT` 判断「有存档」，因此
 		// 「存在 -> 0」是必须的（此前返回 1 语义相反）。
-		m_expressionEvaluator.setSaveExistsProvider([this](const QString& saveName) -> qint64 {
-			const qint64 idx = saveName.toLongLong();
-			return m_executionEngine.checkSaveSnapshot(idx);
+		m_expressionEvaluator.setChkDataHandler([this](qint64 index) {
+			return m_executionEngine.chkData(index);
 		});
 		// GETCOLOR / GETSTYLE：由执行引擎维护的当前颜色与样式位
 		m_expressionEvaluator.setColorProvider([this]() -> qint64 {

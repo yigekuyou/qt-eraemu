@@ -1703,11 +1703,8 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         return true;
     }
     case BuiltinOp::ChkData: {
-        // CHKDATA <存档名/号>：存档存在判定（C# CheckdataMethod）
-        // 走 EraEngine 注入的 provider（存档目录 + save{##}.sav 探测）
-        const QString saveName = S(0);
-        if (m_saveExistsProvider) { out = QVariant::fromValue<qint64>(m_saveExistsProvider(saveName)); return true; }
-        out = QVariant::fromValue<qint64>(0);
+        const qint64 index = I(0);
+        out = QVariant::fromValue<qint64>(m_chkDataHandler ? m_chkDataHandler(index) : 0);
         return true;
     }
     case BuiltinOp::InRange: {
@@ -2616,7 +2613,6 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         return true;
     }
     case BuiltinOp::ResumeTextbox: {
-        // C# ResetTextBoxPos ignores all three expressions, including side effects.
         if (m_textboxPositionHandler) m_textboxPositionHandler(true, 0, 0, 0);
         out = QVariant::fromValue<qint64>(1);
         return true;

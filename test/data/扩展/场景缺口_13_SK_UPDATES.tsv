@@ -2,9 +2,6 @@
 # 生成方式：build/src/eraengine/test_cli <最小游戏目录> --frames 0 逐条实跑（与本场景同一二进制），2026-11-23 HEAD 99d403e2
 # 列：name / kind(error|warn|semantic) / snippet(可复现的 ERB，多行用 " | " 串起) / expect(依据) / actual(实跑原文)
 # 说明：场景 13 断言的都是**失败路径的码值**（0 / -1 / -2 / RESULT:0 的 1..4）；本表只收「断言不了」与「码值不符」的部分。
-CHKDATA	error	RESULT:0 = 777 | RESULTS:0 = "before" | PRINTFORML {CHKDATA(0)} | PRINTFORML RESULT={RESULT:0} RESULTS=[%RESULTS:0%]	CHKDATA.md：「`saveID` の情報を `RESULT:0` と `RESULTS:0` に代入します」—— 式中関数形でも RESULT:0 に 0..4 が入るはず	实测：命令形 `CHKDATA 0` 正确写入 RESULT:0=1 / RESULTS:0=「ファイルが存在しません」；**式中形 `CHKDATA(0)` 只返回 1，RESULT:0 仍是 777、RESULTS:0 仍是 before**（赋值只发生在命令形）。场景 13 因此只断言命令形的 RESULT/RESULTS 与式中形的返回值
 CVARSET	semantic	CVARSET CFLAG, 10, 123 | PRINTFORML {CFLAG:10}	test/扩展/emuera.sk.doc/docs/Reference/CVARSET.md：第四引数以降で指定した登録キャラクタへ代入	本目录没有角色模板（CHARANUM=0），只能断言「不打断脚本」；要做生效性断言需要新增 CHARA CSV 夹具，会改动 CHARANUM，影响既有 12 个场景的假定，故单独记在这里
 AUDIO_PLAY	semantic	AUDIO_PLAY "sound/se_test.mp3", "se", 80, 0, 0	AUDIO_PLAY.md：成功时返回 ≥1 的句柄（0＝拒否）	无 audio.instances 能力时一律 fail-closed 返回 0（场景 13 断言的正是这个负向语义）；成功路径需要音频能力夹具，ERB 侧也读不到句柄以外的东西
 HTML_PRINT_ISLAND	semantic	HTML_PRINT_ISLAND "<div>x</div>" | HTML_PRINT_ISLAND_CLEAR	HTML_PRINT_ISLAND.md：行情报に依存しない HTML 块	ERB 侧只能验证「不阻塞、后续行照常」（场景 13 第 8 节）；island 的实际排版要 :model / --check 侧或像素比对
-TONEINPUTNF	error	PRINTFORML {TONEINPUTNF(10, 0)}	TONEINPUTNF.md：TONEINPUTNF timeLimit, defaultValue(, displayTimeRemain, timeOverMessage, allowClick) —— 带超时的 TINPUTNF	装载期 [parse error] `未定义的函数 TONEINPUTNF`，脚本在该行中止。**未实现**：TINPUTNF（无超时版）已 ok，超时版没有注册；登记表 ext_commands.tsv 的名单来源（eratw 诊断 + 名单表扩展）不含它，所以 4 个 xfail 之外还有这一条
-TONEINPUTSNF	error	PRINTFORML {TONEINPUTSNF(10, "")}	同页 TONEINPUT(S)NF 的字符串版	同 TONEINPUTNF：未注册，装载期 `未定义的函数`；文档把它与 TONEINPUTNF 放在同一页，所以提取器只按页名收到 TONEINPUTNF 一系之外

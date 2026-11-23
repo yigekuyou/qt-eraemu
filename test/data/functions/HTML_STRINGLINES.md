@@ -4,6 +4,8 @@
 - **签名**：`int HTML_STRINGLINES(str html, int 每行宽度)`
 - **文档来源**：两套中文文档（`ecd/`、`zh/`）、EE readme、本分支 EM readme 均未收录本函数（EM readme 只收录了 `HTML_STRINGLEN` 与 `HTML_SUBSTRING`）；语义完全据源码（`Runtime/Script/Statements/Function/Creator.Method.cs:666` 的 `HtmlStringLinesMethod` 与 `UI/Game/HtmlManager.cs:83` 的 `HtmlSubString`）。
 
+Qt 移植按列宽折行，并为 `<b>` 内的文字计入粗体附加宽度。`HTML_SUBSTRING` 仍按普通列宽切分。
+
 ## 语义
 
 把 `html` 按给定行宽反复切分（调用 `HTML_SUBSTRING` 所用的同一个 `HtmlManager.HtmlSubString`），统计它一共会被折成多少行，作为 `HTML_STRINGLEN` 的「行数版」补充。`<br>` 也计为一次换行（`HtmlSubString` 遇到 `<br>` 即在此处断开）。

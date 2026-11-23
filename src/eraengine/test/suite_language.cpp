@@ -3410,7 +3410,7 @@ RETURN
         // 回归点：FINDCHARA 仍是「检索角色变量」，不受上面改动影响
         check(cnum("FINDCHARA(NAME, \"X\")") == -1, "FINDCHARA 仍按变量检索（无匹配 -> -1）");
     }
-    // C# move/resume are functions, both require three integer arguments.
+    // MOVETEXTBOX takes coordinates, RESUMETEXTBOX only restores the textbox.
     {
         ExpressionEvaluator input;
         bool resume = false;
@@ -3430,10 +3430,10 @@ RETURN
         check(call("MOVETEXTBOX(12, 34, 120)").toLongLong() == 1
                   && !resume && rect == QList<int>({12, 34, 120}) && calls == 1,
               "MOVETEXTBOX forwards all coordinates and returns 1");
-        check(call("RESUMETEXTBOX(1/0, 1/0, 1/0)").toLongLong() == 1 && resume && calls == 2,
-              "RESUMETEXTBOX ignores argument values including side effects/errors");
+        check(call("RESUMETEXTBOX()").toLongLong() == 1 && resume && calls == 2,
+              "RESUMETEXTBOX accepts no arguments and restores the textbox");
         check(!call("MOVETEXTBOX(0, 0)").isValid(), "MOVETEXTBOX requires all three arguments");
-        check(!call("RESUMETEXTBOX(0, 0)").isValid(), "RESUMETEXTBOX requires all three arguments");
+        check(!call("RESUMETEXTBOX(0, 0, 0)").isValid(), "RESUMETEXTBOX rejects the MOVETEXTBOX signature");
         check(!call("MOVETEXTBOX(0, 0, \"120\")").isValid(), "MOVETEXTBOX requires integer width");
         check(!call("MOUSEB(0)").isValid(), "MOUSEB takes no arguments");
     }

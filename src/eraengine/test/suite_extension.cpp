@@ -848,6 +848,14 @@ int run_extension_registry(int argc, char* argv[]) {
         engine.extensionContext().runtimeError = [&extensionError](const QString& message) {
             extensionError = message;
         };
+        check(execute("DT_COLUMN_OPTIONS \"no-table\", \"number\", DEFAULT = LOCAL++")
+                  && storage.getSystemVariable(QStringLiteral("RESULT"), 0) == -1
+                  && storage.getLocalInt(0) == 4 && extensionError.isEmpty(),
+              "missing table sets RESULT to -1 and skips DEFAULT expressions");
+        check(execute("DT_COLUMN_OPTIONS \"ast-table\", \"no-column\", DEFAULT = LOCAL++")
+                  && storage.getSystemVariable(QStringLiteral("RESULT"), 0) == 0
+                  && storage.getLocalInt(0) == 4 && extensionError.isEmpty(),
+              "missing column sets RESULT to 0 and skips DEFAULT expressions");
         check(execute("DT_COLUMN_OPTIONS \"ast-table\", \"number\", DEFAULT = \"string\"")
                   && extensionError.contains(QStringLiteral("type mismatch")),
               "DEFAULT type mismatch reports execution error");
@@ -1558,6 +1566,14 @@ TINPUTNF 10, 4, 0, ""
 ASSERT RESULT == 4
 TINPUTSNF 10, "timeout", 0, ""
 ASSERT RESULTS == "timeout"
+TONEINPUTNF 10, 42, 0, ""
+ASSERT RESULT == 42
+TONEINPUTSNF 10, "timeout", 0, ""
+ASSERT RESULTS == "timeout"
+TONEINPUTNF 1000, -1, 0, ""
+ASSERT RESULT == 7
+TONEINPUTSNF 1000, "wrong", 0, ""
+ASSERT RESULTS == "w"
 SEQUENCEINPUT @"\e\n42\nword"
 ASSERT RESULT == 0
 PRINTWNF ready
@@ -1597,6 +1613,8 @@ FORCEWAIT
     QEventLoop loop;
     QStringList requests;
     int stringRequests = 0;
+    int oneIntRequests = 0;
+    int oneStringRequests = 0;
     int skipStarts = 0;
     QObject::connect(console, &ConsoleBackend::sequenceSkipChanged, &loop, [&](bool skipping) {
         if (skipping) ++skipStarts;
@@ -1614,6 +1632,10 @@ FORCEWAIT
                     console->submitTextboxText(QStringLiteral(R"((textbox\n)*2)"));
                 });
             }
+        } else if (kind == QLatin1String("TONEINPUT") && ++oneIntRequests == 2) {
+            QTimer::singleShot(0, console, [console] { console->submitTextboxText(QStringLiteral("78")); });
+        } else if (kind == QLatin1String("TONEINPUTS") && ++oneStringRequests == 2) {
+            QTimer::singleShot(0, console, [console] { console->submitTextboxText(QStringLiteral("word")); });
         } else if (kind == QLatin1String("FORCEWAIT")) {
             loop.quit();
         }
@@ -1621,7 +1643,8 @@ FORCEWAIT
     game.runSystem();
     QTimer::singleShot(2500, &loop, &QEventLoop::quit);
     loop.exec();
-    const QStringList expected{"TINPUT+NF", "TINPUTS+NF", "ANYKEY+NF", "TINPUT+NF",
+    const QStringList expected{"TINPUT+NF", "TINPUTS+NF", "TONEINPUT+NF", "TONEINPUTS+NF",
+                               "TONEINPUT+NF", "TONEINPUTS+NF", "ANYKEY+NF", "TINPUT+NF",
                                "TINPUTS+NF", "INPUT", "INPUT", "INPUT", "INPUTS", "INPUTS",
                                "INPUTS", "INPUTS", "FORCEWAIT"};
     if (!game.hasError() && requests == expected && skipStarts == 1) return true;

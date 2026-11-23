@@ -6,6 +6,8 @@
 - **签名**：`int RESUMETEXTBOX(int X偏移, int Y偏移, int 宽度)`
 - **文档来源**：两套中文文档（`ecd/`、`zh/`）、EE readme、EM readme 均未收录本函数；同族 `GETTEXTBOX`/`SETTEXTBOX` 的既有文档（`test/data/commands/GETTEXTBOX.md`）提到 EM+EE 在线文档的 TEXTBOX 页把 `MOVETEXTBOX`/`RESUMETEXTBOX` 与之同页收录，但该页不在本仓库提取材料中。本文语义据源码（`Runtime/Script/Statements/Function/Creator.Method.cs:1969` 的 `MoveTextBoxMethod`（`resume = true` 分支）与 `UI/Framework/Forms/MainWindow.cs:188` 的 `ResetTextBoxPos`）。
 
+Qt 移植按 `TEXTBOX.md` 接受无参命令 `RESUMETEXTBOX` 和无参式中函数 `RESUMETEXTBOX()`。以下三参签名及示例描述的是 C# 参考实现。
+
 ## 语义
 
 把输入框（文本框）恢复为**记入 `textBoxInfo` 的当前位置/尺寸**，并把文本位置状态重置为「未变更」。它是 `MOVETEXTBOX` 的逆操作。

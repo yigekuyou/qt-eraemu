@@ -2669,6 +2669,16 @@ int ExecutionEngine::checkSaveSnapshot(qint64 index) const {
     return 0;
 }
 
+int ExecutionEngine::chkData(qint64 index) {
+    const int state = checkSaveSnapshot(index);
+    if (m_storage) {
+        m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, state);
+        m_storage->setGlobalStr1D(QStringLiteral("RESULTS"), 0,
+            state == 0 ? QStringLiteral("ＯＫ") : QStringLiteral("ファイルが存在しません"), eravar::kGlobalScope);
+    }
+    return state;
+}
+
 bool ExecutionEngine::loadSaveSnapshot(qint64 index) {
     if(!m_storage || checkSaveSnapshot(index)!=0) return false;
     const auto& snapshot=m_saveSnapshots.value(index);
@@ -2866,14 +2876,7 @@ void ExecutionEngine::handleChkData(const LogicalLine& line)
     const Operand& op = operands.isEmpty() ? Operand() : operands.first();
     const qint64 idx = op.ast ? ev.evaluate(*op.ast, m_storage, m_gameBaseData, m_activeScope).toLongLong()
                               : evaluateOperand(ev, op, m_storage, m_gameBaseData, m_activeScope).toLongLong();
-    const bool exists = checkSaveSnapshot(idx) == 0;
-    // 对齐 C# CheckdataMethod：RESULT = EraDataState（0=OK / 1=FILENOTFOUND），
-    // RESULTS = 状态说明文本。
-    if (m_storage) {
-        m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, checkSaveSnapshot(idx));
-        m_storage->setGlobalStr1D(QStringLiteral("RESULTS"), 0,
-            exists ? QStringLiteral("ＯＫ") : QStringLiteral("ファイルが存在しません"), eravar::kGlobalScope);
-    }
+    const bool exists = chkData(idx) == 0;
     qDebug() << "[save] CHKDATA" << idx << (exists ? "存在" : "不存在")
              << "行" << line.position.toString();
 }

@@ -7,7 +7,7 @@ title 指针查询、输入框定位与 HOTKEY_STATE
 class "ExpressionEvaluator" as Eval {
   MOUSEB() : QString
   MOVETEXTBOX(x, y, width) : 1
-  RESUMETEXTBOX(...) : 1
+  RESUMETEXTBOX() : 1
   HOTKEY_STATE_INIT(size) : 0
   HOTKEY_STATE(index, value) : 0
 }

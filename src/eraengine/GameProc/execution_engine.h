@@ -104,6 +104,7 @@ public:
     bool loadSaveSnapshot(qint64 index);
     bool writeSaveSnapshot(qint64 index, const QString& description);
     int checkSaveSnapshot(qint64 index) const;
+    int chkData(qint64 index);
 
     [[nodiscard]] QString gameDataDir() const { return m_gameDataDir; }
 

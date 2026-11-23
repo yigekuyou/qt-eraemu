@@ -101,7 +101,7 @@ DoInstruction(exm, func, state):
 - 权威源码定位：`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2620`。
 - 实现证据：if (!dict.ContainsKey(key)) exm.VEvaluator.RESULT = -1;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2636`）。
 - 实现证据：if (!dt.Columns.Contains(cName)) exm.VEvaluator.RESULT = 0;（`emuera.em/Emuera/Runtime/Script/Statements/Instraction.Child.cs:2638`）。
-- 文档源码引用：`Runtime/Script/Statements/ArgumentBuilder.cs:402-496`、`Runtime/Utils/EvilMask/Lang.cs:1189`、`Runtime/Utils/EvilMask/Utils.cs:323-329`、`Runtime/Script/Process.cs:349-358`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:389`、`Runtime/Script/Statements/FunctionIdentifier.cs:434`、`Runtime/Script/Statements/Instraction.Child.cs:2620`、`Runtime/Script/Statements/Argument.cs:55`、`Runtime/Script/Statements/Function/Creator.cs:280-306`、`Runtime/Script/Statements/Variable/VariableData.cs:21`、`Runtime/Utils/EvilMask/Utils.cs:323`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:388-390`。
+- 文档源码引用：`Runtime/Utils/EvilMask/Lang.cs:1189`、`Runtime/Utils/EvilMask/Utils.cs:323-329`、`Runtime/Script/Process.cs:349-358`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:389`、`Runtime/Script/Statements/FunctionIdentifier.cs:434`、`Runtime/Script/Statements/Instraction.Child.cs:2620`、`Runtime/Script/Statements/ArgumentBuilder.cs:402-496`、`Runtime/Script/Statements/Argument.cs:55`、`Runtime/Script/Statements/Function/Creator.cs:280-306`、`Runtime/Script/Statements/Variable/VariableData.cs:21`、`Runtime/Utils/EvilMask/Utils.cs:323`、`Runtime/Script/Statements/BuiltInFunctionCode.cs:388-390`。
 <!-- AUTO:END ret -->
 
 ## 可执行示例

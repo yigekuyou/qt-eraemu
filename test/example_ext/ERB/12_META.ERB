@@ -217,15 +217,15 @@ FAILS += RESULT
 ; 8. ENUMFILES —— 匹配文件写 RESULTS，返回个数；option≠0 递归
 ;    文档：RESULTS 是「相対パス」、`..` は無効
 ;-------------------------------------------------------------
-CALL ASSERT_EQ, ENUMFILES("CSV"), 2, @"ENUMFILES(CSV)=2（GameBase.csv + _default.config，不递归）"
+CALL ASSERT_EQ, ENUMFILES("CSV"), 3, @"ENUMFILES(CSV)=3（ABL.csv + GameBase.csv + _default.config，不递归）"
 FAILS += RESULT
-CALL ASSERT_TRUE, RESULTS:0 == "CSV/GameBase.csv" || RESULTS:0 == "CSV\\GameBase.csv", @"RESULTS:0=CSV/GameBase.csv（相对游戏目录）"
+CALL ASSERT_TRUE, RESULTS:0 == "CSV/ABL.csv" || RESULTS:0 == "CSV\\ABL.csv", @"RESULTS:0=CSV/ABL.csv（相对游戏目录，字典序第一）"
 FAILS += RESULT
-CALL ASSERT_SEQ, RESULTS:1, "CSV/_default.config", @"RESULTS:1=CSV/_default.config（文件名字典序）"
+CALL ASSERT_SEQ, RESULTS:1, "CSV/GameBase.csv", @"RESULTS:1=CSV/GameBase.csv（文件名字典序）"
 FAILS += RESULT
-CALL ASSERT_EQ, ENUMFILES("CSV", "*.csv"), 1, @"ENUMFILES(CSV, *.csv)=1（pattern 过滤）"
+CALL ASSERT_EQ, ENUMFILES("CSV", "*.csv"), 2, @"ENUMFILES(CSV, *.csv)=2（ABL.csv + GameBase.csv）"
 FAILS += RESULT
-CALL ASSERT_TRUE, RESULTS:0 == "CSV/GameBase.csv" || RESULTS:0 == "CSV\\GameBase.csv", @"pattern 过滤后 RESULTS:0 仍是 GameBase.csv"
+CALL ASSERT_TRUE, RESULTS:0 == "CSV/ABL.csv" || RESULTS:0 == "CSV\\ABL.csv", @"pattern 过滤后 RESULTS:0 是 ABL.csv"
 FAILS += RESULT
 CALL ASSERT_EQ, ENUMFILES("ERB", "*.ERH"), 1, @"ENUMFILES(ERB, *.ERH)=1（只有 EXT_HEADER.ERH）"
 FAILS += RESULT

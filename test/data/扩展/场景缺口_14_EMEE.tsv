@@ -1,0 +1,9 @@
+# 场景 14（EM/EMEE 更新记录新增方法 + 反向失败语义）实测缺口 —— test/example_ext/ERB/14_EMEE_UPDATES.ERB 不断言/不符的部分
+# 生成方式：build/src/eraengine/test_cli <最小游戏目录> --frames 0 逐条实跑（与本场景同一二进制），2026-11-23 HEAD 99d403e2
+# 列：name / kind(error|warn|semantic) / snippet(可复现的 ERB，多行用 " | " 串起) / expect(依据) / actual(实跑原文)
+# 说明：场景 14 断言的是 DT_COLUMN_* 的失败码（0 / -1）与 ARRAYMSORTEX 的排列语义；本表收「断言不了」与「码值不符」的部分。
+HTML_STRINGLINES	error	PRINTFORML {HTML_STRINGLINES("AB<b>CD</b>", 4)}	HTML_STRINGLINES.md の例と「結果」块：输出 **2**（太字は普通より幅広いからです）	实测 **1**：`<b>` 内文本按普通字宽计，粗体更宽这一点没有进折行计算。纯文本路径正常（"ABCD"/4=1、"ABCDE"/4=2、""=0），场景 14 只断言这三条
+RESUMETEXTBOX	error	RESUMETEXTBOX	TEXTBOX.md：`1 RESUMETEXTBOX`（无参数）	装载期 [parse error] `RESUMETEXTBOX 参数过少（需要至少 3 个，实得 0）` —— 本移植按其声明表 `{"RESUMETEXTBOX", Int, 3, 3, "iii"}` 收 3 个 int，与 `MOVETEXTBOX xPos, yPos, width` 的签名抄串了。写 `RESUMETEXTBOX 0, 0, 0` 能跑通，但那是错签名
+ARRAYMSORTEX	error	#DIMS LIST, 4 = "A", "B", "C" | ARRAYMSORTEX IDX, LIST	ARRAYMSORTEX.md：「`size`を指定した場合、`0`または空文字列で終わる代わりに、指定サイズの配列に参照します」—— 即不指定 size 时以空串作为列表结束符	实测：names 数组长度大于名字个数时，末尾空串被当成变量名解析 → [era.error] `""不是变量`，脚本中止（指定 size 也不改变：实现按 `names->lengths.first()` 全量遍历，size 只用于排序长度）。workaround：数组长度恰好等于名字个数（场景 14 即用 `#DIMS E14L, 3`）。命令形与式中形本身都可用
+DT_COLUMN_NAMES	semantic	PRINTFORML {DT_COLUMN_NAMES("no_such_table")}	DT_COLUMN.md 未规定「表不存在」的返回值（只对 `DT_COLUMN_LENGTH` 写了 -1）	实测 -1，与 `DT_COLUMN_LENGTH` 口径一致；场景 14 按「本移植口径」断言，文档若要改口径需同步这一行
+DT_COLUMN_OPTIONS	error	DT_COLUMN_OPTIONS "no_such_table", "name", DEFAULT, "x"	DT_COLUMN.md：DT_COLUMN_OPTIONS 无返回值（命令专用），文档未规定表不存在时的行为	实测：打印 [era.error] `Unknown data table`（DT_COLUMN_OPTIONS "e14_none" …）但**脚本继续执行**——错误被当成运行期错误上报却没有中止，与同族 DT_COLUMN_LENGTH（表不存在返回 -1）口径不一致。场景 14 因此只断言正常路径，不把 era.error 留在通过输出里

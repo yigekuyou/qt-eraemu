@@ -16,9 +16,10 @@ ctest --test-dir build -R '^test_unified$' --output-on-failure         # 子任�
 
 | 路径 | 作用 |
 | --- | --- |
-| `example_ext_groups.tsv` | 场景编号/名称/文件注册表（12 项），清单的唯一事实来源 |
-| `ERB/MAIN.ERB` | 菜单与直接分派：`[0]` 顺序跑完 1..12（`EXAMPLE_EXT_ALL`），`[n]` 进 `EXAMPLE_EXT_SCENE_nn` |
+| `example_ext_groups.tsv` | 场景编号/名称/文件注册表（14 项），清单的唯一事实来源 |
+| `ERB/MAIN.ERB` | 菜单与直接分派：`[0]` 顺序跑完 1..14（`EXAMPLE_EXT_ALL`），`[n]` 进 `EXAMPLE_EXT_SCENE_nn` |
 | `ERB/NN_*.ERB` | 每个文件一个场景，入口函数 `EXAMPLE_EXT_SCENE_NN`，末尾 `CALL TEST_SUMMARY` 打「★ 全部断言通过」 |
+| `ERB/13_SK_UPDATES.ERB` / `14_EMEE_UPDATES.ERB` | 更新记录里点名的新方法 + **反向失败语义**（文档给每个失败路径规定了 0 / -1 / -2 / RESULT:0 的 1..4，逐条断言） |
 | `ERB/06_ERATW_COMMANDS.ERB` | **自动生成**（`test/扩展/gen_ext_scene.py`，源 `ext_calls.tsv`），勿手改 |
 | `ERB/EXT_HEADER.ERH` | 全局声明与场景共用的前置环境（`GETVAR` 示例假定的全局变量等） |
 | `check_ext_commands.py` | 三道闸门：清单一致性 → 场景 → sk_examples 诊断复现 |
@@ -35,8 +36,8 @@ ctest --test-dir build -R '^test_unified$' --output-on-failure         # 子任�
    `CALL EXAMPLE_EXT_SCENE_nn` 且顺序同注册表；每个场景文件恰好一个同号入口。
    口径与 `test_unified --check-groups` 对 `test/example` 的检查相同 —— 新增/删除
    场景却没改注册表或 `MAIN.ERB` 会在这里红，不会等到「少打一次 ALL PASS」才发现。
-2. **场景**：`test_cli --script 0 --frames 0 --check` 顺序跑 12 个场景，
-   「★ 全部断言通过」必须出现 13 次（12 个场景 + `EXAMPLE_EXT_ALL` 汇总），
+2. **场景**：`test_cli --script 0 --frames 0 --check` 顺序跑注册表里的 14 个场景，
+   「★ 全部断言通过」必须出现 15 次（14 个场景 + `EXAMPLE_EXT_ALL` 汇总），
    且不许有 `[FAIL]` 行。
 3. **文档示例一对一复现**：`test/扩展/run_sk_examples.py --check`，195 段原样装载，
    每条诊断与基线逐条对上（少=修复、多=回归、字句变=漂移）。`--no-doc-gate` 跳过。

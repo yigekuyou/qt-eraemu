@@ -1,0 +1,110 @@
+; 场景 14: EM/EMEE 更新记录里的新增方法（v9–v18）+ 反向失败语义
+;
+; 出处：test/扩展/emuera.sk.doc/docs/Changelog/README.md（Emuera.EM 的 v9–v18）
+;   v18  HTML_STRINGLINES            ここでは幅折り返しの行数だけを見る
+;   v16  DT_COLUMN_NAMES / DT_COLUMN_OPTIONS（DT 系 v15 起）
+;   v16  ARRAYMSORTEX の size 指定（本移植は names 配列の長さで代用）
+;   v16  MOVETEXTBOX / RESUMETEXTBOX（TEXTBOX.md）
+;   v17  DT_COLUMN_NAMES（列名一覧）
+;
+; 每一项都成对写「成功路径 + 失败路径」：文档对失败都有明确返回值
+; （DT_COLUMN_ADD 重複 0 / DT_COLUMN_LENGTH 表なし -1 / DT_COLUMN_EXIST なし 0 /
+;  DT_COLUMN_REMOVE 失敗 0 / id 列は削除不可 0），这里逐条断言不抛异常且码值对。
+;=============================================================
+@EXAMPLE_EXT_SCENE_14
+#DIM FAILS
+#DIM E14N
+#DIM E14IDX, 4
+#DIM E14A, 4 = 4,2,3,1
+#DIM E14B = 1,2,3,4
+#DIM E14C = 5,3,1,2
+#DIMS E14L, 3 = "E14B", "E14C", "E14A"
+#DIMS E14O, 4
+
+PRINTL == 场景14：EM/EMEE 新增方法 + 反向失败语义 ==
+DRAWLINE
+
+;-------------------------------------------------------------
+; 1. HTML_STRINGLINES —— EMEE v18：按半角宽度折行后的**行数**
+;    文档例：HTML_STRINGLINES("AB<b>CD</b>",4) = 2（粗体更宽）
+;    实测：纯文本按宽度折（ABCD/4=1、ABCDE/4=2），但 <b> 的宽度未被计入
+;    （得 1，文档 2）—— 文档差异记缺口表，本场景只断言已成立的纯文本路径。
+;-------------------------------------------------------------
+CALL ASSERT_EQ, HTML_STRINGLINES("ABCD", 4), 1, "HTML_STRINGLINES：4 个半角字符 / 宽 4 = 1 行"
+FAILS += RESULT
+CALL ASSERT_EQ, HTML_STRINGLINES("ABCDE", 4), 2, "HTML_STRINGLINES：5 个字符 / 宽 4 = 2 行"
+FAILS += RESULT
+CALL ASSERT_EQ, HTML_STRINGLINES("", 4), 0, "HTML_STRINGLINES：空串 → 0 行（不抛异常）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 2. DT_COLUMN_* —— EMEE v15–v17 的列操作；失败码逐条对文档
+;    ADD 重複 0 / EXIST 存在→型番号・なし→0 / LENGTH 表なし→-1 /
+;    REMOVE 成功 1・失敗 0・id 列は不可 0 / NAMES 表なし→-1
+;-------------------------------------------------------------
+DT_CREATE "e14db"
+CALL ASSERT_EQ, DT_COLUMN_ADD("e14db", "name"), 1, "DT_COLUMN_ADD：新列 → 1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_ADD("e14db", "name"), 0, "DT_COLUMN_ADD：重複列 → 0（文档明写）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_ADD("e14db", "height", "int16"), 1, "DT_COLUMN_ADD：带型别的列 → 1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_LENGTH("e14db"), 3, "DT_COLUMN_LENGTH：id + name + height = 3"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_LENGTH("e14_none"), -1, "DT_COLUMN_LENGTH：表不存在 → -1（文档明写）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_EXIST("e14db", "nope"), 0, "DT_COLUMN_EXIST：列不存在 → 0（文档明写）"
+FAILS += RESULT
+CALL ASSERT_TRUE, DT_COLUMN_EXIST("e14db", "name") > 0, "DT_COLUMN_EXIST：列存在 → 非 0（文档：返回型番号）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_REMOVE("e14db", "height"), 1, "DT_COLUMN_REMOVE：删除已有列 → 1"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_REMOVE("e14db", "height"), 0, "DT_COLUMN_REMOVE：再删同一列 → 0（失败）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_REMOVE("e14db", "id"), 0, "DT_COLUMN_REMOVE：id 列不可删 → 0（文档注意项）"
+FAILS += RESULT
+E14N = DT_COLUMN_NAMES("e14db")
+CALL ASSERT_EQ, E14N, 2, "DT_COLUMN_NAMES：删掉 height 后剩 2 列（id/name）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "id", @"DT_COLUMN_NAMES：RESULTS:0 = 第一列名 id"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:1, "name", "DT_COLUMN_NAMES：RESULTS:1 = 第二列名 name"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_COLUMN_NAMES("e14_none"), -1, "DT_COLUMN_NAMES：表不存在 → -1（负向，文档未写，本移植口径与 LENGTH 一致）"
+FAILS += RESULT
+DT_COLUMN_OPTIONS "e14db", "name", DEFAULT, "x"
+E14N = 1
+E14N += 1
+CALL ASSERT_EQ, E14N, 2, "DT_COLUMN_OPTIONS：正常路径无返回值、不打断脚本（表不存在的情形见缺口表）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 3. ARRAYMSORTEX —— EMEE v16（size 指定）／本移植靠 names 数组长度界定
+;    语义：按第一个数组升序排，整个排列同步套用到 names 里的每个数组
+;-------------------------------------------------------------
+E14N = ARRAYMSORTEX(E14A, E14L)
+CALL ASSERT_EQ, E14N, 1, "ARRAYMSORTEX：成功返回 1（文档：戻り値 1）"
+FAILS += RESULT
+CALL ASSERT_EQ, E14A:0, 1, "ARRAYMSORTEX：基准数组升序 → E14A:0=1"
+FAILS += RESULT
+CALL ASSERT_EQ, E14A:3, 4, "ARRAYMSORTEX：基准数组升序 → E14A:3=4"
+FAILS += RESULT
+CALL ASSERT_EQ, E14B:0, 4, "ARRAYMSORTEX：E14B 跟着基准一起换位（原 E14B:3=4）"
+FAILS += RESULT
+CALL ASSERT_EQ, E14C:0, 2, "ARRAYMSORTEX：E14C 同样同步（原 E14C:2=2）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 4. MOVETEXTBOX —— EMEE v16；文档：戻り値 1（次の INPUT で位置/幅を変える）
+;    RESUMETEXTBOX 的签名差异见缺口表（文档无参，本移植声明 3 参）。
+;-------------------------------------------------------------
+CALL ASSERT_EQ, MOVETEXTBOX(0, 0, 200), 1, "MOVETEXTBOX：返回 1（文档：戻り値 1）"
+FAILS += RESULT
+
+; 断言条数守卫
+CALL ASSERT_TRUE, TEST_ASSERT_COUNT >= 20, "本场景断言条数 >= 20（下面打印实际条数）"
+FAILS += RESULT
+PRINTFORML 断言条数 TEST_ASSERT_COUNT = {TEST_ASSERT_COUNT}
+
+CALL TEST_SUMMARY, FAILS
+RETURN FAILS

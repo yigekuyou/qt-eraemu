@@ -61,7 +61,7 @@ sk_examples/*.erb ──→ run_sk_examples.py ──┬→ test/data/扩展/sk_
 | `extract_sk_docs.py` | `sk_docs.tsv` / `sk_examples/` = 文档源的提取结果 | 「文档更新了没重跑提取」红（源目录不在则 `[SKIP]`） |
 | `sync_doc_rows.py` | `ext_commands.tsv` 的 doc: 行 = `sk_docs.tsv` 推导的结果 | 「文档补登记没重跑」红 |
 | 清单一致性（`check_ext_commands.py`，`--check-groups`） | 编号 ERB 文件、`MAIN.ERB` 菜单、`CASE n → CALL EXAMPLE_EXT_SCENE_nn`、每个文件一个同号入口 全部等于 `test/example_ext/example_ext_groups.tsv` | 新增/删除场景却没改注册表或菜单红（口径同 `test_unified --check-groups`） |
-| 场景数守卫（`check_ext_commands.py`） | 注册表里的每个场景各打一次「★ 全部断言通过」，加汇总共 N+1 次（当前 13） | 少跑一个场景（比如新场景忘了接线）红 |
+| 场景数守卫（`check_ext_commands.py`） | 注册表里的每个场景各打一次「★ 全部断言通过」，加汇总共 N+1 次（当前 15） | 少跑一个场景（比如新场景忘了接线）红 |
 | `run_sk_examples.py --check` | sk_examples 195 段原样装载的诊断 = `sk_examples_diagnostics.tsv`（逐条：级别 / 行 / 列 / 原文） | 少一条=修复、多一条=回归、改字句=漂移，都要重登基线 |
 
 ## 名字表：先收集，再从文档补族
@@ -109,7 +109,7 @@ python3 test/扩展/collect_commands.py \
 - `status=ok` → 装载期不许再报；
 - 装载期冒出的名字不在表里 → 判失败（场景多写了一条，或收集脚本没跑过）。
 
-**登记表共 256 个名字，252 个 `ok`，4 个 `xfail`（`Chat` / `ModelSet` 缺宿主方法，`DISABLE_INPUT_MACRO` / `ENABLE_INPUT_MACRO` 裸写无法解析）。**
+**登记表共 256 个名字，252 个 `ok`，4 个 `xfail`（`Chat` / `ModelSet` 缺宿主方法，`DISABLE_INPUT_MACRO` / `ENABLE_INPUT_MACRO` 裸写无法解析）。另有文档有、引擎没有、登记表名单未收录的 `TONEINPUTNF` / `TONEINPUTSNF`，见场景缺口_13。**
 2026-11-23 复测（HEAD 0b700580）把 16 个 `xfail: 未实现` 翻成 `ok`：`TINPUTNF`、`TINPUTSNF`、`SEQUENCEINPUT`、`CALLSTR`、`JUMPSTR`、`TRYCALLSTR`、`TRYCCALLSTR`、`TRYCJUMPSTR`、`TRYJUMPSTR`、`GETMETHF`、`GETANIMETIMER`、`G_POLYGON_*` 四个、`SPRITECREATEFROMFILE`。
 本次校正了 13 个名字的形态：
 
@@ -261,8 +261,10 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 | 10 | `10_SQL.ERB` | `SQL_*` 25：连接、执行、参数绑定、reader 逐行、NULL、转义、XML 导入导出 | 127 条 |
 | 11 | `11_DRAW_AUDIO.ERB` | 绘制/图像/HTML/提示框/音频：可查询的返回值与文本运算（像素级差异登记缺口） | 88 条 |
 | 12 | `12_META.ERB` | 元信息/反射/控制流：`EXIST* ISDEFINED GETVAR SETVAR GETVARS ENUMFILES GETCSVNOBY*` 等 | 71 条 |
+| 13 | `13_SK_UPDATES.ERB` | **sk 更新记录**点名的新方法 + 反向失败码：`GETNUM GETTIME/GETTIMES CHKDATA GCREATEFROMFILE SPRITEDISPOSE AUDIO_PLAY/QUERY/BUS/BUS_QUERY/CTL/DUCK LINECOUNT GETKEYTRIGGERED HTML_PRINT_ISLAND BREAKBUTTON CVARSET` | 36 条（失败码逐条对文档：0 / -1 / RESULT:0 的 1..4） |
+| 14 | `14_EMEE_UPDATES.ERB` | **EM/EMEE 更新记录**（v9–v18）新增方法 + 失败码：`HTML_STRINGLINES`、`DT_COLUMN_ADD/EXIST/REMOVE/LENGTH/NAMES/OPTIONS`、`ARRAYMSORTEX`、`MOVETEXTBOX` | 25 条（ADD 重複 0 / LENGTH 表なし -1 / id 不可删 0） |
 
-场景 1–12 共 917 条断言（场景 0 汇总；2026-11-23 HEAD 2ff0bbc1 实测），跑完打印 `断言条数 TEST_ASSERT_COUNT` 与
+场景 1–14 共 1040 条断言（场景 0 汇总；2026-11-23 HEAD 99d403e2 实测），跑完打印 `断言条数 TEST_ASSERT_COUNT` 与
 `★ 全部断言通过（ALL PASS）★`；场景 6 没有断言（它只负责把名字调到引擎面前）。
 
 ## 场景 7–12：文档示例的语义补全
@@ -287,7 +289,7 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 
 | | `test/example` | `test/扩展` + `test/example_ext` |
 |---|---|---|
-| 场景数 | 32（`test/example_groups.tsv` 登记） | 12（`test/example_ext/example_ext_groups.tsv` 登记，场景 6 生成，7–12 是文档语义） |
+| 场景数 | 32（`test/example_groups.tsv` 登记） | 14（`test/example_ext/example_ext_groups.tsv` 登记，场景 6 生成，7–12 是文档语义，13–14 是更新记录新增方法与失败码） |
 | 驱动 | `test_unified` 的 `scenes` 子任务，逐场景输入 `i N` | `test_unified` 的 `example_ext` 子任务 → `check_ext_commands.py`，输入一次 `0` |
 | CSV | 完整角色/常量夹具 | 只有 `GameBase.csv` + `_default.config` |
 | 装载期诊断 | 3 条登记在案（`CLEAR` / `TRYCCJUMP` 相关） | 5 条（4 个未实现名字各一条「未识别」+ 1 条表达式无法归约） |

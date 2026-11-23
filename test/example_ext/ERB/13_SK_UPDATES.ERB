@@ -1,0 +1,167 @@
+; 场景 13: sk 更新记录里的新增方法 + 反向失败语义
+;
+; 覆盖的文档页（test/扩展/emuera.sk.doc/docs/Reference/）与出处：
+;   GETNUM.md             GETNUM                    Emuera（名字表 -> 数值）
+;   GETTIME.md            GETTIME / GETTIMES        Emuera（当前时间）
+;   CHKDATA.md            CHKDATA                   Emuera（存档可否读取）
+;   GCREATEFROMFILE.md    GCREATEFROMFILE           sk 18.0.0（resources.pak 接线的图像入口）
+;   SPRITEDISPOSE.md      SPRITEDISPOSE             Emuera
+;   AUDIO_*.md            AUDIO_PLAY / AUDIO_QUERY / AUDIO_BUS / AUDIO_BUS_QUERY /
+;                         AUDIO_CTL / AUDIO_DUCK    sk 16.6.13（EWP audio v1「ERB 内建 6 個」）
+;   LINECOUNT / GETKEYTRIGGERED / HTML_PRINT_ISLAND / BREAKBUTTON / CVARSET
+;                         文档正文点名的伪变量与命令
+;
+; 本场景的重点是**失败语义**：文档给每个失败路径规定了返回值（0 / -1 / -2 /
+; RESULT:0 的 1..4），这里逐条断言「不抛异常、返回值符合文档」，而不是只测成功路径。
+; 断言口径全部来自文档正文的「戻り値」「成功時1」「不明な handle は -1」等原句。
+;=============================================================
+@EXAMPLE_EXT_SCENE_13
+#DIM FAILS
+#DIM E13N
+#DIMS E13S
+
+PRINTL == 场景13：sk 新增方法 + 反向失败语义 ==
+DRAWLINE
+
+;-------------------------------------------------------------
+; 1. GETNUM —— 名字表 -> 数值；文档：定義されていない場合は -1
+;    夹具：CSV/ABL.csv（0,体力 / 1,気力 / 2,技巧）
+;-------------------------------------------------------------
+GETNUM ABL, "技巧"
+CALL ASSERT_EQ, RESULT:0, 2, "GETNUM 已知名字：技巧=2（ABL.csv 第 3 行）"
+FAILS += RESULT
+GETNUM ABL, "存在しない能力"
+CALL ASSERT_EQ, RESULT:0, -1, @"GETNUM 未定义名字 → RESULT:0 = -1（文档原文）"
+FAILS += RESULT
+CALL ASSERT_EQ, GETNUM(ABL, "存在しない能力"), -1, @"式中 GETNUM 未定义名字 → -1"
+FAILS += RESULT
+CALL ASSERT_EQ, GETNUM(ABL, "体力"), 0, "式中 GETNUM 已知名字：体力=0（可区分于失败 -1）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 2. GETTIME / GETTIMES —— 文档：RESULT:0 = yyyyMMddHHmmssfff（17 位），
+;    RESULTS:0 = yyyy/MM/dd HH:mm:ss（19 字符）
+;-------------------------------------------------------------
+GETTIME
+CALL ASSERT_EQ, STRLEN(TOSTR(RESULT:0)), 17, "GETTIME：RESULT:0 是 17 位时间戳（yyyyMMddHHmmssfff）"
+FAILS += RESULT
+CALL ASSERT_EQ, STRLEN(RESULTS:0), 19, "GETTIME：RESULTS:0 是 19 字符（yyyy/MM/dd HH:mm:ss）"
+FAILS += RESULT
+CALL ASSERT_EQ, SUBSTRING(RESULTS:0, 4, 1), "/", "GETTIME：RESULTS:0 第 5 字符是 /（日期分隔）"
+FAILS += RESULT
+CALL ASSERT_EQ, STRLEN(TOSTR(GETTIME())), 17, "式中 GETTIME()：同样返回 17 位整数时间戳"
+FAILS += RESULT
+CALL ASSERT_EQ, STRLEN(GETTIMES()), 19, "式中 GETTIMES()：19 字符格式化时间"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 3. CHKDATA —— 文档：RESULT:0 = 0 可读取 / 1 不存在 / 2 代码不同 /
+;    3 版本不同 / 4 其他；RESULTS:0 = 说明文字。
+;    本目录 sav/ 里没有 0 号存档，所以走「存在しない」分支。
+;-------------------------------------------------------------
+RESULT:0 = 777
+RESULTS:0 = "before"
+CHKDATA 0
+CALL ASSERT_EQ, RESULT:0, 1, @"CHKDATA 命令形：无 0 号存档 → RESULT:0 = 1（文档：指定されたファイルは存在しません）"
+FAILS += RESULT
+CALL ASSERT_TRUE, STRLEN(RESULTS:0) > 0, "CHKDATA 命令形：RESULTS:0 带说明文字（文档：エラーメッセージ）"
+FAILS += RESULT
+E13N = CHKDATA(0)
+CALL ASSERT_EQ, E13N, 1, @"式中 CHKDATA()：同样返回 1（与命令形返回值一致）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 4. GCREATEFROMFILE —— 文档：成功非 0；文件不存在 / 不是图像 / 过大 → 0；
+;    该 gID 已经有 Graphics → 什么也不做并返回 0
+;-------------------------------------------------------------
+CALL ASSERT_EQ, GCREATEFROMFILE(9, "image/不存在.png"), 0, "GCREATEFROMFILE：文件不存在 → 0"
+FAILS += RESULT
+GCREATE 7, 100, 100
+CALL ASSERT_EQ, GCREATEFROMFILE(7, "image/不存在.png"), 0, "GCREATEFROMFILE：gID 7 已 GCREATE → 什么也不做，返回 0"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 5. SPRITEDISPOSE —— 文档：廃棄に成功した場合、非0
+;-------------------------------------------------------------
+CALL ASSERT_EQ, SPRITEDISPOSE("E13_NO_SUCH"), 0, "SPRITEDISPOSE：不存在的精灵 → 0"
+FAILS += RESULT
+GCREATE 4, 100, 100
+SPRITECREATE "E13_ONE", 4
+CALL ASSERT_EQ, SPRITEDISPOSE("E13_ONE"), 1, "SPRITEDISPOSE：存在的精灵 → 非 0（实测 1）"
+FAILS += RESULT
+CALL ASSERT_EQ, SPRITEDISPOSE("E13_ONE"), 0, "SPRITEDISPOSE：第二次 → 0（已释放，与成功可区分）"
+FAILS += RESULT
+CALL ASSERT_EQ, SPRITECREATED("E13_ONE"), 0, "SPRITECREATED：释放后为 0（交叉验证）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 6. AUDIO_* —— sk 16.6.13 的 EWP audio v1 六个内建；文档给足了失败码：
+;    AUDIO_PLAY 0=拒否 / AUDIO_QUERY 不明 -1 / AUDIO_BUS 1|0|-1|-2 /
+;    AUDIO_BUS_QUERY 不明 -1 / AUDIO_CTL -1 / AUDIO_DUCK 不正 -1
+;    本场景没有 audio.instances / audio.bus 能力，故成功路径一律是 fail-closed。
+;-------------------------------------------------------------
+CALL ASSERT_EQ, AUDIO_PLAY("sound/不存在.mp3", "bgm", 100, 0, 0), 0, "AUDIO_PLAY：无 audio.instances 能力 → 0（fail-closed，文档：0＝拒否）"
+FAILS += RESULT
+CALL ASSERT_EQ, AUDIO_PLAY("sound/不存在.mp3", "master", 100, 0, 0), 0, "AUDIO_PLAY：Bus=master 不可用 → 0（文档：master は不可）"
+FAILS += RESULT
+CALL ASSERT_EQ, AUDIO_QUERY(999, 0), -1, "AUDIO_QUERY：不存在的 handle → -1（文档：不明な handle は -1）"
+FAILS += RESULT
+CALL ASSERT_EQ, AUDIO_QUERY(1, 99), -1, "AUDIO_QUERY：不存在的 field → -1"
+FAILS += RESULT
+CALL ASSERT_EQ, AUDIO_BUS("存在しないバス", 0, 100, 0), -1, "AUDIO_BUS：未知 Bus → -1（文档：1|0|-1|-2）"
+FAILS += RESULT
+CALL ASSERT_EQ, AUDIO_BUS("bgm", 0, 100, 0), 0, "AUDIO_BUS：音量已经是 100 → 0（no-op，与 1＝適用 可区分）"
+FAILS += RESULT
+CALL ASSERT_EQ, AUDIO_BUS_QUERY("bgm", 0), 100, "AUDIO_BUS_QUERY：bgm 的 VOLUME=100（默认音量）"
+FAILS += RESULT
+CALL ASSERT_EQ, AUDIO_BUS_QUERY("bgm", 99), -1, "AUDIO_BUS_QUERY：未定义 field → -1（文档：不明は -1）"
+FAILS += RESULT
+CALL ASSERT_EQ, AUDIO_CTL(999, 0, 0, 0), -1, "AUDIO_CTL：不存在的 handle → -1（文档：不明/終態/不正 -1）"
+FAILS += RESULT
+CALL ASSERT_EQ, AUDIO_DUCK("bgm", "bgm", -12), -1, "AUDIO_DUCK：source=target → -1（文档：不正）"
+FAILS += RESULT
+CALL ASSERT_EQ, AUDIO_DUCK("bgm", "master", -12), -1, "AUDIO_DUCK：target=master → -1（文档：不正）"
+FAILS += RESULT
+CALL ASSERT_EQ, AUDIO_DUCK("bgm", "se", -12), 1, "AUDIO_DUCK：bgm→se 避让成立 → 1（適用）"
+FAILS += RESULT
+CALL ASSERT_EQ, AUDIO_DUCK("bgm", "se", 0), 1, "AUDIO_DUCK：DuckDb=0 解除规则 → 1（文档：0 は無効化）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 7. LINECOUNT / GETKEYTRIGGERED —— 文档点名的伪变量与函数
+;-------------------------------------------------------------
+CALL ASSERT_TRUE, LINECOUNT > 0, "LINECOUNT：控制台当前行数 > 0（本行已打印）"
+FAILS += RESULT
+CALL ASSERT_EQ, GETKEYTRIGGERED(1), 0, "GETKEYTRIGGERED：无按键输入时 0（无输入源的一次性跑法）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 8. HTML_PRINT_ISLAND / HTML_PRINT_ISLAND_CLEAR / BREAKBUTTON
+;    文档：行情报に依存しない HTML 块；BREAKBUTTON 强制刷新按钮化。
+;    ERB 侧只能断言「不阻塞、后续行照常」。
+;-------------------------------------------------------------
+E13N = 0
+HTML_PRINT_ISLAND "<div>x</div>"
+E13N += 1
+HTML_PRINT_ISLAND_CLEAR
+E13N += 1
+BREAKBUTTON
+E13N += 1
+CALL ASSERT_EQ, E13N, 3, "HTML_PRINT_ISLAND / _CLEAR / BREAKBUTTON 三条都不打断脚本"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 9. CVARSET —— 本目录没有角色模板（CHARANUM=0），只能断言「无角色时不崩」
+;-------------------------------------------------------------
+CVARSET CFLAG, 10, 123
+E13S '= "cvarset_ok"
+CALL ASSERT_SEQ, E13S, "cvarset_ok", "CVARSET 在 CHARANUM=0 时不打断脚本（生效性见缺口表）"
+FAILS += RESULT
+
+; 断言条数守卫
+CALL ASSERT_TRUE, TEST_ASSERT_COUNT >= 30, "本场景断言条数 >= 30（下面打印实际条数）"
+FAILS += RESULT
+PRINTFORML 断言条数 TEST_ASSERT_COUNT = {TEST_ASSERT_COUNT}
+
+CALL TEST_SUMMARY, FAILS
+RETURN FAILS

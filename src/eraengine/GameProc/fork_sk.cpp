@@ -246,18 +246,24 @@ void registerMatchAll(emuera::extension::Registrar& registrar)
 
 void registerMath(emuera::extension::Registrar& registrar)
 {
-    const auto unary = [&registrar](const QString& name, double (*fn)(double)) {
+    const auto unary = [&registrar](const QString& name, double (*fn)(double), bool unitDomain = false) {
         registrar.registerExpression(name, ValueType::Int, 1, 1,
-            [fn](const Call& call, Runtime&, QVariant& out) {
-                out = numericUnary(argumentAt(call, 0).value, fn);
+            [fn, unitDomain](const Call& call, Runtime&, QVariant& out) {
+                const auto& value = argumentAt(call, 0).value;
+                if (unitDomain && !isString(value)) {
+                    const double number = value.toDouble();
+                    if (!(number >= -1.0 && number <= 1.0))
+                        throw std::runtime_error((call.name + QStringLiteral(": argument must be in [-1, 1]")).toStdString());
+                }
+                out = numericUnary(value, fn);
                 return true;
             }, {}, emuera::extension::ResultTypePolicy::NumericPromotion);
     };
     unary(QStringLiteral("SIN"), std::sin);
     unary(QStringLiteral("COS"), std::cos);
     unary(QStringLiteral("TAN"), std::tan);
-    unary(QStringLiteral("ASIN"), std::asin);
-    unary(QStringLiteral("ACOS"), std::acos);
+    unary(QStringLiteral("ASIN"), std::asin, true);
+    unary(QStringLiteral("ACOS"), std::acos, true);
     unary(QStringLiteral("ATAN"), std::atan);
     unary(QStringLiteral("FLOOR"), std::floor);
     unary(QStringLiteral("CEIL"), std::ceil);

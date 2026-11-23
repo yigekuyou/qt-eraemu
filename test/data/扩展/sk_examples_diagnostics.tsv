@@ -83,24 +83,6 @@ COS	12	parse error	20	1	无法解析的标识符"val"（未定义标识符；该
 COS	13	parse error	21	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/COS.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 COS	14	parse error	22	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/COS.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 COS	15	era.error	11	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/COS.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
-DT_COLUMN_ADD	1	parse warn	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项 (DT_COLUMN_OPTIONS "db", "age", DEFAULT, 5)
-DT_COLUMN_ADD	2	parse warn	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项 (DT_COLUMN_OPTIONS "db", "age", DEFAULT, 5)
-DT_COLUMN_ADD	3	era.error	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项
-DT_COLUMN_EXIST	1	parse warn	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项 (DT_COLUMN_OPTIONS "db", "age", DEFAULT, 5)
-DT_COLUMN_EXIST	2	parse warn	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项 (DT_COLUMN_OPTIONS "db", "age", DEFAULT, 5)
-DT_COLUMN_EXIST	3	era.error	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项
-DT_COLUMN_LENGTH	1	parse warn	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项 (DT_COLUMN_OPTIONS "db", "age", DEFAULT, 5)
-DT_COLUMN_LENGTH	2	parse warn	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项 (DT_COLUMN_OPTIONS "db", "age", DEFAULT, 5)
-DT_COLUMN_LENGTH	3	era.error	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项
-DT_COLUMN_NAMES	1	parse warn	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项 (DT_COLUMN_OPTIONS "db", "age", DEFAULT, 5)
-DT_COLUMN_NAMES	2	parse warn	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项 (DT_COLUMN_OPTIONS "db", "age", DEFAULT, 5)
-DT_COLUMN_NAMES	3	era.error	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项
-DT_COLUMN_OPTIONS	1	parse warn	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项 (DT_COLUMN_OPTIONS "db", "age", DEFAULT, 5)
-DT_COLUMN_OPTIONS	2	parse warn	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项 (DT_COLUMN_OPTIONS "db", "age", DEFAULT, 5)
-DT_COLUMN_OPTIONS	3	era.error	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项
-DT_COLUMN_REMOVE	1	parse warn	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项 (DT_COLUMN_OPTIONS "db", "age", DEFAULT, 5)
-DT_COLUMN_REMOVE	2	parse warn	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项 (DT_COLUMN_OPTIONS "db", "age", DEFAULT, 5)
-DT_COLUMN_REMOVE	3	era.error	11	1	DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项
 DT_SELECT	1	parse error	6	1	变量名 count 已被用作Emuera 的变量名
 DT_SELECT	2	parse error	7	1	变量名 i 已被用作Emuera 的变量名
 DT_SELECT	3	parse error	6	1	变量名 count 已被用作Emuera 的变量名
@@ -169,8 +151,6 @@ FLOOR	12	parse error	20	1	无法解析的标识符"val"（未定义标识符；�
 FLOOR	13	parse error	21	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/FLOOR.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 FLOOR	14	parse error	22	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/FLOOR.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 FLOOR	15	era.error	11	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/FLOOR.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
-GETDOINGFUNCTION	1	parse error	5	1	无法解析的标识符"GETDOINGFUNCTION"（未定义标识符；该行已失效）；变量 GETDOINGFUNCTION 未声明
-GETDOINGFUNCTION	2	parse error	5	1	无法解析的标识符"GETDOINGFUNCTION"（未定义标识符；该行已失效）；变量 GETDOINGFUNCTION 未声明
 GETLINEY	1	parse warn	13	1	函数声明之外使用了 # 行 (#DIM L_Y)：变量 L_Y 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
 GETLINEY	2	parse error	14	1	无法解析的标识符"L_Y"（未定义标识符；该行已失效）；该名字曾在 ERB/GETLINEY.ERB:13 被顶层 #DIM 声明过，但按 C# 语义已忽略
 GETLINEY	3	parse warn	13	1	函数声明之外使用了 # 行 (#DIM L_Y)：变量 L_Y 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签

@@ -488,16 +488,16 @@ EraEngine::EraEngine(QObject *parent)
 #endif
 			QDir root(m_gameDirectory);
 			QStringList relative;
-			for (const QString& file : files) relative.append(root.relativeFilePath(file));
+			for (const QString& file : files) relative.append(QDir::toNativeSeparators(root.relativeFilePath(file)));
 			return relative;
 		};
         extCtx.resolveScriptPath = [this](const QString& path) {
             if (erapath::resolveUnderBase(m_gameDirectory, path).isEmpty()) return QString();
             return m_fileSystem.resolveFromTree(GamePaths::isContent(path) ? path : erapath::normalize(path));
         };
-		// HTML_STRINGLEN 的像素形态（`HtmlLength`）用字号：半角 = FontSize/2 像素。
-		// 取值口径与 CLIENTWIDTH/CLIENTHEIGHT 的排版参数一致（GUI 侧的字号）。
+		// HTML_STRINGLEN measures text using the configured console font.
 		extCtx.fontSize = [this]() -> int { return m_guiManager.fontSize(); };
+		extCtx.consoleFontName = [this]() { return m_guiManager.consoleFontName(); };
         extCtx.rendering.setBitmapCacheEnabled = [this](bool on) { m_console.setBitmapCacheEnabled(on); };
         extCtx.rendering.bitmapCacheEnabled = [this]() { return m_console.bitmapCacheEnabled(); };
         extCtx.rendering.setTextBackground = [this](const QColor& color) { m_console.setTextBackground(color); };

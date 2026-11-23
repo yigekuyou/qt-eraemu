@@ -729,8 +729,8 @@ VST_DT_COLUMN_LENGTH	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_AD
 VST_DT_COLUMN_LENGTH_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：内置 id 列加自定义列共 2 列（释放后状态还原）		int:0	
 VST_DT_COLUMN_NAMES	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_COLUMN_NAMES("VMTX_DT", SMOKE_STR)\nCVTMP_S '= SMOKE_STR:0	自动生成：数据表：列名 REF 数组首项为 id		str:id	
 VST_DT_COLUMN_NAMES_RELEASED	var	call	CVTMP = DT_COLUMN_NAMES("VMTX_DT", SMOKE_STR)\nCVTMP_S '= SMOKE_STR:0\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：列名 REF 数组首项为 id（释放后状态还原）		str:id	
-VST_DT_NOCASE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "Name", "string")\nCVTMP = DT_NOCASE("VMTX_DT", 1)\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "NAME")	数据表：NOCASE 开启后通过大写列名查得 string 类型码 5		int:5	
-VST_DT_NOCASE_RELEASED	var	call	CVTMP = DT_NOCASE("VMTX_DT", 0)\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "Name")\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：NOCASE 后列名查找忽略大小写（释放后状态还原）		int:1	
+VST_DT_NOCASE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "Name", "string")\nCVTMP = DT_ROW_ADD("VMTX_DT", "Name", "Name1")\nCVTMP = DT_NOCASE("VMTX_DT", 1)\nCVTMP = DT_SELECT("VMTX_DT", "Name LIKE 'n%'")	数据表：NOCASE 开启后 LIKE 忽略大小写		int:1
+VST_DT_NOCASE_RELEASED	var	call	CVTMP = DT_NOCASE("VMTX_DT", 0)\nCVTMP = DT_SELECT("VMTX_DT", "Name LIKE 'n%'")\nCVTMP = CVTMP == 0 && DT_RELEASE("VMTX_DT") == 1	自动生成：数据表：NOCASE 开启后 LIKE 忽略大小写（释放后状态还原）		int:1
 VST_ROW_SET	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nSMOKE_FLAG:0 = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_ROW_SET("VMTX_DT", SMOKE_FLAG:0, "c0", 29)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：按行 id 更新单元格后读回新值		int:29	
 VST_ROW_SET_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：按行 id 更新单元格后读回新值（释放后状态还原）		int:0	
 VST_ROW_REMOVE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_ROW_REMOVE("VMTX_DT", CVTMP)\nCVTMP = DT_ROW_LENGTH("VMTX_DT")	自动生成：数据表：按行 id 删除后行数为 0		int:0	
@@ -741,7 +741,7 @@ VST_DT_CELL_ISNULL	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD(
 VST_DT_CELL_ISNULL_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：未写入单元格为 null（释放后状态还原）		int:1	
 VST_DT_SELECT	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 29)\nCVTMP = DT_SELECT("VMTX_DT", "c0 = 29", , LOCAL)	自动生成：数据表：筛选返回匹配行数		int:1	
 VST_DT_SELECT_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：筛选返回匹配行数（释放后状态还原）		int:1	
-VST_DT_COLUMN_OPTIONS	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nDT_COLUMN_OPTIONS "VMTX_DT", "c0", DEFAULT = 23\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：列默认值用于新行		int:23	
+VST_DT_COLUMN_OPTIONS	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nDT_COLUMN_OPTIONS "VMTX_DT", "c0", DEFAULT, 23\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：列默认值用于新行		int:23
 VST_DT_COLUMN_OPTIONS_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：列默认值用于新行（释放后状态还原）		int:1	
 VST_DT_COLUMN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "c0")	数据表：省略类型时列默认为 string，C# TypeToInt 返回 5		int:5	
 VST_DT_COLUMN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	数据表：释放后数据表不存在		int:0	
@@ -839,7 +839,7 @@ LANG_CONFIG_FILE	language	skip		配置文件.md：装载期语义；配置装载
 LANG_COMPAT_TIMELINE	language	skip		兼容性与版本.md：差异清单/版本时间线/术语表没有独立的可执行语义；提到的行为分散在 变量、表达式、语句与复合语句、内置流程 各篇，由组35 对应条目断言			
 LANG_CSHARP_DRAWING	language	skip		CSharp绘制机制.md：描述 C# 参考树的 System.Drawing/TextRenderer 绘制路径；本移植用 QML 渲染，无一一对应的可观察语义			
 LANG_CSHARP_DEFAULT_CONFIG	language	skip		CSharp默认配置.md：C# 参考树 ConfigData.setDefault 的默认值清单；移植侧由宿主 config 决定，ERB 侧不可观察			
-LANG_CSHARP_LAYOUT_HALFWIDTH_UNIT	language	call	CVTMP = HTML_STRINGLEN("A全") == 3	CSharp排版机制.md#一、量纲：C# 内部按像素排版；Qt 侧折算为半角字符宽（全角 = 2），同组 6C 的 HTML_STRINGLEN_CJK_IS_TWO_HALFWIDTH		int:1	
+LANG_CSHARP_LAYOUT_HALFWIDTH_UNIT	language	call	CVTMP = HTML_STRINGLEN("A全") == (2 * HTML_STRINGLEN("A全", 1) + GETCONFIG("フォントサイズ") - 1) / GETCONFIG("フォントサイズ")	CSharp排版机制.md#七：先量第一行像素宽，再按字号折算并向上取整		int:1
 LANG_BEGIN_UNKNOWN_KEYWORD	error	call	BEGIN NOSUCH_STATE	data/language/内置流程.md#BEGIN 与流程切换：关键字限 {SHOP,TRAIN,AFTERTRAIN,ABLUP,TURNEND,FIRST,TITLE}，否则抛 InvalidBeginArg		err:未定义	
 LANG_DOTRAIN_OUTSIDE_TRAIN	error	call	DOTRAIN 1	data/language/内置流程.md#连续调教 CALLTRAIN / DOTRAIN：只在训练流程的特定状态可用，否则抛 CanNotUseDotrainHere		err:不能在此位置执行	
 DOC_EXAMPLE_CLEARBIT_1	cmd	call	Y = 255\nCLEARBIT Y, 0, 1   ; 把 Y 的第 0、1 位清零 → Y = 252\nRESULT = Y\n;等价于 Y &= ~(1 << 0)；Y &= ~(1 << 1)	test/data/commands/CLEARBIT.md 示例 1；期望来源：文档示例		int:252	

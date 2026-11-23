@@ -61,7 +61,7 @@ struct DColumn {
     QString name;
     DType   type = DType::Str;
     bool    nullable = true;
-    QVariant defaultValue;          // DT_COLUMN_OPTIONS 的 DEFAULT=（无效 = 无默认值）
+    QVariant defaultValue;          // DT_COLUMN_OPTIONS DEFAULT（无效 = 无默认值）
     bool    implicitType = false;
 };
 
@@ -269,27 +269,27 @@ struct FilterParser {
         return true;
     }
 
-    static int compare(const DValue& a, const DValue& b) {
+    static int compare(const DValue& a, const DValue& b, bool caseSensitive) {
         if (a.kind == DValue::Str || b.kind == DValue::Str) {
             const QString as = a.kind == DValue::Str ? a.s : QString::number(a.i);
             const QString bs = b.kind == DValue::Str ? b.s : QString::number(b.i);
-            return as.compare(bs);
+            return as.compare(bs, caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive);
         }
         if (a.i < b.i) return -1;
         if (a.i > b.i) return 1;
         return 0;
     }
 
-    static bool like(const QString& value, const QString& pattern) {
+    bool like(const QString& value, const QString& pattern) const {
         QString re;
         for (const QChar c : pattern) {
             if (c == QLatin1Char('%')) re += QStringLiteral(".*");
             else if (c == QLatin1Char('_')) re += QLatin1Char('.');
             else re += QRegularExpression::escape(QString(c));
         }
-        return QRegularExpression(QLatin1Char('^') + re + QLatin1Char('$'),
-                                  QRegularExpression::DotMatchesEverythingOption)
-               .match(value).hasMatch();
+        auto options = QRegularExpression::PatternOptions(QRegularExpression::DotMatchesEverythingOption);
+        if (!table.caseSensitive) options |= QRegularExpression::CaseInsensitiveOption;
+        return QRegularExpression(QRegularExpression::anchoredPattern(re), options).match(value).hasMatch();
     }
 
     bool primary(const QList<QVariant>& row) {
@@ -321,7 +321,7 @@ struct FilterParser {
             ++pos;
             QList<DValue> list;
             if (!literalList(row, list)) return false;
-            for (const DValue& v : list) if (compare(lhs, v) == 0) return true;
+            for (const DValue& v : list) if (compare(lhs, v, table.caseSensitive) == 0) return true;
             return false;
         }
         if (op->type == FT::Name && op->text.size() <= 2
@@ -329,7 +329,7 @@ struct FilterParser {
             const QString o = op->text;
             ++pos;
             const DValue rhs = operand(row);
-            const int c = compare(lhs, rhs);
+            const int c = compare(lhs, rhs, table.caseSensitive);
             if (o == QLatin1String("="))  return c == 0;
             if (o == QLatin1String("<>")) return c != 0;
             if (o == QLatin1String("<"))  return c < 0;
@@ -407,7 +407,7 @@ bool selectRows(const DTable& table, const QString& filter, const QString& sort,
             for (const SortKey& k : keys) {
                 const int c = FilterParser::compare(
                     DValue::fromVariant(table.rows.at(a).value(k.column)),
-                    DValue::fromVariant(table.rows.at(b).value(k.column)));
+                    DValue::fromVariant(table.rows.at(b).value(k.column)), table.caseSensitive);
                 if (c != 0) return k.desc ? c > 0 : c < 0;
             }
             return false;
@@ -424,7 +424,6 @@ QString arrayNameOf(const QList<const ExpressionNode*>& nodes, int i) {
     return nodes.size() > i ? refTargetName(nodes.at(i)) : QString();
 }
 
-// 去掉一层引号（DT_COLUMN_OPTIONS 的 raw 文本解析用）
 // ---------------------------------------------------------------------------
 // 通用：把「列名 → 值」写进行（成对形态 / 数组形态共用）
 //   return: 写入个数；blk 报告错误（列不存在 / id 列 / 类型不符）

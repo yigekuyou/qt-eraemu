@@ -43,8 +43,8 @@ QString SqlProvider::qtConnectionName(const QString& name)
 
 bool SqlProvider::fail(QString* error, const QString& message)
 {
-    m_lastError = message;
-    if (error) *error = message;
+    m_lastError = message.isEmpty() ? QStringLiteral("SQL operation failed") : message;
+    if (error) *error = m_lastError;
     return false;
 }
 
@@ -72,6 +72,7 @@ QSqlDatabase SqlProvider::database(const QString& name, QString* error)
 bool SqlProvider::connect(const QString& name, const QString& connectionString, QString* error)
 {
     m_lastError.clear();
+    if (error) error->clear();
     if (name.trimmed().isEmpty()) return fail(error, QStringLiteral("SQL connection name is empty"));
     if (m_connectionNames.contains(name)) return true;
 
@@ -103,6 +104,7 @@ bool SqlProvider::connect(const QString& name, const QString& connectionString, 
 bool SqlProvider::openFileConnection(const QString& name, const QString& filePath, QString* error)
 {
     m_lastError.clear();
+    if (error) error->clear();
     const QString databasePath = sqliteDatabaseName(filePath).trimmed();
     if (databasePath.isEmpty() || databasePath == QLatin1String(":memory:"))
         return fail(error, QStringLiteral("SQL file database path is empty"));
@@ -116,9 +118,7 @@ bool SqlProvider::openFileConnection(const QString& name, const QString& filePat
         return fail(error, QStringLiteral("Cannot create SQL database directory: %1")
             .arg(parentDirectory.absolutePath()));
 
-    if (m_connectionNames.contains(name)) {
-        if (!disconnect(name, error)) return false;
-    }
+    disconnect(name);
     if (!connect(name, databasePath, error)) return false;
 
     // Opening a SQLite file creates it. Keep the explicit check here so a
@@ -128,15 +128,29 @@ bool SqlProvider::openFileConnection(const QString& name, const QString& filePat
         disconnect(name);
         return fail(error, QStringLiteral("SQLite database file was not created: %1").arg(databasePath));
     }
+    // Match SK's file opener. The synchronous setting is per connection,
+    // so apply it even when reopening an existing WAL database.
+    QString pragmaError;
+    {
+        QSqlQuery query(database(name, nullptr));
+        if (!query.exec(QStringLiteral("PRAGMA journal_mode = WAL")) ||
+            !query.exec(QStringLiteral("PRAGMA synchronous = NORMAL"))) {
+            failQuery(&pragmaError, query);
+        }
+    }
+    if (!pragmaError.isEmpty()) {
+        disconnect(name);
+        return fail(error, pragmaError);
+    }
     return true;
 }
 
 bool SqlProvider::disconnect(const QString& name, QString* error)
 {
-    const auto it = m_connectionNames.find(name);
-    if (it == m_connectionNames.end())
-        return fail(error, QStringLiteral("SQL connection is not open: %1").arg(name));
     m_lastError.clear();
+    if (error) error->clear();
+    const auto it = m_connectionNames.find(name);
+    if (it == m_connectionNames.end()) return true;
 
     const QString qtName = it.value();
     QList<int> readerIds;
@@ -375,11 +389,13 @@ bool SqlProvider::importMapXml(const QString& name, const QString& table, const 
                                QString* error)
 {
     m_lastError.clear();
+    if (error) error->clear();
+    if (!hasConnection(name)) return false;
+    QSqlDatabase db = database(name, error);
+    if (!db.isValid()) return false;
     QString xml;
     QString fileError;
     if (!readTextFile(path, xml, fileError)) return fail(error, fileError);
-    QSqlDatabase db = database(name, error);
-    if (!db.isValid()) return false;
     QSqlQuery query(db);
     if (!query.exec(QStringLiteral("CREATE TABLE IF NOT EXISTS %1 (k TEXT PRIMARY KEY, v TEXT)")
                     .arg(quotedIdentifier(table))))
@@ -419,6 +435,8 @@ bool SqlProvider::exportMapXml(const QString& name, const QString& table, const 
                                QString* error)
 {
     m_lastError.clear();
+    if (error) error->clear();
+    if (!hasConnection(name)) return false;
     QSqlDatabase db = database(name, error);
     if (!db.isValid()) return false;
     QSqlQuery query(db);
@@ -446,6 +464,10 @@ bool SqlProvider::importDataTableXml(const QString& name, const QString& table,
                                      QString* error)
 {
     m_lastError.clear();
+    if (error) error->clear();
+    if (!hasConnection(name)) return false;
+    QSqlDatabase db = database(name, error);
+    if (!db.isValid()) return false;
     QString schemaXml;
     QString dataXml;
     QString fileError;
@@ -462,8 +484,6 @@ bool SqlProvider::importDataTableXml(const QString& name, const QString& table,
         columns.append({attrs.value(QStringLiteral("name")).toString(), attrs.value(QStringLiteral("type")).toString()});
     }
     if (schema.hasError() || columns.isEmpty()) return fail(error, QStringLiteral("Invalid DataTable schema XML"));
-    QSqlDatabase db = database(name, error);
-    if (!db.isValid()) return false;
     QStringList definitions;
     for (const Column& column : columns) {
         const QString type = column.type.endsWith(QLatin1String("string"), Qt::CaseInsensitive)
@@ -510,6 +530,8 @@ bool SqlProvider::exportDataTableXml(const QString& name, const QString& table,
                                      QString* error)
 {
     m_lastError.clear();
+    if (error) error->clear();
+    if (!hasConnection(name)) return false;
     QSqlDatabase db = database(name, error);
     if (!db.isValid()) return false;
     QSqlQuery info(db);
@@ -555,6 +577,11 @@ bool SqlProvider::importXmlCustom(const QString& name, const QString& table, con
                                   QString* error)
 {
     m_lastError.clear();
+    if (error) error->clear();
+    if (!hasConnection(name)) return false;
+    QSqlDatabase db = database(name, error);
+    if (!db.isValid()) return false;
+    if (!QFileInfo(path).isFile()) return false;
     QString xml;
     QString fileError;
     if (!readTextFile(path, xml, fileError)) return fail(error, fileError);
@@ -569,8 +596,6 @@ bool SqlProvider::importXmlCustom(const QString& name, const QString& table, con
     if (columns.isEmpty()) return fail(error, QStringLiteral("XML column mappings are empty"));
     const QString rowName = rowPath.section(QLatin1Char('/'), -1);
     if (rowName.isEmpty()) return fail(error, QStringLiteral("XML row XPath is empty"));
-    QSqlDatabase db = database(name, error);
-    if (!db.isValid()) return false;
     QStringList defs;
     for (const QString& column : columns) defs.append(QStringLiteral("%1 TEXT").arg(quotedIdentifier(column)));
     QSqlQuery query(db);
@@ -603,8 +628,10 @@ bool SqlProvider::importXmlCustom(const QString& name, const QString& table, con
 
 bool SqlProvider::readerRead(int readerId, QString* error)
 {
+    m_lastError.clear();
+    if (error) error->clear();
     auto it = m_readers.find(readerId);
-    if (it == m_readers.end()) return fail(error, QStringLiteral("Unknown SQL reader: %1").arg(readerId));
+    if (it == m_readers.end()) return false;
     it->hasCurrentRow = it->query->next();
     if (!it->hasCurrentRow && it->query->lastError().isValid()) return failQuery(error, *it->query);
     return it->hasCurrentRow;
@@ -618,6 +645,8 @@ bool SqlProvider::readerIsNull(int readerId, int column, QString* error)
 
 QVariant SqlProvider::readerValue(int readerId, int column, QString* error)
 {
+    m_lastError.clear();
+    if (error) error->clear();
     const auto it = m_readers.constFind(readerId);
     if (it == m_readers.constEnd()) {
         fail(error, QStringLiteral("Unknown SQL reader: %1").arg(readerId));
@@ -636,8 +665,8 @@ QVariant SqlProvider::readerValue(int readerId, int column, QString* error)
 
 bool SqlProvider::readerClose(int readerId, QString* error)
 {
-    if (!m_readers.contains(readerId))
-        return fail(error, QStringLiteral("Unknown SQL reader: %1").arg(readerId));
+    m_lastError.clear();
+    if (error) error->clear();
     m_readers.remove(readerId);
     return true;
 }

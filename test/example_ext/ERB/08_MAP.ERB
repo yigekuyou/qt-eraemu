@@ -20,7 +20,7 @@
 ;     重复键后者覆盖、自定义分隔符、返回条数；
 ;   · MAP_MERGE 的冲突规则（同名键被 src 覆盖、槽位不变）与两侧缺表的返回值；
 ;   · MAP_REMOVEIF / MAP_FINDKEY 的全部匹配谓词（KEY_*/VAL_*）；
-;   · MAP_TOXML / MAP_FROMXML 的结构：空表 <map></map>、不做 XML 转义、
+;   · MAP_TOXML / MAP_FROMXML 的结构：空表 <map></map>、键值转义、
 ;     FROMXML 只覆写不清空、残缺 <p>（缺 <k> 或 <v>）跳过、根不是 <map> 返回 0。
 ;
 ; 判定口径：期望值取自 docs/Reference/<PAGE>.md 的「結果」块或 API 正文。
@@ -32,8 +32,7 @@
 ;   · MAP_REMOVEIF：文档「無効なモードの場合 -1 を返す」，本实现抛
 ;     Unknown MAP match mode 并中止脚本，无法在场景内断言；
 ;   · MAP_FINDKEY + "VAL_NE"（文档说不支持该模式，未说行为）：同上错误并中止；
-;   · RESETDATA 不清空 MAP：文档 MAP_MANAGE「RESETDATA をすると自動的に削除されます」，
-;     实跑 RESETDATA 后 MAP_EXIST 仍为 1、MAP_CREATE 返回 0；
+;   · RESETDATA 清空 SAVE_MAPS 条目并保留对象。该生命周期由 extension_lifetimes 独立测试覆盖。
 ;   · MAP_FROMSTRING 对空键条目 "=v" 的处理（本移植跳过，见缺口表 semantic 行）。
 @EXAMPLE_EXT_SCENE_08
 #DIM FAILS
@@ -50,8 +49,7 @@
 PRINTL == 场景8：MAP_* 文档语义补全 ==
 DRAWLINE
 
-; 幂等清理：MAP 在同一进程内不会因 RESETDATA 消失（见缺口表），所以本场景
-; 开头把用到的 e08_* 表全部释放一遍，重复运行不会因残留而让 MAP_CREATE 返回 0。
+; 幂等清理：重复运行场景前显式释放地图，本场景的表未加入 SAVE_MAPS。
 ; MAP_RELEASE 恒返回 1（MAP_MANAGE API 表），对不存在的表也安全。
 MAP_RELEASE "e08_expr"
 MAP_RELEASE "e08_lc"
@@ -412,8 +410,8 @@ FAILS += RESULT
 ; 6. MAP_TOXML / MAP_FROMXML —— MAP_SERIALIZATION.md
 ;    結果第 1 行（例：键 0,1,2 值 0,100,200）：
 ;    <map><p><k>0</k><v>0</v></p><p><k>1</k><v>100</v></p><p><k>2</k><v>200</v></p></map>
-;    无换行、无缩进；本移植（与 C# 同）**不做 XML 转义**。
-;    FROMXML 「キー・値ペアを読み取り上書きします」→ 清空重写，只覆盖同键。
+;    无换行、无缩进；键值作为文本转义。
+;    FROMXML 只覆盖同键。
 ;-------------------------------------------------------------
 PRINTL -- 6. MAP_TOXML / MAP_FROMXML --
 MAP_CREATE "e08_x1"
@@ -426,17 +424,21 @@ FAILS += RESULT
 MAP_CREATE "e08_x0"
 CALL ASSERT_SEQ, MAP_TOXML("e08_x0"), "<map></map>", @"空 MAP → <map></map>（不是空串；无此 map 才是空串）"
 FAILS += RESULT
-; 无转义：键/值里的 < > & 原样进入 XML
+; 键/值里的 < > & 按 XML 文本转义
 MAP_CREATE "e08_xe"
 MAP_SET "e08_xe", "k<1>", "v&2"
 MAP_SET "e08_xe", "plain", "5"
-CALL ASSERT_SEQ, MAP_TOXML("e08_xe"), "<map><p><k>k<1></k><v>v&2</v></p><p><k>plain</k><v>5</v></p></map>", @"MAP_TOXML 不做 XML 转义（< > & 原样；与 C# 实现一致，文档未要求转义）"
+CALL ASSERT_SEQ, MAP_TOXML("e08_xe"), "<map><p><k>k&lt;1&gt;</k><v>v&amp;2</v></p><p><k>plain</k><v>5</v></p></map>", @"MAP_TOXML 转义键和值里的 XML 特殊字符"
 FAILS += RESULT
 ; 往返
 MAP_CREATE "e08_x2"
 CALL ASSERT_EQ, MAP_FROMXML("e08_x2", S01), 1, @"MAP_FROMXML 成功=1"
 FAILS += RESULT
 CALL ASSERT_SEQ, MAP_TOSTRING("e08_x2"), "0=0,1=100,2=200", @"FROMXML 后键序/值与原表一致（往返）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_FROMXML("e08_x2", MAP_TOXML("e08_xe")), 1, "转义后的 MAP XML 可读回"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GET("e08_x2", "k<1>"), "v&2", "读回时恢复键值里的 XML 特殊字符"
 FAILS += RESULT
 ; 只覆写不清空
 MAP_CREATE "e08_x3"

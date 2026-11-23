@@ -396,6 +396,8 @@ PORT_NOTES = {
     "BINPUT": "仅命令，可省略参数。整数输入写入 `RESULT`。",
     "BINPUTS": "仅命令，可省略参数。字符串输入写入 `RESULTS`。",
     "BREAKBUTTON": "裸写的零参命令，使现有按钮失效。",
+    "DT_COLUMN_OPTIONS": "`DEFAULT, 值` 和 `DEFAULT = 值` 都可用。默认值对新增行生效。",
+    "ISPLAYINGBGM": "零参函数，FORM 和其他表达式都可裸写 `ISPLAYINGBGM`。",
     "INPUTANY": "裸写的零参命令。整数输入写入 `RESULT`，字符串输入写入 `RESULTS`。",
     "QUIT_AND_RESTART": "裸写的零参命令。按退出流程等待后请求重启。",
     "UPDATECHECK": "裸写的零参命令，将状态写入 `RESULT`。配置禁止时返回 `4`。"
@@ -942,6 +944,8 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
                 1 if row["in_scene"] else 0, status))
     if dual_sql:
         L.append("- **测试**：场景 6 的 `ext_calls.tsv` 记录使用命令形态。")
+    elif row["name"] in ("DT_COLUMN_OPTIONS", "ISPLAYINGBGM"):
+        L.append("- **测试**：%s。" % row["note"])
     elif row["name"] == "UPDATECHECK":
         L.append("- **测试**：场景 12 覆盖缺少更新 URL 时 `RESULT = 3`。")
     elif row["in_scene"]:

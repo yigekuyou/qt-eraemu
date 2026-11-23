@@ -1326,7 +1326,10 @@ static void scriptPathFunctions() {
     engine.extensionContext().enumFunctionNames = [] { return QStringList(); };
     engine.extensionContext().enumVariableNames = [] { return QStringList(); };
     engine.extensionContext().enumMacroNames = [] { return QStringList(); };
-    engine.extensionContext().exeDir = [&tmp] { return tmp.path(); };;
+    engine.extensionContext().exeDir = [&tmp] { return tmp.path(); };
+    engine.extensionContext().resolveScriptPath = [&tmp](const QString& path) {
+        return QDir(tmp.path()).filePath(path);
+    };
     engine.extensionContext().fontSize = [] { return 14; };;
     ScriptRunner runner(&table, &engine, &state, &storage);
     runner.setExpressionEvaluator(&evaluator);
@@ -4761,7 +4764,7 @@ int run_static_targets(int argc, char* argv[]) {
             {QStringLiteral("a.ERB"), QStringLiteral(
                 "@MAIN\n"                                            // 1
                 "#DIM A2, 3, 3\n"                                    // 2
-                "DT_COLUMN_OPTIONS \"T\", \"C\", DEFAULT A2:1\n")},  // 3
+                "DT_COLUMN_OPTIONS \"T\", \"C\", DEFAULT, A2:1\n")},  // 3
         });
         // DEFAULT 表达式是运行期逐行求值的普通表达式：维数错误此前完全无诊断
         const auto hits = withCode(d, DiagCode::kArgCheck);

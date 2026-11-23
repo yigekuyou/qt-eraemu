@@ -70,6 +70,7 @@ struct ExtensionContext {
     // 有效目录返回列表（允许为空）；目录不存在或枚举失败返回 nullopt。
     std::function<std::optional<QStringList>(const QString&, const QString&, bool)> enumFiles;
     std::function<int()> fontSize;                    // Config.FontSize（HTML_STRINGLEN）
+    std::function<QString()> consoleFontName;
 
     // ---- 变量名 → 变量（GETVAR/GETVARS/SETVAR/EXISTVAR）------------------
     std::function<QSharedPointer<ExpressionNode>(const QString&)> parseVariableReference;

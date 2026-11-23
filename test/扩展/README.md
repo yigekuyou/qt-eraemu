@@ -295,21 +295,8 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 `变化的命令与表达式.md` 分差异类、`test_cli筛查.md` 记实测）；**权威规格**的出处是
 `emuera.sk.doc`（提取成 `sk_docs.tsv` + `sk_examples/`）；本目录提供**能跑的断言**、
 **会过期的 xfail 清单**，以及每个名字的**逐篇登记**。
-## 当前失败项（2026-11-23，HEAD 2ff0bbc1 实测）
+## 2026-11-23 扩展回归
 
-`test_unified` 11 项里 10 项通过、`scenes` 1 项失败；失败点只有场景 22 的 3 条断言：
+场景 22 和扩展场景 05 都按 `emuera.sk` 的 `EnumNameMethod` 验证空模式返回 `0`。扩展场景 05 还检查结果数组保持原值。`ENUMFILES` 在本地文件系统上使用平台分隔符输出相对路径，Windows 用反斜杠，Linux 用正斜杠。
 
-| 断言 | 位置 | got | want | 说明 |
-|---|---|---:|---:|---|
-| `ENUMFUNCBEGINSWITH("")` | `test/example/ERB/22_EXTENSION.ERB:274` | 100 | 0 | 文档 `functions/ENUMFUNCBEGINSWITH.md` 例：空前缀 → 0（不枚举） |
-| `ENUMVARBEGINSWITH("")` | 同上 `:296` | 100 | 0 | 同族 |
-| `ENUMMACROBEGINSWITH("")` | 同上 `:302` | 5 | 0 | 同族 |
-
-引擎把空前缀当「恒真前缀」枚举全部名字，而 `test/example_ext/ERB/05_EXT_ENUM.ERB:28`
-把同一行为当成期望断言（「空前缀=子串匹配，两者同数」）。**两套场景对同一条语义取了相反口径**，
-需按文档（空前缀 → 0）改引擎，或先改文档；改哪边都要同步另一边的断言。
-`test/data/known-defects.tsv` 目前为空，所以这不是已登记缺陷，而是真实红灯。
-
-其余闸门（复跑于 HEAD 2ff0bbc1）：`extract_sk_docs --check`、`sync_doc_rows --check`、
-`gen_ext_scene --check`、`gen_ext_docs --check`、`run_sk_examples --check`（369 条诊断/195 段）
-全部 PASS；`example_ext` 12 个场景 917 条断言 ALL PASS。
+原样执行的 195 段文档示例现有 349 条基线诊断。6 段 `DT_COLUMN` 示例已跑通，结束状态为 `NO_TERMINATOR`。尚有 52 段 `RUNTIME_ERROR` 和 1 段 `TIMEOUT`。其中 19 段发生保留字冲突，18 段使用了未识别标识符。超时示例在标题函数中无条件执行 `FORCE_QUIT_AND_RESTART`，每次重启后再次进入同一条指令。

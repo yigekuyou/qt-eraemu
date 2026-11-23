@@ -1322,7 +1322,8 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                     const QString name = token.value();
                     if (i + 1 < tokens.size() && tokens.at(i + 1).type() == TokenType::LEFT_PAREN)
                         continue; // function name; its arguments are checked below
-                    if (isBuiltinFunction(name.toStdString())) continue;
+                    const auto* spec = findFunctionSpec(name.toUpper().toStdString());
+                    if (spec && (spec->op != BuiltinOp::Extension || spec->minArgs == 0)) continue;
                     if (i > 0 && tokens.at(i - 1).type() == TokenType::COLON) {
                         // Every identifier after ':' is an index term of the
                         // preceding variable (`BASE:MASTER:体力`). The parser

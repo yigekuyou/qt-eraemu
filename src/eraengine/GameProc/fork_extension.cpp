@@ -47,7 +47,10 @@
 #include "GameData/era_binary_data.h"
 #include "../GameData/file_system_io.h"
 
-namespace forkxml { void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context); }
+namespace forkxml {
+void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context);
+bool readMapXml(const QString& xml, QList<QPair<QString, QString>>& entries);
+}
 namespace forkdt { void registerDataTableExtensions(ExtensionRegistry& ext, ExtensionContext& context); }
 namespace forkem  { void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context); }
 
@@ -176,42 +179,27 @@ using forkmap::OrderedMap;
 // 顺序：匹配目标 .NET 10 Dictionary 的 entry 索引枚举和删除槽 LIFO 复用。
 // MAP_GETKEYS / MAP_TOXML / 二进制采集共用 keys()；不另行排序。
 // ===========================================================================
-// MAP_TOXML 的确切格式（无换行、无缩进、**不做 XML 转义** —— 对齐 C# 源码）
+// Keep the compact MAP format, escaping XML metacharacters in string keys and values.
+QString escapeMapText(const QString& text) {
+    QString escaped = text.toHtmlEscaped();
+    escaped.replace(QLatin1Char('\r'), QStringLiteral("&#xD;"));
+    return escaped;
+}
+
 QString mapToXml(const OrderedMap& m) {
     QString out = QStringLiteral("<map>");
     for (const QString& k : m.keys()) {
-        out += QStringLiteral("<p><k>") + k + QStringLiteral("</k><v>")
-             + m.values.value(k) + QStringLiteral("</v></p>");
+        out += QStringLiteral("<p><k>") + escapeMapText(k) + QStringLiteral("</k><v>")
+             + escapeMapText(m.values.value(k)) + QStringLiteral("</v></p>");
     }
     out += QStringLiteral("</map>");
     return out;
 }
 
-// MAP_FROMXML：从 "<map><p><k>k</k><v>v</v></p>…</map>" 读入。
-// 对齐 C#：以 XPath "/map/p" 选节点，每个 <p> 下 <k>/<v> **各恰好一个**才处理；
-// 键取 InnerText、值取 InnerXml。这里用最小手写扫描（不引入 XML 库）。
 bool mapFromXml(const QString& xml, OrderedMap& out) {
-    const QString trimmed = xml.trimmed();
-    if (!trimmed.startsWith(QLatin1String("<map"))) return false;
-    int pos = 0;
-    while (true) {
-        const int pBegin = trimmed.indexOf(QLatin1String("<p>"), pos);
-        if (pBegin < 0) break;
-        const int pEnd = trimmed.indexOf(QLatin1String("</p>"), pBegin);
-        if (pEnd < 0) break;
-        const QString body = trimmed.mid(pBegin + 3, pEnd - pBegin - 3);
-        pos = pEnd + 4;
-
-        const int kBegin = body.indexOf(QLatin1String("<k>"));
-        const int kEnd = body.indexOf(QLatin1String("</k>"));
-        const int vBegin = body.indexOf(QLatin1String("<v>"));
-        const int vEnd = body.indexOf(QLatin1String("</v>"));
-        if (kBegin < 0 || kEnd < 0 || vBegin < 0 || vEnd < 0) continue;
-        if (body.indexOf(QLatin1String("<k>"), kBegin + 3) >= 0) continue;   // 必须恰好 1 个
-        if (body.indexOf(QLatin1String("<v>"), vBegin + 3) >= 0) continue;
-        out.set(body.mid(kBegin + 3, kEnd - kBegin - 3),
-                body.mid(vBegin + 3, vEnd - vBegin - 3));
-    }
+    QList<QPair<QString, QString>> entries;
+    if (!forkxml::readMapXml(xml, entries)) return false;
+    for (const auto& [key, value] : entries) out.set(key, value);
     return true;
 }
 
@@ -219,7 +207,7 @@ bool mapFromXml(const QString& xml, OrderedMap& out) {
 // ENUM* —— 名字枚举（Creator.cs:226-235；实现 Creator.Method.cs:151-260）
 //
 // 匹配一律 ToUpper() 后比较（不区分大小写），输出保持原样、**不排序**；
-// 空前缀不匹配任何名字 -> 0；返回值是**写入个数**（受目标数组容量限制）。
+// 空模式不匹配任何名字 -> 0；返回值是**写入个数**（受目标数组容量限制）。
 // 目标：第 2 参给定 = 该字符串数组，省略 = 系统数组 RESULTS。
 // ===========================================================================
 enum class EnumAction { BeginsWith, EndsWith, With };
@@ -239,6 +227,10 @@ void registerEnumExtensionsImpl(emuera::extension::Registrar& registrar)
                 [kind = group.kind, action](const emuera::extension::Call& call,
                                              emuera::extension::Runtime& runtime, QVariant& out) {
                     const QString pattern = call.arguments.at(0).value.toString();
+                    if (pattern.isEmpty()) {
+                        out = QVariant::fromValue<qint64>(0);
+                        return true;
+                    }
                     const QStringList names = kind == 0 && runtime.functionNames ? runtime.functionNames()
                         : kind == 1 && runtime.variableNames ? runtime.variableNames()
                         : kind == 2 && runtime.macroNames ? runtime.macroNames() : QStringList();

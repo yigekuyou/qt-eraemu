@@ -624,12 +624,13 @@ STORE_CASES = [
     ("VST_DT_NOCASE", [
         'CVTMP = DT_CREATE("VMTX_DT")',
         'CVTMP = DT_COLUMN_ADD("VMTX_DT", "Name", "string")',
+        'CVTMP = DT_ROW_ADD("VMTX_DT", "Name", "Name1")',
         'CVTMP = DT_NOCASE("VMTX_DT", 1)',
-        'CVTMP = DT_COLUMN_EXIST("VMTX_DT", "NAME")',
-    ], "int:5", "数据表：NOCASE 开启后通过大写列名查得 string 类型码 5",
+        'CVTMP = DT_SELECT("VMTX_DT", "Name LIKE \'n%\'")',
+    ], "int:1", "数据表：NOCASE 开启后 LIKE 忽略大小写",
      ['CVTMP = DT_NOCASE("VMTX_DT", 0)',
-      'CVTMP = DT_COLUMN_EXIST("VMTX_DT", "Name")',
-      'CVTMP = DT_RELEASE("VMTX_DT")'], "int:1"),
+      'CVTMP = DT_SELECT("VMTX_DT", "Name LIKE \'n%\'")',
+      'CVTMP = CVTMP == 0 && DT_RELEASE("VMTX_DT") == 1'], "int:1"),
 
     ("VST_ROW_SET", [
         'CVTMP = DT_CREATE("VMTX_DT")',
@@ -677,7 +678,7 @@ STORE_CASES = [
     ("VST_DT_COLUMN_OPTIONS", [
         'CVTMP = DT_CREATE("VMTX_DT")',
         'CVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")',
-        'DT_COLUMN_OPTIONS "VMTX_DT", "c0", DEFAULT = 23',
+        'DT_COLUMN_OPTIONS "VMTX_DT", "c0", DEFAULT, 23',
         'CVTMP = DT_ROW_ADD("VMTX_DT")',
         'CVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")',
     ], "int:23", "数据表：列默认值用于新行",

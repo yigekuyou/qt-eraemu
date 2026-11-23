@@ -95,8 +95,11 @@ bool ExtensionDispatcher::runStatement(const QString& upperName, const LogicalLi
         const auto* spec = findExtensionFunction(upperName.toStdString());
         if (line.isFunctionCall && line.arguments.size() == 1 && line.arguments.first().ast
             && line.arguments.first().ast->kind() == NodeKind::Function) {
+            const auto& call = static_cast<const FunctionNode&>(*line.arguments.first().ast);
+            if (!call.arityError().isEmpty())
+                throw std::runtime_error(call.arityError().toStdString());
             const QVariant value = m_context.evaluateNode
-                ? m_context.evaluateNode(line.arguments.first().ast.data()) : QVariant();
+                ? m_context.evaluateNode(&call) : QVariant();
             if (m_context.storage && value.isValid()) {
                 const bool returnsStr = spec && spec->ret == OperandType::Str;
                 if (returnsStr) {

@@ -198,6 +198,8 @@ struct Runtime {
         std::function<int()> isPlayingBgm;
         std::function<qint64(SkAudio::Command, const QList<QVariant>&)> skCommand;
     } audio;
+
+    std::function<QString()> consoleFontName; // Configured console font, with host fallback.
 };
 
 enum class ValueType : quint8 {
@@ -244,6 +246,6 @@ public:
 };
 
 using InstallFunction = void (*)(Registrar&, Runtime&);
-inline constexpr int kApiVersion = 3;
+inline constexpr int kApiVersion = 4;
 
 } // namespace emuera::extension

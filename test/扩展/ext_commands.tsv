@@ -61,7 +61,7 @@ DT_COLUMN_ADD	cmd	0	doc:Reference/DT_COLUMN.md	0	ok	文档记载（DT_COLUMN.md�
 DT_COLUMN_EXIST	cmd	0	doc:Reference/DT_COLUMN.md	0	ok	文档记载（DT_COLUMN.md）；eratw 零调用
 DT_COLUMN_LENGTH	cmd	0	doc:Reference/DT_COLUMN.md	0	ok	文档记载（DT_COLUMN.md）；eratw 零调用
 DT_COLUMN_NAMES	cmd	0	doc:Reference/DT_COLUMN.md	0	ok	文档记载（DT_COLUMN.md）；eratw 零调用
-DT_COLUMN_OPTIONS	cmd	0	doc:Reference/DT_COLUMN.md	0	ok	文档记载（DT_COLUMN.md）；eratw 零调用
+DT_COLUMN_OPTIONS	cmd	0	doc:Reference/DT_COLUMN.md	0	ok	场景 09 验证 DEFAULT, value 写法及其对新行的作用，另兼容 DEFAULT = value
 DT_COLUMN_REMOVE	cmd	0	doc:Reference/DT_COLUMN.md	0	ok	文档记载（DT_COLUMN.md）；eratw 零调用
 DT_CREATE	cmd+func	0	doc:Reference/DT_MANAGE.md	0	ok	文档记载（DT_MANAGE.md）；eratw 零调用
 DT_EXIST	cmd+func	0	doc:Reference/DT_MANAGE.md	0	ok	文档记载（DT_MANAGE.md）；eratw 零调用
@@ -143,7 +143,7 @@ HTML_STRINGLINES	cmd+func	0	doc:Reference/HTML_STRINGLINES.md	0	ok	文档记载�
 HTML_SUBSTRING	cmd+func	0	doc:Reference/HTML_SUBSTRING.md	0	ok	文档记载（HTML_SUBSTRING.md）；eratw 零调用
 INPUTANY	cmd	0	doc:Reference/INPUTANY.md	0	ok	文档记载（INPUTANY.md）；eratw 零调用
 ISDEFINED	cmd+func	0	doc:Reference/ISDEFINED.md	0	ok	文档记载（ISDEFINED.md）；eratw 零调用
-ISPLAYINGBGM	func	0	doc:Reference/SOUNDCONTROL.md	0	ok	已实现（HEAD 994e97fe，仅 0 参函数；IF ISPLAYINGBGM / {ISPLAYINGBGM()} 成立）；不带括号的 {ISPLAYINGBGM} 仍 parse error，见场景缺口_11
+ISPLAYINGBGM	func	0	doc:Reference/SOUNDCONTROL.md	0	ok	场景 11 验证 FORM 裸调用及括号调用，固定为零参
 ISPLAYINGSOUND	func	0	doc:Reference/SOUNDCONTROL.md	0	ok	已实现（HEAD 994e97fe）；无频道在播返回 -1
 JUMPSTR	cmd	0	doc:Reference/CALLSTR.md	0	xfail: 未实现	文档记载（CALLSTR.md）；eratw 零调用
 LOADDATA	cmd	0	doc:Reference/LOADDATA.md	0	ok	文档记载（LOADDATA.md）；eratw 零调用

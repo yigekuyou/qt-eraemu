@@ -365,6 +365,18 @@ int run_extension_registry(int argc, char* argv[]) {
               "bare zero-argument extension writes RESULT");
         check(execute("ARGLEN()") && storage.getResult(0) == 7,
               "parenthesized zero-argument extension statement writes RESULT");
+        QString mathError;
+        const auto mathDiagnostic = QObject::connect(&evaluator, &ExpressionEvaluator::evaluationError,
+            [&](const QString&, const QString& message) { mathError = message; });
+        for (const QString& name : QStringList{"ASIN", "ACOS"}) {
+            for (const QString& input : QStringList{"2", "-1.25"}) {
+                mathError.clear();
+                check(!evaluate(name + "(" + input + ")").isValid()
+                          && mathError.contains(name + ": argument must be in [-1, 1]"),
+                      name + " rejects an out-of-range argument " + input);
+            }
+        }
+        QObject::disconnect(mathDiagnostic);
         check(!validateExpression(*parseExpr("ARGLEN(,)")).isEmpty()
                   && !validateExpression(*parseExpr("ARGLEN(0)")).isEmpty(),
               "zero-argument extension rejects an omitted slot and an explicit zero");
@@ -608,6 +620,9 @@ int run_extension_registry(int argc, char* argv[]) {
         ExpressionEvaluator evaluator;
         ExecutionEngine engine(&storage);
         engine.setExpressionEvaluator(&evaluator);
+        evaluator.setExtensionFunctionInvoker([&](const QString& name, const QList<QVariant>& args, const QList<const ExpressionNode*>& nodes, QVariant& out) {
+            return engine.extensionDispatcher().runExpression(name, args, nodes, out);
+        });
         const auto load = [](const QString& text) { return AstBuilder::build(text, {}, parseExpr); };
         const auto execute = [&](const QString& text) { return engine.executeInstruction(load(text)); };
         QVariant extensionResult;
@@ -621,15 +636,14 @@ int run_extension_registry(int argc, char* argv[]) {
               && extensionResult.toLongLong() == 1, "DT column names accept flat text without rendering");
         check(execute("DT_CREATE \"ast-table\""), "DT create through AST statement path");
         check(execute("DT_COLUMN_ADD \"ast-table\", \"value\", \"string\""), "DT string column");
-        storage.setLocalStr(0, "ast-table"); storage.setArgStr(0, "value");
-        auto options = load("DT_COLUMN_OPTIONS LOCALS, ARGS, DEFAULT = \"first,=value\", default = \"last,=value\"");
+        storage.setGlobalStr1DInCurrentFrame("RESULTS", 0, "ast-table");
+        storage.setGlobalStr1DInCurrentFrame("RESULTS", 1, "value");
+        auto options = load("DT_COLUMN_OPTIONS RESULTS:0, RESULTS:1, DEFAULT = \"first,=value\", default, \"last,=value\"");
         check(!options.argument.hasError() && options.columnDefaults().size() == 2, "ordered repeated DEFAULT ASTs");
         options.raw = "DT_COLUMN_OPTIONS raw-is-never-read";
         for (auto& operand : options.arguments) operand.raw = "invalid raw";
         check(engine.executeInstruction(options) && execute("DT_ROW_ADD \"ast-table\""), "DT options consume AST despite poisoned raw");
-        evaluator.setExtensionFunctionInvoker([&](const QString& name, const QList<QVariant>& args, const QList<const ExpressionNode*>& nodes, QVariant& out) {
-            return engine.extensionDispatcher().runExpression(name, args, nodes, out);
-        });
+
 
         // CLOSE_COMBAT's CC_ACTOR row is the real boundary under investigation:
         // DT_* is a移植侧 extension and has no C# DataTableRowSetMethod counterpart
@@ -792,12 +806,14 @@ int run_extension_registry(int argc, char* argv[]) {
               "引号内逗号不被当作参数分隔符");
 
         storage.setLocalInt(0, 3);
-        check(execute("DT_COLUMN_OPTIONS \"ast-table\", \"number\", DEFAULT = MAX(1, 2), DEFAULT = LOCAL++"),
+        check(execute("DT_COLUMN_OPTIONS \"ast-table\", \"number\", DEFAULT, MAX(1, 2), DEFAULT = LOCAL++"),
               "DEFAULT nested comma expression compiles during loading");
         check(storage.getLocalInt(0) == 4 && execute("DT_ROW_ADD \"ast-table\""), "DEFAULT index-free expression side effect occurs once");
         QVariant numeric;
-        engine.extensionDispatcher().runExpression("DT_CELL_GET", {QString("ast-table"), 1, QString("number")}, {}, numeric);
-        check(numeric.toLongLong() == 3, "ordered numeric DEFAULT value retained");
+        check(engine.extensionDispatcher().runExpression("DT_CELL_ISNULL", {QString("ast-table"), 0, QString("number")}, {}, numeric)
+                  && numeric.toLongLong() == 1, "Changing DEFAULT leaves existing rows unchanged");
+        check(engine.extensionDispatcher().runExpression("DT_CELL_GET", {QString("ast-table"), 1, QString("number")}, {}, numeric)
+                  && numeric.toLongLong() == 3, "ordered numeric DEFAULT value retained");
         QString extensionError;
         engine.extensionContext().runtimeError = [&extensionError](const QString& message) {
             extensionError = message;
@@ -808,6 +824,9 @@ int run_extension_registry(int argc, char* argv[]) {
         for (const QString& text : QStringList{
             "DT_COLUMN_OPTIONS \"t\", \"c\", OTHER = 1",
             "DT_COLUMN_OPTIONS \"t\", \"c\", DEFAULT =",
+            "DT_COLUMN_OPTIONS \"t\", \"c\", DEFAULT,",
+            "DT_COLUMN_OPTIONS \"t\", \"c\", DEFAULT, , DEFAULT, 1",
+            "DT_COLUMN_OPTIONS \"t\", \"c\", OTHER, 1",
             "DT_COLUMN_OPTIONS 1, \"c\", DEFAULT = 1",
             "DT_COLUMN_OPTIONS \"t\", \"c\""}) {
             const auto bad = load(text);

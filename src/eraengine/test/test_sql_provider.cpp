@@ -29,6 +29,9 @@ int main(int argc, char** argv)
 
     check(provider.connect(QStringLiteral("memory"), QStringLiteral(":memory:")),
           QStringLiteral("connects an in-memory database"));
+    check(provider.executeScalar(QStringLiteral("memory"), QStringLiteral("PRAGMA journal_mode"))
+              .value.toString() == QStringLiteral("memory"),
+          QStringLiteral("leaves SQL_CONNECT in-memory journal mode unchanged"));
     check(provider.executeNonQuery(QStringLiteral("memory"),
           QStringLiteral("CREATE TABLE items (name TEXT, value INTEGER, ratio REAL)")) == 0,
           QStringLiteral("creates a table"));
@@ -72,8 +75,17 @@ int main(int argc, char** argv)
 
     check(provider.disconnect(QStringLiteral("memory")),
           QStringLiteral("disconnects the database"));
-    check(provider.executeScalar(QStringLiteral("memory"), QStringLiteral("SELECT 1")).hasValue == false,
-          QStringLiteral("rejects queries after disconnect"));
+    check(!provider.executeScalar(QStringLiteral("memory"), QStringLiteral("SELECT 1")).hasValue
+              && !provider.lastError().isEmpty(),
+          QStringLiteral("reports queries against a disconnected database as errors"));
+    check(provider.disconnect(QStringLiteral("memory")) && provider.lastError().isEmpty(),
+          QStringLiteral("repeated disconnect succeeds as a no-op and clears the prior error"));
+    check(!provider.readerValue(reader, 0).isValid() && !provider.lastError().isEmpty(),
+          QStringLiteral("reports access to columns of a closed reader as an error"));
+    check(!provider.readerRead(reader) && provider.lastError().isEmpty(),
+          QStringLiteral("read on a closed reader returns no row and clears the prior error"));
+    check(provider.readerClose(reader) && provider.lastError().isEmpty(),
+          QStringLiteral("repeated reader close succeeds as a no-op"));
 
     QTemporaryDir directory;
     const QString databasePath = directory.filePath(QStringLiteral("nested/sql/persistent.db"));
@@ -83,9 +95,31 @@ int main(int argc, char** argv)
           QStringLiteral("creates parent directories and opens a file database"));
     check(QFileInfo::exists(databasePath),
           QStringLiteral("creates a missing SQLite database file"));
+    check(provider.executeScalar(QStringLiteral("file"), QStringLiteral("PRAGMA journal_mode"))
+              .value.toString() == QStringLiteral("wal"),
+          QStringLiteral("file opener sets WAL journal mode"));
+    check(provider.executeScalar(QStringLiteral("file"), QStringLiteral("PRAGMA synchronous"))
+              .value.toLongLong() == 1,
+          QStringLiteral("file opener sets NORMAL synchronous"));
+    provider.executeScalar(QStringLiteral("file"), QStringLiteral("PRAGMA synchronous = FULL"));
+    check(provider.openFileConnection(QStringLiteral("file"), databasePath)
+              && provider.executeScalar(QStringLiteral("file"), QStringLiteral("PRAGMA synchronous"))
+                     .value.toLongLong() == 1,
+          QStringLiteral("reopening reapplies NORMAL synchronous to the connection"));
     check(provider.executeNonQuery(QStringLiteral("file"),
           QStringLiteral("CREATE TABLE t (value INTEGER)")) == 0,
           QStringLiteral("creates a file table"));
+
+    const QString invalidDatabasePath = directory.filePath(QStringLiteral("invalid.db"));
+    QFile invalidDatabase(invalidDatabasePath);
+    const QByteArray invalidContents("not a SQLite database");
+    check(invalidDatabase.open(QIODevice::WriteOnly)
+              && invalidDatabase.write(invalidContents) == invalidContents.size(),
+          QStringLiteral("writes an invalid SQLite file"));
+    invalidDatabase.close();
+    check(!provider.openFileConnection(QStringLiteral("invalid"), invalidDatabasePath)
+              && !provider.hasConnection(QStringLiteral("invalid")) && !provider.lastError().isEmpty(),
+          QStringLiteral("file opener reports PRAGMA failure and removes the connection"));
     provider.closeAll();
     check(provider.connect(QStringLiteral("file"), databasePath),
           QStringLiteral("reopens the file database"));
@@ -119,6 +153,16 @@ int main(int argc, char** argv)
     QTemporaryDir xmlDirectory;
     const QString mapInput = xmlDirectory.filePath(QStringLiteral("map.xml"));
     const QString mapOutput = xmlDirectory.filePath(QStringLiteral("map-out.xml"));
+    check(!provider.importMapXml(QStringLiteral("xml"), QStringLiteral("settings"), mapInput)
+              && !provider.lastError().isEmpty(),
+          QStringLiteral("MAP import reports a missing file as an error"));
+    check(!provider.importMapXml(QStringLiteral("absent"), QStringLiteral("settings"), mapInput)
+              && provider.lastError().isEmpty(),
+          QStringLiteral("MAP import without a connection returns a sentinel despite the missing file"));
+    check(!provider.importXmlCustom(QStringLiteral("xml"), QStringLiteral("settings"), mapInput,
+                                    QStringLiteral("//row"), QStringLiteral("k=@id"))
+              && provider.lastError().isEmpty(),
+          QStringLiteral("custom XML import returns a sentinel for a missing file"));
     QFile mapFile(mapInput);
     check(mapFile.open(QIODevice::WriteOnly) && mapFile.write(
         QByteArray("<map><p><k>a</k><v>one</v></p><p><k>b</k><v>two</v></p></map>")) > 0,

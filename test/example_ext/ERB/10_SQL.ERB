@@ -16,7 +16,7 @@
 ; 与场景 06 的分工：06 把 SQL_* 当「eraTW 在用的命令」逐条调用（只看不 halt，
 ; 断言只有「没被中止」）；本场景按文档断言**真实值**：
 ;   · 连接：SQL_CONNECT 省略连接串 = :memory:（重连即空库）、同名连接再连仍返回 1、
-;     SQL_CONNECTION_OPEN 打开 sav/sql/<name>.db 返回 1 且可查询、SQL_DISCONNECT 返回 1；
+;     SQL_CONNECTION_OPEN 打开 sav/sql/<name>.db 返回 1 并设置 WAL/NORMAL、SQL_DISCONNECT 返回 1；
 ;   · 写：SQL_EXECUTE_NONQUERY 返回**影响行数**（DDL=0、单行 INSERT/UPDATE/DELETE=1、
 ;     多值 INSERT=3、无命中 UPDATE=0）；
 ;   · 读：SQL_EXECUTE_SCALAR_* 的「最初の行の最初の列」、NULL/无行 → 0 / "" / 0.0、
@@ -30,28 +30,21 @@
 ;     传入（typeof(@0)='text'）、注入串当值、同一 @0 出现两次、参数化 reader 逐行；
 ;   · XML：import MAP（k TEXT PRIMARY KEY, v TEXT，重复导入 INSERT OR REPLACE 只剩 1 行）、
 ;     import DT（schema 的 xs:int → INTEGER、xs:string → TEXT 由 typeof() 证实）、
-;     import CUSTOM（"k=@id,v=child"：属性 + 子节点两种取法）、export MAP/DT 返回 1。
+;     import CUSTOM（"k=@id,v=child"：属性 + 子节点两种取法）、export MAP/DT 返回 1；
+;   · 参考 emuera.sk SqlManager.cs 和 Creator.Method.cs，XML 操作的未连接分支和 CUSTOM 缺文件返回 0，
+;     重复断开或关闭返回 1，已关闭的 reader 执行 READ 返回 0。
 ;
 ; 判定口径：期望值取自 docs/Reference/SQL_*.md 的 API 正文与「結果」块。
 ;   · ERB 陷阱（本例刻意避开）：`#DIM` 紧跟 @标签；变量名不用 i/j/count/data/P/Q/S/X
 ;     （均被引擎预占）；`%…%` 里不能套 `{}`（`%{X}%` 原样输出）。
 ;   · 文档没规定的返回值/顺序，条目标注「本移植口径」，值取实跑输出；
-;   · 文档**有**规定但本移植不符的（SQL_CONNECTION_OPEN 的 WAL/NORMAL、导出 XML 内容
-;     无法在 ERB 内读回、失败调用不置 RESULT）
-;     **不在本文件断言**，只登记缺口表。
 ;
 ; 未覆盖（细节见 test/data/扩展/场景缺口_10_SQL.tsv）：
-;   · SQL_CONNECTION_OPEN 的 PRAGMA：文档说 Skia 变体设 `journal_mode = WAL;
-;     synchronous = NORMAL`，实测 `PRAGMA journal_mode` = "delete"、`synchronous` = 2
-;     （QSQLITE 默认，本移植没设 PRAGMA）；
 ;   · 导出 XML 的**内容**：进程内的 FileSystem 树在装载时定稿，导出的新文件不在树里，
 ;     再 `SQL_IMPORT_*` 读回得到 `Cannot read XML file: `（路径解析成空串），
 ;     ERB 侧也没有读文本文件的命令 —— 只能断言返回 1；文件形状另用外部 cat 记录；
-;   · 失败路径：`SQL_DISCONNECT "不存在"` / `SQL_CONNECT "x", "Data Source="` /
-;     关闭后查询 / `SQL_READER_CLOSE <不存在>` 全是扩展抛错（脚本中止）或只记诊断，
-;     且**不置 RESULT**（沿用上一条的值，容易误判成功）—— 无法在场景内断言；
-;   · reader 的「未 READ 就取列」「列号越界」：本移植返回 0 / "" / ISNULL=1，
-;     文档只说「READ を少なくとも1回呼び出す必要があります」，未规定值；
+;   · 连接或执行 SQL 失败、MAP/DT 导入文件不存在、reader 取列失败均走异常分支，
+;     异常语句不产生返回值，命令形态保留原有 RESULT。
 ;   · XML 夹具的**边界形态**（MAP 缺 <v> / DT 缺列→NULL / CUSTOM 缺属性）没有夹具，
 ;     需要新增夹具才能断言（本场景只用 plugins/ 下现有 4 个只读夹具）；
 ;   · SQL_EXECUTE_NONQUERY 喂 SELECT 时返回行数（实测 3），文档只说「影響を受けた行数」；
@@ -97,20 +90,23 @@ FAILS += RESULT
 CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM sqlite_master"), 0, "断开后重连 = 新的内存库（sqlite_master 0 项）"
 FAILS += RESULT
 
-; SQL_CONNECTION_OPEN：落盘路径 sav/sql/<name>.db。用仓库里已入库的空占位
-; EXT_DB.db（"测试占位"，见 test/example_ext/sav/sql/），只做「打开 + 只读查询」，
-; 不建表不写行，所以不新增文件、不改文件内容（实跑后仍是 0 字节）。
-SQL_CONNECTION_OPEN "EXT_DB"
-CALL ASSERT_EQ, RESULT, 1, "SQL_CONNECTION_OPEN 打开 sav/sql/EXT_DB.db 返回 1"
+; 使用 git 忽略的测试数据库，切换 journal mode 会改写实际文件。
+SQL_CONNECTION_OPEN "e10_file"
+CALL ASSERT_EQ, RESULT, 1, "SQL_CONNECTION_OPEN 打开 sav/sql/e10_file.db 返回 1"
 FAILS += RESULT
-CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("EXT_DB", "SELECT 1"), 1, "文件库连接可查询（SELECT 1 = 1）"
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10_file", "PRAGMA journal_mode"), "wal", "文件库设置 WAL journal mode"
 FAILS += RESULT
-SQL_CONNECTION_OPEN "EXT_DB"
-CALL ASSERT_EQ, RESULT, 1, "SQL_CONNECTION_OPEN 同名再开返回 1（文档：先に閉じてから再接続）"
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10_file", "PRAGMA synchronous"), 1, "文件库设置 synchronous=NORMAL"
 FAILS += RESULT
-CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("EXT_DB", "SELECT 1"), 1, "重开后可查询"
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "PRAGMA journal_mode"), "memory", "SQL_CONNECT 的内存库保持 memory journal mode"
 FAILS += RESULT
-SQL_DISCONNECT "EXT_DB"
+E10N = SQL_EXECUTE_SCALAR_LONG("e10_file", "PRAGMA synchronous = FULL")
+SQL_CONNECTION_OPEN "e10_file"
+CALL ASSERT_EQ, RESULT, 1, "SQL_CONNECTION_OPEN 同名再开返回 1"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10_file", "PRAGMA synchronous"), 1, "文件库重开后恢复 synchronous=NORMAL"
+FAILS += RESULT
+SQL_DISCONNECT "e10_file"
 CALL ASSERT_EQ, RESULT, 1, "SQL_DISCONNECT 文件库返回 1"
 FAILS += RESULT
 
@@ -455,9 +451,50 @@ E10N = SQL_READER_CLOSE(E10RID)
 CALL ASSERT_EQ, E10N, 1, "式中 SQL_READER_CLOSE 关闭游标后返回 1"
 FAILS += RESULT
 
+; emuera.sk 对已关闭的对象、缺少连接以及 CUSTOM 缺文件定义了返回值。
+RESULT = 719
+SQL_READER_CLOSE E10RID
+CALL ASSERT_EQ, RESULT, 1, "重复关闭 reader 成功并写入 RESULT"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_READ(E10RID), 0, "已关闭的 reader 执行 READ 返回 0"
+FAILS += RESULT
+RESULT = 719
+SQL_IMPORT_XML_CUSTOM "e10db", "missing", "plugins/e10_missing.xml", "//row", "k=@id"
+CALL ASSERT_EQ, RESULT, 0, "CUSTOM 缺文件返回 0 并写入 RESULT"
+FAILS += RESULT
+
 ; 收尾：断开所有连接（内存库随之消失）
 SQL_DISCONNECT "e10db"
 CALL ASSERT_EQ, RESULT, 1, "收尾 SQL_DISCONNECT 返回 1"
+FAILS += RESULT
+
+RESULT = 719
+SQL_DISCONNECT "e10db"
+CALL ASSERT_EQ, RESULT, 1, "重复断开连接成功并写入 RESULT"
+FAILS += RESULT
+RESULT = 719
+SQL_IMPORT_MAP_XML "e10db", "missing", "plugins/ext_map.xml"
+CALL ASSERT_EQ, RESULT, 0, "MAP 导入未连接返回 0 并写入 RESULT"
+FAILS += RESULT
+RESULT = 719
+E10N = SQL_IMPORT_MAP_XML("e10db", "missing", "plugins/ext_map.xml")
+CALL ASSERT_TRUE, E10N == 0 && RESULT == 719, "式中 MAP 导入未连接返回 0，保留 RESULT"
+FAILS += RESULT
+RESULT = 719
+SQL_IMPORT_DT_XML "e10db", "missing", "plugins/ext_schema.xml", "plugins/ext_data.xml"
+CALL ASSERT_EQ, RESULT, 0, "DT 导入未连接返回 0 并写入 RESULT"
+FAILS += RESULT
+RESULT = 719
+SQL_EXPORT_MAP_XML "e10db", "missing", "plugins/p10_map_export.xml"
+CALL ASSERT_EQ, RESULT, 0, "MAP 导出未连接返回 0 并写入 RESULT"
+FAILS += RESULT
+RESULT = 719
+SQL_EXPORT_DT_XML "e10db", "missing", "plugins/p10_schema_export.xml", "plugins/p10_data_export.xml"
+CALL ASSERT_EQ, RESULT, 0, "DT 导出未连接返回 0 并写入 RESULT"
+FAILS += RESULT
+RESULT = 719
+SQL_IMPORT_XML_CUSTOM "e10db", "missing", "plugins/ext_custom.xml", "//row", "k=@id"
+CALL ASSERT_EQ, RESULT, 0, "CUSTOM 导入未连接返回 0 并写入 RESULT"
 FAILS += RESULT
 
 ; 断言条数：0 条说明场景被跳过（比「没失败」更值得警惕）

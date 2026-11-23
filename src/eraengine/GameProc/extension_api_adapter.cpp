@@ -316,6 +316,7 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     runtime.resolveScriptPath = context.resolveScriptPath;
     runtime.enumerateFiles = context.enumFiles;
     runtime.fontSize = context.fontSize;
+    runtime.consoleFontName = context.consoleFontName;
 
     runtime.textBox = context.textboxText;
     runtime.setTextBox = context.setTextbox;

@@ -142,6 +142,7 @@ def build(calls=CALLS, docs=DOCS):
             elif r["group"] == "sql-eratw" and r["name"] == "SQL_READER_CLOSE":
                 call = "SQL_READER_CLOSE E6RID"
             elif r["group"] == "sql-doc-only" and r["name"] == "SQL_READER_GET_FLOAT":
+                L.append("SQL_READER_READ(E6RID2)")
                 call = "SQL_READER_GET_FLOAT(E6RID2, 0)"
             elif r["name"] == "SQL_READER_CLOSE" and r["group"] == "sql-doc-only":
                 call = "SQL_READER_CLOSE E6RID"

@@ -1,15 +1,16 @@
 # DT_COLUMN_OPTIONS
 
 - **类别**：EE 扩展命令（Emuera 枚举成员；EM 扩展——枚举与注册均位于 `#region EM`；两套中文文档未收录，语义据源码推定）
-- **签名**（推定自 `SP_DT_COLUMN_OPTIONS_ArgumentBuilder`，`Runtime/Script/Statements/ArgumentBuilder.cs:402-496`）：`DT_COLUMN_OPTIONS <数据表名>, <列名>, <选项关键字> = <值>{, <选项关键字> = <值>...}`
+- **签名**（emuera.sk `DT_COLUMN.md`）：`DT_COLUMN_OPTIONS <数据表名>, <列名>, <选项关键字>, <值>{, <选项关键字>, <值>...}`
   - 目前仅支持一个选项关键字 `DEFAULT`（大小写不敏感），可重复书写但只有 `DEFAULT` 合法。
-- **文档来源**：无任何文档收录。两套中文文档未收录；`eraTW/README集/EmueraEE Readme/`（readme 与 changelog）亦无本命令名。相关 DT 函数族（`DT_CREATE` 等）同样未见于 ecd；**语义据源码推定**。
+  - 本移植也接受 `DEFAULT = <值>`。
+- **文档来源**：emuera.sk.doc 的 `docs/Reference/DT_COLUMN.md` 与 `SP_DT_COLUMN_OPTIONS_ArgumentBuilder`。
 
 ## 语义
 
 为**已存在**的数据表（DataTable，见 `DT_CREATE`）的指定列设置列选项。当前唯一选项：
 
-- `DEFAULT = <值>`：设置该列的 `DefaultValue`（列默认值）。此后**新建的行**若未显式给出该列的值，则取此默认值；对已有行不追溯生效（推定：System.Data `DataColumn.DefaultValue` 语义，源码只是给该属性赋值）。
+- `DEFAULT, <值>`：设置该列的 `DefaultValue`（列默认值）。此后**新建的行**若未显式给出该列的值，则取此默认值；对已有行不追溯生效（推定：System.Data `DataColumn.DefaultValue` 语义，源码只是给该属性赋值）。
 - 值的类型必须与列类型一致：字符串列 → 值须为字符串表达式；数值列（int8/int16/int32/int64）→ 值须为整数表达式；否则抛 CodeEE（`DTInvalidDataType`，`Runtime/Utils/EvilMask/Lang.cs:1189`：「{0}関数: DataTable(\"{1}\")の\"{2}\"列に違う型の値を指定しようとしています」）。
 - 整数按列类型裁剪：`sbyte/short/int` 用 `Math.Min/Max` 夹到范围，`long` 原样（`Utils.DataTable.ConvertInt`，`Runtime/Utils/EvilMask/Utils.cs:323-329`）。
 - 本命令无返回值；**不修改表结构**，只改列属性。
@@ -47,7 +48,7 @@ PRINTFORML {DT_CELL_GET("tbl2", 0, "lv")}    ;→ 1
     解析 第1参 = dt（数据表名，字符串表达式，必填）
     解析 第2参 = column（列名，字符串表达式，必填）
     循环直到行尾:
-        keyword = 当前词元.ToLower(); 跳过 keyword 与 '='
+        keyword = 当前词元.ToLower(); 跳过 keyword 与分隔符
         若已到行尾 → 报「引数が足りません」错
         switch keyword:
             "default": opts.Add(Default); value = 按逗号界解析的表达式

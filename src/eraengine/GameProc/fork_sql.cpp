@@ -56,12 +56,16 @@ QList<QVariant> parameterArguments(const Call& call)
     return parameters;
 }
 
-[[noreturn]] void requireSql(const Runtime& runtime, const QString& error)
+[[noreturn]] void requireSql(const Runtime& runtime)
 {
-    const QString message = !error.isEmpty() ? error
-        : (runtime.sql.lastError ? runtime.sql.lastError() : QString());
+    const QString message = runtime.sql.lastError ? runtime.sql.lastError() : QString();
     throw std::runtime_error((message.isEmpty() ? QStringLiteral("SQL operation failed") : message)
                                  .toUtf8().constData());
+}
+
+void throwOnSqlError(const Runtime& runtime)
+{
+    if (runtime.sql.lastError && !runtime.sql.lastError().isEmpty()) requireSql(runtime);
 }
 
 void registerConnection(Registrar& registrar)
@@ -74,7 +78,7 @@ void registerConnection(Registrar& registrar)
             const QString connection = call.arguments.size() == 1 || connectionArgument.omitted
                 ? QStringLiteral(":memory:") : connectionArgument.value.toString();
             if (!runtime.sql.connect || !runtime.sql.connect(name, connection))
-                requireSql(runtime, {});
+                requireSql(runtime);
             out = integer(1);
             return true;
         }, {QStringLiteral("ss"), {}});
@@ -83,7 +87,7 @@ void registerConnection(Registrar& registrar)
         [](const Call& call, Runtime& runtime) {
             const QString name = stringArgument(call, 0);
             if (!runtime.sql.openFileConnection || !runtime.sql.openFileConnection(name, name))
-                requireSql(runtime, {});
+                requireSql(runtime);
             if (runtime.setResult) runtime.setResult(integer(1), false);
             return true;
         });
@@ -91,47 +95,58 @@ void registerConnection(Registrar& registrar)
     registrar.registerStatement(QStringLiteral("SQL_DISCONNECT"),
         [](const Call& call, Runtime& runtime) {
             if (!runtime.sql.disconnect || !runtime.sql.disconnect(stringArgument(call, 0)))
-                requireSql(runtime, {});
+                requireSql(runtime);
             if (runtime.setResult) runtime.setResult(integer(1), false);
             return true;
         });
 
-    const auto registerSqlCommand = [&registrar](const QString& name, auto operation) {
+    const auto registerXmlCommand = [&registrar](const QString& name, auto operation) {
         registrar.registerStatement(name,
             [operation = std::move(operation)](const Call& call, Runtime& runtime) {
-                if (!operation(runtime, call)) requireSql(runtime, {});
-                if (runtime.setResult) runtime.setResult(integer(1), false);
+                const bool succeeded = operation(runtime, call);
+                if (!succeeded) throwOnSqlError(runtime);
+                if (runtime.setResult) runtime.setResult(integer(succeeded ? 1 : 0), false);
                 return true;
             });
     };
     registrar.registerExpression(QStringLiteral("SQL_IMPORT_MAP_XML"), ValueType::Int, 3, 3,
         [](const Call& call, Runtime& runtime, QVariant& out) {
-            if (!runtime.sql.importMapXml || !runtime.sql.importMapXml(
-                    stringArgument(call, 0), stringArgument(call, 1), stringArgument(call, 2)))
-                requireSql(runtime, {});
-            out = integer(1);
+            if (!runtime.sql.importMapXml)
+                throw std::runtime_error("SQL provider is unavailable");
+            const bool succeeded = runtime.sql.importMapXml(
+                stringArgument(call, 0), stringArgument(call, 1), stringArgument(call, 2));
+            if (!succeeded) throwOnSqlError(runtime);
+            out = integer(succeeded ? 1 : 0);
             return true;
         }, {QStringLiteral("sss"), {}});
-    registerSqlCommand(QStringLiteral("SQL_IMPORT_DT_XML"),
+    registerXmlCommand(QStringLiteral("SQL_IMPORT_DT_XML"),
         [](Runtime& runtime, const Call& call) {
-            return runtime.sql.importDataTableXml && runtime.sql.importDataTableXml(
+            if (!runtime.sql.importDataTableXml)
+                throw std::runtime_error("SQL provider is unavailable");
+            return runtime.sql.importDataTableXml(
                 stringArgument(call, 0), stringArgument(call, 1), stringArgument(call, 2),
                 stringArgument(call, 3));
         });
-    registerSqlCommand(QStringLiteral("SQL_EXPORT_MAP_XML"),
+    registerXmlCommand(QStringLiteral("SQL_EXPORT_MAP_XML"),
         [](Runtime& runtime, const Call& call) {
-            return runtime.sql.exportMapXml && runtime.sql.exportMapXml(
+            if (!runtime.sql.exportMapXml)
+                throw std::runtime_error("SQL provider is unavailable");
+            return runtime.sql.exportMapXml(
                 stringArgument(call, 0), stringArgument(call, 1), stringArgument(call, 2));
         });
-    registerSqlCommand(QStringLiteral("SQL_EXPORT_DT_XML"),
+    registerXmlCommand(QStringLiteral("SQL_EXPORT_DT_XML"),
         [](Runtime& runtime, const Call& call) {
-            return runtime.sql.exportDataTableXml && runtime.sql.exportDataTableXml(
+            if (!runtime.sql.exportDataTableXml)
+                throw std::runtime_error("SQL provider is unavailable");
+            return runtime.sql.exportDataTableXml(
                 stringArgument(call, 0), stringArgument(call, 1), stringArgument(call, 2),
                 stringArgument(call, 3));
         });
-    registerSqlCommand(QStringLiteral("SQL_IMPORT_XML_CUSTOM"),
+    registerXmlCommand(QStringLiteral("SQL_IMPORT_XML_CUSTOM"),
         [](Runtime& runtime, const Call& call) {
-            return runtime.sql.importXmlCustom && runtime.sql.importXmlCustom(
+            if (!runtime.sql.importXmlCustom)
+                throw std::runtime_error("SQL provider is unavailable");
+            return runtime.sql.importXmlCustom(
                 stringArgument(call, 0), stringArgument(call, 1), stringArgument(call, 2),
                 stringArgument(call, 3), stringArgument(call, 4));
         });
@@ -145,7 +160,7 @@ void registerExecution(Registrar& registrar)
                 throw std::runtime_error("SQL provider is unavailable");
             const qint64 result = runtime.sql.executeNonQuery(
                 stringArgument(call, 0), stringArgument(call, 1));
-            if (result < 0) requireSql(runtime, {});
+            if (result < 0) requireSql(runtime);
             out = integer(result);
             return true;
         }, {QStringLiteral("ss"), {}});
@@ -155,7 +170,7 @@ void registerExecution(Registrar& registrar)
             throw std::runtime_error("SQL provider is unavailable");
         const QVariant value = runtime.sql.executeScalar(stringArgument(call, 0), stringArgument(call, 1));
         if (!value.isValid() && runtime.sql.lastError && !runtime.sql.lastError().isEmpty())
-            requireSql(runtime, {});
+            requireSql(runtime);
         out = value.isValid() && !value.isNull() ? integer(value.toLongLong()) : integer(0);
         return true;
     };
@@ -166,7 +181,7 @@ void registerExecution(Registrar& registrar)
             throw std::runtime_error("SQL provider is unavailable");
         const QVariant value = runtime.sql.executeScalar(stringArgument(call, 0), stringArgument(call, 1));
         if (!value.isValid() && runtime.sql.lastError && !runtime.sql.lastError().isEmpty())
-            requireSql(runtime, {});
+            requireSql(runtime);
         out = value.isValid() && !value.isNull() ? QVariant(value.toDouble()) : QVariant(0.0);
         return true;
     };
@@ -178,8 +193,7 @@ void registerExecution(Registrar& registrar)
             if (!runtime.sql.executeScalar)
                 throw std::runtime_error("SQL provider is unavailable");
             const QVariant value = runtime.sql.executeScalar(stringArgument(call, 0), stringArgument(call, 1));
-            if (!value.isValid() && runtime.sql.lastError && !runtime.sql.lastError().isEmpty())
-                requireSql(runtime, {});
+            if (!value.isValid()) throwOnSqlError(runtime);
             out = value.isValid() && !value.isNull() ? value.toString() : QString();
             return true;
         });
@@ -189,7 +203,7 @@ void registerExecution(Registrar& registrar)
             if (!runtime.sql.executeReader)
                 throw std::runtime_error("SQL provider is unavailable");
             const int reader = runtime.sql.executeReader(stringArgument(call, 0), stringArgument(call, 1));
-            if (reader < 0) requireSql(runtime, {});
+            if (reader < 0) requireSql(runtime);
             out = integer(reader);
             return true;
         });
@@ -200,7 +214,7 @@ void registerExecution(Registrar& registrar)
                 throw std::runtime_error("SQL provider is unavailable");
             const qint64 result = runtime.sql.executeParamNonQuery(
                 stringArgument(call, 0), stringArgument(call, 1), parameterArguments(call));
-            if (result < 0) requireSql(runtime, {});
+            if (result < 0) requireSql(runtime);
             out = integer(result);
             return true;
         }, {QStringLiteral("ss"), {}});
@@ -210,7 +224,7 @@ void registerExecution(Registrar& registrar)
                 throw std::runtime_error("SQL provider is unavailable");
             const int reader = runtime.sql.executeParamReader(
                 stringArgument(call, 0), stringArgument(call, 1), parameterArguments(call));
-            if (reader < 0) requireSql(runtime, {});
+            if (reader < 0) requireSql(runtime);
             out = integer(reader);
             return true;
         });
@@ -220,8 +234,7 @@ void registerExecution(Registrar& registrar)
                 throw std::runtime_error("SQL provider is unavailable");
             const QVariant value = runtime.sql.executeParamScalar(
                 stringArgument(call, 0), stringArgument(call, 1), parameterArguments(call));
-            if (!value.isValid() && runtime.sql.lastError && !runtime.sql.lastError().isEmpty())
-                requireSql(runtime, {});
+            if (!value.isValid()) throwOnSqlError(runtime);
             out = value.isValid() && !value.isNull() ? integer(value.toLongLong()) : integer(0);
             return true;
         });
@@ -231,8 +244,7 @@ void registerExecution(Registrar& registrar)
                 throw std::runtime_error("SQL provider is unavailable");
             const QVariant value = runtime.sql.executeParamScalar(
                 stringArgument(call, 0), stringArgument(call, 1), parameterArguments(call));
-            if (!value.isValid() && runtime.sql.lastError && !runtime.sql.lastError().isEmpty())
-                requireSql(runtime, {});
+            if (!value.isValid()) throwOnSqlError(runtime);
             out = value.isValid() && !value.isNull() ? value.toString() : QString();
             return true;
         });
@@ -242,8 +254,7 @@ void registerExecution(Registrar& registrar)
                 throw std::runtime_error("SQL provider is unavailable");
             const QVariant value = runtime.sql.executeParamScalar(
                 stringArgument(call, 0), stringArgument(call, 1), parameterArguments(call));
-            if (!value.isValid() && runtime.sql.lastError && !runtime.sql.lastError().isEmpty())
-                requireSql(runtime, {});
+            if (!value.isValid()) throwOnSqlError(runtime);
             out = value.isValid() && !value.isNull() ? QVariant(value.toDouble()) : QVariant(0.0);
             return true;
         });
@@ -255,7 +266,9 @@ void registerReader(Registrar& registrar)
         [](const Call& call, Runtime& runtime, QVariant& out) {
             if (!runtime.sql.readerRead)
                 throw std::runtime_error("SQL provider is unavailable");
-            out = integer(runtime.sql.readerRead(int(integerArgument(call, 0))) ? 1 : 0);
+            const bool hasRow = runtime.sql.readerRead(int(integerArgument(call, 0)));
+            if (!hasRow) throwOnSqlError(runtime);
+            out = integer(hasRow ? 1 : 0);
             return true;
         });
 
@@ -263,8 +276,10 @@ void registerReader(Registrar& registrar)
         [](const Call& call, Runtime& runtime, QVariant& out) {
             if (!runtime.sql.readerIsNull)
                 throw std::runtime_error("SQL provider is unavailable");
-            out = integer(runtime.sql.readerIsNull(int(integerArgument(call, 0)),
-                                                   int(integerArgument(call, 1))) ? 1 : 0);
+            const bool isNull = runtime.sql.readerIsNull(int(integerArgument(call, 0)),
+                                                         int(integerArgument(call, 1)));
+            throwOnSqlError(runtime);
+            out = integer(isNull ? 1 : 0);
             return true;
         });
 
@@ -274,6 +289,7 @@ void registerReader(Registrar& registrar)
                 throw std::runtime_error("SQL provider is unavailable");
             const QVariant value = runtime.sql.readerValue(int(integerArgument(call, 0)),
                                                             int(integerArgument(call, 1)));
+            if (!value.isValid()) throwOnSqlError(runtime);
             out = value.isValid() && !value.isNull() ? integer(value.toLongLong()) : integer(0);
             return true;
         });
@@ -284,6 +300,7 @@ void registerReader(Registrar& registrar)
                 throw std::runtime_error("SQL provider is unavailable");
             const QVariant value = runtime.sql.readerValue(int(integerArgument(call, 0)),
                                                             int(integerArgument(call, 1)));
+            if (!value.isValid()) throwOnSqlError(runtime);
             out = value.isValid() && !value.isNull() ? value.toString() : QString();
             return true;
         });
@@ -294,6 +311,7 @@ void registerReader(Registrar& registrar)
                 throw std::runtime_error("SQL provider is unavailable");
             const QVariant value = runtime.sql.readerValue(int(integerArgument(call, 0)),
                                                             int(integerArgument(call, 1)));
+            if (!value.isValid()) throwOnSqlError(runtime);
             out = value.isValid() && !value.isNull() ? QVariant(value.toDouble()) : QVariant(0.0);
             return true;
         });
@@ -301,7 +319,7 @@ void registerReader(Registrar& registrar)
     registrar.registerExpression(QStringLiteral("SQL_READER_CLOSE"), ValueType::Int, 1, 1,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             if (!runtime.sql.readerClose || !runtime.sql.readerClose(int(integerArgument(call, 0))))
-                requireSql(runtime, {});
+                requireSql(runtime);
             out = integer(1);
             return true;
         }, {QStringLiteral("i"), {}});

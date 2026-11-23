@@ -1535,16 +1535,28 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         if (parts.size() < 3) fail();
         for (int i = 0; i < parts.size(); ++i) {
             QString text = parts[i].trimmed();
-            if (i >= 2) {
+            const bool isDefault = i >= 2;
+            if (isDefault) {
                 const int eq = topLevelEquals(text);
-                if (eq < 0 || text.left(eq).trimmed().compare("DEFAULT", Qt::CaseInsensitive) != 0) { fail(); continue; }
-                text = text.mid(eq + 1).trimmed();
+                const QString keyword = eq < 0 ? text : text.left(eq).trimmed();
+                if (keyword.compare("DEFAULT", Qt::CaseInsensitive) != 0) {
+                    fail();
+                    break;
+                }
+                // eratw uses DEFAULT, value. Keep DEFAULT = value for existing scripts.
+                if (eq >= 0) {
+                    text = text.mid(eq + 1).trimmed();
+                } else if (i + 1 < parts.size()) {
+                    text = parts[++i].trimmed();
+                } else {
+                    fail();
+                    break;
+                }
             }
             Operand operand(text);
-            if (resolve) operand.ast = resolve(text);
-            if (!operand.ast) fail();
-            if (i < 2 && operand.ast && operand.ast->valueType() != OperandType::Str) fail();
-            if (i >= 2) line.mutableColumnDefaults().append(operand.ast);
+            if (resolve && !text.isEmpty()) operand.ast = resolve(text);
+            if (!operand.ast || (!isDefault && operand.ast->valueType() != OperandType::Str)) fail();
+            if (isDefault) line.mutableColumnDefaults().append(operand.ast);
             line.arguments.append(operand);
         }
         return finalized(std::move(line), diagnostics);

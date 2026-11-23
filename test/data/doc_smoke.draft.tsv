@@ -616,8 +616,8 @@ VST_DT_COLUMN_LENGTH	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_AD
 VST_DT_COLUMN_LENGTH_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：内置 id 列加自定义列共 2 列（释放后状态还原）		int:0
 VST_DT_COLUMN_NAMES	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_COLUMN_NAMES("VMTX_DT", SMOKE_STR)\nCVTMP_S '= SMOKE_STR:0	自动生成：数据表：列名 REF 数组首项为 id		str:id
 VST_DT_COLUMN_NAMES_RELEASED	var	call	CVTMP = DT_COLUMN_NAMES("VMTX_DT", SMOKE_STR)\nCVTMP_S '= SMOKE_STR:0\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：列名 REF 数组首项为 id（释放后状态还原）		str:id
-VST_DT_NOCASE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "Name", "string")\nCVTMP = DT_NOCASE("VMTX_DT", 1)\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "NAME")	自动生成：数据表：NOCASE 开启后通过大写列名查得 string 类型码 5		int:5
-VST_DT_NOCASE_RELEASED	var	call	CVTMP = DT_NOCASE("VMTX_DT", 0)\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "Name")\nCVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：NOCASE 开启后通过大写列名查得 string 类型码 5（释放后状态还原）		int:1
+VST_DT_NOCASE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "Name", "string")\nCVTMP = DT_ROW_ADD("VMTX_DT", "Name", "Name1")\nCVTMP = DT_NOCASE("VMTX_DT", 1)\nCVTMP = DT_SELECT("VMTX_DT", "Name LIKE 'n%'")	自动生成：数据表：NOCASE 开启后 LIKE 忽略大小写		int:1
+VST_DT_NOCASE_RELEASED	var	call	CVTMP = DT_NOCASE("VMTX_DT", 0)\nCVTMP = DT_SELECT("VMTX_DT", "Name LIKE 'n%'")\nCVTMP = CVTMP == 0 && DT_RELEASE("VMTX_DT") == 1	自动生成：数据表：NOCASE 开启后 LIKE 忽略大小写（释放后状态还原）		int:1
 VST_ROW_SET	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nSMOKE_FLAG:0 = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_ROW_SET("VMTX_DT", SMOKE_FLAG:0, "c0", 29)\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：按行 id 更新单元格后读回新值		int:29
 VST_ROW_SET_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：按行 id 更新单元格后读回新值（释放后状态还原）		int:0
 VST_ROW_REMOVE	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_ROW_REMOVE("VMTX_DT", CVTMP)\nCVTMP = DT_ROW_LENGTH("VMTX_DT")	自动生成：数据表：按行 id 删除后行数为 0		int:0
@@ -628,7 +628,7 @@ VST_DT_CELL_ISNULL	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD(
 VST_DT_CELL_ISNULL_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：未写入单元格为 null（释放后状态还原）		int:1
 VST_DT_SELECT	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 17)\nCVTMP = DT_ROW_ADD("VMTX_DT", "c0", 29)\nCVTMP = DT_SELECT("VMTX_DT", "c0 = 29", , LOCAL)	自动生成：数据表：筛选返回匹配行数		int:1
 VST_DT_SELECT_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：筛选返回匹配行数（释放后状态还原）		int:1
-VST_DT_COLUMN_OPTIONS	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nDT_COLUMN_OPTIONS "VMTX_DT", "c0", DEFAULT = 23\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：列默认值用于新行		int:23
+VST_DT_COLUMN_OPTIONS	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0", "int32")\nDT_COLUMN_OPTIONS "VMTX_DT", "c0", DEFAULT, 23\nCVTMP = DT_ROW_ADD("VMTX_DT")\nCVTMP = DT_CELL_GET("VMTX_DT", 0, "c0")	自动生成：数据表：列默认值用于新行		int:23
 VST_DT_COLUMN_OPTIONS_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")	自动生成：数据表：列默认值用于新行（释放后状态还原）		int:1
 VST_DT_COLUMN	var	call	CVTMP = DT_CREATE("VMTX_DT")\nCVTMP = DT_COLUMN_ADD("VMTX_DT", "c0")\nCVTMP = DT_COLUMN_EXIST("VMTX_DT", "c0")	自动生成：数据表：省略类型时列默认为 string，C# TypeToInt 返回 5		int:5
 VST_DT_COLUMN_RELEASED	var	call	CVTMP = DT_RELEASE("VMTX_DT")\nCVTMP = DT_EXIST("VMTX_DT")	自动生成：数据表：省略类型时列默认为 string，C# TypeToInt 返回 5（释放后状态还原）		int:0

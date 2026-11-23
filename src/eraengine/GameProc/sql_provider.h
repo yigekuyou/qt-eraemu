@@ -37,6 +37,8 @@ public:
                            const QList<QVariant>& parameters, QString* error = nullptr);
     ScalarResult executeParamScalar(const QString& name, const QString& sql,
                                     const QList<QVariant>& parameters, QString* error = nullptr);
+    // As in SK, the XML helpers return false without an error for an
+    // unopened connection (also for a missing custom XML input file).
     bool importMapXml(const QString& name, const QString& table, const QString& path,
                       QString* error = nullptr);
     bool importDataTableXml(const QString& name, const QString& table,

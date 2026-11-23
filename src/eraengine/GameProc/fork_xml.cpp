@@ -92,6 +92,7 @@ using namespace forksupport;
     for (const QChar c : s) {
         if (c == QLatin1Char('&')) o += QLatin1String("&amp;");
         else if (c == QLatin1Char('<')) o += QLatin1String("&lt;");
+        else if (c == QLatin1Char('>')) o += QLatin1String("&gt;");
         else if (c == QLatin1Char('"')) o += QLatin1String("&quot;");
         else if (c == QLatin1Char('\n')) o += QLatin1String("&#xA;");
         else if (c == QLatin1Char('\r')) o += QLatin1String("&#xD;");
@@ -99,6 +100,10 @@ using namespace forksupport;
         else o += c;
     }
     return o;
+}
+
+[[nodiscard]] QString serializeAttribute(const QString& name, const QString& value) {
+    return name + QStringLiteral("=\"") + escapeAttr(value) + QLatin1Char('"');
 }
 
 [[nodiscard]] QString serialize(const XNodePtr& n);
@@ -117,11 +122,11 @@ using namespace forksupport;
     case XNode::Comment:  return QStringLiteral("<!--") + n->text + QStringLiteral("-->");
     case XNode::PI:       return QStringLiteral("<?") + n->name + QLatin1Char(' ')
                                + n->text + QStringLiteral("?>");
-    case XNode::Attribute:
+    case XNode::Attribute: return serializeAttribute(n->name, n->text);
     case XNode::Element: {
         QString o = QLatin1Char('<') + n->name;
         for (const auto& a : n->attrs)
-            o += QLatin1Char(' ') + a.first + QStringLiteral("=\"") + escapeAttr(a.second) + QLatin1Char('"');
+            o += QLatin1Char(' ') + serializeAttribute(a.first, a.second);
         if (n->children.isEmpty()) { o += QStringLiteral(" />"); return o; }
         o += QLatin1Char('>');
         o += serializeChildren(n);
@@ -135,7 +140,8 @@ using namespace forksupport;
 // InnerText：子树内全部文本拼接（对齐 XmlNode.InnerText）
 void collectInnerText(const XNodePtr& n, QString& out) {
     if (!n) return;
-    if (n->kind == XNode::Text || n->kind == XNode::Comment || n->kind == XNode::PI) out += n->text;
+    if (n->kind == XNode::Text || n->kind == XNode::Attribute
+        || n->kind == XNode::Comment || n->kind == XNode::PI) out += n->text;
     for (const XNodePtr& c : n->children) collectInnerText(c, out);
 }
 
@@ -162,7 +168,7 @@ void collectInnerText(const XNodePtr& n, QString& out) {
 // ---------------------------------------------------------------------------
 // 解析（QXmlStreamReader -> 小 DOM）
 // ---------------------------------------------------------------------------
-XNodePtr parseXml(const QString& xml, bool& ok) {
+XNodePtr parseXml(const QString& xml, bool& ok, bool preserveWhitespace = false) {
     ok = false;
     QXmlStreamReader r(xml);
     XNodePtr doc = std::make_shared<XNode>();
@@ -186,7 +192,7 @@ XNodePtr parseXml(const QString& xml, bool& ok) {
             if (cur->parent != nullptr) cur = cur->parent;
             break;
         case QXmlStreamReader::Characters:
-            if (!r.isWhitespace()) {
+            if (preserveWhitespace || !r.isWhitespace() || r.isCDATA()) {
                 XNodePtr txt = std::make_shared<XNode>();
                 txt->kind = XNode::Text;
                 txt->text = r.text().toString();
@@ -440,15 +446,35 @@ void saveDocToVariable(const ExtensionContext& ctx, const ExpressionNode* target
 QString styleValue(const XNodePtr& n, qint64 style) {
     switch (style) {
     case 1: { QString t; collectInnerText(n, t); return t; }
-    case 2: return serializeChildren(n);
+    case 2: return n->kind == XNode::Attribute ? escapeAttr(n->text) : serializeChildren(n);
     case 3: return serialize(n);
     case 4: return nodeName(n);
     default: return nodeValue(n);
     }
 }
 
-// 属性写入（文档节点上的属性集）
+// XPath represents attribute hits as temporary views of the owner's ordered attribute list.
+bool setAttributeValue(const XNodePtr& n, QString val, qint64 style) {
+    if (!n->parent) return false;
+    if (style == 2) {
+        // Parse as attribute content: entities are expanded and literal markup is rejected.
+        val.replace(QLatin1Char('"'), QStringLiteral("&quot;"));
+        QXmlStreamReader reader(QStringLiteral("<_ a=\"") + val + QStringLiteral("\"/>"));
+        if (!reader.readNextStartElement()) return false;
+        val = reader.attributes().value(QLatin1String("a")).toString();
+    }
+    for (auto& attr : n->parent->attrs) {
+        if (attr.first == n->name) {
+            attr.second = val;
+            n->text = val;
+            return true;
+        }
+    }
+    return false;
+}
+
 bool setStyleValue(const XNodePtr& n, const QString& val, qint64 style) {
+    if (n->kind == XNode::Attribute) return setAttributeValue(n, val, style);
     switch (style) {
     case 1: {
         // InnerText = val：清空子节点，放一个文本节点
@@ -474,7 +500,7 @@ bool setStyleValue(const XNodePtr& n, const QString& val, qint64 style) {
         return true;
     }
     default:
-        if (n->kind == XNode::Attribute || n->kind == XNode::Text) {
+        if (n->kind == XNode::Text) {
             n->text = val;
             return true;
         }
@@ -492,37 +518,58 @@ bool setStyleValue(const XNodePtr& n, const QString& val, qint64 style) {
 }
 
 // 增删改（父指针维护）
+XNodePtr cloneNode(const XNodePtr& node, XNode* parent = nullptr) {
+    XNodePtr copy = std::make_shared<XNode>();
+    copy->kind = node->kind;
+    copy->name = node->name;
+    copy->text = node->text;
+    copy->attrs = node->attrs;
+    copy->parent = parent;
+    for (const XNodePtr& child : node->children) copy->children.append(cloneNode(child, copy.get()));
+    return copy;
+}
+
 bool insertRelative(const XNodePtr& target, const XNodePtr& child, int method, bool isAttr) {
-    if (method == 0) {
-        if (isAttr) {
-            if (!target->isElement()) return false;
-            target->attrs.append({ child->name, child->text });
-            return true;
-        }
-        child->parent = target.get();
-        target->children.append(child);
-        return true;
-    }
-    if (target->parent == nullptr) return false;
-    XNode* p = target->parent;
     if (isAttr) {
-        if (!p->isElement()) return false;
-        if (target->kind != XNode::Attribute) return false;
-        int at = -1;
-        for (int i = 0; i < p->attrs.size(); ++i)
-            if (p->attrs.at(i).first == target->name) { at = i; break; }
-        if (at < 0) return false;
-        if (method == 1) p->attrs.insert(at, { child->name, child->text });
-        else p->attrs.insert(at + 1, { child->name, child->text });
+        XNode* owner = method == 0 ? target.get() : target->parent;
+        if (!owner || !owner->isElement() || (method != 0 && target->kind != XNode::Attribute))
+            return false;
+        auto& attrs = owner->attrs;
+        qsizetype at = attrs.size();
+        if (method != 0) {
+            const auto ref = std::find_if(attrs.cbegin(), attrs.cend(), [&](const auto& attr) {
+                return attr.first == target->name;
+            });
+            if (ref == attrs.cend()) return false;
+            if (child->name == target->name) {
+                attrs[ref - attrs.cbegin()].second = child->text;
+                return true;
+            }
+            at = ref - attrs.cbegin() + (method == 2 ? 1 : 0);
+        }
+        // An element may contain only one attribute with a given name.
+        const auto existing = std::find_if(attrs.cbegin(), attrs.cend(), [&](const auto& attr) {
+            return attr.first == child->name;
+        });
+        if (existing != attrs.cend()) {
+            const qsizetype index = existing - attrs.cbegin();
+            attrs.removeAt(index);
+            if (index < at) --at;
+        }
+        attrs.insert(at, { child->name, child->text });
         return true;
     }
-    int at = -1;
-    for (int i = 0; i < p->children.size(); ++i)
-        if (p->children.at(i).get() == target.get()) { at = i; break; }
+    if (method == 0) {
+        if (!target->isElement()) return false;
+        target->children.append(cloneNode(child, target.get()));
+        return true;
+    }
+    XNode* parent = target->parent;
+    // Sibling insertion must not put a second root element in the document.
+    if (!parent || !parent->isElement()) return false;
+    const qsizetype at = parent->children.indexOf(target);
     if (at < 0) return false;
-    child->parent = p;
-    if (method == 1) p->children.insert(at, child);
-    else p->children.insert(at + 1, child);
+    parent->children.insert(at + (method == 2 ? 1 : 0), cloneNode(child, parent));
     return true;
 }
 
@@ -556,6 +603,27 @@ bool replaceNode(const XNodePtr& oldNode, const XNodePtr& newNode) {
 }
 
 } // namespace
+
+bool readMapXml(const QString& xml, QList<QPair<QString, QString>>& entries)
+{
+    bool parsed = false;
+    const XNodePtr doc = parseXml(xml, parsed, true);
+    if (!parsed) return false;
+    bool pathOk = false;
+    if (selectNodes(doc, QStringLiteral("/map"), pathOk).isEmpty()) return false;
+    for (const XNodePtr& entry : selectNodes(doc, QStringLiteral("/map/p"), pathOk)) {
+        const auto keys = selectNodes(entry, QStringLiteral("k"), pathOk);
+        const auto values = selectNodes(entry, QStringLiteral("v"), pathOk);
+        if (keys.size() != 1 || values.size() != 1) continue;
+        const XNodePtr& value = values.first();
+        // Plain text (including escaped markup) round-trips as decoded text. Keep
+        // actual nested XML as markup for callers importing hand-written MAP XML.
+        const bool hasMarkup = std::any_of(value->children.cbegin(), value->children.cend(),
+                                           [](const XNodePtr& n) { return n->kind != XNode::Text; });
+        entries.append({ styleValue(keys.first(), 1), styleValue(value, hasMarkup ? 2 : 1) });
+    }
+    return true;
+}
 
 // 读档用：把存档扩展段里的 Xml（C# `doc.OuterXml`）写回文档字典。
 // 与 XML_DOCUMENT 的区别只在用途：那个是 ERB 显式建文档、同名算失败；
@@ -686,15 +754,15 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             return true;
         });
 
-    // XML_GET（Creator.Method.cs:54）：返回命中节点数；第 3 参 = 输出数组（或 int 非 0 -> RESULTS）
-    ext.regExpr(QStringLiteral("XML_GET"), OperandType::Int, 2, 4,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
-               QVariant& out) {
+    // XML_GET / XML_GET_BYNAME: argument 3 is an output array or a nonzero RESULTS flag.
+    auto xmlGet = [&ctx](bool byName) {
+        return [&ctx, byName](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
+                               QVariant& out) {
             QString docId;
             const ExpressionNode* saveToVar = nullptr;
             XNodePtr temp;
             bool ok = true;
-            const bool byId = resolveDocArg(a, nodes, false, docId, saveToVar, temp, ok);
+            const bool byId = resolveDocArg(a, nodes, byName, docId, saveToVar, temp, ok);
             if (!ok) { out = QVariant::fromValue<qint64>(0); return true; }
             XNodePtr doc = byId ? ctx.storage->forkDocuments().objects.value(docId) : temp;
             if (!doc) { out = QVariant::fromValue<qint64>(-1); return true; }
@@ -703,51 +771,25 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             const QList<XNodePtr> hits = selectNodes(doc, stringText(a.value(1)), pathOk);
             if (!pathOk) { out = QVariant::fromValue<qint64>(0); return true; }
 
-            const qint64 style = a.size() >= 4 ? a.value(3).toLongLong() : 0;
-            if (a.size() >= 3) {
-                const bool toResults = nodes.at(2) != nullptr
-                    && nodes.at(2)->valueType() == OperandType::Int;
-                const QString target = toResults ? QStringLiteral("RESULTS")
-                                                 : refTargetName(nodes.at(2));
-                const int cap = arrayCapacity(ctx.storage, target);
-                const int n = cap > 0 ? qMin(hits.size(), cap) : hits.size();
-                for (int i = 0; i < n; ++i)
-                    writeStr(ctx.storage, target, i, styleValue(hits.at(i), style));
+            if (const ExpressionNode* output = nodes.value(2)) {
+                const bool useFlag = output->valueType() == OperandType::Int;
+                const QString target = useFlag
+                    ? (a.value(2).toLongLong() != 0 ? QStringLiteral("RESULTS") : QString())
+                    : refTargetName(output);
+                if (!target.isEmpty()) {
+                    const qint64 style = a.value(3).toLongLong();
+                    const int cap = arrayCapacity(ctx.storage, target);
+                    const qsizetype count = cap > 0 ? qMin(hits.size(), cap) : hits.size();
+                    for (int i = 0; i < count; ++i)
+                        writeStr(ctx.storage, target, i, styleValue(hits.at(i), style));
+                }
             }
             out = QVariant::fromValue<qint64>(hits.size());
             return true;
-        });
-
-    ext.regExpr(QStringLiteral("XML_GET_BYNAME"), OperandType::Int, 2, 4,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
-               QVariant& out) {
-            QString docId;
-            const ExpressionNode* saveToVar = nullptr;
-            XNodePtr temp;
-            bool ok = true;
-            const bool byId = resolveDocArg(a, nodes, true, docId, saveToVar, temp, ok);
-            if (!ok) { out = QVariant::fromValue<qint64>(0); return true; }
-            XNodePtr doc = byId ? ctx.storage->forkDocuments().objects.value(docId) : temp;
-            if (!doc) { out = QVariant::fromValue<qint64>(-1); return true; }
-
-            bool pathOk = false;
-            const QList<XNodePtr> hits = selectNodes(doc, stringText(a.value(1)), pathOk);
-            if (!pathOk) { out = QVariant::fromValue<qint64>(0); return true; }
-
-            const qint64 style = a.size() >= 4 ? a.value(3).toLongLong() : 0;
-            if (a.size() >= 3) {
-                const bool toResults = nodes.at(2) != nullptr
-                    && nodes.at(2)->valueType() == OperandType::Int;
-                const QString target = toResults ? QStringLiteral("RESULTS")
-                                                 : refTargetName(nodes.at(2));
-                const int cap = arrayCapacity(ctx.storage, target);
-                const int n = cap > 0 ? qMin(hits.size(), cap) : hits.size();
-                for (int i = 0; i < n; ++i)
-                    writeStr(ctx.storage, target, i, styleValue(hits.at(i), style));
-            }
-            out = QVariant::fromValue<qint64>(hits.size());
-            return true;
-        });
+        };
+    };
+    ext.regExpr(QStringLiteral("XML_GET"), OperandType::Int, 2, 4, xmlGet(false));
+    ext.regExpr(QStringLiteral("XML_GET_BYNAME"), OperandType::Int, 2, 4, xmlGet(true));
 
     // XML_SET / XML_SET_BYNAME（Creator.Method.cs:791）
     auto xmlSet = [](bool byName) {
@@ -812,35 +854,33 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             int method = a.size() >= methodPos ? static_cast<int>(a.value(methodPos - 1).toLongLong()) : 0;
             if (method < 0 || method > 2) method = 0;
 
-            XNodePtr child = std::make_shared<XNode>();
+            if (hits.isEmpty()) { out = QVariant::fromValue<qint64>(0); return; }
+            XNodePtr child;
             if (attribute) {
+                child = std::make_shared<XNode>();
                 child->kind = XNode::Attribute;
                 child->name = stringText(a.value(2));
                 if (a.size() >= 4) child->text = stringText(a.value(3));
             } else {
                 bool parsed = false;
                 XNodePtr frag = parseXml(stringText(a.value(2)), parsed);
-                if (!parsed || frag->children.isEmpty()) { out = QVariant::fromValue<qint64>(0); return; }
-                const XNodePtr rootEl = frag->children.at(0);
-                child->kind = rootEl->kind;
-                child->name = rootEl->name;
-                child->attrs = rootEl->attrs;
-                child->text = rootEl->text;
-                for (const XNodePtr& c : rootEl->children) { c->parent = child.get(); child->children.append(c); }
+                if (!parsed) { out = QVariant::fromValue<qint64>(0); return; }
+                const auto root = std::find_if(frag->children.cbegin(), frag->children.cend(),
+                                               [](const XNodePtr& node) { return node->isElement(); });
+                if (root == frag->children.cend()) { out = QVariant::fromValue<qint64>(0); return; }
+                child = *root;
             }
-            if (!hits.isEmpty()) {
-                const int setAllPos = attribute ? 6 : 5;
-                const bool setAll = a.size() == setAllPos && a.value(setAllPos - 1).toLongLong() != 0;
-                bool failedOne = false;
-                if (hits.size() == 1) {
-                    if (!insertRelative(hits.at(0), child, method, attribute) && method > 0)
-                        failedOne = true;
-                } else if (setAll) {
-                    for (const XNodePtr& n : hits) insertRelative(n, child, method, attribute);
+            const int setAllPos = attribute ? 6 : 5;
+            const bool setAll = a.size() == setAllPos && a.value(setAllPos - 1).toLongLong() != 0;
+            if (hits.size() == 1) {
+                if (!insertRelative(hits.at(0), child, method, attribute) && method > 0) {
+                    out = QVariant::fromValue<qint64>(0);
+                    return;
                 }
-                if (failedOne) { out = QVariant::fromValue<qint64>(0); return; }
-                saveDocToVariable(*ctx, saveToVar, doc);
+            } else if (setAll) {
+                for (const XNodePtr& n : hits) insertRelative(n, child, method, attribute);
             }
+            saveDocToVariable(*ctx, saveToVar, doc);
             out = QVariant::fromValue<qint64>(hits.size());
         };
     };

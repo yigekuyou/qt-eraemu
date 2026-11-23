@@ -44,7 +44,7 @@
 ;   · GETVAR/GETVARS/SETVAR 的 varName 是**运行期重新解析的变量项**，可带下标；
 ;   · TRYCALLF/TRYCALLFORMF 与 CALLF/CALLFORMF 同形，但 **RETURNF 的返回值丢弃**
 ;     ——本文件用被调函数改写 RESULT 的方式证明「函数跑了、但 RETURNF 没落到 RESULT」；
-;   · ENUMFILES 的 RESULTS 是**相对游戏目录**的路径（本移植用 '/' 分隔，文档例写 '\'），
+;   · ENUMFILES 的 RESULTS 是**相对游戏目录**的路径（按平台分隔符），
 ;     option≠0 递归；`..` 无效（本移植返回 -1，文档未规定返回值）；
 ;   · CLEARMEMORY 返回释放的字节数（文档例的 840MB 是 1 万空角色的规模效应，
 ;     本场景只断言「非负」）；
@@ -219,13 +219,13 @@ FAILS += RESULT
 ;-------------------------------------------------------------
 CALL ASSERT_EQ, ENUMFILES("CSV"), 2, @"ENUMFILES(CSV)=2（GameBase.csv + _default.config，不递归）"
 FAILS += RESULT
-CALL ASSERT_SEQ, RESULTS:0, "CSV/GameBase.csv", @"RESULTS:0=CSV/GameBase.csv（相对游戏目录；本移植用 '/'）"
+CALL ASSERT_TRUE, RESULTS:0 == "CSV/GameBase.csv" || RESULTS:0 == "CSV\\GameBase.csv", @"RESULTS:0=CSV/GameBase.csv（相对游戏目录）"
 FAILS += RESULT
 CALL ASSERT_SEQ, RESULTS:1, "CSV/_default.config", @"RESULTS:1=CSV/_default.config（文件名字典序）"
 FAILS += RESULT
 CALL ASSERT_EQ, ENUMFILES("CSV", "*.csv"), 1, @"ENUMFILES(CSV, *.csv)=1（pattern 过滤）"
 FAILS += RESULT
-CALL ASSERT_SEQ, RESULTS:0, "CSV/GameBase.csv", @"pattern 过滤后 RESULTS:0 仍是 GameBase.csv"
+CALL ASSERT_TRUE, RESULTS:0 == "CSV/GameBase.csv" || RESULTS:0 == "CSV\\GameBase.csv", @"pattern 过滤后 RESULTS:0 仍是 GameBase.csv"
 FAILS += RESULT
 CALL ASSERT_EQ, ENUMFILES("ERB", "*.ERH"), 1, @"ENUMFILES(ERB, *.ERH)=1（只有 EXT_HEADER.ERH）"
 FAILS += RESULT

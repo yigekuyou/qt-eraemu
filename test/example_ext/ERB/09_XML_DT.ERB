@@ -42,26 +42,11 @@
 ;     会把右值原文（连引号）存进变量；要取值必须用 `'=`（字符串表达式赋值）——
 ;     本场景的 `S9DAT '= DT_TOXML(...)` 即此；
 ;   · 文档没规定的返回值/顺序，条目标注「本移植口径」，值取实跑输出；
-;   · 文档**有**规定但本移植不符的（DT_CELL_GETF、DT_COLUMN_OPTIONS 的
-;     `DEFAULT, 5` 写法、DT_NOCASE 对 DT_SELECT 无效、XML_REMOVENODE 能删根、XML_SET 写属性不落地、
-;     XML_GET 的 doOutput 无效、
+;   · 文档**有**规定但本移植不符的（DT_CELL_GETF、XML_REMOVENODE 能删根、
 ;     XML_RELEASE 删不存在返回 0）**不在本文件断言**，只登记缺口表。
 ;
 ; 未覆盖（细节见 test/data/扩展/场景缺口_09_XML_DT.tsv）：
 ;   · DT_CELL_GETF —— 本移植未注册该名字（表达式求值报「未定义的函数」）；
-;   · DT_COLUMN_OPTIONS 的**文档写法** `DT_COLUMN_OPTIONS "t","c", DEFAULT, 5`
-;     —— 本移植要求 `DEFAULT = 5`（裸关键字 + 逗号会报
-;     「DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项」，eraTW 里就是这种写法）；
-;   · DT_NOCASE —— 只改了表上 CaseSensitive 标志（TOXML 的 msdata 可见），
-;     但 DataView 子集的 LIKE / 比较**不看该标志**，故文档例的 0→5 不会发生；
-;   · XML_SET / XML_SET_BYNAME 的**属性目标**（xpath 以 `@attr` 结尾）——
-;     返回命中数正确，但属性值不会被写（XPath 属性步现造临时节点）；
-;     元素目标正常，故本场景只断言属性目标的返回值；
-;   · XML_GET 的 doOutput —— 只要第 3 参是 int（哪怕 0）就写 RESULTS
-;     （文档：0 或省略＝只返个数）；outputType=1 取**属性**的 InnerText 得空串
-;     （C# 给属性值），取属性请用默认 style（Value）或 4（Name）；
-;   · XML_ADDNODE methodType=1/2 对**根元素** —— 本移植当普通节点插进
-;     Document 子列（双根、非法 XML）并返回 1（文档：ルートノード以外）；
 ;   · DT_SERIALIZATION 例的 `#DIMS data` —— `data` 在本移植是命令名（DATA），
 ;     装载期报「变量名 data 已被用作Emuera 的命令名」，例原文不可执行；
 ;   · DT_SELECT 例的 `#DIM count` —— 同理（count 是内置变量名）；
@@ -170,6 +155,18 @@ CALL ASSERT_SEQ, RESULTS:0, "A.txt", "属性 Value(1)=A.txt（例：Value(1)：A
 FAILS += RESULT
 CALL ASSERT_SEQ, RESULTS:1, "B.txt", "属性 Value(2)=B.txt"
 FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(904, "/test//file", 0, 4), 2, "doOutput=0 返回命中数"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "A.txt", "doOutput=0 保留 RESULTS:0"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:1, "B.txt", "doOutput=0 保留 RESULTS:1"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET_BYNAME("e09bn", "/test//file"), 2, "省略 doOutput 返回命中数"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET_BYNAME("e09bn", "/test//file", 0, 4), 2, "BYNAME 的 doOutput=0 返回命中数"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:1, "B.txt", "BYNAME 保留 RESULTS"
+FAILS += RESULT
 CALL ASSERT_EQ, XML_GET(904, "/test/dir/*[1]", S9NODES, 1), 1, "ref 数组形态 + 位置谓词=1（例：結果数：1）"
 FAILS += RESULT
 CALL ASSERT_SEQ, S9NODES:0, "InnerText内容A", "ref 数组拿到 InnerText（例：InnerText：InnerText内容A）"
@@ -208,29 +205,51 @@ FAILS += RESULT
 CALL ASSERT_SEQ, S9SET, "<test><file name=\"A.txt\">B</file><a>B</a></test>", "例結果第 2 行（outputType=1 InnerText，并回写变量）"
 FAILS += RESULT
 XML_DOCUMENT 906, S9SET
-CALL ASSERT_EQ, XML_SET(906, "/test/file/@name", "X.xml"), 1, "XML_SET 属性目标返回命中数 1（例：結果数：1；写入不生效见缺口表）"
+CALL ASSERT_EQ, XML_SET(906, "/test/file/@name", "X.xml"), 1, "XML_SET 属性目标返回命中数 1（例：結果数：1）"
 FAILS += RESULT
 CALL ASSERT_EQ, XML_GET(906, "/test/file/@name", 1), 1, "属性路径仍命中 1"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:0, "X.xml", "按整数 id 写入属性值"
 FAILS += RESULT
 CALL ASSERT_EQ, XML_SET(906, "/test/zz", "Q"), 0, "未命中=0（API：失敗した場合 0）"
 FAILS += RESULT
 CALL ASSERT_EQ, XML_SET(906, "/test/*", "Q", 0), 2, "doSetAll=0 且命中 2：不写入、返回命中数"
 FAILS += RESULT
-CALL ASSERT_SEQ, XML_TOSTR(906), "<test><file name=\"A.txt\">B</file><a>B</a></test>", "doSetAll=0 确实没写（属性名仍是 A.txt）"
+CALL ASSERT_SEQ, XML_TOSTR(906), "<test><file name=\"X.xml\">B</file><a>B</a></test>", "doSetAll=0 保留元素文本和属性值"
 FAILS += RESULT
 CALL ASSERT_EQ, XML_SET(906, "/test/*", "Q", 1), 2, "doSetAll=1 命中 2 → 两个都写"
 FAILS += RESULT
-CALL ASSERT_SEQ, XML_TOSTR(906), "<test><file name=\"A.txt\">Q</file><a>Q</a></test>", "两个元素都被替换成文本 Q（属性名不变）"
+CALL ASSERT_SEQ, XML_TOSTR(906), "<test><file name=\"X.xml\">Q</file><a>Q</a></test>", "两个元素都被替换成文本 Q（属性名不变）"
 FAILS += RESULT
 CALL ASSERT_EQ, XML_SET(906, "/test", "<z/>", 0, 2), 1, "outputType=2 写 InnerXml"
 FAILS += RESULT
 CALL ASSERT_SEQ, XML_TOSTR(906), "<test><z /></test>", "InnerXml 替换掉全部子节点"
 FAILS += RESULT
-CALL ASSERT_EQ, XML_SET_BYNAME("e09bn", "/test/file/@name", "Y.xml"), 1, "XML_SET_BYNAME 属性目标返回命中数 1（写入不生效见缺口表）"
+CALL ASSERT_EQ, XML_SET_BYNAME("e09bn", "/test/file/@name", "Y.xml"), 1, "XML_SET_BYNAME 属性目标返回命中数 1"
 FAILS += RESULT
-CALL ASSERT_EQ, XML_GET_BYNAME("e09bn", "/test//file/@name", S9NODES), 2, "XML_GET_BYNAME 属性命中 2（两个 file）把 Value 写进 ref 数组"
+CALL ASSERT_EQ, XML_GET_BYNAME("e09bn", "/test//file/@name", S9NODES, 1), 2, "XML_GET_BYNAME 属性 InnerText 写进 ref 数组"
 FAILS += RESULT
-CALL ASSERT_SEQ, S9NODES:0, "A.txt", "属性值仍是文本里那个 A.txt（XML_SET_BYNAME 未写入，见缺口表）"
+CALL ASSERT_SEQ, S9NODES:1, "Y.xml", "XML_SET_BYNAME 只修改直接子元素的属性"
+FAILS += RESULT
+CALL ASSERT_SEQ, S9NODES:0, "A.txt", "嵌套子元素的属性仍是 A.txt"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_SET_BYNAME("e09bn", "/test//file/@name", "literal<&", 0, 1), 2, "属性多命中且未启用 doSetAll"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET_BYNAME("e09bn", "/test//file/@name", S9NODES, 1), 2, "属性仍命中 2 个"
+FAILS += RESULT
+CALL ASSERT_SEQ, S9NODES:1, "Y.xml", "doSetAll=0 保留属性值"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_SET_BYNAME("e09bn", "/test//file/@name", "literal<&", 1, 1), 2, "属性 InnerText 写入所有命中"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET_BYNAME("e09bn", "/test//file/@name", S9NODES, 3), 2, "读取属性 OuterXml"
+FAILS += RESULT
+CALL ASSERT_SEQ, S9NODES:1, "name=\"literal&lt;&amp;\"", "属性 OuterXml 转义"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_SET(S9SET, "/test/file/@name", "A&amp;B", 0, 2), 1, "属性 InnerXml 写回字符串"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_GET(S9SET, "/test/file/@name", S9NODES, 1), 1, "属性 InnerText 从回写的字符串读取"
+FAILS += RESULT
+CALL ASSERT_SEQ, S9NODES:0, "A&B", "属性 InnerXml 写入解析实体"
 FAILS += RESULT
 
 ;-------------------------------------------------------------
@@ -262,6 +281,10 @@ XML_DOCUMENT "e09at", "<xml a='1'/>"
 CALL ASSERT_EQ, XML_ADDATTRIBUTE_BYNAME("e09at", "/xml/@a", "b", "2", 2), 1, "XML_ADDATTRIBUTE_BYNAME methodType=2=1"
 FAILS += RESULT
 CALL ASSERT_SEQ, XML_TOSTR("e09at"), "<xml a=\"1\" b=\"2\" />", "b 插在 a 之后"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_ADDATTRIBUTE_BYNAME("e09at", "/xml", "a", "<&\">"), 1, "添加同名属性时替换已有属性"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR("e09at"), "<xml b=\"2\" a=\"&lt;&amp;&quot;&gt;\" />", "追加属性的特殊字符转义且不产生重复属性"
 FAILS += RESULT
 
 ;-------------------------------------------------------------
@@ -323,6 +346,16 @@ XML_DOCUMENT 912, "<r><a/><a/></r>"
 CALL ASSERT_EQ, XML_ADDNODE(912, "/r/a", "<k/>", 0, 0), 2, "命中 2 且 doSetAll=0：不追加、返回 2"
 FAILS += RESULT
 CALL ASSERT_SEQ, XML_TOSTR(912), "<r><a /><a /></r>", "doSetAll=0 文档未变"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_ADDNODE(912, "/r", "<up/>", 1), 0, "不允许插入根元素的兄弟节点"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(912), "<r><a /><a /></r>", "根元素插入失败后文档保持原样"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_ADDNODE(912, "/r/a", "<!--skip--><k x='&quot;'>&lt;&amp;</k>", 0, 1), 2, "追加转义 XML 到每个命中"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_SET(912, "/r/a[1]/k/@x", "changed"), 1, "修改一个追加节点的属性"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(912), "<r><a><k x=\"changed\">&lt;&amp;</k></a><a><k x=\"&quot;\">&lt;&amp;</k></a></r>", "追加节点分别复制并正确转义"
 FAILS += RESULT
 XML_DOCUMENT "e09an", "<xml/>"
 CALL ASSERT_EQ, XML_ADDNODE_BYNAME("e09an", "/xml", "<child/>"), 1, "XML_ADDNODE_BYNAME=1"
@@ -449,9 +482,7 @@ CALL ASSERT_EQ, DT_COLUMN_NAMES("e09db", S9NAMES), 5, "ref 数组形态也返回
 FAILS += RESULT
 CALL ASSERT_SEQ, S9NAMES:2, "height", "ref 数组第 3 个是 height"
 FAILS += RESULT
-; DT_COLUMN_OPTIONS：文档写法 `DEFAULT, 5` 在本移植不可解析（进缺口表），
-; 这里用本移植要求的 `DEFAULT = 5` 形态验证 DEFAULT 的**效果**。
-DT_COLUMN_OPTIONS "e09db", "age", DEFAULT = 5
+DT_COLUMN_OPTIONS "e09db", "age", DEFAULT, 5
 CALL ASSERT_EQ, DT_COLUMN_EXIST("e09db", "age"), 2, "DT_COLUMN_OPTIONS 不改列类型"
 FAILS += RESULT
 CALL ASSERT_EQ, DT_COLUMN_REMOVE("e09db", "level"), 1, "DT_COLUMN_REMOVE=1"
@@ -666,7 +697,7 @@ CALL ASSERT_EQ, S9ID, S9IDX:0, "RESULT:1 = 第 1 个命中行的 id（API：RESU
 FAILS += RESULT
 
 ;-------------------------------------------------------------
-; 14. DT_NOCASE —— 返回值面（对 DT_SELECT 的影响见缺口表）
+; 14. DT_NOCASE：DT_SELECT 字符串筛选
 ;-------------------------------------------------------------
 DT_CREATE "e09nc"
 DT_COLUMN_ADD "e09nc", "name"
@@ -676,7 +707,15 @@ CALL ASSERT_EQ, DT_SELECT("e09nc", "name LIKE 'n%'"), 0, "区分大小写时 LIK
 FAILS += RESULT
 CALL ASSERT_EQ, DT_NOCASE("e09nc", 1), 1, "DT_NOCASE(...,1)=1（API：1 を返す）"
 FAILS += RESULT
+CALL ASSERT_EQ, DT_SELECT("e09nc", "name LIKE 'n%'"), 2, "忽略大小写时 LIKE 'n%' 命中两行"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_SELECT("e09nc", "name = 'name1'"), 1, "忽略大小写时字符串相等比较命中一行"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_SELECT("e09nc", "name IN ('name1', 'NAME2')"), 2, "IN 字符串比较也忽略大小写"
+FAILS += RESULT
 CALL ASSERT_EQ, DT_NOCASE("e09nc", 0), 1, "DT_NOCASE(...,0) 也=1（ignoreCase=0 → 不忽略）"
+FAILS += RESULT
+CALL ASSERT_EQ, DT_SELECT("e09nc", "name LIKE 'n%'"), 0, "DT_NOCASE(...,0) 恢复区分大小写"
 FAILS += RESULT
 
 ;-------------------------------------------------------------

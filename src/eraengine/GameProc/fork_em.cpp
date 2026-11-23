@@ -33,17 +33,18 @@
 //
 // 这一族**不在核心表**（GameData/ast/function_types.h 只放 C# 原版方法）——
 // 它们是 fork 扩展，实参形态/求值全部经 ExtensionRegistry::regExpr 登记，
-// 需要的能力（解析变量名、变量存在性、写回变量、游戏目录、字号）由
+// 需要的能力（解析变量名、变量存在性、写回变量、游戏目录、字体）由
 // ExtensionContext 提供（见 extension_context.h 的分组说明）。
 //
-// 语义依据：emuera.em 的 Creator.Method.cs（实现）与 UI/Game/HtmlManager.cs
-// （HtmlSubString/HtmlLength/Unescape），逐条对照本仓库
+// 语义依据：emuera.em 的 Creator.Method.cs 与 UI/Game/HtmlManager.cs。
+// HTML_STRINGLEN 的宽度与取整对照 emuera.sk 的同名实现，其他细节另见
 // test/data/functions/{EXISTFILE,ISDEFINED,REGEXPMATCH,HTML_STRINGLEN,
 // HTML_SUBSTRING,HTML_STRINGLINES}.md。路径规范化（`Utils.GetValidPath`）
 // 与 LOADTEXT/SAVETEXT 共用一处实现：GameData/ast/text_path.h。
 //
 // 与 C# 的已知差异（都在**度量**这一层，语义/接口一致）：
-//   · C# 用真实字体度量像素；Qt 按控制台的半角/全角列宽估算。
+//   · HTML_STRINGLEN 使用 Qt 字体度量像素；无 GUI 时回退到半角/全角列宽。
+//   · HTML_SUBSTRING / HTML_STRINGLINES 仍按半角/全角列宽折行。
 //   · `<img>` / `<shape>` 的宽度在 C# 里来自图像本身；离线求值拿不到，按**零宽**
 //     处理（只影响这两个标签参与的折行位置，不影响文本行数）。
 // ---------------------------------------------------------------------------
@@ -51,6 +52,8 @@
 #include "print_template.h"
 #include <QFile>
 #include <QFileInfo>
+#include <QFontMetrics>
+#include <QGuiApplication>
 #include <QRegularExpression>
 #include <QStringList>
 
@@ -117,7 +120,7 @@ QString htmlUnescape(const QString& input) {
 }
 
 // ---------------------------------------------------------------------------
-// HtmlManager.HtmlSubString 的最小实现（HTML_STRINGLEN/SUBSTRING/STRINGLINES 共用）
+// HtmlManager.HtmlSubString 的最小实现（HTML_SUBSTRING/STRINGLINES 共用）
 //
 // 对齐要点（UI/Game/HtmlManager.cs:83）：
 //   · 行宽单位是列；正文按字素累计，放不下就在该字素前断行；
@@ -210,27 +213,47 @@ HtmlLine htmlSubString(const QString& input, int length) {
     return result;
 }
 
-// C# HtmlLength measures the first display line. Count the same columns
-// consumed by htmlSubString, skipping markup.
-int htmlFirstLineWidth(const QString& input) {
-    const QString str = htmlUnescape(input);
-    QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, str);
-    int width = 0;
-    for (qsizetype pos = 0; pos < str.size();) {
-        if (str.at(pos) == QLatin1Char('<')) {
-            const auto close = str.indexOf(QLatin1Char('>'), pos);
-            if (close < 0) break;
-            const auto tag = QStringView(str).sliced(pos + 1, close - pos - 1).trimmed();
-            if (tag.compare(QLatin1String("br"), Qt::CaseInsensitive) == 0) break;
-            pos = close + 1;
-            continue;
+// emuera.sk HtmlLength sums the widths of the styled runs on the first
+// display line. Its StringMeasure truncates each run's advance to pixels.
+qint64 htmlFirstLinePixels(const QString& input, const QString& family, int fontSize) {
+    using PartKind = PrintTemplatePart::Kind;
+    const bool hasFonts = qobject_cast<QGuiApplication*>(QCoreApplication::instance());
+    const PrintTemplate markup = PrintTemplateCompiler::parseRuntimeMarkup(input);
+    struct FontStyle {
+        QString family;
+        bool bold = false;
+        bool italic = false;
+    };
+    QList<FontStyle> styles{{family}};
+    qint64 pixels = 0;
+    qint64 columns = 0;
+    for (const PrintTemplatePart& part : markup.parts) {
+        if (part.kind == PartKind::Break) break;
+        if (part.kind == PartKind::Style) {
+            FontStyle style = styles.constLast();
+            if (!part.style.fontName.isEmpty()) style.family = part.style.fontName;
+            style.bold |= part.style.bold;
+            style.italic |= part.style.italic;
+            styles.append(style);
+        } else if (part.kind == PartKind::EndStyle) {
+            if (styles.size() > 1) styles.removeLast();
+        } else if (part.kind == PartKind::Text) {
+            const auto newline = part.text.indexOf(QLatin1Char('\n'));
+            const QString text = part.text.left(newline < 0 ? part.text.size() : newline);
+            if (hasFonts) {
+                const FontStyle& style = styles.constLast();
+                QFont font(style.family);
+                font.setPixelSize(fontSize);
+                font.setBold(style.bold);
+                font.setItalic(style.italic);
+                pixels += static_cast<qint64>(QFontMetricsF(font).horizontalAdvance(text));
+            } else {
+                columns += ConsoleText::columns(text);
+            }
+            if (newline >= 0) break;
         }
-        boundary.setPosition(pos);
-        const auto end = boundary.toNextBoundary();
-        width += ConsoleText::glyphColumns(QStringView(str).sliced(pos, end - pos));
-        pos = end;
     }
-    return width;
+    return hasFonts ? pixels : columns * fontSize / 2;
 }
 
 // ---------------------------------------------------------------------------
@@ -580,11 +603,12 @@ void registerBasicForkExtensions(emuera::extension::Registrar& registrar)
         });
     registrar.registerExpression(QStringLiteral("HTML_STRINGLEN"), ValueType::Int, 1, 2,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            const int units = htmlFirstLineWidth(call.arguments.at(0).value.toString());
+            const int fontSize = qMax(1, runtime.fontSize ? runtime.fontSize() : 14);
+            const QString family = runtime.consoleFontName ? runtime.consoleFontName() : QString();
+            const qint64 pixels = htmlFirstLinePixels(call.arguments.at(0).value.toString(), family, fontSize);
             const qint64 mode = call.arguments.size() > 1 ? call.arguments.at(1).value.toLongLong() : 0;
-            if (mode == 0) { out = QVariant::fromValue<qint64>(units); return true; }
-            const int font = runtime.fontSize ? runtime.fontSize() : 14;
-            out = QVariant::fromValue<qint64>(static_cast<qint64>(units) * qMax(1, font / 2));
+            // Round the whole first line up in half-width units, including odd font sizes.
+            out = QVariant::fromValue<qint64>(mode == 0 ? (2 * pixels + fontSize - 1) / fontSize : pixels);
             return true;
         }, {QStringLiteral("si"), {}});
     registrar.registerExpression(QStringLiteral("HTML_SUBSTRING"), ValueType::Str, 2, 2,

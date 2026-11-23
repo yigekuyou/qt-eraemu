@@ -14,7 +14,7 @@
   2. 通配模式：默认 `"*"`（`Directory.EnumerateFiles` 的 searchPattern，如 `"*.erb"`、`"*.csv"`）。
   3. 递归标志：省略或 0 → 只搜当前目录；非 0 → 连同子目录（`SearchOption.AllDirectories`）。
   4. 输出数组：一维字符串数组变量；省略时写系统数组 `RESULTS`（`RESULTS:0` 起）。
-- 写入的路径是**相对 Emuera.exe 目录的相对路径**（源码对每个结果做 `Path.GetRelativePath(Program.ExeDir, ...)`，`Runtime/Script/Statements/Function/Creator.Method.cs:247`），递归时子目录名也在其中。
+- 写入的路径是**相对 Emuera.exe 目录的相对路径**（源码对每个结果做 `Path.GetRelativePath(Program.ExeDir, ...)`，`Runtime/Script/Statements/Function/Creator.Method.cs:247`），递归时子目录名也在其中。桌面系统使用平台分隔符，Android 文档提供程序路径保留 URI。
 - 返回值 = 写入个数 `min(文件数, 目标数组容量)`，**不是文件总数**；超出容量的文件被丢弃（`RESULTS` 默认长度 100，`Runtime/Script/Data/ConstantData.cs:189-190`）。
 - 枚举过程中任何异常（权限、无效路径字符等）被 `catch` 吞掉并返回 `-1`（`Runtime/Script/Statements/Function/Creator.Method.cs:251-254`）。
 - 顺序取决于文件系统，**不保证有序**（源码未排序）。

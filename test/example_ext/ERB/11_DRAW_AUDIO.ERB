@@ -42,15 +42,12 @@
 ;     SOUNDCONTROL / PLAYBGM 系）自 HEAD 994e97fe 起已实现，但本场景仍未逐条断言
 ;     ——返回码依赖本机音频后端，写死会把无音频设备的机器判红。手工探针：
 ;     SOUNDCONTROL(0,1)=1 / (99,1)=-1 / (0,9)=-2、GETSOUNDORBGMINFO(0,5)=100、
-;     ISPLAYINGSOUND()=-1、IF ISPLAYINGBGM 成立；只剩 `{ISPLAYINGBGM}` 不带
-;     括号时解析不了（见同一 tsv 的 ISPLAYINGBGM 行）；
+;     ISPLAYINGSOUND()=-1；本场景断言 ISPLAYINGBGM 的括号及裸调用一致。
 ;   · HTML_PRINTC/HTML_PRINTLC 的**函数形态**：文档写明「命令構文のみ」，
 ;     本移植也是函数形 parse error（与文档一致，不算缺口）；
 ;   · TEXT_BGC_ON 在**任何**参数个数下都抛「TEXT_BGC_ON requires R,G,B,Alpha%」
 ;     —— 见缺口表 error 行；本场景照文档写 4 参形态，只断言「抛错后脚本继续」；
-;   · 粗体宽度：文档说太字比普通字宽（HTML_STRINGLEN("<b>B</b>")=2、
-;     HTML_STRINGLINES("AB<b>CD</b>",4)=2、HTML_SUBSTRING 例切在 <b>C</b>），
-;     本移植按「标签零宽 + 等宽列」算，结果为 1 / 1 / "AB<b>CD</b>"；
+;   · HTML_STRINGLINES / HTML_SUBSTRING 仍按等宽列折行，暂不计粗体的实际像素宽；
 ;   · HTML_SUBSTRING 的 RESULTS:1：文档会在断行处重新补 <br>，
 ;     本移植只补开始标签；
 ;   · TOOLTIP_* / TEXT_BGC_OFF / STRICT_FONT_FALLBACK 没有 ERB 侧可读回的状态
@@ -121,6 +118,10 @@ FAILS += RESULT
 CALL ASSERT_EQ, GGETPENWIDTH(3), 0, @"未 GSETPEN 的 GGETPENWIDTH=0（GGETPENWIDTH.md「Skia版の注意」）"
 FAILS += RESULT
 CALL ASSERT_EQ, GGETBRUSH(3), 0, @"未 GSETBRUSH 的 GGETBRUSH=0（GGETBRUSH.md「Skia版の注意」）"
+FAILS += RESULT
+
+PRINTFORML BGM={ISPLAYINGBGM}
+CALL ASSERT_EQ, ISPLAYINGBGM, ISPLAYINGBGM(), "ISPLAYINGBGM 支持裸调用"
 FAILS += RESULT
 
 ;-------------------------------------------------------------
@@ -206,15 +207,18 @@ CALL ASSERT_TRUE, RESULT:0 > 0, @"字体名不存在时回落仍是可度量的�
 FAILS += RESULT
 
 ;-------------------------------------------------------------
-; 4. HTML 串运算 —— 标签零宽；STRICT 的宽度单位是「半角列」
+; 4. HTML 串运算 —— 首行使用样式的实际像素宽，再折算成半角单位
 ;-------------------------------------------------------------
-CALL ASSERT_EQ, HTML_STRINGLEN("AB<b>CD</b>"), 4, @"HTML_STRINGLEN：标签零宽 → AB+CD=4 列"
+; 选用有不同常规/粗体字宽的字体，避免拿等宽字体的 B 写死预期值。
+QPX = HTML_STRINGLEN("<font face='Arial'><b>ABC</b></font>", 1)
+CALL ASSERT_TRUE, QPX > HTML_STRINGLEN("<font face='Arial'>ABC</font>", 1), @"HTML_STRINGLEN：粗体使用粗体字体的字宽"
 FAILS += RESULT
-CALL ASSERT_EQ, HTML_STRINGLEN("<i>xy</i>"), 2, @"HTML_STRINGLEN：<i> 同样零宽 → 2 列"
+QCOLS = HTML_STRINGLEN("<font face='Arial'><b>ABC</b></font>")
+CALL ASSERT_EQ, QCOLS, (2 * QPX + GETCONFIG("フォントサイズ") - 1) / GETCONFIG("フォントサイズ"), @"HTML_STRINGLEN：总像素宽除以半角单位后向上取整"
 FAILS += RESULT
-QCOLS = HTML_STRINGLEN("<b>B</b>")
-QPX = HTML_STRINGLEN("<b>B</b>", 1)
-CALL ASSERT_EQ, QPX, QCOLS * (GETCONFIG("フォントサイズ")/2), @"HTML_STRINGLEN(,1) = 列数 × (FontSize/2)（HTML_PRINTC.md の cellWidth 既定式）"
+CALL ASSERT_EQ, HTML_STRINGLEN("<font face='Arial'><b>ABC</b></font><br>other", -1), QPX, @"HTML_STRINGLEN：任何非零模式均返回首行像素宽"
+FAILS += RESULT
+CALL ASSERT_EQ, HTML_STRINGLEN("<font face='Arial'>AB<b>CD</b>E</font>", 1), HTML_STRINGLEN("<font face='Arial'>AB</font>", 1) + HTML_STRINGLEN("<font face='Arial'><b>CD</b></font>", 1) + HTML_STRINGLEN("<font face='Arial'>E</font>", 1), @"HTML_STRINGLEN：分段量宽，闭合粗体后恢复普通字宽"
 FAILS += RESULT
 CALL ASSERT_EQ, HTML_STRINGLINES("ABCDE", 2), 3, @"HTML_STRINGLINES(ABCDE,2)=3（4+1 折成 3 行）"
 FAILS += RESULT
@@ -227,8 +231,6 @@ FAILS += RESULT
 CALL ASSERT_SEQ, RESULTS:0, "ABCD", @"HTML_SUBSTRING 的 RESULTS:0 与返回值同一（HTML_SUBSTRING.md）"
 FAILS += RESULT
 CALL ASSERT_SEQ, RESULTS:1, "EFG", @"HTML_SUBSTRING 剩余部分进 RESULTS:1=EFG"
-FAILS += RESULT
-CALL ASSERT_EQ, HTML_STRINGLEN(HTML_SUBSTRING("ABCDEFG", 4)), 4, @"切出的行宽恰好=width（4）"
 FAILS += RESULT
 ; 标签整合：切断处未闭标签自动闭合（HTML_SUBSTRING.md「タグ整合」例子）
 CALL ASSERT_SEQ, HTML_SUBSTRING("<font color='red'>ABC<br>DEF</font>", 3), "<font color='red'>ABC</font>", @"未闭 <font> 在 RESULTS:0 自动闭合（文档タグ整合例）"

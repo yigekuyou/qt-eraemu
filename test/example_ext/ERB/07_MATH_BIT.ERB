@@ -24,7 +24,7 @@
 ; test/data/扩展/场景缺口_07_MATH_BIT.tsv）：
 ;   · SIN 的末位：TOSTRF(SIN(0.7853981633974483),"F15") = ...547，
 ;     文档結果写 ...548（本地 libm 的 sin 末位差异）；
-;   · ASIN/ACOS 越界不报错，返回 Long.MinValue（文档：範囲外はエラー）；
+;   · ASIN/ACOS 越界诊断见 suite_extension，避免在全场景中主动中止。
 ;   · TOSTRF 的自定义格式 "0.00" 抛 Unsupported TOSTRF format；
 ;   · MATCHALL/MATCHALLEX 的第 5 参（outArr）不定时报
 ;     「第 N 个参数：需要变量，实得表达式」，故只断言 2/4 参形态；

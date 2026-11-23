@@ -526,8 +526,24 @@ void registerAudio(emuera::extension::Registrar& registrar)
         });
 }
 
+void registerInput(emuera::extension::Registrar& registrar)
+{
+    registrar.registerExpression(QStringLiteral("SEQUENCEINPUT"), ValueType::Int, 1, 1,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
+            if (runtime.sequenceInput) runtime.sequenceInput(stringArgument(call, 0));
+            out = integer(0);
+            return true;
+        }, {QStringLiteral("s"), {}});
+}
+
 void registerRendering(emuera::extension::Registrar& registrar)
 {
+    registrar.registerExpression(QStringLiteral("GETANIMETIMER"), ValueType::Int, 0, 0,
+        [](const Call&, Runtime& runtime, QVariant& out) {
+            out = integer(runtime.animeTimer ? runtime.animeTimer() : 0);
+            return true;
+        });
+
     registrar.registerStatement(QStringLiteral("BITMAP_CACHE_ENABLE"),
         [](const Call& call, Runtime& runtime) {
             if (argumentCount(call) != 1) throw std::runtime_error("BITMAP_CACHE_ENABLE requires one integer");
@@ -663,4 +679,5 @@ void registerSkExtensions(emuera::extension::Registrar& registrar)
     registerMapSk(registrar);
     registerBitArray(registrar);
     registerRendering(registrar);
+    registerInput(registrar);
 }

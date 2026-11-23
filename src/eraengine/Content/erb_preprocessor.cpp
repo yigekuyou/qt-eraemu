@@ -17,6 +17,7 @@
  */
 #include "erb_preprocessor.h"
 #include "ast/strform_parser.h"
+#include "ast/ast_builder.h"
 
 namespace {
 
@@ -475,11 +476,9 @@ QString ErbPreprocessor::skippedDebugInstruction(QStringView line) const {
 
     qsizetype end = 0;
     while (end < line.size() && !line[end].isSpace() && line[end] != QLatin1Char(';')) ++end;
-    const auto name = line.left(end);
-    for (const char* debugName : {"DEBUGPRINT", "DEBUGPRINTL", "DEBUGPRINTFORM",
-                                  "DEBUGPRINTFORML", "DEBUGCLEAR"}) {
-        if (name.compare(QLatin1String(debugName), Qt::CaseInsensitive) == 0) return QString::fromLatin1(debugName);
-    }
+    const QString name = line.left(end).toString().toUpper();
+    if (name == QLatin1String("DEBUGCLEAR")
+        || AstBuilder::tokenizeInstruction(name).prefix == InstructionPrefix::Debug) return name;
     return {};
 }
 

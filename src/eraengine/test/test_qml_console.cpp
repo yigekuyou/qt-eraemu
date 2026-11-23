@@ -108,6 +108,10 @@ public:
         static_cast<ConsoleBackend*>(object)->notifyInputRequested(
             kind, QVariant(), false, lineKey);
     }
+    Q_INVOKABLE void requestNoFocus(QObject* object) {
+        static_cast<ConsoleBackend*>(object)->notifyInputRequested(
+            QStringLiteral("TINPUTS"), QString(), false, QString(), true, true);
+    }
     Q_INVOKABLE void requestMouse(QObject* object, const QString& kind) {
         static_cast<ConsoleBackend*>(object)->notifyInputRequested(kind, QVariant(), true);
     }

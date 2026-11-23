@@ -606,7 +606,7 @@ void applyStringAssignmentsInScript(const LoadContext& ctx, ScriptData& script,
         // FORM construction may need private string types unavailable in a worker.
         // Recompile the source in its owner scope while compilation is permitted.
         if (line.assignOperator.isEmpty() && (line.raw.contains("@\"")
-            || AstBuilder::printInfo(line.functionName).mode == AstBuilder::PrintArgMode::FormStr
+            || AstBuilder::printInfo(line).mode == AstBuilder::PrintArgMode::FormStr
             || line.argument.kind == ArgKind::FormStr)) {
             const auto compiled = AstBuilder::build(line.raw, line.position, resolve, resolve,
                                                     nullptr, {}, {}, ignoreTriples);
@@ -1246,7 +1246,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
             // Preserve the public FORM diagnostic wording used by group 64
             // and the isolated documentation fixtures, alongside the precise
             // identifier diagnostic and its declaration-site hint.
-            if (AstBuilder::printInfo(line.functionName).mode == AstBuilder::PrintArgMode::FormStr
+            if (AstBuilder::printInfo(line).mode == AstBuilder::PrintArgMode::FormStr
                 || line.argument.kind == ArgKind::FormStr) {
                 message += QCoreApplication::translate("ParseDiagnostics",
                     "；变量 %1 未声明").arg(name);
@@ -1375,7 +1375,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
         // Some loader paths retain the original FORM operand after ArgumentParser
         // rebuilds the typed argument list. Reparse that source with the final
         // scope so strict diagnostics cannot depend on which IR cache won.
-        const bool formArgument = AstBuilder::printInfo(line.functionName).mode
+        const bool formArgument = AstBuilder::printInfo(line).mode
                                       == AstBuilder::PrintArgMode::FormStr
                                   || line.argument.kind == ArgKind::FormStr;
         if (formArgument) {

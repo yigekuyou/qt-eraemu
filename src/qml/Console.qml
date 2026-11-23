@@ -77,7 +77,9 @@ FocusScope {
             Qt.callLater(function() {
                 if (!root.backend)
                     return;
-                root.syncView();
+                view.forceLayout();
+                if (root.backend.waitingInput && !root.backend.inputNoFocus)
+                    root.showCurrent();
                 root.backend.notifyFramePresented(generation);
             });
         }
@@ -707,7 +709,7 @@ FocusScope {
             }
 
             function followOutput() {
-                if (!root.showingStage || followPending)
+                if (followPending || (!root.showingStage && !(root.backend && root.backend.inputNoFocus)))
                     scrollToTail();
             }
 

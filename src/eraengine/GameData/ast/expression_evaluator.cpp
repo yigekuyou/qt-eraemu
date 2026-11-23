@@ -3130,7 +3130,10 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         return true;
     }
     case BuiltinOp::SetAnimeTimer: {
-        // SETANIMETIMER <时间>：动画时间基准（渲染层暂未消费，接受并忽略）
+        const qint64 interval = I(0);
+        if (interval < std::numeric_limits<int>::min() || interval > std::numeric_limits<qint16>::max())
+            throw std::runtime_error("SETANIMETIMER: interval out of range");
+        if (m_animeTimerHandler) m_animeTimerHandler(static_cast<int>(interval));
         out = QVariant::fromValue<qint64>(0);
         return true;
     }

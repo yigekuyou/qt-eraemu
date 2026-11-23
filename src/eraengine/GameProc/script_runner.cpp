@@ -339,6 +339,7 @@ QVariant ScriptRunner::runDiagnostic(const std::function<QVariant()>& probe, QSt
     QScopedValueRollback<QVariant> waitDefault(m_waitDefault);
     QScopedValueRollback<ScriptPosition> waitPosition(m_waitPosition);
     QScopedValueRollback<bool> waitMouse(m_waitMouseInput);
+    QScopedValueRollback<bool> waitNoFocus(m_waitNoFocus);
     QScopedValueRollback<bool> waitNotify(m_waitNotifiesUser);
     QScopedValueRollback<bool> printed(m_printed);
     const auto restore = qScopeGuard([&] {
@@ -365,7 +366,7 @@ ScriptRunner::DiagnosticRestriction ScriptRunner::diagnosticExecutionRestriction
     if (line.runnerInstruction == RunnerInstruction::Other && m_engine
         && m_engine->extensions().isStub(line.functionName))
         return {QStringLiteral("Instruction is registered as an unimplemented stub"), true};
-    if (AstBuilder::printInfo(line.functionName).waitInput)
+    if (AstBuilder::printInfo(line).waitInput)
         return {QStringLiteral("Input-waiting print commands require normal script execution")};
 
     // These commands replace storage/frames or execution lifecycle. A saved PC
@@ -714,6 +715,7 @@ bool ScriptRunner::stepOnce() {
     if ((r == ExecState::WaitInput || r == ExecState::WaitSystemInput)
         && m_waitNotifiesUser) {
         m_waitPosition = line.position;
+        m_waitNoFocus = line.instructionToken.has(InstructionSuffix::NoFocus);
         // 脚本等待只在这里发布：计时器/anykey helper 不再初始化输入 UI。
         // m_waitKind：任意键系等待（打印系 W 后缀）统一报 ANYKEY（点击任意处/回车）
         emit inputRequested(m_waitKind.isEmpty() ? line.functionName : m_waitKind,

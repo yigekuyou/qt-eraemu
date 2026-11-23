@@ -195,6 +195,7 @@ class ConsoleBackend : public QAbstractListModel {
     Q_PROPERTY(int  maxSpanReach     READ maxSpanReach                         NOTIFY lineCountChanged)
     Q_PROPERTY(int  frameMs          READ frameMs          WRITE setFrameMs    NOTIFY frameMsChanged)
     Q_PROPERTY(QString inputKind     READ inputKind                            NOTIFY inputRequested)
+    Q_PROPERTY(bool inputNoFocus READ inputNoFocus NOTIFY waitingInputChanged)
     Q_PROPERTY(bool anyKeyInput READ anyKeyInput NOTIFY waitingInputChanged)
     Q_PROPERTY(bool stringInput READ stringInput NOTIFY waitingInputChanged)
     Q_PROPERTY(bool acceptsIntegerButtons READ acceptsIntegerButtons NOTIFY waitingInputChanged)
@@ -374,6 +375,7 @@ public:
     [[nodiscard]] int  maxSpanReach() const { return m_maxSpanReach; }
     [[nodiscard]] int  frameMs() const { return m_frameMs; }
     [[nodiscard]] QString inputKind() const { return m_inputKind; }
+    [[nodiscard]] bool inputNoFocus() const { return m_inputNoFocus; }
     [[nodiscard]] bool anyKeyInput() const;
     [[nodiscard]] bool stringInput() const;
     [[nodiscard]] bool oneInput() const;
@@ -510,8 +512,13 @@ public:
     // 同一句 INPUT 原地重等（ASK_YN 非法值循环）时不能作废旧按钮。空 = 未知，
     // 按「换了输入点」处理（保守作废旧按钮）。
     void notifyInputRequested(const QString& kind, const QVariant& defaultValue = QVariant(),
-                              bool mouseInput = false, const QString& lineKey = QString());
+                              bool mouseInput = false, const QString& lineKey = QString(),
+                              bool noFocus = false, bool timed = false);
     void notifyInputDone();
+    void queueSequenceInput(const QString& text);
+    void clearSequenceInput();
+    int animeTimer() const { return m_animeTimer.isActive() ? m_animeTimer.interval() : 0; }
+    void setAnimeTimer(int milliseconds);
     // C# private EmueraConsole.cs:1087-1089 Print(str); PrintFlush(false):
     // successful value input echoes before script resume. Text submissions retain
     // their original spelling; direct hosts pass the accepted value as text.
@@ -637,6 +644,7 @@ signals:
     void timedWaitCancelRequested();
     void waitingInputChanged();
     void mouseKeySubmitted(int type, int r1, int r2, int r3, int r4);
+    void sequenceSkipChanged(bool skipping);
     void inputSubmitted(qint64 value);
     void inputSubmittedString(const QString& value);
     // 区块生成时资源解析不到（pinImage 失败）。消费点：EraEngine 的连接
@@ -703,6 +711,7 @@ private:
     void markDirty();                                  // 内容变化：等 flush 发布
     void scheduleFrame();
     void publishSpriteChanges();
+    void submitSequenceInput(quint64 request);
     // 模型区块携带当前行地址，裁剪后可只重绑地址。
     QString clickIdentity(const ConsoleDisplayLine& line) const;
     QVariantList flattenLine(const ConsoleDisplayLine& line, int row) const;
@@ -817,6 +826,11 @@ private:
     bool m_islandMode = false;                 // renderTemplate 期间：行提交走岛层
 
     QString m_inputKind;
+    bool m_inputNoFocus = false;
+    bool m_timedInput = false;
+    quint64 m_inputRequest = 0;
+    QStringList m_sequenceInput;
+    bool m_sequenceSkipping = false;
     // 本次等待是否接受鼠标输入（C# InputRequest.MouseInput，默认 false）
     bool    m_mouseInput = false;
     // 本次等待的缺省值（C# InputRequest.HasDefValue/DefIntValue/DefStrValue）：
@@ -852,6 +866,7 @@ private:
     bool m_pointerViewportAttached = false;
 
     QTimer m_timer;
+    QTimer m_animeTimer;
     bool m_framePacingAttached = false;
     // 呈现应答的兜底：QML 因任何原因没回报（视图销毁/未接线）时，限时输入的
     // 计时器不能永远不启动 —— 超时后自行放行一次。

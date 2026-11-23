@@ -174,6 +174,7 @@ public:
     // 空白鼠标点击会取消当前限时等待，但不自动交付输入。
     // 已创建的 Qt/fake timer 无法强制撤销时，由 m_waitGeneration 使其回调失效。
     void cancelTimedWait();
+    bool hasTimedWait() const { return m_hasTimedWait; }
     // AWAIT n：挂起 n 毫秒后自动继续（n<=0 立即继续）
     void awaitDelay(int ms);
     // 以下脚本 helper 仅设置等待状态和计时器；完整输入请求由 ScriptRunner 发布。
@@ -383,6 +384,7 @@ private:
     bool m_pumpScheduled = false;
     quint64 m_runGeneration = 0;
     quint64 m_waitGeneration = 0;
+    bool m_hasTimedWait = false;
     void schedulePump();
     bool m_waitPreservesResult = false; // ReadAnyKey / InputType.Void 不产生输入值
     bool m_atFloor = false;      // true = 函数栈回到帧底（系统层）

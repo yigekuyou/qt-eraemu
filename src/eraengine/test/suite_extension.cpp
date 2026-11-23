@@ -34,6 +34,7 @@
 // ---------------------------------------------------------------------------
 #include <QCoreApplication>
 #include <QDebug>
+#include <QEventLoop>
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
@@ -1502,10 +1503,74 @@ static bool mapDictionarySlotOrder() {
     return passed;
 }
 
+static bool skInputAndAnimeTimer() {
+    using Suffix = InstructionSuffix;
+    const auto debug = AstBuilder::tokenizeInstruction(u"DEBUGPRINTFORMLNF");
+    const auto invalid = AstBuilder::tokenizeInstruction(u"PRINTDATANF");
+    if (debug.keyword != InstructionKeyword::Print || debug.prefix != InstructionPrefix::Debug
+        || !debug.has(Suffix::Form) || !debug.has(Suffix::Newline) || !debug.has(Suffix::NoFocus)
+        || invalid.keyword != InstructionKeyword::Other) return false;
+
+    QTemporaryDir dir;
+    const auto write = [&](const QString& name, const QByteArray& data) {
+        QFile file(dir.filePath(name));
+        return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+    };
+    if (!dir.isValid() || !QDir(dir.path()).mkpath("ERB") || !QDir(dir.path()).mkpath("CSV")
+        || !write("CSV/VariableSize.csv", compactVariableSizes)
+        || !write("ERB/main.ERB", R"ERB(@SYSTEM_TITLE
+SETANIMETIMER 3
+ASSERT GETANIMETIMER() == 10
+GETANIMETIMER
+ASSERT RESULT == 10
+SETANIMETIMER 0
+ASSERT GETANIMETIMER() == 0
+TINPUTNF 10, 4, 0, ""
+ASSERT RESULT == 4
+TINPUTSNF 10, "timeout", 0, ""
+ASSERT RESULTS == "timeout"
+SEQUENCEINPUT @"\e\n42\nword"
+ASSERT RESULT == 0
+PRINTWNF ready
+WAIT
+TINPUTNF 1000, 5, 0, ""
+ASSERT RESULT == 42
+TINPUTSNF 1000, "wrong", 0, ""
+ASSERT RESULTS == "word"
+RESULT = SEQUENCEINPUT("(7\n)*2(8)")
+ASSERT RESULT == 0
+INPUT
+ASSERT RESULT == 7
+INPUT
+ASSERT RESULT == 7
+INPUT
+ASSERT RESULT == 8
+FORCEWAIT
+)ERB")) return false;
+    EraEngine game;
+    game.setGameDirectory(dir.path());
+    auto* console = game.getConsole();
+    QEventLoop loop;
+    QStringList requests;
+    QObject::connect(console, &ConsoleBackend::inputRequested, &loop, [&](const QString& kind) {
+        requests.append(kind + (console->inputNoFocus() ? QStringLiteral("+NF") : QString()));
+        if (kind == QLatin1String("FORCEWAIT")) loop.quit();
+    });
+    game.runSystem();
+    QTimer::singleShot(2500, &loop, &QEventLoop::quit);
+    loop.exec();
+    const QStringList expected{"TINPUT+NF", "TINPUTS+NF", "ANYKEY+NF", "TINPUT+NF",
+                               "TINPUTS+NF", "INPUT", "INPUT", "INPUT", "FORCEWAIT"};
+    if (!game.hasError() && requests == expected) return true;
+    qCritical() << "[FAIL] Skia input and animation timer" << requests << "expected" << expected;
+    return false;
+}
+
 int run_extension_roundtrip(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     const QStringList args = app.arguments();
     if (args.size() == 1) {
+        if (!skInputAndAnimeTimer()) return 31;
         if (!mapDictionarySlotOrder()) return 30;
         if (!extensionResetLists()) return 29;
         if (!extensionObjectsBelongToGameInstance()) return 28;

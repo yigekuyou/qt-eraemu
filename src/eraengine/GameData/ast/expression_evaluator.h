@@ -160,6 +160,7 @@ public:
     void setBgColorProvider(ColorProvider provider) { m_bgColorProvider = std::move(provider); }
     void setDefaultBgColorProvider(ColorProvider provider) { m_defaultBgColorProvider = std::move(provider); }
     void setRedrawProvider(ColorProvider provider) { m_redrawProvider = std::move(provider); }
+    void setAnimeTimerHandler(std::function<void(int)> handler) { m_animeTimerHandler = std::move(handler); }
     // CURRENTALIGN / GETFONT / GETFOCUSCOLOR / CLIENTWIDTH / CLIENTHEIGHT /
     // ISSKIP / MESSKIP / MOUSESKIP / GETLINESTR / HTML_GETPRINTEDSTR / DEBUGCLEAR
     // （缺省：左对齐、默认字体、焦点色 0xFFFF00、0x0 客户区、无跳过）
@@ -435,6 +436,7 @@ private:
     ColorProvider m_bgColorProvider;      // GETBGCOLOR
     ColorProvider m_defaultBgColorProvider; // GETDEFBGCOLOR
     ColorProvider m_redrawProvider;       // CURRENTREDRAW
+    std::function<void(int)> m_animeTimerHandler;
     ColorProvider m_alignProvider;        // CURRENTALIGN
     std::function<QString()> m_fontProvider;                 // GETFONT
     ColorProvider m_focusColorProvider;   // GETFOCUSCOLOR

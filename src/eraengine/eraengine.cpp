@@ -143,6 +143,8 @@ void EraEngine::clearLoadedGame() {
         m_scriptProcessor.clear();
         m_eventManager.clearEventQueue();
         m_console.notifyInputDone();
+        m_console.clearSequenceInput();
+        m_console.setAnimeTimer(0);
         m_console.clearAll();
         m_audio.stopBgm();
         m_audio.stopSounds();
@@ -388,6 +390,8 @@ EraEngine::EraEngine(QObject *parent)
 		// 扩展运行期能力（ExtensionContext）：装配期逐字段填，运行期只读。
 		// 扩展实现只拿 const&，因此不可能在运行期登记新名字。
 		ExtensionContext& extCtx = m_executionEngine.extensionContext();
+        extCtx.animeTimer = [this] { return m_console.animeTimer(); };
+        extCtx.sequenceInput = [this](const QString& text) { m_console.queueSequenceInput(text); };
         extCtx.csvNoByName = [this](const QString& field, const QString& name) {
             return m_constantTable.csvNoByName(field, name);
         };
@@ -688,7 +692,8 @@ EraEngine::EraEngine(QObject *parent)
 			if (!position.filename.isEmpty())
 				lineKey = position.filename + QLatin1Char(':')
 				          + QString::number(position.lineNumber);
-			m_console.notifyInputRequested(kind, def, m_scriptRunner.waitMouseInput(), lineKey);
+			m_console.notifyInputRequested(kind, def, m_scriptRunner.waitMouseInput(), lineKey,
+                                           m_scriptRunner.waitNoFocus(), m_systemStateMachine.hasTimedWait());
 		});
 		// ---- 显示层：执行引擎输出 -> ConsoleBackend ----
 		// 一次点击的变量交付：依据是**私家版 fork**
@@ -805,6 +810,9 @@ EraEngine::EraEngine(QObject *parent)
         connect(&m_executionEngine, &ExecutionEngine::consoleRedraw,
                 &m_console, &ConsoleBackend::setRedraw);
         m_expressionEvaluator.setRedrawProvider([this] { return m_console.currentRedraw(); });
+        m_expressionEvaluator.setAnimeTimerHandler([this](int ms) { m_console.setAnimeTimer(ms); });
+        connect(&m_console, &ConsoleBackend::sequenceSkipChanged, this,
+                [this](bool skipping) { m_executionEngine.setMesSkip(skipping); });
 		connect(&m_executionEngine, &ExecutionEngine::consoleAlign, this,
 				[this](const QString& align) {
 					const QString a = align.toUpper();
@@ -842,6 +850,8 @@ EraEngine::EraEngine(QObject *parent)
         connect(&m_processState, &ProcessState::execStateChanged, this, [this](ExecState state) {
             if (state == ExecState::Continue || state == ExecState::Halt || state == ExecState::Error)
                 m_console.notifyInputDone();
+            if (state == ExecState::Halt || state == ExecState::Error)
+                m_console.clearSequenceInput();
         });
 
         // C# endTimer (:874-885) also echoes the default via RunEmueraProgram,

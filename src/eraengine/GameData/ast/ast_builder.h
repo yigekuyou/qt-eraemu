@@ -147,6 +147,8 @@ public:
         bool clearPad  = false;   // C / LC：按 PRINTC 的定宽列布局打印
         bool padLeft   = false;   // C（右对齐补左）；LC 时 false（左对齐补右）
         bool forms     = false;   // FORMS：运行时二次展开字符串
+        bool kana      = false;   // K
+        bool debugPrefix = false; // DEBUG
         // D 后缀（C# FunctionIdentifier.IsPrintDFunction）：**忽略 SETCOLOR** ——
         // 颜色取 Config.ForeColor，字体样式/字体名照旧。C# 见
         // EmueraConsole.Style 的 `//PRINTD系(SETCOLORを無視する)` 分支。
@@ -157,7 +159,11 @@ public:
         //  ExpressionMediator.OutputToConsole 的 if (func.IsPrintSingle()) 分支）。
         bool single    = false;
     };
+    static InstructionToken tokenizeInstruction(QStringView upperName);
+    static void bindInstructionToken(LogicalLine& line);
     static PrintArgInfo printInfo(const QString& upperName);
+    static PrintArgInfo printInfo(const LogicalLine& line);
+    static PrintArgInfo printInfo(InstructionToken token);
 
     // ---- HTML_PRINT 族后缀 ----------------------------------------------
     // HTML_PRINT* 的变体只改变行的对齐方式，模板解析与 HTML_PRINT 共用。
@@ -192,8 +198,8 @@ public:
     //（ERB/MOVEMENTS/SLEEP.ERB:172 的 `DEBUGPRINTFORML %CALLNAME:CHARA%は
     //  {TIME}に{CFLAG:CHARA:初期位置}で寝たよ` 会对每个角色打一行）。
     static bool isPrintFamily(const QString& upperName) {
-        if (upperName.startsWith(QLatin1String("DEBUGPRINT"))) return false;
-        return printInfo(upperName).mode != PrintArgMode::NotPrint;
+        const auto token = tokenizeInstruction(upperName);
+        return token.keyword == InstructionKeyword::Print && token.prefix == InstructionPrefix::None;
     }
 
     // 「这是不是一条指令名」——用于区分

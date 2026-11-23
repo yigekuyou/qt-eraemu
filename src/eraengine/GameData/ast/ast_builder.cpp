@@ -277,120 +277,107 @@ bool AstBuilder::isCallFamilyInstruction(const QString& name) {
 //   PRINT…(FORM)  -> FORM_STR_NULLABLE 格式化串（文本 + {…}/%…%）
 //   PRINT…(其它)  -> STR_NULLABLE     整行**字面文本**（不是表达式！）
 // 最后一条很关键：eramaker 风格的 `PRINTL [0] 结缘(\1000)` 整行是文本。
-AstBuilder::PrintArgInfo AstBuilder::printInfo(const QString& upperName) {
+InstructionToken AstBuilder::tokenizeInstruction(QStringView name) {
+    using Suffix = InstructionSuffix;
+    InstructionToken token;
+    const auto strip = [](QStringView& rest, QLatin1StringView modifier) {
+        if (!rest.startsWith(modifier)) return false;
+        rest = rest.sliced(modifier.size());
+        return true;
+    };
+    // NF is the outermost suffix and is shared by PRINT and timed input.
+    if (name.endsWith(QLatin1String("NF"))) {
+        token.add(Suffix::NoFocus);
+        name = name.chopped(2);
+    }
+    QStringView rest = name;
+    if (strip(rest, QLatin1String("TINPUT"))) {
+        token.keyword = InstructionKeyword::TimedInput;
+        if (strip(rest, QLatin1String("S"))) token.add(Suffix::String);
+        return rest.isEmpty() ? token : InstructionToken{};
+    }
+    if (strip(rest, QLatin1String("DEBUG"))) token.prefix = InstructionPrefix::Debug;
+    if (!strip(rest, QLatin1String("PRINT"))) return {};
+    token.keyword = InstructionKeyword::Print;
+
+    if (token.prefix == InstructionPrefix::None && strip(rest, QLatin1String("PLAIN"))) {
+        token.add(Suffix::PrintPlain);
+        if (strip(rest, QLatin1String("FORM"))) token.add(Suffix::Form);
+        return rest.isEmpty() ? token : InstructionToken{};
+    }
+    if (strip(rest, QLatin1String("SINGLE"))) token.add(Suffix::PrintSingle);
+    if (strip(rest, QLatin1String("FORM"))) {
+        token.add(Suffix::Form);
+        if (strip(rest, QLatin1String("S"))) token.add(Suffix::String);
+    } else if (strip(rest, QLatin1String("V"))) {
+        token.add(Suffix::Values);
+    } else if (strip(rest, QLatin1String("S"))) {
+        token.add(Suffix::String);
+    }
+    if (strip(rest, QLatin1String("LC"))) token.add(Suffix::PadRight);
+    else if (strip(rest, QLatin1String("C"))) token.add(Suffix::PadLeft);
+    if (strip(rest, QLatin1String("K"))) token.add(Suffix::Kana);
+    if (strip(rest, QLatin1String("D"))) token.add(Suffix::DefaultColor);
+    if (strip(rest, QLatin1String("N"))) {
+        token.add(Suffix::ContinueLine);
+        token.add(Suffix::WaitInput);
+    }
+    if (strip(rest, QLatin1String("L"))) token.add(Suffix::Newline);
+    else if (strip(rest, QLatin1String("W"))) {
+        token.add(Suffix::Newline);
+        token.add(Suffix::WaitInput);
+    }
+    if (!rest.isEmpty()) return {};
+
+    const bool padding = token.has(Suffix::PadLeft) || token.has(Suffix::PadRight);
+    const bool newline = token.has(Suffix::Newline);
+    const bool continued = token.has(Suffix::ContinueLine);
+    if (token.prefix == InstructionPrefix::Debug
+        && (padding || token.has(Suffix::WaitInput) || token.has(Suffix::PrintSingle))) return {};
+    if (token.has(Suffix::Kana) && token.has(Suffix::DefaultColor)) return {};
+    if (continued && (padding || token.has(Suffix::DefaultColor) || token.has(Suffix::Kana) || newline)) return {};
+    if (token.has(Suffix::PrintSingle) && (padding || newline || continued)) return {};
+    if (padding && (token.has(Suffix::String) || token.has(Suffix::Values) || newline)) return {};
+    return token;
+}
+
+void AstBuilder::bindInstructionToken(LogicalLine& line) {
+    if (line.kind != LineKind::Instruction || line.instructionToken.keyword != InstructionKeyword::Other) return;
+    line.instructionToken = tokenizeInstruction(line.functionName);
+    if (line.instructionToken.keyword == InstructionKeyword::TimedInput
+        && line.instructionToken.has(InstructionSuffix::NoFocus))
+        line.functionName.chop(2);
+}
+
+AstBuilder::PrintArgInfo AstBuilder::printInfo(InstructionToken token) {
+    using Suffix = InstructionSuffix;
     PrintArgInfo info;
-
-    // PRINTPLAIN / PRINTPLAINFORM：C# 里是独立注册的函数（STR_NULLABLE /
-    // FORM_STR_NULLABLE），参数形态与 PRINT / PRINTFORM 相同
-    if (upperName == QLatin1String("PRINTPLAINFORM")) {
-        info.mode = PrintArgMode::FormStr;
-        info.plain = true;
-        return info;
-    }
-    if (upperName == QLatin1String("PRINTPLAIN")) {
-        info.mode = PrintArgMode::Literal;
-        info.plain = true;
-        return info;
-    }
-
-    // C#: StringStream st(name); st.Jump(5/*PRINT*/);
-    QStringView rest(upperName);
-    bool debugFamily = false;
-    bool kanaSuffix = false;
-    bool nSuffix = false;
-    if (upperName.startsWith(QLatin1String("PRINTSINGLE"))) {
-        info.mode = PrintArgMode::Literal;      // PRINT_SINGLE + EXTENDED
-        info.single = true;
-        rest = rest.sliced(11);
-    } else if (upperName.startsWith(QLatin1String("PRINT"))) {
-        rest = rest.sliced(5);
-    } else if (upperName.startsWith(QLatin1String("DEBUGPRINTSINGLE"))) {
-        info.mode = PrintArgMode::Literal;      // DEBUGPRINT_SINGLE + EXTENDED
-        return PrintArgInfo{};
-    } else if (upperName.startsWith(QLatin1String("DEBUGPRINT"))) {
-        // DEBUGPRINT 与 PRINT 共用实参形态解析。它仍禁止 N/C/LC 等
-        // 未登记的组合，但保留 DEBUGPRINTV 等运行时兼容形态。
-        debugFamily = true;
-        rest = rest.sliced(10);
-    } else {
-        return info;                            // NotPrint
-    }
-
-    // 排除 PRINTBUTTON / PRINTDATA / PRINTCPERLINE 等同前缀指令
-    // （C# 是「补后缀后必须恰好到 EOS」，非 PRINT 族后缀会抛 PRINT異常）
-    for (const QChar c : rest) {
-        if (!QLatin1String("VSLWCKDFORMN").contains(c)) return PrintArgInfo{};
-    }
-
-    // ---- 参数形态（顺序同 C#：V / S / FORMS / FORM / 其余）----
-    if (rest.startsWith(QLatin1String("FORMS"))) {
-        info.mode = PrintArgMode::StrExpression;
-        info.forms = true;
-        rest = rest.sliced(5);
-    } else if (rest.startsWith(QLatin1String("FORM"))) {
-        info.mode = PrintArgMode::FormStr;
-        rest = rest.sliced(4);
-    } else if (rest.startsWith(QLatin1Char('V'))) {
-        info.mode = PrintArgMode::PrintV;
-        rest = rest.sliced(1);
-    } else if (rest.startsWith(QLatin1Char('S'))) {
-        info.mode = PrintArgMode::StrExpression;
-        rest = rest.sliced(1);
-    } else {
-        info.mode = PrintArgMode::Literal;
-    }
-
-    // ---- 尾部开关（C# 顺序：LC / C，然后 K，D，L / W）----
-    if (rest.startsWith(QLatin1String("LC"))) {
-        info.clearPad = true;
-        info.padLeft = false;
-        rest = rest.sliced(2);
-    } else if (rest.startsWith(QLatin1Char('C'))) {
-        info.clearPad = true;
-        info.padLeft = true;
-        rest = rest.sliced(1);
-    }
-    if (rest.startsWith(QLatin1Char('K'))) {
-        kanaSuffix = true;
-        rest = rest.sliced(1);
-    }
-    if (rest.startsWith(QLatin1Char('D'))) {
-        info.debug = true;
-        rest = rest.sliced(1);
-    }
-    // N publishes an unfinished display row before waiting (C# IsLineEnd=false).
-    if (rest.startsWith(QLatin1Char('N'))) {
-        nSuffix = true;
-        info.continueLine = true;
-        info.waitInput = true;
-        rest = rest.sliced(1);
-    }
-    if (rest.startsWith(QLatin1Char('L'))) {
-        info.newline = true;
-        rest = rest.sliced(1);
-    } else if (rest.startsWith(QLatin1Char('W'))) {
-        info.newline = true;
-        info.waitInput = true;
-        rest = rest.sliced(1);
-    }
-    if (!rest.isEmpty()) return PrintArgInfo{};   // 后缀没吃干净 -> 不是 PRINT 族
-
-    // 构造器的后缀扫描是共享的，但核心登记名只开放一部分组合。
-    // 这里保留共享语义，同时拒绝把任意字符排列误认成合法 PRINT 名。
-    if (debugFamily && (info.clearPad || info.waitInput || nSuffix)) return PrintArgInfo{};
-    if (kanaSuffix && info.debug) return PrintArgInfo{};       // K 与 D 互斥
-    if (nSuffix && (info.clearPad || info.debug || kanaSuffix || info.newline)) {
-        return PrintArgInfo{};                                 // N 只有五个基础变体
-    }
-    if (info.single && (info.clearPad || info.newline || nSuffix)) {
-        return PrintArgInfo{};                                 // PRINTSINGLE 没有 C/L/W/N
-    }
-    if (info.clearPad && (info.mode != PrintArgMode::Literal
-                          && info.mode != PrintArgMode::FormStr)) {
-        return PrintArgInfo{};                                 // C/LC 只用于 PRINT/PRINTFORM
-    }
-    if (info.clearPad && info.newline) return PrintArgInfo{};  // C/LC 不与 L/W 组合
+    if (token.keyword != InstructionKeyword::Print) return info;
+    if (token.has(Suffix::Values)) info.mode = PrintArgMode::PrintV;
+    else if (token.has(Suffix::String)) info.mode = PrintArgMode::StrExpression;
+    else if (token.has(Suffix::Form)) info.mode = PrintArgMode::FormStr;
+    else info.mode = PrintArgMode::Literal;
+    info.forms = token.has(Suffix::Form) && token.has(Suffix::String);
+    info.plain = token.has(Suffix::PrintPlain);
+    info.single = token.has(Suffix::PrintSingle);
+    info.newline = token.has(Suffix::Newline);
+    info.waitInput = token.has(Suffix::WaitInput);
+    info.continueLine = token.has(Suffix::ContinueLine);
+    info.padLeft = token.has(Suffix::PadLeft);
+    info.clearPad = info.padLeft || token.has(Suffix::PadRight);
+    info.debug = token.has(Suffix::DefaultColor);
+    info.kana = token.has(Suffix::Kana);
+    info.debugPrefix = token.prefix == InstructionPrefix::Debug;
     return info;
+}
+
+AstBuilder::PrintArgInfo AstBuilder::printInfo(const QString& upperName) {
+    return printInfo(tokenizeInstruction(upperName));
+}
+
+AstBuilder::PrintArgInfo AstBuilder::printInfo(const LogicalLine& line) {
+    return printInfo(line.instructionToken.keyword == InstructionKeyword::Other
+                     ? tokenizeInstruction(line.functionName) : line.instructionToken);
 }
 
 AstBuilder::PrintArgMode AstBuilder::classifyPrintArg(const QString& upperName) {
@@ -449,7 +436,7 @@ bool AstBuilder::isExactInstructionName(const QString& upperName) {
     // 会先被 splitAssignment 判成赋值语句，永远到不了扩展语句分派。
     if (s_extensionStatements.contains(upperName)) return true;
     if (findInstructionSpec(upperName.toStdString())) return true;      // 指令规范表
-    if (printInfo(upperName).mode != PrintArgMode::NotPrint) return true; // PRINT/DEBUGPRINT 族
+    if (tokenizeInstruction(upperName).keyword != InstructionKeyword::Other) return true;
     if (htmlPrintInfo(upperName).mode != HtmlPrintMode::NotHtml) return true;
     if (upperName == QLatin1String("PRINTDATA")
         || upperName == QLatin1String("PRINTDATAL")
@@ -1096,6 +1083,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     line.kind = LineKind::Instruction;
     const Word& first = wc.words().first();
     line.functionName = first.text.toUpper();
+    bindInstructionToken(line);
 
     // ---- 函数语句（对齐 C# LogicalLineType.Function）----
     // 一行以**内置函数名**开头（且不是已知指令/赋值）时，整行是一次函数调用：
@@ -1378,7 +1366,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     //        整行剩余部分是**一个**格式化串（C# FORM_STR，文本 + {…}/%…%）；
     //   PRINTV*
     //        落到下面的通用路径（C# SP_PRINTV：按顶层逗号/空白分项）。
-    const PrintArgInfo printInfo = AstBuilder::printInfo(line.functionName);
+    const PrintArgInfo printInfo = AstBuilder::printInfo(line.instructionToken);
     if (printInfo.mode != PrintArgMode::NotPrint
         && printInfo.mode != PrintArgMode::PrintV) {
         // 「命令名之后到行尾」的原文。行尾空白必须保留：eraTetris 用

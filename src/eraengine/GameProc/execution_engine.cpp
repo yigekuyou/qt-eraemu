@@ -678,7 +678,8 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
 
     // PRINT is frequent and its suffix parser excludes other PRINT* commands.
     // DEBUGPRINT has its own dispatch below and never goes to the console.
-    if (AstBuilder::printInfo(name).mode != AstBuilder::PrintArgMode::NotPrint
+    const auto printInfo = AstBuilder::printInfo(line);
+    if (!printInfo.debugPrefix && printInfo.mode != AstBuilder::PrintArgMode::NotPrint
         && handlePrintInstruction(line)) {
         return true;
     }
@@ -1804,15 +1805,14 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     // 跳过，调试信息完全丢失。对齐 C#：输出到调试端（不进游戏控制台），
     // 这里映射到 eraTrace 调试日志（EMUERA_QDBUG_TRACE=1 可见）。
     // 后缀语义与 PRINT 族一致：V/S=变量求值、FORM=格式串、L/W=换行。
-    if (name.startsWith(QLatin1String("DEBUGPRINT"))
-        && AstBuilder::printInfo(name).mode != AstBuilder::PrintArgMode::NotPrint) {
+    if (printInfo.debugPrefix) {
         ExpressionEvaluator& ev = getEvaluator();
         QString text;
         for (const Operand& operand : args) {
             if (operand.ast) text += stringText(ev.evaluate(*operand.ast, m_storage, m_gameBaseData, m_activeScope));
             else if (operand.isString) text += operand.raw;
         }
-        if (!name.endsWith(QLatin1Char('L')) && !name.endsWith(QLatin1Char('W')))
+        if (!printInfo.newline)
             text += QLatin1Char('\n');
         qCDebug(eraTrace).noquote() << "[debugprint]" << text;
         return true;
@@ -2271,7 +2271,7 @@ bool ExecutionEngine::handleAssignment(const ExpressionNode* lhs, const QString&
 bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
     const QString& name = line.functionName;
     const QList<Operand>& args = line.arguments;
-    const AstBuilder::PrintArgInfo info = AstBuilder::printInfo(name);
+    const AstBuilder::PrintArgInfo info = AstBuilder::printInfo(line);
     if (info.mode == AstBuilder::PrintArgMode::NotPrint) {
         return false;
     }
@@ -2340,7 +2340,7 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
         break;
     }
 
-    text = convertPrintKana(text, !info.plain && name.contains(QLatin1Char('K')));
+    text = convertPrintKana(text, info.kana);
 
     // PRINTD 系（D 后缀）：**忽略 SETCOLOR** —— 颜色取 Config.ForeColor，
     // 其余（字体样式/字体名/定宽布局）照旧。C# PRINT_Instruction.DoInstruction

@@ -281,6 +281,25 @@ QImage GraphicsStore::spriteImage(const QString& name) {
         if (current.isNull()) return {};
         return current.copy(s->sourceRect);
     }
+    const auto anime = gExtra().anime.constFind(name.toUpper());
+    if (anime != gExtra().anime.cend()) {
+        if (anime->frames.isEmpty()) return {};
+        qint64 duration = 0;
+        for (const AnimeFrame& frame : anime->frames) duration += qMax(1, frame.delay);
+        qint64 elapsed = anime->start.elapsed() % duration;
+        for (const AnimeFrame& frame : anime->frames) {
+            elapsed -= qMax(1, frame.delay);
+            if (elapsed >= 0) continue;
+            QImage image(anime->size, QImage::Format_ARGB32_Premultiplied);
+            if (image.isNull()) return {};
+            image.fill(Qt::transparent);
+            const QImage source = gImage(frame.gId);
+            QPainter painter(&image);
+            painter.drawImage(QPoint(frame.dx, frame.dy), source,
+                              frame.rect.isValid() ? frame.rect : source.rect());
+            return image;
+        }
+    }
     // 静态资源回退：C# 的 imageDictionary 包含 resources 装载的所有精灵，
     // GDRAWSPRITE / SPRITEWIDTH 等对 "55_A1" 这类资源名同样有效。
     return ResourceImageProvider::loadResourceImage(name);
@@ -619,6 +638,13 @@ const QList<GraphicsStore::CbgLayer>& GraphicsStore::cbgLayers() {
 }
 
 // ---------------- 精灵动画 ----------------
+QStringList GraphicsStore::animatedSpriteNames() {
+    QStringList names;
+    for (auto it = gExtra().anime.cbegin(); it != gExtra().anime.cend(); ++it)
+        if (it->frames.size() > 1) names.append(it.key());
+    return names;
+}
+
 bool GraphicsStore::spriteAnimeCreate(const QString& name, int width, int height) {
     if (name.isEmpty() || spriteCreated(name) || width <= 0 || height <= 0) return false;
     const QString key = name.toUpper();
@@ -627,6 +653,7 @@ bool GraphicsStore::spriteAnimeCreate(const QString& name, int width, int height
     dirtySprites().remove(key);
     Anime anime;
     anime.size = QSize(width, height);
+    anime.start.start();
     gExtra().anime.insert(key, anime);
     return true;
 }

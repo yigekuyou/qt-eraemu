@@ -376,6 +376,7 @@ struct LogicalLine {
 
     LineKind       kind = LineKind::Null;
     RunnerInstruction runnerInstruction = RunnerInstruction::Other; // 装载期指令分派
+    InstructionToken instructionToken;
     // 「函数语句」标记（对齐 C# LogicalLineType.Function）：
     // 一行以**内置函数名**开头、又不是已知指令/赋值时，整行是一次函数调用，
     // 返回值写 RESULT（整型）/ RESULTS:0（字符串）。eraTW 里大量存在：

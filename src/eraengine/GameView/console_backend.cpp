@@ -84,6 +84,49 @@ bool inputExpectsAnyKey(const QString& kind) {
         || k == QLatin1String("TWAIT");   // TWAIT = 限时任意键（C# InputType.EnterKey + Timelimit）
 }
 
+// Expand the Skia textbox repeat syntax before splitting into submissions.
+// Bound script-driven expansion independently of the recursion depth.
+bool expandInputMacro(QStringView source, qsizetype& pos, QString& result, int depth = 0) {
+    constexpr qsizetype maxSize = 1024 * 1024;
+    if (depth > 64) return false;
+    bool skipBreak = false;
+    while (pos < source.size() && (depth == 0 || source.at(pos) != QLatin1Char(')'))) {
+        const QChar ch = source.at(pos++);
+        if (ch == QLatin1Char('(')) {
+            QString group;
+            if (!expandInputMacro(source, pos, group, depth + 1)) return false;
+            qsizetype count = 1;
+            if (pos < source.size() && source.at(pos++) == QLatin1Char(')')
+                && pos < source.size() && source.at(pos) == QLatin1Char('*')) {
+                const qsizetype begin = ++pos;
+                while (pos < source.size() && source.at(pos).isDigit()) ++pos;
+                count = source.sliced(begin, pos - begin).toLongLong();
+            }
+            if (!group.isEmpty()) {
+                if (count > (maxSize - result.size()) / group.size()) return false;
+                result += group.repeated(count);
+            }
+        } else if (ch == QLatin1Char('\\') && pos < source.size()) {
+            const QChar escaped = source.at(pos++);
+            if (escaped == QLatin1Char('e')) {
+                result += QStringLiteral("\\e\n");
+                skipBreak = true;
+            } else if (escaped == QLatin1Char('n')) {
+                if (!skipBreak) result += QLatin1Char('\n');
+                skipBreak = false;
+            } else if (escaped == QLatin1Char('r')) {
+                result += QLatin1Char('\r');
+            } else if (escaped != QLatin1Char('\n')) {
+                result += escaped;
+            }
+        } else {
+            result += ch;
+        }
+        if (result.size() > maxSize) return false;
+    }
+    return true;
+}
+
 // C# newGeneration() 只处理需要值的输入请求，并把请求分成两个世代分支：
 //   * StrValue / AnyValue / StrButton -> 字符串分支；
 //   * IntValue / IntButton            -> 整数分支。
@@ -237,6 +280,12 @@ ConsoleBackend::ConsoleBackend(QObject* parent)
     m_timer.setSingleShot(true);
     m_timer.setTimerType(Qt::PreciseTimer);
     connect(&m_timer, &QTimer::timeout, this, &ConsoleBackend::tick);
+    connect(&m_animeTimer, &QTimer::timeout, this, [this] {
+        if (m_waitingInput && !m_timedInput) {
+            const QStringList animated = GraphicsStore::animatedSpriteNames();
+            if (!animated.isEmpty()) emit spriteImagesChanged(animated);
+        }
+    });
     connect(&GraphicsStore::instance(), &GraphicsStore::spritePixelsDirty, this, [this] {
         if (m_autoRedraw) scheduleFrame();
     });
@@ -2156,11 +2205,19 @@ void ConsoleBackend::advanceGenerationForInput(const QString& kind, bool lineCha
 }
 
 void ConsoleBackend::notifyInputRequested(const QString& kind, const QVariant& defaultValue,
-                                          bool mouseInput, const QString& lineKey) {
+                                          bool mouseInput, const QString& lineKey,
+                                          bool noFocus, bool timed) {
+    if (m_sequenceSkipping) {
+        m_sequenceSkipping = false;
+        emit sequenceSkipChanged(false);
+    }
+    const auto request = ++m_inputRequest;
     // C# MainWindow.cs:215-217 assigns SETTEXTBOX immediately; WaitInput
     // never consumes text. endTimer (:874-885) bypasses updateInputs, so both
     // script text and user edits survive a timeout. Clear only at submission.
     m_inputKind = kind;
+    m_inputNoFocus = noFocus;
+    m_timedInput = timed;
     m_mouseInput = mouseInput;
     m_inputDefault = defaultValue;
     m_waitingInput = true;
@@ -2194,6 +2251,63 @@ void ConsoleBackend::notifyInputRequested(const QString& kind, const QVariant& d
         emit presentationRequested(m_presentationGeneration);
         m_presentationFallback.start();
     }
+    if (!m_sequenceInput.isEmpty()) {
+        // Wait publication may still be inside the script/system pump.
+        QTimer::singleShot(0, this, [this, request] { submitSequenceInput(request); });
+    }
+}
+
+void ConsoleBackend::setAnimeTimer(int milliseconds) {
+    if (milliseconds <= 0) m_animeTimer.stop();
+    else m_animeTimer.start(qMax(10, milliseconds));
+}
+
+void ConsoleBackend::queueSequenceInput(const QString& text) {
+    static const QRegularExpression breaks(QStringLiteral(R"(\\n|\r\n|\r|\n)"));
+    QString expanded;
+    qsizetype pos = 0;
+    if (text.contains(QLatin1Char('(')) && expandInputMacro(text, pos, expanded))
+        m_sequenceInput = expanded.split(breaks);
+    else
+        m_sequenceInput = text.split(breaks);
+}
+
+void ConsoleBackend::clearSequenceInput() {
+    m_sequenceInput.clear();
+    if (!m_sequenceSkipping) return;
+    m_sequenceSkipping = false;
+    emit sequenceSkipChanged(false);
+}
+
+void ConsoleBackend::submitSequenceInput(quint64 request) {
+    if (!m_waitingInput || m_inputSubmitted || request != m_inputRequest
+        || m_inputKind == QLatin1String("INPUTMOUSEKEY")) return;
+    const bool anyKey = inputExpectsAnyKey(m_inputKind);
+    const bool stringValue = inputExpectsString(m_inputKind);
+    while (!m_sequenceInput.isEmpty()) {
+        QString text = m_sequenceInput.takeFirst();
+        const QString skipMarker = QStringLiteral("\\e");
+        if (text.contains(skipMarker)) {
+            text.remove(skipMarker);
+            m_sequenceSkipping = true;
+            emit sequenceSkipChanged(true);
+        }
+        if (anyKey) submitAnyKey();
+        else if (stringValue) submitStringText(text);
+        else if (inputAcceptsAny(m_inputKind)) {
+            bool integer = false;
+            text.toLongLong(&integer);
+            if (integer) submitIntegerText(text);
+            else submitStringText(text);
+        } else submitIntegerText(text);
+
+        if (request != m_inputRequest || !m_waitingInput || m_inputSubmitted) return;
+        // Rejected text leaves this same request open for the next segment.
+        if (m_sequenceSkipping) {
+            m_sequenceSkipping = false;
+            emit sequenceSkipChanged(false);
+        }
+    }
 }
 
 void ConsoleBackend::notifyInputDone() {
@@ -2202,6 +2316,7 @@ void ConsoleBackend::notifyInputDone() {
     ++m_generation;
     emit generationChanged();
     m_inputKind.clear();
+    m_inputNoFocus = false;
     m_inputDefault = QVariant();
     m_waitingInput = false;
     emit waitingInputChanged();

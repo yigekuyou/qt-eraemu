@@ -2175,6 +2175,29 @@ TestCase {
         changed.destroy();
     }
 
+    function test_noFocusInputKeepsHistoryPosition() {
+        backend.stageMode = true;
+        printLines(80);
+        const document = findChild(view, "consoleListView");
+        view.scrollHistory(10);
+        tryCompare(document, "atYEnd", false);
+        const first = document.indexAt(1, document.contentY + 1);
+        consoleFixture.requestNoFocus(backend);
+        tryCompare(backend, "inputNoFocus", true);
+        wait(1);
+        compare(document.indexAt(1, document.contentY + 1), first);
+        consoleFixture.finishInput(backend);
+        backend.clearLines(2);
+        backend.print("next frame");
+        backend.newline();
+        consoleFixture.requestNoFocus(backend);
+        wait(1);
+        compare(document.indexAt(1, document.contentY + 1), first);
+        consoleFixture.finishInput(backend);
+        consoleFixture.request(backend, "TINPUTS");
+        tryCompare(document, "atYEnd", true);
+    }
+
     function test_historyPositionSurvivesStagePublication() {
         backend.stageMode = true;
         printLines(80);

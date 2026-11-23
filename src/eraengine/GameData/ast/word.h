@@ -43,6 +43,27 @@ enum class WordKind {
     Term          // 无法归类的词（原样保留）
 };
 
+// Compound command head. The source spelling stays available separately.
+enum class InstructionKeyword : quint8 { Other, Print, TimedInput };
+enum class InstructionPrefix : quint8 { None, Debug };
+enum class InstructionSuffix : quint16 {
+    NoFocus = 1 << 0, PrintSingle = 1 << 1, PrintPlain = 1 << 2,
+    Form = 1 << 3, String = 1 << 4, Values = 1 << 5,
+    PadLeft = 1 << 6, PadRight = 1 << 7, Kana = 1 << 8, DefaultColor = 1 << 9,
+    ContinueLine = 1 << 10, Newline = 1 << 11, WaitInput = 1 << 12,
+};
+
+struct InstructionToken {
+    InstructionKeyword keyword = InstructionKeyword::Other;
+    InstructionPrefix prefix = InstructionPrefix::None;
+    quint16 suffixes = 0;
+
+    void add(InstructionSuffix suffix) { suffixes |= static_cast<quint16>(suffix); }
+    bool has(InstructionSuffix suffix) const {
+        return (suffixes & static_cast<quint16>(suffix)) != 0;
+    }
+};
+
 struct Word {
     WordKind kind = WordKind::Term;
     QString  text;         // 规范化文本（字符串为去掉引号后的内容）

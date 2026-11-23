@@ -18,6 +18,7 @@
 #ifndef GRAPHICS_STORE_H
 #define GRAPHICS_STORE_H
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QImage>
 #include <QObject>
@@ -180,7 +181,8 @@ public:
 
     // ---- 精灵动画（SPRITEANIMECREATE / SPRITEANIMEADDFRAME）----
     struct AnimeFrame { int gId = -1; QRect rect; int dx = 0; int dy = 0; int delay = 0; };
-    struct Anime { QSize size; QList<AnimeFrame> frames; };
+    struct Anime { QSize size; QList<AnimeFrame> frames; QElapsedTimer start; };
+    static QStringList animatedSpriteNames();
     static bool spriteAnimeCreate(const QString& name, int width, int height);
     static bool spriteAnimeAddFrame(const QString& name, int gId, int x, int y,
                                     int width, int height, int dx, int dy, int delay);

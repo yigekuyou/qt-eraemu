@@ -20,6 +20,7 @@ inline bool decodeStringLiteral(QStringView source, QString& value) {
             case 'S': c = QChar(0x3000); break;
             case 't': c = QLatin1Char('\t'); break;
             case 'n': c = QLatin1Char('\n'); break;
+            case 'e': value += QLatin1Char('\\'); break; // SK input skip marker
             default: break;
             }
         }

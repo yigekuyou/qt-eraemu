@@ -40,6 +40,7 @@
 #include "ast/name_interner.h"
 #include "ast/expression_ast.h"
 #include "ast/argument_parser.h"
+#include "ast/ast_builder.h"
 #include "ast/expression_evaluator.h"
 #include <QDebug>
 #include <QElapsedTimer>
@@ -645,6 +646,7 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
     for (int i = 0; i < data.lines.size(); ++i) {
         LogicalLine& line = data.lines[i];
         // Also bind callers that supply LogicalLine directly rather than AstBuilder.
+        AstBuilder::bindInstructionToken(line);
         line.runnerInstruction = classifyRunnerInstruction(line.functionName);
         if (!isDataConsumer(line.functionName)) continue;
         // 先收集到**局部**容器，最后只对真正有段的行写进 LineExtras：

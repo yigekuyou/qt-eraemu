@@ -145,6 +145,8 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     };
     runtime.evaluateExpression = context.evaluateExpression;
     runtime.variadicArgumentCount = context.variadicArgumentCount;
+    runtime.animeTimer = context.animeTimer;
+    runtime.sequenceInput = context.sequenceInput;
     runtime.assign = [](const emuera::extension::Argument& argument, const QVariant& value) {
         return argument.assign && argument.assign(value);
     };

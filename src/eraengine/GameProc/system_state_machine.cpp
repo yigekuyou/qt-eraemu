@@ -557,18 +557,16 @@ void SystemStateMachine::deletePrevState() {
 // ---------------------------------------------------------------------------
 
 void SystemStateMachine::stopForReload() {
-    ++m_waitGeneration;
+    cancelTimedWait();
     ++m_runGeneration;
-    m_pendingTimedWait = PendingTimedWait{};
     m_pumpScheduled = false;
     m_state->requestHalt();
 }
 
 ExecState SystemStateMachine::run() {
     m_waitPreservesResult = false;
-    ++m_waitGeneration;
+    cancelTimedWait();
     ++m_runGeneration;
-    m_pendingTimedWait = PendingTimedWait{};
     m_pumpScheduled = false;
     initialize();
     // C# DoScript：从**系统层**起步（Title_Begin -> beginTitle -> @SYSTEM_TITLE）。
@@ -587,8 +585,7 @@ ExecState SystemStateMachine::resume(qint64 value) {
         || m_state->getExecState() == ExecState::Error) {
         return m_state->getExecState();
     }
-    ++m_waitGeneration;
-    m_pendingTimedWait = PendingTimedWait{};
+    cancelTimedWait();
     // C# ReadAnyKey / InputType.Void 没有返回值。UI 与计时器仍可用 0
     // 通知恢复，但不能把这个占位值写入 RESULT 或 systemResult。
     if (!std::exchange(m_waitPreservesResult, false)) {
@@ -618,8 +615,7 @@ ExecState SystemStateMachine::resumeString(const QString& value) {
     if (m_state->getExecState() == ExecState::Error) {
         return ExecState::Error;
     }
-    ++m_waitGeneration;
-    m_pendingTimedWait = PendingTimedWait{};
+    cancelTimedWait();
     m_waitPreservesResult = false;
     m_systemResult = 0;
     m_state->setExecState(ExecState::Continue);
@@ -631,8 +627,7 @@ ExecState SystemStateMachine::deliverInputValues(const QList<qint64>& values) {
         || m_state->getExecState() == ExecState::Error) {
         return m_state->getExecState();
     }
-    ++m_waitGeneration;
-    m_pendingTimedWait = PendingTimedWait{};
+    cancelTimedWait();
     m_waitPreservesResult = false;
     if (m_storage) {
         for (int i = 0; i < values.size(); ++i) {
@@ -693,6 +688,7 @@ void SystemStateMachine::waitAnyKey() {
 // 走 Qt.callLater（事件循环之后），因此这里设置的等待先于应答被记下。
 void SystemStateMachine::armTimedWait(int ms, std::function<void()> callback) {
     if (!m_timer) return;
+    m_hasTimedWait = true;
     // A new wait supersedes any frame-gated wait that has not started yet.
     m_pendingTimedWait = PendingTimedWait{};
     if (m_framePacingProbe && m_framePacingProbe()) {
@@ -703,6 +699,7 @@ void SystemStateMachine::armTimedWait(int ms, std::function<void()> callback) {
 }
 
 void SystemStateMachine::cancelTimedWait() {
+    m_hasTimedWait = false;
     ++m_waitGeneration;
     m_pendingTimedWait = PendingTimedWait{};
 }

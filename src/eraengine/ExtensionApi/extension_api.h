@@ -200,6 +200,8 @@ struct Runtime {
     } audio;
 
     std::function<QString()> consoleFontName; // Configured console font, with host fallback.
+    std::function<int()> animeTimer;
+    std::function<void(const QString&)> sequenceInput;
 };
 
 enum class ValueType : quint8 {

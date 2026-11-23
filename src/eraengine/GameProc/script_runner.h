@@ -99,6 +99,7 @@ public:
     // 本次等待是否接受鼠标输入（C# InputRequest.MouseInput）：INPUT/INPUTS 族
     // 的第 2 实参。true 时点击按钮还会把按键号写进 RESULT:1。
     bool waitMouseInput() const { return m_waitMouseInput; }
+    bool waitNoFocus() const { return m_waitNoFocus; }
     ScriptPosition waitPosition() const { return m_waitPosition; }
 
     // 用户函数回调（表达式 `NAME(args)`），由 ExpressionEvaluator 使用。
@@ -313,6 +314,7 @@ private:
     // 本轮挂起是否为「需要用户输入」的等待（AWAIT / TWAIT skip!=0 的纯计时不算，
     // 不发 inputRequested：C# InputType.Void 不是用户输入请求，UI 不显示）
     bool m_waitNotifiesUser = true;
+    bool m_waitNoFocus = false;
     // 本轮挂起的输入种类覆盖（空 = functionName）。任意键系等待（打印系 W 后缀）
     // 统一报 ANYKEY，UI 侧按「点击任意处/回车」裁决（C# IsWaitingEnterKey）
     QString m_waitKind;

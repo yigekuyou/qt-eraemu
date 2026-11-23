@@ -22,6 +22,7 @@
 #include "string_literal.h"
 #include "print_template.h"
 #include "argument_parser.h"
+#include "parse_diagnostic.h"
 #include "function_types.h"   // isBuiltinFunction（函数语句的定性）
 
 namespace {
@@ -1322,7 +1323,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         return finalized(std::move(line), diagnostics);
     }
 
-    // HTML_PRINT 的参数是一个完整字符串表达式，不按空白或逗号拆分。
+    // RETURNF takes one complete expression.
     if (line.functionName == QLatin1String("RETURNF")) {
         const QString expr = trimmed.mid(first.text.length()).trimmed();
         if (!expr.isEmpty()) {
@@ -1346,11 +1347,15 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         // 引号内 —— splitTopLevelComma 经 expressionSpanEnd 认得 @"…"/"…"/'…'。
         const QString expr = trimmed.mid(first.text.length()).trimmed();
         const QStringList parts = splitTopLevelComma(expr);
-        if (parts.size() > 2) {
+        // The island variant retains its existing one-argument command schema.
+        const auto* spec = findInstructionSpec(line.functionName.toStdString());
+        const int minArgs = spec ? spec->minArgs : 1;
+        const int maxArgs = spec ? spec->maxArgs : 2;
+        if (const QString error = argumentCountError(line.functionName, parts.size(), minArgs, maxArgs);
+            !error.isEmpty()) {
             line.isError = true;
-            line.mutableErrMes() = QCoreApplication::translate("ParseDiagnostics", "%1 参数过多（最多 2 个，实得 %2）")
-                              .arg(line.functionName).arg(parts.size());
-        } else if (!parts.isEmpty()) {
+            line.mutableErrMes() = error;
+        } else {
             Operand operand(parts.first());
             if (resolve) operand.ast = resolve(parts.first());
             line.arguments.append(operand);
@@ -1529,7 +1534,6 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     if (line.functionName == "DT_COLUMN_OPTIONS") {
         const auto parts = splitTopLevelComma(remainder);
         const auto fail = [&] { line.isError = true; line.mutableErrMes() = "Invalid DT_COLUMN_OPTIONS arguments"; };
-        if (parts.size() < 3) fail();
         for (int i = 0; i < parts.size(); ++i) {
             QString text = parts[i].trimmed();
             const bool isDefault = i >= 2;
@@ -1538,6 +1542,8 @@ LogicalLine AstBuilder::build(const QString& rawLine,
                 const QString keyword = eq < 0 ? text : text.left(eq).trimmed();
                 if (keyword.compare("DEFAULT", Qt::CaseInsensitive) != 0) {
                     fail();
+                    // Preserve the supplied option slot for the count check.
+                    line.arguments.append(Operand());
                     break;
                 }
                 // eratw uses DEFAULT, value. Keep DEFAULT = value for existing scripts.
@@ -1547,12 +1553,14 @@ LogicalLine AstBuilder::build(const QString& rawLine,
                     text = parts[++i].trimmed();
                 } else {
                     fail();
+                    line.arguments.append(Operand());
                     break;
                 }
             }
             Operand operand(text);
             if (resolve && !text.isEmpty()) operand.ast = resolve(text);
-            if (!operand.ast || (!isDefault && operand.ast->valueType() != OperandType::Str)) fail();
+            if (parts.size() >= mn && (!operand.ast || (!isDefault && operand.ast->valueType() != OperandType::Str)))
+                fail();
             if (isDefault) line.mutableColumnDefaults().append(operand.ast);
             line.arguments.append(operand);
         }

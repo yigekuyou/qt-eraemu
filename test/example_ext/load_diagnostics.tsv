@@ -15,9 +15,9 @@ file	line	col	level	message	kind	expect
 15_LOAD_DIAGNOSTICS.ERB	130	1	warn	未识别的指令: 1	severity	同上：错形被降级为「未识别的指令」，运行期打「[未完成] … 被忽略」后继续执行
 15_LOAD_DIAGNOSTICS.ERB	130	1	warn	表达式无法归约: +	severity	tutorial/assignment.md:45,343「代入の左辺は変数でなければならない」→ C# 是 CodeEE（装载错误），本移植只到 parse warn
 15_LOAD_DIAGNOSTICS.ERB	130	1	warn	表达式无法归约: =	severity	同上：非变量左值的三条 warn 里，本移植未给出「赋值左值必须为有效变量项」这一条
-15_LOAD_DIAGNOSTICS.ERB	138	1	error	#DIM 声明错误：CONST 变量必须赋予初始值 (CONST E15_NOINIT)	doc-required	tutorial/variable-declaration.md:133,145「#DIM CONST 初期化が必須 / ❌ エラー：初期値がない」
+15_LOAD_DIAGNOSTICS.ERB	138	1	warn	#DIM 声明错误：CONST 变量必须赋予初始值 (CONST E15_NOINIT)	doc-required	Skia LogicalLineParser.ParseSharpLine 捕获声明错误并报告 level 2
 15_LOAD_DIAGNOSTICS.ERB	187	1	error	在 REPEAT、FOR、WHILE、DO 之外使用了 CONTINUE 语句	doc-required	Reference/CONTINUE.md:21「REPEAT/FOR/WHILE/DO 内で使用可能なループ制御命令」
-15_LOAD_DIAGNOSTICS.ERB	199	1	error	函数 @E15_FIX_THREE_ARGS 的实参过多（形参 3 个，实得 4 个；运行到该行会失败）	doc-required	Emuera/function.md:77-79「<エラーになる例> ;エラー(引数が多すぎる)」
+15_LOAD_DIAGNOSTICS.ERB	199	1	error	@E15_FIX_THREE_ARGS 参数过多（最多 3 个，实得 4）	doc-required	Emuera/function.md:77-79「<エラーになる例> ;エラー(引数が多すぎる)」
 15_LOAD_DIAGNOSTICS.ERB	210	1	error	变量 E15_PRIV 在本函数中未定义（它只是别的函数的私有变量；运行到该行会失败）	doc-required	tutorial/file-types.md:128「ERB 関数内の #DIM は IsPrivate=true、現在の関数のみがアクセス可」
 15_LOAD_DIAGNOSTICS.ERB	215	1	error	无法解析的标识符"E15_NO_SUCH_VAR"（未定义标识符；该行已失效）	doc-required	tutorial/file-types.md:127 + variable-declaration.md：未宣言名 ⇒ 该行失効（C# 侧 CodeEE，执行到必中止）
 15_LOAD_DIAGNOSTICS.ERB	221	1	warn	未识别的指令: {	doc-required	tutorial/erb-format-extension.md:36-56「`{` と `}` は単独で1行を占める必要がある」
@@ -26,3 +26,4 @@ file	line	col	level	message	kind	expect
 15_LOAD_DIAGNOSTICS.ERB	233	1	warn	INPUT 参数过多（最多 2 个，实得 4） (INPUT 0, 1, 1, 1)	false-positive	蛇版 SP_INPUT_ArgumentBuilder：argumentTypeArray = [Integer x4] ⇒ INPUT 4 参合法，不该报
 15_LOAD_DIAGNOSTICS.ERB	248	1	warn	函数声明之外使用了 # 行 (#DIM E15_TL_IGNORED)：变量 E15_TL_IGNORED 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签	doc-required	tutorial/file-types.md:127「全局变量请写在 .ERH」（ERB 函数外的 #DIM 被忽略并 warn）
 15_LOAD_DIAGNOSTICS.ERB	249	1	warn	函数声明之外使用了 # 行 (#DIMS E15_TL_IGNORED_S)：变量 E15_TL_IGNORED_S 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签	doc-required	同上（#DIMS 同一条规则）
+15_LOAD_DIAGNOSTICS.ERB	252	1	warn	变量名 I 已被用作Emuera 的变量名	doc-required	Skia ParseSharpLine 捕获名字冲突后只告警。函数继续写系统 I

@@ -36,7 +36,7 @@
 // 设计（对齐 resilient parsing 的做法：诊断是解析过程的产物，可被调用方统一处理）：
 //   * severity —— Info / Warning / Error（Warning = 已按宽容语义继续，例如未登记
 //     的指令按 no-op 跳过）；
-//   * effect   —— 该诊断的后果（RejectLine = 该行失效 / ReportOnly = 只报告），
+//   * effect   —— 该诊断的后果（RejectLine = 该行失效 / ReportOnly = 只报告 / AbortLoad = 停止装载），
 //     与 severity 正交：Error 也可能只报告（见 DiagEffect 说明）；
 //   * code     —— 稳定标识，供「按类统计 / 测试固定化 / 抑制」使用；
 //   * position —— "文件:行[:列]"（可空）；
@@ -73,6 +73,7 @@ enum class DiagSeverity : quint8 {
 enum class DiagEffect : quint8 {
     ReportOnly,
     RejectLine,
+    AbortLoad,  // 装载器停止发布脚本，诊断仍可报告为 Warning。
 };
 
 // 诊断的**生产者切片**：重跑某个收尾步骤时按 origin 整体替换它的切片，
@@ -175,6 +176,10 @@ struct ParseDiagnostic {
     // and protocol fields keep the message and snippet separate.
     [[nodiscard]] QString toDisplayString() const;
 };
+
+// Returns an empty string for a valid count. A negative maximum is unbounded.
+[[nodiscard]] QString argumentCountError(const QString& name, qsizetype count,
+                                         int minArgs, int maxArgs);
 
 struct LogicalLine;
 [[nodiscard]] QString formatLineDiagnostic(const QString& message, const LogicalLine* line);

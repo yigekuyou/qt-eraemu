@@ -712,9 +712,8 @@ static void replacementDeclarationDiagnostics(bool preRegister) {
             table.finishDeclarationPreRegistration();
         }
         const auto built = table.buildScriptAst(target, source, target, true);
-        const bool invalid = name == "DAY" || name == "MONEY" || name == "RESULT";
-        check(built.lines.last().isError == invalid,
-              "C5: built AST error belongs to incoming declaration: " + name);
+        check(!built.lines.last().isError,
+              "C5: header declaration diagnostics do not become AST errors: " + name);
         check(table.loadScript(target, built, true), "C5: replacement diagnostic file installs");
     };
     install(other, "RESULT");
@@ -935,8 +934,9 @@ static void savedataBuiltinCollisionIsRejected(bool preRegister = false) {
     bool hasConflictDiagnostic = false;
     for (const auto& diagnostic : table.parseDiagnostics().all())
         if (diagnostic.file == file && diagnostic.code == QLatin1String(DiagCode::kDeclError)
-            && diagnostic.severity == DiagSeverity::Error
-                        && diagnostic.message.contains(QStringLiteral("DAY"))
+            && diagnostic.severity == DiagSeverity::Warning
+            && diagnostic.effect == DiagEffect::AbortLoad
+            && diagnostic.message.contains(QStringLiteral("DAY"))
             && diagnostic.message.contains(QStringLiteral("Emuera 的变量名")))
             hasConflictDiagnostic = true;
     auditCheck(hasConflictDiagnostic, "rejected declaration has an explicit Emuera variable-name error");
@@ -1004,14 +1004,16 @@ static void declarationNameCollisions(bool preRegister) {
         check(table.loadScript("GOOD.ERB", good), "C1: unrelated script still loads");
         table.markLoadComplete();
         const auto* script = table.script(file);
-        check(script && script->lines.last().isError,
-              "C1: declaration isError for " + c.name);
-        int errors = 0;
+        check(script && script->lines.last().kind == LineKind::Preprocessor
+                  && !script->lines.last().isError,
+              "C1: declaration remains a source-only row for " + c.name);
+        int warnings = 0;
         for (const auto& d : table.parseDiagnostics().all())
-            if (d.code == QLatin1String(DiagCode::kDeclError) && d.severity == DiagSeverity::Error
+            if (d.code == QLatin1String(DiagCode::kDeclError) && d.severity == DiagSeverity::Warning
+                && d.effect == (privateScope ? DiagEffect::ReportOnly : DiagEffect::AbortLoad)
                 && d.file == file && d.message.contains(c.name) && d.message.contains(c.category))
-                ++errors;
-        check(errors == 1, "C1: one declaration error names variable and category: " + c.name);
+                ++warnings;
+        check(warnings == 1, "C1: one declaration warning names variable and category: " + c.name);
         check(table.variableTable().count() == 0, "C1: invalid declaration not registered: " + c.name);
     }
     for (const bool privateScope : {false, true}) {
@@ -1031,13 +1033,14 @@ static void declarationNameCollisions(bool preRegister) {
         }
         const auto built = table.buildScriptAst(file, source, file, !privateScope);
         check(table.loadScript(file, built, !privateScope), "C1: global collision diagnostic loads");
-        bool error = false;
+        bool warning = false;
         for (const auto& d : table.parseDiagnostics().all())
-            if (d.code == QLatin1String(DiagCode::kDeclError) && d.severity == DiagSeverity::Error
+            if (d.code == QLatin1String(DiagCode::kDeclError) && d.severity == DiagSeverity::Warning
+                && d.effect == (privateScope ? DiagEffect::ReportOnly : DiagEffect::AbortLoad)
                 && d.file == file && d.message.contains("USER_VALUE") && d.message.contains("广域变量"))
-                error = true;
-        check(error, "C1: global duplicate/private shadow is fatal");
-        check(table.script(file)->lines.last().isError, "C1: global collision declaration isError");
+                warning = true;
+        check(warning, "C1: global duplicate/private shadow uses the file-specific effect");
+        check(!table.script(file)->lines.last().isError, "C1: global collision does not reject an AST line");
         check(table.variableTable().count() == 1, "C1: global winner remains unchanged");
     }
 }
@@ -1093,19 +1096,21 @@ static void macroNameCollision() {
         loader.setParseTable(&table);
         loader.setParallelLoad(parallel);
         check(loader.loadDirectory(dir.path()), "C1: real macro load accepts diagnostic files");
-        bool error = false;
+        bool warning = false;
         for (const auto& d : table.parseDiagnostics().all())
-            error |= d.severity == DiagSeverity::Error && d.message.contains("C1_MACRO") && d.message.contains("宏名");
-        check(error, "C1: real preprocessor macro identity produces declaration error");
+            warning |= d.severity == DiagSeverity::Warning && d.effect == DiagEffect::ReportOnly
+                && d.message.contains("C1_MACRO") && d.message.contains("宏名");
+        check(warning, "C1: real preprocessor macro identity produces declaration warning");
         const auto* bad = table.script("BAD.ERB");
-        check(bad && bad->lines.value(1).isError, "C1: macro declaration isError");
+        check(bad && !bad->lines.value(1).isError, "C1: macro collision keeps the row inert");
         check(!table.variableTable().find("C1_MACRO"), "C1: macro collision not registered");
-        int iErrors = 0;
+        int iWarnings = 0;
         for (const auto& d : table.parseDiagnostics().all())
-            if (d.severity == DiagSeverity::Error && d.message.contains("变量名 I 已被用作"))
-                ++iErrors;
-        check(iErrors == 1 && bad && bad->lines.value(2).isError,
-              "C7: serial/parallel macro loader keeps #DIM I fatal exactly once");
+            if (d.severity == DiagSeverity::Warning && d.effect == DiagEffect::ReportOnly
+                && d.message.contains("变量名 I 已被用作"))
+                ++iWarnings;
+        check(iWarnings == 1 && bad && !bad->lines.value(2).isError,
+              "C7: serial/parallel macro loader warns once and ignores #DIM I");
         check(table.script("GOOD.ERB") != nullptr, "C1: macro collision preserves unrelated script");
     }
     for (const QString& name : {QString("PRINTFORML_USER"), QString("TRYCCALL_USER"), QString("SET")}) {
@@ -2942,6 +2947,39 @@ bool loadErb(ErbLoader& loader, const QString& root, bool async)
     return completed && success;
 }
 
+void testHeaderDeclarationFailures()
+{
+    for (const auto& [source, code] : {
+             std::pair{QByteArray("#DIM COUNT\n"), DiagCode::kDeclError},
+             std::pair{QByteArray("@HEADER_LABEL\n#DIM SOME_VALUE\n"), DiagCode::kSharpLine}}) {
+        QTemporaryDir fixture;
+        if (!fixture.isValid() || !writeFile(fixture.filePath("BAD.ERH"), source)
+            || !writeFile(fixture.filePath("MAIN.ERB"), "@SYSTEM_TITLE\nRETURN\n")) {
+            check(false, "Header failure fixture was written");
+            continue;
+        }
+        for (int mode : {0, 1, 2}) {
+            ProcessState state;
+            EraParseTable table(&state);
+            ErbLoader loader;
+            loader.setParseTable(&table);
+            loader.setParallelLoad(mode != 0);
+            bool declarationsReady = false;
+            loader.setDeclarationsReadyCallback([&] { declarationsReady = true; return true; });
+            check(!loadErb(loader, fixture.path(), mode == 2), "Invalid ERH fails directory load");
+            check(!declarationsReady && table.scriptNames().isEmpty(), "Invalid ERH stops before AST installation");
+            const auto& diagnostics = table.parseDiagnostics().all();
+            check(diagnostics.size() == 1 && diagnostics.first().code == QLatin1String(code)
+                      && diagnostics.first().severity == DiagSeverity::Warning
+                      && diagnostics.first().effect == DiagEffect::AbortLoad
+                      && diagnostics.first().line == 1,
+                  "Invalid ERH reports one source-located warning and aborts loading");
+            check(!table.variableTable().find("COUNT") && !table.variableTable().find("SOME_VALUE"),
+                  "Invalid ERH declares neither the conflicting name nor a function-local name");
+        }
+    }
+}
+
 void testErbModes()
 {
     QTemporaryDir fixture;
@@ -3162,6 +3200,7 @@ int run_directory_load_modes(int argc, char* argv[])
 {
     QCoreApplication app(argc, argv);
     testErbModes();
+    testHeaderDeclarationFailures();
     testCsvModes();
     testCsvDisplayNames();
     if (failures == 0) qInfo() << "Directory load mode tests passed";

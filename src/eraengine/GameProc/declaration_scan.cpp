@@ -122,6 +122,7 @@ template <typename TextOf, typename PosOf>
 Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
               const TextOf& textOf, const PosOf& posOf) {
     Scan out;
+    out.isHeaderFile = isHeaderFile;
     out.segmentStartOfLine.reserve(count);
     QString currentFunction;   // 函数名事实（形参/展示/段内私有判定）
     int segmentStart = -1;     // 当前段起点（@ 所在行；文件头段 = -1）
@@ -133,6 +134,14 @@ Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
         if (t.isEmpty() || t.startsWith(QLatin1Char(';'))) {
             out.segmentStartOfLine.append(segmentStart);
             continue;   // 空行/注释不结束声明区
+        }
+        if (isHeaderFile && (out.invalidHeaderLine.lineNumber > 0 || !t.startsWith(QLatin1Char('#')))) {
+            if (out.invalidHeaderLine.lineNumber <= 0) {
+                out.invalidHeaderLine = posOf(i);
+                out.invalidHeaderSource = raw;
+            }
+            out.segmentStartOfLine.append(-1);
+            continue;
         }
         if (t.startsWith(QLatin1Char('#'))) {
             out.segmentStartOfLine.append(segmentStart);
@@ -257,10 +266,16 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
     const bool isGlobal = kind.isGlobal;
     const bool isPrivate = kind.isPrivate;
 
+    // Skia catches the same declaration failure in two different loaders.
+    // ParseSharpLine only warns in ERB. ErhLoader also fails game loading.
+    const auto report = [&](const QString& code, const QString& message) {
+        diagnostics.add(DiagSeverity::Warning, code, position.filename, position.lineNumber,
+                        position.column, 0, message, {},
+                        isHeaderFile ? DiagEffect::AbortLoad : DiagEffect::ReportOnly);
+    };
     if (rest.isEmpty()) {
-        diagnostics.add(DiagSeverity::Warning, DiagCode::kSharpLine,
-                        position.filename, position.lineNumber, position.column, 0,
-                        QCoreApplication::translate("ParseDiagnostics", "#%1 缺少变量名").arg(directive));
+        report(DiagCode::kSharpLine,
+               QCoreApplication::translate("ParseDiagnostics", "#%1 缺少变量名").arg(directive));
         return;
     }
 
@@ -336,8 +351,7 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
             decl.defaultStr = d.defaultStr;
         }
 
-        // C# UserDefinedVariable.cs:178-188：所有名字冲突 level 2 均 throw CodeEE。
-        // 包括普通/存档、全局/私有声明；不得先插入再诊断。
+        // C# UserDefinedVariable.Create checks the name before registering it.
         const auto conflict = variables.userNameConflict(decl.name);
         QString category;
         switch (conflict) {
@@ -351,10 +365,8 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
         case VariableTable::NameConflict::None: break;
         }
         if (!category.isEmpty()) {
-            diagnostics.addRejectLine(DiagSeverity::Error, DiagCode::kDeclError,
-                            position.filename, position.lineNumber, position.column, 0,
-                            QCoreApplication::translate("ParseDiagnostics",
-                                "变量名 %1 已被用作%2").arg(decl.name, category));
+            report(DiagCode::kDeclError, QCoreApplication::translate("ParseDiagnostics",
+                       "变量名 %1 已被用作%2").arg(decl.name, category));
             return;
         }
         const VariableTable::DeclStatus status = variables.addChecked(decl);
@@ -411,10 +423,8 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
             }
         }
     } catch (const std::exception& e) {
-        diagnostics.add(DiagSeverity::Error, DiagCode::kDeclError,
-                        position.filename, position.lineNumber, position.column, 0,
-                          QCoreApplication::translate("ParseDiagnostics", "#%1 声明错误：%2 (%3)")
-                              .arg(directive, QString::fromUtf8(e.what()), rest));
+        report(DiagCode::kDeclError, QCoreApplication::translate("ParseDiagnostics",
+                   "#%1 声明错误：%2 (%3)").arg(directive, QString::fromUtf8(e.what()), rest));
     }
 }
 
@@ -499,17 +509,24 @@ void registerDeclaration(VariableTable& variables, ParseDiagnostics& diagnostics
     variables.add(decl);
 }
 
-void registerUnknownDeclarationDiagnostics(ParseDiagnostics& diagnostics, const Scan& scan) {
+void reportScanDiagnostics(ParseDiagnostics& diagnostics, const Scan& scan) {
+    if (scan.invalidHeaderLine.lineNumber > 0) {
+        const auto& pos = scan.invalidHeaderLine;
+        diagnostics.add(DiagSeverity::Warning, DiagCode::kSharpLine, pos.filename, pos.lineNumber,
+                        pos.column, 0, QCoreApplication::translate("ParseDiagnostics",
+                            "ERH 的有效行必须以 # 开头"), scan.invalidHeaderSource, DiagEffect::AbortLoad);
+    }
     for (auto it = scan.unknownDimDirectives.cbegin();
          it != scan.unknownDimDirectives.cend(); ++it) {
         const ScriptPosition position = scan.unknownDimDirectivePositions.value(it.key());
-        diagnostics.addRejectLine(
-            DiagSeverity::Error, DiagCode::kSharpLine,
+        diagnostics.add(
+            scan.isHeaderFile ? DiagSeverity::Warning : DiagSeverity::Error, DiagCode::kSharpLine,
             position.filename, position.lineNumber, position.column, it.value().size(),
             QCoreApplication::translate("ParseDiagnostics",
                 "未识别的变量声明指令 #%1")
                 .arg(it.value()),
-            QStringLiteral("#") + it.value());
+            QStringLiteral("#") + it.value(),
+            scan.isHeaderFile ? DiagEffect::AbortLoad : DiagEffect::RejectLine);
     }
 }
 
@@ -517,7 +534,7 @@ void registerScannedDeclarations(VariableTable& variables, ParseDiagnostics& dia
                                  VariableStorage* storage, const Scan& scan) {
     for (const DeclarationSite& site : scan.declarations)
         registerDeclaration(variables, diagnostics, storage, site);
-    registerUnknownDeclarationDiagnostics(diagnostics, scan);
+    reportScanDiagnostics(diagnostics, scan);
 }
 
 }  // namespace declscan

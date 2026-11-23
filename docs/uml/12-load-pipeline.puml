@@ -22,6 +22,9 @@ Loader -> Table : beginDeclarationPreRegistration()
 loop all scanned files in collection order
   Loader -> Table : preRegisterDeclaration(site)
 end
+alt ERH diagnostics include AbortLoad
+  Loader --> User : false / loadCompleted(false)
+else header gate passes
 Loader -> Table : finishDeclarationPreRegistration() (resolve dimensions/constants)
 opt declarations-ready callback installed (EraEngine)
   Loader -> User : declarations-ready callback (synchronous)
@@ -63,8 +66,12 @@ Check --> Table : pass-owned diagnostic sink
 Table -> Diagnostics : replaceOrigin(pass.origin, sink) after each pass
 Diagnostics --> User : load diagnostics
 end
+end
 
 note over Loader,Constants
+  ERH accepts # directives and ignores empty/comment lines. A conflicting
+  declaration or an effective non-# line emits a warning with AbortLoad.
+  ERB declaration-zone conflicts emit ReportOnly and leave an inert source row.
   Directory loads share this gate: sync serial, sync parallel and async.
   Empty script sets still settle declarations and invoke the callback once.
   EraEngine installs the callback; a standalone loader may leave it unset.

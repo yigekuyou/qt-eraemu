@@ -993,8 +993,11 @@ static void globalConstShadowedByPrivate() {
         QStringList{"@MAIN", "#DIM SHADOW", "RETURN"}, "shadow.ERB");
     table.loadScript("shadow", built);
     const auto* line = table.lineAt("shadow", 1);
-    if (line && line->isError && table.variableTable().count() == 1)
-        qInfo() << "PASS private/global CONST collision rejected at declaration";
+    const auto& diagnostics = table.parseDiagnostics().all();
+    if (line && !line->isError && table.variableTable().count() == 1
+        && diagnostics.size() == 1 && diagnostics.first().severity == DiagSeverity::Warning
+        && diagnostics.first().effect == DiagEffect::ReportOnly)
+        qInfo() << "PASS private/global CONST collision warns and preserves the global";
     else { qCritical() << "FAIL private/global CONST declaration not rejected"; ++failures; }
 }
 
@@ -1677,9 +1680,9 @@ int run_control_flow(int argc, char** argv) {
     run("C9 VARI B does not write the outer system slot", {
         "CALL F", "CHECK = B:0", "RETURN",
         "@F", "VARI B", "B:0 = 5", "RETURN"}, 0);
-    run("C9 DIM A system name collision is fatal like DIM I", {
+    run("C9 DIM A collision keeps system A writable", {
         "CALL F", "CHECK = RESULT", "CHECK += A:0", "RETURN",
-        "@F", "#DIM A, 3", "SET A:0, 6", "A:0++", "RETURN A:0"}, 0, ExecState::Error);
+        "@F", "#DIM A, 3", "SET A:0, 6", "A:0++", "RETURN A:0"}, 14);
     run("C9 VARI DAY private AST and outer system slot", {
         "CALL F", "CHECK = RESULT", "CHECK += DAY", "RETURN",
         "@F", "VARI DAY", "DAY = 99", "RETURN DAY"}, 99);
@@ -4521,7 +4524,7 @@ int run_static_targets(int argc, char* argv[]) {
             {QStringLiteral("a.ERB"),
              QStringLiteral("@MAIN\nCALL T(1, 2)\nRETURN\n@T(ARG)\nRETURN\n")}});
         const auto hits = withCode(d, DiagCode::kArgCheck);
-        check(hits.size() == 1 && hits.first().message.contains(QStringLiteral("实参过多")),
+        check(hits.size() == 1 && hits.first().message.contains(QStringLiteral("参数过多")),
               "CALL 实参多于形参 -> 报（运行到该行会失败）");
     }
     {

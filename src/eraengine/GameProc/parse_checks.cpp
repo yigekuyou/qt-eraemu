@@ -293,18 +293,16 @@ void checkCallStatementArgs(const ParseIrView& view, const LogicalLine& line,
     }
     const int want = decl->paramCount();
     const int fixedCount = decl->variadicIndex >= 0 ? decl->variadicIndex : want;
-    if (decl->variadicIndex < 0 && actuals.size() > want) {
+    const QString shown = decl->originalName.isEmpty() ? decl->name : decl->originalName;
+    if (const QString error = argumentCountError(QLatin1Char('@') + shown, actuals.size(), 0,
+                                                 decl->variadicIndex < 0 ? want : -1);
+        !error.isEmpty()) {
         diags.add(DiagSeverity::Error, DiagCode::kArgCheck,
-            line.position.filename, line.position.lineNumber, line.position.column, 0,
-            QCoreApplication::translate("ParseDiagnostics",
-                "函数 @%1 的实参过多（形参 %2 个，实得 %3 个；运行到该行会失败）")
-                .arg(decl->originalName.isEmpty() ? decl->name : decl->originalName)
-                .arg(fixedCount).arg(actuals.size()));
+                  line.position.filename, line.position.lineNumber, line.position.column, 0, error);
         return;
     }
     for (int i = 0; i < fixedCount; ++i) {
         const UserParamDecl& formal = decl->params.at(i);
-        const QString shown = decl->originalName.isEmpty() ? decl->name : decl->originalName;
         // 形参多于实参时（i >= actuals.size()）等价于 C# 的 term == null（实参省略）。
         const Operand* actualPtr = (i < actuals.size()) ? actuals.at(i) : nullptr;
         const bool omitted = !actualPtr || actualPtr->omitted;

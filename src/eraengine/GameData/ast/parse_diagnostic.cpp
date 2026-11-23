@@ -24,6 +24,18 @@
 #include <algorithm>
 #include <utility>
 
+QString argumentCountError(const QString& name, qsizetype count, int minArgs, int maxArgs) {
+    if (count < minArgs) {
+        return QCoreApplication::translate("ParseDiagnostics", "%1 参数过少（需要至少 %2 个，实得 %3）")
+            .arg(name).arg(minArgs).arg(count);
+    }
+    if (maxArgs >= 0 && count > maxArgs) {
+        return QCoreApplication::translate("ParseDiagnostics", "%1 参数过多（最多 %2 个，实得 %3）")
+            .arg(name).arg(maxArgs).arg(count);
+    }
+    return {};
+}
+
 QString ParseDiagnostic::toDisplayString() const {
     const QString text = toString();
     return snippet.isEmpty() ? text : text + QStringLiteral("\n    ") + snippet;

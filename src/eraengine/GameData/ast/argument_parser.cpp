@@ -16,6 +16,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "argument_parser.h"
+#include "parse_diagnostic.h"
+#include "ast_builder.h"
 #include <QCoreApplication>
 #include <cmath>
 #include <QDoubleValidator>
@@ -41,6 +43,16 @@ void collectExprs(const QList<Operand>& ops, QList<QSharedPointer<ExpressionNode
     for (const Operand& o : ops) {
         if (o.ast) out.append(o.ast);
     }
+}
+
+qsizetype occupiedFieldCount(const QList<Operand>& args) {
+    qsizetype field = 1;
+    qsizetype count = 0;
+    for (const Operand& a : args) {
+        if (isSeparator(a)) ++field;
+        else if (!a.omitted) count = field;
+    }
+    return count;
 }
 
 } // namespace
@@ -80,10 +92,17 @@ void ArgumentParser::build(LogicalLine& line) {
     }
     arg.minArgs = mn;
     arg.maxArgs = mx;
-    if (upper == QLatin1String("CALLSHARP") && line.isError && !line.errMes().isEmpty()) {
-        arg.typeOk = false;
-        arg.typeError = line.errMes();
-        return;
+    if (line.isError && !line.errMes().isEmpty()) {
+        const auto html = AstBuilder::htmlPrintInfo(upper).mode;
+        // These parsers can reject the source before constructing operands.
+        // Keep the original reason when this build runs again during finalization.
+        if (upper == QLatin1String("CALLSHARP")
+            || (line.arguments.isEmpty() && html != AstBuilder::HtmlPrintMode::NotHtml
+                && html != AstBuilder::HtmlPrintMode::IslandClear)) {
+            arg.typeOk = false;
+            arg.typeError = line.errMes();
+            return;
+        }
     }
 
     // TIMES 的实数倍率直接存入命令 AST；后续类型回填重建参数时复用数值。
@@ -146,7 +165,7 @@ void ArgumentParser::build(LogicalLine& line) {
     }
 
     // ---- 个数校验 ----
-    int n = 0;
+    qsizetype n = 0;
     switch (arg.kind) {
     case ArgKind::Void:
         n = line.arguments.isEmpty() ? 0 : 1;
@@ -178,14 +197,15 @@ void ArgumentParser::build(LogicalLine& line) {
         break;
     }
 
-    if (arg.minArgs > 0 && n < arg.minArgs) {
+    if (upper == QLatin1String("INPUTS") || upper == QLatin1String("ONEINPUTS")) {
+        // A supplied value counts by position, even if earlier fields were
+        // omitted. Empty trailing fields by themselves never increase arity.
+        n = qMax(n, occupiedFieldCount(line.arguments));
+    }
+    arg.typeError = argumentCountError(upper, n, arg.minArgs, arg.maxArgs);
+    if (!arg.typeError.isEmpty()) {
         arg.typeOk = false;
-        arg.typeError = QCoreApplication::translate("ParseDiagnostics", "%1 参数过少（需要至少 %2 个，实得 %3）")
-                            .arg(upper).arg(arg.minArgs).arg(n);
-    } else if (arg.maxArgs >= 0 && n > arg.maxArgs) {
-        arg.typeOk = false;
-        arg.typeError = QCoreApplication::translate("ParseDiagnostics", "%1 参数过多（最多 %2 个，实得 %3）")
-                            .arg(upper).arg(arg.maxArgs).arg(n);
+        return;
     }
 
     // C# SP_COLOR_ArgumentBuilder：颜色只接受一个 RGB 值或三个分量。

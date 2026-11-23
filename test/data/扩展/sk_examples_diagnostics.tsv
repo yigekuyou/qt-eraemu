@@ -79,41 +79,30 @@ COS	12	parse error	20	1	无法解析的标识符"val"（未定义标识符；该
 COS	13	parse error	21	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/COS.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 COS	14	parse error	22	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/COS.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 COS	15	era.error	11	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/COS.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
-DT_SELECT	1	parse error	6	1	变量名 count 已被用作Emuera 的变量名
-DT_SELECT	2	parse error	7	1	变量名 i 已被用作Emuera 的变量名
-DT_SELECT	3	parse error	6	1	变量名 count 已被用作Emuera 的变量名
-DT_SELECT	4	parse error	7	1	变量名 i 已被用作Emuera 的变量名
-DT_SELECT	5	era.error	6	1	变量名 count 已被用作Emuera 的变量名
-ENUMFILES	1	parse error	5	1	变量名 i 已被用作Emuera 的变量名
-ENUMFILES	2	parse error	5	1	变量名 i 已被用作Emuera 的变量名
-ENUMFILES	3	era.error	5	1	变量名 i 已被用作Emuera 的变量名
-ENUMFUNCBEGINSWITH	1	parse error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMFUNCBEGINSWITH	2	parse error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMFUNCBEGINSWITH	3	era.error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMFUNCENDSWITH	1	parse error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMFUNCENDSWITH	2	parse error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMFUNCENDSWITH	3	era.error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMFUNCWITH	1	parse error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMFUNCWITH	2	parse error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMFUNCWITH	3	era.error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMMACROBEGINSWITH	1	parse error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMMACROBEGINSWITH	2	parse error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMMACROBEGINSWITH	3	era.error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMMACROENDSWITH	1	parse error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMMACROENDSWITH	2	parse error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMMACROENDSWITH	3	era.error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMMACROWITH	1	parse error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMMACROWITH	2	parse error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMMACROWITH	3	era.error	17	1	变量名 i 已被用作Emuera 的变量名
-ENUMVARBEGINSWITH	1	parse error	18	1	变量名 i 已被用作Emuera 的变量名
-ENUMVARBEGINSWITH	2	parse error	18	1	变量名 i 已被用作Emuera 的变量名
-ENUMVARBEGINSWITH	3	era.error	18	1	变量名 i 已被用作Emuera 的变量名
-ENUMVARENDSWITH	1	parse error	18	1	变量名 i 已被用作Emuera 的变量名
-ENUMVARENDSWITH	2	parse error	18	1	变量名 i 已被用作Emuera 的变量名
-ENUMVARENDSWITH	3	era.error	18	1	变量名 i 已被用作Emuera 的变量名
-ENUMVARWITH	1	parse error	18	1	变量名 i 已被用作Emuera 的变量名
-ENUMVARWITH	2	parse error	18	1	变量名 i 已被用作Emuera 的变量名
-ENUMVARWITH	3	era.error	18	1	变量名 i 已被用作Emuera 的变量名
+DT_SELECT	1	parse warn	6	1	变量名 count 已被用作Emuera 的变量名
+DT_SELECT	2	parse warn	7	1	变量名 i 已被用作Emuera 的变量名
+DT_SELECT	3	parse warn	6	1	变量名 count 已被用作Emuera 的变量名
+DT_SELECT	4	parse warn	7	1	变量名 i 已被用作Emuera 的变量名
+ENUMFILES	1	parse warn	5	1	变量名 i 已被用作Emuera 的变量名
+ENUMFILES	2	parse warn	5	1	变量名 i 已被用作Emuera 的变量名
+ENUMFUNCBEGINSWITH	1	parse warn	17	1	变量名 i 已被用作Emuera 的变量名
+ENUMFUNCBEGINSWITH	2	parse warn	17	1	变量名 i 已被用作Emuera 的变量名
+ENUMFUNCENDSWITH	1	parse warn	17	1	变量名 i 已被用作Emuera 的变量名
+ENUMFUNCENDSWITH	2	parse warn	17	1	变量名 i 已被用作Emuera 的变量名
+ENUMFUNCWITH	1	parse warn	17	1	变量名 i 已被用作Emuera 的变量名
+ENUMFUNCWITH	2	parse warn	17	1	变量名 i 已被用作Emuera 的变量名
+ENUMMACROBEGINSWITH	1	parse warn	17	1	变量名 i 已被用作Emuera 的变量名
+ENUMMACROBEGINSWITH	2	parse warn	17	1	变量名 i 已被用作Emuera 的变量名
+ENUMMACROENDSWITH	1	parse warn	17	1	变量名 i 已被用作Emuera 的变量名
+ENUMMACROENDSWITH	2	parse warn	17	1	变量名 i 已被用作Emuera 的变量名
+ENUMMACROWITH	1	parse warn	17	1	变量名 i 已被用作Emuera 的变量名
+ENUMMACROWITH	2	parse warn	17	1	变量名 i 已被用作Emuera 的变量名
+ENUMVARBEGINSWITH	1	parse warn	18	1	变量名 i 已被用作Emuera 的变量名
+ENUMVARBEGINSWITH	2	parse warn	18	1	变量名 i 已被用作Emuera 的变量名
+ENUMVARENDSWITH	1	parse warn	18	1	变量名 i 已被用作Emuera 的变量名
+ENUMVARENDSWITH	2	parse warn	18	1	变量名 i 已被用作Emuera 的变量名
+ENUMVARWITH	1	parse warn	18	1	变量名 i 已被用作Emuera 的变量名
+ENUMVARWITH	2	parse warn	18	1	变量名 i 已被用作Emuera 的变量名
 ERDNAME	1	parse warn	4	1	未识别的指令: 0
 ERDNAME	2	parse warn	5	1	未识别的指令: 1
 ERDNAME	3	parse warn	6	1	未识别的指令: 2
@@ -155,31 +144,24 @@ GETLINEY	5	era.error	14	1	无法解析的标识符"L_Y"（未定义标识符；�
 GETVAR	1	era.error	9	1	表达式 StrForm(Function(GETVAR, Literal("整数型変数")) + " " + Function(GETVARS, Literal("ローカル文字列")) + " ")：未声明的变量名"整数型変数"
 GETVARF	1	era.error	9	1	表达式 StrForm(Function(GETVAR, Literal("整数型変数")) + " " + Function(GETVARS, Literal("ローカル文字列")) + " ")：未声明的变量名"整数型変数"
 GETVARS	1	era.error	9	1	表达式 StrForm(Function(GETVAR, Literal("整数型変数")) + " " + Function(GETVARS, Literal("ローカル文字列")) + " ")：未声明的变量名"整数型変数"
-MAP_FROMSTRING	1	parse error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_FROMSTRING	2	parse error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_FROMSTRING	3	era.error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_FROMXML	1	parse error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_FROMXML	2	parse error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_FROMXML	3	era.error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_GETKEYS	1	parse error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_GETKEYS	2	parse error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_GETKEYS	3	era.error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_TOSTRING	1	parse error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_TOSTRING	2	parse error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_TOSTRING	3	era.error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_TOXML	1	parse error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_TOXML	2	parse error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_TOXML	3	era.error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_VALUES	1	parse error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_VALUES	2	parse error	5	1	变量名 i 已被用作Emuera 的变量名
-MAP_VALUES	3	era.error	5	1	变量名 i 已被用作Emuera 的变量名
-REGEXPMATCH	1	parse error	7	1	变量名 i 已被用作Emuera 的变量名
-REGEXPMATCH	2	parse error	8	1	变量名 j 已被用作Emuera 的变量名
-REGEXPMATCH	3	parse error	9	1	变量名 count 已被用作Emuera 的变量名
-REGEXPMATCH	4	parse error	7	1	变量名 i 已被用作Emuera 的变量名
-REGEXPMATCH	5	parse error	8	1	变量名 j 已被用作Emuera 的变量名
-REGEXPMATCH	6	parse error	9	1	变量名 count 已被用作Emuera 的变量名
-REGEXPMATCH	7	era.error	7	1	变量名 i 已被用作Emuera 的变量名
+MAP_FROMSTRING	1	parse warn	5	1	变量名 i 已被用作Emuera 的变量名
+MAP_FROMSTRING	2	parse warn	5	1	变量名 i 已被用作Emuera 的变量名
+MAP_FROMXML	1	parse warn	5	1	变量名 i 已被用作Emuera 的变量名
+MAP_FROMXML	2	parse warn	5	1	变量名 i 已被用作Emuera 的变量名
+MAP_GETKEYS	1	parse warn	5	1	变量名 i 已被用作Emuera 的变量名
+MAP_GETKEYS	2	parse warn	5	1	变量名 i 已被用作Emuera 的变量名
+MAP_TOSTRING	1	parse warn	5	1	变量名 i 已被用作Emuera 的变量名
+MAP_TOSTRING	2	parse warn	5	1	变量名 i 已被用作Emuera 的变量名
+MAP_TOXML	1	parse warn	5	1	变量名 i 已被用作Emuera 的变量名
+MAP_TOXML	2	parse warn	5	1	变量名 i 已被用作Emuera 的变量名
+MAP_VALUES	1	parse warn	5	1	变量名 i 已被用作Emuera 的变量名
+MAP_VALUES	2	parse warn	5	1	变量名 i 已被用作Emuera 的变量名
+REGEXPMATCH	1	parse warn	7	1	变量名 i 已被用作Emuera 的变量名
+REGEXPMATCH	2	parse warn	8	1	变量名 j 已被用作Emuera 的变量名
+REGEXPMATCH	3	parse warn	9	1	变量名 count 已被用作Emuera 的变量名
+REGEXPMATCH	4	parse warn	7	1	变量名 i 已被用作Emuera 的变量名
+REGEXPMATCH	5	parse warn	8	1	变量名 j 已被用作Emuera 的变量名
+REGEXPMATCH	6	parse warn	9	1	变量名 count 已被用作Emuera 的变量名
 ROUND	1	parse warn	10	1	函数声明之外使用了 # 行 (#DIMF rad = 0.7853981633974483)：变量 rad 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
 ROUND	2	parse error	11	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/ROUND.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
 ROUND	3	parse error	12	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/ROUND.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
@@ -271,16 +253,16 @@ UNCHECKED_NEG	3	era.error	13	1	无法解析的标识符"someValue"（未定义�
 UNCHECKED_SUB	1	parse error	13	1	无法解析的标识符"someValue"（未定义标识符；该行已失效）
 UNCHECKED_SUB	2	parse error	13	1	无法解析的标识符"someValue"（未定义标识符；该行已失效）
 UNCHECKED_SUB	3	era.error	13	1	无法解析的标识符"someValue"（未定义标识符；该行已失效）
-VARSETEX	1	parse error	6	1	变量名 i 已被用作Emuera 的变量名
-VARSETEX	2	parse error	7	1	变量名 j 已被用作Emuera 的变量名
+VARSETEX	1	parse warn	6	1	变量名 i 已被用作Emuera 的变量名
+VARSETEX	2	parse warn	7	1	变量名 j 已被用作Emuera 的变量名
 VARSETEX	3	parse error	19	1	无法解析的标识符"整数配列"（未定义标识符；该行已失效）；变量 整数配列 未声明
 VARSETEX	4	parse error	28	1	无法解析的标识符"整数配列2D"（未定义标识符；该行已失效）；变量 整数配列2D 未声明
 VARSETEX	5	parse error	33	1	无法解析的标识符"整数配列2D"（未定义标识符；该行已失效）
 VARSETEX	6	parse error	40	1	无法解析的标识符"整数配列2D"（未定义标识符；该行已失效）；变量 整数配列2D 未声明
-VARSETEX	7	parse error	6	1	变量名 i 已被用作Emuera 的变量名
-VARSETEX	8	parse error	7	1	变量名 j 已被用作Emuera 的变量名
+VARSETEX	7	parse warn	6	1	变量名 i 已被用作Emuera 的变量名
+VARSETEX	8	parse warn	7	1	变量名 j 已被用作Emuera 的变量名
 VARSETEX	9	parse error	19	1	无法解析的标识符"整数配列"（未定义标识符；该行已失效）；变量 整数配列 未声明
 VARSETEX	10	parse error	28	1	无法解析的标识符"整数配列2D"（未定义标识符；该行已失效）；变量 整数配列2D 未声明
 VARSETEX	11	parse error	33	1	无法解析的标识符"整数配列2D"（未定义标识符；该行已失效）
 VARSETEX	12	parse error	40	1	无法解析的标识符"整数配列2D"（未定义标识符；该行已失效）；变量 整数配列2D 未声明
-VARSETEX	13	era.error	6	1	变量名 i 已被用作Emuera 的变量名
+VARSETEX	13	era.error	17	1	表达式 Function(VARSETEX, Literal("整数配列"), UnaryOp(-, Literal(1)), Literal(0), Literal(3), Literal(5))：未声明的变量名"整数配列"

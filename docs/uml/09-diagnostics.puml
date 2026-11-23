@@ -16,14 +16,20 @@ package "GameData/ast" {
   }
   struct ParseDiagnostic {
     + code : DiagCode
-    + severity : Severity
+    + severity : DiagSeverity
+    + effect : DiagEffect
     + origin : DiagOrigin
     + file : QString
     + line : int
     + message : QString
   }
+  enum DiagEffect {
+    ReportOnly
+    RejectLine
+    AbortLoad
+  }
   enum DiagOrigin {
-    Preprocess
+    Load
     Pass1
     Pass2
     Pass3
@@ -57,6 +63,11 @@ EraParseTable --> ParseDiagnostics : prepareScriptDeclarations: remove old Load 
 
 note right of ParseDiagnostics
   Diagnostics are facts owned by the loading table.
+  Severity controls presentation. Effect controls whether a fact is report-only,
+  invalidates a line, or stops directory loading before AST installation.
+  argumentCountError provides the shared translated count message.
+  Callers supply their own count and limits, then publish through their existing sink.
+  String input accounts for occupied comma positions before execution.
   Each pass runs into a fresh sink and replaces only its origin slice;
   a closed gate replaces its old slice with empty output. When a script
   is replaced, stale Load diagnostics for its old files are removed once during

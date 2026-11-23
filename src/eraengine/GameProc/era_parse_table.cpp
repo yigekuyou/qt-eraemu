@@ -1423,10 +1423,8 @@ void EraParseTable::prepareScriptDeclarations(const QString& scriptName) {
     m_declarationScripts.remove(scriptName);
 }
 
-// C# IdentifierDictionary.cs:295-323,393-421 sets warnLevel=2;
-// UserDefinedVariable.cs:178-188 throws CodeEE(errMes, sc). Preserve that
-// declaration-line failure for buildScriptAst, pre-registration and parallel
-// loader ASTs alike. Match the original physical location, never the AST index.
+// Bind explicit RejectLine facts to the matching source position on every AST path.
+// A report-only #DIM warning leaves an inert Preprocessor node for source indexing.
 void EraParseTable::applyDeclarationErrors(QList<LogicalLine>& lines) const {
     QHash<QString, QHash<int, QString>> errors;
     for (const auto& diagnostic : m_diagnostics.all()) {

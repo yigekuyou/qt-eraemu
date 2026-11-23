@@ -613,7 +613,7 @@ bool ErbLoader::preRegisterDeclarations(const QStringList& files,
             for (const declscan::DeclarationSite& site : it.value().scan.declarations)
                 m_parseTable->preRegisterDeclaration(site);
             ParseDiagnostics declarationDiagnostics;
-            declscan::registerUnknownDeclarationDiagnostics(declarationDiagnostics, it.value().scan);
+            declscan::reportScanDiagnostics(declarationDiagnostics, it.value().scan);
             m_parseTable->addParseDiagnostics(declarationDiagnostics);
             ++processed;
             if (processed % reportEvery == 0) {
@@ -621,6 +621,10 @@ bool ErbLoader::preRegisterDeclarations(const QStringList& files,
                                   << "个文件，" << progressClock.elapsed() << "ms";
             }
         }
+        const auto& diagnostics = m_parseTable->parseDiagnostics().all();
+        if (std::any_of(diagnostics.cbegin(), diagnostics.cend(), [&](const ParseDiagnostic& d) {
+                return d.effect == DiagEffect::AbortLoad && scanned.contains(d.file);
+            })) return false;
         m_parseTable->finishDeclarationPreRegistration();
     }
     // 保留本次调用的副本：回调可重置配置，或取消并启动下一代装载。

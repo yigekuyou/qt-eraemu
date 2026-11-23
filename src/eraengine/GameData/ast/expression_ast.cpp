@@ -18,6 +18,7 @@
 #include "logical_line.h"
 #include <stdexcept>
 #include "expression_ast.h"
+#include "parse_diagnostic.h"
 #include <QCoreApplication>
 #include "operator_table.h"
 #include "index_bounds.h"
@@ -458,14 +459,8 @@ QString validateBuiltinCall(const BuiltinFunctionSpec& spec,
     int minArgs = spec.minArgs, maxArgs = spec.maxArgs;
     mergeCoreArgWiden(spec.name, minArgs, maxArgs);
 
-    if (n < minArgs) {
-        return QCoreApplication::translate("ParseDiagnostics", "%1 参数过少（需要至少 %2 个，实得 %3）")
-            .arg(funcName).arg(minArgs).arg(n);
-    }
-    if (maxArgs >= 0 && n > maxArgs) {
-        return QCoreApplication::translate("ParseDiagnostics", "%1 参数过多（最多 %2 个，实得 %3）")
-            .arg(funcName).arg(maxArgs).arg(n);
-    }
+    if (const QString error = argumentCountError(funcName, n, minArgs, maxArgs); !error.isEmpty())
+        return error;
 
     // ARRAYMSORT 的可变长尾部也全是数组身份（C# ArrayMultiSortMethod）。
     if (spec.op == BuiltinOp::ArrayMSort) {

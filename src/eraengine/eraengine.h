@@ -441,7 +441,7 @@ private:
     int m_loadProcessed = 0;          // 心跳快照：已处理（口径随阶段单调）
     int m_loadTotal = 0;              // 心跳快照：总数（0 = 未知）
     qint64 m_loadElapsedMs = 0;       // 心跳快照：本轮装载已耗时
-    QString m_loadFailure;            // 最近一次异步装载的失败原因
+    QString m_loadFailure;            // 最近一次装载的失败原因
     bool m_loadStalled = false;       // 心跳快照：阶段/进度停滞
 };
 

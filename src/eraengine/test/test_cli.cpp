@@ -585,6 +585,10 @@ int test_cli::run() {
             ? "[parse error]" : "[parse warn]";
         std::cout << prefix << " " << diagnostic.toString().toStdString() << "\n";
     }
+    if (!engine.loadFailure().isEmpty()) {
+        qWarning().noquote() << "装载失败：" << engine.loadFailure();
+        return 2;
+    }
     if (engine.csvDir().isEmpty() || engine.erbDir().isEmpty()) {
         qWarning().noquote() << "装载失败：游戏目录必须直接包含 CSV 和 ERB:" << directory;
         return 2;

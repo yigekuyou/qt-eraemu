@@ -89,6 +89,9 @@ struct DeclarationSite {
 struct Scan {
     // 被接受的声明，按行序。
     QList<DeclarationSite> declarations;
+    bool isHeaderFile = false;
+    ScriptPosition invalidHeaderLine;  // 第一个有效的非 # 行
+    QString invalidHeaderSource;
     // 出现在**声明区之外**的 # 行：行下标 -> 原文。调用方按自己的诊断口径告警
     // （loadScript 报「函数声明之外使用了 # 行」，预登记路径静默忽略）。
     QHash<int, QString> orphanSharpLines;
@@ -156,7 +159,7 @@ void registerScannedDeclarations(VariableTable& variables, ParseDiagnostics& dia
 
 // 预登记阶段没有走 registerScannedDeclarations 的变量表登记循环，
 // 但仍必须立即记录未知声明指令，避免错误延迟到变量使用点。
-void registerUnknownDeclarationDiagnostics(ParseDiagnostics& diagnostics, const Scan& scan);
+void reportScanDiagnostics(ParseDiagnostics& diagnostics, const Scan& scan);
 
 // Extract the declared identifier for diagnostics on an orphan #DIM/#DIMS line.
 [[nodiscard]] QString declarationName(const QString& rawLine);

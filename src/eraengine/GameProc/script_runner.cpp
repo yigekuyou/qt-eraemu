@@ -1924,14 +1924,6 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             if (field == 0 && !def) def = &a;
             if (field == 1 && !mouse) mouse = &a;
             if (isStr && field == 2) canSkip = true;
-            // Generic arity validation counts operands, so a sparse fourth
-            // field can escape it. Reject a value there before applying defaults.
-            if (isStr && field >= line.argument.maxArgs) {
-                m_state->setErrorState();
-                reportError(QCoreApplication::translate("ParseDiagnostics", "%1 参数过多（最多 %2 个，实得 %3）")
-                                .arg(name).arg(line.argument.maxArgs).arg(field + 1));
-                return ExecState::Error;
-            }
         }
         // C# SpInputsArgument.Mouse / InputRequest.MouseInput：第 2 实参是
         // **鼠标输入开关**（默认 false，给了才置位）。开启后点击按钮除了提交

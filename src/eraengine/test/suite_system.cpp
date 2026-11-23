@@ -841,7 +841,7 @@ static void stringInputCompatibility() {
             "RESULTS:1 = sentinel", "RESULT:1 = 7", "SKIPLOG 1",
             command + " \"zero-slot\", 0, 0", "RESULTS:2 = %RESULTS:1%",
             command + " \"one-slot\", -1, 0", "WAIT",
-            command + " , 1, 0", "WAIT",
+            command + " , 1, 0,,", "WAIT",
             command + " , 0, 0, 1",
         });
         check(table->loadScript(script, built), command + " compatibility fixture loads");
@@ -854,6 +854,26 @@ static void stringInputCompatibility() {
         ParseDiagnostics overflowDiagnostics;
         const auto overflow = table->runtimeCommand(command + " \"fallback\", 1, 0, 0", overflowDiagnostics);
         check(!overflow.argument.typeOk, command + " rejects four supplied arguments");
+        ParseDiagnostics sparseDiagnostics;
+        const auto sparse = table->runtimeCommand(command + " , , , 1", sparseDiagnostics);
+        const QString countError = command + QStringLiteral(" 参数过多（最多 3 个，实得 4）");
+        check(sparse.argument.typeError == countError && sparseDiagnostics.all().size() == 1
+                  && sparseDiagnostics.all().first().code == QLatin1String(DiagCode::kArgCheck)
+                  && sparseDiagnostics.all().first().message.startsWith(countError),
+              command + " diagnoses a populated fourth slot at compile time");
+        bool reportedOnLoad = false;
+        for (const auto& d : table->parseDiagnostics().all()) {
+            if (d.file == script && d.line == 13 && d.message.startsWith(countError))
+                reportedOnLoad = true;
+        }
+        check(reportedOnLoad, command + " reports sparse overflow before the script runs");
+
+        for (const QString& args : {QStringLiteral(", , ,"), QStringLiteral("\",\", , 0,,")}) {
+            ParseDiagnostics omittedDiagnostics;
+            const auto omitted = table->runtimeCommand(command + QLatin1Char(' ') + args, omittedDiagnostics);
+            check(!omitted.isError && omitted.argument.typeOk && omittedDiagnostics.all().isEmpty(),
+                  command + " ignores trailing empty fields and preserves a quoted comma operand");
+        }
 
         QStringList requests;
         QVariant requestedDefault;
@@ -883,7 +903,7 @@ static void stringInputCompatibility() {
         if (console->inputKind() != "WAIT") continue;
         console->submitAnyKey();
         check(engine.getProcessState()->getExecState() == ExecState::Error,
-              command + " rejects a populated fourth field even with the first omitted");
+              command + " cannot execute the line rejected during load");
     }
 }
 
@@ -3282,6 +3302,14 @@ static void liveHtmlDiagnostics(bool async) {
         return;
     }
     const auto staticList = engine.parseDiagnosticTexts();
+    ParseDiagnostics overflowDiagnostics;
+    const auto overflow = engine.getParseTable()->runtimeCommand(
+        QStringLiteral("HTML_PRINTC \"<font>x\", 1, 2"), overflowDiagnostics);
+    const QString countError = QStringLiteral("HTML_PRINTC 参数过多（最多 2 个，实得 3）");
+    check(overflow.isError && overflow.errMes() == countError
+              && overflowDiagnostics.all().size() == 1
+              && overflowDiagnostics.all().first().message.startsWith(countError),
+          "too many HTML_PRINTC operands produce a single arity diagnostic");
     check(!staticList.join(QLatin1Char('\n')).contains("CloseTag")
               && !staticList.join(QLatin1Char('\n')).contains("UnclosedTag"),
           "dynamic HTML has no static tag warning");

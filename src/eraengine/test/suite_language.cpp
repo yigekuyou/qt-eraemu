@@ -1871,6 +1871,20 @@ RETURN
             LogicalLine one = AstBuilder::build(QStringLiteral("HTML_PRINT LOCALS"), pos, resolveOne);
             check(one.arguments.size() == 1 && !one.isError,
                   "HTML_PRINT 单参形态不受影响");
+            for (const QString& command : {QStringLiteral("HTML_PRINT"), QStringLiteral("HTML_PRINTC"),
+                                           QStringLiteral("HTML_PRINTLC"), QStringLiteral("HTML_PRINT_ISLAND")}) {
+                const int maxArgs = command == QLatin1String("HTML_PRINT_ISLAND") ? 1 : 2;
+                const auto overflow = AstBuilder::build(command + QStringLiteral(" \"<b>x</b>\", 1, 2"),
+                                                        pos, resolveOne);
+                const QString expected = QStringLiteral("%1 参数过多（最多 %2 个，实得 3）")
+                                             .arg(command).arg(maxArgs);
+                check(overflow.isError && overflow.errMes() == expected
+                          && overflow.argument.typeError == expected && !overflow.printTemplate,
+                      command + " retains the original arity error after argument validation");
+            }
+            const auto empty = AstBuilder::build(QStringLiteral("HTML_PRINT"), pos, resolveOne);
+            check(empty.argument.typeError == QStringLiteral("HTML_PRINT 参数过少（需要至少 1 个，实得 0）"),
+                  "HTML_PRINT requires its HTML expression");
         }
 
         // ③ TINPUTS <超时>, <缺省字符串>{, <显示剩余时间>, <超时字符串>, <鼠标标志>, <可跳过>}
@@ -1883,6 +1897,23 @@ RETURN
             LogicalLine bad = AstBuilder::build(QStringLiteral("TINPUTS 1000"), pos, resolveOne);
             check(bad.argument.hasError(),
                   "TINPUTS 只给 1 参仍按 C# 报「参数过少」");
+        }
+
+        {
+            const auto shortCopy = AstBuilder::build(QStringLiteral("ARRAYCOPY 1"), pos, resolveOne);
+            const auto wrongCopy = AstBuilder::build(QStringLiteral("ARRAYCOPY 1, 2"), pos, resolveOne);
+            const auto longCopy = AstBuilder::build(QStringLiteral("ARRAYCOPY 1, 2, 3"), pos, resolveOne);
+            check(shortCopy.argument.typeError == QStringLiteral("ARRAYCOPY 参数过少（需要至少 2 个，实得 1）")
+                      && longCopy.argument.typeError == QStringLiteral("ARRAYCOPY 参数过多（最多 2 个，实得 3）")
+                      && wrongCopy.argument.typeError == QStringLiteral("ARRAYCOPY 需要两个字符串表达式数组名"),
+                  "ARRAYCOPY checks arity before operand types");
+
+            const auto shortOptions = AstBuilder::build(QStringLiteral("DT_COLUMN_OPTIONS \"t\", \"c\""), pos, resolveOne);
+            const auto badDefault = AstBuilder::build(QStringLiteral("DT_COLUMN_OPTIONS \"t\", \"c\", OTHER = 1"),
+                                                       pos, resolveOne);
+            check(shortOptions.argument.typeError == QStringLiteral("DT_COLUMN_OPTIONS 参数过少（需要至少 3 个，实得 2）")
+                      && badDefault.argument.typeError == QStringLiteral("DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项"),
+                  "DT_COLUMN_OPTIONS distinguishes an omitted option from incorrect option syntax");
         }
 
         // ④ GSETFONT(ID, 字体名{, 字号, 字体样式})：C# `argumentTypeArrayEx` 的
@@ -2779,6 +2810,13 @@ int run_builtin_functions(int argc, char* argv[]) {
         check(fn && fn->kind() == NodeKind::Function, "STRLENS(...) 解析为函数调用");
         check(fn && fn->isBuiltin(), "STRLENS 识别为内置函数");
         check(fn && fn->arityError().isEmpty(), "STRLENS(\"ab\") 参数校验通过");
+        const auto tooFew = parse("STRLENS()");
+        const auto tooMany = parse("STRLENS(1, 2)");
+        const auto* missing = dynamic_cast<const FunctionNode*>(tooFew.get());
+        const auto* extra = dynamic_cast<const FunctionNode*>(tooMany.get());
+        check(missing && missing->arityError() == QStringLiteral("STRLENS 参数过少（需要至少 1 个，实得 0）")
+                  && extra && extra->arityError() == QStringLiteral("STRLENS 参数过多（最多 1 个，实得 2）"),
+              "built-ins use the shared argument count messages before type validation");
         check(f && f->valueType() == OperandType::Int, "STRLENS(...) -> Int");
 
         auto f2 = parse("GETTIMES()");
@@ -3812,7 +3850,7 @@ int run_user_functions(int argc, char* argv[]) {
         t2.loadScript("bad", buildLines(t2, bad));
         t2.markLoadComplete();
         const QString joined = t2.parseWarnings().join(QLatin1Char('\n'));
-        check(joined.contains(QStringLiteral("实参过多")), "式中调用实参过多 -> 解析告警");
+        check(joined.contains(QStringLiteral("参数过多")), "式中调用实参过多 -> 解析告警");
         check(joined.contains(QStringLiteral("ONE")), "告警含函数名 ONE");
     }
 
@@ -3875,7 +3913,7 @@ int run_user_functions(int argc, char* argv[]) {
         check(!joined.contains(QStringLiteral("AUTOCONV")),
               "Int 实参 -> Str 形参：允许（自动 TOSTR，无告警）");
         check(!joined.contains(QStringLiteral("TYPED")), "类型匹配的调用无告警");
-        check(joined.contains(QStringLiteral("TOOMANY")) && joined.contains(QStringLiteral("实参过多")),
+        check(joined.contains(QStringLiteral("TOOMANY")) && joined.contains(QStringLiteral("参数过多")),
               "实参过多：报错");
 
         // 式中调用：返回类型进入 AST 强类型
@@ -4187,9 +4225,9 @@ int run_user_functions(int argc, char* argv[]) {
             {"GETMETH(\"MISSING\")", {}, "没有找到行内函数"},
             {"GETMETHS(\"MISSING\")", {}, "没有找到行内函数"},
             {"GETMETH(\"F\", -9, 3)", 4, {}},
-            {"GETMETH(\"F\", -9, 3, 4)", {}, "实参过多"},
+            {"GETMETH(\"F\", -9, 3, 4)", {}, "参数过多"},
             {"GETMETH(\"F\", -9, \"text\")", {}, "字符串"},
-            {"GETMETHS(\"FIX_S\", \"fallback\", \"a\", \"b\")", {}, "实参过多"},
+            {"GETMETHS(\"FIX_S\", \"fallback\", \"a\", \"b\")", {}, "参数过多"},
             {"GETMETHS(\"FIX_S\", \"fallback\", 3)", {}, "类型不正确"},
             {"GETMETH(\"FIX_S\", -9)", {}, "返回值的类型"},
             {"GETMETHS(\"F\", \"fallback\")", {}, "返回值的类型"},

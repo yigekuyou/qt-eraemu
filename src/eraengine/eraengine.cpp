@@ -1167,6 +1167,8 @@ void EraEngine::reload()
 				// 标签/告警会翻倍 —— 上一局 88 条告警第二局变 179 条，
 				// @EVENTFIRST 的 6 个声明变 12 个，事件组重复执行）
 				if (!m_executionEngine.loadScripts(m_erbDir)) {
+                    m_processState.setExecState(ExecState::Halt);
+                    setLoadFailure(tr("无法读取或装载 ERB 脚本。"));
                     loadFinishedHook();
                     emit scriptsLoaded(false);
                     return;

@@ -7,10 +7,10 @@
 ; （少一条=修复、多一条=回归、改字句=漂移），本场景只断言**运行期可观察**的后果。
 ;
 ; 实测的三条装载语义（本仓 test_cli 现状，决定夹具怎么写）：
-;   · `parse warn`   行 → 运行期打「[未完成] 指令 … 在运行期被忽略」，**后续行继续执行**；
+;   · 诊断级别和处理后果独立。B1 的错形告警会跳过该行。
 ;   · `parse error` 语句行 → 装载不中断，但**执行到该行即 era.error 中止**，
 ;     且 `TRYCCALL…CATCH` 抓不住 → 会中断场景，所以坏语句一律写在永不调用的夹具函数里；
-;   · `parse error` 声明行（#DIM 系）→ 只废该声明，同函数其余行照常（下面 B2 断言）。
+;   · ERB 函数声明区的无效 #DIM 只告警，同函数其余行照常（下面 B2 断言）。
 ;
 ; 文档出处（/tmp/logs/emuera.sk.doc，均指 .md 原文页；蛇版行为另注明 emuera.sk 源码）：
 ;   tutorial/erb-format-extension.md:30-56   行連結 `{}`：`{`/`}` 必须独占一行、换行处补半角空格
@@ -99,7 +99,7 @@ CALL E15_WARN_THEN_CONTINUE
 CALL ASSERT_EQ, RESULT, 77, @"parse warn 行（1 + 2 = 3）被忽略但不中断，同函数后续行仍执行"
 FAILS += RESULT
 
-; B2 #DIM CONST 缺初值 = parse **error**，但只废该声明（variable-declaration.md:145）
+; B2 #DIM CONST 缺初值和 #DIM I 冲突均告警，后续仍可读写系统 I。
 CALL E15_BAD_DECL
 CALL ASSERT_EQ, RESULT, 88, @"坏 #DIM CONST 声明只废自己一行，同函数其余声明与语句照常"
 FAILS += RESULT
@@ -132,13 +132,13 @@ E15_LOCAL = 77
 RETURN E15_LOCAL
 
 ;-------------------------------------------------------------
-; B2 的实现：坏声明（parse error）+ 好声明/好语句混在同一个被调用的函数里
+; B2 的实现：声明告警之后仍写系统 I，并通过 VARSIZE 验证变量身份。
 ;-------------------------------------------------------------
 @E15_BAD_DECL
 #DIM CONST E15_NOINIT
 #DIM E15_LOCAL_OK = 9
-E15_LOCAL_OK += 79
-RETURN E15_LOCAL_OK
+CALL E15_NAME_COLLISION
+RETURN E15_LOCAL_OK + 79 + (RESULT != 789 || VARSIZE("I") != 1000)
 
 @E15_CONVERSION_AND_PROBE
 #DIM E15_COMPAT_FAILS
@@ -247,3 +247,8 @@ RETURN
 ;-------------------------------------------------------------
 #DIM E15_TL_IGNORED
 #DIMS E15_TL_IGNORED_S
+
+@E15_NAME_COLLISION
+#DIM I
+I = 789
+RETURN I

@@ -608,6 +608,18 @@ CALL ASSERT_EQ, MAP_REMOVEIF("e08_rm5", "zzz", "VAL_EQ"), 0, @"无匹配时返�
 FAILS += RESULT
 CALL ASSERT_EQ, MAP_SIZE("e08_rm5"), 1, @"无匹配时表不变"
 FAILS += RESULT
+; 无效匹配模式：文档「無効なモードの場合 -1 を返す」（MAP_FINDKEY 文档未规定，本移植口径返回空串/0）
+MAP_CREATE "e08_bad"
+MAP_SET "e08_bad", "a", "1"
+CALL ASSERT_EQ, MAP_REMOVEIF("e08_bad", "1", "BOGUS"), -1, @"无效匹配模式返回 -1（MAP_ENHANCED：無効なモード -1）"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE("e08_bad"), 1, @"无效模式不改表"
+FAILS += RESULT
+S01 '= MAP_FINDKEY("e08_bad", "1", "BOGUS")
+CALL ASSERT_SEQ, S01, "", @"MAP_FINDKEY 无效匹配模式返回空串（文档未规定；本移植口径）"
+FAILS += RESULT
+CALL ASSERT_EQ, N01, 0, @"MAP_FINDKEY 无效匹配模式时 RESULT=0（本移植口径）"
+FAILS += RESULT
 
 CALL TEST_SUMMARY, FAILS
 RETURN FAILS

@@ -1,25 +1,121 @@
 #!/usr/bin/env python3
 """运行 example_ext 的可执行扩展场景。
 
-两道闸门：
+三道闸门：
 
-1. 场景：`--script 0` 顺序跑 12 个场景，要求每个场景都打出「★ 全部断言通过」；
-   场景 6 由 `test/扩展/ext_calls.tsv` 生成，`ext_commands.tsv` 只作资料。
-2. 文档示例一对一复现：`test/扩展/run_sk_examples.py --check` —— sk_examples 的
+1. 清单一致性（静态，`--check-groups` 只跑这一道）：`example_ext_groups.tsv` 是
+   唯一事实来源 —— 编号 ERB 文件集合、MAIN.ERB 菜单行、直接分派、每个场景
+   恰好一个同号入口，四项都要与注册表逐项对上（口径同 test_unified 对
+   `test/example` 的 `--check-groups`）。
+2. 场景：`--script 0` 顺序跑完注册表里的全部场景，要求每个场景都打出
+   「★ 全部断言通过」；场景 6 由 `test/扩展/ext_calls.tsv` 生成，
+   `ext_commands.tsv` 只作资料。
+3. 文档示例一对一复现：`test/扩展/run_sk_examples.py --check` —— sk_examples 的
    195 段原样装载，每条 parse error / parse warn / era.error 都要与基线逐条对上
-   （少一条是修复、多一条是回归、改了字句是漂移）。加 `--no-doc-gate` 可只跑 1。
+   （少一条是修复、多一条是回归、改了字句是漂移）。加 `--no-doc-gate` 可只跑 2。
 
 用法：
     python3 test/example_ext/check_ext_commands.py \
-        --cli build/src/eraengine/test_cli [--game test/example_ext] [--no-doc-gate]
+        --cli build/src/eraengine/test_cli [--game test/example_ext] \
+        [--check-groups] [--no-doc-gate]
 """
 import argparse
 import os
+import re
 import subprocess
 import sys
 
 
-SCENES = 12
+GROUPS = "example_ext_groups.tsv"
+
+
+def load_registry(here):
+    """读 example_ext_groups.tsv：编号必须 1..N 连续。"""
+    path = os.path.join(here, GROUPS)
+    if not os.path.exists(path):
+        return None, "缺少 %s" % GROUPS
+    scenes = []
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.rstrip("\n")
+            if not line or line.startswith("#"):
+                continue
+            cols = line.split("\t")
+            if len(cols) != 3:
+                return None, "注册表行格式应为 编号\\t名称\\t文件：%s" % line
+            scenes.append((int(cols[0]), cols[1], cols[2]))
+    if not scenes:
+        return None, "注册表为空"
+    for index, (number, _, _) in enumerate(scenes, 1):
+        if number != index:
+            return None, "场景编号必须是 1..N 连续：%s" % number
+    return scenes, None
+
+
+def check_groups(here, scenes):
+    """静态一致性：文件集合 / MAIN 菜单 / 直接分派 / 唯一入口。
+
+    与 test_unified 对 test/example 的 --check-groups 同口径。返回问题列表。
+    """
+    erb = os.path.join(here, "ERB")
+    problems = []
+
+    # 1. 编号 ERB 文件集合 == 注册表
+    actual = sorted(name for name in os.listdir(erb)
+                    if name.endswith(".ERB") and re.match(r"^\d+_", name))
+    expected = sorted(scene[2] for scene in scenes)
+    if actual != expected:
+        problems.append("编号 ERB 文件必须恰好是注册表的 %d 个场景文件（多=%s 少=%s）"
+                        % (len(scenes),
+                           [n for n in actual if n not in expected],
+                           [n for n in expected if n not in actual]))
+
+    main_path = os.path.join(erb, "MAIN.ERB")
+    if not os.path.exists(main_path):
+        problems.append("无法读取 ERB/MAIN.ERB")
+        return problems
+    with open(main_path, encoding="utf-8") as handle:
+        main = handle.read().lstrip("\ufeff")
+
+    # 2. 菜单行与注册表一致
+    menu = [(int(number), name)
+            for number, name in re.findall(r"^PRINTL  \[(\d+)\] (.+)$", main, re.M)
+            if int(number)]
+    if len(menu) != len(scenes):
+        problems.append("MAIN 菜单条目数 %d 与注册表 %d 不一致" % (len(menu), len(scenes)))
+    for index, scene in enumerate(scenes):
+        if index >= len(menu):
+            break
+        if menu[index] != (scene[0], scene[1]):
+            problems.append("MAIN 菜单与注册表不一致：第 %d 项（%r != %r）"
+                            % (index + 1, menu[index], (scene[0], scene[1])))
+
+    # 3. 直接分派：\tCASE n\n\t\tCALL EXAMPLE_EXT_SCENE_nn
+    dispatch = re.findall(r"^\tCASE (\d+)\n\t\tCALL (EXAMPLE_EXT_SCENE_\d+)$", main, re.M)
+    numbers = []
+    for number, call in dispatch:
+        want = "EXAMPLE_EXT_SCENE_%02d" % int(number)
+        if call != want:
+            problems.append("CASE %s 必须直接 CALL %s" % (number, want))
+        numbers.append(int(number))
+    if numbers != [scene[0] for scene in scenes]:
+        problems.append("MAIN 分派与注册表不一致：%s" % numbers)
+
+    # 4. 每个场景文件恰好一个同号入口，且文件名前缀同号
+    entries = []
+    for number, _, filename in scenes:
+        if not filename.startswith("%02d_" % number):
+            problems.append("场景 %d 的文件名编号不匹配：%s" % (number, filename))
+        path = os.path.join(erb, filename)
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read().lstrip("\ufeff")
+        entries.extend(re.findall(r"^@(EXAMPLE_EXT_SCENE_\d+)$", text, re.M))
+    want_entries = sorted("EXAMPLE_EXT_SCENE_%02d" % scene[0] for scene in scenes)
+    if sorted(entries) != want_entries:
+        problems.append("每个场景必须恰好有一个同号入口函数")
+    return problems
 
 
 def doc_gate(here, cli):
@@ -50,14 +146,38 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", default=os.environ.get("ERA_TEST_CLI", ""))
     parser.add_argument("--game", default=here)
+    parser.add_argument("--check-groups", action="store_true",
+                        help="只做清单/菜单/分派一致性（静态，不跑引擎）")
     parser.add_argument("--no-doc-gate", action="store_true",
                         help="跳过 sk_examples 一对一复现（只跑场景）")
     args = parser.parse_args()
 
-    if not args.cli:
+    if not args.cli and not args.check_groups:
         parser.error("缺少 --cli（或用 ERA_TEST_CLI 指定 test_cli）")
+
+    scenes, error = load_registry(here)
+    if error:
+        print("[FAIL] " + error)
+        return 1
+
+    problems = check_groups(here, scenes)
+    if args.check_groups:
+        if problems:
+            print("清单一致性失败：")
+            for problem in problems:
+                print("  - " + problem)
+            return 1
+        print("[PASS] %s 与 MAIN.ERB 一致（%d 个场景）" % (GROUPS, len(scenes)))
+        return 0
+
     if not os.path.exists(args.cli):
         parser.error("test_cli 不存在：%s" % args.cli)
+
+    if problems:
+        print("清单一致性失败：")
+        for problem in problems:
+            print("  - " + problem)
+        return 1
 
     process = run(args.cli, args.game)
     output = process.stdout + process.stderr
@@ -71,10 +191,11 @@ def main():
         problems.append("没打到「★ 全部断言通过」")
     problems.extend(line for line in output.splitlines() if line.startswith("[FAIL]"))
     # 场景数守卫：少跑一个场景，「全部断言通过」也会照样打出来
-    scenes = output.count("★ 全部断言通过")
-    if scenes < SCENES + 1:
+    want = len(scenes) + 1
+    got = output.count("★ 全部断言通过")
+    if got < want:
         problems.append("只打出 %d 次「★ 全部断言通过」，应有 %d 次（%d 个场景 + 汇总）"
-                        % (scenes, SCENES + 1, SCENES))
+                        % (got, want, len(scenes)))
 
     if problems:
         print("\n扩展场景失败：")
@@ -90,7 +211,7 @@ def main():
             return 1
 
     detail = "；sk_examples 诊断逐条复现" if not args.no_doc_gate else ""
-    print("[PASS] example_ext 场景通过" + detail)
+    print("[PASS] example_ext 场景通过（%d 个场景）%s" % (len(scenes), detail))
     return 0
 
 

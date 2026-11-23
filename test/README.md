@@ -337,7 +337,7 @@ LOADDATA、LOADGLOBAL。普通/全局存档均由独立 CLI 进程写入和读�
 |---|---|
 | `doc_smoke` / `doc_sections` / `doc_coverage` / `doc_audit` / `doc_examples` | 文档清单、章节一致性、覆盖率、审计、示例注解 |
 | `erb_fixture_roles` / `known_defects` | 夹具角色登记、已知缺陷 XFAIL 双向校验 |
-| `example_ext` | 扩展场景一局（`test/example_ext`，场景 0，场景 6 由 `gen_ext_scene.py` 根据 `ext_calls.tsv` 生成）；失败收集表 `ext_commands.tsv` 与逐名文档单独作为资料检查 |
+| `example_ext` | 扩展场景一局（`test/example_ext`，场景 0；清单事实源 `test/example_ext/example_ext_groups.tsv`，先做与 `--check-groups` 同口径的静态一致性检查；场景 6 由 `gen_ext_scene.py` 根据 `ext_calls.tsv` 生成）；失败收集表 `ext_commands.tsv` 与逐名文档单独作为资料检查，见 `test/example_ext/README.md` |
 | `scenes` | 场景 1..32，**同进程**持有 `local::test_cli` 逐场景跑（`--scene N` 单跑），清单事实源仍是 `test/example_groups.tsv` |
 | `runner_contract` | 场景号合法性（拒绝 `--case`/前导零/越界/多参数）与终态闸门 |
 | `input_channel` | 同进程直接调 `input()`/`sendCommand()`/`screen()`/`debugInfo()` 验证统一输入通道 |

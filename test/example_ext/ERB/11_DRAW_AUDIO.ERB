@@ -326,7 +326,8 @@ FAILS += RESULT
 ;-------------------------------------------------------------
 ; 8. TOOLTIP_* + TEXT_BGC_* —— 只断言「非阻塞 + 后续行没被破坏」
 ;    （TOOLTIP_* 的外观由 suite_language.cpp 13) 段用信号断言；
-;      TEXT_BGC_ON 的 4 参形态在本移植抛错，见缺口表）
+;      TEXT_BGC_ON 恰好 4 参（R,G,B,Alpha），与文档签名一致；3/5 参报
+;      「TEXT_BGC_ON requires R,G,B,Alpha%」——本场景只断言 4 参不打断脚本）
 ;-------------------------------------------------------------
 TOOLTIP_CUSTOM 1
 TOOLTIP_SETCOLOR 0x00AA00, 0x00FF00
@@ -347,7 +348,7 @@ FAILS += RESULT
 SENT = 0
 TEXT_BGC_ON 255, 0, 0, 30
 SENT += 1
-CALL ASSERT_EQ, SENT, 1, @"TEXT_BGC_ON 4 参形态抛错后脚本继续（本移植缺口：见 tsv）"
+CALL ASSERT_EQ, SENT, 1, @"TEXT_BGC_ON 4 参（R,G,B,Alpha）不打断脚本"
 FAILS += RESULT
 TEXT_BGC_OFF
 SENT += 1
@@ -355,6 +356,31 @@ CALL ASSERT_EQ, SENT, 2, @"TEXT_BGC_OFF 不打断脚本（无返回值可断）"
 FAILS += RESULT
 TEXT_BGC_ON 0, 0, 128, 50
 TEXT_BGC_OFF
+
+
+;-------------------------------------------------------------
+; 9. G_POLYGON_* —— 多边形路径（GCREATE 后累积点，再描边/填充/清空）
+;    判定口径：G_POLYGON.md 的返回码（成功 1，无效 gID 0）
+;-------------------------------------------------------------
+GCREATE 0, 400, 300
+CALL ASSERT_EQ, G_POLYGON_POINT_ADD(0, 50, 50), 1, @"G_POLYGON_POINT_ADD 成功=1（第 1 个点）"
+FAILS += RESULT
+CALL ASSERT_EQ, G_POLYGON_POINT_ADD(0, 350, 50), 1, @"G_POLYGON_POINT_ADD 成功=1（第 2 个点）"
+FAILS += RESULT
+CALL ASSERT_EQ, G_POLYGON_DRAW(0), 1, @"G_POLYGON_DRAW 有 2 个点时可描边=1"
+FAILS += RESULT
+CALL ASSERT_EQ, G_POLYGON_FILL(0), 1, @"G_POLYGON_FILL 有 2 个点时可填充=1"
+FAILS += RESULT
+CALL ASSERT_EQ, G_POLYGON_POINT_CLEAR(0), 1, @"G_POLYGON_POINT_CLEAR 清空=1"
+FAILS += RESULT
+; 空顶点表上的 DRAW、未 GCREATE 的 gID 文档都没规定返回值：本移植前者抛
+; 「Polygon has no vertices」（脚本中止），故不在此断言，记进缺口表。
+
+;-------------------------------------------------------------
+; 10. SPRITECREATEFROMFILE —— 缺图片夹具时返回 0（文件存在的情形见缺口表）
+;-------------------------------------------------------------
+CALL ASSERT_EQ, SPRITECREATEFROMFILE("e11_sprite", "image/e11_no_such.png"), 0, @"SPRITECREATEFROMFILE 图片不存在=0（与成功可区分）"
+FAILS += RESULT
 
 ;-------------------------------------------------------------
 ; 收尾：把 Skia 品质 / 管线恢复默认，再画一条线让屏幕状态有始有终

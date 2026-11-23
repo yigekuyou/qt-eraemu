@@ -40,9 +40,8 @@
 ;   · 文档没规定的返回值/顺序，条目标注「本移植口径」，值取实跑输出；
 ;
 ; 未覆盖（细节见 test/data/扩展/场景缺口_10_SQL.tsv）：
-;   · 导出 XML 的**内容**：进程内的 FileSystem 树在装载时定稿，导出的新文件不在树里，
-;     再 `SQL_IMPORT_*` 读回得到 `Cannot read XML file: `（路径解析成空串），
-;     ERB 侧也没有读文本文件的命令 —— 只能断言返回 1；文件形状另用外部 cat 记录；
+;   · 导出 XML 的**内容**：99d403e2 起写入即登记进 FileSystem 树，所以「导出 → 回灌」
+;     已在第 7、8 节直接断言（MAP 与 DT 各一组往返）；文件形状的逐字节细节仍靠外部 cat；
 ;   · 连接或执行 SQL 失败、MAP/DT 导入文件不存在、reader 取列失败均走异常分支，
 ;     异常语句不产生返回值，命令形态保留原有 RESULT。
 ;   · XML 夹具的**边界形态**（MAP 缺 <v> / DT 缺列→NULL / CUSTOM 缺属性）没有夹具，
@@ -383,6 +382,15 @@ SQL_EXPORT_MAP_XML "e10db", "ext_cfg", "plugins/p10_map_export.xml"
 CALL ASSERT_EQ, RESULT, 1, "SQL_EXPORT_MAP_XML 成功返回 1（文件写到 <游戏目录>/plugins/）"
 FAILS += RESULT
 
+; 往返：导出的文件在同一进程内要能读回来（导出即登记进 FileSystem 树）
+SQL_IMPORT_MAP_XML "e10db", "ext_cfg_rt", "plugins/p10_map_export.xml"
+CALL ASSERT_EQ, RESULT, 1, "导出文件回灌 SQL_IMPORT_MAP_XML 返回 1（往返）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM ext_cfg_rt"), 1, "往返后仍是 1 行"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT k || '/' || v FROM ext_cfg_rt"), "seed/value", "往返后 k/v 不变"
+FAILS += RESULT
+
 ;-------------------------------------------------------------
 ; 8. SQL_IMPORT_DT_XML / SQL_EXPORT_DT_XML
 ;    判定口径：SQL_XML.md「Schema から列型（INTEGER / TEXT）を自動推論」
@@ -404,6 +412,15 @@ CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(count) FROM e
 FAILS += RESULT
 SQL_EXPORT_DT_XML "e10db", "ext_items", "plugins/p10_schema_export.xml", "plugins/p10_data_export.xml"
 CALL ASSERT_EQ, RESULT, 1, "SQL_EXPORT_DT_XML 成功返回 1（schema + data 两个文件）"
+FAILS += RESULT
+
+; 往返：schema + data 两个文件写完后能原样回灌（列型 INTEGER/TEXT 也随之复原）
+SQL_IMPORT_DT_XML "e10db", "ext_items_rt", "plugins/p10_schema_export.xml", "plugins/p10_data_export.xml"
+CALL ASSERT_EQ, RESULT, 1, "导出文件回灌 SQL_IMPORT_DT_XML 返回 1（往返）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT name || '/' || count FROM ext_items_rt"), "seed/1", "往返后 name/count 不变"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(count) FROM ext_items_rt"), "integer", "往返后列型仍是 INTEGER"
 FAILS += RESULT
 
 ;-------------------------------------------------------------

@@ -19,7 +19,9 @@
 ;   EVAL / EVALF / EVALS           **2026-11-23 复测已实现**（EVAL("1+1")=2）；本场景未断言；
 ;   CALLSTR / TRYCALLSTR / TRYCCALLSTR / TRYCJUMPSTR
 ;                                  **2026-11-23 复测已实现**：CALLSTR 用 `'=` 赋的串能调到目标函数
-;                                  （`=` 会连引号存进字符串，必须用 `'=`）；TRYC* 需与 CATCH 配对；
+;                                  （`=` 会连引号存进字符串，必须用 `'=`）。CATCH 只与 **TRYCC/TRYCJ 双 C**
+;                                  变体配对（TRYCALLSTR / TRYJUMPSTR 是无 CATCH 的形态，写 CATCH 会报
+;                                  「没有对应的 TRYC 系命令」）；本场景未断言，见缺口表；
 ;   JUMPSTR / TRYJUMPSTR           **已实现**：JUMPSTR "L" 正常跳到 `$L`；本场景未断言；
 ;   EXISTSIMAGELAYER / GETLINEY    **已实现**（EXISTSIMAGELAYER(0)=0、GETLINEY(0)=-152）；本场景未断言；
 ;   GETCSVNOBYNAME / …CALLNAME / …NICKNAME / …MASTERNAME

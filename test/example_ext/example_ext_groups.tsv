@@ -1,0 +1,13 @@
+# scene	name	file
+1	EE 存档查询与变量读取	01_EXT_SAVE.ERB
+2	EE 运行能力查询	02_EXT_RUNTIME.ERB
+3	FORK MAP_* 关联数组	03_EXT_MAP.ERB
+4	FORK XML_* 与 DT_*	04_EXT_XML_DT.ERB
+5	FORK ENUM* 名字枚举	05_EXT_ENUM.ERB
+6	eraTW 扩展可执行场景	06_ERATW_COMMANDS.ERB
+7	文档语义：数学 / 位运算 / 匹配	07_MATH_BIT.ERB
+8	文档语义：MAP_* 关联数组	08_MAP.ERB
+9	文档语义：XML_* 与 DT_*	09_XML_DT.ERB
+10	文档语义：SQL_*	10_SQL.ERB
+11	文档语义：绘制 / 图像 / 提示框 / 音频	11_DRAW_AUDIO.ERB
+12	文档语义：元信息 / 反射 / 控制流	12_META.ERB

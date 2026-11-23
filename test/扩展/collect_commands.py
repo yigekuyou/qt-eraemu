@@ -32,12 +32,11 @@ HEADER = ["#name", "kind", "hits", "first_site", "in_scene", "status", "note"]
 # 脚本里调不动的名字：in_scene=0，只在表里登记（原因写进 note）。
 NOT_CALLABLE = {
     # 裸写无实参 -> 装载期「无法解析的行」，跑到就中断
-    "TEXT_BGC_OFF": "裸写无实参 -> 装载期「无法解析的行」，写进场景会中断脚本",
     "ENABLE_INPUT_MACRO": "裸写无实参 -> 装载期「无法解析的行」，写进场景会中断脚本",
     "DISABLE_INPUT_MACRO": "裸写无实参 -> 装载期「无法解析的行」，写进场景会中断脚本",
-    # 缺的是语法不是名字：CALLSHARP 的方法调用形态还没实现
-    "ModelSet": "CALLSHARP 方法调用语法未实现，写进场景会运行期抛「未定义的函数」",
-    "Chat": "CALLSHARP 方法调用语法未实现，同上",
+    # CALLSHARP 已解析这两个方法名。缺少提供者时只发出运行期诊断。
+    "ModelSet": "缺少通过 registerCallSharpMethod 注册的可信宿主方法",
+    "Chat": "缺少通过 registerCallSharpMethod 注册的可信宿主方法",
 }
 
 RE_CMD = re.compile(r"^\s*\[parse (?:warn|error)\] (\S+?):(\d+):(\d+): 未识别的指令: ([A-Za-z0-9_]+)")
@@ -109,8 +108,9 @@ def main():
         sys.exit("没有收集到任何未识别的扩展命令（先确认目录与 cli 参数）")
 
     kept = read_existing(args.out)
+    existing_rows = read_rows(args.out)
     # 文档提取登记的行（first_site 以 doc: 开头）：既不来自装载诊断，也不该被重跑抹掉
-    doc_rows = [r for r in read_rows(args.out) if r[3].startswith("doc:")]
+    doc_rows = [r for r in existing_rows if r[3].startswith("doc:")]
     rows = []
     for name in sorted(hits, key=lambda n: -(hits[n]["cmd"] + hits[n]["func"] + hits[n]["bare"])):
         row = hits[name]
@@ -119,11 +119,15 @@ def main():
         prev = kept.get(name, {})
         # 可调用性由收集脚本判定（in_scene=0 只登记不调用）；其余列人工维护
         in_scene = "0" if name in NOT_CALLABLE else (prev.get("in_scene") or "1")
-        status = prev.get("status") or "xfail: 未实现"
+        default_status = "xfail: 缺少宿主方法" if name in ("ModelSet", "Chat") else "xfail: 未实现"
+        status = prev.get("status") or default_status
         note = prev.get("note") or NOT_CALLABLE.get(name, "")
         total = row["cmd"] + row["func"] + row["bare"]
         rows.append([name, kind, str(total), row["site"],
                      in_scene, status, note])
+
+    # 旧版的装载命中保留为插件调用出处，当前缺口发生在运行期。
+    rows.extend(r for r in existing_rows if r[0] in ("ModelSet", "Chat") and r[0] not in hits)
 
     with io.open(args.out, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("# 由 collect_commands.py 从 test_cli 的装载诊断生成：\n")

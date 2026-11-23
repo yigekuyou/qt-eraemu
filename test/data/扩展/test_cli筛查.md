@@ -162,7 +162,7 @@ QT_QPA_PLATFORM=offscreen ./build/src/eraengine/test_cli /tmp/logs/eratw-sub-mod
 | `ModelSet` / `Chat` | func | 各 1 | `DLC/AI对话补丁/对话调用.erb:35,36` |
 | `ENABLE_INPUT_MACRO` / `DISABLE_INPUT_MACRO` | bare | 各 1 | `DLC/实用设置补丁/实用设置.ERB:823,825` |
 
-（`ModelSet`/`Chat` 是 `CALLSHARP ModelSet(…)` 的方法名，缺的是**语法**不是名字，见 §9 末尾。）
+（旧版装载探针。现在 `CALLSHARP` 可解析这些命令，执行仍需宿主提供方法，见 §9。）
 
 **已登记但参数形态不一致：6 条**
 
@@ -265,7 +265,7 @@ qol_data.db 各表行数：QOL_DISH_DB 350、QOL_MUSHI_DB 197、QOL_WOOD_DB 13�
 | 蛇版输入 | `TINPUTNF` `TINPUTSNF` | 12 | **空位** | §9 |
 | 蛇版音频/动画查询 | `GETSOUNDORBGMINFO` `GETANIMETIMER` | 34 | **空位** | §9 |
 | EM 基线但本移植原缺 | `UNCHECKED_MUL` `UNCHECKED_ADD` `ROUND` `GETPLATFORM` | 0 | **已实现** | — |
-| `CALLSHARP` 方法名 | `ModelSet` `Chat` | 2 | **语法不支持**（命令名有、式中函数语法没有） | §9 末尾 |
+| `CALLSHARP` 方法名 | `ModelSet` `Chat` | 旧装载命中 2 | **缺少宿主方法** | §9 |
 
 > `MAP_*` 增强（`MAP_VALUES`/`MAP_MERGE`/…）在本目录**零实调用**（只在注释里出现），
 > 别把它算进“使用”。
@@ -311,7 +311,7 @@ qol_data.db 各表行数：QOL_DISH_DB 350、QOL_MUSHI_DB 197、QOL_WOOD_DB 13�
 | 2 | 指令 | `BGMCONTROL` | `SHOP関連/TEST.ERB:200` | xfail |
 | 2 | 指令 | `TINPUTNF` | `TITLE.ERB:88` | xfail |
 | 2 | 指令 | `SEQUENCEINPUT` | `コマンド関連/USERCOM.ERB:177` | xfail |
-| 1 | 函数 | `ModelSet` / `Chat` | `DLC/AI对话补丁/对话调用.erb:35,36` | xfail（in_scene=0：缺 `CALLSHARP` 语法） |
+| 各 1（旧装载命中） | `CALLSHARP` 命令中的方法名 | `ModelSet` / `Chat` | `DLC/AI对话补丁/对话调用.erb:35,36` | xfail（`in_scene=0`，缺少宿主实现） |
 | 1 | 指令 | `DISABLE_INPUT_MACRO` | `DLC/实用设置补丁/实用设置.ERB:823` | xfail（in_scene=0：裸写无法解析） |
 | 1 | 指令 | `ENABLE_INPUT_MACRO` | `DLC/实用设置补丁/实用设置.ERB:825` | xfail（in_scene=0：裸写无法解析） |
 
@@ -323,6 +323,9 @@ qol_data.db 各表行数：QOL_DISH_DB 350、QOL_MUSHI_DB 197、QOL_WOOD_DB 13�
 [`ext_calls.tsv`](../../%E6%89%A9%E5%B1%95/ext_calls.tsv)，由 `gen_ext_scene.py` 生成场景 6。
 `check_ext_commands.py` 只运行场景并检查退出码、ALL PASS 标记和 `[FAIL]` 行，不读取
 `ext_commands.tsv`。
+
+`CALLSHARP` 支持命令语法。可信 C++ 宿主可用 `registerCallSharpMethod` 向当前引擎实例注册回调。
+本移植不加载托管 DLL，未注册的方法在运行期报错并附脚本位置。
 
 场景 10 通过实际返回的 Reader ID 验证 SQL 查询，并覆盖整数与浮点变量的绑定、显式空串和省略参数。
 

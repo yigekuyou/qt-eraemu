@@ -11,8 +11,8 @@
   - `TEXT_BGC_OFF`（裸写，无实参）
 - **文档来源**：`emuera.sk.doc` 有专页 `docs/Reference/TEXT_BGC.md`（蛇版私有（IconSK））—— 签名/参数/返回/形态以它为准。
   `test/data/{commands,functions}/` 未收录（`emuera.em` 等四棵 C# 树无实现，无源码可引）。
-- **登记**：kind=bare hits=1 first_site=ERB/魔改内容/QOL_IMAGE.ERB:2539 in_scene=0 status=ok
-- **测试**：**不在场景里调用** —— 脚本里调不到。只在本表登记，结算时打 `[SKIP]`。
+- **登记**：kind=cmd hits=0 first_site=doc:Reference/TEXT_BGC.md in_scene=0 status=ok
+- **测试**：**不在场景里调用** —— 文档记载（TEXT_BGC.md）；eratw 零调用。只在本表登记，结算时打 `[SKIP]`。
 
 ## 语义
 
@@ -89,5 +89,5 @@ SIF 高亮背景图开关
 ```
 
 ## 备注
-- 裸写被报「无法解析的行」而不是「未识别的指令」，说明解析器连语句头都没认出来；实现时要同时处理指令表与无参语句形态。
+- 本移植支持裸写的零参命令。
 - 文档没写的部分（错误码、越界、重复调用）在本篇里明确标「文档没写」，不是漏抄 —— 实现前若要定这些，得自己立规矩并写进 `test/data/`。

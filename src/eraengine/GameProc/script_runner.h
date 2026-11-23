@@ -115,8 +115,8 @@ public:
     // 系统状态机（BEGIN / CALLTRAIN / DOTRAIN / SAVEGAME 等指令需要它）
     void setSystemStateMachine(SystemStateMachine* machine) { m_machine = machine; }
 
-    // BINPUT/BINPUTS：当前是否已有可点击按钮（EE v31fix：无按钮时直接取缺省值，不等待）
-    void setButtonAvailableProvider(std::function<bool()> provider) {
+    // BINPUT uses integer buttons; BINPUTS also accepts string buttons.
+    void setButtonAvailableProvider(std::function<bool(bool integersOnly)> provider) {
         m_buttonAvailable = std::move(provider);
     }
 
@@ -296,7 +296,7 @@ private:
     const LogicalLine* m_activeLine = nullptr;
     QStringList* m_diagnosticErrors = nullptr;
     SystemStateMachine*  m_machine = nullptr;
-    std::function<bool()> m_buttonAvailable;   // BINPUT/BINPUTS 按钮判定
+    std::function<bool(bool integersOnly)> m_buttonAvailable;
 
     QList<LoopFrame> m_loops;
     // function 字段 → 被调段身份：同名 @F 的两段各自保存自己的 ARG/LOCAL 快照。

@@ -38,7 +38,7 @@ SQL_EXPORT_DT_XML	cmd	sql-doc-only	SQL_EXPORT_DT_XML "EXT_DB", "EXT_DT", "plugin
 SQL_IMPORT_XML_CUSTOM	cmd	sql-doc-only	SQL_IMPORT_XML_CUSTOM "EXT_DB", "EXT_C", "plugins/ext_custom.xml", "//row", "k=@id,v=child"	自定义 XML 导入
 SQL_DISCONNECT	cmd	sql-doc-only	SQL_DISCONNECT "EXT_DOC_DB"	断开连接
 SETIMAGELAYERL	cmd	render	SETIMAGELAYERL "fixture_sprite", 0, 0	doc: spriteName, depth(, xpos, ypos, w, h, opacity, colorMatrix)
-BITMAP_CACHE_ENABLE	cmd	render	BITMAP_CACHE_ENABLE 1	doc: bool；Skia 版改成命令（返回 1 的旧写法会编译错）
+BITMAP_CACHE_ENABLE	cmd	render	BITMAP_CACHE_ENABLE 1	doc: bool；Skia 仅命令，无返回值
 TEXT_BGC_ON	cmd	render	TEXT_BGC_ON 0, 0, 0, 50	颜色 R,G,B 与不透明度 Alpha%
 BGMCONTROL	cmd	audio	BGMCONTROL 3, 200, 0	doc: action 0 暂停/1 继续/2 停止/3 变速, speed%, preservePitch
 GETSOUNDORBGMINFO	cmd	audio	GETSOUNDORBGMINFO -1, 5	真实目录的语句形态（channelId -1 = BGM）

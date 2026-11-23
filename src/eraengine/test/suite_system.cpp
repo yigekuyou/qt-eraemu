@@ -825,6 +825,105 @@ static void divButtonWaitAfterBlankLines() {
     }
 }
 
+static void buttonInputCompatibility() {
+    const auto start = [](EraEngine& engine, const QStringList& body) {
+        engine.getSystemStateMachine()->setPacingEnabled(false);
+        auto* table = engine.getParseTable();
+        const QString script = QStringLiteral("BUTTON_INPUT.ERB");
+        QStringList lines{QStringLiteral("@SYSTEM_TITLE")};
+        lines.append(body);
+        check(table->loadScript(script, table->buildScriptAst(script, lines)),
+              "buttonInputCompatibility: production load");
+        table->markLoadComplete();
+        engine.runSystem();
+    };
+    {
+        EraEngine engine;
+        auto* console = engine.getConsole();
+        start(engine, {"PRINTBUTTON \"string\", \"word\"", "BINPUT 42, 1", "WAIT"});
+        check(console->inputKind() == "WAIT" && engine.getVariableStorage()->getResult(0) == 42,
+              "BINPUT skips a string-only menu and immediately applies its default");
+    }
+    for (const QString& command : {QStringLiteral("BINPUT"), QStringLiteral("BINPUTS")}) {
+        QString error;
+        EraEngine engine;
+        QObject::connect(engine.getScriptRunner(), &ScriptRunner::errorOccurred, &engine,
+                         [&](const QString& message) { error = message; });
+        start(engine, {command, "WAIT"});
+        check(engine.getProcessState()->getExecState() == ExecState::Error
+                  && !engine.getConsole()->waitingInput()
+                  && error.contains(command + " has no selectable buttons and no default value")
+                  && error.contains("BUTTON_INPUT.ERB"),
+              command + " reports a positioned error when both buttons and default are absent");
+    }
+    {
+        EraEngine engine;
+        auto* console = engine.getConsole();
+        auto* storage = engine.getVariableStorage();
+        start(engine, {"PRINT [7] seven", "BINPUT 7, 0", "BINPUT 7, 1", "WAIT"});
+        check(console->inputKind() == "BINPUT" && !console->mouseInputEnabled(),
+              "BINPUT recognizes an inline button in the pending print line");
+        if (console->inputKind() == "BINPUT") {
+            console->submitIntegerText("8");
+            engine.provideInput(8);
+            check(console->inputKind() == "BINPUT" && !console->mouseInputEnabled(),
+                  "BINPUT rejects values without an integer button from both input paths");
+            console->submitIntegerText(QString());
+            check(console->inputKind() == "BINPUT" && console->mouseInputEnabled()
+                      && storage->getResult(0) == 7,
+                  "BINPUT installs an Enter default and preserves the reused button generation");
+            if (console->inputKind() == "BINPUT") console->clickBlank(Qt::RightButton, Qt::NoModifier);
+            check(console->inputKind() == "WAIT" && !console->mouseInputEnabled()
+                      && storage->getResult(0) == 7 && storage->getResult(1) == 2,
+                  "BINPUT with mouse enabled treats a blank click as Enter and records the button");
+        }
+    }
+    {
+        EraEngine engine;
+        auto* console = engine.getConsole();
+        start(engine, {"PRINTBUTTON \"number\", 42", "BINPUT 7", "WAIT"});
+        if (console->inputKind() == "BINPUT") console->submitIntegerText(QString());
+        check(console->inputKind() == "BINPUT", "Enter rejects a default absent from the active menu");
+        if (console->inputKind() == "BINPUT") console->submitIntegerText("+0042");
+        check(console->inputKind() == "WAIT" && engine.getVariableStorage()->getResult(0) == 42,
+              "BINPUT accepts a typed integer matching the active button value");
+    }
+    for (const bool useMouse : {false, true}) {
+        EraEngine engine;
+        auto* console = engine.getConsole();
+        auto* storage = engine.getVariableStorage();
+        start(engine, {"PRINTBUTTON \"numeric\", 30000",
+                       useMouse ? "BINPUTS , 1" : "BINPUTS \"30000\", 0", "WAIT"});
+        check(console->inputKind() == "BINPUTS" && console->mouseInputEnabled() == useMouse,
+              "BINPUTS waits on a numeric-only menu and installs the supplied mouse option");
+        if (console->inputKind() == "BINPUTS") {
+            console->submitStringText("030000");
+            check(console->inputKind() == "BINPUTS", "BINPUTS compares the button's decimal text exactly");
+            if (useMouse) console->clickAt(0, 0, Qt::MiddleButton);
+            else console->submitStringText(QString());
+            check(console->inputKind() == "WAIT"
+                      && storage->getGlobalStr1D("RESULTS", 0, eravar::kGlobalScope) == "30000",
+                  "BINPUTS accepts the numeric button as decimal text by mouse or Enter default");
+            if (useMouse) {
+                check(storage->getResult(1) == 3
+                          && storage->getGlobalStr1D("RESULTS", 1, eravar::kGlobalScope) == "30000",
+                      "BINPUTS mouse input writes the mouse button and selection metadata");
+            }
+        }
+    }
+    {
+        EraEngine engine;
+        auto* storage = engine.getVariableStorage();
+        start(engine, {"RESULT = 5", "RESULTS = before", "PRINTBUTTON \"numeric\", 7", "SKIPLOG 1",
+                       "BINPUT 7, 1, 0", "BINPUTS \"skipped\", 1, 1", "SKIPLOG 0", "WAIT"});
+        check(engine.getConsole()->inputKind() == "WAIT" && storage->getResult(0) == 5
+                  && storage->getResult(1) == 7
+                  && storage->getGlobalStr1D("RESULTS", 0, eravar::kGlobalScope) == "before"
+                  && storage->getGlobalStr1D("RESULTS", 1, eravar::kGlobalScope) == "skipped",
+              "CanSkip presence preserves skip and writes defaults to slot 1 with mouse enabled");
+    }
+}
+
 // C# endTimer -> RunEmueraProgram("") does not call MainWindow.updateInputs:
 // a timeout must not consume SETTEXTBOX text at the next INPUT wait.
 static void timedWaitRetainsScriptTextbox() {
@@ -1077,6 +1176,7 @@ int run_input(int argc, char* argv[]) {
     nestedYesNoStringInput();
     scriptWaitInitializesConsoleOnce();
     divButtonWaitAfterBlankLines();
+    buttonInputCompatibility();
     timedWaitRetainsScriptTextbox();
     submittedTextboxClearsBeforeResume();
     submittedTextEchoesBeforeResume();

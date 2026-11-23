@@ -68,6 +68,12 @@ bool inputExpectsString(const QString& kind) {
 bool inputAcceptsAny(const QString& kind) {
     return kind.toUpper() == QLatin1String("INPUTANY");
 }
+bool inputRequiresButton(const QString& kind) {
+    return kind.compare(QLatin1String("BINPUT"), Qt::CaseInsensitive) == 0
+        || kind.compare(QLatin1String("BINPUTS"), Qt::CaseInsensitive) == 0
+        || kind.compare(QLatin1String("ONEBINPUT"), Qt::CaseInsensitive) == 0
+        || kind.compare(QLatin1String("ONEBINPUTS"), Qt::CaseInsensitive) == 0;
+}
 // 当前等待的输入是否为「任意键」型（WAIT/WAITANYKEY/FORCEWAIT/ANYKEY）。
 // 对齐 C# IsWaitingEnterKey：这类等待点击控制台任意位置（或回车）即继续，
 // 不要求按钮/文本框 —— 否则 DQPRINT 结尾的 WAIT 永远等不到输入。
@@ -513,25 +519,39 @@ QString ConsoleBackend::displayLineText(int lineNo) const {
     return QString();
 }
 
-bool ConsoleBackend::hasEnabledButton() const {
-    // BINPUT/BINPUTS follows the current button generation (EE v31fix).
-    // Blank lines and nonbutton text do not end that generation: FLpedia
-    // prints its div buttons before reserving the panel height with NEWLINE.
-    // 1) PRINTBUTTON 后尚未换行的当前行（含挂在当前行上的 div 按钮 ——
-    //    C# 里它们同样是 printBuffer 当前行的部件，BINPUT 必须能看到）
-    for (const QList<ConsoleSegment>* list : {&m_sealed, &m_pendingDiv}) {
-        for (const ConsoleSegment& seg : *list) {
-            if (seg.isButton && seg.enabled && seg.generation == m_lastGeneration) return true;
-        }
+template<class Predicate>
+bool ConsoleBackend::anyEnabledButton(Predicate matches) const {
+    const auto eligible = [&](const ConsoleSegment& seg) {
+        return seg.isButton && seg.enabled && seg.generation == m_lastGeneration && matches(seg);
+    };
+    for (const auto* segments : {&m_sealed, &m_pendingDiv}) {
+        if (std::any_of(segments->cbegin(), segments->cend(), eligible)) return true;
     }
-    // 2) 已提交行（包括被空行隔开的 div 按钮）；历史世代仍不可用。
-    const QList<ConsoleDisplayLine>& lines = m_buffer.lines();
-    for (int i = lines.size() - 1; i >= 0; --i) {
-        for (const ConsoleSegment& seg : lines.at(i).segments) {
-            if (seg.isButton && seg.enabled && seg.generation == m_lastGeneration) return true;
-        }
+    // Blank lines and ordinary text do not invalidate buttons. FLpedia prints
+    // its div buttons before reserving the panel height with NEWLINE.
+    const auto& lines = m_buffer.lines();
+    for (auto it = lines.crbegin(); it != lines.crend(); ++it) {
+        if (std::any_of(it->segments.cbegin(), it->segments.cend(), eligible)) return true;
     }
     return false;
+}
+
+bool ConsoleBackend::hasEnabledButton(bool integersOnly) const {
+    return anyEnabledButton([=](const ConsoleSegment& seg) { return !integersOnly || seg.isInteger; });
+}
+
+bool ConsoleBackend::acceptsInputValue(qint64 value) const {
+    if (!m_waitingInput || !inputRequiresButton(m_inputKind)) return true;
+    return !inputExpectsString(m_inputKind) && anyEnabledButton([=](const ConsoleSegment& seg) {
+        return seg.isInteger && seg.intValue == value;
+    });
+}
+
+bool ConsoleBackend::acceptsInputValue(const QString& value) const {
+    if (!m_waitingInput || !inputRequiresButton(m_inputKind)) return true;
+    return inputExpectsString(m_inputKind) && anyEnabledButton([&](const ConsoleSegment& seg) {
+        return (seg.isInteger ? QString::number(seg.intValue) : seg.strValue) == value;
+    });
 }
 
 QString ConsoleBackend::htmlPrintedStr(int lineNo) const {
@@ -2095,6 +2115,15 @@ void ConsoleBackend::advanceGenerationForInput(const QString& kind, bool lineCha
         return;
     }
 
+    // The runner already found usable buttons in this generation for BINPUT(S).
+    // Keep that generation active, even across a change of input line or type.
+    if (inputRequiresButton(kind)) {
+        m_updatedGeneration = false;
+        if (m_lastGeneration == m_newGeneration) ++m_newGeneration;
+        m_lastButtonIsInput = generationKind == InputGenerationKind::Integer;
+        return;
+    }
+
     if (!m_updatedGeneration && lineChanged) {
         // ボタン無しで次の入力に来たなら強制で世代更新
         if (m_lastGeneration != m_newGeneration) {
@@ -2653,8 +2682,12 @@ void ConsoleBackend::clickBlank(int mouseButton, int qtModifiers) {
     clearTextboxForSubmission();
     emit timedWaitCancelRequested();
     emit mouseButtonClicked(button, KeyMap::emuModifierBits(qtModifiers), QString(), false, true);
-    if (inputExpectsString(m_inputKind))
+    if (inputRequiresButton(m_inputKind)) {
+        if (inputExpectsString(m_inputKind)) submitStringText(QString());
+        else submitIntegerText(QString());
+    } else if (inputExpectsString(m_inputKind)) {
         submitInputString(QString());
+    }
 }
 
 void ConsoleBackend::notifyKeyDown(int qtModifiers) {
@@ -2742,6 +2775,10 @@ void ConsoleBackend::submitIntegerValue(qint64 value, const QString& text) {
                    << QCoreApplication::translate("ViewWarnings", "已提交") << m_inputSubmitted;
         return;
     }
+    if (!acceptsInputValue(value)) {
+        clearTextboxForSubmission();
+        return;
+    }
     qDebug() << "[input] 提交整数" << value << "kind" << m_inputKind;
     m_submittedText = text;
     m_inputSubmitted = true;
@@ -2823,6 +2860,10 @@ void ConsoleBackend::submitInputString(const QString& value) {
         || !(inputExpectsString(m_inputKind) || inputAcceptsAny(m_inputKind))) {
         qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 字符串提交被拒：kind") << m_inputKind
                    << QCoreApplication::translate("ViewWarnings", "等待中") << m_waitingInput << QCoreApplication::translate("ViewWarnings", "已提交") << m_inputSubmitted;
+        return;
+    }
+    if (!acceptsInputValue(value)) {
+        clearTextboxForSubmission();
         return;
     }
     qDebug() << "[input] 提交字符串" << value << "kind" << m_inputKind;

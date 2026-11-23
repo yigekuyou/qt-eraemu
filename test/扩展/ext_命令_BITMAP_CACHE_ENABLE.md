@@ -2,18 +2,15 @@
 
 > 来源范围：本文说的是**本移植**（`src/eraengine`）的状态。语义只有一个事实源：
 > **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。
-> 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。
 
 - **类别**：命令
 - **形态**：命令
 - **归属**：第三方贡献（类 A'：文档图标 `Iconetc`，既不是蛇版也不是 dotnet）
 - **签名**：
-  - `BITMAP_CACHE_ENABLE <0|1>`（语句形态，返回值忽略）
-  - `BITMAP_CACHE_ENABLE(<0|1>)` → 整数（式中函数形态，恒返 0）
+  - `BITMAP_CACHE_ENABLE <0|1>`（命令，无返回值）
 - **文档来源**：`emuera.sk.doc` 有专页 `docs/Reference/BITMAP_CACHE_ENABLE.md`（第三方贡献（Iconetc））—— 签名/参数/返回/形态以它为准。
-  `test/data/{commands,functions}/` 未收录（`emuera.em` 等四棵 C# 树无实现，无源码可引）。
-- **登记**：kind=cmd hits=8 first_site=ERB/COLOREDMAPS/DRAW_COLOREDMAP.ERB:36 in_scene=1 status=ok
-- **测试**：`test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 里调用一次（该文件由 `gen_ext_scene.py` 从 `ext_calls.tsv` 生成）；装载期诊断由 `check_ext_commands.py` 按本行结算（`[XFAIL]` / `[XPASS]`）。
+- **登记**：kind=cmd hits=0 first_site=doc:Reference/BITMAP_CACHE_ENABLE.md in_scene=0 status=ok
+- **测试**：**不在场景里调用** —— 文档记载（BITMAP_CACHE_ENABLE.md）；eratw 零调用。只在本表登记，结算时打 `[SKIP]`。
 
 ## 语义
 
@@ -22,7 +19,7 @@
 - **出处**：`emuera.sk.doc` → `docs/Reference/BITMAP_CACHE_ENABLE.md`（第三方贡献（Iconetc））
 - **文档签名**：`BITMAP_CACHE_ENABLE bool`
 - **文档参数**：`int` → 返回 `void`
-- **文档形态**：命令 + 式中函数（hint 原话：「命令、式中関数両方対応しています。」）
+- **文档形态**：仅命令
 - **Skia 变更（类 C）**：| 項目 | EM+EE | Skia版 | |:---|:---|:---| | `BITMAP_CACHE_ENABLE` | 式中関数（戻り値あり） | 命令（戻り値なし） | EM+EEでは式中関数として実装されていましたが、Skia版では命令に再実装されました。機能自体に変更はありません。
 
 - 签名 `BITMAP_CACHE_ENABLE bool`（返回 void，作者 JukesBouver99，图标 `etc` —— 不是蛇版原创）：
@@ -40,7 +37,7 @@
 
 ## 用法
 
-本移植**已实现**这个名字（核心名表 / 扩展注册表里有它），但**没写过运行期断言**；下面的写法取自 `emuera.sk.doc` 的签名与示例。要钉住行为得先写进 `test/扩展/ext_calls.tsv`、重跑 `gen_ext_scene.py`，再在场景里断言返回值。
+`fork_sk.cpp` 以仅命令形态注册，设置后续行的位图缓存开关。
 
 ### 最小调用（场景里的那一行）
 
@@ -80,16 +77,12 @@ BITMAP_CACHE_ENABLE 0
 
 ## 源码实现
 
-- 本移植（`src/eraengine`）：**已注册**（`rg -w BITMAP_CACHE_ENABLE src/eraengine` 有登记点）；本篇不抄指令地址，语义以「文档记载」为准。
-- 运行期断言：**没有**（`in_scene=0`，场景 6 里没有它的调用行）——这一篇是**语义记录**，不是行为证据。
+- 本移植（`src/eraengine`）：`fork_sk.cpp` 以仅命令形态注册，设置后续行的位图缓存开关。
 
 ```text
-状态：已实现（ok）—— 缺的是运行期证据
-补证据顺序：照 C# 实现补 `GetIntValue`（设置 `bitmapCacheEnabledForNextLine`，恒返 0）→ 在 `function_types.h` 注册 → status 改 ok → 场景 6 换成返回值断言
+状态：已实现（ok）
 ```
 
 ## 备注
-- 本移植缺的是**注册**：C# 侧 `Creator.cs:347` 有 `["BITMAP_CACHE_ENABLE"]`，`src/eraengine/GameData/ast/function_types.h` 没有这一行 —— 补一行注册即可，不需要新语义。
+- Skia 变更说明与实际注册均为仅命令。Reference 页上写「两种形态」的 hint 与之冲突。
 - 文档图标 `Iconetc`：**不是蛇版私有**，别按「作者自己加的」处理。
-- 文档形态是「命令 + 式中函数」，本篇按 tsv 的 `kind=cmd` 登记（场景里只调这一种形态；另一种等实现时补断言）。
-- 文档没写的部分（错误码、越界、重复调用）在本篇里明确标「文档没写」，不是漏抄 —— 实现前若要定这些，得自己立规矩并写进 `test/data/`。

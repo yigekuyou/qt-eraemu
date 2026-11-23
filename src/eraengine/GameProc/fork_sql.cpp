@@ -22,14 +22,6 @@ bool isSeparator(const emuera::extension::Argument& argument)
     return !argument.omitted && !argument.stringLiteral && argument.raw == QLatin1String(",");
 }
 
-int argumentCount(const Call& call)
-{
-    int count = 0;
-    for (const auto& argument : call.arguments)
-        if (!isSeparator(argument)) ++count;
-    return count;
-}
-
 const emuera::extension::Argument& argumentAt(const Call& call, int index)
 {
     int logicalIndex = 0;
@@ -53,21 +45,13 @@ qint64 integerArgument(const Call& call, int index)
 QList<QVariant> parameterArguments(const Call& call)
 {
     QList<QVariant> parameters;
-    int logicalIndex = 0;
-    bool slotEmpty = true;
-    constexpr int firstParameter = 2; // Skip connection name and SQL text.
-    for (const auto& argument : call.arguments) {
-        // Statement separators terminate a slot, including an empty one.
-        // Expression calls already contain an entry for every omitted slot.
-        if (isSeparator(argument)) {
-            if (slotEmpty && logicalIndex++ >= firstParameter)
-                parameters.append(QVariant());
-            slotEmpty = true;
-            continue;
-        }
-        if (logicalIndex++ >= firstParameter)
-            parameters.append(argument.omitted ? QVariant() : argument.value);
-        slotEmpty = false;
+    // Both forms reach the expression handler with one entry per argument slot.
+    // Keep omitted slots as invalid variants for SQL NULL and pass supplied
+    // values through unchanged so the provider can bind them as text.
+    constexpr qsizetype firstParameter = 2;
+    for (qsizetype i = firstParameter; i < call.arguments.size(); ++i) {
+        const auto& argument = call.arguments.at(i);
+        parameters.append(argument.omitted ? QVariant() : argument.value);
     }
     return parameters;
 }
@@ -82,16 +66,18 @@ QList<QVariant> parameterArguments(const Call& call)
 
 void registerConnection(Registrar& registrar)
 {
-    registrar.registerStatement(QStringLiteral("SQL_CONNECT"),
-        [](const Call& call, Runtime& runtime) {
+    // Expression registrations also handle bare statements and write RESULT.
+    registrar.registerExpression(QStringLiteral("SQL_CONNECT"), ValueType::Int, 1, 2,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString name = stringArgument(call, 0);
-            const QString connection = argumentCount(call) > 1
-                ? stringArgument(call, 1) : QStringLiteral(":memory:");
+            const auto connectionArgument = call.arguments.value(1);
+            const QString connection = call.arguments.size() == 1 || connectionArgument.omitted
+                ? QStringLiteral(":memory:") : connectionArgument.value.toString();
             if (!runtime.sql.connect || !runtime.sql.connect(name, connection))
                 requireSql(runtime, {});
-            if (runtime.setResult) runtime.setResult(integer(1), false);
+            out = integer(1);
             return true;
-        });
+        }, {QStringLiteral("ss"), {}});
 
     registrar.registerStatement(QStringLiteral("SQL_CONNECTION_OPEN"),
         [](const Call& call, Runtime& runtime) {
@@ -110,39 +96,40 @@ void registerConnection(Registrar& registrar)
             return true;
         });
 
-    const auto registerSqlCommand = [&registrar](const QString& name, int arity,
-                                                  auto operation) {
+    const auto registerSqlCommand = [&registrar](const QString& name, auto operation) {
         registrar.registerStatement(name,
-            [arity, operation = std::move(operation)](const Call& call, Runtime& runtime) {
+            [operation = std::move(operation)](const Call& call, Runtime& runtime) {
                 if (!operation(runtime, call)) requireSql(runtime, {});
                 if (runtime.setResult) runtime.setResult(integer(1), false);
-                Q_UNUSED(arity);
                 return true;
             });
     };
-    registerSqlCommand(QStringLiteral("SQL_IMPORT_MAP_XML"), 3,
-        [](Runtime& runtime, const Call& call) {
-            return runtime.sql.importMapXml && runtime.sql.importMapXml(
-                stringArgument(call, 0), stringArgument(call, 1), stringArgument(call, 2));
-        });
-    registerSqlCommand(QStringLiteral("SQL_IMPORT_DT_XML"), 4,
+    registrar.registerExpression(QStringLiteral("SQL_IMPORT_MAP_XML"), ValueType::Int, 3, 3,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
+            if (!runtime.sql.importMapXml || !runtime.sql.importMapXml(
+                    stringArgument(call, 0), stringArgument(call, 1), stringArgument(call, 2)))
+                requireSql(runtime, {});
+            out = integer(1);
+            return true;
+        }, {QStringLiteral("sss"), {}});
+    registerSqlCommand(QStringLiteral("SQL_IMPORT_DT_XML"),
         [](Runtime& runtime, const Call& call) {
             return runtime.sql.importDataTableXml && runtime.sql.importDataTableXml(
                 stringArgument(call, 0), stringArgument(call, 1), stringArgument(call, 2),
                 stringArgument(call, 3));
         });
-    registerSqlCommand(QStringLiteral("SQL_EXPORT_MAP_XML"), 3,
+    registerSqlCommand(QStringLiteral("SQL_EXPORT_MAP_XML"),
         [](Runtime& runtime, const Call& call) {
             return runtime.sql.exportMapXml && runtime.sql.exportMapXml(
                 stringArgument(call, 0), stringArgument(call, 1), stringArgument(call, 2));
         });
-    registerSqlCommand(QStringLiteral("SQL_EXPORT_DT_XML"), 4,
+    registerSqlCommand(QStringLiteral("SQL_EXPORT_DT_XML"),
         [](Runtime& runtime, const Call& call) {
             return runtime.sql.exportDataTableXml && runtime.sql.exportDataTableXml(
                 stringArgument(call, 0), stringArgument(call, 1), stringArgument(call, 2),
                 stringArgument(call, 3));
         });
-    registerSqlCommand(QStringLiteral("SQL_IMPORT_XML_CUSTOM"), 5,
+    registerSqlCommand(QStringLiteral("SQL_IMPORT_XML_CUSTOM"),
         [](Runtime& runtime, const Call& call) {
             return runtime.sql.importXmlCustom && runtime.sql.importXmlCustom(
                 stringArgument(call, 0), stringArgument(call, 1), stringArgument(call, 2),
@@ -152,16 +139,16 @@ void registerConnection(Registrar& registrar)
 
 void registerExecution(Registrar& registrar)
 {
-    registrar.registerStatement(QStringLiteral("SQL_EXECUTE_NONQUERY"),
-        [](const Call& call, Runtime& runtime) {
+    registrar.registerExpression(QStringLiteral("SQL_EXECUTE_NONQUERY"), ValueType::Int, 2, 2,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
             if (!runtime.sql.executeNonQuery)
                 throw std::runtime_error("SQL provider is unavailable");
             const qint64 result = runtime.sql.executeNonQuery(
                 stringArgument(call, 0), stringArgument(call, 1));
             if (result < 0) requireSql(runtime, {});
-            if (runtime.setResult) runtime.setResult(integer(result), false);
+            out = integer(result);
             return true;
-        });
+        }, {QStringLiteral("ss"), {}});
 
     const auto scalarInt = [](const Call& call, Runtime& runtime, QVariant& out) {
         if (!runtime.sql.executeScalar)
@@ -207,16 +194,16 @@ void registerExecution(Registrar& registrar)
             return true;
         });
 
-    registrar.registerStatement(QStringLiteral("SQL_P_EXECUTE_NONQUERY"),
-        [](const Call& call, Runtime& runtime) {
+    registrar.registerExpression(QStringLiteral("SQL_P_EXECUTE_NONQUERY"), ValueType::Int, 2, -1,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
             if (!runtime.sql.executeParamNonQuery)
                 throw std::runtime_error("SQL provider is unavailable");
             const qint64 result = runtime.sql.executeParamNonQuery(
                 stringArgument(call, 0), stringArgument(call, 1), parameterArguments(call));
             if (result < 0) requireSql(runtime, {});
-            if (runtime.setResult) runtime.setResult(integer(result), false);
+            out = integer(result);
             return true;
-        });
+        }, {QStringLiteral("ss"), {}});
     registrar.registerExpression(QStringLiteral("SQL_P_EXECUTE_READER"), ValueType::Int, 2, -1,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             if (!runtime.sql.executeParamReader)
@@ -311,13 +298,13 @@ void registerReader(Registrar& registrar)
             return true;
         });
 
-    registrar.registerStatement(QStringLiteral("SQL_READER_CLOSE"),
-        [](const Call& call, Runtime& runtime) {
+    registrar.registerExpression(QStringLiteral("SQL_READER_CLOSE"), ValueType::Int, 1, 1,
+        [](const Call& call, Runtime& runtime, QVariant& out) {
             if (!runtime.sql.readerClose || !runtime.sql.readerClose(int(integerArgument(call, 0))))
                 requireSql(runtime, {});
-            if (runtime.setResult) runtime.setResult(integer(1), false);
+            out = integer(1);
             return true;
-        });
+        }, {QStringLiteral("i"), {}});
 }
 }
 

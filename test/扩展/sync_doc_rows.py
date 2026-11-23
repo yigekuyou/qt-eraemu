@@ -16,7 +16,7 @@
 
 `status` 的判据是「`src/eraengine` `src/eraqt` 里存在 `"NAME"` 字面量」，但**排除
 只在 `GameData/ast/csharp_identifier_names.h` 出现的名字** —— 那张表是 C# 声明名清单，
-端口登记它只为解析期不报「未识别的指令」，不是实现（`BITMAP_CACHE_ENABLE` 就是这样）。
+该表里的单独命中只表示兼容名。`BITMAP_CACHE_ENABLE` 的实现登记在 `fork_sk.cpp`。
 
 只追加、不改既有行：已有的 43 行（eratw 调用点 + SQL 手写行）原样保留，顺序也不动，
 追加部分按名字排序 —— 这样 `--check` 才能逐字节比对。

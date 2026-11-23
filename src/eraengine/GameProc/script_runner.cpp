@@ -1921,49 +1921,60 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         advance();
         return ExecState::WaitInput;
     }
-    // ---- BINPUT / BINPUTS（EE v31fix）----
-    //   実行時点でボタン化されている値のみを受け付ける INPUT(S)。ボタンが
-    //   一つも無い状態なら、デフォルト値があれば**入力待ちをせずに**
-    //   RESULT(S) にデフォルト値を入れる（缺省值も無ければエラー）。
-    //   有按钮时退化为普通 INPUT/INPUTS 等待（按钮值白名单校验暂不强制）。
+    // BINPUT(S) waits for values on eligible buttons. With no eligible button,
+    // it returns the supplied default immediately or reports a script error.
     case RunnerInstruction::BINPUT:
     case RunnerInstruction::BINPUTS:
     case RunnerInstruction::ONEBINPUT:
     case RunnerInstruction::ONEBINPUTS: {
-        const bool isStr = (name == QLatin1String("BINPUTS")
-                            || name == QLatin1String("ONEBINPUTS"));
-        // ONEBINPUT/ONEBINPUTS：BINPUT 系的「单字符输入」版（C# OneInput：
-        // 输入框只接受首字符、按键即提交）。引擎侧等待/缺省/按钮白名单语义与
-        // BINPUT 完全相同；「只取首字符」是输入控件的约束（QML 输入栏），
-        // 这里不做截断 —— 与 C# 一致（C# 也在控件层限定）。
-        const bool anyButton = m_buttonAvailable && m_buttonAvailable();
-        // 需要输入值的等待 -> 清掉 SKIPLOG 跳过状态（C# NeedValue -> break -> MesSkip=false）
-        if (m_engine) m_engine->setMesSkip(false);
-        if (anyButton) {
+        const bool isStr = line.runnerInstruction == RunnerInstruction::BINPUTS
+            || line.runnerInstruction == RunnerInstruction::ONEBINPUTS;
+        const auto args = inputArgs(line);
+        const auto hasArg = [&args](qsizetype index) {
+            return index < args.size() && !args.at(index).omitted;
+        };
+        QVariant defaultValue;
+        if (hasArg(0)) {
+            const auto& operand = args.at(0);
+            if (isStr) {
+                defaultValue = operand.ast
+                    ? stringText(evaluateLoadedOperand(getEvaluator(), operand, m_storage,
+                                                       baseData(), m_currentScopeId))
+                    : operand.raw;
+                if (m_state->getExecState() == ExecState::Error) return ExecState::Error;
+            } else {
+                qint64 value = 0;
+                if (!evalInt(operand.ast, operand.raw, value)) return ExecState::Error;
+                defaultValue = value;
+            }
+        }
+        qint64 mouse = 0;
+        if (hasArg(1)) {
+            const auto& operand = args.at(1);
+            if (!evalInt(operand.ast, operand.raw, mouse)) return ExecState::Error;
+        }
+        // As with INPUT(S), the third argument enables skip by its presence.
+        const bool skipping = hasArg(2) && defaultValue.isValid() && m_engine && m_engine->mesSkip();
+        // The provider commits the pending print line before testing availability.
+        const bool anyButton = m_buttonAvailable && m_buttonAvailable(!isStr);
+        if (!skipping && anyButton) {
+            m_waitDefault = defaultValue;
+            m_waitMouseInput = mouse != 0;
+            if (m_engine) m_engine->setMesSkip(false);
             advance();
             return ExecState::WaitInput;
         }
-        if (line.arguments.isEmpty()) {
-            // 无按钮、无缺省值：按 EE 输入族桩的容错语义**留痕跳过**，不报错
-            // （组15 断言 `BINPUT`/`BINPUTS` 裸执行不报错）。
-            qCDebug(eraTrace) << "[ee-input]" << name
-                              << "无按钮且无缺省值，跳过。行:" << line.position.toString();
-            advance();
-            return ExecState::Continue;
+        if (!defaultValue.isValid()) {
+            m_state->setErrorState();
+            reportError(QStringLiteral("%1 has no selectable buttons and no default value").arg(name));
+            return ExecState::Error;
         }
-        const Operand& def = line.arguments.first();
+        const int resultIndex = skipping && mouse != 0 ? 1 : 0;
         if (isStr) {
-            const QString v = def.ast
-                ? stringText(getEvaluator().evaluate(*def.ast, m_storage, baseData(), m_currentScopeId))
-                : (def.isString ? def.raw
-                                : stringText(evaluateLoadedOperand(getEvaluator(), def, m_storage, baseData(), m_currentScopeId)));
-            if (m_storage) m_storage->setGlobalStr1D(QStringLiteral("RESULTS"), 0, v, eravar::kGlobalScope);
+            m_storage->setGlobalStr1D(QStringLiteral("RESULTS"), resultIndex,
+                                      defaultValue.toString(), eravar::kGlobalScope);
         } else {
-            qint64 v = 0;
-            if (def.ast) v = getEvaluator().evaluate(*def.ast, m_storage, baseData(), m_currentScopeId).toLongLong();
-            else if (def.isString) v = def.raw.toLongLong();
-            else v = evaluateLoadedOperand(getEvaluator(), def, m_storage, baseData(), m_currentScopeId).toLongLong();
-            if (m_storage) m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, v);
+            m_storage->setResult(resultIndex, defaultValue.toLongLong());
         }
         advance();
         return ExecState::Continue;

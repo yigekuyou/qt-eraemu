@@ -44,7 +44,7 @@ void ExtensionCatalog::install(ExtensionRegistry& registry, ExtensionAstAdapter&
     registerSqlExtensions(publicRegistry);
     forkxml::registerBasicXmlExtensions(publicRegistry);
     forkdt::registerBasicDataTableExtensions(publicRegistry);
-    publicRegistry.registerStub(QStringLiteral("CALLSHARP"));
+    registerCallSharpExtension(registry, context);
     context.audio.soundPipelines = runtime.audio.soundPipelines;
 
     ExtensionRegistry legacy(ast);

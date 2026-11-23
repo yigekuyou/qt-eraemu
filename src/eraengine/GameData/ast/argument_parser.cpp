@@ -75,6 +75,11 @@ void ArgumentParser::build(LogicalLine& line) {
     arg.kind = classifyInstructionKind(upper.toStdString(), mn, mx);
     arg.minArgs = mn;
     arg.maxArgs = mx;
+    if (upper == QLatin1String("CALLSHARP") && line.isError && !line.errMes().isEmpty()) {
+        arg.typeOk = false;
+        arg.typeError = line.errMes();
+        return;
+    }
 
     // TIMES 的实数倍率直接存入命令 AST；后续类型回填重建参数时复用数值。
     if (arg.kind == ArgKind::Times) {

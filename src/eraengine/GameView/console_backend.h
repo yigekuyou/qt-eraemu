@@ -448,8 +448,10 @@ public:
     Q_INVOKABLE QString lineText(int lineNo) const;
     // Qt 移植的 GETDISPLAYLINE 保留逻辑行索引；C# 参考实现按物理行下标取值。
     [[nodiscard]] QString displayLineText(int lineNo) const;
-    // BINPUT/BINPUTS：是否存在「当前屏幕刚打印的」可点击按钮（尾部按钮块 + 当前行）。
-    [[nodiscard]] bool hasEnabledButton() const;
+    // Buttons in the current generation, including divs and the pending print line.
+    [[nodiscard]] bool hasEnabledButton(bool integersOnly = false) const;
+    [[nodiscard]] bool acceptsInputValue(qint64 value) const;
+    [[nodiscard]] bool acceptsInputValue(const QString& value) const;
     // HTML_GETPRINTEDSTR：已提交逻辑行回读；HTML_POPPRINTINGSTR：取出未提交打印缓冲。
     Q_INVOKABLE QString htmlPrintedStr(int lineNo) const;
     Q_INVOKABLE QString htmlPopPrintingStr();
@@ -673,6 +675,7 @@ private:
     // C# Print(str); PrintFlush(false), before the resumed script can print.
     void sealInputAccountingLine(const QString& text);
     void submitIntegerValue(qint64 value, const QString& text);
+    template<class Predicate> bool anyEnabledButton(Predicate matches) const;
     void clearTextboxForSubmission();
     // 取值等待回显；WAIT/ANYKEY 和 INPUTMOUSEKEY 不回显。
     [[nodiscard]] bool inputAccountingLineNeeded() const;

@@ -34,11 +34,7 @@
 ;
 ; 判定口径：期望值取自 docs/Reference/SQL_*.md 的 API 正文与「結果」块。
 ;   · ERB 陷阱（本例刻意避开）：`#DIM` 紧跟 @标签；变量名不用 i/j/count/data/P/Q/S/X
-;     （均被引擎预占）；`%…%` 里不能套 `{}`（`%{X}%` 原样输出）；语句形命令
-;     （SQL_CONNECT / SQL_EXECUTE_NONQUERY / SQL_READER_CLOSE / import/export）
-;     **不能**写成 `FUNC(...)` 当表达式用（装载期 `表达式无法归约`），
-;     函数形（SCALAR_* / READER_READ / GET_* / ISNULL / ESCAPE / P_SCALAR_*）
-;     **不能**裸写成命令；
+;     （均被引擎预占）；`%…%` 里不能套 `{}`（`%{X}%` 原样输出）。
 ;   · 文档没规定的返回值/顺序，条目标注「本移植口径」，值取实跑输出；
 ;   · 文档**有**规定但本移植不符的（SQL_CONNECTION_OPEN 的 WAL/NORMAL、导出 XML 内容
 ;     无法在 ERB 内读回、失败调用不置 RESULT）
@@ -62,8 +58,6 @@
 ;   · DDL 的「影响行数」：QSQLITE 的 numRowsAffected 走 sqlite3_changes()，CREATE TABLE 不会
 ;     清零，所以 CREATE TABLE 紧跟一条 INSERT 之后会返回那条 INSERT 的行数（实测 1）；
 ;     本场景因此不断言 DDL 的返回值，只断言「建好空表（SELECT COUNT(*) = 0）」；
-;   · 命令/式双重形态：文档 `!!! hint` 写「命令、式中関数両方対応」，本移植按注册表
-;     分成语句与表达式两半，写错形态装载期就告警（见缺口表）。
 @EXAMPLE_EXT_SCENE_10
 #DIM FAILS
 #DIM E10RID
@@ -432,6 +426,33 @@ FAILS += RESULT
 CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT v FROM ext_cust"), "value", "v 取**子节点** child 的文本 = value"
 FAILS += RESULT
 CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(k) || '/' || typeof(v) FROM ext_cust"), "text/text", "自定义导入的所有列型都是 TEXT"
+FAILS += RESULT
+
+; 同一 SQL 方法支持命令和式中函数。单独赋值取返回值时保留 RESULT。
+RESULT = 719
+E10N = SQL_CONNECT("e10db", ,)
+CALL ASSERT_TRUE, E10N == 1 && RESULT == 719, "式中 SQL_CONNECT 支持省略连接串并保留 RESULT"
+FAILS += RESULT
+RESULT = 719
+E10N = SQL_EXECUTE_NONQUERY("e10db", "UPDATE users SET age = 99 WHERE name = 'Bob'")
+CALL ASSERT_TRUE, E10N == 1 && RESULT == 719, "式中 SQL_EXECUTE_NONQUERY 返回影响行数并保留 RESULT"
+FAILS += RESULT
+E10N = SQL_P_EXECUTE_NONQUERY("e10db", "UPDATE users SET age = 100 WHERE name = 'Bob'")
+CALL ASSERT_EQ, E10N, 1, "式中 SQL_P_EXECUTE_NONQUERY 支持零个绑定值"
+FAILS += RESULT
+E10N = SQL_P_EXECUTE_NONQUERY("e10db", "INSERT INTO param_slots VALUES (@0, @1, @2, @3, @4, @5)", "fun", , 42, 3.75, "", ,)
+CALL ASSERT_EQ, E10N, 1, "式中 SQL_P_EXECUTE_NONQUERY 支持中间与末尾省略位"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(b) || '/' || quote(c) || '/' || quote(d) || '/' || quote(e) || '/' || typeof(f) FROM param_slots WHERE a = 'fun'"), "null/'42'/'3.75'/''/null", "两种形态的 SQL 绑定语义一致"
+FAILS += RESULT
+E10N = SQL_IMPORT_MAP_XML("e10db", "expr_cfg", "plugins/ext_map.xml")
+CALL ASSERT_EQ, E10N, 1, "式中 SQL_IMPORT_MAP_XML 返回 1"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT v FROM expr_cfg WHERE k = 'seed'"), "value", "式中 SQL_IMPORT_MAP_XML 写入实际数据"
+FAILS += RESULT
+E10RID = SQL_EXECUTE_READER("e10db", "SELECT 1")
+E10N = SQL_READER_CLOSE(E10RID)
+CALL ASSERT_EQ, E10N, 1, "式中 SQL_READER_CLOSE 关闭游标后返回 1"
 FAILS += RESULT
 
 ; 收尾：断开所有连接（内存库随之消失）

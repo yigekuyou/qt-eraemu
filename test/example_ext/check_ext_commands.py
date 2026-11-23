@@ -22,14 +22,14 @@ import sys
 SCENES = 12
 
 
-def doc_gate(here):
+def doc_gate(here, cli):
     """sk_examples 的诊断一对一复现闸门（含 parse warn）。"""
     script = os.path.join(here, os.pardir, "扩展", "run_sk_examples.py")
     if not os.path.exists(script):
         return None
     root = os.path.dirname(os.path.dirname(here))
     return subprocess.run(
-        [sys.executable, script, "--check", "--repeat", "1"],
+        [sys.executable, script, "--check", "--repeat", "1", "--cli", os.path.abspath(cli)],
         capture_output=True, text=True, cwd=root,
     )
 
@@ -83,13 +83,14 @@ def main():
         return 1
 
     if not args.no_doc_gate:
-        gate = doc_gate(here)
+        gate = doc_gate(here, args.cli)
         if gate is not None and gate.returncode != 0:
             print(gate.stdout[-4000:], end="")
             print("\n文档示例没有一对一复现（见上）。")
             return 1
 
-    print("[PASS] example_ext 场景通过；sk_examples 诊断逐条复现")
+    detail = "；sk_examples 诊断逐条复现" if not args.no_doc_gate else ""
+    print("[PASS] example_ext 场景通过" + detail)
     return 0
 
 

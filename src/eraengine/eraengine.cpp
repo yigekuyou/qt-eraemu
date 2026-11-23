@@ -212,9 +212,10 @@ EraEngine::EraEngine(QObject *parent)
 		m_systemStateMachine.setScriptRunner(&m_scriptRunner);
         m_systemStateMachine.setPacingEnabled(true);
 		m_scriptRunner.setSystemStateMachine(&m_systemStateMachine);
-		// BINPUT/BINPUTS：无按钮时直接取缺省值（EE v31fix）
-		m_scriptRunner.setButtonAvailableProvider([this]() -> bool {
-			return m_console.hasEnabledButton();
+		// BINPUT(S) must also see inline buttons on the pending print line.
+		m_scriptRunner.setButtonAvailableProvider([this](bool integersOnly) {
+			if (!m_console.currentLineEmpty()) m_console.newline();
+			return m_console.hasEnabledButton(integersOnly);
 		});
 		// 实时/限时输入：AWAIT / INPUTMOUSEKEY 超时 / TONEINPUT 超时 用 QTimer 驱动
 		m_systemStateMachine.setTimer([this](int ms, std::function<void()> cb) {
@@ -444,7 +445,7 @@ EraEngine::EraEngine(QObject *parent)
 		// ---- EM/Emuera.NET fork 族（MAP_/ENUM*/XML_/DT_）服务 ----
 		// 这些 .NET 扩展要的是「引擎内省（名字表）/ 文件系统 / 游戏目录」，
 		// 引擎在这里一次性注入（惰性 provider，装载后才有内容）。
-		//（CALLSHARP 保持桩 —— 跨平台宿主不实现本机插件装载，见 fork_extension.cpp）
+		// CALLSHARP calls methods registered explicitly by the C++ host.
 		extCtx.enumFunctionNames = [this]() -> QStringList {
 			// ENUMFUNC*：非事件函数名（保原样大小写）—— 对齐 C# NoneventKeys
 			QStringList out;
@@ -2289,7 +2290,7 @@ void EraEngine::runSystem()
 
 void EraEngine::provideInput(qint64 value)
 {
-        if (isLoadingScripts()) return;
+        if (isLoadingScripts() || !m_console.acceptsInputValue(value)) return;
 		// 输入交付即离开标题：收起 QML 标准标题界面（无标题时是空操作）
 		setDefaultTitleVisible(false);
 		// C# 语义：整数取值输入写 RESULT；任意键等待只恢复。不拦「非分支值」：
@@ -2305,7 +2306,7 @@ void EraEngine::provideInput(qint64 value)
 }
 void EraEngine::provideInputString(const QString& value)
 {
-        if (isLoadingScripts()) return;
+        if (isLoadingScripts() || !m_console.acceptsInputValue(value)) return;
 		// 字符串输入：写入 RESULTS（局部字符串槽）后继续
 		qDebug() << "[input] provideInputString" << value;
 		// 同上：正文回显实际字符串，再恢复脚本。

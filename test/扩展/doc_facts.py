@@ -57,7 +57,7 @@ DOC_SEM = {
 - 前提：先用 `SQL_CONNECT` / `SQL_CONNECTION_OPEN` 连上，否则报错。〔SQL_EXECUTE.md §注意〕
 - `sql` 是**原样交给 SQLite 的文本** —— 引擎不解析、不改写；要绑参数必须换
   `SQL_P_EXECUTE_*` 系（`@0,@1…`），否则就是自己拼串。〔SQL_EXECUTE.md §注意〕
-- 文档没说这条命令能不能当式中函数：hint 写「命令、式中関数両方対応」。
+- 文档明确支持命令和式中函数两种形态。〔SQL_EXECUTE.md §ヒント〕
 """,
     "SQL_P_EXECUTE_NONQUERY": """
 - 签名 `int SQL_P_EXECUTE_NONQUERY dbName, sql(, param0, param1, …)`：参数化的非查询，

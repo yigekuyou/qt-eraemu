@@ -12,12 +12,12 @@
     name     标识符
     page     出处页（docs/Reference/<page>.md，页内 `# 标题` 就是名字族）
     icon     文档给这名字打的来源图标（SK / EM / EE / dotnet / Emuera / eramaker …）
-    forms    形态，取自该页 `!!! hint` 的原话：both / cmd / func / -（未说明）
+    forms    形态，取自该页提示或 Skia 变更说明：both / cmd / func / -（未说明）
     args     参数列（原样，反引号去掉）
     returns  返回列（原样）
     sig      `{ #language-erbapi }` 块里属于这个名字的签名行，多条用 ` ; ` 连接
     example  该页 `!!! example` 块的落盘路径（sk_examples/<NAME>.erb），没有则为空
-    used     1 = ext_commands.tsv 里有（eratw 真在用）；0 = 只有文档记载
+    used     1 = ext_commands.tsv 里有 eratw 诊断记录；0 = 无诊断记录
     skia     该页 `!!! skia` 变更块压成一行（空 = 文档没写 Skia 改了什么）
     hint     该页 hint 原话（截断）
 
@@ -82,11 +82,11 @@ RE_HINT_FUNC = ("式中関数として", "すべて式中関数")
 def forms_from(text):
     """从一段文档原话里读出形态。更具体的「…のみ」优先于笼统的「両方対応」。"""
     flat = re.sub(r"\s+", " ", text)
-    if "式中関数としては呼び出せ" in flat:      # 「…としては呼び出せません」是否定
+    if re.search(r"式中関数としては(?:呼び出せ|使用でき)ません", flat):
         return "cmd"
     if "式中関数のみ" in flat or "式中関数としては" in flat:
         return "func"
-    if "命令構文のみ" in flat or "命令のみ" in flat:
+    if "命令構文のみ" in flat or "命令のみ" in flat or "命令としてのみ" in flat:
         return "cmd"
     if "両方対応" in flat or "両方に対応" in flat:
         return "both"
@@ -248,6 +248,15 @@ def parse_page(path, page, wanted):
                 if m and m.group(1) in sigs:
                     sigs[m.group(1)].append(re.sub(r"\s+", " ", s))
 
+    # Skia 改了什么（类 C：语义变化）
+    skia = ""
+    for kind, quote, body in blocks:
+        if kind != "skia":
+            continue
+        flat = " ".join(l.strip() for l in body if l.strip())
+        skia = re.sub(r"\s+", " ", flat)[:300]
+        break
+
     # 形态：先看 hint 原话，再看正文（文档把「命令構文のみ対応」「式中関数として
     # 使用できます」这类话放在 warning / 段落里，不一定有 hint 块）。
     hint = ""
@@ -258,6 +267,9 @@ def parse_page(path, page, wanted):
         break
     def page_forms(name):
         """这个名字的形态证据：hint（先看点了名的那句）→ 含名字的块正文 → 返回值。"""
+        # Skia 变更表与源码都明确只注册命令，优先于本页互相矛盾的 hint。
+        if name == "BITMAP_CACHE_ENABLE" and "Skia版では命令に再実装" in skia:
+            return "cmd"
         if hint:
             probe = hint
             if name in hint:
@@ -276,18 +288,9 @@ def parse_page(path, page, wanted):
             if got:
                 return got
         # 最后一层：返回值列说 `なし`/`void` 的只可能是命令
-        if rows[name]["returns"] in ("なし", "void", ""):
+        if rows[name]["returns"].rstrip("⁰¹²³⁴⁵⁶⁷⁸⁹") in ("なし", "void", ""):
             return "cmd"
         return "-"
-
-    # Skia 改了什么（类 C：语义变化）
-    skia = ""
-    for kind, quote, body in blocks:
-        if kind != "skia":
-            continue
-        flat = " ".join(l.strip() for l in body if l.strip())
-        skia = re.sub(r"\s+", " ", flat)[:300]
-        break
 
     # 示例：页里第一个 example 块的 erb 代码；没有 example 块就往回退到页里
     # 第一个 ```erb fence（TINPUTNF 的「典型的な用途」就是这么写的）。
@@ -304,6 +307,16 @@ def parse_page(path, page, wanted):
             if chunk:
                 example = chunk
                 break
+
+    if page == "DT_SERIALIZATION":
+        # DATA 是本移植的保留名。沿用已提交的往返示例别名与行号。
+        rename = {
+            "#DIMS data": "#DIMS dataXml",
+            "data '= DT_TOXML(\"db\", schema)": "dataXml '= DT_TOXML(\"db\", schema)",
+            'DT_FROMXML "db", schema, data': 'DT_FROMXML "db", schema, dataXml',
+        }
+        example = [line.replace(line.strip(), rename[line.strip()], 1)
+                   if line.strip() in rename else line for line in example]
 
     for name in rows:
         rows[name]["sig"] = " ; ".join(sigs[name])
@@ -344,7 +357,7 @@ def render_tsv(found, used):
     lines.append("#   python3 test/扩展/extract_sk_docs.py          # 重新提取")
     lines.append("#   python3 test/扩展/extract_sk_docs.py --check  # 只核对")
     lines.append("# 列：name / page / icon(文档的来源图标) / forms(both|cmd|func|-) / args / returns")
-    lines.append("#     / sig(erbapi 签名行) / example(sk_examples/ 下的落盘文件) / used(1=eratw 真在用)")
+    lines.append("#     / sig(erbapi 签名行) / example(sk_examples/ 下的落盘文件) / used(1=有 eratw 诊断记录)")
     lines.append("#     / skia(文档写明的 Skia 变更，类 C) / hint(该页 hint 原话)")
     lines.append("\t".join(HEADER))
     for name in sorted(found):
@@ -362,7 +375,7 @@ def render_tsv(found, used):
             row["skia"] or "",
             row["hint"] or "",
         ]
-        lines.append("\t".join(c.replace("\t", " ") for c in cells))
+        lines.append("\t".join(c.replace("\t", " ") for c in cells).rstrip("\t"))
     return "\n".join(lines) + "\n"
 
 
@@ -429,7 +442,8 @@ def main():
     if os.path.exists(args.out):
         with io.open(args.out, encoding="utf-8") as fh:
             old = fh.read()
-    if old != tsv:
+    if old is None or [line.rstrip("\t") for line in old.splitlines()] != [
+            line.rstrip("\t") for line in tsv.splitlines()]:
         drift.append(os.path.basename(args.out))
     for fn, text in files.items():
         p = os.path.join(args.examples, fn)

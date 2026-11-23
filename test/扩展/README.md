@@ -40,7 +40,7 @@ sk_docs.tsv + sk_examples/*.erb                  ← 256 个名字的机读事�
         │  doc_facts.py                            散文：手写转录（每条带出处）
         │  sync_doc_rows.py                        文档有、eratw 零调用的名字补成登记行
         ▼
-ext_commands.tsv  ──┬→ gen_ext_docs.py  → 384 篇 ext_{命令|式中函数}_<NAME>.md
+ext_commands.tsv  ──┬→ gen_ext_docs.py  → 389 篇 ext_{命令|式中函数}_<NAME>.md
 ext_calls.tsv     ──┘   gen_ext_scene.py → ../example_ext/ERB/06_ERATW_COMMANDS.ERB
                                               │
 sk_examples/*.erb ──→ run_sk_examples.py ──┬→ test/data/扩展/sk_examples_status.tsv
@@ -51,7 +51,7 @@ sk_examples/*.erb ──→ run_sk_examples.py ──┬→ test/data/扩展/sk_
                     check_ext_commands.py ←──┘  场景 + 一对一复现两道闸门
 ```
 
-生成器与提取器都带 `--check`（只核对不写盘），五道闸门都在 `test_unified --only example_ext` 里：
+生成器与提取器都带 `--check`（只核对不写盘）。场景与文档资料分别有以下检查：
 
 | 闸门 | 钉住什么 | 漂了会怎样 |
 |---|---|---|
@@ -97,7 +97,7 @@ python3 test/扩展/collect_commands.py \
   `extract_sk_docs.py` 现在把 `docs/Reference/README.md` 里**所有**带扩展图标的名字都提取进来
   （`SK`/`EM`/`EE`/`dotnet`/`etc` = 252 个），`sync_doc_rows.py` 再把「有文档、表里还没有」的
   名字补成登记行：`hits=0`、`in_scene=0`、`status` 按端口有没有这个名字写成 `ok` 或
-  `xfail: 未实现`。逐名文档因此从 44 篇长到 **384 篇** —— `MAP_` / `XML_` / `DT_` / `AUDIO_`
+  `xfail: 未实现`。逐名文档因此从 44 篇长到 **389 篇** —— `MAP_` / `XML_` / `DT_` / `AUDIO_`
   这些「文档有、eratw 不用」的族，全部有自己的一篇了，不再是「缺口报告里的一个名字」。
 
 结算：
@@ -108,14 +108,15 @@ python3 test/扩展/collect_commands.py \
 - `status=ok` → 装载期不许再报；
 - 装载期冒出的名字不在表里 → 判失败（场景多写了一条，或收集脚本没跑过）。
 
-**当前结算（复测 2026-11-23，HEAD 4c2eef19）：256 个名字 → xfail 20、ok 236
-（xfail 里 8 个来自 eratw 的真实调用、12 个来自文档登记）。按 `ext_commands.tsv`
-登记的形态逐名探测，33 个名字缺至少一种形态：20 个整体未实现；13 个只实现了
-其中一种（`BINPUT`/`BINPUTS`/`BITMAP_CACHE_ENABLE`/`BREAKBUTTON`/`CALLSHARP`/
-`INPUTANY`/`QUIT_AND_RESTART`/`SQL_CONNECT`/`SQL_EXECUTE_NONQUERY`/
-`SQL_IMPORT_MAP_XML`/`SQL_P_EXECUTE_NONQUERY`/`SQL_READER_CLOSE`/`UPDATECHECK`）。
-零参函数的有/无括号引用不等价（`GETDOINGFUNCTION`、`ISPLAYINGBGM` 的 `%NAME%`
-仍不认），逐条见 `场景缺口_*.tsv`；逐名文档 384 篇。**
+**登记表共 256 个名字，236 个 `ok`，20 个 `xfail`。** 本次校正了 13 个名字的形态：
+
+- 仅命令：`BINPUT`、`BINPUTS`、`BITMAP_CACHE_ENABLE`、`BREAKBUTTON`、`CALLSHARP`、
+  `INPUTANY`、`QUIT_AND_RESTART`、`UPDATECHECK`。其中 `BINPUT` / `BINPUTS` 可不带参数，
+  `BREAKBUTTON` / `INPUTANY` / `QUIT_AND_RESTART` / `UPDATECHECK` 是零参命令。
+- 命令和式中函数均可：`SQL_CONNECT`、`SQL_EXECUTE_NONQUERY`、`SQL_IMPORT_MAP_XML`、
+  `SQL_P_EXECUTE_NONQUERY`、`SQL_READER_CLOSE`。命令把结果写入 `RESULT`，式中函数直接产生整数值。
+
+其他实测限制见 `场景缺口_*.tsv`。零参式中函数的有括号调用和无括号变量引用仍需区别处理。
 
 ## 文档缺口：已经没有单独的缺口报告
 
@@ -138,20 +139,16 @@ A 类 67 个（文档有 / 端口无 / 记录无）、B 类 146 个（文档有 
 ```bash
 python3 test/扩展/extract_sk_docs.py     # 文档 → sk_docs.tsv + sk_examples/（252 个扩展名字全量）
 python3 test/扩展/sync_doc_rows.py       # sk_docs.tsv → ext_commands.tsv 的 doc: 行
-python3 test/扩展/gen_ext_docs.py        # tsv → 384 篇逐名文档
+python3 test/扩展/gen_ext_docs.py        # tsv → 389 篇逐名文档
 ```
 
-三者的 `--check` 都在 `check_ext_commands.py` 里（见下面闸门表），任何一环没重跑都直接红。
+三条命令都支持 `--check`。`check_ext_commands.py` 执行场景与文档示例基线核对。
 
 ## 场景 6 是生成的
 
 `test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 不手写：`ext_calls.tsv` 一行一次调用
-（`name / form / group / call / note`），`gen_ext_scene.py` 渲染。三件事因此变成编译期错误而不是
-运行期意外：
-
-- `in_scene=1` 的名字在 `ext_calls.tsv` 里没有调用行 → 拒绝生成；
-- `in_scene=0` 的名字却登记了调用 → 拒绝生成（写进去会中断脚本）；
-- `kind=cmd+func` 的名字只登记了一种形态 → 拒绝生成。
+（`name / form / group / call / note`），`gen_ext_scene.py` 按记录的调用形态渲染。
+`ext_commands.tsv` 是独立的资料表。同一个名字有两种形态时，场景可以只覆盖其一。
 
 ```bash
 python3 test/扩展/gen_ext_scene.py          # 写 ../example_ext/ERB/06_ERATW_COMMANDS.ERB
@@ -160,7 +157,7 @@ python3 test/扩展/gen_ext_scene.py --check  # 只核对
 
 ## 逐名文档：`ext_{命令|式中函数}_{名称}.md`
 
-每个 tsv 名字一篇（`kind=cmd+func` 的两篇），共 384 篇。结构照
+每个 tsv 名字一篇（`kind=cmd+func` 的两篇），共 389 篇。结构照
 `test/data/{commands,functions}` 的篇目，**语义只来自文档，不来自 eratw 调用点**：
 
 ```markdown
@@ -178,7 +175,7 @@ python3 test/扩展/gen_ext_scene.py --check  # 只核对
   开关配对、帧循环），真实片段一律注明 `文件:行`。生成器强制每篇至少有一段上下文示例。
 
 ```bash
-python3 test/扩展/gen_ext_docs.py          # 写出 384 篇
+python3 test/扩展/gen_ext_docs.py          # 写出 389 篇
 python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs 同步
 ```
 
@@ -223,15 +220,14 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
    `qol_*` 一条都跑不起来），浮点三件随 Float 类型一起做；
 4. 每实现一个就把 `ext_commands.tsv` 的 `status` 改 `ok`，场景 6 那行换成真断言。
 
-## `in_scene=0` 的 5 个为什么调不动（不是降级，是这一行发不出诊断）
+## `in_scene=0` 的登记与 `CALLSHARP` 宿主方法
 
-| 名字 | 原因 |
-|---|---|
-| `TEXT_BGC_OFF`、`ENABLE_INPUT_MACRO`、`DISABLE_INPUT_MACRO` | 真实目录里是**裸写无实参**，装载期报的是 `无法解析的行`，写进场景会让脚本停在那一行 |
-| `ModelSet`、`Chat` | 缺的是 `CALLSHARP` 的**方法调用语法**（名字本身有桩），写 `CALLSHARP ModelSet("x")` 会在运行期抛「未定义的函数」 |
+`TEXT_BGC_OFF` 支持裸写的零参命令。`ENABLE_INPUT_MACRO`、`DISABLE_INPUT_MACRO` 的裸写仍有装载缺口。
 
-这五个在 `emuera.sk.doc` 里也查不到（`ModelSet`/`Chat` 是 `plugins/ChatCallSharp.dll` 的方法，
-不是引擎名），所以 `sk_docs.tsv` 里它们的 `page` 是 `-`。
+`CALLSHARP 方法名(实参…)` 使用命令语法。可信 C++ 宿主可在脚本执行前用 `registerCallSharpMethod`
+向当前引擎实例注册回调。本移植不加载托管 DLL。执行时找不到对应方法会报告带源码位置的运行期错误。
+`ModelSet`、`Chat` 仍因缺少宿主提供者而标记 `xfail`。它们是原 `ChatCallSharp.dll` 的方法，
+`sk_docs.tsv` 的 `page` 是 `-`。`ext_commands.tsv` 的 `kind=func` 与命中数保留历史诊断口径。
 
 ## 三条写法约束（踩过的坑）
 
@@ -292,7 +288,7 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 | 驱动 | `test_unified` 的 `scenes` 子任务，逐场景输入 `i N` | `test_unified` 的 `example_ext` 子任务 → `check_ext_commands.py`，输入一次 `0` |
 | CSV | 完整角色/常量夹具 | 只有 `GameBase.csv` + `_default.config` |
 | 装载期诊断 | 3 条登记在案（`CLEAR` / `TRYCCJUMP` 相关） | 41 条 `[XFAIL]`，逐条对照 tsv |
-| 逐名文档 | 无（语义在 `test/data/{commands,functions}/`） | 384 篇，由 tsv + `sk_docs.tsv` 渲染并当夹具核对 |
+| 逐名文档 | 无（语义在 `test/data/{commands,functions}/`） | 389 篇，由 tsv + `sk_docs.tsv` 渲染并当夹具核对 |
 | 断言口径 | `ASSERT_EQ`/`ASSERT_SEQ`/`ASSERT_TRUE` + `TEST_SUMMARY` | 同 |
 
 扩展**语义**的出处是 [`test/data/扩展/`](../data/扩展/)（`空位.md` 排优先级、

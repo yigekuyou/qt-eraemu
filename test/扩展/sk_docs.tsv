@@ -2,7 +2,7 @@
 #   python3 test/扩展/extract_sk_docs.py          # 重新提取
 #   python3 test/扩展/extract_sk_docs.py --check  # 只核对
 # 列：name / page / icon(文档的来源图标) / forms(both|cmd|func|-) / args / returns
-#     / sig(erbapi 签名行) / example(sk_examples/ 下的落盘文件) / used(1=eratw 真在用)
+#     / sig(erbapi 签名行) / example(sk_examples/ 下的落盘文件) / used(1=有 eratw 诊断记录)
 #     / skia(文档写明的 Skia 变更，类 C) / hint(该页 hint 原话)
 #name	page	icon	forms	args	returns	sig	example	used	skia	hint
 ACOS	MATH_EXTENSION	SK	func	int/float	int/float（同型）	int/float ACOS value	sk_examples/ACOS.erb	0		基本数学関数は命令・式中関数両方対応。三角関数・端数処理は式中関数のみ（式内で使用）。
@@ -17,15 +17,15 @@ AUDIO_DUCK	AUDIO_DUCK	SK	-	string, string, int(, int, int)	int	AUDIO_DUCK Source
 AUDIO_PLAY	AUDIO_PLAY	SK	-	string, string, int, int, int(, int, int, int, int, int, int, real)	int	AUDIO_PLAY MediaFile, Bus, Volume, Loop, FadeMs(, Priority, MaxInstances, Flags, CrossfadeFrom, CrossfadeMs, PreservePitch, Rate)		0		- ハンドルは 1 以上・単調増加・セッション内で再利用しない。0 は拒否。 - `Bus` は `bgm` / `se` / `voice`。`voice` は `audio.bus` が必要。`master` は不可。 - `Flags`: bit0=`AUDIO_FLAG_STEAL_NONE`(1)、bit1=
 AUDIO_QUERY	AUDIO_QUERY	SK	-	int, int	int	AUDIO_QUERY Handle, Field		0		- `Field`: STATE=0 / POS=1 / DUR=2 / RATE=3 / VOLUME=4 / EFFECTIVE_VOLUME=5 / PRIORITY=6 / STOLEN_BY=7 / PITCH_PRESERVED=8 / LATENCY=9 / BUS=10 / LOOP=11。 - `ST
 BGMCONTROL	SOUNDCONTROL	SK	func	int{, int, int}	int	int BGMCONTROL action {, speed, preservePitch}	sk_examples/BGMCONTROL.erb	1		すべて式中関数として使用します。 変速機能は SoundTouch ライブラリを使用しています。
-BINPUT	BINPUT	EE	func	(int, int, int)	int	BINPUT (defaultValue, AllowClick, CanSkip)		0		命令なので式中関数としては使用できません
-BINPUTS	BINPUT	EE	func	(string, int, int)	string	BINPUTS (defaultValue, AllowClick, CanSkip)		0		命令なので式中関数としては使用できません
+BINPUT	BINPUT	EE	cmd	(int, int, int)	int	BINPUT (defaultValue, AllowClick, CanSkip)		0		命令なので式中関数としては使用できません
+BINPUTS	BINPUT	EE	cmd	(string, int, int)	string	BINPUTS (defaultValue, AllowClick, CanSkip)		0		命令なので式中関数としては使用できません
 BITGET	BITARRAY	SK	both	ref int[], int	int	int BITGET arrayRef, idxID	sk_examples/BITGET.erb	0		命令、式中関数両方対応しています。
 BITINDEXOFFIRST	BITARRAY	SK	both	ref int[](, int)	int	int BITINDEXOFFIRST arrayRef{, val}	sk_examples/BITINDEXOFFIRST.erb	0		命令、式中関数両方対応しています。
-BITMAP_CACHE_ENABLE	BITMAP_CACHE_ENABLE	etc	both	int	void	BITMAP_CACHE_ENABLE bool		1	| 項目 | EM+EE | Skia版 | |:---|:---|:---| | `BITMAP_CACHE_ENABLE` | 式中関数（戻り値あり） | 命令（戻り値なし） | EM+EEでは式中関数として実装されていましたが、Skia版では命令に再実装されました。機能自体に変更はありません。	命令、式中関数両方対応しています。
+BITMAP_CACHE_ENABLE	BITMAP_CACHE_ENABLE	etc	cmd	int	void	BITMAP_CACHE_ENABLE bool		0	| 項目 | EM+EE | Skia版 | |:---|:---|:---| | `BITMAP_CACHE_ENABLE` | 式中関数（戻り値あり） | 命令（戻り値なし） | EM+EEでは式中関数として実装されていましたが、Skia版では命令に再実装されました。機能自体に変更はありません。	命令、式中関数両方対応しています。
 BITSET	BITARRAY	SK	both	ref int[], int(, int, int)	int	int BITSET arrayRef, idxID{, val, length}	sk_examples/BITSET.erb	0		命令、式中関数両方対応しています。
 BITTOGGLE	BITARRAY	SK	both	ref int[], int	int	int BITTOGGLE arrayRef, idxID	sk_examples/BITTOGGLE.erb	0		命令、式中関数両方対応しています。
-BREAKBUTTON	BREAKBUTTON	EE	func	()	無	BREAKBUTTON		0		命令なので式中関数としては使用できません。 引数はありません。
-CALLSHARP	CALLSHARP	etc	-	functionName	void¹	CALLSHARP funcName		0		
+BREAKBUTTON	BREAKBUTTON	EE	cmd	()	無	BREAKBUTTON		0		命令なので式中関数としては使用できません。 引数はありません。
+CALLSHARP	CALLSHARP	etc	cmd	functionName	void¹	CALLSHARP funcName		0
 CALLSTR	CALLSTR	SK	cmd	stringVariable	void¹	CALLSTR stringVariable	sk_examples/CALLSTR.erb	0		命令構文のみ対応しています。
 CEIL	MATH_EXTENSION	SK	func	int/float	int/float（同型）	int/float CEIL value	sk_examples/CEIL.erb	0		基本数学関数は命令・式中関数両方対応。三角関数・端数処理は式中関数のみ（式内で使用）。
 CLEARBGIMAGE	BACKGROUND	etc	cmd	なし	なし	CLEARBGIMAGE		0		
@@ -101,7 +101,7 @@ GETMEMORYUSAGE	-	-	-			-		0
 GETMETH	GETMETH	etc	both	string(, int, argument...)	int	int GETMETH functionName(, defaultValue, argument...)		0		命令、式中関数両方対応しています。
 GETMETHF	GETMETH	SK	both	string(, float, argument...)	float	float GETMETHF functionName(, defaultValue, argument...)		0		命令、式中関数両方対応しています。
 GETMETHS	GETMETH	etc	both	string(, string, argument...)	string	-		0		命令、式中関数両方対応しています。
-GETPLATFORM	GETPLATFORM	SK	func	なし	int	int GETPLATFORM	sk_examples/GETPLATFORM.erb	1		ERBスクリプトでプラットフォームごとの条件分岐が可能になります。 例えば、モバイル環境でのみ特定の処理をスキップする場合に使用します。
+GETPLATFORM	GETPLATFORM	SK	func	なし	int	int GETPLATFORM	sk_examples/GETPLATFORM.erb	0		ERBスクリプトでプラットフォームごとの条件分岐が可能になります。 例えば、モバイル環境でのみ特定の処理をスキップする場合に使用します。
 GETSOUNDORBGMINFO	SOUNDCONTROL	SK	func	int{, int}	int	int GETSOUNDORBGMINFO channelId {, infoType}	sk_examples/GETSOUNDORBGMINFO.erb	1		すべて式中関数として使用します。 変速機能は SoundTouch ライブラリを使用しています。
 GETTEXTBOX	TEXTBOX	EE	both	なし	string	string GETTEXTBOX		0		命令、式中関数両方対応しています。
 GETVAR	GETSETVAR	EM	both	string	int	int GETVAR varName	sk_examples/GETVAR.erb	0		命令、式中関数両方対応しています。
@@ -129,7 +129,7 @@ HTML_PRINT_ISLAND_CLEAR	HTML_PRINT_ISLAND	dotnet	cmd	string	なし	-		0		命令�
 HTML_STRINGLEN	HTML_STRINGLEN	EM	both	string(, int)	int	int HTML_STRINGLEN html(, returnPixel)	sk_examples/HTML_STRINGLEN.erb	0		命令、式中関数両方対応しています。
 HTML_STRINGLINES	HTML_STRINGLINES	EM	both	string, int	int	int HTML_STRINGLINES html, width	sk_examples/HTML_STRINGLINES.erb	0		命令、式中関数両方対応しています。
 HTML_SUBSTRING	HTML_SUBSTRING	EM	both	string, int	string	int HTML_SUBSTRING html, width	sk_examples/HTML_SUBSTRING.erb	0		命令、式中関数両方対応しています。
-INPUTANY	INPUTANY	EE	func	無し	int / string	INPUTANY	sk_examples/INPUTANY.erb	0		命令なので式中関数としては使用できません
+INPUTANY	INPUTANY	EE	cmd	無し	int / string	INPUTANY	sk_examples/INPUTANY.erb	0		命令なので式中関数としては使用できません
 ISDEFINED	ISDEFINED	EM	both	string	int	int ISDEFINED macroName	sk_examples/ISDEFINED.erb	0		命令、式中関数両方対応しています。
 ISPLAYINGBGM	SOUNDCONTROL	SK	func	なし	int	int ISPLAYINGBGM	sk_examples/ISPLAYINGBGM.erb	0		すべて式中関数として使用します。 変速機能は SoundTouch ライブラリを使用しています。
 ISPLAYINGSOUND	SOUNDCONTROL	SK	func	{int}	int	int ISPLAYINGSOUND {channelId}	sk_examples/ISPLAYINGSOUND.erb	0		すべて式中関数として使用します。 変速機能は SoundTouch ライブラリを使用しています。
@@ -168,11 +168,11 @@ PRINTN	-	-	-			-		0
 PRINTSN	-	-	-			-		0		
 PRINTVN	-	-	-			-		0		
 PRINT_IMG	PRINT_IMG	Emuera	cmd	string	なし	PRINT_IMG spriteName ; PRINT_IMG spriteName, width, height, ypos ; PRINT_IMG spriteName, spriteNameBack, width, height, ypos ; PRINT_IMG spriteName, spriteNameBack, colorMatrix, width, height, ypos		0		命令のみ対応しています。
-QUIT_AND_RESTART	QUIT_AND_RESTART	EE	func	void	void	QUIT_AND_RESTART		0		命令なので式中関数としては使用できません
+QUIT_AND_RESTART	QUIT_AND_RESTART	EE	cmd	void	void	QUIT_AND_RESTART		0		命令なので式中関数としては使用できません
 REGEXPMATCH	REGEXPMATCH	EM	both	string, string(, int)	int	-	sk_examples/REGEXPMATCH.erb	0		命令、式中関数両方対応しています。
 REMOVEBGIMAGE	BACKGROUND	etc	cmd	string	なし	REMOVEBGIMAGE resourceName		0		
 RESUMETEXTBOX	TEXTBOX	EM	both	なし	1	-		0		命令、式中関数両方対応しています。
-ROUND	MATH_EXTENSION	SK	func	int/float	int/float（同型）	int/float ROUND value	sk_examples/ROUND.erb	1		基本数学関数は命令・式中関数両方対応。三角関数・端数処理は式中関数のみ（式内で使用）。
+ROUND	MATH_EXTENSION	SK	func	int/float	int/float（同型）	int/float ROUND value	sk_examples/ROUND.erb	0		基本数学関数は命令・式中関数両方対応。三角関数・端数処理は式中関数のみ（式内で使用）。
 SAVEDATA	SAVEDATA	Emuera	cmd	int, string	なし	SAVEDATA saveID, saveInfo ; SAVEDATA 14, STR:0 ; SAVEDATA 15, RESULTS:0 + " " + @"{DAY+1}日目"		0		命令のみ対応しています。
 SAVETEXT	SAVETEXT	Emuera	both	string, int(, int, int)	int	int SAVETEXT text, fileNo(, forceSavdir, forceUTF8) ; int SAVETEXT text, filePath ; SAVETEXT "Hello", 0 ; SAVETEXT "設定データ", "plugins/config.json" ; SAVETEXT "ログ", "log/output.txt"		0		命令、式中関数両方対応しています。
 SEQUENCEINPUT	SEQUENCEINPUT	SK	both	string	integer	int SEQUENCEINPUT inputString		1		命令、式中関数両方対応しています。
@@ -190,37 +190,37 @@ SKIPLOG	SKIPLOG	EE	cmd	int	void	SKIPLOG bool		0		命令としてのみ使用可�
 SOUNDCONTROL	SOUNDCONTROL	SK	func	int, int{, int, int}	int	int SOUNDCONTROL channelId, action {, speed, preservePitch}	sk_examples/SOUNDCONTROL.erb	0		すべて式中関数として使用します。 変速機能は SoundTouch ライブラリを使用しています。
 SPRITECREATEFROMFILE	SPRITECREATEFROMFILE	SK	both	string, string(, int, int, int, int)	int	int SPRITECREATEFROMFILE spriteName, filePath(, x, y, width, height)	sk_examples/SPRITECREATEFROMFILE.erb	0		命令、式中関数両方対応しています。
 SPRITEDISPOSEALL	SPRITEDISPOSEALL	EE	both	int	int	int SPRITEDISPOSEALL, containCsvSprite	sk_examples/SPRITEDISPOSEALL.erb	0		命令、式中関数両方対応しています。
-SQL_CONNECT	SQL_CONNECT	SK	both	string(, string)	int	int SQL_CONNECT dbName(, connectionString)	sk_examples/SQL_CONNECT.erb	1		命令、式中関数両方対応しています。
+SQL_CONNECT	SQL_CONNECT	SK	both	string(, string)	int	int SQL_CONNECT dbName(, connectionString)	sk_examples/SQL_CONNECT.erb	0		命令、式中関数両方対応しています。
 SQL_CONNECTION_OPEN	SQL_CONNECT	dotnet	both	string	int	int SQL_CONNECTION_OPEN name	sk_examples/SQL_CONNECTION_OPEN.erb	0		命令、式中関数両方対応しています。
 SQL_DISCONNECT	SQL_CONNECT	SK	both	string	int	int SQL_DISCONNECT dbName	sk_examples/SQL_DISCONNECT.erb	0		命令、式中関数両方対応しています。
 SQL_ESCAPE	SQL_PARAM	SK	both	string	string	str SQL_ESCAPE str	sk_examples/SQL_ESCAPE.erb	0		命令、式中関数両方対応しています。
-SQL_EXECUTE_NONQUERY	SQL_EXECUTE	dotnet	both	string, string	int	int SQL_EXECUTE_NONQUERY dbName, sql	sk_examples/SQL_EXECUTE_NONQUERY.erb	1		命令、式中関数両方対応しています。
-SQL_EXECUTE_READER	SQL_EXECUTE	dotnet	both	string, string	int	int SQL_EXECUTE_READER dbName, sql	sk_examples/SQL_EXECUTE_READER.erb	1		命令、式中関数両方対応しています。
+SQL_EXECUTE_NONQUERY	SQL_EXECUTE	dotnet	both	string, string	int	int SQL_EXECUTE_NONQUERY dbName, sql	sk_examples/SQL_EXECUTE_NONQUERY.erb	0		命令、式中関数両方対応しています。
+SQL_EXECUTE_READER	SQL_EXECUTE	dotnet	both	string, string	int	int SQL_EXECUTE_READER dbName, sql	sk_examples/SQL_EXECUTE_READER.erb	0		命令、式中関数両方対応しています。
 SQL_EXECUTE_SCALAR_FLOAT	SQL_EXECUTE	SK	both	string, string	float	float SQL_EXECUTE_SCALAR_FLOAT dbName, sql	sk_examples/SQL_EXECUTE_SCALAR_FLOAT.erb	0		命令、式中関数両方対応しています。
 SQL_EXECUTE_SCALAR_LONG	SQL_EXECUTE	dotnet	both	string, string	int	int SQL_EXECUTE_SCALAR_LONG dbName, sql	sk_examples/SQL_EXECUTE_SCALAR_LONG.erb	0		命令、式中関数両方対応しています。
-SQL_EXECUTE_SCALAR_STRING	SQL_EXECUTE	dotnet	both	string, string	string	str SQL_EXECUTE_SCALAR_STRING dbName, sql	sk_examples/SQL_EXECUTE_SCALAR_STRING.erb	1		命令、式中関数両方対応しています。
+SQL_EXECUTE_SCALAR_STRING	SQL_EXECUTE	dotnet	both	string, string	string	str SQL_EXECUTE_SCALAR_STRING dbName, sql	sk_examples/SQL_EXECUTE_SCALAR_STRING.erb	0		命令、式中関数両方対応しています。
 SQL_EXPORT_DT_XML	SQL_XML	SK	both	string, string, string, string	int	int SQL_EXPORT_DT_XML dbName, tableName, schemaPath, dataPath	sk_examples/SQL_EXPORT_DT_XML.erb	0		命令、式中関数両方対応しています。
 SQL_EXPORT_MAP_XML	SQL_XML	SK	both	string, string, string	int	int SQL_EXPORT_MAP_XML dbName, tableName, filePath	sk_examples/SQL_EXPORT_MAP_XML.erb	0		命令、式中関数両方対応しています。
 SQL_IMPORT_DT_XML	SQL_XML	SK	both	string, string, string, string	int	int SQL_IMPORT_DT_XML dbName, tableName, schemaPath, dataPath	sk_examples/SQL_IMPORT_DT_XML.erb	0		命令、式中関数両方対応しています。
-SQL_IMPORT_MAP_XML	SQL_XML	SK	both	string, string, string	int	int SQL_IMPORT_MAP_XML dbName, tableName, filePath	sk_examples/SQL_IMPORT_MAP_XML.erb	1		命令、式中関数両方対応しています。
+SQL_IMPORT_MAP_XML	SQL_XML	SK	both	string, string, string	int	int SQL_IMPORT_MAP_XML dbName, tableName, filePath	sk_examples/SQL_IMPORT_MAP_XML.erb	0		命令、式中関数両方対応しています。
 SQL_IMPORT_XML_CUSTOM	SQL_XML	SK	both	string, string, string, string, string	int	int SQL_IMPORT_XML_CUSTOM dbName, tableName, filePath, rowXPath, columnMappings	sk_examples/SQL_IMPORT_XML_CUSTOM.erb	0		命令、式中関数両方対応しています。
-SQL_P_EXECUTE_NONQUERY	SQL_PARAM	SK	both	string, string(, string...)	int	int SQL_P_EXECUTE_NONQUERY dbName, sql(, param0, param1, ...)	sk_examples/SQL_P_EXECUTE_NONQUERY.erb	1		命令、式中関数両方対応しています。
-SQL_P_EXECUTE_READER	SQL_PARAM	SK	both	string, string(, string...)	int	int SQL_P_EXECUTE_READER dbName, sql(, param0, param1, ...)	sk_examples/SQL_P_EXECUTE_READER.erb	1		命令、式中関数両方対応しています。
+SQL_P_EXECUTE_NONQUERY	SQL_PARAM	SK	both	string, string(, string...)	int	int SQL_P_EXECUTE_NONQUERY dbName, sql(, param0, param1, ...)	sk_examples/SQL_P_EXECUTE_NONQUERY.erb	0		命令、式中関数両方対応しています。
+SQL_P_EXECUTE_READER	SQL_PARAM	SK	both	string, string(, string...)	int	int SQL_P_EXECUTE_READER dbName, sql(, param0, param1, ...)	sk_examples/SQL_P_EXECUTE_READER.erb	0		命令、式中関数両方対応しています。
 SQL_P_EXECUTE_SCALAR_FLOAT	SQL_PARAM	SK	both	string, string(, string...)	float	float SQL_P_EXECUTE_SCALAR_FLOAT dbName, sql(, param0, param1, ...)	sk_examples/SQL_P_EXECUTE_SCALAR_FLOAT.erb	0		命令、式中関数両方対応しています。
-SQL_P_EXECUTE_SCALAR_LONG	SQL_PARAM	SK	both	string, string(, string...)	int	int SQL_P_EXECUTE_SCALAR_LONG dbName, sql(, param0, param1, ...)	sk_examples/SQL_P_EXECUTE_SCALAR_LONG.erb	1		命令、式中関数両方対応しています。
-SQL_P_EXECUTE_SCALAR_STRING	SQL_PARAM	SK	both	string, string(, string...)	string	str SQL_P_EXECUTE_SCALAR_STRING dbName, sql(, param0, param1, ...)	sk_examples/SQL_P_EXECUTE_SCALAR_STRING.erb	1		命令、式中関数両方対応しています。
-SQL_READER_CLOSE	SQL_READER	dotnet	both	int	int	int SQL_READER_CLOSE readerId	sk_examples/SQL_READER_CLOSE.erb	1		命令、式中関数両方対応しています。
+SQL_P_EXECUTE_SCALAR_LONG	SQL_PARAM	SK	both	string, string(, string...)	int	int SQL_P_EXECUTE_SCALAR_LONG dbName, sql(, param0, param1, ...)	sk_examples/SQL_P_EXECUTE_SCALAR_LONG.erb	0		命令、式中関数両方対応しています。
+SQL_P_EXECUTE_SCALAR_STRING	SQL_PARAM	SK	both	string, string(, string...)	string	str SQL_P_EXECUTE_SCALAR_STRING dbName, sql(, param0, param1, ...)	sk_examples/SQL_P_EXECUTE_SCALAR_STRING.erb	0		命令、式中関数両方対応しています。
+SQL_READER_CLOSE	SQL_READER	dotnet	both	int	int	int SQL_READER_CLOSE readerId	sk_examples/SQL_READER_CLOSE.erb	0		命令、式中関数両方対応しています。
 SQL_READER_GET_FLOAT	SQL_READER	SK	both	int, int	float	float SQL_READER_GET_FLOAT readerId, columnIndex	sk_examples/SQL_READER_GET_FLOAT.erb	0		命令、式中関数両方対応しています。
-SQL_READER_GET_LONG	SQL_READER	dotnet	both	int, int	int	int SQL_READER_GET_LONG readerId, columnIndex	sk_examples/SQL_READER_GET_LONG.erb	1		命令、式中関数両方対応しています。
-SQL_READER_GET_STRING	SQL_READER	dotnet	both	int, int	string	str SQL_READER_GET_STRING readerId, columnIndex	sk_examples/SQL_READER_GET_STRING.erb	1		命令、式中関数両方対応しています。
-SQL_READER_ISNULL	SQL_READER	dotnet	both	int, int	int	int SQL_READER_ISNULL readerId, columnIndex	sk_examples/SQL_READER_ISNULL.erb	1		命令、式中関数両方対応しています。
-SQL_READER_READ	SQL_READER	dotnet	both	int	int	int SQL_READER_READ readerId	sk_examples/SQL_READER_READ.erb	1		命令、式中関数両方対応しています。
+SQL_READER_GET_LONG	SQL_READER	dotnet	both	int, int	int	int SQL_READER_GET_LONG readerId, columnIndex	sk_examples/SQL_READER_GET_LONG.erb	0		命令、式中関数両方対応しています。
+SQL_READER_GET_STRING	SQL_READER	dotnet	both	int, int	string	str SQL_READER_GET_STRING readerId, columnIndex	sk_examples/SQL_READER_GET_STRING.erb	0		命令、式中関数両方対応しています。
+SQL_READER_ISNULL	SQL_READER	dotnet	both	int, int	int	int SQL_READER_ISNULL readerId, columnIndex	sk_examples/SQL_READER_ISNULL.erb	0		命令、式中関数両方対応しています。
+SQL_READER_READ	SQL_READER	dotnet	both	int	int	int SQL_READER_READ readerId	sk_examples/SQL_READER_READ.erb	0		命令、式中関数両方対応しています。
 STOPBGM	STOPBGM	EE	cmd	void	void	STOPBGM		0		命令としてのみ使用可能
 STOPSOUND	STOPSOUND	EE	cmd	void	void	STOPSOUND		0		命令としてのみ使用可能
 STRICT_FONT_FALLBACK	STRICT_FONT_FALLBACK	SK	both	int	void	STRICT_FONT_FALLBACK value	sk_examples/STRICT_FONT_FALLBACK.erb	0		命令、式中関数両方対応しています。
 TAN	MATH_EXTENSION	SK	func	int/float	int/float（同型）	int/float TAN angle	sk_examples/TAN.erb	0		基本数学関数は命令・式中関数両方対応。三角関数・端数処理は式中関数のみ（式内で使用）。
-TEXT_BGC_OFF	TEXT_BGC	SK	cmd	なし	void	TEXT_BGC_OFF	sk_examples/TEXT_BGC_OFF.erb	1		
-TEXT_BGC_ON	TEXT_BGC	SK	cmd	int, int, int, int	void	TEXT_BGC_ON R, G, B, Alpha%	sk_examples/TEXT_BGC_ON.erb	1		
+TEXT_BGC_OFF	TEXT_BGC	SK	cmd	なし	void	TEXT_BGC_OFF	sk_examples/TEXT_BGC_OFF.erb	0
+TEXT_BGC_ON	TEXT_BGC	SK	cmd	int, int, int, int	void	TEXT_BGC_ON R, G, B, Alpha%	sk_examples/TEXT_BGC_ON.erb	0
 TINPUTNF	TINPUTNF	Emuera	cmd	int, int(, int, string, int)	int	TINPUTNF timeLimit, defaultValue(, displayTimeRemain, timeOverMessage, allowClick)		1		命令のみ対応しています。
 TINPUTSNF	TINPUTNF	Emuera	cmd	int, int(, int, string, int)	string	TINPUTSNF timeLimit, defaultValue(, displayTimeRemain, timeOverMessage, allowClick)		1		命令のみ対応しています。
 TOFLOAT	TOINT	SK	both	string	float	float TOFLOAT string	sk_examples/TOFLOAT.erb	0		命令、式中関数両方対応しています。
@@ -235,11 +235,11 @@ TRYCALLSTR	CALLSTR	SK	cmd	stringVariable	void¹	TRYCALLSTR stringVariable	sk_exa
 TRYCCALLSTR	CALLSTR	SK	cmd	stringVariable	void¹	TRYCCALLSTR stringVariable	sk_examples/TRYCCALLSTR.erb	0		命令構文のみ対応しています。
 TRYCJUMPSTR	CALLSTR	SK	cmd	stringVariable	void¹	TRYCJUMPSTR stringVariable	sk_examples/TRYCJUMPSTR.erb	0		命令構文のみ対応しています。
 TRYJUMPSTR	CALLSTR	SK	cmd	stringVariable	void¹	TRYJUMPSTR stringVariable	sk_examples/TRYJUMPSTR.erb	0		命令構文のみ対応しています。
-UNCHECKED_ADD	UNCHECKED	SK	-	int, int	int	int UNCHECKED_ADD a, b	sk_examples/UNCHECKED_ADD.erb	1		
-UNCHECKED_MUL	UNCHECKED	SK	-	int, int	int	int UNCHECKED_MUL a, b	sk_examples/UNCHECKED_MUL.erb	1		
+UNCHECKED_ADD	UNCHECKED	SK	-	int, int	int	int UNCHECKED_ADD a, b	sk_examples/UNCHECKED_ADD.erb	0
+UNCHECKED_MUL	UNCHECKED	SK	-	int, int	int	int UNCHECKED_MUL a, b	sk_examples/UNCHECKED_MUL.erb	0
 UNCHECKED_NEG	UNCHECKED	SK	-	int	int	int UNCHECKED_NEG a	sk_examples/UNCHECKED_NEG.erb	0		
 UNCHECKED_SUB	UNCHECKED	SK	-	int, int	int	int UNCHECKED_SUB a, b	sk_examples/UNCHECKED_SUB.erb	0		
-UPDATECHECK	UPDATECHECK	EE	-	void	int	UPDATECHECK	sk_examples/UPDATECHECK.erb	0		命令としてのみ使用可能
+UPDATECHECK	UPDATECHECK	EE	cmd	void	int	UPDATECHECK	sk_examples/UPDATECHECK.erb	0		命令としてのみ使用可能
 VARI	VAR	dotnet	cmd	string(, int)	なし	VARI variableName = intValue ; VARI variableName(, arraySize) ; VARI ANSWER = 42 ; VARI INTEGER, 3		0		命令のみ対応しています。
 VARS	VAR	dotnet	cmd	string(, int)	なし	VARS variableName = strValue ; VARS variableName(, arraySize) ; VARS QUESTION = "生命、宇宙、そして万物についての究極の疑問の答え"		0		命令のみ対応しています。
 VARSETEX	VARSETEX	EM	both	string, any(, int, int, int)	1	-	sk_examples/VARSETEX.erb	0		命令、式中関数両方対応しています。

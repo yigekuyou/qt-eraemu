@@ -312,6 +312,11 @@ SPRITECREATEFROMFILE	4	parse error	6	1	未定义的函数 SPRITECREATEFROMFILE
 SPRITECREATEFROMFILE	5	parse warn	8	1	PRINT_IMG 需要字符串表达式，实得 Int (PRINT_IMG my_img)
 SPRITECREATEFROMFILE	6	parse warn	14	5	未识别的指令: SPRITECREATEFROMFILE
 SPRITECREATEFROMFILE	7	era.error	6	1	未定义的函数 SPRITECREATEFROMFILE
+SQL_EXPORT_DT_XML	1	era.error	8	1	表达式 Function(SQL_IMPORT_MAP_XML, Literal("mydb"), Literal("config"), Literal("data/config_map.xml"))：Cannot read XML file:
+SQL_EXPORT_MAP_XML	1	era.error	8	1	表达式 Function(SQL_IMPORT_MAP_XML, Literal("mydb"), Literal("config"), Literal("data/config_map.xml"))：Cannot read XML file:
+SQL_IMPORT_DT_XML	1	era.error	8	1	表达式 Function(SQL_IMPORT_MAP_XML, Literal("mydb"), Literal("config"), Literal("data/config_map.xml"))：Cannot read XML file:
+SQL_IMPORT_MAP_XML	1	era.error	8	1	表达式 Function(SQL_IMPORT_MAP_XML, Literal("mydb"), Literal("config"), Literal("data/config_map.xml"))：Cannot read XML file:
+SQL_IMPORT_XML_CUSTOM	1	era.error	8	1	表达式 Function(SQL_IMPORT_MAP_XML, Literal("mydb"), Literal("config"), Literal("data/config_map.xml"))：Cannot read XML file:
 TAN	1	parse warn	10	1	函数声明之外使用了 # 行 (#DIMF rad = 0.7853981633974483)：变量 rad 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
 TAN	2	parse error	11	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/TAN.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
 TAN	3	parse error	12	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/TAN.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略

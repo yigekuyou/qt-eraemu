@@ -157,6 +157,63 @@ QStringList splitTopLevelComma(const QString& text) {
     return out;
 }
 
+// SP_CALLCSHARP reads a literal target up to the first unescaped delimiter.
+QString parseCallSharpOperands(LogicalLine& line, const QString& text, const AstResolver& resolve) {
+    int nameEnd = 0;
+    while (nameEnd < text.size()) {
+        const QChar c = text.at(nameEnd);
+        if (c == ',' || c == '(' || c == '[' || c == ';') break;
+        if (c == '\\' && nameEnd + 1 < text.size()) ++nameEnd;
+        ++nameEnd;
+    }
+    Operand target;
+    if (!decodeStringLiteral(QStringView(text).left(nameEnd), target.raw))
+        return QStringLiteral("CALLSHARP method name ends with an incomplete escape");
+    target.raw = target.raw.trimmed();
+    if (target.raw.isEmpty()) return QStringLiteral("CALLSHARP requires a method name");
+    target.isString = true;
+    line.arguments.append(std::move(target));
+
+    QString rest = stripLineComment(text.mid(nameEnd)).trimmed();
+    if (rest.startsWith('[')) {
+        const int end = StrFormParser::findTopLevel(rest, ']', 1, -1);
+        if (end < 0) return QStringLiteral("CALLSHARP missing closing ']'");
+        // The bracket suffix is parsed for compatibility and never evaluated by CALLSHARP.
+        for (const QString& subName : splitTopLevelComma(rest.mid(1, end - 1).trimmed())) {
+            if (subName.isEmpty() || (resolve && !resolve(subName)))
+                return QStringLiteral("CALLSHARP invalid expression in bracket suffix");
+        }
+        rest = rest.mid(end + 1).trimmed();
+        if (!rest.isEmpty() && !rest.startsWith('('))
+            return QStringLiteral("CALLSHARP expected '(' after bracket suffix");
+    }
+
+    QString args;
+    if (rest.startsWith('(')) {
+        const int end = StrFormParser::findTopLevel(rest, ')', 1, -1);
+        if (end < 0) return QStringLiteral("CALLSHARP missing closing ')'");
+        if (end + 1 != rest.size()) return QStringLiteral("CALLSHARP unexpected text after ')'");
+        args = rest.mid(1, end - 1);
+    } else if (rest.startsWith(',')) {
+        args = rest.mid(1);
+    }
+
+    for (const QString& arg : splitTopLevelComma(args.trimmed())) {
+        Operand operand(arg);
+        if (arg.isEmpty()) {
+            operand.omitted = true;
+        } else if (wholeQuoted(arg)) {
+            parseQuotedOperand(operand, arg);
+        } else if (resolve) {
+            operand.ast = resolve(arg);
+        }
+        if (resolve && !operand.omitted && !operand.ast)
+            return QStringLiteral("CALLSHARP invalid argument expression: %1").arg(arg);
+        line.arguments.append(std::move(operand));
+    }
+    return {};
+}
+
 // 顶层 '=' 的位置（-1 = 无）；用于剥离形参默认值
 int topLevelEquals(const QString& text) {
     return StrFormParser::findTopLevel(text, '=', 0, -1);
@@ -1129,6 +1186,18 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         Operand form(text);
         if (resolve) form.ast = parseForm(text, resolve);
         line.arguments.append(form);
+        return finalized(std::move(line), diagnostics);
+    }
+
+    if (line.functionName == QLatin1String("CALLSHARP")) {
+        const QString error = parseCallSharpOperands(line, raw.trimmed().mid(first.text.length()), resolve);
+        if (!error.isEmpty()) {
+            line.isError = true;
+            line.mutableErrMes() = error;
+            if (diagnostics)
+                diagnostics->addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+                    position.filename, position.lineNumber, position.column, 0, error);
+        }
         return finalized(std::move(line), diagnostics);
     }
 

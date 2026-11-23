@@ -87,13 +87,13 @@ bool ExtensionDispatcher::runStatement(const QString& upperName, const LogicalLi
     }
 
     // ③ 式中函数裸写（**方法与函数同表**）：C# 里 `DT_ROW_ADD "t", …` 这种
-    //    语句形态就是调用该函数并丢弃返回值；这里按语句执行（实参 AST 已归约）。
+    //    语句形态调用同一实现，并按返回类型写入结果变量。
     const ExtensionRegistry::ExprFn* exprFn = m_registry.findExpression(upperName);
     if (exprFn == nullptr) return false;
 
     try {
         const auto* spec = findExtensionFunction(upperName.toStdString());
-        if (line.arguments.size() == 1 && line.arguments.first().ast
+        if (line.isFunctionCall && line.arguments.size() == 1 && line.arguments.first().ast
             && line.arguments.first().ast->kind() == NodeKind::Function) {
             const QVariant value = m_context.evaluateNode
                 ? m_context.evaluateNode(line.arguments.first().ast.data()) : QVariant();

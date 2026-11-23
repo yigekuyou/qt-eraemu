@@ -58,6 +58,7 @@
 #include "extension_catalog.h"
 #include "extension_context.h"
 #include "extension_dispatcher.h"
+#include "fork_extension.h"
 #include "extension_registry.h"
 #include "print_template.h"
 #include "console_backend.h"
@@ -356,6 +357,74 @@ int run_extension_registry(int argc, char* argv[]) {
         const QVariant unboundCount = evaluate(QStringLiteral("SQL_P_EXECUTE_SCALAR_LONG(\"parameter-bridge\", \"SELECT COUNT(*) FROM t\")"));
         check(unboundCount.toLongLong() == 1,
               "SQL expression bridge preserves zero bound parameters");
+        engine.extensionContext().variadicArgumentCount = [] { return 7; };
+        storage.setResult(0, 51);
+        check(evaluate("ARGLEN()").toLongLong() == 7 && storage.getResult(0) == 51,
+              "zero-argument extension expression leaves RESULT alone");
+        check(execute("ARGLEN") && storage.getResult(0) == 7,
+              "bare zero-argument extension writes RESULT");
+        check(execute("ARGLEN()") && storage.getResult(0) == 7,
+              "parenthesized zero-argument extension statement writes RESULT");
+        check(!validateExpression(*parseExpr("ARGLEN(,)")).isEmpty()
+                  && !validateExpression(*parseExpr("ARGLEN(0)")).isEmpty(),
+              "zero-argument extension rejects an omitted slot and an explicit zero");
+
+        for (const QString& name : QStringList{"BINPUT", "BINPUTS", "BITMAP_CACHE_ENABLE",
+                 "BREAKBUTTON", "CALLSHARP", "INPUTANY", "QUIT_AND_RESTART", "UPDATECHECK"}) {
+            check(AstBuilder::isKnownInstructionName(name)
+                      && !validateExpression(*parseExpr(name + "()")).isEmpty(),
+                  name + " is available only as a command");
+        }
+        for (const QString& name : QStringList{"BREAKBUTTON", "INPUTANY", "QUIT_AND_RESTART", "UPDATECHECK"}) {
+            const auto bare = load(name);
+            check(bare.arguments.isEmpty() && bare.argument.typeOk && !bare.isFunctionCall,
+                  name + " bare command produces no argument slot");
+        }
+        for (const QString& name : QStringList{"INPUTANY", "QUIT_AND_RESTART", "UPDATECHECK"})
+            check(!load(name + " 1").argument.typeOk, name + " rejects an extra argument");
+        bool bitmapCache = true;
+        engine.extensionContext().rendering.setBitmapCacheEnabled = [&](bool value) { bitmapCache = value; };
+        storage.setResult(0, 51);
+        check(execute("BITMAP_CACHE_ENABLE 0") && !bitmapCache && storage.getResult(0) == 51
+                  && !load("BITMAP_CACHE_ENABLE").argument.typeOk
+                  && !load("BITMAP_CACHE_ENABLE \"off\"").argument.typeOk,
+              "bitmap cache command requires one integer and leaves RESULT alone");
+        engine.extensionContext().forbidUpdateCheck = [] { return true; };
+        check(execute("UPDATECHECK") && storage.getResult(0) == 4,
+              "zero-argument UPDATECHECK reports the disabled configuration");
+
+        auto& extensionContext = engine.extensionContext();
+        extensionContext.assignVariable = [&](const ExpressionNode& target, const QVariant& value) {
+            return evaluator.assignNodeValue(target, &storage, nullptr, value);
+        };
+        QStringList callSharpErrors;
+        extensionContext.runtimeError = [&](const QString& error) { callSharpErrors.append(error); };
+        int callSharpCalls = 0;
+        check(registerCallSharpMethod(extensionContext, "HostProbe", [&](const auto& call, auto& runtime) {
+            ++callSharpCalls;
+            if (call.arguments.isEmpty()) {
+                runtime.setResult(61, false);
+                return true;
+            }
+            return call.arguments.size() == 3 && call.arguments[1].omitted
+                && call.arguments[2].value.toString() == ","
+                && runtime.assign(call.arguments[0], 62);
+        }), "CALLSHARP registers a host callback");
+        check(!registerCallSharpMethod(extensionContext, "hostprobe", [](const auto&, auto&) { return true; }),
+              "CALLSHARP host method names are case-insensitive and first-wins");
+        check(execute("CALLSHARP hostprobe()") && storage.getResult(0) == 61 && callSharpCalls == 1,
+              "CALLSHARP calls a registered host method with zero arguments");
+        check(execute("CALLSHARP HostProbe(RESULT, , \",\")") && storage.getResult(0) == 62
+                  && callSharpCalls == 2 && callSharpErrors.isEmpty(),
+              "CALLSHARP preserves argument positions and supports variable writeback");
+        const auto missing = AstBuilder::build("CALLSHARP Missing(RESULT++)", ScriptPosition("forms.ERB", 9, 1), parseExpr);
+        check(engine.executeInstruction(missing) && callSharpErrors.size() == 1
+                  && callSharpErrors.first().contains("No native method Missing found")
+                  && callSharpErrors.first().contains("forms.ERB:9:1") && storage.getResult(0) == 62,
+              "CALLSHARP reports unresolved methods before evaluating arguments");
+        check(load("CALLSHARP").isError && load("CALLSHARP HostProbe(").isError,
+              "CALLSHARP diagnoses a missing target and an unclosed argument list");
+
         QTemporaryDir saves;
         check(saves.isValid(), "存档测试临时目录创建成功");
         evaluator.setSaveDirectory(saves.path());

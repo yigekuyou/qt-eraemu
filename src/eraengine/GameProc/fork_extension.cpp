@@ -18,7 +18,7 @@
 // ---------------------------------------------------------------------------
 // fork_extension.cpp —— EM / Emuera.NET fork 扩展（「仿照语义」自研实现）
 //
-// 本文件：共享工具（ref 数组输出） + MAP_* + ENUM* + CALLSHARP（**桩**：见下）
+// 本文件：共享工具（ref 数组输出） + MAP_* + ENUM* + CALLSHARP
 //         + registerForkExtensions（并转交 fork_xml / fork_datatable）。
 //
 // 语义来源（逐条对齐；不读 C# 也能照 test/data/functions/*.md 验收）：
@@ -36,12 +36,12 @@
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QStringList>
+#include <stdexcept>
 
 #include "fork_extension.h"
 #include "ExtensionApi/extension_api.h"
 #include "fork_support.h"
-#include "extension_context.h"
-#include "extension_registry.h"
+#include "extension_api_adapter.h"
 #include "expression_ast.h"
 #include "variable_storage.h"
 #include "GameData/era_binary_data.h"
@@ -287,33 +287,57 @@ void registerEnumExtensionsImpl(emuera::extension::Registrar& registrar)
         });
 }
 
-// ===========================================================================
-// CALLSHARP —— **本移植不实现**（保持「名字容忍」桩）
-//
-// C# 侧（emuera.em 私有扩展）：启动时 Assembly.LoadFrom 装载 `<exe 目录>/Plugins/*.dll`，
-//   取其中的 `PluginManifest` 类型，其 GetPluginMethods() 给出 IPluginMethod[]；
-//   `CALLSHARP "名字"(实参…)` 按名字调用，实参是变量时把插件改过的值回写。
-//
-// 为什么**标记为不可能实现**（而不是照抄一份）：
-//   1. **跨平台**：本移植是 Qt6 + QML/C++ 的跨平台项目（Linux/Windows/macOS/Android）。
-//      「装载本机共享库」这一步本身就要平台相关代码：Windows 是 `LoadLibrary`、
-//      Linux 是 `dlopen`（`QLibrary` 也只是对它们的薄封装），Android 还涉及
-//      APK 内 .so 的打包/加载路径与权限模型 —— 与本项目「一份源码多平台出包」的
-//      取向冲突（.github/workflows/build.yml 三平台 + Android APK）。
-//   2. **目标不可达**：C# 插件是**托管程序集**，任何 C/C++ 宿主都无法直接执行
-//      （需要 .NET/CLR）。也就是说「照原样兼容」在这条技术路线上根本做不到，
-//      只能另立一套原生 ABI —— 而那已不是 CALLSHARP 的语义（存量插件一个都跑不了）。
-//   3. **能力面**：该功能在 .NET 侧被明确标为「危险功能」（源码多处 `#region
-//      EE_CALLSHARP注意`），且仓库里的样例游戏（eraTW / eraMegaten）**零使用**。
-//
-// 因此按仓库的桩政策处理：**只登记名字**（装载/运行期不报「未知命令」，
-// 运行期静默跳过），并在 test/change/commands.md 的 CALLSHARP 节里注明上述原因。
-// ===========================================================================
 } // namespace
 
 void registerEnumExtensions(emuera::extension::Registrar& registrar)
 {
     registerEnumExtensionsImpl(registrar);
+}
+
+bool registerCallSharpMethod(ExtensionContext& context, const QString& name,
+                             ExtensionContext::CallSharpMethod method)
+{
+    const QString key = name.trimmed().toUpper();
+    if (key.isEmpty() || !method || context.callSharpMethods.contains(key)) return false;
+    context.callSharpMethods.insert(key, std::move(method));
+    return true;
+}
+
+void registerCallSharpExtension(ExtensionRegistry& registry, ExtensionContext& context)
+{
+    registry.reg(QStringLiteral("CALLSHARP"), [&context](const LogicalLine& line, const QList<Operand>& args) {
+        if (line.isError || !line.argument.typeOk)
+            throw std::runtime_error((line.errMes().isEmpty() ? line.argument.typeError : line.errMes()).toStdString());
+        if (args.isEmpty() || !args.first().isString || args.first().raw.isEmpty())
+            throw std::runtime_error("CALLSHARP requires a method name");
+
+        // Check the host registry before evaluating argument expressions. The
+        // emuera.sk script runner rejects a missing method before DoInstruction.
+        const QString& name = args.first().raw;
+        const auto method = context.callSharpMethods.constFind(name.toUpper());
+        if (method == context.callSharpMethods.constEnd()) {
+            throw std::runtime_error(QStringLiteral("No native method %1 found (CALLSHARP at %2)")
+                .arg(name, line.position.toString()).toStdString());
+        }
+        for (qsizetype i = 1; i < args.size(); ++i) {
+            const auto& arg = args.at(i);
+            if (!arg.omitted && (!arg.ast || (!arg.isString && !context.evaluateNode)))
+                throw std::runtime_error(QStringLiteral("CALLSHARP argument %1 has no evaluable AST").arg(i).toStdString());
+        }
+        auto call = makeExtensionCall(line, context);
+        call.name = name;
+        call.arguments.removeFirst();
+        for (qsizetype i = 0; i < call.arguments.size(); ++i) {
+            const auto& arg = call.arguments.at(i);
+            if (!arg.omitted && !arg.value.isValid())
+                throw std::runtime_error(QStringLiteral("CALLSHARP failed to evaluate argument %1 for %2")
+                    .arg(i + 1).arg(name).toStdString());
+        }
+        auto runtime = makeExtensionRuntime(context);
+        if (!method.value()(call, runtime))
+            throw std::runtime_error(QStringLiteral("CALLSHARP host method %1 rejected the call").arg(name).toStdString());
+        return true;
+    });
 }
 
 // ---------------------------------------------------------------------------

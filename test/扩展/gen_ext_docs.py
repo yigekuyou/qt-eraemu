@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """按 ext_commands.tsv（+ sk_docs.tsv + doc_facts.py）生成逐名文档。
 
-每行 tsv 一篇（`cmd+func` 两篇），共 44 篇：
+每行 tsv 一篇（`cmd+func` 两篇）：
 
     ext_命令_<NAME>.md          kind=cmd / bare / cmd+func
     ext_式中函数_<NAME>.md      kind=func / cmd+func
@@ -51,7 +51,7 @@ KLASS = {
     "A": "蛇版新增（类 A：作者 changelog 明写新增，基线无此名）",
     "B": "基线外·来源未定（类 B：四棵 C# 参考树都没有，作者未声称新增）",
     "EM": "基线外·来源未定（类 B；`test/data/扩展/test_cli筛查.md` §9 另归为「EM 基线但本移植缺」）",
-    "PLUGIN": "插件方法名（不是引擎命令；缺的是 `CALLSHARP` 的方法调用语法）",
+    "PLUGIN": "`CALLSHARP` 的宿主方法名（待宿主提供实现）",
     "etc": "第三方贡献（类 A'：文档图标 `Iconetc`，既不是蛇版也不是 dotnet）",
 }
 
@@ -75,16 +75,15 @@ FORM = {"cmd": "命令", "func": "式中函数", "bare": "命令", "cmd+func": "
 # ---------------------------------------------------------------------------
 ENTRIES = [
     dict(
-        name="SQL_CONNECT", form="cmd", klass="A",
+        name="SQL_CONNECT", form="cmd+func", klass="A",
         sig=["`SQL_CONNECT <连接名>, <连接字符串>`",
              "`SQL_CONNECT <连接名>`（省略连接串）"],
         usage=("""SQL_CONNECT "QOL_CARD", "Data Source=plugins/qol_card.db"
 SQL_CONNECT "TR_DB\"""", "ERB/魔改内容/qol/qol_card.ERB:49、ERB/魔改内容/qol/qol_db.ERB:61"),
-        notes=["SQL 族 15 个名字在真实目录约 422 处调用，是本目录最大的一块空位（`空位.md` P1）。",
-               "实现前先补 `test/data/language/SQL.md`：连接生命周期、值类型（整型/串）和错误返回都要先定。"],
+        notes=["省略连接串时打开内存数据库。"],
     ),
     dict(
-        name="SQL_EXECUTE_NONQUERY", form="cmd", klass="A",
+        name="SQL_EXECUTE_NONQUERY", form="cmd+func", klass="A",
         sig=["`SQL_EXECUTE_NONQUERY <连接名>, <SQL>`"],
         usage=("""SQL_EXECUTE_NONQUERY "QOL_DISH_DB", "BEGIN TRANSACTION"
 SQL_EXECUTE_NONQUERY "QOL_DISH_DB", @"CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT)\"""",
@@ -92,8 +91,8 @@ SQL_EXECUTE_NONQUERY "QOL_DISH_DB", @"CREATE TABLE IF NOT EXISTS _meta (key TEXT
         notes=["与 `SQL_P_EXECUTE_NONQUERY` 的区别只在绑定方式：前者 SQL 里直接写值，后者用 `@0,@1…`。"],
     ),
     dict(
-        name="SQL_P_EXECUTE_NONQUERY", form="cmd", klass="A",
-        sig=["`SQL_P_EXECUTE_NONQUERY <连接名>, <SQL>, <绑定值>…`（`@0,@1…`）"],
+        name="SQL_P_EXECUTE_NONQUERY", form="cmd+func", klass="A",
+        sig=["`SQL_P_EXECUTE_NONQUERY <连接名>, <SQL>[, <绑定值>…]`（`@0,@1…`）"],
         usage=("""; 真实写法（FORM 展开）
 SQL_P_EXECUTE_NONQUERY "QOL_DISH_DB", @"INSERT INTO _meta (key, value) VALUES ('pharma_schema_version', '{NOW_VERSION}')"
 ; 按参数化语义的等价写法（推定）
@@ -162,15 +161,15 @@ CARD_EFFECT_FUNCS:L_ID '= SQL_READER_GET_STRING(L_READER, 1)""",
         notes=["与「空字符串/0」的区别是本函数存在的理由；`SQL_READER_GET_*` 读 NULL 的行为不在调用点体现。"],
     ),
     dict(
-        name="SQL_READER_CLOSE", form="cmd", klass="A",
+        name="SQL_READER_CLOSE", form="cmd+func", klass="A",
         sig=["`SQL_READER_CLOSE <游标句柄>`"],
         usage=("""SQL_READER_CLOSE L_READER""",
                "ERB/DLC/实用设置补丁/CharaImg_GroupIndex.ERB:309；同形见 ERB/魔改内容/qol/qol_PHARMACY.ERB:1071"),
         notes=["重复关闭、关闭已越界游标的行为无依据。"],
     ),
     dict(
-        name="SQL_IMPORT_MAP_XML", form="cmd", klass="A",
-        sig=["`SQL_IMPORT_MAP_XML <连接名>, <MAP 名>, <XML 路径>`"],
+        name="SQL_IMPORT_MAP_XML", form="cmd+func", klass="A",
+        sig=["`SQL_IMPORT_MAP_XML <连接名>, <表名>, <XML 路径>`"],
         usage=("""SQL_IMPORT_MAP_XML "TR_DB", "CSV_MAP", "plugins/tw_csv_chs.xml"
 SQL_IMPORT_MAP_XML "TR_DB", "TASTE_MAP", "plugins/tw_taste_chs.xml\"""",
                "ERB/魔改内容/qol/qol_db.ERB:62-63"),
@@ -232,24 +231,13 @@ L_播放中 = GETSOUNDORBGMINFO(-1,3)""",
     ),
     dict(
         name="BITMAP_CACHE_ENABLE", form="cmd", klass="etc",
-        sig=["`BITMAP_CACHE_ENABLE <0|1>`（语句形态，返回值忽略）",
-             "`BITMAP_CACHE_ENABLE(<0|1>)` → 整数（式中函数形态，恒返 0）"],
+        sig=["`BITMAP_CACHE_ENABLE <0|1>`（命令，无返回值）"],
         usage=("""BITMAP_CACHE_ENABLE 1
 ; …一段地图绘制…
 BITMAP_CACHE_ENABLE 0""",
                "ERB/COLOREDMAPS/DRAW_COLOREDMAP.ERB:36,156；同形见 ERB/fromEN/NEW_UPDATE/MISC/●KOJO_COLOR.ERB:148,157"),
-        notes=["本移植缺的是**注册**：C# 侧 `Creator.cs:347` 有 `[\"BITMAP_CACHE_ENABLE\"]`，"
-               "`src/eraengine/GameData/ast/function_types.h` 没有这一行 —— 补一行注册即可，不需要新语义。"],
-        impl=[
-            "本移植（`src/eraengine`）：名字只出现在 `GameData/ast/csharp_identifier_names.h`"
-            "（标识符白名单），**函数表没有注册**（`GameData/ast/function_types.h` 无此行），"
-            "装载期报「未识别的指令」；渲染层也没有位图缓存的消费点。",
-            "C# 参考树：注册 `emuera.em/Emuera/Runtime/Script/Statements/Function/Creator.cs:347`，"
-            "实现 `Runtime/Script/Statements/Function/Creator.Method.cs:7568`；"
-            "语义、返回值与消费点见 [`../../data/functions/BITMAP_CACHE_ENABLE.md`](../../data/functions/BITMAP_CACHE_ENABLE.md)。",
-        ],
-        order="照 C# 实现补 `GetIntValue`（设置 `bitmapCacheEnabledForNextLine`，恒返 0）"
-              "→ 在 `function_types.h` 注册 → status 改 ok → 场景 6 换成返回值断言",
+        notes=["Skia 变更说明与实际注册均为仅命令。Reference 页上写「两种形态」的 hint 与之冲突。"],
+        port="`fork_sk.cpp` 以仅命令形态注册，设置后续行的位图缓存开关。",
     ),
     dict(
         name="TEXT_BGC_ON", form="cmd", klass="A",
@@ -260,12 +248,11 @@ BITMAP_CACHE_ENABLE 0""",
         notes=["颜色是 ARGB 还是 0xRRGGBB 无依据；`GET_MAP_WEATHER_BGCOLOR()` 的返回值范围也没文档。"],
     ),
     dict(
-        name="TEXT_BGC_OFF", form="bare", klass="B",
+        name="TEXT_BGC_OFF", form="cmd", klass="B",
         sig=["`TEXT_BGC_OFF`（裸写，无实参）"],
         usage=("""TEXT_BGC_OFF""",
                "ERB/魔改内容/QOL_IMAGE.ERB:2539"),
-        notes=["裸写被报「无法解析的行」而不是「未识别的指令」，说明解析器连语句头都没认出来；"
-               "实现时要同时处理指令表与无参语句形态。"],
+        notes=["本移植支持裸写的零参命令。"],
     ),
     dict(
         name="TINPUTSNF", form="cmd", klass="B",
@@ -345,14 +332,24 @@ ENDIF""",
         notes=["编号不是位标志，是枚举（0..5），文档与调用点互不矛盾。"],
     ),
     dict(
+        name="CALLSHARP", form="cmd", klass="etc",
+        sig=["`CALLSHARP 方法名`", "`CALLSHARP 方法名([实参, …])`",
+             "`CALLSHARP 方法名, 实参[, …]`"],
+        usage=('CALLSHARP MyCoolMethod1()', "`emuera.sk.doc` → `docs/Reference/CALLSHARP.md` 的插件说明"),
+        port="可信 C++ 宿主在脚本执行前可通过 `registerCallSharpMethod` 向当前引擎实例注册回调。"
+             "方法名查找不区分大小写。查找不到方法时，执行到该行会报告含源码位置的运行期错误。"
+             "本移植不会发现或加载托管 DLL。",
+        notes=["Reference 页的 C# 插件安装和 `PluginManager` API 适用于上游。"
+               "`ModelSet`、`Chat` 需要宿主另行提供方法。"],
+    ),
+    dict(
         name="ModelSet", form="func", klass="PLUGIN",
         sig=["`CALLSHARP ModelSet(<模型API>, <模型Key>, <模型名称>)`"],
         usage=("""CALLSHARP ModelSet(模型API, 模型Key, 模型名称)
 CALLSHARP Chat(AI对话返回信息,返回对话)""",
                "ERB/DLC/AI对话补丁/对话调用.erb:35-36"),
-        notes=["修法不是补 `ModelSet` 这个名字，而是补 `CALLSHARP` 的方法调用解析/查表"
-               "（`test/data/commands/CALLSHARP.md` 有语句语义与源码位置）。",
-               "插件还能被 `PluginManager.ExecuteLine` 反向执行 ERB —— 那部分语义也不在引擎里。"],
+        port="`CALLSHARP` 已解析此语句。运行需有可信宿主通过 `registerCallSharpMethod` 提供此方法。",
+        notes=["原始调用来自 eratw 的 `ChatCallSharp.dll`。该托管 DLL 不会由本移植加载。"],
     ),
     dict(
         name="Chat", form="func", klass="PLUGIN",
@@ -361,8 +358,8 @@ CALLSHARP Chat(AI对话返回信息,返回对话)""",
         usage=("""CALLSHARP Chat(AI对话返回信息,返回对话)
 CALLSHARP Chat(AI对话返回信息,对话次数,返回对话,选择支:0,选择支:1,选择支:2,评分管理:0,评分管理:1,评分管理:2)""",
                "ERB/DLC/AI对话补丁/对话调用.erb:36,53"),
-        notes=["调用需要联网，首次运行可能弹安全警告；把它写进自动化场景会带来外部依赖 —— "
-               "所以 `in_scene=0`，只登记。"],
+        port="`CALLSHARP` 已解析此语句。运行需有可信宿主通过 `registerCallSharpMethod` 提供此方法。",
+        notes=["原始 DLL 的联网与对话行为由插件提供。该方法在本移植中缺少宿主实现。"],
     ),
     dict(
         name="ENABLE_INPUT_MACRO", form="bare", klass="B",
@@ -372,7 +369,7 @@ CALLSHARP Chat(AI对话返回信息,对话次数,返回对话,选择支:0,选择
 ENABLE_INPUT_MACRO""",
                "ERB/DLC/实用设置补丁/实用设置.ERB:823,825"),
         notes=["裸写无实参 → 装载期「无法解析的行」，所以 `in_scene=0`：写进场景会停在那一行。",
-               "和 `TEXT_BGC_OFF` 一样，实现时要同时处理指令表与无参语句形态。"],
+               "实现时可参考 `TEXT_BGC_OFF` 的无参命令注册。"],
     ),
     dict(
         name="DISABLE_INPUT_MACRO", form="bare", klass="B",
@@ -382,6 +379,28 @@ ENABLE_INPUT_MACRO""",
         notes=["`in_scene=0`（裸写会中断脚本）；与 `ENABLE_INPUT_MACRO` 同篇互补。"],
     ),
 ]
+
+# SQL 的命令页保留调用点摘录，式中函数页展示把返回值赋给变量。
+SQL_EXPRESSIONS = {
+    "SQL_CONNECT": ('SQL_CONNECT(连接名[, 连接串])', 'LOCAL = SQL_CONNECT("demo")'),
+    "SQL_EXECUTE_NONQUERY": ('SQL_EXECUTE_NONQUERY(连接名, SQL)',
+                             'LOCAL = SQL_EXECUTE_NONQUERY("demo", "CREATE TABLE IF NOT EXISTS items (id INT)")'),
+    "SQL_P_EXECUTE_NONQUERY": ('SQL_P_EXECUTE_NONQUERY(连接名, SQL[, 绑定值…])',
+                               'LOCAL = SQL_P_EXECUTE_NONQUERY("demo", "INSERT INTO items VALUES (@0)", 7)'),
+    "SQL_IMPORT_MAP_XML": ('SQL_IMPORT_MAP_XML(连接名, 表名, XML 路径)',
+                           'LOCAL = SQL_IMPORT_MAP_XML("demo", "items", "plugins/items.xml")'),
+    "SQL_READER_CLOSE": ('SQL_READER_CLOSE(游标句柄)', 'LOCAL = SQL_READER_CLOSE(READER_ID)'),
+}
+
+PORT_NOTES = {
+    "BINPUT": "仅命令，可省略参数。整数输入写入 `RESULT`。",
+    "BINPUTS": "仅命令，可省略参数。字符串输入写入 `RESULTS`。",
+    "BREAKBUTTON": "裸写的零参命令，使现有按钮失效。",
+    "INPUTANY": "裸写的零参命令。整数输入写入 `RESULT`，字符串输入写入 `RESULTS`。",
+    "QUIT_AND_RESTART": "裸写的零参命令。按退出流程等待后请求重启。",
+    "UPDATECHECK": "裸写的零参命令，将状态写入 `RESULT`。配置禁止时返回 `4`。"
+                   "缺少更新 URL 或没有可用的版本检查时返回 `3`。",
+}
 
 # 逐篇「用法」里的补充示例：key = (名字, 形态)。每项
 # (小标题, 说明, erb 代码, 出处)；第一段（最短调用）来自 ENTRIES[*]["usage"]。
@@ -863,7 +882,11 @@ def doc_block(doc):
         # （SETIMAGELAYERL 的「和 <img> 对齐」、GETPLATFORM 的「按平台分支」），
         # 把那种话当形态依据会误导。
         quote = ""
-        if doc["hint"] and extract_sk_docs.forms_from(doc["hint"]):
+        hint = doc["hint"]
+        # 简单的「仅命令」已有形态标签。Skia 变更说明优先于与之矛盾的 hint。
+        hint_form = extract_sk_docs.forms_from(hint)
+        if (hint_form and not hint.startswith("命令としてのみ")
+                and not (doc["page"] == "BITMAP_CACHE_ENABLE" and hint_form != doc["forms"])):
             quote = "（hint 原话：「%s」）" % doc["hint"]
         out.append("- **文档形态**：%s%s" % (FORM_NAME.get(doc["forms"], doc["forms"]), quote))
     if doc["skia"]:
@@ -877,6 +900,13 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
     facts = doc_facts.DOC_SEM.get(row["name"])
     family = doc_facts.FAMILY.get(doc["page"]) if doc and doc["page"] != "-" else None
     has_doc = bool(doc and doc["page"] != "-")
+    port = entry.get("port") or PORT_NOTES.get(row["name"])
+    plugin_method = entry["klass"] == "PLUGIN"
+    dual_sql = row["name"] in SQL_EXPRESSIONS
+    if dual_sql:
+        port = "`fork_sql.cpp` 的两种形态共用同一实现。"
+        port += ("命令成功时将整数结果写入 `RESULT`。" if form == "命令"
+                 else "式中函数直接产生整数值，调用本身不改写 `RESULT`。")
 
     L = []
     L.append("# %s" % row["name"])
@@ -885,10 +915,11 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
              % ("状态" if implemented else "缺口"))
     L.append("> **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；"
              "文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。")
-    L.append("> 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。")
+    if not port:
+        L.append("> 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。")
     L.append("")
-    L.append("- **类别**：%s" % FORM[entry["form"]])
-    L.append("- **形态**：%s" % form)
+    L.append("- **类别**：%s" % ("宿主方法" if plugin_method else FORM[entry["form"]]))
+    L.append("- **形态**：%s" % ("`CALLSHARP` 命令内的方法名" if plugin_method else form))
     icon = doc["icon"] if doc else "-"
     kkey = ICON_KLASS.get(icon) or entry["klass"]
     L.append("- **归属**：%s" % (KLASS_EXTRA.get(kkey) or KLASS.get(kkey, kkey)))
@@ -899,8 +930,9 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
         L.append("- **文档来源**：`emuera.sk.doc` 有专页 `docs/Reference/%s.md`"
                  "（%s）—— 签名/参数/返回/形态以它为准。" %
                  (doc["page"], ICON_NAME.get(doc["icon"], doc["icon"])))
-        L.append("  `test/data/{commands,functions}/` 未收录（`emuera.em` 等四棵 C# 树无实现，"
-                 "无源码可引）。")
+        if not port:
+            L.append("  `test/data/{commands,functions}/` 未收录（`emuera.em` 等四棵 C# 树无实现，"
+                     "无源码可引）。")
     else:
         L.append("- **文档来源**：`test/data/{commands,functions}/` 与 `emuera.sk.doc` **都没有**"
                  "这篇名字（`emuera.em` 等四棵 C# 树亦无实现）；依据只剩 "
@@ -908,7 +940,11 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
     L.append("- **登记**：kind=%s hits=%s first_site=%s in_scene=%d status=%s"
              % (row["kind"], row["hits"], row["first_site"],
                 1 if row["in_scene"] else 0, status))
-    if row["in_scene"]:
+    if dual_sql:
+        L.append("- **测试**：场景 6 的 `ext_calls.tsv` 记录使用命令形态。")
+    elif row["name"] == "UPDATECHECK":
+        L.append("- **测试**：场景 12 覆盖缺少更新 URL 时 `RESULT = 3`。")
+    elif row["in_scene"]:
         L.append("- **测试**：`test/example_ext/%s` 里调用一次（该文件由 "
                  "`gen_ext_scene.py` 从 `ext_calls.tsv` 生成）；装载期诊断由 "
                  "`check_ext_commands.py` 按本行结算（`[XFAIL]` / `[XPASS]`）。" % SCENE)
@@ -959,10 +995,14 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
     # ---------------- 用法 ----------------
     L.append("## 用法")
     L.append("")
-    if implemented:
+    if port and implemented:
+        L.append(port)
+    elif implemented:
         L.append("本移植**已实现**这个名字（核心名表 / 扩展注册表里有它），但**没写过运行期断言**；"
                  "下面的写法取自 `emuera.sk.doc` 的签名与示例。要钉住行为得先写进 "
                  "`test/扩展/ext_calls.tsv`、重跑 `gen_ext_scene.py`，再在场景里断言返回值。")
+    elif plugin_method:
+        L.append("以下是 eratw 的调用点。若宿主未提供方法，执行到该行时会报告含源码位置的运行期错误。")
     else:
         L.append("文档给的写法（照 `emuera.sk.doc` 的示例/签名，**本移植还不能跑**：这些名字装载期就报"
                  "「未识别」，照抄只会得到诊断；实现后按同样形态写断言）：")
@@ -976,7 +1016,9 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
     if (call or "").strip() != (entry["usage"][0] or "").strip() \
             and not (entry["usage"][0] or "").strip().startswith("（未登记"):
         blocks.append(("最小调用",
-                       "调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。",
+                       ("在表达式中取值。除连接本身外，示例要求已有连接，部分还需要表、文件或游标。"
+                        if dual_sql and form == "式中函数" else
+                        "调用点的最短形态；参数形状即上文签名（多行可能摘自不同调用点，见出处）。"),
                        entry["usage"][0], entry["usage"][1]))
     if doc_example:
         blocks.append(("文档示例（emuera.sk.doc）",
@@ -1010,7 +1052,9 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
     # ---------------- 源码实现 ----------------
     L.append("## 源码实现")
     L.append("")
-    if implemented:
+    if port:
+        L.append("- 本移植（`src/eraengine`）：%s" % port)
+    elif implemented:
         L.append("- 本移植（`src/eraengine`）：**已注册**（`rg -w %s src/eraengine` 有登记点）；"
                  "本篇不抄指令地址，语义以「文档记载」为准。" % row["name"])
         L.append("- 运行期断言：**没有**（`in_scene=0`，场景 6 里没有它的调用行）——"
@@ -1029,12 +1073,15 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
             L.append("- 文档（`emuera.sk.doc`）：有专页，**规格是齐的** —— 缺的不是语义而是实现。")
     L.append("")
     L.append("```text")
-    L.append("状态：已实现（ok）—— 缺的是运行期证据" if implemented
-             else "状态：未实现（xfail）")
-    L.append(("补证据顺序：" if implemented else "实现顺序：") + (entry.get("order") or
-              ("写进 ext_calls.tsv → 重跑 gen_ext_scene.py → 场景里断言返回值 → 出错再回来改本篇"
-               if implemented else
-               "照文档定语义 → 注册 → 把 ext_commands.tsv 的 status 改成 ok → 场景 6 换成真断言")))
+    if port:
+        L.append("状态：已实现（ok）" if implemented else "状态：缺少宿主方法（xfail）")
+    else:
+        L.append("状态：已实现（ok）—— 缺的是运行期证据" if implemented
+                 else "状态：未实现（xfail）")
+        L.append(("补证据顺序：" if implemented else "实现顺序：") + (entry.get("order") or
+                  ("写进 ext_calls.tsv → 重跑 gen_ext_scene.py → 场景里断言返回值 → 出错再回来改本篇"
+                   if implemented else
+                   "照文档定语义 → 注册 → 把 ext_commands.tsv 的 status 改成 ok → 场景 6 换成真断言")))
     L.append("```")
     L.append("")
 
@@ -1051,7 +1098,7 @@ def render(row, entry, form, doc=None, doc_example=None, call=None):
     if doc_forms == "both" and row["kind"] in ("cmd", "func"):
         L.append("- 文档形态是「命令 + 式中函数」，本篇按 tsv 的 `kind=%s` 登记"
                  "（场景里只调这一种形态；另一种等实现时补断言）。" % row["kind"])
-    if has_doc:
+    if has_doc and not port:
         L.append("- 文档没写的部分（错误码、越界、重复调用）在本篇里明确标「文档没写」，"
                  "不是漏抄 —— 实现前若要定这些，得自己立规矩并写进 `test/data/`。")
     L.append("")
@@ -1091,20 +1138,28 @@ def build(tsv_path=TSV):
         row = rows.get(entry["name"])
         if row is None:
             raise SystemExit("tsv 里没有 %s" % entry["name"])
-        if entry["form"] not in DOC_FORMS[row["kind"]]:
+        forms = DOC_FORMS[entry["form"]]
+        if not set(forms).issubset(DOC_FORMS[row["kind"]]):
             raise SystemExit("%s：文档形态 %s 与 tsv kind=%s 不符"
                              % (entry["name"], entry["form"], row["kind"]))
-        form = "命令" if entry["form"] in ("cmd", "bare") else "式中函数"
-        path = "%s_%s.md" % (FORM_DIR[form], entry["name"])
-        call = (calls.get(entry["name"]) or [None])[0]
-        ex_files = [p for p in (calls_examples(entry["name"], docs)) if p]
-        if not EXAMPLES.get((entry["name"], form)) and not ex_files:
-            raise SystemExit("缺用例：%s（%s）—— 每篇文档至少要有一段上下文示例"
-                             % (entry["name"], form))
-        if path in out:
-            raise SystemExit("重复文档：%s" % path)
-        out[path] = render(row, entry, form, docs.get(entry["name"]),
-                           (ex_files[0] if ex_files else None), call)
+        ex_files = calls_examples(entry["name"], docs)
+        for kind in forms:
+            form = "命令" if kind in ("cmd", "bare") else "式中函数"
+            path = "%s_%s.md" % (FORM_DIR[form], entry["name"])
+            call = (calls.get(entry["name"]) or [None])[0]
+            form_entry = entry
+            if kind == "func" and entry["name"] in SQL_EXPRESSIONS:
+                signature, usage = SQL_EXPRESSIONS[entry["name"]]
+                form_entry = dict(entry, sig=["`%s` → 整数" % signature],
+                                  usage=(usage, "按 `fork_sql.cpp` 的式中函数注册构造的语法示例"))
+                call = None  # 场景 6 用的是这五个名字的命令形态。
+            if not (EXAMPLES.get((entry["name"], form)) or ex_files or form_entry["usage"][0]):
+                raise SystemExit("缺用例：%s（%s）—— 每篇文档至少要有一段上下文示例"
+                                 % (entry["name"], form))
+            if path in out:
+                raise SystemExit("重复文档：%s" % path)
+            out[path] = render(row, form_entry, form, docs.get(entry["name"]),
+                               (ex_files[0] if ex_files else None), call)
 
     covered = set(e["name"] for e in ENTRIES)
     # 只有文档、eratw 零调用的名字：元数据由文档 + ext_calls.tsv 自动渲染
@@ -1167,6 +1222,14 @@ def main():
             with io.open(path, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write(text)
             print("写入 %s" % name)
+    for filename in sorted(os.listdir(args.out)):
+        if (filename.endswith(".md") and filename not in docs
+                and filename.startswith(tuple(prefix + "_" for prefix in FORM_DIR.values()))):
+            if args.check:
+                drift.append("多余：%s" % filename)
+            else:
+                os.remove(os.path.join(args.out, filename))
+                print("删除 %s" % filename)
     if args.check:
         if drift:
             print("文档与 tsv/生成器不一致：")

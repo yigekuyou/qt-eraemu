@@ -20,16 +20,16 @@
 #include <QList>
 
 #include "ExtensionApi/extension_api.h"
+#include "extension_context.h"
 #include "GameData/era_binary_data.h"
 
 class VariableStorage;
 class ExtensionRegistry;     // 前置声明（运行期函数表）
-struct ExtensionContext;     // 前置声明（运行期能力，只读）
 
 // ---------------------------------------------------------------------------
 // EM / Emuera.NET fork 扩展（.NET 系命令）—— 与 EE 一样，只在 ExtensionCatalog 里装入。
 //
-// 覆盖：MAP_* / ENUM* / XML_* / DT_* / DT_COLUMN_OPTIONS（CALLSHARP 保持桩）。
+// 覆盖：MAP_* / ENUM* / XML_* / DT_* / DT_COLUMN_OPTIONS / CALLSHARP。
 //
 // 实现策略（见 thoughts/design/2026-10-07-dotnet-fork-extension-commands.md）：
 // **仿照语义自研**，不引入 SQLite / pugixml 等外部依赖：
@@ -37,7 +37,7 @@ struct ExtensionContext;     // 前置声明（运行期能力，只读）
 //   · ENUM*   -> 引擎名字表（服务注入）+ QDirIterator
 //   · XML_*   -> 小 DOM（QXmlStreamReader/Writer，Qt6::Core）+ 自研 XPath 子集
 //   · DT_*    -> 内存类型化表（id 主键 / DBNull / 过滤排序子集 / .NET 形状 XML）
-//   · CALLSHARP -> **不实现，保持桩**（qtcpp 跨平台 + 目标是 C# 托管 DLL，见 fork_extension.cpp）
+//   · CALLSHARP -> calls methods explicitly registered by the C++ host
 //
 // 语义依据：emuera.em 的 Creator.cs（methodList）与 Creator.Method.cs（实现），
 // 以及本仓库 test/data/functions/*.md（逐条语义文档）。
@@ -47,6 +47,14 @@ struct ExtensionContext;     // 前置声明（运行期能力，只读）
 void registerForkExtensions(ExtensionRegistry& ext, ExtensionContext& context);
 void registerMapExtensions(emuera::extension::Registrar& registrar);
 void registerEnumExtensions(emuera::extension::Registrar& registrar);
+void registerCallSharpExtension(ExtensionRegistry& registry, ExtensionContext& context);
+
+// Register before executing scripts. Names are case-insensitive, first registration wins.
+// Call and Runtime are borrowed for the callback's duration. Return true on success.
+// Use Runtime::assign for writes to variable arguments.
+[[nodiscard]] bool registerCallSharpMethod(ExtensionContext& context, const QString& name,
+                                          ExtensionContext::CallSharpMethod method);
+
 namespace forkem {
 void registerBasicForkExtensions(emuera::extension::Registrar& registrar);
 }

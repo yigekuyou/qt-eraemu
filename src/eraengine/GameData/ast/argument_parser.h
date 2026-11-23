@@ -61,6 +61,7 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"WEND",         ArgKind::Void,          0,  0},
     {"GOTO",         ArgKind::Raw,           1,  1},   // 标签（非表达式）
     {"CALL",         ArgKind::Call,          1,  -1},
+    {"CALLSHARP",    ArgKind::Expressions,   1,  -1}, // literal method name, then expressions
     {"CALLFORM",     ArgKind::CallF,         1,  -1},
     {"JUMP",         ArgKind::Call,          1,  -1},   // 对齐 C#：JUMP 使用 CALL_Instruction（CALL 同族）
     {"FUNC",         ArgKind::CallF,         1,  -1},   // TRY*LIST 体内的条目（C# SP_CALLFORM）
@@ -114,6 +115,9 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"SETCOLOR",     ArgKind::Color,         1,  3},
     {"RESETCOLOR",   ArgKind::Void,          0,  0},
     {"REDRAW",       ArgKind::IntExpression, 0,  1},
+    {"INPUTANY",     ArgKind::Void,          0,  0},
+    {"BINPUT",       ArgKind::Expressions,   0,  3},
+    {"BINPUTS",      ArgKind::Expressions,   0,  3},
     {"INPUT",        ArgKind::Expressions,   0,  2},   // SP_INPUT
     {"INPUTS",       ArgKind::Expressions,   0,  1},   // SP_INPUTS
     // SP_TINPUT / SP_TINPUTS（ArgumentBuilder.cs:1559/1585）：`minArg = 2`、最多 6 参 ——
@@ -134,6 +138,9 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"RANDOMIZE",    ArgKind::IntExpression, 1,  1},
     {"BEGIN",        ArgKind::Raw,           1,  1},
     {"QUIT",         ArgKind::Void,          0,  0},
+    {"QUIT_AND_RESTART", ArgKind::Void,       0,  0},
+    {"UPDATECHECK",  ArgKind::Void,          0,  0},
+    {"BITMAP_CACHE_ENABLE", ArgKind::IntExpression, 1, 1},
     {"SETS",         ArgKind::VarSet,        1,  2},
     {"CVARSET",      ArgKind::VarSet,        1,  5},   // <角色变量>,<元素>[,<式>[,<初値>,<終値>]]
     {"VAR_SET",      ArgKind::VarSet,        1,  4},

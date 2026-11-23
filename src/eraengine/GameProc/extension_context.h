@@ -18,6 +18,7 @@
 #pragma once
 
 #include <QColor>
+#include <QHash>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
@@ -42,7 +43,7 @@
 // 音频。新增能力 = 加一个字段，不改任何注册逻辑。
 // ---------------------------------------------------------------------------
 
-namespace emuera::extension { struct ImageLayer; }
+namespace emuera::extension { struct Call; struct ImageLayer; struct Runtime; }
 
 class AudioPipelinePool;
 class ExpressionNode;
@@ -83,6 +84,10 @@ struct ExtensionContext {
     std::function<void(bool, const QString&)> setFlowInputString;
     std::function<QString(const QString&)> gameBaseValue;          // UPDATECHECK
     std::function<bool()> forbidUpdateCheck;
+
+    // CALLSHARP host registrations are scoped to this engine.
+    using CallSharpMethod = std::function<bool(const emuera::extension::Call&, emuera::extension::Runtime&)>;
+    QHash<QString, CallSharpMethod> callSharpMethods;
 
     // ---- fork_qt：文字前景/背景 ARGB；background=false/true ----
     std::function<void(bool, quint32)> setConsoleArgb;

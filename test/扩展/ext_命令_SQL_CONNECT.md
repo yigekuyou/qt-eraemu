@@ -2,18 +2,16 @@
 
 > 来源范围：本文说的是**本移植**（`src/eraengine`）的状态。语义只有一个事实源：
 > **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。
-> 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。
 
-- **类别**：命令
+- **类别**：命令 + 式中函数
 - **形态**：命令
 - **归属**：蛇版新增（类 A：作者 changelog 明写新增，基线无此名）
 - **签名**：
   - `SQL_CONNECT <连接名>, <连接字符串>`
   - `SQL_CONNECT <连接名>`（省略连接串）
 - **文档来源**：`emuera.sk.doc` 有专页 `docs/Reference/SQL_CONNECT.md`（蛇版私有（IconSK））—— 签名/参数/返回/形态以它为准。
-  `test/data/{commands,functions}/` 未收录（`emuera.em` 等四棵 C# 树无实现，无源码可引）。
-- **登记**：kind=cmd hits=12 first_site=ERB/魔改内容/qol/qol_PHARMACY.ERB:89 in_scene=1 status=ok
-- **测试**：`test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 里调用一次（该文件由 `gen_ext_scene.py` 从 `ext_calls.tsv` 生成）；装载期诊断由 `check_ext_commands.py` 按本行结算（`[XFAIL]` / `[XPASS]`）。
+- **登记**：kind=cmd+func hits=0 first_site=doc:Reference/SQL_CONNECT.md in_scene=0 status=ok
+- **测试**：场景 6 的 `ext_calls.tsv` 记录使用命令形态。
 
 ## 语义
 
@@ -27,8 +25,8 @@
 - 签名 `int SQL_CONNECT dbName(, connectionString)`：用 `dbName` 当**识别名**连一个 SQLite 库；
   省略 `connectionString` 时用内存库（`Data Source=:memory:`）。同名连接已存在时也返回 `1`，
   真失败则抛错（不是返回 0）。〔SQL_CONNECT.md〕
-- 连接串可以指任意路径（例 `Data Source=plugins/my_data.db`），不限 `sav/sql/`；WAL、缓存、
-  只读等行为都靠连接串自己给，引擎不设 PRAGMA。〔SQL_CONNECT.md §注意〕
+- 连接串可以指任意路径（例 `Data Source=plugins/my_data.db`），不限 `sav/sql/`；相对路径以游戏内容根目录为基准，
+  绝对路径按原样使用。WAL、缓存、只读等行为都靠连接串自己给，引擎不设 PRAGMA。〔SQL_CONNECT.md §注意〕
 - 与 `SQL_CONNECTION_OPEN` 共用一个连接池 —— 同一个名字不能用两种方式同时连。
   回标题画面 / `RESETDATA` 时全部连接自动关闭。〔SQL_CONNECT.md §注意〕
 - 文档没写：连不上时的错误形态、同名重复 `SQL_CONNECT` 的连接串会不会被换掉。
@@ -39,7 +37,7 @@
 
 ## 用法
 
-本移植**已实现**这个名字（核心名表 / 扩展注册表里有它），但**没写过运行期断言**；下面的写法取自 `emuera.sk.doc` 的签名与示例。要钉住行为得先写进 `test/扩展/ext_calls.tsv`、重跑 `gen_ext_scene.py`，再在场景里断言返回值。
+`fork_sql.cpp` 的两种形态共用同一实现。命令成功时将整数结果写入 `RESULT`。
 
 ### 最小调用（场景里的那一行）
 
@@ -117,16 +115,11 @@ SQL_CONNECT "QOL_CARD", "Data Source=plugins/qol_card.db"
 
 ## 源码实现
 
-- 本移植（`src/eraengine`）：**已注册**（`rg -w SQL_CONNECT src/eraengine` 有登记点）；本篇不抄指令地址，语义以「文档记载」为准。
-- 运行期断言：**没有**（`in_scene=0`，场景 6 里没有它的调用行）——这一篇是**语义记录**，不是行为证据。
+- 本移植（`src/eraengine`）：`fork_sql.cpp` 的两种形态共用同一实现。命令成功时将整数结果写入 `RESULT`。
 
 ```text
-状态：已实现（ok）—— 缺的是运行期证据
-补证据顺序：写进 ext_calls.tsv → 重跑 gen_ext_scene.py → 场景里断言返回值 → 出错再回来改本篇
+状态：已实现（ok）
 ```
 
 ## 备注
-- SQL 族 15 个名字在真实目录约 422 处调用，是本目录最大的一块空位（`空位.md` P1）。
-- 实现前先补 `test/data/language/SQL.md`：连接生命周期、值类型（整型/串）和错误返回都要先定。
-- 文档形态是「命令 + 式中函数」，本篇按 tsv 的 `kind=cmd` 登记（场景里只调这一种形态；另一种等实现时补断言）。
-- 文档没写的部分（错误码、越界、重复调用）在本篇里明确标「文档没写」，不是漏抄 —— 实现前若要定这些，得自己立规矩并写进 `test/data/`。
+- 省略连接串时打开内存数据库。

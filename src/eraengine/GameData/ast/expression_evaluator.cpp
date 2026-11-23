@@ -2669,8 +2669,9 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         argNodes.reserve(node.arguments().size());
         for (int i = 0; i < node.arguments().size(); ++i) {
             const auto& arg = node.arguments().at(i);
-            argNodes.append(arg.get());
-            args.append(node.isArgOmitted(i) || V()->passesOutputReference(i, node.arguments().size())
+            const bool omitted = node.isArgOmitted(i);
+            argNodes.append(omitted ? nullptr : arg.get());
+            args.append(omitted || V()->passesOutputReference(i, node.arguments().size())
                             ? QVariant() : evaluateNode(*arg, storage, gameBaseData, scope));
         }
         return m_extensionFnInvoker(node.name(), args, argNodes, out);

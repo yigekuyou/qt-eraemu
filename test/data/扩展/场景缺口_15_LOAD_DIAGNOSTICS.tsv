@@ -1,0 +1,23 @@
+# 场景 15（装载诊断 parse error / parse warn）实测缺口 —— test/example_ext/ERB/15_LOAD_DIAGNOSTICS.ERB 断言不了的部分
+# 生成方式：build/src/eraengine/test_cli <最小游戏目录> --frames 0 逐条实跑（与本场景同一二进制），2026-11-23 HEAD 88377d71
+# 列：name / kind(error|warn|semantic) / snippet(可复现的 ERB，多行用 " | " 串起) / expect(依据) / actual(实跑原文)
+# 说明：本表两类缺口 ——
+#   一、**假告警**：文档与蛇版源码都规定合法，本移植多报。逐条对应
+#       test/example_ext/load_diagnostics.tsv 里 kind=false-positive 的 7 行。
+#       来源是 /tmp/logs/eratw-sub-modding 的真实装载日志（4396 脚本 / 409 条告警）：
+#       TOINT 26 条、POWER 5 条、EXISTVAR 4 条、INPUTS 2 条，合计 37 条本不该报；
+#       其中 TOINT/POWER/EXISTVAR 是 parse error，执行到该行即 era.error 中止（CATCH 抓不住）。
+#   二、**缺诊断**：文档明写「❌ エラー」而本移植沉默 —— 语义静默通过，比假告警更难发现。
+# 权威出处：/tmp/logs/emuera.sk.doc（文档）与 emuera.sk/Emuera（蛇版 C# 源码，本仓已随附）
+TOINT	semantic	TOINT 1.5 | E15_C7 = TOINT(2.9)	不该报：emuera.sk/Emuera/Runtime/Script/Statements/Function/Creator.Method.cs 的 ToIntMethod 是 argumentTypeArray = null（不做类型检查），GetIntValue 里 GetEraType()==Float 直接 (long) 截断；Reference/TOINT.md:20 只说「引数文字列を数値化」	parse error「TOINT 第 1 个参数：需要字符串表达式，实得 Float」，该行执行到即 era.error 中止脚本；真实目录 23 条（COMMON.ERB:642 等）
+TOINT	semantic	TOINT 3	不该报：同上，Int 实参在蛇版走取字符串值的路径	parse error「实得 Int」（命令形）/ parse warn 带 AST 回显（表达式形）；真实目录 3 条
+POWER	semantic	E15_C8 = POWER(1.25, 2)	不该报：Reference/POWER.md「Skia版：式中関数の動的戻り値型」明写 POWER(1.1, 6) * 200 返回 Float 354.3122（CanReturnFloat 機構），表头另有 int/float POWER int/float	parse error「POWER 第 1 个参数：参数不是整数（需要整型表达式，实得 Float）」，该行执行到即中止；真实目录 5 条（使用魔法.ERB:781 等）
+EXISTVAR	semantic	E15_C8 = EXISTVAR("E15_C8", 1)	不该报：emuera.sk Creator.Method.cs 的 ExistVarMethod 是 ArgTypes = { String, Int }, OmitStart = 1，第 2 参 mode 决定 2/3 次元与 Float 位；Reference/EXISTVAR.md 的 setbit 1..5 与之对应	parse error「EXISTVAR 参数过多（最多 1 个，实得 2）」，该行失效；真实目录 4 条（QOL_能力表示.ERB:300、Misc.ERB:673 等）
+INPUTS	warn	INPUTS "UPDATE", 1	不该报：emuera.sk ArgumentBuilder.cs 的 SP_INPUTS_ArgumentBuilder（EM_私家版_INPUT系機能拡張）是「1 个 FORM 文字列 + 最多 2 个 Integer」；本仓 src/eraengine/GameData/ast/argument_parser.h:122 写死上限 1	parse warn「INPUTS 参数过多（最多 1 个，实得 2）」，该行运行期被忽略；真实目录 2 条（qol_MAP.ERB:716/942）
+INPUTS	warn	INPUTS "UPDATE", 1, 1	不该报：3 参正是蛇版上限	parse warn「最多 1 个，实得 3」；夹具 15_LOAD_DIAGNOSTICS.ERB:205
+INPUT	warn	INPUT 0, 1, 1, 1	不该报：emuera.sk ArgumentBuilder.cs 的 SP_INPUT_ArgumentBuilder 是 argumentTypeArray = [Integer x4]；本仓 argument_parser.h:121 写的是上限 2（3 参也同样被拒）	parse warn「INPUT 参数过多（最多 2 个，实得 4）」；夹具 15_LOAD_DIAGNOSTICS.ERB:209
+非变量左值	semantic	1 + 2 = 3	应报 parse error：tutorial/assignment.md:41,45,343「代入文の左辺は変数でなければなりません」，C# 侧是 CodeEE	只报 3 条 parse warn（表达式无法归约: + / 表达式无法归约: = / 未识别的指令: 1），级别比文档低，运行期忽略该行后继续执行；真实目录里另一形态 VALUE ,= , 才出现「赋值左值必须为有效变量项」这条 error
+初期値が多すぎ	semantic	#DIM E15_OVER, 1 = 7, 8, 9	应报错误：tutorial/variable-declaration.md:118 danger 框「❌ エラー：3つの初期値が1要素を超えている」；蛇版 UserDefinedVariable.cs:325 起逐个初值校验并 throw CodeEE	无任何诊断，声明按 3 元素存活（夹具 15_LOAD_DIAGNOSTICS.ERB:230）
+CONST と DYNAMIC 排他	semantic	#DIM CONST DYNAMIC E15_EXCL = 1	应报错误：tutorial/variable-declaration.md:133-146「❌ エラー：DYNAMIC と同時使用不可」	无任何诊断（夹具 15_LOAD_DIAGNOSTICS.ERB:231）；真实目录里 #DIM DYNAMIC 报的是「初值不是常量」，属另一条规则
+多次元インライン初期化	semantic	#DIM E15_MULTI, 2, 2 = 1, 2	应报错误：tutorial/variable-declaration.md:104「❌ 多次元配列はインライン初期化をサポートしない」	无任何诊断，初值被摊平进多维数组（夹具 15_LOAD_DIAGNOSTICS.ERB:232）
+CONST 常量折叠	semantic	#DIM CONST E15_FOLD = 1 + 2	未确认：蛇版 UserDefinedVariable.cs:329-332 是先 terms[i] = terms[i].Restructure(...) 再要求 is SingleTerm，若 C# 的 Restructure 会折叠纯常量算式，则 1 + 2 合法；本移植在折叠前就拒绝	parse error「#DIM 声明错误：Invalid integer initializer (CONST E15_FOLD = 1 + 2)」；字面量列表（1, 2, 3）合法，GETNUM(...) 一类必然非法。要定这条得拿蛇版 exe 跑同一行

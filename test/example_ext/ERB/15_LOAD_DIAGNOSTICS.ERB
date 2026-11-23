@@ -1,0 +1,240 @@
+; 场景 15: 装载期诊断（parse error / parse warn）——文档规定的级别与后果
+;
+; 这一场景来自 `/tmp/logs/eratw-sub-modding` 真实装载日志（4396 脚本 / 409 条告警）里
+; 反复出现的诊断**种类**，逐个在本目录复刻一份最小夹具，并按 emuera.sk.doc 的规定钉住
+; 「哪一级、报几条、执行到会怎样」。口径与 test/扩展/run_sk_examples.py 一致：
+; 装载诊断由 `check_ext_commands.py` 的基线表 `load_diagnostics.tsv` 逐条复现
+; （少一条=修复、多一条=回归、改字句=漂移），本场景只断言**运行期可观察**的后果。
+;
+; 实测的三条装载语义（本仓 test_cli 现状，决定夹具怎么写）：
+;   · `parse warn`   行 → 运行期打「[未完成] 指令 … 在运行期被忽略」，**后续行继续执行**；
+;   · `parse error` 语句行 → 装载不中断，但**执行到该行即 era.error 中止**，
+;     且 `TRYCCALL…CATCH` 抓不住 → 会中断场景，所以坏语句一律写在永不调用的夹具函数里；
+;   · `parse error` 声明行（#DIM 系）→ 只废该声明，同函数其余行照常（下面 B2 断言）。
+;
+; 文档出处（/tmp/logs/emuera.sk.doc，均指 .md 原文页；蛇版行为另注明 emuera.sk 源码）：
+;   tutorial/erb-format-extension.md:30-56   行連結 `{}`：`{`/`}` 必须独占一行、换行处补半角空格
+;   tutorial/form-syntax.md:247,353-355      `\@ … ? … # … \@` 三項在 PRINTFORM 引数/`'=` 里必须解析
+;   tutorial/assignment.md:45,343            代入の左辺は変数でなければならない
+;   tutorial/variable-declaration.md:93-121  #DIM 内联初值：1 次元のみ・初期値は定数・個数はサイズ超不可
+;   tutorial/variable-declaration.md:125-146 #DIM CONST 初期化必須・DYNAMIC と排他
+;   tutorial/file-types.md:127-128           ERH 内 #DIM = 全局；ERB 函数内 #DIM = 该函数私有
+;   Reference/CONTINUE.md:21                 CONTINUE は REPEAT/FOR/WHILE/DO 内でのみ使用可
+;   Emuera/function.md:77-79                 呼び出し側で引数が多すぎるとエラー
+;   Reference/TOINT.md:20                    TOINT は引数"文字列"を数値化する
+;   Reference/POWER.md                       POWER int,int / 命令形は変数,int,int
+;   Reference/EXISTVAR.md                    EXISTVAR varName（蛇版另有第 2 参 mode）
+;
+; 与蛇版源码冲突的**假告警**（本移植多报，文档/源码规定不许报）不在这里断言，
+; 登记在 test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv，并在基线表里标 `false-positive`：
+;   TOINT 收 Float/Int（蛇版 ToIntMethod: argumentTypeArray=null，Float 直接 (long) 截断）
+;   POWER 收 Float（POWER.md「Skia版：Float 引数なら Float を返す」）
+;   EXISTVAR 第 2 参（蛇版 ExistVarMethod: {String, Int} OmitStart=1）
+;   INPUT 3/4 参、INPUTS 2/3 参（蛇版 EM_私家版_INPUT系機能拡張：INPUT 4 个 Integer、
+;     INPUTS 1 个 FORM 文字列 + 2 个 Integer）
+;=============================================================
+@EXAMPLE_EXT_SCENE_15
+#DIM E15_CONT
+#DIM E15_TALLY
+#DIMS E15_S
+#DIM E15_MARK
+#DIM E15_OK1 = 1, 2, 3
+#DIM E15_OK2, 3 = 4, 5, 6
+#DIM CONST E15_OKCONST = 100
+#DIM FAILS
+
+PRINTL == 场景15：装载诊断 parse error / parse warn ==
+DRAWLINE
+
+;-------------------------------------------------------------
+; A. 文档规定「必须无诊断」的正例：跑通且取到文档的值
+;-------------------------------------------------------------
+; A1/A2 行連結：`{`/`}` 独占一行，换行处补半角空格 -> 10 + 20 + 30 = 60
+{
+    E15_CONT = 10 +
+        20 +
+        30
+}
+CALL ASSERT_EQ, E15_CONT, 60, "行連結花括号：三条相加折成一行得 60（erb-format-extension.md:30）"
+FAILS += RESULT
+{
+    E15_CONT = E15_CONT +
+        5
+}
+CALL ASSERT_EQ, E15_CONT, 65, "行連結花括号：续算加 5 得 65（同一规则可重复使用）"
+FAILS += RESULT
+
+; A3 `\@ … ? … # … \@` 三項：`'=` 求值路径必须解析（form-syntax.md:353）
+E15_S '= \@ 1 ? 真分支 # 假分支 \@
+CALL ASSERT_SEQ, E15_S, "真分支", "字符串三項式在单引号等号求值路径取真分支（form-syntax.md:247）"
+FAILS += RESULT
+E15_S '= \@ 0 ? 真分支 # 假分支 \@
+CALL ASSERT_SEQ, E15_S, "假分支", "字符串三項式条件为假时取假分支"
+FAILS += RESULT
+
+; A4 #DIM 私有 1 次元内联初值（文档：1 次元のみ・サイズ自動推論）
+CALL ASSERT_EQ, E15_OK1:1, 2, "#DIM 私有 1 次元内联初值：サイズ自動推論，元素 1 是 2（variable-declaration.md:93）"
+FAILS += RESULT
+CALL ASSERT_EQ, E15_OK2:2, 6, "#DIM 指定 サイズ 3 并部分初期化（同页）"
+FAILS += RESULT
+CALL ASSERT_EQ, E15_OKCONST, 100, "#DIM CONST 单常量初值可用（variable-declaration.md:142）"
+FAILS += RESULT
+
+; A5 CONTINUE 在 REPEAT 内合法（CONTINUE.md:21），且回到循环开头
+E15_TALLY = 0
+REPEAT 4
+    IF COUNT == 1
+        CONTINUE
+    ENDIF
+    E15_TALLY = E15_TALLY + COUNT
+REND
+CALL ASSERT_EQ, E15_TALLY, 5, "REPEAT 内 CONTINUE 跳过 COUNT 为 1 的那轮，0+2+3=5（对照 C1：循环外必报错）"
+FAILS += RESULT
+
+; A6 私有变量在本函数内可见（file-types.md:128；跨函数引用见 C3 夹具）
+E15_MARK = 4321
+CALL ASSERT_EQ, E15_MARK, 4321, "私有变量在本函数可用；跨函数引用见 C3 夹具（必报 parse error）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; B. 文档规定「必须报错」的：级别差异与后果
+;-------------------------------------------------------------
+; B1 非变量左值 = parse **warn**：运行期忽略该行，后续行继续（assignment.md:45/343）
+CALL E15_WARN_THEN_CONTINUE
+CALL ASSERT_EQ, RESULT, 77, @"parse warn 行（1 + 2 = 3）被忽略但不中断，同函数后续行仍执行"
+FAILS += RESULT
+
+; B2 #DIM CONST 缺初值 = parse **error**，但只废该声明（variable-declaration.md:145）
+CALL E15_BAD_DECL
+CALL ASSERT_EQ, RESULT, 88, @"坏 #DIM CONST 声明只废自己一行，同函数其余声明与语句照常"
+FAILS += RESULT
+
+; B3 parse error 的语句行「执行到即中止、CATCH 抓不住」由 C1..C5 夹具的**不被调用**保证：
+;     场景能跑完 = 装载期报错不拦截图（这一条由基线闸门 + 本行断言共同钉住）
+CALL ASSERT_EQ, E15_CONT, 65, @"带 parse error 夹具的目录照样跑完（装载不中断）"
+FAILS += RESULT
+
+; 断言条数守卫
+CALL ASSERT_TRUE, TEST_ASSERT_COUNT >= 12, @"本场景断言条数 >= 12（下面打印实际条数）"
+FAILS += RESULT
+PRINTFORML 断言条数 TEST_ASSERT_COUNT = {TEST_ASSERT_COUNT}
+
+CALL TEST_SUMMARY, FAILS
+RETURN FAILS
+
+;-------------------------------------------------------------
+; B1 的实现：会执行到的 parse warn 行（warn = 忽略并继续，所以能写在被调用的函数里）
+;-------------------------------------------------------------
+@E15_WARN_THEN_CONTINUE
+#DIM E15_LOCAL
+; 文档：代入の左辺は変数でなければならない（tutorial/assignment.md:45/343）
+; 本移植对这一行的诊断是 parse warn（表达式无法归约 + + 未识别的指令: 1）
+1 + 2 = 3
+E15_LOCAL = 77
+RETURN E15_LOCAL
+
+;-------------------------------------------------------------
+; B2 的实现：坏声明（parse error）+ 好声明/好语句混在同一个被调用的函数里
+;-------------------------------------------------------------
+@E15_BAD_DECL
+#DIM CONST E15_NOINIT
+#DIM E15_LOCAL_OK = 9
+E15_LOCAL_OK += 79
+RETURN E15_LOCAL_OK
+
+;=============================================================
+; 以下为**永不调用**的装载诊断夹具：坏语句执行到就会中止场景，
+; 所以只让它们在装载期出现，由 load_diagnostics.tsv 逐条核对。
+;=============================================================
+
+; C1 CONTINUE 在循环外（Reference/CONTINUE.md:21：REPEAT/FOR/WHILE/DO 内で使用可能）
+@E15_FIX_CONTINUE_OUTSIDE
+#DIM E15_C1
+E15_C1 = 1
+CONTINUE
+RETURN
+
+; C2 调用实参过多（Emuera/function.md:77-79「エラー(引数が多すぎる)」）
+@E15_FIX_THREE_ARGS(A, B, C)
+#DIM E15_C2
+E15_C2 = ARG:0
+RETURN
+
+@E15_FIX_TOO_MANY_ARGS
+#DIM E15_C3
+E15_C3 = 1
+CALL E15_FIX_THREE_ARGS, 1, 2, 3, 4
+RETURN
+
+; C3 跨函数引用私有变量（tutorial/file-types.md:128）
+@E15_FIX_PRIVATE_OWNER
+#DIM E15_PRIV
+E15_PRIV = 7
+RETURN
+
+@E15_FIX_PRIVATE_READER
+#DIM E15_C4
+E15_C4 = E15_PRIV
+RETURN
+
+; C4 未声明标识符（该行已失效；执行到即 era.error）
+@E15_FIX_UNDECLARED
+E15_NO_SUCH_VAR = 1
+RETURN
+
+; C5 行連結写法错形（tutorial/erb-format-extension.md:36-56：`{`/`}` は単独で1行を占める）
+@E15_FIX_BRACE_WITH_CONTENT
+#DIM E15_C5
+{ E15_C5 = 5
+}
+RETURN
+
+@E15_FIX_BRACE_LONELY
+#DIM E15_C6
+E15_C6 = 1
+}
+RETURN
+
+; C6 输入系命令的**假告警**（蛇版源码允许，本移植多报）：见缺口表
+;    蛇版 SP_INPUT：4 个 Integer；SP_INPUTS：FORM 文字列 + 2 个 Integer
+@E15_FIX_FALSEPOSITIVE_INPUTS
+INPUTS "UPDATE", 1
+RETURN
+
+@E15_FIX_FALSEPOSITIVE_INPUTS3
+INPUTS "UPDATE", 1, 1
+RETURN
+
+@E15_FIX_FALSEPOSITIVE_INPUT4
+INPUT 0, 1, 1, 1
+RETURN
+
+; C7 类型/参数面的**假告警**（文档与蛇版源码都不报）：见缺口表
+;    蛇版 ToIntMethod: argumentTypeArray = null（Float 走 (long) 截断，Int 直接取字符串值）
+@E15_FIX_FALSEPOSITIVE_TOINT
+#DIM E15_C7
+E15_C7 = TOINT(2.9)
+TOINT 3
+RETURN
+
+;    POWER.md「Skia版：Float 引数なら Float を返す」；EXISTVAR.md + 蛇版第二参 mode
+@E15_FIX_FALSEPOSITIVE_POWER_EXISTVAR
+#DIM E15_C8
+E15_C8 = POWER(1.25, 2)
+E15_C8 = EXISTVAR("E15_C8", 1)
+RETURN
+
+; C8 缺诊断（文档规定必须报错、本移植沉默）：见缺口表
+;    variable-declaration.md:104（多次元インライン初期化）/:118（初期値が多すぎ）/:146（CONST と DYNAMIC 排他）
+@E15_FIX_MISSING_DECL_ERRORS
+#DIM E15_OVER, 1 = 7, 8, 9
+#DIM CONST DYNAMIC E15_EXCL = 1
+#DIM E15_MULTI, 2, 2 = 1, 2
+RETURN
+
+;-------------------------------------------------------------
+; 顶层（函数之外）写在 .ERB 里的 #DIM：文档规定全局变量属于 .ERH
+; （tutorial/file-types.md:127）——本移植报 parse warn 并忽略声明。
+;-------------------------------------------------------------
+#DIM E15_TL_IGNORED
+#DIMS E15_TL_IGNORED_S

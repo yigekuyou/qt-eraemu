@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """运行 example_ext 的可执行扩展场景。
 
-三道闸门：
+四道闸门：
 
 1. 清单一致性（静态，`--check-groups` 只跑这一道）：`example_ext_groups.tsv` 是
    唯一事实来源 —— 编号 ERB 文件集合、MAIN.ERB 菜单行、直接分派、每个场景
@@ -10,16 +10,22 @@
 2. 场景：`--script 0` 顺序跑完注册表里的全部场景，要求每个场景都打出
    「★ 全部断言通过」；场景 6 由 `test/扩展/ext_calls.tsv` 生成，
    `ext_commands.tsv` 只作资料。
-3. 文档示例一对一复现：`test/扩展/run_sk_examples.py --check` —— sk_examples 的
+3. 装载诊断一对一复现：`load_diagnostics.tsv` 逐条钉住本目录装载期报出的
+   每一条 `[parse error]` / `[parse warn]`（夹具都在场景 15 的 ERB 里，按 emuera.sk.doc 的
+   规定分类：`doc-required` 该报 / `severity` 级别比文档低 / `false-positive` 文档与蛇版
+   源码规定不该报）。少一条=修复（删行并同步 test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv），
+   多一条=回归，改字句=漂移。`--bless-load-diagnostics` 按实跑重写本表（新行记 UNREVIEWED）。
+4. 文档示例一对一复现：`test/扩展/run_sk_examples.py --check` —— sk_examples 的
    195 段原样装载，每条 parse error / parse warn / era.error 都要与基线逐条对上
    （少一条是修复、多一条是回归、改了字句是漂移）。加 `--no-doc-gate` 可只跑 2。
 
 用法：
     python3 test/example_ext/check_ext_commands.py \
         --cli build/src/eraengine/test_cli [--game test/example_ext] \
-        [--check-groups] [--no-doc-gate]
+        [--check-groups] [--check-load-diagnostics] [--bless-load-diagnostics] [--no-doc-gate]
 """
 import argparse
+import collections
 import os
 import re
 import subprocess
@@ -141,6 +147,116 @@ def run(cli, game):
     )
 
 
+# ---------------------------------------------------------------------------
+# 装载诊断闸门：[parse error] / [parse warn] 一对一复现
+#
+# 场景 15（ERB/15_LOAD_DIAGNOSTICS.ERB）按 emuera.sk.doc 的规定复刻了真实游戏目录
+# （/tmp/logs/eratw-sub-modding 409 条装载告警）里出现的每一类诊断，`load_diagnostics.tsv`
+# 把「该报哪几条、什么级别、原文是什么」逐条钉住，并给每行标 kind：
+#   doc-required    文档规定必须报 —— 消失了就是改坏或文档口径变了
+#   severity        文档规定要报，但本移植级别更低（C# 是 CodeEE，这里只 warn）
+#   false-positive  文档/蛇版源码规定不该报，本移植多报 —— 消失了说明按源码修好了，
+#                   必须删行并同步 test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv
+# 口径同 test/扩展/run_sk_examples.py：少一条=修复、多一条=回归、改字句=漂移。
+# ---------------------------------------------------------------------------
+LOAD_DIAGS = "load_diagnostics.tsv"
+# 只认顶格行：test_cli 还会用两格缩进回显同一批诊断（带原文），那份不算
+RE_PARSE_DIAG = re.compile(r"^\[parse (error|warn)\] (\S+?):(\d+)(?::(\d+))?: (.*)$")
+
+
+def collect_load_diagnostics(output):
+    """从 test_cli 输出里取出装载诊断，返回 [(文件, 行, 列, 级别, 消息)]。"""
+    rows = []
+    for line in output.splitlines():
+        match = RE_PARSE_DIAG.match(line)
+        if not match:
+            continue
+        level, path, number, column, message = match.groups()
+        rows.append((os.path.basename(path), int(number),
+                     int(column) if column else 0, level, message))
+    return rows
+
+
+def read_load_baseline(path):
+    """读基线表：返回（Counter(诊断五元组), {(五元组): (kind, expect)}）。"""
+    if not os.path.exists(path):
+        return None, None
+    want = collections.Counter()
+    note = {}
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.rstrip("\n")
+            if not line or line.startswith("#") or line.startswith("file\t"):
+                continue
+            cols = line.split("\t")
+            if len(cols) < 5:
+                continue
+            row = (cols[0], int(cols[1]), int(cols[2]), cols[3], cols[4])
+            want[row] += 1
+            kind = cols[5] if len(cols) > 5 else ""
+            expect = cols[6] if len(cols) > 6 else ""
+            note.setdefault(row, (kind, expect))
+    return want, note
+
+
+def check_load_diagnostics(here, emitted):
+    """逐条核对装载诊断与基线；返回问题列表（空=一致）。"""
+    path = os.path.join(here, LOAD_DIAGS)
+    want, note = read_load_baseline(path)
+    if want is None:
+        return ["缺少基线表 %s（用 --bless-load-diagnostics 生成）" % LOAD_DIAGS]
+    got = collections.Counter(emitted)
+    problems = []
+    for row, count in sorted(want.items()):
+        missing = count - got.get(row, 0)
+        if missing <= 0:
+            continue
+        kind, expect = note.get(row, ("", ""))
+        problems.append("少 %d 条装载诊断 %s:%d:%d [%s] %s（kind=%s；依据：%s）"
+                        " —— 报不出来说明行为变了：按源码修好了就删基线行并同步场景断言"
+                        % (missing, row[0], row[1], row[2], row[3], row[4], kind, expect))
+    for row, count in sorted(got.items()):
+        extra = count - want.get(row, 0)
+        if extra <= 0:
+            continue
+        problems.append("多 %d 条装载诊断 %s:%d:%d [%s] %s —— 回归或漏登基线"
+                        "（新种类先查 emuera.sk.doc 是否允许，再决定改引擎还是补基线）"
+                        % (extra, row[0], row[1], row[2], row[3], row[4]))
+    if not problems and sum(want.values()) != sum(got.values()):
+        problems.append("装载诊断条数不等：基线 %d，实得 %d"
+                        % (sum(want.values()), sum(got.values())))
+    return problems
+
+
+def bless_load_diagnostics(here, emitted):
+    """按实跑结果重写基线表，能对上原行的 kind/expect 原样保留。"""
+    path = os.path.join(here, LOAD_DIAGS)
+    _, note = read_load_baseline(path)
+    note = note or {}
+    head = []
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as handle:
+            head = [line.rstrip("\n") for line in handle
+                    if line.startswith("#") or not line.strip()]
+    else:
+        head = ["# example_ext 的装载诊断基线（check_ext_commands.py 逐条核对，不要手改数值列）",
+                "#   python3 test/example_ext/check_ext_commands.py --cli build/src/eraengine/test_cli"
+                " --bless-load-diagnostics   # 重跑并写本表",
+                "# 列：file / line / col / level / message / kind / expect"]
+    counts = collections.Counter(emitted)
+    rows = []
+    for row in sorted(counts):
+        kind, expect = note.get(row, ("UNREVIEWED", "新条目：补文档/蛇版源码出处后再定 kind"))
+        for _ in range(counts[row]):
+            rows.append("\t".join([row[0], str(row[1]), str(row[2]), row[3], row[4], kind, expect]))
+    with open(path, "w", encoding="utf-8") as handle:
+        for line in head:
+            handle.write(line + "\n")
+        handle.write("file\tline\tcol\tlevel\tmessage\tkind\texpect\n")
+        handle.write("\n".join(rows) + "\n")
+    return len(rows)
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     parser = argparse.ArgumentParser()
@@ -150,6 +266,10 @@ def main():
                         help="只做清单/菜单/分派一致性（静态，不跑引擎）")
     parser.add_argument("--no-doc-gate", action="store_true",
                         help="跳过 sk_examples 一对一复现（只跑场景）")
+    parser.add_argument("--check-load-diagnostics", action="store_true",
+                        help="只核对装载诊断基线（仍需跑一局引擎）")
+    parser.add_argument("--bless-load-diagnostics", action="store_true",
+                        help="按实跑结果重写 load_diagnostics.tsv（新增条目记 UNREVIEWED）")
     args = parser.parse_args()
 
     if not args.cli and not args.check_groups:
@@ -199,6 +319,27 @@ def main():
 
     if problems:
         print("\n扩展场景失败：")
+        for problem in problems:
+            print("  - " + problem)
+        return 1
+
+    emitted = collect_load_diagnostics(output)
+    if args.check_load_diagnostics:
+        problems = check_load_diagnostics(here, emitted)
+        if problems:
+            print("\n装载诊断没有一对一复现：")
+            for problem in problems:
+                print("  - " + problem)
+            return 1
+        print("[PASS] 装载诊断 %d 条与 %s 逐条一致" % (len(emitted), LOAD_DIAGS))
+        return 0
+    if args.bless_load_diagnostics:
+        written = bless_load_diagnostics(here, emitted)
+        print("[BLESS] %s 写入 %d 条装载诊断" % (LOAD_DIAGS, written))
+        return 0
+    problems = check_load_diagnostics(here, emitted)
+    if problems:
+        print("\n装载诊断没有一对一复现：")
         for problem in problems:
             print("  - " + problem)
         return 1

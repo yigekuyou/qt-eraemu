@@ -1,0 +1,34 @@
+# example_ext 的装载诊断基线 —— 由 check_ext_commands.py 的装载诊断闸门逐条核对（不要手改数值列）
+#   python3 test/example_ext/check_ext_commands.py --cli build/src/eraengine/test_cli            # 核对
+#   python3 test/example_ext/check_ext_commands.py --cli build/src/eraengine/test_cli --bless-load-diagnostics   # 重跑并写本表
+# 口径同 test/扩展/run_sk_examples.py：每条 [parse error] / [parse warn] 在此占一行，
+#   少一条 = 诊断被修掉了（要删行并同步场景断言），多一条 = 回归，改字句 = 漂移。
+# 夹具全部在 ERB/15_LOAD_DIAGNOSTICS.ERB（场景 15），按 kind 分三类：
+#   doc-required    文档规定必须报（本移植照文档报，级别/条数在此钉住）
+#   severity        文档规定要报，但本移植的级别与文档不同（C# 是 CodeEE，这里只 warn）
+#   false-positive  文档/蛇版源码规定**不该报**，本移植多报 —— 逐条见
+#                   test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv，修好后本行必须删除
+# 列：file / line / col / level / message / kind / expect（依据，含出处）
+
+
+file	line	col	level	message	kind	expect
+15_LOAD_DIAGNOSTICS.ERB	132	1	warn	未识别的指令: 1	severity	同上：错形被降级为「未识别的指令」，运行期打「[未完成] … 被忽略」后继续执行
+15_LOAD_DIAGNOSTICS.ERB	132	1	warn	表达式无法归约: +	severity	tutorial/assignment.md:45,343「代入の左辺は変数でなければならない」→ C# 是 CodeEE（装载错误），本移植只到 parse warn
+15_LOAD_DIAGNOSTICS.ERB	132	1	warn	表达式无法归约: =	severity	同上：非变量左值的三条 warn 里，本移植未给出「赋值左值必须为有效变量项」这一条
+15_LOAD_DIAGNOSTICS.ERB	140	1	error	#DIM 声明错误：CONST 变量必须赋予初始值 (CONST E15_NOINIT)	doc-required	tutorial/variable-declaration.md:133,145「#DIM CONST 初期化が必須 / ❌ エラー：初期値がない」
+15_LOAD_DIAGNOSTICS.ERB	154	1	error	在 REPEAT、FOR、WHILE、DO 之外使用了 CONTINUE 语句	doc-required	Reference/CONTINUE.md:21「REPEAT/FOR/WHILE/DO 内で使用可能なループ制御命令」
+15_LOAD_DIAGNOSTICS.ERB	166	1	error	函数 @E15_FIX_THREE_ARGS 的实参过多（形参 3 个，实得 4 个；运行到该行会失败）	doc-required	Emuera/function.md:77-79「<エラーになる例> ;エラー(引数が多すぎる)」
+15_LOAD_DIAGNOSTICS.ERB	177	1	error	变量 E15_PRIV 在本函数中未定义（它只是别的函数的私有变量；运行到该行会失败）	doc-required	tutorial/file-types.md:128「ERB 関数内の #DIM は IsPrivate=true、現在の関数のみがアクセス可」
+15_LOAD_DIAGNOSTICS.ERB	182	1	error	无法解析的标识符"E15_NO_SUCH_VAR"（未定义标识符；该行已失效）	doc-required	tutorial/file-types.md:127 + variable-declaration.md：未宣言名 ⇒ 该行失効（C# 侧 CodeEE，执行到必中止）
+15_LOAD_DIAGNOSTICS.ERB	188	1	warn	未识别的指令: {	doc-required	tutorial/erb-format-extension.md:36-56「`{` と `}` は単独で1行を占める必要がある」
+15_LOAD_DIAGNOSTICS.ERB	189	0	warn	意外的行连接终止符 '}'	doc-required	tutorial/erb-format-extension.md:36-56：`{` 行有内容 ⇒ 该块不成块，收尾的 `}` 报「意外的行连接终止符」
+15_LOAD_DIAGNOSTICS.ERB	195	0	warn	意外的行连接终止符 '}'	doc-required	tutorial/erb-format-extension.md:36-56：孤立的 `}` 同样报「意外的行连接终止符」
+15_LOAD_DIAGNOSTICS.ERB	201	1	warn	INPUTS 参数过多（最多 1 个，实得 2） (INPUTS "UPDATE", 1)	false-positive	蛇版 SP_INPUTS_ArgumentBuilder（EM_私家版_INPUT系機能拡張）：FORM 文字列 + 最多 2 个 Integer ⇒ 2 参合法，不该报
+15_LOAD_DIAGNOSTICS.ERB	205	1	warn	INPUTS 参数过多（最多 1 个，实得 3） (INPUTS "UPDATE", 1, 1)	false-positive	同上：3 参已到上限，仍属合法
+15_LOAD_DIAGNOSTICS.ERB	209	1	warn	INPUT 参数过多（最多 2 个，实得 4） (INPUT 0, 1, 1, 1)	false-positive	蛇版 SP_INPUT_ArgumentBuilder：argumentTypeArray = [Integer x4] ⇒ INPUT 4 参合法，不该报
+15_LOAD_DIAGNOSTICS.ERB	216	1	error	TOINT 第 1 个参数：需要字符串表达式，实得 Float	false-positive	蛇版 ToIntMethod：argumentTypeArray = null + `GetEraType()==Float` 走 (long) 截断 ⇒ 合法；本移植报 parse error 且执行到即中止
+15_LOAD_DIAGNOSTICS.ERB	217	1	error	TOINT 第 1 个参数：需要字符串表达式，实得 Int	false-positive	同上：Int 实参在蛇版直接取字符串值，不报错
+15_LOAD_DIAGNOSTICS.ERB	223	1	error	POWER 第 1 个参数：参数不是整数（需要整型表达式，实得 Float）	false-positive	Reference/POWER.md「Skia版：Float 引数なら Float を返す（CanReturnFloat）」，例 `POWER(1.1, 6) * 200` ⇒ 合法
+15_LOAD_DIAGNOSTICS.ERB	224	1	error	EXISTVAR 参数过多（最多 1 个，实得 2）	false-positive	蛇版 ExistVarMethod：ArgTypes = {String, Int}, OmitStart=1 ⇒ 第 2 参 mode 合法
+15_LOAD_DIAGNOSTICS.ERB	239	1	warn	函数声明之外使用了 # 行 (#DIM E15_TL_IGNORED)：变量 E15_TL_IGNORED 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签	doc-required	tutorial/file-types.md:127「全局变量请写在 .ERH」（ERB 函数外的 #DIM 被忽略并 warn）
+15_LOAD_DIAGNOSTICS.ERB	240	1	warn	函数声明之外使用了 # 行 (#DIMS E15_TL_IGNORED_S)：变量 E15_TL_IGNORED_S 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签	doc-required	同上（#DIMS 同一条规则）

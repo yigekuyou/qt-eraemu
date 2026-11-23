@@ -16,7 +16,7 @@
 ;   · 场景 N 的入口函数固定为 EXAMPLE_EXT_SCENE_NN，写在 NN_*.ERB 里；
 ;   · 每个场景用 ASSERT_* 逐条断言，末尾 CALL TEST_SUMMARY 打出
 ;     「★ 全部断言通过（ALL PASS）★」；
-;   · 场景 0 = 顺序跑完 1..14（无人值守跑用它）。
+;   · 场景 0 = 顺序跑完 1..15（无人值守跑用它）。
 ;
 ; 场景 1..6 是「扩展本身」的回归；场景 7..12 是**文档语义补全**：把
 ; test/扩展/sk_examples 里那些上下文不全的示例片段，按文档正文补齐声明与
@@ -27,6 +27,13 @@
 ; 场景 13–14 是**更新记录**点名的新方法 + 反向失败语义（emuera.sk 的 Skia
 ; CHANGELOG 与 Emuera.EM 的 Changelog）：文档给每个失败路径规定了返回值
 ; （0 / -1 / -2 / RESULT:0 的 1..4），这里逐条断言「不抛异常且码值对」。
+;
+; 场景 15 是**装载诊断**（parse error / parse warn）：把真实目录 /tmp/logs/eratw-sub-modding
+; 装载日志里出现的每一类诊断按 emuera.sk.doc 的规定复刻成最小夹具，逐条钉在
+; `test/example_ext/load_diagnostics.tsv`（该报的记 doc-required，文档与蛇版源码规定不该报的
+; 记 false-positive）。会中止脚本的坏语句只写在**永不调用**的夹具函数里，场景只断言运行期
+; 可观察的后果（warn 行被忽略但后续行继续执行、坏 #DIM 只废自己那一行）。
+; 详见 ERB/15_LOAD_DIAGNOSTICS.ERB 的头注释与 test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv。
 ;
 ; 空位（未实现的蛇版扩展）不在这里假装能跑：见 test/data/扩展/空位.md
 ; 与 test/data/扩展/test_cli筛查.md。
@@ -48,6 +55,7 @@ PRINTL  [11] 文档语义：绘制 / 图像 / 提示框 / 音频
 PRINTL  [12] 文档语义：元信息 / 反射 / 控制流
 PRINTL  [13] sk 更新记录新增方法 + 反向失败语义
 PRINTL  [14] EM/EMEE 更新记录新增方法 + 反向失败语义
+PRINTL  [15] 装载诊断 parse error / parse warn
 PRINTL  [-1] 退出
 PRINTL  请输入编号
 INPUT
@@ -82,9 +90,11 @@ SELECTCASE RESULT
 		CALL EXAMPLE_EXT_SCENE_13
 	CASE 14
 		CALL EXAMPLE_EXT_SCENE_14
+	CASE 15
+		CALL EXAMPLE_EXT_SCENE_15
 	CASE -1
 	CASEELSE
-		PRINTL 无效场景编号（有效范围 0..14）
+		PRINTL 无效场景编号（有效范围 0..15）
 ENDSELECT
 QUIT
 
@@ -122,6 +132,8 @@ FAILS += RESULT
 CALL EXAMPLE_EXT_SCENE_13
 FAILS += RESULT
 CALL EXAMPLE_EXT_SCENE_14
+FAILS += RESULT
+CALL EXAMPLE_EXT_SCENE_15
 FAILS += RESULT
 
 ; 断言跑过的条数：0 条说明场景被跳过（比「没失败」更值得警惕）

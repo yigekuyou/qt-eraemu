@@ -16,6 +16,8 @@ namespace SkAudio { enum class Command; }
 
 namespace emuera::extension {
 
+enum class ValueType : quint8;
+
 struct Argument {
     QString raw;
     QVariant value;
@@ -202,6 +204,20 @@ struct Runtime {
     std::function<QString()> consoleFontName; // Configured console font, with host fallback.
     std::function<int()> animeTimer;
     std::function<void(const QString&)> sequenceInput;
+
+    struct Graphics {
+        std::function<bool(int id, int x, int y)> polygonPointAdd;
+        std::function<bool(int id)> polygonPointClear;
+        std::function<bool(int id, bool fill)> drawPolygon;
+        std::function<bool(const QString& name, const QString& path, bool currentDirectoryRelative,
+                           qint64 x, qint64 y, qint64 width, qint64 height)> spriteCreateFromFile;
+    } graphics;
+
+    // Available during an expression callback, including command-style calls.
+    // Synchronously invokes a script method using this call's original argument
+    // nodes starting at firstArgument. Only a missing method returns nullopt.
+    std::function<std::optional<QVariant>(const QString& name, ValueType expectedReturn,
+                                          qsizetype firstArgument)> invokeUserMethod;
 };
 
 enum class ValueType : quint8 {
@@ -217,7 +233,7 @@ enum class ResultTypePolicy : quint8 {
 };
 
 struct ArgumentShape {
-    QString defaultPattern;
+    QString defaultPattern; // A trailing '~' defers evaluation from that position onward.
     QString maxArityPattern;
 };
 

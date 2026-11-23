@@ -57,6 +57,10 @@ struct ExtensionContext {
     std::function<QVariant(const QString&, QString&)> evaluateExpression; // 动态表达式求值
     std::function<int()> variadicArgumentCount;                   // 当前函数的 VARIADIC 实参数量
 
+    std::function<QVariant(const ExpressionNode*)> evaluateDeferredNode;
+    std::function<std::optional<QVariant>(const QString&, OperandType,
+                                          const QList<const ExpressionNode*>&)> invokeUserMethod;
+
     // ---- 引擎内省（ENUM* / EXISTFUNCTION / GETDOINGFUNCTION …）----------
     std::function<int(const QString&, bool)> functionExists;
     std::function<QString()> doingFunction;

@@ -5,9 +5,15 @@
 #include "variable_storage.h"
 #include "audio_pipeline_pool.h"
 #include "extension_save_adapter.h"
+#include "file_system_io.h"
 #include "fork_extension.h"
 #include "fork_sk_audio.h"
 #include "fork_support.h"
+#include "game_paths.h"
+#include "graphics_store.h"
+
+#include <QDir>
+#include <QFileInfo>
 
 #include <stdexcept>
 
@@ -32,6 +38,26 @@ ExtensionArgPatterns internalShape(const emuera::extension::ArgumentShape& shape
 QVariant publicValue(const QVariant& value)
 {
     return isStringValue(value) ? QVariant(stringText(value)) : value;
+}
+
+QString spriteFilePath(const ExtensionContext& context, QString path, bool currentDirectoryRelative)
+{
+    if (path.isEmpty()) return {};
+    if (GamePaths::isContent(path)) return path;
+    path.replace(u'\\', u'/');
+    if (QDir::isAbsolutePath(path) || currentDirectoryRelative)
+        return QFileInfo(path).absoluteFilePath();
+
+    const QString relative = QDir::cleanPath(path);
+    if (relative == QLatin1String("..") || relative.startsWith(QLatin1String("../"))) return {};
+    const QString resourcePath = QStringLiteral("resources/") + relative;
+    if (context.resolveScriptPath) {
+        const QString resolved = context.resolveScriptPath(resourcePath);
+        if (!resolved.isEmpty()) return resolved;
+    }
+    const QString gameDir = context.exeDir ? context.exeDir() : QString();
+    if (gameDir.isEmpty() || GamePaths::isContent(gameDir)) return {};
+    return FileSystem::resolvePathCase(QDir(gameDir).filePath(resourcePath));
 }
 
 emuera::extension::Argument makeArgument(const Operand& operand,
@@ -93,13 +119,34 @@ void ExtensionApiRegistrar::registerExpression(
 {
     const bool numericPromotion =
         resultPolicy == emuera::extension::ResultTypePolicy::NumericPromotion;
+    const qsizetype defaultDeferredFrom = shape.defaultPattern.indexOf(u'~');
+    const qsizetype maxArityDeferredFrom = shape.maxArityPattern.isEmpty()
+        ? defaultDeferredFrom : shape.maxArityPattern.indexOf(u'~');
     m_registry.regExpr(name, internalType(result), minArgs, maxArgs,
-        [name, implementation = std::move(implementation), context = &m_context]
+        [name, maxArgs, defaultDeferredFrom, maxArityDeferredFrom,
+         implementation = std::move(implementation), context = &m_context]
         (const QList<QVariant>& values, const QList<const ExpressionNode*>& nodes,
          QVariant& out) {
-            const emuera::extension::Call call =
-                makeExtensionExpressionCall(name, values, nodes, *context);
+            emuera::extension::Call call = makeExtensionExpressionCall(name, values, nodes, *context);
+            const qsizetype deferredFrom = call.arguments.size() == maxArgs
+                ? maxArityDeferredFrom : defaultDeferredFrom;
+            if (deferredFrom >= 0 && context->evaluateDeferredNode) {
+                for (qsizetype i = deferredFrom; i < nodes.size(); ++i) {
+                    if (const auto* node = nodes.at(i); node && !values.value(i).isValid()) {
+                        call.arguments[i].evaluate = [context, node] {
+                            return publicValue(context->evaluateDeferredNode(node));
+                        };
+                    }
+                }
+            }
             emuera::extension::Runtime runtime = makeExtensionRuntime(*context);
+            if (context->invokeUserMethod) {
+                runtime.invokeUserMethod = [context, &nodes](const QString& methodName,
+                    emuera::extension::ValueType expectedReturn, qsizetype firstArgument) {
+                    return context->invokeUserMethod(methodName, internalType(expectedReturn),
+                                                     nodes.mid(qMax(qsizetype{0}, firstArgument)));
+                };
+            }
             return implementation(call, runtime, out);
         }, internalShape(shape), numericPromotion);
 }
@@ -147,6 +194,20 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     runtime.variadicArgumentCount = context.variadicArgumentCount;
     runtime.animeTimer = context.animeTimer;
     runtime.sequenceInput = context.sequenceInput;
+    runtime.graphics.polygonPointAdd = GraphicsStore::gPolygonPointAdd;
+    runtime.graphics.polygonPointClear = GraphicsStore::gPolygonPointClear;
+    runtime.graphics.drawPolygon = [](int id, bool fill) {
+        if (!GraphicsStore::gCreated(id)) return false;
+        if (!GraphicsStore::gDrawPolygon(id, fill))
+            throw std::runtime_error("Polygon has no vertices");
+        return true;
+    };
+    runtime.graphics.spriteCreateFromFile = [&context](const QString& name, const QString& path,
+                                                       bool currentDirectoryRelative, qint64 x, qint64 y,
+                                                       qint64 width, qint64 height) {
+        return GraphicsStore::spriteCreateFromFile(
+            name, spriteFilePath(context, path, currentDirectoryRelative), x, y, width, height);
+    };
     runtime.assign = [](const emuera::extension::Argument& argument, const QVariant& value) {
         return argument.assign && argument.assign(value);
     };

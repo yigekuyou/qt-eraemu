@@ -647,7 +647,7 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
         LogicalLine& line = data.lines[i];
         // Also bind callers that supply LogicalLine directly rather than AstBuilder.
         AstBuilder::bindInstructionToken(line);
-        line.runnerInstruction = classifyRunnerInstruction(line.functionName);
+        line.runnerInstruction = classifyRunnerInstruction(line.functionName, line.instructionToken);
         if (!isDataConsumer(line.functionName)) continue;
         // 先收集到**局部**容器，最后只对真正有段的行写进 LineExtras：
         // 直接 `line.mutablePrintDataGroups().clear()` 会给每一个数据消费行
@@ -850,6 +850,9 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
                     if (dir.startsWith("#FUNCTIONS")) {
                         decl.isMethod = true;
                         decl.returnType = OperandType::Str;
+                    } else if (dir.startsWith("#FUNCTIONF")) {
+                        decl.isMethod = true;
+                        decl.returnType = OperandType::Float;
                     } else if (dir.startsWith("#FUNCTION")) {
                         if (!decl.isMethod) decl.returnType = OperandType::Int;
                         decl.isMethod = true;
@@ -1673,6 +1676,7 @@ void EraParseTable::runCheckNotCalledFunctions(ParseDiagnostics& sink) const {
     for (auto script = m_scripts.constBegin(); script != m_scripts.constEnd(); ++script) {
         for (const LogicalLine& line : script.value().lines) {
             switch (line.runnerInstruction) {
+            case RunnerInstruction::StringCall:
             case RunnerInstruction::CALLFORM:
             case RunnerInstruction::CALLFORMF:
             case RunnerInstruction::JUMPFORM:

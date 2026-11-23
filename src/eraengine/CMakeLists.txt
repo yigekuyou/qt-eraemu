@@ -157,6 +157,8 @@ GameProc/fork_qt.h
 GameProc/fork_qt.cpp
 GameProc/fork_sk.h
 GameProc/fork_sk.cpp
+GameProc/fork_sk_graphics.h
+GameProc/fork_sk_method.h
 GameProc/fork_sql.h
 GameProc/fork_sql.cpp
 GameProc/sql_provider.h

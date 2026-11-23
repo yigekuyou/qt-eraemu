@@ -173,6 +173,13 @@ struct BuiltinFunctionSpec {
     [[nodiscard]] constexpr std::string_view patternFor(qsizetype count) const noexcept {
         return count == maxArgs && !maxArityPattern.empty() ? maxArityPattern : argPattern;
     }
+    // A trailing '~' leaves this and all following operands unevaluated for
+    // extensions that select a callable signature or a fallback at runtime.
+    [[nodiscard]] constexpr bool defersEvaluation(qsizetype pos, qsizetype count) const noexcept {
+        const auto pattern = patternFor(count);
+        return !pattern.empty() && pattern.back() == '~' && pos >= qsizetype(pattern.size()) - 1;
+    }
+
     // w = 可写整数项（求值由实现按需写入），S = 可写一维字符串数组（只取数组身份）。
     [[nodiscard]] constexpr bool passesOutputReference(qsizetype pos, qsizetype count) const noexcept {
         const auto pattern = patternFor(count);

@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <QString>
 #include <QStringView>
+#include "word.h"
 
 enum class RunnerInstruction : unsigned char {
     Other,
@@ -36,6 +37,7 @@ enum class RunnerInstruction : unsigned char {
     TRYCALLFORM,
     TRYCCALL,
     TRYCCALLFORM,
+    StringCall,
     JUMP,
     TRYJUMP,
     JUMPFORM,
@@ -111,7 +113,8 @@ enum class RunnerInstruction : unsigned char {
 };
 
 // Classification belongs to loading, never to instruction execution.
-[[nodiscard]] inline RunnerInstruction classifyRunnerInstruction(const QString& name) {
+[[nodiscard]] inline RunnerInstruction classifyRunnerInstruction(const QString& name, InstructionToken token = {}) {
+    if (token.has(InstructionSuffix::StringTarget)) return RunnerInstruction::StringCall;
     struct Entry { std::u16string_view name; RunnerInstruction instruction; };
     static constexpr auto entries = std::to_array<Entry>({
         {u"THROW", RunnerInstruction::THROW},

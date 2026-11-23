@@ -761,6 +761,7 @@ ExpressionIssue validateExpressionIssue(const ExpressionNode& node, bool require
             if (f.isArgOmitted(i)) continue;
             const bool array = f.isReferenceArgument(i)
                 || (spec && (spec->op == BuiltinOp::GetMeth || spec->op == BuiltinOp::GetMethS) && i >= 2)
+                || (spec && i >= 2 && spec->defersEvaluation(i, f.arguments().size()))
                 || (spec && spec->op == BuiltinOp::ArrayMSort)
                 || (spec && spec->name == "ARRAYMSORTEX" && i < 2)
                 || (spec && i < int(spec->argPattern.size())

@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <QGuiApplication>
 #include <QPainter>
+#include <QPolygonF>
 #include <QSet>
 #include <limits>
 
@@ -41,6 +42,11 @@ QSet<QString>& dirtySprites() {
     static QSet<QString> store;
     return store;
 }
+void markSpriteNameDirty(const QString& key) {
+    const bool wasClean = dirtySprites().isEmpty();
+    dirtySprites().insert(key);
+    if (wasClean) emit GraphicsStore::instance().spritePixelsDirty();
+}
 // 静态资源（CSV 精灵）被 SPRITESETPOS/SPRITEMOVE 改过的位置。
 QHash<QString, QPoint>& spritePosOverrides() {
     static QHash<QString, QPoint> store;   // 键统一大写
@@ -51,12 +57,30 @@ struct GExtra {
     QHash<int, GraphicsStore::PenState> pen;
     QHash<int, GraphicsStore::BrushState> brush;
     QHash<int, GraphicsStore::FontState> font;
+    QHash<int, QPolygonF> polygonPoints;
     QList<GraphicsStore::CbgLayer> cbg;
     QHash<QString, GraphicsStore::Anime> anime;   // 键统一大写
 };
 GExtra& gExtra() {
     static GExtra store;
     return store;
+}
+QPen drawingPen(const GraphicsStore::PenState& ps, const QColor& fallbackColor) {
+    QPen pen(ps.valid ? ps.color : fallbackColor);
+    pen.setWidth(ps.valid ? qMax(1, ps.width) : 1);
+    // System.Drawing.Drawing2D.DashStyle：0=Solid 1=Dash 2=Dot 3=DashDot 4=DashDotDot
+    switch (ps.dashStyle) {
+    case 1: pen.setStyle(Qt::DashLine); break;
+    case 2: pen.setStyle(Qt::DotLine); break;
+    case 3: pen.setStyle(Qt::DashDotLine); break;
+    case 4: pen.setStyle(Qt::DashDotDotLine); break;
+    default: pen.setStyle(Qt::SolidLine); break;
+    }
+    // DashCap：0=Flat 2=Round 3=Triangle（GDI+ 枚举，1 未定义）
+    if (ps.dashCap == 2) pen.setCapStyle(Qt::RoundCap);
+    else if (ps.dashCap == 3) pen.setCapStyle(Qt::SquareCap);
+    else pen.setCapStyle(Qt::FlatCap);
+    return pen;
 }
 } // namespace
 
@@ -68,7 +92,7 @@ GraphicsStore& GraphicsStore::instance() {
 void GraphicsStore::markSpriteDirty(int gId) {
     const bool wasClean = dirtySprites().isEmpty();
     for (auto it = sprites().constBegin(); it != sprites().constEnd(); ++it) {
-        if (it->sourceGId == gId)
+        if (it->ownedImage.isNull() && it->sourceGId == gId)
             dirtySprites().insert(it.key());
     }
     if (wasClean && hasDirtySprites()) emit instance().spritePixelsDirty();
@@ -117,6 +141,7 @@ bool GraphicsStore::gDispose(int id) {
     gExtra().pen.remove(id);
     gExtra().brush.remove(id);
     gExtra().font.remove(id);
+    gExtra().polygonPoints.remove(id);
     markSpriteDirty(id);
     return true;
 }
@@ -215,17 +240,43 @@ bool GraphicsStore::spriteCreate(const QString& name, int gId, const QRect& rect
     if (sprite.sourceRect.intersected(src.rect()).isEmpty()) return false;
     const QString key = name.toUpper();
     sprites().insert(key, sprite);
-    const bool wasClean = dirtySprites().isEmpty();
-    dirtySprites().insert(key);
-    if (wasClean) emit instance().spritePixelsDirty();
+    markSpriteNameDirty(key);
     return true;
+}
+
+bool GraphicsStore::spriteCreateFromFile(const QString& name, const QString& path,
+                                         qint64 x, qint64 y, qint64 width, qint64 height) {
+    if (name.isEmpty() || path.isEmpty() || hasRuntimeSprite(name) || spriteCreated(name)) return false;
+    if (x < 0 || y < 0 || width < 0 || height < 0) return false;
+    // Read the file directly. A file sprite holds a decoded snapshot, and absent
+    // or undecodable files should fail instead of using the resource fallback.
+    QImage image(path);
+    if (image.isNull() || x >= image.width() || y >= image.height()) return false;
+    if (width == 0) width = image.width();
+    if (height == 0) height = image.height();
+    // Intersect with image bounds before constructing QRect (or adding coordinates).
+    const QRect crop(int(x), int(y), int(qMin(width, image.width() - x)),
+                     int(qMin(height, image.height() - y)));
+    if (crop != image.rect()) image = image.copy(crop);
+    if (image.isNull()) return false;
+
+    Sprite sprite;
+    sprite.ownedImage = std::move(image);
+    const QString key = name.toUpper();
+    sprites().insert(key, std::move(sprite));
+    markSpriteNameDirty(key);
+    return true;
+}
+
+bool GraphicsStore::Sprite::isCreated() const {
+    return !ownedImage.isNull() || GraphicsStore::gCreated(sourceGId);
 }
 
 bool GraphicsStore::spriteDispose(const QString& name) {
     const QString key = name.toUpper();
     if (const Sprite* s = sprite(name)) {
         // An inactive SpriteG stays registered and can revive with its source G.
-        if (!gCreated(s->sourceGId)) return false;
+        if (!s->isCreated()) return false;
         dirtySprites().remove(key);
         return sprites().remove(key) > 0;
     }
@@ -237,7 +288,7 @@ bool GraphicsStore::spriteSetPos(const QString& name, int x, int y) {
     const QString key = name.toUpper();
     auto it = sprites().find(key);
     if (it != sprites().end()) {
-        if (!gCreated(it->sourceGId)) return false;
+        if (!it->isCreated()) return false;
         it->posX = x;
         it->posY = y;
         return true;
@@ -251,7 +302,7 @@ bool GraphicsStore::spriteSetPos(const QString& name, int x, int y) {
 
 bool GraphicsStore::spriteBasePos(const QString& name, int& x, int& y) {
     if (const Sprite* s = sprite(name)) {
-        if (!gCreated(s->sourceGId)) return false;
+        if (!s->isCreated()) return false;
         x = s->posX;
         y = s->posY;
         return true;
@@ -270,13 +321,14 @@ bool GraphicsStore::spriteBasePos(const QString& name, int& x, int& y) {
 }
 
 bool GraphicsStore::spriteCreated(const QString& name) {
-    if (const Sprite* s = sprite(name)) return gCreated(s->sourceGId);
+    if (const Sprite* s = sprite(name)) return s->isCreated();
     return gExtra().anime.contains(name.toUpper()) || ResourceImageProvider::hasStaticSprite(name);
 }
 
 QImage GraphicsStore::spriteImage(const QString& name) {
     const Sprite* s = sprite(name);
     if (s) {
+        if (!s->ownedImage.isNull()) return s->ownedImage;
         const QImage current = gImage(s->sourceGId);
         if (current.isNull()) return {};
         return current.copy(s->sourceRect);
@@ -453,22 +505,8 @@ bool GraphicsStore::gDrawLine(int id, int x1, int y1, int x2, int y2,
     auto it = gImages().find(id);
     if (it == gImages().end() || it->isNull()) return false;
     const PenState ps = gExtra().pen.value(id);
-    QPen pen(ps.valid ? ps.color : fallbackColor);
-    pen.setWidth(ps.valid ? qMax(1, ps.width) : 1);
-    // System.Drawing.Drawing2D.DashStyle：0=Solid 1=Dash 2=Dot 3=DashDot 4=DashDotDot
-    switch (ps.dashStyle) {
-    case 1: pen.setStyle(Qt::DashLine); break;
-    case 2: pen.setStyle(Qt::DotLine); break;
-    case 3: pen.setStyle(Qt::DashDotLine); break;
-    case 4: pen.setStyle(Qt::DashDotDotLine); break;
-    default: pen.setStyle(Qt::SolidLine); break;
-    }
-    // DashCap：0=Flat 2=Round 3=Triangle（GDI+ 枚举，1 未定义）
-    if (ps.dashCap == 2) pen.setCapStyle(Qt::RoundCap);
-    else if (ps.dashCap == 3) pen.setCapStyle(Qt::SquareCap);
-    else pen.setCapStyle(Qt::FlatCap);
     QPainter painter(&*it);
-    painter.setPen(pen);
+    painter.setPen(drawingPen(ps, fallbackColor));
     // Qt 的线段栅格化**不含末端端点像素**（实测 (0,16)-(31,16) 只画到 x=30）；
     // GDI+ DrawLine 两端都画。把线段沿方向延长半像素补上末端端点
     //（宽笔的端帽形状不受影响 —— 延长量远小于线宽）。
@@ -476,6 +514,42 @@ bool GraphicsStore::gDrawLine(int id, int x1, int y1, int x2, int y2,
     const qreal length = std::hypot(line.dx(), line.dy());
     if (length > 0) line.setLength(length + 0.5);
     painter.drawLine(line);
+    return true;
+}
+
+bool GraphicsStore::gPolygonPointAdd(int id, int x, int y) {
+    if (!gCreated(id)) return false;
+    gExtra().polygonPoints[id].append(QPointF(x, y));
+    return true;
+}
+
+bool GraphicsStore::gPolygonPointClear(int id) {
+    if (!gCreated(id)) return false;
+    gExtra().polygonPoints.remove(id);
+    return true;
+}
+
+bool GraphicsStore::gDrawPolygon(int id, bool fill) {
+    auto image = gImages().find(id);
+    if (image == gImages().end()) return false;
+    const auto points = gExtra().polygonPoints.constFind(id);
+    if (points == gExtra().polygonPoints.cend() || points->isEmpty()) return false;
+    // A two-point outline is a line. A fill needs at least three vertices.
+    if (points->size() < (fill ? 3 : 2)) return true;
+    {
+        QPainter painter(&*image);
+        if (fill) {
+            const auto brush = gExtra().brush.constFind(id);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(brush != gExtra().brush.cend() ? brush->color : QColor(Qt::black));
+            painter.drawPolygon(*points, Qt::WindingFill);
+        } else {
+            painter.setPen(drawingPen(gExtra().pen.value(id), QColor(Qt::black)));
+            if (points->size() == 2) painter.drawPolyline(*points);
+            else painter.drawPolygon(*points);
+        }
+    }
+    markSpriteDirty(id);
     return true;
 }
 
@@ -517,6 +591,7 @@ bool GraphicsStore::gLoad(int id, const QString& path) {
     QImage image(path);
     if (image.isNull()) return false;
     gImages().insert(id, image.convertToFormat(QImage::Format_ARGB32));
+    gExtra().polygonPoints.remove(id);
     markSpriteDirty(id);
     return true;
 }
@@ -673,10 +748,12 @@ bool GraphicsStore::spriteAnimeAddFrame(const QString& name, int gId, int x, int
 void GraphicsStore::clearAll() {
     gImages().clear();
     sprites().clear();
+    dirtySprites().clear();
     spritePosOverrides().clear();
     gExtra().pen.clear();
     gExtra().brush.clear();
     gExtra().font.clear();
+    gExtra().polygonPoints.clear();
     gExtra().cbg.clear();
     gExtra().anime.clear();
 }

@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "jump_markings.h"
+#include "ast/ast_builder.h"
 
 namespace jumpmark {
 
@@ -39,9 +40,8 @@ bool isTryListOpener(const QString& name) {
 }
 
 bool isTryCatchOpener(const QString& name) {
-    return name == QLatin1String("TRYCCALL") || name == QLatin1String("TRYCCALLFORM")
-        || name == QLatin1String("TRYCJUMP") || name == QLatin1String("TRYCJUMPFORM")
-        || name == QLatin1String("TRYCGOTO") || name == QLatin1String("TRYCGOTOFORM");
+    return name.startsWith(QLatin1String("TRYC"))
+        && AstBuilder::tokenizeInstruction(name).prefix == InstructionPrefix::TryCatch;
 }
 
 QString requiredOpener(const QString& closer) {

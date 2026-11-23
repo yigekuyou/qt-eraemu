@@ -125,7 +125,8 @@ bool ExtensionDispatcher::runStatement(const QString& upperName, const LogicalLi
         for (qsizetype i = 0; i < operands.size(); ++i) {
             const auto* node = operands[i].get();
             nodes.append(node);
-            if (!node || (spec && spec->passesOutputReference(i, operands.size())))
+            if (!node || (spec && (spec->defersEvaluation(i, operands.size())
+                                  || spec->passesOutputReference(i, operands.size()))))
                 args.append(QVariant());
             else if (m_context.evaluateNode)
                 args.append(m_context.evaluateNode(node));

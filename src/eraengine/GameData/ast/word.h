@@ -44,13 +44,14 @@ enum class WordKind {
 };
 
 // Compound command head. The source spelling stays available separately.
-enum class InstructionKeyword : quint8 { Other, Print, TimedInput };
-enum class InstructionPrefix : quint8 { None, Debug };
+enum class InstructionKeyword : quint8 { Other, Print, TimedInput, Call, Jump, Goto };
+enum class InstructionPrefix : quint8 { None, Debug, Try, TryCatch };
 enum class InstructionSuffix : quint16 {
     NoFocus = 1 << 0, PrintSingle = 1 << 1, PrintPlain = 1 << 2,
     Form = 1 << 3, String = 1 << 4, Values = 1 << 5,
     PadLeft = 1 << 6, PadRight = 1 << 7, Kana = 1 << 8, DefaultColor = 1 << 9,
     ContinueLine = 1 << 10, Newline = 1 << 11, WaitInput = 1 << 12,
+    Method = 1 << 13, StringTarget = 1 << 14, Event = 1 << 15,
 };
 
 struct InstructionToken {

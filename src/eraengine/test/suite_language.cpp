@@ -1699,9 +1699,9 @@ RETURN
                       && AstBuilder::isKnownInstructionName(name),
                   name + QStringLiteral(" 由 TRYCALL 族统一解析并放行"));
         }
-        for (const QString& name : {QStringLiteral("TRYCALLSTR"),
-                                    QStringLiteral("TRYCCALLSTR"),
-                                    QStringLiteral("TRYCJUMPSTR")}) {
+        for (const QString& name : {QStringLiteral("TRYCALLFORMSTR"),
+                                    QStringLiteral("TRYCCALLF"),
+                                    QStringLiteral("TRYCJUMPSTRF")}) {
             check(!AstBuilder::isCallFamilyInstruction(name)
                       && !AstBuilder::isKnownInstructionName(name),
                   name + QStringLiteral(" 不被 TRYCALL 前缀误放行"));
@@ -1710,8 +1710,8 @@ RETURN
         // 任何族的前缀启发式都必须在完整后缀校验后才放行。未实现的
         // JUMP/GOTO/CALLEVENT/PRINTDATA 变体要留下装载期未识别诊断，不能
         // 因为共享前缀而在运行期静默落入“未完成”桩。
-        for (const QString& name : {QStringLiteral("JUMPSTR"),
-                                    QStringLiteral("TRYJUMPSTR"),
+        for (const QString& name : {QStringLiteral("JUMPFORMSTR"),
+                                    QStringLiteral("TRYJUMPF"),
                                     QStringLiteral("GOTOXYZ"),
                                     QStringLiteral("CALLEVENTXYZ"),
                                     QStringLiteral("PRINTXYZ"),

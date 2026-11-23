@@ -61,7 +61,7 @@ QString stripLineComment(const QString& text) {
 
 // 构建完成后做「语句参数类型化 + 解析期校验」
 LogicalLine finalized(LogicalLine line, ParseDiagnostics* diagnostics) {
-    line.runnerInstruction = classifyRunnerInstruction(line.functionName);
+    line.runnerInstruction = classifyRunnerInstruction(line.functionName, line.instructionToken);
     // Every literal string parameter has a load-time LiteralNode as well.
     for (Operand& operand : line.arguments) {
         // Only unresolved source is lexed here; decoded literals and FORM ASTs
@@ -230,44 +230,15 @@ bool AstBuilder::isConditionInstruction(const QString& upperName) {
         || upperName == QLatin1String("LOOP");
 }
 
-// 首操作数是标签名的指令族（CALL/CALLFORM/CALLF/TRYCALL*/JUMP*/BEGIN）
-//
-// name 在**所有生产调用点**都已是大小写折叠的名字：构建期写入点只有
-// `line.functionName = first.text.toUpper()`（见 build()），赋值运算符与 ++/-- 都不是
-// CALL 族。因此这里不再逐行 `toUpper()`（eraTW 收尾 3/6 约 186 万指令行，
-// 每行一次 QString 堆分配）。
-// 为保住「大小写不敏感」的对外语义，比较用 QString::compare(..., CaseInsensitive)：
-// 逐字符折叠、**不分配**，代价与一次普通 QString 比较同量级。
+// The label grammar is shared by static and FORM calls. STR takes a single
+// string expression instead and must participate in ordinary AST validation.
 bool AstBuilder::isCallFamilyInstruction(const QString& name) {
-    static const char* kNames[] = {
-        "CALL", "CALLFORM", "CALLF", "CALLFORMF",
-        // TRYC* 系（C# CALL_Instruction(isTry=true, isTryCatch=true)）：
-        // eraTW 的 口上 大量使用 TRYCCALLFORM UNIQUE_FA_{CHARA}(…)。
-        "TRYCCALL", "TRYCCALLFORM", "TRYCJUMP", "TRYCJUMPFORM",
-        "JUMP", "JUMPFORM", "TRYJUMP", "TRYJUMPFORM",
-        "GOTOFORM", "TRYGOTOFORM", "TRYCGOTO", "TRYCGOTOFORM",
-        "CALLEVENT", "TRYCALLEVENT",
-        "BEGIN",
-        // FUNC：TRYCALLLIST/TRYJUMPLIST/TRYGOTOLIST 体内的单行条目
-        "FUNC",
-    };
-    if (name.isEmpty()) return false;
-    for (const char* n : kNames) {
-        if (name.compare(QLatin1String(n), Qt::CaseInsensitive) == 0) return true;
-    }
-
-    // TRYCALL 的后缀与 PRINT 一样由一个共享扫描规则决定。只开放 CALL
-    // 实际拥有的四种形态，CALLSTR / CALLFORMSTR 等字符串动态调用不会被
-    // 共享前缀误判成 CALL。
-    const QString upper = name.toUpper();
-    if (upper.startsWith(QLatin1String("TRYCALL"))) {
-        const QString suffix = upper.mid(7);
-        return suffix.isEmpty()
-            || suffix == QLatin1String("FORM")
-            || suffix == QLatin1String("F")
-            || suffix == QLatin1String("FORMF");
-    }
-    return false;
+    const auto token = tokenizeInstruction(name);
+    if (token.keyword == InstructionKeyword::Call || token.keyword == InstructionKeyword::Jump)
+        return !token.has(InstructionSuffix::StringTarget);
+    if (token.keyword == InstructionKeyword::Goto)
+        return token.has(InstructionSuffix::Form) || token.prefix == InstructionPrefix::TryCatch;
+    return name == QLatin1String("BEGIN") || name == QLatin1String("FUNC");
 }
 
 // PRINT 族的参数形态（对齐 C# PRINT_Instruction 扫描后缀选 ArgumentBuilder）：
@@ -285,6 +256,43 @@ InstructionToken AstBuilder::tokenizeInstruction(QStringView name) {
         rest = rest.sliced(modifier.size());
         return true;
     };
+    // [TRY[C]] + (CALL | JUMP | GOTO) + suffix. Consume the full head and
+    // check which modifiers the selected keyword supports.
+    QStringView call = name;
+    if (strip(call, QLatin1String("TRYC"))) token.prefix = InstructionPrefix::TryCatch;
+    else if (strip(call, QLatin1String("TRY"))) token.prefix = InstructionPrefix::Try;
+    // TRYCALL starts with TRYC as well. The C belongs to CALL unless another
+    // complete keyword follows the longer prefix.
+    if (token.prefix == InstructionPrefix::TryCatch
+        && !call.startsWith(QLatin1String("CALL")) && !call.startsWith(QLatin1String("JUMP"))
+        && !call.startsWith(QLatin1String("GOTO"))) {
+        token.prefix = InstructionPrefix::Try;
+        call = name.sliced(3);
+    }
+    if (strip(call, QLatin1String("CALL"))) token.keyword = InstructionKeyword::Call;
+    else if (strip(call, QLatin1String("JUMP"))) token.keyword = InstructionKeyword::Jump;
+    else if (strip(call, QLatin1String("GOTO"))) token.keyword = InstructionKeyword::Goto;
+    if (token.keyword != InstructionKeyword::Other) {
+        if (strip(call, QLatin1String("STR"))) {
+            if (token.keyword == InstructionKeyword::Goto || !s_extensionStatements.contains(name.toString()))
+                return {};
+            token.add(Suffix::StringTarget);
+        } else if (strip(call, QLatin1String("EVENT"))) {
+            if (token.keyword != InstructionKeyword::Call || token.prefix == InstructionPrefix::TryCatch)
+                return {};
+            token.add(Suffix::Event);
+        } else {
+            if (strip(call, QLatin1String("FORM"))) token.add(Suffix::Form);
+            if (strip(call, QLatin1String("F"))) {
+                if (token.keyword != InstructionKeyword::Call || token.prefix == InstructionPrefix::TryCatch)
+                    return {};
+                token.add(Suffix::Method);
+            }
+        }
+        return call.isEmpty() ? token : InstructionToken{};
+    }
+    token = {};
+
     // NF is the outermost suffix and is shared by PRINT and timed input.
     if (name.endsWith(QLatin1String("NF"))) {
         token.add(Suffix::NoFocus);
@@ -1508,7 +1516,8 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     // 其余指令：按指令规范决定切分方式（对齐 C# ArgumentParser）
     const QString remainder = trimmed.mid(first.text.length());
     int mn = 0, mx = -1;
-    ArgKind argKind = classifyInstructionKind(line.functionName.toStdString(), mn, mx);
+    ArgKind argKind = line.instructionToken.has(InstructionSuffix::StringTarget)
+        ? ArgKind::StrExpression : classifyInstructionKind(line.functionName.toStdString(), mn, mx);
     // 扩展语句（注册类 reg/regExpr 登记的名字）按 C# METHOD_Instruction 的实参
     // 形态：ReduceArguments = **逗号分隔的表达式项**。未登记进指令规范表的名字
     // 此前回落 Raw（空白也切），`DT_CELL_SET "T", D, "C", V + 1, 1` 的第 4 实参

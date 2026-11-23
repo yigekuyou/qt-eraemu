@@ -1566,10 +1566,191 @@ FORCEWAIT
     return false;
 }
 
+static bool skStringCalls() {
+    QTemporaryDir dir;
+    const auto write = [&](const QString& name, const QByteArray& data) {
+        QFile file(dir.filePath(name));
+        return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+    };
+    if (!dir.isValid() || !QDir(dir.path()).mkpath("ERB") || !QDir(dir.path()).mkpath("CSV")
+        || !write("CSV/VariableSize.csv", compactVariableSizes)
+        || !write("ERB/main.ERB", R"ERB(@SYSTEM_TITLE
+#DIMS SK_CALL_TARGET
+#DIM DYNAMIC LOCAL_VALUE
+LOCAL_VALUE = 6
+SK_CALL_TARGET '= "SK_TAKE(LOCAL_VALUE + 1, , \"a,b)c\")"
+callstr SK_CALL_TARGET
+ASSERT RESULT == 17
+TRYCALLSTR "SK_TAKE, (LOCAL_VALUE + 1), , \"abc\""
+ASSERT RESULT == 15
+TRYCALLSTR "MISSING(1)"
+TRYJUMPSTR "MISSING"
+ASSERT RESULT == 15
+TRYCCALLSTR "SK_TAKE, 9"
+CATCH
+    ASSERT 0
+ENDCATCH
+ASSERT RESULT == 15
+TRYCCALLSTR "MISSING"
+CATCH
+    FLAG:0 += 1
+ENDCATCH
+TRYCCALLSTR "SK_TAKE(1) trailing text"
+CATCH
+    FLAG:0 += 1
+ENDCATCH
+CALL SK_JUMP_WRAPPER
+ASSERT RESULT == 18
+CALL SK_TRY_JUMP_WRAPPER
+ASSERT RESULT == 7
+ASSERT FLAG:0 == 3
+QUIT
+
+@SK_TAKE(ARG:0, ARG:1 = 5, ARGS:0 = "x")
+RETURN ARG:0 + ARG:1 + STRLENS(ARGS:0)
+
+@SK_JUMP_WRAPPER
+JUMPSTR "SK_TAKE(12)"
+ASSERT 0
+
+@SK_TRY_JUMP_WRAPPER
+TRYCJUMPSTR "MISSING"
+CATCH
+    FLAG:0 += 1
+ENDCATCH
+TRYCJUMPSTR "SK_TAKE(1)"
+CATCH
+    ASSERT 0
+ENDCATCH
+ASSERT 0
+)ERB")) return false;
+
+    EraEngine game;
+    game.setGameDirectory(dir.path());
+    using Key = InstructionKeyword;
+    using Prefix = InstructionPrefix;
+    const struct {
+        const char* name;
+        Key key;
+        Prefix prefix;
+    } variants[] = {{"CALLSTR", Key::Call, Prefix::None}, {"JUMPSTR", Key::Jump, Prefix::None},
+                    {"TRYCALLSTR", Key::Call, Prefix::Try}, {"TRYJUMPSTR", Key::Jump, Prefix::Try},
+                    {"TRYCCALLSTR", Key::Call, Prefix::TryCatch}, {"TRYCJUMPSTR", Key::Jump, Prefix::TryCatch}};
+    for (const auto& variant : variants) {
+        const QString name = QString::fromLatin1(variant.name);
+        const auto token = AstBuilder::tokenizeInstruction(name);
+        if (token.keyword != variant.key || token.prefix != variant.prefix
+            || !token.has(InstructionSuffix::StringTarget)
+            || !AstBuilder::isExtensionStatement(name) || AstBuilder::isCallFamilyInstruction(name)) {
+            qCritical() << "[FAIL] SK string call token" << name;
+            return false;
+        }
+    }
+    auto& table = *game.getParseTable();
+    auto& runner = *game.getScriptRunner();
+    table.setEntryPoint(QStringLiteral("SYSTEM_TITLE"));
+    runner.setStepLimit(1000);
+    if (runner.runToCompletion() == ExecState::Halt && !game.hasError()
+        && game.getVariableStorage()->getSystemVariable(QStringLiteral("FLAG"), 0) == 3)
+        return true;
+    qCritical() << "[FAIL] SK string call semantics" << game.parseDiagnosticTexts();
+    return false;
+}
+
+static bool skGetMethF() {
+    QTemporaryDir dir;
+    const auto write = [&](const QString& name, const QByteArray& data) {
+        QFile file(dir.filePath(name));
+        return file.open(QIODevice::WriteOnly) && file.write(data) == data.size();
+    };
+    if (!dir.isValid() || !QDir(dir.path()).mkpath("ERB") || !QDir(dir.path()).mkpath("CSV")
+        || !write("CSV/VariableSize.csv", compactVariableSizes)
+        || !write("ERB/main.ERB", R"ERB(@SYSTEM_TITLE
+#DIMS SK_METHOD_TARGET
+#DIM FALLBACK
+SK_METHOD_TARGET '= "sk_method_scale"
+FALLBACK = 2
+RESULT = 27
+FLAG:0 = 0
+GETMETHF SK_METHOD_TARGET, SK_METHOD_TOUCH(), , 1 + 2, "xy"
+ASSERT RESULTF == 8.5
+ASSERT RESULT == 27
+ASSERT FLAG:0 == 0
+ASSERT GETMETHF(SK_METHOD_TARGET, , 1 + 3, 2, "x") == 5.0
+GETMETHF("SK_METHOD_SCALE")
+ASSERT RESULTF == 7.5
+ASSERT GETMETHF("SK_METHOD_MISSING", FALLBACK + 0.75, SK_METHOD_TOUCH()) == 2.75
+ASSERT FLAG:0 == 0
+ASSERT GETMETHF("SK_METHOD_MISSING", SK_METHOD_TOUCH()) == 99.0
+ASSERT FLAG:0 == 1
+QUIT
+
+@SK_METHOD_SCALE(ARG:0 = 7, ARG:1 = 3, ARGS:0 = "x")
+#FUNCTIONF
+RETURNF ARG:0 * 0.5 + ARG:1 + STRLENS(ARGS:0)
+
+@SK_METHOD_TOUCH
+#FUNCTIONF
+FLAG:0 += 1
+RETURNF 99.0
+
+@SK_METHOD_INT(ARG)
+#FUNCTION
+FLAG:0 += 1
+RETURNF ARG
+
+@SK_METHOD_LABEL
+FLAG:0 += 1
+RETURN
+)ERB")) return false;
+
+    EraEngine game;
+    game.setGameDirectory(dir.path());
+    auto& table = *game.getParseTable();
+    auto& runner = *game.getScriptRunner();
+    auto& storage = *game.getVariableStorage();
+    const auto* method = table.userFunction(QStringLiteral("SK_METHOD_SCALE"));
+    if (game.hasError() || !method || !method->isMethod || method->returnType != OperandType::Float) {
+        qCritical() << "[FAIL] GETMETHF fixture load" << game.parseDiagnosticTexts();
+        return false;
+    }
+
+    table.setEntryPoint(QStringLiteral("SYSTEM_TITLE"));
+    runner.setStepLimit(1000);
+    if (runner.runToCompletion() != ExecState::Halt || game.hasError()
+        || storage.getSystemVariable(QStringLiteral("FLAG"), 0) != 1) {
+        qCritical() << "[FAIL] GETMETHF command and expression semantics" << game.parseDiagnosticTexts();
+        return false;
+    }
+
+    const auto rejects = [&](const QString& text, const QString& expectedName) {
+        ParseDiagnostics parse;
+        const auto expression = table.runtimeExpression(text, parse);
+        if (!expression) {
+            qCritical() << "[FAIL] GETMETHF diagnostic fixture" << text << parse.texts();
+            return false;
+        }
+        QStringList errors;
+        const QVariant value = runner.runDiagnostic([&] {
+            return game.getExpressionEvaluator()->evaluate(*expression, &storage);
+        }, errors);
+        if (!value.isValid() && errors.join(u' ').contains(expectedName)) return true;
+        qCritical() << "[FAIL] GETMETHF expected a runtime error" << text << value << errors;
+        return false;
+    };
+    return rejects(QStringLiteral("GETMETHF(\"SK_METHOD_MISSING\")"), QStringLiteral("SK_METHOD_MISSING"))
+        && rejects(QStringLiteral("GETMETHF(\"SK_METHOD_INT\", SK_METHOD_TOUCH(), 5)"), QStringLiteral("SK_METHOD_INT"))
+        && rejects(QStringLiteral("GETMETHF(\"SK_METHOD_LABEL\", SK_METHOD_TOUCH())"), QStringLiteral("SK_METHOD_LABEL"))
+        && rejects(QStringLiteral("GETMETHF(\"SK_METHOD_SCALE\", 0.0, \"wrong\")"), QStringLiteral("SK_METHOD_SCALE"))
+        && storage.getSystemVariable(QStringLiteral("FLAG"), 0) == 1;
+}
+
 int run_extension_roundtrip(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     const QStringList args = app.arguments();
     if (args.size() == 1) {
+        if (!skStringCalls()) return 33;
+        if (!skGetMethF()) return 32;
         if (!skInputAndAnimeTimer()) return 31;
         if (!mapDictionarySlotOrder()) return 30;
         if (!extensionResetLists()) return 29;

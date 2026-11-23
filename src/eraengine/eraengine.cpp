@@ -40,6 +40,7 @@
 #include <functional>
 #include <QDateTime>
 #include <QObject>
+#include <stdexcept>
 #include <QtConcurrent/QtConcurrent>
 
 EraEngine::~EraEngine() {
@@ -402,6 +403,45 @@ EraEngine::EraEngine(QObject *parent)
 			return m_parseTable.functionExistsKind(name, caseInsensitive);
 		};
         extCtx.variadicArgumentCount = [this]() { return m_scriptRunner.variadicArgumentCount(); };
+        extCtx.evaluateDeferredNode = [this](const ExpressionNode* node) {
+            return m_expressionEvaluator.evaluate(*node, &m_variableStorage, &m_gameBaseData,
+                                                  m_parseTable.executionScopeId());
+        };
+        extCtx.invokeUserMethod = [this](const QString& name, OperandType expectedReturn,
+                                        const QList<const ExpressionNode*>& nodes) -> std::optional<QVariant> {
+            const auto* method = m_parseTable.userFunction(name);
+            if (!method || method->isEvent) return std::nullopt;
+            if (!method->isMethod)
+                throw std::runtime_error(tr("%1 is not an expression method").arg(name).toStdString());
+            if (method->returnType != expectedReturn)
+                throw std::runtime_error(tr("%1 has the wrong method return type").arg(name).toStdString());
+
+            // These already-compiled operands are borrowed for synchronous evaluation.
+            QList<QSharedPointer<ExpressionNode>> arguments;
+            arguments.reserve(nodes.size());
+            for (const auto* node : nodes) {
+                if (node) {
+                    arguments.append(QSharedPointer<ExpressionNode>(const_cast<ExpressionNode*>(node),
+                                                                    [](ExpressionNode*) {}));
+                } else {
+                    arguments.append(QSharedPointer<LiteralNode>::create(0));
+                }
+            }
+            FunctionNode call(method->name, arguments);
+            call.setUserFunction(true);
+            call.setValueType(method->returnType);
+            for (qsizetype i = 0; i < nodes.size(); ++i)
+                if (!nodes.at(i)) call.markArgOmitted(i);
+            const QString error = checkUserCallArgs(*method, call);
+            if (!error.isEmpty()) throw std::runtime_error(error.toStdString());
+
+            QList<bool> references;
+            references.reserve(method->params.size());
+            for (const auto& parameter : method->params) references.append(parameter.isReference);
+            call.setReferenceArguments(references);
+            return m_expressionEvaluator.evaluate(call, &m_variableStorage, &m_gameBaseData,
+                                                  m_parseTable.executionScopeId());
+        };
         extCtx.evaluateExpression = [this](const QString& text, QString& error) -> QVariant {
             ParseDiagnostics diagnostics;
             const auto ast = m_parseTable.runtimeExpression(text, diagnostics);

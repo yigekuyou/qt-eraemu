@@ -5,6 +5,9 @@
 #include "fork_sk.h"
 #include "fork_sk_audio.h"
 #include "fork_sk_csv.h"
+#include "fork_sk_graphics.h"
+#include "fork_sk_method.h"
+#include "extension_ast_adapter.h"
 
 #include <cmath>
 #include <cstdint>
@@ -667,8 +670,18 @@ void registerBitArray(emuera::extension::Registrar& registrar)
 }
 }
 
-void registerSkExtensions(emuera::extension::Registrar& registrar)
+void registerSkExtensions(emuera::extension::Registrar& registrar, ExtensionAstAdapter& ast)
 {
+    // These commands transfer control in ScriptRunner. Their spellings are
+    // derived from the same prefix/keyword/suffix structure as the AST token.
+    for (const auto prefix : {QLatin1String(""), QLatin1String("TRY"), QLatin1String("TRYC")}) {
+        for (const auto keyword : {QLatin1String("CALL"), QLatin1String("JUMP")}) {
+            ast.declareStatement(QString(prefix) + keyword + QLatin1String("STR"));
+        }
+    }
+    registerSkGraphicsExtensions(registrar);
+    ast.declareVariable(QStringLiteral("RESULTF"), OperandType::Float);
+    registerSkMethodExtensions(registrar);
     registerDynamicEvaluation(registrar);
     registerVariableFunctions(registrar);
     registerMatchAll(registrar);

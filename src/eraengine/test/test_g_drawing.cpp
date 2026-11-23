@@ -33,15 +33,135 @@
 #include <QFont>
 #include <QGuiApplication>
 #include <QDebug>
+#include <QDir>
+#include <QFile>
 #include <QImage>
 #include <QTemporaryDir>
 
 #include "GameView/graphics_store.h"
+#include "ast/ast_builder.h"
+#include "ast/expression_evaluator.h"
+#include "ast/expression_lexer.h"
+#include "ast/expression_parser.h"
+#include "execution_engine.h"
+#include "variable_storage.h"
 
 static int g_failed = 0;
 static void check(bool ok, const QString& what) {
     if (ok) qDebug() << "  [PASS]" << what;
     else { ++g_failed; qDebug() << "  [FAIL]" << what; }
+}
+
+static void testSkGraphics() {
+    GraphicsStore::clearAll();
+    VariableStorage storage;
+    ExpressionEvaluator evaluator;
+    ExecutionEngine engine(&storage);
+    engine.setExpressionEvaluator(&evaluator);
+    evaluator.setExtensionFunctionInvoker(
+        [&](const QString& name, const QList<QVariant>& args,
+            const QList<const ExpressionNode*>& nodes, QVariant& out) {
+            return engine.extensionDispatcher().runExpression(name, args, nodes, out);
+        });
+    QStringList errors;
+    auto& context = engine.extensionContext();
+    context.runtimeError = [&](const QString& message) { errors.append(message); };
+    QObject::connect(&engine, &ExecutionEngine::errorOccurred,
+                     [&](const QString& message) { errors.append(message); });
+    QObject::connect(&evaluator, &ExpressionEvaluator::evaluationError,
+                     [&](const QString&, const QString& message) { errors.append(message); });
+    int mode = 3;
+    context.rendering.textDrawingMode = [&] { return mode; };
+    const auto parse = [](const QString& text) {
+        ExpressionLexer lexer;
+        ExpressionParser parser;
+        return parser.parse(lexer.tokenize(text, 1));
+    };
+    const auto command = [&](const QString& text) {
+        storage.setResult(0, -1);
+        const auto line = AstBuilder::build(text, {}, parse);
+        return engine.executeInstruction(line) ? storage.getResult(0) : qint64(-1);
+    };
+    const auto expression = [&](const QString& text) {
+        const auto ast = parse(text);
+        const QVariant value = ast ? evaluator.evaluate(*ast, &storage) : QVariant();
+        return value.isValid() ? value.toLongLong() : qint64(-1);
+    };
+
+    check(expression("G_POLYGON_POINT_ADD(50, 3, 3)") == 0, "polygon requires a created canvas");
+    GraphicsStore::gCreate(50, 16, 16);
+    GraphicsStore::gCreate(51, 16, 16);
+    GraphicsStore::gSetBrush(50, Qt::blue);
+    GraphicsStore::gSetPen(50, Qt::red, 3);
+    GraphicsStore::spriteCreate("polygon_sprite", 50);
+    (void)GraphicsStore::takeDirtySpriteNames();
+    check(command("G_POLYGON_POINT_ADD 50, 3, 3") == 1
+              && expression("G_POLYGON_POINT_ADD(50, 12, 3)") == 1
+              && command("G_POLYGON_POINT_ADD 50, 3, 12") == 1
+              && !GraphicsStore::hasDirtySprites(), "adding polygon points leaves displayed pixels unchanged");
+    check(expression("G_POLYGON_FILL(50)") == 1 && command("G_POLYGON_DRAW 50") == 1,
+          "polygon fill and draw both expose their result and retain points");
+    const QImage polygon = GraphicsStore::spriteImage("polygon_sprite");
+    check(polygon.pixelColor(5, 5) == QColor(Qt::blue)
+              && polygon.pixelColor(8, 3) == QColor(Qt::red)
+              && polygon.pixelColor(3, 8) == QColor(Qt::red)
+              && polygon.pixelColor(12, 12).alpha() == 0,
+          "polygon uses separate brush and pen and closes the outline");
+    check(GraphicsStore::takeDirtySpriteNames().contains("POLYGON_SPRITE"),
+          "polygon writes invalidate sprites backed by the canvas");
+    check(!GraphicsStore::gDrawPolygon(51, true), "polygon vertices are per canvas");
+    check(GraphicsStore::gClear(50, Qt::transparent) && expression("G_POLYGON_FILL(50)") == 1,
+          "GCLEAR keeps polygon vertices");
+    check(command("G_POLYGON_POINT_CLEAR 50") == 1 && !GraphicsStore::gDrawPolygon(50, true),
+          "G_POLYGON_POINT_CLEAR removes all vertices");
+    check(command("G_POLYGON_POINT_ADD 50, 3, 3") == 1 && GraphicsStore::gDispose(50)
+              && GraphicsStore::gCreate(50, 16, 16) && !GraphicsStore::gDrawPolygon(50, false),
+          "disposing and recreating a canvas drops polygon vertices");
+    mode = 1;
+    check(command("G_POLYGON_POINT_ADD 50, 3, 3") == -1 && errors.join(u' ').contains(QStringLiteral("require SkiaSharp")),
+          "polygon commands reject GDI mode");
+    mode = 3;
+
+    QTemporaryDir files;
+    const QString relative = QStringLiteral("nested/colors.png");
+    const QString path = files.filePath(QStringLiteral("resources/") + relative);
+    QImage source(4, 3, QImage::Format_ARGB32);
+    source.fill(Qt::red);
+    source.setPixelColor(1, 1, Qt::blue);
+    check(files.isValid() && QDir(files.path()).mkpath("resources/nested") && source.save(path),
+          "write sprite source image under game resources");
+    context.exeDir = [&] { return files.path(); };
+    check(expression("SPRITECREATEFROMFILE(\"whole\", \"nested/colors.png\")") == 1
+              && GraphicsStore::spriteImage("WHOLE").size() == QSize(4, 3),
+          "two-argument expression resolves resource-relative paths");
+    check(command("SPRITECREATEFROMFILE \"crop\", \"nested/colors.png\", 1, 1, 2, 1") == 1,
+          "six-argument command creates a cropped sprite and writes RESULT");
+    const QImage crop = GraphicsStore::spriteImage("crop");
+    check(crop.size() == QSize(2, 1) && crop.pixelColor(0, 0) == QColor(Qt::blue),
+          "sprite image has the cropped dimensions and pixels");
+    check(expression("SPRITECREATEFROMFILE(\"edge\", \"nested/colors.png\", 1, 1, 0, 0)") == 1
+              && GraphicsStore::spriteImage("edge").size() == QSize(3, 2),
+          "zero crop dimensions default to the image dimensions, clipped to the remaining image");
+    check(command(QStringLiteral("SPRITECREATEFROMFILE \"absolute\", \"%1\"").arg(path)) == 1,
+          "sprite creation accepts absolute paths");
+    const QString fromCwd = QDir::current().relativeFilePath(path);
+    check(expression(QStringLiteral("SPRITECREATEFROMFILE(\"legacy\", \"%1\", 1)").arg(fromCwd)) == 1,
+          "reference three-argument form resolves paths from the process working directory");
+    check(expression("SPRITECREATEFROMFILE(\"WHOLE\", \"nested/colors.png\")") == 0
+              && expression("SPRITECREATEFROMFILE(\"missing\", \"missing.png\")") == 0
+              && command("SPRITECREATEFROMFILE \"outside\", \"nested/colors.png\", 9, 0, 1, 1") == 0,
+          "file sprites reject duplicate names, missing files, and empty crops");
+    check(GraphicsStore::spriteSetPos("crop", 7, 9), "file sprites support position mutation");
+    int x = 0, y = 0;
+    check(GraphicsStore::spriteBasePos("crop", x, y) && x == 7 && y == 9,
+          "file sprites expose their configured base position");
+    check(QFile::remove(path) && GraphicsStore::spriteImage("crop") == crop,
+          "file sprites retain their own decoded pixels");
+    check(GraphicsStore::spriteDispose("crop") && !GraphicsStore::spriteCreated("crop"),
+          "file sprites support normal runtime disposal");
+    check(GraphicsStore::spriteDisposeAll(false) == 5 && !GraphicsStore::spriteCreated("edge"),
+          "runtime bulk disposal counts file sprites and live graphics sprites");
+    GraphicsStore::clearAll();
 }
 
 int main(int argc, char* argv[]) {
@@ -208,6 +328,7 @@ int main(int argc, char* argv[]) {
         check(bold.width() >= plain.width(), "GGETTEXTSIZE 的样式位（粗体不窄于常规）");
     }
 
+    testSkGraphics();
     GraphicsStore::clearAll();
     qDebug() << "======================================";
     if (g_failed == 0) {

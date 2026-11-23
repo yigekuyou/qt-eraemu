@@ -72,7 +72,12 @@ void ArgumentParser::build(LogicalLine& line) {
         return;
     }
     int mn = 0, mx = -1;
-    arg.kind = classifyInstructionKind(upper.toStdString(), mn, mx);
+    if (line.instructionToken.has(InstructionSuffix::StringTarget)) {
+        arg.kind = ArgKind::StrExpression;
+        mn = mx = 1;
+    } else {
+        arg.kind = classifyInstructionKind(upper.toStdString(), mn, mx);
+    }
     arg.minArgs = mn;
     arg.maxArgs = mx;
     if (upper == QLatin1String("CALLSHARP") && line.isError && !line.errMes().isEmpty()) {

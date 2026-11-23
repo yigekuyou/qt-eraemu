@@ -40,7 +40,7 @@ void ExtensionCatalog::install(ExtensionRegistry& registry, ExtensionAstAdapter&
     registerMapExtensions(publicRegistry);
     registerEnumExtensions(publicRegistry);
     forkem::registerBasicForkExtensions(publicRegistry);
-    registerSkExtensions(publicRegistry);
+    registerSkExtensions(publicRegistry, ast);
     registerSqlExtensions(publicRegistry);
     forkxml::registerBasicXmlExtensions(publicRegistry);
     forkdt::registerBasicDataTableExtensions(publicRegistry);

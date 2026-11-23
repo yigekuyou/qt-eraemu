@@ -50,6 +50,9 @@ public:
         QRect  sourceRect;
         int    posX = 0;
         int    posY = 0;
+        QImage ownedImage;  // File-backed sprites own their pixels and have no source G.
+
+        [[nodiscard]] bool isCreated() const;
     };
 
     // ---- G 图像 ----
@@ -74,6 +77,8 @@ public:
     //   * 0   ：只丢运行期精灵（CSV/资源图仍可显示），返回运行期精灵数。
     static int spriteDisposeAll(bool delCsvImage);
     static bool spriteCreate(const QString& name, int gId, const QRect& rect = QRect());
+    static bool spriteCreateFromFile(const QString& name, const QString& path,
+                                     qint64 x = 0, qint64 y = 0, qint64 width = 0, qint64 height = 0);
     static bool spriteDispose(const QString& name);
 
     // ---- 精灵像素变更通知（绘制点记账，模型更新完成时统一取走推送 QML）----
@@ -133,6 +138,10 @@ public:
                             int* measuredW = nullptr, int* measuredH = nullptr);
     // GDRAWLINE(gid, x1, y1, x2, y2)：用该 G 的画笔画线（未设置用兜底色、宽 1）。
     static bool gDrawLine(int id, int x1, int y1, int x2, int y2, const QColor& fallbackColor);
+    // SK polygon vertices belong to the canvas, and survive draw, fill and GCLEAR.
+    static bool gPolygonPointAdd(int id, int x, int y);
+    static bool gPolygonPointClear(int id);
+    static bool gDrawPolygon(int id, bool fill);
     // GDASHSTYLE(gid, style, cap)：System.Drawing.Drawing2D 的枚举
     //（DashStyle 0=Solid 1=Dash 2=Dot 3=DashDot 4=DashDotDot；DashCap 0=Flat 2=Round 3=Triangle）。
     static bool gDashStyle(int id, int dashStyle, int dashCap);

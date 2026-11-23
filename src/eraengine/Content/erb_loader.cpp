@@ -653,6 +653,8 @@ ErbLoader::FunctionTypes ErbLoader::scanFunctionTypes(const QString& content) co
             const QString upper = dir.toUpper();
             if (upper.startsWith(QLatin1String("#FUNCTIONS"))) {
                 types.insert(label.toUpper(), OperandType::Str);
+            } else if (upper.startsWith(QLatin1String("#FUNCTIONF"))) {
+                types.insert(label.toUpper(), OperandType::Float);
             } else if (upper.startsWith(QLatin1String("#FUNCTION"))) {
                 types.insert(label.toUpper(), OperandType::Int);
             }

@@ -29,6 +29,7 @@
 #include "system_state_machine.h"
 #include "ast/expression_evaluator.h"
 #include "ast/ast_builder.h"
+#include "ast/strform_parser.h"
 #include <QDebug>
 #include <QElapsedTimer>
 #include <QHash>
@@ -1331,6 +1332,58 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         }
         advance();
         return ExecState::Continue;
+    }
+
+    case RunnerInstruction::StringCall: {
+        const auto token = line.instructionToken;
+        const bool isTry = token.prefix != InstructionPrefix::None;
+        const bool isJump = token.keyword == InstructionKeyword::Jump;
+        if (line.arguments.size() != 1 || !line.arguments.first().ast)
+            throw std::runtime_error("CALLSTR requires one string expression");
+        QString text;
+        if (!getEvaluator().evaluateStr(*line.arguments.first().ast, m_storage, text, m_currentScopeId))
+            throw std::runtime_error("CALLSTR requires a string expression");
+        text = text.trimmed();
+        if (text.isEmpty()) {
+            advance();
+            return ExecState::Continue;
+        }
+
+        // Only a label and argument list are accepted here. Compile that list
+        // using the regular CALL grammar with the current caller scope.
+        const auto fail = [&](const QString& error) -> ExecState {
+            if (isTry) return doCallLine(LogicalLine{}, false, true, isJump);
+            throw std::runtime_error(QStringLiteral("%1: %2").arg(name, error).toStdString());
+        };
+        const int comment = StrFormParser::findTopLevel(text, u';', 0, -1);
+        if (comment >= 0) text = text.left(comment).trimmed();
+        int targetEnd = 0;
+        while (targetEnd < text.size() && !text[targetEnd].isSpace()
+               && text[targetEnd] != u',' && text[targetEnd] != u'(') ++targetEnd;
+        const QString target = text.left(targetEnd);
+        if (target.isEmpty() || target.contains(u'=') || target.contains(u')'))
+            return fail(QStringLiteral("invalid call target"));
+        const QString args = text.mid(targetEnd).trimmed();
+        if (args.startsWith(u'(')) {
+            const int close = StrFormParser::findTopLevel(args, u')', 1, -1);
+            if (close != args.size() - 1)
+                return fail(QStringLiteral("invalid parenthesized argument list"));
+        } else if (!args.isEmpty() && !args.startsWith(u',')) {
+            return fail(QStringLiteral("expected '(' or ',' after the call target"));
+        }
+        ParseDiagnostics diagnostics;
+        LogicalLine call = m_table->runtimeCommand(QStringLiteral("CALL ") + text, diagnostics);
+        if (call.isError || call.kind != LineKind::Instruction || call.runnerInstruction != RunnerInstruction::CALL
+            || call.arguments.isEmpty() || call.arguments.first().raw.isEmpty())
+            return fail(QStringLiteral("invalid call syntax"));
+        for (const auto& diagnostic : diagnostics.all()) {
+            if (diagnostic.effect == DiagEffect::RejectLine) return fail(diagnostic.message);
+        }
+        for (qsizetype i = 1; i < call.arguments.size(); ++i) {
+            if (!call.arguments.at(i).ast)
+                return fail(QStringLiteral("invalid call argument"));
+        }
+        return doCallLine(call, false, isTry, isJump);
     }
 
     case RunnerInstruction::CALL:          return doCallLine(line, false, false);

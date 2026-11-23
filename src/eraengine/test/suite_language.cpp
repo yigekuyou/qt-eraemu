@@ -740,6 +740,42 @@ int run_statements(int argc, char* argv[]) {
               "PRINT_IMG <字符串变量> 取变量内容（不是 0）");
         QObject::disconnect(connection);
     }
+    // SP_PRINT_SHAPE takes whole integer expressions separated by top-level commas.
+    {
+        VariableStorage vars;
+        ProcessState ps;
+        EraParseTable pt(&ps);
+        ExpressionEvaluator ev;
+        ExecutionEngine ex(&vars, nullptr);
+        pt.setVariableStorage(&vars);
+        pt.setExpressionEvaluator(&ev);
+        ex.setParseTable(&pt);
+        ex.setExpressionEvaluator(&ev);
+        ScriptRunner run(&pt, &ex, &ps, &vars);
+        run.setExpressionEvaluator(&ev);
+        run.setStepLimit(1000);
+
+        const QStringList program{
+            "@MAIN", "FLAG:12 = 8",
+            "PRINT_RECT 400 / 2 - FLAG:12 / 2 - 4 * 3",
+            "PRINT_RECT 1 + 2, 50 / 2, MAX(FLAG:12, 10) * 4, 75 - 25",
+            "RETURN"
+        };
+        check(pt.loadScript("print_rect", pt.buildScriptAst("print_rect", program, "rect.ERB")),
+              "PRINT_RECT regression script loads");
+        pt.markLoadComplete();
+        check(pt.parseDiagnostics().all().isEmpty(), "PRINT_RECT compounds have no load diagnostics");
+
+        QStringList kinds;
+        QList<QList<int>> shapes;
+        const auto connection = QObject::connect(&ex, &ExecutionEngine::consolePrintShape,
+            [&](const QString& type, const QList<int>& params) { kinds << type; shapes << params; });
+        pt.setEntryPoint("MAIN");
+        check(run.runToCompletion() == ExecState::Halt, "PRINT_RECT regression script completes");
+        check(kinds == QStringList{"rect", "rect"} && shapes == QList<QList<int>>{{184}, {3, 25, 40, 50}},
+              "PRINT_RECT forwards the evaluated width and all four evaluated geometry fields in order");
+        QObject::disconnect(connection);
+    }
     // ecd/docs/reference/ERB_Commands.html：BAR / BARL / SETCOLORBYNAME /
     // CLEARTEXTBOX 此前只在解析表登记，运行期落到「未完成」被静默忽略。
     {
@@ -4528,6 +4564,16 @@ int run_argument_types(int argc, char* argv[]) {
         for (const QString& args : QStringList{"", " 17, 34", " 17, 34, 51, 68"})
             check(!build(table, command + args).argument.typeOk,
                   command + " rejects invalid argument count: " + args);
+    }
+
+    const auto emptyRect = build(table, "PRINT_RECT");
+    const auto longRect = build(table, "PRINT_RECT 0, 1, 2, 3, 4");
+    check(emptyRect.argument.typeError == argumentCountError("PRINT_RECT", 0, 1, 4)
+              && longRect.argument.typeError == argumentCountError("PRINT_RECT", 5, 1, 4),
+          "PRINT_RECT uses the shared count diagnostics at its arity bounds");
+    for (const QString& args : QStringList{"1, 2", "1, 2, 3", "1,,3,4", "\"20\""}) {
+        check(build(table, "PRINT_RECT " + args).argument.hasError(),
+              "PRINT_RECT rejects invalid arguments: " + args);
     }
 
     // ---- 原版指令补全（2026-10）：此前回落 Raw（无个数/类型校验）----

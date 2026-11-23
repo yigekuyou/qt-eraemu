@@ -575,7 +575,7 @@ ScannedFile ErbLoader::scanFileDeclarations(const QString& content, bool isHeade
     // 再摊平，没有第二套「哪行算声明」「哪个指令是字符串」的判定。
     VariableTable vars;
     ParseDiagnostics diagnostics;   // 声明诊断由正式登记路径给出（这里丢弃）
-    declscan::registerScannedDeclarations(vars, diagnostics, nullptr, scan);
+    declscan::registerScannedDeclarations(vars, diagnostics, nullptr, scan, m_constantTable);
     for (const VariableDecl& d : vars.declarations()) {
         if (d.scope == VarScope::Local) varTypes->localVars[d.scopeKey].insert(d.name.toUpper(), d.type);
         else varTypes->globalVars.insert(d.name.toUpper(), d.type);

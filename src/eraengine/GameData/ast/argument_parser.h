@@ -104,6 +104,7 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"PRINTV",       ArgKind::PrintV,        1,  -1},
     {"PRINTS",       ArgKind::PrintV,        1,  -1},
     {"PRINT_IMG",    ArgKind::StrExpression, 1,  1},   // C# PRINT_IMG: resource string expression
+    {"PRINT_RECT",   ArgKind::Expressions,   1,  4},   // SP_PRINT_SHAPE: width or x, y, width, height
     {"PRINTBUTTON",  ArgKind::Button,        2,  3},   // <文字列式>,<数式>(,<tooltip>)
     {"PRINTBUTTONC", ArgKind::Button,        2,  3},   // 同上 + PRINTC 定宽（右对齐）
     {"PRINTBUTTONLC", ArgKind::Button,       2,  3},   // 同上 + PRINTC 定宽（左对齐）

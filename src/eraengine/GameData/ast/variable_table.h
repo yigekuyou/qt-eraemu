@@ -213,8 +213,6 @@ public:
     // 声明顺序 / 跨文件顺序不可靠，所以**不在装载期**求值，而是把表达式留到
     // 求值期惰性计算（`#DIM CONST OBJ_ID_LAST = 人物数量上限` 曾因此恒为 0，
     // 进而 INRANGE(…, OBJ_ID_LAST) 为假 -> eraTW 的 EXISTOBJ 抛 THROW）。
-    void setConstExprs(const QString& name, const QStringList& exprs, const QString& owner = QString());
-    [[nodiscard]] QStringList constExprs(const QString& name, const QString& scope = QString()) const;
     [[nodiscard]] bool constInt(const QString& name, qint64& out, const QString& scope = QString()) const;
     [[nodiscard]] bool constStr(const QString& name, QString& out, const QString& scope = QString()) const;
     // 常量名 -> 值：解析期常量折叠的**唯一**查值入口（ExpressionParser 的
@@ -288,7 +286,6 @@ private:
     QHash<QString, QHash<QString, QList<qint64>>> m_constArray;
     QHash<QString, QHash<QString, QStringList>> m_constStrArray;   // 字符串常数数组
     QHash<QString, QHash<QString, QString>> m_constStr;
-    QHash<QString, QHash<QString, QStringList>> m_constExpr;   // 未折叠的 CONST 初值表达式
     std::function<qint64(const QString&, const QString&)> m_dimEvaluator;   // 维数表达式兜底求值
     // 反向索引：局部变量名 -> 声明它的函数个数 / 唯一时的类型（空上下文 O(1) 查询）
     QHash<QString, int> m_localNameCount;

@@ -1,9 +1,5 @@
 # 场景 15（装载诊断 parse error / parse warn）实测缺口 —— test/example_ext/ERB/15_LOAD_DIAGNOSTICS.ERB 断言不了的部分
 # 生成方式：build/src/eraengine/test_cli <最小游戏目录> --frames 0 逐条实跑（与本场景同一二进制）
-# 重收集：2026-11-23 HEAD 8b2f9da4 之后的 test_cli 重跑 /tmp/logs/eratw-sub-modding（4396 脚本 / 168 角色 CSV），
-#         409 条 parse error+warn → 0 error / 41 warn（**声明扫描阶段**的全部；.ERH 命中后装载即中止，
-#         ERB 解析没开始，所以旧日志里 304 条「无法解析的标识符」级联这次没有出现）；
-#         这 41 条只有「初值只认裸字面量」一个种类，并让整个目录直接「装载失败：无法读取或装载 ERB 脚本」。
 # 列：name / kind(error|warn|semantic) / snippet(可复现的 ERB，多行用 " | " 串起) / expect(依据) / actual(实跑原文)
 # 说明：本表三类缺口 ——
 #   一、**假告警**：文档与蛇版源码规定合法，本移植多报（E 段基线 kind=false-positive）。
@@ -11,16 +7,5 @@
 #   三、**级别/字句偏差**：报了，但不是 C# 的那一级/那一句。
 # 权威出处：/tmp/logs/emuera.sk.doc（文档）与 emuera.sk/Emuera（蛇版 C# 源码，本仓已随附）
 INPUT	warn	INPUT 0, 1, 1, 1	不该报：emuera.sk ArgumentBuilder.cs 的 SP_INPUT_ArgumentBuilder 是 argumentTypeArray = [Integer x4]；本仓 argument_parser.h:121 写的是上限 2（3 参也同样被拒）	parse warn「INPUT 参数过多（最多 2 个，实得 4）」；夹具 15_LOAD_DIAGNOSTICS.ERB 的 @E15_FIX_FALSEPOSITIVE_INPUT4
-CONST 初值只认裸字面量	warn	#DIM CONST A = B | #DIM CONST C = 1 + 2 | #DIM CONST D = POWER(2, 10) - 1	不该报：蛇版 UserDefinedVariable.cs:325-350 对每个初值先 terms[i] = terms[i].Restructure(EMediator) 再要求 SingleTerm；常量名、纯常量算式、CanRestructure 的纯函数（POWER/COLOR_FROMNAME）都会折成 SingleTerm。tutorial/variable-declaration.md:93-121 只要求「初期値は定数」	parse warn「#DIM 声明错误：Invalid integer initializer (...)」×6（夹具 D1..D4、D6）；真实目录 C_G_END = POWER(2,32)-1、HAPPY_BIRTHDAY_CAPACITY = 10 * 人物数量上限、OBJ_ID_LAST = 人物数量上限 等 40 余条；级联出 309 条「无法解析的标识符」
-1 次元数组初值 = 常量名列表	warn	#DIM T = C_RED, C_GREEN	不该报：同上 Restructure；variable-declaration.md:104 只禁「多次元配列はインライン初期化をサポートしない」，1 次元可以用常量填	parse warn「Invalid integer initializer (T = C_RED, C_GREEN)」（夹具 D4）；真实目录 レート色 = C_AQUA, C_WHITE, C_YELLOW, C_D_PINK、CLOTHES.ERB 的 5 张描写顺序表、VALID_AREAS、KNC_RTM 等
-DYNAMIC + 常量名初值	warn	#DIM DYNAMIC T = C_RED, C_GREEN	不该报：UserDefinedVariable.cs 只在 Reference / 多次元 / CharaData 时抛 CanNotSetInitialValue；DYNAMIC 分支（:148-172）不禁止初值	parse warn「Invalid integer initializer (DYNAMIC T = ...)」（夹具 D5）；真实目录 EagloV_ImgChara.ERB 的 DYNAMIC 精渍部位 7 处
-p 记号初值	warn	#DIM CONST P = 1p63	不该报：LexicalAnalyzer.ReadInt64 把 `p` 后的数字当 2 的幂指数（`e` 是 10 的幂），`1p63` 是合法整数字面量；同一行写成 `X = 1p63` 的表达式路径本移植已支持（无诊断），只有声明初值路径拒绝	parse warn「Invalid integer initializer (CONST P = 1p63)」（夹具 D6）；真实目录 DIM.ERH:663 CONST 場所_入口 = 1p63
-PRINT_RECT 单参复合表达式	warn	PRINT_RECT 400 / 2 - 8 / 2 - 4 * 3	不该报：Reference/PRINT_RECT.md:16 的单参是完整 int 表达式；C# SP_PRINT_SHAPE_ArgumentBuilder（ArgumentBuilder.cs:320）用 ReduceExpressionTerm 逐个解析实参，只有一个实参时整段就是一个表达式	parse warn「表达式无法归约: * / - /」（夹具 D7 三条）；真实目录 TEMP_CHARA_LIST_BY_DT_FUNC.ERB:1991 的 `PRINT_RECT MAXWIDTH() / 2 - ARG_CENTER_BRANK / 2 - L_MAXLEN * L_LEFTNUM`
-CONST 初值带空项	error	#DIM CONST T = 1,	该报 error：C# 在 terms[i] == null 时抛 ArrayVarCanNotOmitInitialValue（UserDefinedVariable.cs:308-312）	本移植只报 warn，字句泛化成「Invalid integer initializer (CONST T = 1,)」（夹具 D9）⇒ 基线 kind=severity；真实目录 MUSHI_ERB.ERH `= 1,`、能力表示.ERB 的 DISP_ID 末尾逗号
-ERH 声明错误中止装载	warn	（.ERH 内）CONST A = B	行为本身对：C# ErhLoader.LoadHeaderFiles 里 loadHeaderFile 遇 CodeEE 返回 false 并 break，整个装载失败；**错的是把合法初值判成 CodeEE**（见上面第一条），于是 4396 脚本的真实目录直接装载失败	实跑「装载失败： 无法读取或装载 ERB 脚本。」；本表无法做成 example_ext 夹具 —— 任何 .ERH 声明错误都会让整个 example_ext 装载中止（这是 C# 的规则，不是本移植的 bug）
 X = ,（字符串变量空初值）	未确认	#DIMS S | S = ,	未确认：C# SP_SET_ArgumentBuilder 对 string 目标走 AnalyseFormattedString(st, FormStrEndOf.Line, allowEmpty=true)，`= ,` 的语义（清空 / 字面 "," / 空数组）没有文档页，也没有蛇版实跑；按未知条件处理，不当作 bug 也不当作该报	本移植报 parse warn「= 参数过少（需要至少 2 个，实得 1） (S = ,)」；真实目录 MAP_NODE_TO_XML.ERB:142 `ARG_CW = ,`
 非变量左值	semantic	1 + 2 = 3	应报 parse error：tutorial/assignment.md:41,45,343「代入文の左辺は変数でなければなりません」，C# 侧是 CodeEE（SP_SET_ArgumentBuilder 的 LeftIsNotVar）	只报 3 条 parse warn（表达式无法归约: + / 表达式无法归约: = / 未识别的指令: 1），级别比文档低；真实目录另一形态 `VALUE ,= ,` 才报出 error「赋值左值必须为有效变量项（VALUE ,：左值表达式解析失败）」
-初期値が多すぎ	semantic	#DIM E15_OVER, 1 = 7, 8, 9	应报错误：tutorial/variable-declaration.md:118 danger 框「❌ エラー：3つの初期値が1要素を超えている」；蛇版 UserDefinedVariable.cs:325 起逐个初值校验并 throw CodeEE	无任何诊断，声明按 3 元素存活（夹具 @E15_FIX_MISSING_DECL_ERRORS）
-CONST と DYNAMIC 排他	semantic	#DIM CONST DYNAMIC E15_EXCL = 1	应报错误：tutorial/variable-declaration.md:133-146「❌ エラー：DYNAMIC と同時使用不可」	无任何诊断（夹具 @E15_FIX_MISSING_DECL_ERRORS）；真实目录里 #DIM DYNAMIC 报的是「初值不是常量」，属另一条规则（即上面的 DYNAMIC 假告警）
-多次元インライン初期化	semantic	#DIM E15_MULTI, 2, 2 = 1, 2	应报错误：tutorial/variable-declaration.md:104「❌ 多次元配列はインライン初期化をサポートしない」	无任何诊断，初值被摊平进多维数组（夹具 @E15_FIX_MISSING_DECL_ERRORS）
-CONST 常量折叠	semantic	#DIM CONST E15_FOLD = 1 + 2	已确认**合法**：蛇版 UserDefinedVariable.cs:329-332 先 Restructure 再要求 SingleTerm，纯常量算式会折成 SingleTerm ⇒ 这条从「未确认」改为假告警（见本表第 2 条）	parse warn「Invalid integer initializer (CONST E15_FOLD = 1 + 2)」（夹具 D2）

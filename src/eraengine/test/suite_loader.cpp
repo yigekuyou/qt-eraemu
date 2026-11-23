@@ -2590,9 +2590,9 @@ int run_load_contracts(int argc, char* argv[]) {
         t.setVariableStorage(&vars);
         t.setStrictLoadDiagnostics(true);
         const QStringList source{
-            QStringLiteral("#DIMF DYNAMIC TOP_LEVEL_UNKNOWN"),
+            QStringLiteral("#DIMUNKNOWN DYNAMIC TOP_LEVEL_UNKNOWN"),
             QStringLiteral("@MAIN"),
-            QStringLiteral("#DIMF DYNAMIC UNKNOWN_DECL"),
+            QStringLiteral("#DIMUNKNOWN DYNAMIC UNKNOWN_DECL"),
             QStringLiteral("RETURN"),
         };
         const auto built = t.buildScriptAst(QStringLiteral("unknown-decl.ERB"), source,
@@ -2607,7 +2607,7 @@ int run_load_contracts(int argc, char* argv[]) {
                   && unknownInstruction.at(0).severity == DiagSeverity::Error
                   && unknownInstruction.at(0).effect == DiagEffect::RejectLine
                   && unknownInstruction.at(0).line == 1
-                  && unknownInstruction.at(0).message.contains(QStringLiteral("#DIMF"))
+                  && unknownInstruction.at(0).message.contains(QStringLiteral("#DIMUNKNOWN"))
                   && unknownInstruction.at(1).line == 3,
               "13) 未知变量声明指令在声明行直接抛出拒绝型错误");
         const auto* topLevelDeclaration = t.lineAt(QStringLiteral("unknown-decl.ERB"), 0);
@@ -2951,6 +2951,9 @@ void testHeaderDeclarationFailures()
 {
     for (const auto& [source, code] : {
              std::pair{QByteArray("#DIM COUNT\n"), DiagCode::kDeclError},
+             std::pair{QByteArray("#DIM CONST BAD_INIT = 1,,2\n"), DiagCode::kDeclError},
+             std::pair{QByteArray("#DIM CONST BAD_INIT = RAND(100)\n"), DiagCode::kDeclError},
+             std::pair{QByteArray("#DIM CONST BAD_INIT = 1p64\n"), DiagCode::kNumericConversion},
              std::pair{QByteArray("@HEADER_LABEL\n#DIM SOME_VALUE\n"), DiagCode::kSharpLine}}) {
         QTemporaryDir fixture;
         if (!fixture.isValid() || !writeFile(fixture.filePath("BAD.ERH"), source)
@@ -2974,7 +2977,8 @@ void testHeaderDeclarationFailures()
                       && diagnostics.first().effect == DiagEffect::AbortLoad
                       && diagnostics.first().line == 1,
                   "Invalid ERH reports one source-located warning and aborts loading");
-            check(!table.variableTable().find("COUNT") && !table.variableTable().find("SOME_VALUE"),
+            check(!table.variableTable().find("COUNT") && !table.variableTable().find("SOME_VALUE")
+                      && !table.variableTable().find("BAD_INIT"),
                   "Invalid ERH declares neither the conflicting name nor a function-local name");
         }
     }
@@ -4371,7 +4375,6 @@ int run_async_lifecycle(int argc, char** argv) {
         table.setConstStr("OLD_CONST_STR", "old");
         table.setConstArray("OLD_CONST_ARRAY", {1, 2});
         table.setConstStrArray("OLD_CONST_STR_ARRAY", {"old", "text"});
-        table.setConstExprs("OLD_CONST_EXPR", {"1 + 2"});
         auto dimOwner = QSharedPointer<int>::create(1);
         QWeakPointer<int> oldDimOwner = dimOwner;
         table.setDimEvaluator([dimOwner](const QString&, const QString&) { return *dimOwner; });
@@ -4386,7 +4389,6 @@ int run_async_lifecycle(int argc, char** argv) {
         check(!table.constStr("OLD_CONST_STR", oldString), "clear releases scalar string constants");
         check(table.constArraySize("OLD_CONST_ARRAY") == 0, "clear releases integer constant arrays");
         check(table.constStrArraySize("OLD_CONST_STR_ARRAY") == 0, "clear releases string constant arrays");
-        check(table.constExprs("OLD_CONST_EXPR").isEmpty(), "clear releases constant source expressions");
         check(oldDimOwner.isNull(), "clear releases dimension evaluator captures");
         check(engine.gameBaseData()->title().isEmpty() && engine.gameBaseData()->get("コード").isEmpty(),
               "reload without GameBase.csv releases old metadata");

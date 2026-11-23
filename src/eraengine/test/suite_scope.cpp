@@ -2366,8 +2366,8 @@ int run_segment_scope(int argc, char* argv[]) {
         check(hv != nullptr && hv->scope == VarScope::Global && hv->scopeKey.isEmpty(),
               "8 #DIM HV 按 .ERH 语义登记为广域（scopeKey 为空）");
         const VariableDecl* pv = s.table.variableTable().find(QStringLiteral("PV"), QString());
-        check(pv != nullptr && pv->scope == VarScope::Global,
-              "8 .ERH 里 @HF 下的 #DIM PV 同样是广域（头文件规则），不是段私有");
+        check(pv == nullptr,
+              "8 .ERH 的非法 @HF 行之后不登记 #DIM PV");
 
         // 逆函数必须真的校验格式，否则上面「能还原」等于没断言。
         QString badScript;

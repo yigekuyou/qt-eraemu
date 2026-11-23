@@ -17,8 +17,7 @@
  */
 #include "user_defined_variable_data.h"
 #include <QRegularExpression>
-#include <QException>
-#include "ast/expression_ast.h"
+#include <stdexcept>
 #include <QCoreApplication>
 
 namespace {
@@ -34,6 +33,10 @@ QStringList splitTopLevel(const QString& text, QChar separator) {
 				const QChar c = text.at(i);
 				if (!quote.isNull()) {
 						current += c;
+						if (c == QLatin1Char('\\') && i + 1 < text.size()) {
+								current += text.at(++i);
+								continue;
+						}
 						if (c == quote) quote = QChar();
 						continue;
 				}
@@ -54,6 +57,7 @@ int findTopLevelEquals(const QString& text) {
 		for (int i = 0; i < text.length(); ++i) {
 				const QChar c = text.at(i);
 				if (!quote.isNull()) {
+						if (c == QLatin1Char('\\') && i + 1 < text.size()) { ++i; continue; }
 						if (c == quote) quote = QChar();
 						continue;
 				}
@@ -67,7 +71,7 @@ int findTopLevelEquals(const QString& text) {
 
 } // namespace
 
-UserDefinedVariableData UserDefinedVariableData::create(QString streamContent, bool isDims, bool isPrivate, const ScriptPosition&, bool isFloat) {
+UserDefinedVariableData UserDefinedVariableData::create(QString streamContent, bool isDims, bool isPrivate) {
 		UserDefinedVariableData data;
 		data.typeIsStr = isDims;
 		data.isPrivate = isPrivate;
@@ -159,50 +163,40 @@ UserDefinedVariableData UserDefinedVariableData::create(QString streamContent, b
 				}
 		}
 
-		// 3. 解析默认初始值 (如: = "A", "B")
+		// 3. 切分初值字段。声明登记在知道所属作用域后归约表达式。
 		stream = stream.trimmed();
-		QList<QString> initialValues;
 		if (stream.startsWith('=')) {
-				stream.remove(0, 1);
-				initialValues = splitTopLevel(stream, QLatin1Char(','));
-
-				for (QString val : initialValues) {
-					val = val.trimmed();
-					if (isDims) {
-						if (val.startsWith('"') && val.endsWith('"') && val.length() >= 2)
-							val = val.mid(1, val.length() - 2);
-						data.defaultStr.append(val);
-					} else if (isFloat) {
-						bool ok = false;
-						const double number = val.toDouble(&ok);
-						if (!ok) throw std::runtime_error("Invalid floating-point initializer");
-						data.defaultFloat.append(number);
-					} else {
-						qint64 num = 0;
-						if (!parseIntegerLiteral(val, num)) throw std::runtime_error("Invalid integer initializer");
-						data.defaultInt.append(num);
-					}
+				if (data.reference || data.charaData || sizeNum.size() > 1) {
+						throw std::runtime_error(QCoreApplication::translate("ParseDiagnostics",
+								"REF、CHARADATA 或多维数组不能指定内联初值").toStdString());
+				}
+				data.initializers = splitTopLevel(stream.mid(1), QLatin1Char(','));
+				// ReduceArguments consumes a final separator before seeing EOL.
+				if (data.initializers.size() > 1 && data.initializers.last().trimmed().isEmpty())
+						data.initializers.removeLast();
+				for (QString& value : data.initializers) {
+						value = value.trimmed();
+						if (value.isEmpty()) {
+								throw std::runtime_error(QCoreApplication::translate("ParseDiagnostics",
+										"数组初值不能省略").toStdString());
+						}
 				}
 		} else if (data.isConst) {
 				throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "CONST 变量必须赋予初始值").toStdString());
 		}
 
-		// 4. 未显式给尺寸时，数组长度 = 初值个数（对齐 C# UserDefinedVariableData.Create:
-		//    `if (sizeNum.Count == 0) sizeNum.Add(terms.Count);`）。
-		//    `#DIM CONST SNOW = 0xFFFFFF,0xEBEBEB,0xD2D2D2,0x969696` 是**长度 4** 的
-		//    常量数组；此前恒按长度 1 登记，于是 SNOW:1..3 被误判「常量下标越界」。
-		if (!dimsGiven) {
-				int count = 0;
-				for (const QString& v : initialValues) {
-						if (!v.trimmed().isEmpty()) ++count;
-				}
-				if (count > 0) sizeNum.append(count);
-		}
+		if (!dimsGiven && !data.initializers.isEmpty()) sizeNum.append(data.initializers.size());
 		if (sizeNum.isEmpty()) sizeNum.append(1);
 
 		data.dimension = sizeNum.size();
 		data.lengths = sizeNum;
 
+		if (data.isConst && (data.reference || data.isDynamic)) {
+				throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "CONST与REF/DYNAMIC冲突").toStdString());
+		}
+		if (!stream.isEmpty() && !stream.startsWith('=')) {
+				throw std::runtime_error(QCoreApplication::translate("ParseDiagnostics", "变量声明格式错误").toStdString());
+		}
 		if (data.dimension > 3) {
 				throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "不支持 4 维以上的数组").toStdString());
 		}

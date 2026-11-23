@@ -1390,7 +1390,7 @@ void EraParseTable::preRegisterDeclaration(const declscan::DeclarationSite& site
     // 预登记必须消费与单文件/工具路径相同的 DeclarationSite，尤其是普通数组
     // 初值中的常量名；直接走旧入口会绕过统一的初值解析，令 FL3.8 的部件顺序表
     // 只得到一串 0。
-    declscan::registerDeclaration(m_variables, m_diagnostics, m_variableStorage, site);
+    declscan::registerDeclaration(m_variables, m_diagnostics, m_variableStorage, site, m_constantTable);
 }
 
 void EraParseTable::finishDeclarationPreRegistration() {
@@ -1455,7 +1455,7 @@ void EraParseTable::registerScriptDeclarations(const QString& scriptName,
     // 登记循环只有一份（declscan::registerScannedDeclarations）：SharpDirective 与
     // VARI/VARS 都走 registerDeclaration 按 kind 分流（函数外的 VARI/VARS 不登记，
     // 告警只由预登记路径给出）。
-    declscan::registerScannedDeclarations(m_variables, m_diagnostics, m_variableStorage, scan);
+    declscan::registerScannedDeclarations(m_variables, m_diagnostics, m_variableStorage, scan, m_constantTable);
 }
 
 void EraParseTable::parseVariableDeclarationText(const QString& rawLine, const ScriptPosition& position,
@@ -1464,7 +1464,7 @@ void EraParseTable::parseVariableDeclarationText(const QString& rawLine, const S
 
     // 唯一实现：declaration_scan.cpp（预登记 / loadScript / 构建期视图共用）。
     declscan::registerDeclarationText(m_variables, m_diagnostics, m_variableStorage, rawLine,
-                                      position, currentFunction, scopeKey, isHeaderFile);
+                                      position, currentFunction, scopeKey, isHeaderFile, {}, m_constantTable);
 
 }
 
@@ -1515,7 +1515,7 @@ void EraParseTable::registerScopedVariableLine(const QString& rawLine, const Scr
     site.scriptName = scriptName;
     site.segmentStart = segmentStart;
     site.scopeKey = segmentStart < 0 ? QString() : eravar::segmentKeyText(scriptName, segmentStart);
-    declscan::registerDeclaration(m_variables, m_diagnostics, m_variableStorage, site);
+    declscan::registerDeclaration(m_variables, m_diagnostics, m_variableStorage, site, m_constantTable);
 }
 
 void EraParseTable::applyScopedVariableLine(LogicalLine& line, const QString& function,

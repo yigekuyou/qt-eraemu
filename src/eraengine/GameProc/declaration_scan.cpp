@@ -21,8 +21,14 @@
 #include <QSet>
 #include <algorithm>
 #include <exception>
+#include <memory>
+#include <stdexcept>
+#include <utility>
 
 #include "ast/ast_builder.h"          // labelNameEnd（@标签名的唯一判据）
+#include "ast/expression_evaluator.h"
+#include "ast/expression_lexer.h"
+#include "ast/expression_parser.h"
 #include "ast/name_interner.h"        // eravar::segmentKeyText
 #include "ast/parse_diagnostic.h"
 #include "user_defined_variable_data.h"
@@ -33,35 +39,107 @@
 namespace declscan {
 namespace {
 
-QStringList constValueExpressions(const QString& declRest) {
-    QChar quote;
-    int depth = 0;
-    for (int i = 0; i < declRest.size(); ++i) {
-        const QChar c = declRest.at(i);
-        if (!quote.isNull()) { if (c == quote) quote = QChar(); continue; }
-        if (c == QLatin1Char('"') || c == QLatin1Char('\'')) { quote = c; continue; }
-        if (c == QLatin1Char('(') || c == QLatin1Char('[')) { ++depth; continue; }
-        if (c == QLatin1Char(')') || c == QLatin1Char(']')) { if (depth > 0) --depth; continue; }
-        if (c == QLatin1Char('=') && depth == 0) {
-            const QString tail = declRest.mid(i + 1).trimmed();
-            if (tail.isEmpty()) return QStringList();
-            QStringList out;
-            QString current;
-            int d2 = 0;
-            QChar q2;
-            for (const QChar ch : tail) {
-                if (!q2.isNull()) { current += ch; if (ch == q2) q2 = QChar(); continue; }
-                if (ch == QLatin1Char('"') || ch == QLatin1Char('\'')) { q2 = ch; current += ch; continue; }
-                if (ch == QLatin1Char('(') || ch == QLatin1Char('[')) { ++d2; current += ch; continue; }
-                if (ch == QLatin1Char(')') || ch == QLatin1Char(']')) { if (d2 > 0) --d2; current += ch; continue; }
-                if (d2 == 0 && ch == QLatin1Char(',')) { out << current.trimmed(); current.clear(); continue; }
-                current += ch;
+// Only already registered constants and foldable methods may participate.
+// Keep evaluation isolated from the live variable store and execution callbacks.
+void foldInitializers(VariableDecl& decl, const QStringList& sources, const VariableTable& variables,
+                      const ConstantTable* constantTable) {
+    if (sources.isEmpty()) return;
+    const QString& scope = decl.scopeKey;
+    ExpressionLexer lexer;
+    ExpressionParser parser;
+    parser.setQuiet(true);
+    parser.setVariableTypeProvider([&](const QString& name) { return variables.typeOf(name, scope); });
+    parser.setConstantValueProvider([&](const QString& name) { return variables.constantValue(name, scope); });
+    std::unique_ptr<VariableStorage> scratch;
+    ExpressionEvaluator evaluator;
+    evaluator.setConstantTable(constantTable);
+    evaluator.setConstArrayProvider([&](const QString& name, int index, eravar::ScopeId, QVariant& out) {
+        if (variables.resolveNamedElement(name, index, variables.typeOf(name, scope), out, scope))
+            return true;
+        throw std::runtime_error(QCoreApplication::translate("ParseDiagnostics", "常量数组下标越界").toStdString());
+    });
+    const auto fail = [](const QString& reason, const QString& source) {
+        throw std::runtime_error(QStringLiteral("%1：%2").arg(reason, source).toStdString());
+    };
+    QString evaluationError;
+    QObject::connect(&evaluator, &ExpressionEvaluator::evaluationError, &evaluator,
+                     [&](const QString&, const QString& error) { evaluationError = error; });
+    const auto fold = [&](const QString& source) -> QVariant {
+        const auto ast = parser.parse(lexer.tokenize(source));
+        if (!ast) fail(QCoreApplication::translate("ParseDiagnostics", "无法解析声明初值表达式"), source);
+        if (ast->kind() == NodeKind::Literal) {
+            const auto& literal = static_cast<const LiteralNode&>(*ast);
+            if (literal.valueType() == OperandType::Str) return literal.strValue();
+            if (literal.isFloat()) return literal.floatValue();
+            return QVariant::fromValue(literal.intValue());
+        }
+        QSet<const ExpressionNode*> csvVariableNames;
+        walkExpression(*ast, [&](ExpressionNode& node) {
+            bool constant = true;
+            if (node.kind() == NodeKind::Variable) {
+                const auto& var = static_cast<const VariableNode&>(node);
+                constant = csvVariableNames.contains(&node)
+                    || (var.indices().size() == 1 && variables.resolveNamedArraySize(var.name(), scope) > 0);
+            } else if (node.kind() == NodeKind::UnaryOp) {
+                const auto op = static_cast<const UnaryOpNode&>(node).op().type();
+                constant = op != TokenType::INCREMENT && op != TokenType::DECREMENT;
+            } else if (node.kind() == NodeKind::Function) {
+                const auto& call = static_cast<const FunctionNode&>(node);
+                const auto* spec = call.builtinSpec();
+                constant = spec && spec->canRestructure;
+                if (spec && spec->op == BuiltinOp::GetNum) {
+                    // Skia restructures the key and passes the first argument by name.
+                    const auto target = call.arguments().value(0);
+                    constant = constantTable && target && target->kind() == NodeKind::Variable
+                        && isKnown(variables.typeOf(static_cast<const VariableNode&>(*target).name(), scope));
+                    if (constant) csvVariableNames.insert(target.data());
+                } else if (constant) {
+                    // These methods need game state, configuration, or a second runtime parse.
+                    switch (spec->op) {
+                    case BuiltinOp::CsvChara: case BuiltinOp::ExistCsv: case BuiltinOp::VarSize:
+                    case BuiltinOp::ChkFont: case BuiltinOp::SaveNos: case BuiltinOp::GetConfig:
+                    case BuiltinOp::GetConfigs: case BuiltinOp::StrForm: case BuiltinOp::CharaMatch:
+                    case BuiltinOp::Match: case BuiltinOp::FindElement: case BuiltinOp::FindLastElement:
+                    case BuiltinOp::StrJoin: case BuiltinOp::MoneyStr:
+                        constant = false;
+                        break;
+                    default: break;
+                    }
+                }
             }
-            if (!current.trimmed().isEmpty()) out << current.trimmed();
-            return out;
+            if (!constant) fail(QCoreApplication::translate("ParseDiagnostics", "声明初值必须是常量表达式"), source);
+        });
+        if (!scratch) scratch = std::make_unique<VariableStorage>();
+        evaluationError.clear();
+        QVariant value = evaluator.evaluate(*ast, scratch.get());
+        if (!value.isValid()) fail(QCoreApplication::translate("ParseDiagnostics", "常量表达式求值失败：%1").arg(evaluationError), source);
+        return value;
+    };
+    if (!decl.lengthExprs.isEmpty()) {
+        const QVariant size = fold(decl.lengthExprs.first());
+        if (size.typeId() != QMetaType::LongLong || size.toLongLong() <= 0
+            || size.toLongLong() > erasave::kMaxVariableElements) {
+            fail(QCoreApplication::translate("ParseDiagnostics", "无效的数组长度"), decl.lengthExprs.first());
+        }
+        const qsizetype length = size.toLongLong();
+        if (sources.size() > length || (decl.isConst && sources.size() != length)) {
+            throw std::runtime_error(QCoreApplication::translate("ParseDiagnostics", "数组初值个数与声明长度不符").toStdString());
+        }
+        decl.lengths[0] = int(length);
+        decl.lengthExprs.clear();
+    }
+    for (const QString& source : sources) {
+        const QVariant value = fold(source);
+        if (decl.type == OperandType::Str && (value.typeId() == QMetaType::QString || isFlatStringValue(value))) {
+            decl.defaultStr.append(stringText(value));
+        } else if (decl.type == OperandType::Float && (value.typeId() == QMetaType::Double || value.typeId() == QMetaType::LongLong)) {
+            decl.defaultFloat.append(value.toDouble());
+        } else if (decl.type == OperandType::Int && value.typeId() == QMetaType::LongLong) {
+            decl.defaultInt.append(value.toLongLong());
+        } else {
+            fail(QCoreApplication::translate("ParseDiagnostics", "声明初值类型与变量类型不符"), source);
         }
     }
-    return QStringList();
 }
 
 // 行是否是「变量声明指令」，以及它的作用域关键字（`#DIM(S) GLOBAL X` 的
@@ -248,7 +326,7 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
                              VariableStorage* storage, const QString& rawLine,
                              const ScriptPosition& position, const QString& currentFunction,
                              const QString& scopeKey, bool isHeaderFile,
-                             const QString& sourceScript) {
+                             const QString& sourceScript, const ConstantTable* constantTable) {
     QString s = rawLine.trimmed();
     if (!s.startsWith(QLatin1Char('#'))) return;
     s = s.mid(1);
@@ -279,40 +357,22 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
         return;
     }
 
-    const int priorDiagnostics = diagnostics.size();
-    // 去重键是本次调用的局部集合（同一位置只报一次；不读共享容器）。
+    // Numeric diagnostics keep their precise column and use the declaration's disposition.
+    ParseDiagnostics numbers;
     QSet<QString> reportedNumbers;
-    if (!isFloat) {
-        diagnoseIntegerLiterals(rest, position.filename, position.lineNumber,
-                                position.column + qMax(0, int(rawLine.indexOf(rest))), diagnostics,
-                                reportedNumbers);
-        if (diagnostics.size() != priorDiagnostics) return; // 错误初值不得登记成 0。
+    diagnoseIntegerLiterals(rest, position.filename, position.lineNumber,
+                            position.column + qMax(0, int(rawLine.indexOf(rest))), numbers, reportedNumbers);
+    if (!numbers.isEmpty()) {
+        for (const auto& number : numbers.all()) {
+            diagnostics.add(DiagSeverity::Warning, number.code, number.file, number.line, number.column,
+                            number.length, number.message, number.snippet,
+                            isHeaderFile ? DiagEffect::AbortLoad : DiagEffect::ReportOnly);
+        }
+        return;
     }
     try {
-        const UserDefinedVariableData d =
-            UserDefinedVariableData::create(rest, isStr, /*isPrivate=*/true, position, isFloat);
-        // 非 CONST 数组的初值也可以由已登记的常量名组成。UserDefinedVariableData
-        // 负责推导数组长度，但它只能把这类表达式的 defaultInt 暂存为 0；在
-        // 装载阶段写入 VariableStorage 前必须把每个常量名解析成实际整数。
-        // 这是 FL3.8 的 `#DIM IMG_PARTS_ORDER = IMG_後髪, ...` 形式。
-        QList<qint64> resolvedDefaultInt = d.defaultInt;
-        if (!isFloat && !d.isConst && !d.typeIsStr && d.dimension == 1) {
-            const QStringList valueExprs = constValueExpressions(rest);
-            if (valueExprs.size() > 1) {
-                resolvedDefaultInt.clear();
-                resolvedDefaultInt.reserve(valueExprs.size());
-                const QString owner = (kind.isGlobal || d.global || isHeaderFile || scopeKey.isEmpty())
-                                          ? QString() : scopeKey;
-                for (const QString& expression : valueExprs) {
-                    qint64 value = 0;
-                    if (!parseIntegerLiteral(expression.trimmed(), value)) {
-                        const bool resolved = variables.constInt(expression.trimmed(), value, owner);
-                        Q_UNUSED(resolved);
-                    }
-                    resolvedDefaultInt.append(value);
-                }
-            }
-        }
+        const UserDefinedVariableData d = UserDefinedVariableData::create(
+            rest, isStr, /*isPrivate=*/true);
 
         VariableDecl decl;
         decl.name = d.name;
@@ -343,14 +403,6 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
         decl.isGlobal = d.global || isGlobal;
         decl.isGlobalSave = decl.isSavedata && decl.isGlobal;
 
-        if (d.isConst && isFloat) {
-            decl.defaultFloat = d.defaultFloat;
-        } else if (!d.isConst) {       // 初值（非 CONST）：进入函数/装载时写入
-            decl.defaultInt = resolvedDefaultInt;
-            decl.defaultFloat = d.defaultFloat;
-            decl.defaultStr = d.defaultStr;
-        }
-
         // C# UserDefinedVariable.Create checks the name before registering it.
         const auto conflict = variables.userNameConflict(decl.name);
         QString category;
@@ -369,6 +421,11 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
                        "变量名 %1 已被用作%2").arg(decl.name, category));
             return;
         }
+        foldInitializers(decl, d.initializers, variables, constantTable);
+        // Int and string constants have a separate lookup table. Their initializer
+        // values should not also be installed as writable variable defaults.
+        const QList<qint64> constInts = decl.isConst ? std::exchange(decl.defaultInt, {}) : QList<qint64>{};
+        const QStringList constStrings = decl.isConst ? std::exchange(decl.defaultStr, {}) : QStringList{};
         const VariableTable::DeclStatus status = variables.addChecked(decl);
         // 只有获胜声明可以安装值和运行期分类；冲突来源不能污染已有声明。
         if (status != VariableTable::DeclStatus::Added) return;
@@ -378,49 +435,10 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
             storage->registerCharaDataVariable(
                 decl.name, decl.type == OperandType::Str, decl.dimension, decl.sourceScript);
         }
-        // CONST 声明的初值即常数（供 #DIM 维数引用）。
-        // **归属作用域**：与 decl.scope 同一判据（GLOBAL 关键字 / 头文件文件级 /
-        // 不在任何函数内 = 广域；否则是该函数的**私有常量**）。
-        // 私有常量只在声明它的函数内可见（对齐 C#：函数内 #DIM 走
-        // LogicalLine.AddPrivateVariable，查询经 GetVariableToken 只查当前函数）。
-        const QString constOwner = (isGlobal || d.global || isHeaderFile || scopeKey.isEmpty())
-                                       ? QString() : scopeKey;
-        if (d.isConst && !isFloat) {
-            // 非常量字面量的初值（`#DIM CONST OBJ_ID_LAST = 人物数量上限`）：
-            // 按字面量解析只会得到 0（曾因此 INRANGE(…, OBJ_ID_LAST) 恒假，
-            // eraTW 的 EXISTOBJ 抛 THROW），而声明顺序又不可靠（跨文件！），
-            // 所以保留表达式原文，交给求值期**惰性**计算。
-            const QStringList valueExprs = constValueExpressions(rest);
-            const bool allLiteral = !valueExprs.isEmpty()
-                && std::all_of(valueExprs.begin(), valueExprs.end(), [](const QString& v) {
-                       qint64 n = 0;
-                       return parseIntegerLiteral(v.trimmed(), n);
-                   });
-            if (d.typeIsStr) {
-                if (!d.defaultStr.isEmpty()) {
-                    // #DIMS CONST 仍然是数组，即使只有一个初值：
-                    // `IMG_頭部位_パーツ名 = "兽耳"` 会被 GETVARS("…:0")
-                    // 按数组元素访问。此前只有 size > 1 才登记数组，导致单元素
-                    // 数组落入标量表，GETVARS 的常量数组 provider 查不到它，
-                    // 最终把图片名拼成 `CC1_頭部位__0`。
-                    variables.setConstStrArray(d.name, d.defaultStr, constOwner);
-                    // 同时保留单元素标量视图，兼容无下标的 GETVARS("NAME")。
-                    if (d.defaultStr.size() == 1)
-                        variables.setConstStr(d.name, d.defaultStr.first(), constOwner);
-                }
-            } else if (!allLiteral && !valueExprs.isEmpty()) {
-                variables.setConstExprs(d.name, valueExprs, constOwner);
-            } else if (valueExprs.isEmpty()) {
-                // `#DIM CONST X, N =` + 紧随其后的 `{ … }` 多行初值块：
-                // 本移植尚未支持该写法（常量数组的初值会丢），明确留痕。
-                if (d.dimension > 1)
-                    qWarning() << QCoreApplication::translate("ExecutionWarnings", "[未完成] #DIM CONST 的多行初值块（{ }）尚未实现:")
-                               << d.name << position.toString();
-            } else if (!d.defaultInt.isEmpty()) {
-                // 常数**数组**（`#DIM CONST NAME, N = v0, v1, …`）也要存下来，
-                // 供 `NAME:i` 的下标访问使用；标量常数取第一个值
-                variables.setConstArray(d.name, d.defaultInt, constOwner);
-            }
+        if (!constInts.isEmpty()) variables.setConstArray(decl.name, constInts, decl.scopeKey);
+        if (!constStrings.isEmpty()) {
+            variables.setConstStrArray(decl.name, constStrings, decl.scopeKey);
+            if (constStrings.size() == 1) variables.setConstStr(decl.name, constStrings.first(), decl.scopeKey);
         }
     } catch (const std::exception& e) {
         report(DiagCode::kDeclError, QCoreApplication::translate("ParseDiagnostics",
@@ -468,10 +486,11 @@ QString declarationName(const QString& rawLine) {
 }
 
 void registerDeclaration(VariableTable& variables, ParseDiagnostics& diagnostics,
-                         VariableStorage* storage, const DeclarationSite& site) {
+                         VariableStorage* storage, const DeclarationSite& site,
+                         const ConstantTable* constantTable) {
     if (site.kind == DeclarationKind::SharpDirective) {
         registerDeclarationText(variables, diagnostics, storage, site.rawLine, site.position,
-                                site.function, site.scopeKey, site.isHeaderFile, site.scriptName);
+                                site.function, site.scopeKey, site.isHeaderFile, site.scriptName, constantTable);
         return;
     }
     // VARI/VARS：语句位置的声明。函数外没有可绑的标签（C# 的 ParentLabelLine），
@@ -531,9 +550,10 @@ void reportScanDiagnostics(ParseDiagnostics& diagnostics, const Scan& scan) {
 }
 
 void registerScannedDeclarations(VariableTable& variables, ParseDiagnostics& diagnostics,
-                                 VariableStorage* storage, const Scan& scan) {
+                                 VariableStorage* storage, const Scan& scan,
+                                 const ConstantTable* constantTable) {
     for (const DeclarationSite& site : scan.declarations)
-        registerDeclaration(variables, diagnostics, storage, site);
+        registerDeclaration(variables, diagnostics, storage, site, constantTable);
     reportScanDiagnostics(diagnostics, scan);
 }
 

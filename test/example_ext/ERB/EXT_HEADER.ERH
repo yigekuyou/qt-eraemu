@@ -29,8 +29,13 @@
 #DEFINE EXT_MAC_TWO(x) ((x) + 1)
 
 ;---- 场景 15（装载诊断）的常量折叠夹具用常量 ----
-;  #DIM CONST 初值本身是裸字面量，不参与被钉住的那条 false-positive；
-;  只给 D 段的「初值是常量名/常量列表」当右值。
 #DIM CONST E15_HDR_SEED = 100
 #DIM CONST E15_HDR_RED = 0xFFFF0000
 #DIM CONST E15_HDR_GREEN = 0xFF00FF00
+#DIM CONST E15_HDR_FOLD = E15_HDR_SEED + POWER(2, 32) - 1
+#DIM CONST E15_HDR_MASK = 1p63
+#DIMS CONST E15_HDR_TEXT = "alpha" + ",beta"
+#DIMF CONST E15_HDR_FLOAT = POWER(1.25, 2)
+#DIM E15_HDR_INIT, 3 = E15_HDR_SEED, 1 + 2,
+
+#DIM CONST E15_HDR_ABILITY = GETNUM(ABL, "技巧")

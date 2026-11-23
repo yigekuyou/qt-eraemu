@@ -823,80 +823,12 @@ void resolveGlobalDeclarations(LoadContext& ctx) {
     if (ctx.evaluator && !ctx.constProvidersReady) {
         ctx.constProvidersReady = true;
         const VariableTable* vt = &ctx.variables;
-        // 表达式型常量的键 = 「归属作用域 ✕ 名字」：广域常量（owner 空）与同名的
-        // 私有常量必须分开存放，否则一个函数里的 `#DIM CONST X = 1` 会盖住另一个
-        // 函数里的 `#DIM CONST X = 2`。
-        // 唯一复合键构造点（空 owner -> "\x1fNAME"，与旧形态逐字节相同）
-        const auto constKey = [](const QString& owner, const QString& name) {
-            return eravar::makePrivateStorageKey(owner, name);
-        };
-        const auto constOwnerOf = [vt](const VariableDecl& d) -> QString {
-            return (d.scope == VarScope::Global) ? QString() : d.scopeKey;
-        };
-        QHash<QString, QList<QSharedPointer<ExpressionNode>>> constantNodes;
-        for (const auto& declaration : vt->declarations()) {
-            if (!declaration.isConst) continue;
-            const QString owner = constOwnerOf(declaration);
-            const QString key = constKey(owner, declaration.name);
-            if (constantNodes.contains(key)) continue;
-            // 表达式按**声明它的函数**作用域解析（私有常量只在该函数内可见）
-            for (const auto& source : vt->constExprs(declaration.name, owner))
-                constantNodes[key].append(expressionAstInScope(ctx, source, owner));
-        }
-        // 惰性常量表达式缓存（`#DIM CONST OBJ_ID_LAST = 人物数量上限`）
-        //   LazyConst = 逐元素的求值结果（标量常量就是单元素）
-        using LazyConst = QList<QVariant>;
-        auto lazyConst = QSharedPointer<QHash<QString, LazyConst>>::create();
-        auto lazyDepth = QSharedPointer<int>::create(0);
-        // 求值并缓存某个常量声明的全部元素；返回 nullptr 表示「不是表达式型常量」。
-        // 定位顺序与 VariableTable 的常数查询一致：先 scope 归属，再广域。
-        const auto lazyConstValues = [ctx, constantNodes, constKey, lazyConst, lazyDepth](
-                                         const QString& name, const QString& scope)
-            -> QSharedPointer<LazyConst> {
-            QString key = constKey(scope, name);
-            if (!constantNodes.contains(key)) key = constKey(QString(), name);
-            if (!constantNodes.contains(key)) return QSharedPointer<LazyConst>();
-            const auto cached = lazyConst->constFind(key);
-            if (cached != lazyConst->constEnd())
-                return QSharedPointer<LazyConst>::create(cached.value());
-            const auto exprs = constantNodes.value(key);
-            if (exprs.isEmpty() || !ctx.evaluator) return QSharedPointer<LazyConst>();
-            if (*lazyDepth >= 16) return QSharedPointer<LazyConst>();   // 循环定义保护
-            ++*lazyDepth;
-            LazyConst values;
-            values.reserve(exprs.size());
-            const eravar::ScopeId exprScope = eravar::internName(scope);
-            for (const auto& ast : exprs) {
-                values.append(ast ? ctx.evaluator->evaluate(*ast, ctx.storage, ctx.gameBaseData, exprScope)
-                                  : QVariant());
-            }
-            --*lazyDepth;
-            lazyConst->insert(key, values);
-            return QSharedPointer<LazyConst>::create(values);
-        };
-        // 常数求值的作用域 = **求值调用方给出的 scope**（evaluate() 的第四参数）。
-        // 回调不再自行推导作用域：装载期求值（#DIM 维数、惰性常量）必须用
-        // 「这行所属函数」，运行期必须用「当前活动函数」—— 两者都只由调用方知道，
-        // 与解析表此刻停在哪个脚本/行无关（那在装载期是入口点或上一轮运行
-        // 留下的位置，会静默取到别的函数的同名私有常量）。
-        // 惰性常量的 key 仍按作用域区分（广域 / 各函数私有各自一份）。
-        const auto evalLazyConst = [lazyConstValues](const QString& name, const QString& scope,
-                                                     int index, QVariant& out) -> bool {
-            const QSharedPointer<LazyConst> values = lazyConstValues(name, scope);
-            if (!values || values->isEmpty()) return false;
-            const int i = (index < 0) ? 0 : index;
-            out = values->value(i < values->size() ? i : 0);
-            return true;
-        };
-        // ScopeId -> 作用域名（VariableTable 的常数查询键 = 大写函数名；0 = 广域）。
-        // nameOf 在大写登记表里查一次，与本改动前「每次回调查脚本表 + 取行的
-        // ownerFunction」相比，热路径上少一次 QString 哈希 + 行访问。
-        ctx.evaluator->setConstProvider([vt, evalLazyConst](
-                                            const QString& name, eravar::ScopeId scope,
+        // Constants are already folded in declaration order. Scope is supplied
+        // by the evaluating expression, independent of the table's cursor.
+        ctx.evaluator->setConstProvider([vt](const QString& name, eravar::ScopeId scope,
                                             QVariant& out) -> bool {
-            const QString& owner = eravar::nameOf(scope);
-            out = vt->constantValue(name, owner);
-            return out.isValid() || evalLazyConst(name, owner, 0, out);
+            out = vt->constantValue(name, eravar::nameOf(scope));
+            return out.isValid();
         });
         // 常数数组（`#DIM CONST X, N = …`）：先判名（避免下标副作用被求两遍）
         ctx.evaluator->setConstArrayChecker([vt](const QString& name,
@@ -909,13 +841,10 @@ void resolveGlobalDeclarations(LoadContext& ctx) {
             const QString& owner = eravar::nameOf(scope);
             return vt->resolveNamedArraySize(name, owner);
         });
-        ctx.evaluator->setConstArrayProvider([vt, evalLazyConst](
-                                                 const QString& name, int index,
-                                                 eravar::ScopeId scope, QVariant& out) -> bool {
+        ctx.evaluator->setConstArrayProvider([vt](const QString& name, int index,
+                                                eravar::ScopeId scope, QVariant& out) -> bool {
             const QString& owner = eravar::nameOf(scope);
-            if (vt->resolveNamedElement(name, index, vt->typeOf(name, owner), out, owner))
-                return true;
-            return evalLazyConst(name, owner, index, out);
+            return vt->resolveNamedElement(name, index, vt->typeOf(name, owner), out, owner);
         });
         ctx.variables.setDimEvaluator([ctx](const QString& expr, const QString& scope) -> qint64 {
             if (!ctx.evaluator) return 0;

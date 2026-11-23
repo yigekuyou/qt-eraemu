@@ -26,6 +26,7 @@
 #include "logical_line.h"   // ScriptPosition
 
 class ParseDiagnostics;
+class ConstantTable;
 class VariableStorage;
 class VariableTable;
 
@@ -143,19 +144,22 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
                              VariableStorage* storage, const QString& rawLine,
                              const ScriptPosition& position, const QString& currentFunction,
                              const QString& scopeKey, bool isHeaderFile,
-                             const QString& sourceScript = QString());
+                             const QString& sourceScript = QString(),
+                             const ConstantTable* constantTable = nullptr);
 
 // 站点形态：#DIM 族检查名字冲突；VARI/VARS 直接登记动态私有变量（C# 两条路径）。
 // 空函数名（函数声明之外）的 VARI/VARS 不登记（与 loadScript 的既有处置一致）。
 void registerDeclaration(VariableTable& variables, ParseDiagnostics& diagnostics,
-                         VariableStorage* storage, const DeclarationSite& site);
+                         VariableStorage* storage, const DeclarationSite& site,
+                         const ConstantTable* constantTable = nullptr);
 
 // 把一段**已扫描**的源码的声明登记进调用方给的变量表（唯一登记循环）：
 //   · ErbLoader::scanFileDeclarations —— 登记进临时表再摊平成类型快照；
 //   · EraParseTable::registerScriptDeclarations —— 登记进本表唯一的变量表。
 // scan 必须与调用方手里的行同源（covers() 自检）。
 void registerScannedDeclarations(VariableTable& variables, ParseDiagnostics& diagnostics,
-                                 VariableStorage* storage, const Scan& scan);
+                                 VariableStorage* storage, const Scan& scan,
+                                 const ConstantTable* constantTable = nullptr);
 
 // 预登记阶段没有走 registerScannedDeclarations 的变量表登记循环，
 // 但仍必须立即记录未知声明指令，避免错误延迟到变量使用点。

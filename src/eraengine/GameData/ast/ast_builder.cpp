@@ -474,7 +474,7 @@ bool AstBuilder::isExactInstructionName(const QString& upperName) {
         // 但必须算「已知」，否则装载期会刷「未识别的指令」。
         "DOTRAIN", "CALLTRAIN", "STOPCALLTRAIN", "FORCEWAIT", "SKIPDISP",
         "REUSELASTLINE", "NOSKIP", "ENDNOSKIP", "CLEARTEXTBOX", "OUTPUTLOG",
-        "TRYGOTO", "PRINT_RECT", "PRINT_SPACE",
+        "TRYGOTO", "PRINT_SPACE",
         "RESETGLOBAL", "DELALLCHARA", "ADDSPCHARA", "ADDDEFCHARA",
         "ADDVOIDCHARA", "UPCHECK", "CUPCHECK", "FORCEKANA", "TRYCGOTO",
         "TRYCGOTOFORM", "TRYCCALL", "TRYCCALLFORM", "TRYCJUMP", "TRYCJUMPFORM",
@@ -1575,6 +1575,18 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             if (text.isEmpty()) operand.omitted = true;
             else if (isFormArgument(text)) parseFormOperand(operand, text, resolve);
             else if (wholeQuoted(text)) parseQuotedOperand(operand, text);
+            else if (resolve) operand.ast = resolve(text);
+            line.arguments.append(std::move(operand));
+        }
+        return finalized(std::move(line), diagnostics);
+    }
+
+    // SP_PRINT_SHAPE reduces one whole expression per comma-delimited field.
+    // Keep empty fields so a missing coordinate cannot shift the others.
+    if (line.functionName == QLatin1String("PRINT_RECT")) {
+        for (const QString& text : splitTopLevelComma(remainder.trimmed())) {
+            Operand operand(text);
+            if (text.isEmpty()) operand.omitted = true;
             else if (resolve) operand.ast = resolve(text);
             line.arguments.append(std::move(operand));
         }

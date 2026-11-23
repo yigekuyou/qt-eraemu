@@ -20,8 +20,7 @@
 
 #include <QString>
 #include <QList>
-#include <QVariant>
-#include "ast/logical_line.h"
+#include <QStringList>
 
 struct UserDefinedVariableData {
 		QString name;
@@ -31,9 +30,7 @@ struct UserDefinedVariableData {
 		int dimension = 1;
 		QList<int> lengths;
 		QList<QString> lengthExprs;   // 维数的原始表达式（用于常数求值）
-		QList<qlonglong> defaultInt;
-		QList<double> defaultFloat;
-		QList<QString> defaultStr;
+		QStringList initializers;
 		bool global = false;
 		bool save = false;
 		// `#DIM DYNAMIC`：每次 CALL 重新分配并写入声明初值（C#
@@ -46,7 +43,7 @@ struct UserDefinedVariableData {
 		bool isConst = false;
 
 		// 解析主入口
-		static UserDefinedVariableData create(QString streamContent, bool isDims, bool isPrivate, const ScriptPosition& pos, bool isFloat = false);
+		static UserDefinedVariableData create(QString streamContent, bool isDims, bool isPrivate);
 };
 
 #endif // USER_DEFINED_VARIABLE_DATA_H

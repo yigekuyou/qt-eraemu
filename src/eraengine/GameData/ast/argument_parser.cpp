@@ -202,9 +202,19 @@ void ArgumentParser::build(LogicalLine& line) {
         // omitted. Empty trailing fields by themselves never increase arity.
         n = qMax(n, occupiedFieldCount(line.arguments));
     }
+    const bool isPrintRect = upper == QLatin1String("PRINT_RECT");
     arg.typeError = argumentCountError(upper, n, arg.minArgs, arg.maxArgs);
+    if (isPrintRect && (n == 2 || n == 3)) {
+        arg.typeError = QCoreApplication::translate("ParseDiagnostics", "%1 参数个数不符（需要 1 或 4 个，实得 %2）")
+            .arg(upper).arg(n);
+    }
     if (!arg.typeError.isEmpty()) {
         arg.typeOk = false;
+        return;
+    }
+    if (isPrintRect && arg.exprs.size() != n) {
+        arg.typeOk = false;
+        arg.typeError = QCoreApplication::translate("ParseDiagnostics", "%1 的每个参数都需要整型表达式").arg(upper);
         return;
     }
 
@@ -310,7 +320,7 @@ void ArgumentParser::build(LogicalLine& line) {
                 }
             }
         };
-        if (arg.kind == ArgKind::IntExpression) requireType(OperandType::Int, "整型");
+        if (arg.kind == ArgKind::IntExpression || isPrintRect) requireType(OperandType::Int, "整型");
         else if (arg.kind == ArgKind::StrExpression) requireType(OperandType::Str, "字符串");
     }
 }

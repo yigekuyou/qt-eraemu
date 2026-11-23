@@ -19,13 +19,15 @@ User -> Loader : loadDirectory / loadDirectoryAsync
 Loader -> Scan : scan declarations once
 Scan --> Loader : Scan + preprocessed content
 Loader -> Table : beginDeclarationPreRegistration()
-loop all scanned files in collection order
+loop headers first, then scripts (preserve order within each group)
   Loader -> Table : preRegisterDeclaration(site)
+  Table -> Table : fold inline initializers against visible constants
+  Table -> Table : register validated typed values
 end
 alt ERH diagnostics include AbortLoad
   Loader --> User : false / loadCompleted(false)
 else header gate passes
-Loader -> Table : finishDeclarationPreRegistration() (resolve dimensions/constants)
+Loader -> Table : finishDeclarationPreRegistration() (resolve dimensions and install defaults)
 opt declarations-ready callback installed (EraEngine)
   Loader -> User : declarations-ready callback (synchronous)
   User -> Constants : loadErdDirectory(erbDir, csvDir, resolved declarations, enabled)

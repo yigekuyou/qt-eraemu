@@ -32,14 +32,6 @@
 ;                                            算式/纯函数/p 记号（1p63）都是合法初值
 ;   Reference/EXISTVAR.md                    EXISTVAR varName（蛇版另有第 2 参 mode）
 ;
-; 2026-11-23 用当前 test_cli 重跑同一目录（数据重收集）后的实测口径：
-;   409 条 parse error/warn → 0 条 error / 41 条 warn（声明扫描阶段的全部；.ERH 命中后装载中止，ERB 解析没开始），且 41 条只有一个种类：
-;   `#DIM 声明错误：Invalid integer initializer (...)` —— 初值不是裸字面量就拒绝，
-;   连 `CONST A = B`（B 是常量名）、`1 + 2`、`POWER(2,10) - 1`、`1p63` 都算错。
-;   蛇版 UserDefinedVariable.cs:325-350 对每个初值先 Restructure 再要求 SingleTerm，
-;   所以上面这些都合法；本移植的拒绝还让 .ERH 里的同名声明按「ERH 声明错误 = 中止装载」
-;   把整个 4396 脚本的目录变成「装载失败」。D 段逐类复刻这条根因链。
-;
 ; 已修复的 TOINT / POWER / EXISTVAR / INPUTS 在本场景执行/静默断言；剩余整数 INPUT
 ; 的参数诊断与缺诊断见 test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv。
 ;=============================================================
@@ -136,6 +128,42 @@ FAILS += RESULT
 
 CALL E15_CONVERSION_AND_PROBE
 FAILS += RESULT
+
+; ERH 通过目录装载，值来自同文件的前序 CONST，并保留空余数组槽。
+CALL ASSERT_EQ, E15_HDR_FOLD, 4294967395, "ERH CONST 引用和 POWER 折叠"
+FAILS += RESULT
+CALL ASSERT_EQ, E15_HDR_MASK, 1p63, "ERH 的 p 记号保留最高位"
+FAILS += RESULT
+CALL ASSERT_SEQ, E15_HDR_TEXT, "alpha,beta", "ERH #DIMS 折叠字符串表达式"
+FAILS += RESULT
+CALL ASSERT_TRUE, E15_HDR_FLOAT == 1.5625, "ERH #DIMF 折叠浮点表达式"
+FAILS += RESULT
+CALL ASSERT_EQ, E15_HDR_INIT:0 + E15_HDR_INIT:1 + E15_HDR_INIT:2, 103, "ERH 全局数组部分初始化且接受行尾逗号"
+FAILS += RESULT
+CALL ASSERT_EQ, E15_HDR_ABILITY, 2, "ERH 折叠 GETNUM 的 CSV 名称下标"
+FAILS += RESULT
+CALL E15_FIX_FOLD_CONST_ID
+CALL ASSERT_EQ, RESULT, 100, "ERB 可以引用 ERH 常量"
+FAILS += RESULT
+CALL E15_FIX_FOLD_ARITH
+CALL ASSERT_EQ, RESULT, 3, "ERB 常量算式"
+FAILS += RESULT
+CALL E15_FIX_FOLD_POWER
+CALL ASSERT_EQ, RESULT, 4294967295, "ERB 常量纯函数"
+FAILS += RESULT
+CALL E15_FIX_FOLD_TABLE
+CALL ASSERT_EQ, RESULT, E15_HDR_GREEN, "普通数组使用常量初值列表"
+FAILS += RESULT
+CALL E15_FIX_DYNAMIC_TABLE
+CALL ASSERT_EQ, RESULT, E15_HDR_GREEN, "DYNAMIC 数组使用常量初值列表"
+FAILS += RESULT
+CALL E15_FIX_DYNAMIC_TABLE
+CALL ASSERT_EQ, RESULT, E15_HDR_GREEN, "再次进入函数恢复 DYNAMIC 初值"
+FAILS += RESULT
+CALL E15_FIX_P_NOTATION
+CALL ASSERT_EQ, RESULT, 1p63, "ERB 的 p 记号保留最高位"
+FAILS += RESULT
+CALL E15_FIX_RECT_EXPR
 
 ; 断言条数守卫
 CALL ASSERT_TRUE, TEST_ASSERT_COUNT >= 12, @"本场景断言条数 >= 12（下面打印实际条数）"
@@ -258,7 +286,7 @@ RETURN
 INPUT 0, 1, 1, 1
 RETURN
 
-; C8 缺诊断（文档规定必须报错、本移植沉默）：见缺口表
+; C8 无效初值仅忽略对应的 ERB 声明：保留三条诊断。
 ;    variable-declaration.md:104（多次元インライン初期化）/:118（初期値が多すぎ）/:146（CONST と DYNAMIC 排他）
 @E15_FIX_MISSING_DECL_ERRORS
 #DIM E15_OVER, 1 = 7, 8, 9
@@ -279,52 +307,47 @@ I = 789
 RETURN I
 
 ;=============================================================
-; D. 真实目录重收集（2026-11-23）：剩余 41 条告警的根因类
-;
-; 同一目录重跑后的 41 条 warn 全是 `#DIM 声明错误：Invalid integer initializer`——
-; 不是 41 个不同错误，而是一条规则错了 41 次：初值必须是**裸字面量**。
-; 蛇版对每个初值先 Restructure 再要求 SingleTerm（UserDefinedVariable.cs:325-350），
-; 因此 D1..D6 全部合法；D7 是同一错误在语句上的形态（PRINT_RECT 单参）。
-; 折叠实现后请把 D1..D6 移进 A 段并断言取出值，再删掉对应基线行。
-; 注意：同形声明若写在 .ERH 会按 C# ErhLoader 的规则**中止整个装载**，
-;       所以这类夹具只能放在 .ERB 的函数里（本段），.ERH 侧见缺口表。
+; D. 声明初值与 PRINT_RECT 的正例。主场景实际调用并验证返回值。
 ;=============================================================
 
 ; D1 初值是另一个常量名（真实目录：OBJ_ID_LAST = 人物数量上限、C_DEFAULT_COST = DEFAULT_MOVECOST）
 @E15_FIX_FOLD_CONST_ID
 #DIM CONST E15_FOLD_ID = E15_HDR_SEED
-RETURN
+RETURN E15_FOLD_ID
 
 ; D2 初值是常量算式（真实目录：HAPPY_BIRTHDAY_CAPACITY = 10 * 人物数量上限）
 @E15_FIX_FOLD_ARITH
 #DIM CONST E15_FOLD_SUM = 1 + 2
-RETURN
+RETURN E15_FOLD_SUM
 
 ; D3 初值是纯函数折叠（真实目录：C_G_END = POWER(2, 32) - 1；POWER 的 CanRestructure = true）
 @E15_FIX_FOLD_POWER
-#DIM CONST E15_FOLD_POWER = POWER(2, 10) - 1
-RETURN
+#DIM CONST E15_FOLD_POWER = POWER(2, 32) - 1
+RETURN E15_FOLD_POWER
 
 ; D4 数组初值是常量名列表（真实目录：レート色 = C_AQUA, C_WHITE, …；CLOTHES.ERB 的描写顺序表）
 @E15_FIX_FOLD_TABLE
 #DIM E15_FOLD_TABLE = E15_HDR_RED, E15_HDR_GREEN
-RETURN
+RETURN E15_FOLD_TABLE:1
 
 ; D5 DYNAMIC + 常量名初值（真实目录：EagloV_ImgChara.ERB 的 DYNAMIC 精渍部位）；
 ;    C# 只对 REF/多次元/CHARADATA 禁止初值，DYNAMIC 不在其中
 @E15_FIX_DYNAMIC_TABLE
 #DIM DYNAMIC E15_DYN_TABLE = E15_HDR_RED, E15_HDR_GREEN
-RETURN
+LOCAL = E15_DYN_TABLE:1
+E15_DYN_TABLE:1 = 0
+RETURN LOCAL
 
 ; D6 p 记号字面量（真实目录：DIM.ERH 的 CONST 場所_入口 = 1p63；表达式路径本来就支持 1p63）
 @E15_FIX_P_NOTATION
 #DIM CONST E15_P63 = 1p63
-RETURN
+RETURN E15_P63
 
 ; D7 PRINT_RECT 的单参是完整 int 表达式（真实目录：TEMP_CHARA_LIST_BY_DT_FUNC.ERB:1991）
 ;    C# SP_PRINT_SHAPE_ArgumentBuilder 用 ReduceExpressionTerm 解析每个实参 ⇒ 合法
 @E15_FIX_RECT_EXPR
 PRINT_RECT 400 / 2 - 8 / 2 - 4 * 3
+PRINTL
 RETURN
 
 ; D8 INPUTS 允许第 2 个 int 实参（真实目录：qol_MAP.ERB 的 INPUTS "UPDATE", 1）。
@@ -333,9 +356,7 @@ RETURN
 INPUTS "UPDATE", 1
 RETURN
 
-; D9 真正的错误：CONST 初值列表带空项（真实目录：MUSHI_ERB.ERH 的 `= 1,`、DISP_ID 末尾的 `,`）。
-;    C# 对 terms[i] == null 抛 ArrayVarCanNotOmitInitialValue ⇒ 该报；本移植报的是
-;    泛化的「Invalid integer initializer」，级别也只到 warn（见基线 kind=severity）。
-@E15_FIX_TRAILING_COMMA
-#DIM CONST E15_TRAILING = 1,
+; D9 CONST 初值中间的空项非法。Skia 抛 ArrayVarCanNotOmitInitialValue，由加载器决定后果。
+@E15_FIX_MISSING_INITIALIZER
+#DIM CONST E15_EMPTY_SLOT = 1,,2
 RETURN

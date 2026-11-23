@@ -961,8 +961,22 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     }
 
     // ---- PRINT_RECT / PRINT_SPACE（对齐 C# Console.PrintShape）----
-    //   PRINT_RECT <宽>,<高> 或 <x>,<y>,<宽>,<高>；PRINT_SPACE <宽>
-    if (name == "PRINT_RECT" || name == "PRINT_SPACE") {
+    if (name == "PRINT_RECT") {
+        if (m_skipDisp) return true;
+        if (!line.argument.typeOk) {
+            reportError(line.argument.typeError);
+            return false;
+        }
+        ExpressionEvaluator& ev = getEvaluator();
+        QList<int> params;
+        params.reserve(line.argument.exprs.size());
+        for (const auto& expr : line.argument.exprs) {
+            params.append(static_cast<int>(ev.evaluate(*expr, m_storage, m_gameBaseData, m_activeScope).toLongLong()));
+        }
+        emit consolePrintShape("rect", params);
+        return true;
+    }
+    if (name == "PRINT_SPACE") {
         if (m_skipDisp) return true;
         QList<int> param;
         for (const Operand& a : args) {
@@ -973,11 +987,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 : evaluateOperand(ev, a, m_storage, m_gameBaseData, m_activeScope).toLongLong()));
             if (param.size() == 4) break;
         }
-        if (name == "PRINT_SPACE") {
-            if (!param.isEmpty()) emit consolePrintShape("space", param.mid(0, 1));
-        } else if (!param.isEmpty()) {
-            emit consolePrintShape("rect", param);
-        }
+        if (!param.isEmpty()) emit consolePrintShape("space", param.mid(0, 1));
         return true;
     }
 

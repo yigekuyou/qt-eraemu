@@ -490,7 +490,6 @@ void VariableTable::removeGlobalDeclarationsFrom(const QString& sourceScript) {
         m_constArray[QString()].remove(name);
         m_constStrArray[QString()].remove(name);
         m_constStr[QString()].remove(name);
-        m_constExpr[QString()].remove(name);
     }
     rebuildCharaDataIndex();
     m_declarationsCache.clear();
@@ -507,7 +506,6 @@ void VariableTable::removeLocalScope(const QString& scopeKey) {
     m_constArray.remove(owner);
     m_constStrArray.remove(owner);
     m_constStr.remove(owner);
-    m_constExpr.remove(owner);
     rebuildLocalIndexes();
     rebuildCharaDataIndex();
     m_localsRefCache.clear();
@@ -567,7 +565,6 @@ void VariableTable::clear() {
     m_constArray.clear();
     m_constStrArray.clear();
     m_constStr.clear();
-    m_constExpr.clear();
     m_dimEvaluator = {};
     m_dimensionsResolved = false;
     m_globals.clear();
@@ -762,17 +759,6 @@ void VariableTable::setConstArray(const QString& name, const QList<qint64>& valu
     // 折成首个元素会让 `FINDELEMENT(K17C_RTF, v)` 之类「把数组本身当变量用」的
     // 调用变成「实得表达式」，也会掩盖真正的下标缺失。数组访问走 constArrayAt()。
     if (values.size() == 1) m_constInt[nk(owner)][nk(name)] = values.first();
-}
-
-void VariableTable::setConstExprs(const QString& name, const QStringList& exprs, const QString& owner)
-{
-    m_constExpr[nk(owner)][nk(name)] = exprs;
-}
-
-QStringList VariableTable::constExprs(const QString& name, const QString& scope) const
-{
-    if (const QStringList* v = findScopedConst(m_constExpr, name, scope)) return *v;
-    return {};
 }
 
 bool VariableTable::constArrayAt(const QString& name, int index, qint64& out, const QString& scope) const

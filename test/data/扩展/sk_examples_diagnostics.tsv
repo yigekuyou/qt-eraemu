@@ -49,10 +49,6 @@ ATAN	12	parse error	20	1	无法解析的标识符"val"（未定义标识符；�
 ATAN	13	parse error	21	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/ATAN.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 ATAN	14	parse error	22	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/ATAN.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 ATAN	15	era.error	11	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/ATAN.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
-CALLSTR	1	parse warn	8	5	未识别的指令: CALLSTR
-CALLSTR	2	parse warn	12	5	未识别的指令: TRYCALLSTR
-CALLSTR	3	parse warn	8	5	未识别的指令: CALLSTR
-CALLSTR	4	parse warn	12	5	未识别的指令: TRYCALLSTR
 CEIL	1	parse warn	10	1	函数声明之外使用了 # 行 (#DIMF rad = 0.7853981633974483)：变量 rad 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签
 CEIL	2	parse error	11	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/CEIL.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
 CEIL	3	parse error	12	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/CEIL.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
@@ -159,50 +155,6 @@ GETLINEY	5	era.error	14	1	无法解析的标识符"L_Y"（未定义标识符；�
 GETVAR	1	era.error	9	1	表达式 StrForm(Function(GETVAR, Literal("整数型変数")) + " " + Function(GETVARS, Literal("ローカル文字列")) + " ")：未声明的变量名"整数型変数"
 GETVARF	1	era.error	9	1	表达式 StrForm(Function(GETVAR, Literal("整数型変数")) + " " + Function(GETVARS, Literal("ローカル文字列")) + " ")：未声明的变量名"整数型変数"
 GETVARS	1	era.error	9	1	表达式 StrForm(Function(GETVAR, Literal("整数型変数")) + " " + Function(GETVARS, Literal("ローカル文字列")) + " ")：未声明的变量名"整数型変数"
-G_POLYGON_DRAW	1	parse warn	14	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_DRAW	2	parse warn	15	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_DRAW	3	parse warn	16	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_DRAW	4	parse warn	19	1	未识别的指令: G_POLYGON_FILL
-G_POLYGON_DRAW	5	parse warn	20	1	未识别的指令: G_POLYGON_DRAW
-G_POLYGON_DRAW	6	parse warn	14	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_DRAW	7	parse warn	15	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_DRAW	8	parse warn	16	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_DRAW	9	parse warn	19	1	未识别的指令: G_POLYGON_FILL
-G_POLYGON_DRAW	10	parse warn	20	1	未识别的指令: G_POLYGON_DRAW
-G_POLYGON_FILL	1	parse warn	14	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_FILL	2	parse warn	15	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_FILL	3	parse warn	16	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_FILL	4	parse warn	19	1	未识别的指令: G_POLYGON_FILL
-G_POLYGON_FILL	5	parse warn	20	1	未识别的指令: G_POLYGON_DRAW
-G_POLYGON_FILL	6	parse warn	14	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_FILL	7	parse warn	15	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_FILL	8	parse warn	16	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_FILL	9	parse warn	19	1	未识别的指令: G_POLYGON_FILL
-G_POLYGON_FILL	10	parse warn	20	1	未识别的指令: G_POLYGON_DRAW
-G_POLYGON_POINT_ADD	1	parse warn	14	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_POINT_ADD	2	parse warn	15	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_POINT_ADD	3	parse warn	16	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_POINT_ADD	4	parse warn	19	1	未识别的指令: G_POLYGON_FILL
-G_POLYGON_POINT_ADD	5	parse warn	20	1	未识别的指令: G_POLYGON_DRAW
-G_POLYGON_POINT_ADD	6	parse warn	14	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_POINT_ADD	7	parse warn	15	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_POINT_ADD	8	parse warn	16	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_POINT_ADD	9	parse warn	19	1	未识别的指令: G_POLYGON_FILL
-G_POLYGON_POINT_ADD	10	parse warn	20	1	未识别的指令: G_POLYGON_DRAW
-G_POLYGON_POINT_CLEAR	1	parse warn	14	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_POINT_CLEAR	2	parse warn	15	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_POINT_CLEAR	3	parse warn	16	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_POINT_CLEAR	4	parse warn	19	1	未识别的指令: G_POLYGON_FILL
-G_POLYGON_POINT_CLEAR	5	parse warn	20	1	未识别的指令: G_POLYGON_DRAW
-G_POLYGON_POINT_CLEAR	6	parse warn	14	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_POINT_CLEAR	7	parse warn	15	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_POINT_CLEAR	8	parse warn	16	1	未识别的指令: G_POLYGON_POINT_ADD
-G_POLYGON_POINT_CLEAR	9	parse warn	19	1	未识别的指令: G_POLYGON_FILL
-G_POLYGON_POINT_CLEAR	10	parse warn	20	1	未识别的指令: G_POLYGON_DRAW
-JUMPSTR	1	parse warn	8	5	未识别的指令: CALLSTR
-JUMPSTR	2	parse warn	12	5	未识别的指令: TRYCALLSTR
-JUMPSTR	3	parse warn	8	5	未识别的指令: CALLSTR
-JUMPSTR	4	parse warn	12	5	未识别的指令: TRYCALLSTR
 MAP_FROMSTRING	1	parse error	5	1	变量名 i 已被用作Emuera 的变量名
 MAP_FROMSTRING	2	parse error	5	1	变量名 i 已被用作Emuera 的变量名
 MAP_FROMSTRING	3	era.error	5	1	变量名 i 已被用作Emuera 的变量名
@@ -285,13 +237,8 @@ SIN	12	parse error	20	1	无法解析的标识符"val"（未定义标识符；该
 SIN	13	parse error	21	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/SIN.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 SIN	14	parse error	22	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/SIN.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 SIN	15	era.error	11	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/SIN.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
-SPRITECREATEFROMFILE	1	parse error	6	1	未定义的函数 SPRITECREATEFROMFILE
+SPRITECREATEFROMFILE	1	parse warn	8	1	PRINT_IMG 需要字符串表达式，实得 Int (PRINT_IMG my_img)
 SPRITECREATEFROMFILE	2	parse warn	8	1	PRINT_IMG 需要字符串表达式，实得 Int (PRINT_IMG my_img)
-SPRITECREATEFROMFILE	3	parse warn	14	5	未识别的指令: SPRITECREATEFROMFILE
-SPRITECREATEFROMFILE	4	parse error	6	1	未定义的函数 SPRITECREATEFROMFILE
-SPRITECREATEFROMFILE	5	parse warn	8	1	PRINT_IMG 需要字符串表达式，实得 Int (PRINT_IMG my_img)
-SPRITECREATEFROMFILE	6	parse warn	14	5	未识别的指令: SPRITECREATEFROMFILE
-SPRITECREATEFROMFILE	7	era.error	6	1	未定义的函数 SPRITECREATEFROMFILE
 SQL_EXPORT_DT_XML	1	era.error	8	1	表达式 Function(SQL_IMPORT_MAP_XML, Literal("mydb"), Literal("config"), Literal("data/config_map.xml"))：Cannot read XML file:
 SQL_EXPORT_MAP_XML	1	era.error	8	1	表达式 Function(SQL_IMPORT_MAP_XML, Literal("mydb"), Literal("config"), Literal("data/config_map.xml"))：Cannot read XML file:
 SQL_IMPORT_DT_XML	1	era.error	8	1	表达式 Function(SQL_IMPORT_MAP_XML, Literal("mydb"), Literal("config"), Literal("data/config_map.xml"))：Cannot read XML file:
@@ -312,22 +259,6 @@ TAN	12	parse error	20	1	无法解析的标识符"val"（未定义标识符；该
 TAN	13	parse error	21	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/TAN.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 TAN	14	parse error	22	1	无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明；该名字曾在 ERB/TAN.ERB:19 被顶层 #DIM 声明过，但按 C# 语义已忽略
 TAN	15	era.error	11	1	无法解析的标识符"rad"（未定义标识符；该行已失效）；变量 rad 未声明；该名字曾在 ERB/TAN.ERB:10 被顶层 #DIM 声明过，但按 C# 语义已忽略
-TRYCALLSTR	1	parse warn	8	5	未识别的指令: CALLSTR
-TRYCALLSTR	2	parse warn	12	5	未识别的指令: TRYCALLSTR
-TRYCALLSTR	3	parse warn	8	5	未识别的指令: CALLSTR
-TRYCALLSTR	4	parse warn	12	5	未识别的指令: TRYCALLSTR
-TRYCCALLSTR	1	parse warn	8	5	未识别的指令: CALLSTR
-TRYCCALLSTR	2	parse warn	12	5	未识别的指令: TRYCALLSTR
-TRYCCALLSTR	3	parse warn	8	5	未识别的指令: CALLSTR
-TRYCCALLSTR	4	parse warn	12	5	未识别的指令: TRYCALLSTR
-TRYCJUMPSTR	1	parse warn	8	5	未识别的指令: CALLSTR
-TRYCJUMPSTR	2	parse warn	12	5	未识别的指令: TRYCALLSTR
-TRYCJUMPSTR	3	parse warn	8	5	未识别的指令: CALLSTR
-TRYCJUMPSTR	4	parse warn	12	5	未识别的指令: TRYCALLSTR
-TRYJUMPSTR	1	parse warn	8	5	未识别的指令: CALLSTR
-TRYJUMPSTR	2	parse warn	12	5	未识别的指令: TRYCALLSTR
-TRYJUMPSTR	3	parse warn	8	5	未识别的指令: CALLSTR
-TRYJUMPSTR	4	parse warn	12	5	未识别的指令: TRYCALLSTR
 UNCHECKED_ADD	1	parse error	13	1	无法解析的标识符"someValue"（未定义标识符；该行已失效）
 UNCHECKED_ADD	2	parse error	13	1	无法解析的标识符"someValue"（未定义标识符；该行已失效）
 UNCHECKED_ADD	3	era.error	13	1	无法解析的标识符"someValue"（未定义标识符；该行已失效）

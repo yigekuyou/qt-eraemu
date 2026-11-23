@@ -44,9 +44,6 @@ BGMCONTROL	cmd	audio	BGMCONTROL 3, 200, 0	doc: action 0 暂停/1 继续/2 停止
 GETSOUNDORBGMINFO	cmd	audio	GETSOUNDORBGMINFO -1, 5	真实目录的语句形态（channelId -1 = BGM）
 GETSOUNDORBGMINFO	func	audio	GETSOUNDORBGMINFO(0, 0)	doc 说「すべて式中関数」，与上面那句真实写法冲突
 GETANIMETIMER	func	audio	GETANIMETIMER()	doc: 无参，返回当前动画间隔(ms)
-TINPUTNF	cmd	input	TINPUTNF 0, 0	doc: 同 TINPUT，NF=NoFocus（不强推滚动）
-TINPUTSNF	cmd	input	TINPUTSNF 0, ""	doc: 同 TINPUTS，NF=NoFocus
-SEQUENCEINPUT	cmd	input	SEQUENCEINPUT @"-1"	doc: 下次输入等待时把这一串当用户输入送进去
 UNCHECKED_ADD	func	math	UNCHECKED_ADD(1, 2)	doc: unchecked 加法（溢出回绕，不告警）
 UNCHECKED_MUL	func	math	UNCHECKED_MUL(1, 2)	doc: unchecked 乘法
 ROUND	func	math	ROUND(1.5)	doc: MidpointRounding.AwayFromZero

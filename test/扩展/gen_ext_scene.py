@@ -38,9 +38,9 @@ GROUPS = [
     ("audio", "音频 / 动画计时",
      "BGMCONTROL 与 GETSOUNDORBGMINFO 的真实用法都在这里；文档说音效族「すべて式中関数」，"
      "而 eratw 把 GETSOUNDORBGMINFO 写成语句，两种形态都列一行。"),
-    ("input", "输入 / 输入序列",
-     "TINPUTNF/TINPUTSNF 是 Emuera 基线（NF = NoFocus，不强推滚动），"
-     "SEQUENCEINPUT 是蛇版：下次输入等待时把这一串当用户输入送进去。"),
+    # 输入 / 输入序列（TINPUTNF/TINPUTSNF/SEQUENCEINPUT）**不进本场景**：TINPUTNF/TINPUTSNF
+    # 会原地等待输入（顺序跑到这里就停住，输入源被它吃掉），SEQUENCEINPUT 会把
+    # 下一串输入喂给菜单循环。三者只能在有输入源的交互测试里验，登记在场景缺口_12。
     ("math", "数值（EM 基线缺失 + Skia 扩展）",
      "UNCHECKED_* 是溢出回绕版；ROUND 是 MidpointRounding.AwayFromZero；"
      "GETPLATFORM 返回 0..5 的平台号。"),

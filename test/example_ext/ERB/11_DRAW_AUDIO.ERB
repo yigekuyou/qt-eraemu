@@ -34,10 +34,10 @@
 ;
 ; 本移植做不到、因此**不在本文件断言**（细节见同一 tsv）：
 ;   · G_POLYGON_DRAW / G_POLYGON_FILL / G_POLYGON_POINT_ADD / G_POLYGON_POINT_CLEAR
-;     —— 四个名字一条都没登记（装载期「未识别的指令」/「未定义的函数」）；
+;     —— **2026-11-23 复测已实现**（GCREATE 后 POINT_ADD×2 → DRAW/FILL/POINT_CLEAR 都返回 1）；
 ;   · SETIMAGELAYER / SETIMAGELAYERL / CLEARIMAGELAYER / CLEARIMAGELAYER_ALL
-;     —— 同样未登记；文档例还依赖 EXISTSIMAGELAYER（也未实现）；
-;   · SPRITECREATEFROMFILE —— 未登记（命令形 warn，函数形 parse error）；
+;     —— **已实现**，EXISTSIMAGELAYER / GETLINEY 亦已在（本场景仍未逐条断言）；
+;   · SPRITECREATEFROMFILE —— **已实现**（命令形与函数形都能装载，缺图时返回 0）；
 ;   · 音频族（BGMCONTROL / GETSOUNDORBGMINFO / ISPLAYINGBGM / ISPLAYINGSOUND /
 ;     SOUNDCONTROL / PLAYBGM 系）自 HEAD 994e97fe 起已实现，但本场景仍未逐条断言
 ;     ——返回码依赖本机音频后端，写死会把无音频设备的机器判红。手工探针：

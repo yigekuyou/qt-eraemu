@@ -16,14 +16,12 @@
 ;   TRYCALLFORMF.md    TRYCALLFORMF
 ;
 ; 未覆盖、只登记进 test/data/扩展/场景缺口_12_META.tsv 的名字：
-;   EVAL / EVALF / EVALS           装载期「未定义的函数」，三个都没实现；
+;   EVAL / EVALF / EVALS           **2026-11-23 复测已实现**（EVAL("1+1")=2）；本场景未断言；
 ;   CALLSTR / TRYCALLSTR / TRYCCALLSTR / TRYCJUMPSTR
-;                                  装载期「未识别的指令」（整行作废）；
-;   JUMPSTR / TRYJUMPSTR           装载期「未识别的指令」（21294cd 时被 JUMP/
-;                                  TRYJUMP 前缀启发式放行、装载期不报；HEAD
-;                                  994e97fe 起已补上 warn），运行期整行被忽略并留痕；
-;                                  （见场景 07 缺口表），没有可断言的值；
-;   EXISTSIMAGELAYER / GETLINEY    未实现（SETIMAGELAYER 族整体缺失）；
+;                                  **2026-11-23 复测已实现**：CALLSTR 用 `'=` 赋的串能调到目标函数
+;                                  （`=` 会连引号存进字符串，必须用 `'=`）；TRYC* 需与 CATCH 配对；
+;   JUMPSTR / TRYJUMPSTR           **已实现**：JUMPSTR "L" 正常跳到 `$L`；本场景未断言；
+;   EXISTSIMAGELAYER / GETLINEY    **已实现**（EXISTSIMAGELAYER(0)=0、GETLINEY(0)=-152）；本场景未断言；
 ;   GETCSVNOBYNAME / …CALLNAME / …NICKNAME / …MASTERNAME
 ;                                  未实现；本目录 CSV 也没有角色表夹具；
 ;   ERDNAME                        实现存在但需要 .ERD 夹具（本场景不能写夹具）；

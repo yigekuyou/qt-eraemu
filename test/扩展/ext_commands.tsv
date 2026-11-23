@@ -4,12 +4,12 @@
 # 重跑保留 in_scene/status/note；实现了就把它改成 ok 并删掉 XFAIL 断言。
 #name	kind	hits	first_site	in_scene	status	note
 GETSOUNDORBGMINFO	cmd+func	31	ERB/DLC/音乐补丁/音乐播放.ERB:469	1	ok	已实现（HEAD 994e97fe）；语句/函数两形态均可，GETSOUNDORBGMINFO(0,5)=100
-TINPUTSNF	cmd	10	ERB/魔改内容/qol/qol_MAP.ERB:54	1	xfail: 未实现	
+TINPUTSNF	cmd	10	ERB/魔改内容/qol/qol_MAP.ERB:54	1	ok	2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
 SETIMAGELAYERL	cmd	4	ERB/魔改内容/PRINT系/Flan_UI.ERB:167	1	ok	QML 图层回归覆盖行定位与清除
-GETANIMETIMER	func	3	ERB/キャラデータ/Chara_data_25_藍.ERB:268	1	xfail: 未实现	
+GETANIMETIMER	func	3	ERB/キャラデータ/Chara_data_25_藍.ERB:268	1	ok	2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
 BGMCONTROL	cmd	2	ERB/SHOP関連/TEST.ERB:200	1	ok	已实现（HEAD 994e97fe）；语句形与 {BGMCONTROL(...)} 均可，返回 1 / -2
-TINPUTNF	cmd	2	ERB/TITLE.ERB:88	1	xfail: 未实现	
-SEQUENCEINPUT	cmd	2	ERB/コマンド関連/USERCOM.ERB:177	1	xfail: 未实现	
+TINPUTNF	cmd	2	ERB/TITLE.ERB:88	1	ok	2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
+SEQUENCEINPUT	cmd	2	ERB/コマンド関連/USERCOM.ERB:177	1	ok	2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
 ModelSet	func	1	ERB/DLC/AI对话补丁/对话调用.erb:35	0	xfail: 缺少宿主方法	缺少通过 registerCallSharpMethod 注册的可信宿主方法
 Chat	func	1	ERB/DLC/AI对话补丁/对话调用.erb:36	0	xfail: 缺少宿主方法	缺少通过 registerCallSharpMethod 注册的可信宿主方法
 DISABLE_INPUT_MACRO	bare	1	ERB/DLC/实用设置补丁/实用设置.ERB:823	0	xfail: 未实现	裸写无实参 -> 装载期「无法解析的行」，写进场景会中断脚本
@@ -44,7 +44,7 @@ BITSET	cmd+func	0	doc:Reference/BITARRAY.md	0	ok	文档记载（BITARRAY.md）�
 BITTOGGLE	cmd+func	0	doc:Reference/BITARRAY.md	0	ok	文档记载（BITARRAY.md）；eratw 零调用
 BREAKBUTTON	cmd	0	doc:Reference/BREAKBUTTON.md	0	ok	文档记载（BREAKBUTTON.md）；eratw 零调用
 CALLSHARP	cmd	0	doc:Reference/CALLSHARP.md	0	ok	文档记载（CALLSHARP.md）；eratw 零调用
-CALLSTR	cmd	0	doc:Reference/CALLSTR.md	0	xfail: 未实现	文档记载（CALLSTR.md）；eratw 零调用
+CALLSTR	cmd	0	doc:Reference/CALLSTR.md	0	ok	文档记载（CALLSTR.md）；eratw 零调用; 2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
 CEIL	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
 CLEARBGIMAGE	cmd	0	doc:Reference/BACKGROUND.md	0	ok	文档记载（BACKGROUND.md）；eratw 零调用
 CLEARIMAGELAYER	cmd	0	doc:Reference/CLEARIMAGELAYER.md	0	ok	文档记载（CLEARIMAGELAYER.md）；eratw 零调用
@@ -113,7 +113,7 @@ GETDOINGFUNCTION	func	0	doc:Reference/GETDOINGFUNCTION.md	0	ok	文档记载（GE
 GETLINEY	func	0	doc:Reference/GETLINEY.md	0	ok	文档记载（GETLINEY.md）；eratw 零调用
 GETMEMORYUSAGE	cmd	0	doc:-	0	ok	文档未收录（名单表有、没有专页）；eratw 零调用
 GETMETH	cmd+func	0	doc:Reference/GETMETH.md	0	ok	文档记载（GETMETH.md）；eratw 零调用
-GETMETHF	cmd+func	0	doc:Reference/GETMETH.md	0	xfail: 未实现	文档记载（GETMETH.md）；eratw 零调用
+GETMETHF	cmd+func	0	doc:Reference/GETMETH.md	0	ok	文档记载（GETMETH.md）；eratw 零调用; 2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
 GETMETHS	cmd+func	0	doc:Reference/GETMETH.md	0	ok	文档记载（GETMETH.md）；eratw 零调用
 GETTEXTBOX	cmd+func	0	doc:Reference/TEXTBOX.md	0	ok	文档记载（TEXTBOX.md）；eratw 零调用
 GETVAR	cmd+func	0	doc:Reference/GETSETVAR.md	0	ok	文档记载（GETSETVAR.md）；eratw 零调用
@@ -128,10 +128,10 @@ GGETFONTSTYLE	cmd+func	0	doc:Reference/GGETFONTSTYLE.md	0	ok	文档记载（GGET
 GGETPEN	cmd+func	0	doc:Reference/GGETPEN.md	0	ok	文档记载（GGETPEN.md）；eratw 零调用
 GGETPENWIDTH	cmd+func	0	doc:Reference/GGETPENWIDTH.md	0	ok	文档记载（GGETPENWIDTH.md）；eratw 零调用
 GGETTEXTSIZE	cmd+func	0	doc:Reference/GGETTEXTSIZE.md	0	ok	文档记载（GGETTEXTSIZE.md）；eratw 零调用
-G_POLYGON_DRAW	cmd+func	0	doc:Reference/G_POLYGON.md	0	xfail: 未实现	文档记载（G_POLYGON.md）；eratw 零调用
-G_POLYGON_FILL	cmd+func	0	doc:Reference/G_POLYGON.md	0	xfail: 未实现	文档记载（G_POLYGON.md）；eratw 零调用
-G_POLYGON_POINT_ADD	cmd+func	0	doc:Reference/G_POLYGON.md	0	xfail: 未实现	文档记载（G_POLYGON.md）；eratw 零调用
-G_POLYGON_POINT_CLEAR	cmd+func	0	doc:Reference/G_POLYGON.md	0	xfail: 未实现	文档记载（G_POLYGON.md）；eratw 零调用
+G_POLYGON_DRAW	cmd+func	0	doc:Reference/G_POLYGON.md	0	ok	文档记载（G_POLYGON.md）；eratw 零调用; 2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
+G_POLYGON_FILL	cmd+func	0	doc:Reference/G_POLYGON.md	0	ok	文档记载（G_POLYGON.md）；eratw 零调用; 2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
+G_POLYGON_POINT_ADD	cmd+func	0	doc:Reference/G_POLYGON.md	0	ok	文档记载（G_POLYGON.md）；eratw 零调用; 2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
+G_POLYGON_POINT_CLEAR	cmd+func	0	doc:Reference/G_POLYGON.md	0	ok	文档记载（G_POLYGON.md）；eratw 零调用; 2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
 HOTKEY_STATE	func	0	doc:Reference/HOTKEY_STATE.md	0	ok	文档记载（HOTKEY_STATE.md）；eratw 零调用
 HOTKEY_STATE_INIT	func	0	doc:Reference/HOTKEY_STATE.md	0	ok	文档记载（HOTKEY_STATE.md）；eratw 零调用
 HTML_PRINTC	cmd	0	doc:Reference/HTML_PRINTC.md	0	ok	已实现（HEAD 994e97fe，命令形；函数形仍缺，文档写明「命令構文のみ」）
@@ -145,7 +145,7 @@ INPUTANY	cmd	0	doc:Reference/INPUTANY.md	0	ok	文档记载（INPUTANY.md）；er
 ISDEFINED	cmd+func	0	doc:Reference/ISDEFINED.md	0	ok	文档记载（ISDEFINED.md）；eratw 零调用
 ISPLAYINGBGM	func	0	doc:Reference/SOUNDCONTROL.md	0	ok	场景 11 验证 FORM 裸调用及括号调用，固定为零参
 ISPLAYINGSOUND	func	0	doc:Reference/SOUNDCONTROL.md	0	ok	已实现（HEAD 994e97fe）；无频道在播返回 -1
-JUMPSTR	cmd	0	doc:Reference/CALLSTR.md	0	xfail: 未实现	文档记载（CALLSTR.md）；eratw 零调用
+JUMPSTR	cmd	0	doc:Reference/CALLSTR.md	0	ok	文档记载（CALLSTR.md）；eratw 零调用; 2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
 LOADDATA	cmd	0	doc:Reference/LOADDATA.md	0	ok	文档记载（LOADDATA.md）；eratw 零调用
 LOADTEXT	cmd+func	0	doc:Reference/LOADTEXT.md	0	ok	文档记载（LOADTEXT.md）；eratw 零调用
 MAP_CLEAR	cmd+func	0	doc:Reference/MAP_OPERATION.md	0	ok	文档记载（MAP_OPERATION.md）；eratw 零调用
@@ -196,7 +196,7 @@ SET_TEXT_DRAWING_MODE	func	0	doc:Reference/SKIA_RENDER.md	0	ok	文档记载（SK
 SIN	func	0	doc:Reference/MATH_EXTENSION.md	0	ok	文档记载（MATH_EXTENSION.md）；eratw 零调用
 SKIPLOG	cmd	0	doc:Reference/SKIPLOG.md	0	ok	文档记载（SKIPLOG.md）；eratw 零调用
 SOUNDCONTROL	func	0	doc:Reference/SOUNDCONTROL.md	0	ok	已实现（HEAD 994e97fe）；返回 1 / -1（无效频道）/ -2（无效 action）
-SPRITECREATEFROMFILE	cmd+func	0	doc:Reference/SPRITECREATEFROMFILE.md	0	xfail: 未实现	文档记载（SPRITECREATEFROMFILE.md）；eratw 零调用
+SPRITECREATEFROMFILE	cmd+func	0	doc:Reference/SPRITECREATEFROMFILE.md	0	ok	文档记载（SPRITECREATEFROMFILE.md）；eratw 零调用; 2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
 SPRITEDISPOSEALL	cmd+func	0	doc:Reference/SPRITEDISPOSEALL.md	0	ok	文档记载（SPRITEDISPOSEALL.md）；eratw 零调用
 STOPBGM	cmd	0	doc:Reference/STOPBGM.md	0	ok	文档记载（STOPBGM.md）；eratw 零调用
 STOPSOUND	cmd	0	doc:Reference/STOPSOUND.md	0	ok	文档记载（STOPSOUND.md）；eratw 零调用
@@ -210,10 +210,10 @@ TOOLTIP_SETFONTSIZE	cmd	0	doc:Reference/TOOLTIP_EXTENSION.md	0	ok	文档记载�
 TOSTRF	cmd+func	0	doc:Reference/TOSTR.md	0	ok	文档记载（TOSTR.md）；eratw 零调用
 TRYCALLF	cmd	0	doc:Reference/TRYCALLF.md	0	ok	文档记载（TRYCALLF.md）；eratw 零调用
 TRYCALLFORMF	cmd	0	doc:Reference/TRYCALLFORMF.md	0	ok	文档记载（TRYCALLFORMF.md）；eratw 零调用
-TRYCALLSTR	cmd	0	doc:Reference/CALLSTR.md	0	xfail: 未实现	文档记载（CALLSTR.md）；eratw 零调用
-TRYCCALLSTR	cmd	0	doc:Reference/CALLSTR.md	0	xfail: 未实现	文档记载（CALLSTR.md）；eratw 零调用
-TRYCJUMPSTR	cmd	0	doc:Reference/CALLSTR.md	0	xfail: 未实现	文档记载（CALLSTR.md）；eratw 零调用
-TRYJUMPSTR	cmd	0	doc:Reference/CALLSTR.md	0	xfail: 未实现	文档记载（CALLSTR.md）；eratw 零调用
+TRYCALLSTR	cmd	0	doc:Reference/CALLSTR.md	0	ok	文档记载（CALLSTR.md）；eratw 零调用; 2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
+TRYCCALLSTR	cmd	0	doc:Reference/CALLSTR.md	0	ok	文档记载（CALLSTR.md）；eratw 零调用; 2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
+TRYCJUMPSTR	cmd	0	doc:Reference/CALLSTR.md	0	ok	文档记载（CALLSTR.md）；eratw 零调用; 2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
+TRYJUMPSTR	cmd	0	doc:Reference/CALLSTR.md	0	ok	文档记载（CALLSTR.md）；eratw 零调用; 2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
 UNCHECKED_NEG	func	0	doc:Reference/UNCHECKED.md	0	ok	文档记载（UNCHECKED.md）；eratw 零调用
 UNCHECKED_SUB	func	0	doc:Reference/UNCHECKED.md	0	ok	文档记载（UNCHECKED.md）；eratw 零调用
 UPDATECHECK	cmd	0	doc:Reference/UPDATECHECK.md	0	ok	文档记载（UPDATECHECK.md）；eratw 零调用

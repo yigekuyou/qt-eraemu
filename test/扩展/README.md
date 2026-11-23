@@ -108,7 +108,9 @@ python3 test/扩展/collect_commands.py \
 - `status=ok` → 装载期不许再报；
 - 装载期冒出的名字不在表里 → 判失败（场景多写了一条，或收集脚本没跑过）。
 
-**登记表共 256 个名字，236 个 `ok`，20 个 `xfail`。** 本次校正了 13 个名字的形态：
+**登记表共 256 个名字，252 个 `ok`，4 个 `xfail`（`Chat` / `ModelSet` 缺宿主方法，`DISABLE_INPUT_MACRO` / `ENABLE_INPUT_MACRO` 裸写无法解析）。**
+2026-11-23 复测（HEAD 0b700580）把 16 个 `xfail: 未实现` 翻成 `ok`：`TINPUTNF`、`TINPUTSNF`、`SEQUENCEINPUT`、`CALLSTR`、`JUMPSTR`、`TRYCALLSTR`、`TRYCCALLSTR`、`TRYCJUMPSTR`、`TRYJUMPSTR`、`GETMETHF`、`GETANIMETIMER`、`G_POLYGON_*` 四个、`SPRITECREATEFROMFILE`。
+本次校正了 13 个名字的形态：
 
 - 仅命令：`BINPUT`、`BINPUTS`、`BITMAP_CACHE_ENABLE`、`BREAKBUTTON`、`CALLSHARP`、
   `INPUTANY`、`QUIT_AND_RESTART`、`UPDATECHECK`。其中 `BINPUT` / `BINPUTS` 可不带参数，

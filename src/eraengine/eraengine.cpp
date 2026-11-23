@@ -598,6 +598,11 @@ EraEngine::EraEngine(QObject *parent)
 		// 解析与存在性判定由解析表提供（变量表/常数表/作用域都在那边），
 		// 写入由求值器提供（与 ++/-- 的写回同一路径）。
 		extCtx.parseVariableReference = [this](const QString& text) { return m_parseTable.runtimeVariableReference(text); };
+        extCtx.canParseExpression = [this](const QString& text) {
+            ParseDiagnostics diagnostics;
+            return m_parseTable.runtimeExpression(text, diagnostics, /*foldConstants=*/false)
+                && diagnostics.isEmpty();
+        };
 		extCtx.variableFlags = [this](const QString& name) { return m_parseTable.variableFlags(name); };
 		extCtx.variableType = [this](const QString& name) { return m_parseTable.variableTable().typeOf(name, m_parseTable.executionScopeKey()); };
 		extCtx.assignVariable = [this](const ExpressionNode& target, const QVariant& value) {

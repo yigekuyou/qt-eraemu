@@ -346,8 +346,9 @@ OperandType resolvedFunctionReturnType(
     const FunctionResolution& resolution,
     const QList<QSharedPointer<ExpressionNode>>& args)
 {
-    if (!resolution.extensionSpec || !resolution.extensionSpec->numericPromotion)
-        return resolution.returnType;
+    const BuiltinFunctionSpec* spec = resolution.builtinIndex >= 0
+        ? &builtinFunctionAt(resolution.builtinIndex) : resolution.extensionSpec;
+    if (!spec || !spec->numericPromotion) return resolution.returnType;
     for (const auto& arg : args) {
         if (arg && arg->valueType() == OperandType::Float)
             return OperandType::Float;
@@ -370,6 +371,12 @@ bool argMatches(BuiltinArg want, const QSharedPointer<ExpressionNode>& arg, QStr
     case BuiltinArg::Int:
         if (isKnown(t) && t != OperandType::Int) {
             why = QCoreApplication::translate("ParseDiagnostics", "参数不是整数（需要整型表达式，实得 %1）").arg(QString::fromLatin1(operandTypeName(t)));
+            return false;
+        }
+        return true;
+    case BuiltinArg::Numeric:
+        if (isKnown(t) && t != OperandType::Int && t != OperandType::Float) {
+            why = QCoreApplication::translate("ParseDiagnostics", "需要数值表达式，实得 %1").arg(QString::fromLatin1(operandTypeName(t)));
             return false;
         }
         return true;
@@ -494,7 +501,9 @@ QString validateBuiltinCall(const BuiltinFunctionSpec& spec,
     const auto pattern = spec.patternFor(n);
     const int checked = qMin(int(pattern.size()), n);
     for (int i = 0; i < checked; ++i) {
-        const auto arg = spec.op == BuiltinOp::Extension && call && call->isArgOmitted(i)
+        const bool omitted = call && call->isArgOmitted(i);
+        const auto arg = omitted && (spec.op == BuiltinOp::Extension || spec.numericPromotion
+                                     || spec.op == BuiltinOp::ToInt)
             ? QSharedPointer<ExpressionNode>() : args[i];
         if (spec.passesOutputReference(i, n)) {
             const bool array = pattern[i] == 'S';
@@ -513,7 +522,7 @@ QString validateBuiltinCall(const BuiltinFunctionSpec& spec,
         if (spec.op == BuiltinOp::Extension && !arg && i >= spec.minArgs
             && (n != spec.maxArgs || spec.maxArityPattern.empty())) continue;
         const BuiltinArg want = builtinArgFromCode(pattern[i]);
-        if (want == BuiltinArg::Any) continue;
+        if (want == BuiltinArg::Any && spec.op != BuiltinOp::ToInt) continue;
         QString why;
         if (!argMatches(want, arg, why)) {
             return QCoreApplication::translate("ParseDiagnostics", "%1 第 %2 个参数：%3").arg(funcName).arg(i + 1).arg(why);

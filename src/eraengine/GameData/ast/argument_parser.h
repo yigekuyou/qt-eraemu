@@ -119,7 +119,7 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"BINPUT",       ArgKind::Expressions,   0,  3},
     {"BINPUTS",      ArgKind::Expressions,   0,  3},
     {"INPUT",        ArgKind::Expressions,   0,  2},   // SP_INPUT
-    {"INPUTS",       ArgKind::Expressions,   0,  1},   // SP_INPUTS
+    {"INPUTS",       ArgKind::Expressions,   0,  3},   // SP_INPUTS: default, mouse, CanSkip
     // SP_TINPUT / SP_TINPUTS（ArgumentBuilder.cs:1559/1585）：`minArg = 2`、最多 6 参 ——
     // 超时与缺省值必填，其后是「显示剩余时间 / 超时字符串 / 鼠标输入标志 / 可跳过
     // 标志」（test/data/commands/TINPUT.md / TINPUTS.md 的扩展参数）。此前上限写死 4，
@@ -128,7 +128,7 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"TONEINPUT",    ArgKind::Expressions,   2,  6},   // SP_TINPUT：2..6 参（超时+缺省必填）
     {"TINPUT",       ArgKind::Expressions,    2,  6},   // SP_TINPUT（ArgumentBuilder.cs:1559）
     {"INPUTMOUSEKEY", ArgKind::IntExpression, 0,  1},  // 可选超时 ms（C# GetNormalArgumentBuilder("I",0)）
-    {"ONEINPUTS",    ArgKind::Expressions,   0,  1},   // SP_INPUTS
+    {"ONEINPUTS",    ArgKind::Expressions,   0,  3},   // SP_INPUTS: default, mouse, CanSkip
     {"TINPUTS",      ArgKind::Expressions,   2,  6},   // SP_TINPUTS：2..6 参（见 TINPUTS.md）
     {"TONEINPUTS",   ArgKind::Expressions,   2,  6},   // SP_TINPUTS 的 ONE 版
     {"TWAIT",        ArgKind::Expressions,   0,  2},   // 超时[,跳过]

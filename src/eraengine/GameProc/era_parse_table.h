@@ -417,7 +417,8 @@ public:
     // of loaded scripts, including identifier/scope diagnostics. GETVAR keeps
     // runtimeVariableReference for its variable-identity contract (no folding).
     [[nodiscard]] QSharedPointer<ExpressionNode> runtimeExpression(const QString& text,
-                                                                 ParseDiagnostics& diagnostics);
+                                                                 ParseDiagnostics& diagnostics,
+                                                                 bool foldConstants = true);
     // Dynamic command compilation uses the real frontend and validation in the
     // current scope, without registering declarations or appending script lines.
     [[nodiscard]] LogicalLine runtimeCommand(const QString& text, ParseDiagnostics& diagnostics);

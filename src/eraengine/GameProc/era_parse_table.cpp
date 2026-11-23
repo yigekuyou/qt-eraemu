@@ -192,11 +192,12 @@ QSharedPointer<ExpressionNode> EraParseTable::runtimeVariableReference(const QSt
 }
 
 QSharedPointer<ExpressionNode> EraParseTable::runtimeExpression(const QString& text,
-                                                               ParseDiagnostics& diagnostics) {
+                                                               ParseDiagnostics& diagnostics,
+                                                               bool foldConstants) {
     // Parse the complete expression first: script comment stripping must not
     // silently truncate a diagnostic expression or function call.
     const QString scope = executionScopeKey();
-    auto ast = parseScopedExpression(text, scope, true, true, true);
+    auto ast = parseScopedExpression(text, scope, true, foldConstants, true);
     if (!ast) return {};
     const AstResolver resolve = [&ast](const QString&) { return ast; };
     auto line = AstBuilder::build(QStringLiteral("RETURNF ") + text,

@@ -825,6 +825,68 @@ static void divButtonWaitAfterBlankLines() {
     }
 }
 
+static void stringInputCompatibility() {
+    for (const QString& command : {QStringLiteral("INPUTS"), QStringLiteral("ONEINPUTS")}) {
+        EraEngine engine;
+        engine.getSystemStateMachine()->setPacingEnabled(false);
+        auto* table = engine.getParseTable();
+        auto* console = engine.getConsole();
+        auto* storage = engine.getVariableStorage();
+        const auto result = [storage](int index) {
+            return storage->getGlobalStr1D("RESULTS", index, eravar::kGlobalScope);
+        };
+        const QString script = QStringLiteral("STRING_INPUT.ERB");
+        const auto built = table->buildScriptAst(script, QStringList{
+            "@SYSTEM_TITLE", command + " @\"fallback{1 + 2}\", 1", "WAIT",
+            "RESULTS:1 = sentinel", "RESULT:1 = 7", "SKIPLOG 1",
+            command + " \"zero-slot\", 0, 0", "RESULTS:2 = %RESULTS:1%",
+            command + " \"one-slot\", -1, 0", "WAIT",
+            command + " , 1, 0", "WAIT",
+            command + " , 0, 0, 1",
+        });
+        check(table->loadScript(script, built), command + " compatibility fixture loads");
+        table->markLoadComplete();
+
+        ParseDiagnostics acceptedDiagnostics;
+        const auto accepted = table->runtimeCommand(command + " \"fallback\", 1, 0", acceptedDiagnostics);
+        check(!accepted.isError && accepted.argument.typeOk && acceptedDiagnostics.all().isEmpty(),
+              command + " accepts a third argument without an arity warning");
+        ParseDiagnostics overflowDiagnostics;
+        const auto overflow = table->runtimeCommand(command + " \"fallback\", 1, 0, 0", overflowDiagnostics);
+        check(!overflow.argument.typeOk, command + " rejects four supplied arguments");
+
+        QStringList requests;
+        QVariant requestedDefault;
+        QObject::connect(engine.getScriptRunner(), &ScriptRunner::inputRequested, &engine,
+                         [&](const QString& kind, const QVariant& def) {
+                             requests.append(kind);
+                             requestedDefault = def;
+                         });
+        engine.runSystem();
+        check(requests == QStringList{command} && console->mouseInputEnabled(),
+              command + " waits with the second argument enabling mouse input");
+        if (console->inputKind() != command) continue;
+        console->submitStringText(QString());
+        check(requests == QStringList{command, "WAIT"} && result(0) == "fallback3",
+              command + " submits the full FORM default on Enter");
+        if (console->inputKind() != "WAIT") continue;
+        console->submitAnyKey();
+        check(requests == QStringList{command, "WAIT", command} && result(0) == "zero-slot"
+                  && result(1) == "one-slot" && result(2) == "sentinel" && storage->getResult(1) == 7,
+              command + " skips with CanSkip 0, writes only the selected RESULTS slots and preserves MesSkip");
+        if (console->inputKind() != command) continue;
+        check(console->mouseInputEnabled() && !requestedDefault.isValid(),
+              command + " waits without a default when the first argument is omitted during MesSkip");
+        console->submitStringText(QString());
+        check(requests == QStringList{command, "WAIT", command, "WAIT"} && result(0).isEmpty(),
+              command + " delivers empty input for the omitted default and clears MesSkip");
+        if (console->inputKind() != "WAIT") continue;
+        console->submitAnyKey();
+        check(engine.getProcessState()->getExecState() == ExecState::Error,
+              command + " rejects a populated fourth field even with the first omitted");
+    }
+}
+
 static void buttonInputCompatibility() {
     const auto start = [](EraEngine& engine, const QStringList& body) {
         engine.getSystemStateMachine()->setPacingEnabled(false);
@@ -1176,6 +1238,7 @@ int run_input(int argc, char* argv[]) {
     nestedYesNoStringInput();
     scriptWaitInitializesConsoleOnce();
     divButtonWaitAfterBlankLines();
+    stringInputCompatibility();
     buttonInputCompatibility();
     timedWaitRetainsScriptTextbox();
     submittedTextboxClearsBeforeResume();

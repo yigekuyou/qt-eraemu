@@ -49,6 +49,7 @@
 //     a = Any      任意表达式（整数或字符串）
 //     i = Int      整数表达式
 //     s = Str      字符串表达式
+//     d = Numeric  整数或浮点表达式
 //     v = Var      变量（任意类型；C# `is VariableTerm`）
 //     n = VarInt   整数变量
 //     t = VarStr   字符串变量
@@ -62,6 +63,7 @@ enum class BuiltinArg : quint8 {
     Any,          // 任意表达式
     Int,          // 整数表达式
     Str,          // 字符串表达式
+    Numeric,      // 整数或浮点表达式
     Var,          // 变量（任意）
     VarInt,       // 整数变量
     VarStr,       // 字符串变量
@@ -74,6 +76,7 @@ enum class BuiltinArg : quint8 {
     switch (c) {
     case 'i': return BuiltinArg::Int;
     case 's': return BuiltinArg::Str;
+    case 'd': return BuiltinArg::Numeric;
     case 'v': return BuiltinArg::Var;
     case 'n': return BuiltinArg::VarInt;
     case 't': return BuiltinArg::VarStr;
@@ -89,6 +92,7 @@ enum class BuiltinArg : quint8 {
     case BuiltinArg::Any:         return "任意";
     case BuiltinArg::Int:         return "整型";
     case BuiltinArg::Str:         return "字符串";
+    case BuiltinArg::Numeric:     return "数值";
     case BuiltinArg::Var:         return "变量";
     case BuiltinArg::VarInt:      return "整型变量";
     case BuiltinArg::VarStr:      return "字符串变量";
@@ -168,7 +172,7 @@ struct BuiltinFunctionSpec {
     bool             canRestructure;// C# CanRestructure（常量折叠候选）
     BuiltinOp        op;            // 求值 opcode（None = 尚未实现求值）
     std::string_view maxArityPattern{}; // 可选：恰好 maxArgs 个实参时改用此形态
-    bool              numericPromotion = false; // 数值扩展按实参 Int/Float 定型
+    bool              numericPromotion = false; // 按实参 Int/Float 定型
 
     [[nodiscard]] constexpr std::string_view patternFor(qsizetype count) const noexcept {
         return count == maxArgs && !maxArityPattern.empty() ? maxArityPattern : argPattern;
@@ -253,7 +257,7 @@ inline constexpr BuiltinFunctionSpec kBuiltinFunctions[] = {
     {"MIN"                 , OperandType::Int, 1, -1, "i", false, BuiltinOp::Min},
     {"MAX"                 , OperandType::Int, 1, -1, "i", false, BuiltinOp::Max},
     {"ABS"                 , OperandType::Int, 1, 1, "i", true , BuiltinOp::Abs},
-    {"POWER"               , OperandType::Int, 2, 2, "ii", true , BuiltinOp::Power},
+    {"POWER"               , OperandType::Int, 2, 2, "dd", true , BuiltinOp::Power, {}, true},
     {"SQRT"                , OperandType::Int, 1, 1, "i", true , BuiltinOp::Sqrt},
     {"CBRT"                , OperandType::Int, 1, 1, "i", true , BuiltinOp::Cbrt},
     {"LOG"                 , OperandType::Int, 1, 1, "i", true , BuiltinOp::Log},
@@ -304,7 +308,7 @@ inline constexpr BuiltinFunctionSpec kBuiltinFunctions[] = {
     {"STRFINDU"            , OperandType::Int, 2, 3, "ssi", true , BuiltinOp::StrFindU},
     {"STRCOUNT"            , OperandType::Int, 2, 2, "ss", true , BuiltinOp::StrCount},
     {"TOSTR"               , OperandType::Str, 1, 2, "is", true , BuiltinOp::ToStr},
-    {"TOINT"               , OperandType::Int, 1, 1, "s", true , BuiltinOp::ToInt},
+    {"TOINT"               , OperandType::Int, 1, 1, "a", true , BuiltinOp::ToInt},
     {"TOUPPER"             , OperandType::Str, 1, 1, "s", true , BuiltinOp::ToUpper},
     {"TOLOWER"             , OperandType::Str, 1, 1, "s", true , BuiltinOp::ToLower},
     {"TOHALF"              , OperandType::Str, 1, 1, "s", true , BuiltinOp::ToHalf},

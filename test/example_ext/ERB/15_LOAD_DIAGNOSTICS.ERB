@@ -25,13 +25,8 @@
 ;   Reference/POWER.md                       POWER int,int / 命令形は変数,int,int
 ;   Reference/EXISTVAR.md                    EXISTVAR varName（蛇版另有第 2 参 mode）
 ;
-; 与蛇版源码冲突的**假告警**（本移植多报，文档/源码规定不许报）不在这里断言，
-; 登记在 test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv，并在基线表里标 `false-positive`：
-;   TOINT 收 Float/Int（蛇版 ToIntMethod: argumentTypeArray=null，Float 直接 (long) 截断）
-;   POWER 收 Float（POWER.md「Skia版：Float 引数なら Float を返す」）
-;   EXISTVAR 第 2 参（蛇版 ExistVarMethod: {String, Int} OmitStart=1）
-;   INPUT 3/4 参、INPUTS 2/3 参（蛇版 EM_私家版_INPUT系機能拡張：INPUT 4 个 Integer、
-;     INPUTS 1 个 FORM 文字列 + 2 个 Integer）
+; 已修复的 TOINT / POWER / EXISTVAR 在本场景执行断言；INPUTS 由 suite_system 覆盖。
+; 剩余整数 INPUT 的参数诊断与缺诊断见 test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv。
 ;=============================================================
 @EXAMPLE_EXT_SCENE_15
 #DIM E15_CONT
@@ -114,6 +109,9 @@ FAILS += RESULT
 CALL ASSERT_EQ, E15_CONT, 65, @"带 parse error 夹具的目录照样跑完（装载不中断）"
 FAILS += RESULT
 
+CALL E15_CONVERSION_AND_PROBE
+FAILS += RESULT
+
 ; 断言条数守卫
 CALL ASSERT_TRUE, TEST_ASSERT_COUNT >= 12, @"本场景断言条数 >= 12（下面打印实际条数）"
 FAILS += RESULT
@@ -141,6 +139,41 @@ RETURN E15_LOCAL
 #DIM E15_LOCAL_OK = 9
 E15_LOCAL_OK += 79
 RETURN E15_LOCAL_OK
+
+@E15_CONVERSION_AND_PROBE
+#DIM E15_COMPAT_FAILS
+#DIM E15_NUMBER
+#DIMF E15_BASE
+#DIMF E15_POWER
+TOINT 3
+CALL ASSERT_EQ, RESULT, 3, "TOINT 命令形保留整数"
+E15_COMPAT_FAILS += RESULT
+E15_NUMBER = -4
+CALL ASSERT_EQ, TOINT(E15_NUMBER), -4, "TOINT 函数形保留整数变量"
+E15_COMPAT_FAILS += RESULT
+CALL ASSERT_EQ, TOINT(-2.9), -2, "TOINT 浮点向零截断"
+E15_COMPAT_FAILS += RESULT
+CALL ASSERT_EQ, TOINT("2.9"), 2, "TOINT 保留字符串解析"
+E15_COMPAT_FAILS += RESULT
+CALL ASSERT_EQ, TOINT(1.0e20), 0, "TOINT 浮点超出整数范围返回 0"
+E15_COMPAT_FAILS += RESULT
+E15_BASE = 1.25
+E15_POWER = POWER(E15_BASE, 2)
+CALL ASSERT_TRUE, E15_POWER == 1.5625 && POWER(4, 0.5) == 2.0, "POWER 的任一实参为浮点时保留浮点"
+E15_COMPAT_FAILS += RESULT
+CALL ASSERT_EQ, POWER(2, 5) % 5, 2, "POWER 双整数保留整数类型"
+E15_COMPAT_FAILS += RESULT
+CALL ASSERT_EQ, EXISTVAR("E15_BASE", 0), 32, "EXISTVAR mode=0 返回浮点类型位"
+E15_COMPAT_FAILS += RESULT
+CALL ASSERT_EQ, EXISTVAR("E15_NUMBER++", 1), 1, "EXISTVAR mode=1 能解析当前作用域的表达式"
+E15_COMPAT_FAILS += RESULT
+CALL ASSERT_EQ, E15_NUMBER, -4, "EXISTVAR 探测不求值"
+E15_COMPAT_FAILS += RESULT
+CALL ASSERT_EQ, EXISTVAR("E15_NUMBER +", 1), 0, "EXISTVAR 拒绝不完整的表达式"
+E15_COMPAT_FAILS += RESULT
+CALL ASSERT_EQ, EXISTVAR("E15_UNKNOWN_VAR", 1), 0, "EXISTVAR 拒绝未定义标识符"
+E15_COMPAT_FAILS += RESULT
+RETURN E15_COMPAT_FAILS
 
 ;=============================================================
 ; 以下为**永不调用**的装载诊断夹具：坏语句执行到就会中止场景，
@@ -195,33 +228,9 @@ E15_C6 = 1
 }
 RETURN
 
-; C6 输入系命令的**假告警**（蛇版源码允许，本移植多报）：见缺口表
-;    蛇版 SP_INPUT：4 个 Integer；SP_INPUTS：FORM 文字列 + 2 个 Integer
-@E15_FIX_FALSEPOSITIVE_INPUTS
-INPUTS "UPDATE", 1
-RETURN
-
-@E15_FIX_FALSEPOSITIVE_INPUTS3
-INPUTS "UPDATE", 1, 1
-RETURN
-
+; C6 整数 INPUT 的参数限制仍由装载基线记录。
 @E15_FIX_FALSEPOSITIVE_INPUT4
 INPUT 0, 1, 1, 1
-RETURN
-
-; C7 类型/参数面的**假告警**（文档与蛇版源码都不报）：见缺口表
-;    蛇版 ToIntMethod: argumentTypeArray = null（Float 走 (long) 截断，Int 直接取字符串值）
-@E15_FIX_FALSEPOSITIVE_TOINT
-#DIM E15_C7
-E15_C7 = TOINT(2.9)
-TOINT 3
-RETURN
-
-;    POWER.md「Skia版：Float 引数なら Float を返す」；EXISTVAR.md + 蛇版第二参 mode
-@E15_FIX_FALSEPOSITIVE_POWER_EXISTVAR
-#DIM E15_C8
-E15_C8 = POWER(1.25, 2)
-E15_C8 = EXISTVAR("E15_C8", 1)
 RETURN
 
 ; C8 缺诊断（文档规定必须报错、本移植沉默）：见缺口表

@@ -22,7 +22,7 @@
 //   · int GETVAR(str 变量名)                       —— 按名字读整数/常量变量
 //   · str GETVARS(str 变量名)                      —— 按名字读字符串变量
 //   · int SETVAR(str 变量名, <值>)                 —— 按名字写单个变量
-//   · int EXISTVAR(str 名字)                       —— 变量存在性位掩码
+//   · int EXISTVAR(str 名字[, int mode])           —— 变量位掩码 / 表达式探测
 //   · int EXISTFILE(str 路径)                      —— 文件存在性（GetValidPath 语义）
 //   · int ISDEFINED(str 宏名)                      —— `#DEFINE` 宏是否存在
 //   · int REGEXPMATCH(str, str{, int}) / (str, str, ref int, ref str[])
@@ -359,6 +359,20 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 {
     const ExtensionContext& ctx = context;
 
+    ext.regExpr(QStringLiteral("EXISTVAR"), OperandType::Int, 1, 2,
+        [&ctx](const QList<QVariant>& args, const QList<const ExpressionNode*>&, QVariant& out) {
+            const QString text = stringText(args.at(0));
+            if (args.value(1).toLongLong() != 0) {
+                out = QVariant::fromValue<qint64>(ctx.canParseExpression && ctx.canParseExpression(text));
+            } else {
+                int flags = variableFlagsOf(ctx, text);
+                if (flags > 0 && ctx.variableType && ctx.variableType(text) == OperandType::Float)
+                    flags = (flags & ~1) | 32;
+                out = QVariant::fromValue<qint64>(qMax(0, flags));
+            }
+            return true;
+        }, {"si", {}});
+
     // ---- GETVAR / GETVARS（Creator.cs:237/238 / Creator.Method.cs:265/294）----
     //   int  GETVAR(str 变量名)  —— 必须解析成**变量项**、且是整数/常量变量
     //   str  GETVARS(str 变量名) —— 同上，字符串侧
@@ -608,13 +622,6 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 void registerBasicForkExtensions(emuera::extension::Registrar& registrar)
 {
     using emuera::extension::ValueType;
-    registrar.registerExpression(QStringLiteral("EXISTVAR"), ValueType::Int, 1, 1,
-        [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            const QString name = call.arguments.at(0).value.toString();
-            const int flags = runtime.variableFlags ? runtime.variableFlags(name) : -1;
-            out = QVariant::fromValue<qint64>(flags < 0 ? 0 : flags);
-            return true;
-        });
     registrar.registerExpression(QStringLiteral("EXISTFILE"), ValueType::Int, 1, 1,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             const QString path = call.arguments.at(0).value.toString();

@@ -1904,12 +1904,13 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         // `ELSEIF RESULT == MAIN_MAP` -> 「从外面回家」，表现就是「没操作就自动返回」。
         m_waitDefault = QVariant();
         // C# SP_INPUT / SP_INPUTS_ArgumentBuilder：实参按**逗号位**归位 ——
-        // 第 1 位 = 缺省值，第 2 位 = 鼠标输入开关（INPUTS 族）/ 同（INPUT）。
+        // 第 1 位 = 缺省值，第 2 位 = 鼠标输入开关，第 3 位 = CanSkip（仅 INPUTS 族）。
         // 词法把 "," 留成独立的分隔符操作数（Operand::raw == ","），所以这里
         // 不能简单跳过逗号：`INPUTS , 1`（缺省值留空、允许鼠标）跳过逗号后
         // 会把 1 误当缺省值；按分隔符推进字段号才能还原位置。
         const Operand* def = nullptr;
         const Operand* mouse = nullptr;
+        bool canSkip = false;
         // Keep the field map local to this instruction. Do not compact operands:
         // the empty first field is meaningful and the second field must stay field 2.
         int field = 0;
@@ -1919,8 +1920,18 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
                 ++field;
                 continue;
             }
-            if (field == 0 && !def && !a.omitted) def = &a;
-            if (field == 1 && !mouse && !a.omitted) mouse = &a;
+            if (a.omitted) continue;
+            if (field == 0 && !def) def = &a;
+            if (field == 1 && !mouse) mouse = &a;
+            if (isStr && field == 2) canSkip = true;
+            // Generic arity validation counts operands, so a sparse fourth
+            // field can escape it. Reject a value there before applying defaults.
+            if (isStr && field >= line.argument.maxArgs) {
+                m_state->setErrorState();
+                reportError(QCoreApplication::translate("ParseDiagnostics", "%1 参数过多（最多 %2 个，实得 %3）")
+                                .arg(name).arg(line.argument.maxArgs).arg(field + 1));
+                return ExecState::Error;
+            }
         }
         // C# SpInputsArgument.Mouse / InputRequest.MouseInput：第 2 实参是
         // **鼠标输入开关**（默认 false，给了才置位）。开启后点击按钮除了提交
@@ -1939,8 +1950,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         if (def) {
             const Operand& a0 = *def;
             ExpressionEvaluator& ev = getEvaluator();
-            // INPUTS 族的第 1 实参在 C# 里是 **FORM 字符串**：装载期没解析出 AST
-            // 的裸文本就是字面量（`INPUTS 无名` 的缺省值是「无名」，不是变量）。
+            // INPUTS 族使用装载期表达式，未归约为 AST 的裸文本按字面量处理。
             // 整数族（INPUT/ONEINPUT）解析不出 AST 才是真错误。
             if (!a0.ast && !a0.isString && !isStr) {
                 m_state->setErrorState();
@@ -1959,6 +1969,13 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             }
         }
         advance();                       // 指令已消费
+        // Skia treats CanSkip as a presence flag, even for literal 0.
+        // This is a direct result write and leaves MesSkip active.
+        if (canSkip && def && m_engine && m_engine->mesSkip()) {
+            m_storage->setGlobalStr1D(QStringLiteral("RESULTS"), m_waitMouseInput ? 1 : 0,
+                                      m_waitDefault.toString(), eravar::kGlobalScope);
+            return ExecState::Continue;
+        }
         // 需要输入值的等待（NeedValue）会把 SKIPLOG 跳过状态清掉
         // （C# MesSkip 循环：`if (inputReq.NeedValue) break;` 后 MesSkip = false）
         if (m_engine) m_engine->setMesSkip(false);

@@ -58,3 +58,9 @@ C# 的 `PluginManager.LoadPlugins` 使用 `Assembly.LoadFrom` 并查找 `PluginM
 ## DT_COLUMN_OPTIONS 返回状态
 
 `fork_datatable.cpp` 按顺序求值 `DEFAULT` 选项并写入列默认值。表不存在时写入 `RESULT:0 = -1`，列不存在时写入 `RESULT:0 = 0`，这两种情况都直接返回。成功时保留 `RESULT:0`。C# 参考行为另见 [DT_COLUMN_OPTIONS](../data/commands/DT_COLUMN_OPTIONS.md)。
+
+## INPUTS 与 ONEINPUTS 的可选参数
+
+Qt 接受 `INPUTS [default[, mouse[, canSkip]]]` 和同参数的 `ONEINPUTS`。`mouse` 非零时启用鼠标输入。跳过状态下，提供了默认值和第三参时直接写默认值，鼠标关闭时写 `RESULTS:0`，开启时写 `RESULTS:1`。显式传入第三参 `0` 同样启用跳过。省略默认值时会继续等待输入。
+
+蛇版的参数构建器对三参形式发出「参数过多」警告，仍保留第三参供执行使用。Qt 接受文档中的三参形式，无此警告。默认值保留 Qt 的引号字符串和显式 FORM 表达式写法，蛇版则把第一字段作为裸 FORM 文字读取。

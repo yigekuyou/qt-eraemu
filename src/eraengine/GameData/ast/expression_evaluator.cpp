@@ -1663,12 +1663,20 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         return true;
     }
     case BuiltinOp::Power: {
-        const double r = std::pow(double(I(0)), double(I(1)));
+        const auto base = evaluateNode(*node.arguments().at(0), storage, gameBaseData, scope);
+        const auto exponent = evaluateNode(*node.arguments().at(1), storage, gameBaseData, scope);
+        const bool floatResult = base.typeId() == QMetaType::Double
+                              || exponent.typeId() == QMetaType::Double;
+        const double r = std::pow(base.toDouble(), exponent.toDouble());
         // C# PowerMethod.GetIntValue: reject before converting double to Int64.
         if (std::isnan(r))
             throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "POWER函数: 计算结果不是数值").toStdString());
         if (std::isinf(r))
             throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "POWER函数: 计算结果为无限大").toStdString());
+        if (floatResult) {
+            out = QVariant(r);
+            return true;
+        }
         // C# rejects both endpoints; double(long.MaxValue) rounds up to 2^63.
         if (r >= 0x1p63 || r <= -0x1p63)
             throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "POWER函数: 计算结果(%1)超出64位带符号整数的范围")
@@ -1762,7 +1770,21 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
                            ? formatDotNetNumber(I(0), S(1))
                            : QString::number(I(0)));
         return true;
-    case BuiltinOp::ToInt:   out = QVariant::fromValue<qint64>(parseIntLikeEmuera(S(0))); return true;
+    case BuiltinOp::ToInt: {
+        const auto value = evaluateNode(*node.arguments().at(0), storage, gameBaseData, scope);
+        qint64 result = 0;
+        if (isStringValue(value)) {
+            result = parseIntLikeEmuera(stringText(value));
+        } else if (value.typeId() == QMetaType::Double) {
+            const double number = value.toDouble();
+            if (number >= -0x1p63 && number < 0x1p63)
+                result = static_cast<qint64>(number);
+        } else {
+            result = value.toLongLong();
+        }
+        out = QVariant::fromValue(result);
+        return true;
+    }
     case BuiltinOp::IsNumeric:{ out = QVariant::fromValue<qint64>(isNumericLikeEmuera(S(0)) ? 1 : 0); return true; }
     case BuiltinOp::ToUpper: out = QVariant(S(0).toUpper()); return true;
     case BuiltinOp::ToLower: out = QVariant(S(0).toLower()); return true;

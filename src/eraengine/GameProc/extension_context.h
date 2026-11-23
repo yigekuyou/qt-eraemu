@@ -79,6 +79,7 @@ struct ExtensionContext {
     // ---- 变量名 → 变量（GETVAR/GETVARS/SETVAR/EXISTVAR）------------------
     std::function<QSharedPointer<ExpressionNode>(const QString&)> parseVariableReference;
     std::function<int(const QString&)> variableFlags;
+    std::function<bool(const QString&)> canParseExpression;
     std::function<OperandType(const QString&)> variableType;
     std::function<bool(const ExpressionNode&, const QVariant&)> assignVariable;
 

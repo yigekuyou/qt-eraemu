@@ -2737,7 +2737,7 @@ int run_builtin_functions(int argc, char* argv[]) {
         for (const auto& s : kBuiltinFunctions) {
             if (s.maxArgs >= 0 && s.maxArgs < s.minArgs) badRange = true;
             for (char c : s.argPattern) {
-                if (!(c == 'a' || c == 'i' || c == 's' || c == 'v'
+                if (!(c == 'a' || c == 'i' || c == 's' || c == 'd' || c == 'v'
                       || c == 'n' || c == 't' || c == 'A' || c == '1' || c == 'c')) badPattern = true;
             }
         }

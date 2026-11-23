@@ -8,22 +8,35 @@
 #   severity        文档规定要报，但本移植的级别与文档不同（C# 是 CodeEE，这里只 warn）
 #   false-positive  文档/蛇版源码规定**不该报**，本移植多报 —— 逐条见
 #                   test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv，修好后本行必须删除
+# 2026-11-23 重收集：用当前 test_cli 重跑 /tmp/logs/eratw-sub-modding（4396 脚本），
+#   409 条 → 41 条，剩下的一类就是 D 段的「初值只认裸字面量」；它还会让 .ERH 声明
+#   按「ERH 声明错误 = 中止装载」把整个目录变成装载失败。
 # 列：file / line / col / level / message / kind / expect（依据，含出处）
 
 
 file	line	col	level	message	kind	expect
-15_LOAD_DIAGNOSTICS.ERB	130	1	warn	未识别的指令: 1	severity	同上：错形被降级为「未识别的指令」，运行期打「[未完成] … 被忽略」后继续执行
-15_LOAD_DIAGNOSTICS.ERB	130	1	warn	表达式无法归约: +	severity	tutorial/assignment.md:45,343「代入の左辺は変数でなければならない」→ C# 是 CodeEE（装载错误），本移植只到 parse warn
-15_LOAD_DIAGNOSTICS.ERB	130	1	warn	表达式无法归约: =	severity	同上：非变量左值的三条 warn 里，本移植未给出「赋值左值必须为有效变量项」这一条
-15_LOAD_DIAGNOSTICS.ERB	138	1	warn	#DIM 声明错误：CONST 变量必须赋予初始值 (CONST E15_NOINIT)	doc-required	Skia LogicalLineParser.ParseSharpLine 捕获声明错误并报告 level 2
-15_LOAD_DIAGNOSTICS.ERB	187	1	error	在 REPEAT、FOR、WHILE、DO 之外使用了 CONTINUE 语句	doc-required	Reference/CONTINUE.md:21「REPEAT/FOR/WHILE/DO 内で使用可能なループ制御命令」
-15_LOAD_DIAGNOSTICS.ERB	199	1	error	@E15_FIX_THREE_ARGS 参数过多（最多 3 个，实得 4）	doc-required	Emuera/function.md:77-79「<エラーになる例> ;エラー(引数が多すぎる)」
-15_LOAD_DIAGNOSTICS.ERB	210	1	error	变量 E15_PRIV 在本函数中未定义（它只是别的函数的私有变量；运行到该行会失败）	doc-required	tutorial/file-types.md:128「ERB 関数内の #DIM は IsPrivate=true、現在の関数のみがアクセス可」
-15_LOAD_DIAGNOSTICS.ERB	215	1	error	无法解析的标识符"E15_NO_SUCH_VAR"（未定义标识符；该行已失效）	doc-required	tutorial/file-types.md:127 + variable-declaration.md：未宣言名 ⇒ 该行失効（C# 侧 CodeEE，执行到必中止）
-15_LOAD_DIAGNOSTICS.ERB	221	1	warn	未识别的指令: {	doc-required	tutorial/erb-format-extension.md:36-56「`{` と `}` は単独で1行を占める必要がある」
-15_LOAD_DIAGNOSTICS.ERB	222	0	warn	意外的行连接终止符 '}'	doc-required	tutorial/erb-format-extension.md:36-56：`{` 行有内容 ⇒ 该块不成块，收尾的 `}` 报「意外的行连接终止符」
-15_LOAD_DIAGNOSTICS.ERB	228	0	warn	意外的行连接终止符 '}'	doc-required	tutorial/erb-format-extension.md:36-56：孤立的 `}` 同样报「意外的行连接终止符」
-15_LOAD_DIAGNOSTICS.ERB	233	1	warn	INPUT 参数过多（最多 2 个，实得 4） (INPUT 0, 1, 1, 1)	false-positive	蛇版 SP_INPUT_ArgumentBuilder：argumentTypeArray = [Integer x4] ⇒ INPUT 4 参合法，不该报
-15_LOAD_DIAGNOSTICS.ERB	248	1	warn	函数声明之外使用了 # 行 (#DIM E15_TL_IGNORED)：变量 E15_TL_IGNORED 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签	doc-required	tutorial/file-types.md:127「全局变量请写在 .ERH」（ERB 函数外的 #DIM 被忽略并 warn）
-15_LOAD_DIAGNOSTICS.ERB	249	1	warn	函数声明之外使用了 # 行 (#DIMS E15_TL_IGNORED_S)：变量 E15_TL_IGNORED_S 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签	doc-required	同上（#DIMS 同一条规则）
-15_LOAD_DIAGNOSTICS.ERB	252	1	warn	变量名 I 已被用作Emuera 的变量名	doc-required	Skia ParseSharpLine 捕获名字冲突后只告警。函数继续写系统 I
+15_LOAD_DIAGNOSTICS.ERB	155	1	warn	未识别的指令: 1	severity	同上：错形被降级为「未识别的指令」，运行期打「[未完成] … 被忽略」后继续执行
+15_LOAD_DIAGNOSTICS.ERB	155	1	warn	表达式无法归约: +	severity	tutorial/assignment.md:45,343「代入の左辺は変数でなければならない」→ C# 是 CodeEE（装载错误），本移植只到 parse warn
+15_LOAD_DIAGNOSTICS.ERB	155	1	warn	表达式无法归约: =	severity	同上：非变量左值的三条 warn 里，本移植未给出「赋值左值必须为有效变量项」这一条
+15_LOAD_DIAGNOSTICS.ERB	163	1	warn	#DIM 声明错误：CONST 变量必须赋予初始值 (CONST E15_NOINIT)	doc-required	Skia LogicalLineParser.ParseSharpLine 捕获声明错误并报告 level 2
+15_LOAD_DIAGNOSTICS.ERB	212	1	error	在 REPEAT、FOR、WHILE、DO 之外使用了 CONTINUE 语句	doc-required	Reference/CONTINUE.md:21「REPEAT/FOR/WHILE/DO 内で使用可能なループ制御命令」
+15_LOAD_DIAGNOSTICS.ERB	224	1	error	@E15_FIX_THREE_ARGS 参数过多（最多 3 个，实得 4）	doc-required	Emuera/function.md:77-79「<エラーになる例> ;エラー(引数が多すぎる)」
+15_LOAD_DIAGNOSTICS.ERB	235	1	error	变量 E15_PRIV 在本函数中未定义（它只是别的函数的私有变量；运行到该行会失败）	doc-required	tutorial/file-types.md:128「ERB 関数内の #DIM は IsPrivate=true、現在の関数のみがアクセス可」
+15_LOAD_DIAGNOSTICS.ERB	240	1	error	无法解析的标识符"E15_NO_SUCH_VAR"（未定义标识符；该行已失效）	doc-required	tutorial/file-types.md:127 + variable-declaration.md：未宣言名 ⇒ 该行失効（C# 侧 CodeEE，执行到必中止）
+15_LOAD_DIAGNOSTICS.ERB	246	1	warn	未识别的指令: {	doc-required	tutorial/erb-format-extension.md:36-56「`{` と `}` は単独で1行を占める必要がある」
+15_LOAD_DIAGNOSTICS.ERB	247	0	warn	意外的行连接终止符 '}'	doc-required	tutorial/erb-format-extension.md:36-56：`{` 行有内容 ⇒ 该块不成块，收尾的 `}` 报「意外的行连接终止符」
+15_LOAD_DIAGNOSTICS.ERB	253	0	warn	意外的行连接终止符 '}'	doc-required	tutorial/erb-format-extension.md:36-56：孤立的 `}` 同样报「意外的行连接终止符」
+15_LOAD_DIAGNOSTICS.ERB	258	1	warn	INPUT 参数过多（最多 2 个，实得 4） (INPUT 0, 1, 1, 1)	false-positive	蛇版 SP_INPUT_ArgumentBuilder：argumentTypeArray = [Integer x4] ⇒ INPUT 4 参合法，不该报
+15_LOAD_DIAGNOSTICS.ERB	273	1	warn	函数声明之外使用了 # 行 (#DIM E15_TL_IGNORED)：变量 E15_TL_IGNORED 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签	doc-required	tutorial/file-types.md:127「全局变量请写在 .ERH」（ERB 函数外的 #DIM 被忽略并 warn）
+15_LOAD_DIAGNOSTICS.ERB	274	1	warn	函数声明之外使用了 # 行 (#DIMS E15_TL_IGNORED_S)：变量 E15_TL_IGNORED_S 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签	doc-required	同上（#DIMS 同一条规则）
+15_LOAD_DIAGNOSTICS.ERB	277	1	warn	变量名 I 已被用作Emuera 的变量名	doc-required	Skia ParseSharpLine 捕获名字冲突后只告警。函数继续写系统 I
+15_LOAD_DIAGNOSTICS.ERB	295	1	warn	#DIM 声明错误：Invalid integer initializer (CONST E15_FOLD_ID = E15_HDR_SEED)	false-positive	C# 对初值先 Restructure 再要求 SingleTerm（emuera.sk UserDefinedVariable.cs:325-350），常量名合法（variable-declaration.md:93-121「初期値は定数」）；真实目录 OBJ_ID_LAST = 人物数量上限 被误拒后级联出 87 条未定义标识符
+15_LOAD_DIAGNOSTICS.ERB	300	1	warn	#DIM 声明错误：Invalid integer initializer (CONST E15_FOLD_SUM = 1 + 2)	false-positive	同上：`1 + 2` 是可折叠常量算式（Restructure 后是 SingleTerm）；真实目录 HAPPY_BIRTHDAY_CAPACITY = 10 * 人物数量上限
+15_LOAD_DIAGNOSTICS.ERB	305	1	warn	#DIM 声明错误：Invalid integer initializer (CONST E15_FOLD_POWER = POWER(2, 10) - 1)	false-positive	同上：POWER 的 CanRestructure = true（Creator.Method.cs PowerMethod）⇒ `POWER(2,32)-1` 合法；真实目录 C_G_END 因此被误拒
+15_LOAD_DIAGNOSTICS.ERB	310	1	warn	#DIM 声明错误：Invalid integer initializer (E15_FOLD_TABLE = E15_HDR_RED, E15_HDR_GREEN)	false-positive	同上：1 次元数组初值可为常量名列表，variable-declaration.md:104 只禁多次元；真实目录 レート色 = C_AQUA,… / CLOTHES.ERB 描写顺序表共 20 余处
+15_LOAD_DIAGNOSTICS.ERB	316	1	warn	#DIM 声明错误：Invalid integer initializer (DYNAMIC E15_DYN_TABLE = E15_HDR_RED, E15_HDR_GREEN)	false-positive	同上：C# 只对 REF / 多次元 / CHARADATA 禁初值，DYNAMIC 可带初值（UserDefinedVariable.cs:300-320）；真实目录 EagloV_ImgChara.ERB 的 DYNAMIC 精渍部位 7 处
+15_LOAD_DIAGNOSTICS.ERB	321	1	warn	#DIM 声明错误：Invalid integer initializer (CONST E15_P63 = 1p63)	false-positive	同上：`1p63` 是合法整数字面量（LexicalAnalyzer.ReadInt64：p 后是 2 的幂指数），同目录 `X = 1p63` 的表达式路径无诊断，只有声明初值路径拒绝；真实目录 DIM.ERH 的 CONST 場所_入口 = 1p63
+15_LOAD_DIAGNOSTICS.ERB	327	1	warn	表达式无法归约: *	false-positive	PRINT_RECT 的单参是完整 int 表达式（Reference/PRINT_RECT.md:16；C# SP_PRINT_SHAPE_ArgumentBuilder 用 ReduceExpressionTerm 解析实参）；真实目录 TEMP_CHARA_LIST_BY_DT_FUNC.ERB:1991 的 `MAXWIDTH()/2-…` 因此报 * - / 三条
+15_LOAD_DIAGNOSTICS.ERB	327	1	warn	表达式无法归约: -	false-positive	PRINT_RECT 的单参是完整 int 表达式（Reference/PRINT_RECT.md:16；C# SP_PRINT_SHAPE_ArgumentBuilder 用 ReduceExpressionTerm 解析实参）；真实目录 TEMP_CHARA_LIST_BY_DT_FUNC.ERB:1991 的 `MAXWIDTH()/2-…` 因此报 * - / 三条
+15_LOAD_DIAGNOSTICS.ERB	327	1	warn	表达式无法归约: /	false-positive	PRINT_RECT 的单参是完整 int 表达式（Reference/PRINT_RECT.md:16；C# SP_PRINT_SHAPE_ArgumentBuilder 用 ReduceExpressionTerm 解析实参）；真实目录 TEMP_CHARA_LIST_BY_DT_FUNC.ERB:1991 的 `MAXWIDTH()/2-…` 因此报 * - / 三条
+15_LOAD_DIAGNOSTICS.ERB	340	1	warn	#DIM 声明错误：Invalid integer initializer (CONST E15_TRAILING = 1,)	severity	C# 对初值列表里的空项抛 ArrayVarCanNotOmitInitialValue（UserDefinedVariable.cs:308-312）⇒ 该报 error；本移植只到 warn，字句也泛化成「Invalid integer initializer」。真实目录 MUSHI_ERB.ERH `= 1,` 与 DISP_ID 末尾逗号

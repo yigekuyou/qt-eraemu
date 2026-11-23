@@ -27,3 +27,10 @@
 ;---- 宏：ENUMMACRO 的枚举目标（两个：对象宏 + 带参宏）----
 #DEFINE EXT_MAC_ONE 1
 #DEFINE EXT_MAC_TWO(x) ((x) + 1)
+
+;---- 场景 15（装载诊断）的常量折叠夹具用常量 ----
+;  #DIM CONST 初值本身是裸字面量，不参与被钉住的那条 false-positive；
+;  只给 D 段的「初值是常量名/常量列表」当右值。
+#DIM CONST E15_HDR_SEED = 100
+#DIM CONST E15_HDR_RED = 0xFFFF0000
+#DIM CONST E15_HDR_GREEN = 0xFF00FF00

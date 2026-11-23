@@ -45,8 +45,31 @@ note over M,R
   The floor is ProcessState::currentMin / call-stack boundary, not a QML frame.
   advanceEventCall() == true transfers directly to the script owner via continue;
   this iteration skips runSystemProc() and stateAdvanced().
-  QUIT / restart exits pump and signals the host; it does not restart a system handler.
+  QUIT / restart exits pump and publishes the termination request.
   Guard exhaustion is Error; a pacing budget yields via schedulePump().
+end note
+
+== FORCE_QUIT_AND_RESTART ==
+participant EraEngine as E
+participant "ErbLoader / EraParseTable" as T
+participant VariableStorage as V
+R -> P : requestRestart() / Halt
+M -> E : restartRequestedByScript() after script returns
+E -> Q : queue restart for current load generation
+Q -> E : restart if generation still matches
+E -> M : invalidate queued pump / input wait
+E -> T : cancel and join old loader work
+E -> R : unwind script frames / saved contexts
+E -> M : clear system events / saved contexts
+E -> P : clear process state / AST pointers
+E -> T : clear AST and declarations
+E -> V : clear all runtime variables and extension stores
+E -> E : reloadAsync() from same directory
+ref over E,T : normal load pipeline (12-load-pipeline)
+E -> M : successful load: runSystem() / Title_Begin
+note over E,V
+  EraEngine owns the restart. GUI and CLI observe it.
+  On load failure the system stays halted. Save files remain on disk.
 end note
 
 == 三种挂起 / 交接 ==

@@ -82,6 +82,21 @@ void ProcessState::requestHalt() {
     setExecState(ExecState::Halt);
 }
 
+void ProcessState::clearForReload() {
+    clearFunctionList();
+    clearQuitRequest();
+    clearRestartRequest();
+    setFlowInput(0, false, false, false);
+    setFlowInputString(false, {});
+    m_calledWhenNormal = true;
+    m_currentLine = nullptr;
+    m_errorLine = nullptr;
+    m_lineCount = 0;
+    m_currentMin = 0;
+    m_entryPointScript.clear();
+    setSystemState(SystemStateCode::Title_Begin);
+}
+
 void ProcessState::requestResume() {
     // Halt/Error are terminal. Late input callbacks must not restart the
     // execution chain or emit a continuation signal.

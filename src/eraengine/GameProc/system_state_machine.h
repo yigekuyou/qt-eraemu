@@ -148,6 +148,7 @@ public:
     // 从当前状态开始，交替执行脚本与状态处理器，直到挂起/停止/出错。
     ExecState run();
     void stopForReload();
+    void clearForReload();
     void setPacingEnabled(bool enabled) { m_pacingEnabled = enabled; }
     bool pacingEnabled() const { return m_pacingEnabled; }
     // 交付整数输入时写 RESULT/systemResult；任意键/纯计时等待只恢复执行。

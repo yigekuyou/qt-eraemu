@@ -563,6 +563,32 @@ void SystemStateMachine::stopForReload() {
     m_state->requestHalt();
 }
 
+void SystemStateMachine::clearForReload() {
+    clearEventCall();
+    m_prevStates.clear();
+    m_atFloor = false;
+    m_waitPreservesResult = false;
+    m_inputDeliveredImmediately = false;
+    m_systemResult = 0;
+    m_comAble.clear();
+    m_coms.clear();
+    m_lastCalledComable = -1;
+    m_lastAddCom = -1;
+    m_printComCount = 0;
+    m_isCTrain = false;
+    m_count = 0;
+    m_skipPrint = false;
+    m_needWaitToEventComEnd = false;
+    m_defaultTitleShown = false;
+    m_needCheck = true;
+    m_doTrainSelectCom = -1;
+    m_saveTarget = -1;
+    m_isFirstTime = true;
+    m_page = 0;
+    m_dataIsAvailable.clear();
+    m_trainNames.clear();
+}
+
 ExecState SystemStateMachine::run() {
     m_waitPreservesResult = false;
     cancelTimedWait();
@@ -820,7 +846,7 @@ ExecState SystemStateMachine::pump() {
                 if (m_state->quitRequested()) {
                     m_pumpActive = false;   // 提前 return 也必须复位，否则 pump 永远直接弹出
                     // QUIT_AND_RESTART / FORCE_QUIT_AND_RESTART（EE v11）：
-                    // 重启标志在 → 转发重启（宿主 reload()，等价 C# Reboot）
+                    // 重启标志在 → 通知 EraEngine 重载（等价 C# Reboot）
                     if (m_state->restartRequested())
                         emit restartRequestedByScript();
                     else

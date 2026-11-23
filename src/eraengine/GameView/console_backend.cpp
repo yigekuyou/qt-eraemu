@@ -2251,7 +2251,7 @@ void ConsoleBackend::notifyInputRequested(const QString& kind, const QVariant& d
         emit presentationRequested(m_presentationGeneration);
         m_presentationFallback.start();
     }
-    if (!m_sequenceInput.isEmpty()) {
+    if (m_pendingSequenceInput || !m_sequenceInput.isEmpty()) {
         // Wait publication may still be inside the script/system pump.
         QTimer::singleShot(0, this, [this, request] { submitSequenceInput(request); });
     }
@@ -2263,16 +2263,19 @@ void ConsoleBackend::setAnimeTimer(int milliseconds) {
 }
 
 void ConsoleBackend::queueSequenceInput(const QString& text) {
-    static const QRegularExpression breaks(QStringLiteral(R"(\\n|\r\n|\r|\n)"));
-    QString expanded;
-    qsizetype pos = 0;
-    if (text.contains(QLatin1Char('(')) && expandInputMacro(text, pos, expanded))
-        m_sequenceInput = expanded.split(breaks);
-    else
-        m_sequenceInput = text.split(breaks);
+    // Skia queues raw input and applies the macro flag when the next wait consumes it.
+    m_pendingSequenceInput = text;
+    m_sequenceInput.clear();
+}
+
+void ConsoleBackend::submitTextboxText(const QString& text) {
+    if (!m_waitingInput || m_inputSubmitted || m_inputKind == QLatin1String("INPUTMOUSEKEY")) return;
+    queueSequenceInput(text);
+    submitSequenceInput(m_inputRequest);
 }
 
 void ConsoleBackend::clearSequenceInput() {
+    m_pendingSequenceInput.reset();
     m_sequenceInput.clear();
     if (!m_sequenceSkipping) return;
     m_sequenceSkipping = false;
@@ -2282,24 +2285,39 @@ void ConsoleBackend::clearSequenceInput() {
 void ConsoleBackend::submitSequenceInput(quint64 request) {
     if (!m_waitingInput || m_inputSubmitted || request != m_inputRequest
         || m_inputKind == QLatin1String("INPUTMOUSEKEY")) return;
+    if (m_pendingSequenceInput) {
+        m_sequenceInputParsesMacros = m_inputMacroEnabled;
+        QString text = std::move(*m_pendingSequenceInput);
+        m_pendingSequenceInput.reset();
+        if (!m_sequenceInputParsesMacros) {
+            m_sequenceInput.append(std::move(text));
+        } else {
+            static const QRegularExpression breaks(QStringLiteral(R"(\\n|\r\n|\r|\n)"));
+            QString expanded;
+            qsizetype pos = 0;
+            if (text.contains(QLatin1Char('(')) && expandInputMacro(text, pos, expanded))
+                text = std::move(expanded);
+            m_sequenceInput = text.split(breaks);
+        }
+    }
     const bool anyKey = inputExpectsAnyKey(m_inputKind);
     const bool stringValue = inputExpectsString(m_inputKind);
+    const QString skipMarker = QStringLiteral("\\e");
     while (!m_sequenceInput.isEmpty()) {
         QString text = m_sequenceInput.takeFirst();
-        const QString skipMarker = QStringLiteral("\\e");
-        if (text.contains(skipMarker)) {
+        if (m_sequenceInputParsesMacros && text.contains(skipMarker)) {
             text.remove(skipMarker);
             m_sequenceSkipping = true;
             emit sequenceSkipChanged(true);
         }
         if (anyKey) submitAnyKey();
-        else if (stringValue) submitStringText(text);
+        else if (stringValue) submitStringText(text, m_sequenceInputParsesMacros);
         else if (inputAcceptsAny(m_inputKind)) {
             bool integer = false;
             text.toLongLong(&integer);
-            if (integer) submitIntegerText(text);
-            else submitStringText(text);
-        } else submitIntegerText(text);
+            if (integer) submitIntegerText(text, m_sequenceInputParsesMacros);
+            else submitStringText(text, m_sequenceInputParsesMacros);
+        } else submitIntegerText(text, m_sequenceInputParsesMacros);
 
         if (request != m_inputRequest || !m_waitingInput || m_inputSubmitted) return;
         // Rejected text leaves this same request open for the next segment.
@@ -2913,6 +2931,10 @@ void ConsoleBackend::submitIntegerValue(qint64 value, const QString& text) {
 // eraTW 外出列表（无参 `INPUT`）依赖「空回车什么都不发生」——否则 0 会命中
 // `ELSEIF RESULT == MAIN_MAP` 变成「从外面回家」，也就是「没操作就自动返回」。
 void ConsoleBackend::submitIntegerText(const QString& text) {
+    submitIntegerText(text, true);
+}
+
+void ConsoleBackend::submitIntegerText(const QString& text, bool truncateOneInput) {
     if (!m_waitingInput || m_inputSubmitted || inputExpectsString(m_inputKind)) {
         qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 整数文本提交被拒：kind") << m_inputKind
                    << QCoreApplication::translate("ViewWarnings", "等待中") << m_waitingInput;
@@ -2921,7 +2943,7 @@ void ConsoleBackend::submitIntegerText(const QString& text) {
     // C# doInputToEmueraProgram：OneInput 时键盘输入只取**第 1 个字符**
     //（`if (inputReq.OneInput && … && inputs.Length > 1) inputs = inputs.Remove(1);`）。
     // 鼠标选择按钮走 submitInput（changedByMouse），不做截断。
-    const QString t = oneInput() ? text.left(1) : text;
+    const QString t = truncateOneInput && oneInput() ? text.left(1) : text;
     if (t.isEmpty()) {
         if (m_inputDefault.isValid()) {
             const qint64 v = m_inputDefault.toLongLong();
@@ -2947,6 +2969,10 @@ void ConsoleBackend::submitIntegerText(const QString& text) {
 }
 
 void ConsoleBackend::submitStringText(const QString& text) {
+    submitStringText(text, true);
+}
+
+void ConsoleBackend::submitStringText(const QString& text, bool truncateOneInput) {
     if (!m_waitingInput
         || !(inputExpectsString(m_inputKind) || inputAcceptsAny(m_inputKind))) {
         qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 字符串文本提交被拒：kind") << m_inputKind
@@ -2964,7 +2990,7 @@ void ConsoleBackend::submitStringText(const QString& text) {
         return;
     }
     // 同上：OneInput 的键盘输入只取第 1 个字符（C# inputs.Remove(1)）
-    submitInputString(oneInput() ? text.left(1) : text);
+    submitInputString(truncateOneInput && oneInput() ? text.left(1) : text);
 }
 
 void ConsoleBackend::submitInputString(const QString& value) {

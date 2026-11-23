@@ -89,7 +89,10 @@ public:
     [[nodiscard]] QString padPrintC(const QString& text, bool padLeft) const;
 
     // Borrowed shared filesystem; the owner must outlive this engine.
-    void setFileSystem(FileSystem* fileSystem) { m_fileSystem = fileSystem; }
+    void setFileSystem(FileSystem* fileSystem) {
+        m_fileSystem = fileSystem;
+        m_sqlProvider.setXmlFileSystem(fileSystem);
+    }
 
     // SQL_CONNECT 相对路径的基准目录（游戏内容根目录；由 EraEngine 接线）。
     void setSqlBaseDirectory(const QString& dir) { m_sqlBaseDirectory = dir; }

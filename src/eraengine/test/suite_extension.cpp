@@ -378,6 +378,35 @@ int run_extension_registry(int argc, char* argv[]) {
             }
         }
         QObject::disconnect(mathDiagnostic);
+        check(evaluate(R"(TOSTRF(3.14, "0.00"))").toString() == "3.14"
+                  && evaluate(R"(TOSTRF(3.125, "0.00"))").toString() == "3.13"
+                  && evaluate(R"(TOSTRF(-3.5, "000.00"))").toString() == "-003.50",
+              "TOSTRF custom zero masks round and pad fixed-point values");
+        check(execute(R"(TOSTRF 3.5, "0.00")") && storage.getGlobalStr1DInCurrentFrame("RESULTS", 0) == "3.50",
+              "TOSTRF command writes the formatted string to RESULTS");
+        check(evaluate(R"(TOSTRF(3.5, "F2"))").toString() == "3.50"
+                  && evaluate(R"(TOSTRF(3.5, "E"))").toString() == "3.500000E+000"
+                  && evaluate(R"(TOSTRF(3.5, "G4"))").toString() == "3.5",
+              "TOSTRF retains the standard F/E/G formats");
+
+        check(evaluate(R"(MAP_CREATE("sk_modes"))").toLongLong() == 1,
+              "create empty MAP for mode validation");
+        check(evaluate(R"(MAP_REMOVEIF("sk_modes", "v", "INVALID"))").toLongLong() == -1,
+              "MAP_REMOVEIF validates its mode even on an empty MAP");
+        check(evaluate(R"(MAP_SET("sk_modes", "key", "v"))").toLongLong() == 1,
+              "populate MAP for mode validation");
+        check(execute(R"(MAP_REMOVEIF "sk_modes", "v", "INVALID")") && storage.getResult(0) == -1,
+              "invalid MAP_REMOVEIF command writes -1 to RESULT");
+        for (const QString& mode : QStringList{"INVALID", "VAL_NE"}) {
+            storage.setResult(0, 42);
+            const auto result = evaluate(QStringLiteral(R"(MAP_FINDKEY("sk_modes", "v", "%1"))").arg(mode));
+            check(result.typeId() == QMetaType::QString && result.toString().isEmpty() && storage.getResult(0) == 0,
+                  "MAP_FINDKEY returns an empty string and clears RESULT for " + mode);
+        }
+        check(evaluate(R"(MAP_GET("sk_modes", "key"))").toString() == "v"
+                  && evaluate(R"(MAP_REMOVEIF("sk_modes", "other", "VAL_NE"))").toLongLong() == 1,
+              "invalid modes leave entries intact and MAP_REMOVEIF still supports VAL_NE");
+
         check(!validateExpression(*parseExpr("ARGLEN(,)")).isEmpty()
                   && !validateExpression(*parseExpr("ARGLEN(0)")).isEmpty(),
               "zero-argument extension rejects an omitted slot and an explicit zero");
@@ -1545,6 +1574,21 @@ INPUT
 ASSERT RESULT == 7
 INPUT
 ASSERT RESULT == 8
+SEQUENCEINPUT "(literal)*2\\n\\eend\nlast"
+RESULT = 9
+DISABLE_INPUT_MACRO
+ASSERT RESULT == 0
+INPUTS
+ASSERT RESULTS == "(literal)*2\\n\\eend\nlast"
+INPUTS
+ASSERT RESULTS == "\\e(textbox)*2\\nnext"
+RESULT = 9
+ENABLE_INPUT_MACRO
+ASSERT RESULT == 0
+INPUTS
+ASSERT RESULTS == "textbox"
+INPUTS
+ASSERT RESULTS == "textbox"
 FORCEWAIT
 )ERB")) return false;
     EraEngine game;
@@ -1552,17 +1596,37 @@ FORCEWAIT
     auto* console = game.getConsole();
     QEventLoop loop;
     QStringList requests;
+    int stringRequests = 0;
+    int skipStarts = 0;
+    QObject::connect(console, &ConsoleBackend::sequenceSkipChanged, &loop, [&](bool skipping) {
+        if (skipping) ++skipStarts;
+    });
     QObject::connect(console, &ConsoleBackend::inputRequested, &loop, [&](const QString& kind) {
         requests.append(kind + (console->inputNoFocus() ? QStringLiteral("+NF") : QString()));
-        if (kind == QLatin1String("FORCEWAIT")) loop.quit();
+        if (kind == QLatin1String("INPUTS")) {
+            ++stringRequests;
+            if (stringRequests == 2) {
+                QTimer::singleShot(0, console, [console] {
+                    console->submitTextboxText(QStringLiteral(R"(\e(textbox)*2\nnext)"));
+                });
+            } else if (stringRequests == 3) {
+                QTimer::singleShot(0, console, [console] {
+                    console->submitTextboxText(QStringLiteral(R"((textbox\n)*2)"));
+                });
+            }
+        } else if (kind == QLatin1String("FORCEWAIT")) {
+            loop.quit();
+        }
     });
     game.runSystem();
     QTimer::singleShot(2500, &loop, &QEventLoop::quit);
     loop.exec();
     const QStringList expected{"TINPUT+NF", "TINPUTS+NF", "ANYKEY+NF", "TINPUT+NF",
-                               "TINPUTS+NF", "INPUT", "INPUT", "INPUT", "FORCEWAIT"};
-    if (!game.hasError() && requests == expected) return true;
-    qCritical() << "[FAIL] Skia input and animation timer" << requests << "expected" << expected;
+                               "TINPUTS+NF", "INPUT", "INPUT", "INPUT", "INPUTS", "INPUTS",
+                               "INPUTS", "INPUTS", "FORCEWAIT"};
+    if (!game.hasError() && requests == expected && skipStarts == 1) return true;
+    qCritical() << "[FAIL] Skia input and animation timer" << requests << "expected" << expected
+                << "MesSkip starts:" << skipStarts;
     return false;
 }
 

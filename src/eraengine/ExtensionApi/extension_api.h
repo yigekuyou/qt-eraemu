@@ -218,6 +218,7 @@ struct Runtime {
     // nodes starting at firstArgument. Only a missing method returns nullopt.
     std::function<std::optional<QVariant>(const QString& name, ValueType expectedReturn,
                                           qsizetype firstArgument)> invokeUserMethod;
+    std::function<void(bool enabled)> setInputMacroEnabled;
 };
 
 enum class ValueType : quint8 {

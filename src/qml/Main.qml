@@ -92,10 +92,6 @@ ApplicationWindow {
         // 脚本 QUIT（C# 侧等价关闭游戏窗口）—— 卸载当前游戏并释放内存，
         // 回到「未装载」状态（应用常驻，可重新打开目录）
         onQuitRequested: eraEngine.closeGame()
-        // 脚本 QUIT_AND_RESTART / FORCE_QUIT_AND_RESTART（EE v11）：
-        // 语义等价 C# 的 Program.Reboot()（rebootFlag + 重新打开本目录）——
-        // 异步重载本目录，装载完成后由 onScriptsLoaded -> runSystem() 回到标题。
-        onRestartRequested: eraEngine.reloadAsync()
     }
 
     // ---- 窗口几何/模式：C++ 直控 ----
@@ -241,7 +237,7 @@ ApplicationWindow {
                 gamePicker.open();
         }
         onGameReady: function(path) {
-            eraEngine.loadAsync(path);
+            eraEngine.loadAsync(path, true);
         }
     }
     FolderDialog {
@@ -253,7 +249,7 @@ ApplicationWindow {
             if (mainWindow.isAndroid)
                 gameLibrary.scanRoot = selectedFolder;
             else
-                eraEngine.loadAsync(selectedFolder);
+                eraEngine.loadAsync(selectedFolder, true);
         }
     }
     Dialog {
@@ -391,10 +387,10 @@ ApplicationWindow {
         id: actReload
         text: qsTr("重新加载（全部代码）")
         shortcut: StandardKey.Refresh
-        onTriggered: eraEngine.reloadAsync()
+        onTriggered: eraEngine.reloadAsync(true)
     }
-    Action { id: actReloadFolder; text: qsTr("重新读取（文件夹）"); onTriggered: eraEngine.reloadAsync() }
-    Action { id: actReloadFile; text: qsTr("重新读取（文件）"); onTriggered: eraEngine.reloadAsync() }
+    Action { id: actReloadFolder; text: qsTr("重新读取（文件夹）"); onTriggered: eraEngine.reloadAsync(true) }
+    Action { id: actReloadFile; text: qsTr("重新读取（文件）"); onTriggered: eraEngine.reloadAsync(true) }
     Action { id: actMacro01; text: qsTr("宏 01"); onTriggered: eraEngine.console.submitStringText("\\MACRO 01") }
     Action { id: actMacro02; text: qsTr("宏 02"); onTriggered: eraEngine.console.submitStringText("\\MACRO 02") }
     Action { id: actMacro03; text: qsTr("宏 03"); onTriggered: eraEngine.console.submitStringText("\\MACRO 03") }
@@ -816,7 +812,7 @@ ApplicationWindow {
             if (args[i].startsWith("-"))
                 continue;
             // 异步装载：命令行的第一次装载同样不能在 GUI 线程里做全量解析
-            eraEngine.loadAsync(args[i]);
+            eraEngine.loadAsync(args[i], true);
             break;
         }
     }
@@ -837,7 +833,6 @@ ApplicationWindow {
             mainWindow.scriptsLoading = false;
             if (ok) {
                 mainWindow.hasPresentedGame = true;
-                eraEngine.runSystem();
             }
         }
     }

@@ -194,6 +194,7 @@ emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
     runtime.variadicArgumentCount = context.variadicArgumentCount;
     runtime.animeTimer = context.animeTimer;
     runtime.sequenceInput = context.sequenceInput;
+    runtime.setInputMacroEnabled = context.setInputMacroEnabled;
     runtime.graphics.polygonPointAdd = GraphicsStore::gPolygonPointAdd;
     runtime.graphics.polygonPointClear = GraphicsStore::gPolygonPointClear;
     runtime.graphics.drawPolygon = [](int id, bool fill) {

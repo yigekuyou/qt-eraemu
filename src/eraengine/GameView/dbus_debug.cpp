@@ -533,7 +533,7 @@ QString EraDBusDebug::clickButton(int lineIndex, int segmentIndex) {
 }
 
 // 「文件 > 打开目录…」（Main.qml 的 FolderDialog 赋值 eraEngine.gameDirectory）
-// 的脚本等价物：装载该目录并走 scriptsLoaded -> runSystem()（标题画面）。
+// 的脚本等价物：异步装载该目录，成功后启动标题画面。
 // 有了它，无参启动的 GUI 也能被 D-Bus 指到任意游戏目录（自动化/性能测试用）。
 QString EraDBusDebug::openDirectory(const QString& path) {
     if (!m_engine) return QStringLiteral("error: no engine");
@@ -549,7 +549,7 @@ QString EraDBusDebug::openDirectory(const QString& path) {
     // 与 GUI（Main.qml）走同一条路径：异步装载（后台解析不阻塞界面）。
     // 调用立即返回，用 loadState / state 轮询装载是否结束。
     const bool same = (m_engine->getGameDirectory() == abs);
-    m_engine->loadAsync(abs);
+    m_engine->loadAsync(abs, true);
     return QStringLiteral("%1 %2 (async)").arg(same ? QStringLiteral("reloading")
                                                     : QStringLiteral("opening"), abs);
 }

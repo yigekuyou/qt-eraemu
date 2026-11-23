@@ -515,6 +515,7 @@ public:
                               bool mouseInput = false, const QString& lineKey = QString(),
                               bool noFocus = false, bool timed = false);
     void notifyInputDone();
+    void setInputMacroEnabled(bool enabled) { m_inputMacroEnabled = enabled; }
     void queueSequenceInput(const QString& text);
     void clearSequenceInput();
     int animeTimer() const { return m_animeTimer.isActive() ? m_animeTimer.interval() : 0; }
@@ -586,6 +587,7 @@ public:
     //   非空但解析不出整数 -> 同样忽略。
     // 以前 QML 直接交 `parseInt(text)||0`，空回车会变成 RESULT=0 ——
     // eraTW 外出列表里 0 == MAIN_MAP 就是「从外面回家」=「没操作就自动返回」。
+    Q_INVOKABLE void submitTextboxText(const QString& text);
     Q_INVOKABLE void submitIntegerText(const QString& text);
     // 提交（字符串型等待）：空串同样按缺省值规则处理。
     Q_INVOKABLE void submitStringText(const QString& text);
@@ -712,6 +714,8 @@ private:
     void scheduleFrame();
     void publishSpriteChanges();
     void submitSequenceInput(quint64 request);
+    void submitIntegerText(const QString& text, bool truncateOneInput);
+    void submitStringText(const QString& text, bool truncateOneInput);
     // 模型区块携带当前行地址，裁剪后可只重绑地址。
     QString clickIdentity(const ConsoleDisplayLine& line) const;
     QVariantList flattenLine(const ConsoleDisplayLine& line, int row) const;
@@ -829,6 +833,9 @@ private:
     bool m_inputNoFocus = false;
     bool m_timedInput = false;
     quint64 m_inputRequest = 0;
+    bool m_inputMacroEnabled = true;
+    bool m_sequenceInputParsesMacros = true;
+    std::optional<QString> m_pendingSequenceInput;
     QStringList m_sequenceInput;
     bool m_sequenceSkipping = false;
     // 本次等待是否接受鼠标输入（C# InputRequest.MouseInput，默认 false）

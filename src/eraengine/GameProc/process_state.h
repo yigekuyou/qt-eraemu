@@ -289,6 +289,7 @@ public:
     void requestWaitInput();
     void requestWaitSystemInput();
     void requestHalt();
+    void clearForReload();
     // QUIT：结束整个程序（区别于 Halt —— Halt 只是「脚本回到底层」，
     // 系统状态机随后会重新驱动标题/主循环；QUIT 要求彻底停止）。
     void requestQuit() { m_quitRequested = true; setExecState(ExecState::Halt); }
@@ -300,9 +301,7 @@ public:
 
     // QUIT_AND_RESTART / FORCE_QUIT_AND_RESTART（EE v11）：QUIT 之上再置
     // 「重启」标志（C# Program.rebootFlag —— 退出流程收到回车后 Reboot()
-    // 重新装载本目录）。本引擎单实例常驻：标志由系统状态机转成
-    // restartRequestedByScript 信号，宿主收到后 reload()（GUI）/
-    // reload+runSystem（test_cli），语义等价 C# Reboot。
+    // 重新装载本目录）。系统状态机退出 pump 后通知 EraEngine 重载。
     void requestRestart() { m_restartRequested = true; m_quitRequested = true;
                             setExecState(ExecState::Halt); }
     [[nodiscard]] bool restartRequested() const { return m_restartRequested; }

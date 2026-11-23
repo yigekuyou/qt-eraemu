@@ -10,6 +10,8 @@
 #include <QSqlQuery>
 #include <QVariant>
 
+class FileSystem;
+
 class SqlProvider {
 public:
     struct ScalarResult {
@@ -37,6 +39,8 @@ public:
                            const QList<QVariant>& parameters, QString* error = nullptr);
     ScalarResult executeParamScalar(const QString& name, const QString& sql,
                                     const QList<QVariant>& parameters, QString* error = nullptr);
+    // Borrow the game tree for XML path resolution and publishing exports.
+    void setXmlFileSystem(FileSystem* fileSystem) { m_xmlFileSystem = fileSystem; }
     // As in SK, the XML helpers return false without an error for an
     // unopened connection (also for a missing custom XML input file).
     bool importMapXml(const QString& name, const QString& table, const QString& path,
@@ -72,6 +76,10 @@ private:
     bool fail(QString* error, const QString& message);
     bool failQuery(QString* error, const QSqlQuery& query);
 
+    QString resolveXmlInput(const QString& path) const;
+    bool writeXmlFile(const QString& path, const QString& text, QString* error);
+
+    FileSystem* m_xmlFileSystem = nullptr;
     QHash<QString, QString> m_connectionNames;
     QHash<int, Reader> m_readers;
     QString m_lastError;

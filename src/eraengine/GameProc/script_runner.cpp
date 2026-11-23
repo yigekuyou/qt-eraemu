@@ -1290,7 +1290,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     // 与 C# 的差别（有意为之，注释存档）：C# 的 QUIT 会先停在一个「按回车继续」
     // 的等待上，FORCE_* 跳过该等待。本移植的 QUIT 本就是同步结束（不插等待），
     // 因此 QUIT 与 FORCE_QUIT 在此等价；重启请求由 restartRequested 标志区分，
-    // 宿主收到 restartRequestedByScript 后 reload()（等价 C# Reboot）。
+    // EraEngine 收到 restartRequestedByScript 后异步重载（等价 C# Reboot）。
     case RunnerInstruction::QUIT_AND_RESTART:
     case RunnerInstruction::FORCE_QUIT:
     case RunnerInstruction::FORCE_QUIT_AND_RESTART: {

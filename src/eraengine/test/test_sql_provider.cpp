@@ -10,6 +10,7 @@
 
 #include "sql_provider.h"
 #include "execution_engine.h"
+#include "file_system_io.h"
 #include "variable_storage.h"
 
 namespace {
@@ -131,6 +132,7 @@ int main(int argc, char** argv)
           QStringLiteral("opens the XML database"));
 
     QTemporaryDir gameDirectory;
+    FileSystem fileSystem;
     VariableStorage storage;
     ExecutionEngine engine(&storage);
     engine.setSqlBaseDirectory(gameDirectory.path());
@@ -149,6 +151,69 @@ int main(int argc, char** argv)
                   QStringLiteral("QOL_DISH_DB"), QStringLiteral("CREATE TABLE t (value INTEGER)")) == 0,
           QStringLiteral("SQL_CONNECT opens the resolved plugin database"));
     engine.extensionContext().sql.closeAll();
+
+    // The game tree is scanned once, before the exported paths exist.
+    fileSystem.setRootDir(gameDirectory.path());
+    engine.setFileSystem(&fileSystem);
+    const auto& sql = engine.extensionContext().sql;
+    const QString roundTripDb = QStringLiteral("xml-round-trip");
+    check(sql.connect(roundTripDb, QStringLiteral(":memory:")),
+          QStringLiteral("opens the XML round-trip database"));
+    const QString mapSource = QStringLiteral("map_source");
+    const QString mapCopy = QStringLiteral("map_copy");
+    check(sql.executeNonQuery(roundTripDb,
+              QStringLiteral("CREATE TABLE map_source (k TEXT PRIMARY KEY, v TEXT)")) == 0
+              && sql.executeNonQuery(roundTripDb,
+                  QStringLiteral("INSERT INTO map_source VALUES ('seed', 'two & <three>')")) == 1,
+          QStringLiteral("seeds the MAP round-trip table"));
+    const QString relativeMap = QStringLiteral("PLUGINS/Generated/Map.xml");
+    const QString actualMap = gameDirectory.filePath(QStringLiteral("plugins/Generated/Map.xml"));
+    check(fileSystem.resolveFromTree(relativeMap).isEmpty()
+              && sql.exportMapXml(roundTripDb, mapSource, relativeMap)
+              && QFileInfo::exists(actualMap)
+              && fileSystem.resolveFromTree(relativeMap) == actualMap,
+          QStringLiteral("SQL_EXPORT_MAP_XML writes and registers a new game-relative file"));
+    check(sql.importMapXml(roundTripDb, mapCopy, QStringLiteral("plugins/generated/map.xml"))
+              && sql.executeScalar(roundTripDb, QStringLiteral("SELECT v FROM map_copy WHERE k = 'seed'"))
+                  .toString() == QStringLiteral("two & <three>"),
+          QStringLiteral("SQL_IMPORT_MAP_XML immediately reads back escaped text through the game tree"));
+    const QString missingMap = QStringLiteral("PLUGINS/Generated/Missing.xml");
+    check(!sql.importMapXml(roundTripDb, mapCopy, missingMap)
+              && sql.lastError() == QStringLiteral("Cannot read XML file: %1").arg(missingMap),
+          QStringLiteral("SQL_IMPORT_MAP_XML reports the original path when the tree lookup misses"));
+
+    const QString tableSource = QStringLiteral("items_source");
+    const QString tableCopy = QStringLiteral("items_copy");
+    check(sql.executeNonQuery(roundTripDb,
+              QStringLiteral("CREATE TABLE items_source (item TEXT, count INTEGER, optional TEXT)")) >= 0
+              && sql.executeNonQuery(roundTripDb,
+                  QStringLiteral("INSERT INTO items_source VALUES ('apple', 4294967297, NULL)")) == 1,
+          QStringLiteral("seeds the DataTable round-trip table"));
+    const QString relativeSchema = QStringLiteral("PLUGINS/Schema/Items.xsd");
+    const QString relativeData = QStringLiteral("PLUGINS/Data/Items.xml");
+    check(fileSystem.resolveFromTree(relativeSchema).isEmpty()
+              && fileSystem.resolveFromTree(relativeData).isEmpty()
+              && sql.exportDataTableXml(roundTripDb, tableSource, relativeSchema, relativeData)
+              && fileSystem.resolveFromTree(relativeSchema)
+                  == gameDirectory.filePath(QStringLiteral("plugins/Schema/Items.xsd"))
+              && fileSystem.resolveFromTree(relativeData)
+                  == gameDirectory.filePath(QStringLiteral("plugins/Data/Items.xml")),
+          QStringLiteral("SQL_EXPORT_DT_XML registers both the schema and the data files"));
+    check(sql.importDataTableXml(roundTripDb, tableCopy, QStringLiteral("plugins/schema/items.xsd"),
+                                 QStringLiteral("plugins/data/items.xml"))
+              && sql.executeScalar(roundTripDb,
+                  QStringLiteral("SELECT item FROM items_copy WHERE count = 4294967297 "
+                                 "AND typeof(count) = 'integer' AND optional IS NULL"))
+                  .toString() == QStringLiteral("apple"),
+          QStringLiteral("SQL_IMPORT_DT_XML immediately reads back text, a 64-bit integer and NULL"));
+    const QString partialSchema = QStringLiteral("plugins/Schema/Partial.xsd");
+    const QString blockedData = relativeMap + QStringLiteral("/data.xml");
+    check(!sql.exportDataTableXml(roundTripDb, tableSource, partialSchema, blockedData)
+              && sql.lastError().contains(blockedData)
+              && !fileSystem.resolveFromTree(partialSchema).isEmpty()
+              && fileSystem.resolveFromTree(blockedData).isEmpty(),
+          QStringLiteral("a failed DataTable data write reports its path and only registers the written schema"));
+    sql.closeAll();
 
     QTemporaryDir xmlDirectory;
     const QString mapInput = xmlDirectory.filePath(QStringLiteral("map.xml"));

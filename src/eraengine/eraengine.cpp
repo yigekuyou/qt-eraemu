@@ -19,6 +19,7 @@
  */
 #include "eraengine.h"
 #include <QClipboard>
+#include <utility>
 #include <QGuiApplication>
 #include <QCoreApplication>
 #include <QEvent>
@@ -69,6 +70,7 @@ void EraEngine::stopAsyncLoad() {
         // Invalidate queued continuations before waiting: neither an old scan nor
         // old CSV preparation may configure consumers for the replacement load.
         ++m_loadGeneration;
+        m_runSystemAfterLoad = false;
         if (m_rootScanConn) disconnect(m_rootScanConn);
         if (m_csvPrepConn) disconnect(m_csvPrepConn);
         m_rootScanWatcher.waitForFinished();
@@ -127,8 +129,9 @@ void EraEngine::setLoadStageText(const QString& name)
 }
 
 void EraEngine::clearLoadedGame() {
-        m_systemStateMachine.stopForReload();
         m_scriptRunner.clearForReload();
+        m_systemStateMachine.clearForReload();
+        m_processState.clearForReload();
         m_executionEngine.clearForReload();
         m_expressionEvaluator.setConstProvider({});
         m_expressionEvaluator.setConstArrayProvider({});
@@ -145,7 +148,9 @@ void EraEngine::clearLoadedGame() {
         m_eventManager.clearEventQueue();
         m_console.notifyInputDone();
         m_console.clearSequenceInput();
+        m_console.setInputMacroEnabled(true);
         m_console.setAnimeTimer(0);
+        setDefaultTitleVisible(false);
         m_console.clearAll();
         m_audio.stopBgm();
         m_audio.stopSounds();
@@ -393,6 +398,7 @@ EraEngine::EraEngine(QObject *parent)
 		ExtensionContext& extCtx = m_executionEngine.extensionContext();
         extCtx.animeTimer = [this] { return m_console.animeTimer(); };
         extCtx.sequenceInput = [this](const QString& text) { m_console.queueSequenceInput(text); };
+        extCtx.setInputMacroEnabled = [this](bool enabled) { m_console.setInputMacroEnabled(enabled); };
         extCtx.csvNoByName = [this](const QString& field, const QString& name) {
             return m_constantTable.csvNoByName(field, name);
         };
@@ -718,7 +724,7 @@ EraEngine::EraEngine(QObject *parent)
 		connect(&m_systemStateMachine, &SystemStateMachine::quitRequestedByScript,
 		        this, &EraEngine::quitRequested, Qt::QueuedConnection);
 		connect(&m_systemStateMachine, &SystemStateMachine::restartRequestedByScript,
-		        this, &EraEngine::restartRequested, Qt::QueuedConnection);
+		        this, &EraEngine::scheduleRestart);
 		connect(&m_scriptRunner, &ScriptRunner::inputRequested, this,
 				[this](const QString& kind, const QVariant& def) {
 			qDebug() << "[ScriptRunner] waiting for user input:" << kind
@@ -1011,7 +1017,7 @@ void EraEngine::executeScript(const QString& scriptName)
 		m_executionEngine.executeScript(scriptName);
 }
 
-void EraEngine::loadAsync(const QString& directory)
+void EraEngine::loadAsync(const QString& directory, bool startSystem)
 {
         stopAsyncLoad();
 		QString dir = GamePaths::normalize(directory);
@@ -1039,7 +1045,7 @@ void EraEngine::loadAsync(const QString& directory)
 		m_expressionEvaluator.setSaveDirectory(GamePaths::join(m_storageRoot, QStringLiteral("sav")));
         m_expressionEvaluator.setCharacterDirectory(GamePaths::join(m_storageRoot, QStringLiteral("dat")));
 		applyScriptPathServices();
-		reloadAsync();
+		reloadAsync(startSystem);
 }
 
 QString EraEngine::getGameDirectory() const
@@ -1104,17 +1110,22 @@ void EraEngine::applyScriptPathServices()
     });
 }
 
+void EraEngine::scheduleRestart()
+{
+    const quint64 generation = m_loadGeneration;
+    QTimer::singleShot(0, this, [this, generation]() {
+        if (generation != m_loadGeneration || m_gameDirectory.isEmpty()) return;
+        emit restartRequested();
+        if (generation == m_loadGeneration) reloadAsync(true);
+    });
+}
+
 void EraEngine::reload()
 {
         stopAsyncLoad();
         clearLoadedGame();
         setLoadFailure({});
 		setHasError(false);   // 重新装载 -> 清掉上一次的错误状态
-		// 上一局脚本可能 QUIT 过：不清掉会残留 Halt/quitRequested 把新局锁死
-		m_processState.clearQuitRequest();
-		// QUIT_AND_RESTART 系的重启标志同理：本次 reload 就是「重启」本身的执行，
-		// 残留会让下一局的首个 quitRequested 又被当成重启。
-		m_processState.clearRestartRequest();
 		// closeGame 停在 Halt —— 必须复位成 Continue，否则新局 run()/pump()
 		// 第一圈 isRunning()==false 直接 break，标题永远不会出现
 		m_processState.setExecState(ExecState::Continue);
@@ -1157,6 +1168,7 @@ void EraEngine::reload()
                     return;
                 }
                 m_parseTable.markLoadComplete();   // 声明定稿 → 全体脚本就地定型/重绑 → 诊断
+                m_systemStateMachine.reloadTrainNames();
 				collectEntryPoints();
 				loadFinishedHook();
 				// 同步装载完成（GUI 可据此启动系统状态机：runSystem()）
@@ -1181,7 +1193,7 @@ void EraEngine::closeGame()
 		setHasError(false);
 		m_processState.requestHalt();        // 停掉执行链（若还在跑）
 		m_processState.clearQuitRequest();   // 消费掉 QUIT 请求
-		m_processState.clearRestartRequest();// 关闭游戏不走重启路径（restart 由宿主 reload 消费）
+		m_processState.clearRestartRequest();// 关闭游戏不走重启路径（restart 由引擎 reload 消费）
 		// 控制台不清屏：QUIT 后最后一屏（测试汇总等）留在窗口上供查看，
 		// 真正清屏发生在下一次装载（reload），届时新游戏从空控制台开始。
 		// 变量/角色运行时数据回默认（释放内建数组与角色容器）
@@ -1662,7 +1674,7 @@ bool EraEngine::executeConsoleCommand(const QString& command)
         return true;
     }
     if (op == QStringLiteral("REBOOT")) {
-        emit restartRequested();
+        scheduleRestart();
         return true;
     }
     if (op == QStringLiteral("OUTPUT") || op == QStringLiteral("OUTPUTLOG")) {
@@ -1887,26 +1899,18 @@ void EraEngine::loadFinishedHook()
         }
 }
 
-void EraEngine::reloadAsync()
+void EraEngine::reloadAsync(bool startSystem)
 {
         // 新会话必须先完整终止旧 loader/语义任务，再清空旧 AST 和变量表。
         stopAsyncLoad();
         clearLoadedGame();
         setLoadFailure({});
+        m_runSystemAfterLoad = startSystem;
 		if (m_gameDirectory.isEmpty()) {
 				completeAsyncLoad(tr("未选择游戏目录。"));
 				return;
 		}
-		// ---- 与同步 reload() 完全对齐的「重新开始」复位 ----
-		// 异步装载是 GUI（openDirectory / 打开目录…）的**唯一**路径，此前只清了
-		// QUIT 请求与解析表，漏了下面三项，导致「重写装载」后：
-		//   ① 控制台不清屏 —— 上一局画面残留，新画面往下堆（行数翻倍）；
-		//   ② execState 停在 Halt —— 上一局 QUIT/closeGame 后 run() 第一圈
-		//      isRunning()==false 直接退出，标题永不出现，控制台也不请求输入，
-		//      于是输入被拒（ConsoleBackend::submitInput 报 kind "" / 等待中 false）。
-		setHasError(false);                  // 清掉上一次的错误状态
-		m_processState.clearQuitRequest();   // 清掉上一局的 QUIT 请求
-        m_processState.clearRestartRequest();
+        setHasError(false);
         // 构建期间保持 Halt；完整发布后再允许脚本执行。
 
         // Preserve the immediate, deferred failure contract for malformed local
@@ -2105,10 +2109,13 @@ void EraEngine::completeAsyncLoad(const QString& failure)
                 const bool ok = failure.isEmpty();
                 setLoadFailure(failure);
                 if (generation != m_loadGeneration) return;
-				if (ok) m_processState.setExecState(ExecState::Continue);
-				emit scriptsLoaded(ok);
-				// QML 的 onScriptsLoaded 已把遮罩收起，这里复位快照不会闪
-				resetLoadHeartbeat();
+                const bool startSystem = std::exchange(m_runSystemAfterLoad, false);
+                if (ok) m_processState.setExecState(ExecState::Continue);
+                if (generation != m_loadGeneration) return;
+                emit scriptsLoaded(ok);
+                if (generation != m_loadGeneration) return;
+                resetLoadHeartbeat();
+                if (ok && startSystem && generation == m_loadGeneration) runSystem();
 		});
 }
 

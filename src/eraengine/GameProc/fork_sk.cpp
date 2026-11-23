@@ -125,20 +125,51 @@ QString formatFloat(double value, const QString& option)
             throw std::runtime_error("TOSTRF format must use G followed by digits");
         return QString::number(value, 'g', precision);
     }
+    // .NET custom fixed-point masks use `0` for required digits.
+    static const QRegularExpression zeroMask(QStringLiteral(R"(\A(0+)(?:\.(0+))?\z)"));
+    const auto match = zeroMask.match(option);
+    if (match.hasMatch()) {
+        const int precision = static_cast<int>(match.capturedLength(2));
+        QString result = QString::number(value, 'f', precision);
+        if (std::isfinite(value)) {
+            const qsizetype offset = result.startsWith(QLatin1Char('-')) ? 1 : 0;
+            const qsizetype point = result.indexOf(QLatin1Char('.'));
+            const qsizetype digits = (point < 0 ? result.size() : point) - offset;
+            if (digits < match.capturedLength(1))
+                result.insert(offset, QString(match.capturedLength(1) - digits, QLatin1Char('0')));
+        }
+        return result;
+    }
     throw std::runtime_error("Unsupported TOSTRF format");
 }
 
-bool mapMatch(const QString& key, const QString& value,
-              const QString& wanted, const QString& mode, bool allowNotEqual)
+enum class MapMatchMode { Invalid, KeyContains, KeyPrefix, KeySuffix, ValueContains, ValueEqual, ValueNotEqual };
+
+MapMatchMode mapMatchMode(const QString& mode, bool allowNotEqual)
 {
-    const QString m = mode.toUpper();
-    if (m == QLatin1String("KEY_CONTAINS")) return key.contains(wanted);
-    if (m == QLatin1String("KEY_PREFIX")) return key.startsWith(wanted);
-    if (m == QLatin1String("KEY_SUFFIX")) return key.endsWith(wanted);
-    if (m == QLatin1String("VAL_CONTAINS")) return value.contains(wanted);
-    if (m == QLatin1String("VAL_EQ")) return value == wanted;
-    if (allowNotEqual && m == QLatin1String("VAL_NE")) return value != wanted;
-    throw std::runtime_error("Unknown MAP match mode");
+    const QString upper = mode.toUpper();
+    if (upper == QLatin1String("KEY_CONTAINS")) return MapMatchMode::KeyContains;
+    if (upper == QLatin1String("KEY_PREFIX")) return MapMatchMode::KeyPrefix;
+    if (upper == QLatin1String("KEY_SUFFIX")) return MapMatchMode::KeySuffix;
+    if (upper == QLatin1String("VAL_CONTAINS")) return MapMatchMode::ValueContains;
+    if (upper == QLatin1String("VAL_EQ")) return MapMatchMode::ValueEqual;
+    if (allowNotEqual && upper == QLatin1String("VAL_NE")) return MapMatchMode::ValueNotEqual;
+    return MapMatchMode::Invalid;
+}
+
+bool mapMatch(const QString& key, const QString& value,
+              const QString& wanted, MapMatchMode mode)
+{
+    switch (mode) {
+    case MapMatchMode::KeyContains: return key.contains(wanted);
+    case MapMatchMode::KeyPrefix: return key.startsWith(wanted);
+    case MapMatchMode::KeySuffix: return key.endsWith(wanted);
+    case MapMatchMode::ValueContains: return value.contains(wanted);
+    case MapMatchMode::ValueEqual: return value == wanted;
+    case MapMatchMode::ValueNotEqual: return value != wanted;
+    case MapMatchMode::Invalid: return false;
+    }
+    return false;
 }
 
 void registerDynamicEvaluation(emuera::extension::Registrar& registrar)
@@ -338,13 +369,15 @@ void registerMapSk(emuera::extension::Registrar& registrar)
     registrar.registerExpression(QStringLiteral("MAP_FINDKEY"), ValueType::Str, 3, 3,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString map = stringArgument(call, 0);
-            if (!runtime.map.exists || !runtime.map.exists(map)) {
+            const auto mode = mapMatchMode(stringArgument(call, 2), false);
+            if (mode == MapMatchMode::Invalid || !runtime.map.exists || !runtime.map.exists(map)) {
                 if (runtime.setResult) runtime.setResult(integer(0), false);
                 out = QString(); return true;
             }
+            const QString wanted = stringArgument(call, 1);
             QStringList hits;
             for (const QString& key : runtime.map.keys(map))
-                if (mapMatch(key, runtime.map.get(map, key), stringArgument(call, 1), stringArgument(call, 2), false))
+                if (mapMatch(key, runtime.map.get(map, key), wanted, mode))
                     hits.append(key);
             if (runtime.setResult) runtime.setResult(integer(hits.size()), false);
             out = hits.join(QLatin1Char(','));
@@ -353,14 +386,17 @@ void registerMapSk(emuera::extension::Registrar& registrar)
     registrar.registerExpression(QStringLiteral("MAP_REMOVEIF"), ValueType::Int, 3, 3,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString map = stringArgument(call, 0);
+            const auto mode = mapMatchMode(stringArgument(call, 2), true);
+            if (mode == MapMatchMode::Invalid) {
+                out = integer(-1); return true;
+            }
             if (!runtime.map.exists || !runtime.map.exists(map)) {
                 out = integer(0); return true;
             }
             const QString wanted = stringArgument(call, 1);
-            const QString mode = stringArgument(call, 2);
             QStringList remove;
             for (const QString& key : runtime.map.keys(map))
-                if (mapMatch(key, runtime.map.get(map, key), wanted, mode, true)) remove.append(key);
+                if (mapMatch(key, runtime.map.get(map, key), wanted, mode)) remove.append(key);
             for (const QString& key : remove) runtime.map.remove(map, key);
             out = integer(remove.size());
             return true;
@@ -531,6 +567,17 @@ void registerAudio(emuera::extension::Registrar& registrar)
 
 void registerInput(emuera::extension::Registrar& registrar)
 {
+    const auto registerMacroToggle = [&](const QString& name, bool enabled) {
+        registrar.registerExpression(name, ValueType::Int, 0, 0,
+            [enabled](const Call&, Runtime& runtime, QVariant& out) {
+                if (runtime.setInputMacroEnabled) runtime.setInputMacroEnabled(enabled);
+                out = integer(0);
+                return true;
+            });
+    };
+    registerMacroToggle(QStringLiteral("DISABLE_INPUT_MACRO"), false);
+    registerMacroToggle(QStringLiteral("ENABLE_INPUT_MACRO"), true);
+
     registrar.registerExpression(QStringLiteral("SEQUENCEINPUT"), ValueType::Int, 1, 1,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             if (runtime.sequenceInput) runtime.sequenceInput(stringArgument(call, 0));

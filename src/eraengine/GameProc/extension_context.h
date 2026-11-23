@@ -89,6 +89,7 @@ struct ExtensionContext {
     std::function<void(bool, const QString&)> setFlowInputString;
     std::function<int()> animeTimer;
     std::function<void(const QString&)> sequenceInput;
+    std::function<void(bool enabled)> setInputMacroEnabled;
     std::function<QString(const QString&)> gameBaseValue;          // UPDATECHECK
     std::function<bool()> forbidUpdateCheck;
 

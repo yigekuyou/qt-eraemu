@@ -222,9 +222,9 @@ public:
     // ---- 异步装载（ERB -> AST 后台进行，不阻塞 UI）----
     // 配置/CSV/GameBase 同步装载（小文件），ERB 分块后台解析 + 主线程合并；
     // 完成后入口点收集，并发 scriptsLoaded。
-    Q_INVOKABLE void reloadAsync();
+    Q_INVOKABLE void reloadAsync(bool startSystem = false);
     // 设定目录并**异步**装载（不阻塞；QML 首屏用）
-    Q_INVOKABLE void loadAsync(const QString& directory);
+    Q_INVOKABLE void loadAsync(const QString& directory, bool startSystem = false);
     [[nodiscard]] Q_INVOKABLE bool isLoadingScripts() const;
     [[nodiscard]] Q_INVOKABLE QStringList parseWarnings() const;
     // Complete, user-facing diagnostic text. Unlike the capped startup log,
@@ -329,9 +329,7 @@ signals:
     void replacementDisplayChanged();
     // 脚本执行了 QUIT（C# 侧等价关闭游戏窗口）—— GUI 层应退出应用
     void quitRequested();
-    // 脚本执行了 QUIT_AND_RESTART / FORCE_QUIT_AND_RESTART（EE v11；C# 侧等价
-    // Program.rebootFlag + 关闭窗口后重开）—— 宿主应重新装载本目录
-    // （GUI：reloadAsync()；test_cli：reload() + runSystem()）
+    // 引擎已受理重启，即将重新装载本目录。
     void restartRequested();
     // D-Bus /debug saveScreenshot：请求 QML 把当前画面存成图片
     void screenshotRequested(const QString& path);
@@ -415,6 +413,7 @@ private:
     void resolveTextConfig();        // 从配置读编码/子目录检索设置（Config.SearchSubdirectory 等）
     void loadFinishedHook();         // 装载完成后的统一收尾（日志/告警）
     void buildSystemHost();          // 系统状态机 -> 引擎子系统 适配层
+    void scheduleRestart();
     void clearLoadedGame();           // 重载边界：释放旧 AST/拍平/变量/常量
     void stopAsyncLoad();             // 取消并等待旧加载会话，随后才能清理解析表
     void startErbLoadAsync(quint64 generation);   // CSV 准备（后台）完成后的 ERB 装载启动段
@@ -434,6 +433,7 @@ private:
     void resetLoadHeartbeat();        // 装载开始/结束复位快照（不留上一局文案）
     void setLoadStageText(const QString& name);   // 收尾阶段手动置文案（心跳已停）
 
+    bool m_runSystemAfterLoad = false;
     bool m_completingLoad = false;    // 从「完成已登记」到「scriptsLoaded 已投递」的窗口
     quint64 m_loadGeneration = 0;     // 丢弃过期的 loader/完成回调
     quint64 m_loadCompletionGen = 0;  // 已登记完成的世代（0 = 本引擎还没完成过装载）

@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "sql_provider.h"
+#include "file_system_io.h"
+#include "game_paths.h"
 
 #include <QRegularExpression>
 #include <QSqlError>
@@ -255,33 +257,56 @@ QString quotedIdentifiers(const QStringList& names)
     return quoted.join(QStringLiteral(", "));
 }
 
-bool readTextFile(const QString& path, QString& text, QString& error)
+bool readXmlFile(const QString& resolved, const QString& requested, QString& text, QString& error)
 {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        error = QStringLiteral("Cannot read XML file: %1").arg(path);
-        return false;
+    if (!resolved.isEmpty()) {
+        QFile file(resolved);
+        if (file.open(QIODevice::ReadOnly)) {
+            const QByteArray bytes = file.readAll();
+            if (file.error() == QFileDevice::NoError) {
+                text = QString::fromUtf8(bytes);
+                return true;
+            }
+        }
     }
-    text = QString::fromUtf8(file.readAll());
-    return true;
+    error = QStringLiteral("Cannot read XML file: %1").arg(requested);
+    return false;
 }
 
-bool writeTextFile(const QString& path, const QString& text, QString& error)
+QString xmlParseError(const QString& path, const QString& reason)
 {
-    const QFileInfo info(path);
-    if (!QDir().mkpath(info.absolutePath())) {
-        error = QStringLiteral("Cannot create XML directory: %1").arg(info.absolutePath());
-        return false;
-    }
-    QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        error = QStringLiteral("Cannot write XML file: %1").arg(path);
-        return false;
-    }
-    file.write(text.toUtf8());
-    return true;
+    return QStringLiteral("Invalid XML file %1: %2").arg(path, reason);
 }
 
+} // namespace
+
+QString SqlProvider::resolveXmlInput(const QString& path) const
+{
+    if (m_xmlFileSystem) return m_xmlFileSystem->resolvePath(path);
+    return FileSystem::resolvePathCase(GamePaths::normalize(path));
+}
+
+bool SqlProvider::writeXmlFile(const QString& path, const QString& text, QString* error)
+{
+    const QString resolved = m_xmlFileSystem ? m_xmlFileSystem->pathForWrite(path)
+        : FileSystem::resolvePathCase(GamePaths::normalize(path));
+    if (resolved.isEmpty()) return fail(error, QStringLiteral("Cannot write XML file: %1").arg(path));
+
+    const QString directory = QFileInfo(resolved).absolutePath();
+    if (!QDir().mkpath(directory)) {
+        return fail(error, QStringLiteral("Cannot create XML directory %1 for %2").arg(directory, path));
+    }
+    QFile file(resolved);
+    const QByteArray bytes = text.toUtf8();
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)
+        || file.write(bytes) != bytes.size() || !file.flush()) {
+        return fail(error, QStringLiteral("Cannot write XML file: %1 (%2)").arg(path, file.errorString()));
+    }
+    file.close();
+    // Register each file as soon as it is written. A DataTable's second write
+    // can fail after its schema file has already been created.
+    if (m_xmlFileSystem) m_xmlFileSystem->recordFile(resolved);
+    return true;
 }
 
 qint64 SqlProvider::executeParamNonQuery(const QString& name, const QString& sql,
@@ -395,7 +420,7 @@ bool SqlProvider::importMapXml(const QString& name, const QString& table, const 
     if (!db.isValid()) return false;
     QString xml;
     QString fileError;
-    if (!readTextFile(path, xml, fileError)) return fail(error, fileError);
+    if (!readXmlFile(resolveXmlInput(path), path, xml, fileError)) return fail(error, fileError);
     QSqlQuery query(db);
     if (!query.exec(QStringLiteral("CREATE TABLE IF NOT EXISTS %1 (k TEXT PRIMARY KEY, v TEXT)")
                     .arg(quotedIdentifier(table))))
@@ -422,11 +447,11 @@ bool SqlProvider::importMapXml(const QString& name, const QString& table, const 
     }
     if (reader.hasError()) {
         db.rollback();
-        return fail(error, reader.errorString());
+        return fail(error, xmlParseError(path, reader.errorString()));
     }
-    if (reader.hasError() || !db.commit()) {
+    if (!db.commit()) {
         db.rollback();
-        return fail(error, reader.hasError() ? reader.errorString() : db.lastError().text());
+        return fail(error, db.lastError().text());
     }
     return true;
 }
@@ -455,8 +480,7 @@ bool SqlProvider::exportMapXml(const QString& name, const QString& table, const 
     if (query.lastError().isValid()) return failQuery(error, query);
     writer.writeEndElement();
     writer.writeEndDocument();
-    QString fileError;
-    return writeTextFile(path, xml, fileError) ? true : fail(error, fileError);
+    return writeXmlFile(path, xml, error);
 }
 
 bool SqlProvider::importDataTableXml(const QString& name, const QString& table,
@@ -471,7 +495,8 @@ bool SqlProvider::importDataTableXml(const QString& name, const QString& table,
     QString schemaXml;
     QString dataXml;
     QString fileError;
-    if (!readTextFile(schemaPath, schemaXml, fileError) || !readTextFile(dataPath, dataXml, fileError))
+    if (!readXmlFile(resolveXmlInput(schemaPath), schemaPath, schemaXml, fileError)
+        || !readXmlFile(resolveXmlInput(dataPath), dataPath, dataXml, fileError))
         return fail(error, fileError);
     struct Column { QString name; QString type; };
     QList<Column> columns;
@@ -483,7 +508,9 @@ bool SqlProvider::importDataTableXml(const QString& name, const QString& table,
         if (!attrs.hasAttribute(QStringLiteral("type"))) continue;
         columns.append({attrs.value(QStringLiteral("name")).toString(), attrs.value(QStringLiteral("type")).toString()});
     }
-    if (schema.hasError() || columns.isEmpty()) return fail(error, QStringLiteral("Invalid DataTable schema XML"));
+    if (schema.hasError()) return fail(error, xmlParseError(schemaPath, schema.errorString()));
+    if (columns.isEmpty())
+        return fail(error, QStringLiteral("Invalid DataTable schema XML: %1").arg(schemaPath));
     QStringList definitions;
     for (const Column& column : columns) {
         const QString type = column.type.endsWith(QLatin1String("string"), Qt::CaseInsensitive)
@@ -520,7 +547,7 @@ bool SqlProvider::importDataTableXml(const QString& name, const QString& table,
     }
     if (data.hasError() || !db.commit()) {
         db.rollback();
-        return fail(error, data.hasError() ? data.errorString() : db.lastError().text());
+        return fail(error, data.hasError() ? xmlParseError(dataPath, data.errorString()) : db.lastError().text());
     }
     return true;
 }
@@ -554,8 +581,7 @@ bool SqlProvider::exportDataTableXml(const QString& name, const QString& table,
         sw.writeEndElement();
     }
     sw.writeEndElement(); sw.writeEndElement(); sw.writeEndElement(); sw.writeEndElement(); sw.writeEndDocument();
-    QString fileError;
-    if (!writeTextFile(schemaPath, schema, fileError)) return fail(error, fileError);
+    if (!writeXmlFile(schemaPath, schema, error)) return false;
     QSqlQuery query(db);
     if (!query.exec(QStringLiteral("SELECT * FROM %1").arg(quotedIdentifier(table)))) return failQuery(error, query);
     QString data;
@@ -569,7 +595,7 @@ bool SqlProvider::exportDataTableXml(const QString& name, const QString& table,
     }
     if (query.lastError().isValid()) return failQuery(error, query);
     dw.writeEndElement(); dw.writeEndDocument();
-    return writeTextFile(dataPath, data, fileError) ? true : fail(error, fileError);
+    return writeXmlFile(dataPath, data, error);
 }
 
 bool SqlProvider::importXmlCustom(const QString& name, const QString& table, const QString& path,
@@ -581,10 +607,11 @@ bool SqlProvider::importXmlCustom(const QString& name, const QString& table, con
     if (!hasConnection(name)) return false;
     QSqlDatabase db = database(name, error);
     if (!db.isValid()) return false;
-    if (!QFileInfo(path).isFile()) return false;
+    const QString resolved = resolveXmlInput(path);
+    if (!QFileInfo(resolved).isFile()) return false;
     QString xml;
     QString fileError;
-    if (!readTextFile(path, xml, fileError)) return fail(error, fileError);
+    if (!readXmlFile(resolved, path, xml, fileError)) return fail(error, fileError);
     QStringList columns;
     QStringList sources;
     for (const QString& mapping : mappings.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
@@ -623,7 +650,7 @@ bool SqlProvider::importXmlCustom(const QString& name, const QString& table, con
         }
         if (!insert.exec()) return failQuery(error, insert);
     }
-    return reader.hasError() ? fail(error, reader.errorString()) : true;
+    return reader.hasError() ? fail(error, xmlParseError(path, reader.errorString())) : true;
 }
 
 bool SqlProvider::readerRead(int readerId, QString* error)

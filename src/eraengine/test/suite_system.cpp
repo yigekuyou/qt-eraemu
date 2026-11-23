@@ -3304,10 +3304,80 @@ static void diagnosticSourceLines(bool async) {
           "runtime console shows the error and source on separate plain-text lines");
 }
 
+static void scriptRestart() {
+    QTemporaryDir temp;
+    const QString original = temp.filePath("ERB/OLD.ERB");
+    const QString replacement = temp.filePath("ERB/NEW.ERB");
+    const QString originalSource = QStringLiteral(R"erb(@SYSTEM_TITLE
+CALL RESTART_OLD
+FLAG:2 = 99
+@RESTART_OLD
+FLAG:1 = 90
+GLOBAL:0 = 91
+MAP_CREATE "restart_test"
+DISABLE_INPUT_MACRO
+INPUT
+FORCE_QUIT_AND_RESTART
+FLAG:2 = 98
+)erb");
+    const QString replacementSource = QStringLiteral(R"erb(@SYSTEM_TITLE
+ASSERT FLAG:1 == 0 && GLOBAL:0 == 0 && FLAG:2 == 0
+ASSERT MAP_EXIST("restart_test") == 0
+FLAG:3++
+INPUTS
+)erb");
+    if (!temp.isValid() || !writeText(temp.filePath("CSV/GameBase.csv"), "")
+        || !writeText(original, originalSource)) {
+        check(false, "write restart fixture");
+        return;
+    }
+
+    EraEngine engine;
+    engine.getSystemStateMachine()->setPacingEnabled(false);
+    engine.setGameDirectory(temp.path());
+    engine.runSystem();
+    auto* state = engine.getProcessState();
+    auto* table = engine.getParseTable();
+    auto* storage = engine.getVariableStorage();
+    check(!engine.hasError() && table->depth() > 1 && storage->getSystemVariable("FLAG", 1) == 90,
+          "old script suspends in a nested frame with mutable state");
+    check(QFile::remove(original) && writeText(replacement, replacementSource),
+          "replace scripts on disk before restart");
+    state->setFlowInput(8, true, true, true);
+    state->setErrorLine(state->getCurrentLine());
+    int loads = 0;
+    int starts = 0;
+    bool loaded = false;
+    QEventLoop loop;
+    QObject::connect(&engine, &EraEngine::scriptsLoadStarted, &loop, [&] {
+        ++loads;
+        check(table->scriptNames().isEmpty() && table->depth() == 0
+                  && state->getCurrentLine() == nullptr && state->getErrorLine() == nullptr
+                  && !state->flowInput() && storage->getSystemVariable("FLAG", 1) == 0,
+              "restart clears AST, frame and variable state before loading begins");
+    });
+    QObject::connect(&engine, &EraEngine::scriptsLoaded, &loop, [&](bool ok) {
+        loaded = ok;
+        loop.quit();
+    });
+    QObject::connect(&engine, &EraEngine::systemStarted, &loop, [&] { ++starts; });
+    engine.provideInput(1);
+    check(state->restartRequested() && state->getExecState() == ExecState::Halt
+              && storage->getSystemVariable("FLAG", 2) == 0 && loads == 0,
+          "FORCE_QUIT_AND_RESTART halts immediately and leaves teardown to the queued restart");
+    QTimer::singleShot(10000, &loop, &QEventLoop::quit);
+    loop.exec();
+    check(loaded && loads == 1 && starts == 1 && !engine.hasError()
+              && !table->hasLabel("RESTART_OLD") && table->hasLabel("SYSTEM_TITLE")
+              && storage->getSystemVariable("FLAG", 3) == 1 && engine.getConsole()->inputKind() == "INPUTS",
+          "restart reloads the current directory and runs the new title once without a host handler");
+}
+
 int run_replace_config(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     parserAndPersistence();
     directoryConfiguration();
+    scriptRestart();
     gameLoading(false);
     gameLoading(true);
     directoryLoading(false);

@@ -61,53 +61,36 @@ FocusScope {
     implicitHeight: Math.max(24, fontSize + 8)
     focus: true
 
+    function isConsoleCommand(text) {
+        if (!text.startsWith("\\"))
+            return false;
+        // While an ERB input wait is active, the textbox also accepts literal
+        // backslashes and input macros such as \e and \n.
+        return !backend.waitingInput || root.titleActive
+            || /^\\\s*(CONFIG|QUIT|EXIT|REBOOT|OUTPUT|OUTPUTLOG|DEBUG)(\s|$)/i.test(text);
+    }
+
     function submit() {
         if (!backend)
             return;
         const commandText = inputField.text.trim();
-        if (commandText.startsWith("\\")) {
+        if (isConsoleCommand(commandText)) {
             if (root.engine)
                 root.engine.executeConsoleCommand(commandText);
             inputField.clear();
             return;
         }
-        if (!backend.waitingInput || root.titleActive || backend.inputKind === "INPUTMOUSEKEY")
-            return;
-        // 任意键型等待（WAIT/WAITANYKEY/FORCEWAIT/ANYKEY）：回车即继续，输入内容不使用
-        if (anyKeyInput) {
-            backend.submitAnyKey();
-            return;
-        }
-        // 与 C++ 的 inputExpectsString 同源：INPUTS / SINPUTS / TONEINPUTS / ARGS 系
-        // 都是字符串型输入，其余（INPUT/TINPUT/ONEINPUT…）走整数校验。
-        // 交由 C++ 判定空输入 / 非法输入（对齐 C# doInputToEmueraProgram）：
-        // 空回车在「有缺省值」时交缺省值，没有缺省值则忽略。
-        // C# MainWindow.cs:739-776 clears before script resume. The backend
-        // owns clearing so a synchronous next wait may safely SETTEXTBOX again.
+        // The backend clears before delivery so a synchronous next wait may
+        // safely SETTEXTBOX again.
         submitText(inputField.text);
         lastInputed = inputField.text;
     }
 
     // 提交一段文本（不读输入栏）：回车路径与单字符即时提交共用。
-    function submitText(commandText) {
-        if (!backend)
+    function submitText(text) {
+        if (!backend || !backend.waitingInput || root.titleActive || backend.inputKind === "INPUTMOUSEKEY")
             return;
-        if (commandText.startsWith("\\")) {
-            if (root.engine)
-                root.engine.executeConsoleCommand(commandText);
-            return;
-        }
-        if (!backend.waitingInput || root.titleActive || backend.inputKind === "INPUTMOUSEKEY")
-            return;
-        if (anyKeyInput) {
-            backend.submitAnyKey();
-            return;
-        }
-        // 空输入 / 非法输入一律交给 C++ 按 C# doInputToEmueraProgram 裁决。
-        if (stringInputKind)
-            backend.submitStringText(commandText);
-        else
-            backend.submitIntegerText(commandText);
+        backend.submitTextboxText(text);
     }
 
     // C# MainWindow.richTextBox1_TextChanged（单字符即时提交）：
@@ -115,8 +98,6 @@ FocusScope {
     //   * 输入栏为空不提交（C# string.IsNullOrEmpty 直接返回）；
     //   * 删除或内容没有变化不算输入（长度不增长）；
     //   * 否则收到第一个字符就提交，不用回车。
-    // 单字符截断（C# inputs.Remove(1)）在 C++ 的 submitStringText/submitIntegerText
-    // 里按 OneInput 统一处理 —— 鼠标点按钮（changedByMouse）不截断。
     function handleTextEdited() {
         if (!backend || !backend.waitingInput)
             return;

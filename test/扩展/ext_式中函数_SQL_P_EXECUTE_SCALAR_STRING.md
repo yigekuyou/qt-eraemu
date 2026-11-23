@@ -11,8 +11,8 @@
   - `SQL_P_EXECUTE_SCALAR_STRING(<连接名>, <SQL>, <绑定值>…)` → 字符串
 - **文档来源**：`emuera.sk.doc` 有专页 `docs/Reference/SQL_PARAM.md`（蛇版私有（IconSK））—— 签名/参数/返回/形态以它为准。
   `test/data/{commands,functions}/` 未收录（`emuera.em` 等四棵 C# 树无实现，无源码可引）。
-- **登记**：kind=func hits=52 first_site=ERB/コマンド関連/COMF/日常系/DISHDATA.ERB:70 in_scene=1 status=ok
-- **测试**：`test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 里调用一次（该文件由 `gen_ext_scene.py` 从 `ext_calls.tsv` 生成）；装载期诊断由 `check_ext_commands.py` 按本行结算（`[XFAIL]` / `[XPASS]`）。
+- **登记**：kind=cmd+func hits=0 first_site=doc:Reference/SQL_PARAM.md in_scene=0 status=ok
+- **测试**：**不在场景里调用** —— 文档记载（SQL_PARAM.md）；eratw 零调用。只在本表登记，结算时打 `[SKIP]`。
 
 ## 语义
 
@@ -118,5 +118,4 @@ INGS '= SQL_P_EXECUTE_SCALAR_STRING("QOL_DISH_DB", "SELECT ingredients FROM QOL_
 
 ## 备注
 - 无绑定值也合法（真实调用点就是两参数）。
-- 文档形态是「命令 + 式中函数」，本篇按 tsv 的 `kind=func` 登记（场景里只调这一种形态；另一种等实现时补断言）。
 - 文档没写的部分（错误码、越界、重复调用）在本篇里明确标「文档没写」，不是漏抄 —— 实现前若要定这些，得自己立规矩并写进 `test/data/`。

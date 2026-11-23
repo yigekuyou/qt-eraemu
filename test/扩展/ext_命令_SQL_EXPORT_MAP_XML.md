@@ -47,7 +47,7 @@
 `test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 里就是这一行，形态取自文档签名。
 
 ```erb
-SQL_EXPORT_MAP_XML "EXT_DOC_DB", "EXT_MAP", "plugins/ext_map_out.xml"
+SQL_EXPORT_MAP_XML "EXT_DB", "EXT_MAP", "plugins/ext_map_out.xml"
 ```
 
 - 出处：`test/扩展/ext_calls.tsv`（SQL_EXPORT_MAP_XML）

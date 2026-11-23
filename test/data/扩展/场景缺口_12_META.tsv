@@ -4,6 +4,7 @@
 # kind=semantic 的行是「ERB 侧拿不到真相」或「会接管/重启系统状态机、会阻塞输入」的部分。
 # 说明：CALLSTR 与 TRYC*STR 在装载期就作废；JUMPSTR/TRYJUMPSTR 更坏——前缀启发式放行，装载期连 warn 都没有，只在运行期留痕后顺序执行。
 # 复测 2026-11-23（HEAD 4c2eef19）：已实现项移出本表 —— EVAL/EVALF/EVALS、EXISTSIMAGELAYER、GETLINEY、GETCSVNOBY{NAME,CALLNAME,NICKNAME,MASTERNAME}；CALLSTR/JUMPSTR/TRY*STR 仍缺。
+# 复测 2026-11-23（HEAD 2ff0bbc1）：CALLSTR/JUMPSTR/TRYC*STR 6 条仍 [parse warn] 未识别的指令 + 运行期忽略；EVAL 已实现（`{EVAL("1+1")}` 无诊断）；`CALLSHARP ModelSet("a")` 运行期报 No native method ModelSet found（脚本继续）。
 CALLSTR	error	#DIMS CMDBUF = "META_FN_INT(1)" | CALLSTR CMDBUF	CALLSTR.md：文字列で関数呼び出し行全体（関数名+引数）を実行時解析して CALL。例 CALLSTR COMMAND -> 受信した引数: 100 と 200；記法は FUNC(A,B) と FUNC, A, B の 2 種	[parse warn] ERB/12_META.ERB:3:1: 未识别的指令: CALLSTR（整行装载期作废）；运行到该行 "[未完成]" "指令" "CALLSTR" "在运行期被忽略。行:" "ERB/12_META.ERB:3:1" "原文:" "CALLSTR CMDBUF" —— 被调函数没有执行，脚本继续
 JUMPSTR	warn	#DIMS CMDBUF = "META_FN_INT(1)" | JUMPSTR CMDBUF	CALLSTR.md：JUMP 版（不产生返回地址）	装载期 [parse warn] 未识别的指令: JUMPSTR（整行作废）；运行到该行只留痕 "[未完成]" "指令" "JUMPSTR" "在运行期被忽略…原文:" "JUMPSTR CMDBUF"，随后顺序执行下一行（没有跳转）。（21294cd 时 JUMP 前缀启发式放行、装载期无任何诊断；HEAD 994e97fe 起补上了 warn）
 TRYCALLSTR	error	#DIMS CMDBUF = "META_FN_INT(1)" | TRYCALLSTR CMDBUF	CALLSTR.md：存在しない関数名でエラーにせずスキップ（TRY 系）	[parse warn] ERB/12_META.ERB:3:1: 未识别的指令: TRYCALLSTR；运行期 "[未完成]" "指令" "TRYCALLSTR" "在运行期被忽略…"，被调函数没有执行

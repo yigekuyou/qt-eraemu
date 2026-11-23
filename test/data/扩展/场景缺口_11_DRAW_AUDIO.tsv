@@ -3,6 +3,7 @@
 # 列：name / kind(error|warn|semantic) / snippet(可复现的 ERB，多行用 " | " 串起) / expect(依据) / actual(实跑原文)
 # 说明：kind=semantic 的行都是「ERB 侧拿不到真相」的部分——画面像素、音频波形、渲染管线差异；这些需要 :model / --check 侧验证，本场景不假装断言。
 # 复测 2026-11-23（HEAD 4c2eef19）：SETIMAGELAYER/SETIMAGELAYERL/CLEARIMAGELAYER/CLEARIMAGELAYER_ALL 已实现（移出本表）；TEXT_BGC_ON 的 3/4/5 参不再抛错；G_POLYGON_* 与 SPRITECREATEFROMFILE 仍未实现。
+# 复测 2026-11-23（HEAD 2ff0bbc1）：ISPLAYINGBGM 不带括号仍是 [parse error]（`{ISPLAYINGBGM}` / `%ISPLAYINGBGM%`）；G_POLYGON_* 4 条与 SPRITECREATEFROMFILE 仍装载期丢行；GGETTEXTSIZE USA@Arial150 = 308x168、日本@Arial150 = 300x168 未变。
 GDRAWLINE	semantic	GCREATE 0, 100, 100 | GSETPEN 0, 0xFF00FF00, 5 | PRINTFORML {GDRAWLINE(0, 0, 0, 100, 20)}	GDRAWLINE.md：用 GSETPEN 的颜色与粗细在 from→for 之间画线；結果画像 GDRAWLINE.png（5 条不同纵深的红线）	无诊断，返回 1（笔状态也确实是 GGETPEN=4278255360 / GGETPENWIDTH=5）。但「线真的按该颜色/粗细画在 0,0→100,20 上」没有 ERB 侧读回 → 需 :model / --check 侧验证
 GDRAWTEXT	semantic	GCREATE 0, 100, 100 | GSETFONT 0, "Arial", 100 | GSETPEN 0, 0xFFFF0000, 5 | PRINTFORML {GDRAWTEXT(0, "ABC")} {RESULT:1} {RESULT:2}	GDRAWTEXT.md：按 GSETFONT/GSETPEN 描字（縁取りはペン）；例图 GDRAWTEXT.png	无诊断，返回 1、RESULT:1=206（宽）、RESULT:2=112（高），且与 GGETTEXTSIZE("ABC","Arial",100) 完全一致。字符形状、縁取り、落点（省略 x,y 时 0,0）不可从 ERB 观察 → 需 :model 侧验证
 GDRAWGWITHROTATE	semantic	GCREATE 1, 100, 100 | PRINTFORML {GDRAWGWITHROTATE(1, 0, 90)}	GDRAWGWITHROTATE.md：destID 的画像右旋 Angle 度贴到 gID；省略 x,y 时轴心 = 画像中心	无诊断，返回 1（dst/src 不存在时返回 0，场景已断言）。旋转角、轴心、贴图位置只有像素可见 → 需 :model 侧验证

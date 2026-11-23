@@ -9,6 +9,12 @@ eraTW 蛇版的语义在本仓没有任何实现可对照。
 > `ext_commands.tsv` 从 43 个名字缩到 11 个。本文按**当前实测**重写，旧数字以
 > 「（旧：…）」括注对照；方法（§4）、局限（§5）与蛇版自改清单（§8，历史依据）保持不变。
 >
+> **2026-11-23 复测（HEAD 2ff0bbc1）**：`SETIMAGELAYER`/`SETIMAGELAYERL`/`GETSOUNDORBGMINFO`/
+> `BGMCONTROL`/`EVAL` 族已实现；剩余未识别的是 4 个蛇版在用名字
+> （`TINPUTNF`/`TINPUTSNF`/`GETANIMETIMER`/`SEQUENCEINPUT`）+ 7 条设计稿命令 + `SPRITEANIMEFRAME`。
+> 下表 §1 的计数是 2026-11-21 的合成探针快照，逐名现状以 §2/§9 与
+> [`ext_commands.tsv`](../../%E6%89%A9%E5%B1%95/ext_commands.tsv) 为准。
+>
 > **2026-11-21 晚间修复**：报错收集时发现 SQL 参数化绑定整体**错位一位**（SQL 文本被绑成
 > `@0`），真实目录因此报 1241 条 `datatype mismatch 无法获取行`。根因在
 > `fork_sql.cpp` 的 `parameterArguments()`：它按**物理下标**从 2 遍历参数向量，而逗号在
@@ -42,15 +48,18 @@ eraTW 蛇版的语义在本仓没有任何实现可对照。
 
 ## 二、未识别的指令（12）
 
-### 蛇版在用（5）
+### 蛇版在用（4，2026-11-23 复测）
 
 | 名字 | 形态 | 报错 |
 |---|---|---|
-| `SETIMAGELAYER` | 命令 | `未识别的指令: SETIMAGELAYER` |
-| `SETIMAGELAYERL` | 命令 | `未识别的指令: SETIMAGELAYERL` |
 | `TINPUTSNF` | 命令 | `未识别的指令: TINPUTSNF` |
-| `GETSOUNDORBGMINFO` | 表达式 | `未定义的函数 GETSOUNDORBGMINFO` |
+| `TINPUTNF` | 命令 | `未识别的指令: TINPUTNF` |
 | `GETANIMETIMER` | 表达式 | `未定义的函数 GETANIMETIMER` |
+| `SEQUENCEINPUT` | 命令 | `未识别的指令: SEQUENCEINPUT` |
+
+`SETIMAGELAYER` / `SETIMAGELAYERL`（QML 图层）、`GETSOUNDORBGMINFO`、`BGMCONTROL` 已在
+HEAD 2ff0bbc1 转为**已识别**（语句/函数两形态均可），从本表移出；`SEQUENCEINPUT` 是
+同一批复测里补充命中的。
 
 ### 设计稿·未实装（7）
 
@@ -259,11 +268,13 @@ qol_data.db 各表行数：QOL_DISH_DB 350、QOL_MUSHI_DB 197、QOL_WOOD_DB 13�
 | EM/FORK 标准 | `MAP_*`（12 条）`XML_*`（12 条）`DT_*`（19 条）`ENUM*`（10 条）`ENUMFILES` | 0——另有 11 条 `[ext] 拒绝注册` 噪音 | **真实现**（`XML_GET` 的取值面除外，见 §9 注） | 场景 3–5 覆盖 |
 | 蛇版 SQL 族 | `SQL_CONNECT` `SQL_DISCONNECT` `SQL_EXECUTE_NONQUERY` `SQL_EXECUTE_READER` `SQL_EXECUTE_SCALAR_*` `SQL_READER_*` `SQL_P_EXECUTE_*` `SQL_IMPORT_*` `SQL_EXPORT_*` `SQL_ESCAPE` | **0——全部登记成功** | **已实现**（`fork_sql.cpp` + `sql_provider.cpp`，含参数化绑定） | 历史验证中 7 张 qol 表正常入库，当前整目录验证受 Reader 夹具阻塞，见 §6 |
 | 蛇版 HTML 制表 | `HTML_PRINTC` `HTML_PRINTLC` | 0——合法变体规则已识别 | **已进入 HTML_PRINT 解析路径**（调用 5 处） | §9 |
-| 蛇版图像 | `SETIMAGELAYERL`（`SETIMAGELAYER` 零实调用） | 4（调用 12） | **空位** | §9 |
+| 蛇版图像 | `SETIMAGELAYERL`（`SETIMAGELAYER` 零实调用） | 0 | **已实现**（QML 图层：视口定位/行锚定/滚动跟随/透明度/色矩阵） | 场景 11 |
 | 蛇版渲染开关 | `BITMAP_CACHE_ENABLE` `TEXT_BGC_ON` `TEXT_BGC_OFF` | 0 | **已实现**（`fork_sk.cpp`） | 旧首屏杀手 `TEXT_BGC_OFF` 已消除 |
-| 蛇版渲染开关 | `BGMCONTROL` `SEQUENCEINPUT` | 3 | **空位** | §9 |
+| 蛇版渲染开关 | `BGMCONTROL` | 0 | **已实现**（语句/`{BGMCONTROL(...)}` 两形态，返回 1 / -2） | — |
+| 蛇版渲染开关 | `SEQUENCEINPUT` | 2 | **空位** | §9 |
 | 蛇版输入 | `TINPUTNF` `TINPUTSNF` | 12 | **空位** | §9 |
-| 蛇版音频/动画查询 | `GETSOUNDORBGMINFO` `GETANIMETIMER` | 34 | **空位** | §9 |
+| 蛇版音频/动画查询 | `GETSOUNDORBGMINFO` | 0 | **已实现**（语句/函数两形态，`GETSOUNDORBGMINFO(0,5)=100`） | — |
+| 蛇版音频/动画查询 | `GETANIMETIMER` | 3 | **空位** | §9 |
 | EM 基线但本移植原缺 | `UNCHECKED_MUL` `UNCHECKED_ADD` `ROUND` `GETPLATFORM` | 0 | **已实现** | — |
 | `CALLSHARP` 方法名 | `ModelSet` `Chat` | 旧装载命中 2 | **缺少宿主方法** | §9 |
 
@@ -274,15 +285,16 @@ qol_data.db 各表行数：QOL_DISH_DB 350、QOL_MUSHI_DB 197、QOL_WOOD_DB 13�
 
 依据目录内的 `魔改版更新记录文档/画蛇又添足版自改emuera相关说明.txt`（逐条带日期），
 “加入”＝ 蛇版 fork 自己在 EmueraEE 之上**新增**的东西。共 42 个名字 + 3 组 HTML 属性扩展。
-**2026-11-21 复测进度**：42 个名字里已实现 **31 个**（SQL 族 21 = 2026-04-18 的 16 +
-参数化绑定/转义 5、MAP 增强 6、渲染开关 4），剩 11 个未实现
-（`CALLSTR` 族 6、`EVAL` 族 2、`SPRITEANIMEFRAME`、`HTML_PRINTC`/`HTML_PRINTLC`）。
+**2026-11-23 复测进度（HEAD 2ff0bbc1）**：42 个名字里已实现 **35 个**（SQL 族 21 = 2026-04-18 的 16 +
+参数化绑定/转义 5、MAP 增强 6、渲染开关 4、`EVAL` 族 2、`GETSOUNDORBGMINFO`/`BGMCONTROL`），
+剩 **7 个未实现**（`CALLSTR` 族 6、`SPRITEANIMEFRAME`）；`HTML_PRINTC`/`HTML_PRINTLC` 已走
+HTML_PRINT 解析路径，像素对齐仍未齐。
 零实调用的 `MAP_*` 增强虽已实现，在本目录没有调用点，只能靠合成探针确认。
 
 | 日期 | 加入内容 | 名字 | 本移植 |
 |---|---|---|---|
 | 2026-04-13 | 动态执行命令式函数语句 | `CALLSTR` `JUMPSTR` `TRYCALLSTR` `TRYJUMPSTR` `TRYCCALLSTR` `TRYCJUMPSTR` | 空位（字符串动态调用族未实现，按合法 TRYCALL 变体规则拒绝） |
-| 2026-04-16 | 动态求值 | `EVAL` `EVALS` | 空位 |
+| 2026-04-16 | 动态求值 | `EVAL` `EVALS`（+`EVALF`） | **已实现**（`{EVAL("1+1")}` 无诊断） |
 | 2026-04-18 | SQL 数据库操作（15 条） | `SQL_CONNECT` … `SQL_IMPORT_XML_CUSTOM` | **已实现**（参数化绑定错位于 2026-11-21 修复） |
 | 2026-04-21 | 动画帧查询 | `SPRITEANIMEFRAME` | 空位 |
 | 2026-04-23 | 文本绘制模式 / Skia 质量 | `SET_TEXT_DRAWING_MODE` `GET_TEXT_DRAWING_MODE` `SET_SKIA_QUALITY` `GET_SKIA_QUALITY` | **已实现** |
@@ -302,22 +314,43 @@ qol_data.db 各表行数：QOL_DISH_DB 350、QOL_MUSHI_DB 197、QOL_WOOD_DB 13�
 `xfail` 表示当前筛查仍未实现，`in_scene=0` 表示脚本里没有可执行调用。失败收集表由
 `collect_commands.py` 跑 `test_cli` 生成，不参与 `example_ext` 的运行期判定：
 
-| 条 | 形态 | 名字 | 首见 | 现状 |
-|---:|---|---|---|---|
-| 31 | 指令+函数 | `GETSOUNDORBGMINFO` | `DLC/音乐补丁/音乐播放.ERB:469` | xfail |
-| 10 | 指令 | `TINPUTSNF` | `魔改内容/qol/qol_MAP.ERB:54` | xfail |
-| 4 | 指令 | `SETIMAGELAYERL` | `魔改内容/PRINT系/Flan_UI.ERB:167` | xfail |
-| 3 | 函数 | `GETANIMETIMER` | `キャラデータ/Chara_data_25_藍.ERB:268` | xfail |
-| 2 | 指令 | `BGMCONTROL` | `SHOP関連/TEST.ERB:200` | xfail |
-| 2 | 指令 | `TINPUTNF` | `TITLE.ERB:88` | xfail |
-| 2 | 指令 | `SEQUENCEINPUT` | `コマンド関連/USERCOM.ERB:177` | xfail |
-| 各 1（旧装载命中） | `CALLSHARP` 命令中的方法名 | `ModelSet` / `Chat` | `DLC/AI对话补丁/对话调用.erb:35,36` | xfail（`in_scene=0`，缺少宿主实现） |
-| 1 | 指令 | `DISABLE_INPUT_MACRO` | `DLC/实用设置补丁/实用设置.ERB:823` | xfail（in_scene=0：裸写无法解析） |
-| 1 | 指令 | `ENABLE_INPUT_MACRO` | `DLC/实用设置补丁/实用设置.ERB:825` | xfail（in_scene=0：裸写无法解析） |
+**2026-11-23 复测（HEAD 2ff0bbc1）**：4 个名字在场景 6 的装载期仍报「未识别」并在运行期
+打印 `[未完成] … 在运行期被忽略`；4 个 `in_scene=0` 的名字只能单独探针验证。
 
-合计 **11 个名字 → 全部 xfail**，其中 8 个 `in_scene=1`、3 个 `in_scene=0`。
-（旧：43 个名字 → xfail 38、in_scene=0 的 5 个；已实现的 32-11=21 个名字随 `collect_commands.py`
-重跑自然掉出表格——认得的名字不进表，由 `test/example_ext` 的 ERB 场景直接断言语义。）
+| 条 | 形态 | 名字 | 首见 | 现状 / 实测 |
+|---:|---|---|---|---|
+| 10 | 指令 | `TINPUTSNF` | `魔改内容/qol/qol_MAP.ERB:54` | xfail：`[parse warn] 未识别的指令: TINPUTSNF`，场景 6 运行期忽略 |
+| 3 | 函数 | `GETANIMETIMER` | `キャラデータ/Chara_data_25_藍.ERB:268` | xfail：`[parse error] 未定义的函数 GETANIMETIMER` |
+| 2 | 指令 | `TINPUTNF` | `TITLE.ERB:88` | xfail：同上，运行期忽略 |
+| 2 | 指令 | `SEQUENCEINPUT` | `コマンド関連/USERCOM.ERB:177` | xfail：同上，运行期忽略 |
+| 各 1（旧装载命中） | `CALLSHARP` 方法名 | `ModelSet` / `Chat` | `DLC/AI对话补丁/对话调用.erb:35,36` | xfail（`in_scene=0`）：探针 `CALLSHARP ModelSet("a")` → 运行期 `No native method ModelSet found`，脚本继续；缺宿主注册 |
+| 1 | 指令 | `DISABLE_INPUT_MACRO` | `DLC/实用设置补丁/实用设置.ERB:823` | xfail（`in_scene=0`）：裸写 → `[parse error] 无法解析的行: DISABLE_INPUT_MACRO` |
+| 1 | 指令 | `ENABLE_INPUT_MACRO` | `DLC/实用设置补丁/实用设置.ERB:825` | xfail（`in_scene=0`）：同上 |
+
+合计 **8 个名字 → 全部 xfail**，其中 4 个 `in_scene=1`、4 个 `in_scene=0`。
+（已实现的 `SETIMAGELAYER`/`SETIMAGELAYERL`/`GETSOUNDORBGMINFO`/`BGMCONTROL`/
+`SQL_*` 等名字随 `collect_commands.py` 重跑自然掉出表格——认得的名字不进表，
+由 `test/example_ext` 的 ERB 场景直接断言语义。）
+
+另有 **12 个 `in_scene=0` 的文档名字**同样 `xfail`，只在逐名文档与场景缺口表里出现
+（eratw 零调用，场景 6 不调用 ⇒ 结算 `[SKIP]`）：
+
+| 族 | 名字 | 实测（HEAD 2ff0bbc1） |
+|---|---|---|
+| 字符串动态调用 | `CALLSTR` `JUMPSTR` `TRYCALLSTR` `TRYJUMPSTR` `TRYCCALLSTR` `TRYCJUMPSTR` | `[parse warn] 未识别的指令` + 运行期 `[未完成] … 被忽略`（不跳转/不调用） |
+| `G_POLYGON` | `G_POLYGON_POINT_ADD` `G_POLYGON_POINT_CLEAR` `G_POLYGON_DRAW` `G_POLYGON_FILL` | 命令形 `未识别的指令`、函数形 `未定义的函数`，整段作废 |
+| 精灵 | `SPRITECREATEFROMFILE` | 同上（命令/函数两形态都丢行） |
+| 反射 | `GETMETHF` | 仅 `GETMETH`/`GETMETHS` 已登记，`GETMETHF` 仍缺 |
+
+不在这两张表里、但同样未实装的是**设计稿命令 7 条**
+（`TYPING_PRINT`、`FADE_PRINT`、`LAYER_FADE`、`LAYER_BLINDS`、`SCREEN_FLASH`、`SCREEN_QUAKE`、
+`BGCOLOR_FADE`）与 `SPRITEANIMEFRAME`——探针均是 `[parse warn] 未识别的指令` + 运行期忽略；
+它们没有文档页，所以也不进 `ext_commands.tsv`。以上合计 **28 个名字未实现**
+（8 登记 + 12 文档登记 + 8 设计稿/无文档）。
+
+`2026-11-21` 旧表是 11 个名字；其中 `SETIMAGELAYER`/`SETIMAGELAYERL`/`GETSOUNDORBGMINFO`/
+`BGMCONTROL` 已在之后实现，`TINPUTNF`/`SEQUENCEINPUT` 保留，`ModelSet`/`Chat` 的两条
+原因从「方法调用语法未实现」更正为「缺少宿主方法」。
 清单落在 [`ext_commands.tsv`](../../%E6%89%A9%E5%B1%95/ext_commands.tsv)，由
 [`collect_commands.py`](../../%E6%89%A9%E5%B1%95/collect_commands.py) 生成。可执行扩展调用单独登记在
 [`ext_calls.tsv`](../../%E6%89%A9%E5%B1%95/ext_calls.tsv)，由 `gen_ext_scene.py` 生成场景 6。

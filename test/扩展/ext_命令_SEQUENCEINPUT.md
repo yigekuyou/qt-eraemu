@@ -11,7 +11,7 @@
   - `SEQUENCEINPUT <字符串表达式>`
 - **文档来源**：`emuera.sk.doc` 有专页 `docs/Reference/SEQUENCEINPUT.md`（蛇版私有（IconSK））—— 签名/参数/返回/形态以它为准。
   `test/data/{commands,functions}/` 未收录（`emuera.em` 等四棵 C# 树无实现，无源码可引）。
-- **登记**：kind=cmd hits=1 first_site=ERB/コマンド関連/USERCOM.ERB:177 in_scene=1 status=xfail
+- **登记**：kind=cmd hits=2 first_site=ERB/コマンド関連/USERCOM.ERB:177 in_scene=1 status=xfail
 - **测试**：`test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 里调用一次（该文件由 `gen_ext_scene.py` 从 `ext_calls.tsv` 生成）；装载期诊断由 `check_ext_commands.py` 按本行结算（`[XFAIL]` / `[XPASS]`）。
 
 ## 语义

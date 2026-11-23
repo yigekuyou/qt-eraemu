@@ -47,7 +47,7 @@
 `test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 里就是这一行，形态取自文档签名。
 
 ```erb
-SQL_IMPORT_XML_CUSTOM "EXT_DOC_DB", "EXT_C", "plugins/ext_custom.xml", "//row", "k=@id,v=child"
+SQL_IMPORT_XML_CUSTOM "EXT_DB", "EXT_C", "plugins/ext_custom.xml", "//row", "k=@id,v=child"
 ```
 
 - 出处：`test/扩展/ext_calls.tsv`（SQL_IMPORT_XML_CUSTOM）

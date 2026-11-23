@@ -251,15 +251,15 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 | 3 | `03_EXT_MAP.ERB` | FORK `MAP_*`：生命周期、读写、`MAP_GETKEYS` 三形态、`MAP_TOXML`/`MAP_FROMXML` 往返 | 真实现 |
 | 4 | `04_EXT_XML_DT.ERB` | FORK `XML_*`（文档/命中计数/写入/追加/释放）与 `DT_*`（建表、行列、`DT_SELECT`、`DT_TOXML`） | 真实现（`XML_GET` 取值面缺） |
 | 5 | `05_EXT_ENUM.ERB` | FORK `ENUMFUNC*/ENUMVAR*/ENUMMACRO*` 三动作 + `ENUMFILES` | 真实现 |
-| 6 | `06_ERATW_COMMANDS.ERB` | **清单**（生成物）：in_scene=1 的名字各按文档/真实用法调一次（eratw 零调用的 218 个只列注释） | 未实现 → `[XFAIL]` |
-| 7 | `07_MATH_BIT.ERB` | 数学/位/匹配：`SIN COS TAN ASIN ACOS ATAN FLOOR CEIL ROUND TOFLOAT TOSTRF UNCHECKED_* BIT* ARRAYMSORTEX ARGLEN MATCHALL MATCHALLEX REGEXPMATCH SETVAR` | 116 条断言 |
+| 6 | `06_ERATW_COMMANDS.ERB` | **清单**（生成物）：in_scene=1 的名字各按文档/真实用法调一次（eratw 零调用的 218 个只列注释） | 4 个未实现名字运行期忽略（`TINPUTNF`/`TINPUTSNF`/`GETANIMETIMER`/`SEQUENCEINPUT`） |
+| 7 | `07_MATH_BIT.ERB` | 数学/位/匹配：`SIN COS TAN ASIN ACOS ATAN FLOOR CEIL ROUND TOFLOAT TOSTRF UNCHECKED_* BIT* ARRAYMSORTEX ARGLEN MATCHALL MATCHALLEX REGEXPMATCH SETVAR` | 127 条断言 |
 | 8 | `08_MAP.ERB` | `MAP_*` 全族：缺失/释放时的返回值全表、键序（含空槽复用）、三形态取值、TOSTRING 无转义、FROMXML 只覆写不清空、MERGE 冲突、FINDKEY/REMOVEIF 谓词 | 148 条 |
 | 9 | `09_XML_DT.ERB` | `XML_*` 18 + `DT_*` 23：属性/节点增删改查、TOSTR 形状、NOCASE、行/列/单元、SELECT、TOXML/FROMXML 往返 | 249 条 |
-| 10 | `10_SQL.ERB` | `SQL_*` 25：连接、执行、参数绑定、reader 逐行、NULL、转义、XML 导入导出 | 115 条 |
+| 10 | `10_SQL.ERB` | `SQL_*` 25：连接、执行、参数绑定、reader 逐行、NULL、转义、XML 导入导出 | 127 条 |
 | 11 | `11_DRAW_AUDIO.ERB` | 绘制/图像/HTML/提示框/音频：可查询的返回值与文本运算（像素级差异登记缺口） | 88 条 |
-| 12 | `12_META.ERB` | 元信息/反射/控制流：`EXIST* ISDEFINED GETVAR SETVAR GETVARS ENUMFILES GETCSVNOBY*` 等 | 67 条 |
+| 12 | `12_META.ERB` | 元信息/反射/控制流：`EXIST* ISDEFINED GETVAR SETVAR GETVARS ENUMFILES GETCSVNOBY*` 等 | 71 条 |
 
-场景 1–12 共 891 条断言（场景 0 汇总），跑完打印 `断言条数 TEST_ASSERT_COUNT` 与
+场景 1–12 共 917 条断言（场景 0 汇总；2026-11-23 HEAD 2ff0bbc1 实测），跑完打印 `断言条数 TEST_ASSERT_COUNT` 与
 `★ 全部断言通过（ALL PASS）★`；场景 6 没有断言（它只负责把名字调到引擎面前）。
 
 ## 场景 7–12：文档示例的语义补全
@@ -287,7 +287,7 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 | 场景数 | 32（`test/example_groups.tsv` 登记） | 12（菜单顺序即编号，场景 6 生成，7–12 是文档语义） |
 | 驱动 | `test_unified` 的 `scenes` 子任务，逐场景输入 `i N` | `test_unified` 的 `example_ext` 子任务 → `check_ext_commands.py`，输入一次 `0` |
 | CSV | 完整角色/常量夹具 | 只有 `GameBase.csv` + `_default.config` |
-| 装载期诊断 | 3 条登记在案（`CLEAR` / `TRYCCJUMP` 相关） | 41 条 `[XFAIL]`，逐条对照 tsv |
+| 装载期诊断 | 3 条登记在案（`CLEAR` / `TRYCCJUMP` 相关） | 5 条（4 个未实现名字各一条「未识别」+ 1 条表达式无法归约） |
 | 逐名文档 | 无（语义在 `test/data/{commands,functions}/`） | 389 篇，由 tsv + `sk_docs.tsv` 渲染并当夹具核对 |
 | 断言口径 | `ASSERT_EQ`/`ASSERT_SEQ`/`ASSERT_TRUE` + `TEST_SUMMARY` | 同 |
 
@@ -295,3 +295,21 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 `变化的命令与表达式.md` 分差异类、`test_cli筛查.md` 记实测）；**权威规格**的出处是
 `emuera.sk.doc`（提取成 `sk_docs.tsv` + `sk_examples/`）；本目录提供**能跑的断言**、
 **会过期的 xfail 清单**，以及每个名字的**逐篇登记**。
+## 当前失败项（2026-11-23，HEAD 2ff0bbc1 实测）
+
+`test_unified` 11 项里 10 项通过、`scenes` 1 项失败；失败点只有场景 22 的 3 条断言：
+
+| 断言 | 位置 | got | want | 说明 |
+|---|---|---:|---:|---|
+| `ENUMFUNCBEGINSWITH("")` | `test/example/ERB/22_EXTENSION.ERB:274` | 100 | 0 | 文档 `functions/ENUMFUNCBEGINSWITH.md` 例：空前缀 → 0（不枚举） |
+| `ENUMVARBEGINSWITH("")` | 同上 `:296` | 100 | 0 | 同族 |
+| `ENUMMACROBEGINSWITH("")` | 同上 `:302` | 5 | 0 | 同族 |
+
+引擎把空前缀当「恒真前缀」枚举全部名字，而 `test/example_ext/ERB/05_EXT_ENUM.ERB:28`
+把同一行为当成期望断言（「空前缀=子串匹配，两者同数」）。**两套场景对同一条语义取了相反口径**，
+需按文档（空前缀 → 0）改引擎，或先改文档；改哪边都要同步另一边的断言。
+`test/data/known-defects.tsv` 目前为空，所以这不是已登记缺陷，而是真实红灯。
+
+其余闸门（复跑于 HEAD 2ff0bbc1）：`extract_sk_docs --check`、`sync_doc_rows --check`、
+`gen_ext_scene --check`、`gen_ext_docs --check`、`run_sk_examples --check`（369 条诊断/195 段）
+全部 PASS；`example_ext` 12 个场景 917 条断言 ALL PASS。

@@ -1,6 +1,6 @@
 # EVALF
 
-> 来源范围：本文说的是**本移植**（`src/eraengine`）的缺口。语义只有一个事实源：
+> 来源范围：本文说的是**本移植**（`src/eraengine`）的状态。语义只有一个事实源：
 > **`emuera.sk.doc` 的 Reference 页**（权威）—— 签名/参数/返回/形态取自它；文档给了 `!!! example` 块的，示例原样落在 `sk_examples/`，用法里照抄。
 > 四棵 C# 参考树里都没有实现，没有源码可对；文档与 eratw 写法真冲突的地方写在「备注」里。
 
@@ -12,7 +12,7 @@
 - **文档来源**：`emuera.sk.doc` 有专页 `docs/Reference/EVAL.md`（蛇版私有（IconSK））—— 签名/参数/返回/形态以它为准。
   `test/data/{commands,functions}/` 未收录（`emuera.em` 等四棵 C# 树无实现，无源码可引）。
 - **登记**：kind=cmd+func hits=0 first_site=doc:Reference/EVAL.md in_scene=0 status=ok
-- **测试**：**不在场景里调用** —— 文档记载（EVAL.md）；eratw 零调用。只在本表登记，结算时打 `[SKIP]`。
+- **测试**：**不在场景里调用** —— 已实现；通过 ExtensionContext 动态表达式解析，失败返回默认浮点值。只在本表登记，结算时打 `[SKIP]`。
 
 ## 语义
 
@@ -29,7 +29,7 @@
 
 ## 用法
 
-文档给的写法（照 `emuera.sk.doc` 的示例/签名，**本移植还不能跑**：这些名字装载期就报「未识别」，照抄只会得到诊断；实现后按同样形态写断言）：
+本移植**已实现**这个名字（核心名表 / 扩展注册表里有它），但**没写过运行期断言**；下面的写法取自 `emuera.sk.doc` 的签名与示例。要钉住行为得先写进 `test/扩展/ext_calls.tsv`、重跑 `gen_ext_scene.py`，再在场景里断言返回值。
 
 ### 文档示例（emuera.sk.doc）
 
@@ -60,13 +60,12 @@
 
 ## 源码实现
 
-- 本移植（`src/eraengine`）：已实现于 `fork_sk.cpp`。通过 `ExtensionContext::evaluateExpression` 复用运行时表达式解析和求值，解析失败返回文档规定的默认浮点值。
-- C# 参考树（`emuera.em/`、`Emuera/`）：**无此名**（`rg -w` 零命中）。
-- 文档（`emuera.sk.doc`）：有专页，**规格是齐的** —— 缺的不是语义而是实现。
+- 本移植（`src/eraengine`）：**已注册**（`rg -w EVALF src/eraengine` 有登记点）；本篇不抄指令地址，语义以「文档记载」为准。
+- 运行期断言：**没有**（`in_scene=0`，场景 6 里没有它的调用行）——这一篇是**语义记录**，不是行为证据。
 
 ```text
-状态：已实现（ok）
-实现位置：`src/eraengine/GameProc/fork_sk.cpp` 和 `ExtensionContext`。原样 `sk_examples` 已验证主体执行通过
+状态：已实现（ok）—— 缺的是运行期证据
+补证据顺序：写进 ext_calls.tsv → 重跑 gen_ext_scene.py → 场景里断言返回值 → 出错再回来改本篇
 ```
 
 ## 备注

@@ -11,8 +11,8 @@
   - `SQL_P_EXECUTE_SCALAR_LONG(<连接名>, <SQL>, <绑定值>…)` → 整数
 - **文档来源**：`emuera.sk.doc` 有专页 `docs/Reference/SQL_PARAM.md`（蛇版私有（IconSK））—— 签名/参数/返回/形态以它为准。
   `test/data/{commands,functions}/` 未收录（`emuera.em` 等四棵 C# 树无实现，无源码可引）。
-- **登记**：kind=func hits=54 first_site=ERB/DLC/生活系统大修/生活系统_隙间渔获.ERB:308 in_scene=1 status=ok
-- **测试**：`test/example_ext/ERB/06_ERATW_COMMANDS.ERB` 里调用一次（该文件由 `gen_ext_scene.py` 从 `ext_calls.tsv` 生成）；装载期诊断由 `check_ext_commands.py` 按本行结算（`[XFAIL]` / `[XPASS]`）。
+- **登记**：kind=cmd+func hits=0 first_site=doc:Reference/SQL_PARAM.md in_scene=0 status=ok
+- **测试**：**不在场景里调用** —— 文档记载（SQL_PARAM.md）；eratw 零调用。只在本表登记，结算时打 `[SKIP]`。
 
 ## 语义
 
@@ -114,5 +114,4 @@ LOCAL = (评尺寸 - LOCAL:1) * 100 / LOCAL:2
 
 ## 备注
 - 实参既然都 `TOSTR`，绑定层显然是按字符串传的；整型列怎么转回整数（截断/四舍五入）无依据。
-- 文档形态是「命令 + 式中函数」，本篇按 tsv 的 `kind=func` 登记（场景里只调这一种形态；另一种等实现时补断言）。
 - 文档没写的部分（错误码、越界、重复调用）在本篇里明确标「文档没写」，不是漏抄 —— 实现前若要定这些，得自己立规矩并写进 `test/data/`。

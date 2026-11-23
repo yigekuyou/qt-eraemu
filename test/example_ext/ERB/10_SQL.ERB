@@ -43,7 +43,12 @@
 ;   · 导出 XML 的**内容**：99d403e2 起写入即登记进 FileSystem 树，所以「导出 → 回灌」
 ;     已在第 7、8 节直接断言（MAP 与 DT 各一组往返）；文件形状的逐字节细节仍靠外部 cat；
 ;   · 连接或执行 SQL 失败、MAP/DT 导入文件不存在、reader 取列失败均走异常分支，
-;     异常语句不产生返回值，命令形态保留原有 RESULT。
+;     异常语句不产生返回值，命令形态保留原有 RESULT。未连接时 SQL_EXECUTE_* 抛
+;     CodeEE（C# SqlManager.cs:240「数据库 '…' 未连接。」；本移植「SQL connection is
+;     not open: …」）并中止脚本 —— 中止无法在本场景断言，实测原文见
+;     场景缺口_10_SQL.tsv（真实目录 CSV.ERB:9 的 TR_DB 就是这条）。
+;   · 第 10 节覆盖 eratw 翻译层（TR_*）把变量插值进 SQL 字面量的取词形态，
+;     与 CSV.ERB:9 的 `TR_RESULT '= SQL_EXECUTE_SCALAR_STRING("TR_DB", @"…'%SAFE_NAME%';")` 同形。
 ;   · XML 夹具的**边界形态**（MAP 缺 <v> / DT 缺列→NULL / CUSTOM 缺属性）没有夹具，
 ;     需要新增夹具才能断言（本场景只用 plugins/ 下现有 4 个只读夹具）；
 ;   · SQL_EXECUTE_NONQUERY 喂 SELECT 时返回行数（实测 3），文档只说「影響を受けた行数」；
@@ -58,6 +63,8 @@
 #DIM E10N
 #DIMF E10FLOAT
 #DIMS E10SQL
+#DIMS E10TRV
+#DIMS E10TRK
 
 PRINTL == 场景10：SQL_* 文档语义 ==
 DRAWLINE
@@ -480,6 +487,52 @@ SQL_IMPORT_XML_CUSTOM "e10db", "missing", "plugins/e10_missing.xml", "//row", "k
 CALL ASSERT_EQ, RESULT, 0, "CUSTOM 缺文件返回 0 并写入 RESULT"
 FAILS += RESULT
 
+;-------------------------------------------------------------
+; 10. eratw 翻译层的取词形态（TR_*）—— 表单串把变量展开进 SQL 字面量
+;     真实目录 ERB/魔改内容/TRANSLATION/CSV.ERB:9 的写法：
+;       SAFE_NAME '= REPLACE(ARGS, "'", "''")
+;       TR_RESULT '= SQL_EXECUTE_SCALAR_STRING("TR_DB", @"SELECT v FROM CSV_MAP WHERE k = '%SAFE_NAME%';")
+;     这里钉住**连接已建立**时这条形态的取值路径：`@"…'%VAR%'…"` 的插值落进单引号字面量、
+;     结尾分号照收、查不到时返回空串；引号用 REPLACE 翻倍（SQL_ESCAPE 的等价写法）。
+;     没有连接时 SQL_EXECUTE_* 走 CodeEE 分支（C# SqlManager.cs:240「数据库 '…' 未连接。」，
+;     本移植原文「SQL connection is not open: …」）—— 该行为中止脚本、无法在本场景断言，
+;     由 test/data/扩展/场景缺口_10_SQL.tsv 记录实测原文。
+;-------------------------------------------------------------
+SQL_CONNECT "e10tr", "Data Source=:memory:"
+CALL ASSERT_EQ, RESULT, 1, "TR 形态：新建内存库返回 1"
+FAILS += RESULT
+SQL_EXECUTE_NONQUERY "e10tr", "CREATE TABLE CSV_MAP (k TEXT PRIMARY KEY, v TEXT)"
+SQL_EXECUTE_NONQUERY "e10tr", "INSERT INTO CSV_MAP VALUES ('seed', 'value')"
+SQL_EXECUTE_NONQUERY "e10tr", "INSERT INTO CSV_MAP VALUES ('a''b', 'quoted')"
+
+; 命中：变量插值进单引号字面量（对应 CSV.ERB 的 TR_RESULT 行，格式串 + 结尾分号）
+E10TRK '= "seed"
+E10TRV '= SQL_EXECUTE_SCALAR_STRING("e10tr", @"SELECT v FROM CSV_MAP WHERE k = '%E10TRK%';")
+CALL ASSERT_SEQ, E10TRV, "value", "TR 形态：格式串把变量展开进单引号字面量后取首行首列（CSV.ERB:9）"
+FAILS += RESULT
+
+; 未命中：文档「結果が NULL または無い場合は空文字列を返します」
+E10TRK '= "no_such_key"
+E10TRV '= SQL_EXECUTE_SCALAR_STRING("e10tr", @"SELECT v FROM CSV_MAP WHERE k = '%E10TRK%';")
+CALL ASSERT_SEQ, E10TRV, "", "TR 形态：查不到行返回空串（SQL_EXECUTE.md）"
+FAILS += RESULT
+
+; 引号翻倍：`REPLACE(ARGS, "'", "''")` 之后仍能命中（值里带单引号）
+E10TRK '= REPLACE("a'b", "'", "''")
+E10TRV '= SQL_EXECUTE_SCALAR_STRING("e10tr", @"SELECT v FROM CSV_MAP WHERE k = '%E10TRK%';")
+CALL ASSERT_SEQ, E10TRV, "quoted", @"TR 形态：REPLACE 翻倍单引号后拼进字面量仍命中（SAFE_NAME 的写法）"
+FAILS += RESULT
+
+; 命令形同一形态：数据库文档 hint「命令、式中関数両方対応しています」——
+;   命令形把**字符串结果写 RESULTS**（整型函数才写 RESULT），结尾分号照收。
+RESULTS '= "before"
+SQL_EXECUTE_SCALAR_STRING "e10tr", @"SELECT v FROM CSV_MAP WHERE k = 'seed';"
+CALL ASSERT_SEQ, RESULTS, "value", "TR 形态的命令形同样展开变量插值并把字符串结果写 RESULTS"
+FAILS += RESULT
+SQL_DISCONNECT "e10tr"
+CALL ASSERT_EQ, RESULT, 1, "TR 形态：断开内存库返回 1"
+FAILS += RESULT
+
 ; 收尾：断开所有连接（内存库随之消失）
 SQL_DISCONNECT "e10db"
 CALL ASSERT_EQ, RESULT, 1, "收尾 SQL_DISCONNECT 返回 1"
@@ -515,7 +568,7 @@ CALL ASSERT_EQ, RESULT, 0, "CUSTOM 导入未连接返回 0 并写入 RESULT"
 FAILS += RESULT
 
 ; 断言条数：0 条说明场景被跳过（比「没失败」更值得警惕）
-CALL ASSERT_TRUE, TEST_ASSERT_COUNT >= 90, "本场景断言条数 >= 90（下面打印实际条数）"
+CALL ASSERT_TRUE, TEST_ASSERT_COUNT >= 95, "本场景断言条数 >= 95（下面打印实际条数）"
 FAILS += RESULT
 PRINTFORML 断言条数 TEST_ASSERT_COUNT = {TEST_ASSERT_COUNT}
 

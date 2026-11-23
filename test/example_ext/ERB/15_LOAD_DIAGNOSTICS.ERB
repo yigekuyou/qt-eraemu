@@ -75,6 +75,18 @@ E15_S '= \@ 0 ? 真分支 # 假分支 \@
 CALL ASSERT_SEQ, E15_S, "假分支", "字符串三項式条件为假时取假分支"
 FAILS += RESULT
 
+; A3b 条件里带取模 `%` 的 `\@ … ? … # … \@`：条件走**普通表达式**，`%` 是运算符
+;     （C# LexicalAnalyzer.AnalyseYenAt：cond 用 Analyse(LexEndWith.Question)，
+;      两个分支才用 AnalyseFormattedString）。真实目录的 Meiling 口上
+;      M_KOJO_K58_1_イベント.ERB:9125/9129 就是 `\@ ROOMDATA:(… % 100) & 場所_被窝 ? …%CALLNAME:MASTER%… # … \@`：
+;      条件里的 `%` 曾被当成插值起点、和分支里 `%…%` 的首个 `%` 配成一对，
+;      散文段被当变量名报「未声明」（5 条 parse error）。这里正反两路都断言。
+E15_S '= \@ E15_CONT % 2 ? 奇数%E15_HDR_TEXT%尾巴 # 偶数%E15_HDR_TEXT%尾巴 \@
+CALL ASSERT_SEQ, E15_S, "奇数alpha,beta尾巴", @"三項式条件含取模运算符时仍按表达式求值，分支里的百分号插值照常展开（AnalyseYenAt）"
+FAILS += RESULT
+PRINTFORMDL \@ E15_CONT % 2 ? 打印路径条件含取模走真分支%E15_HDR_TEXT% # 打印路径走假分支 \@
+; 上面这一行必须是**静默**装载：多一条诊断就由 load_diagnostics.tsv 的「多一条」抓到
+
 ; A4 #DIM 私有 1 次元内联初值（文档：1 次元のみ・サイズ自動推論）
 CALL ASSERT_EQ, E15_OK1:1, 2, "#DIM 私有 1 次元内联初值：サイズ自動推論，元素 1 是 2（variable-declaration.md:93）"
 FAILS += RESULT
@@ -284,6 +296,43 @@ RETURN
 ; C6 整数 INPUT 的参数限制仍由装载基线记录。
 @E15_FIX_FALSEPOSITIVE_INPUT4
 INPUT 0, 1, 1, 1
+RETURN
+
+; C9 LOCALF：文档的内建 Float 一维局部变量（tutorial/values-types.md:326
+;    「LOCALF | Float 一次元配列 | 関数ローカル浮動小数点数変数」，配套 #LOCALFSIZE）。
+;    真实目录 DLC/魔法DLC/使用魔法.ERB:1278/1280/1286 直接 `LOCALF = 0.0` / `LOCALF += …` /
+;    `TOINT(LOCALF)`，C# 里是合法内建名；本移植尚未实现该内建 ⇒ 三条 parse error（假告警）。
+;    行会失效，所以只能放在永不调用的夹具里，由 load_diagnostics.tsv 按 false-positive 钉住。
+@E15_FIX_BUILTIN_LOCALF
+LOCALF = 0.0
+LOCALF += 1.5
+RETURN TOINT(LOCALF)
+
+; C10 实参个数（Emuera/function.md:77-79「エラー(引数が多すぎる)」）。真实目录三种形态：
+;     · fromEN/Addition/lib/DATEPICKER.ERB:56 `MONTH_TEXT '= GET_MONTH(ACTIVE_MONTH, 1)`
+;       —— @GET_MONTH(ARG) 只收 1 个，表达式形式多给 1 个；
+;     · fromEN/ModularCharacterUpdate.ERB:720 @KOJO_CONFIGURE 收 5 个（含默认值形参），实给 6 个；
+;     · Nitori/M_KOJO_K51_everyday_commmands.ERB:64 @K51_EGG_SPECIAL_EVENT 一个也不收，实给 1 个。
+@E15_FIX_ONE_ARG(A)
+#DIM E15_C7
+E15_C7 = A
+RETURN E15_C7
+
+@E15_FIX_ZERO_ARG
+RETURN 0
+
+@E15_FIX_ARG_COUNT_CALLS
+#DIM E15_C8
+E15_C8 = E15_FIX_ONE_ARG(1, 2)
+CALL E15_FIX_ZERO_ARG, 1
+RETURN
+
+; C11 字符串变量的空右值（真实目录 MOVEMENTS/物件関連/MAP_NODE_TO_XML.ERB:142 `ARG_CW = ,`）。
+;     文档没有这一形态的页面（C# SP_SET_ArgumentBuilder 走 AnalyseFormattedString(allowEmpty)），
+;     按未知条件处理：只由基线记录当前 warn，不当 bug 也不当该报。
+@E15_FIX_EMPTY_SLOT
+#DIMS E15_S9
+E15_S9 = ,
 RETURN
 
 ; C8 无效初值仅忽略对应的 ERB 声明：保留三条诊断。

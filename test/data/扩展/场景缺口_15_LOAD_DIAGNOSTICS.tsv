@@ -6,6 +6,24 @@
 #   二、**缺诊断**：文档明写「❌ エラー」而本移植沉默 —— 语义静默通过，比假告警更难发现。
 #   三、**级别/字句偏差**：报了，但不是 C# 的那一级/那一句。
 # 权威出处：/tmp/logs/emuera.sk.doc（文档）与 emuera.sk/Emuera（蛇版 C# 源码，本仓已随附）
+#
+# 本轮核对（2026-11-24，/tmp/eratw_load.log，4396 脚本 / 159 条告警 → 12 error + 2 warn）
+#   每条真实诊断都在 test/example_ext/ERB/15_LOAD_DIAGNOSTICS.ERB 有同形夹具，并由
+#   test/example_ext/load_diagnostics.tsv 逐条钉住（括号里是基线 kind / 夹具）：
+#   ① TEMP_CHARA_LIST_BY_DT.ERB:931 CONTINUE 在循环外        doc-required（@E15_FIX_CONTINUE_OUTSIDE）
+#   ② 使用魔法.ERB:1278/1280/1286 LOCALF 未定义（×3）          false-positive（@E15_FIX_BUILTIN_LOCALF）→ 见下表
+#   ③ DATEPICKER.ERB:56 GET_MONTH 实参过多（1 收 2）          doc-required（@E15_FIX_ONE_ARG，本次新增）
+#   ④ ModularCharacterUpdate.ERB:720 KOJO_CONFIGURE（5 收 6） doc-required（同形，同上）
+#   ⑤ Nitori/M_KOJO_K51_everyday_commmands.ERB:64（0 收 1）   doc-required（@E15_FIX_ZERO_ARG，本次新增）
+#   ⑥ Meiling/M_KOJO_K58_1_イベント.ERB:9125×3、9129×2        false-positive（A3b 断言）→ 本轮修好，见下表
+#   ⑦ DLC/AI对话补丁/人设.erb:90 孤立 `}`（×1 warn）          doc-required（@E15_FIX_BRACE_LONELY）
+#   ⑧ MAP_NODE_TO_XML.ERB:142 `= 参数过少 (ARG_CW = ,)`（warn）undetermined（@E15_FIX_EMPTY_SLOT，本次新增）
+#   结论：12 条 error = 4 条真实内容错误（① CONTINUE、③④⑤ 实参个数）+ 8 条本移植假告警
+#   （② LOCALF 内建名未实现 ×3、⑥ `\@` 条件取模 ×5；⑥ 本轮已修，② 仍待实现 —— 需要内建
+#   Float 局部数组 LOCALF + #LOCALFSIZE，见 tutorial/variable-declaration.md:715 与
+#   values-types.md:326）。2 条 warn = ⑦ 真实内容错误（孤立 `}`）+ ⑧ 未确认形态。
 INPUT	warn	INPUT 0, 1, 1, 1	不该报：emuera.sk ArgumentBuilder.cs 的 SP_INPUT_ArgumentBuilder 是 argumentTypeArray = [Integer x4]；本仓 argument_parser.h:121 写的是上限 2（3 参也同样被拒）	parse warn「INPUT 参数过多（最多 2 个，实得 4）」；夹具 15_LOAD_DIAGNOSTICS.ERB 的 @E15_FIX_FALSEPOSITIVE_INPUT4
-X = ,（字符串变量空初值）	未确认	#DIMS S | S = ,	未确认：C# SP_SET_ArgumentBuilder 对 string 目标走 AnalyseFormattedString(st, FormStrEndOf.Line, allowEmpty=true)，`= ,` 的语义（清空 / 字面 "," / 空数组）没有文档页，也没有蛇版实跑；按未知条件处理，不当作 bug 也不当作该报	本移植报 parse warn「= 参数过少（需要至少 2 个，实得 1） (S = ,)」；真实目录 MAP_NODE_TO_XML.ERB:142 `ARG_CW = ,`
+X = ,（字符串变量空右值）	未确认	#DIMS E15_S9 | E15_S9 = ,	未确认：C# SP_SET_ArgumentBuilder 对 string 目标走 AnalyseFormattedString(st, FormStrEndOf.Line, allowEmpty=true)，`= ,` 的语义（清空 / 字面 "," / 空数组）没有文档页，也没有蛇版实跑；按未知条件处理，不当作 bug 也不当作该报	本移植报 parse warn「= 参数过少（需要至少 2 个，实得 1） (E15_S9 = ,)」，与真实目录 MAP_NODE_TO_XML.ERB:142 `ARG_CW = ,` 同形；夹具 @E15_FIX_EMPTY_SLOT（基线 kind=undetermined）
 非变量左值	semantic	1 + 2 = 3	应报 parse error：tutorial/assignment.md:41,45,343「代入文の左辺は変数でなければなりません」，C# 侧是 CodeEE（SP_SET_ArgumentBuilder 的 LeftIsNotVar）	只报 3 条 parse warn（表达式无法归约: + / 表达式无法归约: = / 未识别的指令: 1），级别比文档低；真实目录另一形态 `VALUE ,= ,` 才报出 error「赋值左值必须为有效变量项（VALUE ,：左值表达式解析失败）」
+LOCALF（内建 Float 一维局部变量）	warn	LOCALF = 0.0 | LOCALF += 1.5 | RETURN TOINT(LOCALF)	tutorial/values-types.md:326「LOCALF | Float 一次元配列 | 関数ローカル浮動小数点数変数（⚠時代遅れ、新規ゲームでは #DIMF を推奨、VariableSize.csv に -1 を設定して無効化可能）」+ variable-declaration.md:715「#LOCALSIZE/#LOCALSSIZE/#LOCALFSIZE は LOCAL/LOCALS/LOCALF 配列のサイズを指定します」⇒ LOCALF 是内建名，C# 里无需声明	本移植报 3 条 parse error「无法解析的标识符"LOCALF"（未定义标识符；该行已失效）」（真实目录 DLC/魔法DLC/使用魔法.ERB:1278/1280/1286 逐行同文）。基线 kind=false-positive，夹具 @E15_FIX_BUILTIN_LOCALF；修法 = 内建 Float 局部数组 + #LOCALFSIZE（帧内存储、VARSIZE、RESETDATA 同步）
+\@ 条件里的取模 `%`	semantic	#DIMS E15_S9 | PRINTFORMDW \@ ROOMDATA:(CFLAG:MASTER:現在位置 % 100) & 場所_被窝 ? 只见帕秋莉往%CALLNAME:MASTER%右腿 # 只见帕秋莉搂起%CALLNAME:MASTER%右臂 \@	tutorial/form-syntax.md:247,353-355「`\@ … ? … # … \@` 三項は PRINTFORM 引数/`'=` で解析される」；蛇版 emuera.sk LexicalAnalyzer.AnalyseYenAt 对**条件**走 Analyse(LexEndWith.Question)（`%` 是取模运算符），只有两个分支走 AnalyseFormattedString	已修（2026-11-24）：假告警源是装载期 recovery 扫描 inspectRawStrForm —— 它按 `%` 配对找插值，条件里的 `%` 与分支里 `%…%` 的首个 `%` 配成一对，散文段被当变量名。现在 recovery 扫描先跳过 `\@…\@` 跨度、条件按普通表达式、分支按 FORM 文本扫（load_passes.cpp 的 inspectFormText/inspectYenAt）。真实目录 9125/9129 的 5 条 error 归零；scene 15 的 A3b 正向断言该形态取值，真实目录重跑后原 5 条不再出现

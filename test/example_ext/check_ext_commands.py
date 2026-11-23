@@ -13,7 +13,8 @@
 3. 装载诊断一对一复现：`load_diagnostics.tsv` 逐条钉住本目录装载期报出的
    每一条 `[parse error]` / `[parse warn]`（夹具都在场景 15 的 ERB 里，按 emuera.sk.doc 的
    规定分类：`doc-required` 该报 / `severity` 级别比文档低 / `false-positive` 文档与蛇版
-   源码规定不该报）。少一条=修复（删行并同步 test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv），
+   源码规定不该报 / `undetermined` 文档与源码都没规定）。少一条=修复（删行并同步
+   test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv），
    多一条=回归，改字句=漂移。`--bless-load-diagnostics` 按实跑重写本表（新行记 UNREVIEWED）。
 4. 文档示例一对一复现：`test/扩展/run_sk_examples.py --check` —— sk_examples 的
    195 段原样装载，每条 parse error / parse warn / era.error 都要与基线逐条对上
@@ -157,6 +158,7 @@ def run(cli, game):
 #   severity        文档规定要报，但本移植级别更低（C# 是 CodeEE，这里只 warn）
 #   false-positive  文档/蛇版源码规定不该报，本移植多报 —— 消失了说明按源码修好了，
 #                   必须删行并同步 test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv
+#   undetermined    文档与蛇版源码都没规定的形态 —— 只记录现状，既不当 bug 也不当该报
 # 口径同 test/扩展/run_sk_examples.py：少一条=修复、多一条=回归、改字句=漂移。
 # ---------------------------------------------------------------------------
 LOAD_DIAGS = "load_diagnostics.tsv"

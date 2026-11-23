@@ -23,6 +23,7 @@
 #include <QtConcurrent/QtConcurrent>
 
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <utility>
 
@@ -1271,19 +1272,60 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                 inspectExpression(fields.value(0));
                 if (fields.size() > 1) inspectExpression(fields.at(1));
             };
-            for (int i = 0; i < text.size(); ++i) {
-                const QChar ch = text.at(i);
-                if ((ch == QLatin1Char('%') || ch == QLatin1Char('{')) && !escapedAt(text, i)) {
-                    const QChar close = ch == QLatin1Char('%') ? QLatin1Char('%') : QLatin1Char('}');
-                    const int end = ch == QLatin1Char('%')
-                        ? StrFormParser::findPercentEnd(text, i + 1)
-                        : StrFormParser::findTopLevel(text, close, i + 1, -1);
-                    if (end > i && !escapedAt(text, end)) {
-                        inspectBody(text.mid(i + 1, end - i - 1));
-                        i = end;
+            // `\@ cond ? A # B \@`：cond 是**普通表达式**，两个分支才是 FORM 文本
+            // （C# LexicalAnalyzer.AnalyseYenAt：cond 走 Analyse(LexEndWith.Question)，
+            // 分支走 AnalyseFormattedString）。条件里的 `%` 是取模，**不是**插值起点；
+            // 按 `%` 配对去扫会把条件的 `%` 和分支里 `%VAR%` 的首个 `%` 配成一对，
+            // 于是 `AAA%CALLNAME:MASTER%BBB` 的散文段被当成变量名报「未声明」——
+            // eraTW 的 Meiling 口上（M_KOJO_K58_1_イベント.ERB:9125/9129）正是这个形态。
+            std::function<void(const QString&)> inspectYenAt;
+            const auto inspectFormText = [&](const QString& text) {
+                for (int i = 0; i < text.size(); ++i) {
+                    const QChar ch = text.at(i);
+                    if (ch == QLatin1Char('\\') && i + 1 < text.size()
+                        && text.at(i + 1) == QLatin1Char('@') && !escapedAt(text, i)) {
+                        const int end = text.indexOf(QLatin1String("\\@"), i + 2);
+                        if (end < 0) return;
+                        inspectYenAt(text.mid(i + 2, end - i - 2));
+                        i = end + 1;
+                        continue;
+                    }
+                    if ((ch == QLatin1Char('%') || ch == QLatin1Char('{')) && !escapedAt(text, i)) {
+                        const QChar close = ch == QLatin1Char('%') ? QLatin1Char('%') : QLatin1Char('}');
+                        const int end = ch == QLatin1Char('%')
+                            ? StrFormParser::findPercentEnd(text, i + 1)
+                            : StrFormParser::findTopLevel(text, close, i + 1, -1);
+                        if (end > i && !escapedAt(text, end)) {
+                            inspectBody(text.mid(i + 1, end - i - 1));
+                            i = end;
+                        }
                     }
                 }
-            }
+            };
+            inspectYenAt = [&](const QString& inner) {
+                // `?` 只在括号/字符串之外找：条件里允许 `%`（取模）与 `?:` 式括号。
+                const int question = StrFormParser::findTopLevel(inner, QLatin1Char('?'), 0, -1);
+                if (question < 0) {
+                    inspectFormText(inner);   // 缺 `?` 的坏形：按纯文本扫，不猜表达式
+                    return;
+                }
+                // 分支分隔符 `#`：跳过分支里的 %…% / {…} 跨度（与 parseYenAt 同规则）。
+                int sharp = -1;
+                for (int i = question + 1; i < inner.size(); ++i) {
+                    if (inner.at(i) == QLatin1Char('#')) { sharp = i; break; }
+                    if (inner.at(i) == QLatin1Char('%') || inner.at(i) == QLatin1Char('{')) {
+                        const int end = inner.at(i) == QLatin1Char('%')
+                            ? StrFormParser::findPercentEnd(inner, i + 1)
+                            : StrFormParser::findTopLevel(inner, QLatin1Char('}'), i + 1, -1);
+                        if (end > i) i = end;
+                    } else if (inner.at(i) == QLatin1Char('\\')) {
+                        ++i;
+                    }
+                }
+                inspectFormText(inner.mid(question + 1, sharp < 0 ? -1 : sharp - question - 1));
+                if (sharp >= 0) inspectFormText(inner.mid(sharp + 1));
+            };
+            inspectFormText(text);
         };
         for (const auto& operand : line.arguments) inspect(operand.ast);
         for (const auto& ast : line.argument.exprs) inspect(ast);

@@ -189,7 +189,7 @@ ScriptRunner::ScriptRunner(EraParseTable* table,
     , m_storage(storage)
 {
     if (m_engine) {
-        connect(m_engine, &ExecutionEngine::errorOccurred, this, [this] { ++m_errorEpoch; });
+        connect(m_engine, &ExecutionEngine::diagnosticReported, this, &ScriptRunner::reportDiagnostic);
         connect(m_engine, &ExecutionEngine::unsupportedInstruction, this, [this](const QString& message) {
             captureDiagnosticError(message);
         });
@@ -219,13 +219,18 @@ ScriptRunner::ScriptRunner(EraParseTable* table,
 }
 
 void ScriptRunner::setExpressionEvaluator(ExpressionEvaluator* evaluator) {
-    if (m_evaluator)
+    if (m_evaluator) {
         disconnect(m_evaluator, &ExpressionEvaluator::evaluationError,
                    this, &ScriptRunner::reportEvaluationError);
+        disconnect(m_evaluator, &ExpressionEvaluator::userCallSurplus,
+                   this, &ScriptRunner::reportExpressionSurplus);
+    }
     m_evaluator = evaluator;
     if (m_evaluator) {
         connect(m_evaluator, &ExpressionEvaluator::evaluationError,
                 this, &ScriptRunner::reportEvaluationError, Qt::UniqueConnection);
+        connect(m_evaluator, &ExpressionEvaluator::userCallSurplus,
+                this, &ScriptRunner::reportExpressionSurplus, Qt::UniqueConnection);
         // 节点级整数分派（readIntNode/writeIntNode）需要存储：作用域守卫与
         // 名字级原语都在 VariableStorage 上（顺带注册维数 provider）。
         m_evaluator->setVariableStorage(m_storage);
@@ -341,7 +346,8 @@ bool ScriptRunner::captureDiagnosticError(const QString& message) {
     return true;
 }
 
-QVariant ScriptRunner::runDiagnostic(const std::function<QVariant()>& probe, QStringList& errors) {
+QVariant ScriptRunner::runDiagnostic(const std::function<QVariant()>& probe, QStringList& errors,
+                                      QList<ScriptDiagnostic>* reported) {
     if (m_running || m_diagnosticErrors) {
         errors.append(QStringLiteral("Interpreter is executing another operation"));
         return {};
@@ -355,6 +361,7 @@ QVariant ScriptRunner::runDiagnostic(const std::function<QVariant()>& probe, QSt
     const QSignalBlocker stateSignals(m_state);
     const QSignalBlocker tableSignals(m_table);
     QScopedValueRollback<QStringList*> diagnostics(m_diagnosticErrors, &errors);
+    QScopedValueRollback<QList<ScriptDiagnostic>*> reportedDiagnostics(m_probeDiagnostics, reported);
     QScopedValueRollback<bool> running(m_running, true);
     QScopedValueRollback<qint64> steps(m_steps, 0);
     QScopedValueRollback<qint64> limit(m_stepLimit, 100000);
@@ -379,9 +386,9 @@ QVariant ScriptRunner::runDiagnostic(const std::function<QVariant()>& probe, QSt
     try {
         return m_engine->runDiagnostic(probe);
     } catch (const std::exception& error) {
-        captureDiagnosticError(QString::fromUtf8(error.what()));
+        reportError(QString::fromUtf8(error.what()));
     } catch (...) {
-        captureDiagnosticError(QStringLiteral("Unknown diagnostic execution exception"));
+        reportError(QStringLiteral("Unknown diagnostic execution exception"));
     }
     return {};
 }
@@ -484,6 +491,7 @@ void ScriptRunner::deletePrevState() {
 
 void ScriptRunner::clearForReload() {
     onHaltRequested();
+    m_reportedSurplus.clear();
     while (!m_prevExecutions.isEmpty()) deletePrevState();
     m_eventChain = {};
     m_loops.clear();
@@ -595,13 +603,40 @@ bool ScriptRunner::returnFromCall() {
 
 void ScriptRunner::reportEvaluationError(const QString& expression, const QString& message) {
     if (m_state) m_state->setErrorState();
-    reportError(QStringLiteral("表达式 %1：%2").arg(expression, message));
+    reportError(QStringLiteral("表达式 %1：%2").arg(expression, message), nullptr, DiagCode::kEvaluation);
 }
 
-void ScriptRunner::reportError(const QString& message, const LogicalLine* source) {
-    const QString diagnostic = formatLineDiagnostic(message, source ? source : m_activeLine);
+void ScriptRunner::reportExpressionSurplus(const QString& message) {
+    reportUserCallSurplus(message, m_activeLine);
+}
+
+void ScriptRunner::reportUserCallSurplus(const QString& message, const LogicalLine* source) {
+    if (message.isEmpty()) return;
+    auto diagnostic = makeRuntimeDiagnostic(DiagSeverity::Info, DiagCode::kArgCheck, message, source);
+    if (!m_diagnosticErrors && diagnostic.hasPosition() && diagnostic.file != QLatin1String("<runtime>")) {
+        const auto key = qMakePair(diagnostic.position, diagnostic.message);
+        if (m_reportedSurplus.contains(key)) return;
+        // Bound repeated runtime reports while still reporting new targets at the same site.
+        if (m_reportedSurplus.size() >= 4096) m_reportedSurplus.erase(m_reportedSurplus.begin());
+        m_reportedSurplus.insert(key);
+        if (m_table && m_table->parseDiagnostics().hasInfo(diagnostic)) return;
+    }
+    reportDiagnostic(std::move(diagnostic));
+}
+
+void ScriptRunner::reportError(const QString& message, const LogicalLine* source, const QString& code) {
+    reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Error, code, message, source ? source : m_activeLine));
+}
+
+void ScriptRunner::reportDiagnostic(ScriptDiagnostic diagnostic) {
+    if (m_probeDiagnostics) m_probeDiagnostics->append(diagnostic);
+    if (diagnostic.severity != DiagSeverity::Error) {
+        if (!m_diagnosticErrors) emit diagnosticReported(diagnostic);
+        return;
+    }
     ++m_errorEpoch;
-    if (captureDiagnosticError(diagnostic)) return;
+    const QString text = diagnostic.toDisplayString();
+    if (captureDiagnosticError(text)) return;
     // 把函数栈一起写进日志：错误消息只带最终位置（THROW 的那一行），
     // 「这个坏参数是谁传进来的」只能靠跨 CALL 的调用链看出来。
     // 例：WindowDrawer.ERB 的 `THROW ... ウィンドウ（nWndId=-1）は未生成です`
@@ -616,11 +651,12 @@ void ScriptRunner::reportError(const QString& message, const LogicalLine* source
                           .arg(stack.at(i).getLabelName(),
                                stack.at(i).getPosition().toString());
         }
-        qWarning().noquote() << "[era.error]" << diagnostic
+        qWarning().noquote() << "[era.error]" << text
                              << "\n  stack:\n         "
                                 + frames.join(QStringLiteral("\n         "));
     }
-    emit errorOccurred(diagnostic);
+    emit diagnosticReported(diagnostic);
+    emit errorOccurred(text);
 }
 
 bool ScriptRunner::stepOnce() {
@@ -873,7 +909,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     if (m_diagnosticErrors) {
         const auto policy = diagnosticExecutionRestriction(line);
         if (!policy.reason.isEmpty()) {
-            captureDiagnosticError(formatLineDiagnostic(policy.reason, &line));
+            reportError(policy.reason, &line);
             return ExecState::Error;
         }
     }
@@ -1465,6 +1501,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         const auto* decl = resolution.isUserFunction ? m_table->userFunction(funcName) : nullptr;
         const qsizetype supplied = qMax(qsizetype(0), line.arguments.size() - 1);
         const qsizetype consumed = decl ? decl->consumedActualCount(supplied) : supplied;
+        if (consumed < supplied) reportUserCallSurplus(userCallSurplusMessage(*decl, supplied), &line);
         QList<QSharedPointer<ExpressionNode>> arguments;
         QList<int> omittedArgs;
         for (qsizetype i = 1; i < line.arguments.size() && arguments.size() < consumed; ++i) {
@@ -2528,6 +2565,10 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
     if (isTry && (bound ? !info : !m_table->hasCallableLabel(label))) return tryFail();
     const qsizetype supplied = qMax(qsizetype(0), line.arguments.size() - 1);
     const qsizetype consumed = info ? info->consumedActualCount(supplied) : supplied;
+    if (consumed < supplied) {
+        const auto* source = line.position.filename == QLatin1String("<runtime>") ? m_activeLine : &line;
+        reportUserCallSurplus(userCallSurplusMessage(*info, supplied), source);
+    }
     QList<Operand> evaluated;
     // 与 evaluated 对齐的 transport 值（下标 0 = 调用目标名，恒无效）。
     QList<QVariant> evaluatedValues;
@@ -2550,23 +2591,23 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
             continue;
         }
         if (param && param->isReference) {
+            const auto failArgument = [&](UserArgumentIssue issue) {
+                m_state->setErrorState();
+                reportError(userArgumentMessage(*info, i, issue), nullptr, DiagCode::kArgCheck);
+                return ExecState::Error;
+            };
             QString actualName;
             if (param->isReferenceByName) {
                 if (!source.ast
                     || !getEvaluator().evaluateStr(*source.ast, m_storage, actualName, m_currentScopeId))
-                    throw std::runtime_error("REFBYNAME argument is not a string expression");
+                    return failArgument(UserArgumentIssue::ReferenceByName);
             } else {
                 if (!source.ast || source.ast->kind() != NodeKind::Variable)
-                    throw std::runtime_error("Reference argument has no VariableNode");
+                    return failArgument(UserArgumentIssue::ReferenceArray);
                 const auto& actual = static_cast<const VariableNode&>(*source.ast);
                 // C# CalledFunction.ConvertArg -> ReferenceToken.MatchType rejects
                 // CONST before the callee frame is initialized or the reference bound.
-                if (actual.readOnly) {
-                    m_state->setErrorState();
-                    reportError(QStringLiteral("函数 @%1 的第 %2 个 REF 实参需要可写的数组变量（不能引用常量）")
-                                    .arg(label).arg(i));
-                    return ExecState::Error;
-                }
+                if (actual.readOnly) return failArgument(UserArgumentIssue::ReferenceArray);
                 actualName = actual.name();
             }
             if (!actualName.trimmed().isEmpty()) {
@@ -2592,8 +2633,7 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
         if (param && param->typeKnown && param->type == OperandType::Int
             && source.ast && source.ast->valueType() == OperandType::Str) {
             m_state->setErrorState();
-            reportError(QStringLiteral("函数 @%1 的第 %2 个实参需要 Int，实得字符串（形参位置 %3:%4）")
-                            .arg(label).arg(i).arg(info->script).arg(info->labelLine + 1));
+            reportError(userArgumentMessage(*info, i, UserArgumentIssue::StringToInteger), nullptr, DiagCode::kArgCheck);
             return ExecState::Error;
         }
         Operand arg(stringText(value));

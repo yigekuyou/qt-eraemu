@@ -20,6 +20,7 @@
 
 #include <QList>
 #include <QMap>
+#include <QMetaType>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -28,7 +29,7 @@
 #include <tuple>
 
 // ---------------------------------------------------------------------------
-// 装载期/解析期诊断（结构化）。
+// 装载、单行分析与运行期共用的结构化脚本诊断。
 //
 // 依据 test/data/language/调试与错误.md「警告等级与加载期警告」：装载期问题要
 // **分级**并**可定位**，而不是只往 stderr 丢一行字符串。
@@ -124,9 +125,15 @@ inline constexpr auto kIdentifierUndefined = "identifier-undefined"; // 加载�
 // 都读得进来），但偏离本身要报 —— 见 Content/encoding/text_encoding.h 的
 // describeEncodingMismatch()。
 inline constexpr auto kEncoding           = "encoding";
+inline constexpr auto kExecution          = "execution";
+inline constexpr auto kEvaluation         = "evaluation";
+inline constexpr auto kMarkup             = "markup";
+inline constexpr auto kSystemExecution    = "system-execution";
 }  // namespace DiagCode
 
-struct ParseDiagnostic {
+enum class DiagPhase : quint8 { Analysis, Runtime };
+
+struct ScriptDiagnostic {
     DiagSeverity severity = DiagSeverity::Warning;
     QString code;
     QString position;   // "文件:行[:列]"（兼容文本视图，可空）
@@ -151,6 +158,7 @@ struct ParseDiagnostic {
     // （预处理/词法/写步骤 1/2/3）不改一行就落在 Load 切片里。
     // 只有 ParseDiagnostics::replaceOrigin 会写它 —— 盖章点唯一。
     DiagOrigin origin = DiagOrigin::Load;
+    DiagPhase phase = DiagPhase::Analysis;
 
     [[nodiscard]] bool hasPosition() const { return line > 0; }
 
@@ -178,12 +186,20 @@ struct ParseDiagnostic {
     [[nodiscard]] QString toDisplayString() const;
 };
 
+Q_DECLARE_METATYPE(ScriptDiagnostic)
+using ParseDiagnostic = ScriptDiagnostic; // compatibility name for load consumers
+
+struct ScriptPosition;
+struct LogicalLine;
+[[nodiscard]] ScriptDiagnostic makeDiagnostic(DiagSeverity severity, const QString& code,
+    const QString& message, const ScriptPosition& position, const QString& source = {},
+    int length = 0, DiagEffect effect = DiagEffect::ReportOnly);
+[[nodiscard]] ScriptDiagnostic makeRuntimeDiagnostic(DiagSeverity severity, const QString& code,
+    const QString& message, const LogicalLine* source = nullptr);
+
 // Returns an empty string for a valid count. A negative maximum is unbounded.
 [[nodiscard]] QString argumentCountError(const QString& name, qsizetype count,
                                          int minArgs, int maxArgs);
-
-struct LogicalLine;
-[[nodiscard]] QString formatLineDiagnostic(const QString& message, const LogicalLine* line);
 
 class ParseDiagnostics {
 public:
@@ -235,20 +251,7 @@ public:
     void add(DiagSeverity sev, const QString& code, const QString& file, int line, int column,
              int length, const QString& message, const QString& snippet = {},
              DiagEffect effect = DiagEffect::ReportOnly) {
-        ParseDiagnostic d;
-        d.severity = sev;
-        d.code = code;
-        d.file = file;
-        d.line = line;
-        d.column = column;
-        d.length = length;
-        d.message = message;
-        d.snippet = snippet;
-        d.effect = effect;
-        // 同时派生文本位置：既有消费者直接读 .position（如 test_parse_diagnostic、
-        // dbus 告警计数），不能让它们因为新增结构化字段而拿到空串。
-        d.position = d.positionText();
-        add(d);
+        addLocated(sev, code, file, line, column, length, message, snippet, effect);
     }
 
     // 便捷入口：「该诊断使这一行失效」（line.isError = true，运行期不执行）。
@@ -320,6 +323,7 @@ public:
     [[nodiscard]] int size() const { return m_items.size(); }
     [[nodiscard]] bool isEmpty() const { return m_items.isEmpty(); }
 
+    [[nodiscard]] bool hasInfo(const ScriptDiagnostic& diagnostic) const;
     [[nodiscard]] int count(DiagSeverity sev) const;
     [[nodiscard]] QMap<QString, int> countByCode() const;
 
@@ -327,6 +331,10 @@ public:
     [[nodiscard]] QString summarize() const;
 
 private:
+    void addLocated(DiagSeverity sev, const QString& code, const QString& file, int line,
+                    int column, int length, const QString& message, const QString& snippet,
+                    DiagEffect effect);
+
     // m_rejectFacts 的唯一键形态：文件 \x1f 行 \x1f 消息（\x1f = 单元分隔符，
     // 不会出现在合法路径/消息里；与 load_passes 的去重键同一手法）。
     [[nodiscard]] static QString rejectFactKey(const QString& file, int line,

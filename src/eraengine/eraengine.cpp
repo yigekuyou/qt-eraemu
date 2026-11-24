@@ -604,7 +604,7 @@ EraEngine::EraEngine(QObject *parent)
         extCtx.canParseExpression = [this](const QString& text) {
             ParseDiagnostics diagnostics;
             return m_parseTable.runtimeExpression(text, diagnostics, /*foldConstants=*/false)
-                && diagnostics.isEmpty();
+                && diagnostics.count(DiagSeverity::Warning) == 0 && diagnostics.count(DiagSeverity::Error) == 0;
         };
 		extCtx.variableFlags = [this](const QString& name) { return m_parseTable.variableFlags(name); };
 		extCtx.variableType = [this](const QString& name) { return m_parseTable.variableTable().typeOf(name, m_parseTable.executionScopeKey()); };
@@ -625,9 +625,6 @@ EraEngine::EraEngine(QObject *parent)
 		// 扩展（C++ 控制端），QML 按 pool.capacity() 维护对应数量的播放器。
 		extCtx.audio.pool = &m_audio;
 		m_audio.setSoundPipelines(extCtx.audio.soundPipelines);
-		// 执行错误 -> 错误状态 + 控制台一行（见 reportExecutionError）
-		connect(&m_executionEngine, &ExecutionEngine::errorOccurred,
-		        this, &EraEngine::reportExecutionError);
 		m_expressionEvaluator.setHtmlPrintedProvider(
 			[this](int lineNo) -> QString { return m_console.htmlPrintedStr(lineNo); },
 			[this]() -> QString { return m_console.htmlPopPrintingStr(); });
@@ -724,8 +721,7 @@ EraEngine::EraEngine(QObject *parent)
 			m_guiManager.setWindowTitle(m_gameBaseData.windowTitle());
 		});
 
-		connect(&m_scriptRunner, &ScriptRunner::errorOccurred,
-		        this, &EraEngine::reportExecutionError);
+        connect(&m_scriptRunner, &ScriptRunner::diagnosticReported, this, &EraEngine::publishDiagnostic);
 		// QUIT：脚本请求结束本局。queued 投递，等当前 pump/事件栈退出后再卸载，
 		// 避免在 pump() 栈内重入清理解析表。
 		connect(&m_systemStateMachine, &SystemStateMachine::quitRequestedByScript,
@@ -997,9 +993,24 @@ EraEngine::EraEngine(QObject *parent)
 // ---------------------------------------------------------------------------
 void EraEngine::reportExecutionError(const QString& message)
 {
-	if (message.isEmpty()) return;
-    if (m_scriptRunner.captureDiagnosticError(message)) return;
-	qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[EraEngine] 执行错误:") << message;
+    if (!message.isEmpty())
+        m_scriptRunner.reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Error, DiagCode::kSystemExecution, message));
+}
+
+void EraEngine::publishDiagnostic(const ScriptDiagnostic& diagnostic)
+{
+    emit diagnosticReported(diagnostic);
+    if (diagnostic.phase != DiagPhase::Runtime) return;
+    const QString message = diagnostic.toDisplayString();
+    if (diagnostic.severity == DiagSeverity::Info) {
+        qInfo().noquote() << "[runtime info]" << message;
+        return;
+    }
+    if (diagnostic.severity == DiagSeverity::Warning) {
+        qWarning().noquote() << "[runtime warn]" << message;
+        return;
+    }
+    qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[EraEngine] 执行错误:") << message;
 	// 同一条消息连续上报只落一行：ExecutionEngine::setError 记过之后，
 	// ScriptRunner::stepOnce 还会把 Error 状态再报一次（两份报告，一个事实）。
 	if (message != m_lastReportedError) {
@@ -1172,14 +1183,17 @@ void EraEngine::reload()
 				if (!m_executionEngine.loadScripts(m_erbDir)) {
                     m_processState.setExecState(ExecState::Halt);
                     setLoadFailure(tr("无法读取或装载 ERB 脚本。"));
+                    const auto generation = m_loadGeneration;
                     loadFinishedHook();
-                    emit scriptsLoaded(false);
+                    if (generation == m_loadGeneration) emit scriptsLoaded(false);
                     return;
                 }
                 m_parseTable.markLoadComplete();   // 声明定稿 → 全体脚本就地定型/重绑 → 诊断
                 m_systemStateMachine.reloadTrainNames();
 				collectEntryPoints();
+                const auto generation = m_loadGeneration;
 				loadFinishedHook();
+                if (generation != m_loadGeneration) return;
 				// 同步装载完成（GUI 可据此启动系统状态机：runSystem()）
 				emit scriptsLoaded(true);
 		}
@@ -1896,7 +1910,12 @@ void EraEngine::loadFinishedHook()
 		         << "（MT19937，可用 --seed 复现）";
         int shownWarnings = 0;
         int shownErrors = 0;
-        for (const ParseDiagnostic& diagnostic : m_parseTable.parseDiagnostics().all()) {
+        // Publish a snapshot in case a direct subscriber starts a new load.
+        const auto diagnostics = m_parseTable.parseDiagnostics().all();
+        const auto generation = m_loadGeneration;
+        for (const ScriptDiagnostic& diagnostic : diagnostics) {
+                publishDiagnostic(diagnostic);
+                if (generation != m_loadGeneration) return;
                 if (diagnostic.severity == DiagSeverity::Warning && shownWarnings < 12) {
                         qWarning().noquote() << "  [parse warn]" << diagnostic.toDisplayString();
                         ++shownWarnings;
@@ -1904,7 +1923,6 @@ void EraEngine::loadFinishedHook()
                         qWarning().noquote() << "  [parse error]" << diagnostic.toDisplayString();
                         ++shownErrors;
                 }
-                if (shownWarnings >= 12 && shownErrors >= 12) break;
         }
 }
 
@@ -1984,7 +2002,8 @@ void EraEngine::reloadAsync(bool startSystem)
 				if (!ok) {
 						qWarning() << QCoreApplication::translate("LoadWarnings", "[EraEngine] 异步装载失败：脚本装载未完成（详见上面的 [ErbLoader]/[load] 日志）");
 						loadFinishedHook();
-						completeAsyncLoad(tr("无法读取或装载 ERB 脚本。"));
+                        if (generation == m_loadGeneration)
+						    completeAsyncLoad(tr("无法读取或装载 ERB 脚本。"));
 						return;
 				}
 				// 收尾（声明定稿 → 全体脚本就地定型/重绑 → 诊断）由 markLoadComplete
@@ -2001,6 +2020,7 @@ void EraEngine::reloadAsync(bool startSystem)
 				qInfo().noquote() << "[EraEngine] 异步装载·收尾阶段完成:" << finalizeMs << "ms";
 				collectEntryPoints();
 				loadFinishedHook();
+                if (generation != m_loadGeneration) return;
 				qInfo().noquote() << "[EraEngine] 异步装载·全链路: 同步准备 + 后台装载 + 收尾"
 				                  << "共" << chainElapsed() << "ms";
 				// 推迟到下一事件循环再发 scriptsLoaded（由 completeAsyncLoad 统一

@@ -1,10 +1,10 @@
 @startuml 09-diagnostics
 !pragma layout smetana
-' 装载诊断数据流与所有权；静态检查目录见 10-static-checks。
+' 结构化脚本诊断、数据流与所有权；静态检查目录见 10-static-checks。
 ' 来源：GameData/ast/parse_diagnostic.h, GameProc/era_parse_table.cpp;
 ' GameView/dbus_debug.h, dbus_debug_semantics.cpp, dbus_debug_csv.cpp; GameProc/script_runner.cpp
 
-title 诊断：装载数据流与 D-Bus 宿主包装
+title 诊断：装载、运行时、LSP 与 D-Bus
 
 package "GameData/ast" {
   class ParseDiagnostics {
@@ -12,16 +12,17 @@ package "GameData/ast" {
     + replaceOrigin(origin, sink)
     + removeOriginFiles(origin, files)
     + clear()
-    + items() : QList<ParseDiagnostic>
+    + all() : QList<ScriptDiagnostic>
   }
-  struct ParseDiagnostic {
+  struct ScriptDiagnostic {
     + code : DiagCode
     + severity : DiagSeverity
     + effect : DiagEffect
     + origin : DiagOrigin
+    + phase : Analysis / Runtime
     + file : QString
-    + line : int
-    + message : QString
+    + line / column / length : int
+    + message / snippet : QString
   }
   enum DiagEffect {
     ReportOnly
@@ -58,7 +59,7 @@ package "GameProc" {
 EraParseTable *-- ParseDiagnostics
 EraParseTable *-- Pass : fixed ordered pass table
 Pass --> ParseDiagnostics : independent sink -> replaceOrigin
-ParseDiagnostics --> ParseDiagnostic
+ParseDiagnostics --> ScriptDiagnostic
 EraParseTable --> ParseDiagnostics : prepareScriptDeclarations: remove old Load files once
 
 note right of ParseDiagnostics
@@ -73,8 +74,9 @@ note right of ParseDiagnostics
   is replaced, stale Load diagnostics for its old files are removed once during
   preparation, before new declarations or AST construction. Pre-registration,
   build and installation share that preparation; installation retains new errors.
-  Runtime errors are reported through GameProc/EraEngine and do not enter
-  these load slices. Reverse-trace counters distinguish successful chains,
+  Runtime reports use the same ScriptDiagnostic type and stay outside these slices.
+  eralsp publishes source analysis through ErbAnalyzer, including Info as LSP
+  Information (3). The standalone server analyzes without running game scripts. Reverse-trace counters distinguish successful chains,
   control-flow/call stops, scope breaks, missing bases, and single-piece
   values; the first stop is retained for policy review.
   HTML structure problems (UnexpectedCloseTag / UnclosedTag) sit on this
@@ -110,13 +112,30 @@ package "Runtime diagnostics" {
   }
   class ScriptRunner {
     + callStack() : QList<StackFrame>
-    + runDiagnostic(probe, errors) : QVariant
+    + runDiagnostic(probe, errors, reported) : QVariant
+    + reportDiagnostic(diagnostic)
+    + diagnosticReported(diagnostic)
     + diagnosticExecutionRestriction(line) : DiagnosticRestriction
     + diagnosticCommandRestriction(line) : QString
     + executeDiagnosticCommand(line) : bool
   }
 }
 EraDBusDebug --> ScriptRunner : 调用栈快照 / 诊断现场保护
+class ExecutionEngine
+class EraEngine
+class LspServer
+ExecutionEngine --> ScriptRunner : diagnosticReported
+ScriptRunner --> EraEngine : diagnosticReported
+EraParseTable --> EraEngine : analysis snapshot
+EraParseTable --> LspServer : ErbAnalyzer exports analysis
+ScriptRunner --> ScriptDiagnostic
+
+note right of EraEngine
+  The engine exposes diagnosticReported for analysis and runtime consumers.
+  Existing text views use the same record. Runtime Info is logged and leaves
+  execution state untouched. CALLSTR, FORM calls and GETMETH with a computed
+  target report at their actual runtime source, with per-game deduplication.
+end note
 
 note right of EraDBusDebug
   本图唯一负责 D-Bus 诊断包装、现场恢复与宿主能力限制。
@@ -151,7 +170,8 @@ end note
 note bottom of ScriptRunner
   runDiagnostic 在所有退出路径恢复脚本续跑现场：执行位置、ExecState、
   循环/调用上下文、事件链、等待参数与当前作用域；新建函数帧按正常规则退出。
-  暂时屏蔽状态/表信号，收集运行期错误；不把探测错误留作游戏的执行错误。
+  暂时屏蔽状态/表信号，收集结构化运行期诊断。D-Bus 返回 runtimeDiagnostics，
+  其中 Info 不改变执行结果。探测错误不留作游戏的执行错误。
   每次探测重置计数并设置 100000 步预算；超预算或用户函数等待输入会报告失败。
   现场恢复不是变量、RESULT/RESULTS、输出或其他外部副作用的事务回滚。
 

@@ -137,11 +137,16 @@ struct UserFunctionDecl {
 //   其它 -> LocalVar（名字原样保留，类型由变量表回填）
 [[nodiscard]] UserParamDecl classifyUserParam(const QString& rawName);
 
+enum class UserArgumentIssue { StringToInteger, ReferenceByName, ReferenceArray };
+[[nodiscard]] QString userArgumentMessage(const UserFunctionDecl& decl, qsizetype index,
+                                          UserArgumentIssue issue);
+
 // Shared ConvertArg validation, before evaluating any actual argument.
 [[nodiscard]] QString checkUserCallArgs(const UserFunctionDecl& decl,
     const FunctionNode& call, bool legacyCompatibility = false);
 
-// A source diagnostic only. Conversion and execution do not publish it.
+// Shared message for load diagnostics, IDEs and the execution path.
+[[nodiscard]] QString userCallSurplusMessage(const UserFunctionDecl& decl, qsizetype supplied);
 void reportUserCallSurplus(const UserFunctionDecl& decl, qsizetype supplied,
     const ScriptPosition& position, const QString& source, ParseDiagnostics& diagnostics);
 

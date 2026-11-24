@@ -2311,7 +2311,7 @@ bool ExecutionEngine::handlePrintInstruction(const LogicalLine& line) {
                 break;
             }
             if (diagnostic.code == QLatin1String(DiagCode::kFormMissingElse))
-                qWarning().noquote() << formatLineDiagnostic(diagnostic.message, &line);
+                reportDiagnostic(makeRuntimeDiagnostic(diagnostic.severity, diagnostic.code, diagnostic.message, &line));
         }
         if (!form) {
             QString message = QStringLiteral("%1: FORM expansion failed").arg(name);
@@ -2488,7 +2488,7 @@ void ExecutionEngine::reportMarkupProblems(const PrintTemplate& markup, const Lo
     if (m_markupProblemsReported.contains(position)) return;   // 同一行只报一次
     m_markupProblemsReported.insert(position);
     for (const QString& problem : markup.problems)
-        qWarning().noquote() << "[html]" << formatLineDiagnostic(problem, &line);
+        reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Warning, DiagCode::kMarkup, problem, &line));
 }
 
 void ExecutionEngine::clearForReload() {
@@ -2764,7 +2764,12 @@ bool ExecutionEngine::handleSaveGlobal() {
 qint64 ExecutionEngine::globalUniqueCode() const { return m_gameBaseData ? m_gameBaseData->scriptUniqueCode() : 0; }
 
 void ExecutionEngine::reportError(const QString& message) {
-    emit errorOccurred(formatLineDiagnostic(message, m_activeInstruction));
+    reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Error, DiagCode::kExecution, message, m_activeInstruction));
+}
+
+void ExecutionEngine::reportDiagnostic(const ScriptDiagnostic& diagnostic) {
+    emit diagnosticReported(diagnostic);
+    if (diagnostic.severity == DiagSeverity::Error) emit errorOccurred(diagnostic.toDisplayString());
 }
 
 void ExecutionEngine::setError(const QString& message) {

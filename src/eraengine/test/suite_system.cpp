@@ -2289,6 +2289,13 @@ void semanticInspection() {
     expr("PRIVATE_VALUE", "integer", "17");
     expr("ABS(-9)", "integer", "9", true);
     expr("NESTED(4)", "integer", "12", true);
+    const QString surplusReply = debug.evalFunction("NESTED(4, 9)");
+    value(surplusReply, "integer", "12");
+    const auto surplusDiagnostics = reply(surplusReply).value("runtimeDiagnostics").toArray();
+    check(surplusDiagnostics.size() == 1 && surplusDiagnostics.first().toObject().value("severity") == "info"
+          && surplusDiagnostics.first().toObject().value("code") == "arg-check",
+          "D-Bus captures structured surplus Info without failing the evaluation");
+    pending.unchanged("surplus probe");
     expr("EMPTY()", "string", "", true);
     expr("BUMP(FLAG)", "integer", "1", true);
     expr("BUMP(FLAG)", "integer", "2", true);

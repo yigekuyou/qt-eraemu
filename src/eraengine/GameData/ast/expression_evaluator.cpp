@@ -1589,6 +1589,7 @@ QVariant ExpressionEvaluator::evaluateFunction(const FunctionNode &node, Variabl
         const auto* decl = m_userMethodLookup ? m_userMethodLookup(funcName) : nullptr;
         const qsizetype supplied = node.arguments().size();
         const qsizetype consumed = decl && node.isUserFunction() ? decl->consumedActualCount(supplied) : supplied;
+        if (consumed < supplied) emit userCallSurplus(userCallSurplusMessage(*decl, supplied));
         QList<QVariant> args;
         QList<const ExpressionNode*> argNodes;
         args.reserve(consumed);
@@ -2223,6 +2224,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         call.setReferenceArguments(refs);
         const QString expressionError = validateExpression(call);
         if (!expressionError.isEmpty()) throw std::runtime_error(expressionError.toStdString());
+        if (arguments.size() < supplied) emit userCallSurplus(userCallSurplusMessage(*method, supplied));
         out = evaluateFunction(call, storage, gameBaseData, scope);
         return true;
     }

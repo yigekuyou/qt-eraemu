@@ -202,6 +202,28 @@ static QString staticCallTarget(const LogicalLine& line) {
     return name;
 }
 
+void reportStaticCallSurplus(const ParseIrView& view, const LogicalLine& line, ParseDiagnostics& diags) {
+    switch (line.runnerInstruction) {
+    case RunnerInstruction::CALL: case RunnerInstruction::CALLFORM:
+    case RunnerInstruction::JUMP: case RunnerInstruction::JUMPFORM:
+    case RunnerInstruction::CALLF: case RunnerInstruction::CALLFORMF:
+    case RunnerInstruction::TRYCALL: case RunnerInstruction::TRYCALLFORM:
+    case RunnerInstruction::TRYCCALL: case RunnerInstruction::TRYCCALLFORM:
+    case RunnerInstruction::TRYJUMP: case RunnerInstruction::TRYJUMPFORM:
+    case RunnerInstruction::TRYCJUMP: case RunnerInstruction::TRYCJUMPFORM:
+    case RunnerInstruction::TRYCALLF: case RunnerInstruction::TRYCALLFORMF:
+        break;
+    default:
+        return;
+    }
+    const QString target = staticCallTarget(line);
+    if (target.isEmpty()) return;
+    const auto* decl = userFunctionIn(view, target.toUpper());
+    if (!decl) return;
+    if (line.instructionToken.has(InstructionSuffix::Method) && !decl->isMethod) return;
+    reportUserCallSurplus(*decl, line.arguments.size() - 1, line.position, line.raw, diags);
+}
+
 // 逐脚本实现：结论只依赖 (view, scriptName, data)，diags 是调用方给的**本线程独占**
 // sink，因而可以被驱动端（runPerScript）并行调用。
 void resolveStaticTargetsInScript(const ParseIrView& view, const QString& scriptName,
@@ -236,7 +258,10 @@ void resolveStaticTargetsInScript(const ParseIrView& view, const QString& script
         default:
             break;   // TRY* 系（运行期静默跳过）与 CALLEVENT/FUNC 不检查
         }
-        if (!checkFunction && !checkLabel) continue;
+        if (!checkFunction && !checkLabel) {
+            reportStaticCallSurplus(view, line, diags);
+            continue;
+        }
         const QString target = staticCallTarget(line);
         if (target.isEmpty()) continue;
         QString message;
@@ -294,7 +319,10 @@ void checkCallStatementArgs(const ParseIrView& view, const LogicalLine& line,
     reportUserCallSurplus(*decl, actuals.size(), line.position, line.raw, diags);
     const qsizetype supplied = decl->consumedActualCount(actuals.size());
     const int fixedCount = decl->variadicIndex >= 0 ? decl->variadicIndex : decl->paramCount();
-    const QString shown = decl->originalName.isEmpty() ? decl->name : decl->originalName;
+    const auto report = [&](int index, UserArgumentIssue issue) {
+        diags.add(makeDiagnostic(DiagSeverity::Error, DiagCode::kArgCheck,
+            userArgumentMessage(*decl, index, issue), line.position, line.raw));
+    };
     for (int i = 0; i < fixedCount; ++i) {
         const UserParamDecl& formal = decl->params.at(i);
         // 形参多于实参时（i >= actuals.size()）等价于 C# 的 term == null（实参省略）。
@@ -307,45 +335,17 @@ void checkCallStatementArgs(const ParseIrView& view, const LogicalLine& line,
             // ScriptRunner do; it cannot require a VariableNode actual.
             if (formal.isReferenceByName) {
                 if (omitted || !ast || ast->valueType() != OperandType::Str)
-                    diags.add(DiagSeverity::Error, DiagCode::kArgCheck,
-                        line.position.filename, line.position.lineNumber, line.position.column, 0,
-                        QCoreApplication::translate("ParseDiagnostics",
-                            "函数 @%1 的第 %2 个 REFBYNAME 实参需要变量名字符串（运行到该行会失败）")
-                            .arg(shown).arg(i + 1));
-                continue;
-            }
-            // C# ConvertArg：REF 形参省略 = 错误；实参必须是同类型、同维数的非角色数组变量。
-            QString err;
-            if (omitted) {
-                err = QCoreApplication::translate("ParseDiagnostics",
-                    "函数 @%1 的第 %2 个参数是引用传递（REF），不能省略（运行到该行会失败）");
-            } else if (!var) {
-                err = QCoreApplication::translate("ParseDiagnostics",
-                    "函数 @%1 的第 %2 个参数是引用传递（REF），实参必须是数组变量（运行到该行会失败）");
-            } else if (var->characterData || var->readOnly
+                    report(i + 1, UserArgumentIssue::ReferenceByName);
+            } else if (omitted || !var || var->characterData || var->readOnly
                        || (isKnown(formal.type) && isKnown(var->valueType())
                            && var->valueType() != formal.type)) {
-                err = QCoreApplication::translate("ParseDiagnostics",
-                    "函数 @%1 的第 %2 个 REF 实参需要同类型、同维数的非角色数组变量（运行到该行会失败）");
+                report(i + 1, UserArgumentIssue::ReferenceArray);
             }
-            if (!err.isEmpty())
-                diags.add(DiagSeverity::Error, DiagCode::kArgCheck,
-                    line.position.filename, line.position.lineNumber, line.position.column, 0,
-                    err.arg(shown).arg(i + 1));
             continue;
         }
-        if (omitted || !ast) continue;
-        if (!formal.typeKnown || !isKnown(formal.type)) continue;
-        const OperandType actualType = ast->valueType();
-        if (!isKnown(actualType)) continue;
-        if (actualType == OperandType::Str && formal.type == OperandType::Int) {
-            diags.add(DiagSeverity::Error, DiagCode::kArgCheck,
-                line.position.filename, line.position.lineNumber, line.position.column, 0,
-                QCoreApplication::translate("ParseDiagnostics",
-                    "函数 @%1 的第 %2 个实参需要%3，实得字符串（不能从字符串转换为整数；运行到该行会失败）")
-                    .arg(shown).arg(i + 1)
-                    .arg(QString::fromUtf8(operandTypeName(formal.type))));
-        }
+        if (!omitted && ast && formal.typeKnown && formal.type == OperandType::Int
+            && ast->valueType() == OperandType::Str)
+            report(i + 1, UserArgumentIssue::StringToInteger);
     }
 }
 

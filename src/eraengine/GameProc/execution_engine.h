@@ -163,7 +163,8 @@ signals:
     void executionStarted(const QString& scriptName);
     void lineExecuted(int line);
     void executionFinished();
-    void errorOccurred(const QString& message);
+    void errorOccurred(const QString& message);  // compatibility text view
+    void diagnosticReported(const ScriptDiagnostic& diagnostic);
     void unsupportedInstruction(const QString& message); // diagnostics must not mistake a skipped stub for success
 
     // ---- 显示输出（由 EraEngine 接到 ConsoleBackend）----
@@ -368,6 +369,7 @@ private:
     // Helper methods
     void setError(const QString& message);
     void reportError(const QString& message);
+    void reportDiagnostic(const ScriptDiagnostic& diagnostic);
     
     // Function system for execution
     

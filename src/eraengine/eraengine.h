@@ -157,6 +157,7 @@ public:
     // 三个 errorOccurred 都接在这里）：qWarning + 错误状态 + 控制台一行（对齐 C#
     // handleException / handleExceptionInSystemProc -> console.PrintError）。
     void reportExecutionError(const QString& message);
+    void publishDiagnostic(const ScriptDiagnostic& diagnostic);
 
 		// ---- 装载心跳快照（只读；由 ErbLoader::loadHeartbeat 刷新，见 Q_PROPERTY）----
 		[[nodiscard]] QString loadStage() const { return m_loadStage; }
@@ -311,6 +312,7 @@ public:
     Q_INVOKABLE bool isEventExecuted(const QString& eventName) const;
     
 signals:
+    void diagnosticReported(const ScriptDiagnostic& diagnostic);
     void gameDirectoryChanged();
     void systemStarted();
     void systemFinished();

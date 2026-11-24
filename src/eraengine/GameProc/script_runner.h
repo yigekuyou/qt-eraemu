@@ -80,7 +80,9 @@ public:
 
     // Runtime probes reuse normal execution, restore continuation on every exit,
     // and collect errors without marking the running game as failed.
-    QVariant runDiagnostic(const std::function<QVariant()>& probe, QStringList& errors);
+    QVariant runDiagnostic(const std::function<QVariant()>& probe, QStringList& errors,
+                           QList<ScriptDiagnostic>* reported = nullptr);
+    void reportDiagnostic(ScriptDiagnostic diagnostic);
     bool captureDiagnosticError(const QString& message);
     struct DiagnosticRestriction {
         QString reason;
@@ -130,7 +132,8 @@ public:
 signals:
     void suspended(ExecState state);          // 挂起（等待输入等）
     void finished();                          // 脚本结束
-    void errorOccurred(const QString& message);
+    void errorOccurred(const QString& message);  // compatibility text view
+    void diagnosticReported(const ScriptDiagnostic& diagnostic);
     // 需要用户输入（INPUT/ONEINPUT/…）。defaultValue 是本次等待的**缺省值**
     //（C# InputRequest.HasDefValue/DefIntValue/DefStrValue）：它决定「空回车」的
     // 语义 —— 有缺省就交缺省，没有就忽略输入继续等（见 ConsoleBackend::submitIntegerText）。
@@ -180,7 +183,10 @@ private:
     bool stepOnce();
     // 报一条**具体**错误：推进 m_errorEpoch，让 stepOnce 不再补发泛化的
     // "execution error"（一次失败只留一条有用消息）。
-    void reportError(const QString& message, const LogicalLine* source = nullptr);
+    void reportError(const QString& message, const LogicalLine* source = nullptr,
+                     const QString& code = QLatin1String(DiagCode::kExecution));
+    void reportExpressionSurplus(const QString& message);
+    void reportUserCallSurplus(const QString& message, const LogicalLine* source);
     void reportEvaluationError(const QString& expression, const QString& message);
     void unwindCallContexts();
     bool restoreLastCallContext();
@@ -295,6 +301,8 @@ private:
     // 用单调计数而不是「每步清零的 bool」：式中调用会递归进 stepOnce，
     // 清零会把外层的「已报过」抹掉。执行前取快照，执行后未变才发兜底。
     quint64 m_errorEpoch = 0;
+    QList<ScriptDiagnostic>* m_probeDiagnostics = nullptr;
+    QSet<QPair<QString, QString>> m_reportedSurplus;
     const LogicalLine* m_activeLine = nullptr;
     QStringList* m_diagnosticErrors = nullptr;
     SystemStateMachine*  m_machine = nullptr;

@@ -21,6 +21,16 @@ QString json(const QJsonObject& object) {
 QString failure(const QString& code, const QString& message) {
     return json({{"ok", false}, {"error", code}, {"message", message}});
 }
+QJsonArray diagnosticDetails(const QList<ScriptDiagnostic>& diagnostics) {
+    QJsonArray entries;
+    for (const auto& d : diagnostics) {
+        entries.append(QJsonObject{{"code", d.code}, {"severity", QString::fromLatin1(diagSeverityName(d.severity))},
+                                  {"message", d.message}, {"file", d.file}, {"line", d.line},
+                                  {"column", d.column}, {"length", d.length}, {"source", d.snippet}});
+    }
+    return entries;
+}
+
 void valueFields(QJsonObject& object, const QVariant& value) {
     if (isStringValue(value)) {
         object.insert("type", "string");
@@ -65,6 +75,7 @@ QString EraDBusDebug::evaluate(const QString& text, bool functionOnly) {
     auto* runner = m_engine->getScriptRunner();
     auto* table = m_engine->getParseTable();
     QStringList errors;
+    QList<ScriptDiagnostic> runtimeDiagnostics;
     QSharedPointer<ExpressionNode> ast;
     const QVariant value = runner->runDiagnostic([&]() -> QVariant {
         ParseDiagnostics diagnostics;
@@ -83,8 +94,9 @@ QString EraDBusDebug::evaluate(const QString& text, bool functionOnly) {
         }
         return m_engine->getExpressionEvaluator()->evaluate(*ast, m_engine->getVariableStorage(),
             m_engine->gameBaseData(), table->executionScopeId());
-    }, errors);
+    }, errors, &runtimeDiagnostics);
     QJsonObject result{{"ok", errors.isEmpty() && value.isValid()}, {"source", text},
+                       {"runtimeDiagnostics", diagnosticDetails(runtimeDiagnostics)},
                        {"scope", table->executionScopeKey()}, {"sideEffects", "retained"}};
     if (ast) result.insert("ast", expressionAstDump(*ast));
     if (!errors.isEmpty() || !value.isValid()) {
@@ -165,6 +177,7 @@ QString EraDBusDebug::command(const QString& text, bool execute) {
     if (runner->isRunning() || m_engine->getProcessState()->isRunning())
         return failure("busy", "Interpreter must be waiting, halted or in error");
     ParseDiagnostics diagnostics;
+    QList<ScriptDiagnostic> runtimeDiagnostics;
     QStringList errors;
     LogicalLine line;
     QString restriction;
@@ -185,7 +198,7 @@ QString EraDBusDebug::command(const QString& text, bool execute) {
             errors.append(restriction);
         if (!errors.isEmpty() || !execute) return false;
         return runner->executeDiagnosticCommand(line);
-    }, errors);
+    }, errors, &runtimeDiagnostics);
     QJsonArray arguments;
     for (const Operand& operand : line.arguments) {
         QJsonObject arg{{"source", operand.raw}, {"omitted", operand.omitted}};
@@ -199,6 +212,7 @@ QString EraDBusDebug::command(const QString& text, bool execute) {
     QJsonObject result{{"ok", errors.isEmpty()}, {"source", text},
                        {"instruction", line.functionName}, {"scope", line.scopeKey},
                        {"arguments", arguments}, {"diagnostics", messages},
+                       {"runtimeDiagnostics", diagnosticDetails(runtimeDiagnostics)},
                        {"executed", execute && errors.isEmpty()},
                        {"executable", errors.isEmpty() && restriction.isEmpty()},
                        {"restriction", restriction}};

@@ -250,6 +250,7 @@ LogicalLine EraParseTable::runtimeCommand(const QString& text, ParseDiagnostics&
     }
     QList<LogicalLine> lines{std::move(line)};
     loadpass::validateLines(makeLoadContext(), lines, diagnostics);
+    parsecheck::reportStaticCallSurplus(makeIrView(), lines.first(), diagnostics);
     return std::move(lines.first());
 }
 

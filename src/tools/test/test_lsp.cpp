@@ -150,6 +150,39 @@ private slots:
         }
         QCOMPARE(errors, 2);
     }
+    void surplusCallDiagnostics() {
+        LspServer server;
+        initialize(server);
+        const auto replies = open(server, QString::fromLatin1(R"ERB(@MAIN
+FLAG:0 = FIXED(7, 8)
+CALLF FIXED(7, 8)
+FLAG:1 = GETMETH("fixed", 0, 7, 8)
+TRYCALL PLAIN(7, 8)
+CALLFORM %SAVESTR:0%(7, 8)
+RETURN
+@FIXED(ARG)
+#FUNCTION
+RETURNF ARG
+@PLAIN(ARG)
+RETURN)ERB"));
+        QCOMPARE(replies.size(), 1);
+        QSet<int> lines;
+        for (const auto& value : replies.first().value("params").toObject().value("diagnostics").toArray()) {
+            const auto d = value.toObject();
+            const QString message = d.value("message").toString();
+            if (!message.contains(QStringLiteral("多余实参"))) continue;
+            QCOMPARE(d.value("severity").toInt(), 3);  // LSP Information
+            QCOMPARE(d.value("code").toString(), QStringLiteral("arg-check"));
+            const auto start = d.value("range").toObject().value("start").toObject();
+            const int line = start.value("line").toInt();
+            const QString target = line == 4 ? QStringLiteral("PLAIN") : QStringLiteral("FIXED");
+            QCOMPARE(message, QStringLiteral("函数 @%1 收到 2 个实参，声明了 1 个形参，丢弃 1 个多余实参").arg(target));
+            QVERIFY(!lines.contains(line));
+            lines.insert(line);
+        }
+        QCOMPARE(lines, (QSet<int>{1, 2, 3, 4}));
+    }
+
     void diskWorkspaceOverlay() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

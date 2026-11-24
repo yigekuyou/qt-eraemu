@@ -286,6 +286,7 @@ public:
 
 signals:
     void evaluationFinished(const QString &expression, const QVariant &result);
+    void userCallSurplus(const QString& message);
     void evaluationError(const QString &expression, const QString &errorString);
 
 public slots:

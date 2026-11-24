@@ -36,20 +36,39 @@ QString argumentCountError(const QString& name, qsizetype count, int minArgs, in
     return {};
 }
 
-QString ParseDiagnostic::toDisplayString() const {
+QString ScriptDiagnostic::toDisplayString() const {
     const QString text = toString();
     return snippet.isEmpty() ? text : text + QStringLiteral("\n    ") + snippet;
 }
 
-QString formatLineDiagnostic(const QString& message, const LogicalLine* line) {
-    if (!line) return message;
-    ParseDiagnostic diagnostic;
-    diagnostic.file = line->position.filename;
-    diagnostic.line = line->position.lineNumber;
-    diagnostic.column = line->position.column;
+ScriptDiagnostic makeDiagnostic(DiagSeverity severity, const QString& code,
+    const QString& message, const ScriptPosition& position, const QString& source,
+    int length, DiagEffect effect) {
+    ScriptDiagnostic diagnostic;
+    diagnostic.severity = severity;
+    diagnostic.code = code;
+    diagnostic.file = position.filename;
+    diagnostic.line = position.lineNumber;
+    diagnostic.column = position.column;
+    diagnostic.length = length;
     diagnostic.message = message;
-    diagnostic.snippet = line->raw;
-    return diagnostic.toDisplayString();
+    diagnostic.snippet = source;
+    diagnostic.effect = effect;
+    diagnostic.position = diagnostic.positionText();
+    return diagnostic;
+}
+
+ScriptDiagnostic makeRuntimeDiagnostic(DiagSeverity severity, const QString& code,
+    const QString& message, const LogicalLine* source) {
+    auto diagnostic = makeDiagnostic(severity, code, message,
+        source ? source->position : ScriptPosition({}, -1, -1), source ? source->raw : QString{});
+    diagnostic.phase = DiagPhase::Runtime;
+    return diagnostic;
+}
+
+void ParseDiagnostics::addLocated(DiagSeverity sev, const QString& code, const QString& file,
+    int line, int column, int length, const QString& message, const QString& snippet, DiagEffect effect) {
+    add(makeDiagnostic(sev, code, message, ScriptPosition(file, line, column), snippet, length, effect));
 }
 
 void ParseDiagnostics::replaceOrigin(DiagOrigin origin, QList<ParseDiagnostic> items) {
@@ -118,6 +137,14 @@ void ParseDiagnostics::addText(DiagSeverity sev, const QString& code, const QStr
     } else {
         add(sev, code, QString(), text);
     }
+}
+
+bool ParseDiagnostics::hasInfo(const ScriptDiagnostic& diagnostic) const {
+    return std::any_of(m_items.cbegin(), m_items.cend(), [&diagnostic](const ScriptDiagnostic& item) {
+        return item.severity == DiagSeverity::Info && item.code == diagnostic.code
+            && item.file == diagnostic.file && item.line == diagnostic.line && item.column == diagnostic.column
+            && item.message == diagnostic.message;
+    });
 }
 
 int ParseDiagnostics::count(DiagSeverity sev) const {

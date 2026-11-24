@@ -96,17 +96,37 @@ UserParamDecl classifyUserParam(const QString& rawName) {
     return p;
 }
 
-void reportUserCallSurplus(const UserFunctionDecl& decl, qsizetype supplied,
-                         const ScriptPosition& position, const QString& source,
-                         ParseDiagnostics& diagnostics) {
+QString userCallSurplusMessage(const UserFunctionDecl& decl, qsizetype supplied) {
     const qsizetype consumed = decl.consumedActualCount(supplied);
-    if (consumed == supplied) return;
+    if (consumed == supplied) return {};
     const QString& name = decl.originalName.isEmpty() ? decl.name : decl.originalName;
-    const QString message = QCoreApplication::translate("ParseDiagnostics",
+    return QCoreApplication::translate("ParseDiagnostics",
         "函数 @%1 收到 %2 个实参，声明了 %3 个形参，丢弃 %4 个多余实参")
         .arg(name).arg(supplied).arg(consumed).arg(supplied - consumed);
-    diagnostics.addReportOnly(DiagSeverity::Info, DiagCode::kArgCheck, position.filename,
-        position.lineNumber, position.column, 0, message, source);
+}
+
+void reportUserCallSurplus(const UserFunctionDecl& decl, qsizetype supplied,
+                           const ScriptPosition& position, const QString& source,
+                           ParseDiagnostics& diagnostics) {
+    const QString message = userCallSurplusMessage(decl, supplied);
+    if (!message.isEmpty())
+        diagnostics.add(makeDiagnostic(DiagSeverity::Info, DiagCode::kArgCheck, message, position, source));
+}
+
+QString userArgumentMessage(const UserFunctionDecl& decl, qsizetype index, UserArgumentIssue issue) {
+    const QString& name = decl.originalName.isEmpty() ? decl.name : decl.originalName;
+    switch (issue) {
+    case UserArgumentIssue::StringToInteger:
+        return QCoreApplication::translate("ParseDiagnostics",
+            "函数 @%1 的第 %2 个实参需要Int，实得字符串（不能从字符串转换为整数）").arg(name).arg(index);
+    case UserArgumentIssue::ReferenceByName:
+        return QCoreApplication::translate("ParseDiagnostics",
+            "函数 @%1 的第 %2 个 REFBYNAME 实参需要变量名字符串").arg(name).arg(index);
+    case UserArgumentIssue::ReferenceArray:
+        return QCoreApplication::translate("ParseDiagnostics",
+            "函数 @%1 的第 %2 个 REF 实参需要同类型、同维数的可写非角色数组变量，不能省略").arg(name).arg(index);
+    }
+    return {};
 }
 
 QString checkUserCallArgs(const UserFunctionDecl& decl,
@@ -124,17 +144,13 @@ QString checkUserCallArgs(const UserFunctionDecl& decl,
         if (formal.isReference) {
             if (formal.isReferenceByName) {
                 if (omitted || actual->valueType() != OperandType::Str)
-                    return QCoreApplication::translate("ParseDiagnostics",
-                        "函数 %1 第 %2 个 REFBYNAME 实参需要变量名字符串")
-                        .arg(decl.name).arg(i + 1);
+                    return userArgumentMessage(decl, i + 1, UserArgumentIssue::ReferenceByName);
                 continue;
             }
             const auto* var = omitted ? nullptr : dynamic_cast<const VariableNode*>(actual);
             if (!var || var->characterData || var->readOnly || var->dimension <= 0
                 || var->dimension != formal.referenceDimension || var->valueType() != formal.type)
-                return QCoreApplication::translate("ParseDiagnostics",
-                    "函数 %1 第 %2 个 REF 实参需要同类型、同维数的非角色数组变量，不能省略")
-                    .arg(decl.name).arg(i + 1);
+                return userArgumentMessage(decl, i + 1, UserArgumentIssue::ReferenceArray);
         } else if (omitted) {
             if (!legacyCompatibility && !formal.hasDefault && !formal.hasImplicitDefault
                 && formal.target != UserParamTarget::Arg && formal.target != UserParamTarget::Args)
@@ -144,9 +160,8 @@ QString checkUserCallArgs(const UserFunctionDecl& decl,
                    && formal.type != actual->valueType()
                    && !(formal.target == UserParamTarget::Argf && actual->valueType() == OperandType::Int)
                    && !(legacyCompatibility && formal.type == OperandType::Str)) {
-            if (actual->valueType() == OperandType::Str)
-                return QCoreApplication::translate("ParseDiagnostics", "函数 %1 第 %2 个实参需要%3，实得字符串（不能从字符串转换为整数）")
-                    .arg(decl.name).arg(i + 1).arg(QString::fromUtf8(operandTypeName(formal.type)));
+            if (actual->valueType() == OperandType::Str && formal.type == OperandType::Int)
+                return userArgumentMessage(decl, i + 1, UserArgumentIssue::StringToInteger);
             return QCoreApplication::translate("ParseDiagnostics", "函数 %1 第 %2 个实参类型不正确，需要%3")
                 .arg(decl.name).arg(i + 1).arg(QString::fromUtf8(operandTypeName(formal.type)));
         }

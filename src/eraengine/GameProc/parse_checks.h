@@ -95,6 +95,7 @@ void resolveStaticTargets(const ParseIrView& view, ParseDiagnostics& diags);
 // 只在「常量目标且目标存在」时下结论 —— 由 resolveStaticTargets 调用。
 void checkCallStatementArgs(const ParseIrView& view, const LogicalLine& line,
                             const QString& target, ParseDiagnostics& diags);
+void reportStaticCallSurplus(const ParseIrView& view, const LogicalLine& line, ParseDiagnostics& diags);
 
 // 收尾步骤 5：结构/配对检查（对齐 C# ErbLoader.nestCheck 的诊断部分）。
 void checkStructures(const ParseIrView& view, ParseDiagnostics& diags);

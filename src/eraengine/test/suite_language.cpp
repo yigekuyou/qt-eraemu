@@ -3896,6 +3896,14 @@ FLAG:5 = -1
 CALL ZERO(SURPLUS())
 FLAG:6 = VAR_ARGS(1, 2, 3)
 CALL VAR_PLAIN(1, 2, 3)
+SAVESTR:0 '= "FIXED"
+FLAG:8 = GETMETH(SAVESTR:0, 0, 3, , SURPLUS())
+CALLFORMF %SAVESTR:0%(7, , SURPLUS(), "ignored")
+FLAG:9 = GETMETH("fixed", 0, 2, , SURPLUS())
+TRYCALL PLAIN(1, , SURPLUS())
+REPEAT 2
+  CALLSTR "PLAIN(8, , SURPLUS())"
+REND
 RETURN
 @FIXED(ARG, ARG:1 = 2)
 #FUNCTION
@@ -3930,6 +3938,8 @@ RETURN)ERB").split(u'\n');
             {3, QStringLiteral("函数 @PLAIN 收到 3 个实参，声明了 2 个形参，丢弃 1 个多余实参")},
             {4, QStringLiteral("函数 @FIXED 收到 4 个实参，声明了 2 个形参，丢弃 2 个多余实参")},
             {9, QStringLiteral("函数 @ZERO 收到 1 个实参，声明了 0 个形参，丢弃 1 个多余实参")},
+            {15, QStringLiteral("函数 @FIXED 收到 3 个实参，声明了 2 个形参，丢弃 1 个多余实参")},
+            {16, QStringLiteral("函数 @PLAIN 收到 3 个实参，声明了 2 个形参，丢弃 1 个多余实参")},
         };
         QSet<int> reportedLines;
         for (const auto& diagnostic : pt.parseDiagnostics().all()) {
@@ -3950,19 +3960,38 @@ RETURN)ERB").split(u'\n');
         const auto diagnosticCount = pt.parseDiagnostics().all().size();
         ParseDiagnostics dynamicExpressionDiagnostics;
         const auto dynamicExpression = pt.runtimeExpression("FIXED(1, 2, 3)", dynamicExpressionDiagnostics);
-        check(dynamicExpression && dynamicExpressionDiagnostics.isEmpty(),
-              "runtime expression probes accept fixed surplus with an empty diagnostics sink");
+        check(dynamicExpression && dynamicExpressionDiagnostics.count(DiagSeverity::Info) == 1
+              && dynamicExpressionDiagnostics.size() == 1,
+              "runtime expression compilation returns surplus Info without rejecting the expression");
         ParseDiagnostics dynamicCallDiagnostics;
         const auto dynamicCall = pt.runtimeCommand("CALL PLAIN(1, 2, 3)", dynamicCallDiagnostics);
-        check(!dynamicCall.isError && dynamicCallDiagnostics.isEmpty(),
-              "runtime CALL compilation accepts fixed surplus with an empty diagnostics sink");
+        check(!dynamicCall.isError && dynamicCallDiagnostics.count(DiagSeverity::Info) == 1
+              && dynamicCallDiagnostics.size() == 1,
+              "runtime CALL compilation returns surplus Info without rejecting the line");
+        QList<ScriptDiagnostic> runtimeNotices;
+        QObject::connect(&run, &ScriptRunner::diagnosticReported, &run,
+            [&](const ScriptDiagnostic& diagnostic) { runtimeNotices.append(diagnostic); });
         pt.setEntryPoint("MAIN");
         check(run.runToCompletion() == ExecState::Halt, "all surplus calls complete");
-        check(pt.parseDiagnostics().all().size() == diagnosticCount, "running calls adds no duplicate notices");
+        check(pt.parseDiagnostics().all().size() == diagnosticCount, "execution does not change the load diagnostics");
+        const QHash<int, QString> expectedRuntime{
+            {5, expectedNotices.value(3)}, {7, expectedNotices.value(3)},
+            {13, expectedNotices.value(15)}, {14, expectedNotices.value(4)}, {18, expectedNotices.value(3)},
+        };
+        QSet<int> runtimeLines;
+        for (const auto& diagnostic : runtimeNotices) {
+            check(diagnostic.severity == DiagSeverity::Info && diagnostic.effect == DiagEffect::ReportOnly
+                  && diagnostic.phase == DiagPhase::Runtime && diagnostic.code == QLatin1String(DiagCode::kArgCheck)
+                  && diagnostic.file == QStringLiteral("surplus.ERB") && diagnostic.column == 1
+                  && expectedRuntime.value(diagnostic.line) == diagnostic.message
+                  && !runtimeLines.contains(diagnostic.line), "dynamic surplus reports once with original script position");
+            runtimeLines.insert(diagnostic.line);
+        }
+        check(runtimeLines.size() == expectedRuntime.size(), "each dynamic surplus case reports runtime Info");
         check(vars.getFlag(0) == 0, "surplus expressions never execute");
-        check(vars.getFlag(1) == 42 && vars.getFlag(2) == 72,
-              "expression and CALLF keep the fixed prefix and default");
-        check(vars.getFlag(3) == 92 && vars.getFlag(4) == 3,
+        check(vars.getFlag(1) == 42 && vars.getFlag(2) == 22 && vars.getFlag(8) == 32 && vars.getFlag(9) == 22,
+              "expression, CALLF and GETMETH keep the fixed prefix and default");
+        check(vars.getFlag(3) == 82 && vars.getFlag(4) == 6,
               "CALL, CALLSTR and CALLFORM execute and bind the fixed prefix and default");
         check(vars.getFlag(5) == 0, "zero-formal CALL receives no surplus ARG");
         check(vars.getFlag(6) == 6 && vars.getFlag(7) == 6,

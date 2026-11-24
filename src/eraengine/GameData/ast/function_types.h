@@ -453,23 +453,7 @@ inline constexpr std::size_t kBuiltinFunctionCount = std::size(kBuiltinFunctions
 // ---------------------------------------------------------------------------
 // 核心函数里实参形态是 StrForm（C# argisform=true）的少数几个
 //
-// PUTFORM / STRLENFORM / STRLENFORMU 的实参是「格式串」（文本 + {…}/%…%），
-// 装载期必须按格式串解析、不能按普通表达式归约（`PUTFORM {DAY,3,RIGHT}日目`
-// 若按表达式归约会整行跳过、存档概要丢失）。
-//
-// 这是**核心函数自己的形态声明**，与扩展无关 —— 此前由 ExtensionRegistry
-// 的构造函数代劳（扩展注册表认识核心函数名），现回归核心表：
-// AstBuilder::isFormArgFunction 合并本表与扩展侧 declareFormArg 的声明。
-// ---------------------------------------------------------------------------
-inline constexpr std::string_view kCoreFormArgFunctions[] = {
-    "PUTFORM", "STRLENFORM", "STRLENFORMU",
-};
 
-[[nodiscard]] inline bool isCoreFormArgFunction(std::string_view upperName) {
-    for (const std::string_view name : kCoreFormArgFunctions)
-        if (name == upperName) return true;
-    return false;
-}
 
 // ---------------------------------------------------------------------------
 // 「核心命令的实参个数放宽」（EM 私家版拡張：GCLEAR 2/6 参等）

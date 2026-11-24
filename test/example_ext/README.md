@@ -45,8 +45,8 @@ ctest --test-dir build -R '^test_unified$' --output-on-failure         # 子任�
    且不许有 `[FAIL]` 行。
 3. **装载诊断一对一复现**：本目录装载期报出的每一条 `[parse error]` / `[parse warn]`
    都要与 `load_diagnostics.tsv` 逐条对上（少=修复、多=回归、字句变=漂移）。
-   夹具全在场景 15，所以这一道闸门的真正用处是**反向提醒**：`false-positive` 那 8 行
-   （`INPUT` 的 1 行、内建 `LOCALF` 的 3 行、用户函数实参过多的 4 行）一旦消失，说明
+   夹具全在场景 15，所以这一道闸门的真正用处是**反向提醒**：`false-positive` 那 5 行
+   （`INPUT` 的 1 行、用户函数实参过多的 4 行）一旦消失，说明
    按 emuera.sk.doc / 蛇版源码修好了，必须删行并同步
    `test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv`。
    `--check-load-diagnostics` 只跑这一道，`--bless-load-diagnostics` 按实跑重写基线。

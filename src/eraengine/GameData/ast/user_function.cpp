@@ -19,8 +19,10 @@
 
 #include <QStringView>
 #include <QCoreApplication>
+#include <limits>
 #include "expression_ast.h"
 #include "parse_diagnostic.h"
+#include "word.h"
 
 namespace {
 
@@ -35,7 +37,9 @@ int parseLocalIndex(QStringView text, int from) {
     for (; from < text.size(); ++from) {
         const QChar c = text.at(from);
         if (!c.isDigit()) return -1;
-        value = value * 10 + c.digitValue();
+        const int digit = c.digitValue();
+        if (value > (std::numeric_limits<int>::max() - digit) / 10) return -1;
+        value = value * 10 + digit;
         any = true;
     }
     return any ? value : -1;
@@ -47,21 +51,21 @@ UserParamDecl classifyUserParam(const QString& rawName) {
     UserParamDecl p;
     p.name = rawName.trimmed();
 
-    const QString upper = p.name.toUpper();
-    if (upper == QLatin1String("ARG") || upper.startsWith(QLatin1String("ARG:"))) {
-        const int idx = parseLocalIndex(QStringView(upper), 3);
-        p.target = UserParamTarget::Arg;
-        p.index = (idx >= 0) ? idx : 0;
-        p.type = OperandType::Int;
-        p.typeKnown = true;   // ARG 恒为整数局部槽
-        return p;
-    }
-    if (upper == QLatin1String("ARGS") || upper.startsWith(QLatin1String("ARGS:"))) {
-        const int idx = parseLocalIndex(QStringView(upper), 4);
-        p.target = UserParamTarget::Args;
-        p.index = (idx >= 0) ? idx : 0;
-        p.type = OperandType::Str;
-        p.typeKnown = true;   // ARGS 恒为字符串局部槽
+    const qsizetype colon = p.name.indexOf(u':');
+    const qsizetype headEnd = colon < 0 ? p.name.size() : colon;
+    const auto token = tokenizeSlot(QStringView(p.name).first(headEnd));
+    if (token.keyword == SlotKeyword::Arg) {
+        const int index = parseLocalIndex(p.name, int(headEnd));
+        p.type = token.type;
+        p.typeKnown = true;
+        if (token.type == OperandType::Float) {
+            p.target = UserParamTarget::Argf;
+            p.index = index;
+            p.hasImplicitDefault = true;
+        } else {
+            p.target = token.type == OperandType::Str ? UserParamTarget::Args : UserParamTarget::Arg;
+            p.index = qMax(0, index);
+        }
         return p;
     }
     // 数组元素形参：`A:0` / `A:1:2`（对齐 Emuera：形参本身可以是「变量+固定下标」，
@@ -97,7 +101,11 @@ QString checkUserCallArgs(const UserFunctionDecl& decl,
     if (const QString error = argumentCountError(QLatin1Char('@') + decl.name, arguments.size(), 0,
                                                  decl.variadicIndex < 0 ? decl.paramCount() : -1);
         !error.isEmpty()) return error;
-    for (int i = 0; i < decl.params.size(); ++i) {
+    const bool variadicFloat = decl.variadicIndex >= 0
+        && decl.variadicIndex < decl.paramCount()
+        && decl.params.at(decl.variadicIndex).target == UserParamTarget::Argf;
+    const int fixedCount = variadicFloat ? decl.variadicIndex : decl.paramCount();
+    for (int i = 0; i < fixedCount; ++i) {
         const auto& formal = decl.params[i];
         const auto actual = arguments.value(i);
         const bool omitted = !actual || call.isArgOmitted(i);
@@ -122,12 +130,22 @@ QString checkUserCallArgs(const UserFunctionDecl& decl,
                     .arg(decl.name).arg(i + 1);
         } else if (formal.typeKnown && isKnown(formal.type) && isKnown(actual->valueType())
                    && formal.type != actual->valueType()
+                   && !(formal.target == UserParamTarget::Argf && actual->valueType() == OperandType::Int)
                    && !(legacyCompatibility && formal.type == OperandType::Str)) {
             if (actual->valueType() == OperandType::Str)
                 return QCoreApplication::translate("ParseDiagnostics", "函数 %1 第 %2 个实参需要%3，实得字符串（不能从字符串转换为整数）")
                     .arg(decl.name).arg(i + 1).arg(QString::fromUtf8(operandTypeName(formal.type)));
             return QCoreApplication::translate("ParseDiagnostics", "函数 %1 第 %2 个实参类型不正确，需要%3")
                 .arg(decl.name).arg(i + 1).arg(QString::fromUtf8(operandTypeName(formal.type)));
+        }
+    }
+    if (variadicFloat) {
+        for (int i = decl.variadicIndex; i < arguments.size(); ++i) {
+            const auto& actual = arguments.at(i);
+            if (actual && !call.isArgOmitted(i) && isKnown(actual->valueType())
+                && !isNumeric(actual->valueType()))
+                return QCoreApplication::translate("ParseDiagnostics", "函数 %1 第 %2 个实参类型不正确，需要浮点数")
+                    .arg(decl.name).arg(i + 1);
         }
     }
     return {};

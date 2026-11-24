@@ -140,38 +140,8 @@ void foldInitializers(VariableDecl& decl, const QStringList& sources, const Vari
 // 行是否是「变量声明指令」，以及它的作用域关键字（`#DIM(S) GLOBAL X` 的
 // GLOBAL 写在变量名之前，与 `#GLOBAL(S)` 指令是两种写法）。
 // **唯一**的指令 -> 语义映射：registerDeclarationText 用它决定类型/作用域。
-struct SharpDirective {
-    bool isDeclaration = false;
-    bool isStr = false;
-    bool isFloat = false;
-    bool isGlobal = false;
-    bool isPrivate = false;
-};
-
-SharpDirective classifySharpDirective(const QString& directive) {
-    SharpDirective out;
-    if (directive == QLatin1String("DIM")) {
-        // 默认：函数内私有 / 文件级全局
-        out.isDeclaration = true;
-    } else if (directive == QLatin1String("DIMS")) {
-        out.isDeclaration = true;
-        out.isStr = true;
-    } else if (directive == QLatin1String("DIMF")) {
-        out.isDeclaration = true;
-        out.isFloat = true;
-    } else if (directive == QLatin1String("GLOBAL")) {
-        out.isDeclaration = true;
-        out.isGlobal = true;
-    } else if (directive == QLatin1String("GLOBALS")) {
-        out.isDeclaration = true;
-        out.isGlobal = true;
-        out.isStr = true;
-    } else if (directive == QLatin1String("PRIVATE")) {
-        out.isDeclaration = true;
-        out.isGlobal = true;
-        out.isPrivate = true;
-    }
-    return out;
+bool isDeclaration(SharpKeyword keyword) {
+    return keyword == SharpKeyword::Dim || keyword == SharpKeyword::Global || keyword == SharpKeyword::Private;
 }
 
 // 段身份：声明只在**函数段内**才是私有的：头文件 / 文件头段 / 函数外的 # 行
@@ -218,13 +188,10 @@ Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
         }
         if (t.startsWith(QLatin1Char('#'))) {
             out.segmentStartOfLine.append(segmentStart);
-            QString s = t.mid(1);
-            int k = 0;
-            while (k < s.size() && !s.at(k).isSpace()) ++k;
-            const QString directive = s.left(k).toUpper();
-            const bool unknownDimDirective =
-                !classifySharpDirective(directive).isDeclaration
-                && directive.startsWith(QLatin1String("DIM"));
+            const auto token = tokenizeSharp(t);
+            const bool declaration = isDeclaration(token.keyword);
+            const QString directive = token.head.toString().toUpper();
+            const bool unknownDimDirective = !declaration && directive.startsWith(QLatin1String("DIM"));
             if (!isHeaderFile && !afterLabel) {
                 if (unknownDimDirective) {
                     out.unknownDimDirectives.insert(i, directive);
@@ -234,8 +201,8 @@ Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
                 }
                 continue;   // 函数声明之外：loadScript 告警并忽略
             }
-            if (!classifySharpDirective(directive).isDeclaration) {
-                // `#DIM` 族之外的 `#DIMx`（蛇版 #DIMF 等）：保留位置，
+            if (!declaration) {
+                // `#DIM` 族之外的 `#DIMx`：保留位置，
                 // 由声明登记阶段在声明行直接报告错误。
                 if (unknownDimDirective) {
                     out.unknownDimDirectives.insert(i, directive);
@@ -322,22 +289,14 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
                              const ScriptPosition& position, const QString& currentFunction,
                              const QString& scopeKey, bool isHeaderFile,
                              const QString& sourceScript, const ConstantTable* constantTable) {
-    QString s = rawLine.trimmed();
-    if (!s.startsWith(QLatin1Char('#'))) return;
-    s = s.mid(1);
-
-    int i = 0;
-    while (i < s.size() && !s.at(i).isSpace()) ++i;
-    const QString directive = s.left(i).toUpper();
-    const QString rest = StrFormParser::stripComment(s.mid(i)).trimmed();
-
-    // 指令 -> 语义：唯一映射（classifySharpDirective，扫描器也用同一份）。
-    const SharpDirective kind = classifySharpDirective(directive);
-    if (!kind.isDeclaration) return;   // 其它 # 行（#FUNCTION/#SINGLE/…）不在此处理
-    const bool isStr = kind.isStr;
-    const bool isFloat = kind.isFloat;
-    const bool isGlobal = kind.isGlobal;
-    const bool isPrivate = kind.isPrivate;
+    const auto token = tokenizeSharp(rawLine);
+    if (!isDeclaration(token.keyword)) return;
+    const QString directive = token.head.toString().toUpper();
+    const QString rest = StrFormParser::stripComment(token.arguments.toString()).trimmed();
+    const bool isStr = token.type == OperandType::Str;
+    const bool isFloat = token.type == OperandType::Float;
+    const bool isPrivate = token.keyword == SharpKeyword::Private;
+    const bool isGlobal = token.keyword == SharpKeyword::Global || isPrivate;
 
     // Skia catches the same declaration failure in two different loaders.
     // ParseSharpLine only warns in ERB. ErhLoader also fails game loading.
@@ -442,16 +401,9 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
 }
 
 QString declarationName(const QString& rawLine) {
-    QString text = rawLine.trimmed();
-    if (!text.startsWith(QLatin1Char('#'))) return {};
-    text = text.mid(1).trimmed();
-    int headEnd = 0;
-    while (headEnd < text.size() && !text.at(headEnd).isSpace()) ++headEnd;
-    const QString directive = text.left(headEnd).toUpper();
-    if (directive != QLatin1String("DIM") && directive != QLatin1String("DIMS") && directive != QLatin1String("DIMF")
-        && directive != QLatin1String("GLOBAL") && directive != QLatin1String("GLOBALS")
-        && directive != QLatin1String("PRIVATE")) return {};
-    QString rest = StrFormParser::stripComment(text.mid(headEnd)).trimmed();
+    const auto token = tokenizeSharp(rawLine);
+    if (!isDeclaration(token.keyword)) return {};
+    QString rest = StrFormParser::stripComment(token.arguments.toString()).trimmed();
     const auto modifier = [](const QString& token) {
         return token.compare(QLatin1String("DYNAMIC"), Qt::CaseInsensitive) == 0
             || token.compare(QLatin1String("STATIC"), Qt::CaseInsensitive) == 0

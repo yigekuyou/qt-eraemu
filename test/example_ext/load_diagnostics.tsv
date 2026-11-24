@@ -28,9 +28,6 @@ file	line	col	level	message	kind	expect
 15_LOAD_DIAGNOSTICS.ERB	334	0	warn	意外的行连接终止符 '}'	doc-required	tutorial/erb-format-extension.md:36-56：孤立的 `}` 同样报「意外的行连接终止符」；真实目录 DLC/AI对话补丁/人设.erb:90
 15_LOAD_DIAGNOSTICS.ERB	340	0	warn	意外的行连接终止符 '}'	doc-required	同上（`{ E15_C5 = 5` 与 `}` 都不独占一行）
 15_LOAD_DIAGNOSTICS.ERB	345	1	warn	INPUT 参数过多（最多 2 个，实得 4） (INPUT 0, 1, 1, 1)	false-positive	蛇版 SP_INPUT_ArgumentBuilder：argumentTypeArray = [Integer x4] ⇒ INPUT 4 参合法，不该报
-15_LOAD_DIAGNOSTICS.ERB	354	1	error	无法解析的标识符"LOCALF"（未定义标识符；该行已失效）	false-positive	同上（`LOCALF = 0.0`）：tutorial/values-types.md:326 的内建 Float 一次元配列，C# 无需声明
-15_LOAD_DIAGNOSTICS.ERB	355	1	error	无法解析的标识符"LOCALF"（未定义标识符；该行已失效）	false-positive	同上（`LOCALF += 1.5`）
-15_LOAD_DIAGNOSTICS.ERB	356	1	error	无法解析的标识符"LOCALF"（未定义标识符；该行已失效）	false-positive	同上（`TOINT(LOCALF)` 读内建局部浮点数组）
 15_LOAD_DIAGNOSTICS.ERB	377	1	error	@E15_FIX_ONE_ARG 参数过多（最多 1 个，实得 2）	false-positive	Reference/CALL.md:63 + Process.CalledFunction.cs:222-270：实参多于形参总数应静默丢弃；真实目录 fromEN/Addition/lib/DATEPICKER.ERB:56 `MONTH_TEXT '= GET_MONTH(ACTIVE_MONTH, 1)`
 15_LOAD_DIAGNOSTICS.ERB	378	1	error	@E15_FIX_ZERO_ARG 参数过多（最多 0 个，实得 1）	false-positive	同上；真实目录 Nitori/M_KOJO_K51_everyday_commmands.ERB:64 @K51_EGG_SPECIAL_EVENT 零形参被给 1 个实参（CALL 命令形）
 15_LOAD_DIAGNOSTICS.ERB	386	1	warn	= 参数过少（需要至少 2 个，实得 1） (E15_S9 = ,)	undetermined	未确认条件：C# SP_SET_ArgumentBuilder 对 string 目标走 AnalyseFormattedString(allowEmpty) ⇒ `S = ,` 是清空 / 字面 "," / 空数组，文档无页面、无蛇版实跑；按未知条件记录，不当 bug 也不当该报；真实目录 MAP_NODE_TO_XML.ERB:142 `ARG_CW = ,`

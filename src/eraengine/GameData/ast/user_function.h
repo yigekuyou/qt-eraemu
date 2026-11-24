@@ -50,6 +50,7 @@ class FunctionNode;
 enum class UserParamTarget : quint8 {
     Arg,       // ARG[:k]   —— 整数局部槽
     Args,      // ARGS[:k]  —— 字符串局部槽
+    Argf,      // ARGF[:k]  —— 浮点局部槽
     LocalVar,  // 函数私有变量（#DIM/#DIMS 声明）
     Unknown,   // 无法归类
 };
@@ -57,13 +58,13 @@ enum class UserParamTarget : quint8 {
 struct UserParamDecl {
     QString         name;           // 标签里的原始写法（用于显示/诊断）
     UserParamTarget target = UserParamTarget::Unknown;
-    int             index = 0;      // ARG:/ARGS: 的下标；LocalVar 时=位置
+    int             index = 0;      // ARG:/ARGS:/ARGF: 的下标；LocalVar 时=位置
     QString         varName;        // LocalVar 时的变量名（`NAME:0` -> NAME）
     // Emuera 允许形参写成数组元素：`@F(A:0, A:1)` —— 实参直接写进该元素
     int             fixedIndex = -1;      // >=0 = 固定下标（元素形参）
     QList<int>      fixedIndices;         // 多维形式（`A:0:1`）
-    OperandType     type = OperandType::Unknown;   // Int/Str（LocalVar 由变量表回填）
-    // 类型是否来自真实声明（ARG/ARGS 恒为 true；私有变量要有 #DIM/#DIMS 才算）。
+    OperandType     type = OperandType::Unknown;   // LocalVar 由变量表回填
+    // 类型是否来自真实声明（ARG/ARGS/ARGF 恒为 true；私有变量需要声明）。
     // 只有 typeKnown 的形参才参与「式中调用」的强类型校验 —— 未声明的名字
     // 无法定类型，强行按 Int 校验会把真实游戏误报成错误。
     bool            typeKnown = false;
@@ -74,6 +75,7 @@ struct UserParamDecl {
     bool            hasDefault = false;
     qint64          defaultInt = 0;
     QString         defaultStr;
+    double          defaultFloat = 0.0;
 
     [[nodiscard]] bool isString() const { return type == OperandType::Str; }
 };
@@ -93,6 +95,7 @@ struct UserFunctionDecl {
     int          variadicIndex = -1;   // 最后一个 VARIADIC 形参的位置
     int          maxArgIndex = -1;     // C# ArgLength：ARG:n 的最大 n
     int          maxArgsIndex = -1;    // C# ArgsLength：ARGS:n 的最大 n
+    int          maxArgFloatIndex = -1; // Highest declared ARGF index
 
     // #FUNCTION / #FUNCTIONS —— 是否可作表达式函数 + 返回类型
     bool         isMethod = false;
@@ -108,9 +111,10 @@ struct UserFunctionDecl {
     bool         isLater = false;
     bool         isOnly = false;
 
-    // #LOCALSIZE / #LOCALSSIZE
+    // #LOCALSIZE / #LOCALSSIZE / #LOCALFSIZE
     int          localSize = 0;
     int          localsSize = 0;
+    int          localFloatSize = 0;
 
     [[nodiscard]] bool isValid() const { return labelLine >= 0; }
     [[nodiscard]] int  paramCount() const { return params.size(); }
@@ -120,6 +124,7 @@ struct UserFunctionDecl {
 // 把一个标签形参名归类到绑定目标（对齐 C# ErbLoader.parseLabel 的变量解析）：
 //   "ARG" / "ARG:2" -> Arg(0) / Arg(2)
 //   "ARGS" / "ARGS:1" -> Args(0) / Args(1)
+//   "ARGF" / "ARGF:1" -> Argf(0) / Argf(1)
 //   其它 -> LocalVar（名字原样保留，类型由变量表回填）
 [[nodiscard]] UserParamDecl classifyUserParam(const QString& rawName);
 

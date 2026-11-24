@@ -93,6 +93,10 @@ note right of VariableStorage
   CHARADATA counts allocated arena cells across materialized character blocks.
   allocatedSlots is internal diagnostics only, never script-visible.
   arraySize uses shapeOf or the explicit LOCAL/ARG frame size; missing shapes return 0.
+  LOCALF and ARGF store doubles in the active call frame. VARSIZE reads
+  their frame lengths. #LOCALFSIZE overrides the default LOCALF length.
+  Returning restores the caller's arrays. RESETDATA clears both active and
+  suspended float values while preserving the frame lengths.
   VARSIZE and arrayLengths reject unknown variable tokens before any shape query.
   REF aliases validate the resolved target before writing RESULT or querying lengths.
   Token identity includes private/global declarations, user CHARADATA and builtins;

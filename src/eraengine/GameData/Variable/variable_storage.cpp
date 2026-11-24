@@ -17,6 +17,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "variable_storage.h"
+#include "ast/word.h"
 #include "Config/config_loader.h"
 #include "extension_save_adapter.h"
 #include <cstring>
@@ -65,6 +66,7 @@ bool checkedShapeStrides(const QList<int>& lengths, QList<int>& strides)
 VariableStorage::VariableStorage(QObject *parent)
 		: QObject(parent)
 {
+		initializeFloatFrame();
 		// Initialize system variable containers
 		m_day.fill(0, 1000);
 		m_money.fill(0, 1000);
@@ -674,6 +676,9 @@ void VariableStorage::clearForReload()
     std::swap(m_argIntVars, defaults.m_argIntVars);
     std::swap(m_localStrVars, defaults.m_localStrVars);
     std::swap(m_argStrVars, defaults.m_argStrVars);
+    std::swap(m_localFloatVars, defaults.m_localFloatVars);
+    std::swap(m_argFloatVars, defaults.m_argFloatVars);
+    ++m_floatResetGeneration;
     std::swap(m_localAliases, defaults.m_localAliases);
     std::swap(m_day, defaults.m_day);
     std::swap(m_money, defaults.m_money);
@@ -728,6 +733,7 @@ bool VariableStorage::loadVariableSizesFromText(const QString& text, const QStri
 				return false;
 		}
 		applyVariableSizes();
+		initializeFloatFrame();
 		qDebug() << "[var] VariableSize 加载:" << label;
 		return true;
 }
@@ -833,7 +839,9 @@ bool VariableStorage::isDeclaredVariable(const QString& name, eravar::ScopeId sc
         return (m_saveVariableTable
                 && (m_saveVariableTable->find(targetName, targetScope)
                     || m_saveVariableTable->findCharaData(targetName)))
-            || sysvar::systemVariableTypeDyn(targetName.toStdString()) != OperandType::Unknown;
+            || (sysvar::systemVariableTypeDyn(targetName.toStdString()) != OperandType::Unknown
+                && (!sysvar::containsName(sysvar::kFrameFloatNames, targetName.toStdString())
+                    || m_variableConfig.getSize1D(eraUpperKey(targetName)) > 0));
 }
 
 VariableStorage::ArrayShape VariableStorage::shapeOf(const QString& name,
@@ -920,6 +928,10 @@ VariableStorage::ArrayShape VariableStorage::declaredShapeOfKey(const QString& s
 
 VariableStorage::ArrayShape VariableStorage::shapeOfKey(const QString& storageKey) const
 {
+        if (storageKey == QLatin1String("LOCALF"))
+            return {{int(m_localFloatVars.size())}, m_localFloatVars.size()};
+        if (storageKey == QLatin1String("ARGF"))
+            return {{int(m_argFloatVars.size())}, m_argFloatVars.size()};
         if (const auto it = m_compiledSlots.constFind(storageKey); it != m_compiledSlots.constEnd())
             return it->shape;
         // 形状**只**来自装载期事实：声明 -> VariableConfig（唯一一份回落顺序在
@@ -963,6 +975,8 @@ int VariableStorage::allocatedSlots(const QString& key) const
 		if (key == QLatin1String("LOCALS")) return m_localStrVars.size();
 		if (key == QLatin1String("ARG")) return m_argIntVars.size();
 		if (key == QLatin1String("ARGS")) return m_argStrVars.size();
+		if (key == QLatin1String("LOCALF")) return m_localFloatVars.size();
+		if (key == QLatin1String("ARGF")) return m_argFloatVars.size();
 		if (auto it = m_strSlots.constFind(key); it != m_strSlots.constEnd()) return int(it->size());
 		if (auto it = m_intSlots.constFind(key); it != m_intSlots.constEnd()) return int(it->size());
 		// CHARADATA：容器事实 = arena 里**已分配**的槽位数（写过的角色块之和），
@@ -1089,10 +1103,11 @@ VariableStorage::VariableAccess VariableStorage::resolveVariableAccess(
     if (parameter) return {Kind::Param, {}};
     if (functionLocal)
         return d->isCharaData ? VariableAccess{Kind::Chara, {}} : declaredAccess();
-    if (upper == QLatin1String("LOCAL")) return {Kind::LocalSlot, {}};
-    if (upper == QLatin1String("ARG")) return {Kind::ArgSlot, {}};
-    if (upper == QLatin1String("LOCALS")) return {Kind::LocalStr, {}};
-    if (upper == QLatin1String("ARGS")) return {Kind::ArgStr, {}};
+    const auto slot = tokenizeSlot(upper);
+    if (slot.keyword == SlotKeyword::Local)
+        return {slot.type == OperandType::Str ? Kind::LocalStr : Kind::LocalSlot, {}};
+    if (slot.keyword == SlotKeyword::Arg)
+        return {slot.type == OperandType::Str ? Kind::ArgStr : Kind::ArgSlot, {}};
     static const QSet<QString> pseudo = {
         "RAND", "RANDDATA", "LINECOUNT", "EMUERA_VERSION", "__INT_MAX__", "__INT_MIN__",
         "GAMEBASE", "RESULTS", "SAVEDATA_TEXT", "LASTLOAD_NO", "LASTLOAD_VERSION", "LASTLOAD_TEXT"
@@ -1148,6 +1163,8 @@ void VariableStorage::installPrivateScopeTable(
     QSet<QString> keys = sysvar::systemStorageNames();
     keys.insert(QStringLiteral("LOCALS"));
     keys.insert(QStringLiteral("ARGS"));
+    keys.insert(QStringLiteral("LOCALF"));
+    keys.insert(QStringLiteral("ARGF"));
     for (const auto& names : std::as_const(m_privateNames))
         for (const QString& key : names) keys.insert(key);
     if (m_saveVariableTable) {
@@ -1424,6 +1441,16 @@ VariableStorage::ResolvedSlot VariableStorage::resolveSlot(
         else
             slot.strings = {cells.constData(), size_t(cells.size())};
     };
+    if (slot.elementType == OperandType::Float &&
+        (key == QLatin1String("LOCALF") || key == QLatin1String("ARGF"))) {
+        const bool local = key == QLatin1String("LOCALF");
+        slot.access = {local ? VariableNode::AccessKind::LocalSlot : VariableNode::AccessKind::ArgSlot, {}};
+        const auto& cells = local ? m_localFloatVars : m_argFloatVars;
+        slot.shape = {{int(cells.size())}, cells.size()};
+        slot.offset = indices.size() <= 1 ? indices.value(0) : -1;
+        bind(cells);
+        return slot;
+    }
     if (type == OperandType::Str) {
         slot.string = resolveStrLocus(key, indices, scope, StrKeyState::ResolvedKey);
         const auto& l = slot.string;
@@ -1619,6 +1646,8 @@ double VariableStorage::readFloat(const ResolvedSlot& slot) const
     if (slot.requestedType != OperandType::Float || slot.elementType != OperandType::Float) return 0.0;
     if (slot.access.kind == VariableNode::AccessKind::Param) return parameter(slot.parameterName).toDouble();
     if (slot.offset >= 0 && slot.offset < qint64(slot.floats.size())) return slot.floats[size_t(slot.offset)];
+    if (slot.access.kind == VariableNode::AccessKind::LocalSlot || slot.access.kind == VariableNode::AccessKind::ArgSlot)
+        throw std::runtime_error("Float frame variable index out of range");
     return 0.0;
 }
 
@@ -1627,6 +1656,12 @@ bool VariableStorage::writeFloat(const ResolvedSlot& slot, double value)
     if (slot.requestedType != OperandType::Float || slot.elementType != OperandType::Float) return false;
     if (slot.access.kind == VariableNode::AccessKind::Param) {
         setParameter(slot.parameterName, value);
+        return true;
+    }
+    if (slot.access.kind == VariableNode::AccessKind::LocalSlot || slot.access.kind == VariableNode::AccessKind::ArgSlot) {
+        auto& cells = slot.access.kind == VariableNode::AccessKind::LocalSlot ? m_localFloatVars : m_argFloatVars;
+        if (slot.offset < 0 || slot.offset >= cells.size()) return false;
+        cells[qsizetype(slot.offset)] = value;
         return true;
     }
     const auto& locus = slot.integer;
@@ -2399,6 +2434,9 @@ void VariableStorage::resetForNewGame()
 		m_argIntVars.fill(0);
 		m_localStrVars.fill(FlatStringValue{});
 		m_argStrVars.fill(FlatStringValue{});
+		m_localFloatVars.fill(0.0);
+		m_argFloatVars.fill(0.0);
+		++m_floatResetGeneration;
 		m_parameters.clear();
 		const auto restore = [](auto& map, const auto& saved) {
 			for (auto it = saved.constBegin(); it != saved.constEnd(); ++it) map.insert(it.key(), it.value());
@@ -2623,6 +2661,25 @@ QString VariableStorage::getLocalStr(int index) const
 				return m_localStrVars.at(index).text;
 		}
 		return QString();
+}
+
+void VariableStorage::initializeFloatFrame(int localFloatSize, qint64 argFloatSize)
+{
+    const int localDefault = m_variableConfig.getSize1D(QStringLiteral("LOCALF"));
+    const int argDefault = m_variableConfig.getSize1D(QStringLiteral("ARGF"));
+    const qint64 localLength = localDefault > 0 ? (localFloatSize > 0 ? localFloatSize : localDefault) : 0;
+    const qint64 argLength = argDefault > 0 ? qMax<qint64>(argDefault, argFloatSize) : 0;
+    if (localLength > kMaxMultiDimElements || argLength > kMaxMultiDimElements)
+        throw std::runtime_error("LOCALF/ARGF frame size exceeds the element limit");
+    m_localFloatVars = QList<double>(qsizetype(localLength), 0.0);
+    m_argFloatVars = QList<double>(qsizetype(argLength), 0.0);
+}
+
+bool VariableStorage::setArgFloat(int index, double value)
+{
+    if (index < 0 || index >= m_argFloatVars.size()) return false;
+    m_argFloatVars[index] = value;
+    return true;
 }
 
 // ---- 函数实参 ARG / ARGS（与 LOCAL / LOCALS 分离，见头文件说明）----

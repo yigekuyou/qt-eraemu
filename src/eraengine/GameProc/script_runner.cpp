@@ -108,6 +108,29 @@ bool hasStringDefault(const UserParamDecl& p) {
     return p.hasDefault && p.type == OperandType::Str;
 }
 
+void initializeFloatFrame(VariableStorage& storage, const UserFunctionDecl* decl, int variadicCount = 0)
+{
+    qint64 argSize = decl ? qint64(decl->maxArgFloatIndex) + 1 : 0;
+    if (decl && decl->variadicIndex >= 0 && decl->variadicIndex < decl->paramCount()) {
+        const auto& param = decl->params.at(decl->variadicIndex);
+        if (param.target == UserParamTarget::Argf)
+            argSize = qMax(argSize, qint64(param.index) + variadicCount);
+    }
+    storage.initializeFloatFrame(decl ? decl->localFloatSize : 0, argSize);
+}
+
+void bindArgFloat(VariableStorage& storage, const UserParamDecl& param, const QVariant& value)
+{
+    double number = param.hasDefault ? param.defaultFloat : 0.0;
+    if (value.isValid()) {
+        bool ok = false;
+        number = value.toDouble(&ok);
+        if (!ok || isStringValue(value)) throw std::runtime_error("ARGF requires a numeric argument");
+    }
+    if (!storage.setArgFloat(param.index, number))
+        throw std::runtime_error("ARGF argument index out of range");
+}
+
 // TRY 缺目标在 C# 中静默跳过；这里保留可定位的有限观测，避免 O(n^2)
 // 初始化循环淹没日志。计数器是进程级的，因此多个 ScriptRunner 也共享 30 行上限。
 struct TryFailureDiagnostics {
@@ -508,8 +531,7 @@ void ScriptRunner::enterCall(const QString& function, const QString& scopeKey,
                            m_variadicArgumentCount,
                            function, m_table->currentScript(),
                            m_table->currentLine()});
-    // QHash::value() 会先默认构造再拷贝（LocalContext 带 4 个容器成员）——
-    // 每个 CALL 都白付一次分配，改 constFind。
+    // Only the legacy integer and string slots are retained per function.
     const auto lit = m_functionLocals.constFind(scope);
     if (lit == m_functionLocals.constEnd()) {
         m_storage->setLocalContext(VariableStorage::LocalContext{});
@@ -520,11 +542,20 @@ void ScriptRunner::enterCall(const QString& function, const QString& scopeKey,
         m_storage->setLocalContext(locals);
     }
     if (decl && decl->localSize > 0) m_storage->ensureLocalSize(decl->localSize);
+    initializeFloatFrame(*m_storage, decl, variadicArgumentCount);
     m_storage->setPrivateScope(scope, m_storage->privateScopeTableInstalled()
         ? QStringList{} : m_table->variableTable().localNamesOfRef(scopeKey));
     m_variadicArgumentCount = variadicArgumentCount;
     m_lastScopeId = scope;   // 与 stepOnce 的缓存 guard 同步
     m_currentScopeId = scope;    // 求值入口的显式作用域
+}
+
+void ScriptRunner::rememberFunctionLocals(eravar::ScopeId scope)
+{
+    auto locals = m_storage->localContext();
+    locals.floats.clear();
+    locals.argFloats.clear();
+    m_functionLocals.insert(scope, std::move(locals));
 }
 
 bool ScriptRunner::returnFromCall() {
@@ -536,7 +567,7 @@ bool ScriptRunner::returnFromCall() {
             && m_callContexts.last().depth == m_table->depth() - 1) {
             const auto context = m_callContexts.takeLast();
             if (context.dynamicScope) m_storage->leaveDynamicPrivateScope(context.scope);
-            m_functionLocals.insert(context.scope, m_storage->localContext());
+            rememberFunctionLocals(context.scope);
             m_storage->setLocalContext(context.locals);
             m_lastScopeId = eravar::kInvalidScope; m_currentScopeId = eravar::kGlobalScope;   // 上下文被恢复 -> 强制重算私有作用域
             m_variadicArgumentCount = context.previousVariadicArgumentCount;
@@ -549,7 +580,7 @@ bool ScriptRunner::returnFromCall() {
     if (!m_callContexts.isEmpty() && m_callContexts.last().depth == m_table->depth()) {
         const auto context = m_callContexts.takeLast();
         if (context.dynamicScope) m_storage->leaveDynamicPrivateScope(context.scope);
-        m_functionLocals.insert(context.scope, m_storage->localContext());
+        rememberFunctionLocals(context.scope);
         m_storage->setLocalContext(context.locals);
         m_lastScopeId = eravar::kInvalidScope; m_currentScopeId = eravar::kGlobalScope;   // 上下文被恢复 -> 强制重算私有作用域
         m_variadicArgumentCount = context.previousVariadicArgumentCount;
@@ -691,6 +722,11 @@ bool ScriptRunner::stepOnce() {
     const quint64 errorEpochBefore = m_errorEpoch;
     ExecState r = ExecState::Continue;
     try {
+        // System calls and direct script entries reach the label without enterCall().
+        if (line.kind == LineKind::FunctionLabel && m_table->jumpedToCurrent()
+            && (m_callContexts.isEmpty()
+            || m_callContexts.last().depth != m_table->depth() - 1))
+            initializeFloatFrame(*m_storage, m_table->userFunction(line.labelName));
         r = executeLine(line, sd);
     } catch (const std::exception& error) {
         // 对齐 C# DoScript 的 CodeEE 出口：TRY 只捕获「目标不存在」，其余运行期
@@ -1437,8 +1473,8 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     case RunnerInstruction::TRYCALLFORMF:
     case RunnerInstruction::CALLF:
     case RunnerInstruction::CALLFORMF: {
-        const bool isTry = name.startsWith(QLatin1String("TRY"));
-        const bool isForm = name.endsWith(QLatin1String("FORMF"));
+        const bool isTry = line.instructionToken.prefix != InstructionPrefix::None;
+        const bool isForm = line.instructionToken.has(InstructionSuffix::Form);
         QString funcName = line.arguments.isEmpty() ? QString() : line.arguments.first().raw;
         if (isForm && !line.arguments.isEmpty() && line.arguments.first().ast) {
             funcName = stringText(getEvaluator().evaluate(*line.arguments.first().ast, m_storage, baseData(), m_currentScopeId));
@@ -1523,7 +1559,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     case RunnerInstruction::RETURNF: {
         m_lastReturnValue = QVariant::fromValue<qint64>(0);
         ExpressionEvaluator* ev = &getEvaluator();
-        if (name == QLatin1String("RETURNF")) {
+        if (line.instructionToken.has(InstructionSuffix::Method)) {
             if (!line.arguments.isEmpty()) {
                 const Operand& op = line.arguments.first();
                 m_lastReturnValue = op.isString ? QVariant(op.raw)
@@ -2761,7 +2797,7 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
     const eravar::ScopeId scope = info ? info->scopeId : eravar::kGlobalScope;
     const int variadicCount = info && info->variadicIndex >= 0
         ? qMax(0, evaluated.size() - 1 - info->variadicIndex) : 0;
-    if (m_testBindBeforeEnter) {
+    if (m_testBindBeforeEnter && (!info || info->maxArgFloatIndex < 0)) {
         // 测试专用（默认关）：私有初值 + 实参绑定都在**进入被调帧之前**完成。
         // applyPrivateDefault 与绑定都吃显式段身份，不读「谁是当前帧」；若这条
         // 路径红，说明某处又退回了隐式作用域。
@@ -3079,6 +3115,9 @@ void ScriptRunner::bindArguments(const UserFunctionDecl* info, eravar::ScopeId b
     const auto bindOne = [this, &references, bindScope](const UserParamDecl* p, int position,
                                 bool argIsString, const QString& strValue, qint64 intValue, const QVariant& snapshot = {}) {
         switch (p ? p->target : UserParamTarget::Unknown) {
+        case UserParamTarget::Argf:
+            bindArgFloat(*m_storage, *p, snapshot);
+            break;
         case UserParamTarget::Arg:
             m_storage->setArgInt(p->index, intValue);
             // ARG:0 也可以写成裸 ARG（求值器已知），同时登记别名便于形参名解析
@@ -3155,7 +3194,7 @@ void ScriptRunner::bindArguments(const UserFunctionDecl* info, eravar::ScopeId b
         // array passed by REF must survive binding unchanged; evaluating its
         // bare name as an integer turns the reference into an invalid value.
         if (!param || !param->isReference) {
-            if (!a.isString) {
+            if (!a.isString && (!param || param->target != UserParamTarget::Argf)) {
                 // doCallLine 已在调用者上下文求值；没有 AST 的 transport 数值
                 // 是值而非原始表达式，包含 long.MinValue 时不能再按字面量解析。
                 bool transported = false;
@@ -3169,6 +3208,7 @@ void ScriptRunner::bindArguments(const UserFunctionDecl* info, eravar::ScopeId b
     if (!info) return;
     for (int position = supplied; position < info->params.size(); ++position) {
         const UserParamDecl& param = info->params.at(position);
+        if (param.target == UserParamTarget::Argf && position == info->variadicIndex) continue;
         if (param.hasDefault) {
             const bool stringDefault = hasStringDefault(param);
             const QString& text = param.defaultStr;
@@ -3179,6 +3219,9 @@ void ScriptRunner::bindArguments(const UserFunctionDecl* info, eravar::ScopeId b
         // 零值；不写回的话形参名会解析到同名的**全局**变量 —— eraTW 的
         // PARAM_DEF 组测试里 A 读到了系统变量 A:0 的残值）
         switch (param.target) {
+        case UserParamTarget::Argf:
+            bindArgFloat(*m_storage, param, {});
+            break;
         case UserParamTarget::Arg:
             m_storage->setArgInt(param.index, 0);
             m_storage->setLocalAlias(param.name, param.index);
@@ -3273,6 +3316,9 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
         const bool stringDefault = hasStringDefault(param);
         const QString& text = param.defaultStr;
         switch (param.target) {
+        case UserParamTarget::Argf:
+            bindArgFloat(*m_storage, param, {});
+            break;
         case UserParamTarget::Arg:
             m_storage->setArgInt(param.index, param.defaultInt);
             m_storage->setLocalAlias(param.name, param.index);
@@ -3344,6 +3390,9 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
             }
         }
         switch (param ? param->target : UserParamTarget::Unknown) {
+        case UserParamTarget::Argf:
+            bindArgFloat(*m_storage, *param, v);
+            break;
         case UserParamTarget::Arg:
             m_storage->setArgInt(param->index, omitted ? 0 : v.toLongLong());
             m_storage->setLocalAlias(param->name, param->index);
@@ -3398,12 +3447,16 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
         // 引用形参没有「缺省值绑定」这回事：它必须指向实参的存储键，
         // 登记成标量形参只会把之后的写入吞掉（同上）。
         if (param.isReference) continue;
+        if (param.target == UserParamTarget::Argf && position == info->variadicIndex) continue;
         if (param.hasDefault) {
             bindDefault(param, position);
             continue;
         }
         // 省略且无缺省值：按类型绑 0 / 空串（同 bindArguments 的省略语义）
         switch (param.target) {
+        case UserParamTarget::Argf:
+            bindArgFloat(*m_storage, param, {});
+            break;
         case UserParamTarget::Arg:
             m_storage->setArgInt(param.index, 0);
             m_storage->setLocalAlias(param.name, param.index);

@@ -29,6 +29,7 @@
 #include "ast/expression_lexer.h"
 #include "ast/expression_parser.h"
 #include "ast/function_types.h"
+#include "ast/index_bounds.h"
 #include "ast/system_variables.h"
 #include "ast/strform_parser.h"
 #include "ast/print_template.h"
@@ -841,6 +842,9 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
                     if (p.hasDefault) {
                         bool ok = false;
                         p.defaultInt = defaultValue.toLongLong(&ok);
+                        if (p.target == UserParamTarget::Argf) {
+                            p.defaultFloat = ok ? double(p.defaultInt) : defaultValue.toDouble();
+                        }
                         if (!ok) {
                             p.defaultStr = defaultValue;
                             if (p.defaultStr.size() >= 2 && p.defaultStr.startsWith(QLatin1Char('"'))
@@ -852,6 +856,8 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
                         && p.index > decl.maxArgIndex) decl.maxArgIndex = p.index;
                     if (p.target == UserParamTarget::Args
                         && p.index > decl.maxArgsIndex) decl.maxArgsIndex = p.index;
+                    if (p.target == UserParamTarget::Argf)
+                        decl.maxArgFloatIndex = qMax(decl.maxArgFloatIndex, p.index);
                     decl.params.append(p);
                 }
 
@@ -865,22 +871,48 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
                 // 不被当作用户函数（%MOA_K28()% 报「FORM插值类型错误」、调用恒返回 0）。
                 for (int j = i + 1; j < lines.size()
                      && (lines.at(j).kind == LineKind::Preprocessor || lines.at(j).kind == LineKind::Null); ++j) {
-                    const QString dir = lines.at(j).raw.trimmed().toUpper();
-                    if (const auto type = loadpass::methodDirectiveType(dir); isKnown(type)) {
-                        if (!decl.isMethod || type != OperandType::Int) decl.returnType = type;
+                    const auto token = tokenizeSharp(lines.at(j).raw);
+                    switch (token.keyword) {
+                    case SharpKeyword::Function:
+                        if (!decl.isMethod || token.type != OperandType::Int) decl.returnType = token.type;
                         decl.isMethod = true;
-                    } else if (dir.startsWith("#SINGLE")) {
-                        decl.isSingle = true;
-                    } else if (dir.startsWith("#PRI")) {
-                        decl.isPri = true;
-                    } else if (dir.startsWith("#LATER")) {
-                        decl.isLater = true;
-                    } else if (dir.startsWith("#ONLY")) {
-                        decl.isOnly = true;
-                    } else if (dir.startsWith("#LOCALSSIZE")) {
-                        decl.localsSize = dir.mid(11).trimmed().toInt();
-                    } else if (dir.startsWith("#LOCALSIZE")) {
-                        decl.localSize = dir.mid(10).trimmed().toInt();
+                        break;
+                    case SharpKeyword::Single: decl.isSingle = true; break;
+                    case SharpKeyword::Pri: decl.isPri = true; break;
+                    case SharpKeyword::Later: decl.isLater = true; break;
+                    case SharpKeyword::Only: decl.isOnly = true; break;
+                    case SharpKeyword::Local: {
+                        if (token.suffix != InstructionSuffix::Size) break;
+                        const qsizetype comment = token.arguments.indexOf(u';');
+                        const QStringView payload = token.arguments.first(
+                            comment < 0 ? token.arguments.size() : comment).trimmed();
+                        if (token.type == OperandType::Float) {
+                            const auto expression = expressionAstInScope(payload.toString(), decl.scopeKey, true);
+                            if (expression && expression->valueType() == OperandType::Int
+                                && indexbounds::isConstantIndexExpression(*expression, [this, &decl](const QString& name) -> std::optional<qint64> {
+                                    qint64 value = 0;
+                                    if (m_variables.constInt(name, value, decl.scopeKey)) return value;
+                                    return std::nullopt;
+                                })) {
+                                QVariant size;
+                                if (expression->kind() == NodeKind::Literal) {
+                                    size = static_cast<const LiteralNode&>(*expression).intValue();
+                                } else if (m_variableStorage) {
+                                    ExpressionEvaluator evaluator;
+                                    size = evaluator.evaluate(*expression, m_variableStorage, nullptr, decl.scopeId);
+                                }
+                                const qint64 count = size.toLongLong();
+                                if (count > 0 && count <= erasave::kMaxVariableElements)
+                                    decl.localFloatSize = int(count);
+                            }
+                        } else if (token.type == OperandType::Str) {
+                            decl.localsSize = payload.toInt();
+                        } else {
+                            decl.localSize = payload.toInt();
+                        }
+                        break;
+                    }
+                    default: break;
                     }
                 }
 

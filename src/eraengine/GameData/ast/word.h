@@ -20,6 +20,9 @@
 
 #include <QString>
 #include <QList>
+#include <QStringView>
+#include <utility>
+#include "operand_type.h"
 
 // ---------------------------------------------------------------------------
 // Word / WordCollection —— 词法 token 模型
@@ -44,26 +47,129 @@ enum class WordKind {
 };
 
 // Compound command head. The source spelling stays available separately.
-enum class InstructionKeyword : quint8 { Other, Print, TimedInput, Call, Jump, Goto };
-enum class InstructionPrefix : quint8 { None, Debug, Try, TryCatch };
-enum class InstructionSuffix : quint16 {
+enum class InstructionKeyword : quint32 {
+    Other, Print, TimedInput, Call, Jump, Goto, Func, Return, Data, DrawLine,
+    Str, StrLen, Put, EncodeToUni, Var, Substring, StrFind, CharAt,
+};
+enum class InstructionPrefix : quint32 { None, Debug, Try, TryCatch };
+enum class InstructionSuffix : quint32 {
+    None = 0,
     NoFocus = 1 << 0, PrintSingle = 1 << 1, PrintPlain = 1 << 2,
     Form = 1 << 3, String = 1 << 4, Values = 1 << 5,
     PadLeft = 1 << 6, PadRight = 1 << 7, Kana = 1 << 8, DefaultColor = 1 << 9,
     ContinueLine = 1 << 10, Newline = 1 << 11, WaitInput = 1 << 12,
     Method = 1 << 13, StringTarget = 1 << 14, Event = 1 << 15,
+    Unicode = 1 << 16, Size = 1 << 17,
 };
 
 struct InstructionToken {
-    InstructionKeyword keyword = InstructionKeyword::Other;
-    InstructionPrefix prefix = InstructionPrefix::None;
-    quint16 suffixes = 0;
+    InstructionKeyword keyword : 6;
+    InstructionPrefix prefix : 2;
+    quint32 suffixes : 24;
 
-    void add(InstructionSuffix suffix) { suffixes |= static_cast<quint16>(suffix); }
+    constexpr InstructionToken()
+        : keyword(InstructionKeyword::Other), prefix(InstructionPrefix::None), suffixes(0) {}
+
+    void add(InstructionSuffix suffix) { suffixes |= static_cast<quint32>(suffix); }
     bool has(InstructionSuffix suffix) const {
-        return (suffixes & static_cast<quint16>(suffix)) != 0;
+        return (suffixes & static_cast<quint32>(suffix)) != 0;
+    }
+    bool isFormCallTarget() const { return keyword == InstructionKeyword::Func || has(InstructionSuffix::Form); }
+};
+static_assert(sizeof(InstructionToken) == sizeof(quint32));
+
+// Known typed families share the S/F spelling rules. A type suffix is only
+// interpreted after the caller has recognized a base keyword.
+[[nodiscard]] inline OperandType operandSuffixType(QStringView suffix) {
+    if (suffix.isEmpty()) return OperandType::Int;
+    if (suffix.size() == 1) {
+        const QChar code = suffix.front().toUpper();
+        if (code == u'S') return OperandType::Str;
+        if (code == u'F') return OperandType::Float;
+    }
+    return OperandType::Unknown;
+}
+
+struct TypedWordToken {
+    QLatin1StringView base;
+    OperandType type;
+
+    [[nodiscard]] QString spelling() const {
+        QString name = base.toString();
+        if (type == OperandType::Float) name += u'F';
+        else if (type == OperandType::Str) name += u'S';
+        return name;
     }
 };
+
+enum class SlotKeyword { Other, Local, Arg, Result };
+struct SlotToken {
+    SlotKeyword keyword = SlotKeyword::Other;
+    OperandType type = OperandType::Unknown;
+};
+
+[[nodiscard]] inline SlotToken tokenizeSlot(QStringView name) {
+    for (const auto& [base, keyword] : {
+             std::pair{QLatin1String("LOCAL"), SlotKeyword::Local},
+             std::pair{QLatin1String("ARG"), SlotKeyword::Arg},
+             std::pair{QLatin1String("RESULT"), SlotKeyword::Result}}) {
+        if (!name.startsWith(base, Qt::CaseInsensitive)) continue;
+        const OperandType type = operandSuffixType(name.sliced(base.size()));
+        if (isKnown(type)) return {keyword, type};
+    }
+    return {};
+}
+
+// Sharp directives combine a declaration keyword with the operand type (S/F).
+// Keep the source head and its length for diagnostics and extracting the payload.
+enum class SharpKeyword { Other, Dim, Function, Local, Global, Private, Single, Pri, Later, Only };
+struct SharpToken {
+    SharpKeyword keyword = SharpKeyword::Other;
+    InstructionSuffix suffix = InstructionSuffix::None;
+    OperandType type = OperandType::Unknown;
+    QStringView head;
+    QStringView arguments;
+};
+
+[[nodiscard]] inline SharpToken tokenizeSharp(QStringView text) {
+    text = text.trimmed();
+    if (!text.startsWith(u'#')) return {};
+    text = text.sliced(1);
+    qsizetype end = 0;
+    while (end < text.size() && !text[end].isSpace() && text[end] != u';') ++end;
+    SharpToken token;
+    token.head = text.first(end);
+    token.arguments = text.sliced(end).trimmed();
+    const auto equals = [](QStringView a, QLatin1StringView b) {
+        return a.compare(b, Qt::CaseInsensitive) == 0;
+    };
+    for (const auto& [base, keyword] : {
+             std::pair{QLatin1String("DIM"), SharpKeyword::Dim},
+             std::pair{QLatin1String("FUNCTION"), SharpKeyword::Function},
+             std::pair{QLatin1String("LOCAL"), SharpKeyword::Local},
+             std::pair{QLatin1String("GLOBAL"), SharpKeyword::Global}}) {
+        if (!token.head.startsWith(base, Qt::CaseInsensitive)) continue;
+        QStringView suffix = token.head.sliced(base.size());
+        if (keyword == SharpKeyword::Local) {
+            if (!suffix.endsWith(QLatin1String("SIZE"), Qt::CaseInsensitive)) continue;
+            suffix = suffix.chopped(4);
+        }
+        const OperandType type = operandSuffixType(suffix);
+        if (!isKnown(type) || (keyword == SharpKeyword::Global && type == OperandType::Float)) continue;
+        token.keyword = keyword;
+        token.type = type;
+        if (keyword == SharpKeyword::Local) token.suffix = InstructionSuffix::Size;
+        return token;
+    }
+    if (equals(token.head, QLatin1String("PRIVATE"))) {
+        token.keyword = SharpKeyword::Private;
+        token.type = OperandType::Int;
+    } else if (equals(token.head, QLatin1String("SINGLE"))) token.keyword = SharpKeyword::Single;
+    else if (equals(token.head, QLatin1String("PRI"))) token.keyword = SharpKeyword::Pri;
+    else if (equals(token.head, QLatin1String("LATER"))) token.keyword = SharpKeyword::Later;
+    else if (equals(token.head, QLatin1String("ONLY"))) token.keyword = SharpKeyword::Only;
+    return token;
+}
 
 struct Word {
     WordKind kind = WordKind::Term;

@@ -262,6 +262,63 @@ InstructionToken AstBuilder::tokenizeInstruction(QStringView name) {
     }
     token = {};
 
+    static constexpr std::pair<QLatin1StringView, InstructionKeyword> unicodeBases[] = {
+        {QLatin1String("SUBSTRING"), InstructionKeyword::Substring},
+        {QLatin1String("STRFIND"), InstructionKeyword::StrFind},
+        {QLatin1String("CHARAT"), InstructionKeyword::CharAt},
+    };
+    for (const auto& [base, keyword] : unicodeBases) {
+        QStringView tail = name;
+        if (!strip(tail, base)) continue;
+        if (strip(tail, QLatin1String("U"))) token.add(Suffix::Unicode);
+        else if (keyword == InstructionKeyword::CharAt) return {};
+        if (!tail.isEmpty()) return {};
+        token.keyword = keyword;
+        return token;
+    }
+    QStringView size = name;
+    if (strip(size, QLatin1String("VAR")) && size == QLatin1String("SIZE")) {
+        token.keyword = InstructionKeyword::Var;
+        token.add(Suffix::Size);
+        return token;
+    }
+
+    // FORM, S, U and F have family-specific meaning and order.
+    // STRLEN follows STRFIND and precedes STR to respect their shared prefix.
+    static constexpr std::pair<QLatin1StringView, InstructionKeyword> formBases[] = {
+        {QLatin1String("STRLEN"), InstructionKeyword::StrLen},
+        {QLatin1String("RETURN"), InstructionKeyword::Return},
+        {QLatin1String("DATA"), InstructionKeyword::Data},
+        {QLatin1String("DRAWLINE"), InstructionKeyword::DrawLine},
+        {QLatin1String("PUT"), InstructionKeyword::Put},
+        {QLatin1String("STR"), InstructionKeyword::Str},
+    };
+    for (const auto& [base, keyword] : formBases) {
+        QStringView tail = name;
+        if (!strip(tail, base)) continue;
+        if (strip(tail, QLatin1String("FORM"))) token.add(Suffix::Form);
+        else if (keyword == InstructionKeyword::StrLen) {
+            if (strip(tail, QLatin1String("S"))) token.add(Suffix::String);
+        } else if (keyword == InstructionKeyword::Return && strip(tail, QLatin1String("F"))) {
+            token.add(Suffix::Method);
+        } else {
+            return {};
+        }
+        if (keyword == InstructionKeyword::StrLen && strip(tail, QLatin1String("U")))
+            token.add(Suffix::Unicode);
+        if (!tail.isEmpty()) return {};
+        token.keyword = keyword;
+        return token;
+    }
+    if (name == QLatin1String("FUNC")) {
+        token.keyword = InstructionKeyword::Func;
+        return token;
+    }
+    if (name == QLatin1String("ENCODETOUNI")) {
+        token.keyword = InstructionKeyword::EncodeToUni;
+        return token;
+    }
+
     // NF is the outermost suffix and is shared by PRINT and timed input.
     if (name.endsWith(QLatin1String("NF"))) {
         token.add(Suffix::NoFocus);
@@ -413,7 +470,17 @@ bool AstBuilder::isExactInstructionName(const QString& upperName) {
     // 会先被 splitAssignment 判成赋值语句，永远到不了扩展语句分派。
     if (s_extensionStatements.contains(upperName)) return true;
     if (findInstructionSpec(upperName.toStdString())) return true;      // 指令规范表
-    if (tokenizeInstruction(upperName).keyword != InstructionKeyword::Other) return true;
+    const auto token = tokenizeInstruction(upperName);
+    switch (token.keyword) {
+    case InstructionKeyword::Other: case InstructionKeyword::Str:
+    case InstructionKeyword::Substring: case InstructionKeyword::StrFind: case InstructionKeyword::CharAt:
+        break;
+    case InstructionKeyword::StrLen:
+        if (token.has(InstructionSuffix::Form)) return true;
+        break;
+    default:
+        return true;
+    }
     if (htmlPrintInfo(upperName).mode != HtmlPrintMode::NotHtml) return true;
     if (upperName == QLatin1String("PRINTDATA")
         || upperName == QLatin1String("PRINTDATAL")
@@ -508,14 +575,6 @@ bool AstBuilder::isBareVariableLhs(const QString& lhs) {
         if (depth == 0 && (c.isSpace() || c == QLatin1Char(','))) return false;
     }
     return true;
-}
-
-bool AstBuilder::isStrFormInstruction(const QString& upperName) {
-    // 对齐 C#：这些指令的操作数是 StrForm（文本 + {expr}/%expr%）
-    if (classifyPrintArg(upperName) == PrintArgMode::FormStr) return true;
-    return upperName == QLatin1String("DRAWLINEFORM")
-        || upperName == QLatin1String("PRINTPLAINFORM")
-        || upperName == QLatin1String("STRFORM");
 }
 
 // ---------------------------------------------------------------------------
@@ -1085,7 +1144,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         // 既触发参数数目双重告警、又丢掉对变量的赋值。
         && line.functionName != QLatin1String("POWER")
         && line.functionName != QLatin1String("ENCODETOUNI")
-        && line.functionName != QLatin1String("VARSIZE")
+        && !line.instructionToken.has(InstructionSuffix::Size)
         // SAVENOS / PRINTCPERLINE 例外：语句形式是 SP_GETINT「<数值变量>」——
         // 把配置值（Config.SaveDataNos / PrintCPerLine）**写进该变量**，与 0 参
         // 式中函数同名不同形。归约成 `SAVENOS()` 会报「参数过多」，并且丢掉赋值。
@@ -1093,14 +1152,14 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         && line.functionName != QLatin1String("SAVENOS")
         && line.functionName != QLatin1String("PRINTCPERLINE")) {
         const QString callText = trimmed.mid(first.text.length()).trimmed();
-        // 实参形态声明外置：核心的 PUTFORM/STRLENFORM* 由 function_types.h 的
-        // kCoreFormArgFunctions 声明，扩展的由 ExtensionAstAdapter::declareFormArg()
+        // 核心的 PUTFORM/STRLENFORM* 由复合 token 声明，扩展的由 ExtensionAstAdapter::declareFormArg()
         // 声明。这些函数的实参是**格式化串**（文本 + {…}/%…%），
         // 不是表达式 —— 按表达式归约会失败（eraTW @SAVEINFO 的
         // `PUTFORM {DAY,3,RIGHT}日目 %GET_MAPNAME(…)%` 被静默跳过、概要丢失）。
         // 对齐 C# FormArgument：整行按 StrForm 解析，语义在执行期由专用分支处理。
         // 本文件零函数名 —— 声明由核心表或扩展适配器注入。
-        if (!callText.isEmpty() && isFormArgFunction(line.functionName)) {
+        if (!callText.isEmpty() && (isCoreFormArg(line.instructionToken)
+                                    || s_formArgFunctions.contains(line.functionName))) {
             Operand form(callText);
             if (resolve) form.ast = parseForm(callText, resolve);
             line.arguments.append(form);
@@ -1146,7 +1205,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
 
     // C# ENCODETOUNI statement uses FORM_STR_NULLABLE, unlike its expression
     // function. Quotes and commas are literal FORM text; an empty argument is valid.
-    if (line.functionName == QLatin1String("ENCODETOUNI")) {
+    if (line.instructionToken.keyword == InstructionKeyword::EncodeToUni) {
         const QString text = trimmed.mid(first.text.length()).trimmed();
         Operand form(text);
         if (resolve) form.ast = parseForm(text, resolve);
@@ -1217,8 +1276,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         Operand target(funcName);
         // FUNC uses SP_CALLFORM too: every list target, including a static
         // name, is a FORM AST. The execution side only evaluates this AST.
-        if ((line.functionName.contains(QLatin1String("FORM"))
-             || line.functionName == QLatin1String("FUNC")) && resolve) {
+        if (line.instructionToken.isFormCallTarget() && resolve) {
             target.ast = parseForm(funcName, resolve);
         }
         line.arguments.append(target);
@@ -1292,7 +1350,8 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     }
 
     // RETURNF takes one complete expression.
-    if (line.functionName == QLatin1String("RETURNF")) {
+    if (line.instructionToken.keyword == InstructionKeyword::Return
+        && line.instructionToken.has(InstructionSuffix::Method)) {
         const QString expr = trimmed.mid(first.text.length()).trimmed();
         if (!expr.isEmpty()) {
             Operand operand(expr);
@@ -1463,7 +1522,10 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     }
 
     // 格式化串指令：整行操作数按 StrForm 解析（文本 + {expr}/%expr%）
-    if (isStrFormInstruction(line.functionName)) {
+    if (line.instructionToken.has(InstructionSuffix::Form)
+        && (line.instructionToken.keyword == InstructionKeyword::DrawLine
+            || line.instructionToken.keyword == InstructionKeyword::Return
+            || line.instructionToken.keyword == InstructionKeyword::Data)) {
         const QString rest = trimmed.mid(first.text.length()).trimmed();
         if (!rest.isEmpty()) {
             Operand operand(rest);

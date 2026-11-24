@@ -278,7 +278,7 @@ void ArgumentParser::build(LogicalLine& line) {
     if (arg.typeOk && (arg.kind == ArgKind::Call || arg.kind == ArgKind::CallForm || arg.kind == ArgKind::CallF)) {
         for (int i = 0; i < ops.size(); ++i) {
             // Static target labels are identities, not evaluated operands.
-            if (i == 0 && !upper.contains("FORM")) continue;
+            if (i == 0 && !line.instructionToken.isFormCallTarget()) continue;
             // 省略实参位（`F(, x)`）没有表达式，但它不是错误。
             if (ops[i].omitted) continue;
             if (!ops[i].ast) {

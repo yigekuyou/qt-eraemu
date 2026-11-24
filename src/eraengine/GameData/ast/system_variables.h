@@ -104,6 +104,8 @@ inline constexpr std::string_view kStringNames[] = {
     "EMUERA_VERSION", "LASTLOAD_TEXT",
 };
 
+inline constexpr std::array<std::string_view, 2> kFrameFloatNames{"LOCALF", "ARGF"};
+
 [[nodiscard]] constexpr bool containsName(const auto& table, std::string_view name) noexcept {
     for (std::string_view n : table) {
         if (n.size() != name.size()) continue;
@@ -121,6 +123,7 @@ inline constexpr std::string_view kStringNames[] = {
 
 // 系统变量元数据（大小写不敏感）；未知返回 dimension=-1。
 [[nodiscard]] constexpr SystemVariableMetadata systemVariableMetadata(std::string_view name) noexcept {
+    if (containsName(kFrameFloatNames, name)) return {OperandType::Float, 1, false, false};
     const auto has = [name](const auto& table) {
         for (std::string_view n : table) {
             if (n.size() != name.size()) continue;
@@ -163,6 +166,7 @@ inline constexpr std::string_view kStringNames[] = {
 
 // 系统变量类型（大小写不敏感）；未知返回 OperandType::Unknown
 [[nodiscard]] constexpr OperandType systemVariableType(std::string_view name) noexcept {
+    if (containsName(kFrameFloatNames, name)) return OperandType::Float;
     if (containsName(kIntegerNames, name)) return OperandType::Int;
     if (containsName(kStringNames, name))  return OperandType::Str;
     return OperandType::Unknown;

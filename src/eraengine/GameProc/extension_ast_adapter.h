@@ -49,7 +49,7 @@ public:
 
     // 实参是 StrForm（文本 + {…}/%…%）的函数
     // 注：PUTFORM / STRLENFORM / STRLENFORMU 是**核心**函数，形态声明已回归
-    // 核心表（function_types.h 的 kCoreFormArgFunctions），不经本方法。
+    // 复合指令 token，不经本方法。
     void declareFormArg(const QString& name);
 
     // 式中函数的形态（返回类型 + 实参个数区间）—— 注入运行期扩展函数表

@@ -64,7 +64,9 @@ bool VariableConfig::loadFromText(const QString& text)
             parts.removeLast();
         if (parts.size() < 2) continue;
 
-        const QString name = parts[0].trimmed();
+        QString name = parts[0].trimmed();
+        const bool frameFloat = sysvar::containsName(sysvar::kFrameFloatNames, name.toStdString());
+        if (frameFloat) name = name.toUpper();
         const auto metadata = sysvar::systemVariableMetadata(name.toStdString());
         // Native rank is a declaration fact, not a count of CSV columns.
         // Unknown/fork names retain the existing field-count compatibility.
@@ -86,6 +88,8 @@ bool VariableConfig::loadFromText(const QString& text)
         // A malformed required integer must not erase an earlier valid size
         // or count as an explicit declaration for main/name reconciliation.
         if (!valid) continue;
+        if (frameFloat && sizes.first() != -1 && (sizes.first() < 1 || sizes.first() > 1000000))
+            continue;
 
         VariableSizeInfo info;
         if (dimensions == 3) {
@@ -186,6 +190,9 @@ bool VariableConfig::loadFromText(const QString& text)
 
 void VariableConfig::loadDefaults()
 {
+    // Skia ConstantData initializes Float array lengths to 10.
+    variableSizes[QStringLiteral("LOCALF")].size1D = 10;
+    variableSizes[QStringLiteral("ARGF")].size1D = 10;
     // Load default sizes from VariableSize.csv structure
     // These match what's in eraTW/CSV/VariableSize.csv
     

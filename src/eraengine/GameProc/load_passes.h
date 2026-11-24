@@ -121,7 +121,6 @@ void bindExpressionFunctions(const LoadContext& ctx, ExpressionNode& ast);
 // Finalized script lines and dynamic commands share semantic validation.
 void validateLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagnostics& diagnostics);
 
-OperandType methodDirectiveType(const QString& upperDirective);
 
 // 用户 @label 在式子调用里的返回类型；Unknown = 交给内置函数解析。
 OperandType userCallReturnType(const QHash<QString, UserFunctionInfo>& functions,

@@ -550,7 +550,10 @@ void checkStaticValuesInScript(const ParseIrView& view, const ScriptData& data,
     const auto systemElementSizes = [&](const QString& upper, int elementDim,
                                         bool characterData) {
         QVector<int> sizes;
-        if (!config || isNameTable(upper) || elementDim <= 0) return sizes;
+        // LOCALF may have a #LOCALFSIZE override and ARGF may grow to fit the
+        // signature or VARIADIC arguments. Only the running frame owns that size.
+        if (!config || isNameTable(upper) || elementDim <= 0
+            || sysvar::containsName(sysvar::kFrameFloatNames, upper.toStdString())) return sizes;
         if (characterData || elementDim == 1) {
             // 角色变量的 VariableSize 条目就是每角色的元素数（对齐运行期
             // execution_engine 的 arraySize 口径）
@@ -606,7 +609,7 @@ void checkStaticValuesInScript(const ParseIrView& view, const ScriptData& data,
             if (node.kind() != NodeKind::Variable) return;
             // VARSIZE 只消费数组身份（语言规定其下标被忽略，见 finalizeValidation
             // 的同款豁免）—— 下标形态（含字符串）不参与运行期求值，不判。
-            if (line.functionName == QLatin1String("VARSIZE")) return;
+            if (line.instructionToken.has(InstructionSuffix::Size)) return;
             const auto& var = static_cast<const VariableNode&>(node);
             const int n = var.indices().size();
             if (n <= 0 || n > 3) return;

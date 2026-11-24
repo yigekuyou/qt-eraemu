@@ -313,13 +313,6 @@ const QSet<QString>* paramNamesOf(const QHash<QString, QSet<QString>>& paramName
 }
 
 
-OperandType methodDirectiveType(const QString& upperDirective) {
-    if (upperDirective.startsWith(QLatin1String("#FUNCTIONS"))) return OperandType::Str;
-    if (upperDirective.startsWith(QLatin1String("#FUNCTIONF"))) return OperandType::Float;
-    if (upperDirective.startsWith(QLatin1String("#FUNCTION"))) return OperandType::Int;
-    return OperandType::Unknown;
-}
-
 // 用户函数在**表达式调用**里的返回类型；返回 Unknown 表示「按内置函数解析」。
 //
 // 对齐 C# IdentifierDictionary.GetFunctionMethod（装配顺序**无关**：标签表全局唯一，
@@ -496,6 +489,9 @@ void resolveUserFunctionTypes(LoadContext& ctx) {
                 break;
             case UserParamTarget::Args:
                 p.type = OperandType::Str;
+                break;
+            case UserParamTarget::Argf:
+                p.type = OperandType::Float;
                 break;
             case UserParamTarget::LocalVar: {
                 // 形参所属私有变量的声明按**段身份**查（与运行期 bindArguments
@@ -1496,7 +1492,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
             if (skipTargetOperand && operandIndex == 0) continue;
             // VARSIZE consumes only array identity; its indices (including
             // out-of-range constants) are ignored by the language command.
-            if (line.functionName == QLatin1String("VARSIZE") && operand.ast
+            if (line.instructionToken.has(InstructionSuffix::Size) && operand.ast
                 && operand.ast->kind() == NodeKind::Variable) continue;
             validate(operand.ast, !varSlotArgs);
         }

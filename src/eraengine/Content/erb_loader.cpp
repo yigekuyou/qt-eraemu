@@ -591,8 +591,9 @@ ErbLoader::FunctionTypes ErbLoader::scanFunctionTypes(const ErbPreprocessed& lin
             const QString dir = lines.textAt(j).trimmed();
             if (dir.isEmpty() || dir.startsWith(QLatin1Char(';'))) continue;
             if (!dir.startsWith(QLatin1Char('#'))) break;
-            const auto type = loadpass::methodDirectiveType(dir.toUpper());
-            if (isKnown(type) && (!isKnown(returnType) || type != OperandType::Int)) returnType = type;
+            const auto token = tokenizeSharp(dir);
+            if (token.keyword == SharpKeyword::Function && (!isKnown(returnType) || token.type != OperandType::Int))
+                returnType = token.type;
         }
         if (isKnown(returnType) && !types.contains(label)) types.insert(label, returnType);
     }

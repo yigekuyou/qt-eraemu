@@ -591,7 +591,11 @@ QList<int> ExpressionEvaluator::resolveIndices(const VariableNode& node, Variabl
     const auto& indices = node.indices();
     out.reserve(indices.size());
     for (int i = 0; i < indices.size(); ++i) {
-        out.append(static_cast<int>(resolveIndex(node, i, storage, gameBaseData, scope)));
+        const qint64 index = resolveIndex(node, i, storage, gameBaseData, scope);
+        if (node.valueType() == OperandType::Float &&
+            (index < std::numeric_limits<int>::min() || index > std::numeric_limits<int>::max()))
+            throw std::runtime_error("Floating-point array index out of range");
+        out.append(static_cast<int>(index));
     }
     return out;
 }

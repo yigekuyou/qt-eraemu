@@ -218,12 +218,12 @@ public:
     // 该函数的实参是否为 StrForm（扩展声明 ∪ 核心表自己的声明）
     [[nodiscard]] static bool isFormArgFunction(const QString& upperName) {
         return s_formArgFunctions.contains(upperName)
-            || isCoreFormArgFunction(upperName.toStdString());
+            || isCoreFormArg(tokenizeInstruction(upperName));
     }
 
 private:
     // 实参形态 = StrForm 的**扩展**函数名（ExtensionAstAdapter::declareFormArg 注入）；
-    // 核心的 PUTFORM/STRLENFORM* 不走这里，见 function_types.h 的 kCoreFormArgFunctions。
+    // 核心的 PUTFORM/STRLENFORM* 不走这里，由复合 token 描述。
     inline static QSet<QString> s_formArgFunctions;
     // 扩展语句名（ExtensionRegistry::reg 注入；解析期警告豁免用）
     inline static QSet<QString> s_extensionStatements;
@@ -254,7 +254,10 @@ private:
     static PrintArgMode classifyPrintArg(const QString& upperName);
 
     // 指令的操作数是否为格式化串（StrForm）：整行按文本 + {expr}/%expr% 解析。
-    static bool isStrFormInstruction(const QString& upperName);
+    static bool isCoreFormArg(InstructionToken token) {
+        return token.has(InstructionSuffix::Form)
+            && (token.keyword == InstructionKeyword::Put || token.keyword == InstructionKeyword::StrLen);
+    }
 };
 
 #endif // AST_AST_BUILDER_H

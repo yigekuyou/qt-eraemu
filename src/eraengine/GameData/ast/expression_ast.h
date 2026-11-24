@@ -175,7 +175,7 @@ public:
         Dynamic = 0,                          // 真正未知（未声明但带系统元数据的名字等）
         GlobalInt1, GlobalInt2, GlobalInt3,   // 用户全局/私有数组（含未声明名）
         GlobalStr1, GlobalStr2, GlobalStr3,
-        LocalSlot, ArgSlot,                   // LOCAL / ARG 整型槽位
+        LocalSlot, ArgSlot,                   // Numeric frame slots: LOCAL/ARG and LOCALF/ARGF
         LocalStr, ArgStr,                     // LOCALS / ARGS 字符串槽位
         // ---- 以下 5 类「封闭集合」：装载期就能判定**类别**，只是「取哪个槽/
         //      哪个角色号/哪个绑定」是运行期的事。它们**不使用 accessKey**

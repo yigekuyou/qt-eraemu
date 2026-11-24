@@ -17,6 +17,7 @@
  */
 #include <QVariant>
 #include "expression_parser.h"
+#include "word.h"
 #include "operator_table.h"
 #include "function_types.h"
 #include "system_variables.h"
@@ -285,8 +286,8 @@ QSharedPointer<ExpressionNode> ExpressionParser::parseVariable() {
     const QString name = token.value();
     if (name.compare(QLatin1String("TO"), Qt::CaseInsensitive) == 0
         || name.compare(QLatin1String("IS"), Qt::CaseInsensitive) == 0) return nullptr;
-    OperandType varType = name.compare(QLatin1String("RESULTF"), Qt::CaseInsensitive) == 0
-        ? OperandType::Float : OperandType::Int;
+    const auto slot = tokenizeSlot(name);
+    OperandType varType = isKnown(slot.type) ? slot.type : OperandType::Int;
     if (name.startsWith(QLatin1Char('$'))) {
         varType = OperandType::Str;
     } else {

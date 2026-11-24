@@ -1540,6 +1540,33 @@ static bool mapDictionarySlotOrder() {
     return passed;
 }
 
+static bool compoundSuffixTokens() {
+    using Keyword = InstructionKeyword;
+    using Suffix = InstructionSuffix;
+    const auto local = tokenizeSharp(u"#localfsize 6 * 2");
+    const auto size = AstBuilder::tokenizeInstruction(u"VARSIZE");
+    const auto form = AstBuilder::tokenizeInstruction(u"STRFORM");
+    const auto formLen = AstBuilder::tokenizeInstruction(u"STRLENFORMU");
+    const auto strLen = AstBuilder::tokenizeInstruction(u"STRLENSU");
+    const auto substring = AstBuilder::tokenizeInstruction(u"SUBSTRINGU");
+    const auto find = AstBuilder::tokenizeInstruction(u"STRFINDU");
+    const auto charAt = AstBuilder::tokenizeInstruction(u"CHARATU");
+    const bool ok = local.keyword == SharpKeyword::Local && local.type == OperandType::Float
+        && local.suffix == Suffix::Size && local.arguments == u"6 * 2"
+        && size.keyword == Keyword::Var && size.has(Suffix::Size)
+        && form.keyword == Keyword::Str && form.has(Suffix::Form)
+        && formLen.keyword == Keyword::StrLen && formLen.has(Suffix::Form) && formLen.has(Suffix::Unicode)
+        && strLen.keyword == Keyword::StrLen && strLen.has(Suffix::String) && strLen.has(Suffix::Unicode)
+        && substring.keyword == Keyword::Substring && substring.has(Suffix::Unicode)
+        && find.keyword == Keyword::StrFind && find.has(Suffix::Unicode)
+        && charAt.keyword == Keyword::CharAt && charAt.has(Suffix::Unicode)
+        && tokenizeSharp(u"#LOCALSIZEF 12").keyword == SharpKeyword::Other
+        && AstBuilder::tokenizeInstruction(u"STRLENUFORM").keyword == Keyword::Other
+        && AstBuilder::tokenizeInstruction(u"VARSIZEOF").keyword == Keyword::Other;
+    if (!ok) qCritical() << "[FAIL] compound SIZE/FORM/U tokens";
+    return ok;
+}
+
 static bool skInputAndAnimeTimer() {
     using Suffix = InstructionSuffix;
     const auto debug = AstBuilder::tokenizeInstruction(u"DEBUGPRINTFORMLNF");
@@ -1836,6 +1863,7 @@ int run_extension_roundtrip(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     const QStringList args = app.arguments();
     if (args.size() == 1) {
+        if (!compoundSuffixTokens()) return 34;
         if (!skStringCalls()) return 33;
         if (!skGetMethF()) return 32;
         if (!skInputAndAnimeTimer()) return 31;

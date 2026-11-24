@@ -115,6 +115,15 @@ enum class RunnerInstruction : unsigned char {
 // Classification belongs to loading, never to instruction execution.
 [[nodiscard]] inline RunnerInstruction classifyRunnerInstruction(const QString& name, InstructionToken token = {}) {
     if (token.has(InstructionSuffix::StringTarget)) return RunnerInstruction::StringCall;
+    if (token.keyword == InstructionKeyword::Return) {
+        if (token.has(InstructionSuffix::Form)) return RunnerInstruction::RETURNFORM;
+        if (token.has(InstructionSuffix::Method)) return RunnerInstruction::RETURNF;
+    }
+    if (token.keyword == InstructionKeyword::Call && token.has(InstructionSuffix::Method)) {
+        if (token.prefix == InstructionPrefix::Try)
+            return token.has(InstructionSuffix::Form) ? RunnerInstruction::TRYCALLFORMF : RunnerInstruction::TRYCALLF;
+        return token.has(InstructionSuffix::Form) ? RunnerInstruction::CALLFORMF : RunnerInstruction::CALLF;
+    }
     struct Entry { std::u16string_view name; RunnerInstruction instruction; };
     static constexpr auto entries = std::to_array<Entry>({
         {u"THROW", RunnerInstruction::THROW},
@@ -160,13 +169,7 @@ enum class RunnerInstruction : unsigned char {
         {u"GOTOLIST", RunnerInstruction::GOTOLIST},
         {u"FUNC", RunnerInstruction::FUNC},
         {u"ENDFUNC", RunnerInstruction::ENDFUNC},
-        {u"TRYCALLF", RunnerInstruction::TRYCALLF},
-        {u"TRYCALLFORMF", RunnerInstruction::TRYCALLFORMF},
-        {u"CALLF", RunnerInstruction::CALLF},
-        {u"CALLFORMF", RunnerInstruction::CALLFORMF},
-        {u"RETURNFORM", RunnerInstruction::RETURNFORM},
         {u"RETURN", RunnerInstruction::RETURN},
-        {u"RETURNF", RunnerInstruction::RETURNF},
         {u"SWAP", RunnerInstruction::SWAP},
         {u"SWAPVAR", RunnerInstruction::SWAPVAR},
         {u"ARRAYCOPY", RunnerInstruction::ARRAYCOPY},

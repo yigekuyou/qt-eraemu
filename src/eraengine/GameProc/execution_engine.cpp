@@ -1176,8 +1176,9 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     //   SUBSTRING VERSION, RESULT - 3, 3
     // 后一种形式由 AST 保留为普通指令，必须在执行阶段把结果写回
     // RESULT / RESULTS；否则 TITLE.ERB 的版本号会退化成 0.0。
-    if (name == "STRLENS" || name == "STRLENSU" || name == "SUBSTRING"
-        || name == "SUBSTRINGU") {
+    const auto token = line.instructionToken;
+    const bool stringLength = token.keyword == InstructionKeyword::StrLen && token.has(InstructionSuffix::String);
+    if (stringLength || token.keyword == InstructionKeyword::Substring) {
         // perf：实参解析（扫空白 / split / trimmed / expressionAst 查表）只在
         // 首次执行做一次，缓存进 LogicalLine::strArgs —— eraTW 地图逐字符时
         // 这几条指令一次绘制执行上万次，重复解析是最大热点。行内容装载后不可变。
@@ -1189,7 +1190,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         }
         const QVariant value = getEvaluator().evaluate(*line.arguments.first().ast,
                                                         m_storage, m_gameBaseData, m_activeScope);
-        if (name == QLatin1String("STRLENS") || name == QLatin1String("STRLENSU")) {
+        if (stringLength) {
             if (m_storage) m_storage->setSystemVariable(QStringLiteral("RESULT"), 0,
                                                           value.toLongLong());
         } else if (m_storage) {
@@ -1198,7 +1199,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         return true;
     }
 
-    if (name == QLatin1String("VARSIZE")) {
+    if (token.keyword == InstructionKeyword::Var && token.has(InstructionSuffix::Size)) {
         if (!m_storage || args.isEmpty() || !args.first().ast
             || args.first().ast->kind() != NodeKind::Variable) {
             reportError(QCoreApplication::translate("ExecutionWarnings", "VARSIZE 的参数必须是装载期变量节点"));
@@ -2008,7 +2009,7 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
     //   @SAVEINFO 内可多次调用逐段拼接。实参是 StrForm（文本 + {…}/%…%），
     //   装载期已按 StrForm 解析（见 AstBuilder 内建分支）；未能归约时按原文兜底
     //   （概要信息不应丢）。
-    if (upper == QLatin1String("PUTFORM")) {
+    if (line.instructionToken.keyword == InstructionKeyword::Put) {
         QString text;
         if (!line.arguments.isEmpty() && line.arguments.first().ast) {
             ExpressionEvaluator& ev = getEvaluator();
@@ -2071,7 +2072,8 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
     //     STRLENFORMU -> UTF-16 **码元数**
     //   eraTW `STRLENFORM %ForagePlaceName(SpotID)%`（MAP_MANAGE.ERB:466）以语句
     //   形式出现，此前整行被「函数语句（实参无法归约）」跳过。
-    if (upper == QLatin1String("STRLENFORM") || upper == QLatin1String("STRLENFORMU")) {
+    if (line.instructionToken.keyword == InstructionKeyword::StrLen
+        && line.instructionToken.has(InstructionSuffix::Form)) {
         ExpressionEvaluator& ev = getEvaluator();
         QString text;
         if (!line.arguments.isEmpty()) {
@@ -2079,7 +2081,7 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
             if (a.ast) text = stringText(ev.evaluate(*a.ast, m_storage, m_gameBaseData, m_activeScope));
             else text = a.raw;
         }
-        const qint64 len = (upper == QLatin1String("STRLENFORMU"))
+        const qint64 len = line.instructionToken.has(InstructionSuffix::Unicode)
                                ? static_cast<qint64>(text.size())
                                : static_cast<qint64>(ev.langByteCount(text));
         if (m_storage) m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, len);

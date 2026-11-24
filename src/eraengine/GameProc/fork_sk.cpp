@@ -2,6 +2,7 @@
  * emuera - Skia/SK extension family implemented on the public extension ABI.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+#include "ast/word.h"
 #include "fork_sk.h"
 #include "fork_sk_audio.h"
 #include "fork_sk_csv.h"
@@ -179,7 +180,7 @@ void registerDynamicEvaluation(emuera::extension::Registrar& registrar)
             out = integer(runtime.variadicArgumentCount ? runtime.variadicArgumentCount() : 0);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("EVAL"), ValueType::Int, 1, 2,
+    registrar.registerExpression(TypedWordToken{QLatin1String("EVAL"), OperandType::Int}.spelling(), ValueType::Int, 1, 2,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const qint64 fallback = argumentCount(call) > 1 ? intArgument(call, 1) : 0;
             if (!runtime.evaluateExpression) { out = integer(fallback); return true; }
@@ -192,7 +193,7 @@ void registerDynamicEvaluation(emuera::extension::Registrar& registrar)
             out = integer(value.toLongLong());
             return true;
         });
-    registrar.registerExpression(QStringLiteral("EVALF"), ValueType::Float, 1, 2,
+    registrar.registerExpression(TypedWordToken{QLatin1String("EVAL"), OperandType::Float}.spelling(), ValueType::Float, 1, 2,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const double fallback = argumentCount(call) > 1 ? argumentAt(call, 1).value.toDouble() : 0.0;
             if (!runtime.evaluateExpression) { out = QVariant(fallback); return true; }
@@ -205,7 +206,7 @@ void registerDynamicEvaluation(emuera::extension::Registrar& registrar)
             out = QVariant(value.toDouble());
             return true;
         });
-    registrar.registerExpression(QStringLiteral("EVALS"), ValueType::Str, 1, 2,
+    registrar.registerExpression(TypedWordToken{QLatin1String("EVAL"), OperandType::Str}.spelling(), ValueType::Str, 1, 2,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString fallback = argumentCount(call) > 1 ? stringArgument(call, 1) : QString();
             if (!runtime.evaluateExpression) { out = fallback; return true; }
@@ -222,7 +223,7 @@ void registerDynamicEvaluation(emuera::extension::Registrar& registrar)
 
 void registerVariableFunctions(emuera::extension::Registrar& registrar)
 {
-    registrar.registerExpression(QStringLiteral("GETVARF"), ValueType::Float, 1, 1,
+    registrar.registerExpression(TypedWordToken{QLatin1String("GETVAR"), OperandType::Float}.spelling(), ValueType::Float, 1, 1,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString name = stringArgument(call, 0);
             if (runtime.isFloatVariable && !runtime.isFloatVariable(name))
@@ -310,7 +311,7 @@ void registerMath(emuera::extension::Registrar& registrar)
             out = ok ? QVariant(value) : QVariant(0.0);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("TOSTRF"), ValueType::Str, 1, 2,
+    registrar.registerExpression(TypedWordToken{QLatin1String("TOSTR"), OperandType::Float}.spelling(), ValueType::Str, 1, 2,
         [](const Call& call, Runtime&, QVariant& out) {
             out = formatFloat(argumentAt(call, 0).value.toDouble(),
                               argumentCount(call) == 2 ? stringArgument(call, 1) : QString());
@@ -727,7 +728,7 @@ void registerSkExtensions(emuera::extension::Registrar& registrar, ExtensionAstA
         }
     }
     registerSkGraphicsExtensions(registrar);
-    ast.declareVariable(QStringLiteral("RESULTF"), OperandType::Float);
+    ast.declareVariable(TypedWordToken{QLatin1String("RESULT"), OperandType::Float}.spelling(), OperandType::Float);
     registerSkMethodExtensions(registrar);
     registerDynamicEvaluation(registrar);
     registerVariableFunctions(registrar);

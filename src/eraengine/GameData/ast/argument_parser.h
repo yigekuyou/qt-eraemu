@@ -72,6 +72,7 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"ENDFUNC",      ArgKind::Void,          0,  0},
     {"RETURN",       ArgKind::Expressions,   0,  -1},   // INT_ANY：逗号分隔的整型表达式序列 -> RESULT:0..n
     {"RETURNF",      ArgKind::Expression,    0,  1},
+    {"RETURNFORM",   ArgKind::FormStr,       0,  1},
     {"SELECTCASE",   ArgKind::Expression,    1,  1},
     {"CASE",         ArgKind::Case,          1,  -1},
     {"CASEELSE",     ArgKind::Void,          0,  0},

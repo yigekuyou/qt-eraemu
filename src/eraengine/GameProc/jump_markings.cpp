@@ -354,7 +354,8 @@ void buildJumpMarkings(ScriptData& data) {
                         issue(StructureIssueKind::SifNextForbidden, i, nf);
                     }
                 }
-            } else if (name == QLatin1String("RETURNF")) {
+            } else if (ll.instructionToken.keyword == InstructionKeyword::Return
+                       && ll.instructionToken.has(InstructionSuffix::Method)) {
                 issue(StructureIssueKind::Returnf, i);
             }
         }

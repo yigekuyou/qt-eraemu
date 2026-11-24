@@ -344,6 +344,10 @@ public:
         bool setStringSlot(const QString& name, const QList<int>& indices,
                            const FlatStringValue& value, eravar::ScopeId scope);
 
+        // Start the two independent float arrays for a new function frame.
+        void initializeFloatFrame(int localFloatSize = 0, qint64 argFloatSize = 0);
+        [[nodiscard]] bool setArgFloat(int index, double value);
+
         struct LocalContext {
             QList<qint64> integers;
             QList<FlatStringValue> strings;
@@ -355,11 +359,14 @@ public:
             // 当前调用帧的私有作用域身份 = **段身份的 intern id**（0 = 顶层）。
             // 求值器把 scope 作为显式参数传入；这里只是帧快照的一部分。
             eravar::ScopeId privateScopeId = eravar::kGlobalScope;
+            QList<double> floats;
+            QList<double> argFloats;
+            quint64 floatResetGeneration = 0;
         };
         LocalContext localContext() const {
             return {m_localIntVars, m_localStrVars, m_argIntVars, m_argStrVars,
                     m_localAliases, m_parameters, m_references,
-                    m_privateScopeId};
+                    m_privateScopeId, m_localFloatVars, m_argFloatVars, m_floatResetGeneration};
         }
         void setLocalContext(const LocalContext& context) {
             m_localIntVars = context.integers;
@@ -370,6 +377,13 @@ public:
             m_parameters = context.parameters;
             m_references = context.references;
             m_privateScopeId = context.privateScopeId;
+            m_localFloatVars = context.floats;
+            m_argFloatVars = context.argFloats;
+            // RESETDATA must also clear values in suspended callers on restoration.
+            if (context.floatResetGeneration != m_floatResetGeneration) {
+                m_localFloatVars.fill(0.0);
+                m_argFloatVars.fill(0.0);
+            }
         }
         // 当前帧作用名的 intern id（0 = 无私有作用域）。
         [[nodiscard]] eravar::ScopeId privateScopeId() const { return m_privateScopeId; }
@@ -997,6 +1011,9 @@ private:
         // mutable：只读访问也要登记（运行期单线程求值，与其余存储容器同口径）。
         mutable QHash<quint64, quint32> m_storageKeyCache;
         mutable std::deque<QString> m_storageKeyStrings;
+		QList<double> m_localFloatVars;
+		QList<double> m_argFloatVars;
+		quint64 m_floatResetGeneration = 1;
 		QList<qint64> m_localIntVars;
 		QList<qint64> m_argIntVars;   // ARG（与 LOCAL 分离）
 		QList<FlatStringValue> m_localStrVars;

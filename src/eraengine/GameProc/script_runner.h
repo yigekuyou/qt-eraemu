@@ -185,6 +185,7 @@ private:
     void unwindCallContexts();
     bool restoreLastCallContext();
     bool returnFromCall();
+    void rememberFunctionLocals(eravar::ScopeId scope);
     void enterCall(const QString& function, const QString& scopeKey,
                    eravar::ScopeId scope, const UserFunctionDecl* decl,
                    int variadicArgumentCount = 0);

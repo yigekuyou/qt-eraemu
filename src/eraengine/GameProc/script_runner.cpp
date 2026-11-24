@@ -1459,9 +1459,15 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             advance();
             return ExecState::Continue;
         }
+        const auto resolution = resolveFunctionCall(funcName, [this](const QString& name) {
+            return m_table ? m_table->userCallReturnType(name) : OperandType::Unknown;
+        });
+        const auto* decl = resolution.isUserFunction ? m_table->userFunction(funcName) : nullptr;
+        const qsizetype supplied = qMax(qsizetype(0), line.arguments.size() - 1);
+        const qsizetype consumed = decl ? decl->consumedActualCount(supplied) : supplied;
         QList<QSharedPointer<ExpressionNode>> arguments;
         QList<int> omittedArgs;
-        for (int i = 1; i < line.arguments.size(); ++i) {
+        for (qsizetype i = 1; i < line.arguments.size() && arguments.size() < consumed; ++i) {
             const Operand& operand = line.arguments.at(i);
             if (!operand.isString && operand.raw == QLatin1String(",")) continue;
             // 省略实参位（`CALLF F(, "x", y)`）：占位但**不求值**，形参取声明缺省
@@ -1485,9 +1491,6 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         // already compiled nodes. Do not rebuild or tokenize a call string.
         FunctionNode call(funcName, arguments);
         for (int oi : omittedArgs) call.markArgOmitted(oi);
-        const auto resolution = resolveFunctionCall(funcName, [this](const QString& name) {
-            return m_table ? m_table->userCallReturnType(name) : OperandType::Unknown;
-        });
         if (resolution.isUserFunction) { call.setUserFunction(true); call.setValueType(resolution.returnType); }
         else if (resolution.isBuiltin) {
             call.setValueType(resolvedFunctionReturnType(resolution, arguments));
@@ -1904,7 +1907,8 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         // `ELSEIF RESULT == MAIN_MAP` -> 「从外面回家」，表现就是「没操作就自动返回」。
         m_waitDefault = QVariant();
         // C# SP_INPUT / SP_INPUTS_ArgumentBuilder：实参按**逗号位**归位 ——
-        // 第 1 位 = 缺省值，第 2 位 = 鼠标输入开关，第 3 位 = CanSkip（仅 INPUTS 族）。
+        // 第 1 位 = 缺省值，第 2 位 = 鼠标输入开关，第 3 位 = CanSkip。
+        // 整数族的第 4 位只在装载期检查，不求值。
         // 词法把 "," 留成独立的分隔符操作数（Operand::raw == ","），所以这里
         // 不能简单跳过逗号：`INPUTS , 1`（缺省值留空、允许鼠标）跳过逗号后
         // 会把 1 误当缺省值；按分隔符推进字段号才能还原位置。
@@ -1923,7 +1927,12 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             if (a.omitted) continue;
             if (field == 0 && !def) def = &a;
             if (field == 1 && !mouse) mouse = &a;
-            if (isStr && field == 2) canSkip = true;
+            if (field == 2) canSkip = true;
+        }
+        if (!isStr && def) {
+            qint64 value = 0;
+            if (!evalInt(def->ast, def->raw, value)) return ExecState::Error;
+            m_waitDefault = value;
         }
         // C# SpInputsArgument.Mouse / InputRequest.MouseInput：第 2 实参是
         // **鼠标输入开关**（默认 false，给了才置位）。开启后点击按钮除了提交
@@ -1933,39 +1942,33 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         m_waitMouseInput = false;
         if (mouse) {
             qint64 v = 0;
-            if (mouse->ast)
+            if (!isStr) {
+                if (!evalInt(mouse->ast, mouse->raw, v)) return ExecState::Error;
+            } else if (mouse->ast) {
                 v = getEvaluator().evaluate(*mouse->ast, m_storage, baseData(),
                                             m_currentScopeId).toLongLong();
-            else if (mouse->isString) v = mouse->raw.toLongLong();
+            } else if (mouse->isString) {
+                v = mouse->raw.toLongLong();
+            }
             m_waitMouseInput = (v != 0);
         }
-        if (def) {
-            const Operand& a0 = *def;
-            ExpressionEvaluator& ev = getEvaluator();
+        if (isStr && def) {
             // INPUTS 族使用装载期表达式，未归约为 AST 的裸文本按字面量处理。
-            // 整数族（INPUT/ONEINPUT）解析不出 AST 才是真错误。
-            if (!a0.ast && !a0.isString && !isStr) {
-                m_state->setErrorState();
-                reportError(QStringLiteral("%1 参数缺少装载期 AST：%2").arg(name, a0.raw));
-                return ExecState::Error;
-            }
-            if (isStr) {
-                m_waitDefault = a0.ast
-                    ? stringText(ev.evaluate(*a0.ast, m_storage, baseData(), m_currentScopeId))
-                    : a0.raw;
-            } else {
-                qint64 v = 0;
-                if (a0.ast) v = ev.evaluate(*a0.ast, m_storage, baseData(), m_currentScopeId).toLongLong();
-                else if (a0.isString) v = a0.raw.toLongLong();
-                m_waitDefault = v;
-            }
+            m_waitDefault = def->ast
+                ? stringText(getEvaluator().evaluate(*def->ast, m_storage, baseData(), m_currentScopeId))
+                : def->raw;
         }
         advance();                       // 指令已消费
         // Skia treats CanSkip as a presence flag, even for literal 0.
         // This is a direct result write and leaves MesSkip active.
         if (canSkip && def && m_engine && m_engine->mesSkip()) {
-            m_storage->setGlobalStr1D(QStringLiteral("RESULTS"), m_waitMouseInput ? 1 : 0,
-                                      m_waitDefault.toString(), eravar::kGlobalScope);
+            const int resultIndex = m_waitMouseInput ? 1 : 0;
+            if (isStr) {
+                m_storage->setGlobalStr1D(QStringLiteral("RESULTS"), resultIndex,
+                                          m_waitDefault.toString(), eravar::kGlobalScope);
+            } else {
+                m_storage->setResult(resultIndex, m_waitDefault.toLongLong());
+            }
             return ExecState::Continue;
         }
         // 需要输入值的等待（NeedValue）会把 SKIPLOG 跳过状态清掉
@@ -2523,15 +2526,17 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
     const bool bound = !isForm && line.staticCallBound && m_table->isBoundOrLater();
     const UserFunctionDecl* info = bound ? line.staticCallee() : m_table->userFunction(label);
     if (isTry && (bound ? !info : !m_table->hasCallableLabel(label))) return tryFail();
+    const qsizetype supplied = qMax(qsizetype(0), line.arguments.size() - 1);
+    const qsizetype consumed = info ? info->consumedActualCount(supplied) : supplied;
     QList<Operand> evaluated;
     // 与 evaluated 对齐的 transport 值（下标 0 = 调用目标名，恒无效）。
     QList<QVariant> evaluatedValues;
     QHash<QString, QString> references;
-    evaluated.reserve(line.arguments.size());
-    evaluatedValues.reserve(line.arguments.size());
+    evaluated.reserve(consumed + 1);
+    evaluatedValues.reserve(consumed + 1);
     evaluated.append(line.arguments.value(0));
     evaluatedValues.append(QVariant());
-    for (int i = 1; i < line.arguments.size(); ++i) {
+    for (qsizetype i = 1; i <= consumed; ++i) {
         const Operand source = line.arguments.at(i);
         const UserParamDecl* param = info && i - 1 < info->params.size()
                                          ? &info->params.at(i - 1) : nullptr;
@@ -2598,7 +2603,7 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
     }
     // Emuera 允许 CALL F(array) 对应 F(array:0, array:1, ...)。
     // 在绑定前按固定下标形参展开，避免数组被错误求值为单个标量。
-    if (evaluated.size() == 2 && info && !info->params.isEmpty()) {
+    if (supplied == 1 && evaluated.size() == 2 && info && !info->params.isEmpty()) {
         const auto actual = line.arguments.value(1).ast;
         QString actualName = actual && actual->kind() == NodeKind::Variable
             ? static_cast<const VariableNode&>(*actual).name() : QString();

@@ -71,9 +71,13 @@ end
 end
 
 note over Loader,Constants
-  ERH accepts # directives and ignores empty/comment lines. A conflicting
-  declaration or an effective non-# line emits a warning with AbortLoad.
-  ERB declaration-zone conflicts emit ReportOnly and leave an inert source row.
+  ERH ignores empty/comment lines. Declaration failures, unknown #DIM-family
+  directives, missing sharp heads and effective non-# lines warn with AbortLoad.
+  ERB sharp declaration failures and invalid sharp heads in the declaration zone
+  warn with ReportOnly and leave inert source rows.
+  ERB sharp lines outside the zone get a placement warning.
+  A duplicate sharp declaration preserves the first declaration and its values.
+  Duplicate VARI/VARS declarations preserve the first declaration silently.
   Directory loads share this gate: sync serial, sync parallel and async.
   Empty script sets still settle declarations and invoke the callback once.
   EraEngine installs the callback; a standalone loader may leave it unset.

@@ -40,6 +40,11 @@ package "GameData/ast" {
   class BinaryOpNode
   class UnaryOpNode
   class FunctionNode
+  struct UserFunctionDecl {
+    + params : QList<UserParamDecl>
+    + variadicIndex : int
+    + consumedActualCount(supplied) : qsizetype
+  }
   class IfNode
   class StrFormNode {
     + parts : QList<StrFormPart>
@@ -130,6 +135,14 @@ note left of EraParseTable
   对单树自底向上绑定：用户/内置/扩展函数身份、返回类型、实参数量/类型、
   REF 实参标志与未知函数错误；装载收尾和动态解析均调用它。
   resolveFunctionNodes 仅遍历装载树并委托，不另建函数绑定规则。
+
+  UserFunctionDecl::consumedActualCount 是 Skia ConvertArg 的共享契约。
+  固定形参只消费声明长度内的实参。表达式与 CALL 族使用该边界，
+  多余实参不求值也不绑定。装载表达式与静态 CALL 校验共用
+  reportUserCallSurplus，按源码位置报告 Info + ReportOnly（实参与丢弃数量）。
+  该提示不写 arityError 或行错误。动态目标执行时继续丢弃，不重复报告。
+  VARIADIC 消费全部实参。省略位置仍保留，由原有默认值规则绑定。
+  实参列表仍按原语法解析。内置与扩展函数继续使用自己的签名校验。
 
   EraParseTable::runtimeExpression 先完整解析表达式，再作为表达式行
   委托 loadpass::validateLines，复用装载的名字、作用域和类型校验；

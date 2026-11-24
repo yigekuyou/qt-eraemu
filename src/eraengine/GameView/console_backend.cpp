@@ -543,16 +543,20 @@ QString ConsoleBackend::lineText(int lineNo) const {
 }
 
 QString ConsoleBackend::displayLineText(int lineNo) const {
-    if (lineNo < 0) return QString();
-    int seen = -1;
-    for (const ConsoleDisplayLine& line : m_buffer.lines()) {
-        if (!line.isLogicalLine) continue;   // 折行续行不计入（对齐 LINECOUNT 口径）
-        if (++seen != lineNo) continue;
+    const auto textOf = [](const ConsoleDisplayLine& line) {
         QString text;
         for (const ConsoleSegment& seg : line.segments)
             for (const ConsoleSpan& span : seg.spans)
                 text += span.text.isEmpty() ? span.altText : span.text;
         return text;
+    };
+    const auto& lines = m_buffer.lines();
+    if (lineNo < 0) {
+        for (auto it = lines.crbegin(); it != lines.crend(); ++it)
+            if (it->isLogicalLine && ++lineNo == 0) return textOf(*it);
+    } else {
+        for (const auto& line : lines)
+            if (line.isLogicalLine && lineNo-- == 0) return textOf(line);
     }
     return QString();
 }

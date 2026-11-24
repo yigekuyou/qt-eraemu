@@ -34,8 +34,10 @@
 #include <QStringList>
 #include <QCoreApplication>
 #include <QEvent>
+#include <limits>
 
 #include "ee_extension.h"
+#include "extension_context.h"
 #include "eraengine_log.h"   // eraTrace（EE 留痕）
 
 namespace {
@@ -102,8 +104,7 @@ void eeTrimHeap() {
 // + MessageBox + 浏览器。本移植的确定性部分全部落地：
 //   · 配置「UPDATECHECKを許可しない」-> 4（C# Config.ForbidUpdateCheck 先行判断）；
 //   · URL 未配置 -> 3（C# url == null || url == "" 分支）；
-//   · URL 有配置 -> 本移植**未接入网络栈**，无法取版本文件，按 C# 的失败路径
-//     记 3（C# 里这对应 catch 块）——并把原因留痕，便于将来接网络后替换。
+//   · URL 有配置 -> 仍写 3，通过宿主回调通知 QML，不访问网络。
 // ---------------------------------------------------------------------------
 // EE 音频（C# 原版没有音频，整块能力住在扩展）------------------------------
 //
@@ -219,7 +220,7 @@ void registerEeAudio(emuera::extension::Registrar& registrar,
 //   EXISTFUNCTION("関数名"{, 大文字小文字無視})
 //       通常関数=1 / #FUNCTION=2 / #FUNCTIONS=3 / 未定義・システム組み込み=0
 //   GETDOINGFUNCTION()  -> 現在実行中の関数名（__FUNCTION__ と同義）
-//   GETDISPLAYLINE(<行番号>) -> 表示済み行の内容（0 起算、LINECOUNT は空）
+//   GETDISPLAYLINE(<行番号>) -> 已提交显示行（0 起算，负数从末尾数）
 //
 // 三者都经注册类 regExpr() 登记：声明（返回类型/参数个数）注入运行期扩展函数表，
 // 求值经 ExpressionEvaluator 的扩展回调转回 ExtensionRegistry::runExpression。
@@ -242,8 +243,10 @@ static void registerEeExpressionFunctions(emuera::extension::Registrar& registra
         });
     registrar.registerCompoundExpression({"DISPLAYLINE", "GET", ""}, emuera::extension::ValueType::Str, 1, 1,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
-            const int line = static_cast<int>(publicArgument(call, runtime, 0).toLongLong());
-            out = runtime.displayLine ? runtime.displayLine(line) : QString();
+            const qint64 line = publicArgument(call, runtime, 0).toLongLong();
+            out = runtime.displayLine && line >= std::numeric_limits<int>::min()
+                    && line <= std::numeric_limits<int>::max()
+                ? runtime.displayLine(static_cast<int>(line)) : QString();
             return true;
         });
     registrar.registerCompoundExpression({"MEMORYUSAGE", "GET", ""}, emuera::extension::ValueType::Int, 0, 0,
@@ -295,21 +298,26 @@ static void registerEeExpressionFunctions(emuera::extension::Registrar& registra
 // EE 扩展登记（注册类构造时一次调用；默认全启用）
 // ---------------------------------------------------------------------------
 void registerEeExtensions(emuera::extension::Registrar& registrar,
-                          emuera::extension::Runtime& runtime)
+                          emuera::extension::Runtime& runtime,
+                          const ExtensionContext& context)
 {
     registerEeExpressionFunctions(registrar);
     registerEeAudio(registrar, runtime);
 
     registrar.registerStatement(QStringLiteral("UPDATECHECK"),
-        [](const emuera::extension::Call&, emuera::extension::Runtime& runtime) {
-            int result = 3;
-            if (runtime.forbidUpdateCheck && runtime.forbidUpdateCheck()) {
-                result = 4;
-            } else if (runtime.gameBaseValue
-                       && runtime.gameBaseValue(QStringLiteral("バージョン情報URL")).isEmpty()) {
+        [&context](const emuera::extension::Call&, emuera::extension::Runtime& runtime) {
+            const bool forbidden = runtime.forbidUpdateCheck && runtime.forbidUpdateCheck();
+            if (runtime.setResult)
+                runtime.setResult(QVariant::fromValue<qint64>(forbidden ? 4 : 3), false);
+            if (forbidden) return true;
+
+            const QString url = runtime.gameBaseValue
+                ? runtime.gameBaseValue(QStringLiteral("バージョン情報URL")) : QString();
+            if (url.isEmpty()) {
                 qCDebug(eraTrace) << "[ee-ext] UPDATECHECK: URL 未配置 -> RESULT=3";
+            } else if (context.requestUpdateCheck) {
+                context.requestUpdateCheck(url, runtime.gameBaseValue(QStringLiteral("バージョン名")));
             }
-            if (runtime.setResult) runtime.setResult(QVariant::fromValue<qint64>(result), false);
             return true;
         });
 

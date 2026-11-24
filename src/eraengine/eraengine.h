@@ -331,6 +331,8 @@ signals:
     void quitRequested();
     // 引擎已受理重启，即将重新装载本目录。
     void restartRequested();
+    // UPDATECHECK notification for QML. The engine does not fetch the URL.
+    void updateCheckRequested(const QString& url, const QString& versionName);
     // D-Bus /debug saveScreenshot：请求 QML 把当前画面存成图片
     void screenshotRequested(const QString& path);
     // D-Bus /debug startFrameCapture：每帧抓取渲染（QML 侧 Item.grabToImage）

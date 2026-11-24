@@ -673,7 +673,7 @@ void registerBitArray(emuera::extension::Registrar& registrar)
             const QString name = argumentAt(call, 0).referenceName;
             const qint64 bit = intArgument(call, 1);
             const int capacity = runtime.variables.arrayCapacity ? runtime.variables.arrayCapacity(name) : 0;
-            if (name.isEmpty() || bit < 0 || bit >= static_cast<qint64>(capacity) * 64) { out = integer(-1); return true; }
+            if (name.isEmpty() || bit < 0 || bit >= static_cast<qint64>(capacity) * 64) { out = integer(0); return true; }
             const int index = int(bit / 64);
             quint64 word = static_cast<quint64>(runtime.variables.readInt(name, index));
             word ^= quint64(1) << (bit % 64);
@@ -684,7 +684,7 @@ void registerBitArray(emuera::extension::Registrar& registrar)
     registrar.registerCompoundExpression({"INDEXOFFIRST", "BIT", ""}, ValueType::Int, 1, 2,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString name = argumentAt(call, 0).referenceName;
-            const qint64 wanted = argumentCount(call) > 1 ? intArgument(call, 1) : 1;
+            const qint64 wanted = argumentCount(call) > 1 ? intArgument(call, 1) : 0;
             const int capacity = runtime.variables.arrayCapacity ? runtime.variables.arrayCapacity(name) : 0;
             for (qint64 bit = 0; bit < static_cast<qint64>(capacity) * 64; ++bit) {
                 const qint64 word = runtime.variables.readInt(name, int(bit / 64));

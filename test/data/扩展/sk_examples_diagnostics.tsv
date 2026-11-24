@@ -1,7 +1,7 @@
 # 由 run_sk_examples.py 逐段原样执行 sk_examples 得到（不要手改）：
 #   python3 test/扩展/run_sk_examples.py --check   # 一条一条复现并核对
 # 列：example / seq / level / line / col / message
-#   level: parse error | parse warn | era.error
+#   level: parse error | parse warn | parse info | era.error
 #   行/列是示例文件里的原位置（示例原样复制，不改写，所以可直接对回原文）
 example	seq	level	line	col	message
 ACOS	1	parse warn	10	1	函数声明之外使用了 # 行 (#DIMF rad = 0.7853981633974483)：变量 rad 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签

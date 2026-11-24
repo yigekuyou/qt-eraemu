@@ -3635,7 +3635,7 @@ namespace user_functions {
 //   2. 标签两种语法的解析：@F(A,B) 与 @F, ARGS, ARG, ARGS:1
 //   3. 声明节点：名字 / 形参表 / #FUNCTION(FIX_S) 返回类型 / #SINGLE 等 / 体区间
 //   4. 作用域与参数绑定：CALL 语句调用 + 式中调用（表达式函数）
-//   5. 实参个数校验（解析期告警）
+//   5. 固定形参之外的实参丢弃（装载期 Info）
 // ---------------------------------------------------------------------------
 
 
@@ -3874,25 +3874,99 @@ int run_user_functions(int argc, char* argv[]) {
     check(storage.getGlobalInt1DInCurrentFrame("AFTER_ARGS", 0) == 0, "CALL restores caller string locals");
 
     // =====================================================================
-    qDebug() << "\n5) 实参个数校验（解析期）";
+    qDebug() << "\n5) Skia ConvertArg discards fixed surplus actuals";
     {
-        ProcessState s2;
-        EraParseTable t2(&s2);
-        VariableStorage st2;
-        t2.setVariableStorage(&st2);
-        const QStringList bad = {
-            QStringLiteral("@A"),
-            QStringLiteral("B = ONE(1, 2, 3)"),   // ONE 只有 1 个形参 -> 实参过多
-            QStringLiteral("RETURN"),
-            QStringLiteral("@ONE(FIX_X)"),
-            QStringLiteral("#FUNCTION"),
-            QStringLiteral("RETURN FIX_X")
+        VariableStorage vars;
+        ProcessState ps;
+        EraParseTable pt(&ps);
+        ExecutionEngine ex(&vars, nullptr);
+        ExpressionEvaluator ev;
+        ex.setParseTable(&pt); ex.setExpressionEvaluator(&ev);
+        pt.setVariableStorage(&vars); pt.setExpressionEvaluator(&ev);
+        ScriptRunner run(&pt, &ex, &ps, &vars);
+        run.setExpressionEvaluator(&ev); run.setStepLimit(1000);
+        const auto program = QString::fromLatin1(R"ERB(@MAIN
+FLAG:1 = FIXED(4, , SURPLUS(), "ignored")
+CALL PLAIN(6, , SURPLUS())
+CALLF FIXED(7, , SURPLUS(), "ignored")
+CALLSTR "PLAIN(8, , SURPLUS())"
+SAVESTR:0 '= "PLAIN"
+CALLFORM %SAVESTR:0%(9, , SURPLUS())
+FLAG:5 = -1
+CALL ZERO(SURPLUS())
+FLAG:6 = VAR_ARGS(1, 2, 3)
+CALL VAR_PLAIN(1, 2, 3)
+RETURN
+@FIXED(ARG, ARG:1 = 2)
+#FUNCTION
+FLAG:2 = ARG * 10 + ARG:1
+RETURNF FLAG:2
+@PLAIN(ARG, ARG:1 = 2)
+FLAG:3 = ARG * 10 + ARG:1
+FLAG:4 += 1
+RETURN
+@ZERO
+FLAG:5 = ARG
+RETURN
+@SURPLUS
+#FUNCTION
+FLAG:0 += 1
+RETURNF 999
+@VAR_ARGS(VARIADIC ARG)
+#FUNCTION
+RETURNF ARG:0 + ARG:1 + ARG:2
+@VAR_PLAIN(VARIADIC ARG)
+FLAG:7 = ARG:0 + ARG:1 + ARG:2
+RETURN)ERB").split(u'\n');
+        const AstResolver resolve = [&pt](const QString& text) { return pt.expressionAst(text); };
+        QList<LogicalLine> lines;
+        for (int i = 0; i < program.size(); ++i) {
+            lines.append(AstBuilder::build(program.at(i), ScriptPosition("surplus.ERB", i + 1, 1), resolve));
+        }
+        check(pt.loadScript("surplus", lines), "load fixed surplus/variadic fixture");
+        pt.markLoadComplete();
+        const QHash<int, QString> expectedNotices{
+            {2, QStringLiteral("函数 @FIXED 收到 4 个实参，声明了 2 个形参，丢弃 2 个多余实参")},
+            {3, QStringLiteral("函数 @PLAIN 收到 3 个实参，声明了 2 个形参，丢弃 1 个多余实参")},
+            {4, QStringLiteral("函数 @FIXED 收到 4 个实参，声明了 2 个形参，丢弃 2 个多余实参")},
+            {9, QStringLiteral("函数 @ZERO 收到 1 个实参，声明了 0 个形参，丢弃 1 个多余实参")},
         };
-        t2.loadScript("bad", buildLines(t2, bad));
-        t2.markLoadComplete();
-        const QString joined = t2.parseWarnings().join(QLatin1Char('\n'));
-        check(joined.contains(QStringLiteral("参数过多")), "式中调用实参过多 -> 解析告警");
-        check(joined.contains(QStringLiteral("ONE")), "告警含函数名 ONE");
+        QSet<int> reportedLines;
+        for (const auto& diagnostic : pt.parseDiagnostics().all()) {
+            if (!diagnostic.message.contains(QStringLiteral("多余实参"))) continue;
+            check(diagnostic.severity == DiagSeverity::Info && diagnostic.effect == DiagEffect::ReportOnly
+                  && diagnostic.code == QLatin1String(DiagCode::kArgCheck), "surplus is report-only info");
+            check(diagnostic.file == QStringLiteral("surplus.ERB") && diagnostic.column == 1
+                  && expectedNotices.value(diagnostic.line) == diagnostic.message
+                  && !reportedLines.contains(diagnostic.line), "one located surplus notice with the discarded count");
+            reportedLines.insert(diagnostic.line);
+        }
+        check(reportedLines.size() == expectedNotices.size(), "static surplus calls are reported once each");
+        const auto* exprLine = pt.lineAt("surplus", 1);
+        const auto* exprCall = exprLine && exprLine->arguments.size() > 1
+            ? dynamic_cast<const FunctionNode*>(exprLine->arguments.at(1).ast.data()) : nullptr;
+        check(exprCall && exprCall->arityError().isEmpty() && !exprLine->isError,
+              "surplus info leaves the bound expression callable");
+        const auto diagnosticCount = pt.parseDiagnostics().all().size();
+        ParseDiagnostics dynamicExpressionDiagnostics;
+        const auto dynamicExpression = pt.runtimeExpression("FIXED(1, 2, 3)", dynamicExpressionDiagnostics);
+        check(dynamicExpression && dynamicExpressionDiagnostics.isEmpty(),
+              "runtime expression probes accept fixed surplus with an empty diagnostics sink");
+        ParseDiagnostics dynamicCallDiagnostics;
+        const auto dynamicCall = pt.runtimeCommand("CALL PLAIN(1, 2, 3)", dynamicCallDiagnostics);
+        check(!dynamicCall.isError && dynamicCallDiagnostics.isEmpty(),
+              "runtime CALL compilation accepts fixed surplus with an empty diagnostics sink");
+        pt.setEntryPoint("MAIN");
+        check(run.runToCompletion() == ExecState::Halt, "all surplus calls complete");
+        check(pt.parseDiagnostics().all().size() == diagnosticCount, "running calls adds no duplicate notices");
+        check(vars.getFlag(0) == 0, "surplus expressions never execute");
+        check(vars.getFlag(1) == 42 && vars.getFlag(2) == 72,
+              "expression and CALLF keep the fixed prefix and default");
+        check(vars.getFlag(3) == 92 && vars.getFlag(4) == 3,
+              "CALL, CALLSTR and CALLFORM execute and bind the fixed prefix and default");
+        check(vars.getFlag(5) == 0, "zero-formal CALL receives no surplus ARG");
+        check(vars.getFlag(6) == 6 && vars.getFlag(7) == 6,
+              "expression and CALL bind the entire variadic tail");
     }
 
     // =====================================================================
@@ -3905,9 +3979,9 @@ int run_user_functions(int argc, char* argv[]) {
         const QStringList typed = {
             QStringLiteral("@MAIN"),                 // 0
             QStringLiteral("R1 = TYPED(1, \"s\")"),  // 1 正确
-            QStringLiteral("R2 = BAD(\"str\")"),     // 2 Str -> Int 形参：错误
+            QStringLiteral("R2 = BAD(\"str\", 99)"), // 2 首实参类型错误，多余实参不掩盖
             QStringLiteral("R3 = AUTOCONV(42)"),     // 3 Int -> Str 形参：允许（自动 TOSTR）
-            QStringLiteral("R4 = TOOMANY(1, 2, 3)"), // 4 实参过多
+            QStringLiteral("R4 = TOOMANY(1, 2, 3)"), // 4 忽略多余实参
             QStringLiteral("RETURN"),                // 5
             QStringLiteral("@TYPED(FIX_N, FIX_S)"),          // 6
             QStringLiteral("#DIM FIX_N"),                // 7
@@ -3954,8 +4028,7 @@ int run_user_functions(int argc, char* argv[]) {
         check(!joined.contains(QStringLiteral("AUTOCONV")),
               "Int 实参 -> Str 形参：允许（自动 TOSTR，无告警）");
         check(!joined.contains(QStringLiteral("TYPED")), "类型匹配的调用无告警");
-        check(joined.contains(QStringLiteral("TOOMANY")) && joined.contains(QStringLiteral("参数过多")),
-              "实参过多：报错");
+        check(!joined.contains(QStringLiteral("@TOOMANY 参数过多")), "多余实参不产生参数诊断");
 
         // 式中调用：返回类型进入 AST 强类型
         const QSharedPointer<ExpressionNode> intCall = t3.lineAt("typed", 1)->arguments.at(1).ast;
@@ -4266,9 +4339,9 @@ int run_user_functions(int argc, char* argv[]) {
             {"GETMETH(\"MISSING\")", {}, "没有找到行内函数"},
             {"GETMETHS(\"MISSING\")", {}, "没有找到行内函数"},
             {"GETMETH(\"F\", -9, 3)", 4, {}},
-            {"GETMETH(\"F\", -9, 3, 4)", {}, "参数过多"},
+            {"GETMETH(\"F\", -9, 3, 1 / FLAG:0)", 4, {}},
             {"GETMETH(\"F\", -9, \"text\")", {}, "字符串"},
-            {"GETMETHS(\"FIX_S\", \"fallback\", \"a\", \"b\")", {}, "参数过多"},
+            {"GETMETHS(\"FIX_S\", \"fallback\", \"a\", \"b\")", "a", {}},
             {"GETMETHS(\"FIX_S\", \"fallback\", 3)", {}, "类型不正确"},
             {"GETMETH(\"FIX_S\", -9)", {}, "返回值的类型"},
             {"GETMETHS(\"F\", \"fallback\")", {}, "返回值的类型"},

@@ -581,8 +581,9 @@ int test_cli::run() {
     // CLI is also a user-facing loader: retain the full structured diagnostic
     // text so root-cause warnings are visible without enabling debug logging.
     for (const ParseDiagnostic& diagnostic : engine.getParseTable()->parseDiagnostics().all()) {
-        const char* prefix = diagnostic.severity == DiagSeverity::Error
-            ? "[parse error]" : "[parse warn]";
+        const char* prefix = "[parse info]";
+        if (diagnostic.severity == DiagSeverity::Error) prefix = "[parse error]";
+        if (diagnostic.severity == DiagSeverity::Warning) prefix = "[parse warn]";
         std::cout << prefix << " " << diagnostic.toString().toStdString() << "\n";
     }
     if (!engine.loadFailure().isEmpty()) {

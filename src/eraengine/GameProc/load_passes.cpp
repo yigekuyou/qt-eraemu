@@ -1078,7 +1078,8 @@ void finalizeBindings(LoadContext& ctx, ParseDiagnostics& diagnostics) {
 // 只写 `script` 的行与调用方给的 sink —— 因此可以被线程池按脚本并行调用。
 namespace {
 
-void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagnostics& sink) {
+void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagnostics& sink,
+                         bool reportCallSurplus) {
     const bool ignoreTriples = ctx.evaluator && ctx.evaluator->ignoreTripleSymbols();
     // C# IdentifierDictionary.ThrowException reports an unknown variable while the
     // expression is reduced. Static unknown names reject the line at load time;
@@ -1315,14 +1316,28 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
             }
         }
         bool reportedFormWarning = false;
+        QSet<const FunctionNode*> reportedSurplus;
         const auto validate = [&](const QSharedPointer<ExpressionNode>& ast,
-                                  bool requireIndices = true, bool* structurallyValid = nullptr) {
+                                  bool requireIndices = true, bool* structurallyValid = nullptr,
+                                  bool reportSurplusAtRoot = true) {
             // Keep the precise identifier diagnostic as the executable line error.
             // The same malformed AST may also yield a generic type error; that
             // secondary check must not overwrite the root cause.
             if (line.argument.typeError.contains(QStringLiteral("未定义标识符"))) return;
             if (!ast) return;
             walkExpression(*ast, [&](ExpressionNode& node) {
+                if (reportCallSurplus && reportSurplusAtRoot && node.kind() == NodeKind::Function) {
+                    const auto& call = static_cast<const FunctionNode&>(node);
+                    if (call.isUserFunction() && !call.arguments().isEmpty()) {
+                        const auto* decl = userFunction(ctx.functions, call.name());
+                        if (decl && call.arguments().size() > decl->consumedActualCount(call.arguments().size())
+                            && !reportedSurplus.contains(&call)) {
+                            // The same RHS node can be visited through operands and assignmentAsts.
+                            reportedSurplus.insert(&call);
+                            reportUserCallSurplus(*decl, call.arguments().size(), line.position, line.raw, sink);
+                        }
+                    }
+                }
                 if (reportedFormWarning || node.kind() != NodeKind::If
                     || !static_cast<const IfNode&>(node).missingFormElse) return;
                 reportedFormWarning = true;
@@ -1494,7 +1509,11 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
             // out-of-range constants) are ignored by the language command.
             if (line.instructionToken.has(InstructionSuffix::Size) && operand.ast
                 && operand.ast->kind() == NodeKind::Variable) continue;
-            validate(operand.ast, !varSlotArgs);
+            // Assignment RHS already has authoritative per-value ASTs below. Its
+            // operand can hold a separately parsed copy of the same expression.
+            const bool assignmentRhsCopy = operandIndex == 1 && !line.assignOperator.isEmpty()
+                && !line.assignmentAsts.isEmpty();
+            validate(operand.ast, !varSlotArgs, nullptr, !assignmentRhsCopy);
         }
         if (!line.assignOperator.isEmpty() && line.arguments.size() == 2) {
             const auto& dest = line.arguments[0].raw;
@@ -1597,12 +1616,18 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
     }
 }
 
+void validateCompiledLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagnostics& diagnostics,
+                           bool reportCallSurplus) {
+    validateScriptLines(ctx, lines, diagnostics, reportCallSurplus);
+    validateArguments(lines, diagnostics);
+}
+
 }  // namespace
 
-// Shared line validation; callers own the lines and the diagnostic sink.
+// Runtime callers share semantic validation. The fixed-surplus notice belongs
+// to source loading (some runtime probes require an empty diagnostics sink).
 void validateLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagnostics& diagnostics) {
-    validateScriptLines(ctx, lines, diagnostics);
-    validateArguments(lines, diagnostics);
+    validateCompiledLines(ctx, lines, diagnostics, /*reportCallSurplus=*/false);
 }
 
 // 全体脚本校验：产出诊断（错误 + 告警）。必须在全部脚本**绑定**完成后统一执行，
@@ -1639,7 +1664,7 @@ void validateLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagn
 // 因此不能拆成两个任务。
 void finalizeValidation(LoadContext& ctx, ParseDiagnostics& diagnostics) {
     runPerScript(ctx, diagnostics, [](const LoadContext& view, ScriptData& sd, ParseDiagnostics& sink) {
-        validateLines(view, sd.lines, sink);
+        validateCompiledLines(view, sd.lines, sink, /*reportCallSurplus=*/true);
         // Only build a lookup if every reachable clause is a literal equality.
         // Dynamic expressions and ranges must still run in their original order.
         for (auto it = sd.ifBranches.cbegin(); it != sd.ifBranches.cend(); ++it) {

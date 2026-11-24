@@ -62,7 +62,7 @@ sk_examples/*.erb ──→ run_sk_examples.py ──┬→ test/data/扩展/sk_
 | `sync_doc_rows.py` | `ext_commands.tsv` 的 doc: 行 = `sk_docs.tsv` 推导的结果 | 「文档补登记没重跑」红 |
 | 清单一致性（`check_ext_commands.py`，`--check-groups`） | 编号 ERB 文件、`MAIN.ERB` 菜单、`CASE n → CALL EXAMPLE_EXT_SCENE_nn`、每个文件一个同号入口 全部等于 `test/example_ext/example_ext_groups.tsv` | 新增/删除场景却没改注册表或菜单红（口径同 `test_unified --check-groups`） |
 | 场景数守卫（`check_ext_commands.py`） | 注册表里的每个场景各打一次「★ 全部断言通过」，加汇总共 N+1 次（当前 16） | 少跑一个场景（比如新场景忘了接线）红 |
-| `check_ext_commands.py`（装载诊断） | 本目录装载期每一条 `[parse error]` / `[parse warn]` == `test/example_ext/load_diagnostics.tsv`，逐条带 kind（`doc-required` / `severity` / `false-positive`） | 「按蛇版源码修掉了假告警」或「多报了一条」都要重登基线并同步缺口表 |
+| `check_ext_commands.py`（装载诊断） | 本目录装载期每一条 `[parse error]` / `[parse warn]` / `[parse info]` == `test/example_ext/load_diagnostics.tsv`，逐条带 kind（`doc-required` / `severity` / `false-positive`） | 「按蛇版源码修掉了假告警」或「多报了一条」都要重登基线并同步缺口表 |
 | `run_sk_examples.py --check` | sk_examples 195 段原样装载的诊断 = `sk_examples_diagnostics.tsv`（逐条：级别 / 行 / 列 / 原文） | 少一条=修复、多一条=回归、改字句=漂移，都要重登基线 |
 
 ## 名字表：先收集，再从文档补族
@@ -102,15 +102,8 @@ python3 test/扩展/collect_commands.py \
   `xfail: 未实现`。逐名文档因此从 44 篇长到 **389 篇** —— `MAP_` / `XML_` / `DT_` / `AUDIO_`
   这些「文档有、eratw 不用」的族，全部有自己的一篇了，不再是「缺口报告里的一个名字」。
 
-结算：
+登记表共 **256 个名字，254 个 `ok`，2 个 `xfail`**。`Chat` 与 `ModelSet` 缺默认宿主方法。`ENABLE_INPUT_MACRO` / `DISABLE_INPUT_MACRO` 支持裸写，由 `suite_extension` 验证。`ext_commands.tsv` 用于资料登记，执行门禁按场景断言和诊断基线核对。`TONEINPUTNF` / `TONEINPUTSNF` 的超时、单字符提交及 NoFocus 行为也由 `suite_extension` 验证。
 
-- `status=xfail` 且 `in_scene=1` → 本局装载期**必须**报出这个名字，打 `[XFAIL] NAME`；
-  报不出来 = 已经实现 → 打 `[XPASS]` 并**判失败**，提示把 `status` 改成 `ok`；
-- `status=xfail` 且 `in_scene=0` → 打 `[SKIP]`（脚本里调不到，见表里的 `note`）；
-- `status=ok` → 装载期不许再报；
-- 装载期冒出的名字不在表里 → 判失败（场景多写了一条，或收集脚本没跑过）。
-
-**登记表共 256 个名字，252 个 `ok`，4 个 `xfail`（`Chat` / `ModelSet` 缺宿主方法，`DISABLE_INPUT_MACRO` / `ENABLE_INPUT_MACRO` 裸写无法解析）。** `TONEINPUTNF` / `TONEINPUTSNF` 的超时、单字符提交及 NoFocus 行为由 `suite_extension` 验证。
 2026-11-23 复测（HEAD 0b700580）把 16 个 `xfail: 未实现` 翻成 `ok`：`TINPUTNF`、`TINPUTSNF`、`SEQUENCEINPUT`、`CALLSTR`、`JUMPSTR`、`TRYCALLSTR`、`TRYCCALLSTR`、`TRYCJUMPSTR`、`TRYJUMPSTR`、`GETMETHF`、`GETANIMETIMER`、`G_POLYGON_*` 四个、`SPRITECREATEFROMFILE`。
 本次校正了 13 个名字的形态：
 
@@ -226,7 +219,7 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 
 ## `in_scene=0` 的登记与 `CALLSHARP` 宿主方法
 
-`TEXT_BGC_OFF` 支持裸写的零参命令。`ENABLE_INPUT_MACRO`、`DISABLE_INPUT_MACRO` 的裸写仍有装载缺口。
+`TEXT_BGC_OFF` 支持裸写的零参命令。`ENABLE_INPUT_MACRO`、`DISABLE_INPUT_MACRO` 也支持裸写，执行后 `RESULT=0`。
 
 `CALLSHARP 方法名(实参…)` 使用命令语法。可信 C++ 宿主可在脚本执行前用 `registerCallSharpMethod`
 向当前引擎实例注册回调。本移植不加载托管 DLL。执行时找不到对应方法会报告带源码位置的运行期错误。
@@ -253,9 +246,9 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 | 1 | `01_EXT_SAVE.ERB` | EE 存档系 `CHKVARDATA` `CHKGLOBALDATA` `FIND_VARDATA`；变量名读写 `EXISTVAR` `SETVAR` `GETVAR` `GETVARS`；`EXISTFILE` | 真实现 |
 | 2 | `02_EXT_RUNTIME.ERB` | EE 运行能力 `EXISTFUNCTION` `GETDOINGFUNCTION` `GETDISPLAYLINE` `GETMEMORYUSAGE` `CLEARMEMORY` `GETTEXTBOX` `SETTEXTBOX` `SKIPLOG` | 真实现 |
 | 3 | `03_EXT_MAP.ERB` | FORK `MAP_*`：生命周期、读写、`MAP_GETKEYS` 三形态、`MAP_TOXML`/`MAP_FROMXML` 往返 | 真实现 |
-| 4 | `04_EXT_XML_DT.ERB` | FORK `XML_*`（文档/命中计数/写入/追加/释放）与 `DT_*`（建表、行列、`DT_SELECT`、`DT_TOXML`） | 真实现（`XML_GET` 取值面缺） |
+| 4 | `04_EXT_XML_DT.ERB` | FORK `XML_*`（文档/命中计数/写入/追加/释放）与 `DT_*`（建表、行列、`DT_SELECT`、`DT_TOXML`） | 由场景 9 补充验证 `XML_GET` 的取值形态 |
 | 5 | `05_EXT_ENUM.ERB` | FORK `ENUMFUNC*/ENUMVAR*/ENUMMACRO*` 三动作 + `ENUMFILES` | 真实现 |
-| 6 | `06_ERATW_COMMANDS.ERB` | **清单**（生成物）：in_scene=1 的名字各按文档/真实用法调一次（eratw 零调用的 218 个只列注释） | 4 个未实现名字运行期忽略（`TINPUTNF`/`TINPUTSNF`/`GETANIMETIMER`/`SEQUENCEINPUT`） |
+| 6 | `06_ERATW_COMMANDS.ERB` | **清单**（生成物）：in_scene=1 的名字各按文档/真实用法调一次（eratw 零调用的 218 个只列注释） | 名字和调用形态覆盖，交互行为另有回归 |
 | 7 | `07_MATH_BIT.ERB` | 数学/位/匹配：`SIN COS TAN ASIN ACOS ATAN FLOOR CEIL ROUND TOFLOAT TOSTRF UNCHECKED_* BIT* ARRAYMSORTEX ARGLEN MATCHALL MATCHALLEX REGEXPMATCH SETVAR` | 127 条断言 |
 | 8 | `08_MAP.ERB` | `MAP_*` 全族：缺失/释放时的返回值全表、键序（含空槽复用）、三形态取值、TOSTRING 无转义、FROMXML 只覆写不清空、MERGE 冲突、FINDKEY/REMOVEIF 谓词 | 148 条 |
 | 9 | `09_XML_DT.ERB` | `XML_*` 18 + `DT_*` 23：属性/节点增删改查、TOSTR 形状、NOCASE、行/列/单元、SELECT、TOXML/FROMXML 往返 | 249 条 |
@@ -263,7 +256,7 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 | 11 | `11_DRAW_AUDIO.ERB` | 绘制/图像/HTML/提示框/音频：可查询的返回值与文本运算（像素级差异登记缺口） | 88 条 |
 | 12 | `12_META.ERB` | 元信息/反射/控制流：`EXIST* ISDEFINED GETVAR SETVAR GETVARS ENUMFILES GETCSVNOBY*` 等 | 71 条 |
 | 13 | `13_SK_UPDATES.ERB` | **sk 更新记录**点名的新方法 + 反向失败码：`GETNUM GETTIME/GETTIMES CHKDATA GCREATEFROMFILE SPRITEDISPOSE AUDIO_PLAY/QUERY/BUS/BUS_QUERY/CTL/DUCK LINECOUNT GETKEYTRIGGERED HTML_PRINT_ISLAND BREAKBUTTON CVARSET` | 36 条（失败码逐条对文档：0 / -1 / RESULT:0 的 1..4） |
-| 15 | `15_LOAD_DIAGNOSTICS.ERB` | **装载诊断**：按 emuera.sk.doc 复刻真实目录（eratw 409 条告警）里每一类 `[parse error]` / `[parse warn]` 夹具 + 可观察后果的断言 | 13 条断言 + 基线 `load_diagnostics.tsv` 20 条（10 `doc-required` / 3 `severity` / 7 `false-positive`） |
+| 15 | `15_LOAD_DIAGNOSTICS.ERB` | **装载诊断**：按 emuera.sk.doc 复刻真实目录（eratw 409 条告警）里每一类 `[parse error]` / `[parse warn]` 夹具 + 可观察后果的断言 | 13 条断言 + 基线 `load_diagnostics.tsv` 27 条（18 `doc-required`、4 `severity`、4 `compat-info`、1 `undetermined`） |
 | 14 | `14_EMEE_UPDATES.ERB` | **EM/EMEE 更新记录**（v9–v18）新增方法 + 失败码：`HTML_STRINGLINES`、`DT_COLUMN_ADD/EXIST/REMOVE/LENGTH/NAMES/OPTIONS`、`ARRAYMSORTEX`、`MOVETEXTBOX` | 25 条（ADD 重複 0 / LENGTH 表なし -1 / id 不可删 0） |
 
 场景 1–15 共 1061 条断言（场景 0 汇总；2026-11-23 HEAD 88377d71 实测），跑完打印 `断言条数 TEST_ASSERT_COUNT` 与
@@ -281,7 +274,7 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 2. **引擎确实做不到的** → `test/data/扩展/场景缺口_NN_*.tsv`，一行一条：
    `name · kind(error|warn|semantic) · snippet（可复现的一行 ERB） · expect（依据） · actual（test_cli 实跑原文）`。
 3. **原样装载的行为本身** → `run_sk_examples.py` 的基线（状态表 + 诊断清单）。
-   这是「报错与警告一对一复现」：每条 `parse error` / `parse warn` / `era.error`
+   这是「报错与警告一对一复现」：每条 `parse error` / `parse warn` / `parse info` / `era.error`
    都在清单里占一行，少一条说明修好了，多一条说明回归了。
 
 引擎自己**不确定**的段（同一段多次运行给出不同诊断）不进清单，单独登记在
@@ -294,7 +287,7 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 | 场景数 | 32（`test/example_groups.tsv` 登记） | 15（`test/example_ext/example_ext_groups.tsv` 登记，场景 6 生成，7–12 是文档语义，13–14 是更新记录新增方法与失败码，15 是装载诊断夹具） |
 | 驱动 | `test_unified` 的 `scenes` 子任务，逐场景输入 `i N` | `test_unified` 的 `example_ext` 子任务 → `check_ext_commands.py`，输入一次 `0` |
 | CSV | 完整角色/常量夹具 | 只有 `GameBase.csv` + `_default.config` |
-| 装载期诊断 | 3 条登记在案（`CLEAR` / `TRYCCJUMP` 相关） | 20 条，全部来自场景 15 的夹具，逐条钉在 `test/example_ext/load_diagnostics.tsv`（10 该报 + 3 级别低于文档 + 7 假告警；扩展名字本身 0 条） |
+| 装载期诊断 | 3 条登记在案（`CLEAR` / `TRYCCJUMP` 相关） | 27 条，全部来自场景 15 的夹具，其中 4 条是多余实参的装载提示。见 `test/example_ext/load_diagnostics.tsv`。 |
 | 逐名文档 | 无（语义在 `test/data/{commands,functions}/`） | 389 篇，由 tsv + `sk_docs.tsv` 渲染并当夹具核对 |
 | 断言口径 | `ASSERT_EQ`/`ASSERT_SEQ`/`ASSERT_TRUE` + `TEST_SUMMARY` | 同 |
 
@@ -306,4 +299,4 @@ python3 test/扩展/gen_ext_docs.py --check  # 只核对是否与 tsv/sk_docs �
 
 场景 22 和扩展场景 05 都按 `emuera.sk` 的 `EnumNameMethod` 验证空模式返回 `0`。扩展场景 05 还检查结果数组保持原值。`ENUMFILES` 在本地文件系统上使用平台分隔符输出相对路径，Windows 用反斜杠，Linux 用正斜杠。
 
-原样执行的 195 段文档示例现有 349 条基线诊断。6 段 `DT_COLUMN` 示例已跑通，结束状态为 `NO_TERMINATOR`。尚有 52 段 `RUNTIME_ERROR` 和 1 段 `TIMEOUT`。其中 19 段发生保留字冲突，18 段使用了未识别标识符。超时示例在标题函数中无条件执行 `FORCE_QUIT_AND_RESTART`，每次重启后再次进入同一条指令。
+原样执行的 195 段文档示例现有 262 条基线诊断。33 段以运行期错误结束，1 段超时。超时示例在标题函数中反复执行 `FORCE_QUIT_AND_RESTART`。

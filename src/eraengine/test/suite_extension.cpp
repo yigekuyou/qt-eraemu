@@ -540,9 +540,44 @@ int run_extension_registry(int argc, char* argv[]) {
                   && !load("BITMAP_CACHE_ENABLE").argument.typeOk
                   && !load("BITMAP_CACHE_ENABLE \"off\"").argument.typeOk,
               "bitmap cache command requires one integer and leaves RESULT alone");
-        engine.extensionContext().forbidUpdateCheck = [] { return true; };
-        check(execute("UPDATECHECK") && storage.getResult(0) == 4,
-              "zero-argument UPDATECHECK reports the disabled configuration");
+        {
+            const QString configKey = QStringLiteral("UPDATECHECKを許可しない");
+            const QString urlKey = QStringLiteral("バージョン情報URL");
+            const QString versionNameKey = QStringLiteral("バージョン名");
+            const QString url = QStringLiteral("https://example.invalid/version.txt");
+            const QString versionName = QStringLiteral("v1.2 preview");
+            QStringList requestArgs;
+            int requests = 0;
+            qint64 resultAtSignal = -1;
+            EraEngine game;
+            auto& gameStorage = *game.getVariableStorage();
+            QObject::connect(&game, &EraEngine::updateCheckRequested, &game,
+                [&](const QString& requestedUrl, const QString& requestedVersionName) {
+                    ++requests;
+                    requestArgs = QStringList{requestedUrl, requestedVersionName};
+                    resultAtSignal = gameStorage.getResult(0);
+                });
+            const auto runUpdateCheck = [&] {
+                gameStorage.setResult(0, -1);
+                return game.getExecutionEngine()->executeInstruction(load("UPDATECHECK"));
+            };
+            game.setConfigValue(configKey, QStringLiteral("NO"));
+            check(runUpdateCheck() && gameStorage.getResult(0) == 3 && requests == 0,
+                  "UPDATECHECK with no URL writes RESULT=3 without a request");
+            game.gameBaseData()->set(urlKey, url);
+            game.gameBaseData()->set(versionNameKey, versionName);
+            game.setConfigValue(configKey, QStringLiteral("YES"));
+            check(runUpdateCheck() && gameStorage.getResult(0) == 4 && requests == 0,
+                  "disabled UPDATECHECK writes RESULT=4 without a request even with a URL");
+            game.setConfigValue(configKey, QStringLiteral("NO"));
+            check(runUpdateCheck() && gameStorage.getResult(0) == 3 && requests == 1
+                      && requestArgs == QStringList{url, versionName} && resultAtSignal == 3,
+                  "enabled UPDATECHECK writes RESULT=3 and emits the URL and version name once");
+            game.gameBaseData()->set(versionNameKey, QString());
+            check(runUpdateCheck() && gameStorage.getResult(0) == 3 && requests == 2
+                      && requestArgs == QStringList{url, QString()},
+                  "enabled UPDATECHECK with a URL still emits when the version name is empty");
+        }
 
         auto& extensionContext = engine.extensionContext();
         extensionContext.assignVariable = [&](const ExpressionNode& target, const QVariant& value) {

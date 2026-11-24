@@ -4524,8 +4524,9 @@ int run_static_targets(int argc, char* argv[]) {
             {QStringLiteral("a.ERB"),
              QStringLiteral("@MAIN\nCALL T(1, 2)\nRETURN\n@T(ARG)\nRETURN\n")}});
         const auto hits = withCode(d, DiagCode::kArgCheck);
-        check(hits.size() == 1 && hits.first().message.contains(QStringLiteral("参数过多")),
-              "CALL 实参多于形参 -> 报（运行到该行会失败）");
+        check(hits.size() == 1 && hits.first().severity == DiagSeverity::Info
+                  && hits.first().effect == DiagEffect::ReportOnly,
+              "CALL 多余实参只报告 Info，调用仍有效");
     }
     {
         const ParseDiagnostics d = loadScripts({

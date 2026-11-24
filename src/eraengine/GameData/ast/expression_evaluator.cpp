@@ -1586,11 +1586,14 @@ QVariant ExpressionEvaluator::evaluateFunction(const FunctionNode &node, Variabl
     // 2) 用户自定义函数：交给执行链回调（ScriptRunner::invokeUserFunction）
     if (m_userInvoker) {
         const QString funcName = node.name().toUpper();
+        const auto* decl = m_userMethodLookup ? m_userMethodLookup(funcName) : nullptr;
+        const qsizetype supplied = node.arguments().size();
+        const qsizetype consumed = decl && node.isUserFunction() ? decl->consumedActualCount(supplied) : supplied;
         QList<QVariant> args;
         QList<const ExpressionNode*> argNodes;
-        args.reserve(node.arguments().size());
-        argNodes.reserve(node.arguments().size());
-        for (int i = 0; i < node.arguments().size(); ++i) {
+        args.reserve(consumed);
+        argNodes.reserve(consumed);
+        for (int i = 0; i < consumed; ++i) {
             // 省略实参（`F(a, , c)`）记为无效 QVariant —— 对齐 C# 的省略 -> 缺省值
             // 语义（字符串形参得 ""、整数形参得 0）。此前求值成整数 0，绑定到
             // 字符串形参后变成 "0"（TEMPVAR 的 VARMAKE 把空 V_STR 写成 "0"）。
@@ -2203,7 +2206,8 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
             out = evaluateNode(*node.arguments().at(1), storage, gameBaseData, scope);
             return true;
         }
-        const auto arguments = node.arguments().mid(2);
+        const qsizetype supplied = qMax(qsizetype(0), node.arguments().size() - 2);
+        const auto arguments = node.arguments().mid(2, method->consumedActualCount(supplied));
         FunctionNode call(name, arguments);
         for (int i = 0; i < arguments.size(); ++i)
             if (node.isArgOmitted(i + 2)) call.markArgOmitted(i);

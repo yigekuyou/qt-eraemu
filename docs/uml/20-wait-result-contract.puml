@@ -13,6 +13,13 @@ note over R,C
   The instruction token identifies the input mode and ONE/S/NF.
   The console classifies the request once using the same spelling table.
 end note
+note over R
+  INPUT / ONEINPUT accept four optional integer fields.
+  Field 3 enables MesSkip by presence, including 0.
+  When skipping with a default, field 2 selects RESULT:0 (zero or omitted)
+  or RESULT:1 (nonzero). The runner writes the default and continues directly.
+  Field 4 is type-checked at load time and ignored at runtime.
+end note
 R -> M : INPUT(S) / ONEINPUT(S) / BINPUT(S) / ONEBINPUT(S)\nTINPUT(S) / TONEINPUT(S) / INPUTANY
 M -> M : helper sets wait/results/timer; no UI publication
 R -> E : after suspension: inputRequested(kind, defaultValue)

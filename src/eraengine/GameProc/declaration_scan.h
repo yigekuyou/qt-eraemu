@@ -96,12 +96,13 @@ struct Scan {
     // 出现在**声明区之外**的 # 行：行下标 -> 原文。调用方按自己的诊断口径告警
     // （loadScript 报「函数声明之外使用了 # 行」，预登记路径静默忽略）。
     QHash<int, QString> orphanSharpLines;
-    // `#DIM` 族之外的 `#DIMx` 行（蛇版 fork 的 #DIMF 之类）：行下标 -> 指令名（大写）。
-    // C# 对未知预处理指令抛 UnknownPreprocessorInSharpLine（ErhLoader.cs:129）。
-    // 扫描器保留它的位置，声明登记阶段在原声明行直接生成拒绝型诊断。
-    QHash<int, QString> unknownDimDirectives;
-    // 未知声明指令的位置，与 unknownDimDirectives 使用同一个行下标。
-    QHash<int, ScriptPosition> unknownDimDirectivePositions;
+    // 声明区内无法识别的 #DIMx 或缺少指令名的 # 行，按源码顺序。
+    // 保留原位置供预登记和单脚本路径共用同一诊断。
+    struct InvalidSharpLine {
+        ScriptPosition position;
+        QString directive;   // 大写；空串表示没有指令名
+    };
+    QList<InvalidSharpLine> invalidSharpLines;
     // 每行的段起点（预处理后行序）：@ 行是自己的段起点，其余沿用最近的 @。
     // 与 loadScript 的 currentFunctionLine、解析线程的 segmentStart 是同一个数。
     QList<int> segmentStartOfLine;
@@ -162,7 +163,7 @@ void registerScannedDeclarations(VariableTable& variables, ParseDiagnostics& dia
                                  const ConstantTable* constantTable = nullptr);
 
 // 预登记阶段没有走 registerScannedDeclarations 的变量表登记循环，
-// 但仍必须立即记录未知声明指令，避免错误延迟到变量使用点。
+// 但仍必须立即记录扫描发现的声明区问题。
 void reportScanDiagnostics(ParseDiagnostics& diagnostics, const Scan& scan);
 
 // Extract the declared identifier for diagnostics on an orphan #DIM/#DIMS line.

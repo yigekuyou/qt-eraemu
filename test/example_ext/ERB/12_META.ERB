@@ -52,7 +52,7 @@
 ;
 ; 本移植与文档的口径差（不进断言，见缺口表）：
 ;   · GETDISPLAYLINE 只读**已提交帧**的显示行：场景执行中自己 PRINTL 的行还没
-;     提交，因此读不到；负索引（Skia 的 -1=最后一行）也未实现，返回空串；
+;     提交，因此读不到。负索引从已提交显示行末尾计数。
 ;   · VARSETEX 本身可用（本文件断言 1D 区间/全维/2D 三种形态），但文档例的
 ;     `#DIM i` / `#DIM j` / DEFINE.ERH 里那两个数组在本目录没有对应声明方。
 @EXAMPLE_EXT_SCENE_12
@@ -261,6 +261,10 @@ FAILS += RESULT
 CALL ASSERT_SEQ, SUBSTRINGU(GETDISPLAYLINE(0), 0, 6), "------", @"GETDISPLAYLINE(0) 首行是标题 DRAWLINE（'------' 前缀）"
 FAILS += RESULT
 CALL ASSERT_SEQ, GETDISPLAYLINE(999), "", @"GETDISPLAYLINE(越界)=空串（文档：範囲外は空文字列）"
+FAILS += RESULT
+CALL ASSERT_TRUE, STRLENU(GETDISPLAYLINE(-1)) > 0, "GETDISPLAYLINE(-1) 读取已提交的最后一行"
+FAILS += RESULT
+CALL ASSERT_SEQ, GETDISPLAYLINE(-4294967296), "", "GETDISPLAYLINE 极小负索引越界返回空串"
 FAILS += RESULT
 
 ;-------------------------------------------------------------

@@ -491,6 +491,9 @@ EraEngine::EraEngine(QObject *parent)
 			}
 			return forbid;
 		};
+		extCtx.requestUpdateCheck = [this](const QString& url, const QString& versionName) {
+			emit updateCheckRequested(url, versionName);
+		};
 		// ---- EM/Emuera.NET fork 族（MAP_/ENUM*/XML_/DT_）服务 ----
 		// 这些 .NET 扩展要的是「引擎内省（名字表）/ 文件系统 / 游戏目录」，
 		// 引擎在这里一次性注入（惰性 provider，装载后才有内容）。

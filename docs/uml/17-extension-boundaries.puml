@@ -28,6 +28,7 @@ package "装配" {
     + audio
       SK controls / EE playback
       AudioPipelinePool -> QML callbacks
+    + requestUpdateCheck(url, versionName)
     + rendering
       bitmapCacheEnabled : bool = true
       textBackground
@@ -67,7 +68,9 @@ package "运行期" {
     - m_readers
   }
   artifact "sav/sql/<name>.db" as SqlDatabase
-  class EraEngine
+  class EraEngine {
+    + updateCheckRequested(url, versionName) : signal
+  }
   class AudioPipelinePool {
     + BGM channel 0 / SK BGM channel -1
     + SE channels 1..N / SK channels 0..N-1
@@ -127,6 +130,7 @@ SqlProvider --> SqlDatabase : creates/opens in storage root sav/sql
 ExtensionDispatcher --> ExtensionRegistry : read-only lookup
 ExtensionDispatcher --> ExtensionContext : evaluate / error / result
 EraEngine --> ExtensionContext : inject host callbacks
+ExtensionContext --> EraEngine : UPDATECHECK notification
 ExtensionContext --> ConsoleBackend : rendering state and SK image layers
 ExtensionContext --> ConstantTable : GETCSVNOBY queries
 ExtensionContext --> AudioPipelinePool : audio callbacks
@@ -174,6 +178,12 @@ note right of SqlProvider
   resolves a relative Data Source path from the game content root and
   creates missing parent directories and the SQLite file there. Absolute
   paths remain absolute, and :memory: remains an in-memory database.
+end note
+
+note right of EraEngine
+  UPDATECHECK emits updateCheckRequested for QML when enabled and
+  GameBase.csv supplies a non-empty URL. No network request is made.
+  RESULT is 4 when disabled and 3 otherwise.
 end note
 
 note bottom of ExtensionDispatcher

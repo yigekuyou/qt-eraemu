@@ -188,26 +188,15 @@ Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
         }
         if (t.startsWith(QLatin1Char('#'))) {
             out.segmentStartOfLine.append(segmentStart);
-            const auto token = tokenizeSharp(t);
-            const bool declaration = isDeclaration(token.keyword);
-            const QString directive = token.head.toString().toUpper();
-            const bool unknownDimDirective = !declaration && directive.startsWith(QLatin1String("DIM"));
             if (!isHeaderFile && !afterLabel) {
-                if (unknownDimDirective) {
-                    out.unknownDimDirectives.insert(i, directive);
-                    out.unknownDimDirectivePositions.insert(i, posOf(i));
-                } else {
-                    out.orphanSharpLines.insert(i, raw);
-                }
-                continue;   // 函数声明之外：loadScript 告警并忽略
+                out.orphanSharpLines.insert(i, raw);
+                continue;   // Skia ErbLoader checks placement before parsing the directive.
             }
-            if (!declaration) {
-                // `#DIM` 族之外的 `#DIMx`：保留位置，
-                // 由声明登记阶段在声明行直接报告错误。
-                if (unknownDimDirective) {
-                    out.unknownDimDirectives.insert(i, directive);
-                    out.unknownDimDirectivePositions.insert(i, posOf(i));
-                }
+            const auto token = tokenizeSharp(t);
+            if (!isDeclaration(token.keyword)) {
+                // Other directives have consumers outside variable declaration scanning.
+                if (token.head.isEmpty() || token.head.startsWith(QLatin1String("DIM"), Qt::CaseInsensitive))
+                    out.invalidSharpLines.append({posOf(i), token.head.toString().toUpper()});
                 continue;
             }
             DeclarationSite site;
@@ -382,7 +371,13 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
         const QStringList constStrings = decl.isConst ? std::exchange(decl.defaultStr, {}) : QStringList{};
         const VariableTable::DeclStatus status = variables.addChecked(decl);
         // 只有获胜声明可以安装值和运行期分类；冲突来源不能污染已有声明。
-        if (status != VariableTable::DeclStatus::Added) return;
+        if (status != VariableTable::DeclStatus::Added) {
+            // Skia ParseSharpLine warns whenever AddPrivateVariable fails, even
+            // for identical declarations. The VARI/VARS caller ignores that result.
+            report(DiagCode::kDeclError, QCoreApplication::translate("ParseDiagnostics",
+                       "变量名 %1 已被使用").arg(decl.name));
+            return;
+        }
         // 用户 `#DIM(S) CHARADATA`：登记为角色数据变量，供读写路径按
         // (角色号, 元素下标) 存取（否则元素互相覆盖，表现为「变量似乎不可变」）。
         if (decl.isCharaData && !decl.isReference && storage) {
@@ -482,17 +477,18 @@ void reportScanDiagnostics(ParseDiagnostics& diagnostics, const Scan& scan) {
                         pos.column, 0, QCoreApplication::translate("ParseDiagnostics",
                             "ERH 的有效行必须以 # 开头"), scan.invalidHeaderSource, DiagEffect::AbortLoad);
     }
-    for (auto it = scan.unknownDimDirectives.cbegin();
-         it != scan.unknownDimDirectives.cend(); ++it) {
-        const ScriptPosition position = scan.unknownDimDirectivePositions.value(it.key());
-        diagnostics.add(
-            scan.isHeaderFile ? DiagSeverity::Warning : DiagSeverity::Error, DiagCode::kSharpLine,
-            position.filename, position.lineNumber, position.column, it.value().size(),
-            QCoreApplication::translate("ParseDiagnostics",
-                "未识别的变量声明指令 #%1")
-                .arg(it.value()),
-            QStringLiteral("#") + it.value(),
-            scan.isHeaderFile ? DiagEffect::AbortLoad : DiagEffect::RejectLine);
+    // Skia ParseSharpLine warns on unknown/empty sharp heads in ERB.
+    // ErhLoader fails header loading for either case.
+    for (const auto& invalid : scan.invalidSharpLines) {
+        const auto& pos = invalid.position;
+        const QString head = QStringLiteral("#") + invalid.directive;
+        const QString message = invalid.directive.isEmpty()
+            ? QCoreApplication::translate("ParseDiagnostics", "# 行缺少指令名")
+            : QCoreApplication::translate("ParseDiagnostics", "未识别的变量声明指令 #%1")
+                  .arg(invalid.directive);
+        diagnostics.add(DiagSeverity::Warning, DiagCode::kSharpLine,
+                        pos.filename, pos.lineNumber, pos.column, head.size(), message, head,
+                        scan.isHeaderFile ? DiagEffect::AbortLoad : DiagEffect::ReportOnly);
     }
 }
 

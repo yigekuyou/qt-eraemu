@@ -1045,6 +1045,49 @@ static void declarationNameCollisions(bool preRegister) {
     }
 }
 
+static void privateSharpDuplicates(bool preRegister) {
+    ProcessState state;
+    EraParseTable table(&state);
+    const QString file = "SHARP_DUP.ERB";
+    const QStringList source{
+        "@SHARP_DUP_FIRST", "#DIM CONST SHARP_DUP_VALUE = 17", "#DIM CONST SHARP_DUP_VALUE = 17",
+        "#DIMS CONST SHARP_DUP_VALUE = \"wrong\"", "RETURN",
+        "@SHARP_DUP_OTHER", "#DIMS CONST SHARP_DUP_VALUE = \"other\"", "RETURN"};
+    if (preRegister) {
+        table.beginDeclarationPreRegistration();
+        const auto scan = declscan::scanScript(source, file, file, false);
+        for (const auto& site : scan.declarations) table.preRegisterDeclaration(site);
+        table.finishDeclarationPreRegistration();
+    }
+    const auto built = table.buildScriptAst(file, source, file);
+    check(table.loadScript(file, built), "Sharp duplicates keep the script loadable");
+    table.markLoadComplete();
+    const auto warnings = withCode(table.parseDiagnostics().all(), DiagCode::kDeclError);
+    check(warnings.size() == 2, "Identical and conflicting same-segment sharp duplicates warn once each");
+    for (const int lineNumber : {3, 4}) {
+        int matching = 0;
+        for (const auto& d : warnings)
+            if (d.file == file && d.line == lineNumber && d.severity == DiagSeverity::Warning
+                && d.effect == DiagEffect::ReportOnly && d.message.contains("SHARP_DUP_VALUE"))
+                ++matching;
+        const auto* line = table.lineAt(file, lineNumber - 1);
+        check(matching == 1 && line && !line->isError, "Duplicate sharp line warns and stays inert");
+    }
+    const auto& variables = table.variableTable();
+    const QString first = scopeKeyOfFunction(variables, "SHARP_DUP_FIRST");
+    const QString other = scopeKeyOfFunction(variables, "SHARP_DUP_OTHER");
+    const auto* winner = variables.find("SHARP_DUP_VALUE", first);
+    QVariant value;
+    check(winner && winner->type == OperandType::Int
+              && variables.resolveNamedElement("SHARP_DUP_VALUE", 0, OperandType::Int, value, first)
+              && value.toLongLong() == 17,
+          "Private sharp duplicate preserves the first declaration and constant value");
+    check(!other.isEmpty() && first != other
+              && variables.resolveNamedElement("SHARP_DUP_VALUE", 0, OperandType::Str, value, other)
+              && value.toString() == "other",
+          "Same private name in another segment keeps its own constant value");
+}
+
 // C7: the production AST entry must keep statement declarations separate from #DIM.
 static void scopedVariableDeclarations(bool preRegister) {
     ProcessState state;
@@ -1141,6 +1184,8 @@ int run_load_contracts(int argc, char* argv[]) {
     macroNameCollision();
     declarationNameCollisions(false);
     declarationNameCollisions(true);
+    privateSharpDuplicates(false);
+    privateSharpDuplicates(true);
     qDebug() << "Load/save contracts: out-of-phase calls are defined behaviour";
 
     savedataBuiltinCollisionIsRejected();
@@ -2593,28 +2638,38 @@ int run_load_contracts(int argc, char* argv[]) {
             QStringLiteral("#DIMUNKNOWN DYNAMIC TOP_LEVEL_UNKNOWN"),
             QStringLiteral("@MAIN"),
             QStringLiteral("#DIMUNKNOWN DYNAMIC UNKNOWN_DECL"),
+            QStringLiteral("#DIM ; missing variable name"),
+            QStringLiteral("#; missing directive name"),
             QStringLiteral("RETURN"),
         };
         const auto built = t.buildScriptAst(QStringLiteral("unknown-decl.ERB"), source,
                                              QStringLiteral("unknown-decl.ERB"));
         check(t.loadScript(QStringLiteral("unknown-decl.ERB"), built, false,
                            QStringLiteral("unknown-decl.ERB")),
-              "13) 未知变量声明指令脚本可装载");
+              "13) Unknown and malformed declarations keep the ERB loadable");
         t.markLoadComplete();
-        const auto unknownInstruction =
-            withCode(t.parseDiagnostics().all(), DiagCode::kSharpLine);
-        check(unknownInstruction.size() == 2
-                  && unknownInstruction.at(0).severity == DiagSeverity::Error
-                  && unknownInstruction.at(0).effect == DiagEffect::RejectLine
-                  && unknownInstruction.at(0).line == 1
-                  && unknownInstruction.at(0).message.contains(QStringLiteral("#DIMUNKNOWN"))
-                  && unknownInstruction.at(1).line == 3,
-              "13) 未知变量声明指令在声明行直接抛出拒绝型错误");
-        const auto* topLevelDeclaration = t.lineAt(QStringLiteral("unknown-decl.ERB"), 0);
-        const auto* declarationLine = t.lineAt(QStringLiteral("unknown-decl.ERB"), 2);
-        check(topLevelDeclaration && topLevelDeclaration->isError
-                  && declarationLine && declarationLine->isError,
-              "13) 未知变量声明行被标记为失效");
+        const auto warnings = withCode(t.parseDiagnostics().all(), DiagCode::kSharpLine);
+        check(warnings.size() == 4, "13) One warning per misplaced, unknown or malformed sharp line");
+        for (const int lineNumber : {1, 3, 4, 5}) {
+            int matching = 0;
+            for (const auto& d : warnings)
+                if (d.line == lineNumber && d.severity == DiagSeverity::Warning
+                    && d.effect == DiagEffect::ReportOnly)
+                    ++matching;
+            const auto* line = t.lineAt(QStringLiteral("unknown-decl.ERB"), lineNumber - 1);
+            check(matching == 1 && line && line->kind == LineKind::Preprocessor && !line->isError,
+                  QStringLiteral("13) Sharp line %1 warns and stays inert").arg(lineNumber));
+        }
+        const auto messageAt = [&warnings](int lineNumber) -> QString {
+            for (const auto& d : warnings)
+                if (d.line == lineNumber) return d.message;
+            return {};
+        };
+        check(messageAt(1).contains(QStringLiteral("函数声明之外"))
+                  && messageAt(3).contains(QStringLiteral("#DIMUNKNOWN"))
+                  && messageAt(4).contains(QStringLiteral("缺少变量名"))
+                  && messageAt(5).contains(QStringLiteral("缺少指令名")),
+              "13) Sharp diagnostics distinguish placement, unknown directive and missing names");
         check(withCode(t.parseDiagnostics().all(), DiagCode::kIdentifierUndefined).isEmpty(),
               "13) 未知变量声明路径本身不产生变量未定义错误");
     }
@@ -2960,12 +3015,17 @@ bool loadErb(ErbLoader& loader, const QString& root, bool async)
 
 void testHeaderDeclarationFailures()
 {
-    for (const auto& [source, code] : {
-             std::pair{QByteArray("#DIM COUNT\n"), DiagCode::kDeclError},
-             std::pair{QByteArray("#DIM CONST BAD_INIT = 1,,2\n"), DiagCode::kDeclError},
-             std::pair{QByteArray("#DIM CONST BAD_INIT = RAND(100)\n"), DiagCode::kDeclError},
-             std::pair{QByteArray("#DIM CONST BAD_INIT = 1p64\n"), DiagCode::kNumericConversion},
-             std::pair{QByteArray("@HEADER_LABEL\n#DIM SOME_VALUE\n"), DiagCode::kSharpLine}}) {
+    struct Case { QByteArray source; const char* code; int line = 1; };
+    for (const auto& [source, code, line] : {
+             Case{"#DIM COUNT\n", DiagCode::kDeclError},
+             Case{"#DIM CONST BAD_INIT = 1,,2\n", DiagCode::kDeclError},
+             Case{"#DIM CONST BAD_INIT = RAND(100)\n", DiagCode::kDeclError},
+             Case{"#DIM CONST BAD_INIT = 1p64\n", DiagCode::kNumericConversion},
+             Case{"@HEADER_LABEL\n#DIM SOME_VALUE\n", DiagCode::kSharpLine},
+             Case{"#DIMUNKNOWN SOME_VALUE\n", DiagCode::kSharpLine},
+             Case{"#DIM ; missing variable name\n", DiagCode::kSharpLine},
+             Case{"#; missing directive name\n", DiagCode::kSharpLine},
+             Case{"#DIM HEADER_WINNER, 2\n#DIMS HEADER_WINNER, 4\n", DiagCode::kDeclError, 2}}) {
         QTemporaryDir fixture;
         if (!fixture.isValid() || !writeFile(fixture.filePath("BAD.ERH"), source)
             || !writeFile(fixture.filePath("MAIN.ERB"), "@SYSTEM_TITLE\nRETURN\n")) {
@@ -2986,8 +3046,13 @@ void testHeaderDeclarationFailures()
             check(diagnostics.size() == 1 && diagnostics.first().code == QLatin1String(code)
                       && diagnostics.first().severity == DiagSeverity::Warning
                       && diagnostics.first().effect == DiagEffect::AbortLoad
-                      && diagnostics.first().line == 1,
+                      && diagnostics.first().line == line,
                   "Invalid ERH reports one source-located warning and aborts loading");
+            if (line == 2) {
+                const auto* winner = table.variableTable().find("HEADER_WINNER");
+                check(winner && winner->type == OperandType::Int && winner->lengths == QList<int>{2},
+                      "Duplicate ERH declaration preserves the first type and dimensions");
+            }
             check(!table.variableTable().find("COUNT") && !table.variableTable().find("SOME_VALUE")
                       && !table.variableTable().find("BAD_INIT"),
                   "Invalid ERH declares neither the conflicting name nor a function-local name");

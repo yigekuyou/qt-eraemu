@@ -12,8 +12,8 @@ TINPUTNF	cmd	2	ERB/TITLE.ERB:88	1	ok	2026-11-23 复测：引擎已认（装载�
 SEQUENCEINPUT	cmd	2	ERB/コマンド関連/USERCOM.ERB:177	1	ok	2026-11-23 复测：引擎已认（装载零告警），登记由 xfail 转 ok
 ModelSet	func	1	ERB/DLC/AI对话补丁/对话调用.erb:35	0	xfail: 缺少宿主方法	缺少通过 registerCallSharpMethod 注册的可信宿主方法
 Chat	func	1	ERB/DLC/AI对话补丁/对话调用.erb:36	0	xfail: 缺少宿主方法	缺少通过 registerCallSharpMethod 注册的可信宿主方法
-DISABLE_INPUT_MACRO	bare	1	ERB/DLC/实用设置补丁/实用设置.ERB:823	0	xfail: 未实现	裸写无实参 -> 装载期「无法解析的行」，写进场景会中断脚本
-ENABLE_INPUT_MACRO	bare	1	ERB/DLC/实用设置补丁/实用设置.ERB:825	0	xfail: 未实现	裸写无实参 -> 装载期「无法解析的行」，写进场景会中断脚本
+DISABLE_INPUT_MACRO	cmd	1	ERB/DLC/实用设置补丁/实用设置.ERB:823	0	ok	零参命令支持裸写，写入 RESULT=0；输入宏开关由 suite_extension 验证
+ENABLE_INPUT_MACRO	cmd	1	ERB/DLC/实用设置补丁/实用设置.ERB:825	0	ok	零参命令支持裸写，写入 RESULT=0；输入宏开关由 suite_extension 验证
 SQL_CONNECTION_OPEN	cmd	0	doc:Reference/SQL_CONNECT.md	1	ok	文档：sav/sql/<name>.db 便利连接，同名先关；eratw 零调用
 SQL_DISCONNECT	cmd	0	doc:Reference/SQL_CONNECT.md	1	ok	文档：按名字断开并释放；eratw 零调用
 SQL_ESCAPE	func	0	doc:Reference/SQL_PARAM.md	1	ok	文档：单引号加倍；实现 SQL 族时与 @N 绑定一起定

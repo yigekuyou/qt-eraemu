@@ -36,14 +36,14 @@ void ExtensionCatalog::install(ExtensionRegistry& registry, ExtensionAstAdapter&
 {
     emuera::extension::Runtime runtime = makeExtensionRuntime(context);
     ExtensionApiRegistrar publicRegistry(registry, context);
-    // Host-side compatibility declarations for EE. The extension callbacks only use Registrar/Runtime.
+    // Host-side compatibility declarations for EE.
     for (const QString& base : {QStringLiteral("DAY"), QStringLiteral("TIME"), QStringLiteral("MONEY")}) {
         ast.declareVariable(base + u"NAME", OperandType::Str, 1000);
         ast.declareNameTable(base, base + u".CSV");
     }
     // EE GraphicsClearMethod also accepts a six-argument rectangular clear.
     ast.widenCoreArgs(QStringLiteral("GCLEAR"), 2, 6);
-    registerEeExtensions(publicRegistry, runtime);
+    registerEeExtensions(publicRegistry, runtime, context);
     registerMapExtensions(publicRegistry);
     registerEnumExtensions(publicRegistry);
     forkem::registerBasicForkExtensions(publicRegistry);

@@ -2495,31 +2495,38 @@ int run_variable_table(int argc, char* argv[]) {
     check(aOther != nullptr && aOther->function == "OTHER", "FIX_A(OTHER) 是 OTHER 的局部");
     check(vt.find("FIX_A", kMain) != vt.find("FIX_A", kOther), "同名变量在不用函数中区分");
 
-    qDebug() << "\n3) 重复声明：局部静默 / 全局告警";
+    qDebug() << "\n3) Sharp duplicates preserve the first declaration";
     {
-        // 局部重名（同名 @label 重复定义时常见）：静默 first-wins（对齐真实游戏兼容性）
-        bool localDupWarn = false;
-        for (const QString& w : table.parseWarnings()) {
-            if (w.contains("重复定义") && w.contains("变量 FIX_A")) localDupWarn = true;
+        int privateWarnings = 0;
+        for (const auto& d : table.parseDiagnostics().all()) {
+            if (d.file == "t.ERB" && d.code == QLatin1String(DiagCode::kDeclError)
+                && d.severity == DiagSeverity::Warning && d.effect == DiagEffect::ReportOnly
+                && d.line == 5 && d.message.contains("FIX_A"))
+                ++privateWarnings;
         }
-        check(!localDupWarn, "局部重复声明不告警（first-wins）");
+        check(privateWarnings == 1 && !table.lineAt("vt", 5)->isError,
+              "Sharp duplicate in one function segment warns without rejecting the row");
 
-        // 全局重复：C# 经 IdentifierDictionary.CheckUserVarName（跨文件）→ 告警
-        const QStringList gsrc = {"@MAIN", "#DIM GLOBAL GD", "#DIM GLOBAL GD"};
+        const QStringList gsrc = {"@MAIN", "#DIM GLOBAL GD, 3", "#DIM GLOBAL GD, 4"};
         EraParseTable compiler(nullptr);
         const AstResolver gr = [&compiler](const QString& e) { return compiler.expressionAst(e); };
         QList<LogicalLine> gs;
         for (int i = 0; i < gsrc.size(); ++i) {
-            gs.append(AstBuilder::build(gsrc.at(i), ScriptPosition("g.ERB", i, 1), gr));
+            gs.append(AstBuilder::build(gsrc.at(i), ScriptPosition("g.ERB", i + 1, 1), gr));
         }
         resumeIncremental();
-        table.loadScript("gdup", gs);
-        bool globalDupWarn = false;
-        for (const QString& w : table.parseWarnings()) {
-            if (w.contains("GD") && w.contains("广域变量名")) globalDupWarn = true;
+        check(table.loadScript("gdup", gs), "ERB global duplicate loads");
+        int globalWarnings = 0;
+        for (const auto& d : table.parseDiagnostics().all()) {
+            if (d.file == "g.ERB" && d.code == QLatin1String(DiagCode::kDeclError)
+                && d.severity == DiagSeverity::Warning && d.effect == DiagEffect::ReportOnly
+                && d.line == 3 && d.message.contains("GD") && d.message.contains("广域变量名"))
+                ++globalWarnings;
         }
-        check(globalDupWarn && table.lineAt("gdup", 2)->isError,
-              "#DIM GLOBAL 重复声明 -> 致命声明错误（C# IdentifierDictionary.cs:314-317）");
+        const auto* winner = vt.find("GD");
+        check(globalWarnings == 1 && !table.lineAt("gdup", 2)->isError
+                  && winner && winner->lengths == QList<int>{3},
+              "ERB global duplicate warns and preserves the first declaration");
     }
 
     qDebug() << "\n3.5) 维数常数求值（#DIM CONST）";

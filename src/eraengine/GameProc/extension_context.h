@@ -93,6 +93,7 @@ struct ExtensionContext {
     std::function<void(bool enabled)> setInputMacroEnabled;
     std::function<QString(const QString&)> gameBaseValue;          // UPDATECHECK
     std::function<bool()> forbidUpdateCheck;
+    std::function<void(const QString& url, const QString& versionName)> requestUpdateCheck;
 
     // CALLSHARP host registrations are scoped to this engine.
     using CallSharpMethod = std::function<bool(const emuera::extension::Call&, emuera::extension::Runtime&)>;

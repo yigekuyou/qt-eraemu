@@ -21,6 +21,7 @@
 #include <QCoreApplication>
 #include <limits>
 #include "expression_ast.h"
+#include "logical_line.h"
 #include "parse_diagnostic.h"
 #include "word.h"
 
@@ -95,19 +96,30 @@ UserParamDecl classifyUserParam(const QString& rawName) {
     return p;
 }
 
+void reportUserCallSurplus(const UserFunctionDecl& decl, qsizetype supplied,
+                         const ScriptPosition& position, const QString& source,
+                         ParseDiagnostics& diagnostics) {
+    const qsizetype consumed = decl.consumedActualCount(supplied);
+    if (consumed == supplied) return;
+    const QString& name = decl.originalName.isEmpty() ? decl.name : decl.originalName;
+    const QString message = QCoreApplication::translate("ParseDiagnostics",
+        "函数 @%1 收到 %2 个实参，声明了 %3 个形参，丢弃 %4 个多余实参")
+        .arg(name).arg(supplied).arg(consumed).arg(supplied - consumed);
+    diagnostics.addReportOnly(DiagSeverity::Info, DiagCode::kArgCheck, position.filename,
+        position.lineNumber, position.column, 0, message, source);
+}
+
 QString checkUserCallArgs(const UserFunctionDecl& decl,
                           const FunctionNode& call, bool legacyCompatibility) {
     const auto& arguments = call.arguments();
-    if (const QString error = argumentCountError(QLatin1Char('@') + decl.name, arguments.size(), 0,
-                                                 decl.variadicIndex < 0 ? decl.paramCount() : -1);
-        !error.isEmpty()) return error;
+    const qsizetype supplied = decl.consumedActualCount(arguments.size());
     const bool variadicFloat = decl.variadicIndex >= 0
         && decl.variadicIndex < decl.paramCount()
         && decl.params.at(decl.variadicIndex).target == UserParamTarget::Argf;
     const int fixedCount = variadicFloat ? decl.variadicIndex : decl.paramCount();
     for (int i = 0; i < fixedCount; ++i) {
         const auto& formal = decl.params[i];
-        const auto actual = arguments.value(i);
+        const auto* actual = i < supplied ? arguments.at(i).data() : nullptr;
         const bool omitted = !actual || call.isArgOmitted(i);
         if (formal.isReference) {
             if (formal.isReferenceByName) {
@@ -117,7 +129,7 @@ QString checkUserCallArgs(const UserFunctionDecl& decl,
                         .arg(decl.name).arg(i + 1);
                 continue;
             }
-            const auto* var = omitted ? nullptr : dynamic_cast<const VariableNode*>(actual.data());
+            const auto* var = omitted ? nullptr : dynamic_cast<const VariableNode*>(actual);
             if (!var || var->characterData || var->readOnly || var->dimension <= 0
                 || var->dimension != formal.referenceDimension || var->valueType() != formal.type)
                 return QCoreApplication::translate("ParseDiagnostics",
@@ -140,7 +152,7 @@ QString checkUserCallArgs(const UserFunctionDecl& decl,
         }
     }
     if (variadicFloat) {
-        for (int i = decl.variadicIndex; i < arguments.size(); ++i) {
+        for (int i = decl.variadicIndex; i < supplied; ++i) {
             const auto& actual = arguments.at(i);
             if (actual && !call.isArgOmitted(i) && isKnown(actual->valueType())
                 && !isNumeric(actual->valueType()))

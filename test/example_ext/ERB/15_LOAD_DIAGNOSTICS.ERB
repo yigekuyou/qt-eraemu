@@ -23,7 +23,7 @@
 ;   tutorial/variable-declaration.md:125-146 #DIM CONST 初期化必須・DYNAMIC と排他
 ;   tutorial/file-types.md:127-128           ERH 内 #DIM = 全局；ERB 函数内 #DIM = 该函数私有
 ;   Reference/CONTINUE.md:21                 CONTINUE は REPEAT/FOR/WHILE/DO 内でのみ使用可
-;   Emuera/function.md:77-79                 呼び出し側で引数が多すぎるとエラー
+;   Emuera/function.md:77-79                 原版将多余实参视为错误
 ;   Reference/TOINT.md:20                    TOINT は引数"文字列"を数値化する（Skia 版 ToIntMethod
 ;                                            对 Float 实参先取浮点值；argumentTypeArray = null 不限型）
 ;   Reference/POWER.md                       POWER int,int / 命令形は変数,int,int；
@@ -36,8 +36,8 @@
 ;   Reference/EXISTVAR.md                    EXISTVAR varName（蛇版另有第 2 参 mode）
 ;   Reference/CALL.md:63                     Skia 版の変更点「多余パラメータの静默破棄」：
 ;                                            呼び出し実参が形参总数を超えても**エラーにしない**
-;                                            （原版はエラー）⇒ 本移植の「参数过多」parse error 是
-;                                            false-positive，夹具 C13（基线 kind=false-positive）
+;                                            本移植给出可定位的 Info，并继续执行。
+;                                            C2 / C10 / C13 固定静态调用的提示文案。
 ;   emuera.sk Process.CalledFunction.cs:222-270  ConvertArg 只遍历 fixedArgCount/可变长形参，
 ;                                            多余实参直接丢弃、**不产生任何诊断**
 ;   emuera.sk ArgumentBuilder.cs:1032-1052  SP_SET_ArgumentBuilder 的四条左值诊断：
@@ -45,8 +45,8 @@
 ;                                            LeftIsConst，后三条 assignwarn(level=2) = 装载错误
 ;   tutorial/assignment.md:45,343             左辺は変数（式や**定数**は指定できない）⇒ 左值形态全是 error
 ;
-; 已修复的 TOINT / POWER / EXISTVAR / INPUTS 在本场景执行/静默断言；剩余整数 INPUT
-; 的参数诊断与缺诊断见 test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv。
+; TOINT / POWER / EXISTVAR / INPUTS 在本场景执行断言。整数 INPUT 四参由 C6
+; 覆盖装载，实际等待与跳过行为见 suite_system。
 ;
 ; 本轮（2026-11-24，/tmp/eratw_load.log 12 条）新增两段夹具：
 ;   C12 左值形态四种（新增；真实目录 069 Mamizou/M_KOJO_K69_1_オート喘ぎ.ERB:81 `VALUE ,= ,`）
@@ -63,7 +63,7 @@
 #DIM CONST E15_OKCONST = 100
 #DIM FAILS
 
-PRINTL == 场景15：装载诊断 parse error / parse warn ==
+PRINTL == 场景15：装载诊断 error / warn / info ==
 DRAWLINE
 
 ;-------------------------------------------------------------
@@ -299,7 +299,7 @@ E15_C1 = 1
 CONTINUE
 RETURN
 
-; C2 调用实参过多（Emuera/function.md:77-79「エラー(引数が多すぎる)」）
+; C2 固定 CALL 的多余实参只报告 Info，并丢弃。
 @E15_FIX_THREE_ARGS(A, B, C)
 #DIM E15_C2
 E15_C2 = ARG:0
@@ -340,7 +340,7 @@ E15_C6 = 1
 }
 RETURN
 
-; C6 整数 INPUT 的参数限制仍由装载基线记录。
+; C6 整数 INPUT 四个整数位可装载，无诊断。
 @E15_FIX_FALSEPOSITIVE_INPUT4
 INPUT 0, 1, 1, 1
 RETURN
@@ -358,8 +358,8 @@ RETURN TOINT(LOCALF)
 ; C10 实参个数。**文档与蛇版源码冲突**：旧手册 Emuera/function.md:77-79 把「引数が多すぎる」
 ;     列为エラー，但 emuera.sk.doc 的 Reference/CALL.md:63（Skia 版の変更点）明写
 ;     「Skia版では余分な引数を静かに無視します」，emuera.sk Process.CalledFunction.cs:222-270
-;     的 ConvertArg 也只遍历 fixedArgCount（多余实参丢弃、不报诊断）。本移植取旧手册一侧报
-;     parse error ⇒ 基线 kind=false-positive（按 CALL.md 修好之后本段整段删除）。真实目录三种形态：
+;     的 ConvertArg 也只遍历 fixedArgCount。Qt 丢弃多余实参并报告 Info。
+;     实际目录三种形态：
 ;     · fromEN/Addition/lib/DATEPICKER.ERB:56 `MONTH_TEXT '= GET_MONTH(ACTIVE_MONTH, 1)`
 ;       —— @GET_MONTH(ARG) 只收 1 个，表达式形式多给 1 个；
 ;     · fromEN/ModularCharacterUpdate.ERB:720 @KOJO_CONFIGURE 收 5 个（含默认值形参），实给 6 个；
@@ -422,8 +422,8 @@ RETURN
 ;     「原版では呼び出し時の引数が関数定義のパラメータ数を超えるとエラーになりますが、
 ;       Skia版では余分な引数を静かに無視します」＋ emuera.sk Process.CalledFunction.cs:222-270
 ;     的 ConvertArg 只遍历 fixedArgCount（多余实参直接丢弃、不报任何诊断）
-;     ⇒ 实参多于形参总数**不该报错**。本移植按「形参总数（含默认值形参）」计数并报 parse error，
-;     基线 kind=false-positive。真实目录两条同形：
+;     Qt 按形参总数（含默认值形参）计数，仅在装载阶段报告 Info。
+;     实际目录两条同形：
 ;       · fromEN/ModularCharacterUpdate.ERB:720 与 151 YuugenMagan/M_KOJO_K151_イベント.ERB:155
 ;         调 `@KOJO_CONFIGURE(ARG, ARGS = "PHYSICAL", ARGS:1 = "", ARGS:2 = "" , ARG:1 = -1)`
 ;         （5 形参、后 4 个带默认值）给了 6 个实参；

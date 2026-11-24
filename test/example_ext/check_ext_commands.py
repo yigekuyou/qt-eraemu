@@ -11,13 +11,13 @@
    「★ 全部断言通过」；场景 6 由 `test/扩展/ext_calls.tsv` 生成，
    `ext_commands.tsv` 只作资料。
 3. 装载诊断一对一复现：`load_diagnostics.tsv` 逐条钉住本目录装载期报出的
-   每一条 `[parse error]` / `[parse warn]`（夹具都在场景 15 的 ERB 里，按 emuera.sk.doc 的
+   每一条 `[parse error]` / `[parse warn]` / `[parse info]`（夹具都在场景 15 的 ERB 里，按 emuera.sk.doc 的
    规定分类：`doc-required` 该报 / `severity` 级别比文档低 / `false-positive` 文档与蛇版
    源码规定不该报 / `undetermined` 文档与源码都没规定）。少一条=修复（删行并同步
    test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv），
    多一条=回归，改字句=漂移。`--bless-load-diagnostics` 按实跑重写本表（新行记 UNREVIEWED）。
 4. 文档示例一对一复现：`test/扩展/run_sk_examples.py --check` —— sk_examples 的
-   195 段原样装载，每条 parse error / parse warn / era.error 都要与基线逐条对上
+   195 段原样装载，每条 parse error / parse warn / parse info / era.error 都要与基线逐条对上
    （少一条是修复、多一条是回归、改了字句是漂移）。加 `--no-doc-gate` 可只跑 2。
 5. 运行期错误一对一复现：`runtime_errors.tsv` 逐条现建一次性最小游戏目录，
    实跑「执行到该行才发生」的 `[era.error]`（如未连接的 `SQL_EXECUTE_*`）——
@@ -156,7 +156,7 @@ def run(cli, game):
 
 
 # ---------------------------------------------------------------------------
-# 装载诊断闸门：[parse error] / [parse warn] 一对一复现
+# 装载诊断闸门：[parse error] / [parse warn] / [parse info] 一对一复现
 #
 # 场景 15（ERB/15_LOAD_DIAGNOSTICS.ERB）按 emuera.sk.doc 的规定复刻了真实游戏目录
 # （/tmp/logs/eratw-sub-modding 409 条装载告警）里出现的每一类诊断，`load_diagnostics.tsv`
@@ -170,7 +170,7 @@ def run(cli, game):
 # ---------------------------------------------------------------------------
 LOAD_DIAGS = "load_diagnostics.tsv"
 # 只认顶格行：test_cli 还会用两格缩进回显同一批诊断（带原文），那份不算
-RE_PARSE_DIAG = re.compile(r"^\[parse (error|warn)\] (\S+?):(\d+)(?::(\d+))?: (.*)$")
+RE_PARSE_DIAG = re.compile(r"^\[parse (error|warn|info)\] (\S+?):(\d+)(?::(\d+))?: (.*)$")
 
 
 def collect_load_diagnostics(output):

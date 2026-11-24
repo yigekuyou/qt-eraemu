@@ -362,21 +362,20 @@ CALLSHARP Chat(AI对话返回信息,对话次数,返回对话,选择支:0,选择
         notes=["原始 DLL 的联网与对话行为由插件提供。该方法在本移植中缺少宿主实现。"],
     ),
     dict(
-        name="ENABLE_INPUT_MACRO", form="bare", klass="B",
+        name="ENABLE_INPUT_MACRO", form="cmd", klass="B",
         sig=["`ENABLE_INPUT_MACRO`（裸写，无实参）"],
         usage=("""DISABLE_INPUT_MACRO
 ; …一次不希望展开宏的输入…
 ENABLE_INPUT_MACRO""",
                "ERB/DLC/实用设置补丁/实用设置.ERB:823,825"),
-        notes=["裸写无实参 → 装载期「无法解析的行」，所以 `in_scene=0`：写进场景会停在那一行。",
-               "实现时可参考 `TEXT_BGC_OFF` 的无参命令注册。"],
+        notes=["裸写无实参，写入 `RESULT=0`。`suite_extension` 覆盖恢复宏展开后的输入。"],
     ),
     dict(
-        name="DISABLE_INPUT_MACRO", form="bare", klass="B",
+        name="DISABLE_INPUT_MACRO", form="cmd", klass="B",
         sig=["`DISABLE_INPUT_MACRO`（裸写，无实参）"],
         usage=("""DISABLE_INPUT_MACRO""",
                "ERB/DLC/实用设置补丁/实用设置.ERB:823"),
-        notes=["`in_scene=0`（裸写会中断脚本）；与 `ENABLE_INPUT_MACRO` 同篇互补。"],
+        notes=["裸写无实参，写入 `RESULT=0`。`suite_extension` 覆盖关闭宏展开后的输入。"],
     ),
 ]
 

@@ -121,7 +121,7 @@ std::optional<InstructionShape> compoundInstructionShape(InstructionToken token)
         case InputKind::Button: // Preserve ONEBINPUT(S)'s open arity.
             return Shape{ArgKind::Expressions, 0, token.has(Suffix::OneInput) ? -1 : 3};
         case InputKind::Normal:
-            return Shape{ArgKind::Expressions, 0, token.has(Suffix::String) ? 3 : 2};
+            return Shape{ArgKind::Expressions, 0, token.has(Suffix::String) ? 3 : 4};
         }
         break;
     case Key::Wait:
@@ -310,8 +310,10 @@ void ArgumentParser::build(LogicalLine& line) {
     }
 
     const auto token = line.instructionToken;
-    if (token.keyword == InstructionKeyword::Input && token.has(InstructionSuffix::String)
-        && token.mode<InputKind>() == InputKind::Normal) {
+    const bool normalInput = token.keyword == InstructionKeyword::Input
+        && token.mode<InputKind>() == InputKind::Normal;
+    const bool numericNormalInput = normalInput && !token.has(InstructionSuffix::String);
+    if (normalInput) {
         // A supplied value counts by position, even if earlier fields were
         // omitted. Empty trailing fields by themselves never increase arity.
         n = qMax(n, occupiedFieldCount(line.arguments));
@@ -346,6 +348,18 @@ void ArgumentParser::build(LogicalLine& line) {
         } else if (!ops.first().ast || ops.first().ast->valueType() == OperandType::Str) {
             arg.typeOk = false;
             arg.typeError = QCoreApplication::translate("ParseDiagnostics", "TIMES 的第一个参数需要数值变量");
+        }
+    }
+
+    // SP_INPUT checks every supplied field, including the unused fourth one.
+    if (numericNormalInput) {
+        for (const Operand& o : ops) {
+            if (!o.omitted && !o.ast) {
+                arg.typeOk = false;
+                arg.typeError = QCoreApplication::translate("ParseDiagnostics", "%1 的参数缺少装载期 AST：%2")
+                    .arg(upper, o.raw);
+                return;
+            }
         }
     }
 
@@ -438,7 +452,8 @@ void ArgumentParser::build(LogicalLine& line) {
                 }
             }
         };
-        if (arg.kind == ArgKind::IntExpression || isPrintRect) requireType(OperandType::Int, "整型");
+        if (arg.kind == ArgKind::IntExpression || isPrintRect || numericNormalInput)
+            requireType(OperandType::Int, "整型");
         else if (arg.kind == ArgKind::StrExpression) requireType(OperandType::Str, "字符串");
     }
 }

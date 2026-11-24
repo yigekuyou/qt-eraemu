@@ -266,10 +266,10 @@ void resolveStaticTargetsInScript(const ParseIrView& view, const QString& script
 // CALL 语句的实参校验（对齐 C# Process.CalledFunction.ConvertArg）
 //
 // C# 在**装载第 3 趟**（setJumpTo）里对「常量目标且能找到该函数」的 CALL 调一次
-// ConvertArg，把实参个数/类型不匹配从「运行到那行才抛 CodeEE」提前到装载期。
+// ConvertArg，把形参类型不匹配从「运行到那行才抛 CodeEE」提前到装载期。
 // 这里复刻同一组判据（与 checkUserCallArgs 同源，只是实参来自语句的 Operand 表）：
 //
-//   * 实参个数 > 形参个数            -> 错误（C#「引数の数が…超えています」）
+//   * 固定形参之外的实参               -> 丢弃（Skia ConvertArg），仅报 Info
 //   * 字符串实参 -> 整型形参         -> 错误（任何配置下都不允许）
 //   * 整型实参 -> 字符串形参         -> 允许（CompatiFuncArgAutoConvert；见 checkUserCallArgs）
 //   * REF 形参：实参必须是同类型、同维数的非角色数组变量，且**不可省略**
@@ -291,20 +291,14 @@ void checkCallStatementArgs(const ParseIrView& view, const LogicalLine& line,
         if (!o.isString && (o.raw == QLatin1String(",") || o.raw == QLatin1String(":"))) continue;
         actuals.append(&o);
     }
-    const int want = decl->paramCount();
-    const int fixedCount = decl->variadicIndex >= 0 ? decl->variadicIndex : want;
+    reportUserCallSurplus(*decl, actuals.size(), line.position, line.raw, diags);
+    const qsizetype supplied = decl->consumedActualCount(actuals.size());
+    const int fixedCount = decl->variadicIndex >= 0 ? decl->variadicIndex : decl->paramCount();
     const QString shown = decl->originalName.isEmpty() ? decl->name : decl->originalName;
-    if (const QString error = argumentCountError(QLatin1Char('@') + shown, actuals.size(), 0,
-                                                 decl->variadicIndex < 0 ? want : -1);
-        !error.isEmpty()) {
-        diags.add(DiagSeverity::Error, DiagCode::kArgCheck,
-                  line.position.filename, line.position.lineNumber, line.position.column, 0, error);
-        return;
-    }
     for (int i = 0; i < fixedCount; ++i) {
         const UserParamDecl& formal = decl->params.at(i);
         // 形参多于实参时（i >= actuals.size()）等价于 C# 的 term == null（实参省略）。
-        const Operand* actualPtr = (i < actuals.size()) ? actuals.at(i) : nullptr;
+        const Operand* actualPtr = i < supplied ? actuals.at(i) : nullptr;
         const bool omitted = !actualPtr || actualPtr->omitted;
         const QSharedPointer<ExpressionNode> ast = actualPtr ? actualPtr->ast : QSharedPointer<ExpressionNode>();
         const auto* var = ast ? dynamic_cast<const VariableNode*>(ast.data()) : nullptr;

@@ -825,6 +825,88 @@ static void divButtonWaitAfterBlankLines() {
     }
 }
 
+static void numericInputCompatibility() {
+    for (const QString& command : {QStringLiteral("INPUT"), QStringLiteral("ONEINPUT")}) {
+        EraEngine engine;
+        engine.getSystemStateMachine()->setPacingEnabled(false);
+        auto* table = engine.getParseTable();
+        auto* console = engine.getConsole();
+        auto* storage = engine.getVariableStorage();
+        const QString script = QStringLiteral("NUMERIC_INPUT.ERB");
+        const auto built = table->buildScriptAst(script, QStringList{
+            "@SYSTEM_TITLE", "RESULT:1 = 7", "RESULTS:0 = sentinel", "FLAG:0 = 0",
+            command + " -123, 1, 0, 1 / FLAG:0", "WAIT",
+            "SKIPLOG 1", command + " 42, , 0", "FLAG:1 = RESULT:1",
+            command + " 81, -1, 0, 1 / FLAG:0", "WAIT",
+            command + " , 1, 0,,,", "WAIT", command + " , , , , 1",
+        });
+        check(table->loadScript(script, built), command + " numeric compatibility fixture loads");
+        table->markLoadComplete();
+
+        for (const QString& args : {QStringLiteral("-123, 1, 0, 99"), QStringLiteral("7,,,,,")}) {
+            ParseDiagnostics diagnostics;
+            const auto accepted = table->runtimeCommand(command + QLatin1Char(' ') + args, diagnostics);
+            check(!accepted.isError && accepted.argument.typeOk && diagnostics.all().isEmpty(),
+                  command + " accepts four integer fields or empty trailing fields: " + args);
+        }
+        for (const QString& args : {QStringLiteral("\"1\", 2, 3, 4"), QStringLiteral("1, \"2\", 3, 4"),
+                                   QStringLiteral("1, 2, \"3\", 4"), QStringLiteral("1, 2, 3, \"4\"")}) {
+            ParseDiagnostics diagnostics;
+            const auto rejected = table->runtimeCommand(command + QLatin1Char(' ') + args, diagnostics);
+            check(!rejected.argument.typeOk && !diagnostics.all().isEmpty(),
+                  command + " rejects a string in any supplied field: " + args);
+        }
+        ParseDiagnostics overflowDiagnostics;
+        const auto overflow = table->runtimeCommand(command + " , , , , 1", overflowDiagnostics);
+        const QString countError = command + QStringLiteral(" 参数过多（最多 4 个，实得 5）");
+        check(overflow.argument.typeError == countError && !overflowDiagnostics.all().isEmpty(),
+              command + " rejects a populated fifth slot even when earlier slots are empty");
+        bool reportedOnLoad = false;
+        for (const auto& d : table->parseDiagnostics().all()) {
+            if (d.file == script && d.line == 14 && d.message.startsWith(countError))
+                reportedOnLoad = true;
+        }
+        check(reportedOnLoad, command + " reports fifth-slot overflow at load time");
+
+        QStringList requests;
+        QVariant requestedDefault;
+        QObject::connect(engine.getScriptRunner(), &ScriptRunner::inputRequested, &engine,
+                         [&](const QString& kind, const QVariant& def) {
+                             requests.append(kind);
+                             requestedDefault = def;
+                         });
+        engine.runSystem();
+        check(requests == QStringList{command} && console->mouseInputEnabled()
+                  && requestedDefault.isValid() && requestedDefault.toLongLong() == -123,
+              command + " waits with a full numeric default and ignores field four at runtime");
+        if (console->inputKind() != command) continue;
+        console->submitIntegerText(QString());
+        check(requests == QStringList{command, "WAIT"} && storage->getResult(0) == -123,
+              command + " submits the full numeric default on empty Enter");
+        if (console->inputKind() != "WAIT") continue;
+        console->submitAnyKey();
+        check(requests == QStringList{command, "WAIT", command} && storage->getResult(0) == 42
+                  && storage->getResult(1) == 81 && storage->getSystemVariable("FLAG", 1) == 7
+                  && storage->getGlobalStr1D("RESULTS", 0, eravar::kGlobalScope) == "sentinel",
+              command + " skips for a third-field zero and writes only the selected RESULT slot");
+        check(console->inputKind() == command && console->mouseInputEnabled()
+                  && !requestedDefault.isValid() && !engine.getExecutionEngine()->mesSkip(),
+              command + " waits and clears MesSkip when the default is omitted");
+        if (console->inputKind() != command) continue;
+        console->submitIntegerText(QString());
+        check(requests == QStringList{command, "WAIT", command} && console->waitingInput(),
+              command + " ignores empty Enter without a default");
+        console->submitIntegerText("73");
+        check(requests == QStringList{command, "WAIT", command, "WAIT"}
+                  && storage->getResult(0) == (command == "ONEINPUT" ? 7 : 73),
+              command + " keeps its keyboard submission behavior");
+        if (console->inputKind() != "WAIT") continue;
+        console->submitAnyKey();
+        check(engine.getProcessState()->getExecState() == ExecState::Error,
+              command + " cannot execute the line with a fifth argument");
+    }
+}
+
 static void stringInputCompatibility() {
     for (const QString& command : {QStringLiteral("INPUTS"), QStringLiteral("ONEINPUTS")}) {
         EraEngine engine;
@@ -1258,6 +1340,7 @@ int run_input(int argc, char* argv[]) {
     nestedYesNoStringInput();
     scriptWaitInitializesConsoleOnce();
     divButtonWaitAfterBlankLines();
+    numericInputCompatibility();
     stringInputCompatibility();
     buttonInputCompatibility();
     timedWaitRetainsScriptTextbox();

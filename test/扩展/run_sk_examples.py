@@ -18,7 +18,7 @@
   test/data/扩展/sk_examples_status.tsv       一段一行：状态 / 首个出错位置 / 分类 / 缺的名字
   test/data/扩展/sk_examples_diagnostics.tsv  一条诊断一行：级别 / 行 / 列 / 原文
 
-第二份是「报错与警告一对一复现」的基线：每条 parse error、parse warn、era.error
+第二份是「诊断一对一复现」的基线：每条 parse error、parse warn、parse info、era.error
 都在表里占一行，重跑时按 (级别, 行, 列, 原文) 逐条比对 —— 少一条是修复，多一条是
 回归，改了字句也是回归。缺口在表里，不在注释里。
 
@@ -59,7 +59,7 @@ CLI_CANDIDATES = (
 COLUMNS = ("example", "doc", "lines", "status", "file_line", "cause", "missing", "warns", "detail")
 DIAG_COLUMNS = ("example", "seq", "level", "line", "col", "message")
 
-RE_DIAG = re.compile(r"^\[(parse error|parse warn|era\.error)\]\s+(.+):(\d+):(\d+):\s*(.*)$")
+RE_DIAG = re.compile(r"^\[(parse error|parse warn|parse info|era\.error)\]\s+(.+):(\d+):(\d+):\s*(.*)$")
 RE_ENGINE_ERROR = re.compile(r"^\[EraEngine\]\s*执行错误:\s*(.*)$")
 RE_STATE_ERROR = re.compile(r"^\[状态机错误\]\s*(.*)$")
 RE_MISSING = (
@@ -174,7 +174,7 @@ def run_one(cli: Path, source: Path, game: Path, timeout: float) -> dict[str, ob
         if match and match.group(1) not in runtime:
             runtime.append(match.group(1))
 
-    errors = [d for d in diags if d[0] != "parse warn"]
+    errors = [d for d in diags if d[0] in ("parse error", "era.error")]
     failed = "执行出错" in output
     terminator = "意外的脚本终结点"
     hard = [message for message in runtime if terminator not in message]
@@ -298,7 +298,7 @@ def render_diagnostics(diags: list[dict[str, str]]) -> str:
         "# 由 run_sk_examples.py 逐段原样执行 sk_examples 得到（不要手改）：",
         "#   python3 test/扩展/run_sk_examples.py --check   # 一条一条复现并核对",
         "# 列：example / seq / level / line / col / message",
-        "#   level: parse error | parse warn | era.error",
+        "#   level: parse error | parse warn | parse info | era.error",
         "#   行/列是示例文件里的原位置（示例原样复制，不改写，所以可直接对回原文）",
         "\t".join(DIAG_COLUMNS),
     ]

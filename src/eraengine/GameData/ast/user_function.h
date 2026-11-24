@@ -21,8 +21,11 @@
 #include <QString>
 #include <QStringList>
 #include <QList>
+#include <algorithm>
 
 class FunctionNode;
+class ParseDiagnostics;
+struct ScriptPosition;
 #include "operand_type.h"
 #include "name_interner.h"
 
@@ -118,6 +121,12 @@ struct UserFunctionDecl {
 
     [[nodiscard]] bool isValid() const { return labelLine >= 0; }
     [[nodiscard]] int  paramCount() const { return params.size(); }
+
+    // Skia ConvertArg consumes the declared prefix for fixed calls and the
+    // full supplied list for variadic calls. Missing slots are bound separately.
+    [[nodiscard]] qsizetype consumedActualCount(qsizetype supplied) const {
+        return variadicIndex >= 0 ? supplied : std::min(supplied, params.size());
+    }
     [[nodiscard]] bool returnsString() const { return returnType == OperandType::Str; }
 };
 
@@ -131,5 +140,9 @@ struct UserFunctionDecl {
 // Shared ConvertArg validation, before evaluating any actual argument.
 [[nodiscard]] QString checkUserCallArgs(const UserFunctionDecl& decl,
     const FunctionNode& call, bool legacyCompatibility = false);
+
+// A source diagnostic only. Conversion and execution do not publish it.
+void reportUserCallSurplus(const UserFunctionDecl& decl, qsizetype supplied,
+    const ScriptPosition& position, const QString& source, ParseDiagnostics& diagnostics);
 
 #endif // AST_USER_FUNCTION_H

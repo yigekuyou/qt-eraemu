@@ -34,6 +34,36 @@ Dialog {
     id: dlg
 
     property GuiManager gui: null
+    property EraEngine engine: null
+    readonly property var itemSpecs: engine ? engine.configItems() : []
+    readonly property var previewProperties: ["fontName", "fontSize", "lineHeight", "tabWidth", "fps",
+                                              "maxLog", "postEffectMode", "foreColor", "backColor",
+                                              "focusColor", "logColor", "scrollLines", "sizableWindow",
+                                              "maximized", "windowWidth", "windowHeight"]
+    property var previewSnapshot: ({})
+
+    function configSpec(key) {
+        return itemSpecs.find(item => item.key === key);
+    }
+    function unlocked(key) {
+        const spec = configSpec(key);
+        return gui !== null && (!spec || !spec.locked);
+    }
+    function snapshot() {
+        const values = {};
+        if (gui) {
+            for (const property of previewProperties)
+                values[property] = gui[property];
+        }
+        return values;
+    }
+    onAboutToShow: previewSnapshot = snapshot()
+    onRejected: {
+        if (gui) {
+            for (const key of Object.keys(previewSnapshot))
+                gui[key] = previewSnapshot[key];
+        }
+    }
 
     title: qsTr("设置")
     modal: true
@@ -98,8 +128,10 @@ Dialog {
                     text: qsTr("字号")
                 }
                 SpinBox {
-                    from: 8
-                    to: 72
+                    readonly property var spec: dlg.configSpec("フォントサイズ")
+                    enabled: dlg.unlocked("フォントサイズ")
+                    from: spec ? spec.minimum : 6
+                    to: spec ? spec.maximum : 128
                     value: dlg.gui ? dlg.gui.fontSize : 18
                     onValueModified: if (dlg.gui)
                         dlg.gui.fontSize = value
@@ -109,8 +141,10 @@ Dialog {
                     text: qsTr("行高")
                 }
                 SpinBox {
-                    from: 8
-                    to: 96
+                    readonly property var spec: dlg.configSpec("一行の高さ")
+                    enabled: dlg.unlocked("一行の高さ")
+                    from: spec ? spec.minimum : 6
+                    to: spec ? spec.maximum : 200
                     value: dlg.gui ? dlg.gui.lineHeight : 19
                     onValueModified: if (dlg.gui)
                         dlg.gui.lineHeight = value
@@ -121,8 +155,10 @@ Dialog {
                 }
                 SpinBox {
                     objectName: "tabWidthSpinBox"
-                    from: 1
-                    to: 64
+                    readonly property var spec: dlg.configSpec("タブ幅")
+                    enabled: dlg.unlocked("タブ幅")
+                    from: spec ? spec.minimum : 1
+                    to: spec ? spec.maximum : 64
                     editable: true
                     value: dlg.gui ? dlg.gui.tabWidth : 8
                     onValueModified: if (dlg.gui)
@@ -133,8 +169,10 @@ Dialog {
                     text: qsTr("刷新帧率")
                 }
                 SpinBox {
-                    from: 1
-                    to: 2000
+                    readonly property var spec: dlg.configSpec("フレーム毎秒")
+                    enabled: dlg.unlocked("フレーム毎秒")
+                    from: spec ? spec.minimum : 1
+                    to: spec ? spec.maximum : 120
                     value: dlg.gui ? dlg.gui.fps : 60
                     onValueModified: if (dlg.gui)
                         dlg.gui.fps = value
@@ -144,8 +182,10 @@ Dialog {
                     text: qsTr("历史行数")
                 }
                 SpinBox {
-                    from: 100
-                    to: 100000
+                    readonly property var spec: dlg.configSpec("履歴ログの行数")
+                    enabled: dlg.unlocked("履歴ログの行数")
+                    from: spec ? spec.minimum : 100
+                    to: spec ? spec.maximum : 1000000
                     stepSize: 100
                     value: dlg.gui ? dlg.gui.maxLog : 5000
                     onValueModified: if (dlg.gui)
@@ -157,6 +197,7 @@ Dialog {
                 }
                 ComboBox {
                     id: effectModeBox
+                    enabled: dlg.unlocked("PostEffectMode")
                     // 只管理全局舞台那一层（id=global-stage）：
                     // 改这里不会动按钮/图片/背景的绑定层。
                     // off = 关闭；stub = MultiEffect（无需 .qsb，用来验证管线）；
@@ -189,6 +230,7 @@ Dialog {
                 }
                 FontFamilyComboBox {
                     gui: dlg.gui
+                    enabled: dlg.unlocked("フォント名")
                     width: Math.max(0, Math.min(240, settingsGrid.columns === 1
                                                  ? settingsGrid.width : settingsGrid.width - 100))
                 }
@@ -205,18 +247,22 @@ Dialog {
                 model: [
                     {
                         key: "fore",
+                        configKey: "文字色",
                         label: qsTr("文字色")
                     },
                     {
                         key: "back",
+                        configKey: "背景色",
                         label: qsTr("背景色")
                     },
                     {
                         key: "focus",
+                        configKey: "選択中文字色",
                         label: qsTr("选中文字色")
                     },
                     {
                         key: "log",
+                        configKey: "履歴文字色",
                         label: qsTr("历史文字色")
                     }
                 ]
@@ -241,6 +287,7 @@ Dialog {
                     }
                     Button {
                         text: qsTr("选择…")
+                        enabled: dlg.unlocked(colorRow.modelData.configKey)
                         height: Math.max(48, implicitHeight)
                         onClicked: {
                             picker.which = colorRow.modelData.key;
@@ -256,14 +303,20 @@ Dialog {
                 spacing: 8
                 Button {
                     text: qsTr("恢复默认")
-                    onClicked: if (dlg.gui)
-                        dlg.gui.resetToDefaults()
+                    onClicked: {
+                        if (dlg.engine)
+                            dlg.engine.resetAppearance();
+                        else if (dlg.gui)
+                            dlg.gui.resetToDefaults();
+                    }
                 }
                 Button {
                     text: qsTr("保存到配置文件")
                     enabled: dlg.gui !== null
-                    onClicked: if (dlg.engine)
-                        dlg.engine.saveConfigFiles()
+                    onClicked: {
+                        if (dlg.engine && dlg.engine.saveConfigFiles() > 0)
+                            dlg.previewSnapshot = dlg.snapshot();
+                    }
                 }
             }
 
@@ -279,5 +332,4 @@ Dialog {
     }
 
     // 供「保存到配置文件」使用（由 Main.qml 注入）
-    property EraEngine engine: null
 }

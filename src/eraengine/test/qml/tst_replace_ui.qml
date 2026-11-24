@@ -181,9 +181,11 @@ TestCase {
         const gui = engine.gui;
         const missing = "No Such Console Font 12345";
         gui.fontName = missing;
+        const config = data.tag === "config";
         const dialog = createUiObject(data.filename, { engine: engine, gui: gui });
         dialog.open();
         tryVerify(() => dialog.opened);
+        if (config) selectConfigGroup(dialog, "フォント名");
         const combo = findChild(dialog.contentItem, "fontFamilyComboBox");
         verify(combo !== null);
         verify(combo.visible);
@@ -196,14 +198,24 @@ TestCase {
         const selected = combo.textAt(index);
         combo.activated(index);
         tryCompare(combo, "currentText", selected);
+        if (config) {
+            compare(gui.fontName, missing);
+            dialog.commit();
+            compare(engine.configValue("フォント名"), selected);
+        }
         compare(gui.fontName, selected);
         compare(gui.consoleFontName, selected);
+        if (!config) {
+            gui.fontName = selected.toLowerCase();
+            compare(combo.currentText, selected);
+            dialog.close();
+        }
+    }
 
-        gui.fontName = selected.toLowerCase();
-        compare(combo.currentText, selected);
-        gui.resetToDefaults();
-        compare(combo.currentText, gui.consoleFontName);
-        dialog.close();
+    function selectConfigGroup(dialog, key) {
+        const item = dialog.items.find(entry => entry.key === key);
+        const tabBar = findChild(dialog.contentItem, "configTabs");
+        tabBar.currentIndex = dialog.groups.findIndex(group => group.id === item.groupId);
     }
 
     function test_directoryLoadMode_data() {
@@ -219,6 +231,7 @@ TestCase {
         const dialog = createUiObject("ConfigDialog.qml", { engine: engine });
         dialog.open();
         tryVerify(() => dialog.opened);
+        selectConfigGroup(dialog, "DirectoryLoadMode");
         const combo = findChild(dialog.contentItem, "directoryLoadModeCombo");
         verify(combo !== null);
         verify(combo.visible);
@@ -230,11 +243,40 @@ TestCase {
         for (let i = 0; i < values.length; ++i) {
             compare(combo.valueAt(i), values[i]);
             compare(combo.textAt(i), labels[i]);
-            combo.currentIndex = i;
-            combo.activated(i);
-            compare(engine.configValue("DirectoryLoadMode"), values[i]);
         }
-        dialog.close();
+        const next = (data.index + 1) % values.length;
+        combo.activated(next);
+        compare(combo.currentValue, values[next]);
+        compare(engine.configValue("DirectoryLoadMode"), data.value);
+        dialog.reject();
+        compare(engine.configValue("DirectoryLoadMode"), data.value);
+        tryVerify(() => !dialog.visible);
+        dialog.open();
+        tryVerify(() => dialog.opened);
+        selectConfigGroup(dialog, "DirectoryLoadMode");
+        const reopenedCombo = findChild(dialog.contentItem, "directoryLoadModeCombo");
+        compare(reopenedCombo.currentValue, data.value);
+        reopenedCombo.activated(next);
+        dialog.commit();
+        compare(engine.configValue("DirectoryLoadMode"), values[next]);
+    }
+
+    function test_configSchemaValuesAndChoices() {
+        verify(engine.setConfigValue("Use mouse", "YES"));
+        const items = engine.configItems();
+        const item = key => items.find(entry => entry.key === key);
+        compare(item("マウスを使用する").value, true);
+        compare(item("フォントサイズ").value, 18);
+        compare(item("フレーム毎秒").maximum, 120);
+        compare(item("描画インターフェース").choices.map(x => x.value).join(","),
+                "GRAPHICS,TEXTRENDERER,WINAPI,SKIASHARP");
+        compare(item("関数が見つからない警告の扱い").choices.map(x => x.value).join(","),
+                "IGNORE,LATER,ONCE,DISPLAY");
+        verify(!engine.applyConfigEdits({ "フレーム毎秒": 0, "マウスを使用する": false }));
+        compare(engine.configValue("Use mouse"), "YES");
+        verify(engine.applyConfigEdits({ "フレーム毎秒": 30, "マウスを使用する": false }));
+        compare(engine.configValue("Use mouse"), "NO");
+        compare(engine.gui.fps, 30);
     }
 
     // 配置项显示名：键名保持 emuera.config 的日文原文（读写都用它，不翻译），

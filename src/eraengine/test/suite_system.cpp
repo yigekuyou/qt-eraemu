@@ -2795,6 +2795,8 @@ namespace getconfig {
 //      （Caller: GETCONFIG -> 0 / GETCONFIGS -> ""）。白名单 = ConfigLoader
 //      的那一张配置键表（键 → 默认值/类型/英文别名），GuiManager 也从它读
 //      界面项 —— 窗口宽高与界面项同表，所以 ウィンドウ高さ 等 6 项可读。
+//      键的解析对齐 C# 的 GetItem(string)：日文键 / EngText / 枚举名，
+//      ToUpper 后比较 —— `FPS`、`TEXT COLOR`、`LINE HEIGHT` 都是合法 ERB 键。
 //   2. 值形态按项类型：<bool> -> "1"/"0"；<Color> -> ((R*256)+G)*256+B；
 //      整数/Int64 -> 数值文本；字符串/字符/描画インターフェース -> 原样
 //   3. 配置项缺省时回落 C# 内建默认值（フォントサイズ 18 / 一行の高さ 19 …）
@@ -2887,12 +2889,23 @@ int run_getconfig(int argc, char* argv[]) {
               "起動時にウィンドウを最大化する 可读，默认 0（bool）");
         erbValue(loader, kBook, &hit);
         check(!hit, "不存在的键 -> 未命中");
-        check(!ConfigLoader::isErbConfigKey(kBook), "isErbConfigKey：白名单外 -> false");
+        check(!ConfigLoader::isErbConfigKey(kBook), "isErbConfigKey：表外 -> false");
+        // C# 的 GetItem(string) 对 Name/Text/EngText 做同一个 ToUpper 比较：
+        // 日文键与 EngText 是 ERB 键（eraTW 用的就是 FPS / TEXT COLOR / LINE HEIGHT），
+        // 而混合大小写的 ConfigCode 枚举名（WindowX）不是。
+        check(ConfigLoader::isErbConfigKey(QStringLiteral("FPS"))
+                  && ConfigLoader::isErbConfigKey(QStringLiteral("fps")),
+              "EngText：FPS / fps 都是 ERB 键（大小写不敏感）");
+        check(ConfigLoader::isErbConfigKey(QStringLiteral("TEXT COLOR"))
+                  && ConfigLoader::isErbConfigKey(QStringLiteral("LINE HEIGHT")),
+              "EngText：TEXT COLOR / LINE HEIGHT 是 ERB 键");
         check(!ConfigLoader::isErbConfigKey(QStringLiteral("WindowX")),
-              "英文别名不是 ERB 键（C# 只认日文键）");
+              "枚举名 WindowX 不是 ERB 键（C# 比 Name 时查询串已 ToUpper）");
+        check(erbValue(loader, QStringLiteral("Window width")) == QStringLiteral("760"),
+              "EngText：Window width 可读（枚举名 WindowX 的同义英文键）");
         check(ConfigLoader::isErbConfigKey(kFont) && ConfigLoader::isErbConfigKey(kIf)
                   && ConfigLoader::isErbConfigKey(kFore),
-              "isErbConfigKey：白名单内 -> true");
+              "isErbConfigKey：日文键也命中");
     }
 
     qDebug() << "\n3) 配置文件里的值覆盖默认（eraTW 风格：YES/NO 布尔、R,G,B 颜色）";
@@ -2970,6 +2983,66 @@ int run_getconfig(int argc, char* argv[]) {
         check(erbValue(loader, kFont) == "31", "explicit reload reads external changes");
         loader.setConfig(QString::fromUtf8("文字色"), "4,5,6");
         check(erbValue(loader, kFore) == "263430", "settings edit rebuilds converted values");
+    }
+    qDebug() << "\n5) eraTW 回归：英文键（FPS / TEXT COLOR / LINE HEIGHT）取值不落到 0"
+             << "（COLOREDOPTION.ERB: 1000 / GETCONFIG(FPS)）";
+    {
+        QTemporaryDir tmp;
+        const QString path = tmp.filePath(QStringLiteral("emuera.config"));
+        // eraTW 随包 emuera.config 的真实写法（英文键 = C# 配置项的 EngText）
+        writeConfig(path, QString::fromUtf8("FPS:3\nLINE HEIGHT:19\nTEXT COLOR:192,192,192\n"));
+        ConfigLoader loader;
+        loader.loadConfigFile(path);
+
+        check(erbValue(loader, QStringLiteral("FPS")) == "3",
+              "GETCONFIG(\"FPS\") 读到文件值 3（修复前：未命中 -> 0）");
+        check(erbValue(loader, QString::fromUtf8("フレーム毎秒")) == "3",
+              "日文键读到同一个值 3（别名与规范键是同一项）");
+        check(erbValue(loader, QStringLiteral("fps")) == "3", "大小写不敏感：fps -> 3");
+        check(erbValue(loader, QStringLiteral("LINE HEIGHT")) == "19",
+              "GETCONFIG(\"LINE HEIGHT\") = 19");
+        check(erbValue(loader, QStringLiteral("TEXT COLOR")) == "12632256",
+              "GETCONFIG(\"TEXT COLOR\") = 192,192,192 的打包值 12632256");
+
+        const int fps = erbValue(loader, QStringLiteral("FPS")).toInt();
+        check(fps > 0, QString("FPS=%1 (>0；修复前恒 0)").arg(fps));
+        check(fps > 0 && 1000 / fps == 333, "ANIMATERECOLOREDMAPS = 1000 / 3 = 333");
+        const int lineHeight = erbValue(loader, QStringLiteral("LINE HEIGHT")).toInt();
+        check(lineHeight > 0 && 300 / lineHeight == 15,
+              "REPEAT 300 / GETCONFIG(\"LINE HEIGHT\") = 15");
+    }
+    {
+        QTemporaryDir tmp;
+        const QString defaults = tmp.filePath("_default.config");
+        const QString user = tmp.filePath("emuera.config");
+        const QString fixed = tmp.filePath("fixed.config");
+        const QString fps = QStringLiteral("フレーム毎秒");
+        const QString size = QStringLiteral("フォントサイズ");
+        const QString defaultsText = QStringLiteral("フレーム毎秒:5\nフォントサイズ:18\n");
+        const QString fixedText = QStringLiteral("FPS:2\n");
+        writeConfig(defaults, defaultsText);
+        writeConfig(user, QStringLiteral("; user settings\nfps:3\nFont size:21\nUnknown:untouched\n"));
+        writeConfig(fixed, fixedText);
+        ConfigLoader loader;
+        loader.loadConfigFile(user, 1);
+        loader.loadConfigFile(defaults, 0);
+        check(loader.getInt(fps) == 3 && erbValue(loader, "fPs") == "3", "case and alias are resolved before priority");
+        loader.loadConfigFile(fixed, 2);
+        check(loader.isLocked(fps) && loader.getConfig("fps") == "2" && erbValue(loader, fps) == "2",
+              "fixed.config locks the canonical key across aliases");
+        check(!loader.setConfig("fps", "9") && !loader.saveUserConfig(user, {{fps, "9"}, {size, "24"}})
+                  && loader.configInt(size) == 21, "a locked edit rejects the whole update");
+        check(!loader.saveUserConfig(tmp.filePath("missing/emuera.config"), {{size, "24"}})
+                  && loader.configInt(size) == 21, "failed persistence does not update live values");
+        check(loader.saveUserConfig(user, {{size, "24"}}) && loader.configInt(size) == 24,
+              "user-only update refreshes effective values");
+        const auto text = TextCodecUtil::readFile(user);
+        check(text.contains("; user settings\nfps:3\nFont size:24\nUnknown:untouched\n"),
+              "update preserves English spelling, comments and unrelated entries");
+        check(TextCodecUtil::readFile(defaults) == defaultsText && TextCodecUtil::readFile(fixed) == fixedText,
+              "user update never rewrites package config");
+        check(!ConfigLoader::isErbConfigKey("DirectoryLoadMode") && !ConfigLoader::isErbConfigKey("PostEffectMode"),
+              "internal settings stay outside the ERB contract");
     }
     qDebug() << "\n==========================";
     if (g_failures == 0) {
@@ -3206,6 +3279,16 @@ static void gameLoading(bool async) {
     reloadAndCheck(true);
     check(QFile::remove(replace), "remove replacement file");
     reloadAndCheck(false);
+    const QString user = temp.filePath("emuera.config");
+    const auto fixedBytes = bytes(fixed);
+    const auto userBytes = bytes(user);
+    check(!engine.applyConfigEdits({{QStringLiteral("Use _Replace.csv file"), false}, {QStringLiteral("FPS"), 30}})
+              && bytes(user) == userBytes, "engine rejects a batch containing a fixed alias");
+    check(engine.applyConfigEdits({{QStringLiteral("FPS"), 30}, {QStringLiteral("Text color"), "1,2,3"}})
+              && engine.getGuiManager()->fps() == 30 && engine.getGuiManager()->foreColor() == QColor(1, 2, 3),
+          "generic save applies appearance edits without stale GUI values overwriting them");
+    check(bytes(fixed) == fixedBytes && load(engine, game, async) && engine.getGuiManager()->fps() == 30,
+          "user settings survive a reload and the fixed file is unchanged");
 }
 
 static void directoryConfiguration() {

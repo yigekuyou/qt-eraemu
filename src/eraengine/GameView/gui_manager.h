@@ -19,6 +19,7 @@
 #define GUI_MANAGER_H
 
 #include <QObject>
+#include <QHash>
 #include <QColor>
 #include <QString>
 #include <QStringList>
@@ -98,6 +99,7 @@ public:
 
     // ---- 配置读写（键名对齐 C# ConfigData；英文别名也接受）----
     void loadFromConfig(const ConfigLoader& cfg);
+    QHash<QString, QString> configValues() const;
     int  saveToConfig(ConfigLoader& cfg) const;   // 返回写入的键数
 
     // ---- 访问器 ----

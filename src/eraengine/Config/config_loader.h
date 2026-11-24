@@ -21,6 +21,7 @@
 #include <QObject>
 #include <QByteArray>
 #include <QHash>
+#include <QSet>
 #include <QString>
 #include <QList>
 
@@ -29,9 +30,10 @@
 // Config file with precedence level
 struct ConfigFile {
     QString filePath;
-    int precedence;  // Lower number = lower priority
-    bool isFixed;    // True if this is a fixed config (e.g., _fixed.config)
+    int precedence = 0;  // Lower number = lower priority
+    bool isFixed = false;    // True if this is a fixed config (e.g., _fixed.config)
     QHash<QString, QString> config;
+    QHash<QString, QString> spellings;  // original spelling for serialization
 
     // ---- 编码 ----
     // 读入时嗅探到的编码（写回时若未指定则沿用「UTF-8」策略，见 ConfigLoader::saveConfigFile）
@@ -70,19 +72,18 @@ public:
 
     // Config access
     QString getConfig(const QString& key) const;
-    void setConfig(const QString& key, const QString& value);
+    bool setConfig(const QString& key, const QString& value);
     bool hasConfig(const QString& key) const;
+    bool isLocked(const QString& key) const;
+    bool saveUserConfig(const QString& filePath, const QHash<QString, QString>& changes);
 
     // 布尔/整数便捷读取（对齐 C# AConfigItem.TryParse 的宽松语义）
     bool getBool(const QString& key, bool defaultValue = false) const;
     [[nodiscard]] bool allowSpCharacters() const;
     int getInt(const QString& key, int defaultValue = 0) const;
-    qint64 getColor(const QString& key, qint64 fallback) const { return m_colors.value(key, fallback); }
+    qint64 getColor(const QString& key, qint64 fallback) const;
 
-    // ---- 配置键表读取：键 → {默认值, 类型, 英文别名} 的唯一一张表在 .cpp 里 ----
-    // GuiManager 这类使用者只按名问这张表，不再自己存键名/别名/默认值。
-    // 命中顺序：规范键（含汉化版的中文译名，见 getConfig）→ 表内英文/历史别名
-    // → 表内默认值。bool 项一次查表后就地解析（不再「先找名字、再按某个名字重查」）。
+    // 统一键和内建默认值来自 ConfigSpec。getConfig/hasConfig 只查已加载的值。
     QString configText(const QString& key) const;   // 原样文本（<Color> 为 "R,G,B"）
     int     configInt(const QString& key) const;     // 缺省/非法 -> 表内默认值
     bool    configBool(const QString& key) const;    // 缺省 -> 表内默认值
@@ -110,21 +111,23 @@ public:
     int saveAll();
 
     // 清空已加载文件（供「用新的回退编码重读配置」使用）
-    void clearFiles() { m_configFiles.clear(); m_replaceValues.clear(); rebuildValues(); }
+    void clearFiles() { m_configFiles.clear(); m_replaceValues.clear(); m_edits.clear(); rebuildValues(); }
 
     // ---- ERB 侧取值：GETCONFIG / GETCONFIGS ----
-    // 对齐 C# ConfigData.GetConfigValueInERB：**只有白名单里的配置项**允许被
-    // ERB 读出（白名单外 C# 抛错，这里按「未命中」处理）。返回值的形态按项类型：
+    // 对齐 C# ConfigData.GetConfigValueInERB：只有表里登记过的配置项允许被 ERB
+    // 读出（表外 C# 抛错，这里按「未命中」处理）。键的解析与 C# GetItem(string)
+    // 一致：日文键 / EngText（`FPS`、`TEXT COLOR`），大小写不敏感；混合大小写的
+    // ConfigCode 枚举名（`WindowX`）不是 ERB 键。返回值的形态按项类型：
     //   <bool>            -> "1"/"0"（按 YES/NO/TRUE/FALSE/ON/OFF/1/0 宽松解析）
     //   <int>/<Int64>     -> 数值文本
     //   <Color>           -> ((R*256)+G)*256+B（C# 的 Color -> Int 打包）
     //   <string>/<char>/<TextDrawingMode> -> 原样文本（GETCONFIGS 用）
     // 配置项缺省时回落到 C# 的内建默认值。
-    // 命中返回 true；白名单外返回 false（调用方：GETCONFIG -> 0 / GETCONFIGS -> ""）。
+    // 命中返回 true；表外返回 false（调用方：GETCONFIG -> 0 / GETCONFIGS -> ""）。
     bool integerConfigValueInErb(const QString& key, qint64& out) const;
     [[nodiscard]] bool configValueInErb(const QString& key, QString& out) const;
 
-    // 该键是否属于 GETCONFIG/GETCONFIGS 白名单（用于 GETCONFIGS 的类型校验提示）
+    // 该键是否属于 GETCONFIG/GETCONFIGS 可读的键集（用于 GETCONFIGS 的类型校验提示）
     [[nodiscard]] static bool isErbConfigKey(const QString& key);
 
     // 已加载文件（含嗅探到的编码）
@@ -138,19 +141,21 @@ signals:
 private:
     QList<ConfigFile> m_configFiles;
     QHash<QString, QString> m_replaceValues;
+    QHash<QString, QString> m_edits;
+    QHash<QString, QString> m_values;
+    QSet<QString> m_fixedKeys;
     QHash<QString, QString> m_erbValues;
     QHash<QString, qint64> m_erbIntegerValues;
     QHash<QString, int> m_intValues;
     QHash<QString, bool> m_boolValues;
     QHash<QString, qint64> m_colors;
     void rebuildValues();
-    bool convertErbValue(const QString& key, QString& out) const;
     TextEncoding m_readEncoding = TextEncoding::Auto;
     TextEncoding m_writeEncoding = TextEncoding::Utf8Bom;
 
     // Helper methods
-    bool parseConfigFile(const QString& filePath, QHash<QString, QString>& config, ConfigFile* meta);
-    static QString serialize(const QHash<QString, QString>& config);
+    bool parseConfigFile(const QString& filePath, ConfigFile& config);
+    static QString serialize(const ConfigFile& file);
     static bool parseBool(const QString& value, bool defaultValue);
 };
 

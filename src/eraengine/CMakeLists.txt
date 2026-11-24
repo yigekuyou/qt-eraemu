@@ -42,6 +42,8 @@ qt_add_qml_module(eraengine
     SOURCES eraengine.cpp eraengine.h eraengine_log.cpp eraengine_log.h
 Config/config_loader.cpp
 Config/config_loader.h
+Config/config_spec.cpp
+Config/config_spec.h
 Config/i18n.cpp
 Config/i18n.h
 Content/csv_loader.cpp
@@ -388,7 +390,7 @@ if(EMUERA_BUILD_TRANSLATIONS)
     # 源文本是简体中文（不是 Qt 默认的 en），显式声明以便 lupdate/lrelease 与
     # Qt Linguist 正确标注 <TS sourcelanguage>。
     set(EMUERA_LUPDATE_OPTIONS -source-language zh_CN)
-    qt_add_lupdate(eraengine TS_FILES ${EMUERA_TS_FILES} OPTIONS ${EMUERA_LUPDATE_OPTIONS})
+    qt_add_lupdate(LUPDATE_TARGET eraengine_lupdate SOURCE_TARGETS eraengine appemuera TS_FILES ${EMUERA_TS_FILES} OPTIONS ${EMUERA_LUPDATE_OPTIONS})
     qt_add_lrelease(eraengine TS_FILES ${EMUERA_TS_FILES}
         QM_FILES_OUTPUT_VARIABLE emuera_qm_files)
     # lrelease 把 .qm 写在构建目录（与 .ts 同级的相对输出落在 build/ 下）；

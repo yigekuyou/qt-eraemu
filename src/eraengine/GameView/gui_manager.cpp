@@ -94,33 +94,37 @@ void GuiManager::loadFromConfig(const ConfigLoader& cfg) {
     emit settingsChanged();
 }
 
-int GuiManager::saveToConfig(ConfigLoader& cfg) const {
-    int n = 0;
-    // 写回用的就是键表里的规范键（GuiManager 不自带键名清单/别名）
-    const auto put = [&cfg, &n](const QString& key, const QString& value) {
-        if (cfg.getConfig(key) == value && cfg.hasConfig(key)) return;
-        cfg.setConfig(key, value);
-        ++n;
+QHash<QString, QString> GuiManager::configValues() const
+{
+    return {
+        {QStringLiteral("フォント名"), m_fontName},
+        {QStringLiteral("フォントサイズ"), QString::number(m_fontSize)},
+        {QStringLiteral("一行の高さ"), QString::number(m_lineHeight)},
+        {QStringLiteral("タブ幅"), QString::number(m_tabWidth)},
+        {QStringLiteral("文字色"), colorToString(m_foreColor)},
+        {QStringLiteral("背景色"), colorToString(m_backColor)},
+        {QStringLiteral("選択中文字色"), colorToString(m_focusColor)},
+        {QStringLiteral("履歴文字色"), colorToString(m_logColor)},
+        {QStringLiteral("フレーム毎秒"), QString::number(m_fps)},
+        {QStringLiteral("履歴ログの行数"), QString::number(m_maxLog)},
+        {QStringLiteral("スクロール行数"), QString::number(m_scrollLines)},
+        {QStringLiteral("PostEffectMode"), m_postEffectMode},
+        {QStringLiteral("ウィンドウの高さを可変にする"), m_sizableWindow ? QStringLiteral("YES") : QStringLiteral("NO")},
+        {QStringLiteral("起動時にウィンドウを最大化する"), m_maximized ? QStringLiteral("YES") : QStringLiteral("NO")},
+        {QStringLiteral("ウィンドウ幅"), QString::number(m_windowWidth)},
+        {QStringLiteral("ウィンドウ高さ"), QString::number(m_windowHeight)},
     };
-    put(QStringLiteral("フォント名"), m_fontName);
-    put(QStringLiteral("フォントサイズ"), QString::number(m_fontSize));
-    put(QStringLiteral("一行の高さ"), QString::number(m_lineHeight));
-    put(QStringLiteral("タブ幅"), QString::number(m_tabWidth));
-    put(QStringLiteral("文字色"), colorToString(m_foreColor));
-    put(QStringLiteral("背景色"), colorToString(m_backColor));
-    put(QStringLiteral("選択中文字色"), colorToString(m_focusColor));
-    put(QStringLiteral("履歴文字色"), colorToString(m_logColor));
-    put(QStringLiteral("フレーム毎秒"), QString::number(m_fps));
-    put(QStringLiteral("履歴ログの行数"), QString::number(m_maxLog));
-    put(QStringLiteral("スクロール行数"), QString::number(m_scrollLines));
-    put(QStringLiteral("PostEffectMode"), m_postEffectMode);
-    put(QStringLiteral("ウィンドウの高さを可変にする"),
-        m_sizableWindow ? QStringLiteral("YES") : QStringLiteral("NO"));
-    put(QStringLiteral("起動時にウィンドウを最大化する"),
-        m_maximized ? QStringLiteral("YES") : QStringLiteral("NO"));
-    put(QStringLiteral("ウィンドウ幅"), QString::number(m_windowWidth));
-    put(QStringLiteral("ウィンドウ高さ"), QString::number(m_windowHeight));
-    return n;
+}
+
+int GuiManager::saveToConfig(ConfigLoader& cfg) const
+{
+    int count = 0;
+    const auto values = configValues();
+    for (auto it = values.cbegin(); it != values.cend(); ++it) {
+        if (!cfg.isLocked(it.key()) && (!cfg.hasConfig(it.key()) || cfg.getConfig(it.key()) != it.value())
+            && cfg.setConfig(it.key(), it.value())) ++count;
+    }
+    return count;
 }
 
 // 网格字体使用本机登记的字体族名，缺失时选等宽族。SETFONT 的逐段覆盖由 ConsoleBackend 管理。

@@ -269,6 +269,9 @@ public:
     Q_INVOKABLE QVariantList configItems() const;
     Q_INVOKABLE QString configValue(const QString& key) const;
     Q_INVOKABLE bool setConfigValue(const QString& key, const QString& value);
+    Q_INVOKABLE void resetAppearance();
+    Q_INVOKABLE bool configLocked(const QString& key) const;
+    Q_INVOKABLE bool applyConfigEdits(const QVariantMap& edits);
     
     // Game base data loading
     // texts = CSV 文本表（csv_text_table.h）：GameBase.csv 的字节由装载链的
@@ -378,6 +381,7 @@ private:
     IdentifierDictionary m_identifierDictionary;
     
     // Config loader
+    bool writeUserConfig(const QHash<QString, QString>& changes);
     ConfigLoader m_configLoader;
     
     // Script processor

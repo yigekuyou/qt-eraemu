@@ -31,6 +31,7 @@
 #include "erb_loader.h"
 #include "system_variables.h"   // ENUMVAR* 的扩展变量表（sysvar::）
 #include "i18n.h"
+#include "Config/config_spec.h"
 #include "GameView/dbus_debug.h"
 #include "GameView/graphics_store.h"
 #include <memory>
@@ -1729,150 +1730,157 @@ bool EraEngine::executeConsoleCommand(const QString& command)
     return false;
 }
 
-QVariantList EraEngine::configItems() const
+namespace {
+QString configChoice(const eraengine::ConfigSpec& spec, const QString& raw)
 {
-    static const QList<QStringList> defs = {
-        {QStringLiteral("大文字小文字の違いを無視する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("_Rename.csvを利用する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("_Replace.csvを利用する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("マウスを使用する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("メニューを使用する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("デバッグコマンドを使用する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("多重起動を許可する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("オートセーブを行なう"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("キーボードマクロを使用する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("ウィンドウの高さを可変にする"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("描画インターフェース"),QStringLiteral("enum"),QStringLiteral("システム")},
-        {QStringLiteral("ウィンドウ幅"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("ウィンドウ高さ"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("ウィンドウ位置X"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("ウィンドウ位置Y"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("起動時のウィンドウ位置を指定する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("起動時にウィンドウを最大化する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("履歴ログの行数"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("PRINTCを並べる数"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("PRINTCの文字数"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("フォント名"),QStringLiteral("font"),QStringLiteral("システム")},
-        {QStringLiteral("フォントサイズ"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("一行の高さ"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("文字色"),QStringLiteral("string"),QStringLiteral("システム")},
-        {QStringLiteral("背景色"),QStringLiteral("string"),QStringLiteral("システム")},
-        {QStringLiteral("選択中文字色"),QStringLiteral("string"),QStringLiteral("システム")},
-        {QStringLiteral("履歴文字色"),QStringLiteral("string"),QStringLiteral("システム")},
-        {QStringLiteral("フレーム毎秒"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("最大スキップフレーム数"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("スクロール行数"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("無限ループ警告までのミリ秒数"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("表示する最低警告レベル"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("ロード時にレポートを表示する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("ロード時に引数を解析する"),QStringLiteral("enum"),QStringLiteral("システム")},
-        {QStringLiteral("呼び出されなかった関数を無視する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("関数が見つからない警告の扱い"),QStringLiteral("enum"),QStringLiteral("システム")},
-        {QStringLiteral("関数が呼び出されなかった警告の扱い"),QStringLiteral("enum"),QStringLiteral("システム")},
-        {QStringLiteral("デバッグコマンドを使用した時にMASTERの名前を変更する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("ボタンの途中で行を折りかえさない"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("サブディレクトリを検索する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("読み込み順をファイル名順にソートする"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("最終更新コード"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("表示するセーブデータ数"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("eramaker互換性に関する警告を表示する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("システム関数の上書きを許可する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("システム関数が上書きされたとき警告を表示する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("関連づけるテキストエディタ"),QStringLiteral("string"),QStringLiteral("システム")},
-        {QStringLiteral("テキストエディタコマンドライン指定"),QStringLiteral("enum"),QStringLiteral("システム")},
-        {QStringLiteral("エディタに渡す行指定引数"),QStringLiteral("string"),QStringLiteral("システム")},
-        {QStringLiteral("同名の非イベント関数が複数定義されたとき警告する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("解釈不可能な行があっても実行する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("CALLNAMEが空文字列の時にNAMEを代入する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("セーブデータをsavフォルダ内に作成する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("擬似変数RANDの仕様をeramakerに合わせる"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("DRAWLINEを常に新しい行で行う"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("関数・属性については大文字小文字を無視しない"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("全角スペースをホワイトスペースに含める"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("ver1739以前の非ボタン折り返しを再現する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("内部で使用する東アジア言語"),QStringLiteral("enum"),QStringLiteral("システム")},
-        {QStringLiteral("ONEINPUT系命令でマウスによる2文字以上の入力を許可する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("イベント関数のCALLを許可する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("SPキャラを使用する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("セーブデータをバイナリ形式で保存する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("ユーザー関数の全ての引数の省略を許可する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("ユーザー関数の引数に自動的にTOSTRを補完する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("FORM中の三連記号を展開しない"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("DirectoryLoadMode"),QStringLiteral("directoryLoadMode"),QStringLiteral("システム")},
-        {QStringLiteral("RealRounding"),QStringLiteral("rounding"),QStringLiteral("システム")},
-        {QStringLiteral("TIMESの計算をeramakerにあわせる"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("キャラクタ変数の引数を補完しない"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("文字列変数の代入に文字列式を強制する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("UPDATECHECKを許可しない"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("ERD機能を利用する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("VARSIZEの次元指定をERD機能に合わせる"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("ERDで定義した識別子とローカル変数の重複を確認する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("行連結の改行コードの置換文字列"),QStringLiteral("string"),QStringLiteral("システム")},
-        {QStringLiteral("外部プラグインが有効時に警告を表示する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("セーブデータを圧縮して保存する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("CONFIGファイルの内容を英語で保存する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("Emueraの表示言語"),QStringLiteral("string"),QStringLiteral("システム")},
-        {QStringLiteral("Emueraのアイコンのパス"),QStringLiteral("string"),QStringLiteral("システム")},
-        {QStringLiteral("表示したテキストをクリップボードにコピーする"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("テキスト中の<>タグを無視する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("<>を次の文で置き換える"),QStringLiteral("string"),QStringLiteral("システム")},
-        {QStringLiteral("新しい行のみコピーする"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("画面のリフレッシュ時にクリップボードとバッファを消去する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("左クリックをトリガーにする"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("ホイールクリックをトリガーにする"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("ダブルクリックをトリガーにする"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("WAITをトリガーにする"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("INPUTをトリガーにする"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("クリップボードに貼り付ける行数"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("総バッファサイズ"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("スクロールの行数"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("クリップボードの更新間隔(ミリ秒)"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("Rikaichanを使用する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("Rikaichanのファイルパス"),QStringLiteral("string"),QStringLiteral("システム")},
-        {QStringLiteral("ポップアップの背景色"),QStringLiteral("string"),QStringLiteral("システム")},
-        {QStringLiteral("ポップアップの文字色"),QStringLiteral("string"),QStringLiteral("システム")},
-        {QStringLiteral("翻訳中の語句を強調表示する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("Ctrl-Zで元に戻す機能を有効にする"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("起動時にデバッグウインドウを表示する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("デバッグウインドウを最前面に表示する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("デバッグウィンドウ幅"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("デバッグウィンドウ高さ"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("デバッグウィンドウ位置を指定する"),QStringLiteral("bool"),QStringLiteral("システム")},
-        {QStringLiteral("デバッグウィンドウ位置X"),QStringLiteral("int"),QStringLiteral("システム")},
-        {QStringLiteral("デバッグウィンドウ位置Y"),QStringLiteral("int"),QStringLiteral("システム")}
-    };
-    QVariantList out;
-    for (const auto& d : defs) { QVariantMap m; m[QStringLiteral("key")]=d[0]; m[QStringLiteral("type")]=d[1]; m[QStringLiteral("group")]=d[2]; m[QStringLiteral("value")]=configValue(d[0]); out.append(m); }
-    return out;
+    for (const auto& choice : spec.choices) {
+        if (raw.compare(QLatin1String(choice.value), Qt::CaseInsensitive) == 0)
+            return QString::fromLatin1(choice.value);
+    }
+    return {};
+}
 }
 
-QString EraEngine::configValue(const QString& key) const {
-    if (key == QLatin1String("DirectoryLoadMode")) {
-        const QString value = m_configLoader.configText(key);
-        return value == QLatin1String("DeepFirst") || value == QLatin1String("Configured")
-            ? value : QStringLiteral("ShallowFirst");
+QVariantList EraEngine::configItems() const
+{
+    using namespace eraengine;
+    QVariantList items;
+    for (const auto& spec : configSpecs()) {
+        if (spec.group == ConfigGroup::Hidden) continue;
+        QVariantList options;
+        for (const auto& choice : spec.choices) {
+            options.append(QVariantMap{
+                {QStringLiteral("value"), QString::fromLatin1(choice.value)},
+                {QStringLiteral("label"), QCoreApplication::translate("ConfigDialog", choice.label)},
+            });
+        }
+        QString editor = QStringLiteral("string");
+        QVariant value = configValue(spec.key);
+        switch (spec.type) {
+        case ConfigType::Bool:
+            editor = QStringLiteral("bool");
+            value = m_configLoader.configBool(spec.key);
+            break;
+        case ConfigType::Int:
+            editor = QStringLiteral("int");
+            value = qBound(spec.minimum, m_configLoader.configInt(spec.key), spec.maximum);
+            break;
+        case ConfigType::Enum: editor = QStringLiteral("enum"); break;
+        case ConfigType::Font: editor = QStringLiteral("font"); break;
+        default: break;
+        }
+        items.append(QVariantMap{
+            {QStringLiteral("key"), spec.key},
+            {QStringLiteral("type"), editor},
+            {QStringLiteral("label"), QCoreApplication::translate("ConfigDialog", spec.label)},
+            {QStringLiteral("group"), QCoreApplication::translate("ConfigDialog", configGroupLabel(spec.group))},
+            {QStringLiteral("groupId"), static_cast<int>(spec.group)},
+            {QStringLiteral("value"), value},
+            {QStringLiteral("locked"), configLocked(spec.key)},
+            {QStringLiteral("choices"), options},
+            {QStringLiteral("minimum"), spec.minimum},
+            {QStringLiteral("maximum"), spec.maximum},
+        });
     }
-    if (key == QLatin1String("RealRounding")) {
-        const QString value = m_configLoader.getConfig(key);
-        return value == QLatin1String("floor") || value == QLatin1String("ceil") ? value : QStringLiteral("round");
-    }
-    return m_configLoader.getConfig(key);
+    return items;
 }
+
+QString EraEngine::configValue(const QString& key) const
+{
+    const QString raw = m_configLoader.configText(key);
+    const auto* spec = eraengine::findConfigSpec(key);
+    if (!spec || spec->choices.empty()) return raw;
+    const auto value = configChoice(*spec, raw);
+    return value.isEmpty() ? spec->defaultValue : value;
+}
+
+bool EraEngine::configLocked(const QString& key) const
+{
+    return m_configLoader.isLocked(key);
+}
+
 bool EraEngine::setConfigValue(const QString& key, const QString& value)
 {
-    if (key == QLatin1String("RealRounding") && value != QLatin1String("round")
-        && value != QLatin1String("floor") && value != QLatin1String("ceil")) return false;
-    if (key == QLatin1String("DirectoryLoadMode") && value != QLatin1String("DeepFirst")
-        && value != QLatin1String("ShallowFirst") && value != QLatin1String("Configured")) return false;
-    m_configLoader.setConfig(key, value);
+    const auto* spec = eraengine::findConfigSpec(key);
+    if (configLocked(key)) return false;
+    if (!spec || spec->choices.empty()) return m_configLoader.setConfig(key, value);
+    const auto normalized = configChoice(*spec, value);
+    return !normalized.isEmpty() && value == normalized && m_configLoader.setConfig(key, normalized);
+}
+
+bool EraEngine::applyConfigEdits(const QVariantMap& edits)
+{
+    using namespace eraengine;
+    QHash<QString, QString> changes;
+    bool reloadAppearance = false;
+    for (auto it = edits.cbegin(); it != edits.cend(); ++it) {
+        const auto* spec = findConfigSpec(it.key());
+        if (!spec || spec->group == ConfigGroup::Hidden || configLocked(spec->key)) return false;
+        QString value = it.value().toString();
+        if (value.contains(u'\n') || value.contains(u'\r')) return false;
+        if (spec->type == ConfigType::Bool) {
+            const auto lower = value.toLower();
+            if (lower == QLatin1String("true") || lower == QLatin1String("yes") || lower == QLatin1String("1"))
+                value = QStringLiteral("YES");
+            else if (lower == QLatin1String("false") || lower == QLatin1String("no") || lower == QLatin1String("0"))
+                value = QStringLiteral("NO");
+            else return false;
+        } else if (spec->type == ConfigType::Int) {
+            bool ok = false;
+            const int number = value.toInt(&ok);
+            if (!ok || number < spec->minimum || number > spec->maximum) return false;
+            value = QString::number(number);
+        } else if (!spec->choices.empty()) {
+            value = configChoice(*spec, value);
+            if (value.isEmpty()) return false;
+        }
+        changes.insert(spec->key, value);
+        reloadAppearance |= spec->group == ConfigGroup::Appearance;
+    }
+    if (changes.isEmpty()) return true;
+
+    if (m_gameDirectory.isEmpty()) {
+        for (auto it = changes.cbegin(); it != changes.cend(); ++it)
+            m_configLoader.setConfig(it.key(), it.value());
+    } else if (!writeUserConfig(changes)) {
+        return false;
+    }
+    if (reloadAppearance) m_guiManager.loadFromConfig(m_configLoader);
     return true;
+}
+
+bool EraEngine::writeUserConfig(const QHash<QString, QString>& changes)
+{
+    if (m_gameDirectory.isEmpty() || isLoadingScripts()) return false;
+    const QString path = m_fileSystem.pathForWrite(GamePaths::join(m_gameDirectory, QStringLiteral("emuera.config")));
+    if (!m_configLoader.saveUserConfig(path, changes)) return false;
+    if (!changes.isEmpty()) m_fileSystem.recordFile(path);
+    return true;
+}
+
+void EraEngine::resetAppearance()
+{
+    ConfigLoader defaults;
+    const auto appearance = m_guiManager.configValues();
+    for (auto it = appearance.cbegin(); it != appearance.cend(); ++it) {
+        if (configLocked(it.key())) defaults.setConfig(it.key(), m_configLoader.configText(it.key()));
+    }
+    m_guiManager.loadFromConfig(defaults);
 }
 
 int EraEngine::saveConfigFiles()
 {
-		// 界面设置回写（字体/字号/行高/颜色/帧率/窗口…），再保存全部已加载配置文件
-		m_guiManager.saveToConfig(m_configLoader);
-		return m_configLoader.saveAll();
+    // Compare with the effective appearance, including clamping and color parsing.
+    // Saving the preview writes only changed, unlocked values to the user file.
+    GuiManager previous;
+    previous.loadFromConfig(m_configLoader);
+    const auto original = previous.configValues();
+    auto changes = m_guiManager.configValues();
+    for (auto it = changes.begin(); it != changes.end();) {
+        if (configLocked(it.key()) || it.value() == original.value(it.key())) it = changes.erase(it);
+        else ++it;
+    }
+    return !changes.isEmpty() && writeUserConfig(changes) ? 1 : 0;
 }
 
 QString EraEngine::configEncodingOf(const QString& filePath) const

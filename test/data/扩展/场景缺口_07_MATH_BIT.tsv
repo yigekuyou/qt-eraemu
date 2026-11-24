@@ -1,12 +1,6 @@
-# 场景 07（数学/位运算/匹配）实测缺口 —— test/example_ext/ERB/07_MATH_BIT.ERB 不断言的部分
-# 生成方式：build-debug/src/eraengine/test_cli <最小游戏目录> 逐条实跑（与本场景同一二进制）
-# 列：name / kind(error|warn|semantic) / snippet(可复现的 ERB，多行用 " | " 串起) / expect(依据) / actual(实跑原文)
-# 复测 2026-11-23（HEAD 4c2eef19）：TOSTRF 的 F2/F4/E/G4 已支持（0.00 等 printf 风格仍不支持）；MATCHALL/MATCHALLEX 本轮 3 次复跑稳定。
-# 复测 2026-11-23（HEAD 2ff0bbc1，逐条实跑）：SIN 0.707106781186547、TOSTRF("0.00") 仍 Unsupported、BITTOGGLE 越界 -1、BITINDEXOFFIRST -1/10、普通 + 静默回绕。
-# 复测 2026-11-23（HEAD 99d403e2）：TOSTRF 的カスタム数値書式（"0.00"/"0.000"）已支持（TOSTRF(3.14,"0.00")="3.14"），场景 7 已断言，TOSTRF 行移出本表。SIN 末位（…547 vs 文档 …548）与 BITTOGGLE/FLOOR 的越界、静默回绕口径未变。
-SIN	semantic	PRINTFORML {TOSTRF(SIN(0.7853981633974483),"F15")}	MATH_EXTENSION.md 結果块：SIN(rad) = 0.707106781186548（rad = 0.7853981633974483）	无诊断，行为不符：输出 0.707106781186547（末位差 1：本机 std::sin 的末位 + TOSTRF 默认 15 位有效数字截断）
-FLOOR	warn	PRINTFORML SIN(1) = {SIN(1)} | #DIMF val = 3.7 | PRINTFORML FLOOR(val) = {FLOOR(val)}	MATH_EXTENSION.md 例：函数中部声明 #DIMF val = 3.7 后 FLOOR(val) = 3、CEIL(val) = 4、ROUND(val) = 4	[parse warn] ERB/MAIN.ERB:3:1: 函数声明之外使用了 # 行 (#DIMF val = 3.7)：变量 val 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签 ；随后 [parse error] ERB/MAIN.ERB:4:1: 无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明（CEIL/ROUND 同受影响）
-MATCHALL	error	#DIM IDX, 10 | FLAG:1 = 2 | PRINTFORML {MATCHALL(FLAG, 2, 0, 6, IDX)}	MATCHALL.md 第五引数：「一致したインデックスがこの配列に書き込まれます（0から順に）」、結果 IDX:0=1 IDX:1=3 IDX:2=5 IDX:3=8	不稳定（复测 2026-11-23 的 3 次均输出 3，未再复现）：15 次里 2 次 [era.error] ERB/MAIN.ERB:15:1: MATCHALL 第 3 个参数：需要变量，实得表达式 ；其余 13 次输出 3。**HEAD 2ff0bbc1 复测更正**：返回值只取决于 FLAG 内容，本行 snippet 只置 FLAG:1 = 2，实测输出 **1**（旧记录的 3 取自另一份探针的 FLAG）。本场景只断言 2/4 参形态，第 5 参不进断言
-MATCHALLEX	error	#DIM ARR, 10 = 1, 2, 3, 2, 5, 2, 7, 8, 2, 10 | #DIM IDX, 10 | PRINTFORML ex2={MATCHALLEX("ARR", 2, 0, 10, IDX)}	MATCHALL.md 形 2（string 变量名 + outArr）与結果 IDX:0=1 IDX:1=3 IDX:2=5 IDX:3=8	复测 2026-11-23（HEAD 4c2eef19）：3 次复跑均稳定输出 4，sk_examples 基线已由 UNSTABLE 改为 NO_TERMINATOR；此前 5 次里 1 次报 [era.error] ERB/MAIN.ERB:8:1: MATCHALLEX 第 4 个参数：需要变量，实得表达式（未再复现，根因未定位）
-BITINDEXOFFIRST	semantic	#DIM BIT_ARRAY, 4 | BITSET BIT_ARRAY, 10, 1, 6 | PRINTFORML {BITINDEXOFFIRST(BIT_ARRAY,1)}	BITARRAY.md 結果第 5 行 = 5（但同页第 4 行刚把 bit5 反転成 0，兩行自相矛盾）	无诊断，行为不符：输出 10——与同页 BITGET(BIT_ARRAY, 5) = 0 自洽；文档那两行期望值（5→10）无法同时成立
-UNCHECKED_ADD	semantic	PRINTFORML {9223372036854775807+1}	UNCHECKED.md：通常の算術演算子は SafeArithmetic 保護、オーバーフロー時は警告を出力し Long.MaxValue/Long.MinValue にクランプ	无诊断，行为不符：输出 -9223372036854775808（普通 + 也静默回绕，无警告；UNCHECKED_* 本身的回绕与文档一致）
+# 场景 07（数学/位运算/匹配）与文档示例的差异
+# 列：name / kind(error|warn|semantic) / snippet(多行用 " | " 串起) / expect(依据) / actual
+# MATCHALL 和 MATCHALLEX 的第 5 参数、BITINDEXOFFIRST 的反转前后、普通整数算术溢出均已由场景 07 断言。
+# BITARRAY.md 反转 bit5 后的首个 1 位应是 10，参考 C# BitIndexOfFirst，与本场景一致。
+SIN	semantic	PRINTFORML {TOSTRF(SIN(0.7853981633974483),"F15")}	MATH_EXTENSION.md 結果块写 0.707106781186548。C# SinMethod 调用 Math.Sin，ToStrfMethod 调用 double.ToString(format)。	GNU/Linux 实测 0.707106781186547。场景断言完整的 F15 串，只接受文档值及本平台相邻的舍入结果。
+FLOOR	warn	PRINTFORML SIN(1) = {SIN(1)} | #DIMF val = 3.7 | PRINTFORML FLOOR(val) = {FLOOR(val)}	文档示例把 #DIMF 写在函数中部。Skia ErbLoader.cs 则规定 # 行须紧跟函数标签，位置不符时 InvalidSharp。	[parse warn] ERB/MAIN.ERB:3:1: 函数声明之外使用了 # 行 (#DIMF val = 3.7)：变量 val 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签 ；随后 [parse error] ERB/MAIN.ERB:4:1: 无法解析的标识符"val"（未定义标识符；该行已失效）；变量 val 未声明（CEIL/ROUND 同受影响）

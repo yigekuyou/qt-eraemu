@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DocumentElement>
+  <row><name>seed</name><count>7</count></row>
+  <row><name>missing count</name></row>
+  <row><name/><count>0</count></row>
+</DocumentElement>

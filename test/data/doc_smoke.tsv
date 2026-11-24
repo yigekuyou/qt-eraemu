@@ -3,8 +3,8 @@ UNDECLARED_STRFORM_X	error	call	PRINTFORMW [%NO_SUCH_SMOKE%]	C# IdentifierDictio
 UNDECLARED_EXPR_X	error	call	CVTMP = NO_SUCH_SMOKE + 1	C# IdentifierDictionary.ThrowException:667；emuera-zhs.xml:224 CanNotInterpreted		err:无法解析的标识符	
 TOPLEVEL_DIM_WARN	warning	call	#DIM TOP_SMOKE_DIM	ErbLoader：顶层 #DIM 警告并忽略		warn:声明被忽略	
 TOPLEVEL_DIMS_WARN	warning	call	#DIMS TOP_SMOKE_DIMS	ErbLoader：顶层 #DIMS 警告并忽略		warn:忽略	
-CONST_ASSIGN_X	error	call	VMTX_CI = 1	CONST 只读赋值在装载期被拒绝		err:load:不能赋值const变量	
-CONST_ELEMENT_ASSIGN_X	error	call	VMTX_CI1:0 = 1	CONST 只读赋值在装载期被拒绝		err:load:不能赋值const变量	
+CONST_ASSIGN_X	error	call	VMTX_CI = 1	CONST 只读赋值在装载期被拒绝		err:load:赋值语句左边不能是只读变量
+CONST_ELEMENT_ASSIGN_X	error	call	VMTX_CI1:0 = 1	CONST 只读赋值在装载期被拒绝		err:load:赋值语句左边不能是只读变量
 ARRAY_INDEX_OOB_X	error	call	CVTMP = VMTX_I1:99	VariableEvaluator：数组下标越界		err:常量下标越界	
 ARRAY_3D_INDEX_OOB_X	error	call	CVTMP = VMTX_I3:0:0:99	VariableEvaluator：三维数组第三维越界		err:常量下标越界	
 ARRAY_3D_DIM2_OOB_X	error	call	CVTMP = VMTX_I3:0:4:0	VariableEvaluator：三维数组第二维越界（维度长度为 4）		err:常量下标越界	

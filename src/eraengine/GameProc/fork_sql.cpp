@@ -4,6 +4,8 @@
  */
 #include "fork_sql.h"
 
+#include <cmath>
+#include <limits>
 #include <stdexcept>
 
 namespace {
@@ -15,6 +17,38 @@ using emuera::extension::ValueType;
 QVariant integer(qint64 value)
 {
     return QVariant::fromValue<qint64>(value);
+}
+
+constexpr double int64Limit = 0x1p63;
+
+qint64 scalarLong(const QVariant& value)
+{
+    if (value.isNull()) return 0;
+    if (value.metaType().id() == QMetaType::Double) {
+        // SqlManager.ExecuteScalarLong uses Convert.ToInt64 (ties to even).
+        const double real = value.toDouble();
+        const double lower = std::floor(real);
+        const double fraction = real - lower;
+        const double rounded = fraction > 0.5 || (fraction == 0.5 && std::fmod(lower, 2.0) != 0.0)
+            ? lower + 1.0 : lower;
+        if (rounded >= -int64Limit && rounded < int64Limit) return static_cast<qint64>(rounded);
+    } else {
+        bool ok = false;
+        const qint64 result = value.toLongLong(&ok);
+        if (ok) return result;
+    }
+    throw std::runtime_error("SQL scalar value cannot be converted to a 64-bit integer");
+}
+
+qint64 readerLong(const QVariant& value)
+{
+    if (value.isNull()) return 0;
+    if (value.metaType().id() != QMetaType::Double) return value.toLongLong();
+    // SqliteDataReader.GetInt64 uses sqlite3_column_int64 for REAL values.
+    const double real = value.toDouble();
+    if (real >= int64Limit) return std::numeric_limits<qint64>::max();
+    if (real <= -int64Limit) return std::numeric_limits<qint64>::min();
+    return static_cast<qint64>(real);
 }
 
 bool isSeparator(const emuera::extension::Argument& argument)
@@ -160,7 +194,7 @@ void registerExecution(Registrar& registrar)
                 throw std::runtime_error("SQL provider is unavailable");
             const qint64 result = runtime.sql.executeNonQuery(
                 stringArgument(call, 0), stringArgument(call, 1));
-            if (result < 0) requireSql(runtime);
+            if (result < 0) throwOnSqlError(runtime);
             out = integer(result);
             return true;
         }, {QStringLiteral("ss"), {}});
@@ -171,7 +205,7 @@ void registerExecution(Registrar& registrar)
         const QVariant value = runtime.sql.executeScalar(stringArgument(call, 0), stringArgument(call, 1));
         if (!value.isValid() && runtime.sql.lastError && !runtime.sql.lastError().isEmpty())
             requireSql(runtime);
-        out = value.isValid() && !value.isNull() ? integer(value.toLongLong()) : integer(0);
+        out = integer(scalarLong(value));
         return true;
     };
     registrar.registerExpression(QStringLiteral("SQL_EXECUTE_SCALAR_LONG"), ValueType::Int, 2, 2, scalarInt);
@@ -214,7 +248,7 @@ void registerExecution(Registrar& registrar)
                 throw std::runtime_error("SQL provider is unavailable");
             const qint64 result = runtime.sql.executeParamNonQuery(
                 stringArgument(call, 0), stringArgument(call, 1), parameterArguments(call));
-            if (result < 0) requireSql(runtime);
+            if (result < 0) throwOnSqlError(runtime);
             out = integer(result);
             return true;
         }, {QStringLiteral("ss"), {}});
@@ -235,7 +269,7 @@ void registerExecution(Registrar& registrar)
             const QVariant value = runtime.sql.executeParamScalar(
                 stringArgument(call, 0), stringArgument(call, 1), parameterArguments(call));
             if (!value.isValid()) throwOnSqlError(runtime);
-            out = value.isValid() && !value.isNull() ? integer(value.toLongLong()) : integer(0);
+            out = integer(scalarLong(value));
             return true;
         });
     registrar.registerExpression(QStringLiteral("SQL_P_EXECUTE_SCALAR_STRING"), ValueType::Str, 2, -1,
@@ -290,7 +324,7 @@ void registerReader(Registrar& registrar)
             const QVariant value = runtime.sql.readerValue(int(integerArgument(call, 0)),
                                                             int(integerArgument(call, 1)));
             if (!value.isValid()) throwOnSqlError(runtime);
-            out = value.isValid() && !value.isNull() ? integer(value.toLongLong()) : integer(0);
+            out = integer(readerLong(value));
             return true;
         });
 

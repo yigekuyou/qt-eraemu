@@ -35,3 +35,9 @@ sql_execute_nonquery_not_open	#DIM NEG_N | NEG_N = SQL_EXECUTE_NONQUERY("TR_DB",
 sql_execute_reader_not_open	#DIM NEG_N | NEG_N = SQL_EXECUTE_READER("TR_DB", "SELECT 1")	SQL connection is not open: TR_DB	ExecuteReader 入口（SqlManager.cs:127）
 sql_p_execute_scalar_string_not_open	#DIMS NEG_VALUE | NEG_VALUE '= SQL_P_EXECUTE_SCALAR_STRING("TR_DB", "SELECT 1")	SQL connection is not open: TR_DB	参数化族与 SQL_EXECUTE_* 共用连接池（SQL_PARAM.md）；未连接同样中止
 sql_execute_scalar_string_after_disconnect	#DIMS NEG_VALUE | SQL_CONNECT "NEG_DB" | SQL_DISCONNECT "NEG_DB" | NEG_VALUE '= SQL_EXECUTE_SCALAR_STRING("NEG_DB", "SELECT 1")	SQL connection is not open: NEG_DB	连接建立后**被 DISCONNECT 掉**的形态：SQL_DISCONNECT 返回 1 且把名字从池里摘掉（场景 10 断言返回值），之后的查询回到「未连接」
+sql_import_map_xml_missing_file	SQL_CONNECT "db" | SQL_IMPORT_MAP_XML "db", "gm", "plugins/no_such.xml"	Cannot read XML file: plugins/no_such.xml	SqlManager.ImportMapXml 在已连接且文件缺失时抛错，保留请求路径
+sql_import_map_xml_missing_file_expression	#DIM NEG_N | SQL_CONNECT "db" | NEG_N = SQL_IMPORT_MAP_XML("db", "gm", "plugins/no_such.xml")	Cannot read XML file: plugins/no_such.xml	式中调用与命令共用 SQL provider 和错误语义
+assignment_nonvariable_lhs	(1 + 2) = 3	赋值语句左边必须是变量	场景 15 的装载错误只在运行到该行时中止脚本
+assignment_empty_lhs	= 1	读取赋值语句左边时失败	空左值须拒绝执行
+assignment_extra_lhs_comma	#DIM NEG_A | #DIM NEG_B | NEG_A , NEG_B = 1	赋值语句左边有多余的逗号	SP_SET LeftHasExtraComma
+assignment_const_lhs	#DIM CONST NEG_C = 0 | NEG_C = 1	赋值语句左边不能是只读变量	SP_SET LeftIsConst

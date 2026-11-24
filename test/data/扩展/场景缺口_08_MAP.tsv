@@ -1,8 +1,6 @@
-# 场景 08（MAP_* 文档语义补全）实测缺口 —— test/example_ext/ERB/08_MAP.ERB 不断言的部分
-# MAP XML 转义见场景 08。RESETDATA 清空 SAVE_MAPS 表的条目但保留表对象，见 extension_lifetimes。
-# 生成方式：build-debug/src/eraengine/test_cli <最小游戏目录> 逐条实跑（与本场景同一二进制）
+# 场景 08（MAP_* 文档语义补全）—— 当前无未覆盖缺口，见 test/example_ext/ERB/08_MAP.ERB。
+# MAP_FROMSTRING 接受空键，并按成功处理的条目计数（含重复键），见 SK Creator.Method.cs 的 MapFromStringMethod。
+# MAP_GETKEYS / MAP_VALUES 的输出形态会把总条数写进 RESULT，见 EM/SK MapGetStrMethod 和 SK MapValuesMethod。
+# 无效模式的 MAP_REMOVEIF 返回 -1，MAP_FINDKEY 返回空串且 RESULT=0，场景 08 已断言。
+# RESETDATA 清空 SAVE_MAPS 的条目但保留表对象，见 extension_lifetimes。
 # 列：name / kind(error|warn|semantic) / snippet(可复现的 ERB，多行用 " | " 串起) / expect(依据) / actual(实跑原文)
-# 复测 2026-11-23（HEAD 99d403e2）：无效匹配模式不再抛异常 —— MAP_REMOVEIF("m","1","BOGUS") 返回 -1（文档：無効なモードの場合 -1），MAP_FINDKEY 无效模式返回空串且 RESULT=0。场景 8 已断言，两行移出本表。
-MAP_FROMSTRING	semantic	MAP_CREATE "m" | PRINTFORML n={MAP_FROMSTRING("m","=vv")} size={MAP_SIZE("m")}	MAP_SERIALIZATION.md：「空のエントリやkvSepのないエントリはスキップされます」——"=vv" 既非空条目，也有 kvSep（在首位），按字面应写入 key="" value="vv"	无诊断，行为不符（口径）：n=0 size=0 keys=[]——空键条目被丢弃（实现用「kvSep 位置 <= 0 即跳过」，同时对 "q=" 这类空值条目保留，二者规则不对称）
-MAP_FROMSTRING	semantic	MAP_CREATE "m" | PRINTFORML n={MAP_FROMSTRING("m","a=1,b=2,a=3")} size={MAP_SIZE("m")}	MAP_SERIALIZATION.md：戻り値 int（未规定具体含义）	无诊断：n=3 size=2——返回值按「处理成功的条目数」计数，重复键算两次；不是写入的不同键数，也不是 MAP_SIZE 的增量
-MAP_GETKEYS	semantic	MAP_CREATE "m" | MAP_SET "m","0","" | MAP_SET "m","1","" | MAP_GETKEYS "m", 1 | PRINTFORML result={RESULT} r0=[%RESULTS:0%]	MAP_GETKEYS.md：「doOutputが0ではない場合，RESULTSにキーを順次代入し、RESULTS:0を返します」——只规定返回值，未规定 RESULT	无诊断（口径差异）：result=2 r0=[0]——本移植额外把条数写进 RESULT（C# 的字符串函数不设 RESULT）；MAP_VALUES 同形（RESULT=值个数）。场景 03/08 按此口径断言，文档侧无从对照

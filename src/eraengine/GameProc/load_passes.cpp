@@ -968,8 +968,7 @@ void validateArguments(QList<LogicalLine>& lines, ParseDiagnostics& sink) {
             // ——"%1 (%2)" 多带的只是原文后缀，事实（哪一行、为什么）完全一样，
             // 上游已经说过。判定是查 ParseDiagnostics 的拒绝事实登记表（见
             // hasRejectFact），不是在这里猜文本。
-            // 只设 typeError 而不产拒绝诊断的两类（复合赋值不允许列表 /
-            // 不能赋值 const）没有登记，因此照常从这里输出。
+            // 只设 typeError 的结构错误没有登记，因此照常从这里输出。
             && !sink.hasRejectFact(line.position.filename, line.position.lineNumber,
                                    line.argument.typeError)) {
             // 结构告警：不参与去重（与串行版一致，key 留空）
@@ -1266,18 +1265,28 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
         // 赋值语句（`=` 族）也登记成 Raw，但左右值是真表达式：那两条路径
         // 单独调用 validate（左值 / assignmentAsts），不受此开关影响。
         const bool rawTextArgs = argKind == ArgKind::Raw && line.assignOperator.isEmpty();
-        const QString assignmentDest = line.arguments.size() == 2 ? line.arguments[0].raw : QString();
-        const auto* assignmentDecl = assignmentDest.isEmpty() ? nullptr
-            : ctx.variables.find(VariableTable::baseName(assignmentDest), line.scopeKey);
-        if (!line.assignOperator.isEmpty() && assignmentDecl && assignmentDecl->isConst) {
-            const QString message = QCoreApplication::translate("ParseDiagnostics", "不能赋值const变量");
-            line.argument.typeOk = false;
-            line.argument.typeError = message;
-            line.isError = true;
-            line.mutableErrMes() = message;
-            sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
-                line.position.filename, line.position.lineNumber, line.position.column, 0, message);
-            continue;
+        if (!line.assignOperator.isEmpty() && line.arguments.size() == 2) {
+            const QString& dest = line.arguments[0].raw;
+            const auto* decl = dest.isEmpty() ? nullptr
+                : ctx.variables.find(VariableTable::baseName(dest), line.scopeKey);
+            QString message;
+            if (dest.isEmpty() || dest.startsWith(QLatin1Char(','))) {
+                message = QCoreApplication::translate("ParseDiagnostics", "读取赋值语句左边时失败");
+            } else if (dest.contains(QLatin1Char(',')) && StrFormParser::findTopLevel(dest, ',', 0, -1) >= 0) {
+                message = QCoreApplication::translate("ParseDiagnostics", "赋值语句左边有多余的逗号");
+            } else if (decl && decl->isConst) {
+                // The resolver may have folded the variable into a literal.
+                message = QCoreApplication::translate("ParseDiagnostics", "赋值语句左边不能是只读变量");
+            }
+            if (!message.isEmpty()) {
+                line.argument.typeOk = false;
+                line.argument.typeError = message;
+                line.isError = true;
+                line.mutableErrMes() = message;
+                sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+                    line.position.filename, line.position.lineNumber, line.position.column, 0, message);
+                continue;
+            }
         }
         if (line.runnerInstruction == RunnerInstruction::ARRAYCOPY && line.arguments.size() >= 2) {
             const auto literalName = [](const Operand& operand) -> QString {
@@ -1527,7 +1536,6 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
         if (!line.assignOperator.isEmpty() && line.arguments.size() == 2) {
             const auto& dest = line.arguments[0].raw;
             const QString name = VariableTable::baseName(dest);
-            const auto* decl = ctx.variables.find(name, line.scopeKey);
             // 左值 AST 在构建期就已完备（常量折叠 + 定型 + 函数解析）：装载器
             // 用声明表解析出的变量左值与收尾重解析逐节点相同（全语料 852,937
             // 行 0 差异），因此直接复用。
@@ -1540,22 +1548,21 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                 target = expressionAstInScope(ctx, dest, line.scopeKey, true);
                 line.arguments[0].ast = target;
             }
-            // 诊断带上**具体原因**（未定义变量 / 维数不符 / AST 解析失败）：
-            // 只报「必须为有效变量项」时，eraTW 这种 10k 变量的工程无从下手。
-            QString lvalueError;
+            QString message;
             std::optional<indexbounds::Kind> lvalueKind;
             if (!target) {
-                lvalueError = QCoreApplication::translate("ParseDiagnostics", "左值表达式解析失败");
+                message = QCoreApplication::translate("ParseDiagnostics", "读取赋值语句左边时失败");
             } else if (target->kind() != NodeKind::Variable) {
-                lvalueError = QCoreApplication::translate("ParseDiagnostics", "左值不是变量项");
+                message = QCoreApplication::translate("ParseDiagnostics", "赋值语句左边必须是变量");
             } else {
                 const ExpressionIssue issue = validateExpressionIssue(*target);
-                lvalueError = issue.message;
                 lvalueKind = issue.indexKind;
+                if (!issue.message.isEmpty()) {
+                    message = QCoreApplication::translate("ParseDiagnostics",
+                        "赋值左值必须为有效变量项（%1：%2）").arg(dest.left(60), issue.message);
+                }
             }
-            if (!lvalueError.isEmpty()) {
-                const QString message = QCoreApplication::translate("ParseDiagnostics",
-                    "赋值左值必须为有效变量项（%1：%2）").arg(dest.left(60), lvalueError);
+            if (!message.isEmpty()) {
                 DiagSeverity severity = DiagSeverity::Error;
                 DiagEffect effect = DiagEffect::RejectLine;
                 if (lvalueKind) {
@@ -1572,6 +1579,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                 sink.add(severity, DiagCode::kArgCheck,
                     line.position.filename, line.position.lineNumber, line.position.column, 0,
                     message, QString(), effect);
+                if (!lvalueKind && effect == DiagEffect::RejectLine) continue;
             }
             const bool rawForm = line.assignOperator == "=" && ctx.variables.typeOf(name, line.scopeKey) == OperandType::Str;
             if (!rawForm) {
@@ -1614,12 +1622,6 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                     line.isError = true;
                     line.mutableErrMes() = line.argument.typeError;
                 }
-            }
-            if (decl && decl->isConst) {
-                line.argument.typeOk = false;
-                line.argument.typeError = QCoreApplication::translate("ParseDiagnostics", "不能赋值const变量");
-                line.isError = true;
-                line.mutableErrMes() = line.argument.typeError;
             }
         }
     }

@@ -7,7 +7,7 @@
 ; （少一条=修复、多一条=回归、改字句=漂移），本场景只断言**运行期可观察**的后果。
 ;
 ; 实测的三条装载语义（本仓 test_cli 现状，决定夹具怎么写）：
-;   · 诊断级别和处理后果独立。B1 的错形告警会跳过该行。
+;   · 诊断级别和处理后果独立。ERB 的声明告警允许后续语句继续。
 ;   · `parse error` 语句行 → 装载不中断，但**执行到该行即 era.error 中止**，
 ;     且 `TRYCCALL…CATCH` 抓不住 → 会中断场景，所以坏语句一律写在永不调用的夹具函数里；
 ;   · ERB 函数声明区的无效 #DIM 只告警，同函数其余行照常（下面 B2 断言）。
@@ -170,9 +170,9 @@ FAILS += RESULT
 ;-------------------------------------------------------------
 ; B. 文档规定「必须报错」的：级别差异与后果
 ;-------------------------------------------------------------
-; B1 非变量左值 = parse **warn**：运行期忽略该行，后续行继续（assignment.md:45/343）
-CALL E15_WARN_THEN_CONTINUE
-CALL ASSERT_EQ, RESULT, 77, @"parse warn 行（1 + 2 = 3）被忽略但不中断，同函数后续行仍执行"
+; B1 字符串 `=` 将逗号作为 FORM 文本写入，空 RHS 则清空。
+CALL E15_FIX_STRING_FORM_ASSIGN
+CALL ASSERT_EQ, RESULT, 1, "字符串 FORM 保留逗号和冒号，左值尾逗号省略，空 RHS 清空"
 FAILS += RESULT
 
 ; B2 #DIM CONST 缺初值和 #DIM I 冲突均告警，后续仍可读写系统 I。
@@ -233,15 +233,11 @@ CALL TEST_SUMMARY, FAILS
 RETURN FAILS
 
 ;-------------------------------------------------------------
-; B1 的实现：会执行到的 parse warn 行（warn = 忽略并继续，所以能写在被调用的函数里）
+; 非变量左值的装载诊断由基线核对。运行期拒绝由隔离探针核对。
 ;-------------------------------------------------------------
-@E15_WARN_THEN_CONTINUE
-#DIM E15_LOCAL
-; 文档：代入の左辺は変数でなければならない（tutorial/assignment.md:45/343）
-; 本移植对这一行的诊断是 parse warn（表达式无法归约 + + 未识别的指令: 1）
-1 + 2 = 3
-E15_LOCAL = 77
-RETURN E15_LOCAL
+@E15_FIX_LEFT_NOT_VARIABLE
+(1 + 2) = 3
+RETURN
 
 ;-------------------------------------------------------------
 ; B2 的实现：声明告警之后仍写系统 I，并通过 VARSIZE 验证变量身份。
@@ -348,8 +344,7 @@ RETURN
 ; C9 LOCALF：文档的内建 Float 一维局部变量（tutorial/values-types.md:326
 ;    「LOCALF | Float 一次元配列 | 関数ローカル浮動小数点数変数」，配套 #LOCALFSIZE）。
 ;    真实目录 DLC/魔法DLC/使用魔法.ERB:1278/1280/1286 直接 `LOCALF = 0.0` / `LOCALF += …` /
-;    `TOINT(LOCALF)`，C# 里是合法内建名；本移植尚未实现该内建 ⇒ 三条 parse error（假告警）。
-;    行会失效，所以只能放在永不调用的夹具里，由 load_diagnostics.tsv 按 false-positive 钉住。
+;    `TOINT(LOCALF)`，由场景执行该函数验证内建浮点变量。
 @E15_FIX_BUILTIN_LOCALF
 LOCALF = 0.0
 LOCALF += 1.5
@@ -378,35 +373,33 @@ E15_C8 = E15_FIX_ONE_ARG(1, 2)
 CALL E15_FIX_ZERO_ARG, 1
 RETURN
 
-; C11 字符串变量的空右值（真实目录 MOVEMENTS/物件関連/MAP_NODE_TO_XML.ERB:142 `ARG_CW = ,`）。
-;     文档没有这一形态的页面（C# SP_SET_ArgumentBuilder 走 AnalyseFormattedString(allowEmpty)），
-;     按未知条件处理：只由基线记录当前 warn，不当 bug 也不当该报。
-@E15_FIX_EMPTY_SLOT
+; C11 Skia SP_SET 使用 AnalyseFormattedString(EoL)，逗号不是 EoL 的终止符。
+@E15_FIX_STRING_FORM_ASSIGN
 #DIMS E15_S9
 E15_S9 = ,
-RETURN
+IF E15_S9 != ","
+    RETURN 0
+ENDIF
+E15_S9 = :
+IF E15_S9 != ":"
+    RETURN 0
+ENDIF
+E15_S9 ,= ,
+IF E15_S9 != ","
+    RETURN 0
+ENDIF
+E15_S9 =
+RETURN E15_S9 == ""
 
 ;-------------------------------------------------------------
-; C12 左值形态：文档说「左辺は変数（式や定数は指定できない）」（tutorial/assignment.md:45,343）
-;     ⇒ 四种形态在 C# 里都是**装载错误**，只是消息各不相同（emuera.sk ArgumentBuilder.cs:1032-1052）：
-;       a) `A , B = 1`       → LeftHasExtraComma「代入文の左辺に余分な','があります」
-;       b) `A ,= ,`          → 连赋值算子都认不出：LexicalAnalyzer.ReadAssignmentOperator 抛
-;                              CanNotRecognizedAssignOp，行级「解釈できない行です」（LogicalLineParser.cs:611-616）
-;       c) `CONSTVAR = 1`    → LeftIsConst「代入文の左辺に変更できない変数を指定することはできません」
-;       d) `= 1`（空左值）   → CanNotReadLeft「代入文の左辺の読み取りに失敗しました」
-;     本移植只有一条合并消息「赋值左值必须为有效变量项（<原文>：<原因>）」，
-;     且 d 只到 parse warn（基线 kind=severity）。真实目录的形态是 b：
-;     069 Mamizou [マミゾウ]/マミゾウ別人変身対応版/M_KOJO_K69_1_オート喘ぎ.ERB:81 `VALUE ,= ,`
-;     （上下文：`SPLIT ARGS,",",LOCALS` 之后想清空 VALUE，写成了带逗号的左值）。
+; C12 左值形态。Skia SP_SET 在 ReduceArguments 之后检查左值。
+;      多个左值报 LeftHasExtraComma，常量报 LeftIsConst，空左值报 CanNotReadLeft。
+;      `S ,= ,` 会先读到左值的逗号，再把 `=` 读成运算符。ReduceArguments
+;      丢弃末尾的一个逗号，剩下单个变量 S。左值是字符串时，右边的逗号是 FORM 文本。
 @E15_FIX_LEFT_EXTRA_COMMA
 #DIM E15_C11
 #DIM E15_C12
 E15_C11 , E15_C12 = 1
-RETURN
-
-@E15_FIX_LEFT_COMMA_ASSIGNOP
-#DIMS E15_C13
-E15_C13 ,= ,
 RETURN
 
 @E15_FIX_LEFT_CONST

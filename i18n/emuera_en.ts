@@ -2467,14 +2467,15 @@
         <translation>The variable argument of %1 cannot be loaded: %2 (%3)</translation>
     </message>
     <message>
-        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1715"/>
-        <source>左值表达式解析失败</source>
-        <translation>Failed to parse the lvalue expression</translation>
+        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1274"/>
+        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1554"/>
+        <source>读取赋值语句左边时失败</source>
+        <translation>Failed to read the left side of the assignment statement</translation>
     </message>
     <message>
-        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1717"/>
-        <source>左值不是变量项</source>
-        <translation>The lvalue is not a variable</translation>
+        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1556"/>
+        <source>赋值语句左边必须是变量</source>
+        <translation>The left side of the assignment statement must be a variable</translation>
     </message>
     <message>
         <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1724"/>
@@ -2497,10 +2498,9 @@
         <translation>Lists are not allowed in compound assignment</translation>
     </message>
     <message>
-        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1478"/>
-        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1787"/>
-        <source>不能赋值const变量</source>
-        <translation>Cannot assign to a const variable</translation>
+        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1279"/>
+        <source>赋值语句左边不能是只读变量</source>
+        <translation>The left side of the assignment statement cannot be a read-only variable</translation>
     </message>
     <message>
         <location filename="../src/eraengine/GameProc/load_passes.cpp" line="660"/>
@@ -2691,6 +2691,11 @@
         <location filename="../src/eraengine/GameProc/parse_checks.cpp" line="489"/>
         <source>以 #FUNCTIONS 开头的函数返回了数值型（应为字符串）</source>
         <translation>A #FUNCTIONS function returned a number (a string is required)</translation>
+    </message>
+    <message>
+        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1276"/>
+        <source>赋值语句左边有多余的逗号</source>
+        <translation>The left side of the assignment statement has an extra comma</translation>
     </message>
 </context>
 <context>

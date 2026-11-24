@@ -68,7 +68,11 @@ note right of ParseDiagnostics
   invalidates a line, or stops directory loading before AST installation.
   argumentCountError provides the shared translated count message.
   Callers supply their own count and limits, then publish through their existing sink.
-  String input accounts for occupied comma positions before execution.
+  INPUT/INPUTS include occupied comma positions in their command arity.
+  Assignment uses fixed LHS/RHS operands. A comma or colon alone in a
+  string FORM RHS stays in the operand and is excluded from separator counting.
+  The load pass reports empty, nonvariable, multiple, and const LHS targets
+  as Error/RejectLine. Typed index failures retain the index policy.
   Each pass runs into a fresh sink and replaces only its origin slice;
   a closed gate replaces its old slice with empty output. When a script
   is replaced, stale Load diagnostics for its old files are removed once during

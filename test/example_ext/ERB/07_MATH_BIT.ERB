@@ -20,16 +20,8 @@
 ;   · 本例的三角/端数函数按文档「同名オーバーロード」断言：
 ;     Int 实参 → Int 返回值（小数部切り捨て），Float 实参 → Float。
 ;
-; 本移植做不到、因此**不在本文件断言**（细节见
-; test/data/扩展/场景缺口_07_MATH_BIT.tsv）：
-;   · SIN 的末位：TOSTRF(SIN(0.7853981633974483),"F15") = ...547，
-;     文档結果写 ...548（本地 libm 的 sin 末位差异）；
-;   · ASIN/ACOS 越界诊断见 suite_extension，避免在全场景中主动中止。
-;   · TOSTRF 的自定义格式 "0.00" 抛 Unsupported TOSTRF format；
-;   · MATCHALL/MATCHALLEX 的第 5 参（outArr）不定时报
-;     「第 N 个参数：需要变量，实得表达式」，故只断言 2/4 参形态；
-;   · BITARRAY 例自身的 BITINDEXOFFIRST 期望 5 与上一行 BITGET(5)=0 矛盾。
-;     场景按实际位状态断言首个 1 在位置 10。
+; 原文示例的声明位置限制见 test/data/扩展/场景缺口_07_MATH_BIT.tsv。
+; ASIN/ACOS 越界诊断由 suite_extension 覆盖。
 @EXAMPLE_EXT_SCENE_07
 #DIM FAILS
 #DIM MATH_INDEX
@@ -37,6 +29,7 @@
 #DIMF MATH_FLOAT = 3.75, 1.5, 2.5
 #DIMF MATH_MATRIX, 2, 3
 #DIMF CONST MATH_SCALAR = 0.25
+#DIMF CONST MATH_ROUND_VALUE = 3.7
 #DIMF CONST MATH_CONSTANTS = 1.25, 2.75
 #DIM TIDX = 4,2,3,1
 #DIMS TIDXS = "1","2","3","4"
@@ -44,6 +37,8 @@
 #DIM TBB = 5,3,1,2
 #DIMS TLIST = "TIDX","TAA","TBB"
 #DIM DYNAMIC BITMAP, 4
+#DIM MATH_MATCH_IDX, 4
+#DIM MATH_MATCH_SMALL, 2
 #DIM GCNT
 #DIMS MATCHES, 12
 #DIM LOCINT = 10
@@ -89,7 +84,11 @@ FAILS += RESULT
 ;-------------------------------------------------------------
 CALL ASSERT_SEQ, TOSTRF(COS(0.7853981633974483), "F15"), "0.707106781186548", @"COS(rad)=0.707106781186548（MATH_EXTENSION 結果块，rad=π/4）"
 FAILS += RESULT
-CALL ASSERT_SEQ, TOSTRF(SIN(0.7853981633974483), "F6"), "0.707107", @"SIN(rad)=0.707107（同結果的前 6 位，末位差异见缺口表）"
+; 文档示例末位为 8。C# Math.Sin 委托平台数学库，此输入的 F15 输出可能相差末位 1。
+OUTS '= TOSTRF(SIN(0.7853981633974483), "F15")
+CALL ASSERT_TRUE, OUTS == "0.707106781186548" || OUTS == "0.707106781186547", "SIN(rad) F15 的允许输出为文档值或末位差 1"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(SIN(0.7853981633974483), "F6"), "0.707107", "SIN(rad) 的 F6 舍入"
 FAILS += RESULT
 CALL ASSERT_SEQ, TOSTRF(SIN(0.7853981633974483), "F2"), "0.71", @"SIN(rad) 两位小数=0.71"
 FAILS += RESULT
@@ -104,11 +103,11 @@ FAILS += RESULT
 ;    ROUND 四捨五入（MidpointRounding.AwayFromZero）
 ;    結果例：FLOOR(3.7)=3, CEIL(3.7)=4, ROUND(3.7)=4
 ;-------------------------------------------------------------
-CALL ASSERT_SEQ, TOSTRF(FLOOR(MATH_FLOAT:0)), "3", @"FLOOR(3.7)=3（MATH_EXTENSION 結果块）"
+CALL ASSERT_SEQ, TOSTRF(FLOOR(MATH_ROUND_VALUE)), "3", @"FLOOR(3.7)=3（MATH_EXTENSION 結果块）"
 FAILS += RESULT
-CALL ASSERT_SEQ, TOSTRF(CEIL(MATH_FLOAT:0)), "4", @"CEIL(3.7)=4（同結果）"
+CALL ASSERT_SEQ, TOSTRF(CEIL(MATH_ROUND_VALUE)), "4", @"CEIL(3.7)=4（同結果）"
 FAILS += RESULT
-CALL ASSERT_SEQ, TOSTRF(ROUND(MATH_FLOAT:0)), "4", @"ROUND(3.7)=4（同結果）"
+CALL ASSERT_SEQ, TOSTRF(ROUND(MATH_ROUND_VALUE)), "4", @"ROUND(3.7)=4（同結果）"
 FAILS += RESULT
 CALL ASSERT_SEQ, TOSTRF(FLOOR(-3.5)), "-4", @"FLOOR(-3.5)=-4（負の無限大方向）"
 FAILS += RESULT
@@ -124,6 +123,13 @@ FAILS += RESULT
 CALL ASSERT_EQ, CEIL(7), 7, @"CEIL(Int)=同値"
 FAILS += RESULT
 CALL ASSERT_EQ, ROUND(7), 7, @"ROUND(Int)=同値"
+FAILS += RESULT
+
+CALL ASSERT_EQ, FLOOR(9223372036854775807), 9223372036854775807, "FLOOR(Int) 保留 MAXINT"
+FAILS += RESULT
+CALL ASSERT_EQ, CEIL(9007199254740993), 9007199254740993, "CEIL(Int) 保留超出 double 精确范围的整数"
+FAILS += RESULT
+CALL ASSERT_EQ, ROUND(-9007199254740993), -9007199254740993, "ROUND(Int) 保留超出 double 精确范围的负整数"
 FAILS += RESULT
 
 ;-------------------------------------------------------------
@@ -189,6 +195,16 @@ CALL ASSERT_EQ, UNCHECKED_NEG(9223372036854775807), -9223372036854775807, @"UNCH
 FAILS += RESULT
 CALL ASSERT_EQ, UNCHECKED_NEG(0), 0, @"UNCHECKED_NEG(0)=0"
 FAILS += RESULT
+MATH_INDEX = 9223372036854775807
+CALL ASSERT_EQ, MATH_INDEX + 1, 9223372036854775807, "普通加法上溢钳位到 MAXINT"
+FAILS += RESULT
+MATH_INDEX = UNCHECKED_ADD(MATH_INDEX, 1)
+CALL ASSERT_EQ, MATH_INDEX - 1, MATH_INDEX, "普通减法下溢钳位到 MININT"
+FAILS += RESULT
+CALL ASSERT_EQ, MATH_INDEX * 2, MATH_INDEX, "普通乘法下溢钳位到 MININT"
+FAILS += RESULT
+CALL ASSERT_EQ, -MATH_INDEX, 9223372036854775807, "普通取负上溢钳位到 MAXINT"
+FAILS += RESULT
 CALL ASSERT_EQ, UNCHECKED_ADD(1, 2), 3, @"UNCHECKED_ADD 普通相加=3"
 FAILS += RESULT
 CALL ASSERT_EQ, UNCHECKED_SUB(3, 5), -2, @"UNCHECKED_SUB 普通相减=-2"
@@ -218,14 +234,17 @@ CALL ASSERT_EQ, BITGET(BITMAP, 4), 0, @"BITGET(4)=0（同結果第 2 行）"
 FAILS += RESULT
 CALL ASSERT_EQ, BITGET(BITMAP, 6), 0, @"BITGET(6)=0（同結果第 3 行）"
 FAILS += RESULT
+CALL ASSERT_EQ, BITINDEXOFFIRST(BITMAP, 1), 5, "反转前首个 1 位为 5"
+FAILS += RESULT
+CALL ASSERT_EQ, BITINDEXOFFIRST(BITMAP, -2), 5, "BITINDEXOFFIRST 将非零搜索值视为 1"
+FAILS += RESULT
 CALL ASSERT_EQ, BITTOGGLE(BITMAP, 5), 1, @"BITTOGGLE 成功=1（BITARRAY.md）"
 FAILS += RESULT
 CALL ASSERT_EQ, BITGET(BITMAP, 5), 0, @"反転后 BITGET(5)=0（同結果第 4 行「0になるはず」）"
 FAILS += RESULT
 CALL ASSERT_EQ, BITSET(BITMAP, 10, 1, 6), 1, @"BITSET 一括設定(10,1,6) 成功=1"
 FAILS += RESULT
-; 文档結果第 5 行写 5，但同页第 4 行已把 bit5 反転成 0 —— 文档自相矛盾，
-; 这里断言与「BITGET(5)=0」一致的语义；文档那两行已登记进缺口表。
+; C# 搜索当前位图，反转 bit5 后首个 1 位为 10。文档结果第 5 行误写为 5。
 CALL ASSERT_EQ, BITINDEXOFFIRST(BITMAP, 1), 10, @"BITINDEXOFFIRST(,1)=10（bit5 已为 0，首个 1 位是 10）"
 FAILS += RESULT
 CALL ASSERT_EQ, BITSET(BITMAP, 5, 0, 1), 1, @"BITSET 清除(5,0,1) 成功=1（文档「ビットをクリア」）"
@@ -254,8 +273,7 @@ FAILS += RESULT
 ;-------------------------------------------------------------
 ; 8. MATCHALL / MATCHALLEX —— MATCHALL.md
 ;    「一致するすべての要素のインデックスを検索し、一致数を返す」
-;    範囲は [beg, end)，找不到返回 0。用全局 FLAG（1 维 int）避免局部数组的
-;    不定时形状校验（见缺口表）；本段末尾把用到的 FLAG 复原为 0。
+;    範囲は [beg, end)，找不到返回 0。本段末尾把用到的 FLAG 复原为 0。
 ;-------------------------------------------------------------
 FLAG:0 = 1
 FLAG:1 = 2
@@ -282,6 +300,16 @@ FAILS += RESULT
 ; 文档例的「命令として呼び出した場合、結果は RESULT に格納」
 MATCHALL FLAG, 2, 0, 6
 CALL ASSERT_EQ, RESULT, 3, @"命令形 MATCHALL 结果入 RESULT=3（MATCHALL.md ヒント）"
+FAILS += RESULT
+MATH_MATCH_IDX:3 = -1
+CALL ASSERT_EQ, MATCHALL(FLAG, 2, 0, 6, MATH_MATCH_IDX), 3, "MATCHALL 第五参数返回匹配数"
+FAILS += RESULT
+CALL ASSERT_TRUE, MATH_MATCH_IDX:0 == 1 && MATH_MATCH_IDX:1 == 3 && MATH_MATCH_IDX:2 == 5 && MATH_MATCH_IDX:3 == -1, "MATCHALL 写入匹配下标并保留数组尾部"
+FAILS += RESULT
+MATCHALLEX "FLAG", 2, 0, 6, MATH_MATCH_SMALL
+CALL ASSERT_EQ, RESULT, 3, "命令形 MATCHALLEX 的匹配数不受输出容量限制"
+FAILS += RESULT
+CALL ASSERT_TRUE, MATH_MATCH_SMALL:0 == 1 && MATH_MATCH_SMALL:1 == 3, "MATCHALLEX 只写输出数组容得下的下标"
 FAILS += RESULT
 FLAG:0 = 0
 FLAG:1 = 0

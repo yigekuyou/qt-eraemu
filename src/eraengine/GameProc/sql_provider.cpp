@@ -22,6 +22,17 @@ QString connectionError(const QSqlDatabase& database)
         ? QStringLiteral("SQLite connection failed") : database.lastError().text();
 }
 
+qint64 nonQueryRowsAffected(const QSqlQuery& query)
+{
+    // QSQLITE reports sqlite3_changes() even for SELECT. Limit the override
+    // to SELECT statements because isSelect() also matches DML with RETURNING.
+    static const QRegularExpression selectHead(
+        QStringLiteral(R"(\A(?:\s+|;|--[^\n]*(?:\n|\z)|/\*[\s\S]*?\*/)*SELECT\b)"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (query.isSelect() && selectHead.match(query.lastQuery()).hasMatch()) return -1;
+    return query.numRowsAffected();
+}
+
 QString sqliteDatabaseName(const QString& connectionString)
 {
     const QString prefix = QStringLiteral("Data Source=");
@@ -194,7 +205,7 @@ qint64 SqlProvider::executeNonQuery(const QString& name, const QString& sql, QSt
         failQuery(error, query);
         return -1;
     }
-    return query.numRowsAffected();
+    return nonQueryRowsAffected(query);
 }
 
 namespace {
@@ -273,6 +284,12 @@ bool readXmlFile(const QString& resolved, const QString& requested, QString& tex
     return false;
 }
 
+QString xmlElementText(QXmlStreamReader& reader)
+{
+    const QString text = reader.readElementText();
+    return text.isNull() ? QStringLiteral("") : text;
+}
+
 QString xmlParseError(const QString& path, const QString& reason)
 {
     return QStringLiteral("Invalid XML file %1: %2").arg(path, reason);
@@ -326,7 +343,7 @@ qint64 SqlProvider::executeParamNonQuery(const QString& name, const QString& sql
         failQuery(error, query);
         return -1;
     }
-    return query.numRowsAffected();
+    return nonQueryRowsAffected(query);
 }
 
 int SqlProvider::executeReader(const QString& name, const QString& sql, QString* error)
@@ -437,10 +454,16 @@ bool SqlProvider::importMapXml(const QString& name, const QString& table, const 
         QString key;
         QString value;
         while (reader.readNextStartElement()) {
-            if (reader.name() == QLatin1String("k")) key = reader.readElementText();
-            else if (reader.name() == QLatin1String("v")) value = reader.readElementText();
-            else reader.skipCurrentElement();
+            if (reader.name() == QLatin1String("k")) {
+                key = xmlElementText(reader);
+            } else if (reader.name() == QLatin1String("v")) {
+                value = xmlElementText(reader);
+            } else {
+                reader.skipCurrentElement();
+            }
         }
+        // The C# importer requires both elements. An explicit <v/> means empty text.
+        if (key.isNull() || value.isNull()) continue;
         insert.bindValue(QStringLiteral(":k"), key);
         insert.bindValue(QStringLiteral(":v"), value);
         if (!insert.exec()) { db.rollback(); return failQuery(error, insert); }
@@ -474,7 +497,7 @@ bool SqlProvider::exportMapXml(const QString& name, const QString& table, const 
     while (query.next()) {
         writer.writeStartElement(QStringLiteral("p"));
         writer.writeTextElement(QStringLiteral("k"), query.value(0).toString());
-        if (!query.value(1).isNull()) writer.writeTextElement(QStringLiteral("v"), query.value(1).toString());
+        writer.writeTextElement(QStringLiteral("v"), query.value(1).toString());
         writer.writeEndElement();
     }
     if (query.lastError().isValid()) return failQuery(error, query);
@@ -537,7 +560,8 @@ bool SqlProvider::importDataTableXml(const QString& name, const QString& table,
         if (!data.isStartElement() || data.name() == QLatin1String("DocumentElement")) continue;
         QHash<QString, QString> values;
         while (data.readNextStartElement()) {
-            values.insert(data.name().toString(), data.readElementText());
+            const QString columnName = data.name().toString();
+            values.insert(columnName, xmlElementText(data));
         }
         for (int i = 0; i < columns.size(); ++i) {
             const QString key = columns.at(i).name;
@@ -621,8 +645,10 @@ bool SqlProvider::importXmlCustom(const QString& name, const QString& table, con
         sources.append(mapping.mid(equals + 1).trimmed());
     }
     if (columns.isEmpty()) return fail(error, QStringLiteral("XML column mappings are empty"));
-    const QString rowName = rowPath.section(QLatin1Char('/'), -1);
-    if (rowName.isEmpty()) return fail(error, QStringLiteral("XML row XPath is empty"));
+    // SK uses the final nonempty segment as an element name, ignoring ancestry.
+    const auto rowParts = rowPath.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    if (rowParts.isEmpty()) return fail(error, QStringLiteral("XML row XPath is empty"));
+    const QString& rowName = rowParts.constLast();
     QStringList defs;
     for (const QString& column : columns) defs.append(QStringLiteral("%1 TEXT").arg(quotedIdentifier(column)));
     QSqlQuery query(db);
@@ -639,14 +665,24 @@ bool SqlProvider::importXmlCustom(const QString& name, const QString& table, con
     QXmlStreamReader reader(xml);
     while (!reader.atEnd()) {
         reader.readNext();
-        if (!reader.isStartElement() || reader.name().toString() != rowName) continue;
+        if (!reader.isStartElement() || reader.qualifiedName() != rowName) continue;
         const auto attrs = reader.attributes();
         QHash<QString, QString> childValues;
-        while (reader.readNextStartElement()) childValues.insert(reader.name().toString(), reader.readElementText());
+        while (reader.readNextStartElement()) {
+            const QString childName = reader.qualifiedName().toString();
+            childValues.insert(childName, xmlElementText(reader));
+        }
         for (int i = 0; i < sources.size(); ++i) {
-            const QString source = sources.at(i);
-            insert.bindValue(placeholders.at(i), source.startsWith(QLatin1Char('@'))
-                ? attrs.value(source.mid(1)).toString() : childValues.value(source));
+            const QString& source = sources.at(i);
+            QVariant value;
+            if (source.startsWith(QLatin1Char('@'))) {
+                const QString attrName = source.mid(1);
+                if (attrs.hasAttribute(attrName)) value = attrs.value(attrName).toString();
+            } else {
+                const auto child = childValues.constFind(source);
+                if (child != childValues.constEnd()) value = *child;
+            }
+            insert.bindValue(placeholders.at(i), value);
         }
         if (!insert.exec()) return failQuery(error, insert);
     }

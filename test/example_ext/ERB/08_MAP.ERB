@@ -16,7 +16,7 @@
 ;   · **键序**：插入序、覆写保位、删除后槽位复用（.NET Dictionary entry 槽位）；
 ;   · MAP_GETKEYS / MAP_VALUES 的**三种形态**（逗号串 / RESULTS / ref 数组）；
 ;   · MAP_TOSTRING 的 sep/kvSep 与**无转义**（值内含分隔符时无法往返）；
-;   · MAP_FROMSTRING 的跳过规则（空条目 / 无 kvSep / 空键）、首个 kvSep 切分、
+;   · MAP_FROMSTRING 跳过空条目和无 kvSep 的条目，接受空键、按首个 kvSep 切分、
 ;     重复键后者覆盖、自定义分隔符、返回条数；
 ;   · MAP_MERGE 的冲突规则（同名键被 src 覆盖、槽位不变）与两侧缺表的返回值；
 ;   · MAP_REMOVEIF / MAP_FINDKEY 的全部匹配谓词（KEY_*/VAL_*）；
@@ -27,13 +27,8 @@
 ;   · 文档没规定的返回值/顺序，条目标注「本移植口径」，值取同一二进制的实跑输出
 ;     （不是猜测，也不为了让断言通过而放宽文档值）。
 ;
-; 本移植做不到 / 行为与文档不符、因此**不在本文件断言**（细节见
-; test/data/扩展/场景缺口_08_MAP.tsv）：
-;   · MAP_REMOVEIF：文档「無効なモードの場合 -1 を返す」，本实现抛
-;     Unknown MAP match mode 并中止脚本，无法在场景内断言；
-;   · MAP_FINDKEY + "VAL_NE"（文档说不支持该模式，未说行为）：同上错误并中止；
-;   · RESETDATA 清空 SAVE_MAPS 条目并保留对象。该生命周期由 extension_lifetimes 独立测试覆盖。
-;   · MAP_FROMSTRING 对空键条目 "=v" 的处理（本移植跳过，见缺口表 semantic 行）。
+; 文档未写明的 MAP_FROMSTRING 条数、MAP_GETKEYS / MAP_VALUES 的 RESULT
+; 以 SK Creator.Method.cs 为准。RESETDATA 生命周期由 extension_lifetimes 独立覆盖。
 @EXAMPLE_EXT_SCENE_08
 #DIM FAILS
 #DIM N01
@@ -44,7 +39,7 @@
 #DIMS S02
 
 #DIMS AKEY, 6
-#DIMS AVAL, 6
+#DIMS AVAL, 2
 
 PRINTL == 场景8：MAP_* 文档语义补全 ==
 DRAWLINE
@@ -244,8 +239,7 @@ FAILS += RESULT
 ;      形1 返回 "0,100,200,300,400"
 ;      形2 doOutput≠0：写 RESULTS，返回 RESULTS:0（= 第一个键）
 ;      形3 ref 数组：写 outputArray，返回空字符串
-;    文档没规定 RESULT 的内容；本移植在 RESULT 里放条数（场景 03 同口径），
-;    这类断言一律标注「本移植口径」。
+;    文档没规定 RESULT 的内容。C# MapGetStrMethod 和 MapValuesMethod 写入表中总条数。
 ;-------------------------------------------------------------
 PRINTL -- 3. MAP_GETKEYS 三形态 --
 MAP_CREATE "e08_gk"
@@ -259,7 +253,7 @@ MAP_GETKEYS "e08_gk", 1
 N02 = RESULT
 CALL ASSERT_SEQ, MAP_GETKEYS("e08_gk", 1), "0", @"形2 返回 RESULTS:0 = 第一个键（MAP_GETKEYS：RESULTS:0を返します；結果 2 行目 0）"
 FAILS += RESULT
-CALL ASSERT_EQ, N02, 5, @"形2 的 RESULT=条数 5（文档未规定 RESULT；本移植口径）"
+CALL ASSERT_EQ, N02, 5, @"形2 的 RESULT=条数 5（C# MapGetStrMethod）"
 FAILS += RESULT
 CALL ASSERT_SEQ, RESULTS:0, "0", @"形2 把键写进 RESULTS:0（MAP_GETKEYS：RESULTSにキーを順次代入）"
 FAILS += RESULT
@@ -278,7 +272,7 @@ S01 '= MAP_GETKEYS("e08_gk", AKEY, 1)
 N03 = RESULT
 CALL ASSERT_SEQ, S01, "", @"形3 返回空字符串（MAP_GETKEYS：空文字列を返します）"
 FAILS += RESULT
-CALL ASSERT_EQ, N03, 5, @"形3 RESULT=条数 5（本移植口径）"
+CALL ASSERT_EQ, N03, 5, @"形3 RESULT=条数 5（C# MapGetStrMethod）"
 FAILS += RESULT
 CALL ASSERT_SEQ, AKEY:0, "0", @"形3 outputArray:0=0"
 FAILS += RESULT
@@ -292,9 +286,13 @@ FAILS += RESULT
 MAP_CREATE "e08_gk0"
 CALL ASSERT_SEQ, MAP_GETKEYS("e08_gk0"), "", @"空 MAP 形1=空串"
 FAILS += RESULT
-CALL ASSERT_SEQ, MAP_GETKEYS("e08_gk0", 1), "", @"空 MAP 形2 返回 RESULTS:0 = 空串"
+VARSET RESULTS
+RESULT = 123
+S01 '= MAP_GETKEYS("e08_gk0", 1)
+N03 = RESULT
+CALL ASSERT_SEQ, S01, "", @"空 MAP 形2 返回 RESULTS:0 = 空串"
 FAILS += RESULT
-CALL ASSERT_EQ, RESULT, 0, @"空 MAP 形2 RESULT=0（本移植口径）"
+CALL ASSERT_EQ, N03, 0, @"空 MAP 形2 RESULT=0"
 FAILS += RESULT
 
 ;-------------------------------------------------------------
@@ -312,7 +310,7 @@ MAP_VALUES "e08_gv", 1
 N01 = RESULT
 CALL ASSERT_SEQ, MAP_VALUES("e08_gv", 1), "v1", @"形2 返回 RESULTS:0 = 第一个值"
 FAILS += RESULT
-CALL ASSERT_EQ, N01, 3, @"形2 RESULT=条数 3（本移植口径）"
+CALL ASSERT_EQ, N01, 3, @"形2 RESULT=条数 3（C# MapValuesMethod）"
 FAILS += RESULT
 CALL ASSERT_SEQ, RESULTS:1, "v2", @"形2 RESULTS:1=v2"
 FAILS += RESULT
@@ -323,11 +321,14 @@ CALL ASSERT_SEQ, RESULTS:0, "", @"形2 doOutput=0 → 不写 RESULTS"
 FAILS += RESULT
 VARSET AVAL
 S01 '= MAP_VALUES("e08_gv", AVAL, 1)
+N03 = RESULT
 CALL ASSERT_SEQ, S01, "", @"形3 返回空字符串"
 FAILS += RESULT
 CALL ASSERT_SEQ, AVAL:0, "v1", @"形3 outputArray:0=v1"
 FAILS += RESULT
-CALL ASSERT_SEQ, AVAL:2, "v3", @"形3 outputArray:2=v3"
+CALL ASSERT_SEQ, AVAL:1, "v2", @"形3 写到 outputArray 容量上限"
+FAILS += RESULT
+CALL ASSERT_EQ, N03, 3, @"形3 目标只能存 2 项，RESULT 仍为表中总条数 3"
 FAILS += RESULT
 
 ;-------------------------------------------------------------
@@ -367,7 +368,7 @@ FAILS += RESULT
 ; 「最初の kvSep でキーと値を分割し、空のエントリや kvSep のないエントリは
 ;   スキップされます」
 MAP_CREATE "e08_fs"
-CALL ASSERT_EQ, MAP_FROMSTRING("e08_fs", "x=1,y=2"), 2, @"MAP_FROMSTRING 读入 2 条（返回值=条数：文档只写 int，本移植口径）"
+CALL ASSERT_EQ, MAP_FROMSTRING("e08_fs", "x=1,y=2"), 2, @"MAP_FROMSTRING 读入 2 条（C# MapFromStringMethod）"
 FAILS += RESULT
 CALL ASSERT_SEQ, MAP_TOSTRING("e08_fs"), "x=1,y=2", @"读入后 TOSTRING 还原 x=1,y=2"
 FAILS += RESULT
@@ -395,7 +396,18 @@ FAILS += RESULT
 CALL ASSERT_SEQ, MAP_TOSTRING("e08_fs2"), "m=3,n=4", @"自定义分隔符读入后按默认分隔符输出 m=3,n=4"
 FAILS += RESULT
 MAP_CREATE "e08_fs3"
-CALL ASSERT_EQ, MAP_FROMSTRING("e08_fs3", "a=1,b=2,a=3"), 3, @"重复键：3 个条目都处理（返回值=处理条数，本移植口径）"
+CALL ASSERT_EQ, MAP_FROMSTRING("e08_fs3", "=vv"), 1, @"kvSep 在首位时读入空键条目"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_SIZE("e08_fs3"), 1, @"空键也占一个槽位"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_GET("e08_fs3", ""), "vv", @"空键的值为 vv"
+FAILS += RESULT
+CALL ASSERT_EQ, MAP_FROMSTRING("e08_fs3", "::;skipped;::last", ";", "::"), 2, @"自定义 kvSep 也接受空键及空值，跳过无 kvSep 项"
+FAILS += RESULT
+CALL ASSERT_SEQ, MAP_TOSTRING("e08_fs3"), "=last", @"同一个空键用末项覆盖"
+FAILS += RESULT
+MAP_CLEAR "e08_fs3"
+CALL ASSERT_EQ, MAP_FROMSTRING("e08_fs3", "a=1,b=2,a=3"), 3, @"重复键：3 个条目都计数（C# MapFromStringMethod）"
 FAILS += RESULT
 CALL ASSERT_EQ, MAP_SIZE("e08_fs3"), 2, @"重复键只占 1 个槽 → SIZE=2"
 FAILS += RESULT

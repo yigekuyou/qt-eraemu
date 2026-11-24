@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """运行 example_ext 的可执行扩展场景。
 
-五道闸门：
+六道闸门：
 
 1. 清单一致性（静态，`--check-groups` 只跑这一道）：`example_ext_groups.tsv` 是
    唯一事实来源 —— 编号 ERB 文件集合、MAIN.ERB 菜单行、直接分派、每个场景
@@ -11,18 +11,17 @@
    「★ 全部断言通过」；场景 6 由 `test/扩展/ext_calls.tsv` 生成，
    `ext_commands.tsv` 只作资料。
 3. 装载诊断一对一复现：`load_diagnostics.tsv` 逐条钉住本目录装载期报出的
-   每一条 `[parse error]` / `[parse warn]` / `[parse info]`（夹具都在场景 15 的 ERB 里，按 emuera.sk.doc 的
-   规定分类：`doc-required` 该报 / `severity` 级别比文档低 / `false-positive` 文档与蛇版
-   源码规定不该报 / `undetermined` 文档与源码都没规定）。少一条=修复（删行并同步
+   每一条 `[parse error]` / `[parse warn]` / `[parse info]`（夹具都在场景 15 的 ERB 里，按源码或 Qt 兼容提示分类）。少一条=修复（删行并同步
    test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv），
    多一条=回归，改字句=漂移。`--bless-load-diagnostics` 按实跑重写本表（新行记 UNREVIEWED）。
 4. 文档示例一对一复现：`test/扩展/run_sk_examples.py --check` —— sk_examples 的
    195 段原样装载，每条 parse error / parse warn / parse info / era.error 都要与基线逐条对上
-   （少一条是修复、多一条是回归、改了字句是漂移）。加 `--no-doc-gate` 可只跑 2。
+   （少一条是修复、多一条是回归、改了字句是漂移）。`--no-doc-gate` 只跳过此步骤。
 5. 运行期错误一对一复现：`runtime_errors.tsv` 逐条现建一次性最小游戏目录，
    实跑「执行到该行才发生」的 `[era.error]`（如未连接的 `SQL_EXECUTE_*`）——
    断言探针跑到了、结束行没跑到（= 中止当前脚本）、消息与基线逐字对上。
-   这类语句会中止脚本，进不了任何场景，所以只能这样跑。
+   这类语句在独立进程中运行。
+6. 隔离契约：场景 12 的输入与控制流、场景 13 的角色数据、场景 15 的 ERB/ERH 声明处置。
 
 用法：
     python3 test/example_ext/check_ext_commands.py \
@@ -146,13 +145,14 @@ def doc_gate(here, cli):
 
 def run(cli, game):
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
-    return subprocess.run(
-        [cli, os.path.abspath(game), "--script", "0", "--frames", "0",
-         "--no-stderr-debug", "--check"],
-        capture_output=True,
-        text=True,
-        env=env,
-    )
+    with tempfile.TemporaryDirectory(prefix="emuera-example-ext-") as directory:
+        fixture = os.path.join(directory, "game")
+        shutil.copytree(game, fixture, ignore=shutil.ignore_patterns("__pycache__"))
+        return subprocess.run(
+            [os.path.abspath(cli), fixture, "--script", "0", "--frames", "0",
+             "--no-stderr-debug", "--check"],
+            capture_output=True, text=True, env=env, timeout=120,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -360,6 +360,60 @@ def check_runtime_errors(here, cli):
     return problems
 
 
+def check_isolated_contracts(here, cli):
+    cli = os.path.abspath(cli)
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+    meta = subprocess.run(
+        [sys.executable, os.path.join(here, "run_meta_contracts.py"), cli],
+        env=env, timeout=140,
+    )
+    if meta.returncode:
+        return False
+
+    def run_fixture(fixture):
+        result = subprocess.run(
+            [cli, fixture, "--frames", "0", "--no-stderr-debug"],
+            env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=15,
+        )
+        return result.returncode, result.stdout
+
+    with tempfile.TemporaryDirectory(prefix="emuera-sk13-") as directory:
+        fixture = os.path.join(directory, "game")
+        shutil.copytree(os.path.join(here, os.pardir, "fixtures", "sk13_cvarset"), fixture)
+        status, output = run_fixture(fixture)
+        if status or output.splitlines().count("[SK13_CVARSET] ALL PASS") != 1 or re.search(
+            r"\[parse (?:error|warn)\]|\[era\.error\]|\[FAIL\]", output
+        ):
+            print("[FAIL] CVARSET 角色夹具\n" + output)
+            return False
+    print("[PASS] CVARSET 角色夹具")
+
+    for extension in ("ERB", "ERH"):
+        with tempfile.TemporaryDirectory(prefix="emuera-sk15-") as fixture:
+            erb = os.path.join(fixture, "ERB")
+            os.makedirs(erb)
+            os.makedirs(os.path.join(fixture, "CSV"))
+            header = extension == "ERH"
+            declaration = "#DIM CONST SK15_UNINITIALIZED\n"
+            if header:
+                with open(os.path.join(erb, "BAD.ERH"), "w", encoding="utf-8") as handle:
+                    handle.write(declaration)
+            with open(os.path.join(erb, "MAIN.ERB"), "w", encoding="utf-8") as handle:
+                handle.write("@SYSTEM_TITLE\n" + ("" if header else declaration)
+                             + "PRINTL SK15_TITLE_OK\nQUIT\n")
+            status, output = run_fixture(fixture)
+        diagnostics = collect_load_diagnostics(output)
+        expected = [("BAD.ERH" if header else "MAIN.ERB", 1 if header else 2, 1, "warn",
+                     "#DIM 声明错误：CONST 变量必须赋予初始值 (CONST SK15_UNINITIALIZED)")]
+        if (diagnostics != expected or status != (2 if header else 0)
+                or ("SK15_TITLE_OK" in output.splitlines()) == header
+                or ("装载失败" in output) != header):
+            print(f"[FAIL] {extension} 声明处置\n" + output)
+            return False
+        print(f"[PASS] {extension} 声明处置")
+    return True
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     parser = argparse.ArgumentParser()
@@ -368,7 +422,7 @@ def main():
     parser.add_argument("--check-groups", action="store_true",
                         help="只做清单/菜单/分派一致性（静态，不跑引擎）")
     parser.add_argument("--no-doc-gate", action="store_true",
-                        help="跳过 sk_examples 一对一复现（只跑场景）")
+                        help="跳过 sk_examples 一对一复现")
     parser.add_argument("--check-load-diagnostics", action="store_true",
                         help="只核对装载诊断基线（仍需跑一局引擎）")
     parser.add_argument("--bless-load-diagnostics", action="store_true",
@@ -465,6 +519,13 @@ def main():
         print("\n运行期错误没有一对一复现：")
         for problem in problems:
             print("  - " + problem)
+        return 1
+
+    try:
+        if not check_isolated_contracts(here, args.cli):
+            return 1
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"[FAIL] 隔离契约无法执行（{exc}）")
         return 1
 
     if not args.no_doc_gate:

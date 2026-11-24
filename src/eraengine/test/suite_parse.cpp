@@ -1507,12 +1507,12 @@ int run_index_bounds(int argc, char* argv[]) {
           }), "26 复合赋值不允许列表：没有 A，B 照常输出");
     check(lineEquals(diags, 27, {
               expectRow(DiagOrigin::Pass3, DiagSeverity::Error, DiagEffect::RejectLine,
-                        DiagCode::kArgCheck, 27, QStringLiteral("不能赋值const变量")),
+                        DiagCode::kArgCheck, 27, QStringLiteral("赋值语句左边不能是只读变量")),
           }), "27 不能赋值 const：只保留一条 error");
 
     check(lineEquals(diags, 28, {
               expectRow(DiagOrigin::Pass3, DiagSeverity::Error, DiagEffect::RejectLine,
-                        DiagCode::kArgCheck, 28, QStringLiteral("不能赋值const变量")),
+                        DiagCode::kArgCheck, 28, QStringLiteral("赋值语句左边不能是只读变量")),
           }), "28 const + 越界下标：只保留 const error");
 
     // 判据本身是数据：拒绝事实 = (文件, 行, 消息)。查表直接断言，不靠文本猜测。
@@ -1522,9 +1522,9 @@ int run_index_bounds(int argc, char* argv[]) {
           "查表：17 行同时登记了「常量下标越界」这条拒绝事实（A/A 各一条都在）");
     check(!diags.hasRejectFact(kFile, 26, QStringLiteral("复合赋值不允许列表")),
           "查表：26 行没有拒绝事实（B 的文本未被登记）");
-    check(diags.hasRejectFact(kFile, 27, QStringLiteral("不能赋值const变量")),
+    check(diags.hasRejectFact(kFile, 27, QStringLiteral("赋值语句左边不能是只读变量")),
           "查表：27 行登记了 const 拒绝事实");
-    check(diags.hasRejectFact(kFile, 28, QStringLiteral("不能赋值const变量")),
+    check(diags.hasRejectFact(kFile, 28, QStringLiteral("赋值语句左边不能是只读变量")),
           "查表：28 行登记了 const 拒绝事实");
     check(!diags.hasRejectFact(kFile, 4, kLvalueOob),
           "查表：键含行号 —— 4 行不命中 17 行的事实");
@@ -1594,9 +1594,9 @@ int run_index_bounds(int argc, char* argv[]) {
         // 复合赋值列表仍保留通用告警；CONST 行各只保留一条 error。
         warn3(26, QStringLiteral("复合赋值不允许列表 (ARR += 1, 2)")).join(QLatin1Char('\t')),
         expectRow(DiagOrigin::Pass3, DiagSeverity::Error, DiagEffect::RejectLine,
-                  DiagCode::kArgCheck, 27, QStringLiteral("不能赋值const变量")).join(QLatin1Char('\t')),
+                  DiagCode::kArgCheck, 27, QStringLiteral("赋值语句左边不能是只读变量")).join(QLatin1Char('\t')),
         expectRow(DiagOrigin::Pass3, DiagSeverity::Error, DiagEffect::RejectLine,
-                  DiagCode::kArgCheck, 28, QStringLiteral("不能赋值const变量")).join(QLatin1Char('\t')),
+                  DiagCode::kArgCheck, 28, QStringLiteral("赋值语句左边不能是只读变量")).join(QLatin1Char('\t')),
     };
     check(all.size() == 22, QString("最终列表 22 条（得到 %1）").arg(all.size()));
     check(all == expectedAll, "最终列表逐条（origin/severity/effect/code/line/message）且顺序一致");

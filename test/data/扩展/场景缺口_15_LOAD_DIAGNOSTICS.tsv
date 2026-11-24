@@ -1,60 +1,12 @@
-# 场景 15（装载诊断 parse error / parse warn）实测缺口 —— test/example_ext/ERB/15_LOAD_DIAGNOSTICS.ERB 断言不了的部分
-# 生成方式：build/src/eraengine/test_cli <最小游戏目录> --frames 0 逐条实跑（与本场景同一二进制）
-# 列：name / kind(error|warn|semantic) / snippet(可复现的 ERB，多行用 " | " 串起) / expect(依据) / actual(实跑原文)
-# 说明：本表三类缺口 ——
-#   一、**假告警**：文档与蛇版源码规定合法，本移植多报（E 段基线 kind=false-positive）。
-#   二、**缺诊断**：文档明写「❌ エラー」而本移植沉默 —— 语义静默通过，比假告警更难发现。
-#   三、**级别/字句偏差**：报了，但不是 C# 的那一级/那一句。
-# 权威出处：/tmp/logs/emuera.sk.doc（文档）与 emuera.sk/Emuera（蛇版 C# 源码，本仓已随附）
-#
-# 本轮核对（2026-11-24 第二轮，/tmp/eratw_load.log：4396 脚本、12 条诊断 = 10 error + 2 warn）
-#   12 条逐条对 emuera.sk.doc + emuera.sk 源码定性，结论分三类：
-#
-#   A. 真实内容错误（mod 自己的错，本移植报了 error 就够）—— 4 条
-#   ① TEMP_CHARA_LIST_BY_DT.ERB:931 `CONTINUE` 在循环外   doc-required（@E15_FIX_CONTINUE_OUTSIDE，基线 299 行）
-#   ② DLC/AI对话补丁/人设.erb:90 孤立 `}`（warn）        doc-required（@E15_FIX_BRACE_LONELY，基线 340 行）
-#   ③ 069 Mamizou/M_KOJO_K69_1_オート喘ぎ.ERB:81 `VALUE ,= ,`   doc-required（新增 @E15_FIX_LEFT_COMMA_ASSIGNOP）
-#      —— `,=` 不是赋值算子：C# LexicalAnalyzer.ReadAssignmentOperator 无 ',' 分支 ⇒
-#      CodeEE «", は代入演算子として認識できません"» ⇒ 行级「解釈できない行です」(LogicalLineParser.cs:611-616)。
-#      本移植 error 级别对得上，但字句是「赋值左值必须为有效变量项（VALUE ,：左值表达式解析失败）」。
-#   ④ MAP_NODE_TO_XML.ERB:142 `ARG_CW = ,`（warn）         undetermined（@E15_FIX_EMPTY_SLOT，基线 386 行，未变）
-#
-#   B. 本移植**假告警**（文档与蛇版源码都允许）—— 8 条
-#   ⑤ 使用魔法.ERB:1278/1280/1286 `LOCALF` ×3             false-positive（@E15_FIX_BUILTIN_LOCALF）
-#      LOCALF 是内建 Float 一次元配列（values-types.md:326、variable-declaration.md:715，#LOCALFSIZE），
-#      C# 里无需声明。本移植已补齐帧内存储、VARSIZE 和 RESETDATA，场景 15 改为正向执行。
-#   ⑥ 实参多于形参总数 ×5（**本轮新结论，改判**）
-#      · fromEN/Addition/lib/DATEPICKER.ERB:56 `MONTH_TEXT '= GET_MONTH(ACTIVE_MONTH, 1)`（1 收 2）
-#      · fromEN/ModularCharacterUpdate.ERB:720 与 151 YuugenMagan/M_KOJO_K151_イベント.ERB:155
-#        `@KOJO_CONFIGURE(ARG, ARGS = "PHYSICAL", ARGS:1 = "", ARGS:2 = "" , ARG:1 = -1)`（5 收 6，×2）
-#      · 同文件 :167 `@KOJO_SETTING_SEX(ARG, nSlotTake, nDesc = "", nUpdateVoice = -1)`（4 收 5）
-#      · Nitori/M_KOJO_K51_everyday_commmands.ERB:64 `@K51_EGG_SPECIAL_EVENT`（0 收 1）
-#      依据：Reference/CALL.md:63（Skia 版の変更点）「多余パラメータの静默破棄：原版では…エラーに
-#      なりますが、Skia版では余分な引数を静かに無視します」＋ emuera.sk Process.CalledFunction.cs:222-270
-#      的 ConvertArg 只遍历 fixedArgCount（多余实参直接丢弃、不报诊断）。
-#      旧手册 Emuera/function.md:77-79 把「引数が多すぎる」列成エラー —— **文档冲突**，
-#      以 Skia 版の変更点与可执行源码为准 ⇒ 基线把这 4 行从 doc-required 改判 false-positive。
-#      后果：本移植把该行标成装载 error，**执行到就中止脚本**；C# 侧照常跑（多余实参丢弃）。
-#      修法 = 用户函数调用按 CALL.md 静默丢弃、删掉这 4 行基线（内建命令的实参个数另论：
-#      ArgumentBuilder.checkArgumentType 对内置命令是 level 1 warn + 截断，同样不是 error）。
-#      夹具：@E15_FIX_THREE_ARGS / @E15_FIX_ONE_ARG / @E15_FIX_ZERO_ARG / @E15_FIX_DEFAULT_ARGS（新增，
-#      专门钉「默认值形参也计入形参总数」这一条：3 形参被给 4 个实参）。
-#
-#   C. 本轮顺手补齐的相邻形态（真实目录有同类、此前无夹具）—— 新增 4 条基线行
-#   ⑦ `A , B = 1`（左边多逗号）C# 是 LeftHasExtraComma「代入文の左辺に余分な','があります」
-#      (ArgumentBuilder.cs:1043, assignwarn level 2) ⇒ 本移植 error 级别对，消息并成「左值表达式解析失败」
-#   ⑧ `CONSTVAR = 1` C# 是 LeftIsConst「…変更できない変数を…」(ArgumentBuilder.cs:1049) ⇒ 本移植「不能赋值const变量」
-#   ⑨ `= 1`（空左值）C# 是 CanNotReadLeft「代入文の左辺の読み取りに失敗しました」(level 2 **错误**)
-#      ⇒ 本移植只到 parse warn「= 参数过少（需要至少 2 个，实得 1）」（基线 kind=severity）
-#      文档：tutorial/assignment.md:45,343「代入文の左辺は変数でなければなりません。式や定数は指定できません」
-#   结论：12 条里 **4 条真实内容错误 + 8 条本移植假告警**（LOCALF ×3、实参过多 ×5）；
-#   假告警全部会让装载期出现 parse error，其中实参过多那 5 条在 C# 下根本不算问题，是**可玩性**风险
-#   （eraTW 的 DATEPICKER / KOJO_CONFIGURE / KOJO_SETTING_SEX 调用在本移植下执行到就中止）。
-X = ,（字符串变量空右值）	未确认	#DIMS E15_S9 | E15_S9 = ,	未确认：C# SP_SET_ArgumentBuilder 对 string 目标走 AnalyseFormattedString(st, FormStrEndOf.Line, allowEmpty=true)，`= ,` 的语义（清空 / 字面 "," / 空数组）没有文档页，也没有蛇版实跑；按未知条件处理，不当作 bug 也不当作该报	本移植报 parse warn「= 参数过少（需要至少 2 个，实得 1） (E15_S9 = ,)」，与真实目录 MAP_NODE_TO_XML.ERB:142 `ARG_CW = ,` 同形；夹具 @E15_FIX_EMPTY_SLOT（基线 kind=undetermined）
-非变量左值	semantic	1 + 2 = 3	应报 parse error：tutorial/assignment.md:41,45,343「代入文の左辺は変数でなければなりません」，C# 侧是 CodeEE（SP_SET_ArgumentBuilder 的 LeftIsNotVar）	只报 3 条 parse warn（表达式无法归约: + / 表达式无法归约: = / 未识别的指令: 1），级别比文档低；真实目录另一形态 `VALUE ,= ,` 才报出 error「赋值左值必须为有效变量项（VALUE ,：左值表达式解析失败）」
-LOCALF（内建 Float 一维局部变量）	warn	LOCALF = 0.0 | LOCALF += 1.5 | RETURN TOINT(LOCALF)	tutorial/values-types.md:326「LOCALF | Float 一次元配列 | 関数ローカル浮動小数点数変数（⚠時代遅れ、新規ゲームでは #DIMF を推奨、VariableSize.csv に -1 を設定して無効化可能）」+ variable-declaration.md:715「#LOCALSIZE/#LOCALSSIZE/#LOCALFSIZE は LOCAL/LOCALS/LOCALF 配列のサイズを指定します」⇒ LOCALF 是内建名，C# 里无需声明	已修复。场景 15 断言浮点读写、长度覆写及调用帧隔离。
-\@ 条件里的取模 `%`	semantic	#DIMS E15_S9 | PRINTFORMDW \@ ROOMDATA:(CFLAG:MASTER:現在位置 % 100) & 場所_被窝 ? 只见帕秋莉往%CALLNAME:MASTER%右腿 # 只见帕秋莉搂起%CALLNAME:MASTER%右臂 \@	tutorial/form-syntax.md:247,353-355「`\@ … ? … # … \@` 三項は PRINTFORM 引数/`'=` で解析される」；蛇版 emuera.sk LexicalAnalyzer.AnalyseYenAt 对**条件**走 Analyse(LexEndWith.Question)（`%` 是取模运算符），只有两个分支走 AnalyseFormattedString	已修（2026-11-24）：假告警源是装载期 recovery 扫描 inspectRawStrForm —— 它按 `%` 配对找插值，条件里的 `%` 与分支里 `%…%` 的首个 `%` 配成一对，散文段被当变量名。现在 recovery 扫描先跳过 `\@…\@` 跨度、条件按普通表达式、分支按 FORM 文本扫（load_passes.cpp 的 inspectFormText/inspectYenAt）。真实目录 9125/9129 的 5 条 error 归零；scene 15 的 A3b 正向断言该形态取值，真实目录重跑后原 5 条不再出现
-左值多余逗号	semantic	#DIM A | #DIM B | A , B = 1	应报 error 且用 C# 的消息：emuera.sk ArgumentBuilder.cs:1043 `assignwarn(trerror.LeftHasExtraComma …)`「代入文の左辺に余分な','があります」（assignwarn level ≥ 2 = 装载错误）；文档 tutorial/assignment.md:45,343「代入文の左辺は変数でなければなりません」	本移植报 parse error「赋值左值必须为有效变量项（A , B：左值表达式解析失败）」——级别对，但把 C# 的四条左值消息（CanNotReadLeft / LeftHasExtraComma / LeftIsNotVar / LeftIsConst）并成了一条，丢掉了「多逗号 / 是常量 / 读不出左边」的区分；夹具 @E15_FIX_LEFT_EXTRA_COMMA
-左值写成 `,=`	semantic	#DIMS S | S ,= ,（真实：069 Mamizou/M_KOJO_K69_1_オート喘ぎ.ERB:81 `VALUE ,= ,`）	应报 error：`,=` 不是赋值算子（LexicalAnalyzer.ReadAssignmentOperator 的 switch 无 ',' 分支 ⇒ CodeEE «", は代入演算子として認識できません"» ⇒ LogicalLineParser.cs:611-616 转成行级「解釈できない行です」，装载错误）	本移植报 parse error「赋值左值必须为有效变量项（S ,：左值表达式解析失败）」——级别对、字句不同（C# 是「解釈できない行」，与「代入文の左辺」不是同一条消息）；夹具 @E15_FIX_LEFT_COMMA_ASSIGNOP
-常量左值	semantic	#DIM CONST C = 1 | C = 2	应报 error 且用 C# 的消息「代入文の左辺に変更できない変数を指定することはできません」(ArgumentBuilder.cs:1049 LeftIsConst, level ≥ 2)；文档 assignment.md:45「式や定数は指定できません」	本移植报 parse error「不能赋值const变量」——级别对、字句不同（可读性够，但不是 C# 原文）；夹具 @E15_FIX_LEFT_CONST
-空左值	semantic	= 1	C# 报 CanNotReadLeft「代入文の左辺の読み取りに失敗しました」(ArgumentBuilder.cs:1038，assignwarn level ≥ 2 = **装载错误**) ⇒ 文档口径的 error	本移植只报 parse warn「= 参数过少（需要至少 2 个，实得 1）」——级别比 C# 低（基线 kind=severity）；夹具 @E15_FIX_LEFT_EMPTY
+# 场景 15 装载诊断复核。八项均已由自动化覆盖。
+# 来源：emuera.sk/Emuera 的 LexicalAnalyzer、ExpressionParser、LogicalLineParser 和 SP_SET_ArgumentBuilder。
+# 全量测试：python3 test/example_ext/check_ext_commands.py --cli build-debug/src/eraengine/test_cli
+# name	kind	snippet	依据	测试结果
+字符串右值逗号	covered	#DIMS S | S = ,	SP_SET 调用 AnalyseFormattedString(EoL, true)，逗号在 EoL 模式下加入文本	写入字面逗号。正例同时覆盖冒号和真正空的右值
+非变量左值	covered	(1 + 2) = 3	SP_SET LeftIsNotVar。括号使 LexEndWith.Operator 跳过内部加号	一条 parse error，执行到该行中止。Qt 也使用该诊断拒绝不带括号的同形算式
+LOCALF	covered	LOCALF = 0.0 | LOCALF += 1.5 | RETURN TOINT(LOCALF)	tutorial/values-types.md 和 variable-declaration.md 的内建浮点数组规则	浮点读写、#LOCALFSIZE 和调用帧隔离
+FORM 条件中的取模	covered	PRINTFORMDW \@ (10 % 3) == 1 ? %LOCALS% # false \@	AnalyseYenAt 按普通表达式解析条件，再按 FORM 解析分支	不把取模和分支的百分号配成插值，场景执行真假分支
+左值多余逗号	covered	#DIM A | #DIM B | A , B = 1	SP_SET LeftHasExtraComma	一条 parse error，执行到该行中止
+左值末尾逗号	covered	#DIMS S | S ,= ,	LexEndWith.Operator 收入左值的逗号，ReadAssignmentOperator 从等号开始。ReduceArguments 消费末尾逗号但不补空项	左值归约为单个变量，字符串右值为字面逗号。旧记录将逗号误判为赋值运算符的一部分
+常量左值	covered	#DIM CONST C = 1 | C = 2	SP_SET LeftIsConst	一条只读诊断，执行到该行中止
+空左值	covered	= 1	SP_SET CanNotReadLeft	一条 parse error，执行到该行中止

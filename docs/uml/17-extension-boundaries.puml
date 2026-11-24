@@ -178,6 +178,10 @@ note right of SqlProvider
   resolves a relative Data Source path from the game content root and
   creates missing parent directories and the SQLite file there. Absolute
   paths remain absolute, and :memory: remains an in-memory database.
+  SqlProvider applies Skia conversions: scalar LONG rounds ties to even,
+  reader LONG truncates numeric values, and direct SELECT via NONQUERY
+  returns -1. Successful DDL preserves SQLite's prior change count.
+  fork_sql keeps XML schema and path handling on the extension side.
 end note
 
 note right of EraEngine

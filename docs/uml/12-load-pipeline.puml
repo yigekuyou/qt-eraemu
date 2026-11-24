@@ -76,6 +76,8 @@ note over Loader,Constants
   ERB sharp declaration failures and invalid sharp heads in the declaration zone
   warn with ReportOnly and leave inert source rows.
   ERB sharp lines outside the zone get a placement warning.
+  The CLI declaration contract feeds the same invalid initializer to both
+  loaders. ERB reaches SYSTEM_TITLE and ERH exits before executing it.
   A duplicate sharp declaration preserves the first declaration and its values.
   Duplicate VARI/VARS declarations preserve the first declaration silently.
   Directory loads share this gate: sync serial, sync parallel and async.

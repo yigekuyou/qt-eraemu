@@ -1,0 +1,45 @@
+@SYSTEM_TITLE
+#DIM CALLS
+#DIM SK13_RANGE_START = 1
+#DIM SK13_RANGE_END = 2
+
+; Declare templates in a different order than the registered slot indices.
+ASSERT CHARANUM == 0
+ADDCHARA 347, 101, 859
+ASSERT CHARANUM == 3 && NO:0 == 347 && NO:1 == 101 && NO:2 == 859
+ASSERT CFLAG:0:10 == 41 && CFLAG:1:10 == 42 && CFLAG:2:10 == 43
+CFLAG:1:11 = 94
+
+; The fill expression is evaluated once, regardless of the number of slots.
+CVARSET CFLAG, 10, (CALLS++) + 123
+ASSERT CALLS == 1
+ASSERT CFLAG:0:10 == 123 && CFLAG:1:10 == 123 && CFLAG:2:10 == 123
+ASSERT CFLAG:1:11 == 94
+
+; The bounds are registration slots and the end is exclusive.
+CVARSET CFLAG, "FixtureFlag", 456, SK13_RANGE_START, SK13_RANGE_END
+ASSERT CFLAG:0:10 == 123 && CFLAG:1:10 == 456 && CFLAG:2:10 == 123
+CVARSET CFLAG, 10, 789, 2, CHARANUM
+ASSERT CFLAG:0:10 == 123 && CFLAG:1:10 == 456 && CFLAG:2:10 == 789
+CVARSET CFLAG, 10, 999, 1, 1
+ASSERT CFLAG:1:10 == 456
+CVARSET CFLAG, 10, 678, 2, 0
+ASSERT CFLAG:0:10 == 678 && CFLAG:1:10 == 678 && CFLAG:2:10 == 789
+
+; Omitted values clear the specified element, and omitted indices default to 0.
+CVARSET CFLAG, 10
+ASSERT CFLAG:0:10 == 0 && CFLAG:1:10 == 0 && CFLAG:2:10 == 0
+CFLAG:2:0 = 95
+CVARSET CFLAG
+ASSERT CFLAG:2:0 == 0 && CFLAG:1:11 == 94
+
+; String arrays and scalar character variables use the same range semantics.
+CVARSET CSTR, 2, "tag", 1, CHARANUM
+ASSERT CSTR:0:2 == "" && CSTR:1:2 == "tag" && CSTR:2:2 == "tag"
+CVARSET CSTR, 2
+ASSERT CSTR:1:2 == "" && CSTR:2:2 == ""
+CVARSET NAME, 99, "Registered"
+ASSERT NAME:0 == "Registered" && NAME:1 == "Registered" && NAME:2 == "Registered"
+
+PRINTL [SK13_CVARSET] ALL PASS
+QUIT

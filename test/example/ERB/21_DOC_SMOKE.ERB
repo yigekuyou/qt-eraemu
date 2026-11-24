@@ -4583,12 +4583,12 @@ NONG += RESULT
 ; ISOLATED_FIXTURE TOPLEVEL_DIMS_WARN warn:忽略
 ;   #DIMS TOP_SMOKE_DIMS
 ; DOC_SMOKE CONST_ASSIGN_X error call
-; NEGATIVE CONST_ASSIGN_X: expected error containing load:不能赋值const变量
-; ISOLATED_FIXTURE CONST_ASSIGN_X err:load:不能赋值const变量
+; NEGATIVE CONST_ASSIGN_X: expected error containing load:赋值语句左边不能是只读变量
+; ISOLATED_FIXTURE CONST_ASSIGN_X err:load:赋值语句左边不能是只读变量
 ;   VMTX_CI = 1
 ; DOC_SMOKE CONST_ELEMENT_ASSIGN_X error call
-; NEGATIVE CONST_ELEMENT_ASSIGN_X: expected error containing load:不能赋值const变量
-; ISOLATED_FIXTURE CONST_ELEMENT_ASSIGN_X err:load:不能赋值const变量
+; NEGATIVE CONST_ELEMENT_ASSIGN_X: expected error containing load:赋值语句左边不能是只读变量
+; ISOLATED_FIXTURE CONST_ELEMENT_ASSIGN_X err:load:赋值语句左边不能是只读变量
 ;   VMTX_CI1:0 = 1
 ; DOC_SMOKE ARRAY_INDEX_OOB_X error call
 ; NEGATIVE ARRAY_INDEX_OOB_X: expected error containing 常量下标越界

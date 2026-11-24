@@ -17,8 +17,8 @@
 ; 断言只有「没被中止」）；本场景按文档断言**真实值**：
 ;   · 连接：SQL_CONNECT 省略连接串 = :memory:（重连即空库）、同名连接再连仍返回 1、
 ;     SQL_CONNECTION_OPEN 打开 sav/sql/<name>.db 返回 1 并设置 WAL/NORMAL、SQL_DISCONNECT 返回 1；
-;   · 写：SQL_EXECUTE_NONQUERY 返回**影响行数**（DDL=0、单行 INSERT/UPDATE/DELETE=1、
-;     多值 INSERT=3、无命中 UPDATE=0）；
+;   · 写：SQL_EXECUTE_NONQUERY 返回**影响行数**（首次 DDL=0、DML 后的 DDL 沿用上次值、
+;     单行 INSERT/UPDATE/DELETE=1、多值 INSERT=3、无命中 UPDATE=0、直接 SELECT=-1）；
 ;   · 读：SQL_EXECUTE_SCALAR_* 的「最初の行の最初の列」、NULL/无行 → 0 / "" / 0.0、
 ;     SCALAR_STRING 取整数列 → "42"；
 ;   · reader：READ 的 1/0 行推进（第 1/2/3 行 + 越界仍 0）、GET_LONG/GET_FLOAT/GET_STRING
@@ -34,31 +34,9 @@
 ;   · 参考 emuera.sk SqlManager.cs 和 Creator.Method.cs，XML 操作的未连接分支和 CUSTOM 缺文件返回 0，
 ;     重复断开或关闭返回 1，已关闭的 reader 执行 READ 返回 0。
 ;
-; 判定口径：期望值取自 docs/Reference/SQL_*.md 的 API 正文与「結果」块。
-;   · ERB 陷阱（本例刻意避开）：`#DIM` 紧跟 @标签；变量名不用 i/j/count/data/P/Q/S/X
-;     （均被引擎预占）；`%…%` 里不能套 `{}`（`%{X}%` 原样输出）。
-;   · 文档没规定的返回值/顺序，条目标注「本移植口径」，值取实跑输出；
-;
-; 未覆盖（细节见 test/data/扩展/场景缺口_10_SQL.tsv）：
-;   · 导出 XML 的**内容**：99d403e2 起写入即登记进 FileSystem 树，所以「导出 → 回灌」
-;     已在第 7、8 节直接断言（MAP 与 DT 各一组往返）；文件形状的逐字节细节仍靠外部 cat；
-;   · 连接或执行 SQL 失败、MAP/DT 导入文件不存在、reader 取列失败均走异常分支，
-;     异常语句不产生返回值，命令形态保留原有 RESULT。未连接时 SQL_EXECUTE_* 抛
-;     CodeEE（C# SqlManager.cs:240「数据库 '…' 未连接。」；本移植「SQL connection is
-;     not open: …」）并中止脚本 —— 中止没法写在会跑完的场景里，改由**第五道闸门**
-;     `test/example_ext/runtime_errors.tsv` 逐条现建一次性游戏目录实跑（8 条：SCALAR_STRING
-;     的 StrForm 形态 / 命令形 / SCALAR_LONG / SCALAR_FLOAT / NONQUERY / READER /
-;     P_SCALAR_STRING / DISCONNECT 之后再查），断言「跑到了、结束行没跑到、[era.error] 措辞对上」。
-;     真实目录 CSV.ERB:9 的 TR_DB 就是这条（原因：TR_DB 在标题期 QOL_DB_INIT 才连接，
-;     开局 RESETDATA 会把连接全部关掉，C# 侧同样中止）。
-;   · 第 10 节覆盖 eratw 翻译层（TR_*）把变量插值进 SQL 字面量的取词形态，
-;     与 CSV.ERB:9 的 `TR_RESULT '= SQL_EXECUTE_SCALAR_STRING("TR_DB", @"…'%SAFE_NAME%';")` 同形。
-;   · XML 夹具的**边界形态**（MAP 缺 <v> / DT 缺列→NULL / CUSTOM 缺属性）没有夹具，
-;     需要新增夹具才能断言（本场景只用 plugins/ 下现有 4 个只读夹具）；
-;   · SQL_EXECUTE_NONQUERY 喂 SELECT 时返回行数（实测 3），文档只说「影響を受けた行数」；
-;   · DDL 的「影响行数」：QSQLITE 的 numRowsAffected 走 sqlite3_changes()，CREATE TABLE 不会
-;     清零，所以 CREATE TABLE 紧跟一条 INSERT 之后会返回那条 INSERT 的行数（实测 1）；
-;     本场景因此不断言 DDL 的返回值，只断言「建好空表（SELECT COUNT(*) = 0）」；
+; 判定口径：期望值按 docs/Reference/SQL_*.md 和 emuera.sk SqlManager.cs。
+; 运行期异常由独立夹具执行，避免中止本场景：runtime_errors.tsv 覆盖 SQL_EXECUTE_* 未连接，
+; sql10_runtime_errors.tsv 覆盖已连接时导入 MAP 的缺文件诊断。详见场景缺口_10_SQL.tsv。
 @EXAMPLE_EXT_SCENE_10
 #DIM FAILS
 #DIM E10RID
@@ -149,6 +127,22 @@ FAILS += RESULT
 CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM scores"), 4, "净剩 4 行（Alice/c/d/e）"
 FAILS += RESULT
 
+; Microsoft.Data.Sqlite 对无结果集的语句取 sqlite3_changes()，DDL 沿用上一条 DML 的值。
+SQL_EXECUTE_NONQUERY "e10db", "CREATE TABLE ddl_seed (k TEXT)"
+SQL_EXECUTE_NONQUERY "e10db", "INSERT INTO ddl_seed VALUES ('a')"
+SQL_EXECUTE_NONQUERY "e10db", "CREATE TABLE after_dml (k TEXT)"
+CALL ASSERT_EQ, RESULT, 1, "上一条 INSERT 影响 1 行，之后 DDL 沿用该值（C#）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM after_dml"), 0, "DDL 确实建了空表"
+FAILS += RESULT
+SQL_EXECUTE_NONQUERY "e10db", "SELECT * FROM scores"
+CALL ASSERT_EQ, RESULT, -1, "NONQUERY 执行 SELECT 返回 -1（RecordsAffected，不是结果集大小）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_NONQUERY("e10db", "/* probe */ select * FROM scores WHERE 0"), -1, "NONQUERY 执行带注释且无结果行的 SELECT 也返回 -1"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_P_EXECUTE_NONQUERY("e10db", "SELECT * FROM scores WHERE score > @0", "0"), -1, "参数化 NONQUERY 的 SELECT 返回 -1"
+FAILS += RESULT
+
 ;-------------------------------------------------------------
 ; 3. SQL_EXECUTE_SCALAR_LONG / _FLOAT / _STRING
 ;    判定口径：SQL_EXECUTE.md「結果の最初の行の最初の列」
@@ -159,6 +153,14 @@ FAILS += RESULT
 CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT name FROM scores ORDER BY score DESC LIMIT 1"), "Alice", "SCALAR_STRING 排序首行 = Alice（例：1位の名前）"
 FAILS += RESULT
 CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT 7, 8"), 7, "SCALAR_LONG 只取**第 1 列**（SELECT 7, 8 → 7）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT 7.9"), 8, "SCALAR_LONG 按最近整数舍入（7.9 → 8）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT 2.5"), 2, "SCALAR_LONG 取偶数中点（2.5 → 2）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT -3.5"), -4, "SCALAR_LONG 负数中点也取偶数（-3.5 → -4）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_P_EXECUTE_SCALAR_LONG("e10db", "SELECT CAST(@0 AS REAL)", "4.5"), 4, "参数化 SCALAR_LONG 同样取偶数中点"
 FAILS += RESULT
 CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT 42"), "42", "SCALAR_STRING 取整数列 → \"42\"（文档：文字列で返します）"
 FAILS += RESULT
@@ -231,6 +233,14 @@ CALL ASSERT_EQ, SQL_READER_GET_LONG(E10RID, 1), 10, "第 1 行第 1 列 = 10"
 FAILS += RESULT
 CALL ASSERT_TRUE, SQL_READER_GET_FLOAT(E10RID, 2) == 3.14, "第 1 行第 2 列 = 3.14（浮点）"
 FAILS += RESULT
+E10RID2 = SQL_EXECUTE_READER("e10db", "SELECT 7.9, -1.5")
+CALL ASSERT_EQ, SQL_READER_READ(E10RID2), 1, "REAL 转整数的 reader 有一行"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_GET_LONG(E10RID2, 0), 7, "READER_GET_LONG 按 SQLite 向零截断（7.9 → 7）"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_GET_LONG(E10RID2, 1), -1, "READER_GET_LONG 的负数也向零截断（-1.5 → -1）"
+FAILS += RESULT
+SQL_READER_CLOSE E10RID2
 CALL ASSERT_EQ, SQL_READER_ISNULL(E10RID, 1), 0, "有值列 ISNULL = 0"
 FAILS += RESULT
 CALL ASSERT_EQ, SQL_READER_ISNULL(E10RID, 2), 0, "REAL 有值列 ISNULL = 0"
@@ -402,6 +412,24 @@ FAILS += RESULT
 CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT k || '/' || v FROM ext_cfg_rt"), "seed/value", "往返后 k/v 不变"
 FAILS += RESULT
 
+SQL_EXECUTE_READER "e10db", "SELECT k FROM ext_cfg_rt"
+E10RID = RESULT
+CALL ASSERT_TRUE, E10RID >= 0, "命令形 SQL_EXECUTE_READER 把 id 写入 RESULT"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_READER_READ(E10RID), 1, "命令形创建的 reader 可正常推进"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_READER_GET_STRING(E10RID, 0), "seed", "命令形创建的 reader 可正常读列"
+FAILS += RESULT
+SQL_READER_CLOSE E10RID
+
+SQL_IMPORT_MAP_XML "e10db", "ext_map_edges", "plugins/sql10_map_edges.xml"
+CALL ASSERT_EQ, RESULT, 1, "MAP 缺列夹具导入成功"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM ext_map_edges"), 1, "MAP 缺 k 或 v 的两个不完整项都跳过"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT k || '/' || quote(v) FROM ext_map_edges"), "empty/''", "MAP 显式空 v 保留为空文本"
+FAILS += RESULT
+
 ;-------------------------------------------------------------
 ; 8. SQL_IMPORT_DT_XML / SQL_EXPORT_DT_XML
 ;    判定口径：SQL_XML.md「Schema から列型（INTEGER / TEXT）を自動推論」
@@ -434,6 +462,26 @@ FAILS += RESULT
 CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(count) FROM ext_items_rt"), "integer", "往返后列型仍是 INTEGER"
 FAILS += RESULT
 
+SQL_IMPORT_DT_XML "e10db", "ext_dt_edges", "plugins/ext_schema.xml", "plugins/sql10_dt_edges.xml"
+CALL ASSERT_EQ, RESULT, 1, "DT 缺列夹具导入成功"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM ext_dt_edges"), 3, "DT 含缺列的行仍导入"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(count) FROM ext_dt_edges WHERE name = 'missing count'"), "null", "DT 数据行缺 count 绑定 SQL NULL（不沿用上一行）"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT quote(name) FROM ext_dt_edges WHERE count = 0"), "''", "DT 显式空 name 保留为空文本"
+FAILS += RESULT
+SQL_EXPORT_DT_XML "e10db", "ext_dt_edges", "plugins/p10_schema_export.xml", "plugins/p10_data_export.xml"
+CALL ASSERT_EQ, RESULT, 1, "导出含 NULL 和空文本的 DT"
+FAILS += RESULT
+SQL_IMPORT_DT_XML "e10db", "ext_dt_edges_rt", "plugins/p10_schema_export.xml", "plugins/p10_data_export.xml"
+CALL ASSERT_EQ, RESULT, 1, "回灌含 NULL 和空文本的 DT"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(count) FROM ext_dt_edges_rt WHERE name = 'missing count'"), "null", "DT 往返保留 NULL"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT quote(name) FROM ext_dt_edges_rt WHERE count = 0"), "''", "DT 往返保留空文本"
+FAILS += RESULT
+
 ;-------------------------------------------------------------
 ; 9. SQL_IMPORT_XML_CUSTOM
 ;    判定口径：SQL_XML.md「rowXPath で行ノードのパス、columnMappings で
@@ -450,6 +498,22 @@ FAILS += RESULT
 CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT v FROM ext_cust"), "value", "v 取**子节点** child 的文本 = value"
 FAILS += RESULT
 CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT typeof(k) || '/' || typeof(v) FROM ext_cust"), "text/text", "自定义导入的所有列型都是 TEXT"
+FAILS += RESULT
+
+; C# 取最后一个非空段作元素名。两个不同父节点下的 row 都要匹配。
+SQL_IMPORT_XML_CUSTOM "e10db", "ext_cust_path", "plugins/sql10_custom_edges.xml", "/root/group/row/", "k=@id,v=child"
+CALL ASSERT_EQ, RESULT, 1, "CUSTOM 接受带尾部斜线的行路径"
+FAILS += RESULT
+SQL_IMPORT_XML_CUSTOM "e10db", "ext_cust_name", "plugins/sql10_custom_edges.xml", "row", "k=@id,v=child"
+CALL ASSERT_EQ, RESULT, 1, "CUSTOM 接受不含斜线的行名"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM ext_cust_path"), 3, "CUSTOM 路径按末段取行，忽略祖先"
+FAILS += RESULT
+CALL ASSERT_EQ, SQL_EXECUTE_SCALAR_LONG("e10db", "SELECT COUNT(*) FROM ext_cust_name"), 3, "CUSTOM 单独的行名匹配同三行"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT quote(k) || '/' || quote(v) FROM ext_cust_path WHERE k IS NULL"), "NULL/''", "CUSTOM 缺属性绑定 NULL，显式空子节点绑定空文本"
+FAILS += RESULT
+CALL ASSERT_SEQ, SQL_EXECUTE_SCALAR_STRING("e10db", "SELECT quote(k) || '/' || quote(v) FROM ext_cust_path WHERE v IS NULL"), "''/NULL", "CUSTOM 显式空属性绑定空文本，缺子节点绑定 NULL"
 FAILS += RESULT
 
 ; 同一 SQL 方法支持命令和式中函数。单独赋值取返回值时保留 RESULT。
@@ -500,7 +564,7 @@ FAILS += RESULT
 ;     结尾分号照收、查不到时返回空串；引号用 REPLACE 翻倍（SQL_ESCAPE 的等价写法）。
 ;     没有连接时 SQL_EXECUTE_* 走 CodeEE 分支（C# SqlManager.cs:240「数据库 '…' 未连接。」，
 ;     本移植原文「SQL connection is not open: …」）—— 该行为中止脚本、无法在本场景断言，
-;     由 test/data/扩展/场景缺口_10_SQL.tsv 记录实测原文。
+;     由 test/example_ext/runtime_errors.tsv 逐条断言。
 ;-------------------------------------------------------------
 SQL_CONNECT "e10tr", "Data Source=:memory:"
 CALL ASSERT_EQ, RESULT, 1, "TR 形态：新建内存库返回 1"
@@ -572,7 +636,7 @@ CALL ASSERT_EQ, RESULT, 0, "CUSTOM 导入未连接返回 0 并写入 RESULT"
 FAILS += RESULT
 
 ; 断言条数：0 条说明场景被跳过（比「没失败」更值得警惕）
-CALL ASSERT_TRUE, TEST_ASSERT_COUNT >= 95, "本场景断言条数 >= 95（下面打印实际条数）"
+CALL ASSERT_TRUE, TEST_ASSERT_COUNT >= 180, "本场景断言条数 >= 180（下面打印实际条数）"
 FAILS += RESULT
 PRINTFORML 断言条数 TEST_ASSERT_COUNT = {TEST_ASSERT_COUNT}
 

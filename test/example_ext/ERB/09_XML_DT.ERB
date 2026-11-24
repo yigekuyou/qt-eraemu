@@ -12,7 +12,7 @@
 ;   XML_TOSTR.md         XML_TOSTR
 ;   DT_MANAGE.md         DT_CREATE  DT_EXIST  DT_RELEASE  DT_CLEAR  DT_NOCASE
 ;   DT_ROW.md            DT_ROW_ADD  DT_ROW_SET  DT_ROW_REMOVE  DT_ROW_LENGTH
-;   DT_CELL.md           DT_CELL_SET  DT_CELL_GET  DT_CELL_GETS  DT_CELL_ISNULL
+;   DT_CELL.md           DT_CELL_SET  DT_CELL_GET  DT_CELL_GETF  DT_CELL_GETS  DT_CELL_ISNULL
 ;   DT_COLUMN.md         DT_COLUMN_ADD  DT_COLUMN_REMOVE  DT_COLUMN_EXIST
 ;                        DT_COLUMN_LENGTH  DT_COLUMN_NAMES  DT_COLUMN_OPTIONS
 ;   DT_SELECT.md         DT_SELECT
@@ -42,17 +42,10 @@
 ;     会把右值原文（连引号）存进变量；要取值必须用 `'=`（字符串表达式赋值）——
 ;     本场景的 `S9DAT '= DT_TOXML(...)` 即此；
 ;   · 文档没规定的返回值/顺序，条目标注「本移植口径」，值取实跑输出；
-;   · 文档**有**规定但本移植不符的（DT_CELL_GETF、XML_REMOVENODE 能删根、
-;     XML_RELEASE 删不存在返回 0）**不在本文件断言**，只登记缺口表。
+;   · XML_RELEASE 与 XML_REMOVENODE 的文档分歧以 EM/SK 源码为准，
+;     细节见 test/data/扩展/场景缺口_09_XML_DT.tsv。
 ;
-; 未覆盖（细节见 test/data/扩展/场景缺口_09_XML_DT.tsv）：
-;   · DT_CELL_GETF —— 本移植未注册该名字（表达式求值报「未定义的函数」）；
-;   · DT_SERIALIZATION 例的 `#DIMS data` —— `data` 在本移植是命令名（DATA），
-;     装载期报「变量名 data 已被用作Emuera 的命令名」，例原文不可执行；
-;   · DT_SELECT 例的 `#DIM count` —— 同理（count 是内置变量名）；
-;   · XML_REMOVENODE 的「ルートノードは無効」—— 本移植能删掉根元素（返回 1，
-;     文档后 XML_TOSTR 变空串）；
-;   · XML_RELEASE —— 文档戻り値恒 1，本移植对不存在的 id 返回 0；
+; 未覆盖：
 ;   · XML_GET/SET 的 xpath 只支持子集（`[n]`、`[@a='v']`、`//`、`*`、`@a`、
 ;     `.`、`..`）—— 位置函数/`text()`/`contains()` 等未实现，不在本场景断言；
 ;   · 非法参数的**报错方式**：C# 抛 CodeEE（脚本中止），本移植多记 0/-1
@@ -94,7 +87,9 @@ CALL ASSERT_EQ, XML_EXIST(901), 1, "XML_EXIST 已建=1（例：存否：1）"
 FAILS += RESULT
 CALL ASSERT_SEQ, XML_TOSTR(901), "<xml />", "XML_TOSTR 形状：空元素写成 <xml />（XML_TOSTR 例結果）"
 FAILS += RESULT
-CALL ASSERT_EQ, XML_RELEASE(901), 1, "XML_RELEASE=1（XML_MANAGE 戻り値 1）"
+CALL ASSERT_EQ, XML_RELEASE(901), 1, "XML_RELEASE 已存在的 id 返回 1"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_RELEASE(901), 0, "XML_RELEASE 已释放的 id 返回 0（EM/SK XmlDocumentMethod）"
 FAILS += RESULT
 CALL ASSERT_EQ, XML_EXIST(901), 0, "XML_RELEASE 后存否=0（例：存否：0）"
 FAILS += RESULT
@@ -382,6 +377,15 @@ CALL ASSERT_EQ, XML_REMOVENODE(913, "/xml/brother", 0), 2, "命中 2 且 doSetAl
 FAILS += RESULT
 CALL ASSERT_EQ, XML_REMOVENODE(999, "/x"), -1, "文档不存在=-1"
 FAILS += RESULT
+CALL ASSERT_EQ, XML_REMOVENODE(913, "/", 1), 0, "文档节点 / 没有父节点，不能删除"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(913), "<xml><brother /><brother /></xml>", "删除 / 失败时文档不变"
+FAILS += RESULT
+CALL ASSERT_EQ, XML_REMOVENODE(913, "/xml", 1), 1, "根元素 /xml 的父节点是文档，可以删除（EM/SK）"
+FAILS += RESULT
+CALL ASSERT_SEQ, XML_TOSTR(913), "", "删除根元素后文档序列化为空串"
+FAILS += RESULT
+XML_RELEASE 913
 XML_DOCUMENT "e09rn", "<xml><brother/><brother/><sister/></xml>"
 CALL ASSERT_EQ, XML_REMOVENODE_BYNAME("e09rn", "/xml/brother", 1), 2, "XML_REMOVENODE_BYNAME=2"
 FAILS += RESULT
@@ -597,7 +601,7 @@ CALL ASSERT_EQ, DT_ROW_LENGTH("e09del"), 2, "剩 2 行"
 FAILS += RESULT
 
 ;-------------------------------------------------------------
-; 12. DT_CELL_SET / DT_CELL_GET / DT_CELL_GETS / DT_CELL_ISNULL
+; 12. DT_CELL_SET / DT_CELL_GET / DT_CELL_GETF / DT_CELL_GETS / DT_CELL_ISNULL
 ;     判定口径：DT_CELL API 正文的返回值表
 ;-------------------------------------------------------------
 CALL ASSERT_EQ, DT_CELL_SET("e09db", 0, "height", 140), 1, "DT_CELL_SET 成功=1"
@@ -647,6 +651,25 @@ FAILS += RESULT
 CALL ASSERT_EQ, DT_CELL_SET("e09db", S9RID, "name", "Name1b", 1), 1, "DT_CELL_SET asId=1 写单元格=1"
 FAILS += RESULT
 CALL ASSERT_SEQ, DT_CELL_GETS("e09db", 0, "name"), "Name1b", "asId 写命中第 1 行"
+FAILS += RESULT
+; DT_CELL_GETF：以 F2 格式断言浮点值。可转换的数字字符串也保留小数。
+CALL ASSERT_SEQ, TOSTRF(DT_CELL_GETF("e09db", 0, "height"), "F2"), "140.00", "取浮点数：按行下标读数值列"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(DT_CELL_GETF("e09db", S9RID, "age", 1), "F2"), "11.00", "取浮点数：asId 按主键定位行"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(DT_CELL_GETF("e09db", 0, "name"), "F2"), "0.00", "无法转换的字符串返回 0.0（DT_CELL 的失败约定）"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(DT_CELL_GETF("e09db", 2, "height"), "F2"), "0.00", "空值返回 0.0"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(DT_CELL_GETF("e09db", 99, "age"), "F2"), "0.00", "行越界返回 0.0"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(DT_CELL_GETF("e09db", 0, "nope"), "F2"), "0.00", "列不存在返回 0.0"
+FAILS += RESULT
+CALL ASSERT_SEQ, TOSTRF(DT_CELL_GETF("e09none", 0, "age"), "F2"), "0.00", "表不存在返回 0.0"
+FAILS += RESULT
+DT_COLUMN_ADD "e09arr", "decimal_text", "string"
+DT_CELL_SET "e09arr", 0, "decimal_text", "3.75"
+CALL ASSERT_SEQ, TOSTRF(DT_CELL_GETF("e09arr", 0, "decimal_text"), "F2"), "3.75", "数字字符串转换为浮点数（C# Convert.ToDouble）"
 FAILS += RESULT
 
 ;-------------------------------------------------------------

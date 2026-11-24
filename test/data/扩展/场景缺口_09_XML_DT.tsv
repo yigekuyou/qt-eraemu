@@ -1,9 +1,7 @@
-# 场景 09（XML_* / DT_* 文档语义补全）实测缺口 —— test/example_ext/ERB/09_XML_DT.ERB 不断言的部分
-# XML_SET 属性、XML_GET doOutput/属性 InnerText 和 XML_ADDNODE 根元素限制现由场景 09 断言。
-# 生成方式：build-debug/src/eraengine/test_cli <最小游戏目录> 逐条实跑（与本场景同一二进制）
-# DT_COLUMN_OPTIONS 的逗号写法和 DT_NOCASE 的筛选行为现由场景 09 断言。
+# 场景 09（XML_* / DT_* 文档语义补全）—— 保留文档与 C# 行为的差异，现有行为均由场景 09 断言。
+# XML_SET 属性、XML_GET doOutput/属性 InnerText、XML_ADDNODE 根元素限制、DT_COLUMN_OPTIONS 逗号写法和 DT_NOCASE 筛选均由场景 09 断言。
+# DT_CELL_GETF 按 DT_CELL.md 的失败约定返回 0.0，场景 09 断言不可转换文本、DBNull、缺表/行/列及合法数值。SK 的 Convert.ToDouble 对不可转换的文本会抛异常。
 # DT_SELECT、DT_FROMXML 和 DT_TOXML 的提取示例已由 sk_examples 实跑。DT_SELECT 的 #DIM count / #DIM i 仅告警，示例运行至末尾。
 # 列：name / kind(error|warn|semantic) / snippet(可复现的 ERB，多行用 " | " 串起) / expect(依据) / actual(实跑原文)
-DT_CELL_GETF	error	DT_CREATE "g5" | DT_COLUMN_ADD "g5", "name" | DT_ROW_ADD "g5", "name", "Name1" | PRINTFORML {DT_CELL_GETF("g5", 0, "name")}	DT_CELL.md：`float DT_CELL_GETF dataTableName, row, columnName(, asId)`，「失敗した場合、0.0 を返します」	复测 2026-11-23（HEAD 2ff0bbc1）：DT_CELL_GETF 已注册，不再报「未定义的函数」。Float 返回值现在能进 `{}`（dcc53c13 浮点路径修复后 `{FF}`=3.75、`{TOFLOAT(2.5)}`=2.5），本行 snippet 实测 raw=[0]、TOSTRF(...,"F2")=[0.00]——字符串列取 float 得到 0.0，函数在、缺的是「非数值列/失败都折成 0.0」这一语义
-XML_RELEASE	semantic	XML_DOCUMENT 2, "<r/>" | PRINTFORML {XML_RELEASE(77)}	XML_MANAGE.md 表头 `XML_RELEASE` 戻り値列写死 `1`（API 块同样写 `1 XML_RELEASE xmlId`）	无诊断，行为不符：G7_RELEASE_MISSING=0——本移植按「remove 掉了才返回 1」实现（fork_xml.cpp 里 `objects.remove(id) > 0 ? 1 : 0`）；对存在的 id 两者一致（=1），只有删不存在的 id 时文档说 1、实测 0
-XML_REMOVENODE	semantic	XML_DOCUMENT 2, "<r><a/></r>" | PRINTFORML {XML_REMOVENODE(2, "/r", 1)} | PRINTFORML [{XML_TOSTR(2)}]	XML_REMOVENODE.md：「`xpath`で選択した要素ノード（ルートノードは無効）を削除します」	无诊断，行为不符：G6_REMOVE_ROOT=1 / G6_AFTER=[]——根元素能删掉（根元素的 parent 是 Document 节点，非空，于是 removeNode 直接把它从 Document 子列里摘掉），删除后 XML_TOSTR 变空串（文档的值此时也不再有意义）
+XML_RELEASE	semantic	XML_DOCUMENT 2, "<r/>" | PRINTFORML {XML_RELEASE(77)}	XML_MANAGE.md 表头和 API 写返回 1	0（缺少 id）。EM/SK 的 XmlDocumentMethod 均在 id 不存在时返回 0，存在时删除并返回 1。
+XML_REMOVENODE	semantic	XML_DOCUMENT 2, "<r><a/></r>" | PRINTFORML {XML_REMOVENODE(2, "/r", 1)} | PRINTFORML [%XML_TOSTR(2)%]	XML_REMOVENODE.md 称「ルートノードは無効」，若指根元素 /r，则文档与源码不同	1 / []。EM/SK XmlRemoveNodeMethod 允许删除有父节点的根元素 /r。XPath 的根节点 / 是文档节点，没有父节点，返回 0 且文档不变。

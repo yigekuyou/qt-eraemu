@@ -5,7 +5,7 @@
 ;   EXISTVAR.md        EXISTVAR
 ;   ISDEFINED.md       ISDEFINED
 ;   GETSETVAR.md       GETVAR  GETVARS  SETVAR  GETVARF
-;   VARSETEX.md        VARSETEX（文档例的形态见缺口表）
+;   VARSETEX.md        VARSETEX
 ;   GETDOINGFUNCTION.md GETDOINGFUNCTION
 ;   GETPLATFORM.md     GETPLATFORM
 ;   ENUMFILES.md       ENUMFILES
@@ -15,24 +15,13 @@
 ;   TRYCALLF.md        TRYCALLF
 ;   TRYCALLFORMF.md    TRYCALLFORMF
 ;
-; 未覆盖、只登记进 test/data/扩展/场景缺口_12_META.tsv 的名字：
-;   EVAL / EVALF / EVALS           **2026-11-23 复测已实现**（EVAL("1+1")=2）；本场景未断言；
-;   CALLSTR / TRYCALLSTR / TRYCCALLSTR / TRYCJUMPSTR
-;                                  **2026-11-23 复测已实现**：CALLSTR 用 `'=` 赋的串能调到目标函数
-;                                  （`=` 会连引号存进字符串，必须用 `'=`）。CATCH 只与 **TRYCC/TRYCJ 双 C**
-;                                  变体配对（TRYCALLSTR / TRYJUMPSTR 是无 CATCH 的形态，写 CATCH 会报
-;                                  「没有对应的 TRYC 系命令」）；本场景未断言，见缺口表；
-;   JUMPSTR / TRYJUMPSTR           **已实现**：JUMPSTR "L" 正常跳到 `$L`；本场景未断言；
-;   EXISTSIMAGELAYER / GETLINEY    **已实现**（EXISTSIMAGELAYER(0)=0、GETLINEY(0)=-152）；本场景未断言；
-;   GETCSVNOBYNAME / …CALLNAME / …NICKNAME / …MASTERNAME
-;                                  未实现；本目录 CSV 也没有角色表夹具；
-;   ERDNAME                        实现存在但需要 .ERD 夹具（本场景不能写夹具）；
-;   SOUNDCONTROL                   自 HEAD 994e97fe 起已实现（同页 BGMCONTROL /
-;                                  GETSOUNDORBGMINFO 亦已实现，属场景 06 的登记
-;                                  范围）；本场景仍不断言其返回码（依赖本机音频后端）；
-;   INPUTANY                       运行期阻塞等输入，会吃掉驱动脚本的输入；
-;   FORCE_BEGIN / FORCE_QUIT_AND_RESTART
-;                                  接管/重启系统状态机，场景内不可断言。
+;   CALLSTR.md        CALLSTR / JUMPSTR / TRYCALLSTR / TRYJUMPSTR / TRYCCALLSTR / TRYCJUMPSTR
+;   ERDNAME.md        ERDNAME（夹具 META_ERD*.ERD）
+;
+; 独立契约（test/example_ext/run_meta_contracts.py）：
+;   INPUTANY、TINPUTNF、TINPUTSNF、SEQUENCEINPUT 的输入交付，
+;   FORCE_BEGIN、FORCE_QUIT_AND_RESTART 的状态机交接，以及显示行提交边界。
+; 覆盖索引：test/data/扩展/场景缺口_12_META.tsv。
 ;
 ; 判定口径（与文档逐条对齐）：
 ;   · EXISTFUNCTION：通常関数=1 / #FUNCTION=2 / #FUNCTIONS=3 / 未定義=0；
@@ -50,11 +39,6 @@
 ;     本场景只断言「非负」）；
 ;   · UPDATECHECK：GameBase.csv 没有「バージョン情報URL」→ 按文档「失敗時 RESULT=3」。
 ;
-; 本移植与文档的口径差（不进断言，见缺口表）：
-;   · GETDISPLAYLINE 只读**已提交帧**的显示行：场景执行中自己 PRINTL 的行还没
-;     提交，因此读不到。负索引从已提交显示行末尾计数。
-;   · VARSETEX 本身可用（本文件断言 1D 区间/全维/2D 三种形态），但文档例的
-;     `#DIM i` / `#DIM j` / DEFINE.ERH 里那两个数组在本目录没有对应声明方。
 @EXAMPLE_EXT_SCENE_12
 #DIM FAILS
 #DIM ARR = 1,2,3,4,5,6
@@ -63,6 +47,9 @@
 #DIMS LOCS = "Cat1","Cat2","Cat3"
 #DIM CONST PCONST = 5
 #DIMF META_FLOAT = 1.5
+#DIM META_I
+#DIM META_BYTES_FREED
+#DIMS META_COMMAND
 
 PRINTL == 场景12：元信息 / 反射 / 控制流 ==
 DRAWLINE
@@ -180,8 +167,11 @@ FAILS += RESULT
 ;    文档：1D 的 setAllDim 无所谓；省略 to 则到末位；省略 setAllDim 则所有维都写
 ;    文档結果：整数配列（1,2,3,4,5,6）+ VARSETEX "整数配列", -1, 0, 3, 5 -> 1 2 3 -1 -1 6
 ;-------------------------------------------------------------
-VARSETEX "ARR6", -1, 0, 3, 5
+CALL ASSERT_EQ, VARSETEX("ARR6", -1, 0, 3, 5), 1, "VARSETEX 赋值表达式返回 1"
+FAILS += RESULT
 CALL ASSERT_EQ, ARR6:0, 1, @"VARSETEX 区间前段不动：ARR6:0=1（文档結果 1 2 3 -1 -1 6）"
+FAILS += RESULT
+CALL ASSERT_EQ, ARR6:1, 2, "VARSETEX 区间前段不动：ARR6:1=2"
 FAILS += RESULT
 CALL ASSERT_EQ, ARR6:2, 3, @"VARSETEX 区间前段不动：ARR6:2=3"
 FAILS += RESULT
@@ -192,8 +182,11 @@ FAILS += RESULT
 CALL ASSERT_EQ, ARR6:5, 6, @"VARSETEX to 之后不动：ARR6:5=6"
 FAILS += RESULT
 ; 文档例：VARSETEX "ローカル文字列", "dog" -> dog dog dog
+LOCS:2 '= "Cat3"
 VARSETEX "LOCS", "dog"
 CALL ASSERT_SEQ, LOCS:0, "dog", @"VARSETEX 省略 from/to/setAllDim：LOCS:0=dog（文档結果 dog dog dog）"
+FAILS += RESULT
+CALL ASSERT_SEQ, LOCS:1, "dog", "VARSETEX 省略范围：LOCS:1=dog"
 FAILS += RESULT
 CALL ASSERT_SEQ, LOCS:2, "dog", @"VARSETEX 省略范围：LOCS:2=dog"
 FAILS += RESULT
@@ -202,6 +195,12 @@ VARSETEX "ARR2D", 7
 CALL ASSERT_EQ, ARR2D:0:0, 7, @"VARSETEX(2D,省略 setAllDim)：全部元素=7 —— ARR2D:0:0"
 FAILS += RESULT
 CALL ASSERT_EQ, ARR2D:2:3, 7, @"VARSETEX(2D)：ARR2D:2:3 也被写"
+FAILS += RESULT
+; C# 的 2D 数值分支使用 max(from, 最后一维下标)，setAllDim=0 只改指定行。
+VARSETEX "ARR2D:1:2", 9, 0, 1
+CALL ASSERT_TRUE, ARR2D:1:1 == 7 && ARR2D:1:2 == 9 && ARR2D:1:3 == 9, "VARSETEX 指定行从下标 2 填到行尾"
+FAILS += RESULT
+CALL ASSERT_TRUE, ARR2D:0:2 == 7 && ARR2D:2:2 == 7, "VARSETEX setAllDim=0 保留其他行"
 FAILS += RESULT
 
 ;-------------------------------------------------------------
@@ -227,9 +226,11 @@ CALL ASSERT_EQ, ENUMFILES("CSV", "*.csv"), 2, @"ENUMFILES(CSV, *.csv)=2（ABL.cs
 FAILS += RESULT
 CALL ASSERT_TRUE, RESULTS:0 == "CSV/ABL.csv" || RESULTS:0 == "CSV\\ABL.csv", @"pattern 过滤后 RESULTS:0 是 ABL.csv"
 FAILS += RESULT
-CALL ASSERT_EQ, ENUMFILES("ERB", "*.ERH"), 1, @"ENUMFILES(ERB, *.ERH)=1（只有 EXT_HEADER.ERH）"
+CALL ASSERT_EQ, ENUMFILES("ERB", "*.ERH"), 2, @"ENUMFILES(ERB, *.ERH)=2（EXT_HEADER.ERH 与 META_ERD.ERH）"
 FAILS += RESULT
 CALL ASSERT_SEQ, RESULTS:0, "ERB/EXT_HEADER.ERH", @"RESULTS:0=ERB/EXT_HEADER.ERH（子目录名同样相对）"
+FAILS += RESULT
+CALL ASSERT_SEQ, RESULTS:1, "ERB/META_ERD.ERH", "RESULTS:1=ERB/META_ERD.ERH"
 FAILS += RESULT
 CALL ASSERT_EQ, ENUMFILES("sav"), 0, @"ENUMFILES(sav)=0（option 默认 0：不搜子目录）"
 FAILS += RESULT
@@ -244,7 +245,10 @@ FAILS += RESULT
 ; 9. CLEARMEMORY —— 解放したメモリ量（byte）
 ;    文档例 840MB 是 1 万 CHARACTER 的规模效应，这里只断言「非负」
 ;-------------------------------------------------------------
-CALL ASSERT_TRUE, CLEARMEMORY() >= 0, @"CLEARMEMORY() >= 0（返回释放的字节数）"
+META_BYTES_FREED = CLEARMEMORY()
+CALL ASSERT_TRUE, META_BYTES_FREED >= 0, @"CLEARMEMORY() >= 0（返回释放的字节数）"
+FAILS += RESULT
+CALL ASSERT_TRUE, ARR6:4 == -1 && LOCS:2 == "dog", "CLEARMEMORY 保留仍在使用的脚本变量"
 FAILS += RESULT
 
 ;-------------------------------------------------------------
@@ -264,7 +268,7 @@ CALL ASSERT_SEQ, GETDISPLAYLINE(999), "", @"GETDISPLAYLINE(越界)=空串（文�
 FAILS += RESULT
 CALL ASSERT_TRUE, STRLENU(GETDISPLAYLINE(-1)) > 0, "GETDISPLAYLINE(-1) 读取已提交的最后一行"
 FAILS += RESULT
-CALL ASSERT_SEQ, GETDISPLAYLINE(-4294967296), "", "GETDISPLAYLINE 极小负索引越界返回空串"
+CALL ASSERT_SEQ, GETDISPLAYLINE(-9223372036854775807 - 1), "", "GETDISPLAYLINE 最小整数索引越界返回空串"
 FAILS += RESULT
 
 ;-------------------------------------------------------------
@@ -287,6 +291,71 @@ FAILS += RESULT
 RESULT = 7
 TRYCALLFORMF META_GONE_{9}
 CALL ASSERT_EQ, RESULT, 7, @"TRYCALLFORMF(不存在目标) 静默跳过：RESULT 保持 7"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 13. CALLSTR / JUMPSTR —— 运行时解析调用串，JUMP 继承当前帧的返回地址
+;     C# CALLS_Instruction 和 FunctionIdentifier 的 CATCH 配对表
+;-------------------------------------------------------------
+META_I = 11
+META_COMMAND '= "META_STR_TARGET(META_I, 2)"
+CALLSTR META_COMMAND
+CALL ASSERT_EQ, RESULT, 112, "CALLSTR 括号形式解析调用者作用域的参数并返回"
+FAILS += RESULT
+CALLSTR "META_STR_TARGET, 3, 4"
+CALL ASSERT_EQ, RESULT, 34, "CALLSTR 逗号形式传参并返回"
+FAILS += RESULT
+CALL META_STR_JUMP
+CALL ASSERT_EQ, RESULT, 56, "JUMPSTR 跳到函数，直接返回原调用者"
+FAILS += RESULT
+
+RESULT = 401
+TRYCALLSTR "META_STR_ABSENT"
+CALL ASSERT_EQ, RESULT, 401, "TRYCALLSTR 未定义目标时继续"
+FAILS += RESULT
+TRYCALLSTR "META_STR_TARGET(6, 7)"
+CALL ASSERT_EQ, RESULT, 67, "TRYCALLSTR 命中时调用并返回"
+FAILS += RESULT
+RESULT = 402
+TRYJUMPSTR "META_STR_ABSENT"
+CALL ASSERT_EQ, RESULT, 402, "TRYJUMPSTR 未定义目标时继续"
+FAILS += RESULT
+CALL META_STR_TRYJUMP
+CALL ASSERT_EQ, RESULT, 78, "TRYJUMPSTR 命中时跳转并返回原调用者"
+FAILS += RESULT
+
+TRYCCALLSTR "META_STR_TARGET(8, 9)"
+CATCH
+    RESULT = -1
+ENDCATCH
+CALL ASSERT_EQ, RESULT, 89, "TRYCCALLSTR 命中时调用并跳过 CATCH"
+FAILS += RESULT
+RESULT = 403
+TRYCCALLSTR "META_STR_ABSENT"
+CATCH
+    RESULT = 404
+ENDCATCH
+CALL ASSERT_EQ, RESULT, 404, "TRYCCALLSTR 未定义目标时执行 CATCH 并继续"
+FAILS += RESULT
+CALL META_STR_TRYCJUMP, 1
+CALL ASSERT_EQ, RESULT, 91, "TRYCJUMPSTR 命中时跳转并返回原调用者"
+FAILS += RESULT
+CALL META_STR_TRYCJUMP, 0
+CALL ASSERT_EQ, RESULT, 405, "TRYCJUMPSTR 未定义目标时执行 CATCH 并继续"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; 14. ERDNAME —— 从与变量名及维度对应的 ERD 字典查询元素名
+;-------------------------------------------------------------
+CALL ASSERT_SEQ, ERDNAME(META_ERD_VECTOR, 1), "VectorOne", "ERDNAME 一维变量省略维度"
+FAILS += RESULT
+CALL ASSERT_SEQ, ERDNAME(META_ERD_CUBE, 1, 1), "PlaneOne", "ERDNAME 三维变量 @1"
+FAILS += RESULT
+CALL ASSERT_SEQ, ERDNAME(META_ERD_CUBE, 1, 2), "RowOne", "ERDNAME 三维变量 @2"
+FAILS += RESULT
+CALL ASSERT_SEQ, ERDNAME(META_ERD_CUBE, 1, 3), "ColumnOne", "ERDNAME 三维变量 @3"
+FAILS += RESULT
+CALL ASSERT_SEQ, ERDNAME(META_ERD_CUBE, 0, 3), "", "ERDNAME 有效维度中未命名的下标返回空串"
 FAILS += RESULT
 
 CALL TEST_SUMMARY, FAILS
@@ -312,3 +381,28 @@ RETURNF "S"
 #FUNCTION
 RESULT = 4321
 RETURNF 98
+
+@META_STR_TARGET(ARG:0, ARG:1)
+RETURN ARG:0 * 10 + ARG:1
+
+@META_STR_JUMP
+JUMPSTR "META_STR_TARGET(5, 6)"
+RETURN -1
+
+@META_STR_TRYJUMP
+TRYJUMPSTR "META_STR_TARGET, 7, 8"
+RETURN -1
+
+@META_STR_TRYCJUMP(ARG)
+#DIMS META_TARGET
+#DIM META_CAUGHT
+META_TARGET '= "META_STR_ABSENT"
+IF ARG
+    META_TARGET '= "META_STR_TARGET(9, 1)"
+ENDIF
+META_CAUGHT = -1
+TRYCJUMPSTR META_TARGET
+CATCH
+    META_CAUGHT = 405
+ENDCATCH
+RETURN META_CAUGHT

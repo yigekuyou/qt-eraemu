@@ -27,6 +27,8 @@ component "test/interaction/<group>/<name>.ERB\n历史目录标识" as Fixtures
 component "run_extension_lifetimes.py" as Lifetimes
 component "fixtures/extension_lifetimes\nVarExt.csv + MAIN.ERB" as LifetimeFixture
 component "CTest\ntest_unified\n(文档闸门 + 场景 1..32 + D-Bus)" as CTest
+component "check_ext_commands.py\n15 扩展场景 · 诊断基线 · 独立契约" as Ext
+component "扩展隔离夹具\nMETA 输入/控制流 · CVARSET 角色 · ERB/ERH 装载处置" as ExtIsolated
 component "known-defects.tsv" as Defects
 component "gen_known_defects.py" as DefectCheck
 component "gen_coverage.py" as Coverage
@@ -58,6 +60,9 @@ LifetimeFixture --> Lifetimes : 临时CSV，独立ERB与进程
 CTest --> Runner : 30项同号场景，标签 example
 CTest --> Registry : runner 合并注册表检查
 CTest --> Scenes : runner 契约与夹具角色闸门
+CTest --> Ext : test_unified example_ext
+Ext --> CLI : 临时副本执行场景，并逐条复现诊断
+Ext --> ExtIsolated : 独立进程执行
 Manifest --> DefectCheck : 文档契约 xfail
 Interactions --> DefectCheck : 交互契约 xfail
 Defects --> DefectCheck : 双向核对

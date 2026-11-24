@@ -2674,7 +2674,7 @@ int run_expression_types(int argc, char* argv[]) {
     check(evalSource("0xFFFFFFFFFFFFFFFF & 1p63").toLongLong() == std::numeric_limits<qint64>::min(), "highest bit mask evaluates exactly");
     check(!parse(parser, "1p64"), "bit pattern overflow rejects");
     check(evalSource("1 << 64").toLongLong() == 1, "shift count masked");
-    check(evalSource("0x7FFFFFFFFFFFFFFF + 1").toLongLong() == std::numeric_limits<qint64>::min(), "unchecked addition wraps");
+    check(evalSource("0x7FFFFFFFFFFFFFFF + 1").toLongLong() == std::numeric_limits<qint64>::max(), "ordinary addition clamps on overflow");
     check(!evalSource("0x8000000000000000 / -1").isValid(), "division overflow rejects");
     check(evalSource("@\"HP={VA}\"").toString() == "HP=4", "direct FORM binding");
     check(evalSource("STRFORM(\"HP={VA}\")").toString() == "HP=4", "STRFORM binding");

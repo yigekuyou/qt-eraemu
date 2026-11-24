@@ -1,7 +1,5 @@
 # 场景 13（sk 更新记录新增方法 + 反向失败语义）实测缺口 —— test/example_ext/ERB/13_SK_UPDATES.ERB 不断言/不符的部分
-# 生成方式：build/src/eraengine/test_cli <最小游戏目录> --frames 0 逐条实跑（与本场景同一二进制），2026-11-23 HEAD 99d403e2
 # 列：name / kind(error|warn|semantic) / snippet(可复现的 ERB，多行用 " | " 串起) / expect(依据) / actual(实跑原文)
-# 说明：场景 13 断言的都是**失败路径的码值**（0 / -1 / -2 / RESULT:0 的 1..4）；本表只收「断言不了」与「码值不符」的部分。
-CVARSET	semantic	CVARSET CFLAG, 10, 123 | PRINTFORML {CFLAG:10}	test/扩展/emuera.sk.doc/docs/Reference/CVARSET.md：第四引数以降で指定した登録キャラクタへ代入	本目录没有角色模板（CHARANUM=0），只能断言「不打断脚本」；要做生效性断言需要新增 CHARA CSV 夹具，会改动 CHARANUM，影响既有 12 个场景的假定，故单独记在这里
-AUDIO_PLAY	semantic	AUDIO_PLAY "sound/se_test.mp3", "se", 80, 0, 0	AUDIO_PLAY.md：成功时返回 ≥1 的句柄（0＝拒否）	无 audio.instances 能力时一律 fail-closed 返回 0（场景 13 断言的正是这个负向语义）；成功路径需要音频能力夹具，ERB 侧也读不到句柄以外的东西
-HTML_PRINT_ISLAND	semantic	HTML_PRINT_ISLAND "<div>x</div>" | HTML_PRINT_ISLAND_CLEAR	HTML_PRINT_ISLAND.md：行情报に依存しない HTML 块	ERB 侧只能验证「不阻塞、后续行照常」（场景 13 第 8 节）；island 的实际排版要 :model / --check 侧或像素比对
+# CVARSET 写回由 test/fixtures/sk13_cvarset 用独立角色模板断言。场景 13 保留空角色表路径。
+AUDIO_PLAY	semantic	AUDIO_PLAY "sound/se_test.mp3", "se", 80, 0, 0	AUDIO_PLAY.md：成功时返回 ≥1 的句柄（0＝拒否）	无 audio.instances 能力时一律 fail-closed 返回 0（场景 13 断言的正是这个负向语义）；suite_audio 注入 AudioPipelinePool 验证成功句柄及 AUDIO_QUERY。此处保留 headless 场景的能力差异
+HTML_PRINT_ISLAND	semantic	HTML_PRINT_ISLAND "<div>x</div>" | HTML_PRINT_ISLAND_CLEAR	HTML_PRINT_ISLAND.md：行情报に依存しない HTML 块	场景 13 断言正文行数不变且脚本继续。suite_console 断言岛层 blocks 与清除行为，像素排版不属于该 ERB 场景

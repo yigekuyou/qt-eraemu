@@ -18,6 +18,7 @@
 @EXAMPLE_EXT_SCENE_13
 #DIM FAILS
 #DIM E13N
+#DIM E13_LINES
 #DIMS E13S
 
 PRINTL == 场景13：sk 新增方法 + 反向失败语义 ==
@@ -145,12 +146,15 @@ FAILS += RESULT
 ;-------------------------------------------------------------
 ; 8. HTML_PRINT_ISLAND / HTML_PRINT_ISLAND_CLEAR / BREAKBUTTON
 ;    文档：行情报に依存しない HTML 块；BREAKBUTTON 强制刷新按钮化。
-;    ERB 侧只能断言「不阻塞、后续行照常」。
+;    独立块和清除都不增加正文行数。岛层 blocks 的形状由 suite_console 覆盖。
 ;-------------------------------------------------------------
 E13N = 0
+E13_LINES = LINECOUNT
 HTML_PRINT_ISLAND "<div>x</div>"
 E13N += 1
 HTML_PRINT_ISLAND_CLEAR
+CALL ASSERT_EQ, LINECOUNT, E13_LINES, "HTML_PRINT_ISLAND 及清除不改变正文行数"
+FAILS += RESULT
 E13N += 1
 BREAKBUTTON
 E13N += 1
@@ -158,11 +162,13 @@ CALL ASSERT_EQ, E13N, 3, "HTML_PRINT_ISLAND / _CLEAR / BREAKBUTTON 三条都不�
 FAILS += RESULT
 
 ;-------------------------------------------------------------
-; 9. CVARSET —— 本目录没有角色模板（CHARANUM=0），只能断言「无角色时不崩」
+; 9. CVARSET —— 空角色路径。角色范围及写回见 test/fixtures/sk13_cvarset。
 ;-------------------------------------------------------------
+CALL ASSERT_EQ, CHARANUM, 0, "主场景以空角色表运行"
+FAILS += RESULT
+RESULT = 1313
 CVARSET CFLAG, 10, 123
-E13S '= "cvarset_ok"
-CALL ASSERT_SEQ, E13S, "cvarset_ok", "CVARSET 在 CHARANUM=0 时不打断脚本（生效性见缺口表）"
+CALL ASSERT_TRUE, CHARANUM == 0 && RESULT == 1313, "CVARSET 空角色表不创建角色也不写 RESULT"
 FAILS += RESULT
 
 ; 断言条数守卫

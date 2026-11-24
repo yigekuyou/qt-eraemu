@@ -237,7 +237,10 @@ void ArgumentParser::build(LogicalLine& line) {
             if (valid && std::isfinite(value)) operand.realValue = value;
         }
     }
-    const QList<Operand> ops = nonSeparators(line.arguments);
+    // Assignment operands already have fixed roles. A raw string RHS can be
+    // exactly "," or ":" and is still an operand, not a command separator.
+    const QList<Operand> ops = line.assignOperator.isEmpty()
+        ? nonSeparators(line.arguments) : line.arguments;
     arg.operands = ops;
 
     // ---- 归约（按参数族）----

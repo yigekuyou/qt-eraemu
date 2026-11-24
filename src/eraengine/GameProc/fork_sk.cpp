@@ -259,16 +259,19 @@ void registerMatchAll(emuera::extension::Registrar& registrar)
 
 void registerMath(emuera::extension::Registrar& registrar)
 {
-    const auto unary = [&registrar](const QString& name, double (*fn)(double), bool unitDomain = false) {
+    const auto unary = [&registrar](const QString& name, double (*fn)(double),
+                                   bool unitDomain = false, bool integerIdentity = false) {
         registrar.registerExpression(name, ValueType::Int, 1, 1,
-            [fn, unitDomain](const Call& call, Runtime&, QVariant& out) {
+            [fn, unitDomain, integerIdentity](const Call& call, Runtime&, QVariant& out) {
                 const auto& value = argumentAt(call, 0).value;
                 if (unitDomain && !isString(value)) {
                     const double number = value.toDouble();
                     if (!(number >= -1.0 && number <= 1.0))
                         throw std::runtime_error((call.name + QStringLiteral(": argument must be in [-1, 1]")).toStdString());
                 }
-                out = numericUnary(value, fn);
+                // Integral floor/ceil/round are identities even beyond double precision.
+                out = integerIdentity && !isString(value) && value.typeId() != QMetaType::Double
+                    ? integer(value.toLongLong()) : numericUnary(value, fn);
                 return true;
             }, {}, emuera::extension::ResultTypePolicy::NumericPromotion);
     };
@@ -278,9 +281,9 @@ void registerMath(emuera::extension::Registrar& registrar)
     unary(QStringLiteral("ASIN"), std::asin, true);
     unary(QStringLiteral("ACOS"), std::acos, true);
     unary(QStringLiteral("ATAN"), std::atan);
-    unary(QStringLiteral("FLOOR"), std::floor);
-    unary(QStringLiteral("CEIL"), std::ceil);
-    unary(QStringLiteral("ROUND"), [](double value) { return std::round(value); });
+    unary(QStringLiteral("FLOOR"), std::floor, false, true);
+    unary(QStringLiteral("CEIL"), std::ceil, false, true);
+    unary(QStringLiteral("ROUND"), std::round, false, true);
 
     registrar.registerCompoundExpression({"FLOAT", "TO", {}}, ValueType::Float, 1, 1,
         [](const Call& call, Runtime&, QVariant& out) {
@@ -399,8 +402,8 @@ void registerMapSk(emuera::extension::Registrar& registrar)
             const QString kv = argumentCount(call) > 3 ? stringArgument(call, 3) : QStringLiteral("=");
             int count = 0;
             for (const QString& entry : stringArgument(call, 1).split(sep, Qt::KeepEmptyParts)) {
-                const int split = entry.indexOf(kv);
-                if (entry.isEmpty() || split <= 0) continue;
+                const qsizetype split = entry.indexOf(kv);
+                if (entry.isEmpty() || split < 0) continue;
                 runtime.map.set(map, entry.left(split), entry.mid(split + kv.size()));
                 ++count;
             }

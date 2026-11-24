@@ -460,12 +460,6 @@ bool ExecutionEngine::handleVarSet(const LogicalLine& line, bool eachChara) {
         if (o.ast) return ev.evaluate(*o.ast, m_storage, m_gameBaseData, m_activeScope).toLongLong();
         return evaluateOperand(ev, o, m_storage, m_gameBaseData, m_activeScope).toLongLong();
     };
-    const auto evalStr = [&](const Operand& o) -> QString {
-        if (o.isString) return o.raw;
-        if (o.ast) return stringText(ev.evaluate(*o.ast, m_storage, m_gameBaseData, m_activeScope));
-        throw std::runtime_error("String operand has no load-time AST");
-    };
-
     const LhsRef ref = resolveLhsRef(a[0]->ast.data());
     if (ref.name.isEmpty()) {
         qWarning() << QCoreApplication::translate("ExecutionWarnings", "[varset] 左值无法解析，忽略:") << a[0]->raw;
@@ -479,34 +473,61 @@ bool ExecutionEngine::handleVarSet(const LogicalLine& line, bool eachChara) {
     const bool isString = isStringVariable(name, fn);
     const bool isChara = m_storage->isCharaDataVariable(name);
 
-    // ---------------- CVARSET：对 [start,end) 内每个角色设置同一元素 ----------------
+    // CVARSET uses registered character slots, with an exclusive end.
     if (eachChara) {
-        // C# 要求一维角色变量（二维被 ArgumentBuilder 明确拒绝）
-        if (!isChara || m_storage->charaDataDimension(name) != 1) {
-            qWarning() << QCoreApplication::translate("ExecutionWarnings", "[varset] CVARSET 需要一维角色变量，忽略:") << name;
+        if (!ref.valid) return true;
+        const auto& target = static_cast<const VariableNode&>(*a[0]->ast);
+        const int dimension = m_storage->charaDataDimension(name);
+        if (!isChara || dimension > 1 || target.readOnly) {
+            reportError(QStringLiteral("CVARSET requires a writable character scalar or one-dimensional character array: %1").arg(name));
             return true;
         }
-        const int index = a.size() >= 2 ? static_cast<int>(evalInt(*a[1])) : 0;
-        const qint64 value = a.size() >= 3 ? evalInt(*a[2]) : 0;
-        const QString svalue = a.size() >= 3 ? evalStr(*a[2]) : QString();
+        const QVariant element = a.size() >= 2
+            ? evaluateOperand(ev, *a[1], m_storage, m_gameBaseData, m_activeScope)
+            : QVariant::fromValue<qint64>(0);
+        if (!element.isValid()) return true;
         const int charaNum = m_storage->charaNum();
-        int start = a.size() >= 4 ? static_cast<int>(evalInt(*a[3])) : 0;
-        int end = a.size() >= 5 ? static_cast<int>(evalInt(*a[4])) : charaNum;
-        if (start < 0 || start > charaNum) {
-            qWarning() << QCoreApplication::translate("ExecutionWarnings", "[varset] 命令CVARSET 第4个参数(") << start << QCoreApplication::translate("ExecutionWarnings", ")超出角色范围");
+        qint64 start = a.size() >= 4 ? evalInt(*a[3]) : 0;
+        if (a.size() >= 4 && (start < 0 || start >= charaNum)) {
+            reportError(QStringLiteral("CVARSET argument 4 is outside the character range: %1").arg(start));
             return true;
         }
+        qint64 end = a.size() >= 5 ? evalInt(*a[4]) : charaNum;
         if (end < 0 || end > charaNum) {
-            qWarning() << QCoreApplication::translate("ExecutionWarnings", "[varset] 命令CVARSET 第5个参数(") << end << QCoreApplication::translate("ExecutionWarnings", ")超出角色范围");
+            reportError(QStringLiteral("CVARSET argument 5 is outside the character range: %1").arg(end));
             return true;
         }
         if (start > end) std::swap(start, end);
-        qCDebug(eraTrace) << "[varset] CVARSET" << name << "元素" << index << "值"
-                 << (isString ? svalue : QString::number(value))
-                 << "角色区间[" << start << "," << end << ")";
-        for (int cid = start; cid < end; ++cid) {
-            if (isString) m_storage->setCharaStr(name, cid, index, svalue);
-            else m_storage->setCharaInt(name, cid, index, value);
+        qint64 index = 0;
+        if (dimension == 1) {
+            if (isStringValue(element)) {
+                const auto* constants = ev.constantTable();
+                index = constants ? constants->indexForVariable(name, stringText(element), 1, 2) : -1;
+                if (index < 0) {
+                    reportError(QStringLiteral("CVARSET unknown element key for %1: %2").arg(name, stringText(element)));
+                    return true;
+                }
+            } else {
+                index = element.toLongLong();
+            }
+        }
+        const OperandType type = asNumeric(target.valueType());
+        const QVariant fill = a.size() >= 3
+            ? evaluateOperand(ev, *a[2], m_storage, m_gameBaseData, m_activeScope)
+            : type == OperandType::Str ? QVariant(QString())
+            : type == OperandType::Float ? QVariant(0.0) : QVariant::fromValue<qint64>(0);
+        if (!fill.isValid() || charaNum == 0) return true;
+        if (dimension == 1 && (index < 0 || index >= variableLength1D(name, fn))) {
+            reportError(QStringLiteral("CVARSET element index is outside the range for %1: %2").arg(name).arg(index));
+            return true;
+        }
+        for (qint64 cid = start; cid < end; ++cid) {
+            const QList<int> indices = dimension == 0 ? QList<int>{int(cid)} : QList<int>{int(cid), int(index)};
+            const auto slot = m_storage->resolveSlot(target, indices, varScope, type);
+            if (!m_storage->writeValue(slot, fill)) {
+                reportError(QStringLiteral("CVARSET could not write %1").arg(name));
+                return true;
+            }
         }
         return true;
     }

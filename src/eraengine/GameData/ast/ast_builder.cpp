@@ -800,11 +800,6 @@ bool AstBuilder::splitAssignment(const QString& line, QString& lhs, QString& op,
                 lhs = line.left(i).trimmed();
                 op = QStringLiteral("'=");
                 rhs = line.mid(i + 2).trimmed();
-                if (lhs.isEmpty()) return false;
-                const QChar head = lhs.at(0);
-                if (!(head.isLetter() || head == QLatin1Char('_') || head.unicode() > 127)) {
-                    return false;            // 必须以标识符开头
-                }
                 return true;
             }
             quote = ch;
@@ -847,17 +842,13 @@ bool AstBuilder::splitAssignment(const QString& line, QString& lhs, QString& op,
                 rhs = line.mid(i + 1).trimmed();
             }
         } else {
-            continue;
+            lhs.clear();
+            op = QStringLiteral("=");
+            rhs = line.mid(1).trimmed();
         }
 
-        // LHS 必须非空；**允许含空白**（Emuera 的赋值 LHS 可以是
-        // `ステージ:(ステージ幅 - 1):(LOCAL:0)` 这种带空格的表达式下标）。
-        // 「= 出现在指令行里」的情况由 build() 的「首 token 是否指令名」拦掉。
-        if (lhs.isEmpty()) return false;
-        const QChar head = lhs.at(0);
-        if (!(head.isLetter() || head == QLatin1Char('_') || head.unicode() > 127)) {
-            return false;                        // 必须以标识符开头
-        }
+        // Keep malformed targets in assignment grammar. The load pass diagnoses
+        // the LHS. Known instruction heads bypass this scan in build().
         return true;
     }
     return false;
@@ -1046,6 +1037,13 @@ LogicalLine AstBuilder::build(const QString& rawLine,
 
     QString lhs, op, rhs;
     if (!firstIsInstruction && splitAssignment(trimmed, lhs, op, rhs)) {
+        // Skia ReduceArguments consumes a single trailing comma without adding
+        // an empty term. Interior commas still separate assignment targets.
+        if (lhs.endsWith(QLatin1Char(','))
+            && StrFormParser::findTopLevel(lhs, ',', 0, -1) == lhs.size() - 1) {
+            lhs.chop(1);
+            lhs = lhs.trimmed();
+        }
         line.kind = LineKind::Instruction;
         line.functionName = op;
         line.assignOperator = op;

@@ -5,38 +5,32 @@
 #   少一条 = 诊断被修掉了（要删行并同步场景断言），多一条 = 回归，改字句 = 漂移。
 # 夹具全部在 ERB/15_LOAD_DIAGNOSTICS.ERB（场景 15），按 kind 分类：
 #   doc-required    文档规定必须报（本移植照文档报，级别/条数在此钉住）
-#   severity        文档规定要报，但本移植的级别与文档不同（C# 是 CodeEE，这里只 warn）
-#   false-positive  文档/蛇版源码规定**不该报**，本移植多报 —— 逐条见
-#                   test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv，修好后本行必须删除
-#   undetermined    文档与蛇版源码都没规定的形态 —— 只记录当前行为，不当 bug 也不当该报
 # 列：file / line / col / level / message / kind / expect（依据，含出处）
 # 固定用户函数的多余实参由装载期 info 记录。
 #   compat-info     Qt 对已丢弃的多余实参给出提示，执行不受影响。
+#   recovery-info   Qt 报告错误行连接语法导致的表达式恢复信息。
 file	line	col	level	message	kind	expect
 15_LOAD_DIAGNOSTICS.ERB	108	1	warn	\@…?…\@ 缺少 '#'：假值按空串处理	doc-required	Skia LexicalAnalyzer.cs:1326-1333：缺 # 时仅告警，假分支为空串。Qt 装载期同一行只报告一次。
-15_LOAD_DIAGNOSTICS.ERB	242	1	warn	未识别的指令: 1	severity	同上：错形被降级为「未识别的指令」，运行期打「[未完成] … 被忽略」后继续执行
-15_LOAD_DIAGNOSTICS.ERB	242	1	warn	表达式无法归约: +	severity	tutorial/assignment.md:45,343「代入の左辺は変数でなければならない」→ C# 是 CodeEE（装载错误），本移植只到 parse warn
-15_LOAD_DIAGNOSTICS.ERB	242	1	warn	表达式无法归约: =	severity	同上：非变量左值的三条 warn 里，本移植未给出「赋值左值必须为有效变量项」这一条
-15_LOAD_DIAGNOSTICS.ERB	250	1	warn	#DIM 声明错误：CONST 变量必须赋予初始值 (CONST E15_NOINIT)	doc-required	Skia LogicalLineParser.ParseSharpLine 捕获声明错误并报告 level 2
-15_LOAD_DIAGNOSTICS.ERB	299	1	error	在 REPEAT、FOR、WHILE、DO 之外使用了 CONTINUE 语句	doc-required	Reference/CONTINUE.md:21「REPEAT/FOR/WHILE/DO 内で使用可能なループ制御命令」；真实目录 TEMP_CHARA_LIST_BY_DT.ERB:931
-15_LOAD_DIAGNOSTICS.ERB	311	1	info	函数 @E15_FIX_THREE_ARGS 收到 4 个实参，声明了 3 个形参，丢弃 1 个多余实参	compat-info	Skia ConvertArg 丢弃固定形参之外的实参。Qt 在装载期报告 Info，调用继续执行。
-15_LOAD_DIAGNOSTICS.ERB	322	1	error	变量 E15_PRIV 在本函数中未定义（它只是别的函数的私有变量；运行到该行会失败）	doc-required	tutorial/file-types.md:128「ERB 関数内の #DIM は IsPrivate=true、現在の関数のみがアクセス可」
-15_LOAD_DIAGNOSTICS.ERB	327	1	error	无法解析的标识符"E15_NO_SUCH_VAR"（未定义标识符；该行已失效）	doc-required	tutorial/file-types.md:127 + variable-declaration.md：未宣言名 ⇒ 该行失効（C# 侧 CodeEE，执行到必中止）
-15_LOAD_DIAGNOSTICS.ERB	333	1	warn	未识别的指令: {	doc-required	tutorial/erb-format-extension.md:36-56「`{` と `}` は単独で1行を占める必要がある」
-15_LOAD_DIAGNOSTICS.ERB	334	0	warn	意外的行连接终止符 '}'	doc-required	tutorial/erb-format-extension.md:36-56：孤立的 `}` 同样报「意外的行连接终止符」；真实目录 DLC/AI对话补丁/人设.erb:90
-15_LOAD_DIAGNOSTICS.ERB	340	0	warn	意外的行连接终止符 '}'	doc-required	同上（`{ E15_C5 = 5` 与 `}` 都不独占一行）
-15_LOAD_DIAGNOSTICS.ERB	377	1	info	函数 @E15_FIX_ONE_ARG 收到 2 个实参，声明了 1 个形参，丢弃 1 个多余实参	compat-info	Skia ConvertArg 丢弃固定形参之外的实参。Qt 在装载期报告 Info，调用继续执行。
-15_LOAD_DIAGNOSTICS.ERB	378	1	info	函数 @E15_FIX_ZERO_ARG 收到 1 个实参，声明了 0 个形参，丢弃 1 个多余实参	compat-info	Skia ConvertArg 丢弃固定形参之外的实参。Qt 在装载期报告 Info，调用继续执行。
-15_LOAD_DIAGNOSTICS.ERB	386	1	warn	= 参数过少（需要至少 2 个，实得 1） (E15_S9 = ,)	undetermined	未确认条件：C# SP_SET_ArgumentBuilder 对 string 目标走 AnalyseFormattedString(allowEmpty) ⇒ `S = ,` 是清空 / 字面 "," / 空数组，文档无页面、无蛇版实跑；按未知条件记录，不当 bug 也不当该报；真实目录 MAP_NODE_TO_XML.ERB:142 `ARG_CW = ,`
-15_LOAD_DIAGNOSTICS.ERB	404	1	error	赋值左值必须为有效变量项（E15_C11 , E15_C12：左值表达式解析失败）	doc-required	tutorial/assignment.md:45,343「左辺は変数（式や定数は指定できない）」⇒ C# 报 LeftHasExtraComma「代入文の左辺に余分な','があります」(ArgumentBuilder.cs:1043, assignwarn level 2)。本移植 error 级别对得上，但把「左边多逗号」并进了「左值表达式解析失败」，丢了 C# 的四条消息区分
-15_LOAD_DIAGNOSTICS.ERB	409	1	error	赋值左值必须为有效变量项（E15_C13 ,：左值表达式解析失败）	doc-required	真实目录形态：069 Mamizou/M_KOJO_K69_1_オート喘ぎ.ERB:81 `VALUE ,= ,`。C# 侧 `,=` 不是赋值算子（LexicalAnalyzer.ReadAssignmentOperator 无 ',' 分支）⇒ CodeEE «", は代入演算子として認識できません"» → 行级「解釈できない行です」(LogicalLineParser.cs:611-616, 装载错误)。本移植 error 级别对得上，字句不同
-15_LOAD_DIAGNOSTICS.ERB	413	1	error	不能赋值const变量	doc-required	tutorial/assignment.md:45「式や**定数**は指定できません」＋ C# LeftIsConst「代入文の左辺に変更できない変数を指定することはできません」(ArgumentBuilder.cs:1049, level 2)
-15_LOAD_DIAGNOSTICS.ERB	417	1	warn	= 参数过少（需要至少 2 个，实得 1） (= 1)	severity	C# 空左值走 CanNotReadLeft「代入文の左辺の読み取りに失敗しました」(ArgumentBuilder.cs:1038, assignwarn level 2 = 装载错误)，本移植只到 parse warn
-15_LOAD_DIAGNOSTICS.ERB	437	1	info	函数 @E15_FIX_DEFAULT_ARGS 收到 4 个实参，声明了 3 个形参，丢弃 1 个多余实参	compat-info	Skia ConvertArg 丢弃固定形参之外的实参。Qt 在装载期报告 Info，调用继续执行。
-15_LOAD_DIAGNOSTICS.ERB	443	1	warn	#DIM 声明错误：数组初值个数与声明长度不符 (E15_OVER, 1 = 7, 8, 9)	doc-required	tutorial/variable-declaration.md:118；初值数量超过声明长度，ERB 忽略此声明
-15_LOAD_DIAGNOSTICS.ERB	444	1	warn	#DIM 声明错误：CONST与REF/DYNAMIC冲突 (CONST DYNAMIC E15_EXCL = 1)	doc-required	tutorial/variable-declaration.md:133-146；CONST 与 DYNAMIC 排他
-15_LOAD_DIAGNOSTICS.ERB	445	1	warn	#DIM 声明错误：REF、CHARADATA 或多维数组不能指定内联初值 (E15_MULTI, 2, 2 = 1, 2)	doc-required	tutorial/variable-declaration.md:104；多维数组禁止内联初值
-15_LOAD_DIAGNOSTICS.ERB	452	1	warn	函数声明之外使用了 # 行 (#DIM E15_TL_IGNORED)：变量 E15_TL_IGNORED 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签	doc-required	tutorial/file-types.md:127「全局变量请写在 .ERH」（ERB 函数外的 #DIM 被忽略并 warn）
-15_LOAD_DIAGNOSTICS.ERB	453	1	warn	函数声明之外使用了 # 行 (#DIMS E15_TL_IGNORED_S)：变量 E15_TL_IGNORED_S 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签	doc-required	同上（#DIMS 同一条规则）
-15_LOAD_DIAGNOSTICS.ERB	456	1	warn	变量名 I 已被用作Emuera 的变量名	doc-required	Skia ParseSharpLine 捕获名字冲突后只告警。函数继续写系统 I
-15_LOAD_DIAGNOSTICS.ERB	512	1	warn	#DIM 声明错误：数组初值不能省略 (CONST E15_EMPTY_SLOT = 1,,2)	doc-required	Skia UserDefinedVariable.cs:325-331；列表中间缺项抛 ArrayVarCanNotOmitInitialValue，ERB 装载器捕获并告警
+15_LOAD_DIAGNOSTICS.ERB	239	1	error	赋值语句左边必须是变量	doc-required	Skia SP_SET LeftIsNotVar。括号内的加号不终止左值，非 VariableTerm 以 level 2 拒绝。
+15_LOAD_DIAGNOSTICS.ERB	246	1	warn	#DIM 声明错误：CONST 变量必须赋予初始值 (CONST E15_NOINIT)	doc-required	Skia LogicalLineParser.ParseSharpLine 捕获声明错误。ERB 报告告警并继续装载。
+15_LOAD_DIAGNOSTICS.ERB	295	1	error	在 REPEAT、FOR、WHILE、DO 之外使用了 CONTINUE 语句	doc-required	Reference/CONTINUE.md:21「REPEAT/FOR/WHILE/DO 内で使用可能なループ制御命令」；真实目录 TEMP_CHARA_LIST_BY_DT.ERB:931
+15_LOAD_DIAGNOSTICS.ERB	307	1	info	函数 @E15_FIX_THREE_ARGS 收到 4 个实参，声明了 3 个形参，丢弃 1 个多余实参	compat-info	Skia ConvertArg 丢弃固定形参之外的实参。Qt 在装载期报告 Info，调用继续执行。
+15_LOAD_DIAGNOSTICS.ERB	318	1	error	变量 E15_PRIV 在本函数中未定义（它只是别的函数的私有变量；运行到该行会失败）	doc-required	tutorial/file-types.md:128「ERB 関数内の #DIM は IsPrivate=true、現在の関数のみがアクセス可」
+15_LOAD_DIAGNOSTICS.ERB	323	1	error	无法解析的标识符"E15_NO_SUCH_VAR"（未定义标识符；该行已失效）	doc-required	tutorial/file-types.md:127 + variable-declaration.md：未宣言名 ⇒ 该行失効（C# 侧 CodeEE，执行到必中止）
+15_LOAD_DIAGNOSTICS.ERB	329	1	warn	未识别的指令: {	doc-required	tutorial/erb-format-extension.md:36-56「`{` と `}` は単独で1行を占める必要がある」
+15_LOAD_DIAGNOSTICS.ERB	329	1	warn	表达式无法归约: =	recovery-info	错误的行连接开头 `{ E15_C5 = 5` 未进入行连接；Qt 的未知指令恢复路径报告未归约的等号。
+15_LOAD_DIAGNOSTICS.ERB	330	0	warn	意外的行连接终止符 '}'	doc-required	同上（`{ E15_C5 = 5` 与 `}` 都不独占一行）
+15_LOAD_DIAGNOSTICS.ERB	336	0	warn	意外的行连接终止符 '}'	doc-required	同上（`{ E15_C5 = 5` 与 `}` 都不独占一行）
+15_LOAD_DIAGNOSTICS.ERB	372	1	info	函数 @E15_FIX_ONE_ARG 收到 2 个实参，声明了 1 个形参，丢弃 1 个多余实参	compat-info	Skia ConvertArg 丢弃固定形参之外的实参。Qt 在装载期报告 Info，调用继续执行。
+15_LOAD_DIAGNOSTICS.ERB	373	1	info	函数 @E15_FIX_ZERO_ARG 收到 1 个实参，声明了 0 个形参，丢弃 1 个多余实参	compat-info	Skia ConvertArg 丢弃固定形参之外的实参。Qt 在装载期报告 Info，调用继续执行。
+15_LOAD_DIAGNOSTICS.ERB	402	1	error	赋值语句左边有多余的逗号	doc-required	Skia SP_SET LeftHasExtraComma。ReduceArguments 得到两个左值，以 level 2 拒绝。
+15_LOAD_DIAGNOSTICS.ERB	406	1	error	赋值语句左边不能是只读变量	doc-required	Skia SP_SET LeftIsConst。常量目标以 level 2 拒绝。
+15_LOAD_DIAGNOSTICS.ERB	410	1	error	读取赋值语句左边时失败	doc-required	Skia SP_SET CanNotReadLeft。无左值以 level 2 拒绝。
+15_LOAD_DIAGNOSTICS.ERB	430	1	info	函数 @E15_FIX_DEFAULT_ARGS 收到 4 个实参，声明了 3 个形参，丢弃 1 个多余实参	compat-info	Skia ConvertArg 丢弃固定形参之外的实参。Qt 在装载期报告 Info，调用继续执行。
+15_LOAD_DIAGNOSTICS.ERB	436	1	warn	#DIM 声明错误：数组初值个数与声明长度不符 (E15_OVER, 1 = 7, 8, 9)	doc-required	tutorial/variable-declaration.md:118；初值数量超过声明长度，ERB 忽略此声明
+15_LOAD_DIAGNOSTICS.ERB	437	1	warn	#DIM 声明错误：CONST与REF/DYNAMIC冲突 (CONST DYNAMIC E15_EXCL = 1)	doc-required	tutorial/variable-declaration.md:133-146；CONST 与 DYNAMIC 排他
+15_LOAD_DIAGNOSTICS.ERB	438	1	warn	#DIM 声明错误：REF、CHARADATA 或多维数组不能指定内联初值 (E15_MULTI, 2, 2 = 1, 2)	doc-required	tutorial/variable-declaration.md:104；多维数组禁止内联初值
+15_LOAD_DIAGNOSTICS.ERB	445	1	warn	函数声明之外使用了 # 行 (#DIM E15_TL_IGNORED)：变量 E15_TL_IGNORED 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签	doc-required	tutorial/file-types.md:127「全局变量请写在 .ERH」（ERB 函数外的 #DIM 被忽略并 warn）
+15_LOAD_DIAGNOSTICS.ERB	446	1	warn	函数声明之外使用了 # 行 (#DIMS E15_TL_IGNORED_S)：变量 E15_TL_IGNORED_S 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签	doc-required	同上（#DIMS 同一条规则）
+15_LOAD_DIAGNOSTICS.ERB	449	1	warn	变量名 I 已被用作Emuera 的变量名	doc-required	Skia ParseSharpLine 捕获名字冲突后只告警。函数继续写系统 I
+15_LOAD_DIAGNOSTICS.ERB	505	1	warn	#DIM 声明错误：数组初值不能省略 (CONST E15_EMPTY_SLOT = 1,,2)	doc-required	Skia UserDefinedVariable.cs:325-331；列表中间缺项抛 ArrayVarCanNotOmitInitialValue，ERB 装载器捕获并告警

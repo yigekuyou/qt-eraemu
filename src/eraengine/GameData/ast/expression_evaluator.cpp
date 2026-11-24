@@ -42,6 +42,7 @@
 #include <QGuiApplication>
 #include <QDateTime>
 #include <QDebug>
+#include <QtNumeric>
 #include <QRegularExpression>
 #include <QRandomGenerator>
 #include <QSet>
@@ -446,10 +447,16 @@ QVariant ExpressionEvaluator::evaluateLiteral(const LiteralNode &node)
 QVariant ExpressionEvaluator::evaluateIntBinary(TokenType op, qint64 l, qint64 r)
 {
     using QT = QVariant;
+    const auto overflow = [l, r](char operation, bool negative) {
+        qWarning().noquote() << QStringLiteral("整数溢出: %1 %2 %3").arg(l).arg(QChar::fromLatin1(operation)).arg(r);
+        return QT::fromValue<qint64>(negative ? std::numeric_limits<qint64>::min()
+                                             : std::numeric_limits<qint64>::max());
+    };
+    qint64 result;
     switch (op) {
-    case TokenType::PLUS:          return QT::fromValue<qint64>(std::bit_cast<qint64>(quint64(l) + quint64(r)));
-    case TokenType::MINUS:         return QT::fromValue<qint64>(std::bit_cast<qint64>(quint64(l) - quint64(r)));
-    case TokenType::MULTIPLY:      return QT::fromValue<qint64>(std::bit_cast<qint64>(quint64(l) * quint64(r)));
+    case TokenType::PLUS:          return qAddOverflow(l, r, &result) ? overflow('+', l < 0) : QT::fromValue(result);
+    case TokenType::MINUS:         return qSubOverflow(l, r, &result) ? overflow('-', l < 0) : QT::fromValue(result);
+    case TokenType::MULTIPLY:      return qMulOverflow(l, r, &result) ? overflow('*', (l < 0) != (r < 0)) : QT::fromValue(result);
     case TokenType::DIVIDE:
     case TokenType::MODULO:
         if (r == 0) throw std::runtime_error("Division or remainder by zero");
@@ -1138,7 +1145,12 @@ QVariant ExpressionEvaluator::evaluateUnaryOp(const UnaryOpNode &node, VariableS
     const qint64 v = operand.toLongLong();
     switch (node.op().type()) {
     case TokenType::NOT:       return QVariant::fromValue<qint64>(v == 0 ? 1 : 0);
-    case TokenType::MINUS:     return QVariant::fromValue<qint64>(std::bit_cast<qint64>(quint64(0)-quint64(v)));
+    case TokenType::MINUS:
+        if (v == std::numeric_limits<qint64>::min()) {
+            qWarning().noquote() << QStringLiteral("整数溢出: -(%1)").arg(v);
+            return QVariant::fromValue<qint64>(std::numeric_limits<qint64>::max());
+        }
+        return QVariant::fromValue<qint64>(-v);
     case TokenType::PLUS:      return QVariant::fromValue<qint64>(v);
     case TokenType::BIT_NOT:   return QVariant::fromValue<qint64>(~v);
     case TokenType::INCREMENT:

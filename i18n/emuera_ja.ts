@@ -2467,14 +2467,15 @@
         <translation>%1 の変数引数をロードできません：%2 (%3)</translation>
     </message>
     <message>
-        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1715"/>
-        <source>左值表达式解析失败</source>
-        <translation>左辺値の式を解析できませんでした</translation>
+        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1274"/>
+        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1554"/>
+        <source>读取赋值语句左边时失败</source>
+        <translation>代入文の左辺の読み取りに失敗しました</translation>
     </message>
     <message>
-        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1717"/>
-        <source>左值不是变量项</source>
-        <translation>左辺値が変数ではありません</translation>
+        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1556"/>
+        <source>赋值语句左边必须是变量</source>
+        <translation>代入文の左辺には変数を指定してください</translation>
     </message>
     <message>
         <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1724"/>
@@ -2497,10 +2498,9 @@
         <translation>複合代入ではリストを使用できません</translation>
     </message>
     <message>
-        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1478"/>
-        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1787"/>
-        <source>不能赋值const变量</source>
-        <translation>const 変数には代入できません</translation>
+        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1279"/>
+        <source>赋值语句左边不能是只读变量</source>
+        <translation>代入文の左辺に変更できない変数を指定することはできません</translation>
     </message>
     <message>
         <location filename="../src/eraengine/GameProc/load_passes.cpp" line="660"/>
@@ -2691,6 +2691,11 @@
         <location filename="../src/eraengine/GameProc/parse_checks.cpp" line="489"/>
         <source>以 #FUNCTIONS 开头的函数返回了数值型（应为字符串）</source>
         <translation>#FUNCTIONSで始まる関数の戻り値に数値型が指定されました</translation>
+    </message>
+    <message>
+        <location filename="../src/eraengine/GameProc/load_passes.cpp" line="1276"/>
+        <source>赋值语句左边有多余的逗号</source>
+        <translation>代入文の左辺に余分なカンマがあります</translation>
     </message>
 </context>
 <context>

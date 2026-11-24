@@ -1857,7 +1857,19 @@ int run_console_backend(int argc, char* argv[]) {
         check(asked == 0, "没有 QML 视图时不请求呈现（CLI 立即计时）");
 
         c.setFramePacingAttached(true);
+        c.print("first"); c.newline();
+        c.requestRefresh();
+        c.print("second"); c.newline();
+        c.requestRefresh();
+        int publications = 0;
+        QObject::connect(c.documentModel(), &QAbstractItemModel::rowsInserted,
+                         [&] { ++publications; });
         c.notifyInputRequested(QStringLiteral("TINPUT"));
+        check(c.documentModel()->rowCount() == 0, "脚本只修改源缓冲，前台文档等待事件队列");
+        check(asked == 0, "有视图时脚本通知不立即发布呈现请求");
+        QCoreApplication::sendPostedEvents(&c, QEvent::MetaCall);
+        check(c.documentModel()->rowCount() == 2 && publications == 1,
+              "同一事件轮的刷新仅发布一次完整文档");
         check(asked == 1 && firstGeneration != 0, "有视图时请求一次呈现并取得 token");
         check(presented == 0, "视图还没回报就不放行");
         c.notifyFramePresented(firstGeneration);
@@ -1865,6 +1877,7 @@ int run_console_backend(int argc, char* argv[]) {
 
         // 旧 QML callLater 不能确认新一轮请求；同一请求的重复回报也只能生效一次。
         c.notifyInputRequested(QStringLiteral("TINPUT"));
+        QCoreApplication::sendPostedEvents(&c, QEvent::MetaCall);
         check(asked == 2 && secondGeneration != firstGeneration, "新请求使用新 token");
         c.notifyFramePresented(firstGeneration);
         check(presented == 1, "旧 token 不会提前放行新请求");

@@ -29,9 +29,8 @@ import io.yigekuoyou.eraengine
 
 // 控制台视图 —— ListView 虚拟化渲染
 //
-//   C++（ConsoleBackend，本身就是 QAbstractListModel）只负责「规划如何绘制」：
-//   打印/排版/摊平某一行，缓冲变更直接翻译成区间信号
-//   （insertRows / removeRows / dataChanged / modelReset）。
+//   ConsoleBackend 打印、排版并在帧边界发布文档模型。
+//   QML 订阅发布后的模型区间信号，并在事件循环中合并视图更新。
 //   「哪些行需要存在、委托何时创建/复用、滚到哪」全部交给 ListView：
 //     * 虚拟化：只实例化可见 + cacheBuffer 范围内的委托（Qt 文档：
 //       "ListView will only load as many delegate items as needed"）；
@@ -58,15 +57,17 @@ FocusScope {
     // C++ 的限时输入不在语句处启动计时器：先请视图处理完这一帧（建委托、定位），
     // 视图回报 notifyFramePresented() 后才开始倒计时。视图挂上即置真，
     // 销毁时摘掉（此后 C++ 退回「立即计时」，不会因为没人应答而卡死）。
-    function attachFramePacing(): void {
-        if (backend)
-            backend.framePacingAttached = true;
-    }
+    property ConsoleBackend pacingBackend: null
     onBackendChanged: {
-        attachFramePacing();
+        presentationToken = null;
+        if (pacingBackend)
+            pacingBackend.framePacingAttached = false;
+        pacingBackend = backend;
+        if (pacingBackend)
+            pacingBackend.framePacingAttached = true;
         syncLayout();
     }
-    Component.onDestruction: if (backend) backend.framePacingAttached = false
+    Component.onDestruction: if (pacingBackend) pacingBackend.framePacingAttached = false
 
     // 输入等待这一帧：把新帧的委托同步建出来并摆好位置，再放行 C++ 的计时器。
     // Qt.callLater：等模型的 rowsInserted/removeRows 通知在本轮事件循环处理完，
@@ -74,15 +75,22 @@ FocusScope {
     Connections {
         target: root.backend
         function onPresentationRequested(generation) {
-            Qt.callLater(function() {
-                if (!root.backend)
-                    return;
-                view.forceLayout();
-                if (root.backend.waitingInput && !root.backend.inputNoFocus)
-                    root.showCurrent();
-                root.backend.notifyFramePresented(generation);
-            });
+            root.presentationToken = generation;
+            Qt.callLater(root.presentInputFrame);
         }
+    }
+
+    property var presentationToken: null
+    function presentInputFrame(): void {
+        if (!backend || presentationToken === null)
+            return;
+        const token = presentationToken;
+        presentationToken = null;
+        if (backend.waitingInput && !backend.inputNoFocus)
+            root.showCurrent(); // 定位时会先处理 ListView 挂起的布局
+        else
+            view.forceLayout();
+        backend.notifyFramePresented(token);
     }
 
     property ConsoleBackend backend: null   // ConsoleBackend（兼行模型）
@@ -129,7 +137,7 @@ FocusScope {
         function onToolTipStyleChanged() { root.applyToolTipStyle() }
     }
     property EraEngine engine: null
-    readonly property var lineModel: backend ? (backend.stageMode ? backend.documentModel : backend.lineModel) : null
+    readonly property var lineModel: backend ? backend.documentModel : null
     // 标准标题画面（QML）是否显示：为真时隐藏底部输入行与原始输入层。
     property bool titleActive: false
     property int lineHeight: 19
@@ -243,14 +251,7 @@ FocusScope {
         property bool effectAvailable: true
         ListView.onPooled: effectAvailable = false
         ListView.onReused: effectAvailable = true
-        readonly property var blocks: {
-            // 订阅内容角色；历史行的 index 也会在裁头时变化，但 Qt 不会
-            // 为仅移动地址的存活行重新发布 blocks 角色。按当前 index 取投影，
-            // 只重绑已实例化的委托，稳定 serial 内容仍由后端缓存。
-            const published = model.blocks;
-            return root.showingStage || !root.backend
-                ? published : root.backend.lineBlocks(lineItem.index);
-        }
+        readonly property var blocks: model.blocks
         width: ListView.view.width
         height: root.cellHeight
         Rectangle {
@@ -282,6 +283,7 @@ FocusScope {
                 stageLayer: root.showingStage
                 textInViewport: {
                     if (lineBlock.kind !== "text") return true;
+                    if (!lineItem) return false;
                     // Leave rows and graphics in place, but don't paint half a text row.
                     const top = lineItem.y + lineBlock.y - view.contentY;
                     return top >= -0.001 && top + lineBlock.height <= view.height + 0.001;
@@ -321,6 +323,8 @@ FocusScope {
     readonly property int rowCount: view.count
     // 立即完成 ListView 的挂起布局（同步建出模型变更对应的委托；测试用）
     function syncView() {
+        if (backend)
+            backend.flush();
         view.forceLayout();
         view.followOutput();
     }
@@ -665,7 +669,7 @@ FocusScope {
                 acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                 preventStealing: false
                 scrollGestureEnabled: false
-                onClicked: event => root.backend.clickBlank(event.button, event.modifiers)
+                onClicked: event => root.backend.queueBlankClick(event.button, event.modifiers)
             }
             // 历史日志也画在同一块画布上（C# 的 backlog 走 OnPaint，MainPicBox
             // 高 = 舞台高 - 一行），底部输入条带不属于它。
@@ -792,9 +796,9 @@ FocusScope {
                 // MainPicBox.Height = 舞台高 - 一行（输入框占最底那一行），
                 // 所以底部输入行里的点不属于画布，y 在画布底边为 -1。
                 const button = e.button === Qt.LeftButton ? 1048576 : e.button === Qt.RightButton ? 2097152 : e.button === Qt.MiddleButton ? 4194304 : e.button === Qt.BackButton ? 8388608 : 16777216;
-                root.backend.submitMouseKey(1, button, Math.round(e.x), Math.round(e.y - root.stageCanvasHeight), -1);
+                root.backend.queueMouseKey(1, button, Math.round(e.x), Math.round(e.y - root.stageCanvasHeight), -1);
             }
-            onWheel: e => root.backend.submitMouseKey(2, e.angleDelta.y, Math.round(e.x), Math.round(e.y - root.stageCanvasHeight), 0)
+            onWheel: e => root.backend.queueMouseKey(2, e.angleDelta.y, Math.round(e.x), Math.round(e.y - root.stageCanvasHeight), 0)
         }
 
         // 任意键型等待（WAIT/WAITANYKEY/FORCEWAIT/ANYKEY）：点击控制台任意处即继续。
@@ -806,7 +810,7 @@ FocusScope {
             enabled: root.anyKeyInput
             acceptedButtons: Qt.AllButtons
             onPressed: e => {
-                root.backend.submitAnyKey();
+                root.backend.queueAnyKey();
                 e.accepted = true;
             }
         }
@@ -824,14 +828,14 @@ FocusScope {
                 // PressPrimitiveKey）。这里不再出现任何数字键码 —— 旧实现把
                 // Qt::Key → WinForms Keys 的映射表、F 键算术、修饰位都硬编码在
                 // 本文件里，Windows 之外无处复用；现在对应关系只在 C++ 一份。
-                root.backend.submitQtKey(e.key, e.modifiers);
+                root.backend.queueQtKey(e.key, e.modifiers);
                 e.accepted = true;
                 return;
             }
             if (root.anyKeyInput) {
                 // 任意键型等待：回车即继续（点击由 anyKeyMouse 处理）
                 if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
-                    root.backend.submitAnyKey();
+                    root.backend.queueAnyKey();
                     e.accepted = true;
                 }
                 return;
@@ -860,7 +864,6 @@ FocusScope {
     readonly property bool stringInputKind: backend && backend.stringInput
 
     Component.onCompleted: {
-        attachFramePacing();
         syncLayout();
         applyToolTipStyle();   // TOOLTIP_SET* 可能在界面出现前就已下发
     }

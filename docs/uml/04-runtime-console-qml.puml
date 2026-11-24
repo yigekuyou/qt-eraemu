@@ -33,10 +33,10 @@ package "GameView" {
     inputKind / waitingInput / submitted state
     textboxRect : QRect
     notifyInputRequested(kind, defaultValue, mouseInput, lineKey)
-    submitInput(value)
-    submitInputString(value)
-    submitAnyKey()
-    submitMouseKey(...)
+    requestRefresh(force)
+    queueBlockClick(block, mouseButton)
+    queueAnyKey()
+    queueMouseKey(...)
     htmlPrintedStr(lineNo) : QString
     htmlPopPrintingStr() : QString
     notifyFramePresented(token)
@@ -63,7 +63,7 @@ Main *-- Stage
 Stage *-- EraRender : logical stage + contain scale
 EraRender *-- Console : engine.console binding
 Console *-- ConsoleInput : viewport overlay
-Console --> ConsoleBackend : models / input state / submit*()
+Console --> ConsoleBackend : documentModel / input state / queue*()
 ConsoleBackend ..> Console : presentationRequested(token)
 ConsoleBackend ..> Main : generationChanged -> optional capture
 
@@ -85,7 +85,8 @@ note bottom of ConsoleBackend
   without p/nobr wrappers or changes to committed history/LINECOUNT.
   Regressions: test_console_backend, test_clothes_preview (group 71),
   ConsoleView::test_clothes71HtmlReplayImage (QML Image.Ready and dimensions).
-  QML selects documentModel in stage mode, lineModel otherwise.
+  QML subscribes to documentModel in both stage and log modes.
+  The live source rows change during script execution; publishing is queued.
   stageModel is a separate tail snapshot, not the scrolling document.
   ConsoleBackend defaults bitmapCacheEnabled to true. QML Image keeps cache disabled
   for mutable runtime sprites and ResourceImageProvider owns decoded/sprite/pinned

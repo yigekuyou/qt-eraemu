@@ -13,7 +13,8 @@ group INPUTMOUSEKEY: independent five-slot input
   R -> M : waitMouseKey(timeout): state/timer only
   R -> E : after suspension: inputRequested(INPUTMOUSEKEY)
   E -> B : notifyInputRequested(INPUTMOUSEKEY, ...)
-  Q -> B : submitMouseKey(type, r1, r2, r3, r4)\nor submitQtKey -> KeyMap conversion
+  Q -> B : queueMouseKey(type, r1, r2, r3, r4)\nor queueQtKey(qtKey, modifiers)
+  B -> B : queued delivery for the same wait; KeyMap conversion
   B -> B : require waitingInput and INPUTMOUSEKEY\nmark submitted; sealSpan(); advance output generation
   B -> E : mouseKeySubmitted(type, r1, r2, r3, r4)
   E -> M : deliverInputValues({type,r1,r2,r3,r4})
@@ -38,12 +39,14 @@ group Optional mouse extras for value-taking input
     During mouse wait: KeyDown records modifiers, including NoModifier=0;
     any KeyUp clears the record. Bits are not accumulated.
   end note
-  Q -> B : clickBlock(published block, button, eventModifiers)
-  B -> B : validate document epoch + line serial / tail revision,\nsegment address and button generation; then clickAt
+  Q -> B : queueBlockClick(published block, mouseButton)
+  B -> B : copy identity, generation and press-time modifiers into queue
+  B -> B : when waiting, resolve row by serial, validate\nepoch / tail revision, segment, generation and input kind
   note over Q,B
     Stale snapshot presses return before writing any result slots.
-    CLEARLINE, head trim and clearAll may reuse a row/segment address;
-    the published button identity must still match the live document.
+    A click can wait in the queue while the script moves between input waits.
+    Head trims move surviving lines without changing their serial.
+    Removal, replacement, and BREAKBUTTON invalidate the old click.
   end note
   alt WAIT-family any-key wait
     B -> B : submitAnyKey() before button classification
@@ -56,7 +59,9 @@ group Optional mouse extras for value-taking input
     end
     B -> B : submitButton(): integer wait -> integer\nstring wait -> text (integer buttons become decimal)
     ref over B,M : Primary RESULT:0 / RESULTS:0: [[20-wait-result-contract.puml]]
-  else no accepted button / blank canvas
+  else blank canvas (separate QML hit area)
+    Q -> B : queueBlankClick(mouseButton, eventModifiers)
+    B -> B : queued delivery for the same wait
     B -> B : clickBlank(): require mouse wait, button 1..3\nexclude any-key waits and INPUTMOUSEKEY
     B -> Q : clearTextBoxRequested()
     B -> M : timedWaitCancelRequested -> cancelTimedWait()
@@ -74,7 +79,7 @@ note over Q,B
   Invalid blank-click guards return without writes or cancellation.
   Button modifiers use the optional KeyDown record; blank clicks use event modifiers.
   No button modifier record means preserve RESULT:2.
-  Document buttons submit onPressed. Blank MouseArea uses clicked, so ListView
+  Document buttons enqueue onPressed. Blank MouseArea uses clicked, so ListView
   may steal drags for scrolling. Empty canvas needs no model row for clickBlank.
   Identity, geometry and validity gates: [[29-battle-empty-button.puml]].
 end note

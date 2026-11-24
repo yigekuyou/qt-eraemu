@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 #include <QElapsedTimer>
 #include <QRegularExpression>
 #include <QFile>
@@ -264,7 +265,10 @@ ConsoleBackend::ConsoleBackend(QObject* parent)
                 invalidateDocumentFrom(first.row());
             });
     connect(this, &QAbstractItemModel::modelReset, this,
-            [this]() { m_documentDirtyFrom = 0; });
+            [this]() {
+                m_documentDirtyFrom = 0;
+                m_documentResetPending = true;
+            });
     m_timer.setInterval(m_frameMs);
     m_timer.setSingleShot(true);
     m_timer.setTimerType(Qt::PreciseTimer);
@@ -1608,6 +1612,7 @@ void ConsoleBackend::clearAll() {
         entry = std::move(layer);
     }
     ++m_documentEpoch;   // Buffer serials restart; old published addresses must not.
+    m_deferredButtonPresses.clear();
     m_pendingParts.clear();
     m_sealed.clear();
     m_pendingDiv.clear();
@@ -1642,7 +1647,7 @@ void ConsoleBackend::clearAll() {
     emit lineCountChanged();
     if (hadIsland) emit htmlIslandChanged();
     // 清屏也必须发布空的舞台图片快照；否则独立 QML 图片层会保留上一帧。
-    updateStageModels(true);
+    requestRefresh(true);
 }
 
 void ConsoleBackend::setAlignment(ConsoleAlign align) {
@@ -1689,7 +1694,27 @@ void ConsoleBackend::scheduleFrame() {
         m_timer.start();
 }
 
+void ConsoleBackend::requestRefresh(bool force) {
+    // Models stay on the GUI thread. Post one publication for all requests
+    // made in this turn so script output never drives QML delegates inline.
+    m_forceRefresh |= force;
+    if (!m_framePacingAttached) {
+        flush();
+        return;
+    }
+    if (m_refreshQueued) return;
+    m_refreshQueued = true;
+    QMetaObject::invokeMethod(this, [this] {
+        m_refreshQueued = false;
+        if (m_dirty || m_forceRefresh || m_presentationNeedsPublication
+            || m_documentDirtyFrom != std::numeric_limits<int>::max()
+            || GraphicsStore::hasDirtySprites())
+            flush();
+    }, Qt::QueuedConnection);
+}
+
 void ConsoleBackend::flush() {
+    const bool force = std::exchange(m_forceRefresh, false);
     m_dirty = false;
     const int n = m_buffer.count();
     if (m_pendingOpen && !m_tailRow) {
@@ -1710,7 +1735,11 @@ void ConsoleBackend::flush() {
     // Source notifications above may have scheduled these same changes again.
     if (!m_dirty) m_timer.stop();
     // 帧边界统一发布舞台快照，避免 CLEARLINE 到 PRINT 中间状态被呈现。
-    updateStageModels();
+    updateStageModels(force);
+    if (std::exchange(m_presentationNeedsPublication, false)) {
+        m_presentationFallback.start();
+        emit presentationRequested(m_presentationGeneration);
+    }
 }
 
 void ConsoleBackend::tick() {
@@ -1760,7 +1789,7 @@ void ConsoleBackend::setTabWidth(int columns) {
     invalidateLineCache();
     if (rowCount() > 0) emit dataChanged(index(0), index(rowCount() - 1));
     if (!m_islandLines.isEmpty()) emit htmlIslandChanged();
-    updateStageModels(true);
+    requestRefresh(true);
 }
 
 void ConsoleBackend::setBitmapCacheEnabled(bool enabled) {
@@ -1838,14 +1867,14 @@ void ConsoleBackend::setStageInputRowReserved(bool reserved) {
     if (m_stageInputRowReserved == reserved) return;
     m_stageInputRowReserved = reserved;
     emit gridChanged();
-    updateStageModels(true);
+    requestRefresh(true);
 }
 
 void ConsoleBackend::setStageCanvasRows(int rows) {
     if (rows <= 0 || rows == m_stageCanvasRows) return;
     m_stageCanvasRows = rows;
     emit gridChanged();
-    updateStageModels(true);
+    requestRefresh(true);
 }
 
 void ConsoleBackend::setGridRows(int rows) {
@@ -1890,7 +1919,7 @@ void ConsoleBackend::setRedraw(qint64 mode) {
     const bool wasAutoRedraw = m_autoRedraw;
     m_autoRedraw = (mode & 1) != 0;
     if ((mode & 2) != 0)
-        updateStageModels(true);
+        requestRefresh(true);
     else if (!wasAutoRedraw && m_autoRedraw
              && (m_documentDirtyFrom != std::numeric_limits<int>::max()
                  || GraphicsStore::hasDirtySprites()))
@@ -1965,7 +1994,7 @@ void ConsoleBackend::updateStageModels(bool force) {
     QVariantList imageBlocks;
     QVariantList backImageBlocks;
     QVector<QHash<int, QVariant>> documentRows;
-    const int documentTotal = visible ? total : 0;
+    const int documentTotal = (m_stageMode || m_framePacingAttached) ? total : 0;
     const int dirtyFrom = qMin(qMin(m_documentDirtyFrom, m_documentSnapshot.rowCount()), documentTotal);
     const bool documentChanged = dirtyFrom < documentTotal
                                  || m_documentSnapshot.rowCount() != documentTotal;
@@ -2008,7 +2037,7 @@ void ConsoleBackend::updateStageModels(bool force) {
                 imagesChanged = true;
             }
         }
-        m_documentSnapshot.setTail(dirtyFrom, documentTotal, documentRows);
+        m_documentSnapshot.setTail(dirtyFrom, documentTotal, documentRows, m_documentResetPending);
     }
     // The tail stage snapshot remains small; full history lives in the
     // incrementally published document and its ordered image index.
@@ -2032,6 +2061,7 @@ void ConsoleBackend::updateStageModels(bool force) {
     m_stageBackImageBlocks = backImageBlocks;
     m_stageSnapshot.setRows(rows);
     m_documentDirtyFrom = std::numeric_limits<int>::max();
+    m_documentResetPending = false;
     m_stageStart = start;
     m_stageVisible = visible;
     // 仅在过滤边界变化时更新历史代理和定位；普通行 dataChanged 不重置舞台位置。
@@ -2093,10 +2123,11 @@ void ConsoleBackend::setFramePacingAttached(bool attached) {
     if (m_framePacingAttached == attached) return;
     m_framePacingAttached = attached;
     emit framePacingAttachedChanged();
+    if (attached) requestRefresh(m_autoRedraw);
 }
 
 void ConsoleBackend::notifyFramePresented(quint64 generation) {
-    if (!m_presentationPending
+    if (!m_presentationPending || m_presentationNeedsPublication
         || (generation != 0 && generation != m_presentationGeneration))
         return;
     m_presentationPending = false;
@@ -2226,11 +2257,9 @@ void ConsoleBackend::notifyInputRequested(const QString& kind, const QVariant& d
     // 置真之后、发布这一帧之前完成，QML 才不会先按旧可点击世代画一帧。
     advanceGenerationForInput(lineKey.isEmpty() || lineKey != m_lastInputLine);
     if (!lineKey.isEmpty()) m_lastInputLine = lineKey;
-    flush();
-    // flush() already publishes the current stage when automatic redraw is enabled.
-    // Keep the forced path for REDRAW 0, where the input prompt must still be visible.
-    if (!m_autoRedraw)
-        updateStageModels(true);
+    // The UI snapshot is published after this script turn. REDRAW 0 still
+    // needs one forced frame for the input prompt.
+    if (!m_framePacingAttached) requestRefresh(!m_autoRedraw);
     emit inputRequested(kind);
     emit waitingInputChanged();
     // C# EmueraConsole：限时输入不在语句处启动计时器，等这一帧画完再启动
@@ -2240,8 +2269,16 @@ void ConsoleBackend::notifyInputRequested(const QString& kind, const QVariant& d
     if (m_framePacingAttached) {
         ++m_presentationGeneration;
         m_presentationPending = true;
-        emit presentationRequested(m_presentationGeneration);
-        m_presentationFallback.start();
+        m_presentationNeedsPublication = true;
+        requestRefresh(!m_autoRedraw);
+    }
+    if (!m_deferredButtonPresses.isEmpty()) {
+        QMetaObject::invokeMethod(this, [this] {
+            // A submission may synchronously open another wait. Preserve FIFO
+            // and leave subsequent presses queued if the script is still running.
+            while (m_waitingInput && !m_inputSubmitted && !m_deferredButtonPresses.isEmpty())
+                deliverBlockClick(m_deferredButtonPresses.takeFirst());
+        }, Qt::QueuedConnection);
     }
     if (m_pendingSequenceInput || !m_sequenceInput.isEmpty()) {
         // Wait publication may still be inside the script/system pump.
@@ -2710,24 +2747,92 @@ QString ConsoleBackend::clickIdentity(const ConsoleDisplayLine& line) const {
     return QStringLiteral("%1:%2").arg(m_documentEpoch).arg(location);
 }
 
-void ConsoleBackend::clickBlock(const QVariantMap& block, int mouseButton, int qtModifiers) {
-    // Validate the published snapshot before resolving its mutable row address.
-    // A stale press is ignored entirely, including optional mouse-result slots.
-    bool rowOk = false, segmentOk = false;
-    const int row = block.value(QStringLiteral("lineIndex")).toInt(&rowOk);
-    const int segment = block.value(QStringLiteral("segmentIndex")).toInt(&segmentOk);
-    if (!rowOk || !segmentOk || row < 0 || row >= rowCount()) return;
+void ConsoleBackend::queueWaitInput(std::function<void()> deliver) {
+    const auto request = m_inputRequest;
+    QMetaObject::invokeMethod(this, [this, request, deliver = std::move(deliver)] {
+        if (request == m_inputRequest && m_waitingInput && !m_inputSubmitted) deliver();
+    }, Qt::QueuedConnection);
+}
+
+void ConsoleBackend::queueBlankClick(int mouseButton, int qtModifiers) {
+    queueWaitInput([this, mouseButton, qtModifiers] { clickBlank(mouseButton, qtModifiers); });
+}
+
+void ConsoleBackend::queueAnyKey() {
+    queueWaitInput([this] { submitAnyKey(); });
+}
+
+void ConsoleBackend::queueMouseKey(int type, int r1, int r2, int r3, int r4) {
+    queueWaitInput([this, type, r1, r2, r3, r4] { submitMouseKey(type, r1, r2, r3, r4); });
+}
+
+void ConsoleBackend::queueQtKey(int qtKey, int qtModifiers) {
+    queueWaitInput([this, qtKey, qtModifiers] { submitQtKey(qtKey, qtModifiers); });
+}
+
+void ConsoleBackend::queueTextboxText(const QString& text) {
+    queueWaitInput([this, text] { submitTextboxText(text); });
+}
+
+std::optional<ConsoleBackend::ButtonPress> ConsoleBackend::buttonPress(const QVariantMap& block,
+                                                                      int mouseButton) const {
+    if (!block.value(QStringLiteral("isButton")).toBool()) return std::nullopt;
+    bool segmentOk = false, generationOk = false;
+    ButtonPress press;
+    press.identity = block.value(QStringLiteral("clickIdentity")).toString();
+    press.segment = block.value(QStringLiteral("segmentIndex")).toInt(&segmentOk);
+    press.generation = block.value(QStringLiteral("generation")).toULongLong(&generationOk);
+    if (!segmentOk || !generationOk || press.segment < 0 || press.identity.isEmpty()) return std::nullopt;
+    press.mouseButton = mouseButton;
+    // KeyUp can run before delivery. Keep the modifier state of the press.
+    if (m_hasModifierState) press.modifierBits = KeyMap::emuModifierBits(m_modifierState);
+    return press;
+}
+
+void ConsoleBackend::queueBlockClick(const QVariantMap& block, int mouseButton) {
+    const auto press = buttonPress(block, mouseButton);
+    if (!press) return;
+    QMetaObject::invokeMethod(this, [this, press = *press] {
+        if (!m_waitingInput || !m_deferredButtonPresses.isEmpty())
+            m_deferredButtonPresses.append(press);
+        else
+            deliverBlockClick(press);
+    }, Qt::QueuedConnection);
+}
+
+void ConsoleBackend::clickBlock(const QVariantMap& block, int mouseButton, int /*qtModifiers*/) {
+    if (const auto press = buttonPress(block, mouseButton)) deliverBlockClick(*press);
+}
+
+void ConsoleBackend::deliverBlockClick(const ButtonPress& press) {
+    // Resolve by identity even if a history trim moved the model row.
+    const QString& identity = press.identity;
+    const QString epoch = QString::number(m_documentEpoch) + QLatin1Char(':');
+    if (!identity.startsWith(epoch)) return;
+    const auto location = QStringView(identity).mid(epoch.size());
+    bool serialOk = false;
+    const quint64 serial = location.toULongLong(&serialOk);
+    int row = m_buffer.count();
+    if (serialOk) {
+        const auto& lines = m_buffer.lines();
+        const auto it = std::lower_bound(lines.cbegin(), lines.cend(), serial,
+            [](const ConsoleDisplayLine& line, quint64 id) { return line.serial < id; });
+        if (it == lines.cend() || it->serial != serial) return;
+        row = int(it - lines.cbegin());
+    }
+    if (row >= rowCount()) return;
     const ConsoleDisplayLine line = displayLine(row);
-    if (block.value(QStringLiteral("clickIdentity")).toString() != clickIdentity(line)
-        || segment < 0 || segment >= line.segments.size()) return;
-    const ConsoleSegment& button = line.segments.at(segment);
+    if (identity != clickIdentity(line) || press.segment >= line.segments.size()) return;
+    const ConsoleSegment& button = line.segments.at(press.segment);
     if (!button.isButton || !button.enabled || button.generation != m_lastGeneration
-        || !buttonValueAccepted(button.isInteger)
-        || !block.value(QStringLiteral("isButton")).toBool()
-        || !block.contains(QStringLiteral("generation"))
-        || block.value(QStringLiteral("generation")).toULongLong() != button.generation)
+        || press.generation != button.generation || !buttonValueAccepted(button.isInteger))
         return;
-    clickAt(row, segment, mouseButton, qtModifiers);
+    if (inputExpectsAnyKey(m_inputToken, m_inputKind)) {
+        submitAnyKey();
+        return;
+    }
+    deliverButton(button, press.mouseButton, press.modifierBits.has_value(),
+                  press.modifierBits.value_or(0));
 }
 
 // 点击：segmentIndex 是**段**下标（C# ConsoleButtonString）
@@ -2765,12 +2870,6 @@ void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
         }
     }
 
-    // mouseButton 先换算成脚本编号：Qt 的中键是 4，脚本侧是 3。
-    const int emuButton = KeyMap::emuMouseButton(mouseButton);
-    // 按钮分支使用等待期间的 KeyDown；空白分支仍使用这次鼠标事件的
-    // Control.ModifierKeys（fork MainWindow.cs:684-690）。
-    const int buttonModBits = m_hasModifierState
-        ? KeyMap::emuModifierBits(m_modifierState) : 0;
     if (!hitButton) {
         clickBlank(mouseButton, qtModifiers);
         return;
@@ -2779,6 +2878,13 @@ void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
     qDebug() << "[input] 点击按钮 行" << lineIndex << "段" << segmentIndex
              << (seg->isInteger ? "整数=" + QString::number(seg->intValue)
                                 : "字符串=" + seg->strValue);
+    deliverButton(*seg, mouseButton, m_hasModifierState,
+                  m_hasModifierState ? KeyMap::emuModifierBits(m_modifierState) : 0);
+}
+
+void ConsoleBackend::deliverButton(const ConsoleSegment& button, int mouseButton,
+                                   bool hasModifiers, int modifierBits) {
+    const int emuButton = KeyMap::emuMouseButton(mouseButton);
     // 依据：私家版 fork `emuera.em/Emuera/UI/Framework/Forms/MainWindow.cs:633-663`
     // （EM_私家版_INPUT系機能拡張 分支）：点了按钮，SelectedString != null。
     // 三个槽的顺序与条件都要照抄：
@@ -2790,11 +2896,11 @@ void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
     // 注意：`modifiersWhileWaintingInputWithMouse` 由**等待期间的按键**记录
     // （同文件 :1154-1167：KeyDown 记录、KeyUp 清空），不是鼠标事件自带的修饰位。
     if (m_mouseInput && emuButton >= 1 && emuButton <= 3) {
-        const QString buttonString = seg->isInteger ? QString::number(seg->intValue)
-                                                    : seg->strValue;
-        emit mouseButtonClicked(emuButton, buttonModBits, buttonString, true, m_hasModifierState);
+        const QString buttonString = button.isInteger ? QString::number(button.intValue)
+                                                      : button.strValue;
+        emit mouseButtonClicked(emuButton, modifierBits, buttonString, true, hasModifiers);
     }
-    submitButton(*seg);
+    submitButton(button);
 }
 
 void ConsoleBackend::clickBlank(int mouseButton, int qtModifiers) {

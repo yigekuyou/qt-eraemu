@@ -1020,7 +1020,7 @@ void EraEngine::publishDiagnostic(const ScriptDiagnostic& diagnostic)
 			m_console.printPlain(line);
 			m_console.newline();
 		}
-		m_console.flush();
+		m_console.requestRefresh();
 	}
 	setHasError(true);
 }
@@ -2479,13 +2479,13 @@ void EraEngine::buildSystemHost()
 				else if (mode == 2) m_console.setAlignment(ConsoleAlign::Right);
 				else m_console.setAlignment(ConsoleAlign::Left);
 		};
-		host.refreshStrings = [this]() { m_console.flush(); };
+		host.refreshStrings = [this]() { m_console.requestRefresh(); };
 		host.printFlush = [this]() {
-				// C# PrintFlush(false) commits a nonempty print buffer. flush()
-				// only publishes the model; leaving the line open joins the
+				// C# PrintFlush(false) commits a nonempty print buffer.
+				// Requesting a refresh only publishes the model; leaving the line open joins the
 				// TRAIN menu to SHOW_USERCOM/LOOK_AT and ignores PrintCPerLine.
 				if (!m_console.currentLineEmpty()) m_console.newline();
-				m_console.flush();
+				m_console.requestRefresh();
 		};
 
 		// 系统层任意键请求统一由 inputKindRequested 发布。

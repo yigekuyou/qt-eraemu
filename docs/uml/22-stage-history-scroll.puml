@@ -16,7 +16,7 @@ component "Console viewport" as VP {
   component "ConsoleInput\nz=30" as Input
 }
 component "ConsoleBackend" as B
-B --> LV : documentModel: full published document\nlineModel: backend live line model
+B --> LV : documentModel: full published document
 B --> Back : imageBlocksInRange(first,last,true) (divDepth>0)
 B --> Front : imageBlocksInRange(first,last,false) (others)
 B --> Island : htmlIsland
@@ -30,7 +30,7 @@ note bottom of CI
   layer.scale = cellHeight / unitRow; unitCol = max(1,cellWidth/scale).
   Image dimensions use pxWidth / pxHeight; scrolling comes from contentItem.
   stageModel is a separate tail snapshot; ListView uses the full document.
-  Source model signals record the earliest changed row. At publication, only
+  Source model signals record the earliest changed row. At queued publication, only
   that suffix is projected into documentModel and an ordered image-row index.
   Head trims/reset/metric changes invalidate the document from row 0.
   Per-line projection and rebinding are shown in [[31-print-path.puml]].
@@ -53,7 +53,8 @@ note bottom of LV
   In stage mode topInset uses this value to bottom-align short content;
   bottomInset reserves the input strip.
   atYEnd alone sets backend.atDisplayEnd and the backlog state.
-  syncView(): forceLayout(); followOutput().
+  QML schedules tail following on model notifications.
+  Test syncView() flushes the backend and completes the pending layout.
   Stage mode follows pending tail requests; ordinary log mode follows output.
   requestScrollBy -> scrollByLines; scrollToBottomRequested -> scrollToTail.
 end note

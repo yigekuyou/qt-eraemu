@@ -29,27 +29,30 @@ else system value-taking input (non-skip path)
   end note
 end
 E -> B : notifyInputRequested(kind, defaultValue, mouseInput, lineKey)
-B -> B : set waiting state; commit nonempty print buffer\nadvanceGenerationForInput(); flush()
+B -> B : set waiting state; commit nonempty print buffer\nadvanceGenerationForInput()
 B --> C : inputRequested / waitingInputChanged
 alt framePacingAttached
-  B -> B : ++m_presentationGeneration; presentationPending = true
-  B --> C : presentationRequested(token)
-  C -> Qt : Qt.callLater(callback)
-  B -> F : start() after emitting request
+  B -> B : reserve presentation token
+  B -> Qt : requestRefresh(force if REDRAW 0), coalesce
   E --> R : script notification returns (system request returns to S)
+  Qt -> B : flush(): publish document and stage snapshots
+  B -> F : start()
+  B --> C : presentationRequested(token)
+  C -> Qt : Qt.callLater(presentInputFrame)
   alt input arrives before acknowledgement
-    C -> B : submit input
+    C -> Qt : enqueue input
+    Qt -> B : validate and submit
     B -> E : accepted submission
     E -> S : resume / resumeString / deliverInputValues
     S -> S : ++waitGeneration; clear PendingTimedWait; pump()
-    Qt -> C : deferred syncView(); forceLayout(); followOutput()
+    Qt -> C : deferred presentInputFrame(): layout and position
     C -> B : notifyFramePresented(token)
     B -> B : matching pending ack: clear pending; stop fallback
     B --> S : framePresented() -> onFramePresented()
     S -> S : no pending business timer to start
   else view callback or fallback releases gate
     alt deferred layout callback
-      Qt -> C : syncView(); forceLayout(); followOutput()
+      Qt -> C : presentInputFrame(): layout and position
       C -> B : notifyFramePresented(token)
     else no view ack within 50 ms
       F -> B : notifyFramePresented(current token)
@@ -67,6 +70,7 @@ alt framePacingAttached
     S -> S : deliver default / resume wait; pump()
   end
 else no attached view
+  B -> B : flush immediately
   note over S,T
     For timed script input, the helper already invoked TimerFn directly
     before runner notification; callback checks waitGeneration and resumes.
@@ -84,7 +88,9 @@ note over B,F
   Token 0 is a compatibility acknowledgement of the current pending request.
   Console attaches pacing on creation and detaches on destruction.
   Detach changes only the flag: an existing pending fallback remains armed.
-  The fallback releases the presentation gate; TimerFn measures the business timeout.
+  The fallback releases the presentation gate after snapshot publication.
+  ConsoleBackend, Qt models and QML live on the GUI thread.
+  Posted events separate script and view updates; no blocking queue or worker is used.
   An acknowledgement confirms model/layout work, not displayed pixels or a scene swap.
 end note
 note over B,C

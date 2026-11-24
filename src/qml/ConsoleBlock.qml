@@ -526,12 +526,9 @@ Item {
         // 此时 MouseArea 不会再发 clicked，导致有效的按下被丢弃。
         onPressed: event => {
             if (block.backend && block.clickable && block.blockData)
-                // 区块携带发布时的身份，后端先校验，再解析行/段地址。
-                // 第二个实参 = Qt 的按键号（左 1 / 右 2 / 中 **4**），C++ 在
-                // key_map.h 换算成脚本侧 RESULT:1 的 1/2/3；第三个实参是同一次
-                // 事件的 Qt 修饰键；按钮 RESULT:2 使用等待期间的 KeyDown 记录，
-                // 空白分支才使用事件修饰键（见 ConsoleBackend::clickAt）。
-                block.backend.clickBlock(block.blockData, event.button, event.modifiers);
+                // 复制发布时的身份和 Qt 按键号。C++ 在队列中解析按钮，
+                // 并使用按下时记录的 KeyDown 修饰键。
+                block.backend.queueBlockClick(block.blockData, event.button);
         }
         // 按钮的 Title（C# ButtonString.Title）——以前挂在原生 Button 上，
         // 去掉按钮样式后改挂在命中区上，行为不变。

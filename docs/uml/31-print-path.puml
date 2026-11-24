@@ -58,16 +58,11 @@ note over Runner,Backend
   输入与呈现握手见 [[15-console-qml-handshake.puml]]。
 end note
 
+Backend -> Backend : GUI 事件队列合并 requestRefresh()，普通输出按 FPS 发布
 Backend -> Backend : flush() 发布尚未提交的尾行（如有变化）
-alt 舞台模式更新快照
-  Backend -> Backend : updateStageModels()
-  Backend -> Backend : lineBlocks(row) 投影文档脏后缀
-  Backend -> Snapshot : 更新文档、图片索引和舞台尾部快照
-  QML -> Snapshot : 读取 documentModel 的区块角色
-else 普通日志模式取行
-  QML -> Backend : lineModel 与当前索引 / lineBlocks(row)
-  Backend --> QML : 区块投影
-end
+Backend -> Backend : lineBlocks(row) 投影文档脏后缀
+Backend -> Snapshot : 更新文档、图片索引和舞台尾部快照
+Snapshot --> QML : 模型区间通知，QML 读取 documentModel 的区块角色
 note over Backend,Snapshot
   flattenLine(line, row) 直接填入 row / lineIndex，按需生成按钮身份。
   可缓存的提交行按 serial 保留一份带地址投影。

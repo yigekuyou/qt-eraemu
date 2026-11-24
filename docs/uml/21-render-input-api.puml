@@ -38,7 +38,7 @@ VP --> ConsoleBackend : syncPointerViewport()\nthen updateViewportPointer(x,y)
 Eval --> EraEngine : injected providers / handlers
 EraEngine --> ConsoleBackend : pointingButton / moveTextbox / resumeTextbox
 ConsoleBackend --> Input : textboxRect binding
-Block ..> ConsoleBackend : clickAt(lineIndex, segmentIndex, ...)
+Block ..> ConsoleBackend : queueBlockClick(block, mouseButton)
 
 note right of ConsoleBackend
   Each cacheable committed line keeps one addressed projection keyed by serial.

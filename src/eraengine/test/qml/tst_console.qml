@@ -374,6 +374,7 @@ TestCase {
             const field = findChild(inputBar, "consoleInputField");
             field.text = "123";
             inputBar.submit();
+            tryCompare(backend, "lineCount", data.rows + 1);
             backend.flush(); view.syncView();
             compare(backend.lineCount, data.rows + 1, "echo counts as one real display line");
             compare(view.rowCount, backend.lineCount, "QML uses the same counted rows as C++");
@@ -501,8 +502,8 @@ TestCase {
             const field = findChild(inputBar, "consoleInputField");
             field.text = "accepted";
             inputBar.submit();
+            tryCompare(backend, "inputKind", "WAIT");
             backend.flush(); view.syncView();
-            compare(backend.inputKind, "WAIT");
             compare(backend.lineCount, first + 1);
             compare(view.rowCount, backend.lineCount);
             compare(backend.lineText(first), "accepted");
@@ -545,6 +546,7 @@ TestCase {
                 keyClick(digit);
             compare(field.text, text, "TRAIN waits for Return, not the first digit");
             keyClick(Qt.Key_Return);
+            tryCompare(field, "text", "");
         }
         function clickValue(value) {
             backend.flush();
@@ -573,7 +575,9 @@ TestCase {
             const item = view.blockAt(blockData.lineIndex, index);
             const area = findChild(item, "blockButtonMouse");
             verify(area !== null);
+            const round = engine.variableStorage.getFlag(701);
             mouseClick(area, area.width / 2, area.height / 2);
+            tryVerify(function() { return engine.variableStorage.getFlag(701) !== round || !backend.waitingInput; });
         }
         try {
             win.requestActivate();
@@ -661,8 +665,11 @@ TestCase {
                 verify(line !== null, "display row " + row + " exists");
                 const point = line.mapToItem(host, x, console.cellHeight / 2);
                 verify(point.x >= 0 && point.x < host.width && point.y >= 0 && point.y < host.height);
+                const lineCount = output.lineCount;
                 mouseClick(host, point.x, point.y);
+                tryVerify(function() { return output.lineCount !== lineCount || !output.waitingInput; });
                 sync();
+                console.showCurrent();
             }
             function findRow(text, exact = false) {
                 for (let row = output.lineCount - 1; row >= 0; --row) {
@@ -679,6 +686,7 @@ TestCase {
             field.forceActiveFocus();
             tryCompare(field, "activeFocus", true);
             keyClick("2"); keyClick("9"); keyClick(Qt.Key_Return);
+            tryCompare(field, "text", "");
             sync();
             compare(output.inputKind, "INPUT");
             clickAt(findRow("结束调教[999]"), 24 * 9);
@@ -751,7 +759,7 @@ TestCase {
             }
             backend.setTextboxText("42");
             keyClick(Qt.Key_Return);
-            compare(submitted.count, 1, "valid retry still submits in the same wait");
+            tryCompare(submitted, "count", 1, 5000, "valid retry still submits in the same wait");
             compare(submitted.signalArguments[0][0], 42);
             compare(field.text, "");
         } finally {
@@ -1043,7 +1051,7 @@ TestCase {
         for (let i = 0; i < 4; ++i)
             keyClick(Qt.Key_Down);
         compare(gui.tabWidth, 4);
-        tryCompare(view.blockAt(0, 1), "width", view.cellWidth);
+        tryVerify(function() { return view.blockAt(0, 1)?.width === view.cellWidth; });
         const button = view.blockAt(0, 2);
         compare(button.blockData.text, "B   C");
         compare(button.x, 4 * view.cellWidth);
@@ -1052,7 +1060,7 @@ TestCase {
         gui.resetToDefaults();
         compare(gui.tabWidth, 8);
         compare(spin.value, 8);
-        tryCompare(view.blockAt(0, 2), "width", 9 * view.cellWidth);
+        tryVerify(function() { return view.blockAt(0, 2)?.width === 9 * view.cellWidth; });
         settings.close(); settings.destroy(); gui.destroy();
     }
 
@@ -1698,7 +1706,7 @@ TestCase {
         spy.target = backend;
         spy.signalName = "inputSubmitted";
         mouseClick(findChild(task, "blockButtonMouse"), task.width / 2, task.height / 2);
-        compare(spy.count, 1);
+        tryCompare(spy, "count", 1);
         compare(spy.signalArguments[0][0], 7);
         spy.destroy();
     }
@@ -1767,7 +1775,7 @@ TestCase {
         spy.target = backend;
         spy.signalName = "inputSubmitted";
         mouseClick(findChild(button, "blockButtonMouse"), button.width / 2, button.height / 2);
-        compare(spy.count, 1, "重叠图片上的按钮仍可点击");
+        tryCompare(spy, "count", 1, 5000, "重叠图片上的按钮仍可点击");
         compare(spy.signalArguments[0][0], 7);
         spy.destroy();
     }
@@ -1915,7 +1923,7 @@ TestCase {
         submitted.target = backend;
         submitted.signalName = "inputSubmitted";
         mousePress(face, face.width / 2, face.height / 2, Qt.LeftButton);
-        compare(submitted.count, 1, "overlay button submits input");
+        tryCompare(submitted, "count", 1, 5000, "overlay button submits input");
         compare(submitted.signalArguments[0][0], 7);
         mouseRelease(face, face.width / 2, face.height / 2, Qt.LeftButton);
         submitted.destroy();
@@ -1925,7 +1933,7 @@ TestCase {
         backend.printImage("offset_atlas", 100, 100); backend.newline(); backend.flush();
         compare(backend.stageImageBlocks.length, published, "REDRAW 0 keeps published images");
         consoleFixture.redraw(backend, 3);
-        compare(backend.stageImageBlocks.length, published + 1, "forced frame publishes image and text together");
+        tryVerify(function() { return backend.stageImageBlocks.length === published + 1; }, 5000, "forced frame publishes image and text together");
     }
 
     function test_stageAndHistoryShareScrollingDocument() {
@@ -2405,7 +2413,7 @@ TestCase {
             mouseRelease(host, at.x, at.y, data.button, data.modifier);
             if (data.modifier !== Qt.NoModifier)
                 keyRelease(Qt.Key_A, data.modifier);
-            compare(submitted.count, 1, "one primary submission through real QML press");
+            tryCompare(submitted, "count", 1, 5000, "one primary submission through real QML press");
             compare(submitted.signalArguments[0][0], data.kind === "INPUT" ? 42 : "42");
             compare(engine.variableStorage.getResult(1), data.number, "RESULT:1 identifies the pressed button");
             compare(engine.variableStorage.getResult(3), 0);
@@ -2466,7 +2474,8 @@ TestCase {
             const at = area.mapToItem(host, area.width / 2, area.height / 2);
             mousePress(host, at.x, at.y, Qt.LeftButton);
             mouseRelease(host, at.x, at.y, Qt.LeftButton);
-            compare(engine.variableStorage.getResult(1), 1, "real button delivered mouse extras");
+            tryVerify(function() { return engine.variableStorage.getResult(1) === 1; }, 5000,
+                      "real button delivered mouse extras");
             compare(consoleFixture.resultString(engine, 1), "42");
             if (data.kind === "INPUT")
                 compare(engine.variableStorage.getResult(0), 42);
@@ -2530,7 +2539,7 @@ TestCase {
             const mouse = findChild(item, "blockButtonMouse");
             verify(mouse !== null);
             mouseClick(mouse);
-            compare(spy.count, 1, "surviving button submits through QML after trimFront");
+            tryCompare(spy, "count", 1, 5000, "surviving button submits through QML after trimFront");
             compare(spy.signalArguments[0][0], 42);
             backend.resetPerfCounters();
             const after = backend.lineBlocks(row);
@@ -2578,6 +2587,7 @@ TestCase {
             compare(stale.blockData.clickIdentity, identity);
             verify(stale.clickable, "same generation cannot reveal the stale address");
             mouseClick(findChild(stale, "blockButtonMouse"));
+            wait(1);
             compare(spy.count, 0, "stale press must not submit the replacement value");
             verify(backend.waitingInput);
             consoleFixture.redraw(backend, 3);
@@ -2586,7 +2596,7 @@ TestCase {
             compare(fresh.blockData.text, "new");
             verify(fresh.blockData.clickIdentity !== identity);
             mouseClick(findChild(fresh, "blockButtonMouse"));
-            compare(spy.count, 1);
+            tryCompare(spy, "count", 1);
             compare(spy.signalArguments[0][0], 1);
         } finally {
             backend.setMaxLog(5000);
@@ -2613,7 +2623,7 @@ TestCase {
         spy.target = backend;
         spy.signalName = "inputSubmitted";
         mouseClick(findChild(view.blockAt(1, 0), "blockButtonMouse"));
-        compare(spy.count, 1);
+        tryCompare(spy, "count", 1);
         compare(spy.signalArguments[0][0], 1);
         spy.destroy();
     }
@@ -2640,7 +2650,7 @@ TestCase {
 
         // 等待整数输入后，按钮可命中并提交
         mouseClick(mouse);
-        compare(spy.count, 1, "点击应触发 1 次 inputSubmitted");
+        tryCompare(spy, "count", 1, 5000, "点击应触发 1 次 inputSubmitted");
         compare(spy.signalArguments[0][0], 1, "按钮值应为 1");
     }
     // 舞台模式（eraTetris 的 PRINTBUTTON + TONEINPUT 循环）下按钮必须可点：
@@ -2669,7 +2679,7 @@ TestCase {
         compare(item.blockData.isInteger, true, "PRINTBUTTON 是整数按钮");
 
         mouseClick(findChild(item, "blockButtonMouse"));
-        compare(spy.count, 1, "舞台按钮点击应提交 1 次");
+        tryCompare(spy, "count", 1, 5000, "舞台按钮点击应提交 1 次");
         compare(spy.signalArguments[0][0], 4, "按钮值应为 4");
         spy.destroy();
     }
@@ -2677,6 +2687,59 @@ TestCase {
     // 按下即提交必须挺过「按下之后整屏重画、按钮委托被销毁重建」：
     // eraTetris 每次落下或输入超时都会 CLEARLINE 重画（PRINTBUTTON 重新打印），
     // 绑在 clicked（按下 + 松开）上的提交会因为松开时委托已换人而丢失。
+    function test_queuedPressSurvivesRefreshAndHeadTrim() {
+        backend.stageMode = true;
+        backend.setMaxLog(2);
+        const spy = createTemporaryQmlObject('import QtTest; SignalSpy {}', tc);
+        spy.target = backend;
+        spy.signalName = "inputSubmitted";
+        try {
+            backend.print("old log"); backend.newline();
+            backend.printButton("keep", 42); backend.newline();
+            consoleFixture.request(backend, "INPUT", "menu:1");
+            view.syncView();
+            const mouse = findChild(view.blockAt(1, 0), "blockButtonMouse");
+            verify(mouse !== null);
+            const at = mouse.mapToItem(host, mouse.width / 2, mouse.height / 2);
+            mousePress(host, at.x, at.y);
+            compare(spy.count, 0, "the QML handler only queues the press");
+            consoleFixture.finishInput(backend);
+            backend.print("trim old log"); backend.newline();
+            wait(1);
+            compare(spy.count, 0, "delivery waits while the script is between inputs");
+            consoleFixture.request(backend, "INPUT", "menu:1");
+            mouseRelease(host, at.x, at.y);
+            tryCompare(spy, "count", 1);
+            compare(spy.signalArguments[0][0], 42);
+            tryVerify(function() { return view.blockAt(0, 0)?.blockData.text === "keep"; });
+        } finally {
+            backend.setMaxLog(5000);
+        }
+    }
+
+    function test_queuedPressRejectsExpiredButtonBeforeDelivery() {
+        backend.stageMode = true;
+        const spy = createTemporaryQmlObject('import QtTest; SignalSpy {}', tc);
+        spy.target = backend;
+        spy.signalName = "inputSubmitted";
+        consoleFixture.request(backend, "INPUT");
+        backend.printButton("old", 99); backend.newline();
+        view.syncView();
+        const mouse = findChild(view.blockAt(0, 0), "blockButtonMouse");
+        verify(mouse !== null);
+        const at = mouse.mapToItem(host, mouse.width / 2, mouse.height / 2);
+        mousePress(host, at.x, at.y);
+        compare(spy.count, 0);
+        backend.clearLines(1);
+        backend.printButton("replacement", 1); backend.newline();
+        mouseRelease(host, at.x, at.y);
+        tryVerify(function() { return view.blockAt(0, 0)?.blockData.text === "replacement"; });
+        compare(spy.count, 0, "queued press cannot hit a replacement at the same address");
+        mouseClick(findChild(view.blockAt(0, 0), "blockButtonMouse"));
+        tryCompare(spy, "count", 1);
+        compare(spy.signalArguments[0][0], 1);
+    }
+
     function test_pressCommitsEvenWhenFrameIsRedrawnBeforeRelease() {
         const spy = Qt.createQmlObject('import QtTest 1.0; SignalSpy {}', tc);
         spy.target = backend;
@@ -2697,7 +2760,7 @@ TestCase {
         const at = mouse.mapToItem(host, px, py);   // 松开时按屏幕坐标投递
 
         mousePress(mouse, px, py);
-        compare(spy.count, 1, "按下就应提交");
+        tryCompare(spy, "count", 1, 5000, "按下就应提交");
         compare(spy.signalArguments[0][0], 4);
 
         // 下一帧：CLEARLINE + 重新打印 + 新的限时输入（委托全部重建）
@@ -2710,6 +2773,7 @@ TestCase {
         backend.flush(); view.syncView();
 
         mouseRelease(host, at.x, at.y);
+        wait(1);
         compare(spy.count, 1, "松开不得再提交一次");
         spy.destroy();
     }
@@ -2736,7 +2800,7 @@ TestCase {
         const mouse = findChild(item, "blockButtonMouse");
         verify(mouse !== null, "按钮没有命中区");
         mouseClick(mouse, 2, mouse.height / 2);
-        compare(spy.count, 1, "点击整数按钮交付字符串");
+        tryCompare(spy, "count", 1, 5000, "点击整数按钮交付字符串");
         compare(spy.signalArguments[0][0], "0", "交付按钮值的十进制文本");
 
         backend.clearAll();
@@ -2769,10 +2833,10 @@ TestCase {
         consoleFixture.request(backend, "INPUT");
         view.syncView();
         mouseClick(findChild(view.blockAt(0, 0), "blockButtonMouse"));
-        compare(ints, 1);
+        tryVerify(function() { return ints === 1; });
         compare(view.blockAt(0, 0).clickable, true);
         mouseClick(findChild(view.blockAt(0, 0), "blockButtonMouse"));
-        compare(strings, 1);
+        tryVerify(function() { return strings === 1; });
         compare(view.blockAt(0, 0).clickable, false, "submitted buttons are visibly inactive");
         backend.inputSubmitted.disconnect(next);
         backend.inputSubmittedString.disconnect(done);
@@ -2816,7 +2880,7 @@ TestCase {
         tryCompare(field, "activeFocus", true);
 
         keyClick("7");
-        compare(spy.count, 1, "收到第 1 个字符就提交");
+        tryCompare(spy, "count", 1, 5000, "收到第 1 个字符就提交");
         compare(spy.signalArguments[0][0], 7);
         compare(field.text, "", "单字符提交在发送信号前清空输入栏");
         // Model a following wait without an engine receiver.
@@ -2841,7 +2905,7 @@ TestCase {
         tryCompare(field, "activeFocus", true);
 
         keyClick("a");
-        compare(spy.count, 1, "字符串型 OneInput 也是单字符即时提交");
+        tryCompare(spy, "count", 1, 5000, "字符串型 OneInput 也是单字符即时提交");
         compare(spy.signalArguments[0][0], "a");
         spy.destroy();
     }
@@ -2863,7 +2927,7 @@ TestCase {
         keyClick("7");
         compare(spy.count, 0, "普通输入打完字符不能即时提交");
         keyClick(Qt.Key_Return);
-        compare(spy.count, 1, "回车才提交");
+        tryCompare(spy, "count", 1, 5000, "回车才提交");
         compare(spy.signalArguments[0][0], 7);
         spy.destroy();
     }
@@ -2896,7 +2960,7 @@ TestCase {
             submitted.signalName = stringInput ? "inputSubmittedString" : "inputSubmitted";
             // Empty canvas below the button; dispatch to the real window scene.
             mouseClick(view, 260, 120, data.button, Qt.ShiftModifier);
-            compare(cancel.count, 1, "blank click cancels the old timed wait");
+            tryCompare(cancel, "count", 1, 5000, "blank click cancels the old timed wait");
             compare(engine.variableStorage.getResult(1), data.number);
             compare(engine.variableStorage.getResult(2), 65536);
             compare(consoleFixture.resultString(engine, 1), "");
@@ -2943,7 +3007,7 @@ TestCase {
         try {
             backend.flush(); view.syncView();
             mouseClick(view, 260, 120);
-            compare(cancel.count, 1);
+            tryCompare(cancel, "count", 1);
             compare(backend.inputKind, "TINPUT", "synchronous resume starts the next wait");
             compare(backend.mouseInputEnabled, false, "omitted Mouse resets the previous flag");
             mouseClick(view, 260, 120);
@@ -2986,9 +3050,13 @@ TestCase {
         try {
             backend.flush(); view.syncView();
             mouseClick(view, 260, 120);
-            compare(backend.inputKind, data.kind);
+            tryCompare(backend, "inputKind", data.kind);
             compare(backend.mouseInputEnabled, data.enabled, "fifth field uses C# ==1 contract");
             mouseClick(view, 260, 120);
+            if (data.enabled)
+                tryCompare(cancel, "count", 2);
+            else
+                wait(1);
             compare(cancel.count, data.enabled ? 2 : 1,
                 "only the enabled next wait accepts a real blank click");
         } finally {
@@ -3005,7 +3073,7 @@ TestCase {
         submitted.signalName = "inputSubmittedString";
         consoleFixture.requestMouse(backend, "INPUTS");
         mouseClick(view, 260, 120);
-        compare(submitted.count, 1, "empty document also accepts blank input");
+        tryCompare(submitted, "count", 1, 5000, "empty document also accepts blank input");
         consoleFixture.finishInput(backend);
         printLines(80);
         consoleFixture.requestMouse(backend, "INPUTS");
@@ -3032,6 +3100,7 @@ TestCase {
         keyClick("x"); keyClick("y"); keyClick("z");
         compare(backend.textboxText(), "xyz", "GETTEXTBOX sees real user edits");
         keyClick(Qt.Key_Return);
+        tryCompare(field, "text", "");
         compare(backend.textboxText(), "", "C# updateInputs clears before resume");
         consoleFixture.finishInput(backend);
         consoleFixture.request(backend, "INPUTS");
@@ -3065,12 +3134,12 @@ TestCase {
         backend.inputSubmittedString.connect(next);
         try {
             keyClick("b");
-            compare(submitted.count, 1, "one edit submits exactly once across synchronous next wait");
+            tryCompare(submitted, "count", 1, 5000, "one edit submits exactly once across synchronous next wait");
             compare(submitted.signalArguments[0][0], "b");
             compare(field.text, "");
             compare(backend.textboxText(), "");
             keyClick("c");
-            compare(submitted.count, 2);
+            tryCompare(submitted, "count", 2);
             compare(submitted.signalArguments[1][0], "c");
         } finally {
             backend.inputSubmittedString.disconnect(next);
@@ -3105,7 +3174,7 @@ TestCase {
         consoleFixture.request(backend, "INPUTMOUSEKEY");
         const mouse = findChild(view, "primitiveMouse");
         mouseClick(mouse, 12, 15, Qt.LeftButton);
-        compare(spy.count, 1);
+        tryCompare(spy, "count", 1);
         compare(spy.signalArguments[0][0], 1);
         compare(spy.signalArguments[0][1], 1048576);
         compare(spy.signalArguments[0][2], 12);
@@ -3118,7 +3187,7 @@ TestCase {
         mouse.parent.forceActiveFocus();
         tryCompare(mouse.parent, "activeFocus", true);
         consoleFixture.pressLeft(mouse);
-        compare(spy.count, 2);
+        tryCompare(spy, "count", 2);
         compare(spy.signalArguments[1][0], 3);
         compare(spy.signalArguments[1][1], 37);
         spy.destroy();
@@ -3268,7 +3337,7 @@ TestCase {
             compare(changed.count, 0, "REDRAW 0 defers sprite publication");
             compare(image.status, Image.Ready, "current frame survives until explicit publication");
             consoleFixture.redraw(backend, 2);
-            compare(changed.count, 1);
+            tryCompare(changed, "count", 1);
             verify(changed.signalArguments[0][0].indexOf(dirtyName) >= 0);
             tryCompare(image, "status", Image.Error);
             compare(String(image.source), source, "failed reload preserves the source binding");
@@ -3280,7 +3349,7 @@ TestCase {
             backend.flush();
             compare(changed.count, 0);
             consoleFixture.redraw(backend, 2);
-            compare(changed.count, 1);
+            tryCompare(changed, "count", 1);
             verify(changed.signalArguments[0][0].indexOf(dirtyName) >= 0);
             tryCompare(image, "status", Image.Ready);
             compare(consoleFixture.imagePixelColor(sprite), "#00000000");
@@ -3290,7 +3359,7 @@ TestCase {
             backend.flush();
             compare(changed.count, 0);
             consoleFixture.redraw(backend, 2);
-            compare(changed.count, 1);
+            tryCompare(changed, "count", 1);
             verify(changed.signalArguments[0][0].indexOf(dirtyName) >= 0);
             tryCompare(image, "status", Image.Ready);
             compare(consoleFixture.imagePixelColor(sprite), "#ffff0000", "recreated source supplies fresh pixels");

@@ -29,6 +29,7 @@
 #include <QHash>
 #include <QSet>
 #include <QMap>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <set>
@@ -109,7 +110,13 @@ public:
     }
     // Only the dirty suffix is materialized. Unchanged historical rows are neither
     // copied nor compared on append. All data is readable before dataChanged.
-    void setTail(int first, int total, const QVector<QHash<int, QVariant>>& tail) {
+    void setTail(int first, int total, const QVector<QHash<int, QVariant>>& tail, bool reset) {
+        if (reset && (total > 0 || !m_frontRows.isEmpty())) {
+            beginResetModel();
+            m_frontRows = tail;
+            endResetModel();
+            return;
+        }
         if (total == 0) { setRows({}); return; }
         const int oldSize = m_frontRows.size();
         const int common = qMin(oldSize, total);
@@ -312,7 +319,7 @@ public:
     void setSkiaQuality(int quality, int hinting, int edging);
     [[nodiscard]] bool strictFontFallback() const { return m_strictFontFallback; }
     void setStrictFontFallback(bool enabled);
-    void setStageMode(bool on) { if (m_stageMode == on) return; m_stageMode = on; updateStageModels(true); emit stageChanged(); }
+    void setStageMode(bool on) { if (m_stageMode == on) return; m_stageMode = on; requestRefresh(true); emit stageChanged(); }
 
     // ---- 工具提示样式（TOOLTIP_SET*：C# EmueraConsole.SetToolTip*）----
     [[nodiscard]] QString toolTipFontFamily() const { return m_toolTipFontFamily; }
@@ -478,7 +485,8 @@ public:
     // 不先冲刷也不收尾 —— 后续 print 继续接在同一行，下一次 newline()/普通
     // HTML_PRINT 把合并内容作为一行（或多行，遇 <br>）发布。
     void printTemplateBuffered(const PrintTemplate& output);
-    Q_INVOKABLE void flush();                 // 发布脏状态（尾行 insert/dataChanged）
+    Q_INVOKABLE void flush();                 // 立即发布，供 headless / 测试显式推进帧
+    void requestRefresh(bool force = false); // GUI 合并发布，headless 立即发布
     Q_INVOKABLE void tick();                  // 帧节拍：脏则 flush
 
     // 历史保留行数（GuiManager 的 MaxLog）；缩小容量会从头部丢最旧的行
@@ -563,6 +571,12 @@ public:
     // before interpreting their row/segment address or writing mouse results.
     Q_INVOKABLE void clickBlock(const QVariantMap& block, int mouseButton = 1,
                                 int qtModifiers = 0);
+    Q_INVOKABLE void queueBlockClick(const QVariantMap& block, int mouseButton);
+    Q_INVOKABLE void queueBlankClick(int mouseButton, int qtModifiers);
+    Q_INVOKABLE void queueAnyKey();
+    Q_INVOKABLE void queueMouseKey(int type, int r1, int r2, int r3, int r4);
+    Q_INVOKABLE void queueQtKey(int qtKey, int qtModifiers);
+    Q_INVOKABLE void queueTextboxText(const QString& text);
     Q_INVOKABLE void clickAt(int lineIndex, int segmentIndex, int mouseButton = 1,
                              int qtModifiers = 0);
     // Empty canvas has no model row; share blank-input rules with clickAt.
@@ -662,7 +676,7 @@ signals:
     // 滚动请求（D-Bus /debug、菜单栏；QML 视图消费 —— contentY 是视图的状态）
     void scrollRequested(int lines);
     void scrollToBottomRequested();
-    // 输入等待的帧已发布（notifyInputRequested 里 flush + updateStageModels 之后）：
+    // 输入等待的快照已发布：
     // QML 收到后把这一帧的委托建好再回报 notifyFramePresented()。
     void presentationRequested(quint64 generation);
     // 舞台变更呈现完毕：限时输入的计时器到这一刻才开始倒计时
@@ -712,12 +726,23 @@ private:
     void deleteTailLogicalLines(int n, bool compensateShortfall = false);
     void markDirty();                                  // 内容变化：等 flush 发布
     void scheduleFrame();
+    void queueWaitInput(std::function<void()> deliver);
     void publishSpriteChanges();
     void submitSequenceInput(quint64 request);
     void submitIntegerText(const QString& text, bool truncateOneInput);
     void submitStringText(const QString& text, bool truncateOneInput);
     // 模型区块携带当前行地址，裁剪后可只重绑地址。
     QString clickIdentity(const ConsoleDisplayLine& line) const;
+    struct ButtonPress {
+        QString identity;
+        int segment = -1;
+        quint64 generation = 0;
+        int mouseButton = 0;
+        std::optional<int> modifierBits;
+    };
+    std::optional<ButtonPress> buttonPress(const QVariantMap& block, int mouseButton) const;
+    void deliverBlockClick(const ButtonPress& press);
+    void deliverButton(const ConsoleSegment& button, int mouseButton, bool hasModifiers, int modifierBits);
     QVariantList flattenLine(const ConsoleDisplayLine& line, int row) const;
     static QVariantList addressLineBlocks(const QVariantList& content, int row);
     // 该行最高的区块行距（立絵行 > 1；委托高度恒为一格，此值供诊断/测试）
@@ -732,6 +757,7 @@ private:
     void updateStageModels(bool force = false);
     QVariantList documentImages(bool behind) const;
     int m_documentDirtyFrom = 0;
+    bool m_documentResetPending = false;
     struct PublishedImages {
         QVariantList front;
         QVariantList back;
@@ -834,6 +860,7 @@ private:
     bool m_inputNoFocus = false;
     bool m_timedInput = false;
     quint64 m_inputRequest = 0;
+    QList<ButtonPress> m_deferredButtonPresses; // Presses received between two waits.
     bool m_inputMacroEnabled = true;
     bool m_sequenceInputParsesMacros = true;
     std::optional<QString> m_pendingSequenceInput;
@@ -876,11 +903,14 @@ private:
     QTimer m_timer;
     QTimer m_animeTimer;
     bool m_framePacingAttached = false;
+    bool m_refreshQueued = false;
+    bool m_forceRefresh = false;
     // 呈现应答的兜底：QML 因任何原因没回报（视图销毁/未接线）时，限时输入的
     // 计时器不能永远不启动 —— 超时后自行放行一次。
     QTimer m_presentationFallback;
     quint64 m_presentationGeneration = 0;
     bool m_presentationPending = false;
+    bool m_presentationNeedsPublication = false;
 
     // ---- 模型发布状态 ----
     // 尾部「未定型行」是否已在模型里（print 打开后由 flush 插入，newline 摘除）。

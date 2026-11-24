@@ -90,7 +90,7 @@ FocusScope {
     function submitText(text) {
         if (!backend || !backend.waitingInput || root.titleActive || backend.inputKind === "INPUTMOUSEKEY")
             return;
-        backend.submitTextboxText(text);
+        backend.queueTextboxText(text);
     }
 
     // C# MainWindow.richTextBox1_TextChanged（单字符即时提交）：
@@ -110,8 +110,8 @@ FocusScope {
             return;
         }
         const typed = inputField.text.slice(lastInputed.length);
-        // The backend clears before delivery; capture the baseline afterwards
-        // so synchronous next waits retain their own script-provided text.
+        // Record this edit now. Backend clear/text notifications update the
+        // baseline when the queued submission is delivered.
         submitText(typed);
         lastInputed = inputField.text;
     }

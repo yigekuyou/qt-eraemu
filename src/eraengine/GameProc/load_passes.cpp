@@ -1279,7 +1279,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                 line.position.filename, line.position.lineNumber, line.position.column, 0, message);
             continue;
         }
-        if (line.functionName == QLatin1String("ARRAYCOPY") && line.arguments.size() >= 2) {
+        if (line.runnerInstruction == RunnerInstruction::ARRAYCOPY && line.arguments.size() >= 2) {
             const auto literalName = [](const Operand& operand) -> QString {
                 if (!operand.ast || operand.ast->kind() != NodeKind::Literal
                     || operand.ast->valueType() != OperandType::Str) return {};

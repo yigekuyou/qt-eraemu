@@ -103,4 +103,6 @@ exit "$failed"
 
 裸命令也走整词查表。`IF`、`TIMES` 和普通扩展语句使用 `InstructionKeyword::Bare`，由 `LogicalLine::functionName` 保留具体命令名。`PRINT` 和 `CALL` 等基词保留各自的家族类别。没有前缀时使用 `InstructionPrefix::None`，没有后缀时 `has(InstructionSuffix::None)` 为真。`NONE` 不参与命令拼写。带有家族 token 的函数语句沿用原有的命令保留名规则。
 
+存读档词头用 `SAVE` 和 `LOAD` 搭配 `DATA`、`GAME`、`GLOBAL`、`VAR` 或 `CHARA`。`SAVENOS` 独立登记。参数形态按完整 token 查表，比如 `SAVE` + `DATA` 与 `LOAD` + `DATA` 各有自己的规则。`LOADGLOBAL` 和 `RESETGLOBAL` 分别登记，当前均为无参。`ARRAY` 只接受列出的基词与后缀，`ARRAYMSORTEX` 在扩展安装后启用，继续走函数调用。
+
 `EMUERA_INSTRUCTION_TOKEN_BITS` 默认是 `64`，也支持 `-DEMUERA_INSTRUCTION_TOKEN_BITS=32`。两种构建识别相同的词头。32 位布局把互斥的后缀存放在同一个选择字段中。此选项会改变 C++ `LogicalLine` 的布局，链接 `eraengine` 的目标应使用相同配置。

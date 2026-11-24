@@ -118,7 +118,8 @@ void ExtensionApiRegistrar::registerStatement(const QString& name, Statement imp
 bool ExtensionApiRegistrar::registerCompoundStatement(emuera::extension::CompoundHead head,
                                                        Statement implementation)
 {
-    return implementation && m_registry.regCompound(std::move(head), adaptStatement(std::move(implementation)));
+    if (!implementation) return m_registry.regEngineCompound(std::move(head));
+    return m_registry.regCompound(std::move(head), adaptStatement(std::move(implementation)));
 }
 
 bool ExtensionApiRegistrar::registerCompoundStub(emuera::extension::CompoundHead head)
@@ -457,8 +458,7 @@ emuera::extension::Call makeExtensionCall(const LogicalLine& line,
 {
     emuera::extension::Call call;
     call.name = line.functionName;
-    if (line.instructionToken.keyword == InstructionKeyword::Extension)
-        call.head = AstBuilder::extensionCompound(call.name);
+    call.head = AstBuilder::extensionCompound(call.name);
     call.source = line.raw;
     call.location = line.position.toString();
     call.arguments.reserve(line.arguments.size());

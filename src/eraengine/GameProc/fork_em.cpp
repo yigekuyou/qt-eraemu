@@ -489,7 +489,7 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
         });
 
     // Creator.Method.cs:380: resolve every target name before applying the permutation.
-    ext.regExpr(QStringLiteral("ARRAYMSORTEX"), OperandType::Int, 2, 4,
+    ext.regExpr(emuera::extension::CompoundHead{"MSORT", "ARRAY", "EX"}.spelling(), OperandType::Int, 2, 4,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
             const qint64 length = a.size() < 4 ? -1 : a[3].toLongLong();
             if (length == 0) { out = QVariant::fromValue<qint64>(0); return true; }

@@ -29,7 +29,6 @@
 // 其余 EE 扩展命令（test/data/emuera_ee_cmds.txt）保持「留痕跳过」桩。
 // ---------------------------------------------------------------------------
 
-#include "print_template.h"
 #include <QDir>
 #include <QFile>
 #include <QStringList>
@@ -37,10 +36,7 @@
 #include <QEvent>
 
 #include "ee_extension.h"
-#include "extension_ast_adapter.h"
 #include "eraengine_log.h"   // eraTrace（EE 留痕）
-#include "variable_storage.h"
-#include "audio_pipeline_pool.h"
 
 namespace {
 
@@ -162,14 +158,14 @@ void registerEeAudio(emuera::extension::Registrar& registrar,
 {
     runtime.audio.soundPipelines = kEeAudioPipelines;
 
-    registrar.registerStatement(QStringLiteral("PLAYBGM"),
+    registrar.registerCompoundStatement({"BGM", "PLAY", ""},
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
             const QVariant source = publicArgument(call, runtime, 0);
             if (!isPublicString(source)) throw std::runtime_error("PLAYBGM needs a string");
             if (runtime.audio.playBgm) runtime.audio.playBgm(source.toString());
             return true;
         });
-    registrar.registerStatement(QStringLiteral("PLAYSOUND"),
+    registrar.registerCompoundStatement({"SOUND", "PLAY", ""},
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
             const QVariant source = publicArgument(call, runtime, 0);
             if (!isPublicString(source)) throw std::runtime_error("PLAYSOUND needs a string");
@@ -180,24 +176,24 @@ void registerEeAudio(emuera::extension::Registrar& registrar,
                 runtime.audio.playSound(source.toString(), static_cast<int>(repeat.toLongLong()));
             return true;
         });
-    registrar.registerStatement(QStringLiteral("STOPBGM"),
+    registrar.registerCompoundStatement({"BGM", "STOP", ""},
         [](const emuera::extension::Call&, emuera::extension::Runtime& runtime) {
             if (runtime.audio.stopBgm) runtime.audio.stopBgm();
             return true;
         });
-    registrar.registerStatement(QStringLiteral("STOPSOUND"),
+    registrar.registerCompoundStatement({"SOUND", "STOP", ""},
         [](const emuera::extension::Call&, emuera::extension::Runtime& runtime) {
             if (runtime.audio.stopSounds) runtime.audio.stopSounds();
             return true;
         });
-    registrar.registerStatement(QStringLiteral("SETBGMVOLUME"),
+    registrar.registerCompoundStatement({"BGM", "SET", "VOLUME"},
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
             const QVariant value = publicArgument(call, runtime, 0);
             if (isPublicString(value)) throw std::runtime_error("Audio volume needs an integer");
             if (runtime.audio.setBgmVolume) runtime.audio.setBgmVolume(static_cast<int>(value.toLongLong()));
             return true;
         });
-    registrar.registerStatement(QStringLiteral("SETSOUNDVOLUME"),
+    registrar.registerCompoundStatement({"SOUND", "SET", "VOLUME"},
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime) {
             const QVariant value = publicArgument(call, runtime, 0);
             if (isPublicString(value)) throw std::runtime_error("Audio volume needs an integer");
@@ -214,22 +210,6 @@ void registerEeAudio(emuera::extension::Registrar& registrar,
         });
 }
 
-// ---------------------------------------------------------------------------
-// EM 私家版拡張（グラフィック系）------------------------------------------
-//
-// 权威来源：emuera.em（EE）`Runtime/Script/Statements/Function/Creator.Method.cs`
-//     GraphicsClearMethod: argumentTypeArrayEx = [ {Int,Int}, {Int ×6} ]
-//   即 GCLEAR 有两个形态（同一方法）：
-//     GCLEAR id, cARGB                     -> 全图清除（核心 BuiltinOp::GClear）
-//     GCLEAR id, cARGB, x, y, w, h         -> 只清除该矩形（SetClip + Clear + ResetClip）
-//
-//   核心命令本身不能被扩展覆盖（注册类 fail-fast 拒绝），所以这里用
-//   ast.widenCoreArgs 只**放宽核心命令的实参个数区间** —— 对齐 C# 给同一个
-//   方法补第二个 argumentTypeArrayEx 形态；求值仍在核心的 GClear 分派处。
-// ---------------------------------------------------------------------------
-void registerEeGraphics(ExtensionAstAdapter& ast) {
-    ast.widenCoreArgs(QStringLiteral("GCLEAR"), 2, 6);
-}
 
 }  // namespace
 
@@ -312,41 +292,13 @@ static void registerEeExpressionFunctions(emuera::extension::Registrar& registra
 }
 
 // ---------------------------------------------------------------------------
-// EE 扩展系统变量（fork 专有 CSV 变量）—— 实现住扩展侧；经注册类登记
-//
-// EmueraEM+EE readme：「・DAY、TIME、MONEYにCSVを適用可能に。各『DAY.csv』
-// 『TIME.csv』『MONEY.csv』に対応しています。DAYNAME、TIMENAME、MONEYNAMEも実装」。
-// 原版 Emuera 无 DAY/TIME/MONEY 的名表，也無 DAYNAME/TIMENAME/MONEYNAME ——
-// 这些 CSV 变量专属于 fork（本移植此前把 DAYNAME / DAY→DAY.CSV 写死进核心：
-// system_variables.h / variable_config.cpp / constant_table.cpp）。现移到扩展：
-//   · declareVariable —— 登记变量本身（类型 + 默认一维长度）；
-//   · declareNameTable —— 为原生基础变量补名表（`DAY:天気` -> DAY.CSV）。
-// 解析期经 systemVariableTypeDyn、名表经 ConstantTable::csvForVariable、
-// 尺寸经 VariableConfig::getSize1D 分别兜底查这张扩展表。
-// ---------------------------------------------------------------------------
-static void registerEeVariables(ExtensionAstAdapter& ast)
-{
-    // DAY/TIME/MONEY 的 NAME 名表（EE readme；默认长度与 VariableSize.csv 惯例一致）。
-    ast.declareVariable(QStringLiteral("DAYNAME"), OperandType::Str, 1000);
-    ast.declareVariable(QStringLiteral("TIMENAME"), OperandType::Str, 1000);
-    ast.declareVariable(QStringLiteral("MONEYNAME"), OperandType::Str, 1000);
-    // 基础变量补名表：`DAY:天気` / `TIME:…` / `MONEY:…` 的「名字 -> 下标」。
-    ast.declareNameTable(QStringLiteral("DAY"), QStringLiteral("DAY.CSV"));
-    ast.declareNameTable(QStringLiteral("TIME"), QStringLiteral("TIME.CSV"));
-    ast.declareNameTable(QStringLiteral("MONEY"), QStringLiteral("MONEY.CSV"));
-}
-
-// ---------------------------------------------------------------------------
 // EE 扩展登记（注册类构造时一次调用；默认全启用）
 // ---------------------------------------------------------------------------
 void registerEeExtensions(emuera::extension::Registrar& registrar,
-                          emuera::extension::Runtime& runtime,
-                          ExtensionAstAdapter& ast)
+                          emuera::extension::Runtime& runtime)
 {
-    registerEeVariables(ast);
     registerEeExpressionFunctions(registrar);
     registerEeAudio(registrar, runtime);
-    registerEeGraphics(ast);
 
     registrar.registerStatement(QStringLiteral("UPDATECHECK"),
         [](const emuera::extension::Call&, emuera::extension::Runtime& runtime) {

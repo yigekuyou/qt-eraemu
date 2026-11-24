@@ -721,14 +721,14 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         m_storage->setSystemVariable(QStringLiteral("RESULT"), 0, 1);
         return true;
     }
-    if (name == "RESETDATA") {
-        return handleResetData();
-    }
-    if (name == "LOADGLOBAL") {
-        return handleLoadGlobal();
-    }
-    if (name == "SAVEGLOBAL") {
-        return handleSaveGlobal();
+    if (token.keyword == Key::Data && token.prefix == Prefix::Reset) return handleResetData();
+    if (token.keyword == Key::Global) {
+        if (token.prefix == Prefix::Load) return handleLoadGlobal();
+        if (token.prefix == Prefix::Save) return handleSaveGlobal();
+        if (token.prefix == Prefix::Reset) {
+            if (m_storage) m_storage->resetGlobals();
+            return true;
+        }
     }
 
     // C# INT_ANY: additions evaluate each argument as they append. Deletions
@@ -866,12 +866,6 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                               ? ev.saveDataNos()          // Config.SaveDataNos（默认 20）
                               : ev.printCLayout().second); // Config.PrintCPerLine（默认 3）
         }
-        return true;
-    }
-
-    // ---- RESETGLOBAL（对齐 C# RESETGLOBAL_Instruction：全全局变量归零/清空）----
-    if (name == "RESETGLOBAL") {
-        if (m_storage) m_storage->resetGlobals();
         return true;
     }
 
@@ -1850,8 +1844,12 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     }
 
     // ---- 存档系（普通语句形态：LOADDATA 等不经过 executeFunctionCall）----
-    if (name == QLatin1String("SAVEDATA")) { handleSaveData(line); return true; }
-    if (name == QLatin1String("LOADDATA"))  { handleLoadData(line); return true; }
+    if (token.keyword == Key::Data) {
+        if (token.prefix == Prefix::Save) { handleSaveData(line); return true; }
+        if (token.prefix == Prefix::Load) { handleLoadData(line); return true; }
+    }
+    if (token.keyword == Key::Var && (token.prefix == Prefix::Save || token.prefix == Prefix::Load))
+        return handleSaveVarCommand(line);
     if (name == QLatin1String("DELDATA"))   { handleDelData(line); return true; }
     if (name == QLatin1String("CHKDATA"))   { handleChkData(line); return true; }
 
@@ -1861,8 +1859,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     if (name == QLatin1String("UPCHECK")
         || token.keyword == Key::PrintStatus
         || (token.keyword == Key::Html && token.mode<HtmlKind>() == HtmlKind::TagSplit)
-        || (token.keyword == Key::Chara && token.prefix == Prefix::Sort)
-        || name == QLatin1String("SAVEVAR") || name == QLatin1String("LOADVAR")) {
+        || (token.keyword == Key::Chara && token.prefix == Prefix::Sort)) {
         return handleStatusCommand(line);
     }
 
@@ -2051,8 +2048,10 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
     // ---- 存档系（核心：C# 原版全量，BuiltInFunctionCode.cs 枚举内）----
     //   SAVEDATA/LOADDATA/DELDATA/CHKDATA：函数调用形态与普通语句形态都
     //   可能出现，统一委托私有方法（实现见 handleSaveData 等）。
-    if (upper == QLatin1String("SAVEDATA")) { handleSaveData(line); return true; }
-    if (upper == QLatin1String("LOADDATA"))  { handleLoadData(line); return true; }
+    if (line.instructionToken.keyword == InstructionKeyword::Data) {
+        if (line.instructionToken.prefix == InstructionPrefix::Save) { handleSaveData(line); return true; }
+        if (line.instructionToken.prefix == InstructionPrefix::Load) { handleLoadData(line); return true; }
+    }
     if (upper == QLatin1String("DELDATA"))   { handleDelData(line); return true; }
     if (upper == QLatin1String("CHKDATA"))   { handleChkData(line); return true; }
 
@@ -3233,10 +3232,6 @@ bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
         return true;
     }
 
-    // ---- SAVEVAR / LOADVAR（EE 扩展）----
-    if (name == QLatin1String("SAVEVAR") || name == QLatin1String("LOADVAR")) {
-        return handleSaveVarCommand(line);
-    }
     return true;
 }
 
@@ -3253,7 +3248,6 @@ bool ExecutionEngine::handleStatusCommand(const LogicalLine& line)
 bool ExecutionEngine::handleSaveVarCommand(const LogicalLine& line)
 {
     if (!m_storage) return true;
-    const QString& name = line.functionName;
     ExpressionEvaluator& ev = getEvaluator();
     const QList<const Operand*> ops = statusOperands(line);
     const auto evalString = [&](const Operand* op) -> QString {
@@ -3264,7 +3258,7 @@ bool ExecutionEngine::handleSaveVarCommand(const LogicalLine& line)
     };
 
     // ---- LOADVAR <文件名>：读回并按记录的变量名/类型/尺寸恢复 ----
-    if (name == QLatin1String("LOADVAR")) {
+    if (line.instructionToken.prefix == InstructionPrefix::Load) {
         if (ops.isEmpty()) return true;
         const QString fileName = evalString(ops.first());
         if (fileName.isEmpty()) return true;

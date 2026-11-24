@@ -4,7 +4,6 @@
  */
 #pragma once
 
-#include "ast/word.h"
 #include "ExtensionApi/extension_api.h"
 
 #include <stdexcept>
@@ -14,7 +13,7 @@ inline void registerSkMethodExtensions(emuera::extension::Registrar& registrar)
     using namespace emuera::extension;
 
     // The dispatcher also accepts this expression as a command and writes RESULTF.
-    registrar.registerExpression(TypedWordToken{QLatin1String("GETMETH"), OperandType::Float}.spelling(), ValueType::Float, 1, -1,
+    registrar.registerExpression(typedSpelling(QStringLiteral("GETMETH"), ValueType::Float), ValueType::Float, 1, -1,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             if (call.arguments.isEmpty() || call.arguments.front().value.typeId() != QMetaType::QString)
                 throw std::runtime_error("GETMETHF requires a string method name");

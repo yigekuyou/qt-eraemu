@@ -44,7 +44,7 @@ class ExtensionAstAdapter {
 public:
     // 扩展语句名：解析期不再报「未识别的指令」
     void declareStatement(const QString& name);
-    bool declareCompound(emuera::extension::CompoundHead head);
+    bool declareCompound(emuera::extension::CompoundHead head, bool engineOwned = false);
 
     // 「不解析实参」的声明型语句（VARI/VARS）：整行剩余文本 = 一个不透明操作数
     void declareOpaque(const QString& name);

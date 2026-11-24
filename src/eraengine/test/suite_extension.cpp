@@ -192,8 +192,23 @@ int run_extension_registry(int argc, char* argv[]) {
 
     {
         using namespace emuera::extension;
+        check(AstBuilder::tokenizeInstruction(u"TRYCALLSTR").keyword == InstructionKeyword::Other
+                  && AstBuilder::tokenizeInstruction(u"ARRAYMSORTEX").keyword == InstructionKeyword::Other,
+              "扩展词头在安装前不可用");
         ExtHost host(true);
         ExtensionApiRegistrar registrar(host.registry, host.ctx);
+        const CompoundHead stringTarget{"CALL", "TRY", "STR"};
+        const auto strLine = AstBuilder::build(QStringLiteral("TRYCALLSTR \"TARGET\""), {}, parseExpr);
+        check(AstBuilder::extensionCompound(stringTarget.spelling()) == stringTarget
+                  && strLine.runnerInstruction == RunnerInstruction::StringCall
+                  && !host.registry.isStub(strLine.functionName)
+                  && !registrar.registerCompoundStub(stringTarget)
+                  && !registrar.registerEngineCompound({"CALLSTR", "TRY", ""})
+                  && !registrar.registerEngineCompound({"VAR", "SAVE", ""}),
+              "SK 字符串目标按规范词缀启用，由 runner 执行");
+        check(AstBuilder::extensionCompound("SETSOUNDVOLUME") == CompoundHead{"SOUND", "SET", "VOLUME"}
+                  && host.registry.findStatement("SETSOUNDVOLUME"),
+              "EE 音量命令通过复合声明登记实现");
         const CompoundHead compound{QStringLiteral("OP"), QStringLiteral("TEST_"), QStringLiteral("_S")};
         int calls = 0;
         check(registrar.registerCompoundStatement({"op", "test_", "_s"},
@@ -1642,6 +1657,14 @@ static bool compoundFamilyTokens() {
         {u"COLUMNPRINTW", Key::Column, Prefix::Column, Suffix::WaitInput},
         {u"TOOLTIP_SETFONTSIZE", Key::Tooltip, Prefix::Tooltip},
         {u"DT_COLUMN_OPTIONS", Key::DataTable, Prefix::DataTable},
+        {u"SAVEDATA", Key::Data, Prefix::Save}, {u"LOADDATA", Key::Data, Prefix::Load},
+        {u"SAVEGAME", Key::Game, Prefix::Save}, {u"LOADGAME", Key::Game, Prefix::Load},
+        {u"SAVEGLOBAL", Key::Global, Prefix::Save}, {u"LOADGLOBAL", Key::Global, Prefix::Load},
+        {u"RESETGLOBAL", Key::Global, Prefix::Reset},
+        {u"SAVEVAR", Key::Var, Prefix::Save}, {u"LOADVAR", Key::Var, Prefix::Load},
+        {u"SAVECHARA", Key::Chara, Prefix::Save}, {u"LOADCHARA", Key::Chara, Prefix::Load},
+        {u"ARRAYCOPY", Key::Array, Prefix::Array}, {u"ARRAYMSORT", Key::Array, Prefix::Array},
+        {u"ARRAYMSORTEX", Key::Array, Prefix::Array, Suffix::Ex},
     };
     for (const auto& example : examples) {
         const auto token = AstBuilder::tokenizeInstruction(QStringView(example.name));
@@ -1655,7 +1678,10 @@ static bool compoundFamilyTokens() {
     for (const auto& [name, op] : {std::pair{u"TRYCALL", Op::TRYCALL}, {u"TRYCCALL", Op::TRYCCALL},
             {u"TRYCALLFORMF", Op::TRYCALLFORMF}, {u"FORCEWAIT", Op::FORCEWAIT},
             {u"FORCE_BEGIN", Op::FORCE_BEGIN}, {u"FORCE_QUIT_AND_RESTART", Op::FORCE_QUIT_AND_RESTART},
-            {u"STOPCALLTRAIN", Op::STOPCALLTRAIN}, {u"ENDIF", Op::EndIf}}) {
+            {u"STOPCALLTRAIN", Op::STOPCALLTRAIN}, {u"ENDIF", Op::EndIf},
+            {u"LOADDATA", Op::LOADDATA}, {u"SAVEGAME", Op::SAVEGAME}, {u"LOADGAME", Op::LOADGAME},
+            {u"ARRAYCOPY", Op::ARRAYCOPY}, {u"ARRAYSHIFT", Op::ARRAYSHIFT},
+            {u"ARRAYREMOVE", Op::ARRAYREMOVE}, {u"ARRAYSORT", Op::ARRAYSORT}, {u"ARRAYMSORTEX", Op::Other}}) {
         if (classifyRunnerInstruction(QString::fromUtf16(name), AstBuilder::tokenizeInstruction(QStringView(name))) != op) {
             qCritical() << "[FAIL] compound control command" << QStringView(name);
             return false;
@@ -1664,7 +1690,8 @@ static bool compoundFamilyTokens() {
     for (const QString& name : QStringList{"TRYCALLSHARP", "TRYCCALLF", "CALLLIST", "GOTOEVENT", "JUMPF",
              "DEBUGWAIT", "FORCEWAITW", "FORCEQUIT", "ENDIFF", "CALLNF", "INPUTNF", "PRINTWK", "PRINTKD",
              "PRINTSLCK", "PRINT_RECTW", "HTML_TAGSPLITC", "CUSTOMDRAWLINEFORM", "BREAKBUTTONL", "EXISTBGM",
-             "STOPCALLTRAINVOLUME", "RESETCOLORBYNAME", "COLUMNRESIZEW"}) {
+             "STOPCALLTRAINVOLUME", "RESETCOLORBYNAME", "COLUMNRESIZEW", "SAVENOSL", "LOADNOS",
+             "SAVEGAMEEX", "RESETGAME", "ARRAYCOPYEX", "ARRAYSORTEX", "ARRAYEXMSORT"}) {
         if (AstBuilder::tokenizeInstruction(name).keyword != Key::Other || AstBuilder::isKnownInstructionName(name)) {
             qCritical() << "[FAIL] illegal affix combination accepted" << name;
             return false;
@@ -1682,6 +1709,20 @@ static bool compoundFamilyTokens() {
     if (ifLine.instructionToken.keyword != Key::Bare || ifLine.runnerInstruction != Op::If
         || !ifLine.condition || !ifLine.assignOperator.isEmpty()) {
         qCritical() << "[FAIL] IF command classification";
+        return false;
+    }
+    const auto resolve = extension_registry::parseExpr;
+    const auto saveSlot = AstBuilder::build(QStringLiteral("SAVEDATA 1, \"slot\""), {}, resolve);
+    const auto loadSlot = AstBuilder::build(QStringLiteral("LOADDATA 1 + 2"), {}, resolve);
+    if (!saveSlot.argument.typeOk || saveSlot.argument.kind != ArgKind::SaveData
+        || !loadSlot.argument.typeOk || loadSlot.argument.kind != ArgKind::IntExpression
+        || AstBuilder::build(QStringLiteral("LOADDATA"), {}, resolve).argument.typeOk
+        || AstBuilder::build(QStringLiteral("LOADGLOBAL 1"), {}, resolve).argument.typeOk
+        || AstBuilder::build(QStringLiteral("RESETGLOBAL 1"), {}, resolve).argument.typeOk
+        || !AstBuilder::build(QStringLiteral("SAVECHARA \"slot\", \"summary\""), {}, resolve).isFunctionCall
+        || !AstBuilder::build(QStringLiteral("LOADCHARA \"slot\""), {}, resolve).isFunctionCall
+        || !AstBuilder::build(QStringLiteral("ARRAYMSORTEX LOCAL, LOCALS"), {}, resolve).isFunctionCall) {
+        qCritical() << "[FAIL] save/load and array argument shape";
         return false;
     }
     const auto resize = AstBuilder::tokenizeInstruction(u"COLUMNRESIZE");

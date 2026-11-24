@@ -21,20 +21,14 @@
 
 #include "ExtensionApi/extension_api.h"
 
-class ExtensionAstAdapter;   // 前置声明（解析期声明注入）
-
 // ---------------------------------------------------------------------------
 // EE 扩展（单独一个头文件 = 扩展函数）
 //
 // **只在 ExtensionCatalog 里被装入**（extension_catalog.cpp）—— 引擎/解析层
 // 看不到本头文件；EE 名单只存在于本模块与目录装配点两处。
 //
-// 实现全部在 ee_extension.h/cpp，只调三个窄接口：
-//   · ext.reg / ext.reg(name, 实现) / ext.regExpr(...) —— 函数表（名字+实现）
-//   · ast.declareVariable / declareNameTable / widenCoreArgs —— 解析期声明
-//   · ctx.xxx —— 运行期能力（存储 / 内省 / 宿主 / 音频），**只读**
-// 复杂度（fail-fast / first-wins / 留痕跳过桩 / 声明注入）由那三个组件各自承担；
-// 扩展侧不再持有注册表，因此运行期**不可能**再登记新名字。
+// 实现通过公开 Registrar 登记词头与实现，通过 Runtime 访问宿主能力。
+// ExtensionCatalog 为 EE 装配系统变量、名表与核心函数兼容声明。
 //
 // 名单（test/data/emuera_ee_cmds.txt 已转移到扩展）：
 //   · EE 存档系：CHKVARDATA / CHKGLOBALDATA / FIND_VARDATA —— **真实现**
@@ -66,5 +60,4 @@ class ExtensionAstAdapter;   // 前置声明（解析期声明注入）
 
 // EE 扩展登记入口（定义在 ee_extension.cpp；只由 ExtensionCatalog::install 调用）
 void registerEeExtensions(emuera::extension::Registrar& registrar,
-                          emuera::extension::Runtime& runtime,
-                          ExtensionAstAdapter& ast);
+                          emuera::extension::Runtime& runtime);

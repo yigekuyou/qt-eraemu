@@ -90,8 +90,6 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"SET",          ArgKind::VarSet,        1,  4},
     {"VARSET",       ArgKind::VarSet,        1,  -1},   // 值可省略
     {"VARSIZE",      ArgKind::Var,           1,   1},
-    {"ARRAYCOPY",    ArgKind::ArrayControl,  2,  2},
-    {"ARRAYSORT",    ArgKind::ArrayControl,  1,  -1},
     {"SWAP",         ArgKind::Swap,          2,  2},
     {"++",           ArgKind::Var,           1,  1},
     {"--",           ArgKind::Var,           1,  1},
@@ -121,13 +119,6 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"BARL",         ArgKind::Bar,           3,  3},
     {"POWER",        ArgKind::Power,         3,  3},
     {"SORTCHARA",    ArgKind::SortChara,     0,  2},
-    {"ARRAYSHIFT",   ArgKind::ArrayControl,  2,  -1},
-    {"ARRAYREMOVE",  ArgKind::ArrayControl,  1,  -1},
-    {"SAVEDATA",     ArgKind::SaveData,      2,  -1},
-    {"SAVEGAME",     ArgKind::SaveData,      0,  -1},
-    {"LOADGAME",     ArgKind::SaveData,      0,  -1},
-    {"SAVEVAR",      ArgKind::SaveData,      2,  -1},   // <变量>…,<文件名>（EE）/ <文件名>,<文字列>,<变量>…（C# 原型）
-    {"LOADVAR",      ArgKind::SaveData,      1,  -1},
     // SAVENOS / PRINTCPERLINE：语句形式是 SP_GETINT「<数值变量>」——
     // 把配置值**写进**该变量（C# Process.ScriptProc.cs 的 SpGetIntArgument.VarToken.SetValue），
     // 与 0 参式中函数 SAVENOS() / PRINTCPERLINE() 不同形，故按变量槽指令登记。
@@ -187,8 +178,6 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"ASSERT",       ArgKind::IntExpression, 1,  1},
     {"DOTRAIN",      ArgKind::IntExpression, 1,  1},
     {"RESTART",      ArgKind::Void,          0,  0},
-    {"RESETDATA",    ArgKind::Void,          0,  0},
-    {"RESETGLOBAL",  ArgKind::Void,          0,  0},
     {"OUTPUTLOG",    ArgKind::Void,          0,  0},   // 命令形式；式中函数形式另有 1..2
     {"UPCHECK",      ArgKind::Void,          0,  0},
     // 事件：C# STR（裸记号）——eraTW 实际写法是 `CALLEVENT 事件名`（无引号），

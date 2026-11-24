@@ -96,6 +96,10 @@ public:
         return true;
     }
 
+    bool regEngineCompound(emuera::extension::CompoundHead head) {
+        return !failFastChecked(head.spelling()).isEmpty() && m_ast.declareCompound(std::move(head), true);
+    }
+
     // ③ 登记「声明型」语句（VARI/VARS）：名字算已知指令，但实参**不切分、
     //    不归约**（整行剩余 = 一个不透明操作数）。对齐 C# LogicalLineParser
     //    的 VARI/VARS 专用分支；真正的实参由 EraParseTable 按行文本重建。

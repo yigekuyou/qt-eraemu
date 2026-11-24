@@ -220,12 +220,13 @@ constexpr std::u16string_view prefixSpellings[] = {
     u"", u"DEBUG", u"TRY", u"TRYC", u"FORCE", u"SET", u"RESET", u"CLEAR", u"INVERT",
     u"PLAY", u"STOP", u"EXIST", u"ADD", u"DEL", u"COPY", u"SWAP", u"PICKUP", u"SORT",
     u"END", u"HTML_", u"TOOLTIP_", u"PRINT_", u"COLUMN", u"CUSTOM", u"REMOVE", u"DT_",
+    u"SAVE", u"LOAD", u"ARRAY",
 };
 static_assert(std::size(prefixSpellings) == static_cast<size_t>(Prefix::Count));
 
 enum class Tail {
     None, NF, Single, Plain, Form, S, V, C, LC, K, D, N, L, W,
-    F, Str, Event, U, Size, List, Sharp, ByName, Volume, Count,
+    F, Str, Event, U, Size, List, Sharp, ByName, Volume, Ex, Count,
 };
 struct SuffixRule {
     std::u16string_view spelling;
@@ -241,7 +242,7 @@ constexpr SuffixRule suffixRules[] = {
     {u"W", Suffix::Newline, Suffix::WaitInput}, {u"F", Suffix::Method},
     {u"STR", Suffix::StringTarget}, {u"EVENT", Suffix::Event}, {u"U", Suffix::Unicode},
     {instructionSizeSuffix, Suffix::Size}, {u"LIST", Suffix::List}, {u"SHARP", Suffix::Sharp},
-    {u"BYNAME", Suffix::ByName}, {u"VOLUME", Suffix::Volume},
+    {u"BYNAME", Suffix::ByName}, {u"VOLUME", Suffix::Volume}, {u"EX", Suffix::Ex},
 };
 static_assert(std::size(suffixRules) == static_cast<size_t>(Tail::Count));
 
@@ -276,8 +277,10 @@ bool reservesCommandName(InstructionToken token) {
         return false;
     case Key::Audio: return token.prefix != Prefix::Exist;
     case Key::Color: return token.prefix != Prefix::Reset || token.mode<ColorKind>() != ColorKind::Background;
+    case Key::Array: return token.mode<ArrayKind>() != ArrayKind::MultiSort;
     case Key::Chara:
-        return token.prefix != Prefix::Copy && token.prefix != Prefix::Swap && token.prefix != Prefix::Pickup
+        return token.prefix != Prefix::Save && token.prefix != Prefix::Load
+            && token.prefix != Prefix::Copy && token.prefix != Prefix::Swap && token.prefix != Prefix::Pickup
             && token.mode<CharaKind>() != CharaKind::Copy;
     case Key::TextBox: return token.prefix == Prefix::Clear;
     case Key::StrLen: return token.has(Suffix::Form);
@@ -430,6 +433,16 @@ const auto& instructionHeads() {
         add(Key::DataTable, u"COLUMN_OPTIONS", Prefix::DataTable, 0);
         add(Key::Data, u"DATA", Prefix::Reset, 0);
         add(Key::Global, u"GLOBAL", Prefix::Reset, 0);
+        for (const auto& [base, key] : {std::pair{u"DATA", Key::Data}, {u"GAME", Key::Game},
+                                        {u"GLOBAL", Key::Global}, {u"VAR", Key::Var}, {u"CHARA", Key::Chara}}) {
+            add(key, base, Prefix::Save, 0);
+            add(key, base, Prefix::Load, 0);
+        }
+        for (const auto& [base, mode] : {std::pair{u"COPY", ArrayKind::Copy}, {u"SHIFT", ArrayKind::Shift},
+                                         {u"REMOVE", ArrayKind::Remove}, {u"SORT", ArrayKind::Sort},
+                                         {u"MSORT", ArrayKind::MultiSort}})
+            add(Key::Array, base, Prefix::Array, mode);
+        add(Key::Array, u"MSORT", Prefix::Array, ArrayKind::MultiSort, {Tail::Ex});
         add(Key::Stain, u"_STAIN", Prefix::Reset, 0);
         for (const auto prefix : {Prefix::Add, Prefix::Del, Prefix::Copy, Prefix::Swap, Prefix::Pickup, Prefix::Sort})
             add(Key::Chara, u"CHARA", prefix, CharaKind::Normal);
@@ -466,13 +479,13 @@ const auto& instructionHeads() {
         // END is a valid variable name in ERB.
         constexpr std::u16string_view extraCommands[] = {
             u"FORM", u"CHKFONT", u"SETCOLOR", u"RESETCOLOR", u"ALIGNMENT", u"REDRAW",
-            u"NEWLINE", u"DOUBLEPRINT", u"HTML_TAGSPLIT", u"PRINT_IMG", u"RESETDATA", u"LOADGLOBAL",
-            u"SAVEGLOBAL", u"DATALIST", u"ENDLIST", u"DATA", u"ENDDATA", u"SKIPDISP",
+            u"NEWLINE", u"DOUBLEPRINT", u"HTML_TAGSPLIT", u"PRINT_IMG", u"RESETDATA",
+            u"DATALIST", u"ENDLIST", u"DATA", u"ENDDATA", u"SKIPDISP",
             u"REUSELASTLINE", u"TIMES", u"BAR", u"BARL", u"POWER", u"SORTCHARA",
             u"VARSET", u"CVARSET", u"ADDCHARA", u"DELCHARA", u"ADDCHARAALL", u"SPLIT",
-            u"NOSKIP", u"ENDNOSKIP", u"CLEARTEXTBOX", u"OUTPUTLOG", u"PRINT_SPACE", u"RESETGLOBAL",
+            u"NOSKIP", u"ENDNOSKIP", u"CLEARTEXTBOX", u"OUTPUTLOG", u"PRINT_SPACE",
             u"DELALLCHARA", u"ADDSPCHARA", u"ADDDEFCHARA", u"ADDVOIDCHARA", u"UPCHECK", u"CUPCHECK",
-            u"FORCEKANA", u"SAVEDATA", u"DELDATA", u"SETBGCOLORBYNAME", u"TRYLIST",
+            u"FORCEKANA", u"DELDATA", u"SETBGCOLORBYNAME", u"TRYLIST",
         };
         for (const auto name : extraCommands) addStandalone(name);
         return map;
@@ -494,7 +507,8 @@ InstructionToken AstBuilder::tokenizeInstruction(QStringView name, bool& knownCo
     if (exact != heads.end()) {
         const auto& [token, command] = exact->second;
         // These families gain their statement ownership from extension registration.
-        if (token.keyword == Key::Column || token.has(Suffix::StringTarget)) {
+        if (token.keyword == Key::Column || token.has(Suffix::StringTarget)
+            || (token.keyword == Key::Array && token.has(Suffix::Ex))) {
             knownCommand = s_extensionStatements.contains(name);
             return knownCommand ? token : InstructionToken{};
         }
@@ -511,7 +525,7 @@ InstructionToken AstBuilder::tokenizeInstruction(QStringView name, bool& knownCo
     return {};
 }
 
-bool AstBuilder::registerExtensionCompound(emuera::extension::CompoundHead head) {
+bool AstBuilder::registerExtensionCompound(emuera::extension::CompoundHead head, bool engineOwned) {
     head.base = head.base.toUpper();
     head.prefix = head.prefix.toUpper();
     head.suffix = head.suffix.toUpper();
@@ -524,9 +538,22 @@ bool AstBuilder::registerExtensionCompound(emuera::extension::CompoundHead head)
         return false;
     const QString name = head.spelling();
     if (name.front().isDigit()) return false;
+    const auto& heads = instructionHeads();
+    const auto exact = heads.find(std::u16string_view(QStringView(name).utf16(), name.size()));
+    const InstructionToken token = exact == heads.end() ? InstructionToken{} : exact->second.token;
+    const bool engineSyntax = token.has(Suffix::StringTarget);
+    if (engineOwned != engineSyntax || (token.keyword == Key::Array && token.has(Suffix::Ex))) return false;
+    const bool extensionAudio = token.keyword == Key::Audio && token.prefix != Prefix::Exist;
+    if (engineSyntax || extensionAudio || token.keyword == Key::Column) {
+        const auto prefix = prefixSpellings[static_cast<size_t>(token.prefix)];
+        const auto suffix = engineSyntax ? u"STR" : token.has(Suffix::Volume) ? u"VOLUME"
+            : token.has(Suffix::WaitInput) ? u"W" : token.has(Suffix::Newline) ? u"L" : u"";
+        if (head.prefix != QStringView(prefix.data(), prefix.size()) || head.suffix != QStringView(suffix))
+            return false;
+    }
     if (const auto it = s_extensionStatements.constFind(name); it != s_extensionStatements.cend())
         return *it == head;
-    if (isKnownInstructionName(name) || isBuiltinFunction(name.toStdString())) return false;
+    if (!extensionAudio && (isKnownInstructionName(name) || isBuiltinFunction(name.toStdString()))) return false;
     s_extensionStatements.insert(name, std::move(head));
     return true;
 }
@@ -1675,7 +1702,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
 
     // ARRAYCOPY 两个参数都是完整字符串表达式。FORM 名字可能含有空格，
     // 因而不能像通用 Raw 参数那样再按空白切分。
-    if (line.functionName == QLatin1String("ARRAYCOPY")) {
+    if (headToken.keyword == Key::Array && headToken.mode<ArrayKind>() == ArrayKind::Copy) {
         for (const QString& item : splitTopLevelComma(remainder)) {
             const QString text = item.trimmed();
             if (text.isEmpty()) continue;

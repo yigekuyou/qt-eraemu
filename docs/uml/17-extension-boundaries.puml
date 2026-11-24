@@ -159,6 +159,10 @@ note right of Directory
   CompoundHead (prefix + base + suffix). Compound registration accepts
   one explicit spelling. Empty prefix/suffix denote absent affixes.
   Dispatch provides its parts in Call.head.
+  EE registers audio callbacks and COLUMN stubs by CompoundHead.
+  SK registers CALL/JUMP + STR via Registrar::registerEngineCompound.
+  ScriptRunner executes these control transfers. The catalog installs
+  system-variable, CSV, and compatibility declarations on the host side.
 end note
 
 note right of SqlProvider

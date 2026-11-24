@@ -26,6 +26,12 @@ enum class ValueType : quint8 { Unknown, Int, Float, Str };
     return type == ValueType::Str ? QChar(u'S') : type == ValueType::Float ? QChar(u'F') : QChar();
 }
 
+[[nodiscard]] inline QString typedSpelling(QString base, ValueType type) {
+    const QChar suffix = typeSuffix(type);
+    if (!suffix.isNull()) base += suffix;
+    return base;
+}
+
 // One explicit combination. Prefix and suffix may be empty. The registrar
 // normalizes case and accepts only identifier characters in each part.
 struct CompoundHead {

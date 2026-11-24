@@ -67,12 +67,13 @@ enum class InstructionKeyword : InstructionTokenWord {
     PrintStatus, PrintGraphic, Color, Audio, BgImage, Button, Column, Chara,
     Global, Stain, Line, TextBox, Memory, Quit, Kana, BlockEnd, DataTable,
     Bare, // Exact standalone command. LogicalLine::functionName identifies it.
+    Game, Array,
     Count,
 };
 enum class InstructionPrefix : InstructionTokenWord {
     None, Debug, Try, TryCatch, Force, Set, Reset, Clear, Invert, Play, Stop, Exist,
     Add, Del, Copy, Swap, Pickup, Sort, End, Html, Tooltip, Print, Column, Custom,
-    Remove, DataTable, Count,
+    Remove, DataTable, Save, Load, Array, Count,
 };
 enum class InstructionSuffix : quint32 {
     None = 0,
@@ -83,7 +84,7 @@ enum class InstructionSuffix : quint32 {
     // These suffixes occupy a single choice in the 32-bit layout.
     Method = 1 << 13, StringTarget = 1 << 14, Event = 1 << 15,
     Unicode = 1 << 16, Size = 1 << 17, List = 1 << 18, Sharp = 1 << 19,
-    ByName = 1 << 20, Volume = 1 << 21,
+    ByName = 1 << 20, Volume = 1 << 21, Ex = 1 << 22,
 };
 inline constexpr char16_t instructionSizeSuffix[] = u"SIZE";
 
@@ -99,6 +100,7 @@ enum class ColorKind { Foreground, Background };
 enum class AudioKind { Bgm, Sound };
 enum class ColumnKind { BgColor, Clear, Color, Create, Direction, Move, Resize, Wait, Print };
 enum class CharaKind { Normal, Copy, Default, Special, Void, All };
+enum class ArrayKind { Copy, Shift, Remove, Sort, MultiSort };
 enum class QuitKind { Normal, Restart };
 enum class ButtonKind { Break };
 enum class BlockEndKind { If, Select, Catch, Func, Data, List, NoSkip };
@@ -116,6 +118,7 @@ struct InstructionToken {
     constexpr InstructionToken()
         : keyword(InstructionKeyword::Other), prefix(InstructionPrefix::None), suffixes(static_cast<InstructionTokenWord>(InstructionSuffix::None)), variant(0) {}
 
+    bool operator==(const InstructionToken&) const = default;
     template<class T> T mode() const { return static_cast<T>(variant); }
     bool isBlockEnd(BlockEndKind end) const { return keyword == InstructionKeyword::BlockEnd && mode<BlockEndKind>() == end; }
     bool isDataConsumer() const {
@@ -150,7 +153,7 @@ struct InstructionToken {
 private:
     static constexpr unsigned independentBits = 13;
     static constexpr quint32 independentFlags = (1u << independentBits) - 1;
-    static_assert(std::countr_zero(static_cast<quint32>(InstructionSuffix::Volume)) - independentBits + 1 < 16);
+    static_assert(std::countr_zero(static_cast<quint32>(InstructionSuffix::Ex)) - independentBits + 1 < 16);
     static constexpr unsigned suffixChoice(quint32 flag) {
         return std::countr_zero(flag) - independentBits + 1;
     }
@@ -174,12 +177,9 @@ struct TypedWordToken {
     OperandType type;
 
     [[nodiscard]] QString spelling() const {
-        QString name = base.toString();
         using emuera::extension::ValueType;
-        const auto suffix = emuera::extension::typeSuffix(type == OperandType::Float ? ValueType::Float
-                                                : type == OperandType::Str ? ValueType::Str : ValueType::Int);
-        if (!suffix.isNull()) name += suffix;
-        return name;
+        return emuera::extension::typedSpelling(base.toString(), type == OperandType::Float ? ValueType::Float
+                                              : type == OperandType::Str ? ValueType::Str : ValueType::Int);
     }
 };
 

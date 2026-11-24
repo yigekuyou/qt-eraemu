@@ -93,7 +93,7 @@ public:
             s_extensionStatements.insert(upperName, std::nullopt);
     }
 
-    static bool registerExtensionCompound(emuera::extension::CompoundHead head);
+    static bool registerExtensionCompound(emuera::extension::CompoundHead head, bool engineOwned);
     static std::optional<emuera::extension::CompoundHead> extensionCompound(const QString& upperName);
 
     // ExtensionRegistry::regOpaque() 登记的「不解析实参」语句（VARI/VARS 这类

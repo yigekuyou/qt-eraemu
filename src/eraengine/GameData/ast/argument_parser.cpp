@@ -61,6 +61,37 @@ std::optional<InstructionShape> compoundInstructionShape(InstructionToken token)
     using Key = InstructionKeyword;
     using Suffix = InstructionSuffix;
     using Shape = InstructionShape;
+    using Prefix = InstructionPrefix;
+    struct Entry { InstructionToken token; Shape shape; };
+    constexpr auto head = [](Key key, Prefix prefix, unsigned variant = 0) {
+        InstructionToken value;
+        value.keyword = key;
+        value.prefix = prefix;
+        value.variant = variant;
+        return value;
+    };
+    static constexpr Entry saveLoadAndArray[] = {
+        {head(Key::Data, Prefix::Save), {ArgKind::SaveData, 2, -1}},
+        {head(Key::Data, Prefix::Load), {ArgKind::IntExpression, 1, 1}},
+        {head(Key::Data, Prefix::Reset), {ArgKind::Void, 0, 0}},
+        {head(Key::Game, Prefix::Save), {ArgKind::Void, 0, 0}},
+        {head(Key::Game, Prefix::Load), {ArgKind::Void, 0, 0}},
+        {head(Key::Global, Prefix::Save), {ArgKind::Void, 0, 0}},
+        {head(Key::Global, Prefix::Load), {ArgKind::Void, 0, 0}},
+        {head(Key::Global, Prefix::Reset), {ArgKind::Void, 0, 0}},
+        // SAVEVAR accepts both the C# and EE argument orders.
+        {head(Key::Var, Prefix::Save), {ArgKind::SaveData, 2, -1}},
+        {head(Key::Var, Prefix::Load), {ArgKind::SaveData, 1, -1}},
+        {head(Key::Array, Prefix::Array, unsigned(ArrayKind::Copy)), {ArgKind::ArrayControl, 2, 2}},
+        {head(Key::Array, Prefix::Array, unsigned(ArrayKind::Shift)), {ArgKind::ArrayControl, 2, -1}},
+        {head(Key::Array, Prefix::Array, unsigned(ArrayKind::Remove)), {ArgKind::ArrayControl, 1, -1}},
+        {head(Key::Array, Prefix::Array, unsigned(ArrayKind::Sort)), {ArgKind::ArrayControl, 1, -1}},
+    };
+    if (token.prefix == Prefix::Save || token.prefix == Prefix::Load || token.prefix == Prefix::Reset
+        || token.prefix == Prefix::Array) {
+        for (const auto& entry : saveLoadAndArray)
+            if (entry.token == token) return entry.shape;
+    }
     if (token.isCallList()) return Shape{ArgKind::Void, 0, 0};
     switch (token.keyword) {
     case Key::Call: case Key::Jump:
@@ -331,7 +362,7 @@ void ArgumentParser::build(LogicalLine& line) {
         }
     }
 
-    if (upper == "ARRAYCOPY") {
+    if (token.keyword == InstructionKeyword::Array && token.mode<ArrayKind>() == ArrayKind::Copy) {
         for (const auto& operand : ops) {
             if (!operand.ast || operand.ast->valueType() != OperandType::Str) {
                 arg.typeOk = false;

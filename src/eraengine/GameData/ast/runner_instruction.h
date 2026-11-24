@@ -129,13 +129,6 @@ inline constexpr auto kBareRunnerInstructions = std::to_array<BareRunnerEntry>({
     {u"CONTINUE", RunnerInstruction::CONTINUE},
     {u"SWAP", RunnerInstruction::SWAP},
     {u"SWAPVAR", RunnerInstruction::SWAPVAR},
-    {u"ARRAYCOPY", RunnerInstruction::ARRAYCOPY},
-    {u"ARRAYSHIFT", RunnerInstruction::ARRAYSHIFT},
-    {u"ARRAYREMOVE", RunnerInstruction::ARRAYREMOVE},
-    {u"ARRAYSORT", RunnerInstruction::ARRAYSORT},
-    {u"LOADDATA", RunnerInstruction::LOADDATA},
-    {u"SAVEGAME", RunnerInstruction::SAVEGAME},
-    {u"LOADGAME", RunnerInstruction::LOADGAME},
     {u"IF", RunnerInstruction::If},
     {u"ELSEIF", RunnerInstruction::ElseIf},
     {u"ELSE", RunnerInstruction::Else},
@@ -180,6 +173,20 @@ inline constexpr auto kBareRunnerInstructions = std::to_array<BareRunnerEntry>({
         if (trying) return form ? Op::TRYGOTOFORM : Op::TRYGOTO;
         return form ? Op::GOTOFORM : Op::GOTO;
     case Key::Func: return Op::FUNC;
+    case Key::Data:
+        if (token.prefix == InstructionPrefix::Load) return Op::LOADDATA;
+        break;
+    case Key::Game:
+        return token.prefix == InstructionPrefix::Save ? Op::SAVEGAME : Op::LOADGAME;
+    case Key::Array:
+        switch (token.mode<ArrayKind>()) {
+        case ArrayKind::Copy: return Op::ARRAYCOPY;
+        case ArrayKind::Shift: return Op::ARRAYSHIFT;
+        case ArrayKind::Remove: return Op::ARRAYREMOVE;
+        case ArrayKind::Sort: return Op::ARRAYSORT;
+        case ArrayKind::MultiSort: return Op::Other;
+        }
+        break;
     case Key::Return:
         if (form) return Op::RETURNFORM;
         return token.has(Suffix::Method) ? Op::RETURNF : Op::RETURN;

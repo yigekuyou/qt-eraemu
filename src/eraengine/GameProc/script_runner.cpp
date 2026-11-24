@@ -1686,7 +1686,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
                    == OperandType::Str;
         };
 
-        if (name == QLatin1String("ARRAYREMOVE")) {
+        if (line.runnerInstruction == RunnerInstruction::ARRAYREMOVE) {
             // ARRAYREMOVE var, start, num：左移 num 个元素，尾部补 0/""（长度不变）。
             // eraTW 私家改造版 v39：num <= 0 时从 start 删到末尾。
             if (ops.isEmpty()) return ExecState::Continue;
@@ -1711,7 +1711,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             }
             return ExecState::Continue;
         }
-        if (name == QLatin1String("ARRAYSHIFT")) {
+        if (line.runnerInstruction == RunnerInstruction::ARRAYSHIFT) {
             // ARRAYSHIFT var, shift, def[, start, num]：区间内元素平移，空出的格子填 def
             if (ops.isEmpty()) return ExecState::Continue;
             const QString var = ops.first().raw.trimmed();
@@ -1759,7 +1759,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             }
             return ExecState::Continue;
         }
-        if (name == QLatin1String("ARRAYSORT")) {
+        if (line.runnerInstruction == RunnerInstruction::ARRAYSORT) {
             // ARRAYSORT var[, FORWARD|BACK[, start[, num]]]
             if (ops.isEmpty()) return ExecState::Continue;
             const QString var = ops.first().raw.trimmed();
@@ -2341,7 +2341,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         }
         advance();
         if (m_machine) {
-            m_machine->requestSaveLoad(name == QLatin1String("SAVEGAME"));
+            m_machine->requestSaveLoad(line.runnerInstruction == RunnerInstruction::SAVEGAME);
             // 对齐 C# SaveLoadData：进程状态切换后由**系统层**接管（存/读档画面）。
             // 脚本不能继续跑当前函数的剩余部分 —— 否则（eraTW 标题「[1] 存檔再開」）
             // 标题循环回到 INPUT 再挂起一次，用户再次输入时又执行 LOADGAME，

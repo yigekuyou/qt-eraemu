@@ -11,6 +11,7 @@
 #include <QVariant>
 #include <functional>
 #include <optional>
+#include <utility>
 
 #include "ast_token.h"
 
@@ -258,6 +259,10 @@ public:
     virtual void registerSaveCodec(SaveCodec codec) = 0;
     virtual bool registerCompoundStatement(CompoundHead head, Statement implementation) = 0;
     virtual bool registerCompoundStub(CompoundHead head) = 0;
+    // Enable an engine-handled compound spelling without installing a callback or stub.
+    bool registerEngineCompound(CompoundHead head) {
+        return registerCompoundStatement(std::move(head), {});
+    }
 };
 
 using InstallFunction = void (*)(Registrar&, Runtime&);

@@ -307,9 +307,12 @@ int run_extension_registry(int argc, char* argv[]) {
         ext.reg(QStringLiteral("OVL1"));
         ext.reg(QStringLiteral("OVL2"),
                 [](const LogicalLine&, const QList<Operand>&) { return true; });
-        check(AstBuilder::isKnownInstructionName(QStringLiteral("OVL1"))
-                  && AstBuilder::isKnownInstructionName(QStringLiteral("OVL2")),
-              "reg(name) 与 reg(name, fn) 两个重载都能登记");
+        for (const QString& name : QStringList{"OVL1", "OVL2"}) {
+            const auto token = AstBuilder::tokenizeInstruction(name);
+            check(AstBuilder::isKnownInstructionName(name) && token.keyword == InstructionKeyword::Bare
+                      && token.prefix == InstructionPrefix::None && token.has(InstructionSuffix::None),
+                  name + " 登记为无词缀的裸命令");
+        }
         host.ast.declareFormArg(QStringLiteral("OVLFORM"));
         check(AstBuilder::isFormArgFunction("OVLFORM"), "declareFormArg 插入 AST（isFormArgFunction）");
     }
@@ -1643,7 +1646,7 @@ static bool compoundFamilyTokens() {
     for (const auto& example : examples) {
         const auto token = AstBuilder::tokenizeInstruction(QStringView(example.name));
         if (token.keyword != example.key || token.prefix != example.prefix
-            || (example.suffix != Suffix::None && !token.has(example.suffix))) {
+            || !token.has(example.suffix) || token.has(Suffix::None) != (example.suffix == Suffix::None)) {
             qCritical() << "[FAIL] compound family of" << QStringView(example.name);
             return false;
         }
@@ -1667,15 +1670,29 @@ static bool compoundFamilyTokens() {
             return false;
         }
     }
+    for (const QString& name : QStringList{"IF", "ELSEIF", "SKIPLOG", "NEWLINE", "BARL", "TIMES", "SAVENOS"}) {
+        const auto token = AstBuilder::tokenizeInstruction(name);
+        if (token.keyword != Key::Bare || token.prefix != Prefix::None || !token.has(Suffix::None)
+            || !AstBuilder::isKnownInstructionName(name)) {
+            qCritical() << "[FAIL] standalone command token" << name;
+            return false;
+        }
+    }
+    const auto ifLine = AstBuilder::build(QStringLiteral("if LOCAL == 1"), {}, extension_registry::parseExpr);
+    if (ifLine.instructionToken.keyword != Key::Bare || ifLine.runnerInstruction != Op::If
+        || !ifLine.condition || !ifLine.assignOperator.isEmpty()) {
+        qCritical() << "[FAIL] IF command classification";
+        return false;
+    }
     const auto resize = AstBuilder::tokenizeInstruction(u"COLUMNRESIZE");
     const auto call = AstBuilder::tokenizeInstruction(u"CALL");
     const auto isOther = [](QStringView name) { return AstBuilder::tokenizeInstruction(name).keyword == Key::Other; };
     const bool ok = resize.keyword == Key::Column && resize.mode<ColumnKind>() == ColumnKind::Resize
-        && !resize.has(Suffix::Size) && call.keyword == Key::Call && !call.has(Suffix::Newline)
-        && isOther(u"BARL") && isOther(u"TIMES") && isOther(u"SAVENOS") && isOther(u"EXISTFUNCTION")
-        && isOther(u"IF") && isOther(u"ELSEIF")
+        && resize.has(Suffix::None) && call.keyword == Key::Call && call.prefix == Prefix::None
+        && call.has(Suffix::None) && isOther(u"GETMILLISECOND") && isOther(u"END") && isOther(u"IFL")
         && AstBuilder::build(QStringLiteral("END = 1"), {}, {}).assignOperator == u"="
-        && AstBuilder::build(QStringLiteral("COPYCHARA 0, 1"), {}, {}).isFunctionCall;
+        && AstBuilder::build(QStringLiteral("COPYCHARA 0, 1"), {}, {}).isFunctionCall
+        && AstBuilder::build(QStringLiteral("EXISTFUNCTION \"TARGET\""), {}, {}).isFunctionCall;
     if (!ok) qCritical() << "[FAIL] compound family collision or assignment behavior";
     return ok;
 }

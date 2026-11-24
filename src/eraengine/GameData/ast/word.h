@@ -65,7 +65,9 @@ enum class InstructionKeyword : InstructionTokenWord {
     Str, StrLen, Put, EncodeToUni, Var, Substring, StrFind, CharAt,
     PrintData, StrData, PrintButton, Html, Wait, Begin, Train, Tooltip, Font, Bit, Extension,
     PrintStatus, PrintGraphic, Color, Audio, BgImage, Button, Column, Chara,
-    Global, Stain, Line, TextBox, Memory, Quit, Kana, BlockEnd, DataTable, Count,
+    Global, Stain, Line, TextBox, Memory, Quit, Kana, BlockEnd, DataTable,
+    Bare, // Exact standalone command. LogicalLine::functionName identifies it.
+    Count,
 };
 enum class InstructionPrefix : InstructionTokenWord {
     None, Debug, Try, TryCatch, Force, Set, Reset, Clear, Invert, Play, Stop, Exist,
@@ -112,7 +114,7 @@ struct InstructionToken {
     InstructionTokenWord variant : 4;
 
     constexpr InstructionToken()
-        : keyword(InstructionKeyword::Other), prefix(InstructionPrefix::None), suffixes(0), variant(0) {}
+        : keyword(InstructionKeyword::Other), prefix(InstructionPrefix::None), suffixes(static_cast<InstructionTokenWord>(InstructionSuffix::None)), variant(0) {}
 
     template<class T> T mode() const { return static_cast<T>(variant); }
     bool isBlockEnd(BlockEndKind end) const { return keyword == InstructionKeyword::BlockEnd && mode<BlockEndKind>() == end; }
@@ -136,6 +138,7 @@ struct InstructionToken {
         suffixes |= flag;
     }
     bool has(InstructionSuffix suffix) const {
+        if (suffix == InstructionSuffix::None) return suffixes == 0;
         const auto flag = static_cast<quint32>(suffix);
         if constexpr (EMUERA_INSTRUCTION_TOKEN_BITS == 32) {
             if (flag > independentFlags) return (static_cast<quint32>(suffixes) >> independentBits) == suffixChoice(flag);

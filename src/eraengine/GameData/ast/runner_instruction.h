@@ -112,6 +112,41 @@ enum class RunnerInstruction : unsigned char {
     SkipLog,
 };
 
+struct BareRunnerEntry { std::u16string_view name; RunnerInstruction instruction; };
+inline constexpr auto kBareRunnerInstructions = std::to_array<BareRunnerEntry>({
+    {u"THROW", RunnerInstruction::THROW},
+    {u"RESTART", RunnerInstruction::RESTART},
+    {u"SIF", RunnerInstruction::SIF},
+    {u"REPEAT", RunnerInstruction::REPEAT},
+    {u"DO", RunnerInstruction::DO},
+    {u"LOOP", RunnerInstruction::LOOP},
+    {u"REND", RunnerInstruction::REND},
+    {u"WHILE", RunnerInstruction::WHILE},
+    {u"WEND", RunnerInstruction::WEND},
+    {u"FOR", RunnerInstruction::FOR},
+    {u"NEXT", RunnerInstruction::NEXT},
+    {u"BREAK", RunnerInstruction::BREAK},
+    {u"CONTINUE", RunnerInstruction::CONTINUE},
+    {u"SWAP", RunnerInstruction::SWAP},
+    {u"SWAPVAR", RunnerInstruction::SWAPVAR},
+    {u"ARRAYCOPY", RunnerInstruction::ARRAYCOPY},
+    {u"ARRAYSHIFT", RunnerInstruction::ARRAYSHIFT},
+    {u"ARRAYREMOVE", RunnerInstruction::ARRAYREMOVE},
+    {u"ARRAYSORT", RunnerInstruction::ARRAYSORT},
+    {u"LOADDATA", RunnerInstruction::LOADDATA},
+    {u"SAVEGAME", RunnerInstruction::SAVEGAME},
+    {u"LOADGAME", RunnerInstruction::LOADGAME},
+    {u"IF", RunnerInstruction::If},
+    {u"ELSEIF", RunnerInstruction::ElseIf},
+    {u"ELSE", RunnerInstruction::Else},
+    {u"SELECTCASE", RunnerInstruction::SelectCase},
+    {u"CASE", RunnerInstruction::Case},
+    {u"CASEELSE", RunnerInstruction::CaseElse},
+    {u"CATCH", RunnerInstruction::Catch},
+    {u"ASSERT", RunnerInstruction::Assert},
+    {u"SKIPLOG", RunnerInstruction::SkipLog},
+});
+
 // Classification belongs to loading, never to instruction execution.
 [[nodiscard]] inline RunnerInstruction classifyRunnerInstruction(const QString& name, InstructionToken token) {
     using Op = RunnerInstruction;
@@ -195,47 +230,13 @@ enum class RunnerInstruction : unsigned char {
     case Key::StrData: return Op::StrData;
     default: break;
     }
-    struct Entry { std::u16string_view name; RunnerInstruction instruction; };
-    static constexpr auto entries = std::to_array<Entry>({
-        {u"THROW", RunnerInstruction::THROW},
-        {u"RESTART", RunnerInstruction::RESTART},
-        {u"SIF", RunnerInstruction::SIF},
-        {u"REPEAT", RunnerInstruction::REPEAT},
-        {u"DO", RunnerInstruction::DO},
-        {u"LOOP", RunnerInstruction::LOOP},
-        {u"REND", RunnerInstruction::REND},
-        {u"WHILE", RunnerInstruction::WHILE},
-        {u"WEND", RunnerInstruction::WEND},
-        {u"FOR", RunnerInstruction::FOR},
-        {u"NEXT", RunnerInstruction::NEXT},
-        {u"BREAK", RunnerInstruction::BREAK},
-        {u"CONTINUE", RunnerInstruction::CONTINUE},
-        {u"SWAP", RunnerInstruction::SWAP},
-        {u"SWAPVAR", RunnerInstruction::SWAPVAR},
-        {u"ARRAYCOPY", RunnerInstruction::ARRAYCOPY},
-        {u"ARRAYSHIFT", RunnerInstruction::ARRAYSHIFT},
-        {u"ARRAYREMOVE", RunnerInstruction::ARRAYREMOVE},
-        {u"ARRAYSORT", RunnerInstruction::ARRAYSORT},
-        {u"LOADDATA", RunnerInstruction::LOADDATA},
-        {u"SAVEGAME", RunnerInstruction::SAVEGAME},
-        {u"LOADGAME", RunnerInstruction::LOADGAME},
-        {u"IF", RunnerInstruction::If},
-        {u"ELSEIF", RunnerInstruction::ElseIf},
-        {u"ELSE", RunnerInstruction::Else},
-        {u"SELECTCASE", RunnerInstruction::SelectCase},
-        {u"CASE", RunnerInstruction::Case},
-        {u"CASEELSE", RunnerInstruction::CaseElse},
-        {u"CATCH", RunnerInstruction::Catch},
-        {u"ASSERT", RunnerInstruction::Assert},
-        {u"SKIPLOG", RunnerInstruction::SkipLog},
-    });
     // 名称 → 指令的静态索引：装载期**每行**都要判一次（eraTW 2.1M 行，
     // 解析与合并各一趟），原先线性 find_if 每行 ~100 次字符串比较，
     // 实测占合并阶段 3.4s/9.0s。改成一次哈希查找，映射表逐字不变。
     static const std::unordered_map<std::u16string_view, RunnerInstruction> index = [] {
         std::unordered_map<std::u16string_view, RunnerInstruction> m;
-        m.reserve(entries.size());
-        for (const Entry& entry : entries) m.emplace(entry.name, entry.instruction);
+        m.reserve(kBareRunnerInstructions.size());
+        for (const auto& entry : kBareRunnerInstructions) m.emplace(entry.name, entry.instruction);
         return m;
     }();
     // utf16() 在部分 Qt 配置下返回 const ushort*：与 char16_t 同宽同表示。

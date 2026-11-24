@@ -157,7 +157,8 @@ note right of Directory
   and first-wins; repeated engine construction cannot overwrite facts.
   The installed ExtensionApi/ast_token.h exposes type suffixes and
   CompoundHead (prefix + base + suffix). Compound registration accepts
-  one explicit spelling. Dispatch provides its parts in Call.head.
+  one explicit spelling. Empty prefix/suffix denote absent affixes.
+  Dispatch provides its parts in Call.head.
 end note
 
 note right of SqlProvider

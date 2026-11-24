@@ -2169,7 +2169,7 @@ RETURN
         check(dfk.keyword == Key::PrintData && dfk.has(Suffix::Kana)
                   && !dfk.has(Suffix::DefaultColor) && !dfk.has(Suffix::Newline), "PRINTDATAK -> 只置 K");
         const auto bare = AstBuilder::tokenizeInstruction(u"PRINTDATA");
-        check(bare.keyword == Key::PrintData && bare.suffixes == 0, "裸 PRINTDATA 仍开启数据块");
+        check(bare.keyword == Key::PrintData && bare.has(Suffix::None), "裸 PRINTDATA 仍开启数据块");
         check(AstBuilder::tokenizeInstruction(u"PRINTDATADQ").keyword == Key::Other
                   && AstBuilder::tokenizeInstruction(u"PRINTDATAKDW").keyword == Key::Other,
               "非法 PRINTDATA 后缀不会开启数据块");

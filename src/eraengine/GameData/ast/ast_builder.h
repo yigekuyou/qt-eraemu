@@ -225,7 +225,7 @@ private:
     inline static QHash<QString, std::optional<emuera::extension::CompoundHead>> s_extensionStatements;
     // 「不解析实参」的声明型语句（ExtensionRegistry::regOpaque 注入：VARI/VARS）
     inline static QSet<QString> s_opaqueStatements;
-    static bool isKnownInstructionName(const QString& upperName, InstructionToken token);
+    static InstructionToken tokenizeInstruction(QStringView upperName, bool& knownCommand);
 public:
     // 首操作数是否为「标签名」（CALL/CALLFORM/CALLF/TRYCALL*/JUMP*/BEGIN）：
     // 目标不做表达式归约（否则 NAME_%X%_K30(...) 会被误判为函数调用）。

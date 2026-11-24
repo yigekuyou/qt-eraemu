@@ -262,9 +262,32 @@ constexpr bool blockedPrint(Prefix prefix, Tail single, Tail payload, Tail align
         || (padded && (payload == Tail::S || payload == Tail::V || end != Tail::None));
 }
 
-const auto& compoundHeads() {
+struct HeadEntry {
+    InstructionToken token;
+    bool command;
+};
+
+// Some families also supply tokens for function statements. Those spellings
+// reserve a command name only if a statement catalog or extension owns it.
+bool reservesCommandName(InstructionToken token) {
+    switch (token.keyword) {
+    case Key::Str: case Key::Substring: case Key::StrFind: case Key::CharAt:
+    case Key::Memory: case Key::Stain:
+        return false;
+    case Key::Audio: return token.prefix != Prefix::Exist;
+    case Key::Color: return token.prefix != Prefix::Reset || token.mode<ColorKind>() != ColorKind::Background;
+    case Key::Chara:
+        return token.prefix != Prefix::Copy && token.prefix != Prefix::Swap && token.prefix != Prefix::Pickup
+            && token.mode<CharaKind>() != CharaKind::Copy;
+    case Key::TextBox: return token.prefix == Prefix::Clear;
+    case Key::StrLen: return token.has(Suffix::Form);
+    default: return true;
+    }
+}
+
+const auto& instructionHeads() {
     static const auto heads = [] {
-        std::unordered_map<std::u16string, InstructionToken, HeadHash, std::equal_to<>> map;
+        std::unordered_map<std::u16string, HeadEntry, HeadHash, std::equal_to<>> map;
         const auto add = [&](Key key, std::u16string_view base, Prefix prefix, auto mode,
                              std::initializer_list<Tail> tails = {}, std::u16string_view lead = {}) {
             InstructionToken token;
@@ -279,7 +302,7 @@ const auto& compoundHeads() {
                 token.add(rule.first);
                 token.add(rule.second);
             }
-            const bool inserted = map.emplace(std::move(name), token).second;
+            const bool inserted = map.emplace(std::move(name), HeadEntry{token, reservesCommandName(token)}).second;
             Q_ASSERT(inserted);
             (void)inserted;
         };
@@ -428,6 +451,30 @@ const auto& compoundHeads() {
             add(Key::Font, base, none, mode);
         add(Key::Font, u"FONT", Prefix::Set, FontKind::Name);
         add(Key::Font, u"STYLE", Prefix::Set, FontKind::Style);
+        const auto addStandalone = [&](std::u16string_view name) {
+            InstructionToken token;
+            // Operator specs also live in the catalog, but have no word head.
+            if (name.front() >= u'A' && name.front() <= u'Z') token.keyword = Key::Bare;
+            map.try_emplace(std::u16string(name), HeadEntry{token, true}).first->second.command = true;
+        };
+        for (const auto& spec : kInstructionSpecs) {
+            const auto name = QString::fromLatin1(spec.name.data(), spec.name.size());
+            addStandalone(std::u16string_view(QStringView(name).utf16(), name.size()));
+        }
+        for (const auto& entry : kBareRunnerInstructions) addStandalone(entry.name);
+        // Standalone commands handled outside the instruction schema and runner.
+        // END is a valid variable name in ERB.
+        constexpr std::u16string_view extraCommands[] = {
+            u"FORM", u"CHKFONT", u"SETCOLOR", u"RESETCOLOR", u"ALIGNMENT", u"REDRAW",
+            u"NEWLINE", u"DOUBLEPRINT", u"HTML_TAGSPLIT", u"PRINT_IMG", u"RESETDATA", u"LOADGLOBAL",
+            u"SAVEGLOBAL", u"DATALIST", u"ENDLIST", u"DATA", u"ENDDATA", u"SKIPDISP",
+            u"REUSELASTLINE", u"TIMES", u"BAR", u"BARL", u"POWER", u"SORTCHARA",
+            u"VARSET", u"CVARSET", u"ADDCHARA", u"DELCHARA", u"ADDCHARAALL", u"SPLIT",
+            u"NOSKIP", u"ENDNOSKIP", u"CLEARTEXTBOX", u"OUTPUTLOG", u"PRINT_SPACE", u"RESETGLOBAL",
+            u"DELALLCHARA", u"ADDSPCHARA", u"ADDDEFCHARA", u"ADDVOIDCHARA", u"UPCHECK", u"CUPCHECK",
+            u"FORCEKANA", u"SAVEDATA", u"DELDATA", u"SETBGCOLORBYNAME", u"TRYLIST",
+        };
+        for (const auto name : extraCommands) addStandalone(name);
         return map;
     }();
     return heads;
@@ -435,19 +482,30 @@ const auto& compoundHeads() {
 } // namespace
 
 InstructionToken AstBuilder::tokenizeInstruction(QStringView name) {
+    bool knownCommand;
+    return tokenizeInstruction(name, knownCommand);
+}
+
+InstructionToken AstBuilder::tokenizeInstruction(QStringView name, bool& knownCommand) {
+    knownCommand = false;
     if (name.isEmpty()) return {};
-    const auto& heads = compoundHeads();
+    const auto& heads = instructionHeads();
     const auto exact = heads.find(std::u16string_view(name.utf16(), name.size()));
     if (exact != heads.end()) {
-        const auto token = exact->second;
+        const auto& [token, command] = exact->second;
         // These families gain their statement ownership from extension registration.
-        if (token.keyword != Key::Column && !token.has(Suffix::StringTarget)) return token;
-        if (s_extensionStatements.contains(name)) return token;
+        if (token.keyword == Key::Column || token.has(Suffix::StringTarget)) {
+            knownCommand = s_extensionStatements.contains(name);
+            return knownCommand ? token : InstructionToken{};
+        }
+        knownCommand = command || s_extensionStatements.contains(name);
+        return token;
     }
     const auto it = s_extensionStatements.constFind(name);
-    if (it != s_extensionStatements.cend() && *it) {
+    if (it != s_extensionStatements.cend()) {
+        knownCommand = true;
         InstructionToken token;
-        token.keyword = Key::Extension;
+        token.keyword = *it ? Key::Extension : Key::Bare;
         return token;
     }
     return {};
@@ -479,11 +537,12 @@ std::optional<emuera::extension::CompoundHead> AstBuilder::extensionCompound(con
 
 QStringList AstBuilder::compoundInstructionNames() {
     QStringList names;
-    const auto& heads = compoundHeads();
+    const auto& heads = instructionHeads();
     names.reserve(heads.size());
-    for (const auto& entry : heads) {
-        const auto name = QString::fromStdU16String(entry.first);
-        if (isKnownInstructionName(name, tokenizeInstruction(name))) names.append(name);
+    for (const auto& [spelling, entry] : heads) {
+        if (entry.token.keyword == Key::Bare || entry.token.keyword == Key::Other) continue;
+        const auto name = QString::fromStdU16String(spelling);
+        if (isKnownInstructionName(name)) names.append(name);
     }
     return names;
 }
@@ -537,57 +596,10 @@ AstBuilder::HtmlPrintInfo AstBuilder::htmlPrintInfo(InstructionToken token) {
     return {HtmlPrintMode::Default};
 }
 
-bool AstBuilder::isKnownInstructionName(const QString& upperName, InstructionToken token) {
-    if (upperName.isEmpty()) return false;
-    switch (token.keyword) {
-    case InstructionKeyword::Other: case InstructionKeyword::Str:
-    case InstructionKeyword::Substring: case InstructionKeyword::StrFind: case InstructionKeyword::CharAt:
-        break;
-    case Key::Audio:
-        if (token.prefix != Prefix::Exist) return true;
-        break;
-    case Key::Color:
-        if (token.prefix != Prefix::Reset || token.mode<ColorKind>() != ColorKind::Background) return true;
-        break;  // RESETBGCOLOR retains its built-in function-statement path.
-    case Key::Chara:
-        if (token.prefix != Prefix::Copy && token.prefix != Prefix::Swap && token.prefix != Prefix::Pickup
-            && token.mode<CharaKind>() != CharaKind::Copy) return true;
-        break;
-    case Key::TextBox:
-        if (token.prefix == Prefix::Clear) return true;
-        break;
-    case Key::Memory: case Key::Stain:
-        break;
-    case InstructionKeyword::StrLen:
-        if (token.has(InstructionSuffix::Form)) return true;
-        break;
-    default:
-        return true;
-    }
-    // Registered extensions may contain '=' in their operands.
-    if (s_extensionStatements.contains(upperName)) return true;
-    if (findInstructionSpec(upperName.toStdString())) return true;
-    if (classifyRunnerInstruction(upperName, token) != RunnerInstruction::Other) return true;
-    // Standalone commands handled outside the instruction schema and runner.
-    // END is a valid variable name in ERB.
-    static const char* kExtra[] = {
-        "FORM", "CHKFONT", "SETCOLOR", "RESETCOLOR", "ALIGNMENT", "REDRAW",
-        "NEWLINE", "DOUBLEPRINT", "HTML_TAGSPLIT", "PRINT_IMG", "RESETDATA", "LOADGLOBAL",
-        "SAVEGLOBAL", "DATALIST", "ENDLIST", "DATA", "ENDDATA", "SKIPDISP",
-        "REUSELASTLINE", "TIMES", "BAR", "BARL", "POWER", "SORTCHARA",
-        "VARSET", "CVARSET", "ADDCHARA", "DELCHARA", "ADDCHARAALL", "SPLIT",
-        "NOSKIP", "ENDNOSKIP", "CLEARTEXTBOX", "OUTPUTLOG", "PRINT_SPACE", "RESETGLOBAL",
-        "DELALLCHARA", "ADDSPCHARA", "ADDDEFCHARA", "ADDVOIDCHARA", "UPCHECK", "CUPCHECK",
-        "FORCEKANA", "SAVEDATA", "DELDATA", "SETBGCOLORBYNAME", "TRYLIST",
-    };
-    for (const char* n : kExtra) {
-        if (upperName == QLatin1String(n)) return true;
-    }
-    return false;
-}
-
 bool AstBuilder::isKnownInstructionName(const QString& upperName) {
-    return isKnownInstructionName(upperName, tokenizeInstruction(upperName));
+    bool knownCommand;
+    tokenizeInstruction(upperName, knownCommand);
+    return knownCommand;
 }
 
 // 赋值左值必须是「一个变量引用」：以标识符起头，且顶层没有空白
@@ -994,8 +1006,8 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     // 这类 **LHS 含空白** 的赋值才能被识别，而 `PRINTFORML a = b` 仍是指令。
     const WordCollection wcHead = tokenize(trimmed);
     const QString head = wcHead.isEmpty() ? QString() : wcHead.words().first().text.toUpper();
-    const InstructionToken headToken = tokenizeInstruction(head);
-    const bool knownHead = isKnownInstructionName(head, headToken);
+    bool knownHead;
+    const InstructionToken headToken = tokenizeInstruction(head, knownHead);
     const bool firstIsInstruction = knownHead && wcHead.words().first().kind == WordKind::Identifier;
 
     QString lhs, op, rhs;

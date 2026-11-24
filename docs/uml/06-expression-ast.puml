@@ -134,7 +134,9 @@ note left of EraParseTable
   EraParseTable::runtimeExpression 先完整解析表达式，再作为表达式行
   委托 loadpass::validateLines，复用装载的名字、作用域和类型校验；
   字符串外的分号/多余 token 不可被行注释截断而绕过完整解析。
-  AstBuilder 将指令词头编成 InstructionToken。VARSIZE 是 VAR + SIZE，
+  AstBuilder 对整词匹配并生成 InstructionToken。独立命令用 Bare，
+  具体名称存于 functionName。无前缀用 None，无后缀时 has(None) 为真。
+  VARSIZE 是 VAR + SIZE，
   STRLENFORMU 是 STRLEN + FORM + U。U 选择 UTF-16 码元口径。
   参数切分、校验和运行分派读取同一 token。STRFORM 接收字符串表达式。
   tokenizeSharp 识别 #DIM[F/S]、#FUNCTION[F/S]、#LOCAL[F/S]SIZE，

@@ -71,6 +71,8 @@ note right of ParseDiagnostics
   INPUT/INPUTS include occupied comma positions in their command arity.
   Assignment uses fixed LHS/RHS operands. A comma or colon alone in a
   string FORM RHS stays in the operand and is excluded from separator counting.
+  A single comma RHS emits one Info/ReportOnly diagnostic only when a trailing
+  LHS comma was discarded; assigning a lone comma without one stays silent.
   The load pass reports empty, nonvariable, multiple, and const LHS targets
   as Error/RejectLine. Typed index failures retain the index policy.
   Each pass runs into a fresh sink and replaces only its origin slice;

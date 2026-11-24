@@ -1039,8 +1039,9 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     if (!firstIsInstruction && splitAssignment(trimmed, lhs, op, rhs)) {
         // Skia ReduceArguments consumes a single trailing comma without adding
         // an empty term. Interior commas still separate assignment targets.
-        if (lhs.endsWith(QLatin1Char(','))
-            && StrFormParser::findTopLevel(lhs, ',', 0, -1) == lhs.size() - 1) {
+        const bool trailingLhsComma = lhs.endsWith(QLatin1Char(','))
+            && StrFormParser::findTopLevel(lhs, ',', 0, -1) == lhs.size() - 1;
+        if (trailingLhsComma) {
             lhs.chop(1);
             lhs = lhs.trimmed();
         }
@@ -1083,8 +1084,19 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             // 超范围/格式错误必须在这里报出来（与收尾旧路径同一口径）。构建期
             // 就做完，因此不需要再在收尾重编译一次 FORM 来报这条诊断。
             const AstResolver& formResolver = resolve ? resolve : lookup;
-            if (assignType == OperandType::Str)
+            if (assignType == OperandType::Str) {
                 value.ast = parseForm(rhs, formResolver);   // 构建期即按 FORM 定型
+                // 只有 ReduceArguments 真的丢弃了左值末尾逗号时才提示；普通
+                // `S = ,` 按字面写入，不再报 Info。
+                if (diagnostics && trailingLhsComma && rhs == QLatin1String(",") && dest.ast
+                    && dest.ast->kind() == NodeKind::Variable
+                    && !static_cast<const VariableNode&>(*dest.ast).readOnly) {
+                    diagnostics->add(makeDiagnostic(DiagSeverity::Info, DiagCode::kArgCheck,
+                        QCoreApplication::translate("ParseDiagnostics",
+                            "按 Skia 兼容规则忽略赋值左侧末尾的逗号，右侧逗号按字面文本写入"),
+                        position, rawLine));
+                }
+            }
             // 否则（Int）就是普通表达式 —— 构建期已定型，收尾不再重解。
         }
         if (lookup && !(op == "=" && value.ast && value.ast->kind() == NodeKind::StrForm)) {

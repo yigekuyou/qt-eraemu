@@ -2697,6 +2697,11 @@
         <source>赋值语句左边有多余的逗号</source>
         <translation>The left side of the assignment statement has an extra comma</translation>
     </message>
+    <message>
+        <location filename="../src/eraengine/GameData/ast/ast_builder.cpp" line="1096"/>
+        <source>按 Skia 兼容规则忽略赋值左侧末尾的逗号，右侧逗号按字面文本写入</source>
+        <translation>Skia compatibility ignores the trailing comma on the left and assigns the comma on the right as literal text</translation>
+    </message>
 </context>
 <context>
     <name>SettingsDialog</name>

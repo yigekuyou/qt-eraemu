@@ -7,6 +7,6 @@
 LOCALF	covered	LOCALF = 0.0 | LOCALF += 1.5 | RETURN TOINT(LOCALF)	tutorial/values-types.md 和 variable-declaration.md 的内建浮点数组规则	浮点读写、#LOCALFSIZE 和调用帧隔离
 FORM 条件中的取模	covered	PRINTFORMDW \@ (10 % 3) == 1 ? %LOCALS% # false \@	AnalyseYenAt 按普通表达式解析条件，再按 FORM 解析分支	不把取模和分支的百分号配成插值，场景执行真假分支
 左值多余逗号	covered	#DIM A | #DIM B | A , B = 1	SP_SET LeftHasExtraComma	一条 parse error，执行到该行中止
-左值末尾逗号	covered	#DIMS S | S ,= ,	LexEndWith.Operator 收入左值的逗号，ReadAssignmentOperator 从等号开始。ReduceArguments 消费末尾逗号但不补空项	左值归约为单个变量，字符串右值为字面逗号。旧记录将逗号误判为赋值运算符的一部分
+左值末尾逗号	covered	#DIMS S | S ,= ,	LexEndWith.Operator 收入左值的逗号，ReadAssignmentOperator 从等号开始。ReduceArguments 消费末尾逗号但不补空项	左值归约为单个变量，字符串右值为字面逗号。装载时报一条兼容 Info
 常量左值	covered	#DIM CONST C = 1 | C = 2	SP_SET LeftIsConst	一条只读诊断，执行到该行中止
 空左值	covered	= 1	SP_SET CanNotReadLeft	一条 parse error，执行到该行中止

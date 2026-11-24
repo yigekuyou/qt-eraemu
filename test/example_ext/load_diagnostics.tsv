@@ -6,8 +6,7 @@
 # 夹具全部在 ERB/15_LOAD_DIAGNOSTICS.ERB（场景 15），按 kind 分类：
 #   doc-required    文档规定必须报（本移植照文档报，级别/条数在此钉住）
 # 列：file / line / col / level / message / kind / expect（依据，含出处）
-# 固定用户函数的多余实参由装载期 info 记录。
-#   compat-info     Qt 对已丢弃的多余实参给出提示，执行不受影响。
+#   compat-info     Qt 提示多余实参或逗号赋值的处理结果，行继续执行。
 #   recovery-info   Qt 报告错误行连接语法导致的表达式恢复信息。
 file	line	col	level	message	kind	expect
 15_LOAD_DIAGNOSTICS.ERB	108	1	warn	\@…?…\@ 缺少 '#'：假值按空串处理	doc-required	Skia LexicalAnalyzer.cs:1326-1333：缺 # 时仅告警，假分支为空串。Qt 装载期同一行只报告一次。
@@ -23,6 +22,7 @@ file	line	col	level	message	kind	expect
 15_LOAD_DIAGNOSTICS.ERB	336	0	warn	意外的行连接终止符 '}'	doc-required	同上（`{ E15_C5 = 5` 与 `}` 都不独占一行）
 15_LOAD_DIAGNOSTICS.ERB	372	1	info	函数 @E15_FIX_ONE_ARG 收到 2 个实参，声明了 1 个形参，丢弃 1 个多余实参	compat-info	Skia ConvertArg 丢弃固定形参之外的实参。Qt 在装载期报告 Info，调用继续执行。
 15_LOAD_DIAGNOSTICS.ERB	373	1	info	函数 @E15_FIX_ZERO_ARG 收到 1 个实参，声明了 0 个形参，丢弃 1 个多余实参	compat-info	Skia ConvertArg 丢弃固定形参之外的实参。Qt 在装载期报告 Info，调用继续执行。
+15_LOAD_DIAGNOSTICS.ERB	387	1	info	按 Skia 兼容规则忽略赋值左侧末尾的逗号，右侧逗号按字面文本写入	compat-info	Skia ReduceArguments 消费左值末尾的一个逗号。右值按 FORM 文本写入。整行只报告一条 Info。
 15_LOAD_DIAGNOSTICS.ERB	402	1	error	赋值语句左边有多余的逗号	doc-required	Skia SP_SET LeftHasExtraComma。ReduceArguments 得到两个左值，以 level 2 拒绝。
 15_LOAD_DIAGNOSTICS.ERB	406	1	error	赋值语句左边不能是只读变量	doc-required	Skia SP_SET LeftIsConst。常量目标以 level 2 拒绝。
 15_LOAD_DIAGNOSTICS.ERB	410	1	error	读取赋值语句左边时失败	doc-required	Skia SP_SET CanNotReadLeft。无左值以 level 2 拒绝。

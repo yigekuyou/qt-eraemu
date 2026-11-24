@@ -1086,16 +1086,8 @@ LogicalLine AstBuilder::build(const QString& rawLine,
             const AstResolver& formResolver = resolve ? resolve : lookup;
             if (assignType == OperandType::Str) {
                 value.ast = parseForm(rhs, formResolver);   // 构建期即按 FORM 定型
-                // 只有 ReduceArguments 真的丢弃了左值末尾逗号时才提示；普通
-                // `S = ,` 按字面写入，不再报 Info。
-                if (diagnostics && trailingLhsComma && rhs == QLatin1String(",") && dest.ast
-                    && dest.ast->kind() == NodeKind::Variable
-                    && !static_cast<const VariableNode&>(*dest.ast).readOnly) {
-                    diagnostics->add(makeDiagnostic(DiagSeverity::Info, DiagCode::kArgCheck,
-                        QCoreApplication::translate("ParseDiagnostics",
-                            "按 Skia 兼容规则忽略赋值左侧末尾的逗号，右侧逗号按字面文本写入"),
-                        position, rawLine));
-                }
+                // 左值末尾逗号按 Skia 的 ReduceArguments 静默丢弃（见上面 trailingLhsComma），
+                // `S = ,` / `S ,= ,` 都不再额外报 Info —— 与 C# 侧一致：不产生任何诊断。
             }
             // 否则（Int）就是普通表达式 —— 构建期已定型，收尾不再重解。
         }

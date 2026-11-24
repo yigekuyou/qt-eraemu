@@ -2697,11 +2697,6 @@
         <source>赋值语句左边有多余的逗号</source>
         <translation>代入文の左辺に余分なカンマがあります</translation>
     </message>
-    <message>
-        <location filename="../src/eraengine/GameData/ast/ast_builder.cpp" line="1096"/>
-        <source>按 Skia 兼容规则忽略赋值左侧末尾的逗号，右侧逗号按字面文本写入</source>
-        <translation>Skia 互換ルールにより代入文の左辺末尾のカンマを無視し、右辺のカンマをリテラルとして代入します</translation>
-    </message>
 </context>
 <context>
     <name>SettingsDialog</name>

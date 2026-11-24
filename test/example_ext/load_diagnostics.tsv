@@ -22,7 +22,6 @@ file	line	col	level	message	kind	expect
 15_LOAD_DIAGNOSTICS.ERB	336	0	warn	意外的行连接终止符 '}'	doc-required	同上（`{ E15_C5 = 5` 与 `}` 都不独占一行）
 15_LOAD_DIAGNOSTICS.ERB	372	1	info	函数 @E15_FIX_ONE_ARG 收到 2 个实参，声明了 1 个形参，丢弃 1 个多余实参	compat-info	Skia ConvertArg 丢弃固定形参之外的实参。Qt 在装载期报告 Info，调用继续执行。
 15_LOAD_DIAGNOSTICS.ERB	373	1	info	函数 @E15_FIX_ZERO_ARG 收到 1 个实参，声明了 0 个形参，丢弃 1 个多余实参	compat-info	Skia ConvertArg 丢弃固定形参之外的实参。Qt 在装载期报告 Info，调用继续执行。
-15_LOAD_DIAGNOSTICS.ERB	387	1	info	按 Skia 兼容规则忽略赋值左侧末尾的逗号，右侧逗号按字面文本写入	compat-info	Skia ReduceArguments 消费左值末尾的一个逗号。右值按 FORM 文本写入。整行只报告一条 Info。
 15_LOAD_DIAGNOSTICS.ERB	402	1	error	赋值语句左边有多余的逗号	doc-required	Skia SP_SET LeftHasExtraComma。ReduceArguments 得到两个左值，以 level 2 拒绝。
 15_LOAD_DIAGNOSTICS.ERB	406	1	error	赋值语句左边不能是只读变量	doc-required	Skia SP_SET LeftIsConst。常量目标以 level 2 拒绝。
 15_LOAD_DIAGNOSTICS.ERB	410	1	error	读取赋值语句左边时失败	doc-required	Skia SP_SET CanNotReadLeft。无左值以 level 2 拒绝。

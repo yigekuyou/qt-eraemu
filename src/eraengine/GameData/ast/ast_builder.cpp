@@ -213,9 +213,38 @@ bool AstBuilder::isCallFamilyInstruction(InstructionToken token) {
 
 namespace {
 using Key = InstructionKeyword;
+using Prefix = InstructionPrefix;
 using Suffix = InstructionSuffix;
 
-// The permitted spellings are composed once. Lookup consumes the entire head.
+constexpr std::u16string_view prefixSpellings[] = {
+    u"", u"DEBUG", u"TRY", u"TRYC", u"FORCE", u"SET", u"RESET", u"CLEAR", u"INVERT",
+    u"PLAY", u"STOP", u"EXIST", u"ADD", u"DEL", u"COPY", u"SWAP", u"PICKUP", u"SORT",
+    u"END", u"HTML_", u"TOOLTIP_", u"PRINT_", u"COLUMN", u"CUSTOM", u"REMOVE", u"DT_",
+};
+static_assert(std::size(prefixSpellings) == static_cast<size_t>(Prefix::Count));
+
+enum class Tail {
+    None, NF, Single, Plain, Form, S, V, C, LC, K, D, N, L, W,
+    F, Str, Event, U, Size, List, Sharp, ByName, Volume, Count,
+};
+struct SuffixRule {
+    std::u16string_view spelling;
+    Suffix first = Suffix::None;
+    Suffix second = Suffix::None;
+};
+constexpr SuffixRule suffixRules[] = {
+    {u""}, {u"NF", Suffix::NoFocus}, {u"SINGLE", Suffix::PrintSingle},
+    {u"PLAIN", Suffix::PrintPlain}, {u"FORM", Suffix::Form}, {u"S", Suffix::String},
+    {u"V", Suffix::Values}, {u"C", Suffix::PadLeft}, {u"LC", Suffix::PadRight},
+    {u"K", Suffix::Kana}, {u"D", Suffix::DefaultColor},
+    {u"N", Suffix::ContinueLine, Suffix::WaitInput}, {u"L", Suffix::Newline},
+    {u"W", Suffix::Newline, Suffix::WaitInput}, {u"F", Suffix::Method},
+    {u"STR", Suffix::StringTarget}, {u"EVENT", Suffix::Event}, {u"U", Suffix::Unicode},
+    {instructionSizeSuffix, Suffix::Size}, {u"LIST", Suffix::List}, {u"SHARP", Suffix::Sharp},
+    {u"BYNAME", Suffix::ByName}, {u"VOLUME", Suffix::Volume},
+};
+static_assert(std::size(suffixRules) == static_cast<size_t>(Tail::Count));
+
 struct HeadHash {
     using is_transparent = void;
     size_t operator()(std::u16string_view name) const noexcept {
@@ -223,254 +252,205 @@ struct HeadHash {
     }
 };
 
+// PRINT has independent suffix positions with a blacklist local to this family.
+// All other families list their allowed forms, including the control-flow heads.
+constexpr bool blockedPrint(Prefix prefix, Tail single, Tail payload, Tail align, Tail color, Tail end) {
+    const bool padded = align != Tail::None;
+    return (prefix == Prefix::Debug && (padded || end == Tail::W || end == Tail::N || single != Tail::None))
+        || (end == Tail::N && (padded || color != Tail::None))
+        || (single != Tail::None && (padded || end != Tail::None))
+        || (padded && (payload == Tail::S || payload == Tail::V || end != Tail::None));
+}
+
 const auto& compoundHeads() {
     static const auto heads = [] {
         std::unordered_map<std::u16string, InstructionToken, HeadHash, std::equal_to<>> map;
-        const auto add = [&](std::u16string_view prefix, std::u16string_view base, std::u16string_view suffix,
-                             Key key, auto mode, std::initializer_list<Suffix> flags = {},
-                             InstructionPrefix tokenPrefix = InstructionPrefix::None) {
+        const auto add = [&](Key key, std::u16string_view base, Prefix prefix, auto mode,
+                             std::initializer_list<Tail> tails = {}, std::u16string_view lead = {}) {
             InstructionToken token;
             token.keyword = key;
-            token.prefix = tokenPrefix;
-            token.variant = static_cast<quint32>(mode);
-            for (const auto flag : flags) token.add(flag);
-            std::u16string name(prefix);
-            name.append(base).append(suffix);
-            map.emplace(std::move(name), token);
+            token.prefix = prefix;
+            token.variant = static_cast<InstructionTokenWord>(mode);
+            std::u16string name(prefixSpellings[static_cast<size_t>(prefix)]);
+            name.append(lead).append(base);
+            for (const auto tail : tails) {
+                const auto& rule = suffixRules[static_cast<size_t>(tail)];
+                name.append(rule.spelling);
+                token.add(rule.first);
+                token.add(rule.second);
+            }
+            const bool inserted = map.emplace(std::move(name), token).second;
+            Q_ASSERT(inserted);
+            (void)inserted;
         };
-        for (const auto& [mark, flag] : {std::pair{u"", Suffix::None}, std::pair{u"K", Suffix::Kana},
-                                       std::pair{u"D", Suffix::DefaultColor}}) {
-            std::u16string tail(mark);
-            add(u"", u"PRINTDATA", tail, Key::PrintData, 0, {flag});
-            tail += u'L';
-            add(u"", u"PRINTDATA", tail, Key::PrintData, 0, {flag, Suffix::Newline});
-            tail.back() = u'W';
-            add(u"", u"PRINTDATA", tail, Key::PrintData, 0, {flag, Suffix::Newline, Suffix::WaitInput});
-        }
-        for (const auto& [base, key] : {std::pair{u"CALL", Key::Call}, std::pair{u"JUMP", Key::Jump},
-                                       std::pair{u"GOTO", Key::Goto}})
-            add(u"TRY", base, u"LIST", key, 0, {Suffix::List}, InstructionPrefix::Try);
-        add(u"", u"GOTO", u"LIST", Key::Goto, 0, {Suffix::List});
-        add(u"", u"CALL", u"SHARP", Key::Call, 0, {Suffix::Sharp});
-        add(u"", u"STRDATA", u"", Key::StrData, 0);
-        add(u"", u"STRDATA", u"L", Key::StrData, 0, {Suffix::Newline});
-        add(u"", u"STRDATA", u"W", Key::StrData, 0, {Suffix::Newline, Suffix::WaitInput});
-        for (const auto& [prefix, mode] : std::initializer_list<std::pair<const char16_t*, InputKind>>{
-                {u"", InputKind::Normal}, {u"ONE", InputKind::One}, {u"B", InputKind::Button},
-                {u"ONEB", InputKind::OneButton}, {u"T", InputKind::Timed}, {u"TONE", InputKind::TimedOne}}) {
-            add(prefix, u"INPUT", u"", Key::Input, mode);
-            add(prefix, u"INPUT", u"S", Key::Input, mode, {Suffix::String});
-            if (mode == InputKind::Timed || mode == InputKind::TimedOne) {
-                add(prefix, u"INPUT", u"NF", Key::Input, mode, {Suffix::NoFocus});
-                add(prefix, u"INPUT", u"SNF", Key::Input, mode, {Suffix::String, Suffix::NoFocus});
+        constexpr auto none = Prefix::None;
+        for (const auto prefix : {none, Prefix::Debug}) {
+            for (const auto focus : {Tail::None, Tail::NF}) {
+                if (prefix == none) {
+                    add(Key::Print, u"PRINT", prefix, 0, {Tail::Plain, focus});
+                    add(Key::Print, u"PRINT", prefix, 0, {Tail::Plain, Tail::Form, focus});
+                }
+                for (const auto single : {Tail::None, Tail::Single})
+                for (const auto payload : {Tail::None, Tail::Form, Tail::S, Tail::V})
+                for (const auto align : {Tail::None, Tail::C, Tail::LC})
+                for (const auto color : {Tail::None, Tail::K, Tail::D})
+                for (const auto end : {Tail::None, Tail::L, Tail::W, Tail::N}) {
+                    if (blockedPrint(prefix, single, payload, align, color, end)) continue;
+                    add(Key::Print, u"PRINT", prefix, 0, {single, payload, align, color, end, focus});
+                    if (payload == Tail::Form && align == Tail::None)
+                        add(Key::Print, u"PRINT", prefix, 0, {single, Tail::Form, Tail::S, color, end, focus});
+                }
             }
         }
-        add(u"", u"INPUT", u"ANY", Key::Input, InputKind::Any);
-        add(u"", u"INPUT", u"MOUSEKEY", Key::Input, InputKind::MouseKey);
-        add(u"", u"WAIT", u"", Key::Wait, WaitKind::Normal);
-        add(u"", u"WAIT", u"ANYKEY", Key::Wait, WaitKind::AnyKey);
-        add(u"FORCE", u"WAIT", u"", Key::Wait, WaitKind::Force);
-        add(u"T", u"WAIT", u"", Key::Wait, WaitKind::Timed);
-        add(u"A", u"WAIT", u"", Key::Wait, WaitKind::Async);
-        add(u"", u"BEGIN", u"", Key::Begin, BeginKind::Normal);
-        add(u"FORCE_", u"BEGIN", u"", Key::Begin, BeginKind::Force);
-        add(u"CALL", u"TRAIN", u"", Key::Train, TrainKind::Call);
-        add(u"DO", u"TRAIN", u"", Key::Train, TrainKind::Do);
-        add(u"STOPCALL", u"TRAIN", u"", Key::Train, TrainKind::StopCall);
-        for (const auto& [suffix, flag] : {std::pair{u"", Suffix::None}, std::pair{u"C", Suffix::PadLeft},
-                                         std::pair{u"LC", Suffix::PadRight}}) {
-            add(u"", u"PRINTBUTTON", suffix, Key::PrintButton, 0, {flag});
-            add(u"HTML_", u"PRINT", suffix, Key::HtmlPrint, HtmlPrintKind::Default, {flag});
+        for (const auto end : {Tail::None, Tail::L, Tail::W}) {
+            for (const auto color : {Tail::None, Tail::K, Tail::D})
+                add(Key::PrintData, u"PRINTDATA", none, 0, {color, end});
+            add(Key::StrData, u"STRDATA", none, 0, {end});
+            add(Key::Column, u"PRINT", Prefix::Column, ColumnKind::Print, {end});
         }
-        add(u"HTML_", u"PRINT", u"_ISLAND", Key::HtmlPrint, HtmlPrintKind::Island);
-        add(u"HTML_", u"PRINT", u"_ISLAND_CLEAR", Key::HtmlPrint, HtmlPrintKind::Clear);
-        for (const auto& [suffix, mode] : std::initializer_list<std::pair<const char16_t*, TooltipKind>>{
-                {u"SETCOLOR", TooltipKind::Color}, {u"SETDELAY", TooltipKind::Delay},
-                {u"SETDURATION", TooltipKind::Duration}, {u"SETFONT", TooltipKind::Font},
-                {u"SETFONTSIZE", TooltipKind::FontSize}, {u"CUSTOM", TooltipKind::Custom},
-                {u"FORMAT", TooltipKind::Format}, {u"IMG", TooltipKind::Image}})
-            add(u"", u"TOOLTIP_", suffix, Key::Tooltip, mode);
-        for (const auto& [suffix, mode] : std::initializer_list<std::pair<const char16_t*, FontKind>>{
-                {u"REGULAR", FontKind::Regular}, {u"BOLD", FontKind::Bold}, {u"ITALIC", FontKind::Italic},
-                {u"STRIKE", FontKind::Strike}, {u"UNDERLINE", FontKind::Underline}, {u"STYLE", FontKind::Style}})
-            add(u"", u"FONT", suffix, Key::Font, mode);
-        add(u"SET", u"FONT", u"", Key::Font, FontKind::Name);
-        add(u"SET", u"STYLE", u"", Key::Font, FontKind::Style);
-        add(u"SET", u"BIT", u"", Key::Bit, BitKind::Set);
-        add(u"CLEAR", u"BIT", u"", Key::Bit, BitKind::Clear);
-        add(u"INVERT", u"BIT", u"", Key::Bit, BitKind::Invert);
+        for (const auto& [base, key] : {std::pair{u"CALL", Key::Call}, {u"JUMP", Key::Jump}, {u"GOTO", Key::Goto}}) {
+            for (const auto prefix : {none, Prefix::Try, Prefix::TryCatch}) {
+                add(key, base, prefix, 0);
+                add(key, base, prefix, 0, {Tail::Form});
+                if (key != Key::Goto) add(key, base, prefix, 0, {Tail::Str});
+                if (key == Key::Call && prefix != Prefix::TryCatch) {
+                    add(key, base, prefix, 0, {Tail::Event});
+                    add(key, base, prefix, 0, {Tail::F});
+                    add(key, base, prefix, 0, {Tail::Form, Tail::F});
+                }
+            }
+            add(key, base, Prefix::Try, 0, {Tail::List});
+        }
+        add(Key::Goto, u"GOTO", none, 0, {Tail::List});
+        add(Key::Call, u"CALL", none, 0, {Tail::Sharp});
+        add(Key::Func, u"FUNC", none, 0);
+        for (const auto tail : {Tail::None, Tail::Form, Tail::F}) add(Key::Return, u"RETURN", none, 0, {tail});
+        for (const auto& [base, key] : {std::pair{u"DATA", Key::Data}, {u"DRAWLINE", Key::DrawLine},
+                                      {u"PUT", Key::Put}, {u"STR", Key::Str}})
+            add(key, base, none, 0, {Tail::Form});
+        add(Key::DrawLine, u"DRAWLINE", none, 0);
+        add(Key::DrawLine, u"DRAWLINE", Prefix::Custom, 0);
+        for (const auto tail : {Tail::None, Tail::S, Tail::Form}) {
+            add(Key::StrLen, u"STRLEN", none, 0, {tail});
+            add(Key::StrLen, u"STRLEN", none, 0, {tail, Tail::U});
+        }
+        for (const auto& [base, key] : {std::pair{u"SUBSTRING", Key::Substring}, {u"STRFIND", Key::StrFind}}) {
+            add(key, base, none, 0);
+            add(key, base, none, 0, {Tail::U});
+        }
+        add(Key::CharAt, u"CHARAT", none, 0, {Tail::U});
+        add(Key::Var, u"VAR", none, 0, {Tail::Size});
+        add(Key::EncodeToUni, u"ENCODETOUNI", none, 0);
+
+        for (const auto& [lead, mode] : {std::pair{u"", InputKind::Normal}, {u"ONE", InputKind::One},
+                {u"B", InputKind::Button}, {u"ONEB", InputKind::OneButton},
+                {u"T", InputKind::Timed}, {u"TONE", InputKind::TimedOne}}) {
+            for (const auto tail : {Tail::None, Tail::S}) {
+                add(Key::Input, u"INPUT", none, mode, {tail}, lead);
+                if (mode == InputKind::Timed || mode == InputKind::TimedOne)
+                    add(Key::Input, u"INPUT", none, mode, {tail, Tail::NF}, lead);
+            }
+        }
+        add(Key::Input, u"INPUTANY", none, InputKind::Any);
+        add(Key::Input, u"INPUTMOUSEKEY", none, InputKind::MouseKey);
+        add(Key::Wait, u"WAIT", none, WaitKind::Normal);
+        add(Key::Wait, u"WAITANYKEY", none, WaitKind::AnyKey);
+        add(Key::Wait, u"WAIT", Prefix::Force, WaitKind::Normal);
+        add(Key::Wait, u"TWAIT", none, WaitKind::Timed);
+        add(Key::Wait, u"AWAIT", none, WaitKind::Async);
+        add(Key::Begin, u"BEGIN", none, 0);
+        add(Key::Begin, u"_BEGIN", Prefix::Force, 0);
+        add(Key::Train, u"CALLTRAIN", none, TrainKind::Call);
+        add(Key::Train, u"CALLTRAIN", Prefix::Stop, TrainKind::Call);
+        add(Key::Train, u"DOTRAIN", none, TrainKind::Do);
+        add(Key::Kana, u"KANA", Prefix::Force, 0);
+        for (const auto& [base, mode] : {std::pair{u"QUIT", QuitKind::Normal}, {u"QUIT_AND_RESTART", QuitKind::Restart}}) {
+            add(Key::Quit, base, none, mode);
+            add(Key::Quit, base, Prefix::Force, mode, {}, u"_");
+        }
+        for (const auto& [base, mode] : {std::pair{u"IF", BlockEndKind::If}, {u"SELECT", BlockEndKind::Select},
+                {u"CATCH", BlockEndKind::Catch}, {u"FUNC", BlockEndKind::Func}, {u"DATA", BlockEndKind::Data},
+                {u"LIST", BlockEndKind::List}, {u"NOSKIP", BlockEndKind::NoSkip}})
+            add(Key::BlockEnd, base, Prefix::End, mode);
+
+        for (const auto align : {Tail::None, Tail::C, Tail::LC}) {
+            add(Key::PrintButton, u"PRINTBUTTON", none, 0, {align});
+            add(Key::Html, u"PRINT", Prefix::Html, HtmlKind::Print, {align});
+        }
+        add(Key::Html, u"PRINT_ISLAND", Prefix::Html, HtmlKind::Island);
+        add(Key::Html, u"PRINT_ISLAND_CLEAR", Prefix::Html, HtmlKind::IslandClear);
+        add(Key::Html, u"TAGSPLIT", Prefix::Html, HtmlKind::TagSplit);
+        add(Key::Button, u"BREAKBUTTON", none, ButtonKind::Break);
+        for (const auto& [base, mode] : {std::pair{u"ABL", PrintStatusKind::Ability}, {u"TALENT", PrintStatusKind::Talent},
+                {u"MARK", PrintStatusKind::Mark}, {u"EXP", PrintStatusKind::Experience}, {u"PALAM", PrintStatusKind::Palam},
+                {u"ITEM", PrintStatusKind::Item}, {u"SHOPITEM", PrintStatusKind::ShopItem}})
+            add(Key::PrintStatus, base, Prefix::Print, mode);
+        for (const auto& [base, mode] : {std::pair{u"IMG", PrintGraphicKind::Image}, {u"RECT", PrintGraphicKind::Rectangle},
+                {u"SPACE", PrintGraphicKind::Space}})
+            add(Key::PrintGraphic, base, Prefix::Print, mode);
+        for (const auto& [base, mode] : {std::pair{u"COLOR", ColorKind::Foreground}, {u"BGCOLOR", ColorKind::Background}}) {
+            add(Key::Color, base, Prefix::Set, mode);
+            add(Key::Color, base, Prefix::Set, mode, {Tail::ByName});
+            add(Key::Color, base, Prefix::Reset, mode);
+        }
+        for (const auto& [base, mode] : {std::pair{u"BGM", AudioKind::Bgm}, {u"SOUND", AudioKind::Sound}}) {
+            add(Key::Audio, base, Prefix::Play, mode);
+            add(Key::Audio, base, Prefix::Stop, mode);
+            add(Key::Audio, base, Prefix::Set, mode, {Tail::Volume});
+        }
+        add(Key::Audio, u"SOUND", Prefix::Exist, AudioKind::Sound);
+        for (const auto prefix : {Prefix::Set, Prefix::Remove, Prefix::Clear}) add(Key::BgImage, u"BGIMAGE", prefix, 0);
+        for (const auto prefix : {Prefix::Set, Prefix::Clear, Prefix::Invert}) add(Key::Bit, u"BIT", prefix, 0);
+        for (const auto prefix : {Prefix::Set, Prefix::Clear}) add(Key::TextBox, u"TEXTBOX", prefix, 0);
+        add(Key::Line, u"LINE", Prefix::Clear, 0);
+        add(Key::Memory, u"MEMORY", Prefix::Clear, 0);
+        add(Key::DataTable, u"COLUMN_OPTIONS", Prefix::DataTable, 0);
+        add(Key::Data, u"DATA", Prefix::Reset, 0);
+        add(Key::Global, u"GLOBAL", Prefix::Reset, 0);
+        add(Key::Stain, u"_STAIN", Prefix::Reset, 0);
+        for (const auto prefix : {Prefix::Add, Prefix::Del, Prefix::Copy, Prefix::Swap, Prefix::Pickup, Prefix::Sort})
+            add(Key::Chara, u"CHARA", prefix, CharaKind::Normal);
+        for (const auto& [lead, mode] : {std::pair{u"COPY", CharaKind::Copy}, {u"DEF", CharaKind::Default},
+                {u"SP", CharaKind::Special}, {u"VOID", CharaKind::Void}})
+            add(Key::Chara, u"CHARA", Prefix::Add, mode, {}, lead);
+        add(Key::Chara, u"CHARA", Prefix::Del, CharaKind::All, {}, u"ALL");
+        for (const auto& [base, mode] : {std::pair{u"BGCOLOR", ColumnKind::BgColor}, {u"CLEAR", ColumnKind::Clear},
+                {u"COLOR", ColumnKind::Color}, {u"CREATE", ColumnKind::Create}, {u"DIRECTION", ColumnKind::Direction},
+                {u"MOVE", ColumnKind::Move}, {u"RESIZE", ColumnKind::Resize}, {u"WAIT", ColumnKind::Wait}})
+            add(Key::Column, base, Prefix::Column, mode);
+        for (const auto& [base, mode] : {std::pair{u"SETCOLOR", TooltipKind::Color}, {u"SETDELAY", TooltipKind::Delay},
+                {u"SETDURATION", TooltipKind::Duration}, {u"SETFONT", TooltipKind::Font}, {u"SETFONTSIZE", TooltipKind::FontSize},
+                {u"CUSTOM", TooltipKind::Custom}, {u"FORMAT", TooltipKind::Format}, {u"IMG", TooltipKind::Image}})
+            add(Key::Tooltip, base, Prefix::Tooltip, mode);
+        for (const auto& [base, mode] : {std::pair{u"FONTREGULAR", FontKind::Regular}, {u"FONTBOLD", FontKind::Bold},
+                {u"FONTITALIC", FontKind::Italic}, {u"FONTSTRIKE", FontKind::Strike},
+                {u"FONTUNDERLINE", FontKind::Underline}, {u"FONTSTYLE", FontKind::Style}})
+            add(Key::Font, base, none, mode);
+        add(Key::Font, u"FONT", Prefix::Set, FontKind::Name);
+        add(Key::Font, u"STYLE", Prefix::Set, FontKind::Style);
         return map;
     }();
     return heads;
 }
 } // namespace
 
-// PRINT 族的参数形态（对齐 C# PRINT_Instruction 扫描后缀选 ArgumentBuilder）：
-//   PRINT…(V)     -> SP_PRINTV        逗号分隔的整型表达式
-//   PRINT…(S)     -> STR_EXPRESSION   字符串表达式
-//   PRINT…(FORMS) -> STR_EXPRESSION   字符串表达式（运行期将结果按 FORM 展开）
-//   PRINT…(FORM)  -> FORM_STR_NULLABLE 格式化串（文本 + {…}/%…%）
-//   PRINT…(其它)  -> STR_NULLABLE     整行**字面文本**（不是表达式！）
-// 最后一条很关键：eramaker 风格的 `PRINTL [0] 结缘(\1000)` 整行是文本。
 InstructionToken AstBuilder::tokenizeInstruction(QStringView name) {
     if (name.isEmpty()) return {};
     const auto& heads = compoundHeads();
     const auto exact = heads.find(std::u16string_view(name.utf16(), name.size()));
-    if (exact != heads.end()) return exact->second;
-    if (const auto it = s_extensionStatements.constFind(name); it != s_extensionStatements.cend() && *it) {
+    if (exact != heads.end()) {
+        const auto token = exact->second;
+        // These families gain their statement ownership from extension registration.
+        if (token.keyword != Key::Column && !token.has(Suffix::StringTarget)) return token;
+        if (s_extensionStatements.contains(name)) return token;
+    }
+    const auto it = s_extensionStatements.constFind(name);
+    if (it != s_extensionStatements.cend() && *it) {
         InstructionToken token;
         token.keyword = Key::Extension;
         return token;
     }
-    InstructionToken token;
-    const auto strip = [](QStringView& rest, QLatin1StringView modifier) {
-        if (!rest.startsWith(modifier)) return false;
-        rest = rest.sliced(modifier.size());
-        return true;
-    };
-    // [TRY[C]] + (CALL | JUMP | GOTO) + suffix. Consume the full head and
-    // check which modifiers the selected keyword supports.
-    QStringView call = name;
-    if (strip(call, QLatin1String("TRYC"))) token.prefix = InstructionPrefix::TryCatch;
-    else if (strip(call, QLatin1String("TRY"))) token.prefix = InstructionPrefix::Try;
-    // TRYCALL starts with TRYC as well. The C belongs to CALL unless another
-    // complete keyword follows the longer prefix.
-    if (token.prefix == InstructionPrefix::TryCatch
-        && !call.startsWith(QLatin1String("CALL")) && !call.startsWith(QLatin1String("JUMP"))
-        && !call.startsWith(QLatin1String("GOTO"))) {
-        token.prefix = InstructionPrefix::Try;
-        call = name.sliced(3);
-    }
-    if (strip(call, QLatin1String("CALL"))) token.keyword = InstructionKeyword::Call;
-    else if (strip(call, QLatin1String("JUMP"))) token.keyword = InstructionKeyword::Jump;
-    else if (strip(call, QLatin1String("GOTO"))) token.keyword = InstructionKeyword::Goto;
-    if (token.keyword != InstructionKeyword::Other) {
-        if (strip(call, QLatin1String("STR"))) {
-            if (token.keyword == InstructionKeyword::Goto || !s_extensionStatements.contains(name))
-                return {};
-            token.add(Suffix::StringTarget);
-        } else if (strip(call, QLatin1String("EVENT"))) {
-            if (token.keyword != InstructionKeyword::Call || token.prefix == InstructionPrefix::TryCatch)
-                return {};
-            token.add(Suffix::Event);
-        } else {
-            if (strip(call, QLatin1String("FORM"))) token.add(Suffix::Form);
-            if (strip(call, QLatin1String("F"))) {
-                if (token.keyword != InstructionKeyword::Call || token.prefix == InstructionPrefix::TryCatch)
-                    return {};
-                token.add(Suffix::Method);
-            }
-        }
-        return call.isEmpty() ? token : InstructionToken{};
-    }
-    token = {};
-
-    static constexpr std::pair<QLatin1StringView, InstructionKeyword> unicodeBases[] = {
-        {QLatin1String("SUBSTRING"), InstructionKeyword::Substring},
-        {QLatin1String("STRFIND"), InstructionKeyword::StrFind},
-        {QLatin1String("CHARAT"), InstructionKeyword::CharAt},
-    };
-    for (const auto& [base, keyword] : unicodeBases) {
-        QStringView tail = name;
-        if (!strip(tail, base)) continue;
-        if (strip(tail, QLatin1String("U"))) token.add(Suffix::Unicode);
-        else if (keyword == InstructionKeyword::CharAt) return {};
-        if (!tail.isEmpty()) return {};
-        token.keyword = keyword;
-        return token;
-    }
-    QStringView size = name;
-    if (strip(size, QLatin1String("VAR")) && size == QLatin1String("SIZE")) {
-        token.keyword = InstructionKeyword::Var;
-        token.add(Suffix::Size);
-        return token;
-    }
-
-    // FORM, S, U and F have family-specific meaning and order.
-    // STRLEN follows STRFIND and precedes STR to respect their shared prefix.
-    static constexpr std::pair<QLatin1StringView, InstructionKeyword> formBases[] = {
-        {QLatin1String("STRLEN"), InstructionKeyword::StrLen},
-        {QLatin1String("RETURN"), InstructionKeyword::Return},
-        {QLatin1String("DATA"), InstructionKeyword::Data},
-        {QLatin1String("DRAWLINE"), InstructionKeyword::DrawLine},
-        {QLatin1String("PUT"), InstructionKeyword::Put},
-        {QLatin1String("STR"), InstructionKeyword::Str},
-    };
-    for (const auto& [base, keyword] : formBases) {
-        QStringView tail = name;
-        if (!strip(tail, base)) continue;
-        if (strip(tail, QLatin1String("FORM"))) token.add(Suffix::Form);
-        else if (keyword == InstructionKeyword::StrLen) {
-            if (strip(tail, QLatin1String("S"))) token.add(Suffix::String);
-        } else if (keyword == InstructionKeyword::Return && strip(tail, QLatin1String("F"))) {
-            token.add(Suffix::Method);
-        } else if (keyword != Key::Return || !tail.isEmpty()) {
-            return {};
-        }
-        if (keyword == InstructionKeyword::StrLen && strip(tail, QLatin1String("U")))
-            token.add(Suffix::Unicode);
-        if (!tail.isEmpty()) return {};
-        token.keyword = keyword;
-        return token;
-    }
-    if (name == QLatin1String("FUNC")) {
-        token.keyword = InstructionKeyword::Func;
-        return token;
-    }
-    if (name == QLatin1String("ENCODETOUNI")) {
-        token.keyword = InstructionKeyword::EncodeToUni;
-        return token;
-    }
-
-    // NF is the outermost suffix and is shared by PRINT and timed input.
-    if (name.endsWith(QLatin1String("NF"))) {
-        token.add(Suffix::NoFocus);
-        name = name.chopped(2);
-    }
-    QStringView rest = name;
-    if (strip(rest, QLatin1String("DEBUG"))) token.prefix = InstructionPrefix::Debug;
-    if (!strip(rest, QLatin1String("PRINT"))) return {};
-    token.keyword = InstructionKeyword::Print;
-
-    if (token.prefix == InstructionPrefix::None && strip(rest, QLatin1String("PLAIN"))) {
-        token.add(Suffix::PrintPlain);
-        if (strip(rest, QLatin1String("FORM"))) token.add(Suffix::Form);
-        return rest.isEmpty() ? token : InstructionToken{};
-    }
-    if (strip(rest, QLatin1String("SINGLE"))) token.add(Suffix::PrintSingle);
-    if (strip(rest, QLatin1String("FORM"))) {
-        token.add(Suffix::Form);
-        if (strip(rest, QLatin1String("S"))) token.add(Suffix::String);
-    } else if (strip(rest, QLatin1String("V"))) {
-        token.add(Suffix::Values);
-    } else if (strip(rest, QLatin1String("S"))) {
-        token.add(Suffix::String);
-    }
-    if (strip(rest, QLatin1String("LC"))) token.add(Suffix::PadRight);
-    else if (strip(rest, QLatin1String("C"))) token.add(Suffix::PadLeft);
-    if (strip(rest, QLatin1String("K"))) token.add(Suffix::Kana);
-    if (strip(rest, QLatin1String("D"))) token.add(Suffix::DefaultColor);
-    if (strip(rest, QLatin1String("N"))) {
-        token.add(Suffix::ContinueLine);
-        token.add(Suffix::WaitInput);
-    }
-    if (strip(rest, QLatin1String("L"))) token.add(Suffix::Newline);
-    else if (strip(rest, QLatin1String("W"))) {
-        token.add(Suffix::Newline);
-        token.add(Suffix::WaitInput);
-    }
-    if (!rest.isEmpty()) return {};
-
-    const bool padding = token.has(Suffix::PadLeft) || token.has(Suffix::PadRight);
-    const bool newline = token.has(Suffix::Newline);
-    const bool continued = token.has(Suffix::ContinueLine);
-    if (token.prefix == InstructionPrefix::Debug
-        && (padding || token.has(Suffix::WaitInput) || token.has(Suffix::PrintSingle))) return {};
-    if (token.has(Suffix::Kana) && token.has(Suffix::DefaultColor)) return {};
-    if (continued && (padding || token.has(Suffix::DefaultColor) || token.has(Suffix::Kana) || newline)) return {};
-    if (token.has(Suffix::PrintSingle) && (padding || newline || continued)) return {};
-    if (padding && (token.has(Suffix::String) || token.has(Suffix::Values) || newline)) return {};
-    return token;
+    return {};
 }
 
 bool AstBuilder::registerExtensionCompound(emuera::extension::CompoundHead head) {
@@ -501,7 +481,10 @@ QStringList AstBuilder::compoundInstructionNames() {
     QStringList names;
     const auto& heads = compoundHeads();
     names.reserve(heads.size());
-    for (const auto& entry : heads) names.append(QString::fromStdU16String(entry.first));
+    for (const auto& entry : heads) {
+        const auto name = QString::fromStdU16String(entry.first);
+        if (isKnownInstructionName(name, tokenizeInstruction(name))) names.append(name);
+    }
     return names;
 }
 
@@ -546,9 +529,9 @@ AstBuilder::PrintArgMode AstBuilder::classifyPrintArg(const QString& upperName) 
 }
 
 AstBuilder::HtmlPrintInfo AstBuilder::htmlPrintInfo(InstructionToken token) {
-    if (token.keyword != Key::HtmlPrint) return {};
-    if (token.mode<HtmlPrintKind>() == HtmlPrintKind::Clear) return {HtmlPrintMode::IslandClear};
-    if (token.mode<HtmlPrintKind>() == HtmlPrintKind::Island) return {HtmlPrintMode::Island};
+    if (token.keyword != Key::Html || token.mode<HtmlKind>() == HtmlKind::TagSplit) return {};
+    if (token.mode<HtmlKind>() == HtmlKind::IslandClear) return {HtmlPrintMode::IslandClear};
+    if (token.mode<HtmlKind>() == HtmlKind::Island) return {HtmlPrintMode::Island};
     if (token.has(Suffix::PadLeft)) return {HtmlPrintMode::Right};
     if (token.has(Suffix::PadRight)) return {HtmlPrintMode::Left};
     return {HtmlPrintMode::Default};
@@ -559,6 +542,21 @@ bool AstBuilder::isKnownInstructionName(const QString& upperName, InstructionTok
     switch (token.keyword) {
     case InstructionKeyword::Other: case InstructionKeyword::Str:
     case InstructionKeyword::Substring: case InstructionKeyword::StrFind: case InstructionKeyword::CharAt:
+        break;
+    case Key::Audio:
+        if (token.prefix != Prefix::Exist) return true;
+        break;
+    case Key::Color:
+        if (token.prefix != Prefix::Reset || token.mode<ColorKind>() != ColorKind::Background) return true;
+        break;  // RESETBGCOLOR retains its built-in function-statement path.
+    case Key::Chara:
+        if (token.prefix != Prefix::Copy && token.prefix != Prefix::Swap && token.prefix != Prefix::Pickup
+            && token.mode<CharaKind>() != CharaKind::Copy) return true;
+        break;
+    case Key::TextBox:
+        if (token.prefix == Prefix::Clear) return true;
+        break;
+    case Key::Memory: case Key::Stain:
         break;
     case InstructionKeyword::StrLen:
         if (token.has(InstructionSuffix::Form)) return true;
@@ -1512,7 +1510,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
 
     // CUSTOMDRAWLINE takes literal text (C# CUSTOMDRAWLINE_Instruction),
     // including quotes, commas and spaces; it must never call the resolver.
-    if (line.functionName == QLatin1String("CUSTOMDRAWLINE")) {
+    if (headToken.keyword == Key::DrawLine && headToken.prefix == Prefix::Custom) {
         QString text = source.mid(source.indexOf(first.text) + first.text.size());
         int begin = 0;
         while (begin < text.size() && (text[begin] == ' ' || text[begin] == '\t')) ++begin;
@@ -1565,7 +1563,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     if (argKind == ArgKind::Raw && s_extensionStatements.contains(line.functionName))
         argKind = ArgKind::Expressions;
 
-    if (line.functionName == "DT_COLUMN_OPTIONS") {
+    if (headToken.keyword == Key::DataTable) {
         const auto parts = splitTopLevelComma(remainder);
         const auto fail = [&] { line.isError = true; line.mutableErrMes() = "Invalid DT_COLUMN_OPTIONS arguments"; };
         for (int i = 0; i < parts.size(); ++i) {
@@ -1617,7 +1615,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
 
     // SP_PRINT_SHAPE reduces one whole expression per comma-delimited field.
     // Keep empty fields so a missing coordinate cannot shift the others.
-    if (line.functionName == QLatin1String("PRINT_RECT")) {
+    if (headToken.keyword == Key::PrintGraphic && headToken.mode<PrintGraphicKind>() == PrintGraphicKind::Rectangle) {
         for (const QString& text : splitTopLevelComma(remainder.trimmed())) {
             Operand operand(text);
             if (text.isEmpty()) operand.omitted = true;

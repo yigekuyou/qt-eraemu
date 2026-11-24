@@ -1603,6 +1603,83 @@ static bool compoundSuffixTokens() {
     return ok;
 }
 
+static bool compoundFamilyTokens() {
+    using Key = InstructionKeyword;
+    using Prefix = InstructionPrefix;
+    using Suffix = InstructionSuffix;
+    using Op = RunnerInstruction;
+    struct Example { const char16_t* name; Key key; Prefix prefix; Suffix suffix = Suffix::None; };
+    constexpr Example examples[] = {
+        {u"PRINT_ABL", Key::PrintStatus, Prefix::Print},
+        {u"PRINT_SHOPITEM", Key::PrintStatus, Prefix::Print},
+        {u"PRINT_IMG", Key::PrintGraphic, Prefix::Print},
+        {u"PRINT_RECT", Key::PrintGraphic, Prefix::Print},
+        {u"PRINT_SPACE", Key::PrintGraphic, Prefix::Print},
+        {u"SETCOLORBYNAME", Key::Color, Prefix::Set, Suffix::ByName},
+        {u"SETBGCOLORBYNAME", Key::Color, Prefix::Set, Suffix::ByName},
+        {u"RESETBGCOLOR", Key::Color, Prefix::Reset},
+        {u"PLAYBGM", Key::Audio, Prefix::Play},
+        {u"STOPSOUND", Key::Audio, Prefix::Stop},
+        {u"EXISTSOUND", Key::Audio, Prefix::Exist},
+        {u"SETSOUNDVOLUME", Key::Audio, Prefix::Set, Suffix::Volume},
+        {u"SETBGIMAGE", Key::BgImage, Prefix::Set},
+        {u"REMOVEBGIMAGE", Key::BgImage, Prefix::Remove},
+        {u"CLEARBGIMAGE", Key::BgImage, Prefix::Clear},
+        {u"HTML_PRINTLC", Key::Html, Prefix::Html, Suffix::PadRight},
+        {u"HTML_TAGSPLIT", Key::Html, Prefix::Html},
+        {u"CUSTOMDRAWLINE", Key::DrawLine, Prefix::Custom},
+        {u"BREAKBUTTON", Key::Button, Prefix::None},
+        {u"PRINTBUTTON", Key::PrintButton, Prefix::None},
+        {u"SETFONT", Key::Font, Prefix::Set},
+        {u"INVERTBIT", Key::Bit, Prefix::Invert},
+        {u"RESET_STAIN", Key::Stain, Prefix::Reset},
+        {u"CLEARMEMORY", Key::Memory, Prefix::Clear},
+        {u"COPYCHARA", Key::Chara, Prefix::Copy},
+        {u"DELALLCHARA", Key::Chara, Prefix::Del},
+        {u"COLUMNPRINTW", Key::Column, Prefix::Column, Suffix::WaitInput},
+        {u"TOOLTIP_SETFONTSIZE", Key::Tooltip, Prefix::Tooltip},
+        {u"DT_COLUMN_OPTIONS", Key::DataTable, Prefix::DataTable},
+    };
+    for (const auto& example : examples) {
+        const auto token = AstBuilder::tokenizeInstruction(QStringView(example.name));
+        if (token.keyword != example.key || token.prefix != example.prefix
+            || (example.suffix != Suffix::None && !token.has(example.suffix))) {
+            qCritical() << "[FAIL] compound family of" << QStringView(example.name);
+            return false;
+        }
+    }
+
+    for (const auto& [name, op] : {std::pair{u"TRYCALL", Op::TRYCALL}, {u"TRYCCALL", Op::TRYCCALL},
+            {u"TRYCALLFORMF", Op::TRYCALLFORMF}, {u"FORCEWAIT", Op::FORCEWAIT},
+            {u"FORCE_BEGIN", Op::FORCE_BEGIN}, {u"FORCE_QUIT_AND_RESTART", Op::FORCE_QUIT_AND_RESTART},
+            {u"STOPCALLTRAIN", Op::STOPCALLTRAIN}, {u"ENDIF", Op::EndIf}}) {
+        if (classifyRunnerInstruction(QString::fromUtf16(name), AstBuilder::tokenizeInstruction(QStringView(name))) != op) {
+            qCritical() << "[FAIL] compound control command" << QStringView(name);
+            return false;
+        }
+    }
+    for (const QString& name : QStringList{"TRYCALLSHARP", "TRYCCALLF", "CALLLIST", "GOTOEVENT", "JUMPF",
+             "DEBUGWAIT", "FORCEWAITW", "FORCEQUIT", "ENDIFF", "CALLNF", "INPUTNF", "PRINTWK", "PRINTKD",
+             "PRINTSLCK", "PRINT_RECTW", "HTML_TAGSPLITC", "CUSTOMDRAWLINEFORM", "BREAKBUTTONL", "EXISTBGM",
+             "STOPCALLTRAINVOLUME", "RESETCOLORBYNAME", "COLUMNRESIZEW"}) {
+        if (AstBuilder::tokenizeInstruction(name).keyword != Key::Other || AstBuilder::isKnownInstructionName(name)) {
+            qCritical() << "[FAIL] illegal affix combination accepted" << name;
+            return false;
+        }
+    }
+    const auto resize = AstBuilder::tokenizeInstruction(u"COLUMNRESIZE");
+    const auto call = AstBuilder::tokenizeInstruction(u"CALL");
+    const auto isOther = [](QStringView name) { return AstBuilder::tokenizeInstruction(name).keyword == Key::Other; };
+    const bool ok = resize.keyword == Key::Column && resize.mode<ColumnKind>() == ColumnKind::Resize
+        && !resize.has(Suffix::Size) && call.keyword == Key::Call && !call.has(Suffix::Newline)
+        && isOther(u"BARL") && isOther(u"TIMES") && isOther(u"SAVENOS") && isOther(u"EXISTFUNCTION")
+        && isOther(u"IF") && isOther(u"ELSEIF")
+        && AstBuilder::build(QStringLiteral("END = 1"), {}, {}).assignOperator == u"="
+        && AstBuilder::build(QStringLiteral("COPYCHARA 0, 1"), {}, {}).isFunctionCall;
+    if (!ok) qCritical() << "[FAIL] compound family collision or assignment behavior";
+    return ok;
+}
+
 static bool skInputAndAnimeTimer() {
     using Suffix = InstructionSuffix;
     const auto debug = AstBuilder::tokenizeInstruction(u"DEBUGPRINTFORMLNF");
@@ -1899,7 +1976,7 @@ int run_extension_roundtrip(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     const QStringList args = app.arguments();
     if (args.size() == 1) {
-        if (!compoundSuffixTokens()) return 34;
+        if (!compoundSuffixTokens() || !compoundFamilyTokens()) return 34;
         if (!skStringCalls()) return 33;
         if (!skGetMethF()) return 32;
         if (!skInputAndAnimeTimer()) return 31;

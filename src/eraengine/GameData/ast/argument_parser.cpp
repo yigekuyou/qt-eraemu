@@ -72,11 +72,12 @@ std::optional<InstructionShape> compoundInstructionShape(InstructionToken token)
         if (!token.has(Suffix::Newline)) return Shape{ArgKind::VarStr, 0, 1};
         break;
     case Key::PrintButton: return Shape{ArgKind::Button, 2, 3};
-    case Key::HtmlPrint:
-        switch (token.mode<HtmlPrintKind>()) {
-        case HtmlPrintKind::Default: return Shape{ArgKind::Raw, 1, 2};
-        case HtmlPrintKind::Island: return Shape{ArgKind::StrExpression, 1, 1};
-        case HtmlPrintKind::Clear: return Shape{ArgKind::Void, 0, 0};
+    case Key::Html:
+        switch (token.mode<HtmlKind>()) {
+        case HtmlKind::Print: return Shape{ArgKind::Raw, 1, 2};
+        case HtmlKind::Island: return Shape{ArgKind::StrExpression, 1, 1};
+        case HtmlKind::IslandClear: return Shape{ArgKind::Void, 0, 0};
+        case HtmlKind::TagSplit: return Shape{ArgKind::HtmlSplit, 1, 3};
         }
         break;
     case Key::Input:
@@ -100,7 +101,7 @@ std::optional<InstructionShape> compoundInstructionShape(InstructionToken token)
         default: return Shape{ArgKind::Void, 0, 0};
         }
     case Key::Begin:
-        if (token.mode<BeginKind>() == BeginKind::Normal) return Shape{ArgKind::Raw, 1, 1};
+        if (token.prefix == InstructionPrefix::None) return Shape{ArgKind::Raw, 1, 1};
         break;
     case Key::Tooltip:
         switch (token.mode<TooltipKind>()) {
@@ -118,7 +119,7 @@ std::optional<InstructionShape> compoundInstructionShape(InstructionToken token)
         }
         break;
     case Key::Bit: return Shape{ArgKind::Bit, 1, -1};
-    case Key::Extension: return Shape{ArgKind::Expressions, 0, -1};
+    case Key::Column: case Key::Extension: return Shape{ArgKind::Expressions, 0, -1};
     default: break;
     }
     return std::nullopt;
@@ -282,7 +283,8 @@ void ArgumentParser::build(LogicalLine& line) {
         // omitted. Empty trailing fields by themselves never increase arity.
         n = qMax(n, occupiedFieldCount(line.arguments));
     }
-    const bool isPrintRect = upper == QLatin1String("PRINT_RECT");
+    const bool isPrintRect = token.keyword == InstructionKeyword::PrintGraphic
+        && token.mode<PrintGraphicKind>() == PrintGraphicKind::Rectangle;
     arg.typeError = argumentCountError(upper, n, arg.minArgs, arg.maxArgs);
     if (isPrintRect && (n == 2 || n == 3)) {
         arg.typeError = QCoreApplication::translate("ParseDiagnostics", "%1 参数个数不符（需要 1 或 4 个，实得 %2）")
@@ -339,17 +341,20 @@ void ArgumentParser::build(LogicalLine& line) {
         }
     }
 
-    if (upper == "DT_COLUMN_OPTIONS" || upper == "PLAYSOUND") {
+    const bool columnOptions = token.keyword == InstructionKeyword::DataTable;
+    const bool playSound = token.keyword == InstructionKeyword::Audio
+        && token.prefix == InstructionPrefix::Play && token.mode<AudioKind>() == AudioKind::Sound;
+    if (columnOptions || playSound) {
         for (int i = 0; arg.typeOk && i < ops.size(); ++i) {
             const auto ast = ops[i].ast;
-            const auto want = upper == "DT_COLUMN_OPTIONS" ? (i < 2 ? OperandType::Str : OperandType::Unknown)
+            const auto want = columnOptions ? (i < 2 ? OperandType::Str : OperandType::Unknown)
                                                              : (i == 0 ? OperandType::Str : OperandType::Int);
             if (!ast || (isKnown(want) && isKnown(ast->valueType()) && ast->valueType() != want)) {
                 arg.typeOk = false;
                 arg.typeError = QCoreApplication::translate("ParseDiagnostics", "%1 的参数缺少 AST 或类型错误").arg(upper);
             }
         }
-        if (upper == "DT_COLUMN_OPTIONS" && (line.isError || line.columnDefaults().isEmpty())) {
+        if (columnOptions && (line.isError || line.columnDefaults().isEmpty())) {
             arg.typeOk = false;
             arg.typeError = QCoreApplication::translate("ParseDiagnostics", "DT_COLUMN_OPTIONS 需要合法 DEFAULT 选项");
         }

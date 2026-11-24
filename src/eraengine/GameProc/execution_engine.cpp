@@ -670,6 +670,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     const QString& name = line.functionName;
     const auto token = line.instructionToken;
     using Key = InstructionKeyword;
+    using Prefix = InstructionPrefix;
     using Suffix = InstructionSuffix;
     const QList<Operand>& args = line.arguments;
     m_totalInstructionsExecuted++;
@@ -964,7 +965,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     }
 
     // ---- PRINT_RECT / PRINT_SPACE（对齐 C# Console.PrintShape）----
-    if (name == "PRINT_RECT") {
+    if (token.keyword == Key::PrintGraphic && token.mode<PrintGraphicKind>() == PrintGraphicKind::Rectangle) {
         if (m_skipDisp) return true;
         if (!line.argument.typeOk) {
             reportError(line.argument.typeError);
@@ -979,7 +980,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         emit consolePrintShape("rect", params);
         return true;
     }
-    if (name == "PRINT_SPACE") {
+    if (token.keyword == Key::PrintGraphic && token.mode<PrintGraphicKind>() == PrintGraphicKind::Space) {
         if (m_skipDisp) return true;
         QList<int> param;
         for (const Operand& a : args) {
@@ -1065,7 +1066,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
 
     // ---- BREAKBUTTON（C# Console.forceUpdateGeneration）----
     // 作废屏上全部按钮：世代号自增，旧按钮的点击/输入判定一律失效。
-    if (name == "BREAKBUTTON") {
+    if (token.keyword == Key::Button) {
         emit consoleBreakButtons();
         return true;
     }
@@ -1167,10 +1168,11 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 continue;
             }
             const qint64 shift = static_cast<qint64>(1) << static_cast<int>(x);
-            switch (token.mode<BitKind>()) {
-            case BitKind::Set: bits |= shift; break;
-            case BitKind::Clear: bits &= ~shift; break;
-            case BitKind::Invert: bits ^= shift; break;
+            switch (token.prefix) {
+            case Prefix::Set: bits |= shift; break;
+            case Prefix::Clear: bits &= ~shift; break;
+            case Prefix::Invert: bits ^= shift; break;
+            default: Q_UNREACHABLE();
             }
         }
         writeLhs(ref, bits);
@@ -1292,8 +1294,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         return true;
     }
     // ---- SETBGIMAGE 族（C# SETBGIMAGE_Instruction -> AddBackgroundImage）----
-    if (name == QLatin1String("SETBGIMAGE") || name == QLatin1String("REMOVEBGIMAGE")
-        || name == QLatin1String("CLEARBGIMAGE")) {
+    if (token.keyword == Key::BgImage) {
         ExpressionEvaluator& ev = getEvaluator();
         // C# 是 FORM_STR_ANY：全部实参按 FORM 文本解析（深度/不透明度 long.Parse）。
         // 移植侧：带引号/%…% 的实参走 AST 求值；**裸文本**（资源名惯用写法）
@@ -1317,13 +1318,13 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             const qint64 v = t.toLongLong(&ok);
             return ok ? v : fallback;   // C# long.Parse 失败抛 FormatException；这里按缺省
         };
-        if (name == QLatin1String("SETBGIMAGE")) {
+        if (token.prefix == Prefix::Set) {
             const QString res = argText(0).trimmed();
             if (res.isEmpty()) return true;   // C#：找不到图片 -> 静默什么都不做
             emit consoleSetBackgroundImage(res,
                                            static_cast<int>(argInt(1, 0)),
                                            static_cast<int>(argInt(2, 255)));
-        } else if (name == QLatin1String("REMOVEBGIMAGE")) {
+        } else if (token.prefix == Prefix::Remove) {
             emit consoleRemoveBackgroundImage(argText(0).trimmed().toUpper());
         } else {
             emit consoleClearBackgroundImages();
@@ -1331,7 +1332,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         return true;
     }
 
-    if (name == QLatin1String("PRINT_IMG")) {
+    if (token.keyword == Key::PrintGraphic && token.mode<PrintGraphicKind>() == PrintGraphicKind::Image) {
         if (m_skipDisp) return true;
         if (args.isEmpty()) return true;
         // C#：ArgBuilder = STR_EXPRESSION，实参是**字符串表达式**
@@ -1433,7 +1434,8 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         return true;
     }
 
-    if (name == "RESETCOLOR") {
+    const bool foreground = token.keyword == Key::Color && token.mode<ColorKind>() == ColorKind::Foreground;
+    if (foreground && token.prefix == Prefix::Reset) {
         m_colorUsesDefault = true;
         m_colorValue = 0xFF000000LL | (defaultColorValue() & 0xFFFFFF);   // C#：还原到 Config.ForeColor
         emit consoleResetColor();
@@ -1443,7 +1445,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     // C#：`Color.FromName(func.Argument.ConstStr)`，无效色名/透明 -> CodeEE。
     // 实参是**字符串**（STR 型），所以去掉引号后按颜色名解析；解析不出来就报错
     // （不静默忽略，否则「拼错色名」会变成随机颜色）。
-    if (name == QLatin1String("SETCOLORBYNAME")) {
+    if (foreground && token.has(Suffix::ByName)) {
         if (m_skipDisp) return true;
         QString nm = args.isEmpty() ? QString() : args.first().raw.trimmed();
         if (nm.size() >= 2 && nm.startsWith(QLatin1Char('"')) && nm.endsWith(QLatin1Char('"'))) {
@@ -1476,7 +1478,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         return true;
     }
 
-    if (name == "SETCOLOR") {
+    if (foreground) {
         // Emuera/GameProc/Process.ScriptProc.cs：单值拆 RGB，三分量逐一求值并检查范围。
         const auto& parts = line.argument.params;
         if (!line.argument.typeOk || (parts.size() != 1 && parts.size() != 3)) {
@@ -1521,9 +1523,9 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     //   SETBGCOLOR 0xRRGGBB / SETBGCOLOR <颜色名>
     //   SETBGCOLORBYNAME <颜色名>
     // 此前落到 reportUnfinished 被忽略。
-    if (name == QLatin1String("SETBGCOLOR") || name == QLatin1String("SETBGCOLORBYNAME")) {
+    if (token.keyword == Key::Color && token.prefix == Prefix::Set) {
         // BYNAME 是原始颜色名，不是同名变量（BLUE 求值为 0 会误设成黑色）。
-        if (name == QLatin1String("SETBGCOLORBYNAME")) {
+        if (token.has(Suffix::ByName)) {
             QString colorName = args.isEmpty() ? QString() : args.first().raw.trimmed();
             if (colorName.startsWith(QLatin1Char('"')) && colorName.endsWith(QLatin1Char('"')))
                 colorName = colorName.mid(1, colorName.size() - 2);
@@ -1614,7 +1616,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         emit consoleFontName(m_fontName);
         return true;
     }
-    if (name == "DRAWLINE" || name == "CUSTOMDRAWLINE" || name == "DRAWLINEFORM") {
+    if (token.keyword == Key::DrawLine) {
         // 对齐 C# Process.ScriptProc：DRAWLINE = PrintBar()（用 Config.DrawLineString
         // 循环拼到 DrawableWidth 再裁回）+ NewLine()；
         //   CUSTOMDRAWLINE = printCustomBar(<字面文字>) —— 参数是**字面**文字而非表达式
@@ -1622,9 +1624,9 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         //      表现为整条分隔线变成 "0000…"，正是标题画面的那串 0）
         //   DRAWLINEFORM   = 格式串（文本 + %…%/{…}）
         QString barStr = m_drawLineString;               // 默认 "-"（半角）
-        if (name != QLatin1String("DRAWLINE")) {
+        if (token.prefix == Prefix::Custom || token.has(Suffix::Form)) {
             if (args.isEmpty()) return true;
-            if (name == QLatin1String("CUSTOMDRAWLINE")) {
+            if (token.prefix == Prefix::Custom) {
                 barStr = args.first().raw;
             } else {
                 // DRAWLINEFORM 参数是 FORM 串（文本 + %…%/{…}）：裸文本
@@ -1857,11 +1859,9 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     // UPCHECK / PRINT_ABL / PRINT_TALENT / PRINT_MARK / PRINT_EXP / PRINT_PALAM /
     // PRINT_ITEM / PRINT_SHOPITEM / HTML_TAGSPLIT / SORTCHARA / SAVEVAR / LOADVAR
     if (name == QLatin1String("UPCHECK")
-        || name == QLatin1String("PRINT_ABL") || name == QLatin1String("PRINT_TALENT")
-        || name == QLatin1String("PRINT_MARK") || name == QLatin1String("PRINT_EXP")
-        || name == QLatin1String("PRINT_PALAM") || name == QLatin1String("PRINT_ITEM")
-        || name == QLatin1String("PRINT_SHOPITEM")
-        || name == QLatin1String("HTML_TAGSPLIT") || name == QLatin1String("SORTCHARA")
+        || token.keyword == Key::PrintStatus
+        || (token.keyword == Key::Html && token.mode<HtmlKind>() == HtmlKind::TagSplit)
+        || (token.keyword == Key::Chara && token.prefix == Prefix::Sort)
         || name == QLatin1String("SAVEVAR") || name == QLatin1String("LOADVAR")) {
         return handleStatusCommand(line);
     }

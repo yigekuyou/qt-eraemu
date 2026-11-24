@@ -1333,8 +1333,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     case RunnerInstruction::QUIT_AND_RESTART:
     case RunnerInstruction::FORCE_QUIT:
     case RunnerInstruction::FORCE_QUIT_AND_RESTART: {
-        if (name == QLatin1String("QUIT_AND_RESTART")
-            || name == QLatin1String("FORCE_QUIT_AND_RESTART")) {
+        if (line.instructionToken.mode<QuitKind>() == QuitKind::Restart) {
             m_state->requestRestart();   // = requestQuit() + 重启标志
         } else {
             m_state->requestQuit();
@@ -1909,7 +1908,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         //   FORCEWAIT（ReadAnyKey(false,true) 的 StopMesskip）-> 不可跳过，
         //   但会把跳过状态清掉（C# 循环 break 后 MesSkip = false）。
         if (m_engine && m_engine->mesSkip()) {
-            if (line.instructionToken.mode<WaitKind>() == WaitKind::Force) {
+            if (line.instructionToken.prefix == InstructionPrefix::Force) {
                 m_engine->setMesSkip(false);
             } else {
                 qCDebug(eraTrace) << "[skiplog]" << name << "跳过中自动放行，行"
@@ -2294,7 +2293,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     // 非法关键字两者都报错（关键字校验先于 force 检查）。
     case RunnerInstruction::BEGIN:
     case RunnerInstruction::FORCE_BEGIN: {
-        const bool force = line.instructionToken.mode<BeginKind>() == BeginKind::Force;
+        const bool force = line.instructionToken.prefix == InstructionPrefix::Force;
         const QString keyword = line.arguments.isEmpty() ? QString() : line.arguments.first().raw;
         QString error;
         const bool ok = m_machine ? m_machine->beginWithKeyword(keyword, &error, force)

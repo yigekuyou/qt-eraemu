@@ -21,6 +21,7 @@
 #include <QString>
 #include <QList>
 #include <QStringView>
+#include <bit>
 #include <utility>
 #include "operand_type.h"
 #include "ExtensionApi/ast_token.h"
@@ -48,42 +49,73 @@ enum class WordKind {
 };
 
 // Compound command head. The source spelling stays available separately.
-enum class InstructionKeyword : quint32 {
+#ifndef EMUERA_INSTRUCTION_TOKEN_BITS
+#define EMUERA_INSTRUCTION_TOKEN_BITS 64
+#endif
+#if EMUERA_INSTRUCTION_TOKEN_BITS == 64
+using InstructionTokenWord = quint64;
+#elif EMUERA_INSTRUCTION_TOKEN_BITS == 32
+using InstructionTokenWord = quint32;
+#else
+#error EMUERA_INSTRUCTION_TOKEN_BITS must be 32 or 64
+#endif
+
+enum class InstructionKeyword : InstructionTokenWord {
     Other, Print, Input, Call, Jump, Goto, Func, Return, Data, DrawLine,
     Str, StrLen, Put, EncodeToUni, Var, Substring, StrFind, CharAt,
-    PrintData, StrData, PrintButton, HtmlPrint, Wait, Begin, Train, Tooltip, Font, Bit, Extension,
+    PrintData, StrData, PrintButton, Html, Wait, Begin, Train, Tooltip, Font, Bit, Extension,
+    PrintStatus, PrintGraphic, Color, Audio, BgImage, Button, Column, Chara,
+    Global, Stain, Line, TextBox, Memory, Quit, Kana, BlockEnd, DataTable, Count,
 };
-enum class InstructionPrefix : quint32 { None, Debug, Try, TryCatch };
+enum class InstructionPrefix : InstructionTokenWord {
+    None, Debug, Try, TryCatch, Force, Set, Reset, Clear, Invert, Play, Stop, Exist,
+    Add, Del, Copy, Swap, Pickup, Sort, End, Html, Tooltip, Print, Column, Custom,
+    Remove, DataTable, Count,
+};
 enum class InstructionSuffix : quint32 {
     None = 0,
     NoFocus = 1 << 0, PrintSingle = 1 << 1, PrintPlain = 1 << 2,
     Form = 1 << 3, String = 1 << 4, Values = 1 << 5,
     PadLeft = 1 << 6, PadRight = 1 << 7, Kana = 1 << 8, DefaultColor = 1 << 9,
     ContinueLine = 1 << 10, Newline = 1 << 11, WaitInput = 1 << 12,
+    // These suffixes occupy a single choice in the 32-bit layout.
     Method = 1 << 13, StringTarget = 1 << 14, Event = 1 << 15,
     Unicode = 1 << 16, Size = 1 << 17, List = 1 << 18, Sharp = 1 << 19,
+    ByName = 1 << 20, Volume = 1 << 21,
 };
+inline constexpr char16_t instructionSizeSuffix[] = u"SIZE";
 
-// Each family interprets the four-bit variant in its own enum domain.
 enum class InputKind { Normal, One, Button, OneButton, Any, MouseKey, Timed, TimedOne };
-enum class WaitKind { Normal, AnyKey, Force, Timed, Async };
-enum class BeginKind { Normal, Force };
-enum class TrainKind { Call, Do, StopCall };
-enum class HtmlPrintKind { Default, Island, Clear };
+enum class WaitKind { Normal, AnyKey, Timed, Async };
+enum class TrainKind { Call, Do };
+enum class HtmlKind { Print, Island, IslandClear, TagSplit };
 enum class TooltipKind { Color, Delay, Duration, Font, FontSize, Custom, Format, Image };
 enum class FontKind { Regular = 0, Bold = 1, Italic = 2, Strike = 4, Underline = 8, Style, Name };
-enum class BitKind { Set, Clear, Invert };
+enum class PrintStatusKind { Ability, Talent, Mark, Experience, Palam, Item, ShopItem };
+enum class PrintGraphicKind { Image, Rectangle, Space };
+enum class ColorKind { Foreground, Background };
+enum class AudioKind { Bgm, Sound };
+enum class ColumnKind { BgColor, Clear, Color, Create, Direction, Move, Resize, Wait, Print };
+enum class CharaKind { Normal, Copy, Default, Special, Void, All };
+enum class QuitKind { Normal, Restart };
+enum class ButtonKind { Break };
+enum class BlockEndKind { If, Select, Catch, Func, Data, List, NoSkip };
 
 struct InstructionToken {
+    static_assert(static_cast<InstructionTokenWord>(InstructionKeyword::Count) <= (1u << 6));
+    static_assert(static_cast<InstructionTokenWord>(InstructionPrefix::Count) <= (1u << 5));
+    static constexpr int suffixBits = EMUERA_INSTRUCTION_TOKEN_BITS - 6 - 5 - 4;
+
     InstructionKeyword keyword : 6;
-    InstructionPrefix prefix : 2;
-    quint32 suffixes : 20;
-    quint32 variant : 4;
+    InstructionPrefix prefix : 5;
+    InstructionTokenWord suffixes : suffixBits;
+    InstructionTokenWord variant : 4;
 
     constexpr InstructionToken()
         : keyword(InstructionKeyword::Other), prefix(InstructionPrefix::None), suffixes(0), variant(0) {}
 
     template<class T> T mode() const { return static_cast<T>(variant); }
+    bool isBlockEnd(BlockEndKind end) const { return keyword == InstructionKeyword::BlockEnd && mode<BlockEndKind>() == end; }
     bool isDataConsumer() const {
         return keyword == InstructionKeyword::PrintData || keyword == InstructionKeyword::StrData;
     }
@@ -91,13 +123,36 @@ struct InstructionToken {
         return (keyword == InstructionKeyword::Call || keyword == InstructionKeyword::Jump
                 || keyword == InstructionKeyword::Goto) && has(InstructionSuffix::List);
     }
-    void add(InstructionSuffix suffix) { suffixes |= static_cast<quint32>(suffix); }
+    void add(InstructionSuffix suffix) {
+        const auto flag = static_cast<quint32>(suffix);
+        if constexpr (EMUERA_INSTRUCTION_TOKEN_BITS == 32) {
+            if (flag > independentFlags) {
+                const auto choice = suffixChoice(flag);
+                Q_ASSERT((static_cast<quint32>(suffixes) >> independentBits) == 0 || (static_cast<quint32>(suffixes) >> independentBits) == choice);
+                suffixes = (suffixes & independentFlags) | (choice << independentBits);
+                return;
+            }
+        }
+        suffixes |= flag;
+    }
     bool has(InstructionSuffix suffix) const {
-        return (suffixes & static_cast<quint32>(suffix)) != 0;
+        const auto flag = static_cast<quint32>(suffix);
+        if constexpr (EMUERA_INSTRUCTION_TOKEN_BITS == 32) {
+            if (flag > independentFlags) return (static_cast<quint32>(suffixes) >> independentBits) == suffixChoice(flag);
+        }
+        return (suffixes & flag) != 0;
     }
     bool isFormCallTarget() const { return keyword == InstructionKeyword::Func || has(InstructionSuffix::Form); }
+
+private:
+    static constexpr unsigned independentBits = 13;
+    static constexpr quint32 independentFlags = (1u << independentBits) - 1;
+    static_assert(std::countr_zero(static_cast<quint32>(InstructionSuffix::Volume)) - independentBits + 1 < 16);
+    static constexpr unsigned suffixChoice(quint32 flag) {
+        return std::countr_zero(flag) - independentBits + 1;
+    }
 };
-static_assert(sizeof(InstructionToken) == sizeof(quint32));
+static_assert(sizeof(InstructionToken) * 8 == EMUERA_INSTRUCTION_TOKEN_BITS);
 
 // Known typed families share the S/F spelling rules. A type suffix is only
 // interpreted after the caller has recognized a base keyword.
@@ -174,8 +229,9 @@ struct SharpToken {
         if (!token.head.startsWith(base, Qt::CaseInsensitive)) continue;
         QStringView suffix = token.head.sliced(base.size());
         if (keyword == SharpKeyword::Local) {
-            if (!suffix.endsWith(QLatin1String("SIZE"), Qt::CaseInsensitive)) continue;
-            suffix = suffix.chopped(4);
+            constexpr QStringView sizeSuffix(instructionSizeSuffix);
+            if (!suffix.endsWith(sizeSuffix, Qt::CaseInsensitive)) continue;
+            suffix = suffix.chopped(sizeSuffix.size());
         }
         const OperandType type = operandSuffixType(suffix);
         if (!isKnown(type) || (keyword == SharpKeyword::Global && type == OperandType::Float)) continue;

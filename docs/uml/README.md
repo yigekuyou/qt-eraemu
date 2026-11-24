@@ -96,3 +96,9 @@ exit "$failed"
 ```
 
 图使用 `!pragma layout smetana`；无需为检查生成图片。
+
+### 指令词头与构建选项
+
+`AstBuilder` 在装载期用整词匹配生成 `InstructionToken`。各家族在同一张规则表里声明前缀、基词、后缀顺序和变体。`PRINT` 的组合禁配规则只在本族内生效。控制流只接受表中列出的组合，`jump_markings` 消费控制类 token 生成跳转标记。`PRINT_` 下的状态打印和显示命令分别使用 `PrintStatus` 和 `PrintGraphic`。扩展提供的 `COLUMN` 和字符串目标调用仍由注册表启用。
+
+`EMUERA_INSTRUCTION_TOKEN_BITS` 默认是 `64`，也支持 `-DEMUERA_INSTRUCTION_TOKEN_BITS=32`。两种构建识别相同的词头。32 位布局把互斥的后缀存放在同一个选择字段中。此选项会改变 C++ `LogicalLine` 的布局，链接 `eraengine` 的目标应使用相同配置。

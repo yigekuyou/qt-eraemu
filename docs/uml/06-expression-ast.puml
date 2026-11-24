@@ -8,6 +8,7 @@ title GameData/ast：表达式 AST
 package "GameData/ast" {
   class LogicalLine {
     + kind : LineKind
+    + instructionToken : InstructionToken
     + runnerInstruction : RunnerInstruction
     + arguments : QList<Operand>
     + condition : ExpressionNode*
@@ -15,6 +16,13 @@ package "GameData/ast" {
     + conditionNeedsScope : bool
     + ownerFunction : QString
     + scopeKey : QString
+  }
+
+  struct InstructionToken {
+    + keyword : InstructionKeyword
+    + prefix : InstructionPrefix
+    + has(suffix) : bool
+    + mode<T>() : T
   }
 
   struct Operand {
@@ -75,6 +83,7 @@ package "GameData/ast" {
 }
 
 LogicalLine *-- Operand
+LogicalLine *-- InstructionToken
 LogicalLine *-- ExpressionNode : condition / assignments
 Operand --> ExpressionNode
 ExpressionNode <|-- LiteralNode

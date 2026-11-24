@@ -217,8 +217,9 @@ void buildJumpMarkings(ScriptData& data) {
         }
 
         const QString& name = ll.functionName;
-        const bool tryList = ll.instructionToken.isCallList();
-        const bool tryCatch = ll.instructionToken.prefix == InstructionPrefix::TryCatch;
+        const auto token = ll.instructionToken;
+        const bool tryList = token.isCallList();
+        const bool tryCatch = token.prefix == InstructionPrefix::TryCatch;
         const int pti = pTop();
 
         // =====================================================================
@@ -231,26 +232,26 @@ void buildJumpMarkings(ScriptData& data) {
             if (base.family == Family::PrintData) {
                 const bool allowed = name == QLatin1String("DATA")
                     || name == QLatin1String("DATAFORM") || name == QLatin1String("DATALIST")
-                    || name == QLatin1String("ENDLIST") || name == QLatin1String("ENDDATA");
+                    || token.isBlockEnd(BlockEndKind::List) || token.isBlockEnd(BlockEndKind::Data);
                 if (!allowed) {
                     issue(StructureIssueKind::IllegalInBody, i, bn, base.line);
                     pRejected = true;
                 }
             } else if (bn == QLatin1String("DATALIST")) {
                 const bool allowed = name == QLatin1String("DATA")
-                    || name == QLatin1String("DATAFORM") || name == QLatin1String("ENDLIST");
+                    || name == QLatin1String("DATAFORM") || token.isBlockEnd(BlockEndKind::List);
                 if (!allowed) {
                     issue(StructureIssueKind::IllegalInDataList, i, QString(), base.line);
                     pRejected = true;
                 }
             } else if (base.family == Family::TryList) {
-                if (name != QLatin1String("FUNC") && name != QLatin1String("ENDFUNC")) {
+                if (name != QLatin1String("FUNC") && !token.isBlockEnd(BlockEndKind::Func)) {
                     issue(StructureIssueKind::IllegalInBody, i, bn, base.line);
                     pRejected = true;
                 }
             } else if (bn == QLatin1String("SELECTCASE")) {
                 const bool allowed = name == QLatin1String("CASE")
-                    || name == QLatin1String("CASEELSE") || name == QLatin1String("ENDSELECT");
+                    || name == QLatin1String("CASEELSE") || token.isBlockEnd(BlockEndKind::Select);
                 if (!base.branchesSeen && !allowed) {
                     issue(StructureIssueKind::IllegalBeforeCase, i, QString(), base.line);
                     pRejected = true;
@@ -319,15 +320,12 @@ void buildJumpMarkings(ScriptData& data) {
                     stack[pti].name = QStringLiteral("CATCH");   // P 语义：就地把 TRYC* 改名
                 }
             } else if (name == QLatin1String("REND") || name == QLatin1String("NEXT")
-                       || name == QLatin1String("WEND") || name == QLatin1String("ENDIF")
-                       || name == QLatin1String("ENDSELECT") || name == QLatin1String("ENDCATCH")
-                       || name == QLatin1String("ENDLIST") || name == QLatin1String("ENDDATA")
-                       || name == QLatin1String("ENDNOSKIP") || name == QLatin1String("ENDFUNC")) {
+                       || name == QLatin1String("WEND") || token.keyword == InstructionKeyword::BlockEnd) {
                 bool matched = false;
-                if (name == QLatin1String("ENDDATA")) {
+                if (token.isBlockEnd(BlockEndKind::Data)) {
                     if (inPrintData) matched = true;
                     else issue(StructureIssueKind::OrphanEndData, i, name);
-                } else if (name == QLatin1String("ENDFUNC")) {
+                } else if (token.isBlockEnd(BlockEndKind::Func)) {
                     if (inTryList) matched = true;
                     else issue(StructureIssueKind::OrphanCloser, i, QStringLiteral("TRYCALLLIST"));
                 } else {
@@ -369,7 +367,7 @@ void buildJumpMarkings(ScriptData& data) {
                 Open& cur = stack[j];
                 cur.branches.append(i);
             }
-        } else if (name == QLatin1String("ENDIF")) {
+        } else if (token.isBlockEnd(BlockEndKind::If)) {
             const int j = familyTop(Family::If);
             if (j >= 0) {
                 Open& cur = stack[j];
@@ -387,7 +385,7 @@ void buildJumpMarkings(ScriptData& data) {
                 Open& cur = stack[j];
                 cur.branches.append(i);   // 未定型：ENDSELECT 时才回填 jumpTo
             }
-        } else if (name == QLatin1String("ENDSELECT")) {
+        } else if (token.isBlockEnd(BlockEndKind::Select)) {
             const int j = familyTop(Family::Select);
             if (j >= 0) {
                 Open& cur = stack[j];
@@ -432,7 +430,7 @@ void buildJumpMarkings(ScriptData& data) {
                 Open& b = stack.last();
                 b.isCatch = true;
             }
-        } else if (name == QLatin1String("ENDCATCH")) {
+        } else if (token.isBlockEnd(BlockEndKind::Catch)) {
             const int j = tryTop();
             if (j >= 0 && stack.at(j).isCatch) {
                 data.endCatchLines[stack.at(j).line] = i;   // CATCH -> ENDCATCH
@@ -444,7 +442,7 @@ void buildJumpMarkings(ScriptData& data) {
         } else if (name == QLatin1String("FUNC")) {
             const int j = familyTop(Family::TryList);
             if (j >= 0) stack[j].funcLines.append(i);
-        } else if (name == QLatin1String("ENDFUNC")) {
+        } else if (token.isBlockEnd(BlockEndKind::Func)) {
             const int j = familyTop(Family::TryList);
             if (j >= 0) {
                 data.endFuncLines[stack.at(j).line] = i;    // TRY*LIST -> ENDFUNC

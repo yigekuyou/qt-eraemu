@@ -163,20 +163,32 @@ enum class RunnerInstruction : unsigned char {
         break;
     }
     case Key::Wait:
+        if (token.prefix == InstructionPrefix::Force) return Op::FORCEWAIT;
         switch (token.mode<WaitKind>()) {
         case WaitKind::Normal: return Op::WAIT;
         case WaitKind::AnyKey: return Op::WAITANYKEY;
-        case WaitKind::Force: return Op::FORCEWAIT;
         case WaitKind::Timed: return Op::TWAIT;
         case WaitKind::Async: return Op::AWAIT;
         }
         break;
-    case Key::Begin: return token.mode<BeginKind>() == BeginKind::Force ? Op::FORCE_BEGIN : Op::BEGIN;
+    case Key::Begin: return token.prefix == InstructionPrefix::Force ? Op::FORCE_BEGIN : Op::BEGIN;
+    case Key::Quit:
+        if (token.mode<QuitKind>() == QuitKind::Restart)
+            return token.prefix == InstructionPrefix::Force ? Op::FORCE_QUIT_AND_RESTART : Op::QUIT_AND_RESTART;
+        return token.prefix == InstructionPrefix::Force ? Op::FORCE_QUIT : Op::QUIT;
+    case Key::BlockEnd:
+        switch (token.mode<BlockEndKind>()) {
+        case BlockEndKind::If: return Op::EndIf;
+        case BlockEndKind::Select: return Op::EndSelect;
+        case BlockEndKind::Catch: return Op::EndCatch;
+        case BlockEndKind::Func: return Op::ENDFUNC;
+        default: return Op::Other;
+        }
     case Key::Train:
+        if (token.prefix == InstructionPrefix::Stop) return Op::STOPCALLTRAIN;
         switch (token.mode<TrainKind>()) {
         case TrainKind::Call: return Op::CALLTRAIN;
         case TrainKind::Do: return Op::DOTRAIN;
-        case TrainKind::StopCall: return Op::STOPCALLTRAIN;
         }
         break;
     case Key::PrintData: return Op::PrintData;
@@ -198,11 +210,6 @@ enum class RunnerInstruction : unsigned char {
         {u"NEXT", RunnerInstruction::NEXT},
         {u"BREAK", RunnerInstruction::BREAK},
         {u"CONTINUE", RunnerInstruction::CONTINUE},
-        {u"QUIT", RunnerInstruction::QUIT},
-        {u"QUIT_AND_RESTART", RunnerInstruction::QUIT_AND_RESTART},
-        {u"FORCE_QUIT", RunnerInstruction::FORCE_QUIT},
-        {u"FORCE_QUIT_AND_RESTART", RunnerInstruction::FORCE_QUIT_AND_RESTART},
-        {u"ENDFUNC", RunnerInstruction::ENDFUNC},
         {u"SWAP", RunnerInstruction::SWAP},
         {u"SWAPVAR", RunnerInstruction::SWAPVAR},
         {u"ARRAYCOPY", RunnerInstruction::ARRAYCOPY},
@@ -215,13 +222,10 @@ enum class RunnerInstruction : unsigned char {
         {u"IF", RunnerInstruction::If},
         {u"ELSEIF", RunnerInstruction::ElseIf},
         {u"ELSE", RunnerInstruction::Else},
-        {u"ENDIF", RunnerInstruction::EndIf},
         {u"SELECTCASE", RunnerInstruction::SelectCase},
         {u"CASE", RunnerInstruction::Case},
         {u"CASEELSE", RunnerInstruction::CaseElse},
-        {u"ENDSELECT", RunnerInstruction::EndSelect},
         {u"CATCH", RunnerInstruction::Catch},
-        {u"ENDCATCH", RunnerInstruction::EndCatch},
         {u"ASSERT", RunnerInstruction::Assert},
         {u"SKIPLOG", RunnerInstruction::SkipLog},
     });

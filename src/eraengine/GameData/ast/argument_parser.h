@@ -19,6 +19,7 @@
 #define AST_ARGUMENT_PARSER_H
 
 #include <array>
+#include <optional>
 #include <string_view>
 #include <string_view>
 #include "logical_line.h"
@@ -61,14 +62,9 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"WEND",         ArgKind::Void,          0,  0},
     {"GOTO",         ArgKind::Raw,           1,  1},   // 标签（非表达式）
     {"CALL",         ArgKind::Call,          1,  -1},
-    {"CALLSHARP",    ArgKind::Expressions,   1,  -1}, // literal method name, then expressions
     {"CALLFORM",     ArgKind::CallF,         1,  -1},
     {"JUMP",         ArgKind::Call,          1,  -1},   // 对齐 C#：JUMP 使用 CALL_Instruction（CALL 同族）
     {"FUNC",         ArgKind::CallF,         1,  -1},   // TRY*LIST 体内的条目（C# SP_CALLFORM）
-    {"TRYCALLLIST",  ArgKind::Void,          0,  0},
-    {"TRYJUMPLIST",  ArgKind::Void,          0,  0},
-    {"TRYGOTOLIST",  ArgKind::Void,          0,  0},
-    {"GOTOLIST",     ArgKind::Void,          0,  0},   // TRYGOTOLIST 的宽松别名
     {"ENDFUNC",      ArgKind::Void,          0,  0},
     {"RETURN",       ArgKind::Expressions,   0,  -1},   // INT_ANY：逗号分隔的整型表达式序列 -> RESULT:0..n
     {"RETURNF",      ArgKind::Expression,    0,  1},
@@ -99,46 +95,19 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"SWAP",         ArgKind::Swap,          2,  2},
     {"++",           ArgKind::Var,           1,  1},
     {"--",           ArgKind::Var,           1,  1},
-    {"SETBIT",       ArgKind::Bit,           1,  -1},
     {"PRINT",        ArgKind::Raw,           0,  -1},
     {"PRINTL",       ArgKind::Raw,           0,  -1},
     {"PRINTV",       ArgKind::PrintV,        1,  -1},
     {"PRINTS",       ArgKind::PrintV,        1,  -1},
     {"PRINT_IMG",    ArgKind::StrExpression, 1,  1},   // C# PRINT_IMG: resource string expression
     {"PRINT_RECT",   ArgKind::Expressions,   1,  4},   // SP_PRINT_SHAPE: width or x, y, width, height
-    {"PRINTBUTTON",  ArgKind::Button,        2,  3},   // <文字列式>,<数式>(,<tooltip>)
-    {"PRINTBUTTONC", ArgKind::Button,        2,  3},   // 同上 + PRINTC 定宽（右对齐）
-    {"PRINTBUTTONLC", ArgKind::Button,       2,  3},   // 同上 + PRINTC 定宽（左对齐）
-    {"PRINTDATA",    ArgKind::PrintData,     0,  -1},
     {"DRAWLINE",     ArgKind::Void,          0,  0},
     {"CLEARLINE",    ArgKind::IntExpression, 0,  1},
-    {"SETFONT",      ArgKind::StrExpression, 0,  1},   // 字体名（可省略=默认）
     {"ALIGNMENT",    ArgKind::Raw,           1,  1},
     {"SETCOLOR",     ArgKind::Color,         1,  3},
     {"RESETCOLOR",   ArgKind::Void,          0,  0},
     {"REDRAW",       ArgKind::IntExpression, 0,  1},
-    {"INPUTANY",     ArgKind::Void,          0,  0},
-    {"BINPUT",       ArgKind::Expressions,   0,  3},
-    {"BINPUTS",      ArgKind::Expressions,   0,  3},
-    {"INPUT",        ArgKind::Expressions,   0,  2},   // SP_INPUT
-    {"INPUTS",       ArgKind::Expressions,   0,  3},   // SP_INPUTS: default, mouse, CanSkip
-    // SP_TINPUT / SP_TINPUTS（ArgumentBuilder.cs:1559/1585）：`minArg = 2`、最多 6 参 ——
-    // 超时与缺省值必填，其后是「显示剩余时间 / 超时字符串 / 鼠标输入标志 / 可跳过
-    // 标志」（test/data/commands/TINPUT.md / TINPUTS.md 的扩展参数）。此前上限写死 4，
-    // FL3.8 的 `TINPUTS wait, "TIME_OVER", 0, "", 1` 被误报「参数过多」。
-    {"ONEINPUT",     ArgKind::Expressions,   0,  2},   // SP_ONEINPUT
-    {"TONEINPUT",    ArgKind::Expressions,   2,  6},   // SP_TINPUT：2..6 参（超时+缺省必填）
-    {"TINPUT",       ArgKind::Expressions,    2,  6},   // SP_TINPUT（ArgumentBuilder.cs:1559）
-    {"INPUTMOUSEKEY", ArgKind::IntExpression, 0,  1},  // 可选超时 ms（C# GetNormalArgumentBuilder("I",0)）
-    {"ONEINPUTS",    ArgKind::Expressions,   0,  3},   // SP_INPUTS: default, mouse, CanSkip
-    {"TINPUTS",      ArgKind::Expressions,   2,  6},   // SP_TINPUTS：2..6 参（见 TINPUTS.md）
-    {"TONEINPUTS",   ArgKind::Expressions,   2,  6},   // SP_TINPUTS 的 ONE 版
-    {"TWAIT",        ArgKind::Expressions,   0,  2},   // 超时[,跳过]
-    {"WAIT",         ArgKind::Void,          0,  0},
-    {"WAITANYKEY",   ArgKind::Void,          0,  0},
-    {"AWAIT",        ArgKind::IntExpression, 0,  1},
     {"RANDOMIZE",    ArgKind::IntExpression, 1,  1},
-    {"BEGIN",        ArgKind::Raw,           1,  1},
     {"QUIT",         ArgKind::Void,          0,  0},
     {"QUIT_AND_RESTART", ArgKind::Void,       0,  0},
     {"UPDATECHECK",  ArgKind::Void,          0,  0},
@@ -151,8 +120,6 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"BAR",          ArgKind::Bar,           3,  3},
     {"BARL",         ArgKind::Bar,           3,  3},
     {"POWER",        ArgKind::Power,         3,  3},
-    {"CLEARBIT",     ArgKind::Bit,           0,  -1},
-    {"INVERTBIT",    ArgKind::Bit,           0,  -1},
     {"SORTCHARA",    ArgKind::SortChara,     0,  2},
     {"ARRAYSHIFT",   ArgKind::ArrayControl,  2,  -1},
     {"ARRAYREMOVE",  ArgKind::ArrayControl,  1,  -1},
@@ -168,7 +135,6 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"SAVENOS",      ArgKind::GetInt,        1,  1},
     {"PRINTCPERLINE",ArgKind::GetInt,        1,  1},
     {"SPLIT",        ArgKind::Split,         1,  -1},
-    {"STRDATA",      ArgKind::VarStr,        0,  1},   // VAR_STR：0 实参时目标为 RESULTS:0
     {"ENCODETOUNI",  ArgKind::FormStr,       0,  1},   // statement: FORM_STR_NULLABLE
     {"DATAFORM",     ArgKind::FormStr,       0,  1},   // FORM_STR_NULLABLE
     // DATA：C# 是 STR_NULLABLE，但 era 脚本一律写「DATA <原文文本>」
@@ -230,12 +196,7 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     {"CALLEVENT",    ArgKind::Expressions,   1,  1},
     // 显示/样式
     {"CLEARTEXTBOX", ArgKind::Void,          0,  0},
-    {"FONTBOLD",     ArgKind::Void,          0,  0},
-    {"FONTITALIC",   ArgKind::Void,          0,  0},
-    {"FONTREGULAR",  ArgKind::Void,          0,  0},
-    {"FONTSTYLE",    ArgKind::IntExpression, 0,  1},   // 参数可省略（省略按 0）
     {"FORCEKANA",    ArgKind::IntExpression, 1,  1},
-    {"FORCEWAIT",    ArgKind::Void,          0,  0},
     {"DRAWLINEFORM", ArgKind::FormStr,      1,  1},
     {"REUSELASTLINE", ArgKind::FormStr,     0,  1},    // FORM_STR_NULLABLE：可省略
     // C# 同为 argb[FunctionArgType.STR]（STR_ArgumentBuilder）—— 字面色名，
@@ -245,31 +206,9 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     // 存档/训练辅助
     {"DELDATA",      ArgKind::IntExpression, 1,  1},
     {"CUPCHECK",     ArgKind::IntExpression, 1,  1},
-    // 工具提示（C# SP_SWAP = <数値>,<数値>；不是「变量交换」，勿映射 ArgKind::Swap）
-    {"TOOLTIP_SETCOLOR",    ArgKind::Expressions, 2, 2},
-    {"TOOLTIP_SETDELAY",    ArgKind::IntExpression, 1, 1},
-    {"TOOLTIP_SETDURATION", ArgKind::IntExpression, 1, 1},
-    // C# FunctionIdentifier.cpp:1960-1990 的 TOOLTIP_* 指令
-    // （Instraction.Child.cs:2933-3010）：单实参，参数族分别是
-    // STR_EXPRESSION / INT_EXPRESSION。此前只有 SETCOLOR/SETDELAY/SETDURATION
-    // 在表里，其余四个落到扩展桩上（运行期 [未完成] 跳过）。
-    {"TOOLTIP_SETFONT",     ArgKind::StrExpression, 1, 1},   // C# SetToolTipFontName
-    {"TOOLTIP_SETFONTSIZE", ArgKind::IntExpression, 1, 1},   // C# SetToolTipFontSize（磅）
-    {"TOOLTIP_CUSTOM",      ArgKind::IntExpression, 1, 1},   // C# CustomToolTip（OwnerDraw）
-    {"TOOLTIP_FORMAT",      ArgKind::IntExpression, 1, 1},   // C# SetToolTipFormat（TextFormatFlags）
-    {"TOOLTIP_IMG",         ArgKind::IntExpression, 1, 1},   // C# SetToolTipImg
     // BREAKBUTTON：C# FunctionArgType.EXPRESSION_NULLABLE（0~1 参，值被忽略）
     {"BREAKBUTTON",         ArgKind::Expression,    0, 1},
-    // HTML_PRINT 族共享字符串式解析；HTML_PRINTC/LC 的第 2 参数是可选单元宽度。
-    {"HTML_PRINTC",          ArgKind::Raw, 1, 2},
-    {"HTML_PRINTLC",         ArgKind::Raw, 1, 2},
-    // HTML_PRINT_ISLAND（Emuera.NET 区扩展）：实参构造与 HTML_PRINT 共用
-    // SP_HTML_PRINT（1~2 参：字符串式 + 可选整数，本命令**不读**第 2 参）；
-    // CLEAR 无参。走片逻辑与 HTML_PRINT 同一分支（ast_builder）。
-    {"HTML_PRINT_ISLAND",   ArgKind::StrExpression, 1, 1},
-    {"HTML_PRINT_ISLAND_CLEAR", ArgKind::Void,      0, 0},
-    // SETBGIMAGE 族（C# FORM_STR_ANY：全部实参按 FORM 文本解析，
-    // 深度/不透明度由执行侧 long.Parse —— 移植按「AST 求值或原文」取值）
+
     {"SETBGIMAGE",         ArgKind::Expressions,   1, 3},
     {"REMOVEBGIMAGE",      ArgKind::Expressions,    1, 1},
     {"CLEARBGIMAGE",        ArgKind::Void,          0, 0},
@@ -281,19 +220,14 @@ inline constexpr auto kInstructionSpecs = std::to_array<InstructionSpec>({
     return nullptr;
 }
 
-// 指令分类：显式规范表优先。未知名字不能因为共享前缀而获得某个已实现
-// 指令的参数语义，否则它会绕过统一的未识别/未实现诊断并在运行期被吞掉。
-[[nodiscard]] constexpr ArgKind classifyInstructionKind(std::string_view upperName,
-                                                        int& minArgs, int& maxArgs) noexcept {
-    if (const InstructionSpec* s = findInstructionSpec(upperName)) {
-        minArgs = s->minArgs;
-        maxArgs = s->maxArgs;
-        return s->kind;
-    }
-    minArgs = 0;
-    maxArgs = -1;
-    return ArgKind::Raw;
-}
+struct InstructionShape {
+    ArgKind kind;
+    int minArgs;
+    int maxArgs;
+};
+
+[[nodiscard]] std::optional<InstructionShape> compoundInstructionShape(InstructionToken token);
+[[nodiscard]] ArgKind classifyInstructionKind(const LogicalLine& line, int& minArgs, int& maxArgs);
 
 class ArgumentParser {
 public:

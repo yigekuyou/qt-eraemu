@@ -1,5 +1,6 @@
 #include "extension_api_adapter.h"
 
+#include "ast_builder.h"
 #include "expression_ast.h"
 #include "print_template.h"
 #include "variable_storage.h"
@@ -99,16 +100,30 @@ ExtensionApiRegistrar::ExtensionApiRegistrar(ExtensionRegistry& registry,
 {
 }
 
-void ExtensionApiRegistrar::registerStatement(const QString& name,
-                                              Statement implementation)
+ExtensionRegistry::StatementFn ExtensionApiRegistrar::adaptStatement(Statement implementation)
 {
-    m_registry.reg(name,
-        [implementation = std::move(implementation), context = &m_context]
+    return [implementation = std::move(implementation), context = &m_context]
         (const LogicalLine& line, const QList<Operand>&) {
             const emuera::extension::Call call = makeExtensionCall(line, *context);
             emuera::extension::Runtime runtime = makeExtensionRuntime(*context);
             return implementation(call, runtime);
-        });
+        };
+}
+
+void ExtensionApiRegistrar::registerStatement(const QString& name, Statement implementation)
+{
+    m_registry.reg(name, adaptStatement(std::move(implementation)));
+}
+
+bool ExtensionApiRegistrar::registerCompoundStatement(emuera::extension::CompoundHead head,
+                                                       Statement implementation)
+{
+    return implementation && m_registry.regCompound(std::move(head), adaptStatement(std::move(implementation)));
+}
+
+bool ExtensionApiRegistrar::registerCompoundStub(emuera::extension::CompoundHead head)
+{
+    return m_registry.regCompound(std::move(head));
 }
 
 void ExtensionApiRegistrar::registerExpression(
@@ -442,6 +457,8 @@ emuera::extension::Call makeExtensionCall(const LogicalLine& line,
 {
     emuera::extension::Call call;
     call.name = line.functionName;
+    if (line.instructionToken.keyword == InstructionKeyword::Extension)
+        call.head = AstBuilder::extensionCompound(call.name);
     call.source = line.raw;
     call.location = line.position.toString();
     call.arguments.reserve(line.arguments.size());

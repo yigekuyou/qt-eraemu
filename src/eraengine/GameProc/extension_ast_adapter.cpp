@@ -39,6 +39,11 @@ void ExtensionAstAdapter::declareStatement(const QString& name)
     AstBuilder::registerExtensionStatement(name.toUpper());
 }
 
+bool ExtensionAstAdapter::declareCompound(emuera::extension::CompoundHead head)
+{
+    return AstBuilder::registerExtensionCompound(std::move(head));
+}
+
 void ExtensionAstAdapter::declareOpaque(const QString& name)
 {
     AstBuilder::registerOpaqueStatement(name.toUpper());

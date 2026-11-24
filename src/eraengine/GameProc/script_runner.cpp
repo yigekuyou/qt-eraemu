@@ -755,8 +755,11 @@ bool ScriptRunner::stepOnce() {
         m_waitNoFocus = line.instructionToken.has(InstructionSuffix::NoFocus);
         // 脚本等待只在这里发布：计时器/anykey helper 不再初始化输入 UI。
         // m_waitKind：任意键系等待（打印系 W 后缀）统一报 ANYKEY（点击任意处/回车）
-        emit inputRequested(m_waitKind.isEmpty() ? line.functionName : m_waitKind,
-                            m_waitDefault);
+        QString kind = m_waitKind.isEmpty() ? line.functionName : m_waitKind;
+        // The input signal predates NF. Its separate focus flag carries that modifier.
+        if (m_waitKind.isEmpty() && m_waitNoFocus && line.instructionToken.keyword == InstructionKeyword::Input)
+            kind.chop(2);
+        emit inputRequested(kind, m_waitDefault);
     } else if (r == ExecState::Halt) {
         emit finished();
     } else if (r == ExecState::Error) {
@@ -1906,7 +1909,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         //   FORCEWAIT（ReadAnyKey(false,true) 的 StopMesskip）-> 不可跳过，
         //   但会把跳过状态清掉（C# 循环 break 后 MesSkip = false）。
         if (m_engine && m_engine->mesSkip()) {
-            if (name == QLatin1String("FORCEWAIT")) {
+            if (line.instructionToken.mode<WaitKind>() == WaitKind::Force) {
                 m_engine->setMesSkip(false);
             } else {
                 qCDebug(eraTrace) << "[skiplog]" << name << "跳过中自动放行，行"
@@ -1931,8 +1934,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     case RunnerInstruction::ONEINPUT:
     case RunnerInstruction::INPUTS:
     case RunnerInstruction::ONEINPUTS: {
-        const bool isStr = (name == QLatin1String("INPUTS")
-                            || name == QLatin1String("ONEINPUTS"));
+        const bool isStr = line.instructionToken.has(InstructionSuffix::String);
         // C# INPUT_Instruction：**给了实参**才 HasDefValue=true（DefIntValue=实参）。
         // 这个缺省值决定「空回车」的语义 —— 有缺省交缺省、没有则忽略输入继续等
         //（C# doInputToEmueraProgram）。eraTW 的外出列表用的是无参 `INPUT`：
@@ -2027,8 +2029,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     case RunnerInstruction::BINPUTS:
     case RunnerInstruction::ONEBINPUT:
     case RunnerInstruction::ONEBINPUTS: {
-        const bool isStr = line.runnerInstruction == RunnerInstruction::BINPUTS
-            || line.runnerInstruction == RunnerInstruction::ONEBINPUTS;
+        const bool isStr = line.instructionToken.has(InstructionSuffix::String);
         const auto args = inputArgs(line);
         const auto hasArg = [&args](qsizetype index) {
             return index < args.size() && !args.at(index).omitted;
@@ -2098,6 +2099,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     //   此前被静默忽略。TINPUTS 的缺省值为字符串（写 RESULTS）。
     case RunnerInstruction::TINPUT:
     case RunnerInstruction::TINPUTS: {
+        const bool isStr = line.instructionToken.has(InstructionSuffix::String);
         if (!readTimedMouseInput()) return ExecState::Error;
         // 参数是**独立操作数**（AstBuilder 按顶层逗号/空白切分）：
         //   TINPUT  <超时ms>, <缺省整数>[, <跳过标记>]
@@ -2125,7 +2127,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
                 const auto& fn = static_cast<const FunctionNode&>(*a0.ast);
                 evalInt(fn.arguments().value(0), QString(), ms);
                 if (fn.arguments().size() >= 2) {
-                    if (name == QLatin1String("TINPUTS")) {
+                    if (isStr) {
                         ExpressionEvaluator* ev = &getEvaluator();
                         defStr = stringText(ev->evaluate(*fn.arguments().at(1), m_storage, baseData(), m_currentScopeId));
                     } else {
@@ -2136,7 +2138,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
                 evalInt(a0.ast, a0.raw, ms);
                 if (args.size() >= 2) {
                     const Operand& a1 = args.at(1);
-                    if (name == QLatin1String("TINPUTS")) {
+                    if (isStr) {
                         defStr = readStr(a1);
                     } else {
                         evalInt(a1.ast, a1.raw, def);
@@ -2146,15 +2148,15 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         }
         if (ms < 0) ms = 0;
         qDebug() << "[tinput]" << name << "超时" << ms << "ms 缺省"
-                          << (name == QLatin1String("TINPUTS") ? defStr
+                          << (isStr ? defStr
                                                                : QString::number(def))
                           << "操作数" << line.arguments.size();
         const QString timeupMessage = timedInputMessage();
         advance();
         // 需要输入值 -> 清掉 SKIPLOG 跳过状态（C# NeedValue）
         if (m_engine) m_engine->setMesSkip(false);
-        m_waitDefault = name == QLatin1String("TINPUTS") ? QVariant(defStr) : QVariant(def);
-        if (name == QLatin1String("TINPUTS") && m_machine) {
+        m_waitDefault = isStr ? QVariant(defStr) : QVariant(def);
+        if (isStr && m_machine) {
             m_machine->waitTimedStringInput(static_cast<int>(ms), defStr, false, timeupMessage);
             return m_state->getExecState();
         }
@@ -2166,6 +2168,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     }
     case RunnerInstruction::TONEINPUT:
     case RunnerInstruction::TONEINPUTS: {
+        const bool isStr = line.instructionToken.has(InstructionSuffix::String);
         if (!readTimedMouseInput()) return ExecState::Error;
         const QList<Operand> args = inputArgs(line);   // 逗号同样是独立操作数
         qint64 timeout = 0;
@@ -2180,7 +2183,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         // 此前误走整数 waitTimedInput：超时写 RESULT、RESULTS 保持陈旧值，
         // 跟在后面的 SELECTCASE RESULTS 全部判错（上一局 QTE 的 w/a/d/s）。
         QString defStr;
-        if (name == QLatin1String("TONEINPUTS") && args.size() >= 2) {
+        if (isStr && args.size() >= 2) {
             const Operand& def = args.at(1);
             // 同上：字符串字面量（"p"）直接用 raw，别再当表达式求值
             if (def.isString) {
@@ -2194,7 +2197,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         // TONEINPUT 的第 2 参是整数缺省值（C# TINPUT_Instruction：DefIntValue = Def）；
         // 超时交付它。此前恒按 0 交付 —— `TONEINPUT 300,1234,0` 会给出 1234。
         qint64 defInt = 0;
-        if (name != QLatin1String("TONEINPUTS") && args.size() >= 2) {
+        if (!isStr && args.size() >= 2) {
             const Operand& def = args.at(1);
             if (def.ast) {
                 defInt = getEvaluator().evaluate(*def.ast, m_storage, baseData(), m_currentScopeId).toLongLong();
@@ -2204,14 +2207,13 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         }
         if (timeout < 0) timeout = 0;
         const QString timeupMessage = timedInputMessage();
-        m_waitDefault = name == QLatin1String("TONEINPUTS") ? QVariant(defStr) : QVariant(defInt);
+        m_waitDefault = isStr ? QVariant(defStr) : QVariant(defInt);
         advance();
         // 需要输入值 -> 清掉 SKIPLOG 跳过状态（C# NeedValue）
         if (m_engine) m_engine->setMesSkip(false);
         if (m_machine) {
-            const bool oneInput = name.endsWith(QLatin1String("ONEINPUT"))
-                || name.endsWith(QLatin1String("ONEINPUTS"));
-            if (name == QLatin1String("TONEINPUTS"))
+            constexpr bool oneInput = true;
+            if (isStr)
                 // 单字符即时提交（C# OneInput）：TONEINPUTS 是 TINPUTS 的单字符版本
                 m_machine->waitTimedStringInput(static_cast<int>(timeout), defStr, oneInput, timeupMessage);
             else
@@ -2292,7 +2294,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     // 非法关键字两者都报错（关键字校验先于 force 检查）。
     case RunnerInstruction::BEGIN:
     case RunnerInstruction::FORCE_BEGIN: {
-        const bool force = (name == QLatin1String("FORCE_BEGIN"));
+        const bool force = line.instructionToken.mode<BeginKind>() == BeginKind::Force;
         const QString keyword = line.arguments.isEmpty() ? QString() : line.arguments.first().raw;
         QString error;
         const bool ok = m_machine ? m_machine->beginWithKeyword(keyword, &error, force)
@@ -2380,18 +2382,19 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             const int count = line.printDataGroups().size();
             const int choice = static_cast<int>(getEvaluator().random().nextInt(count));
             // 后缀（C# PRINT_DATA_Instruction 的构造：PRINTDATA(|K)(|D)(|L)(|W)）。
-            const AstBuilder::PrintDataFlags flags = AstBuilder::printDataFlags(name);
+            const auto token = line.instructionToken;
+            using Suffix = InstructionSuffix;
             // 可选整型变量实参（如 `PRINTDATAW LOCAL:0`）：写入被选中的段下标
             if (!line.arguments.isEmpty() && m_engine) {
                 m_engine->assignPrintDataIndex(line.arguments.first(), choice, m_currentScopeId);
             }
             const QList<int>& grp = line.printDataGroups().at(choice);
             for (int k = 0; k < grp.size(); ++k) {
-                if (m_engine) m_engine->printDataFormLine(sd->lines.at(grp.at(k)), flags.debug, flags.kana);
+                if (m_engine) m_engine->printDataFormLine(sd->lines.at(grp.at(k)), token.has(Suffix::DefaultColor), token.has(Suffix::Kana));
                 if (k + 1 < grp.size() && m_engine) m_engine->printDataNewline();
             }
-            if (flags.newline && m_engine) m_engine->printDataNewline();
-            if (flags.waitInput && m_engine) m_engine->requestPrintDataWaitKey();
+            if (token.has(Suffix::Newline) && m_engine) m_engine->printDataNewline();
+            if (token.has(Suffix::WaitInput) && m_engine) m_engine->requestPrintDataWaitKey();
         }
         m_table->setPosition(script, next, false);   // 跳过整段（endLine 可能是 lines.size()）
         // PRINTDATAW：打印后等任意键（C# PRINT_DATA_Instruction 的 W 后缀 ->
@@ -2853,10 +2856,9 @@ ExecState ScriptRunner::doCallLine(const LogicalLine& line, bool isForm, bool is
 //   * 全部失败 -> 跳到配对 ENDFUNC 之后（C# state.JumpTo(func.JumpTo)）。
 // ---------------------------------------------------------------------------
 ExecState ScriptRunner::doTryListLine(const LogicalLine& line) {
-    const QString& name = line.functionName;
-    const bool isGotoList = (name == QLatin1String("TRYGOTOLIST")
-                             || name == QLatin1String("GOTOLIST"));
-    const bool isJumpList = (name == QLatin1String("TRYJUMPLIST"));
+    const auto key = line.instructionToken.keyword;
+    const bool isGotoList = key == InstructionKeyword::Goto;
+    const bool isJumpList = key == InstructionKeyword::Jump;
 
     const QString script = m_table->currentScript();
     const int listLine = m_table->currentLine();

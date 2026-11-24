@@ -135,6 +135,7 @@ GameProc/execution_engine.cpp
 GameProc/execution_engine.h
 # 扩展体系：五个单一职责组件 + 目录装配点
 ExtensionApi/extension_api.h
+ExtensionApi/ast_token.h
 GameProc/extension_context.h
 GameProc/extension_registry.h
 GameProc/extension_ast_adapter.h
@@ -285,6 +286,7 @@ install(TARGETS eraengine
 # Public extension ABI. Internal GameProc headers stay private to the engine.
 install(FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/ExtensionApi/extension_api.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ExtensionApi/ast_token.h"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/eraengine/ExtensionApi")
 
 # ② 插件库：与 qmldir 同目录（QML 引擎在这一层找 plugin）

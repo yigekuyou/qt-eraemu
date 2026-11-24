@@ -19,6 +19,8 @@
 #define AST_AST_BUILDER_H
 
 #include <functional>
+#include <optional>
+#include <QHash>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -87,8 +89,12 @@ public:
     // （扩展默认全启用，登记过的名字是已认识的扩展；只消警告，
     // 不影响命令文/赋值分类）。
     static void registerExtensionStatement(const QString& upperName) {
-        s_extensionStatements.insert(upperName);
+        if (!s_extensionStatements.contains(upperName))
+            s_extensionStatements.insert(upperName, std::nullopt);
     }
+
+    static bool registerExtensionCompound(emuera::extension::CompoundHead head);
+    static std::optional<emuera::extension::CompoundHead> extensionCompound(const QString& upperName);
 
     // ExtensionRegistry::regOpaque() 登记的「不解析实参」语句（VARI/VARS 这类
     // **声明型**语句）：整行剩余文本原样当一个**不透明操作数**（不切分、不归约）。
@@ -98,7 +104,7 @@ public:
     // Raw（空白+逗号都切）逐 token 归约，`VARI X = 0` 里的 `=` 会刷
     // 「表达式无法归约: =」（FL3.8 曾 70 条噪音）。
     static void registerOpaqueStatement(const QString& upperName) {
-        s_extensionStatements.insert(upperName);
+        registerExtensionStatement(upperName);
         s_opaqueStatements.insert(upperName);
     }
     [[nodiscard]] static bool isOpaqueStatement(const QString& upperName) {
@@ -161,6 +167,7 @@ public:
     };
     static InstructionToken tokenizeInstruction(QStringView upperName);
     static void bindInstructionToken(LogicalLine& line);
+    static QStringList compoundInstructionNames();
     static PrintArgInfo printInfo(const QString& upperName);
     static PrintArgInfo printInfo(const LogicalLine& line);
     static PrintArgInfo printInfo(InstructionToken token);
@@ -174,18 +181,7 @@ public:
             return mode == HtmlPrintMode::Right || mode == HtmlPrintMode::Left;
         }
     };
-    static HtmlPrintInfo htmlPrintInfo(const QString& upperName);
-
-    // ---- PRINTDATA 族后缀（C# PRINT_DATA_Instruction：PRINTDATA(|K)(|D)(|L|W)）----
-    // 段结构与 PRINTDATA 共用；后缀只决定「怎么打印」：K = 强制假名，
-    // D = 忽略 SETCOLOR，L/W = 换行（W 再等键）。
-    struct PrintDataFlags {
-        bool kana      = false;   // K
-        bool debug     = false;   // D
-        bool newline   = false;   // L / W
-        bool waitInput = false;   // W
-    };
-    static PrintDataFlags printDataFlags(const QString& upperName);
+    static HtmlPrintInfo htmlPrintInfo(InstructionToken token);
 
     // 指令名是否属于 PRINT 族（含 PRINTPLAIN*）——**不含 DEBUGPRINT 族**。
     //
@@ -226,17 +222,15 @@ private:
     // 核心的 PUTFORM/STRLENFORM* 不走这里，由复合 token 描述。
     inline static QSet<QString> s_formArgFunctions;
     // 扩展语句名（ExtensionRegistry::reg 注入；解析期警告豁免用）
-    inline static QSet<QString> s_extensionStatements;
+    inline static QHash<QString, std::optional<emuera::extension::CompoundHead>> s_extensionStatements;
     // 「不解析实参」的声明型语句（ExtensionRegistry::regOpaque 注入：VARI/VARS）
     inline static QSet<QString> s_opaqueStatements;
-    // 精确登记（不含前缀启发式）/ 仅前缀命中 —— 用于甄别「同前缀的变量名赋值」。
-    static bool isExactInstructionName(const QString& upperName);
-    static bool hasInstructionPrefix(const QString& upperName);
+    static bool isKnownInstructionName(const QString& upperName, InstructionToken token);
 public:
     // 首操作数是否为「标签名」（CALL/CALLFORM/CALLF/TRYCALL*/JUMP*/BEGIN）：
     // 目标不做表达式归约（否则 NAME_%X%_K30(...) 会被误判为函数调用）。
     // 公开：finalizeValidation 用它把 CALL 族的「整数组实参」也列入变量槽豁免。
-    [[nodiscard]] static bool isCallFamilyInstruction(const QString& upperName);
+    [[nodiscard]] static bool isCallFamilyInstruction(InstructionToken token);
 private:
     // 赋值左值的形状检查：单个变量引用（无顶层空白）。
     static bool isBareVariableLhs(const QString& lhs);

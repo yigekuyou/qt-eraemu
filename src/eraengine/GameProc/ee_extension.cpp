@@ -361,24 +361,15 @@ void registerEeExtensions(emuera::extension::Registrar& registrar,
             return true;
         });
 
-    static const QStringList kRunnerImplemented = {
-        QStringLiteral("BINPUT"), QStringLiteral("BINPUTS"), QStringLiteral("ONEBINPUT"),
-        QStringLiteral("ONEBINPUTS"), QStringLiteral("FORCE_BEGIN"), QStringLiteral("FORCE_QUIT"),
-        QStringLiteral("FORCE_QUIT_AND_RESTART"), QStringLiteral("QUIT_AND_RESTART"),
-        QStringLiteral("INPUTANY"), QStringLiteral("SKIPLOG"), QStringLiteral("TRYCALLF"),
-        QStringLiteral("TRYCALLFORMF"),
+    // All EE column stubs share the same prefix. Only PRINT has L/W variants.
+    const auto column = [&registrar](const QString& base, const QString& suffix = {}) {
+        registrar.registerCompoundStub({base, QStringLiteral("COLUMN"), suffix});
     };
-    for (const QString& name : kRunnerImplemented) registrar.registerStub(name);
-
-    static const QStringList kStubs = {
-        QStringLiteral("COLUMNBGCOLOR"), QStringLiteral("COLUMNCLEAR"),
-        QStringLiteral("COLUMNCOLOR"), QStringLiteral("COLUMNCREATE"),
-        QStringLiteral("COLUMNDIRECTION"), QStringLiteral("COLUMNMOVE"),
-        QStringLiteral("COLUMNPRINT"), QStringLiteral("COLUMNPRINTL"),
-        QStringLiteral("COLUMNPRINTW"), QStringLiteral("COLUMNRESIZE"),
-        QStringLiteral("COLUMNWAIT"),
-    };
-    for (const QString& name : kStubs) registrar.registerStub(name);
+    for (const char* base : {"BGCOLOR", "CLEAR", "COLOR", "CREATE", "DIRECTION", "MOVE",
+                             "RESIZE", "WAIT"})
+        column(QLatin1String(base));
+    for (const char* suffix : {"", "L", "W"})
+        column(QStringLiteral("PRINT"), QLatin1String(suffix));
     registrar.registerOpaque(QStringLiteral("VARI"));
     registrar.registerOpaque(QStringLiteral("VARS"));
 }

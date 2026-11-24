@@ -655,20 +655,12 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
     data.path = path;
 
     // PRINTDATA/STRDATA 段结构属于脚本静态索引，装载时一次构建，运行期只读。
-    auto isDataConsumer = [](const QString& name) {
-        return name == QLatin1String("STRDATA") || name == QLatin1String("STRDATAL")
-               || name == QLatin1String("STRDATAW") || name == QLatin1String("PRINTDATA")
-               || name == QLatin1String("PRINTDATAL") || name == QLatin1String("PRINTDATAW")
-               || name == QLatin1String("PRINTDATAD") || name == QLatin1String("PRINTDATADL")
-               || name == QLatin1String("PRINTDATADW") || name == QLatin1String("PRINTDATAK")
-               || name == QLatin1String("PRINTDATAKL") || name == QLatin1String("PRINTDATAKW");
-    };
     for (int i = 0; i < data.lines.size(); ++i) {
         LogicalLine& line = data.lines[i];
         // Also bind callers that supply LogicalLine directly rather than AstBuilder.
         AstBuilder::bindInstructionToken(line);
         line.runnerInstruction = classifyRunnerInstruction(line.functionName, line.instructionToken);
-        if (!isDataConsumer(line.functionName)) continue;
+        if (!line.instructionToken.isDataConsumer()) continue;
         // 先收集到**局部**容器，最后只对真正有段的行写进 LineExtras：
         // 直接 `line.mutablePrintDataGroups().clear()` 会给每一个数据消费行
         // 都懒建 extras（那是白占，见 logical_line.h 的冷字段说明）。
@@ -1724,14 +1716,12 @@ void EraParseTable::runCheckNotCalledFunctions(ParseDiagnostics& sink) const {
             case RunnerInstruction::CALLFORMF:
             case RunnerInstruction::JUMPFORM:
             case RunnerInstruction::GOTOFORM:
+            case RunnerInstruction::TRYCALLLIST:
+            case RunnerInstruction::TRYJUMPLIST:
+            case RunnerInstruction::GOTOLIST:
                 return;
             default:
                 break;
-            }
-            const QString& n = line.functionName;
-            if (n == QLatin1String("TRYCALLLIST") || n == QLatin1String("TRYJUMPLIST")
-                || n == QLatin1String("GOTOLIST")) {
-                return;
             }
         }
     }
@@ -2026,7 +2016,8 @@ void EraParseTable::traceHtmlStringArguments() {
     };
     const auto htmlPrintTarget = [&](const LogicalLine& line) -> QString {
         if (line.kind != LineKind::Instruction || line.isError || !line.argument.typeOk
-            || line.functionName != QLatin1String("HTML_PRINT") || line.arguments.size() != 1)
+            || AstBuilder::htmlPrintInfo(line.instructionToken).mode != AstBuilder::HtmlPrintMode::Default
+            || line.arguments.size() != 1)
             return {};
         return simpleStringName(line.arguments[0].ast, line.scopeKey);
     };

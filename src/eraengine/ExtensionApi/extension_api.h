@@ -12,11 +12,11 @@
 #include <functional>
 #include <optional>
 
+#include "ast_token.h"
+
 namespace SkAudio { enum class Command; }
 
 namespace emuera::extension {
-
-enum class ValueType : quint8;
 
 struct Argument {
     QString raw;
@@ -34,6 +34,7 @@ struct Call {
     QString source;
     QString location;
     QList<Argument> arguments;
+    std::optional<CompoundHead> head;
 };
 
 struct SaveRecord {
@@ -221,13 +222,6 @@ struct Runtime {
     std::function<void(bool enabled)> setInputMacroEnabled;
 };
 
-enum class ValueType : quint8 {
-    Unknown,
-    Int,
-    Float,
-    Str,
-};
-
 enum class ResultTypePolicy : quint8 {
     Fixed,
     NumericPromotion,
@@ -262,9 +256,11 @@ public:
     virtual void registerStub(const QString& name) = 0;
     virtual void registerOpaque(const QString& name) = 0;
     virtual void registerSaveCodec(SaveCodec codec) = 0;
+    virtual bool registerCompoundStatement(CompoundHead head, Statement implementation) = 0;
+    virtual bool registerCompoundStub(CompoundHead head) = 0;
 };
 
 using InstallFunction = void (*)(Registrar&, Runtime&);
-inline constexpr int kApiVersion = 4;
+inline constexpr int kApiVersion = 5;
 
 } // namespace emuera::extension

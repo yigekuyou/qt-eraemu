@@ -668,6 +668,9 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     QScopedValueRollback<const LogicalLine*> context(m_activeInstruction, &line);
     QScopedValueRollback<eravar::ScopeId> scopeContext(m_activeScope, scope);
     const QString& name = line.functionName;
+    const auto token = line.instructionToken;
+    using Key = InstructionKeyword;
+    using Suffix = InstructionSuffix;
     const QList<Operand>& args = line.arguments;
     m_totalInstructionsExecuted++;
     m_executionPosition++;
@@ -995,7 +998,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     // 都是「设定 WinForms ToolTip 的某个属性」：渲染在 QML 侧（共享 ToolTip 实例，
     // Qt 文档 qml-qtquick-controls-tooltip 的 Attached Tool Tips），这里只把值
     // 求出来交给 ConsoleBackend 的 toolTip* 属性。
-    if (name.startsWith(QLatin1String("TOOLTIP_"))) {
+    if (token.keyword == Key::Tooltip) {
         ExpressionEvaluator& ev = getEvaluator();
         // 取第一个**非分隔符**操作数（`TOOLTIP_SETCOLOR a, b` 之外的单参指令；
         // 逗号族切分产生的 "," 没有 AST，不能拿它求值）
@@ -1015,21 +1018,29 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             return first.ast ? stringText(ev.evaluate(*first.ast, m_storage, m_gameBaseData, m_activeScope))
                              : first.raw;
         };
-        if (name == "TOOLTIP_SETFONT") {
+        switch (token.mode<TooltipKind>()) {
+        case TooltipKind::Font:
             emit consoleToolTipFontFamily(evalStr());
-        } else if (name == "TOOLTIP_SETFONTSIZE") {
+            break;
+        case TooltipKind::FontSize:
             emit consoleToolTipPointSize(static_cast<int>(evalInt()));
-        } else if (name == "TOOLTIP_FORMAT") {
+            break;
+        case TooltipKind::Format:
             emit consoleToolTipFormat(static_cast<int>(evalInt()));
-        } else if (name == "TOOLTIP_CUSTOM") {
+            break;
+        case TooltipKind::Custom:
             emit consoleToolTipCustom(evalInt() != 0);
-        } else if (name == "TOOLTIP_IMG") {
+            break;
+        case TooltipKind::Image:
             emit consoleToolTipImage(evalInt() != 0);
-        } else if (name == "TOOLTIP_SETDELAY") {
+            break;
+        case TooltipKind::Delay:
             emit consoleToolTipDelay(static_cast<int>(evalInt()));
-        } else if (name == "TOOLTIP_SETDURATION") {
+            break;
+        case TooltipKind::Duration:
             emit consoleToolTipDuration(static_cast<int>(evalInt()));
-        } else if (name == "TOOLTIP_SETCOLOR") {
+            break;
+        case TooltipKind::Color: {
             // C# SetToolTipColor(fore, back)：两个**颜色整数**（ARGB，同 GSETBRUSH）。
             // 逗号族切分会把「,」本身也作为操作数（无 AST）—— 必须跳过，
             // 否则 evaluateOperand 会抛「Missing load-time operand AST」（FL3.8 崩溃点）。
@@ -1046,13 +1057,8 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 const QColor back = QColor::fromRgba(static_cast<QRgb>(colors.at(1)));
                 emit consoleToolTipColors(fore, back);
             }
-        } else {
-            // 其余未实现的 TOOLTIP 指令：只留痕（同名一次）
-            if (!m_reportedUnfinished.contains(name)) {
-                m_reportedUnfinished.insert(name);
-                qWarning() << QCoreApplication::translate("ExecutionWarnings", "[未完成] 未知的 TOOLTIP 指令（忽略）:") << name
-                           << QCoreApplication::translate("ExecutionWarnings", "行:") << line.position.toString();
-            }
+            break;
+        }
         }
         return true;
     }
@@ -1136,8 +1142,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     //   INVERTBIT<变量>[, <位0-63>]…  取反
     // eraTW 用 `SETBIT CFLAG:C_ID:口上実装状況, 口上カウント` 记录口上实现状况，
     // 以前没有实现 -> 那些标志位永远是 0。
-    if (name == QLatin1String("SETBIT") || name == QLatin1String("CLEARBIT")
-        || name == QLatin1String("INVERTBIT")) {
+    if (token.keyword == Key::Bit) {
         if (!m_storage) return true;
         QList<const Operand*> ops;
         if (line.argument.kind == ArgKind::Bit && !line.argument.params.isEmpty()) {
@@ -1162,9 +1167,11 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                 continue;
             }
             const qint64 shift = static_cast<qint64>(1) << static_cast<int>(x);
-            if (name == QLatin1String("SETBIT")) bits |= shift;
-            else if (name == QLatin1String("CLEARBIT")) bits &= ~shift;
-            else bits ^= shift;
+            switch (token.mode<BitKind>()) {
+            case BitKind::Set: bits |= shift; break;
+            case BitKind::Clear: bits &= ~shift; break;
+            case BitKind::Invert: bits ^= shift; break;
+            }
         }
         writeLhs(ref, bits);
         return true;
@@ -1176,7 +1183,6 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     //   SUBSTRING VERSION, RESULT - 3, 3
     // 后一种形式由 AST 保留为普通指令，必须在执行阶段把结果写回
     // RESULT / RESULTS；否则 TITLE.ERB 的版本号会退化成 0.0。
-    const auto token = line.instructionToken;
     const bool stringLength = token.keyword == InstructionKeyword::StrLen && token.has(InstructionSuffix::String);
     if (stringLength || token.keyword == InstructionKeyword::Substring) {
         // perf：实参解析（扫空白 / split / trimmed / expressionAst 查表）只在
@@ -1229,7 +1235,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         return true;
     }
 
-    const AstBuilder::HtmlPrintInfo htmlInfo = AstBuilder::htmlPrintInfo(name);
+    const AstBuilder::HtmlPrintInfo htmlInfo = AstBuilder::htmlPrintInfo(token);
     if (htmlInfo.mode == AstBuilder::HtmlPrintMode::Default
         || htmlInfo.mode == AstBuilder::HtmlPrintMode::Right
         || htmlInfo.mode == AstBuilder::HtmlPrintMode::Left) {
@@ -1266,7 +1272,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     }
     // ---- HTML_PRINT_ISLAND（C# EmueraConsole.PrintHTMLIsland：完全独立的 HTML 层，
     //      不进正文缓冲、不随滚动；HTML_PRINT_ISLAND_CLEAR 清空该层）----
-    if (name == QLatin1String("HTML_PRINT_ISLAND")) {
+    if (htmlInfo.mode == AstBuilder::HtmlPrintMode::Island) {
         if (m_skipDisp) return true;
         if (line.arguments.isEmpty() || !line.arguments.first().ast) return false;
         const auto value = getEvaluator().evaluate(*line.arguments.first().ast, m_storage, m_gameBaseData, m_activeScope);
@@ -1281,7 +1287,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         emit consolePrintHtmlIsland(markup);
         return true;
     }
-    if (name == QLatin1String("HTML_PRINT_ISLAND_CLEAR")) {
+    if (htmlInfo.mode == AstBuilder::HtmlPrintMode::IslandClear) {
         emit consoleClearHtmlIsland();
         return true;
     }
@@ -1352,7 +1358,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         emit consolePrintImage(resName, 0, 0, 0);
         return true;
     }
-    if (name == "PRINTBUTTON" || name == "PRINTBUTTONC" || name == "PRINTBUTTONLC") {
+    if (token.keyword == Key::PrintButton) {
         // PRINTBUTTON <文本>, <整数|字符串>：打印文本并把它变成按钮（对齐 C# PRINTBUTTON）
         // PRINTBUTTONC / PRINTBUTTONLC：先把文本按 PRINTC 定宽补齐再做成按钮
         // （对齐 C# PrintButtonC -> CreateTypeCString：C=右对齐补左侧、LC=左对齐补右侧）
@@ -1383,8 +1389,8 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             // ボタン処理に絡んで表示がおかしくなるため、PRINTBUTTONでの改行コードはオミット
             text.remove(QLatin1Char('\n'));
             if (text.isEmpty()) return true;
-            if (name != "PRINTBUTTON" && !text.isEmpty()) {
-                text = padPrintC(text, name == "PRINTBUTTONC");   // C=右对齐 / LC=左对齐
+            if ((token.has(Suffix::PadLeft) || token.has(Suffix::PadRight)) && !text.isEmpty()) {
+                text = padPrintC(text, token.has(Suffix::PadLeft));   // C=右对齐 / LC=左对齐
             }
             const QVariant value = evaluateOperand(*ops[1]);
             const bool valueIsString = ops[1]->isString
@@ -1563,21 +1569,18 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
 
     // ---- 字体样式（FONTBOLD/FONTITALIC/FONTUNDERLINE/FONTSTRIKE/FONTREGULAR/FONTSTYLE）----
     // GETSTYLE/FONTSTYLE 成对使用（eraTW 的 COLORMESSAGE 保存并还原样式）。
-    if (name.startsWith(QLatin1String("FONT")) || name == QLatin1String("SETSTYLE")) {
-        if (name == QLatin1String("FONTREGULAR")) {
+    const auto fontMode = token.mode<FontKind>();
+    if (token.keyword == Key::Font && fontMode != FontKind::Name) {
+        if (fontMode == FontKind::Regular) {
             m_styleBits = 0;
-        } else if (name == QLatin1String("FONTSTYLE") || name == QLatin1String("SETSTYLE")) {
+        } else if (fontMode == FontKind::Style) {
             // FONTSTYLE <位掩码>：整体替换
             if (!args.isEmpty() && !args.first().raw.trimmed().isEmpty()) {
                 ExpressionEvaluator& ev = getEvaluator();
                 m_styleBits = evaluateOperand(ev, args.first(), m_storage, m_gameBaseData, m_activeScope).toLongLong();
             }
         } else {
-            const qint64 bit = (name == QLatin1String("FONTBOLD")) ? 1
-                             : (name == QLatin1String("FONTITALIC")) ? 2
-                             : (name == QLatin1String("FONTSTRIKE")) ? 4
-                             : (name == QLatin1String("FONTUNDERLINE")) ? 8 : 0;
-            if (bit == 0) return true;          // FONTNAME/FONTSIZE 等：暂不处理字体族/字号
+            const qint64 bit = static_cast<qint64>(fontMode);
             // 无参数 = 置位；有参数且求值为 0 = 清除
             bool on = true;
             if (!args.isEmpty() && !args.first().raw.trimmed().isEmpty()) {
@@ -1596,7 +1599,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
         return true;
     }
     // C# SetFont: evaluate the string expression; omitted/empty means Config.FontName.
-    if (name == "SETFONT") {
+    if (token.keyword == Key::Font && fontMode == FontKind::Name) {
         if (args.isEmpty()) {
             m_fontName.clear();
         } else {
@@ -1998,12 +2001,6 @@ bool ExecutionEngine::executeFunctionCall(const LogicalLine& line)
         return true;
     }
     // （SETBGCOLORBYNAME 已在上面的 SETBGCOLOR 分支统一处理）
-    // TOOLTIP_SETCOLOR/SETDELAY/SETDURATION（C# FunctionCode.TOOLTIP_*）
-    if (name.startsWith(QLatin1String("TOOLTIP_"))) {
-        qCDebug(eraTrace) << "[display] TOOLTIP 配置" << name
-                 << (line.arguments.isEmpty() ? QString() : line.arguments.first().raw.trimmed());
-        return true;
-    }
     // ---- PUTFORM（C# FunctionCode.PUTFORM：StrForm 实参 -> SAVEDATA_TEXT 累加）----
     //   对齐 C# Process.ScriptProc.cs:291-293：SAVEDATA_TEXT 非空则 +=、否则 =；
     //   @SAVEINFO 内可多次调用逐段拼接。实参是 StrForm（文本 + {…}/%…%），

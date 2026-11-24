@@ -1705,9 +1705,9 @@ RETURN
         check(AstBuilder::isKnownInstructionName(QStringLiteral("DEBUGPRINTFORML")),
               "DEBUGPRINTFORML 仍被认作已知指令名");
 
-        const auto htmlDefault = AstBuilder::htmlPrintInfo(QStringLiteral("HTML_PRINT"));
-        const auto htmlRight = AstBuilder::htmlPrintInfo(QStringLiteral("HTML_PRINTC"));
-        const auto htmlLeft = AstBuilder::htmlPrintInfo(QStringLiteral("HTML_PRINTLC"));
+        const auto htmlDefault = AstBuilder::htmlPrintInfo(AstBuilder::tokenizeInstruction(QStringLiteral("HTML_PRINT")));
+        const auto htmlRight = AstBuilder::htmlPrintInfo(AstBuilder::tokenizeInstruction(QStringLiteral("HTML_PRINTC")));
+        const auto htmlLeft = AstBuilder::htmlPrintInfo(AstBuilder::tokenizeInstruction(QStringLiteral("HTML_PRINTLC")));
         check(htmlDefault.mode == AstBuilder::HtmlPrintMode::Default
                   && htmlRight.mode == AstBuilder::HtmlPrintMode::Right
                   && htmlLeft.mode == AstBuilder::HtmlPrintMode::Left,
@@ -1731,14 +1731,14 @@ RETURN
             QStringLiteral("TRYCALL"), QStringLiteral("TRYCALLFORM"),
             QStringLiteral("TRYCALLF"), QStringLiteral("TRYCALLFORMF")};
         for (const QString& name : validTryCallNames) {
-            check(AstBuilder::isCallFamilyInstruction(name)
+            check(AstBuilder::isCallFamilyInstruction(AstBuilder::tokenizeInstruction(name))
                       && AstBuilder::isKnownInstructionName(name),
                   name + QStringLiteral(" 由 TRYCALL 族统一解析并放行"));
         }
         for (const QString& name : {QStringLiteral("TRYCALLFORMSTR"),
                                     QStringLiteral("TRYCCALLF"),
                                     QStringLiteral("TRYCJUMPSTRF")}) {
-            check(!AstBuilder::isCallFamilyInstruction(name)
+            check(!AstBuilder::isCallFamilyInstruction(AstBuilder::tokenizeInstruction(name))
                       && !AstBuilder::isKnownInstructionName(name),
                   name + QStringLiteral(" 不被 TRYCALL 前缀误放行"));
         }
@@ -2159,15 +2159,20 @@ RETURN
             check(AstBuilder::printInfo(name).mode == AstBuilder::PrintArgMode::NotPrint,
                   name + QStringLiteral(" 不是合法 PRINT 后缀"));
         }
-        // PRINTDATA 后缀解析（K/D/L/W）
-        const auto df = AstBuilder::printDataFlags(QStringLiteral("PRINTDATADW"));
-        check(df.debug && df.newline && df.waitInput && !df.kana,
+        using Key = InstructionKeyword;
+        using Suffix = InstructionSuffix;
+        const auto df = AstBuilder::tokenizeInstruction(u"PRINTDATADW");
+        check(df.keyword == Key::PrintData && df.has(Suffix::DefaultColor)
+                  && df.has(Suffix::Newline) && df.has(Suffix::WaitInput) && !df.has(Suffix::Kana),
               "PRINTDATADW -> D + 换行 + 等键");
-        const auto dfk = AstBuilder::printDataFlags(QStringLiteral("PRINTDATAK"));
-        check(dfk.kana && !dfk.debug && !dfk.newline, "PRINTDATAK -> 只置 K");
-        check(AstBuilder::printDataFlags(QStringLiteral("PRINTDATADQ")).newline == false
-                  && AstBuilder::printDataFlags(QStringLiteral("PRINTDATADQ")).debug == false,
-              "PRINTDATADQ（非法后缀）-> 全部缺省");
+        const auto dfk = AstBuilder::tokenizeInstruction(u"PRINTDATAK");
+        check(dfk.keyword == Key::PrintData && dfk.has(Suffix::Kana)
+                  && !dfk.has(Suffix::DefaultColor) && !dfk.has(Suffix::Newline), "PRINTDATAK -> 只置 K");
+        const auto bare = AstBuilder::tokenizeInstruction(u"PRINTDATA");
+        check(bare.keyword == Key::PrintData && bare.suffixes == 0, "裸 PRINTDATA 仍开启数据块");
+        check(AstBuilder::tokenizeInstruction(u"PRINTDATADQ").keyword == Key::Other
+                  && AstBuilder::tokenizeInstruction(u"PRINTDATAKDW").keyword == Key::Other,
+              "非法 PRINTDATA 后缀不会开启数据块");
         for (const auto& c : conns) QObject::disconnect(c);
     }
 
@@ -4415,8 +4420,6 @@ static_assert(findInstructionSpec("END") == nullptr);
 // 原版指令补全（2026-10）：此前这些名字回落 Raw（无个数/类型校验）
 static_assert(findInstructionSpec("ASSERT")->kind == ArgKind::IntExpression);
 static_assert(findInstructionSpec("ADDCHARA")->kind == ArgKind::Expressions);
-static_assert(findInstructionSpec("TOOLTIP_SETCOLOR")->minArgs == 2);
-static_assert(findInstructionSpec("FONTBOLD")->kind == ArgKind::Void);
 // 同时是内置函数的名字**不得**入规范表（行会转函数语句，加规范会误报「参数过多」）
 static_assert(findInstructionSpec("PUTFORM") == nullptr);
 static_assert(findInstructionSpec("STRLEN") == nullptr);

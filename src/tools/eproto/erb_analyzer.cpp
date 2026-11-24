@@ -332,9 +332,10 @@ bool ErbAnalyzer::readFunctionNotCalledWarning(const QString& gameRoot) {
 }
 
 QStringList ErbAnalyzer::instructionNames() {
-    QStringList names;
-    names.reserve(static_cast<int>(kInstructionSpecs.size()));
+    QStringList names = AstBuilder::compoundInstructionNames();
+    names.reserve(names.size() + static_cast<qsizetype>(kInstructionSpecs.size()));
     for (const InstructionSpec& s : kInstructionSpecs) names << fromSv(s.name);
+    names.removeDuplicates();
     std::sort(names.begin(), names.end(), [](const QString& a, const QString& b) {
         return a.compare(b, Qt::CaseInsensitive) < 0;
     });
@@ -352,7 +353,10 @@ QStringList ErbAnalyzer::functionNames() {
 }
 
 QString ErbAnalyzer::instructionSpec(const QString& name) {
-    const InstructionSpec* s = findInstructionSpec(name.toUpper().toStdString());
+    const QString upper = name.toUpper();
+    if (const auto shape = compoundInstructionShape(AstBuilder::tokenizeInstruction(upper)))
+        return QStringLiteral("指令 %1：参数 %2").arg(upper, specRange(shape->minArgs, shape->maxArgs));
+    const InstructionSpec* s = findInstructionSpec(upper.toStdString());
     if (!s) return {};
     return QStringLiteral("指令 %1：参数 %2").arg(fromSv(s->name), specRange(s->minArgs, s->maxArgs));
 }

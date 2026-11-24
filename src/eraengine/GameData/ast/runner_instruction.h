@@ -113,16 +113,75 @@ enum class RunnerInstruction : unsigned char {
 };
 
 // Classification belongs to loading, never to instruction execution.
-[[nodiscard]] inline RunnerInstruction classifyRunnerInstruction(const QString& name, InstructionToken token = {}) {
-    if (token.has(InstructionSuffix::StringTarget)) return RunnerInstruction::StringCall;
-    if (token.keyword == InstructionKeyword::Return) {
-        if (token.has(InstructionSuffix::Form)) return RunnerInstruction::RETURNFORM;
-        if (token.has(InstructionSuffix::Method)) return RunnerInstruction::RETURNF;
+[[nodiscard]] inline RunnerInstruction classifyRunnerInstruction(const QString& name, InstructionToken token) {
+    using Op = RunnerInstruction;
+    using Key = InstructionKeyword;
+    using Suffix = InstructionSuffix;
+    const bool trying = token.prefix == InstructionPrefix::Try;
+    const bool catching = token.prefix == InstructionPrefix::TryCatch;
+    const bool form = token.has(Suffix::Form);
+    switch (token.keyword) {
+    case Key::Call:
+        if (token.has(Suffix::Sharp)) return Op::Other; // host extension dispatcher
+        if (token.has(Suffix::List)) return Op::TRYCALLLIST;
+        if (token.has(Suffix::StringTarget)) return Op::StringCall;
+        if (token.has(Suffix::Event)) return trying ? Op::TRYCALLEVENT : Op::CALLEVENT;
+        if (token.has(Suffix::Method)) {
+            if (trying) return form ? Op::TRYCALLFORMF : Op::TRYCALLF;
+            return form ? Op::CALLFORMF : Op::CALLF;
+        }
+        if (catching) return form ? Op::TRYCCALLFORM : Op::TRYCCALL;
+        if (trying) return form ? Op::TRYCALLFORM : Op::TRYCALL;
+        return form ? Op::CALLFORM : Op::CALL;
+    case Key::Jump:
+        if (token.has(Suffix::List)) return Op::TRYJUMPLIST;
+        if (token.has(Suffix::StringTarget)) return Op::StringCall;
+        if (catching) return form ? Op::TRYCJUMPFORM : Op::TRYCJUMP;
+        if (trying) return form ? Op::TRYJUMPFORM : Op::TRYJUMP;
+        return form ? Op::JUMPFORM : Op::JUMP;
+    case Key::Goto:
+        if (token.has(Suffix::List)) return trying ? Op::TRYGOTOLIST : Op::GOTOLIST;
+        if (catching) return form ? Op::TRYCGOTOFORM : Op::TRYCGOTO;
+        if (trying) return form ? Op::TRYGOTOFORM : Op::TRYGOTO;
+        return form ? Op::GOTOFORM : Op::GOTO;
+    case Key::Func: return Op::FUNC;
+    case Key::Return:
+        if (form) return Op::RETURNFORM;
+        return token.has(Suffix::Method) ? Op::RETURNF : Op::RETURN;
+    case Key::Input: {
+        const bool str = token.has(Suffix::String);
+        switch (token.mode<InputKind>()) {
+        case InputKind::Normal: return str ? Op::INPUTS : Op::INPUT;
+        case InputKind::One: return str ? Op::ONEINPUTS : Op::ONEINPUT;
+        case InputKind::Button: return str ? Op::BINPUTS : Op::BINPUT;
+        case InputKind::OneButton: return str ? Op::ONEBINPUTS : Op::ONEBINPUT;
+        case InputKind::Any: return Op::INPUTANY;
+        case InputKind::MouseKey: return Op::INPUTMOUSEKEY;
+        case InputKind::Timed: return str ? Op::TINPUTS : Op::TINPUT;
+        case InputKind::TimedOne: return str ? Op::TONEINPUTS : Op::TONEINPUT;
+        }
+        break;
     }
-    if (token.keyword == InstructionKeyword::Call && token.has(InstructionSuffix::Method)) {
-        if (token.prefix == InstructionPrefix::Try)
-            return token.has(InstructionSuffix::Form) ? RunnerInstruction::TRYCALLFORMF : RunnerInstruction::TRYCALLF;
-        return token.has(InstructionSuffix::Form) ? RunnerInstruction::CALLFORMF : RunnerInstruction::CALLF;
+    case Key::Wait:
+        switch (token.mode<WaitKind>()) {
+        case WaitKind::Normal: return Op::WAIT;
+        case WaitKind::AnyKey: return Op::WAITANYKEY;
+        case WaitKind::Force: return Op::FORCEWAIT;
+        case WaitKind::Timed: return Op::TWAIT;
+        case WaitKind::Async: return Op::AWAIT;
+        }
+        break;
+    case Key::Begin: return token.mode<BeginKind>() == BeginKind::Force ? Op::FORCE_BEGIN : Op::BEGIN;
+    case Key::Train:
+        switch (token.mode<TrainKind>()) {
+        case TrainKind::Call: return Op::CALLTRAIN;
+        case TrainKind::Do: return Op::DOTRAIN;
+        case TrainKind::StopCall: return Op::STOPCALLTRAIN;
+        }
+        break;
+    case Key::PrintData: return Op::PrintData;
+    case Key::StrData: return Op::StrData;
+    default: break;
     }
     struct Entry { std::u16string_view name; RunnerInstruction instruction; };
     static constexpr auto entries = std::to_array<Entry>({
@@ -143,66 +202,16 @@ enum class RunnerInstruction : unsigned char {
         {u"QUIT_AND_RESTART", RunnerInstruction::QUIT_AND_RESTART},
         {u"FORCE_QUIT", RunnerInstruction::FORCE_QUIT},
         {u"FORCE_QUIT_AND_RESTART", RunnerInstruction::FORCE_QUIT_AND_RESTART},
-        {u"GOTO", RunnerInstruction::GOTO},
-        {u"CALLEVENT", RunnerInstruction::CALLEVENT},
-        {u"TRYCALLEVENT", RunnerInstruction::TRYCALLEVENT},
-        {u"CALL", RunnerInstruction::CALL},
-        {u"TRYCALL", RunnerInstruction::TRYCALL},
-        {u"CALLFORM", RunnerInstruction::CALLFORM},
-        {u"TRYCALLFORM", RunnerInstruction::TRYCALLFORM},
-        {u"TRYCCALL", RunnerInstruction::TRYCCALL},
-        {u"TRYCCALLFORM", RunnerInstruction::TRYCCALLFORM},
-        {u"JUMP", RunnerInstruction::JUMP},
-        {u"TRYJUMP", RunnerInstruction::TRYJUMP},
-        {u"JUMPFORM", RunnerInstruction::JUMPFORM},
-        {u"TRYJUMPFORM", RunnerInstruction::TRYJUMPFORM},
-        {u"GOTOFORM", RunnerInstruction::GOTOFORM},
-        {u"TRYGOTO", RunnerInstruction::TRYGOTO},
-        {u"TRYGOTOFORM", RunnerInstruction::TRYGOTOFORM},
-        {u"TRYCJUMP", RunnerInstruction::TRYCJUMP},
-        {u"TRYCJUMPFORM", RunnerInstruction::TRYCJUMPFORM},
-        {u"TRYCGOTO", RunnerInstruction::TRYCGOTO},
-        {u"TRYCGOTOFORM", RunnerInstruction::TRYCGOTOFORM},
-        {u"TRYCALLLIST", RunnerInstruction::TRYCALLLIST},
-        {u"TRYJUMPLIST", RunnerInstruction::TRYJUMPLIST},
-        {u"TRYGOTOLIST", RunnerInstruction::TRYGOTOLIST},
-        {u"GOTOLIST", RunnerInstruction::GOTOLIST},
-        {u"FUNC", RunnerInstruction::FUNC},
         {u"ENDFUNC", RunnerInstruction::ENDFUNC},
-        {u"RETURN", RunnerInstruction::RETURN},
         {u"SWAP", RunnerInstruction::SWAP},
         {u"SWAPVAR", RunnerInstruction::SWAPVAR},
         {u"ARRAYCOPY", RunnerInstruction::ARRAYCOPY},
         {u"ARRAYSHIFT", RunnerInstruction::ARRAYSHIFT},
         {u"ARRAYREMOVE", RunnerInstruction::ARRAYREMOVE},
         {u"ARRAYSORT", RunnerInstruction::ARRAYSORT},
-        {u"WAIT", RunnerInstruction::WAIT},
-        {u"WAITANYKEY", RunnerInstruction::WAITANYKEY},
-        {u"FORCEWAIT", RunnerInstruction::FORCEWAIT},
-        {u"INPUT", RunnerInstruction::INPUT},
-        {u"ONEINPUT", RunnerInstruction::ONEINPUT},
-        {u"INPUTS", RunnerInstruction::INPUTS},
-        {u"ONEINPUTS", RunnerInstruction::ONEINPUTS},
-        {u"INPUTANY", RunnerInstruction::INPUTANY},
-        {u"BINPUT", RunnerInstruction::BINPUT},
-        {u"BINPUTS", RunnerInstruction::BINPUTS},
-        {u"ONEBINPUT", RunnerInstruction::ONEBINPUT},
-        {u"ONEBINPUTS", RunnerInstruction::ONEBINPUTS},
-        {u"INPUTMOUSEKEY", RunnerInstruction::INPUTMOUSEKEY},
-        {u"TINPUT", RunnerInstruction::TINPUT},
-        {u"TINPUTS", RunnerInstruction::TINPUTS},
-        {u"TONEINPUT", RunnerInstruction::TONEINPUT},
-        {u"TONEINPUTS", RunnerInstruction::TONEINPUTS},
-        {u"AWAIT", RunnerInstruction::AWAIT},
-        {u"TWAIT", RunnerInstruction::TWAIT},
-        {u"BEGIN", RunnerInstruction::BEGIN},
-        {u"FORCE_BEGIN", RunnerInstruction::FORCE_BEGIN},
         {u"LOADDATA", RunnerInstruction::LOADDATA},
         {u"SAVEGAME", RunnerInstruction::SAVEGAME},
         {u"LOADGAME", RunnerInstruction::LOADGAME},
-        {u"CALLTRAIN", RunnerInstruction::CALLTRAIN},
-        {u"STOPCALLTRAIN", RunnerInstruction::STOPCALLTRAIN},
-        {u"DOTRAIN", RunnerInstruction::DOTRAIN},
         {u"IF", RunnerInstruction::If},
         {u"ELSEIF", RunnerInstruction::ElseIf},
         {u"ELSE", RunnerInstruction::Else},
@@ -215,18 +224,6 @@ enum class RunnerInstruction : unsigned char {
         {u"ENDCATCH", RunnerInstruction::EndCatch},
         {u"ASSERT", RunnerInstruction::Assert},
         {u"SKIPLOG", RunnerInstruction::SkipLog},
-        {u"STRDATA", RunnerInstruction::StrData},
-        {u"STRDATAL", RunnerInstruction::StrData},
-        {u"STRDATAW", RunnerInstruction::StrData},
-        {u"PRINTDATA", RunnerInstruction::PrintData},
-        {u"PRINTDATAL", RunnerInstruction::PrintData},
-        {u"PRINTDATAW", RunnerInstruction::PrintData},
-        {u"PRINTDATAD", RunnerInstruction::PrintData},
-        {u"PRINTDATADL", RunnerInstruction::PrintData},
-        {u"PRINTDATADW", RunnerInstruction::PrintData},
-        {u"PRINTDATAK", RunnerInstruction::PrintData},
-        {u"PRINTDATAKL", RunnerInstruction::PrintData},
-        {u"PRINTDATAKW", RunnerInstruction::PrintData},
     });
     // 名称 → 指令的静态索引：装载期**每行**都要判一次（eraTW 2.1M 行，
     // 解析与合并各一趟），原先线性 find_if 每行 ~100 次字符串比较，

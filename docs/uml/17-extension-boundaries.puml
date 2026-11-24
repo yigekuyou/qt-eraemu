@@ -16,6 +16,7 @@ package "装配" {
     + reg(name, statement)
     + regExpr(name, type, min, max, function)
     + regOpaque(name)
+    + regCompound(head, function)
     + findStatement(name)
     + findExpression(name)
   }
@@ -38,6 +39,7 @@ package "装配" {
 package "解析期声明" {
   class ExtensionAstAdapter {
     + declareStatement(name)
+    + declareCompound(head)
     + declareOpaque(name)
     + declareExpression(name, type, min, max)
     + declareVariable(name, type, size)
@@ -153,6 +155,9 @@ note right of Directory
   The directory is process-wide because parser facts are consumed by
   static AST and expression lookup APIs. Every registration is idempotent
   and first-wins; repeated engine construction cannot overwrite facts.
+  The installed ExtensionApi/ast_token.h exposes type suffixes and
+  CompoundHead (prefix + base + suffix). Compound registration accepts
+  one explicit spelling. Dispatch provides its parts in Call.head.
 end note
 
 note right of SqlProvider

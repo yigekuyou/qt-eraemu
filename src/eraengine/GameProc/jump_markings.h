@@ -57,9 +57,6 @@ void buildJumpMarkings(ScriptData& data);
 // 体内允许清单全部调这里 —— 这正是收敛前「两份判定各写一遍」的地方。
 // ---------------------------------------------------------------------------
 bool isLoopOpener(const QString& name);       // REPEAT / FOR / WHILE / DO
-bool isPrintDataFamily(const QString& name);  // PRINTDATA* / STRDATA
-bool isTryListOpener(const QString& name);    // TRYCALLLIST / TRYJUMPLIST / TRYGOTOLIST / GOTOLIST
-bool isTryCatchOpener(const QString& name);   // TRYCCALL(FORM) / TRYCJUMP(FORM) / TRYCGOTO(FORM)
 
 // 收尾指令 -> 它要求的开块名（"" = 不是收尾指令）。LOOP 的特例（DO 或 REPEAT）
 // 见 buildJumpMarkings 的判定；这里返回固定的 "REPEAT"（与诊断文案一致）。

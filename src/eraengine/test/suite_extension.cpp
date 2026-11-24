@@ -61,6 +61,7 @@
 #include "extension_dispatcher.h"
 #include "fork_extension.h"
 #include "extension_registry.h"
+#include "extension_api_adapter.h"
 #include "print_template.h"
 #include "console_backend.h"
 #include "eraengine.h"
@@ -187,6 +188,41 @@ int run_extension_registry(int argc, char* argv[]) {
         check(host.dispatcher.runStatement("MYEXT", line), "runStatement 命中实现");
         check(calls == 1, "重复注册不覆盖（calls == 1）");
         check(!host.dispatcher.runStatement("UNKNOWN", line), "未命中返回 false（调用方落通用路径）");
+    }
+
+    {
+        using namespace emuera::extension;
+        ExtHost host(true);
+        ExtensionApiRegistrar registrar(host.registry, host.ctx);
+        const CompoundHead compound{QStringLiteral("OP"), QStringLiteral("TEST_"), QStringLiteral("_S")};
+        int calls = 0;
+        check(registrar.registerCompoundStatement({"op", "test_", "_s"},
+            [&](const Call& call, Runtime&) {
+                ++calls;
+                check(call.head == compound && call.name == compound.spelling()
+                          && call.arguments.size() == 1 && call.arguments.first().value.toString() == u"text",
+                      "复合扩展回调保留前缀、基本名、后缀和实参");
+                return true;
+            }), "注册扩展复合语句");
+        const auto line = AstBuilder::build(QStringLiteral("test_op_s \"text\""), {}, parseExpr);
+        check(line.instructionToken.keyword == InstructionKeyword::Extension && line.argument.typeOk
+                  && host.dispatcher.runStatement(line.functionName, line) && calls == 1,
+              "从 ERB 命令 AST 分派复合扩展");
+        check(!registrar.registerCompoundStub(compound)
+                  && !registrar.registerCompoundStub({"DATA", "PRINT", "W"})
+                  && !registrar.registerCompoundStub({"OP", "BAD-", "_S"})
+                  && !AstBuilder::isKnownInstructionName("TEST_OP_SS"),
+              "复合注册拒绝重复、核心指令、非法词段，识别仅限登记组合");
+        for (const QString& suffix : QStringList{"", "L", "W"}) {
+            const QString name = "COLUMNPRINT" + suffix;
+            check(host.registry.isStub(name) && AstBuilder::extensionCompound(name)
+                    == CompoundHead{"PRINT", "COLUMN", suffix}, name + " 共享 COLUMN 前缀");
+        }
+        check(tokenizeSlot(u"locals").keyword == SlotKeyword::Local
+                  && tokenizeSlot(u"locals").type == OperandType::Str
+                  && typeFromSuffix(u"s") == ValueType::Str && typeSuffix(ValueType::Str) == u'S'
+                  && tokenizeSlot(u"localss").keyword == SlotKeyword::Other,
+              "LOCAL + S 使用扩展可用的类型后缀规则");
     }
 
     // ---- 3) 语句扩展异常：实现异常与缺失 AST 都必须回到 runtimeError ----
@@ -1755,7 +1791,7 @@ ASSERT 0
         const auto token = AstBuilder::tokenizeInstruction(name);
         if (token.keyword != variant.key || token.prefix != variant.prefix
             || !token.has(InstructionSuffix::StringTarget)
-            || !AstBuilder::isExtensionStatement(name) || AstBuilder::isCallFamilyInstruction(name)) {
+            || !AstBuilder::isExtensionStatement(name) || AstBuilder::isCallFamilyInstruction(token)) {
             qCritical() << "[FAIL] SK string call token" << name;
             return false;
         }

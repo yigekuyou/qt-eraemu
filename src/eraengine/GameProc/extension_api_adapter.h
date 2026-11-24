@@ -20,9 +20,12 @@ public:
     void registerStub(const QString& name) override;
     void registerOpaque(const QString& name) override;
     void registerSaveCodec(emuera::extension::SaveCodec codec) override;
+    bool registerCompoundStatement(emuera::extension::CompoundHead head, Statement implementation) override;
+    bool registerCompoundStub(emuera::extension::CompoundHead head) override;
     void importLegacy(ExtensionRegistry& legacy);
 
 private:
+    ExtensionRegistry::StatementFn adaptStatement(Statement implementation);
     ExtensionRegistry& m_registry;
     ExtensionContext& m_context;
 };

@@ -57,6 +57,89 @@ qsizetype occupiedFieldCount(const QList<Operand>& args) {
 
 } // namespace
 
+std::optional<InstructionShape> compoundInstructionShape(InstructionToken token) {
+    using Key = InstructionKeyword;
+    using Suffix = InstructionSuffix;
+    using Shape = InstructionShape;
+    if (token.isCallList()) return Shape{ArgKind::Void, 0, 0};
+    switch (token.keyword) {
+    case Key::Call: case Key::Jump:
+        if (token.has(Suffix::StringTarget)) return Shape{ArgKind::StrExpression, 1, 1};
+        if (token.has(Suffix::Sharp)) return Shape{ArgKind::Expressions, 1, -1};
+        break;
+    case Key::PrintData: return Shape{ArgKind::PrintData, 0, -1};
+    case Key::StrData:
+        if (!token.has(Suffix::Newline)) return Shape{ArgKind::VarStr, 0, 1};
+        break;
+    case Key::PrintButton: return Shape{ArgKind::Button, 2, 3};
+    case Key::HtmlPrint:
+        switch (token.mode<HtmlPrintKind>()) {
+        case HtmlPrintKind::Default: return Shape{ArgKind::Raw, 1, 2};
+        case HtmlPrintKind::Island: return Shape{ArgKind::StrExpression, 1, 1};
+        case HtmlPrintKind::Clear: return Shape{ArgKind::Void, 0, 0};
+        }
+        break;
+    case Key::Input:
+        switch (token.mode<InputKind>()) {
+        case InputKind::Any: return Shape{ArgKind::Void, 0, 0};
+        case InputKind::MouseKey: return Shape{ArgKind::IntExpression, 0, 1};
+        case InputKind::Timed: case InputKind::TimedOne:
+            // Time and default are required. The forks allow up to six fields.
+            return Shape{ArgKind::Expressions, 2, 6};
+        case InputKind::OneButton: // Preserve the extension's open arity.
+            return Shape{ArgKind::Expressions, 0, -1};
+        case InputKind::Button: return Shape{ArgKind::Expressions, 0, 3};
+        case InputKind::Normal: case InputKind::One:
+            return Shape{ArgKind::Expressions, 0, token.has(Suffix::String) ? 3 : 2};
+        }
+        break;
+    case Key::Wait:
+        switch (token.mode<WaitKind>()) {
+        case WaitKind::Timed: return Shape{ArgKind::Expressions, 0, 2};
+        case WaitKind::Async: return Shape{ArgKind::IntExpression, 0, 1};
+        default: return Shape{ArgKind::Void, 0, 0};
+        }
+    case Key::Begin:
+        if (token.mode<BeginKind>() == BeginKind::Normal) return Shape{ArgKind::Raw, 1, 1};
+        break;
+    case Key::Tooltip:
+        switch (token.mode<TooltipKind>()) {
+        case TooltipKind::Color: return Shape{ArgKind::Expressions, 2, 2};
+        case TooltipKind::Font: return Shape{ArgKind::StrExpression, 1, 1};
+        default: return Shape{ArgKind::IntExpression, 1, 1};
+        }
+    case Key::Font:
+        switch (token.mode<FontKind>()) {
+        case FontKind::Name: return Shape{ArgKind::StrExpression, 0, 1};
+        case FontKind::Style: return Shape{ArgKind::IntExpression, 0, 1};
+        case FontKind::Regular: case FontKind::Bold: case FontKind::Italic:
+            return Shape{ArgKind::Void, 0, 0};
+        default: break;
+        }
+        break;
+    case Key::Bit: return Shape{ArgKind::Bit, 1, -1};
+    case Key::Extension: return Shape{ArgKind::Expressions, 0, -1};
+    default: break;
+    }
+    return std::nullopt;
+}
+
+ArgKind classifyInstructionKind(const LogicalLine& line, int& minArgs, int& maxArgs) {
+    if (const auto shape = compoundInstructionShape(line.instructionToken)) {
+        minArgs = shape->minArgs;
+        maxArgs = shape->maxArgs;
+        return shape->kind;
+    }
+    if (const auto* spec = findInstructionSpec(line.functionName.toStdString())) {
+        minArgs = spec->minArgs;
+        maxArgs = spec->maxArgs;
+        return spec->kind;
+    }
+    minArgs = 0;
+    maxArgs = -1;
+    return ArgKind::Raw;
+}
+
 void ArgumentParser::build(LogicalLine& line) {
     TypedArgument& arg = line.argument;
 
@@ -84,19 +167,14 @@ void ArgumentParser::build(LogicalLine& line) {
         return;
     }
     int mn = 0, mx = -1;
-    if (line.instructionToken.has(InstructionSuffix::StringTarget)) {
-        arg.kind = ArgKind::StrExpression;
-        mn = mx = 1;
-    } else {
-        arg.kind = classifyInstructionKind(upper.toStdString(), mn, mx);
-    }
+    arg.kind = classifyInstructionKind(line, mn, mx);
     arg.minArgs = mn;
     arg.maxArgs = mx;
     if (line.isError && !line.errMes().isEmpty()) {
-        const auto html = AstBuilder::htmlPrintInfo(upper).mode;
+        const auto html = AstBuilder::htmlPrintInfo(line.instructionToken).mode;
         // These parsers can reject the source before constructing operands.
         // Keep the original reason when this build runs again during finalization.
-        if (upper == QLatin1String("CALLSHARP")
+        if (line.instructionToken.has(InstructionSuffix::Sharp)
             || (line.arguments.isEmpty() && html != AstBuilder::HtmlPrintMode::NotHtml
                 && html != AstBuilder::HtmlPrintMode::IslandClear)) {
             arg.typeOk = false;
@@ -197,7 +275,9 @@ void ArgumentParser::build(LogicalLine& line) {
         break;
     }
 
-    if (upper == QLatin1String("INPUTS") || upper == QLatin1String("ONEINPUTS")) {
+    const auto token = line.instructionToken;
+    if (token.keyword == InstructionKeyword::Input && token.has(InstructionSuffix::String)
+        && (token.mode<InputKind>() == InputKind::Normal || token.mode<InputKind>() == InputKind::One)) {
         // A supplied value counts by position, even if earlier fields were
         // omitted. Empty trailing fields by themselves never increase arity.
         n = qMax(n, occupiedFieldCount(line.arguments));

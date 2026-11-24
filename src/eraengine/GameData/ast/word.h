@@ -23,6 +23,7 @@
 #include <QStringView>
 #include <utility>
 #include "operand_type.h"
+#include "ExtensionApi/ast_token.h"
 
 // ---------------------------------------------------------------------------
 // Word / WordCollection —— 词法 token 模型
@@ -48,8 +49,9 @@ enum class WordKind {
 
 // Compound command head. The source spelling stays available separately.
 enum class InstructionKeyword : quint32 {
-    Other, Print, TimedInput, Call, Jump, Goto, Func, Return, Data, DrawLine,
+    Other, Print, Input, Call, Jump, Goto, Func, Return, Data, DrawLine,
     Str, StrLen, Put, EncodeToUni, Var, Substring, StrFind, CharAt,
+    PrintData, StrData, PrintButton, HtmlPrint, Wait, Begin, Train, Tooltip, Font, Bit, Extension,
 };
 enum class InstructionPrefix : quint32 { None, Debug, Try, TryCatch };
 enum class InstructionSuffix : quint32 {
@@ -59,17 +61,36 @@ enum class InstructionSuffix : quint32 {
     PadLeft = 1 << 6, PadRight = 1 << 7, Kana = 1 << 8, DefaultColor = 1 << 9,
     ContinueLine = 1 << 10, Newline = 1 << 11, WaitInput = 1 << 12,
     Method = 1 << 13, StringTarget = 1 << 14, Event = 1 << 15,
-    Unicode = 1 << 16, Size = 1 << 17,
+    Unicode = 1 << 16, Size = 1 << 17, List = 1 << 18, Sharp = 1 << 19,
 };
+
+// Each family interprets the four-bit variant in its own enum domain.
+enum class InputKind { Normal, One, Button, OneButton, Any, MouseKey, Timed, TimedOne };
+enum class WaitKind { Normal, AnyKey, Force, Timed, Async };
+enum class BeginKind { Normal, Force };
+enum class TrainKind { Call, Do, StopCall };
+enum class HtmlPrintKind { Default, Island, Clear };
+enum class TooltipKind { Color, Delay, Duration, Font, FontSize, Custom, Format, Image };
+enum class FontKind { Regular = 0, Bold = 1, Italic = 2, Strike = 4, Underline = 8, Style, Name };
+enum class BitKind { Set, Clear, Invert };
 
 struct InstructionToken {
     InstructionKeyword keyword : 6;
     InstructionPrefix prefix : 2;
-    quint32 suffixes : 24;
+    quint32 suffixes : 20;
+    quint32 variant : 4;
 
     constexpr InstructionToken()
-        : keyword(InstructionKeyword::Other), prefix(InstructionPrefix::None), suffixes(0) {}
+        : keyword(InstructionKeyword::Other), prefix(InstructionPrefix::None), suffixes(0), variant(0) {}
 
+    template<class T> T mode() const { return static_cast<T>(variant); }
+    bool isDataConsumer() const {
+        return keyword == InstructionKeyword::PrintData || keyword == InstructionKeyword::StrData;
+    }
+    bool isCallList() const {
+        return (keyword == InstructionKeyword::Call || keyword == InstructionKeyword::Jump
+                || keyword == InstructionKeyword::Goto) && has(InstructionSuffix::List);
+    }
     void add(InstructionSuffix suffix) { suffixes |= static_cast<quint32>(suffix); }
     bool has(InstructionSuffix suffix) const {
         return (suffixes & static_cast<quint32>(suffix)) != 0;
@@ -81,11 +102,11 @@ static_assert(sizeof(InstructionToken) == sizeof(quint32));
 // Known typed families share the S/F spelling rules. A type suffix is only
 // interpreted after the caller has recognized a base keyword.
 [[nodiscard]] inline OperandType operandSuffixType(QStringView suffix) {
-    if (suffix.isEmpty()) return OperandType::Int;
-    if (suffix.size() == 1) {
-        const QChar code = suffix.front().toUpper();
-        if (code == u'S') return OperandType::Str;
-        if (code == u'F') return OperandType::Float;
+    switch (emuera::extension::typeFromSuffix(suffix)) {
+    case emuera::extension::ValueType::Int: return OperandType::Int;
+    case emuera::extension::ValueType::Float: return OperandType::Float;
+    case emuera::extension::ValueType::Str: return OperandType::Str;
+    case emuera::extension::ValueType::Unknown: return OperandType::Unknown;
     }
     return OperandType::Unknown;
 }
@@ -96,8 +117,10 @@ struct TypedWordToken {
 
     [[nodiscard]] QString spelling() const {
         QString name = base.toString();
-        if (type == OperandType::Float) name += u'F';
-        else if (type == OperandType::Str) name += u'S';
+        using emuera::extension::ValueType;
+        const auto suffix = emuera::extension::typeSuffix(type == OperandType::Float ? ValueType::Float
+                                                : type == OperandType::Str ? ValueType::Str : ValueType::Int);
+        if (!suffix.isNull()) name += suffix;
         return name;
     }
 };

@@ -18,6 +18,7 @@
 #include "ast_builder.h"
 #include <QCoreApplication>
 #include <QDebug>
+#include <unordered_map>
 #include "strform_parser.h"
 #include "string_literal.h"
 #include "print_template.h"
@@ -201,14 +202,108 @@ bool AstBuilder::isConditionInstruction(const QString& upperName) {
 
 // The label grammar is shared by static and FORM calls. STR takes a single
 // string expression instead and must participate in ordinary AST validation.
-bool AstBuilder::isCallFamilyInstruction(const QString& name) {
-    const auto token = tokenizeInstruction(name);
+bool AstBuilder::isCallFamilyInstruction(InstructionToken token) {
+    if (token.isCallList() || token.has(InstructionSuffix::Sharp)) return false;
     if (token.keyword == InstructionKeyword::Call || token.keyword == InstructionKeyword::Jump)
         return !token.has(InstructionSuffix::StringTarget);
     if (token.keyword == InstructionKeyword::Goto)
         return token.has(InstructionSuffix::Form) || token.prefix == InstructionPrefix::TryCatch;
-    return name == QLatin1String("BEGIN") || name == QLatin1String("FUNC");
+    return token.keyword == InstructionKeyword::Begin || token.keyword == InstructionKeyword::Func;
 }
+
+namespace {
+using Key = InstructionKeyword;
+using Suffix = InstructionSuffix;
+
+// The permitted spellings are composed once. Lookup consumes the entire head.
+struct HeadHash {
+    using is_transparent = void;
+    size_t operator()(std::u16string_view name) const noexcept {
+        return std::hash<std::u16string_view>{}(name);
+    }
+};
+
+const auto& compoundHeads() {
+    static const auto heads = [] {
+        std::unordered_map<std::u16string, InstructionToken, HeadHash, std::equal_to<>> map;
+        const auto add = [&](std::u16string_view prefix, std::u16string_view base, std::u16string_view suffix,
+                             Key key, auto mode, std::initializer_list<Suffix> flags = {},
+                             InstructionPrefix tokenPrefix = InstructionPrefix::None) {
+            InstructionToken token;
+            token.keyword = key;
+            token.prefix = tokenPrefix;
+            token.variant = static_cast<quint32>(mode);
+            for (const auto flag : flags) token.add(flag);
+            std::u16string name(prefix);
+            name.append(base).append(suffix);
+            map.emplace(std::move(name), token);
+        };
+        for (const auto& [mark, flag] : {std::pair{u"", Suffix::None}, std::pair{u"K", Suffix::Kana},
+                                       std::pair{u"D", Suffix::DefaultColor}}) {
+            std::u16string tail(mark);
+            add(u"", u"PRINTDATA", tail, Key::PrintData, 0, {flag});
+            tail += u'L';
+            add(u"", u"PRINTDATA", tail, Key::PrintData, 0, {flag, Suffix::Newline});
+            tail.back() = u'W';
+            add(u"", u"PRINTDATA", tail, Key::PrintData, 0, {flag, Suffix::Newline, Suffix::WaitInput});
+        }
+        for (const auto& [base, key] : {std::pair{u"CALL", Key::Call}, std::pair{u"JUMP", Key::Jump},
+                                       std::pair{u"GOTO", Key::Goto}})
+            add(u"TRY", base, u"LIST", key, 0, {Suffix::List}, InstructionPrefix::Try);
+        add(u"", u"GOTO", u"LIST", Key::Goto, 0, {Suffix::List});
+        add(u"", u"CALL", u"SHARP", Key::Call, 0, {Suffix::Sharp});
+        add(u"", u"STRDATA", u"", Key::StrData, 0);
+        add(u"", u"STRDATA", u"L", Key::StrData, 0, {Suffix::Newline});
+        add(u"", u"STRDATA", u"W", Key::StrData, 0, {Suffix::Newline, Suffix::WaitInput});
+        for (const auto& [prefix, mode] : std::initializer_list<std::pair<const char16_t*, InputKind>>{
+                {u"", InputKind::Normal}, {u"ONE", InputKind::One}, {u"B", InputKind::Button},
+                {u"ONEB", InputKind::OneButton}, {u"T", InputKind::Timed}, {u"TONE", InputKind::TimedOne}}) {
+            add(prefix, u"INPUT", u"", Key::Input, mode);
+            add(prefix, u"INPUT", u"S", Key::Input, mode, {Suffix::String});
+            if (mode == InputKind::Timed || mode == InputKind::TimedOne) {
+                add(prefix, u"INPUT", u"NF", Key::Input, mode, {Suffix::NoFocus});
+                add(prefix, u"INPUT", u"SNF", Key::Input, mode, {Suffix::String, Suffix::NoFocus});
+            }
+        }
+        add(u"", u"INPUT", u"ANY", Key::Input, InputKind::Any);
+        add(u"", u"INPUT", u"MOUSEKEY", Key::Input, InputKind::MouseKey);
+        add(u"", u"WAIT", u"", Key::Wait, WaitKind::Normal);
+        add(u"", u"WAIT", u"ANYKEY", Key::Wait, WaitKind::AnyKey);
+        add(u"FORCE", u"WAIT", u"", Key::Wait, WaitKind::Force);
+        add(u"T", u"WAIT", u"", Key::Wait, WaitKind::Timed);
+        add(u"A", u"WAIT", u"", Key::Wait, WaitKind::Async);
+        add(u"", u"BEGIN", u"", Key::Begin, BeginKind::Normal);
+        add(u"FORCE_", u"BEGIN", u"", Key::Begin, BeginKind::Force);
+        add(u"CALL", u"TRAIN", u"", Key::Train, TrainKind::Call);
+        add(u"DO", u"TRAIN", u"", Key::Train, TrainKind::Do);
+        add(u"STOPCALL", u"TRAIN", u"", Key::Train, TrainKind::StopCall);
+        for (const auto& [suffix, flag] : {std::pair{u"", Suffix::None}, std::pair{u"C", Suffix::PadLeft},
+                                         std::pair{u"LC", Suffix::PadRight}}) {
+            add(u"", u"PRINTBUTTON", suffix, Key::PrintButton, 0, {flag});
+            add(u"HTML_", u"PRINT", suffix, Key::HtmlPrint, HtmlPrintKind::Default, {flag});
+        }
+        add(u"HTML_", u"PRINT", u"_ISLAND", Key::HtmlPrint, HtmlPrintKind::Island);
+        add(u"HTML_", u"PRINT", u"_ISLAND_CLEAR", Key::HtmlPrint, HtmlPrintKind::Clear);
+        for (const auto& [suffix, mode] : std::initializer_list<std::pair<const char16_t*, TooltipKind>>{
+                {u"SETCOLOR", TooltipKind::Color}, {u"SETDELAY", TooltipKind::Delay},
+                {u"SETDURATION", TooltipKind::Duration}, {u"SETFONT", TooltipKind::Font},
+                {u"SETFONTSIZE", TooltipKind::FontSize}, {u"CUSTOM", TooltipKind::Custom},
+                {u"FORMAT", TooltipKind::Format}, {u"IMG", TooltipKind::Image}})
+            add(u"", u"TOOLTIP_", suffix, Key::Tooltip, mode);
+        for (const auto& [suffix, mode] : std::initializer_list<std::pair<const char16_t*, FontKind>>{
+                {u"REGULAR", FontKind::Regular}, {u"BOLD", FontKind::Bold}, {u"ITALIC", FontKind::Italic},
+                {u"STRIKE", FontKind::Strike}, {u"UNDERLINE", FontKind::Underline}, {u"STYLE", FontKind::Style}})
+            add(u"", u"FONT", suffix, Key::Font, mode);
+        add(u"SET", u"FONT", u"", Key::Font, FontKind::Name);
+        add(u"SET", u"STYLE", u"", Key::Font, FontKind::Style);
+        add(u"SET", u"BIT", u"", Key::Bit, BitKind::Set);
+        add(u"CLEAR", u"BIT", u"", Key::Bit, BitKind::Clear);
+        add(u"INVERT", u"BIT", u"", Key::Bit, BitKind::Invert);
+        return map;
+    }();
+    return heads;
+}
+} // namespace
 
 // PRINT 族的参数形态（对齐 C# PRINT_Instruction 扫描后缀选 ArgumentBuilder）：
 //   PRINT…(V)     -> SP_PRINTV        逗号分隔的整型表达式
@@ -218,7 +313,15 @@ bool AstBuilder::isCallFamilyInstruction(const QString& name) {
 //   PRINT…(其它)  -> STR_NULLABLE     整行**字面文本**（不是表达式！）
 // 最后一条很关键：eramaker 风格的 `PRINTL [0] 结缘(\1000)` 整行是文本。
 InstructionToken AstBuilder::tokenizeInstruction(QStringView name) {
-    using Suffix = InstructionSuffix;
+    if (name.isEmpty()) return {};
+    const auto& heads = compoundHeads();
+    const auto exact = heads.find(std::u16string_view(name.utf16(), name.size()));
+    if (exact != heads.end()) return exact->second;
+    if (const auto it = s_extensionStatements.constFind(name); it != s_extensionStatements.cend() && *it) {
+        InstructionToken token;
+        token.keyword = Key::Extension;
+        return token;
+    }
     InstructionToken token;
     const auto strip = [](QStringView& rest, QLatin1StringView modifier) {
         if (!rest.startsWith(modifier)) return false;
@@ -243,7 +346,7 @@ InstructionToken AstBuilder::tokenizeInstruction(QStringView name) {
     else if (strip(call, QLatin1String("GOTO"))) token.keyword = InstructionKeyword::Goto;
     if (token.keyword != InstructionKeyword::Other) {
         if (strip(call, QLatin1String("STR"))) {
-            if (token.keyword == InstructionKeyword::Goto || !s_extensionStatements.contains(name.toString()))
+            if (token.keyword == InstructionKeyword::Goto || !s_extensionStatements.contains(name))
                 return {};
             token.add(Suffix::StringTarget);
         } else if (strip(call, QLatin1String("EVENT"))) {
@@ -301,7 +404,7 @@ InstructionToken AstBuilder::tokenizeInstruction(QStringView name) {
             if (strip(tail, QLatin1String("S"))) token.add(Suffix::String);
         } else if (keyword == InstructionKeyword::Return && strip(tail, QLatin1String("F"))) {
             token.add(Suffix::Method);
-        } else {
+        } else if (keyword != Key::Return || !tail.isEmpty()) {
             return {};
         }
         if (keyword == InstructionKeyword::StrLen && strip(tail, QLatin1String("U")))
@@ -325,11 +428,6 @@ InstructionToken AstBuilder::tokenizeInstruction(QStringView name) {
         name = name.chopped(2);
     }
     QStringView rest = name;
-    if (strip(rest, QLatin1String("TINPUT")) || strip(rest, QLatin1String("TONEINPUT"))) {
-        token.keyword = InstructionKeyword::TimedInput;
-        if (strip(rest, QLatin1String("S"))) token.add(Suffix::String);
-        return rest.isEmpty() ? token : InstructionToken{};
-    }
     if (strip(rest, QLatin1String("DEBUG"))) token.prefix = InstructionPrefix::Debug;
     if (!strip(rest, QLatin1String("PRINT"))) return {};
     token.keyword = InstructionKeyword::Print;
@@ -375,12 +473,41 @@ InstructionToken AstBuilder::tokenizeInstruction(QStringView name) {
     return token;
 }
 
+bool AstBuilder::registerExtensionCompound(emuera::extension::CompoundHead head) {
+    head.base = head.base.toUpper();
+    head.prefix = head.prefix.toUpper();
+    head.suffix = head.suffix.toUpper();
+    const auto validPart = [](QStringView part) {
+        return std::all_of(part.begin(), part.end(), [](QChar ch) {
+            return ch.isLetterOrNumber() || ch == u'_';
+        });
+    };
+    if (head.base.isEmpty() || !validPart(head.base) || !validPart(head.prefix) || !validPart(head.suffix))
+        return false;
+    const QString name = head.spelling();
+    if (name.front().isDigit()) return false;
+    if (const auto it = s_extensionStatements.constFind(name); it != s_extensionStatements.cend())
+        return *it == head;
+    if (isKnownInstructionName(name) || isBuiltinFunction(name.toStdString())) return false;
+    s_extensionStatements.insert(name, std::move(head));
+    return true;
+}
+
+std::optional<emuera::extension::CompoundHead> AstBuilder::extensionCompound(const QString& upperName) {
+    return s_extensionStatements.value(upperName);
+}
+
+QStringList AstBuilder::compoundInstructionNames() {
+    QStringList names;
+    const auto& heads = compoundHeads();
+    names.reserve(heads.size());
+    for (const auto& entry : heads) names.append(QString::fromStdU16String(entry.first));
+    return names;
+}
+
 void AstBuilder::bindInstructionToken(LogicalLine& line) {
-    if (line.kind != LineKind::Instruction || line.instructionToken.keyword != InstructionKeyword::Other) return;
-    line.instructionToken = tokenizeInstruction(line.functionName);
-    if (line.instructionToken.keyword == InstructionKeyword::TimedInput
-        && line.instructionToken.has(InstructionSuffix::NoFocus))
-        line.functionName.chop(2);
+    if (line.kind == LineKind::Instruction && line.instructionToken.keyword == Key::Other)
+        line.instructionToken = tokenizeInstruction(line.functionName);
 }
 
 AstBuilder::PrintArgInfo AstBuilder::printInfo(InstructionToken token) {
@@ -418,59 +545,17 @@ AstBuilder::PrintArgMode AstBuilder::classifyPrintArg(const QString& upperName) 
     return printInfo(upperName).mode;
 }
 
-AstBuilder::HtmlPrintInfo AstBuilder::htmlPrintInfo(const QString& upperName) {
-    if (upperName == QLatin1String("HTML_PRINT"))
-        return {HtmlPrintMode::Default};
-    if (upperName == QLatin1String("HTML_PRINTC"))
-        return {HtmlPrintMode::Right};
-    if (upperName == QLatin1String("HTML_PRINTLC"))
-        return {HtmlPrintMode::Left};
-    if (upperName == QLatin1String("HTML_PRINT_ISLAND"))
-        return {HtmlPrintMode::Island};
-    if (upperName == QLatin1String("HTML_PRINT_ISLAND_CLEAR"))
-        return {HtmlPrintMode::IslandClear};
-    return {};
+AstBuilder::HtmlPrintInfo AstBuilder::htmlPrintInfo(InstructionToken token) {
+    if (token.keyword != Key::HtmlPrint) return {};
+    if (token.mode<HtmlPrintKind>() == HtmlPrintKind::Clear) return {HtmlPrintMode::IslandClear};
+    if (token.mode<HtmlPrintKind>() == HtmlPrintKind::Island) return {HtmlPrintMode::Island};
+    if (token.has(Suffix::PadLeft)) return {HtmlPrintMode::Right};
+    if (token.has(Suffix::PadRight)) return {HtmlPrintMode::Left};
+    return {HtmlPrintMode::Default};
 }
 
-// PRINTDATA 族后缀（C# PRINT_DATA_Instruction 的构造：st.Jump(9/*PRINTDATA*/)
-// 之后依次识别 K / D / L|W；没吃干净就是非法名）。
-AstBuilder::PrintDataFlags AstBuilder::printDataFlags(const QString& upperName) {
-    PrintDataFlags info;
-    if (!upperName.startsWith(QLatin1String("PRINTDATA"))) return PrintDataFlags{};
-    QString rest = upperName.mid(9);
-    if (rest.startsWith(QLatin1Char('K'))) {
-        info.kana = true;
-        rest = rest.mid(1);
-    }
-    if (rest.startsWith(QLatin1Char('D'))) {
-        info.debug = true;
-        rest = rest.mid(1);
-    }
-    if (rest.startsWith(QLatin1Char('L'))) {
-        info.newline = true;
-        rest = rest.mid(1);
-    } else if (rest.startsWith(QLatin1Char('W'))) {
-        info.newline = true;
-        info.waitInput = true;
-        rest = rest.mid(1);
-    }
-    if (!rest.isEmpty()) return PrintDataFlags{};
-    return info;
-}
-// 是否是「**精确**登记的指令名」（规范表 + PRINT 族 + CALL 族 + 少数控制流）
-//
-// 与 isKnownInstructionName 的区别：这里**不含前缀启发式**。
-// 前缀匹配（CALL…/JUMP…/GOTO…/PRINT…）会误命中同前缀的**变量名**
-// （eraTW 就有 `CALLNAME:MASTER = …`、`GOTJUEL:ARG:0 = …`），
-// 所以那些位置必须先确认「这一行不是赋值」再用。
-bool AstBuilder::isExactInstructionName(const QString& upperName) {
+bool AstBuilder::isKnownInstructionName(const QString& upperName, InstructionToken token) {
     if (upperName.isEmpty()) return false;
-    // 注册类登记的扩展语句（registerExtensionStatement）：它们也是「指令」。
-    // 必须在这里认，否则含 `=` 的行（如 `DT_COLUMN_OPTIONS "t", "c", DEFAULT = 1`）
-    // 会先被 splitAssignment 判成赋值语句，永远到不了扩展语句分派。
-    if (s_extensionStatements.contains(upperName)) return true;
-    if (findInstructionSpec(upperName.toStdString())) return true;      // 指令规范表
-    const auto token = tokenizeInstruction(upperName);
     switch (token.keyword) {
     case InstructionKeyword::Other: case InstructionKeyword::Str:
     case InstructionKeyword::Substring: case InstructionKeyword::StrFind: case InstructionKeyword::CharAt:
@@ -481,60 +566,21 @@ bool AstBuilder::isExactInstructionName(const QString& upperName) {
     default:
         return true;
     }
-    if (htmlPrintInfo(upperName).mode != HtmlPrintMode::NotHtml) return true;
-    if (upperName == QLatin1String("PRINTDATA")
-        || upperName == QLatin1String("PRINTDATAL")
-        || upperName == QLatin1String("PRINTDATAW")
-        || upperName == QLatin1String("PRINTDATAD")
-        || upperName == QLatin1String("PRINTDATADL")
-        || upperName == QLatin1String("PRINTDATADW")
-        || upperName == QLatin1String("PRINTDATAK")
-        || upperName == QLatin1String("PRINTDATAKL")
-        || upperName == QLatin1String("PRINTDATAKW")) return true;
-    if (isCallFamilyInstruction(upperName)) return true;                // CALL/JUMP/BEGIN
+    // Registered extensions may contain '=' in their operands.
+    if (s_extensionStatements.contains(upperName)) return true;
+    if (findInstructionSpec(upperName.toStdString())) return true;
+    if (classifyRunnerInstruction(upperName, token) != RunnerInstruction::Other) return true;
+    // Standalone commands handled outside the instruction schema and runner.
+    // END is a valid variable name in ERB.
     static const char* kExtra[] = {
         "FORM", "CHKFONT", "SETCOLOR", "RESETCOLOR", "ALIGNMENT", "REDRAW",
-        "NEWLINE", "PRINTDATA", "PRINTDATAL", "PRINTDATAW", "PRINTBUTTONLC",
-        "DOUBLEPRINT", "DEBUGPRINT", "HTML_TAGSPLIT",
-        "PRINT_IMG", "PRINTBUTTONC",
-        // 控制流 / 结构化指令（由执行链与状态机处理，不在指令规范表里）
-        "RESTART", "RESETDATA", "LOADGLOBAL", "SAVEGLOBAL", "DATALIST", "ENDLIST",
-        "DATAFORM", "DATA", "ENDDATA", "FORCEWAIT", "SKIPDISP", "REUSELASTLINE",
-        "FONTREGULAR", "FONTSTYLE", "FONTBOLD", "FONTITALIC", "FONTSTRIKE",
-        "CATCH", "ENDCATCH", "TRYCALLLIST", "TRYJUMPLIST", "GOTOLIST",
-        "TRYGOTOLIST", "ENDFUNC",
-        "SWAP", "SWAPVAR", "TIMES", "BAR", "BARL", "POWER", "SORTCHARA", "VARSET",
-        "CVARSET", "ADDCHARA", "DELCHARA", "ADDCHARAALL", "SPLIT",
-        // 由执行链（ScriptRunner）处理的控制流型指令：不在指令规范表里，
-        // 但必须算「已知」，否则装载期会刷「未识别的指令」。
-        "DOTRAIN", "CALLTRAIN", "STOPCALLTRAIN", "FORCEWAIT", "SKIPDISP",
-        "REUSELASTLINE", "NOSKIP", "ENDNOSKIP", "CLEARTEXTBOX", "OUTPUTLOG",
-        "TRYGOTO", "PRINT_SPACE",
-        "RESETGLOBAL", "DELALLCHARA", "ADDSPCHARA", "ADDDEFCHARA",
-        "ADDVOIDCHARA", "UPCHECK", "CUPCHECK", "FORCEKANA", "TRYCGOTO",
-        "TRYCGOTOFORM", "TRYCCALL", "TRYCCALLFORM", "TRYCJUMP", "TRYCJUMPFORM",
-        "SAVEGAME", "LOADGAME", "SAVEDATA", "LOADDATA", "DELDATA",
-        // 运行期断言（ExecutionEngine 处理；为假报错终止）—— 不算未识别
-        "ASSERT",
-        // 控制流关键字（执行链单独处理，不进指令规范表）
-        "DO", "REND", "LOOP", "WHILE", "WEND", "REPEAT", "FOR", "NEXT",
-        "BREAK", "CONTINUE", "RETURN", "RETURNF", "GOTO", "CALL", "BEGIN",
-        "IF", "ELSEIF", "ELSE", "ENDIF", "SIF", "SELECTCASE", "CASE",
-        "CASEELSE", "ENDSELECT", "THROW", "QUIT",
-        // 注意：此处**不能**再列 "END"。C# Emuera 的函数表里没有名为 END 的
-        // 指令（只有 ENDIF/ENDSELECT/ENDDATA/ENDLIST/ENDCATCH/ENDFUNC/
-        // ENDNOSKIP 等），所以 `END = 0` 在 C# 里是**赋值**。eraTW 的
-        // MOVEMENT_キャラ移動処理.ERB 用 `#DIM END` 声明私有变量再 `END = 0`
-        // ——把 END 当指令会让赋值被吞、`IF END` 恒假、该函数的多处早退失效
-        //（角色移动进入死循环，见 script_runner 的循环超限告警）。
-        // ecd/docs 命令表里、由执行链/引擎单独处理但不在指令规范表里的名字
-        // （缺了会被当成「未识别的指令」静默跳过）：
-        "RETURNFORM",      // RETURN 的格式化串版本（StrForm 实参）
-        "SETSTYLE",        // 字体样式位掩码（与 FONTSTYLE 同类）
-        "DRAWLINEFORM",    // DRAWLINE 的格式化串版本
-        "SETBGCOLORBYNAME", "TOOLTIP_SETCOLOR", "TOOLTIP_SETDELAY",
-        "TOOLTIP_SETDURATION",
-        "TRYLIST",         // STRDATA 的 TRY 版本（数据块标记）
+        "NEWLINE", "DOUBLEPRINT", "HTML_TAGSPLIT", "PRINT_IMG", "RESETDATA", "LOADGLOBAL",
+        "SAVEGLOBAL", "DATALIST", "ENDLIST", "DATA", "ENDDATA", "SKIPDISP",
+        "REUSELASTLINE", "TIMES", "BAR", "BARL", "POWER", "SORTCHARA",
+        "VARSET", "CVARSET", "ADDCHARA", "DELCHARA", "ADDCHARAALL", "SPLIT",
+        "NOSKIP", "ENDNOSKIP", "CLEARTEXTBOX", "OUTPUTLOG", "PRINT_SPACE", "RESETGLOBAL",
+        "DELALLCHARA", "ADDSPCHARA", "ADDDEFCHARA", "ADDVOIDCHARA", "UPCHECK", "CUPCHECK",
+        "FORCEKANA", "SAVEDATA", "DELDATA", "SETBGCOLORBYNAME", "TRYLIST",
     };
     for (const char* n : kExtra) {
         if (upperName == QLatin1String(n)) return true;
@@ -542,20 +588,8 @@ bool AstBuilder::isExactInstructionName(const QString& upperName) {
     return false;
 }
 
-// 前缀启发式只负责把合法的族变体纳入命令判定。族扫描器必须完整消费
-// 后缀，未实现的同前缀名字要保留为未识别指令，不能在运行期静默丢弃。
-bool AstBuilder::hasInstructionPrefix(const QString& upperName) {
-    return printInfo(upperName).mode != PrintArgMode::NotPrint
-        || htmlPrintInfo(upperName).mode != HtmlPrintMode::NotHtml
-        || printDataFlags(upperName).newline
-        || printDataFlags(upperName).kana
-        || printDataFlags(upperName).debug
-        || printDataFlags(upperName).waitInput
-        || isCallFamilyInstruction(upperName);
-}
-
 bool AstBuilder::isKnownInstructionName(const QString& upperName) {
-    return isExactInstructionName(upperName) || hasInstructionPrefix(upperName);
+    return isKnownInstructionName(upperName, tokenizeInstruction(upperName));
 }
 
 // 赋值左值必须是「一个变量引用」：以标识符起头，且顶层没有空白
@@ -961,37 +995,11 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     // 先查函数名表）；否则按赋值解 —— 这样 `ステージ:(ステージ幅 - 1):i = v`
     // 这类 **LHS 含空白** 的赋值才能被识别，而 `PRINTFORML a = b` 仍是指令。
     const WordCollection wcHead = tokenize(trimmed);
-    bool firstIsInstruction = false;
-    if (!wcHead.isEmpty() && wcHead.words().first().kind == WordKind::Identifier) {
-        const QString head = wcHead.words().first().text.toUpper();
-        firstIsInstruction = isExactInstructionName(head);
-        if (!firstIsInstruction && hasInstructionPrefix(head)) {
-            // 前缀启发式的**假阳性**：`CALLNAME:MASTER = …`（CALL 前缀）、
-            // `GOTJUEL:ARG:0 = 1`（GOTO 前缀）这类**变量**赋值。
-            // 只有当这一行不是合法赋值形状时才当成指令。
-            //
-            // 后缀自增/自减**语句**同理也是赋值形状（C# 命令判定是**精确查表**
-            // `GetFunctionIdentifier`，查不到就走赋值；ReadAssignmentOperator 把
-            // `X ++` 归约为 Increment）：`PRINT_SKILL_NUM ++` / `PRINT_CNT ++`
-            // 这类「以指令前缀开头的变量名」必须按自增处理 —— FL3.8 的技能数
-            // 计数就是这么写的，被当成 PRINT 族指令后整行失效。
-            bool wholeLineIncrement = false;
-            for (const char* opText : {"++", "--"}) {
-                if (!trimmed.endsWith(QLatin1String(opText))) continue;
-                const QString body = trimmed.left(trimmed.size() - 2).trimmed();
-                // 保守形状：一个裸 token（无空白/逗号），如 `PRINT_CNT++`
-                wholeLineIncrement = !body.isEmpty() && !body.contains(QLatin1Char(' '))
-                                     && !body.contains(QLatin1Char(','));
-                break;
-            }
-            if (wholeLineIncrement) {
-                firstIsInstruction = false;
-            } else {
-                QString l, o, r;
-                firstIsInstruction = !(splitAssignment(trimmed, l, o, r) && isBareVariableLhs(l));
-            }
-        }
-    }
+    const QString head = wcHead.isEmpty() ? QString() : wcHead.words().first().text.toUpper();
+    const InstructionToken headToken = tokenizeInstruction(head);
+    const bool knownHead = isKnownInstructionName(head, headToken);
+    const bool firstIsInstruction = knownHead && wcHead.words().first().kind == WordKind::Identifier;
+
     QString lhs, op, rhs;
     if (!firstIsInstruction && splitAssignment(trimmed, lhs, op, rhs)) {
         line.kind = LineKind::Instruction;
@@ -1110,16 +1118,15 @@ LogicalLine AstBuilder::build(const QString& rawLine,
 
     // 命令文
     // 构建期临时使用词法 token；不再存入 LogicalLine（省内存：2M 行级别差异巨大）
-    const WordCollection wc = tokenize(trimmed);
-    if (wc.isEmpty()) {
+    if (wcHead.isEmpty()) {
         line.kind = LineKind::Null;
         return finalized(std::move(line), diagnostics);
     }
 
     line.kind = LineKind::Instruction;
-    const Word& first = wc.words().first();
-    line.functionName = first.text.toUpper();
-    bindInstructionToken(line);
+    const Word& first = wcHead.words().first();
+    line.functionName = head;
+    line.instructionToken = headToken;
 
     // ---- 函数语句（对齐 C# LogicalLineType.Function）----
     // 一行以**内置函数名**开头（且不是已知指令/赋值）时，整行是一次函数调用：
@@ -1144,6 +1151,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         // 既触发参数数目双重告警、又丢掉对变量的赋值。
         && line.functionName != QLatin1String("POWER")
         && line.functionName != QLatin1String("ENCODETOUNI")
+        && line.instructionToken.keyword != Key::Input
         && !line.instructionToken.has(InstructionSuffix::Size)
         // SAVENOS / PRINTCPERLINE 例外：语句形式是 SP_GETINT「<数值变量>」——
         // 把配置值（Config.SaveDataNos / PrintCPerLine）**写进该变量**，与 0 参
@@ -1213,7 +1221,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         return finalized(std::move(line), diagnostics);
     }
 
-    if (line.functionName == QLatin1String("CALLSHARP")) {
+    if (line.instructionToken.has(Suffix::Sharp)) {
         const QString error = parseCallSharpOperands(line, raw.trimmed().mid(first.text.length()), resolve);
         if (!error.isEmpty()) {
             line.isError = true;
@@ -1229,7 +1237,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     // 第一个操作数是**标签名**（可含 %...% 格式串），不是表达式 ——
     // 对齐 C# 的 SP_CALL / SP_CALLFORM / CALLF_Instruction（目标按标签解析）。
     // 若按表达式解析，TRYCALLFORM NAME_%X%_K30(...) 会被误当成函数调用。
-    if (isCallFamilyInstruction(line.functionName)) {
+    if (isCallFamilyInstruction(line.instructionToken)) {
         QString rest = trimmed.mid(first.text.length()).trimmed();
         QString funcName;
         QString args;
@@ -1316,9 +1324,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     // PRINTBUTTON 族（PRINTBUTTON / PRINTBUTTONC / PRINTBUTTONLC）的每个参数
     // 是一个完整表达式；只按顶层逗号切分。空格属于字符串表达式的一部分，
     // 不能走 Raw 的空白切分。
-    if (line.functionName == QLatin1String("PRINTBUTTON")
-        || line.functionName == QLatin1String("PRINTBUTTONC")
-        || line.functionName == QLatin1String("PRINTBUTTONLC")) {
+    if (line.instructionToken.keyword == Key::PrintButton) {
         const QString remainder = trimmed.mid(first.text.length()).trimmed();
         for (const QString& item : splitTopLevelComma(remainder)) {
             const QString text = item.trimmed();
@@ -1360,7 +1366,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         }
         return finalized(std::move(line), diagnostics);
     }
-    const HtmlPrintInfo htmlInfo = AstBuilder::htmlPrintInfo(line.functionName);
+    const HtmlPrintInfo htmlInfo = AstBuilder::htmlPrintInfo(line.instructionToken);
     if (htmlInfo.mode == HtmlPrintMode::Default
         || htmlInfo.mode == HtmlPrintMode::Right
         || htmlInfo.mode == HtmlPrintMode::Left
@@ -1375,9 +1381,8 @@ LogicalLine AstBuilder::build(const QString& rawLine,
         const QString expr = trimmed.mid(first.text.length()).trimmed();
         const QStringList parts = splitTopLevelComma(expr);
         // The island variant retains its existing one-argument command schema.
-        const auto* spec = findInstructionSpec(line.functionName.toStdString());
-        const int minArgs = spec ? spec->minArgs : 1;
-        const int maxArgs = spec ? spec->maxArgs : 2;
+        int minArgs, maxArgs;
+        (void)classifyInstructionKind(line, minArgs, maxArgs);
         if (const QString error = argumentCountError(line.functionName, parts.size(), minArgs, maxArgs);
             !error.isEmpty()) {
             line.isError = true;
@@ -1551,8 +1556,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     // 其余指令：按指令规范决定切分方式（对齐 C# ArgumentParser）
     const QString remainder = trimmed.mid(first.text.length());
     int mn = 0, mx = -1;
-    ArgKind argKind = line.instructionToken.has(InstructionSuffix::StringTarget)
-        ? ArgKind::StrExpression : classifyInstructionKind(line.functionName.toStdString(), mn, mx);
+    ArgKind argKind = classifyInstructionKind(line, mn, mx);
     // 扩展语句（注册类 reg/regExpr 登记的名字）按 C# METHOD_Instruction 的实参
     // 形态：ReduceArguments = **逗号分隔的表达式项**。未登记进指令规范表的名字
     // 此前回落 Raw（空白也切），`DT_CELL_SET "T", D, "C", V + 1, 1` 的第 4 实参
@@ -1705,8 +1709,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     // 未知指令名：Emuera 对未登记的命令字会报错；这里留痕（含原行文本）。
     // 扩展语句（注册类 reg() 注入，registerExtensionStatement）不算未识别 ——
     // 扩展默认全启用，登记过的名字是已认识的扩展。
-    if (!isKnownInstructionName(line.functionName)
-        && !s_extensionStatements.contains(line.functionName)) {
+    if (!knownHead) {
         // C# LogicalLineParser rejects an unknown bare identifier at EOL.
         const bool bareUnknown = remainder.trimmed().isEmpty();
         line.isError = bareUnknown;

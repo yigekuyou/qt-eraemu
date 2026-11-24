@@ -545,8 +545,8 @@ void applyStringAssignmentsInScript(const LoadContext& ctx, ScriptData& script,
     // 见 ExecutionEngine::reportMarkupProblems。
     const auto reportMarkupProblems = [&sink](const LogicalLine& l) {
         if (!l.printTemplate || l.printTemplate->problems.isEmpty()) return;
-        if (l.functionName != QLatin1String("HTML_PRINT")
-            && l.functionName != QLatin1String("HTML_PRINT_ISLAND")) return;
+        const auto mode = AstBuilder::htmlPrintInfo(l.instructionToken).mode;
+        if (mode != AstBuilder::HtmlPrintMode::Default && mode != AstBuilder::HtmlPrintMode::Island) return;
         if (!PrintTemplateCompiler::isFullyLiteral(*l.printTemplate)) return;
         for (const QString& problem : l.printTemplate->problems)
             sink.add(DiagSeverity::Warning, DiagCode::kArgCheck,
@@ -1247,7 +1247,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
             // `CALL F(WPN_MATERIAL_NEEDS)`，2 维声明）会被 requireIndices 误报
             // 「缺少参数或下标维数错误」。C# ConvertArg 对 REF 形参收的就是
             // **整数组变量**（eraTW/FL3.8 都这么写）。
-            || AstBuilder::isCallFamilyInstruction(line.functionName)
+            || AstBuilder::isCallFamilyInstruction(line.instructionToken)
             // VARI/VARS（声明型语句）：目标操作数是裸名字，维度由声明决定
             //（applyScopedVariableLine 重建后的 [目标, 初值] 同样不该查下标）。
             || isScopedVariableLine(line.raw);

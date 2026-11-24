@@ -30,20 +30,6 @@ bool isLoopOpener(const QString& name) {
         || name == QLatin1String("WHILE") || name == QLatin1String("DO");
 }
 
-bool isPrintDataFamily(const QString& name) {
-    return name.startsWith(QLatin1String("PRINTDATA")) || name == QLatin1String("STRDATA");
-}
-
-bool isTryListOpener(const QString& name) {
-    return name == QLatin1String("TRYCALLLIST") || name == QLatin1String("TRYJUMPLIST")
-        || name == QLatin1String("TRYGOTOLIST") || name == QLatin1String("GOTOLIST");
-}
-
-bool isTryCatchOpener(const QString& name) {
-    return name.startsWith(QLatin1String("TRYC"))
-        && AstBuilder::tokenizeInstruction(name).prefix == InstructionPrefix::TryCatch;
-}
-
 QString requiredOpener(const QString& closer) {
     if (closer == QLatin1String("REND")) return QStringLiteral("REPEAT");
     if (closer == QLatin1String("NEXT")) return QStringLiteral("FOR");
@@ -68,9 +54,10 @@ QString requiredCloser(const QString& opener) {
     if (opener == QLatin1String("CATCH")) return QStringLiteral("ENDCATCH");
     if (opener == QLatin1String("DATALIST")) return QStringLiteral("ENDLIST");
     if (opener == QLatin1String("NOSKIP")) return QStringLiteral("ENDNOSKIP");
-    if (isTryCatchOpener(opener)) return QStringLiteral("CATCH");
-    if (isPrintDataFamily(opener)) return QStringLiteral("ENDDATA");
-    if (isTryListOpener(opener)) return QStringLiteral("ENDFUNC");
+    const auto token = AstBuilder::tokenizeInstruction(opener);
+    if (token.prefix == InstructionPrefix::TryCatch) return QStringLiteral("CATCH");
+    if (token.isDataConsumer()) return QStringLiteral("ENDDATA");
+    if (token.isCallList()) return QStringLiteral("ENDFUNC");
     return QString();
 }
 
@@ -201,6 +188,8 @@ void buildJumpMarkings(ScriptData& data) {
         stack.append(o);
     };
 
+    // Standalone structure checks also accept manually assembled lines.
+    for (LogicalLine& line : data.lines) AstBuilder::bindInstructionToken(line);
     for (int i = 0; i < data.lines.size(); ++i) {
         LogicalLine& ll = data.lines[i];
         ll.lineIndex = i;
@@ -214,11 +203,11 @@ void buildJumpMarkings(ScriptData& data) {
         if (ll.kind == LineKind::GotoLabel) {
             const int ti = pTop();
             if (ti >= 0) {
-                const QString& base = stack.at(ti).name;
+                const Open& base = stack.at(ti);
                 // PRINTDATA 系 / DATALIST / TRY*LIST 体内不允许定义 $标签。
-                if (isPrintDataFamily(base) || base == QLatin1String("DATALIST")
-                    || isTryListOpener(base)) {
-                    issue(StructureIssueKind::LabelInBody, i, base);
+                if (base.family == Family::PrintData || base.family == Family::DataList
+                    || base.family == Family::TryList) {
+                    issue(StructureIssueKind::LabelInBody, i, base.name);
                 }
             }
             continue;
@@ -228,6 +217,8 @@ void buildJumpMarkings(ScriptData& data) {
         }
 
         const QString& name = ll.functionName;
+        const bool tryList = ll.instructionToken.isCallList();
+        const bool tryCatch = ll.instructionToken.prefix == InstructionPrefix::TryCatch;
         const int pti = pTop();
 
         // =====================================================================
@@ -237,7 +228,7 @@ void buildJumpMarkings(ScriptData& data) {
         if (pti >= 0) {
             const Open& base = stack.at(pti);
             const QString& bn = base.name;
-            if (isPrintDataFamily(bn)) {
+            if (base.family == Family::PrintData) {
                 const bool allowed = name == QLatin1String("DATA")
                     || name == QLatin1String("DATAFORM") || name == QLatin1String("DATALIST")
                     || name == QLatin1String("ENDLIST") || name == QLatin1String("ENDDATA");
@@ -252,7 +243,7 @@ void buildJumpMarkings(ScriptData& data) {
                     issue(StructureIssueKind::IllegalInDataList, i, QString(), base.line);
                     pRejected = true;
                 }
-            } else if (isTryListOpener(bn)) {
+            } else if (base.family == Family::TryList) {
                 if (name != QLatin1String("FUNC") && name != QLatin1String("ENDFUNC")) {
                     issue(StructureIssueKind::IllegalInBody, i, bn, base.line);
                     pRejected = true;
@@ -273,7 +264,10 @@ void buildJumpMarkings(ScriptData& data) {
         int pIdx = -1;        // 静态检查要弹出的条目
         int jIdx = -1;        // 运行期要消费的条目
         bool pAccept = !pRejected;   // 静态检查是否把这一行当开块压栈
-        const QString ptop = pti >= 0 ? stack.at(pti).name : QString();
+        const Open* opener = pti >= 0 ? &stack.at(pti) : nullptr;
+        const QString ptop = opener ? opener->name : QString();
+        const bool inPrintData = opener && opener->family == Family::PrintData;
+        const bool inTryList = opener && opener->family == Family::TryList;
 
         // SIF 的「下一行」只算一次：静态检查（次行合法性）与运行期（跳过目标）
         // 消费同一个结果 —— 收敛前这是两段各自 while 的代码。
@@ -303,13 +297,13 @@ void buildJumpMarkings(ScriptData& data) {
                 }
                 if (!inLoop) issue(StructureIssueKind::BreakOutsideLoop, i, name);
             } else if (name == QLatin1String("FUNC")) {
-                if (!isTryListOpener(ptop))
+                if (!inTryList)
                     issue(StructureIssueKind::OrphanFunc, i, name);
             } else if (name == QLatin1String("DATA") || name == QLatin1String("DATAFORM")) {
-                if (!(isPrintDataFamily(ptop) || ptop == QLatin1String("DATALIST")))
+                if (!(inPrintData || ptop == QLatin1String("DATALIST")))
                     issue(StructureIssueKind::OrphanData, i, name);
             } else if (name == QLatin1String("DATALIST")) {
-                if (!isPrintDataFamily(ptop)) {
+                if (!inPrintData) {
                     issue(StructureIssueKind::OrphanData, i, name);
                     pAccept = false;
                 }
@@ -319,7 +313,7 @@ void buildJumpMarkings(ScriptData& data) {
                 else
                     pIdx = pti;
             } else if (name == QLatin1String("CATCH")) {
-                if (pti < 0 || !isTryCatchOpener(stack.at(pti).name)) {
+                if (pti < 0 || stack.at(pti).family != Family::TryCatch || ptop == QLatin1String("CATCH")) {
                     issue(StructureIssueKind::OrphanCatch, i);
                 } else {
                     stack[pti].name = QStringLiteral("CATCH");   // P 语义：就地把 TRYC* 改名
@@ -331,10 +325,10 @@ void buildJumpMarkings(ScriptData& data) {
                        || name == QLatin1String("ENDNOSKIP") || name == QLatin1String("ENDFUNC")) {
                 bool matched = false;
                 if (name == QLatin1String("ENDDATA")) {
-                    if (isPrintDataFamily(ptop)) matched = true;
+                    if (inPrintData) matched = true;
                     else issue(StructureIssueKind::OrphanEndData, i, name);
                 } else if (name == QLatin1String("ENDFUNC")) {
-                    if (isTryListOpener(ptop)) matched = true;
+                    if (inTryList) matched = true;
                     else issue(StructureIssueKind::OrphanCloser, i, QStringLiteral("TRYCALLLIST"));
                 } else {
                     const QString want = requiredOpener(name);
@@ -349,8 +343,9 @@ void buildJumpMarkings(ScriptData& data) {
                     issue(StructureIssueKind::SifNoNextLine, i);
                 } else if (data.lines.at(sifNext).kind == LineKind::Instruction) {
                     const QString& nf = data.lines.at(sifNext).functionName;
-                    if (nf == QLatin1String("SIF") || isTryCatchOpener(nf)
-                        || isTryListOpener(nf)) {
+                    const auto nextToken = data.lines.at(sifNext).instructionToken;
+                    if (nf == QLatin1String("SIF") || nextToken.prefix == InstructionPrefix::TryCatch
+                        || nextToken.isCallList()) {
                         issue(StructureIssueKind::SifNextForbidden, i, nf);
                     }
                 }
@@ -422,7 +417,7 @@ void buildJumpMarkings(ScriptData& data) {
                     jIdx = j;
                 }
             }
-        } else if (isTryCatchOpener(name)) {
+        } else if (tryCatch) {
             // 开块：见下
         } else if (name == QLatin1String("CATCH")) {
             const int j = tryTop();
@@ -444,7 +439,7 @@ void buildJumpMarkings(ScriptData& data) {
                 stack[j].endLinked = true;
                 jIdx = j;
             }
-        } else if (isTryListOpener(name)) {
+        } else if (tryList) {
             // 开块：见下
         } else if (name == QLatin1String("FUNC")) {
             const int j = familyTop(Family::TryList);
@@ -463,17 +458,17 @@ void buildJumpMarkings(ScriptData& data) {
         // =====================================================================
         const bool isJFamilyOpener = name == QLatin1String("IF")
             || name == QLatin1String("SELECTCASE") || isLoopOpener(name)
-            || isTryCatchOpener(name) || isTryListOpener(name);
+            || tryCatch || tryList;
         if (isJFamilyOpener) {
             const Family f = (name == QLatin1String("IF")) ? Family::If
                 : (name == QLatin1String("SELECTCASE")) ? Family::Select
                 : isLoopOpener(name) ? Family::Loop
-                : isTryCatchOpener(name) ? Family::TryCatch
+                : tryCatch ? Family::TryCatch
                                         : Family::TryList;
             push(f, name, i, /*visible=*/!pRejected);
         } else if (pAccept) {
             // 只属于静态检查的开块（运行期没有跳转表）。
-            if (isPrintDataFamily(name)) push(Family::PrintData, name, i, true);
+            if (ll.instructionToken.isDataConsumer()) push(Family::PrintData, name, i, true);
             else if (name == QLatin1String("DATALIST")) push(Family::DataList, name, i, true);
             else if (name == QLatin1String("NOSKIP")) push(Family::NoSkip, name, i, true);
         }

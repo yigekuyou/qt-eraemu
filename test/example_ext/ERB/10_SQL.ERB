@@ -45,8 +45,12 @@
 ;   · 连接或执行 SQL 失败、MAP/DT 导入文件不存在、reader 取列失败均走异常分支，
 ;     异常语句不产生返回值，命令形态保留原有 RESULT。未连接时 SQL_EXECUTE_* 抛
 ;     CodeEE（C# SqlManager.cs:240「数据库 '…' 未连接。」；本移植「SQL connection is
-;     not open: …」）并中止脚本 —— 中止无法在本场景断言，实测原文见
-;     场景缺口_10_SQL.tsv（真实目录 CSV.ERB:9 的 TR_DB 就是这条）。
+;     not open: …」）并中止脚本 —— 中止没法写在会跑完的场景里，改由**第五道闸门**
+;     `test/example_ext/runtime_errors.tsv` 逐条现建一次性游戏目录实跑（8 条：SCALAR_STRING
+;     的 StrForm 形态 / 命令形 / SCALAR_LONG / SCALAR_FLOAT / NONQUERY / READER /
+;     P_SCALAR_STRING / DISCONNECT 之后再查），断言「跑到了、结束行没跑到、[era.error] 措辞对上」。
+;     真实目录 CSV.ERB:9 的 TR_DB 就是这条（原因：TR_DB 在标题期 QOL_DB_INIT 才连接，
+;     开局 RESETDATA 会把连接全部关掉，C# 侧同样中止）。
 ;   · 第 10 节覆盖 eratw 翻译层（TR_*）把变量插值进 SQL 字面量的取词形态，
 ;     与 CSV.ERB:9 的 `TR_RESULT '= SQL_EXECUTE_SCALAR_STRING("TR_DB", @"…'%SAFE_NAME%';")` 同形。
 ;   · XML 夹具的**边界形态**（MAP 缺 <v> / DT 缺列→NULL / CUSTOM 缺属性）没有夹具，

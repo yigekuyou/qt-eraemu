@@ -1,0 +1,37 @@
+# example_ext 的运行期错误基线 —— 由 check_ext_commands.py 的运行期错误闸门逐条实跑（不要手改期望文案）
+#   python3 test/example_ext/check_ext_commands.py --cli build/src/eraengine/test_cli                    # 核对
+#   python3 test/example_ext/check_ext_commands.py --cli build/src/eraengine/test_cli --check-runtime-errors   # 只跑这一道
+# 为什么单开一张表：装载诊断闸门只认 `[parse error]` / `[parse warn]`（装载期），而这里钉的是
+#   `[era.error]`（**执行到该行才发生**的 CodeEE）。这类语句一旦被执行就中止当前脚本，
+#   所以不能写进任何会跑完的场景（场景 15 的夹具一律放进「永不调用的夹具函数」）。
+#   本闸门为每条夹具现建一个一次性最小游戏目录（CSV 取自本目录，ERB 只有一个 DATA.ERB），
+#   实跑后核对三件事：
+#     1) 探针确实执行了（stdout 有 NEG_BEGIN）；
+#     2) 结束探针没执行（stdout 没有 NEG_REACHED_END）—— 即文档说的「中止当前脚本」；
+#     3) 有一条 [era.error] 的消息包含 expect 子串（措辞、库名、语句形态都钉住）。
+#   CLI 退出码必须是 0（脚本错误不是进程错误；退出码非 0 说明是崩溃而不是 CodeEE）。
+# 列：name / body（@SYSTEM_TITLE 之后的行，" | " 分隔）/ expect（[era.error] 消息里必须出现的子串）/ note（依据）
+#
+# 本表来自 /tmp/eratw_load.log:9601-9606 的真实报错：
+#   ERB/魔改内容/TRANSLATION/CSV.ERB:9:1: 表达式 Function(SQL_EXECUTE_SCALAR_STRING, Literal("TR_DB"),
+#     StrForm("SELECT v FROM CSV_MAP WHERE k = '" + Variable(SAFE_NAME) + "';"))：SQL connection is not open: TR_DB
+# 文档：Reference/SQL_EXECUTE.md 的 warning「実行前に SQL_CONNECTION_OPEN または SQL_CONNECT で
+#   接続を確立する必要があります」——未连接时的**返回值**没有规定；蛇版 SqlManager.cs:99/127/240
+#   的 ExecuteNonQuery / ExecuteReader / ExecuteScalar 三个入口都是 throw new CodeEE，即中止脚本。
+# 本移植：sql_provider.cpp 的 database() 缺连接分支抛「SQL connection is not open: <name>」，
+#   同样是中止（措辞与蛇版不同，故整句钉在这里，改字句即红）。
+# 真实目录为什么会走到这条分支（确认为 mod 侧顺序问题，不是移植差异）：
+#   TR_DB 在 ERB/魔改内容/qol/qol_db.ERB:61（由 TITLE.ERB:28 的 QOL_DB_INIT 调用，标题画面期）
+#   才 SQL_CONNECT，而 BASE_TR（CSV.ERB:9）在游戏开始后的加载路径里先被调用；
+#   SQL_CONNECT.md 又规定「タイトル画面へ戻る」/ RESETDATA 时全部连接自动关闭
+#   （本移植 execution_engine.cpp:handleResetData/clearForReload 同样 closeAll）
+#   ⇒ 标题期建立的 TR_DB 在开局 RESETDATA 时已被关掉，C# 侧同样会抛 CodeEE。
+name	body	expect	note
+sql_execute_scalar_string_not_open	#DIMS NEG_KEY | #DIMS NEG_VALUE | NEG_KEY '= "x" | NEG_VALUE '= SQL_EXECUTE_SCALAR_STRING("TR_DB", @"SELECT v FROM CSV_MAP WHERE k = '%NEG_KEY%';")	SQL connection is not open: TR_DB	真实形态（CSV.ERB:9）：式中函数形 + 字符串插值进 SQL 字面量；TR_DB 从未 SQL_CONNECT / SQL_CONNECTION_OPEN
+sql_execute_scalar_string_command_not_open	SQL_EXECUTE_SCALAR_STRING "TR_DB", "SELECT v FROM CSV_MAP WHERE k = 'x';"	SQL connection is not open: TR_DB	命令形（文档 hint「命令、式中関数両方対応」）：本移植把命令形也报成「表达式 Function(...)」，消息形态与函数形相同
+sql_execute_scalar_long_not_open	#DIM NEG_N | NEG_N = SQL_EXECUTE_SCALAR_LONG("TR_DB", "SELECT 1")	SQL connection is not open: TR_DB	同族的 ExecuteScalar 入口（蛇版 SqlManager.cs:240）
+sql_execute_scalar_float_not_open	#DIMF NEG_F | NEG_F = SQL_EXECUTE_SCALAR_FLOAT("TR_DB", "SELECT 1.5")	SQL connection is not open: TR_DB	Skia 版新增的浮点标量入口，走同一个 database() 缺连接分支
+sql_execute_nonquery_not_open	#DIM NEG_N | NEG_N = SQL_EXECUTE_NONQUERY("TR_DB", "CREATE TABLE t (k TEXT)")	SQL connection is not open: TR_DB	ExecuteNonQuery 入口（SqlManager.cs:99）
+sql_execute_reader_not_open	#DIM NEG_N | NEG_N = SQL_EXECUTE_READER("TR_DB", "SELECT 1")	SQL connection is not open: TR_DB	ExecuteReader 入口（SqlManager.cs:127）
+sql_p_execute_scalar_string_not_open	#DIMS NEG_VALUE | NEG_VALUE '= SQL_P_EXECUTE_SCALAR_STRING("TR_DB", "SELECT 1")	SQL connection is not open: TR_DB	参数化族与 SQL_EXECUTE_* 共用连接池（SQL_PARAM.md）；未连接同样中止
+sql_execute_scalar_string_after_disconnect	#DIMS NEG_VALUE | SQL_CONNECT "NEG_DB" | SQL_DISCONNECT "NEG_DB" | NEG_VALUE '= SQL_EXECUTE_SCALAR_STRING("NEG_DB", "SELECT 1")	SQL connection is not open: NEG_DB	连接建立后**被 DISCONNECT 掉**的形态：SQL_DISCONNECT 返回 1 且把名字从池里摘掉（场景 10 断言返回值），之后的查询回到「未连接」

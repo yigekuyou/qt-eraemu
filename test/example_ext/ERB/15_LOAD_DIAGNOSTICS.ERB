@@ -34,9 +34,23 @@
 ;   emuera.sk UserDefinedVariable.cs:325-350 初值先 Restructure 再要求 SingleTerm ⇒ 常量名/常量
 ;                                            算式/纯函数/p 记号（1p63）都是合法初值
 ;   Reference/EXISTVAR.md                    EXISTVAR varName（蛇版另有第 2 参 mode）
+;   Reference/CALL.md:63                     Skia 版の変更点「多余パラメータの静默破棄」：
+;                                            呼び出し実参が形参总数を超えても**エラーにしない**
+;                                            （原版はエラー）⇒ 本移植の「参数过多」parse error 是
+;                                            false-positive，夹具 C13（基线 kind=false-positive）
+;   emuera.sk Process.CalledFunction.cs:222-270  ConvertArg 只遍历 fixedArgCount/可变长形参，
+;                                            多余实参直接丢弃、**不产生任何诊断**
+;   emuera.sk ArgumentBuilder.cs:1032-1052  SP_SET_ArgumentBuilder 的四条左值诊断：
+;                                            CanNotReadLeft / LeftHasExtraComma / LeftIsNotVar /
+;                                            LeftIsConst，后三条 assignwarn(level=2) = 装载错误
+;   tutorial/assignment.md:45,343             左辺は変数（式や**定数**は指定できない）⇒ 左值形态全是 error
 ;
 ; 已修复的 TOINT / POWER / EXISTVAR / INPUTS 在本场景执行/静默断言；剩余整数 INPUT
 ; 的参数诊断与缺诊断见 test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv。
+;
+; 本轮（2026-11-24，/tmp/eratw_load.log 12 条）新增两段夹具：
+;   C12 左值形态四种（新增；真实目录 069 Mamizou/M_KOJO_K69_1_オート喘ぎ.ERB:81 `VALUE ,= ,`）
+;   C13 形参默认值与实参个数（新增；真实目录 @KOJO_CONFIGURE 5 收 6、@KOJO_SETTING_SEX 4 收 5）
 ;=============================================================
 @EXAMPLE_EXT_SCENE_15
 #DIM E15_CONT
@@ -141,6 +155,16 @@ E15_N = TOINT(1.5 * 2)
 CALL ASSERT_EQ, E15_N, 3, "TOINT 接受浮点实参：先按 Float 取值再向零截断（TOINT.md / ToIntMethod）"
 FAILS += RESULT
 CALL ASSERT_TRUE, POWER(0.5, 2) == 0.25, "POWER 接受浮点底数并返回浮点（POWER.md 的 CanReturnFloat）"
+FAILS += RESULT
+
+; A8 尾随默认值形参可以省略，省略的每个形参各取自己的默认值
+;    （Emuera/function.md「引数の初期値」；真实目录 @KOJO_CONFIGURE 就是
+;      `(ARG, ARGS = "PHYSICAL", ARGS:1 = "", ARGS:2 = "" , ARG:1 = -1)` 这种写法）
+CALL E15_FIX_DEFAULT_ARGS, 1
+CALL ASSERT_EQ, RESULT, 6, @"省略尾随默认值形参：B/C 取默认 2/3，1+2+3=6（function.md 引数の初期値）"
+FAILS += RESULT
+CALL E15_FIX_DEFAULT_ARGS, 1, 0
+CALL ASSERT_EQ, RESULT, 4, @"只给到第 2 个形参：C 仍取默认 3，1+0+3=4（每个形参各自的默认值）"
 FAILS += RESULT
 
 ;-------------------------------------------------------------
@@ -331,7 +355,11 @@ LOCALF = 0.0
 LOCALF += 1.5
 RETURN TOINT(LOCALF)
 
-; C10 实参个数（Emuera/function.md:77-79「エラー(引数が多すぎる)」）。真实目录三种形态：
+; C10 实参个数。**文档与蛇版源码冲突**：旧手册 Emuera/function.md:77-79 把「引数が多すぎる」
+;     列为エラー，但 emuera.sk.doc 的 Reference/CALL.md:63（Skia 版の変更点）明写
+;     「Skia版では余分な引数を静かに無視します」，emuera.sk Process.CalledFunction.cs:222-270
+;     的 ConvertArg 也只遍历 fixedArgCount（多余实参丢弃、不报诊断）。本移植取旧手册一侧报
+;     parse error ⇒ 基线 kind=false-positive（按 CALL.md 修好之后本段整段删除）。真实目录三种形态：
 ;     · fromEN/Addition/lib/DATEPICKER.ERB:56 `MONTH_TEXT '= GET_MONTH(ACTIVE_MONTH, 1)`
 ;       —— @GET_MONTH(ARG) 只收 1 个，表达式形式多给 1 个；
 ;     · fromEN/ModularCharacterUpdate.ERB:720 @KOJO_CONFIGURE 收 5 个（含默认值形参），实给 6 个；
@@ -357,6 +385,57 @@ RETURN
 #DIMS E15_S9
 E15_S9 = ,
 RETURN
+
+;-------------------------------------------------------------
+; C12 左值形态：文档说「左辺は変数（式や定数は指定できない）」（tutorial/assignment.md:45,343）
+;     ⇒ 四种形态在 C# 里都是**装载错误**，只是消息各不相同（emuera.sk ArgumentBuilder.cs:1032-1052）：
+;       a) `A , B = 1`       → LeftHasExtraComma「代入文の左辺に余分な','があります」
+;       b) `A ,= ,`          → 连赋值算子都认不出：LexicalAnalyzer.ReadAssignmentOperator 抛
+;                              CanNotRecognizedAssignOp，行级「解釈できない行です」（LogicalLineParser.cs:611-616）
+;       c) `CONSTVAR = 1`    → LeftIsConst「代入文の左辺に変更できない変数を指定することはできません」
+;       d) `= 1`（空左值）   → CanNotReadLeft「代入文の左辺の読み取りに失敗しました」
+;     本移植只有一条合并消息「赋值左值必须为有效变量项（<原文>：<原因>）」，
+;     且 d 只到 parse warn（基线 kind=severity）。真实目录的形态是 b：
+;     069 Mamizou [マミゾウ]/マミゾウ別人変身対応版/M_KOJO_K69_1_オート喘ぎ.ERB:81 `VALUE ,= ,`
+;     （上下文：`SPLIT ARGS,",",LOCALS` 之后想清空 VALUE，写成了带逗号的左值）。
+@E15_FIX_LEFT_EXTRA_COMMA
+#DIM E15_C11
+#DIM E15_C12
+E15_C11 , E15_C12 = 1
+RETURN
+
+@E15_FIX_LEFT_COMMA_ASSIGNOP
+#DIMS E15_C13
+E15_C13 ,= ,
+RETURN
+
+@E15_FIX_LEFT_CONST
+E15_HDR_RED = 1
+RETURN
+
+@E15_FIX_LEFT_EMPTY
+= 1
+RETURN
+
+;-------------------------------------------------------------
+; C13 形参默认值与实参个数：文档 Reference/CALL.md:63（Skia 版の変更点）
+;     「原版では呼び出し時の引数が関数定義のパラメータ数を超えるとエラーになりますが、
+;       Skia版では余分な引数を静かに無視します」＋ emuera.sk Process.CalledFunction.cs:222-270
+;     的 ConvertArg 只遍历 fixedArgCount（多余实参直接丢弃、不报任何诊断）
+;     ⇒ 实参多于形参总数**不该报错**。本移植按「形参总数（含默认值形参）」计数并报 parse error，
+;     基线 kind=false-positive。真实目录两条同形：
+;       · fromEN/ModularCharacterUpdate.ERB:720 与 151 YuugenMagan/M_KOJO_K151_イベント.ERB:155
+;         调 `@KOJO_CONFIGURE(ARG, ARGS = "PHYSICAL", ARGS:1 = "", ARGS:2 = "" , ARG:1 = -1)`
+;         （5 形参、后 4 个带默认值）给了 6 个实参；
+;       · 同文件 :167 调 `@KOJO_SETTING_SEX(ARG, nSlotTake, nDesc = "", nUpdateVoice = -1)`
+;         （4 形参、后 2 个带默认值）给了 5 个实参。
+@E15_FIX_DEFAULT_ARGS(A, B = 2, C = 3)
+RETURN A + B + C
+
+@E15_FIX_DEFAULT_ARGS_OVER
+#DIM E15_C14
+E15_C14 = E15_FIX_DEFAULT_ARGS(1, 2, 3, 4)
+RETURN E15_C14
 
 ; C8 无效初值仅忽略对应的 ERB 声明：保留三条诊断。
 ;    variable-declaration.md:104（多次元インライン初期化）/:118（初期値が多すぎ）/:146（CONST と DYNAMIC 排他）

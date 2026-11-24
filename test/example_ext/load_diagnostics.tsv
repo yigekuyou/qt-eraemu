@@ -10,31 +10,39 @@
 #                   test/data/扩展/场景缺口_15_LOAD_DIAGNOSTICS.tsv，修好后本行必须删除
 #   undetermined    文档与蛇版源码都没规定的形态 —— 只记录当前行为，不当 bug 也不当该报
 # 列：file / line / col / level / message / kind / expect（依据，含出处）
-
+# 2026-11-24 复核（/tmp/eratw_load.log 的 12 条）：@E15_FIX_THREE_ARGS / ONE_ARG / ZERO_ARG / DEFAULT_ARGS
+#   四条「参数过多」从 doc-required 改为 false-positive —— Reference/CALL.md:63（Skia 版）明写
+#   「余分な引数を静かに無視します」，emuera.sk Process.CalledFunction.cs:222-270 的 ConvertArg 也不报诊断；
+#   本节新增 C12（左值四形态）与 C13（形参默认值 + 实参过多）两段夹具。
 file	line	col	level	message	kind	expect
-15_LOAD_DIAGNOSTICS.ERB	94	1	warn	\@…?…\@ 缺少 '#'：假值按空串处理	doc-required	Skia LexicalAnalyzer.cs:1326-1333：缺 # 时仅告警，假分支为空串。Qt 装载期同一行只报告一次。
-15_LOAD_DIAGNOSTICS.ERB	218	1	warn	未识别的指令: 1	severity	同上：错形被降级为「未识别的指令」，运行期打「[未完成] … 被忽略」后继续执行
-15_LOAD_DIAGNOSTICS.ERB	218	1	warn	表达式无法归约: +	severity	tutorial/assignment.md:45,343「代入の左辺は変数でなければならない」→ C# 是 CodeEE（装载错误），本移植只到 parse warn
-15_LOAD_DIAGNOSTICS.ERB	218	1	warn	表达式无法归约: =	severity	同上：非变量左值的三条 warn 里，本移植未给出「赋值左值必须为有效变量项」这一条
-15_LOAD_DIAGNOSTICS.ERB	226	1	warn	#DIM 声明错误：CONST 变量必须赋予初始值 (CONST E15_NOINIT)	doc-required	Skia LogicalLineParser.ParseSharpLine 捕获声明错误并报告 level 2
-15_LOAD_DIAGNOSTICS.ERB	275	1	error	在 REPEAT、FOR、WHILE、DO 之外使用了 CONTINUE 语句	doc-required	Reference/CONTINUE.md:21「REPEAT/FOR/WHILE/DO 内で使用可能なループ制御命令」；真实目录 TEMP_CHARA_LIST_BY_DT.ERB:931
-15_LOAD_DIAGNOSTICS.ERB	287	1	error	@E15_FIX_THREE_ARGS 参数过多（最多 3 个，实得 4）	doc-required	Emuera/function.md:77-79「<エラーになる例> ;エラー(引数が多すぎる)」
-15_LOAD_DIAGNOSTICS.ERB	298	1	error	变量 E15_PRIV 在本函数中未定义（它只是别的函数的私有变量；运行到该行会失败）	doc-required	tutorial/file-types.md:128「ERB 関数内の #DIM は IsPrivate=true、現在の関数のみがアクセス可」
-15_LOAD_DIAGNOSTICS.ERB	303	1	error	无法解析的标识符"E15_NO_SUCH_VAR"（未定义标识符；该行已失效）	doc-required	tutorial/file-types.md:127 + variable-declaration.md：未宣言名 ⇒ 该行失効（C# 侧 CodeEE，执行到必中止）
-15_LOAD_DIAGNOSTICS.ERB	309	1	warn	未识别的指令: {	doc-required	tutorial/erb-format-extension.md:36-56「`{` と `}` は単独で1行を占める必要がある」
-15_LOAD_DIAGNOSTICS.ERB	310	0	warn	意外的行连接终止符 '}'	doc-required	tutorial/erb-format-extension.md:36-56：孤立的 `}` 同样报「意外的行连接终止符」
-15_LOAD_DIAGNOSTICS.ERB	316	0	warn	意外的行连接终止符 '}'	doc-required	tutorial/erb-format-extension.md:36-56：孤立的 `}` 同样报「意外的行连接终止符」
-15_LOAD_DIAGNOSTICS.ERB	321	1	warn	INPUT 参数过多（最多 2 个，实得 4） (INPUT 0, 1, 1, 1)	false-positive	蛇版 SP_INPUT_ArgumentBuilder：argumentTypeArray = [Integer x4] ⇒ INPUT 4 参合法，不该报
-15_LOAD_DIAGNOSTICS.ERB	330	1	error	无法解析的标识符"LOCALF"（未定义标识符；该行已失效）	false-positive	同上：`TOINT(LOCALF)` 读内建局部浮点数组
-15_LOAD_DIAGNOSTICS.ERB	331	1	error	无法解析的标识符"LOCALF"（未定义标识符；该行已失效）	false-positive	同上：`TOINT(LOCALF)` 读内建局部浮点数组
-15_LOAD_DIAGNOSTICS.ERB	332	1	error	无法解析的标识符"LOCALF"（未定义标识符；该行已失效）	false-positive	同上：`TOINT(LOCALF)` 读内建局部浮点数组
-15_LOAD_DIAGNOSTICS.ERB	349	1	error	@E15_FIX_ONE_ARG 参数过多（最多 1 个，实得 2）	doc-required	Emuera/function.md:77-79 引数が多すぎる ⇒ 错误；真实目录 fromEN/Addition/lib/DATEPICKER.ERB:56 `MONTH_TEXT '= GET_MONTH(ACTIVE_MONTH, 1)`（@GET_MONTH 只收 1 个）
-15_LOAD_DIAGNOSTICS.ERB	350	1	error	@E15_FIX_ZERO_ARG 参数过多（最多 0 个，实得 1）	doc-required	同上；真实目录 Nitori/M_KOJO_K51_everyday_commmands.ERB:64 @K51_EGG_SPECIAL_EVENT 零形参被给 1 个实参（KOJO_CONFIGURE 的 5 收 6 同形）
-15_LOAD_DIAGNOSTICS.ERB	358	1	warn	= 参数过少（需要至少 2 个，实得 1） (E15_S9 = ,)	undetermined	未确认条件：C# SP_SET_ArgumentBuilder 对 string 目标走 AnalyseFormattedString(allowEmpty) ⇒ `S = ,` 是清空 / 字面 "," / 空数组，文档无页面、无蛇版实跑；按未知条件记录，不当 bug 也不当该报；真实目录 MAP_NODE_TO_XML.ERB:142 `ARG_CW = ,`
-15_LOAD_DIAGNOSTICS.ERB	364	1	warn	#DIM 声明错误：数组初值个数与声明长度不符 (E15_OVER, 1 = 7, 8, 9)	doc-required	tutorial/variable-declaration.md:118；初值数量超过声明长度，ERB 忽略此声明
-15_LOAD_DIAGNOSTICS.ERB	365	1	warn	#DIM 声明错误：CONST与REF/DYNAMIC冲突 (CONST DYNAMIC E15_EXCL = 1)	doc-required	tutorial/variable-declaration.md:133-146；CONST 与 DYNAMIC 排他
-15_LOAD_DIAGNOSTICS.ERB	366	1	warn	#DIM 声明错误：REF、CHARADATA 或多维数组不能指定内联初值 (E15_MULTI, 2, 2 = 1, 2)	doc-required	tutorial/variable-declaration.md:104；多维数组禁止内联初值
-15_LOAD_DIAGNOSTICS.ERB	373	1	warn	函数声明之外使用了 # 行 (#DIM E15_TL_IGNORED)：变量 E15_TL_IGNORED 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签	doc-required	tutorial/file-types.md:127「全局变量请写在 .ERH」（ERB 函数外的 #DIM 被忽略并 warn）
-15_LOAD_DIAGNOSTICS.ERB	374	1	warn	函数声明之外使用了 # 行 (#DIMS E15_TL_IGNORED_S)：变量 E15_TL_IGNORED_S 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签	doc-required	同上（#DIMS 同一条规则）
-15_LOAD_DIAGNOSTICS.ERB	377	1	warn	变量名 I 已被用作Emuera 的变量名	doc-required	Skia ParseSharpLine 捕获名字冲突后只告警。函数继续写系统 I
-15_LOAD_DIAGNOSTICS.ERB	433	1	warn	#DIM 声明错误：数组初值不能省略 (CONST E15_EMPTY_SLOT = 1,,2)	doc-required	Skia UserDefinedVariable.cs:325-331；列表中间缺项抛 ArrayVarCanNotOmitInitialValue，ERB 装载器捕获并告警
+15_LOAD_DIAGNOSTICS.ERB	108	1	warn	\@…?…\@ 缺少 '#'：假值按空串处理	doc-required	Skia LexicalAnalyzer.cs:1326-1333：缺 # 时仅告警，假分支为空串。Qt 装载期同一行只报告一次。
+15_LOAD_DIAGNOSTICS.ERB	242	1	warn	未识别的指令: 1	severity	同上：错形被降级为「未识别的指令」，运行期打「[未完成] … 被忽略」后继续执行
+15_LOAD_DIAGNOSTICS.ERB	242	1	warn	表达式无法归约: +	severity	tutorial/assignment.md:45,343「代入の左辺は変数でなければならない」→ C# 是 CodeEE（装载错误），本移植只到 parse warn
+15_LOAD_DIAGNOSTICS.ERB	242	1	warn	表达式无法归约: =	severity	同上：非变量左值的三条 warn 里，本移植未给出「赋值左值必须为有效变量项」这一条
+15_LOAD_DIAGNOSTICS.ERB	250	1	warn	#DIM 声明错误：CONST 变量必须赋予初始值 (CONST E15_NOINIT)	doc-required	Skia LogicalLineParser.ParseSharpLine 捕获声明错误并报告 level 2
+15_LOAD_DIAGNOSTICS.ERB	299	1	error	在 REPEAT、FOR、WHILE、DO 之外使用了 CONTINUE 语句	doc-required	Reference/CONTINUE.md:21「REPEAT/FOR/WHILE/DO 内で使用可能なループ制御命令」；真实目录 TEMP_CHARA_LIST_BY_DT.ERB:931
+15_LOAD_DIAGNOSTICS.ERB	311	1	error	@E15_FIX_THREE_ARGS 参数过多（最多 3 个，实得 4）	false-positive	Reference/CALL.md:63（Skia 版の変更点）「多余パラメータの静默破棄：原版ではエラー、Skia版では余分な引数を静かに無視」＋ emuera.sk Process.CalledFunction.cs:222-270（ConvertArg 只遍历 fixedArgCount，多余实参丢弃、不报诊断）⇒ 用户函数实参过多不该报，更不该是 error；修法=按 CALL.md 静默丢弃，然后删本行
+15_LOAD_DIAGNOSTICS.ERB	322	1	error	变量 E15_PRIV 在本函数中未定义（它只是别的函数的私有变量；运行到该行会失败）	doc-required	tutorial/file-types.md:128「ERB 関数内の #DIM は IsPrivate=true、現在の関数のみがアクセス可」
+15_LOAD_DIAGNOSTICS.ERB	327	1	error	无法解析的标识符"E15_NO_SUCH_VAR"（未定义标识符；该行已失效）	doc-required	tutorial/file-types.md:127 + variable-declaration.md：未宣言名 ⇒ 该行失効（C# 侧 CodeEE，执行到必中止）
+15_LOAD_DIAGNOSTICS.ERB	333	1	warn	未识别的指令: {	doc-required	tutorial/erb-format-extension.md:36-56「`{` と `}` は単独で1行を占める必要がある」
+15_LOAD_DIAGNOSTICS.ERB	334	0	warn	意外的行连接终止符 '}'	doc-required	tutorial/erb-format-extension.md:36-56：孤立的 `}` 同样报「意外的行连接终止符」；真实目录 DLC/AI对话补丁/人设.erb:90
+15_LOAD_DIAGNOSTICS.ERB	340	0	warn	意外的行连接终止符 '}'	doc-required	同上（`{ E15_C5 = 5` 与 `}` 都不独占一行）
+15_LOAD_DIAGNOSTICS.ERB	345	1	warn	INPUT 参数过多（最多 2 个，实得 4） (INPUT 0, 1, 1, 1)	false-positive	蛇版 SP_INPUT_ArgumentBuilder：argumentTypeArray = [Integer x4] ⇒ INPUT 4 参合法，不该报
+15_LOAD_DIAGNOSTICS.ERB	354	1	error	无法解析的标识符"LOCALF"（未定义标识符；该行已失效）	false-positive	同上（`LOCALF = 0.0`）：tutorial/values-types.md:326 的内建 Float 一次元配列，C# 无需声明
+15_LOAD_DIAGNOSTICS.ERB	355	1	error	无法解析的标识符"LOCALF"（未定义标识符；该行已失效）	false-positive	同上（`LOCALF += 1.5`）
+15_LOAD_DIAGNOSTICS.ERB	356	1	error	无法解析的标识符"LOCALF"（未定义标识符；该行已失效）	false-positive	同上（`TOINT(LOCALF)` 读内建局部浮点数组）
+15_LOAD_DIAGNOSTICS.ERB	377	1	error	@E15_FIX_ONE_ARG 参数过多（最多 1 个，实得 2）	false-positive	Reference/CALL.md:63 + Process.CalledFunction.cs:222-270：实参多于形参总数应静默丢弃；真实目录 fromEN/Addition/lib/DATEPICKER.ERB:56 `MONTH_TEXT '= GET_MONTH(ACTIVE_MONTH, 1)`
+15_LOAD_DIAGNOSTICS.ERB	378	1	error	@E15_FIX_ZERO_ARG 参数过多（最多 0 个，实得 1）	false-positive	同上；真实目录 Nitori/M_KOJO_K51_everyday_commmands.ERB:64 @K51_EGG_SPECIAL_EVENT 零形参被给 1 个实参（CALL 命令形）
+15_LOAD_DIAGNOSTICS.ERB	386	1	warn	= 参数过少（需要至少 2 个，实得 1） (E15_S9 = ,)	undetermined	未确认条件：C# SP_SET_ArgumentBuilder 对 string 目标走 AnalyseFormattedString(allowEmpty) ⇒ `S = ,` 是清空 / 字面 "," / 空数组，文档无页面、无蛇版实跑；按未知条件记录，不当 bug 也不当该报；真实目录 MAP_NODE_TO_XML.ERB:142 `ARG_CW = ,`
+15_LOAD_DIAGNOSTICS.ERB	404	1	error	赋值左值必须为有效变量项（E15_C11 , E15_C12：左值表达式解析失败）	doc-required	tutorial/assignment.md:45,343「左辺は変数（式や定数は指定できない）」⇒ C# 报 LeftHasExtraComma「代入文の左辺に余分な','があります」(ArgumentBuilder.cs:1043, assignwarn level 2)。本移植 error 级别对得上，但把「左边多逗号」并进了「左值表达式解析失败」，丢了 C# 的四条消息区分
+15_LOAD_DIAGNOSTICS.ERB	409	1	error	赋值左值必须为有效变量项（E15_C13 ,：左值表达式解析失败）	doc-required	真实目录形态：069 Mamizou/M_KOJO_K69_1_オート喘ぎ.ERB:81 `VALUE ,= ,`。C# 侧 `,=` 不是赋值算子（LexicalAnalyzer.ReadAssignmentOperator 无 ',' 分支）⇒ CodeEE «", は代入演算子として認識できません"» → 行级「解釈できない行です」(LogicalLineParser.cs:611-616, 装载错误)。本移植 error 级别对得上，字句不同
+15_LOAD_DIAGNOSTICS.ERB	413	1	error	不能赋值const变量	doc-required	tutorial/assignment.md:45「式や**定数**は指定できません」＋ C# LeftIsConst「代入文の左辺に変更できない変数を指定することはできません」(ArgumentBuilder.cs:1049, level 2)
+15_LOAD_DIAGNOSTICS.ERB	417	1	warn	= 参数过少（需要至少 2 个，实得 1） (= 1)	severity	C# 空左值走 CanNotReadLeft「代入文の左辺の読み取りに失敗しました」(ArgumentBuilder.cs:1038, assignwarn level 2 = 装载错误)，本移植只到 parse warn
+15_LOAD_DIAGNOSTICS.ERB	437	1	error	@E15_FIX_DEFAULT_ARGS 参数过多（最多 3 个，实得 4）	false-positive	Reference/CALL.md:63 + Process.CalledFunction.cs:222-270：默认值形参也计入形参总数（尾随可省略），但实参超过总数应静默丢弃；真实目录 fromEN/ModularCharacterUpdate.ERB:720 `@KOJO_CONFIGURE(ARG, ARGS = "PHYSICAL", ARGS:1 = "", ARGS:2 = "" , ARG:1 = -1)` 5 收 6、151 YuugenMagan/M_KOJO_K151_イベント.ERB:155 同形、:167 `@KOJO_SETTING_SEX(ARG, nSlotTake, nDesc = "", nUpdateVoice = -1)` 4 收 5
+15_LOAD_DIAGNOSTICS.ERB	443	1	warn	#DIM 声明错误：数组初值个数与声明长度不符 (E15_OVER, 1 = 7, 8, 9)	doc-required	tutorial/variable-declaration.md:118；初值数量超过声明长度，ERB 忽略此声明
+15_LOAD_DIAGNOSTICS.ERB	444	1	warn	#DIM 声明错误：CONST与REF/DYNAMIC冲突 (CONST DYNAMIC E15_EXCL = 1)	doc-required	tutorial/variable-declaration.md:133-146；CONST 与 DYNAMIC 排他
+15_LOAD_DIAGNOSTICS.ERB	445	1	warn	#DIM 声明错误：REF、CHARADATA 或多维数组不能指定内联初值 (E15_MULTI, 2, 2 = 1, 2)	doc-required	tutorial/variable-declaration.md:104；多维数组禁止内联初值
+15_LOAD_DIAGNOSTICS.ERB	452	1	warn	函数声明之外使用了 # 行 (#DIM E15_TL_IGNORED)：变量 E15_TL_IGNORED 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签	doc-required	tutorial/file-types.md:127「全局变量请写在 .ERH」（ERB 函数外的 #DIM 被忽略并 warn）
+15_LOAD_DIAGNOSTICS.ERB	453	1	warn	函数声明之外使用了 # 行 (#DIMS E15_TL_IGNORED_S)：变量 E15_TL_IGNORED_S 的声明被忽略；全局变量请写在 .ERH 中，函数私有变量请将声明紧跟 @函数标签	doc-required	同上（#DIMS 同一条规则）
+15_LOAD_DIAGNOSTICS.ERB	456	1	warn	变量名 I 已被用作Emuera 的变量名	doc-required	Skia ParseSharpLine 捕获名字冲突后只告警。函数继续写系统 I
+15_LOAD_DIAGNOSTICS.ERB	512	1	warn	#DIM 声明错误：数组初值不能省略 (CONST E15_EMPTY_SLOT = 1,,2)	doc-required	Skia UserDefinedVariable.cs:325-331；列表中间缺项抛 ArrayVarCanNotOmitInitialValue，ERB 装载器捕获并告警

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """运行 example_ext 的可执行扩展场景。
 
-四道闸门：
+五道闸门：
 
 1. 清单一致性（静态，`--check-groups` 只跑这一道）：`example_ext_groups.tsv` 是
    唯一事实来源 —— 编号 ERB 文件集合、MAIN.ERB 菜单行、直接分派、每个场景
@@ -19,18 +19,25 @@
 4. 文档示例一对一复现：`test/扩展/run_sk_examples.py --check` —— sk_examples 的
    195 段原样装载，每条 parse error / parse warn / era.error 都要与基线逐条对上
    （少一条是修复、多一条是回归、改了字句是漂移）。加 `--no-doc-gate` 可只跑 2。
+5. 运行期错误一对一复现：`runtime_errors.tsv` 逐条现建一次性最小游戏目录，
+   实跑「执行到该行才发生」的 `[era.error]`（如未连接的 `SQL_EXECUTE_*`）——
+   断言探针跑到了、结束行没跑到（= 中止当前脚本）、消息与基线逐字对上。
+   这类语句会中止脚本，进不了任何场景，所以只能这样跑。
 
 用法：
     python3 test/example_ext/check_ext_commands.py \
         --cli build/src/eraengine/test_cli [--game test/example_ext] \
-        [--check-groups] [--check-load-diagnostics] [--bless-load-diagnostics] [--no-doc-gate]
+        [--check-groups] [--check-load-diagnostics] [--bless-load-diagnostics] \
+        [--check-runtime-errors] [--no-doc-gate]
 """
 import argparse
 import collections
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 
 GROUPS = "example_ext_groups.tsv"
@@ -259,6 +266,100 @@ def bless_load_diagnostics(here, emitted):
     return len(rows)
 
 
+# ---------------------------------------------------------------------------
+# 运行期错误闸门：[era.error] 一对一复现
+#
+# 与装载诊断闸门的区别是**发生时机**：这里钉的是「执行到该行才抛 CodeEE」的语句。
+# 它们一被执行就中止当前脚本，写进任何会跑完的场景都会让后续断言失效，所以每条夹具
+# 现建一个一次性最小游戏目录（CSV 取本目录的，ERB 只有 DATA.ERB），在 SYSTEM_TITLE 里
+# 跑一遍探针：先打 NEG_BEGIN，再跑夹具语句，最后打 NEG_REACHED_END。
+# 断言 = 探针跑了 + 结束行没跑（中止）+ 消息含基线里的子串 + 进程退出码 0（CodeEE 不是崩溃）。
+# ---------------------------------------------------------------------------
+RUNTIME_ERRORS = "runtime_errors.tsv"
+RE_RUNTIME_ERROR = re.compile(r"^\[era\.error\] \S+?:(\d+):(\d+): (.*)$")
+PROBE_BEGIN = "NEG_BEGIN"
+PROBE_END = "NEG_REACHED_END"
+
+
+def read_runtime_baseline(path):
+    """读运行期错误基线：[(name, [body 行], expect, note)]。"""
+    rows = []
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.rstrip("\n")
+            if not line or line.startswith("#") or line.startswith("name\t"):
+                continue
+            cols = line.split("\t")
+            if len(cols) < 3:
+                continue
+            name, body, expect = cols[0], cols[1], cols[2]
+            note = cols[3] if len(cols) > 3 else ""
+            rows.append((name, [part for part in body.split(" | ") if part], expect, note))
+    return rows
+
+
+def run_runtime_probe(cli, here, body):
+    """在一次性最小游戏目录里跑一条探针，返回 (退出码, stdout+stderr)。"""
+    with tempfile.TemporaryDirectory(prefix="emuera-example-ext-neg-") as directory:
+        game = os.path.join(directory, "game")
+        os.makedirs(os.path.join(game, "ERB"))
+        shutil.copytree(os.path.join(here, "CSV"), os.path.join(game, "CSV"))
+        # `#DIM` 必须紧跟 @标签（file-types.md:128），所以声明先行，探针行再起。
+        declarations = [line for line in body if line.lstrip().startswith("#")]
+        statements = [line for line in body if not line.lstrip().startswith("#")]
+        text = "\n".join(["@SYSTEM_TITLE"] + declarations
+                         + ["PRINTL " + PROBE_BEGIN] + statements
+                         + ["PRINTL " + PROBE_END, "QUIT", ""])
+        with open(os.path.join(game, "ERB", "DATA.ERB"), "w", encoding="utf-8") as handle:
+            handle.write(text)
+        env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+        result = subprocess.run(
+            [os.path.abspath(cli), game, "--script", "0", "--frames", "1",
+             "--no-stderr-debug"],
+            capture_output=True, text=True, env=env, timeout=120,
+        )
+        return result.returncode, result.stdout + result.stderr
+
+
+def check_runtime_errors(here, cli):
+    """逐条实跑运行期错误夹具；返回问题列表（空=全部对上）。"""
+    path = os.path.join(here, RUNTIME_ERRORS)
+    if not os.path.exists(path):
+        return ["缺少运行期错误基线 %s" % RUNTIME_ERRORS]
+    problems = []
+    rows = read_runtime_baseline(path)
+    if not rows:
+        return ["运行期错误基线 %s 为空" % RUNTIME_ERRORS]
+    for name, body, expect, note in rows:
+        try:
+            status, output = run_runtime_probe(cli, here, body)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            problems.append("%s: 夹具无法执行（%s）" % (name, exc))
+            continue
+        lines = [line for line in output.splitlines()]
+        messages = [match.group(3) for match in
+                    (RE_RUNTIME_ERROR.match(line) for line in lines) if match]
+        if PROBE_BEGIN not in output:
+            problems.append("%s: 探针没跑到（stdout 无 %s）—— SYSTEM_TITLE 没能执行夹具主体"
+                            % (name, PROBE_BEGIN))
+            continue
+        if PROBE_END in output:
+            problems.append("%s: 夹具语句没有中止脚本（stdout 有 %s）—— 该形态应当抛 CodeEE"
+                            "（依据：%s）" % (name, PROBE_END, note))
+            continue
+        if not any(expect in message for message in messages):
+            problems.append("%s: [era.error] 里没有 «%s»（实得 %s；依据：%s）"
+                            % (name, expect,
+                               " ／ ".join(messages) if messages else "无诊断", note))
+            continue
+        if status != 0:
+            problems.append("%s: CLI 退出码 %d —— 这是崩溃而不是可捕获的脚本错误"
+                            % (name, status))
+            continue
+        print("[PASS] %s: %s" % (name, messages[0]))
+    return problems
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     parser = argparse.ArgumentParser()
@@ -272,6 +373,8 @@ def main():
                         help="只核对装载诊断基线（仍需跑一局引擎）")
     parser.add_argument("--bless-load-diagnostics", action="store_true",
                         help="按实跑结果重写 load_diagnostics.tsv（新增条目记 UNREVIEWED）")
+    parser.add_argument("--check-runtime-errors", action="store_true",
+                        help="只跑运行期错误基线（runtime_errors.tsv，逐条现建一次性游戏目录）")
     args = parser.parse_args()
 
     if not args.cli and not args.check_groups:
@@ -339,9 +442,27 @@ def main():
         written = bless_load_diagnostics(here, emitted)
         print("[BLESS] %s 写入 %d 条装载诊断" % (LOAD_DIAGS, written))
         return 0
+    if args.check_runtime_errors:
+        problems = check_runtime_errors(here, args.cli)
+        if problems:
+            print("\n运行期错误没有一对一复现：")
+            for problem in problems:
+                print("  - " + problem)
+            return 1
+        print("[PASS] 运行期错误 %d 条与 %s 逐条一致"
+              % (len(read_runtime_baseline(os.path.join(here, RUNTIME_ERRORS))), RUNTIME_ERRORS))
+        return 0
     problems = check_load_diagnostics(here, emitted)
     if problems:
         print("\n装载诊断没有一对一复现：")
+        for problem in problems:
+            print("  - " + problem)
+        return 1
+
+    print()
+    problems = check_runtime_errors(here, args.cli)
+    if problems:
+        print("\n运行期错误没有一对一复现：")
         for problem in problems:
             print("  - " + problem)
         return 1

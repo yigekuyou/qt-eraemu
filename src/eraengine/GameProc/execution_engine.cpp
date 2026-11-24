@@ -2512,8 +2512,12 @@ void ExecutionEngine::reportMarkupProblems(const PrintTemplate& markup, const Lo
         reportDiagnostic(makeRuntimeDiagnostic(DiagSeverity::Warning, DiagCode::kMarkup, problem, &line));
 }
 
-void ExecutionEngine::clearForReload() {
+void ExecutionEngine::closeSqlConnections() {
     m_sqlProvider.closeAll();
+}
+
+void ExecutionEngine::clearForReload() {
+    m_sqlProvider.closeAll();   // 换目录 = C# 的重启路径（GlobalStatic.Reset → CloseAll）
     m_markupProblemsReported.clear();
     m_fontName.clear();
     emit consoleFontName(m_fontName);
@@ -2536,7 +2540,13 @@ void ExecutionEngine::clearForReload() {
 }
 
 bool ExecutionEngine::handleResetData() {
-    m_sqlProvider.closeAll();
+    // 与 C# VariableEvaluator.ResetData 对齐：这里**只**重置变量与角色。
+    // 曾经在这里 closeAll()，导致 eraTW 的 TR_DB（TITLE.ERB:28 的 QOL_DB_INIT 在标题期
+    // SQL_CONNECT 建立）在开局 RESETDATA 时被关掉，随后 CSV.ERB:9 的
+    // SQL_EXECUTE_SCALAR_STRING("TR_DB", …) 抛「SQL connection is not open」——
+    // 而 C# 侧不会：SqlManager.CloseAll 只挂在 GlobalStatic.Reset()（Program.cs:359，
+    // 重启 / 换游戏），RESETDATA 指令只调 VEvaluator.ResetData() + Console.ResetStyle()。
+    // 进程级收尾（卸载游戏/换目录）请显式调 closeSqlConnections()。
     if (auto* pool = m_extensionContext.audio.pool) {
         pool->stopBgm();
         pool->stopSounds();

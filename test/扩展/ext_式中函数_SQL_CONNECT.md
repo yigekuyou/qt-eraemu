@@ -27,7 +27,11 @@
 - 连接串可以指任意路径（例 `Data Source=plugins/my_data.db`），不限 `sav/sql/`；相对路径以游戏内容根目录为基准，
   绝对路径按原样使用。WAL、缓存、只读等行为都靠连接串自己给，引擎不设 PRAGMA。〔SQL_CONNECT.md §注意〕
 - 与 `SQL_CONNECTION_OPEN` 共用一个连接池 —— 同一个名字不能用两种方式同时连。
-  回标题画面 / `RESETDATA` 时全部连接自动关闭。〔SQL_CONNECT.md §注意〕
+  文档写「回标题画面 / `RESETDATA` 时全部连接自动关闭」，但**蛇版源码不是这样**：
+  `SqlManager.CloseAll()` 只由 `GlobalStatic.Reset()`（`Program.cs:359`，重启 / 换游戏目录）
+  调用；`RESETDATA` 指令（`Instraction.Child.cs:1955`）与「最初から」开局
+  （`Process.SystemProc.cs:253`）都只调 `vEvaluator.ResetData()`（变量 + 角色，
+  `VariableEvaluator.cs:1721`），回标题同理（`Process.BeginTitle`）。〔SQL_CONNECT.md §注意 + 源码〕
 - 文档没写：连不上时的错误形态、同名重复 `SQL_CONNECT` 的连接串会不会被换掉。
 
 ### 文档示例（sk_examples）

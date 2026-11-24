@@ -32,7 +32,8 @@
   同名先关再连 ✓（建表插数据后再次 open 同名，`RESULT=1`、旧数据查得回）；
   与 `SQL_CONNECT` 共用连接池 ✓（顶替式：open 后 `SQL_CONNECT "S", "Data Source=:memory:"`
   同名不报错，后续操作走新连接）；
-  `RESETDATA` 自动关闭 ✓（open 后 `RESETDATA`，再执行报 `SQL connection is not open`）；
+  `RESETDATA` **不**关闭 ✓（open 后 `RESETDATA`，再执行仍查得到 —— 与蛇版一致：
+  `GlobalStatic.Reset()` 才 CloseAll，RESETDATA 只重置变量）；
   PRAGMA ✗ 实测 `journal_mode=delete`、`synchronous=2(FULL)`（Qt QSQLITE 默认），
   既不是 dotnet 版的 `OFF/OFF` 也不是 Skia 版的 `WAL/NORMAL`——文档记载的两套自动 PRAGMA 都没实现；
   路径校验 ✗ 文档说 Skia 版禁止路径分隔符与 `..`，实测 `SQL_CONNECTION_OPEN "../x"`

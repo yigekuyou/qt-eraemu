@@ -31,7 +31,11 @@ DOC_SEM = {
 - 连接串可以指任意路径（例 `Data Source=plugins/my_data.db`），不限 `sav/sql/`；相对路径以游戏内容根目录为基准，
   绝对路径按原样使用。WAL、缓存、只读等行为都靠连接串自己给，引擎不设 PRAGMA。〔SQL_CONNECT.md §注意〕
 - 与 `SQL_CONNECTION_OPEN` 共用一个连接池 —— 同一个名字不能用两种方式同时连。
-  回标题画面 / `RESETDATA` 时全部连接自动关闭。〔SQL_CONNECT.md §注意〕
+  文档写「回标题画面 / `RESETDATA` 时全部连接自动关闭」，但**蛇版源码不是这样**：
+  `SqlManager.CloseAll()` 只由 `GlobalStatic.Reset()`（`Program.cs:359`，重启 / 换游戏目录）
+  调用；`RESETDATA` 指令（`Instraction.Child.cs:1955`）与「最初から」开局
+  （`Process.SystemProc.cs:253`）都只调 `vEvaluator.ResetData()`（变量 + 角色，
+  `VariableEvaluator.cs:1721`），回标题同理（`Process.BeginTitle`）。〔SQL_CONNECT.md §注意 + 源码〕
 - 文档没写：连不上时的错误形态、同名重复 `SQL_CONNECT` 的连接串会不会被换掉。
 """,
     "SQL_CONNECTION_OPEN": """
@@ -44,7 +48,8 @@ DOC_SEM = {
   同名先关再连 ✓（建表插数据后再次 open 同名，`RESULT=1`、旧数据查得回）；
   与 `SQL_CONNECT` 共用连接池 ✓（顶替式：open 后 `SQL_CONNECT "S", "Data Source=:memory:"`
   同名不报错，后续操作走新连接）；
-  `RESETDATA` 自动关闭 ✓（open 后 `RESETDATA`，再执行报 `SQL connection is not open`）；
+  `RESETDATA` **不**关闭 ✓（open 后 `RESETDATA`，再执行仍查得到 —— 与蛇版一致：
+  `GlobalStatic.Reset()` 才 CloseAll，RESETDATA 只重置变量）；
   PRAGMA ✗ 实测 `journal_mode=delete`、`synchronous=2(FULL)`（Qt QSQLITE 默认），
   既不是 dotnet 版的 `OFF/OFF` 也不是 Skia 版的 `WAL/NORMAL`——文档记载的两套自动 PRAGMA 都没实现；
   路径校验 ✗ 文档说 Skia 版禁止路径分隔符与 `..`，实测 `SQL_CONNECTION_OPEN "../x"`
@@ -284,8 +289,9 @@ FAMILY = {
     "SQL_CONNECT": """
 - 这一页是**连接管理**三件：`SQL_CONNECTION_OPEN`（dotnet 版便利函数）、`SQL_CONNECT`（Skia 低层）、
   `SQL_DISCONNECT`。〔SQL_CONNECT.md〕
-- 三者**共用一个连接池**，同一个名字不能两种方式同时连；回标题 / `RESETDATA` 时全部自动关闭。
-  〔SQL_CONNECT.md §注意〕
+- 三者**共用一个连接池**，同一个名字不能两种方式同时连。文档说回标题 / `RESETDATA` 时全部自动关闭，
+  但蛇版源码只在 `GlobalStatic.Reset()`（重启 / 换目录）关，`RESETDATA` 与回标题都只重置变量。
+  〔SQL_CONNECT.md §注意 + GlobalStatic.cs:105 / Program.cs:359〕
 - `SQL_CONNECTION_OPEN name`：在 `sav/sql/` 下自动建/开 `name.db`，同名先关再连，成功 `1`；
   DotNet 原版为性能把 `PRAGMA journal_mode=OFF; synchronous=OFF;` 且**不校验 name 路径**
   （可被 `../../` 穿越）；Skia 改为 `WAL` + `NORMAL`，并禁止路径分隔符与 `..`。
@@ -333,7 +339,7 @@ FAMILY = {
 # ---------------------------------------------------------------------------
 DOC_ONLY_ONE_LINE = {
     "SQL_CONNECTION_OPEN": "dotnet 版的便利连接：`sav/sql/<name>.db`，自动建库、自动 PRAGMA。",
-    "SQL_DISCONNECT": "按名字断开连接并释放资源；回标题 / `RESETDATA` 时引擎自己也会全关。",
+    "SQL_DISCONNECT": "按名字断开连接并释放资源；引擎自己只在重启 / 换目录时全关（RESETDATA 不关）。",
     "SQL_ESCAPE": "把 `'` 变成 `''` 的转义函数，参数化查询用不上时的兜底。",
     "SQL_EXECUTE_SCALAR_LONG": "整数标量：首行首列，NULL/无行 → `0`。",
     "SQL_EXECUTE_SCALAR_FLOAT": "浮点标量（Skia 私有）：NULL/无行 → `0.0`。",

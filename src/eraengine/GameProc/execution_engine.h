@@ -239,8 +239,14 @@ public:
 
     // RESETDATA（对齐 C# VariableEvaluator.ResetData）：变量回默认 + 角色清空。
     // 供 RESETDATA 指令与系统层 resetData（新开游戏）、QUIT 卸载共用。
+    // **不动 SQL 连接** —— C# 的 ResetData 只走变量与角色（VariableEvaluator.cs:1721），
+    // SqlManager.CloseAll 只由 GlobalStatic.Reset()（Program.cs:359，重启/换游戏）调用。
     bool handleResetData();
     void clearForReload();
+    // 关掉全部 SQL 连接（C# GlobalStatic.Reset → SqlManager.CloseAll）。
+    // 只在「卸载游戏 / 换目录 / 重启」这类进程级收尾里调用，不要挂在 RESETDATA 上：
+    // eraTW 的 TR_DB 在标题期 SQL_CONNECT，开局 RESETDATA 之后 CSV.ERB:9 还要用它。
+    void closeSqlConnections();
 
     // ---- 扩展体系（五个单一职责组件；见各自的头文件）----
     //   ExtensionRegistry   —— 函数表（名字 / 签名 / 实现）+ 拒绝策略；

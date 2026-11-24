@@ -12,20 +12,28 @@
 #   CLI 退出码必须是 0（脚本错误不是进程错误；退出码非 0 说明是崩溃而不是 CodeEE）。
 # 列：name / body（@SYSTEM_TITLE 之后的行，" | " 分隔）/ expect（[era.error] 消息里必须出现的子串）/ note（依据）
 #
-# 本表来自 /tmp/eratw_load.log:9601-9606 的真实报错：
+# 本表来自 /tmp/eratw_load.log:9576-9577 的真实报错：
 #   ERB/魔改内容/TRANSLATION/CSV.ERB:9:1: 表达式 Function(SQL_EXECUTE_SCALAR_STRING, Literal("TR_DB"),
 #     StrForm("SELECT v FROM CSV_MAP WHERE k = '" + Variable(SAFE_NAME) + "';"))：SQL connection is not open: TR_DB
 # 文档：Reference/SQL_EXECUTE.md 的 warning「実行前に SQL_CONNECTION_OPEN または SQL_CONNECT で
 #   接続を確立する必要があります」——未连接时的**返回值**没有规定；蛇版 SqlManager.cs:99/127/240
 #   的 ExecuteNonQuery / ExecuteReader / ExecuteScalar 三个入口都是 throw new CodeEE，即中止脚本。
 # 本移植：sql_provider.cpp 的 database() 缺连接分支抛「SQL connection is not open: <name>」，
-#   同样是中止（措辞与蛇版不同，故整句钉在这里，改字句即红）。
-# 真实目录为什么会走到这条分支（确认为 mod 侧顺序问题，不是移植差异）：
-#   TR_DB 在 ERB/魔改内容/qol/qol_db.ERB:61（由 TITLE.ERB:28 的 QOL_DB_INIT 调用，标题画面期）
-#   才 SQL_CONNECT，而 BASE_TR（CSV.ERB:9）在游戏开始后的加载路径里先被调用；
-#   SQL_CONNECT.md 又规定「タイトル画面へ戻る」/ RESETDATA 时全部连接自动关闭
-#   （本移植 execution_engine.cpp:handleResetData/clearForReload 同样 closeAll）
-#   ⇒ 标题期建立的 TR_DB 在开局 RESETDATA 时已被关掉，C# 侧同样会抛 CodeEE。
+#   同样是中止（措辞与蛇版「数据库 '<name>' 未连接。」不同，故整句钉在这里，改字句即红）。
+# 真实目录为什么曾走到这条分支 —— **移植侧 bug，已于 2026-11-24 修**（不是 mod 顺序问题）：
+#   TR_DB 由 TITLE.ERB:28 的 QOL_DB_INIT 在标题画面期 SQL_CONNECT（qol_db.ERB:61），
+#   BASE_TR（CSV.ERB:9）在开局后的加载路径里查它。文档 SQL_CONNECT.md 写「回标题 /
+#   RESETDATA 时全部连接自动关闭」，本移植照文档在 handleResetData() 里 closeAll，
+#   于是开局 RESETDATA 把 TR_DB 关掉 ⇒ CSV.ERB:9 抛错。
+#   但**蛇版源码不会**：SqlManager.CloseAll() 只由 GlobalStatic.Reset()（Program.cs:359，
+#   重启 / 换目录）调用；RESETDATA 指令（Instraction.Child.cs:1955）与「最初から」开局
+#   （Process.SystemProc.cs:253）只调 vEvaluator.ResetData()（VariableEvaluator.cs:1721），
+#   回标题同理（Process.BeginTitle）⇒ C# 里 TR_DB 活到开局之后，CSV.ERB:9 正常取词。
+#   修法：handleResetData() 不再关连接，卸载游戏改走 closeSqlConnections()
+#   （execution_engine.cpp / eraengine.cpp closeGame）；单元测试
+#   src/eraengine/test/test_sql_provider.cpp「RESETDATA keeps SQL connections open」。
+# 因此本表的 SQL 夹具不再是「真实目录会踩到」的场景，而是「名字从未连接 / 被 DISCONNECT」
+# 这一 CodeEE 分支本身的规格：C# 与移植都中止脚本，只有措辞不同。
 name	body	expect	note
 sql_execute_scalar_string_not_open	#DIMS NEG_KEY | #DIMS NEG_VALUE | NEG_KEY '= "x" | NEG_VALUE '= SQL_EXECUTE_SCALAR_STRING("TR_DB", @"SELECT v FROM CSV_MAP WHERE k = '%NEG_KEY%';")	SQL connection is not open: TR_DB	真实形态（CSV.ERB:9）：式中函数形 + 字符串插值进 SQL 字面量；TR_DB 从未 SQL_CONNECT / SQL_CONNECTION_OPEN
 sql_execute_scalar_string_command_not_open	SQL_EXECUTE_SCALAR_STRING "TR_DB", "SELECT v FROM CSV_MAP WHERE k = 'x';"	SQL connection is not open: TR_DB	命令形（文档 hint「命令、式中関数両方対応」）：本移植把命令形也报成「表达式 Function(...)」，消息形态与函数形相同

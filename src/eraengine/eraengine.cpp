@@ -1220,7 +1220,10 @@ void EraEngine::closeGame()
 		// 控制台不清屏：QUIT 后最后一屏（测试汇总等）留在窗口上供查看，
 		// 真正清屏发生在下一次装载（reload），届时新游戏从空控制台开始。
 		// 变量/角色运行时数据回默认（释放内建数组与角色容器）
+		// 卸载是进程级收尾：SQL 连接一并关掉（C# 的 CloseAll 只在 GlobalStatic.Reset 里）。
+		// RESETDATA 指令本身不关连接 —— 见 handleResetData 的注释。
 		m_executionEngine.handleResetData();
+		m_executionEngine.closeSqlConnections();
 		// 脚本 AST/标记区/函数表/标签/告警 全量释放
 		m_parseTable.clear();
 		m_gameDirectory.clear();

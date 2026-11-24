@@ -25,15 +25,16 @@
 
 - 这一页是**连接管理**三件：`SQL_CONNECTION_OPEN`（dotnet 版便利函数）、`SQL_CONNECT`（Skia 低层）、
   `SQL_DISCONNECT`。〔SQL_CONNECT.md〕
-- 三者**共用一个连接池**，同一个名字不能两种方式同时连；回标题 / `RESETDATA` 时全部自动关闭。
-  〔SQL_CONNECT.md §注意〕
+- 三者**共用一个连接池**，同一个名字不能两种方式同时连。文档说回标题 / `RESETDATA` 时全部自动关闭，
+  但蛇版源码只在 `GlobalStatic.Reset()`（重启 / 换目录）关，`RESETDATA` 与回标题都只重置变量。
+  〔SQL_CONNECT.md §注意 + GlobalStatic.cs:105 / Program.cs:359〕
 - `SQL_CONNECTION_OPEN name`：在 `sav/sql/` 下自动建/开 `name.db`，同名先关再连，成功 `1`；
   DotNet 原版为性能把 `PRAGMA journal_mode=OFF; synchronous=OFF;` 且**不校验 name 路径**
   （可被 `../../` 穿越）；Skia 改为 `WAL` + `NORMAL`，并禁止路径分隔符与 `..`。
   〔SQL_CONNECT.md §注意〕
 - `SQL_DISCONNECT dbName`：断开并释放，返回 `1`。〔SQL_CONNECT.md〕
 
-- 本名字一句话定位：按名字断开连接并释放资源；回标题 / `RESETDATA` 时引擎自己也会全关。
+- 本名字一句话定位：按名字断开连接并释放资源；引擎自己只在重启 / 换目录时全关（RESETDATA 不关）。
 
 ### 文档示例（sk_examples）
 

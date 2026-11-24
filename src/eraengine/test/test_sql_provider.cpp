@@ -150,6 +150,25 @@ int main(int argc, char** argv)
               && engine.extensionContext().sql.executeNonQuery(
                   QStringLiteral("QOL_DISH_DB"), QStringLiteral("CREATE TABLE t (value INTEGER)")) == 0,
           QStringLiteral("SQL_CONNECT opens the resolved plugin database"));
+    // RESETDATA 不关连接：C# 的 SqlManager.CloseAll 只由 GlobalStatic.Reset()（重启/换目录）
+    // 调用，RESETDATA 指令与「最初から」开局只走 VEvaluator.ResetData()（变量 + 角色）。
+    // eraTW 的 TR_DB 在标题期 SQL_CONNECT，开局 RESETDATA 之后 CSV.ERB:9 还要查它 ——
+    // 这里钉住「连接必须活着」，否则真实目录开局就抛 SQL connection is not open。
+    check(engine.extensionContext().sql.executeScalar
+              && engine.extensionContext().sql.executeScalar(
+                  QStringLiteral("QOL_DISH_DB"), QStringLiteral("SELECT COUNT(*) FROM t"))
+                     .toLongLong() == 0,
+          QStringLiteral("connection is usable before RESETDATA"));
+    check(engine.handleResetData(), QStringLiteral("RESETDATA resets variables"));
+    check(engine.extensionContext().sql.executeScalar
+              && engine.extensionContext().sql.executeScalar(
+                  QStringLiteral("QOL_DISH_DB"), QStringLiteral("SELECT COUNT(*) FROM t"))
+                     .isValid(),
+          QStringLiteral("RESETDATA keeps SQL connections open (C# ResetData only clears variables)"));
+    engine.closeSqlConnections();
+    check(!engine.extensionContext().sql.executeScalar(
+                  QStringLiteral("QOL_DISH_DB"), QStringLiteral("SELECT COUNT(*) FROM t")).isValid(),
+          QStringLiteral("closeSqlConnections closes every connection on unload"));
     engine.extensionContext().sql.closeAll();
 
     // The game tree is scanned once, before the exported paths exist.

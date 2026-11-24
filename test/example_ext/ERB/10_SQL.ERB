@@ -565,6 +565,10 @@ FAILS += RESULT
 ;     没有连接时 SQL_EXECUTE_* 走 CodeEE 分支（C# SqlManager.cs:240「数据库 '…' 未连接。」，
 ;     本移植原文「SQL connection is not open: …」）—— 该行为中止脚本、无法在本场景断言，
 ;     由 test/example_ext/runtime_errors.tsv 逐条断言。
+;     **但 RESETDATA / 回标题不会关掉连接**：C# 的 SqlManager.CloseAll 只由 GlobalStatic.Reset()
+;     （Program.cs:359，重启/换目录）调用，RESETDATA 只重置变量（VariableEvaluator.cs:1721）。
+;     本场景无法演示（RESETDATA 会清空 ASSERT 自己的计数），由单元测试
+;     src/eraengine/test/test_sql_provider.cpp「RESETDATA keeps SQL connections open」钉住。
 ;-------------------------------------------------------------
 SQL_CONNECT "e10tr", "Data Source=:memory:"
 CALL ASSERT_EQ, RESULT, 1, "TR 形态：新建内存库返回 1"

@@ -1831,6 +1831,10 @@ int run_console_backend(int argc, char* argv[]) {
         gotStr.clear();
         c.submitStringText(QStringLiteral("ab"));
         check(gotStr == QLatin1String("ab"), "普通 INPUTS 不截断（ab -> ab）");
+        c.notifyInputDone();
+        c.notifyInputRequested(QStringLiteral("ONEBINPUTS"));
+        check(c.oneInput() && c.stringInput(), "ONEBINPUTS retains its single-character and string modifiers");
+
     }
 
     // ---- 帧呈现闸门（C# need_settimer：计时器等这一帧画完再启动）----

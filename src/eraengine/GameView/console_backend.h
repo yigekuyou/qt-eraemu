@@ -700,7 +700,7 @@ private:
     void noteButtonsIn(const QList<ConsoleSegment>& segments);
     // C# EmueraConsole.newGeneration()：脚本挂到输入等待时决定世代推进。
     // lineChanged = 本次等待所在行与上一次不同（C# process.getCurrentLine != lastInputLine）。
-    void advanceGenerationForInput(const QString& kind, bool lineChanged);
+    void advanceGenerationForInput(bool lineChanged);
     ConsoleDisplayLine buildLine() const;
     // 提交当前待打包的行（C# addDisplayLine）。
     // temporary：本行是「一時行」（C# PrintSingleLine(str, temporary=true)），
@@ -830,6 +830,7 @@ private:
     bool m_islandMode = false;                 // renderTemplate 期间：行提交走岛层
 
     QString m_inputKind;
+    InstructionToken m_inputToken;
     bool m_inputNoFocus = false;
     bool m_timedInput = false;
     quint64 m_inputRequest = 0;

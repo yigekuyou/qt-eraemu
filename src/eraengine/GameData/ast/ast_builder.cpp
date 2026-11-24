@@ -292,11 +292,13 @@ const auto& instructionHeads() {
     static const auto heads = [] {
         std::unordered_map<std::u16string, HeadEntry, HeadHash, std::equal_to<>> map;
         const auto add = [&](Key key, std::u16string_view base, Prefix prefix, auto mode,
-                             std::initializer_list<Tail> tails = {}, std::u16string_view lead = {}) {
+                             std::initializer_list<Tail> tails = {}, std::u16string_view lead = {},
+                             Suffix modifier = Suffix::None) {
             InstructionToken token;
             token.keyword = key;
             token.prefix = prefix;
             token.variant = static_cast<InstructionTokenWord>(mode);
+            token.add(modifier);
             std::u16string name(prefixSpellings[static_cast<size_t>(prefix)]);
             name.append(lead).append(base);
             for (const auto tail : tails) {
@@ -368,20 +370,23 @@ const auto& instructionHeads() {
         add(Key::Var, u"VAR", none, 0, {Tail::Size});
         add(Key::EncodeToUni, u"ENCODETOUNI", none, 0);
 
-        for (const auto& [lead, mode] : {std::pair{u"", InputKind::Normal}, {u"ONE", InputKind::One},
-                {u"B", InputKind::Button}, {u"ONEB", InputKind::OneButton},
-                {u"T", InputKind::Timed}, {u"TONE", InputKind::TimedOne}}) {
+        struct InputSpelling { std::u16string_view lead; InputKind mode; bool one; };
+        for (const auto& [lead, mode, one] : std::to_array<InputSpelling>({
+                {u"", InputKind::Normal, false}, {u"ONE", InputKind::Normal, true},
+                {u"B", InputKind::Button, false}, {u"ONEB", InputKind::Button, true},
+                {u"T", InputKind::Timed, false}, {u"TONE", InputKind::Timed, true}})) {
+            const auto modifier = one ? Suffix::OneInput : Suffix::None;
             for (const auto tail : {Tail::None, Tail::S}) {
-                add(Key::Input, u"INPUT", none, mode, {tail}, lead);
-                if (mode == InputKind::Timed || mode == InputKind::TimedOne)
-                    add(Key::Input, u"INPUT", none, mode, {tail, Tail::NF}, lead);
+                add(Key::Input, u"INPUT", none, mode, {tail}, lead, modifier);
+                if (mode == InputKind::Timed)
+                    add(Key::Input, u"INPUT", none, mode, {tail, Tail::NF}, lead, modifier);
             }
         }
         add(Key::Input, u"INPUTANY", none, InputKind::Any);
         add(Key::Input, u"INPUTMOUSEKEY", none, InputKind::MouseKey);
-        add(Key::Wait, u"WAIT", none, WaitKind::Normal);
-        add(Key::Wait, u"WAITANYKEY", none, WaitKind::AnyKey);
-        add(Key::Wait, u"WAIT", Prefix::Force, WaitKind::Normal);
+        add(Key::Wait, u"WAIT", none, WaitKind::Key);
+        add(Key::Wait, u"WAITANYKEY", none, WaitKind::Key);
+        add(Key::Wait, u"WAIT", Prefix::Force, WaitKind::Key);
         add(Key::Wait, u"TWAIT", none, WaitKind::Timed);
         add(Key::Wait, u"AWAIT", none, WaitKind::Async);
         add(Key::Begin, u"BEGIN", none, 0);
@@ -593,8 +598,9 @@ AstBuilder::PrintArgInfo AstBuilder::printInfo(InstructionToken token) {
     info.newline = token.has(Suffix::Newline);
     info.waitInput = token.has(Suffix::WaitInput);
     info.continueLine = token.has(Suffix::ContinueLine);
-    info.padLeft = token.has(Suffix::PadLeft);
-    info.clearPad = info.padLeft || token.has(Suffix::PadRight);
+    const auto alignment = token.alignment();
+    info.padLeft = alignment == InstructionAlignment::Right;
+    info.clearPad = alignment != InstructionAlignment::Default;
     info.debug = token.has(Suffix::DefaultColor);
     info.kana = token.has(Suffix::Kana);
     info.debugPrefix = token.prefix == InstructionPrefix::Debug;
@@ -618,8 +624,9 @@ AstBuilder::HtmlPrintInfo AstBuilder::htmlPrintInfo(InstructionToken token) {
     if (token.keyword != Key::Html || token.mode<HtmlKind>() == HtmlKind::TagSplit) return {};
     if (token.mode<HtmlKind>() == HtmlKind::IslandClear) return {HtmlPrintMode::IslandClear};
     if (token.mode<HtmlKind>() == HtmlKind::Island) return {HtmlPrintMode::Island};
-    if (token.has(Suffix::PadLeft)) return {HtmlPrintMode::Right};
-    if (token.has(Suffix::PadRight)) return {HtmlPrintMode::Left};
+    const auto alignment = token.alignment();
+    if (alignment == InstructionAlignment::Right) return {HtmlPrintMode::Right};
+    if (alignment == InstructionAlignment::Left) return {HtmlPrintMode::Left};
     return {HtmlPrintMode::Default};
 }
 

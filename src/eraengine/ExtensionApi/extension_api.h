@@ -35,7 +35,7 @@ struct Call {
     QString source;
     QString location;
     QList<Argument> arguments;
-    std::optional<CompoundHead> head;
+    std::optional<CompoundHead> head; // Present for registered compound expressions and statements.
 };
 
 struct SaveRecord {
@@ -259,6 +259,11 @@ public:
     virtual void registerSaveCodec(SaveCodec codec) = 0;
     virtual bool registerCompoundStatement(CompoundHead head, Statement implementation) = 0;
     virtual bool registerCompoundStub(CompoundHead head) = 0;
+    // Register one exact spelling for both expression and statement calls.
+    virtual bool registerCompoundExpression(CompoundHead head, ValueType result,
+                                            int minArgs, int maxArgs, Expression implementation,
+                                            ArgumentShape shape = {},
+                                            ResultTypePolicy resultPolicy = ResultTypePolicy::Fixed) = 0;
     // Enable an engine-handled compound spelling without installing a callback or stub.
     bool registerEngineCompound(CompoundHead head) {
         return registerCompoundStatement(std::move(head), {});
@@ -266,6 +271,6 @@ public:
 };
 
 using InstallFunction = void (*)(Registrar&, Runtime&);
-inline constexpr int kApiVersion = 5;
+inline constexpr int kApiVersion = 6;
 
 } // namespace emuera::extension

@@ -25,9 +25,9 @@ template <typename Dispatch>
 void registerExpressions(emuera::extension::Registrar& registrar, Dispatch dispatch)
 {
     using namespace emuera::extension;
-    const auto add = [&](Command command, const QString& name, int min, int max,
+    const auto add = [&](Command command, const QString& operation, int min, int max,
                          const QString& pattern) {
-        registrar.registerExpression(name, ValueType::Int, min, max,
+        registrar.registerCompoundExpression({operation, QStringLiteral("AUDIO_"), {}}, ValueType::Int, min, max,
             [dispatch, command](const Call& call, Runtime& runtime, QVariant& out) {
                 QList<QVariant> args;
                 args.reserve(call.arguments.size());
@@ -39,12 +39,12 @@ void registerExpressions(emuera::extension::Registrar& registrar, Dispatch dispa
                 return true;
             }, {pattern, {}});
     };
-    add(Command::Play,     QStringLiteral("AUDIO_PLAY"),      5, 12, QStringLiteral("ssiiiiiiiii?"));
-    add(Command::Control,  QStringLiteral("AUDIO_CTL"),       4,  6, QStringLiteral("ii?iis"));
-    add(Command::Query,    QStringLiteral("AUDIO_QUERY"),     2,  2, QStringLiteral("ii"));
-    add(Command::Bus,      QStringLiteral("AUDIO_BUS"),       4,  4, QStringLiteral("siii"));
-    add(Command::BusQuery, QStringLiteral("AUDIO_BUS_QUERY"), 2,  2, QStringLiteral("si"));
-    add(Command::Duck,     QStringLiteral("AUDIO_DUCK"),      3,  5, QStringLiteral("ssiii"));
+    add(Command::Play,     QStringLiteral("PLAY"),      5, 12, QStringLiteral("ssiiiiiiiii?"));
+    add(Command::Control,  QStringLiteral("CTL"),       4,  6, QStringLiteral("ii?iis"));
+    add(Command::Query,    QStringLiteral("QUERY"),     2,  2, QStringLiteral("ii"));
+    add(Command::Bus,      QStringLiteral("BUS"),       4,  4, QStringLiteral("siii"));
+    add(Command::BusQuery, QStringLiteral("BUS_QUERY"), 2,  2, QStringLiteral("si"));
+    add(Command::Duck,     QStringLiteral("DUCK"),      3,  5, QStringLiteral("ssiii"));
 }
 
 } // namespace SkAudio

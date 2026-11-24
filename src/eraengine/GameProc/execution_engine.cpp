@@ -1384,9 +1384,9 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
             // ボタン処理に絡んで表示がおかしくなるため、PRINTBUTTONでの改行コードはオミット
             text.remove(QLatin1Char('\n'));
             if (text.isEmpty()) return true;
-            if ((token.has(Suffix::PadLeft) || token.has(Suffix::PadRight)) && !text.isEmpty()) {
-                text = padPrintC(text, token.has(Suffix::PadLeft));   // C=右对齐 / LC=左对齐
-            }
+            const auto alignment = token.alignment();
+            if (alignment != InstructionAlignment::Default)
+                text = padPrintC(text, alignment == InstructionAlignment::Right);
             const QVariant value = evaluateOperand(*ops[1]);
             const bool valueIsString = ops[1]->isString
                                        || (ops[1]->ast && ops[1]->ast->valueType() == OperandType::Str);

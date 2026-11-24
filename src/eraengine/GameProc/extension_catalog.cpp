@@ -56,9 +56,8 @@ void ExtensionCatalog::install(ExtensionRegistry& registry, ExtensionAstAdapter&
     registerCallSharpExtension(registry, context);
     context.audio.soundPipelines = runtime.audio.soundPipelines;
 
-    ExtensionRegistry legacy(ast);
-    registerForkExtensions(legacy, context);
-    publicRegistry.importLegacy(legacy);
+    // The remaining fork callbacks still use engine AST/storage types.
+    registerForkExtensions(registry, context);
     registerQtExtensions(publicRegistry, runtime);
     ExtensionSaveAdapter::installDefaultCodecs();
 }

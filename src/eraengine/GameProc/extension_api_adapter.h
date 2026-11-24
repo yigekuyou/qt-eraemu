@@ -22,10 +22,16 @@ public:
     void registerSaveCodec(emuera::extension::SaveCodec codec) override;
     bool registerCompoundStatement(emuera::extension::CompoundHead head, Statement implementation) override;
     bool registerCompoundStub(emuera::extension::CompoundHead head) override;
-    void importLegacy(ExtensionRegistry& legacy);
+    bool registerCompoundExpression(emuera::extension::CompoundHead head,
+                                    emuera::extension::ValueType result, int minArgs, int maxArgs,
+                                    Expression implementation, emuera::extension::ArgumentShape shape = {},
+                                    emuera::extension::ResultTypePolicy resultPolicy =
+                                        emuera::extension::ResultTypePolicy::Fixed) override;
 
 private:
     ExtensionRegistry::StatementFn adaptStatement(Statement implementation);
+    ExtensionRegistry::ExprFn adaptExpression(QString name, int maxArgs, Expression implementation,
+                                              const emuera::extension::ArgumentShape& shape);
     ExtensionRegistry& m_registry;
     ExtensionContext& m_context;
 };

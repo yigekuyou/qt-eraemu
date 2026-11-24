@@ -240,6 +240,61 @@ int run_extension_registry(int argc, char* argv[]) {
               "LOCAL + S 使用扩展可用的类型后缀规则");
     }
 
+    {
+        using namespace emuera::extension;
+        ExtHost host(true);
+        ExtensionApiRegistrar registrar(host.registry, host.ctx);
+        const CompoundHead head{"READ", "TEST_", "S"};
+        int calls = 0;
+        const auto read = [&](const Call& call, Runtime&, QVariant& out) {
+            ++calls;
+            check(call.name == head.spelling() && call.head == head && call.arguments.size() == 1,
+                  "复合表达式回调收到规范拼写、词缀和实参");
+            out = call.arguments.at(0).value;
+            return true;
+        };
+        check(registrar.registerCompoundExpression({"read", "test_", "s"}, ValueType::Str, 1, 1, read,
+                                                  {"s", {}})
+                  && !registrar.registerCompoundExpression(head, ValueType::Str, 1, 1, read)
+                  && !registrar.registerCompoundExpression({"READ", "TEST-", "S"}, ValueType::Str, 1, 1, read)
+                  && !registrar.registerCompoundExpression({"LEN", "STR", {}}, ValueType::Str, 1, 1, read),
+              "复合表达式仅登记明确拼写，拒绝重复、非法拼写和核心名");
+        const auto* spec = findExtensionFunction("TEST_READS");
+        QVariant out;
+        check(spec && spec->ret == OperandType::Str && spec->minArgs == 1 && spec->maxArgs == 1
+                  && spec->argPattern == "s"
+                  && host.dispatcher.runExpression(head.spelling(), {QStringLiteral("text")}, {}, out)
+                  && out.toString() == u"text" && calls == 1,
+              "复合表达式保留签名，正常求值");
+        ExpressionEvaluator evaluator;
+        evaluator.setExtensionFunctionInvoker([&](const QString& name, const QList<QVariant>& args,
+                                                   const QList<const ExpressionNode*>& nodes, QVariant& value) {
+            return host.dispatcher.runExpression(name, args, nodes, value);
+        });
+        VariableStorage storage;
+        host.ctx.storage = &storage;
+        host.ctx.evaluateNode = [&](const ExpressionNode* node) {
+            return evaluator.evaluate(*node, &storage, nullptr, eravar::kGlobalScope);
+        };
+        const auto line = AstBuilder::build(QStringLiteral("TEST_READS \"text\""), {}, parseExpr);
+        check(line.isFunctionCall && host.dispatcher.runStatement(line.functionName, line) && calls == 2
+                  && storage.getGlobalStr1DInCurrentFrame("RESULTS", 0) == u"text",
+              "复合表达式的命令形式使用相同回调");
+        for (const CompoundHead& registered : {
+                 CompoundHead{"GET", "MAP_", {}}, {"GET", "XML_", "_BYNAME"}, {"CELL_GET", "DT_", "F"},
+                 {"VAR", "ENUM", "ENDSWITH"}, {"MATCH", {}, "ALLEX"}, {"EVAL", {}, "S"},
+                 {"IMAGELAYER", "EXISTS", {}}, {"STRINGLEN", "HTML_", {}}, {"BUS_QUERY", "AUDIO_", {}},
+                 {"CREATE", "SPRITE", "FROMFILE"}, {"SET", "BIT", {}}}) {
+            const QString name = registered.spelling();
+            check(AstBuilder::extensionCompound(name) == registered && host.registry.findExpression(name), name);
+        }
+        check(AstBuilder::extensionCompound("SETIMAGELAYERL") == CompoundHead{"IMAGELAYER", "SET", "L"}
+                  && host.registry.findStatement("SETIMAGELAYERL")
+                  && !AstBuilder::isKnownInstructionName("MAP_GET_BYNAME")
+                  && !findExtensionFunction("ENUMFILESENDSWITH"),
+              "目录保留图层命令与各扩展族明确登记的组合");
+    }
+
     // ---- 3) 语句扩展异常：实现异常与缺失 AST 都必须回到 runtimeError ----
     qDebug() << "\n3) 语句扩展异常边界";
     {
@@ -1676,7 +1731,11 @@ static bool compoundFamilyTokens() {
     }
 
     for (const auto& [name, op] : {std::pair{u"TRYCALL", Op::TRYCALL}, {u"TRYCCALL", Op::TRYCCALL},
-            {u"TRYCALLFORMF", Op::TRYCALLFORMF}, {u"FORCEWAIT", Op::FORCEWAIT},
+            {u"TRYCALLFORMF", Op::TRYCALLFORMF}, {u"WAIT", Op::WaitForKey}, {u"WAITANYKEY", Op::WaitForKey}, {u"FORCEWAIT", Op::WaitForKey},
+            {u"AWAIT", Op::WaitForDuration}, {u"TWAIT", Op::WaitForDuration},
+            {u"INPUTS", Op::ReadValue}, {u"ONEINPUT", Op::ReadValue},
+            {u"BINPUT", Op::ReadButton}, {u"ONEBINPUTS", Op::ReadButton},
+            {u"TINPUT", Op::ReadTimedValue}, {u"TONEINPUTSNF", Op::ReadTimedValue},
             {u"FORCE_BEGIN", Op::FORCE_BEGIN}, {u"FORCE_QUIT_AND_RESTART", Op::FORCE_QUIT_AND_RESTART},
             {u"STOPCALLTRAIN", Op::STOPCALLTRAIN}, {u"ENDIF", Op::EndIf},
             {u"LOADDATA", Op::LOADDATA}, {u"SAVEGAME", Op::SAVEGAME}, {u"LOADGAME", Op::LOADGAME},
@@ -1687,8 +1746,14 @@ static bool compoundFamilyTokens() {
             return false;
         }
     }
+    const auto timed = AstBuilder::tokenizeInstruction(u"TONEINPUTSNF");
+    if (!timed.has(Suffix::OneInput) || !timed.has(Suffix::String) || !timed.has(Suffix::NoFocus)
+        || timed.has(Suffix::Ex) || AstBuilder::tokenizeInstruction(u"WAIT") != AstBuilder::tokenizeInstruction(u"WAITANYKEY")) {
+        qCritical() << "[FAIL] packed input modifiers and wait synonyms";
+        return false;
+    }
     for (const QString& name : QStringList{"TRYCALLSHARP", "TRYCCALLF", "CALLLIST", "GOTOEVENT", "JUMPF",
-             "DEBUGWAIT", "FORCEWAITW", "FORCEQUIT", "ENDIFF", "CALLNF", "INPUTNF", "PRINTWK", "PRINTKD",
+             "DEBUGWAIT", "FORCEWAITW", "FORCEQUIT", "ENDIFF", "CALLNF", "INPUTNF", "TONEINPUTNFS", "ONEBINPUTNF", "PRINTWK", "PRINTKD",
              "PRINTSLCK", "PRINT_RECTW", "HTML_TAGSPLITC", "CUSTOMDRAWLINEFORM", "BREAKBUTTONL", "EXISTBGM",
              "STOPCALLTRAINVOLUME", "RESETCOLORBYNAME", "COLUMNRESIZEW", "SAVENOSL", "LOADNOS",
              "SAVEGAMEEX", "RESETGAME", "ARRAYCOPYEX", "ARRAYSORTEX", "ARRAYEXMSORT"}) {

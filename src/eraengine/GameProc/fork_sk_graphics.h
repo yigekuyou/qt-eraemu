@@ -94,6 +94,6 @@ inline void registerSkGraphicsExtensions(emuera::extension::Registrar& registrar
     addPolygon(QStringLiteral("G_POLYGON_POINT_CLEAR"), 1, QStringLiteral("i"));
     addPolygon(QStringLiteral("G_POLYGON_DRAW"), 1, QStringLiteral("i"));
     addPolygon(QStringLiteral("G_POLYGON_FILL"), 1, QStringLiteral("i"));
-    registrar.registerExpression(QStringLiteral("SPRITECREATEFROMFILE"), ValueType::Int, 2, 6,
+    registrar.registerCompoundExpression({"CREATE", "SPRITE", "FROMFILE"}, ValueType::Int, 2, 6,
         SkGraphics::spriteCreateFromFile, {QStringLiteral("ssiiii"), {}});
 }

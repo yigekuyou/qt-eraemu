@@ -210,37 +210,33 @@ bool mapFromXml(const QString& xml, OrderedMap& out) {
 // 空模式不匹配任何名字 -> 0；返回值是**写入个数**（受目标数组容量限制）。
 // 目标：第 2 参给定 = 该字符串数组，省略 = 系统数组 RESULTS。
 // ===========================================================================
-enum class EnumAction { BeginsWith, EndsWith, With };
-
 void registerEnumExtensionsImpl(emuera::extension::Registrar& registrar)
 {
-    struct Entry { const char* base; int kind; };
-    const Entry groups[] = {{"ENUMFUNC", 0}, {"ENUMVAR", 1}, {"ENUMMACRO", 2}};
-    const struct Suffix { const char* text; int action; } suffixes[] = {
-        {"BEGINSWITH", 0}, {"ENDSWITH", 1}, {"WITH", 2},
-    };
-    for (const Entry& group : groups) {
-        for (const auto& suffix : suffixes) {
-            const QString name = QString::fromLatin1(group.base) + QLatin1String(suffix.text);
-            const int action = suffix.action;
-            registrar.registerExpression(name, emuera::extension::ValueType::Int, 1, 2,
-                [kind = group.kind, action](const emuera::extension::Call& call,
-                                             emuera::extension::Runtime& runtime, QVariant& out) {
+    using namespace emuera::extension;
+    const struct Subject {
+        const char* spelling;
+        std::function<QStringList()> Runtime::*names;
+    } subjects[] = {{"FUNC", &Runtime::functionNames}, {"VAR", &Runtime::variableNames},
+                    {"MACRO", &Runtime::macroNames}};
+    const struct Filter {
+        const char* suffix;
+        bool (*matches)(const QString&, const QString&);
+    } filters[] = {{"BEGINSWITH", matchesPrefix}, {"ENDSWITH", matchesSuffix}, {"WITH", matchesContains}};
+    for (const auto& subject : subjects) {
+        for (const auto& filter : filters) {
+            registrar.registerCompoundExpression({QString::fromLatin1(subject.spelling), "ENUM",
+                                                  QString::fromLatin1(filter.suffix)}, ValueType::Int, 1, 2,
+                [names = subject.names, matches = filter.matches](const Call& call, Runtime& runtime, QVariant& out) {
                     const QString pattern = call.arguments.at(0).value.toString();
                     if (pattern.isEmpty()) {
                         out = QVariant::fromValue<qint64>(0);
                         return true;
                     }
-                    const QStringList names = kind == 0 && runtime.functionNames ? runtime.functionNames()
-                        : kind == 1 && runtime.variableNames ? runtime.variableNames()
-                        : kind == 2 && runtime.macroNames ? runtime.macroNames() : QStringList();
+                    const auto& listNames = runtime.*names;
+                    const QStringList candidates = listNames ? listNames() : QStringList();
                     QStringList hits;
-                    for (const QString& value : names) {
-                        const bool match = action == 0
-                            ? matchesPrefix(value, pattern)
-                            : action == 1 ? matchesSuffix(value, pattern) : matchesContains(value, pattern);
-                        if (match) hits.append(value);
-                    }
+                    for (const QString& value : candidates)
+                        if (matches(value, pattern)) hits.append(value);
                     const QString target = call.arguments.size() >= 2
                         ? call.arguments.at(1).referenceName : QString();
                     const QString output = target.isEmpty() ? QStringLiteral("RESULTS") : target;
@@ -254,7 +250,7 @@ void registerEnumExtensionsImpl(emuera::extension::Registrar& registrar)
                 });
         }
     }
-    registrar.registerExpression(QStringLiteral("ENUMFILES"), emuera::extension::ValueType::Int, 1, 4,
+    registrar.registerCompoundExpression({"FILES", "ENUM", {}}, ValueType::Int, 1, 4,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             const QString dir = call.arguments.at(0).value.toString();
             if (dir.isEmpty() || QDir::isAbsolutePath(dir) || dir.contains(QLatin1String(".."))) {
@@ -451,70 +447,70 @@ void registerMapExtensions(emuera::extension::Registrar& registrar)
 {
     using emuera::extension::ValueType;
     const auto integer = [](qint64 value) { return QVariant::fromValue<qint64>(value); };
-    registrar.registerExpression(QStringLiteral("MAP_CREATE"), ValueType::Int, 1, 1,
+    registrar.registerCompoundExpression({"CREATE", "MAP_", ""}, ValueType::Int, 1, 1,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             const QString key = call.arguments.at(0).value.toString();
             out = QVariant::fromValue<qint64>(runtime.map.create && runtime.map.create(key) ? 1 : 0);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("MAP_EXIST"), ValueType::Int, 1, 1,
+    registrar.registerCompoundExpression({"EXIST", "MAP_", ""}, ValueType::Int, 1, 1,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             const QString key = call.arguments.at(0).value.toString();
             out = QVariant::fromValue<qint64>(runtime.map.exists && runtime.map.exists(key) ? 1 : 0);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("MAP_RELEASE"), ValueType::Int, 1, 1,
+    registrar.registerCompoundExpression({"RELEASE", "MAP_", ""}, ValueType::Int, 1, 1,
         [integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             if (runtime.map.release) runtime.map.release(call.arguments.at(0).value.toString());
             out = integer(1);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("MAP_SET"), ValueType::Int, 3, 3,
+    registrar.registerCompoundExpression({"SET", "MAP_", ""}, ValueType::Int, 3, 3,
         [integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             const auto& a = call.arguments;
             out = integer(runtime.map.set && runtime.map.set(a.at(0).value.toString(), a.at(1).value.toString(), a.at(2).value.toString()) ? 1 : -1);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("MAP_HAS"), ValueType::Int, 2, 2,
+    registrar.registerCompoundExpression({"HAS", "MAP_", ""}, ValueType::Int, 2, 2,
         [integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             const auto& a = call.arguments;
             out = integer(runtime.map.has ? runtime.map.has(a.at(0).value.toString(), a.at(1).value.toString()) : -1);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("MAP_REMOVE"), ValueType::Int, 2, 2,
+    registrar.registerCompoundExpression({"REMOVE", "MAP_", ""}, ValueType::Int, 2, 2,
         [integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             const auto& a = call.arguments;
             out = integer(runtime.map.remove ? runtime.map.remove(a.at(0).value.toString(), a.at(1).value.toString()) : -1);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("MAP_CLEAR"), ValueType::Int, 1, 1,
+    registrar.registerCompoundExpression({"CLEAR", "MAP_", ""}, ValueType::Int, 1, 1,
         [integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             out = integer(runtime.map.clear ? runtime.map.clear(call.arguments.at(0).value.toString()) : -1);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("MAP_SIZE"), ValueType::Int, 1, 1,
+    registrar.registerCompoundExpression({"SIZE", "MAP_", ""}, ValueType::Int, 1, 1,
         [integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             out = integer(runtime.map.size ? runtime.map.size(call.arguments.at(0).value.toString()) : -1);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("MAP_GET"), ValueType::Str, 2, 2,
+    registrar.registerCompoundExpression({"GET", "MAP_", ""}, ValueType::Str, 2, 2,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             const auto& a = call.arguments;
             out = runtime.map.get ? runtime.map.get(a.at(0).value.toString(), a.at(1).value.toString()) : QString();
             return true;
         });
-    registrar.registerExpression(QStringLiteral("MAP_TOXML"), ValueType::Str, 1, 1,
+    registrar.registerCompoundExpression({"TO", "MAP_", "XML"}, ValueType::Str, 1, 1,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             out = runtime.map.toXml ? runtime.map.toXml(call.arguments.at(0).value.toString()) : QString();
             return true;
         });
-    registrar.registerExpression(QStringLiteral("MAP_FROMXML"), ValueType::Int, 2, 2,
+    registrar.registerCompoundExpression({"FROM", "MAP_", "XML"}, ValueType::Int, 2, 2,
         [integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             const auto& a = call.arguments;
             out = integer(runtime.map.fromXml && runtime.map.fromXml(a.at(0).value.toString(), a.at(1).value.toString()) ? 1 : 0);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("MAP_GETKEYS"), ValueType::Str, 1, 3,
+    registrar.registerCompoundExpression({"GET", "MAP_", "KEYS"}, ValueType::Str, 1, 3,
         [integer](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             if (!runtime.map.keys) { out = QString(); return true; }
             const QStringList names = runtime.map.keys(call.arguments.at(0).value.toString());

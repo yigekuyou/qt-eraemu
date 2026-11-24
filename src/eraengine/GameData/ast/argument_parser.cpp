@@ -115,13 +115,12 @@ std::optional<InstructionShape> compoundInstructionShape(InstructionToken token)
         switch (token.mode<InputKind>()) {
         case InputKind::Any: return Shape{ArgKind::Void, 0, 0};
         case InputKind::MouseKey: return Shape{ArgKind::IntExpression, 0, 1};
-        case InputKind::Timed: case InputKind::TimedOne:
+        case InputKind::Timed:
             // Time and default are required. The forks allow up to six fields.
             return Shape{ArgKind::Expressions, 2, 6};
-        case InputKind::OneButton: // Preserve the extension's open arity.
-            return Shape{ArgKind::Expressions, 0, -1};
-        case InputKind::Button: return Shape{ArgKind::Expressions, 0, 3};
-        case InputKind::Normal: case InputKind::One:
+        case InputKind::Button: // Preserve ONEBINPUT(S)'s open arity.
+            return Shape{ArgKind::Expressions, 0, token.has(Suffix::OneInput) ? -1 : 3};
+        case InputKind::Normal:
             return Shape{ArgKind::Expressions, 0, token.has(Suffix::String) ? 3 : 2};
         }
         break;
@@ -150,7 +149,10 @@ std::optional<InstructionShape> compoundInstructionShape(InstructionToken token)
         }
         break;
     case Key::Bit: return Shape{ArgKind::Bit, 1, -1};
-    case Key::Column: case Key::Extension: return Shape{ArgKind::Expressions, 0, -1};
+    case Key::Column: return Shape{ArgKind::Expressions, 0, -1};
+    // A compound extension spelling supplies its name, not a new argument
+    // grammar. Use the same command spec / fallback as a bare registration.
+    case Key::Extension: break;
     default: break;
     }
     return std::nullopt;
@@ -309,7 +311,7 @@ void ArgumentParser::build(LogicalLine& line) {
 
     const auto token = line.instructionToken;
     if (token.keyword == InstructionKeyword::Input && token.has(InstructionSuffix::String)
-        && (token.mode<InputKind>() == InputKind::Normal || token.mode<InputKind>() == InputKind::One)) {
+        && token.mode<InputKind>() == InputKind::Normal) {
         // A supplied value counts by position, even if earlier fields were
         // omitted. Empty trailing fields by themselves never increase arity.
         n = qMax(n, occupiedFieldCount(line.arguments));

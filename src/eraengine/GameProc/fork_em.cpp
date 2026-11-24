@@ -304,7 +304,7 @@ QRegularExpression cachedRegex(const QString& pattern, bool& ok) {
 } // namespace
 
 // ---------------------------------------------------------------------------
-// Legacy 注册入口。需要 AST/内部数组布局的变量操作和 REGEXPMATCH 暂由内部适配器导入。
+// Legacy 注册入口。需要 AST/内部数组布局的变量操作和 REGEXPMATCH 直接登记在引擎扩展表。
 // ---------------------------------------------------------------------------
 namespace {
 
@@ -359,7 +359,7 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 {
     const ExtensionContext& ctx = context;
 
-    ext.regExpr(QStringLiteral("EXISTVAR"), OperandType::Int, 1, 2,
+    ext.regCompoundExpr({"VAR", "EXIST", ""}, OperandType::Int, 1, 2,
         [&ctx](const QList<QVariant>& args, const QList<const ExpressionNode*>&, QVariant& out) {
             const QString text = stringText(args.at(0));
             if (args.value(1).toLongLong() != 0) {
@@ -378,7 +378,7 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     //   str  GETVARS(str 变量名) —— 同上，字符串侧
     // 读值走 evaluateNode（求值器的变量读取路径已覆盖常数表、系统变量、
     // 角色变量、私有变量、形参别名）——「名字文本 -> 值」只剩解析与类型检查两件事。
-    ext.regExpr(QStringLiteral("GETVAR"), OperandType::Int, 1, 1,
+    ext.regCompoundExpr({"VAR", "GET", ""}, OperandType::Int, 1, 1,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const ExtensionContext& sv = ctx;
             const QString name = stringText(a.value(0));
@@ -392,7 +392,7 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             return true;
         });
 
-    ext.regExpr(QStringLiteral("GETVARS"), OperandType::Str, 1, 1,
+    ext.regCompoundExpr({"VAR", "GET", "S"}, OperandType::Str, 1, 1,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const ExtensionContext& sv = ctx;
             const QString name = stringText(a.value(0));
@@ -411,7 +411,7 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     //     字符串变量被赋非字符串 -> IsNotInt（「…が整数型ではありません」）
     //     整数变量被赋字符串   -> IsNotStr（「…が文字列型ではありません」）
     //   这里如实照搬（见 test/data/functions/SETVAR.md 的备注）。
-    ext.regExpr(QStringLiteral("SETVAR"), OperandType::Int, 2, 2,
+    ext.regCompoundExpr({"VAR", "SET", ""}, OperandType::Int, 2, 2,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
             const ExtensionContext& sv = ctx;
             const QString name = stringText(a.value(0));
@@ -544,7 +544,7 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     // ---- REGEXPMATCH（Creator.cs:244 / Creator.Method.cs:689）----
     // 形式 1：REGEXPMATCH(str, pattern{, int 输出到 RESULTS})      —— 2~3 参
     // 形式 2：REGEXPMATCH(str, pattern, int 分组数变量, str 数组)  —— 恰好 4 参
-    ext.regExpr(QStringLiteral("REGEXPMATCH"), OperandType::Int, 2, 4,
+    ext.regCompoundExpr({"MATCH", "REGEXP", ""}, OperandType::Int, 2, 4,
         [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
             const VariableNode* groupOutput = nullptr;
             const VariableNode* arrayOutput = nullptr;
@@ -622,7 +622,7 @@ void registerEmExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 void registerBasicForkExtensions(emuera::extension::Registrar& registrar)
 {
     using emuera::extension::ValueType;
-    registrar.registerExpression(QStringLiteral("EXISTFILE"), ValueType::Int, 1, 1,
+    registrar.registerCompoundExpression({"FILE", "EXIST", ""}, ValueType::Int, 1, 1,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             const QString path = call.arguments.at(0).value.toString();
             const QString resolved = runtime.resolveScriptPath ? runtime.resolveScriptPath(path) : QString();
@@ -641,7 +641,7 @@ void registerBasicForkExtensions(emuera::extension::Registrar& registrar)
             out = QVariant::fromValue<qint64>(found);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("HTML_STRINGLEN"), ValueType::Int, 1, 2,
+    registrar.registerCompoundExpression({"STRINGLEN", "HTML_", ""}, ValueType::Int, 1, 2,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             const int fontSize = qMax(1, runtime.fontSize ? runtime.fontSize() : 14);
             const QString family = runtime.consoleFontName ? runtime.consoleFontName() : QString();
@@ -651,7 +651,7 @@ void registerBasicForkExtensions(emuera::extension::Registrar& registrar)
             out = QVariant::fromValue<qint64>(mode == 0 ? (2 * pixels + fontSize - 1) / fontSize : pixels);
             return true;
         }, {QStringLiteral("si"), {}});
-    registrar.registerExpression(QStringLiteral("HTML_SUBSTRING"), ValueType::Str, 2, 2,
+    registrar.registerCompoundExpression({"SUBSTRING", "HTML_", ""}, ValueType::Str, 2, 2,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             const HtmlLine parts = htmlSubString(call.arguments.at(0).value.toString(),
                                                   static_cast<int>(call.arguments.at(1).value.toLongLong()));
@@ -666,7 +666,7 @@ void registerBasicForkExtensions(emuera::extension::Registrar& registrar)
             out = parts.line;
             return true;
         });
-    registrar.registerExpression(QStringLiteral("HTML_STRINGLINES"), ValueType::Int, 2, 2,
+    registrar.registerCompoundExpression({"STRINGLINES", "HTML_", ""}, ValueType::Int, 2, 2,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             QString remaining = call.arguments.at(0).value.toString();
             if (remaining.isEmpty()) { out = QVariant::fromValue<qint64>(0); return true; }

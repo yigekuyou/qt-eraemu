@@ -133,14 +133,32 @@ void ExtensionApiRegistrar::registerExpression(
     emuera::extension::ArgumentShape shape,
     emuera::extension::ResultTypePolicy resultPolicy)
 {
-    const bool numericPromotion =
-        resultPolicy == emuera::extension::ResultTypePolicy::NumericPromotion;
+    m_registry.regExpr(name, internalType(result), minArgs, maxArgs,
+                       adaptExpression(name, maxArgs, std::move(implementation), shape), internalShape(shape),
+                       resultPolicy == emuera::extension::ResultTypePolicy::NumericPromotion);
+}
+
+bool ExtensionApiRegistrar::registerCompoundExpression(
+    emuera::extension::CompoundHead head, emuera::extension::ValueType result,
+    int minArgs, int maxArgs, Expression implementation,
+    emuera::extension::ArgumentShape shape, emuera::extension::ResultTypePolicy resultPolicy)
+{
+    if (!implementation) return false;
+    const QString name = head.spelling().toUpper();
+    return m_registry.regCompoundExpr(std::move(head), internalType(result), minArgs, maxArgs,
+                                     adaptExpression(name, maxArgs, std::move(implementation), shape),
+                                     internalShape(shape),
+                                     resultPolicy == emuera::extension::ResultTypePolicy::NumericPromotion);
+}
+
+ExtensionRegistry::ExprFn ExtensionApiRegistrar::adaptExpression(
+    QString name, int maxArgs, Expression implementation, const emuera::extension::ArgumentShape& shape)
+{
     const qsizetype defaultDeferredFrom = shape.defaultPattern.indexOf(u'~');
     const qsizetype maxArityDeferredFrom = shape.maxArityPattern.isEmpty()
         ? defaultDeferredFrom : shape.maxArityPattern.indexOf(u'~');
-    m_registry.regExpr(name, internalType(result), minArgs, maxArgs,
-        [name, maxArgs, defaultDeferredFrom, maxArityDeferredFrom,
-         implementation = std::move(implementation), context = &m_context]
+    return [name = std::move(name), maxArgs, defaultDeferredFrom, maxArityDeferredFrom,
+            implementation = std::move(implementation), context = &m_context]
         (const QList<QVariant>& values, const QList<const ExpressionNode*>& nodes,
          QVariant& out) {
             emuera::extension::Call call = makeExtensionExpressionCall(name, values, nodes, *context);
@@ -164,7 +182,7 @@ void ExtensionApiRegistrar::registerExpression(
                 };
             }
             return implementation(call, runtime, out);
-        }, internalShape(shape), numericPromotion);
+        };
 }
 
 void ExtensionApiRegistrar::registerStub(const QString& name)
@@ -180,24 +198,6 @@ void ExtensionApiRegistrar::registerOpaque(const QString& name)
 void ExtensionApiRegistrar::registerSaveCodec(emuera::extension::SaveCodec codec)
 {
     ExtensionSaveAdapter::registerCodec(std::move(codec));
-}
-
-void ExtensionApiRegistrar::importLegacy(ExtensionRegistry& legacy)
-{
-    for (const QString& name : legacy.statementNames()) {
-        if (legacy.isStub(name)) {
-            m_registry.reg(name);
-            continue;
-        }
-        if (const auto* fn = legacy.findStatement(name)) m_registry.reg(name, *fn);
-    }
-    for (const QString& name : legacy.expressionNames()) {
-        const auto* fn = legacy.findExpression(name);
-        const auto* spec = findExtensionFunction(name.toStdString());
-        if (!fn || !spec) continue;
-        m_registry.regExpr(name, spec->ret, spec->minArgs, spec->maxArgs, *fn,
-                           {std::string(spec->argPattern), std::string(spec->maxArityPattern)});
-    }
 }
 
 emuera::extension::Runtime makeExtensionRuntime(const ExtensionContext& context)
@@ -462,8 +462,8 @@ emuera::extension::Call makeExtensionCall(const LogicalLine& line,
     call.source = line.raw;
     call.location = line.position.toString();
     call.arguments.reserve(line.arguments.size());
-    const bool imageLayer = call.name == QLatin1String("SETIMAGELAYER")
-                         || call.name == QLatin1String("SETIMAGELAYERL");
+    const bool imageLayer = call.head && call.head->base == QLatin1String("IMAGELAYER")
+                          && call.head->prefix == QLatin1String("SET");
     for (qsizetype i = 0; i < line.arguments.size(); ++i) {
         const Operand& operand = line.arguments.at(i);
         if (imageLayer && i == 7) {
@@ -488,6 +488,7 @@ emuera::extension::Call makeExtensionExpressionCall(
 {
     emuera::extension::Call call;
     call.name = name;
+    call.head = AstBuilder::extensionCompound(name);
     call.arguments.reserve(qMax(values.size(), nodes.size()));
     const int count = qMax(values.size(), nodes.size());
     for (int i = 0; i < count; ++i) {

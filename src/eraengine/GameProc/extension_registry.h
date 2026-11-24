@@ -121,9 +121,17 @@ public:
                  ExtensionArgPatterns patterns = {}, bool numericPromotion = false) {
         const QString upper = failFastChecked(name);
         if (upper.isEmpty()) return;
-        m_exprFunctions.insert(upper, std::move(fn));
-        m_ast.declareExpression(upper, ret, minArgs, maxArgs, patterns, numericPromotion);
+        storeExpression(upper, ret, minArgs, maxArgs, std::move(fn), patterns, numericPromotion);
         m_ast.declareStatement(upper);
+    }
+
+    bool regCompoundExpr(emuera::extension::CompoundHead head, OperandType ret,
+                         int minArgs, int maxArgs, ExprFn fn,
+                         ExtensionArgPatterns patterns = {}, bool numericPromotion = false) {
+        const QString name = failFastChecked(head.spelling());
+        if (!fn || name.isEmpty() || !m_ast.declareCompound(std::move(head))) return false;
+        storeExpression(name, ret, minArgs, maxArgs, std::move(fn), patterns, numericPromotion);
+        return true;
     }
 
     // ---- 查询（分派侧只读；查询侧零扩展名）------------------------------
@@ -152,6 +160,12 @@ public:
     [[nodiscard]] QStringList expressionNames() const { return m_exprFunctions.keys(); }
 
 private:
+    void storeExpression(const QString& upperName, OperandType ret, int minArgs, int maxArgs,
+                         ExprFn fn, const ExtensionArgPatterns& patterns, bool numericPromotion) {
+        m_exprFunctions.insert(upperName, std::move(fn));
+        m_ast.declareExpression(upperName, ret, minArgs, maxArgs, patterns, numericPromotion);
+    }
+
     // fail-fast + first-wins（Xorg：核心段保留 / opcode 已被占用 -> AddExtension 失败）。
     // 返回规范化大写名；被拒绝返回空串 —— 复杂度由本类承担，扩展侧无感知。
     [[nodiscard]] QString failFastChecked(const QString& name) const {

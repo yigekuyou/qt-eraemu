@@ -17,6 +17,7 @@ package "装配" {
     + regExpr(name, type, min, max, function)
     + regOpaque(name)
     + regCompound(head, function)
+    + regCompoundExpr(head, type, min, max, function)
     + findStatement(name)
     + findExpression(name)
   }

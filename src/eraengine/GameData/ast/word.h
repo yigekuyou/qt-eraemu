@@ -84,12 +84,13 @@ enum class InstructionSuffix : quint32 {
     // These suffixes occupy a single choice in the 32-bit layout.
     Method = 1 << 13, StringTarget = 1 << 14, Event = 1 << 15,
     Unicode = 1 << 16, Size = 1 << 17, List = 1 << 18, Sharp = 1 << 19,
-    ByName = 1 << 20, Volume = 1 << 21, Ex = 1 << 22,
+    ByName = 1 << 20, Volume = 1 << 21, Ex = 1 << 22, OneInput = 1 << 23,
 };
 inline constexpr char16_t instructionSizeSuffix[] = u"SIZE";
 
-enum class InputKind { Normal, One, Button, OneButton, Any, MouseKey, Timed, TimedOne };
-enum class WaitKind { Normal, AnyKey, Timed, Async };
+enum class InstructionAlignment { Default, Right, Left };
+enum class InputKind { Normal, Button, Any, MouseKey, Timed };
+enum class WaitKind { Key, Timed, Async };
 enum class TrainKind { Call, Do };
 enum class HtmlKind { Print, Island, IslandClear, TagSplit };
 enum class TooltipKind { Color, Delay, Duration, Font, FontSize, Custom, Format, Image };
@@ -148,12 +149,17 @@ struct InstructionToken {
         }
         return (suffixes & flag) != 0;
     }
+    [[nodiscard]] InstructionAlignment alignment() const {
+        if (has(InstructionSuffix::PadLeft)) return InstructionAlignment::Right;
+        if (has(InstructionSuffix::PadRight)) return InstructionAlignment::Left;
+        return InstructionAlignment::Default;
+    }
     bool isFormCallTarget() const { return keyword == InstructionKeyword::Func || has(InstructionSuffix::Form); }
 
 private:
     static constexpr unsigned independentBits = 13;
     static constexpr quint32 independentFlags = (1u << independentBits) - 1;
-    static_assert(std::countr_zero(static_cast<quint32>(InstructionSuffix::Ex)) - independentBits + 1 < 16);
+    static_assert(std::countr_zero(static_cast<quint32>(InstructionSuffix::OneInput)) - independentBits + 1 < 16);
     static constexpr unsigned suffixChoice(quint32 flag) {
         return std::countr_zero(flag) - independentBits + 1;
     }

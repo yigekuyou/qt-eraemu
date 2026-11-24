@@ -68,25 +68,13 @@ enum class RunnerInstruction : unsigned char {
     ARRAYSHIFT,
     ARRAYREMOVE,
     ARRAYSORT,
-    WAIT,
-    WAITANYKEY,
-    FORCEWAIT,
-    INPUT,
-    ONEINPUT,
-    INPUTS,
-    ONEINPUTS,
-    INPUTANY,
-    BINPUT,
-    BINPUTS,
-    ONEBINPUT,
-    ONEBINPUTS,
-    INPUTMOUSEKEY,
-    TINPUT,
-    TINPUTS,
-    TONEINPUT,
-    TONEINPUTS,
-    AWAIT,
-    TWAIT,
+    WaitForKey,
+    WaitForDuration,
+    ReadValue,
+    ReadAnyValue,
+    ReadButton,
+    ReadMouseKey,
+    ReadTimedValue,
     BEGIN,
     FORCE_BEGIN,
     LOADDATA,
@@ -190,29 +178,17 @@ inline constexpr auto kBareRunnerInstructions = std::to_array<BareRunnerEntry>({
     case Key::Return:
         if (form) return Op::RETURNFORM;
         return token.has(Suffix::Method) ? Op::RETURNF : Op::RETURN;
-    case Key::Input: {
-        const bool str = token.has(Suffix::String);
+    case Key::Input:
         switch (token.mode<InputKind>()) {
-        case InputKind::Normal: return str ? Op::INPUTS : Op::INPUT;
-        case InputKind::One: return str ? Op::ONEINPUTS : Op::ONEINPUT;
-        case InputKind::Button: return str ? Op::BINPUTS : Op::BINPUT;
-        case InputKind::OneButton: return str ? Op::ONEBINPUTS : Op::ONEBINPUT;
-        case InputKind::Any: return Op::INPUTANY;
-        case InputKind::MouseKey: return Op::INPUTMOUSEKEY;
-        case InputKind::Timed: return str ? Op::TINPUTS : Op::TINPUT;
-        case InputKind::TimedOne: return str ? Op::TONEINPUTS : Op::TONEINPUT;
+        case InputKind::Normal: return Op::ReadValue;
+        case InputKind::Button: return Op::ReadButton;
+        case InputKind::Any: return Op::ReadAnyValue;
+        case InputKind::MouseKey: return Op::ReadMouseKey;
+        case InputKind::Timed: return Op::ReadTimedValue;
         }
         break;
-    }
     case Key::Wait:
-        if (token.prefix == InstructionPrefix::Force) return Op::FORCEWAIT;
-        switch (token.mode<WaitKind>()) {
-        case WaitKind::Normal: return Op::WAIT;
-        case WaitKind::AnyKey: return Op::WAITANYKEY;
-        case WaitKind::Timed: return Op::TWAIT;
-        case WaitKind::Async: return Op::AWAIT;
-        }
-        break;
+        return token.mode<WaitKind>() == WaitKind::Key ? Op::WaitForKey : Op::WaitForDuration;
     case Key::Begin: return token.prefix == InstructionPrefix::Force ? Op::FORCE_BEGIN : Op::BEGIN;
     case Key::Quit:
         if (token.mode<QuitKind>() == QuitKind::Restart)

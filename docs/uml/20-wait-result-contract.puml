@@ -9,7 +9,11 @@ participant ConsoleBackend as C
 participant EraEngine as E
 
 == 取值输入 ==
-R -> M : INPUT / INPUTS / ONEINPUT(S)\nTINPUT(S) / TONEINPUT(S) / BINPUT(S) / INPUTANY
+note over R,C
+  The instruction token identifies the input mode and ONE/S/NF.
+  The console classifies the request once using the same spelling table.
+end note
+R -> M : INPUT(S) / ONEINPUT(S) / BINPUT(S) / ONEBINPUT(S)\nTINPUT(S) / TONEINPUT(S) / INPUTANY
 M -> M : helper sets wait/results/timer; no UI publication
 R -> E : after suspension: inputRequested(kind, defaultValue)
 E -> C : notifyInputRequested(...)

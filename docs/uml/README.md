@@ -105,4 +105,15 @@ exit "$failed"
 
 存读档词头用 `SAVE` 和 `LOAD` 搭配 `DATA`、`GAME`、`GLOBAL`、`VAR` 或 `CHARA`。`SAVENOS` 独立登记。参数形态按完整 token 查表，比如 `SAVE` + `DATA` 与 `LOAD` + `DATA` 各有自己的规则。`LOADGLOBAL` 和 `RESETGLOBAL` 分别登记，当前均为无参。`ARRAY` 只接受列出的基词与后缀，`ARRAYMSORTEX` 在扩展安装后启用，继续走函数调用。
 
-`EMUERA_INSTRUCTION_TOKEN_BITS` 默认是 `64`，也支持 `-DEMUERA_INSTRUCTION_TOKEN_BITS=32`。两种构建识别相同的词头。32 位布局把互斥的后缀存放在同一个选择字段中。此选项会改变 C++ `LogicalLine` 的布局，链接 `eraengine` 的目标应使用相同配置。
+`EMUERA_INSTRUCTION_TOKEN_BITS` 默认是 `64`，也支持 `-DEMUERA_INSTRUCTION_TOKEN_BITS=32`。同一选项决定 AST 中词头、前缀、后缀和变体的打包布局。32 位布局把互斥的修饰项存放在同一个选择字段中，仍能同时保存 `TONEINPUTSNF` 的 `ONE`、`S` 和 `NF`。两种构建识别相同的词头。此选项会改变 C++ `LogicalLine` 的布局，链接 `eraengine` 的目标应使用相同配置。
+
+| 词缀 | 共享规则 |
+| --- | --- |
+| `INPUT` 的 `ONE`、`S`、`NF` | 分别表示单字符输入、字符串结果、不强制聚焦。普通、按钮、限时输入各共用一个执行入口。`NF` 用于已登记的限时输入拼写。 |
+| `WAIT`、`WAITANYKEY`、`FORCEWAIT` | 共用按键等待入口，`FORCE` 清除跳过状态后继续等待。`AWAIT` 和 `TWAIT` 共用计时入口，是否接受提前结束由 `TWAIT` 的第二参决定。 |
+| `PRINT`、`PRINTBUTTON`、`HTML_PRINT` 的 `C` / `LC` | 共用对齐规则，`C` 表示右对齐，`LC` 表示左对齐。普通打印和按钮按列宽补齐，HTML 在自身布局中对齐。 |
+| `L`、`W`、`N` | 在 `PRINT` 族分别为换行、换行后等待、保留当前行并等待。`SETIMAGELAYERL` 的 `L` 表示锚定当前行。 |
+
+扩展通过 `CompoundHead{base, prefix, suffix}` 登记明确的拼写。`registerCompoundExpression` 让命令式和式中调用共用签名与实现，回调可从 `Call.head` 读出登记的词段。动态扩展的词段保存在扩展目录，AST 仍使用同一 CMake 选项选定的词头布局。`MAP_`、`XML_`、`DT_`、`ENUM`、`AUDIO_`、`HTML_`、`SPRITE`、`BIT` 等词族按各自的对象和实参签名登记。`GET`、`EXIST`、`CLEAR`、`SET`、`TO` 和 `FROM` 的含义取决于登记的词族。`EVAL`、`EVALF`、`EVALS` 共用求值流程，`MATCHALL`、`MATCHALLEX` 共用搜索流程。
+
+扩展 `Registrar` 的 C++ API 版本为 6。使用旧版头文件构建的扩展需要重新编译。

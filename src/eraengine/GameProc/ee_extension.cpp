@@ -201,7 +201,7 @@ void registerEeAudio(emuera::extension::Registrar& registrar,
             return true;
         });
 
-    registrar.registerExpression(QStringLiteral("EXISTSOUND"), emuera::extension::ValueType::Int, 1, 1,
+    registrar.registerCompoundExpression({"SOUND", "EXIST", {}}, emuera::extension::ValueType::Int, 1, 1,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             const QVariant value = publicArgument(call, runtime, 0);
             const QString source = value.toString();
@@ -226,7 +226,7 @@ void registerEeAudio(emuera::extension::Registrar& registrar,
 // ---------------------------------------------------------------------------
 static void registerEeExpressionFunctions(emuera::extension::Registrar& registrar)
 {
-    registrar.registerExpression(QStringLiteral("EXISTFUNCTION"), emuera::extension::ValueType::Int, 1, 2,
+    registrar.registerCompoundExpression({"FUNCTION", "EXIST", ""}, emuera::extension::ValueType::Int, 1, 2,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             const QString name = publicArgument(call, runtime, 0).toString();
             const bool insensitive = call.arguments.size() >= 2
@@ -235,23 +235,23 @@ static void registerEeExpressionFunctions(emuera::extension::Registrar& registra
             out = QVariant::fromValue<qint64>(kind);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("GETDOINGFUNCTION"), emuera::extension::ValueType::Str, 0, 0,
+    registrar.registerCompoundExpression({"DOINGFUNCTION", "GET", ""}, emuera::extension::ValueType::Str, 0, 0,
         [](const emuera::extension::Call&, emuera::extension::Runtime& runtime, QVariant& out) {
             out = runtime.currentFunction ? runtime.currentFunction() : QString();
             return true;
         });
-    registrar.registerExpression(QStringLiteral("GETDISPLAYLINE"), emuera::extension::ValueType::Str, 1, 1,
+    registrar.registerCompoundExpression({"DISPLAYLINE", "GET", ""}, emuera::extension::ValueType::Str, 1, 1,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             const int line = static_cast<int>(publicArgument(call, runtime, 0).toLongLong());
             out = runtime.displayLine ? runtime.displayLine(line) : QString();
             return true;
         });
-    registrar.registerExpression(QStringLiteral("GETMEMORYUSAGE"), emuera::extension::ValueType::Int, 0, 0,
+    registrar.registerCompoundExpression({"MEMORYUSAGE", "GET", ""}, emuera::extension::ValueType::Int, 0, 0,
         [](const emuera::extension::Call&, emuera::extension::Runtime&, QVariant& out) {
             out = QVariant::fromValue<qint64>(eeCurrentMemoryUsage());
             return true;
         });
-    registrar.registerExpression(QStringLiteral("CLEARMEMORY"), emuera::extension::ValueType::Int, 0, 0,
+    registrar.registerCompoundExpression({"MEMORY", "CLEAR", {}}, emuera::extension::ValueType::Int, 0, 0,
         [](const emuera::extension::Call&, emuera::extension::Runtime&, QVariant& out) {
             const qint64 before = eeCurrentMemoryUsage();
             eeTrimHeap();
@@ -259,12 +259,12 @@ static void registerEeExpressionFunctions(emuera::extension::Registrar& registra
             out = QVariant::fromValue<qint64>(qMax<qint64>(0, before - after));
             return true;
         });
-    registrar.registerExpression(QStringLiteral("GETTEXTBOX"), emuera::extension::ValueType::Str, 0, 0,
+    registrar.registerCompoundExpression({"TEXTBOX", "GET", ""}, emuera::extension::ValueType::Str, 0, 0,
         [](const emuera::extension::Call&, emuera::extension::Runtime& runtime, QVariant& out) {
             out = runtime.textBox ? runtime.textBox() : QString();
             return true;
         });
-    registrar.registerExpression(QStringLiteral("SETTEXTBOX"), emuera::extension::ValueType::Int, 1, 1,
+    registrar.registerCompoundExpression({"TEXTBOX", "SET", {}}, emuera::extension::ValueType::Int, 1, 1,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             if (runtime.setTextBox) runtime.setTextBox(publicArgument(call, runtime, 0).toString());
             out = QVariant::fromValue<qint64>(1);

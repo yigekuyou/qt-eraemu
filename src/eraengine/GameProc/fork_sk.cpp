@@ -175,50 +175,33 @@ void registerDynamicEvaluation(emuera::extension::Registrar& registrar)
             out = integer(runtime.variadicArgumentCount ? runtime.variadicArgumentCount() : 0);
             return true;
         });
-    registrar.registerExpression(emuera::extension::typedSpelling(QStringLiteral("EVAL"), ValueType::Int), ValueType::Int, 1, 2,
-        [](const Call& call, Runtime& runtime, QVariant& out) {
-            const qint64 fallback = argumentCount(call) > 1 ? intArgument(call, 1) : 0;
-            if (!runtime.evaluateExpression) { out = integer(fallback); return true; }
-            QString error;
-            const QVariant value = runtime.evaluateExpression(stringArgument(call, 0), error);
-            if (!error.isEmpty() || !value.isValid() || value.typeId() == QMetaType::QString) {
-                out = integer(fallback);
+    for (const ValueType type : {ValueType::Int, ValueType::Float, ValueType::Str}) {
+        const QChar suffix = emuera::extension::typeSuffix(type);
+        registrar.registerCompoundExpression({"EVAL", {}, suffix.isNull() ? QString() : QString(suffix)},
+            type, 1, 2, [type](const Call& call, Runtime& runtime, QVariant& out) {
+                const bool hasFallback = argumentCount(call) > 1;
+                switch (type) {
+                case ValueType::Int: out = integer(hasFallback ? intArgument(call, 1) : 0); break;
+                case ValueType::Float: out = hasFallback ? argumentAt(call, 1).value.toDouble() : 0.0; break;
+                case ValueType::Str: out = hasFallback ? stringArgument(call, 1) : QString(); break;
+                case ValueType::Unknown: return false;
+                }
+                if (!runtime.evaluateExpression) return true;
+                QString error;
+                const QVariant value = runtime.evaluateExpression(stringArgument(call, 0), error);
+                if (!error.isEmpty() || !value.isValid()) return true;
+                const bool isString = value.typeId() == QMetaType::QString;
+                if (type == ValueType::Str && isString) out = value.toString();
+                else if (type == ValueType::Int && !isString) out = integer(value.toLongLong());
+                else if (type == ValueType::Float && !isString) out = value.toDouble();
                 return true;
-            }
-            out = integer(value.toLongLong());
-            return true;
-        });
-    registrar.registerExpression(emuera::extension::typedSpelling(QStringLiteral("EVAL"), ValueType::Float), ValueType::Float, 1, 2,
-        [](const Call& call, Runtime& runtime, QVariant& out) {
-            const double fallback = argumentCount(call) > 1 ? argumentAt(call, 1).value.toDouble() : 0.0;
-            if (!runtime.evaluateExpression) { out = QVariant(fallback); return true; }
-            QString error;
-            const QVariant value = runtime.evaluateExpression(stringArgument(call, 0), error);
-            if (!error.isEmpty() || !value.isValid() || value.typeId() == QMetaType::QString) {
-                out = QVariant(fallback);
-                return true;
-            }
-            out = QVariant(value.toDouble());
-            return true;
-        });
-    registrar.registerExpression(emuera::extension::typedSpelling(QStringLiteral("EVAL"), ValueType::Str), ValueType::Str, 1, 2,
-        [](const Call& call, Runtime& runtime, QVariant& out) {
-            const QString fallback = argumentCount(call) > 1 ? stringArgument(call, 1) : QString();
-            if (!runtime.evaluateExpression) { out = fallback; return true; }
-            QString error;
-            const QVariant value = runtime.evaluateExpression(stringArgument(call, 0), error);
-            if (!error.isEmpty() || !value.isValid() || value.typeId() != QMetaType::QString) {
-                out = fallback;
-                return true;
-            }
-            out = value.toString();
-            return true;
-        });
+            });
+    }
 }
 
 void registerVariableFunctions(emuera::extension::Registrar& registrar)
 {
-    registrar.registerExpression(emuera::extension::typedSpelling(QStringLiteral("GETVAR"), ValueType::Float), ValueType::Float, 1, 1,
+    registrar.registerCompoundExpression({"VAR", "GET", "F"}, ValueType::Float, 1, 1,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString name = stringArgument(call, 0);
             if (runtime.isFloatVariable && !runtime.isFloatVariable(name))
@@ -233,8 +216,8 @@ void registerVariableFunctions(emuera::extension::Registrar& registrar)
 
 void registerMatchAll(emuera::extension::Registrar& registrar)
 {
-    const auto registerSearch = [&registrar](const QString& name, bool named) {
-        registrar.registerExpression(name, ValueType::Int, 2, 5,
+    const auto registerSearch = [&registrar](const QString& suffix, bool named) {
+        registrar.registerCompoundExpression({"MATCH", {}, suffix}, ValueType::Int, 2, 5,
             [named](const Call& call, Runtime& runtime, QVariant& out) {
                 const QString arrayName = named ? stringArgument(call, 0)
                                                 : argumentAt(call, 0).referenceName;
@@ -270,8 +253,8 @@ void registerMatchAll(emuera::extension::Registrar& registrar)
             }, named ? emuera::extension::ArgumentShape{"sa", "saiiw"}
                     : emuera::extension::ArgumentShape{"va", "vaiiw"});
     };
-    registerSearch(QStringLiteral("MATCHALL"), false);
-    registerSearch(QStringLiteral("MATCHALLEX"), true);
+    registerSearch(QStringLiteral("ALL"), false);
+    registerSearch(QStringLiteral("ALLEX"), true);
 }
 
 void registerMath(emuera::extension::Registrar& registrar)
@@ -299,14 +282,14 @@ void registerMath(emuera::extension::Registrar& registrar)
     unary(QStringLiteral("CEIL"), std::ceil);
     unary(QStringLiteral("ROUND"), [](double value) { return std::round(value); });
 
-    registrar.registerExpression(QStringLiteral("TOFLOAT"), ValueType::Float, 1, 1,
+    registrar.registerCompoundExpression({"FLOAT", "TO", {}}, ValueType::Float, 1, 1,
         [](const Call& call, Runtime&, QVariant& out) {
             bool ok = false;
             const double value = stringArgument(call, 0).toDouble(&ok);
             out = ok ? QVariant(value) : QVariant(0.0);
             return true;
         });
-    registrar.registerExpression(emuera::extension::typedSpelling(QStringLiteral("TOSTR"), ValueType::Float), ValueType::Str, 1, 2,
+    registrar.registerCompoundExpression({"STR", "TO", "F"}, ValueType::Str, 1, 2,
         [](const Call& call, Runtime&, QVariant& out) {
             out = formatFloat(argumentAt(call, 0).value.toDouble(),
                               argumentCount(call) == 2 ? stringArgument(call, 1) : QString());
@@ -350,7 +333,7 @@ void registerMath(emuera::extension::Registrar& registrar)
 
 void registerMapSk(emuera::extension::Registrar& registrar)
 {
-    registrar.registerExpression(QStringLiteral("MAP_MERGE"), ValueType::Int, 2, 2,
+    registrar.registerCompoundExpression({"MERGE", "MAP_", ""}, ValueType::Int, 2, 2,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString dest = stringArgument(call, 0);
             const QString source = stringArgument(call, 1);
@@ -362,7 +345,7 @@ void registerMapSk(emuera::extension::Registrar& registrar)
             out = integer(1);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("MAP_FINDKEY"), ValueType::Str, 3, 3,
+    registrar.registerCompoundExpression({"FINDKEY", "MAP_", ""}, ValueType::Str, 3, 3,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString map = stringArgument(call, 0);
             const auto mode = mapMatchMode(stringArgument(call, 2), false);
@@ -379,7 +362,7 @@ void registerMapSk(emuera::extension::Registrar& registrar)
             out = hits.join(QLatin1Char(','));
             return true;
         });
-    registrar.registerExpression(QStringLiteral("MAP_REMOVEIF"), ValueType::Int, 3, 3,
+    registrar.registerCompoundExpression({"REMOVEIF", "MAP_", ""}, ValueType::Int, 3, 3,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString map = stringArgument(call, 0);
             const auto mode = mapMatchMode(stringArgument(call, 2), true);
@@ -397,7 +380,7 @@ void registerMapSk(emuera::extension::Registrar& registrar)
             out = integer(remove.size());
             return true;
         });
-    registrar.registerExpression(QStringLiteral("MAP_TOSTRING"), ValueType::Str, 1, 3,
+    registrar.registerCompoundExpression({"TO", "MAP_", "STRING"}, ValueType::Str, 1, 3,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString map = stringArgument(call, 0);
             const QString sep = argumentCount(call) > 1 ? stringArgument(call, 1) : QStringLiteral(",");
@@ -408,7 +391,7 @@ void registerMapSk(emuera::extension::Registrar& registrar)
             out = entries.join(sep);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("MAP_FROMSTRING"), ValueType::Int, 2, 4,
+    registrar.registerCompoundExpression({"FROM", "MAP_", "STRING"}, ValueType::Int, 2, 4,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString map = stringArgument(call, 0);
             if (!runtime.map.exists || !runtime.map.exists(map)) { out = integer(0); return true; }
@@ -430,7 +413,7 @@ void registerMapSk(emuera::extension::Registrar& registrar)
             for (const QString& key : runtime.map.keys(map)) result.append(runtime.map.get(map, key));
         return result;
     };
-    registrar.registerExpression(QStringLiteral("MAP_VALUES"), ValueType::Str, 1, 3,
+    registrar.registerCompoundExpression({"VALUES", "MAP_", ""}, ValueType::Str, 1, 3,
         [values](const Call& call, Runtime& runtime, QVariant& out) {
             const QStringList items = values(stringArgument(call, 0), runtime);
             if (argumentCount(call) == 1) { out = items.join(QLatin1Char(',')); return true; }
@@ -458,7 +441,7 @@ qint64 layerInteger(const Call& call, int index, qint64 fallback = 0)
 void registerImageLayers(emuera::extension::Registrar& registrar)
 {
     for (const bool lineRelative : {false, true}) {
-        registrar.registerStatement(lineRelative ? QStringLiteral("SETIMAGELAYERL") : QStringLiteral("SETIMAGELAYER"),
+        registrar.registerCompoundStatement({"IMAGELAYER", "SET", lineRelative ? QStringLiteral("L") : QString()},
             [lineRelative](const Call& call, Runtime& runtime) {
                 if (call.arguments.size() < 2 || call.arguments.size() > (lineRelative ? 8 : 9)
                     || call.arguments[0].value.typeId() != QMetaType::QString || call.arguments[1].omitted)
@@ -478,25 +461,25 @@ void registerImageLayers(emuera::extension::Registrar& registrar)
                 return true;
             });
     }
-    registrar.registerStatement(QStringLiteral("CLEARIMAGELAYER"),
+    registrar.registerCompoundStatement({"IMAGELAYER", "CLEAR", {}},
         [](const Call& call, Runtime& runtime) {
             if (call.arguments.size() != 1 || call.arguments[0].omitted)
                 throw std::runtime_error("CLEARIMAGELAYER requires one depth");
             if (runtime.rendering.clearImageLayers) runtime.rendering.clearImageLayers(layerInteger(call, 0));
             return true;
         });
-    registrar.registerStatement(QStringLiteral("CLEARIMAGELAYER_ALL"),
+    registrar.registerCompoundStatement({"IMAGELAYER", "CLEAR", "_ALL"},
         [](const Call& call, Runtime& runtime) {
             if (!call.arguments.isEmpty()) throw std::runtime_error("CLEARIMAGELAYER_ALL takes no arguments");
             if (runtime.rendering.clearImageLayers) runtime.rendering.clearImageLayers(std::nullopt);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("EXISTSIMAGELAYER"), ValueType::Int, 1, 1,
+    registrar.registerCompoundExpression({"IMAGELAYER", "EXISTS", ""}, ValueType::Int, 1, 1,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             out = integer(runtime.rendering.hasImageLayer && runtime.rendering.hasImageLayer(intArgument(call, 0)));
             return true;
         }, {"i", {}});
-    registrar.registerExpression(QStringLiteral("GETLINEY"), ValueType::Int, 1, 1,
+    registrar.registerCompoundExpression({"LINE", "GET", "Y"}, ValueType::Int, 1, 1,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const qint64 line = intArgument(call, 0);
             if (line < 0) throw std::runtime_error("GETLINEY line number cannot be negative");
@@ -657,7 +640,7 @@ void registerRendering(emuera::extension::Registrar& registrar)
 
 void registerBitArray(emuera::extension::Registrar& registrar)
 {
-    registrar.registerExpression(QStringLiteral("BITGET"), ValueType::Int, 2, 2,
+    registrar.registerCompoundExpression({"GET", "BIT", ""}, ValueType::Int, 2, 2,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString name = argumentAt(call, 0).referenceName;
             const qint64 bit = intArgument(call, 1);
@@ -667,7 +650,7 @@ void registerBitArray(emuera::extension::Registrar& registrar)
             out = integer((static_cast<quint64>(word) >> (bit % 64)) & 1U);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("BITSET"), ValueType::Int, 2, 4,
+    registrar.registerCompoundExpression({"SET", "BIT", ""}, ValueType::Int, 2, 4,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString name = argumentAt(call, 0).referenceName;
             const qint64 first = intArgument(call, 1);
@@ -685,7 +668,7 @@ void registerBitArray(emuera::extension::Registrar& registrar)
             out = integer(1);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("BITTOGGLE"), ValueType::Int, 2, 2,
+    registrar.registerCompoundExpression({"TOGGLE", "BIT", ""}, ValueType::Int, 2, 2,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString name = argumentAt(call, 0).referenceName;
             const qint64 bit = intArgument(call, 1);
@@ -698,7 +681,7 @@ void registerBitArray(emuera::extension::Registrar& registrar)
             out = integer(1);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("BITINDEXOFFIRST"), ValueType::Int, 1, 2,
+    registrar.registerCompoundExpression({"INDEXOFFIRST", "BIT", ""}, ValueType::Int, 1, 2,
         [](const Call& call, Runtime& runtime, QVariant& out) {
             const QString name = argumentAt(call, 0).referenceName;
             const qint64 wanted = argumentCount(call) > 1 ? intArgument(call, 1) : 1;

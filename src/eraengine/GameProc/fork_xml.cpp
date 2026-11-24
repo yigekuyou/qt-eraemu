@@ -691,23 +691,23 @@ QString toString(const VariableStorage& owner, const QString& id)
 void registerBasicXmlExtensions(emuera::extension::Registrar& registrar)
 {
     using emuera::extension::ValueType;
-    registrar.registerExpression(QStringLiteral("XML_DOCUMENT"), ValueType::Int, 2, 2,
+    registrar.registerCompoundExpression({"DOCUMENT", "XML_", ""}, ValueType::Int, 2, 2,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             const auto& a = call.arguments;
             out = QVariant::fromValue<qint64>(runtime.xml.document && runtime.xml.document(a.at(0).value.toString(), a.at(1).value.toString()) ? 1 : 0);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("XML_EXIST"), ValueType::Int, 1, 1,
+    registrar.registerCompoundExpression({"EXIST", "XML_", ""}, ValueType::Int, 1, 1,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             out = QVariant::fromValue<qint64>(runtime.xml.exists && runtime.xml.exists(call.arguments.at(0).value.toString()) ? 1 : 0);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("XML_RELEASE"), ValueType::Int, 1, 1,
+    registrar.registerCompoundExpression({"RELEASE", "XML_", ""}, ValueType::Int, 1, 1,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             out = QVariant::fromValue<qint64>(runtime.xml.release && runtime.xml.release(call.arguments.at(0).value.toString()) ? 1 : 0);
             return true;
         });
-    registrar.registerExpression(QStringLiteral("XML_TOSTR"), ValueType::Str, 1, 1,
+    registrar.registerCompoundExpression({"TO", "XML_", "STR"}, ValueType::Str, 1, 1,
         [](const emuera::extension::Call& call, emuera::extension::Runtime& runtime, QVariant& out) {
             out = runtime.xml.toString ? runtime.xml.toString(call.arguments.at(0).value.toString()) : QString();
             return true;
@@ -720,40 +720,6 @@ void registerBasicXmlExtensions(emuera::extension::Registrar& registrar)
 void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
 {
     const ExtensionContext& ctx = context;
-    // XML_DOCUMENT / XML_EXIST / XML_RELEASE（Creator.Method.cs:739）
-    ext.regExpr(QStringLiteral("XML_DOCUMENT"), OperandType::Int, 2, 2,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            const QString id = stringText(a.value(0));
-            auto& store = ctx.storage->forkDocuments().objects;
-            if (store.contains(id)) { out = QVariant::fromValue<qint64>(0); return true; }
-            bool ok = false;
-            XNodePtr doc = parseXml(stringText(a.value(1)), ok);
-            if (!ok) { out = QVariant::fromValue<qint64>(0); return true; }   // C# 抛 CodeEE；容错记 0
-            store.insert(id, doc);
-            out = QVariant::fromValue<qint64>(1);
-            return true;
-        });
-
-    ext.regExpr(QStringLiteral("XML_EXIST"), OperandType::Int, 1, 1,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            out = QVariant::fromValue<qint64>(ctx.storage->forkDocuments().objects.contains(stringText(a.value(0))) ? 1 : 0);
-            return true;
-        });
-
-    ext.regExpr(QStringLiteral("XML_RELEASE"), OperandType::Int, 1, 1,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            out = QVariant::fromValue<qint64>(ctx.storage->forkDocuments().objects.remove(stringText(a.value(0))) > 0 ? 1 : 0);
-            return true;
-        });
-
-    ext.regExpr(QStringLiteral("XML_TOSTR"), OperandType::Str, 1, 1,
-        [&ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>&, QVariant& out) {
-            auto& store = ctx.storage->forkDocuments().objects;
-            const QString id = stringText(a.value(0));
-            out = store.contains(id) ? serialize(store.value(id)) : QString();
-            return true;
-        });
-
     // XML_GET / XML_GET_BYNAME: argument 3 is an output array or a nonzero RESULTS flag.
     auto xmlGet = [&ctx](bool byName) {
         return [&ctx, byName](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes,
@@ -788,8 +754,8 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
             return true;
         };
     };
-    ext.regExpr(QStringLiteral("XML_GET"), OperandType::Int, 2, 4, xmlGet(false));
-    ext.regExpr(QStringLiteral("XML_GET_BYNAME"), OperandType::Int, 2, 4, xmlGet(true));
+    ext.regCompoundExpr({"GET", "XML_", ""}, OperandType::Int, 2, 4, xmlGet(false));
+    ext.regCompoundExpr({"GET", "XML_", "_BYNAME"}, OperandType::Int, 2, 4, xmlGet(true));
 
     // XML_SET / XML_SET_BYNAME（Creator.Method.cs:791）
     auto xmlSet = [](bool byName) {
@@ -820,13 +786,13 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     };
     {
         auto f = xmlSet(false);
-        ext.regExpr(QStringLiteral("XML_SET"), OperandType::Int, 3, 5,
+        ext.regCompoundExpr({"SET", "XML_", ""}, OperandType::Int, 3, 5,
             [f, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
                 f(a, nodes, out, &ctx);
                 return true;
             });
         auto g = xmlSet(true);
-        ext.regExpr(QStringLiteral("XML_SET_BYNAME"), OperandType::Int, 3, 5,
+        ext.regCompoundExpr({"SET", "XML_", "_BYNAME"}, OperandType::Int, 3, 5,
             [g, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
                 g(a, nodes, out, &ctx);
                 return true;
@@ -886,19 +852,19 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     };
     {
         auto f = xmlAddNode(false, false);
-        ext.regExpr(QStringLiteral("XML_ADDNODE"), OperandType::Int, 3, 5,
+        ext.regCompoundExpr({"ADDNODE", "XML_", ""}, OperandType::Int, 3, 5,
             [f, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
                 f(a, nodes, out, &ctx); return true; });
         auto g = xmlAddNode(true, false);
-        ext.regExpr(QStringLiteral("XML_ADDNODE_BYNAME"), OperandType::Int, 3, 5,
+        ext.regCompoundExpr({"ADDNODE", "XML_", "_BYNAME"}, OperandType::Int, 3, 5,
             [g, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
                 g(a, nodes, out, &ctx); return true; });
         auto h = xmlAddNode(false, true);
-        ext.regExpr(QStringLiteral("XML_ADDATTRIBUTE"), OperandType::Int, 3, 6,
+        ext.regCompoundExpr({"ADDATTRIBUTE", "XML_", ""}, OperandType::Int, 3, 6,
             [h, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
                 h(a, nodes, out, &ctx); return true; });
         auto i = xmlAddNode(true, true);
-        ext.regExpr(QStringLiteral("XML_ADDATTRIBUTE_BYNAME"), OperandType::Int, 3, 6,
+        ext.regCompoundExpr({"ADDATTRIBUTE", "XML_", "_BYNAME"}, OperandType::Int, 3, 6,
             [i, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
                 i(a, nodes, out, &ctx); return true; });
     }
@@ -933,19 +899,19 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     };
     {
         auto f = xmlRemoveNode(false, false);
-        ext.regExpr(QStringLiteral("XML_REMOVENODE"), OperandType::Int, 2, 4,
+        ext.regCompoundExpr({"REMOVENODE", "XML_", ""}, OperandType::Int, 2, 4,
             [f, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
                 f(a, nodes, out, &ctx); return true; });
         auto g = xmlRemoveNode(true, false);
-        ext.regExpr(QStringLiteral("XML_REMOVENODE_BYNAME"), OperandType::Int, 2, 4,
+        ext.regCompoundExpr({"REMOVENODE", "XML_", "_BYNAME"}, OperandType::Int, 2, 4,
             [g, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
                 g(a, nodes, out, &ctx); return true; });
         auto h = xmlRemoveNode(false, true);
-        ext.regExpr(QStringLiteral("XML_REMOVEATTRIBUTE"), OperandType::Int, 2, 4,
+        ext.regCompoundExpr({"REMOVEATTRIBUTE", "XML_", ""}, OperandType::Int, 2, 4,
             [h, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
                 h(a, nodes, out, &ctx); return true; });
         auto i = xmlRemoveNode(true, true);
-        ext.regExpr(QStringLiteral("XML_REMOVEATTRIBUTE_BYNAME"), OperandType::Int, 2, 4,
+        ext.regCompoundExpr({"REMOVEATTRIBUTE", "XML_", "_BYNAME"}, OperandType::Int, 2, 4,
             [i, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
                 i(a, nodes, out, &ctx); return true; });
     }
@@ -1007,11 +973,11 @@ void registerXmlExtensions(ExtensionRegistry& ext, ExtensionContext& context)
     };
     {
         auto f = xmlReplace(false);
-        ext.regExpr(QStringLiteral("XML_REPLACE"), OperandType::Int, 2, 4,
+        ext.regCompoundExpr({"REPLACE", "XML_", ""}, OperandType::Int, 2, 4,
             [f, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
                 f(a, nodes, out, &ctx); return true; });
         auto g = xmlReplace(true);
-        ext.regExpr(QStringLiteral("XML_REPLACE_BYNAME"), OperandType::Int, 3, 4,
+        ext.regCompoundExpr({"REPLACE", "XML_", "_BYNAME"}, OperandType::Int, 3, 4,
             [g, &ctx](const QList<QVariant>& a, const QList<const ExpressionNode*>& nodes, QVariant& out) {
                 g(a, nodes, out, &ctx); return true; });
     }

@@ -50,14 +50,6 @@ QVariant evaluateLoadedOperand(ExpressionEvaluator& evaluator, const Operand& op
     if (!value.isValid()) throw std::runtime_error("Invalid operand expression");
     return value;
 }
-// 逗号形态的限时输入指令（`TINPUT 300,1234,0,""`）里，AstBuilder 会把**分隔用的
-// 逗号本身**也放进操作数列表：
-//     [300] [,] [1234] [,] [0] [,] [""]     （7 个操作数）
-// 于是按位置取参会整体错位 —— 缺省值读到的其实是 `,`（表达式求值失败 -> 保持 0），
-// 超时就交付 0 / 空串，而不是脚本写的 1234 / "abc"。
-// 实测（最小脚本 `TINPUT 300,1234,0,""`）：修复前 RESULT=0，应为 1234。
-// C# 没有这个问题：TINPUT 的参数是 SpTInputsArgument 的具名字段 Time/Def/Disp/Timeout。
-// 按位置读取时丢弃分隔符，同时为连续逗号保留省略位；引号里的逗号是值。
 qint64 advanceLoopValue(qint64 value, qint64 step) {
     if (step > 0 && value > std::numeric_limits<qint64>::max() - step)
         return std::numeric_limits<qint64>::max();
@@ -72,28 +64,38 @@ qint64 advanceLoopValue(qint64 value, qint64 step) {
     return value + step;
 }
 
+// Keep positional omissions, and unwrap a call only when it is the command
+// itself. An expression such as MAX(1, 2) is one argument, not the envelope.
 QList<Operand> inputArgs(const LogicalLine& line) {
     QList<Operand> out;
+    if (line.arguments.size() == 1 && line.arguments.first().ast
+        && line.arguments.first().ast->kind() == NodeKind::Function) {
+        const auto& call = static_cast<const FunctionNode&>(*line.arguments.first().ast);
+        if (call.name() == line.functionName) {
+            for (const auto& ast : call.arguments()) {
+                Operand field;
+                field.ast = ast;
+                field.omitted = !ast;
+                out.append(std::move(field));
+            }
+            return out;
+        }
+    }
     bool fieldHasValue = false;
-    for (const Operand& o : line.arguments) {
-        if (!o.isString && o.raw == QLatin1String(",")) {
+    for (const Operand& operand : line.arguments) {
+        if (!operand.isString && operand.raw == QLatin1String(",")) {
             if (!fieldHasValue) {
                 Operand omitted;
                 omitted.omitted = true;
-                out.append(omitted);
+                out.append(std::move(omitted));
             }
             fieldHasValue = false;
             continue;
         }
-        out.append(o);
+        out.append(operand);
         fieldHasValue = true;
     }
     return out;
-}
-
-bool isTimedCall(const Operand& operand, const QString& name) {
-    return operand.ast && operand.ast->kind() == NodeKind::Function
-        && static_cast<const FunctionNode&>(*operand.ast).name() == name;
 }
 
 // 「这个形参的缺省值是字符串」的唯一判据（两条绑定路径共用同一句）。
@@ -402,7 +404,7 @@ ScriptRunner::DiagnosticRestriction ScriptRunner::diagnosticExecutionRestriction
         return {QStringLiteral("Command replaces live runtime storage or bindings")};
     const auto op = line.runnerInstruction;
     if ((op >= RunnerInstruction::QUIT && op <= RunnerInstruction::FORCE_QUIT_AND_RESTART)
-        || (op >= RunnerInstruction::WAIT && op <= RunnerInstruction::PrintData))
+        || (op >= RunnerInstruction::WaitForKey && op <= RunnerInstruction::PrintData))
         return {QStringLiteral("Diagnostic method cannot wait or replace execution: ") + line.functionName};
     return {};
 }
@@ -913,40 +915,6 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     }
 
     const QString& name = line.functionName;
-
-    // fork SpTInputsArgument.Mouse is the fifth comma field and enables mouse
-    // input only for 1. Do not compact fields: DisplayTime/TimeUpMes may be empty.
-    // Each request owns a fresh flag, including requests reached by synchronous resume.
-    const auto readTimedMouseInput = [&]() -> bool {
-        m_waitMouseInput = false;
-        qint64 mouse = 0;
-        if (!line.arguments.isEmpty() && isTimedCall(line.arguments.first(), name)) {
-            const auto& fn = static_cast<const FunctionNode&>(*line.arguments.first().ast);
-            if (fn.arguments().size() > 4 && fn.arguments().at(4)
-                && !evalInt(fn.arguments().at(4), QString(), mouse))
-                return false;
-        } else {
-            const auto args = inputArgs(line);
-            if (args.size() > 4 && !args.at(4).omitted
-                && !evalInt(args.at(4).ast, args.at(4).raw, mouse)) return false;
-        }
-        m_waitMouseInput = mouse == 1;
-        return true;
-    };
-
-    const auto timedInputMessage = [&]() -> QString {
-        const auto args = inputArgs(line);
-        if (!args.isEmpty() && isTimedCall(args.first(), name)) {
-            const auto& fn = static_cast<const FunctionNode&>(*args.first().ast);
-            if (fn.arguments().size() > 3 && fn.arguments().at(3))
-                return stringText(getEvaluator().evaluate(*fn.arguments().at(3), m_storage,
-                                                          baseData(), m_currentScopeId));
-        } else if (args.size() > 3 && !args.at(3).omitted) {
-            return stringText(evaluateLoadedOperand(getEvaluator(), args.at(3), m_storage,
-                                                    baseData(), m_currentScopeId));
-        }
-        return getEvaluator().timeupLabel();
-    };
 
     // ---- 条件 / SELECTCASE / 异常标记 ----
     // 指令名在装载期已经分类；执行期只消费 enum，避免重复字符串比较。
@@ -1900,9 +1868,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     //   WAITANYKEY -> Console.ReadAnyKey(true,false)
     //   FORCEWAIT  -> Console.ReadAnyKey(false,true) 跳过功能不能略过的 WAIT
     // 三者都挂起等输入；「跳过模式下的差异」属于输入层能力，此处统一等任意键。
-    case RunnerInstruction::WAIT:
-    case RunnerInstruction::WAITANYKEY:
-    case RunnerInstruction::FORCEWAIT: {
+    case RunnerInstruction::WaitForKey: {
         // SKIPLOG 跳过中（C# MesSkip）：
         //   WAIT / WAITANYKEY（ReadAnyKey 可跳过）-> 直接放行，保持跳过状态；
         //   FORCEWAIT（ReadAnyKey(false,true) 的 StopMesskip）-> 不可跳过，
@@ -1929,10 +1895,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     // 非分支数不在这里拦：C# 语义是任何输入都写 RESULT 继续执行，
     // 落空分支由脚本自己的流程兜底（SELECTCASE 落空 -> RESTART/GOTO
     // 重画菜单再等输入），引擎只负责把 RESTART/GOTO 跑对。
-    case RunnerInstruction::INPUT:
-    case RunnerInstruction::ONEINPUT:
-    case RunnerInstruction::INPUTS:
-    case RunnerInstruction::ONEINPUTS: {
+    case RunnerInstruction::ReadValue: {
         const bool isStr = line.instructionToken.has(InstructionSuffix::String);
         // C# INPUT_Instruction：**给了实参**才 HasDefValue=true（DefIntValue=实参）。
         // 这个缺省值决定「空回车」的语义 —— 有缺省交缺省、没有则忽略输入继续等
@@ -2015,7 +1978,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     //   整数输入写 RESULT，字符串输入写 RESULTS（另一者**保持原值**，C# 语义）。
     //   无缺省值（与 INPUT 一样必须等玩家输入；空回车由输入层忽略）。
     //   画面上 PRINTBUTTON 生成的整数/字符串按钮都可以点。
-    case RunnerInstruction::INPUTANY: {
+    case RunnerInstruction::ReadAnyValue: {
         m_waitDefault = QVariant();
         m_waitMouseInput = false;
         if (m_engine) m_engine->setMesSkip(false);
@@ -2024,10 +1987,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     }
     // BINPUT(S) waits for values on eligible buttons. With no eligible button,
     // it returns the supplied default immediately or reports a script error.
-    case RunnerInstruction::BINPUT:
-    case RunnerInstruction::BINPUTS:
-    case RunnerInstruction::ONEBINPUT:
-    case RunnerInstruction::ONEBINPUTS: {
+    case RunnerInstruction::ReadButton: {
         const bool isStr = line.instructionToken.has(InstructionSuffix::String);
         const auto args = inputArgs(line);
         const auto hasArg = [&args](qsizetype index) {
@@ -2080,7 +2040,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         return ExecState::Continue;
     }
     // ---- 实时 / 限时输入（对齐 C# INPUTMOUSEKEY / TONEINPUT）----
-    case RunnerInstruction::INPUTMOUSEKEY: {
+    case RunnerInstruction::ReadMouseKey: {
         qint64 timeout = 0;
         if (!line.arguments.isEmpty()) evalInt(line.arguments.first().ast, line.arguments.first().raw, timeout);
         advance();
@@ -2092,199 +2052,67 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         }
         return ExecState::WaitInput;
     }
-    // ---- TINPUT <超时ms>, <缺省值>[, <跳过标记>] / TINPUTS（对齐 C# TINPUT_Instruction）----
-    //   暂停 <超时>ms 等输入；到点没输入则按缺省值交付（RESULT/RESULTS）；
-    //   有输入则取输入。eraMegaten 的 SYSTEM_TITLE.erb:62 TINPUTS 100, "-1", 0
-    //   此前被静默忽略。TINPUTS 的缺省值为字符串（写 RESULTS）。
-    case RunnerInstruction::TINPUT:
-    case RunnerInstruction::TINPUTS: {
-        const bool isStr = line.instructionToken.has(InstructionSuffix::String);
-        if (!readTimedMouseInput()) return ExecState::Error;
-        // 参数是**独立操作数**（AstBuilder 按顶层逗号/空白切分）：
-        //   TINPUT  <超时ms>, <缺省整数>[, <跳过标记>]
-        //   TINPUTS <超时ms>, <缺省字符串>[, <跳过标记>]
-        // eraMegaten SYSTEM_TITLE.erb:62 的渐入循环 `TINPUTS 100, "-1", 0` 正是
-        // 靠这个超时逐步推进（SETCOLOR 从黑渐亮）。旧实现只在「首操作数恰好是
-        // Function 节点」时取参；而该行会被切成 [100]["-1"][0] 三个普通操作数，
-        // 于是 ms 恒为 0 -> waitTimedStringInput(0) 不装计时器 -> 标题画面永远
-        // 停在首帧（SETCOLOR 0,0,0 = 黑字），看起来就是「没有文字/整屏黑」。
-        qint64 ms = 0, def = 0;
-        QString defStr;
-        const QList<Operand> args = inputArgs(line);   // 见 inputArgs：剔除逗号占位
-        if (!args.isEmpty()) {
-            const Operand& a0 = args.at(0);
-            const bool fnForm = isTimedCall(a0, name);
-            // 字符串字面量（`"abc"`）在操作数里已被剥成 raw="abc" + isString —— **不能**
-            // 再拿去当表达式求值（那样 `abc` 会被当成变量名 -> 0）。整数同理优先 ast。
-            const auto readStr = [&](const Operand& o) -> QString {
-                if (o.isString) return o.raw;
-                if (o.ast) return stringText(getEvaluator().evaluate(*o.ast, m_storage, baseData(), m_currentScopeId));
-                return stringText(evaluateLoadedOperand(getEvaluator(), o, m_storage, baseData(), m_currentScopeId));
-            };
-            if (fnForm) {
-                // 兼容 `NAME(args)` 形式（整行被归约成一个调用节点）
-                const auto& fn = static_cast<const FunctionNode&>(*a0.ast);
-                evalInt(fn.arguments().value(0), QString(), ms);
-                if (fn.arguments().size() >= 2) {
-                    if (isStr) {
-                        ExpressionEvaluator* ev = &getEvaluator();
-                        defStr = stringText(ev->evaluate(*fn.arguments().at(1), m_storage, baseData(), m_currentScopeId));
-                    } else {
-                        evalInt(fn.arguments().at(1), QString(), def);
-                    }
-                }
-            } else {
-                evalInt(a0.ast, a0.raw, ms);
-                if (args.size() >= 2) {
-                    const Operand& a1 = args.at(1);
-                    if (isStr) {
-                        defStr = readStr(a1);
-                    } else {
-                        evalInt(a1.ast, a1.raw, def);
-                    }
-                }
-            }
-        }
-        if (ms < 0) ms = 0;
-        qDebug() << "[tinput]" << name << "超时" << ms << "ms 缺省"
-                          << (isStr ? defStr
-                                                               : QString::number(def))
-                          << "操作数" << line.arguments.size();
-        const QString timeupMessage = timedInputMessage();
-        advance();
-        // 需要输入值 -> 清掉 SKIPLOG 跳过状态（C# NeedValue）
-        if (m_engine) m_engine->setMesSkip(false);
-        m_waitDefault = isStr ? QVariant(defStr) : QVariant(def);
-        if (isStr && m_machine) {
-            m_machine->waitTimedStringInput(static_cast<int>(ms), defStr, false, timeupMessage);
-            return m_state->getExecState();
-        }
-        if (m_machine) {
-            m_machine->waitTimedInput(static_cast<int>(ms), def, false, timeupMessage);
-            return m_state->getExecState();
-        }
-        return ExecState::WaitInput;
-    }
-    case RunnerInstruction::TONEINPUT:
-    case RunnerInstruction::TONEINPUTS: {
-        const bool isStr = line.instructionToken.has(InstructionSuffix::String);
-        if (!readTimedMouseInput()) return ExecState::Error;
-        const QList<Operand> args = inputArgs(line);   // 逗号同样是独立操作数
+    case RunnerInstruction::ReadTimedValue: {
+        const auto args = inputArgs(line);
+        const auto hasArg = [&](qsizetype index) {
+            return index < args.size() && !args.at(index).omitted;
+        };
+        const auto readInt = [&](qsizetype index, qint64& value) {
+            return !hasArg(index) || evalInt(args.at(index).ast, args.at(index).raw, value);
+        };
+        const auto readString = [&](qsizetype index) {
+            return stringText(evaluateLoadedOperand(getEvaluator(), args.at(index), m_storage,
+                                                    baseData(), m_currentScopeId));
+        };
+        const auto token = line.instructionToken;
+        const bool isString = token.has(InstructionSuffix::String);
+        const bool oneInput = token.has(InstructionSuffix::OneInput);
         qint64 timeout = 0;
-        if (!args.isEmpty()) evalInt(args.first().ast, args.first().raw, timeout);
-        // 与 TINPUT 同款的诊断：限时窗口是「难度/手感」最直接的证据
-        // （eraTetris 的窗口 = MAX(落下速度 - 落下速度_入力バッファ, 100)）。
-        qDebug() << "[tinput]" << name << "超时" << timeout << "ms 操作数"
-                 << line.arguments.size();
-        // TONEINPUTS 是**字符串型**限时输入（ONEINPUTS + 超时，写 RESULTS）：
-        // 超时交付第 2 参缺省值（eraTW BATTLE.ERB ASK_BATTLE 的
-        // `TONEINPUTS 制限時間, "p", 1` -> SELECTCASE RESULTS CASEELSE）。
-        // 此前误走整数 waitTimedInput：超时写 RESULT、RESULTS 保持陈旧值，
-        // 跟在后面的 SELECTCASE RESULTS 全部判错（上一局 QTE 的 w/a/d/s）。
-        QString defStr;
-        if (isStr && args.size() >= 2) {
-            const Operand& def = args.at(1);
-            // 同上：字符串字面量（"p"）直接用 raw，别再当表达式求值
-            if (def.isString) {
-                defStr = def.raw;
-            } else if (def.ast) {
-                defStr = stringText(getEvaluator().evaluate(*def.ast, m_storage, baseData(), m_currentScopeId));
-            } else {
-                defStr = stringText(evaluateLoadedOperand(getEvaluator(), def, m_storage, baseData(), m_currentScopeId));
-            }
-        }
-        // TONEINPUT 的第 2 参是整数缺省值（C# TINPUT_Instruction：DefIntValue = Def）；
-        // 超时交付它。此前恒按 0 交付 —— `TONEINPUT 300,1234,0` 会给出 1234。
-        qint64 defInt = 0;
-        if (!isStr && args.size() >= 2) {
-            const Operand& def = args.at(1);
-            if (def.ast) {
-                defInt = getEvaluator().evaluate(*def.ast, m_storage, baseData(), m_currentScopeId).toLongLong();
-            } else if (def.isString) {
-                defInt = def.raw.toLongLong();
-            }
-        }
-        if (timeout < 0) timeout = 0;
-        const QString timeupMessage = timedInputMessage();
-        m_waitDefault = isStr ? QVariant(defStr) : QVariant(defInt);
+        qint64 mouse = 0;
+        qint64 defaultInt = 0;
+        // Field 5 is a mouse flag (only 1 enables it). Field 4 may be omitted
+        // independently of the legacy display-time field before it.
+        if (!readInt(4, mouse) || !readInt(0, timeout)
+            || (!isString && !readInt(1, defaultInt))) return ExecState::Error;
+        const QString defaultString = isString && hasArg(1) ? readString(1) : QString();
+        const QString timeupMessage = hasArg(3) ? readString(3) : getEvaluator().timeupLabel();
+        timeout = qMax<qint64>(0, timeout);
+        m_waitMouseInput = mouse == 1;
+        m_waitDefault = isString ? QVariant(defaultString) : QVariant(defaultInt);
+        qCDebug(eraTrace) << "[tinput]" << name << "超时" << timeout << "ms 行"
+                          << line.position.toString();
         advance();
-        // 需要输入值 -> 清掉 SKIPLOG 跳过状态（C# NeedValue）
         if (m_engine) m_engine->setMesSkip(false);
-        if (m_machine) {
-            constexpr bool oneInput = true;
-            if (isStr)
-                // 单字符即时提交（C# OneInput）：TONEINPUTS 是 TINPUTS 的单字符版本
-                m_machine->waitTimedStringInput(static_cast<int>(timeout), defStr, oneInput, timeupMessage);
-            else
-                m_machine->waitTimedInput(static_cast<int>(timeout), defInt, oneInput, timeupMessage);
-            return m_state->getExecState();
-        }
-        return ExecState::WaitInput;
-    }
-    // AWAIT n：挂起 n 毫秒后自动继续（不阻塞、不请求输入；C# InputType.Void）
-    case RunnerInstruction::AWAIT: {
-        const QList<Operand> args = inputArgs(line);
-        qint64 ms = 0;
-        if (!args.isEmpty()) evalInt(args.first().ast, args.first().raw, ms);
-        if (ms < 0) ms = 0;
-        m_waitNotifiesUser = false;
-        advance();
-        if (m_machine && ms > 0) {
-            m_machine->awaitDelay(static_cast<int>(ms));
-            return m_state->getExecState();
-        }
-        return ExecState::Continue;
+        if (!m_machine) return ExecState::WaitInput;
+        if (isString)
+            m_machine->waitTimedStringInput(static_cast<int>(timeout), defaultString, oneInput, timeupMessage);
+        else
+            m_machine->waitTimedInput(static_cast<int>(timeout), defaultInt, oneInput, timeupMessage);
+        return m_state->getExecState();
     }
 
-    // ---- TWAIT <时间ms>[, <跳过标记>]（对齐 C# TWAIT_Instruction）----
-    //   暂停 <时间>ms 后自动继续。C# TWAIT_Instruction：
-    //     flag != 0 -> InputType.Void   纯计时等待，输入不能跳过（DQPRINT 逐字动画）
-    //     flag == 0 -> InputType.EnterKey + Timelimit 点击/回车可提前结束
-    //   计时路径完整（挂起 -> 计时器到点恢复）。
-    case RunnerInstruction::TWAIT: {
-        // 两种写法都要认：`TWAIT(1000,0)`（整行被归约成 Function 节点）与
-        // `TWAIT 1000,0`（独立操作数，且逗号也在列表里）。以前只认前者，
-        // 逗号形态下 ms 恒为 0 -> 直接 Continue，等于**没有等待**。
-        QSharedPointer<ExpressionNode> timeNode;
-        QSharedPointer<ExpressionNode> skipNode;
-        if (!line.arguments.isEmpty() && line.arguments.first().ast
-            && line.arguments.first().ast->kind() == NodeKind::Function) {
-            const auto& fn = static_cast<const FunctionNode&>(*line.arguments.first().ast);
-            if (!fn.arguments().isEmpty()) timeNode = fn.arguments().at(0);
-            if (fn.arguments().size() >= 2) skipNode = fn.arguments().at(1);
-        }
-        qint64 ms = 0, skip = 0;
-        if (timeNode) {
-            evalInt(timeNode, QString(), ms);
-            evalInt(skipNode, QString(), skip);
-        } else {
-            const QList<Operand> args = inputArgs(line);
-            if (args.size() >= 1) evalInt(args.at(0).ast, args.at(0).raw, ms);
-            if (args.size() >= 2) evalInt(args.at(1).ast, args.at(1).raw, skip);
-        }
-        if (ms < 0) ms = 0;
-        qCDebug(eraTrace) << "[twait] 等待" << ms << "ms 跳过标记" << skip
-                          << "行" << line.position.toString();
-        // SKIPLOG 跳过中：TWAIT 的「可跳过」形态（skip == 0，C# EnterKey+Timelimit）
-        // 直接放行；skip != 0 是纯计时 Void 等待，与跳过状态无关。
-        if (skip == 0 && m_engine && m_engine->mesSkip()) {
-            qCDebug(eraTrace) << "[skiplog] TWAIT 跳过中自动放行，行"
-                              << line.position.toString();
-            m_waitNotifiesUser = false;
-            advance();
+    // AWAIT and TWAIT with a nonzero second field are pure delays. Only the
+    // key-interruptible form of TWAIT participates in MesSkip and notifies the UI.
+    case RunnerInstruction::WaitForDuration: {
+        const auto args = inputArgs(line);
+        qint64 timeout = 0;
+        qint64 skip = 0;
+        if ((!args.isEmpty() && !evalInt(args.at(0).ast, args.at(0).raw, timeout))
+            || (args.size() > 1 && !evalInt(args.at(1).ast, args.at(1).raw, skip)))
+            return ExecState::Error;
+        const bool acceptsKey = line.instructionToken.mode<WaitKind>() == WaitKind::Timed && skip == 0;
+        m_waitNotifiesUser = acceptsKey;
+        advance();
+        if (acceptsKey && m_engine && m_engine->mesSkip()) {
+            qCDebug(eraTrace) << "[skiplog] TWAIT 跳过中自动放行，行" << line.position.toString();
             return ExecState::Continue;
         }
-        m_waitNotifiesUser = (skip == 0);
-        advance();
-        if (m_machine && ms > 0) {
-            if (skip != 0) {
-                m_machine->awaitDelay(static_cast<int>(ms));
-            } else {
-                m_machine->waitTimedAnyKey(static_cast<int>(ms));
-            }
-            return m_state->getExecState();
-        }
-        return ExecState::Continue;
+        if (!m_machine || timeout <= 0) return ExecState::Continue;
+        if (acceptsKey)
+            m_machine->waitTimedAnyKey(static_cast<int>(timeout));
+        else
+            m_machine->awaitDelay(static_cast<int>(timeout));
+        return m_state->getExecState();
     }
 
     // ---- BEGIN：设置 BEGIN 类型并返回当前函数（对齐 C# BEGIN_Instruction）----

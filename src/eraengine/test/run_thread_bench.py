@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run the identical GUI workload against original and current shared libraries.
+"""Run identical GUI workloads in alternating baseline/candidate order.
 
-Configure/build bench_print in an archived original source directory first.
-The script compiles the harness using each build's own compiler/includes, so it
-cannot silently benchmark an old executable against a new library's ABI.
+Each harness uses its build's own compiler/includes and shared library. Raw
+summaries are saved immediately per run, including failed-run return codes, so
+an interrupted later run cannot silently discard earlier observations.
 """
 import argparse
 import json
@@ -46,6 +46,20 @@ def compile_harness(build, output, legacy):
                     "-lQt6Qml", "-lQt6Quick", "-lQt6Sql"], check=True)
 
 
+def run_ranges(summaries):
+    """Per-quantile ranges across runs; never pool unequal frame samples."""
+    ranges = {}
+    for name in ("submit", "inputToModelEcho", "inputToEchoFrame", "frameInterval", "qsgRender"):
+        ranges[name] = {}
+        for quantile in summaries[0][name]:
+            if not quantile.startswith("p"):
+                continue
+            values = [run[name][quantile] for run in summaries]
+            ranges[name][quantile] = {"min": min(values), "max": max(values),
+                                      "spread": max(values) - min(values)}
+    return ranges
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline-build", required=True, type=Path)
@@ -54,41 +68,61 @@ def main():
     parser.add_argument("--platform", default="offscreen", choices=("offscreen", "wayland", "xcb"))
     parser.add_argument("--samples", type=int, default=100)
     parser.add_argument("--windows", type=int, default=150)
+    parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--frame-us", type=float, default=16666.667,
+                        help="Explicit acceptance allowance; not an inferred refresh period")
     parser.add_argument("--sprites", action="store_true")
     parser.add_argument("--occluded-ms", type=int, default=0)
     args = parser.parse_args()
-    if args.samples <= 0 or args.windows <= 0 or args.occluded_ms < 0:
-        parser.error("samples and windows must be positive; occluded-ms must be nonnegative")
+    if min(args.samples, args.windows, args.runs) <= 0 or args.occluded_ms < 0 or args.frame_us <= 0:
+        parser.error("samples/windows/runs/frame-us must be positive; occluded-ms must be nonnegative")
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=True)
-    report = {}
-    for label, build, legacy in (("baseline", args.baseline_build.resolve(), True),
-                                 ("threaded", args.current_build.resolve(), False)):
-        executable = args.output / f"{label}-gui"
-        compile_harness(build, executable, legacy)
-        env = os.environ | {"QT_QPA_PLATFORM": args.platform, "QSG_RENDER_TIMING": "1",
-                            "QT_LOGGING_RULES": "qt.scenegraph.time.renderloop=true",
-                            "EMUERA_BENCH_WINDOWS": str(args.windows)}
-        if args.sprites: env["EMUERA_BENCH_SPRITES"] = "1"
-        env["EMUERA_BENCH_OCCLUDED_MS"] = str(args.occluded_ms)
-        logfile = args.output / f"{label}-gui.log"
-        with logfile.open("w") as stream:
-            result = subprocess.run([str(executable), str(args.samples)], env=env,
-                                    stdout=stream, stderr=subprocess.STDOUT, timeout=100)
-        if result.returncode:
-            raise SystemExit(f"{label} exited {result.returncode}; see {logfile}")
-        text = logfile.read_text()
-        summary = next(json.loads(line) for line in reversed(text.splitlines()) if line.startswith("{"))
-        render = [float(value) for value in re.findall(r"frame rendered in (\d+)ms", text)]
-        if not render:
-            render = [float(value) for value in re.findall(r"renderloop in (\d+)ms", text)]
-        summary["qsgRender"] = percentile(render)
-        report[label] = summary
-        benchlog = args.output / f"{label}-print.log"
-        with benchlog.open("w") as stream:
+    builds = {"baseline": args.baseline_build.resolve(), "threaded": args.current_build.resolve()}
+    for label, build in builds.items():
+        compile_harness(build, args.output / f"{label}-gui", label == "baseline")
+    env = os.environ | {"QT_QPA_PLATFORM": args.platform, "QSG_RENDER_TIMING": "1",
+                        "QT_LOGGING_RULES": "qt.scenegraph.time.renderloop=true",
+                        "EMUERA_BENCH_WINDOWS": str(args.windows),
+                        "EMUERA_BENCH_OCCLUDED_MS": str(args.occluded_ms)}
+    if args.sprites:
+        env["EMUERA_BENCH_SPRITES"] = "1"
+    runs = {label: [] for label in builds}
+    order = []
+    for number in range(1, args.runs + 1):
+        for label in builds:  # A B A B A B, never A A A B B B.
+            prefix = args.output / f"{label}-{number}"
+            with prefix.with_suffix(".log").open("w") as stream:
+                result = subprocess.run([str(args.output / f"{label}-gui"), str(args.samples)], env=env,
+                                        stdout=stream, stderr=subprocess.STDOUT, timeout=100)
+            prefix.with_suffix(".rc").write_text(f"{result.returncode}\n")
+            if result.returncode:
+                raise SystemExit(f"{label} run {number} exited {result.returncode}; see {prefix}.log")
+            text = prefix.with_suffix(".log").read_text()
+            summary = next(json.loads(line) for line in reversed(text.splitlines()) if line.startswith("{"))
+            render = [float(value) for value in re.findall(r"frame rendered in (\d+)ms", text)]
+            if not render:
+                render = [float(value) for value in re.findall(r"renderloop in (\d+)ms", text)]
+            if not render:
+                raise SystemExit(f"{label} run {number} has no QSG timing samples")
+            summary["qsgRender"] = percentile(render)
+            prefix.with_suffix(".json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n")
+            runs[label].append(summary)
+            order.append({"side": label, "run": number, "summary": prefix.with_suffix(".json").name})
+    ranges = {label: run_ranges(values) for label, values in runs.items()}
+    envelope = {}
+    for metric in ("inputToModelEcho", "inputToEchoFrame"):
+        baseline = ranges["baseline"][metric]["p50_us"]
+        lower, upper = max(0, baseline["min"] - args.frame_us), baseline["max"] + args.frame_us
+        envelope[metric] = {"min_us": lower, "max_us": upper, "frame_allowance_us": args.frame_us,
+                            "candidate_p50_within": all(lower <= run[metric]["p50_us"] <= upper
+                                                        for run in runs["threaded"])}
+    report = {"order": order, "runs": runs, "ranges": ranges, "p50Envelope": envelope}
+    (args.output / "summary.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+    for label, build in builds.items():
+        with (args.output / f"{label}-print.log").open("w") as stream:
             subprocess.run([str(build / "src/eraengine/bench_print"), "15"], check=True,
                            stdout=stream, stderr=subprocess.STDOUT)
-    (args.output / "summary.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
 

@@ -753,11 +753,22 @@ bool ExpressionEvaluator::bindDimension(DynamicContext& ctx, QVariant& out)
     return false;
 }
 
+VariableNode::AccessKind ExpressionEvaluator::readIdentityKind(DynamicContext& ctx) const
+{
+    // First queried after alias remapping and dimension binding. No script or
+    // index evaluation occurs between the two probes that share this identity.
+    if (!ctx.readIdentity)
+        ctx.readIdentity = ctx.storage->resolveReadIdentity(ctx.varName, ctx.scope).kind;
+    return *ctx.readIdentity;
+}
+
 bool ExpressionEvaluator::readParameter(DynamicContext& ctx, QVariant& out)
 {
-    const auto slot = ctx.storage->resolveSlot(ctx.varName, {}, ctx.scope, OperandType::Unknown);
-    if (slot.access.kind != VariableNode::AccessKind::Param) return false;
-    out = ctx.storage->readValue(slot);
+    if (readIdentityKind(ctx) != VariableNode::AccessKind::Param) return false;
+    // This is the actual parameter read, including an unbound REF's typed
+    // default. Preserve its empty-index semantics and do not evaluate indices.
+    out = ctx.storage->readValue(
+        ctx.storage->resolveSlot(ctx.varName, {}, ctx.scope, OperandType::Unknown));
     return true;
 }
 
@@ -795,8 +806,7 @@ bool ExpressionEvaluator::readGameBase(DynamicContext& ctx, QVariant& out)
 bool ExpressionEvaluator::readSlotNames(DynamicContext& ctx, QVariant& out)
 {
     // Token identity, including private shadowing, belongs to the container.
-    const auto access = ctx.storage->resolveSlot(ctx.varName, {}, ctx.scope,
-                                                 ctx.node->valueType()).access.kind;
+    const auto access = readIdentityKind(ctx);
     const bool local = access == AK::LocalSlot || access == AK::ArgSlot
         || access == AK::LocalStr || access == AK::ArgStr;
     if (!local && ctx.varName != QLatin1String("RESULTS")) return false;

@@ -167,6 +167,10 @@ public:
             VariableNode::AccessKind kind = VariableNode::AccessKind::Dynamic;
             eravar::VariableKey key;
         };
+        // Identity of an empty-index read, without constructing geometry or
+        // borrowing cells. Includes value parameters and unbound REF declarations.
+        [[nodiscard]] VariableAccess resolveReadIdentity(const QString& name,
+                                                         eravar::ScopeId scope) const;
         // Shared token classification. ASTs retain this result as their compiled
         // access descriptor; runtime names use the same policy after REF lookup.
         [[nodiscard]] static VariableAccess resolveVariableAccess(

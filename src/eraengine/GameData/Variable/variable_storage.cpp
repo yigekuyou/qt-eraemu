@@ -1205,6 +1205,15 @@ VariableStorage::VariableAccess VariableStorage::accessForStorageKey(const QStri
             isCharaDataVariable(key), false);
 }
 
+VariableStorage::VariableAccess VariableStorage::resolveReadIdentity(
+    const QString& name, eravar::ScopeId scope) const
+{
+    // Both identity probes use empty indices, so even string value parameters
+    // win here. The final indexed read must resolve its own live binding.
+    if (hasParameter(name)) return {VariableNode::AccessKind::Param, {}};
+    return accessForStorageKey(storageName(name, scope));
+}
+
 OperandType VariableStorage::typeForStorageKey(const QString& key) const
 {
     if (const auto it = m_compiledSlots.constFind(key); it != m_compiledSlots.constEnd())

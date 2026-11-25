@@ -24,6 +24,7 @@
 #include <QSet>
 #include <QList>
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include "expression_ast.h"
@@ -336,6 +337,9 @@ private:
         QString varName;
         int count = 0;
         bool aliased = false;
+        // Dispatch identity only, shared by the Param and Local/Arg probes.
+        // Never retain a value, resolved slot or cells across index evaluation.
+        std::optional<VariableNode::AccessKind> readIdentity;
         bool chara = false;
         int declaredDimension = 0;
         int dimension = 0;
@@ -362,6 +366,7 @@ private:
     bool readStringParameterAlias(DynamicContext& ctx, QVariant& out);   // 旧 823-836
     bool applyReferenceAlias(DynamicContext& ctx, QVariant& out);        // 旧 837-841（只改 ctx）
     bool bindDimension(DynamicContext& ctx, QVariant& out);              // 旧 842-860（只改 ctx / throw）
+    [[nodiscard]] VariableNode::AccessKind readIdentityKind(DynamicContext& ctx) const;
     bool readParameter(DynamicContext& ctx, QVariant& out);              // 旧 861
     bool readCharaData(DynamicContext& ctx, QVariant& out);              // 旧 866-879
     bool readGameBase(DynamicContext& ctx, QVariant& out);               // 旧 882-888

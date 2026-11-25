@@ -65,7 +65,7 @@ class EraEngine : public QObject
 
 public:
     explicit EraEngine(QObject *parent = nullptr, bool exposeServices = true);
-    void adoptRuntimeObjects(EraEngine* guiHost = nullptr);
+    void adoptRuntimeObjects(QObject* guiHost = nullptr, ConsoleBackend* viewConsole = nullptr, GuiManager* gui = nullptr);
     ~EraEngine() override;   // unique_ptr<EraDBusDebug> 需要完整类型，定义在 .cpp
 
     // 全局键事件接线：输入栏持有焦点时仍记录鼠标等待期间的 KeyDown/KeyUp。

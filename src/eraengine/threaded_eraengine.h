@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "eraengine.h"
+#include "console_backend.h"
+#include "gui_manager.h"
+#include "game_base_data.h"
+#include "effect_controller.h"
+#include "audio_pipeline_pool.h"
+class EraEngine;
 #include "GameView/publication_mailbox.h"
 #include <QThread>
 
@@ -31,11 +36,12 @@ class ThreadedEraEngine : public QObject {
 public:
     explicit ThreadedEraEngine(QObject* parent = nullptr);
     ~ThreadedEraEngine() override;
-    ConsoleBackend* console() { return m_view.getConsole(); }
-    GuiManager* gui() { return m_view.getGuiManager(); }
-    GameBaseData* gameBaseData() { return m_view.gameBaseData(); }
-    EffectController* effects() { return m_view.getEffects(); }
-    AudioPipelinePool* audio() { return m_view.getAudio(); }
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    ConsoleBackend* console() { return &m_console; }
+    GuiManager* gui() { return &m_gui; }
+    GameBaseData* gameBaseData() { return &m_game; }
+    EffectController* effects() { return &m_effects; }
+    AudioPipelinePool* audio() { return &m_audio; }
     QString gameDirectory() const { return m_state.value("gameDirectory").toString(); }
     bool hasError() const { return m_state.value("hasError").toBool(); }
     bool defaultTitleVisible() const { return m_state.value("defaultTitleVisible").toBool(); }
@@ -60,8 +66,8 @@ public:
     Q_INVOKABLE void provideInput(qint64 value);
     Q_INVOKABLE void provideInputString(const QString& value);
     Q_INVOKABLE void executeConsoleCommand(const QString& command);
-    Q_INVOKABLE bool debugMode() const { return m_view.debugMode(); }
-    Q_INVOKABLE void copyTextToClipboard(const QString& text) { m_view.copyTextToClipboard(text); }
+    Q_INVOKABLE bool debugMode() const;
+    Q_INVOKABLE void copyTextToClipboard(const QString& text);
     Q_INVOKABLE QStringList parseWarnings() const { return m_state.value("warnings").toStringList(); }
     Q_INVOKABLE QStringList parseDiagnosticTexts() const { return m_state.value("diagnostics").toStringList(); }
     Q_INVOKABLE QVariantList configItems() const { return m_state.value("configItems").toList(); }
@@ -71,8 +77,8 @@ public:
     Q_INVOKABLE bool isLoadingScripts() const { return m_state.value("loading").toBool(); }
     void setGameDirectory(const QString& directory) { loadAsync(directory); }
     void drain();
-    Q_INVOKABLE int publicationQueueDepth() const { return static_cast<int>(m_frames.depth()); }
-    Q_INVOKABLE int publicationQueuePeak() const { return static_cast<int>(m_frames.peak()); }
+    Q_INVOKABLE int publicationQueueDepth() const { return static_cast<int>(m_frames.depth()) + m_pendingDepth.load(); }
+    Q_INVOKABLE int publicationQueuePeak() const { return m_queuePeak.load(); }
     Q_INVOKABLE QString executionThread() const { return m_state.value("executionThread").toString(); }
 signals:
     void gameDirectoryChanged();
@@ -108,11 +114,19 @@ private:
     void post(std::function<void(EraEngine&)> command);
     void publish(ConsoleBackend::Publication output);
     void apply(Frame frame);
-    EraEngine m_view{nullptr, false};
+    ConsoleBackend m_console;
+    GuiManager m_gui;
+    GameBaseData m_game;
+    EffectController m_effects;
+    AudioPipelinePool m_audio;
     EraEngine* m_runtime = nullptr;
     QThread m_thread;
     QTimer m_poll;
-    PublicationMailbox<Frame> m_frames;
+    PublicationMailbox<Frame, 2> m_frames;
+    quint64 m_lastAcceptedOutputSerial = 0; // Actor-owned; GUI reads only atomic queue counters.
+    std::optional<Frame> m_pendingFrame; // Complete/coalesced producer state, never a per-line command queue.
+    std::atomic<int> m_pendingDepth = 0;
+    std::atomic<int> m_queuePeak = 0;
     QVariantMap m_state;
     bool m_applying = false;
 };

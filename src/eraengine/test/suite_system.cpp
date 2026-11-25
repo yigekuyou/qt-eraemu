@@ -37,6 +37,8 @@
 //   test_replace_display.cpp
 // ---------------------------------------------------------------------------
 #include "publication_mailbox.h"
+#include "ast/name_pool.h"
+#include "ast/name_interner.h"
 #include <future>
 #include <QCoreApplication>
 #include <QDebug>
@@ -1326,6 +1328,28 @@ static void deferredEngineInputPreservesBusinessOrder() {
 
 // Production pacing accepts and echoes input immediately, then lets the event
 // handler return before executing the following script lines.
+static void engineNamePoolsDoNotShareIdentifiers() {
+    const auto original = eravar::internName(QStringLiteral("legacy-name"));
+    const auto first = eravar::makeNamePool();
+    const auto second = eravar::makeNamePool();
+    {
+        eravar::NamePoolScope scope(first);
+        check(eravar::internName(QStringLiteral("engine-one")) == 1, "first engine starts its own identifier pool");
+    }
+    {
+        eravar::NamePoolScope scope(second);
+        check(eravar::internName(QStringLiteral("engine-two")) == 1
+                  && eravar::nameOf(1) == QStringLiteral("ENGINE-TWO"),
+              "another engine can reuse an id without sharing its name table");
+    }
+    auto task = std::async(std::launch::async, [first] {
+        eravar::NamePoolScope scope(first);
+        return eravar::internName(QStringLiteral("engine-one"));
+    });
+    check(task.get() == 1 && eravar::nameOf(original) == QStringLiteral("LEGACY-NAME"),
+          "a loader job borrows the engine pool while preserving its caller's scope");
+}
+
 static void publicationMailboxBoundsAndShutdown() {
     PublicationMailbox<int, 2> mailbox;
     check(mailbox.push(1) && mailbox.push(2) && mailbox.depth() == 2,
@@ -1381,6 +1405,7 @@ int run_input(int argc, char* argv[]) {
     deferredEngineInputPreservesBusinessOrder();
     pacedEngineInputDefersScript();
     publicationMailboxBoundsAndShutdown();
+    engineNamePoolsDoNotShareIdentifiers();
 
     qDebug() << "Input test (script + system)";
     qDebug() << "============================";

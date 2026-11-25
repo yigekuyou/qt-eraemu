@@ -15,6 +15,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#include "ast/name_pool.h"
 #include "load_passes.h"
 
 #include <QCoreApplication>
@@ -105,7 +106,8 @@ void runPerScript(LoadContext& ctx, ParseDiagnostics& diagnostics, Fn&& fn) {
         return;
     }
 
-    const auto locals = QtConcurrent::blockingMapped(scripts, [&fn, &view](ScriptData* sd) {
+    const auto locals = QtConcurrent::blockingMapped(scripts, [pool = eravar::currentNamePool(), &fn, &view](ScriptData* sd) {
+        eravar::NamePoolScope names(pool);
         ParseDiagnostics local;   // **本任务独占**，不与任何线程共享
         fn(view, *sd, local);
         return local;
@@ -630,7 +632,8 @@ void applyVariableTypes(LoadContext& ctx) {
     // **顶层空作用域**补一个空集合（函数外没有形参），并行定型趟从此只读。
     ctx.paramNames.insert(QString(), {});
 
-    const auto processScript = [ctx](ScriptData* sd) {
+    const auto processScript = [pool = eravar::currentNamePool(), ctx](ScriptData* sd) {
+        eravar::NamePoolScope names(pool);
         // 同一节点可能被多行/多片段引用（模板分词、DEFAULT 列表…）：每个作用域
         // 只定型一次（与旧「按 ownerFunction 建缓存」等价）。行按所属函数连续存放，
         // 因此只在作用域切换时查表，避免逐行 toUpper + 哈希。
@@ -713,7 +716,8 @@ void resolveFunctionNodes(LoadContext& ctx) {
 
     const ScriptView view{&ctx.scripts, &ctx.labelIndex};
     const auto& functions = std::as_const(ctx.functions);
-    const auto processScript = [&resolveAst, &view, &functions](const QPair<QString, ScriptData*>& script) {
+    const auto processScript = [pool = eravar::currentNamePool(), &resolveAst, &view, &functions](const QPair<QString, ScriptData*>& script) {
+        eravar::NamePoolScope names(pool);
         const auto& [lineScript, sd] = script;
         for (LogicalLine& line : sd->lines) {
             for (const Operand& op : line.arguments) resolveAst(op.ast);

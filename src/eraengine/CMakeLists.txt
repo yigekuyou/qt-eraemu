@@ -92,6 +92,7 @@ GameData/ast/expression_lexer.cpp
 GameData/ast/expression_lexer.h
 GameData/ast/name_interner.cpp
 GameData/ast/name_interner.h
+GameData/ast/name_pool.h
 GameData/ast/expression_parser.cpp
 GameData/ast/expression_parser.h
 GameData/ast/operand_type.h

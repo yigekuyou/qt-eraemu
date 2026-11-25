@@ -306,10 +306,10 @@ Item {
                 renderType: block.backend && block.backend.textDrawingMode === 1
                             ? Text.NativeRendering : Text.QtRendering
                 // Include overhang and negative bearings when fitting the span.
-                readonly property rect ink: metrics.tightBoundingRect
+                readonly property rect ink: block.blockData.inkRect || Qt.rect(0, 0, 0, 0)
                 readonly property real inkLeft: Math.min(0, ink.x)
                 readonly property real inkTop: baselineOffset + ink.y
-                readonly property real fitWidth: Math.max(implicitWidth, ink.x + ink.width) - inkLeft
+                readonly property real fitWidth: Math.max(block.blockData.fontAdvance || 0, ink.x + ink.width) - inkLeft
                 transformOrigin: Item.TopLeft
                 scale: Math.min(1,
                                 fitWidth > 0 ? parent.width / fitWidth : 1,
@@ -317,13 +317,8 @@ Item {
                 x: -inkLeft * scale
                 // Keep the normal baseline unless the painted glyphs would cross an edge.
                 y: Math.max(-inkTop * scale,
-                            Math.min((parent.height - implicitHeight * scale) / 2,
+                            Math.min((parent.height - (block.blockData.fontHeight || 0) * scale) / 2,
                                      parent.height - (inkTop + ink.height) * scale))
-                TextMetrics {
-                    id: metrics
-                    font: glyph.font
-                    text: glyph.text
-                }
                 color: block.effectiveTextColor
                 font.bold: block.blockData ? block.blockData.bold === true : false
                 font.italic: block.blockData ? block.blockData.italic === true : false

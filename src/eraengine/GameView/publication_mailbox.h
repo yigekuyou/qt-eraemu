@@ -25,6 +25,17 @@ public:
         return true;
     }
 
+    bool tryPush(T&& batch) {
+        std::unique_lock lock(m_mutex, std::try_to_lock);
+        if (!lock || m_closed || m_batches.size() == Capacity) return false;
+        m_batches.push_back(std::move(batch));
+        m_depth.store(m_batches.size(), std::memory_order_release);
+        auto peak = m_peak.load(std::memory_order_relaxed);
+        while (peak < m_batches.size()
+               && !m_peak.compare_exchange_weak(peak, m_batches.size(), std::memory_order_relaxed)) {}
+        return true;
+    }
+
     std::optional<T> take() {
         std::unique_lock lock(m_mutex, std::try_to_lock);
         if (!lock || m_batches.empty()) return {};

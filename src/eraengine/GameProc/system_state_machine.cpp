@@ -789,7 +789,8 @@ void SystemStateMachine::schedulePump() {
     const qint64 remaining = m_pacingEnabled && m_workClock.isValid()
         ? qMax(qint64{0}, m_nextWorkNs - m_workClock.nsecsElapsed()) : 0;
     using namespace std::chrono;
-    const auto delay = ceil<milliseconds>(nanoseconds(remaining));
+    const auto delay = ceil<milliseconds>(nanoseconds(qMax(remaining,
+        m_outputBackpressure && m_outputBackpressure() ? 2 * kNsPerMs : qint64{0})));
     QTimer::singleShot(delay, Qt::PreciseTimer, this, [this, generation] {
         if (generation != m_runGeneration) return;
         m_pumpScheduled = false;
@@ -802,6 +803,10 @@ ExecState SystemStateMachine::pump() {
     if (m_pumpActive) {
         // Resume callbacks can arrive while the current pump is emitting input
         // signals. Defer one continuation until the owner pump has unwound.
+        schedulePump();
+        return m_state->getExecState();
+    }
+    if (m_outputBackpressure && m_outputBackpressure()) {
         schedulePump();
         return m_state->getExecState();
     }

@@ -1,3 +1,4 @@
+#include "ast/name_pool.h"
 #include "GameData/game_paths.h"
 #include "GameData/ast/text_path.h"
 /*
@@ -51,8 +52,8 @@ EraEngine::~EraEngine() {
         stopAsyncLoad();
 }
 
-void EraEngine::adoptRuntimeObjects(EraEngine* guiHost) {
-    m_dbusDebug->setGuiHost(guiHost);
+void EraEngine::adoptRuntimeObjects(QObject* guiHost, ConsoleBackend* viewConsole, GuiManager* gui) {
+    m_dbusDebug->setGuiHost(guiHost, viewConsole, gui);
     if (auto* app = QCoreApplication::instance()) app->removeEventFilter(this);
     m_gameBaseData.setParent(this);
     m_variableStorage.setParent(this);
@@ -2108,11 +2109,13 @@ void EraEngine::reloadAsync(bool startSystem)
                 m_systemStateMachine.reloadTrainNames();
                 startErbLoadAsync(prepGeneration);
             });
-            m_csvPrepWatcher.setFuture(QtConcurrent::run([this, csvText]() {
+            m_csvPrepWatcher.setFuture(QtConcurrent::run([pool = eravar::currentNamePool(), this, csvText]() {
+                eravar::NamePoolScope names(pool);
                 return loadConstantData(csvText.get());
             }));
         });
-        m_rootScanWatcher.setFuture(QtConcurrent::run([this, root]() {
+        m_rootScanWatcher.setFuture(QtConcurrent::run([pool = eravar::currentNamePool(), this, root]() {
+            eravar::NamePoolScope names(pool);
             m_fileSystem.setRootDir(root);
         }));
 }

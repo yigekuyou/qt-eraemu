@@ -567,12 +567,18 @@ bool ResourceImageProvider::pinImage(const QString& id) {
     // 旧快照盖住新像素的问题已在 requestImage() 用「活精灵优先」解决。
     // 运行期精灵 → 静态资源图集/文件（与 requestImage 同一解析顺序）
     QImage image = GraphicsStore::spriteImage(name);
-    if (image.isNull()) return false;
+    if (image.isNull()) {
+        if (GraphicsStore::hasRuntimeSprite(name)) {
+            QMutexLocker lock(&pinnedMutex());
+            pinnedCache().remove(name.toUpper());
+        }
+        return false;
+    }
     QMutexLocker lock(&pinnedMutex());
     // 同一像素（cacheKey 相同）不重复搬运；精灵被重建/同名文件换了内容时刷新。
-    const QImage* existing = pinnedCache().object(name);
+    const QImage* existing = pinnedCache().object(name.toUpper());
     if (existing && existing->cacheKey() == image.cacheKey()) return true;
-    pinnedCache().insert(name, new QImage(std::move(image)));
+    pinnedCache().insert(name.toUpper(), new QImage(std::move(image)));
     return true;
 }
 
@@ -609,7 +615,7 @@ QImage ResourceImageProvider::requestImage(const QString& id, QSize* size, const
     QImage image;
     if (threadedRendering.load(std::memory_order_acquire)) {
         { QMutexLocker lock(&pinnedMutex());
-          if (const QImage* pinned = pinnedCache().object(normalizedId)) image = *pinned; }
+          if (const QImage* pinned = pinnedCache().object(normalizedId.toUpper())) image = *pinned; }
         return finish(image);
     }
     // 运行期精灵优先：合成像（FL3.8 的
@@ -626,7 +632,7 @@ QImage ResourceImageProvider::requestImage(const QString& id, QSize* size, const
     // 清空了，但最后一屏仍要画出来（C# ConsoleImagePart 持有 cImage 的语义）。
     {
         QMutexLocker lock(&pinnedMutex());
-        if (const QImage* pinned = pinnedCache().object(normalizedId)) image = *pinned;
+        if (const QImage* pinned = pinnedCache().object(normalizedId.toUpper())) image = *pinned;
     }
     if (!image.isNull()) return finish(image);
 

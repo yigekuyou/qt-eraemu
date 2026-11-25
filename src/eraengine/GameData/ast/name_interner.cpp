@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "name_interner.h"
+#include "name_pool.h"
 
 #include <QHash>
 
@@ -35,17 +36,34 @@ constexpr QChar kScopeSeparator(0x1f);
 //   稳定的数组下标 + 1。
 //   ids 与 names 都在同一把 mutex 下维护：装载期按脚本并行（QThreadPool），
 //   多个线程可能同时对同一名字 internName —— 必须原子地「查/插入」。
-struct InternTable {
+} // namespace
+
+namespace eravar {
+struct NamePool {
     std::mutex mutex;
     QHash<QString, quint32> ids;
     std::deque<QString> names;
 };
-
-InternTable& internTable()
-{
-    static InternTable table;
-    return table;
+namespace {
+thread_local NamePoolHandle localPool;
 }
+NamePoolHandle makeNamePool() { return std::make_shared<NamePool>(); }
+NamePoolHandle currentNamePool() {
+    if (localPool) return localPool;
+    // Legacy synchronous C++/CLI hosts retain their process-wide identifiers.
+    static const auto legacy = makeNamePool();
+    return legacy;
+}
+void setCurrentNamePool(NamePoolHandle pool) { localPool = std::move(pool); }
+NamePoolScope::NamePoolScope(NamePoolHandle pool) : m_previous(currentNamePool()) {
+    setCurrentNamePool(std::move(pool));
+}
+NamePoolScope::~NamePoolScope() { setCurrentNamePool(std::move(m_previous)); }
+} // namespace eravar
+
+namespace {
+using InternTable = eravar::NamePool;
+InternTable& internTable() { return *eravar::currentNamePool(); }
 
 // id 0 / 越界的统一返回值（函数内静态，线程安全初始化）
 const QString& emptyName()

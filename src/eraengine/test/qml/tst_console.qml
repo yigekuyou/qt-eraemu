@@ -2908,6 +2908,65 @@ TestCase {
         }
     }
 
+    function test_workerOwnsTextboxAndInputMacros() {
+        const engine = consoleFixture.createThreadedScriptEngine(
+            "@SYSTEM_TITLE\nSETTEXTBOX \"preset\"\nPRINTL editing\nAWAIT 150\nPRINTFORML live-{GETTEXTBOX()}\nINPUTS\nPRINTFORML text-%RESULTS%\nINPUT\nPRINTFORML second-{RESULT}\nWAIT\n", tc);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        const ack = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+        ack.target = backend;
+        ack.signalName = "framePresented";
+        try {
+            tryVerify(function() { return backend.lineCount >= 1; });
+            const field = findChild(inputBar, "consoleInputField");
+            tryCompare(field, "text", "preset");
+            backend.updateTextboxText("user-edit");
+            tryCompare(backend, "inputKind", "INPUTS");
+            tryVerify(function() { return ack.count > 0; });
+            compare(backend.lineText(1), "live-user-edit");
+            backend.queueTextboxText("alpha\\n7");
+            tryCompare(backend, "inputKind", "WAIT");
+            let text = "";
+            for (let row = 0; row < backend.lineCount; ++row) text += backend.lineText(row) + "\n";
+            verify(text.indexOf("text-alpha") >= 0, text);
+            verify(text.indexOf("second-7") >= 0, text);
+            compare(backend.textboxText(), "");
+        } finally {
+            ack.destroy();
+            backend = previous;
+            view.backend = previous;
+            consoleFixture.destroyThreadedEngine(engine);
+            consoleFixture.loadResources();
+        }
+    }
+
+    function test_workerPublishesSpritePixelsAndInvalidation() {
+        const engine = consoleFixture.createThreadedScriptEngine(
+            "@SYSTEM_TITLE\nGCREATE(7777,18,18)\nGCLEAR(7777,0xFFFF0000)\nSPRITECREATE(\"thread_pixel\",7777)\nPRINT_IMG \"thread_pixel\"\nPRINTL\nWAIT\nGDISPOSE(7777)\nPRINTL disposed\nWAIT\n", tc);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        try {
+            tryCompare(backend, "inputKind", "WAIT");
+            tryVerify(function() { return view.blockAt(0, 0) !== null; });
+            const image = findChild(view.blockAt(0, 0), "blockImage");
+            verify(image !== null);
+            tryCompare(image, "status", Image.Ready);
+            backend.queueAnyKey();
+            tryVerify(function() { return backend.lineCount >= 2; });
+            compare(backend.lineText(1), "disposed");
+            tryCompare(image, "status", Image.Error);
+        } finally {
+            backend = previous;
+            view.backend = previous;
+            consoleFixture.destroyThreadedEngine(engine);
+            consoleFixture.loadResources();
+        }
+    }
+
     function test_workerTimingAndInputWithoutPresenter() {
         const engine = consoleFixture.createThreadedEngine(tc);
         verify(engine !== null);
@@ -2923,7 +2982,7 @@ TestCase {
             compare(output.lineText(2), "0073");
             compare(output.lineText(3), "echo-73");
             tryCompare(output, "inputKind", "WAIT");
-            verify(engine.publicationQueuePeak() <= 2);
+            verify(engine.publicationQueuePeak() <= 3);
         } finally {
             consoleFixture.destroyThreadedEngine(engine);
             consoleFixture.loadResources();

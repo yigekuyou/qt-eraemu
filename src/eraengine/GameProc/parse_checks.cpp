@@ -32,6 +32,7 @@
 // 不依赖 EraParseTable：EraParseTable 只留同名 forwarder。诊断的 code/severity/
 // effect/message 与产生顺序都与改造前逐条相同（sortForOutput 只是事后定序）。
 // ---------------------------------------------------------------------------
+#include "ast/name_pool.h"
 #include "parse_checks.h"
 
 #include <QCoreApplication>
@@ -147,7 +148,8 @@ void runPerScript(const ParseIrView& view, ParseDiagnostics& diags, Fn&& fn) {
 
     // blockingMapped 保持输入顺序返回；每个任务一个 local sink。
     const auto locals = QtConcurrent::blockingMapped(
-        scripts, [&fn](const QPair<QString, const ScriptData*>& script) {
+        scripts, [pool = eravar::currentNamePool(), &fn](const QPair<QString, const ScriptData*>& script) {
+            eravar::NamePoolScope names(pool);
             ParseDiagnostics local;   // **本任务独占**，不与任何线程共享
             fn(script.first, *script.second, local);
             return local;

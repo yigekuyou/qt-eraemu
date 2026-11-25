@@ -152,6 +152,7 @@ public:
     void clearForReload();
     void setPacingEnabled(bool enabled) { m_pacingEnabled = enabled; }
     bool pacingEnabled() const { return m_pacingEnabled; }
+    void setOutputBackpressure(std::function<bool()> probe) { m_outputBackpressure = std::move(probe); }
     // 交付整数输入时写 RESULT/systemResult；任意键/纯计时等待只恢复执行。
     ExecState resume(qint64 value);
     // 用户交付字符串输入后继续
@@ -355,6 +356,7 @@ private:
     VariableStorage* m_storage = nullptr;
     SystemHost       m_host;
     TimerFn          m_timer;
+    std::function<bool()> m_outputBackpressure;
     // Start the business timeout at suspension, independently of presentation.
     void armTimedWait(int ms, std::function<void()> callback);
 

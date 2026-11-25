@@ -187,6 +187,9 @@ public:
     // Only script loading is in memory; pointer/key delivery stays in Qt Quick.
     Q_INVOKABLE void destroyThreadedEngine(QObject* engine) { delete engine; }
     Q_INVOKABLE QObject* createThreadedEngine(QObject* parent) {
+        return createThreadedScriptEngine("@SYSTEM_TITLE\nPRINTL ready\nTWAIT 30\nPRINTL deadline-fired\nINPUT\nPRINTFORML echo-{RESULT}\nWAIT\n", parent);
+    }
+    Q_INVOKABLE QObject* createThreadedScriptEngine(const QString& code, QObject* parent) {
         const auto game = std::make_shared<QTemporaryDir>();
         if (!game->isValid() || !QDir().mkpath(game->filePath("ERB"))
             || !QDir().mkpath(game->filePath("CSV"))) return nullptr;
@@ -196,7 +199,7 @@ public:
         csv.close();
         QFile script(game->filePath("ERB/WORKER.ERB"));
         if (!script.open(QIODevice::WriteOnly)) return nullptr;
-        script.write("@SYSTEM_TITLE\nPRINTL ready\nTWAIT 30\nPRINTL deadline-fired\nINPUT\nPRINTFORML echo-{RESULT}\nWAIT\n");
+        script.write(code.toUtf8());
         script.close();
         auto* engine = new ThreadedEraEngine(parent);
         QObject::connect(engine, &QObject::destroyed, [game] {});

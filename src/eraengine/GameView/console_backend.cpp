@@ -36,7 +36,10 @@
 #include <QCoreApplication>
 #include <QFont>
 #include <QFontMetrics>
+#include <QFontMetricsF>
+#include <QGuiApplication>
 #include <QMetaProperty>
+#include <chrono>
 
 namespace {
 QString strictFontText(const QString& text, const QString& family, int pixelSize, bool strict)
@@ -250,6 +253,7 @@ QString displayLineHtml(const ConsoleDisplayLine& line) {
 ConsoleBackend::ConsoleBackend(QObject* parent)
     : QAbstractListModel(parent)
 {
+    m_documentSnapshot.setRebaseRows(true);
     m_historyModel.setSourceModel(this);
     // The source model is immediate for existing headless consumers. In GUI
     // mode it mirrors the document's aggregate notifications and snapshot data.
@@ -299,6 +303,22 @@ ConsoleBackend::ConsoleBackend(QObject* parent)
     });
 }
 
+void ConsoleBackend::setPublicationSink(std::function<void(Publication)> sink) {
+    m_publicationSink = std::move(sink);
+    if (!m_publicationSink) return;
+    // QObject notifications are local to the producer. Coalesce property-only
+    // changes too: INPUT, SETTEXTBOX and layer changes may print no new line.
+    QSet<int> connected;
+    const auto stateSlot = metaObject()->method(metaObject()->indexOfSlot("scheduleStatePublication()"));
+    for (int i = QAbstractListModel::staticMetaObject.propertyCount(); i < metaObject()->propertyCount(); ++i) {
+        const auto property = metaObject()->property(i);
+        if (!property.hasNotifySignal() || property.notifySignal().parameterCount() != 0
+            || connected.contains(property.notifySignalIndex())) continue;
+        connected.insert(property.notifySignalIndex());
+        connect(this, property.notifySignal(), this, stateSlot, Qt::UniqueConnection);
+    }
+}
+
 void ConsoleBackend::adoptTimers() {
     m_publicationWake.setParent(this);
     m_animeTimer.setParent(this);
@@ -307,7 +327,8 @@ void ConsoleBackend::adoptTimers() {
 
 ConsoleBackend::Publication ConsoleBackend::preparePublication() const {
     auto rows = m_documentSnapshot.rowsSnapshot();
-    return [rows = std::move(rows),
+    return [rows = std::move(rows), stageRows = m_stageSnapshot.rowsSnapshot(),
+        tail = m_tailRow ? std::optional<ConsoleDisplayLine>{displayLine(m_buffer.count())} : std::nullopt,
         m_publishedImages = m_publishedImages,
         m_imageReach = m_imageReach,
         m_publishedLineHeight = m_publishedLineHeight,
@@ -381,6 +402,7 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() const {
         m_hasModifierState = m_hasModifierState,
         m_modifierState = m_modifierState,
         m_textboxText = m_textboxText,
+        m_textboxRevisionNs = m_textboxRevisionNs,
         m_textboxRect = m_textboxRect,
         m_defaultTextboxRect = m_defaultTextboxRect,
         m_pendingTextboxRect = m_pendingTextboxRect,
@@ -401,6 +423,12 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() const {
             if (property.hasNotifySignal() && property.notifySignal().parameterCount() == 0)
                 before.insert(QString::fromLatin1(property.name()), property.read(&target));
         }
+        const auto localTextbox = target.m_textboxText;
+        const auto localTextboxTime = target.m_textboxRevisionNs;
+        const bool newWait = m_waitingInput && target.m_lastPublishedInputRequest != m_inputRequest;
+        if (newWait) target.m_lastPublishedInputRequest = m_inputRequest;
+        const bool cleared = target.m_documentEpoch != m_documentEpoch;
+        const auto trimmed = m_imageLayerTrimmedRows - target.m_imageLayerTrimmedRows;
         const bool submitted = target.m_inputRequest == m_inputRequest && target.m_inputSubmitted;
         target.m_publishedImages = m_publishedImages;
         target.m_imageReach = m_imageReach;
@@ -475,6 +503,11 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() const {
         target.m_hasModifierState = m_hasModifierState;
         target.m_modifierState = m_modifierState;
         target.m_textboxText = m_textboxText;
+        target.m_textboxRevisionNs = m_textboxRevisionNs;
+        if (localTextboxTime > m_textboxRevisionNs) {
+            target.m_textboxText = localTextbox;
+            target.m_textboxRevisionNs = localTextboxTime;
+        }
         target.m_textboxRect = m_textboxRect;
         target.m_defaultTextboxRect = m_defaultTextboxRect;
         target.m_pendingTextboxRect = m_pendingTextboxRect;
@@ -490,14 +523,26 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() const {
         target.m_tailDirty = m_tailDirty;
         target.m_publishedLineCount = m_publishedLineCount;
         if (submitted && target.m_waitingInput) target.m_inputSubmitted = true;
+        if (cleared) target.m_documentSnapshot.setTail(0, 0, {}, false);
+        else if (trimmed > 0) target.m_documentSnapshot.removeFront(static_cast<int>(trimmed));
         target.m_documentSnapshot.setTail(0, rows.size(), rows, false);
-        target.m_stageSnapshot.setRows(rows.mid(target.m_stageStart));
+        target.m_stageSnapshot.setRows(stageRows);
+        target.m_publishedTail = tail;
         target.m_historyModel.setStage(target.m_stageStart, target.m_stageVisible);
         target.m_dirty = false;
         target.m_tailDirty = false;
+        if (target.m_textboxText != localTextbox) emit target.textboxTextChanged(target.m_textboxText);
         for (auto it = before.cbegin(); it != before.cend(); ++it) {
             const auto property = target.metaObject()->property(target.metaObject()->indexOfProperty(it.key().toLatin1()));
             if (property.read(&target) != it.value()) property.notifySignal().invoke(&target, Qt::DirectConnection);
+        }
+        if (newWait) {
+            ++target.m_presentationGeneration;
+            target.m_presentationPending = true;
+            if (target.framePacingAttached()) {
+                target.m_presentationFallback.start();
+                emit target.presentationRequested(target.m_presentationGeneration);
+            } else target.notifyFramePresented(target.m_presentationGeneration);
         }
     };
 }
@@ -1370,6 +1415,7 @@ void ConsoleBackend::setToolTipColors(const QColor& fore, const QColor& back) {
 // ---- SETBGIMAGE 族（C# EmueraConsole.AddBackgroundImage / 背景列表）----
 void ConsoleBackend::addBackgroundImage(const QString& name, int depth, int alpha) {
     if (name.isEmpty()) return;
+    if (m_publicationSink) (void)ResourceImageProvider::pinImage(name);
     BgImage img;
     img.name = name;
     img.depth = depth;
@@ -1647,7 +1693,7 @@ void ConsoleBackend::newlineInternal(bool temporary, bool continues) {
         m_buffer.trimFront(trim);
         m_imageLayerTrimmedRows += trim;
         if (!framePacingAttached()) endRemoveRows();
-        markRowsDirty(0);
+        trimPublishedHead(trim);
         m_removedRows += trim;
         pruneHeadCacheIfNeeded();
     }
@@ -1914,6 +1960,30 @@ void ConsoleBackend::markDirty() {
     scheduleFrame();
 }
 
+void ConsoleBackend::trimPublishedHead(int count) {
+    if (m_publicationSink) {
+        const int removed = qMin(count, m_documentSnapshot.rowCount());
+        m_documentSnapshot.removeFront(removed);
+        if (m_documentDirtyFrom != std::numeric_limits<int>::max())
+            m_documentDirtyFrom = qMax(0, m_documentDirtyFrom - removed);
+        QMap<int, PublishedImages> images;
+        for (auto it = m_publishedImages.cbegin(); it != m_publishedImages.cend(); ++it) {
+            if (it.key() < removed) continue;
+            auto shifted = it.value();
+            for (auto* list : {&shifted.front, &shifted.back}) {
+                for (auto& entry : *list) {
+                    auto image = entry.toMap();
+                    image.insert("sourceRow", it.key() - removed);
+                    entry = image;
+                }
+            }
+            images.insert(it.key() - removed, shifted);
+        }
+        m_publishedImages = std::move(images);
+        if (m_autoRedraw) scheduleFrame();
+    } else markRowsDirty(0);
+}
+
 void ConsoleBackend::markRowsDirty(int first) {
     m_documentDirtyFrom = qMin(m_documentDirtyFrom, first);
     m_maxPendingRows = qMax(m_maxPendingRows, bufferedRowCount() - m_documentDirtyFrom);
@@ -1923,6 +1993,12 @@ void ConsoleBackend::markRowsDirty(int first) {
 void ConsoleBackend::notifyBufferCountChanged() {
     if (framePacingAttached()) m_bufferCountDirty = true;
     else emit lineCountChanged();
+}
+
+void ConsoleBackend::scheduleStatePublication() {
+    if (!m_publicationSink) return;
+    m_dirty = true;
+    scheduleFrame();
 }
 
 bool ConsoleBackend::needsFrame() const {
@@ -1957,7 +2033,7 @@ void ConsoleBackend::requestWindowUpdate() {
 void ConsoleBackend::requestRefresh(bool force) {
     m_forceRefresh |= force;
     if (framePacingAttached()) scheduleFrame();
-    else if (m_publicationSink) scheduleFrame();
+    else if (m_publicationSink) { m_dirty = true; scheduleFrame(); }
     else flush();
 }
 
@@ -1991,14 +2067,18 @@ void ConsoleBackend::flush() {
     if (m_publicationSink) {
         m_publicationSink(preparePublication());
         m_publicationSprites.clear();
+        m_dirty = false;
     }
 }
 
 void ConsoleBackend::tick() {
     if (m_publicationConsumer) {
+        if (!m_refreshQueued) return;
         if (framePacingAttached() && m_lastPublication.isValid()
             && m_lastPublication.elapsed() < m_frameMs) return;
         if (m_publicationDrain) m_publicationDrain();
+        m_refreshQueued = false;
+        m_publicationWake.stop();
         m_lastPublication.start();
         return;
     }
@@ -2115,6 +2195,17 @@ void ConsoleBackend::setStrictFontFallback(bool enabled) {
     emit renderingChanged();
 }
 
+void ConsoleBackend::setDefaultFontName(const QString& name) {
+    if (m_commandSink) {
+        m_commandSink([name](ConsoleBackend& target) { target.setDefaultFontName(name); });
+        return;
+    }
+    if (m_defaultFontName == name) return;
+    m_defaultFontName = name;
+    invalidateLineCache();
+    requestRefresh();
+}
+
 void ConsoleBackend::setFontSize(int px) {
     if (m_commandSink) { m_commandSink([px](ConsoleBackend& t) { t.setFontSize(px); }); return; }
     // 字号决定「区块长」像素（columnWidthPx = 字号/2），区块宽被烘焙进按行缓存
@@ -2139,6 +2230,7 @@ void ConsoleBackend::setGridColumns(int columns) {
 }
 
 void ConsoleBackend::setStageInputRowReserved(bool reserved) {
+    if (m_commandSink) { m_commandSink([reserved](ConsoleBackend& t) { t.setStageInputRowReserved(reserved); }); return; }
     if (m_stageInputRowReserved == reserved) return;
     m_stageInputRowReserved = reserved;
     emit gridChanged();
@@ -2146,6 +2238,7 @@ void ConsoleBackend::setStageInputRowReserved(bool reserved) {
 }
 
 void ConsoleBackend::setStageCanvasRows(int rows) {
+    if (m_commandSink) { m_commandSink([rows](ConsoleBackend& t) { t.setStageCanvasRows(rows); }); return; }
     if (rows <= 0 || rows == m_stageCanvasRows) return;
     m_stageCanvasRows = rows;
     emit gridChanged();
@@ -2172,6 +2265,7 @@ void ConsoleBackend::setLineHeight(int px) {
 }
 
 void ConsoleBackend::setMaxLog(int lines) {
+    if (m_commandSink) { m_commandSink([lines](ConsoleBackend& t) { t.setMaxLog(lines); }); return; }
     const int cap = lines > 0 ? lines : 1;
     if (m_buffer.capacity() == cap) return;
     const int removing = ConsoleBuffer::trimAmount(m_buffer.count(), cap);
@@ -2180,7 +2274,7 @@ void ConsoleBackend::setMaxLog(int lines) {
         m_buffer.setCapacity(cap);
         m_imageLayerTrimmedRows += removing;
         if (!framePacingAttached()) endRemoveRows();
-        markRowsDirty(0);
+        trimPublishedHead(removing);
         m_removedRows += removing;
         notifyBufferCountChanged();
         pruneHeadCacheIfNeeded();
@@ -2194,6 +2288,7 @@ void ConsoleBackend::setMaxLog(int lines) {
 // ---------------------------------------------------------------------------
 
 void ConsoleBackend::setRedraw(qint64 mode) {
+    if (m_commandSink) { m_commandSink([mode](ConsoleBackend& t) { t.setRedraw(mode); }); return; }
     const bool wasAutoRedraw = m_autoRedraw;
     m_autoRedraw = (mode & 1) != 0;
     if ((mode & 2) != 0)
@@ -2409,7 +2504,8 @@ void ConsoleBackend::setPresentationWindow(QQuickWindow* window) {
     m_publicationWake.stop();
     m_refreshQueued = false;
     m_lastPublication.invalidate();
-    const bool changesModelSource = (window == nullptr) != (m_presentationWindow == nullptr);
+    const bool changesModelSource = !m_publicationConsumer
+        && (window == nullptr) != (m_presentationWindow == nullptr);
     if (changesModelSource) beginResetModel();
     m_presentationWindow = window;
     if (changesModelSource) endResetModel();
@@ -2595,6 +2691,7 @@ void ConsoleBackend::queueSequenceInput(const QString& text) {
 }
 
 void ConsoleBackend::submitTextboxText(const QString& text) {
+    if (m_commandSink) { m_commandSink([text](ConsoleBackend& t) { t.submitTextboxText(text); }); return; }
     if (!m_waitingInput || m_inputSubmitted || isInputKind(m_inputToken, InputKind::MouseKey)) return;
     queueSequenceInput(text);
     submitSequenceInput(m_inputRequest);
@@ -2726,14 +2823,23 @@ bool ConsoleBackend::inputAccountingLineNeeded() const {
 // SETTEXTBOX <字符串>：整体替换输入栏内容（C# MainWindow.ChangeTextBox：
 // `richTextBox1.Text = str`），并通知 QML 输入栏同步显示。
 void ConsoleBackend::updateTextboxText(const QString& text) {
+    const auto stamp = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
     m_textboxText = text;
+    m_textboxRevisionNs = stamp;
+    if (m_commandSink) m_commandSink([text, stamp](ConsoleBackend& target) {
+        if (target.m_textboxRevisionNs > stamp) return;
+        target.m_textboxText = text;
+        target.m_textboxRevisionNs = stamp;
+    });
 }
 
 void ConsoleBackend::setTextboxText(const QString& text) {
-    if (m_textboxText == text) return;
-    m_textboxText = text;
-    qCDebug(eraTrace) << "[textbox] SETTEXTBOX ->" << text;
-    emit textboxTextChanged(text);
+    if (m_commandSink) { m_commandSink([text](ConsoleBackend& t) { t.setTextboxText(text); }); return; }
+    const bool changed = m_textboxText != text;
+    updateTextboxText(text);
+    if (changed) emit textboxTextChanged(text);
+    if (m_publicationSink) requestRefresh();
 }
 
 // Geometry is in logical CLIENTWIDTH/CLIENTHEIGHT pixels, never window pixels.
@@ -2847,6 +2953,7 @@ void ConsoleBackend::notifyReuseLastLine(const QString& text) {
 
 ConsoleDisplayLine ConsoleBackend::displayLine(int index) const {
     if (index < m_buffer.count()) return m_buffer.at(index);
+    if (m_publicationConsumer && m_publishedTail) return *m_publishedTail;
     ConsoleDisplayLine pending = buildLine();
     m_layout.placeLine(pending, index);
     return pending;
@@ -2998,6 +3105,31 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
                                                         : spanRows * m_lineHeight);
             m.insert("width", spanCols * m_layout.columnWidthPx());
             m.insert("height", spanRows * m_lineHeight);
+            if (part.kind == ConsoleSpanKind::Text
+                && qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
+                const int pixels = qMax(1, qMin(m_layout.fontSize(), m_lineHeight));
+                QRectF ink(0, -pixels, spanCols * m_layout.columnWidthPx(), pixels);
+                qreal advance = ink.width();
+                qreal ascent = pixels;
+                qreal height = pixels;
+                if (qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
+                    QFont font(part.style.fontName.isEmpty() ? m_defaultFontName : part.style.fontName);
+                    font.setPixelSize(pixels);
+                    font.setBold(part.style.bold);
+                    font.setItalic(part.style.italic);
+                    font.setUnderline(part.style.underline);
+                    font.setStrikeOut(part.style.strike);
+                    const QFontMetricsF metrics(font);
+                    ink = metrics.tightBoundingRect(part.text);
+                    advance = metrics.horizontalAdvance(part.text);
+                    ascent = metrics.ascent();
+                    height = metrics.height();
+                }
+                m.insert("inkRect", ink);
+                m.insert("fontAdvance", advance);
+                m.insert("fontAscent", ascent);
+                m.insert("fontHeight", height);
+            }
             // 段的点击信息（同一个段的所有区块共享）
             m.insert("segmentIndex", si);
             m.insert(QStringLiteral("row"), row);
@@ -3058,22 +3190,27 @@ void ConsoleBackend::queueWaitInput(std::function<void()> deliver) {
 }
 
 void ConsoleBackend::queueBlankClick(int mouseButton, int qtModifiers) {
+    if (m_commandSink) { m_commandSink([mouseButton, qtModifiers](ConsoleBackend& t) { t.queueBlankClick(mouseButton, qtModifiers); }); return; }
     queueWaitInput([this, mouseButton, qtModifiers] { clickBlank(mouseButton, qtModifiers); });
 }
 
 void ConsoleBackend::queueAnyKey() {
+    if (m_commandSink) { m_commandSink([](ConsoleBackend& t) { t.queueAnyKey(); }); return; }
     queueWaitInput([this] { submitAnyKey(); });
 }
 
 void ConsoleBackend::queueMouseKey(int type, int r1, int r2, int r3, int r4) {
+    if (m_commandSink) { m_commandSink([type, r1, r2, r3, r4](ConsoleBackend& t) { t.queueMouseKey(type, r1, r2, r3, r4); }); return; }
     queueWaitInput([this, type, r1, r2, r3, r4] { submitMouseKey(type, r1, r2, r3, r4); });
 }
 
 void ConsoleBackend::queueQtKey(int qtKey, int qtModifiers) {
+    if (m_commandSink) { m_commandSink([qtKey, qtModifiers](ConsoleBackend& t) { t.queueQtKey(qtKey, qtModifiers); }); return; }
     queueWaitInput([this, qtKey, qtModifiers] { submitQtKey(qtKey, qtModifiers); });
 }
 
 void ConsoleBackend::queueTextboxText(const QString& text) {
+    if (m_commandSink) { m_commandSink([text](ConsoleBackend& t) { t.queueTextboxText(text); }); return; }
     queueWaitInput([this, text] { submitTextboxText(text); });
 }
 
@@ -3093,6 +3230,7 @@ std::optional<ConsoleBackend::ButtonPress> ConsoleBackend::buttonPress(const QVa
 }
 
 void ConsoleBackend::queueBlockClick(const QVariantMap& block, int mouseButton) {
+    if (m_commandSink) { m_commandSink([block, mouseButton](ConsoleBackend& t) { t.queueBlockClick(block, mouseButton); }); return; }
     const auto press = buttonPress(block, mouseButton);
     if (!press) return;
     QMetaObject::invokeMethod(this, [this, press = *press] {
@@ -3103,7 +3241,8 @@ void ConsoleBackend::queueBlockClick(const QVariantMap& block, int mouseButton) 
     }, Qt::QueuedConnection);
 }
 
-void ConsoleBackend::clickBlock(const QVariantMap& block, int mouseButton, int /*qtModifiers*/) {
+void ConsoleBackend::clickBlock(const QVariantMap& block, int mouseButton, int qtModifiers) {
+    if (m_commandSink) { m_commandSink([block, mouseButton, qtModifiers](ConsoleBackend& t) { t.clickBlock(block, mouseButton, qtModifiers); }); return; }
     if (const auto press = buttonPress(block, mouseButton)) deliverBlockClick(*press);
 }
 
@@ -3141,6 +3280,7 @@ void ConsoleBackend::deliverBlockClick(const ButtonPress& press) {
 // 点击：segmentIndex 是**段**下标（C# ConsoleButtonString）
 void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
                              int qtModifiers) {
+    if (m_commandSink) { m_commandSink([lineIndex, segmentIndex, mouseButton, qtModifiers](ConsoleBackend& t) { t.clickAt(lineIndex, segmentIndex, mouseButton, qtModifiers); }); return; }
     const int n = bufferedRowCount();
     // 区块里的 lineIndex 是模型行号 —— 点击按行定位。
     if (lineIndex < 0 || lineIndex >= n) {
@@ -3207,6 +3347,7 @@ void ConsoleBackend::deliverButton(const ConsoleSegment& button, int mouseButton
 }
 
 void ConsoleBackend::clickBlank(int mouseButton, int qtModifiers) {
+    if (m_commandSink) { m_commandSink([mouseButton, qtModifiers](ConsoleBackend& t) { t.clickBlank(mouseButton, qtModifiers); }); return; }
     const int button = KeyMap::emuMouseButton(mouseButton);
     if (!m_mouseInput || !m_waitingInput || inputExpectsAnyKey(m_inputToken, m_inputKind)
         || isInputKind(m_inputToken, InputKind::MouseKey) || button < 1 || button > 3)
@@ -3226,12 +3367,14 @@ void ConsoleBackend::clickBlank(int mouseButton, int qtModifiers) {
 }
 
 void ConsoleBackend::notifyKeyDown(int qtModifiers) {
+    if (m_commandSink) { m_commandSink([qtModifiers](ConsoleBackend& t) { t.notifyKeyDown(qtModifiers); }); return; }
     if (!m_waitingInput || !m_mouseInput) return;
     m_hasModifierState = true;
     m_modifierState = qtModifiers;
 }
 
-void ConsoleBackend::notifyKeyUp(int) {
+void ConsoleBackend::notifyKeyUp(int qtModifiers) {
+    if (m_commandSink) { m_commandSink([qtModifiers](ConsoleBackend& t) { t.notifyKeyUp(qtModifiers); }); return; }
     if (!m_waitingInput || !m_mouseInput) return;
     m_hasModifierState = false;
     m_modifierState = 0;
@@ -3248,6 +3391,7 @@ void ConsoleBackend::submitButton(const ConsoleSegment& button) {
 }
 
 void ConsoleBackend::submitMouseKey(int type, int r1, int r2, int r3, int r4) {
+    if (m_commandSink) { m_commandSink([type, r1, r2, r3, r4](ConsoleBackend& t) { t.submitMouseKey(type, r1, r2, r3, r4); }); return; }
     if (!m_waitingInput || !isInputKind(m_inputToken, InputKind::MouseKey)) {
         qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 鼠标键提交被拒：kind") << m_inputKind << QCoreApplication::translate("ViewWarnings", "等待中") << m_waitingInput;
         return;
@@ -3269,6 +3413,7 @@ void ConsoleBackend::submitMouseKey(int type, int r1, int r2, int r3, int r4) {
 //  InputMouseKey(3, keycode, keydata, 0, 0)）。
 // 换算表在 GameView/key_map.h —— QML 侧不再出现任何数字键码。
 void ConsoleBackend::submitQtKey(int qtKey, int qtModifiers) {
+    if (m_commandSink) { m_commandSink([qtKey, qtModifiers](ConsoleBackend& t) { t.submitQtKey(qtKey, qtModifiers); }); return; }
     const KeyMap::MouseKey k = KeyMap::toMouseKey(qtKey, qtModifiers);
     submitMouseKey(3, k.keyCode, k.keyData, 0, 0);
 }
@@ -3280,11 +3425,12 @@ void ConsoleBackend::submitQtKey(int qtKey, int qtModifiers) {
 // Clear before emitting any reentrant submission signal, including without an
 // EraEngine receiver. A timeout deliberately does not pass through this path.
 void ConsoleBackend::clearTextboxForSubmission() {
-    m_textboxText.clear();
+    updateTextboxText(QString());
     emit clearTextBoxRequested();
 }
 
 void ConsoleBackend::submitAnyKey() {
+    if (m_commandSink) { m_commandSink([](ConsoleBackend& t) { t.submitAnyKey(); }); return; }
     if (!m_waitingInput || m_inputSubmitted || !inputExpectsAnyKey(m_inputToken, m_inputKind)) {
         return;
     }
@@ -3299,6 +3445,7 @@ void ConsoleBackend::submitAnyKey() {
 }
 
 void ConsoleBackend::submitInput(qint64 value) {
+    if (m_commandSink) { m_commandSink([value](ConsoleBackend& t) { t.submitInput(value); }); return; }
     submitIntegerValue(value, QString::number(value));
 }
 
@@ -3333,10 +3480,12 @@ void ConsoleBackend::submitIntegerValue(qint64 value, const QString& text) {
 // eraTW 外出列表（无参 `INPUT`）依赖「空回车什么都不发生」——否则 0 会命中
 // `ELSEIF RESULT == MAIN_MAP` 变成「从外面回家」，也就是「没操作就自动返回」。
 void ConsoleBackend::submitIntegerText(const QString& text) {
+    if (m_commandSink) { m_commandSink([text](ConsoleBackend& t) { t.submitIntegerText(text); }); return; }
     submitIntegerText(text, true);
 }
 
 void ConsoleBackend::submitIntegerText(const QString& text, bool truncateOneInput) {
+    if (m_commandSink) { m_commandSink([text, truncateOneInput](ConsoleBackend& t) { t.submitIntegerText(text, truncateOneInput); }); return; }
     if (!m_waitingInput || m_inputSubmitted || inputExpectsString(m_inputToken, m_inputKind)) {
         qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 整数文本提交被拒：kind") << m_inputKind
                    << QCoreApplication::translate("ViewWarnings", "等待中") << m_waitingInput;
@@ -3371,10 +3520,12 @@ void ConsoleBackend::submitIntegerText(const QString& text, bool truncateOneInpu
 }
 
 void ConsoleBackend::submitStringText(const QString& text) {
+    if (m_commandSink) { m_commandSink([text](ConsoleBackend& t) { t.submitStringText(text); }); return; }
     submitStringText(text, true);
 }
 
 void ConsoleBackend::submitStringText(const QString& text, bool truncateOneInput) {
+    if (m_commandSink) { m_commandSink([text, truncateOneInput](ConsoleBackend& t) { t.submitStringText(text, truncateOneInput); }); return; }
     if (!m_waitingInput
         || !(inputExpectsString(m_inputToken, m_inputKind) || isInputKind(m_inputToken, InputKind::Any))) {
         qWarning() << QCoreApplication::translate("ViewWarnings", "[input] 字符串文本提交被拒：kind") << m_inputKind
@@ -3396,6 +3547,7 @@ void ConsoleBackend::submitStringText(const QString& text, bool truncateOneInput
 }
 
 void ConsoleBackend::submitInputString(const QString& value) {
+    if (m_commandSink) { m_commandSink([value](ConsoleBackend& t) { t.submitInputString(value); }); return; }
     // 字符串提交在等待字符串型输入（INPUTS/SINPUTS/TONEINPUTS…）时有效；
     // EE INPUTANY（AnyValue）双通道，字符串提交同样有效（写 RESULTS）。
     // 同一等待只能交付一次；按钮命中和直接 QML/DBus 入口共享这一契约。

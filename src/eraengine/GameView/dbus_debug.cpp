@@ -33,6 +33,7 @@
 #endif
 #include <QDateTime>
 #include <QThread>
+#include <QPointer>
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -66,21 +67,27 @@ bool EraDBusDebug::registerOnBus() {
 bool EraDBusDebug::postGuiInspection(std::function<QString(EraDBusDebug&)> query) {
     if (!m_guiHost || m_guiHost->thread() == QThread::currentThread()) return false;
     auto* host = m_guiHost;
+    auto* console = m_guiConsole;
+    auto* gui = m_guiManager;
 #ifdef EMUERA_HAS_DBUS
     if (calledFromDBus()) {
         setDelayedReply(true);
         const auto bus = connection();
         const auto request = message();
-        QMetaObject::invokeMethod(host, [host, bus, request, query = std::move(query)] {
-            EraDBusDebug view(host);
+        QMetaObject::invokeMethod(host, [host, console, gui, bus, request, query = std::move(query)] {
+            EraDBusDebug view(nullptr);
+            view.setGuiHost(nullptr, console, gui);
             bus.send(request.createReply(query(view)));
         }, Qt::QueuedConnection);
         return true;
     }
 #endif
-    QMetaObject::invokeMethod(host, [this, host, query = std::move(query)] {
-        EraDBusDebug view(host);
-        emit inspectionFinished(query(view));
+    QPointer<EraDBusDebug> guard(this);
+    QMetaObject::invokeMethod(host, [guard, console, gui, query = std::move(query)] {
+        EraDBusDebug view(nullptr);
+        view.setGuiHost(nullptr, console, gui);
+        const QString result = query(view);
+        if (guard) emit guard->inspectionFinished(result);
     }, Qt::QueuedConnection);
     return true;
 }
@@ -282,9 +289,9 @@ QString EraDBusDebug::evalVar(const QString& text) {
 
 QString EraDBusDebug::diagBlocks() {
     if (postGuiInspection([](EraDBusDebug& view) { return view.diagBlocks(); })) return {};
-    if (!m_engine || !m_engine->getConsole()) return QStringLiteral("no console");
-    auto* c = m_engine->getConsole();
-    auto* g = m_engine->getGuiManager();
+    auto* c = m_guiConsole ? m_guiConsole : (m_engine ? m_engine->getConsole() : nullptr);
+    auto* g = m_guiManager ? m_guiManager : (m_engine ? m_engine->getGuiManager() : nullptr);
+    if (!c || !g) return QStringLiteral("no console");
     QStringList out;
     out << QStringLiteral("gui.fore=%1 back=%2 font=%3 size=%4 lh=%5")
                .arg(g->foreColor().name(), g->backColor().name(), g->fontName())
@@ -293,8 +300,8 @@ QString EraDBusDebug::diagBlocks() {
     // 画布）推导，maxLineUnits（折行/DRAWLINE 宽）同步到同一个列数；clientSize
     // 是 **C# MainPicBox 的像素尺寸**（宽 = 舞台宽、高 = 舞台高 - 一行输入栏），
     // 与 CLIENTWIDTH/CLIENTHEIGHT 同源 —— 三者都必须与窗口尺寸无关。
-    const int maxLineUnits = m_engine->getExecutionEngine()
-                                 ? m_engine->getExecutionEngine()->maxLineUnits() : -1;
+    const int maxLineUnits = m_engine && m_engine->getExecutionEngine()
+                                 ? m_engine->getExecutionEngine()->maxLineUnits() : c->gridColumns();
     out << QStringLiteral(
                "console modelRows=%1 buffer=%2 maxSpanReach=%3 grid=%4x%5 "
                "clientSize=%6x%7 maxLineUnits=%8")

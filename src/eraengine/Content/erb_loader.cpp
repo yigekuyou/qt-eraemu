@@ -1,3 +1,4 @@
+#include "ast/name_pool.h"
 #include "../GameData/game_paths.h"
 /*
  * emuera —— Emuera（ERB 脚本引擎）的 Qt6 + QML/C++ 移植
@@ -912,7 +913,8 @@ bool ErbLoader::loadDirectory(const QString& dirPath, int depth) {
             LoadTimeVarTypes varTypes;
         };
         const QList<SyncScan> s2 =
-            QtConcurrent::blockingMapped(files, [this, &headerSet, &dirPath, &headerText](const QString& f) {
+            QtConcurrent::blockingMapped(files, [pool = eravar::currentNamePool(), this, &headerSet, &dirPath, &headerText](const QString& f) {
+                eravar::NamePoolScope names(pool);
                 SyncScan scan;
                 // 头文件在宏表阶段已经读过这份字节：直接复用（同一个文件不读第二次）。
                 const auto pre = headerText.constFind(f);
@@ -948,7 +950,8 @@ bool ErbLoader::loadDirectory(const QString& dirPath, int depth) {
         const QStringList slice = files.mid(base, chunk);
         QElapsedTimer pt; pt.start();
         QList<ParsedErbFile> parsed = QtConcurrent::blockingMapped(slice,
-            [this, &functionTypes, &varTypes, &scanned, dirPath, slice, base](const QString& f) {
+            [pool = eravar::currentNamePool(), this, &functionTypes, &varTypes, &scanned, dirPath, slice, base](const QString& f) {
+                eravar::NamePoolScope names(pool);
                 // 本文件的预扫描产物（行 + 扫描 + 告警）：浅拷贝（隐式共享）
                 const ScannedFile prod = scanned.value(f);
                 const ParallelParseInputs inputs{&functionTypes, &varTypes, &prod};
@@ -1072,7 +1075,8 @@ ErbLoader::LoadPrep ErbLoader::prepareLoad(const QString& dirPath, int depth) co
     // 读取失败的文件（SAF 权限/文档失效）：计数 + 逐条告警（上限 20 条，避免刷屏），
     // 否则脚本会静默缺失而装载仍报 ok=true。
     std::atomic<int> failed{0};
-    const auto scanOne = [this, &headerSet, &failed, &headerReads, scanPP, &dirPath](const QString& f) {
+    const auto scanOne = [pool = eravar::currentNamePool(), this, &headerSet, &failed, &headerReads, scanPP, &dirPath](const QString& f) {
+        eravar::NamePoolScope names(pool);
         FileScan scan;
         // 头文件：宏表阶段已经读过这份字节（连成败一起带过来），不再读第二次。
         const auto pre = headerReads.constFind(f);
@@ -1328,7 +1332,7 @@ void ErbLoader::loadDirectoryAsync(const QString& dirPath, int depth) {
     // Rename must be installed before the declaration/preprocessing snapshot,
     // not after background preparation has already consumed the source.
     tryAutoLoadRename(dirPath);
-    m_prepFuture = QtConcurrent::run([this, dirPath, depth] { return prepareLoad(dirPath, depth); });
+    m_prepFuture = QtConcurrent::run([pool = eravar::currentNamePool(), this, dirPath, depth] { eravar::NamePoolScope names(pool); return prepareLoad(dirPath, depth); });
     m_prepWatcher->setFuture(m_prepFuture);
 }
 
@@ -1456,7 +1460,8 @@ void ErbLoader::scheduleNextChunk() {
     // 复用预扫描的产物（m_async.scanned 在本次 mapped 运行期间只读，直到
     // onChunkFinished 才回收 —— 无并发写）：构建期因此**不再预处理**这份文本。
     m_chunkFuture = QtConcurrent::mapped(slice,
-        [this, types, varTypes](const QString& f) {
+        [pool = eravar::currentNamePool(), this, types, varTypes](const QString& f) {
+            eravar::NamePoolScope names(pool);
             const ScannedFile prod = m_async.scanned.value(f);   // 浅拷贝（隐式共享）
             const ParallelParseInputs inputs{&types, &varTypes, &prod};
             return parseOneFileReadOnly(f, inputs, m_async.dirPath,

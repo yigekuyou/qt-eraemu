@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "threaded_eraengine.h"
+#include "eraengine.h"
+#include <QGuiApplication>
+#include <QClipboard>
+#include <QKeyEvent>
+#include "ast/name_pool.h"
 #include <QMetaMethod>
 #include <QMetaProperty>
 
@@ -34,22 +39,24 @@ void relay(QObject* source, QObject* target) {
 }
 
 ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
-    // The local engine supplies existing GUI types, but its interpreter is never
-    // run and is never exposed. Disconnect its input adapters before installing
-    // the actor's message-only input path.
-    disconnect(console(), nullptr, &m_view, nullptr);
+    m_console.setParent(this);
+    m_gui.setParent(this);
+    m_game.setParent(this);
+    m_effects.setParent(this);
+    m_audio.setParent(this);
+    m_gui.setConsole(&m_console);
     console()->setPublicationConsumer(true);
     console()->setPublicationDrain([this] { drain(); });
     ResourceImageProvider::setThreadedRendering(true);
     m_runtime = new EraEngine;
-    m_runtime->adoptRuntimeObjects(&m_view);
-    if (auto* app = QCoreApplication::instance()) app->installEventFilter(&m_view);
+    m_runtime->adoptRuntimeObjects(this, console(), gui());
+    if (auto* app = QCoreApplication::instance()) app->installEventFilter(this);
     auto* output = m_runtime->getConsole();
     console()->setCommandSink([this](ConsoleBackend::Command command) {
         post([command = std::move(command)](EraEngine& r) { command(*r.getConsole()); });
     });
     output->setExternalPerf([this] {
-        return QStringLiteral("queueDepth=%1 queuePeak=%2 queueCapacity=2").arg(m_frames.depth()).arg(m_frames.peak());
+        return QStringLiteral("queueDepth=%1 queuePeak=%2 queueCapacity=3").arg(publicationQueueDepth()).arg(publicationQueuePeak());
     });
     output->setPublicationSink([this](ConsoleBackend::Publication frame) { publish(std::move(frame)); });
     // Runtime notifications carry no output. Only complete publication batches
@@ -71,6 +78,15 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
     connect(m_runtime, &EraEngine::loadFailureChanged, m_runtime, metadata);
     relay(m_runtime, this);
     relay(m_runtime->getAudio(), audio());
+    connect(m_runtime->getAudio(), &AudioPipelinePool::stateChanged, m_runtime,
+            [this] { m_runtime->getConsole()->requestRefresh(); });
+    connect(m_runtime->getAudio(), &AudioPipelinePool::volumeChanged, m_runtime,
+            [this] { m_runtime->getConsole()->requestRefresh(); });
+    connect(m_runtime->getEffects(), &EffectController::layersChanged, m_runtime,
+            [this] { m_runtime->getConsole()->requestRefresh(); });
+    connect(m_runtime->getEffects(), &EffectController::regionsChanged, m_runtime,
+            [this] { m_runtime->getConsole()->requestRefresh(); });
+
     audio()->setCommandSink([this](AudioPipelinePool::Command command) {
         post([command = std::move(command)](EraEngine& r) { command(*r.getAudio()); });
     });
@@ -104,8 +120,6 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
             storage->setGlobalStr1D(QStringLiteral("RESULTS"), 1, text, eravar::kGlobalScope);
         }
     }, Qt::QueuedConnection);
-    connect(console(), &ConsoleBackend::textboxTextChanged, m_runtime,
-            [this](const QString& text) { m_runtime->getConsole()->updateTextboxText(text); }, Qt::QueuedConnection);
     connect(gui(), &GuiManager::settingsChanged, this, [this] {
         if (m_applying) return;
         const auto properties = values(gui());
@@ -123,8 +137,26 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
         if (!m_frames.depth()) return;
         auto* window = console()->presentationWindow();
         if (!window || !window->isExposed()) drain();
-        else window->update();
+        else console()->requestRefresh();
     });
+    // A full output queue suspends script pumping, not this thread's event
+    // dispatcher: deadlines and input cancellation must still be serviced.
+    m_runtime->getSystemStateMachine()->setOutputBackpressure([this] {
+        return m_pendingFrame && m_runtime->getConsole()->buffer().lastSerial() != m_lastAcceptedOutputSerial;
+    });
+    connect(&m_thread, &QThread::started, m_runtime,
+            [pool = eravar::makeNamePool()] { eravar::setCurrentNamePool(pool); }, Qt::DirectConnection);
+    auto* publishRetry = new QTimer(m_runtime);
+    publishRetry->setInterval(2);
+    publishRetry->setTimerType(Qt::PreciseTimer);
+    connect(publishRetry, &QTimer::timeout, m_runtime, [this] {
+        if (m_pendingFrame && m_frames.tryPush(std::move(*m_pendingFrame))) {
+            m_pendingFrame.reset();
+            m_pendingDepth.store(0);
+            m_lastAcceptedOutputSerial = m_runtime->getConsole()->buffer().lastSerial();
+        }
+    });
+    connect(&m_thread, &QThread::started, publishRetry, qOverload<>(&QTimer::start));
     connect(&m_thread, &QThread::finished, m_runtime, &QObject::deleteLater);
     m_runtime->moveToThread(&m_thread);
     m_thread.setObjectName(QStringLiteral("Emuera interpreter"));
@@ -134,6 +166,7 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
 }
 
 ThreadedEraEngine::~ThreadedEraEngine() {
+    if (auto* app = QCoreApplication::instance()) app->removeEventFilter(this);
     m_poll.stop();
     m_frames.close();
     QMetaObject::invokeMethod(m_runtime, [this] {
@@ -142,6 +175,25 @@ ThreadedEraEngine::~ThreadedEraEngine() {
     }, Qt::QueuedConnection);
     m_thread.wait();
     ResourceImageProvider::setThreadedRendering(false);
+}
+
+bool ThreadedEraEngine::eventFilter(QObject*, QEvent* event) {
+    if (!event) return false;
+    if (event->type() == QEvent::KeyPress) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        if (!key->isAutoRepeat()) console()->notifyKeyDown(key->modifiers());
+    } else if (event->type() == QEvent::KeyRelease) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        if (!key->isAutoRepeat()) console()->notifyKeyUp(key->modifiers());
+    }
+    return false;
+}
+
+bool ThreadedEraEngine::debugMode() const {
+    return QCoreApplication::arguments().contains(QStringLiteral("--debug"));
+}
+void ThreadedEraEngine::copyTextToClipboard(const QString& text) {
+    if (auto* clipboard = QGuiApplication::clipboard()) clipboard->setText(text);
 }
 
 void ThreadedEraEngine::post(std::function<void(EraEngine&)> command) {
@@ -169,7 +221,14 @@ void ThreadedEraEngine::publish(ConsoleBackend::Publication output) {
         audioState(*audio());
         effectsState(*effects());
     };
-    m_frames.push(std::move(frame));
+    if (m_pendingFrame) frame.merge(*m_pendingFrame);
+    if (m_pendingFrame || !m_frames.tryPush(std::move(frame))) {
+        m_pendingFrame = std::move(frame);
+        m_pendingDepth.store(1);
+    } else m_lastAcceptedOutputSerial = m_runtime->getConsole()->buffer().lastSerial();
+    const int depth = publicationQueueDepth();
+    auto peak = m_queuePeak.load();
+    while (peak < depth && !m_queuePeak.compare_exchange_weak(peak, depth)) {}
 }
 
 void ThreadedEraEngine::apply(Frame frame) {

@@ -25,6 +25,8 @@
 #include <QString>
 
 class EraEngine;
+class ConsoleBackend;
+class GuiManager;
 
 // ---------------------------------------------------------------------------
 // EraDBusDebug —— 运行中的 GUI（appemuera）的 D-Bus 检查/控制入口
@@ -55,7 +57,9 @@ public:
 
     // 注册到会话总线；总线不可用/路径被占用时返回 false（静默降级）
     bool registerOnBus();
-    void setGuiHost(EraEngine* host) { m_guiHost = host; }
+    void setGuiHost(QObject* host, ConsoleBackend* console, GuiManager* gui) {
+        m_guiHost = host; m_guiConsole = console; m_guiManager = gui;
+    }
 
 public Q_SLOTS:  // ---- 检查 ----
     QString ping();                       // 存活探测 -> "pong <epoch-ms>"
@@ -143,5 +147,7 @@ private:
     QString evaluate(const QString& text, bool functionOnly);
     QString command(const QString& text, bool execute);
     EraEngine* m_engine = nullptr;
-    EraEngine* m_guiHost = nullptr;
+    QObject* m_guiHost = nullptr;
+    ConsoleBackend* m_guiConsole = nullptr;
+    GuiManager* m_guiManager = nullptr;
 };

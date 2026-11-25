@@ -104,13 +104,33 @@ public:
     int rowCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : m_frontRows.size(); }
     QVariant data(const QModelIndex& index, int role) const override {
         if (!index.isValid() || index.row() < 0 || index.row() >= m_frontRows.size()) return {};
-        return m_frontRows.at(index.row()).value(role);
+        const QVariant value = m_frontRows.at(index.row()).value(role);
+        if (!m_rebaseRows) return value;
+        if (role == Qt::UserRole + 2) return index.row();
+        if (role != Qt::UserRole + 1) return value;
+        auto blocks = value.toList();
+        if (blocks.isEmpty() || blocks.first().toMap().value("lineIndex").toInt() == index.row()) return value;
+        for (auto& entry : blocks) {
+            auto block = entry.toMap();
+            block.insert("row", index.row());
+            block.insert("lineIndex", index.row());
+            entry = block;
+        }
+        return blocks;
     }
     QHash<int, QByteArray> roleNames() const override {
         return {{Qt::UserRole + 1, "blocks"}, {Qt::UserRole + 2, "lineIndex"},
                 {Qt::UserRole + 3, "spanRows"}, {Qt::UserRole + 4, "textBackground"}};
     }
+    void setRebaseRows(bool enabled) { m_rebaseRows = enabled; }
     [[nodiscard]] QVector<QHash<int, QVariant>> rowsSnapshot() const { return m_frontRows; }
+    void removeFront(int count) {
+        count = qBound(0, count, int(m_frontRows.size()));
+        if (!count) return;
+        beginRemoveRows({}, 0, count - 1);
+        m_frontRows.erase(m_frontRows.begin(), m_frontRows.begin() + count);
+        endRemoveRows();
+    }
     // Only the dirty suffix is materialized. Unchanged historical rows are neither
     // copied nor compared on append. All data is readable before dataChanged.
     void setTail(int first, int total, const QVector<QHash<int, QVariant>>& tail, bool reset) {
@@ -120,7 +140,14 @@ public:
             endResetModel();
             return;
         }
-        if (total == 0) { setRows({}); return; }
+        if (total == 0) {
+            if (!m_frontRows.isEmpty()) {
+                beginRemoveRows({}, 0, m_frontRows.size() - 1);
+                m_frontRows.clear();
+                endRemoveRows();
+            }
+            return;
+        }
         const int oldSize = m_frontRows.size();
         const int common = qMin(oldSize, total);
         if (total < oldSize) {
@@ -152,15 +179,11 @@ public:
     void setRows(const QVector<QHash<int, QVariant>>& rows) {
         if (m_frontRows == rows)
             return;
-        // A clear invalidates the whole published document, including the
-        // ListView's cached origin and pending delegate removals. Publish it as
-        // a reset rather than coalescing a remove-all with the next insertion:
-        // both can arrive before the view's next layout pass.
         if (rows.isEmpty()) {
-            beginResetModel();
+            beginRemoveRows({}, 0, m_frontRows.size() - 1);
             m_frontRows.clear();
             m_backRows.clear();
-            endResetModel();
+            endRemoveRows();
             return;
         }
         m_backRows = rows;
@@ -176,19 +199,19 @@ public:
             endRemoveRows();
         else if (newSize > oldSize)
             endInsertRows();
-        // back 此时保存上一帧。新帧在首个 dataChanged 前已完整可见。
+        int firstChanged = common;
+        int lastChanged = -1;
         for (int row = 0; row < common; ++row) {
-            QList<int> roles;
-            for (int role = Qt::UserRole + 1; role <= Qt::UserRole + 4; ++role) {
-                if (m_frontRows.at(row).value(role) != m_backRows.at(row).value(role))
-                    roles.append(role);
+            if (m_frontRows.at(row) != m_backRows.at(row)) {
+                firstChanged = qMin(firstChanged, row);
+                lastChanged = row;
             }
-            if (!roles.isEmpty())
-                emit dataChanged(index(row), index(row), roles);
         }
+        if (lastChanged >= firstChanged) emit dataChanged(index(firstChanged), index(lastChanged));
     }
 
 private:
+    bool m_rebaseRows = false;
     QVector<QHash<int, QVariant>> m_frontRows;
     QVector<QHash<int, QVariant>> m_backRows;
 };
@@ -296,7 +319,7 @@ public:
 
     explicit ConsoleBackend(QObject* parent = nullptr);
     using Publication = std::function<void(ConsoleBackend&)>;
-    void setPublicationSink(std::function<void(Publication)> sink) { m_publicationSink = std::move(sink); }
+    void setPublicationSink(std::function<void(Publication)> sink);
     void setPublicationConsumer(bool consumer) { m_publicationConsumer = consumer; }
     Publication preparePublication() const;
     [[nodiscard]] QStringList publicationSprites() const { return m_publicationSprites.values(); }
@@ -336,7 +359,7 @@ public:
     void setSkiaQuality(int quality, int hinting, int edging);
     [[nodiscard]] bool strictFontFallback() const { return m_strictFontFallback; }
     void setStrictFontFallback(bool enabled);
-    void setStageMode(bool on) { if (m_stageMode == on) return; m_stageMode = on; requestRefresh(true); emit stageChanged(); }
+    void setStageMode(bool on) { if (m_commandSink) { m_commandSink([on](ConsoleBackend& t) { t.setStageMode(on); }); return; } if (m_stageMode == on) return; m_stageMode = on; requestRefresh(true); emit stageChanged(); }
 
     // ---- 工具提示样式（TOOLTIP_SET*：C# EmueraConsole.SetToolTip*）----
     [[nodiscard]] QString toolTipFontFamily() const { return m_toolTipFontFamily; }
@@ -491,7 +514,7 @@ public:
     Q_INVOKABLE void resetBgColor();
     // Applies to future spans; pending spans retain their captured style.
     Q_INVOKABLE void setFontName(const QString& fontName);
-    void setDefaultFontName(const QString& fontName) { m_defaultFontName = fontName; }
+    Q_INVOKABLE void setDefaultFontName(const QString& fontName);
     Q_INVOKABLE void setFontStyle(bool bold, bool italic, bool underline, bool strike);
 
     void printTemplate(const PrintTemplate& output);
@@ -743,8 +766,10 @@ private:
     // The bounded ConsoleBuffer stores completed rows until the next publication.
     // GUI observers see the published snapshot rather than these mutations.
     void markRowsDirty(int first);
+    void trimPublishedHead(int count);
     void notifyBufferCountChanged();
     [[nodiscard]] int bufferedRowCount() const;
+    Q_SLOT void scheduleStatePublication();
     void scheduleFrame();
     void requestWindowUpdate();
     [[nodiscard]] bool needsFrame() const;
@@ -911,6 +936,7 @@ private:
 
     // EE 文本框内容（GETTEXTBOX / SETTEXTBOX；C# MainWindow 输入框文本）
     QString m_textboxText;
+    qint64 m_textboxRevisionNs = 0;
     QRect m_textboxRect;
     QRect m_defaultTextboxRect;
     QRect m_pendingTextboxRect;
@@ -947,6 +973,8 @@ private:
     // ---- 模型发布状态 ----
     // 尾部「未定型行」是否已在模型里（print 打开后由 flush 插入，newline 摘除）。
     // m_pendingOpen 是打印状态，m_tailRow 是模型状态 —— 每帧只发一次信号。
+    std::optional<ConsoleDisplayLine> m_publishedTail;
+    quint64 m_lastPublishedInputRequest = 0;
     bool m_tailRow = false;
     bool m_tailDirty = false;
     int  m_publishedLineCount = 0;

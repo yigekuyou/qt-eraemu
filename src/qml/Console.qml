@@ -70,8 +70,13 @@ FocusScope {
         target: root.backend
         function onPresentationRequested(generation) {
             root.presentationToken = generation;
-            Qt.callLater(root.presentInputFrame);
+            if (root.pacingWindow) root.pacingWindow.update();
         }
+    }
+
+    Connections {
+        target: root.pacingWindow
+        function onFrameSwapped() { root.presentInputFrame(); }
     }
 
     property var presentationToken: null
@@ -303,7 +308,7 @@ FocusScope {
         // cacheBuffer 只保留实例；displayMargin 才允许离屏锚点绘制。
         displayMarginBeginning: root.cellHeight * Math.max(2, root.backend ? root.backend.maxSpanReach : 2)
         displayMarginEnd: displayMarginBeginning
-        cacheBuffer: displayMarginBeginning
+        cacheBuffer: Math.max(0, Math.min(displayMarginBeginning, 2 * height))
         delegate: LineDelegate {}
         onContentYChanged: root.syncPointerViewport()
         onOriginYChanged: root.syncPointerViewport()
@@ -371,6 +376,7 @@ FocusScope {
     function syncLayout(): void {
         if (!backend)
             return;
+        backend.setDefaultFontName(fontName);
         backend.setFontSize(fontSize);
         backend.setLineHeight(lineHeight);
         backend.setTextboxViewport(Math.round(stageWidth), Math.round(stageCanvasHeight), Math.max(1, lineHeight));
@@ -379,6 +385,7 @@ FocusScope {
     onStageHeightChanged: syncLayout()
     onShowingStageChanged: syncPointerViewport()
     onFontSizeChanged: syncLayout()
+    onFontNameChanged: syncLayout()
     onLineHeightChanged: syncLayout()
 
     // ---- SETBGIMAGE：背景图层（C# ConsoleBackground）----

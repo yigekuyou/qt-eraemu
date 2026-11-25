@@ -1413,6 +1413,19 @@ void EraParseTable::beginDeclarationPreRegistration() {
     if (m_phase == LoadPhase::Empty) m_phase = LoadPhase::Loading;
 }
 
+void EraParseTable::preRegisterHeaderDeclarations(const QList<const declscan::Scan*>& headers) {
+    QList<const declscan::DeclarationSite*> sites;
+    for (const auto* scan : headers) {
+        // Withdraw all replaced header versions before folding any dependencies.
+        prepareScriptDeclarations(scan->scriptName);
+        m_declarationScripts.insert(scan->scriptName);
+        for (const auto& site : scan->declarations) sites.append(&site);
+        declscan::reportScanDiagnostics(m_diagnostics, *scan);
+    }
+    declscan::registerHeaderDeclarations(m_variables, m_diagnostics, m_variableStorage, sites,
+                                         m_constantTable);
+}
+
 void EraParseTable::preRegisterDeclaration(const declscan::DeclarationSite& site) {
     prepareScriptDeclarations(site.scriptName);
     m_declarationScripts.insert(site.scriptName);
@@ -1489,7 +1502,7 @@ void EraParseTable::registerScriptDeclarations(const QString& scriptName,
     // 因为同一会话中也可能替换一个已经安装的脚本版本。
     if (m_declarationScripts.contains(scriptName)) return;
     m_declarationScripts.insert(scriptName);
-    // 登记循环只有一份（declscan::registerScannedDeclarations）：SharpDirective 与
+    // 独立 ERH 也跑同一批处理（批次仅含本文件）。ERB 的 SharpDirective 与
     // VARI/VARS 都走 registerDeclaration 按 kind 分流（函数外的 VARI/VARS 不登记，
     // 告警只由预登记路径给出）。
     declscan::registerScannedDeclarations(m_variables, m_diagnostics, m_variableStorage, scan, m_constantTable);

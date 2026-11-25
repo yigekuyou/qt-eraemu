@@ -3013,6 +3013,107 @@ bool loadErb(ErbLoader& loader, const QString& root, bool async)
     return completed && success;
 }
 
+void testHeaderDeclarationDependencies()
+{
+    for (bool definitionsFirst : {false, true}) {
+        QTemporaryDir fixture;
+        const auto ref = fixture.filePath(definitionsFirst ? "Z.ERH" : "A.ERH");
+        const auto def = fixture.filePath(definitionsFirst ? "A.ERH" : "Z.ERH");
+        if (!fixture.isValid()
+            || !writeFile(ref, "#DIMS A_REF = @\"[x:%HDR_TEXT%,]\"\n"
+                               "#DIM HDR_ARRAY, HDR_WIDTH, VARSIZE(\"HDR_WORDS\")\n"
+                               "#DIM CONST HDR_WIDTH = VARSIZE(\"HDR_SIZED\", 1)\n")
+            || !writeFile(fixture.filePath("M.ERH"),
+                          "#DIMS CONST HDR_TEXT = HDR_WORDS:HDR_INDEX\n"
+                          "#DIM HDR_SIZED, 1, HDR_INDEX + 2\n")
+            || !writeFile(def, "#DIMS CONST HDR_WORDS = \"xyz\", \"abc\"\n"
+                               "#DIM CONST HDR_INDEX = 1\n")
+            || !writeFile(fixture.filePath("MAIN.ERB"),
+                          "@SYSTEM_TITLE\n#DIMS HDR_VISIBLE = HDR_TEXT\n"
+                          "#DIM ERB_FORWARD = ERB_LATER\n#DIM CONST ERB_LATER = HDR_WIDTH\n"
+                          "PRINTFORML %A_REF%\nRETURN\n")) {
+            check(false, "Header dependency fixture was written");
+            continue;
+        }
+        for (int mode : {0, 1, 2}) {
+            ProcessState state;
+            VariableStorage storage;
+            EraParseTable table(&state);
+            table.setVariableStorage(&storage);
+            ErbLoader loader;
+            loader.setParseTable(&table);
+            loader.setParallelLoad(mode != 0);
+            bool ready = false;
+            loader.setDeclarationsReadyCallback([&] {
+                ready = true;
+                const auto& variables = table.variableTable();
+                const auto* array = variables.find("HDR_ARRAY");
+                check(array && array->lengths == QList<int>{3, 2},
+                      "ERH settles forward dimension and VARSIZE dependencies before the callback");
+                check(storage.getGlobalStr1DInCurrentFrame("A_REF", 0) == "[x:abc,]",
+                      "ERH installs the same formatted default regardless of filename order");
+                const QString scope = eravar::segmentKeyText("MAIN.ERB", 0);
+                const auto* visible = variables.find("HDR_VISIBLE", scope);
+                check(visible && visible->defaultStr == QStringList{"abc"},
+                      "ERB declarations see the resolved header batch");
+                check(!variables.find("ERB_FORWARD", scope)
+                          && variables.constantValue("ERB_LATER", scope).toLongLong() == 3,
+                      "ERB declarations are not retried");
+                return true;
+            });
+            check(loadErb(loader, fixture.path(), mode == 2) && ready,
+                  "ERH forward references load in serial, parallel and async modes: "
+                      + table.parseDiagnostics().texts().join("; "));
+            const auto& diagnostics = table.parseDiagnostics().all();
+            check(diagnostics.size() == 1 && diagnostics.first().file.endsWith("MAIN.ERB")
+                      && diagnostics.first().line == 3
+                      && diagnostics.first().effect == DiagEffect::ReportOnly,
+                  "Resolved ERH declarations emit no warnings; the ERB forward reference warns once");
+        }
+    }
+}
+
+void testUnresolvedHeaderDependencies()
+{
+    QTemporaryDir fixture;
+    if (!fixture.isValid()
+        || !writeFile(fixture.filePath("A.ERH"),
+                      "#DIM CONST HDR_CYCLE_A = HDR_CYCLE_B + 1\n"
+                      "#DIM HDR_UNSIZED, HDR_UNDEFINED\n")
+        || !writeFile(fixture.filePath("Z.ERH"),
+                      "#DIM CONST HDR_CYCLE_B = HDR_CYCLE_A\n"
+                      "#DIMS HDR_FROM_ERB = ERB_CANNOT_SEED_HEADER\n")
+        || !writeFile(fixture.filePath("MAIN.ERB"),
+                      "@SYSTEM_TITLE\n#DIMS GLOBAL CONST ERB_CANNOT_SEED_HEADER = \"seed\"\nRETURN\n")) {
+        check(false, "Unresolved header dependency fixture was written");
+        return;
+    }
+    for (int mode : {0, 1, 2}) {
+        ProcessState state;
+        EraParseTable table(&state);
+        ErbLoader loader;
+        loader.setParseTable(&table);
+        loader.setParallelLoad(mode != 0);
+        bool ready = false;
+        loader.setDeclarationsReadyCallback([&] { ready = true; return true; });
+        check(!loadErb(loader, fixture.path(), mode == 2) && !ready && table.scriptNames().isEmpty(),
+              "A stalled header batch aborts before the callback or AST installation");
+        const auto& diagnostics = table.parseDiagnostics().all();
+        const QStringList dependencies {"HDR_CYCLE_B", "HDR_UNDEFINED", "HDR_CYCLE_A", "ERB_CANNOT_SEED_HEADER"};
+        check(diagnostics.size() == dependencies.size(), "One warning per unresolved header declaration");
+        for (qsizetype i = 0; i < qMin(diagnostics.size(), dependencies.size()); ++i) {
+            const auto& d = diagnostics.at(i);
+            check(d.file.endsWith(i < 2 ? "A.ERH" : "Z.ERH") && d.line == (i % 2) + 1
+                      && d.code == QLatin1String(DiagCode::kDeclError)
+                      && d.severity == DiagSeverity::Warning && d.effect == DiagEffect::AbortLoad
+                      && d.message.contains(dependencies.at(i)),
+                  "Final dependency warning names the missing symbol at its original declaration");
+        }
+        check(!table.variableTable().find("HDR_UNSIZED") && !table.variableTable().find("HDR_CYCLE_A"),
+              "Unresolved declarations leave no partial variable table entries");
+    }
+}
+
 void testHeaderDeclarationFailures()
 {
     struct Case { QByteArray source; const char* code; int line = 1; };
@@ -3280,6 +3381,8 @@ int run_directory_load_modes(int argc, char* argv[])
 {
     QCoreApplication app(argc, argv);
     testErbModes();
+    testHeaderDeclarationDependencies();
+    testUnresolvedHeaderDependencies();
     testHeaderDeclarationFailures();
     testCsvModes();
     testCsvDisplayNames();

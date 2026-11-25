@@ -38,15 +38,33 @@
 namespace declscan {
 namespace {
 
-// Only already registered constants and foldable methods may participate.
-// Keep evaluation isolated from the live variable store and execution callbacks.
-void foldInitializers(VariableDecl& decl, const QStringList& sources, const VariableTable& variables,
-                      const ConstantTable* constantTable) {
-    if (sources.isEmpty()) return;
+struct MissingDependency {
+    QString name;
+};
+
+// Read registered constants and, in ERH, declared shapes. Evaluation uses
+// scratch storage so speculative attempts cannot mutate live variables.
+void foldDeclarationValues(VariableDecl& decl, const QStringList& sources, const VariableTable& variables,
+                           const ConstantTable* constantTable, const VariableStorage* storage,
+                           bool isHeaderFile) {
+    const bool foldLengths = !decl.isReference && (isHeaderFile || !sources.isEmpty());
+    if (sources.isEmpty()) {
+        if (!foldLengths || decl.lengthExprs.isEmpty()) return;
+        if (std::all_of(decl.lengths.cbegin(), decl.lengths.cend(), [](int n) {
+                return n > 0 && n <= erasave::kMaxVariableElements;
+            })) {
+            decl.lengthExprs.clear();
+            return;
+        }
+    }
     const QString& scope = decl.scopeKey;
     std::unique_ptr<VariableStorage> scratch;
     ExpressionEvaluator evaluator;
     evaluator.setConstantTable(constantTable);
+    evaluator.setConstProvider([&](const QString& name, eravar::ScopeId, QVariant& out) {
+        out = variables.constantValue(name, scope);
+        return out.isValid();
+    });
     evaluator.setConstArrayProvider([&](const QString& name, int index, eravar::ScopeId, QVariant& out) {
         if (variables.resolveNamedElement(name, index, variables.typeOf(name, scope), out, scope))
             return true;
@@ -55,6 +73,24 @@ void foldInitializers(VariableDecl& decl, const QStringList& sources, const Vari
     const auto fail = [](const QString& reason, const QString& source) {
         throw std::runtime_error(QStringLiteral("%1：%2").arg(reason, source).toStdString());
     };
+    QString missingShape;
+    if (isHeaderFile) {
+        evaluator.setDeclarationSizeProvider([&](const QString& name, int dim) -> qint64 {
+            if (const auto* array = variables.find(name, scope)) {
+                if (!array->isReference && dim >= 0 && dim < array->lengths.size()
+                    && array->lengths.at(dim) > 0)
+                    return array->lengths.at(dim);
+            } else if (!name.isEmpty() && !isKnown(variables.typeOf(name, scope))) {
+                // Evaluation catches its own errors; preserve the unresolved name.
+                missingShape = name;
+            } else {
+                const int size = (storage ? storage : scratch.get())->shapeOf(name, eravar::kGlobalScope).lengthOf(dim);
+                if (size > 0) return size;
+            }
+            fail(QCoreApplication::translate("ParseDiagnostics", "无法取得声明数组长度"), name);
+            return 0;
+        });
+    }
     QString evaluationError;
     QObject::connect(&evaluator, &ExpressionEvaluator::evaluationError, &evaluator,
                      [&](const QString&, const QString& error) { evaluationError = error; });
@@ -68,13 +104,16 @@ void foldInitializers(VariableDecl& decl, const QStringList& sources, const Vari
             if (literal.isFloat()) return literal.floatValue();
             return QVariant::fromValue(literal.intValue());
         }
-        QSet<const ExpressionNode*> csvVariableNames;
+        QSet<const ExpressionNode*> variableNames;
         walkExpression(*ast, [&](ExpressionNode& node) {
             bool constant = true;
             if (node.kind() == NodeKind::Variable) {
                 const auto& var = static_cast<const VariableNode&>(node);
-                constant = csvVariableNames.contains(&node)
+                constant = variableNames.contains(&node)
+                    || (var.indices().isEmpty() && variables.constantValue(var.name(), scope).isValid())
                     || (var.indices().size() == 1 && variables.resolveNamedArraySize(var.name(), scope) > 0);
+                if (!constant && isHeaderFile && !isKnown(variables.typeOf(var.name(), scope)))
+                    throw MissingDependency{var.name()};
             } else if (node.kind() == NodeKind::UnaryOp) {
                 const auto op = static_cast<const UnaryOpNode&>(node).op().type();
                 constant = op != TokenType::INCREMENT && op != TokenType::DECREMENT;
@@ -87,7 +126,14 @@ void foldInitializers(VariableDecl& decl, const QStringList& sources, const Vari
                     const auto target = call.arguments().value(0);
                     constant = constantTable && target && target->kind() == NodeKind::Variable
                         && isKnown(variables.typeOf(static_cast<const VariableNode&>(*target).name(), scope));
-                    if (constant) csvVariableNames.insert(target.data());
+                    if (isHeaderFile && constantTable && target && target->kind() == NodeKind::Variable
+                        && !constant)
+                        throw MissingDependency{static_cast<const VariableNode&>(*target).name()};
+                    if (constant) variableNames.insert(target.data());
+                } else if (spec && spec->op == BuiltinOp::VarSize && isHeaderFile) {
+                    const auto target = call.arguments().value(0);
+                    if (target && target->kind() == NodeKind::Variable && target->valueType() != OperandType::Str)
+                        variableNames.insert(target.data());
                 } else if (constant) {
                     // These methods need game state, configuration, or a second runtime parse.
                     switch (spec->op) {
@@ -106,21 +152,28 @@ void foldInitializers(VariableDecl& decl, const QStringList& sources, const Vari
         });
         if (!scratch) scratch = std::make_unique<VariableStorage>();
         evaluationError.clear();
+        missingShape.clear();
         QVariant value = evaluator.evaluate(*ast, scratch.get());
+        if (!missingShape.isEmpty()) throw MissingDependency{missingShape};
         if (!value.isValid()) fail(QCoreApplication::translate("ParseDiagnostics", "常量表达式求值失败：%1").arg(evaluationError), source);
         return value;
     };
-    if (!decl.lengthExprs.isEmpty()) {
-        const QVariant size = fold(decl.lengthExprs.first());
-        if (size.typeId() != QMetaType::LongLong || size.toLongLong() <= 0
-            || size.toLongLong() > erasave::kMaxVariableElements) {
-            fail(QCoreApplication::translate("ParseDiagnostics", "无效的数组长度"), decl.lengthExprs.first());
+    if (foldLengths && !decl.lengthExprs.isEmpty()) {
+        for (qsizetype i = 0; i < decl.lengthExprs.size(); ++i) {
+            // Positive literal lengths have already been parsed by create().
+            if (isHeaderFile && decl.lengths.at(i) > 0 && decl.lengths.at(i) <= erasave::kMaxVariableElements)
+                continue;
+            const QString& source = decl.lengthExprs.at(i);
+            const QVariant size = fold(source);
+            if (size.typeId() != QMetaType::LongLong || size.toLongLong() <= 0
+                || size.toLongLong() > erasave::kMaxVariableElements)
+                fail(QCoreApplication::translate("ParseDiagnostics", "无效的数组长度"), source);
+            decl.lengths[i] = int(size.toLongLong());
         }
-        const qsizetype length = size.toLongLong();
+        const int length = decl.lengths.first();
         if (sources.size() > length || (decl.isConst && sources.size() != length)) {
             throw std::runtime_error(QCoreApplication::translate("ParseDiagnostics", "数组初值个数与声明长度不符").toStdString());
         }
-        decl.lengths[0] = int(length);
         decl.lengthExprs.clear();
     }
     for (const QString& source : sources) {
@@ -165,6 +218,7 @@ template <typename TextOf, typename PosOf>
 Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
               const TextOf& textOf, const PosOf& posOf) {
     Scan out;
+    out.scriptName = scriptName;
     out.isHeaderFile = isHeaderFile;
     out.segmentStartOfLine.reserve(count);
     QString currentFunction;   // 函数名事实（形参/展示/段内私有判定）
@@ -273,13 +327,13 @@ Scan scanScript(const QStringList& lines, const QString& scriptName, const QStri
 // ---------------------------------------------------------------------------
 // 声明 -> 变量表（唯一实现）
 // ---------------------------------------------------------------------------
-void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnostics,
+static QString tryRegisterDeclarationText(VariableTable& variables, ParseDiagnostics& diagnostics,
                              VariableStorage* storage, const QString& rawLine,
                              const ScriptPosition& position, const QString& currentFunction,
                              const QString& scopeKey, bool isHeaderFile,
                              const QString& sourceScript, const ConstantTable* constantTable) {
     const auto token = tokenizeSharp(rawLine);
-    if (!isDeclaration(token.keyword)) return;
+    if (!isDeclaration(token.keyword)) return {};
     const QString directive = token.head.toString().toUpper();
     const QString rest = StrFormParser::stripComment(token.arguments.toString()).trimmed();
     const bool isStr = token.type == OperandType::Str;
@@ -297,7 +351,7 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
     if (rest.isEmpty()) {
         report(DiagCode::kSharpLine,
                QCoreApplication::translate("ParseDiagnostics", "#%1 缺少变量名").arg(directive));
-        return;
+        return {};
     }
 
     // Numeric diagnostics keep their precise column and use the declaration's disposition.
@@ -311,7 +365,7 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
                             number.length, number.message, number.snippet,
                             isHeaderFile ? DiagEffect::AbortLoad : DiagEffect::ReportOnly);
         }
-        return;
+        return {};
     }
     try {
         const UserDefinedVariableData d = UserDefinedVariableData::create(
@@ -362,9 +416,9 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
         if (!category.isEmpty()) {
             report(DiagCode::kDeclError, QCoreApplication::translate("ParseDiagnostics",
                        "变量名 %1 已被用作%2").arg(decl.name, category));
-            return;
+            return {};
         }
-        foldInitializers(decl, d.initializers, variables, constantTable);
+        foldDeclarationValues(decl, d.initializers, variables, constantTable, storage, isHeaderFile);
         // Int and string constants have a separate lookup table. Their initializer
         // values should not also be installed as writable variable defaults.
         const QList<qint64> constInts = decl.isConst ? std::exchange(decl.defaultInt, {}) : QList<qint64>{};
@@ -376,7 +430,7 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
             // for identical declarations. The VARI/VARS caller ignores that result.
             report(DiagCode::kDeclError, QCoreApplication::translate("ParseDiagnostics",
                        "变量名 %1 已被使用").arg(decl.name));
-            return;
+            return {};
         }
         // 用户 `#DIM(S) CHARADATA`：登记为角色数据变量，供读写路径按
         // (角色号, 元素下标) 存取（否则元素互相覆盖，表现为「变量似乎不可变」）。
@@ -389,9 +443,65 @@ void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnos
             variables.setConstStrArray(decl.name, constStrings, decl.scopeKey);
             if (constStrings.size() == 1) variables.setConstStr(decl.name, constStrings.first(), decl.scopeKey);
         }
+    } catch (const MissingDependency& dependency) {
+        return dependency.name;
     } catch (const std::exception& e) {
         report(DiagCode::kDeclError, QCoreApplication::translate("ParseDiagnostics",
                    "#%1 声明错误：%2 (%3)").arg(directive, QString::fromUtf8(e.what()), rest));
+    }
+    return {};
+}
+
+static void reportMissingDependency(ParseDiagnostics& diagnostics, const ScriptPosition& position,
+                                    const QString& name) {
+    diagnostics.add(DiagSeverity::Warning, DiagCode::kDeclError,
+                    position.filename, position.lineNumber, position.column, 0,
+                    QCoreApplication::translate("ParseDiagnostics", "头文件声明依赖未解决：%1").arg(name),
+                    {}, DiagEffect::AbortLoad);
+}
+
+void registerDeclarationText(VariableTable& variables, ParseDiagnostics& diagnostics,
+                             VariableStorage* storage, const QString& rawLine,
+                             const ScriptPosition& position, const QString& currentFunction,
+                             const QString& scopeKey, bool isHeaderFile,
+                             const QString& sourceScript, const ConstantTable* constantTable) {
+    const QString dependency = tryRegisterDeclarationText(variables, diagnostics, storage, rawLine,
+        position, currentFunction, scopeKey, isHeaderFile, sourceScript, constantTable);
+    if (!dependency.isEmpty()) reportMissingDependency(diagnostics, position, dependency);
+}
+
+void registerHeaderDeclarations(VariableTable& variables, ParseDiagnostics& diagnostics,
+                                VariableStorage* storage, const QList<const DeclarationSite*>& sites,
+                                const ConstantTable* constantTable) {
+    // HeaderFileLoader.cs::analyzeSharpDimLines: retain file/line order within
+    // each round, dropping completed declarations (including permanent errors).
+    struct Pending {
+        const DeclarationSite* site;
+        QString dependency;
+    };
+    QList<Pending> pending;
+    pending.reserve(sites.size());
+    for (const auto* site : sites) pending.append(Pending{site, {}});
+    while (!pending.isEmpty()) {
+        qsizetype remaining = 0;
+        for (qsizetype i = 0; i < pending.size(); ++i) {
+            const auto& site = *pending.at(i).site;
+            Q_ASSERT(site.isHeaderFile && site.kind == DeclarationKind::SharpDirective);
+            QString dependency = pending.at(i).dependency;
+            // Do not reparse an expression while the same name is still absent.
+            if (dependency.isEmpty() || isKnown(variables.typeOf(dependency, site.scopeKey))) {
+                dependency = tryRegisterDeclarationText(variables, diagnostics, storage,
+                    site.rawLine, site.position, site.function, site.scopeKey, true, site.scriptName,
+                    constantTable);
+            }
+            if (!dependency.isEmpty()) pending[remaining++] = {&site, std::move(dependency)};
+        }
+        if (remaining == pending.size()) {
+            for (const auto& entry : std::as_const(pending))
+                reportMissingDependency(diagnostics, entry.site->position, entry.dependency);
+            break;
+        }
+        pending.resize(remaining);
     }
 }
 
@@ -495,8 +605,15 @@ void reportScanDiagnostics(ParseDiagnostics& diagnostics, const Scan& scan) {
 void registerScannedDeclarations(VariableTable& variables, ParseDiagnostics& diagnostics,
                                  VariableStorage* storage, const Scan& scan,
                                  const ConstantTable* constantTable) {
-    for (const DeclarationSite& site : scan.declarations)
-        registerDeclaration(variables, diagnostics, storage, site, constantTable);
+    if (scan.isHeaderFile) {
+        QList<const DeclarationSite*> sites;
+        sites.reserve(scan.declarations.size());
+        for (const DeclarationSite& site : scan.declarations) sites.append(&site);
+        registerHeaderDeclarations(variables, diagnostics, storage, sites, constantTable);
+    } else {
+        for (const DeclarationSite& site : scan.declarations)
+            registerDeclaration(variables, diagnostics, storage, site, constantTable);
+    }
     reportScanDiagnostics(diagnostics, scan);
 }
 

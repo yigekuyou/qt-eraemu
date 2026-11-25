@@ -254,6 +254,10 @@ public:
     void setConstArrayChecker(ConstArrayChecker c) { m_constArrayChecker = std::move(c); }
     void setConstArraySizeProvider(ConstArraySizeProvider p) { m_constArraySizeProvider = std::move(p); }
 
+    // ERH folding queries declared shape before runtime arrays are installed.
+    using DeclarationSizeProvider = std::function<qint64(const QString& name, int dimension)>;
+    void setDeclarationSizeProvider(DeclarationSizeProvider p) { m_declarationSizeProvider = std::move(p); }
+
     // 变量声明维度（1/2/3）：由 EraParseTable 的 VariableTable 注入
     using VariableDimProvider = std::function<int(const QString&)>;
     void setVariableDimProvider(VariableDimProvider p) { m_variableDimProvider = std::move(p); }
@@ -476,6 +480,7 @@ private:
     ConstArrayProvider  m_constArrayProvider;
     ConstArrayChecker   m_constArrayChecker;
     ConstArraySizeProvider m_constArraySizeProvider;
+    DeclarationSizeProvider m_declarationSizeProvider;
     QString m_baseDirectory;                             // 游戏目录（Program.ExeDir）
     std::function<QString(const QString&)> m_scriptPathResolver;
     std::function<QStringList()> m_validExtensionsProvider;   // Config.ValidExtension

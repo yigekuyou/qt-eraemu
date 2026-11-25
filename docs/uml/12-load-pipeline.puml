@@ -19,14 +19,21 @@ User -> Loader : loadDirectory / loadDirectoryAsync
 Loader -> Scan : scan declarations once
 Scan --> Loader : Scan + preprocessed content
 Loader -> Table : beginDeclarationPreRegistration()
-loop headers first, then scripts (preserve order within each group)
-  Loader -> Table : preRegisterDeclaration(site)
-  Table -> Table : fold inline initializers against visible constants
-  Table -> Table : register validated typed values
+Loader -> Table : preRegisterHeaderDeclarations(all ERH scans in file order)
+Table -> Table : withdraw prior versions; collect DeclarationSite batch
+loop pending ERH sites in file/line order; stop when none remain or no progress
+  Table -> Table : fold dimensions and initializers against registered dependencies
+  Table -> Table : register values once; defer missing names, not permanent errors
+end
+opt unresolved ERH sites at fixed point
+  Table -> Diagnostics : one AbortLoad warning per site (source position + missing name)
 end
 alt ERH diagnostics include AbortLoad
   Loader --> User : false / loadCompleted(false)
 else header gate passes
+loop ERB declarations once in file/line order
+  Loader -> Table : preRegisterDeclaration(site) (no retry queue)
+end
 Loader -> Table : finishDeclarationPreRegistration() (resolve dimensions and install defaults)
 opt declarations-ready callback installed (EraEngine)
   Loader -> User : declarations-ready callback (synchronous)
@@ -47,8 +54,8 @@ Table -> Table : reuse pre-registered declarations / prepared-version marker
 note over Table,Diagnostics
   Preparation withdraws the previous version before registering its replacement:
   Load diagnostic slice, local/global/constant declarations and CHARADATA classification.
-  Directory pre-registration prepares at the first declaration site;
-  buildScriptAst prepares files with no sites, or a standalone script replacement.
+  Directory pre-registration prepares all ERH versions before attempting any site.
+  ERB preparation starts at its first site (or at build/load for files without sites).
 end note
 Table -> Builder : build(sourceLine, scope-aware resolvers) for each line
 Builder --> Table : LogicalLine nodes
@@ -78,7 +85,10 @@ note over Loader,Constants
   ERB sharp lines outside the zone get a placement warning.
   The CLI declaration contract feeds the same invalid initializer to both
   loaders. ERB reaches SYSTEM_TITLE and ERH exits before executing it.
-  A duplicate sharp declaration preserves the first declaration and its values.
+  A duplicate sharp declaration preserves the first successful registration and its values.
+  ERH dependencies resolve only inside the header phase (no ERB declarations visible
+  on a fresh load). Missing names and cycles do not create placeholder variables.
+  This follows C# HeaderFileLoader.analyzeSharpDimLines; no lazy runtime evaluation.
   Duplicate VARI/VARS declarations preserve the first declaration silently.
   Directory loads share this gate: sync serial, sync parallel and async.
   Empty script sets still settle declarations and invoke the callback once.
@@ -112,8 +122,7 @@ note right of Table
   requires beginIncrementalLoad first; each pass then replaces its origin.
   Replacement prepares declarations before AST branch selection, then installs
   ScriptData from that version; no table rebuild or cache invalidation substitute.
-  ErbLoader pre-registration calls prepare on its first declaration site;
-  later sites/build/load reuse the preparation until installation consumes it.
+  Build/load reuse the version prepared by ErbLoader until installation consumes it.
   Old Load diagnostics are withdrawn at preparation, before any new declaration
   errors are emitted or applied to AST lines. Installation never deletes new errors.
   Global/constants removal is by successful registering source only; other

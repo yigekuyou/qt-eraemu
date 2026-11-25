@@ -2371,6 +2371,11 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         } else {
             name = S(0);
         }
+        if (m_declarationSizeProvider) {
+            const int dim = node.arguments().size() >= 2 ? static_cast<int>(I(1)) : 0;
+            out = QVariant::fromValue(m_declarationSizeProvider(name, dim));
+            return true;
+        }
         // C# emuera.em/.../Statements/Function/Creator.Method.cs:2372-2375:
         // GetVariableToken(...) == null -> CodeEE(trerror.NotVariableName).
         // Validate before querying shape/configuration: allocated cells are not tokens.

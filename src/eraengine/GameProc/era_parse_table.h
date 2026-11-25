@@ -517,6 +517,7 @@ public:
     // 登记一条**已由扫描器判定**的声明（declscan::scanScript 的产物）。
     // 段身份（scriptName + segmentStart）与私有/广域判定都在站点里 —— 调用方
     // 不重算、也不决定「哪一行算声明」（唯一判据见 declaration_scan.h）。
+    void preRegisterHeaderDeclarations(const QList<const declscan::Scan*>& headers);
     void preRegisterDeclaration(const declscan::DeclarationSite& site);
     void finishDeclarationPreRegistration();   // 结算：维数/初值/用户函数类型
     // 一段源码的声明 -> 变量表（**唯一登记入口**）：buildScriptAst 的前置步骤与

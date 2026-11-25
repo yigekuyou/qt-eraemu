@@ -542,10 +542,11 @@ bool ErbLoader::preRegisterDeclarations(const QStringList& files,
         // 已经写出的行也已经进了 logcat，真机上就能看到「登记到第几个文件」。
         QElapsedTimer progressClock;
         progressClock.start();
-        int processed = 0;
         const int reportEvery = 200;   // 文件数：eraTW 2260 → 约 11 行
         m_parseTable->setDeclarationMacroNames(m_preprocessor.macros());
         m_parseTable->beginDeclarationPreRegistration();
+        QList<const declscan::Scan*> headers;
+        QList<const declscan::Scan*> scripts;
         for (const QString& f : files) {
             // 段身份 = (脚本名, 段起点行)：脚本名与 loadScript / parseOneFile 用同一个
             // scriptNameFor（相对 root 的路径）—— 扫描时已按这个身份写好，这里只读取。
@@ -553,21 +554,26 @@ bool ErbLoader::preRegisterDeclarations(const QStringList& files,
             Q_ASSERT_X(it != scanned.constEnd(), "ErbLoader::preRegisterDeclarations",
                        "预扫描结果缺失：声明登记与扫描必须来自同一次读取");
             if (it == scanned.constEnd()) continue;
-            for (const declscan::DeclarationSite& site : it.value().scan.declarations)
-                m_parseTable->preRegisterDeclaration(site);
-            ParseDiagnostics declarationDiagnostics;
-            declscan::reportScanDiagnostics(declarationDiagnostics, it.value().scan);
-            m_parseTable->addParseDiagnostics(declarationDiagnostics);
-            ++processed;
-            if (processed % reportEvery == 0) {
-                qInfo().noquote() << "[ErbLoader] 登记声明进行中:" << processed << "/" << files.size()
-                                  << "个文件，" << progressClock.elapsed() << "ms";
-            }
+            const auto& scan = it.value().scan;
+            (scan.isHeaderFile ? headers : scripts).append(&scan);
         }
+        m_parseTable->preRegisterHeaderDeclarations(headers);
         const auto& diagnostics = m_parseTable->parseDiagnostics().all();
         if (std::any_of(diagnostics.cbegin(), diagnostics.cend(), [&](const ParseDiagnostic& d) {
                 return d.effect == DiagEffect::AbortLoad && scanned.contains(d.file);
             })) return false;
+        qsizetype processed = headers.size();
+        for (const declscan::Scan* scan : std::as_const(scripts)) {
+            for (const declscan::DeclarationSite& site : scan->declarations)
+                m_parseTable->preRegisterDeclaration(site);
+            ParseDiagnostics declarationDiagnostics;
+            declscan::reportScanDiagnostics(declarationDiagnostics, *scan);
+            m_parseTable->addParseDiagnostics(declarationDiagnostics);
+            if (++processed % reportEvery == 0) {
+                qInfo().noquote() << "[ErbLoader] 登记声明进行中:" << processed << "/" << files.size()
+                                  << "个文件，" << progressClock.elapsed() << "ms";
+            }
+        }
         m_parseTable->finishDeclarationPreRegistration();
     }
     // 保留本次调用的副本：回调可重置配置，或取消并启动下一代装载。
@@ -921,7 +927,7 @@ bool ErbLoader::loadDirectory(const QString& dirPath, int depth) {
                 const QString content = pre != headerText.constEnd() ? pre.value() : readFileContent(f);
                 scan.file = scanFileDeclarations(content, headerSet.contains(f),
                                                  scriptNameFor(dirPath, f), f, m_preprocessor,
-                                                 &scan.varTypes);
+                                                 m_parseTable ? nullptr : &scan.varTypes);
                 if (!headerSet.contains(f)) scan.functionTypes = scanFunctionTypes(scan.file.pre);
                 return scan;
             });
@@ -1098,7 +1104,7 @@ ErbLoader::LoadPrep ErbLoader::prepareLoad(const QString& dirPath, int depth) co
         // 原文在本次工作项结束时就释放（它的两份用途都已在上面用完）。
         scan.file = scanFileDeclarations(content, headerSet.contains(f),
                                          scriptNameFor(dirPath, f), f, scanPP,
-                                         &scan.varTypes);
+                                         m_parseTable ? nullptr : &scan.varTypes);
         if (!headerSet.contains(f)) scan.functionTypes = scanFunctionTypes(scan.file.pre);
         bumpLoadStage(1);
         return scan;

@@ -88,6 +88,7 @@ struct DeclarationSite {
 };
 
 struct Scan {
+    QString scriptName;
     // 被接受的声明，按行序。
     QList<DeclarationSite> declarations;
     bool isHeaderFile = false;
@@ -154,7 +155,12 @@ void registerDeclaration(VariableTable& variables, ParseDiagnostics& diagnostics
                          VariableStorage* storage, const DeclarationSite& site,
                          const ConstantTable* constantTable = nullptr);
 
-// 把一段**已扫描**的源码的声明登记进调用方给的变量表（唯一登记循环）：
+// ERH 批次保持文件/行序。只有缺少依赖的站点进入下一轮，停滞时才报错。
+void registerHeaderDeclarations(VariableTable& variables, ParseDiagnostics& diagnostics,
+                                VariableStorage* storage, const QList<const DeclarationSite*>& sites,
+                                const ConstantTable* constantTable = nullptr);
+
+// 把一段**已扫描**的源码的声明登记进调用方给的变量表：
 //   · ErbLoader::scanFileDeclarations —— 登记进临时表再摊平成类型快照；
 //   · EraParseTable::registerScriptDeclarations —— 登记进本表唯一的变量表。
 // scan 必须与调用方手里的行同源（covers() 自检）。

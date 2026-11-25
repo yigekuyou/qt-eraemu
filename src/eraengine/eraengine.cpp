@@ -191,8 +191,8 @@ void EraEngine::clearLoadedGame() {
         GraphicsStore::clearAll();
 }
 
-EraEngine::EraEngine(QObject *parent, bool exposeServices)
-		: QObject(parent),
+EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::Mode domain)
+		: QObject(parent), m_runtimeDomain(domain),
 			m_variableStorage(),
 			m_expressionEvaluator(),
 			m_fileSystem(),

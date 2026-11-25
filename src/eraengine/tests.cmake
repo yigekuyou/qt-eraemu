@@ -163,6 +163,7 @@ if(EMUERA_BUILD_BENCHMARKS)
     eraengine_test_target(bench_variable_storage)
     eraengine_test_target(bench_sort_chara)
     eraengine_test_target(bench_print)
+    eraengine_test_target(test_publication_thread)
     eraengine_test_target(bench_gui_thread)
     target_compile_definitions(bench_gui_thread PRIVATE
         CONSOLE_QML_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../qml/Console.qml")

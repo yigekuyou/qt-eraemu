@@ -181,6 +181,17 @@ int run_console_backend(int argc, char* argv[]) {
         older(consumer);
         check(consumer.lineCount() == 2 && consumer.lineText(0) == "new epoch" && consumer.lineText(1) == "newer",
               "range snapshot resets serial epochs and ignores stale applied versions");
+        batches.clear();
+        producer.clearAll(); producer.setMaxLog(3);
+        producer.print("head"); producer.newline();
+        producer.printImage("missing-range-image", 100, 100); producer.newline();
+        producer.print("tail"); producer.newline(); producer.flush();
+        batches.back()(consumer); batches.clear();
+        producer.print("append"); producer.newline(); producer.flush();
+        batches.back()(consumer);
+        check(consumer.documentImageBlocks().size() == 1
+              && consumer.documentImageBlocks().first().toMap().value("sourceRow").toInt() == 0,
+              "range head trim rebases retained image anchors without reflattening their text history");
     }
 
     // Opt-in repeatable publication benchmark; no timing thresholds in CI.

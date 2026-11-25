@@ -47,8 +47,10 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
     m_gui.setConsole(&m_console);
     console()->setPublicationConsumer(true);
     console()->setPublicationDrain([this] { drain(); });
+    // Acquire the process domain before enabling provider mode or touching
+    // runtime globals. A second actor/legacy runtime fails construction.
+    m_runtime = new EraEngine(nullptr, true, RuntimeDomainLease::Mode::Threaded);
     ResourceImageProvider::setThreadedRendering(true);
-    m_runtime = new EraEngine;
     m_runtime->adoptRuntimeObjects(this, console(), gui());
     if (auto* app = QCoreApplication::instance()) app->installEventFilter(this);
     auto* output = m_runtime->getConsole();

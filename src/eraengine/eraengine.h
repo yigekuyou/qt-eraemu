@@ -19,6 +19,7 @@
 #define ERAENGINE_H
 
 #include <QObject>
+#include "runtime_domain.h"
 #include <QTimer>
 #include <memory>
 #include <QVariantList>
@@ -64,7 +65,8 @@ class EraEngine : public QObject
     QML_ELEMENT
 
 public:
-    explicit EraEngine(QObject *parent = nullptr, bool exposeServices = true);
+    explicit EraEngine(QObject *parent = nullptr, bool exposeServices = true,
+                       RuntimeDomainLease::Mode domain = RuntimeDomainLease::Mode::Synchronous);
     void adoptRuntimeObjects(QObject* guiHost = nullptr, ConsoleBackend* viewConsole = nullptr, GuiManager* gui = nullptr);
     ~EraEngine() override;   // unique_ptr<EraDBusDebug> 需要完整类型，定义在 .cpp
 
@@ -347,6 +349,7 @@ signals:
     void consoleCommandRequested(const QString& command);
 
 private:
+    RuntimeDomainLease m_runtimeDomain; // Must precede all global-state clients.
     QString m_gameDirectory;
     QString m_storageRoot;
     QString m_csvDir;     // 解析后的 CSV 目录（绝对路径，实际大小写）

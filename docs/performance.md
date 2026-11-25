@@ -559,3 +559,312 @@ saveScreenshot、perf；截图 `thread-dbus-screenshot.png` 已打开检查。
   minimized/occluded长期循环、动画sprite持续洪水、QML profiler/batches全矩阵，也未跑TSan。
 - Wayland结果受桌面合成器和窗口遮挡影响；报告同时提供稳定offscreen结果，并保留所有原始日志。
 - GUI 关闭等待actor完成当前命令；在长I/O中仍可能延后关闭。未引入不安全的QThread::terminate。
+
+
+## 线程分离复修验收（2026-11-25）
+
+**结果：仍为 failed，未达到本轮“所有 median/p95/p99 均不劣化”口径。** 固定约38ms等待已消除，
+输入→model 已是亚毫秒；offscreen 输入→frame 中位数仍比指定6674µs上限高约231.230µs，
+model 中位数比同轮基线高185.864µs，QSG render p99仍高1ms。没有把这些差距算作通过。
+
+原分支及七个提交保留，没有重开或重写：
+`feature/gui-thread-separation`，本次追加 `7e45c2c5 P0`、`56e31e99 P1` 和最后的 P2 证据提交。
+完整日志在 `/tmp/emuera-thread-followup/`，原9d401cf9独立基线库仍在
+`/tmp/emuera-gui-thread-task_8b75d50fb576/baseline-src/build/gcc-release`。
+
+### 已定位和修复
+
+**P0 输入优先片。** 临时单调时间戳跟踪（`trace.log`，本地跟踪代码已移除）显示：
+已接受输入在 `schedulePump()` 中反复因未消费显示快照而推迟，`remaining=0`，故本样本不是
+45%工作配额欠账；GUI tick释放背压后脚本输出echo，echo又等下一次节流帧。
+输入恢复得到一片有界优先执行，旧 pump ticket 作废；不在GUI或输入事件中同步执行脚本。
+片末flush并通过mailbox替换完整响应，向GUI仅投递一次“drain后update”，避免多等一次polish。
+P0独立构建rc0，CTest仍为原五项失败；该步model中位数约1.4ms，随后P1将其降到亚毫秒。
+
+**P1 serial区间。** `ConsoleBackend` 不再捕获整个 `m_buffer` 或整个 document rows；
+publication携带最低未确认dirty serial开始的suffix、结构元数据、epoch和版本号。
+GUI仅对这个区间调用 `applyPublishedTail()` / `setTail()`；头部裁剪、尾删、serial洞、清屏
+重置和过期快照都保留确定行为。一个原子ack版本号驱动producer回收dirty journal；最多64条
+描述符，超出时合并最旧区间。未确认的范围会重传，因此允许mailbox合并/丢弃中间版本，且不会
+丢掉较早dirty范围。低频布局设置改变仍可使整个文档成为dirty，这是显式失效而非逐帧比较。
+图片索引仅按受影响锚点重绑sourceRow，补了裁头后保留图片的回归。
+
+配置对话框数据改为装载/配置变更时构造，音频和effect镜像通过版本号跳过未变化通知；
+TimingSamples分位数快照以100ms间隔准备，不在每次交互响应中排序所有样本。
+GUI `lineFlattenBuilds=0`、`documentRowBuilds=0`；普通洪水结束actor约15200行摊平。
+累计重传行数可以大于实际新行数，仍然是dirty serial范围，没有宣称每行只传一次。
+
+**P2 全局资源域。** 新 `RuntimeDomainLease` 是 EraEngine 的首个成员，在变量、图像、编码
+成员初始化前获取资源域；threaded actor 必须独占，拒绝第二actor或任意legacy EraEngine，
+legacy同步宿主也不能跨线程并存。拒绝通过明确logic_error实现，测试断言正反方向拒绝及
+释放后可重新构造。GraphicsStore/ResourceImageProvider/text_encoding 仍是进程级，产品明确
+不支持同进程多actor；该限制现在由构造入口强制执行，而非“当前只开一个”的口头假设。
+
+### 构建与功能验证
+
+命令始终为：
+
+```sh
+cmake --build --preset gcc-release --parallel 3
+ctest --preset gcc-release
+```
+
+**P0** — `p0-build.log`, `p0-ctest.log`
+
+```text
+[107/108] Linking CXX executable src/tools/test_transport
+[108/108] Linking CXX executable src/tools/test_mcp
+build rc=0
+81% tests passed, 5 tests failed out of 27
+
+The following tests FAILED:
+	  7 - suite_loader (Failed)                             装载
+	 14 - test_qml_console (Failed)                         QML
+	 19 - test_save_variable_map (Failed)                   存储
+	 20 - test_save_variable_map_hashseed (Failed)          存储
+	 21 - test_unified (Failed)                             示例脚本
+Errors while running CTest
+ctest rc=8
+```
+
+**P1** — `p1-final-build.log`, `p1-final-ctest.log`
+
+```text
+[40/41] Building CXX object src/eraengine/CMakeFiles/suite_loader.dir/test/suite_loader.cpp.o
+[41/41] Linking CXX executable src/eraengine/suite_loader
+build rc=0
+81% tests passed, 5 tests failed out of 27
+
+The following tests FAILED:
+	  7 - suite_loader (Failed)                             装载
+	 14 - test_qml_console (Failed)                         QML
+	 19 - test_save_variable_map (Failed)                   存储
+	 20 - test_save_variable_map_hashseed (Failed)          存储
+	 21 - test_unified (Failed)                             示例脚本
+Errors while running CTest
+ctest rc=8
+```
+
+**P2 最终** — `accepted-build.log`, `accepted-ctest.log`
+
+```text
+[51/52] Linking CXX executable src/tools/test_mcp
+[52/52] Linking CXX executable src/tools/test_transport
+build rc=0
+81% tests passed, 5 tests failed out of 27
+
+The following tests FAILED:
+	  7 - suite_loader (Failed)                             装载
+	 14 - test_qml_console (Failed)                         QML
+	 19 - test_save_variable_map (Failed)                   存储
+	 20 - test_save_variable_map_hashseed (Failed)          存储
+	 21 - test_unified (Failed)                             示例脚本
+Errors while running CTest
+ctest rc=8
+```
+
+
+最终benchmark的QML profiler条件编译保护另经 `accepted-harness-build.log` 全量构建rc0；
+独立发布/输入通道 `accepted-channel.log` rc0、250轮通过。该条件编译只影响显式启用的benchmark
+调试服务，不改变上面CTest覆盖的引擎代码。
+
+原独立归档9d401cf9同为 build rc0、CTest rc8、22/27通过，五个失败项完全相同：
+suite_loader、test_qml_console、test_save_variable_map、test_save_variable_map_hashseed、test_unified。
+未修改这些既有失败断言。新增dirty-range裁头/尾删/epoch/旧版本、图片锚点、资源域排斥检查通过。
+QML线程输入宏、隐藏窗口、1000按钮、像素失效回归仍通过。
+
+### 相同原库/新库重放
+
+环境和原报告相同：GCC16.2.1、Qt6.12 Release、Ryzen5 9600X、Linux7.3.5。
+正常矩阵为15000 PRINTFORML、约5000行历史、800×600根Item、18px字体、100次输入，直到
+真实frameSwapped采样。Wayland合成器可能把顶层测试窗口铺大，报告parentSize记录其实际大小；
+根Item仍固定800×600，两侧条件一致。offscreen是软件渲染，没有物理vsync。
+
+```sh
+base_build=/tmp/emuera-gui-thread-task_8b75d50fb576/baseline-src/build/gcc-release
+python3 src/eraengine/test/run_thread_bench.py --baseline-build "$base_build" \
+  --platform offscreen --output /tmp/emuera-thread-offscreen
+python3 src/eraengine/test/run_thread_bench.py --baseline-build "$base_build" \
+  --platform wayland --output /tmp/emuera-thread-wayland
+```
+
+以下每格是p50 / p95 / p99，原始精度保留。正常对照文件为
+`final-offscreen/summary.json` 和 `final-wayland/summary.json`，对应运行退出均为0。
+
+**offscreen 正常洪水**
+
+| 指标 | 9d401cf9 | 当前 |
+|---|---:|---:|
+| input→model (us) | 239.246 / 115270.797 / 121041.504 | 425.11 / 786.269 / 950.501 |
+| input→frame (us) | 6602.492 / 168679.866 / 178037.419 | 6905.23 / 7543.655 / 8615.889 |
+| GUI提交调用 (us) | 150.065 / 271.037 / 354.515 | 1.403 / 1.944 / 3.216 |
+| frame间隔 (us) | 6853.801 / 188185.828 / 200661.242 | 7280.934 / 61560.083 / 66024.901 |
+| QSG render (ms) | 1.0 / 4.0 / 4.0 | 0.0 / 3.0 / 5.0 |
+| ack (us) | 4176.208 / 39514.361 / 43850.244 | 2919.504 / 3194.598 / 3431.649 |
+| queue peak | 无跨线程队列 | 3 |
+
+**wayland 正常洪水**
+
+| 指标 | 9d401cf9 | 当前 |
+|---|---:|---:|
+| input→model (us) | 307.757 / 120512.225 / 125124.896 | 550.419 / 1028.921 / 1190.989 |
+| input→frame (us) | 13272.232 / 185318.704 / 191805.215 | 13318.501 / 13710.367 / 13769.37 |
+| GUI提交调用 (us) | 197.086 / 398.259 / 568.764 | 1.452 / 2.595 / 2.825 |
+| frame间隔 (us) | 13342.456 / 196485.364 / 342005.256 | 13358.998 / 60968.275 / 67665.357 |
+| QSG render (ms) | 0.0 / 1.0 / 13.0 | 4.0 / 13.0 / 13.0 |
+| ack (us) | 4408.612 / 47207.982 / 50489.256 | 8868.079 / 9341.462 / 9482.671 |
+| queue peak | 无跨线程队列 | 3 |
+
+offscreen本次model中位数425.110µs，对照239.246µs，差185.864µs；frame6905.230µs，
+比同轮6602.492µs高302.738µs，比指定6674µs上限高231.230µs。QSG render p99 5ms对4ms。
+这些差距虽远小于原固定38ms，但仍不符合严格口径。
+Wayland echo长尾显著改善且QSG p99保持13ms，但model和frame中位数仍稍高，QSG中位数也未改善。
+所有模型/呈现长尾统计使用实际值，没有用提交调用的微秒数替代可见echo延迟。
+`bench_print 15` 同一runner同时运行并验证两侧结果，`*-print.log`保留真实输出；它不代表GUI帧率。
+
+### QML profiler证据与撤回实验
+
+为定位QSG p99残差，benchmark支持只在显式设置 `EMUERA_BENCH_PROFILE_PORT` 时启用QML profiler；
+常规运行不启用调试服务，profile只绑定127.0.0.1。采集命令：
+
+```sh
+EMUERA_BENCH_PROFILE_PORT=3772 QT_QPA_PLATFORM=offscreen \
+build/gcc-release/src/eraengine/bench_gui_thread 100
+/usr/lib64/qt6/bin/qmlprofiler -a 127.0.0.1 -p 3772 -o /tmp/threaded-profile.qtd \
+  --include creating,binding,handlingsignal,javascript,scenegraph
+```
+
+`threaded-before-coalesce.qtd`、`profile-before-coalesce-summary.json` 定位到
+Console.qml的LineDelegate.blocks（约253行）、行内Repeater（约265行）、scrollToTail→forceLayout
+（约695行），以及每次等待的onPresentationRequested→showCurrent（约71行）。
+这组trace中QtQuick/Item区块创建计数基线2540、候选6272，followOutput调用118对175。
+inclusive时间含嵌套，不能直接相加当wall time；不把带profiler的延迟当作正式benchmark分位数。
+
+尝试在有pending快照时再合并最多512行才背压，profile里同类blocks绑定计数降至1087，
+基线该次为1608（`profile-summary.json`、`threaded-profile.qtd`）。但正式单独对照
+`coalesced-offscreen/summary.json` 的QSG p99为11ms、基线6ms，虽然frame/model长尾更好，
+仍主动撤回这个实验。最终代码继续采用较小块的已有背压规则，队列最多3个快照。
+Profiler已经把剩余问题定位到ListView布局、Repeater区块重建与showCurrent同步布局；
+本轮未完成将这些委托重建彻底消除的实现，故没有宣称QSG项已通过。
+
+### 遮挡长期循环与动画sprite洪水
+
+增加了两个可重放场景。`--sprites` 创建两帧动画sprite，每100条文本插入一个sprite、变更G源，
+并启用10ms动画timer。`--occluded-ms 30000` 让脚本独立按时间持续输出30秒，另一个不取输入
+的黑色QQuickWindow每500ms覆盖/撤下；覆盖窗口按实际parent geometry调整尺寸，保持parent
+本身visible/exposed，从而覆盖“有视图但被挡住”的路径。结束后完成100次真实输入/呈现。
+不是用隐藏窗口代替这组真实Wayland遮挡；offscreen中覆盖只是软件对应场景，不能当物理遮挡。
+
+```sh
+python3 src/eraengine/test/run_thread_bench.py --baseline-build "$base_build" \
+  --platform offscreen --sprites --output /tmp/emuera-sprite-offscreen
+# 另跑 --platform wayland
+python3 src/eraengine/test/run_thread_bench.py --baseline-build "$base_build" \
+  --platform wayland --occluded-ms 30000 --output /tmp/emuera-cover-wayland
+# 另跑 --platform offscreen
+```
+
+普通sprite洪水使用 `p2-sprite-offscreen` / `p2-sprite-wayland`；
+30秒遮挡使用 `p2-cover-offscreen` / `p2-cover-full-wayland`。四组原库/新库均rc0，队列峰值均3。
+
+**sprite / offscreen**
+
+| 指标 | 9d401cf9 | 当前 |
+|---|---:|---:|
+| input→model (us) | 238.114 / 112574.023 / 124899.432 | 454.125 / 1116.878 / 1293.274 |
+| input→frame (us) | 6663.669 / 169091.89 / 181406.96 | 6896.092 / 7251.58 / 8597.394 |
+| GUI提交调用 (us) | 144.756 / 268 / 353.954 | 1.523 / 2.034 / 2.465 |
+| frame间隔 (us) | 6743.872 / 185590.231 / 196097.044 | 7257.691 / 62475.891 / 69049.669 |
+| QSG render (ms) | 1.0 / 2.0 / 4.0 | 0.0 / 4.0 / 4.0 |
+| ack (us) | 3965.016 / 42448.354 / 45226.068 | 2189.042 / 3166.745 / 3333.232 |
+| queue peak | 无跨线程队列 | 3 |
+
+**sprite / Wayland**
+
+| 指标 | 9d401cf9 | 当前 |
+|---|---:|---:|
+| input→model (us) | 413.578 / 124892.9 / 133830.332 | 691.778 / 1641.678 / 1990.653 |
+| input→frame (us) | 13310.326 / 188370.659 / 202926.77 | 13314.243 / 13887.095 / 14635.1 |
+| GUI提交调用 (us) | 266.969 / 428.777 / 894.845 | 1.703 / 2.886 / 5.2 |
+| frame间隔 (us) | 13253.958 / 202932.15 / 357135.166 | 13365.39 / 65102.536 / 69980.834 |
+| QSG render (ms) | 0.0 / 13.0 / 14.0 | 2.0 / 13.0 / 13.0 |
+| ack (us) | 5030.016 / 46684.778 / 51406.786 | 8143.199 / 9165.717 / 9564.367 |
+| queue peak | 无跨线程队列 | 3 |
+
+**30秒覆盖 / offscreen**
+
+| 指标 | 9d401cf9 | 当前 |
+|---|---:|---:|
+| input→model (us) | 226.682 / 123471.621 / 129342.86 | 435.921 / 925.324 / 1166.713 |
+| input→frame (us) | 6726.78 / 181935.947 / 187060.914 | 6845.996 / 7486.357 / 10631.26 |
+| GUI提交调用 (us) | 138.283 / 312.115 / 462.551 | 1.373 / 1.924 / 2.775 |
+| frame间隔 (us) | 147121.953 / 345058.221 / 367249.351 | 59890.293 / 64292.693 / 67975.262 |
+| QSG render (ms) | 1.0 / 2.0 / 3.0 | 3.0 / 4.0 / 5.0 |
+| ack (us) | 4092.228 / 42519.871 / 47211.501 | 2562.664 / 3086.031 / 3235.296 |
+| queue peak | 无跨线程队列 | 3 |
+
+baseline: 覆盖周期30，覆盖期间模型通知285425，实际31946ms，窗口旧日志未记录/覆盖旧日志未记录。
+
+threaded: 覆盖周期30，覆盖期间模型通知255，实际30827ms，窗口旧日志未记录/覆盖旧日志未记录。
+
+**30秒全尺寸覆盖 / Wayland**
+
+| 指标 | 9d401cf9 | 当前 |
+|---|---:|---:|
+| input→model (us) | 340.639 / 121212.266 / 129908.788 | 690.817 / 1140.323 / 1380.181 |
+| input→frame (us) | 13264.509 / 180500.702 / 194099.597 | 13323.05 / 13773.138 / 13939.896 |
+| GUI提交调用 (us) | 222.043 / 419.299 / 576.198 | 1.663 / 3.226 / 4.218 |
+| frame间隔 (us) | 13392.503 / 354435.011 / 399340.337 | 13778.217 / 64650.485 / 69264.949 |
+| QSG render (ms) | 0.0 / 13.0 / 13.0 | 1.0 / 13.0 / 13.0 |
+| ack (us) | 4462.595 / 42634.459 / 48640.284 | 8061.523 / 8938.624 / 10874.524 |
+| queue peak | 无跨线程队列 | 3 |
+
+baseline: 覆盖周期30，覆盖期间模型通知304821，实际32499ms，窗口1896x1033/覆盖1896x1033。
+
+threaded: 覆盖周期30，覆盖期间模型通知239，实际31525ms，窗口1896x1033/覆盖1896x1033。
+
+覆盖期间模型通知次数在两种实现中含义不同：基线还有逐行源模型通知，新路径是批量区间通知，
+不能把通知数当成执行行数。最终Wayland逻辑行数在summary的finalLogicalLines中，显示脚本
+持续独立推进；两侧parent/cover均1896×1033，根Item仍800×600。Android低端实机本轮没有可用设备，
+未补这组数据；不把桌面软件结果外推为Android性能结论。
+
+### ThreadSanitizer
+
+使用单独的临时build，不修改正式preset：
+
+```sh
+cmake -S . -B /tmp/emuera-thread-followup/tsan-build -G Ninja \
+ -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_COMPILER=g++ \
+ -DCMAKE_CXX_FLAGS='-fsanitize=thread -g -O1' \
+ -DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=thread -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread \
+ -DEMUERA_BUILD_BENCHMARKS=ON
+cmake --build /tmp/emuera-thread-followup/tsan-build --parallel 3 --target test_publication_thread
+TSAN_OPTIONS='halt_on_error=1:ignore_noninstrumented_modules=1:log_path=/tmp/emuera-thread-followup/tsan-final-report' \
+ /tmp/emuera-thread-followup/tsan-build/src/eraengine/test_publication_thread
+```
+
+实际Tsan build rc0、运行rc0，输出：
+
+```text
+publication/input rounds=250 final=1 errors=0 queuePeak=1 result=PASS
+```
+
+该用例使用真实ConsoleBackend、dirty-range publication、mailbox、输入解析/回显及历史裁剪；
+actor和GUI侧分别只触碰自己的backend，std同步明确交接250轮输入。未过滤的初次运行rc66，
+报告落在未插桩QtCore的隐式共享/类型注册内部；完整QML用例还先报告QtDBus内部跨线程分配释放，
+`ignore_noninstrumented_modules=1`重试QML时触发Tsan自身thread registry CHECK。
+原始`tsan-report.*`、`tsan-channel-report.*`、`tsan-filtered.*`及日志全部保留。
+
+因此只能报告：**工程自身已插桩的console发布/输入通道用例通过，系统Qt库没有被Tsan证明无竞态**。
+没有添加应用源码抑制项，也没有删去失败报告。若要完成全QML/D-Bus无过滤Tsan验收，需要同样
+插桩构建Qt6及插件；本轮未完成该环境构建。
+
+### 明确未完成项
+
+- 严格分位数验收仍失败：offscreen model median +185.864µs，frame比指定上限+231.230µs；
+  QSG render p99 +1ms；Wayland的中位数也并非全部不劣化。需要继续减少GUI同步布局和区块重建，
+  不能把这些小差距称为统计意义上的通过。
+- 进程级全局状态采用明确排他，不提供多actor并行能力；若产品需要多游戏并行，要继续拆分
+  GraphicsStore、atlas/provider和encoding域，而不是去掉排他检查。
+- 全QML/D-Bus的无过滤TSan未通过；仅独立instrumented console协议通过。
+- Android低端设备矩阵未跑；真实桌面覆盖和sprite洪水已补，不宣称完成Android验证。

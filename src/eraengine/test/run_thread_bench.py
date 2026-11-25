@@ -54,9 +54,11 @@ def main():
     parser.add_argument("--platform", default="offscreen", choices=("offscreen", "wayland", "xcb"))
     parser.add_argument("--samples", type=int, default=100)
     parser.add_argument("--windows", type=int, default=150)
+    parser.add_argument("--sprites", action="store_true")
+    parser.add_argument("--occluded-ms", type=int, default=0)
     args = parser.parse_args()
-    if args.samples <= 0 or args.windows <= 0:
-        parser.error("samples and windows must be positive")
+    if args.samples <= 0 or args.windows <= 0 or args.occluded_ms < 0:
+        parser.error("samples and windows must be positive; occluded-ms must be nonnegative")
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=True)
     report = {}
@@ -67,6 +69,8 @@ def main():
         env = os.environ | {"QT_QPA_PLATFORM": args.platform, "QSG_RENDER_TIMING": "1",
                             "QT_LOGGING_RULES": "qt.scenegraph.time.renderloop=true",
                             "EMUERA_BENCH_WINDOWS": str(args.windows)}
+        if args.sprites: env["EMUERA_BENCH_SPRITES"] = "1"
+        env["EMUERA_BENCH_OCCLUDED_MS"] = str(args.occluded_ms)
         logfile = args.output / f"{label}-gui.log"
         with logfile.open("w") as stream:
             result = subprocess.run([str(executable), str(args.samples)], env=env,

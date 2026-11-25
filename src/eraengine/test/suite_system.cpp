@@ -1328,6 +1328,28 @@ static void deferredEngineInputPreservesBusinessOrder() {
 
 // Production pacing accepts and echoes input immediately, then lets the event
 // handler return before executing the following script lines.
+static void concurrentRuntimeDomainsAreRejected() {
+    using Mode = RuntimeDomainLease::Mode;
+    {
+        EraEngine legacy;
+        bool rejected = false;
+        try { EraEngine actor(nullptr, false, Mode::Threaded); }
+        catch (const std::logic_error&) { rejected = true; }
+        check(rejected, "threaded actor refuses existing legacy global graphics/encoding owner");
+    }
+    {
+        EraEngine actor(nullptr, false, Mode::Threaded);
+        bool second = false, legacy = false;
+        try { EraEngine duplicate(nullptr, false, Mode::Threaded); }
+        catch (const std::logic_error&) { second = true; }
+        try { EraEngine duplicate; }
+        catch (const std::logic_error&) { legacy = true; }
+        check(second && legacy, "active actor rejects both another actor and a legacy engine before global initialization");
+    }
+    EraEngine restored;
+    check(restored.getConsole() != nullptr, "domain is released after complete actor shutdown");
+}
+
 static void engineNamePoolsDoNotShareIdentifiers() {
     const auto original = eravar::internName(QStringLiteral("legacy-name"));
     const auto first = eravar::makeNamePool();
@@ -1406,6 +1428,7 @@ int run_input(int argc, char* argv[]) {
     pacedEngineInputDefersScript();
     publicationMailboxBoundsAndShutdown();
     engineNamePoolsDoNotShareIdentifiers();
+    concurrentRuntimeDomainsAreRejected();
 
     qDebug() << "Input test (script + system)";
     qDebug() << "============================";

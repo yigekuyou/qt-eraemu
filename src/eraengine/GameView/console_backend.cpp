@@ -465,8 +465,19 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
             target.m_buffer.trimFront(static_cast<int>(trimmed));
             target.m_documentSnapshot.removeFront(static_cast<int>(trimmed));
             QMap<int, PublishedImages> shifted;
-            for (auto it = target.m_publishedImages.cbegin(); it != target.m_publishedImages.cend(); ++it)
-                if (it.key() >= trimmed) shifted.insert(it.key() - static_cast<int>(trimmed), it.value());
+            for (auto it = target.m_publishedImages.cbegin(); it != target.m_publishedImages.cend(); ++it) {
+                if (it.key() < trimmed) continue;
+                const int row = it.key() - static_cast<int>(trimmed);
+                auto rebased = it.value();
+                for (auto* list : {&rebased.front, &rebased.back}) {
+                    for (auto& entry : *list) {
+                        auto block = entry.toMap();
+                        block.insert("sourceRow", row);
+                        entry = block;
+                    }
+                }
+                shifted.insert(row, std::move(rebased));
+            }
             target.m_publishedImages = std::move(shifted);
         }
         // A cumulative delta may have been prepared before an earlier one was

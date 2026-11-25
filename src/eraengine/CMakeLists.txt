@@ -182,6 +182,7 @@ GameProc/script_processor.h
 GameProc/system_state_machine.cpp
 GameProc/system_state_machine.h
 GameProc/timing_samples.h
+GameProc/runtime_domain.h
 GameProc/system_status_manager.cpp
 GameProc/system_status_manager.h
 GameProc/user_defined_variable_data.cpp

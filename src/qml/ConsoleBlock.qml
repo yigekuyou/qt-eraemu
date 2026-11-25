@@ -294,7 +294,9 @@ Item {
         width: block.gridCols * block.cellWidth
         height: block.gridRows * block.cellHeight
         visible: block.kind === "text" && !block.inputEcho && block.textInViewport
-        active: visible && block.blockData && !!block.blockData.text
+        // Crossing the viewport edge changes painting, not the span's
+        // identity. Keep the shaped Text in its pooled line delegate.
+        active: block.kind === "text" && !block.inputEcho && block.blockData && !!block.blockData.text
         sourceComponent: Item {
             Text {
                 id: glyph

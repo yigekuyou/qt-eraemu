@@ -1,0 +1,26 @@
+{
+  "queuedWake": {
+    "n": 100,
+    "p50_us": 4.288,
+    "p95_us": 7.595,
+    "p99_us": 9.148
+  },
+  "acceptedInputAndScript": {
+    "n": 100,
+    "p50_us": 211.123,
+    "p95_us": 421.784,
+    "p99_us": 636.994
+  },
+  "publicationMetadata": {
+    "n": 100,
+    "p50_us": 115.35,
+    "p95_us": 160.356,
+    "p99_us": 179.172
+  },
+  "queuedWakeAndFullGuiApply": {
+    "n": 100,
+    "p50_us": 1877.568,
+    "p95_us": 6434.12,
+    "p99_us": 11935.622
+  }
+}

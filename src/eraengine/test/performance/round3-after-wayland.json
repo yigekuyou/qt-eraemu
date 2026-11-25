@@ -1,0 +1,694 @@
+{
+  "order": [
+    {
+      "side": "baseline",
+      "run": 1,
+      "summary": "baseline-1.json"
+    },
+    {
+      "side": "threaded",
+      "run": 1,
+      "summary": "threaded-1.json"
+    },
+    {
+      "side": "baseline",
+      "run": 2,
+      "summary": "baseline-2.json"
+    },
+    {
+      "side": "threaded",
+      "run": 2,
+      "summary": "threaded-2.json"
+    },
+    {
+      "side": "baseline",
+      "run": 3,
+      "summary": "baseline-3.json"
+    },
+    {
+      "side": "threaded",
+      "run": 3,
+      "summary": "threaded-3.json"
+    }
+  ],
+  "runs": {
+    "baseline": [
+      {
+        "conditions": "15000 lines, 5000-line history, 800x600 root, 18px font",
+        "coverSize": "800x600",
+        "coveredCycles": 0,
+        "coveredModelUpdates": 0,
+        "elapsedMs": 5500,
+        "finalLogicalLines": 15200,
+        "frameInterval": {
+          "n": 137,
+          "p100_us": 193925.796,
+          "p50_us": 13317.477,
+          "p95_us": 188968.32,
+          "p99_us": 192773.631
+        },
+        "inputToEchoFrame": {
+          "n": 100,
+          "p100_us": 193921.488,
+          "p50_us": 13266.691,
+          "p95_us": 170339.871,
+          "p99_us": 190241.856
+        },
+        "inputToModelEcho": {
+          "n": 100,
+          "p100_us": 127245.109,
+          "p50_us": 317.284,
+          "p95_us": 118773.957,
+          "p99_us": 125804.434
+        },
+        "jankOver33ms": 28,
+        "modelInsert": {
+          "n": 110,
+          "p100_us": 630.161,
+          "p50_us": 21.451,
+          "p95_us": 125.68,
+          "p99_us": 577.14
+        },
+        "occlusionRequestedMs": 0,
+        "parentSize": "1896x1033",
+        "platform": "wayland",
+        "presentationAck": {
+          "n": 100,
+          "p100_us": 50024.828,
+          "p50_us": 4079.864,
+          "p95_us": 41635.762,
+          "p99_us": 48106.371
+        },
+        "spriteFlood": false,
+        "submit": {
+          "n": 100,
+          "p100_us": 658.354,
+          "p50_us": 194.551,
+          "p95_us": 362.34,
+          "p99_us": 611.896
+        },
+        "qsgRender": {
+          "p50_ms": 0.0,
+          "p95_ms": 12.0,
+          "p99_ms": 13.0,
+          "p100_ms": 22.0,
+          "n": 139
+        }
+      },
+      {
+        "conditions": "15000 lines, 5000-line history, 800x600 root, 18px font",
+        "coverSize": "800x600",
+        "coveredCycles": 0,
+        "coveredModelUpdates": 0,
+        "elapsedMs": 5822,
+        "finalLogicalLines": 15200,
+        "frameInterval": {
+          "n": 141,
+          "p100_us": 360209.899,
+          "p50_us": 13341.754,
+          "p95_us": 188301.379,
+          "p99_us": 332970.261
+        },
+        "inputToEchoFrame": {
+          "n": 100,
+          "p100_us": 189394.401,
+          "p50_us": 13299.945,
+          "p95_us": 179639.582,
+          "p99_us": 187834.659
+        },
+        "inputToModelEcho": {
+          "n": 100,
+          "p100_us": 126663.501,
+          "p50_us": 291.846,
+          "p95_us": 117569.672,
+          "p99_us": 124434.413
+        },
+        "jankOver33ms": 29,
+        "modelInsert": {
+          "n": 113,
+          "p100_us": 237.592,
+          "p50_us": 21.621,
+          "p95_us": 88.258,
+          "p99_us": 142.461
+        },
+        "occlusionRequestedMs": 0,
+        "parentSize": "1896x1033",
+        "platform": "wayland",
+        "presentationAck": {
+          "n": 100,
+          "p100_us": 48217.002,
+          "p50_us": 4030.851,
+          "p95_us": 44101.801,
+          "p99_us": 47530.024
+        },
+        "spriteFlood": false,
+        "submit": {
+          "n": 100,
+          "p100_us": 464.345,
+          "p50_us": 191.285,
+          "p95_us": 336.512,
+          "p99_us": 454.035
+        },
+        "qsgRender": {
+          "p50_ms": 0.0,
+          "p95_ms": 13.0,
+          "p99_ms": 13.0,
+          "p100_ms": 26.0,
+          "n": 144
+        }
+      },
+      {
+        "conditions": "15000 lines, 5000-line history, 800x600 root, 18px font",
+        "coverSize": "800x600",
+        "coveredCycles": 0,
+        "coveredModelUpdates": 0,
+        "elapsedMs": 6002,
+        "finalLogicalLines": 15200,
+        "frameInterval": {
+          "n": 142,
+          "p100_us": 375790.43,
+          "p50_us": 13349.268,
+          "p95_us": 195913.334,
+          "p99_us": 339015.591
+        },
+        "inputToEchoFrame": {
+          "n": 100,
+          "p100_us": 205196.775,
+          "p50_us": 13311.567,
+          "p95_us": 190054.47,
+          "p99_us": 200185.355
+        },
+        "inputToModelEcho": {
+          "n": 100,
+          "p100_us": 139069.232,
+          "p50_us": 499.252,
+          "p95_us": 125575.567,
+          "p99_us": 133878.25
+        },
+        "jankOver33ms": 28,
+        "modelInsert": {
+          "n": 108,
+          "p100_us": 653.396,
+          "p50_us": 38.724,
+          "p95_us": 145.357,
+          "p99_us": 377.95
+        },
+        "occlusionRequestedMs": 0,
+        "parentSize": "1896x1033",
+        "platform": "wayland",
+        "presentationAck": {
+          "n": 100,
+          "p100_us": 56827.22,
+          "p50_us": 5566.407,
+          "p95_us": 45478.293,
+          "p99_us": 55504.33
+        },
+        "spriteFlood": false,
+        "submit": {
+          "n": 100,
+          "p100_us": 771.421,
+          "p50_us": 342.853,
+          "p95_us": 594.603,
+          "p99_us": 753.526
+        },
+        "qsgRender": {
+          "p50_ms": 0.0,
+          "p95_ms": 13.0,
+          "p99_ms": 13.0,
+          "p100_ms": 25.0,
+          "n": 144
+        }
+      }
+    ],
+    "threaded": [
+      {
+        "conditions": "15000 lines, 5000-line history, 800x600 root, 18px font",
+        "consumer": "lineFlattenBuilds=0\nlineFlattenMs=0\nmodelRows=5024 modelInserts=0 modelRemoves=0\nlineCache=0 maxSpanReach=1\nbufferLines=5024 logicalLines=15200 gridColumns=84 gridRows=25\ntiming={\"ack\":{\"count\":101,\"p100_us\":25253.042,\"p50_us\":12654.374,\"p95_us\":19527.141,\"p99_us\":25078.721,\"retained\":101},\"drain\":{\"count\":184,\"p100_us\":26413.664,\"p50_us\":2223.497,\"p95_us\":5764.374,\"p99_us\":15699.927,\"retained\":184},\"publish\":{}}\npublicationPendingRows=0 publicationPeakRows=0\nrangeSentRows=0 rangeAppliedRows=15600 rangeJournal=0\ndocumentRowBuilds=0",
+        "coverSize": "800x600",
+        "coveredCycles": 0,
+        "coveredModelUpdates": 0,
+        "elapsedMs": 3828,
+        "executionThread": "Emuera interpreter",
+        "finalLogicalLines": 15200,
+        "frameInterval": {
+          "n": 257,
+          "p100_us": 97324.172,
+          "p50_us": 13299.393,
+          "p95_us": 37994.603,
+          "p99_us": 53070.221
+        },
+        "inputToEchoFrame": {
+          "n": 100,
+          "p100_us": 26543.842,
+          "p50_us": 13306.707,
+          "p95_us": 20870.882,
+          "p99_us": 26464.251
+        },
+        "inputToModelEcho": {
+          "n": 100,
+          "p100_us": 3359.973,
+          "p50_us": 619.751,
+          "p95_us": 1094.065,
+          "p99_us": 1392.824
+        },
+        "jankOver33ms": 19,
+        "modelInsert": {
+          "n": 177,
+          "p100_us": 239.877,
+          "p50_us": 101.103,
+          "p95_us": 153.733,
+          "p99_us": 221.092
+        },
+        "occlusionRequestedMs": 0,
+        "parentSize": "1896x1033",
+        "platform": "wayland",
+        "presentationAck": {
+          "n": 101,
+          "p100_us": 14767.882,
+          "p50_us": 10539.133,
+          "p95_us": 11456.432,
+          "p99_us": 13054.627
+        },
+        "queuePeak": 3,
+        "runtime": {
+          "producer": "lineFlattenBuilds=15193\nlineFlattenMs=1\nmodelRows=5017 modelInserts=15193 modelRemoves=10176\nlineCache=5017 maxSpanReach=1\nbufferLines=5017 logicalLines=15193 gridColumns=84 gridRows=25\ntiming={\"ack\":{},\"drain\":{},\"publish\":{\"count\":434,\"p100_us\":3432.211,\"p50_us\":197.547,\"p95_us\":1865.745,\"p99_us\":2494.414,\"retained\":434}}\npublicationPendingRows=0 publicationPeakRows=100\nrangeSentRows=56101 rangeAppliedRows=0 rangeJournal=1\ndocumentRowBuilds=15193\nqueueDepth=0 queuePeak=3 queueCapacity=3",
+          "slice": {
+            "count": 247,
+            "p100_us": 1161.713,
+            "p50_us": 578.082,
+            "p95_us": 969.236,
+            "p99_us": 1113.442,
+            "retained": 247
+          }
+        },
+        "spriteFlood": false,
+        "submit": {
+          "n": 100,
+          "p100_us": 11.452,
+          "p50_us": 1.643,
+          "p95_us": 2.706,
+          "p99_us": 3.256
+        },
+        "qsgRender": {
+          "p50_ms": 11.0,
+          "p95_ms": 13.0,
+          "p99_ms": 13.0,
+          "p100_ms": 13.0,
+          "n": 260
+        }
+      },
+      {
+        "conditions": "15000 lines, 5000-line history, 800x600 root, 18px font",
+        "consumer": "lineFlattenBuilds=0\nlineFlattenMs=0\nmodelRows=5024 modelInserts=0 modelRemoves=0\nlineCache=0 maxSpanReach=1\nbufferLines=5024 logicalLines=15200 gridColumns=84 gridRows=25\ntiming={\"ack\":{\"count\":101,\"p100_us\":23686.156,\"p50_us\":12710.281,\"p95_us\":19032.348,\"p99_us\":22829.104,\"retained\":101},\"drain\":{\"count\":185,\"p100_us\":17335.925,\"p50_us\":2052.091,\"p95_us\":6078.062,\"p99_us\":13138.647,\"retained\":185},\"publish\":{}}\npublicationPendingRows=0 publicationPeakRows=0\nrangeSentRows=0 rangeAppliedRows=16000 rangeJournal=0\ndocumentRowBuilds=0",
+        "coverSize": "800x600",
+        "coveredCycles": 0,
+        "coveredModelUpdates": 0,
+        "elapsedMs": 3694,
+        "executionThread": "Emuera interpreter",
+        "finalLogicalLines": 15200,
+        "frameInterval": {
+          "n": 251,
+          "p100_us": 102515.965,
+          "p50_us": 13305.034,
+          "p95_us": 35634.876,
+          "p99_us": 48670.707
+        },
+        "inputToEchoFrame": {
+          "n": 100,
+          "p100_us": 25239.937,
+          "p50_us": 13301.106,
+          "p95_us": 20051.6,
+          "p99_us": 24124.021
+        },
+        "inputToModelEcho": {
+          "n": 100,
+          "p100_us": 1499.317,
+          "p50_us": 557.963,
+          "p95_us": 1025.054,
+          "p99_us": 1371.574
+        },
+        "jankOver33ms": 17,
+        "modelInsert": {
+          "n": 176,
+          "p100_us": 218.957,
+          "p50_us": 96.193,
+          "p95_us": 164.974,
+          "p99_us": 189.712
+        },
+        "occlusionRequestedMs": 0,
+        "parentSize": "1896x1033",
+        "platform": "wayland",
+        "presentationAck": {
+          "n": 101,
+          "p100_us": 14125.197,
+          "p50_us": 10789.01,
+          "p95_us": 11444.679,
+          "p99_us": 11785.849
+        },
+        "queuePeak": 3,
+        "runtime": {
+          "producer": "lineFlattenBuilds=15195\nlineFlattenMs=2\nmodelRows=5019 modelInserts=15195 modelRemoves=10176\nlineCache=5019 maxSpanReach=1\nbufferLines=5019 logicalLines=15195 gridColumns=84 gridRows=25\ntiming={\"ack\":{},\"drain\":{},\"publish\":{\"count\":436,\"p100_us\":3561.416,\"p50_us\":171.787,\"p95_us\":1874.261,\"p99_us\":2887.452,\"retained\":436}}\npublicationPendingRows=0 publicationPeakRows=100\nrangeSentRows=56704 rangeAppliedRows=0 rangeJournal=1\ndocumentRowBuilds=15195\nqueueDepth=0 queuePeak=3 queueCapacity=3",
+          "slice": {
+            "count": 248,
+            "p100_us": 1524.735,
+            "p50_us": 553.354,
+            "p95_us": 1091.52,
+            "p99_us": 1356.014,
+            "retained": 248
+          }
+        },
+        "spriteFlood": false,
+        "submit": {
+          "n": 100,
+          "p100_us": 5.37,
+          "p50_us": 1.503,
+          "p95_us": 2.825,
+          "p99_us": 3.237
+        },
+        "qsgRender": {
+          "p50_ms": 11.0,
+          "p95_ms": 13.0,
+          "p99_ms": 13.0,
+          "p100_ms": 25.0,
+          "n": 254
+        }
+      },
+      {
+        "conditions": "15000 lines, 5000-line history, 800x600 root, 18px font",
+        "consumer": "lineFlattenBuilds=0\nlineFlattenMs=0\nmodelRows=5024 modelInserts=0 modelRemoves=0\nlineCache=0 maxSpanReach=1\nbufferLines=5024 logicalLines=15200 gridColumns=84 gridRows=25\ntiming={\"ack\":{\"count\":101,\"p100_us\":30485.453,\"p50_us\":12561.948,\"p95_us\":18361.95,\"p99_us\":25611.245,\"retained\":101},\"drain\":{\"count\":184,\"p100_us\":25098.298,\"p50_us\":2355.378,\"p95_us\":6328.47,\"p99_us\":17127.368,\"retained\":184},\"publish\":{}}\npublicationPendingRows=0 publicationPeakRows=0\nrangeSentRows=0 rangeAppliedRows=15800 rangeJournal=0\ndocumentRowBuilds=0",
+        "coverSize": "800x600",
+        "coveredCycles": 0,
+        "coveredModelUpdates": 0,
+        "elapsedMs": 3831,
+        "executionThread": "Emuera interpreter",
+        "finalLogicalLines": 15200,
+        "frameInterval": {
+          "n": 261,
+          "p100_us": 98471.368,
+          "p50_us": 13266.641,
+          "p95_us": 34393.581,
+          "p99_us": 50561.31
+        },
+        "inputToEchoFrame": {
+          "n": 100,
+          "p100_us": 32039.846,
+          "p50_us": 13321.465,
+          "p95_us": 19708.207,
+          "p99_us": 27007.436
+        },
+        "inputToModelEcho": {
+          "n": 100,
+          "p100_us": 1957.159,
+          "p50_us": 784.184,
+          "p95_us": 1193.685,
+          "p99_us": 1482.175
+        },
+        "jankOver33ms": 18,
+        "modelInsert": {
+          "n": 178,
+          "p100_us": 260.667,
+          "p50_us": 100.501,
+          "p95_us": 153.191,
+          "p99_us": 240.809
+        },
+        "occlusionRequestedMs": 0,
+        "parentSize": "1896x1033",
+        "platform": "wayland",
+        "presentationAck": {
+          "n": 101,
+          "p100_us": 16773.394,
+          "p50_us": 9737.355,
+          "p95_us": 11420.783,
+          "p99_us": 15271.572
+        },
+        "queuePeak": 3,
+        "runtime": {
+          "producer": "lineFlattenBuilds=15193\nlineFlattenMs=1\nmodelRows=5017 modelInserts=15193 modelRemoves=10176\nlineCache=5017 maxSpanReach=1\nbufferLines=5017 logicalLines=15193 gridColumns=84 gridRows=25\ntiming={\"ack\":{},\"drain\":{},\"publish\":{\"count\":440,\"p100_us\":2996.99,\"p50_us\":231.892,\"p95_us\":1822.193,\"p99_us\":2742.736,\"retained\":440}}\npublicationPendingRows=0 publicationPeakRows=100\nrangeSentRows=57001 rangeAppliedRows=0 rangeJournal=1\ndocumentRowBuilds=15193\nqueueDepth=0 queuePeak=3 queueCapacity=3",
+          "slice": {
+            "count": 247,
+            "p100_us": 1253.419,
+            "p50_us": 577.831,
+            "p95_us": 995.137,
+            "p99_us": 1217.5,
+            "retained": 247
+          }
+        },
+        "spriteFlood": false,
+        "submit": {
+          "n": 100,
+          "p100_us": 3.697,
+          "p50_us": 1.834,
+          "p95_us": 3.166,
+          "p99_us": 3.437
+        },
+        "qsgRender": {
+          "p50_ms": 11.0,
+          "p95_ms": 13.0,
+          "p99_ms": 13.0,
+          "p100_ms": 13.0,
+          "n": 264
+        }
+      }
+    ]
+  },
+  "ranges": {
+    "baseline": {
+      "submit": {
+        "p100_us": {
+          "min": 464.345,
+          "max": 771.421,
+          "spread": 307.076
+        },
+        "p50_us": {
+          "min": 191.285,
+          "max": 342.853,
+          "spread": 151.568
+        },
+        "p95_us": {
+          "min": 336.512,
+          "max": 594.603,
+          "spread": 258.09099999999995
+        },
+        "p99_us": {
+          "min": 454.035,
+          "max": 753.526,
+          "spread": 299.49099999999993
+        }
+      },
+      "inputToModelEcho": {
+        "p100_us": {
+          "min": 126663.501,
+          "max": 139069.232,
+          "spread": 12405.730999999985
+        },
+        "p50_us": {
+          "min": 291.846,
+          "max": 499.252,
+          "spread": 207.406
+        },
+        "p95_us": {
+          "min": 117569.672,
+          "max": 125575.567,
+          "spread": 8005.8949999999895
+        },
+        "p99_us": {
+          "min": 124434.413,
+          "max": 133878.25,
+          "spread": 9443.837
+        }
+      },
+      "inputToEchoFrame": {
+        "p100_us": {
+          "min": 189394.401,
+          "max": 205196.775,
+          "spread": 15802.373999999982
+        },
+        "p50_us": {
+          "min": 13266.691,
+          "max": 13311.567,
+          "spread": 44.875999999998385
+        },
+        "p95_us": {
+          "min": 170339.871,
+          "max": 190054.47,
+          "spread": 19714.598999999987
+        },
+        "p99_us": {
+          "min": 187834.659,
+          "max": 200185.355,
+          "spread": 12350.695999999996
+        }
+      },
+      "frameInterval": {
+        "p100_us": {
+          "min": 193925.796,
+          "max": 375790.43,
+          "spread": 181864.634
+        },
+        "p50_us": {
+          "min": 13317.477,
+          "max": 13349.268,
+          "spread": 31.790999999999258
+        },
+        "p95_us": {
+          "min": 188301.379,
+          "max": 195913.334,
+          "spread": 7611.955000000016
+        },
+        "p99_us": {
+          "min": 192773.631,
+          "max": 339015.591,
+          "spread": 146241.96000000002
+        }
+      },
+      "qsgRender": {
+        "p50_ms": {
+          "min": 0.0,
+          "max": 0.0,
+          "spread": 0.0
+        },
+        "p95_ms": {
+          "min": 12.0,
+          "max": 13.0,
+          "spread": 1.0
+        },
+        "p99_ms": {
+          "min": 13.0,
+          "max": 13.0,
+          "spread": 0.0
+        },
+        "p100_ms": {
+          "min": 22.0,
+          "max": 26.0,
+          "spread": 4.0
+        }
+      }
+    },
+    "threaded": {
+      "submit": {
+        "p100_us": {
+          "min": 3.697,
+          "max": 11.452,
+          "spread": 7.755
+        },
+        "p50_us": {
+          "min": 1.503,
+          "max": 1.834,
+          "spread": 0.3310000000000002
+        },
+        "p95_us": {
+          "min": 2.706,
+          "max": 3.166,
+          "spread": 0.45999999999999996
+        },
+        "p99_us": {
+          "min": 3.237,
+          "max": 3.437,
+          "spread": 0.19999999999999973
+        }
+      },
+      "inputToModelEcho": {
+        "p100_us": {
+          "min": 1499.317,
+          "max": 3359.973,
+          "spread": 1860.656
+        },
+        "p50_us": {
+          "min": 557.963,
+          "max": 784.184,
+          "spread": 226.221
+        },
+        "p95_us": {
+          "min": 1025.054,
+          "max": 1193.685,
+          "spread": 168.63099999999986
+        },
+        "p99_us": {
+          "min": 1371.574,
+          "max": 1482.175,
+          "spread": 110.60099999999989
+        }
+      },
+      "inputToEchoFrame": {
+        "p100_us": {
+          "min": 25239.937,
+          "max": 32039.846,
+          "spread": 6799.909
+        },
+        "p50_us": {
+          "min": 13301.106,
+          "max": 13321.465,
+          "spread": 20.35900000000038
+        },
+        "p95_us": {
+          "min": 19708.207,
+          "max": 20870.882,
+          "spread": 1162.675000000003
+        },
+        "p99_us": {
+          "min": 24124.021,
+          "max": 27007.436,
+          "spread": 2883.415000000001
+        }
+      },
+      "frameInterval": {
+        "p100_us": {
+          "min": 97324.172,
+          "max": 102515.965,
+          "spread": 5191.792999999991
+        },
+        "p50_us": {
+          "min": 13266.641,
+          "max": 13305.034,
+          "spread": 38.39300000000003
+        },
+        "p95_us": {
+          "min": 34393.581,
+          "max": 37994.603,
+          "spread": 3601.0220000000045
+        },
+        "p99_us": {
+          "min": 48670.707,
+          "max": 53070.221,
+          "spread": 4399.513999999996
+        }
+      },
+      "qsgRender": {
+        "p50_ms": {
+          "min": 11.0,
+          "max": 11.0,
+          "spread": 0.0
+        },
+        "p95_ms": {
+          "min": 13.0,
+          "max": 13.0,
+          "spread": 0.0
+        },
+        "p99_ms": {
+          "min": 13.0,
+          "max": 13.0,
+          "spread": 0.0
+        },
+        "p100_ms": {
+          "min": 13.0,
+          "max": 25.0,
+          "spread": 12.0
+        }
+      }
+    }
+  },
+  "p50Envelope": {
+    "inputToModelEcho": {
+      "min_us": 0,
+      "max_us": 17165.919,
+      "frame_allowance_us": 16666.667,
+      "candidate_p50_within": true
+    },
+    "inputToEchoFrame": {
+      "min_us": 0,
+      "max_us": 29978.234,
+      "frame_allowance_us": 16666.667,
+      "candidate_p50_within": true
+    }
+  }
+}

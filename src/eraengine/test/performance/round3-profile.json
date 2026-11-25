@@ -1,0 +1,774 @@
+{
+  "before": {
+    "types": {
+      "Creating": {
+        "count": 106618,
+        "inclusive_ms": 1252.25508
+      },
+      "HandlingSignal": {
+        "count": 9543,
+        "inclusive_ms": 412.524483
+      },
+      "Javascript": {
+        "count": 581833,
+        "inclusive_ms": 9680.504223
+      },
+      "Binding": {
+        "count": 517311,
+        "inclusive_ms": 8942.983342
+      },
+      "SceneGraph": {
+        "count": 540,
+        "inclusive_ms": 0.0
+      }
+    },
+    "top": [
+      {
+        "type": "Javascript",
+        "location": "Console.qml:695",
+        "details": "scrollToTail",
+        "count": 277,
+        "inclusive_ms": 4391.361985,
+        "max_ms": 96.446906
+      },
+      {
+        "type": "Javascript",
+        "location": "Console.qml:716",
+        "details": "followOutput",
+        "count": 175,
+        "inclusive_ms": 4004.96652,
+        "max_ms": 96.451024
+      },
+      {
+        "type": "Binding",
+        "location": "Console.qml:253",
+        "details": "",
+        "count": 3136,
+        "inclusive_ms": 3839.386465,
+        "max_ms": 4.163574
+      },
+      {
+        "type": "Binding",
+        "location": "Console.qml:266",
+        "details": "",
+        "count": 3136,
+        "inclusive_ms": 3737.109757,
+        "max_ms": 4.108039
+      },
+      {
+        "type": "HandlingSignal",
+        "location": "Console.qml:71",
+        "details": "",
+        "count": 101,
+        "inclusive_ms": 387.092988,
+        "max_ms": 6.747087
+      },
+      {
+        "type": "Javascript",
+        "location": "Console.qml:71",
+        "details": "onPresentationRequested",
+        "count": 101,
+        "inclusive_ms": 387.038693,
+        "max_ms": 6.745765
+      },
+      {
+        "type": "Javascript",
+        "location": "Console.qml:242",
+        "details": "showCurrent",
+        "count": 101,
+        "inclusive_ms": 386.720614,
+        "max_ms": 6.741356
+      },
+      {
+        "type": "Creating",
+        "location": "Console.qml:267",
+        "details": "<component>",
+        "count": 3208,
+        "inclusive_ms": 316.138006,
+        "max_ms": 0.422866
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:51",
+        "details": "QtQuick/Item",
+        "count": 6272,
+        "inclusive_ms": 300.634354,
+        "max_ms": 0.386407
+      },
+      {
+        "type": "Binding",
+        "location": "Console.qml:283",
+        "details": "",
+        "count": 25086,
+        "inclusive_ms": 264.192553,
+        "max_ms": 1.167084
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:296",
+        "details": "",
+        "count": 7856,
+        "inclusive_ms": 185.302975,
+        "max_ms": 0.358994
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:297",
+        "details": "",
+        "count": 7856,
+        "inclusive_ms": 172.965151,
+        "max_ms": 0.268291
+      },
+      {
+        "type": "Creating",
+        "location": "Console.qml:265",
+        "details": "QtQuick/Repeater",
+        "count": 144,
+        "inclusive_ms": 89.466384,
+        "max_ms": 2.243385
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:497",
+        "details": "QtQuick/MouseArea",
+        "count": 6272,
+        "inclusive_ms": 88.067691,
+        "max_ms": 0.176436
+      },
+      {
+        "type": "Binding",
+        "location": "Console.qml:281",
+        "details": "",
+        "count": 29506,
+        "inclusive_ms": 77.107947,
+        "max_ms": 0.065094
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:299",
+        "details": "QtQuick/Text",
+        "count": 4770,
+        "inclusive_ms": 76.695234,
+        "max_ms": 0.300903
+      },
+      {
+        "type": "Binding",
+        "location": "Console.qml:270",
+        "details": "",
+        "count": 3136,
+        "inclusive_ms": 76.649893,
+        "max_ms": 0.978434
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:530",
+        "details": "ToolTip",
+        "count": 3136,
+        "inclusive_ms": 73.237584,
+        "max_ms": 0.161718
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:87",
+        "details": "",
+        "count": 28254,
+        "inclusive_ms": 57.953257,
+        "max_ms": 0.058772
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:291",
+        "details": "QtQuick/Loader",
+        "count": 6272,
+        "inclusive_ms": 47.679688,
+        "max_ms": 0.466048
+      },
+      {
+        "type": "Javascript",
+        "location": "Console.qml:283",
+        "details": "expression for textInViewport",
+        "count": 25086,
+        "inclusive_ms": 47.343676,
+        "max_ms": 0.037722
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:428",
+        "details": "QtQuick/Image",
+        "count": 6272,
+        "inclusive_ms": 46.491078,
+        "max_ms": 0.060274
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:298",
+        "details": "<component>",
+        "count": 7906,
+        "inclusive_ms": 38.93238,
+        "max_ms": 0.041208
+      },
+      {
+        "type": "Javascript",
+        "location": "ConsoleBlock.qml:87",
+        "details": "expression for effectiveTextColor",
+        "count": 28254,
+        "inclusive_ms": 33.217233,
+        "max_ms": 0.029497
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:388",
+        "details": "QtQuick/Image",
+        "count": 6272,
+        "inclusive_ms": 21.500301,
+        "max_ms": 0.078089
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:494",
+        "details": "",
+        "count": 3136,
+        "inclusive_ms": 18.262423,
+        "max_ms": 0.037301
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:252",
+        "details": "QtQuick/Rectangle",
+        "count": 6272,
+        "inclusive_ms": 17.552351,
+        "max_ms": 0.034476
+      },
+      {
+        "type": "Javascript",
+        "location": "ConsoleBlock.qml:494",
+        "details": "expression for color",
+        "count": 3136,
+        "inclusive_ms": 15.300502,
+        "max_ms": 0.035868
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:468",
+        "details": "QtQuick/Text",
+        "count": 6272,
+        "inclusive_ms": 14.702407,
+        "max_ms": 0.037211
+      },
+      {
+        "type": "Javascript",
+        "location": "Console.qml:253",
+        "details": "expression for blocks",
+        "count": 3136,
+        "inclusive_ms": 14.58523,
+        "max_ms": 0.043613
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:479",
+        "details": "QtQuick/Rectangle",
+        "count": 6272,
+        "inclusive_ms": 13.81633,
+        "max_ms": 0.050557
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:242",
+        "details": "QtQuick/Rectangle",
+        "count": 6272,
+        "inclusive_ms": 13.787462,
+        "max_ms": 0.050486
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:284",
+        "details": "",
+        "count": 3136,
+        "inclusive_ms": 12.736728,
+        "max_ms": 0.096794
+      },
+      {
+        "type": "Javascript",
+        "location": "Console.qml:281",
+        "details": "expression for isBacklog",
+        "count": 29506,
+        "inclusive_ms": 12.608333,
+        "max_ms": 0.01589
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:282",
+        "details": "QtQuick/Rectangle",
+        "count": 6272,
+        "inclusive_ms": 11.932981,
+        "max_ms": 0.409931
+      },
+      {
+        "type": "Javascript",
+        "location": "ConsoleBlock.qml:284",
+        "details": "expression for visible",
+        "count": 3136,
+        "inclusive_ms": 11.535679,
+        "max_ms": 0.096374
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:473",
+        "details": "",
+        "count": 3136,
+        "inclusive_ms": 11.458933,
+        "max_ms": 0.014087
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:333",
+        "details": "QtQuick/Loader",
+        "count": 6272,
+        "inclusive_ms": 10.854247,
+        "max_ms": 0.033494
+      },
+      {
+        "type": "Creating",
+        "location": "TextField.qml:13",
+        "details": "QtQuick.Templates/TextField",
+        "count": 202,
+        "inclusive_ms": 10.838181,
+        "max_ms": 1.057104
+      },
+      {
+        "type": "Binding",
+        "location": "TextField.qml:60",
+        "details": "",
+        "count": 102,
+        "inclusive_ms": 9.989705,
+        "max_ms": 9.887132
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleInput.qml:158",
+        "details": "",
+        "count": 2,
+        "inclusive_ms": 9.944731,
+        "max_ms": 9.942797
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:337",
+        "details": "<component>",
+        "count": 3236,
+        "inclusive_ms": 9.861894,
+        "max_ms": 0.117724
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:245",
+        "details": "",
+        "count": 3136,
+        "inclusive_ms": 9.75719,
+        "max_ms": 0.020349
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:311",
+        "details": "",
+        "count": 4770,
+        "inclusive_ms": 9.37355,
+        "max_ms": 0.021892
+      },
+      {
+        "type": "Javascript",
+        "location": "ConsoleBlock.qml:319",
+        "details": "expression for y",
+        "count": 4770,
+        "inclusive_ms": 9.173182,
+        "max_ms": 0.012293
+      }
+    ]
+  },
+  "after": {
+    "types": {
+      "Creating": {
+        "count": 14026,
+        "inclusive_ms": 291.281784
+      },
+      "HandlingSignal": {
+        "count": 18037,
+        "inclusive_ms": 335.475311
+      },
+      "Javascript": {
+        "count": 612241,
+        "inclusive_ms": 6880.247712
+      },
+      "Binding": {
+        "count": 535672,
+        "inclusive_ms": 4385.347005
+      },
+      "SceneGraph": {
+        "count": 666,
+        "inclusive_ms": 0.0
+      }
+    },
+    "top": [
+      {
+        "type": "Javascript",
+        "location": "Console.qml:695",
+        "details": "scrollToTail",
+        "count": 281,
+        "inclusive_ms": 2033.466222,
+        "max_ms": 50.707488
+      },
+      {
+        "type": "Javascript",
+        "location": "Console.qml:702",
+        "details": "positionTail",
+        "count": 281,
+        "inclusive_ms": 2033.060625,
+        "max_ms": 50.704984
+      },
+      {
+        "type": "Javascript",
+        "location": "Console.qml:717",
+        "details": "followOutput",
+        "count": 179,
+        "inclusive_ms": 1728.697261,
+        "max_ms": 50.709121
+      },
+      {
+        "type": "Binding",
+        "location": "Console.qml:252",
+        "details": "",
+        "count": 7634,
+        "inclusive_ms": 1421.040592,
+        "max_ms": 5.774414
+      },
+      {
+        "type": "Binding",
+        "location": "Console.qml:264",
+        "details": "",
+        "count": 7634,
+        "inclusive_ms": 1180.589676,
+        "max_ms": 5.747272
+      },
+      {
+        "type": "Binding",
+        "location": "Console.qml:270",
+        "details": "",
+        "count": 7634,
+        "inclusive_ms": 773.667055,
+        "max_ms": 5.678401
+      },
+      {
+        "type": "HandlingSignal",
+        "location": "Console.qml:71",
+        "details": "",
+        "count": 101,
+        "inclusive_ms": 305.700877,
+        "max_ms": 17.321017
+      },
+      {
+        "type": "Javascript",
+        "location": "Console.qml:71",
+        "details": "onPresentationRequested",
+        "count": 101,
+        "inclusive_ms": 305.62087,
+        "max_ms": 17.319745
+      },
+      {
+        "type": "Javascript",
+        "location": "Console.qml:241",
+        "details": "showCurrent",
+        "count": 101,
+        "inclusive_ms": 305.158755,
+        "max_ms": 17.314635
+      },
+      {
+        "type": "Binding",
+        "location": "Console.qml:283",
+        "details": "",
+        "count": 51553,
+        "inclusive_ms": 212.054959,
+        "max_ms": 4.578465
+      },
+      {
+        "type": "Javascript",
+        "location": "Console.qml:283",
+        "details": "expression for textInViewport",
+        "count": 51553,
+        "inclusive_ms": 143.593807,
+        "max_ms": 4.576571
+      },
+      {
+        "type": "Creating",
+        "location": "Console.qml:265",
+        "details": "QtQuick/Repeater",
+        "count": 472,
+        "inclusive_ms": 97.89472,
+        "max_ms": 3.480753
+      },
+      {
+        "type": "Binding",
+        "location": "Console.qml:281",
+        "details": "",
+        "count": 23092,
+        "inclusive_ms": 90.201523,
+        "max_ms": 0.148032
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:87",
+        "details": "",
+        "count": 30490,
+        "inclusive_ms": 73.177065,
+        "max_ms": 0.145618
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:305",
+        "details": "",
+        "count": 7405,
+        "inclusive_ms": 62.844227,
+        "max_ms": 0.160917
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:99",
+        "details": "",
+        "count": 7634,
+        "inclusive_ms": 58.112696,
+        "max_ms": 0.743647
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:337",
+        "details": "",
+        "count": 425,
+        "inclusive_ms": 50.001886,
+        "max_ms": 0.721475
+      },
+      {
+        "type": "Javascript",
+        "location": "ConsoleBlock.qml:87",
+        "details": "expression for effectiveTextColor",
+        "count": 30490,
+        "inclusive_ms": 38.312976,
+        "max_ms": 0.143764
+      },
+      {
+        "type": "Javascript",
+        "location": "Console.qml:252",
+        "details": "expression for blocks",
+        "count": 7634,
+        "inclusive_ms": 37.890072,
+        "max_ms": 0.055696
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:116",
+        "details": "",
+        "count": 7634,
+        "inclusive_ms": 32.884532,
+        "max_ms": 0.046118
+      },
+      {
+        "type": "Creating",
+        "location": "Console.qml:267",
+        "details": "<component>",
+        "count": 472,
+        "inclusive_ms": 22.521661,
+        "max_ms": 0.349857
+      },
+      {
+        "type": "Creating",
+        "location": "TextField.qml:13",
+        "details": "QtQuick.Templates/TextField",
+        "count": 306,
+        "inclusive_ms": 21.299872,
+        "max_ms": 1.755585
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:51",
+        "details": "QtQuick/Item",
+        "count": 472,
+        "inclusive_ms": 20.88235,
+        "max_ms": 0.287188
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:187",
+        "details": "",
+        "count": 7634,
+        "inclusive_ms": 20.208709,
+        "max_ms": 0.227233
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:311",
+        "details": "",
+        "count": 7405,
+        "inclusive_ms": 18.564689,
+        "max_ms": 0.116592
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:316",
+        "details": "",
+        "count": 3892,
+        "inclusive_ms": 18.108173,
+        "max_ms": 0.113496
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:282",
+        "details": "QtQuick/Rectangle",
+        "count": 472,
+        "inclusive_ms": 17.828526,
+        "max_ms": 0.674365
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:339",
+        "details": "<component>",
+        "count": 388,
+        "inclusive_ms": 17.133939,
+        "max_ms": 0.275696
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:101",
+        "details": "",
+        "count": 6922,
+        "inclusive_ms": 16.063532,
+        "max_ms": 4.419291
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:314",
+        "details": "",
+        "count": 7405,
+        "inclusive_ms": 15.584649,
+        "max_ms": 0.114378
+      },
+      {
+        "type": "Javascript",
+        "location": "ConsoleBlock.qml:101",
+        "details": "expression for effectAvailable",
+        "count": 6922,
+        "inclusive_ms": 14.476219,
+        "max_ms": 4.416216
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:455",
+        "details": "",
+        "count": 7634,
+        "inclusive_ms": 13.90992,
+        "max_ms": 0.09464
+      },
+      {
+        "type": "Javascript",
+        "location": "Console.qml:264",
+        "details": "expression for blocks",
+        "count": 7634,
+        "inclusive_ms": 13.707233,
+        "max_ms": 3.772289
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:296",
+        "details": "",
+        "count": 6278,
+        "inclusive_ms": 13.16017,
+        "max_ms": 1.838393
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:214",
+        "details": "",
+        "count": 2216,
+        "inclusive_ms": 12.908118,
+        "max_ms": 0.033434
+      },
+      {
+        "type": "Javascript",
+        "location": "Console.qml:281",
+        "details": "expression for isBacklog",
+        "count": 23092,
+        "inclusive_ms": 12.322471,
+        "max_ms": 0.010159
+      },
+      {
+        "type": "Javascript",
+        "location": "ConsoleBlock.qml:321",
+        "details": "expression for y",
+        "count": 9627,
+        "inclusive_ms": 12.127744,
+        "max_ms": 0.013736
+      },
+      {
+        "type": "Binding",
+        "location": "Console.qml:257",
+        "details": "",
+        "count": 7634,
+        "inclusive_ms": 11.533386,
+        "max_ms": 0.014709
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:299",
+        "details": "",
+        "count": 7557,
+        "inclusive_ms": 11.280326,
+        "max_ms": 0.192146
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:325",
+        "details": "",
+        "count": 7405,
+        "inclusive_ms": 11.060204,
+        "max_ms": 0.025368
+      },
+      {
+        "type": "Binding",
+        "location": "TextField.qml:60",
+        "details": "",
+        "count": 154,
+        "inclusive_ms": 10.753882,
+        "max_ms": 10.592655
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleInput.qml:158",
+        "details": "",
+        "count": 2,
+        "inclusive_ms": 10.637792,
+        "max_ms": 10.635016
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:415",
+        "details": "",
+        "count": 7634,
+        "inclusive_ms": 10.599032,
+        "max_ms": 0.018615
+      },
+      {
+        "type": "Binding",
+        "location": "ConsoleBlock.qml:338",
+        "details": "",
+        "count": 6922,
+        "inclusive_ms": 10.227092,
+        "max_ms": 0.038554
+      },
+      {
+        "type": "Creating",
+        "location": "ConsoleBlock.qml:301",
+        "details": "QtQuick/Text",
+        "count": 546,
+        "inclusive_ms": 10.203211,
+        "max_ms": 0.532415
+      }
+    ]
+  }
+}

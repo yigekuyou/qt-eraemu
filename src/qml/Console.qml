@@ -70,10 +70,9 @@ FocusScope {
         target: root.backend
         function onPresentationRequested(generation) {
             root.presentationToken = generation;
-            // Resolve pending row layout before this frame is synchronized.
-            // Doing it in frameSwapped adds another frame of scroll/focus work.
+            // Coalesce tail positioning outside this notification handler.
+            // Qt's normal polish phase lays out only the visible delegates.
             if (root.backend.waitingInput && !root.backend.inputNoFocus) root.showCurrent();
-            else view.forceLayout();
             if (root.pacingWindow) root.pacingWindow.update();
         }
     }
@@ -262,12 +261,13 @@ FocusScope {
         }
         // 行内区块：文本在行首（col 从 0 算），跨行图/ypos 图层溢出本行绘制，
         // 委托不 clip（Qt 文档禁止 delegate 内 clip），交给 ListView 的 clip。
+        ConsoleBlockListModel { id: blockSlots; blocks: lineItem.blocks || [] }
         Repeater {
-            model: lineItem.blocks
+            model: blockSlots
             delegate: ConsoleBlock {
                 id: lineBlock
-                required property var modelData
-                blockData: modelData
+                required property var blockValue
+                blockData: blockValue
                 backend: root.backend
                 cellWidth: root.cellWidth
                 cellHeight: root.cellHeight
@@ -326,6 +326,9 @@ FocusScope {
             backend.flush();
         view.forceLayout();
         view.followOutput();
+        // Explicit diagnostic/test barrier: the caller requested synchronous
+        // layout above. Production tail requests remain coalesced and async.
+        view.positionTail();
     }
     function lineItem(row) {
         return view.itemAtIndex(row);
@@ -686,22 +689,20 @@ FocusScope {
             property bool followPending: true
             onModelChanged: followPending = true
 
-            // 锚到末尾（= C# 把 ScrollBar.Value 设成 Maximum）。
-            // Qt 文档（ListView::forceLayout）：ListView 对模型变更的响应按帧批处理
-            // —— 收到 rowsInserted 时，新行往往还没被算进 contentHeight，此时
-            // positionViewAtEnd() 只能停在**上一帧的末尾**，最新那一行落在视口外；
-            // 每次刷新都差一行。先 forceLayout() 让视图立即处理挂起的行插入/删除，
-            // 再锚底才落到真正的末尾。
+            // Uniform row geometry lets the view locate the tail without
+            // synchronously materializing all intermediate rows. Coalesce
+            // requests in the event-loop idle phase; Qt polishes the view.
             function scrollToTail() {
-                forceLayout();
-                // 清屏会先发布空模型，topInset 暂时占满画布，视图高度为 0。
-                // 此时尚无可定位的行，不能消耗跟随请求；下一次插入/高度恢复
-                // 必须继续定位，否则旧长文档的 contentY 会留在短页之外。
-                if (count === 0 || height <= 0) {
-                    followPending = true;
-                    return;
-                }
-                positionViewAtIndex(count - 1, ListView.End);
+                followPending = true;
+                // Rows have fixed height, so positioning itself needs no view
+                // layout. Creation and glyph work stay in normal Qt polish.
+                positionTail();
+            }
+
+            function positionTail() {
+                if (dragging || flicking) { followPending = false; return; }
+                if (!followPending || count === 0 || height <= 0) return;
+                contentY = originY + Math.max(0, count * root.cellHeight - height);
                 followPending = false;
                 root.syncPointerViewport();
             }

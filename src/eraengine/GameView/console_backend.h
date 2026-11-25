@@ -100,6 +100,52 @@ private:
     bool m_stageVisible = false;
 };
 
+// Per-visible-line slot model. A QVariantList assigned directly to Repeater
+// is a replacement model; even one changed span destroys every block Item.
+// This model keeps common slot identities and reports only structural suffixes
+// and changed values. It owns GUI value copies and never sees runtime storage.
+class ConsoleBlockListModel : public QAbstractListModel {
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(QVariantList blocks READ blocks WRITE setBlocks NOTIFY blocksChanged)
+public:
+    explicit ConsoleBlockListModel(QObject* parent = nullptr) : QAbstractListModel(parent) {}
+    QVariantList blocks() const { return m_blocks; }
+    int rowCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : m_blocks.size(); }
+    QVariant data(const QModelIndex& index, int role) const override {
+        return role == Qt::UserRole + 1 && index.isValid() && index.row() >= 0 && index.row() < m_blocks.size()
+            ? m_blocks.at(index.row()) : QVariant{};
+    }
+    QHash<int, QByteArray> roleNames() const override { return {{Qt::UserRole + 1, "blockValue"}}; }
+    void setBlocks(const QVariantList& blocks) {
+        if (m_blocks == blocks) return;
+        const int oldSize = m_blocks.size();
+        const int common = qMin(oldSize, static_cast<int>(blocks.size()));
+        if (blocks.size() < oldSize) {
+            beginRemoveRows({}, blocks.size(), oldSize - 1);
+            m_blocks = m_blocks.mid(0, blocks.size());
+            endRemoveRows();
+        }
+        int first = common, last = -1;
+        for (int i = 0; i < common; ++i) {
+            if (m_blocks.at(i) == blocks.at(i)) continue;
+            m_blocks[i] = blocks.at(i);
+            first = qMin(first, i); last = i;
+        }
+        if (blocks.size() > oldSize) {
+            beginInsertRows({}, oldSize, blocks.size() - 1);
+            for (int i = oldSize; i < blocks.size(); ++i) m_blocks.append(blocks.at(i));
+            endInsertRows();
+        }
+        if (last >= first) emit dataChanged(index(first), index(last), {Qt::UserRole + 1});
+        emit blocksChanged();
+    }
+signals:
+    void blocksChanged();
+private:
+    QVariantList m_blocks;
+};
+
 // 舞台是帧边界发布的稳定快照，不直接观察正在修改的历史源模型。
 class ConsoleStageSnapshotModel final : public QAbstractListModel {
     Q_OBJECT

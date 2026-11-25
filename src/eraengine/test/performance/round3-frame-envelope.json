@@ -1,0 +1,114 @@
+{
+  "before-offscreen": {
+    "inputToModelEcho": {
+      "baselineMin": 222.514,
+      "baselineMax": 251.039,
+      "frameAllowanceUs": 16666.667,
+      "lowerUs": 0,
+      "upperUs": 16917.706000000002,
+      "candidates": [
+        438.015,
+        416.002,
+        422.916
+      ],
+      "within": true
+    },
+    "inputToEchoFrame": {
+      "baselineMin": 6543.089,
+      "baselineMax": 6739.984,
+      "frameAllowanceUs": 16666.667,
+      "lowerUs": 0,
+      "upperUs": 23406.651,
+      "candidates": [
+        6909.778,
+        6892.655,
+        6838.041
+      ],
+      "within": true
+    }
+  },
+  "before-wayland": {
+    "inputToModelEcho": {
+      "baselineMin": 325.52,
+      "baselineMax": 337.102,
+      "frameAllowanceUs": 13333.333,
+      "lowerUs": 0,
+      "upperUs": 13670.435000000001,
+      "candidates": [
+        589.123,
+        567.181,
+        516.965
+      ],
+      "within": true
+    },
+    "inputToEchoFrame": {
+      "baselineMin": 13262.374,
+      "baselineMax": 13300.266,
+      "frameAllowanceUs": 13333.333,
+      "lowerUs": 0,
+      "upperUs": 26633.599000000002,
+      "candidates": [
+        13347.205,
+        13315.244,
+        13296.278
+      ],
+      "within": true
+    }
+  },
+  "after-offscreen": {
+    "inputToModelEcho": {
+      "baselineMin": 218.566,
+      "baselineMax": 224.178,
+      "frameAllowanceUs": 16666.667,
+      "lowerUs": 0,
+      "upperUs": 16890.845,
+      "candidates": [
+        437.303,
+        430.26,
+        439.768
+      ],
+      "within": true
+    },
+    "inputToEchoFrame": {
+      "baselineMin": 6490.438,
+      "baselineMax": 6580.369,
+      "frameAllowanceUs": 16666.667,
+      "lowerUs": 0,
+      "upperUs": 23247.036,
+      "candidates": [
+        7148.342,
+        7144.545,
+        7275.715
+      ],
+      "within": true
+    }
+  },
+  "after-wayland": {
+    "inputToModelEcho": {
+      "baselineMin": 291.846,
+      "baselineMax": 499.252,
+      "frameAllowanceUs": 13333.333,
+      "lowerUs": 0,
+      "upperUs": 13832.585000000001,
+      "candidates": [
+        619.751,
+        557.963,
+        784.184
+      ],
+      "within": true
+    },
+    "inputToEchoFrame": {
+      "baselineMin": 13266.691,
+      "baselineMax": 13311.567,
+      "frameAllowanceUs": 13333.333,
+      "lowerUs": 0,
+      "upperUs": 26644.9,
+      "candidates": [
+        13306.707,
+        13301.106,
+        13321.465
+      ],
+      "within": true
+    }
+  }
+}

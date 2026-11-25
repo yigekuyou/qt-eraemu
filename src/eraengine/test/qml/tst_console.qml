@@ -2100,6 +2100,30 @@ TestCase {
         changed.destroy();
     }
 
+    function test_textBlockSlotSurvivesTailUpdatesAndAppend() {
+        backend.clearAll();
+        backend.print("start");
+        backend.flush(); view.syncView();
+        const line = view.lineItem(0);
+        const block = view.blockAt(0, 0);
+        verify(block !== null);
+        for (let n = 0; n < 12; ++n) {
+            backend.print(".");
+            backend.flush(); view.syncView();
+            compare(view.lineItem(0), line);
+            compare(view.blockAt(0, 0), block, "appending a span retains the common delegate slots");
+            compare(block.blockData.text, "start");
+            compare(view.blockAt(0, n + 1).blockData.text, ".");
+        }
+        view.fontSize = 19;
+        backend.flush(); view.syncView();
+        compare(view.blockAt(0, 0), block, "metric updates change values without replacing delegate slots");
+        backend.newline();
+        backend.print("second"); backend.newline();
+        backend.flush(); view.syncView();
+        compare(view.blockAt(0, 0), block, "inserting another row leaves the first block intact");
+    }
+
     function test_bufferedBoardPublishesOnlyAtInputBoundary() {
         backend.stageMode = true;
         printLines(8);

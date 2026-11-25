@@ -868,3 +868,232 @@ actor和GUI侧分别只触碰自己的backend，std同步明确交接250轮输�
   GraphicsStore、atlas/provider和encoding域，而不是去掉排他检查。
 - 全QML/D-Bus的无过滤TSan未通过；仅独立instrumented console协议通过。
 - Android低端设备矩阵未跑；真实桌面覆盖和sprite洪水已补，不宣称完成Android验证。
+
+
+## 第三轮：交错测量与稳定区块委托（2026-11-25）
+
+**结果：A 的一帧包络判定通过，B 的原有 QSG 总帧耗时口径仍未全部通过；总体验收 failed。**
+不再用0.19–0.30ms的单次中位数差距判失败，也不把稳定的actor开销归为噪声。
+剩余失败仅涉及B：offscreen第2/3组QSG p95为3ms对2ms，高1ms；Wayland的QSG总帧
+p50三组均11ms对0ms，高11ms（阶段日志显示主要为swap等待）。实际render字段均为
+亚毫秒取整后的0ms，但本次没有把原总帧指标换名后宣称通过。
+
+沿用 `feature/gui-thread-separation`，此前十个提交没有改写。A提交为 `e3898e70`；
+B为本节对应后续提交。日志目录 `/tmp/emuera-thread-round3/`。
+
+### A：3组 A/B 交错与原始数据
+
+更新 `run_thread_bench.py` 默认每侧3次、执行顺序严格A1 B1 A2 B2 A3 B3，编译器、头文件、
+QML及共享库分别来自原9d401cf9和候选。每次结束立即写`.rc`及独立JSON，后续中断不会吞掉
+已完成样本。不把不同帧数的run混合计算分位数；报告每次分位数及run间最小、最大、极差。
+
+正常场景仍为15000 PRINTFORML、5000行历史、800×600根Item、18px、100次输入、实际frameSwapped。
+改前交错位于before-offscreen / before-wayland，改后位于after-offscreen / after-wayland；
+每个平台每个阶段共6次成功rc0，benchmark未与本轮CTest/构建并行执行。
+Profiler另行采集，不把开启profiler的运行混入6次正式对照。
+
+```sh
+base_build=/tmp/emuera-gui-thread-task_8b75d50fb576/baseline-src/build/gcc-release
+python3 src/eraengine/test/run_thread_bench.py --baseline-build "$base_build" \
+ --platform offscreen --runs 3 --samples 100 --windows 150 --output /tmp/round3-offscreen
+python3 src/eraengine/test/run_thread_bench.py --baseline-build "$base_build" \
+ --platform wayland --runs 3 --samples 100 --windows 150 --frame-us 13333.333 --output /tmp/round3-wayland
+```
+
+显示器实际为1920×1080、75Hz（`monitors.json`）。runner的默认显式预算为60Hz的16666.667µs，
+它没有把软件offscreen刷新频率当成物理vsync。另附 `round3-frame-envelope.json` 将Wayland预算
+收窄为75Hz的13333.333µs，所有原始样本不变、候选仍全部在包络内。可用上面参数直接重算。
+“极差∪±一帧”在工具中明确表示 `[max(0,baseline最小值−frame),baseline最大值+frame]`。
+
+原始6次summary已一并提交；每个文件同时保存执行顺序、逐run完整summary、所有分位数极差，
+以及包络判定。文件里的`qsgRender`沿用前两轮原字段，实际上是Qt renderloop的**总帧耗时**，
+包含polish/sync/render/swap；没有更换采样口径。
+
+- 改前：[offscreen](../src/eraengine/test/performance/round3-before-offscreen.json)、[Wayland](../src/eraengine/test/performance/round3-before-wayland.json)。
+- 改后：[offscreen](../src/eraengine/test/performance/round3-after-offscreen.json)、[Wayland](../src/eraengine/test/performance/round3-after-wayland.json)。
+- [包络复核](../src/eraengine/test/performance/round3-frame-envelope.json)、[QSG各阶段](../src/eraengine/test/performance/round3-qsg-phases.json)。
+
+下表每格为p50 / p95 / p99；原始JSON还保留p100、样本数、submit、frameInterval、ack等信息。
+
+**before / offscreen**
+
+| run | input→model (µs) | input→frame (µs) | QSG总帧 (ms) | submit p99 (µs) |
+|---|---:|---:|---:|---:|
+| A1 | 223.156 / 114449.212 / 119452.296 | 6543.089 / 172114.884 / 176454.423 | 1.0 / 4.0 / 5.0 | 386.397 |
+| B1 | 438.015 / 837.666 / 958.036 | 6909.778 / 7509.771 / 8645.535 | 0.0 / 3.0 / 5.0 | 5.22 |
+| A2 | 222.514 / 115799.275 / 120963.125 | 6553.159 / 170155.8 / 176803.008 | 1.0 / 2.0 / 5.0 | 366.238 |
+| B2 | 416.002 / 810.725 / 1218.401 | 6892.655 / 7395.413 / 8752.088 | 0.0 / 3.0 / 4.0 | 2.756 |
+| A3 | 251.039 / 110296.408 / 119984.471 | 6739.984 / 166662.222 / 174581.144 | 1.0 / 2.0 / 5.0 | 368.281 |
+| B3 | 422.916 / 751.662 / 914.322 | 6838.041 / 7576.398 / 8597.905 | 0.0 / 3.0 / 4.0 | 3.286 |
+
+run间极差（各次p50的max−min，不是同次p99−p50）：
+
+| 指标 | baseline min / max / spread | candidate min / max / spread |
+|---|---:|---:|
+| inputToModelEcho (us) | 222.514 / 251.039 / 28.524999999999977 | 416.002 / 438.015 / 22.012999999999977 |
+| inputToEchoFrame (us) | 6543.089 / 6739.984 / 196.89500000000044 | 6838.041 / 6909.778 / 71.73700000000008 |
+| qsgRender (ms) | 1.0 / 1.0 / 0.0 | 0.0 / 0.0 / 0.0 |
+
+**before / wayland**
+
+| run | input→model (µs) | input→frame (µs) | QSG总帧 (ms) | submit p99 (µs) |
+|---|---:|---:|---:|---:|
+| A1 | 337.102 / 118241.799 / 122734.391 | 13262.374 / 172698.726 / 186027.828 | 0.0 / 13.0 / 13.0 | 480.857 |
+| B1 | 589.123 / 1062.816 / 1325.005 | 13347.205 / 13744.532 / 13985.531 | 5.0 / 13.0 / 13.0 | 3.196 |
+| A2 | 327.685 / 119908.756 / 125939.469 | 13300.266 / 182862.435 / 188047.125 | 0.0 / 1.0 / 12.0 | 464.225 |
+| B2 | 567.181 / 1003.563 / 1272.846 | 13315.244 / 13710.017 / 14074.531 | 4.0 / 13.0 / 13.0 | 2.685 |
+| A3 | 325.52 / 120156.418 / 126314.914 | 13277.343 / 180116.202 / 188872.067 | 0.0 / 1.0 / 11.0 | 527.856 |
+| B3 | 516.965 / 842.115 / 1039.872 | 13296.278 / 13733.652 / 13845.915 | 0.0 / 6.0 / 12.0 | 2.405 |
+
+run间极差（各次p50的max−min，不是同次p99−p50）：
+
+| 指标 | baseline min / max / spread | candidate min / max / spread |
+|---|---:|---:|
+| inputToModelEcho (us) | 325.52 / 337.102 / 11.581999999999994 | 516.965 / 589.123 / 72.15800000000002 |
+| inputToEchoFrame (us) | 13262.374 / 13300.266 / 37.891999999999825 | 13296.278 / 13347.205 / 50.92699999999968 |
+| qsgRender (ms) | 0.0 / 0.0 / 0.0 | 0.0 / 5.0 / 5.0 |
+
+**after / offscreen**
+
+| run | input→model (µs) | input→frame (µs) | QSG总帧 (ms) | submit p99 (µs) |
+|---|---:|---:|---:|---:|
+| A1 | 218.566 / 113831.469 / 120746.536 | 6490.438 / 169706.124 / 171984.495 | 1.0 / 4.0 / 5.0 | 422.234 |
+| B1 | 437.303 / 846.774 / 1112.7 | 7148.342 / 11814.003 / 21520.389 | 1.0 / 3.0 / 4.0 | 2.555 |
+| A2 | 224.057 / 110209.325 / 118630.684 | 6580.369 / 166711.828 / 173290.324 | 1.0 / 2.0 / 5.0 | 350.107 |
+| B2 | 430.26 / 888.743 / 3280.311 | 7144.545 / 10199.747 / 23747.954 | 1.0 / 3.0 / 4.0 | 2.815 |
+| A3 | 224.178 / 118059.325 / 119633.435 | 6574.258 / 172466.424 / 177160.368 | 1.0 / 2.0 / 4.0 | 434.948 |
+| B3 | 439.768 / 973.305 / 4063.122 | 7275.715 / 11145.469 / 14675.837 | 1.0 / 3.0 / 4.0 | 2.795 |
+
+run间极差（各次p50的max−min，不是同次p99−p50）：
+
+| 指标 | baseline min / max / spread | candidate min / max / spread |
+|---|---:|---:|
+| inputToModelEcho (us) | 218.566 / 224.178 / 5.611999999999995 | 430.26 / 439.768 / 9.507999999999981 |
+| inputToEchoFrame (us) | 6490.438 / 6580.369 / 89.93099999999959 | 7144.545 / 7275.715 / 131.17000000000007 |
+| qsgRender (ms) | 1.0 / 1.0 / 0.0 | 1.0 / 1.0 / 0.0 |
+
+**after / wayland**
+
+| run | input→model (µs) | input→frame (µs) | QSG总帧 (ms) | submit p99 (µs) |
+|---|---:|---:|---:|---:|
+| A1 | 317.284 / 118773.957 / 125804.434 | 13266.691 / 170339.871 / 190241.856 | 0.0 / 12.0 / 13.0 | 611.896 |
+| B1 | 619.751 / 1094.065 / 1392.824 | 13306.707 / 20870.882 / 26464.251 | 11.0 / 13.0 / 13.0 | 3.256 |
+| A2 | 291.846 / 117569.672 / 124434.413 | 13299.945 / 179639.582 / 187834.659 | 0.0 / 13.0 / 13.0 | 454.035 |
+| B2 | 557.963 / 1025.054 / 1371.574 | 13301.106 / 20051.6 / 24124.021 | 11.0 / 13.0 / 13.0 | 3.237 |
+| A3 | 499.252 / 125575.567 / 133878.25 | 13311.567 / 190054.47 / 200185.355 | 0.0 / 13.0 / 13.0 | 753.526 |
+| B3 | 784.184 / 1193.685 / 1482.175 | 13321.465 / 19708.207 / 27007.436 | 11.0 / 13.0 / 13.0 | 3.437 |
+
+run间极差（各次p50的max−min，不是同次p99−p50）：
+
+| 指标 | baseline min / max / spread | candidate min / max / spread |
+|---|---:|---:|
+| inputToModelEcho (us) | 291.846 / 499.252 / 207.406 | 557.963 / 784.184 / 226.221 |
+| inputToEchoFrame (us) | 13266.691 / 13311.567 / 44.875999999998385 | 13301.106 / 13321.465 / 20.35900000000038 |
+| qsgRender (ms) | 0.0 / 0.0 / 0.0 | 11.0 / 11.0 / 0.0 |
+
+**中位数结论。** 改前offscreen基线model p50三次为222.514–251.039µs，候选416.002–438.015µs；
+两者run间范围不重叠，是稳定actor代价，不能说“都是噪声”。frame的约0.3ms差距也不全是
+run间噪声。但改前/改后的model和frame全部落在用户本轮明确允许的一帧包络内，因此A按新口径通过。
+没有声称亚毫秒差距已经从代码上消失。
+
+为定位稳定差距，临时单调时间戳跟踪了100次输入（`input-phases.log`）；跟踪代码已移除，
+未提交、未进入交错对照。队列唤醒p50/p95/p99为4.288/7.595/9.148µs；受理输入及脚本片
+为211.123/421.784/636.994µs；额外准备publication元数据为115.350/160.356/179.172µs。
+数据见[阶段样本](../src/eraengine/test/performance/round3-input-phases.json)。
+这支持“额外快照状态准备有可观固定成本”，不支持“约0.2ms全部来自一次线程唤醒”。GUI完整apply
+计时包含模型通知后的QML处理，不等于benchmark的input→model；没有把两者混用或相加各阶段分位数。
+
+### B：稳定区块身份与无强制布局的尾定位
+
+`ConsoleBlockListModel`是每个可见行持有的GUI模型。此前Repeater直接接收QVariantList；每次
+替换列表（包括ListView复用一行时）都会销毁所有区块。现在共同前缀slot保持原对象，尾部只
+beginInsertRows/beginRemoveRows，改变的值仅dataChanged。没有跨线程QObject，所有入参都是
+发布后的Qt值。普通追加不改变已有slot身份；字号变化只更新几何/样式数据。
+新增QML回归逐次检查：连续追加12个span、改字号和追加另一行，原始区块QObject身份都保持。
+
+`scrollToTail()`不再forceLayout，也不通过positionViewAtIndex强迫视图物化中间行；按固定行高
+用`originY + max(0,count×cellHeight−height)`更新尾位置。模型事件仍Qt.callLater合并，委托
+创建及字形工作留给Qt正常polish。拖动/惯性滚动时取消跟随，避免空白拖动被抢回尾部。
+`syncView()`是既有测试/诊断的显式同步屏障，仍可forceLayout；人工scrollByLines也保留按需定位。
+这两处不在自动尾跟随路径，未通过删测试屏障让旧几何断言失效。
+
+ConsoleBlock的text Loader不再因textInViewport变false而销毁Text；viewport只决定visible。
+Text随有界ListView缓存/池化slot复用，离屏行不增加新slot，复杂图片、按钮和输入回显仍沿原部件。
+部分可见文字继续不绘制，既有viewport edge回归通过。
+
+**Profiler前后**：同一15000行/100输入场景、同一系统Qt、offscreen单独采集；原始trace为
+`/tmp/emuera-thread-round3/before.qtd` 和 `after.qtd`，两次app/profiler rc0。
+[完整汇总](../src/eraengine/test/performance/round3-profile.json)含type总数和耗时最高45项。
+
+| 事件类型 | 改前count | 改后count | 改前inclusive ms | 改后inclusive ms |
+|---|---:|---:|---:|---:|
+| Creating | 106618 | 14026 | 1252.25508 | 291.281784 |
+| Binding | 517311 | 535672 | 8942.983342 | 4385.347005 |
+| Javascript | 581833 | 612241 | 9680.504223 | 6880.247712 |
+| HandlingSignal | 9543 | 18037 | 412.524483 | 335.475311 |
+
+ConsoleBlock的QtQuick/Item创建由6272降至472；Text不再因viewport开关反复销毁。
+绑定次数没有全部下降：新路径复用slot时更新更多绑定，实际Binding总数略升；绑定inclusive时间
+下降。inclusive包含嵌套，不能直接相加作为总wall time，也不能用profile开启时的延迟充正式指标。
+
+**B仍未通过的具体项**：offscreen第1组p95为3ms对4ms（改善），第2/3组均3ms对2ms（高1ms）；
+p99三组候选均4ms，基线5/5/4ms（不劣）；p50三组均1ms对1ms（相同）。
+Wayland p50三组候选11ms对0ms；p95候选13/13/13ms、基线12/13/13ms；p99都是13ms。
+不能把其中第1组p95和三组p50当作不劣化。
+
+QSG阶段复核显示：Wayland候选swap p50三组均11ms，baseline均0ms；render三组均0/0/0ms，
+sync多数为0/1/1ms，部分run p99为2ms。offscreen候选sync为0/2/3ms，基线通常0/1/1ms；
+polish p95已由基线0–3ms降至0ms，但sync仍偏高。Qt日志是整数毫秒，0表示低于输出分辨率，
+不是零成本。本报告保留总帧以及各阶段，未改分位数命名来掩盖swap等待或sync残差。
+
+尝试在稳定slot后重新放宽512行pending合并，独立smoke的QSG p50/p95/p99为3/14/44ms；
+没有保留，源码仍用原有小块背压。没有改业务timer、模拟配额或以关闭vsync换取数值。
+
+### 构建与CTest
+
+正式命令：`cmake --build --preset gcc-release --parallel 3`，`ctest --preset gcc-release`。
+A与B各有独立输出；非零结果不隐瞒，验收按本轮允许的相同五项基线失败判断。
+
+**A**：`a-build.log` / `a-ctest.log`
+
+```text
+ninja: no work to do.
+build rc=0
+81% tests passed, 5 tests failed out of 27
+
+The following tests FAILED:
+	  7 - suite_loader (Failed)                             装载
+	 14 - test_qml_console (Failed)                         QML
+	 19 - test_save_variable_map (Failed)                   存储
+	 20 - test_save_variable_map_hashseed (Failed)          存储
+	 21 - test_unified (Failed)                             示例脚本
+Errors while running CTest
+ctest rc=8
+```
+
+**B 最终**：`b-accepted-build.log` / `b-accepted-ctest.log`
+
+```text
+[51/52] Linking CXX executable src/tools/test_mcp
+[52/52] Linking CXX executable src/tools/test_transport
+build rc=0
+81% tests passed, 5 tests failed out of 27
+
+The following tests FAILED:
+	  7 - suite_loader (Failed)                             装载
+	 14 - test_qml_console (Failed)                         QML
+	 19 - test_save_variable_map (Failed)                   存储
+	 20 - test_save_variable_map_hashseed (Failed)          存储
+	 21 - test_unified (Failed)                             示例脚本
+Errors while running CTest
+ctest rc=8
+```
+
+
+本轮新增身份/viewport回归通过；最终QML为232 passed、1 failed、6 skipped，唯一失败仍为
+P74_PRINTC_CJK_WIDTH（33对28）。全套其余四个失败仍为suite_loader、两个save_variable_map、
+test_unified。构建过程曾发现QML可创建类不能final，已修正后完整重建；该中间失败未作为通过。
+一次targeted命令写错了测试名称，已保留`slots-test3.log`并用真实测试名称重跑rc0，没有删除失败证据。
+
+**当前结论**：交错实测与原始6次数据齐全，A按一帧包络通过；B实现消除了区块整体重建并明显
+减少Creating事件，但旧QSG总帧分布依旧有上述差距，故worker_done应为failed，原因仅为B。

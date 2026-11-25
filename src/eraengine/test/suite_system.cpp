@@ -1322,6 +1322,29 @@ static void deferredEngineInputPreservesBusinessOrder() {
           "C6 deferred: cancellation returns to title with one unanswered request");
 }
 
+// Production pacing accepts and echoes input immediately, then lets the event
+// handler return before executing the following script lines.
+static void pacedEngineInputDefersScript() {
+    EraEngine engine;
+    auto* table = engine.getParseTable();
+    const QString path = QStringLiteral("PACED_INPUT.ERB");
+    check(table->loadScript(path, table->buildScriptAst(path, {
+        "@SYSTEM_TITLE", "INPUT", "PRINTFORML script-echo-{RESULT}", "WAIT"})),
+        "paced input fixture loads");
+    table->markLoadComplete();
+    engine.runSystem();
+    auto* console = engine.getConsole();
+    check(console->waitingInput(), "paced script waits for input");
+
+    console->submitIntegerText(QStringLiteral("37"));
+    check(engine.getVariableStorage()->getResult(0) == 37 && !console->waitingInput()
+              && console->lineCount() == 1 && console->lineText(0) == QStringLiteral("37"),
+          "paced input commits its value and echo before the script continuation");
+    QCoreApplication::processEvents();
+    check(console->waitingInput() && console->lineText(1) == QStringLiteral("script-echo-37"),
+          "next event-loop turn runs the queued script and publishes its next wait");
+}
+
 int run_input(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
 
@@ -1338,6 +1361,7 @@ int run_input(int argc, char* argv[]) {
     submittedTextEchoesBeforeResume();
     synchronousSystemInputReachesLoadMenu();
     deferredEngineInputPreservesBusinessOrder();
+    pacedEngineInputDefersScript();
 
     qDebug() << "Input test (script + system)";
     qDebug() << "============================";

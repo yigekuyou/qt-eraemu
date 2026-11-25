@@ -366,6 +366,7 @@ private:
     quint64 m_waitGeneration = 0;
     bool m_hasTimedWait = false;
     void schedulePump();
+    ExecState continueAfterInput();
     bool m_waitPreservesResult = false; // ReadAnyKey / InputType.Void 不产生输入值
     bool m_atFloor = false;      // true = 函数栈回到帧底（系统层）
     // EE FLOWINPUT：setWaitInput 直接交付缺省值（未挂起）时置位 ——

@@ -622,7 +622,7 @@ ExecState SystemStateMachine::resume(qint64 value) {
         }
     }
     m_state->setExecState(ExecState::Continue);
-    return pump();
+    return continueAfterInput();
 }
 
 ExecState SystemStateMachine::resumeString(const QString& value) {
@@ -645,7 +645,7 @@ ExecState SystemStateMachine::resumeString(const QString& value) {
     m_waitPreservesResult = false;
     m_systemResult = 0;
     m_state->setExecState(ExecState::Continue);
-    return pump();
+    return continueAfterInput();
 }
 
 ExecState SystemStateMachine::deliverInputValues(const QList<qint64>& values) {
@@ -663,7 +663,13 @@ ExecState SystemStateMachine::deliverInputValues(const QList<qint64>& values) {
     }
     m_systemResult = values.isEmpty() ? 0 : values.first();
     m_state->setExecState(ExecState::Continue);
-    return pump();
+    return continueAfterInput();
+}
+
+ExecState SystemStateMachine::continueAfterInput() {
+    if (!m_pacingEnabled) return pump();
+    schedulePump();
+    return m_state->getExecState();
 }
 
 // ---------------------------------------------------------------------------

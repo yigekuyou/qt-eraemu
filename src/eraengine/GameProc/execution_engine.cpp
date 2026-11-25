@@ -2270,8 +2270,18 @@ bool ExecutionEngine::handleAssignment(const ExpressionNode* lhs, const QString&
     const auto* decl = m_parseTable
         ? m_parseTable->variableTable().find(ref.name, scopeKey) : nullptr;
     const int start = ref.indices.isEmpty() ? 0 : ref.indices.last();
-    int size = decl && !decl->lengths.isEmpty() ? decl->lengths.last()
-        : m_storage->arraySize(ref.name, eravar::internName(scopeKey));
+    // 界限优先取「声明长度」，但长度未知时必须问运行期，不能当成标量：
+    //   · REF 形参的声明长度是 0（ReferenceToken 没有自己的数组，见
+    //     UserDefinedVariableData::create），真正的长度来自调用方实参；
+    //     storageName 会经 REF 别名解析到实参的槽，shapeOf 于是给出实参形状。
+    //   · 维数表达式未定稿（`#DIM X, 某常数` 折叠失败）同样是 0。
+    int size = decl && !decl->lengths.isEmpty() ? decl->lengths.last() : 0;
+    if (size <= 0) {
+        // 与声明一致地取**最后一维**：连续赋值沿最后一个下标铺开。
+        const VariableStorage::ArrayShape shape =
+            m_storage->shapeOf(ref.name, eravar::internName(scopeKey));
+        if (!shape.isEmpty()) size = shape.lengths.last();
+    }
     if (values.size() > 1 && size > 0 && (start < 0 || qint64(start)+values.size() > size)) {
         reportError(QCoreApplication::translate("ExecutionWarnings", "连续数组赋值越界")); return false;
     }

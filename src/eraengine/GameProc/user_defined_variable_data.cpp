@@ -159,6 +159,14 @@ UserDefinedVariableData UserDefinedVariableData::create(QString streamContent, b
 
 		data.dimension = sizeNum.size();
 		data.lengths = sizeNum;
+		// C# UserDefinedVariableData.Create 在填 Lengths 之前就对 REF 早退
+		// （`ret.Lengths = new int[sizeNum.Count]; if (ret.Reference) return ret;`），
+		// 于是参照型的 Lengths 全是 0 —— 语义是「REF 没有自己的数组」：
+		// ReferenceToken.GetLength() 返回的是**参照对象**的长度，长度只来自实参。
+		// 若这里留 1（「长度省略就是标量」的普通变量规则），装载期几何的读者
+		// 会把形参当成 1 元素数组：`#DIM REF X` 后 `X = a, b` 的连续赋值被误判
+		// 越界（eraMegaten SET_MASTER_DATA.ERB:1718 的 PERSONA_ALI）。
+		if (data.reference) data.lengths.fill(0);
 
 		if (data.isConst && (data.reference || data.isDynamic)) {
 				throw std::runtime_error(QCoreApplication::translate("ExecutionWarnings", "CONST与REF/DYNAMIC冲突").toStdString());

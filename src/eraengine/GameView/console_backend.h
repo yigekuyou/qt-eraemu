@@ -110,6 +110,7 @@ public:
         return {{Qt::UserRole + 1, "blocks"}, {Qt::UserRole + 2, "lineIndex"},
                 {Qt::UserRole + 3, "spanRows"}, {Qt::UserRole + 4, "textBackground"}};
     }
+    [[nodiscard]] QVector<QHash<int, QVariant>> rowsSnapshot() const { return m_frontRows; }
     // Only the dirty suffix is materialized. Unchanged historical rows are neither
     // copied nor compared on append. All data is readable before dataChanged.
     void setTail(int first, int total, const QVector<QHash<int, QVariant>>& tail, bool reset) {
@@ -294,6 +295,18 @@ public:
     };
 
     explicit ConsoleBackend(QObject* parent = nullptr);
+    using Publication = std::function<void(ConsoleBackend&)>;
+    void setPublicationSink(std::function<void(Publication)> sink) { m_publicationSink = std::move(sink); }
+    void setPublicationConsumer(bool consumer) { m_publicationConsumer = consumer; }
+    Publication preparePublication() const;
+    [[nodiscard]] QStringList publicationSprites() const { return m_publicationSprites.values(); }
+    [[nodiscard]] QString submissionSpelling() const { return m_submittedText; }
+    void adoptTimers();
+    using Command = std::function<void(ConsoleBackend&)>;
+    void setCommandSink(std::function<void(Command)> sink) { m_commandSink = std::move(sink); }
+    void setExternalPerf(std::function<QString()> read) { m_externalPerf = std::move(read); }
+    void setPublicationDrain(std::function<void()> drain) { m_publicationDrain = std::move(drain); }
+    void publishInputSpelling(const QString& spelling) { m_submittedText = spelling; m_inputSubmitted = true; }
 
     [[nodiscard]] QAbstractItemModel* historyModel() { return &m_historyModel; }
     [[nodiscard]] QAbstractItemModel* stageModel() { return &m_stageSnapshot; }
@@ -911,6 +924,12 @@ private:
     double m_pointerFirstRow = 0;
     bool m_pointerViewportAttached = false;
 
+    std::function<void(Command)> m_commandSink;
+    std::function<QString()> m_externalPerf;
+    std::function<void(Publication)> m_publicationSink;
+    bool m_publicationConsumer = false;
+    QSet<QString> m_publicationSprites;
+    std::function<void()> m_publicationDrain;
     QTimer m_publicationWake; // Throttles update requests. Only the window publishes frames.
     QElapsedTimer m_lastPublication;
     QTimer m_animeTimer;

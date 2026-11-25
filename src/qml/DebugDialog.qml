@@ -34,7 +34,7 @@ import io.yigekuoyou.eraengine
 // ---------------------------------------------------------------------------
 Dialog {
     id: dlg
-    required property EraEngine engine
+    required property var engine
     property bool diagnosticsOnly: false
     title: diagnosticsOnly ? qsTr("装载诊断") : qsTr("调试窗口")
     modal: false

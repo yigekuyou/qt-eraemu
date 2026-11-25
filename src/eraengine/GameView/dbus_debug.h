@@ -18,6 +18,10 @@
 #pragma once
 
 #include <QObject>
+#include <functional>
+#ifdef EMUERA_HAS_DBUS
+#include <QDBusContext>
+#endif
 #include <QString>
 
 class EraEngine;
@@ -38,7 +42,11 @@ class EraEngine;
 //   busctl --user call io.yigekuyou.emuera /debug io.yigekuyou.emuera.Debug dumpScreen i 40
 //       （抓最近 40 行控制台文本）
 // ---------------------------------------------------------------------------
-class EraDBusDebug : public QObject {
+class EraDBusDebug : public QObject
+#ifdef EMUERA_HAS_DBUS
+    , protected QDBusContext
+#endif
+{
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "io.yigekuyou.emuera.Debug")
 
@@ -47,6 +55,7 @@ public:
 
     // 注册到会话总线；总线不可用/路径被占用时返回 false（静默降级）
     bool registerOnBus();
+    void setGuiHost(EraEngine* host) { m_guiHost = host; }
 
 public Q_SLOTS:  // ---- 检查 ----
     QString ping();                       // 存活探测 -> "pong <epoch-ms>"
@@ -118,6 +127,7 @@ public Q_SLOTS:  // ---- 控制 ----
     void setLoggingRules(const QString& rules);  // 运行期调 QLoggingCategory
 
 Q_SIGNALS:
+    void inspectionFinished(const QString& result);
     // 转给 QML 层执行（Item.grabToImage -> ItemGrabResult.saveToFile）：
     // 桌面截屏工具截不到 QML 内容，渲染自检必须走 QML 自己的抓取。
     void screenshotRequested(const QString& path);
@@ -126,9 +136,12 @@ Q_SIGNALS:
     void frameCaptureStopRequested();
 
 private:
+    bool postGuiInspection(std::function<QString(EraDBusDebug&)> query);
+    bool postInspection(std::function<QString()> query);
     QString inspectionError() const;
     QString semanticInspectionError() const;
     QString evaluate(const QString& text, bool functionOnly);
     QString command(const QString& text, bool execute);
     EraEngine* m_engine = nullptr;
+    EraEngine* m_guiHost = nullptr;
 };

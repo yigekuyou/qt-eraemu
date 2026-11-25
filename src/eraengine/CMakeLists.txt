@@ -39,7 +39,10 @@ set_target_properties(eraengine PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 qt_add_qml_module(eraengine
     URI io.yigekuoyou.eraengine
     VERSION 1.0
-    SOURCES eraengine.cpp eraengine.h eraengine_log.cpp eraengine_log.h
+    SOURCES eraengine.cpp
+threaded_eraengine.cpp
+threaded_eraengine.h
+GameView/publication_mailbox.h eraengine.h eraengine_log.cpp eraengine_log.h
 Config/config_loader.cpp
 Config/config_loader.h
 Config/config_spec.cpp
@@ -224,8 +227,8 @@ target_link_libraries(eraengine
     PRIVATE Qt6::Quick Qt6::Core Qt6::Quick Qt6::Widgets Qt6::Concurrent Qt6::Sql)
 # 可选依赖（见顶层 CMakeLists.txt 的说明）：有则用，没有就静默降级。
 if(TARGET Qt6::DBus)
-    target_link_libraries(eraengine PRIVATE Qt6::DBus)
-    target_compile_definitions(eraengine PRIVATE EMUERA_HAS_DBUS)
+    target_link_libraries(eraengine PUBLIC Qt6::DBus)
+    target_compile_definitions(eraengine PUBLIC EMUERA_HAS_DBUS)
 endif()
 # Android's NDK OpenMP target links libomp.so, but androiddeployqt does not
 # package that host runtime automatically. The engine has no OpenMP pragmas;

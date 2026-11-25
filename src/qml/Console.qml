@@ -130,7 +130,7 @@ FocusScope {
         target: root.backend
         function onToolTipStyleChanged() { root.applyToolTipStyle() }
     }
-    property EraEngine engine: null
+    property var engine: null
     readonly property var lineModel: backend ? backend.documentModel : null
     // 标准标题画面（QML）是否显示：为真时隐藏底部输入行与原始输入层。
     property bool titleActive: false

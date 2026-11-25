@@ -44,10 +44,36 @@ int clampVolume(int v) { return qBound(0, v, 100); }   // EE: Math.Clamp(volume,
 }  // namespace
 
 AudioPipelinePool::AudioPipelinePool(QObject* parent) : QObject(parent) {
+    m_mixerTimer.setParent(this);
     m_clock.start();
     m_mixerTimer.setInterval(16);
     connect(&m_mixerTimer, &QTimer::timeout, this, &AudioPipelinePool::advanceMixer);
     m_duckRules[Voice][Bgm].db = -12;
+}
+
+AudioPipelinePool::Command AudioPipelinePool::publication() const {
+    return [m_skCapabilities = m_skCapabilities, m_buses = m_buses, m_duckRules = m_duckRules, m_instances = m_instances, m_terminal = m_terminal, m_transportHandles = m_transportHandles, m_lastHandle = m_lastHandle, m_lastTransportToken = m_lastTransportToken, m_clock = m_clock, m_soundPipelines = m_soundPipelines, m_soundDirectory = m_soundDirectory, m_bgm = m_bgm, m_sounds = m_sounds, m_bgmVolume = m_bgmVolume, m_soundVolume = m_soundVolume](AudioPipelinePool& target) {
+        const bool capacity = target.m_soundPipelines != m_soundPipelines;
+        target.m_skCapabilities = m_skCapabilities;
+        target.m_buses = m_buses;
+        target.m_duckRules = m_duckRules;
+        target.m_instances = m_instances;
+        target.m_terminal = m_terminal;
+        target.m_transportHandles = m_transportHandles;
+        target.m_lastHandle = m_lastHandle;
+        target.m_lastTransportToken = m_lastTransportToken;
+        target.m_clock = m_clock;
+        target.m_soundPipelines = m_soundPipelines;
+        target.m_soundDirectory = m_soundDirectory;
+        target.m_bgm = m_bgm;
+        target.m_sounds = m_sounds;
+        target.m_bgmVolume = m_bgmVolume;
+        target.m_soundVolume = m_soundVolume;
+        if (capacity) emit target.capacityChanged();
+        emit target.stateChanged();
+        emit target.volumeChanged();
+        emit target.soundDirectoryChanged();
+    };
 }
 
 int AudioPipelinePool::activeChannels() const {
@@ -147,6 +173,7 @@ QString AudioPipelinePool::playBgm(const QString& source) {
 }
 
 void AudioPipelinePool::stopBgm() {
+    if (m_commandSink) { m_commandSink([](AudioPipelinePool& t) { t.stopBgm(); }); return; }
     if (!m_bgm.playing && m_bgm.source.isEmpty()) return;
     stopLegacyChannel(kBgmChannel);
     refreshMixer();
@@ -192,6 +219,7 @@ void AudioPipelinePool::stopSounds() {
 }
 
 void AudioPipelinePool::setBgmVolume(int volume) {
+    if (m_commandSink) { m_commandSink([volume](AudioPipelinePool& t) { t.setBgmVolume(volume); }); return; }
     const int v = clampVolume(volume);
     if (m_bgmVolume == v) return;
     m_bgmVolume = v;
@@ -202,6 +230,7 @@ void AudioPipelinePool::setBgmVolume(int volume) {
 }
 
 void AudioPipelinePool::setSoundVolume(int volume) {
+    if (m_commandSink) { m_commandSink([volume](AudioPipelinePool& t) { t.setSoundVolume(volume); }); return; }
     const int v = clampVolume(volume);
     if (m_soundVolume == v) return;
     m_soundVolume = v;
@@ -212,6 +241,7 @@ void AudioPipelinePool::setSoundVolume(int volume) {
 }
 
 void AudioPipelinePool::reportFinished(quint32 channel) {
+    if (m_commandSink) { m_commandSink([channel](AudioPipelinePool& t) { t.reportFinished(channel); }); return; }
     if (channel <= kBgmChannel) return;   // BGM 循环，不会自然结束
     const int idx = static_cast<int>(channel) - 1;
     if (idx < 0 || idx >= static_cast<int>(m_sounds.size())) return;
@@ -292,6 +322,7 @@ int AudioPipelinePool::isPlayingSound(int channelId) const {
 
 void AudioPipelinePool::updateChannelInfo(quint32 channel, qint64 duration,
                                           qint64 position, bool playing) {
+    if (m_commandSink) { m_commandSink([channel, duration, position, playing](AudioPipelinePool& t) { t.updateChannelInfo(channel, duration, position, playing); }); return; }
     Channel* target = nullptr;
     if (channel == kBgmChannel) target = &m_bgm;
     else if (channel - 1 < static_cast<quint32>(m_sounds.size())) target = &m_sounds.at(channel - 1);
@@ -781,6 +812,10 @@ void AudioPipelinePool::stopLegacyChannel(quint32 channel) {
 }
 
 void AudioPipelinePool::attachInstanceTransport(QObject* owner) {
+    if (m_commandSink) {
+        m_commandSink([](AudioPipelinePool& target) { target.attachInstanceTransport(new QObject(&target)); });
+        return;
+    }
     if (!owner || owner == m_transportOwner) return;
     if (m_transportOwner) detachInstanceTransport(m_transportOwner);
     m_transportOwner = owner;
@@ -791,6 +826,7 @@ void AudioPipelinePool::attachInstanceTransport(QObject* owner) {
 }
 
 void AudioPipelinePool::detachInstanceTransport(QObject* owner) {
+    if (m_commandSink) { m_commandSink([](AudioPipelinePool& t) { t.detachInstanceTransport(t.m_transportOwner); }); return; }
     if (!owner || owner != m_transportOwner) return;
     disconnect(m_transportDestroyed);
     m_transportOwner.clear();
@@ -853,6 +889,7 @@ void AudioPipelinePool::stopInstance(qint64 handle, qint64 duration, Curve curve
 
 void AudioPipelinePool::updateInstanceInfo(const QString& token, qint64 duration, qint64 position,
                                            bool playing, bool pitchPreserved, bool seekable) {
+    if (m_commandSink) { m_commandSink([token, duration, position, playing, pitchPreserved, seekable](AudioPipelinePool& t) { t.updateInstanceInfo(token, duration, position, playing, pitchPreserved, seekable); }); return; }
     auto it = m_instances.find(m_transportHandles.value(token));
     if (it == m_instances.end()) return;
     const auto previous = it->state;
@@ -873,6 +910,7 @@ void AudioPipelinePool::updateInstanceInfo(const QString& token, qint64 duration
 }
 
 void AudioPipelinePool::reportInstanceFinished(const QString& token, bool failed) {
+    if (m_commandSink) { m_commandSink([token, failed](AudioPipelinePool& t) { t.reportInstanceFinished(token, failed); }); return; }
     const auto handle = m_transportHandles.value(token);
     if (handle == 0) return;
     finishInstance(handle, failed ? State::Failed : State::Ended);

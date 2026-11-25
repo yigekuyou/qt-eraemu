@@ -61,6 +61,7 @@ public:
 			int     offsetY = 0;
 	};
     ResourceImageProvider();
+    static void setThreadedRendering(bool enabled);
 
     QImage requestImage(const QString& id, QSize* size, const QSize& requestedSize) override;
 

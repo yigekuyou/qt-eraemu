@@ -34,7 +34,13 @@ Dialog {
     id: dlg
 
     property GuiManager gui: null
-    property EraEngine engine: null
+    property var engine: null
+    Connections {
+        target: dlg.engine
+        function onConfigSaveFinished(written) {
+            if (written > 0) dlg.previewSnapshot = dlg.snapshot();
+        }
+    }
     readonly property var itemSpecs: engine ? engine.configItems() : []
     readonly property var previewProperties: ["fontName", "fontSize", "lineHeight", "tabWidth", "fps",
                                               "maxLog", "postEffectMode", "foreColor", "backColor",
@@ -314,8 +320,7 @@ Dialog {
                     text: qsTr("保存到配置文件")
                     enabled: dlg.gui !== null
                     onClicked: {
-                        if (dlg.engine && dlg.engine.saveConfigFiles() > 0)
-                            dlg.previewSnapshot = dlg.snapshot();
+                        if (dlg.engine) dlg.engine.saveConfigFiles();
                     }
                 }
             }

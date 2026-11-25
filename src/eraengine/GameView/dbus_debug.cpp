@@ -29,8 +29,10 @@
 
 #ifdef EMUERA_HAS_DBUS
 #include <QDBusConnection>
+#include <QDBusMessage>
 #endif
 #include <QDateTime>
+#include <QThread>
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -59,6 +61,28 @@ bool EraDBusDebug::registerOnBus() {
     // （test_cli / QML 侧直接调用），只是不对外暴露 D-Bus 服务。
     return false;
 #endif
+}
+
+bool EraDBusDebug::postGuiInspection(std::function<QString(EraDBusDebug&)> query) {
+    if (!m_guiHost || m_guiHost->thread() == QThread::currentThread()) return false;
+    auto* host = m_guiHost;
+#ifdef EMUERA_HAS_DBUS
+    if (calledFromDBus()) {
+        setDelayedReply(true);
+        const auto bus = connection();
+        const auto request = message();
+        QMetaObject::invokeMethod(host, [host, bus, request, query = std::move(query)] {
+            EraDBusDebug view(host);
+            bus.send(request.createReply(query(view)));
+        }, Qt::QueuedConnection);
+        return true;
+    }
+#endif
+    QMetaObject::invokeMethod(host, [this, host, query = std::move(query)] {
+        EraDBusDebug view(host);
+        emit inspectionFinished(query(view));
+    }, Qt::QueuedConnection);
+    return true;
 }
 
 QString EraDBusDebug::ping() {
@@ -257,6 +281,7 @@ QString EraDBusDebug::evalVar(const QString& text) {
 }
 
 QString EraDBusDebug::diagBlocks() {
+    if (postGuiInspection([](EraDBusDebug& view) { return view.diagBlocks(); })) return {};
     if (!m_engine || !m_engine->getConsole()) return QStringLiteral("no console");
     auto* c = m_engine->getConsole();
     auto* g = m_engine->getGuiManager();
@@ -584,6 +609,7 @@ void EraDBusDebug::setLoggingRules(const QString& rules) {
 }
 
 QString EraDBusDebug::resizeWindow(int width, int height) {
+    if (postGuiInspection([width, height](EraDBusDebug& view) { return view.resizeWindow(width, height); })) return {};
     for (QWindow* w : QGuiApplication::topLevelWindows()) {
         if (auto* qw = qobject_cast<QQuickWindow*>(w)) {
             // 诊断专用：WindowController 会把窗口锁在配置尺寸（sizableWindow=false
@@ -602,6 +628,7 @@ QString EraDBusDebug::resizeWindow(int width, int height) {
 }
 
 QString EraDBusDebug::saveScreenshot(const QString& path) {
+    if (postGuiInspection([path](EraDBusDebug& view) { return view.saveScreenshot(path); })) return {};
     // 主路径：QQuickWindow::grabWindow()（Qt 文档：把窗口场景渲染成 QImage，
     // 同步、不依赖桌面截屏 —— 桌面截屏工具抓不到 QML 合成内容）。
     // 同时广播给 QML（Item.grabToImage -> ItemGrabResult.saveToFile）作双保险。

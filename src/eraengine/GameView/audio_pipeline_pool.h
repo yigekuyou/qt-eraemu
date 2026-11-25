@@ -25,6 +25,7 @@
 #include <QQueue>
 #include <QStringList>
 #include <QTimer>
+#include <functional>
 #include <QUrl>
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
@@ -91,6 +92,9 @@ public:
     };
 
     explicit AudioPipelinePool(QObject* parent = nullptr);
+    using Command = std::function<void(AudioPipelinePool&)>;
+    Command publication() const;
+    void setCommandSink(std::function<void(Command)> sink) { m_commandSink = std::move(sink); }
 
     [[nodiscard]] quint32 soundPipelines() const { return m_soundPipelines; }
     void setSoundPipelines(quint32 value);
@@ -178,6 +182,7 @@ signals:
     void soundDirectoryChanged();
 
 private:
+    std::function<void(Command)> m_commandSink;
     enum BusId { Master, Bgm, Se, Voice, BusCount, InvalidBus = -1 };
     enum class State { Pending = 1, Playing, Paused, Deferred, Ended, Failed, Stopped, Stolen };
     enum class Curve { Linear, Log, Sine };

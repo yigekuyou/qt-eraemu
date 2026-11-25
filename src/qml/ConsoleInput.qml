@@ -25,7 +25,7 @@ FocusScope {
     // 后处理绑定名：targetName 写 "input" 就绑定到输入栏。
     readonly property string effectName: "input"
     property ConsoleBackend backend: null
-    property EraEngine engine: null
+    property var engine: null
     property bool titleActive: false
     property string fontName: ""
     property int fontSize: 18

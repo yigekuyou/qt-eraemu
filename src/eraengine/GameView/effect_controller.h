@@ -42,6 +42,7 @@
 #pragma once
 
 #include <QObject>
+#include <functional>
 #include <QQuickItem>
 #include <QRectF>
 #include <QVariantList>
@@ -81,6 +82,9 @@ public:
     Q_ENUM(Target)
 
     explicit EffectController(QObject* parent = nullptr);
+    using Command = std::function<void(EffectController&)>;
+    Command publication() const;
+    void setCommandSink(std::function<void(Command)> sink) { m_commandSink = std::move(sink); }
 
     bool isEnabled() const { return m_enabled; }
     void setEnabled(bool on);
@@ -171,6 +175,7 @@ signals:
     void regionsChanged();
 
 private:
+    std::function<void(Command)> m_commandSink;
     int indexOf(const QString& id) const;
     int indexOfRegion(const QString& id) const;
     // 写入/覆盖一层并排序、发信号（setLayer 与 setRegionLayer 共用）。

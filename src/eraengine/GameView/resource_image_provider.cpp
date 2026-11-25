@@ -39,6 +39,7 @@
 #include <QFileInfo>
 #include <QLibrary>
 #include <QMutex>
+#include <atomic>
 #include <QPointer>
 #include <memory>
 #include <QCoreApplication>
@@ -58,6 +59,7 @@ QString ResourceImageProvider::s_resourcesDir;
 // resources 解码进 imageDictionary（每个 sprite 各自持有一个 Bitmap）。
 // 这里改成「用过才缓存 + 上限」，效果等价而峰值更小。
 namespace {
+std::atomic<bool> threadedRendering = false;
 QPointer<FileSystem> sharedFileSystem;
 
 FileSystem& resourceFileSystem(const QString& root) {
@@ -103,6 +105,10 @@ QMutex& pinnedMutex() {
 ResourceImageProvider::ResourceImageProvider()
     : QQuickImageProvider(QQuickImageProvider::Image)
 {
+}
+
+void ResourceImageProvider::setThreadedRendering(bool enabled) {
+    threadedRendering.store(enabled, std::memory_order_release);
 }
 
 void ResourceImageProvider::setFileSystem(FileSystem* fileSystem) {
@@ -601,6 +607,11 @@ QImage ResourceImageProvider::requestImage(const QString& id, QSize* size, const
     };
 
     QImage image;
+    if (threadedRendering.load(std::memory_order_acquire)) {
+        { QMutexLocker lock(&pinnedMutex());
+          if (const QImage* pinned = pinnedCache().object(normalizedId)) image = *pinned; }
+        return finish(image);
+    }
     // 运行期精灵优先：合成像（FL3.8 的
     // FACE_*）会往源 G 上反复画，这里必须拿**当前**像素，不能被 pin 的旧快照挡住。
     image = GraphicsStore::spriteImage(normalizedId);

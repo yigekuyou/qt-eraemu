@@ -13,6 +13,10 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QThread>
+#ifdef EMUERA_HAS_DBUS
+#include <QDBusConnection>
+#include <QDBusMessage>
+#endif
 
 namespace {
 QString json(const QJsonObject& object) {
@@ -45,16 +49,39 @@ void valueFields(QJsonObject& object, const QVariant& value) {
 }
 }
 
+bool EraDBusDebug::postInspection(std::function<QString()> query) {
+    if (!m_engine || QThread::currentThread() == m_engine->thread()) return false;
+#ifdef EMUERA_HAS_DBUS
+    if (calledFromDBus()) {
+        setDelayedReply(true);
+        const auto bus = connection();
+        const auto request = message();
+        QMetaObject::invokeMethod(m_engine, [bus, request, query = std::move(query)] {
+            bus.send(request.createReply(query()));
+        }, Qt::QueuedConnection);
+        return true;
+    }
+#endif
+    QMetaObject::invokeMethod(m_engine, [this, query = std::move(query)] {
+        emit inspectionFinished(query());
+    }, Qt::QueuedConnection);
+    return true;
+}
+
 QString EraDBusDebug::inspectionError() const {
     if (!m_engine) return failure("no_engine", "No engine");
-    if (QThread::currentThread() != m_engine->thread())
-        return failure("wrong_thread", "Inspection must run on the engine thread");
     if (m_engine->isLoadingScripts()) return failure("loading", "Engine data is being loaded");
     return {};
 }
 
-QString EraDBusDebug::evalExpression(const QString& text) { return evaluate(text, false); }
-QString EraDBusDebug::evalFunction(const QString& call) { return evaluate(call, true); }
+QString EraDBusDebug::evalExpression(const QString& text) {
+    if (postInspection([this, text] { return evalExpression(text); })) return {};
+    return evaluate(text, false);
+}
+QString EraDBusDebug::evalFunction(const QString& call) {
+    if (postInspection([this, call] { return evalFunction(call); })) return {};
+    return evaluate(call, true);
+}
 
 QString EraDBusDebug::semanticInspectionError() const {
     if (const QString error = inspectionError(); !error.isEmpty()) return error;
@@ -109,6 +136,7 @@ QString EraDBusDebug::evaluate(const QString& text, bool functionOnly) {
 }
 
 QString EraDBusDebug::inspectHtml(const QString& script, int sourceLine) {
+    if (postInspection([this, script, sourceLine] { return inspectHtml(script, sourceLine); })) return {};
     if (const QString error = semanticInspectionError(); !error.isEmpty()) return error;
     const auto* table = m_engine->getParseTable();
     if (!table->isFinalized()) return failure("not_ready", "Script loading must be complete");
@@ -165,8 +193,14 @@ QString EraDBusDebug::inspectHtml(const QString& script, int sourceLine) {
     return json(result);
 }
 
-QString EraDBusDebug::inspectCommand(const QString& text) { return command(text, false); }
-QString EraDBusDebug::executeCommand(const QString& text) { return command(text, true); }
+QString EraDBusDebug::inspectCommand(const QString& text) {
+    if (postInspection([this, text] { return inspectCommand(text); })) return {};
+    return command(text, false);
+}
+QString EraDBusDebug::executeCommand(const QString& text) {
+    if (postInspection([this, text] { return executeCommand(text); })) return {};
+    return command(text, true);
+}
 
 QString EraDBusDebug::command(const QString& text, bool execute) {
     if (const QString error = inspectionError(); !error.isEmpty()) return error;

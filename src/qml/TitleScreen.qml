@@ -43,7 +43,7 @@ Item {
     readonly property string effectName: "title"
 
     // 由 EraRender 注入的引擎
-    property EraEngine engine: null
+    property var engine: null
     property bool active: root.engine ? root.engine.defaultTitleVisible : false
     visible: active
     z: 500   // 盖在控制台（及其输入行）之上

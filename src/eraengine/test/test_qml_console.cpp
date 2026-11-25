@@ -27,6 +27,7 @@
 // 运行：QT_QPA_PLATFORM=offscreen ./test_qml_console -input <qml 目录>
 // ---------------------------------------------------------------------------
 
+#include "threaded_eraengine.h"
 #include <QtQuickTest/quicktest.h>
 #include <QQmlEngine>
 #include <QQmlContext>
@@ -184,6 +185,24 @@ public:
     }
     // Use the production EraEngine connections, including mouse extras and resume.
     // Only script loading is in memory; pointer/key delivery stays in Qt Quick.
+    Q_INVOKABLE void destroyThreadedEngine(QObject* engine) { delete engine; }
+    Q_INVOKABLE QObject* createThreadedEngine(QObject* parent) {
+        const auto game = std::make_shared<QTemporaryDir>();
+        if (!game->isValid() || !QDir().mkpath(game->filePath("ERB"))
+            || !QDir().mkpath(game->filePath("CSV"))) return nullptr;
+        QFile csv(game->filePath("CSV/GameBase.csv"));
+        if (!csv.open(QIODevice::WriteOnly)) return nullptr;
+        csv.write("コード,1\nタイトル,Worker test\n");
+        csv.close();
+        QFile script(game->filePath("ERB/WORKER.ERB"));
+        if (!script.open(QIODevice::WriteOnly)) return nullptr;
+        script.write("@SYSTEM_TITLE\nPRINTL ready\nTWAIT 30\nPRINTL deadline-fired\nINPUT\nPRINTFORML echo-{RESULT}\nWAIT\n");
+        script.close();
+        auto* engine = new ThreadedEraEngine(parent);
+        QObject::connect(engine, &QObject::destroyed, [game] {});
+        engine->loadAsync(game->path(), true);
+        return engine;
+    }
     Q_INVOKABLE QObject* createMouseInputEngine(const QString& kind, QObject* parent,
                                                 int previousModifiers = 123) {
         QObject* object = createMouseInputSequence(kind, QString(), parent);

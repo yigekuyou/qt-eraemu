@@ -87,7 +87,7 @@ ApplicationWindow {
     onVisibleChanged: maybeCreateNativeMenuBar()
 
     // 引擎单例（QML 中实例化；也可作为 qmlRegisterSingletonInstance 注入）
-    EraEngine {
+    ThreadedEraEngine {
         id: eraEngine
         // 脚本 QUIT（C# 侧等价关闭游戏窗口）—— 卸载当前游戏并释放内存，
         // 回到「未装载」状态（应用常驻，可重新打开目录）

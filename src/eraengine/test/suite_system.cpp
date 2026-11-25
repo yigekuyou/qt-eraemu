@@ -36,6 +36,8 @@
 //   test_replace_defaults.cpp
 //   test_replace_display.cpp
 // ---------------------------------------------------------------------------
+#include "publication_mailbox.h"
+#include <future>
 #include <QCoreApplication>
 #include <QDebug>
 #include <QStringList>
@@ -1324,6 +1326,22 @@ static void deferredEngineInputPreservesBusinessOrder() {
 
 // Production pacing accepts and echoes input immediately, then lets the event
 // handler return before executing the following script lines.
+static void publicationMailboxBoundsAndShutdown() {
+    PublicationMailbox<int, 2> mailbox;
+    check(mailbox.push(1) && mailbox.push(2) && mailbox.depth() == 2,
+          "publication queue admits at most its two complete batches");
+    auto blocked = std::async(std::launch::async, [&] { return mailbox.push(3); });
+    check(blocked.wait_for(std::chrono::milliseconds(10)) == std::future_status::timeout,
+          "a full publication queue holds the producer without dropping output");
+    const auto merged = mailbox.take();
+    check(merged && *merged == 2 && blocked.get() && mailbox.peak() == 2,
+          "GUI drain takes the newest complete state and releases producer capacity");
+    check(mailbox.push(4) && mailbox.depth() == 2, "queue remains bounded after reuse");
+    auto cancelled = std::async(std::launch::async, [&] { return mailbox.push(5); });
+    mailbox.close();
+    check(!cancelled.get(), "closing the queue wakes a waiting producer during shutdown");
+}
+
 static void pacedEngineInputDefersScript() {
     EraEngine engine;
     auto* table = engine.getParseTable();
@@ -1362,6 +1380,7 @@ int run_input(int argc, char* argv[]) {
     synchronousSystemInputReachesLoadMenu();
     deferredEngineInputPreservesBusinessOrder();
     pacedEngineInputDefersScript();
+    publicationMailboxBoundsAndShutdown();
 
     qDebug() << "Input test (script + system)";
     qDebug() << "============================";

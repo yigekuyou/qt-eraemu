@@ -36,6 +36,7 @@
 #include <QCoreApplication>
 #include <QFont>
 #include <QFontMetrics>
+#include <QMetaProperty>
 
 namespace {
 QString strictFontText(const QString& text, const QString& family, int pixelSize, bool strict)
@@ -278,7 +279,13 @@ ConsoleBackend::ConsoleBackend(QObject* parent)
     connect(&m_animeTimer, &QTimer::timeout, this, [this] {
         if (m_waitingInput && !m_timedInput) {
             const QStringList animated = GraphicsStore::animatedSpriteNames();
-            if (!animated.isEmpty()) emit spriteImagesChanged(animated);
+            if (m_publicationSink) {
+                for (const auto& sprite : animated) {
+                    (void)ResourceImageProvider::pinImage(sprite);
+                    m_publicationSprites.insert(sprite);
+                }
+                if (!animated.isEmpty()) requestRefresh();
+            } else if (!animated.isEmpty()) emit spriteImagesChanged(animated);
         }
     });
     connect(&GraphicsStore::instance(), &GraphicsStore::spritePixelsDirty, this, [this] {
@@ -290,6 +297,209 @@ ConsoleBackend::ConsoleBackend(QObject* parent)
     connect(&m_presentationFallback, &QTimer::timeout, this, [this]() {
         notifyFramePresented(m_presentationGeneration);
     });
+}
+
+void ConsoleBackend::adoptTimers() {
+    m_publicationWake.setParent(this);
+    m_animeTimer.setParent(this);
+    m_presentationFallback.setParent(this);
+}
+
+ConsoleBackend::Publication ConsoleBackend::preparePublication() const {
+    auto rows = m_documentSnapshot.rowsSnapshot();
+    return [rows = std::move(rows),
+        m_publishedImages = m_publishedImages,
+        m_imageReach = m_imageReach,
+        m_publishedLineHeight = m_publishedLineHeight,
+        m_buffer = m_buffer,
+        m_layout = m_layout,
+        m_stageImageBlocks = m_stageImageBlocks,
+        m_stageBackImageBlocks = m_stageBackImageBlocks,
+        m_stageStart = m_stageStart,
+        m_stageMode = m_stageMode,
+        m_stageInputRowReserved = m_stageInputRowReserved,
+        m_stageCanvasRows = m_stageCanvasRows,
+        m_stageVisible = m_stageVisible,
+        m_autoRedraw = m_autoRedraw,
+        m_pendingParts = m_pendingParts,
+        m_sealed = m_sealed,
+        m_pendingDiv = m_pendingDiv,
+        m_nextTabGroup = m_nextTabGroup,
+        m_style = m_style,
+        m_align = m_align,
+        m_documentEpoch = m_documentEpoch,
+        m_tailRevision = m_tailRevision,
+        m_pendingOpen = m_pendingOpen,
+        m_lineTextBackground = m_lineTextBackground,
+        m_dirty = m_dirty,
+        m_wrapLines = m_wrapLines,
+        m_lineHeight = m_lineHeight,
+        m_maxSpanReach = m_maxSpanReach,
+        m_frameMs = m_frameMs,
+        m_generation = m_generation,
+        m_newGeneration = m_newGeneration,
+        m_lastGeneration = m_lastGeneration,
+        m_updatedGeneration = m_updatedGeneration,
+        m_lastButtonIsInput = m_lastButtonIsInput,
+        m_lastInputLine = m_lastInputLine,
+        m_bitmapCacheEnabled = m_bitmapCacheEnabled,
+        m_textBackground = m_textBackground,
+        m_textDrawingMode = m_textDrawingMode,
+        m_skiaImageQuality = m_skiaImageQuality,
+        m_skiaFontHinting = m_skiaFontHinting,
+        m_skiaFontEdging = m_skiaFontEdging,
+        m_strictFontFallback = m_strictFontFallback,
+        m_defaultFontName = m_defaultFontName,
+        m_toolTipFontFamily = m_toolTipFontFamily,
+        m_toolTipPointSize = m_toolTipPointSize,
+        m_toolTipDelay = m_toolTipDelay,
+        m_toolTipDuration = m_toolTipDuration,
+        m_toolTipFormat = m_toolTipFormat,
+        m_toolTipCustom = m_toolTipCustom,
+        m_toolTipImage = m_toolTipImage,
+        m_toolTipForeColor = m_toolTipForeColor,
+        m_toolTipBackColor = m_toolTipBackColor,
+        m_bgImages = m_bgImages,
+        m_islandLines = m_islandLines,
+        m_islandMode = m_islandMode,
+        m_inputKind = m_inputKind,
+        m_inputToken = m_inputToken,
+        m_inputNoFocus = m_inputNoFocus,
+        m_timedInput = m_timedInput,
+        m_inputRequest = m_inputRequest,
+        m_deferredButtonPresses = m_deferredButtonPresses,
+        m_inputMacroEnabled = m_inputMacroEnabled,
+        m_sequenceInputParsesMacros = m_sequenceInputParsesMacros,
+        m_pendingSequenceInput = m_pendingSequenceInput,
+        m_sequenceInput = m_sequenceInput,
+        m_sequenceSkipping = m_sequenceSkipping,
+        m_mouseInput = m_mouseInput,
+        m_inputDefault = m_inputDefault,
+        m_waitingInput = m_waitingInput,
+        m_inputSubmitted = m_inputSubmitted,
+        m_submittedText = m_submittedText,
+        m_hasModifierState = m_hasModifierState,
+        m_modifierState = m_modifierState,
+        m_textboxText = m_textboxText,
+        m_textboxRect = m_textboxRect,
+        m_defaultTextboxRect = m_defaultTextboxRect,
+        m_pendingTextboxRect = m_pendingTextboxRect,
+        m_clientSize = m_clientSize,
+        m_imageLayers = m_imageLayers,
+        m_imageLayerTrimmedRows = m_imageLayerTrimmedRows,
+        m_textboxOverride = m_textboxOverride,
+        m_atDisplayEnd = m_atDisplayEnd,
+        m_pointingButton = m_pointingButton,
+        m_pointerFirstRow = m_pointerFirstRow,
+        m_pointerViewportAttached = m_pointerViewportAttached,
+        m_tailRow = m_tailRow,
+        m_tailDirty = m_tailDirty,
+        m_publishedLineCount = m_publishedLineCount](ConsoleBackend& target) {
+        QVariantMap before;
+        for (int i = QAbstractListModel::staticMetaObject.propertyCount(); i < target.metaObject()->propertyCount(); ++i) {
+            const auto property = target.metaObject()->property(i);
+            if (property.hasNotifySignal() && property.notifySignal().parameterCount() == 0)
+                before.insert(QString::fromLatin1(property.name()), property.read(&target));
+        }
+        const bool submitted = target.m_inputRequest == m_inputRequest && target.m_inputSubmitted;
+        target.m_publishedImages = m_publishedImages;
+        target.m_imageReach = m_imageReach;
+        target.m_publishedLineHeight = m_publishedLineHeight;
+        target.m_buffer = m_buffer;
+        target.m_layout = m_layout;
+        target.m_stageImageBlocks = m_stageImageBlocks;
+        target.m_stageBackImageBlocks = m_stageBackImageBlocks;
+        target.m_stageStart = m_stageStart;
+        target.m_stageMode = m_stageMode;
+        target.m_stageInputRowReserved = m_stageInputRowReserved;
+        target.m_stageCanvasRows = m_stageCanvasRows;
+        target.m_stageVisible = m_stageVisible;
+        target.m_autoRedraw = m_autoRedraw;
+        target.m_pendingParts = m_pendingParts;
+        target.m_sealed = m_sealed;
+        target.m_pendingDiv = m_pendingDiv;
+        target.m_nextTabGroup = m_nextTabGroup;
+        target.m_style = m_style;
+        target.m_align = m_align;
+        target.m_documentEpoch = m_documentEpoch;
+        target.m_tailRevision = m_tailRevision;
+        target.m_pendingOpen = m_pendingOpen;
+        target.m_lineTextBackground = m_lineTextBackground;
+        target.m_dirty = m_dirty;
+        target.m_wrapLines = m_wrapLines;
+        target.m_lineHeight = m_lineHeight;
+        target.m_maxSpanReach = m_maxSpanReach;
+        target.m_frameMs = m_frameMs;
+        target.m_generation = m_generation;
+        target.m_newGeneration = m_newGeneration;
+        target.m_lastGeneration = m_lastGeneration;
+        target.m_updatedGeneration = m_updatedGeneration;
+        target.m_lastButtonIsInput = m_lastButtonIsInput;
+        target.m_lastInputLine = m_lastInputLine;
+        target.m_bitmapCacheEnabled = m_bitmapCacheEnabled;
+        target.m_textBackground = m_textBackground;
+        target.m_textDrawingMode = m_textDrawingMode;
+        target.m_skiaImageQuality = m_skiaImageQuality;
+        target.m_skiaFontHinting = m_skiaFontHinting;
+        target.m_skiaFontEdging = m_skiaFontEdging;
+        target.m_strictFontFallback = m_strictFontFallback;
+        target.m_defaultFontName = m_defaultFontName;
+        target.m_toolTipFontFamily = m_toolTipFontFamily;
+        target.m_toolTipPointSize = m_toolTipPointSize;
+        target.m_toolTipDelay = m_toolTipDelay;
+        target.m_toolTipDuration = m_toolTipDuration;
+        target.m_toolTipFormat = m_toolTipFormat;
+        target.m_toolTipCustom = m_toolTipCustom;
+        target.m_toolTipImage = m_toolTipImage;
+        target.m_toolTipForeColor = m_toolTipForeColor;
+        target.m_toolTipBackColor = m_toolTipBackColor;
+        target.m_bgImages = m_bgImages;
+        target.m_islandLines = m_islandLines;
+        target.m_islandMode = m_islandMode;
+        target.m_inputKind = m_inputKind;
+        target.m_inputToken = m_inputToken;
+        target.m_inputNoFocus = m_inputNoFocus;
+        target.m_timedInput = m_timedInput;
+        target.m_inputRequest = m_inputRequest;
+        target.m_deferredButtonPresses = m_deferredButtonPresses;
+        target.m_inputMacroEnabled = m_inputMacroEnabled;
+        target.m_sequenceInputParsesMacros = m_sequenceInputParsesMacros;
+        target.m_pendingSequenceInput = m_pendingSequenceInput;
+        target.m_sequenceInput = m_sequenceInput;
+        target.m_sequenceSkipping = m_sequenceSkipping;
+        target.m_mouseInput = m_mouseInput;
+        target.m_inputDefault = m_inputDefault;
+        target.m_waitingInput = m_waitingInput;
+        target.m_inputSubmitted = m_inputSubmitted;
+        target.m_submittedText = m_submittedText;
+        target.m_hasModifierState = m_hasModifierState;
+        target.m_modifierState = m_modifierState;
+        target.m_textboxText = m_textboxText;
+        target.m_textboxRect = m_textboxRect;
+        target.m_defaultTextboxRect = m_defaultTextboxRect;
+        target.m_pendingTextboxRect = m_pendingTextboxRect;
+        target.m_clientSize = m_clientSize;
+        target.m_imageLayers = m_imageLayers;
+        target.m_imageLayerTrimmedRows = m_imageLayerTrimmedRows;
+        target.m_textboxOverride = m_textboxOverride;
+        target.m_atDisplayEnd = m_atDisplayEnd;
+        target.m_pointingButton = m_pointingButton;
+        target.m_pointerFirstRow = m_pointerFirstRow;
+        target.m_pointerViewportAttached = m_pointerViewportAttached;
+        target.m_tailRow = m_tailRow;
+        target.m_tailDirty = m_tailDirty;
+        target.m_publishedLineCount = m_publishedLineCount;
+        if (submitted && target.m_waitingInput) target.m_inputSubmitted = true;
+        target.m_documentSnapshot.setTail(0, rows.size(), rows, false);
+        target.m_stageSnapshot.setRows(rows.mid(target.m_stageStart));
+        target.m_historyModel.setStage(target.m_stageStart, target.m_stageVisible);
+        target.m_dirty = false;
+        target.m_tailDirty = false;
+        for (auto it = before.cbegin(); it != before.cend(); ++it) {
+            const auto property = target.metaObject()->property(target.metaObject()->indexOfProperty(it.key().toLatin1()));
+            if (property.read(&target) != it.value()) property.notifySignal().invoke(&target, Qt::DirectConnection);
+        }
+    };
 }
 
 // ---------------------------------------------------------------------------
@@ -1216,6 +1426,7 @@ qint64 ConsoleBackend::imageLayerLineY(qint64 line) const {
 }
 
 void ConsoleBackend::addImageLayer(const emuera::extension::ImageLayer& spec) {
+    if (m_publicationSink) (void)ResourceImageProvider::pinImage(spec.sprite);
     int spriteWidth = 0, spriteHeight = 0;
     if (!ResourceImageProvider::intrinsicSize(spec.sprite, spriteWidth, spriteHeight)) return;
     const int width = spec.width > 0 ? spec.width : spriteWidth;
@@ -1611,6 +1822,7 @@ void ConsoleBackend::clearLines(int n) {
 }
 
 void ConsoleBackend::clearAll() {
+    if (m_commandSink) { m_commandSink([](ConsoleBackend& t) { t.clearAll(); }); return; }
     qDebug() << "[render] clearAll（清屏，行数" << m_buffer.count() << "）";
     if (!framePacingAttached()) beginResetModel();
     // Keep existing scroll-following layers at the same position when a
@@ -1714,6 +1926,7 @@ void ConsoleBackend::notifyBufferCountChanged() {
 }
 
 bool ConsoleBackend::needsFrame() const {
+    if (m_publicationConsumer) return false;
     return m_dirty || m_forceRefresh || m_presentationNeedsPublication
         || (m_autoRedraw && (m_documentDirtyFrom != std::numeric_limits<int>::max()
                              || GraphicsStore::hasDirtySprites()));
@@ -1744,10 +1957,12 @@ void ConsoleBackend::requestWindowUpdate() {
 void ConsoleBackend::requestRefresh(bool force) {
     m_forceRefresh |= force;
     if (framePacingAttached()) scheduleFrame();
+    else if (m_publicationSink) scheduleFrame();
     else flush();
 }
 
 void ConsoleBackend::flush() {
+    if (m_publicationConsumer) return;
     const bool force = std::exchange(m_forceRefresh, false);
     m_dirty = false;
     const int n = m_buffer.count();
@@ -1773,9 +1988,20 @@ void ConsoleBackend::flush() {
     updateStageModels(force);
     if (std::exchange(m_presentationNeedsPublication, false))
         emit presentationRequested(m_presentationGeneration);
+    if (m_publicationSink) {
+        m_publicationSink(preparePublication());
+        m_publicationSprites.clear();
+    }
 }
 
 void ConsoleBackend::tick() {
+    if (m_publicationConsumer) {
+        if (framePacingAttached() && m_lastPublication.isValid()
+            && m_lastPublication.elapsed() < m_frameMs) return;
+        if (m_publicationDrain) m_publicationDrain();
+        m_lastPublication.start();
+        return;
+    }
     if (framePacingAttached() && m_lastPublication.isValid()
         && m_lastPublication.elapsed() < m_frameMs) return;
     m_publicationWake.stop();
@@ -1810,10 +2036,11 @@ QString ConsoleBackend::perfReport() const {
         .arg(m_layout.gridRows())
         .arg(qMax(0, bufferedRowCount() - m_documentDirtyFrom))
         .arg(m_maxPendingRows)
-        .arg(m_documentRowBuilds);
+        .arg(m_documentRowBuilds) + (m_externalPerf ? QStringLiteral("\n") + m_externalPerf() : QString());
 }
 
 void ConsoleBackend::resetPerfCounters() {
+    if (m_commandSink) { m_commandSink([](ConsoleBackend& t) { t.resetPerfCounters(); }); return; }
     m_documentRowBuilds = 0;
     m_maxPendingRows = qMax(0, bufferedRowCount() - m_documentDirtyFrom);
     m_lineCacheBuilds = 0;
@@ -1823,6 +2050,7 @@ void ConsoleBackend::resetPerfCounters() {
 }
 
 void ConsoleBackend::setTabWidth(int columns) {
+    if (m_commandSink) { m_commandSink([columns](ConsoleBackend& t) { t.setTabWidth(columns); }); return; }
     columns = qBound(1, columns, 64);
     if (columns == m_layout.tabWidth()) return;
     m_layout.setTabWidth(columns);
@@ -1888,6 +2116,7 @@ void ConsoleBackend::setStrictFontFallback(bool enabled) {
 }
 
 void ConsoleBackend::setFontSize(int px) {
+    if (m_commandSink) { m_commandSink([px](ConsoleBackend& t) { t.setFontSize(px); }); return; }
     // 字号决定「区块长」像素（columnWidthPx = 字号/2），区块宽被烘焙进按行缓存
     // —— 变了就整表作废，否则改字号后画面（尤其图片尺寸档位）不更新。
     if (px > 0 && px != m_layout.fontSize()) {
@@ -1901,6 +2130,7 @@ void ConsoleBackend::setFontSize(int px) {
 // 只来自 emuera.config 推导（EraEngine::syncConsoleGrid），装载后固定；
 // 窗口缩放是 QML 舞台的等比 transform，不影响行数。
 void ConsoleBackend::setGridColumns(int columns) {
+    if (m_commandSink) { m_commandSink([columns](ConsoleBackend& t) { t.setGridColumns(columns); }); return; }
     if (columns <= 0 || columns == m_layout.gridColumns()) return;
     m_layout.setGridColumns(columns);
     emit gridChanged();
@@ -1923,6 +2153,7 @@ void ConsoleBackend::setStageCanvasRows(int rows) {
 }
 
 void ConsoleBackend::setGridRows(int rows) {
+    if (m_commandSink) { m_commandSink([rows](ConsoleBackend& t) { t.setGridRows(rows); }); return; }
     if (rows <= 0 || rows == m_layout.gridRows()) return;
     m_layout.setGridRows(rows);
     emit gridChanged();
@@ -1932,6 +2163,7 @@ void ConsoleBackend::setGridRows(int rows) {
 }
 
 void ConsoleBackend::setLineHeight(int px) {
+    if (m_commandSink) { m_commandSink([px](ConsoleBackend& t) { t.setLineHeight(px); }); return; }
     if (px <= 0 || px == m_lineHeight) return;
     m_lineHeight = px;
     m_layout.setLineHeight(px);     // 区块「高」也按行高算
@@ -2040,7 +2272,7 @@ void ConsoleBackend::updateStageModels(bool force) {
     QVariantList imageBlocks;
     QVariantList backImageBlocks;
     QVector<QHash<int, QVariant>> documentRows;
-    const int documentTotal = (m_stageMode || framePacingAttached()) ? total : 0;
+    const int documentTotal = (m_stageMode || framePacingAttached() || m_publicationSink) ? total : 0;
     const int dirtyFrom = qMin(qMin(m_documentDirtyFrom, m_documentSnapshot.rowCount()), documentTotal);
     const bool documentChanged = dirtyFrom < documentTotal
                                  || m_documentSnapshot.rowCount() != documentTotal;
@@ -2123,6 +2355,11 @@ void ConsoleBackend::publishSpriteChanges() {
     // 模型刷新完成 -> 把这一轮累计的精灵像素变更一次性推给 QML（缓冲区）。
     if (!GraphicsStore::hasDirtySprites()) return;
     const QStringList changedSprites = GraphicsStore::takeDirtySpriteNames();
+    if (m_publicationSink)
+        for (const auto& sprite : changedSprites) {
+            (void)ResourceImageProvider::pinImage(sprite);
+            m_publicationSprites.insert(sprite);
+        }
     if (!changedSprites.isEmpty())
         emit spriteImagesChanged(changedSprites);
 }
@@ -2501,6 +2738,7 @@ void ConsoleBackend::setTextboxText(const QString& text) {
 
 // Geometry is in logical CLIENTWIDTH/CLIENTHEIGHT pixels, never window pixels.
 void ConsoleBackend::setTextboxViewport(int width, int height, int textboxHeight) {
+    if (m_commandSink) { m_commandSink([width, height, textboxHeight](ConsoleBackend& t) { t.setTextboxViewport(width, height, textboxHeight); });  }
     m_clientSize = QSize(qMax(1, width), qMax(1, height));
     m_defaultTextboxRect = QRect(0, height, width, qMax(1, textboxHeight));
     if (!m_textboxOverride) {
@@ -2536,6 +2774,7 @@ void ConsoleBackend::resumeTextbox() {
 }
 
 void ConsoleBackend::setAtDisplayEnd(bool atEnd) {
+    if (m_commandSink) { m_commandSink([atEnd](ConsoleBackend& t) { t.setAtDisplayEnd(atEnd); });  }
     if (m_atDisplayEnd == atEnd) return;
     m_atDisplayEnd = atEnd;
     if (atEnd && m_textboxRect != m_pendingTextboxRect) {
@@ -2546,11 +2785,13 @@ void ConsoleBackend::setAtDisplayEnd(bool atEnd) {
 }
 
 void ConsoleBackend::setPointerViewport(double firstRow) {
+    if (m_commandSink) { m_commandSink([firstRow](ConsoleBackend& t) { t.setPointerViewport(firstRow); });  }
     m_pointerFirstRow = firstRow;
     m_pointerViewportAttached = true;
 }
 
 void ConsoleBackend::updateViewportPointer(double x, double y) {
+    if (m_commandSink) { m_commandSink([x, y](ConsoleBackend& t) { t.updateViewportPointer(x, y); });  }
     // Outside the client rectangle C# retains PointingSring.
     if (x < 0 || y < 0 || x >= m_clientSize.width() || y >= m_clientSize.height()) return;
     const double first = m_pointerViewportAttached ? m_pointerFirstRow
@@ -2559,6 +2800,7 @@ void ConsoleBackend::updateViewportPointer(double x, double y) {
 }
 
 void ConsoleBackend::updatePointer(double row, double col) {
+    if (m_commandSink) { m_commandSink([row, col](ConsoleBackend& t) { t.updatePointer(row, col); });  }
     // Hit the same published blocks (lineIndex/segmentIndex) used by clickAt.
     // Scanning the overhang range includes images anchored above/below this row.
     m_pointingButton.clear();
@@ -2659,6 +2901,7 @@ int ConsoleBackend::lineSpanRows(const ConsoleDisplayLine& line) const {
 // 故只有「已提交且非一時行」进缓存；未定型尾行每次重摊（内容随打印增长）。
 QVariantList ConsoleBackend::lineBlocks(int row) const {
     if (row < 0 || row >= bufferedRowCount()) return {};
+    if (m_publicationConsumer) return m_documentSnapshot.data(m_documentSnapshot.index(row), BlocksRole).toList();
     const bool isTail = m_tailRow && row == m_buffer.count();
     const bool temporaryTail = row == m_buffer.count() - 1 && lastLineIsTemporary();
     const bool cacheable = m_bitmapCacheEnabled && !isTail && !temporaryTail;

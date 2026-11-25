@@ -27,7 +27,7 @@ Item {
     anchors.fill: parent
 
     // 绑定到 C++ 引擎
-    property EraEngine engine: null
+    property var engine: null
     // 舞台逻辑尺寸：本项被 Stage 铺满，自身宽高就是舞台逻辑像素。
     // 显式转给 Console，让「网格只由舞台决定」在 QML 里可读（不是窗口像素）。
     readonly property real stageWidth: width

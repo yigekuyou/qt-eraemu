@@ -2908,6 +2908,28 @@ TestCase {
         }
     }
 
+    function test_workerTimingAndInputWithoutPresenter() {
+        const engine = consoleFixture.createThreadedEngine(tc);
+        verify(engine !== null);
+        try {
+            const output = engine.console;
+            compare(output.framePacingAttached, false);
+            tryCompare(output, "inputKind", "INPUT");
+            compare(output.lineText(0), "ready");
+            compare(output.lineText(1), "deadline-fired");
+            compare(engine.executionThread(), "Emuera interpreter");
+            output.submitIntegerText("0073");
+            tryVerify(function() { return output.lineCount >= 4; });
+            compare(output.lineText(2), "0073");
+            compare(output.lineText(3), "echo-73");
+            tryCompare(output, "inputKind", "WAIT");
+            verify(engine.publicationQueuePeak() <= 2);
+        } finally {
+            consoleFixture.destroyThreadedEngine(engine);
+            consoleFixture.loadResources();
+        }
+    }
+
     function test_oneInputSubmitsOnFirstCharacter() {
         const spy = Qt.createQmlObject('import QtTest 1.0; SignalSpy {}', tc);
         spy.target = backend;

@@ -41,6 +41,7 @@ EffectController::EffectController(QObject* parent)
 
 void EffectController::installStackDemo()
 {
+    if (m_commandSink) { m_commandSink([](EffectController& t) { (void)t.installStackDemo(); }); return; }
     if (!m_enabled) {
         m_enabled = true;
         emit enabledChanged();
@@ -66,6 +67,7 @@ void EffectController::installStackDemo()
 
 void EffectController::installRegionDemo(const QRectF& rect)
 {
+    if (m_commandSink) { m_commandSink([rect](EffectController& t) { (void)t.installRegionDemo(rect); }); return; }
     if (!m_enabled) {
         m_enabled = true;
         emit enabledChanged();
@@ -92,6 +94,7 @@ void EffectController::installRegionDemo(const QRectF& rect)
 
 void EffectController::setMode(const QString& mode)
 {
+    if (m_commandSink) { m_commandSink([mode](EffectController& t) { (void)t.setMode(mode); }); return; }
     // 只接受三个已知值：拼错时保持原值，避免 QML 侧落到「未知模式」。
     if (mode != QLatin1String("off")
         && mode != QLatin1String("stub")
@@ -105,6 +108,7 @@ void EffectController::setMode(const QString& mode)
 
 void EffectController::setEnabled(bool on)
 {
+    if (m_commandSink) { m_commandSink([on](EffectController& t) { (void)t.setEnabled(on); }); return; }
     if (m_enabled == on)
         return;
     m_enabled = on;
@@ -113,6 +117,7 @@ void EffectController::setEnabled(bool on)
 
 void EffectController::setGlobalStage(const QString& mode)
 {
+    if (m_commandSink) { m_commandSink([mode](EffectController& t) { (void)t.setGlobalStage(mode); }); return; }
     // 与 setMode 同一条白名单：拼错就当没发生，绝不留「未知模式」。
     if (mode != QLatin1String("off")
         && mode != QLatin1String("stub")
@@ -167,6 +172,7 @@ void EffectController::setLayer(const QString& id,
                                 bool live,
                                 int z)
 {
+    if (m_commandSink) { m_commandSink([id, target, targetName, rect, params, live, z](EffectController& t) { (void)t.setLayer(id, target, targetName, rect, params, live, z); }); return; }
     if (id.isEmpty())
         return;
 
@@ -207,6 +213,7 @@ bool EffectController::setRegionLayer(const QString& id,
                                       bool live,
                                       int z)
 {
+    if (m_commandSink) { m_commandSink([id, region, params, live, z](EffectController& t) { (void)t.setRegionLayer(id, region, params, live, z); }); return true; }
     if (id.isEmpty())
         return false;
 
@@ -256,6 +263,7 @@ QStringList EffectController::regionIds() const
 
 bool EffectController::defineRegion(const QString& id, const QRectF& rect)
 {
+    if (m_commandSink) { m_commandSink([id, rect](EffectController& t) { (void)t.defineRegion(id, rect); }); return true; }
     const QString key = id.trimmed();
     if (key.isEmpty() || rect.width() <= 0 || rect.height() <= 0)
         return false;
@@ -291,6 +299,7 @@ bool EffectController::defineRegion(const QString& id, const QRectF& rect)
 
 void EffectController::removeRegion(const QString& id)
 {
+    if (m_commandSink) { m_commandSink([id](EffectController& t) { (void)t.removeRegion(id); }); return; }
     const int at = indexOfRegion(id);
     if (at < 0)
         return;
@@ -313,6 +322,7 @@ void EffectController::removeRegion(const QString& id)
 
 void EffectController::clearRegions()
 {
+    if (m_commandSink) { m_commandSink([](EffectController& t) { (void)t.clearRegions(); }); return; }
     if (m_regions.isEmpty())
         return;
 
@@ -333,6 +343,7 @@ void EffectController::clearRegions()
 
 void EffectController::removeLayer(const QString& id)
 {
+    if (m_commandSink) { m_commandSink([id](EffectController& t) { (void)t.removeLayer(id); }); return; }
     const int at = indexOf(id);
     if (at < 0)
         return;
@@ -342,6 +353,7 @@ void EffectController::removeLayer(const QString& id)
 
 bool EffectController::moveLayer(const QString& id, int delta)
 {
+    if (m_commandSink) { m_commandSink([id, delta](EffectController& t) { (void)t.moveLayer(id, delta); }); return true; }
     const int at = indexOf(id);
     if (at < 0 || delta == 0)
         return false;
@@ -373,6 +385,7 @@ bool EffectController::moveLayer(const QString& id, int delta)
 
 void EffectController::clearLayers()
 {
+    if (m_commandSink) { m_commandSink([](EffectController& t) { (void)t.clearLayers(); }); return; }
     if (m_layers.isEmpty())
         return;
     m_layers.clear();
@@ -403,4 +416,17 @@ void EffectController::sortByZ()
                          const int zb = b.toMap().value(QString::fromLatin1(kZ)).toInt();
                          return za < zb;
                      });
+}
+EffectController::Command EffectController::publication() const {
+    return [enabled = m_enabled, mode = m_mode, layers = m_layers, regions = m_regions](EffectController& t) {
+        const bool enabledChanged = t.m_enabled != enabled;
+        const bool modeChanged = t.m_mode != mode;
+        const bool layersChanged = t.m_layers != layers;
+        const bool regionsChanged = t.m_regions != regions;
+        t.m_enabled = enabled; t.m_mode = mode; t.m_layers = layers; t.m_regions = regions;
+        if (enabledChanged) emit t.enabledChanged();
+        if (modeChanged) emit t.modeChanged();
+        if (layersChanged) emit t.layersChanged();
+        if (regionsChanged) emit t.regionsChanged();
+    };
 }

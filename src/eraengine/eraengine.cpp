@@ -51,6 +51,36 @@ EraEngine::~EraEngine() {
         stopAsyncLoad();
 }
 
+void EraEngine::adoptRuntimeObjects(EraEngine* guiHost) {
+    m_dbusDebug->setGuiHost(guiHost);
+    if (auto* app = QCoreApplication::instance()) app->removeEventFilter(this);
+    m_gameBaseData.setParent(this);
+    m_variableStorage.setParent(this);
+    m_expressionEvaluator.setParent(this);
+    m_fileSystem.setParent(this);
+    m_binaryIo.setParent(this);
+    m_inputSystem.setParent(this);
+    m_executionEngine.setParent(this);
+    m_processState.setParent(this);
+    m_systemStateMachine.setParent(this);
+    m_statusManager.setParent(this);
+    m_parseTable.setParent(this);
+    m_scriptRunner.setParent(this);
+    m_console.setParent(this);
+    m_guiManager.setParent(this);
+    m_effects.setParent(this);
+    m_audio.setParent(this);
+    m_identifierDictionary.setParent(this);
+    m_configLoader.setParent(this);
+    m_scriptProcessor.setParent(this);
+    m_inputHandler.setParent(this);
+    m_eventManager.setParent(this);
+    m_rootScanWatcher.setParent(this);
+    m_csvPrepWatcher.setParent(this);
+    m_executionEngine.getErbLoader().setParent(&m_executionEngine);
+    m_console.adoptTimers();
+}
+
 bool EraEngine::eventFilter(QObject* watched, QEvent* event) {
         Q_UNUSED(watched);
         if (!event)
@@ -160,7 +190,7 @@ void EraEngine::clearLoadedGame() {
         GraphicsStore::clearAll();
 }
 
-EraEngine::EraEngine(QObject *parent)
+EraEngine::EraEngine(QObject *parent, bool exposeServices)
 		: QObject(parent),
 			m_variableStorage(),
 			m_expressionEvaluator(),
@@ -200,8 +230,8 @@ EraEngine::EraEngine(QObject *parent)
 
 		// 事件过滤器覆盖 Console.qml 与 ConsoleInput.qml 两个可能的焦点宿主；
 		// 只记录 ConsoleBackend 在鼠标输入等待期间接受的按键。
-		if (auto *app = QCoreApplication::instance())
-			app->installEventFilter(this);
+		if (exposeServices)
+            if (auto *app = QCoreApplication::instance()) app->installEventFilter(this);
 
 		// ---- D-Bus 调试/控制入口（appemuera 的 /debug 对象；test_cli 无总线时静默）----
 		m_dbusDebug = std::make_unique<EraDBusDebug>(this, this);
@@ -213,7 +243,7 @@ EraEngine::EraEngine(QObject *parent)
 		        this, &EraEngine::frameCaptureRequested);
 		connect(m_dbusDebug.get(), &EraDBusDebug::frameCaptureStopRequested,
 		        this, &EraEngine::frameCaptureStopRequested);
-		m_dbusDebug->registerOnBus();
+		if (exposeServices) m_dbusDebug->registerOnBus();
 
 		// ---- 系统状态机：依赖注入 ----
 		m_systemStateMachine.setParseTable(&m_parseTable);

@@ -88,6 +88,7 @@ ErbLoader::ErbLoader(QObject* parent) : QObject(parent), m_parseTable(nullptr) {
     // 打印「装载心跳：阶段=… 进度=… 已耗时=…」，并把同一份快照转发给 UI
     // （loadHeartbeat → EraEngine 的 loadStage/loadProcessed/… 属性）。
     // 详见 LoadStage 的说明：eraTW 在 Android SAF 上是分钟级，中间窗口必须留痕。
+    m_heartbeat.setParent(this);
     m_heartbeat.setInterval(1000);   // 上报周期 1Hz（Android SAF 忙时也不能静默）
     m_heartbeat.setTimerType(Qt::CoarseTimer);
     connect(&m_heartbeat, &QTimer::timeout, this, &ErbLoader::onHeartbeat);

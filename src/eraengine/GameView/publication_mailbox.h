@@ -36,6 +36,21 @@ public:
         return true;
     }
 
+    // A latency-sensitive response supersedes earlier complete snapshots.
+    // Producers may take this lock; consumers always use try_lock.
+    bool replaceLatest(T batch) {
+        std::unique_lock lock(m_mutex);
+        if (m_closed) return false;
+        if constexpr (requires(T& latest, const T& earlier) { latest.merge(earlier); })
+            for (const auto& earlier : m_batches) batch.merge(earlier);
+        m_batches.clear();
+        m_batches.push_back(std::move(batch));
+        m_depth.store(1, std::memory_order_release);
+        auto peak = m_peak.load(std::memory_order_relaxed);
+        while (peak < 1 && !m_peak.compare_exchange_weak(peak, 1, std::memory_order_relaxed)) {}
+        return true;
+    }
+
     std::optional<T> take() {
         std::unique_lock lock(m_mutex, std::try_to_lock);
         if (!lock || m_batches.empty()) return {};

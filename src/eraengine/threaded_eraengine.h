@@ -131,4 +131,6 @@ private:
     std::atomic<int> m_queuePeak = 0;
     QVariantMap m_state;
     bool m_applying = false;
+    bool m_interactivePublication = false; // Actor-owned; one response, never per PRINT.
+
 };

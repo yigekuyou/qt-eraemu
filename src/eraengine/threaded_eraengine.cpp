@@ -59,6 +59,15 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
         return QStringLiteral("queueDepth=%1 queuePeak=%2 queueCapacity=3").arg(publicationQueueDepth()).arg(publicationQueuePeak());
     });
     output->setPublicationSink([this](ConsoleBackend::Publication frame) { publish(std::move(frame)); });
+    const auto prioritize = [this] { m_runtime->getSystemStateMachine()->prioritizeInputContinuation(); };
+    connect(output, &ConsoleBackend::inputSubmitted, m_runtime, prioritize);
+    connect(output, &ConsoleBackend::inputSubmittedString, m_runtime, prioritize);
+    connect(output, &ConsoleBackend::mouseKeySubmitted, m_runtime, prioritize);
+    m_runtime->getSystemStateMachine()->setInteractiveSliceFinished([this] {
+        m_interactivePublication = true;
+        m_runtime->getConsole()->flush();
+        m_interactivePublication = false;
+    });
     // Runtime notifications carry no output. Only complete publication batches
     // cross the console boundary, through m_frames.
     // Publish metadata before relaying lifecycle signals. A loaded signal must
@@ -224,7 +233,18 @@ void ThreadedEraEngine::publish(ConsoleBackend::Publication output) {
         effectsState(*effects());
     };
     if (m_pendingFrame) frame.merge(*m_pendingFrame);
-    if (m_pendingFrame || !m_frames.tryPush(std::move(frame))) {
+    if (m_interactivePublication) {
+        m_frames.replaceLatest(std::move(frame));
+        m_pendingFrame.reset();
+        m_pendingDepth.store(0);
+        m_lastAcceptedOutputSerial = m_runtime->getConsole()->buffer().lastSerial();
+        // One queued wake per accepted input response. The GUI applies the
+        // model before requesting a frame, avoiding a second polish cycle.
+        QMetaObject::invokeMethod(this, [this] {
+            drain();
+            if (auto* window = console()->presentationWindow()) window->update();
+        }, Qt::QueuedConnection);
+    } else if (m_pendingFrame || !m_frames.tryPush(std::move(frame))) {
         m_pendingFrame = std::move(frame);
         m_pendingDepth.store(1);
     } else m_lastAcceptedOutputSerial = m_runtime->getConsole()->buffer().lastSerial();

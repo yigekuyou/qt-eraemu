@@ -782,17 +782,26 @@ void SystemStateMachine::waitTimedStringInput(int timeoutMs, const QString& defa
     }
 }
 
+void SystemStateMachine::prioritizeInputContinuation() {
+    // Accepted user input gets one bounded slice without waiting for display
+    // backpressure or a previously queued duty-quota timer. Never run inline.
+    m_interactiveSlice = true;
+    m_pumpScheduled = false;
+    schedulePump();
+}
+
 void SystemStateMachine::schedulePump() {
     if (m_pumpScheduled) return;
     m_pumpScheduled = true;
     const auto generation = m_runGeneration;
+    const auto ticket = ++m_pumpTicket;
     const qint64 remaining = m_pacingEnabled && m_workClock.isValid()
         ? qMax(qint64{0}, m_nextWorkNs - m_workClock.nsecsElapsed()) : 0;
     using namespace std::chrono;
-    const auto delay = ceil<milliseconds>(nanoseconds(qMax(remaining,
+    const auto delay = m_interactiveSlice ? milliseconds{0} : ceil<milliseconds>(nanoseconds(qMax(remaining,
         m_outputBackpressure && m_outputBackpressure() ? 2 * kNsPerMs : qint64{0})));
-    QTimer::singleShot(delay, Qt::PreciseTimer, this, [this, generation] {
-        if (generation != m_runGeneration) return;
+    QTimer::singleShot(delay, Qt::PreciseTimer, this, [this, generation, ticket] {
+        if (generation != m_runGeneration || ticket != m_pumpTicket) return;
         m_pumpScheduled = false;
         if (m_state->isRunning()) pump();
     });
@@ -806,13 +815,14 @@ ExecState SystemStateMachine::pump() {
         schedulePump();
         return m_state->getExecState();
     }
-    if (m_outputBackpressure && m_outputBackpressure()) {
+    const bool interactive = std::exchange(m_interactiveSlice, false);
+    if (!interactive && m_outputBackpressure && m_outputBackpressure()) {
         schedulePump();
         return m_state->getExecState();
     }
     if (m_pacingEnabled) {
         if (!m_workClock.isValid()) m_workClock.start();
-        if (m_workClock.nsecsElapsed() < m_nextWorkNs) {
+        if (!interactive && m_workClock.nsecsElapsed() < m_nextWorkNs) {
             schedulePump();
             return m_state->getExecState();
         }
@@ -821,7 +831,7 @@ ExecState SystemStateMachine::pump() {
     int guard = 0;
     const qint64 sliceStart = m_pacingEnabled ? m_workClock.nsecsElapsed() : 0;
     const auto elapsedNs = [this, sliceStart] { return m_workClock.nsecsElapsed() - sliceStart; };
-    const auto completeSlice = [this, sliceStart, elapsedNs] {
+    const auto completeSlice = [this, sliceStart, elapsedNs, interactive] {
         if (m_pacingEnabled && m_workClock.isValid()) {
             m_sliceTiming.observe(elapsedNs());
             // 45 ms of execution per 100 ms of wall clock, spread over short
@@ -829,6 +839,7 @@ ExecState SystemStateMachine::pump() {
             m_nextWorkNs = sliceStart + elapsedNs() * 100 / kWorkPercent;
         }
         m_pumpActive = false;
+        if (interactive && m_interactiveSliceFinished) m_interactiveSliceFinished();
     };
     for (;;) {
         if (!m_state->isRunning()) break;

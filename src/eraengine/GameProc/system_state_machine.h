@@ -153,6 +153,8 @@ public:
     void clearForReload();
     void setPacingEnabled(bool enabled) { m_pacingEnabled = enabled; }
     bool pacingEnabled() const { return m_pacingEnabled; }
+    void prioritizeInputContinuation();
+    void setInteractiveSliceFinished(std::function<void()> callback) { m_interactiveSliceFinished = std::move(callback); }
     QJsonObject sliceTiming() const { return m_sliceTiming.report(); }
     void setOutputBackpressure(std::function<bool()> probe) { m_outputBackpressure = std::move(probe); }
     // 交付整数输入时写 RESULT/systemResult；任意键/纯计时等待只恢复执行。
@@ -367,6 +369,9 @@ private:
     bool m_pumpActive = false;
     bool m_pacingEnabled = false;
     bool m_pumpScheduled = false;
+    quint64 m_pumpTicket = 0;
+    bool m_interactiveSlice = false;
+    std::function<void()> m_interactiveSliceFinished;
     // Monotonic clock and next quota credit for paced execution.
     QElapsedTimer m_workClock;
     qint64 m_nextWorkNs = 0;

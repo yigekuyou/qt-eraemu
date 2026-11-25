@@ -70,6 +70,10 @@ FocusScope {
         target: root.backend
         function onPresentationRequested(generation) {
             root.presentationToken = generation;
+            // Resolve pending row layout before this frame is synchronized.
+            // Doing it in frameSwapped adds another frame of scroll/focus work.
+            if (root.backend.waitingInput && !root.backend.inputNoFocus) root.showCurrent();
+            else view.forceLayout();
             if (root.pacingWindow) root.pacingWindow.update();
         }
     }
@@ -85,10 +89,6 @@ FocusScope {
             return;
         const token = presentationToken;
         presentationToken = null;
-        if (backend.waitingInput && !backend.inputNoFocus)
-            root.showCurrent(); // 定位时会先处理 ListView 挂起的布局
-        else
-            view.forceLayout();
         backend.notifyFramePresented(token);
     }
 

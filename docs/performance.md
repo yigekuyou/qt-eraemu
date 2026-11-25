@@ -1097,3 +1097,24 @@ test_unified。构建过程曾发现QML可创建类不能final，已修正后完
 
 **当前结论**：交错实测与原始6次数据齐全，A按一帧包络通过；B实现消除了区块整体重建并明显
 减少Creating事件，但旧QSG总帧分布依旧有上述差距，故worker_done应为failed，原因仅为B。
+
+### C：仅列外部阻塞，本轮不重复执行
+
+| 项目 | 状态 | 继续执行所需环境 | 本轮结论 |
+|---|---|---|---|
+| Android低端实机 | **blocked / hardware** | 一台已授权、可经adb部署的真实低端Android设备；匹配项目的Android SDK/NDK、Qt6 Android构建/部署工具链；记录SoC、内存、GPU、Android版本、屏幕刷新率及温控/电源状态，并在同台设备运行相同baseline/candidate数据集 | 桌面offscreen与Wayland不能替代该设备，未运行；按本轮要求不计入失败项 |
+| 全量QML/D-Bus无过滤TSan | **blocked / environment** | 与当前测试版本一致、使用同一TSan编译器运行时及调试符号构建的Qt6 Core/DBus/Qml/Quick/QuickControls及所加载的平台/样式插件；本地Breeze样式或替代测试样式也必须可插桩；使用相同平台插件运行真实QML/D-Bus用例，不依赖ignore_noninstrumented_modules或应用源码抑制项 | 系统Qt及插件目前未插桩，前轮原始报告与sanitizer自身CHECK仍保留，不能据此证明应用无竞态；本轮不重跑，不计入失败项 |
+
+上述两个blocked与本轮B的实测失败分开记录。没有将硬件/Qt工具链缺失归为新的代码失败，
+也没有把上一轮过滤后的独立发布/输入通道通过扩大为全QML/D-Bus TSan通过。
+
+本轮提交顺序：
+
+```text
+e3898e70 A: alternate three baseline and candidate timing runs with explicit frame tolerance
+bf8a8a4c B: retain console block slots and remove forced tail layout with paired evidence
+C: document Android hardware and fully instrumented Qt blockers
+```
+
+C仅补充已明确blocked的环境要求，没有运行构建/测试或修改代码；构建及CTest证据使用上面的
+B最终结果（build rc0，CTest同基线五项失败）。分支仍为feature/gui-thread-separation。

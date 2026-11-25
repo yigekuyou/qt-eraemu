@@ -71,6 +71,32 @@ ENDSELECT
 CALL ASSERT_EQ, TOTAL, 44, @"SELECTCASE CASEELSE"
 NONG += RESULT
 
+;---- REPEAT 计数器就是系统变量 COUNT 的存储格 ----
+; REPEAT 入口判定「COUNT 是否内建系统变量」，命中后 REND 每轮直接从存储格
+; 读当前值 +1（不再按名字解析）。下面几条护栏要求它和普通变量读写共享同一格：
+;   1) 被调函数读到的 COUNT 必须就是循环计数（帧内缓存/局部槽会读到 0）；
+;   2) 被调函数改写 COUNT 后，REND 必须从改写后的值继续；
+;   3) 循环结束后 COUNT 仍是那格存储里的值。
+TOTAL = 0
+REPEAT 4
+	CALL LOOPCOUNT_READ
+	TOTAL = TOTAL * 10 + RESULT
+REND
+CALL ASSERT_EQ, TOTAL, 123, "LOOPCOUNT_CALL_READS_SAME_CELL"
+NONG += RESULT
+CALL ASSERT_EQ, COUNT, 4, "LOOPCOUNT_INCREMENTED_PAST_LAST_BODY"
+NONG += RESULT
+
+TOTAL = 0
+REPEAT 4
+	CALL LOOPCOUNT_BUMP
+	TOTAL += 1
+REND
+CALL ASSERT_EQ, TOTAL, 2, "LOOPCOUNT_CALL_WRITE_SHORTENS_LOOP"
+NONG += RESULT
+CALL ASSERT_EQ, COUNT, 4, "LOOPCOUNT_REND_USES_STORED_VALUE"
+NONG += RESULT
+
 ;---- REPEAT / REND + COUNT ----
 TOTAL = 0
 REPEAT 5
@@ -816,3 +842,14 @@ $INPUT_LOOP
 PRINTL 不应执行到这里（GOTO 跳进了别的函数的 $INPUT_LOOP —— 错误的内存）
 INPUT
 RETURN 99
+
+;-----------------------------------------------------------
+; REPEAT/REND 计数器护栏：COUNT 必须就是系统变量那一格存储
+; （引擎在 REPEAT 入口判定后逐轮直取 getCount/setCount）。
+;-----------------------------------------------------------
+@LOOPCOUNT_READ
+RETURN COUNT
+
+@LOOPCOUNT_BUMP
+COUNT = COUNT + 1
+RETURN 0

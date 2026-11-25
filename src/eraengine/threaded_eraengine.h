@@ -129,6 +129,9 @@ private:
     std::optional<Frame> m_pendingFrame; // Complete/coalesced producer state, never a per-line command queue.
     std::atomic<int> m_pendingDepth = 0;
     std::atomic<int> m_queuePeak = 0;
+    QElapsedTimer m_metricsClock;
+    QVariantMap m_runtimeMetrics;
+    QVariantList m_configItems; // Actor-owned; refreshed on load/config edits, never per frame.
     QVariantMap m_state;
     bool m_applying = false;
     bool m_interactivePublication = false; // Actor-owned; one response, never per PRINT.

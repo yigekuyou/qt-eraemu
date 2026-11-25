@@ -76,7 +76,8 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
         auto state = values(m_runtime);
         state.insert("warnings", m_runtime->parseWarnings());
         state.insert("diagnostics", m_runtime->parseDiagnosticTexts());
-        state.insert("configItems", m_runtime->configItems());
+        m_configItems = m_runtime->configItems();
+        state.insert("configItems", m_configItems);
         state.insert("loading", m_runtime->isLoadingScripts());
         state.insert("executionThread", QThread::currentThread()->objectName());
         QMetaObject::invokeMethod(this, [this, state = std::move(state)] { m_state = state; }, Qt::QueuedConnection);
@@ -217,13 +218,17 @@ void ThreadedEraEngine::publish(ConsoleBackend::Publication output) {
     frame.console = std::move(output);
     frame.engine = values(m_runtime);
     frame.engine.insert("executionThread", QThread::currentThread()->objectName());
-    frame.engine.insert("performance", QVariantMap{{"slice", m_runtime->getSystemStateMachine()->sliceTiming().toVariantMap()},
-                                                  {"producer", m_runtime->getConsole()->perfReport()}});
+    if (!m_interactivePublication && (!m_metricsClock.isValid() || m_metricsClock.elapsed() >= 100)) {
+        m_runtimeMetrics = {{"slice", m_runtime->getSystemStateMachine()->sliceTiming().toVariantMap()},
+                            {"producer", m_runtime->getConsole()->perfReport()}};
+        m_metricsClock.start();
+    }
+    frame.engine.insert("performance", m_runtimeMetrics);
     const auto sprites = m_runtime->getConsole()->publicationSprites();
     frame.sprites = QSet<QString>(sprites.cbegin(), sprites.cend());
     frame.engine.insert("warnings", m_runtime->parseWarnings());
     frame.engine.insert("diagnostics", m_runtime->parseDiagnosticTexts());
-    frame.engine.insert("configItems", m_runtime->configItems());
+    frame.engine.insert("configItems", m_configItems);
     frame.engine.insert("loading", m_runtime->isLoadingScripts());
     frame.gui = values(m_runtime->getGuiManager());
     frame.game = m_runtime->gameBaseData()->toMap();
@@ -298,6 +303,8 @@ void ThreadedEraEngine::resetAppearance() { post([](EraEngine& r) { r.resetAppea
 void ThreadedEraEngine::applyConfigEdits(const QVariantMap& edits) {
     post([this, edits](EraEngine& r) {
         const bool ok = r.applyConfigEdits(edits);
+        m_configItems = r.configItems();
+        r.getConsole()->requestRefresh();
         QMetaObject::invokeMethod(this, [this, ok] { emit configEditsFinished(ok); }, Qt::QueuedConnection);
     });
 }

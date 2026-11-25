@@ -175,6 +175,8 @@ signals:
     void regionsChanged();
 
 private:
+    quint64 m_publicationVersion = 1;
+    quint64 m_appliedPublicationVersion = 0;
     std::function<void(Command)> m_commandSink;
     int indexOf(const QString& id) const;
     int indexOfRegion(const QString& id) const;

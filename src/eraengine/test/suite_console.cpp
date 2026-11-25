@@ -152,6 +152,37 @@ static QVariantMap blockOf(const QVariantList& blocks, const QString& name) {
 int run_console_backend(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
 
+    {
+        ConsoleBackend producer, consumer;
+        consumer.setPublicationConsumer(true);
+        std::vector<ConsoleBackend::Publication> batches;
+        producer.setPublicationSink([&](auto batch) { batches.push_back(std::move(batch)); });
+        producer.setMaxLog(64);
+        producer.print("keep"); producer.newline(); producer.flush();
+        batches.back()(consumer);
+        batches.clear();
+        for (int i = 0; i < 100; ++i) {
+            producer.print(QString::number(i)); producer.newline(); producer.flush();
+        }
+        // Intermediate batches can be superseded: dirty serials are retained
+        // until the newest cumulative interval is acknowledged by the GUI.
+        batches.back()(consumer);
+        check(consumer.lineCount() == producer.lineCount(), "range snapshot preserves batch head trim");
+        for (int i = 0; i < consumer.lineCount(); ++i)
+            check(consumer.lineText(i) == producer.lineText(i), "range snapshot preserves retained serial order");
+        batches.clear();
+        producer.clearLines(3); producer.print("replacement"); producer.newline(); producer.flush();
+        batches.back()(consumer); batches.clear();
+        check(consumer.lineText(consumer.lineCount() - 1) == "replacement", "range snapshot tolerates deleted serial gaps");
+        producer.clearAll(); producer.print("new epoch"); producer.newline(); producer.flush();
+        auto older = batches.back(); batches.clear();
+        producer.print("newer"); producer.newline(); producer.flush();
+        batches.back()(consumer);
+        older(consumer);
+        check(consumer.lineCount() == 2 && consumer.lineText(0) == "new epoch" && consumer.lineText(1) == "newer",
+              "range snapshot resets serial epochs and ignores stale applied versions");
+    }
+
     // Opt-in repeatable publication benchmark; no timing thresholds in CI.
     if (qEnvironmentVariableIsSet("EMUERA_STAGE_BENCH")) {
         for (const int count : {1000, 10000, 50000}) {

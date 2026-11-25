@@ -35,6 +35,10 @@ constexpr auto kZ = "z";
 EffectController::EffectController(QObject* parent)
     : QObject(parent)
 {
+    connect(this, &EffectController::enabledChanged, this, [this] { ++m_publicationVersion; });
+    connect(this, &EffectController::modeChanged, this, [this] { ++m_publicationVersion; });
+    connect(this, &EffectController::layersChanged, this, [this] { ++m_publicationVersion; });
+    connect(this, &EffectController::regionsChanged, this, [this] { ++m_publicationVersion; });
     // 模式不在这里读环境变量：它是设置项（GuiManager.postEffectMode），
     // 由 EraEngine 在装载配置后同步进来。本类的默认值只是「还没读到配置」。
 }
@@ -418,7 +422,9 @@ void EffectController::sortByZ()
                      });
 }
 EffectController::Command EffectController::publication() const {
-    return [enabled = m_enabled, mode = m_mode, layers = m_layers, regions = m_regions](EffectController& t) {
+    return [version = m_publicationVersion, enabled = m_enabled, mode = m_mode, layers = m_layers, regions = m_regions](EffectController& t) {
+        if (version <= t.m_appliedPublicationVersion) return;
+        t.m_appliedPublicationVersion = version;
         const bool enabledChanged = t.m_enabled != enabled;
         const bool modeChanged = t.m_mode != mode;
         const bool layersChanged = t.m_layers != layers;

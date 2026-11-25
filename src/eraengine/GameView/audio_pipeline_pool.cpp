@@ -44,6 +44,10 @@ int clampVolume(int v) { return qBound(0, v, 100); }   // EE: Math.Clamp(volume,
 }  // namespace
 
 AudioPipelinePool::AudioPipelinePool(QObject* parent) : QObject(parent) {
+    connect(this, &AudioPipelinePool::stateChanged, this, [this] { ++m_publicationVersion; });
+    connect(this, &AudioPipelinePool::volumeChanged, this, [this] { ++m_publicationVersion; });
+    connect(this, &AudioPipelinePool::capacityChanged, this, [this] { ++m_publicationVersion; });
+    connect(this, &AudioPipelinePool::soundDirectoryChanged, this, [this] { ++m_publicationVersion; });
     m_mixerTimer.setParent(this);
     m_clock.start();
     m_mixerTimer.setInterval(16);
@@ -52,7 +56,9 @@ AudioPipelinePool::AudioPipelinePool(QObject* parent) : QObject(parent) {
 }
 
 AudioPipelinePool::Command AudioPipelinePool::publication() const {
-    return [m_skCapabilities = m_skCapabilities, m_buses = m_buses, m_duckRules = m_duckRules, m_instances = m_instances, m_terminal = m_terminal, m_transportHandles = m_transportHandles, m_lastHandle = m_lastHandle, m_lastTransportToken = m_lastTransportToken, m_clock = m_clock, m_soundPipelines = m_soundPipelines, m_soundDirectory = m_soundDirectory, m_bgm = m_bgm, m_sounds = m_sounds, m_bgmVolume = m_bgmVolume, m_soundVolume = m_soundVolume](AudioPipelinePool& target) {
+    return [version = m_publicationVersion, m_skCapabilities = m_skCapabilities, m_buses = m_buses, m_duckRules = m_duckRules, m_instances = m_instances, m_terminal = m_terminal, m_transportHandles = m_transportHandles, m_lastHandle = m_lastHandle, m_lastTransportToken = m_lastTransportToken, m_clock = m_clock, m_soundPipelines = m_soundPipelines, m_soundDirectory = m_soundDirectory, m_bgm = m_bgm, m_sounds = m_sounds, m_bgmVolume = m_bgmVolume, m_soundVolume = m_soundVolume](AudioPipelinePool& target) {
+        if (version <= target.m_appliedPublicationVersion) return;
+        target.m_appliedPublicationVersion = version;
         const bool capacity = target.m_soundPipelines != m_soundPipelines;
         target.m_skCapabilities = m_skCapabilities;
         target.m_buses = m_buses;

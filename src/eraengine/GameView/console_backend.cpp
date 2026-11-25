@@ -327,14 +327,35 @@ void ConsoleBackend::adoptTimers() {
     m_presentationFallback.setParent(this);
 }
 
-ConsoleBackend::Publication ConsoleBackend::preparePublication() const {
-    auto rows = m_documentSnapshot.rowsSnapshot();
-    return [rows = std::move(rows), stageRows = m_stageSnapshot.rowsSnapshot(),
+ConsoleBackend::Publication ConsoleBackend::preparePublication() {
+    const auto version = ++m_rangeVersion;
+    const auto acknowledged = m_rangeAck->load(std::memory_order_acquire);
+    while (!m_changedRanges.empty() && m_changedRanges.front().version <= acknowledged)
+        m_changedRanges.pop_front();
+    const int total = m_documentSnapshot.rowCount();
+    quint64 firstSerial = m_buffer.issuedSerial() + 1;
+    for (const auto& change : m_changedRanges)
+        if (change.epoch == m_documentEpoch) firstSerial = qMin(firstSerial, change.firstSerial);
+    const auto& lines = m_buffer.lines();
+    const auto boundary = std::lower_bound(lines.cbegin(), lines.cend(), firstSerial,
+        [](const ConsoleDisplayLine& line, quint64 serial) { return line.serial < serial; });
+    int first = qMin(total, static_cast<int>(boundary - lines.cbegin()));
+    first = qBound(0, first, total);
+    auto rows = m_documentSnapshot.rowsFrom(first);
+    const int firstBuffer = qMin(first, m_buffer.count());
+    auto bufferTail = m_buffer.lines().mid(firstBuffer);
+    QMap<int, PublishedImages> images;
+    for (auto it = m_publishedImages.lowerBound(first); it != m_publishedImages.cend(); ++it)
+        images.insert(it.key(), it.value());
+    m_publishedRangeRows += rows.size();
+    return [rows = std::move(rows), first, total, version, ack = m_rangeAck,
+        bufferTail = std::move(bufferTail), firstBuffer, bufferCount = m_buffer.count(),
+        capacity = m_buffer.capacity(), logical = m_buffer.logicalLineCount(), issuedSerial = m_buffer.issuedSerial(),
+        stageRows = m_stageSnapshot.rowsSnapshot(),
         tail = m_tailRow ? std::optional<ConsoleDisplayLine>{displayLine(m_buffer.count())} : std::nullopt,
-        m_publishedImages = m_publishedImages,
+        images = std::move(images),
         m_imageReach = m_imageReach,
         m_publishedLineHeight = m_publishedLineHeight,
-        m_buffer = m_buffer,
         m_layout = m_layout,
         m_stageImageBlocks = m_stageImageBlocks,
         m_stageBackImageBlocks = m_stageBackImageBlocks,
@@ -419,6 +440,7 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() const {
         m_tailRow = m_tailRow,
         m_tailDirty = m_tailDirty,
         m_publishedLineCount = m_publishedLineCount](ConsoleBackend& target) {
+        if (version <= target.m_appliedRangeVersion) return;
         QElapsedTimer drained;
         drained.start();
         const auto measure = qScopeGuard([&] { target.m_drainTiming.observe(drained.nsecsElapsed()); });
@@ -435,10 +457,28 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() const {
         const bool cleared = target.m_documentEpoch != m_documentEpoch;
         const auto trimmed = m_imageLayerTrimmedRows - target.m_imageLayerTrimmedRows;
         const bool submitted = target.m_inputRequest == m_inputRequest && target.m_inputSubmitted;
-        target.m_publishedImages = m_publishedImages;
+        if (cleared) {
+            target.m_buffer.clear();
+            target.m_documentSnapshot.setTail(0, 0, {}, false);
+            target.m_publishedImages.clear();
+        } else if (trimmed > 0) {
+            target.m_buffer.trimFront(static_cast<int>(trimmed));
+            target.m_documentSnapshot.removeFront(static_cast<int>(trimmed));
+            QMap<int, PublishedImages> shifted;
+            for (auto it = target.m_publishedImages.cbegin(); it != target.m_publishedImages.cend(); ++it)
+                if (it.key() >= trimmed) shifted.insert(it.key() - static_cast<int>(trimmed), it.value());
+            target.m_publishedImages = std::move(shifted);
+        }
+        // A cumulative delta may have been prepared before an earlier one was
+        // acknowledged. Reapplying its small overlap is safe; historical rows
+        // outside this interval are neither transmitted nor compared.
+        Q_ASSERT(firstBuffer <= target.m_buffer.count());
+        target.m_buffer.applyPublishedTail(firstBuffer, bufferCount, bufferTail, capacity, logical, issuedSerial);
+        auto image = target.m_publishedImages.lowerBound(first);
+        while (image != target.m_publishedImages.end()) image = target.m_publishedImages.erase(image);
+        for (auto it = images.cbegin(); it != images.cend(); ++it) target.m_publishedImages.insert(it.key(), it.value());
         target.m_imageReach = m_imageReach;
         target.m_publishedLineHeight = m_publishedLineHeight;
-        target.m_buffer = m_buffer;
         target.m_layout = m_layout;
         target.m_stageImageBlocks = m_stageImageBlocks;
         target.m_stageBackImageBlocks = m_stageBackImageBlocks;
@@ -528,9 +568,8 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() const {
         target.m_tailDirty = m_tailDirty;
         target.m_publishedLineCount = m_publishedLineCount;
         if (submitted && target.m_waitingInput) target.m_inputSubmitted = true;
-        if (cleared) target.m_documentSnapshot.setTail(0, 0, {}, false);
-        else if (trimmed > 0) target.m_documentSnapshot.removeFront(static_cast<int>(trimmed));
-        target.m_documentSnapshot.setTail(0, rows.size(), rows, false);
+        target.m_documentSnapshot.setTail(first, total, rows, false);
+        target.m_appliedRangeRows += rows.size();
         target.m_stageSnapshot.setRows(stageRows);
         target.m_publishedTail = tail;
         target.m_historyModel.setStage(target.m_stageStart, target.m_stageVisible);
@@ -555,6 +594,8 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() const {
                 emit target.presentationRequested(target.m_presentationGeneration);
             } else target.notifyFramePresented(target.m_presentationGeneration);
         }
+        target.m_appliedRangeVersion = version;
+        ack->store(version, std::memory_order_release);
     };
 }
 
@@ -2117,7 +2158,8 @@ QString ConsoleBackend::perfReport() const {
                "modelRows=%3 modelInserts=%4 modelRemoves=%5\n"
                "lineCache=%6 maxSpanReach=%7\n"
                "bufferLines=%8 logicalLines=%9 gridColumns=%10 gridRows=%11\n"
-               "timing=%12\npublicationPendingRows=%13 publicationPeakRows=%14\ndocumentRowBuilds=%15")
+               "timing=%12\npublicationPendingRows=%13 publicationPeakRows=%14\n"
+               "rangeSentRows=%15 rangeAppliedRows=%16 rangeJournal=%17\ndocumentRowBuilds=%18")
         .arg(m_lineCacheBuilds)
         .arg(m_lineCacheMs)
         .arg(rowCount())
@@ -2132,7 +2174,8 @@ QString ConsoleBackend::perfReport() const {
         .arg(QString::fromUtf8(QJsonDocument(timing).toJson(QJsonDocument::Compact)))
         .arg(m_publicationConsumer ? 0 : qMax(0, bufferedRowCount() - m_documentDirtyFrom))
         .arg(m_maxPendingRows)
-        .arg(m_documentRowBuilds) + (m_externalPerf ? QStringLiteral("\n") + m_externalPerf() : QString());
+        .arg(m_publishedRangeRows).arg(m_appliedRangeRows).arg(m_changedRanges.size()).arg(m_documentRowBuilds)
+        + (m_externalPerf ? QStringLiteral("\n") + m_externalPerf() : QString());
 }
 
 void ConsoleBackend::resetPerfCounters() {
@@ -2430,6 +2473,19 @@ void ConsoleBackend::updateStageModels(bool force) {
             }
         }
         m_documentSnapshot.setTail(dirtyFrom, documentTotal, documentRows, m_documentResetPending);
+        if (m_publicationSink) {
+            m_changedRanges.push_back({m_rangeVersion + 1, m_documentEpoch,
+                dirtyFrom < m_buffer.count() ? m_buffer.at(dirtyFrom).serial : m_buffer.issuedSerial() + 1});
+            // Compact only the oldest unacknowledged descriptors. This keeps
+            // memory bounded even for a long, continuously edited tail line.
+            if (m_changedRanges.size() > 64) {
+                const auto old = m_changedRanges.front();
+                m_changedRanges.pop_front();
+                auto& next = m_changedRanges.front();
+                if (old.epoch == next.epoch)
+                    next.firstSerial = qMin(next.firstSerial, old.firstSerial);
+            }
+        }
     }
     // The tail stage snapshot remains small; full history lives in the
     // incrementally published document and its ordered image index.

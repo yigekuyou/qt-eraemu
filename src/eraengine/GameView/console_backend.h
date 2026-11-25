@@ -32,6 +32,9 @@
 #include <QSet>
 #include <QMap>
 #include <functional>
+#include <atomic>
+#include <memory>
+#include <deque>
 #include <limits>
 #include <optional>
 #include <set>
@@ -125,6 +128,7 @@ public:
     }
     void setRebaseRows(bool enabled) { m_rebaseRows = enabled; }
     [[nodiscard]] QVector<QHash<int, QVariant>> rowsSnapshot() const { return m_frontRows; }
+    [[nodiscard]] QVector<QHash<int, QVariant>> rowsFrom(int first) const { return m_frontRows.mid(first); }
     void removeFront(int count) {
         count = qBound(0, count, int(m_frontRows.size()));
         if (!count) return;
@@ -322,7 +326,7 @@ public:
     using Publication = std::function<void(ConsoleBackend&)>;
     void setPublicationSink(std::function<void(Publication)> sink);
     void setPublicationConsumer(bool consumer) { m_publicationConsumer = consumer; }
-    Publication preparePublication() const;
+    Publication preparePublication();
     [[nodiscard]] QStringList publicationSprites() const { return m_publicationSprites.values(); }
     [[nodiscard]] QString submissionSpelling() const { return m_submittedText; }
     void adoptTimers();
@@ -958,6 +962,19 @@ private:
     std::function<void(Command)> m_commandSink;
     std::function<QString()> m_externalPerf;
     std::function<void(Publication)> m_publicationSink;
+    struct ChangedRange {
+        quint64 version;
+        quint64 epoch;
+        quint64 firstSerial;
+    };
+    // Acknowledgements cross threads only as an atomic sequence number. The
+    // bounded journal retains dirty ranges until a GUI has consumed them.
+    std::shared_ptr<std::atomic<quint64>> m_rangeAck = std::make_shared<std::atomic<quint64>>(0);
+    std::deque<ChangedRange> m_changedRanges;
+    quint64 m_rangeVersion = 0;
+    quint64 m_appliedRangeVersion = 0;
+    quint64 m_publishedRangeRows = 0;
+    quint64 m_appliedRangeRows = 0;
     bool m_publicationConsumer = false;
     QSet<QString> m_publicationSprites;
     std::function<void()> m_publicationDrain;

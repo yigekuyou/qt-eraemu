@@ -182,6 +182,8 @@ signals:
     void soundDirectoryChanged();
 
 private:
+    quint64 m_publicationVersion = 1;
+    quint64 m_appliedPublicationVersion = 0;
     std::function<void(Command)> m_commandSink;
     enum BusId { Master, Bgm, Se, Voice, BusCount, InvalidBus = -1 };
     enum class State { Pending = 1, Playing, Paused, Deferred, Ended, Failed, Stopped, Stolen };

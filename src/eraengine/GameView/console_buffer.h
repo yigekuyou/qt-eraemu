@@ -138,6 +138,21 @@ public:
 
     // 现存行的 serial 区间（缓存按区间清理孤儿条目）。空缓冲时返回
     // [m_nextSerial+1, m_nextSerial] —— 空区间，任何缓存键都应被清掉。
+    quint64 issuedSerial() const { return m_nextSerial; }
+    // Consumer-only: the producer already assigned serials, layout and counts.
+    // No re-wrapping, automatic trimming or new identity allocation is allowed.
+    void applyPublishedTail(int first, int total, const QList<ConsoleDisplayLine>& tail,
+                            int capacity, int logical, quint64 issued) {
+        Q_ASSERT(first >= 0 && first <= total && first <= m_lines.size());
+        const int common = qMin(int(m_lines.size()), total);
+        if (total < m_lines.size()) m_lines.resize(total);
+        for (int row = first; row < common; ++row) m_lines[row] = tail.at(row - first);
+        for (int row = common; row < total; ++row) m_lines.append(tail.at(row - first));
+        m_capacity = capacity;
+        m_logicalCount = logical;
+        m_nextSerial = issued;
+    }
+
     quint64 firstSerial() const { return m_lines.isEmpty() ? m_nextSerial + 1 : m_lines.first().serial; }
     quint64 lastSerial() const { return m_lines.isEmpty() ? m_nextSerial : m_lines.last().serial; }
 

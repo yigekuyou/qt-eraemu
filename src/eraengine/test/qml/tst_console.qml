@@ -2882,6 +2882,32 @@ TestCase {
         rows.destroy();
     }
 
+    function test_printFloodPublishesOneBoundedBatch() {
+        backend.clearAll();
+        backend.flush();
+        const spy = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+        spy.target = backend;
+        spy.signalName = "rowsInserted";
+        backend.setMaxLog(32);
+        try {
+            for (let i = 0; i < 1000; ++i) {
+                backend.print("batch-" + i);
+                backend.newline();
+            }
+            compare(backend.lineCount, 32);
+            compare(backend.rowCount(), 0);
+            compare(spy.count, 0);
+            tryCompare(spy, "count", 1);
+            compare(backend.rowCount(), 32);
+            compare(backend.documentModel.rowCount(), 32);
+            compare(backend.lineText(0), "batch-968");
+            compare(backend.lineText(31), "batch-999");
+        } finally {
+            backend.setMaxLog(5000);
+            spy.destroy();
+        }
+    }
+
     function test_oneInputSubmitsOnFirstCharacter() {
         const spy = Qt.createQmlObject('import QtTest 1.0; SignalSpy {}', tc);
         spy.target = backend;

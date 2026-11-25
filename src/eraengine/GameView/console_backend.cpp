@@ -250,24 +250,27 @@ ConsoleBackend::ConsoleBackend(QObject* parent)
     : QAbstractListModel(parent)
 {
     m_historyModel.setSourceModel(this);
-    // Source notifications delimit the suffix to publish at the next frame.
-    // A head removal or reset deliberately invalidates all mutable addresses.
-    const auto invalidateDocumentFrom = [this](int first) {
-        m_documentDirtyFrom = qMin(m_documentDirtyFrom, first);
-        if (m_autoRedraw) scheduleFrame();
-    };
-    connect(this, &QAbstractItemModel::rowsInserted, this,
-            [invalidateDocumentFrom](const QModelIndex&, int first, int) { invalidateDocumentFrom(first); });
-    connect(this, &QAbstractItemModel::rowsRemoved, this,
-            [invalidateDocumentFrom](const QModelIndex&, int first, int) { invalidateDocumentFrom(first); });
-    connect(this, &QAbstractItemModel::dataChanged, this,
-            [invalidateDocumentFrom](const QModelIndex& first, const QModelIndex&, const QList<int>&) {
-                invalidateDocumentFrom(first.row());
+    // The source model is immediate for existing headless consumers. In GUI
+    // mode it mirrors the document's aggregate notifications and snapshot data.
+    connect(&m_documentSnapshot, &QAbstractItemModel::rowsAboutToBeInserted, this,
+            [this](const QModelIndex&, int first, int last) {
+                if (framePacingAttached()) beginInsertRows({}, first, last);
             });
-    connect(this, &QAbstractItemModel::modelReset, this,
-            [this]() {
-                m_documentDirtyFrom = 0;
-                m_documentResetPending = true;
+    connect(&m_documentSnapshot, &QAbstractItemModel::rowsInserted, this,
+            [this] { if (framePacingAttached()) endInsertRows(); });
+    connect(&m_documentSnapshot, &QAbstractItemModel::rowsAboutToBeRemoved, this,
+            [this](const QModelIndex&, int first, int last) {
+                if (framePacingAttached()) beginRemoveRows({}, first, last);
+            });
+    connect(&m_documentSnapshot, &QAbstractItemModel::rowsRemoved, this,
+            [this] { if (framePacingAttached()) endRemoveRows(); });
+    connect(&m_documentSnapshot, &QAbstractItemModel::modelAboutToBeReset, this,
+            [this] { if (framePacingAttached()) beginResetModel(); });
+    connect(&m_documentSnapshot, &QAbstractItemModel::modelReset, this,
+            [this] { if (framePacingAttached()) endResetModel(); });
+    connect(&m_documentSnapshot, &QAbstractItemModel::dataChanged, this,
+            [this](const QModelIndex& first, const QModelIndex& last, const QList<int>& roles) {
+                if (framePacingAttached()) emit dataChanged(index(first.row()), index(last.row()), roles);
             });
     m_publicationWake.setSingleShot(true);
     m_publicationWake.setTimerType(Qt::PreciseTimer);
@@ -295,6 +298,10 @@ ConsoleBackend::ConsoleBackend(QObject* parent)
 
 int ConsoleBackend::rowCount(const QModelIndex& parent) const {
     if (parent.isValid()) return 0;
+    return framePacingAttached() ? m_documentSnapshot.rowCount() : bufferedRowCount();
+}
+
+int ConsoleBackend::bufferedRowCount() const {
     return m_buffer.count() + (m_tailRow ? 1 : 0);
 }
 
@@ -310,6 +317,7 @@ QHash<int, QByteArray> ConsoleBackend::roleNames() const {
 QVariant ConsoleBackend::data(const QModelIndex& index, int role) const {
     const int row = index.row();
     if (row < 0 || row >= rowCount() || index.column() != 0) return {};
+    if (framePacingAttached()) return m_documentSnapshot.data(m_documentSnapshot.index(row), role);
     switch (role) {
     case BlocksRole:    return lineBlocks(row);
     case LineIndexRole: return row;
@@ -635,9 +643,10 @@ QString ConsoleBackend::htmlPopPrintingStr() {
     m_pendingOpen = false;
     if (m_tailRow) {
         const int row = m_buffer.count();
-        beginRemoveRows(QModelIndex(), row, row);
+        if (!framePacingAttached()) beginRemoveRows({}, row, row);
         m_tailRow = false;
-        endRemoveRows();
+        if (!framePacingAttached()) endRemoveRows();
+        markRowsDirty(row);
         ++m_removedRows;
     }
     markDirty();
@@ -1396,9 +1405,10 @@ void ConsoleBackend::newlineInternal(bool temporary, bool continues) {
     // 尾行（未定型行）提交：摘除尾行 -> 追加进缓冲 -> 插入已提交行。
     // Qt 文档（QAbstractItemModel）：begin/end 必须括住数据变更。
     if (m_tailRow) {
-        beginRemoveRows(QModelIndex(), pendingRow, pendingRow);
+        if (!framePacingAttached()) beginRemoveRows({}, pendingRow, pendingRow);
         m_tailRow = false;
-        endRemoveRows();
+        if (!framePacingAttached()) endRemoveRows();
+        markRowsDirty(pendingRow);
         ++m_removedRows;
     }
     // Like C# addDisplayLine, append the first new physical row to the last
@@ -1407,9 +1417,10 @@ void ConsoleBackend::newlineInternal(bool temporary, bool continues) {
         committed.last().continues = continues;
         const int lastRow = m_buffer.count() - 1;
         if (lastRow >= 0 && m_buffer.at(lastRow).continues) {
-            beginRemoveRows(QModelIndex(), lastRow, lastRow);
+            if (!framePacingAttached()) beginRemoveRows({}, lastRow, lastRow);
             ConsoleDisplayLine previous = m_buffer.takeLastPhysicalLine();
-            endRemoveRows();
+            if (!framePacingAttached()) endRemoveRows();
+            markRowsDirty(lastRow);
             ++m_removedRows;
             pruneTailCache();
             ConsoleDisplayLine& next = committed.first();
@@ -1421,22 +1432,24 @@ void ConsoleBackend::newlineInternal(bool temporary, bool continues) {
     const int total = m_buffer.count() + committed.size();
     const int trim = ConsoleBuffer::trimAmount(total, m_buffer.capacity());
     if (trim > 0) {
-        beginRemoveRows(QModelIndex(), 0, trim - 1);
+        if (!framePacingAttached()) beginRemoveRows({}, 0, trim - 1);
         m_buffer.trimFront(trim);
         m_imageLayerTrimmedRows += trim;
-        endRemoveRows();
+        if (!framePacingAttached()) endRemoveRows();
+        markRowsDirty(0);
         m_removedRows += trim;
         pruneHeadCacheIfNeeded();
     }
     if (!committed.isEmpty()) {
         const int insertRow = m_buffer.count();
-        beginInsertRows(QModelIndex(), insertRow, insertRow + committed.size() - 1);
+        if (!framePacingAttached()) beginInsertRows({}, insertRow, insertRow + committed.size() - 1);
         for (int i = 0; i < committed.size(); ++i) {
             m_layout.placeLine(committed[i], insertRow + i);
             trackSpanReach(committed[i]);
             m_buffer.appendLine(committed[i]);
         }
-        endInsertRows();
+        if (!framePacingAttached()) endInsertRows();
+        markRowsDirty(insertRow);
         m_insertedRows += committed.size();
         // 越界行索引：新提交的行若有区块画到本行之外（跨行图 / `<div rect>`
         // 的像素层），记下它的 serial。updateStageModels 只看这批行决定要不要
@@ -1451,7 +1464,7 @@ void ConsoleBackend::newlineInternal(bool temporary, bool continues) {
             }
         }
     }
-    emit lineCountChanged();
+    notifyBufferCountChanged();
 }
 
 void ConsoleBackend::printButton(const QString& text, qint64 value, const QString& tooltip) {
@@ -1572,10 +1585,11 @@ void ConsoleBackend::deleteTailLogicalLines(int n, bool compensateShortfall) {
     // 先预告物理行数，才能把 beginRemoveRows 括在真正的删除外面。
     const int physical = m_buffer.physicalTailCount(n);
     if (physical <= 0) return;
-    beginRemoveRows(QModelIndex(), oldCount - physical, oldCount - 1);
+    if (!framePacingAttached()) beginRemoveRows({}, oldCount - physical, oldCount - 1);
     // 按实际删掉的已结束逻辑行递减 LINECOUNT。
     m_buffer.removeLastLogicalLines(n, compensateShortfall);
-    endRemoveRows();
+    if (!framePacingAttached()) endRemoveRows();
+    markRowsDirty(oldCount - physical);
     // 预告的物理行数必须与实删一致（both 走同一个「只数逻辑行」的循环）
     Q_ASSERT(m_buffer.count() == oldCount - physical);
     m_removedRows += physical;
@@ -1584,7 +1598,7 @@ void ConsoleBackend::deleteTailLogicalLines(int n, bool compensateShortfall) {
     // break;`），但**紧接着**有 `if (delNum < num) logicalLineCount -= num - delNum;`
     // —— 短删的差额照扣，LINECOUNT 因此可以为负（era 系脚本 `CLEARLINE LINECOUNT`
     // 在行为空时就会走到这条）。CLEARLINE 走补偿路径，一時行替换不补。
-    emit lineCountChanged();
+    notifyBufferCountChanged();
 }
 
 bool ConsoleBackend::lastLineIsTemporary() const {
@@ -1598,7 +1612,7 @@ void ConsoleBackend::clearLines(int n) {
 
 void ConsoleBackend::clearAll() {
     qDebug() << "[render] clearAll（清屏，行数" << m_buffer.count() << "）";
-    beginResetModel();
+    if (!framePacingAttached()) beginResetModel();
     // Keep existing scroll-following layers at the same position when a
     // clear resets the display row index to zero.
     const double oldScroll = m_imageLayers.isEmpty() ? 0 : imageLayerScrollOrigin();
@@ -1636,12 +1650,14 @@ void ConsoleBackend::clearAll() {
     m_updatedGeneration = false;
     m_lastInputLine.clear();
     m_inputSubmitted = false;
-    endResetModel();
+    if (!framePacingAttached()) endResetModel();
+    m_documentResetPending = true;
+    markRowsDirty(0);
     if (!m_imageLayers.isEmpty()) emit imageLayersChanged();
     emit generationChanged();
     emit clickableGenerationChanged();
     emit cleared();
-    emit lineCountChanged();
+    notifyBufferCountChanged();
     if (hadIsland) emit htmlIslandChanged();
     // 清屏也必须发布空的舞台图片快照；否则独立 QML 图片层会保留上一帧。
     requestRefresh(true);
@@ -1686,6 +1702,17 @@ void ConsoleBackend::markDirty() {
     scheduleFrame();
 }
 
+void ConsoleBackend::markRowsDirty(int first) {
+    m_documentDirtyFrom = qMin(m_documentDirtyFrom, first);
+    m_maxPendingRows = qMax(m_maxPendingRows, bufferedRowCount() - m_documentDirtyFrom);
+    if (m_autoRedraw) scheduleFrame();
+}
+
+void ConsoleBackend::notifyBufferCountChanged() {
+    if (framePacingAttached()) m_bufferCountDirty = true;
+    else emit lineCountChanged();
+}
+
 bool ConsoleBackend::needsFrame() const {
     return m_dirty || m_forceRefresh || m_presentationNeedsPublication
         || (m_autoRedraw && (m_documentDirtyFrom != std::numeric_limits<int>::max()
@@ -1726,16 +1753,19 @@ void ConsoleBackend::flush() {
     const int n = m_buffer.count();
     if (m_pendingOpen && !m_tailRow) {
         // 未定型行首次入模：insert 1 行（print 打开行缓冲后，到帧才发布）
-        beginInsertRows(QModelIndex(), n, n);
+        if (!framePacingAttached()) beginInsertRows({}, n, n);
         m_tailRow = true;
-        endInsertRows();
+        if (!framePacingAttached()) endInsertRows();
+        markRowsDirty(n);
         ++m_insertedRows;
         m_tailDirty = false;    // 新行的数据即最新
     } else if (m_tailRow && m_tailDirty) {
-        emit dataChanged(index(n), index(n), {BlocksRole, SpanRowsRole});
+        if (!framePacingAttached()) emit dataChanged(index(n), index(n), {BlocksRole, SpanRowsRole});
+        markRowsDirty(n);
         m_tailDirty = false;
     }
-    if (m_publishedLineCount != n) {
+    const bool bufferCountDirty = std::exchange(m_bufferCountDirty, false);
+    if (bufferCountDirty || (!framePacingAttached() && m_publishedLineCount != n)) {
         m_publishedLineCount = n;
         emit lineCountChanged();
     }
@@ -1766,7 +1796,7 @@ QString ConsoleBackend::perfReport() const {
                "modelRows=%3 modelInserts=%4 modelRemoves=%5\n"
                "lineCache=%6 maxSpanReach=%7\n"
                "bufferLines=%8 logicalLines=%9 gridColumns=%10 gridRows=%11\n"
-               "documentRowBuilds=%12")
+               "publicationPendingRows=%12 publicationPeakRows=%13\ndocumentRowBuilds=%14")
         .arg(m_lineCacheBuilds)
         .arg(m_lineCacheMs)
         .arg(rowCount())
@@ -1778,11 +1808,14 @@ QString ConsoleBackend::perfReport() const {
         .arg(m_buffer.logicalLineCount())
         .arg(m_layout.gridColumns())
         .arg(m_layout.gridRows())
+        .arg(qMax(0, bufferedRowCount() - m_documentDirtyFrom))
+        .arg(m_maxPendingRows)
         .arg(m_documentRowBuilds);
 }
 
 void ConsoleBackend::resetPerfCounters() {
     m_documentRowBuilds = 0;
+    m_maxPendingRows = qMax(0, bufferedRowCount() - m_documentDirtyFrom);
     m_lineCacheBuilds = 0;
     m_lineCacheMs = 0;
     m_insertedRows = 0;
@@ -1799,7 +1832,7 @@ void ConsoleBackend::setTabWidth(int columns) {
     for (int row = 0; row < m_islandLines.size(); ++row)
         m_layout.placeLine(m_islandLines[row], row);
     invalidateLineCache();
-    if (rowCount() > 0) emit dataChanged(index(0), index(rowCount() - 1));
+    if (!framePacingAttached() && rowCount() > 0) emit dataChanged(index(0), index(rowCount() - 1));
     if (!m_islandLines.isEmpty()) emit htmlIslandChanged();
     requestRefresh(true);
 }
@@ -1860,7 +1893,7 @@ void ConsoleBackend::setFontSize(int px) {
     if (px > 0 && px != m_layout.fontSize()) {
         m_layout.setFontSize(px);
         invalidateLineCache();
-        if (rowCount() > 0) emit dataChanged(index(0), index(rowCount() - 1));
+        if (!framePacingAttached() && rowCount() > 0) emit dataChanged(index(0), index(rowCount() - 1));
     }
 }
 
@@ -1872,7 +1905,7 @@ void ConsoleBackend::setGridColumns(int columns) {
     m_layout.setGridColumns(columns);
     emit gridChanged();
     invalidateLineCache();   // 列数变 -> 折行/对齐变 -> 缓存失效
-    if (rowCount() > 0) emit dataChanged(index(0), index(rowCount() - 1));
+    if (!framePacingAttached() && rowCount() > 0) emit dataChanged(index(0), index(rowCount() - 1));
 }
 
 void ConsoleBackend::setStageInputRowReserved(bool reserved) {
@@ -1895,7 +1928,7 @@ void ConsoleBackend::setGridRows(int rows) {
     emit gridChanged();
     // 可见行数由 QML 视口决定（ListView 虚拟化），这里只更新布局
     invalidateLineCache();
-    if (rowCount() > 0) emit dataChanged(index(0), index(rowCount() - 1));
+    if (!framePacingAttached() && rowCount() > 0) emit dataChanged(index(0), index(rowCount() - 1));
 }
 
 void ConsoleBackend::setLineHeight(int px) {
@@ -1903,7 +1936,7 @@ void ConsoleBackend::setLineHeight(int px) {
     m_lineHeight = px;
     m_layout.setLineHeight(px);     // 区块「高」也按行高算
     invalidateLineCache();          // 行高被烘焙进区块 height/offsetRows
-    if (rowCount() > 0) emit dataChanged(index(0), index(rowCount() - 1));
+    if (!framePacingAttached() && rowCount() > 0) emit dataChanged(index(0), index(rowCount() - 1));
 }
 
 void ConsoleBackend::setMaxLog(int lines) {
@@ -1911,12 +1944,13 @@ void ConsoleBackend::setMaxLog(int lines) {
     if (m_buffer.capacity() == cap) return;
     const int removing = ConsoleBuffer::trimAmount(m_buffer.count(), cap);
     if (removing > 0) {
-        beginRemoveRows(QModelIndex(), 0, removing - 1);
+        if (!framePacingAttached()) beginRemoveRows({}, 0, removing - 1);
         m_buffer.setCapacity(cap);
         m_imageLayerTrimmedRows += removing;
-        endRemoveRows();
+        if (!framePacingAttached()) endRemoveRows();
+        markRowsDirty(0);
         m_removedRows += removing;
-        emit lineCountChanged();
+        notifyBufferCountChanged();
         pruneHeadCacheIfNeeded();
     } else {
         m_buffer.setCapacity(cap);
@@ -1945,7 +1979,7 @@ void ConsoleBackend::updateStageModels(bool force) {
         publishSpriteChanges();
         return;
     }
-    const int total = rowCount();
+    const int total = bufferedRowCount();
     const int visibleRows = m_stageInputRowReserved ? stageRows() : m_layout.gridRows();
     // 舞台快照 = **正文最后 visibleRows 行**（C# OnPaint：`pointY` 从
     // MainPicBox.Height - LineHeight 起往上退，最后一行永远贴画布底）。
@@ -2138,7 +2172,10 @@ void ConsoleBackend::setPresentationWindow(QQuickWindow* window) {
     m_publicationWake.stop();
     m_refreshQueued = false;
     m_lastPublication.invalidate();
+    const bool changesModelSource = (window == nullptr) != (m_presentationWindow == nullptr);
+    if (changesModelSource) beginResetModel();
     m_presentationWindow = window;
+    if (changesModelSource) endResetModel();
     if (window) {
         // Qt emits afterAnimating on the GUI thread before scene graph sync.
         m_frameConnection = connect(window, &QQuickWindow::afterAnimating, this, &ConsoleBackend::tick);
@@ -2517,7 +2554,7 @@ void ConsoleBackend::updateViewportPointer(double x, double y) {
     // Outside the client rectangle C# retains PointingSring.
     if (x < 0 || y < 0 || x >= m_clientSize.width() || y >= m_clientSize.height()) return;
     const double first = m_pointerViewportAttached ? m_pointerFirstRow
-        : rowCount() - double(m_clientSize.height()) / qMax(1, m_lineHeight);
+        : bufferedRowCount() - double(m_clientSize.height()) / qMax(1, m_lineHeight);
     updatePointer(first + y / qMax(1, m_lineHeight), x / m_layout.columnWidthPx());
 }
 
@@ -2529,7 +2566,7 @@ void ConsoleBackend::updatePointer(double row, double col) {
     const double y = row * m_lineHeight;
     const int reach = qMax(1, maxSpanReach());
     const int first = qMax(0, int(std::floor(row)) - reach);
-    const int last = qMin(rowCount() - 1, int(std::floor(row)) + reach);
+    const int last = qMin(bufferedRowCount() - 1, int(std::floor(row)) + reach);
     int bestDepth = std::numeric_limits<int>::max();
     for (int r = first; r <= last; ++r) {
         for (const QVariant& value : lineBlocks(r)) {
@@ -2582,7 +2619,7 @@ ConsoleDisplayLine ConsoleBackend::displayLine(int index) const {
 // 否则「画像サイズ 拡大/縮小」之类改字号后画面不更新。
 void ConsoleBackend::invalidateLineCache() {
     m_lineCache.clear();
-    m_documentDirtyFrom = 0;
+    markRowsDirty(0);
     m_cacheFirstSerial = 0;
 }
 
@@ -2621,7 +2658,7 @@ int ConsoleBackend::lineSpanRows(const ConsoleDisplayLine& line) const {
 // 缓存键 = 行 serial（缓冲下标会被裁剪平移，serial 不会）；行提交后不可变，
 // 故只有「已提交且非一時行」进缓存；未定型尾行每次重摊（内容随打印增长）。
 QVariantList ConsoleBackend::lineBlocks(int row) const {
-    if (row < 0 || row >= rowCount()) return {};
+    if (row < 0 || row >= bufferedRowCount()) return {};
     const bool isTail = m_tailRow && row == m_buffer.count();
     const bool temporaryTail = row == m_buffer.count() - 1 && lastLineIsTemporary();
     const bool cacheable = m_bitmapCacheEnabled && !isTail && !temporaryTail;
@@ -2754,7 +2791,7 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
 // --auto-branch 与 D-Bus /debug 诊断用；QML 运行时不读（视图走模型）。
 QVariantList ConsoleBackend::screenBlocks() const {
     QVariantList out;
-    const int n = rowCount();
+    const int n = bufferedRowCount();
     const int first = std::max(0, n - std::max(1, m_layout.gridRows()));
     for (int r = first; r < n; ++r) {
         for (const QVariant& b : lineBlocks(r)) out.append(b);
@@ -2843,7 +2880,7 @@ void ConsoleBackend::deliverBlockClick(const ButtonPress& press) {
         if (it == lines.cend() || it->serial != serial) return;
         row = int(it - lines.cbegin());
     }
-    if (row >= rowCount()) return;
+    if (row >= bufferedRowCount()) return;
     const ConsoleDisplayLine line = displayLine(row);
     if (identity != clickIdentity(line) || press.segment >= line.segments.size()) return;
     const ConsoleSegment& button = line.segments.at(press.segment);
@@ -2861,7 +2898,7 @@ void ConsoleBackend::deliverBlockClick(const ButtonPress& press) {
 // 点击：segmentIndex 是**段**下标（C# ConsoleButtonString）
 void ConsoleBackend::clickAt(int lineIndex, int segmentIndex, int mouseButton,
                              int qtModifiers) {
-    const int n = rowCount();
+    const int n = bufferedRowCount();
     // 区块里的 lineIndex 是模型行号 —— 点击按行定位。
     if (lineIndex < 0 || lineIndex >= n) {
         return;

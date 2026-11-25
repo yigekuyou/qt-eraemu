@@ -127,11 +127,13 @@ public:
             m_frontRows.resize(total);
             endRemoveRows();
         }
-        QVector<int> changed;
+        int firstChanged = common;
+        int lastChanged = -1;
         for (int row = first; row < common; ++row) {
             if (m_frontRows.at(row) != tail.at(row - first)) {
                 m_frontRows[row] = tail.at(row - first);
-                changed.append(row);
+                firstChanged = qMin(firstChanged, row);
+                lastChanged = row;
             }
         }
         if (total > oldSize) {
@@ -141,7 +143,8 @@ public:
                 m_frontRows.append(tail.at(row - first));
             endInsertRows();
         }
-        for (const int row : changed) emit dataChanged(index(row), index(row));
+        if (lastChanged >= firstChanged)
+            emit dataChanged(index(firstChanged), index(lastChanged));
     }
 
     // 后台准备完整快照；前台保持可读，交换后只发布变化的行/角色。
@@ -724,6 +727,11 @@ private:
     // （C# printBuffer）—— CLEARLINE 与「一時行替换」共用这一个实体。
     void deleteTailLogicalLines(int n, bool compensateShortfall = false);
     void markDirty();                                  // 内容变化：等 flush 发布
+    // The bounded ConsoleBuffer stores completed rows until the next publication.
+    // GUI observers see the published snapshot rather than these mutations.
+    void markRowsDirty(int first);
+    void notifyBufferCountChanged();
+    [[nodiscard]] int bufferedRowCount() const;
     void scheduleFrame();
     void requestWindowUpdate();
     [[nodiscard]] bool needsFrame() const;
@@ -759,6 +767,8 @@ private:
     QVariantList documentImages(bool behind) const;
     int m_documentDirtyFrom = 0;
     bool m_documentResetPending = false;
+    int m_maxPendingRows = 0;
+    bool m_bufferCountDirty = false;
     struct PublishedImages {
         QVariantList front;
         QVariantList back;

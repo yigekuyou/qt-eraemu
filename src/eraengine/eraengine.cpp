@@ -880,7 +880,10 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices)
 		connect(&m_executionEngine, &ExecutionEngine::consoleResetColor,
 				&m_console, &ConsoleBackend::resetColor);
 		connect(&m_executionEngine, &ExecutionEngine::clearTextBox, this,
-				[this] { emit m_console.clearTextBoxRequested(); });
+				[this] {
+                    m_console.setTextboxText(QString());
+                    emit m_console.clearTextBoxRequested();
+                });
         connect(&m_executionEngine, &ExecutionEngine::consoleRedraw,
                 &m_console, &ConsoleBackend::setRedraw);
         m_expressionEvaluator.setRedrawProvider([this] { return m_console.currentRedraw(); });

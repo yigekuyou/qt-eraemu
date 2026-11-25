@@ -51,7 +51,7 @@ FocusScope {
     readonly property bool isMobile: Qt.platform.os === "android" || Qt.platform.os === "ios"
 
     // The Quick window sets the publication cadence. The backend uses FPS as a cap.
-    readonly property Window pacingWindow: Window.window
+    readonly property var pacingWindow: Window.window
     property ConsoleBackend pacingBackend: null
     onPacingWindowChanged: if (pacingBackend) pacingBackend.presentationWindow = pacingWindow
     onBackendChanged: {

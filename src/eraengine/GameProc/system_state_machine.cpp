@@ -823,6 +823,7 @@ ExecState SystemStateMachine::pump() {
     const auto elapsedNs = [this, sliceStart] { return m_workClock.nsecsElapsed() - sliceStart; };
     const auto completeSlice = [this, sliceStart, elapsedNs] {
         if (m_pacingEnabled && m_workClock.isValid()) {
+            m_sliceTiming.observe(elapsedNs());
             // 45 ms of execution per 100 ms of wall clock, spread over short
             // slices. Idle time cannot accumulate an arbitrarily long burst.
             m_nextWorkNs = sliceStart + elapsedNs() * 100 / kWorkPercent;

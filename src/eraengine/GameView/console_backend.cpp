@@ -39,6 +39,8 @@
 #include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QMetaProperty>
+#include <QJsonDocument>
+#include <QScopeGuard>
 #include <chrono>
 
 namespace {
@@ -417,6 +419,9 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() const {
         m_tailRow = m_tailRow,
         m_tailDirty = m_tailDirty,
         m_publishedLineCount = m_publishedLineCount](ConsoleBackend& target) {
+        QElapsedTimer drained;
+        drained.start();
+        const auto measure = qScopeGuard([&] { target.m_drainTiming.observe(drained.nsecsElapsed()); });
         QVariantMap before;
         for (int i = QAbstractListModel::staticMetaObject.propertyCount(); i < target.metaObject()->propertyCount(); ++i) {
             const auto property = target.metaObject()->property(i);
@@ -532,13 +537,19 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() const {
         target.m_dirty = false;
         target.m_tailDirty = false;
         if (target.m_textboxText != localTextbox) emit target.textboxTextChanged(target.m_textboxText);
+        QSet<int> notified;
         for (auto it = before.cbegin(); it != before.cend(); ++it) {
             const auto property = target.metaObject()->property(target.metaObject()->indexOfProperty(it.key().toLatin1()));
-            if (property.read(&target) != it.value()) property.notifySignal().invoke(&target, Qt::DirectConnection);
+            if (property.read(&target) != it.value() && !notified.contains(property.notifySignalIndex())) {
+                notified.insert(property.notifySignalIndex());
+                property.notifySignal().invoke(&target, Qt::DirectConnection);
+            }
         }
         if (newWait) {
             ++target.m_presentationGeneration;
             target.m_presentationPending = true;
+            target.m_ackStartedNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
             if (target.framePacingAttached()) {
                 target.m_presentationFallback.start();
                 emit target.presentationRequested(target.m_presentationGeneration);
@@ -2039,6 +2050,9 @@ void ConsoleBackend::requestRefresh(bool force) {
 
 void ConsoleBackend::flush() {
     if (m_publicationConsumer) return;
+    QElapsedTimer publication;
+    publication.start();
+    const auto measure = qScopeGuard([&] { m_publicationTiming.observe(publication.nsecsElapsed()); });
     const bool force = std::exchange(m_forceRefresh, false);
     m_dirty = false;
     const int n = m_buffer.count();
@@ -2097,12 +2111,13 @@ void ConsoleBackend::tick() {
 }
 
 QString ConsoleBackend::perfReport() const {
+    const QJsonObject timing{{"publish", m_publicationTiming.report()}, {"drain", m_drainTiming.report()}, {"ack", m_ackTiming.report()}};
     return QStringLiteral(
                "lineFlattenBuilds=%1\nlineFlattenMs=%2\n"
                "modelRows=%3 modelInserts=%4 modelRemoves=%5\n"
                "lineCache=%6 maxSpanReach=%7\n"
                "bufferLines=%8 logicalLines=%9 gridColumns=%10 gridRows=%11\n"
-               "publicationPendingRows=%12 publicationPeakRows=%13\ndocumentRowBuilds=%14")
+               "timing=%12\npublicationPendingRows=%13 publicationPeakRows=%14\ndocumentRowBuilds=%15")
         .arg(m_lineCacheBuilds)
         .arg(m_lineCacheMs)
         .arg(rowCount())
@@ -2114,12 +2129,16 @@ QString ConsoleBackend::perfReport() const {
         .arg(m_buffer.logicalLineCount())
         .arg(m_layout.gridColumns())
         .arg(m_layout.gridRows())
-        .arg(qMax(0, bufferedRowCount() - m_documentDirtyFrom))
+        .arg(QString::fromUtf8(QJsonDocument(timing).toJson(QJsonDocument::Compact)))
+        .arg(m_publicationConsumer ? 0 : qMax(0, bufferedRowCount() - m_documentDirtyFrom))
         .arg(m_maxPendingRows)
         .arg(m_documentRowBuilds) + (m_externalPerf ? QStringLiteral("\n") + m_externalPerf() : QString());
 }
 
 void ConsoleBackend::resetPerfCounters() {
+    m_publicationTiming.clear();
+    m_drainTiming.clear();
+    m_ackTiming.clear();
     if (m_commandSink) { m_commandSink([](ConsoleBackend& t) { t.resetPerfCounters(); }); return; }
     m_documentRowBuilds = 0;
     m_maxPendingRows = qMax(0, bufferedRowCount() - m_documentDirtyFrom);
@@ -2527,6 +2546,12 @@ void ConsoleBackend::notifyFramePresented(quint64 generation) {
         return;
     m_presentationPending = false;
     m_presentationFallback.stop();
+    if (m_ackStartedNs > 0) {
+        const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+        m_ackTiming.observe(now - m_ackStartedNs);
+        m_ackStartedNs = 0;
+    }
     emit framePresented();
 }
 

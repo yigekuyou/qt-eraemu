@@ -20,6 +20,7 @@
 
 #include <QObject>
 #include <QElapsedTimer>
+#include "timing_samples.h"
 #include <QString>
 #include <QStringList>
 #include <QList>
@@ -152,6 +153,7 @@ public:
     void clearForReload();
     void setPacingEnabled(bool enabled) { m_pacingEnabled = enabled; }
     bool pacingEnabled() const { return m_pacingEnabled; }
+    QJsonObject sliceTiming() const { return m_sliceTiming.report(); }
     void setOutputBackpressure(std::function<bool()> probe) { m_outputBackpressure = std::move(probe); }
     // 交付整数输入时写 RESULT/systemResult；任意键/纯计时等待只恢复执行。
     ExecState resume(qint64 value);
@@ -368,6 +370,7 @@ private:
     // Monotonic clock and next quota credit for paced execution.
     QElapsedTimer m_workClock;
     qint64 m_nextWorkNs = 0;
+    TimingSamples m_sliceTiming;
     quint64 m_runGeneration = 0;
     quint64 m_waitGeneration = 0;
     bool m_hasTimedWait = false;

@@ -99,6 +99,8 @@ ExpressionEvaluator& ExecutionEngine::getEvaluator() {
 
 ExecutionEngine::ExecutionEngine(VariableStorage* storage, GameBaseData* gameBaseData, QObject* parent)
     : QObject(parent), m_storage(storage), m_gameBaseData(gameBaseData), m_running(false), m_currentLine(0), m_executionPosition(0), m_totalInstructionsExecuted(0) {
+    m_state.setParent(this);
+    m_erbLoader.setParent(this);
     connect(&m_erbLoader, &ErbLoader::objectNameChanged, this, &ExecutionEngine::objectNameChanged);
 
     // ParseTable reference (installed later via setParseTable)

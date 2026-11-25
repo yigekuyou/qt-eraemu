@@ -163,6 +163,9 @@ if(EMUERA_BUILD_BENCHMARKS)
     eraengine_test_target(bench_variable_storage)
     eraengine_test_target(bench_sort_chara)
     eraengine_test_target(bench_print)
+    eraengine_test_target(bench_gui_thread)
+    target_compile_definitions(bench_gui_thread PRIVATE
+        CONSOLE_QML_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../qml/Console.qml")
 endif()
 # 导出全部装载告警（被 suite_loader 以 QProcess 调用，必须存在）
 eraengine_test_target(dump_warnings)

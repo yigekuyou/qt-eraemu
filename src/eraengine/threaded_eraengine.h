@@ -79,6 +79,7 @@ public:
     void drain();
     Q_INVOKABLE int publicationQueueDepth() const { return static_cast<int>(m_frames.depth()) + m_pendingDepth.load(); }
     Q_INVOKABLE int publicationQueuePeak() const { return m_queuePeak.load(); }
+    Q_INVOKABLE QVariantMap performanceSnapshot() const { return m_state.value("performance").toMap(); }
     Q_INVOKABLE QString executionThread() const { return m_state.value("executionThread").toString(); }
 signals:
     void gameDirectoryChanged();
@@ -122,6 +123,7 @@ private:
     EraEngine* m_runtime = nullptr;
     QThread m_thread;
     QTimer m_poll;
+    QElapsedTimer m_presenterStall; // GUI-owned finite fallback for occluded render loops.
     PublicationMailbox<Frame, 2> m_frames;
     quint64 m_lastAcceptedOutputSerial = 0; // Actor-owned; GUI reads only atomic queue counters.
     std::optional<Frame> m_pendingFrame; // Complete/coalesced producer state, never a per-line command queue.

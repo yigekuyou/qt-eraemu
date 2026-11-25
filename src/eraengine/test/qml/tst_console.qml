@@ -2910,7 +2910,7 @@ TestCase {
 
     function test_workerOwnsTextboxAndInputMacros() {
         const engine = consoleFixture.createThreadedScriptEngine(
-            "@SYSTEM_TITLE\nSETTEXTBOX \"preset\"\nPRINTL editing\nAWAIT 150\nPRINTFORML live-{GETTEXTBOX()}\nINPUTS\nPRINTFORML text-%RESULTS%\nINPUT\nPRINTFORML second-{RESULT}\nWAIT\n", tc);
+            "@SYSTEM_TITLE\nSETTEXTBOX \"preset\"\nPRINTL editing\nAWAIT 150\nPRINTFORML live-{GETTEXTBOX()}\nINPUTS\nPRINTFORML text-%RESULTS%\nINPUT\nPRINTFORML second-{RESULT}\nSETTEXTBOX \"discard\"\nCLEARTEXTBOX\nPRINTFORML clear-{GETTEXTBOX()}\nWAIT\n", tc);
         verify(engine !== null);
         const previous = backend;
         backend = engine.console;
@@ -2932,6 +2932,7 @@ TestCase {
             for (let row = 0; row < backend.lineCount; ++row) text += backend.lineText(row) + "\n";
             verify(text.indexOf("text-alpha") >= 0, text);
             verify(text.indexOf("second-7") >= 0, text);
+            verify(text.indexOf("clear-\n") >= 0, text);
             compare(backend.textboxText(), "");
         } finally {
             ack.destroy();
@@ -2959,6 +2960,53 @@ TestCase {
             tryVerify(function() { return backend.lineCount >= 2; });
             compare(backend.lineText(1), "disposed");
             tryCompare(image, "status", Image.Error);
+        } finally {
+            backend = previous;
+            view.backend = previous;
+            consoleFixture.destroyThreadedEngine(engine);
+            consoleFixture.loadResources();
+        }
+    }
+
+    function test_workerDeadlineSurvivesHiddenWindow() {
+        const engine = consoleFixture.createThreadedEngine(tc);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        try {
+            win.visible = false;
+            tryCompare(backend, "inputKind", "INPUT");
+            compare(backend.lineText(1), "deadline-fired");
+            verify(engine.publicationQueuePeak() <= 3);
+        } finally {
+            win.visible = true;
+            backend = previous;
+            view.backend = previous;
+            consoleFixture.destroyThreadedEngine(engine);
+            consoleFixture.loadResources();
+        }
+    }
+
+    function test_workerThousandButtonsStayBounded() {
+        const engine = consoleFixture.createThreadedScriptEngine(
+            "@SYSTEM_TITLE\nREPEAT 1000\nPRINTBUTTON \"[X]\",COUNT\nREND\nPRINTL\nINPUT\nPRINTFORML chosen-{RESULT}\nWAIT\n", tc);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        try {
+            tryCompare(backend, "inputKind", "INPUT");
+            let buttons = 0;
+            for (let row = 0; row < backend.lineCount; ++row) {
+                const blocks = backend.lineBlocks(row);
+                for (let i = 0; i < blocks.length; ++i) if (blocks[i].isButton) ++buttons;
+            }
+            compare(buttons, 1000);
+            verify(engine.publicationQueuePeak() <= 3);
+            backend.queueTextboxText("999");
+            tryCompare(backend, "inputKind", "WAIT");
+            compare(backend.lineText(backend.lineCount - 1), "chosen-999");
         } finally {
             backend = previous;
             view.backend = previous;

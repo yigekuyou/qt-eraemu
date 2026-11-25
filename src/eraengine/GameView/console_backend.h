@@ -42,6 +42,7 @@
 #include "GameData/ast/logical_line.h"
 #include "console_buffer.h"
 #include "console_layout.h"
+#include "GameProc/timing_samples.h"
 
 namespace emuera::extension { struct ImageLayer; }
 
@@ -807,6 +808,10 @@ private:
     bool m_documentResetPending = false;
     int m_maxPendingRows = 0;
     bool m_bufferCountDirty = false;
+    TimingSamples m_publicationTiming;
+    TimingSamples m_drainTiming;
+    TimingSamples m_ackTiming;
+    qint64 m_ackStartedNs = 0;
     struct PublishedImages {
         QVariantList front;
         QVariantList back;

@@ -134,9 +134,10 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
     // Quick frame; an unexposed/null presenter drains without waiting for vsync.
     m_poll.setInterval(2);
     connect(&m_poll, &QTimer::timeout, this, [this] {
-        if (!m_frames.depth()) return;
+        if (!m_frames.depth()) { m_presenterStall.invalidate(); return; }
+        if (!m_presenterStall.isValid()) m_presenterStall.start();
         auto* window = console()->presentationWindow();
-        if (!window || !window->isExposed()) drain();
+        if (!window || !window->isExposed() || m_presenterStall.elapsed() >= 50) drain();
         else console()->requestRefresh();
     });
     // A full output queue suspends script pumping, not this thread's event
@@ -162,7 +163,7 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
     m_thread.setObjectName(QStringLiteral("Emuera interpreter"));
     m_thread.start();
     m_poll.start();
-    post([](EraEngine&) {});
+    post([](EraEngine& runtime) { runtime.getConsole()->requestRefresh(); });
 }
 
 ThreadedEraEngine::~ThreadedEraEngine() {
@@ -199,7 +200,6 @@ void ThreadedEraEngine::copyTextToClipboard(const QString& text) {
 void ThreadedEraEngine::post(std::function<void(EraEngine&)> command) {
     QMetaObject::invokeMethod(m_runtime, [this, command = std::move(command)] {
         command(*m_runtime);
-        m_runtime->getConsole()->requestRefresh();
     }, Qt::QueuedConnection);
 }
 
@@ -208,6 +208,8 @@ void ThreadedEraEngine::publish(ConsoleBackend::Publication output) {
     frame.console = std::move(output);
     frame.engine = values(m_runtime);
     frame.engine.insert("executionThread", QThread::currentThread()->objectName());
+    frame.engine.insert("performance", QVariantMap{{"slice", m_runtime->getSystemStateMachine()->sliceTiming().toVariantMap()},
+                                                  {"producer", m_runtime->getConsole()->perfReport()}});
     const auto sprites = m_runtime->getConsole()->publicationSprites();
     frame.sprites = QSet<QString>(sprites.cbegin(), sprites.cend());
     frame.engine.insert("warnings", m_runtime->parseWarnings());
@@ -240,17 +242,24 @@ void ThreadedEraEngine::apply(Frame frame) {
     frame.auxiliary();
     if (!frame.sprites.isEmpty()) emit console()->spriteImagesChanged(frame.sprites.values());
     const auto previous = std::exchange(m_state, std::move(frame.engine));
+    QSet<int> notified;
     for (int i = QObject::staticMetaObject.propertyCount(); i < metaObject()->propertyCount(); ++i) {
         const auto property = metaObject()->property(i);
         const QString name = QString::fromLatin1(property.name());
-        if (property.hasNotifySignal() && previous.value(name) != m_state.value(name))
+        if (property.hasNotifySignal() && previous.value(name) != m_state.value(name)
+            && !notified.contains(property.notifySignalIndex())) {
+            notified.insert(property.notifySignalIndex());
             property.notifySignal().invoke(this, Qt::DirectConnection);
+        }
     }
     m_applying = false;
 }
 
 void ThreadedEraEngine::drain() {
-    if (auto frame = m_frames.take()) apply(std::move(*frame));
+    if (auto frame = m_frames.take()) {
+        apply(std::move(*frame));
+        m_presenterStall.invalidate();
+    }
 }
 
 void ThreadedEraEngine::loadAsync(const QString& directory, bool startSystem) {

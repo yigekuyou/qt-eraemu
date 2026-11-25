@@ -47,10 +47,10 @@ struct MissingDependency {
 void foldDeclarationValues(VariableDecl& decl, const QStringList& sources, const VariableTable& variables,
                            const ConstantTable* constantTable, const VariableStorage* storage,
                            bool isHeaderFile) {
-    const bool foldLengths = !decl.isReference && (isHeaderFile || !sources.isEmpty());
+    const bool foldLengths = decl.isReference || isHeaderFile || !sources.isEmpty();
     if (sources.isEmpty()) {
         if (!foldLengths || decl.lengthExprs.isEmpty()) return;
-        if (std::all_of(decl.lengths.cbegin(), decl.lengths.cend(), [](int n) {
+        if (!decl.isReference && std::all_of(decl.lengths.cbegin(), decl.lengths.cend(), [](int n) {
                 return n > 0 && n <= erasave::kMaxVariableElements;
             })) {
             decl.lengthExprs.clear();
@@ -160,18 +160,27 @@ void foldDeclarationValues(VariableDecl& decl, const QStringList& sources, const
     };
     if (foldLengths && !decl.lengthExprs.isEmpty()) {
         for (qsizetype i = 0; i < decl.lengthExprs.size(); ++i) {
-            // Positive literal lengths have already been parsed by create().
-            if (isHeaderFile && decl.lengths.at(i) > 0 && decl.lengths.at(i) <= erasave::kMaxVariableElements)
-                continue;
             const QString& source = decl.lengthExprs.at(i);
+            // REF fields determine rank, never length. Skia accepts omitted fields
+            // and constant integer expressions that reduce to zero.
+            if (decl.isReference && (source.isEmpty() || source == QLatin1String("0"))) continue;
+            // Positive literal lengths have already been parsed by create().
+            if (!decl.isReference && isHeaderFile && decl.lengths.at(i) > 0
+                && decl.lengths.at(i) <= erasave::kMaxVariableElements)
+                continue;
             const QVariant size = fold(source);
+            if (decl.isReference) {
+                if (size.typeId() != QMetaType::LongLong || size.toLongLong() != 0)
+                    fail(QCoreApplication::translate("ParseDiagnostics", "REF 变量不能指定非零尺寸（请省略尺寸或指定 0）"), source);
+                continue;
+            }
             if (size.typeId() != QMetaType::LongLong || size.toLongLong() <= 0
                 || size.toLongLong() > erasave::kMaxVariableElements)
                 fail(QCoreApplication::translate("ParseDiagnostics", "无效的数组长度"), source);
             decl.lengths[i] = int(size.toLongLong());
         }
         const int length = decl.lengths.first();
-        if (sources.size() > length || (decl.isConst && sources.size() != length)) {
+        if (!decl.isReference && (sources.size() > length || (decl.isConst && sources.size() != length))) {
             throw std::runtime_error(QCoreApplication::translate("ParseDiagnostics", "数组初值个数与声明长度不符").toStdString());
         }
         decl.lengthExprs.clear();
@@ -407,7 +416,15 @@ static QString tryRegisterDeclarationText(VariableTable& variables, ParseDiagnos
         case VariableTable::NameConflict::Reserved: category = QStringLiteral("Emuera 的保留字"); break;
         case VariableTable::NameConflict::SystemInstrument:
         case VariableTable::NameConflict::SystemMethod: category = QStringLiteral("Emuera 的命令名"); break;
-        case VariableTable::NameConflict::SystemVariable: category = QStringLiteral("Emuera 的变量名"); break;
+        case VariableTable::NameConflict::SystemVariable: {
+            const QString key = decl.name.toUpper();
+            // A private REF can use an A–Z name without replacing the builtin
+            // outside its segment. Ordinary declarations still reject collisions.
+            if (!(decl.isReference && decl.scope == VarScope::Local && key.size() == 1
+                  && key.front() >= u'A' && key.front() <= u'Z'))
+                category = QStringLiteral("Emuera 的变量名");
+            break;
+        }
         case VariableTable::NameConflict::UserMacro: category = QStringLiteral("宏名"); break;
         case VariableTable::NameConflict::UserGlobalVariable: category = QStringLiteral("用户定义的广域变量名"); break;
         case VariableTable::NameConflict::UserRefMethod: category = QStringLiteral("引用函数名"); break;

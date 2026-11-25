@@ -1727,7 +1727,7 @@ qint64 VariableStorage::readInt(const ResolvedSlot& slot) const
 		case IntLocusKind::Arg:         return getArgInt(l.e0);
 		case IntLocusKind::Local:       return getLocalInt(l.e0);
 		case IntLocusKind::StringSlot:  return getGlobalInt1DRaw(l.key, l.e0);
-		case IntLocusKind::System:      return getSystemVariable(l.key, l.e0);
+		case IntLocusKind::System:      return readSystemIntKey(l.key, l.e0);
 		case IntLocusKind::Global3D:    return getGlobalInt3DRaw(l.key, l.e0, l.e1, l.e2);
 		case IntLocusKind::Global2D:    return getGlobalInt2DRaw(l.key, l.e0, l.e1);
 		case IntLocusKind::Global1D:    return getGlobalInt1DRaw(l.key, l.e0);
@@ -1763,7 +1763,8 @@ void VariableStorage::writeInt(const ResolvedSlot& slot, qint64 value)
 		case IntLocusKind::Arg:         setArgInt(l.e0, value); return;
 		case IntLocusKind::Local:       setLocalInt(l.e0, value); return;
 		case IntLocusKind::StringSlot:  return;   // 字符串槽：整型写忽略（不对称）
-		case IntLocusKind::System:      setSystemVariable(l.key, l.e0, value); return;
+		// l.key is already the REF target, not a name in the callee's frame.
+		case IntLocusKind::System:      writeSystemIntKey(l.key, l.e0, value); return;
 		case IntLocusKind::Global3D:    setGlobalInt3DRaw(l.key, l.e0, l.e1, l.e2, value); return;
 		case IntLocusKind::Global2D:    setGlobalInt2DRaw(l.key, l.e0, l.e1, value); return;
 		case IntLocusKind::Global1D:    setGlobalInt1DRaw(l.key, l.e0, value); return;
@@ -3163,9 +3164,11 @@ void VariableStorage::setStrElement1D(const QString& name, int x, const QString&
 
 qint64 VariableStorage::getSystemVariable(const QString &name, int index) const
 {
-		// 系统变量名同样大小写不敏感（ICVariable）；并先经 REF 形参别名解析
-		// （`#DIM REF ターゲット` ← TARGET 之类，见 systemVariableName）。
-		const QString key = systemVariableName(name);
+        return readSystemIntKey(systemVariableName(name), index);
+}
+
+qint64 VariableStorage::readSystemIntKey(const QString& key, int index) const
+{
 		// Check for system variables and call appropriate getter
 		if (key == "DAY") return getDay(index);
 		if (key == "MONEY") return getMoney(index);
@@ -3208,8 +3211,11 @@ qint64 VariableStorage::getSystemVariable(const QString &name, int index) const
 
 void VariableStorage::setSystemVariable(const QString &name, int index, qint64 value)
 {
-		// 系统变量名同样大小写不敏感（ICVariable）；并先经 REF 形参别名解析
-		const QString key = systemVariableName(name);
+        writeSystemIntKey(systemVariableName(name), index, value);
+}
+
+void VariableStorage::writeSystemIntKey(const QString& key, int index, qint64 value)
+{
 		if(key=="LASTLOAD_NO" || key=="LASTLOAD_VERSION") { if(index==0) m_systemIntVars[key]=value; return; }
         // Check for system variables and call appropriate setter
 		if (key == "DAY") { setDay(index, value); return; }

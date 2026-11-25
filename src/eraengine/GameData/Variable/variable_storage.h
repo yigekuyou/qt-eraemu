@@ -795,6 +795,8 @@ private:
         // and shapes are retained: frame data and REF bindings remain live.
         QHash<QString, CompiledSlot> m_compiledSlots;
         [[nodiscard]] const QList<qint64>* systemIntCells(const QString& key) const;
+        [[nodiscard]] qint64 readSystemIntKey(const QString& key, int index) const;
+        void writeSystemIntKey(const QString& key, int index, qint64 value);
         [[nodiscard]] VariableAccess accessForStorageKey(const QString& key) const;
         [[nodiscard]] OperandType typeForStorageKey(const QString& key) const;
 		[[nodiscard]] IntLocus resolveIntLocus(const QString& name, const QList<int>& indices,

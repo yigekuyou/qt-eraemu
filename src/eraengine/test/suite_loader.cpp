@@ -3114,11 +3114,43 @@ void testUnresolvedHeaderDependencies()
     }
 }
 
+void testReferenceDeclarationSizes()
+{
+    ProcessState state;
+    EraParseTable table(&state);
+    const QString file = "REF_SIZE.ERB";
+    const QStringList source{
+        "@REF_SIZE", "#DIM REF X, 3", "#DIMS REF BAD_REF, 0, 1 + 2",
+        "#DIM REF NEG_REF, -1", "#DIM REF Y", "#DIM REF V, 0",
+        "#DIMS REF ZERO_REF, 0, 1 - 1,", "RETURN"};
+    check(table.loadScript(file, table.buildScriptAst(file, source, file)), "REF declaration fixture loads");
+    table.markLoadComplete();
+    for (const int line : {2, 3, 4}) {
+        int hits = 0;
+        for (const auto& d : table.parseDiagnostics().all())
+            if (d.file == file && d.line == line && d.code == QLatin1String(DiagCode::kDeclError)
+                && d.effect == DiagEffect::ReportOnly && d.message.contains("REF 变量不能指定非零尺寸"))
+                ++hits;
+        check(hits == 1, "Nonzero REF size reports one diagnostic at its declaration");
+    }
+    const auto& variables = table.variableTable();
+    const QString scope = eravar::segmentKeyText(file, 0);
+    check(!variables.find("X", scope) && !variables.find("BAD_REF", scope) && !variables.find("NEG_REF", scope),
+          "Invalid REF declarations are not registered");
+    for (const QString& name : {QStringLiteral("Y"), QStringLiteral("V"), QStringLiteral("ZERO_REF")}) {
+        const int rank = name == QLatin1String("ZERO_REF") ? 3 : 1;
+        const auto* decl = variables.find(name, scope);
+        check(decl && decl->isReference && decl->dimension == rank && decl->lengths == QList<int>(rank, 0)
+                  && decl->elementCount == 0, "REF placeholders preserve rank without allocating cells: " + name);
+    }
+}
+
 void testHeaderDeclarationFailures()
 {
     struct Case { QByteArray source; const char* code; int line = 1; };
     for (const auto& [source, code, line] : {
              Case{"#DIM COUNT\n", DiagCode::kDeclError},
+             Case{"#DIM REF BAD_REF, 3\n", DiagCode::kDeclError},
              Case{"#DIM CONST BAD_INIT = 1,,2\n", DiagCode::kDeclError},
              Case{"#DIM CONST BAD_INIT = RAND(100)\n", DiagCode::kDeclError},
              Case{"#DIM CONST BAD_INIT = 1p64\n", DiagCode::kNumericConversion},
@@ -3155,7 +3187,7 @@ void testHeaderDeclarationFailures()
                       "Duplicate ERH declaration preserves the first type and dimensions");
             }
             check(!table.variableTable().find("COUNT") && !table.variableTable().find("SOME_VALUE")
-                      && !table.variableTable().find("BAD_INIT"),
+                      && !table.variableTable().find("BAD_INIT") && !table.variableTable().find("BAD_REF"),
                   "Invalid ERH declares neither the conflicting name nor a function-local name");
         }
     }
@@ -3384,6 +3416,7 @@ int run_directory_load_modes(int argc, char* argv[])
     testHeaderDeclarationDependencies();
     testUnresolvedHeaderDependencies();
     testHeaderDeclarationFailures();
+    testReferenceDeclarationSizes();
     testCsvModes();
     testCsvDisplayNames();
     if (failures == 0) qInfo() << "Directory load mode tests passed";

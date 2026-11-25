@@ -1562,7 +1562,7 @@ int run_private_scope_table(int argc, char* argv[]) {
         QStringLiteral("ALPHA = 22"),
         QStringLiteral("RETURN"),
         QStringLiteral("@TAKE(FIX_A)"),
-        QStringLiteral("#DIM REF FIX_A, 3"),
+        QStringLiteral("#DIM REF FIX_A, 0"),
         QStringLiteral("CHECK = FIX_A:1"),
         QStringLiteral("RETURN")
     };
@@ -1596,7 +1596,7 @@ int run_private_scope_table(int argc, char* argv[]) {
               storage.storageName(QStringLiteral("ALPHA"), secondScope),
           "cross-function same-name privates get distinct storage keys");
     check(storage.getGlobalInt1DInCurrentFrame(QStringLiteral("CHECK"), 0) == 7,
-          "REF formal still aliases the caller array (#DIM REF FIX_A, 3 -> ARR:1 == 7)");
+          "REF formal still aliases the caller array (#DIM REF FIX_A, 0 -> ARR:1 == 7)");
 
     // ---- 4) 装载期表 == 旧路径重建的表（逐项） ----
     qDebug() << "\n4) 装载期表 == 运行期旧表（逐项）";

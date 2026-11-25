@@ -4552,7 +4552,7 @@ int run_static_targets(int argc, char* argv[]) {
         // REF 形参：省略 / 传字面量都要报（编译期就能确定运行必炸）
         const ParseDiagnostics d = loadScripts({
             {QStringLiteral("a.ERB"),
-             QStringLiteral("@MAIN\nCALL R()\nCALL R(1)\nRETURN\n@R(FIX_A)\n#DIM REF FIX_A, 3\nRETURN\n")}});
+             QStringLiteral("@MAIN\nCALL R()\nCALL R(1)\nRETURN\n@R(FIX_A)\n#DIM REF FIX_A, 0\nRETURN\n")}});
         const auto hits = withCode(d, DiagCode::kArgCheck);
         check(hits.size() == 2, "REF 形参被省略/传字面量 -> 各报一条");
     }

@@ -24,7 +24,7 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QTimer>
-#include <QElapsedTimer>
+#include <chrono>
 #include <QCoreApplication>
 
 namespace {
@@ -33,6 +33,10 @@ namespace {
 constexpr int kAutoSaveIndex = 99;
 // 驱动循环的安全阀（正常游戏不可能达到；用于避免处理器停滞时死循环）
 constexpr int kMaxPumpIterations = 100000;
+constexpr int kSliceMs = 4;
+constexpr int kSliceInstructions = 16384;
+constexpr qint64 kNsPerMs = 1'000'000;
+constexpr qint64 kWorkPercent = 45;
 
 } // namespace
 
@@ -560,6 +564,8 @@ void SystemStateMachine::stopForReload() {
     cancelTimedWait();
     ++m_runGeneration;
     m_pumpScheduled = false;
+    m_workClock.invalidate();
+    m_nextWorkNs = 0;
     m_state->requestHalt();
 }
 
@@ -594,6 +600,8 @@ ExecState SystemStateMachine::run() {
     cancelTimedWait();
     ++m_runGeneration;
     m_pumpScheduled = false;
+    m_workClock.invalidate();
+    m_nextWorkNs = 0;
     initialize();
     // C# DoScript：从**系统层**起步（Title_Begin -> beginTitle -> @SYSTEM_TITLE）。
     // 清掉装载期可能残留的位置，避免把首个函数标签当入口执行。
@@ -778,7 +786,11 @@ void SystemStateMachine::schedulePump() {
     if (m_pumpScheduled) return;
     m_pumpScheduled = true;
     const auto generation = m_runGeneration;
-    QTimer::singleShot(0, Qt::PreciseTimer, this, [this, generation] {
+    const qint64 remaining = m_pacingEnabled && m_workClock.isValid()
+        ? qMax(qint64{0}, m_nextWorkNs - m_workClock.nsecsElapsed()) : 0;
+    using namespace std::chrono;
+    const auto delay = ceil<milliseconds>(nanoseconds(remaining));
+    QTimer::singleShot(delay, Qt::PreciseTimer, this, [this, generation] {
         if (generation != m_runGeneration) return;
         m_pumpScheduled = false;
         if (m_state->isRunning()) pump();
@@ -793,15 +805,28 @@ ExecState SystemStateMachine::pump() {
         schedulePump();
         return m_state->getExecState();
     }
-    m_pumpActive = true;
-
-    int guard = 0;
-    QElapsedTimer sliceTime;
-    sliceTime.start();
-    for (;;) {
-        if (!m_state->isRunning()) {
-            break;
+    if (m_pacingEnabled) {
+        if (!m_workClock.isValid()) m_workClock.start();
+        if (m_workClock.nsecsElapsed() < m_nextWorkNs) {
+            schedulePump();
+            return m_state->getExecState();
         }
+    }
+    m_pumpActive = true;
+    int guard = 0;
+    const qint64 sliceStart = m_pacingEnabled ? m_workClock.nsecsElapsed() : 0;
+    const auto elapsedNs = [this, sliceStart] { return m_workClock.nsecsElapsed() - sliceStart; };
+    const auto completeSlice = [this, sliceStart, elapsedNs] {
+        if (m_pacingEnabled && m_workClock.isValid()) {
+            // 45 ms of execution per 100 ms of wall clock, spread over short
+            // slices. Idle time cannot accumulate an arbitrarily long burst.
+            m_nextWorkNs = sliceStart + elapsedNs() * 100 / kWorkPercent;
+        }
+        m_pumpActive = false;
+    };
+    for (;;) {
+        if (!m_state->isRunning()) break;
+        if (m_pacingEnabled && elapsedNs() >= kSliceMs * kNsPerMs) break;
         if (++guard > kMaxPumpIterations) {
             emit errorOccurred(QCoreApplication::translate("ExecutionWarnings", "系统状态机似乎进入了无限循环"));
             m_state->setErrorState();
@@ -814,22 +839,15 @@ ExecState SystemStateMachine::pump() {
                 m_atFloor = true;
             } else {
                 if (m_pacingEnabled) {
-                    // 切片预算面向 60Hz GUI 帧：有输出时最多占 2ms，纯计算时
-                    // 最多占 4ms，为 QML 同步、场景图和输入事件留下约 12ms。
-                    // 每片结束仍通过 0ms PreciseTimer 让出事件循环；不能为了提高
-                    // 指令吞吐而连续霸占 GUI 线程，否则一帧的输出会错过呈现。
-                    const bool printed = m_runner->printedInSlice();
-                    m_runner->runSlice(printed ? 4096 : 16384, printed ? 2 : 4);
+                    const int remainingMs = static_cast<int>(kSliceMs - elapsedNs() / kNsPerMs);
+                    m_runner->runSlice(kSliceInstructions, remainingMs);
                 } else {
                     m_runner->runToCompletion();
                 }
-                if (m_pacingEnabled && m_state->isRunning()) {
-                    schedulePump();
-                    break;
-                }
+                if (m_pacingEnabled && m_state->isRunning()) break;
                 // QUIT：彻底结束（不能被当成「脚本回到底层」而重启标题）
                 if (m_state->quitRequested()) {
-                    m_pumpActive = false;   // 提前 return 也必须复位，否则 pump 永远直接弹出
+                    completeSlice();
                     // QUIT_AND_RESTART / FORCE_QUIT_AND_RESTART（EE v11）：
                     // 重启标志在 → 通知 EraEngine 重载（等价 C# Reboot）
                     if (m_state->restartRequested())
@@ -850,7 +868,7 @@ ExecState SystemStateMachine::pump() {
         }
 
         if (m_state->quitRequested()) {
-            m_pumpActive = false;   // 提前 return 也必须复位，否则 pump 永远直接弹出
+            completeSlice();
             if (m_state->restartRequested())
                 emit restartRequestedByScript();
             else
@@ -861,10 +879,7 @@ ExecState SystemStateMachine::pump() {
             break;
         }
 
-        if (m_pacingEnabled && (guard > 64 || sliceTime.elapsed() >= 4)) {
-            schedulePump();
-            break;
-        }
+        if (m_pacingEnabled && elapsedNs() >= kSliceMs * kNsPerMs) break;
 
         // ---- 系统层 ----
         // 1) BEGIN 已请求：切换状态（C# Return() 里 functionList 见底时调用 Begin()）
@@ -915,7 +930,8 @@ ExecState SystemStateMachine::pump() {
         break;
     }
 
-    m_pumpActive = false;
+    completeSlice();
+    if (m_pacingEnabled && m_state->isRunning()) schedulePump();
     return m_state->getExecState();
 }
 

@@ -19,6 +19,7 @@
 #define SYSTEM_STATE_MACHINE_H
 
 #include <QObject>
+#include <QElapsedTimer>
 #include <QString>
 #include <QStringList>
 #include <QList>
@@ -362,6 +363,9 @@ private:
     bool m_pumpActive = false;
     bool m_pacingEnabled = false;
     bool m_pumpScheduled = false;
+    // Monotonic clock and next quota credit for paced execution.
+    QElapsedTimer m_workClock;
+    qint64 m_nextWorkNs = 0;
     quint64 m_runGeneration = 0;
     quint64 m_waitGeneration = 0;
     bool m_hasTimedWait = false;

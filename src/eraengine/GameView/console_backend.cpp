@@ -269,10 +269,9 @@ ConsoleBackend::ConsoleBackend(QObject* parent)
                 m_documentDirtyFrom = 0;
                 m_documentResetPending = true;
             });
-    m_timer.setInterval(m_frameMs);
-    m_timer.setSingleShot(true);
-    m_timer.setTimerType(Qt::PreciseTimer);
-    connect(&m_timer, &QTimer::timeout, this, &ConsoleBackend::tick);
+    m_publicationWake.setSingleShot(true);
+    m_publicationWake.setTimerType(Qt::PreciseTimer);
+    connect(&m_publicationWake, &QTimer::timeout, this, &ConsoleBackend::requestWindowUpdate);
     connect(&m_animeTimer, &QTimer::timeout, this, [this] {
         if (m_waitingInput && !m_timedInput) {
             const QStringList animated = GraphicsStore::animatedSpriteNames();
@@ -282,8 +281,7 @@ ConsoleBackend::ConsoleBackend(QObject* parent)
     connect(&GraphicsStore::instance(), &GraphicsStore::spritePixelsDirty, this, [this] {
         if (m_autoRedraw) scheduleFrame();
     });
-    // 帧呈现应答的兜底（见 notifyInputRequested）：50ms 内没等到 QML 的
-    // 呈现回报就自行放行，宁可少等待一点也不能让限时输入卡死。
+    // An unexposed window may miss its UI acknowledgement.
     m_presentationFallback.setSingleShot(true);
     m_presentationFallback.setInterval(50);
     connect(&m_presentationFallback, &QTimer::timeout, this, [this]() {
@@ -1620,7 +1618,6 @@ void ConsoleBackend::clearAll() {
     m_tailRow = false;
     m_tailDirty = false;
     m_dirty = false;
-    m_timer.stop();
     m_maxSpanReach = 1;
     m_publishedLineCount = 0;
     // HTML 岛层随清屏一起清空（C# ClearDisplay 清 _htmlElementList：初始化 /
@@ -1689,28 +1686,38 @@ void ConsoleBackend::markDirty() {
     scheduleFrame();
 }
 
+bool ConsoleBackend::needsFrame() const {
+    return m_dirty || m_forceRefresh || m_presentationNeedsPublication
+        || (m_autoRedraw && (m_documentDirtyFrom != std::numeric_limits<int>::max()
+                             || GraphicsStore::hasDirtySprites()));
+}
+
 void ConsoleBackend::scheduleFrame() {
-    if (!m_timer.isActive())
-        m_timer.start();
+    if (m_refreshQueued) return;
+    m_refreshQueued = true;
+    if (framePacingAttached()) {
+        requestWindowUpdate();
+    } else {
+        QMetaObject::invokeMethod(this, [this] {
+            if (!framePacingAttached()) tick();
+        }, Qt::QueuedConnection);
+    }
+}
+
+void ConsoleBackend::requestWindowUpdate() {
+    if (!m_presentationWindow || !m_refreshQueued) return;
+    const qint64 remaining = m_lastPublication.isValid() ? m_frameMs - m_lastPublication.elapsed() : 0;
+    if (remaining > 0) {
+        m_publicationWake.start(static_cast<int>(remaining));
+    } else {
+        m_presentationWindow->update();
+    }
 }
 
 void ConsoleBackend::requestRefresh(bool force) {
-    // Models stay on the GUI thread. Post one publication for all requests
-    // made in this turn so script output never drives QML delegates inline.
     m_forceRefresh |= force;
-    if (!m_framePacingAttached) {
-        flush();
-        return;
-    }
-    if (m_refreshQueued) return;
-    m_refreshQueued = true;
-    QMetaObject::invokeMethod(this, [this] {
-        m_refreshQueued = false;
-        if (m_dirty || m_forceRefresh || m_presentationNeedsPublication
-            || m_documentDirtyFrom != std::numeric_limits<int>::max()
-            || GraphicsStore::hasDirtySprites())
-            flush();
-    }, Qt::QueuedConnection);
+    if (framePacingAttached()) scheduleFrame();
+    else flush();
 }
 
 void ConsoleBackend::flush() {
@@ -1732,20 +1739,25 @@ void ConsoleBackend::flush() {
         m_publishedLineCount = n;
         emit lineCountChanged();
     }
-    // Source notifications above may have scheduled these same changes again.
-    if (!m_dirty) m_timer.stop();
     // 帧边界统一发布舞台快照，避免 CLEARLINE 到 PRINT 中间状态被呈现。
     updateStageModels(force);
-    if (std::exchange(m_presentationNeedsPublication, false)) {
-        m_presentationFallback.start();
+    if (std::exchange(m_presentationNeedsPublication, false))
         emit presentationRequested(m_presentationGeneration);
-    }
 }
 
 void ConsoleBackend::tick() {
-    if (m_dirty || (m_autoRedraw && (m_documentDirtyFrom != std::numeric_limits<int>::max()
-                                    || GraphicsStore::hasDirtySprites())))
+    if (framePacingAttached() && m_lastPublication.isValid()
+        && m_lastPublication.elapsed() < m_frameMs) return;
+    m_publicationWake.stop();
+    if (needsFrame()) {
+        m_lastPublication.start();
+        // Signals raised by this flush may mark more work dirty. Defer that work
+        // to the next frame and keep the current flush non-reentrant.
+        m_refreshQueued = true;
         flush();
+    }
+    m_refreshQueued = false;
+    if (needsFrame()) scheduleFrame();
 }
 
 QString ConsoleBackend::perfReport() const {
@@ -1994,7 +2006,7 @@ void ConsoleBackend::updateStageModels(bool force) {
     QVariantList imageBlocks;
     QVariantList backImageBlocks;
     QVector<QHash<int, QVariant>> documentRows;
-    const int documentTotal = (m_stageMode || m_framePacingAttached) ? total : 0;
+    const int documentTotal = (m_stageMode || framePacingAttached()) ? total : 0;
     const int dirtyFrom = qMin(qMin(m_documentDirtyFrom, m_documentSnapshot.rowCount()), documentTotal);
     const bool documentChanged = dirtyFrom < documentTotal
                                  || m_documentSnapshot.rowCount() != documentTotal;
@@ -2119,16 +2131,29 @@ bool ConsoleBackend::oneInput() const {
     return m_waitingInput && m_inputToken.has(InstructionSuffix::OneInput);
 }
 
-void ConsoleBackend::setFramePacingAttached(bool attached) {
-    if (m_framePacingAttached == attached) return;
-    m_framePacingAttached = attached;
+void ConsoleBackend::setPresentationWindow(QQuickWindow* window) {
+    if (m_presentationWindow == window) return;
+    disconnect(m_frameConnection);
+    disconnect(m_windowDestroyedConnection);
+    m_publicationWake.stop();
+    m_refreshQueued = false;
+    m_lastPublication.invalidate();
+    m_presentationWindow = window;
+    if (window) {
+        // Qt emits afterAnimating on the GUI thread before scene graph sync.
+        m_frameConnection = connect(window, &QQuickWindow::afterAnimating, this, &ConsoleBackend::tick);
+        m_windowDestroyedConnection = connect(window, &QObject::destroyed, this,
+                                              [this] { setPresentationWindow(nullptr); });
+    } else {
+        notifyFramePresented(m_presentationGeneration);
+        m_presentationNeedsPublication = false;
+    }
     emit framePacingAttachedChanged();
-    if (attached) requestRefresh(m_autoRedraw);
+    requestRefresh(m_autoRedraw);
 }
 
 void ConsoleBackend::notifyFramePresented(quint64 generation) {
-    if (!m_presentationPending || m_presentationNeedsPublication
-        || (generation != 0 && generation != m_presentationGeneration))
+    if (!m_presentationPending || (generation != 0 && generation != m_presentationGeneration))
         return;
     m_presentationPending = false;
     m_presentationFallback.stop();
@@ -2259,17 +2284,15 @@ void ConsoleBackend::notifyInputRequested(const QString& kind, const QVariant& d
     if (!lineKey.isEmpty()) m_lastInputLine = lineKey;
     // The UI snapshot is published after this script turn. REDRAW 0 still
     // needs one forced frame for the input prompt.
-    if (!m_framePacingAttached) requestRefresh(!m_autoRedraw);
+    if (!framePacingAttached()) requestRefresh(!m_autoRedraw);
     emit inputRequested(kind);
     emit waitingInputChanged();
-    // C# EmueraConsole：限时输入不在语句处启动计时器，等这一帧画完再启动
-    //（need_settimer，消费点在 PrintFlush 的绘制路径）。本工程由 QML 视图
-    // 把「舞台变更处理完毕」回报回来：这里先请它处理这一帧。
-    // 没有视图（test_cli / CTest）时不做闸门，计时器在语句处立即启动。
-    if (m_framePacingAttached) {
+    // Presentation can be acknowledged separately from input and script timing.
+    if (framePacingAttached()) {
         ++m_presentationGeneration;
         m_presentationPending = true;
         m_presentationNeedsPublication = true;
+        m_presentationFallback.start();
         requestRefresh(!m_autoRedraw);
     }
     if (!m_deferredButtonPresses.isEmpty()) {
@@ -3128,9 +3151,10 @@ void ConsoleBackend::setFrameMs(int ms) {
         return;
     }
     m_frameMs = ms;
-    m_timer.setInterval(ms);
-    if (m_dirty && !m_timer.isActive())
-        m_timer.start();
+    if (m_refreshQueued && framePacingAttached()) {
+        m_publicationWake.stop();
+        requestWindowUpdate();
+    }
     emit frameMsChanged();
 }
 

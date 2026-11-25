@@ -375,48 +375,38 @@ int run_system_flow(int argc, char* argv[]) {
               "error state cannot advance to unexpected script end");
     }
 
-    qDebug() << "\n4) 帧节拍闸门：限时计时器等「舞台变更呈现完毕」才启动";
+    qDebug() << "\n4) Timed input starts at suspension";
     {
-        ProcessState pacingState;
-        EraParseTable pacingTable(&pacingState);
-        SystemStateMachine pacingMachine(&pacingState, &pacingTable);
+        ProcessState timedState;
+        EraParseTable timedTable(&timedState);
+        SystemStateMachine timedMachine(&timedState, &timedTable);
+        ConsoleBackend console;
         struct Pending { int ms; std::function<void()> cb; };
         QList<Pending> pending;
-        pacingMachine.setTimer([&pending](int ms, std::function<void()> cb) {
+        QStringList committed;
+        timedMachine.setTimer([&pending](int ms, std::function<void()> cb) {
             pending.append(Pending{ms, std::move(cb)});
         });
+        QObject::connect(&timedMachine, &SystemStateMachine::timedInputCommitted, &console,
+                         [&committed](const QString& text) { committed.append(text); });
 
-        // 无视图（CLI/CTest）：保持老行为，立刻计时
-        pacingMachine.waitTimedInput(250, 99);
-        check(pending.size() == 1 && pending.first().ms == 250,
-              "无视图时限时计时器立即启动");
-        pending.clear();
+        timedMachine.waitTimedInput(250, 99);
+        check(pending.size() == 1 && pending.first().ms == 250 && timedMachine.hasTimedWait(),
+              "timeout is scheduled immediately at the requested duration");
+        timedMachine.waitTimedInput(300, 42);
+        check(pending.size() == 2 && pending.last().ms == 300,
+              "a replacement wait immediately schedules its own timeout");
+        pending.first().cb();
+        check(timedState.getExecState() == ExecState::WaitInput && committed.isEmpty(),
+              "a replaced wait cannot commit stale input");
+        pending.last().cb();
+        check(committed == QStringList{QStringLiteral("42")} && !timedMachine.hasTimedWait(),
+              "the current timeout commits without any presentation event");
 
-        // 有视图：语句处不启动，等舞台呈现完毕才启动
-        pacingMachine.setFramePacingProbe([]() { return true; });
-        pacingMachine.waitTimedInput(250, 99);
-        check(pending.isEmpty(), "有视图时不在语句处启动计时器");
-        pacingMachine.onFramePresented();
-        check(pending.size() == 1 && pending.first().ms == 250,
-              "舞台呈现完毕后才启动，且用完整超时时长");
-        pending.clear();
-
-        // 输入先到时，帧确认不能再启动已经被消费的旧等待。
-        pacingMachine.waitTimedInput(250, 99);
-        check(pending.isEmpty(), "输入先到前计时器仍未启动");
-        pacingMachine.resume(7);
-        pacingMachine.onFramePresented();
-        check(pending.isEmpty(), "输入先到后不会启动幽灵计时器");
-
-        pacingMachine.onFramePresented();
-        check(pending.isEmpty(), "重复的呈现回报不会重复启动");
-
-        // 新一轮等待覆盖尚未启动的旧计时器（旧的世代已过期，不再有意义）
-        pacingMachine.waitTimedInput(250, 99);
-        pacingMachine.waitTimedInput(300, 99);
-        pacingMachine.onFramePresented();
-        check(pending.size() == 1 && pending.first().ms == 300,
-              "新一轮等待覆盖未启动的旧计时器");
+        timedMachine.waitTimedInput(10, 81);
+        timedMachine.cancelTimedWait();
+        pending.last().cb();
+        check(committed.size() == 1, "explicit cancellation invalidates an already scheduled timeout");
     }
 
     // C# saveCurrentState/loadPrevState: menu scripts use a separate stack,

@@ -308,10 +308,13 @@ TestCase {
     }
 
     function test_timedRedrawKeepsInputGeometryAndFocus() {
+        win.requestActivate();
+        tryCompare(win, "active", true);
         consoleFixture.request(backend, "TINPUTS");
         const field = findChild(inputBar, "consoleInputField");
         tryCompare(field, "visible", true);
         field.forceActiveFocus();
+        tryCompare(field, "activeFocus", true);
         const height = view.cellHeight;
         for (let i = 0; i < 20; ++i) {
             consoleFixture.finishInput(backend);
@@ -322,8 +325,11 @@ TestCase {
             compare(field.visible, true);
             compare(view.cellHeight, height);
             verify(field.activeFocus);
-            wait(1);
-            compare(view.rowCount, 1);
+            tryCompare(view, "rowCount", 1);
+            tryVerify(function() {
+                const block = view.blockAt(0, 0);
+                return block !== null && block.blockData.text === "RESET: " + i;
+            });
         }
         // A subsequent input request must not steal focus from another control.
         host.forceActiveFocus();
@@ -2842,28 +2848,38 @@ TestCase {
         backend.inputSubmittedString.disconnect(done);
     }
 
-    // C# MainWindow.richTextBox1_TextChanged：ONEINPUT 系等待时，收到第一个
-    // 字符就提交（不需要回车）—— eraTetris 的标题 / 游戏结束都是 ONEINPUT。
-    // 帧节拍闸门：视图收到 presentationRequested 后必须处理完这一帧并回报
-    // notifyFramePresented()（否则 C++ 只能等 50ms 兜底，等于把计时器推迟到
-    // 画面之外）。窗口取 30ms —— 小于兜底的 50ms，所以只有 QML 自己回报
-    // 才可能通过；handler 里任何 JS 错误都会让这次回报丢失。
     function test_inputFrameIsReportedBackToBackend() {
-        const spy = Qt.createQmlObject('import QtTest 1.0; SignalSpy {}', tc);
-        spy.target = backend;
-        spy.signalName = "framePresented";
-        compare(backend.framePacingAttached, true, "视图挂上后闸门置真");
-        // 必须走舞台分支（eraTetris 就是舞台模式）：只有这时 handler 才会
-        // 走到「摆好这一帧」的那段代码。
+        const presented = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+        presented.target = backend;
+        presented.signalName = "framePresented";
+        const requested = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+        requested.target = backend;
+        requested.signalName = "presentationRequested";
+        const rows = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+        rows.target = backend.documentModel;
+        rows.signalName = "rowsInserted";
+        compare(backend.framePacingAttached, true);
         backend.stageMode = true;
+        backend.clearAll();
+        backend.flush();
+        rows.clear();
+        const before = backend.documentModel.rowCount();
         backend.printButton("[←]", 4);
         backend.newline();
-        backend.flush(); view.syncView();
-        compare(view.showingStage, true, "舞台模式生效");
+        backend.print("second");
+        backend.newline();
         consoleFixture.request(backend, "TONEINPUT");
-        spy.wait(30);
-        compare(spy.count, 1, "QML 必须回报这一帧已呈现");
-        spy.destroy();
+        compare(backend.documentModel.rowCount(), before);
+        compare(requested.count, 0);
+        tryCompare(requested, "count", 1);
+        tryCompare(presented, "count", 1);
+        compare(backend.documentModel.rowCount(), before + 2);
+        compare(rows.count, 1);
+        backend.notifyFramePresented();
+        compare(presented.count, 1, "duplicate acknowledgements do not release another request");
+        presented.destroy();
+        requested.destroy();
+        rows.destroy();
     }
 
     function test_oneInputSubmitsOnFirstCharacter() {

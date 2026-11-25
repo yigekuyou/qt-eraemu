@@ -706,36 +706,15 @@ void SystemStateMachine::waitAnyKey() {
     m_state->setExecState(ExecState::WaitInput);
 }
 
-// C4: private UI/Game/EmueraConsole.cs:643-649 WaitInput assigns inputReq,
-// then presetTimer (:789-791) sets need_settimer; :1869-1872 starts setTimer
-// only after refresh. Two trees agree (original GameView/EmueraConsole.cs:479-486).
-// 限时等待统一入口：等「舞台变更呈现完毕」再启动计时器（C# need_settimer）。
-// runner 在挂起后发布输入请求；QML 对 presentationRequested 的应答
-// 走 Qt.callLater（事件循环之后），因此这里设置的等待先于应答被记下。
 void SystemStateMachine::armTimedWait(int ms, std::function<void()> callback) {
     if (!m_timer) return;
     m_hasTimedWait = true;
-    // A new wait supersedes any frame-gated wait that has not started yet.
-    m_pendingTimedWait = PendingTimedWait{};
-    if (m_framePacingProbe && m_framePacingProbe()) {
-        m_pendingTimedWait = PendingTimedWait{true, ms, std::move(callback)};
-        return;
-    }
     m_timer(ms, std::move(callback));
 }
 
 void SystemStateMachine::cancelTimedWait() {
     m_hasTimedWait = false;
     ++m_waitGeneration;
-    m_pendingTimedWait = PendingTimedWait{};
-}
-
-void SystemStateMachine::onFramePresented() {
-    if (!m_pendingTimedWait.armed) return;
-    PendingTimedWait pending = std::move(m_pendingTimedWait);
-    m_pendingTimedWait = PendingTimedWait{};
-    if (!m_timer || !pending.callback) return;
-    m_timer(pending.ms, std::move(pending.callback));   // 这一刻起才真正倒计时
 }
 
 void SystemStateMachine::waitTimedInput(int timeoutMs, qint64 defaultValue, bool /*oneInput*/,

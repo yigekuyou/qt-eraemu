@@ -50,28 +50,22 @@ FocusScope {
     focus: true
     readonly property bool isMobile: Qt.platform.os === "android" || Qt.platform.os === "ios"
 
-    // ConsoleBackend 按游戏配置的 FPS 合并变更，未设置时默认 60 FPS。
-    // Qt Quick 自己负责合成和屏幕刷新。
-
-    // ---- 帧节拍闸门（C# EmueraConsole.need_settimer）----
-    // C++ 的限时输入不在语句处启动计时器：先请视图处理完这一帧（建委托、定位），
-    // 视图回报 notifyFramePresented() 后才开始倒计时。视图挂上即置真，
-    // 销毁时摘掉（此后 C++ 退回「立即计时」，不会因为没人应答而卡死）。
+    // The Quick window sets the publication cadence. The backend uses FPS as a cap.
+    readonly property Window pacingWindow: Window.window
     property ConsoleBackend pacingBackend: null
+    onPacingWindowChanged: if (pacingBackend) pacingBackend.presentationWindow = pacingWindow
     onBackendChanged: {
         presentationToken = null;
         if (pacingBackend)
-            pacingBackend.framePacingAttached = false;
+            pacingBackend.presentationWindow = null;
         pacingBackend = backend;
         if (pacingBackend)
-            pacingBackend.framePacingAttached = true;
+            pacingBackend.presentationWindow = pacingWindow;
         syncLayout();
     }
-    Component.onDestruction: if (pacingBackend) pacingBackend.framePacingAttached = false
+    Component.onDestruction: if (pacingBackend) pacingBackend.presentationWindow = null
 
-    // 输入等待这一帧：把新帧的委托同步建出来并摆好位置，再放行 C++ 的计时器。
-    // Qt.callLater：等模型的 rowsInserted/removeRows 通知在本轮事件循环处理完，
-    // 且晚于 C++ 在 emit 之后设置「等待中的计时器」。
+    // Process the input snapshot after its model notifications reach ListView.
     Connections {
         target: root.backend
         function onPresentationRequested(generation) {

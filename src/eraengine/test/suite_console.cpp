@@ -1837,61 +1837,21 @@ int run_console_backend(int argc, char* argv[]) {
 
     }
 
-    // ---- 帧呈现闸门（C# need_settimer：计时器等这一帧画完再启动）----
-    qDebug() << "\n帧呈现闸门";
+    // Headless clients publish explicit refreshes without a Quick window.
     {
         ConsoleBackend c;
-        int presented = 0;
-        int asked = 0;
-        quint64 firstGeneration = 0;
-        quint64 secondGeneration = 0;
-        QObject::connect(&c, &ConsoleBackend::framePresented, [&] { ++presented; });
-        QObject::connect(&c, &ConsoleBackend::presentationRequested,
-                         [&](quint64 generation) {
-            ++asked;
-            if (firstGeneration == 0) firstGeneration = generation;
-            else secondGeneration = generation;
-        });
-
-        c.notifyInputRequested(QStringLiteral("TINPUT"));
-        check(asked == 0, "没有 QML 视图时不请求呈现（CLI 立即计时）");
-
-        c.setFramePacingAttached(true);
+        c.setStageMode(true);
         c.print("first"); c.newline();
-        c.requestRefresh();
         c.print("second"); c.newline();
-        c.requestRefresh();
+        int requested = 0;
         int publications = 0;
+        QObject::connect(&c, &ConsoleBackend::presentationRequested, [&] { ++requested; });
         QObject::connect(c.documentModel(), &QAbstractItemModel::rowsInserted,
                          [&] { ++publications; });
         c.notifyInputRequested(QStringLiteral("TINPUT"));
-        check(c.documentModel()->rowCount() == 0, "脚本只修改源缓冲，前台文档等待事件队列");
-        check(asked == 0, "有视图时脚本通知不立即发布呈现请求");
-        QCoreApplication::sendPostedEvents(&c, QEvent::MetaCall);
         check(c.documentModel()->rowCount() == 2 && publications == 1,
-              "同一事件轮的刷新仅发布一次完整文档");
-        check(asked == 1 && firstGeneration != 0, "有视图时请求一次呈现并取得 token");
-        check(presented == 0, "视图还没回报就不放行");
-        c.notifyFramePresented(firstGeneration);
-        check(presented == 1, "视图回报后放行计时器");
-
-        // 旧 QML callLater 不能确认新一轮请求；同一请求的重复回报也只能生效一次。
-        c.notifyInputRequested(QStringLiteral("TINPUT"));
-        QCoreApplication::sendPostedEvents(&c, QEvent::MetaCall);
-        check(asked == 2 && secondGeneration != firstGeneration, "新请求使用新 token");
-        c.notifyFramePresented(firstGeneration);
-        check(presented == 1, "旧 token 不会提前放行新请求");
-        c.notifyFramePresented(secondGeneration);
-        check(presented == 2, "当前 token 放行新请求");
-        c.notifyFramePresented(secondGeneration);
-        check(presented == 2, "重复回报不会重复放行");
-
-        // 兜底：视图没能回报（销毁/未接线）时也必须放行，否则限时输入会卡死
-        c.notifyInputRequested(QStringLiteral("TINPUT"));
-        QEventLoop loop;
-        QTimer::singleShot(200, &loop, &QEventLoop::quit);
-        loop.exec();
-        check(presented == 3, "视图未回报时 50ms 兜底放行");
+              "headless input publishes one complete document");
+        check(requested == 0, "headless refresh needs no UI acknowledgement");
     }
 
     // ---- 9. SETBGIMAGE 族与 HTML_PRINT_ISLAND ----

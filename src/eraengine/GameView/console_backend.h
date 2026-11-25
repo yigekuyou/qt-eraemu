@@ -20,6 +20,8 @@
 
 #include <QObject>
 #include <QTimer>
+#include <QElapsedTimer>
+#include <QQuickWindow>
 #include <QColor>
 #include <QVariantMap>
 #include <QVariantList>
@@ -214,10 +216,9 @@ class ConsoleBackend : public QAbstractListModel {
     // C# InputRequest.OneInput（ONEINPUT/ONEINPUTS/TONEINPUT/TONEINPUTS）：
     // 单字符即时提交 —— 收到第一个字符就结束等待，不需要回车。
     Q_PROPERTY(bool oneInput READ oneInput NOTIFY waitingInputChanged)
-    // 帧节拍闸门：QML 控制台视图挂上后置真。限时输入的计时器据此改为
-    // 「舞台变更呈现完毕」后才启动（见 SystemStateMachine::setFramePacingProbe）。
-    Q_PROPERTY(bool framePacingAttached READ framePacingAttached
-               WRITE setFramePacingAttached NOTIFY framePacingAttachedChanged)
+    Q_PROPERTY(QQuickWindow* presentationWindow READ presentationWindow
+               WRITE setPresentationWindow NOTIFY framePacingAttachedChanged)
+    Q_PROPERTY(bool framePacingAttached READ framePacingAttached NOTIFY framePacingAttachedChanged)
     // 画面/状态版本号（帧抓取、限时输入交付检测用）。注意：**不是**按钮可点击
     // 世代的判据 —— C# 用 newButtonGeneration / lastButtonGeneration 两个计数器，
     // 点击只认 lastButtonGeneration；把它和画面版本混成一个会在「提交了非法值，
@@ -386,12 +387,10 @@ public:
     [[nodiscard]] bool anyKeyInput() const;
     [[nodiscard]] bool stringInput() const;
     [[nodiscard]] bool oneInput() const;
-    [[nodiscard]] bool framePacingAttached() const { return m_framePacingAttached; }
-    void setFramePacingAttached(bool attached);
-    // QML 控制台把「舞台变更处理完毕」回报到这里 -> 放行限时输入的计时器
-    // generation 为 0 表示兼容旧调用，确认当前待处理的呈现请求；QML
-    // 应答必须回传 presentationRequested 携带的 token，避免旧 callLater
-    // 提前释放新一轮限时输入的等待。
+    [[nodiscard]] bool framePacingAttached() const { return m_presentationWindow != nullptr; }
+    [[nodiscard]] QQuickWindow* presentationWindow() const { return m_presentationWindow; }
+    void setPresentationWindow(QQuickWindow* window);
+    // Acknowledge a UI presentation request. Timed waits run independently.
     Q_INVOKABLE void notifyFramePresented(quint64 generation = 0);
     // ---- 输入类型 ↔ 按钮类型的裁决（**唯一事实**）----------------------------
     // C# EmueraConsole.SelectedString（任意类型按钮都接受，整数按钮交
@@ -679,7 +678,7 @@ signals:
     // 输入等待的快照已发布：
     // QML 收到后把这一帧的委托建好再回报 notifyFramePresented()。
     void presentationRequested(quint64 generation);
-    // 舞台变更呈现完毕：限时输入的计时器到这一刻才开始倒计时
+    // The presenter finished processing a UI presentation request.
     void framePresented();
     void framePacingAttachedChanged();
     void renderingChanged();
@@ -726,6 +725,8 @@ private:
     void deleteTailLogicalLines(int n, bool compensateShortfall = false);
     void markDirty();                                  // 内容变化：等 flush 发布
     void scheduleFrame();
+    void requestWindowUpdate();
+    [[nodiscard]] bool needsFrame() const;
     void queueWaitInput(std::function<void()> deliver);
     void publishSpriteChanges();
     void submitSequenceInput(quint64 request);
@@ -900,13 +901,15 @@ private:
     double m_pointerFirstRow = 0;
     bool m_pointerViewportAttached = false;
 
-    QTimer m_timer;
+    QTimer m_publicationWake; // Throttles update requests. Only the window publishes frames.
+    QElapsedTimer m_lastPublication;
     QTimer m_animeTimer;
-    bool m_framePacingAttached = false;
+    QQuickWindow* m_presentationWindow = nullptr;
+    QMetaObject::Connection m_frameConnection;
+    QMetaObject::Connection m_windowDestroyedConnection;
     bool m_refreshQueued = false;
     bool m_forceRefresh = false;
-    // 呈现应答的兜底：QML 因任何原因没回报（视图销毁/未接线）时，限时输入的
-    // 计时器不能永远不启动 —— 超时后自行放行一次。
+    // Release the UI acknowledgement if the window cannot present.
     QTimer m_presentationFallback;
     quint64 m_presentationGeneration = 0;
     bool m_presentationPending = false;

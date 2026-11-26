@@ -329,9 +329,26 @@ void ConsoleBackend::adoptTimers() {
 
 ConsoleBackend::Publication ConsoleBackend::preparePublication() {
     const auto version = ++m_rangeVersion;
+    m_publishedMarks.push_back({version, m_buffer.count(), m_imageLayerTrimmedRows, m_documentEpoch});
+    while (m_publishedMarks.size() > 64)
+        m_publishedMarks.pop_front();
     const auto acknowledged = m_rangeAck->load(std::memory_order_acquire);
     while (!m_changedRanges.empty() && m_changedRanges.front().version <= acknowledged)
         m_changedRanges.pop_front();
+    // Buffer count the GUI reached with the last acknowledged publication.
+    // The document snapshot can be suppressed (REDRAW 0) while the buffer
+    // still advances; in that case no changed range is recorded and `first`
+    // may land on the stale snapshot's tail row, one row past the consumer.
+    while (m_publishedMarks.size() > 1 && m_publishedMarks.front().version < acknowledged)
+        m_publishedMarks.pop_front();
+    int acknowledgedRows = 0;
+    if (!m_publishedMarks.empty() && m_publishedMarks.front().version == acknowledged
+        && m_publishedMarks.front().epoch == m_documentEpoch) {
+        const qint64 trimSinceAck = m_imageLayerTrimmedRows - m_publishedMarks.front().trimmedRows;
+        acknowledgedRows = int(qBound<qint64>(qint64(0),
+                                              m_publishedMarks.front().bufferCount - trimSinceAck,
+                                              qint64(std::numeric_limits<int>::max())));
+    }
     const int total = m_documentSnapshot.rowCount();
     quint64 firstSerial = m_buffer.issuedSerial() + 1;
     for (const auto& change : m_changedRanges)
@@ -341,6 +358,9 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
         [](const ConsoleDisplayLine& line, quint64 serial) { return line.serial < serial; });
     int first = qMin(total, static_cast<int>(boundary - lines.cbegin()));
     first = qBound(0, first, total);
+    // Never start past the row count the consumer acknowledged: the tail is
+    // cumulative, so re-sending an overlap is safe while skipping a row is not.
+    first = qMin(first, acknowledgedRows);
     auto rows = m_documentSnapshot.rowsFrom(first);
     const int firstBuffer = qMin(first, m_buffer.count());
     auto bufferTail = m_buffer.lines().mid(firstBuffer);
@@ -372,6 +392,8 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
         m_style = m_style,
         m_align = m_align,
         m_documentEpoch = m_documentEpoch,
+        dirtyFrom = m_documentDirtyFrom,
+        rangeCount = m_changedRanges.size(),
         m_tailRevision = m_tailRevision,
         m_pendingOpen = m_pendingOpen,
         m_lineTextBackground = m_lineTextBackground,
@@ -483,6 +505,21 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
         // A cumulative delta may have been prepared before an earlier one was
         // acknowledged. Reapplying its small overlap is safe; historical rows
         // outside this interval are neither transmitted nor compared.
+        if (firstBuffer > target.m_buffer.count()) {
+            qWarning() << "[publication] desync"
+                       << "firstBuffer" << firstBuffer
+                       << "targetRows" << target.m_buffer.count()
+                       << "bufferCount" << bufferCount
+                       << "total" << total
+                       << "trimmed" << trimmed
+                       << "autoRedraw" << m_autoRedraw
+                       << "dirtyFrom" << dirtyFrom
+                       << "ranges" << rangeCount
+                       << "producerVersion" << version
+                       << "appliedVersion" << target.m_appliedRangeVersion
+                       << "epoch" << m_documentEpoch << target.m_documentEpoch;
+            return;
+        }
         Q_ASSERT(firstBuffer <= target.m_buffer.count());
         target.m_buffer.applyPublishedTail(firstBuffer, bufferCount, bufferTail, capacity, logical, issuedSerial);
         auto image = target.m_publishedImages.lowerBound(first);

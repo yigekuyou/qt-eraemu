@@ -17,6 +17,27 @@
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     (void)GraphicsStore::instance(); // QObject singleton is created before threads.
+
+    // REDRAW 0 suppresses the document snapshot, but a flush still publishes.
+    // The pending tail row (snapshot = buffer + 1) must not shift the published
+    // base past the consumer's buffer when the next line commits.
+    int directErrors = 0;
+    {
+        ConsoleBackend producer;
+        ConsoleBackend consumer;
+        consumer.setPublicationConsumer(true);
+        producer.setMaxLog(5000);
+        producer.setPublicationSink([&](ConsoleBackend::Publication batch) { batch(consumer); });
+        producer.print(QStringLiteral("a"));
+        producer.flush();
+        producer.setRedraw(0);
+        producer.print(QStringLiteral("b"));
+        producer.newline();
+        producer.flush();
+        if (consumer.lineCount() != 1 || consumer.lineText(0) != QStringLiteral("ab"))
+            ++directErrors;
+    }
+
     PublicationMailbox<ConsoleBackend::Publication> output;
     std::mutex inputMutex;
     std::condition_variable inputReady;
@@ -72,8 +93,9 @@ int main(int argc, char** argv) {
     }
     output.close();
     actor.join();
-    const bool ok = errors.load() == 0 && gotFinal && next == rounds && output.peak() <= 2;
-    std::printf("publication/input rounds=%d final=%d errors=%d queuePeak=%zu result=%s\n",
-                next, gotFinal, errors.load(), output.peak(), ok ? "PASS" : "FAIL");
+    const bool ok = directErrors == 0 && errors.load() == 0 && gotFinal && next == rounds
+                    && output.peak() <= 2;
+    std::printf("publication/input rounds=%d final=%d errors=%d direct=%d queuePeak=%zu result=%s\n",
+                next, gotFinal, errors.load(), directErrors, output.peak(), ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;
 }

@@ -1017,6 +1017,17 @@ private:
     // bounded journal retains dirty ranges until a GUI has consumed them.
     std::shared_ptr<std::atomic<quint64>> m_rangeAck = std::make_shared<std::atomic<quint64>>(0);
     std::deque<ChangedRange> m_changedRanges;
+    // A publication is a cumulative buffer delta, so the next base must not
+    // pass the buffer count of the frame the GUI last acknowledged. Range
+    // journaling can be suppressed with the document snapshot (REDRAW 0);
+    // these marks keep that invariant even when no range was recorded.
+    struct PublishedMark {
+        quint64 version;
+        int bufferCount;
+        qint64 trimmedRows;
+        quint64 epoch;
+    };
+    std::deque<PublishedMark> m_publishedMarks;
     quint64 m_rangeVersion = 0;
     quint64 m_appliedRangeVersion = 0;
     quint64 m_publishedRangeRows = 0;

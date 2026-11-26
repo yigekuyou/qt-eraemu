@@ -18,11 +18,14 @@
 #include "ast_analysis.h"
 #include "era_parse_table.h"
 #include "execution_engine.h"
+#include "ast/expression_evaluator.h"
+#include "script_runner.h"
 #include "program_analysis.h"
 #include "variable_storage.h"
 
 #include <QtTest>
 #include <algorithm>
+#include <limits>
 
 namespace {
 
@@ -107,6 +110,9 @@ private slots:
     void dynamicCallGraph();
     void privateDefaultsAndDeadStores();
     void exclusiveForBounds();
+    void scopedEffectsAndLoopFacts();
+    void runtimeLoopGuards_data();
+    void runtimeLoopGuards();
     void stringVariableUses();
     void globalDefaultsInStorage();
     void directEntryAndConfiguredBounds();
@@ -427,6 +433,122 @@ void TestAstAnalysis::exclusiveForBounds() {
     QCOMPARE(after->value.min, qint64(4));
     QCOMPARE(after->value.max, qint64(4));
     QVERIFY(!indexAt(u"PRINTV CELLS:(I + 2)")); // the body can change the counter
+}
+
+void TestAstAnalysis::scopedEffectsAndLoopFacts() {
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("LIMITS.ERB");
+    QVERIFY(loadFixture(table, QStringLiteral("LIMITS.ERH"), {"#DIM SHARED_VALUE"}, true));
+    QVERIFY(loadFixture(table, script, {
+        "@MAIN", "CALL WORK", "CALL WRITE_SHARED", "RETURN",
+        "@WORK", "#DIM DYNAMIC PRIVATE_VALUE = 7",
+        "OTHER_GLOBAL = 12", "PRIVATE_VALUE += 1", "CALL WRITE_SHARED", "PRINTV PRIVATE_VALUE",
+        "FOR I, 8, -2, -3", "PRINTV I", "NEXT",
+        "REPEAT 5", "PRINTV COUNT", "REND",
+        "REPEAT OTHER_GLOBAL", "COUNT -= 1", "LOOP",
+        "WHILE 0", "PRINTV I", "WEND",
+        "DO", "PRINTV I", "LOOP 0", "RETURN",
+        "@WRITE_SHARED", "SHARED_VALUE = 91", "RETURN",
+        "@ESCAPING", "#DIM DYNAMIC ESCAPED_VALUE = 4",
+        "CALL WRITE_REF, ESCAPED_VALUE", "PRINTV ESCAPED_VALUE", "RETURN",
+        "@WRITE_REF(REF_VALUE)", "#DIM REF REF_VALUE", "REF_VALUE:0 = 15", "RETURN",
+    }));
+    table.markLoadComplete();
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+    const auto& worker = facts->functions.at(functionIndex(*facts, findLine(table, script, u"@WORK")));
+    QVERIFY(!worker.globalReads.contains(QStringLiteral("PRIVATE_VALUE")));
+    QVERIFY(!worker.globalWrites.contains(QStringLiteral("PRIVATE_VALUE")));
+    QVERIFY(worker.globalWrites.contains(QStringLiteral("OTHER_GLOBAL")));
+    QVERIFY(worker.globalWrites.contains(QStringLiteral("COUNT")));
+    QVERIFY(!worker.globalWrites.contains(QStringLiteral("SHARED_VALUE")));
+    QVERIFY(!worker.unknownVariableEffects);
+    const auto* local = findVariable(*facts, u"PRIVATE_VALUE");
+    QVERIFY(local && local->pureLocal);
+    const auto* read = findLineFact(facts->values, findLine(table, script, u"PRINTV PRIVATE_VALUE"), u"PRIVATE_VALUE");
+    QVERIFY(read);
+    QCOMPARE(read->value.min, qint64(8));
+    QCOMPARE(read->value.max, qint64(8));
+    const auto* escaped = findVariable(*facts, u"ESCAPED_VALUE");
+    QVERIFY(escaped && !escaped->pureLocal);
+    QVERIFY(!findLineFact(facts->values, findLine(table, script, u"PRINTV ESCAPED_VALUE"), u"ESCAPED_VALUE"));
+    const auto& main = facts->functions.at(functionIndex(*facts, findLine(table, script, u"@MAIN")));
+    QVERIFY(!main.globalWrites.contains(QStringLiteral("SHARED_VALUE")));
+    QVERIFY(main.mayWriteGlobals);
+
+    const auto loop = [&](QStringView text) { return facts->loops.value(script).value(findLine(table, script, text).line); };
+    QCOMPARE(loop(u"FOR I, 8, -2, -3").maxIterations, std::optional<quint64>(4));
+    QCOMPARE(loop(u"REPEAT 5").maxIterations, std::optional<quint64>(5));
+    QVERIFY(!loop(u"REPEAT OTHER_GLOBAL").stableCounter);
+    QVERIFY(!loop(u"REPEAT OTHER_GLOBAL").maxIterations);
+    QCOMPARE(loop(u"WHILE 0").maxIterations, std::optional<quint64>(0));
+    QCOMPARE(loop(u"DO").maxIterations, std::optional<quint64>(1));
+    QCOMPARE(astanalysis::countedIterations(std::numeric_limits<qint64>::min(),
+                                          std::numeric_limits<qint64>::max(), 1),
+             std::numeric_limits<quint64>::max());
+    QCOMPARE(astanalysis::countedIterations(std::numeric_limits<qint64>::max(),
+                                          std::numeric_limits<qint64>::min(),
+                                          std::numeric_limits<qint64>::min()), quint64(2));
+}
+
+void TestAstAnalysis::runtimeLoopGuards_data() {
+    QTest::addColumn<QStringList>("body");
+    QTest::addColumn<qint64>("visits");
+    QTest::addColumn<bool>("limited");
+    QTest::addColumn<int>("diagnosticLine");
+    QTest::newRow("proven FOR") << QStringList{"FOR I, 0, 5", "VISITS += 1", "NEXT"} << qint64(5) << false << -1;
+    QTest::newRow("runtime FOR exact limit") << QStringList{"FOR I, 0, LIMIT_VALUE", "VISITS += 1", "NEXT"} << qint64(3) << false << -1;
+    QTest::newRow("FOR counter reassignment") << QStringList{"FOR I, 0, 2", "VISITS += 1", "I = 0", "NEXT"} << qint64(3) << true << 0;
+    QTest::newRow("REPEAT counter reassignment") << QStringList{"REPEAT 2", "VISITS += 1", "COUNT = 0", "REND"} << qint64(3) << true << 0;
+    QTest::newRow("WHILE with CONTINUE") << QStringList{"WHILE 1", "VISITS += 1", "CONTINUE", "WEND"} << qint64(3) << true << 0;
+    QTest::newRow("DO with BREAK") << QStringList{"DO", "VISITS += 1", "SIF VISITS == 3", "BREAK", "LOOP 1"} << qint64(3) << false << -1;
+    QTest::newRow("infinite DO") << QStringList{"DO", "VISITS += 1", "LOOP 1"} << qint64(3) << true << 0;
+    QTest::newRow("side-effectful FOR bound") << QStringList{"FOR I, 0, LIMIT_METHOD()", "VISITS += 1", "NEXT"} << qint64(3) << false << -1;
+    QTest::newRow("backward GOTO") << QStringList{"$AGAIN", "VISITS += 1", "GOTO AGAIN"} << qint64(4) << true << 2;
+    QTest::newRow("RESTART") << QStringList{"VISITS += 1", "RESTART"} << qint64(4) << true << 1;
+}
+
+void TestAstAnalysis::runtimeLoopGuards() {
+    QFETCH(QStringList, body);
+    QFETCH(qint64, visits);
+    QFETCH(bool, limited);
+    QFETCH(int, diagnosticLine);
+    VariableStorage storage;
+    ProcessState state;
+    EraParseTable table(&state);
+    ExecutionEngine engine(&storage, nullptr);
+    ExpressionEvaluator evaluator;
+    ScriptRunner runner(&table, &engine, &state, &storage);
+    engine.setParseTable(&table);
+    engine.setExpressionEvaluator(&evaluator);
+    runner.setExpressionEvaluator(&evaluator);
+    runner.setLoopIterationLimit(3);
+    runner.setStepLimit(100);
+    table.setExpressionEvaluator(&evaluator);
+    table.setVariableStorage(&storage);
+    const QString script = QStringLiteral("RUNTIME.ERB");
+    QVERIFY(loadFixture(table, QStringLiteral("RUNTIME.ERH"), {"#DIM VISITS", "#DIM LIMIT_VALUE", "#DIM BOUND_CALLS"}, true));
+    QVERIFY(loadFixture(table, script, QStringList{"@MAIN"} + body
+        + QStringList{"QUIT", "@LIMIT_METHOD", "#FUNCTION", "BOUND_CALLS += 1", "RETURNF LIMIT_VALUE"}));
+    table.markLoadComplete();
+    storage.setGlobalInt1D(QStringLiteral("LIMIT_VALUE"), 0, 3, eravar::kGlobalScope);
+    table.setEntryPoint(QStringLiteral("MAIN"));
+    state.setExecState(ExecState::Continue);
+    QList<ScriptDiagnostic> diagnostics;
+    connect(&runner, &ScriptRunner::diagnosticReported, this,
+            [&](const ScriptDiagnostic& diagnostic) { diagnostics.append(diagnostic); });
+    ExecState result = ExecState::Continue;
+    for (int i = 0; i < 100 && result == ExecState::Continue; ++i) result = runner.runSlice(1, 25);
+    QCOMPARE(result, limited ? ExecState::Error : ExecState::Halt);
+    QCOMPARE(storage.getGlobalInt1D(QStringLiteral("BOUND_CALLS"), 0, eravar::kGlobalScope),
+             body.first().contains(u"LIMIT_METHOD()") ? qint64(1) : qint64(0));
+    QCOMPARE(storage.getGlobalInt1D(QStringLiteral("VISITS"), 0, eravar::kGlobalScope), visits);
+    QCOMPARE(diagnostics.size(), limited ? 1 : 0);
+    if (limited) {
+        QVERIFY(diagnostics.first().message.contains(QStringLiteral("迭代上限")));
+        const auto opener = findLine(table, script, body.at(diagnosticLine));
+        QCOMPARE(diagnostics.first().position, table.script(script)->lines.at(opener.line).position.toString());
+    }
 }
 
 void TestAstAnalysis::stringVariableUses() {

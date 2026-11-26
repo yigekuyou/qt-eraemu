@@ -20,6 +20,7 @@
 
 #include "ast_analysis.h"
 #include "ast/index_bounds.h"
+#include <QSet>
 
 namespace astanalysis {
 
@@ -45,6 +46,10 @@ struct FunctionFacts {
     bool normalCallFrame = false;
     bool dynamicCall = false; // adds ProgramFacts::callableTargets
     bool dynamicMethodCall = false; // adds ProgramFacts::methodTargets
+    QSet<QString> globalReads;
+    QSet<QString> globalWrites;
+    bool unknownVariableEffects = false; // calls, aliases or unmodeled instructions
+    bool mayWriteGlobals = false; // includes effects through callees
 };
 
 struct VariableFacts {
@@ -85,6 +90,20 @@ struct IndexFact {
     indexbounds::IntervalBounds bounds = indexbounds::IntervalBounds::Unknown;
 };
 
+struct LoopFact {
+    std::optional<quint64> maxIterations; // upper bound on body entries per activation
+    bool stableCounter = false; // concrete FOR/REPEAT operands bound the trip count
+};
+
+// Unsigned subtraction spans the entire signed 64-bit domain without overflow.
+inline quint64 countedIterations(qint64 start, qint64 end, qint64 step) {
+    if (step > 0 && start < end)
+        return 1 + (quint64(end) - quint64(start) - 1) / quint64(step);
+    if (step < 0 && start > end)
+        return 1 + (quint64(start) - quint64(end) - 1) / (quint64(0) - quint64(step));
+    return 0;
+}
+
 struct ProgramFacts {
     QList<FunctionFacts> functions;
     QList<int> callableTargets; // shared domain for unknown label calls
@@ -95,6 +114,7 @@ struct ProgramFacts {
     QList<ValueFact> values;
     QList<StringVariableFact> stringVariables;
     QList<IndexFact> indices;
+    QHash<QString, QHash<int, LoopFact>> loops; // script -> logical opener line
 };
 
 // Read-only pass on bound, validated ASTs. Results contain no AST references.
@@ -119,7 +139,7 @@ void buildFlow(const ScriptData&, SegmentFlow&);
 // Scan each distinct expression root in the line (some representations share pointers).
 void forEachExpression(const LogicalLine&, const std::function<void(const ExpressionNode&)>&);
 void analyzeVariables(const Input&, const QString& script, const ScriptData&, SegmentFlow&,
-                      bool normalCallFrame, ProgramFacts&);
+                      FunctionFacts*, QHash<const UserFunctionDecl*, bool>& frameSafe, ProgramFacts&);
 
 } // namespace detail
 } // namespace astanalysis

@@ -24,6 +24,7 @@
 #include "era_parse_table.h"
 #include "jump_markings.h"   // 标记区读侧（跳转表查表，输入只有 ScriptData*）
 #include "position_state.h"
+#include "program_analysis.h"
 #include "execution_engine.h"
 #include "variable_storage.h"
 #include "system_state_machine.h"
@@ -256,6 +257,7 @@ void ScriptRunner::onContinueExecution() {
     }
     m_running = true;
     m_steps = 0;
+    m_backwardJumps.clear();
     while (m_state->isRunning()) {
         if (!stepOnce()) {
             break;   // 挂起 / 结束 / 错误
@@ -281,7 +283,10 @@ ExecState ScriptRunner::runSlice(int instructionBudget, int timeBudgetMs) {
     if (m_running || !m_state->isRunning()) return m_state->getExecState();
     m_running = true;
     m_printed = false;
-    if (!m_continuingSlice) m_steps = 0;
+    if (!m_continuingSlice) {
+        m_steps = 0;
+        m_backwardJumps.clear();
+    }
     // 非正预算表示本周期不执行任何指令；调用方可在下一次调度时提供预算。
     if (instructionBudget <= 0 || timeBudgetMs <= 0) {
         m_continuingSlice = true;
@@ -364,6 +369,7 @@ QVariant ScriptRunner::runDiagnostic(const std::function<QVariant()>& probe, QSt
     QScopedValueRollback<QList<ScriptDiagnostic>*> reportedDiagnostics(m_probeDiagnostics, reported);
     QScopedValueRollback<bool> running(m_running, true);
     QScopedValueRollback<qint64> steps(m_steps, 0);
+    QScopedValueRollback jumps(m_backwardJumps, decltype(m_backwardJumps){});
     QScopedValueRollback<qint64> limit(m_stepLimit, 100000);
     QScopedValueRollback<eravar::ScopeId> lastScope(m_lastScopeId);
     QScopedValueRollback<eravar::ScopeId> scope(m_currentScopeId, m_table->executionScopeId());
@@ -507,6 +513,7 @@ void ScriptRunner::clearForReload() {
     m_waitDefault = {};
     m_lastReturnValue = {};
     m_steps = 0;
+    m_backwardJumps.clear();
     m_running = false;
     m_continuingSlice = false;
 }
@@ -819,18 +826,53 @@ ScriptRunner::LoopFrame* ScriptRunner::topLoop(LoopFrame::Kind kind) {
     if (m_loops.isEmpty()) return nullptr;
     if (m_loops.last().depth != m_table->depth()
         || m_loops.last().script != m_table->currentScript()) return nullptr;
-    if (m_loops.last().kind == kind) {
-        LoopFrame& f = m_loops.last();
-        // 每次「回到循环头」时计数：超过阈值只告警一次，报出循环位置与状态。
-        if (++f.iterations == kLoopIterationWarn && !f.warned) {
-            f.warned = true;
-            qWarning() << QCoreApplication::translate("ExecutionWarnings", "[exec] 循环迭代异常偏多:") << f.script << QCoreApplication::translate("ExecutionWarnings", "行") << f.startLine
-                       << QCoreApplication::translate("ExecutionWarnings", "种类") << static_cast<int>(f.kind) << QCoreApplication::translate("ExecutionWarnings", "变量") << f.varName
-                       << QCoreApplication::translate("ExecutionWarnings", "当前值") << f.value << QCoreApplication::translate("ExecutionWarnings", "终值") << f.end << QCoreApplication::translate("ExecutionWarnings", "已迭代") << f.iterations;
-        }
-        return &f;
+    return m_loops.last().kind == kind ? &m_loops.last() : nullptr;
+}
+
+void ScriptRunner::analyzeLoopEntry(LoopFrame& frame) const {
+    frame.limit = m_loopIterationLimit;
+    const auto* facts = m_table->astAnalysisResults().find<astanalysis::ProgramFacts>();
+    if (!facts) return;
+    const auto script = facts->loops.constFind(frame.script);
+    if (script == facts->loops.cend()) return;
+    const auto loop = script->constFind(frame.startLine);
+    if (loop == script->cend()) return;
+    if (loop->stableCounter) {
+        // The opener already evaluated these operands exactly once in normal script order.
+        const auto tripCount = astanalysis::countedIterations(frame.value, frame.end, frame.step);
+        frame.limit = loop->maxIterations && tripCount <= *loop->maxIterations
+            ? tripCount : std::min(frame.limit, tripCount);
+    } else if (loop->maxIterations && frame.kind != LoopFrame::Kind::While) {
+        frame.limit = *loop->maxIterations;
     }
-    return nullptr;
+}
+
+bool ScriptRunner::enterLoopBody(LoopFrame& frame) {
+    if (frame.iterations < frame.limit) {
+        ++frame.iterations;
+        return true;
+    }
+    const auto* data = m_table->script(frame.script);
+    const auto* opener = data && frame.startLine >= 0 && frame.startLine < data->lines.size()
+        ? &data->lines.at(frame.startLine) : nullptr;
+    m_state->setErrorState();
+    reportError(QStringLiteral("循环超过迭代上限（%1 次）").arg(frame.limit), opener);
+    return false;
+}
+
+bool ScriptRunner::allowJump(const LogicalLine& source, int target) {
+    const int current = m_table->currentLine();
+    if (target > current) return true;
+    // Backward GOTO/RESTART can bypass every structured loop latch. Bound
+    // each jump site across slices, resetting when the script genuinely yields.
+    auto& visits = m_backwardJumps[{m_table->currentScript(), current}];
+    if (visits < m_loopIterationLimit) {
+        ++visits;
+        return true;
+    }
+    m_state->setErrorState();
+    reportError(QStringLiteral("向后跳转超过迭代上限（%1 次）").arg(m_loopIterationLimit), &source);
+    return false;
 }
 
 int ScriptRunner::labelLine(const QString& label) const {
@@ -1087,6 +1129,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             return ExecState::Error;
         }
         qCDebug(eraTrace) << "[exec] RESTART" << fn << "->" << labelLine + 1;
+        if (!allowJump(line, labelLine + 1)) return ExecState::Error;
         gotoLine(labelLine + 1);       // 跳过标签行，从函数体第一行重新开始
         return ExecState::Continue;
     }
@@ -1103,7 +1146,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     case RunnerInstruction::REPEAT: {
         qint64 count = 0;
         writeLoopCounter(QStringLiteral("COUNT"), 0);
-        evalInt(line.condition, line.raw, count);
+        if (!evalInt(line.condition, line.raw, count)) return ExecState::Error;
         const int endLine = jumpmark::loopEndTarget(sd, pc);
         if (count <= 0) {
             gotoLine(endLine >= 0 ? endLine + 1 : pc + 1);
@@ -1113,11 +1156,12 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         f.kind = LoopFrame::Kind::Repeat;
         f.depth = m_table->depth();
         f.script = script;
-        f.varName = QStringLiteral("COUNT");
         f.counter.ast = QSharedPointer<VariableNode>::create(QStringLiteral("COUNT"));
         f.end = count;
         f.startLine = pc;
         f.endLine = endLine;
+        analyzeLoopEntry(f);
+        if (!enterLoopBody(f)) return ExecState::Error;
         m_loops.append(f);
         advance();
         return ExecState::Continue;
@@ -1129,6 +1173,8 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         f.script = script;
         f.startLine = pc;
         f.endLine = jumpmark::loopEndTarget(sd, pc);
+        analyzeLoopEntry(f);
+        if (!enterLoopBody(f)) return ExecState::Error;
         m_loops.append(f);
         advance();
         return ExecState::Continue;
@@ -1137,11 +1183,13 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     case RunnerInstruction::REND: {
         if (const auto* loop = topLoop(LoopFrame::Kind::Do);
             line.runnerInstruction == RunnerInstruction::LOOP && loop) {
-            const LoopFrame frame = *loop;
+            const int startLine = loop->startLine;
             bool condition = false;
-            evalCondition(line, condition);
+            if (!evalCondition(line, condition)) return ExecState::Error;
             if (condition) {
-                gotoLine(frame.startLine + 1);
+                auto* frame = topLoop(LoopFrame::Kind::Do);
+                if (!frame || !enterLoopBody(*frame)) return ExecState::Error;
+                gotoLine(startLine + 1);
             } else {
                 m_loops.removeLast();
                 advance();
@@ -1153,6 +1201,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             f->value = std::bit_cast<qint64>(quint64(readIntVar("COUNT", 0)) + 1);
             writeLoopCounter("COUNT", f->value);
             if (f->value < f->end) {
+                if (!enterLoopBody(*f)) return ExecState::Error;
                 gotoLine(f->startLine + 1);   // 回到循环体开头
             } else {
                 m_loops.removeLast();
@@ -1169,8 +1218,10 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             // 由 WEND 回跳而来：重新判断，不重复压栈
             const int endLine = existing->endLine;
             bool cond = false;
-            evalCondition(line, cond);
+            if (!evalCondition(line, cond)) return ExecState::Error;
             if (cond) {
+                auto* frame = topLoop(LoopFrame::Kind::While);
+                if (!frame || !enterLoopBody(*frame)) return ExecState::Error;
                 advance();
             } else {
                 m_loops.removeLast();
@@ -1179,7 +1230,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             return ExecState::Continue;
         }
         bool cond = false;
-        evalCondition(line, cond);
+        if (!evalCondition(line, cond)) return ExecState::Error;
         if (cond) {
             LoopFrame f;
             f.kind = LoopFrame::Kind::While;
@@ -1187,6 +1238,8 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             f.script = script;
             f.startLine = pc;
             f.endLine = jumpmark::loopEndTarget(sd, pc);
+            analyzeLoopEntry(f);
+            if (!enterLoopBody(f)) return ExecState::Error;
             m_loops.append(f);
             advance();
         } else {
@@ -1224,17 +1277,18 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             f.startLine = pc;
             f.endLine = endLine;
             f.counter = *ops[0];
-            f.varName = static_cast<const VariableNode&>(*f.counter.ast).name();
-            evalInt(ops[1]->ast, ops[1]->raw, f.value);
+            if (!evalInt(ops[1]->ast, ops[1]->raw, f.value)) return ExecState::Error;
             writeLoopCounter(f.counter, f.value);
-            evalInt(ops[2]->ast, ops[2]->raw, f.end);
+            if (!evalInt(ops[2]->ast, ops[2]->raw, f.end)) return ExecState::Error;
             f.step = 1;
-            if (ops.size() >= 4) evalInt(ops[3]->ast, ops[3]->raw, f.step);
+            if (ops.size() >= 4 && !evalInt(ops[3]->ast, ops[3]->raw, f.step)) return ExecState::Error;
 
             const bool enters = (f.step > 0 && f.value < f.end) || (f.step < 0 && f.value > f.end);
             if (!enters) {
                 gotoLine(endLine >= 0 ? endLine + 1 : pc + 1);
             } else {
+                analyzeLoopEntry(f);
+                if (!enterLoopBody(f)) return ExecState::Error;
                 m_loops.append(f);
                 advance();
             }
@@ -1266,6 +1320,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             }
             const bool more = (f->step > 0 && f->value < f->end) || (f->step < 0 && f->value > f->end);
             if (more) {
+                if (!enterLoopBody(*f)) return ExecState::Error;
                 gotoLine(f->startLine + 1);
             } else {
                 m_loops.removeLast();
@@ -2755,6 +2810,7 @@ ExecState ScriptRunner::doTryListLine(const LogicalLine& line) {
         if (isGotoList) {
             const int labelPos = findGotoLabelInFunction(target);
             if (labelPos < 0) continue;             // 候选不存在 -> 下一个
+            if (!allowJump(line, labelPos)) return ExecState::Error;
             m_table->setPosition(script, labelPos, true);
             return ExecState::Continue;
         }
@@ -2790,6 +2846,7 @@ ExecState ScriptRunner::doGotoLine(const LogicalLine& line, const ScriptData* sc
             m_table->currentScript(), m_table->currentFunctionSegment(), label);
     }
     if (target >= 0) {
+        if (!allowJump(line, target)) return ExecState::Error;
         m_table->setPosition(script, target, true);
         qCDebug(eraTrace) << "[qdbug] GOTO" << script << target << "from" << line.position.toString();
         return ExecState::Continue;
@@ -3369,7 +3426,10 @@ bool ScriptRunner::invokeUserFunction(const QString& name, const QList<QVariant>
     // 同步跑完该函数（直到返回帧被弹出）
     const bool wasRunning = m_running;
     m_running = true;
-    if (!wasRunning) m_steps = 0;
+    if (!wasRunning) {
+        m_steps = 0;
+        m_backwardJumps.clear();
+    }
     while (m_state->isRunning() && m_table->depth() > savedDepth) {
         if (!stepOnce()) {
             break;   // 函数内挂起（如 INPUT）：无法同步返回

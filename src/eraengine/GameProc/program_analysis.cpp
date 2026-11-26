@@ -146,6 +146,23 @@ void analyzeCallGraph(ProgramFacts& facts) {
     for (int i = 0; i < total; ++i)
         for (int to : std::as_const(edges[i])) reverse[to].append(i);
 
+    std::vector<bool> mayWrite(total);
+    std::vector<int> writers;
+    for (int i = 0; i < count; ++i) {
+        const auto& fn = facts.functions.at(i);
+        if (fn.unknownVariableEffects || !fn.globalWrites.isEmpty()) {
+            mayWrite[i] = true;
+            writers.push_back(i);
+        }
+    }
+    for (size_t i = 0; i < writers.size(); ++i) {
+        for (int from : std::as_const(reverse[writers[i]])) {
+            if (mayWrite[from]) continue;
+            mayWrite[from] = true;
+            writers.push_back(from);
+        }
+    }
+
     std::vector<int> distance(total, -1);
     std::deque<int> pending;
     for (int i = 0; i < count; ++i) {
@@ -224,6 +241,7 @@ void analyzeCallGraph(ProgramFacts& facts) {
     }
     for (int i = 0; i < count; ++i) {
         auto& fn = facts.functions[i];
+        fn.mayWriteGlobals = mayWrite[i];
         fn.entryDepth = distance[i];
         fn.recursive = recursive[i];
         if (remaining[i] == 0) fn.callDepth = depth[i];
@@ -313,6 +331,7 @@ void analyzeProgram(const Input& input, Results& results) {
     });
 
     int functionIndex = 0;
+    QHash<const UserFunctionDecl*, bool> frameSafe;
     input.forEachScript([&](const QString& script, const ScriptData& data) {
         const int lines = int(data.lines.size());
         for (int begin = 0, end; begin < lines; begin = end) {
@@ -323,7 +342,7 @@ void analyzeProgram(const Input& input, Results& results) {
             detail::buildFlow(data, flow);
             FunctionFacts* fn = data.lines.at(begin).kind == LineKind::FunctionLabel
                 ? &facts.functions[functionIndex++] : nullptr;
-            detail::analyzeVariables(input, script, data, flow, fn && fn->normalCallFrame, facts);
+            detail::analyzeVariables(input, script, data, flow, fn, frameSafe, facts);
             QHash<int, Op> listOps;
             for (int i = begin; i < end; ++i) {
                 const auto op = data.lines.at(i).runnerInstruction;

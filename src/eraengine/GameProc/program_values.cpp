@@ -157,7 +157,7 @@ bool readOnlyInstruction(const LogicalLine& line) {
     case Op::SIF: case Op::If: case Op::ElseIf: case Op::Else: case Op::EndIf:
     case Op::SelectCase: case Op::Case: case Op::CaseElse: case Op::EndSelect:
     case Op::DO: case Op::LOOP: case Op::WHILE: case Op::WEND:
-    case Op::REPEAT: case Op::REND: case Op::CONTINUE:
+    case Op::REPEAT: case Op::REND: case Op::CONTINUE: case Op::BREAK:
     case Op::GOTO: case Op::TRYGOTO: case Op::TRYCGOTO:
     case Op::RESTART: case Op::Catch: case Op::EndCatch:
     case Op::RETURN: case Op::RETURNFORM: case Op::RETURNF: case Op::THROW:
@@ -168,7 +168,7 @@ bool readOnlyInstruction(const LogicalLine& line) {
     }
     const auto print = AstBuilder::printInfo(line);
     // PRINTFORMS reparses/evaluates arbitrary text as an expression at runtime.
-    return !print.forms && print.mode != AstBuilder::PrintArgMode::NotPrint;
+    return !print.forms && !print.waitInput && print.mode != AstBuilder::PrintArgMode::NotPrint;
 }
 
 bool safeLoopControl(Op op) {
@@ -188,6 +188,43 @@ bool simpleBuiltin(const FunctionNode& fn) {
     const auto name = fn.name().toUpper();
     return name == u"ABS" || name == u"MIN" || name == u"MAX" || name == u"LIMIT"
         || name == u"INRANGE" || name == u"STRLEN" || name == u"STRLENS";
+}
+
+// A direct call may change globals while leaving its caller's dynamic private
+// storage intact. Whitelist leaf bodies so resets, host callbacks, and aliases
+// remain barriers until they have their own effect model.
+bool preservesCallerFrame(const Input& input, const UserFunctionDecl& fn) {
+    if (fn.isEvent || fn.isSystem) return false;
+    for (const auto& param : fn.params)
+        if (param.isReference || param.isReferenceByName) return false;
+    const auto script = input.scripts.constFind(fn.script);
+    if (script == input.scripts.cend() || fn.labelLine < 0 || fn.labelLine >= script->lines.size()) return false;
+    for (int i = fn.labelLine + 1; i < script->lines.size(); ++i) {
+        const auto& line = script->lines.at(i);
+        if (line.kind == LineKind::FunctionLabel) break;
+        if (!line.isInstruction() || line.skipDebugExecution) continue;
+        if (line.isError || !line.argument.typeOk) return false;
+        if (!line.assignOperator.isEmpty()) {
+            const auto* target = variable(arg(line.arguments, 0));
+            if (!target || !VariableNode::usesKey(target->accessKind)
+                || (target->accessKey.isPrivate() && target->accessKey.scope != fn.scopeId)) return false;
+        } else if (!readOnlyInstruction(line) || !safeLoopControl(line.runnerInstruction)) {
+            return false;
+        }
+        bool safe = true;
+        forEachExpression(line, [&](const ExpressionNode& root) {
+            walkExpression(root, [&](const ExpressionNode& node) {
+                if (node.markupTemplate || (node.kind() == NodeKind::Function
+                    && !simpleBuiltin(static_cast<const FunctionNode&>(node)))) safe = false;
+                if (node.kind() == NodeKind::UnaryOp) {
+                    const auto op = static_cast<const UnaryOpNode&>(node).op().type();
+                    if (op == TokenType::INCREMENT || op == TokenType::DECREMENT) safe = false;
+                }
+            });
+        });
+        if (!safe) return false;
+    }
+    return true;
 }
 
 // The name parser uses the expression lexer. Check token kinds rather than
@@ -214,6 +251,23 @@ struct VariableInfo {
     bool bounded = false;
 };
 
+bool countedOp(Op op) { return op == Op::FOR || op == Op::REPEAT; }
+
+bool globalAccess(const VariableNode& node, const VariableDecl* decl) {
+    switch (node.accessKind) {
+    case Access::LocalSlot: case Access::LocalStr: case Access::ArgSlot: case Access::ArgStr:
+    case Access::Param:
+        return false;
+    case Access::GlobalInt1: case Access::GlobalInt2: case Access::GlobalInt3:
+    case Access::GlobalStr1: case Access::GlobalStr2: case Access::GlobalStr3:
+        return !node.accessKey.isPrivate();
+    case Access::System: case Access::Pseudo: case Access::Chara:
+        return true;
+    default:
+        return !decl || decl->scope == VarScope::Global;
+    }
+}
+
 struct Statement {
     const VariableNode* target = nullptr;
     const ExpressionNode* source = nullptr;
@@ -226,6 +280,7 @@ struct Statement {
     bool overwrite = false;
     bool exactTarget = false;
     bool barrier = false;
+    bool frameBarrier = false;
 };
 
 struct Loop {
@@ -242,10 +297,11 @@ struct Loop {
 class SegmentValues {
 public:
     SegmentValues(const Input& input, const QString& script, const ScriptData& data,
-                  SegmentFlow& flow, bool normalCallFrame, ProgramFacts& output)
+                  SegmentFlow& flow, FunctionFacts* function, QHash<const UserFunctionDecl*, bool>& frameSafe,
+                  ProgramFacts& output)
         : m_input(input), m_script(script), m_data(data), m_flow(flow), m_output(output),
-          m_scope(line(0).scopeKey), m_lines(flow.lines.size()),
-          m_statements(size_t(m_lines)), m_freshFrame(normalCallFrame) {}
+          m_function(function), m_frameSafe(frameSafe), m_scope(line(0).scopeKey), m_lines(flow.lines.size()),
+          m_statements(size_t(m_lines)), m_freshFrame(function && function->normalCallFrame) {}
 
     void run();
 
@@ -254,9 +310,12 @@ private:
     LineId id(int i) const { return {m_script, m_flow.begin + i}; }
     int addVariable(const QString&, const VariableDecl*, OperandType);
     int track(const VariableNode&, int);
-    int findSlot(const VariableNode&) const;
+    int findSlot(const VariableNode&, bool exact = true) const;
     void scan(int i);
     void collectLoops();
+    void publishLoops();
+    void noteAccess(const VariableNode&, bool write);
+    const VariableDecl* boundDecl(const VariableNode&) const;
     Range evaluate(const ExpressionNode*, std::span<const Range>) const;
     Range writeValue(int, std::span<const Range>) const;
     void solve();
@@ -276,12 +335,15 @@ private:
     const ScriptData& m_data;
     SegmentFlow& m_flow;
     ProgramFacts& m_output;
+    FunctionFacts* m_function;
+    QHash<const UserFunctionDecl*, bool>& m_frameSafe;
     const QString& m_scope;
     const int m_lines;
-    QHash<QString, int> m_byName;
+    QHash<QPair<QString, QString>, int> m_byName;
     std::vector<VariableInfo> m_variables;
     std::vector<Statement> m_statements;
     std::vector<Loop> m_loops;
+    QHash<int, LoopFact> m_loopFacts;
     std::vector<int> m_slotIds;
     std::vector<Range> m_states;
     std::vector<bool> m_seen;
@@ -291,12 +353,14 @@ private:
 };
 
 int SegmentValues::addVariable(const QString& name, const VariableDecl* decl, OperandType type) {
-    const auto it = m_byName.constFind(name);
+    const QString scope = decl && decl->scope == VarScope::Local ? decl->scopeKey : QString();
+    const auto key = qMakePair(scope, name);
+    const auto it = m_byName.constFind(key);
     if (it != m_byName.cend()) return it.value();
     const int result = int(m_variables.size());
     VariableInfo info;
     info.decl = decl;
-    info.facts.scope = decl && decl->scope == VarScope::Local ? decl->scopeKey : QString();
+    info.facts.scope = scope;
     info.facts.name = name;
     info.facts.declaredType = decl ? decl->type : type;
     if (decl) {
@@ -314,9 +378,20 @@ int SegmentValues::addVariable(const QString& name, const VariableDecl* decl, Op
             info.bounded = true;
         }
     }
-    m_byName.insert(name, result);
+    m_byName.insert(key, result);
     m_variables.push_back(std::move(info));
     return result;
+}
+
+const VariableDecl* SegmentValues::boundDecl(const VariableNode& node) const {
+    const auto scope = VariableNode::usesKey(node.accessKind)
+        ? eravar::nameOf(node.accessKey.scope) : m_scope;
+    return m_input.variables.find(node.name(), scope);
+}
+
+void SegmentValues::noteAccess(const VariableNode& node, bool write) {
+    if (!m_function || !globalAccess(node, boundDecl(node))) return;
+    (write ? m_function->globalWrites : m_function->globalReads).insert(node.name().toUpper());
 }
 
 int SegmentValues::track(const VariableNode& node, int id) {
@@ -336,11 +411,13 @@ int SegmentValues::track(const VariableNode& node, int id) {
     return info.slot;
 }
 
-int SegmentValues::findSlot(const VariableNode& node) const {
-    if (!zeroCell(node)) return -1;
+int SegmentValues::findSlot(const VariableNode& node, bool exact) const {
+    if (exact && !zeroCell(node)) return -1;
     if (node.accessKind != Access::GlobalInt1 && node.accessKind != Access::GlobalStr1
         && !registerCell(node)) return -1;
-    const int id = m_byName.value(node.name().toUpper(), -1);
+    const auto* decl = boundDecl(node);
+    const QString scope = decl && decl->scope == VarScope::Local ? decl->scopeKey : QString();
+    const int id = m_byName.value(qMakePair(scope, node.name().toUpper()), -1);
     return id < 0 ? -1 : m_variables[size_t(id)].slot;
 }
 
@@ -426,6 +503,14 @@ void SegmentValues::scan(int i) {
     const auto& current = line(i);
     auto& st = m_statements[size_t(i)];
     if (!st.active) return;
+    st.frameBarrier = st.barrier;
+    const auto op = current.runnerInstruction;
+    if (const auto* callee = current.staticCallee();
+        callee && (op == Op::CALL || op == Op::TRYCALL || op == Op::TRYCCALL)) {
+        auto it = m_frameSafe.constFind(callee);
+        if (it == m_frameSafe.cend()) it = m_frameSafe.insert(callee, preservesCallerFrame(m_input, *callee));
+        st.frameBarrier = !it.value();
+    }
 
     QStringList names;
     const auto markName = [&](const QString& name) {
@@ -446,6 +531,7 @@ void SegmentValues::scan(int i) {
         if (name.isEmpty()) return;
         const auto* decl = m_input.variables.find(name, m_scope);
         recordType(addVariable(name, decl, decl ? decl->type : OperandType::Unknown), type);
+        if (m_function && (!decl || decl->scope == VarScope::Global)) m_function->globalWrites.insert(name);
     };
 
     if (current.is("REFBYNAME") || current.is("REF")) {
@@ -475,11 +561,12 @@ void SegmentValues::scan(int i) {
     }
     forEachExpression(current, [&](const ExpressionNode& root) {
         walkExpression(root, [&](const ExpressionNode& node) {
+            if (node.markupTemplate) st.barrier = st.frameBarrier = true;
             if (const auto* v = variable(&node)) {
                 if (v != st.target || !st.overwrite) {
-                    const int id = m_byName.value(v->name().toUpper(), -1);
-                    if (id >= 0 && m_variables[size_t(id)].slot >= 0)
-                        st.reads |= quint64(1) << m_variables[size_t(id)].slot;
+                    noteAccess(*v, false);
+                    const int slot = findSlot(*v, false);
+                    if (slot >= 0) st.reads |= quint64(1) << slot;
                 }
                 return;
             }
@@ -504,16 +591,17 @@ void SegmentValues::scan(int i) {
                 }
                 // Arguments and dynamically parsed name expressions can perform
                 // accesses in any order. Do not reuse pre-line values within them.
-                st.barrier |= !simpleBuiltin(fn);
+                if (!simpleBuiltin(fn)) st.barrier = st.frameBarrier = true;
             } else if (node.kind() == NodeKind::UnaryOp) {
                 const auto& unary = static_cast<const UnaryOpNode&>(node);
                 if (unary.op().type() == TokenType::INCREMENT || unary.op().type() == TokenType::DECREMENT) {
                     if (const auto* v = variable(unary.operand().data())) {
                         const auto name = v->name().toUpper();
-                        const int id = addVariable(name, m_input.variables.find(name, m_scope), v->valueType());
+                        noteAccess(*v, true);
+                        const int id = addVariable(name, boundDecl(*v), v->valueType());
                         recordType(id, v->valueType());
                     }
-                    st.barrier = true;
+                    st.barrier = st.frameBarrier = true;
                 }
             }
         });
@@ -531,7 +619,8 @@ void SegmentValues::scan(int i) {
     }
     for (const QString& name : names) m_output.stringVariables.append({id(i), name});
 
-    m_frameEscapes |= st.barrier;
+    m_frameEscapes |= st.frameBarrier;
+    if (m_function) m_function->unknownVariableEffects |= st.frameBarrier;
 }
 
 void SegmentValues::collectLoops() {
@@ -547,14 +636,14 @@ void SegmentValues::collectLoops() {
     }
     for (int head = 0; head < m_lines; ++head) {
         auto& open = m_statements[size_t(head)];
-        if (!open.active || open.barrier || !open.overwrite || line(head).runnerInstruction != Op::FOR)
-            continue;
+        const auto op = line(head).runnerInstruction;
+        if (!open.active || open.barrier || !countedOp(op)) continue;
         const int latch = m_data.loopEndLines.value(m_flow.begin + head, -1) - m_flow.begin;
-        const auto& args = line(head).argument.params;
-        if (latch <= head || latch >= m_lines || !arg(args, 2) || line(latch).runnerInstruction != Op::NEXT)
-            continue;
-        const auto step = args.size() == 3 ? Range{Interval{1, 1}} : evaluate(arg(args, 3), {});
-        if (!step || step->min != step->max || (step->min != -1 && step->min != 1)) continue;
+        if (latch <= head || latch >= m_lines) continue;
+        const auto closer = line(latch).runnerInstruction;
+        const bool isFor = op == Op::FOR;
+        if (isFor ? closer != Op::NEXT || !open.overwrite || !arg(line(head).argument.params, 2)
+                  : closer != Op::REND && closer != Op::LOOP) continue;
         bool safe = true;
         for (int i = head + 1; safe && i <= latch; ++i) {
             const auto& st = m_statements[size_t(i)];
@@ -564,22 +653,70 @@ void SegmentValues::collectLoops() {
                 safe = false;
                 break;
             }
-            if (i != latch && (st.barrier || (st.targetId >= 0 && st.targetId == open.targetId))) {
+            if (st.barrier || (i != latch && (isFor ? st.targetId == open.targetId
+                : line(i).runnerInstruction == Op::REPEAT
+                    || (st.target && st.target->name().compare(u"COUNT", Qt::CaseInsensitive) == 0)))) {
                 safe = false;
                 break;
             }
             for (const int next : m_flow.lines.at(i).next) {
-                const bool body = next > head && next <= latch;
-                if (!body && !(i == latch && next == latch + 1)) { safe = false; break; }
-                if (next == head + 1 && i != latch) { safe = false; break; }
+                if (i == latch && (next == head + 1 || next == latch + 1)) continue;
+                if (next <= i || next > latch) { safe = false; break; }
             }
         }
         for (const int next : m_flow.lines.at(head).next)
             if (next != head + 1 && next != latch + 1) safe = false;
         if (!safe) continue;
+        m_loopFacts[m_flow.begin + head].stableCounter = true;
+        if (!isFor) continue;
+        const auto& args = line(head).argument.params;
+        const auto step = args.size() == 3 ? Range{Interval{1, 1}} : evaluate(arg(args, 3), {});
+        if (!step || step->min != step->max || (step->min != -1 && step->min != 1)) continue;
         open.loop = int(m_loops.size());
         m_statements[size_t(latch)].loop = open.loop;
         m_loops.push_back({head, latch, open.slot, step->min, {}, {}, false});
+    }
+}
+
+void SegmentValues::publishLoops() {
+    for (int head = 0; head < m_lines; ++head) {
+        const auto& open = line(head);
+        const auto& statement = m_statements[size_t(head)];
+        const auto op = open.runnerInstruction;
+        if (!countedOp(op) && op != Op::WHILE && op != Op::DO) continue;
+        auto& fact = m_loopFacts[m_flow.begin + head];
+        if (!statement.active || statement.barrier || m_flow.uncertain || !m_seen[size_t(head)]) continue;
+        const auto before = row(head);
+        if (op == Op::FOR && fact.stableCounter) {
+            const auto& args = open.argument.params;
+            const auto start = writeValue(head, before);
+            auto state = std::vector<Range>(before.begin(), before.end());
+            state[size_t(statement.slot)] = start;
+            const auto end = evaluate(arg(args, 2), state);
+            const auto step = args.size() == 3 ? Range{Interval{1, 1}} : evaluate(arg(args, 3), state);
+            if (start && end && step && step->min == step->max) {
+                fact.maxIterations = step->min >= 0
+                    ? countedIterations(start->min, end->max, step->min)
+                    : countedIterations(start->max, end->min, step->min);
+            }
+        } else if (op == Op::REPEAT) {
+            // The opener resets COUNT before evaluating the count. COUNT is not an interval slot.
+            const auto count = evaluate(open.condition.data(), before);
+            if (count && (fact.stableCounter || count->max <= 0))
+                fact.maxIterations = quint64(std::max(qint64(0), count->max));
+        } else if (op == Op::WHILE) {
+            const auto test = evaluate(open.condition.data(), before);
+            if (test && test->min == 0 && test->max == 0) fact.maxIterations = 0;
+        } else if (op == Op::DO) {
+            const int latch = m_data.loopEndLines.value(m_flow.begin + head, -1) - m_flow.begin;
+            if (latch <= head || latch >= m_lines) continue;
+            const auto test = evaluate(line(latch).condition.data(), {});
+            if (test && test->min == 0 && test->max == 0) fact.maxIterations = 1;
+        }
+    }
+    if (!m_loopFacts.isEmpty()) {
+        auto& script = m_output.loops[m_script];
+        for (auto it = m_loopFacts.cbegin(); it != m_loopFacts.cend(); ++it) script.insert(it.key(), it.value());
     }
 }
 
@@ -622,8 +759,13 @@ void SegmentValues::solve() {
         queued[size_t(i)] = false;
         const auto& st = m_statements[size_t(i)];
         const auto before = row(i);
-        if (st.barrier) std::fill(after.begin(), after.end(), std::nullopt);
-        else std::copy(before.begin(), before.end(), after.begin());
+        std::copy(before.begin(), before.end(), after.begin());
+        if (st.barrier) {
+            for (size_t slot = 0; slot < after.size(); ++slot) {
+                if (st.frameBarrier || !m_variables[size_t(m_slotIds[slot])].frameLocal)
+                    after[slot].reset();
+            }
+        }
         if (st.slot >= 0) after[size_t(st.slot)] = writeValue(i, before);
         const auto* loop = st.loop < 0 ? nullptr : &m_loops[size_t(st.loop)];
         const auto& flow = m_flow.lines.at(i);
@@ -701,7 +843,7 @@ void SegmentValues::liveness() {
         queued[size_t(i)] = false;
         const auto& st = m_statements[size_t(i)];
         quint64 before = liveOut(i);
-        if (st.barrier) before = candidates;
+        if (st.frameBarrier) before = candidates;
         else if (st.overwrite && st.slot >= 0) before &= ~(quint64(1) << st.slot);
         before |= st.reads & candidates;
         if (live[size_t(i)] == before) continue;
@@ -791,7 +933,8 @@ void SegmentValues::run() {
         if (!target || target->readOnly) { st.barrier = true; return; }
         st.target = target;
         const auto name = target->name().toUpper();
-        const auto* decl = m_input.variables.find(name, m_scope);
+        const auto* decl = boundDecl(*target);
+        noteAccess(*target, true);
         st.targetId = addVariable(name, decl, target->valueType());
         if (target->accessKind == Access::Param
             || (target->accessKind == Access::Dynamic && (decl || !registerCell(*target)))
@@ -834,6 +977,7 @@ void SegmentValues::run() {
             const int head = current.jumpTo - m_flow.begin;
             if (head >= 0 && head < i && line(head).runnerInstruction == Op::FOR) {
                 prepareTarget(st, variable(arg(line(head).argument.params, 0)));
+                if (st.target) noteAccess(*st.target, false);
                 // NEXT re-evaluates the original lvalue indices.
                 if (st.target && !zeroCell(*st.target)) st.barrier = true;
                 recordType(st.targetId, OperandType::Int);
@@ -842,6 +986,18 @@ void SegmentValues::run() {
             }
         } else {
             st.barrier = !readOnlyInstruction(current);
+            if (m_function) {
+                const auto op = current.runnerInstruction;
+                const int head = current.jumpTo - m_flow.begin;
+                const bool repeatLatch = op == Op::REND || (op == Op::LOOP && head >= 0 && head < i
+                                                           && line(head).runnerInstruction == Op::REPEAT);
+                if (op == Op::REPEAT || repeatLatch) m_function->globalWrites.insert(QStringLiteral("COUNT"));
+                if (repeatLatch) m_function->globalReads.insert(QStringLiteral("COUNT"));
+                if (op == Op::RETURN && !current.instructionToken.has(InstructionSuffix::Method))
+                    m_function->globalWrites.insert(QStringLiteral("RESULT"));
+                if (op == Op::RETURNFORM && !current.arguments.isEmpty())
+                    m_function->globalWrites.insert(QStringLiteral("RESULTS"));
+            }
             if (current.argument.kind == ArgKind::VarSet || current.argument.kind == ArgKind::Swap
                 || current.argument.kind == ArgKind::Power || current.argument.kind == ArgKind::Times
                 || current.argument.kind == ArgKind::Bit || current.argument.kind == ArgKind::GetInt
@@ -893,6 +1049,7 @@ void SegmentValues::run() {
         if (refined) solve();
         if (!m_frameEscapes) liveness();
     }
+    publishLoops();
     publish();
     if (!m_flow.uncertain) {
         for (int i = 0; i < m_lines; ++i) m_flow.lines[i].reachable = m_seen[size_t(i)];
@@ -902,8 +1059,9 @@ void SegmentValues::run() {
 } // namespace
 
 void analyzeVariables(const Input& input, const QString& script, const ScriptData& data,
-                      SegmentFlow& flow, bool normalCallFrame, ProgramFacts& output) {
-    if (!flow.lines.isEmpty()) SegmentValues(input, script, data, flow, normalCallFrame, output).run();
+                      SegmentFlow& flow, FunctionFacts* function, QHash<const UserFunctionDecl*, bool>& frameSafe,
+                      ProgramFacts& output) {
+    if (!flow.lines.isEmpty()) SegmentValues(input, script, data, flow, function, frameSafe, output).run();
 }
 
 } // namespace astanalysis::detail

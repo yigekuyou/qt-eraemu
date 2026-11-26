@@ -114,6 +114,8 @@ public:
 
     // 单次连续执行的步数上限（0 = 不限）；超限报错，用于把「脚本死循环」变成可定位的错误
     void setStepLimit(qint64 limit) { m_stepLimit = limit; }
+    // Maximum body entries per unproven loop, or backward jumps per site in one continuous run.
+    void setLoopIterationLimit(quint64 limit) { m_loopIterationLimit = limit; }
 
     // 系统状态机（BEGIN / CALLTRAIN / DOTRAIN / SAVEGAME 等指令需要它）
     void setSystemStateMachine(SystemStateMachine* machine) { m_machine = machine; }
@@ -166,18 +168,16 @@ private:
         int    endLine   = -1;   // LOOP / NEXT / WEND 行
         int depth = 0;
         QString script;
-        QString varName;         // FOR 变量
         Operand counter;
         qint64 value = 0;        // FOR 当前值
         qint64 end = 0;          // FOR 终值
         qint64 step = 1;         // FOR 步长
-        // 迭代计数与超限告警（诊断）：脚本里的循环若跑到异常次数，直接报出
-        // 「哪个脚本的哪一行 + 循环变量当前值/终值」，而不是等全局步数上限
-        // 在无关的位置报错（eraTW 曾出现单个循环吞掉数千万步的情况）。
-        qint64 iterations = 0;
-        bool   warned = false;
+        quint64 limit = 0;
+        quint64 iterations = 0;
     };
-    static constexpr qint64 kLoopIterationWarn = 100000;   // 单循环迭代告警阈值
+    void analyzeLoopEntry(LoopFrame&) const;
+    bool enterLoopBody(LoopFrame&);
+    bool allowJump(const LogicalLine& source, int target);
 
     // 执行一步（取 PC 处的一行）；返回 false 表示已挂起/结束/出错
     bool stepOnce();
@@ -297,6 +297,8 @@ private:
     eravar::ScopeId m_currentScopeId = eravar::kGlobalScope;
     qint64 m_steps = 0;
     qint64 m_stepLimit = 0;   // 0 = 不限
+    quint64 m_loopIterationLimit = 1000000;
+    QHash<QPair<QString, int>, quint64> m_backwardJumps;
     // 已发具体错误消息的累计计数（stepOnce 的泛化兜底据此去重）。
     // 用单调计数而不是「每步清零的 bool」：式中调用会递归进 stepOnce，
     // 清零会把外层的「已报过」抹掉。执行前取快照，执行后未变才发兜底。

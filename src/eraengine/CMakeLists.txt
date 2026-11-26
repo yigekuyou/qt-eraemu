@@ -128,6 +128,9 @@ GameData/Variable/variable_types.h
 
 GameProc/era_parse_table.cpp
 GameProc/era_parse_table.h
+GameProc/script_data.h
+GameProc/ast_analysis.cpp
+GameProc/ast_analysis.h
 GameProc/declaration_scan.cpp
 GameProc/declaration_scan.h
 GameProc/parse_checks.cpp

@@ -11,6 +11,7 @@ participant "declaration scan" as Scan
 participant "Content::ConstantTable" as Constants
 participant "GameData/ast::AstBuilder" as Builder
 participant "GameProc::EraParseTable" as Table
+participant "astanalysis::Pipeline" as Analysis
 participant "loadpass" as LoadPass
 participant "parsecheck" as Check
 participant "ParseDiagnostics" as Diagnostics
@@ -68,6 +69,8 @@ Table -> Table : retain declarations and Load diagnostics used to build this AST
 end
 Loader --> User : true (sync) / loadCompleted(true) (async; scripts ingested, still Loading)
 User -> Table : markLoadComplete() (EraEngine success path)
+Table -> Analysis : run(installed scripts, variables, functions)
+Analysis --> Table : typed facts for this load
 Table -> LoadPass : ordered declarations / bindings / validation passes
 LoadPass --> Table : pass-owned diagnostic sink
 Table -> Check : ordered static targets / structures / values passes
@@ -112,6 +115,14 @@ note right of Builder
   与 parseScopedExpression 共用 bindExpressionFunctions；
   finalizeValidation 与 runtimeCommand 共用逐行校验入口。
   本图只规定这些步骤在装载流水线中的时序，不另定义函数或命令语义。
+end note
+
+note over Table,Analysis
+  Passes run in registration order. The default list is empty.
+  A pass reads the installed program and publishes owned facts by type.
+  Read a fact before publishing another one, which may invalidate its pointer.
+  Binding fields may be unset or from the previous load on unchanged scripts.
+  Results are cleared when incremental loading starts or the table is cleared.
 end note
 
 note right of Table

@@ -529,54 +529,56 @@ QString validateBuiltinCall(const BuiltinFunctionSpec& spec,
 // ---------------------------------------------------------------------------
 // AST 遍历
 // ---------------------------------------------------------------------------
-void walkExpression(ExpressionNode& node, const std::function<void(ExpressionNode&)>& visit) {
+namespace {
+template<class Node>
+void walkExpressionImpl(Node& node, const std::function<void(Node&)>& visit) {
     visit(node);
+    const auto walkChild = [&](const QSharedPointer<ExpressionNode>& child) {
+        if (child) walkExpressionImpl<Node>(*child, visit);
+    };
     switch (node.kind()) {
     case NodeKind::Literal:
         return;
-    case NodeKind::Variable: {
-        auto& v = static_cast<VariableNode&>(node);
-        for (const auto& idx : v.indices()) {
-            if (idx) walkExpression(*idx, visit);
-        }
+    case NodeKind::Variable:
+        for (const auto& index : static_cast<const VariableNode&>(node).indices()) walkChild(index);
         return;
-    }
     case NodeKind::BinaryOp: {
-        auto& b = static_cast<BinaryOpNode&>(node);
-        if (b.left())  walkExpression(*b.left(), visit);
-        if (b.right()) walkExpression(*b.right(), visit);
+        const auto& binary = static_cast<const BinaryOpNode&>(node);
+        walkChild(binary.left());
+        walkChild(binary.right());
         return;
     }
-    case NodeKind::UnaryOp: {
-        auto& u = static_cast<UnaryOpNode&>(node);
-        if (u.operand()) walkExpression(*u.operand(), visit);
+    case NodeKind::UnaryOp:
+        walkChild(static_cast<const UnaryOpNode&>(node).operand());
         return;
-    }
-    case NodeKind::Function: {
-        auto& f = static_cast<FunctionNode&>(node);
-        for (const auto& a : f.arguments()) {
-            if (a) walkExpression(*a, visit);
-        }
+    case NodeKind::Function:
+        for (const auto& arg : static_cast<const FunctionNode&>(node).arguments()) walkChild(arg);
         return;
-    }
     case NodeKind::If: {
-        auto& i = static_cast<IfNode&>(node);
-        if (i.condition()) walkExpression(*i.condition(), visit);
-        if (i.thenExpr())  walkExpression(*i.thenExpr(), visit);
-        if (i.elseExpr())  walkExpression(*i.elseExpr(), visit);
+        const auto& branch = static_cast<const IfNode&>(node);
+        walkChild(branch.condition());
+        walkChild(branch.thenExpr());
+        walkChild(branch.elseExpr());
         return;
     }
-    case NodeKind::StrForm: {
-        auto& s = static_cast<StrFormNode&>(node);
-        for (const StrFormPart& p : s.parts()) {
-            if (p.type == StrFormPartType::Expression && p.expression) {
-                walkExpression(*p.expression, visit);
-                if (p.width) walkExpression(*p.width, visit);
+    case NodeKind::StrForm:
+        for (const auto& part : static_cast<const StrFormNode&>(node).parts()) {
+            if (part.type == StrFormPartType::Expression && part.expression) {
+                walkChild(part.expression);
+                walkChild(part.width);
             }
         }
         return;
     }
-    }
+}
+}  // namespace
+
+void walkExpression(ExpressionNode& node, const std::function<void(ExpressionNode&)>& visit) {
+    walkExpressionImpl(node, visit);
+}
+
+void walkExpression(const ExpressionNode& node, const std::function<void(const ExpressionNode&)>& visit) {
+    walkExpressionImpl(node, visit);
 }
 
 // ---------------------------------------------------------------------------

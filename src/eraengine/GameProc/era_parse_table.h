@@ -33,7 +33,8 @@
 #include "declaration_scan.h"   // declscan::DeclarationSite / SourceLine（声明唯一判据）
 #include "ast/user_function.h"
 #include "ast/parse_diagnostic.h"
-#include "structure_issue.h"
+#include "ast_analysis.h"
+#include "script_data.h"
 
 // Forward declarations
 class ConstantTable;
@@ -90,49 +91,6 @@ struct PositionEffects {
     bool memorySpaceChanged = false;
     bool positionChanged = false;
     bool jumpRequested = false;
-};
-
-// ---------------------------------------------------------------------------
-// ScriptData - 只读区：一个脚本的完整 AST + 跳转标记（扁平，无树）
-//
-// lines 已经是「完整 AST」：每行是 ast::LogicalLine（含归约后的实参 AST、
-// 条件 AST、以及扁平行号控制流字段）。标记区在此之上补充 O(1) 跳转表。
-//
-// 曾被删掉的三张「整表副本」（endifLines / elseLines / jumpToEnd）运行期无人
-// 读，且可以从 lines[i].jumpTo / ifBranches 精确重建（口径见 test/jump_markings_rebuild.h）：
-//   endifLines  <- 该行（IF 或它的分支）的 jumpTo（= ENDIF+1）
-//   elseLines   <- SIF 的 jumpTo；IF 族的分支链来自 ifBranches
-//   jumpToEnd   <- 收尾行的回边（lines[closer].jumpTo = opener）+ SELECTCASE 的 jumpTo-1
-// 保留副本只会给「同一配对」多出一个可能漂移的写点。
-// 同一条理由也适用于 jumpTo 本身：它曾经是「行号 -> 目标」的 QHash，与
-// lines[i].jumpTo 双写；现在**只有行字段**，读侧走 jumpmark::jumpTarget。
-// ---------------------------------------------------------------------------
-struct ScriptData {
-    QList<LogicalLine>  lines;          // 完整 AST 逻辑行（对齐 C# LogicalLine 数组）
-    // 循环配对：开块行（REPEAT/FOR/WHILE/DO） -> 收尾行（REND/NEXT/WEND/LOOP）。
-    // **唯一**的开块 -> 收尾索引（读侧 jumpmark::loopEndTarget，运行期 5 处）。
-    // 反方向（收尾 -> 开块）是行字段 lines[closer].jumpTo 的回边；两个方向在
-    // jump_markings.cpp 的同一个 if 分支里成对写入，不许各自演化。
-    // 为什么不能只留 jumpTo：jumpTo 是控制转移目标，反向多对一（IF 的 jumpTo
-    // = ENDIF+1，可以正好落在下一行的 REPEAT 上），行数组上求逆只能整表扫描 —— 见
-    // jump_markings.h 里 loopEndTarget 的注释与 test_jump_markings 的契约。
-    QHash<int, int>     loopEndLines;
-    QHash<int, QList<int>> ifBranches;  // IF 行 -> 其 ELSEIF/ELSE 行列表（C# IfCaseList）
-    // TRYC 系异常块的配对（对齐 C# ErbLoader 的 nestStack + JumpToEndCatch）
-    //   catchLines    : TRYC 行     -> 配对的 CATCH 行（失败时跳到它**之后**）
-    //   endCatchLines : CATCH 行    -> 配对的 ENDCATCH 行（顺序落入时跳到它之后）
-    QHash<int, int>     catchLines;
-    QHash<int, int>     endCatchLines;
-    // TRYCALLLIST/TRYJUMPLIST/TRYGOTOLIST 的配对（对齐 C# callList + JumpTo=ENDFUNC）
-    //   funcEntries  : TRY*LIST 行 -> 体内各 FUNC 条目行号（按出现顺序）
-    //   endFuncLines : TRY*LIST 行 -> 配对的 ENDFUNC 行（全部候选失败时跳到它**之后**）
-    QHash<int, int>        endFuncLines;
-    QHash<int, QList<int>> funcEntries;
-    // 配对语法的未解析记录：装载期由 jumpmark::buildJumpMarkings 一次写入，
-    // 收尾第 5 步（parsecheck::checkStructuresInScript）只读它出诊断。
-    // **唯一**一份「哪些结构没配上」的判定 —— 跳转表是它的运行期投影。
-    QList<StructureIssue> structureIssues;
-    QString             path;           // 源文件路径（供入口点/诊断显示）
 };
 
 // 用户自定义函数 = AST 里的声明节点（见 ast/user_function.h）。
@@ -499,6 +457,12 @@ public:
     // 反复「装载 → 收尾」后的诊断集合等于「同样输入一次性装载」。
     void markLoadComplete();
 
+    // 配置下一次收尾使用的 AST 分析 pass。结果属于最近一次装载，重载开始时失效。
+    void setAstAnalysisPipeline(astanalysis::Pipeline pipeline) {
+        m_astAnalysisPipeline = std::move(pipeline);
+    }
+    [[nodiscard]] const astanalysis::Results& astAnalysisResults() const { return m_astAnalysisResults; }
+
     // ---- HTML 字符串的**反向追踪**（装载器在装载期调用一次）-----------------
     // 从 `HTML_PRINT X` 出发回溯 X 的写链（`X = f1` / `X += f2` / `X += f3` …），
     // 把整条链在装载期拼成一棵 **PLUS 树**装回该行的实参：`PrintTemplateCompiler::
@@ -836,6 +800,8 @@ private:
     ParseDiagnostics m_diagnostics;
     const ConstantTable* m_constantTable = nullptr;
     VariableTable m_variables;
+    astanalysis::Pipeline m_astAnalysisPipeline;
+    astanalysis::Results m_astAnalysisResults;
 
     QString m_entryPoint;
     ProcessState* m_state;

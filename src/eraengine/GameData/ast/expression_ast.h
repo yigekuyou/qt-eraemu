@@ -492,6 +492,8 @@ struct FunctionResolution {
 // ---------------------------------------------------------------------------
 void walkExpression(ExpressionNode& node,
                     const std::function<void(ExpressionNode&)>& visit);
+void walkExpression(const ExpressionNode& node,
+                    const std::function<void(const ExpressionNode&)>& visit);
 
 // 面向诊断/测试的结构化导出：保留节点类别、强类型、变量下标和函数解析状态。
 [[nodiscard]] QJsonObject expressionAstJson(const ExpressionNode& node);

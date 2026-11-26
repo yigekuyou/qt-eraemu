@@ -488,6 +488,7 @@ bool EraParseTable::evaluateCondition(const QString& scriptName, int line, bool&
 void EraParseTable::clear() {
     // QUIT 关闭游戏：释放全部解析期数据（AST/标记区/函数表/标签/告警/变量声明）
     invalidateRuntimeRefCache();   // 失效点①（整表作废，见 syncRuntimeRefCache）
+    m_astAnalysisResults = {};
     m_scripts.clear();
     m_functions.clear();
     m_functionDeclsByScript.clear();
@@ -1115,6 +1116,7 @@ bool EraParseTable::beginIncrementalLoad() {
     // 失效点②：新的装载会话开始 —— 下面可能替换脚本、新增声明、改常数，
     // 旧缓存条目一律不可再用（含「同一段身份文本、不同脚本内容」的情形）。
     invalidateRuntimeRefCache();
+    m_astAnalysisResults = {};
     m_phase = LoadPhase::Loading;
     m_declarationsPreRegistered = false;
     return true;
@@ -1889,6 +1891,7 @@ void EraParseTable::markLoadComplete() {
     }
     QElapsedTimer completeTimer;
     completeTimer.start();
+    m_astAnalysisResults = m_astAnalysisPipeline.run({m_scripts, m_variables, m_functions});
     for (const LoadPass& pass : m_loadPasses) {
         // 本次运行的诊断切片：独立 sink（不读旧诊断、不受旧切片影响）。
         ParseDiagnostics sink;

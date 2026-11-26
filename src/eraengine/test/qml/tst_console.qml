@@ -802,6 +802,116 @@ TestCase {
         compare(b.width, b.blockData.cols * view.cellWidth);
     }
 
+    function test_csLineAlignmentUsesPixelWidth_data() {
+        // emuera.em/Emuera/UI/Game/ConsoleDisplayLine.cs 的 SetAlignment 使用
+        // DrawableWidth。TEXTRENDERER 模式下它等于 320px 的窗口宽度。
+        return [
+            { tag: "left", align: "left", expectedX: 0 },
+            { tag: "center", align: "center", expectedX: 151 },  // 320 / 2 - 18 / 2
+            { tag: "right", align: "right", expectedX: 302 }    // 320 - 18
+        ];
+    }
+
+    function test_csLineAlignmentUsesPixelWidth(data) {
+        consoleFixture.printHtml(backend, "<p align='" + data.align + "'>"
+            + "<img src='offset_atlas' width='18px' height='18px'></p>");
+        view.syncView();
+
+        compare(view.rowCount, 1);
+        const block = view.blockAt(0, 0);
+        verify(block !== null, "对齐行的图片委托已创建");
+        tryCompare(findChild(block, "blockImage"), "status", Image.Ready);
+        compare(block.mapToItem(view, 0, 0).x, data.expectedX,
+                data.align + " 按 C# 的整行像素宽度定位图片");
+    }
+
+    function test_csInlineImagesAdvanceByPixelWidth() {
+        // emuera.em/Emuera/UI/Game/ConsoleImagePart.cs 直接采用 width 的像素值，
+        // ConsoleButtonString.CalcPointX 逐个累加 Width。两个相邻的图在 x=14px 接缝。
+        backend.stageMode = true;
+        consoleFixture.printHtml(backend, "<img src='offset_atlas' width='14px' height='18px'>"
+            + "<img src='offset_atlas' width='18px' height='18px'>");
+        view.syncView();
+
+        compare(view.rowCount, 1);
+        const first = view.stageImageAt(0);
+        const second = view.stageImageAt(1);
+        verify(first !== null && second !== null, "同一行的两张图片都进入舞台图片层");
+        tryCompare(findChild(first, "blockImage"), "status", Image.Ready);
+        tryCompare(findChild(second, "blockImage"), "status", Image.Ready);
+        compare(first.mapToItem(view, first.width, 0).x, 14, "第一张图片的右边缘");
+        compare(second.mapToItem(view, 0, 0).x, 14, "第二张图片应紧贴第一张的右边缘");
+    }
+
+    function test_csTextAlignmentUsesPixelWidth_data() {
+        const textWidth = 27; // A = 9px，あ = 18px（CSharp排版机制.md §九.1）
+        return [
+            { tag: "left", align: "left", expectedX: 0 },
+            { tag: "center", align: "center", expectedX: 160 - Math.floor(textWidth / 2) },
+            { tag: "right", align: "right", expectedX: 320 - textWidth }
+        ];
+    }
+
+    function test_csTextAlignmentUsesPixelWidth(data) {
+        view.fontName = "ＭＳ ゴシック";
+        consoleFixture.printHtml(backend, "<p align='" + data.align + "'>Aあ</p>");
+        view.syncView();
+
+        compare(view.rowCount, 1);
+        const block = view.blockAt(0, 0);
+        verify(block !== null && block.kind === "text");
+        compare(findChild(block, "gridGlyph").text, "Aあ");
+        compare(block.mapToItem(view, 0, 0).x, data.expectedX,
+                data.align + " 的全角半角混排行起点应与 C# TEXTRENDERER 一致");
+    }
+
+    function test_csTextRendererTabWidthPositionsNextText() {
+        // CSharp排版机制.md §九.4 的实测基准为 ＭＳ ゴシック 18px。
+        // C# StringMeasure 使用 NoPadding | NoPrefix，a\tb 的推进宽度为 36px。
+        view.fontName = "ＭＳ ゴシック";
+        backend.print("a\tb");
+        backend.printButton("NEXT", 42);
+        backend.newline();
+        view.syncView();
+
+        compare(view.rowCount, 1);
+        const label = view.blockAt(0, 1);
+        verify(label !== null && label.kind === "text");
+        compare(findChild(label, "gridGlyph").text, "NEXT");
+        compare(label.mapToItem(view, 0, 0).x, 36,
+                "制表符前后的文字推进决定下一段文字的起点");
+    }
+
+    function test_csTextRendererTabDoesNotWrapEarly() {
+        // ＭＳ ゴシック 18px 的 TEXTRENDERER 推进宽度为 80×9 + 18 + 9 = 747px，
+        // 能放进默认的 760px 窗口。参见 CSharp排版机制.md §九.1、§九.4。
+        const text = "A".repeat(80) + "\tB";
+        const engine = consoleFixture.createThreadedScriptEngine(
+            "@SYSTEM_TITLE\nPRINTL " + text + "\nPRINTL next-line\nWAIT\n", tc);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        view.width = 760;
+        view.fontName = "ＭＳ ゴシック";
+        try {
+            tryCompare(backend, "inputKind", "WAIT");
+            view.syncView();
+            compare(backend.lineText(view.rowCount - 1), "next-line");
+            const block = view.blockAt(0, 0);
+            verify(block !== null && block.kind === "text");
+            const renderedText = findChild(block, "gridGlyph").text;
+            verify(renderedText.startsWith("A".repeat(80)));
+            compare(view.rowCount, 2, "747px 的文字应留在同一显示行，随后才显示 next-line");
+            verify(renderedText.endsWith("B"), "首行仍须显示末尾的 B");
+        } finally {
+            backend = previous;
+            view.backend = previous;
+            consoleFixture.destroyThreadedEngine(engine);
+            consoleFixture.loadResources();
+        }
+    }
+
     function test_gridGlyphBounds() {
         view.fontSize = 19;
         view.fontName = "DejaVu Sans";

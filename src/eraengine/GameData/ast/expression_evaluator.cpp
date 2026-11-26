@@ -3188,7 +3188,7 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         if (interval < std::numeric_limits<int>::min() || interval > std::numeric_limits<qint16>::max())
             throw std::runtime_error("SETANIMETIMER: interval out of range");
         if (m_animeTimerHandler) m_animeTimerHandler(static_cast<int>(interval));
-        out = QVariant::fromValue<qint64>(0);
+        out = QVariant::fromValue<qint64>(1);
         return true;
     }
     case BuiltinOp::TwAit: {

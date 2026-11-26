@@ -926,10 +926,13 @@ CALL ASSERT_EQ, SPRITEANIMEADDFRAME("webp_seq", GF3, 0, 0, 16, 16, 0, 0, 50), 1,
 FAILS += RESULT
 CALL ASSERT_EQ, SPRITEANIMEADDFRAME("no_such_seq", GF1, 0, 0, 16, 16, 0, 0, 60), 0, @"未声明的序列加帧 = 0"
 FAILS += RESULT
-CALL ASSERT_EQ, SPRITEANIMECREATE("bad_seq", 0, 16), 0, @"尺寸 0 的序列声明 = 0"
+; 非法尺寸会终止脚本，由 TEST_IMAGE_INVALID_ANIMATION_SIZE 在独立进程验证。
+CALL ASSERT_EQ, SPRITEANIMECREATE("WEBP_SEQ", 16, 16), 0, "IMG32_ANIM_DUP_RETURNS_ZERO"
 FAILS += RESULT
-CALL ASSERT_EQ, SETANIMETIMER(55), 0, @"SETANIMETIMER 接受（渲染层暂未消费，接受即 0）"
+; 这里只验证调用结果。等待期间的动画像素由 Qt Quick 测试验证。
+CALL ASSERT_EQ, SETANIMETIMER(55), 1, "IMG32_ANIM_TIMER_ACCEPTED"
 FAILS += RESULT
+SETANIMETIMER 0
 
 ;========================================================================
 ; L) 真实 webp（gist 文件）：有损 / 裸 VP8 / 动画
@@ -956,7 +959,7 @@ CALL ASSERT_TRUE, GGETCOLOR(G5, 100, 100) >= 0, @"anim_add 像素采样有效"
 FAILS += RESULT
 CALL ASSERT_EQ, GDISPOSE(G5), 1, @"GDISPOSE(anim_add)"
 FAILS += RESULT
-;动画 webp：QImage 读首帧，尺寸必须是 128×128
+;GCREATEFROMFILE 创建普通 G 画布，动画 WebP 取首帧作为像素来源。
 CALL ASSERT_EQ, GCREATEFROMFILE(G5, "anim_alpha_animated_lossy.webp"), 1, @"GCREATEFROMFILE(VP8X 动画)"
 FAILS += RESULT
 CALL ASSERT_EQ, GWIDTH(G5), 128, @"动画 webp 宽 = 128（首帧）"
@@ -1088,6 +1091,11 @@ CALL ASSERT_EQ, ACTUAL_COUNT, 303, "IMG32_ASSERTION_COUNT"
 FAILS += RESULT
 PRINTFORML [IMAGE32] completed assertions={ACTUAL_COUNT} expected=303 failures={FAILS}
 RETURN FAILS
+
+; 独立运行的异常契约，由 run_example_contracts.py 验证执行终止。
+@TEST_IMAGE_INVALID_ANIMATION_SIZE
+SPRITEANIMECREATE("bad_seq", 0, 16)
+RETURN
 
 ;=============================================================
 ; 组 76 —— 图像/样式的「模型层」状态（无宿主也能断言）

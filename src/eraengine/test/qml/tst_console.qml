@@ -3140,6 +3140,51 @@ TestCase {
         }
     }
 
+    function test_workerAnimatesRuntimeSpriteInHtml() {
+        const engine = consoleFixture.createThreadedScriptEngine([
+            '@SYSTEM_TITLE',
+            'GCREATE(7777, 4, 4)',
+            'GCLEAR(7777, 0xFFFF0000)',
+            'GCREATE(7778, 4, 4)',
+            'GCLEAR(7778, 0xFF0000FF)',
+            'SPRITEANIMECREATE("scene19_animation", 4, 4)',
+            'SPRITEANIMEADDFRAME("scene19_animation", 7777, 0, 0, 4, 4, 0, 0, 300)',
+            'SPRITEANIMEADDFRAME("scene19_animation", 7778, 0, 0, 4, 4, 0, 0, 500)',
+            'SETANIMETIMER 50',
+            "HTML_PRINT @\"<img src='scene19_animation' width='16px' height='16px'>\"",
+            'WAIT',
+            'SETANIMETIMER 0',
+            'PRINTL stopped',
+            'WAIT'
+        ].join("\n") + "\n", tc);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        try {
+            tryCompare(backend, "waitingInput", true);
+            tryVerify(() => view.blockAt(0, 0) !== null);
+            const block = view.blockAt(0, 0);
+            const image = findChild(block, "blockImage");
+            verify(image !== null);
+            tryCompare(image, "status", Image.Ready);
+            const point = image.mapToItem(view, image.width / 2, image.height / 2);
+            const x = Math.floor(point.x), y = Math.floor(point.y);
+            tryVerify(() => grabImage(view).red(x, y) === 255);
+            tryVerify(() => grabImage(view).blue(x, y) === 255);
+            backend.queueAnyKey();
+            tryVerify(() => backend.lineText(1) === "stopped");
+            const revision = block.spriteRevision;
+            wait(150);
+            compare(block.spriteRevision, revision);
+        } finally {
+            backend = previous;
+            view.backend = previous;
+            consoleFixture.destroyThreadedEngine(engine);
+            consoleFixture.loadResources();
+        }
+    }
+
     function test_workerAnimatesCsvSpritesInQml() {
         const engine = consoleFixture.createThreadedScriptEngine(
             "@SYSTEM_TITLE\nSETANIMETIMER 20\nCBGSETSPRITE \"worker_atlas_animation\", 20, -10, -5, 120, 120\nSETIMAGELAYER \"worker_atlas_animation\", 10, 170, -10, 24, 24\nHTML_PRINT \"<img src='worker_atlas_offset' width='40px' height='50px'>\"\nWAIT\nSETANIMETIMER 0\nPRINTL stopped\nWAIT\nCBGREMOVERANGE -5, -5\nWAIT\n", tc);

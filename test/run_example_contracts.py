@@ -13,6 +13,7 @@ CONTRACTS = {
     '16': [('TEST_THROW', 'error:THROW: THROW 的测试消息'),
            ('TEST_DOTRAIN', 'error:DOTRAIN 命令不能在此位置执行')],
     '17': [('TEST_RESTART_QUIT', 'restart'), ('TEST_FORCE_RESTART_QUIT', 'restart')],
+    '19': [('TEST_IMAGE_INVALID_ANIMATION_SIZE', 'error:SPRITEANIMECREATE: invalid canvas dimensions')],
 }
 
 

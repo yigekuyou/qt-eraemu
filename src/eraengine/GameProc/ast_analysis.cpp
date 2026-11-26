@@ -243,11 +243,17 @@ void Pipeline::runLoad(EraParseTable& table) const {
     runPasses(boundChecks, [&] { return table.makeIrView(); });
 
     analyzeProgram(input, results);
+    const auto& facts = *results.find<ProgramFacts>();
     ParseDiagnostics html;
-    reportHtmlTraceProblems(input, *results.find<ProgramFacts>(), html);
+    reportHtmlTraceProblems(input, facts, html);
     table.m_diagnostics.replaceOrigin(DiagOrigin::HtmlTrace, html.all());
     auto storageContext = table.makeLoadContext();
     loadpass::initializeDeclaredStorage(storageContext);
+    for (auto script = table.m_scripts.cbegin(); script != table.m_scripts.cend(); ++script) {
+        const auto loops = facts.loops.constFind(script.key());
+        script->executionFlow = execution::Flow::lower(*script, true,
+            loops == facts.loops.cend() ? nullptr : &loops.value());
+    }
 }
 
 }  // namespace astanalysis

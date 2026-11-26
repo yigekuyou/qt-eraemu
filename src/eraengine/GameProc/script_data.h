@@ -23,6 +23,7 @@
 #include <QString>
 #include "ast/logical_line.h"
 #include "structure_issue.h"
+#include "execution_ir.h"
 
 // ---------------------------------------------------------------------------
 // ScriptData - 只读区：一个脚本的完整 AST + 跳转标记（扁平，无树）
@@ -64,6 +65,13 @@ struct ScriptData {
     // 收尾第 5 步（parsecheck::checkStructuresInScript）只读它出诊断。
     // **唯一**一份「哪些结构没配上」的判定 —— 跳转表是它的运行期投影。
     QList<StructureIssue> structureIssues;
+    // Loading-phase callers can execute an unbound script. Lower on demand in
+    // that phase and replace it after binding, validation and program analysis.
+    mutable std::optional<execution::Flow> executionFlow;
+    const execution::Flow& flow() const {
+        if (!executionFlow) executionFlow = execution::Flow::lower(*this, false);
+        return *executionFlow;
+    }
     QString             path;           // 源文件路径（供入口点/诊断显示）
 };
 

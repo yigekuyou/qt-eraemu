@@ -109,6 +109,7 @@ private slots:
     void loadHookAndResultLifetime();
     void constExpressionWalk();
     void staticJumpAndLiteralBranches();
+    void loweredBranchesPreserveTrace();
     void callGraph();
     void dynamicCallGraph();
     void privateDefaultsAndDeadStores();
@@ -263,6 +264,69 @@ void TestAstAnalysis::staticJumpAndLiteralBranches() {
     const auto& fn = facts->functions.at(title);
     QVERIFY(fn.reachableInstructions > 0);
     QVERIFY(fn.reachableInstructions < fn.instructionCount);
+}
+
+void TestAstAnalysis::loweredBranchesPreserveTrace() {
+    VariableStorage storage;
+    ProcessState state;
+    EraParseTable table(&state);
+    ExecutionEngine engine(&storage, nullptr);
+    ExpressionEvaluator evaluator;
+    ScriptRunner runner(&table, &engine, &state, &storage);
+    table.setVariableStorage(&storage);
+    table.setExpressionEvaluator(&evaluator);
+    engine.setParseTable(&table);
+    engine.setExpressionEvaluator(&evaluator);
+    runner.setExpressionEvaluator(&evaluator);
+    runner.setStepLimit(100);
+
+    const QString script = QStringLiteral("LOWERING.ERB");
+    QVERIFY(loadFixture(table, script, {
+        "@MAIN", "LOCAL:0 = 0", "IF 0", "THROW bad IF", "ELSEIF 0", "THROW bad ELSEIF",
+        "ELSEIF ++LOCAL:0 == 2", "THROW bad dynamic branch", "ELSEIF 1", "LOCAL:0 += 20",
+        "ELSEIF ++LOCAL:0 == 22", "THROW bad later branch", "ENDIF",
+        "SIF 0", "; comment before SIF target", "THROW bad SIF", "RETURN LOCAL:0",
+    }));
+    const int head = findLine(table, script, u"IF 0").line;
+    const int probe = findLine(table, script, u"ELSEIF ++LOCAL:0 == 2").line;
+    const int body = findLine(table, script, u"LOCAL:0 += 20").line;
+    const int sif = findLine(table, script, u"SIF 0").line;
+    QVERIFY(head >= 0 && probe >= 0 && body >= 0 && sif >= 0);
+
+    QList<int> executed;
+    QList<int> positions;
+    connect(&runner, &ScriptRunner::instructionExecuted, this,
+            [&](const QString&, int pc) { executed.append(pc); });
+    connect(&table, &EraParseTable::positionChanged, this,
+            [&](const QString&, int pc) { positions.append(pc); });
+    const auto run = [&] {
+        table.setEntryPoint(QStringLiteral("MAIN"));
+        executed.clear();
+        positions.clear();
+        return runner.runToCompletion();
+    };
+
+    QCOMPARE(run(), ExecState::Halt);
+    QCOMPARE(storage.getResult(0), qint64(21));
+    const auto before = executed;
+    const auto positionsBefore = positions;
+    const auto& generic = table.script(script)->flow();
+    QCOMPARE(generic.arms(generic.exit(head)).size(), size_t(4));
+    QCOMPARE(generic.exit(head).test, execution::Test::Evaluate);
+
+    table.markLoadComplete();
+    const auto& lowered = table.script(script)->flow();
+    const auto& exit = lowered.exit(head);
+    QCOMPARE(exit.test, execution::Test::Never);
+    QCOMPARE(exit.target, body);
+    QCOMPARE(lowered.arms(exit).size(), size_t(1));
+    QCOMPARE(lowered.arms(exit).front().source, probe);
+    QCOMPARE(lowered.exit(sif).test, execution::Test::Never);
+
+    QCOMPARE(run(), ExecState::Halt);
+    QCOMPARE(storage.getResult(0), qint64(21));
+    QCOMPARE(executed, before);
+    QCOMPARE(positions, positionsBefore);
 }
 
 void TestAstAnalysis::callGraph() {

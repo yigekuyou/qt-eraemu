@@ -492,6 +492,10 @@ public:
     // perf：返回引用而非按值拷贝（stepOnce/executeLine 每条指令都调用，
     // 按值返回会带来 QString 原子引用计数 + 拷贝；调用方均为立即使用或自行拷贝）。
     [[nodiscard]] const QString& currentScript() const;
+    [[nodiscard]] const ScriptData* currentScriptData() const {
+        if (!m_currentScriptData) m_currentScriptData = script(m_position.script);
+        return m_currentScriptData;
+    }
     [[nodiscard]] int currentLine() const;
     [[nodiscard]] int depth() const;
     [[nodiscard]] const QList<Frame>& callStack() const;
@@ -712,6 +716,8 @@ private:
     // unknown use can explain the earlier root cause.
     QHash<QString, QString> m_orphanDeclarationSites;
     QHash<QString, ScriptData> m_scripts;
+    // Cached only until a script switch or a load operation that can move QHash values.
+    mutable const ScriptData* m_currentScriptData = nullptr;
     // 用户函数的**当前投影**（大写函数名 -> 获胜声明）：查询端唯一读的口径。
     // 内容完全由 m_functionDeclsByScript 派生，见 refreshUserFunction()。
     QHash<QString, UserFunctionInfo> m_functions;

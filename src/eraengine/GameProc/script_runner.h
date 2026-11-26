@@ -39,11 +39,11 @@ class SystemStateMachine;
 struct UserFunctionDecl;
 
 // ---------------------------------------------------------------------------
-// ScriptRunner —— 拍平 AST 的执行链
+// ScriptRunner —— 执行 IR 的解释器
 //
 // 控制模型（信号与槽，由系统状态控制器主导）：
 //   * ProcessState（程序状态控制器）发出 continueExecution() 信号；
-//   * ScriptRunner::onContinueExecution() 槽被触发，循环执行拍平后的 AST；
+//   * ScriptRunner::onContinueExecution() 槽被触发，沿 IR 的边执行 AST 指令载荷；
 //   * 每一步执行后查询中心执行状态 ProcessState::ExecState（Continue/WaitInput/…）；
 //     非 Continue 时挂起并发出 suspended()/inputRequested()/finished()；
 //   * 用户输入由控制器投递：ProcessState::requestResume() → continueExecution() 再次触发；
@@ -175,7 +175,7 @@ private:
         quint64 limit = 0;
         quint64 iterations = 0;
     };
-    void analyzeLoopEntry(LoopFrame&) const;
+    void applyLoopPolicy(LoopFrame&, const execution::LoopPolicy*) const;
     bool enterLoopBody(LoopFrame&);
     bool allowJump(const LogicalLine& source, int target);
 
@@ -228,6 +228,11 @@ private:
     // 表达式求值（优先缓存 AST）
     bool evalInt(const QSharedPointer<ExpressionNode>& ast, const QString& raw, qint64& out);
     bool evalCondition(const LogicalLine& line, bool& out);
+    bool evalCondition(const LogicalLine& line, bool& out, execution::Test test) {
+        if (test == execution::Test::Evaluate) return evalCondition(line, out);
+        out = test == execution::Test::Always;
+        return true;
+    }
 
     // 调用族（CALL / TRYCALL / CALLFORM / TRYCALLFORM / TRYCCALLFORM / JUMP 系）
     // 统一实现。
@@ -239,7 +244,7 @@ private:
                          bool isJump = false, int returnLine = -1);
     // TRYCALLLIST/TRYJUMPLIST/TRYGOTOLIST：依次尝试体内 FUNC 条目（对齐 C#
     // doFlowControlFunction）；全部失败 -> 跳到配对 ENDFUNC 之后。
-    ExecState doTryListLine(const LogicalLine& line);
+    ExecState doTryListLine(const LogicalLine& line, const ScriptData& scriptData);
     // 在当前函数段内找 $ 标签（对齐 C# LabelDictionary.GetLabelDollar：
     // $ 标签只在本函数作用域内有效），返回行号；找不到返回 -1。
     // 一次索引查表（EraParseTable::firstGotoLabelPosition）：段身份由当前位置

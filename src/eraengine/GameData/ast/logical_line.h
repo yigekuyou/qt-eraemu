@@ -325,9 +325,6 @@ struct LineExtras {
     QList<QList<int>> printDataGroups;
     int printDataEndLine = -1;
     const UserFunctionDecl* staticCallee = nullptr; // owned by the finalized function table
-    // Complete lookup for large SELECTCASE blocks with only string literal clauses.
-    QHash<QString, int> literalSelectTargets;      // value -> first matching body line
-    int literalSelectDefault = -1;
 };
 
 struct LogicalLine {
@@ -412,10 +409,6 @@ struct LogicalLine {
     bool staticCallBound = false;
     const UserFunctionDecl* staticCallee() const {
         return m_extras ? m_extras->staticCallee : nullptr;
-    }
-
-    const LineExtras* literalSelect() const {
-        return m_extras && m_extras->literalSelectDefault >= 0 ? m_extras.get() : nullptr;
     }
 
     // ---- 冷字段（见 LineExtras）：空 extras 与旧的空容器完全等价 ----

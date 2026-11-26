@@ -1657,52 +1657,9 @@ void validateLines(const LoadContext& ctx, QList<LogicalLine>& lines, ParseDiagn
 // phaseAfter 一个都不动）。
 // ---------------------------------------------------------------------------
 
-// 驱动 = 本文件顶部的 runPerScript（阈值 kMinScriptsForParallel 也共用那一份）：
-// 一个任务跑完**同一个**脚本的两步 —— 两步之间有脚本内顺序依赖
-//（validateArguments 读刚写的 line.argument.typeOk 与 line.arguments[0].ast），
-// 因此不能拆成两个任务。
 void finalizeValidation(LoadContext& ctx, ParseDiagnostics& diagnostics) {
     runPerScript(ctx, diagnostics, [](const LoadContext& view, ScriptData& sd, ParseDiagnostics& sink) {
         validateCompiledLines(view, sd.lines, sink);
-        // Only build a lookup if every reachable clause is a literal equality.
-        // Dynamic expressions and ranges must still run in their original order.
-        for (auto it = sd.ifBranches.cbegin(); it != sd.ifBranches.cend(); ++it) {
-            LogicalLine& opener = sd.lines[it.key()];
-            if (opener.runnerInstruction != RunnerInstruction::SelectCase) continue;
-            if (opener.literalSelect()) {
-                opener.ensureExtras().literalSelectTargets.clear();
-                opener.ensureExtras().literalSelectDefault = -1;
-            }
-            if (it.value().size() < 8 || opener.jumpTo < 0) continue;
-            QHash<QString, int> targets;
-            int defaultLine = opener.jumpTo;
-            bool allLiteral = true;
-            for (const int branch : it.value()) {
-                const LogicalLine& arm = sd.lines.at(branch);
-                if (arm.runnerInstruction == RunnerInstruction::CaseElse) {
-                    defaultLine = branch + 1;
-                    break;
-                }
-                if (!arm.caseCacheReady) {
-                    allLiteral = false;
-                    break;
-                }
-                for (const CaseClause& clause : arm.caseCache) {
-                    if (!clause.isSimpleStr) {
-                        allLiteral = false;
-                        break;
-                    }
-                    if (!targets.contains(clause.strLiteral))
-                        targets.insert(clause.strLiteral, branch + 1);
-                }
-                if (!allLiteral) break;
-            }
-            if (allLiteral) {
-                auto& select = opener.ensureExtras();
-                select.literalSelectTargets = std::move(targets);
-                select.literalSelectDefault = defaultLine;
-            }
-        }
     });
 }
 

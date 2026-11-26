@@ -3461,15 +3461,15 @@ static void testLiteralSelectAfterReload() {
         checkInt(h.storage.getResult(0), expected, "SELECTCASE matches the first applicable arm");
     };
     load(false);
-    const auto* select = h.table.lineAt(script, 1);
-    check(select && select->literalSelect(), "large literal SELECTCASE has a load-time lookup");
+    const auto* sd = h.table.script(script);
+    check(sd && sd->flow().stringCases(sd->flow().exit(1)), "large literal SELECTCASE has a load-time lookup");
     expect(QStringLiteral("字😀"), 10);
     expect(QString(), 10);
     expect(QStringLiteral("a"), 80);
     check(h.table.beginIncrementalLoad(), "reopen literal SELECTCASE script");
     load(true);
-    select = h.table.lineAt(script, 1);
-    check(select && !select->literalSelect(), "replacement with a dynamic CASE uses ordered evaluation");
+    sd = h.table.script(script);
+    check(sd && !sd->flow().stringCases(sd->flow().exit(1)), "replacement with a dynamic CASE uses ordered evaluation");
     expect(QStringLiteral("字😀"), 20);
 }
 

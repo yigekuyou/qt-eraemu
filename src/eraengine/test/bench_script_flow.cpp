@@ -1,0 +1,59 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <algorithm>
+#include <cstdio>
+
+#include "ast/expression_evaluator.h"
+#include "era_parse_table.h"
+#include "execution_engine.h"
+#include "process_state.h"
+#include "script_runner.h"
+#include "variable_storage.h"
+
+int main(int argc, char** argv) {
+    QCoreApplication app(argc, argv);
+    VariableStorage storage;
+    ExpressionEvaluator evaluator;
+    ProcessState state;
+    EraParseTable table(&state);
+    ExecutionEngine engine(&storage, nullptr);
+    table.setVariableStorage(&storage);
+    table.setExpressionEvaluator(&evaluator);
+    engine.setParseTable(&table);
+    engine.setExpressionEvaluator(&evaluator);
+    ScriptRunner runner(&table, &engine, &state, &storage);
+    runner.setExpressionEvaluator(&evaluator);
+    const QString script = QStringLiteral("bench_script_flow.ERB");
+    const QStringList source{
+        "@BENCH_BRANCHES", "LOCAL:0 = 0", "REPEAT 200000", "IF 0", "THROW bad IF", "ELSEIF 0",
+        "THROW bad ELSEIF", "ELSEIF COUNT & 1", "LOCAL:0 += 2", "ELSEIF 1", "LOCAL:0 += 1",
+        "ELSE", "THROW bad ELSE", "ENDIF", "SIF 0", "THROW bad SIF", "REND", "RETURN LOCAL:0",
+        "@BENCH_DYNAMIC", "LOCAL:0 = 0", "REPEAT 200000", "SELECTCASE COUNT & 3", "CASE 0",
+        "LOCAL:0 += 1", "CASE 1", "LOCAL:0 += 2", "CASE 2", "LOCAL:0 += 3", "CASEELSE",
+        "LOCAL:0 += 4", "ENDSELECT", "REND", "RETURN LOCAL:0",
+        "@BENCH_LINEAR", "LOCAL:0 = 0", "REPEAT 200000", "LOCAL:0 += 1", "LOCAL:0 += 2",
+        "LOCAL:0 += 3", "LOCAL:0 += 4", "REND", "RETURN LOCAL:0",
+    };
+    if (!table.loadScript(script, table.buildScriptAst(script, source))) return 1;
+    table.markLoadComplete();
+    const struct { const char* entry; qint64 result; } scenarios[] = {
+        {"BENCH_BRANCHES", 300000}, {"BENCH_DYNAMIC", 500000}, {"BENCH_LINEAR", 2000000},
+    };
+    for (const auto& scenario : scenarios) {
+        QList<qint64> samples;
+        for (int run = 0; run < 8; ++run) {
+            table.setEntryPoint(QString::fromLatin1(scenario.entry));
+            QElapsedTimer timer;
+            timer.start();
+            const auto result = runner.runToCompletion();
+            const qint64 elapsed = timer.nsecsElapsed();
+            if (result != ExecState::Halt
+                || storage.getSystemVariable(QStringLiteral("RESULT"), 0) != scenario.result)
+                return 1;
+            if (run != 0) samples.append(elapsed);
+        }
+        std::sort(samples.begin(), samples.end());
+        std::printf("%s median %.3f ms\n", scenario.entry, samples.at(3) / 1e6);
+    }
+}

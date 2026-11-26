@@ -484,6 +484,7 @@ void EraParseTable::clear() {
     // QUIT 关闭游戏：释放全部解析期数据（AST/标记区/函数表/标签/告警/变量声明）
     invalidateRuntimeRefCache();   // 失效点①（整表作废，见 syncRuntimeRefCache）
     m_astAnalysisResults = {};
+    m_currentScriptData = nullptr;
     m_scripts.clear();
     m_functions.clear();
     m_functionDeclsByScript.clear();
@@ -745,10 +746,6 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
         line.scopeId = segmentScopeId;
         line.staticCallBound = false;
         line.conditionValidated = false;
-        if (line.literalSelect()) {
-            line.ensureExtras().literalSelectTargets.clear();
-            line.ensureExtras().literalSelectDefault = -1;
-        }
         line.staticGotoLine = LogicalLine::kUnboundGoto;
         line.segmentStart = segmentForLine;
         line.ownerFunction = currentFunction;   // 函数名事实（不是作用域键）
@@ -978,6 +975,7 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
         m_functionDeclsByScript.insert(scriptName, scriptFunctions);
     for (const QString& name : touchedFunctions) refreshUserFunction(name);
 
+    m_currentScriptData = nullptr;
     m_scripts.insert(scriptName, data);
     m_preparedDeclarationScripts.remove(scriptName);
     m_privateDefaultPlans.clear();   // 新脚本可能带来新的私有声明 -> 计划重建
@@ -1112,6 +1110,8 @@ bool EraParseTable::beginIncrementalLoad() {
     // 旧缓存条目一律不可再用（含「同一段身份文本、不同脚本内容」的情形）。
     invalidateRuntimeRefCache();
     m_astAnalysisResults = {};
+    m_currentScriptData = nullptr;
+    for (auto& script : m_scripts) script.executionFlow.reset();
     m_phase = LoadPhase::Loading;
     m_declarationsPreRegistered = false;
     return true;
@@ -1119,6 +1119,7 @@ bool EraParseTable::beginIncrementalLoad() {
 
 void EraParseTable::setEntryPoint(const QString& label) {
     m_entryPoint = label;
+    m_currentScriptData = nullptr;
 
     // 入口脚本的选择属于**装载期**（在一堆脚本里挑一个），不是位置转移：
     // 按旧实现逐字写字段，不发 memorySpaceChanged。
@@ -1251,6 +1252,7 @@ void EraParseTable::emitEffects(const PositionEffects& fx, const QString& jumpLa
     // 载荷取自转移**之后**的状态：旧实现 emit 时读的正是同一批值
     //（jumpRequested 的 targetPosition 就是刚设好的 PC）。
     // 实参 = 发信号这一刻的栈深（emit 同步；栈深只有 callStack.size() 一个来源）。
+    if (fx.memorySpaceChanged) m_currentScriptData = nullptr;
     if (fx.callStackChanged)   emit callStackChanged(m_position.callStack.size());
     if (fx.memorySpaceChanged) emit memorySpaceChanged(m_position.script);
     if (fx.positionChanged)    emit positionChanged(m_position.script, m_position.line);
@@ -1679,7 +1681,9 @@ void EraParseTable::markLoadComplete() {
     }
     QElapsedTimer completeTimer;
     completeTimer.start();
+    m_currentScriptData = nullptr;
     m_astAnalysisPipeline.runLoad(*this);
+    m_currentScriptData = nullptr;
     // 步骤 1 回填的用户函数类型（脚本/形参）同步回按脚本的贡献副本：
     // 下一次同名脚本替换后，另一脚本的声明重新成为获胜者时不会丢掉类型信息。
     syncFunctionContributionsFromWinners();

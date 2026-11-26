@@ -121,6 +121,7 @@ private slots:
     void stringVariableUses();
     void globalDefaultsInStorage();
     void directEntryAndConfiguredBounds();
+    void dynamicPrivateAllocation();
 };
 
 void TestAstAnalysis::standalonePipeline() {
@@ -837,6 +838,50 @@ void TestAstAnalysis::directEntryAndConfiguredBounds() {
     QVERIFY(index);
     QCOMPARE(index->bounds, indexbounds::IntervalBounds::InBounds);
     QCOMPARE(index->size, 4);
+}
+
+void TestAstAnalysis::dynamicPrivateAllocation() {
+    VariableStorage storage;
+    ExpressionEvaluator evaluator;
+    EraParseTable table(nullptr);
+    table.setVariableStorage(&storage);
+    table.setExpressionEvaluator(&evaluator);
+    storage.setSaveVariableTable(&table.variableTable());
+    const QString script = QStringLiteral("DYNAMIC.ERB");
+    QVERIFY(loadFixture(table, script, {
+        "@SYSTEM_TITLE",
+        "#DIM SOURCE_ARRAY, 9",
+        "#DIM DYNAMIC FROM_LOCAL, VARSIZE(\"SOURCE_ARRAY\"), 2",
+        "#DIM DYNAMIC REF ALIAS, 0",
+        "#DIM DYNAMIC ZERO_LENGTH, 0",
+        "#DIM DYNAMIC OVER_LIMIT, 3000, 2000",
+        "RETURN",
+    }));
+    QTest::ignoreMessage(QtWarningMsg, "[var] 动态变量 ZERO_LENGTH 声明尺寸未解析或非正数，拒绝分配");
+    QTest::ignoreMessage(QtWarningMsg, "[var] 动态变量 OVER_LIMIT 声明尺寸 3000 × 2000 的元素数超过上限 4000000，拒绝分配");
+    QTest::failOnWarning();
+    table.markLoadComplete();
+
+    const QString owner = table.lineAt(script, 0)->scopeKey;
+    const auto scope = eravar::internName(owner);
+    const auto key = [&owner](const QString& name) { return eravar::makePrivateStorageKey(owner, name); };
+    const QString name = QStringLiteral("FROM_LOCAL");
+    const auto* decl = table.variableTable().find(name, owner);
+    QVERIFY(decl);
+    QCOMPARE(decl->lengths, (QList<int>{9, 2}));
+    QCOMPARE(decl->elementCount, qint64(18));
+
+    storage.enterDynamicPrivateScope(scope);
+    QCOMPARE(storage.allocatedSlots(key(name)), 18);
+    QCOMPARE(storage.allocatedSlots(key(QStringLiteral("OVER_LIMIT"))), 0);
+    QCOMPARE(storage.allocatedSlots(key(QStringLiteral("ZERO_LENGTH"))), 0);
+    QCOMPARE(storage.allocatedSlots(key(QStringLiteral("ALIAS"))), 0);
+    storage.setGlobalInt2DRaw(key(name), 8, 1, 42);
+    storage.enterDynamicPrivateScope(scope);
+    QCOMPARE(storage.getGlobalInt2DRaw(key(name), 8, 1), qint64(0));
+    storage.leaveDynamicPrivateScope(scope);
+    QCOMPARE(storage.getGlobalInt2DRaw(key(name), 8, 1), qint64(42));
+    storage.leaveDynamicPrivateScope(scope);
 }
 
 QTEST_APPLESS_MAIN(TestAstAnalysis)

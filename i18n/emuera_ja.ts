@@ -1868,6 +1868,14 @@
         <translation>[var] 動的変数 </translation>
     </message>
     <message>
+        <source>声明尺寸未解析或非正数，拒绝分配</source>
+        <translation>宣言された配列サイズが未確定、または正の値ではありません。割り当てを拒否しました。</translation>
+    </message>
+    <message>
+        <source>声明尺寸 %1 的元素数超过上限 %2，拒绝分配</source>
+        <translation>宣言された配列サイズ %1 の要素数が上限 %2 を超えています。割り当てを拒否しました。</translation>
+    </message>
+    <message>
         <location filename="../src/eraengine/GameData/ast/expression_parser.cpp" line="517"/>
         <location filename="../src/eraengine/GameData/ast/expression_parser.cpp" line="522"/>
         <source>[parse] 表达式语法错误:</source>

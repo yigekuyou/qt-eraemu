@@ -1868,6 +1868,14 @@
         <translation>[var] dynamic variable </translation>
     </message>
     <message>
+        <source>声明尺寸未解析或非正数，拒绝分配</source>
+        <translation>Declared dimensions could not be resolved or are not positive. Allocation refused.</translation>
+    </message>
+    <message>
+        <source>声明尺寸 %1 的元素数超过上限 %2，拒绝分配</source>
+        <translation>Declared dimensions %1 exceed the element limit of %2. Allocation refused.</translation>
+    </message>
+    <message>
         <location filename="../src/eraengine/GameData/ast/expression_parser.cpp" line="517"/>
         <location filename="../src/eraengine/GameData/ast/expression_parser.cpp" line="522"/>
         <source>[parse] 表达式语法错误:</source>

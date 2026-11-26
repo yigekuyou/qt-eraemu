@@ -737,6 +737,7 @@ void VariableTable::resolveDimensions() {
         geometry(d);
     };
 
+    m_dimensionsResolved = false;  // VARSIZE must read live shapes during re-resolution.
     for (auto& d : m_globals) fix(d, QString());
     for (auto it = m_locals.begin(); it != m_locals.end(); ++it) {
         // 局部声明的维数在**本函数**作用域内求值（可引用本函数的私有常量）

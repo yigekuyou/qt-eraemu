@@ -847,6 +847,15 @@ bool VariableStorage::isDeclaredVariable(const QString& name, eravar::ScopeId sc
 VariableStorage::ArrayShape VariableStorage::shapeOf(const QString& name,
                                                     eravar::ScopeId scope) const
 {
+        if (m_saveVariableTable && !m_saveVariableTable->dimensionsResolved() && !hasReference(name)) {
+                // VARSIZE in a dimension expression runs before the runtime name and
+                // slot tables are installed. Look up the live declaration in its scope.
+                const QString& owner = eravar::nameOf(scope);
+                const auto* decl = m_saveVariableTable->find(name, owner);
+                if (decl && decl->scope == VarScope::Local)
+                        return declaredShapeOfKey(eravar::makePrivateStorageKey(decl->scopeKey, decl->name));
+                return declaredShapeOfKey(eraUpperKey(name));
+        }
         return shapeOfKey(storageName(name, scope));
 }
 
@@ -3596,20 +3605,28 @@ void VariableStorage::installDynamicPrivateVars(const QList<VariableDecl>& decls
     m_dynamicPrivateVars.clear();
     m_dynamicPrivateStack.clear();
     for (const VariableDecl& decl : decls) {
-        if (!decl.isDynamic || decl.isConst || decl.scope != VarScope::Local) continue;
+        if (!decl.isDynamic || decl.isConst || decl.isReference || decl.scope != VarScope::Local) continue;
         if (decl.scopeKey.isEmpty()) continue;
+        // Unfinalized callers may lack elementCount. Validate the whole shape
+        // before using it, including when resolveDimensions rejected its product.
+        qint64 elements = decl.elementCount;
+        if ((elements <= 0 && !checkedShapeProduct(decl.lengths, elements))
+            || elements > kMaxMultiDimElements) {
+            QString message;
+            if (std::any_of(decl.lengths.cbegin(), decl.lengths.cend(), [](int n) { return n <= 0; })) {
+                message = QCoreApplication::translate("LoadWarnings", "声明尺寸未解析或非正数，拒绝分配");
+            } else {
+                QStringList dimensions;
+                for (const int length : decl.lengths) dimensions.append(QString::number(length));
+                message = QCoreApplication::translate("LoadWarnings", "声明尺寸 %1 的元素数超过上限 %2，拒绝分配")
+                              .arg(dimensions.join(QStringLiteral(" × ")), QString::number(kMaxMultiDimElements));
+            }
+            qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 动态变量") << decl.name << message;
+            continue;
+        }
         DynamicPrivateVar var;
         var.storageKey = eravar::makePrivateStorageKey(decl.scopeKey, decl.name);
         var.type = decl.type;
-        // C# Private*VariableToken.ScopeIn: `array = new long[sizes[0]]`，
-        // sizes 就是声明的元素数（多维按扁平 elementCount 分配）。
-        const qint64 elements = decl.elementCount > 0 ? decl.elementCount
-                                                      : (decl.lengths.isEmpty() ? 1 : decl.lengths.first());
-        if (elements <= 0 || elements > kMaxMultiDimElements) {
-            qWarning().noquote() << QCoreApplication::translate("LoadWarnings", "[var] 动态变量") << decl.name << QCoreApplication::translate("LoadWarnings", "元素数") << elements
-                                 << QCoreApplication::translate("LoadWarnings", "超过上限") << kMaxMultiDimElements << QCoreApplication::translate("LoadWarnings", "，拒绝分配");
-            continue;
-        }
         var.length = int(elements);
         var.defaultInt = decl.defaultInt;
         var.defaultFloat = decl.defaultFloat;

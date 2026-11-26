@@ -28,6 +28,10 @@
 ;   · 宽度只断言两处写死的恒等式，不拿 STRLENS 与 HTML_STRINGLEN 互比 —— 后者在
 ;     无 GUI 的 test_cli 里走字体度量回退（像素取整），有 GUI 时两者才逐格一致。
 ;
+;   · 969 行**报错之后**的行为（中止整个脚本、TRYCALL…CATCH 接不住、同一次求值
+;     报两条 [era.error]）不写在场景里 —— 这种行一旦执行就中止脚本，场景跑不到
+;     TEST_SUMMARY；它逐条钉在 runtime_errors.tsv 的
+;     form_invalid_value_brace / form_invalid_value_percent_mult 两行。
 ; 断言条数：6 条（见文件末尾）。
 @EXAMPLE_EXT_SCENE_16
 #DIM FAILS

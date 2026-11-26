@@ -23,10 +23,12 @@ ctest --test-dir build -R '^test_unified$' --output-on-failure         # 子任�
 | `ERB/13_SK_UPDATES.ERB` / `14_EMEE_UPDATES.ERB` | 更新记录里点名的新方法 + **反向失败语义**（文档给每个失败路径规定了 0 / -1 / -2 / RESULT:0 的 1..4，逐条断言） |
 | `ERB/15_LOAD_DIAGNOSTICS.ERB` | 场景 15：**装载诊断**的夹具 —— 按 emuera.sk.doc 逐条复刻 `[parse error]` / `[parse warn]`（坏语句留在独立函数中，执行后果由隔离探针验证）。场景执行字符串 FORM 赋值并验证坏 `#DIM` 之后的语句继续。D 段实际执行 ERB/ERH 常量初值与 `PRINT_RECT` 复合表达式，非法初值的诊断由基线核对 |
 | `ERB/16_DRAWLINESTR.ERB` | 场景 16：eraTW 的 `DRAWLINESTR` / `@MAXWIDTH` 行宽 —— `/tmp/logs/eratw-sub-modding` 的 `[era.error] … 尝试用负值或 10000 以上的值(-22)乘字符串` 的回归。钉 `DRAWLINESTR == GETLINESTR(DRAWLINE字符)`（C#：`stBar = getStBar(Config.DrawLineString)`）与「补满一行」恒等式，并**原样复刻** `PRINTFORML %LOCALS%%"-"*(MAXWIDTH()-LOCAL)%` 那一行 |
-| `load_diagnostics.tsv` | 上一行的**诊断基线**：每条诊断一行，`kind` = `doc-required`（该报）/ `severity`（级别比文档低）/ `false-positive`（文档与蛇版源码规定不该报）/ `undetermined`（文档与源码都没规定的形态，只记录现状） |
+| `ERB/SKIP_BRACES.ERB` | **不注册场景**：`[SKIPSTART]`…`[SKIPEND]` 里的花括号被本移植当成行连接（C# 只在 `!disabled` 时解析）—— 跳过区里的 `}` 报假告警、`{` 把 `[SKIPEND]` 吞进续行后整份文件剩余行被丢弃。**不在基线里钉**，闸门按「多=回归」直接列出这两条；结论见 `SKIP_BRACES.md` |
+| `SKIP_BRACES.md` | `ERB/SKIP_BRACES.ERB` 的缺陷说明：C# 与移植的处理次序差异、两条实报诊断、以及「直接报错、不钉 false-positive 基线」的测试口径 |
+| `load_diagnostics.tsv` | 上一行的**诊断基线**：每条诊断一行，`kind` = `doc-required`（该报）/ `severity`（级别比文档低）/ `false-positive`（文档与蛇版源码规定不该报）/ `undetermined`（文档与源码都没规定的形态，只记录现状）。`ERB/SKIP_BRACES.ERB` 有意不登记 |
 | `ERB/06_ERATW_COMMANDS.ERB` | **自动生成**（`test/扩展/gen_ext_scene.py`，源 `ext_calls.tsv`），勿手改 |
 | `ERB/EXT_HEADER.ERH` | 全局声明与场景共用的前置环境（`GETVAR` 示例假定的全局变量等） |
-| `runtime_errors.tsv` | **运行期错误基线**：每条一行（`name` / `body` / `expect` / `note`），钉 `执行到该行才发生` 的 `[era.error]`（如未连接的 `SQL_EXECUTE_*`）。夹具现建一次性游戏目录，跑完即删 |
+| `runtime_errors.tsv` | **运行期错误基线**：每条一行（`name` / `body` / `expect` / `note`），钉 `执行到该行才发生` 的 `[era.error]`（如未连接的 `SQL_EXECUTE_*`、FORM 插值拿到无效值时的 `Invalid FORM value` 与它上一层的「乘负值」）。夹具现建一次性游戏目录，跑完即删 |
 | `check_ext_commands.py` | 清单、场景、装载诊断、运行期错误、隔离契约和 sk_examples 诊断 |
 | `run_meta_contracts.py` | 场景 12 的输入、等待、控制流和重启契约 |
 | `../fixtures/sk13_cvarset/` | 场景 13 隔离的角色模板与写回契约 |

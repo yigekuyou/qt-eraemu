@@ -865,6 +865,42 @@ TestCase {
                 data.align + " 的全角半角混排行起点应与 C# TEXTRENDERER 一致");
     }
 
+    function test_csSymbolWidths_data() {
+        // MS Gothic (msgothic.ttc) 的 hmtx 推进量为 2048 或 4096，unitsPerEm 为
+        // 4096。在 C# 默认的 18px TEXTRENDERER 基准下，对应 9px 或 18px。
+        return [
+            { tag: "ascii_exclamation", text: "!", widthPx: 9 },
+            { tag: "fullwidth_exclamation", text: "！", widthPx: 18 },
+            { tag: "halfwidth_full_stop", text: "｡", widthPx: 9 },
+            { tag: "ideographic_full_stop", text: "。", widthPx: 18 },
+            { tag: "yen", text: "¥", widthPx: 9 },
+            { tag: "fullwidth_yen", text: "￥", widthPx: 18 },
+            { tag: "halfwidth_arrow", text: "￫", widthPx: 9 },
+            { tag: "arrow", text: "→", widthPx: 18 },
+            { tag: "halfwidth_square", text: "￭", widthPx: 9 },
+            { tag: "square", text: "■", widthPx: 18 },
+            { tag: "mixed_widths", text: "¥￥￫→￭■", widthPx: 81 }
+        ];
+    }
+
+    function test_csSymbolWidths(data) {
+        view.fontName = "ＭＳ ゴシック";
+        backend.print(data.text);
+        backend.printButton("NEXT", 42);
+        backend.newline();
+        view.syncView();
+
+        compare(view.rowCount, 1);
+        const symbols = view.blockAt(0, 0);
+        const next = view.blockAt(0, 1);
+        verify(symbols !== null && next !== null);
+        compare(findChild(symbols, "gridGlyph").text, data.text);
+        compare(findChild(next, "gridGlyph").text, "NEXT");
+        compare(symbols.width, data.widthPx, "符号「" + data.text + "」的排版宽度（px）");
+        compare(next.mapToItem(view, 0, 0).x - symbols.mapToItem(view, 0, 0).x,
+                data.widthPx, "符号宽度必须正确推进下一段文字的位置（px）");
+    }
+
     function test_csTextRendererTabWidthPositionsNextText() {
         // CSharp排版机制.md §九.4 的实测基准为 ＭＳ ゴシック 18px。
         // C# StringMeasure 使用 NoPadding | NoPrefix，a\tb 的推进宽度为 36px。

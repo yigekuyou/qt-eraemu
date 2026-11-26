@@ -904,6 +904,18 @@ int AstBuilder::labelNameEnd(const QString& labelText) {
     return labelText.size();
 }
 
+QStringView AstBuilder::codeAfterMarkers(QStringView line) {
+    auto code = line;
+    while (true) {
+        while (!code.isEmpty() && (code.front() == u' ' || code.front() == u'\t'
+                                   || code.front() == u'\u3000')) code = code.mid(1);
+        if (!code.startsWith(QLatin1String(";!;"))) break;
+        code = code.mid(3);
+        line = code;
+    }
+    return line;
+}
+
 // ---------------------------------------------------------------------------
 // build —— 行 -> LogicalLine
 // ---------------------------------------------------------------------------
@@ -948,12 +960,8 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     // Emuera 专用行 ";!;"：前缀被跳过后按**正常代码行**解析（LexicalAnalyzer.cs
     // 的 st.CurrentEqualTo(";!;") -> st.Jump(3)）；Eramaker 中才是注释。
     // 必须在 stripLineComment 之前剥掉，否则整行会被当成注释丢弃。
-    {
-        int lead = 0;
-        while (lead < raw.size() && (raw.at(lead) == QLatin1Char(' ') || raw.at(lead) == QLatin1Char('\t'))) ++lead;
-        if (raw.mid(lead).startsWith(QLatin1String(";!;")))
-            raw = raw.left(lead) + raw.mid(lead + 3);
-    }
+    const QStringView code = codeAfterMarkers(raw);
+    if (code.size() != raw.size()) raw = code.toString();
 
     // ';' 之后是注释（字符串内除外）
     // 注意：行尾空白**不能**在这里就丢掉 —— PRINT 族的字面文本参数是
@@ -1591,7 +1599,7 @@ LogicalLine AstBuilder::build(const QString& rawLine,
     // 声明型扩展语句（VARI/VARS，regOpaque 注入）：C# 在 ParseLine 里对它们
     // 走专用分支（`PopArgumentPrimitive().SubstringROS()` 直接取原文），实参
     // **不做词法**。这里整行剩余当**一个不透明操作数**；真正的「目标变量 +
-    // 初值」由 EraParseTable::applyScopedVariableLine 按行文本重建
+    // 初值」由 EraParseTable::applyScopedVariableLine 消费该操作数
     //（装载循环里、收尾之前）。
     if (isOpaqueStatement(line.functionName)) {
         const QString rest = trimmed.mid(first.text.length()).trimmed();

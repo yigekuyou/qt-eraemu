@@ -362,73 +362,48 @@ bool isVariableName(const QString& name) {
 
 
 
-ScopedVarSpec parseScopedVarSpec(const QString& rawLine) {
+bool isScopedVariableInstruction(QStringView name) {
+    return name == QLatin1String("VARI") || name == QLatin1String("VARS");
+}
+
+ScopedVarSpec parseScopedVarArguments(const QString& arguments, bool isStr) {
     ScopedVarSpec spec;
-    // 快路径：指令头必须是 VARI / VARS（不区分大小写），所以首字符必然是 V。
-    // 普通指令行（占绝大多数）在这里就返回，省掉下面的 StrFormParser::stripComment /
-    // trimmed / toUpper 三处按行分配 —— 本函数在装载期**按行**调用（声明扫描
-    // 与 loadScript 的行循环各一遍），eraTW 2.1M 行实测这里曾是主要开销。
-    // 判据没有第二份：能走到下面的仍由同一段代码判定。
-    int lead = 0;
-    while (lead < rawLine.size() && rawLine.at(lead).isSpace()) ++lead;
-    if (lead >= rawLine.size()) return spec;
-    const QChar initial = rawLine.at(lead);
-    if (initial != QLatin1Char('v') && initial != QLatin1Char('V')) return spec;
-
-    const QString text = StrFormParser::stripComment(rawLine).trimmed();
-    int i = 0;
-    while (i < text.size() && !text.at(i).isSpace()) ++i;
-    const QString head = text.left(i).toUpper();
-    if (head == QLatin1String("VARI")) spec.isStr = false;
-    else if (head == QLatin1String("VARS")) spec.isStr = true;
-    else return spec;
-
-    const QString rest = text.mid(i).trimmed();
-    if (rest.isEmpty()) return spec;
-
-    // C# 用第一个 '=' 切成 左（名字+长度）/ 右（初值）；引号不参与切分
-    //（字符串初值里的 '=' 必然落在最后一个引号之前，故与 C# 同结果）。
-    QString left = rest;
-    QString right;
-    const int eq = rest.indexOf(QLatin1Char('='));
-    if (eq >= 0) { left = rest.left(eq); right = rest.mid(eq + 1); }
-
-    const QStringList parts = left.split(QLatin1Char(','));
-    if (parts.isEmpty()) return spec;
-    const QString name = parts.first().trimmed();
-    if (!isVariableName(name)) return spec;
-    spec.name = name;
-
-    for (int k = 1; k < parts.size(); ++k) {
-        const QString dim = parts.at(k).trimmed();
-        bool isNumber = false;
-        dim.toLongLong(&isNumber);   // 维度必须是整数字面量（C# int.Parse）
-        // 解析失败时 C# 抛未受控的 FormatException（装载中止）。这里不登记
-        // 该行（变量按未声明处理）—— 不静默造出一个维度错误的变量。
-        if (!isNumber) return ScopedVarSpec();
-        spec.lengths.append(dim);
+    // C# LogicalLineParser parses this special grammar, not a list of expressions.
+    const qsizetype equals = arguments.indexOf(u'=');
+    const QStringList parts = (equals < 0 ? arguments : arguments.left(equals)).split(u',');
+    spec.name = parts.first().trimmed();
+    if (!isVariableName(spec.name)) {
+        spec.error = QCoreApplication::translate("ParseDiagnostics", "作用域变量声明需要一个不带下标的变量名");
+        return spec;
     }
-
-    // 只有「不带长度列表」时才解析初值（C#：leftSplit.Length > 1 走数组分支，
-    // 该分支里 `= …` 被忽略）。
-    if (parts.size() == 1 && !right.trimmed().isEmpty()) {
-        if (spec.isStr) {
-            const int a = right.indexOf(QLatin1Char('"'));
-            const int b = right.lastIndexOf(QLatin1Char('"'));
-            if (a >= 0 && b > a) { spec.init = right.mid(a + 1, b - a - 1); spec.hasInit = true; }
-        } else {
-            spec.init = right.trimmed();
-            spec.hasInit = true;
+    for (qsizetype i = 1; i < parts.size(); ++i) {
+        const QString length = parts.at(i).trimmed();
+        bool ok = false;
+        const int value = length.toInt(&ok);
+        if (!ok || value <= 0) {
+            spec.error = QCoreApplication::translate("ParseDiagnostics", "无效的数组长度：%1").arg(length);
+            return spec;
         }
+        spec.lengths.append(value);
     }
-    spec.ok = true;
+    // In C#, the array branch ignores the text after '='.
+    if (!spec.lengths.isEmpty() || equals < 0) return spec;
+    const QString init = arguments.mid(equals + 1).trimmed();
+    if (init.isEmpty()) return spec;
+    if (isStr) {
+        const qsizetype first = init.indexOf(u'"');
+        const qsizetype last = init.lastIndexOf(u'"');
+        if (first < 0 || first == last) {
+            spec.error = QCoreApplication::translate("ParseDiagnostics", "VARS 初值需要用双引号包围");
+            return spec;
+        }
+        spec.init = init.mid(first + 1, last - first - 1);
+    } else {
+        spec.init = init;
+    }
     return spec;
 }
 
-
-bool isScopedVariableLine(const QString& rawLine) {
-    return parseScopedVarSpec(rawLine).ok;
-}
 
 // ---------------------------------------------------------------------------
 // 收尾写步骤的辅助（与旧实现逐字一致）
@@ -1111,14 +1086,15 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
             || upper == QLatin1String("CLEARBGIMAGE");
     };
     const auto reportUnknownIdentifiers = [&](LogicalLine& line,
-                                               const QSet<QString>* paramNames) {
+                                               const QSet<QString>* paramNames,
+                                               bool scopedDeclaration) {
         QSet<QString> reportedOnLine;
         // 只有脚本级构建（BuiltScript）带有稳定的 lineIndex；直接手工构造
         // LogicalLine 的 C++ 单测属于 AST/运行期夹具，不代表 ERB 加载语义。
         if (!ctx.strictLoadDiagnostics || line.kind != LineKind::Instruction || line.lineIndex < 0) return;
         if (isFreeTextArgCommand(line.functionName)) return;
         const bool rawTextArgs = line.argument.kind == ArgKind::Raw
-                              && line.assignOperator.isEmpty();
+                              && line.assignOperator.isEmpty() && !scopedDeclaration;
         const auto isStrForm = [](const QSharedPointer<ExpressionNode>& ast) {
             bool found = false;
             if (ast) {
@@ -1183,7 +1159,9 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
                 reportUnknownName(var.name());
             });
         };
-        for (const auto& operand : line.arguments) inspect(operand.ast);
+        // A declaration target is a name, not an expression use.
+        for (qsizetype i = scopedDeclaration ? 1 : 0; i < line.arguments.size(); ++i)
+            inspect(line.arguments.at(i).ast);
         for (const auto& ast : line.argument.exprs) inspect(ast);
         for (const auto& operand : line.argument.cases) inspect(operand.ast);
         if (line.printTemplate) {
@@ -1223,7 +1201,20 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
         if (line.skipDebugExecution) continue;
         const QSet<QString>* lineParams = nullptr;
         if (!line.scopeKey.isEmpty()) lineParams = paramNamesOf(ctx.paramNames, line.scopeKey);
-        reportUnknownIdentifiers(line, lineParams);
+        const bool scopedDeclaration = isScopedVariableInstruction(line.functionName);
+        reportUnknownIdentifiers(line, lineParams, scopedDeclaration);
+        if (scopedDeclaration && !line.isError && line.functionName == QLatin1String("VARI")
+            && line.arguments.size() == 2 && line.arguments.at(1).ast
+            && line.arguments.at(1).ast->valueType() == OperandType::Str) {
+            const QString error = QCoreApplication::translate("ParseDiagnostics", "VARI 初值必须为整数表达式");
+            line.argument.typeOk = false;
+            line.argument.typeError = error;
+            line.isError = true;
+            line.mutableErrMes() = error;
+            sink.addRejectLine(DiagSeverity::Error, DiagCode::kArgCheck,
+                line.position.filename, line.position.lineNumber, line.position.column, 0, error, line.raw);
+            continue;
+        }
         // An undefined identifier is the root cause. Do not reinterpret its
         // placeholder Int node as a declared lvalue and emit a type mismatch.
         if (!line.assignOperator.isEmpty()
@@ -1232,8 +1223,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
         // **没有任何会命中的分支**：condition / columnDefaults 只在指令行有值，
         // functionName / assignOperator 只在指令行被赋值，标签行唯一的操作数是
         // Operand(labelName)（不带 AST），而 validate 拿到空 AST 立刻返回。
-        // 直接跳过：省掉每行的 isScopedVariableLine（重新扫一遍 `VARI/VARS` 形态）
-        // 与 isCallFamilyInstruction —— eraTW 实测 686,665/2.55M 行属于此类。
+        // 直接跳过这些行。
         if (line.kind != LineKind::Instruction) continue;
         // 指令的「变量槽」实参允许整数组出现（`VARSET 集合`、`CALL F(集合)`）：
         // 这些位置**不该**要求下标，否则 2 维以上数组会被误判「缺少参数或下标维数错误」
@@ -1250,10 +1240,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
             // `CALL F(WPN_MATERIAL_NEEDS)`，2 维声明）会被 requireIndices 误报
             // 「缺少参数或下标维数错误」。C# ConvertArg 对 REF 形参收的就是
             // **整数组变量**（eraTW/FL3.8 都这么写）。
-            || AstBuilder::isCallFamilyInstruction(line.instructionToken)
-            // VARI/VARS（声明型语句）：目标操作数是裸名字，维度由声明决定
-            //（applyScopedVariableLine 重建后的 [目标, 初值] 同样不该查下标）。
-            || isScopedVariableLine(line.raw);
+            || AstBuilder::isCallFamilyInstruction(line.instructionToken);
         // 本行已经报过「跨函数引用私有变量」的名字（同一行会对共享 AST 走两遍）
         QSet<QString> reportedScopeNames;
         // 原始文本实参的语句（`ArgKind::Raw`：ALIGNMENT / SETCOLORBYNAME /
@@ -1268,7 +1255,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
         // PICTURE.ERB 里各有一条私有的 #DIMS 同名声明）。
         // 赋值语句（`=` 族）也登记成 Raw，但左右值是真表达式：那两条路径
         // 单独调用 validate（左值 / assignmentAsts），不受此开关影响。
-        const bool rawTextArgs = argKind == ArgKind::Raw && line.assignOperator.isEmpty();
+        const bool rawTextArgs = argKind == ArgKind::Raw && line.assignOperator.isEmpty() && !scopedDeclaration;
         if (!line.assignOperator.isEmpty() && line.arguments.size() == 2) {
             const QString& dest = line.arguments[0].raw;
             const auto* decl = dest.isEmpty() ? nullptr
@@ -1526,7 +1513,7 @@ void validateScriptLines(const LoadContext& ctx, QList<LogicalLine>& lines, Pars
         for (int operandIndex = 0; operandIndex < line.arguments.size(); ++operandIndex) {
             const auto& operand = line.arguments.at(operandIndex);
             // 第一个操作数是跳转/调用目标名（函数名 / $标签）：不是表达式
-            if (skipTargetOperand && operandIndex == 0) continue;
+            if ((skipTargetOperand || scopedDeclaration) && operandIndex == 0) continue;
             // VARSIZE consumes only array identity; its indices (including
             // out-of-range constants) are ignored by the language command.
             if (line.instructionToken.has(InstructionSuffix::Size) && operand.ast

@@ -32,7 +32,7 @@
 #include "ast/parse_diagnostic.h"
 #include "user_defined_variable_data.h"
 #include "ast/variable_table.h"
-#include "load_passes.h"              // shared expression parser / parseScopedVarSpec
+#include "load_passes.h"              // shared expression parser / parseScopedVarArguments
 #include "variable_storage.h"
 
 namespace declscan {
@@ -221,6 +221,16 @@ QString scopeKeyOf(const QString& scriptName, const QString& function, int segme
 // ---------------------------------------------------------------------------
 namespace {
 
+// A bare variable name must be separated from the command by whitespace.
+// Other forms are left to AstBuilder; none can reserve a declaration here.
+bool isScopedVariableCandidate(QStringView text) {
+    if (text.size() < 4 || (text.front() != u'V' && text.front() != u'v')
+        || (text.size() > 4 && !text.at(4).isSpace() && text.at(4) != u';')) return false;
+    const auto head = text.left(4);
+    return head.compare(QLatin1String("VARI"), Qt::CaseInsensitive) == 0
+        || head.compare(QLatin1String("VARS"), Qt::CaseInsensitive) == 0;
+}
+
 // 唯一的扫描循环。三种输入形态（SourceLine / LogicalLine / QStringList）共用它 ——
 // 「哪一行是声明」「段起点是哪个下标」「函数名是什么」只有这一份实现。
 template <typename TextOf, typename PosOf>
@@ -236,8 +246,10 @@ Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
     for (int i = 0; i < count; ++i) {
         const QString& raw = textOf(i);
         const QString t = raw.trimmed();
-        // 顺序与 AstBuilder::build 的行分类同序：先空/注释，再 '#'，再 '@'/'$'。
-        if (t.isEmpty() || t.startsWith(QLatin1Char(';'))) {
+        const bool scopedCandidate = isScopedVariableCandidate(t.startsWith(QLatin1String(";!;"))
+            ? AstBuilder::codeAfterMarkers(raw).trimmed() : QStringView(t));
+        // Ordinary comments do not end the #DIM block; a marked VARI/VARS is executable.
+        if (t.isEmpty() || (t.startsWith(u';') && !scopedCandidate)) {
             out.segmentStartOfLine.append(segmentStart);
             continue;   // 空行/注释不结束声明区
         }
@@ -291,8 +303,9 @@ Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
             afterLabel = false;
             continue;
         }
-        if (loadpass::isScopedVariableLine(t)) {
-            out.segmentStartOfLine.append(segmentStart);
+        // Only record candidate sites here. The AST owns command recognition
+        // and diagnostics; pre-registration only needs names, types and shapes.
+        if (scopedCandidate) {
             DeclarationSite site;
             site.kind = DeclarationKind::ScopedVariable;
             site.rawLine = raw;
@@ -303,8 +316,6 @@ Scan scanImpl(int count, const QString& scriptName, bool isHeaderFile,
             site.scopeKey = scopeKeyOf(scriptName, currentFunction, segmentStart, isHeaderFile);
             site.isHeaderFile = isHeaderFile;
             out.declarations.append(site);
-            afterLabel = false;
-            continue;
         }
         out.segmentStartOfLine.append(segmentStart);
         afterLabel = false;   // 普通指令行：声明区结束
@@ -562,36 +573,27 @@ void registerDeclaration(VariableTable& variables, ParseDiagnostics& diagnostics
                                 site.function, site.scopeKey, site.isHeaderFile, site.scriptName, constantTable);
         return;
     }
-    // VARI/VARS：语句位置的声明。函数外没有可绑的标签（C# 的 ParentLabelLine），
-    // 按「不登记」处理 —— 告警由预登记路径给出（见 EraParseTable::registerScopedVariableLine）。
+    // No declarations can be reserved without a parent label. Leave the
+    // diagnostic (including malformed arguments) to the AST install phase.
     if (site.function.isEmpty()) return;
-    const auto spec = loadpass::parseScopedVarSpec(site.rawLine);
-    if (!spec.ok) return;
-    // C# LogicalLineParser.cs:474-486,516-525 constructs data directly;
+    const QString text = AstBuilder::codeAfterMarkers(site.rawLine).trimmed().toString();
+    const bool isStr = text.left(4).compare(QLatin1String("VARS"), Qt::CaseInsensitive) == 0;
+    const auto spec = loadpass::parseScopedVarArguments(StrFormParser::stripComment(text.mid(4)), isStr);
+    if (!spec.error.isEmpty()) return;
+    // C# LogicalLineParser constructs VARI/VARS data directly;
     // only #DIM(S) calls Create -> CheckUserPrivateVarName. Do not route
     // statement declarations through registerDeclarationText's name checks.
     VariableDecl decl;
     decl.name = spec.name;
     decl.sourceScript = site.scriptName;
-    decl.type = spec.isStr ? OperandType::Str : OperandType::Int;
+    decl.type = isStr ? OperandType::Str : OperandType::Int;
     decl.scope = VarScope::Local;
     decl.function = site.function;
     decl.scopeKey = site.scopeKey;
     decl.isPrivate = true;
     decl.isDynamic = true;
     decl.dimension = qMax(1, int(spec.lengths.size()));
-    decl.lengths = spec.lengths.isEmpty() ? QList<int>{1} : QList<int>{};
-    for (const QString& length : spec.lengths) {
-        bool ok = false;
-        const int value = length.toInt(&ok);
-        if (!ok || value <= 0) {
-            diagnostics.addRejectLine(DiagSeverity::Error, DiagCode::kDeclError,
-                site.position.filename, site.position.lineNumber, site.position.column, 0,
-                QCoreApplication::translate("ParseDiagnostics", "无效的数组长度：%1").arg(length));
-            return;
-        }
-        decl.lengths.append(value);
-    }
+    decl.lengths = spec.lengths.isEmpty() ? QList<int>{1} : spec.lengths;
     // AddPrivateVariable returns false for duplicates and its caller ignores
     // that result (LogicalLine.cs:286-297): first declaration wins silently.
     variables.add(decl);

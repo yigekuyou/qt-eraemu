@@ -1125,6 +1125,75 @@ static void scopedVariableDeclarations(bool preRegister) {
     check(!table.script(file)->lines.at(2).isError, "C7: loaded crash-shaped VARI I stays executable");
 }
 
+static void scopedVariableDiagnostics() {
+    const QStringList source{
+        "VARS SCOPED_ORPHAN",
+        "@VARS_ENTRY",
+        "SCOPED_GRID:1:2 = plain text",
+        ";!; vArS SCOPED_GRID, 2, 3",
+        "VARS SCOPED_TEXT = \"%SCOPED_LITERAL%\" ; comment",
+        "VARI SCOPED_SIZE = STRLENS(@\"%SCOPED_TEXT%\")",
+        "VARI SCOPED_BAD_INIT = SCOPED_MISSING + 1",
+        "VARS SCOPED_BAD_SIZE, NOT_A_SIZE",
+        "VARS SCOPED_BAD_STR = unquoted",
+        "VARS ; missing name",
+        "PRINTS SCOPED_BAD_SIZE",
+        "VARI SCOPED_WRONG_TYPE = SCOPED_TEXT",
+        "VARI SCOPED_BAD_SYNTAX = 1 +",
+        "RETURN"};
+    for (const bool parallel : {false, true}) {
+        QTemporaryDir dir;
+        const QString file = "VARS.ERB";
+        check(dir.isValid() && writeUtf8(dir.filePath(file), source.join(u'\n') + u'\n')
+              && writeUtf8(dir.filePath("OTHER.ERB"), "@VARS_OTHER\nRETURN\n"),
+              "VARS diagnostics fixture for serial/parallel loaders");
+        ProcessState state;
+        EraParseTable table(&state);
+        ErbLoader loader;
+        loader.setParseTable(&table);
+        loader.setParallelLoad(parallel);
+        check(loader.loadDirectory(dir.path()), "VARS diagnostics do not abort the directory load");
+        table.markLoadComplete();
+        const QString scope = scopeKeyOfFunction(table.variableTable(), "VARS_ENTRY");
+        const auto* grid = table.variableTable().find("SCOPED_GRID", scope);
+        const auto* assignment = table.lineAt(file, 2);
+        check(grid && grid->type == OperandType::Str && grid->lengths == QList<int>{2, 3}
+              && assignment && !assignment->isError && assignment->arguments.size() == 2
+              && assignment->arguments.at(1).ast
+              && assignment->arguments.at(1).ast->kind() == NodeKind::StrForm,
+              "VARS marked code is predeclared and types even a preceding string assignment");
+        check(!table.variableTable().find("SCOPED_ORPHAN")
+              && !table.variableTable().find("SCOPED_BAD_SIZE", scope)
+              && !table.variableTable().find("SCOPED_BAD_STR", scope),
+              "VARS malformed or out-of-function declarations install no variable");
+        const auto diagnostics = table.parseDiagnostics().all();
+        const auto declares = withCode(diagnostics, DiagCode::kDeclError);
+        const auto unknown = withCode(diagnostics, DiagCode::kIdentifierUndefined);
+        const auto misplaced = withCode(diagnostics, DiagCode::kSharpLine);
+        check(declares.size() == 4 && unknown.size() == 2 && misplaced.size() == 1
+              && misplaced.first().line == 1 && misplaced.first().effect == DiagEffect::ReportOnly,
+              "VARS reports only source declaration errors and genuine unresolved uses");
+        for (const int lineNumber : {7, 8, 9, 10, 11, 13}) {
+            const auto& expected = lineNumber == 7 || lineNumber == 11 ? unknown : declares;
+            const auto* line = table.lineAt(file, lineNumber - 1);
+            const auto count = std::count_if(expected.cbegin(), expected.cend(), [&](const auto& d) {
+                return d.line == lineNumber && d.effect == DiagEffect::RejectLine
+                    && d.snippet == source.at(lineNumber - 1);
+            });
+            check(line && line->isError && count == 1,
+                  QStringLiteral("VARS source line %1 is rejected with one matching diagnostic").arg(lineNumber));
+        }
+        const auto* wrongType = table.lineAt(file, 11);
+        check(wrongType && wrongType->isError
+              && wrongType->errMes().contains(QStringLiteral("VARI 初值必须为整数表达式")),
+              "VARI type checking uses the bound initializer AST");
+        const auto* init = table.lineAt(file, 5);
+        check(init && !init->isError && init->arguments.size() == 2 && init->arguments.at(1).ast
+              && init->arguments.at(1).ast->kind() == NodeKind::Function,
+              "VARI FORM inside an initializer survives AST finalization");
+    }
+}
+
 // A function-like macro survives a bare declaration name through preprocessing.
 static void macroNameCollision() {
     for (const bool parallel : {false, true}) {
@@ -1181,6 +1250,7 @@ int run_load_contracts(int argc, char* argv[]) {
     replacementDeclarationDiagnostics(true);
     scopedVariableDeclarations(false);
     scopedVariableDeclarations(true);
+    scopedVariableDiagnostics();
     macroNameCollision();
     declarationNameCollisions(false);
     declarationNameCollisions(true);

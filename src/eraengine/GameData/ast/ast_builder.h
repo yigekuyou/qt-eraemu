@@ -82,6 +82,9 @@ public:
                              const AstResolver& foldedResolve = {},
                              bool ignoreTripleSymbols = false);
 
+    // C# SkipWhiteSpace treats leading ;!; as executable code, not a comment.
+    [[nodiscard]] static QStringView codeAfterMarkers(QStringView line);
+
     // CASE has its own IS / TO grammar, shared by loading and lazy cache restore.
     static void buildCaseClauses(const LogicalLine& line, const AstResolver& resolve);
 
@@ -100,7 +103,7 @@ public:
     // **声明型**语句）：整行剩余文本原样当一个**不透明操作数**（不切分、不归约）。
     // 对齐 C# LogicalLineParser.ParseLine 的 VARI/VARS 专用分支 ——
     // `line.PopArgumentPrimitive().SubstringROS()` 直接取原文，实参由
-    // EraParseTable::applyScopedVariableLine 按 line.raw 重建；此前这类行按
+    // EraParseTable::applyScopedVariableLine 消费该操作数；此前这类行按
     // Raw（空白+逗号都切）逐 token 归约，`VARI X = 0` 里的 `=` 会刷
     // 「表达式无法归约: =」（FL3.8 曾 70 条噪音）。
     static void registerOpaqueStatement(const QString& upperName) {

@@ -1887,8 +1887,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     }
 
     // ---- VARI / VARS：作用域变量声明（EM/emuera.net 系）----
-    // 声明本身（类型 + 维度 + 归属函数）在装载期完成（EraParseTable::
-    // registerScopedVariableLine → 直接登记动态私有变量），所以
+    // 声明本身（类型 + 维度 + 归属函数）在装载预扫描中登记，所以
     // 这里只剩「初值」这一件运行期动作：对齐 C# VARI_/VARS_Instruction ——
     // ScopeIn 重建数组之后，**只有长度恰为 1 的变量**才把初值写进元素 0
     //（数组声明不赋初值，与 VARSET 不同）。

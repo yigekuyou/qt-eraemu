@@ -1705,6 +1705,11 @@ int run_control_flow(int argc, char** argv) {
         "VARS TITLE = \"hello\"",
         "CHECK = STRLENS(TITLE)",
         "RETURN"}, 5);
+    run("VARS marked code and VARI FORM initializer preserve literal text", {
+        ";!; VARS FIX_TEXT = \"%FIX_LITERAL%\"",
+        "VARI FIX_LENGTH = STRLENS(@\"%FIX_TEXT%\")",
+        "CHECK = FIX_LENGTH",
+        "RETURN"}, 13);
     run("VARI 声明并写初值（标量）", {
         "VARI USER_COUNT = 7",
         "CHECK = USER_COUNT",

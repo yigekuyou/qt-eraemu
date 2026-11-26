@@ -24,6 +24,8 @@
 #include <QSharedPointer>
 #include <QString>
 #include <QStringList>
+#include <QStringView>
+#include <optional>
 
 #include "era_parse_table.h"        // ScriptData / LabelRef / UserFunctionInfo
 #include "ast/parse_diagnostic.h"   // ParseDiagnostics
@@ -147,20 +149,16 @@ void finalizeValidation(LoadContext& ctx, ParseDiagnostics& diagnostics);
 // 标签索引排序固化（解析表同名 forwarder 的目标）。
 void finalizeLabelIndex(LoadContext& ctx);
 
-// ---- 行/声明文本工具（装载期解析与收尾共用） -------------------
-// 去掉指令行的 ';' 注释（尊重引号）；#DIM CONST X = 0 ;说明 需要它。
-
-// VARI / VARS 声明文本的解析结果（见 era_parse_table.cpp 的用法说明）。
+// The scan reserves unambiguous declarations before AST typing. The AST
+// install phase uses the same argument grammar to diagnose rejected candidates.
 struct ScopedVarSpec {
-    bool ok = false;
-    bool isStr = false;
     QString name;
-    QStringList lengths;   // 维度字面量（空 = 标量 / 一维长度 1）
-    bool hasInit = false;
-    QString init;          // VARI: 整数表达式原文；VARS: 首尾引号之间的文本
+    QList<int> lengths;    // empty = scalar (one element)
+    std::optional<QString> init;  // VARI expression source or VARS literal contents
+    QString error;
 };
-ScopedVarSpec parseScopedVarSpec(const QString& rawLine);
-bool isScopedVariableLine(const QString& rawLine);
+[[nodiscard]] bool isScopedVariableInstruction(QStringView name);
+[[nodiscard]] ScopedVarSpec parseScopedVarArguments(const QString& arguments, bool isStr);
 
 }  // namespace loadpass
 

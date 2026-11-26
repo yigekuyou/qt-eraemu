@@ -781,9 +781,9 @@ bool EraParseTable::loadScript(const QString& scriptName, const QList<LogicalLin
                                       .arg(line.raw.trimmed())
                                       .arg(orphanName));
             }
-        } else if (line.kind == LineKind::Instruction && isScopedVariableLine(line.raw)) {
-            // VARI / VARS：语句位置的私有变量声明（是否已登记由预扫描决定）。
-            applyScopedVariableLine(line, currentFunction, line.scopeKey);
+        } else if (line.kind == LineKind::Instruction
+                   && loadpass::isScopedVariableInstruction(line.functionName)) {
+            applyScopedVariableLine(line);
         }
         if (line.kind == LineKind::FunctionLabel) {
             line.ownerFunction = currentFunction;   // 函数标签行自身（函数名事实）
@@ -1429,14 +1429,6 @@ void EraParseTable::preRegisterHeaderDeclarations(const QList<const declscan::Sc
 void EraParseTable::preRegisterDeclaration(const declscan::DeclarationSite& site) {
     prepareScriptDeclarations(site.scriptName);
     m_declarationScripts.insert(site.scriptName);
-    // 段身份/私有-广域判定由扫描器给出（declaration_scan.cpp 的 scopeKeyOf），
-    // 这里只按声明种类选登记入口 —— 不重算、也不再判一次「哪行算声明」。
-    if (site.kind == declscan::DeclarationKind::ScopedVariable) {
-        // VARI/VARS：走带告警的登记入口（函数外的声明无法绑定到标签）。
-        registerScopedVariableLine(site.rawLine, site.position, site.function, site.scriptName,
-                                   site.segmentStart);
-        return;
-    }
     // 预登记必须消费与单文件/工具路径相同的 DeclarationSite，尤其是普通数组
     // 初值中的常量名；直接走旧入口会绕过统一的初值解析，令 FL3.8 的部件顺序表
     // 只得到一串 0。
@@ -1502,9 +1494,8 @@ void EraParseTable::registerScriptDeclarations(const QString& scriptName,
     // 因为同一会话中也可能替换一个已经安装的脚本版本。
     if (m_declarationScripts.contains(scriptName)) return;
     m_declarationScripts.insert(scriptName);
-    // 独立 ERH 也跑同一批处理（批次仅含本文件）。ERB 的 SharpDirective 与
-    // VARI/VARS 都走 registerDeclaration 按 kind 分流（函数外的 VARI/VARS 不登记，
-    // 告警只由预登记路径给出）。
+    // 独立 ERH 也跑同一批处理（批次仅含本文件）。VARI/VARS 的预登记
+    // 只写明确定型所需的声明；函数外及其他不合法的命令由 AST 装载诊断。
     declscan::registerScannedDeclarations(m_variables, m_diagnostics, m_variableStorage, scan, m_constantTable);
 }
 
@@ -1538,62 +1529,53 @@ void EraParseTable::parseVariableDeclarationText(const QString& rawLine, const S
 // 这里补上「登记私有变量」这一步；运行期初值见 ExecutionEngine。
 // ---------------------------------------------------------------------------
 
-bool EraParseTable::isScopedVariableLine(const QString& rawLine) {
-    return loadpass::isScopedVariableLine(rawLine);
-}
-
-void EraParseTable::registerScopedVariableLine(const QString& rawLine, const ScriptPosition& position,
-                                               const QString& function, const QString& scriptName,
-                                               int segmentStart) {
-    const loadpass::ScopedVarSpec spec = loadpass::parseScopedVarSpec(rawLine);
-    if (!spec.ok) return;
-    if (function.isEmpty()) {
-        // C# 把 VARI/VARS 绑到「当前函数标签」（ParentLabelLine）；函数外没有
-        // 可绑的标签。这里按「不登记」处理并留一条告警，避免造出一个假的广域变量。
-        m_diagnostics.add(DiagSeverity::Warning, DiagCode::kSharpLine, position.filename,
-                          position.lineNumber, position.column, 0,
-                          QCoreApplication::translate("ParseDiagnostics",
-                              "%1 只能用在函数内（函数声明之外的声明会被忽略）")
-                              .arg(spec.isStr ? QStringLiteral("VARS") : QStringLiteral("VARI")));
+void EraParseTable::applyScopedVariableLine(LogicalLine& line) {
+    const bool isStr = line.functionName == QLatin1String("VARS");
+    // AstBuilder has already recognized the command and captured its opaque
+    // argument (with code markers and comments removed). Do not scan line.raw.
+    const auto spec = loadpass::parseScopedVarArguments(
+        line.arguments.isEmpty() ? QString() : line.arguments.first().raw, isStr);
+    line.arguments.clear();
+    // The opaque operand was deliberately not compiled by AstBuilder. It must
+    // not be restored by the generic FORM completion path after this step.
+    line.needsCompletion = false;
+    const auto reject = [&](const QString& reason) {
+        const QString message = QCoreApplication::translate("ParseDiagnostics", "%1 声明错误：%2")
+                                    .arg(line.functionName, reason);
+        line.isError = true;
+        line.mutableErrMes() = message;
+        m_diagnostics.addRejectLine(DiagSeverity::Error, DiagCode::kDeclError,
+            line.position.filename, line.position.lineNumber, line.position.column, 0, message, line.raw);
+    };
+    if (!spec.error.isEmpty()) {
+        reject(spec.error);
         return;
     }
-    declscan::DeclarationSite site;
-    site.kind = declscan::DeclarationKind::ScopedVariable;
-    site.rawLine = rawLine;
-    site.position = position;
-    site.function = function;
-    site.scriptName = scriptName;
-    site.segmentStart = segmentStart;
-    site.scopeKey = segmentStart < 0 ? QString() : eravar::segmentKeyText(scriptName, segmentStart);
-    declscan::registerDeclaration(m_variables, m_diagnostics, m_variableStorage, site, m_constantTable);
-}
-
-void EraParseTable::applyScopedVariableLine(LogicalLine& line, const QString& function,
-                                            const QString& scopeKey) {
-    const loadpass::ScopedVarSpec spec = loadpass::parseScopedVarSpec(line.raw);
-    if (!spec.ok) return;
-    // 声明本身**已在 loadScript 开头**按 declscan 的扫描结果登记（先登记后使用）；
-    // 这里只重建运行期交接用的操作数，不再登记。
-    if (function.isEmpty()) { line.arguments.clear(); return; }
-
-    // 运行期交接用两个操作数：
-    //   [0] 目标变量（AST = VariableNode，供既有赋值路径复用）
-    //   [1] 初值（若有；VARS 是字面量字符串 —— 按 C# 不走 FORM 解析）
-    // 无初值时只留 [0]，ExecutionEngine 什么都不写（对齐 C# 的「空 else」）。
-    // 表达式按**段身份**解析（与私有域/形参名表同一个键；function 只是函数名事实）。
-    Operand target(spec.name);
-    target.ast = expressionAstInScope(spec.name, scopeKey, /*quiet=*/true);
-    line.arguments = { target };
-    if (spec.hasInit) {
-        Operand init(spec.init);
-        if (spec.isStr) {
-            init.ast = QSharedPointer<LiteralNode>::create(spec.init);
-        } else {
-            init.ast = expressionAstInScope(spec.init, scopeKey, /*quiet=*/true);
-            if (!init.ast) return;   // 初值无法解析：声明仍在，只是这次不写初值
-        }
-        line.arguments.append(init);
+    if (line.ownerFunction.isEmpty()) {
+        m_diagnostics.add(DiagSeverity::Warning, DiagCode::kSharpLine, line.position.filename,
+            line.position.lineNumber, line.position.column, 0,
+            QCoreApplication::translate("ParseDiagnostics",
+                "%1 只能用在函数内（函数声明之外的声明会被忽略）").arg(line.functionName), line.raw);
+        return;
     }
+
+    // The name/type/shape is already registered. The runtime gets a target
+    // and an optional initializer; a VARS initializer is text, never FORM.
+    Operand target(spec.name);
+    target.ast = expressionAstInScope(spec.name, line.scopeKey, /*quiet=*/true);
+    line.arguments.append(target);
+    if (!spec.init) return;
+    Operand init(*spec.init);
+    if (isStr) {
+        init.ast = QSharedPointer<LiteralNode>::create(*spec.init);
+    } else {
+        init.ast = expressionAstInScope(*spec.init, line.scopeKey, /*quiet=*/true);
+        if (!init.ast) {
+            reject(QCoreApplication::translate("ParseDiagnostics", "VARI 初值无法解析"));
+            return;
+        }
+    }
+    line.arguments.append(init);
 }
 
 

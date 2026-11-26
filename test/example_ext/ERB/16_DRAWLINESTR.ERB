@@ -1,0 +1,93 @@
+; 场景 16: DRAWLINESTR —— eraTW 的 @MAXWIDTH 行宽换算
+;
+; 来源（/tmp/logs/eratw-sub-modding 实报，原文）：
+;   [era.error] ERB/fromEN/NEW_UPDATE/UPDATE_MAIN.ERB:969:1:
+;     表达式 Int：尝试用负值或 10000 以上的值(-22)乘字符串
+;       PRINTFORML %LOCALS%%"-"*(MAXWIDTH()-LOCAL)%
+;   [era.error] ERB/fromEN/NEW_UPDATE/UPDATE_MAIN.ERB:969:1:
+;     表达式 StrForm(Variable(LOCALS) + BinaryOp(Literal("-"), *,
+;       BinaryOp(Function(MAXWIDTH), -, Variable(LOCAL))))：Invalid FORM value
+;
+; 语句上下文（UPDATE_MAIN.ERB:963-969）：
+;   LOCALS '= @"-- □ %TEXT% □ "
+;   LOCAL = HTML_STRINGLEN(LOCALS)
+;   PRINTFORML %LOCALS%%"-"*(MAXWIDTH()-LOCAL)%
+; 行宽来源（同目录 魔改内容/PRINT系/String_Layout_&_Format.ERB:11-14，eraTW 自带）：
+;   @MAXWIDTH
+;   #FUNCTION
+;   RETURNF HTML_STRINGLEN(DRAWLINESTR)
+;
+; 判定口径
+;   · C#：VariableToken.cs:1571 的 DRAWLINESTR_Token → Console.getDefStBar()（返回 stBar）；
+;     stBar = getStBar(Config.DrawLineString)（EmueraConsole.Print.cs:543-566）——
+;     「DRAWLINE文字 循环拼到 DrawableWidth 再裁回」的**整行**，不是空串。
+;   · 文档 Reference 的 DRAWLINESTR 条同义：`_Replace.csv` 的 `DRAWLINE字符` 的重复；
+;     未设置时与 Eramaker 相同，是一整行 `-`。
+;   · 于是它与 GETLINESTR(默认 DRAWLINE 字符) 必须是**同一个值**（C# 里 stBar 与
+;     GETLINESTR 共用 getStBar）；本目录没有 _Replace.csv，DRAWLINE字符 取默认 "-"。
+;   · 宽度只断言两处写死的恒等式，不拿 STRLENS 与 HTML_STRINGLEN 互比 —— 后者在
+;     无 GUI 的 test_cli 里走字体度量回退（像素取整），有 GUI 时两者才逐格一致。
+;
+; 断言条数：6 条（见文件末尾）。
+@EXAMPLE_EXT_SCENE_16
+#DIM FAILS
+
+PRINTL == 场景16：DRAWLINESTR / eraTW 的 @MAXWIDTH 行宽 ==
+DRAWLINE
+
+;-------------------------------------------------------------
+; A. 根因：DRAWLINESTR 曾经是空串（求值期没有分支，落到普通变量拿空）
+;    —— 于是 @MAXWIDTH() == 0，969 行的 MAXWIDTH()-LOCAL 变成 -22。
+;-------------------------------------------------------------
+CALL ASSERT_TRUE, STRLENS(DRAWLINESTR) > 0, @"DRAWLINESTR 非空（回归点：曾为空串 → MAXWIDTH()==0）"
+FAILS += RESULT
+CALL ASSERT_TRUE, STRLEN(DRAWLINESTR) == STRLENS(DRAWLINESTR), @"铺满用的是半角字符：字符数 == 显示宽度"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; B. 与 GETLINESTR 同源（C#：stBar == getStBar(Config.DrawLineString)）
+;-------------------------------------------------------------
+CALL ASSERT_SEQ, DRAWLINESTR, GETLINESTR("-"), @"DRAWLINESTR == GETLINESTR(DRAWLINE字符=默认'-')（同一铺满函数）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; C. eraTW 的 @MAXWIDTH（本文件末尾定义）> 0，且容得下表头
+;    —— 0 正是「乘负值」的直接来源。
+;-------------------------------------------------------------
+CALL ASSERT_TRUE, MAXWIDTH() > 0, @"@MAXWIDTH() > 0（= HTML_STRINGLEN(DRAWLINESTR)）"
+FAILS += RESULT
+CALL ASSERT_TRUE, MAXWIDTH() >= 22, @"@MAXWIDTH() 容得下表头「-- □ 剧本更新结束 □ 」（22 列）"
+FAILS += RESULT
+
+;-------------------------------------------------------------
+; D. 原样复刻 969 行：不再抛 CodeEE，并且补出来的 '-' 正好补到一整行
+;    （探针里 PRINTFORML 是原文；下面这一句的宽度 == MAXWIDTH()）
+;-------------------------------------------------------------
+CALL SCENE16_ERATW_DRAWLINE_SECTION("剧本更新结束")
+CALL ASSERT_EQ, RESULT, MAXWIDTH(), @"LOCAL + STRLENS(「-」*(MAXWIDTH()-LOCAL)) == MAXWIDTH()（补满一行）"
+FAILS += RESULT
+
+CALL TEST_SUMMARY, FAILS
+RETURN FAILS
+
+;-------------------------------------------------------------
+; eraTW fromEN/NEW_UPDATE/UPDATE_MAIN.ERB:963-969 原样复刻
+;   · PRINTFORML 那行就是实报的出错行：MAXWIDTH()==0 时 FORM 求值抛
+;     「尝试用负值或 10000 以上的值(-22)乘字符串」→ 本函数不会执行到 RETURNF，
+;     调用处拿不到 RESULT → 场景直接中断（比断言失败更早暴露）。
+;   · 返回：这一行的**显示宽度**（表头 + 补出来的 '-'），用于核对「补满一行」。
+;-------------------------------------------------------------
+@SCENE16_ERATW_DRAWLINE_SECTION(TEXT = "Undefined")
+#DIMS TEXT
+LOCALS '= @"-- □ %TEXT% □ "
+LOCAL = HTML_STRINGLEN(LOCALS)
+PRINTFORML %LOCALS%%"-"*(MAXWIDTH()-LOCAL)%
+RETURN LOCAL + STRLENS("-" * (MAXWIDTH() - LOCAL))
+
+;-------------------------------------------------------------
+; eraTW 魔改内容/PRINT系/String_Layout_&_Format.ERB:11-14
+;   「最大宽度定义函数」—— 一行能放多少个半角字符。
+;-------------------------------------------------------------
+@MAXWIDTH
+#FUNCTION
+RETURNF HTML_STRINGLEN(DRAWLINESTR)

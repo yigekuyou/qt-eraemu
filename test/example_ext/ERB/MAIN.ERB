@@ -56,6 +56,7 @@ PRINTL  [12] 文档语义：元信息 / 反射 / 控制流
 PRINTL  [13] sk 更新记录新增方法 + 反向失败语义
 PRINTL  [14] EM/EMEE 更新记录新增方法 + 反向失败语义
 PRINTL  [15] 装载诊断 parse error / parse warn
+PRINTL  [16] eraTW 行宽：DRAWLINESTR / @MAXWIDTH
 PRINTL  [-1] 退出
 PRINTL  请输入编号
 INPUT
@@ -92,9 +93,11 @@ SELECTCASE RESULT
 		CALL EXAMPLE_EXT_SCENE_14
 	CASE 15
 		CALL EXAMPLE_EXT_SCENE_15
+	CASE 16
+		CALL EXAMPLE_EXT_SCENE_16
 	CASE -1
 	CASEELSE
-		PRINTL 无效场景编号（有效范围 0..15）
+		PRINTL 无效场景编号（有效范围 0..16）
 ENDSELECT
 QUIT
 
@@ -134,6 +137,8 @@ FAILS += RESULT
 CALL EXAMPLE_EXT_SCENE_14
 FAILS += RESULT
 CALL EXAMPLE_EXT_SCENE_15
+FAILS += RESULT
+CALL EXAMPLE_EXT_SCENE_16
 FAILS += RESULT
 
 ; 断言跑过的条数：0 条说明场景被跳过（比「没失败」更值得警惕）

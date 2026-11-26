@@ -195,11 +195,6 @@ def main() -> int:
         lines.append(f"  跳过（未执行）    ：{len(skipped)}")
         if stubs:
             lines.append(f"    其中引擎桩（仅登记名字·留痕跳过，真实现待补全）：{len(stubs)}")
-        erb_lib = sorted(set(hand) & EE_ERB_LIBRARY)
-        if erb_lib:
-            lines.append(f"    其中 ERB 库（EE 附带 ERB 实现·引擎无需实现）：{len(erb_lib)}"
-                         f" -> {' '.join(erb_lib)}")
-            lines.append("      （这些文档条目不属于引擎命令，不在本仓库模拟库行为）")
         for n in sorted(skipped):
             lines.append(f"      · {n} —— {reasons[n]}")
         lines.append(f"  PRINT 族后缀变体  ：{len(variant)}（由基名规则覆盖，不逐个列）")
@@ -227,7 +222,8 @@ def main() -> int:
     ]
     rep += report("Emuera 原版命令", std_cmds)
     rep += report("Emuera 原版式中函数", std_funcs)
-    rep += report("EmueraEE 扩展命令", ee_cmds)
+    rep += report("EmueraEE 引擎扩展命令", [n for n in ee_cmds if n not in EE_ERB_LIBRARY])
+    rep.append(f"  文档中非引擎的 COLUMN* 名称：{len(EE_ERB_LIBRARY)}（不进入命令覆盖统计）")
     language_rows = [r for r in manifest_rows if len(r) > 2 and r[1] == "language"]
     language_asserted = [r[0] for r in language_rows if len(r) > 6 and r[6]]
     language_called = [r[0] for r in language_rows if len(r) > 2 and r[2] == "call" and (len(r) <= 6 or not r[6])]

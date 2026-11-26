@@ -32,7 +32,7 @@ inline QString warnPrefix(const QString& fileName, int line) {
 }
 
 // 读取单个标识符（字母/数字/下划线/非 ASCII），与 C# LexicalAnalyzer.ReadSingleIdentifier 对齐
-QString readIdentifier(const QString& s, int& i) {
+QString readIdentifier(QStringView s, int& i) {
     const int start = i;
     while (i < s.size()) {
         const QChar c = s.at(i);
@@ -42,7 +42,7 @@ QString readIdentifier(const QString& s, int& i) {
             break;
         }
     }
-    return s.mid(start, i - start);
+    return s.mid(start, i - start).toString();
 }
 
 // 剥离宏替换体里的行尾 ';' 注释（Emuera 注释语义），尊重字符串字面量。
@@ -526,22 +526,48 @@ ErbPreprocessed ErbPreprocessor::process(const QString& content, QStringList* wa
         // 一起剥掉的。必须在这里去掉 —— 否则它会混进 PRINT 族的字面文本里。
         if (line.endsWith(QLatin1Char('\r'))) line.chop(1);
 
-        // 空行 / 纯空白行：C# 直接跳过（不产生逻辑行）
-        if (line.isEmpty() || line.trimmed().isEmpty()) {
-            out.appendLine(lineNo, QString());   // text 为空 -> Null 行
+        line = eraseCodeMarkers(std::move(line));
+        const auto sourceText = QStringView(line).trimmed();
+        auto directive = sourceText;
+        while (directive.startsWith(QLatin1String(";!;"))) directive = directive.mid(3).trimmed();
+
+        // 禁用区仍要读取预处理指令（例如 [SKIPEND]、[ELSE]），使状态能恢复。
+        // 指令直接读取宏名，[IF NAME] 查询的是 NAME 是否存在。
+        if (directive.startsWith(QLatin1Char('[')) && !directive.startsWith(QLatin1String("[["))) {
+            const auto close = directive.indexOf(QLatin1Char(']'));
+            if (close > 0) {
+                const auto inner = directive.mid(1, close - 1).trimmed();
+                int i = 0;
+                const QString token = readIdentifier(inner, i);
+                while (i < inner.size() && inner.at(i).isSpace()) ++i;
+                const QString token2 = readIdentifier(inner, i);
+                pp.addKeyWord(token, token2, m_macros, m_debugMode, fileName, lineNo, warnings);
+                if (i < inner.size() && warnings) {
+                    // token 来自用户脚本内容，同样可能有字面 %N —— 继续用拼接
+                    warnings->append(warnPrefix(fileName, lineNo) + QLatin1Char('[') + token
+                                    + QStringLiteral("] 之后的内容被忽略"));
+                }
+            } else if (warnings) {
+                warnings->append(warnPrefix(fileName, lineNo) + QStringLiteral("'[' 的用法不正确"));
+            }
+            out.appendLine(lineNo, QString());
             continue;
         }
 
-        line = eraseCodeMarkers(std::move(line));
+        // 只保留物理行号。禁用正文不进宏展开或续行扫描，因此 '{' 不会吞掉结束指令。
+        if (pp.disabled || sourceText.isEmpty()) {
+            out.appendLine(lineNo, QString());
+            continue;
+        }
 
         // C# ArgumentParser.SetArgumentTo bypasses debug arguments at load
         // time. Macro substitution is part of that argument parsing too.
         if (!skippedDebugInstruction(line).isEmpty()) {
-            out.appendLine(lineNo, pp.disabled ? QString() : line);
+            out.appendLine(lineNo, line);
             continue;
         }
 
-        // 宏替换（C# 在词法级展开；这里在行文本级做，先于一切解析）
+        // 宏替换（C# 在词法级展开；这里在活动正文上做文本替换）
         MacroAbort macroAbort = MacroAbort::None;
         line = expandMacros(line, &macroAbort);
         if (macroAbort != MacroAbort::None) {
@@ -557,12 +583,11 @@ ErbPreprocessed ErbPreprocessor::process(const QString& content, QStringList* wa
                                     .arg(kMaxExpandedLineLength));
             }
         }
-        if (line.isEmpty() || line.trimmed().isEmpty()) {
+        const auto left = QStringView(line).trimmed();
+        if (left.isEmpty()) {
             out.appendLine(lineNo, QString());
             continue;
         }
-
-        const QString left = line.trimmed();
 
         // ---- 行连接 '}'（单个）当作意外，容错跳过 ----
         if (left == QLatin1String("}")) {
@@ -584,7 +609,7 @@ ErbPreprocessed ErbPreprocessor::process(const QString& content, QStringList* wa
                 // 进入逻辑行。`\r` 留在 FORM/按钮文本里会被按未定义字符测量，
                 // 表现为选项之间凭空多出宽度（FL3.8 画像尺寸按钮）。
                 if (l2.endsWith(QLatin1Char('\r'))) l2.chop(1);
-                const QString t2 = l2.trimmed();
+                const auto t2 = QStringView(l2).trimmed();
                 if (t2 == QLatin1String("}")) { closed = true; ++j; break; }
                 if (!t2.isEmpty()) {
                     joined += l2;
@@ -595,37 +620,10 @@ ErbPreprocessed ErbPreprocessor::process(const QString& content, QStringList* wa
             if (!closed && warnings) {
                 warnings->append(warnPrefix(fileName, lineNo) + QStringLiteral("行连接 '{' 缺少对应的 '}'"));
             }
-            out.appendLine(lineNo, pp.disabled ? QString() : eraseCodeMarkers(joined.trimmed()));
+            out.appendLine(lineNo, eraseCodeMarkers(joined.trimmed()));
             // 被吞并的物理行（含 '}' 行）保持为空
             for (int k = idx + 1; k < j; ++k) out.appendLine(k + 1, QString());
             idx = j - 1;
-            continue;
-        }
-
-        // ---- 预处理指令 [XXX ...] ----
-        if (left.startsWith(QLatin1Char('[')) && !left.startsWith(QLatin1String("[["))) {
-            const int close = left.indexOf(QLatin1Char(']'));
-            if (close > 0) {
-                QString inner = left.mid(1, close - 1).trimmed();
-                int i = 0;
-                const QString token = readIdentifier(inner, i);
-                while (i < inner.size() && inner.at(i).isSpace()) ++i;
-                const QString token2 = readIdentifier(inner, i);
-                pp.addKeyWord(token, token2, m_macros, m_debugMode, fileName, lineNo, warnings);
-                if (i < inner.size() && warnings) {
-                    // token 来自用户脚本内容，同样可能有字面 %N —— 继续用拼接
-                    warnings->append(warnPrefix(fileName, lineNo) + QLatin1Char('[') + token
-                                    + QStringLiteral("] 之后的内容被忽略"));
-                }
-            } else if (warnings) {
-                warnings->append(warnPrefix(fileName, lineNo) + QStringLiteral("'[' 的用法不正确"));
-            }
-            out.appendLine(lineNo, QString());
-            continue;
-        }
-
-        if (pp.disabled) {
-            out.appendLine(lineNo, QString());
             continue;
         }
 

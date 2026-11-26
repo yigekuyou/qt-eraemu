@@ -164,7 +164,7 @@ def run(cli, game):
 #   doc-required    文档规定必须报 —— 消失了就是改坏或文档口径变了
 #   severity        文档规定要报，但本移植级别更低（C# 是 CodeEE，这里只 warn）
 #   false-positive  文档/蛇版源码规定不该报，本移植多报 —— 消失了说明按源码修好了，
-#                   删行即可（ERB/SKIP_BRACES.ERB 这类复现有意不登记，见 SKIP_BRACES.md）
+#                   删行即可。SKIP_BRACES.ERB 应无任何装载诊断。
 #   undetermined    文档与蛇版源码都没规定的形态 —— 只记录现状，既不当 bug 也不当该报
 # 口径同 test/扩展/run_sk_examples.py：少一条=修复、多一条=回归、改字句=漂移。
 # ---------------------------------------------------------------------------

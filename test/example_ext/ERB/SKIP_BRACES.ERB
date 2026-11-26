@@ -1,23 +1,6 @@
-; ---------------------------------------------------------------------------
-; 跳过区（[SKIPSTART]…[SKIPEND]）里的花括号 —— 已知实现缺陷的 ERB 复现
-;
-; C#：EraStreamReader.ReadEnabledLine(bool disabled) 只在 !disabled 时解析 '{' / '}'
-;     （emuera.sk/Emuera/Runtime/Utils/EraStreamReader.cs:130-136）。跳过区的行原样
-;     返回、由 ErbLoader 整行丢弃 —— 花括号在这里不需要闭合，也不会报错。
-;
-; 本移植（Content/erb_preprocessor.cpp）：先按行连接处理 '{' / '}'，后判 pp.disabled。
-;   ① 跳过区里孤立的 '}' 也报「意外的行连接终止符 '}'」（外部语料里的同形现场）；
-;   ② '{' 会把后面的 [SKIPEND] 吞进续行 -> pp.disabled 再也回不来，跳过区直到
-;      文件尾都不结束，**整份文件剩余部分被静默丢弃**。
-;
-; 本文件不注册为场景，只做装载诊断的复现夹具。它**按缺陷现状直接报错**：
-; load_diagnostics.tsv 不为本文件预留基线行，装载诊断闸门会把这两条多出来的诊断
-; 原样列出来（判红），不靠基线抵消、也不指望 python 闸门通过。
-; 要读完整结论见 ../SKIP_BRACES.md；修好后这两条消失、文件末尾多出一条
-; 「未识别的指令: CLEAR」。
-; ---------------------------------------------------------------------------
+; 跳过区里的花括号不参与续行，也不产生装载诊断。
+; 场景 15 调用下方的方法，确认 SKIPEND 后的声明和正文都已装载。
 
-; ① 两个 '{' 两两相消后，跳过区里剩下的 '}' 被当成意外的行连接终止符（假告警）。
 [SKIPSTART]
 {
 E15_SKIP_TEXT_A
@@ -28,10 +11,16 @@ E15_SKIP_TEXT_C
 }
 [SKIPEND]
 
-; ② [SKIPEND] 落在 '{' 的吞并区间里：跳过区永不结束，下面这些行被整份丢弃。
-;    修好之后这里会多出一条「未识别的指令: CLEAR」，届时按闸门提示为本行补基线。
+; 未配对的 '{' 也不能吞掉 [SKIPEND]。
 [SKIPSTART]
 {
+@E15_IGNORED_SKIP_BRACES
+#DIM CONST E15_INVALID_SKIP_VALUE
 [SKIPEND]
+@E15_AFTER_SKIP_BRACES
+#FUNCTION
+#DIM CONST E15_SKIP_VALUE = 40
+{
+    RETURNF E15_SKIP_VALUE +
+        2
 }
-CLEAR

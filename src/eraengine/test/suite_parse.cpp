@@ -1846,6 +1846,38 @@ int run_erb_preprocessor(int argc, char* argv[]) {
         check(out[5].text == QStringLiteral("B = 2"), "SKIPEND 之后恢复");
     }
 
+    qDebug() << "\n2b) 禁用区先识别结束指令，花括号与宏正文只在活动区处理";
+    {
+        ErbPreprocessor pp;
+        pp.setMacroTable(ErbPreprocessor::collectMacroTable(QStringLiteral(
+            "#DEFINE LOOPY LOOPY LOOPY\n"
+            "#DEFINE SKIPEND BROKEN\n"
+            "#DEFINE PRESENT 123\n")));
+        pp.setMacros(QSet<QString>{QStringLiteral("PRESENT")});
+        QStringList warns;
+        const QString src = QStringLiteral(
+            "[IF MISSING]\n"
+            "[SKIPSTART]\n"
+            "}\n"
+            "LOOPY\n"
+            "{\n"
+            "  ;!;[SKIPEND]\n"
+            "A = 1\n"
+            "[ELSE]\n"
+            "A = 2\n"
+            "[ENDIF]\n"
+            "[IF PRESENT]\n"
+            "B = PRESENT\n"
+            "[ENDIF]\n"
+            "}\n");
+        const QList<ErbSourceLine> out = pp.process(src, &warns, "t.ERB").materialize();
+        check(dump(out) == QStringList({"1:", "2:", "3:", "4:", "5:", "6:", "7:", "8:",
+                                       "9:A = 2", "10:", "11:", "12:B = 123", "13:", "14:"}),
+              "SKIPEND 恢复外层禁用状态，ELSE 后恢复正文，IF 查询原宏名，物理行号对齐");
+        check(warns == QStringList{QStringLiteral("t.ERB:14: 意外的行连接终止符 '}'")},
+              QStringLiteral("只有活动区的 '}' 告警（得到 %1）").arg(warns.join(QLatin1String(" / "))));
+    }
+
     qDebug() << "\n3) [IF 宏] / [ELSE] / [ENDIF]";
     {
         const QString src =

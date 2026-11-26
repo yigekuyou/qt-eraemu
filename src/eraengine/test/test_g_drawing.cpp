@@ -37,6 +37,8 @@
 #include <QFile>
 #include <QImage>
 #include <QTemporaryDir>
+#include <QThread>
+#include "GameView/resource_image_provider.h"
 
 #include "GameView/graphics_store.h"
 #include "ast/ast_builder.h"
@@ -161,6 +163,90 @@ static void testSkGraphics() {
           "file sprites support normal runtime disposal");
     check(GraphicsStore::spriteDisposeAll(false) == 5 && !GraphicsStore::spriteCreated("edge"),
           "runtime bulk disposal counts file sprites and live graphics sprites");
+    GraphicsStore::clearAll();
+
+    const QString atlasDir = files.filePath("resources/nested");
+    check(source.save(path), "write atlas for animation fixtures");
+    QFile atlas(atlasDir + "/atlas.csv");
+    check(atlas.open(QIODevice::WriteOnly), "open animation CSV");
+    atlas.write("SCALED,COLORS.PNG,1,1,2,1,1,2,,4,5\n"
+                "Cycle,aNiMe,4,3\n"
+                "CYCLE,missing.png,0,0,1,1,0,0,10000\n"
+                "cycle,COLORS.PNG,1,1,1,1,2,1,150\n"
+                "cycle,colors.png,0,0,1,1,1,0,600\n"
+                "Empty,ANIME,2,3\n"
+                "File,loop.gif,0,0,2,1,0,0,,5,4\n");
+    atlas.close();
+    QFile gif(atlasDir + "/loop.gif");
+    check(gif.open(QIODevice::WriteOnly), "open a two-frame GIF fixture");
+    // 3x2 red at 130 ms, then blue at 370 ms.
+    gif.write(QByteArray::fromBase64("R0lGODlhAwACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQADQAAACwAAAAAAwACAAAIBgABCBwYEAAh+QQBJQABACwAAAAAAwACAIEAAP8AAAAAAAAAAAAIBgABCBwYEAA7"));
+    gif.close();
+    QFile webp(atlasDir + "/loop.webp");
+    check(webp.open(QIODevice::WriteOnly), "open a two-frame WebP fixture");
+    webp.write(QByteArray::fromBase64("UklGRoQAAABXRUJQVlA4WAoAAAACAAAAAgAAAQAAQU5JTQYAAAAAAAAAAABBTk1GKAAAAAAAAAAAAAIAAAEAAIIAAAJWUDhMDwAAAC8CQAAABxD9j/4HIqL/AQBBTk1GKAAAAAAAAAAAAAIAAAEAAHIBAABWUDhMDwAAAC8CQAAABxDR//4HIqL/AQA="));
+    webp.close();
+    const auto webpAnimation = ResourceImageProvider::loadFileAnimation(webp.fileName());
+    check(webpAnimation && webpAnimation->frameEnds == QList<qint64>{130, 500}
+              && webpAnimation->frameAt(129).pixelColor(0, 0) == QColor(Qt::red)
+              && webpAnimation->frameAt(130).pixelColor(0, 0) == QColor(Qt::blue),
+          "animated WebP preserves both frame pixels and timing");
+    ResourceImageProvider::setRoot(files.path());
+
+    check(expression("SPRITEWIDTH(\"scaled\")") == 4 && expression("SPRITEHEIGHT(\"Scaled\")") == 5
+              && expression("SPRITEPOSY(\"SCALED\")") == 2,
+          "CSV destination dimensions are distinct from source crop and offsets");
+    check(GraphicsStore::gCreate(60, 16, 16) && expression("GDRAWSPRITE(60,\"scaled\",4,5)") == 1
+              && GraphicsStore::gImage(60).pixelColor(5, 7) == QColor(Qt::blue)
+              && GraphicsStore::gImage(60).pixelColor(7, 7).alpha() == 0,
+          "GDRAWSPRITE takes the 4-argument destination position plus the CSV sprite offset");
+    check(expression("SPRITECREATE(\"offsetg\",60,5,7,1,1,2,3,4,5)") == 1
+              && command("SPRITECREATE \"offsetg2\",60,5,7,1,1,2,3") == 1
+              && expression("SPRITEWIDTH(\"offsetg\")") == 4
+              && expression("SPRITEPOSY(\"offsetg2\")") == 3,
+          "SK SPRITECREATE accepts 8 and 10 arguments for runtime sprite placement and sizing");
+    check(expression("SPRITECREATED(\"cycle\")") == 1 && expression("SPRITEWIDTH(\"CYCLE\")") == 4
+              && expression("SPRITEHEIGHT(\"Empty\")") == 3,
+          "CSV animation headers register the canvas even without frames");
+    const QImage first = GraphicsStore::spriteImage("cycle");
+    check(first.size() == QSize(4, 3) && first.pixelColor(2, 1) == QColor(Qt::blue)
+              && first.pixelColor(0, 0).alpha() == 0,
+          "CSV animation skips missing files and crops and positions its first frame");
+    QThread::msleep(200);
+    const QImage second = GraphicsStore::spriteImage("CYCLE");
+    check(second.pixelColor(1, 0) == QColor(Qt::red) && second.pixelColor(2, 1).alpha() == 0,
+          "CSV animation advances across same-name rows with independent frame offsets");
+
+    const auto animation = ResourceImageProvider::loadFileAnimation(gif.fileName());
+    check(animation && animation->frameEnds == QList<qint64>{130, 500}
+              && animation->frameAt(129).pixelColor(0, 0) == QColor(Qt::red)
+              && animation->frameAt(130).pixelColor(0, 0) == QColor(Qt::blue)
+              && animation->frameAt(500).pixelColor(0, 0) == QColor(Qt::red),
+          "GIF delay boundaries and loop use the frame's own duration");
+    check(expression("SPRITECREATEFROMFILE(\"dynamicgif\",\"nested/loop.gif\")") == 1,
+          "SK SPRITECREATEFROMFILE creates an animated file sprite");
+    const QImage fileFirst = GraphicsStore::spriteImage("File");
+    const QImage dynamicFirst = GraphicsStore::spriteImage("dynamicgif");
+    check(fileFirst.size() == QSize(2, 1) && fileFirst.pixelColor(0, 0) == QColor(Qt::red)
+              && dynamicFirst.size() == QSize(3, 2) && expression("SPRITEWIDTH(\"File\")") == 5,
+          "CSV GIF applies crop and destination dimensions while dynamic GIF keeps full size");
+    QThread::msleep(180);
+    check(GraphicsStore::spriteImage("FILE").pixelColor(0, 0) == QColor(Qt::blue)
+              && GraphicsStore::spriteImage("dynamicgif").pixelColor(0, 0) == QColor(Qt::blue),
+          "animated files advance through both CSV and SK runtime routes");
+
+    check(expression("SPRITEANIMECREATE(\"runtime\",4,3)") == 1
+              && expression("SPRITEWIDTH(\"runtime\")") == 4
+              && expression("SPRITEANIMEADDFRAME(\"runtime\",9999,0,0,2,1,1,0,12)") == 0
+              && expression("SPRITEANIMEADDFRAME(\"runtime\",60,0,0,99,1,1,0,12)") == 0
+              && expression("SPRITEANIMEADDFRAME(\"runtime\",60,5,7,1,1,1,0,4294967297)") == 0
+              && expression("SPRITEANIMEADDFRAME(\"runtime\",60,5,7,1,1,1,0,12)") == 1,
+          "runtime animation reports canvas size and validates source, rectangle and delay");
+    check(GraphicsStore::spriteImage("runtime").pixelColor(1, 0) == QColor(Qt::blue)
+              && GraphicsStore::gClear(60, Qt::green)
+              && GraphicsStore::spriteImage("runtime").pixelColor(1, 0) == QColor(Qt::green),
+          "runtime animation frame uses current graphics pixels");
+    ResourceImageProvider::setRoot({});
     GraphicsStore::clearAll();
 }
 

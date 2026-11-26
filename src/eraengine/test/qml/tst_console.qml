@@ -3140,6 +3140,49 @@ TestCase {
         }
     }
 
+    function test_workerAnimatesCsvSpritesInQml() {
+        const engine = consoleFixture.createThreadedScriptEngine(
+            "@SYSTEM_TITLE\nSETANIMETIMER 20\nCBGSETSPRITE \"worker_atlas_animation\", 20, -10, -5, 120, 120\nSETIMAGELAYER \"worker_atlas_animation\", 10, 170, -10, 24, 24\nHTML_PRINT \"<img src='worker_atlas_offset' width='40px' height='50px'>\"\nWAIT\nSETANIMETIMER 0\nPRINTL stopped\nWAIT\nCBGREMOVERANGE -5, -5\nWAIT\n", tc);
+        verify(engine !== null);
+        const previous = backend;
+        backend = engine.console;
+        view.backend = backend;
+        try {
+            tryCompare(backend, "inputKind", "WAIT");
+            tryCompare(backend, "waitingInput", true);
+            const front = findChild(view, "stageImageLayer");
+            tryVerify(() => findChild(front, "skImageLayerSprite") !== null);
+            tryVerify(() => backend.imageLayers.length === 2);
+            const sprite = findChild(front, "skImageLayerSprite");
+            tryCompare(sprite, "status", Image.Ready);
+            const point = sprite.mapToItem(view, 25, 25);
+            const x = Math.floor(point.x), y = Math.floor(point.y);
+            tryVerify(() => view.blockAt(0, 0) !== null);
+            const offsetSprite = findChild(view.blockAt(0, 0), "blockImage");
+            verify(offsetSprite !== null);
+            tryCompare(offsetSprite, "status", Image.Ready);
+            compare(offsetSprite.x, 20);
+            compare(offsetSprite.y, 30);
+            compare(offsetSprite.width, 10);
+            compare(offsetSprite.height, 10);
+            tryVerify(() => grabImage(view).red(x, y) === 255);
+            tryVerify(() => grabImage(view).blue(x, y) === 255);
+            backend.queueAnyKey();
+            tryVerify(() => backend.lineText(1) === "stopped");
+            const revision = sprite.spriteRevision;
+            wait(150);
+            compare(sprite.spriteRevision, revision);
+            backend.queueAnyKey();
+            tryVerify(() => backend.imageLayers.length === 1);
+            compare(backend.imageLayers[0].depth, 10);
+        } finally {
+            backend = previous;
+            view.backend = previous;
+            consoleFixture.destroyThreadedEngine(engine);
+            consoleFixture.loadResources();
+        }
+    }
+
     function test_workerDeadlineSurvivesHiddenWindow() {
         const engine = consoleFixture.createThreadedEngine(tc);
         verify(engine !== null);

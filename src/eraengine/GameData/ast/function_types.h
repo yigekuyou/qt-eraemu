@@ -384,8 +384,8 @@ inline constexpr BuiltinFunctionSpec kBuiltinFunctions[] = {
     // 求值侧（GraphicsStore::gSetFont）暂不应用样式（两处调用的样式都是 0）。
     {"GSETFONT"            , OperandType::Int, 2, 4, "isii", false, BuiltinOp::GSetFont},
     {"GSETPEN"             , OperandType::Int, 3, 3, "iii", false, BuiltinOp::GSetPen},
-    // SPRITECREATE(name, gID[, x, y, w, h])：把 G 图像登记成具名精灵
-    {"SPRITECREATE"        , OperandType::Int, 2, 6, "siiiii", false, BuiltinOp::SpriteCreate},
+    // SK adds optional position (8 arguments) and destination size (10 arguments).
+    {"SPRITECREATE"        , OperandType::Int, 2, 10, "siiiiiiiii", false, BuiltinOp::SpriteCreate},
     {"SPRITEDISPOSE"       , OperandType::Int, 1, 1, "s", false, BuiltinOp::SpriteDispose},
     // ---- G 系补全（EE/EM；语义见 commands/GDRAWTEXT.md / GDRAWLINE.md / GDASHSTYLE.md
     //      与 C# Creator.Method.cs:5568(GraphicsDrawString)/5807(GraphicsDrawLine)/
@@ -409,7 +409,7 @@ inline constexpr BuiltinFunctionSpec kBuiltinFunctions[] = {
     // GGETTEXTSIZE(text, fontname, fontsize{, style})：RESULT:1 = 高，返回宽
     {"GGETTEXTSIZE"        , OperandType::Int, 3, 4, "ssii", false, BuiltinOp::GGetTextSize},
     {"CBGSETG"             , OperandType::Int, 4, 4, "iiii", false, BuiltinOp::CbgSetG},
-    {"CBGSETSPRITE"        , OperandType::Int, 4, 4, "siii", false, BuiltinOp::CbgSetSprite},
+    {"CBGSETSPRITE"        , OperandType::Int, 1, 8, "siiiiiia", false, BuiltinOp::CbgSetSprite},
     {"CBGCLEAR"            , OperandType::Int, 0, 0, """", false, BuiltinOp::CbgClear},
     {"CBGCLEARBUTTON"      , OperandType::Int, 0, 0, """", false, BuiltinOp::CbgClearButton},
     {"CBGREMOVERANGE"      , OperandType::Int, 2, 2, "ii", false, BuiltinOp::CbgRemoveRange},

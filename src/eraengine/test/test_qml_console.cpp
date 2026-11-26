@@ -193,6 +193,19 @@ public:
         const auto game = std::make_shared<QTemporaryDir>();
         if (!game->isValid() || !QDir().mkpath(game->filePath("ERB"))
             || !QDir().mkpath(game->filePath("CSV"))) return nullptr;
+        if (code.contains(QStringLiteral("worker_atlas_animation"))) {
+            if (!QDir().mkpath(game->filePath("resources"))) return nullptr;
+            QImage sheet(2, 1, QImage::Format_ARGB32);
+            sheet.setPixelColor(0, 0, Qt::red);
+            sheet.setPixelColor(1, 0, Qt::blue);
+            if (!sheet.save(game->filePath("resources/sheet.png"))) return nullptr;
+            QFile animation(game->filePath("resources/list.csv"));
+            if (!animation.open(QIODevice::WriteOnly)) return nullptr;
+            animation.write("worker_atlas_animation,ANIME,12,12\n"
+                            "worker_atlas_animation,sheet.png,0,0,1,1,2,2,300\n"
+                            "worker_atlas_animation,sheet.png,1,0,1,1,2,2,500\n"
+                            "worker_atlas_offset,sheet.png,0,0,1,1,2,3,,4,5\n");
+        }
         QFile csv(game->filePath("CSV/GameBase.csv"));
         if (!csv.open(QIODevice::WriteOnly)) return nullptr;
         csv.write("コード,1\nタイトル,Worker test\n");

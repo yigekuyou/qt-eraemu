@@ -25,6 +25,9 @@
 #include <QRect>
 #include <QString>
 #include <QStringList>
+#include <memory>
+
+struct FileSpriteAnimation;
 
 // ---------------------------------------------------------------------------
 // GraphicsStore —— G 图像缓冲 + 运行期精灵注册表
@@ -48,8 +51,11 @@ public:
         // is disposed/recreated. It never owns a frozen copy of the pixels.
         int    sourceGId = -1;
         QRect  sourceRect;
+        QSize  destSize;
         int    posX = 0;
         int    posY = 0;
+        std::shared_ptr<const FileSpriteAnimation> fileAnimation;
+        mutable QElapsedTimer animationStart;
         QImage ownedImage;  // File-backed sprites own their pixels and have no source G.
 
         [[nodiscard]] bool isCreated() const;
@@ -76,7 +82,8 @@ public:
     //   * 非 0：运行期精灵 + **静态（CSV 图集）精灵**全部丢弃，返回丢弃总数；
     //   * 0   ：只丢运行期精灵（CSV/资源图仍可显示），返回运行期精灵数。
     static int spriteDisposeAll(bool delCsvImage);
-    static bool spriteCreate(const QString& name, int gId, const QRect& rect = QRect());
+    static bool spriteCreate(const QString& name, int gId, const QRect& rect = {},
+                             const QPoint& offset = {}, const QSize& destSize = {});
     static bool spriteCreateFromFile(const QString& name, const QString& path,
                                      qint64 x = 0, qint64 y = 0, qint64 width = 0, qint64 height = 0);
     static bool spriteDispose(const QString& name);
@@ -93,6 +100,7 @@ public:
     static bool spriteSetPos(const QString& name, int x, int y);
     // Includes created SpriteG, runtime animations and CSV sprites.
     [[nodiscard]] static bool spriteCreated(const QString& name);
+    [[nodiscard]] static QSize spriteSize(const QString& name);
     [[nodiscard]] static QImage spriteImage(const QString& name);
     [[nodiscard]] static const Sprite* sprite(const QString& name);
 
@@ -175,9 +183,14 @@ public:
         qint64 buttonValue = 0;
         QString tooltip;
         bool isBmap = false;        // CBGSETBMAPG 的底图
+        QSize destSize;
+        int opacity = 255;
+        QList<float> colorMatrix;
     };
     static bool cbgSetG(int gId, int x, int y, int z);
-    static bool cbgSetSprite(const QString& sprite, int x, int y, int z);
+    static bool cbgSetSprite(const QString& sprite, int x, int y, int z,
+                             const QSize& destSize = {}, int opacity = 255,
+                             const QList<float>& colorMatrix = {});
     static bool cbgSetButtonSprite(qint64 value, const QString& sprite,
                                    const QString& selectedSprite, int x, int y, int z,
                                    const QString& tooltip);
@@ -189,8 +202,10 @@ public:
     [[nodiscard]] static const QList<CbgLayer>& cbgLayers();
 
     // ---- 精灵动画（SPRITEANIMECREATE / SPRITEANIMEADDFRAME）----
-    struct AnimeFrame { int gId = -1; QRect rect; int dx = 0; int dy = 0; int delay = 0; };
-    struct Anime { QSize size; QList<AnimeFrame> frames; QElapsedTimer start; };
+    struct AnimeFrame { int gId; QRect rect; QPoint offset; qint64 endTime; };
+    struct Anime { QSize size; QList<AnimeFrame> frames; mutable QElapsedTimer start; QPoint offset; };
+    static QImage composeAnimeFrame(const QSize& size, const QImage& source,
+                                    const QRect& crop, const QPoint& offset);
     static QStringList animatedSpriteNames();
     static bool spriteAnimeCreate(const QString& name, int width, int height);
     static bool spriteAnimeAddFrame(const QString& name, int gId, int x, int y,
@@ -201,6 +216,7 @@ public:
 
 signals:
     void spritePixelsDirty();
+    void cbgSpriteLayersChanged();
 };
 
 #endif // GRAPHICS_STORE_H

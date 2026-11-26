@@ -21,8 +21,15 @@
 #include <QQuickImageProvider>
 #include <QString>
 #include <QHash>
-#include "Content/csv_loader.h"
+#include <QElapsedTimer>
+#include <memory>
 class FileSystem;
+
+struct FileSpriteAnimation {
+    QList<QImage> frames;
+    QList<qint64> frameEnds;
+    [[nodiscard]] QImage frameAt(qint64 elapsed) const;
+};
 
 // ---------------------------------------------------------------------------
 // ResourceImageProvider —— 供 QML 用 `Image { source: "image://emuera/<name>" }`
@@ -31,7 +38,8 @@ class FileSystem;
 //    图集（sprite sheet）定义
 //      通过 loadAtlas(".../list.csv") 加载形如：
 //          <名>,<图集文件>[,<x>,<y>,<w>,<h>]
-//      的行；命中后从源图集上裁出子图返回。后四列可省略 —— 表示整张图即该资源。
+//      的行；矩形可省略，表示使用整张图。后续列为偏移 X/Y、帧延时及目标宽高。
+//      <名>,ANIME,<画布宽>,<画布高> 后的同名行组成动画，按第 9 列毫秒数循环。
 //      精灵名统一转大写登记/查询；同名保留首项，并警告重复项的 CSV 路径和行号。
 //      源图相对于 CSV 所在目录解析，解码缓存按完整路径 / URI 区分同名文件。
 // 混合形态里 C++ 只提供「资源名 → 文件」的服务；实际显示由 QML 的 Image 对象负责。
@@ -44,22 +52,6 @@ class FileSystem;
 // ---------------------------------------------------------------------------
 class ResourceImageProvider : public QQuickImageProvider {
 public:
-	struct Sprite {
-			QString sourceFile;        // 图集图片文件名（相对于图集所在目录 / root）
-			bool    hasRect = false;   // false = 整张图集就是该资源
-			int     x = 0;
-			int     y = 0;
-			int     w = 0;
-			int     h = 0;
-			// CSV 第 7/8 列：输出时的位置调整（C# SpriteF.DestBasePosition /
-			// AppContents.CreateFromCsv 的 tokens[6],tokens[7]）。
-			// eraTW 的白蓮(55)/路人立绘都是「把带偏移的部件叠进一张 G」合成的：
-			// 丢掉偏移 -> 所有部件挤在 (0,0)，立绘不完整、差分图像盖不到该盖的地方。
-			// （只用来区分「显式写了第 7/8 列」与「没写」，绘制路径上两者等价。）
-			bool    hasOffset = false;
-			int     offsetX = 0;
-			int     offsetY = 0;
-	};
     ResourceImageProvider();
     static void setThreadedRendering(bool enabled);
 
@@ -77,8 +69,7 @@ public:
     // 对齐 C# `AppContents.SpriteDisposeAll(true)` 清 resourceImageDictionary；
     // 下次装载/显式 reloadAtlas() 时重建（C# 同样要重新 LoadContents）。
     static void clearAtlas();
-    // 当前静态精灵（CSV 图集条目）条数 —— SPRITEDISPOSEALL 的返回值口径
-    //（C# `imageDictionary.Count - resourceImageDictionary.Count` 的运行期部分）。
+    // 当前静态精灵条数（一个 CSV 动画计一个精灵）。
     [[nodiscard]] static int staticSpriteCount();
 
     // 解析资源名到绝对文件路径（不存在返回空串）。root 为空时用已设置的根。
@@ -102,6 +93,8 @@ public:
     // 引擎自己知道当前执行位置，所以「取不到图」由引擎报一条可定位的诊断，
     // 而不是只让 QML 打 "Failed to get image from provider"。
     [[nodiscard]] static bool pinImage(const QString& id);
+    static void refreshPinnedImage(const QString& id);
+    [[nodiscard]] static QRectF spritePaintRect(const QString& id, qreal width, qreal height);
     // 控制台清屏（clearAll/CLEAR）后没有任何区块引用这些像素，全部释放。
     static void clearPinnedImages();
 
@@ -116,13 +109,15 @@ public:
     // 供 GraphicsStore 的「静态资源即精灵」兜底使用。
     [[nodiscard]] static QImage loadResourceImage(const QString& id);
 
+    [[nodiscard]] static std::shared_ptr<const FileSpriteAnimation> loadFileAnimation(const QString& path, bool useCache = true);
+    [[nodiscard]] static QStringList animatedResourceNames();
+    [[nodiscard]] static QSize resourceSize(const QString& id);
+
     // 静态精灵（CSV 定义的图集条目）的**输出偏移** —— CSV 第 7/8 列，
     // 对应 C# SpriteF 的 DestBasePosition（AppContents.CreateFromCsv 的
     // tokens[6]/tokens[7]）。eraTW 的 リソース作成.ERB / モブ子表示.ERB 靠它把
     // 部件叠到正确位置。返回 false = 不是 CSV 精灵（无偏移概念）。
-    // 注：控制台 `<img src='X'>` 的排版路径（ConsoleLayout::measurePart）**不**叠加
-    // 这个偏移（C# ConsoleImagePart.DrawTo 会）。eraTW 里带偏移的精灵（白蓮/路人部件）
-    // 都是经 GDRAWSPRITE 参与合成的，直接 `<img>` 显示的精灵偏移都是 (0,0)。
+    // QML applies this offset when painting. Layout still advances by the destination size.
     static bool spriteOffset(const QString& id, int& x, int& y);
 
     // 图片解码（先 Qt -> 再 libwebp -> 最后尺寸头回退）。
@@ -138,6 +133,20 @@ public:
     [[nodiscard]] static QImage loadImageFile(const QString& path);
 
 private:
+    struct Frame {
+        QString sourceFile;
+        QRect crop;
+        QPoint offset;
+        qint64 endTime = 0;
+    };
+    struct Sprite {
+        Frame image;
+        QSize destSize;
+        bool isAnime = false;
+        QList<Frame> frames;
+        QElapsedTimer start;
+    };
+
     static QString s_root;
     static QHash<QString, Sprite> s_atlas;
     static QString s_atlasRoot;

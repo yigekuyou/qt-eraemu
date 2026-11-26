@@ -41,6 +41,7 @@
 #include <QMetaProperty>
 #include <QJsonDocument>
 #include <QScopeGuard>
+#include <QThread>
 #include <chrono>
 
 namespace {
@@ -297,6 +298,9 @@ ConsoleBackend::ConsoleBackend(QObject* parent)
     connect(&GraphicsStore::instance(), &GraphicsStore::spritePixelsDirty, this, [this] {
         if (m_autoRedraw) scheduleFrame();
     });
+    connect(&GraphicsStore::instance(), &GraphicsStore::cbgSpriteLayersChanged, this, [this] {
+        if (QThread::currentThread() == thread()) rebuildCbgSpriteLayers();
+    }, Qt::DirectConnection);
     // An unexposed window may miss its UI acknowledgement.
     m_presentationFallback.setSingleShot(true);
     m_presentationFallback.setInterval(50);
@@ -453,6 +457,7 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
         m_pendingTextboxRect = m_pendingTextboxRect,
         m_clientSize = m_clientSize,
         m_imageLayers = m_imageLayers,
+        m_cbgSpriteLayers = m_cbgSpriteLayers,
         m_imageLayerTrimmedRows = m_imageLayerTrimmedRows,
         m_textboxOverride = m_textboxOverride,
         m_atDisplayEnd = m_atDisplayEnd,
@@ -606,6 +611,7 @@ ConsoleBackend::Publication ConsoleBackend::preparePublication() {
         target.m_pendingTextboxRect = m_pendingTextboxRect;
         target.m_clientSize = m_clientSize;
         target.m_imageLayers = m_imageLayers;
+        target.m_cbgSpriteLayers = m_cbgSpriteLayers;
         target.m_imageLayerTrimmedRows = m_imageLayerTrimmedRows;
         target.m_textboxOverride = m_textboxOverride;
         target.m_atDisplayEnd = m_atDisplayEnd;
@@ -1567,10 +1573,10 @@ qint64 ConsoleBackend::imageLayerLineY(qint64 line) const {
     return qRound64((qint64(row) + 1) * m_lineHeight - imageLayerScrollOrigin());
 }
 
-void ConsoleBackend::addImageLayer(const emuera::extension::ImageLayer& spec) {
-    if (m_publicationSink) (void)ResourceImageProvider::pinImage(spec.sprite);
+QVariantMap ConsoleBackend::imageLayerData(const emuera::extension::ImageLayer& spec) {
+    (void)ResourceImageProvider::pinImage(spec.sprite);
     int spriteWidth = 0, spriteHeight = 0;
-    if (!ResourceImageProvider::intrinsicSize(spec.sprite, spriteWidth, spriteHeight)) return;
+    if (!ResourceImageProvider::intrinsicSize(spec.sprite, spriteWidth, spriteHeight)) return {};
     const int width = spec.width > 0 ? spec.width : spriteWidth;
     const int height = spec.height > 0 ? spec.height : spriteHeight;
     const auto x = qint64(spec.x) + (spec.lineRelative ? qMax(2, fontSize() / 6) : 0);
@@ -1578,7 +1584,7 @@ void ConsoleBackend::addImageLayer(const emuera::extension::ImageLayer& spec) {
         ? imageLayerLineY(m_imageLayerTrimmedRows + m_buffer.count()) + height - m_lineHeight : 0);
     QStringList coefficients;
     for (float value : spec.colorMatrix) coefficients.append(QString::number(value, 'g', 9));
-    QVariantMap layer{
+    return {
         {QStringLiteral("sprite"), spec.sprite}, {QStringLiteral("depth"), spec.depth},
         {QStringLiteral("x"), x}, {QStringLiteral("y"), y},
         {QStringLiteral("width"), width}, {QStringLiteral("height"), height},
@@ -1587,6 +1593,11 @@ void ConsoleBackend::addImageLayer(const emuera::extension::ImageLayer& spec) {
         {QStringLiteral("followScroll"), spec.followScroll},
         {QStringLiteral("initialScroll"), imageLayerScrollOrigin()}
     };
+}
+
+void ConsoleBackend::addImageLayer(const emuera::extension::ImageLayer& spec) {
+    const QVariantMap layer = imageLayerData(spec);
+    if (layer.isEmpty()) return;
     const auto position = std::find_if(m_imageLayers.cbegin(), m_imageLayers.cend(), [&](const QVariant& entry) {
         return entry.toMap().value(QStringLiteral("depth")).toLongLong() < spec.depth;
     });
@@ -1612,7 +1623,34 @@ bool ConsoleBackend::hasImageLayer(qint64 depth) const {
     });
 }
 
-QVariantList ConsoleBackend::imageLayers() const { return m_imageLayers; }
+void ConsoleBackend::rebuildCbgSpriteLayers() {
+    if (m_publicationConsumer) return;
+    QVariantList layers;
+    for (const auto& cbg : GraphicsStore::cbgLayers()) {
+        if (!cbg.isSprite || cbg.isButton) continue;
+        emuera::extension::ImageLayer spec;
+        spec.sprite = cbg.sprite;
+        spec.x = cbg.x;
+        spec.y = cbg.y;
+        spec.depth = cbg.z;
+        spec.width = cbg.destSize.width();
+        spec.height = cbg.destSize.height();
+        spec.opacity = cbg.opacity;
+        spec.colorMatrix = cbg.colorMatrix;
+        const QVariantMap layer = imageLayerData(spec);
+        if (!layer.isEmpty()) layers.append(layer);
+    }
+    if (layers == m_cbgSpriteLayers) return;
+    m_cbgSpriteLayers = std::move(layers);
+    emit imageLayersChanged();
+}
+
+QVariantList ConsoleBackend::imageLayers() const {
+    if (m_cbgSpriteLayers.isEmpty()) return m_imageLayers;
+    QVariantList layers = m_imageLayers;
+    layers.append(m_cbgSpriteLayers);
+    return layers;
+}
 
 // ---- HTML_PRINT_ISLAND（C# EmueraConsole.PrintHTMLIsland / _htmlElementList）----
 void ConsoleBackend::printHtmlIsland(const PrintTemplate& markup) {
@@ -1873,6 +1911,10 @@ void ConsoleBackend::reportMissingImage(const QString& resourceName) {
     if (resourceName.isEmpty()) return;
     if (!ResourceImageProvider::pinImage(resourceName))
         emit imageResolutionFailed(resourceName);
+}
+
+QRectF ConsoleBackend::spritePaintRect(const QString& resourceName, qreal width, qreal height) const {
+    return ResourceImageProvider::spritePaintRect(resourceName, width, height);
 }
 
 void ConsoleBackend::printImage(const QString& resourceName, int width, int height, int ypos) {
@@ -2571,11 +2613,14 @@ void ConsoleBackend::publishSpriteChanges() {
     // 模型刷新完成 -> 把这一轮累计的精灵像素变更一次性推给 QML（缓冲区）。
     if (!GraphicsStore::hasDirtySprites()) return;
     const QStringList changedSprites = GraphicsStore::takeDirtySpriteNames();
-    if (m_publicationSink)
-        for (const auto& sprite : changedSprites) {
+    for (const auto& sprite : changedSprites) {
+        if (m_publicationSink) {
             (void)ResourceImageProvider::pinImage(sprite);
             m_publicationSprites.insert(sprite);
+        } else {
+            ResourceImageProvider::refreshPinnedImage(sprite);
         }
+    }
     if (!changedSprites.isEmpty())
         emit spriteImagesChanged(changedSprites);
 }

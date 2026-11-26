@@ -402,12 +402,14 @@ FocusScope {
         Repeater {
             model: root.backend ? root.backend.backgroundImages : []
             delegate: Image {
+                id: backgroundImage
                 required property var modelData
+                property int spriteRevision: 0
                 // 后处理层按资源名接管这一张图（见 EffectHost.findTarget）
                 readonly property string resourceName: modelData.name
                 readonly property string effectName: "image:" + resourceName
                 anchors.fill: parent
-                source: "image://emuera/" + encodeURIComponent(modelData.name)
+                source: "image://emuera/" + encodeURIComponent(modelData.name) + "?v=" + spriteRevision
                 // 舞台图片层同样是运行期精灵（合成像/背景）：不吃 URL 缓存
                 cache: false
                 // C# BakeBackground：按「填满窗口」缩放（`cropHorizontally =
@@ -416,7 +418,15 @@ FocusScope {
                 fillMode: Image.PreserveAspectCrop
                 opacity: modelData.alpha / 255
                 asynchronous: true
+                retainWhileLoading: true
                 verticalAlignment: Image.AlignTop
+                Connections {
+                    target: root.backend
+                    function onSpriteImagesChanged(names) {
+                        if (names.includes(backgroundImage.resourceName.trim().toUpperCase()))
+                            ++backgroundImage.spriteRevision;
+                    }
+                }
             }
         }
     }
@@ -601,11 +611,18 @@ FocusScope {
                     objectName: "skImageLayerSprite"
                     required property var modelData
                     property int spriteRevision: 0
-                    x: modelData.x
-                    y: root.stageCanvasHeight - height + modelData.y
+                    readonly property rect paintRect: {
+                        // Refresh both pixels and sprite placement on publication.
+                        const revision = spriteRevision;
+                        return revision >= 0 && root.backend
+                            ? root.backend.spritePaintRect(modelData.sprite, modelData.width, modelData.height)
+                            : Qt.rect(0, 0, modelData.width, modelData.height);
+                    }
+                    x: modelData.x + paintRect.x
+                    y: root.stageCanvasHeight - modelData.height + modelData.y + paintRect.y
                        - (modelData.followScroll ? root.imageLayerScrollOrigin - modelData.initialScroll : 0)
-                    width: modelData.width
-                    height: modelData.height
+                    width: paintRect.width
+                    height: paintRect.height
                     z: -modelData.depth
                     opacity: modelData.opacity / 255
                     source: "image://emuera/" + encodeURIComponent(modelData.sprite) + "?v=" + spriteRevision

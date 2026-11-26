@@ -359,12 +359,17 @@ Item {
     // QQuickImageSource 收到 "" 会 resetSource()，紧随其后的 URL 赋值因此一定
     // 被当作「改了 URL」→ 重新加载；配 cache:false 必然真正回调 provider。
     property bool imagesUnloaded: false
+    property int spriteRevision: 0
+    function spritePaintRect(name: string, w: real, h: real, revision: int): rect {
+        return name && backend ? backend.spritePaintRect(name, w, h) : Qt.rect(0, 0, w, h);
+    }
     Connections {
         target: block.kind === "image" && block.visible ? block.backend : null
         function onSpriteImagesChanged(names) {
             const n1 = String(block.blockData.text || "").toUpperCase()
             const n2 = String(block.blockData.imageButton || "").toUpperCase()
             if (names.length > 0 && names.indexOf(n1) < 0 && names.indexOf(n2) < 0) return
+            ++block.spriteRevision;
             block.imagesUnloaded = true
             block.imagesUnloaded = false
         }
@@ -381,8 +386,6 @@ Item {
                                                ? (block.blockData.imageButton || "") : ""
         readonly property string effectName: resourceName !== "" ? "image:" + resourceName : ""
         visible: block.showImageButton
-        anchors.left: parent.left
-        anchors.top: parent.top
         // <img srcb> 的 URL：保留为属性，供像素变更后重载（见下方 Connections）
         readonly property string imageButtonUrl: (block.kind === "image" && visible
                                                   && block.blockData && block.blockData.imageButton)
@@ -402,8 +405,12 @@ Item {
                                           ? block.blockData.pxWidth : block.naturalLayoutWidth
         readonly property real drawHeight: block.blockData && block.blockData.pxHeight > 0
                                            ? block.blockData.pxHeight : block.naturalLayoutHeight
-        width: Math.max(1, drawWidth)
-        height: Math.max(1, drawHeight)
+        readonly property rect paintRect: block.spritePaintRect(resourceName,
+            Math.max(1, drawWidth), Math.max(1, drawHeight), block.spriteRevision)
+        x: paintRect.x
+        y: paintRect.y
+        width: paintRect.width
+        height: paintRect.height
         fillMode: Image.Stretch
         verticalAlignment: Image.AlignTop
         // Qt 文档（Images）：「Enable image.smooth only if required」——
@@ -421,8 +428,6 @@ Item {
                                                ? (block.blockData.text || "") : ""
         readonly property string effectName: resourceName !== "" ? "image:" + resourceName : ""
         visible: block.kind === "image" && !block.showImageButton
-        anchors.left: parent.left
-        anchors.top: parent.top
         // QQuickImageProvider（Qt 文档）："image:" scheme + provider 标识 + id；
         // provider 名不区分大小写，id 其余部分保留大小写 —— 非 ASCII 资源名必须
         // 先 encodeURIComponent（C++ 侧 normalizeId 再 QUrl::fromPercentEncoding 还原）。
@@ -435,15 +440,19 @@ Item {
         // same size as its span so a loaded resource cannot paint into the
         // following line or leave a zero-sized QML item.
         //
-        // 网格区块保留资源纵横比，图片的垂直起点由 anchors.top 与 offsetRows 决定。
+        // 网格区块保留资源纵横比，图片的垂直起点由区块的 offsetRows 与精灵的输出偏移决定。
         // 裁剪容器可以比图片小，但不能反过来改变图片的绘制尺寸。
         // 同 imageItemB：目标矩形 = C# destRect，拉伸填满（见上）。
         readonly property real drawWidth: block.blockData && block.blockData.pxWidth > 0
                                           ? block.blockData.pxWidth : block.naturalLayoutWidth
         readonly property real drawHeight: block.blockData && block.blockData.pxHeight > 0
                                            ? block.blockData.pxHeight : block.naturalLayoutHeight
-        width: Math.max(1, drawWidth)
-        height: Math.max(1, drawHeight)
+        readonly property rect paintRect: block.spritePaintRect(resourceName,
+            Math.max(1, drawWidth), Math.max(1, drawHeight), block.spriteRevision)
+        x: paintRect.x
+        y: paintRect.y
+        width: paintRect.width
+        height: paintRect.height
         fillMode: Image.Stretch
         verticalAlignment: Image.AlignTop
         smooth: width < imageItem.implicitWidth || height < imageItem.implicitHeight

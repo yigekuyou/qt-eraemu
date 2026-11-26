@@ -27,16 +27,16 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QImage>
+#include <QImageReader>
+#include <QSet>
+#include <climits>
 #include <QSize>
 #include <QStringList>
 #include <QUrl>
 #include <QUrlQuery>
 #include <cmath>
 #include <QFile>
-#include <QTextStream>
-#include <QRegularExpression>
 #include <QCache>
-#include <QFileInfo>
 #include <QLibrary>
 #include <QMutex>
 #include <atomic>
@@ -62,6 +62,13 @@ namespace {
 std::atomic<bool> threadedRendering = false;
 QPointer<FileSystem> sharedFileSystem;
 
+// QML can request an image on its loader thread while the console registers or
+// samples resource animations. Keep the atlas, clocks and decode caches together.
+QRecursiveMutex& resourceMutex() {
+    static QRecursiveMutex mutex;
+    return mutex;
+}
+
 FileSystem& resourceFileSystem(const QString& root) {
     if (sharedFileSystem && (root.isEmpty() || root == sharedFileSystem->getRootDir()
         || (!GamePaths::isContent(root)
@@ -76,6 +83,7 @@ FileSystem& resourceFileSystem(const QString& root) {
 }
 
 constexpr int kDecodedCacheBytes = 256 * 1024 * 1024;   // 解码后的文件缓存上限
+constexpr int kAnimationCacheBytes = 128 * 1024 * 1024;
 constexpr int kSpriteCacheBytes  = 128 * 1024 * 1024;   // 裁切后的精灵缓存上限
 
 QCache<QString, QImage>& decodedCache() {
@@ -87,13 +95,32 @@ QCache<QString, QImage>& spriteCache() {
     return cache;
 }
 
+using FileAnimationPtr = std::shared_ptr<const FileSpriteAnimation>;
+QCache<QString, FileAnimationPtr>& fileAnimations() {
+    static QCache<QString, FileAnimationPtr> cache(kAnimationCacheBytes);
+    return cache;
+}
+QHash<QString, QElapsedTimer>& fileAnimationClocks() {
+    static QHash<QString, QElapsedTimer> clocks;
+    return clocks;
+}
+QSet<QString>& activeAtlasAnimations() {
+    static QSet<QString> names;
+    return names;
+}
+
 // 钉住的图像（C# ConsoleImagePart 的 cImage）：区块生成时取的像素副本。
 // decodedCache/spriteCache 会在 setRoot()/reloadAtlas() 时清空（QUIT ->
 // closeGame() -> setRoot("")），钉住的副本必须活过这些卸载，最后一屏才画得出来。
 // requestImage 在**图像加载线程**上跑，pin/clear 在游戏线程上跑 —— 用互斥锁保护。
 constexpr int kPinnedCacheBytes = 128 * 1024 * 1024;
-QCache<QString, QImage>& pinnedCache() {
-    static QCache<QString, QImage> cache(kPinnedCacheBytes);
+struct PinnedImage {
+    QImage pixels;
+    QPoint offset;
+    QSize baseSize;
+};
+QCache<QString, PinnedImage>& pinnedCache() {
+    static QCache<QString, PinnedImage> cache(kPinnedCacheBytes);
     return cache;
 }
 QMutex& pinnedMutex() {
@@ -112,38 +139,39 @@ void ResourceImageProvider::setThreadedRendering(bool enabled) {
 }
 
 void ResourceImageProvider::setFileSystem(FileSystem* fileSystem) {
+    QMutexLocker lock(&resourceMutex());
     sharedFileSystem = fileSystem;
 }
 
 void ResourceImageProvider::setRoot(const QString& dir) {
+    QMutexLocker lock(&resourceMutex());
     const QString normalized = dir.isEmpty() ? QString() : (GamePaths::isContent(dir) ? dir : QDir(dir).absolutePath());
 
     s_root = normalized;
-    s_atlas.clear();
-    s_atlasRoot.clear();
-    decodedCache().clear();
-    spriteCache().clear();
     reloadAtlas();
 }
 
 void ResourceImageProvider::clearAtlas() {
+    QMutexLocker lock(&resourceMutex());
     // 与 reloadAtlas 的清理部分同源：像素缓存 + 定义表一起丢（C# 的
     // resourceImageDictionary.Clear() + 丢弃缓存的位图）。
     decodedCache().clear();
     spriteCache().clear();
+    fileAnimations().clear();
+    fileAnimationClocks().clear();
+    activeAtlasAnimations().clear();
     s_atlas.clear();
 }
 
 int ResourceImageProvider::staticSpriteCount() {
+    QMutexLocker lock(&resourceMutex());
     return s_atlas.size();
 }
 
 void ResourceImageProvider::reloadAtlas() {
+    QMutexLocker lock(&resourceMutex());
     const QString base = s_root;
-    decodedCache().clear();
-    spriteCache().clear();
-
-    s_atlas.clear();
+    clearAtlas();
     s_atlasRoot = base;
     s_resourcesDir.clear();
     if (base.isEmpty()) return;
@@ -182,6 +210,7 @@ void ResourceImageProvider::reloadAtlas() {
             qWarning().noquote() << QCoreApplication::translate("ViewWarnings", "[load] 图片清单读取失败: %1").arg(csv.first);
             continue;
         }
+        QSet<QString> animeInThisFile;
         const QStringList lines = text.split(QLatin1Char('\n'));
         for (int index = 0; index < lines.size(); ++index) {
             const int lineNumber = index + 1;
@@ -195,45 +224,57 @@ void ResourceImageProvider::reloadAtlas() {
             const QString source = fields.at(1).trimmed();
             if (name.isEmpty() || source.isEmpty()) continue;
 
-            // C# AppContents uppercases sprite names and keeps the first definition.
-            // Source image paths retain their original spelling and directory identity.
             const QString spriteKey = name.toUpper();
-            if (s_atlas.contains(spriteKey)) {
+            const bool isHeader = source.compare(QLatin1String("ANIME"), Qt::CaseInsensitive) == 0;
+            const auto integer = [&](qsizetype column) { return fields.at(column).toInt(); };
+            const auto sizeAt = [&](qsizetype column) {
+                const QSize size(integer(column), integer(column + 1));
+                return size.isEmpty() ? QSize() : size;
+            };
+            const bool isFrame = !isHeader && animeInThisFile.contains(spriteKey);
+            if (s_atlas.contains(spriteKey) && !isFrame) {
                 qWarning().noquote() << QCoreApplication::translate("ViewWarnings", "[load] %1:%2: 重复的图片资源名 \"%3\"，保留首次定义，跳过此项")
                     .arg(csv.first).arg(lineNumber).arg(spriteKey);
                 continue;
             }
-
-            Sprite sprite;
-            sprite.sourceFile = fileSystem.resolveRelativePath(csv.second, source);
+            if (isHeader) {
+                if (fields.size() < 4) continue;
+                Sprite sprite;
+                sprite.destSize = sizeAt(2);
+                if (sprite.destSize.isEmpty() || sprite.destSize.width() > 8192
+                    || sprite.destSize.height() > 8192) continue;
+                sprite.isAnime = true;
+                s_atlas.insert(spriteKey, std::move(sprite));
+                animeInThisFile.insert(spriteKey);
+                continue;
+            }
+            Frame frame;
+            frame.sourceFile = fileSystem.resolveRelativePath(csv.second, source);
             if (fields.size() >= 6) {
-                bool okX = false, okY = false, okW = false, okH = false;
-                sprite.x = fields.at(2).trimmed().toInt(&okX);
-                sprite.y = fields.at(3).trimmed().toInt(&okY);
-                sprite.w = fields.at(4).trimmed().toInt(&okW);
-                sprite.h = fields.at(5).trimmed().toInt(&okH);
-                sprite.hasRect = okX && okY && okW && okH && sprite.w > 0 && sprite.h > 0;
+                const int x = integer(2), y = integer(3), w = integer(4), h = integer(5);
+                if (w > 0 && h > 0 && qint64(x) + w <= INT_MAX && qint64(y) + h <= INT_MAX)
+                    frame.crop = QRect(x, y, w, h);
             }
-            // 第 7/8 列 = 输出偏移（C# 在同一层里读 tokens[6],tokens[7]）。
-            // 只有两列都能解析才算数（eraTW 里大量行以逗号结尾 -> 列数是 7，
-            // 偏移缺席，按 (0,0) 处理）。
-            if (fields.size() >= 8) {
-                bool okOX = false, okOY = false;
-                const int ox = fields.at(6).trimmed().toInt(&okOX);
-                const int oy = fields.at(7).trimmed().toInt(&okOY);
-                if (okOX && okOY) {
-                    sprite.hasOffset = true;
-                    sprite.offsetX = ox;
-                    sprite.offsetY = oy;
-                }
+            if (fields.size() >= 8) frame.offset = QPoint(integer(6), integer(7));
+            if (isFrame) {
+                if (frame.sourceFile.isEmpty()) continue;
+                auto& frames = s_atlas[spriteKey].frames;
+                frame.endTime = (frames.isEmpty() ? 0 : frames.constLast().endTime)
+                    + qMax(1, fields.size() >= 9 ? integer(8) : 0);
+                frames.append(std::move(frame));
+            } else {
+                Sprite sprite;
+                sprite.image = std::move(frame);
+                if (fields.size() >= 11) sprite.destSize = sizeAt(9);
+                s_atlas.insert(spriteKey, std::move(sprite));
             }
-            s_atlas.insert(spriteKey, sprite);
         }
     }
     qDebug() << "[load] 图集清单" << resDir << "->" << s_atlas.size() << "项";
 }
 
 QString ResourceImageProvider::root() {
+    QMutexLocker lock(&resourceMutex());
     return s_root;
 }
 
@@ -247,8 +288,6 @@ QString normalizeId(QString id) {
     if (queryAt >= 0) id.truncate(queryAt);
     const qsizetype fragAt = id.indexOf(QLatin1Char('#'));
     if (fragAt >= 0) id.truncate(fragAt);
-    const int q = id.indexOf(QLatin1Char('?'));
-    if (q >= 0) id.truncate(q);
     // QML percent-encodes non-ASCII resource names in image provider IDs.
     id = QUrl::fromPercentEncoding(id.toUtf8()).trimmed();
     id.replace(QLatin1Char('\\'), QLatin1Char('/'));
@@ -380,6 +419,7 @@ QImage decodeWebpViaLibwebp(const QByteArray& data) {
 } // namespace
 
 QImage ResourceImageProvider::loadImageFile(const QString& requestedPath) {
+    QMutexLocker lock(&resourceMutex());
     QImage image;
     if (requestedPath.isEmpty()) return image;
     const QString path = resourceFileSystem(s_root).resolvePath(requestedPath);
@@ -424,6 +464,7 @@ QImage ResourceImageProvider::loadImageFile(const QString& requestedPath) {
 }
 
 QString ResourceImageProvider::resolvePath(const QString& id, const QString& root) {
+    QMutexLocker lock(&resourceMutex());
     if (GamePaths::isContent(id)) return resourceFileSystem(root.isEmpty() ? s_root : root).resolvePath(id);
     const QString name = normalizeId(id);
     if (name.isEmpty()) {
@@ -460,6 +501,7 @@ QString ResourceImageProvider::resolvePath(const QString& id, const QString& roo
 }
 
 bool ResourceImageProvider::hasResource(const QString& id) {
+    QMutexLocker lock(&resourceMutex());
     const QString normalized = normalizeId(id);
     if (normalized.isEmpty()) return false;
     if (s_atlas.contains(normalized.toUpper())) return true;
@@ -467,94 +509,123 @@ bool ResourceImageProvider::hasResource(const QString& id) {
 }
 
 bool ResourceImageProvider::hasStaticSprite(const QString& name) {
+    QMutexLocker lock(&resourceMutex());
     return s_atlas.contains(name.toUpper());
 }
 
-// 资源图片固有尺寸：优先用清单里的矩形（图集裁剪后的真实尺寸，无需解码图片），
-// 否则退回加载文件取原始尺寸。只用于排版测量；失败不影响实际渲染。
-bool ResourceImageProvider::intrinsicSize(const QString& id, int& width, int& height) {
+QImage FileSpriteAnimation::frameAt(qint64 elapsed) const {
+    const auto end = std::upper_bound(frameEnds.cbegin(), frameEnds.cend(),
+                                      elapsed % frameEnds.constLast());
+    return frames.at(end - frameEnds.cbegin());
+}
+
+std::shared_ptr<const FileSpriteAnimation> ResourceImageProvider::loadFileAnimation(const QString& path, bool useCache) {
+    QMutexLocker lock(&resourceMutex());
+    if (path.isEmpty()) return {};
+    if (useCache) {
+        if (const auto* hit = fileAnimations().object(path)) return *hit;
+    }
+
+    QImageReader reader(path);
+    FileAnimationPtr result;
+    qsizetype bytes = 0;
+    const int count = reader.supportsAnimation() ? reader.imageCount() : 0;
+    if (count > 1) {
+        auto animation = std::make_shared<FileSpriteAnimation>();
+        qint64 end = 0;
+        for (int i = 0; i < count; ++i) {
+            QImage frame = reader.read();
+            if (frame.isNull()) break;
+            bytes += frame.sizeInBytes();
+            if (bytes > kAnimationCacheBytes) break;
+            const int delay = reader.nextImageDelay();
+            end += delay > 0 ? delay : 100;
+            animation->frames.append(std::move(frame));
+            animation->frameEnds.append(end);
+        }
+        if (animation->frames.size() == count) result = std::move(animation);
+    }
+    // Cache negative probes too. Atlas aliases share their decoded source frames.
+    if (useCache) fileAnimations().insert(path, new FileAnimationPtr(result), result ? bytes : 1);
+    return result;
+}
+
+QStringList ResourceImageProvider::animatedResourceNames() {
+    QMutexLocker lock(&resourceMutex());
+    return activeAtlasAnimations().values();
+}
+
+QSize ResourceImageProvider::resourceSize(const QString& id) {
+    QMutexLocker lock(&resourceMutex());
     const QString normalized = normalizeId(id);
-
-    // 先查运行期精灵，再回退静态资源或裸图文件。
-    {
-        const QImage runtimeSprite = GraphicsStore::spriteImage(normalized);
-        if (!runtimeSprite.isNull()) {
-            width = runtimeSprite.width();
-            height = runtimeSprite.height();
-            return true;
-        }
+    const auto it = s_atlas.constFind(normalized.toUpper());
+    if (it != s_atlas.cend() && (it->isAnime || !it->image.sourceFile.isEmpty())) {
+        if (!it->destSize.isEmpty()) return it->destSize;
+        if (it->image.crop.isValid()) return it->image.crop.size();
+        return loadImageFile(it->image.sourceFile).size();
     }
+    if (it != s_atlas.cend()) return {};
+    return loadImageFile(resolvePath(normalized)).size();
+}
 
-    if (GraphicsStore::hasRuntimeSprite(normalized)) return false;
-
-    const auto atlasIt = s_atlas.constFind(normalized.toUpper());
-    if (atlasIt != s_atlas.constEnd()) {
-        const Sprite& sprite = atlasIt.value();
-        if (sprite.hasRect && sprite.w > 0 && sprite.h > 0) {
-            width = sprite.w;
-            height = sprite.h;
-            return true;
-        }
-        const QString source = sprite.sourceFile;
-        const QImage image = loadImageFile(source);
-        if (!image.isNull()) {
-            width = image.width();
-            height = image.height();
-            return true;
-        }
-        return false;
-    }
-
-    const QString path = resolvePath(normalized);
-    if (path.isEmpty()) return false;
-    const QImage image = loadImageFile(path);
-    if (image.isNull()) return false;
-    width = image.width();
-    height = image.height();
+bool ResourceImageProvider::intrinsicSize(const QString& id, int& width, int& height) {
+    const QSize size = GraphicsStore::spriteSize(normalizeId(id));
+    if (size.isEmpty()) return false;
+    width = size.width();
+    height = size.height();
     return true;
 }
 
 bool ResourceImageProvider::spriteOffset(const QString& id, int& x, int& y) {
-    const QString normalized = normalizeId(id);
-    const auto it = s_atlas.constFind(normalized.toUpper());
-    if (it == s_atlas.constEnd()) return false;
-    x = it.value().offsetX;
-    y = it.value().offsetY;
+    QMutexLocker lock(&resourceMutex());
+    const auto it = s_atlas.constFind(normalizeId(id).toUpper());
+    if (it == s_atlas.cend()) return false;
+    x = it->image.offset.x();
+    y = it->image.offset.y();
     return true;
 }
 
-
-// 仅按静态资源（图集 / 文件）取图，不含运行期精灵回退。
-// GraphicsStore::spriteImage 依赖它做「静态资源即精灵」的兜底，
-// 两者不得互相递归。
 QImage ResourceImageProvider::loadResourceImage(const QString& id) {
-    const QString normalizedId = normalizeId(id);
-    // 已裁切过的精灵直接返回（Emuera 的 imageDictionary 也是这个语义）：
-    // 省掉「重新解码整张图集 + copy 子矩形」。
-    if (const QImage* hit = spriteCache().object(normalizedId)) return *hit;
-
-    QImage image;
-    const auto atlasIt = s_atlas.constFind(normalizedId.toUpper());
-    if (atlasIt != s_atlas.constEnd()) {
-        const Sprite& sprite = atlasIt.value();
-        const QString source = sprite.sourceFile;
-        image = loadImageFile(source);
-        if (!image.isNull() && sprite.hasRect) {
-            const QRect rect(sprite.x, sprite.y, sprite.w, sprite.h);
-            if (rect.left() < image.width() && rect.top() < image.height())
-                image = image.copy(rect.intersected(image.rect()));
-            else
-                image = QImage();
+    QMutexLocker lock(&resourceMutex());
+    const QString normalized = normalizeId(id);
+    const QString key = normalized.toUpper();
+    auto it = s_atlas.find(key);
+    if (it != s_atlas.end() && it->isAnime) {
+        QImage source;
+        QRect crop;
+        QPoint offset;
+        if (!it->frames.isEmpty()) {
+            if (it->frames.size() > 1) activeAtlasAnimations().insert(key);
+            if (!it->start.isValid()) it->start.start();
+            const qint64 elapsed = it->start.elapsed() % it->frames.constLast().endTime;
+            const auto frame = std::upper_bound(it->frames.cbegin(), it->frames.cend(), elapsed,
+                [](qint64 time, const Frame& f) { return time < f.endTime; });
+            source = loadImageFile(frame->sourceFile);
+            crop = frame->crop;
+            offset = frame->offset;
         }
-    } else {
-        const QString path = resolvePath(normalizedId);
-        // 与图集分支一致：走 loadImageFile，Qt 解不了的图片（eraTW 的
-        // ダミー.webp：VP8L 全透明，libqwebp 拒读）按文件头尺寸回退，
-        // 否则 QML 的 <img src='ダミー.webp'> 会退化成 AltText。
-        if (!path.isEmpty()) image = loadImageFile(path);
+        return GraphicsStore::composeAnimeFrame(it->destSize, source, crop, offset);
     }
-    if (!image.isNull())
-        spriteCache().insert(normalizedId, new QImage(image), image.sizeInBytes());
+
+    const bool inAtlas = it != s_atlas.end();
+    const QString& cacheKey = inAtlas ? key : normalized;
+    if (const auto* hit = spriteCache().object(cacheKey)) return *hit;
+    const QString path = inAtlas ? it->image.sourceFile : resolvePath(normalized);
+    QImage image;
+    if (auto animation = loadFileAnimation(path)) {
+        auto& start = fileAnimationClocks()[key];
+        if (!start.isValid()) start.start();
+        activeAtlasAnimations().insert(key);
+        image = animation->frameAt(start.elapsed());
+    } else {
+        image = loadImageFile(path);
+    }
+    if (inAtlas && !image.isNull() && it->image.crop.isValid()) {
+        const QRect clipped = it->image.crop.intersected(image.rect());
+        image = clipped.isEmpty() ? QImage() : image.copy(clipped);
+    }
+    if (!image.isNull() && !fileAnimationClocks().contains(key))
+        spriteCache().insert(cacheKey, new QImage(image), image.sizeInBytes());
     return image;
 }
 
@@ -574,12 +645,38 @@ bool ResourceImageProvider::pinImage(const QString& id) {
         }
         return false;
     }
+    int x = 0, y = 0;
+    GraphicsStore::spriteBasePos(name, x, y);
+    const QPoint offset(x, y);
+    const QSize baseSize = offset.isNull() ? QSize() : GraphicsStore::spriteSize(name);
     QMutexLocker lock(&pinnedMutex());
-    // 同一像素（cacheKey 相同）不重复搬运；精灵被重建/同名文件换了内容时刷新。
-    const QImage* existing = pinnedCache().object(name.toUpper());
-    if (existing && existing->cacheKey() == image.cacheKey()) return true;
-    pinnedCache().insert(name.toUpper(), new QImage(std::move(image)));
+    const QString key = name.toUpper();
+    if (auto* existing = pinnedCache().object(key)) {
+        existing->pixels = std::move(image);
+        existing->offset = offset;
+        existing->baseSize = baseSize;
+    } else {
+        pinnedCache().insert(key, new PinnedImage{std::move(image), offset, baseSize});
+    }
     return true;
+}
+
+void ResourceImageProvider::refreshPinnedImage(const QString& id) {
+    {
+        QMutexLocker lock(&pinnedMutex());
+        if (!pinnedCache().contains(normalizeId(id).toUpper())) return;
+    }
+    (void)pinImage(id);
+}
+
+QRectF ResourceImageProvider::spritePaintRect(const QString& id, qreal width, qreal height) {
+    QMutexLocker lock(&pinnedMutex());
+    const auto* pinned = pinnedCache().object(normalizeId(id).toUpper());
+    if (!pinned || pinned->offset.isNull() || pinned->baseSize.isEmpty()) return {0, 0, width, height};
+    const qreal scaleX = width / pinned->baseSize.width();
+    const qreal scaleY = height / pinned->baseSize.height();
+    return {qreal(std::trunc(pinned->offset.x() * scaleX)), qreal(std::trunc(pinned->offset.y() * scaleY)),
+            qreal(std::trunc(pinned->pixels.width() * scaleX)), qreal(std::trunc(pinned->pixels.height() * scaleY))};
 }
 
 void ResourceImageProvider::clearPinnedImages() {
@@ -615,7 +712,7 @@ QImage ResourceImageProvider::requestImage(const QString& id, QSize* size, const
     QImage image;
     if (threadedRendering.load(std::memory_order_acquire)) {
         { QMutexLocker lock(&pinnedMutex());
-          if (const QImage* pinned = pinnedCache().object(normalizedId.toUpper())) image = *pinned; }
+          if (const auto* pinned = pinnedCache().object(normalizedId.toUpper())) image = pinned->pixels; }
         return finish(image);
     }
     // 运行期精灵优先：合成像（FL3.8 的
@@ -632,7 +729,7 @@ QImage ResourceImageProvider::requestImage(const QString& id, QSize* size, const
     // 清空了，但最后一屏仍要画出来（C# ConsoleImagePart 持有 cImage 的语义）。
     {
         QMutexLocker lock(&pinnedMutex());
-        if (const QImage* pinned = pinnedCache().object(normalizedId.toUpper())) image = *pinned;
+        if (const auto* pinned = pinnedCache().object(normalizedId.toUpper())) image = pinned->pixels;
     }
     if (!image.isNull()) return finish(image);
 

@@ -2518,18 +2518,17 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         const QString spriteName = S(1);
         const QImage sprite = GraphicsStore::spriteImage(spriteName);
         if (sprite.isNull()) { out = QVariant::fromValue<qint64>(0); return true; }
-        QRect dest = count >= 6
-            ? QRect(int(I(2)), int(I(3)), int(I(4)), int(I(5)))
-            : QRect(0, 0, sprite.width(), sprite.height());
-        // C# ASpriteSingle.GraphicsDraw(g, destRect)：把 DestBasePosition 按
-        // 「目标尺寸 / 源矩形尺寸」同比缩放后加到目标原点。eraTW 的白蓮(55)/路人立绘
-        // 就是「把带 CSV 偏移的部件叠进一张 G」合成的 —— 丢掉偏移，部件全挤到 (0,0)，
-        // 立绘不完整、差分图像盖不到该盖的地方。
+        const QSize baseSize = GraphicsStore::spriteSize(spriteName);
+        const QPoint origin = count >= 4 ? QPoint(int(I(2)), int(I(3))) : QPoint();
+        QRect dest(origin, count >= 6 ? QSize(int(I(4)), int(I(5))) : baseSize);
         int bx = 0, by = 0;
-        if (!dest.isEmpty() && GraphicsStore::spriteBasePos(spriteName, bx, by)
-            && (bx != 0 || by != 0)) {
-            dest.moveLeft(dest.x() + bx * dest.width() / qMax(1, sprite.width()));
-            dest.moveTop(dest.y() + by * dest.height() / qMax(1, sprite.height()));
+        if (!dest.isEmpty() && !baseSize.isEmpty()
+            && GraphicsStore::spriteBasePos(spriteName, bx, by) && (bx != 0 || by != 0)) {
+            const int width = dest.width(), height = dest.height();
+            dest.moveLeft(dest.x() + int(qint64(bx) * width / baseSize.width()));
+            dest.moveTop(dest.y() + int(qint64(by) * height / baseSize.height()));
+            dest.setWidth(int(qint64(sprite.width()) * width / baseSize.width()));
+            dest.setHeight(int(qint64(sprite.height()) * height / baseSize.height()));
         }
         float cm[5][5];
         const bool hasCm = count >= 7 && readColorMatrix(node, 6, storage, gameBaseData, cm, scope);
@@ -2547,16 +2546,9 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
     }
     case BuiltinOp::SpriteWidth:
     case BuiltinOp::SpriteHeight: {
-        if (GraphicsStore::hasRuntimeSprite(S(0)) && !GraphicsStore::spriteCreated(S(0))) {
-            out = QVariant::fromValue<qint64>(0);
-            return true;
-        }
-        QImage image = GraphicsStore::spriteImage(S(0));
-        int width = image.width(), height = image.height();
-        if (image.isNull() && ResourceImageProvider::intrinsicSize(S(0), width, height)) {
-            // 静态资源：按图集矩形 / 文件实际尺寸
-        }
-        out = QVariant::fromValue<qint64>(op == BuiltinOp::SpriteWidth ? width : height);
+        const QSize size = GraphicsStore::spriteSize(S(0));
+        out = QVariant::fromValue<qint64>(size.isEmpty() ? 0
+            : op == BuiltinOp::SpriteWidth ? size.width() : size.height());
         return true;
     }
     case BuiltinOp::SpritePosX:
@@ -2610,15 +2602,21 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
             out = QVariant::fromValue<qint64>(0);
             return true;
         }
+        const auto count = node.arguments().size();
+        if (count != 2 && count != 6 && count != 8 && count != 10)
+            throw std::runtime_error("SPRITECREATE requires 2, 6, 8, or 10 arguments");
         QRect rect;
-        if (node.arguments().size() == 6) {
-            const int x = int(I(2));
-            const int y = int(I(3));
-            const int width = int(I(4));
-            const int height = int(I(5));
-            rect = QRect(x, y, width, height);
+        if (count >= 6) rect = QRect(int(I(2)), int(I(3)), int(I(4)), int(I(5)));
+        const QPoint offset = count >= 8 ? QPoint(int(I(6)), int(I(7))) : QPoint();
+        QSize destSize;
+        if (count == 10) {
+            const qint64 width = I(8), height = I(9);
+            const auto max = std::numeric_limits<int>::max();
+            if (width < -max || width > max || height < -max || height > max)
+                throw std::runtime_error("SPRITECREATE: destination size out of range");
+            destSize = QSize(qAbs(int(width)), qAbs(int(height)));
         }
-        out = QVariant::fromValue<qint64>(GraphicsStore::spriteCreate(name, int(id), rect) ? 1 : 0);
+        out = QVariant::fromValue<qint64>(GraphicsStore::spriteCreate(name, int(id), rect, offset, destSize) ? 1 : 0);
         return true;
     }
     case BuiltinOp::SpriteDispose: {
@@ -3382,7 +3380,19 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
         return true;
     }
     case BuiltinOp::CbgSetSprite: {
-        out = QVariant::fromValue<qint64>(GraphicsStore::cbgSetSprite(S(0), int(I(1)), int(I(2)), int(I(3))) ? 1 : 0);
+        const qint64 z = hasArg(node, 3) ? I(3) : 1;
+        if (z == 0 || z < std::numeric_limits<int>::min() || z > std::numeric_limits<int>::max())
+            throw std::runtime_error("CBGSETSPRITE: invalid depth");
+        float matrix[5][5];
+        QList<float> coefficients;
+        if (hasArg(node, 7) && readColorMatrix(node, 7, storage, gameBaseData, matrix, scope)) {
+            for (int row = 0; row < 4; ++row)
+                for (int col = 0; col < 5; ++col)
+                    coefficients.append(matrix[row][col]);
+        }
+        const int opacity = hasArg(node, 6) ? int(qBound(qint64{0}, I(6), qint64{255})) : 255;
+        out = QVariant::fromValue<qint64>(GraphicsStore::cbgSetSprite(S(0), int(I(1)), int(I(2)),
+            int(z), QSize(int(I(4)), int(I(5))), opacity, coefficients) ? 1 : 0);
         return true;
     }
     case BuiltinOp::CbgSetButtonSprite: {
@@ -3422,15 +3432,25 @@ bool ExpressionEvaluator::evaluateBuiltin(const FunctionNode &node, VariableStor
             out = QVariant::fromValue<qint64>(0);
             return true;
         }
-        const int width = int(I(1));
-        const int height = int(I(2));
-        out = QVariant::fromValue<qint64>(GraphicsStore::spriteAnimeCreate(name, width, height) ? 1 : 0);
+        const qint64 width = I(1), height = I(2);
+        if (width < 1 || width > 8192 || height < 1 || height > 8192)
+            throw std::runtime_error("SPRITEANIMECREATE: invalid canvas dimensions");
+        out = QVariant::fromValue<qint64>(GraphicsStore::spriteAnimeCreate(name, int(width), int(height)) ? 1 : 0);
         return true;
     }
     case BuiltinOp::SpriteAnimeAddFrame: {
-        out = QVariant::fromValue<qint64>(GraphicsStore::spriteAnimeAddFrame(
-            S(0), int(I(1)), int(I(2)), int(I(3)), int(I(4)), int(I(5)),
-            int(I(6)), int(I(7)), int(I(8))) ? 1 : 0);
+        const QString name = S(0);
+        int values[8];
+        for (int i = 0; i < 8; ++i) {
+            const qint64 value = I(i + 1);
+            if (value < std::numeric_limits<int>::min() || value > std::numeric_limits<int>::max()) {
+                out = QVariant::fromValue<qint64>(0);
+                return true;
+            }
+            values[i] = int(value);
+        }
+        out = QVariant::fromValue<qint64>(GraphicsStore::spriteAnimeAddFrame(name, values[0], values[1],
+            values[2], values[3], values[4], values[5], values[6], values[7]) ? 1 : 0);
         return true;
     }
 

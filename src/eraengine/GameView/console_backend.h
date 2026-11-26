@@ -534,6 +534,7 @@ public:
     Q_INVOKABLE void printButton(const QString& text, qint64 value, const QString& tooltip = QString());
     Q_INVOKABLE void printButtonStr(const QString& text, const QString& value, const QString& tooltip = QString());
     // 内联图（C# PrintImg / <img>）：只给资源名与目标像素尺寸，QML 侧 Image 自己加载
+    Q_INVOKABLE QRectF spritePaintRect(const QString& resourceName, qreal width, qreal height) const;
     Q_INVOKABLE void printImage(const QString& resourceName, int width = 0, int height = 0, int ypos = 0);
     // 资源名解析不到（<img src>/PRINTIMG 打了不存在或拼错的资源）时的留痕。
     // 名字之外**不**携带位置：位置是引擎的事实（EraEngine 从 m_parseTable 取）。
@@ -998,6 +999,9 @@ private:
     QRect m_pendingTextboxRect;
     QSize m_clientSize;
     QVariantList m_imageLayers;
+    QVariantList m_cbgSpriteLayers;
+    QVariantMap imageLayerData(const emuera::extension::ImageLayer& spec);
+    void rebuildCbgSpriteLayers();
     qint64 m_imageLayerTrimmedRows = 0;
     [[nodiscard]] double imageLayerScrollOrigin() const;
     bool m_textboxOverride = false;

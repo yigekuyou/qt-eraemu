@@ -95,6 +95,10 @@ void GraphicsStore::markSpriteDirty(int gId) {
         if (it->ownedImage.isNull() && it->sourceGId == gId)
             dirtySprites().insert(it.key());
     }
+    for (auto it = gExtra().anime.cbegin(); it != gExtra().anime.cend(); ++it) {
+        if (std::any_of(it->frames.cbegin(), it->frames.cend(), [gId](const auto& frame) { return frame.gId == gId; }))
+            dirtySprites().insert(it.key());
+    }
     if (wasClean && hasDirtySprites()) emit instance().spritePixelsDirty();
 }
 
@@ -110,7 +114,7 @@ QStringList GraphicsStore::takeDirtySpriteNames() {
 }
 
 bool GraphicsStore::hasRuntimeSprite(const QString& name) {
-    return sprite(name) != nullptr;
+    return sprite(name) != nullptr || gExtra().anime.contains(name.toUpper());
 }
 
 bool GraphicsStore::gCreate(int id, int width, int height) {
@@ -230,13 +234,17 @@ int GraphicsStore::spriteDisposeAll(bool delCsvImage) {
     return runtime + statics;
 }
 
-bool GraphicsStore::spriteCreate(const QString& name, int gId, const QRect& rect) {
+bool GraphicsStore::spriteCreate(const QString& name, int gId, const QRect& rect,
+                                 const QPoint& offset, const QSize& destSize) {
     if (name.isEmpty() || spriteCreated(name)) return false;
     const QImage src = gImage(gId);
     if (src.isNull()) return false;   // C#：G 未建立 -> 0
     Sprite sprite;
     sprite.sourceGId = gId;
     sprite.sourceRect = rect.isNull() ? src.rect() : rect;
+    sprite.destSize = destSize;
+    sprite.posX = offset.x();
+    sprite.posY = offset.y();
     if (sprite.sourceRect.intersected(src.rect()).isEmpty()) return false;
     const QString key = name.toUpper();
     sprites().insert(key, sprite);
@@ -248,9 +256,9 @@ bool GraphicsStore::spriteCreateFromFile(const QString& name, const QString& pat
                                          qint64 x, qint64 y, qint64 width, qint64 height) {
     if (name.isEmpty() || path.isEmpty() || hasRuntimeSprite(name) || spriteCreated(name)) return false;
     if (x < 0 || y < 0 || width < 0 || height < 0) return false;
-    // Read the file directly. A file sprite holds a decoded snapshot, and absent
-    // or undecodable files should fail instead of using the resource fallback.
-    QImage image(path);
+    // Keep the decoded file alive for the lifetime of the runtime sprite.
+    auto animation = ResourceImageProvider::loadFileAnimation(path, false);
+    QImage image = animation ? animation->frames.constFirst() : QImage(path);
     if (image.isNull() || x >= image.width() || y >= image.height()) return false;
     if (width == 0) width = image.width();
     if (height == 0) height = image.height();
@@ -262,6 +270,8 @@ bool GraphicsStore::spriteCreateFromFile(const QString& name, const QString& pat
 
     Sprite sprite;
     sprite.ownedImage = std::move(image);
+    sprite.fileAnimation = std::move(animation);
+    sprite.sourceRect = crop;
     const QString key = name.toUpper();
     sprites().insert(key, std::move(sprite));
     markSpriteNameDirty(key);
@@ -291,12 +301,20 @@ bool GraphicsStore::spriteSetPos(const QString& name, int x, int y) {
         if (!it->isCreated()) return false;
         it->posX = x;
         it->posY = y;
+        markSpriteNameDirty(key);
+        return true;
+    }
+    auto anime = gExtra().anime.find(key);
+    if (anime != gExtra().anime.end()) {
+        anime->offset = QPoint(x, y);
+        markSpriteNameDirty(key);
         return true;
     }
     // 静态资源：C# 里 SPRITESETPOS 对 CSV 精灵同样有效 -> 记到覆盖表。
     int sx = 0, sy = 0;
     if (!ResourceImageProvider::spriteOffset(name, sx, sy)) return false;
     spritePosOverrides().insert(key, QPoint(x, y));
+    markSpriteNameDirty(key);
     return true;
 }
 
@@ -305,6 +323,12 @@ bool GraphicsStore::spriteBasePos(const QString& name, int& x, int& y) {
         if (!s->isCreated()) return false;
         x = s->posX;
         y = s->posY;
+        return true;
+    }
+    const auto anime = gExtra().anime.constFind(name.toUpper());
+    if (anime != gExtra().anime.cend()) {
+        x = anime->offset.x();
+        y = anime->offset.y();
         return true;
     }
     int sx = 0, sy = 0;
@@ -325,35 +349,51 @@ bool GraphicsStore::spriteCreated(const QString& name) {
     return gExtra().anime.contains(name.toUpper()) || ResourceImageProvider::hasStaticSprite(name);
 }
 
+QSize GraphicsStore::spriteSize(const QString& name) {
+    if (const Sprite* s = sprite(name)) {
+        if (!s->isCreated()) return {};
+        return s->destSize.isValid() ? s->destSize : s->sourceRect.size();
+    }
+    const auto anime = gExtra().anime.constFind(name.toUpper());
+    if (anime != gExtra().anime.cend()) return anime->size;
+    return ResourceImageProvider::resourceSize(name);
+}
+
+QImage GraphicsStore::composeAnimeFrame(const QSize& size, const QImage& source,
+                                        const QRect& crop, const QPoint& offset) {
+    QImage canvas(size, QImage::Format_ARGB32_Premultiplied);
+    if (canvas.isNull()) return {};
+    canvas.fill(Qt::transparent);
+    if (!source.isNull()) {
+        QPainter painter(&canvas);
+        const QRect rect = crop.isValid() ? crop : source.rect();
+        if (offset.x() < size.width() && offset.y() < size.height()
+            && qint64(offset.x()) + rect.width() > 0 && qint64(offset.y()) + rect.height() > 0)
+            painter.drawImage(offset, source, rect);
+    }
+    return canvas;
+}
+
 QImage GraphicsStore::spriteImage(const QString& name) {
-    const Sprite* s = sprite(name);
-    if (s) {
+    if (const Sprite* s = sprite(name)) {
+        if (s->fileAnimation) {
+            if (!s->animationStart.isValid()) s->animationStart.start();
+            const QImage frame = s->fileAnimation->frameAt(s->animationStart.elapsed());
+            return s->sourceRect == frame.rect() ? frame : frame.copy(s->sourceRect);
+        }
         if (!s->ownedImage.isNull()) return s->ownedImage;
         const QImage current = gImage(s->sourceGId);
-        if (current.isNull()) return {};
-        return current.copy(s->sourceRect);
+        return current.isNull() ? QImage() : current.copy(s->sourceRect);
     }
     const auto anime = gExtra().anime.constFind(name.toUpper());
     if (anime != gExtra().anime.cend()) {
-        if (anime->frames.isEmpty()) return {};
-        qint64 duration = 0;
-        for (const AnimeFrame& frame : anime->frames) duration += qMax(1, frame.delay);
-        qint64 elapsed = anime->start.elapsed() % duration;
-        for (const AnimeFrame& frame : anime->frames) {
-            elapsed -= qMax(1, frame.delay);
-            if (elapsed >= 0) continue;
-            QImage image(anime->size, QImage::Format_ARGB32_Premultiplied);
-            if (image.isNull()) return {};
-            image.fill(Qt::transparent);
-            const QImage source = gImage(frame.gId);
-            QPainter painter(&image);
-            painter.drawImage(QPoint(frame.dx, frame.dy), source,
-                              frame.rect.isValid() ? frame.rect : source.rect());
-            return image;
-        }
+        if (anime->frames.isEmpty()) return composeAnimeFrame(anime->size, {}, {}, {});
+        if (!anime->start.isValid()) anime->start.start();
+        const qint64 elapsed = anime->start.elapsed() % anime->frames.constLast().endTime;
+        const auto frame = std::upper_bound(anime->frames.cbegin(), anime->frames.cend(), elapsed,
+            [](qint64 time, const AnimeFrame& f) { return time < f.endTime; });
+        return composeAnimeFrame(anime->size, gImage(frame->gId), frame->rect, frame->offset);
     }
-    // 静态资源回退：C# 的 imageDictionary 包含 resources 装载的所有精灵，
-    // GDRAWSPRITE / SPRITEWIDTH 等对 "55_A1" 这类资源名同样有效。
     return ResourceImageProvider::loadResourceImage(name);
 }
 
@@ -645,14 +685,19 @@ bool GraphicsStore::cbgSetG(int gId, int x, int y, int z) {
     return true;
 }
 
-bool GraphicsStore::cbgSetSprite(const QString& sprite, int x, int y, int z) {
+bool GraphicsStore::cbgSetSprite(const QString& sprite, int x, int y, int z,
+                                 const QSize& destSize, int opacity, const QList<float>& colorMatrix) {
     // C# CBGSetCIMGMethod 用 AppContents.GetSprite(name) —— imageDictionary 里
     // 既有运行期精灵也有 resources/CSV 静态资源，所以这里同样接受静态资源。
     if (!spriteCreated(sprite) && !ResourceImageProvider::hasResource(sprite)) return false;
     CbgLayer layer;
     layer.isSprite = true; layer.sprite = sprite.toUpper();
     layer.x = x; layer.y = y; layer.z = z;
+    layer.destSize = destSize;
+    layer.opacity = opacity;
+    layer.colorMatrix = colorMatrix;
     gExtra().cbg.append(layer);
+    emit instance().cbgSpriteLayersChanged();
     return true;
 }
 
@@ -680,7 +725,11 @@ bool GraphicsStore::cbgSetBmapG(int gId) {
     return true;
 }
 
-void GraphicsStore::cbgClear() { gExtra().cbg.clear(); }
+void GraphicsStore::cbgClear() {
+    if (gExtra().cbg.isEmpty()) return;
+    gExtra().cbg.clear();
+    emit instance().cbgSpriteLayersChanged();
+}
 
 void GraphicsStore::cbgClearButton() {
     auto& cbg = gExtra().cbg;
@@ -699,7 +748,9 @@ bool GraphicsStore::cbgRemoveRange(int zMin, int zMax) {
         const int z = cbg.at(i).z;
         if (z != 0 && z >= zMin && z <= zMax) cbg.removeAt(i);
     }
-    return cbg.size() != before;
+    if (cbg.size() == before) return false;
+    emit instance().cbgSpriteLayersChanged();
+    return true;
 }
 
 void GraphicsStore::cbgRemoveBmap() {
@@ -714,34 +765,39 @@ const QList<GraphicsStore::CbgLayer>& GraphicsStore::cbgLayers() {
 
 // ---------------- 精灵动画 ----------------
 QStringList GraphicsStore::animatedSpriteNames() {
-    QStringList names;
+    QStringList names = ResourceImageProvider::animatedResourceNames();
+    for (auto it = sprites().cbegin(); it != sprites().cend(); ++it)
+        if (it->fileAnimation && it->animationStart.isValid()) names.append(it.key());
     for (auto it = gExtra().anime.cbegin(); it != gExtra().anime.cend(); ++it)
-        if (it->frames.size() > 1) names.append(it.key());
+        if (it->frames.size() > 1 && it->start.isValid()) names.append(it.key());
     return names;
 }
 
 bool GraphicsStore::spriteAnimeCreate(const QString& name, int width, int height) {
-    if (name.isEmpty() || spriteCreated(name) || width <= 0 || height <= 0) return false;
+    if (name.isEmpty() || spriteCreated(name) || width <= 0 || height <= 0
+        || width > 8192 || height > 8192) return false;
     const QString key = name.toUpper();
     // Replace an inactive SpriteG in the shared sprite namespace.
     sprites().remove(key);
     dirtySprites().remove(key);
     Anime anime;
     anime.size = QSize(width, height);
-    anime.start.start();
     gExtra().anime.insert(key, anime);
+    markSpriteNameDirty(key);
     return true;
 }
 
 bool GraphicsStore::spriteAnimeAddFrame(const QString& name, int gId, int x, int y,
                                         int width, int height, int dx, int dy, int delay) {
-    auto it = gExtra().anime.find(name.toUpper());
-    if (it == gExtra().anime.end()) return false;
-    AnimeFrame frame;
-    frame.gId = gId;
-    frame.rect = (width > 0 && height > 0) ? QRect(x, y, width, height) : QRect();
-    frame.dx = dx; frame.dy = dy; frame.delay = delay;
-    it->frames.append(frame);
+    const QString key = name.toUpper();
+    auto it = gExtra().anime.find(key);
+    const QImage source = gImage(gId);
+    if (it == gExtra().anime.end() || source.isNull() || delay <= 0
+        || x < 0 || y < 0 || width <= 0 || height <= 0
+        || width > source.width() - x || height > source.height() - y) return false;
+    const qint64 endTime = (it->frames.isEmpty() ? 0 : it->frames.constLast().endTime) + delay;
+    it->frames.append({gId, QRect(x, y, width, height), QPoint(dx, dy), endTime});
+    markSpriteNameDirty(key);
     return true;
 }
 
@@ -754,6 +810,6 @@ void GraphicsStore::clearAll() {
     gExtra().brush.clear();
     gExtra().font.clear();
     gExtra().polygonPoints.clear();
-    gExtra().cbg.clear();
     gExtra().anime.clear();
+    cbgClear();
 }

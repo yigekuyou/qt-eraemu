@@ -113,6 +113,9 @@ private slots:
     void scopedEffectsAndLoopFacts();
     void loopDependence_data();
     void loopDependence();
+    void loopAfterCountedBreak();
+    void systemArrayLoopBounds_data();
+    void systemArrayLoopBounds();
     void runtimeLoopGuards_data();
     void runtimeLoopGuards();
     void stringVariableUses();
@@ -495,12 +498,16 @@ void TestAstAnalysis::scopedEffectsAndLoopFacts() {
 
 void TestAstAnalysis::loopDependence_data() {
     using Dependence = astanalysis::LoopDependence;
+    using Reason = astanalysis::LoopReason;
     QTest::addColumn<QStringList>("loop");
     QTest::addColumn<int>("dependence");
     QTest::addColumn<int>("possibleReads");
     QTest::addColumn<int>("possibleWrites");
-    const auto row = [](const char* name, QStringList loop, Dependence result, int reads, int writes) {
-        QTest::newRow(name) << loop << int(result) << reads << writes;
+    QTest::addColumn<int>("reason");
+    const auto row = [](const char* name, QStringList loop, Dependence result, int reads, int writes,
+                        Reason reason = Reason::None) {
+        if (result == Dependence::MayDepend) reason = Reason::OverlappingAccesses;
+        QTest::newRow(name) << loop << int(result) << reads << writes << int(reason);
     };
     row("copy", {"FOR I, 0, 4", "A:I = B:I", "NEXT"}, Dependence::Independent, 0, 0);
     row("same-array-same-iteration", {"FOR I, 0, 4", "CELLS:I = CELLS:I", "NEXT"},
@@ -517,7 +524,7 @@ void TestAstAnalysis::loopDependence_data() {
     row("overwrite-not-a-read", {"FOR I, 0, 4", "TOTAL = 1", "NEXT"},
         Dependence::MayDepend, 0, 1);
     row("lvalue-index-read", {"FOR I, 0, 4", "CELLS:(CELLS:I) = 1", "NEXT"},
-        Dependence::MayDepend, 1, 1);
+        Dependence::Unknown, 1, 1, Reason::UnknownSubscript);
     row("non-unit-decreasing-stride", {"FOR I, 6, 0, -2", "CELLS:I = CELLS:(I + 1)", "NEXT"},
         Dependence::Independent, 0, 0);
     row("nonzero-shift-outside-trip-count", {"FOR I, 0, 4, 3", "CELLS:I = CELLS:(I + 6)", "NEXT"},
@@ -527,7 +534,7 @@ void TestAstAnalysis::loopDependence_data() {
     row("scoped-storage-key", {"FOR PRIVATE_COUNTER, 0, 4", "PRIVATE_CELLS:PRIVATE_COUNTER = CELLS:PRIVATE_COUNTER", "NEXT"},
         Dependence::Independent, 0, 0);
     row("nested", {"FOR I, 0, 4", "REPEAT 4", "CELLS:I = COUNT", "REND", "NEXT"},
-        Dependence::Unknown, 0, 0);
+        Dependence::Unknown, 0, 0, Reason::UnsupportedControl);
     row("repeat", {"REPEAT 4", "CELLS:(2 * COUNT) = CELLS:(2 * COUNT + 1)", "REND"},
         Dependence::Independent, 0, 0);
     row("single-iteration", {"FOR I, 0, 1", "TOTAL += 1", "NEXT"}, Dependence::Independent, 0, 0);
@@ -539,13 +546,35 @@ void TestAstAnalysis::loopDependence_data() {
         Dependence::Independent, 0, 0);
     row("unknown-bound-scalar", {"FOR I, 0, TOTAL", "TOTAL += 1", "NEXT"}, Dependence::MayDepend, 1, 1);
     row("narrowing-collision", {"FOR I, 0, 4", "CELLS:(I * 4294967296) = 1", "NEXT"},
-        Dependence::MayDepend, 0, 1);
-    row("out-of-bounds", {"FOR I, 12, 20", "CELLS:I = OTHER:I", "NEXT"}, Dependence::Unknown, 0, 0);
-    row("counter-write", {"FOR I, 0, 4", "I = 0", "NEXT"}, Dependence::Unknown, 0, 0);
-    row("output", {"FOR I, 0, 4", "PRINTV I", "NEXT"}, Dependence::Unknown, 0, 0);
-    row("random", {"FOR I, 0, 4", "CELLS:I = RAND:4", "NEXT"}, Dependence::Unknown, 0, 0);
-    row("call", {"FOR I, 0, 4", "CALL WORK", "NEXT"}, Dependence::Unknown, 0, 0);
-    row("reference", {"FOR I, 0, 4", "CELLS:I = REF_VALUE:I", "NEXT"}, Dependence::Unknown, 0, 0);
+        Dependence::Unknown, 0, 1, Reason::UnknownSubscript);
+    row("out-of-bounds", {"FOR I, 12, 20", "CELLS:I = OTHER:I", "NEXT"},
+        Dependence::Unknown, 0, 0, Reason::UnprovenIndexBounds);
+    row("invalid-geometry", {"FOR I, 0, 4", "HUGE:0:I = 1", "NEXT"},
+        Dependence::Unknown, 0, 0, Reason::UnprovenIndexBounds);
+    row("counter-write", {"FOR I, 0, 4", "I = 0", "NEXT"}, Dependence::Unknown, 0, 0, Reason::UnstableCounter);
+    row("output", {"FOR I, 0, 4", "PRINTV I", "NEXT"}, Dependence::Unknown, 0, 0, Reason::UnmodeledEffect);
+    row("random", {"FOR I, 0, 4", "CELLS:I = RAND:4", "NEXT"}, Dependence::Unknown, 0, 0, Reason::UnmodeledEffect);
+    row("call", {"FOR I, 0, 4", "CALL WORK", "NEXT"}, Dependence::Unknown, 0, 0, Reason::UnmodeledEffect);
+    row("dynamic-call", {"FOR I, 0, 4", "CALLFORM WORK_{I}", "NEXT"},
+        Dependence::Unknown, 0, 0, Reason::UnmodeledEffect);
+    row("reference", {"FOR I, 0, 4", "CELLS:I = REF_VALUE:I", "NEXT"},
+        Dependence::Unknown, 0, 0, Reason::UnknownStorage);
+    row("break", {"FOR I, 0, 4", "IF I == 2", "BREAK", "ENDIF", "CELLS:I = 1", "NEXT"},
+        Dependence::Unknown, 0, 0, Reason::UnsupportedControl);
+    row("continue", {"FOR I, 0, 4", "SIF I == 2", "CONTINUE", "CELLS:I = 1", "NEXT"},
+        Dependence::Unknown, 0, 0, Reason::UnsupportedControl);
+    row("unreachable-output", {"FOR I, 0, 4", "SIF 0", "PRINTV I", "CELLS:I = 1", "NEXT"},
+        Dependence::Independent, 0, 0);
+    row("conditional-per-element-write", {"FOR I, 0, 4", "IF TOTAL", "CELLS:I = 1", "ELSE", "CELLS:I = 2", "ENDIF", "NEXT"},
+        Dependence::Independent, 0, 0);
+    row("unknown-index-disjoint-storage", {"FOR I, 0, 4", "CELLS:I = OTHER:TOTAL", "NEXT"},
+        Dependence::Unknown, 0, 0, Reason::UnknownSubscript);
+    row("value-proven-stride", {"FOR I, 1, 6, I + 1", "CELLS:I = OTHER:I", "NEXT"},
+        Dependence::Independent, 0, 0);
+    row("unknown-trip-count", {"FOR I, 0, TOTAL", "IF CELLS:0", "ENDIF", "NEXT"},
+        Dependence::Unknown, 0, 0, Reason::UnprovenIterationSpace);
+    row("external-entry", {"FOR I, 0, 4", "$INSIDE", "CELLS:I = 1", "NEXT"},
+        Dependence::Unknown, 0, 0, Reason::UncertainControlFlow);
 }
 
 void TestAstAnalysis::loopDependence() {
@@ -553,12 +582,15 @@ void TestAstAnalysis::loopDependence() {
     QFETCH(int, dependence);
     QFETCH(int, possibleReads);
     QFETCH(int, possibleWrites);
+    QFETCH(int, reason);
     EraParseTable table(nullptr);
     const QString script = QStringLiteral("LOOP_DEPENDENCE.ERB");
     QVERIFY(loadFixture(table, QStringLiteral("LOOP_DEPENDENCE.ERH"),
-                        {"#DIM CELLS, 16", "#DIM OTHER, 16", "#DIM GRID, 2, 4", "#DIM TOTAL"}, true));
+                        {"#DIM CELLS, 16", "#DIM OTHER, 16", "#DIM GRID, 2, 4",
+                         "#DIM TOTAL", "#DIM HUGE, 4000000, 2"}, true));
     QStringList source{"@TEST(REF_VALUE)", "#DIM REF REF_VALUE",
                        "#DIM DYNAMIC PRIVATE_COUNTER", "#DIM DYNAMIC PRIVATE_CELLS, 4"};
+    if (loop.contains(QStringLiteral("$INSIDE"))) source.append(QStringLiteral("GOTO INSIDE"));
     source.append(loop);
     source.append({"RETURN", "@WORK", "RETURN"});
     QVERIFY(loadFixture(table, script, source));
@@ -570,23 +602,92 @@ void TestAstAnalysis::loopDependence() {
     QVERIFY(facts->loops.value(script).contains(opener));
     const auto fact = facts->loops.value(script).value(opener);
     QCOMPARE(int(fact.dependence), dependence);
+    QCOMPARE(fact.head, (astanalysis::LineId{script, opener}));
+    QCOMPARE(fact.tail, findLine(table, script, loop.last()));
+    QCOMPARE(int(fact.reason), reason);
+    QCOMPARE(fact.parallelizable(), fact.dependence == astanalysis::LoopDependence::Independent);
+    QCOMPARE(fact.reasonLines.isEmpty(), fact.parallelizable());
+    for (const auto& location : fact.reasonLines) {
+        QCOMPARE(location.script, script);
+        QVERIFY(location.line >= opener && location.line <= fact.tail.line);
+    }
     int reads = 0, writes = 0;
     for (const auto& pair : fact.accessPairs) {
         QVERIFY(fact.accesses.at(pair.writer).write);
         QVERIFY(fact.accesses.at(pair.writer).line > opener);
         QVERIFY(fact.accesses.at(pair.other).line >= opener);
         if (!pair.mayDepend) continue;
+        if (fact.dependence == astanalysis::LoopDependence::MayDepend) {
+            QVERIFY(fact.reasonLines.contains({script, fact.accesses.at(pair.writer).line}));
+            QVERIFY(fact.reasonLines.contains({script, fact.accesses.at(pair.other).line}));
+        }
         if (fact.accesses.at(pair.other).write) ++writes;
         else ++reads;
     }
     QCOMPARE(reads, possibleReads);
     QCOMPARE(writes, possibleWrites);
     if (loop.at(1) == u"A:I = B:I") {
+        QCOMPARE(fact.counter, QStringLiteral("I"));
+        QCOMPARE(eravar::nameOf(fact.counterStorage.name), fact.counter);
+        QCOMPARE(fact.step, std::optional<qint64>(1));
+        QCOMPARE(fact.maxIterations, std::optional<quint64>(4));
+        QVERIFY(fact.counterRange);
+        QCOMPARE(fact.counterRange->min, 0);
+        QCOMPARE(fact.counterRange->max, 3);
         QCOMPARE(fact.accesses.size(), 2);
         QCOMPARE(fact.accessPairs.size(), 2);
         QCOMPARE(eravar::nameOf(fact.accesses.at(0).storage.name), QStringLiteral("A"));
         QCOMPARE(eravar::nameOf(fact.accesses.at(1).storage.name), QStringLiteral("B"));
+        const auto& index = fact.accesses.first().subscripts.first();
+        QCOMPARE(index.coefficient, 1);
+        QCOMPARE(index.offset, 0);
+        QVERIFY(index.range);
+        QCOMPARE(index.range->min, 0);
+        QCOMPARE(index.range->max, 3);
     }
+}
+
+void TestAstAnalysis::loopAfterCountedBreak() {
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("BREAK_RANGE.ERB");
+    QVERIFY(loadFixture(table, QStringLiteral("BREAK_RANGE.ERH"), {"#DIM TOTAL"}, true));
+    QVERIFY(loadFixture(table, script, {"@MAIN", "FOR I, 0, 5", "BREAK", "NEXT",
+        "FOR J, 0, I + 1", "TOTAL += 1", "NEXT", "RETURN"}));
+    table.markLoadComplete();
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+    const auto later = facts->loops.value(script).value(findLine(table, script, u"FOR J, 0, I + 1").line);
+    QVERIFY(!later.maxIterations);
+    QVERIFY(!later.counterRange);
+    QCOMPARE(later.dependence, astanalysis::LoopDependence::MayDepend);
+}
+
+void TestAstAnalysis::systemArrayLoopBounds_data() {
+    QTest::addColumn<int>("requestedSize");
+    QTest::addColumn<bool>("valid");
+    QTest::newRow("installed") << 1002 << true;
+    QTest::newRow("allocation-rejected") << 4000001 << false;
+}
+
+void TestAstAnalysis::systemArrayLoopBounds() {
+    QFETCH(int, requestedSize);
+    QFETCH(bool, valid);
+    VariableStorage storage;
+    QVERIFY(storage.loadVariableSizesFromText(QStringLiteral("A,%1").arg(requestedSize), QStringLiteral("bounds fixture")));
+    EraParseTable table(nullptr);
+    table.setVariableStorage(&storage);
+    const QString script = QStringLiteral("REAL_BOUNDS.ERB");
+    QVERIFY(loadFixture(table, script, {"@MAIN", "FOR I, 1000, 1002", "A:I = 7", "NEXT", "RETURN"}));
+    table.markLoadComplete();
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+    const auto& loop = facts->loops.value(script).value(findLine(table, script, u"FOR I, 1000, 1002").line);
+    QCOMPARE(loop.parallelizable(), valid);
+    QCOMPARE(loop.reason, valid ? astanalysis::LoopReason::None : astanalysis::LoopReason::UnprovenIndexBounds);
+    const auto* index = findLineFact(facts->indices, findLine(table, script, u"A:I = 7"), u"A");
+    QVERIFY(index);
+    QCOMPARE(index->size, valid ? 1002 : 1000);
+    QCOMPARE(index->bounds, valid ? indexbounds::IntervalBounds::InBounds : indexbounds::IntervalBounds::OutOfBounds);
 }
 
 void TestAstAnalysis::runtimeLoopGuards_data() {
@@ -599,6 +700,9 @@ void TestAstAnalysis::runtimeLoopGuards_data() {
     QTest::newRow("FOR counter reassignment") << QStringList{"FOR I, 0, 2", "VISITS += 1", "I = 0", "NEXT"} << qint64(3) << true << 0;
     QTest::newRow("REPEAT counter reassignment") << QStringList{"REPEAT 2", "VISITS += 1", "COUNT = 0", "REND"} << qint64(3) << true << 0;
     QTest::newRow("WHILE with CONTINUE") << QStringList{"WHILE 1", "VISITS += 1", "CONTINUE", "WEND"} << qint64(3) << true << 0;
+    QTest::newRow("counted BREAK changes REPEAT bound")
+        << QStringList{"FOR I, 0, 5", "BREAK", "NEXT", "REPEAT I", "COUNT = 0", "VISITS += 1", "COUNT = 1", "REND"}
+        << qint64(1) << false << -1;
     QTest::newRow("DO with BREAK") << QStringList{"DO", "VISITS += 1", "SIF VISITS == 3", "BREAK", "LOOP 1"} << qint64(3) << false << -1;
     QTest::newRow("infinite DO") << QStringList{"DO", "VISITS += 1", "LOOP 1"} << qint64(3) << true << 0;
     QTest::newRow("side-effectful FOR bound") << QStringList{"FOR I, 0, LIMIT_METHOD()", "VISITS += 1", "NEXT"} << qint64(3) << false << -1;

@@ -30,6 +30,7 @@
 class EraParseTable;
 class VariableTable;
 class VariableConfig;
+class VariableStorage;
 
 namespace astanalysis {
 
@@ -42,6 +43,7 @@ struct Input {
     const QHash<QString, UserFunctionDecl>& functions;
     const VariableConfig* variableConfig = nullptr;
     QString directEntry = {}; // optional host entry selected before analysis
+    const VariableStorage* variableStorage = nullptr; // effective extents of fixed system arrays
 
     // Visit script names in lexical order, then read lines in their stored order.
     void forEachScript(const std::function<void(const QString&, const ScriptData&)>& visit) const;

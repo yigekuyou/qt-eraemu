@@ -90,13 +90,30 @@ struct IndexFact {
     indexbounds::IntervalBounds bounds = indexbounds::IntervalBounds::Unknown;
 };
 
+// MayDepend reports a possible overlap, not proof that both sites execute.
 enum class LoopDependence : quint8 { Unknown, Independent, MayDepend };
+
+enum class LoopReason : quint8 {
+    None, Unreachable, InvalidLoop, UncertainControlFlow, ExternalEntry, UnsupportedControl,
+    UnstableCounter, UnprovenIterationSpace, UnmodeledEffect, UnknownStorage, UnknownSubscript,
+    UnprovenIndexBounds, AnalysisBudget, OverlappingAccesses,
+};
+
+struct LoopSubscriptFact {
+    SourceSpan span;
+    // Subscript = coefficient * counter + offset when the range is present.
+    qint64 coefficient = 0;
+    qint64 offset = 0;
+    std::optional<indexbounds::IntInterval> range;
+};
 
 struct LoopAccessFact {
     int line = -1; // logical line in the loop's script
     SourceSpan span;
     eravar::VariableKey storage;
     bool write = false;
+    bool flat = false; // a single flat offset into a multidimensional array
+    QList<LoopSubscriptFact> subscripts;
 };
 
 struct LoopAccessPair {
@@ -106,12 +123,22 @@ struct LoopAccessPair {
 };
 
 struct LoopFact {
+    LineId head;
+    LineId tail; // line == -1 when the structure has no paired closer
+    QString counter;
+    eravar::VariableKey counterStorage;
+    std::optional<indexbounds::IntInterval> counterRange; // inclusive enclosure of body-entry values
+    std::optional<qint64> step;
     std::optional<quint64> maxIterations; // upper bound on body entries per activation
     bool stableCounter = false; // concrete FOR/REPEAT operands bound the trip count
     LoopDependence dependence = LoopDependence::Unknown;
+    LoopReason reason = LoopReason::InvalidLoop;
+    QList<LineId> reasonLines; // blocking sites, or both ends of possible dependence pairs
     QList<LoopAccessFact> accesses; // per-iteration sites, excluding the induction cell itself
-    QList<LoopAccessPair> accessPairs; // write/read and unordered write/write, including self-pairs
-    // Unsupported effects, control flow or analysis budget can leave both lists empty.
+    // Write/read and unordered write/write (including self-pairs). A loop with
+    // unknown effects or exhausted budget can have an incomplete access summary.
+    QList<LoopAccessPair> accessPairs;
+    [[nodiscard]] bool parallelizable() const { return dependence == LoopDependence::Independent; }
 };
 
 // Unsigned subtraction spans the entire signed 64-bit domain without overflow.
@@ -147,6 +174,7 @@ struct LineFlow {
     int whenTrue = -2;  // -2 = not modeled, -1 = exits the segment
     int whenFalse = -2;
     bool reachable = false;
+    bool advancesCounterOnBreak = false;
 };
 struct SegmentFlow {
     int begin = 0;

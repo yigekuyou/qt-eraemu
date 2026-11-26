@@ -963,6 +963,12 @@ int VariableStorage::arraySize(const QString& name, eravar::ScopeId scope) const
         return shape.lengthOf(0);
 }
 
+std::optional<int> VariableStorage::fixedSystemIntSize(const QString& uppercaseName) const
+{
+    if (const auto* cells = systemIntCells(uppercaseName)) return int(cells->size());
+    return std::nullopt;
+}
+
 int VariableStorage::allocatedSlots(const QString& key) const
 {
         // 容器当前已分配的槽位数（**不是形状**：装载期形状见 shapeOf）。

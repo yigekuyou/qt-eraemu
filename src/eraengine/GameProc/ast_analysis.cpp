@@ -216,7 +216,7 @@ Results Pipeline::run(const Input& input) const {
 void Pipeline::runLoad(EraParseTable& table) const {
     const Input input{table.m_scripts, table.m_variables, table.m_functions,
                       table.m_variableStorage ? &table.m_variableStorage->variableConfig() : nullptr,
-                      table.m_entryPoint};
+                      table.m_entryPoint, table.m_variableStorage};
     auto& results = table.m_astAnalysisResults;
     table.traceHtmlStringArguments();
     results = run(input);

@@ -66,6 +66,7 @@ AST、普通运行时与 D-Bus 共享同一编译、求值和执行契约。D-Bu
 - `test_csv_name_tables`：CSV 稀疏下标、分配边界与越界行诊断。
 - `test_dbus_debug`：共享语义探测、inspect不执行、eval副作用、错误/预算与现场恢复、CSV快照查询。
 - `test_runtime_ref_cache`、`test_parse_table_ast`：运行期表达式编译、缓存与装载AST契约。
+- `test_ast_analysis` 验证循环范围、跨迭代访问对、判定原因及保守回退。
 - `test_load_contracts`：装载阶段与脚本替换时的声明/AST/诊断一致性。
 - `test_input`、`test_array_shape`、`test_extension_roundtrip`：输入握手、数组身份与扩展生命周期。
 - `suite_console` 的 `gui_manager` 和 `test_qml_console` 的 `EffectLayerInterface` 覆盖后处理设置、层描述符和目标生命周期。`EffectPixels` 在可编程图形后端验证实际合成，软件后端跳过像素用例。

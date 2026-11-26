@@ -556,6 +556,8 @@ public:
         // 某个段问私有变量就传 scope。
         [[nodiscard]] int arraySizeInCurrentFrame(const QString& name) const;
         [[nodiscard]] int arraySize(const QString& name, eravar::ScopeId scope) const;
+        // Actual bounds of a dedicated system integer vector, if it has one.
+        [[nodiscard]] std::optional<int> fixedSystemIntSize(const QString& uppercaseName) const;
         // 纯内部诊断 API：非形状、非脚本可见，禁止参与脚本长度语义。
         // C# 无 lazy allocation 或对应 API；仅用于存储实现的诊断测试。
         // 已解析存储键的实际槽位数：多维统计扁平容器的全部槽位，

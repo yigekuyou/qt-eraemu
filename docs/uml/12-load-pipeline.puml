@@ -86,6 +86,10 @@ loop passes 4–7 in order
   Analysis -> Diagnostics : replaceOrigin(pass.origin, sink), empty when gated off
 end
 Analysis -> Analysis : analyzeProgram(bound input, results)
+note right of Analysis
+  Reuse marked loops, CFG and value facts to publish ProgramFacts::loops.
+  See [[10-static-checks.puml]].
+end note
 Analysis -> LoadPass : initialize declared storage and apply defaults
 Analysis --> Table : return with typed facts published
 Table -> Table : sync function contributions / sort diagnostics / finalize / invalidate caches

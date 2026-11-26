@@ -500,6 +500,8 @@ private:
             const Op kind = line(opener).runnerInstruction;
             const int close = loopEnd(opener);
             if (op == Op::BREAK) {
+                if (kind == Op::FOR || kind == Op::REPEAT)
+                    flow.lines[pc - begin].advancesCounterOnBreak = true;
                 edge(pc, close < 0 ? pc + 1 : close + 1, context(opener));
             } else if (op == Op::CONTINUE) {
                 edge(pc, close < 0 ? opener + 1 : close, opener);

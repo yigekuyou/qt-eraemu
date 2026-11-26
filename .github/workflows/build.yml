@@ -411,6 +411,17 @@ jobs:
               *) echo "::error::APK 缺少 imageformats 插件 ${plugin}（qtimageformats 没装或 androiddeployqt 没部署）"; exit 1 ;;
             esac
           done
+          # SQLite 驱动必须进包：SQL_* 扩展走 QSQLITE，缺插件时连接/查询只在运行期
+          # 报 "Driver not loaded"，CI 仍然全绿。QtSql 属于 qtbase，但 androiddeployqt
+          # 有显式 android-deploy-plugins 列表时不会再看 Qt6Sql 的 XML，所以
+          # CMakeLists 把 Qt6::Sql 直接链到 appemuera，让 qsqlite 进显式列表；
+          # 这里做成硬失败防止依赖链断掉。
+          for entry in libQt6Sql_ libplugins_sqldrivers_qsqlite_; do
+            case "$APK_ENTRIES" in
+              *"$entry"*) ;;
+              *) echo "::error::APK 缺少 ${entry}（Qt6::Sql 依赖链或 androiddeployqt 部署失败，SQL_* 会在运行期不可用）"; exit 1 ;;
+            esac
+          done
           # libwebp 直连兜底（QImage 解不出的极小 VP8L 流）：两个 .so 必须都在包内，
           # 少了只会静默退回「同尺寸全透明图」，比缺 qwebp 更难发现。
           for lib in libwebp.so libsharpyuv.so; do

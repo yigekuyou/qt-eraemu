@@ -183,7 +183,10 @@ set_target_properties(appemuera PROPERTIES
 )
 
 target_link_libraries(appemuera
-    PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Widgets eraengine
+    # Qt6::Sql 必须直接挂在可执行文件上：eraengine 是 SHARED，PRIVATE 链接的
+    # Qt6::Sql 不会传播到 appemuera 的 QT_PLUGIN_TARGETS，androiddeployqt 于是
+    # 只带 libQt6Sql 而不带 sqldrivers/qsqlite（SQL_* 在真机上 "Driver not loaded"）。
+    PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Widgets Qt6::Sql eraengine
 )
 # Android 打包：eraengine 现在是动态库，androiddeployqt 只带「主库 + Qt 库」，
 # 项目自己的 .so 要显式列进 QT_ANDROID_EXTRA_LIBS 才会被塞进 APK 的 libs 目录

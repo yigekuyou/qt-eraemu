@@ -137,7 +137,7 @@ TOOLS_FLAGS=""
 #   * Qt6ShaderToolsTools 缺失 → Qt6ShaderTools 整个判定为 NOT FOUND
 #     （Qt6ShaderToolsDependencies 里是 find_dependency(Qt6ShaderToolsTools)），
 #     于是 qt_add_shaders 被静默跳过 —— 显式给 _DIR 才稳。
-for t in Qt6CoreTools Qt6GuiTools Qt6QmlTools Qt6WidgetsTools Qt6ShaderToolsTools; do
+for t in Qt6CoreTools Qt6GuiTools Qt6QmlTools Qt6WidgetsTools Qt6ShaderToolsTools Qt6LinguistTools; do
     [ -d "$QT_HOST_PATH_CMAKE_DIR/$t" ] && TOOLS_FLAGS="$TOOLS_FLAGS -D${t}_DIR=$QT_HOST_PATH_CMAKE_DIR/$t"
 done
 [ -n "$TOOLS_FLAGS" ] || die "宿主 Qt 的 Qt6*Tools cmake 包缺失（$QT_HOST_PATH_CMAKE_DIR）"
@@ -312,6 +312,18 @@ for plugin in qwebp qjpeg qgif; do
         *"libplugins_imageformats_${plugin}_"*) ;;
         *) die "APK 缺少 imageformats 插件 ${plugin}：Qt for Android 套件没装 qtimageformats，
          或 androiddeployqt 没部署该插件（.webp 会全部变成空白）。" ;;
+    esac
+done
+
+# SQLite 驱动必须进包：SQL_* 扩展走 QSQLITE，缺插件时连接/查询只在运行期报
+# "Driver not loaded"，构建仍然全绿。QtSql 属于 qtbase，但 androiddeployqt 在
+# 有显式 android-deploy-plugins 列表时不会再看 Qt6Sql 的 android-dependencies.xml，
+# 所以 CMakeLists 把 Qt6::Sql 直接链到 appemuera，让 qsqlite 进显式列表。
+# 这里做成硬失败，防止共享库依赖链断掉后 SQL 在真机上静默不可用。
+for entry in libQt6Sql_ libplugins_sqldrivers_qsqlite_; do
+    case "$APK_ENTRIES" in
+        *"$entry"*) ;;
+        *) die "APK 缺少 ${entry}：Qt6::Sql 没被 androiddeployqt 收进来（SQL_* 会在运行期不可用）。" ;;
     esac
 done
 

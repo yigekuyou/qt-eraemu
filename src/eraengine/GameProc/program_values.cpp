@@ -355,7 +355,7 @@ public:
           m_function(function), m_frameSafe(frameSafe), m_scope(line(0).scopeKey), m_lines(flow.lines.size()),
           m_statements(size_t(m_lines)), m_freshFrame(function && function->normalCallFrame) {}
 
-    void run();
+    void run(std::span<const LoopCandidate>);
 
 private:
     const LogicalLine& line(int i) const { return m_data.lines.at(m_flow.begin + i); }
@@ -364,7 +364,7 @@ private:
     int track(const VariableNode&, int);
     int findSlot(const VariableNode&, bool exact = true) const;
     void scan(int i);
-    void collectLoops();
+    void collectLoops(std::span<const LoopCandidate>);
     void publishLoops();
     void analyzeLoopAccesses(LoopFact&) const;
     eravar::VariableKey storageKey(const VariableNode&) const;
@@ -679,7 +679,8 @@ void SegmentValues::scan(int i) {
     if (m_function) m_function->unknownVariableEffects |= st.frameBarrier;
 }
 
-void SegmentValues::collectLoops() {
+void SegmentValues::collectLoops(std::span<const LoopCandidate> candidates) {
+    if (candidates.empty()) return;
     // Check incoming edges once. The minimum and maximum predecessor of each
     // point suffice to reject every edge into a loop's interior from outside.
     std::vector<int> first(size_t(m_lines), m_lines), last(size_t(m_lines), -1);
@@ -690,13 +691,13 @@ void SegmentValues::collectLoops() {
             last[size_t(next)] = std::max(last[size_t(next)], i);
         }
     }
-    for (int head = 0; head < m_lines; ++head) {
+    for (const auto& candidate : candidates) {
+        const int head = candidate.head - m_flow.begin;
         auto& open = m_statements[size_t(head)];
         const auto op = line(head).runnerInstruction;
-        if (!countedOp(op) && op != Op::WHILE && op != Op::DO) continue;
         auto& fact = m_loopFacts[m_flow.begin + head];
         fact.head = id(head);
-        const int latch = m_data.loopEndLines.value(fact.head.line, -1) - m_flow.begin;
+        const int latch = m_data.flow().exit(candidate.head).secondary - m_flow.begin;
         fact.tail = {m_script, -1};
         const bool isFor = op == Op::FOR;
         if (isFor) {
@@ -709,7 +710,7 @@ void SegmentValues::collectLoops() {
             if (!m_input.variables.find(fact.counter, m_scope))
                 fact.counterStorage = {eravar::kGlobalScope, eravar::internName(fact.counter)};
         }
-        if (latch <= head || latch >= m_lines) {
+        if (!candidate.paired || latch <= head || latch >= m_lines) {
             blockLoop(fact, LoopReason::InvalidLoop, fact.head);
             continue;
         }
@@ -1314,7 +1315,7 @@ void SegmentValues::publish() {
     }
 }
 
-void SegmentValues::run() {
+void SegmentValues::run(std::span<const LoopCandidate> candidates) {
     if (!m_scope.isEmpty()) {
         for (const auto& decl : m_input.variables.localsOfRef(m_scope))
             addVariable(decl.name.toUpper(), &decl, decl.type);
@@ -1417,7 +1418,7 @@ void SegmentValues::run() {
             st.reads |= quint64(1) << st.slot;
         scan(i);
     }
-    collectLoops();
+    collectLoops(candidates);
     if (!m_flow.uncertain) {
         solve();
         // The first solution treats each NEXT's counter as unknown. Its FOR
@@ -1452,9 +1453,10 @@ void SegmentValues::run() {
 } // namespace
 
 void analyzeVariables(const Input& input, const QString& script, const ScriptData& data,
-                      SegmentFlow& flow, FunctionFacts* function, QHash<const UserFunctionDecl*, bool>& frameSafe,
-                      ProgramFacts& output) {
-    if (!flow.lines.isEmpty()) SegmentValues(input, script, data, flow, function, frameSafe, output).run();
+                      SegmentFlow& flow, std::span<const LoopCandidate> candidates, FunctionFacts* function,
+                      QHash<const UserFunctionDecl*, bool>& frameSafe, ProgramFacts& output) {
+    if (!flow.lines.isEmpty())
+        SegmentValues(input, script, data, flow, function, frameSafe, output).run(candidates);
 }
 
 } // namespace astanalysis::detail

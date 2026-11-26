@@ -10,6 +10,9 @@ rectangle "parsecheck::checkStructures" as Structures
 rectangle "parsecheck::checkStaticValues" as Values
 rectangle "loadpass::finalizeBindings" as Bindings
 rectangle "ParseDiagnostics::replaceOrigin" as Sink
+rectangle "optimizeAst" as Optimize
+rectangle "findLoopCandidates" as Candidates
+rectangle "execution::Flow::lower" as IR
 rectangle "astanalysis::analyzeProgram" as Analysis
 rectangle "ProgramFacts::loops / LoopFact" as LoopFacts
 
@@ -24,7 +27,11 @@ Targets --> Sink : Pass4 / target diagnostics
 Structures --> Sink : Pass5 / structure diagnostics
 Values --> Sink : Pass6 / value diagnostics
 Bindings --> Sink : Pass2 / binding diagnostics
-Analysis --> LoopFacts : after diagnostic passes / owned facts
+Optimize --> Candidates : validated AST / preserve source rows
+Optimize --> IR : optimized AST
+Candidates --> Analysis : lexically paired loop candidates
+IR --> Analysis : lowered control-flow edges
+Analysis --> LoopFacts : detailed dependence / owned facts
 
 note bottom of Targets
   CALL / GOTO / TRY* targets, undefined function warnings,
@@ -45,7 +52,8 @@ note bottom of Values
   content diagnostic; this diagram does not invent a fallback function.
 end note
 note bottom of LoopFacts
-  collectLoops() 复用装载期配对标记和 CFG，检查可达指令、循环入口和回边。
+  AST 只筛查结构配对，未配对的循环头保留用于报告。
+  collectLoops() 读取 IR 的循环尾和可达边，检查循环入口、回边和效果。
   LoopFact 保存头尾 LineId、计数器及存储键、已证明的步长、计数器范围和迭代次数上界。
   计数器范围是循环体入口值的包络。值分析无法证明边界时，范围留空。
   每个迭代访问点保留逻辑行、存储键、读写方向及可证明的仿射下标。

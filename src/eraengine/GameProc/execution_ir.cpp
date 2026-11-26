@@ -2,7 +2,6 @@
 #include "execution_ir.h"
 
 #include "jump_markings.h"
-#include "program_analysis.h"
 #include "script_data.h"
 
 namespace execution {
@@ -20,8 +19,7 @@ Test specializeTest(const LogicalLine& line, bool specialize) {
 }
 } // namespace
 
-Flow Flow::lower(const ScriptData& script, bool specialize,
-                 const QHash<int, astanalysis::LoopFact>* loopFacts) {
+Flow Flow::lower(const ScriptData& script, bool specialize) {
     Flow flow;
     const int end = script.lines.size();
     for (int pc = 0; pc < end; ++pc) {
@@ -104,13 +102,6 @@ Flow Flow::lower(const ScriptData& script, bool specialize,
         case Op::FOR: case Op::REPEAT: case Op::DO:
             exit.secondary = jumpmark::loopEndTarget(&script, pc);
             exit.target = exit.secondary >= 0 ? exit.secondary + 1 : pc + 1;
-            if (loopFacts) {
-                const auto fact = loopFacts->constFind(pc);
-                if (fact != loopFacts->cend() && (fact->stableCounter || fact->maxIterations)) {
-                    exit.detail = flow.m_loopPolicies.size();
-                    flow.m_loopPolicies.append(LoopPolicy{fact->maxIterations, fact->stableCounter});
-                }
-            }
             break;
         case Op::GOTO: case Op::GOTOFORM: case Op::TRYGOTO: case Op::TRYGOTOFORM:
         case Op::TRYCGOTO: case Op::TRYCGOTOFORM:
@@ -137,5 +128,11 @@ Flow Flow::lower(const ScriptData& script, bool specialize,
         flow.m_exits.append(exit);
     }
     return flow;
+}
+void Flow::setLoopPolicy(int pc, LoopPolicy policy) {
+    auto& exit = m_exits[m_exitByLine.at(pc)];
+    Q_ASSERT(exit.detail < 0);
+    exit.detail = m_loopPolicies.size();
+    m_loopPolicies.append(policy);
 }
 } // namespace execution

@@ -83,8 +83,8 @@ note right of ParseDiagnostics
   Runtime reports use the same ScriptDiagnostic type and stay outside these slices.
   eralsp publishes source analysis through ErbAnalyzer, including Info as LSP
   Information (3). The standalone server analyzes without running game scripts.
-  Binding checks literal HTML templates. Post-binding AST analysis follows the
-  CFG backwards to reconstruct complete candidate strings. parseRuntimeMarkup
+  Binding checks literal HTML templates. Post-lowering analysis follows the
+  IR-derived CFG backwards to reconstruct complete candidate strings. parseRuntimeMarkup
   checks each candidate, and the HtmlTrace slice reports structural problems
   shared by every candidate when template interpolation cannot affect the result.
   Print-time and live inspection use the current operand value.

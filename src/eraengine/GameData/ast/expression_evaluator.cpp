@@ -431,6 +431,41 @@ QVariant ExpressionEvaluator::evaluateUnstructuredNode(const ExpressionNode &nod
     std::unreachable();
 }
 
+QVariant ExpressionEvaluator::tryFoldLiteralOperator(const ExpressionNode& node)
+{
+    const auto literal = [](const ExpressionNode* expr) -> const LiteralNode* {
+        return expr && !expr->markupTemplate && expr->kind() == NodeKind::Literal
+            ? static_cast<const LiteralNode*>(expr) : nullptr;
+    };
+    if (node.markupTemplate) return {};
+    if (node.kind() == NodeKind::UnaryOp) {
+        const auto& unary = static_cast<const UnaryOpNode&>(node);
+        const auto op = unary.op().type();
+        const auto* value = literal(unary.operand().data());
+        if (!value || !unary.typesValid() || op == TokenType::INCREMENT || op == TokenType::DECREMENT
+            || (op == TokenType::MINUS && value->isInteger()
+                && value->intValue() == std::numeric_limits<qint64>::min())) return {};
+    } else if (node.kind() == NodeKind::BinaryOp) {
+        const auto& binary = static_cast<const BinaryOpNode&>(node);
+        const auto* left = literal(binary.left().data());
+        const auto* right = literal(binary.right().data());
+        if (!left || !right || !binary.typesValid() || node.isString()) return {};
+        const auto op = binary.op().type();
+        if ((op == TokenType::DIVIDE || op == TokenType::MODULO) && right->isNumericZero()) return {};
+        if (left->isInteger() && right->isInteger()) {
+            const auto l = left->intValue(), r = right->intValue();
+            qint64 result;
+            if ((op == TokenType::PLUS && qAddOverflow(l, r, &result))
+                || (op == TokenType::MINUS && qSubOverflow(l, r, &result))
+                || (op == TokenType::MULTIPLY && qMulOverflow(l, r, &result))
+                || (op == TokenType::DIVIDE && l == std::numeric_limits<qint64>::min() && r == -1)) return {};
+        }
+    } else {
+        return {};
+    }
+    return evaluateUnstructuredNode(node, nullptr, nullptr, eravar::kGlobalScope);
+}
+
 QVariant ExpressionEvaluator::evaluateLiteral(const LiteralNode &node)
 {
     // 强类型字面量：整数返回 qint64，字符串返回 QString

@@ -12,6 +12,7 @@ participant "Content::ConstantTable" as Constants
 participant "GameData/ast::AstBuilder" as Builder
 participant "GameProc::EraParseTable" as Table
 participant "astanalysis::Pipeline" as Analysis
+participant "execution::Flow" as IR
 participant "loadpass" as LoadPass
 participant "parsecheck" as Check
 participant "ParseDiagnostics" as Diagnostics
@@ -84,14 +85,21 @@ loop passes 4–7 in order
   Analysis -> Analysis : check uncalled functions (pass 7, if enabled)
   Analysis -> Diagnostics : replaceOrigin(pass.origin, sink), empty when gated off
 end
-Analysis -> Analysis : analyzeProgram(bound input, results)
+Analysis -> Analysis : optimizeAst / findLoopCandidates
 note right of Analysis
-  Reuse the CFG for loop analysis and HTML string reverse tracing.
-  Publish candidate strings and their image sources in ProgramFacts::htmlStrings.
+  Fold validated scalar expressions and simplify constant conditions.
+  Record lexically paired loops as candidates at their original line IDs.
+end note
+Analysis -> IR : lower optimized AST (no dependence facts)
+Analysis -> Analysis : analyzeProgram(lowered flow, AST operands, candidates)
+note right of Analysis
+  Build the segment CFG from lowered edges for detailed loop analysis,
+  data flow and HTML string reverse tracing. Publish owned ProgramFacts.
   See [[10-static-checks.puml]].
 end note
 Analysis -> Diagnostics : replaceOrigin(HtmlTrace, shared HTML problems)
 Analysis -> LoadPass : initialize declared storage and apply defaults
+Analysis -> IR : attach proven loop policies
 Analysis --> Table : return with typed facts published
 Table -> Table : sync function contributions / sort diagnostics / finalize / invalidate caches
 Diagnostics --> User : load diagnostics
@@ -137,15 +145,17 @@ end note
 note over Table,Analysis
   The custom pre-binding list is empty by default. Binding fields may be
   unset or from the previous load on unchanged scripts. The default
-  read-only program analysis runs after all seven diagnostic steps.
-  ProgramFacts exposes segment reachability, call graph and depth,
+  AST optimization and candidate screening run after the diagnostic passes.
+  IR lowering precedes detailed analysis of the candidates. ProgramFacts exposes segment reachability, call graph and depth,
   scope and write types, scalar ranges, dead stores, index bounds,
   and loop access dependence ([[10-static-checks.puml]]).
   Dynamic dispatch expands the set of possible targets. Unknown effects
   and unresolved control flow limit the data-flow conclusions.
   Both analysis stages publish owned facts by type into the same Results.
   Read a fact before publishing another one, which may invalidate its pointer.
-  Results are cleared when incremental loading starts or the table is cleared.
+  Results and IR are cleared when incremental loading starts. Changed rows
+  restore their original expressions before rebinding and reoptimization.
+  Clearing the table discards both versions.
 end note
 
 note right of Table

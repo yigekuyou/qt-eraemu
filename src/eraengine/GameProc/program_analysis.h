@@ -180,8 +180,16 @@ struct ProgramFacts {
     QHash<QString, QHash<int, LoopFact>> loops; // script -> logical opener line
 };
 
-// Read-only pass on bound, validated ASTs. Results contain no AST references.
-void analyzeProgram(const Input&, Results&);
+struct LoopCandidate {
+    int head;
+    bool paired;
+};
+using LoopCandidates = QHash<QString, QList<LoopCandidate>>;
+
+// Invalid pairs are retained for reporting and skipped by dependence analysis.
+QList<LoopCandidate> findLoopCandidates(const ScriptData&);
+// Read-only analysis of the lowered flow and its bound AST operands.
+void analyzeProgram(const Input&, const LoopCandidates&, Results&);
 void reportHtmlTraceProblems(const Input&, const ProgramFacts&, ParseDiagnostics&);
 
 namespace detail {
@@ -205,7 +213,8 @@ void traceHtmlStrings(const QString& script, const ScriptData&, const SegmentFlo
 // Scan each distinct expression root in the line (some representations share pointers).
 void forEachExpression(const LogicalLine&, const std::function<void(const ExpressionNode&)>&);
 void analyzeVariables(const Input&, const QString& script, const ScriptData&, SegmentFlow&,
-                      FunctionFacts*, QHash<const UserFunctionDecl*, bool>& frameSafe, ProgramFacts&);
+                      std::span<const LoopCandidate>, FunctionFacts*,
+                      QHash<const UserFunctionDecl*, bool>& frameSafe, ProgramFacts&);
 
 } // namespace detail
 } // namespace astanalysis

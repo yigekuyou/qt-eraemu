@@ -110,6 +110,7 @@ private slots:
     void constExpressionWalk();
     void staticJumpAndLiteralBranches();
     void loweredBranchesPreserveTrace();
+    void optimizesValidatedExpressions();
     void callGraph();
     void dynamicCallGraph();
     void privateDefaultsAndDeadStores();
@@ -327,6 +328,64 @@ void TestAstAnalysis::loweredBranchesPreserveTrace() {
     QCOMPARE(storage.getResult(0), qint64(21));
     QCOMPARE(executed, before);
     QCOMPARE(positions, positionsBefore);
+}
+
+void TestAstAnalysis::optimizesValidatedExpressions() {
+    VariableStorage storage;
+    ProcessState state;
+    EraParseTable table(&state);
+    ExecutionEngine engine(&storage, nullptr);
+    ExpressionEvaluator evaluator;
+    ScriptRunner runner(&table, &engine, &state, &storage);
+    table.setVariableStorage(&storage);
+    table.setExpressionEvaluator(&evaluator);
+    engine.setParseTable(&table);
+    engine.setExpressionEvaluator(&evaluator);
+    runner.setExpressionEvaluator(&evaluator);
+    runner.setStepLimit(100);
+
+    const QString script = QStringLiteral("FOLD.ERB");
+    QVERIFY(loadFixture(table, script, {
+        "@MAIN", "LOCAL:0 = 0", "SIF (1 + 1) == 3 && ++LOCAL:0", "THROW skipped",
+        "LOCAL:1 = ((3 * 2) > 1) ? 7 # ++LOCAL:0", "LOCAL:2 = (++LOCAL:0) * 1",
+        "RETURN LOCAL:0 + LOCAL:1 + LOCAL:2", "@ERRORS",
+        "LOCAL:0 = 1 / 0", "LOCAL:1 = 0x7fffffffffffffff + 1", "LOCAL:2 = 0 && MISSING_METHOD()",
+    }));
+    const int sif = findLine(table, script, u"SIF (1 + 1) == 3 && ++LOCAL:0").line;
+    const int ternary = findLine(table, script, u"LOCAL:1 = ((3 * 2) > 1) ? 7 # ++LOCAL:0").line;
+    const int identity = findLine(table, script, u"LOCAL:2 = (++LOCAL:0) * 1").line;
+    const int division = findLine(table, script, u"LOCAL:0 = 1 / 0").line;
+    const int overflow = findLine(table, script, u"LOCAL:1 = 0x7fffffffffffffff + 1").line;
+    const int invalid = findLine(table, script, u"LOCAL:2 = 0 && MISSING_METHOD()").line;
+    const auto line = [&](int pc) -> const LogicalLine& { return table.script(script)->lines.at(pc); };
+    const auto rhs = [&](int pc) -> const ExpressionNode& { return *line(pc).assignmentAsts.first(); };
+    QVERIFY(sif >= 0 && ternary >= 0 && identity >= 0 && division >= 0 && overflow >= 0 && invalid >= 0);
+    const auto span = line(sif).condition->span();
+    QVERIFY(span.valid());
+    table.markLoadComplete();
+
+    QCOMPARE(line(sif).condition->kind(), NodeKind::Literal);
+    QCOMPARE(line(sif).condition->span().begin, span.begin);
+    QCOMPARE(line(sif).condition->span().end, span.end);
+    const auto& flow = table.script(script)->flow();
+    QCOMPARE(flow.exit(sif).test, execution::Test::Never);
+    QCOMPARE(rhs(ternary).kind(), NodeKind::Literal);
+    QCOMPARE(static_cast<const LiteralNode&>(rhs(ternary)).intValue(), qint64(7));
+    QCOMPARE(rhs(identity).kind(), NodeKind::UnaryOp);
+    QCOMPARE(rhs(division).kind(), NodeKind::BinaryOp);
+    QCOMPARE(rhs(overflow).kind(), NodeKind::BinaryOp);
+    QVERIFY(line(invalid).isError);
+    QCOMPARE(rhs(invalid).kind(), NodeKind::BinaryOp);
+    table.setEntryPoint(QStringLiteral("MAIN"));
+    QCOMPARE(runner.runToCompletion(), ExecState::Halt);
+    QCOMPARE(storage.getResult(0), qint64(9));
+
+    QVERIFY(table.beginIncrementalLoad());
+    QCOMPARE(line(sif).condition->kind(), NodeKind::BinaryOp);
+    QCOMPARE(rhs(ternary).kind(), NodeKind::If);
+    QCOMPARE(rhs(identity).kind(), NodeKind::BinaryOp);
+    table.markLoadComplete();
+    QCOMPARE(table.script(script)->flow().exit(sif).test, execution::Test::Never);
 }
 
 void TestAstAnalysis::callGraph() {
@@ -639,6 +698,11 @@ void TestAstAnalysis::loopDependence_data() {
         Dependence::Unknown, 0, 0, Reason::UnsupportedControl);
     row("unreachable-output", {"FOR I, 0, 4", "SIF 0", "PRINTV I", "CELLS:I = 1", "NEXT"},
         Dependence::Independent, 0, 0);
+    row("folded-branch-removes-effect", {"FOR I, 0, 2 + 2", "IF (1 + 2 == 4) && RAND:2", "PRINTV I",
+        "ELSEIF 2 * 3 == 6", "CELLS:I = 1", "ELSE", "TOTAL += 1", "ENDIF", "NEXT"},
+        Dependence::Independent, 0, 0);
+    row("unpaired-opener", {"FOR I, 0, 4", "CELLS:I = 1"},
+        Dependence::Unknown, 0, 0, Reason::InvalidLoop);
     row("conditional-per-element-write", {"FOR I, 0, 4", "IF TOTAL", "CELLS:I = 1", "ELSE", "CELLS:I = 2", "ENDIF", "NEXT"},
         Dependence::Independent, 0, 0);
     row("unknown-index-disjoint-storage", {"FOR I, 0, 4", "CELLS:I = OTHER:TOTAL", "NEXT"},
@@ -677,13 +741,15 @@ void TestAstAnalysis::loopDependence() {
     const auto fact = facts->loops.value(script).value(opener);
     QCOMPARE(int(fact.dependence), dependence);
     QCOMPARE(fact.head, (astanalysis::LineId{script, opener}));
-    QCOMPARE(fact.tail, findLine(table, script, loop.last()));
+    const auto tail = reason == int(astanalysis::LoopReason::InvalidLoop)
+        ? astanalysis::LineId{script, -1} : findLine(table, script, loop.last());
+    QCOMPARE(fact.tail, tail);
     QCOMPARE(int(fact.reason), reason);
     QCOMPARE(fact.parallelizable(), fact.dependence == astanalysis::LoopDependence::Independent);
     QCOMPARE(fact.reasonLines.isEmpty(), fact.parallelizable());
     for (const auto& location : fact.reasonLines) {
         QCOMPARE(location.script, script);
-        QVERIFY(location.line >= opener && location.line <= fact.tail.line);
+        QVERIFY(location.line >= opener && location.line <= std::max(opener, fact.tail.line));
     }
     int reads = 0, writes = 0;
     for (const auto& pair : fact.accessPairs) {
@@ -907,6 +973,7 @@ void TestAstAnalysis::parallelLoopCommit_data() {
     forRow("single iteration", "FOR B, 4, 5", Outcome::Declined);
     forRow("below dispatch threshold", "FOR B, 0, 255", Outcome::Declined);
     forRow("at dispatch threshold", "FOR B, 0, 256", Outcome::Committed);
+    forRow("folded dispatch threshold", "FOR B, 3 - 3, 2 * 128", Outcome::Committed);
     forRow("one available thread", "FOR B, 0, 256", Outcome::Declined, 1);
     forRow("both legal index boundaries", "FOR B, 0, 1000", Outcome::Committed);
     forRow("negative step", "FOR B, 511, -1, -1", Outcome::Committed);

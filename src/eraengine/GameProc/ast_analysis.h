@@ -89,7 +89,7 @@ public:
 
 private:
     friend class ::EraParseTable;
-    // Load-only driver: custom passes, ordered diagnostic passes, then bound facts.
+    // Load-only driver: custom passes, diagnostics, AST optimization, IR and analysis.
     void runLoad(EraParseTable& table) const;
 
     std::vector<Pass> m_passes;

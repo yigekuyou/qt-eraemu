@@ -24,7 +24,7 @@
 #include <algorithm>
 #include <limits>
 
-namespace astanalysis::detail {
+namespace astanalysis {
 namespace {
 
 using Op = RunnerInstruction;
@@ -46,6 +46,25 @@ bool canClose(Op closer, Op opener) {
     default: return false;
     }
 }
+
+} // namespace
+
+QList<LoopCandidate> findLoopCandidates(const ScriptData& script) {
+    QList<LoopCandidate> candidates;
+    for (int pc = 0; pc < script.lines.size(); ++pc) {
+        const auto& line = script.lines.at(pc);
+        if (!line.isInstruction() || !opensLoop(line.runnerInstruction)) continue;
+        const int tail = jumpmark::loopEndTarget(&script, pc);
+        const bool paired = tail > pc && tail < script.lines.size()
+            && canClose(script.lines.at(tail).runnerInstruction, line.runnerInstruction)
+            && script.lines.at(tail).jumpTo == pc;
+        candidates.append({pc, paired});
+    }
+    return candidates;
+}
+
+namespace detail {
+namespace {
 
 bool branchMarker(Op op) {
     return op == Op::ElseIf || op == Op::Else || op == Op::Case || op == Op::CaseElse;
@@ -164,7 +183,7 @@ std::optional<bool> literalCase(const LiteralNode* selector, const LogicalLine& 
 class FlowBuilder {
 public:
     FlowBuilder(const ScriptData& script, SegmentFlow& flow)
-        : script(script), flow(flow), begin(flow.begin), end(begin + int(flow.lines.size())),
+        : script(script), ir(script.flow()), flow(flow), begin(flow.begin), end(begin + int(flow.lines.size())),
           loopAt(flow.lines.size(), -1), ordinaryEntry(flow.lines.size()),
           inlineMember(flow.lines.size(), false) {}
 
@@ -195,7 +214,7 @@ private:
     bool contains(int pc) const { return pc >= begin && pc < end; }
     const LogicalLine& line(int pc) const { return script.lines.at(pc); }
     int context(int pc) const { return contains(pc) ? loopAt.at(pc - begin) : -1; }
-    int loopEnd(int pc) const { return jumpmark::loopEndTarget(&script, pc); }
+    int loopEnd(int pc) const { return ir.exit(pc).secondary; }
     bool stopsOnError(int pc) const { return line(pc).isError || !line(pc).argument.typeOk; }
 
     void indexLines() {
@@ -241,9 +260,9 @@ private:
             int target = pc;
             if (!stopsOnError(pc)) {
                 const auto& current = line(pc);
-                if (branchMarker(current.runnerInstruction) && current.jumpTo > pc
-                    && current.jumpTo <= end) {
-                    target = current.jumpTo;
+                const int jump = ir.exit(pc).target;
+                if (branchMarker(current.runnerInstruction) && jump > pc && jump <= end) {
+                    target = jump;
                 } else if (inlineMember.at(pc - begin)) {
                     target = pc + 1;
                 }
@@ -281,37 +300,37 @@ private:
         const auto& opener = line(pc);
         const auto* selector = isIf ? nullptr
             : literal(opener.condition ? opener.condition.data() : firstOperand(opener));
+        const auto& exit = ir.exit(pc);
         int probe = pc;
         if (isIf) {
-            const auto cond = literalCondition(opener);
+            const auto cond = conditionTest(pc);
             if (cond.value_or(true)) flow.lines[pc - begin].whenTrue = next(pc);
             if (cond.value_or(false)) return;
         }
-        for (int marker : jumpmark::ifBranches(&script, pc)) {
+        for (const auto& branch : ir.arms(exit)) {
+            const int marker = branch.source;
             if (!contains(marker) || marker <= probe) {
                 flagLoopUncertainty();
                 continue;
             }
             const auto& arm = line(marker);
             const Op op = arm.runnerInstruction;
-            const bool rightKind = isIf ? (op == Op::ElseIf || op == Op::Else)
-                                        : (op == Op::Case || op == Op::CaseElse);
+            const bool rightKind = isIf ? op == Op::ElseIf : op == Op::Case;
             if (!rightKind) {
                 flagLoopUncertainty();
                 continue;
             }
             const int evaluated = evaluate(probe, marker);
             if (isIf) flow.lines[probe - begin].whenFalse = evaluated;
-            const auto match = op == Op::Else || op == Op::CaseElse ? std::optional<bool>(true)
-                : isIf ? literalCondition(arm) : literalCase(selector, arm);
+            const auto match = isIf ? conditionTest(marker) : literalCase(selector, arm);
             if (match.value_or(true)) {
-                const int matched = next(marker);
+                const int matched = next(marker, branch.target);
                 if (op == Op::ElseIf) flow.lines[marker - begin].whenTrue = matched;
             }
             if (match.value_or(false)) return;
             probe = marker;
         }
-        const int noMatch = next(probe, opener.jumpTo);
+        const int noMatch = next(probe, exit.target);
         if (isIf) flow.lines[probe - begin].whenFalse = noMatch;
     }
 
@@ -336,8 +355,17 @@ private:
     }
 
     void tryFailure(int pc) {
-        const int catchLine = jumpmark::catchTarget(&script, pc);
-        next(pc, catchLine < 0 ? pc + 1 : catchLine + 1);
+        const int target = ir.exit(pc).missingTarget;
+        next(pc, target < 0 ? pc + 1 : target);
+    }
+
+    std::optional<bool> conditionTest(int pc) const {
+        switch (ir.exit(pc).test) {
+        case execution::Test::Always: return true;
+        case execution::Test::Never: return false;
+        case execution::Test::Evaluate: return std::nullopt;
+        }
+        return std::nullopt;
     }
 
     void gotoInstruction(int pc, Op op) {
@@ -347,16 +375,17 @@ private:
         if (form) name = stringLiteral(firstOperand(jump));
         else name = jump.arguments.isEmpty() ? QString() : jump.arguments.first().raw;
         if (name) *name = position::normalizeGotoLabel(*name);
-        if (!gotoTargets(pc, name, form ? LogicalLine::kUnboundGoto : jump.staticGotoLine)) return;
-        if (op != Op::GOTO && (op != Op::GOTOFORM || jumpmark::catchTarget(&script, pc) >= 0))
+        if (!gotoTargets(pc, name, form ? LogicalLine::kUnboundGoto : ir.exit(pc).secondary)) return;
+        if (op != Op::GOTO && (op != Op::GOTOFORM || ir.exit(pc).missingTarget >= 0))
             tryFailure(pc);
     }
 
     void tryList(int pc, Op op) {
-        const int endFunc = jumpmark::endFuncTarget(&script, pc);
-        const int after = endFunc < 0 ? pc + 1 : endFunc + 1;
+        const auto& exit = ir.exit(pc);
+        const int after = exit.target;
         int probe = pc;
-        for (int entry : jumpmark::funcEntryLines(&script, pc)) {
+        for (const auto& arm : ir.arms(exit)) {
+            const int entry = arm.source;
             if (!contains(entry) || entry <= probe || line(entry).runnerInstruction != Op::FUNC) {
                 flagLoopUncertainty();
                 continue;
@@ -383,8 +412,7 @@ private:
         // Model evaluation order within each random group. The owner still
         // owns the optional result write (before PRINTDATA, after STRDATA).
         const auto& host = line(pc);
-        const int endData = host.printDataEndLine();
-        const int after = endData < 0 ? pc + 1 : endData + 1;
+        const int after = ir.exit(pc).target;
         if (host.printDataGroups().isEmpty()
             || (host.runnerInstruction == Op::StrData && host.arguments.isEmpty())) {
             next(pc, after);
@@ -428,8 +456,8 @@ private:
         case Op::RESTART:
             if (line(begin).kind == LineKind::FunctionLabel) {
                 next(pc, begin + 1);
-            } else if (current.segmentStart >= 0) {
-                next(pc, current.segmentStart + 1);
+            } else if (ir.exit(pc).target >= 0) {
+                next(pc, ir.exit(pc).target);
             }
             return;
         case Op::Assert: {
@@ -438,9 +466,9 @@ private:
             return;
         }
         case Op::SIF: {
-            const auto cond = literalCondition(current);
+            const auto cond = conditionTest(pc);
             if (cond.value_or(true)) flow.lines[pc - begin].whenTrue = next(pc);
-            if (!cond.value_or(false)) flow.lines[pc - begin].whenFalse = next(pc, current.jumpTo);
+            if (!cond.value_or(false)) flow.lines[pc - begin].whenFalse = next(pc, ir.exit(pc).target);
             return;
         }
         case Op::If: case Op::SelectCase:
@@ -448,17 +476,16 @@ private:
             return;
         case Op::ElseIf: case Op::Else: case Op::Case: case Op::CaseElse:
             // Valid markers are reached only through the owner's inline edges.
-            if (ordinaryEntry.at(pc - begin) == pc) next(pc, current.jumpTo);
+            if (ordinaryEntry.at(pc - begin) == pc) next(pc, ir.exit(pc).target);
             return;
         case Op::REPEAT: case Op::WHILE: case Op::FOR: case Op::DO: {
             std::optional<bool> enters;
             if (op == Op::DO) enters = true;
-            else if (op == Op::WHILE) enters = literalCondition(current);
+            else if (op == Op::WHILE) enters = conditionTest(pc);
             else if (op == Op::FOR) enters = literalForEntry(current);
             else if (const auto count = intLiteral(current.condition.data())) enters = *count > 0;
             if (enters.value_or(true)) edge(pc, pc + 1, pc);
-            const int close = loopEnd(pc);
-            if (!enters.value_or(false)) next(pc, close < 0 ? pc + 1 : close + 1);
+            if (!enters.value_or(false)) next(pc, ir.exit(pc).target);
             return;
         }
         case Op::LOOP: case Op::REND: case Op::WEND: case Op::NEXT:
@@ -477,8 +504,8 @@ private:
             if (!current.staticCallBound || !current.staticCallee()) tryFailure(pc);
             return;
         case Op::Catch: {
-            const int endCatch = jumpmark::endCatchTarget(&script, pc);
-            next(pc, endCatch < 0 ? pc + 1 : endCatch + 1);
+            const int target = ir.exit(pc).target;
+            next(pc, target < 0 ? pc + 1 : target);
             return;
         }
         case Op::TRYCALLLIST: case Op::TRYJUMPLIST: case Op::TRYGOTOLIST: case Op::GOTOLIST:
@@ -528,6 +555,7 @@ private:
     }
 
     const ScriptData& script;
+    const execution::Flow& ir;
     SegmentFlow& flow;
     const int begin;
     const int end;
@@ -595,4 +623,5 @@ void forEachExpression(const LogicalLine& line,
     }
 }
 
-} // namespace astanalysis::detail
+} // namespace detail
+} // namespace astanalysis

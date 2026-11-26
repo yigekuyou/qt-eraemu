@@ -1111,7 +1111,12 @@ bool EraParseTable::beginIncrementalLoad() {
     invalidateRuntimeRefCache();
     m_astAnalysisResults = {};
     m_currentScriptData = nullptr;
-    for (auto& script : m_scripts) script.executionFlow.reset();
+    for (auto& script : m_scripts) {
+        for (auto& original : script.beforeOptimization)
+            script.lines[original.lineIndex] = std::move(original);
+        script.beforeOptimization.clear();
+        script.executionFlow.reset();
+    }
     m_phase = LoadPhase::Loading;
     m_declarationsPreRegistered = false;
     return true;

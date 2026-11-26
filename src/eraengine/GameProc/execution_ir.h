@@ -8,7 +8,6 @@
 #include <span>
 
 struct ScriptData;
-namespace astanalysis { struct LoopFact; }
 
 // Sparse control-flow IR. PCs are source row IDs, so call frames, waits, and
 // debugger notifications use the same coordinates as the AST. A straight-line
@@ -47,8 +46,8 @@ struct LoopPolicy {
 
 class Flow {
 public:
-    static Flow lower(const ScriptData& script, bool specialize,
-                      const QHash<int, astanalysis::LoopFact>* loopFacts = nullptr);
+    static Flow lower(const ScriptData& script, bool specialize);
+    void setLoopPolicy(int pc, LoopPolicy policy);
 
     const Exit& exit(int pc) const {
         static constexpr Exit fallthrough{};

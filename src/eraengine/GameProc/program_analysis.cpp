@@ -298,7 +298,7 @@ void mergeGlobalVariables(const VariableTable& table, ProgramFacts& facts) {
 
 } // namespace
 
-void analyzeProgram(const Input& input, Results& results) {
+void analyzeProgram(const Input& input, const LoopCandidates& candidates, Results& results) {
     ProgramFacts facts;
     const auto directEntry = input.directEntry.toUpper();
     QHash<QString, Names> names;
@@ -333,6 +333,9 @@ void analyzeProgram(const Input& input, Results& results) {
     int functionIndex = 0;
     QHash<const UserFunctionDecl*, bool> frameSafe;
     input.forEachScript([&](const QString& script, const ScriptData& data) {
+        std::span<const LoopCandidate> loops;
+        if (const auto it = candidates.constFind(script); it != candidates.cend())
+            loops = {it->constData(), size_t(it->size())};
         const int lines = int(data.lines.size());
         for (int begin = 0, end; begin < lines; begin = end) {
             for (end = begin + 1; end < lines && data.lines.at(end).kind != LineKind::FunctionLabel; ++end) {}
@@ -343,12 +346,16 @@ void analyzeProgram(const Input& input, Results& results) {
             detail::traceHtmlStrings(script, data, flow, facts.htmlStrings);
             FunctionFacts* fn = data.lines.at(begin).kind == LineKind::FunctionLabel
                 ? &facts.functions[functionIndex++] : nullptr;
-            detail::analyzeVariables(input, script, data, flow, fn, frameSafe, facts);
+            size_t count = 0;
+            while (count < loops.size() && loops[count].head < end) ++count;
+            detail::analyzeVariables(input, script, data, flow, loops.first(count), fn, frameSafe, facts);
+            loops = loops.subspan(count);
             QHash<int, Op> listOps;
             for (int i = begin; i < end; ++i) {
                 const auto op = data.lines.at(i).runnerInstruction;
                 if (op != Op::TRYCALLLIST && op != Op::TRYJUMPLIST) continue;
-                for (int member : data.funcEntries.value(i)) listOps.insert(member, op);
+                for (const auto& member : data.flow().arms(data.flow().exit(i)))
+                    listOps.insert(member.source, op);
             }
             for (int i = begin; i < end; ++i) {
                 const auto& line = data.lines.at(i);

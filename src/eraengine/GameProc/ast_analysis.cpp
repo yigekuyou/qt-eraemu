@@ -18,6 +18,7 @@
 #include "ast_analysis.h"
 
 #include "ast/expression_ast.h"
+#include "ast_optimizer.h"
 #include "era_parse_table.h"
 #include "load_passes.h"
 #include "parse_checks.h"
@@ -242,7 +243,16 @@ void Pipeline::runLoad(EraParseTable& table) const {
     runPasses(bindingPasses, [&] { return table.makeLoadContext(); });
     runPasses(boundChecks, [&] { return table.makeIrView(); });
 
-    analyzeProgram(input, results);
+    LoopCandidates candidates;
+    for (auto script = table.m_scripts.begin(); script != table.m_scripts.end(); ++script) {
+        optimizeAst(*script);
+        auto loops = findLoopCandidates(*script);
+        if (!loops.isEmpty()) candidates.insert(script.key(), std::move(loops));
+    }
+    for (auto& script : table.m_scripts)
+        script.executionFlow = execution::Flow::lower(script, true);
+
+    analyzeProgram(input, candidates, results);
     const auto& facts = *results.find<ProgramFacts>();
     ParseDiagnostics html;
     reportHtmlTraceProblems(input, facts, html);
@@ -251,8 +261,11 @@ void Pipeline::runLoad(EraParseTable& table) const {
     loadpass::initializeDeclaredStorage(storageContext);
     for (auto script = table.m_scripts.cbegin(); script != table.m_scripts.cend(); ++script) {
         const auto loops = facts.loops.constFind(script.key());
-        script->executionFlow = execution::Flow::lower(*script, true,
-            loops == facts.loops.cend() ? nullptr : &loops.value());
+        if (loops == facts.loops.cend()) continue;
+        for (auto loop = loops->cbegin(); loop != loops->cend(); ++loop) {
+            if (loop->stableCounter || loop->maxIterations)
+                script->executionFlow->setLoopPolicy(loop.key(), {loop->maxIterations, loop->stableCounter});
+        }
     }
 }
 

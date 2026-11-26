@@ -1,9 +1,7 @@
 // 存档映射层（erasave::Map）的验收测试：
 //   1) **顺序确定性**：entries() 是数据决定的全序 —— 同一状态连 encode 两次
 //      逐字节相同，且 == 新 golden（normal-new.bin / global-new.bin /
-//      global-new.txt，md5 见下）。本测试**不**固定 QHash 种子：种子的直接
-//      证据是 ctest 里的 test_save_variable_map_hashseed（QT_HASH_SEED=42）
-//      与手工的 QT_HASH_SEED=1/42 双跑；
+//      global-new.txt，md5 见下）。CTest 分别使用随机种子和确定性种子检查 golden；
 //   2) **1808 兼容读**：旧 golden（normal-old.bin / global-old.bin / global-old.txt，
 //      容器版本 1808）现在可以读进来（写侧仍是 1809）；不认识的容器版本仍然
 //     原子判废，诊断明确给出双方版本号并要求删除；
@@ -140,10 +138,7 @@ bool orderNonDecreasing(const QList<EraBinaryData::Variable>& vars, const erasav
 
 int main(int argc, char** argv)
 {
-    // 注意：**不再** QHashSeed::setDeterministicGlobalSeed()。条目顺序由
-    // erasave::Map::finalize() 排序保证，本进程内的哈希种子爱是什么是什么；
-    // 种子无关的跨进程证据 = test_save_variable_map_hashseed（QT_HASH_SEED=42）
-    // 与手工 QT_HASH_SEED=1/42 双跑（见任务报告）。
+    // 条目顺序由 erasave::Map::finalize() 排序保证，测试允许 Qt 使用随机种子。
     QCoreApplication app(argc, argv);
     int failures = 0;
     const auto check = [&](bool ok, const char* label) {
@@ -464,25 +459,34 @@ int main(int argc, char** argv)
     }
 
     // C# IdentifierDictionary.cs:305-316,403-417 and
-    // UserDefinedVariable.cs:178-188: all builtin name conflicts are fatal.
+    // UserDefinedVariable.cs:178-188 reject conflicting declarations. An ERH
+    // warning aborts loading, while an ERB warning only reports the conflict.
     for (const bool savedata : {false, true}) for (const bool local : {false, true}) {
         EraParseTable compiler(nullptr);
         VariableStorage storage;
         compiler.setVariableStorage(&storage);
+        const QString file = local ? "collision.ERB" : "collision.ERH";
         QStringList source;
         if (local) source << "@PRIVATE_TEST";
         source << (savedata ? "#DIM SAVEDATA day, 1" : "#DIM day, 1");
-        const auto built = compiler.buildScriptAst("collision", source, "collision.ERH", !local);
-        check(compiler.loadScript("collision", built, !local), "builtin collision: script installed");
+        const auto built = compiler.buildScriptAst(file, source, file, !local);
+        check(compiler.loadScript(file, built, !local), "builtin collision: script installed");
         compiler.markLoadComplete();
-        check(compiler.script("collision")->lines.last().isError,
-              "builtin collision: private/global, savedata/plain declaration isError");
-        check(!compiler.variableTable().find("DAY"), "builtin collision: no user DAY registered");
-        bool namedError = false;
-        for (const auto& d : compiler.parseDiagnostics().all())
-            namedError |= d.severity == DiagSeverity::Error && d.message.contains("day", Qt::CaseInsensitive)
-                && d.message.contains("Emuera 的变量名");
-        check(namedError, "builtin collision: diagnostic names day and Emuera variable");
+        const auto* script = compiler.script(file);
+        check(script && !script->lines.isEmpty() && script->lines.last().kind == LineKind::Preprocessor
+                  && !script->lines.last().isError,
+              "builtin collision: declaration remains an inert preprocessor line");
+        check(compiler.variableTable().count() == 0, "builtin collision: no user DAY registered in any scope");
+        const auto effect = local ? DiagEffect::ReportOnly : DiagEffect::AbortLoad;
+        int warnings = 0;
+        for (const auto& d : compiler.parseDiagnostics().all()) {
+            if (d.file == file && d.line == source.size() && d.code == QLatin1String(DiagCode::kDeclError)
+                && d.severity == DiagSeverity::Warning && d.effect == effect
+                && d.message.contains("day", Qt::CaseInsensitive) && d.message.contains("Emuera 的变量名"))
+                ++warnings;
+        }
+        check(warnings == 1, "builtin collision: one DAY declaration warning with the file-specific effect");
+        storage.setSaveVariableTable(&compiler.variableTable());
         storage.setSystemVariable("DAY", 0, 123);
         const auto saved = storage.captureBinarySave(EraBinaryData::FileType::Normal);
         int count = 0;

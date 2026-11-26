@@ -4607,8 +4607,8 @@ NONG += RESULT
 ; ISOLATED_FIXTURE STR_TO_INT_ARG_X err:不是整数
 ;   CVTMP = ABS("x")
 ; DOC_SMOKE REF_CONST_TARGET_X error call
-; NEGATIVE REF_CONST_TARGET_X: expected error containing runtime:不能引用常量
-; ISOLATED_FIXTURE REF_CONST_TARGET_X err:runtime:不能引用常量
+; NEGATIVE REF_CONST_TARGET_X: expected error containing runtime:REF 实参需要同类型、同维数的可写非角色数组变量
+; ISOLATED_FIXTURE REF_CONST_TARGET_X err:runtime:REF 实参需要同类型、同维数的可写非角色数组变量
 ;   CVTMP_S '= "REF_CONST_TARGET_SMOKE"
 ;   CALLFORM %CVTMP_S%, VMTX_CI1
 ; DOC_SMOKE DELDATA_NEGATIVE_X error call

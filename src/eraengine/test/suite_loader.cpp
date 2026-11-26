@@ -52,7 +52,6 @@
 #include "ast_builder.h"
 #include "game_base_data.h"
 #include <QHash>
-#include <QRegularExpression>
 #include <QStringList>
 #include <QThreadPool>
 #include <algorithm>
@@ -408,12 +407,6 @@ static QList<LogicalLine> buildLinesAs(EraParseTable& table, const QString& file
             [&table](const QString& text) { return table.expressionAst(text); }));
     }
     return out;
-}
-
-static QStringList g_capturedMessages;
-
-static void captureMessage(QtMsgType, const QMessageLogContext&, const QString& msg) {
-    g_capturedMessages.append(msg);
 }
 
 static bool writeUtf8(const QString& path, const QString& text) {
@@ -2436,27 +2429,10 @@ int run_load_contracts(int argc, char* argv[]) {
               "③ 装两次诊断条数不变（旧的那一份被替换，不是并存）");
         check(manifestMatchesScriptData(loader, mTable), "③ 清单与 ScriptData 逐项一致");
 
-        // ④ 串行 loadDirectory 的日志计数：日志里的「脚本 FIX_N 个」= loadedFileCount()。
+        // ④ 串行 loadDirectory 后核对清单。Release 构建会去掉 qDebug 日志。
         loader.setParallelLoad(false);
-        g_capturedMessages.clear();
-        QtMessageHandler prevHandler = qInstallMessageHandler(captureMessage);
-        const bool dirOk = loader.loadDirectory(erbDir);
-        qInstallMessageHandler(prevHandler);
-        check(dirOk, "④ 串行重新装载整个目录");
-        QString countLog;
-        for (const QString& m : g_capturedMessages) {
-            // 必须用 QStringLiteral：QLatin1String 按字节解释，会把其中的 UTF-8 中文弄错。
-            if (m.contains(QStringLiteral("[load] ERB（串行）"))) { countLog = m; break; }
-        }
-        const QRegularExpression re(QStringLiteral("脚本 (\\d+) 个"));
-        const QRegularExpressionMatch match = re.match(countLog);
-        check(match.hasMatch(), QStringLiteral("④ 日志含「脚本 FIX_N 个」（捕获 %1 条消息）：%2")
-                  .arg(g_capturedMessages.size()).arg(countLog));
-        check(match.hasMatch() && match.captured(1).toInt() == mTable.scriptCount()
-                  && mTable.scriptCount() == 2,
-              QStringLiteral("④ 日志计数 %1 = ScriptData 条目数 %2")
-                  .arg(match.hasMatch() ? match.captured(1) : QStringLiteral("<无>"))
-                  .arg(mTable.scriptCount()));
+        check(loader.loadDirectory(erbDir), "④ 串行重新装载整个目录");
+        check(mTable.scriptCount() == 2, "④ 目录装载后仍有两个脚本");
         check(manifestMatchesScriptData(loader, mTable), "④ 目录装载后清单与 ScriptData 逐项一致");
 
         // ⑤ cancelAndWait 只释放 loader 自己的行存储，不留下第二份会归零的计数。
@@ -4237,6 +4213,8 @@ int run_new_game(int argc, char* argv[]) {
         check(makeGame(dir, QString()), "造出无 @SYSTEM_TITLE 的小游戏");
 
         EraEngine engine;
+        // 用同步模式断言 chooseTitle() 恢复后的角色状态。
+        engine.getSystemStateMachine()->setPacingEnabled(false);
         engine.setGameDirectory(dir);
         engine.runSystem();      // 从 Title_Begin 起步 -> 标准标题画面 -> 等输入
         check(engine.getVariableStorage()->charaNum() == 0,
@@ -4261,6 +4239,7 @@ int run_new_game(int argc, char* argv[]) {
               "GameBase.csv 声明 最初からいるキャラ:1");
 
         EraEngine engine;
+        engine.getSystemStateMachine()->setPacingEnabled(false);
         engine.setGameDirectory(dir);
         engine.runSystem();
         engine.chooseTitle(0);

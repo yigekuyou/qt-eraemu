@@ -143,14 +143,15 @@ eraengine_test_target(test_sql_provider)
 target_link_libraries(test_sql_provider PRIVATE Qt6::Sql)
 eraengine_test_single(test_sql_provider "SQL")
 
-# 存档变量映射：单跑 70 s 量级，且要以第二个 hash 种子再跑一遍同一二进制
+# 存档变量映射：分别使用随机和确定性的 Qt 哈希种子检查同一组 golden。
 eraengine_test_target(test_save_variable_map)
 target_compile_definitions(test_save_variable_map PRIVATE
     ERA_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test")
 eraengine_test_single(test_save_variable_map "存储")
+set_tests_properties(test_save_variable_map PROPERTIES ENVIRONMENT_MODIFICATION "QT_HASH_SEED=unset:")
 add_test(NAME test_save_variable_map_hashseed COMMAND test_save_variable_map)
 set_tests_properties(test_save_variable_map_hashseed PROPERTIES
-    LABELS "存储" ENVIRONMENT "QT_HASH_SEED=42")
+    LABELS "存储" ENVIRONMENT "QT_HASH_SEED=0")
 
 # SORTCHARA 的角色排序已整体迁到 ERB（test/example/ERB/31_SORTCHARA.ERB）：
 # 造角色 -> 设键 -> 排序 -> 读回位置，全程脚本可见，不需要 C++ 用例。

@@ -9,7 +9,7 @@ ARRAY_INDEX_OOB_X	error	call	CVTMP = VMTX_I1:99	VariableEvaluator：数组下标
 ARRAY_3D_INDEX_OOB_X	error	call	CVTMP = VMTX_I3:0:0:99	VariableEvaluator：三维数组第三维越界		err:常量下标越界	
 ARRAY_3D_DIM2_OOB_X	error	call	CVTMP = VMTX_I3:0:4:0	VariableEvaluator：三维数组第二维越界（维度长度为 4）		err:常量下标越界	
 STR_TO_INT_ARG_X	error	call	CVTMP = ABS("x")	C# AbsMethod:3073 / FunctionMethod.CheckArgumentType:287–289；emuera-zhs.xml:891 ArgIsNotInt		err:不是整数	
-REF_CONST_TARGET_X	error	call	CVTMP_S '= "REF_CONST_TARGET_SMOKE"\nCALLFORM %CVTMP_S%, VMTX_CI1	C# CalledFunction.ConvertArg / ReferenceToken.MatchType 拒绝 CONST 数组实参		err:runtime:不能引用常量	
+REF_CONST_TARGET_X	error	call	CVTMP_S '= "REF_CONST_TARGET_SMOKE"\nCALLFORM %CVTMP_S%, VMTX_CI1	C# CalledFunction.ConvertArg / ReferenceToken.MatchType 拒绝 CONST 数组实参		err:runtime:REF 实参需要同类型、同维数的可写非角色数组变量	
 DELDATA_NEGATIVE_X	error	call	DELDATA -1	data/commands/DELDATA.md：编号必须 ≥0，负数抛 CodeEE		err:无效编号	
 SAVEDATA_NEGATIVE_X	error	call	SAVEDATA -1, "注释"	data/commands/SAVEDATA.md：编号为负数抛 CodeEE		err:负值	
 SETBIT_RUNTIME_BIT_X	error	call	SETBIT FLAG:0, 60 + 4	data/commands/SETBIT.md：位序号超出 0～63 报错（非常量表达式走运行期分支）		err:超出位范围	

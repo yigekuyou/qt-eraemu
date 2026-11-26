@@ -135,10 +135,13 @@ const QSet<QString>* paramNamesOf(const QHash<QString, QSet<QString>>& paramName
 // ---- 收尾写步骤（收尾 pass 表的 1/2/3） -----------------------------------
 // 诊断收进调用方给的 sink（本次 pass 运行独占），不写入 LoadContext：
 // pass 驱动随后用 ParseDiagnostics::replaceOrigin 整体替换该 pass 的切片。
-// 全局声明定稿（常量/维数求值器 + 维数 + 全局初值 + 用户函数类型，幂等）。
+// 全局声明定稿（常量/维数求值器 + 维数 + 用户函数类型，幂等）。
 // 装载器在「先登记 #DIM/#DIMS 再构造 AST」的结算处（装载器预登记结算）就要跑它 —— 那时收尾步骤还没开始，所以
 // 它是一个独立的自由函数，由解析表的 forwarder 也在装载期调用。
 void resolveGlobalDeclarations(LoadContext& ctx);
+// Allocate declared shapes and apply global defaults. The early declarations
+// callback also needs the storage snapshot before AST construction.
+void initializeDeclaredStorage(LoadContext& ctx);
 // 步骤 1：全局声明定稿 + 全局标签索引排序（顺序不可交换）。
 void resolveGlobalDeclarationsStep(LoadContext& ctx, ParseDiagnostics& diagnostics);
 // 步骤 2：全体脚本就地定型/重绑（字符串赋值 → 类型 → 赋值 AST → 函数调用）。

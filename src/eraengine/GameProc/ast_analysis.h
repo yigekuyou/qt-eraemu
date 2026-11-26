@@ -27,16 +27,21 @@
 #include <utility>
 #include <vector>
 
+class EraParseTable;
 class VariableTable;
+class VariableConfig;
 
 namespace astanalysis {
 
-// Borrowed view of all installed scripts before legacy load finalization.
-// ASTs may still need binding. The function map contains the current winners.
+// Borrowed view of all installed scripts. Custom passes see pre-binding ASTs.
+// Built-in analysis sees the ASTs after binding and validation.
+// The function map contains the current winners.
 struct Input {
     const QHash<QString, ScriptData>& scripts;
     const VariableTable& variables;
     const QHash<QString, UserFunctionDecl>& functions;
+    const VariableConfig* variableConfig = nullptr;
+    QString directEntry = {}; // optional host entry selected before analysis
 
     // Visit script names in lexical order, then read lines in their stored order.
     void forEachScript(const std::function<void(const QString&, const ScriptData&)>& visit) const;
@@ -81,6 +86,10 @@ public:
     [[nodiscard]] Results run(const Input& input) const;
 
 private:
+    friend class ::EraParseTable;
+    // Load-only driver: custom passes, ordered diagnostic passes, then bound facts.
+    void runLoad(EraParseTable& table) const;
+
     std::vector<Pass> m_passes;
 };
 

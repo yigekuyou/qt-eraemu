@@ -24,9 +24,6 @@
 #include <QList>
 #include <QMetaType>
 #include <QSharedPointer>
-#include <array>
-#include <functional>
-#include <type_traits>
 #include <utility>
 #include "ast/logical_line.h"
 #include "ast/variable_table.h"
@@ -457,7 +454,7 @@ public:
     // 反复「装载 → 收尾」后的诊断集合等于「同样输入一次性装载」。
     void markLoadComplete();
 
-    // 配置下一次收尾使用的 AST 分析 pass。结果属于最近一次装载，重载开始时失效。
+    // 配置下一次收尾的绑定前自定义分析。结果也包含内置的绑定后分析，重载开始时失效。
     void setAstAnalysisPipeline(astanalysis::Pipeline pipeline) {
         m_astAnalysisPipeline = std::move(pipeline);
     }
@@ -664,68 +661,12 @@ public:
     void checkStaticValues();
 
 private:
-    // 收尾步骤 7（可选）：定义了但从未被调用的函数（对齐 C# ErbLoader.checkScript 的
-    // FunctionNotCalledWarning）。C# 的**默认值是 IGNORE**，且只要有 CALLFORM 系
-    // （名字运行期求值）就无法判定「没被调用」，此时全部不报 —— eraTW 两种条件都命中，
-    // 因此默认关闭、真实游戏一般不开。开启后也用同一套判据，避免误报。
-    // 实现 = runCheckNotCalledFunctions（pass 表条目，origin=Pass7）。
+    friend void astanalysis::Pipeline::runLoad(EraParseTable& table) const;
 
-    // 收尾 pass 表条目（定义见 .cpp 的 EraParseTable::makeLoadPasses）。
-    // 表的顺序就是执行顺序；日志文案也来自这里，新增步骤只改表。
-    // 门控是**数据**（Gate），不是「读某个 bool 的 if」：markLoadComplete 里
-    // 只有一处按 Gate 求值，增删开关不必再改驱动逻辑。
-    // origin 也是**数据**：切片身份 = pass 编号（1..7），驱动把每一步的产出
-    // 整体替换到自己的 origin 切片里 —— 门控关闭时替换为空，旧切片不残留。
-    enum class LoadPassGate : quint8 { Always, NotCalledWarning };
-
-    // 一步收尾的**唯一**可调用形态：不可默认构造（= 不可为空）。
-    // 1/2/3 号步骤装 `&loadpass::xxx`（签名已匹配：可写 LoadContext + sink），
-    // 4/5/6/7 号步骤装只捕获 this 的 lambda（转调私有 run*，只写 sink）。
-    // 旧实现是「自由函数指针 + 成员函数指针」两个字段 + 一句「恰有一个非空」
-    // 的注释 + 驱动里一处 if 分派；现在这三种「形态组合」（都空 / 都非空 /
-    // 谁是哪一个）在类型上**不存在**，驱动只有一种调用写法。
-    // 捕获物只有一个指针（或本身就是函数指针），落在 std::function 的 SBO
-    // 缓冲里，建表与调用都不分配堆内存。
-    class PassAction {
-    public:
-        template <typename F>
-        PassAction(F&& f) : m_fn(std::forward<F>(f)) {
-            // 连「装一个 nullptr」这个唯一的空入口也堵上（std::function 有
-            // nullptr_t 构造 -> 空函数）。表项只能装真正可调用的东西。
-            static_assert(!std::is_same_v<std::decay_t<F>, std::nullptr_t>,
-                          "收尾 pass 的可调用体不可为空");
-        }
-        void operator()(loadpass::LoadContext& ctx, ParseDiagnostics& sink) const {
-            m_fn(ctx, sink);
-        }
-    private:
-        // 第二个参数是**本次运行的独立 sink**（不放进 LoadContext：视图会被
-        // installPrivateScopes 之类逃逸的 lambda 按值捕获，窄生命周期引用会悬空）。
-        std::function<void(loadpass::LoadContext&, ParseDiagnostics&)> m_fn;
-    };
-
-    struct LoadPass {
-        const char* label;                        // 日志步骤名（含 "N/6" 编号）
-        PassAction run;                           // 本步唯一的可调用体（不可为空）
-        DiagOrigin origin;                        // 该步的诊断切片身份
-        LoadPassGate gate;                        // 受哪个开关门控（数据）
-        LoadPhase phaseAfter;                     // 本步完成后允许进入的阶段（数据）
-    };
-    // 表是**实例成员**（不是 static）：4/5/6/7 的可调用体要绑 this。
-    // 构造函数里一次性建好（makeLoadPasses），此后只读，运行期不改表。
-    std::array<LoadPass, 7> m_loadPasses;
-    // 建表：1/2/3 直接存自由函数指针；4/5/6/7 存只捕获 self 的 lambda。
-    static std::array<LoadPass, 7> makeLoadPasses(EraParseTable& self);
-    [[nodiscard]] bool isGateOpen(LoadPassGate gate) const;
     // 只读步骤的统一守卫：阶段不符 -> qWarning + false（调用方 no-op）；
     // 阶段符合 -> true。不记录运行次数：每个 pass 的诊断按 origin 切片替换，
     // 重跑幂等由 ParseDiagnostics 的数据结构保证，不靠调用方纪律。
     [[nodiscard]] bool readOnlyPassAllowed(const char* entryName) const;
-    // pass 表的 4/5/6/7 成员实现（只写 sink；origin 由驱动统一盖）。
-    void runResolveStaticTargets(ParseDiagnostics& sink) const;
-    void runCheckStructures(ParseDiagnostics& sink) const;
-    void runCheckStaticValues(ParseDiagnostics& sink) const;
-    void runCheckNotCalledFunctions(ParseDiagnostics& sink) const;
     // 只读收尾步骤（4/5/6 号 pass）的视图构造：只做指针打包，不读取内容。
     // 三个步骤的实现是 parse_checks.cpp 里的自由函数，public 方法只做转发。
     [[nodiscard]] parsecheck::ParseIrView makeIrView() const;

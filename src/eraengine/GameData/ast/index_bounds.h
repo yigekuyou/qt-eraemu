@@ -99,6 +99,16 @@ struct Policy {
 // 下标下界恒为 0。size <= 0 = 尺寸未知 -> 不判上界。
 [[nodiscard]] bool isOutOfRange(qint64 value, int size) noexcept;
 
+struct IntInterval {
+    qint64 min;
+    qint64 max;
+    friend bool operator==(const IntInterval&, const IntInterval&) = default;
+};
+
+enum class IntervalBounds : quint8 { Unknown, InBounds, MayBeOutOfBounds, OutOfBounds };
+// A negative index is invalid even when the upper bound is unavailable.
+[[nodiscard]] IntervalBounds classifyInterval(IntInterval value, int size) noexcept;
+
 // 3/6 能看见该位置的纯字面量上界（lengths > 0）；6/6 据此让位，不重复报。
 [[nodiscard]] bool pass3CoversLiteralBounds(int length) noexcept;
 

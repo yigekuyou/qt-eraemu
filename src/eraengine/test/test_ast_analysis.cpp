@@ -17,8 +17,12 @@
  */
 #include "ast_analysis.h"
 #include "era_parse_table.h"
+#include "execution_engine.h"
+#include "program_analysis.h"
+#include "variable_storage.h"
 
 #include <QtTest>
+#include <algorithm>
 
 namespace {
 
@@ -53,6 +57,42 @@ void collectLoadFacts(const astanalysis::Input& input, astanalysis::Results& res
     results.set(std::move(facts));
 }
 
+bool loadFixture(EraParseTable& table, const QString& script, const QStringList& source,
+                 bool header = false) {
+    return table.loadScript(script, table.buildScriptAst(script, source, QString(), header), header);
+}
+
+astanalysis::LineId findLine(const EraParseTable& table, const QString& script, QStringView source) {
+    if (const auto* data = table.script(script)) {
+        for (int i = 0; i < data->lines.size(); ++i) {
+            if (data->lines.at(i).raw.trimmed() == source) return {script, i};
+        }
+    }
+    return {script, -1};
+}
+
+template<class Fact>
+const Fact* findLineFact(const QList<Fact>& facts, const astanalysis::LineId& line, QStringView variable) {
+    const auto it = std::find_if(facts.cbegin(), facts.cend(), [&](const Fact& fact) {
+        return fact.line == line && fact.variable == variable;
+    });
+    return it == facts.cend() ? nullptr : &*it;
+}
+
+const astanalysis::VariableFacts* findVariable(const astanalysis::ProgramFacts& facts, QStringView name) {
+    const auto it = std::find_if(facts.variables.cbegin(), facts.variables.cend(), [&](const auto& var) {
+        return var.name == name;
+    });
+    return it == facts.variables.cend() ? nullptr : &*it;
+}
+
+int functionIndex(const astanalysis::ProgramFacts& facts, const astanalysis::LineId& label) {
+    const auto it = std::find_if(facts.functions.cbegin(), facts.functions.cend(), [&](const auto& fn) {
+        return fn.label == label;
+    });
+    return it == facts.functions.cend() ? -1 : int(it - facts.functions.cbegin());
+}
+
 }  // namespace
 
 class TestAstAnalysis : public QObject {
@@ -62,6 +102,14 @@ private slots:
     void standalonePipeline();
     void loadHookAndResultLifetime();
     void constExpressionWalk();
+    void staticJumpAndLiteralBranches();
+    void callGraph();
+    void dynamicCallGraph();
+    void privateDefaultsAndDeadStores();
+    void exclusiveForBounds();
+    void stringVariableUses();
+    void globalDefaultsInStorage();
+    void directEntryAndConfiguredBounds();
 };
 
 void TestAstAnalysis::standalonePipeline() {
@@ -140,6 +188,331 @@ void TestAstAnalysis::constExpressionWalk() {
     });
     QCOMPARE(nodes, (QList<NodeKind>{NodeKind::StrForm, NodeKind::Variable, NodeKind::Variable, NodeKind::Variable}));
     QCOMPARE(names, (QStringList{QStringLiteral("ARRAY"), QStringLiteral("INDEX"), QStringLiteral("WIDTH")}));
+}
+
+void TestAstAnalysis::staticJumpAndLiteralBranches() {
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("FLOW.ERB");
+    QVERIFY(loadFixture(table, script, {
+        "@SYSTEM_TITLE",
+        "GOTO RUN",
+        "PRINTL skipped by GOTO",
+        "$RUN",
+        "IF 0",
+        "PRINTL skipped by IF",
+        "ELSEIF 1",
+        "PRINTL kept by ELSEIF",
+        "ELSE",
+        "PRINTL skipped by ELSE",
+        "ENDIF",
+        "SELECTCASE 2",
+        "CASE 1",
+        "PRINTL skipped by CASE",
+        "CASE 2",
+        "PRINTL kept by CASE",
+        "CASEELSE",
+        "PRINTL skipped by CASEELSE",
+        "ENDSELECT",
+        "RETURN",
+        "PRINTL skipped by RETURN",
+    }));
+    QVERIFY(!table.astAnalysisResults().find<astanalysis::ProgramFacts>());
+    table.markLoadComplete();
+    QVERIFY(table.isFinalized());
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+
+    const auto jump = findLine(table, script, u"GOTO RUN");
+    const auto target = findLine(table, script, u"$RUN");
+    QVERIFY(jump.line >= 0 && target.line >= 0);
+    QCOMPARE(table.script(script)->lines.at(jump.line).staticGotoLine, target.line);
+    for (const QStringView source : {u"PRINTL skipped by GOTO", u"PRINTL skipped by IF",
+                                    u"PRINTL skipped by ELSE", u"PRINTL skipped by CASE",
+                                    u"PRINTL skipped by CASEELSE", u"PRINTL skipped by RETURN"}) {
+        const auto line = findLine(table, script, source);
+        QVERIFY2(line.line >= 0 && facts->unreachable.contains(line), qPrintable(source.toString()));
+    }
+    for (const QStringView source : {u"PRINTL kept by ELSEIF", u"PRINTL kept by CASE", u"RETURN"}) {
+        const auto line = findLine(table, script, source);
+        QVERIFY2(line.line >= 0 && !facts->unreachable.contains(line), qPrintable(source.toString()));
+    }
+
+    const int title = functionIndex(*facts, findLine(table, script, u"@SYSTEM_TITLE"));
+    QVERIFY(title >= 0);
+    const auto& fn = facts->functions.at(title);
+    QVERIFY(fn.reachableInstructions > 0);
+    QVERIFY(fn.reachableInstructions < fn.instructionCount);
+}
+
+void TestAstAnalysis::callGraph() {
+    EraParseTable table(nullptr);
+    const QString main = QStringLiteral("MAIN.ERB");
+    const QString sub = QStringLiteral("SUBS.ERB");
+    QVERIFY(loadFixture(table, main, {
+        "@SYSTEM_TITLE", "CALL CYCLE_A", "CALL DUPLICATE",
+        "I = 0", "IF I > 1", "CALL UNUSED_FN", "ENDIF", "RETURN",
+        "@EVENTFIRST", "RETURN",
+    }));
+    QVERIFY(loadFixture(table, sub, {
+        "@CYCLE_A", "CALL CYCLE_B", "RETURN",
+        "@CYCLE_B", "CALL CYCLE_A", "RETURN",
+        "@DUPLICATE", "RETURN 1",
+        "@DUPLICATE", "RETURN 2",
+        "@UNUSED_FN", "RETURN",
+        "@EVENTFIRST", "RETURN",
+    }));
+    table.markLoadComplete();
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+
+    const int title = functionIndex(*facts, findLine(table, main, u"@SYSTEM_TITLE"));
+    const int cycleA = functionIndex(*facts, findLine(table, sub, u"@CYCLE_A"));
+    const int cycleB = functionIndex(*facts, findLine(table, sub, u"@CYCLE_B"));
+    const int unused = functionIndex(*facts, findLine(table, sub, u"@UNUSED_FN"));
+    QVERIFY(title >= 0 && cycleA >= 0 && cycleB >= 0 && unused >= 0);
+
+    const auto& root = facts->functions.at(title);
+    QVERIFY(root.entry);
+    QCOMPARE(root.entryDepth, 0);
+    QVERIFY(!root.recursive && !root.dynamicCall);
+    QVERIFY(root.callees.contains(cycleA));
+    QVERIFY(!root.callees.contains(unused));
+    QCOMPARE(facts->functions.at(unused).entryDepth, -1);
+    QCOMPARE(facts->functions.at(cycleA).entryDepth, 1);
+    QCOMPARE(facts->functions.at(cycleB).entryDepth, 2);
+    QVERIFY(facts->functions.at(cycleA).callees.contains(cycleB));
+    QVERIFY(facts->functions.at(cycleB).callees.contains(cycleA));
+    for (const int member : {cycleA, cycleB}) {
+        QVERIFY(facts->functions.at(member).recursive);
+        QVERIFY(!facts->functions.at(member).callDepth.has_value());
+    }
+
+    // Both definitions have facts. The static CALL binds to the first label.
+    const int first = functionIndex(*facts, findLine(table, sub, u"@DUPLICATE"));
+    const int secondBody = findLine(table, sub, u"RETURN 2").line;
+    QVERIFY(secondBody > 0);
+    const int second = functionIndex(*facts, {sub, secondBody - 1});
+    QVERIFY(first >= 0 && second >= 0 && first != second);
+    QCOMPARE(facts->functions.at(first).name, QStringLiteral("DUPLICATE"));
+    QCOMPARE(facts->functions.at(second).name, QStringLiteral("DUPLICATE"));
+    QVERIFY(root.callees.contains(first));
+    QVERIFY(!root.callees.contains(second));
+    QCOMPARE(facts->functions.at(first).entryDepth, 1);
+    QCOMPARE(facts->functions.at(second).entryDepth, -1);
+
+    for (const auto& script : {main, sub}) {
+        const int event = functionIndex(*facts, findLine(table, script, u"@EVENTFIRST"));
+        QVERIFY(event >= 0);
+        QVERIFY(facts->functions.at(event).entry);
+        QCOMPARE(facts->functions.at(event).entryDepth, 0);
+    }
+}
+
+void TestAstAnalysis::dynamicCallGraph() {
+    EraParseTable table(nullptr);
+    const QString header = QStringLiteral("NAMES.ERH");
+    const QString script = QStringLiteral("DYNAMIC.ERB");
+    QVERIFY(loadFixture(table, header, {"#DIMS TARGET_NAME"}, true));
+    QVERIFY(loadFixture(table, script, {
+        "@SYSTEM_TITLE", "CALLFORM %TARGET_NAME%", "RETURN",
+        "@POSSIBLE_CALLEE", "RETURN",
+    }));
+    table.markLoadComplete();
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+
+    const int title = functionIndex(*facts, findLine(table, script, u"@SYSTEM_TITLE"));
+    const int callee = functionIndex(*facts, findLine(table, script, u"@POSSIBLE_CALLEE"));
+    QVERIFY(title >= 0 && callee >= 0);
+    QVERIFY(facts->functions.at(title).dynamicCall);
+    QVERIFY(facts->callableTargets.contains(callee));
+    QCOMPARE(facts->functions.at(callee).entryDepth, 1);
+}
+
+void TestAstAnalysis::privateDefaultsAndDeadStores() {
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("LOCALS.ERB");
+    QVERIFY(loadFixture(table, script, {
+        "@SYSTEM_TITLE", "CALL WORK", "RETURN",
+        "@WORK",
+        "#DIM DYNAMIC ZERO_LOCAL",
+        "#DIM DYNAMIC SEEDED_LOCAL = 7",
+        "#DIM FIXED_LOCAL",
+        "PRINTV ZERO_LOCAL",
+        "PRINTV SEEDED_LOCAL",
+        "ZERO_LOCAL = 1",
+        "ZERO_LOCAL = 2",
+        "FIXED_LOCAL = 3",
+        "FIXED_LOCAL = 4",
+        "PRINTV ZERO_LOCAL + FIXED_LOCAL",
+        "RETURN",
+    }));
+    table.markLoadComplete();
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+
+    const auto* zero = findVariable(*facts, u"ZERO_LOCAL");
+    const auto* seeded = findVariable(*facts, u"SEEDED_LOCAL");
+    const auto* fixed = findVariable(*facts, u"FIXED_LOCAL");
+    QVERIFY(zero && seeded && fixed);
+    QVERIFY(!zero->scope.isEmpty());
+    QCOMPARE(zero->scope, seeded->scope);
+    QVERIFY(zero->pureLocal && seeded->pureLocal);
+    QVERIFY(!fixed->pureLocal);
+    QCOMPARE(zero->declaredType, OperandType::Int);
+    QCOMPARE(zero->writtenTypes, QList<OperandType>{OperandType::Int});
+    QCOMPARE(zero->defaultValue, QVariant::fromValue(qint64(0)));
+    QCOMPARE(seeded->defaultValue, QVariant::fromValue(qint64(7)));
+    QVERIFY(zero->values.has_value());
+    QCOMPARE(zero->values->min, qint64(0));
+    QCOMPARE(zero->values->max, qint64(2));
+
+    const auto* beforeZero = findLineFact(facts->values, findLine(table, script, u"PRINTV ZERO_LOCAL"), u"ZERO_LOCAL");
+    const auto* beforeSeeded = findLineFact(facts->values, findLine(table, script, u"PRINTV SEEDED_LOCAL"), u"SEEDED_LOCAL");
+    QVERIFY(beforeZero && beforeSeeded);
+    QCOMPARE(beforeZero->value.min, qint64(0));
+    QCOMPARE(beforeZero->value.max, qint64(0));
+    QCOMPARE(beforeSeeded->value.min, qint64(7));
+    QCOMPARE(beforeSeeded->value.max, qint64(7));
+
+    const auto overwritten = findLine(table, script, u"ZERO_LOCAL = 1");
+    const auto consumed = findLine(table, script, u"ZERO_LOCAL = 2");
+    const auto persistent = findLine(table, script, u"FIXED_LOCAL = 3");
+    QVERIFY(overwritten.line >= 0 && consumed.line >= 0 && persistent.line >= 0);
+    QVERIFY(findLineFact(facts->deadStores, overwritten, u"ZERO_LOCAL"));
+    QVERIFY(!findLineFact(facts->deadStores, consumed, u"ZERO_LOCAL"));
+    QVERIFY(!findLineFact(facts->deadStores, persistent, u"FIXED_LOCAL"));
+}
+
+void TestAstAnalysis::exclusiveForBounds() {
+    EraParseTable table(nullptr);
+    const QString header = QStringLiteral("ARRAYS.ERH");
+    const QString script = QStringLiteral("INDEX.ERB");
+    QVERIFY(loadFixture(table, header, {"#DIM CELLS, 4"}, true));
+    QVERIFY(loadFixture(table, script, {
+        "@SYSTEM_TITLE",
+        "N = 2 + 2",
+        "FOR I, 0, N",
+        "PRINTV CELLS:I",
+        "PRINTV CELLS:(I + 1)",
+        "NEXT",
+        "PRINTV CELLS:(I)",
+        "FOR I, 0, N",
+        "I += 10",
+        "PRINTV CELLS:(I + 2)",
+        "NEXT",
+        "RETURN",
+    }));
+    table.markLoadComplete();
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+
+    const auto indexAt = [&](QStringView source) {
+        return findLineFact(facts->indices, findLine(table, script, source), u"CELLS");
+    };
+    const auto* inside = indexAt(u"PRINTV CELLS:I");
+    const auto* shifted = indexAt(u"PRINTV CELLS:(I + 1)");
+    const auto* after = indexAt(u"PRINTV CELLS:(I)");
+    QVERIFY(inside && shifted && after);
+    using Bounds = indexbounds::IntervalBounds;
+    QCOMPARE(inside->index, 0);
+    QCOMPARE(inside->size, 4);
+    QCOMPARE(inside->bounds, Bounds::InBounds);
+    QCOMPARE(inside->value.min, qint64(0));
+    QCOMPARE(inside->value.max, qint64(3));
+    QCOMPARE(shifted->bounds, Bounds::MayBeOutOfBounds);
+    QCOMPARE(shifted->value.min, qint64(1));
+    QCOMPARE(shifted->value.max, qint64(4));
+    QCOMPARE(after->bounds, Bounds::OutOfBounds);
+    QCOMPARE(after->value.min, qint64(4));
+    QCOMPARE(after->value.max, qint64(4));
+    QVERIFY(!indexAt(u"PRINTV CELLS:(I + 2)")); // the body can change the counter
+}
+
+void TestAstAnalysis::stringVariableUses() {
+    VariableStorage storage;
+    ExecutionEngine engine(&storage, nullptr); // installs GETVAR in the expression registry
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("STRINGS.ERB");
+    QVERIFY(loadFixture(table, script, {
+        "@FORMAT_TEXT",
+        "#DIMS MESSAGE_TEXT",
+        "#DIM NAMED_LOCAL",
+        "PRINTFORML text: %MESSAGE_TEXT% {NAMED_LOCAL}",
+        "PRINTV GETVAR(\"NAMED_LOCAL:0\")",
+        "RETURN",
+    }));
+    table.markLoadComplete();
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+    const auto form = findLine(table, script, u"PRINTFORML text: %MESSAGE_TEXT% {NAMED_LOCAL}");
+    const auto lookup = findLine(table, script, u"PRINTV GETVAR(\"NAMED_LOCAL:0\")");
+    QVERIFY(findLineFact(facts->stringVariables, form, u"MESSAGE_TEXT"));
+    QVERIFY(findLineFact(facts->stringVariables, form, u"NAMED_LOCAL"));
+    QVERIFY(findLineFact(facts->stringVariables, lookup, u"NAMED_LOCAL"));
+}
+
+void TestAstAnalysis::globalDefaultsInStorage() {
+    VariableStorage storage;
+    EraParseTable table(nullptr);
+    table.setVariableStorage(&storage);
+    const QString header = QStringLiteral("GLOBALS.ERH");
+    const QString script = QStringLiteral("GLOBALS.ERB");
+    QVERIFY(loadFixture(table, header, {
+        "#DIM IMPLICIT_COUNT",
+        "#DIM EXPLICIT_COUNT = 17",
+        "#DIMS EXPLICIT_TEXT = \"ready\"",
+    }, true));
+    QVERIFY(loadFixture(table, script, {
+        "@SYSTEM_TITLE", "IMPLICIT_COUNT = 1", "EXPLICIT_COUNT = 2",
+        "EXPLICIT_TEXT '= \"later\"", "RETURN",
+    }));
+    table.markLoadComplete();
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+
+    const auto* implicit = findVariable(*facts, u"IMPLICIT_COUNT");
+    const auto* explicitCount = findVariable(*facts, u"EXPLICIT_COUNT");
+    const auto* text = findVariable(*facts, u"EXPLICIT_TEXT");
+    QVERIFY(implicit && explicitCount && text);
+    QVERIFY(implicit->scope.isEmpty() && explicitCount->scope.isEmpty() && text->scope.isEmpty());
+    QCOMPARE(implicit->defaultValue, QVariant::fromValue(qint64(0)));
+    QVERIFY(implicit->integerWrite && implicit->writtenValues.has_value());
+    QCOMPARE(implicit->writtenValues->min, qint64(1));
+    QCOMPARE(implicit->writtenValues->max, qint64(1));
+    QCOMPARE(explicitCount->defaultValue, QVariant::fromValue(qint64(17)));
+    QCOMPARE(text->defaultValue, QVariant(QStringLiteral("ready")));
+    QCOMPARE(storage.getGlobalInt1DRaw(QStringLiteral("IMPLICIT_COUNT"), 0), qint64(0));
+    QCOMPARE(storage.getGlobalInt1DRaw(QStringLiteral("EXPLICIT_COUNT"), 0), qint64(17));
+    QCOMPARE(storage.getGlobalStr1DRaw(QStringLiteral("EXPLICIT_TEXT"), 0), QStringLiteral("ready"));
+}
+
+void TestAstAnalysis::directEntryAndConfiguredBounds() {
+    VariableStorage storage;
+    QVERIFY(storage.loadVariableSizesFromText(QStringLiteral("FLAG,4"), QStringLiteral("bounds fixture")));
+    EraParseTable table(nullptr);
+    table.setVariableStorage(&storage);
+    const QString script = QStringLiteral("ENTRY.ERB");
+    QVERIFY(loadFixture(table, script, {
+        "@EXPLICIT_ENTRY", "#DIM DYNAMIC SEEDED = 7", "PRINTV SEEDED",
+        "FOR I, 0, 4", "PRINTV FLAG:I", "NEXT", "CALL HELPER", "RETURN",
+        "@HELPER", "RETURN",
+    }));
+    table.setEntryPoint(QStringLiteral("EXPLICIT_ENTRY"));
+    table.markLoadComplete();
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+    const int entry = functionIndex(*facts, findLine(table, script, u"@EXPLICIT_ENTRY"));
+    const int helper = functionIndex(*facts, findLine(table, script, u"@HELPER"));
+    QVERIFY(entry >= 0 && helper >= 0);
+    QCOMPARE(facts->functions.at(entry).entryDepth, 0);
+    QCOMPARE(facts->functions.at(helper).entryDepth, 1);
+    QCOMPARE(facts->functions.at(helper).callDepth, std::optional<int>(0));
+    QVERIFY(!findLineFact(facts->values, findLine(table, script, u"PRINTV SEEDED"), u"SEEDED"));
+    const auto* index = findLineFact(facts->indices, findLine(table, script, u"PRINTV FLAG:I"), u"FLAG");
+    QVERIFY(index);
+    QCOMPARE(index->bounds, indexbounds::IntervalBounds::InBounds);
+    QCOMPARE(index->size, 4);
 }
 
 QTEST_APPLESS_MAIN(TestAstAnalysis)

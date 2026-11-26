@@ -441,7 +441,7 @@ void installDeclaredMultiDimArrays(LoadContext& ctx) {
                       << (ctx.storage->multiDimAllocatedBytes() / 1024) << "KiB";
 }
 
-void applyGlobalVariableDefaults(LoadContext& ctx) {
+void writeGlobalVariableDefaults(LoadContext& ctx) {
     if (!ctx.storage) return;
     for (const VariableDecl& d : ctx.variables.declarationsRef()) {
         if (d.scope != VarScope::Global || !d.isPrivate || d.isConst || d.isReference || d.isCharaData)
@@ -797,15 +797,18 @@ void resolveGlobalDeclarations(LoadContext& ctx) {
         });
     }
 
-    // ---- 维数/默认值/函数类型（全局：需要全部声明/常量就绪） ----
+    // ---- 维数/函数类型（全局：需要全部声明/常量就绪） ----
     ctx.variables.resolveDimensions();
-    installDeclaredMultiDimArrays(ctx);
-    applyGlobalVariableDefaults(ctx);
     resolveUserFunctionTypes(ctx);
     ctx.declarationsResolved = true;   // 声明定稿：installPrivateScopes 的前置条件
 }
 
 
+
+void initializeDeclaredStorage(LoadContext& ctx) {
+    installDeclaredMultiDimArrays(ctx);
+    writeGlobalVariableDefaults(ctx);
+}
 
 namespace {
 // 这些指令的**第一个操作数**是「目标名」（@函数名 / $标签名），不是表达式：

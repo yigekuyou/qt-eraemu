@@ -17,9 +17,187 @@
  */
 #include "ast_analysis.h"
 
+#include "ast/expression_ast.h"
+#include "era_parse_table.h"
+#include "load_passes.h"
+#include "parse_checks.h"
+#include "program_analysis.h"
+#include "variable_storage.h"
+
+#include <QCoreApplication>
+#include <QDebug>
+#include <QElapsedTimer>
 #include <algorithm>
 
 namespace astanalysis {
+namespace {
+
+// ---------------------------------------------------------------------------
+// 收尾步骤 7（可选）：定义了但从未被调用的函数（对齐 C# 的 FunctionNotCalledWarning）
+//
+// C# 的做法（ErbLoader.checkScript 后半段）：
+//   * 「根」= 事件/系统标签（@EVENT…/@SYSTEM_…，Depth=0）+ 带 #FUNCTION(S) 的标签；
+//   * setJumpTo 每解析出一个 CALL/JUMP 的**静态**目标，就把该标签的 Depth 记为
+//     根深度 +1，于是从根出发做广度遍历就能得到「可达 = 被调用」的集合；
+//   * 只要出现过 CALLFORM 系（名字运行期求值）或 TRYCALLLIST/TRYJUMPLIST，
+//     就**整体放弃**这个判定（useCallForm）——名字在运行期才知道，静态没有依据；
+//   * 剩下 Depth 仍为 -1 的标签就是「定义了但没被调用」。
+//
+// 本实现同判据（含 useCallForm 的整体放弃）。默认**关闭**：C#
+// `関数が呼び出されなかった警告の扱い` 的默认值就是 IGNORE，eraTW 也显式写了 IGNORE，
+// 而且它用了大量 CALLFORM —— 两条都命中，开着也不会有什么输出。
+// ---------------------------------------------------------------------------
+void checkNotCalledFunctions(const parsecheck::ParseIrView& view, ParseDiagnostics& sink) {
+    const auto& scripts = *view.scripts;
+    const auto& functions = *view.functions;
+
+    // 1) 收集全部函数标签（含同名重复声明）与「是否是根」
+    struct LabelInfo { QList<const LogicalLine*> declLines; bool root = false; bool called = false; };
+    QHash<QString, LabelInfo> labels;
+    QList<QString> order;
+    for (auto script = scripts.constBegin(); script != scripts.constEnd(); ++script) {
+        for (const LogicalLine& line : script.value().lines) {
+            if (line.kind != LineKind::FunctionLabel) continue;
+            const QString key = line.labelName.toUpper();
+            auto it = labels.find(key);
+            if (it == labels.end()) {
+                it = labels.insert(key, LabelInfo{});
+                order.append(key);
+            }
+            it->declLines.append(&line);
+            if (const auto decl = functions.constFind(key); decl != functions.constEnd()) {
+                if (decl->isEvent || decl->isSystem || decl->isMethod) it->root = true;
+            }
+        }
+    }
+
+    // 2) useCallForm：CALLFORM 系 / TRYCALLLIST 系一旦出现，名字就是运行期求值的，
+    //    静态无从判定「没被调用」—— 整体放弃（与 C# 一致）。
+    for (auto script = scripts.constBegin(); script != scripts.constEnd(); ++script) {
+        for (const LogicalLine& line : script.value().lines) {
+            switch (line.runnerInstruction) {
+            case RunnerInstruction::StringCall:
+            case RunnerInstruction::CALLFORM:
+            case RunnerInstruction::CALLFORMF:
+            case RunnerInstruction::JUMPFORM:
+            case RunnerInstruction::GOTOFORM:
+            case RunnerInstruction::TRYCALLLIST:
+            case RunnerInstruction::TRYJUMPLIST:
+            case RunnerInstruction::GOTOLIST:
+                return;
+            default:
+                break;
+            }
+        }
+    }
+
+    // 3) 调用图：函数体 -> 静态目标（statement 的 CALL/JUMP 与表达式里的用户函数）
+    QHash<QString, QSet<QString>> edges;
+    for (auto script = scripts.constBegin(); script != scripts.constEnd(); ++script) {
+        QString current;
+        for (const LogicalLine& line : script.value().lines) {
+            if (line.kind == LineKind::FunctionLabel) {
+                current = line.labelName.toUpper();
+                continue;
+            }
+            if (current.isEmpty()) continue;
+            const auto mark = [&](const QString& target) {
+                if (target.isEmpty()) return;
+                edges[current].insert(target.toUpper());
+            };
+            switch (line.runnerInstruction) {
+            case RunnerInstruction::CALL:
+            case RunnerInstruction::CALLF:
+            case RunnerInstruction::JUMP:
+                if (!line.arguments.isEmpty()) {
+                    QString name = line.arguments.first().raw.trimmed();
+                    if (name.startsWith(QLatin1Char('@'))) name.remove(0, 1);
+                    if (!name.contains(QLatin1Char('%')) && !name.contains(QLatin1Char('{'))
+                        && !name.contains(QLatin1String("[[")))
+                        mark(name);
+                }
+                break;
+            default:
+                break;
+            }
+            // 表达式里的用户函数调用（`X = USERFUNC(…)`）同样算「被调用」
+            const auto scanAst = [&](const QSharedPointer<ExpressionNode>& ast) {
+                if (!ast) return;
+                walkExpression(std::as_const(*ast), [&](const ExpressionNode& node) {
+                    if (node.kind() != NodeKind::Function) return;
+                    const auto& fn = static_cast<const FunctionNode&>(node);
+                    if (fn.isUserFunction()) mark(fn.name());
+                });
+            };
+            for (const Operand& op : line.arguments) scanAst(op.ast);
+            scanAst(line.condition);
+            for (const auto& ast : line.assignmentAsts) scanAst(ast);
+        }
+    }
+
+    // 4) 从根出发做广度遍历
+    QList<QString> queue;
+    for (auto it = labels.constBegin(); it != labels.constEnd(); ++it) {
+        if (it->root) queue.append(it.key());
+    }
+    for (int i = 0; i < queue.size(); ++i) {
+        const QString key = queue.at(i);
+        auto lit = labels.find(key);
+        if (lit != labels.end()) {
+            if (lit->called) continue;
+            lit->called = true;
+        }
+        for (const QString& next : edges.value(key)) {
+            const auto nit = labels.constFind(next);
+            if (nit == labels.constEnd() || nit->called) continue;
+            queue.append(next);
+        }
+    }
+
+    // 5) 报「定义了但没被调用」
+    for (const QString& key : order) {
+        const LabelInfo& info = labels.value(key);
+        if (info.called || info.root) continue;
+        for (const LogicalLine* line : info.declLines) {
+            sink.add(DiagSeverity::Warning, DiagCode::kNotCalled,
+                line->position.filename, line->position.lineNumber, line->position.column, 0,
+                QCoreApplication::translate("ParseDiagnostics",
+                    "函数 @%1 已定义但从未被调用").arg(line->labelName));
+        }
+    }
+}
+
+using Phase = EraParseTable::LoadPhase;
+
+// Each action receives only the view it needs. The sink belongs to this run
+// and stays out of the views captured by long-lived loadpass providers.
+template<class View>
+struct DiagnosticPass {
+    const char* label;
+    std::reference_wrapper<void(View&, ParseDiagnostics&)> run;
+    DiagOrigin origin;
+    Phase phaseAfter = Phase::Bound;
+    bool requiresNotCalledWarning = false;
+};
+
+constexpr DiagnosticPass<loadpass::LoadContext> bindingPasses[] = {
+    {"1/6 全局声明定稿(resolveGlobalDeclarations)", loadpass::resolveGlobalDeclarationsStep,
+     DiagOrigin::Pass1, Phase::Loading},
+    {"2/6 就地定型(finalizeBindings)", loadpass::finalizeBindings,
+     DiagOrigin::Pass2, Phase::Loading},
+    {"3/6 参数校验(finalizeValidation)", loadpass::finalizeValidation,
+     DiagOrigin::Pass3, Phase::Bound},
+};
+
+constexpr DiagnosticPass<const parsecheck::ParseIrView> boundChecks[] = {
+    {"4/6 跳转目标解析(resolveStaticTargets)", parsecheck::resolveStaticTargets, DiagOrigin::Pass4},
+    {"5/6 结构配对检查(checkStructures)", parsecheck::checkStructures, DiagOrigin::Pass5},
+    {"6/6 静态值检查(checkStaticValues)", parsecheck::checkStaticValues, DiagOrigin::Pass6},
+    {"7(可选) 未被调用函数检查(checkNotCalledFunctions)", checkNotCalledFunctions,
+     DiagOrigin::Pass7, Phase::Bound, true},
+};
+
+}  // namespace
 
 void Input::forEachScript(const std::function<void(const QString&, const ScriptData&)>& visit) const {
     auto names = scripts.keys();
@@ -33,6 +211,41 @@ Results Pipeline::run(const Input& input) const {
     Results results;
     for (const auto& pass : m_passes) pass(input, results);
     return results;
+}
+
+void Pipeline::runLoad(EraParseTable& table) const {
+    const Input input{table.m_scripts, table.m_variables, table.m_functions,
+                      table.m_variableStorage ? &table.m_variableStorage->variableConfig() : nullptr,
+                      table.m_entryPoint};
+    auto& results = table.m_astAnalysisResults;
+    table.traceHtmlStringArguments();
+    results = run(input);
+
+    const auto runPasses = [&](const auto& passes, auto makeView) {
+        for (const auto& pass : passes) {
+            ParseDiagnostics sink;
+            if (!pass.requiresNotCalledWarning || table.m_functionNotCalledWarning) {
+                QElapsedTimer timer;
+                timer.start();
+                qInfo().noquote() << "[parse] 收尾步骤" << pass.label << "开始";
+                auto view = makeView();
+                pass.run(view, sink);
+                table.m_phase = pass.phaseAfter;
+                qInfo().noquote() << "[parse] 收尾步骤" << pass.label << "完成:"
+                                  << timer.elapsed() << "ms";
+            } else {
+                qInfo().noquote() << "[parse] 收尾步骤" << pass.label << "被门控跳过（切片置空）";
+            }
+            // Replace even when gated off, to clear diagnostics from a previous load.
+            table.m_diagnostics.replaceOrigin(pass.origin, sink.all());
+        }
+    };
+    runPasses(bindingPasses, [&] { return table.makeLoadContext(); });
+    runPasses(boundChecks, [&] { return table.makeIrView(); });
+
+    analyzeProgram(input, results);
+    auto storageContext = table.makeLoadContext();
+    loadpass::initializeDeclaredStorage(storageContext);
 }
 
 }  // namespace astanalysis

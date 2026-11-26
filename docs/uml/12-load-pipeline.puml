@@ -1,7 +1,7 @@
 @startuml 12-load-pipeline
 !pragma layout smetana
 ' 装载流水线：Content 输入 -> AST -> GameProc 收尾 -> 诊断
-' 来源：Content/erb_loader.h, GameData/ast, GameProc/load_passes.h, parse_checks.h
+' 来源：Content/erb_loader.h, GameData/ast, GameProc/ast_analysis.cpp, load_passes.h, parse_checks.h
 
 title 装载流水线（当前实现）
 
@@ -69,13 +69,26 @@ Table -> Table : retain declarations and Load diagnostics used to build this AST
 end
 Loader --> User : true (sync) / loadCompleted(true) (async; scripts ingested, still Loading)
 User -> Table : markLoadComplete() (EraEngine success path)
-Table -> Analysis : run(installed scripts, variables, functions)
-Analysis --> Table : typed facts for this load
-Table -> LoadPass : ordered declarations / bindings / validation passes
-LoadPass --> Table : pass-owned diagnostic sink
-Table -> Check : ordered static targets / structures / values passes
-Check --> Table : pass-owned diagnostic sink
-Table -> Diagnostics : replaceOrigin(pass.origin, sink) after each pass
+Table -> Analysis : runLoad(table)
+Analysis -> Table : trace HTML string assignments
+Analysis -> Analysis : run custom pre-binding passes in registration order
+loop passes 1–3 in order
+  Analysis -> LoadPass : finalize declarations / bindings / validation
+  LoadPass --> Analysis : pass-owned diagnostic sink
+  opt pass 3 complete
+    Analysis -> Table : enter Bound
+  end
+  Analysis -> Diagnostics : replaceOrigin(pass.origin, sink)
+end
+loop passes 4–7 in order
+  Analysis -> Check : static targets / structures / static values (passes 4–6)
+  Analysis -> Analysis : check uncalled functions (pass 7, if enabled)
+  Analysis -> Diagnostics : replaceOrigin(pass.origin, sink), empty when gated off
+end
+Analysis -> Analysis : analyzeProgram(bound input, results)
+Analysis -> LoadPass : initialize declared storage and apply defaults
+Analysis --> Table : return with typed facts published
+Table -> Table : sync function contributions / sort diagnostics / finalize / invalidate caches
 Diagnostics --> User : load diagnostics
 end
 end
@@ -118,16 +131,24 @@ note right of Builder
 end note
 
 note over Table,Analysis
-  Passes run in registration order. The default list is empty.
-  A pass reads the installed program and publishes owned facts by type.
+  The custom pre-binding list is empty by default. Binding fields may be
+  unset or from the previous load on unchanged scripts. The default
+  read-only program analysis runs after all seven diagnostic steps.
+  ProgramFacts exposes segment reachability, call graph and depth,
+  scope and write types, scalar ranges, dead stores, and index bounds.
+  Dynamic dispatch expands the set of possible targets. Unknown effects
+  and unresolved control flow limit the data-flow conclusions.
+  Both analysis stages publish owned facts by type into the same Results.
   Read a fact before publishing another one, which may invalidate its pointer.
-  Binding fields may be unset or from the previous load on unchanged scripts.
   Results are cleared when incremental loading starts or the table is cleared.
 end note
 
 note right of Table
-  The table drives explicit load phases:
+  The table owns the load phase:
   Empty -> Loading -> Bound -> Finalized.
+  It stays Bound through the post-binding analysis.
+  The declarations-ready callback retains its storage snapshot before AST construction.
+  Finalization applies the declared defaults after analysis.
   Passes receive typed views and own diagnostic origins;
   Finalized -> markLoadComplete is a no-op. Re-running the full pipeline
   requires beginIncrementalLoad first; each pass then replaces its origin.

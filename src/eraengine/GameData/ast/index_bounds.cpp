@@ -76,6 +76,14 @@ bool isOutOfRange(qint64 value, int size) noexcept {
     return size > 0 && (value < 0 || value >= size);
 }
 
+IntervalBounds classifyInterval(IntInterval value, int size) noexcept {
+    if (value.min > value.max) return IntervalBounds::Unknown;
+    if (value.max < 0 || (size > 0 && value.min >= size)) return IntervalBounds::OutOfBounds;
+    if (size > 0 && value.min >= 0 && value.max < size) return IntervalBounds::InBounds;
+    if (value.min < 0 || size > 0) return IntervalBounds::MayBeOutOfBounds;
+    return IntervalBounds::Unknown;
+}
+
 bool pass3CoversLiteralBounds(int length) noexcept {
     return length > 0;
 }

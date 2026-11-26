@@ -54,10 +54,6 @@
 
 EraParseTable::EraParseTable(ProcessState* state, ExecutionEngine* execEngine, QObject* parent)
     : QObject(parent)
-    // 表的初始化顺序必须跟声明顺序一致（-Werror=reorder）：m_loadPasses 在
-    // 私有段里声明在 m_state / m_executionEngine 之前。建表只捕获 this，
-    // 不读任何成员，因此此时构造未完成也安全。
-    , m_loadPasses(makeLoadPasses(*this))
     , m_state(state)
     , m_executionEngine(execEngine)
 {
@@ -1438,8 +1434,11 @@ void EraParseTable::preRegisterDeclaration(const declscan::DeclarationSite& site
 }
 
 void EraParseTable::finishDeclarationPreRegistration() {
-    // 声明全部就绪：结算常量求值器 / 维数 / 全局初值 / 用户函数类型。
+    // 声明全部就绪：结算常量求值器 / 维数 / 用户函数类型。
     resolveGlobalDeclarations();
+    auto ctx = makeLoadContext();
+    // Preserve the storage snapshot exposed to the declarations-ready callback.
+    loadpass::initializeDeclaredStorage(ctx);
 }
 
 // 每个脚本版本先准备声明，再构建 AST，最后安装 ScriptData。
@@ -1582,19 +1581,8 @@ void EraParseTable::applyScopedVariableLine(LogicalLine& line) {
 
 
 // ---------------------------------------------------------------------------
-// 收尾步骤 4/5/6 + CALL 实参校验：实现已搬到 parse_checks.cpp（自由函数，输入是
-// 只读的 ParseIrView）。这里只留同名 forwarder —— 保住 public API（LSP / 测试 /
-// CLI 在用）与收尾 pass 表里的 lambda（转调这些 run*），行为与诊断逐条不变。
-//
-// 三个步骤**只读**：不写 m_scripts / 不改 AST / 不改装载状态。因此它们可以脱离
-// EraParseTable 单独调用（见 test_parse_checks.cpp）。
-//
-// 重跑幂等由**数据**表达，不靠调用方纪律：每个 pass 每次运行先把诊断收进一个
-// 全新 sink，再按 origin 整体替换自己的切片（ParseDiagnostics::replaceOrigin）。
-// 于是「跑 N 次」与「跑 1 次」逐字节相同；调用方不需要数次数，也没有「整表清空」
-// 这一步可以忘（clearDiagnostics 已随该纪律一起删除）。
-// 切片身份是 **pass 编号**（Pass1..Pass7），不是「谁先跑」：markLoadComplete 的
-// 驱动对 1..7 一视同仁（独立 sink -> 跑或跳过 -> replaceOrigin）。
+// 装载视图与公开的按需诊断入口。整套收尾的顺序和诊断切片由 astanalysis 驱动；
+// 公开检查入口也用独立 sink 替换同一个 origin 切片，重复调用不会累加诊断。
 // ---------------------------------------------------------------------------
 loadpass::LoadContext EraParseTable::makeLoadContext() {
     // 只打包引用/指针，不读取内容；表本身仍由 EraParseTable 持有。
@@ -1617,15 +1605,11 @@ parsecheck::ParseIrView EraParseTable::makeIrView() const {
     return view;
 }
 
-void EraParseTable::runResolveStaticTargets(ParseDiagnostics& sink) const {
-    parsecheck::resolveStaticTargets(makeIrView(), sink);
-}
-
 void EraParseTable::resolveStaticTargets() {
     if (!readOnlyPassAllowed("resolveStaticTargets")) return;
     // 本次运行独占一个 sink：不读旧诊断、不受旧切片影响。
     ParseDiagnostics sink;
-    runResolveStaticTargets(sink);
+    parsecheck::resolveStaticTargets(makeIrView(), sink);
     m_diagnostics.replaceOrigin(DiagOrigin::Pass4, sink.all());
 }
 
@@ -1641,165 +1625,20 @@ void EraParseTable::checkCallStatementArgs(const LogicalLine& line, const QStrin
     parsecheck::checkCallStatementArgs(makeIrView(), line, target, m_diagnostics);
 }
 
-void EraParseTable::runCheckStructures(ParseDiagnostics& sink) const {
-    parsecheck::checkStructures(makeIrView(), sink);
-}
-
 void EraParseTable::checkStructures() {
     if (!readOnlyPassAllowed("checkStructures")) return;
     ParseDiagnostics sink;
-    runCheckStructures(sink);
+    parsecheck::checkStructures(makeIrView(), sink);
     m_diagnostics.replaceOrigin(DiagOrigin::Pass5, sink.all());
-}
-
-void EraParseTable::runCheckStaticValues(ParseDiagnostics& sink) const {
-    parsecheck::checkStaticValues(makeIrView(), sink);
 }
 
 void EraParseTable::checkStaticValues() {
     if (!readOnlyPassAllowed("checkStaticValues")) return;
     ParseDiagnostics sink;
-    runCheckStaticValues(sink);
+    parsecheck::checkStaticValues(makeIrView(), sink);
     m_diagnostics.replaceOrigin(DiagOrigin::Pass6, sink.all());
 }
 
-
-// ---------------------------------------------------------------------------
-// 收尾步骤 7（可选）：定义了但从未被调用的函数（对齐 C# 的 FunctionNotCalledWarning）
-//
-// C# 的做法（ErbLoader.checkScript 后半段）：
-//   * 「根」= 事件/系统标签（@EVENT…/@SYSTEM_…，Depth=0）+ 带 #FUNCTION(S) 的标签；
-//   * setJumpTo 每解析出一个 CALL/JUMP 的**静态**目标，就把该标签的 Depth 记为
-//     根深度 +1，于是从根出发做广度遍历就能得到「可达 = 被调用」的集合；
-//   * 只要出现过 CALLFORM 系（名字运行期求值）或 TRYCALLLIST/TRYJUMPLIST，
-//     就**整体放弃**这个判定（useCallForm）——名字在运行期才知道，静态没有依据；
-//   * 剩下 Depth 仍为 -1 的标签就是「定义了但没被调用」。
-//
-// 本实现同判据（含 useCallForm 的整体放弃）。默认**关闭**：C#
-// `関数が呼び出されなかった警告の扱い` 的默认值就是 IGNORE，eraTW 也显式写了 IGNORE，
-// 而且它用了大量 CALLFORM —— 两条都命中，开着也不会有什么输出。
-// ---------------------------------------------------------------------------
-void EraParseTable::runCheckNotCalledFunctions(ParseDiagnostics& sink) const {
-    // 是否运行由驱动端的 gate 决定（数据）；这里再守一道，防止直接调用绕过
-    // gate —— 不产诊断时调用方会把 Pass7 切片替换为空，正是期望语义。
-    if (!m_functionNotCalledWarning) return;
-
-    // 1) 收集全部函数标签（含同名重复声明）与「是否是根」
-    struct LabelInfo { QList<const LogicalLine*> declLines; bool root = false; bool called = false; };
-    QHash<QString, LabelInfo> labels;
-    QList<QString> order;
-    for (auto script = m_scripts.constBegin(); script != m_scripts.constEnd(); ++script) {
-        for (const LogicalLine& line : script.value().lines) {
-            if (line.kind != LineKind::FunctionLabel) continue;
-            const QString key = line.labelName.toUpper();
-            auto it = labels.find(key);
-            if (it == labels.end()) {
-                it = labels.insert(key, LabelInfo{});
-                order.append(key);
-            }
-            it->declLines.append(&line);
-            if (const UserFunctionDecl* decl = userFunction(key)) {
-                if (decl->isEvent || decl->isSystem || decl->isMethod) it->root = true;
-            }
-        }
-    }
-
-    // 2) useCallForm：CALLFORM 系 / TRYCALLLIST 系一旦出现，名字就是运行期求值的，
-    //    静态无从判定「没被调用」—— 整体放弃（与 C# 一致）。
-    for (auto script = m_scripts.constBegin(); script != m_scripts.constEnd(); ++script) {
-        for (const LogicalLine& line : script.value().lines) {
-            switch (line.runnerInstruction) {
-            case RunnerInstruction::StringCall:
-            case RunnerInstruction::CALLFORM:
-            case RunnerInstruction::CALLFORMF:
-            case RunnerInstruction::JUMPFORM:
-            case RunnerInstruction::GOTOFORM:
-            case RunnerInstruction::TRYCALLLIST:
-            case RunnerInstruction::TRYJUMPLIST:
-            case RunnerInstruction::GOTOLIST:
-                return;
-            default:
-                break;
-            }
-        }
-    }
-
-    // 3) 调用图：函数体 -> 静态目标（statement 的 CALL/JUMP 与表达式里的用户函数）
-    QHash<QString, QSet<QString>> edges;
-    QList<QString> pending;
-    for (auto script = m_scripts.constBegin(); script != m_scripts.constEnd(); ++script) {
-        QString current;
-        for (const LogicalLine& line : script.value().lines) {
-            if (line.kind == LineKind::FunctionLabel) {
-                current = line.labelName.toUpper();
-                continue;
-            }
-            if (current.isEmpty()) continue;
-            const auto mark = [&](const QString& target) {
-                if (target.isEmpty()) return;
-                edges[current].insert(target.toUpper());
-            };
-            switch (line.runnerInstruction) {
-            case RunnerInstruction::CALL:
-            case RunnerInstruction::CALLF:
-            case RunnerInstruction::JUMP:
-                if (!line.arguments.isEmpty()) {
-                    QString name = line.arguments.first().raw.trimmed();
-                    if (name.startsWith(QLatin1Char('@'))) name.remove(0, 1);
-                    if (!name.contains(QLatin1Char('%')) && !name.contains(QLatin1Char('{'))
-                        && !name.contains(QLatin1String("[[")))
-                        mark(name);
-                }
-                break;
-            default:
-                break;
-            }
-            // 表达式里的用户函数调用（`X = USERFUNC(…)`）同样算「被调用」
-            const auto scanAst = [&](const QSharedPointer<ExpressionNode>& ast) {
-                if (!ast) return;
-                walkExpression(*ast, [&](ExpressionNode& node) {
-                    if (node.kind() != NodeKind::Function) return;
-                    const auto& fn = static_cast<const FunctionNode&>(node);
-                    if (fn.isUserFunction()) mark(fn.name());
-                });
-            };
-            for (const Operand& op : line.arguments) scanAst(op.ast);
-            scanAst(line.condition);
-            for (const auto& ast : line.assignmentAsts) scanAst(ast);
-        }
-    }
-
-    // 4) 从根出发做广度遍历
-    QList<QString> queue;
-    for (auto it = labels.constBegin(); it != labels.constEnd(); ++it) {
-        if (it->root) queue.append(it.key());
-    }
-    for (int i = 0; i < queue.size(); ++i) {
-        const QString key = queue.at(i);
-        auto lit = labels.find(key);
-        if (lit != labels.end()) {
-            if (lit->called) continue;
-            lit->called = true;
-        }
-        for (const QString& next : edges.value(key)) {
-            const auto nit = labels.constFind(next);
-            if (nit == labels.constEnd() || nit->called) continue;
-            queue.append(next);
-        }
-    }
-
-    // 5) 报「定义了但没被调用」
-    for (const QString& key : order) {
-        const LabelInfo& info = labels.value(key);
-        if (info.called || info.root) continue;
-        for (const LogicalLine* line : info.declLines) {
-            sink.add(DiagSeverity::Warning, DiagCode::kNotCalled,
-                line->position.filename, line->position.lineNumber, line->position.column, 0,
-                QCoreApplication::translate("ParseDiagnostics",
-                    "函数 @%1 已定义但从未被调用").arg(line->labelName));
-        }
-    }
-}
 
 void EraParseTable::resolveGlobalDeclarations() {
     // 实现已搬到 load_passes.cpp（自由函数，输入是可写的 LoadContext）。
@@ -1807,48 +1646,6 @@ void EraParseTable::resolveGlobalDeclarations() {
     loadpass::resolveGlobalDeclarations(ctx);
     // 预登记结算也会跑 resolveUserFunctionTypes：把回填结果同步回贡献副本。
     syncFunctionContributionsFromWinners();
-}
-
-// 收尾 pass 表：顺序 = 执行顺序（markLoadComplete 只负责按表驱动）。
-//   run        —— 本步唯一的可调用体（1/2/3 = loadpass 自由函数指针；
-//                 4/5/6/7 = 只捕获 self 的 lambda，转调私有 run*）；
-//   origin     —— 该步诊断切片的身份（数据；驱动端用 replaceOrigin 整体替换，
-//                 gate 关闭时替换为空）；
-//   gate       —— 该步受哪个开关门控（数据；驱动逻辑只有一处求值）；
-//   phaseAfter —— 该步完成后允许进入的阶段（数据；只读步骤 4-7 要求 Bound）。
-std::array<EraParseTable::LoadPass, 7> EraParseTable::makeLoadPasses(EraParseTable& self) {
-    // 4/5/6/7 的 lambda 第一个参数**无名**：lambda 体内根本提不到可写的
-    // LoadContext，只能 self.runXxx(sink)；那些成员是 const，内部 makeIrView()
-    // 也只给出 const 指针 —— 「只读步骤不能写 IR」在编译期仍然成立，
-    // 且不依赖「驱动记得别传 ctx」这种纪律。
-    return {{
-        {"1/6 全局声明定稿(resolveGlobalDeclarations)", &loadpass::resolveGlobalDeclarationsStep,
-         DiagOrigin::Pass1, LoadPassGate::Always, LoadPhase::Loading},
-        {"2/6 就地定型(finalizeBindings)", &loadpass::finalizeBindings,
-         DiagOrigin::Pass2, LoadPassGate::Always, LoadPhase::Loading},
-        {"3/6 参数校验(finalizeValidation)", &loadpass::finalizeValidation,
-         DiagOrigin::Pass3, LoadPassGate::Always, LoadPhase::Bound},
-        {"4/6 跳转目标解析(resolveStaticTargets)",
-         [&self](loadpass::LoadContext&, ParseDiagnostics& sink) {
-             self.runResolveStaticTargets(sink);
-         },
-         DiagOrigin::Pass4, LoadPassGate::Always, LoadPhase::Bound},
-        {"5/6 结构配对检查(checkStructures)",
-         [&self](loadpass::LoadContext&, ParseDiagnostics& sink) {
-             self.runCheckStructures(sink);
-         },
-         DiagOrigin::Pass5, LoadPassGate::Always, LoadPhase::Bound},
-        {"6/6 静态值检查(checkStaticValues)",
-         [&self](loadpass::LoadContext&, ParseDiagnostics& sink) {
-             self.runCheckStaticValues(sink);
-         },
-         DiagOrigin::Pass6, LoadPassGate::Always, LoadPhase::Bound},
-        {"7(可选) 未被调用函数检查(checkNotCalledFunctions)",
-         [&self](loadpass::LoadContext&, ParseDiagnostics& sink) {
-             self.runCheckNotCalledFunctions(sink);
-         },
-         DiagOrigin::Pass7, LoadPassGate::NotCalledWarning, LoadPhase::Finalized},
-    }};
 }
 
 const char* EraParseTable::loadPhaseName(LoadPhase phase) {
@@ -1859,14 +1656,6 @@ const char* EraParseTable::loadPhaseName(LoadPhase phase) {
     case LoadPhase::Finalized: return "Finalized";
     }
     return "?";
-}
-
-bool EraParseTable::isGateOpen(LoadPassGate gate) const {
-    switch (gate) {
-    case LoadPassGate::Always:            return true;
-    case LoadPassGate::NotCalledWarning:  return m_functionNotCalledWarning;
-    }
-    return true;
 }
 
 bool EraParseTable::readOnlyPassAllowed(const char* entryName) const {
@@ -1891,39 +1680,14 @@ void EraParseTable::markLoadComplete() {
     }
     QElapsedTimer completeTimer;
     completeTimer.start();
-    m_astAnalysisResults = m_astAnalysisPipeline.run({m_scripts, m_variables, m_functions});
-    for (const LoadPass& pass : m_loadPasses) {
-        // 本次运行的诊断切片：独立 sink（不读旧诊断、不受旧切片影响）。
-        ParseDiagnostics sink;
-        // 先拿到「本次是否运行」的事实 —— gate 关闭的步骤也要走到下面的
-        // replaceOrigin，把上一次开启时留下的切片替换成**空**（否则残留）。
-        const bool run = isGateOpen(pass.gate);
-        if (run) {
-            const qint64 stepMs = completeTimer.elapsed();   // 每步重置 = 单步耗时口径
-            qInfo().noquote() << "[parse] 收尾步骤" << pass.label << "开始";
-            // 唯一的调用写法：7 条表项形态相同。LoadContext 只是引用/指针打包
-            // （无 I/O、无分配），4/5/6/7 的 lambda 参数无名、用不到它；
-            // 为「用不到」再分一次派就又把形态差异放回驱动了。
-            loadpass::LoadContext ctx = makeLoadContext();
-            pass.run(ctx, sink);
-            m_phase = pass.phaseAfter;
-            qInfo().noquote() << "[parse] 收尾步骤" << pass.label << "完成:"
-                              << (completeTimer.elapsed() - stepMs) << "ms";
-        } else {
-            qInfo().noquote() << "[parse] 收尾步骤" << pass.label << "被门控跳过（切片置空）";
-        }
-        // 盖章点唯一（ParseDiagnostics::replaceOrigin 内）：切片身份 = pass 编号，
-        // 本次产出整体替换上一次的；跳过时 sink 为空 -> 清空该切片。
-        m_diagnostics.replaceOrigin(pass.origin, sink.all());
-    }
+    m_astAnalysisPipeline.runLoad(*this);
     // 步骤 1 回填的用户函数类型（脚本/形参）同步回按脚本的贡献副本：
     // 下一次同名脚本替换后，另一脚本的声明重新成为获胜者时不会丢掉类型信息。
     syncFunctionContributionsFromWinners();
     // 诊断定序：装载并行 + QHash 随机化哈希种子会让产生顺序在进程间漂移。
     // 排序只在收尾做一次（运行期不排序），让 dump_warnings/UI/MCP 输出可复现。
     m_diagnostics.sortForOutput();
-    // 可选步骤被门控跳过时，循环里不会走到它的 phaseAfter。
-    if (m_phase != LoadPhase::Finalized) m_phase = LoadPhase::Finalized;
+    m_phase = LoadPhase::Finalized;
     // 失效点④：收尾重绑（类型回填 / 赋值 AST 重建 / 常数定稿 / 函数类型）之后，
     // 任何在装载中途解析出的名字 AST 都可能带旧类型 —— 一律作废。
     invalidateRuntimeRefCache();
@@ -1970,7 +1734,7 @@ EraParseTable::privateDefaultPlan(const QString& scopeKey) {
 }
 
 // ---------------------------------------------------------------------------
-// HTML 字符串的**反向追踪**（装载器在装载期调用一次）
+// HTML 字符串的**反向追踪**（分析管线在绑定前调用）
 //
 // 消费者驱动：从 `HTML_PRINT X` 出发向前回溯 X 的写链 ——
 //

@@ -1,0 +1,367 @@
+/*
+ * emuera —— Emuera（ERB 脚本引擎）的 Qt6 + QML/C++ 移植
+ * Copyright (C) 2026  yigekuyou
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "program_analysis.h"
+
+#include "ast/ast_builder.h"
+#include "ast/variable_table.h"
+
+#include <algorithm>
+#include <deque>
+#include <vector>
+
+namespace astanalysis {
+namespace {
+
+using Op = RunnerInstruction;
+
+struct Names {
+    int winner = -1;
+    bool method = false;
+    QList<int> events;
+};
+
+bool entryName(const QString& name) {
+    // SystemStateMachine dispatches fixed names as well as numbered COM/ABLUP hooks.
+    return name.startsWith(u"SYSTEM") || name.startsWith(u"SHOW_") || name.startsWith(u"USER")
+        || name.startsWith(u"COM") || name.startsWith(u"ABLUP") || name == u"SOURCE_CHECK"
+        || name == u"SAVEINFO" || name == u"CALLTRAINEND" || name == u"TITLE_LOADGAME"
+        || name == u"MAIN_LOOP" || name == u"MAIN" || name == u"TITLE";
+}
+
+std::optional<QString> staticText(const ExpressionNode* expression) {
+    if (!expression || expression->markupTemplate) return {};
+    if (expression->kind() == NodeKind::Literal && expression->isString())
+        return static_cast<const LiteralNode&>(*expression).strValue();
+    if (expression->kind() != NodeKind::StrForm) return {};
+    QString text;
+    for (const auto& part : static_cast<const StrFormNode&>(*expression).parts()) {
+        if (part.type != StrFormPartType::Text) return {};
+        text += part.text;
+    }
+    return text;
+}
+
+void scanCalls(const LogicalLine& line, Op listOp, const QHash<QString, Names>& names,
+               FunctionFacts& function) {
+    const auto target = [&](const QString& name, bool method = false) {
+        const auto it = names.constFind(name.toUpper());
+        if (it == names.cend() || it->winner < 0 || (method && !it->method)) return;
+        function.callees.append(it->winner);
+    };
+    const auto form = [&] { return line.arguments.isEmpty() ? std::optional<QString>{}
+        : staticText(line.arguments.first().ast.data()); };
+    const QString raw = line.arguments.isEmpty() ? QString{} : line.arguments.first().raw;
+    switch (line.runnerInstruction) {
+    case Op::CALL: case Op::TRYCALL: case Op::TRYCCALL:
+    case Op::JUMP: case Op::TRYJUMP: case Op::TRYCJUMP:
+        target(raw);
+        break;
+    case Op::CALLF: case Op::TRYCALLF: {
+        const auto resolution = resolveFunctionCall(raw, [&](const QString& name) {
+            const auto it = names.constFind(name.toUpper());
+            return it != names.cend() && it->method ? OperandType::Int : OperandType::Unknown;
+        });
+        if (resolution.isUserFunction) target(raw, true);
+        break;
+    }
+    case Op::CALLEVENT: case Op::TRYCALLEVENT: {
+        const auto it = names.constFind(raw.toUpper());
+        if (it != names.cend()) function.callees.append(it->events);
+        break;
+    }
+    case Op::CALLFORM: case Op::TRYCALLFORM: case Op::TRYCCALLFORM:
+    case Op::JUMPFORM: case Op::TRYJUMPFORM: case Op::TRYCJUMPFORM:
+        if (const auto text = form()) target(*text);
+        else function.dynamicCall = true;
+        break;
+    case Op::CALLFORMF: case Op::TRYCALLFORMF:
+        if (const auto text = form()) target(*text, true);
+        else function.dynamicMethodCall = true;
+        break;
+    case Op::StringCall:
+        // The runtime parser also accepts method calls inside the argument string.
+        function.dynamicCall = true;
+        function.dynamicMethodCall = true;
+        break;
+    case Op::FUNC:
+        if (listOp == Op::TRYCALLLIST || listOp == Op::TRYJUMPLIST) {
+            if (auto text = form()) {
+                *text = text->trimmed();
+                if (text->startsWith(u'@') || text->startsWith(u'$')) text->remove(0, 1);
+                target(*text);
+            } else {
+                function.dynamicCall = true;
+            }
+        }
+        break;
+    default:
+        break;
+    }
+    if (AstBuilder::printInfo(line).forms) function.dynamicMethodCall = true;
+    detail::forEachExpression(line, [&](const ExpressionNode& root) {
+        walkExpression(root, [&](const ExpressionNode& node) {
+            if (node.kind() != NodeKind::Function) return;
+            const auto& call = static_cast<const FunctionNode&>(node);
+            if (call.isUserFunction()) target(call.name(), true);
+            else if (call.isBuiltin() && (call.name().compare(u"GETVAR", Qt::CaseInsensitive) == 0
+                || call.name().compare(u"GETVARS", Qt::CaseInsensitive) == 0
+                || call.name().compare(u"SETVAR", Qt::CaseInsensitive) == 0)) {
+                // Name references may contain runtime-parsed index expressions.
+                const auto text = staticText(call.arguments().value(0).data());
+                if (!text || text->contains(u':') || text->contains(u'[')) function.dynamicMethodCall = true;
+            }
+        });
+    });
+}
+
+void analyzeCallGraph(ProgramFacts& facts) {
+    const int count = int(facts.functions.size());
+    // Represent the two dynamic dispatch domains once. Entering a domain is a
+    // call edge; leaving it does not add to the call depth.
+    const int total = count + 2;
+    std::vector<QList<int>> edges(total), reverse(total);
+    edges[count] = facts.callableTargets;
+    edges[count + 1] = facts.methodTargets;
+    for (int i = 0; i < count; ++i) {
+        const auto& fn = facts.functions.at(i);
+        edges[i] = fn.callees;
+        if (fn.dynamicCall && !facts.callableTargets.isEmpty()) edges[i].append(count);
+        if (fn.dynamicMethodCall && !facts.methodTargets.isEmpty()) edges[i].append(count + 1);
+    }
+    for (int i = 0; i < total; ++i)
+        for (int to : std::as_const(edges[i])) reverse[to].append(i);
+
+    std::vector<int> distance(total, -1);
+    std::deque<int> pending;
+    for (int i = 0; i < count; ++i) {
+        if (!facts.functions.at(i).entry) continue;
+        distance[i] = 0;
+        pending.push_back(i);
+    }
+    while (!pending.empty()) {
+        const int from = pending.front();
+        pending.pop_front();
+        const int cost = from < count ? 1 : 0;
+        const int nextDistance = distance[from] + cost;
+        for (int to : std::as_const(edges[from])) {
+            if (distance[to] >= 0 && distance[to] <= nextDistance) continue;
+            distance[to] = nextDistance;
+            if (cost == 0) pending.push_front(to);
+            else pending.push_back(to);
+        }
+    }
+
+    // Iterative Kosaraju to handle long call chains without native recursion.
+    std::vector<bool> seen(total);
+    std::vector<int> finish;
+    std::vector<std::pair<int, qsizetype>> stack;
+    for (int start = 0; start < total; ++start) {
+        if (seen[start]) continue;
+        seen[start] = true;
+        stack.emplace_back(start, 0);
+        while (!stack.empty()) {
+            auto& [node, next] = stack.back();
+            if (next == edges[node].size()) {
+                finish.push_back(node);
+                stack.pop_back();
+                continue;
+            }
+            const int to = edges[node].at(next++);
+            if (!seen[to]) {
+                seen[to] = true;
+                stack.emplace_back(to, 0);
+            }
+        }
+    }
+    std::vector<bool> recursive(total);
+    std::fill(seen.begin(), seen.end(), false);
+    std::vector<int> component;
+    for (auto it = finish.crbegin(); it != finish.crend(); ++it) {
+        if (seen[*it]) continue;
+        component.assign(1, *it);
+        seen[*it] = true;
+        for (size_t i = 0; i < component.size(); ++i) {
+            for (int from : std::as_const(reverse[component[i]])) {
+                if (seen[from]) continue;
+                seen[from] = true;
+                component.push_back(from);
+            }
+        }
+        if (component.size() > 1 || edges[*it].contains(*it))
+            for (int node : component) recursive[node] = true;
+    }
+
+    // Removing sinks computes longest finite paths. Cycles and their callers
+    // stay in the residual graph and have no finite upper bound in this model.
+    std::vector<qsizetype> remaining(total);
+    std::vector<int> depth(total);
+    std::vector<int> sinks;
+    for (int i = 0; i < total; ++i) {
+        remaining[i] = edges[i].size();
+        if (remaining[i] == 0) sinks.push_back(i);
+    }
+    for (size_t i = 0; i < sinks.size(); ++i) {
+        const int node = sinks[i];
+        for (int from : std::as_const(reverse[node])) {
+            depth[from] = std::max(depth[from], depth[node] + (from < count ? 1 : 0));
+            if (--remaining[from] == 0) sinks.push_back(from);
+        }
+    }
+    for (int i = 0; i < count; ++i) {
+        auto& fn = facts.functions[i];
+        fn.entryDepth = distance[i];
+        fn.recursive = recursive[i];
+        if (remaining[i] == 0) fn.callDepth = depth[i];
+    }
+}
+
+void mergeGlobalVariables(const VariableTable& table, ProgramFacts& facts) {
+    QList<VariableFacts> locals;
+    QMap<QString, VariableFacts> globals;
+    for (auto& fact : facts.variables) {
+        if (!fact.scope.isEmpty()) {
+            locals.append(std::move(fact));
+            continue;
+        }
+        auto it = globals.find(fact.name);
+        if (it == globals.end()) {
+            const auto key = fact.name;
+            globals.insert(key, std::move(fact));
+            continue;
+        }
+        for (auto type : fact.writtenTypes) {
+            if (!it->writtenTypes.contains(type)) it->writtenTypes.append(type);
+        }
+        if (fact.integerWrite) {
+            if (!it->integerWrite) it->writtenValues = fact.writtenValues;
+            else if (it->writtenValues && fact.writtenValues) {
+                it->writtenValues->min = std::min(it->writtenValues->min, fact.writtenValues->min);
+                it->writtenValues->max = std::max(it->writtenValues->max, fact.writtenValues->max);
+            } else {
+                it->writtenValues.reset();
+            }
+            it->integerWrite = true;
+        }
+    }
+    for (const auto& decl : table.declarationsRef()) {
+        if (decl.scope != VarScope::Global) continue;
+        auto& fact = globals[decl.name.toUpper()];
+        fact.name = decl.name.toUpper();
+        fact.declaredType = decl.type;
+        if (decl.dimension > 1 || decl.lengths.value(0, 1) != 1 || decl.isCharaData
+            || decl.isArg || decl.isReference || decl.isReferenceByName) continue;
+        if (decl.isConst) fact.defaultValue = table.constantValue(decl.name);
+        else if (decl.type == OperandType::Int) fact.defaultValue = QVariant::fromValue(decl.defaultInt.value(0));
+        else if (decl.type == OperandType::Str) fact.defaultValue = decl.defaultStr.value(0);
+        else if (decl.type == OperandType::Float) fact.defaultValue = decl.defaultFloat.value(0);
+        if (decl.isConst && decl.type == OperandType::Int && fact.defaultValue.isValid()) {
+            const auto value = fact.defaultValue.toLongLong();
+            fact.values = indexbounds::IntInterval{value, value};
+        }
+    }
+    for (auto& fact : globals) locals.append(std::move(fact));
+    facts.variables = std::move(locals);
+}
+
+} // namespace
+
+void analyzeProgram(const Input& input, Results& results) {
+    ProgramFacts facts;
+    const auto directEntry = input.directEntry.toUpper();
+    QHash<QString, Names> names;
+    input.forEachScript([&](const QString& script, const ScriptData& data) {
+        for (int i = 0; i < data.lines.size(); ++i) {
+            const auto& line = data.lines.at(i);
+            if (line.kind != LineKind::FunctionLabel) continue;
+            const auto name = line.labelName.toUpper();
+            auto& entry = names[name];
+            const auto decl = input.functions.constFind(name);
+            const bool winner = decl != input.functions.cend() && decl->script == script && decl->labelLine == i;
+            const bool event = decl != input.functions.cend() && decl->isEvent;
+            const int id = int(facts.functions.size());
+            if (event) entry.events.append(id);
+            if (winner) {
+                entry.winner = id;
+                entry.method = decl->isMethod;
+                facts.callableTargets.append(id);
+                if (entry.method) facts.methodTargets.append(id);
+            }
+            FunctionFacts fn;
+            fn.label = {script, i};
+            fn.name = line.labelName;
+            fn.entry = event || (winner && (decl->isMethod || decl->isSystem || entryName(name)
+                                                 || name == directEntry));
+            fn.normalCallFrame = winner && !event && !decl->isSystem && !entryName(name)
+                && name != directEntry;
+            facts.functions.append(std::move(fn));
+        }
+    });
+
+    int functionIndex = 0;
+    input.forEachScript([&](const QString& script, const ScriptData& data) {
+        const int lines = int(data.lines.size());
+        for (int begin = 0, end; begin < lines; begin = end) {
+            for (end = begin + 1; end < lines && data.lines.at(end).kind != LineKind::FunctionLabel; ++end) {}
+            detail::SegmentFlow flow;
+            flow.begin = begin;
+            flow.lines.resize(end - begin);
+            detail::buildFlow(data, flow);
+            FunctionFacts* fn = data.lines.at(begin).kind == LineKind::FunctionLabel
+                ? &facts.functions[functionIndex++] : nullptr;
+            detail::analyzeVariables(input, script, data, flow, fn && fn->normalCallFrame, facts);
+            QHash<int, Op> listOps;
+            for (int i = begin; i < end; ++i) {
+                const auto op = data.lines.at(i).runnerInstruction;
+                if (op != Op::TRYCALLLIST && op != Op::TRYJUMPLIST) continue;
+                for (int member : data.funcEntries.value(i)) listOps.insert(member, op);
+            }
+            for (int i = begin; i < end; ++i) {
+                const auto& line = data.lines.at(i);
+                if (line.kind != LineKind::Instruction) continue;
+                const auto& node = flow.lines.at(i - begin);
+                if (fn) {
+                    ++fn->instructionCount;
+                    if (node.reachable) {
+                        ++fn->reachableInstructions;
+                        fn->cyclomaticComplexity += std::max(0, int(node.next.size()) - 1);
+                    }
+                    if (!line.skipDebugExecution && (node.reachable || flow.uncertain)) scanCalls(line, listOps.value(i), names, *fn);
+                }
+                switch (line.runnerInstruction) {
+                case Op::Else: case Op::ElseIf: case Op::EndIf:
+                case Op::Case: case Op::CaseElse: case Op::EndSelect:
+                case Op::Catch: case Op::EndCatch: case Op::FUNC: case Op::ENDFUNC:
+                    break; // Structural markers are not reported as dead statements.
+                default:
+                    if (fn && !flow.uncertain && !node.reachable && !line.isError && !line.skipDebugExecution)
+                        facts.unreachable.append({script, i});
+                }
+            }
+            if (fn) {
+                auto& callees = fn->callees;
+                std::sort(callees.begin(), callees.end());
+                callees.erase(std::unique(callees.begin(), callees.end()), callees.end());
+            }
+        }
+    });
+    analyzeCallGraph(facts);
+    mergeGlobalVariables(input.variables, facts);
+    results.set(std::move(facts));
+}
+
+} // namespace astanalysis

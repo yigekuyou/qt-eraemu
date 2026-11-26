@@ -377,7 +377,7 @@ CALLEVENT	cmd	skip		跳过：控制流语句本身；由组3覆盖
 CALLF	cmd	skip		跳过：控制流语句本身；由组4覆盖			
 CALLFORM	cmd	skip		跳过：控制流语句本身；由组4覆盖			
 CALLFORMF	cmd	skip		跳过：控制流语句本身；由组4覆盖			
-CALLSHARP	cmd	skip		跳过：需宿主注册 native method，脚本示例不能自行注入回调；宿主分派契约由 suite_extension 覆盖，见 test/change/commands.md 的 CALLSHARP 节			
+CALLSHARP	cmd	skip		跳过：控制流语句本身；引擎侧不测（需宿主注册 native method，脚本示例不能自行注入回调；宿主分派契约由 suite_extension 覆盖，见 test/change/commands.md 的 CALLSHARP 节）			
 CALLTRAIN	cmd	skip		跳过：控制流语句本身；引擎侧不测（需要在训练流程里排队执行，流程状态由场景21 的 BEGIN 流程断言覆盖）			
 CASE	cmd	skip		跳过：控制流语句本身；由组3覆盖			
 CASEELSE	cmd	skip		跳过：控制流语句本身；由组3覆盖			

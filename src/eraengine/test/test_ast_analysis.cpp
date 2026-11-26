@@ -763,141 +763,219 @@ void TestAstAnalysis::runtimeLoopGuards() {
     }
 }
 
+namespace {
+const QString parallelScript = QStringLiteral("PARALLEL.ERB");
+const QString parallelInput = QStringLiteral("INPUTS_DATA");
+
+struct CountedLoopFixture {
+    VariableStorage storage;
+    ProcessState state;
+    EraParseTable table{&state};
+    ExecutionEngine engine{&storage, nullptr};
+    ExpressionEvaluator evaluator;
+    ScriptRunner runner{&table, &engine, &state, &storage};
+
+    bool load(const QStringList& body) {
+        engine.setParseTable(&table);
+        engine.setExpressionEvaluator(&evaluator);
+        runner.setExpressionEvaluator(&evaluator);
+        table.setExpressionEvaluator(&evaluator);
+        table.setVariableStorage(&storage);
+        if (!loadFixture(table, QStringLiteral("PARALLEL.ERH"), {"#DIM INPUTS_DATA, 1000"}, true)
+            || !loadFixture(table, parallelScript, QStringList{"@MAIN"} + body
+                + QStringList{"RESULT = A:0 + C:999 + B + COUNT", "QUIT"})) return false;
+        table.markLoadComplete();
+        storage.setSaveVariableTable(&table.variableTable());
+        table.setEntryPoint(QStringLiteral("MAIN"));
+        storage.setB(0, -90);
+        storage.setCount(0, -91);
+        for (int i = 0; i < 1000; ++i) {
+            storage.setA(i, -1000 - i);
+            storage.setC(i, 2000 + i);
+        }
+        return true;
+    }
+
+    void seedInput(bool overflow = false) {
+        for (int i = 0; i < 1000; ++i)
+            storage.setGlobalInt1D(parallelInput, i, i + 5, eravar::kGlobalScope);
+        if (overflow)
+            storage.setGlobalInt1D(parallelInput, 210, std::numeric_limits<qint64>::max(), eravar::kGlobalScope);
+    }
+
+    const astanalysis::LoopFact* loopFact(int head) const {
+        const auto* program = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+        if (!program) return nullptr;
+        const auto loops = program->loops.constFind(parallelScript);
+        if (loops == program->loops.cend()) return nullptr;
+        const auto fact = loops->constFind(head);
+        return fact == loops->cend() ? nullptr : &fact.value();
+    }
+
+    QMap<QString, QList<qint64>> values() const {
+        QMap<QString, QList<qint64>> snapshot;
+        for (const auto& name : {QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("C"),
+                                QStringLiteral("COUNT"), QStringLiteral("RESULT"), parallelInput}) {
+            const auto slot = storage.resolveSlot(name, {0}, eravar::kGlobalScope, OperandType::Int);
+            snapshot.insert(name, QList<qint64>(slot.integers.begin(), slot.integers.end()));
+        }
+        return snapshot;
+    }
+};
+
+enum class ParallelOutcome { Declined, Committed, Failed };
+} // namespace
+
 void TestAstAnalysis::parallelLoopCommit_data() {
+    using Dependence = astanalysis::LoopDependence;
+    using Outcome = ParallelOutcome;
     QTest::addColumn<QStringList>("body");
-    QTest::newRow("ascending") << QStringList{"FOR B, 0, 8", "A:B = INPUTS_DATA:0 + B", "A:B = A:B * 2", "NEXT"};
-    QTest::newRow("descending stride") << QStringList{"FOR B, 7, 0, -2", "A:B = INPUTS_DATA:0 + B", "A:B = A:B * 2", "NEXT"};
-    QTest::newRow("repeat") << QStringList{"REPEAT 8", "A:COUNT = INPUTS_DATA:0 + COUNT", "A:COUNT = A:COUNT * 2", "REND"};
-    QTest::newRow("zero iterations") << QStringList{"FOR B, 4, 4", "A:B = INPUTS_DATA:0 + B", "NEXT"};
+    QTest::addColumn<Dependence>("dependence");
+    QTest::addColumn<Outcome>("outcome");
+    QTest::addColumn<int>("threads");
+    QTest::addColumn<int>("liveSize");
+    const auto forRow = [](const char* name, const char* opener, Outcome outcome,
+                           int threads = 3, int liveSize = 1000) {
+        QTest::newRow(name) << QStringList{opener, "A:B = INPUTS_DATA:B + B", "A:B = A:B * 2", "NEXT"}
+                            << Dependence::Independent << outcome << threads << liveSize;
+    };
+    forRow("empty FOR", "FOR B, 4, 4", Outcome::Declined);
+    forRow("single iteration", "FOR B, 4, 5", Outcome::Declined);
+    forRow("below dispatch threshold", "FOR B, 0, 255", Outcome::Declined);
+    forRow("at dispatch threshold", "FOR B, 0, 256", Outcome::Committed);
+    forRow("one available thread", "FOR B, 0, 256", Outcome::Declined, 1);
+    forRow("both legal index boundaries", "FOR B, 0, 1000", Outcome::Committed);
+    forRow("negative step", "FOR B, 511, -1, -1", Outcome::Committed);
+    forRow("positive stride", "FOR B, 0, 800, 2", Outcome::Committed);
+    forRow("negative stride past end", "FOR B, 999, 1, -3", Outcome::Committed);
+    forRow("runtime allocation boundary", "FOR B, 0, 512", Outcome::Declined, 3, 510);
+    QTest::newRow("empty REPEAT") << QStringList{"REPEAT 0", "A:COUNT = 1", "REND"}
+        << Dependence::Independent << Outcome::Declined << 3 << 1000;
+    QTest::newRow("repeat") << QStringList{"REPEAT 512", "A:COUNT = COUNT + 7", "REND"}
+        << Dependence::Independent << Outcome::Committed << 3 << 1000;
+    QTest::newRow("no writes") << QStringList{"FOR B, 0, 512", "NEXT"}
+        << Dependence::Independent << Outcome::Declined << 3 << 1000;
+    QTest::newRow("index below zero") << QStringList{"FOR B, -1, 512", "A:B = B", "NEXT"}
+        << Dependence::Unknown << Outcome::Declined << 3 << 1000;
+    QTest::newRow("index at upper bound") << QStringList{"FOR B, 512, 1001", "A:B = B", "NEXT"}
+        << Dependence::Unknown << Outcome::Declined << 3 << 1000;
+    QTest::newRow("cross-iteration write-write overlap")
+        << QStringList{"FOR B, 0, 512", "A:B = B", "A:(B + 1) = B * 2", "NEXT"}
+        << Dependence::MayDepend << Outcome::Declined << 3 << 1000;
+    QTest::newRow("disjoint writes with affine indices")
+        << QStringList{"FOR B, 0, 400", "A:(2 * B) = B", "A:(2 * B + 1) = B * 2", "NEXT"}
+        << Dependence::Independent << Outcome::Committed << 3 << 1000;
+    QTest::newRow("branch fallback")
+        << QStringList{"FOR B, 0, 512", "IF B < 128", "A:B = B", "ELSEIF B < 256", "C:B = B + 1",
+                       "ELSE", "A:B = C:B + 2", "ENDIF", "NEXT"}
+        << Dependence::Independent << Outcome::Declined << 3 << 1000;
+    QTest::newRow("worker failure then replay")
+        << QStringList{"FOR B, 0, 512", "A:B = B", "C:B = A:B + INPUTS_DATA:B", "NEXT"}
+        << Dependence::Independent << Outcome::Failed << 3 << 1000;
 }
 
 void TestAstAnalysis::parallelLoopCommit() {
     QFETCH(QStringList, body);
+    QFETCH(astanalysis::LoopDependence, dependence);
+    QFETCH(ParallelOutcome, outcome);
+    QFETCH(int, threads);
+    QFETCH(int, liveSize);
     using Status = ParallelLoopExecution::Status;
-    VariableStorage storage;
-    ProcessState state;
-    EraParseTable table(&state);
-    ExecutionEngine engine(&storage, nullptr);
-    ExpressionEvaluator evaluator;
-    ScriptRunner runner(&table, &engine, &state, &storage);
-    engine.setParseTable(&table);
-    engine.setExpressionEvaluator(&evaluator);
-    runner.setExpressionEvaluator(&evaluator);
-    table.setExpressionEvaluator(&evaluator);
-    table.setVariableStorage(&storage);
-    const QString script = QStringLiteral("PARALLEL.ERB");
-    const QString input = QStringLiteral("INPUTS_DATA");
-    QVERIFY(loadFixture(table, QStringLiteral("PARALLEL.ERH"), {"#DIM INPUTS_DATA = 5"}, true));
-    QVERIFY(loadFixture(table, script, QStringList{"@MAIN"} + body + QStringList{"QUIT"}));
-    table.markLoadComplete();
-    const auto line = findLine(table, script, body.first());
-    QThreadPool pool;
-    pool.setMaxThreadCount(3);
+    CountedLoopFixture serial, candidate;
+    QVERIFY(serial.load(body));
+    QVERIFY(candidate.load(body));
+    const bool failure = outcome == ParallelOutcome::Failed;
+    serial.seedInput(failure);
+    candidate.seedInput(failure);
+    if (liveSize != 1000) {
+        for (auto* fixture : {&serial, &candidate}) {
+            QVERIFY(fixture->storage.loadVariableSizesFromText(QStringLiteral("A,%1").arg(liveSize),
+                                                               QStringLiteral("live size fixture")));
+            QCOMPARE(fixture->storage.fixedSystemIntSize(QStringLiteral("A")), std::optional<int>(liveSize));
+        }
+    }
+    const auto before = candidate.values();
+    QCOMPARE(before, serial.values());
+    const ExecState serialResult = serial.runner.runToCompletion();
+    if (failure) {
+        QCOMPARE(serialResult, ExecState::Halt);
+        QCOMPARE(serial.storage.getC(210), std::numeric_limits<qint64>::max());
+    }
+
+    const auto opener = findLine(candidate.table, parallelScript, body.first());
+    const auto* fact = candidate.loopFact(opener.line);
+    QVERIFY(fact);
+    QCOMPARE(fact->dependence, dependence);
+    const int resume = fact->tail.line + 1;
     QSemaphore entered, release;
-    for (int i = 0; i < 3; ++i) pool.start([&] { entered.release(); release.acquire(); });
-    entered.acquire(3);
-    storage.setB(0, -90);
-    storage.setCount(0, -90);
-    auto job = ParallelLoopExecution::start(table, storage, line, &pool);
-    const auto before = job ? job->tryCommit() : Status::Failed;
-    const auto previousA = storage.getA(0);
-    const auto previousB = storage.getB(0);
-    const auto previousCount = storage.getCount(0);
-    release.release(3);
+    QThreadPool pool;
+    pool.setMaxThreadCount(threads);
+    for (int i = 0; i < threads; ++i) pool.start([&] { entered.release(); release.acquire(); });
+    const bool allEntered = entered.tryAcquire(threads, 5000);
+    auto job = allEntered ? ParallelLoopExecution::start(candidate.table, candidate.storage, opener, &pool) : nullptr;
+    const auto queued = job ? job->tryCommit() : Status::Failed;
+    const auto whileQueued = candidate.values();
+    release.release(threads);
+    QVERIFY(allEntered);
     QVERIFY(pool.waitForDone(5000));
-    QVERIFY(job);
-    const bool empty = body.first().contains(u"4, 4");
-    QCOMPARE(before, empty ? Status::Committed : Status::Pending);
-    QCOMPARE(previousA, 0);
-    QCOMPARE(previousB, empty ? 4 : -90);
-    QCOMPARE(previousCount, -90);
-    if (!empty) {
-        for (int i = 0; i < 8; ++i) QCOMPARE(storage.getA(i), 0);
-        QCOMPARE(storage.getB(0), -90);
-        QCOMPARE(storage.getCount(0), -90);
+    QCOMPARE(bool(job), outcome != ParallelOutcome::Declined);
+    QCOMPARE(whileQueued, before);
+    QCOMPARE(candidate.values(), before);
+    if (job) {
+        QCOMPARE(queued, Status::Pending);
         auto foreign = Status::Pending;
         pool.start([&] { foreign = job->tryCommit(); });
         QVERIFY(pool.waitForDone(5000));
         QCOMPARE(foreign, Status::WrongThread);
+        const auto commit = failure ? Status::Failed : Status::Committed;
+        QCOMPARE(job->tryCommit(), commit);
+        QCOMPARE(job->tryCommit(), commit);
+        if (failure) QCOMPARE(candidate.values(), before);
+        else candidate.table.setPosition(parallelScript, resume, false);
     }
-    QCOMPARE(job->tryCommit(), Status::Committed);
-    QCOMPARE(job->tryCommit(), Status::Committed);
-    QList<qint64> values;
-    for (int i = 0; i < 8; ++i) {
-        values.append(storage.getA(i));
-        storage.setA(i, 0);
-    }
-    const qint64 counterB = storage.getB(0);
-    const qint64 counterCount = storage.getCount(0);
-    storage.setB(0, -90);
-    storage.setCount(0, -90);
-    table.setEntryPoint(QStringLiteral("MAIN"));
-    QCOMPARE(runner.runToCompletion(), ExecState::Halt);
-    for (int i = 0; i < 8; ++i) QCOMPARE(storage.getA(i), values.at(i));
-    QCOMPARE(storage.getB(0), counterB);
-    QCOMPARE(storage.getCount(0), counterCount);
-    QCOMPARE(storage.getGlobalInt1D(input, 0, eravar::kGlobalScope), 5);
+    QCOMPARE(candidate.runner.runToCompletion(), serialResult);
+    QCOMPARE(candidate.values(), serial.values());
 }
 
 void TestAstAnalysis::parallelLoopDiscard_data() {
     QTest::addColumn<QString>("mode");
-    for (const char* mode : {"arithmetic failure", "input changed", "output changed", "reload",
-                             "dependent", "unsupported", "abandoned"})
+    for (const char* mode : {"input changed", "output changed", "reload", "abandoned"})
         QTest::newRow(mode) << QString::fromLatin1(mode);
 }
 
 void TestAstAnalysis::parallelLoopDiscard() {
     QFETCH(QString, mode);
     using Status = ParallelLoopExecution::Status;
-    VariableStorage storage;
-    EraParseTable table(nullptr);
-    table.setVariableStorage(&storage);
-    const QString script = QStringLiteral("PARALLEL_FAIL.ERB");
-    const QString open = QStringLiteral("FOR B, 1, 7");
-    QStringList body{"A:B = B", "C:B = A:B + INPUT_DATA:B"};
-    if (mode == u"dependent") body = {"A:B = A:(B - 1)"};
-    if (mode == u"unsupported") body = {"IF B", "A:B = B", "ENDIF"};
-    QVERIFY(loadFixture(table, QStringLiteral("PARALLEL_FAIL.ERH"), {"#DIM INPUT_DATA, 8"}, true));
-    QVERIFY(loadFixture(table, script, QStringList{"@MAIN", open} + body + QStringList{"NEXT", "QUIT"}));
-    table.markLoadComplete();
-    storage.setSaveVariableTable(&table.variableTable());
-    const auto line = findLine(table, script, open);
-    const QString input = QStringLiteral("INPUT_DATA");
-    storage.setB(0, 91);
-    storage.setGlobalInt1D(input, 7, 0, eravar::kGlobalScope);
-    if (mode == u"arithmetic failure")
-        storage.setGlobalInt1D(input, 5, std::numeric_limits<qint64>::max(), eravar::kGlobalScope);
+    const QString open = QStringLiteral("FOR B, 0, 512");
+    const QStringList body{open, "A:B = B", "C:B = A:B + INPUTS_DATA:B", "NEXT"};
+    CountedLoopFixture serial, candidate;
+    QVERIFY(serial.load(body));
+    QVERIFY(candidate.load(body));
+    serial.seedInput();
+    candidate.seedInput();
+    const auto line = findLine(candidate.table, parallelScript, open);
     QThreadPool pool;
     pool.setMaxThreadCount(3);
-    auto job = ParallelLoopExecution::start(table, storage, line, &pool);
-    if (mode == u"dependent" || mode == u"unsupported") {
-        QVERIFY(!job);
-        QCOMPARE(storage.getB(0), 91);
-        return;
-    }
-    const auto* program = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
-    QVERIFY(program);
-    const auto fact = program->loops.value(script).value(line.line);
-    QCOMPARE(fact.reason, astanalysis::LoopReason::None);
+    auto job = ParallelLoopExecution::start(candidate.table, candidate.storage, line, &pool);
     QVERIFY(job);
-    if (mode == u"input changed") storage.setGlobalInt1D(input, 5, 400, eravar::kGlobalScope);
-    if (mode == u"output changed") storage.setA(5, 400);
+    for (auto* fixture : {&serial, &candidate}) {
+        if (mode == u"input changed") fixture->storage.setGlobalInt1D(parallelInput, 5, 400, eravar::kGlobalScope);
+        if (mode == u"output changed") fixture->storage.setA(5, 400);
+    }
     if (mode == u"reload") {
-        QVERIFY(table.beginIncrementalLoad());
-        table.markLoadComplete();
+        QVERIFY(candidate.table.beginIncrementalLoad());
+        candidate.table.markLoadComplete();
+        candidate.table.setEntryPoint(QStringLiteral("MAIN"));
     }
     if (mode == u"abandoned") job.reset();
     QVERIFY(pool.waitForDone(5000));
     if (job) {
-        const auto expected = mode == u"arithmetic failure" ? Status::Failed : Status::Stale;
-        QCOMPARE(job->tryCommit(), expected);
-        QCOMPARE(job->tryCommit(), expected);
+        QCOMPARE(job->tryCommit(), Status::Stale);
+        QCOMPARE(job->tryCommit(), Status::Stale);
     }
-    QCOMPARE(storage.getB(0), 91);
-    for (int i = 0; i < 8; ++i) {
-        QCOMPARE(storage.getA(i), i == 5 && mode == u"output changed" ? 400 : 0);
-        QCOMPARE(storage.getC(i), 0);
-    }
+    QCOMPARE(candidate.values(), serial.values());
+    QCOMPARE(candidate.runner.runToCompletion(), serial.runner.runToCompletion());
+    QCOMPARE(candidate.values(), serial.values());
 }
 
 void TestAstAnalysis::stringVariableUses() {

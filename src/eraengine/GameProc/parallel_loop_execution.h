@@ -15,8 +15,10 @@ class ParallelLoopExecution final {
 public:
     enum class Status { Pending, Committed, Failed, Stale, WrongThread };
 
-    // Returns nullptr when the loop or its live slots cannot be planned. The
-    // optional pool defaults to the global pool and must outlive its tasks.
+    // Returns nullptr when the loop or its live slots cannot be planned, or
+    // when there is too little work to dispatch. Run the opener serially on a
+    // declined plan or a Failed/Stale result. The optional pool defaults to
+    // the global pool and must outlive its tasks.
     [[nodiscard]] static std::unique_ptr<ParallelLoopExecution> start(
         const EraParseTable& table, VariableStorage& storage, const astanalysis::LineId& opener,
         QThreadPool* pool = nullptr);

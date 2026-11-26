@@ -20,6 +20,9 @@ using Status = ParallelLoopExecution::Status;
 
 constexpr int workBudget = 256 * 1024;
 constexpr int codeBudget = 4096;
+// Keep enough iterations in each task to amortize dispatch and result collection.
+constexpr int minIterationsPerBatch = 128;
+constexpr int minBatches = 2;
 
 // All data reachable by a worker. Bindings map (iteration, access site) to a
 // snapshot cell. The plan is frozen before launch, without AST or host handles.
@@ -271,44 +274,50 @@ std::unique_ptr<ParallelLoopExecution> ParallelLoopExecution::start(
     const auto found = loops->constFind(opener.line);
     if (found == loops->cend() || !found->parallelizable() || !found->stableCounter) return {};
     const auto& fact = found.value();
+    if (!fact.maxIterations || *fact.maxIterations < minBatches * minIterationsPerBatch) return {};
     const auto* script = table.script(opener.script);
     if (!script || opener.line < 0 || fact.tail.line <= opener.line || fact.tail.line >= script->lines.size()) return {};
     const auto& head = script->lines.at(opener.line);
     const auto& tail = script->lines.at(fact.tail.line);
     const bool repeat = head.runnerInstruction == Instruction::REPEAT && tail.runnerInstruction == Instruction::REND;
     const auto& params = head.argument.params;
-    Compiler compiler(storage);
+    const VariableNode* counterNode = nullptr;
     std::optional<qint64> start = 0, end, step = 1;
     if (repeat) {
-        VariableNode count(QStringLiteral("COUNT"));
-        count.accessKind = Access::System;
-        compiler.counterArray = compiler.array(count, head.scopeId);
         end = literal(head.condition.data());
     } else if (head.runnerInstruction == Instruction::FOR && tail.runnerInstruction == Instruction::NEXT
                && (params.size() == 3 || params.size() == 4)) {
-        const auto* counter = variable(params.at(0).ast.data());
-        if (!counter || !Compiler::zeroIndex(*counter)) return {};
-        compiler.counterArray = compiler.array(*counter, head.scopeId);
+        counterNode = variable(params.at(0).ast.data());
+        if (!counterNode || !Compiler::zeroIndex(*counterNode)) return {};
         start = literal(params.at(1).ast.data());
         end = literal(params.at(2).ast.data());
         if (params.size() == 4) step = literal(params.at(3).ast.data());
     } else {
         return {};
     }
-    if (compiler.counterArray < 0 || !start || !end || !step || step != fact.step || *step == 0 || !fact.maxIterations)
-        return {};
+    if (!start || !end || !step || step != fact.step || *step == 0) return {};
     const quint64 count = astanalysis::countedIterations(*start, *end, *step);
-    if (count > *fact.maxIterations || count > workBudget) return {};
+    if (count > *fact.maxIterations || count > workBudget || count < minBatches * minIterationsPerBatch) return {};
+    pool = pool ? pool : QThreadPool::globalInstance();
+    const int chunks = std::min(int(count) / minIterationsPerBatch, std::min(pool->maxThreadCount(), 32));
+    if (chunks < minBatches) return {};
     // Compute both the last body-entry value and the post-loop counter with
     // checked signed arithmetic. Decline wraparound loops to the serial runner.
     qint64 distance, finalCounter;
     if (qMulOverflow(qint64(count), *step, &distance) || qAddOverflow(*start, distance, &finalCounter)) return {};
-    if (count > 0) {
-        const qint64 last = finalCounter - *step;
-        if (!fact.counterRange || std::min(*start, last) < fact.counterRange->min
-            || std::max(*start, last) > fact.counterRange->max) return {};
-    }
+    const qint64 last = finalCounter - *step;
+    if (!fact.counterRange || std::min(*start, last) < fact.counterRange->min
+        || std::max(*start, last) > fact.counterRange->max) return {};
 
+    Compiler compiler(storage);
+    if (repeat) {
+        VariableNode countNode(QStringLiteral("COUNT"));
+        countNode.accessKind = Access::System;
+        compiler.counterArray = compiler.array(countNode, head.scopeId);
+    } else {
+        compiler.counterArray = compiler.array(*counterNode, head.scopeId);
+    }
+    if (compiler.counterArray < 0) return {};
     auto plan = std::make_shared<WorkerPlan>();
     plan->step = *step;
     for (int pc = opener.line + 1; pc < fact.tail.line; ++pc) {
@@ -327,7 +336,7 @@ std::unique_ptr<ParallelLoopExecution> ParallelLoopExecution::start(
         ++plan->writes;
     }
     plan->sites = int(compiler.sites.size());
-    if (count * (quint64(compiler.operations) + plan->sites + 1) > workBudget) return {};
+    if (plan->writes == 0 || count * (quint64(compiler.operations) + plan->sites + 1) > workBudget) return {};
 
     auto impl = std::make_unique<Impl>();
     impl->owner = table.thread();
@@ -378,8 +387,7 @@ std::unique_ptr<ParallelLoopExecution> ParallelLoopExecution::start(
     }
 
     impl->plan = std::move(plan);
-    pool = pool ? pool : QThreadPool::globalInstance();
-    const int chunks = std::min(int(count), std::clamp(pool->maxThreadCount(), 1, 32));
+    impl->batches.reserve(chunks);
     for (int chunk = 0; chunk < chunks; ++chunk) {
         const int begin = int(count) * chunk / chunks;
         const int finish = int(count) * (chunk + 1) / chunks;

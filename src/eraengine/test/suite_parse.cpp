@@ -41,6 +41,7 @@
 #include "ast/logical_line.h"
 #include "process_state.h"
 #include "era_parse_table.h"
+#include "program_analysis.h"
 #include <QString>
 #include "ast/ast_builder.h"
 #include "jump_markings_rebuild.h"
@@ -1040,8 +1041,7 @@ int run_parse_checks(int argc, char* argv[]) {
     }
 
     // 8) HTML 结构问题的装载期边界：**只有** verified（整串一次分词）的静态模板
-    //    能在这里报 UnexpectedCloseTag / UnclosedTag；`+=` 拼接出来的值必须留到
-    //    打印期（那里才有最终字符串）。
+    //    能在这里报 UnexpectedCloseTag / UnclosedTag。已证明的赋值链由静态分析检查。
     {
         ProcessState state;
         EraParseTable table(&state);
@@ -1083,8 +1083,7 @@ int run_parse_checks(int argc, char* argv[]) {
                     ++n;
             return n;
         };
-        // 顺序与装载器一致：先 loadScript，再反向追踪，最后由 markLoadComplete
-        // 跑收尾 pass（诊断落在那里的 sink 上）。loadInto 会自己收尾，这里不能用。
+        // 先装载 AST，再由 markLoadComplete 生成静态分析事实与诊断。
         const auto loadStaged = [](EraParseTable& table, const QString& name,
                                    const QString& source) {
             const AstResolver resolve = [&table](const QString& e) { return table.expressionAst(e); };
@@ -1097,24 +1096,24 @@ int run_parse_checks(int argc, char* argv[]) {
         ProcessState balancedState;
         EraParseTable balanced(&balancedState);
         loadStaged(balanced, QStringLiteral("T.ERB"),
-                   QStringLiteral("LOCALS =  @\"<font color='red'>\"\n"
+                   QStringLiteral("LOCALS = <font color='red'>\n"
                                   "LOCALS += @\"[y]\"\n"
                                   "LOCALS += @\"</font>\"\n"
                                   "HTML_PRINT LOCALS\n"));
-        balanced.traceHtmlStringArguments();
         balanced.markLoadComplete();
-        const auto tracedLine = balanced.lineAt(QStringLiteral("T.ERB"), 3);
-        check(tracedLine && tracedLine->printTemplate,
-              "反向追踪的链在装载期拿到整串模板（printTemplate 已挂）");
+        const auto* balancedFacts = balanced.astAnalysisResults().find<astanalysis::ProgramFacts>();
+        check(balancedFacts && balancedFacts->htmlStrings.size() == 1
+                  && balancedFacts->htmlStrings.first().candidates.size() == 1
+                  && balancedFacts->htmlStrings.first().candidates.first().text == "<font color='red'>[y]</font>",
+              "静态分析从赋值链得到完整字符串");
         check(htmlProblemsOf(balanced) == 0, "配平的追踪链 -> 装载期 0 条结构诊断");
 
         ProcessState brokenState;
         EraParseTable broken(&brokenState);
         loadStaged(broken, QStringLiteral("U.ERB"),
-                 QStringLiteral("LOCALS =  @\"<font color='red'>\"\n"
+                 QStringLiteral("LOCALS = <font color='red'>\n"
                                 "LOCALS += @\"[y]\"\n"
                                 "HTML_PRINT LOCALS\n"));
-        broken.traceHtmlStringArguments();
         broken.markLoadComplete();
         check(htmlProblemsOf(broken) == 1,
               "追踪链缺闭标签 -> 装载期报 UnclosedTag（不必等到打印期）");
@@ -1123,31 +1122,30 @@ int run_parse_checks(int argc, char* argv[]) {
         ProcessState sameIfState;
         EraParseTable sameIf(&sameIfState);
         loadStaged(sameIf, QStringLiteral("SAME_IF.ERB"),
-                   QStringLiteral("IF 1\n"
+                   QStringLiteral("IF LOCAL:0\n"
                                   "LOCALS = @\"<b>\"\n"
                                   "ELSE\n"
                                   "LOCALS = @\"<b>\"\n"
                                   "ENDIF\n"
                                   "LOCALS += @\"x</b>\"\n"
                                   "HTML_PRINT LOCALS\n"));
-        sameIf.traceHtmlStringArguments();
         sameIf.markLoadComplete();
-        const auto sameIfLine = sameIf.lineAt(QStringLiteral("SAME_IF.ERB"), 6);
-        check(sameIfLine && sameIfLine->printTemplate,
+        const auto* sameIfFacts = sameIf.astAnalysisResults().find<astanalysis::ProgramFacts>();
+        check(sameIfFacts && sameIfFacts->htmlStrings.size() == 1
+                  && sameIfFacts->htmlStrings.first().candidates.size() == 1,
               "IF 两个分支写入相同片段 -> 装载期合流");
 
         // Same tag skeleton, but choosing its attribute again would replay the IF.
         ProcessState parameterIfState;
         EraParseTable parameterIf(&parameterIfState);
         loadStaged(parameterIf, QStringLiteral("PARAMETER_IF.ERB"),
-                   QStringLiteral("IF 1\n"
+                   QStringLiteral("IF LOCAL:0\n"
                                   "LOCALS = @\"<button value='1'>x</button>\"\n"
                                   "ELSE\n"
                                   "LOCALS = @\"<button value='2'>x</button>\"\n"
                                   "ENDIF\n"
                                   "LOCALS += @\"<br>\"\n"
                                   "HTML_PRINT LOCALS\n"));
-        parameterIf.traceHtmlStringArguments();
         parameterIf.markLoadComplete();
         const auto parameterIfLine = parameterIf.lineAt(QStringLiteral("PARAMETER_IF.ERB"), 6);
         check(parameterIfLine && !parameterIfLine->arguments.isEmpty()
@@ -1155,23 +1153,22 @@ int run_parse_checks(int argc, char* argv[]) {
                   && parameterIfLine->arguments.first().ast->kind() == NodeKind::Variable,
               "differing literal branch attributes keep the stored value instead of replaying IF");
 
-        // 标签结构不同仍拒绝：不能把两个互斥标签拼成一个不存在的字符串。
+        // 标签结构不同的分支仍保留运行时变量读取。
         ProcessState differentIfState;
         EraParseTable differentIf(&differentIfState);
         loadStaged(differentIf, QStringLiteral("DIFFERENT_IF.ERB"),
-                   QStringLiteral("IF 1\n"
+                   QStringLiteral("IF LOCAL:0\n"
                                   "LOCALS = @\"<b>x</b>\"\n"
                                   "ELSE\n"
                                   "LOCALS = @\"<i>x</i>\"\n"
                                   "ENDIF\n"
                                   "HTML_PRINT LOCALS\n"));
-        differentIf.traceHtmlStringArguments();
         differentIf.markLoadComplete();
         const auto differentIfLine = differentIf.lineAt(QStringLiteral("DIFFERENT_IF.ERB"), 5);
         check(differentIfLine && !differentIfLine->arguments.isEmpty()
                   && differentIfLine->arguments.first().ast
                   && differentIfLine->arguments.first().ast->kind() == NodeKind::Variable,
-              "IF 分支结果不同 -> 不合流，保留变量 AST 交运行期解析");
+              "IF 分支结果不同 -> 保留变量 AST 交运行期解析");
     }
 
     if (g_failures == 0) qDebug() << "\nALL PASSED";

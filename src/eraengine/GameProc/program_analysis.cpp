@@ -340,6 +340,7 @@ void analyzeProgram(const Input& input, Results& results) {
             flow.begin = begin;
             flow.lines.resize(end - begin);
             detail::buildFlow(data, flow);
+            detail::traceHtmlStrings(script, data, flow, facts.htmlStrings);
             FunctionFacts* fn = data.lines.at(begin).kind == LineKind::FunctionLabel
                 ? &facts.functions[functionIndex++] : nullptr;
             detail::analyzeVariables(input, script, data, flow, fn, frameSafe, facts);

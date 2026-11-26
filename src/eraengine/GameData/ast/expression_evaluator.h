@@ -172,6 +172,14 @@ public:
     void setTextboxPositionHandler(std::function<void(bool, int, int, int)> handler) { m_textboxPositionHandler = std::move(handler); }
     void setSkipProvider(std::function<int(int)> provider) { m_skipProvider = std::move(provider); }   // 0=ISSKIP 1=MESSKIP 2=MOUSESKIP
     void setLineStrProvider(std::function<QString(const QString&)> provider) { m_lineStrProvider = std::move(provider); }
+    // DRAWLINESTR（式中只读字符串变量）
+    //   C#：VariableToken.cs 的 DRAWLINESTR_Token → Console.getDefStBar() 返回 stBar，
+    //   而 stBar = getStBar(Config.DrawLineString)（EmueraConsole.Print.cs:543-566）
+    //   —— 即「DRAWLINE 字符重复铺满一行」的结果，不是空串。
+    //   文档「DRAWLINESTR = _Replace.csv 的 DRAWLINE字符 的重复」同义。
+    //   eraTW 的 @MAXWIDTH = HTML_STRINGLEN(DRAWLINESTR)，靠它换算出「一行多少半角字符」；
+    //   回退成空串会让 MAXWIDTH()==0，`"-"*(MAXWIDTH()-LOCAL)` 得到负值并抛 CodeEE。
+    void setDrawLineStrProvider(std::function<QString()> provider) { m_drawLineStrProvider = std::move(provider); }
 
     // ---- 扩展式中函数（EE 等）的求值回调 ----
     // 求值归扩展侧：BuiltinOp::Extension 的节点交给此回调（实参已求值）。
@@ -454,6 +462,7 @@ private:
     std::function<void(bool, int, int, int)> m_textboxPositionHandler;
     std::function<int(int)> m_skipProvider;                  // ISSKIP/MESSKIP/MOUSESKIP
     std::function<QString(const QString&)> m_lineStrProvider; // GETLINESTR
+    std::function<QString()> m_drawLineStrProvider;           // DRAWLINESTR（铺满一行的 DRAWLINE 字符）
     ExtensionFunctionInvoker    m_extensionFnInvoker;        // 扩展式中函数（BuiltinOp::Extension）
     std::function<QString(int)> m_htmlGetProvider;           // HTML_GETPRINTEDSTR
     std::function<QString()> m_htmlPopProvider;              // HTML_POPPRINTINGSTR

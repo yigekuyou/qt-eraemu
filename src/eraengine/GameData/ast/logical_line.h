@@ -234,8 +234,7 @@ struct PrintTemplate {
     //         标签配对（`+= @"<font …>"` 与 `+= @"</font>"` 是两条语句），
     //         此时 IR 只是部分结构，打印期必须按同一词法器对最终字符串重新分词。
     // 这正是 C# 的边界：HtmlManager.Html2DisplayLine 在打印时解析最终字符串，
-    // 装载期编译只能证明「静态可见」的那部分（整条写链被反向追踪成 PLUS 树时，
-    // compile() 一次分词，那条路径仍然是 verified）。
+    // 装载期反向追踪以完整的候选字符串生成独立诊断，不改变这个运行期标志。
     bool verified = true;
     // 唯一词法器扫描时记下的结构问题（`UnexpectedCloseTag </font>` /
     // `UnclosedTag <font>`）。**只有 verified=true 时它们描述最终字符串**，

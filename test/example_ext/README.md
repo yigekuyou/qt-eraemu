@@ -17,11 +17,12 @@ ctest --test-dir build -R '^test_unified$' --output-on-failure         # 子任�
 
 | 路径 | 作用 |
 | --- | --- |
-| `example_ext_groups.tsv` | 场景编号/名称/文件注册表（15 项），清单的唯一事实来源 |
-| `ERB/MAIN.ERB` | 菜单与直接分派：`[0]` 顺序跑完 1..15（`EXAMPLE_EXT_ALL`），`[n]` 进 `EXAMPLE_EXT_SCENE_nn` |
+| `example_ext_groups.tsv` | 场景编号/名称/文件注册表（16 项），清单的唯一事实来源 |
+| `ERB/MAIN.ERB` | 菜单与直接分派：`[0]` 顺序跑完 1..16（`EXAMPLE_EXT_ALL`），`[n]` 进 `EXAMPLE_EXT_SCENE_nn` |
 | `ERB/NN_*.ERB` | 每个文件一个场景，入口函数 `EXAMPLE_EXT_SCENE_NN`，末尾 `CALL TEST_SUMMARY` 打「★ 全部断言通过」 |
 | `ERB/13_SK_UPDATES.ERB` / `14_EMEE_UPDATES.ERB` | 更新记录里点名的新方法 + **反向失败语义**（文档给每个失败路径规定了 0 / -1 / -2 / RESULT:0 的 1..4，逐条断言） |
 | `ERB/15_LOAD_DIAGNOSTICS.ERB` | 场景 15：**装载诊断**的夹具 —— 按 emuera.sk.doc 逐条复刻 `[parse error]` / `[parse warn]`（坏语句留在独立函数中，执行后果由隔离探针验证）。场景执行字符串 FORM 赋值并验证坏 `#DIM` 之后的语句继续。D 段实际执行 ERB/ERH 常量初值与 `PRINT_RECT` 复合表达式，非法初值的诊断由基线核对 |
+| `ERB/16_DRAWLINESTR.ERB` | 场景 16：eraTW 的 `DRAWLINESTR` / `@MAXWIDTH` 行宽 —— `/tmp/logs/eratw-sub-modding` 的 `[era.error] … 尝试用负值或 10000 以上的值(-22)乘字符串` 的回归。钉 `DRAWLINESTR == GETLINESTR(DRAWLINE字符)`（C#：`stBar = getStBar(Config.DrawLineString)`）与「补满一行」恒等式，并**原样复刻** `PRINTFORML %LOCALS%%"-"*(MAXWIDTH()-LOCAL)%` 那一行 |
 | `load_diagnostics.tsv` | 上一行的**诊断基线**：每条诊断一行，`kind` = `doc-required`（该报）/ `severity`（级别比文档低）/ `false-positive`（文档与蛇版源码规定不该报）/ `undetermined`（文档与源码都没规定的形态，只记录现状） |
 | `ERB/06_ERATW_COMMANDS.ERB` | **自动生成**（`test/扩展/gen_ext_scene.py`，源 `ext_calls.tsv`），勿手改 |
 | `ERB/EXT_HEADER.ERH` | 全局声明与场景共用的前置环境（`GETVAR` 示例假定的全局变量等） |
@@ -42,8 +43,8 @@ ctest --test-dir build -R '^test_unified$' --output-on-failure         # 子任�
    `CALL EXAMPLE_EXT_SCENE_nn` 且顺序同注册表；每个场景文件恰好一个同号入口。
    口径与 `test_unified --check-groups` 对 `test/example` 的检查相同 —— 新增/删除
    场景却没改注册表或 `MAIN.ERB` 会在这里红，不会等到「少打一次 ALL PASS」才发现。
-2. **场景**：在游戏的临时副本中用 `test_cli --script 0 --frames 0 --check` 顺序跑 15 个场景，
-   「★ 全部断言通过」必须出现 16 次（15 个场景 + `EXAMPLE_EXT_ALL` 汇总），
+2. **场景**：在游戏的临时副本中用 `test_cli --script 0 --frames 0 --check` 顺序跑 16 个场景，
+   「★ 全部断言通过」必须出现 17 次（16 个场景 + `EXAMPLE_EXT_ALL` 汇总），
    且不许有 `[FAIL]` 行。
 3. **装载诊断一对一复现**：本目录装载期报出的每一条 `[parse error]` / `[parse warn]` / `[parse info]`
    都要与 `load_diagnostics.tsv` 逐条对上（少=修复、多=回归、字句变=漂移）。

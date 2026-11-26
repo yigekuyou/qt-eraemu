@@ -70,7 +70,6 @@ end
 Loader --> User : true (sync) / loadCompleted(true) (async; scripts ingested, still Loading)
 User -> Table : markLoadComplete() (EraEngine success path)
 Table -> Analysis : runLoad(table)
-Analysis -> Table : trace HTML string assignments
 Analysis -> Analysis : run custom pre-binding passes in registration order
 loop passes 1–3 in order
   Analysis -> LoadPass : finalize declarations / bindings / validation
@@ -87,9 +86,11 @@ loop passes 4–7 in order
 end
 Analysis -> Analysis : analyzeProgram(bound input, results)
 note right of Analysis
-  Reuse marked loops, CFG and value facts to publish ProgramFacts::loops.
+  Reuse the CFG for loop analysis and HTML string reverse tracing.
+  Publish candidate strings and their image sources in ProgramFacts::htmlStrings.
   See [[10-static-checks.puml]].
 end note
+Analysis -> Diagnostics : replaceOrigin(HtmlTrace, shared HTML problems)
 Analysis -> LoadPass : initialize declared storage and apply defaults
 Analysis --> Table : return with typed facts published
 Table -> Table : sync function contributions / sort diagnostics / finalize / invalidate caches
@@ -125,8 +126,7 @@ note right of Builder
   Function method type pre-scan uses the preprocessed rows and the same
   directive rules as script registration.
   AstBuilder builds LogicalLine nodes; EraParseTable is the sole script-level
-  entry point and delegates to it. HTML reverse tracing reads the executable
-  assignment ASTs and checks proven strings with parseRuntimeMarkup.
+  entry point and delegates to it.
   共享编译契约（单树函数绑定、变量定型、模板准备与逐行校验）
   唯一说明见 [[06-expression-ast.puml]]。装载收尾 resolveFunctionNodes
   与 parseScopedExpression 共用 bindExpressionFunctions；

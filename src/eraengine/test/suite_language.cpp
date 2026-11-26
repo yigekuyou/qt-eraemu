@@ -5313,9 +5313,7 @@ int run_print_template(int argc, char** argv) {
           "运行期拼出的标签在打印时补解析（<u> 生效、<br> 冲刷成行）");
     console.clearAll();
     // eraTW INFO_CLOCK_IMAGE 的原样复刻：`=` 裸文本 + 三次 `+=`，其中 <img> 被
-    // 拆成两段（第一段以未闭合的 '<' 结尾）。装载期把整条写链拼成一棵 PLUS 树
-    //（EraParseTable::stitchStringFragmentRuns）后，标签在装载期即闭合、生成
-    // Image 片段；运行期只求值这条链，不再解析任何标签。
+    // 拆成两段。装载期检查完整字符串，运行期取当前值并解析出 Image 片段。
     storage.setLocalStr(0, QString());
     {
         EraParseTable clockTable(&state);
@@ -5342,8 +5340,6 @@ int run_print_template(int argc, char** argv) {
                 [&clockTable](const QString& text) { return clockTable.expressionAst(text); }));
         }
         clockTable.loadScript(QStringLiteral("CLOCK.ERB"), clockLines);
-        // 装载器在装载期做的同一步：HTML 字符串反向追踪（把写链拼成一棵 PLUS 树）
-        clockTable.traceHtmlStringArguments();
         clockTable.markLoadComplete();
         storage.setLocalInt(0, 7);
         console.clearAll();
@@ -5359,7 +5355,7 @@ int run_print_template(int argc, char** argv) {
                     && span.imageSize.height() == 500 && span.yposRaw == 201) image = true;
             }
             check(image && console.buffer().at(0).plainText().isEmpty(),
-                  "split tag is closed during load by stitching the += chain (eraTW clock)");
+                  "split tag renders from the runtime += chain (eraTW clock)");
         } else {
             check(false, "stitched clock line did not print a single line");
         }

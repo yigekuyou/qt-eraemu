@@ -102,6 +102,7 @@ enum class DiagOrigin : quint8 {
     Pass5,
     Pass6,
     Pass7,
+    HtmlTrace, // post-binding string/path analysis
 };
 
 // 诊断代码（稳定标识；新增时在此登记，测试据此固定化）

@@ -58,6 +58,7 @@
 #include "eraengine.h"
 #include "print_template.h"
 #include "era_parse_table.h"
+#include "program_analysis.h"
 #include "system_state_machine.h"
 #include "variable_storage.h"
 #include <QString>
@@ -1760,15 +1761,16 @@ int run_console_backend(int argc, char* argv[]) {
         lines[0].arguments[1].ast = QSharedPointer<LiteralNode>::create(QStringLiteral("<b>"));
         const auto printAst = lines.at(2).arguments.first().ast;
         check(table.loadScript(script, lines), "load HTML reverse trace fixture");
-        table.traceHtmlStringArguments();
         table.markLoadComplete();
 
         const auto* base = table.lineAt(script, 0);
         const auto* append = table.lineAt(script, 1);
         const auto* print = table.lineAt(script, 2);
-        check(print && printAst && print->arguments.first().ast == printAst && print->printTemplate
-                  && PrintTemplateCompiler::isFullyLiteral(*print->printTemplate)
-                  && print->printTemplate->problems.isEmpty(),
+        const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+        check(print && printAst && print->arguments.first().ast == printAst && facts
+                  && facts->htmlStrings.size() == 1 && facts->htmlStrings.first().candidates.size() == 1
+                  && facts->htmlStrings.first().candidates.first().text == "<font color='red'>&amp;</font>"
+                  && facts->htmlStrings.first().candidates.first().problems.isEmpty(),
               "reverse trace uses the executable '= RHS and keeps the consumer AST");
         const bool printed = base && append && print && engine.executeInstruction(*base)
             && engine.executeInstruction(*append) && engine.executeInstruction(*print);

@@ -514,12 +514,8 @@ void applyStringAssignmentsInScript(const LoadContext& ctx, ScriptData& script,
     // 数字字面量去重键属于**本次运行**（这个脚本任务）：跨行重复的位置只报一次，
     // 不读共享容器（见 diagnoseIntegerLiterals）。
     QSet<QString> reportedNumbers;
-    // HTML_PRINT 的**静态**实参（整条写链在装载期就是一张 FORM/PLUS 树）在构建期
-    // 就已分词：`line.printTemplate` 就是最终字符串的 IR，结构问题
-    // （`UnexpectedCloseTag` / `UnclosedTag`）是**静态事实**，可以在装载期报。
-    // 动态值（`+=` 拼接、函数返回、读档恢复）不在此列 —— 那时只有打印期拿得到最终
-    // 字符串（C# 也正是打印时抛 UnexpectedCloseTag，HtmlManager.cs:906-910），
-    // 见 ExecutionEngine::reportMarkupProblems。
+    // Check the literal operand's template during binding. Strings assembled
+    // by earlier statements are handled by the post-binding AST analysis.
     const auto reportMarkupProblems = [&sink](const LogicalLine& l) {
         if (!l.printTemplate || l.printTemplate->problems.isEmpty()) return;
         const auto mode = AstBuilder::htmlPrintInfo(l.instructionToken).mode;

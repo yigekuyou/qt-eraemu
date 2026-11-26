@@ -417,6 +417,12 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 		m_expressionEvaluator.setLineStrProvider([this](const QString& pattern) {
 			return m_executionEngine.makeLineString(pattern);
 		});
+		// DRAWLINESTR = GETLINESTR(DRAWLINE文字)（C#：stBar = getStBar(Config.DrawLineString)，
+		// EmueraConsole.Print.cs:543-566）。两处共用一个铺满函数，宽度来源（maxLineUnits）
+		// 也随之只有一份：窗口/字号变化后 DRAWLINESTR 立刻跟上，eraTW 的 @MAXWIDTH 不会停在旧值。
+		m_expressionEvaluator.setDrawLineStrProvider([this]() {
+			return m_executionEngine.makeLineString(m_executionEngine.drawLineString());
+		});
 		// 扩展运行期能力（ExtensionContext）：装配期逐字段填，运行期只读。
 		// 扩展实现只拿 const&，因此不可能在运行期登记新名字。
 		ExtensionContext& extCtx = m_executionEngine.extensionContext();

@@ -135,6 +135,7 @@ GameProc/program_analysis.h
 GameProc/program_analysis.cpp
 GameProc/program_flow.cpp
 GameProc/program_values.cpp
+GameProc/program_strings.cpp
 GameProc/declaration_scan.cpp
 GameProc/declaration_scan.h
 GameProc/parse_checks.cpp

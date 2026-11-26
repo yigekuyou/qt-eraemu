@@ -82,17 +82,12 @@ note right of ParseDiagnostics
   build and installation share that preparation; installation retains new errors.
   Runtime reports use the same ScriptDiagnostic type and stay outside these slices.
   eralsp publishes source analysis through ErbAnalyzer, including Info as LSP
-  Information (3). The standalone server analyzes without running game scripts. Reverse-trace counters distinguish successful chains,
-  control-flow/call stops, scope breaks, missing bases, and single-piece
-  values; the first stop is retained for policy review.
-  HTML structure problems (UnexpectedCloseTag / UnclosedTag) sit on this
-  same boundary: they enter a load slice only for a verified HTML_PRINT
-  template, where the IR is the whole final string and the problem is a
-  static fact. Dynamic values are checked at print time or by an explicit live probe, because
-  a fragment (a lone `</font>` appended by `+=`) is unbalanced by itself.
-  HTML reverse tracing uses parseRuntimeMarkup on the proven string and
-  stores the resulting diagnostics on the print line. Execution reads the
-  current operand value each time.
+  Information (3). The standalone server analyzes without running game scripts.
+  Binding checks literal HTML templates. Post-binding AST analysis follows the
+  CFG backwards to reconstruct complete candidate strings. parseRuntimeMarkup
+  checks each candidate, and the HtmlTrace slice reports structural problems
+  shared by every candidate when template interpolation cannot affect the result.
+  Print-time and live inspection use the current operand value.
   A missing FORM false branch is a ReportOnly warning once per source line.
   Dynamic PRINTFORMS reports the same warning at the executing line.
 end note

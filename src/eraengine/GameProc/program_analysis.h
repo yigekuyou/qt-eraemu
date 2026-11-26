@@ -22,6 +22,8 @@
 #include "ast/index_bounds.h"
 #include <QSet>
 
+class ParseDiagnostics;
+
 namespace astanalysis {
 
 struct LineId {
@@ -150,6 +152,20 @@ inline quint64 countedIterations(qint64 start, qint64 end, qint64 step) {
     return 0;
 }
 
+struct HtmlStringCandidate {
+    QString text;
+    QStringList imageSources; // <img src> and <img srcb> in the parsed text, in first-use order
+    QStringList problems;
+};
+
+// Possible complete strings at an HTML print. Published only when every
+// incoming CFG path is covered. Infeasible paths can still be included.
+struct HtmlStringFact {
+    LineId line;
+    QList<HtmlStringCandidate> candidates;
+    bool hasDynamicMarkup = false; // runtime may preserve template interpolation boundaries
+};
+
 struct ProgramFacts {
     QList<FunctionFacts> functions;
     QList<int> callableTargets; // shared domain for unknown label calls
@@ -159,12 +175,14 @@ struct ProgramFacts {
     QList<VariableFacts> variables;
     QList<ValueFact> values;
     QList<StringVariableFact> stringVariables;
+    QList<HtmlStringFact> htmlStrings;
     QList<IndexFact> indices;
     QHash<QString, QHash<int, LoopFact>> loops; // script -> logical opener line
 };
 
 // Read-only pass on bound, validated ASTs. Results contain no AST references.
 void analyzeProgram(const Input&, Results&);
+void reportHtmlTraceProblems(const Input&, const ProgramFacts&, ParseDiagnostics&);
 
 namespace detail {
 
@@ -183,6 +201,7 @@ struct SegmentFlow {
 };
 
 void buildFlow(const ScriptData&, SegmentFlow&);
+void traceHtmlStrings(const QString& script, const ScriptData&, const SegmentFlow&, QList<HtmlStringFact>&);
 // Scan each distinct expression root in the line (some representations share pointers).
 void forEachExpression(const LogicalLine&, const std::function<void(const ExpressionNode&)>&);
 void analyzeVariables(const Input&, const QString& script, const ScriptData&, SegmentFlow&,

@@ -218,7 +218,6 @@ void Pipeline::runLoad(EraParseTable& table) const {
                       table.m_variableStorage ? &table.m_variableStorage->variableConfig() : nullptr,
                       table.m_entryPoint, table.m_variableStorage};
     auto& results = table.m_astAnalysisResults;
-    table.traceHtmlStringArguments();
     results = run(input);
 
     const auto runPasses = [&](const auto& passes, auto makeView) {
@@ -244,6 +243,9 @@ void Pipeline::runLoad(EraParseTable& table) const {
     runPasses(boundChecks, [&] { return table.makeIrView(); });
 
     analyzeProgram(input, results);
+    ParseDiagnostics html;
+    reportHtmlTraceProblems(input, *results.find<ProgramFacts>(), html);
+    table.m_diagnostics.replaceOrigin(DiagOrigin::HtmlTrace, html.all());
     auto storageContext = table.makeLoadContext();
     loadpass::initializeDeclaredStorage(storageContext);
 }

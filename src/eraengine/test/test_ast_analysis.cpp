@@ -119,6 +119,8 @@ private slots:
     void runtimeLoopGuards_data();
     void runtimeLoopGuards();
     void stringVariableUses();
+    void htmlStringPaths();
+    void htmlTraceDiagnostics();
     void globalDefaultsInStorage();
     void directEntryAndConfiguredBounds();
     void dynamicPrivateAllocation();
@@ -775,6 +777,90 @@ void TestAstAnalysis::stringVariableUses() {
     QVERIFY(findLineFact(facts->stringVariables, form, u"MESSAGE_TEXT"));
     QVERIFY(findLineFact(facts->stringVariables, form, u"NAMED_LOCAL"));
     QVERIFY(findLineFact(facts->stringVariables, lookup, u"NAMED_LOCAL"));
+}
+
+void TestAstAnalysis::htmlStringPaths() {
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("HTML.ERB");
+    QVERIFY(loadFixture(table, script, {
+        "@MAIN",
+        "IF LOCAL:0",
+        "LOCALS:0 '= \"<b><img src='images/\"",
+        "LOCALS:1 '= \"red.png' srcb='images/red_hover.png'></b>\"",
+        "ELSE",
+        "LOCALS:0 '= \"<i><img src='images/\"",
+        "LOCALS:1 '= \"blue.png'></i>\"",
+        "ENDIF",
+        "LOCALS:2 '= LOCALS:0",
+        "LOCALS:2 += LOCALS:1",
+        "HTML_PRINTC LOCALS:2, 10",
+        "GOTO REACHABLE",
+        "LOCALS:2 '= \"unreachable\"",
+        "$REACHABLE",
+        "HTML_PRINT_ISLAND LOCALS:2",
+        "RETURN",
+        "@OTHER",
+        "SIF LOCAL:0",
+        "LOCALS:2 '= \"<b>\"",
+        "HTML_PRINT LOCALS:2",
+        "LOCALS:2 '= \"<b>\"",
+        "CALL MAY_WRITE",
+        "HTML_PRINTLC LOCALS:2",
+        "RETURN",
+        "@MAY_WRITE",
+        "LOCALS:2 '= \"changed\"",
+    }));
+    table.markLoadComplete();
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+    QCOMPARE(facts->htmlStrings.size(), 2);
+    QCOMPARE(facts->htmlStrings.at(0).line, findLine(table, script, u"HTML_PRINTC LOCALS:2, 10"));
+    QCOMPARE(facts->htmlStrings.at(1).line, findLine(table, script, u"HTML_PRINT_ISLAND LOCALS:2"));
+    for (const auto& fact : facts->htmlStrings) {
+        QCOMPARE(fact.candidates.size(), 2);
+        QCOMPARE(fact.candidates.at(0).text, QStringLiteral("<b><img src='images/red.png' srcb='images/red_hover.png'></b>"));
+        QCOMPARE(fact.candidates.at(0).imageSources,
+                 (QStringList{"images/red.png", "images/red_hover.png"}));
+        QCOMPARE(fact.candidates.at(1).text, QStringLiteral("<i><img src='images/blue.png'></i>"));
+        QCOMPARE(fact.candidates.at(1).imageSources, QStringList{"images/blue.png"});
+        QVERIFY(fact.candidates.at(0).problems.isEmpty());
+        QVERIFY(fact.candidates.at(1).problems.isEmpty());
+    }
+}
+
+void TestAstAnalysis::htmlTraceDiagnostics() {
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("HTML.ERB");
+    QVERIFY(loadFixture(table, script, {
+        "@MAIN",
+        "LOCALS = <font>",
+        "IF LOCAL:0",
+        "LOCALS += \"a\"",
+        "ELSE",
+        "LOCALS += \"b\"",
+        "ENDIF",
+        "HTML_PRINT LOCALS",
+        "SIF LOCAL:0",
+        "LOCALS += \"</font>\"",
+        "HTML_PRINT LOCALS, 1",
+    }));
+    table.markLoadComplete();
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+    QCOMPARE(facts->htmlStrings.size(), 2);
+    QCOMPARE(facts->htmlStrings.at(1).candidates.size(), 4);
+    QList<ParseDiagnostic> warnings;
+    for (const auto& item : table.parseDiagnostics().all())
+        if (item.origin == DiagOrigin::HtmlTrace) warnings.append(item);
+    QCOMPARE(warnings.size(), 1);
+    QCOMPARE(warnings.first().line, 8);
+    QVERIFY(warnings.first().message.contains(QStringLiteral("UnclosedTag <font>")));
+
+    QVERIFY(table.beginIncrementalLoad());
+    QVERIFY(loadFixture(table, script, {"@MAIN", "HTML_PRINT LOCALS"}));
+    table.markLoadComplete();
+    QVERIFY(table.astAnalysisResults().find<astanalysis::ProgramFacts>()->htmlStrings.isEmpty());
+    for (const auto& item : table.parseDiagnostics().all()) QVERIFY(item.origin != DiagOrigin::HtmlTrace);
 }
 
 void TestAstAnalysis::globalDefaultsInStorage() {

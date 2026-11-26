@@ -934,6 +934,14 @@ bool ExpressionEvaluator::readStringVariable(DynamicContext& ctx, QVariant& out)
         out = QVariant(moneyLabel());
         return true;
     }
+    // DRAWLINESTR = 「DRAWLINE 用字符铺满一行」（C# Console.getDefStBar()：stBar）。
+    // 此前它在系统变量表里登记了类型（system_variables.h），但求值期没有任何分支，
+    // 一路落到 readStorageVariable 拿到空串 —— eraTW 的 @MAXWIDTH 于是恒为 0，
+    // PRINTFORML %LOCALS%%"-"*(MAXWIDTH()-LOCAL)% 变成乘负值 → CodeEE。
+    if (ctx.varName == QLatin1String("DRAWLINESTR") && !ctx.aliased) {
+        out = QVariant(m_drawLineStrProvider ? m_drawLineStrProvider() : QString());
+        return true;
+    }
     return readStorageVariable(ctx, out);
 }
 

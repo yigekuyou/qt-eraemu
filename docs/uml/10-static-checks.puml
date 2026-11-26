@@ -1,7 +1,7 @@
 @startuml 10-static-checks
 !pragma layout smetana
 ' 静态检查的责任目录；数据流与诊断所有权见 09-diagnostics。
-' 来源：GameProc/parse_checks.h, load_passes.h, era_parse_table.h
+' 来源：GameProc/parse_checks.h, load_passes.h, era_parse_table.h, program_values.cpp
 
 title GameProc：静态检查目录
 
@@ -10,6 +10,8 @@ rectangle "parsecheck::checkStructures" as Structures
 rectangle "parsecheck::checkStaticValues" as Values
 rectangle "loadpass::finalizeBindings" as Bindings
 rectangle "ParseDiagnostics::replaceOrigin" as Sink
+rectangle "astanalysis::analyzeProgram" as Analysis
+rectangle "ProgramFacts::loops / LoopFact" as LoopFacts
 
 note top
   Pass order: Pass1 -> Pass2 (finalizeBindings) -> Pass3 -> Pass4
@@ -22,6 +24,7 @@ Targets --> Sink : Pass4 / target diagnostics
 Structures --> Sink : Pass5 / structure diagnostics
 Values --> Sink : Pass6 / value diagnostics
 Bindings --> Sink : Pass2 / binding diagnostics
+Analysis --> LoopFacts : after diagnostic passes / owned facts
 
 note bottom of Targets
   CALL / GOTO / TRY* targets, undefined function warnings,
@@ -40,5 +43,16 @@ note bottom of Values
   [[07-variable-resolution.puml]]. UnknownStringIndex is report-only.
   A missing runtime function such as @GAMEOVER remains a real
   content diagnostic; this diagram does not invent a fallback function.
+end note
+note bottom of LoopFacts
+  按脚本和循环起始行记录跨迭代依赖。访问点保留源码位置和存储键。
+  比较每个写与读、写的组合，包括同一写语句在不同迭代间的比较。
+  复合赋值同时读写左值，下标和每次迭代的条件也可能读取变量。
+  FOR / REPEAT 的稳定计数器提供迭代坐标。WHILE / DO 纳入循环条件。
+  不同存储键、互斥下标区间、仿射下标的同余关系或迭代距离可证明不重叠。
+  多维坐标与单下标的扁平偏移混用时，保守保留可能重叠。
+  MayDepend 表示存在无法排除的访问对。Independent 要求排除所有访问对，
+  并通过下标及副作用检查。未知别名、调用、I/O、复杂控制流或预算耗尽
+  可使结论停在 Unknown。这些结果由装载分析发布，脚本继续顺序执行。
 end note
 @enduml

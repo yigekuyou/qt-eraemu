@@ -90,9 +90,28 @@ struct IndexFact {
     indexbounds::IntervalBounds bounds = indexbounds::IntervalBounds::Unknown;
 };
 
+enum class LoopDependence : quint8 { Unknown, Independent, MayDepend };
+
+struct LoopAccessFact {
+    int line = -1; // logical line in the loop's script
+    SourceSpan span;
+    eravar::VariableKey storage;
+    bool write = false;
+};
+
+struct LoopAccessPair {
+    int writer = -1; // indices into LoopFact::accesses
+    int other = -1;
+    bool mayDepend = true; // the two sites may touch the same cell for some i != j
+};
+
 struct LoopFact {
     std::optional<quint64> maxIterations; // upper bound on body entries per activation
     bool stableCounter = false; // concrete FOR/REPEAT operands bound the trip count
+    LoopDependence dependence = LoopDependence::Unknown;
+    QList<LoopAccessFact> accesses; // per-iteration sites, excluding the induction cell itself
+    QList<LoopAccessPair> accessPairs; // write/read and unordered write/write, including self-pairs
+    // Unsupported effects, control flow or analysis budget can leave both lists empty.
 };
 
 // Unsigned subtraction spans the entire signed 64-bit domain without overflow.

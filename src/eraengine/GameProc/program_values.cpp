@@ -22,6 +22,7 @@
 #include <bit>
 #include <iterator>
 #include <limits>
+#include <numeric>
 #include <span>
 #include <vector>
 
@@ -294,6 +295,31 @@ struct Loop {
     bool canSkip = true;
 };
 
+struct AffineIndex {
+    qint64 scale = 0;
+    qint64 offset = 0;
+    Interval range{0, 0};
+};
+
+quint64 magnitudeDifference(qint64 a, qint64 b) {
+    return quint64(std::max(a, b)) - quint64(std::min(a, b));
+}
+
+bool disjointIterations(const AffineIndex& a, const AffineIndex& b, qint64 step,
+                        std::optional<quint64> maxIterations) {
+    if (a.range.max < b.range.min || b.range.max < a.range.min) return true;
+    const auto delta = magnitudeDifference(a.offset, b.offset);
+    const auto scale = magnitudeDifference(a.scale, 0);
+    const auto divisor = std::gcd(scale, magnitudeDifference(b.scale, 0));
+    if (divisor && delta % divisor != 0) return true;
+    if (!step || !a.scale || a.scale != b.scale) return false;
+    // Equal coefficients reduce equality to one iteration distance. Divide in
+    // stages to avoid overflowing the product of the coefficient and the step.
+    const auto stride = magnitudeDifference(step, 0);
+    if (!delta || (delta / scale) % stride != 0) return true;
+    return maxIterations && delta / scale / stride >= *maxIterations;
+}
+
 class SegmentValues {
 public:
     SegmentValues(const Input& input, const QString& script, const ScriptData& data,
@@ -314,6 +340,11 @@ private:
     void scan(int i);
     void collectLoops();
     void publishLoops();
+    void analyzeLoopAccesses(int head, LoopFact&, eravar::VariableKey counter, Range counterRange,
+                             qint64 step) const;
+    eravar::VariableKey storageKey(const VariableNode&) const;
+    std::optional<AffineIndex> affineIndex(const ExpressionNode&, eravar::VariableKey counter,
+                                          Range counterRange) const;
     void noteAccess(const VariableNode&, bool write);
     const VariableDecl* boundDecl(const VariableNode&) const;
     Range evaluate(const ExpressionNode*, std::span<const Range>) const;
@@ -678,6 +709,210 @@ void SegmentValues::collectLoops() {
     }
 }
 
+eravar::VariableKey SegmentValues::storageKey(const VariableNode& v) const {
+    const auto* decl = boundDecl(v);
+    if (v.characterData || (decl && (decl->isArg || decl->isReference || decl->isReferenceByName)))
+        return {};
+    switch (v.accessKind) {
+    case Access::GlobalInt1: case Access::GlobalInt2: case Access::GlobalInt3:
+    case Access::GlobalStr1: case Access::GlobalStr2: case Access::GlobalStr3:
+        return v.accessKey;
+    case Access::System:
+        if (registerCell(v) || v.name().compare(u"COUNT", Qt::CaseInsensitive) == 0)
+            return {eravar::kGlobalScope, eravar::internName(v.name())};
+        return {};
+    case Access::Dynamic:
+        if (!decl && registerCell(v)) return {eravar::kGlobalScope, eravar::internName(v.name())};
+        return {};
+    default:
+        return {};
+    }
+}
+
+std::optional<AffineIndex> SegmentValues::affineIndex(const ExpressionNode& node,
+    eravar::VariableKey counter, Range counterRange) const {
+    if (node.constantIndex.isInvalid() || node.markupTemplate) return {};
+    const auto constant = [](qint64 n) { return AffineIndex{0, n, {n, n}}; };
+    if (node.constantIndex.isValid()) return constant(node.constantIndex.value);
+    if (!node.isInteger()) return {};
+    if (node.kind() == NodeKind::Literal) return constant(static_cast<const LiteralNode&>(node).intValue());
+    if (const auto* v = variable(&node)) {
+        if (counterRange && zeroCell(*v) && storageKey(*v) == counter)
+            return AffineIndex{1, 0, *counterRange};
+        if (const auto value = evaluate(v, {})) return constant(value->min);
+        return {};
+    }
+
+    TokenType op;
+    std::optional<AffineIndex> lhs, rhs;
+    if (node.kind() == NodeKind::UnaryOp) {
+        const auto& unary = static_cast<const UnaryOpNode&>(node);
+        op = unary.op().type();
+        if (!unary.operand() || (op != TokenType::PLUS && op != TokenType::MINUS)) return {};
+        lhs = constant(0);
+        rhs = affineIndex(*unary.operand(), counter, counterRange);
+    } else if (node.kind() == NodeKind::BinaryOp) {
+        const auto& bin = static_cast<const BinaryOpNode&>(node);
+        op = bin.op().type();
+        if (!bin.left() || !bin.right() || (op != TokenType::PLUS && op != TokenType::MINUS
+                                          && op != TokenType::MULTIPLY)) return {};
+        lhs = affineIndex(*bin.left(), counter, counterRange);
+        rhs = affineIndex(*bin.right(), counter, counterRange);
+    } else {
+        return {};
+    }
+    if (!lhs || !rhs) return {};
+    const auto range = binary(op, lhs->range, rhs->range);
+    if (!range) return {}; // Runtime saturates arithmetic that overflows.
+    qint64 scale = 0, offset = 0;
+    if (op == TokenType::PLUS) {
+        if (qAddOverflow(lhs->scale, rhs->scale, &scale) || qAddOverflow(lhs->offset, rhs->offset, &offset)) return {};
+    } else if (op == TokenType::MINUS) {
+        if (qSubOverflow(lhs->scale, rhs->scale, &scale) || qSubOverflow(lhs->offset, rhs->offset, &offset)) return {};
+    } else {
+        if (lhs->scale && rhs->scale) return {};
+        if (lhs->scale) std::swap(lhs, rhs);
+        if (qMulOverflow(lhs->offset, rhs->scale, &scale) || qMulOverflow(lhs->offset, rhs->offset, &offset)) return {};
+    }
+    return AffineIndex{scale, offset, *range};
+}
+
+void SegmentValues::analyzeLoopAccesses(int head, LoopFact& fact, eravar::VariableKey counter,
+                                       Range counterRange, qint64 step) const {
+    const auto op = line(head).runnerInstruction;
+    const int latch = m_data.loopEndLines.value(m_flow.begin + head, -1) - m_flow.begin;
+    if (latch <= head || latch >= m_lines || line(latch).isError || !line(latch).argument.typeOk
+        || line(latch).skipDebugExecution || (countedOp(op) && counter.isNull())) return;
+    struct AccessSite {
+        LoopAccessFact fact;
+        QList<std::optional<AffineIndex>> indices;
+    };
+    constexpr qsizetype pairBudget = 4096;
+    QList<AccessSite> sites;
+    bool modeled = true;
+    bool safeBody = true;
+    static const VariableConfig defaultSizes;
+    const auto& config = m_input.variableConfig ? *m_input.variableConfig : defaultSizes;
+    if (countedOp(op) && (op == Op::REPEAT || !boundDecl(*m_statements[size_t(head)].target))
+        && config.getSize1D(eravar::nameOf(counter.name)) <= 0) return;
+    const auto access = [&](int i, const VariableNode& v, bool write) {
+        if (!modeled || (!write && v.accessKind == Access::Const && v.indices().isEmpty())) return;
+        const auto key = storageKey(v);
+        if (key.isNull() || sites.size() == pairBudget) { modeled = false; return; }
+        if (key == counter) {
+            if (write) { modeled = false; return; }
+            if (zeroCell(v)) return; // The induction coordinate is supplied by the loop.
+        }
+        const auto* decl = boundDecl(v);
+        const int rank = decl ? decl->dimension : 1;
+        if (rank <= 0 || rank > 3 || v.indices().size() > rank) { modeled = false; return; }
+        // An explicit single index on a multidimensional slot is a flat offset.
+        // Do not compare it coordinate-wise with a multidimensional access.
+        const bool flat = rank > 1 && v.indices().size() == 1;
+        const int axes = flat ? 1 : rank;
+        AccessSite site{{m_flow.begin + i, v.span(), key, write}, {}};
+        for (int n = 0; n < axes; ++n) {
+            const auto idx = v.indices().value(n);
+            std::optional<AffineIndex> affine = idx ? affineIndex(*idx, counter, counterRange)
+                                                  : std::optional{AffineIndex{}};
+            // Runtime narrows to int, so disjoint 64-bit indices alone are insufficient.
+            if (affine && (affine->range.min < std::numeric_limits<int>::min()
+                           || affine->range.max > std::numeric_limits<int>::max())) affine.reset();
+            const qint64 size = flat ? decl->elementCount : decl ? decl->lengths.value(n)
+                : config.getSize1D(v.name().toUpper());
+            if (!affine || affine->range.min < 0 || affine->range.max >= size) safeBody = false;
+            site.indices.append(affine);
+        }
+        sites.append(std::move(site));
+    };
+    const int first = op == Op::WHILE ? head : head + 1;
+    const int last = op == Op::DO ? latch : latch - 1;
+    for (int i = first; i <= last && modeled; ++i) {
+        if (!m_flow.lines.at(i).reachable) continue;
+        const auto& current = line(i);
+        if (!current.isInstruction() || current.skipDebugExecution) continue;
+        const auto& st = m_statements[size_t(i)];
+        if (!st.active || st.barrier) return;
+        const auto read = [&](const ExpressionNode& root) {
+            walkExpression(root, [&](const ExpressionNode& node) {
+                if (const auto* v = variable(&node)) access(i, *v, false);
+                if (node.markupTemplate || node.kind() == NodeKind::Function || node.kind() == NodeKind::StrForm)
+                    modeled = false;
+                if (node.kind() == NodeKind::BinaryOp) {
+                    const auto op = static_cast<const BinaryOpNode&>(node).op().type();
+                    if (((op == TokenType::DIVIDE || op == TokenType::MODULO) && !evaluate(&node, {}))
+                        || (op == TokenType::MULTIPLY && node.isString())) safeBody = false;
+                }
+            });
+        };
+        if (!current.assignOperator.isEmpty()) {
+            const auto& op = current.assignOperator;
+            const bool overwrite = op == u"=" || op == u"'=";
+            const bool increment = op == u"++" || op == u"--";
+            const bool compound = increment || op == u"+=" || op == u"-=" || op == u"*=" || op == u"/=" || op == u"%="
+                || op == u"&=" || op == u"|=" || op == u"^=" || op == u"<<=" || op == u">>=";
+            if (!st.target || (!st.source && !increment) || current.assignmentAsts.size() > 1 || (!overwrite && !compound)
+                || (st.target->isString() && op != u"'=")) return;
+            if (op == u"/=" || op == u"%=") safeBody = false;
+            access(i, *st.target, true);
+            if (compound) access(i, *st.target, false);
+            for (const auto& index : st.target->indices())
+                if (index) read(*index);
+            if (st.source) read(*st.source);
+        } else {
+            // I/O and other unmodeled instructions can have effects beyond user storage.
+            switch (current.runnerInstruction) {
+            case Op::WHILE: case Op::LOOP:
+                if (i != head && i != latch) return;
+                [[fallthrough]];
+            case Op::SIF: case Op::If: case Op::ElseIf:
+                if (!current.condition) return;
+                read(*current.condition);
+                break;
+            case Op::Else: case Op::EndIf:
+                break;
+            default:
+                return;
+            }
+        }
+    }
+    if (!modeled) return;
+
+    const auto count = sites.size();
+    QList<int> writers;
+    for (int i = 0; i < count; ++i)
+        if (sites.at(i).fact.write) writers.append(i);
+    const auto writes = writers.size();
+    // Bound quadratic work and published memory. An omitted result stays Unknown.
+    if (writes * (count - writes) + writes * (writes + 1) / 2 > pairBudget) return;
+
+    for (const auto& site : std::as_const(sites)) fact.accesses.append(site.fact);
+    const bool multiple = !fact.maxIterations || *fact.maxIterations > 1;
+    bool anyDependence = false;
+    for (int writer : std::as_const(writers)) {
+        const auto& a = sites.at(writer);
+        for (int other = 0; other < count; ++other) {
+            const auto& b = sites.at(other);
+            if (b.fact.write && other < writer) continue;
+            bool mayDepend = multiple && a.fact.storage == b.fact.storage;
+            if (mayDepend && a.indices.size() == b.indices.size()) {
+                for (int n = 0; n < a.indices.size(); ++n) {
+                    const auto& x = a.indices.at(n);
+                    const auto& y = b.indices.at(n);
+                    if (x && y && disjointIterations(*x, *y, step, fact.maxIterations)) {
+                        mayDepend = false;
+                        break;
+                    }
+                }
+            }
+            fact.accessPairs.append({writer, other, mayDepend});
+            anyDependence |= mayDepend;
+        }
+    }
+    if (anyDependence) fact.dependence = LoopDependence::MayDepend;
+    else if (safeBody) fact.dependence = LoopDependence::Independent;
+}
+
 void SegmentValues::publishLoops() {
     for (int head = 0; head < m_lines; ++head) {
         const auto& open = line(head);
@@ -694,24 +929,38 @@ void SegmentValues::publishLoops() {
             state[size_t(statement.slot)] = start;
             const auto end = evaluate(arg(args, 2), state);
             const auto step = args.size() == 3 ? Range{Interval{1, 1}} : evaluate(arg(args, 3), state);
+            const qint64 stride = step && step->min == step->max ? step->min : 0;
+            Range counterRange;
             if (start && end && step && step->min == step->max) {
-                fact.maxIterations = step->min >= 0
-                    ? countedIterations(start->min, end->max, step->min)
-                    : countedIterations(start->max, end->min, step->min);
+                fact.maxIterations = stride >= 0
+                    ? countedIterations(start->min, end->max, stride)
+                    : countedIterations(start->max, end->min, stride);
+                if (stride > 0 && start->min < end->max)
+                    counterRange = Interval{start->min, end->max - 1};
+                if (stride < 0 && start->max > end->min)
+                    counterRange = Interval{end->min + 1, start->max};
             }
+            analyzeLoopAccesses(head, fact, storageKey(*statement.target), counterRange, stride);
         } else if (op == Op::REPEAT) {
             // The opener resets COUNT before evaluating the count. COUNT is not an interval slot.
             const auto count = evaluate(open.condition.data(), before);
             if (count && (fact.stableCounter || count->max <= 0))
                 fact.maxIterations = quint64(std::max(qint64(0), count->max));
+            const auto name = QStringLiteral("COUNT");
+            if (fact.stableCounter && !m_input.variables.find(name, m_scope)) {
+                const auto range = count && count->max > 0 ? Range{Interval{0, count->max - 1}} : Range{};
+                analyzeLoopAccesses(head, fact, {eravar::kGlobalScope, eravar::internName(name)}, range, 1);
+            }
         } else if (op == Op::WHILE) {
             const auto test = evaluate(open.condition.data(), before);
             if (test && test->min == 0 && test->max == 0) fact.maxIterations = 0;
+            analyzeLoopAccesses(head, fact, {}, {}, 0);
         } else if (op == Op::DO) {
             const int latch = m_data.loopEndLines.value(m_flow.begin + head, -1) - m_flow.begin;
             if (latch <= head || latch >= m_lines) continue;
             const auto test = evaluate(line(latch).condition.data(), {});
             if (test && test->min == 0 && test->max == 0) fact.maxIterations = 1;
+            analyzeLoopAccesses(head, fact, {}, {}, 0);
         }
     }
     if (!m_loopFacts.isEmpty()) {

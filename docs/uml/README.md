@@ -14,7 +14,7 @@
 | [07-variable-resolution](07-variable-resolution.puml) | CSV/ERD关键词下标、整数/字符串名字解析与locus |
 | [08-variable-storage](08-variable-storage.puml) | 变量槽、数组几何、角色CSV模板快照与映射 |
 | [09-diagnostics](09-diagnostics.puml) | 装载诊断、D-Bus包装、现场恢复与宿主限制 |
-| [10-static-checks](10-static-checks.puml) | 静态检查边界 |
+| [10-static-checks](10-static-checks.puml) | 静态检查边界与跨迭代访问依赖 |
 | [11-save-format](11-save-format.puml) | 存档字节布局与版本身份 |
 | [12-load-pipeline](12-load-pipeline.puml) | 预扫描、声明就绪/ERD装载、AST构建与定型流水线 |
 | [13-runtime-control-loop](13-runtime-control-loop.puml) | pump防重入、帧底交接与三种挂起 |

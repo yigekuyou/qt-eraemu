@@ -135,7 +135,8 @@ note over Table,Analysis
   unset or from the previous load on unchanged scripts. The default
   read-only program analysis runs after all seven diagnostic steps.
   ProgramFacts exposes segment reachability, call graph and depth,
-  scope and write types, scalar ranges, dead stores, and index bounds.
+  scope and write types, scalar ranges, dead stores, index bounds,
+  and loop access dependence ([[10-static-checks.puml]]).
   Dynamic dispatch expands the set of possible targets. Unknown effects
   and unresolved control flow limit the data-flow conclusions.
   Both analysis stages publish owned facts by type into the same Results.

@@ -111,6 +111,8 @@ private slots:
     void privateDefaultsAndDeadStores();
     void exclusiveForBounds();
     void scopedEffectsAndLoopFacts();
+    void loopDependence_data();
+    void loopDependence();
     void runtimeLoopGuards_data();
     void runtimeLoopGuards();
     void stringVariableUses();
@@ -489,6 +491,102 @@ void TestAstAnalysis::scopedEffectsAndLoopFacts() {
     QCOMPARE(astanalysis::countedIterations(std::numeric_limits<qint64>::max(),
                                           std::numeric_limits<qint64>::min(),
                                           std::numeric_limits<qint64>::min()), quint64(2));
+}
+
+void TestAstAnalysis::loopDependence_data() {
+    using Dependence = astanalysis::LoopDependence;
+    QTest::addColumn<QStringList>("loop");
+    QTest::addColumn<int>("dependence");
+    QTest::addColumn<int>("possibleReads");
+    QTest::addColumn<int>("possibleWrites");
+    const auto row = [](const char* name, QStringList loop, Dependence result, int reads, int writes) {
+        QTest::newRow(name) << loop << int(result) << reads << writes;
+    };
+    row("copy", {"FOR I, 0, 4", "A:I = B:I", "NEXT"}, Dependence::Independent, 0, 0);
+    row("same-array-same-iteration", {"FOR I, 0, 4", "CELLS:I = CELLS:I", "NEXT"},
+        Dependence::Independent, 0, 0);
+    row("same-array-carried-read", {"FOR I, 1, 4", "CELLS:I = CELLS:(I - 1)", "NEXT"},
+        Dependence::MayDepend, 1, 0);
+    row("earlier-read", {"FOR I, 1, 4", "OTHER:I = CELLS:(I + 1)", "CELLS:I = 1", "NEXT"},
+        Dependence::MayDepend, 1, 0);
+    row("overlapping-writes", {"FOR I, 0, 4", "CELLS:I = 1", "CELLS:(I + 1) = 2", "NEXT"},
+        Dependence::MayDepend, 0, 1);
+    row("scalar-accumulation", {"FOR I, 0, 4", "TOTAL += CELLS:I", "NEXT"},
+        Dependence::MayDepend, 1, 1);
+    row("increment", {"FOR I, 0, 4", "TOTAL++", "NEXT"}, Dependence::MayDepend, 1, 1);
+    row("overwrite-not-a-read", {"FOR I, 0, 4", "TOTAL = 1", "NEXT"},
+        Dependence::MayDepend, 0, 1);
+    row("lvalue-index-read", {"FOR I, 0, 4", "CELLS:(CELLS:I) = 1", "NEXT"},
+        Dependence::MayDepend, 1, 1);
+    row("non-unit-decreasing-stride", {"FOR I, 6, 0, -2", "CELLS:I = CELLS:(I + 1)", "NEXT"},
+        Dependence::Independent, 0, 0);
+    row("nonzero-shift-outside-trip-count", {"FOR I, 0, 4, 3", "CELLS:I = CELLS:(I + 6)", "NEXT"},
+        Dependence::Independent, 0, 0);
+    row("multidimensional", {"FOR I, 0, 4", "GRID:0:I = GRID:1:I", "NEXT"},
+        Dependence::Independent, 0, 0);
+    row("scoped-storage-key", {"FOR PRIVATE_COUNTER, 0, 4", "PRIVATE_CELLS:PRIVATE_COUNTER = CELLS:PRIVATE_COUNTER", "NEXT"},
+        Dependence::Independent, 0, 0);
+    row("nested", {"FOR I, 0, 4", "REPEAT 4", "CELLS:I = COUNT", "REND", "NEXT"},
+        Dependence::Unknown, 0, 0);
+    row("repeat", {"REPEAT 4", "CELLS:(2 * COUNT) = CELLS:(2 * COUNT + 1)", "REND"},
+        Dependence::Independent, 0, 0);
+    row("single-iteration", {"FOR I, 0, 1", "TOTAL += 1", "NEXT"}, Dependence::Independent, 0, 0);
+    row("condition-read", {"FOR I, 0, 4", "IF TOTAL", "TOTAL = 1", "ENDIF", "NEXT"},
+        Dependence::MayDepend, 1, 1);
+    row("while-guard", {"WHILE TOTAL", "TOTAL = 1", "WEND"}, Dependence::MayDepend, 1, 1);
+    row("do-guard", {"DO", "TOTAL = 1", "LOOP TOTAL"}, Dependence::MayDepend, 1, 1);
+    row("different-coefficients", {"FOR I, 0, 4", "CELLS:(2 * I) = CELLS:(4 * I + 1)", "NEXT"},
+        Dependence::Independent, 0, 0);
+    row("unknown-bound-scalar", {"FOR I, 0, TOTAL", "TOTAL += 1", "NEXT"}, Dependence::MayDepend, 1, 1);
+    row("narrowing-collision", {"FOR I, 0, 4", "CELLS:(I * 4294967296) = 1", "NEXT"},
+        Dependence::MayDepend, 0, 1);
+    row("out-of-bounds", {"FOR I, 12, 20", "CELLS:I = OTHER:I", "NEXT"}, Dependence::Unknown, 0, 0);
+    row("counter-write", {"FOR I, 0, 4", "I = 0", "NEXT"}, Dependence::Unknown, 0, 0);
+    row("output", {"FOR I, 0, 4", "PRINTV I", "NEXT"}, Dependence::Unknown, 0, 0);
+    row("random", {"FOR I, 0, 4", "CELLS:I = RAND:4", "NEXT"}, Dependence::Unknown, 0, 0);
+    row("call", {"FOR I, 0, 4", "CALL WORK", "NEXT"}, Dependence::Unknown, 0, 0);
+    row("reference", {"FOR I, 0, 4", "CELLS:I = REF_VALUE:I", "NEXT"}, Dependence::Unknown, 0, 0);
+}
+
+void TestAstAnalysis::loopDependence() {
+    QFETCH(QStringList, loop);
+    QFETCH(int, dependence);
+    QFETCH(int, possibleReads);
+    QFETCH(int, possibleWrites);
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("LOOP_DEPENDENCE.ERB");
+    QVERIFY(loadFixture(table, QStringLiteral("LOOP_DEPENDENCE.ERH"),
+                        {"#DIM CELLS, 16", "#DIM OTHER, 16", "#DIM GRID, 2, 4", "#DIM TOTAL"}, true));
+    QStringList source{"@TEST(REF_VALUE)", "#DIM REF REF_VALUE",
+                       "#DIM DYNAMIC PRIVATE_COUNTER", "#DIM DYNAMIC PRIVATE_CELLS, 4"};
+    source.append(loop);
+    source.append({"RETURN", "@WORK", "RETURN"});
+    QVERIFY(loadFixture(table, script, source));
+    table.markLoadComplete();
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+    const auto opener = findLine(table, script, loop.first()).line;
+    QVERIFY(opener >= 0);
+    QVERIFY(facts->loops.value(script).contains(opener));
+    const auto fact = facts->loops.value(script).value(opener);
+    QCOMPARE(int(fact.dependence), dependence);
+    int reads = 0, writes = 0;
+    for (const auto& pair : fact.accessPairs) {
+        QVERIFY(fact.accesses.at(pair.writer).write);
+        QVERIFY(fact.accesses.at(pair.writer).line > opener);
+        QVERIFY(fact.accesses.at(pair.other).line >= opener);
+        if (!pair.mayDepend) continue;
+        if (fact.accesses.at(pair.other).write) ++writes;
+        else ++reads;
+    }
+    QCOMPARE(reads, possibleReads);
+    QCOMPARE(writes, possibleWrites);
+    if (loop.at(1) == u"A:I = B:I") {
+        QCOMPARE(fact.accesses.size(), 2);
+        QCOMPARE(fact.accessPairs.size(), 2);
+        QCOMPARE(eravar::nameOf(fact.accesses.at(0).storage.name), QStringLiteral("A"));
+        QCOMPARE(eravar::nameOf(fact.accesses.at(1).storage.name), QStringLiteral("B"));
+    }
 }
 
 void TestAstAnalysis::runtimeLoopGuards_data() {

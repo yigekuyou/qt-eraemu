@@ -292,7 +292,7 @@
       · SKIP BINPUT —— 跳过：需要玩家交互
       · SKIP BINPUTS —— 跳过：需要玩家交互
       · SKIP BREAKBUTTON —— 跳过：需要玩家交互
-      · SKIP CALLSHARP —— 跳过：控制流语句本身
+      · SKIP CALLSHARP —— 跳过：需宿主注册 native method，脚本示例不能自行注入回调
       · SKIP CLEARBGIMAGE —— 跳过：需要图形/音频/宿主
       · SKIP CLEARMEMORY —— 跳过：需要图形/音频/宿主
       · SKIP EXISTSOUND —— 跳过：需要图形/音频/宿主
@@ -324,11 +324,9 @@
       · SKIP TRYCALLFORMF —— 跳过：控制流语句本身
       · SKIP UPDATECHECK —— 跳过：需要图形/音频/宿主
   独立诊断契约（含xfail，不计成功值断言）：TOOLTIP_IMG
-  已有用例执行      ：49
+  已有用例执行      ：38
   跳过（未执行）    ：7
-    其中 ERB 库（EE 附带 ERB 实现·引擎无需实现）：11 -> COLUMNBGCOLOR COLUMNCLEAR COLUMNCOLOR COLUMNCREATE COLUMNDIRECTION COLUMNMOVE COLUMNPRINT COLUMNPRINTL COLUMNPRINTW COLUMNRESIZE COLUMNWAIT
-      （COLUMN 族 = COLUMN_LIB：CALL 形态由手写组 38 覆盖）
-      · CALLSHARP —— 跳过：控制流语句本身
+      · CALLSHARP —— 跳过：需宿主注册 native method，脚本示例不能自行注入回调
       · CLEARBGIMAGE —— 跳过：需要图形/音频/宿主
       · FORCE_BEGIN —— 跳过：控制流语句本身
       · HTML_PRINT_ISLAND —— 跳过：需要图形/音频/宿主
@@ -336,7 +334,7 @@
       · REMOVEBGIMAGE —— 跳过：需要图形/音频/宿主
       · SETBGIMAGE —— 跳过：需要图形/音频/宿主
   PRINT 族后缀变体  ：5（由基名规则覆盖，不逐个列）
-  未覆盖            ：0（全部登记项均有用例或已登记跳过原因）
+  [!] 未覆盖        ：11 -> COLUMNBGCOLOR COLUMNCLEAR COLUMNCOLOR COLUMNCREATE COLUMNDIRECTION COLUMNMOVE COLUMNPRINT COLUMNPRINTL COLUMNPRINTW COLUMNRESIZE COLUMNWAIT
 ## 语言特性（doc_smoke）
   asserted/called/skip：36/0/4
   · asserted A1_DIMS_DEFAULT

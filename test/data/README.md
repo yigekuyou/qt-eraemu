@@ -175,7 +175,7 @@
 
 | 条目 | 状态 |
 |---|---|
-| `COLUMN*` 系列（`COLUMNCREATE`/`COLUMNPRINT` 等 11 条） | **已从本目录移除**：C# 未注册，EE 发行版以 ERB 库（`test/example/ERB/COLUMN_LIB.ERB`）提供；本目录只收 C# 侧注册的条目 |
+| `COLUMN*` 系列（`COLUMNCREATE`/`COLUMNPRINT` 等 11 条） | EmueraEE 文档名，不是引擎功能；只用于文档资料，不纳入引擎实现测试 |
 | `SAVEVAR`、`LOADVAR` | 已注册，但 `DoInstruction` 直接抛 `NotImplCodeEE` |
 | `REF`、`REFBYNAME` | 双重失效：实现抛 `NotImplCodeEE`，且解析侧同样不可用（1.815 起移除） |
 | `CHKVARDATA`、`CHKGLOBALDATA`、`FIND_VARDATA` | 注册行被注释，未注册 |

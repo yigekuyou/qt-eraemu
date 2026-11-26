@@ -2524,7 +2524,7 @@ NONG += RESULT
 ; DOC_SMOKE CALLFORMF cmd skip
 ; SKIP CALLFORMF —— 跳过：控制流语句本身；由组4覆盖
 ; DOC_SMOKE CALLSHARP cmd skip
-; SKIP CALLSHARP —— 跳过：控制流语句本身；引擎侧不测（本移植的 CALLSHARP 是登记桩：不接受原生插件 ABI，见 test/change/commands.md 的 CALLSHARP 节）
+; SKIP CALLSHARP —— 跳过：需宿主注册 native method，脚本示例不能自行注入回调；宿主分派契约由 suite_extension 覆盖，见 test/change/commands.md 的 CALLSHARP 节
 ; DOC_SMOKE CALLTRAIN cmd skip
 ; SKIP CALLTRAIN —— 跳过：控制流语句本身；引擎侧不测（需要在训练流程里排队执行，流程状态由场景21 的 BEGIN 流程断言覆盖）
 ; DOC_SMOKE CASE cmd skip
@@ -3525,7 +3525,7 @@ NONG += RESULT
 ; SOURCE test/data/language/CSharp默认配置.md# C# 参考树 ConfigData.setDefault 的默认值清单；移植侧由宿主 config 决定，ERB 侧不可观察
 ; SKIP LANG_CSHARP_DEFAULT_CONFIG —— CSharp默认配置.md：C# 参考树 ConfigData.setDefault 的默认值清单；移植侧由宿主 config 决定，ERB 侧不可观察
 ; DOC_SMOKE LANG_CSHARP_LAYOUT_HALFWIDTH_UNIT language call
-; SOURCE test/data/language/CSharp排版机制.md#七：先量第一行像素宽，再按字号折算并向上取整
+; SOURCE test/data/language/CSharp排版机制.md# 七：先量第一行像素宽，再按字号折算并向上取整
 CVTMP = HTML_STRINGLEN("A全") == (2 * HTML_STRINGLEN("A全", 1) + GETCONFIG("フォントサイズ") - 1) / GETCONFIG("フォントサイズ")
 CALL ASSERT_EQ(CVTMP, 1, "LANG_CSHARP_LAYOUT_HALFWIDTH_UNIT")
 NONG += RESULT

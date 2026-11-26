@@ -5,7 +5,6 @@
 #   · 登记为 library 的文件必须被至少一个「带断言的文件」引用其导出函数，否则红；
 #   · library 文件一旦自己长出断言，登记就过期，必须删行，否则红。
 # 格式：<相对 test/example/ERB 的路径> \t library \t <为什么它不该自己断言>
-COLUMN_LIB.ERB	library	EmueraEE カラム機能試作ライブラリ 的 ERB 实现；调用方是场景 22（22_EXTENSION.ERB），断言在场景 22
 FLOW/ENTER/LIB.ERB	library	场景 25/26 的 LIST_*/DIC_* 转写；断言在 FLOW/ENTER/ENTER.ERB 与 26_LOAD_SEMANTICS.ERB 的 FL 容器段，本文件只提供容器语义
 BATTLE_TAG/LIBRARY.ERB	library	FL3.8 ERB 库的只读摘录（函数体未改）；断言在场景 21 的 BATTLE_TAG_* 文档冒烟条目与 BATTLE_TAG/PROBE.ERB
 FLOW/INPUT/ORACLE/PROBE.ERB	library	场景 14 的六个观察探针，由场景 14 的注入序列驱动并回写观察值；断言在 FLOW/INPUT/ORACLE/CHECK/ASSERT.ERB

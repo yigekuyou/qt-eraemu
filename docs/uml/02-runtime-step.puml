@@ -54,6 +54,11 @@ package "GameProc" {
     .. continueExecution() ..
   }
 
+  class ParallelLoopExecution {
+    + start(table, storage, opener, pool)
+    + tryCommit() : Status
+  }
+
   struct LoopFrame {
     kind : Repeat | For | While | Do
     startLine / endLine : int
@@ -74,6 +79,14 @@ enum ExecState {
 
 class EraParseTable
 class VariableStorage
+class "只读 WorkerPlan" as WorkerPlan
+class "每个任务的写入日志" as WriteLog
+
+ParallelLoopExecution --> EraParseTable : 读取 LoopFact 与定型 AST
+ParallelLoopExecution --> VariableStorage : 运行线程采样与提交
+ParallelLoopExecution --> WorkerPlan : 冻结后分派连续迭代区间
+WorkerPlan --> WriteLog : 任务内求值
+WriteLog --> ParallelLoopExecution : futures 全部完成后收集
 
 EraEngine *-- ExecutionEngine
 EraEngine *-- ScriptRunner
@@ -97,6 +110,19 @@ note right of ScriptRunner
   生产恢复由 SystemStateMachine::resume -> pump 重新驱动。
   continueExecution -> runner 是裸 runner 测试的可选接线，
   EraEngine 不建立这条恢复连接。详见 [[13-runtime-control-loop.puml]]。
+end note
+
+note right of ParallelLoopExecution
+  显式 C++ 入口接收已定型且 LoopFact 为 Independent 的循环。
+  首版支持字面量边界的 FOR / REPEAT，以及直线单元素整数赋值。
+  槽限于已分配的一维全局整数槽和 A/B/C/COUNT。
+  运行线程复查实际下标、跨迭代冲突和计划预算。
+  WorkerPlan 只有整数指令、下标对应关系和数值快照。
+  各任务私有求值栈与写入日志，同一迭代优先读回本次写入。
+  tryCommit() 等全部成功，复查装载世代、槽身份和原值，
+  再按迭代序号、体内语句顺序提交，最后写循环结束计数器。
+  任务失败、快照过期或丢弃句柄时，日志全部丢弃。
+  调用方在运行线程处理续点。普通 runner 继续使用串行入口。
 end note
 
 note bottom of EraEngine

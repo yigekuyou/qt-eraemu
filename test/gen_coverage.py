@@ -65,11 +65,9 @@ EXCLUDE_REASON_EXTRA: dict[str, str] = {}
 # 现无「清单收录但引擎只登记名字」的条目；保留空集合以维持下面的统计口径。
 EE_STUB: set[str] = set()
 
-# EE 扩展里**是 ERB 库、不是引擎命令**的项：引擎侧没有任何东西要「实现」，
-# 故不计入「引擎桩/待补全」。COLUMN 族 = EmueraEE 发行版附带的 COLUMN_LIB
-# （作者 Enter，基于 GDRAWTEXT）；真实用法是 `CALL COLUMNxxx, …`，由**手写组 38**
-# 覆盖（随 test/example 提供 COLUMN_LIB 夹具）。它们在同一份清单里以「命令」出现，
-# 是文档清单的口径（EE_DOC_ONLY），不是引擎内建 —— 见 ee_extension.cpp 的 kStubs 注释。
+# EmueraEE 文档清单中以命令名列出的 COLUMN* 是 ERB 库名，不是引擎功能；
+# ee_extension.cpp 的兼容桩只帮助识别名字，不提供库语义。它们从引擎实现测试
+# 与桩完成度统计中排除，也不在本仓库模拟 COLUMN_LIB。
 EE_ERB_LIBRARY = {
     "COLUMNBGCOLOR", "COLUMNCLEAR", "COLUMNCOLOR", "COLUMNCREATE",
     "COLUMNDIRECTION", "COLUMNMOVE", "COLUMNPRINT", "COLUMNPRINTL",
@@ -201,7 +199,7 @@ def main() -> int:
         if erb_lib:
             lines.append(f"    其中 ERB 库（EE 附带 ERB 实现·引擎无需实现）：{len(erb_lib)}"
                          f" -> {' '.join(erb_lib)}")
-            lines.append("      （COLUMN 族 = COLUMN_LIB：CALL 形态由手写组 38 覆盖）")
+            lines.append("      （这些文档条目不属于引擎命令，不在本仓库模拟库行为）")
         for n in sorted(skipped):
             lines.append(f"      · {n} —— {reasons[n]}")
         lines.append(f"  PRINT 族后缀变体  ：{len(variant)}（由基名规则覆盖，不逐个列）")

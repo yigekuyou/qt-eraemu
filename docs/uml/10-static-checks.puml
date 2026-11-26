@@ -58,6 +58,6 @@ note bottom of LoopFacts
   未知下标、引用或动态存储、未建模调用、I/O、随机数和复杂控制流保留 Unknown，
   并记录阻塞原因及位置。WHILE / DO 可报告其条件引入的依赖。
   计数循环的 BREAK 会先推进计数器。值分析在该边上保守丢弃旧值。
-  依赖事实由装载分析发布，脚本继续顺序执行。
+  依赖事实由装载分析发布。显式异步入口另做计划与运行期校验，见 [[02-runtime-step.puml]]。
 end note
 @enduml

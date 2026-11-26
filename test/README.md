@@ -447,7 +447,7 @@ REF、LOCALS/ARGS 调用帧和 CSTR 角色列经统一槽解析；索引表达�
 | 19 | 音频、图片与图像生命周期 | `19_IMAGE.ERB` |
 | 20 | 配置读取与Replace覆盖 | `20_CONFIG.ERB` |
 | 21 | 文档语义冒烟 | `21_DOC_SMOKE.ERB` |
-| 22 | COLUMN与NET扩展库 | `22_EXTENSION.ERB` |
+| 22 | NET扩展库 | `22_EXTENSION.ERB` |
 | 23 | 角色作用域、实例与备份 | `23_CHARACTER.ERB` |
 | 24 | 地图、路径与结算 | `24_MAP_PATH.ERB` |
 | 25 | 入室整链与表情切换 | `25_ENTER_FACE.ERB` |
@@ -526,79 +526,15 @@ Error 标记及终止后不可达行；场景17的 `TEST_RESTART_QUIT`、`TEST_F
 `GETTEXTSIZE`/`LCSVISASSI`/`OCLEARLINE`/`TINPUTAWAIT` 等幻影名已连同文档从清单与
 桩表删除，写成这些名字现在按「未识别的指令」报警告（判据见 `test/data/README.md`
 「已删除的伪名」）。
-`CALLSHARP` 是**明确标记为「不可能实现」**的一条（qtcpp 跨平台 + 目标是 C# 托管 DLL），
-见下文「.NET 系 fork 扩展」与 `test/change/commands.md` 的 CALLSHARP 节；
-`DT_COLUMN_OPTIONS` 已随 .NET 族**真实现**（不再是桩）。
+`CALLSHARP` 通过宿主注入的回调实现，不自动加载 C# 托管 DLL；`DT_COLUMN_OPTIONS` 也已真实现。
+当前注册状态与测试边界见 `test/change/commands.md`。
 
-`COLUMN*` 单独说明（见下文「COLUMN 库」与 `gen_coverage.py` 的 `EE_ERB_LIBRARY`）：
-它们是 **ERB 库**而非引擎命令，引擎侧没有东西要「实现」，故**不计入**「引擎桩/完成度」；
-报告里单列「其中 ERB 库（引擎无需实现）」一行。覆盖率不再靠裸命令名（那是名字容忍桩、
-零执行），而是靠手写场景22 的 `CALL`（`gen_coverage` 的 `EE_STUB` 因此从 14 收到 **3**）。
+`COLUMN*` 是 EmueraEE 文档中提到的 ERB 库名，不是引擎功能。本仓库不提供模拟库，
+也不把这些名字计入引擎命令实现或语义覆盖；场景22只验证真实的 .NET fork 扩展。
+`gen_coverage.py` 的 `EE_ERB_LIBRARY` 只负责从引擎桩统计中排除此类文档条目。
 
-历史验证（2026-10）曾记录 CTest 34/34、COLUMN 调用及文档冒烟断言通过；
-该数字是当时快照，不是当前测试总数或本次执行结果。对应现有场景21、22。
+历史验证（2026-10）是当时快照，不代表当前测试总数或本次执行结果。
 文档冒烟刻意打印的超长行曾产生两条“区块越出 root 宽度”渲染自检告警。
-
-## COLUMN 库（`COLUMN*` = EmueraEE 的 COLUMN_LIB，不是引擎命令）
-
-### 它是什么
-
-`COLUMNCREATE` / `COLUMNRESIZE` / `COLUMNMOVE` / `COLUMNCOLOR` / `COLUMNBGCOLOR` /
-`COLUMNDIRECTION` / `COLUMNPRINT` / `COLUMNPRINTL` / `COLUMNPRINTW` / `COLUMNWAIT`
-（再加一条 `COLUMNCLEAR`：readme 未列它，签名与语义是按同族命名**推断**的，见
-`test/data/commands/COLUMNCLEAR.md`）是 **EmueraEE 发行版附带的一份 ERB 库**：
-
-* 名称为「カラム機能試作ライブラリ COLUMN_LIB」，作者 **Enter**，源码不随 EmueraEE
-  发行（`read me(COLUMN_LIB).txt` 原文只说「拙作 EmueraEE の GDRAWTEXT を使用した
-  カラム生成ライブラリです」）；本仓库两份 C# 源码（`Emuera/`、`emuera.em/`）里
-  `grep COLUMN` **无任何命中**——即**引擎里没有对应枚举/方法**。
-* 它做的事：用 EE 的 `GDRAWTEXT` 在画面上开一块**独立的可滚动文本区（列）**，
-  再往里面打印。所以「列」不是引擎窗口控件，而是「库函数 + 图像命令」的组合。
-* 本仓库只保留其说明文档（`eraTW/README集/EmueraEE Readme/read me(COLUMN_LIB).txt`），
-  **没有库本体**。
-
-### 它怎么加载 / 怎么调
-
-* **加载**：与普通 ERB 一样 —— 把 `COLUMN_LIB.ERB` 放进游戏的 `ERB/` 目录，
-  启动时被 ERB 加载器连同其它脚本一起扫描进来（`.ERH` 头文件同理自动加载）；
-  引擎不参与、也不需要登记。`test/export_command_tables.py` 之所以把 `COLUMN*`
-  放进「EE 扩展命令」清单，是因为它们**只在 EE 文档清单里出现**（`EE_DOC_ONLY`），
-  并不代表引擎内建。
-* **调用**：全部是**普通用户函数**，一律 `CALL`：
-  ```erb
-  CALL COLUMNCREATE, 0
-  SIF RESULT == 0
-      PRINTL 列 0 已存在。
-  CALL COLUMNRESIZE, 0, 2000, 3000
-  CALL COLUMNPRINTL, 0, "你好，列世界。"
-  CALL COLUMNWAIT
-  ```
-* **本移植的登记只是「名字容忍」**：`ee_extension.cpp` 的 `kStubs` 登记了这些名字，
-  让**裸写**形态（`COLUMNCREATE 0`）在**装载/运行期不报「未知命令」**（静默桩）。
-  它**不改变** `CALL` 的解析：`CALL COLUMNCREATE, …` 仍只会找到游戏自带的
-  `@COLUMNCREATE`，**找不到就报 `CALL label not found`**（与 C# 一致）。
-  场景22 专门钉住这个差别：库在时 `CALL` 生效、裸写不进入库。
-
-### 测试为什么「手写」而不是生成
-
-场景21 由 `gen_doc_smoke.py` 从文档签名合成，命令类只会写**裸命令名**
-（`COLUMNCREATE 0`）——对 `COLUMN*` 而言那就是命中名字容忍桩、**零执行**，
-测不出任何东西（这正是「无法自动测试的内容」）。所以：
-
-* `doc_smoke.tsv` 里这 11 条改回 `mode=skip`，注明「ERB 库函数…由手写场景22 覆盖」；
-* 手写场景 **22** 随 `test/example` 提供一份**夹具库**（`COLUMN_LIB.ERB`/`COLUMN_LIB.ERH`，
-  复现文档写明的状态机与返回值；原版绘制依赖 `GDRAWTEXT`，本移植仍是桩，故夹具只存状态），
-  用 `CALL` 逐条断言，并额外断言「裸写 ≠ 调用」。
-
-### 顺带修掉的引擎缺陷（场景22 暴露）
-
-手写夹具用 `#DIMS BUFFER, 32, 64`（每列一行缓冲）时发现：**2 维字符串数组的元素赋值
-从不生效**。根因 `execution_engine.cpp::writeStringValue`：它算出 `ref.indices` 后
-**只取第一个下标**写进 1 维表（`setGlobalStr1D`），而读侧按 2 维取值
-（`getGlobalStr2D`）——写读不同表，`X:i:j = …` 读回恒为空串（`COLUMNCREATE` 这类
-「每列一条字符串缓冲」的 ERB 库整个失效）。修：按声明维数 + 左值下标个数分派到
-`setGlobalStr2D`。回归：单测 `suite_language` §7（写入 2 维表 / 不落 1 维表 /
-写读两路径一致）、场景22 的缓冲断言。
 
 ## .NET 系 fork 扩展（`MAP_*` / `ENUM*` / `XML_*` / `DT_*` / `CALLSHARP`）
 
@@ -619,12 +555,12 @@ Error 标记及终止后不可达行；场景17的 `TEST_RESTART_QUIT`、`TEST_F
 | `ENUM*`（10） | 引擎名字表（`userFunctions()` / 变量表 / 宏表，经 `ExtensionContext` 的 `enumFunctionNames`/`enumVariableNames`/`enumMacroNames` 注入）；文件枚举复用预扫描目录树，其余名字表保持原顺序；匹配**不区分大小写**、输出保持原样 | `Qt6::Core` |
 | `XML_*`（18） | 自建小 DOM（元素/文本/属性/注释/PI + 父指针）+ **自研 XPath 子集**（`/a/b`、`./k`、`//t`、`.`、`..`、`@attr`、`*`、`[n]`、属性等值谓词 `[@k='v']`）；解析/序列化用 `QXmlStreamReader/Writer` | `Qt6::Core`（**不链 `Qt6::Xml`**） |
 | `DT_*`（21） | 内存类型化表（`id` long 主键、`int8/16/32/64/string`、`DBNull`、列默认值）+ **自研过滤/排序子集**（`= <> < > <= >= AND OR NOT LIKE IN IS [NOT] NULL`、`col [ASC\|DESC]`）；`DT_TOXML/FROMXML` 的 XML **形状自定**（只要求「命令调用成功 + 返回值/往返正确」，不与 .NET 的 `WriteXmlSchema/WriteXml` 逐位互换） | 无 |
-| `CALLSHARP`（1） | **保持桩（本移植不实现 —— 标记为「不可能实现」，非「待补全」）**：目标是 C# 托管 DLL（`Assembly.LoadFrom` + `IPluginMethod`），① 本移植是 qtcpp **跨平台**项目，装载本机共享库要平台相关代码（`LoadLibrary`/`dlopen`/APK 内 `.so`）；② 托管程序集任何 C/C++ 宿主都执行不了，照原样兼容不可达；③ .NET 侧自标「危险功能」、样例游戏零使用 | 无 |
+| `CALLSHARP`（1） | 有条件实现：通过 `registerCallSharpMethod` 注入宿主回调；不自动加载 C# 托管 DLL | `fork_extension.cpp` | `suite_extension`（注册、调用、缺失方法与参数回写） |
 
 **新增依赖 = 0**（只用已链接的 `Qt6::Core`）。返回值/边界语义逐条对齐
 `test/data/functions/{MAP_*,ENUM*,XML_*,DT_*}.md`，由**手写场景22**按明确的语义断言验证，
 场景21负责签名冒烟；不能据名字出现就宣称所有函数的全部语义已覆盖。
-`CALLSHARP` 不含在语义断言内，见上表与 `test/change/commands.md`。
+`CALLSHARP` 由 `suite_extension` 验证宿主回调契约；场景22集中验证可直接从 ERB 调用的 fork 扩展。
 
 场景22 的 XML 部分还覆盖 FL3.8 用语集空白的回归：字符串数组元素作为
 `XML_SET`、`XML_ADDATTRIBUTE`、`XML_ADDNODE` 的第一个实参时，回写必须保留
@@ -674,12 +610,8 @@ FL 的连续 XPath 谓词、`text()`、并集以及外部 XSD 不属于这次变
 eraTW 冒烟（`1,0,410,99`、`1,0,400,97,0`）当时无执行错误、装载告警无“未识别”。
 这类外部游戏记录仅保留作修复背景，不是当前自包含套件的运行依赖。
 
-> `CALLSHARP` **保持桩**：本移植把它标记为「**不可能实现**」（而不是「待补全」）。
-> 理由见 `test/change/commands.md` 的「CALLSHARP」节与 `fork_extension.cpp` 的说明 ——
-> ① qtcpp **跨平台**项目，装载本机共享库需平台相关代码（Windows `LoadLibrary` /
-> Linux `dlopen` / Android 还要处理 APK 内 `.so` 的路径与权限）；
-> ② C# 插件是**托管程序集**，任何 C/C++ 宿主都无法执行，照原样兼容不可达；
-> ③ .NET 侧自标「危险功能」，样例游戏零使用。覆盖清单里它标 `mode=skip` 并注明原因。
+`CALLSHARP` 当前提供宿主回调分派接口，不自动加载 C# 托管 DLL。行为与测试边界见
+`test/change/commands.md` 的「CALLSHARP」节。
 
 ## 文档语义测试（场景4、5、15）
 

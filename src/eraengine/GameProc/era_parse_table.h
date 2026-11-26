@@ -652,6 +652,7 @@ public:
     void checkStaticValues();
 
 private:
+    friend class ParallelLoopExecution;
     friend void astanalysis::Pipeline::runLoad(EraParseTable& table) const;
 
     // 只读步骤的统一守卫：阶段不符 -> qWarning + false（调用方 no-op）；

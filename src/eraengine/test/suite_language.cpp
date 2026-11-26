@@ -186,7 +186,7 @@ int run_statements(int argc, char* argv[]) {
         };
         host.setConfigValue(QStringLiteral("PRINTCの文字数"), "28");
         host.setConfigValue(QStringLiteral("PRINTCを並べる数"), "4");
-        console->setGridColumns(122);
+        host.getGuiManager()->setWindowWidth(1100);
         check(printer->printCLength() == 28 && console->wrappingEnabled(),
               "PRINTC layout reads current config and enables ordinary wrapping");
         const auto lengthAst = resolve("PRINTCLENGTH()");
@@ -248,7 +248,8 @@ int run_statements(int argc, char* argv[]) {
         run("PRINT prefix"); run("PRINTC abc"); run("PRINT suffix"); run("PRINTL");
         check(!console->hasEnabledButton(), "PRINTC without brackets never invents a button");
 
-        console->clearAll(); console->setGridColumns(4);
+        console->clearAll();
+        host.getGuiManager()->setWindowWidth(36);
         run("PRINT abcdef"); run("PRINTSINGLE 123456789"); run("PRINTL xy");
         check(console->buffer().count() == 4 && console->buffer().at(0).plainText() == "abcd"
                   && console->buffer().at(1).plainText() == "ef"
@@ -290,7 +291,7 @@ int run_statements(int argc, char* argv[]) {
                                      const QStringList& texts, int cellWidth, bool buttons) {
             for (const int columns : {cellWidth * 2, cellWidth * 2 - 1}) {
                 console->clearAll();
-                console->setGridColumns(columns);
+                host.getGuiManager()->setWindowWidth(columns * console->layout().columnWidthPx());
                 run(command);
                 const auto actual = console->buffer().lines();
                 const int perRow = columns / cellWidth;

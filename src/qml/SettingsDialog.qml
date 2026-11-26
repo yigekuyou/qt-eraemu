@@ -163,10 +163,10 @@ Dialog {
                     objectName: "tabWidthSpinBox"
                     readonly property var spec: dlg.configSpec("タブ幅")
                     enabled: dlg.unlocked("タブ幅")
-                    from: spec ? spec.minimum : 1
+                    from: spec ? spec.minimum : 0
                     to: spec ? spec.maximum : 64
                     editable: true
-                    value: dlg.gui ? dlg.gui.tabWidth : 8
+                    value: dlg.gui ? dlg.gui.tabWidth : 0
                     onValueModified: if (dlg.gui)
                         dlg.gui.tabWidth = value
                 }
@@ -245,7 +245,7 @@ Dialog {
             Label {
                 width: parent.width
                 wrapMode: Text.WordWrap
-                text: qsTr("制表符前进到下一个制表位；制表位间隔由制表符宽度决定，默认 8 个半角列。")
+                text: qsTr("设为 0 时，制表符固定占两个半角列。设为正数时，制表符推进到下一个制表位。")
             }
 
             // ---- 颜色 ----

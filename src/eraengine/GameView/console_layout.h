@@ -23,15 +23,8 @@
 #include "console_types.h"
 
 // ---------------------------------------------------------------------------
-// ConsoleLayout —— 行内排版（单位 = 区块长 / 区块高）
-//
-//   * 坐标系是**相对网格坐标**：列（字号 / 2）/ 行（行高）；
-//   * 区块大小（cols/rows）由 C++ 计算：文本按半角一列、全角两列估算，制表符推进到下个制表位，
-//     图片/图形按 <img>、<shape> 的百分比参数；
-//   * **像素大小由 QML/容器决定**：QML 用自己的 cell 宽高换算
-//     （px = col × cellW…）。逻辑网格（列/行数）只来自 emuera.config 推导
-//     （EraEngine::syncConsoleGrid），**不随窗口像素变化**——窗口缩放是
-//     QML 舞台（stage）的等比 transform，折行与布局永远稳定。
+// ConsoleLayout —— 在配置画布的逻辑像素中推进、折行和对齐。
+// 同时保留列/行投影供字符平面使用。窗口缩放由 QML 舞台处理。
 // ---------------------------------------------------------------------------
 class ConsoleLayout {
 public:
@@ -41,7 +34,7 @@ public:
     void setLineHeight(int px) { if (px > 0) m_lineHeight = px; }
     [[nodiscard]] int lineHeight() const { return m_lineHeight; }
 
-    void setTabWidth(int columns) { m_tabWidth = qBound(1, columns, 64); }
+    void setTabWidth(int columns) { m_tabWidth = qBound(0, columns, 64); }
     [[nodiscard]] int tabWidth() const { return m_tabWidth; }
 
     // 一个「区块长」（列）等于多少像素 —— QML 侧也应取同一个值
@@ -53,6 +46,11 @@ public:
     [[nodiscard]] int gridRows() const { return m_gridRows; }
     // root 全平面的固定列数
     [[nodiscard]] int maxCols() const;
+    [[nodiscard]] int stageWidthPx() const { return m_stageWidthPx; }
+    void setStageWidthPx(int width) { m_stageWidthPx = width; }
+    [[nodiscard]] int maxWidthPx() const {
+        return m_stageWidthPx > 0 ? m_stageWidthPx : maxCols() * columnWidthPx();
+    }
 
     // ---- 单位（网格）换算 ----
     [[nodiscard]] int measureUnits(const QString& text, int startColumn = 0) const;
@@ -61,22 +59,23 @@ public:
     void setCompatiLinefeedAs1739(bool on) { m_compatiLinefeed = on; }
 
     // ---- 排版 ----
-    // 段内区块填 relCol/cols（相对行），段填 relCol/cols
-    void layoutSegments(QList<ConsoleSegment>& segments) const;
+    // 设置行内坐标和尺寸，返回正文的像素推进量。
+    int layoutSegments(QList<ConsoleSegment>& segments) const;
     // 动态测量一个区块的格子数（cols/rows）与像素参考值
     void measurePart(ConsoleSpan& part, int startColumn = 0) const;
     // 填绝对网格坐标：col = 对齐平移 + relCol，row = rowIndex
     void placeLine(ConsoleDisplayLine& line, int rowIndex) const;
-    // 按最大列数折行（C# ButtonsToDisplayLines）
+    // 按逻辑像素宽度折行（C# ButtonsToDisplayLines）
     [[nodiscard]] QList<ConsoleDisplayLine> wrapSegments(QList<ConsoleSegment> segments,
                                                          ConsoleAlign align) const;
-    // C# getDivideIndex：一个文本区块在列限内能放下的字符数
-    [[nodiscard]] int divideIndex(const ConsoleSpan& part, int col) const;
+    // C# getDivideIndex：一个文本区块在像素限内能放下的字符数
+    [[nodiscard]] int divideIndex(const ConsoleSpan& part) const;
 
 private:
     int  m_fontSize = 18;
     int  m_lineHeight = 19;
-    int  m_tabWidth = ConsoleText::tabColumns;
+    int  m_tabWidth = ConsoleText::defaultTabWidth;
+    int  m_stageWidthPx = 0;
 
     int  m_gridColumns = 80;
     int  m_gridRows = 25;

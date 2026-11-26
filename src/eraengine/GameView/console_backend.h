@@ -851,6 +851,7 @@ private:
     // 孤儿条目 —— 永不因「行号前移」整表作废。
     void pruneHeadCacheIfNeeded() const;
     void pruneTailCache() const;
+    void relayoutHistory();
     void invalidateLineCache();
     void updateStageModels(bool force = false);
     QVariantList documentImages(bool behind) const;

@@ -1484,11 +1484,7 @@ void ConsoleBackend::renderTemplate(const PrintTemplate& output, bool toBuffer) 
                 span.clipHeightPx = qMax(0, division.contentH - relTop);
             }
             m_layout.measurePart(span, division.col);
-            // 前进量取「这一段实际占的像素」：图片用**原始像素宽**（80px 的缩略图
-            // 按 11 列 × 7px = 77px 前进，十张就少 30px），其余用测量宽度。
-            division.px += (span.kind == ConsoleSpanKind::Image && span.imageWidthPx > 0)
-                               ? span.imageWidthPx
-                               : qMax(0, span.width);
+            division.px += span.displayWidth();
             division.col += span.cols;
         }
         ensureLineOpen();
@@ -2241,9 +2237,13 @@ void ConsoleBackend::resetPerfCounters() {
 
 void ConsoleBackend::setTabWidth(int columns) {
     if (m_commandSink) { m_commandSink([columns](ConsoleBackend& t) { t.setTabWidth(columns); }); return; }
-    columns = qBound(1, columns, 64);
+    columns = qBound(0, columns, 64);
     if (columns == m_layout.tabWidth()) return;
     m_layout.setTabWidth(columns);
+    relayoutHistory();
+}
+
+void ConsoleBackend::relayoutHistory() {
     // Preserve physical history rows and LINECOUNT while updating their geometry.
     for (int row = 0; row < m_buffer.count(); ++row)
         m_layout.placeLine(m_buffer.at(row), row);
@@ -2322,8 +2322,7 @@ void ConsoleBackend::setFontSize(int px) {
     // —— 变了就整表作废，否则改字号后画面（尤其图片尺寸档位）不更新。
     if (px > 0 && px != m_layout.fontSize()) {
         m_layout.setFontSize(px);
-        invalidateLineCache();
-        if (!framePacingAttached() && rowCount() > 0) emit dataChanged(index(0), index(rowCount() - 1));
+        relayoutHistory();
     }
 }
 
@@ -2335,8 +2334,7 @@ void ConsoleBackend::setGridColumns(int columns) {
     if (columns <= 0 || columns == m_layout.gridColumns()) return;
     m_layout.setGridColumns(columns);
     emit gridChanged();
-    invalidateLineCache();   // 列数变 -> 折行/对齐变 -> 缓存失效
-    if (!framePacingAttached() && rowCount() > 0) emit dataChanged(index(0), index(rowCount() - 1));
+    if (m_layout.stageWidthPx() == 0) relayoutHistory();
 }
 
 void ConsoleBackend::setStageInputRowReserved(bool reserved) {
@@ -2974,6 +2972,10 @@ void ConsoleBackend::setTextboxText(const QString& text) {
 // Geometry is in logical CLIENTWIDTH/CLIENTHEIGHT pixels, never window pixels.
 void ConsoleBackend::setTextboxViewport(int width, int height, int textboxHeight) {
     if (m_commandSink) { m_commandSink([width, height, textboxHeight](ConsoleBackend& t) { t.setTextboxViewport(width, height, textboxHeight); });  }
+    if (width > 0 && width != m_layout.stageWidthPx()) {
+        m_layout.setStageWidthPx(width);
+        relayoutHistory();
+    }
     m_clientSize = QSize(qMax(1, width), qMax(1, height));
     m_defaultTextboxRect = QRect(0, height, width, qMax(1, textboxHeight));
     if (!m_textboxOverride) {
@@ -3048,8 +3050,7 @@ void ConsoleBackend::updatePointer(double row, double col) {
     for (int r = first; r <= last; ++r) {
         for (const QVariant& value : lineBlocks(r)) {
             const QVariantMap block = value.toMap();
-            const double left = block.value("pxLeft").toDouble() >= 0
-                ? block.value("pxLeft").toDouble() : block.value("col").toDouble() * m_layout.columnWidthPx();
+            const double left = block.value("pxLeft").toDouble();
             const double top = r * m_lineHeight + block.value("pxTop").toDouble();
             const QString kind = block.value("kind").toString();
             const bool image = kind == QLatin1String("image");
@@ -3177,7 +3178,7 @@ QVariantList ConsoleBackend::addressLineBlocks(const QVariantList& content, int 
 }
 
 QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row) const {
-    // pointOffset 与 relCol 都是字符列单位；newline() 已经完成布局。
+    // pointOffset 与 relCol 是字符列投影；绘制使用独立的像素坐标。
     const int offset = line.pointOffset;
     QVariantList out;
     int idx = 0;
@@ -3196,15 +3197,7 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
             m.insert("divDepth", seg.divDepth);
             m.insert("behindText", seg.divDepth > 0);
             m.insert("col", offset + part.relCol);     // 绝对列（单位 = 区块长）
-            // HTML `<div rect='Xpx,...'>` 的**累计像素**左边界（含整行对齐平移）。
-            // col 是把像素逐个 qRound 成列的结果：80px / 7px = 11.428…，十张
-            // 缩略图会得到 0,11,23,34,46,57 列（而不是 0,11,22,34,45,57 的正确
-            // 递进），到第 10 张就差出 3 格。像素坐标只在这里算一次，QML 再按
-            // 自己的格宽折算，不在任何一步重新取整。
-            // -1 = 没有 div 定位（按 col × 格宽走网格）。
-            m.insert("pxLeft", part.positionedXpx >= 0
-                                   ? part.positionedXpx + offset * m_layout.columnWidthPx()
-                                   : -1);
+            m.insert("pxLeft", line.pointOffsetPx + (identityOnly ? seg.relXPx : part.relXPx));
             // 所属 <div> 的裁剪量（**引擎像素**，-1 = 不裁；在生成 span 时按
             // 「内容框 - 已用掉的部分」算好）。C# graph.SetClip(内容框) 只裁
             // 绘制，排版推进不变 —— QML 用这两个值收窄区块自己的宽高。
@@ -3227,12 +3220,12 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
             // 图片层在格子上做位移时用这一份：行决定行首，ypos 是加在行首上的
             // 像素位移，不再折算成「负多少格」再乘行高。
             m.insert("pxTop", part.top);
-            // 图片的**原始尺寸**：QML 用它当宽高（位置仍按格子）。
+            // 图片的原始像素尺寸。
             m.insert("pxWidth", part.imageWidthPx > 0 ? part.imageWidthPx
                                                       : spanCols * m_layout.columnWidthPx());
             m.insert("pxHeight", part.imageHeightPx > 0 ? part.imageHeightPx
                                                         : spanRows * m_lineHeight);
-            m.insert("width", spanCols * m_layout.columnWidthPx());
+            m.insert("width", identityOnly ? 0 : part.displayWidth());
             m.insert("height", spanRows * m_lineHeight);
             if (part.kind == ConsoleSpanKind::Text
                 && qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
@@ -3249,8 +3242,9 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
                     font.setUnderline(part.style.underline);
                     font.setStrikeOut(part.style.strike);
                     const QFontMetricsF metrics(font);
-                    ink = metrics.tightBoundingRect(part.text);
-                    advance = metrics.horizontalAdvance(part.text);
+                    const QString displayed = m.value("text").toString();
+                    ink = metrics.tightBoundingRect(displayed);
+                    advance = metrics.horizontalAdvance(displayed);
                     ascent = metrics.ascent();
                     height = metrics.height();
                 }

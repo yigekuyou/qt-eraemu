@@ -3202,8 +3202,8 @@
     </message>
     <message>
         <location filename="../src/qml/SettingsDialog.qml" line="242"/>
-        <source>制表符前进到下一个制表位；制表位间隔由制表符宽度决定，默认 8 个半角列。</source>
-        <translation>Tabs advance to the next tab stop; the interval is set by the tab width (8 half-width columns by default).</translation>
+        <source>设为 0 时，制表符固定占两个半角列。设为正数时，制表符推进到下一个制表位。</source>
+        <translation>At 0, a tab advances by two half-width columns. With a positive value, it advances to the next tab stop.</translation>
     </message>
     <message>
         <location filename="../src/qml/SettingsDialog.qml" line="251"/>

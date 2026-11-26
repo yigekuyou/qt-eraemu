@@ -166,7 +166,7 @@ void GuiManager::setLineHeight(int v) {
     emit settingsChanged();
 }
 void GuiManager::setTabWidth(int v) {
-    v = qBound(1, v, 64);
+    v = qBound(0, v, 64);
     if (m_tabWidth == v) return;
     m_tabWidth = v;
     if (m_console) m_console->setTabWidth(v);

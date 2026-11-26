@@ -2029,7 +2029,7 @@ int run_console_backend(int argc, char* argv[]) {
                       for (int v : colPx) s << QString::number(v);
                       return s.join(',');
                   }()));
-        // 没有 div 定位的普通区块：pxLeft == -1（继续按网格列定位）。
+        // 普通区块也发布精确像素坐标。
         ConsoleBackend d;
         d.setFontSize(14);
         d.setLineHeight(14);
@@ -2039,8 +2039,8 @@ int run_console_backend(int argc, char* argv[]) {
             QStringLiteral("<img src='plain' width='80px' height='80px'>")));
         d.flush();
         const QVariantMap plain = blockOf(d.lineBlocks(0), "plain");
-        check(!plain.isEmpty() && plain.value("pxLeft").toInt() == -1,
-              "非 div 区块 pxLeft == -1（走 col × 格宽）");
+        check(!plain.isEmpty() && plain.value("pxLeft").toInt() == 0,
+              "非 div 区块从行首 0px 开始");
     }
 
     // ---- 10c. div 超出 rect 的绘制裁剪（C# graph.SetClip(内容框)）----
@@ -2407,6 +2407,7 @@ int run_console_backend(int argc, char* argv[]) {
     qDebug() << "\n10g) 制表位跨文本段、按钮和换行保持一致";
     {
         ConsoleBackend tabs;
+        tabs.setTabWidth(8);
         tabs.setFontSize(14); tabs.setLineHeight(14);
         tabs.setGridColumns(226); tabs.setGridRows(60);
         tabs.print(QStringLiteral("A\t\tB"));
@@ -2441,6 +2442,7 @@ int run_console_backend(int argc, char* argv[]) {
               "新行从第零列重新计算制表位");
 
         ConsoleBackend wrapped;
+        wrapped.setTabWidth(8);
         wrapped.setGridColumns(10);
         wrapped.setWrappingEnabled(true);
         wrapped.printPlain("123456789X");
@@ -2464,6 +2466,7 @@ int run_console_backend(int argc, char* argv[]) {
               "行末颜色边界可折行，不会使 tab 溢出视口");
 
         ConsoleBackend div;
+        div.setTabWidth(8);
         div.setFontSize(14); div.setLineHeight(14);
         div.printTemplate(PrintTemplateCompiler::parseRuntimeMarkup(QStringLiteral(
             "<div rect='13px,0px,200px,60px' padding='2px'>A<font color='red'>\tB</font>"
@@ -3307,7 +3310,7 @@ int run_console_plane(int argc, char** argv) {
         label.kind = ConsoleSpanKind::Text;
         label.text = QStringLiteral("X");
         label.cols = 1;
-        label.relCol = 6;
+        label.positionedXpx = 6 * layout.columnWidthPx();
         label.pointXLocked = true;
         right.spans.append(label);
         line.segments = {left, right};
@@ -3340,7 +3343,8 @@ int run_console_plane(int argc, char** argv) {
         ConsoleSegment imageSegment;
         ConsoleSpan image;
         image.kind = ConsoleSpanKind::Image;
-        image.cols = 4;
+        image.imageSize = QSizeF(4 * layout.columnWidthPx(), layout.fontSize());
+        image.widthIsPixels = image.heightIsPixels = true;
         imageSegment.spans.append(image);
         imageLine.segments.append(imageSegment);
         imageBuffer.appendLine(imageLine);
@@ -3437,7 +3441,7 @@ int run_gui_manager(int argc, char* argv[]) {
         GuiManager gui;
         check(gui.fontSize() == 18, "fontSize 默认 18");
         check(gui.lineHeight() == 19, "lineHeight 默认 19");
-        check(gui.tabWidth() == 8, "制表符默认 8 半角列");
+        check(gui.tabWidth() == 0, "默认制表符使用固定推进量");
         check(gui.fps() == 60, "fps 默认 60");
         check(gui.maxLog() == 5000, "maxLog 默认 5000");
         check(gui.scrollLines() == 1, "scrollLines 默认 1");
@@ -3707,19 +3711,19 @@ int run_gui_manager(int argc, char* argv[]) {
         gui.setTabWidth(6);
         check(console.lineBlocks(0).first().toMap().value("text").toString() == "A     B",
               "修改设置立即更新已显示文本");
-        gui.setTabWidth(0);
-        check(gui.tabWidth() == 1 && console.layout().tabWidth() == 1, "制表符宽度下限 1");
+        gui.setTabWidth(-1);
+        check(gui.tabWidth() == 0 && console.layout().tabWidth() == 0, "制表符宽度下限 0");
         gui.setTabWidth(1000);
         check(gui.tabWidth() == 64 && console.layout().tabWidth() == 64, "制表符宽度上限 64");
         gui.resetToDefaults();
-        check(gui.tabWidth() == 8 && console.layout().tabWidth() == 8, "恢复默认制表位间隔 8");
+        check(gui.tabWidth() == 0 && console.layout().tabWidth() == 0, "恢复固定推进量");
         ConfigLoader cfg;
         cfg.setConfig(QStringLiteral("制表符宽度"), QStringLiteral("3"));
         gui.loadFromConfig(cfg);
         check(gui.tabWidth() == 3, "制表符宽度支持中文配置键");
         cfg.setConfig(QStringLiteral("制表符宽度"), QStringLiteral("invalid"));
         gui.loadFromConfig(cfg);
-        check(gui.tabWidth() == 8, "非法制表符宽度使用默认值");
+        check(gui.tabWidth() == 0, "非法制表符宽度使用默认值");
     }
 
     qDebug() << "\n==========================";

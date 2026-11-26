@@ -21,15 +21,6 @@
 #include <QHash>
 #include <algorithm>
 
-// ---------------------------------------------------------------------------
-// 单位（网格）坐标
-//
-//   「区块长」= 一列（字号 / 2）；「区块高」= 一行高。
-//   区块的 cols/rows 是**单位数**（动态测量），col/row 是**单位坐标**。
-//   像素大小由 QML/容器决定（px = col × cellW 等），所以这里只在需要
-//   折行判定时把窗口宽度换算成列数。
-// ---------------------------------------------------------------------------
-
 int ConsoleLayout::measureUnits(const QString& text, int startColumn) const {
     if (!text.contains(QLatin1Char('\t'))) return ConsoleText::columns(text);
     int column = startColumn;
@@ -72,7 +63,7 @@ void ConsoleLayout::measurePart(ConsoleSpan& part, int startColumn) const {
         // 29px/20px 这类尺寸上只占一行，下一行文字就会压进图片底部。
         const int lineHeight = qMax(1, m_lineHeight);
         part.rows = qMax(1, (hPx + lineHeight - 1) / lineHeight);
-        part.width = part.cols * columnWidthPx();
+        part.width = wPx;
         part.height = part.rows * m_lineHeight;
         part.imageWidthPx = wPx;
         part.imageHeightPx = hPx;
@@ -129,14 +120,18 @@ void ConsoleLayout::measurePart(ConsoleSpan& part, int startColumn) const {
     }
 }
 
-void ConsoleLayout::layoutSegments(QList<ConsoleSegment>& segments) const {
+int ConsoleLayout::layoutSegments(QList<ConsoleSegment>& segments) const {
     int col = 0;
+    int xPx = 0;
     struct DivCursor { int col = 0; int px = 0; };
     QHash<quint64, DivCursor> divCursors;
     for (ConsoleSegment& seg : segments) {
         int c = col;
-        int positionedPx = seg.positionPercent * m_fontSize / 100;
-        if (seg.pointXLocked) c = qRound(double(positionedPx) / columnWidthPx());
+        int x = xPx;
+        if (seg.pointXLocked) {
+            x = seg.positionPercent * m_fontSize / 100;
+            c = qRound(double(x) / columnWidthPx());
+        }
         // 整段都是 `<div rect>` 绝对定位的区块（肖像 / 缩略图 / 图层）时，这一段
         // **不推进正文游标**：C# 的 LockPointX 只给该 part 定死 X，div 结束后正文
         // 仍从 div 之前的位置继续。推进的话，div 的右边缘会被当成下一段的起点 ——
@@ -144,7 +139,7 @@ void ConsoleLayout::layoutSegments(QList<ConsoleSegment>& segments) const {
         // 肖像右边第 173 列（超出 226 列画布，右端被窗口裁掉）。
         bool lockedSegment = !seg.spans.isEmpty();
         for (const ConsoleSpan& p : seg.spans) {
-            if (!p.pointXLocked || p.relCol < 0) { lockedSegment = false; break; }
+            if (!p.pointXLocked) { lockedSegment = false; break; }
         }
         for (ConsoleSpan& part : seg.spans) {
             if (part.tabGroup != 0) {
@@ -155,51 +150,59 @@ void ConsoleLayout::layoutSegments(QList<ConsoleSegment>& segments) const {
                 if (part.tabContentWidthPx >= 0)
                     part.clipWidthPx = qMax(0, part.tabContentWidthPx - cursor.px);
                 cursor.col += part.cols;
-                cursor.px += part.kind == ConsoleSpanKind::Image && part.imageWidthPx > 0
-                                 ? part.imageWidthPx : qMax(0, part.width);
+                cursor.px += part.displayWidth();
             }
             if (seg.pointXLocked) {
                 measurePart(part, c);
                 part.pointXLocked = true;
-                part.positionedXpx = positionedPx;
+                part.positionedXpx = x;
                 part.relCol = c;
-                positionedPx += qMax(0, part.width);
             }
-            if (part.pointXLocked && part.relCol >= 0) {
-                c = part.relCol;                 // C# LockPointX：绝对定位
+            if (part.pointXLocked) {
+                x = part.positionedXpx;
+                c = part.tabGroup != 0 || seg.pointXLocked
+                    ? part.relCol : qRound(double(x) / columnWidthPx());
             }
             part.relCol = c;
+            part.relXPx = x;
             // Ordinary text follows the shared line cursor, even after a wrap
             // or a previous layout pass. Div spans were measured at their own
             // content cursor before being absolutely positioned.
-            if (part.cols <= 0 || (!part.pointXLocked && part.kind == ConsoleSpanKind::Text)) {
+            if (part.tabGroup == 0 && !seg.pointXLocked) {
                 measurePart(part, c);
             }
             c += part.cols;
+            x += part.displayWidth();
         }
         if (!seg.spans.isEmpty()) {
             seg.relCol = seg.spans.first().relCol;
             const ConsoleSpan& last = seg.spans.last();
             seg.cols = qMax(0, last.relCol + last.cols - seg.relCol);
-            seg.width = seg.cols * columnWidthPx();
-            if (seg.pointXLocked || !lockedSegment) col = seg.relCol + seg.cols;
+            seg.relXPx = seg.spans.first().relXPx;
+            seg.width = qMax(0, last.relXPx + last.displayWidth() - seg.relXPx);
+            if (seg.pointXLocked || !lockedSegment) {
+                xPx = seg.relXPx + seg.width;
+                col = seg.relCol + seg.cols;
+            }
         } else {
             seg.relCol = col;
+            seg.relXPx = xPx;
             seg.cols = 0;
             seg.width = 0;
         }
     }
+    return xPx;
 }
 
-int ConsoleLayout::divideIndex(const ConsoleSpan& part, int col) const {
+int ConsoleLayout::divideIndex(const ConsoleSpan& part) const {
     if (!part.canDivide() || part.text.isEmpty()) return 0;
-    const int limit = maxCols() - col;
+    const int limit = (maxWidthPx() - part.relXPx) / columnWidthPx();
     if (limit <= 0) return 0;
     int best = 0;
     int used = 0;
     QTextBoundaryFinder boundary(QTextBoundaryFinder::Grapheme, part.text);
     for (qsizetype start = 0, end; (end = boundary.toNextBoundary()) >= 0; start = end) {
-        used += ConsoleText::advance(QStringView(part.text).sliced(start, end - start), col + used, m_tabWidth);
+        used += ConsoleText::advance(QStringView(part.text).sliced(start, end - start), part.tabColumn + used, m_tabWidth);
         if (used > limit) break;
         best = end;
     }
@@ -208,16 +211,15 @@ int ConsoleLayout::divideIndex(const ConsoleSpan& part, int col) const {
 
 // 填「网格坐标」：relCol 是行内相对列，col/row 是绝对列/行
 void ConsoleLayout::placeLine(ConsoleDisplayLine& line, int rowIndex) const {
-    layoutSegments(line.segments);
-    // 整行平移（对齐）：C# SetAlignment 按窗口宽算
-    int offset = 0;
-    const int w = line.widthUnits();
+    const int widthPx = layoutSegments(line.segments);
+    int offsetPx = 0;
     if (line.align == ConsoleAlign::Center) {
-        offset = maxCols() / 2 - w / 2;
+        offsetPx = maxWidthPx() / 2 - widthPx / 2;
     } else if (line.align == ConsoleAlign::Right) {
-        offset = maxCols() - w;
+        offsetPx = maxWidthPx() - widthPx;
     }
-    if (offset < 0) offset = 0;
+    line.pointOffsetPx = qMax(0, offsetPx);
+    const int offset = qRound(double(line.pointOffsetPx) / columnWidthPx());
     line.pointOffset = offset;
 
     for (ConsoleSegment& seg : line.segments) {
@@ -232,13 +234,13 @@ void ConsoleLayout::placeLine(ConsoleDisplayLine& line, int rowIndex) const {
     }
 }
 
-// 对齐 C# PrintStringBuffer.ButtonsToDisplayLines 的骨架（按**列数**折行）
+// 对齐 C# PrintStringBuffer.ButtonsToDisplayLines 的骨架（按逻辑像素折行）
 QList<ConsoleDisplayLine> ConsoleLayout::wrapSegments(QList<ConsoleSegment> segments,
                                                       ConsoleAlign align) const {
     QList<ConsoleDisplayLine> out;
     if (segments.isEmpty()) return out;
 
-    const int limitCols = maxCols();
+    const int limitPx = maxWidthPx();
     QList<ConsoleSegment> current;
 
     const auto emitLine = [&](QList<ConsoleSegment> segs, bool logical) {
@@ -261,7 +263,7 @@ QList<ConsoleDisplayLine> ConsoleLayout::wrapSegments(QList<ConsoleSegment> segm
         const bool positioned = !seg.spans.isEmpty()
             && std::all_of(seg.spans.cbegin(), seg.spans.cend(),
                            [](const ConsoleSpan& part) { return part.pointXLocked; });
-        if (positioned || seg.relCol + seg.cols <= limitCols
+        if (positioned || seg.relXPx + seg.width <= limitPx
             || (current.isEmpty() && seg.isButton)) {
             current.append(seg);
             continue;
@@ -271,11 +273,10 @@ QList<ConsoleDisplayLine> ConsoleLayout::wrapSegments(QList<ConsoleSegment> segm
         int splitIndex = -1;
         bool canCut = false;
         if (!seg.isButton) {
-            int c = seg.relCol;
             for (int k = 0; k < seg.spans.size(); ++k) {
                 const ConsoleSpan& part = seg.spans.at(k);
-                if (c + part.cols <= limitCols) { c += part.cols; continue; }
-                if (part.canDivide() && divideIndex(part, c) > 0) {
+                if (part.relXPx + part.displayWidth() <= limitPx) continue;
+                if (part.canDivide() && divideIndex(part) > 0) {
                     headCount = k + 1;
                     splitIndex = k;
                     canCut = true;
@@ -296,7 +297,7 @@ QList<ConsoleDisplayLine> ConsoleLayout::wrapSegments(QList<ConsoleSegment> segm
             for (int k = 0; k < seg.spans.size(); ++k) {
                 ConsoleSpan part = seg.spans.at(k);
                 if (k == splitIndex) {
-                    const int n = divideIndex(part, part.relCol);
+                    const int n = divideIndex(part);
                     ConsoleSpan a = part;
                     ConsoleSpan b = part;
                     a.text = part.text.left(n);

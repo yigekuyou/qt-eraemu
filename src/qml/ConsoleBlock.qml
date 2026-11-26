@@ -33,8 +33,7 @@ import io.yigekuoyou.eraengine
 //   col / row        —— 绝对网格坐标（相对 root 全平面）
 //   relCol / relRow  —— 相对网格坐标（相对所属行）
 //   cols / rows      —— 占几个单位（动态测量出来的格子数）
-// **像素大小由本组件决定**：px = col × cellWidth，py = row × cellHeight，
-// 也就是说换字体/缩放只改 cellWidth/cellHeight，不用动 C++。
+// 水平位置采用 C++ 发布的精确像素，列和行用于逻辑网格与垂直步进。
 //
 //   kind === "text"  → Text（**可点击 span 也是 Text**，只是多一层悬停高亮）
 //   kind === "image" → Image（source: image://emuera/<资源名>；取不到退化成 altText）
@@ -153,27 +152,13 @@ Item {
     // eraTW 的画像枠/時間停止/特效各自在被打印的那一行，靠它拉回来盖在立絵边缘。
     readonly property real offsetRows: blockData && blockData.offsetRows ? blockData.offsetRows : 0
 
-    // `<div rect='Xpx,...'>` 的累计像素左边界：C++ 在 flattenLine 里给出
-    // （已含整行对齐平移），-1 表示没有 div 定位。
+    // C++ provides the exact logical pixel position for every span.
     readonly property real pxLeft: blockData && blockData.pxLeft !== undefined
-                                   ? blockData.pxLeft : -1
-
-    // 位置与尺寸：网格坐标 × 单元格大小（QML 说了算）。
-    // x = 绝对列 × 格宽（含对齐平移）；y = ypos 行数偏移。
-    // HTML div 的区块改用 pxLeft 折算：col 是逐段 qRound 出来的列，
-    // 连续 80px 缩略图会累进出 3 格以上的横向漂移。
-    x: pxLeft >= 0 ? (pxLeft / columnWidthPx) * cellWidth : gridCol * cellWidth
+                                   ? blockData.pxLeft : gridCol * columnWidthPx
+    x: pxLeft * cellWidth / columnWidthPx
     y: offsetRows * cellHeight
-    // 外层至少覆盖 C++ 的网格测量；文本内容本身由 glyph 容器自动撑开。
-    // div 定位的图片（缩略图/立絵）宽度必须取**图片原始像素**：命中区就是这块
-    // Item，用网格列宽（80px 按 7px 列算 = 11 列 = 77px）会让图片右侧 3px
-    // 点不动，而且和图片层画出来的 80px 差一截。历史视图没有图片层兜底，
-    // 这一处就是唯一的命中矩形。
-    readonly property real divImageWidth: blockData && blockData.pxLeft !== undefined
-                                          && blockData.pxLeft >= 0
-                                          && block.kind === "image"
-                                          && blockData.pxWidth !== undefined
-                                          ? blockData.pxWidth : 0
+    readonly property real imageWidthPx: kind === "image" && blockData.pxWidth !== undefined
+                                         ? blockData.pxWidth : 0
     // ---- `<div>` 自身的盒子（C# ConsoleDivPart.DrawTo -> BoxBorder.DrawBorder）----
     // C++ 把「背景填充 + 四边边框」拆成若干条盒子区块，几何是**引擎像素**
     // （divW × divH 与每条边的宽高），不参与网格推进。宽度按「像素 -> 本地格」
@@ -191,7 +176,7 @@ Item {
 
     // ---- 所属 <div> 的绘制裁剪（C# ConsoleDivPart.DrawTo 的 graph.SetClip(内容框)）----
     // C++ 给出**引擎像素**的剩余可见宽/高（-1 = 不裁）。本组件的宽高有两条口径：
-    //   * 图片（divImageWidth / fixedWidth）= 图片原始**引擎像素** → 系数 1；
+    //   * 图片（imageWidthPx / fixedWidth）= 图片原始**引擎像素** → 系数 1；
     //   * 网格区块 = 格数 × 格宽 → 系数 cellWidth / columnWidthPx
     //     （纵向 cellHeight / lineHeightPx）。
     // 只裁绘制：排版推进由 C++ 定好，被裁掉的区块照旧占着它的格子。
@@ -199,9 +184,9 @@ Item {
                                         ? blockData.clipWidth : -1
     readonly property real clipHeightPx: blockData && blockData.clipHeight !== undefined
                                          ? blockData.clipHeight : -1
-    readonly property real enginePxToLocalW: (divImageWidth > 0 || fixedWidth > 0)
+    readonly property real enginePxToLocalW: (imageWidthPx > 0 || fixedWidth > 0)
                                              ? 1 : cellWidth / columnWidthPx
-    readonly property real enginePxToLocalH: (divImageWidth > 0 || fixedHeight > 0)
+    readonly property real enginePxToLocalH: (imageWidthPx > 0 || fixedHeight > 0)
                                              ? 1 : cellHeight / Math.max(1, lineHeightPx)
     readonly property real clipWidthLimit: clipWidthPx >= 0 ? clipWidthPx * enginePxToLocalW : -1
     readonly property real clipHeightLimit: clipHeightPx >= 0 ? clipHeightPx * enginePxToLocalH : -1
@@ -215,13 +200,14 @@ Item {
                                                 ? boxWidthPx * cellWidth / columnWidthPx
                                                 : fixedWidth > 0
                                                 ? fixedWidth
-                                                : (divImageWidth > 0 ? divImageWidth
+                                                : (imageWidthPx > 0 ? imageWidthPx
                                                    : gridCols * cellWidth)
     readonly property real naturalLayoutHeight: isBox
                                                  ? boxHeightPx * cellHeight / Math.max(1, lineHeightPx)
                                                  : fixedHeight > 0
                                                  ? fixedHeight
-                                                 : (divImageWidth > 0 && blockData.pxHeight > 0 ? blockData.pxHeight
+                                                 : (imageWidthPx > 0 && blockData.pointXLocked && blockData.pxHeight > 0
+                                                    ? blockData.pxHeight
                                                     : gridRows * cellHeight)
     clip: divClipped
     width: clipWidthLimit >= 0

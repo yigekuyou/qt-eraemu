@@ -208,10 +208,12 @@ if(BUILD_TESTING AND EMUERA_PYTHON3 AND EMUERA_BASH AND NOT ANDROID)
     endif()
     target_compile_definitions(test_unified PRIVATE
         EMUERA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    # Python 场景契约从子进程输出中匹配 Qt 的 [era.error] 诊断。
     add_test(NAME test_unified
         COMMAND ${CMAKE_COMMAND} -E env
             "ERA_TEST_CLI=$<TARGET_FILE:test_cli>"
             "QT_QPA_PLATFORM=offscreen"
+            "QT_FORCE_STDERR_LOGGING=1"
             $<TARGET_FILE:test_unified>)
     set_tests_properties(test_unified PROPERTIES
         LABELS "示例脚本" TIMEOUT 3600)

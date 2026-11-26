@@ -3202,8 +3202,8 @@
     </message>
     <message>
         <location filename="../src/qml/SettingsDialog.qml" line="242"/>
-        <source>制表符前进到下一个制表位；制表位间隔由制表符宽度决定，默认 8 个半角列。</source>
-        <translation>タブは次のタブ位置まで進みます。間隔はタブ幅で決まり、既定は半角8文字分です。</translation>
+        <source>设为 0 时，制表符固定占两个半角列。设为正数时，制表符推进到下一个制表位。</source>
+        <translation>0 の場合、タブは半角2文字分進みます。正の値の場合は次のタブ位置まで進みます。</translation>
     </message>
     <message>
         <location filename="../src/qml/SettingsDialog.qml" line="251"/>

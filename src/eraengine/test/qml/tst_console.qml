@@ -75,7 +75,7 @@ TestCase {
         inputBar = null;
         if (view) { view.destroy(); view = null; }
         backend.clearAll();
-        backend.setTabWidth(8);
+        backend.setTabWidth(0);
     }
 
     // 打印 n 行并等模型/视图同步（flush 一帧 + 事件循环）
@@ -1168,6 +1168,7 @@ TestCase {
     }
 
     function test_tabStopsShareGeometryWithButtons() {
+        backend.setTabWidth(8);
         backend.print("月A");
         backend.print("\t");
         backend.printButton("B\tC", 42);
@@ -1190,29 +1191,30 @@ TestCase {
         const gui = consoleFixture.createGui(backend, tc);
         const settingsComponent = Qt.createComponent("file://" + consoleQmlPath.replace("Console.qml", "SettingsDialog.qml"));
         compare(settingsComponent.status, Component.Ready, settingsComponent.errorString());
-        const settings = settingsComponent.createObject(host, {"gui": gui});
+        const settings = createTemporaryObject(settingsComponent, host, {"gui": gui});
         verify(settings !== null);
         const spin = findChild(settings, "tabWidthSpinBox");
         verify(spin !== null);
-        compare(spin.value, 8);
+        compare(spin.value, 0);
         verify(spin.editable);
         backend.print("月A"); backend.setColor("red"); backend.print("\t");
         backend.printButton("B\tC", 42); backend.newline(); backend.flush(); view.syncView();
         settings.open();
         spin.forceActiveFocus();
         for (let i = 0; i < 4; ++i)
-            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_Up);
         compare(gui.tabWidth, 4);
-        tryVerify(function() { return view.blockAt(0, 1)?.width === view.cellWidth; });
+        tryVerify(() => view.blockAt(0, 2)?.blockData.text === "B   C");
+        compare(view.blockAt(0, 1).width, view.cellWidth);
         const button = view.blockAt(0, 2);
         compare(button.blockData.text, "B   C");
         compare(button.x, 4 * view.cellWidth);
         compare(button.width, 5 * view.cellWidth);
         compare(findChild(button, "gridGlyph").text, "B   C");
         gui.resetToDefaults();
-        compare(gui.tabWidth, 8);
-        compare(spin.value, 8);
-        tryVerify(function() { return view.blockAt(0, 2)?.width === 9 * view.cellWidth; });
+        compare(gui.tabWidth, 0);
+        compare(spin.value, 0);
+        tryVerify(function() { return view.blockAt(0, 2)?.width === 4 * view.cellWidth; });
         settings.close(); settings.destroy(); gui.destroy();
     }
 

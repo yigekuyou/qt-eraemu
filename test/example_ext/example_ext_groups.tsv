@@ -14,3 +14,4 @@
 13	sk 更新记录新增方法 + 反向失败语义	13_SK_UPDATES.ERB
 14	EM/EMEE 更新记录新增方法 + 反向失败语义	14_EMEE_UPDATES.ERB
 15	装载诊断 parse error / parse warn	15_LOAD_DIAGNOSTICS.ERB
+16	eraTW 行宽：DRAWLINESTR / @MAXWIDTH	16_DRAWLINESTR.ERB

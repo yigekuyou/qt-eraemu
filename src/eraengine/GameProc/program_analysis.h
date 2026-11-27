@@ -23,6 +23,7 @@
 #include <QSet>
 
 class ParseDiagnostics;
+namespace execution { class ValueFlow; }
 
 namespace astanalysis {
 
@@ -189,8 +190,10 @@ using LoopCandidates = QHash<QString, QList<LoopCandidate>>;
 
 // Invalid pairs are retained for reporting and skipped by dependence analysis.
 QList<LoopCandidate> findLoopCandidates(const ScriptData&);
-// Read-only analysis of the lowered flow and its bound AST operands.
-void analyzeProgram(const Input&, const LoopCandidates&, Results&);
+// The graph is borrowed for the visit. Its row numbers are relative to the
+// given segment start. Uncertain CFGs have no value graph.
+using VisitValueFlow = std::function<void(const LineId&, const execution::ValueFlow&)>;
+void analyzeProgram(const Input&, const LoopCandidates&, Results&, const VisitValueFlow& = {});
 void reportHtmlTraceProblems(const Input&, const ProgramFacts&, ParseDiagnostics&);
 
 namespace detail {
@@ -215,7 +218,7 @@ void traceHtmlStrings(const QString& script, const ScriptData&, const SegmentFlo
 void forEachExpression(const LogicalLine&, const std::function<void(const ExpressionNode&)>&);
 void analyzeVariables(const Input&, const QString& script, const ScriptData&, SegmentFlow&,
                       std::span<const LoopCandidate>, FunctionFacts*,
-                      QHash<const UserFunctionDecl*, bool>& frameSafe, ProgramFacts&);
+                      QHash<const UserFunctionDecl*, bool>& frameSafe, ProgramFacts&, const VisitValueFlow&);
 
 } // namespace detail
 } // namespace astanalysis

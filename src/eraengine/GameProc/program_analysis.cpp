@@ -298,7 +298,8 @@ void mergeGlobalVariables(const VariableTable& table, ProgramFacts& facts) {
 
 } // namespace
 
-void analyzeProgram(const Input& input, const LoopCandidates& candidates, Results& results) {
+void analyzeProgram(const Input& input, const LoopCandidates& candidates, Results& results,
+                    const VisitValueFlow& visitValues) {
     ProgramFacts facts;
     const auto directEntry = input.directEntry.toUpper();
     QHash<QString, Names> names;
@@ -348,7 +349,7 @@ void analyzeProgram(const Input& input, const LoopCandidates& candidates, Result
                 ? &facts.functions[functionIndex++] : nullptr;
             size_t count = 0;
             while (count < loops.size() && loops[count].head < end) ++count;
-            detail::analyzeVariables(input, script, data, flow, loops.first(count), fn, frameSafe, facts);
+            detail::analyzeVariables(input, script, data, flow, loops.first(count), fn, frameSafe, facts, visitValues);
             loops = loops.subspan(count);
             QHash<int, Op> listOps;
             for (int i = begin; i < end; ++i) {

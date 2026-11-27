@@ -21,6 +21,7 @@
 #include "ast/expression_evaluator.h"
 #include "script_runner.h"
 #include "program_analysis.h"
+#include "value_ir.h"
 #include "parallel_loop_execution.h"
 #include "variable_storage.h"
 
@@ -116,6 +117,8 @@ private slots:
     void callGraph();
     void dynamicCallGraph();
     void privateDefaultsAndDeadStores();
+    void valueFlowDefinitions();
+    void valueFlowPrunesUntakenEdges();
     void exclusiveForBounds();
     void scopedEffectsAndLoopFacts();
     void loopDependence_data();
@@ -530,6 +533,101 @@ void TestAstAnalysis::privateDefaultsAndDeadStores() {
     QVERIFY(findLineFact(facts->deadStores, overwritten, u"ZERO_LOCAL"));
     QVERIFY(!findLineFact(facts->deadStores, consumed, u"ZERO_LOCAL"));
     QVERIFY(!findLineFact(facts->deadStores, persistent, u"FIXED_LOCAL"));
+}
+
+void TestAstAnalysis::valueFlowDefinitions() {
+    using Graph = execution::ValueFlow;
+    using Op = Graph::Op;
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("VALUE_FLOW.ERB");
+    QVERIFY(loadFixture(table, QStringLiteral("VALUE_FLOW.ERH"), {"#DIM CELLS, 32"}, true));
+    QVERIFY(loadFixture(table, script, {
+        "@WORK", "#DIM DYNAMIC TEMP_VALUE = 7",
+        "IF RAND:2", "TEMP_VALUE = 11", "ELSE", "TEMP_VALUE = 22", "ENDIF",
+        "CELLS:TEMP_VALUE = TEMP_VALUE",
+        "WHILE RAND:2", "TEMP_VALUE += 1", "WEND",
+        "FOR TEMP_VALUE, 0, TEMP_VALUE + 3", "NEXT",
+        "CALLFORM WORK_{TEMP_VALUE}", "TEMP_VALUE = CELLS:TEMP_VALUE", "PRINTV TEMP_VALUE", "RETURN",
+    }));
+    table.markLoadComplete();
+
+    astanalysis::Results results;
+    const astanalysis::Input input{table.scripts(), table.variableTable(), table.userFunctions()};
+    bool visited = false;
+    astanalysis::analyzeProgram(input, {}, results, [&](const auto& start, const Graph& graph) {
+        if (start != findLine(table, script, u"@WORK")) return;
+        visited = true;
+        const auto row = [&](QStringView text) { return findLine(table, script, text).line - start.line; };
+        const auto node = [&](QStringView text, Op op, int cell = -1) {
+            for (Graph::Id id = 0; id < graph.size(); ++id) {
+                const auto& value = graph.value(id);
+                if (value.row == row(text) && value.op == op && (cell < 0 || value.cell == cell)) return id;
+            }
+            return Graph::invalid;
+        };
+        const auto writtenOnTrue = node(u"TEMP_VALUE = 11", Op::Store);
+        const auto writtenOnFalse = node(u"TEMP_VALUE = 22", Op::Store);
+        QVERIFY(writtenOnTrue >= 0 && writtenOnFalse >= 0);
+        const int cell = graph.value(writtenOnTrue).cell;
+        QCOMPARE(graph.cell(cell).initial.toLongLong(), qint64(7));
+
+        const auto write = node(u"CELLS:TEMP_VALUE = TEMP_VALUE", Op::StoreMemory);
+        QVERIFY(write >= 0);
+        QCOMPARE(eravar::nameOf(graph.value(write).storage.name), QStringLiteral("CELLS"));
+        const auto writeInputs = graph.operands(write);
+        QCOMPARE(writeInputs.size(), size_t(3)); // memory, value, subscript
+        const auto join = writeInputs[1];
+        QCOMPARE(writeInputs[2], join);
+        QCOMPARE(graph.value(join).op, Op::Phi);
+        const auto joinedValues = graph.operands(join);
+        QCOMPARE(joinedValues.size(), size_t(2));
+        QVERIFY(std::ranges::find(joinedValues, writtenOnTrue) != joinedValues.end());
+        QVERIFY(std::ranges::find(joinedValues, writtenOnFalse) != joinedValues.end());
+
+        const auto increment = node(u"TEMP_VALUE += 1", Op::Binary);
+        const auto updated = node(u"TEMP_VALUE += 1", Op::Store, cell);
+        QVERIFY(increment >= 0 && updated >= 0);
+        const auto loopPhi = graph.operands(increment)[0];
+        QCOMPARE(graph.value(loopPhi).op, Op::Phi);
+        QCOMPARE(graph.value(loopPhi).row, row(u"WHILE RAND:2"));
+        const auto& incoming = graph.predecessors(graph.value(loopPhi).row);
+        QCOMPARE(incoming.size(), 2);
+        const auto backedge = incoming.indexOf(row(u"WEND"));
+        QVERIFY(backedge >= 0);
+        QCOMPARE(graph.operands(loopPhi)[size_t(backedge)], updated);
+        QCOMPARE(graph.operands(loopPhi)[size_t(1 - backedge)], join);
+
+        const auto forStart = node(u"FOR TEMP_VALUE, 0, TEMP_VALUE + 3", Op::Store, cell);
+        const auto forEnd = node(u"FOR TEMP_VALUE, 0, TEMP_VALUE + 3", Op::Binary);
+        QVERIFY(forStart >= 0 && forEnd >= 0);
+        QCOMPARE(graph.operands(forEnd)[0], forStart);
+
+        const auto call = node(u"CALLFORM WORK_{TEMP_VALUE}", Op::Opaque);
+        const auto clobber = node(u"CALLFORM WORK_{TEMP_VALUE}", Op::Clobber, cell);
+        const auto load = node(u"TEMP_VALUE = CELLS:TEMP_VALUE", Op::Load);
+        const auto callState = node(u"CALLFORM WORK_{TEMP_VALUE}", Op::Clobber, graph.value(write).cell);
+        QVERIFY(call >= 0 && clobber >= 0 && load >= 0 && callState >= 0);
+        QCOMPARE(graph.operands(clobber)[0], call);
+        const auto loadInputs = graph.operands(load);
+        QCOMPARE(loadInputs.size(), size_t(2)); // current memory and subscript
+        QCOMPARE(loadInputs[0], callState);
+        QCOMPARE(loadInputs[1], clobber);
+    });
+    QVERIFY(visited);
+}
+
+void TestAstAnalysis::valueFlowPrunesUntakenEdges() {
+    EraParseTable table(nullptr);
+    const QString script = QStringLiteral("VALUE_EDGE.ERB");
+    QVERIFY(loadFixture(table, script, {
+        "@WORK", "#DIM DYNAMIC TAKE_BRANCH = 1", "#DIM DYNAMIC TEMP_VALUE",
+        "TEMP_VALUE = 11", "IF TAKE_BRANCH", "TEMP_VALUE = 22", "ENDIF", "PRINTV TEMP_VALUE", "RETURN",
+    }));
+    table.markLoadComplete();
+    const auto* facts = table.astAnalysisResults().find<astanalysis::ProgramFacts>();
+    QVERIFY(facts);
+    QVERIFY(findLineFact(facts->deadStores, findLine(table, script, u"TEMP_VALUE = 11"), u"TEMP_VALUE"));
+    QVERIFY(!findLineFact(facts->deadStores, findLine(table, script, u"TEMP_VALUE = 22"), u"TEMP_VALUE"));
 }
 
 void TestAstAnalysis::exclusiveForBounds() {

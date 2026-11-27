@@ -16,6 +16,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "program_analysis.h"
+#include "value_ir.h"
+
+#include <QVarLengthArray>
 
 #include <QtNumeric>
 #include <algorithm>
@@ -38,6 +41,8 @@ using Interval = indexbounds::IntInterval;
 using Range = std::optional<Interval>;
 using Op = RunnerInstruction;
 using Access = VariableNode::AccessKind;
+using ValueFlow = execution::ValueFlow;
+using ValueOp = ValueFlow::Op;
 constexpr auto minimum = std::numeric_limits<qint64>::min();
 constexpr auto maximum = std::numeric_limits<qint64>::max();
 const VariableConfig& defaultVariableSizes() {
@@ -355,7 +360,7 @@ public:
           m_function(function), m_frameSafe(frameSafe), m_scope(line(0).scopeKey), m_lines(flow.lines.size()),
           m_statements(size_t(m_lines)), m_freshFrame(function && function->normalCallFrame) {}
 
-    void run(std::span<const LoopCandidate>);
+    void run(std::span<const LoopCandidate>, const VisitValueFlow&);
 
 private:
     const LogicalLine& line(int i) const { return m_data.lines.at(m_flow.begin + i); }
@@ -374,8 +379,13 @@ private:
     const VariableDecl* boundDecl(const VariableNode&) const;
     Range evaluate(const ExpressionNode*, std::span<const Range>) const;
     Range writeValue(int, std::span<const Range>) const;
-    void solve();
-    void liveness();
+    void solve(bool recordEdges);
+    ValueFlow::Id lowerValue(const ExpressionNode*, ValueFlow::Row&) const;
+    bool lowerAssignment(int, ValueFlow::Row&) const;
+    ValueFlow::Id storeScalar(const Statement&, ValueFlow::Row&, ValueFlow::Id) const;
+    void lowerRow(int, ValueFlow::Row&) const;
+    bool canReportDeadStores() const;
+    void analyzeValueFlow(const VisitValueFlow&, bool reportDeadStores);
     void publish();
     void recordType(int, OperandType);
     void recordRange(int, Range);
@@ -403,6 +413,7 @@ private:
     std::vector<int> m_slotIds;
     std::vector<Range> m_states;
     std::vector<bool> m_seen;
+    std::vector<QList<int>> m_valueSuccessors;
     int m_width = 0;
     bool m_freshFrame = false;
     bool m_frameEscapes = false;
@@ -1109,6 +1120,20 @@ void SegmentValues::publishLoops() {
     }
 }
 
+TokenType compoundOperator(QStringView op) {
+    if (op == u"+=" || op == u"++") return TokenType::PLUS;
+    if (op == u"-=" || op == u"--") return TokenType::MINUS;
+    if (op == u"*=") return TokenType::MULTIPLY;
+    if (op == u"/=") return TokenType::DIVIDE;
+    if (op == u"%=") return TokenType::MODULO;
+    if (op == u"&=") return TokenType::BIT_AND;
+    if (op == u"|=") return TokenType::BIT_OR;
+    if (op == u"^=") return TokenType::BIT_XOR;
+    if (op == u"<<=") return TokenType::SHIFT_LEFT;
+    if (op == u">>=") return TokenType::SHIFT_RIGHT;
+    return TokenType::UNKNOWN;
+}
+
 Range SegmentValues::writeValue(int i, std::span<const Range> state) const {
     const auto& st = m_statements[size_t(i)];
     if (st.barrier || !st.exactTarget || st.slot < 0 || !st.target->isInteger()) return {};
@@ -1119,21 +1144,16 @@ Range SegmentValues::writeValue(int i, std::span<const Range> state) const {
         return binary(TokenType::PLUS, loop.body, Interval{loop.step, loop.step});
     }
     if (st.overwrite) return evaluate(st.source, state);
-    TokenType op;
-    const auto& assign = current.assignOperator;
-    if (assign == u"+=" || assign == u"++") op = TokenType::PLUS;
-    else if (assign == u"-=" || assign == u"--") op = TokenType::MINUS;
-    else if (assign == u"*=") op = TokenType::MULTIPLY;
-    else if (assign == u"/=") op = TokenType::DIVIDE;
-    else if (assign == u"%=") op = TokenType::MODULO;
-    else return {};
+    const auto op = compoundOperator(current.assignOperator);
+    if (op == TokenType::UNKNOWN) return {};
     const auto operand = st.source ? evaluate(st.source, state) : Range{Interval{1, 1}};
     return binary(op, state[size_t(st.slot)], operand);
 }
 
-void SegmentValues::solve() {
+void SegmentValues::solve(bool recordEdges) {
     m_states.assign(size_t(m_lines * m_width), {});
     m_seen.assign(size_t(m_lines), false);
+    if (recordEdges) m_valueSuccessors.assign(size_t(m_lines), {});
     if (!m_flow.lines.first().reachable) return;
     std::vector<bool> queued(size_t(m_lines), false);
     QList<int> work{0};
@@ -1180,6 +1200,12 @@ void SegmentValues::solve() {
                     after[size_t(loop->slot)] = writeValue(i, before);
                 }
             }
+            // Keep every edge selected by the interval solver. Later widening
+            // may add edges, but cannot take back an earlier possibility.
+            if (recordEdges) {
+                auto& successors = m_valueSuccessors[size_t(i)];
+                if (!successors.contains(next)) successors.append(next);
+            }
             auto incoming = row(next);
             bool changed = !m_seen[size_t(next)];
             if (changed) {
@@ -1205,51 +1231,216 @@ void SegmentValues::solve() {
     }
 }
 
-void SegmentValues::liveness() {
-    quint64 candidates = 0;
-    for (const auto& info : m_variables) {
-        if (info.frameLocal && info.slot >= 0) candidates |= quint64(1) << info.slot;
+bool keyedStorage(const VariableNode& node) {
+    switch (node.accessKind) {
+    case Access::GlobalInt1: case Access::GlobalInt2: case Access::GlobalInt3:
+    case Access::GlobalStr1: case Access::GlobalStr2: case Access::GlobalStr3:
+        return !node.accessKey.isNull();
+    default:
+        return false;
     }
-    if (!candidates) return;
-    std::vector<quint64> live(size_t(m_lines), 0);
-    std::vector<std::vector<int>> predecessors(static_cast<size_t>(m_lines));
-    QList<int> work;
-    std::vector<bool> queued(size_t(m_lines), false);
-    for (int i = 0; i < m_lines; ++i) {
-        if (!m_seen[size_t(i)]) continue;
-        queued[size_t(i)] = true;
-        work.append(i);
-        for (const int next : m_flow.lines.at(i).next)
-            predecessors[size_t(next)].push_back(i);
+}
+
+ValueFlow::Id SegmentValues::lowerValue(const ExpressionNode* node, ValueFlow::Row& row) const {
+    constexpr auto invalid = ValueFlow::invalid;
+    if (!node || node->markupTemplate) return invalid;
+    const auto type = node->valueType();
+    switch (node->kind()) {
+    case NodeKind::Literal: {
+        const auto& literal = static_cast<const LiteralNode&>(*node);
+        if (literal.isInteger()) return row.literal(type, QVariant::fromValue(literal.intValue()));
+        if (literal.isString()) return row.literal(type, QVariant(literal.strValue()));
+        if (literal.isFloat()) return row.literal(type, QVariant(literal.floatValue()));
+        return invalid;
     }
-    const auto liveOut = [&](int i) {
-        quint64 result = 0;
-        for (const int next : m_flow.lines.at(i).next) result |= live[size_t(next)];
-        return result;
-    };
-    while (!work.isEmpty()) {
-        const int i = work.takeLast();
-        queued[size_t(i)] = false;
-        const auto& st = m_statements[size_t(i)];
-        quint64 before = liveOut(i);
-        if (st.frameBarrier) before = candidates;
-        else if (st.overwrite && st.slot >= 0) before &= ~(quint64(1) << st.slot);
-        before |= st.reads & candidates;
-        if (live[size_t(i)] == before) continue;
-        live[size_t(i)] = before;
-        for (const int pred : predecessors[size_t(i)]) {
-            if (queued[size_t(pred)]) continue;
-            queued[size_t(pred)] = true;
-            work.append(pred);
+    case NodeKind::Variable: {
+        const auto& v = static_cast<const VariableNode&>(*node);
+        const int slot = findSlot(v);
+        if (slot >= 0) return row.current(slot);
+        if (!keyedStorage(v)) return invalid;
+        QVarLengthArray<ValueFlow::Id, 5> inputs{row.current(m_width)};
+        for (const auto& index : v.indices()) {
+            const auto value = lowerValue(index.data(), row);
+            if (value == invalid) return invalid;
+            inputs.append(value);
         }
+        // A dynamic subscript into partially promoted storage may select its
+        // promoted cell. Let the opaque path retain that dependency.
+        if (findSlot(v, false) >= 0) return invalid;
+        return row.load(type, v.accessKey, {inputs.data(), size_t(inputs.size())});
+    }
+    case NodeKind::UnaryOp: {
+        const auto& unary = static_cast<const UnaryOpNode&>(*node);
+        const auto token = unary.op().type();
+        if (token == TokenType::INCREMENT || token == TokenType::DECREMENT) return invalid;
+        const auto operand = lowerValue(unary.operand().data(), row);
+        if (operand == invalid) return invalid;
+        return row.operation(ValueOp::Unary, type, {operand}, token);
+    }
+    case NodeKind::BinaryOp: {
+        const auto& binary = static_cast<const BinaryOpNode&>(*node);
+        const auto left = lowerValue(binary.left().data(), row);
+        const auto right = lowerValue(binary.right().data(), row);
+        if (left == invalid || right == invalid) return invalid;
+        return row.operation(ValueOp::Binary, type, {left, right}, binary.op().type());
+    }
+    case NodeKind::If: {
+        const auto& branch = static_cast<const IfNode&>(*node);
+        const auto condition = lowerValue(branch.condition().data(), row);
+        const auto whenTrue = lowerValue(branch.thenExpr().data(), row);
+        const auto whenFalse = lowerValue(branch.elseExpr().data(), row);
+        if (condition == invalid || whenTrue == invalid || whenFalse == invalid) return invalid;
+        return row.operation(ValueOp::Select, type, {condition, whenTrue, whenFalse});
+    }
+    case NodeKind::Function: case NodeKind::StrForm:
+        return invalid;
+    }
+    return invalid;
+}
+
+bool SegmentValues::lowerAssignment(int i, ValueFlow::Row& row) const {
+    constexpr auto invalid = ValueFlow::invalid;
+    const auto& st = m_statements[size_t(i)];
+    const auto& current = line(i);
+    const auto& assign = current.assignOperator;
+    if (assign.isEmpty() || !st.target || current.assignmentAsts.size() > 1) return false;
+    const auto type = st.target->valueType();
+    if ((!st.exactTarget && (st.slot >= 0 || !keyedStorage(*st.target)))
+        || (st.source && st.source->valueType() != type)) return false;
+    const bool overwrite = assign == u"=" || assign == u"'=";
+    const bool increment = assign == u"++" || assign == u"--";
+    const auto token = compoundOperator(assign);
+    if (!overwrite && (!st.exactTarget || type != OperandType::Int || token == TokenType::UNKNOWN))
+        return false;
+    auto value = increment ? row.literal(OperandType::Int, QVariant::fromValue(qint64(1)))
+                           : lowerValue(st.source, row);
+    if (value == invalid) return false;
+    if (!overwrite) value = row.operation(ValueOp::Binary, type, {row.current(st.slot), value}, token);
+    if (st.exactTarget) {
+        storeScalar(st, row, value);
+    } else {
+        QVarLengthArray<ValueFlow::Id, 5> inputs{row.current(m_width), value};
+        for (const auto& index : st.target->indices()) {
+            const auto subscript = lowerValue(index.data(), row);
+            if (subscript == invalid) return false;
+            inputs.append(subscript);
+        }
+        row.observe(row.storeMemory(m_width, st.target->accessKey, {inputs.data(), size_t(inputs.size())}));
+    }
+    return true;
+}
+
+ValueFlow::Id SegmentValues::storeScalar(const Statement& st, ValueFlow::Row& row, ValueFlow::Id value) const {
+    // Evaluating a discarded RHS can still raise a runtime error.
+    row.observe(value);
+    const auto store = row.define(ValueOp::Store, st.slot, value);
+    if (!m_variables[size_t(st.targetId)].frameLocal) {
+        // An externally visible scalar write participates in the same state
+        // chain as memory writes and unknown observers.
+        const ValueFlow::Id inputs[]{row.current(m_width), store};
+        const auto& facts = m_variables[size_t(st.targetId)].facts;
+        const auto key = eravar::VariableKey{eravar::internName(facts.scope), eravar::internName(facts.name)};
+        row.observe(row.storeMemory(m_width, key, inputs));
+    }
+    return store;
+}
+
+void SegmentValues::lowerRow(int i, ValueFlow::Row& row) const {
+    const auto& st = m_statements[size_t(i)];
+    if (!st.active) return;
+    const auto& current = line(i);
+    const auto op = current.runnerInstruction;
+    switch (op) {
+    case Op::Else: case Op::EndIf: case Op::CaseElse: case Op::EndSelect:
+    case Op::Catch: case Op::EndCatch: case Op::WEND:
+        return;
+    default:
+        break;
+    }
+    bool definedCounter = false;
+    if (!st.barrier) {
+        if (!current.assignOperator.isEmpty() && row.attempt([&] { return lowerAssignment(i, row); })) return;
+        if (op == Op::FOR && st.exactTarget && st.source && st.source->isInteger()) {
+            ValueFlow::Id start = ValueFlow::invalid;
+            if (row.attempt([&] { return (start = lowerValue(st.source, row)) != ValueFlow::invalid; })) {
+                definedCounter = true;
+                const auto counter = storeScalar(st, row, start);
+                // End and step read the state *after* the counter is assigned.
+                // The loop frame's captured bounds travel in the shared state.
+                if (row.attempt([&] {
+                    const auto& params = current.argument.params;
+                    const auto end = lowerValue(arg(params, 2), row);
+                    const auto step = params.size() == 3 ? row.literal(OperandType::Int, QVariant::fromValue(qint64(1)))
+                                                         : lowerValue(arg(params, 3), row);
+                    if (end == ValueFlow::invalid || step == ValueFlow::invalid) return false;
+                    const ValueFlow::Id inputs[]{row.current(m_width), counter, end, step};
+                    row.observe(row.define(ValueOp::Clobber, m_width, row.opaque(inputs)));
+                    return true;
+                })) return;
+            }
+        }
+        if ((op == Op::If || op == Op::ElseIf || op == Op::SIF || op == Op::WHILE)
+            && row.attempt([&] {
+                const auto predicate = lowerValue(line(i).condition.data(), row);
+                if (predicate == ValueFlow::invalid) return false;
+                row.observe(predicate);
+                return true;
+            })) return;
+    }
+    // Calls, implicit writes and expressions with unknown evaluation order
+    // consume prior state and produce a new version. Potentially affected
+    // scalar cells get separate clobber definitions.
+    QVarLengthArray<ValueFlow::Id, 8> inputs{row.current(m_width)};
+    quint64 reads = st.reads;
+    if ((!st.overwrite || definedCounter) && st.slot >= 0) reads |= quint64(1) << st.slot;
+    for (int slot = 0; slot < m_width; ++slot) {
+        const bool local = m_variables[size_t(m_slotIds[size_t(slot)])].frameLocal;
+        if ((reads & (quint64(1) << slot)) || (st.barrier && (st.frameBarrier || !local)))
+            inputs.append(row.current(slot));
+    }
+    const auto effect = row.opaque({inputs.data(), size_t(inputs.size())});
+    row.observe(row.define(ValueOp::Clobber, m_width, effect));
+    for (int slot = 0; slot < m_width; ++slot) {
+        const bool local = m_variables[size_t(m_slotIds[size_t(slot)])].frameLocal;
+        if ((slot == st.slot && !definedCounter) || (st.barrier && (st.frameBarrier || !local)))
+            row.define(ValueOp::Clobber, slot, effect);
+    }
+}
+
+bool SegmentValues::canReportDeadStores() const {
+    return !m_frameEscapes && std::any_of(m_slotIds.begin(), m_slotIds.end(), [&](int id) {
+        return m_variables[size_t(id)].frameLocal;
+    });
+}
+
+void SegmentValues::analyzeValueFlow(const VisitValueFlow& visitValues, bool reportDeadStores) {
+    std::vector<ValueFlow::Cell> cells;
+    cells.reserve(size_t(m_width) + 1);
+    for (const int id : m_slotIds) {
+        const auto& info = m_variables[size_t(id)];
+        const auto& facts = info.facts;
+        cells.push_back({facts.declaredType, {eravar::internName(facts.scope), eravar::internName(facts.name)},
+                         info.frameLocal ? facts.defaultValue : QVariant{}});
+    }
+    // The last cell is the shared state for all unpromoted storage and effects.
+    cells.push_back({OperandType::Void, {}, {}});
+    const auto graph = ValueFlow::lower(m_valueSuccessors, cells,
+                                        [this](int i, ValueFlow::Row& row) { lowerRow(i, row); });
+    if (visitValues) visitValues(id(0), graph);
+    if (!reportDeadStores) return;
+    const auto used = graph.usedValues();
+    std::vector<bool> dead(size_t(m_lines), false);
+    for (ValueFlow::Id value = 0; value < graph.size(); ++value) {
+        const auto& def = graph.value(value);
+        if (def.op != ValueOp::Store && def.op != ValueOp::Clobber) continue;
+        const auto& st = m_statements[size_t(def.row)];
+        if (def.cell != st.slot || !st.overwrite || st.barrier || line(def.row).runnerInstruction == Op::FOR)
+            continue;
+        if (m_variables[size_t(st.targetId)].frameLocal && !used.at(value)) dead[size_t(def.row)] = true;
     }
     for (int i = 0; i < m_lines; ++i) {
-        const auto& st = m_statements[size_t(i)];
-        if (!m_seen[size_t(i)] || st.barrier || !st.overwrite || st.slot < 0
-            || line(i).runnerInstruction == Op::FOR) continue;
-        const quint64 bit = quint64(1) << st.slot;
-        if ((candidates & bit) && !(liveOut(i) & bit))
-            m_output.deadStores.append({id(i), m_variables[size_t(st.targetId)].facts.name});
+        if (dead[size_t(i)])
+            m_output.deadStores.append({id(i), m_variables[size_t(m_statements[size_t(i)].targetId)].facts.name});
     }
 }
 
@@ -1315,7 +1506,7 @@ void SegmentValues::publish() {
     }
 }
 
-void SegmentValues::run(std::span<const LoopCandidate> candidates) {
+void SegmentValues::run(std::span<const LoopCandidate> candidates, const VisitValueFlow& visitValues) {
     if (!m_scope.isEmpty()) {
         for (const auto& decl : m_input.variables.localsOfRef(m_scope))
             addVariable(decl.name.toUpper(), &decl, decl.type);
@@ -1420,7 +1611,9 @@ void SegmentValues::run(std::span<const LoopCandidate> candidates) {
     }
     collectLoops(candidates);
     if (!m_flow.uncertain) {
-        solve();
+        const bool reportDeadStores = canReportDeadStores();
+        const bool needValueFlow = visitValues || reportDeadStores;
+        solve(needValueFlow);
         // The first solution treats each NEXT's counter as unknown. Its FOR
         // entry states still bound every start/end that we can prove without
         // assuming the loop invariant. The second solution applies that proof.
@@ -1440,8 +1633,8 @@ void SegmentValues::run(std::span<const LoopCandidate> candidates) {
             if (loop.step == -1 && start->max > end->min)
                 loop.body = Interval{end->min + 1, start->max};
         }
-        if (refined) solve();
-        if (!m_frameEscapes) liveness();
+        if (refined) solve(needValueFlow);
+        if (needValueFlow) analyzeValueFlow(visitValues, reportDeadStores);
     }
     publishLoops();
     publish();
@@ -1454,9 +1647,10 @@ void SegmentValues::run(std::span<const LoopCandidate> candidates) {
 
 void analyzeVariables(const Input& input, const QString& script, const ScriptData& data,
                       SegmentFlow& flow, std::span<const LoopCandidate> candidates, FunctionFacts* function,
-                      QHash<const UserFunctionDecl*, bool>& frameSafe, ProgramFacts& output) {
+                      QHash<const UserFunctionDecl*, bool>& frameSafe, ProgramFacts& output,
+                      const VisitValueFlow& visitValues) {
     if (!flow.lines.isEmpty())
-        SegmentValues(input, script, data, flow, function, frameSafe, output).run(candidates);
+        SegmentValues(input, script, data, flow, function, frameSafe, output).run(candidates, visitValues);
 }
 
 } // namespace astanalysis::detail

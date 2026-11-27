@@ -255,6 +255,8 @@ void Pipeline::runLoad(EraParseTable& table) const {
     auto locals = table.m_globalLocalizationEnabled && table.m_variableStorage
         ? localizeGlobals(input, table.m_scripts) : QList<VariableDecl>{};
     table.m_hasLocalizedGlobals = !locals.isEmpty();
+    // Bind executable host operands to the final, possibly localized AST.
+    for (auto& script : table.m_scripts) script.ssaIr->lowerExecutableValues(script);
     if (locals.isEmpty()) {
         analyzeProgram(input, candidates, results);
     } else {

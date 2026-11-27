@@ -90,11 +90,13 @@ note right of Analysis
   Fold validated scalar expressions and simplify constant conditions.
   Record lexically paired loops as candidates at their original line IDs.
 end note
-Analysis -> IR : lower optimized AST (no dependence facts)
+Analysis -> IR : lower optimized terminators
+Analysis -> Analysis : optional global localization
+Analysis -> IR : lower executable values from the final AST
 Analysis -> Analysis : analyzeProgram(SSA IR, AST operands, candidates)
 note right of Analysis
   Build each SSA segment CFG from the sparse terminators. Use it for loop
-  analysis and HTML tracing. Lower SSA values over feasible edges when needed
+  analysis and HTML tracing. Resolve SSA state on demand over feasible edges
   for dead-store analysis. Publish owned ProgramFacts.
   See [[10-static-checks.puml]].
 end note

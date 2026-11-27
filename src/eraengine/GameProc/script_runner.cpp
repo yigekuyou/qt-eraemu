@@ -899,7 +899,14 @@ bool ScriptRunner::evalInt(const QSharedPointer<ExpressionNode>& ast, const QStr
     return true;
 }
 
-bool ScriptRunner::evalCondition(const LogicalLine& line, bool& out) {
+bool ScriptRunner::evalCondition(const ScriptData& script, int pc, bool& out) {
+    const auto& ir = script.ir();
+    const auto& exit = ir.exit(pc);
+    if (exit.test != execution::Test::Evaluate) {
+        out = exit.test == execution::Test::Always;
+        return true;
+    }
+    const auto& line = script.lines.at(pc);
     if (!line.condition) {
         m_state->setErrorState();
         reportError(QStringLiteral("条件表达式缺少装载期 AST：%1").arg(line.raw.trimmed()));
@@ -912,7 +919,9 @@ bool ScriptRunner::evalCondition(const LogicalLine& line, bool& out) {
     const eravar::ScopeId scope = line.conditionNeedsScope
         ? m_currentScopeId : eravar::kGlobalScope;
     auto& evaluator = getEvaluator();
-    const QVariant value = line.conditionValidated && m_table->isBoundOrLater()
+    const QVariant value = exit.expression >= 0
+        ? ir.evaluate(exit.expression, *line.condition, evaluator, m_storage, baseData(), scope)
+        : line.conditionValidated && m_table->isBoundOrLater()
         ? evaluator.evaluateValidated(*line.condition, m_storage, baseData(), scope)
         : evaluator.evaluate(*line.condition, m_storage, baseData(), scope);
     if (!value.isValid()) {
@@ -995,13 +1004,13 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         const auto& ir = sd->ir();
         const auto& exit = ir.exit(pc);
         bool condition = false;
-        if (evalCondition(line, condition, exit.test) && condition) {
+        if (evalCondition(*sd, pc, condition) && condition) {
             advance();
             return ExecState::Continue;
         }
         for (const auto& arm : ir.arms(exit)) {
             bool matched = false;
-            if (evalCondition(sd->lines.at(arm.source), matched) && matched) {
+            if (evalCondition(*sd, arm.source, matched) && matched) {
                 gotoLine(arm.target);
                 return ExecState::Continue;
             }
@@ -1022,14 +1031,16 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             : (!line.arguments.isEmpty() ? line.arguments.first().ast.data() : nullptr);
         if (!ast) throw std::runtime_error("SELECTCASE operand has no load-time AST");
         const bool bound = m_table->isBoundOrLater();
-        const QVariant value = line.conditionValidated && bound
-            ? evaluator.evaluateValidated(*ast, m_storage, baseData(), m_currentScopeId)
-            : evaluator.evaluate(*ast, m_storage, baseData(), m_currentScopeId);
+        const auto& ir = sd->ir();
+        const auto& exit = ir.exit(pc);
+        const QVariant value = exit.expression >= 0
+            ? ir.evaluate(exit.expression, *ast, evaluator, m_storage, baseData(), m_currentScopeId)
+            : line.conditionValidated && bound
+                ? evaluator.evaluateValidated(*ast, m_storage, baseData(), m_currentScopeId)
+                : evaluator.evaluate(*ast, m_storage, baseData(), m_currentScopeId);
         const bool stringValue = isStringValue(value);
         const QString text = stringValue ? stringText(value) : QString();
         const qint64 number = stringValue ? 0 : value.toLongLong();
-        const auto& ir = sd->ir();
-        const auto& exit = ir.exit(pc);
         if (bound) {
             if (stringValue) {
                 if (const auto* lookup = ir.stringCases(exit)) {
@@ -1131,7 +1142,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     case RunnerInstruction::SIF: {
         const auto& exit = sd->ir().exit(pc);
         bool cond = false;
-        evalCondition(line, cond, exit.test);
+        evalCondition(*sd, pc, cond);
         if (cond) advance();
         else gotoLine(exit.target);
         return ExecState::Continue;
@@ -1181,7 +1192,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
                 ? topLoop(LoopFrame::Kind::Do) : nullptr) {
             const int startLine = loop->startLine;
             bool condition = false;
-            if (!evalCondition(line, condition)) return ExecState::Error;
+            if (!evalCondition(*sd, pc, condition)) return ExecState::Error;
             if (condition) {
                 auto* frame = topLoop(LoopFrame::Kind::Do);
                 if (!frame || !enterLoopBody(*frame)) return ExecState::Error;
@@ -1215,7 +1226,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             // 由 WEND 回跳而来：重新判断，不重复压栈
             const int endLine = existing->endLine;
             bool cond = false;
-            if (!evalCondition(line, cond, exit.test)) return ExecState::Error;
+            if (!evalCondition(*sd, pc, cond)) return ExecState::Error;
             if (cond) {
                 auto* frame = topLoop(LoopFrame::Kind::While);
                 if (!frame || !enterLoopBody(*frame)) return ExecState::Error;
@@ -1227,7 +1238,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
             return ExecState::Continue;
         }
         bool cond = false;
-        if (!evalCondition(line, cond, exit.test)) return ExecState::Error;
+        if (!evalCondition(*sd, pc, cond)) return ExecState::Error;
         if (cond) {
             LoopFrame f;
             f.kind = LoopFrame::Kind::While;
@@ -2404,7 +2415,8 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         // C# throws CodeEE for VARSIZE without a variable token and for an
         // out-of-range FORCEKANA mode. Stop the script on either error.
         const quint64 errorEpochBefore = m_errorEpoch;
-        const bool accepted = m_engine->executeInstruction(line, m_currentScopeId);
+        const auto* ir = line.assignOperator == u"=" ? &sd->ir() : nullptr;
+        const bool accepted = m_engine->executeInstruction(line, m_currentScopeId, ir, pc);
         if (!accepted && line.functionName == QLatin1String("ENCODETOUNI"))
             return ExecState::Error; // executeInstruction already emitted the diagnostic.
         if (!accepted && (line.functionName == QLatin1String("VARSIZE")

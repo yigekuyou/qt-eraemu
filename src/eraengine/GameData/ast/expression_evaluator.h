@@ -35,6 +35,7 @@
 #include "text_encoding.h"
 
 struct UserFunctionDecl;
+namespace execution { class SsaIr; }
 class VariableStorage; // Forward declaration
 class FileSystem;
 class ConstantTable;  // Forward declaration（CSV 常量名表）
@@ -310,6 +311,8 @@ signals:
 public slots:
     
 private:
+    friend class execution::SsaIr;
+    static std::optional<qint64> shortCircuitInt(TokenType op, qint64 left);
     // 变量下标求值：字符串下标经 ConstantTable 映射为整数（如 CFLAG:ARG:現在位置）
     qint64 resolveIndex(const VariableNode& node, int index,
                         VariableStorage* storage, GameBaseData* gameBaseData,

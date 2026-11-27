@@ -17,6 +17,8 @@
  */
 #include "ssa_ir.h"
 
+#include "ast/expression_evaluator.h"
+
 #include "jump_markings.h"
 #include "position_state.h"
 #include "script_data.h"
@@ -179,6 +181,129 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize) {
     }
     return ir;
 }
+namespace {
+
+// Host expressions keep their existing evaluation and side effects. Lower
+// only operations whose typed semantics are shared with the AST evaluator.
+bool executableBinary(const ExpressionNode& node) {
+    if (node.markupTemplate || !node.isInteger() || node.kind() != NodeKind::BinaryOp) return false;
+    const auto& binary = static_cast<const BinaryOpNode&>(node);
+    return binary.left()->isInteger() && binary.right()->isInteger();
+}
+
+bool executableSelect(const ExpressionNode& node) {
+    if (node.markupTemplate || !node.isInteger() || node.kind() != NodeKind::If) return false;
+    const auto& branch = static_cast<const IfNode&>(node);
+    return branch.condition()->isInteger() && branch.thenExpr()->isInteger() && branch.elseExpr()->isInteger();
+}
+
+const ExpressionNode* executableRoot(const LogicalLine& line) {
+    switch (line.runnerInstruction) {
+    case Op::If: case Op::ElseIf: case Op::SelectCase: case Op::SIF:
+    case Op::WHILE: case Op::LOOP:
+        return line.conditionValidated ? line.condition.data() : nullptr;
+    default:
+        break;
+    }
+    if (line.assignOperator != u"=" || line.arguments.size() != 2 || line.assignmentAsts.size() > 1)
+        return nullptr;
+    const auto& lhs = line.arguments.at(0).ast;
+    if (!lhs || !lhs->isInteger()) return nullptr;
+    return line.assignmentAsts.isEmpty() ? line.arguments.at(1).ast.data() : line.assignmentAsts.first().data();
+}
+
+} // namespace
+
+void SsaIr::lowerExecutableValues(const ScriptData& script) {
+    Q_ASSERT(m_expressions.size() == 0);
+    const int end = int(script.lines.size());
+    for (int pc = 0; pc < end; ++pc) {
+        const auto& line = script.lines.at(pc);
+        if (!line.isInstruction() || line.isError || !line.argument.typeOk || line.skipDebugExecution) continue;
+        const auto* root = executableRoot(line);
+        if (!root || (!executableBinary(*root) && !executableSelect(*root))) continue;
+        if (m_exitByLine.isEmpty()) m_exitByLine.fill(-1, end);
+        int& index = m_exitByLine[pc];
+        if (index < 0) {
+            index = int(m_exits.size());
+            m_exits.append(Exit{});
+        }
+        m_exits[index].expression = lowerExpression(pc, *root);
+    }
+}
+
+SsaIr::Values::Id SsaIr::lowerExpression(int pc, const ExpressionNode& node) {
+    using Op = Values::Op;
+    if (const auto* constant = literal(&node); constant && constant->isInteger())
+        return m_expressions.addLiteral(pc, OperandType::Int, QVariant::fromValue(constant->intValue()));
+    if (executableBinary(node)) {
+        const auto& binary = static_cast<const BinaryOpNode&>(node);
+        const Values::Id inputs[]{lowerExpression(pc, *binary.left()), lowerExpression(pc, *binary.right())};
+        return m_expressions.add({Op::Binary, OperandType::Int, binary.op().type(), pc}, inputs);
+    }
+    if (executableSelect(node)) {
+        const auto& branch = static_cast<const IfNode&>(node);
+        const Values::Id inputs[]{lowerExpression(pc, *branch.condition()), lowerExpression(pc, *branch.thenExpr()),
+                                  lowerExpression(pc, *branch.elseExpr())};
+        return m_expressions.add({Op::Select, OperandType::Int, TokenType::UNKNOWN, pc}, inputs);
+    }
+    Values::Value value{Op::HostExpression, node.valueType(), TokenType::UNKNOWN, pc};
+    value.literal = int(m_hostExpressions.size());
+    m_hostExpressions.append(&node);
+    return m_expressions.add(value);
+}
+
+QVariant SsaIr::evaluate(Values::Id id, const ExpressionNode& source, ExpressionEvaluator& evaluator,
+                         VariableStorage* storage, GameBaseData* base, eravar::ScopeId scope) const {
+    if (!storage) return {};
+    try {
+        return evaluateValue(id, evaluator, storage, base, scope);
+    } catch (const std::exception& error) {
+        emit evaluator.evaluationError(source.toString(), QString::fromUtf8(error.what()));
+        return {};
+    }
+}
+
+QVariant SsaIr::evaluateValue(Values::Id id, ExpressionEvaluator& evaluator, VariableStorage* storage,
+                              GameBaseData* base, eravar::ScopeId scope) const {
+    using Op = Values::Op;
+    const auto& node = m_expressions.value(id);
+    const auto operands = m_expressions.operands(id);
+    const auto read = [&](int index) { return evaluateValue(operands[index], evaluator, storage, base, scope); };
+    switch (node.op) {
+    case Op::Literal:
+        return m_expressions.literal(id);
+    case Op::HostExpression:
+        return evaluator.evaluateNode(*m_hostExpressions.at(node.literal), storage, base, scope);
+    case Op::Select: {
+        const auto condition = read(0);
+        if (!condition.isValid()) throw std::runtime_error("Invalid ternary condition");
+        return read(condition.toLongLong() != 0 ? 1 : 2);
+    }
+    case Op::Binary: {
+        // ERB evaluates the divisor first, including its zero check.
+        const bool rightFirst = node.token == TokenType::DIVIDE || node.token == TokenType::MODULO;
+        QVariant right;
+        if (rightFirst) {
+            right = read(1);
+            if (!right.isValid()) return {};
+            // A host expression can return a Double through a REF or parameter.
+            if (right.typeId() == QMetaType::Double ? right.toDouble() == 0.0 : right.toLongLong() == 0)
+                throw std::runtime_error("Division or remainder by zero");
+        }
+        const auto left = read(0);
+        if (!left.isValid()) return {};
+        if (const auto result = ExpressionEvaluator::shortCircuitInt(node.token, left.toLongLong()))
+            return QVariant::fromValue(*result);
+        if (!rightFirst) right = read(1);
+        if (!right.isValid()) return {};
+        return ExpressionEvaluator::evaluateIntBinary(node.token, left.toLongLong(), right.toLongLong());
+    }
+    default:
+        Q_UNREACHABLE();
+    }
+}
+
 void SsaIr::setLoopPolicy(int pc, LoopPolicy policy) {
     auto& exit = m_exits[m_exitByLine.at(pc)];
     Q_ASSERT(exit.detail < 0);

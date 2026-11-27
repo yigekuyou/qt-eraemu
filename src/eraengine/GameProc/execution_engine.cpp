@@ -19,6 +19,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "execution_engine.h"
+#include "ssa_ir.h"
 #include <QRegularExpression>
 #include <QScopedValueRollback>
 #include <QScopeGuard>
@@ -691,7 +692,8 @@ QVariant ExecutionEngine::runDiagnostic(const std::function<QVariant()>& probe) 
     return probe();
 }
 
-bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeId scope) {
+bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeId scope,
+                                         const execution::SsaIr* ir, int pc) {
     if (line.skipDebugExecution) return true;
     QScopedValueRollback<const LogicalLine*> context(m_activeInstruction, &line);
     QScopedValueRollback<eravar::ScopeId> scopeContext(m_activeScope, scope);
@@ -713,7 +715,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
     }
 
     // 只处理「非控制流」指令：控制流（IF/SIF/REPEAT/LOOP/WHILE/WEND/FOR/NEXT/
-    // GOTO/CALL/RETURN/BEGIN/INPUT/…）已由 ScriptRunner 依据拍平 AST + 标记区执行。
+    // GOTO/CALL/RETURN/BEGIN/INPUT/…）由 ScriptRunner 根据 SSA IR 执行。
     if (name == QLatin1String("REF") || name == QLatin1String("REFBYNAME")) {
         QList<const Operand*> operands;
         for (const Operand& operand : args) {
@@ -1688,7 +1690,7 @@ bool ExecutionEngine::executeInstruction(const LogicalLine& line, eravar::ScopeI
                                               line.scopeKey);
             }
             return handleAssignment(args[0].ast.data(), args[1].raw, args[1].ast,
-                                    line.assignmentAsts, line.scopeKey);
+                                    line.assignmentAsts, line.scopeKey, ir, ir ? ir->expression(pc) : -1);
         }
         return true;
     }
@@ -2256,13 +2258,15 @@ bool ExecutionEngine::writeStringValue(const LhsRef& ref, const QString& value,
 
 bool ExecutionEngine::handleAssignment(const ExpressionNode* lhs, const QString& rhs, const QSharedPointer<ExpressionNode>& ast,
                                        const QList<QSharedPointer<ExpressionNode>>& nodes,
-                                       const QString& scopeKey) {
+                                       const QString& scopeKey, const execution::SsaIr* ir, int expression) {
     Q_UNUSED(rhs);
     ExpressionEvaluator& evaluator = getEvaluator();
     const auto expressions = nodes.isEmpty() ? QList<QSharedPointer<ExpressionNode>>{ast} : nodes;
     QList<QVariant> values;
     for (const auto& node : expressions) {
-        const QVariant value = node ? evaluator.evaluate(*node, m_storage, m_gameBaseData, m_activeScope) : QVariant();
+        const QVariant value = expression >= 0
+            ? ir->evaluate(expression, *node, evaluator, m_storage, m_gameBaseData, m_activeScope)
+            : node ? evaluator.evaluate(*node, m_storage, m_gameBaseData, m_activeScope) : QVariant();
         if (!value.isValid() || isStringValue(value)) return false;
         values.append(value);
     }

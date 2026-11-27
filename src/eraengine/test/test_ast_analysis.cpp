@@ -119,6 +119,7 @@ private slots:
     void privateDefaultsAndDeadStores();
     void ssaDefinitions();
     void ssaPrunesUntakenEdges();
+    void ssaPrunesTrivialPhisAndUnusedCells();
     void exclusiveForBounds();
     void scopedEffectsAndLoopFacts();
     void loopDependence_data();
@@ -650,6 +651,46 @@ void TestAstAnalysis::ssaPrunesUntakenEdges() {
         QVERIFY(!segment.predecessors(join).contains(branch));
     });
     QVERIFY(visited);
+}
+
+void TestAstAnalysis::ssaPrunesTrivialPhisAndUnusedCells() {
+    using Graph = execution::SsaIr::Segment;
+    using Op = Graph::Op;
+    Graph graph;
+    const QList<int> successors[]{{1}, {2, 3}, {4}, {4}, {5}, {6, 8}, {7}, {5}, {}};
+    graph.lines.resize(std::size(successors));
+    QList<Graph::Cell> cells(64, Graph::Cell{OperandType::Int, {}, {}});
+    graph.lowerValues(successors, {cells.constData(), size_t(cells.size())}, [](int pc, Graph::Row& row) {
+        if (pc == 1 || pc == 2 || pc == 3 || pc == 4) {
+            const auto literal = row.literal(OperandType::Int, QVariant(pc));
+            row.define(Op::Store, pc == 1 ? 4 : 12, literal);
+        }
+        if (pc == 4) {
+            row.observe(row.current(4));         // The diamond carries an unchanged definition.
+            row.attempt([&] {                    // Rolled-back reads don't allocate a slot.
+                row.operation(Op::Unary, OperandType::Int, {row.current(42)}, TokenType::MINUS);
+                return false;
+            });
+        }
+        if (pc == 8) {
+            row.observe(row.current(4));         // So does the loop with no write to this slot.
+            row.observe(row.current(12));        // Both branch definitions were overwritten.
+            row.observe(row.current(28));        // A read-only slot needs just one Entry.
+        }
+    });
+    QCOMPARE(graph.cellCount(), 3);
+    qsizetype entries = 0;
+    for (Graph::Id id = 0; id < graph.size(); ++id) {
+        QVERIFY(graph.value(id).op != Op::Phi);
+        if (graph.value(id).op == Op::Entry) ++entries;
+    }
+    QCOMPARE(entries, 1);
+    const auto& reads = graph.observations();
+    QCOMPARE(reads.size(), 4);
+    QCOMPARE(reads.at(0).input, reads.at(1).input);
+    QCOMPARE(graph.value(reads.at(0).input).row, 1);
+    QCOMPARE(graph.value(reads.at(2).input).row, 4);
+    QCOMPARE(graph.value(reads.at(3).input).op, Op::Entry);
 }
 
 void TestAstAnalysis::exclusiveForBounds() {

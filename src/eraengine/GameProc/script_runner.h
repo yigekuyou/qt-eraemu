@@ -227,12 +227,7 @@ private:
 
     // 表达式求值（优先缓存 AST）
     bool evalInt(const QSharedPointer<ExpressionNode>& ast, const QString& raw, qint64& out);
-    bool evalCondition(const LogicalLine& line, bool& out);
-    bool evalCondition(const LogicalLine& line, bool& out, execution::Test test) {
-        if (test == execution::Test::Evaluate) return evalCondition(line, out);
-        out = test == execution::Test::Always;
-        return true;
-    }
+    bool evalCondition(const ScriptData&, int pc, bool& out);
 
     // 调用族（CALL / TRYCALL / CALLFORM / TRYCALLFORM / TRYCCALLFORM / JUMP 系）
     // 统一实现。

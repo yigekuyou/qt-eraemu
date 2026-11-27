@@ -3513,6 +3513,51 @@ static void testIntegerSelectAfterReload() {
     expect(7, 21);
 }
 
+static void testExecutableSsaAfterReload() {
+    Harness h;
+    const QString script = QStringLiteral("ssa-expression.ERB");
+    const auto load = [&](const QString& assignment) {
+        const QStringList source{
+            "@MAIN", "LOCAL:0 = RESULT", "LOCAL:1 = 0", assignment,
+            "IF LOCAL:0 < 0", "RETURN -1",
+            "ELSEIF LOCAL:0 && ++LOCAL:1", "LOCAL:2 = LOCAL:2 + 10", "ENDIF",
+            "WHILE LOCAL:1 < 2", "LOCAL:1++", "WEND",
+            "RETURN LOCAL:2 * 10 + LOCAL:1",
+            "@DIVZERO", "RESULT:2 = 0", "RESULT = (++RESULT:2) / RESULT:1", "RETURN",
+        };
+        check(h.table.loadScript(script, h.table.buildScriptAst(script, source)), "load SSA fixture");
+        const auto* data = h.table.script(script);
+        check(data && data->ir().expression(3) < 0, "unbound execution delegates to the AST");
+        h.table.markLoadComplete();
+        data = h.table.script(script);
+        for (int pc : {3, 4, 6, 7, 9, 15})
+            check(data && data->ir().expression(pc) >= 0, "bound row has an executable SSA value");
+    };
+    const auto expect = [&](int input, int expected) {
+        h.storage.setResult(0, input);
+        h.table.setEntryPoint(QStringLiteral("MAIN"));
+        check(h.runner.runToCompletion() == ExecState::Halt && h.errors.isEmpty(), "SSA execution completes");
+        checkInt(h.storage.getResult(0), expected, "SSA reads live values and takes only the selected operand");
+    };
+    load(QStringLiteral("LOCAL:2 = LOCAL:0 ? ++LOCAL:1 # 5"));
+    expect(0, 52);
+    expect(1, 112);
+    check(h.table.beginIncrementalLoad(), "reopen executable SSA script");
+    load(QStringLiteral("LOCAL:2 = LOCAL:0 + 7"));
+    expect(0, 72);
+    expect(1, 182);
+
+    QStringList expressionErrors;
+    const auto connection = QObject::connect(&h.evaluator, &ExpressionEvaluator::evaluationError,
+        [&expressionErrors](const QString&, const QString& error) { expressionErrors.append(error); });
+    h.storage.setResult(1, 0);
+    h.table.setEntryPoint(QStringLiteral("DIVZERO"));
+    check(h.runner.runToCompletion() == ExecState::Error, "SSA division stops the script on error");
+    QObject::disconnect(connection);
+    check(expressionErrors.contains(QStringLiteral("Division or remainder by zero")), "SSA reports division errors");
+    checkInt(h.storage.getResult(2), 0, "zero divisor prevents the left operand's increment");
+}
+
 int run_goto_label_lookup(int argc, char** argv) {
     QCoreApplication app(argc, argv);
 
@@ -3524,6 +3569,7 @@ int run_goto_label_lookup(int argc, char** argv) {
     testStaticTransfersAfterReload();
     testLiteralSelectAfterReload();
     testIntegerSelectAfterReload();
+    testExecutableSsaAfterReload();
     testSameNameAcrossScripts();
     testA();
     testB();

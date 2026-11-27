@@ -479,6 +479,13 @@ QVariant ExpressionEvaluator::evaluateLiteral(const LiteralNode &node)
 // ---------------------------------------------------------------------------
 // 二元求值的两个快/慢路径（供 evaluateBinaryOp 调用）
 // ---------------------------------------------------------------------------
+std::optional<qint64> ExpressionEvaluator::shortCircuitInt(TokenType op, qint64 left) {
+    const bool truth = left != 0;
+    if ((!truth && op == TokenType::AND) || (truth && op == TokenType::LOGICAL_NOR)) return 0;
+    if ((truth && op == TokenType::OR) || (!truth && op == TokenType::LOGICAL_NAND)) return 1;
+    return std::nullopt;
+}
+
 QVariant ExpressionEvaluator::evaluateIntBinary(TokenType op, qint64 l, qint64 r)
 {
     using QT = QVariant;
@@ -1113,14 +1120,8 @@ QVariant ExpressionEvaluator::evaluateBinaryOp(const BinaryOpNode &node, Variabl
     // the RHS, including its function calls and increment/decrement side effects.
     if (leftType == OperandType::Int && (op == TokenType::AND || op == TokenType::OR
         || op == TokenType::LOGICAL_NAND || op == TokenType::LOGICAL_NOR)) {
-        const bool truth = left.toLongLong() != 0;
-        // C# NAND uses || and NOR uses && internally, so both short-circuit.
-        if ((!truth && op == TokenType::AND)
-            || (truth && op == TokenType::LOGICAL_NOR))
-            return QVariant::fromValue<qint64>(0);
-        if ((truth && op == TokenType::OR)
-            || (!truth && op == TokenType::LOGICAL_NAND))
-            return QVariant::fromValue<qint64>(1);
+        if (const auto result = shortCircuitInt(op, left.toLongLong()))
+            return QVariant::fromValue(*result);
     }
     if (!rightFirst) right = evaluateNode(*node.right(), storage, gameBaseData, scope);
     if (!right.isValid()) [[unlikely]] return {};

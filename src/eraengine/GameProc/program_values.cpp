@@ -366,6 +366,8 @@ private:
     LineId id(int i) const { return {m_script, m_segment.begin + i}; }
     int addVariable(const QString&, const VariableDecl*, OperandType);
     int track(const VariableNode&, int);
+    int allocateSlot(int id);
+    int findVariable(const VariableNode&) const;
     int findSlot(const VariableNode&, bool exact = true) const;
     void scan(int i);
     void collectLoops(std::span<const LoopCandidate>);
@@ -460,30 +462,39 @@ void SegmentValues::noteAccess(const VariableNode& node, bool write) {
     (write ? m_function->globalWrites : m_function->globalReads).insert(node.name().toUpper());
 }
 
-int SegmentValues::track(const VariableNode& node, int id) {
+int SegmentValues::allocateSlot(int id) {
     auto& info = m_variables[size_t(id)];
     if (info.slot >= 0) return info.slot;
     // One interval per tracked slot per program point, capped at roughly 6 MiB.
     // Exceeding either budget drops facts only for the additional slots.
     if (m_width == 64 || qint64(m_lines) * (m_width + 1) > 262144) return -1;
-    const bool keyed = node.accessKind == Access::GlobalInt1 || node.accessKind == Access::GlobalStr1;
-    if (!node.readOnly && ((keyed && info.decl && scalar(*info.decl))
-                           || (!info.decl && registerCell(node))) && zeroCell(node)) {
-        if (node.isInteger() || info.frameLocal) {
-            info.slot = m_width++;
-            m_slotIds.push_back(id);
-        }
-    }
+    info.slot = m_width++;
+    m_slotIds.push_back(id);
     return info.slot;
 }
 
-int SegmentValues::findSlot(const VariableNode& node, bool exact) const {
-    if (exact && !zeroCell(node)) return -1;
+int SegmentValues::track(const VariableNode& node, int id) {
+    const auto& info = m_variables[size_t(id)];
+    if (info.slot >= 0) return info.slot;
+    const bool keyed = node.accessKind == Access::GlobalInt1 || node.accessKind == Access::GlobalStr1;
+    if (!node.readOnly && ((keyed && info.decl && scalar(*info.decl))
+                           || (!info.decl && registerCell(node))) && zeroCell(node)
+        && (node.isInteger() || info.frameLocal))
+        return allocateSlot(id);
+    return -1;
+}
+
+int SegmentValues::findVariable(const VariableNode& node) const {
     if (node.accessKind != Access::GlobalInt1 && node.accessKind != Access::GlobalStr1
         && !registerCell(node)) return -1;
     const auto* decl = boundDecl(node);
     const QString scope = decl && decl->scope == VarScope::Local ? decl->scopeKey : QString();
-    const int id = m_byName.value(qMakePair(scope, node.name().toUpper()), -1);
+    return m_byName.value(qMakePair(scope, node.name().toUpper()), -1);
+}
+
+int SegmentValues::findSlot(const VariableNode& node, bool exact) const {
+    if (exact && !zeroCell(node)) return -1;
+    const int id = findVariable(node);
     return id < 0 ? -1 : m_variables[size_t(id)].slot;
 }
 
@@ -631,8 +642,13 @@ void SegmentValues::scan(int i) {
             if (const auto* v = variable(&node)) {
                 if (v != st.target || !st.overwrite) {
                     noteAccess(*v, false);
-                    const int slot = findSlot(*v, false);
-                    if (slot >= 0) st.reads |= quint64(1) << slot;
+                    const int id = findVariable(*v);
+                    if (id >= 0) {
+                        const auto& info = m_variables[size_t(id)];
+                        // Read-only frame locals need a slot only on first use.
+                        const int slot = !m_segment.uncertain && info.frameLocal ? allocateSlot(id) : info.slot;
+                        if (slot >= 0) st.reads |= quint64(1) << slot;
+                    }
                 }
                 return;
             }
@@ -1433,7 +1449,7 @@ void SegmentValues::analyzeSsa(const VisitSsa& visitSsa, bool reportDeadStores) 
         const auto& def = m_segment.value(value);
         if (def.op != ValueOp::Store && def.op != ValueOp::Clobber) continue;
         const auto& st = m_statements[size_t(def.row)];
-        if (def.cell != st.slot || !st.overwrite || st.barrier || line(def.row).runnerInstruction == Op::FOR)
+        if (m_segment.cell(def.cell).sourceSlot != st.slot || !st.overwrite || st.barrier || line(def.row).runnerInstruction == Op::FOR)
             continue;
         if (m_variables[size_t(st.targetId)].frameLocal && !used.at(value)) dead[size_t(def.row)] = true;
     }
@@ -1594,19 +1610,12 @@ void SegmentValues::run(std::span<const LoopCandidate> candidates, const VisitSs
         if (st.targetId >= 0 && st.slot < 0)
             st.slot = m_variables[size_t(st.targetId)].slot; // forget after an unknown element write
     }
-    for (int i = 0; !m_segment.uncertain && i < int(m_variables.size()); ++i) {
-        auto& info = m_variables[size_t(i)];
-        if (!info.frameLocal || info.slot >= 0 || m_width == 64
-            || qint64(m_lines) * (m_width + 1) > 262144) continue;
-        info.slot = m_width++;
-        m_slotIds.push_back(i);
-    }
+    for (int i = 0; i < m_lines; ++i) scan(i);
     for (int i = 0; i < m_lines; ++i) {
         auto& st = m_statements[size_t(i)];
         if (st.targetId >= 0 && st.slot < 0) st.slot = m_variables[size_t(st.targetId)].slot;
         if (line(i).runnerInstruction == Op::NEXT && st.slot >= 0)
             st.reads |= quint64(1) << st.slot;
-        scan(i);
     }
     collectLoops(candidates);
     if (!m_segment.uncertain) {

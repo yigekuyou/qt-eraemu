@@ -37,6 +37,7 @@
 #include "game_base_data.h"
 
 // Forward declaration
+namespace execution { class SsaIr; }
 class EraParseTable;
 class ExpressionEvaluator;
 class FileSystem;
@@ -233,8 +234,8 @@ public:
     // Execute a single instruction (public for testing)
     // scope = 该行所属函数的作用域（ScriptRunner 传入；0 = 顶层）。
     // 该行内所有表达式求值都用它作为私有名解析的位置。
-    bool executeInstruction(const LogicalLine& line,
-                            eravar::ScopeId scope = eravar::kGlobalScope);
+    bool executeInstruction(const LogicalLine& line, eravar::ScopeId scope = eravar::kGlobalScope,
+                            const execution::SsaIr* ir = nullptr, int pc = -1);
 
     // Preserve execution bookkeeping while a diagnostic runs; normal variable
     // writes, rendering and subsystem effects intentionally remain observable.
@@ -331,7 +332,8 @@ private:
     bool handleAssignment(const ExpressionNode* lhs, const QString& rhs,
                           const QSharedPointer<ExpressionNode>& ast = {},
                           const QList<QSharedPointer<ExpressionNode>>& values = {},
-                          const QString& scopeKey = QString());
+                          const QString& scopeKey = QString(),
+                          const execution::SsaIr* ir = nullptr, int expression = -1);
     // 字符串赋值（目的变量是字符串变量时）：右侧按字符串求值后写入字符串容器
     bool handleStringAssignment(const ExpressionNode* lhs, const QString& rhs,
                                 const QSharedPointer<ExpressionNode>& ast = {},

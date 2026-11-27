@@ -15,6 +15,10 @@
 #include <span>
 
 struct ScriptData;
+class ExpressionNode;
+class ExpressionEvaluator;
+class VariableStorage;
+class GameBaseData;
 
 namespace execution {
 
@@ -46,6 +50,7 @@ struct Exit {
     int missingTarget = -1; // entry to the catch body, if any
     int armsBegin = 0;
     int armsCount = 0;
+    int expression = -1; // executable SSA expression root, if lowered
     int detail = -1; // index into the opcode-specific cold payload
     Test test = Test::Evaluate;
     CaseLookup caseLookup = CaseLookup::None;
@@ -62,9 +67,49 @@ class SsaIr {
 public:
     class Segment;
 
+    class Values {
+    public:
+        using Id = int;
+        static constexpr Id invalid = -1;
+        enum class Op : quint8 {
+            Entry, Phi, Literal, Unary, Binary, Select, Load, StoreMemory, Store, Opaque, Clobber, HostExpression
+        };
+        struct Value {
+            Op op;
+            OperandType type;
+            TokenType token = TokenType::UNKNOWN;
+            int row;
+            int cell = -1;
+            int first = 0;
+            int count = 0;
+            int literal = -1;
+            eravar::VariableKey storage{};
+        };
+
+        const Value& value(Id id) const { return m_values.at(id); }
+        const QVariant& literal(Id id) const { return m_literals.at(value(id).literal); }
+        std::span<const Id> operands(Id) const;
+        qsizetype size() const { return m_values.size(); }
+
+    protected:
+        friend class SsaIr;
+        Id add(Value, std::span<const Id> inputs = {});
+        Id addLiteral(int row, OperandType, QVariant);
+        QList<Value> m_values;
+        QList<Id> m_inputs;
+        QList<QVariant> m_literals;
+    };
+
     static SsaIr lower(const ScriptData& script, bool specialize);
     Segment buildSegment(const ScriptData& script, int begin, int end) const;
+    void lowerExecutableValues(const ScriptData&);
     void setLoopPolicy(int pc, LoopPolicy policy);
+
+    // Executable, row-local SSA reads the live runtime storage at each use.
+    // An invalid root delegates the expression to its host instruction.
+    Values::Id expression(int pc) const { return exit(pc).expression; }
+    QVariant evaluate(Values::Id, const ExpressionNode& source, ExpressionEvaluator&,
+                      VariableStorage*, GameBaseData*, eravar::ScopeId) const;
 
     const Exit& exit(int pc) const {
         static constexpr Exit fallthrough{};
@@ -93,6 +138,11 @@ public:
     }
 
 private:
+    Values::Id lowerExpression(int pc, const ExpressionNode&);
+    QVariant evaluateValue(Values::Id, ExpressionEvaluator&, VariableStorage*,
+                           GameBaseData*, eravar::ScopeId) const;
+    Values m_expressions;
+    QList<const ExpressionNode*> m_hostExpressions;
     QList<LoopPolicy> m_loopPolicies;
     QList<QHash<QString, int>> m_stringCases;
     QList<QList<IntegerCase>> m_integerCases;
@@ -101,7 +151,7 @@ private:
     QList<Arm> m_arms;
 };
 
-class SsaIr::Segment {
+class SsaIr::Segment : public SsaIr::Values {
 public:
     // The conservative CFG uses segment-relative row indices.
     struct Block {
@@ -115,38 +165,24 @@ public:
     QList<Block> lines;
     bool uncertain = false;
 
-    // Each segment-local ID names one definition, including state versions.
-    // Phi operands follow the order of predecessor rows (-1 for synthetic entry).
-    using Id = int;
-    static constexpr Id invalid = -1;
-    enum class Op : quint8 {
-        Entry, Phi, Literal, Unary, Binary, Select, Load, StoreMemory, Store, Opaque, Clobber
-    };
     // A promoted scalar or the shared state for unmodeled storage and effects.
     struct Cell {
         OperandType type;
         eravar::VariableKey storage{};
         QVariant initial; // invalid for a value supplied by the caller / runtime
+        int sourceSlot = -1; // index in the caller's candidate cells
     };
     struct Observation {
         int row;
         Id input;
     };
-    struct Value {
-        Op op;
-        OperandType type;
-        TokenType token = TokenType::UNKNOWN;
-        int row;
-        int cell = -1;
-        int first = 0;
-        int count = 0;
-        int literal = -1;
-        eravar::VariableKey storage{};
-    };
-
     class Row {
     public:
-        Id current(int cell) const { return m_cells[cell]; }
+        // Pending incoming references are resolved after the row has been lowered.
+        Id current(int cell) const {
+            const auto& state = m_cells[cell];
+            return state.row == m_row ? state.definition : -2 - cell;
+        }
         Id literal(OperandType, QVariant);
         // Binary preserves operand roles even for short-circuit operators.
         // Select inputs are [condition, true value, false value].
@@ -175,11 +211,17 @@ public:
 
     private:
         friend class Segment;
-        Row(Segment& segment, int row, std::span<Id> cells)
-            : m_segment(segment), m_row(row), m_cells(cells) {}
+        struct State {
+            int row = -1;
+            Id definition = invalid;
+        };
+        Row(Segment& segment, int row, std::span<State> cells, QList<int>& writes)
+            : m_segment(segment), m_row(row), m_cells(cells), m_writes(writes) {}
+        Id write(int cell, Id definition);
         Segment& m_segment;
         int m_row;
-        std::span<Id> m_cells;
+        std::span<State> m_cells;
+        QList<int>& m_writes;
     };
 
     // Lower values once, using the feasible edges found by value analysis.
@@ -188,20 +230,15 @@ public:
     void lowerValues(std::span<const QList<int>> feasibleSuccessors, std::span<const Cell> cells,
                      const std::function<void(int, Row&)>& lowerRow);
 
-    const Value& value(Id id) const { return m_values.at(id); }
-    const QVariant& literal(Id id) const { return m_literals.at(value(id).literal); }
-    std::span<const Id> operands(Id) const;
     const QList<int>& predecessors(int row) const { return m_predecessors.at(row); }
     const Cell& cell(int id) const { return m_cells.at(id); }
     const QList<Observation>& observations() const { return m_observations; }
-    qsizetype size() const { return m_values.size(); }
+    qsizetype cellCount() const { return m_cells.size(); }
     QList<bool> usedValues() const;
 
 private:
-    Id add(Value, std::span<const Id> inputs = {});
-    QList<Value> m_values;
-    QList<Id> m_inputs;
-    QList<QVariant> m_literals;
+    void prunePhis(std::span<const Id> phis);
+    void compactCells();
     QList<QList<int>> m_predecessors;
     QList<Cell> m_cells;
     QList<Observation> m_observations;

@@ -371,8 +371,6 @@ bool ExecutionEngine::handleCompoundAssignment(const ExpressionNode* lhs, const 
         }
         return QSharedPointer<LiteralNode>::create(value.toLongLong());
     };
-    auto left = numericLiteral(current);
-    auto right = numericLiteral(rhsVar);
     // Fixed instruction opcode dispatch; no runtime lexer.
     static const QHash<QString, TokenType> operators = {
         {"+=", TokenType::PLUS}, {"-=", TokenType::MINUS},
@@ -383,7 +381,14 @@ bool ExecutionEngine::handleCompoundAssignment(const ExpressionNode* lhs, const 
     };
     const auto token = operators.constFind(op);
     if (token == operators.constEnd()) return false;
-    BinaryOpNode operation(left, ExpressionToken(token.value(), op), right);
+    const TokenType operationType = token.value();
+    // Division and remainder retain the AST path for expression diagnostics.
+    if (current.typeId() != QMetaType::Double && rhsVar.typeId() != QMetaType::Double
+        && operationType != TokenType::DIVIDE && operationType != TokenType::MODULO) {
+        return m_storage->writeValue(slot, ExpressionEvaluator::evaluateIntBinary(
+            operationType, current.toLongLong(), rhsVar.toLongLong()));
+    }
+    BinaryOpNode operation(numericLiteral(current), ExpressionToken(operationType, op), numericLiteral(rhsVar));
     const QVariant result = evaluator.evaluate(operation, m_storage, m_gameBaseData, m_activeScope);
     // The borrowed slot stays valid because the arithmetic above uses literals.
     return m_storage->writeValue(slot, result);

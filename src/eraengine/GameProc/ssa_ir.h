@@ -20,6 +20,13 @@ namespace execution {
 
 enum class Test : quint8 { Evaluate, Never, Always };
 
+struct IntegerCase {
+    qint64 value;
+    int target;
+};
+
+enum class CaseLookup : quint8 { None, String, Integer };
+
 struct Arm {
     int source;  // AST row containing the predicate or FUNC payload
     int target;  // body entry on a match (unused by FUNC)
@@ -41,6 +48,7 @@ struct Exit {
     int armsCount = 0;
     int detail = -1; // index into the opcode-specific cold payload
     Test test = Test::Evaluate;
+    CaseLookup caseLookup = CaseLookup::None;
 };
 
 struct LoopPolicy {
@@ -75,12 +83,19 @@ public:
     }
 
     const QHash<QString, int>* stringCases(const Exit& exit) const {
-        return exit.detail >= 0 ? &m_stringCases.at(exit.detail) : nullptr;
+        return exit.caseLookup == CaseLookup::String ? &m_stringCases.at(exit.detail) : nullptr;
+    }
+
+    std::span<const IntegerCase> integerCases(const Exit& exit) const {
+        if (exit.caseLookup != CaseLookup::Integer) return {};
+        const auto& cases = m_integerCases.at(exit.detail);
+        return {cases.constData(), static_cast<size_t>(cases.size())};
     }
 
 private:
     QList<LoopPolicy> m_loopPolicies;
     QList<QHash<QString, int>> m_stringCases;
+    QList<QList<IntegerCase>> m_integerCases;
     QList<int> m_exitByLine;
     QList<Exit> m_exits;
     QList<Arm> m_arms;

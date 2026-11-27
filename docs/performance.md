@@ -81,6 +81,25 @@ build/gcc-release/src/eraengine/bench_sort_chara 20
 
 `bench_script_flow` 每侧运行三轮。分支、动态选择和连续复合赋值的中位数分别从 574.47、652.50、1268.06 ms 降至 470.36、539.10、967.91 ms。优化前后均通过全部 28 项 Release CTest。
 
+### IR 执行（2026-11-27）
+
+装载完成后，IR 为只含整数字面量等值分支的 `SELECTCASE` 保存连续的 `(值, 目标行)` 表。运行时按原顺序比较，重复值命中首个分支。字符串选择值和包含动态条件的分支继续按原规则求值。`REND` 复用循环帧中的计数器 AST，整数复合赋值复用整数运算实现，减少临时节点分配。
+
+```sh
+cmake --build --preset gcc-release --target bench_script_flow
+QT_LOGGING_RULES='*.debug=false;*.info=false' build/gcc-release/src/eraengine/bench_script_flow
+```
+
+以 `49a9bea4` 为基线，在 Ryzen 5 9600X、GCC 16.2.1、Qt 6.12.0 下用 Release 构建，关闭 LTO。两个版本固定在同一逻辑核交替运行，每侧三轮。每轮每项预热一次后执行七次，校验脚本返回值。表中取各轮中位数的中位数，只计 200,000 次迭代的脚本执行时间，装载在计时外。
+
+| 场景 | 优化前 (ms) | 优化后 (ms) | 耗时下降 |
+| --- | ---: | ---: | ---: |
+| `IF` / `SIF` 分支 | 462.460 | 412.478 | 10.8% |
+| 动态选择值和整数 `CASE` | 533.400 | 468.175 | 12.2% |
+| 连续整数复合赋值 | 929.253 | 788.501 | 15.1% |
+
+Release CTest 通过 27/28 项，含 `suite_flow` 和 `test_unified`。`suite_language` 的两条 `PRINT_PALAM` 47 列折行与布局断言在基线和优化后均失败。
+
 ## 回归边界
 
 新增 ERB 场景 31（`31_SORTCHARA.ERB`，迁自 `test_sort_chara`）用真实命令链验证稳定顺序、前后排序、MASTER 位于首/中/尾、角色载荷和引用重映射，覆盖空/单角色及无效宽整数引用。`suite_storage`（原 `test_name_locus`）补充 ResolvedSlot 的 1D/2D/3D、角色数组、默认/多余/负数/越界坐标和写回断言。

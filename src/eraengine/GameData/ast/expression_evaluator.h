@@ -289,6 +289,9 @@ public:
     // 注册维数 provider（与 variableDimension 同源）。
     void setVariableStorage(VariableStorage* storage);
 
+    // Shared with instructions whose operands are already evaluated integers.
+    static QVariant evaluateIntBinary(TokenType op, qint64 l, qint64 r);
+
     // ---- 随机数（对齐 C# VariableEvaluator + MTRandom/MT19937）----
     //   启动时用系统随机源产生种子；RANDOMIZE / setRandomSeed 可复现。
     [[nodiscard]] Mt19937& random() { return m_rand; }
@@ -318,8 +321,6 @@ private:
     QVariant evaluateNode(const ExpressionNode &node, VariableStorage *storage,
                           GameBaseData *gameBaseData, eravar::ScopeId scope);
     QVariant evaluateLiteral(const LiteralNode &node);
-    // 二元求值的两条路径（整数快路径 / 字符串慢路径）
-    QVariant evaluateIntBinary(TokenType op, qint64 l, qint64 r);
     QVariant evaluateStrBinary(TokenType op, const QVariant& left, const QVariant& right);
     QVariant evaluateStrForm(const StrFormNode &node, VariableStorage *storage,
                              GameBaseData *gameBaseData, eravar::ScopeId scope);

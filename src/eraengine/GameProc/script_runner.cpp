@@ -1030,9 +1030,15 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         const qint64 number = stringValue ? 0 : value.toLongLong();
         const auto& ir = sd->ir();
         const auto& exit = ir.exit(pc);
-        if (stringValue && bound) {
-            if (const auto* lookup = ir.stringCases(exit)) {
-                gotoLine(lookup->value(text, exit.target));
+        if (bound) {
+            if (stringValue) {
+                if (const auto* lookup = ir.stringCases(exit)) {
+                    gotoLine(lookup->value(text, exit.target));
+                    return ExecState::Continue;
+                }
+            } else if (const auto cases = ir.integerCases(exit); !cases.empty()) {
+                const auto match = std::ranges::find(cases, number, &execution::IntegerCase::value);
+                gotoLine(match == cases.end() ? exit.target : match->target);
                 return ExecState::Continue;
             }
         }
@@ -1171,8 +1177,8 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
     }
     case RunnerInstruction::LOOP:
     case RunnerInstruction::REND: {
-        if (const auto* loop = topLoop(LoopFrame::Kind::Do);
-            line.runnerInstruction == RunnerInstruction::LOOP && loop) {
+        if (const auto* loop = line.runnerInstruction == RunnerInstruction::LOOP
+                ? topLoop(LoopFrame::Kind::Do) : nullptr) {
             const int startLine = loop->startLine;
             bool condition = false;
             if (!evalCondition(line, condition)) return ExecState::Error;
@@ -1189,7 +1195,7 @@ ExecState ScriptRunner::executeLine(const LogicalLine& line, const ScriptData* s
         LoopFrame* f = topLoop(LoopFrame::Kind::Repeat);
         if (f) {
             f->value = std::bit_cast<qint64>(quint64(readIntVar("COUNT", 0)) + 1);
-            writeLoopCounter("COUNT", f->value);
+            writeLoopCounter(f->counter, f->value);
             if (f->value < f->end) {
                 if (!enterLoopBody(*f)) return ExecState::Error;
                 gotoLine(f->startLine + 1);   // 回到循环体开头

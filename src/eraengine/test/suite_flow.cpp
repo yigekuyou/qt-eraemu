@@ -49,6 +49,7 @@
 #include "variable_storage.h"
 #include <QTemporaryDir>
 #include <algorithm>
+#include <limits>
 #include <QLoggingCategory>
 #include <cstdio>
 #include "ast/print_template.h"
@@ -1748,6 +1749,15 @@ int run_control_flow(int argc, char** argv) {
         "RETURN CHECK"}, 0);
     run("CASE mixed forms", {"SELECTCASE 5", "CASE 1, 4 TO 6, IS > 10", "CHECK = 1", "CASEELSE", "CHECK = 999", "ENDSELECT"}, 1);
     run("CASE reversed range", {"SELECTCASE 5", "CASE 6 TO 4", "CHECK = 999", "CASEELSE", "CHECK = 1", "ENDSELECT"}, 1);
+    run("string selector compares integer CASE as text", {
+        "SELECTCASE \"4294967297\"", "CASE 4294967297", "CHECK = 1", "CASEELSE", "CHECK = 2", "ENDSELECT"}, 1);
+    run("integer compound assignment evaluates RHS before indexed LHS", {
+        "LOCAL:0 = 0", "LOCAL:3 = 10", "LOCAL:4 = 20",
+        "LOCAL:(3 + LOCAL:0++) += (LOCAL:0++ + 5)", "CHECK = LOCAL:4 * 100 + LOCAL:3 * 10 + LOCAL:0"}, 2602);
+    run("integer compound assignment saturates overflow", {
+        "LOCAL = __INT_MAX__", "LOCAL += 1", "CHECK = LOCAL == __INT_MAX__"}, 1);
+    run("REND increments the live COUNT after a body write", {
+        "REPEAT 4", "CHECK += 1", "COUNT += 1", "REND", "CHECK = CHECK * 10 + COUNT"}, 24);
     run("CASE string relation", {"SELECTCASE \"abc\"", "CASE IS > \"zzz\"", "CHECK = 999", "CASE IS < \"def\"", "CHECK = 1", "ENDSELECT"}, 1);
     run("CASE quoted TO", {"SELECTCASE \"A TO B\"", "CASE \"X TO Y\"", "CHECK = 999", "CASE \"A TO B\"", "CHECK = 1", "ENDSELECT"}, 1);
     run("CASE string range", {"SELECTCASE \"m\"", "CASE \"a\" TO \"c\"", "CHECK = 999", "CASE \"j\" TO \"z\"", "CHECK = 1", "ENDSELECT"}, 1);
@@ -3473,6 +3483,36 @@ static void testLiteralSelectAfterReload() {
     expect(QStringLiteral("字😀"), 20);
 }
 
+static void testIntegerSelectAfterReload() {
+    Harness h;
+    const QString script = QStringLiteral("integer-select.ERB");
+    const auto load = [&](bool dynamic) {
+        h.load(script, {"@MAIN", "LOCAL = 0", "SELECTCASE RESULT",
+            dynamic ? "CASE LOCAL++" : "CASE 7, 4294967297", "RETURN 10",
+            "CASE 7", "RETURN 20 + LOCAL", "CASE 0x8000000000000000", "RETURN 30",
+            "CASEELSE", "RETURN 40", "ENDSELECT"});
+        h.table.markLoadComplete();
+        const auto* sd = h.table.script(script);
+        check(sd && sd->ir().integerCases(sd->ir().exit(2)).empty() == dynamic,
+              "only literal integer equality arms get a typed lookup");
+    };
+    const auto expect = [&](qint64 value, int expected) {
+        h.storage.setResult(0, value);
+        h.table.setEntryPoint(QStringLiteral("MAIN"));
+        check(h.runner.runToCompletion() == ExecState::Halt && h.errors.isEmpty(),
+              "integer SELECTCASE completes");
+        checkInt(h.storage.getResult(0), expected, "integer CASE matches in source order");
+    };
+    load(false);
+    expect(7, 10);
+    expect(4294967297LL, 10);
+    expect(std::numeric_limits<qint64>::min(), 30);
+    expect(8, 40);
+    check(h.table.beginIncrementalLoad(), "reopen literal integer SELECTCASE script");
+    load(true);
+    expect(7, 21);
+}
+
 int run_goto_label_lookup(int argc, char** argv) {
     QCoreApplication app(argc, argv);
 
@@ -3483,6 +3523,7 @@ int run_goto_label_lookup(int argc, char** argv) {
     testTableAndExecution();
     testStaticTransfersAfterReload();
     testLiteralSelectAfterReload();
+    testIntegerSelectAfterReload();
     testSameNameAcrossScripts();
     testA();
     testB();

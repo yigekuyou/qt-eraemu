@@ -29,6 +29,27 @@ namespace execution {
 namespace {
 using Op = RunnerInstruction;
 
+const LiteralNode* literal(const ExpressionNode* expr) {
+    return expr && !expr->markupTemplate && expr->kind() == NodeKind::Literal
+        ? static_cast<const LiteralNode*>(expr) : nullptr;
+}
+
+// Index only pure equalities. Mixing in even one dynamic arm would require
+// evaluating it in source order, including any side effects or errors.
+QList<IntegerCase> lowerIntegerCases(const ScriptData& script, std::span<const Arm> arms) {
+    QList<IntegerCase> cases;
+    for (const auto& arm : arms) {
+        const auto& line = script.lines.at(arm.source);
+        if (!line.caseCacheReady || line.caseCache.isEmpty()) return {};
+        for (const auto& clause : line.caseCache) {
+            const auto* value = literal(clause.astA.data());
+            if (clause.kind != CaseClause::Kind::Equal || !value || !value->isInteger()) return {};
+            cases.append({value->intValue(), arm.target});
+        }
+    }
+    return cases;
+}
+
 Test specializeTest(const LogicalLine& line, bool specialize) {
     const auto* expr = line.condition.data();
     if (!specialize || !line.conditionValidated || !expr || expr->markupTemplate
@@ -78,12 +99,19 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize) {
                 }
                 if (test == Test::Evaluate) addArm(arm, arm + 1);
             }
-            if (specialize && op == Op::SelectCase && branches.size() >= 8 && line.jumpTo >= 0) {
+            if (!specialize || op != Op::SelectCase || line.jumpTo < 0) break;
+            const auto arms = ir.arms(exit);
+            auto integers = lowerIntegerCases(script, arms);
+            if (!integers.isEmpty()) {
+                exit.caseLookup = CaseLookup::Integer;
+                exit.detail = ir.m_integerCases.size();
+                ir.m_integerCases.append(std::move(integers));
+            } else if (branches.size() >= 8) {
                 // Only index literal equalities. Preserve first-match behavior
                 // for duplicates and keep ordered predicates for numeric selectors.
                 QHash<QString, int> targets;
                 bool allLiteral = true;
-                for (const auto& arm : ir.arms(exit)) {
+                for (const auto& arm : arms) {
                     const auto& predicate = script.lines.at(arm.source);
                     if (!predicate.caseCacheReady) {
                         allLiteral = false;
@@ -100,6 +128,7 @@ SsaIr SsaIr::lower(const ScriptData& script, bool specialize) {
                     if (!allLiteral) break;
                 }
                 if (allLiteral) {
+                    exit.caseLookup = CaseLookup::String;
                     exit.detail = ir.m_stringCases.size();
                     ir.m_stringCases.append(std::move(targets));
                 }
@@ -161,11 +190,6 @@ namespace {
 
 bool branchMarker(Op op) {
     return op == Op::ElseIf || op == Op::Else || op == Op::Case || op == Op::CaseElse;
-}
-
-const LiteralNode* literal(const ExpressionNode* expr) {
-    return expr && !expr->markupTemplate && expr->kind() == NodeKind::Literal
-        ? static_cast<const LiteralNode*>(expr) : nullptr;
 }
 
 std::optional<qint64> intLiteral(const ExpressionNode* expr) {

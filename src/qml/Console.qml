@@ -139,7 +139,6 @@ FocusScope {
         target: root.backend
         function onToolTipStyleChanged() { root.applyToolTipStyle() }
     }
-    property var engine: null
     readonly property var lineModel: backend ? backend.documentModel : null
     // 标准标题画面（QML）是否显示：为真时隐藏底部输入行与原始输入层。
     property bool titleActive: false
@@ -285,7 +284,7 @@ FocusScope {
                 isBacklog: !view.atYEnd
                 stageLayer: root.showingStage
                 textInViewport: {
-                    if (lineBlock.kind !== "text") return true;
+                    if (lineBlock.spanKind !== ConsoleBackend.TextSpan) return true;
                     if (!lineItem) return false;
                     // Leave rows and graphics in place, but don't paint half a text row.
                     const top = lineItem.y + lineBlock.y - view.contentY;
@@ -459,7 +458,6 @@ FocusScope {
             objectName: "consoleInputOverlay"
             z: 30
             backend: root.backend
-            engine: root.engine
             titleActive: root.titleActive
             fontName: root.fontName
             fontSize: root.fontSize
@@ -884,7 +882,7 @@ FocusScope {
     }
 
     // 等待类型分支（与旧实现一致）
-    readonly property bool primitiveInput: backend && backend.queuedInputKind === "INPUTMOUSEKEY"
+    readonly property bool primitiveInput: backend && backend.primitiveInput
     readonly property bool anyKeyInput: backend && backend.anyKeyInput
     readonly property bool stringInputKind: backend && backend.stringInput
 

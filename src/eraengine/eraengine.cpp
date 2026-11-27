@@ -26,13 +26,13 @@
 #include <QEvent>
 #include <QKeyEvent>
 #include <QFileInfo>
-#include <QRegularExpression>
 
 #include "system_status_manager.h"
 #include "erb_loader.h"
 #include "system_variables.h"   // ENUMVAR* 的扩展变量表（sysvar::）
 #include "i18n.h"
 #include "Config/config_spec.h"
+#include "GameView/console_command.h"
 #include "GameView/dbus_debug.h"
 #include "GameView/graphics_store.h"
 #include <memory>
@@ -264,6 +264,8 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 		});
         connect(&m_console, &ConsoleBackend::timedWaitCancelRequested,
                 &m_systemStateMachine, &SystemStateMachine::cancelTimedWait);
+        connect(&m_console, &ConsoleBackend::consoleCommandEntered,
+                this, &EraEngine::executeConsoleCommand);
 		buildSystemHost();
 
 		// ---- 执行链：信号与槽，由程序状态控制器驱动 ----
@@ -1729,38 +1731,38 @@ const QStringList args = QCoreApplication::arguments();
 
 bool EraEngine::executeConsoleCommand(const QString& command)
 {
-    QString text = command.trimmed();
-    if (text.startsWith(QLatin1Char('\\'))) text.remove(0, 1);
-    const QStringList parts = text.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
-    if (parts.isEmpty()) return true;
-    const QString op = parts.first().toUpper();
-    if (op == QStringLiteral("CONFIG")) {
-        emit consoleCommandRequested(QStringLiteral("CONFIG"));
+    using console_command::Action;
+    switch (console_command::action(command)) {
+    case Action::Empty:
         return true;
-    }
-    if (op == QStringLiteral("QUIT") || op == QStringLiteral("EXIT")) {
+    case Action::Config:
+        emit consoleCommandRequested(QStringLiteral("CONFIG"));
+        emit configDialogRequested();
+        return true;
+    case Action::Quit:
         closeGame();
         emit quitRequested();
         return true;
-    }
-    if (op == QStringLiteral("REBOOT")) {
+    case Action::Reboot:
         scheduleRestart();
         return true;
-    }
-    if (op == QStringLiteral("OUTPUT") || op == QStringLiteral("OUTPUTLOG")) {
+    case Action::Output: {
         const QString path = m_gameDirectory + QStringLiteral("/emuera.log");
         if (!m_console.outputLog(path)) return false;
         m_fileSystem.recordFile(path);
         return true;
     }
-    if (op == QStringLiteral("DEBUG")) {
+    case Action::Debug:
         if (!debugMode()) {
             m_console.printPlain(QStringLiteral("デバッグウインドウは--debug引数付きで起動したときのみ使えます"));
             m_console.newline();
             return false;
         }
         emit consoleCommandRequested(QStringLiteral("DEBUG"));
+        emit debugDialogRequested();
         return true;
+    case Action::Unknown:
+        break;
     }
     if (!m_configLoader.getBool(QStringLiteral("デバッグコマンドを使用する"), false)
         && !m_configLoader.getBool(QStringLiteral("UseDebugCommand"), false)) {
@@ -1787,6 +1789,7 @@ QString configChoice(const eraengine::ConfigSpec& spec, const QString& raw)
 QVariantList EraEngine::configItems() const
 {
     using namespace eraengine;
+    static constexpr const char* editorNames[] = {"string", "bool", "int", "enum", "font"};
     QVariantList items;
     for (const auto& spec : configSpecs()) {
         if (spec.group == ConfigGroup::Hidden) continue;
@@ -1797,24 +1800,25 @@ QVariantList EraEngine::configItems() const
                 {QStringLiteral("label"), QCoreApplication::translate("ConfigDialog", choice.label)},
             });
         }
-        QString editor = QStringLiteral("string");
+        ConfigEditor editor = TextEditor;
         QVariant value = configValue(spec.key);
         switch (spec.type) {
         case ConfigType::Bool:
-            editor = QStringLiteral("bool");
+            editor = BoolEditor;
             value = m_configLoader.configBool(spec.key);
             break;
         case ConfigType::Int:
-            editor = QStringLiteral("int");
+            editor = IntEditor;
             value = qBound(spec.minimum, m_configLoader.configInt(spec.key), spec.maximum);
             break;
-        case ConfigType::Enum: editor = QStringLiteral("enum"); break;
-        case ConfigType::Font: editor = QStringLiteral("font"); break;
+        case ConfigType::Enum: editor = EnumEditor; break;
+        case ConfigType::Font: editor = FontEditor; break;
         default: break;
         }
         items.append(QVariantMap{
             {QStringLiteral("key"), spec.key},
-            {QStringLiteral("type"), editor},
+            {QStringLiteral("editor"), static_cast<int>(editor)},
+            {QStringLiteral("type"), QString::fromLatin1(editorNames[editor])},
             {QStringLiteral("label"), QCoreApplication::translate("ConfigDialog", spec.label)},
             {QStringLiteral("group"), QCoreApplication::translate("ConfigDialog", configGroupLabel(spec.group))},
             {QStringLiteral("groupId"), static_cast<int>(spec.group)},

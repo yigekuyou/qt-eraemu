@@ -38,7 +38,7 @@ Item {
     property Item rectParent: null
     property var targetResolver: null
     property real renderScale: 1.0
-    property string mode: "stub"          // 宿主默认渲染路径（层可被 params.render 覆盖）
+    property int mode: EffectController.RenderStub          // 宿主默认渲染路径（层可被 params.render 覆盖）
     // 链式叠加：上一层（同 stackKey）的效果项；null = 链首，直接捕获目标。
     property Item inputItem: null
     // 内置 shader 的前缀（qrc:/shaders 或热调目录）
@@ -60,8 +60,9 @@ Item {
     readonly property var fxParams: descriptor.params || ({})
     // 每层渲染路径：描述符显式给 render 就用它（设置/调用方可以只改一层），
     // 否则用宿主默认值。设置项不再作为全局开关影响所有绑定层。
-    readonly property string renderMode: fxParams.render !== undefined
-                                         ? String(fxParams.render) : mode
+    readonly property int renderMode: descriptor.renderMode !== undefined
+                                      && descriptor.renderMode !== EffectController.RenderInherit
+                                      ? descriptor.renderMode : mode
     readonly property string shaderKind: fxParams.kind ? String(fxParams.kind) : ""
     readonly property string shaderUrl: {
         const explicit = fxParams.shader ? String(fxParams.shader) : "";
@@ -106,16 +107,16 @@ Item {
     //   * shader + 有 URL → ShaderEffect
     //   * shader + 无 URL → null（透传，链路跳过本层）
     //   * 编译失败        → null（同上，画面保持上一层/原图，不会黑屏）
-    readonly property Item renderItem: renderMode === "shader"
+    readonly property Item renderItem: renderMode === EffectController.RenderShader
                                        ? (shaderUrl !== "" ? shaderEffect : null)
-                                       : (renderMode === "stub" ? stubEffect : null)
+                                       : (renderMode === EffectController.RenderStub ? stubEffect : null)
     readonly property int shaderStatus: shaderEffect.status
     // 测试/调试用：着色器项本身（确认它被限制在区域几何内）
     readonly property Item shaderEffectItem: shaderEffect
     readonly property bool renders: targetItem !== null && targetItem.visible
                                     && visual.parent !== null && visual.width > 0 && visual.height > 0
                                     && renderItem !== null
-                                    && (renderMode !== "shader"
+                                    && (renderMode !== EffectController.RenderShader
                                         || shaderStatus !== ShaderEffect.Error)
     readonly property Item outputItem: renders ? renderItem : null
 
@@ -186,7 +187,7 @@ Item {
         parent: visual
         anchors.fill: parent
         source: capture
-        visible: effectLayer.renderMode === "stub"
+        visible: effectLayer.renderMode === EffectController.RenderStub
         // 验证用：整块去色。管线一通，画面立刻变灰；关掉 enabled 恢复。
         saturation: -1.0
     }
@@ -201,9 +202,9 @@ Item {
         id: shaderEffect
         parent: visual
         anchors.fill: parent
-        visible: effectLayer.renderMode === "shader" && effectLayer.shaderUrl !== ""
+        visible: effectLayer.renderMode === EffectController.RenderShader && effectLayer.shaderUrl !== ""
                  && effectLayer.shaderStatus !== ShaderEffect.Error
-        fragmentShader: effectLayer.renderMode === "shader" ? effectLayer.shaderUrl : ""
+        fragmentShader: effectLayer.renderMode === EffectController.RenderShader ? effectLayer.shaderUrl : ""
         property variant source: capture
 
         // 用声明式绑定而不是 onCompleted 里赋值：delegate 的 descriptor 可能晚于

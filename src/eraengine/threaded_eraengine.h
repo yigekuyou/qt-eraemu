@@ -100,6 +100,8 @@ signals:
     void frameCaptureRequested(const QString& prefix, int limit);
     void frameCaptureStopRequested();
     void consoleCommandRequested(const QString& command);
+    void configDialogRequested();
+    void debugDialogRequested();
     void configEditsFinished(bool ok);
     void configSaveFinished(int written);
 private:

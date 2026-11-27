@@ -100,7 +100,7 @@ Dialog {
     }
 
     function isGlobalStage(d) {
-        return d && d.params && d.params.scope === "global";
+        return d && d.globalStage;
     }
 
     function describeParams(d) {

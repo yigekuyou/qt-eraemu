@@ -87,7 +87,6 @@ Item {
                     backend.stageInputRowReserved = true;
                     backend.stageMode = true;
                 }
-                engine: eraRender.engine
                 // 标准标题画面的输入由 TitleScreen 交付。
                 titleActive: eraRender.engine ? eraRender.engine.defaultTitleVisible : false
             }
@@ -111,7 +110,6 @@ Item {
         contentRoot: sceneContent
         stageRoot: stageComposite
         controller: eraRender.engine ? eraRender.engine.effects : null
-        mode: "stub"
         renderScale: eraRender.effectScale
     }
 }

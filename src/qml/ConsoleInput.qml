@@ -25,7 +25,6 @@ FocusScope {
     // 后处理绑定名：targetName 写 "input" 就绑定到输入栏。
     readonly property string effectName: "input"
     property ConsoleBackend backend: null
-    property var engine: null
     property bool titleActive: false
     property string fontName: ""
     property int fontSize: 18
@@ -61,36 +60,11 @@ FocusScope {
     implicitHeight: Math.max(24, fontSize + 8)
     focus: true
 
-    function isConsoleCommand(text) {
-        if (!text.startsWith("\\"))
-            return false;
-        // While an ERB input wait is active, the textbox also accepts literal
-        // backslashes and input macros such as \e and \n.
-        return backend.queuedInputKind === "" || root.titleActive
-            || /^\\\s*(CONFIG|QUIT|EXIT|REBOOT|OUTPUT|OUTPUTLOG|DEBUG)(\s|$)/i.test(text);
-    }
-
     function submit() {
         if (!backend)
             return;
-        const commandText = inputField.text.trim();
-        if (isConsoleCommand(commandText)) {
-            if (root.engine)
-                root.engine.executeConsoleCommand(commandText);
-            inputField.clear();
-            return;
-        }
-        // The backend clears before delivery so a synchronous next wait may
-        // safely SETTEXTBOX again.
-        submitText(inputField.text);
+        backend.queueTextboxEntry(inputField.text, root.titleActive);
         lastInputed = inputField.text;
-    }
-
-    // 提交一段文本（不读输入栏）：回车路径与单字符即时提交共用。
-    function submitText(text) {
-        if (!backend || backend.queuedInputKind === "" || root.titleActive || backend.queuedInputKind === "INPUTMOUSEKEY")
-            return;
-        backend.queueTextboxText(text);
     }
 
     // C# MainWindow.richTextBox1_TextChanged（单字符即时提交）：
@@ -99,7 +73,7 @@ FocusScope {
     //   * 删除或内容没有变化不算输入（长度不增长）；
     //   * 否则收到第一个字符就提交，不用回车。
     function handleTextEdited() {
-        if (!backend)
+        if (!backend || root.titleActive || !backend.acceptsTextboxInput)
             return;
         if (!oneInputKind && !anyKeyInput)
             return;
@@ -112,7 +86,7 @@ FocusScope {
         const typed = inputField.text.slice(lastInputed.length);
         // Record this edit now. Backend clear/text notifications update the
         // baseline when the queued submission is delivered.
-        submitText(typed);
+        backend.queueTextboxText(typed);
         lastInputed = inputField.text;
     }
 

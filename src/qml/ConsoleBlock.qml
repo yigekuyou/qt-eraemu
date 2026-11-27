@@ -35,9 +35,9 @@ import io.yigekuoyou.eraengine
 //   cols / rows      —— 占几个单位（动态测量出来的格子数）
 // 水平位置采用 C++ 发布的精确像素，列和行用于逻辑网格与垂直步进。
 //
-//   kind === "text"  → Text（**可点击 span 也是 Text**，只是多一层悬停高亮）
-//   kind === "image" → Image（source: image://emuera/<资源名>；取不到退化成 altText）
-//   kind === "shape" → Rectangle（space / rect / line）
+//   spanKind === ConsoleBackend.TextSpan  → Text（**可点击 span 也是 Text**，只是多一层悬停高亮）
+//   spanKind === ConsoleBackend.ImageSpan → Image（source: image://emuera/<资源名>；取不到退化成 altText）
+//   spanKind === ConsoleBackend.ShapeSpan → Rectangle（space / rect / line）
 //
 // 点击由区块自己上报：同一个「段」的多个区块共享同一份点击值，
 // 所以点哪个区块都等价（对齐 C# 的「先命中 part，再映射到 ConsoleButtonString」）。
@@ -75,7 +75,7 @@ Item {
     property real fixedWidth: 0
     property real fixedHeight: 0
     property bool imageOverlay: false
-    visible: !(stageLayer && kind === "image") || imageOverlay
+    visible: !(stageLayer && spanKind === ConsoleBackend.ImageSpan) || imageOverlay
     SystemPalette { id: systemPalette }
 
     readonly property string effectiveFontName: blockData && blockData.fontName
@@ -96,8 +96,9 @@ Item {
                                               ? blockData.bgColor : "transparent"
 
     readonly property bool inputEcho: blockData && blockData.inputEcho === true
-    readonly property string kind: blockData ? (blockData.kind || "text") : "text"
-    readonly property bool effectAvailable: kind !== "text" || textInViewport
+    readonly property int spanKind: blockData && blockData.spanKind !== undefined
+                                    ? blockData.spanKind : ConsoleBackend.TextSpan
+    readonly property bool effectAvailable: spanKind !== ConsoleBackend.TextSpan || textInViewport
     // 后处理绑定名（opt-in）：按钮 = "button:<按钮文字>"，图片 = "image:<资源名>"。
     // 没有这一项的区块永远是空串 —— 后处理层只会绑定到真正声明了名字的对象，
     // 不会把效果扩散到整块控制台。
@@ -106,7 +107,7 @@ Item {
             return "";
         if (blockData.isButton === true)
             return "button:" + String(blockData.text || "");
-        if (kind === "image")
+        if (spanKind === ConsoleBackend.ImageSpan)
             return "image:" + String(blockData.text || "");
         return "";
     }
@@ -146,7 +147,7 @@ Item {
         ? (blockData.imageButton || "") !== "" : false
     // 按钮替换图的绘制时机：C# ConsoleImagePart.cImageB 在 isSelecting||isFocus
     // （本组件对应 hovered）时改画 srcb，否则画 src。
-    readonly property bool showImageButton: block.kind === "image" && hasImageButton && hovered
+    readonly property bool showImageButton: block.spanKind === ConsoleBackend.ImageSpan && hasImageButton && hovered
 
     // 图片的 `<img ypos=N>`：C++ 折算成「行数」的纵向偏移（负 = 往上盖）。
     // eraTW 的画像枠/時間停止/特效各自在被打印的那一行，靠它拉回来盖在立絵边缘。
@@ -159,7 +160,7 @@ Item {
        ? blockData.pxLeft * cellWidth / columnWidthPx : layoutColumn * cellWidth
     y: pixelLayout && blockData.pxTop !== undefined
        ? blockData.pxTop * cellHeight / lineHeightPx : offsetRows * cellHeight
-    readonly property real imageWidthPx: kind === "image" && blockData.pxWidth !== undefined
+    readonly property real imageWidthPx: spanKind === ConsoleBackend.ImageSpan && blockData.pxWidth !== undefined
                                          ? blockData.pxWidth : 0
     // ---- `<div>` 自身的盒子（C# ConsoleDivPart.DrawTo -> BoxBorder.DrawBorder）----
     // C++ 把「背景填充 + 四边边框」拆成若干条盒子区块，几何是**引擎像素**
@@ -169,7 +170,7 @@ Item {
                                        ? blockData.boxW : 0
     readonly property real boxHeightPx: blockData && blockData.boxH !== undefined
                                         ? blockData.boxH : 0
-    readonly property bool isBox: block.kind === "box"
+    readonly property bool isBox: block.spanKind === ConsoleBackend.BoxSpan
     // 四角圆角（C# BoxBorder 的 radius）：引擎像素 -> 本地像素（× 缩放）。
     readonly property var boxRadii: (blockData && blockData.radii && blockData.radii.length === 4)
                                     ? blockData.radii : []
@@ -271,7 +272,7 @@ Item {
     // SETBGCOLOR 背景（画在文字之后，z = -1）
     Rectangle {
         objectName: "spanBg"
-        visible: block.kind === "text" && block.effectiveBgColor.a > 0
+        visible: block.spanKind === ConsoleBackend.TextSpan && block.effectiveBgColor.a > 0
         color: block.effectiveBgColor
         anchors.fill: parent
         z: -1
@@ -301,9 +302,9 @@ Item {
         objectName: "textCells"
         width: block.naturalLayoutWidth
         height: block.gridRows * block.cellHeight
-        visible: block.kind === "text" && (!block.inputEcho || block.blockData.textRuns !== undefined) && block.textInViewport
+        visible: block.spanKind === ConsoleBackend.TextSpan && (!block.inputEcho || block.blockData.textRuns !== undefined) && block.textInViewport
         // Keep the shaped Text in its pooled line delegate across viewport moves.
-        active: block.kind === "text" && block.blockData && (!block.inputEcho || block.blockData.textRuns !== undefined) && !!block.blockData.text
+        active: block.spanKind === ConsoleBackend.TextSpan && block.blockData && (!block.inputEcho || block.blockData.textRuns !== undefined) && !!block.blockData.text
         sourceComponent: block.blockData.textRuns === undefined ? plainText : tabbedText
     }
     Component {
@@ -377,7 +378,7 @@ Item {
         return name && backend ? backend.spritePaintRect(name, w, h) : Qt.rect(0, 0, w, h);
     }
     Connections {
-        target: block.kind === "image" && block.visible ? block.backend : null
+        target: block.spanKind === ConsoleBackend.ImageSpan && block.visible ? block.backend : null
         function onSpriteImagesChanged(names) {
             const n1 = String(block.blockData.text || "").toUpperCase()
             const n2 = String(block.blockData.imageButton || "").toUpperCase()
@@ -395,12 +396,12 @@ Item {
         id: imageItemB
         objectName: "blockImageButton"   // 供 QML 测试 findChild 命中
         // 后处理层按资源名接管（srcb）；objectName 留给测试，不复用。
-        readonly property string resourceName: (block.kind === "image" && block.blockData)
+        readonly property string resourceName: (block.spanKind === ConsoleBackend.ImageSpan && block.blockData)
                                                ? (block.blockData.imageButton || "") : ""
         readonly property string effectName: resourceName !== "" ? "image:" + resourceName : ""
         visible: block.showImageButton
         // <img srcb> 的 URL：保留为属性，供像素变更后重载（见下方 Connections）
-        readonly property string imageButtonUrl: (block.kind === "image" && visible
+        readonly property string imageButtonUrl: (block.spanKind === ConsoleBackend.ImageSpan && visible
                                                   && block.blockData && block.blockData.imageButton)
                                                  ? ("image://emuera/" + encodeURIComponent(block.blockData.imageButton)) : ""
         // imagesUnloaded = 本帧被要求重新取图（见上）；绑定本身永远不断。
@@ -437,14 +438,14 @@ Item {
         id: imageItem
         objectName: "blockImage"          // 供 QML 测试 findChild 命中
         // 后处理层按资源名接管（src）。
-        readonly property string resourceName: (block.kind === "image" && block.blockData)
+        readonly property string resourceName: (block.spanKind === ConsoleBackend.ImageSpan && block.blockData)
                                                ? (block.blockData.text || "") : ""
         readonly property string effectName: resourceName !== "" ? "image:" + resourceName : ""
-        visible: block.kind === "image" && !block.showImageButton
+        visible: block.spanKind === ConsoleBackend.ImageSpan && !block.showImageButton
         // QQuickImageProvider（Qt 文档）："image:" scheme + provider 标识 + id；
         // provider 名不区分大小写，id 其余部分保留大小写 —— 非 ASCII 资源名必须
         // 先 encodeURIComponent（C++ 侧 normalizeId 再 QUrl::fromPercentEncoding 还原）。
-        readonly property string imageUrl: (block.kind === "image" && visible
+        readonly property string imageUrl: (block.spanKind === ConsoleBackend.ImageSpan && visible
                                             && block.blockData && block.blockData.text)
                                            ? ("image://emuera/" + encodeURIComponent(block.blockData.text)) : ""
         source: block.imagesUnloaded ? "" : imageUrl
@@ -488,7 +489,7 @@ Item {
 
     Rectangle {
         id: shapeRect
-        visible: block.kind === "shape"
+        visible: block.spanKind === ConsoleBackend.ShapeSpan
         // C# rect coordinates are pixel offsets from the current line origin.
         // Convert them back to the logical grid used by the scaled QML stage.
         // The block's offsetRows already includes shapeY.
@@ -500,7 +501,7 @@ Item {
         height: block.blockData && block.blockData.shapeHeight !== undefined
                 ? block.blockData.shapeHeight * block.cellHeight / Math.max(1, block.lineHeightPx)
                 : block.height
-        opacity: (block.blockData && block.blockData.shapeType === "space") ? 0 : 1
+        opacity: (block.blockData && block.blockData.transparentShape === true) ? 0 : 1
         color: block.effectiveTextColor
     }
 

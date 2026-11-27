@@ -35,7 +35,7 @@
 //     setWidth/setHeight（Qt 文档 QWindow：width/height 是窗口几何，直接改
 //     即触发窗口管理器 resize）。不做屏幕钳制——窗口尺寸的唯一来源是配置；
 //     屏幕/合成器放不下是平台行为（启动后会核对一次并记录）；
-//   * setWindowMode("windowed"|"fullscreen"|"borderless")：窗口化 / 全屏 /
+//   * setWindowMode(Windowed / Fullscreen / Borderless)：窗口化 / 全屏 /
 //     无边框全屏。无边框全屏 = Qt::FramelessWindowHint + 覆盖整屏几何
 //     （Wayland 客户端不允许自定位窗口，退化为合成器全屏 showFullScreen，
 //     在 Wayland 上本来就是无边框的）；
@@ -57,8 +57,7 @@ class WindowController : public QObject {
     // 窗口由 QML 侧注入（Main.qml 根 ApplicationWindow）
     Q_PROPERTY(QQuickWindow* window READ window WRITE setWindow NOTIFY windowChanged FINAL)
     Q_PROPERTY(GuiManager* gui READ gui WRITE setGui NOTIFY guiChanged FINAL)
-    // "windowed" | "fullscreen" | "borderless"
-    Q_PROPERTY(QString windowMode READ windowMode WRITE setWindowMode NOTIFY windowModeChanged FINAL)
+    Q_PROPERTY(WindowMode windowMode READ windowMode WRITE setWindowMode NOTIFY windowModeChanged FINAL)
     // ---- 舞台（逻辑画布）尺寸：配置 ウィンドウ幅/高さ 的原始值 ----
     // 这是「舞台」在 QML 侧的**唯一**尺寸来源（与窗口几何共用 GuiManager 的
     // 同一对配置值，不引入第二份数据）：网格（列/行）、maxLineUnits、
@@ -76,6 +75,9 @@ class WindowController : public QObject {
     Q_PROPERTY(int screenRefreshRate READ screenRefreshRate NOTIFY screenRefreshRateChanged FINAL)
 
 public:
+    enum WindowMode { Windowed, Fullscreen, Borderless };
+    Q_ENUM(WindowMode)
+
     explicit WindowController(QObject* parent = nullptr);
     ~WindowController() override;
 
@@ -83,8 +85,8 @@ public:
     void setWindow(QQuickWindow* w);
     [[nodiscard]] GuiManager* gui() const { return m_gui; }
     void setGui(GuiManager* g);
-    [[nodiscard]] QString windowMode() const { return m_windowMode; }
-    void setWindowMode(const QString& mode);
+    [[nodiscard]] WindowMode windowMode() const { return m_windowMode; }
+    void setWindowMode(WindowMode mode);
     // 舞台（逻辑画布）尺寸 = 配置 ウィンドウ幅/高さ 原值（见上方属性注释）
     [[nodiscard]] int stageWidth() const;
     [[nodiscard]] int stageHeight() const;
@@ -127,7 +129,7 @@ private:
 
     QQuickWindow* m_window = nullptr;
     GuiManager*   m_gui = nullptr;
-    QString       m_windowMode = QStringLiteral("windowed");
+    WindowMode    m_windowMode = Windowed;
     // 只跟随设置里的「最大化」开关：用户手动还原后不会因设置刷新被强行回弹
     bool m_appliedMaximized = false;
     // 上次实际应用的窗口尺寸（Wayland 上 QWindow::width 是「请求值」，

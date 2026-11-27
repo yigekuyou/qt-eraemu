@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #include "console_backend.h"
+#include "console_command.h"
 #include "graphics_store.h"
 #include "ExtensionApi/extension_api.h"
 #include "button_string_creator.h"
@@ -2587,7 +2588,7 @@ void ConsoleBackend::updateStageModels(bool force) {
             PublishedImages images;
             for (const QVariant& value : blocks) {
                 QVariantMap image = value.toMap();
-                if (image.value(QStringLiteral("kind")).toString() != QStringLiteral("image"))
+                if (image.value(QStringLiteral("spanKind")).toInt() != ImageSpan)
                     continue;
                 image.insert(QStringLiteral("sourceRow"), row);
                 const double top = image.value(QStringLiteral("pxTop")).toDouble();
@@ -2702,8 +2703,15 @@ bool ConsoleBackend::stringInput() const {
 }
 
 bool ConsoleBackend::oneInput() const {
-    if (m_waitingInput) return m_inputToken.has(InstructionSuffix::OneInput);
-    return repeatableInput() && AstBuilder::tokenizeInstruction(m_inputSeriesKind).has(InstructionSuffix::OneInput);
+    return hasQueuedInput() && m_inputToken.has(InstructionSuffix::OneInput);
+}
+
+bool ConsoleBackend::primitiveInput() const {
+    return hasQueuedInput() && isInputKind(m_inputToken, InputKind::MouseKey);
+}
+
+bool ConsoleBackend::acceptsTextboxInput() const {
+    return hasQueuedInput() && !primitiveInput();
 }
 
 void ConsoleBackend::setPresentationWindow(QQuickWindow* window) {
@@ -2757,7 +2765,7 @@ bool ConsoleBackend::buttonValueAccepted(bool isIntegerButton) const {
 bool ConsoleBackend::canQueueButton(bool isInteger) const {
     if ((!m_waitingInput || m_inputSubmitted) && !repeatableInput()) return false;
     const auto& kind = m_waitingInput ? m_inputKind : m_inputSeriesKind;
-    const auto token = m_waitingInput ? m_inputToken : AstBuilder::tokenizeInstruction(kind);
+    const auto token = m_inputToken;
     if (isInputKind(token, InputKind::MouseKey)) return false;
     return isInteger || isInputKind(token, InputKind::Any) || inputExpectsString(token, kind);
 }
@@ -2977,7 +2985,7 @@ void ConsoleBackend::notifyInputDone() {
     ++m_generation;
     emit generationChanged();
     m_inputKind.clear();
-    m_inputToken = {};
+    // Keep the token available for type-ahead between waits in this timed series.
     m_inputNoFocus = false;
     m_inputDefault = QVariant();
     m_waitingInput = false;
@@ -3145,9 +3153,9 @@ void ConsoleBackend::updatePointer(double row, double col) {
             const QVariantMap block = value.toMap();
             const double left = block.value("pxLeft").toDouble();
             const double top = r * m_lineHeight + block.value("pxTop").toDouble();
-            const QString kind = block.value("kind").toString();
-            const bool image = kind == QLatin1String("image");
-            const bool box = kind == QLatin1String("box");
+            const int kind = block.value(QStringLiteral("spanKind")).toInt();
+            const bool image = kind == ImageSpan;
+            const bool box = kind == BoxSpan;
             // Box layout occupies one grid cell but paints the div background
             // or border rectangle. Match ConsoleBlock's naturalLayoutWidth/Height
             // before applying the same clip limits, in pixels.
@@ -3278,6 +3286,8 @@ QVariantList ConsoleBackend::flattenLine(const ConsoleDisplayLine& line, int row
         const ConsoleSegment& seg = line.segments.at(si);
         const auto appendBlock = [&](const ConsoleSpan& part, bool identityOnly) {
             QVariantMap m = part.toVariantMap();
+            m.insert(QStringLiteral("spanKind"), static_cast<int>(part.kind));
+            if (part.shapeType == QLatin1String("space")) m.insert(QStringLiteral("transparentShape"), true);
             m.insert("layer", part.layer());           // text / image / shape
             // 行内叠放顺序（委托内兄弟 z）：图压住先打印的字，后打印的字盖住图。
             // 跨行叠放（立絵/图层）由「后打印的行 = 后创建的委托」天然保序。
@@ -3453,7 +3463,24 @@ void ConsoleBackend::queueQtKey(int qtKey, int qtModifiers) {
     queueWaitInput([qtKey, qtModifiers](ConsoleBackend& target) { target.submitQtKey(qtKey, qtModifiers); }, repeatableInput());
 }
 
+void ConsoleBackend::queueTextboxEntry(const QString& text, bool titleActive) {
+    const QString command = text.trimmed();
+    if (command.startsWith(QLatin1Char('\\'))) {
+        const auto action = console_command::action(command);
+        const bool recognized = action != console_command::Action::Empty
+                             && action != console_command::Action::Unknown;
+        // During a script wait, unrecognized escapes belong to the script (e.g. \e and \n).
+        if (recognized || !hasQueuedInput() || titleActive) {
+            clearTextboxForSubmission();
+            emit consoleCommandEntered(command);
+            return;
+        }
+    }
+    if (!titleActive) queueTextboxText(text);
+}
+
 void ConsoleBackend::queueTextboxText(const QString& text) {
+    if (!acceptsTextboxInput()) return;
     queueWaitInput([text](ConsoleBackend& target) { target.submitTextboxText(text); }, repeatableInput());
 }
 

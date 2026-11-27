@@ -220,6 +220,7 @@ GameView/console_plane.cpp
 GameView/console_plane.h
 GameView/console_backend.cpp
 GameView/console_backend.h
+GameView/console_command.h
 GameView/effect_controller.cpp
 GameView/effect_controller.h
 GameView/dbus_debug.cpp

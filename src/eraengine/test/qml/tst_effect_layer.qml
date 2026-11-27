@@ -148,7 +148,7 @@ TestCase {
             contentRoot: content,
             stageRoot: composite,
             controller: ctl,
-            mode: "stub",
+            mode: EffectController.RenderStub,
             forceEnabled: true,     // 测试环境是 offscreen/software，强制打开
             width: scene.width,     // 真实用法是 anchors.fill: parent
             height: scene.height
@@ -236,6 +236,8 @@ TestCase {
 
         ctl.setGlobalStage("shader");
         compare(ctl.layer("global-stage").params.render, "shader");
+        compare(ctl.layer("global-stage").renderMode, EffectController.RenderShader);
+        verify(ctl.layer("global-stage").globalStage);
         compare(ctl.layer("global-stage").params.kind, "crt");
         compare(JSON.stringify(ctl.layer("btn")), JSON.stringify(before), "切换样式也不改绑定层");
 
@@ -271,7 +273,7 @@ TestCase {
         engine.gui.postEffectMode = "off";
         tryCompare(host, "layerCount", 1);
         compare(host.layerAt(0).layerId, "local");
-        compare(host.layerAt(0).renderMode, "stub");
+        compare(host.layerAt(0).renderMode, EffectController.RenderStub);
     }
 
     function test_host_builds_three_targets() {
@@ -421,9 +423,13 @@ TestCase {
 
         // mode 只是「层没写 params.render」时的默认路径，不再是全局总开关：
         // 设置里的后处理关闭不能顺手把绑定层也删掉/关掉。
-        fx.mode = "off";
+        fx.mode = EffectController.RenderOff;
         tryCompare(fx, "layerCount", 1);
         verify(fx.layerAt(0).outputItem === null, "默认路径 off → 本层透传");
+        ctl.setLayer("w", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), { render: "stub" });
+        tryVerify(() => fx.layerAt(0) && fx.layerAt(0).renderMode === EffectController.RenderStub);
+        ctl.setLayer("w", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), { render: "unknown" });
+        tryVerify(() => fx.layerAt(0) && fx.layerAt(0).renderMode === EffectController.RenderOff);
     }
 
     function test_live_flag_and_refresh() {
@@ -449,7 +455,7 @@ TestCase {
     // ---------------- 3. 着色器接线 ----------------
 
     function test_shader_url_from_kind() {
-        makeHost({ mode: "shader" });
+        makeHost({ mode: EffectController.RenderShader });
         ctl.setLayer("crt", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), { kind: "crt" });
         tryCompare(fx, "layerCount", 1);
         compare(fx.layerAt(0).shaderKind, "crt");
@@ -471,7 +477,7 @@ TestCase {
     }
 
     function test_shader_mode_maps_uniforms() {
-        makeHost({ mode: "shader" });
+        makeHost({ mode: EffectController.RenderShader });
         ctl.setLayer("tint", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), {
             kind: "tint", intensity: 0.2, amount: 0.5, aux0: 1, aux1: -0.5,
             vec0: [0.1, 0.2, 0.3, 0.4]
@@ -491,7 +497,7 @@ TestCase {
     }
 
     function test_vec0_accepts_rgb_only() {
-        makeHost({ mode: "shader" });
+        makeHost({ mode: EffectController.RenderShader });
         ctl.setLayer("tint", EffectController.Whole, "", Qt.rect(0, 0, 0, 0),
                      { kind: "tint", vec0: [1, 0.5, 0.25] });
         tryCompare(fx, "layerCount", 1);
@@ -509,8 +515,8 @@ TestCase {
         compare(ctl.layer("demo-tint").params.vec0.length, 4);
 
         tryCompare(fx, "layerCount", 2);
-        compare(fx.layerAt(0).renderMode, "shader");
-        compare(fx.layerAt(1).renderMode, "shader");
+        compare(fx.layerAt(0).renderMode, EffectController.RenderShader);
+        compare(fx.layerAt(1).renderMode, EffectController.RenderShader);
     }
 
     // ---------------- 4. 多层叠加 ----------------
@@ -551,7 +557,7 @@ TestCase {
     }
 
     function test_stack_skips_passthrough_layer() {
-        makeHost({ mode: "shader" });
+        makeHost({ mode: EffectController.RenderShader });
         // shader 模式下「没有 URL」= 整层透传（kind 拼错时的降级）
         ctl.setLayer("broken", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), {});
         ctl.setLayer("tint", EffectController.Whole, "", Qt.rect(0, 0, 0, 0), { kind: "tint" });
@@ -622,7 +628,7 @@ TestCase {
     // ---------------- 5. 区域：先定义区域，再绑着色器 ----------------
 
     function test_region_define_and_bind() {
-        makeHost({ mode: "shader" });
+        makeHost({ mode: EffectController.RenderShader });
         const area = Qt.rect(120, 80, 300, 200);
         verify(ctl.defineRegion("zone", area));
         compare(ctl.regionIds(), ["zone"]);
@@ -703,7 +709,7 @@ TestCase {
         compare(ctl.layerIds(), ["region-crt", "region-tint"]);
         compare(ctl.layer("region-crt").rect.width, 200);
         tryCompare(fx, "layerCount", 2);
-        compare(fx.layerAt(0).renderMode, "shader");
-        compare(fx.layerAt(1).renderMode, "shader");
+        compare(fx.layerAt(0).renderMode, EffectController.RenderShader);
+        compare(fx.layerAt(1).renderMode, EffectController.RenderShader);
     }
 }

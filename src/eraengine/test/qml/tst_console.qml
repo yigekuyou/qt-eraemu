@@ -18,6 +18,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtTest
+import io.yigekuoyou.eraengine
 
 // QML 侧测试：只验证“接线/呈现”，逻辑在 C++（test_console_backend）已覆盖。
 // 视图形态：ListView（一行一委托，行内 Repeater 建区块）——
@@ -1010,7 +1011,7 @@ TestCase {
 
         compare(view.rowCount, 1);
         const block = view.blockAt(0, 0);
-        verify(block !== null && block.kind === "text");
+        verify(block !== null && block.spanKind === ConsoleBackend.TextSpan);
         compare(findChild(block, "gridGlyph").text, text);
         const remaining = backend.gridColumns * view.cellWidth - 4 * view.cellWidth;
         const offset = data.alignment === 0 ? 0 : data.alignment === 1 ? remaining / 2 : remaining;
@@ -1027,7 +1028,7 @@ TestCase {
 
         compare(view.rowCount, 1);
         const label = view.blockAt(0, 1);
-        verify(label !== null && label.kind === "text");
+        verify(label !== null && label.spanKind === ConsoleBackend.TextSpan);
         compare(findChild(label, "gridGlyph").text, "NEXT");
         const first = view.blockAt(0, 0);
         const bLeft = 3 * view.cellWidth;
@@ -1738,7 +1739,7 @@ TestCase {
         for (let row = 0; row < lines.length; ++row) {
             const block = view.blockAt(row, 0);
             verify(block !== null);
-            compare(block.kind, "text");
+            compare(block.spanKind, ConsoleBackend.TextSpan);
             compare("" + findChild(block, "blockImage").source, "",
                     "text must not be passed to the image provider");
             compare("" + findChild(block, "blockImageButton").source, "");
@@ -2625,7 +2626,7 @@ TestCase {
         verify(block !== null, "第 0 行有区块对象");
         const sel = "face_01_sel";
         block.blockData = {
-            kind: "image", text: "face_01", imageButton: sel, isInteger: true,
+            spanKind: ConsoleBackend.ImageSpan, text: "face_01", imageButton: sel, isInteger: true,
             clickable: true, generation: backend.clickableGeneration,
             col: 0, row: 0, cols: 4, rows: 2
         };
@@ -2656,7 +2657,7 @@ TestCase {
         compare(swap.visible, false);
 
         // 没有 srcb 的图片区块退化成单张：B 永远不参与
-        block.blockData = { kind: "image", text: "face_01", col: 0, row: 0, cols: 1, rows: 1 };
+        block.blockData = { spanKind: ConsoleBackend.ImageSpan, text: "face_01", col: 0, row: 0, cols: 1, rows: 1 };
         compare(block.hasImageButton, false);
         compare(block.showImageButton, false);
         compare(swap.visible, false);
@@ -3250,7 +3251,7 @@ TestCase {
         backend = engine.console;
         view.backend = backend;
         try {
-            tryVerify(() => !backend.waitingInput && backend.queuedInputKind === "TONEINPUT"
+            tryVerify(() => !backend.waitingInput && backend.acceptsTextboxInput && backend.oneInput
                             && backend.lineText(backend.lineCount - 1) === "frame-0-0");
             const field = findChild(inputBar, "consoleInputField");
             win.requestActivate();
@@ -3295,7 +3296,7 @@ TestCase {
         backend = engine.console;
         view.backend = backend;
         try {
-            tryVerify(() => !backend.waitingInput && backend.queuedInputKind === "TONEINPUT"
+            tryVerify(() => !backend.waitingInput && backend.acceptsTextboxInput && backend.oneInput
                             && backend.lineText(backend.lineCount - 1) === "frame-0-0");
             tryVerify(() => view.blockAt(0, 0) !== null);
             const button = view.blockAt(0, 0);
@@ -3321,6 +3322,9 @@ TestCase {
         const ack = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
         ack.target = backend;
         ack.signalName = "framePresented";
+        const config = Qt.createQmlObject('import QtTest; SignalSpy {}', tc);
+        config.target = engine;
+        config.signalName = "configDialogRequested";
         try {
             tryVerify(function() { return backend.lineCount >= 1; });
             const field = findChild(inputBar, "consoleInputField");
@@ -3329,15 +3333,25 @@ TestCase {
             tryCompare(backend, "inputKind", "INPUTS");
             tryVerify(function() { return ack.count > 0; });
             compare(backend.lineText(1), "live-user-edit");
-            backend.queueTextboxText("alpha\\n7");
+            field.text = "  \\  cOnFiG arg  ";
+            inputBar.submit();
+            tryCompare(config, "count", 1);
+            compare(field.text, "");
+            verify(backend.acceptsTextboxInput && backend.stringInput);
+
+            // CONFIGURATION is script text; \\n separates two queued inputs.
+            field.text = "\\CONFIGURATION\\n7";
+            inputBar.submit();
             tryCompare(backend, "inputKind", "WAIT");
             let text = "";
             for (let row = 0; row < backend.lineCount; ++row) text += backend.lineText(row) + "\n";
-            verify(text.indexOf("text-alpha") >= 0, text);
+            verify(text.includes("text-\\CONFIGURATION\n"), text);
+            compare(config.count, 1);
             verify(text.indexOf("second-7") >= 0, text);
             verify(text.indexOf("clear-\n") >= 0, text);
             compare(backend.textboxText(), "");
         } finally {
+            config.destroy();
             ack.destroy();
             backend = previous;
             view.backend = previous;
@@ -3834,6 +3848,8 @@ TestCase {
         spy.target = backend;
         spy.signalName = "mouseKeySubmitted";
         consoleFixture.request(backend, "INPUTMOUSEKEY");
+        verify(backend.primitiveInput);
+        verify(!backend.acceptsTextboxInput);
         const mouse = findChild(view, "primitiveMouse");
         mouseClick(mouse, 12, 15, Qt.LeftButton);
         tryCompare(spy, "count", 1);
@@ -4051,7 +4067,7 @@ TestCase {
             "file://" + consoleQmlPath.replace("Console.qml", "ConsoleBlock.qml"));
         verify(blockComp.status === Component.Ready, blockComp.errorString());
         const blk = blockComp.createObject(host, {
-            "blockData": ({ kind: "image", text: "FACE_0", col: 0, row: 0,
+            "blockData": ({ spanKind: ConsoleBackend.ImageSpan, text: "FACE_0", col: 0, row: 0,
                             cols: 1, rows: 1, pxLeft: 0, pxTop: 0,
                             pxWidth: 200, pxHeight: 200 }),
             "cellWidth": 7, "columnWidthPx": 7, "cellHeight": 20, "fontSize": 14
@@ -4074,7 +4090,7 @@ TestCase {
                 "翻回来即恢复：绑定没被打断，不依赖任何回调再赋值");
 
         // 资源名换了也要跟着变（绑定没被 source="" 打断的反证）
-        blk.blockData = { kind: "image", text: "FACE_1", col: 0, row: 0,
+        blk.blockData = { spanKind: ConsoleBackend.ImageSpan, text: "FACE_1", col: 0, row: 0,
                           cols: 1, rows: 1, pxLeft: 0, pxTop: 0,
                           pxWidth: 200, pxHeight: 200 };
         compare(String(img.source), "image://emuera/FACE_1", "换名跟随");

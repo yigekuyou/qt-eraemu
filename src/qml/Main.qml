@@ -370,10 +370,8 @@ ApplicationWindow {
     }
     Connections {
         target: eraEngine
-        function onConsoleCommandRequested(command) {
-            if (command === "CONFIG") mainWindow.openConfig();
-            else if (command === "DEBUG") mainWindow.openDebug();
-        }
+        function onConfigDialogRequested() { mainWindow.openConfig(); }
+        function onDebugDialogRequested() { mainWindow.openDebug(); }
     }
 
     // ---- 菜单动作（QtQuick.Controls 的 MenuItem 用 action 承载快捷键）----
@@ -481,8 +479,8 @@ ApplicationWindow {
         id: actWindowed
         text: qsTr("窗口化")
         checkable: true
-        checked: windowController.windowMode === "windowed"
-        onTriggered: windowController.windowMode = "windowed"
+        checked: windowController.windowMode === WindowController.Windowed
+        onTriggered: windowController.windowMode = WindowController.Windowed
     }
     Action {
         id: actFullscreen
@@ -494,15 +492,15 @@ ApplicationWindow {
         //     这里再绑同一个键会「一次按键跑两个动作」（toggle + 强制 fullscreen），
         //     反而切不回窗口化。
         checkable: true
-        checked: windowController.windowMode === "fullscreen"
-        onTriggered: windowController.windowMode = "fullscreen"
+        checked: windowController.windowMode === WindowController.Fullscreen
+        onTriggered: windowController.windowMode = WindowController.Fullscreen
     }
     Action {
         id: actBorderless
         text: qsTr("无边框全屏")
         checkable: true
-        checked: windowController.windowMode === "borderless"
-        onTriggered: windowController.windowMode = "borderless"
+        checked: windowController.windowMode === WindowController.Borderless
+        onTriggered: windowController.windowMode = WindowController.Borderless
     }
     Action {
         id: actAbout
@@ -788,8 +786,8 @@ ApplicationWindow {
     Shortcut {
         sequences: [StandardKey.Cancel]
         enabled: !mainWindow.isMobile && !mainWindow.activeDialog
-                 && windowController.windowMode !== "windowed"
-        onActivated: windowController.windowMode = "windowed"
+                 && windowController.windowMode !== WindowController.Windowed
+        onActivated: windowController.windowMode = WindowController.Windowed
     }
 
     // ---- 启动收尾 ----
@@ -799,7 +797,7 @@ ApplicationWindow {
         mainWindow.maybeCreateNativeMenuBar();
         // 移动端默认全屏（窗口模式在 C++，Wayland 之外的桌面不受影响）
         if (isMobile)
-            windowController.windowMode = "fullscreen";
+            windowController.windowMode = WindowController.Fullscreen;
 
         if (isAndroid) {
             gamePicker.open();

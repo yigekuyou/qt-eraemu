@@ -81,6 +81,9 @@ public:
     };
     Q_ENUM(Target)
 
+    enum RenderMode { RenderInherit, RenderOff, RenderStub, RenderShader };
+    Q_ENUM(RenderMode)
+
     explicit EffectController(QObject* parent = nullptr);
     using Command = std::function<void(EffectController&)>;
     Command publication() const;
@@ -181,7 +184,7 @@ private:
     int indexOf(const QString& id) const;
     int indexOfRegion(const QString& id) const;
     // 写入/覆盖一层并排序、发信号（setLayer 与 setRegionLayer 共用）。
-    void putLayer(const QVariantMap& descriptor);
+    void putLayer(QVariantMap descriptor);
     void sortByZ();
 
     bool m_enabled = true;

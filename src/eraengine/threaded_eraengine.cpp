@@ -88,6 +88,8 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
     connect(m_runtime, &EraEngine::scriptsLoaded, m_runtime, metadata);
     connect(m_runtime, &EraEngine::loadHeartbeatChanged, m_runtime, metadata);
     connect(m_runtime, &EraEngine::loadFailureChanged, m_runtime, metadata);
+    connect(console(), &ConsoleBackend::consoleCommandEntered,
+            m_runtime, &EraEngine::executeConsoleCommand, Qt::QueuedConnection);
     relay(m_runtime, this);
     relay(m_runtime->getAudio(), audio());
     connect(m_runtime->getAudio(), &AudioPipelinePool::stateChanged, m_runtime,

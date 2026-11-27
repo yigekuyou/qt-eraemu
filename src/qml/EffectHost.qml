@@ -37,7 +37,7 @@ Item {
     property Item contentRoot: null
     property Item stageRoot: null
     property EffectController controller: null
-    property string mode: "stub"        // 层未声明 params.render 时的默认渲染路径
+    property int mode: EffectController.RenderStub        // 层未声明 params.render 时的默认渲染路径
     property real renderScale: 1.0      // 舞台 → 设备的缩放系数（封顶 2，由调用方给）
     property bool forceEnabled: false   // 测试/调试：忽略后端检测
     property bool stacking: true        // 同一目标的多层是否逐层叠加

@@ -65,6 +65,9 @@ class EraEngine : public QObject
     QML_ELEMENT
 
 public:
+    enum ConfigEditor { TextEditor, BoolEditor, IntEditor, EnumEditor, FontEditor };
+    Q_ENUM(ConfigEditor)
+
     explicit EraEngine(QObject *parent = nullptr, bool exposeServices = true,
                        RuntimeDomainLease::Mode domain = RuntimeDomainLease::Mode::Synchronous);
     void adoptRuntimeObjects(QObject* guiHost = nullptr, ConsoleBackend* viewConsole = nullptr, GuiManager* gui = nullptr);
@@ -347,6 +350,8 @@ signals:
     void frameCaptureRequested(const QString& prefix, int limit);
     void frameCaptureStopRequested();
     void consoleCommandRequested(const QString& command);
+    void configDialogRequested();
+    void debugDialogRequested();
 
 private:
     RuntimeDomainLease m_runtimeDomain; // Must precede all global-state clients.

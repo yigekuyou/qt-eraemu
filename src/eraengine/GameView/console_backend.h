@@ -272,6 +272,17 @@ class ConsoleBackend : public QAbstractListModel {
     QML_NAMED_ELEMENT(ConsoleBackend)
     QML_UNCREATABLE("ConsoleBackend 由 EraEngine 提供")
 
+public:
+    enum SpanKind {
+        TextSpan = static_cast<int>(ConsoleSpanKind::Text),
+        ImageSpan = static_cast<int>(ConsoleSpanKind::Image),
+        ShapeSpan = static_cast<int>(ConsoleSpanKind::Shape),
+        BoxSpan = static_cast<int>(ConsoleSpanKind::Box),
+    };
+    Q_ENUM(SpanKind)
+
+private:
+
     Q_PROPERTY(QRect textboxRect READ textboxRect NOTIFY textboxRectChanged)
     Q_PROPERTY(bool atDisplayEnd READ atDisplayEnd WRITE setAtDisplayEnd NOTIFY atDisplayEndChanged)
     Q_PROPERTY(int  lineCount        READ lineCount                            NOTIFY lineCountChanged)
@@ -281,7 +292,7 @@ class ConsoleBackend : public QAbstractListModel {
     // QML 用它设定 ListView 的 cacheBuffer，跨行图在锚点行滚出视口后仍保持可见。
     Q_PROPERTY(int  maxSpanReach     READ maxSpanReach                         NOTIFY lineCountChanged)
     Q_PROPERTY(int  frameMs          READ frameMs          WRITE setFrameMs    NOTIFY frameMsChanged)
-    Q_PROPERTY(QString inputKind     READ inputKind                            NOTIFY inputRequested)
+    Q_PROPERTY(QString inputKind     READ inputKind                            NOTIFY waitingInputChanged)
     Q_PROPERTY(bool inputNoFocus READ inputNoFocus NOTIFY waitingInputChanged)
     Q_PROPERTY(bool anyKeyInput READ anyKeyInput NOTIFY waitingInputChanged)
     Q_PROPERTY(bool stringInput READ stringInput NOTIFY waitingInputChanged)
@@ -289,6 +300,9 @@ class ConsoleBackend : public QAbstractListModel {
     Q_PROPERTY(bool acceptsStringButtons READ acceptsStringButtons NOTIFY waitingInputChanged)
     Q_PROPERTY(bool waitingInput     READ waitingInput                         NOTIFY waitingInputChanged)
     Q_PROPERTY(QString queuedInputKind READ queuedInputKind NOTIFY waitingInputChanged)
+    // Both flags remain usable between waits in the same timed input series.
+    Q_PROPERTY(bool acceptsTextboxInput READ acceptsTextboxInput NOTIFY waitingInputChanged)
+    Q_PROPERTY(bool primitiveInput READ primitiveInput NOTIFY waitingInputChanged)
     // 本次等待是否开了鼠标输入（INPUT/INPUTS 族第 2 实参）。
     // QML 用它决定按钮是否接受右/中键 —— 没开鼠标输入时右中键不该选中按钮。
     Q_PROPERTY(bool mouseInputEnabled READ mouseInputEnabled                   NOTIFY waitingInputChanged)
@@ -474,9 +488,9 @@ public:
     [[nodiscard]] int  maxSpanReach() const { return m_maxSpanReach; }
     [[nodiscard]] int  frameMs() const { return m_frameMs; }
     [[nodiscard]] QString inputKind() const { return m_inputKind; }
-    [[nodiscard]] QString queuedInputKind() const {
-        return m_waitingInput || repeatableInput() ? m_inputSeriesKind : QString();
-    }
+    [[nodiscard]] QString queuedInputKind() const { return hasQueuedInput() ? m_inputSeriesKind : QString(); }
+    [[nodiscard]] bool acceptsTextboxInput() const;
+    [[nodiscard]] bool primitiveInput() const;
     [[nodiscard]] bool inputNoFocus() const { return m_inputNoFocus; }
     [[nodiscard]] bool anyKeyInput() const;
     [[nodiscard]] bool stringInput() const;
@@ -672,6 +686,7 @@ public:
     Q_INVOKABLE void queueAnyKey();
     Q_INVOKABLE void queueMouseKey(int type, int r1, int r2, int r3, int r4);
     Q_INVOKABLE void queueQtKey(int qtKey, int qtModifiers);
+    Q_INVOKABLE void queueTextboxEntry(const QString& text, bool titleActive);
     Q_INVOKABLE void queueTextboxText(const QString& text);
     Q_INVOKABLE void clickAt(int lineIndex, int segmentIndex, int mouseButton = 1,
                              int qtModifiers = 0);
@@ -740,6 +755,7 @@ signals:
     void clickableGenerationChanged();
     void stageChanged();
     void inputRequested(const QString& kind);
+    void consoleCommandEntered(const QString& command);
     // 一次**鼠标**点击的变量交付：mouseButton 1=左 2=右 3=中；
     // modifierBits 是 C# 的修饰位（见 KeyMap::emuModifierBits）；
     // buttonString 是这次点击的 SelectedString（没点到按钮时为空）；
@@ -838,6 +854,7 @@ private:
         Command deliver;
     };
     bool repeatableInput() const { return m_timedInput && !m_inputLine.isEmpty(); }
+    bool hasQueuedInput() const { return m_waitingInput || repeatableInput(); }
     void queueWaitInput(Command deliver, bool acrossFrames);
     void enqueueInput(QueuedInput input);
     void scheduleInputDrain();

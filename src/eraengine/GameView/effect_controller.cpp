@@ -192,11 +192,24 @@ void EffectController::setLayer(const QString& id,
     putLayer(descriptor);
 }
 
-void EffectController::putLayer(const QVariantMap& descriptor)
+void EffectController::putLayer(QVariantMap descriptor)
 {
     const QString id = descriptor.value(QString::fromLatin1(kId)).toString();
     if (id.isEmpty())
         return;
+
+    const auto params = descriptor.value(QString::fromLatin1(kParams)).toMap();
+    const auto render = params.constFind(QStringLiteral("render"));
+    RenderMode renderMode = RenderInherit;
+    if (render != params.cend()) {
+        const QString mode = render->toString();
+        if (mode == QLatin1String("stub")) renderMode = RenderStub;
+        else if (mode == QLatin1String("shader")) renderMode = RenderShader;
+        else renderMode = RenderOff;
+    }
+    descriptor.insert(QStringLiteral("renderMode"), static_cast<int>(renderMode));
+    descriptor.insert(QStringLiteral("globalStage"),
+                      params.value(QStringLiteral("scope")).toString() == QLatin1String("global"));
 
     const int at = indexOf(id);
     if (at >= 0) {

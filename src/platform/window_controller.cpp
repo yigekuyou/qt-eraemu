@@ -36,10 +36,6 @@ constexpr int kWindowSizeMax = 0x00FFFFFF;   // QWINDOWSIZE_MAX（qwindow_p.h �
 constexpr int kMinWindowWidth  = 320;
 constexpr int kMinWindowHeight = 240;
 
-constexpr const char* kModeWindowed   = "windowed";
-constexpr const char* kModeFullscreen = "fullscreen";
-constexpr const char* kModeBorderless = "borderless";
-
 // Qt.labs.platform 的原生菜单栏只在**真实桌面合成器**平台上有实现：
 // xcb（X11/XWayland）与 wayland 会创建 QPlatformMenuBar；offscreen /
 // minimal / vnc / eglfs / linuxfb 没有原生菜单接口。旧实现只看 D-Bus
@@ -148,24 +144,15 @@ int WindowController::stageHeight() const {
                  : ConfigLoader::configIntDefault(QStringLiteral("ウィンドウ高さ"));
 }
 
-void WindowController::setWindowMode(const QString& mode) {
-    const QString m = mode.toLower();
-    if (m != QLatin1String(kModeWindowed) && m != QLatin1String(kModeFullscreen) &&
-        m != QLatin1String(kModeBorderless)) {
-        qWarning("WindowController: 未知窗口模式 \"%s\"", qPrintable(mode));
-        return;
-    }
-    if (m == m_windowMode)
-        return;
-    m_windowMode = m;
+void WindowController::setWindowMode(WindowMode mode) {
+    if (mode == m_windowMode) return;
+    m_windowMode = mode;
     applyWindowState();
     emit windowModeChanged();
 }
 
 void WindowController::toggleFullscreen() {
-    setWindowMode(m_windowMode == QLatin1String(kModeFullscreen)
-                      ? QLatin1String(kModeWindowed)
-                      : QLatin1String(kModeFullscreen));
+    setWindowMode(m_windowMode == Fullscreen ? Windowed : Fullscreen);
 }
 
 bool WindowController::hasGlobalMenuBar() {
@@ -211,7 +198,7 @@ QSize WindowController::targetWindowSize() const {
 void WindowController::applyWindowSize() {
     if (!m_window || !m_gui)
         return;
-    if (m_windowMode != QLatin1String(kModeWindowed))
+    if (m_windowMode != Windowed)
         return;   // 全屏/无边框全屏时几何由窗口模式接管
 
     const QSize target = targetWindowSize();
@@ -256,12 +243,12 @@ void WindowController::applyWindowSize() {
 void WindowController::applyWindowState() {
     if (!m_window)
         return;
-    if (m_windowMode == QLatin1String(kModeFullscreen)) {
+    if (m_windowMode == Fullscreen) {
         clearFramelessHint();
         m_window->showFullScreen();
         return;
     }
-    if (m_windowMode == QLatin1String(kModeBorderless)) {
+    if (m_windowMode == Borderless) {
         // 无边框全屏：去掉窗口装饰并铺满整块屏幕（含任务栏区域）。
         // Wayland 客户端不允许自己定位窗口（无全局坐标），退化成
         // showFullScreen——Wayland 上的全屏本来就无边框。
@@ -300,7 +287,7 @@ void WindowController::clearFramelessHint() {
 void WindowController::verifyWindowSize() {
     if (m_initialGeometryChecked || !m_window || !m_gui)
         return;
-    if (m_windowMode != QLatin1String(kModeWindowed) || !m_window->isVisible())
+    if (m_windowMode != Windowed || !m_window->isVisible())
         return;
     // 配置要求最大化时，实际几何本来就该由窗口管理器决定，不做对账。
     if (m_gui->maximized())

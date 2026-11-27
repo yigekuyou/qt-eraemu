@@ -103,11 +103,11 @@ Dialog {
                             enabled: !row.modelData.locked
                             Layout.preferredWidth: Math.min(230, dlg.width / 2 - 24)
                             sourceComponent: {
-                                switch (row.modelData.type) {
-                                case "bool": return boolEditor;
-                                case "int": return intEditor;
-                                case "enum": return enumEditor;
-                                case "font": return fontEditor;
+                                switch (row.modelData.editor) {
+                                case EraEngine.BoolEditor: return boolEditor;
+                                case EraEngine.IntEditor: return intEditor;
+                                case EraEngine.EnumEditor: return enumEditor;
+                                case EraEngine.FontEditor: return fontEditor;
                                 default: return textEditor;
                                 }
                             }

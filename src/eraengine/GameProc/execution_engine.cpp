@@ -1013,7 +1013,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
         for (const auto& expr : line.argument.exprs) {
             params.append(static_cast<int>(ev.evaluate(*expr, m_storage, m_gameBaseData, m_activeScope).toLongLong()));
         }
-        emit consolePrintShape("rect", params);
+        emit consolePrintShape(PrintGraphicKind::Rectangle, params);
         return true;
     }
     if (token.keyword == Key::PrintGraphic && token.mode<PrintGraphicKind>() == PrintGraphicKind::Space) {
@@ -1027,7 +1027,7 @@ bool ExecutionEngine::executeInstruction(const execution::Instruction& line, era
                 : evaluateOperand(ev, a, m_storage, m_gameBaseData, m_activeScope).toLongLong()));
             if (param.size() == 4) break;
         }
-        if (!param.isEmpty()) emit consolePrintShape("space", param.mid(0, 1));
+        if (!param.isEmpty()) emit consolePrintShape(PrintGraphicKind::Space, param.mid(0, 1));
         return true;
     }
 

@@ -188,6 +188,7 @@ struct PrintTemplatePart {
     bool widthIsPixels = false;
     bool heightIsPixels = false;
     bool yposIsPixels = false;
+    bool transparentShape = false;
     QString shapeType;
     QList<int> shapeParams;
     bool xposIsPixels = false;

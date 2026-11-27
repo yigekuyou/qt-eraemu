@@ -92,8 +92,11 @@ public:
     bool isEnabled() const { return m_enabled; }
     void setEnabled(bool on);
 
-    QString mode() const { return m_mode; }
+    static RenderMode parseRenderMode(QStringView text);
+    static QString renderModeName(RenderMode mode);
+    QString mode() const { return renderModeName(m_mode); }
     void setMode(const QString& mode);
+    void setRenderMode(RenderMode mode);
 
     QVariantList layers() const { return m_layers; }
     QVariantList regions() const { return m_regions; }
@@ -123,6 +126,7 @@ public:
     // 它们的参数 —— 设置项的作用域就是全局舞台本身。
     // 层的 params 带 render(=mode)/scope(=global)，EffectLayer 据此选渲染路径。
     Q_INVOKABLE void setGlobalStage(const QString& mode);
+    void setGlobalStageMode(RenderMode mode);
     static constexpr const char* globalStageId() { return "global-stage"; }
 
     // QML Item 没有暴露 stackAfter()，局部输出用它保留绘制位置。
@@ -185,10 +189,12 @@ private:
     int indexOfRegion(const QString& id) const;
     // 写入/覆盖一层并排序、发信号（setLayer 与 setRegionLayer 共用）。
     void putLayer(QVariantMap descriptor);
+    bool putRegionLayer(const QString& id, const QString& region, const QVariantMap& params,
+                        bool live, int z, RenderMode renderMode, bool globalStage);
     void sortByZ();
 
     bool m_enabled = true;
-    QString m_mode = QStringLiteral("off");
+    RenderMode m_mode = RenderOff;
     QVariantList m_layers;
     QVariantList m_regions;
 };

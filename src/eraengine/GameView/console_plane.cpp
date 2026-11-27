@@ -277,7 +277,7 @@ QList<ConsolePlaneIssue> ConsolePlane::inspect(const ConsoleBuffer& buffer,
                 // 和图片一样不受「一区块 = 一行」的启发式约束；
                 // 只有 space（占位）才必须与行高一致。
                 if (part.kind == ConsoleSpanKind::Shape
-                    && part.shapeType != QLatin1String("space")) continue;
+                    && !part.transparentShape) continue;
                 if (part.height > 0 && part.height != lineHeight) {
                     issues.append({i, QStringLiteral("区块像素高 %1 ≠ 行高 %2（kind=%3 text=\"%4\"）")
                                           .arg(part.height).arg(lineHeight)

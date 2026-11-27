@@ -9,9 +9,13 @@
 #include <QMetaProperty>
 
 namespace {
-QVariantMap values(QObject* object) {
+// The textual compatibility property has its own typed transport in both directions.
+const int postEffectModeProperty = GuiManager::staticMetaObject.indexOfProperty("postEffectMode");
+
+QVariantMap values(QObject* object, int skipProperty = -1) {
     QVariantMap result;
     for (int i = QObject::staticMetaObject.propertyCount(); i < object->metaObject()->propertyCount(); ++i) {
+        if (i == skipProperty) continue;
         const auto property = object->metaObject()->property(i);
         if (!property.metaType().flags().testFlag(QMetaType::PointerToQObject))
             result.insert(QString::fromLatin1(property.name()), property.read(object));
@@ -89,7 +93,7 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
     connect(m_runtime, &EraEngine::loadHeartbeatChanged, m_runtime, metadata);
     connect(m_runtime, &EraEngine::loadFailureChanged, m_runtime, metadata);
     connect(console(), &ConsoleBackend::consoleCommandEntered,
-            m_runtime, &EraEngine::executeConsoleCommand, Qt::QueuedConnection);
+            m_runtime, &EraEngine::executeConsoleAction, Qt::QueuedConnection);
     relay(m_runtime, this);
     relay(m_runtime->getAudio(), audio());
     connect(m_runtime->getAudio(), &AudioPipelinePool::stateChanged, m_runtime,
@@ -136,13 +140,13 @@ ThreadedEraEngine::ThreadedEraEngine(QObject* parent) : QObject(parent) {
     }, Qt::QueuedConnection);
     connect(gui(), &GuiManager::settingsChanged, this, [this] {
         if (m_applying) return;
-        const auto properties = values(gui());
+        const auto properties = values(gui(), postEffectModeProperty);
         post([properties](EraEngine& runtime) { writeValues(runtime.getGuiManager(), properties); });
     });
     connect(gui(), &GuiManager::postEffectModeChanged, this, [this] {
         if (m_applying) return;
-        const auto mode = gui()->postEffectMode();
-        post([mode](EraEngine& runtime) { runtime.getGuiManager()->setPostEffectMode(mode); });
+        const auto mode = gui()->postEffectRenderMode();
+        post([mode](EraEngine& runtime) { runtime.getGuiManager()->setPostEffectRenderMode(mode); });
     });
     // GUI polling observes only the atomic dirty/depth counter. It requests a
     // Quick frame; an unexposed/null presenter drains without waiting for vsync.
@@ -234,7 +238,8 @@ void ThreadedEraEngine::publish(ConsoleBackend::Publication output) {
     frame.engine.insert("diagnostics", m_runtime->parseDiagnosticTexts());
     frame.engine.insert("configItems", m_configItems);
     frame.engine.insert("loading", m_runtime->isLoadingScripts());
-    frame.gui = values(m_runtime->getGuiManager());
+    frame.gui = values(m_runtime->getGuiManager(), postEffectModeProperty);
+    frame.postEffectMode = m_runtime->getGuiManager()->postEffectRenderMode();
     frame.game = m_runtime->gameBaseData()->toMap();
     frame.auxiliary = [this, audioState = m_runtime->getAudio()->publication(),
                        effectsState = m_runtime->getEffects()->publication()] {
@@ -265,6 +270,7 @@ void ThreadedEraEngine::publish(ConsoleBackend::Publication output) {
 void ThreadedEraEngine::apply(Frame frame) {
     m_applying = true;
     writeValues(gui(), frame.gui);
+    gui()->setPostEffectRenderMode(frame.postEffectMode);
     for (auto it = frame.game.cbegin(); it != frame.game.cend(); ++it)
         gameBaseData()->set(it.key(), it.value().toString());
     frame.console(*console());

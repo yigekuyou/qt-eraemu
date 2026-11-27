@@ -227,7 +227,7 @@ signals:
     void consoleResetBgColor();
     void consoleRedraw(qint64 mode);
     // PRINT_RECT / PRINT_SPACE：行内图形（C# Console.PrintShape）
-    void consolePrintShape(const QString& type, const QList<int>& params);
+    void consolePrintShape(PrintGraphicKind kind, const QList<int>& params);
     // OUTPUTLOG：把显示行日志写进 emuera.log（C# Console.OutputLog(null)）
     void consoleOutputLog();
 

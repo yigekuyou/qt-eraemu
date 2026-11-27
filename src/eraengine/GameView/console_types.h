@@ -233,6 +233,7 @@ struct ConsoleSpan {
     int shapeY = 0;
     int shapeWidth = 0;
     int shapeHeight = 0;
+    bool     transparentShape = false;
     bool     error = false;     // 字体/资源异常（C# part.Error）
 
     [[nodiscard]] bool canDivide() const { return kind == ConsoleSpanKind::Text && !error; }
@@ -292,6 +293,7 @@ struct ConsoleSpan {
         m.insert("imageH", imageSize.height());
         if (!imageButton.isEmpty()) m.insert("imageButton", imageButton);
         m.insert("shapeType", shapeType);
+        if (transparentShape) m.insert(QStringLiteral("transparentShape"), true);
         m.insert("shapeX", shapeX);
         m.insert("shapeY", shapeY);
         m.insert("shapeWidth", shapeWidth);

@@ -24,6 +24,7 @@
 #include <QString>
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
+#include "effect_controller.h"
 
 class ConfigLoader;
 class ConsoleBackend;
@@ -115,7 +116,9 @@ public:
     [[nodiscard]] int fps() const { return m_fps; }
     [[nodiscard]] int maxLog() const { return m_maxLog; }
     [[nodiscard]] int scrollLines() const { return m_scrollLines; }
-    [[nodiscard]] QString postEffectMode() const { return m_postEffectMode; }
+    [[nodiscard]] QString postEffectMode() const { return EffectController::renderModeName(m_postEffectMode); }
+    [[nodiscard]] EffectController::RenderMode postEffectRenderMode() const { return m_postEffectMode; }
+    void setPostEffectRenderMode(EffectController::RenderMode mode);
     [[nodiscard]] bool sizableWindow() const { return m_sizableWindow; }
     [[nodiscard]] bool maximized() const { return m_maximized; }
     // 舞台（逻辑画布）尺寸 / 窗口目标几何：同一对配置值（ウィンドウ幅/高さ）。
@@ -193,7 +196,7 @@ private:
     int     m_fps           = 0;
     int     m_maxLog        = 0;
     int     m_scrollLines   = 0;
-    QString m_postEffectMode;
+    EffectController::RenderMode m_postEffectMode = EffectController::RenderOff;
     bool    m_sizableWindow = false;
     bool    m_maximized     = false;
     int     m_windowWidth   = 0;

@@ -41,6 +41,7 @@
 #include <QRect>
 #include <QtQml/qqmlregistration.h>
 #include "console_types.h"
+#include "console_command.h"
 #include "key_map.h"
 #include "GameData/ast/logical_line.h"
 #include "console_buffer.h"
@@ -563,6 +564,7 @@ public:
     void reportMissingImage(const QString& resourceName);
     // 图形（C# PrintShape / <shape>）：type ∈ space/rect/polygon，param 为百分比
     Q_INVOKABLE void printShape(const QString& type, const QList<int>& params);
+    void printGraphicShape(PrintGraphicKind kind, const QList<int>& params);
     // OUTPUTLOG（C# Console.OutputLog）：把全部显示行文本写进 path
     Q_INVOKABLE bool outputLog(const QString& path) const;
     // 按物理显示行索引读取文本（含折行续行）。
@@ -631,6 +633,9 @@ public:
     void notifyInputRequested(const QString& kind, const QVariant& defaultValue = QVariant(),
                               bool mouseInput = false, const QString& lineKey = QString(),
                               bool noFocus = false, bool timed = false);
+    void notifyInputRequested(InstructionToken token, const QString& kind,
+                              const QVariant& defaultValue = QVariant(), bool mouseInput = false,
+                              const QString& lineKey = QString(), bool noFocus = false, bool timed = false);
     void notifyInputDone();
     void setInputMacroEnabled(bool enabled) { m_inputMacroEnabled = enabled; }
     void queueSequenceInput(const QString& text);
@@ -755,7 +760,7 @@ signals:
     void clickableGenerationChanged();
     void stageChanged();
     void inputRequested(const QString& kind);
-    void consoleCommandEntered(const QString& command);
+    void consoleCommandEntered(console_command::Action action, const QString& command);
     // 一次**鼠标**点击的变量交付：mouseButton 1=左 2=右 3=中；
     // modifierBits 是 C# 的修饰位（见 KeyMap::emuModifierBits）；
     // buttonString 是这次点击的 SelectedString（没点到按钮时为空）；
@@ -853,6 +858,7 @@ private:
         quint64 request;
         Command deliver;
     };
+    void appendShape(const QString& type, const QList<int>& params, bool transparent);
     bool repeatableInput() const { return m_timedInput && !m_inputLine.isEmpty(); }
     bool hasQueuedInput() const { return m_waitingInput || repeatableInput(); }
     void queueWaitInput(Command deliver, bool acrossFrames);

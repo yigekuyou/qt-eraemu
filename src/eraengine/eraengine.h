@@ -267,8 +267,9 @@ public:
     // 卸载当前游戏（脚本 QUIT / 用户关闭）：停执行、停音频、清控制台、
     // 释放变量与脚本内存，回到「未装载」状态，可重新 openDirectory。
     Q_INVOKABLE void closeGame();
-    // C# Emuera 控制台命令：由 QML 控制台直接调用，不经过 ERB 输入通路。
+    // Text entry point for callers outside the console textbox.
     Q_INVOKABLE bool executeConsoleCommand(const QString& command);
+    bool executeConsoleAction(console_command::Action action, const QString& command);
     Q_INVOKABLE void copyTextToClipboard(const QString& text);
     Q_INVOKABLE bool debugMode() const;
     // ConfigData 的可编辑元数据：QML 只负责控件，配置读写仍由 C++ ConfigLoader 负责。

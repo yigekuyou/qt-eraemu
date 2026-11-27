@@ -1621,8 +1621,8 @@ int run_input(int argc, char* argv[]) {
         // 同一个系统等待会被 UI 看成两次请求。
         host.waitInput = [&console]() { console.notifyInputRequested(QStringLiteral("INPUT")); };
         QObject::connect(&machine, &SystemStateMachine::inputKindRequested,
-                         [&console](const QString& kind, const QVariant& def) {
-            console.notifyInputRequested(kind, def);
+                         [&console](const QString& kind, const QVariant& def, InstructionToken token) {
+            console.notifyInputRequested(token, kind, def);
         });
         machine.setHost(host);
 

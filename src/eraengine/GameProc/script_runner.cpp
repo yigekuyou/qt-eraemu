@@ -373,7 +373,7 @@ QVariant ScriptRunner::runDiagnostic(const std::function<QVariant()>& probe, QSt
     QScopedValueRollback<eravar::ScopeId> lastScope(m_lastScopeId);
     QScopedValueRollback<eravar::ScopeId> scope(m_currentScopeId, m_table->executionScopeId());
     QScopedValueRollback<QVariant> lastReturn(m_lastReturnValue);
-    QScopedValueRollback<QString> waitKind(m_waitKind);
+    QScopedValueRollback<bool> printWait(m_printWait);
     QScopedValueRollback<QVariant> waitDefault(m_waitDefault);
     QScopedValueRollback<ScriptPosition> waitPosition(m_waitPosition);
     QScopedValueRollback<bool> waitMouse(m_waitMouseInput);
@@ -517,7 +517,7 @@ void ScriptRunner::clearForReload() {
         m_table->returnFromCall();
     m_functionLocals.clear();
     m_lastScopeId = eravar::kInvalidScope; m_currentScopeId = eravar::kGlobalScope;
-    m_waitKind.clear();
+    m_printWait = false;
     m_waitDefault = {};
     m_lastReturnValue = {};
     m_steps = 0;
@@ -810,12 +810,11 @@ bool ScriptRunner::stepOnce() {
         m_waitPosition = line.position;
         m_waitNoFocus = line.instructionToken.has(InstructionSuffix::NoFocus);
         // 脚本等待只在这里发布：计时器/anykey helper 不再初始化输入 UI。
-        // m_waitKind：任意键系等待（打印系 W 后缀）统一报 ANYKEY（点击任意处/回车）
-        QString kind = m_waitKind.isEmpty() ? line.functionName : m_waitKind;
-        // The input signal predates NF. Its separate focus flag carries that modifier.
-        if (m_waitKind.isEmpty() && m_waitNoFocus && line.instructionToken.keyword == InstructionKeyword::Input)
-            kind.chop(2);
-        emit inputRequested(kind, m_waitDefault);
+        const auto token = m_printWait ? InstructionToken::keyWait() : line.instructionToken;
+        QString kind = m_printWait ? QStringLiteral("ANYKEY") : line.functionName;
+        // Keep the legacy display name; the IR token still carries all suffixes.
+        if (m_waitNoFocus && token.keyword == InstructionKeyword::Input) kind.chop(2);
+        emit inputRequested(kind, m_waitDefault, token);
     } else if (r == ExecState::Halt) {
         emit finished();
     } else if (r == ExecState::Error) {
@@ -969,7 +968,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
     }
     // 每行初始化完整请求：AWAIT / TWAIT skip!=0 不发布用户输入请求。
     m_waitNotifiesUser = true;
-    m_waitKind.clear();
+    m_printWait = false;
     m_waitDefault = QVariant();
     m_waitMouseInput = false;
 
@@ -2339,7 +2338,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
         // Console.ReadAnyKey）；此前 requestAnyKey 无人接线，等待被忽略。
         // SKIPLOG 跳过中：ReadAnyKey 可跳过 -> 不等待（保持跳过状态）。
         if (m_engine && m_engine->consumePrintWaitKey()) {
-            m_waitKind = QStringLiteral("ANYKEY");
+            m_printWait = true;
             if (m_engine->mesSkip()) {
                 return ExecState::Continue;
             }
@@ -2440,7 +2439,7 @@ ExecState ScriptRunner::executeLine(const execution::Instruction& line, const ex
         // 信号无人接线，等待被完全忽略（eraTW 教学的段落不会停顿）。
         // SKIPLOG 跳过中：可跳过 -> 不等待（保持跳过状态）。
         if (m_engine->consumePrintWaitKey()) {
-            m_waitKind = QStringLiteral("ANYKEY");
+            m_printWait = true;
             advance();
             if (m_engine->mesSkip()) {
                 return ExecState::Continue;

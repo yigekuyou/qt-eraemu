@@ -109,6 +109,7 @@ private:
         ConsoleBackend::Publication console;
         QVariantMap engine;
         QVariantMap gui;
+        EffectController::RenderMode postEffectMode = EffectController::RenderOff;
         QVariantMap game;
         std::function<void()> auxiliary;
         QSet<QString> sprites;

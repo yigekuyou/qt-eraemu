@@ -311,9 +311,10 @@ void SystemStateMachine::setWaitInput() {
         // 缺省值随请求交给 UI：空回车交缺省（对齐 InputRequest.HasDefValue）
         emit inputKindRequested(strMode ? QStringLiteral("INPUTS") : QStringLiteral("INPUT"),
                                 strMode ? QVariant(m_state->flowInputDefString())
-                                        : QVariant(m_state->flowInputDef()));
+                                        : QVariant(m_state->flowInputDef()),
+                                InstructionToken::input(InputKind::Normal, strMode));
     } else {
-        emit inputKindRequested(QStringLiteral("INPUT"));
+        emit inputKindRequested(QStringLiteral("INPUT"), {}, InstructionToken::input());
     }
 }
 
@@ -322,7 +323,7 @@ void SystemStateMachine::setWait() {
     m_atFloor = true;
     if (m_host.readAnyKey) m_host.readAnyKey();
     emit inputRequested(m_state->getSystemState());
-    emit inputKindRequested(QStringLiteral("ANYKEY"));
+    emit inputKindRequested(QStringLiteral("ANYKEY"), {}, InstructionToken::keyWait());
     m_state->requestWaitSystemInput();
 }
 

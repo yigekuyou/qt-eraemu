@@ -30,6 +30,38 @@ constexpr auto kRegion = "region";
 constexpr auto kParams = "params";
 constexpr auto kLive = "live";
 constexpr auto kZ = "z";
+
+EffectController::RenderMode layerRenderMode(const QVariantMap& params)
+{
+    const auto render = params.constFind(QStringLiteral("render"));
+    if (render == params.cend()) return EffectController::RenderInherit;
+    const auto mode = EffectController::parseRenderMode(render->toString());
+    return mode == EffectController::RenderInherit ? EffectController::RenderOff : mode;
+}
+
+bool layerIsGlobalStage(const QVariantMap& params)
+{
+    return params.value(QStringLiteral("scope")).toString() == QLatin1String("global");
+}
+
+QVariantMap layerDescriptor(const QString& id, EffectController::Target target,
+                            const QString& targetName, const QRectF& rect, const QString& region,
+                            const QVariantMap& params, bool live, int z,
+                            EffectController::RenderMode renderMode, bool globalStage)
+{
+    return {
+        {QString::fromLatin1(kId), id},
+        {QString::fromLatin1(kTarget), int(target)},
+        {QString::fromLatin1(kTargetName), targetName},
+        {QString::fromLatin1(kRect), rect},
+        {QString::fromLatin1(kRegion), region},
+        {QString::fromLatin1(kParams), params},
+        {QString::fromLatin1(kLive), live},
+        {QString::fromLatin1(kZ), z},
+        {QStringLiteral("renderMode"), int(renderMode)},
+        {QStringLiteral("globalStage"), globalStage},
+    };
+}
 } // namespace
 
 EffectController::EffectController(QObject* parent)
@@ -57,7 +89,7 @@ void EffectController::installStackDemo()
     crt.insert(QStringLiteral("kind"), QStringLiteral("crt"));
     crt.insert(QStringLiteral("intensity"), 0.35);
     crt.insert(QStringLiteral("amount"), 0.45);
-    setLayer(QStringLiteral("demo-crt"), Whole, QString(), QRectF(), crt, true, 0);
+    putLayer(layerDescriptor(QStringLiteral("demo-crt"), Whole, {}, {}, {}, crt, true, 0, RenderShader, false));
 
     QVariantMap tint;
     tint.insert(QStringLiteral("render"), QStringLiteral("shader"));
@@ -66,7 +98,7 @@ void EffectController::installStackDemo()
     tint.insert(QStringLiteral("aux0"), 1.0);
     tint.insert(QStringLiteral("aux1"), 0.0);
     tint.insert(QStringLiteral("vec0"), QVariantList{0.35, 0.65, 1.0, 1.0});
-    setLayer(QStringLiteral("demo-tint"), Whole, QString(), QRectF(), tint, true, 1);
+    putLayer(layerDescriptor(QStringLiteral("demo-tint"), Whole, {}, {}, {}, tint, true, 1, RenderShader, false));
 }
 
 void EffectController::installRegionDemo(const QRectF& rect)
@@ -85,7 +117,7 @@ void EffectController::installRegionDemo(const QRectF& rect)
     crt.insert(QStringLiteral("kind"), QStringLiteral("crt"));
     crt.insert(QStringLiteral("intensity"), 0.3);
     crt.insert(QStringLiteral("amount"), 0.5);
-    setRegionLayer(QStringLiteral("region-crt"), QStringLiteral("demo-region"), crt, true, 0);
+    putRegionLayer(QStringLiteral("region-crt"), QStringLiteral("demo-region"), crt, true, 0, RenderShader, false);
 
     QVariantMap tint;
     tint.insert(QStringLiteral("render"), QStringLiteral("shader"));
@@ -93,19 +125,38 @@ void EffectController::installRegionDemo(const QRectF& rect)
     tint.insert(QStringLiteral("amount"), 0.5);
     tint.insert(QStringLiteral("aux0"), 1.0);
     tint.insert(QStringLiteral("vec0"), QVariantList{1.0, 0.55, 0.35, 1.0});
-    setRegionLayer(QStringLiteral("region-tint"), QStringLiteral("demo-region"), tint, true, 1);
+    putRegionLayer(QStringLiteral("region-tint"), QStringLiteral("demo-region"), tint, true, 1, RenderShader, false);
+}
+
+EffectController::RenderMode EffectController::parseRenderMode(QStringView text)
+{
+    if (text == u"off") return RenderOff;
+    if (text == u"stub") return RenderStub;
+    if (text == u"shader") return RenderShader;
+    return RenderInherit;
+}
+
+QString EffectController::renderModeName(RenderMode mode)
+{
+    switch (mode) {
+    case RenderOff: return QStringLiteral("off");
+    case RenderStub: return QStringLiteral("stub");
+    case RenderShader: return QStringLiteral("shader");
+    case RenderInherit: return {};
+    }
+    return {};
 }
 
 void EffectController::setMode(const QString& mode)
 {
-    if (m_commandSink) { m_commandSink([mode](EffectController& t) { (void)t.setMode(mode); }); return; }
-    // 只接受三个已知值：拼错时保持原值，避免 QML 侧落到「未知模式」。
-    if (mode != QLatin1String("off")
-        && mode != QLatin1String("stub")
-        && mode != QLatin1String("shader"))
-        return;
-    if (m_mode == mode)
-        return;
+    setRenderMode(parseRenderMode(mode));
+}
+
+void EffectController::setRenderMode(RenderMode mode)
+{
+    if (mode == RenderInherit) return;
+    if (m_commandSink) { m_commandSink([mode](EffectController& t) { t.setRenderMode(mode); }); return; }
+    if (m_mode == mode) return;
     m_mode = mode;
     emit modeChanged();
 }
@@ -121,16 +172,17 @@ void EffectController::setEnabled(bool on)
 
 void EffectController::setGlobalStage(const QString& mode)
 {
-    if (m_commandSink) { m_commandSink([mode](EffectController& t) { (void)t.setGlobalStage(mode); }); return; }
-    // 与 setMode 同一条白名单：拼错就当没发生，绝不留「未知模式」。
-    if (mode != QLatin1String("off")
-        && mode != QLatin1String("stub")
-        && mode != QLatin1String("shader"))
-        return;
+    setGlobalStageMode(parseRenderMode(mode));
+}
+
+void EffectController::setGlobalStageMode(RenderMode mode)
+{
+    if (mode == RenderInherit) return;
+    if (m_commandSink) { m_commandSink([mode](EffectController& t) { t.setGlobalStageMode(mode); }); return; }
 
     const QString id = QString::fromLatin1(globalStageId());
 
-    if (mode == QLatin1String("off")) {
+    if (mode == RenderOff) {
         // 只删全局舞台这一层；按钮/图片/背景的绑定层不受影响。
         removeLayer(id);
         return;
@@ -139,9 +191,9 @@ void EffectController::setGlobalStage(const QString& mode)
     QVariantMap params;
     // render 是**每层**的渲染路径（EffectLayer 读取），不是全局开关 ——
     // 设置项改它，只改这一层，别的绑定层仍按自己的 params.render 渲染。
-    params.insert(QStringLiteral("render"), mode);
+    params.insert(QStringLiteral("render"), renderModeName(mode));
     params.insert(QStringLiteral("scope"), QStringLiteral("global"));
-    if (mode == QLatin1String("shader")) {
+    if (mode == RenderShader) {
         // shader 模式需要一个具体样式；内置 crt 是构建期一定会烘出来的那个。
         params.insert(QStringLiteral("kind"), QStringLiteral("crt"));
         params.insert(QStringLiteral("intensity"), 0.35);
@@ -149,7 +201,7 @@ void EffectController::setGlobalStage(const QString& mode)
     }
 
     // z = -1：整屏层在叠加链最前面（先处理整屏，再叠其它同目标层）。
-    setLayer(id, Whole, QString(), QRectF(), params, true, -1);
+    putLayer(layerDescriptor(id, Whole, {}, {}, {}, params, true, -1, mode, true));
 }
 
 void EffectController::stackOutputAfter(QQuickItem* output, QQuickItem* source) const
@@ -176,40 +228,18 @@ void EffectController::setLayer(const QString& id,
                                 bool live,
                                 int z)
 {
-    if (m_commandSink) { m_commandSink([id, target, targetName, rect, params, live, z](EffectController& t) { (void)t.setLayer(id, target, targetName, rect, params, live, z); }); return; }
-    if (id.isEmpty())
-        return;
-
-    QVariantMap descriptor;
-    descriptor.insert(QString::fromLatin1(kId), id);
-    descriptor.insert(QString::fromLatin1(kTarget), int(target));
-    descriptor.insert(QString::fromLatin1(kTargetName), targetName);
-    descriptor.insert(QString::fromLatin1(kRect), rect);
-    descriptor.insert(QString::fromLatin1(kRegion), QString());
-    descriptor.insert(QString::fromLatin1(kParams), params);
-    descriptor.insert(QString::fromLatin1(kLive), live);
-    descriptor.insert(QString::fromLatin1(kZ), z);
-    putLayer(descriptor);
+    putLayer(layerDescriptor(id, target, targetName, rect, {}, params, live, z,
+                             layerRenderMode(params), layerIsGlobalStage(params)));
 }
 
 void EffectController::putLayer(QVariantMap descriptor)
 {
     const QString id = descriptor.value(QString::fromLatin1(kId)).toString();
-    if (id.isEmpty())
+    if (id.isEmpty()) return;
+    if (m_commandSink) {
+        m_commandSink([descriptor = std::move(descriptor)](EffectController& t) { t.putLayer(descriptor); });
         return;
-
-    const auto params = descriptor.value(QString::fromLatin1(kParams)).toMap();
-    const auto render = params.constFind(QStringLiteral("render"));
-    RenderMode renderMode = RenderInherit;
-    if (render != params.cend()) {
-        const QString mode = render->toString();
-        if (mode == QLatin1String("stub")) renderMode = RenderStub;
-        else if (mode == QLatin1String("shader")) renderMode = RenderShader;
-        else renderMode = RenderOff;
     }
-    descriptor.insert(QStringLiteral("renderMode"), static_cast<int>(renderMode));
-    descriptor.insert(QStringLiteral("globalStage"),
-                      params.value(QStringLiteral("scope")).toString() == QLatin1String("global"));
 
     const int at = indexOf(id);
     if (at >= 0) {
@@ -230,27 +260,27 @@ bool EffectController::setRegionLayer(const QString& id,
                                       bool live,
                                       int z)
 {
-    if (m_commandSink) { m_commandSink([id, region, params, live, z](EffectController& t) { (void)t.setRegionLayer(id, region, params, live, z); }); return true; }
-    if (id.isEmpty())
-        return false;
+    return putRegionLayer(id, region, params, live, z, layerRenderMode(params), layerIsGlobalStage(params));
+}
+
+bool EffectController::putRegionLayer(const QString& id, const QString& region,
+                                      const QVariantMap& params, bool live, int z,
+                                      RenderMode renderMode, bool globalStage)
+{
+    if (m_commandSink) {
+        m_commandSink([id, region, params, live, z, renderMode, globalStage](EffectController& t) {
+            t.putRegionLayer(id, region, params, live, z, renderMode, globalStage);
+        });
+        return true;
+    }
+    if (id.isEmpty()) return false;
 
     const QVariantMap regionDescriptor = this->region(region);
-    if (regionDescriptor.isEmpty())
-        return false;
+    if (regionDescriptor.isEmpty()) return false;
 
-    QVariantMap descriptor;
-    descriptor.insert(QString::fromLatin1(kId), id);
-    // 区域层在渲染侧就是 Rect：几何来自区域，语义靠 region 字段区分
-    // （两个矩形相同的区域仍然是两条不同的叠加流）。
-    descriptor.insert(QString::fromLatin1(kTarget), int(Rect));
-    descriptor.insert(QString::fromLatin1(kTargetName), QString());
-    descriptor.insert(QString::fromLatin1(kRect),
-                      regionDescriptor.value(QString::fromLatin1(kRect)));
-    descriptor.insert(QString::fromLatin1(kRegion), region);
-    descriptor.insert(QString::fromLatin1(kParams), params);
-    descriptor.insert(QString::fromLatin1(kLive), live);
-    descriptor.insert(QString::fromLatin1(kZ), z);
-    putLayer(descriptor);
+    // The region id identifies the chain even when two regions share a rectangle.
+    putLayer(layerDescriptor(id, Rect, {}, regionDescriptor.value(QString::fromLatin1(kRect)).toRectF(),
+                             region, params, live, z, renderMode, globalStage));
     return true;
 }
 

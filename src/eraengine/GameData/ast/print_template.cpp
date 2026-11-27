@@ -337,8 +337,9 @@ PrintTemplate evaluateParts(const MarkupProgram<Expression>& source,
         if (part.kind == PrintTemplatePart::Kind::Shape) {
             part.style.color = QColor(attrs.value("color"));
             part.style.buttonColor = QColor(attrs.value("bcolor"));
+            part.shapeType = attrs.value("type");
+            part.transparentShape = part.shapeType == QLatin1String("space");
         }
-        part.shapeType = attrs.value("type");
         for (const auto& value : attrs.value("param").split(',', Qt::SkipEmptyParts)) part.shapeParams.append(value.trimmed().toInt());
         const auto parseLength = [](const QString& raw, bool& pixels) {
             const QString value = raw.trimmed();

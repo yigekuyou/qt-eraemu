@@ -760,6 +760,7 @@ int run_statements(int argc, char* argv[]) {
             "@MAIN", "FLAG:12 = 8",
             "PRINT_RECT 400 / 2 - FLAG:12 / 2 - 4 * 3",
             "PRINT_RECT 1 + 2, 50 / 2, MAX(FLAG:12, 10) * 4, 75 - 25",
+            "PRINT_SPACE 10",
             "RETURN"
         };
         check(pt.loadScript("print_rect", pt.buildScriptAst("print_rect", program, "rect.ERB")),
@@ -767,14 +768,16 @@ int run_statements(int argc, char* argv[]) {
         pt.markLoadComplete();
         check(pt.parseDiagnostics().all().isEmpty(), "PRINT_RECT compounds have no load diagnostics");
 
-        QStringList kinds;
+        QList<PrintGraphicKind> kinds;
         QList<QList<int>> shapes;
         const auto connection = QObject::connect(&ex, &ExecutionEngine::consolePrintShape,
-            [&](const QString& type, const QList<int>& params) { kinds << type; shapes << params; });
+            [&](PrintGraphicKind kind, const QList<int>& params) { kinds << kind; shapes << params; });
         pt.setEntryPoint("MAIN");
         check(run.runToCompletion() == ExecState::Halt, "PRINT_RECT regression script completes");
-        check(kinds == QStringList{"rect", "rect"} && shapes == QList<QList<int>>{{184}, {3, 25, 40, 50}},
-              "PRINT_RECT forwards the evaluated width and all four evaluated geometry fields in order");
+        check(kinds == QList<PrintGraphicKind>{PrintGraphicKind::Rectangle, PrintGraphicKind::Rectangle,
+                                                PrintGraphicKind::Space}
+                  && shapes == QList<QList<int>>{{184}, {3, 25, 40, 50}, {10}},
+              "PRINT_RECT and PRINT_SPACE forward typed shapes and evaluated geometry");
         QObject::disconnect(connection);
     }
     // ecd/docs/reference/ERB_Commands.html：BAR / BARL / SETCOLORBYNAME /

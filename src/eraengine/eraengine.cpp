@@ -32,7 +32,6 @@
 #include "system_variables.h"   // ENUMVAR* 的扩展变量表（sysvar::）
 #include "i18n.h"
 #include "Config/config_spec.h"
-#include "GameView/console_command.h"
 #include "GameView/dbus_debug.h"
 #include "GameView/graphics_store.h"
 #include <memory>
@@ -265,7 +264,7 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
         connect(&m_console, &ConsoleBackend::timedWaitCancelRequested,
                 &m_systemStateMachine, &SystemStateMachine::cancelTimedWait);
         connect(&m_console, &ConsoleBackend::consoleCommandEntered,
-                this, &EraEngine::executeConsoleCommand);
+                this, &EraEngine::executeConsoleAction);
 		buildSystemHost();
 
 		// ---- 执行链：信号与槽，由程序状态控制器驱动 ----
@@ -749,11 +748,11 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 		// ---- 后处理模式：设置项是唯一来源，EffectController 只做运行期镜像 ----
 		// 设置项只管理 global-stage 这一层（整块舞台）；按钮/图片/背景的绑定层
 		// 由调用方单独管理，不受这里影响。
-		m_effects.setMode(m_guiManager.postEffectMode());
-		m_effects.setGlobalStage(m_guiManager.postEffectMode());
+		m_effects.setRenderMode(m_guiManager.postEffectRenderMode());
+		m_effects.setGlobalStageMode(m_guiManager.postEffectRenderMode());
 		connect(&m_guiManager, &GuiManager::postEffectModeChanged, this, [this]() {
-			m_effects.setMode(m_guiManager.postEffectMode());
-			m_effects.setGlobalStage(m_guiManager.postEffectMode());
+			m_effects.setRenderMode(m_guiManager.postEffectRenderMode());
+			m_effects.setGlobalStageMode(m_guiManager.postEffectRenderMode());
 		});
 		connect(&m_gameBaseData, &GameBaseData::dataChanged, this, [this]() {
 			m_guiManager.setWindowTitle(m_gameBaseData.windowTitle());
@@ -767,7 +766,7 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 		connect(&m_systemStateMachine, &SystemStateMachine::restartRequestedByScript,
 		        this, &EraEngine::scheduleRestart);
 		connect(&m_scriptRunner, &ScriptRunner::inputRequested, this,
-				[this](const QString& kind, const QVariant& def) {
+				[this](const QString& kind, const QVariant& def, InstructionToken token) {
 			qDebug() << "[ScriptRunner] waiting for user input:" << kind
 					 << "state=" << static_cast<int>(m_processState.getExecState());
 			// 把「本次等待是否接受鼠标输入」（INPUTS 族第 2 实参）一并交给控制台；
@@ -779,7 +778,7 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 			if (!position.filename.isEmpty())
 				lineKey = position.filename + QLatin1Char(':')
 				          + QString::number(position.lineNumber);
-			m_console.notifyInputRequested(kind, def, m_scriptRunner.waitMouseInput(), lineKey,
+			m_console.notifyInputRequested(token, kind, def, m_scriptRunner.waitMouseInput(), lineKey,
                                            m_scriptRunner.waitNoFocus(), m_systemStateMachine.hasTimedWait());
 		});
 		// ---- 显示层：执行引擎输出 -> ConsoleBackend ----
@@ -844,7 +843,7 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
 		connect(&m_executionEngine, &ExecutionEngine::consolePrintImage,
 				&m_console, &ConsoleBackend::printImage);
 		connect(&m_executionEngine, &ExecutionEngine::consolePrintShape,
-				&m_console, &ConsoleBackend::printShape);
+				&m_console, &ConsoleBackend::printGraphicShape);
 		// 工具提示样式（C# TOOLTIP_* 指令族 -> WinForms ToolTip 的属性）：
 		// 一条指令一个字段，信号与 ConsoleBackend 的写入器一一对应（直连）。
 		connect(&m_executionEngine, &ExecutionEngine::consoleToolTipFontFamily,
@@ -1010,12 +1009,10 @@ EraEngine::EraEngine(QObject *parent, bool exposeServices, RuntimeDomainLease::M
                     if (!m_scriptRunner.captureDiagnosticError(message)) m_statusManager.onError(message);
                 });
 		connect(&m_executionEngine.getErbLoader(), &ErbLoader::parseError,
-				this, [](const QString& err) { qWarning().noquote() << "[parse] error:" << err; });		// 交给控制台的必须是**输入类型**（INPUT/TINPUT/ANYKEY…），不是系统状态名 ——
-		// 以前这里传 stateName(state)，QML 就显示「输入（Train_CallEventComEnd）」，
-		// 且 inputExpectsAnyKey/inputExpectsString 全判错。
+				this, [](const QString& err) { qWarning().noquote() << "[parse] error:" << err; });
 		connect(&m_systemStateMachine, &SystemStateMachine::inputKindRequested, this,
-				[this](const QString& kind, const QVariant& def) {
-					m_console.notifyInputRequested(kind, def);
+				[this](const QString& kind, const QVariant& def, InstructionToken token) {
+					m_console.notifyInputRequested(token, kind, def);
 				});
 		connect(&m_systemStateMachine, &SystemStateMachine::errorOccurred,
 		        this, &EraEngine::reportExecutionError);
@@ -1370,8 +1367,8 @@ void EraEngine::loadConfigFiles()
 		// 界面设置（字体/字号/行高/颜色/帧率/窗口…）从配置读入（对齐 C# ConfigData）
 		m_guiManager.loadFromConfig(m_configLoader);
 		// 配置里可能改了后处理模式：值没变时上面的信号不会发，这里显式同步一次。
-		m_effects.setMode(m_guiManager.postEffectMode());
-		m_effects.setGlobalStage(m_guiManager.postEffectMode());
+		m_effects.setRenderMode(m_guiManager.postEffectRenderMode());
+		m_effects.setGlobalStageMode(m_guiManager.postEffectRenderMode());
         m_executionEngine.setDrawLineString(drawLineText());
         emit replacementDisplayChanged();
 }
@@ -1731,8 +1728,13 @@ const QStringList args = QCoreApplication::arguments();
 
 bool EraEngine::executeConsoleCommand(const QString& command)
 {
+    return executeConsoleAction(console_command::action(command), command);
+}
+
+bool EraEngine::executeConsoleAction(console_command::Action action, const QString& command)
+{
     using console_command::Action;
-    switch (console_command::action(command)) {
+    switch (action) {
     case Action::Empty:
         return true;
     case Action::Config:

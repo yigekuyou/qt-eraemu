@@ -119,6 +119,21 @@ struct InstructionToken {
     constexpr InstructionToken()
         : keyword(InstructionKeyword::Other), prefix(InstructionPrefix::None), suffixes(static_cast<InstructionTokenWord>(InstructionSuffix::None)), variant(0) {}
 
+    static InstructionToken input(InputKind kind = InputKind::Normal, bool string = false) {
+        InstructionToken token;
+        token.keyword = InstructionKeyword::Input;
+        token.variant = static_cast<InstructionTokenWord>(kind);
+        if (string) token.add(InstructionSuffix::String);
+        return token;
+    }
+
+    static InstructionToken keyWait() {
+        InstructionToken token;
+        token.keyword = InstructionKeyword::Wait;
+        token.variant = static_cast<InstructionTokenWord>(WaitKind::Key);
+        return token;
+    }
+
     bool operator==(const InstructionToken&) const = default;
     template<class T> T mode() const { return static_cast<T>(variant); }
     bool isBlockEnd(BlockEndKind end) const { return keyword == InstructionKeyword::BlockEnd && mode<BlockEndKind>() == end; }

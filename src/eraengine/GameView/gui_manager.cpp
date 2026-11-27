@@ -108,7 +108,7 @@ QHash<QString, QString> GuiManager::configValues() const
         {QStringLiteral("フレーム毎秒"), QString::number(m_fps)},
         {QStringLiteral("履歴ログの行数"), QString::number(m_maxLog)},
         {QStringLiteral("スクロール行数"), QString::number(m_scrollLines)},
-        {QStringLiteral("PostEffectMode"), m_postEffectMode},
+        {QStringLiteral("PostEffectMode"), postEffectMode()},
         {QStringLiteral("ウィンドウの高さを可変にする"), m_sizableWindow ? QStringLiteral("YES") : QStringLiteral("NO")},
         {QStringLiteral("起動時にウィンドウを最大化する"), m_maximized ? QStringLiteral("YES") : QStringLiteral("NO")},
         {QStringLiteral("ウィンドウ幅"), QString::number(m_windowWidth)},
@@ -201,14 +201,14 @@ void GuiManager::setScrollLines(int v) {
     m_scrollLines = v;
     emit settingsChanged();
 }
-// 后处理模式：只认三个值。拼错/空值回落到 off —— 配置里绝不留「未知模式」，
-// 否则 EffectController 的 setMode 会静默拒绝、用户却以为设置生效了。
+// Invalid or empty config values fall back to off.
 void GuiManager::setPostEffectMode(const QString& v) {
-    const QString mode = v.trimmed().toLower();
-    const QString normalized = (mode == QLatin1String("stub") || mode == QLatin1String("shader"))
-                               ? mode : QStringLiteral("off");
-    if (m_postEffectMode == normalized) return;
-    m_postEffectMode = normalized;
+    setPostEffectRenderMode(EffectController::parseRenderMode(v.trimmed().toLower()));
+}
+void GuiManager::setPostEffectRenderMode(EffectController::RenderMode mode) {
+    if (mode == EffectController::RenderInherit) mode = EffectController::RenderOff;
+    if (m_postEffectMode == mode) return;
+    m_postEffectMode = mode;
     emit postEffectModeChanged();
 }
 void GuiManager::setSizableWindow(bool v) { if (m_sizableWindow == v) return; m_sizableWindow = v; emit settingsChanged(); }
